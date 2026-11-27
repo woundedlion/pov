@@ -18,14 +18,15 @@ Feedback<W, H>::row_lanes(const FlushContext &ctx, const RowGeometry &g, int y,
                           bool starts) {
   ColumnRuns runs{};
   if (starts) {
-    if (ctx.frames.reach[y] <= HALF / 2)
+    if (!ctx.frames.swept(y))
       for (int arm = 0; arm < W; arm += HALF)
-        runs.items[runs.count++] = {arm, arm + ctx.frames.reach[y]};
+        runs.items[runs.count++] = {arm, arm + ctx.frames.reach_columns(y)};
   } else if (!ctx.frames.back) {
     runs = ctx.geometry.runs;
-  } else if (ctx.frames.reach[y] < HALF) {
+  } else if (ctx.frames.reach_columns(y) < HALF) {
     for (int arm = 0; arm < W; arm += HALF)
-      runs.items[runs.count++] = {arm + ctx.frames.reach[y], arm + HALF};
+      runs.items[runs.count++] = {arm + ctx.frames.reach_columns(y),
+                                  arm + HALF};
   }
   if (!(ctx.color.column_time && g.pairs))
     return runs;
@@ -92,8 +93,10 @@ Feedback<W, H>::measure_reach(const CoarseGrid &grid, const WarpField &warp,
     };
     float most_back = 0.0f;
     if (!extent(2 * columns, [&](int i) { return base + i; }, most_back))
-      return HALF;
+      return HALF | SWEPT_BIT;
     int span = 0;
+    // The furthest column behind each arm's first a joining cell may read.
+    float deepest = 0.0f;
     for (int cx = 0; cx < columns; ++cx) {
       // Only cells within the pair's largest turn of a cut can join.
       const int column = cx * downsample % HALF;
@@ -109,13 +112,17 @@ Feedback<W, H>::measure_reach(const CoarseGrid &grid, const WarpField &warp,
         const int first = cx * downsample - arm;
         if (first + downsample <= 0 || first >= HALF)
           continue;
-        if (first - back < MARGIN)
+        if (first - back < MARGIN) {
           span = std::max(span, first + downsample);
+          deepest = fminf(deepest, first - back);
+        }
       }
     }
-    return span;
+    const int even = std::min(HALF, (span + 1) & ~1);
+    // Starts write short of a quarter turn, where a deeper read may land.
+    const bool swept = even > HALF / 2 || deepest < MARGIN - HALF / 2;
+    return even | (swept ? SWEPT_BIT : 0);
   };
-  auto even = [](int span) { return std::min(HALF, (span + 1) & ~1); };
   int pair_index = 0;
   auto lower_ring = grid.field.ring(0);
   auto upper_ring = grid.field.next_ring(lower_ring);
@@ -126,7 +133,7 @@ Feedback<W, H>::measure_reach(const CoarseGrid &grid, const WarpField &warp,
       upper_ring = grid.field.next_ring(lower_ring);
       pair = pair_reach(++pair_index, lower_ring.y, upper_ring.y);
     }
-    reach[y] = static_cast<int16_t>(rows[y].pole ? 0 : even(pair));
+    reach[y] = static_cast<int16_t>(rows[y].pole ? 0 : pair);
   }
 }
 

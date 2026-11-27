@@ -69,7 +69,7 @@ Feedback<W, H>::sweep_deep(const FlushContext &ctx,
   SweepRow *rows = sweep_rows(ctx, scope.get_arena());
   for (int c = begin; c < end; ++c)
     for (int y = ctx.geometry.band.y_begin; y < ctx.geometry.band.y_end; ++y)
-      if (ctx.frames.reach[y] > HALF / 2 && c < ctx.frames.reach[y])
+      if (ctx.frames.swept(y) && c < ctx.frames.reach_columns(y))
         behind_lane(ctx, transform_pixel, y, c, rows[y]);
 }
 

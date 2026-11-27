@@ -181,6 +181,115 @@ struct FeedbackWhiteBox {
     HS_EXPECT_TRUE(frame(true, 6.0f));
   }
 
+  /** @brief Pixels whose composite differs from one reading its stale frame
+   *         from an untouched copy.
+   *  @tparam W Feedback width.
+   *  @tparam H Feedback height.
+   *  @param feedback Filter under test.
+   *  @param canvas Canvas over a frame two back, at full opacity.
+   *  @return The differing pixels' count, and whether the stale frame shapes
+   *          the composite at all. */
+  template <int W, int H>
+  static std::pair<int, bool>
+  stale_frame_mismatches(Filter::Pixel::Feedback<W, H> &feedback,
+                         Canvas &canvas) {
+    ScratchScope scope(scratch_arena_a);
+    auto ctx = feedback.prepare_flush(canvas, 1.0f, scope.get_arena());
+    HS_EXPECT_TRUE(ctx.frames.back != nullptr);
+    if (!ctx.frames.back)
+      return {0, false};
+    Pixel *current = ctx.frames.current;
+    const std::vector<Pixel> stale(current, current + W * H);
+    auto composite = [&](const Pixel *back) {
+      std::copy(stale.begin(), stale.end(), current);
+      ctx.frames.back = back;
+      feedback.composite_frame(canvas, ctx);
+      return std::vector<Pixel>(current, current + W * H);
+    };
+    const std::vector<Pixel> in_place = composite(current);
+    const std::vector<Pixel> oracle = composite(stale.data());
+    const std::vector<Pixel> black(W * H, Pixel(0, 0, 0));
+    const bool reads_stale = composite(black.data()) != oracle;
+    int mismatches = 0;
+    for (int i = 0; i < W * H; ++i)
+      mismatches += !(in_place[i] == oracle[i]);
+    return {mismatches, reads_stale};
+  }
+
+  /** @brief Fills the stale and previous frames with distinct ramps.
+   *  @param effect Effect whose next canvas holds the stale frame. */
+  static void draw_stale_history(Effect &effect) {
+    for (int frame = 0; frame < 2; ++frame) {
+      {
+        Canvas canvas(effect);
+        for (int y = 0; y < canvas.height(); ++y)
+          for (int x = 0; x < canvas.width(); ++x)
+            canvas(x, y) = frame == 0
+                               ? Pixel(5000 + 150 * x, 7000 + 60 * y, 9000)
+                               : Pixel(40000 - 100 * x, 20000, 30000 - 90 * y);
+      }
+      effect.advance_display();
+    }
+  }
+
+  /** @brief A short row's lanes reading far behind their cut composite from
+   *         the stale frame, not the composite this frame wrote over it. */
+  static void test_short_row_behind_reads_see_stale_frame() {
+    constexpr int W = 288, H = 144, DOWNSAMPLE = 8;
+    using Feedback = Filter::Pixel::Feedback<W, H>;
+    const ScopedTemporalSampling sampling(true);
+    ScopedArenaSplit split(1u << 20, 1u << 18, DEFAULT_SCRATCH_B_SIZE);
+    ScratchScope persistent_scope(persistent_arena);
+    StubEffect effect(W, H, pipeline_config<Pipeline<W, H, Feedback>>());
+    ::Feedback::Style style{};
+    style.noise = nullptr;
+    style.downsample = DOWNSAMPLE;
+    // Nodes of each arm's first cell on one ring near the equator read
+    // 0.9 of an arm behind once scaled to their elapsed time.
+    style.space_fn = [](const math::Vector &v, const ::Feedback::Style &) {
+      const math::Spherical point(v);
+      const float column = math::vector_to_column<W>(v);
+      const float past = fmodf(column + 0.25f, W / 2.0f);
+      const bool ring = fabsf(point.phi - 0.5f * math::PI_F) < 0.03f;
+      const float shift =
+          ring && past < DOWNSAMPLE + 0.5f ? -0.9f / 1.9f * math::PI_F : 0.0f;
+      return math::Vector(math::Spherical(point.theta + shift, point.phi));
+    };
+    Feedback feedback(style);
+    feedback.init_storage(persistent_arena);
+    draw_stale_history(effect);
+    Canvas canvas(effect);
+    const auto [mismatches, reads_stale] =
+        stale_frame_mismatches(feedback, canvas);
+    HS_EXPECT_TRUE(reads_stale);
+    HS_EXPECT_EQ(mismatches, 0);
+  }
+
+  /** @brief A stock wormhole warp's lanes behind their cut composite from
+   *         the stale frame. */
+  static void test_stock_warp_behind_reads_see_stale_frame() {
+    constexpr int W = 288, H = 144;
+    using Feedback = Filter::Pixel::Feedback<W, H>;
+    const ScopedTemporalSampling sampling(true);
+    ScratchScope persistent_scope(persistent_arena);
+    StubEffect effect(W, H, pipeline_config<Pipeline<W, H, Feedback>>());
+    Animation::NoiseParams noise;
+    noise.noise.SetNoiseType(FastNoiseLite::NoiseType_OpenSimplex2);
+    noise.set_seed(2);
+    noise.time = 100.0f;
+    ::Feedback::Style style = ::Feedback::Style::LooseWormhole();
+    style.noise = &noise;
+    style.sync_noise();
+    Feedback feedback(style);
+    feedback.init_storage(persistent_arena);
+    draw_stale_history(effect);
+    Canvas canvas(effect);
+    const auto [mismatches, reads_stale] =
+        stale_frame_mismatches(feedback, canvas);
+    HS_EXPECT_TRUE(reads_stale);
+    HS_EXPECT_EQ(mismatches, 0);
+  }
+
   /** @brief Whether the warp cache holds the canvas's current band.
    *  @tparam W Feedback width.
    *  @tparam H Feedback height.

@@ -354,9 +354,29 @@ private:
     /// content behind each arm's backward cut; null when it was cleared.
     const ::Pixel *back = nullptr;
     /// Per row, the even column count from each arm's first whose lanes may
-    /// read behind its backward cut. Null without @c back.
+    /// read behind its backward cut, with SWEPT_BIT set where those lanes
+    /// composite in sweep_deep(). Null without @c back.
     const int16_t *reach = nullptr;
+
+    /** @brief A row's even column count from @c reach.
+     *  @param y Row.
+     *  @return The columns from each arm's first. */
+    HS_HOT_INLINE int reach_columns(int y) const {
+      return reach[y] & ~SWEPT_BIT;
+    }
+
+    /** @brief Whether a row's lanes short of its reach composite in
+     *         sweep_deep().
+     *  @param y Row.
+     *  @return True when @c reach carries SWEPT_BIT. */
+    HS_HOT_INLINE bool swept(int y) const {
+      return (reach[y] & SWEPT_BIT) != 0;
+    }
   };
+
+  /** @brief Low reach bit: the row's lanes short of its reach composite in
+   *  sweep_deep() rather than in the row composite's starts. */
+  static constexpr int16_t SWEPT_BIT = 1;
 
   /** @brief Shared pole values of each frame a composite reads. */
   struct PoleSet {
@@ -517,10 +537,9 @@ private:
    *        level to the output pixel.
    * @param transform_pair Maps two sampled RGB triples sharing one level to
    *        two output pixels.
-   * @param starts Whether to composite only the rows' lanes short of their
-   *        reach, on rows reaching no further than a quarter turn, as
-   *        between sweep_deep()'s halves; otherwise every row's lanes from its
-   *        reach on.
+   * @param starts Whether to composite only the unswept rows' lanes short of
+   *        their reach, as between sweep_deep()'s halves; otherwise every
+   *        row's lanes from its reach on.
    */
   template <bool PAIR_PIXELS, typename TransformPixelT, typename TransformPairT>
   void composite_pixels(const FlushContext &ctx,
@@ -750,8 +769,8 @@ private:
                                 int y, int x, SweepRow &row) const;
 
   /**
-   * @brief Composites the lanes of the rows reaching past a quarter turn
-   *        behind their arm's backward cut, column by column.
+   * @brief Composites the swept rows' lanes short of their reach, column by
+   *        column.
    * @param ctx Frame context with its stale frame.
    * @param transform_pixel Maps one sampled RGB triple and its fade-table
    *        level to the output pixel.
@@ -759,7 +778,7 @@ private:
    * @details A read behind the cut lands past the other arm's lane of the
    * same column, so lane c of a row may be composited once no row's lanes
    * past c that it may read are. These rows' first quarter goes before and
-   * their second after the other rows' lanes short of their reach, which
+   * their second after the unswept rows' lanes short of their reach, which
    * never write past a quarter turn and whose reads land past it.
    */
   HS_HOT_FLASH_MEMBER void sweep_deep(const FlushContext &ctx,
@@ -904,8 +923,8 @@ private:
    * @param ctx Frame context.
    * @param g The row's geometry.
    * @param y Row.
-   * @param starts Whether the lanes short of the row's reach are wanted, on a
-   *        row reaching no further than a quarter turn.
+   * @param starts Whether the lanes short of the row's reach are wanted, on an
+   *        unswept row.
    * @return The band's runs, or with a stale frame each arm's columns from
    *         the row's reach to its end; a half-resolution row's runs under
    *         column time end short of each arm's last two columns, which form
@@ -921,8 +940,10 @@ private:
    * @param end The field at each arm's end.
    * @param rows The frame's row geometry.
    * @param reach Receives, per row, the even column count from each arm's
-   *        first whose lanes' sources may lie behind its backward cut; zero
-   *        on a pole row.
+   *        first whose lanes' sources may lie behind its backward cut, with
+   *        SWEPT_BIT set when that count passes a quarter turn or one of
+   *        those lanes may read past a quarter turn behind; zero on a pole
+   *        row.
    * @details A cell's pixels read no further than its nodes' extreme column
    * offsets in either field; a polar lane's source turns no further than its
    * cell's longest cap offset subtends, and a cap offset reaching the pole may
