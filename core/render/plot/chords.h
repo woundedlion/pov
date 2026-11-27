@@ -15,6 +15,7 @@
 
 #include "core/memory.h"
 #include "core/math/display_geometry.h"
+#include "core/math/periodic.h"
 #include "core/math/pixel_mapping.h"
 #include "core/render/canvas.h"
 #include "core/render/clip.h"
@@ -59,7 +60,7 @@ public:
    * @param reference Unwrapped reference column.
    * @return Nearest copy, with ties rounded to even. */
   HS_HOT_INLINE static float nearest_copy_x(float x, float reference) {
-    return x + W * rintf((reference - x) / W);
+    return reference + math::centered_remainder(x - reference, float(W));
   }
 
   /** @brief Maximum rotation lever arm over a chart-straight edge.
