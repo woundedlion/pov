@@ -710,8 +710,9 @@ public:
     ring_by_slot[s] = ring;
     if (cache) {
       auto &shape = (*storage)[s].ring;
-      float low = 0.0f, high = 0.0f;
-      for (int k = 0; k < lut_n; ++k) {
+      float low, high;
+      shapes().knot_range(s, 0, low, high);
+      for (int k = 1; k < lut_n; ++k) {
         float lo, hi;
         shapes().knot_range(s, k, lo, hi);
         low = fminf(low, lo);
