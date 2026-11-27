@@ -167,12 +167,76 @@ class PhaseModulationStack {
     }
   }
 
+  /** @brief Applies a column's layers, then the RGB hue-table carrier's
+   * brightness gain.
+   * @tparam LAYERS Unsettled application.
+   * @param sample Carrier, updated in place.
+   * @param stack Bound phase stack. */
+  template <Apply LAYERS>
+  HS_HOT_FLASH_MEMBER static void
+  apply_settled(ColorSample &sample, const PhaseModulationStack &stack) {
+    LAYERS(sample, stack);
+    settle_palette_rgb_gain(sample);
+  }
+
+  /** @brief Settling forms of one layer composition's applications. */
+  struct SettledApplications {
+    Apply distinct;      ///< Settling distinct-source application.
+    Apply cubes;         ///< Byte-cube application, or null.
+    Apply settled_cubes; ///< Settling byte-cube application, or null.
+  };
+
+  /// Settling forms of the applications of one layer composition.
+  template <typename... Layers>
+  static constexpr SettledApplications SETTLED = [] {
+    SettledApplications result{&apply_settled<&apply_distinct<Layers...>>,
+                               nullptr, nullptr};
+    if constexpr ((std::same_as<typename Layers::Prepared,
+                                CubePhaseModulationState> &&
+                   ...)) {
+      result.cubes = &apply_byte_cubes;
+      result.settled_cubes = &apply_settled<&apply_byte_cubes>;
+    }
+    return result;
+  }();
+
+  /** @brief Settles the column's carriers after their layers when an
+   * envelope's gain can reach the RGB hue tables.
+   * @param settled Settling forms of the column's applications. */
+  HS_SIZE_FLASH_MEMBER void select_settled(const SettledApplications &settled) {
+    if (!cached_base || !palette.lab.rgb_low ||
+        palette.current.brightness_envelope == BrightnessEnvelope::NONE)
+      return;
+    apply = apply == &apply_repeated ? &apply_settled<&apply_repeated>
+            : apply == settled.cubes ? settled.settled_cubes
+                                     : settled.distinct;
+  }
+
   HS_HOT_INLINE Color4 shade_layers(ColorSample &sample) const {
     apply(sample, *this);
     return finish_color_sample(sample);
   }
 
 public:
+  /// Selects the constructor that applies a brightness gain to RGB hue tables.
+  struct SettleGain {};
+  /// Tag of the gain-settling constructor.
+  static constexpr SettleGain SETTLE_GAIN{};
+
+  /** @brief Binds phase sources, settling RGB hue-table carriers under a
+   * brightness gain.
+   * @tparam Layers Typed phase layers.
+   * @param base Palette endpoints.
+   * @param weight Current column weight.
+   * @param cached Whether the interval base cache admits this column.
+   * @param inputs Prepared phase layer views. */
+  template <typename... Layers>
+  PhaseModulationStack(SettleGain, const TemporalGeneratedPaletteState &base,
+                       float weight, bool cached, Layers... inputs)
+      : PhaseModulationStack(base, weight, cached, inputs...) {
+    select_settled(SETTLED<Layers...>);
+  }
+
   /** @brief Binds phase sources and palette cache admission in authored order.
    * @tparam Layers Typed phase layers.
    * @param base Palette endpoints.

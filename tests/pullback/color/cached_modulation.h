@@ -329,88 +329,461 @@ struct PartialCoverageStage
   }
 };
 
-/** @brief Phase tails over cached bases meet modulation bounds beside the gamut gate. */
-inline void test_pullback_cached_phase_gamut_gate_qualification() {
+/** @brief Cached palette with a test-selected brightness envelope. */
+struct EnvelopeLabPaletteProvider : OpaqueLabPaletteProvider {
+  inline static auto envelope = Pullback::Color::BrightnessEnvelope::NONE;
+  static auto brightness_envelope(const PaletteFrame &) { return envelope; }
+  static float brightness_bottom(const PaletteFrame &) { return 0.25f; }
+  static float brightness_top(const PaletteFrame &) { return 1.0f; }
+};
+/** @brief Cached palette whose brightness gain is always one. */
+struct UnitLabPaletteProvider : OpaqueLabPaletteProvider {
+  static constexpr bool UNIT_BRIGHTNESS = true;
+};
+/** @brief Phase layer reading a test-owned state.
+ * @tparam SLOT Layer position in its pipeline. */
+template <int SLOT> struct SlotPhaseLayerProvider : PhaseLayerProvider {
+  inline static const Pullback::Color::PhaseModulationState *state = nullptr;
+  static Pullback::Color::PhaseModulationState prepare(const PaletteFrame &) {
+    return *state;
+  }
+};
+
+/** @brief Interval palette cache tier. */
+enum class GateCacheTier : uint8_t { LAB, LAB_RGB, LAB_RGB_MIDPOINT };
+
+/** @brief Cached blue palette interval whose hue-rotated base nears the gamut
+ * gate. */
+struct CachedGateFixture {
+  static constexpr int FRACTIONS = 24; ///< Interior interval columns.
+  static constexpr int SCALARS = 129;  ///< Scalars per sweep.
+  static constexpr float GATE_HUE = 0.9814453125f; ///< Gate-crossing hue.
+  TemporalPalettes<> palettes;
+  PaletteLabLut cache;
+  PaletteRgbHueLut rgb;
+  PaletteRgbHueLutImpl<true> midpoint;
+  PaletteFrame frame;
+
+  /** @param tier Cache tier opted into by the effect.
+   * @param lifted Whether a layer lifts lightness, which leaves the interval
+   * without RGB hue tables. */
+  CachedGateFixture(GateCacheTier tier, bool lifted) {
+    palettes.bake(ConstantPalette{Color4(Pixel(1626, 1306, 43097), 1.0f)},
+                  ConstantPalette{Color4(Pixel(1451, 1516, 42130), 1.0f)});
+    cache.bake(palettes.a.view(), palettes.b.view());
+    if (!lifted && tier == GateCacheTier::LAB_RGB)
+      rgb.bake(cache);
+    if (!lifted && tier == GateCacheTier::LAB_RGB_MIDPOINT)
+      midpoint.bake(cache);
+    HS_EXPECT_EQ(cache.rgb_nodes != nullptr,
+                 !lifted && tier != GateCacheTier::LAB);
+    palettes.bind(frame);
+    frame.lab = &cache;
+  }
+  CachedGateFixture(const CachedGateFixture &) = delete;
+  CachedGateFixture &operator=(const CachedGateFixture &) = delete;
+
+  /** @param column Column index in [0, FRACTIONS].
+   * @return Column endpoint weight; the last column ends the interval. */
+  static float fraction(int column) {
+    return column == FRACTIONS ? 1.0f : (column + 0.5f) / FRACTIONS;
+  }
+};
+
+/** @brief One sweep of the displacement scalar driving every layer. */
+struct GateSweep {
+  float center; ///< Middle scalar.
+  float step;   ///< Scalar spacing.
+  float amount; ///< Hue turns, or the swept mechanic's strength.
+  float lift;   ///< Lift per unit positive scalar of a phase lift layer.
+
+  /** @param index Sweep index. @return Displacement scalar. */
+  float scalar(int index) const {
+    return center + (index - CachedGateFixture::SCALARS / 2) * step;
+  }
+};
+
+/// Displacement scalar whose unit hue rotation reaches the gate hue.
+inline constexpr float GATE_SCALAR = CachedGateFixture::GATE_HUE - 1.0f;
+
+/** @brief Channel errors of one shading path against canonical colors. */
+struct ModulationErrors {
+  uint32_t straight = 0;    ///< Worst straight-alpha channel gap.
+  uint32_t framebuffer = 0; ///< Worst premultiplied channel gap.
+  uint64_t sum = 0;         ///< Summed straight-alpha channel gaps.
+  uint64_t channels = 0;    ///< Channels compared.
+
+  /** @param actual Shaded color. @param expected Canonical color. */
+  void add(const Color4 &actual, const Color4 &expected) {
+    HS_EXPECT_EQ(actual.alpha, expected.alpha);
+    const Pixel color = actual.color;
+    for (const uint32_t error : {channel_gap(color.r, expected.color.r),
+                                 channel_gap(color.g, expected.color.g),
+                                 channel_gap(color.b, expected.color.b)}) {
+      straight = std::max(straight, error);
+      sum += error;
+      ++channels;
+    }
+    framebuffer = std::max<uint32_t>(
+        framebuffer,
+        max_channel_gap(color * actual.alpha, expected.color * expected.alpha));
+  }
+
+  /** @param label Configuration name. @param path Path index. */
+  void expect_within_bounds(const char *label, size_t path) const {
+    const auto &limits = Pullback::Color::MODULATION_LUT_METRICS;
+    const double mean = double(sum) / double(channels);
+    std::printf("  %s path=%zu max=%u mean=%.3f framebuffer=%u\n", label, path,
+                straight, mean, framebuffer);
+    HS_EXPECT_LE(float(straight), limits[0].limit);
+    HS_EXPECT_LE(mean, limits[1].limit);
+    HS_EXPECT_LE(float(framebuffer), limits[2].limit);
+  }
+};
+
+/** @brief Tests whether a carrier's cached hue- and lift-adjusted base nears
+ * the gamut gate.
+ * @param sample Deferred carrier.
+ * @param base Cached interval rows.
+ * @return Whether the base nears the gate. */
+inline bool near_cached_gate(const Pullback::ColorSample &sample,
+                             const PaletteLabTimeView &base) {
+  return Pullback::Color::near_palette_gamut_gate(
+      oklab_to_linear_rgb(Pullback::Color::rotated_palette_lab(
+          PaletteLabLut::sample(base, sample.palette_coordinate),
+          sample.pending_hue, sample.pending_lift)));
+}
+
+/** @brief Finishing routes taken by cached carriers. */
+struct CachedRoutes {
+  int rgb = 0;      ///< Unlifted carriers over RGB hue tables.
+  int table = 0;    ///< Carriers left to finish through RGB hue tables.
+  int settled = 0;  ///< RGB hue-table colors finished under a gain.
+  int lab = 0;      ///< Carriers finishing from their OKLab base.
+  int restored = 0; ///< OKLab carriers restored to the canonical base.
+  int near = 0;     ///< OKLab carriers beside the gamut gate.
+
+  /** @brief Classifies a carrier after its layers and gamut-gate restore.
+   * @param carrier Deferred carrier.
+   * @param rgb Whether the carrier stays over RGB hue tables.
+   * @param unit Whether its brightness gain is one.
+   * @param base Cached interval rows. */
+  void add(const Pullback::ColorSample &carrier, bool rgb, bool unit,
+           const PaletteLabTimeView &base) {
+    if (rgb) {
+      ++this->rgb;
+      if (unit)
+        table += carrier.has_cached_lab && carrier.cached_rgb;
+      else
+        settled += !carrier.has_cached_lab && !carrier.cached_rgb &&
+                   carrier.pending_hue == 0.0f &&
+                   carrier.brightness_gain == 1.0f;
+      return;
+    }
+    lab += carrier.has_cached_lab && !carrier.cached_rgb;
+    restored += !carrier.has_cached_lab;
+    near += near_cached_gate(carrier, base);
+  }
+
+  /** @param label Configuration name. @param samples Carriers classified.
+   * @param unit Whether every brightness gain is one. */
+  void expect_complete(const char *label, int samples, bool unit) const {
+    std::printf("  %s rgb=%d table=%d settled=%d lab=%d near=%d restored=%d\n",
+                label, rgb, table, settled, lab, near, restored);
+    HS_EXPECT_EQ(unit ? table : settled, rgb);
+    HS_EXPECT_EQ(lab + restored, samples - rgb);
+    HS_EXPECT_EQ(restored, near);
+  }
+};
+
+/** @brief Names a shading configuration.
+ * @param buffer Destination.
+ * @param path Shading path family.
+ * @param provider Palette provider name.
+ * @param tier Cache tier.
+ * @param layers Layer composition.
+ * @return `buffer`. */
+template <size_t N>
+inline const char *composition_label(char (&buffer)[N], const char *path,
+                                     const char *provider, GateCacheTier tier,
+                                     const char *layers) {
+  static constexpr const char *TIERS[] = {"lab", "lab_rgb", "lab_rgb_mid"};
+  std::snprintf(buffer, N, "%s %s %s %s", path, provider,
+                TIERS[static_cast<int>(tier)], layers);
+  return buffer;
+}
+
+/** @brief Expects a cached phase tail of hue, optional lift and optional
+ * opacity layers to match canonical shading within the modulation bounds,
+ * finishing through the RGB hue tables exactly when no lift applies.
+ * @tparam Provider Palette provider.
+ * @tparam LIFT Whether a lightness-lift layer follows the hue layer.
+ * @tparam OPACITY Whether an opacity layer ends the tail.
+ * @param provider Provider name.
+ * @param tier Cache tier. */
+template <typename Provider, bool LIFT, bool OPACITY>
+inline void expect_cached_phase_composition(const char *provider,
+                                            GateCacheTier tier) {
   using namespace Pullback;
-  using Policy = Color::GeneratedPalette<OpaqueLabPaletteProvider>;
-  using Layer = Color::Modulate<PhaseLayerProvider>;
+  using Policy = Color::GeneratedPalette<Provider>;
+  using Hue = Color::Modulate<SlotPhaseLayerProvider<0>>;
+  using Lift = Color::Modulate<SlotPhaseLayerProvider<1>>;
+  using Mask = Color::Modulate<SlotPhaseLayerProvider<2>>;
+  using Pipeline = std::conditional_t<
+      LIFT,
+      std::conditional_t<
+          OPACITY,
+          Pullback::Pipeline<PaletteBinding, PartialCoverageStage,
+                             Stage::Colorize<Policy>, Stage::Modulate<Hue>,
+                             Stage::Modulate<Lift>, Stage::Modulate<Mask>>,
+          Pullback::Pipeline<PaletteBinding, PartialCoverageStage,
+                             Stage::Colorize<Policy>, Stage::Modulate<Hue>,
+                             Stage::Modulate<Lift>>>,
+      std::conditional_t<
+          OPACITY,
+          Pullback::Pipeline<PaletteBinding, PartialCoverageStage,
+                             Stage::Colorize<Policy>, Stage::Modulate<Hue>,
+                             Stage::Modulate<Mask>>,
+          Pullback::Pipeline<PaletteBinding, PartialCoverageStage,
+                             Stage::Colorize<Policy>, Stage::Modulate<Hue>>>>;
+  using Core =
+      Detail::PipelineCore<true, PaletteBinding, typename Pipeline::NodeList>;
+  static_assert(Core::template shared_phase_base_supported<1, FieldSample>());
+  char label[96];
+  composition_label(label, "phase", provider, tier,
+                    LIFT ? (OPACITY ? "hue+lift+mask" : "hue+lift")
+                         : (OPACITY ? "hue+mask" : "hue"));
+  CachedGateFixture fixture(tier, LIFT);
+  auto &frame = fixture.frame;
+  Color::PhaseModulationState hue;
+  hue.source = Pattern::SourceKind::DISPLACEMENT;
+  hue.enabled = true;
+  hue.ready = true;
+  auto lift = hue;
+  auto mask = hue;
+  mask.mechanic = {ColorModulation::Mechanic::OPACITY, 0.5f};
+  SlotPhaseLayerProvider<0>::state = &hue;
+  SlotPhaseLayerProvider<1>::state = &lift;
+  SlotPhaseLayerProvider<2>::state = &mask;
+  const GateSweep sweeps[] = {{GATE_SCALAR, 0x1p-14f, 1.0f, 0x1p-4f},
+                              {-GATE_SCALAR, 0x1p-14f, -1.0f, 0x1p-4f},
+                              {0.3f, 0x1p-10f, 1.0f, 0.5f},
+                              {-0.3f, 0x1p-10f, -1.0f, 0.5f}};
+  constexpr size_t PATHS = 3;
+  std::array<ModulationErrors, PATHS> errors{};
+  const bool unit_gain =
+      !Policy::SCALED_RGB ||
+      Provider::brightness_envelope(frame) == Color::BrightnessEnvelope::NONE;
+  CachedRoutes routes;
+  int samples = 0;
+  for (const auto &sweep : sweeps) {
+    hue.mechanic = {ColorModulation::Mechanic::HUE_ROTATION, sweep.amount};
+    lift.mechanic = {ColorModulation::Mechanic::POSITIVE_LIGHTNESS_LIFT,
+                     sweep.lift};
+    const int rgb_before = routes.rgb;
+    for (int column = 0; column <= CachedGateFixture::FRACTIONS; ++column) {
+      const float fraction = CachedGateFixture::fraction(column);
+      frame.temporal.fraction = fraction;
+      const auto prepared = Pipeline::prepare_stages(frame);
+      const auto &palette = std::get<1>(prepared);
+      HS_EXPECT_TRUE(Policy::Core::shared_base_ready(palette));
+      const auto stack = [&] {
+        if constexpr (LIFT && OPACITY)
+          return Policy::template bind_phase_stack<Hue, Lift, Mask>(
+              palette, fraction, true, std::get<2>(prepared),
+              std::get<3>(prepared), std::get<4>(prepared));
+        else if constexpr (LIFT)
+          return Policy::template bind_phase_stack<Hue, Lift>(
+              palette, fraction, true, std::get<2>(prepared),
+              std::get<3>(prepared));
+        else if constexpr (OPACITY)
+          return Policy::template bind_phase_stack<Hue, Mask>(
+              palette, fraction, true, std::get<2>(prepared),
+              std::get<3>(prepared));
+        else
+          return Policy::template bind_phase_stack<Hue>(palette, fraction, true,
+                                                        std::get<2>(prepared));
+      }();
+      for (int index = 0; index < CachedGateFixture::SCALARS; ++index) {
+        const float scalar = sweep.scalar(index);
+        const FieldSample field{0.5f, PartialCoverageStage::COVERAGE,
+                                math::Y_AXIS, scalar};
+        const auto pair = Policy::apply_pair(field, frame, palette);
+        auto canonical = blend_color_samples(pair.first, pair.second, fraction);
+        Color::apply_mechanic_scalar(canonical, scalar, hue.mechanic);
+        if constexpr (LIFT)
+          Color::apply_mechanic_scalar(canonical, scalar, lift.mechanic);
+        if constexpr (OPACITY)
+          Color::apply_mechanic_scalar(canonical, scalar, mask.mechanic);
+        const auto expected = finish_color_sample(canonical);
+        const SphereSample view{math::Y_AXIS, scalar};
+        const auto composed =
+            Core::template run_stage<0>(view, frame, prepared);
+        const bool rgb = tier != GateCacheTier::LAB && !LIFT;
+        routes.add(composed, rgb, unit_gain, palette.lab);
+        const auto finished =
+            Core::template run_stage<0, false>(view, frame, prepared);
+        HS_EXPECT_TRUE(rgb || finished.has_cached_lab);
+        const std::array<Color4, PATHS> actual{
+            stack.shade(field), finish_color_sample(composed),
+            Core::template shade_stage<0>(view, frame, prepared)};
+        for (size_t path = 0; path < PATHS; ++path)
+          errors[path].add(actual[path], expected);
+        ++samples;
+      }
+    }
+    constexpr int SWEEP_SAMPLES =
+        (CachedGateFixture::FRACTIONS + 1) * CachedGateFixture::SCALARS;
+    HS_EXPECT_EQ(routes.rgb - rgb_before,
+                 tier == GateCacheTier::LAB || LIFT ? 0 : SWEEP_SAMPLES);
+  }
+  routes.expect_complete(label, samples, unit_gain);
+  if (tier == GateCacheTier::LAB || LIFT)
+    HS_EXPECT_GT(routes.near, 0);
+  for (size_t path = 0; path < PATHS; ++path)
+    errors[path].expect_within_bounds(label, path);
+}
+
+/** @brief Expects fused cached endpoints of one layer to match canonical
+ * shading within the modulation bounds, keeping RGB hue tables exactly for
+ * unlifted carriers.
+ * @tparam Provider Palette provider.
+ * @param provider Provider name.
+ * @param tier Cache tier.
+ * @param kind Layer mechanic.
+ * @param sweeps Displacement sweeps with the mechanic's strength. */
+template <typename Provider>
+inline void
+expect_cached_fused_composition(const char *provider, GateCacheTier tier,
+                                ColorModulation::Mechanic kind,
+                                std::initializer_list<GateSweep> sweeps) {
+  using namespace Pullback;
+  using Policy = Color::GeneratedPalette<Provider>;
+  using Layer = Color::Modulate<DisplacementLayerProvider>;
   using Pipeline =
       Pullback::Pipeline<PaletteBinding, PartialCoverageStage,
                          Stage::Colorize<Policy>, Stage::Modulate<Layer>>;
   using Core =
       Detail::PipelineCore<true, PaletteBinding, typename Pipeline::NodeList>;
-  static_assert(Core::template shared_phase_base_supported<1, FieldSample>());
-  TemporalPalettes<> palettes;
-  palettes.bake(ConstantPalette{Color4(Pixel(1626, 1306, 43097), 1.0f)},
-                ConstantPalette{Color4(Pixel(1451, 1516, 42130), 1.0f)});
-  PaletteLabLut cache;
-  cache.bake(palettes.a.view(), palettes.b.view());
-  Color::PhaseModulationState layer;
-  layer.source = Pattern::SourceKind::DISPLACEMENT;
-  layer.mechanic = {ColorModulation::Mechanic::HUE_ROTATION, 1.0f};
-  layer.enabled = true;
-  layer.ready = true;
-  PaletteFrame frame;
-  palettes.bind(frame);
-  frame.phase = &layer;
-  frame.lab = &cache;
-  constexpr int FRACTIONS = 144, HUES = 129;
-  constexpr float GATE_HUE = 0.9814453125f, HUE_STEP = 0x1p-14f;
-  constexpr size_t PATHS = 3;
-  std::array<uint32_t, PATHS> straight{}, framebuffer{};
-  std::array<uint64_t, PATHS> sum{};
-  uint64_t channels = 0;
-  int restored = 0;
-  for (int column = 0; column < FRACTIONS; ++column) {
-    const float fraction = (column + 0.5f) / FRACTIONS;
-    frame.temporal.fraction = fraction;
-    const auto prepared = Pipeline::prepare_stages(frame);
-    const auto &palette = std::get<1>(prepared);
-    HS_EXPECT_TRUE(Policy::Core::shared_base_ready(palette));
-    const auto stack = Policy::template bind_phase_stack<Layer>(
-        palette, fraction, true, std::get<2>(prepared));
-    for (int hue = 0; hue < HUES; ++hue) {
-      const float scalar = GATE_HUE + (hue - HUES / 2) * HUE_STEP;
-      const FieldSample field{0.5f, PartialCoverageStage::COVERAGE,
-                              math::Y_AXIS, scalar};
-      const auto pair = Policy::apply_pair(field, frame, palette);
-      auto canonical = blend_color_samples(pair.first, pair.second, fraction);
-      Color::apply_perceptual_scalar(canonical, scalar, layer.mechanic);
-      const auto expected = finish_color_sample(canonical);
-      const SphereSample view{math::Y_AXIS, scalar};
-      const auto composed = Core::template run_stage<0>(view, frame, prepared);
-      restored += !composed.has_cached_lab;
-      const std::array<Color4, PATHS> actual{
-          stack.shade(field), finish_color_sample(composed),
-          Core::template shade_stage<0>(view, frame, prepared)};
-      for (size_t path = 0; path < actual.size(); ++path) {
-        HS_EXPECT_EQ(actual[path].alpha, expected.alpha);
-        const Pixel color = actual[path].color;
-        for (const uint32_t error : {channel_gap(color.r, expected.color.r),
-                                     channel_gap(color.g, expected.color.g),
-                                     channel_gap(color.b, expected.color.b)}) {
-          straight[path] = std::max(straight[path], error);
-          sum[path] += error;
+  static_assert(Core::template fused_color_tail_supported<1, FieldSample>());
+  static constexpr const char *KINDS[] = {"hue", "lift", "mask"};
+  char label[96];
+  composition_label(label, "fused", provider, tier,
+                    KINDS[static_cast<int>(kind)]);
+  const bool lift = kind == ColorModulation::Mechanic::POSITIVE_LIGHTNESS_LIFT;
+  CachedGateFixture fixture(tier, lift);
+  auto &frame = fixture.frame;
+  const bool unit_gain =
+      !Policy::SCALED_RGB ||
+      Provider::brightness_envelope(frame) == Color::BrightnessEnvelope::NONE;
+  const bool plain =
+      kind == ColorModulation::Mechanic::HUE_ROTATION &&
+      Provider::brightness_envelope(frame) == Color::BrightnessEnvelope::NONE;
+  constexpr size_t PATHS = 2;
+  std::array<ModulationErrors, PATHS> errors{};
+  CachedRoutes routes;
+  int interior = 0;
+  for (const auto &sweep : sweeps) {
+    frame.mechanic = {kind, sweep.amount};
+    for (int column = 0; column <= CachedGateFixture::FRACTIONS; ++column) {
+      const float fraction = CachedGateFixture::fraction(column);
+      frame.temporal.fraction = fraction;
+      const auto prepared = Pipeline::prepare_stages(frame);
+      const auto &palette = std::get<1>(prepared);
+      const auto &modulation = std::get<2>(prepared);
+      HS_EXPECT_TRUE(Policy::Core::shared_base_ready(palette));
+      if (fraction == 1.0f && !fixture.cache.rgb_nodes)
+        HS_EXPECT_TRUE(
+            Color::cached_color_path(palette, modulation, fraction, false) ==
+            (plain ? Color::CachedColorPath::LAB_ENDPOINT
+                   : Color::CachedColorPath::CANONICAL));
+      for (int index = 0; index < CachedGateFixture::SCALARS; ++index) {
+        const float scalar = sweep.scalar(index);
+        const FieldSample field{0.5f, PartialCoverageStage::COVERAGE,
+                                math::Y_AXIS, scalar};
+        auto pair = Policy::apply_pair(field, frame, palette);
+        Color::apply_modulation_in_place(pair.first, modulation, true);
+        Color::apply_modulation_in_place(pair.second, modulation, false);
+        const auto expected = finish_color_sample(
+            blend_color_samples(pair.first, pair.second, fraction));
+        const SphereSample view{math::Y_AXIS, scalar};
+        const auto carrier = Core::template run_stage<0>(view, frame, prepared);
+        if (fraction < 1.0f) {
+          ++interior;
+          routes.add(carrier, tier != GateCacheTier::LAB && !lift, unit_gain,
+                     palette.lab);
         }
-        framebuffer[path] = std::max<uint32_t>(
-            framebuffer[path],
-            max_channel_gap(color * actual[path].alpha,
-                            expected.color * expected.alpha));
+        const std::array<Color4, PATHS> actual{
+            finish_color_sample(carrier),
+            Core::template shade_stage<0>(view, frame, prepared)};
+        for (size_t path = 0; path < PATHS; ++path)
+          errors[path].add(actual[path], expected);
       }
-      channels += 3;
     }
   }
-  HS_EXPECT_GT(restored, 0);
-  HS_EXPECT_LT(restored, FRACTIONS * HUES);
-  for (size_t path = 0; path < PATHS; ++path) {
-    const double mean = double(sum[path]) / channels;
-    std::printf(
-        "  cached phase gate path=%zu max=%u mean=%.3f framebuffer=%u\n", path,
-        straight[path], mean, framebuffer[path]);
-    HS_EXPECT_LE(float(straight[path]), Layer::METRICS[0].limit);
-    HS_EXPECT_LE(mean, Layer::METRICS[1].limit);
-    HS_EXPECT_LE(float(framebuffer[path]), Layer::METRICS[2].limit);
+  routes.expect_complete(label, interior, unit_gain);
+  if (tier != GateCacheTier::LAB && !lift)
+    HS_EXPECT_EQ(routes.rgb, interior);
+  if (tier == GateCacheTier::LAB ? kind != ColorModulation::Mechanic::OPACITY
+                                 : lift)
+    HS_EXPECT_GT(routes.near, 0);
+  for (size_t path = 0; path < PATHS; ++path)
+    errors[path].expect_within_bounds(label, path);
+}
+
+/** @brief Cached phase tails of every tier, brightness envelope and layer
+ * composition match canonical shading within the modulation bounds beside and
+ * away from the gamut gate. */
+inline void test_pullback_cached_phase_composition() {
+  using Envelope = Pullback::Color::BrightnessEnvelope;
+  for (auto tier : {GateCacheTier::LAB, GateCacheTier::LAB_RGB,
+                    GateCacheTier::LAB_RGB_MIDPOINT}) {
+    expect_cached_phase_composition<UnitLabPaletteProvider, false, false>(
+        "unit", tier);
+    expect_cached_phase_composition<UnitLabPaletteProvider, true, false>("unit",
+                                                                         tier);
+    for (auto envelope : {Envelope::NONE, Envelope::ASCENDING}) {
+      EnvelopeLabPaletteProvider::envelope = envelope;
+      const char *name = envelope == Envelope::NONE ? "flat" : "envelope";
+      expect_cached_phase_composition<EnvelopeLabPaletteProvider, false, false>(
+          name, tier);
+      expect_cached_phase_composition<EnvelopeLabPaletteProvider, true, false>(
+          name, tier);
+    }
   }
+  EnvelopeLabPaletteProvider::envelope = Envelope::NONE;
+}
+
+/** @brief Fused cached endpoints of every tier, brightness envelope and layer
+ * mechanic match canonical shading within the modulation bounds beside and
+ * away from the gamut gate. */
+inline void test_pullback_cached_fused_composition() {
+  using Envelope = Pullback::Color::BrightnessEnvelope;
+  using Mechanic = ColorModulation::Mechanic;
+  const auto run = [](const char *name, GateCacheTier tier, auto provider) {
+    using Provider = decltype(provider);
+    expect_cached_fused_composition<Provider>(
+        name, tier, Mechanic::HUE_ROTATION,
+        {{GATE_SCALAR, 0x1p-14f, 1.0f, 0.0f}, {0.3f, 0x1p-10f, 1.0f, 0.0f}});
+    expect_cached_fused_composition<Provider>(
+        name, tier, Mechanic::POSITIVE_LIGHTNESS_LIFT,
+        {{0x1.cp-3f, 0x1p-13f, 1.0f, 0.0f},
+         {-0.3f, 0x1p-10f, 1.0f, 0.0f},
+         {0.6f, 0x1p-10f, 1.0f, 0.0f}});
+    expect_cached_fused_composition<Provider>(
+        name, tier, Mechanic::OPACITY,
+        {{0.3f, 0x1p-10f, 0.5f, 0.0f}, {-0.3f, 0x1p-10f, 0.5f, 0.0f}});
+  };
+  for (auto tier : {GateCacheTier::LAB, GateCacheTier::LAB_RGB,
+                    GateCacheTier::LAB_RGB_MIDPOINT}) {
+    run("unit", tier, UnitLabPaletteProvider{});
+    for (auto envelope : {Envelope::NONE, Envelope::ASCENDING}) {
+      EnvelopeLabPaletteProvider::envelope = envelope;
+      run(envelope == Envelope::NONE ? "flat" : "envelope", tier,
+          EnvelopeLabPaletteProvider{});
+    }
+  }
+  EnvelopeLabPaletteProvider::envelope = Envelope::NONE;
 }
 
 /** @brief Prepared cube-pair eligibility preserves evaluator and active-source boundaries. */

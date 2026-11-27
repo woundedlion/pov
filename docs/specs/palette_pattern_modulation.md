@@ -1098,8 +1098,10 @@ no widened color, gamut, alpha or determinism bounds.
 
 `PaletteCache::LAB_RGB` stores final hue colors for the shared RGB-first
 palette base and is the default of `TemporalPolicy::phase()`. It requires
-`PALETTE_LAB_VALUES` of 64 and the NONE brightness envelope, and applies to intervals whose active modulations are
-hue-only. Its nodes are the hue-rotation table's: OKLab rotation and gamut
+`PALETTE_LAB_VALUES` of 64. An interval bakes it when neither endpoint, nor
+the endpoints of a displacement morph, has an active lightness lift and neither
+endpoint selects an authored brightness envelope; other intervals finish from
+the Lab rows. Its nodes are the hue-rotation table's: OKLab rotation and gamut
 mapping on the same 64-value by 16-hue grid, sampled bilinearly, at every
 source chroma. The owner holds two 64-value by 16-periodic-hue by 3-time tables storing RGB16 code units as float vectors
 (73,728 bytes of color samples), plus 1,536 bytes of retained Lab midpoint keys.
@@ -1125,9 +1127,9 @@ finalization. The RGB path interpolates palette coordinate and periodic hue as f
 plus time when separate rows are needed, then rounds each RGB16 channel once
 and preserves the carrier's alpha. Its interpolation stays within one RGB16 code
 of the corresponding Q16 interpolation in the deterministic compatibility test.
-It skips per-pixel Lab interpolation. A lift or nonunit brightness resolves the
-deferred Lab base and uses the ordinary finalizer. Active non-hue modulation
-recipes and unqualified chroma skip the RGB bake. Literal temporal endpoints,
+It skips per-pixel Lab interpolation. A palette whose fixed envelope scales
+brightness takes its RGB color once its color layers are applied and scales it
+by the gain. Unqualified chroma skips the RGB bake. Literal temporal endpoints,
 static draws and missing RGB views retain the ordinary color paths. The source
 document, controls and geometry are unchanged.
 

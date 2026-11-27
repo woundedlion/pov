@@ -2488,6 +2488,7 @@ struct PipelineCore<true, Binding, TypeList<Nodes...>> {
         const auto &base = std::get<Index>(prepared);
         if (CurrentNode::run_shared_base(input, ctx, base, result)) {
           run_phase_tail<Index + 1>(result, ctx, prepared);
+          CurrentNode::Descriptor::ColorPolicy::settle_phase_base(result);
           if constexpr (RestorePhaseBase)
             CurrentNode::Descriptor::ColorPolicy::Core::restore_phase_base(
                 result, base);

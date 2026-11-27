@@ -623,14 +623,7 @@ public:
         auto &cache = storage.palette_lab_luts[storage.palette_lab_slot];
         cache.bake(*history.previous.palette, *current.palette);
         if constexpr (PALETTE_RGB_CACHE) {
-          bool hue_only = true;
-          current.params.visit([&]<typename Resource>(const auto &family) {
-            if constexpr (Resource::KIND == ResourceKind::MODULATION)
-              if (!ColorModulation::hue_only(family.modulation.enabled,
-                                             family.modulation.mechanic))
-                hue_only = false;
-          });
-          if (hue_only) {
+          if (rgb_finishes(current) && rgb_finishes(history.previous)) {
             HS_PROFILE(fx_palette_rgb_bake);
             storage.palette_rgb_luts[storage.palette_lab_slot].bake(
                 cache, &storage.palette_lab_luts[storage.palette_lab_slot ^ 1],
@@ -642,6 +635,39 @@ public:
     }
     storage.interval.emplace(history.previous, current);
     return *storage.interval;
+  }
+
+  /** @brief Whether final RGB hue tables can finish the carriers an endpoint
+   * shades: no active lightness lift in its color layers or path morph, and
+   * no authored brightness envelope.
+   * @param frame Interval endpoint.
+   * @return Whether the endpoint admits the RGB hue tables. */
+  static HS_HOT_INLINE bool rgb_finishes(const FrameState &frame) {
+    const auto &color = frame.params.template get<"color">();
+    if constexpr (requires { color.brightness_envelope; })
+      if (color.brightness_envelope != Color::BrightnessEnvelope::NONE)
+        return false;
+    const auto unlifted = [](const Params &params) HS_HOT_INLINE {
+      bool result = true;
+      params.visit([&]<typename Resource>(const auto &family) HS_HOT_INLINE {
+        if constexpr (Resource::KIND == ResourceKind::MODULATION)
+          if (ColorModulation::active(family.modulation.enabled,
+                                      family.modulation.mechanic) &&
+              family.modulation.mechanic.kind ==
+                  ColorModulation::Mechanic::POSITIVE_LIGHTNESS_LIFT)
+            result = false;
+      });
+      return result;
+    };
+    if (!unlifted(frame.params))
+      return false;
+    if constexpr (requires { frame.source_morph.displacement; }) {
+      const auto &morph = frame.source_morph;
+      if (morph.displacement && morph.from &&
+          !(unlifted(*morph.from) && unlifted(*morph.to)))
+        return false;
+    }
+    return true;
   }
 
   /** @brief Closes the interval and retains this draw's endpoint.

@@ -2039,7 +2039,8 @@ inline int run_pullback_tests() {
   HS_RUN(test_pullback_fused_lab_direct_fallback);
   HS_RUN(test_pullback_fused_lab_current_endpoint);
   HS_RUN(test_pullback_cached_gamut_gate_fallback);
-  HS_RUN(test_pullback_cached_phase_gamut_gate_qualification);
+  HS_RUN(test_pullback_cached_phase_composition);
+  HS_RUN(test_pullback_cached_fused_composition);
   HS_RUN(test_pullback_prepared_cube_pair);
   HS_RUN(test_pullback_modulation_paired_samples);
   HS_RUN(test_direct_noise_origin_binding);

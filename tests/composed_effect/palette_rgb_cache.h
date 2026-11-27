@@ -12,6 +12,20 @@
 
 namespace hs_test::composed_effect_tests {
 
+/** @brief Stained-glass stages with a cup brightness envelope over final RGB
+ * hue tables. */
+struct EnvelopeRgbGlassSpec : KaleidoscopeStainedGlassSpec {
+  /// Samples column times over final RGB hue tables.
+  static constexpr auto TEMPORAL =
+      Pullback::TemporalPolicy::phase(Pullback::PaletteCache::LAB_RGB);
+};
+/// Traits of a spec opting final RGB hue tables into a brightness envelope.
+using EnvelopeRgbGlassTraits =
+    Pullback::ComposedTraits<SMALL_W, EnvelopeRgbGlassSpec>;
+static_assert(EnvelopeRgbGlassTraits::PALETTE_RGB_CACHE);
+static_assert(EnvelopeRgbGlassTraits::Metadata::BRIGHTNESS ==
+              Pullback::Color::BrightnessEnvelope::CUP);
+
 /** @brief Palette, periodic hue and time axes interpolate independently. */
 inline void test_palette_rgb_cache_axes_and_wrap() {
   PaletteLabLut base;
@@ -174,7 +188,7 @@ inline void test_palette_rgb_cache_lazy_guards() {
     HS_EXPECT_EQ(Pullback::finish_color_sample(candidate).alpha, .37f);
   }
 }
-/** @brief Runtime ownership retains the preceding interval and rejects lift recipes. */
+/** @brief Runtime ownership retains the preceding interval and bakes RGB tables only while neither endpoint lifts lightness. */
 inline void test_palette_rgb_cache_runtime_lifetime() {
   reset_globals();
   pin_frame_clock(0);
@@ -219,6 +233,21 @@ inline void test_palette_rgb_cache_runtime_lifetime() {
   if (!lift_base)
     return;
   HS_EXPECT_TRUE(lift_base->rgb_nodes == nullptr);
+  const auto draw = [&](uint32_t frame) {
+    pin_frame_clock(frame);
+    effect.draw_frame();
+    effect.advance_display();
+    return ComposedFrameWhiteBox::current_frame(effect).palette_lab_lut;
+  };
+  ComposedFrameWhiteBox::set_params(effect, effect.initial_params());
+  const auto *retained_lift = draw(4);
+  HS_EXPECT_TRUE(retained_lift && retained_lift->rgb_nodes == nullptr);
+  auto mask = effect.initial_params();
+  mask.template get<"modulation">().modulation.mechanic = {
+      ColorModulation::Mechanic::OPACITY, .5f};
+  ComposedFrameWhiteBox::set_params(effect, mask);
+  const auto *mask_base = draw(5);
+  HS_EXPECT_TRUE(mask_base && mask_base->rgb_nodes != nullptr);
 }
 /** @brief Exact retained rows match fresh bakes; changed identities take the full bake. */
 inline void test_palette_rgb_cache_bake_reuse() {

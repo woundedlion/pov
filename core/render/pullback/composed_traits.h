@@ -57,17 +57,13 @@ template <int W, typename SpecT> struct ComposedTraits {
                 "temporal color fusion policy must match its spec");
   /// Whether the palette retains final hue colors over its interval bases.
   static constexpr bool PALETTE_RGB_CACHE =
-      SpecT::TEMPORAL.cache() == PaletteCache::LAB_RGB ||
-      SpecT::TEMPORAL.cache() == PaletteCache::LAB_RGB_MIDPOINT;
+      ComposedDetail::PALETTE_RGB_CACHE<SpecT>;
   /// Whether the final hue cache stores only one admitted midpoint row.
   static constexpr bool PALETTE_RGB_MIDPOINT_ONLY =
       SpecT::TEMPORAL.cache() == PaletteCache::LAB_RGB_MIDPOINT;
-  static_assert(!PALETTE_RGB_CACHE ||
-                    (SpecT::PALETTE_LAB_VALUES ==
-                         HueRotationLutView::VALUE_STEPS &&
-                     Metadata::BRIGHTNESS == Color::BrightnessEnvelope::NONE),
-                "final hue caches require the hue-rotation value grid and no "
-                "brightness envelope");
+  static_assert(!PALETTE_RGB_CACHE || SpecT::PALETTE_LAB_VALUES ==
+                                          HueRotationLutView::VALUE_STEPS,
+                "final hue caches require the hue-rotation value grid");
   /// Whether chamber direct noise is cached at temporal endpoints.
   static constexpr bool PHASE_NOISE_CACHE =
       SpecT::TEMPORAL.noise() == PhaseNoise::CHAMBER_CACHE;

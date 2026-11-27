@@ -201,6 +201,12 @@ inline constexpr bool FUSED_TEMPORAL_COLOR =
 template <typename SpecT>
 inline constexpr bool PALETTE_LAB_CACHE =
     SpecT::TEMPORAL.cache() != PaletteCache::NONE;
+/** @brief Whether a spec's palette also bakes final RGB hue tables.
+ * @tparam SpecT Effect spec. */
+template <typename SpecT>
+inline constexpr bool PALETTE_RGB_CACHE =
+    SpecT::TEMPORAL.cache() == PaletteCache::LAB_RGB ||
+    SpecT::TEMPORAL.cache() == PaletteCache::LAB_RGB_MIDPOINT;
 } // namespace ComposedDetail
 
 /**
@@ -978,6 +984,12 @@ struct ColorProvider {
   using FrameState = typename Binding::FrameState; ///< The effect's frame.
   static constexpr bool FUSED_TEMPORAL_COLOR =
       FusedV; ///< Fuses the final layer.
+  /// Whether the interval base cache may carry RGB hue tables.
+  static constexpr bool PALETTE_RGB_CACHE =
+      LabCacheV && ComposedDetail::PALETTE_RGB_CACHE<typename BindingT::Spec>;
+  /// Whether the provider's brightness gain is always one at RGB hue tables.
+  static constexpr bool UNIT_BRIGHTNESS =
+      BrightnessV == Pullback::Color::BrightnessEnvelope::NONE;
   /** @brief Borrows the interval's palette base cache.
    * @param frame Column frame context.
    * @return Persistent cache, or null for canonical draws. */

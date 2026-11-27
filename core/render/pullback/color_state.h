@@ -530,6 +530,32 @@ apply_perceptual_scalar(ColorSample &sample, float scalar,
         accumulate_lift(sample.pending_lift, scalar, mechanic);
 }
 
+/** @brief Finishes an RGB hue-table carrier's color under its brightness gain,
+ * leaving no deferred adjustment.
+ * @param sample Unlifted carrier bound to RGB hue tables, updated in place. */
+HS_HOT_FLASH_MEMBER inline void finish_palette_rgb_gain(ColorSample &sample) {
+  const float scale = sample.brightness_gain * Q16_TO_UNIT;
+  sample.brightness_gain = 1.0f;
+  const Pixel rgb = finish_color_sample(sample).color;
+  sample.color.color =
+      Pixel(frac_to_q16(rgb.r * scale), frac_to_q16(rgb.g * scale),
+            frac_to_q16(rgb.b * scale));
+  sample.pending_hue = 0.0f;
+  sample.hue_rotation = nullptr;
+  sample.hue_rotation_gamut = nullptr;
+  sample.has_cached_lab = false;
+  sample.cached_rgb = nullptr;
+}
+
+/** @brief Applies the brightness gain of an RGB hue-table carrier, whose
+ * tables hold unit-gain colors, once its color layers are applied.
+ * @param sample Carrier after every color layer, updated in place. */
+HS_HOT_INLINE inline void settle_palette_rgb_gain(ColorSample &sample) {
+  if (sample.cached_rgb && sample.has_cached_lab &&
+      sample.brightness_gain != 1.0f)
+    finish_palette_rgb_gain(sample);
+}
+
 /** @brief Evaluates a bound phase source using its concrete prepared type.
  * @tparam Phase Type of the bound phase.
  * @tparam SinePhase Whether directional sine is supported.

@@ -69,6 +69,18 @@ template <typename State> struct GeneratedPalette : ApproximationDefaults {
     else
       return false;
   }(); ///< Whether the effect admits one-carrier endpoint color blending.
+  static constexpr bool RGB_CACHE = [] {
+    if constexpr (requires { State::PALETTE_RGB_CACHE; })
+      return State::PALETTE_RGB_CACHE;
+    else
+      return LAB_CACHE;
+  }(); ///< Whether the base cache may carry RGB hue tables.
+  static constexpr bool SCALED_RGB = [] {
+    if constexpr (requires { State::UNIT_BRIGHTNESS; })
+      return RGB_CACHE && !State::UNIT_BRIGHTNESS;
+    else
+      return RGB_CACHE;
+  }(); ///< Whether an RGB hue-table carrier may carry a brightness gain.
   static constexpr bool APPROXIMATE =
       LAB_CACHE; ///< Optional base approximation.
   static constexpr ApproximationOracleId ORACLE =
@@ -124,10 +136,25 @@ template <typename State> struct GeneratedPalette : ApproximationDefaults {
   static auto bind_phase_stack(const Prepared &base, float fraction,
                                bool cached,
                                const typename Policies::Prepared &...layers) {
-    return PhaseModulationStack{
-        base, fraction, cached,
-        PhaseLayer<typename Policies::Prepared, Policies::SINE_PHASE>{
-            layers}...};
+    if constexpr (SCALED_RGB)
+      return PhaseModulationStack{
+          PhaseModulationStack::SETTLE_GAIN, base, fraction, cached,
+          PhaseLayer<typename Policies::Prepared, Policies::SINE_PHASE>{
+              layers}...};
+    else
+      return PhaseModulationStack{
+          base, fraction, cached,
+          PhaseLayer<typename Policies::Prepared, Policies::SINE_PHASE>{
+              layers}...};
+  }
+  /** @brief Applies a cached carrier's brightness gain after its phase tail
+   * when its RGB hue tables omit it.
+   * @param sample Carrier after every phase layer, updated in place. */
+  HS_HOT_INLINE static void settle_phase_base(ColorSample &sample) {
+    if constexpr (SCALED_RGB)
+      settle_palette_rgb_gain(sample);
+    else
+      (void)sample;
   }
   /** @brief Finishes an eligible cached phase without a deferred carrier.
    * @tparam Layer Canonical phase modulation policy.
@@ -258,8 +285,14 @@ template <typename State> struct GeneratedPalette : ApproximationDefaults {
     requires(TEMPORAL && FUSED_TEMPORAL_COLOR)
   {
     (void)frame;
-    return Core::template apply_fused_modulation<MixPath>(sample, prepared,
-                                                          modulation, fraction);
+    if constexpr (SCALED_RGB) {
+      auto result = Core::template apply_fused_modulation<MixPath>(
+          sample, prepared, modulation, fraction);
+      settle_palette_rgb_gain(result);
+      return result;
+    } else
+      return Core::template apply_fused_modulation<MixPath>(
+          sample, prepared, modulation, fraction);
   }
   /** @brief Shades fused endpoints without returning a deferred carrier.
    * @tparam FrameState Frame context.
@@ -276,6 +309,11 @@ template <typename State> struct GeneratedPalette : ApproximationDefaults {
                          const ModulationState &modulation, float fraction)
     requires(TEMPORAL && FUSED_TEMPORAL_COLOR)
   {
+    if constexpr (SCALED_RGB)
+      if (prepared.lab.rgb_low &&
+          prepared.current.brightness_envelope != BrightnessEnvelope::NONE)
+        return finish_color_sample(apply_fused_modulation<MixPath>(
+            sample, frame, prepared, modulation, fraction));
     (void)frame;
     return Core::template shade_fused_modulation<MixPath>(sample, prepared,
                                                           modulation, fraction);
