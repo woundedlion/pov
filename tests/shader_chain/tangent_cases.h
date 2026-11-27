@@ -190,6 +190,8 @@ inline void test_symmetric_gain_equivalence() {
       {TermType::MODE, 5, -1},      {TermType::MODE, 6, 1},
       {TermType::MODE, 8, 1},
   };
+  static_assert(std::size(INVARIANTS) ==
+                std::size(PB::Surface::AUTHORED_SYMMETRY_IDS));
   for (uint8_t symmetry = 0; symmetry < std::size(INVARIANTS); ++symmetry)
     for (uint8_t kind = 0; kind < 2; ++kind)
       for (uint8_t integrator = 0; integrator < 3; ++integrator)

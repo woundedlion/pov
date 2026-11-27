@@ -62,14 +62,8 @@ inline void check_pairwise_vertex_cover(const PolyMesh &got,
  */
 inline bool check_vertex_order_identity(const PolyMesh &got,
                                         const PolyMesh &src) {
-  if (!expect_same_mesh_sizes(got, src))
+  if (!expect_same_connectivity(got, src))
     return false;
-  HS_EXPECT_EQ(std::memcmp(got.face_counts.data(), src.face_counts.data(),
-                           got.face_counts.size() * sizeof(uint8_t)),
-               0);
-  HS_EXPECT_EQ(std::memcmp(got.faces.data(), src.faces.data(),
-                           got.faces.size() * sizeof(uint16_t)),
-               0);
 
   for (size_t i = 0; i < got.vertices.size(); ++i) {
     size_t nearest = src.vertices.size();

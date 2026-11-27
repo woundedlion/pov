@@ -122,7 +122,7 @@ struct PaletteLayerProvider {
 struct PaletteHueLayerProvider : PaletteLayerProvider {
   static Pullback::Color::ModulationState prepare(const PaletteFrame &frame) {
     auto result = PaletteLayerProvider::prepare(frame);
-    result.mechanic = {ColorModulation::Mechanic::HUE_ROTATION, 0.25f};
+    result.mechanic = {ColorModulation::Mechanic::HUE_ROTATION, 0.2f};
     return result;
   }
 };

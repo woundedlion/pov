@@ -16,6 +16,22 @@ inline constexpr math::Basis DEATH_IDENTITY_BASIS{math::X_AXIS, math::Y_AXIS,
                                                   math::Z_AXIS};
 
 /**
+ * @brief Fills an evenly spaced vertex ring at colatitude 0.6 rad about +Y.
+ * @param verts Receives @p n unit vertices.
+ * @param n Ring vertex count.
+ */
+inline void death_cap_ring(math::Vector *verts, int n) {
+  const math::Basis basis =
+      math::make_basis(math::Quaternion(), math::Vector(0, 1, 0));
+  for (int i = 0; i < n; ++i) {
+    const float a = (2.0f * math::PI_F * i) / n;
+    verts[i] = (basis.v * cosf(0.6f) +
+                (basis.u * cosf(a) + basis.w * sinf(a)) * sinf(0.6f))
+                   .normalized();
+  }
+}
+
+/**
  * @brief Concrete Effect for the canvas death cases.
  * @details Defaults to 32x16 and exposes register_param via reg.
  */

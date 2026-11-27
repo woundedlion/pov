@@ -137,15 +137,8 @@ inline void test_reconcile_bijection_wellposed() {
     if (injective && worst_chord <= MAX_RESIDUAL_CHORD) {
       PolyMesh reconciled;
       MeshOps::reconcile_vertices(identity, authored, reconciled, b, aux);
-      if (!expect_same_mesh_sizes(reconciled, identity))
+      if (!expect_same_connectivity(reconciled, identity))
         continue;
-      bool connectivity_kept = true;
-      for (size_t f = 0; f < identity.face_counts.size(); ++f)
-        connectivity_kept &=
-            reconciled.face_counts[f] == identity.face_counts[f];
-      for (size_t i = 0; i < identity.faces.size(); ++i)
-        connectivity_kept &= reconciled.faces[i] == identity.faces[i];
-      HS_EXPECT_TRUE(connectivity_kept);
       bool matches_oracle = true;
       for (size_t i = 0; i < v; ++i)
         matches_oracle &= reconciled.vertices[i] ==

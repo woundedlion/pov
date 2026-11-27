@@ -31,7 +31,7 @@ struct RetainedHueField
 };
 
 /** @brief Owned palette history and direct endpoints for hue retention checks. */
-struct RetainedHueFixture {
+struct RetainedHueFixture : FreshGlobals {
   /** @brief Effect owning the fixture resources. */
   using FX = GridWorms<SMALL_W, SMALL_H>;
   /** @brief Generated palette policy bound to the fixture frame. */
@@ -49,7 +49,7 @@ struct RetainedHueFixture {
                                   Pullback::Stage::Colorize<Palette>,
                                   Pullback::Stage::Modulate<Layer>>;
   /** @brief Effect instance owning the prepared resources. */
-  FX effect = make_effect();
+  FX effect;
   /** @brief Current prepared frame endpoint. */
   FX::FrameState current{},
       /** @brief Retained previous frame endpoint. */ previous{};
@@ -62,13 +62,6 @@ struct RetainedHueFixture {
   Pullback::Modulation::Resources<false> old_source,
       /** @brief Current modulation resources. */ new_source;
 
-  /** @brief Resets shared test state before constructing the fixture effect.
-   * @return Uninitialized effect after resetting the shared test state.
-   */
-  static FX make_effect() {
-    reset_globals();
-    return FX{};
-  }
   /** @brief Builds the retained hue fixture endpoints. */
   RetainedHueFixture() {
     using namespace Pullback;

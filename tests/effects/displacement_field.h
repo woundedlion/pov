@@ -33,13 +33,17 @@ struct DisplacementFieldWhiteBox {
     effect.params.thickness = 0.4f * math::RADIANS_PER_COLUMN<W>;
   }
 
+  /** @brief Swept bake selector of a DisplacementField instantiation. */
+  template <int W, int H>
+  using SweepBake = typename DisplacementField<W, H>::SweepBake;
+
   /** @brief Selects the single pass, window oracle, or per-column reference.
    * @param effect Initialized effect.
-   * @param mode Zero for single pass, one for window bakes, two for columns. */
+   * @param mode Swept bake to draw with. */
   template <int W, int H>
-  static void sweep_mode(DisplacementField<W, H> &effect, int mode) {
-    using SweepBake = typename DisplacementField<W, H>::SweepBake;
-    effect.sweep_bake = static_cast<SweepBake>(mode);
+  static void sweep_mode(DisplacementField<W, H> &effect,
+                         SweepBake<W, H> mode) {
+    effect.sweep_bake = mode;
   }
 
   /** @brief Checks one setup per non-flat ring and reports the last frame's work.
@@ -1022,20 +1026,14 @@ inline void test_displacement_field_edit_cancels_departure() {
 /** @brief A paused Balls preset renders its tuned deformation. */
 inline void test_displacement_field_paused_balls_deform_render() {
   const auto render = [](float amplitude) {
-    reset_globals();
-    pin_frame_clock(0);
-    DisplacementField<DEFAULT_W, DEFAULT_H> effect;
-    effect.init();
-    HS_EXPECT_TRUE(effect.selectPreset(1));
-    HS_EXPECT_EQ(effect.updateParameter("Ball Amp", amplitude),
-                 ParamSetResult::APPLIED);
-    for (int frame = 0; frame < 32; ++frame) {
-      pin_frame_clock(frame);
-      effect.draw_frame();
-      effect.advance_display();
-    }
     std::vector<Pixel> pixels;
-    capture_frame<DEFAULT_W, DEFAULT_H>(effect, pixels);
+    render_capture<DisplacementField>(
+        pixels, 32, nullptr, nullptr,
+        [amplitude](DisplacementField<DEFAULT_W, DEFAULT_H> &effect) {
+          HS_EXPECT_TRUE(effect.selectPreset(1));
+          HS_EXPECT_EQ(effect.updateParameter("Ball Amp", amplitude),
+                       ParamSetResult::APPLIED);
+        });
     hs::clear_mock_time();
     return pixels;
   };
@@ -1278,11 +1276,14 @@ inline void test_displacement_field_single_pass_reference() {
                                           "arm columns"};
   // Largest difference, in 8-bit steps, from per-column evaluation.
   constexpr int REFERENCE_STEPS = 8;
+  using Bake = DisplacementFieldWhiteBox::SweepBake<W, H>;
+  constexpr Bake MODES[] = {Bake::SINGLE_PASS, Bake::WINDOW_ORACLE,
+                            Bake::COLUMN_REFERENCE};
   for (bool balls : {false, true}) {
     HS_CONTEXT(balls ? "balls" : "noise");
-    std::vector<Pixel> images[3];
+    std::vector<Pixel> images[std::size(MODES)];
     const int frames = balls ? 40 : 200;
-    for (int mode = 0; mode < 3; ++mode) {
+    for (size_t mode = 0; mode < std::size(MODES); ++mode) {
       reset_globals();
       pin_frame_clock(0);
       DisplacementField<W, H> effect;
@@ -1290,13 +1291,15 @@ inline void test_displacement_field_single_pass_reference() {
       if (balls)
         HS_EXPECT_TRUE(effect.selectPreset(1));
       for (int f = 0; f < frames; ++f) {
+        const bool windowed =
+            MODES[mode] == Bake::COLUMN_REFERENCE && f != frames - 1;
         DisplacementFieldWhiteBox::sweep_mode(
-            effect, mode == 2 && f != frames - 1 ? 1 : mode);
+            effect, windowed ? Bake::WINDOW_ORACLE : MODES[mode]);
         pin_frame_clock(f);
         effect.draw_frame();
         effect.advance_display();
       }
-      if (mode == 0)
+      if (MODES[mode] == Bake::SINGLE_PASS)
         DisplacementFieldWhiteBox::check_single_pass(effect);
       capture_frame<W, H>(effect, images[mode]);
     }
@@ -1378,22 +1381,25 @@ inline void test_displacement_field_turn_follows_large_steps() {
  */
 inline void test_displacement_field_alternate_groups_match_windows() {
   constexpr int W = 288, H = 144, FRAMES = 6;
-  std::vector<Pixel> images[2];
+  using Bake = DisplacementFieldWhiteBox::SweepBake<W, H>;
+  constexpr Bake MODES[] = {Bake::SINGLE_PASS, Bake::WINDOW_ORACLE};
+  std::vector<Pixel> images[std::size(MODES)];
   int flushes = 0;
-  for (int mode = 0; mode < 2; ++mode) {
+  for (size_t mode = 0; mode < std::size(MODES); ++mode) {
     reset_globals();
     pin_frame_clock(0);
     DisplacementField<W, H> effect;
     effect.init();
     for (int f = 0; f < 200 + FRAMES; ++f) {
-      DisplacementFieldWhiteBox::sweep_mode(effect, f < 200 ? 0 : mode);
+      DisplacementFieldWhiteBox::sweep_mode(effect, f < 200 ? Bake::SINGLE_PASS
+                                                            : MODES[mode]);
       if (f >= 200)
         DisplacementFieldWhiteBox::arm_plane_pose(effect, f);
       pin_frame_clock(f);
       effect.draw_frame();
       effect.advance_display();
     }
-    if (mode == 0)
+    if (MODES[mode] == Bake::SINGLE_PASS)
       flushes = DisplacementFieldWhiteBox::stack_flushes(effect);
     capture_frame<W, H>(effect, images[mode]);
   }
@@ -1410,7 +1416,8 @@ inline void test_displacement_field_boundary_stencil() {
   std::vector<Pixel> primary, frame;
   primary.reserve(FRAMES * W * H);
   FrameErrorStats stats;
-  for (int mode = 0; mode < 2; ++mode) {
+  using Bake = DisplacementFieldWhiteBox::SweepBake<W, H>;
+  for (const Bake mode : {Bake::SINGLE_PASS, Bake::WINDOW_ORACLE}) {
     reset_globals();
     pin_frame_clock(0);
     DisplacementField<W, H> effect;
@@ -1422,7 +1429,7 @@ inline void test_displacement_field_boundary_stencil() {
       effect.draw_frame();
       effect.advance_display();
       capture_frame<W, H>(effect, frame);
-      if (mode == 0)
+      if (mode == Bake::SINGLE_PASS)
         primary.insert(primary.end(), frame.begin(), frame.end());
       else
         stats = compare_buffers(

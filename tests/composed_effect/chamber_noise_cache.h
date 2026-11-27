@@ -148,7 +148,7 @@ inline void test_chamber_noise_cache_admission() {
 }
 
 /** @brief Owned prepared noise endpoints and rewritten chart patches. */
-struct ChamberNoiseEndpointFixture {
+struct ChamberNoiseEndpointFixture : FreshGlobals {
   /** @brief Effect owning the fixture resources. */
   using FX = AshCloud<96, 20>;
   /** @brief Modulation provider bound to the fixture frame. */
@@ -156,7 +156,7 @@ struct ChamberNoiseEndpointFixture {
                                                 Pattern::SourceKind::NOISE,
                                                 Pattern::Evaluation::DIRECT>;
   /** @brief Effect instance owning the prepared resources. */
-  FX effect = make_effect();
+  FX effect;
   /** @brief Previous prepared frame endpoint. */
   FX::FrameState from{}, /** @brief Current prepared frame endpoint. */ to{};
   /** @brief Modulation controls shared by the endpoint preparations. */
@@ -169,13 +169,6 @@ struct ChamberNoiseEndpointFixture {
   /** @brief Previous prepared chart view. */
   Pullback::Modulation::ChamberNoiseView a{},
       /** @brief Current prepared chart view. */ b{};
-  /** @brief Resets shared test state before constructing the fixture effect.
-   * @return Uninitialized effect after resetting the shared test state.
-   */
-  static FX make_effect() {
-    reset_globals();
-    return FX{};
-  }
   /** @brief Builds fixture endpoints and rewrites their chart patches. */
   ChamberNoiseEndpointFixture() {
     using namespace Pullback;

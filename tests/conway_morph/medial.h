@@ -318,14 +318,8 @@ inline void test_medial_dual_bridge_wellformed() {
     PolyMesh ambo_p = MeshOps::ambo(p, b, aux);
     PolyMesh dual_p = MeshOps::dual(p, b, aux);
     PolyMesh ambo_dual_p = MeshOps::ambo(dual_p, aux, b);
-    HS_EXPECT_EQ(med_a.vertices.size(), ambo_p.vertices.size());
-    HS_EXPECT_EQ(med_a.face_counts.size(), ambo_p.face_counts.size());
+    expect_same_connectivity(med_a, ambo_p);
     HS_EXPECT_EQ(med_a.face_counts.size(), ambo_dual_p.face_counts.size());
-    HS_EXPECT_TRUE(
-        std::equal(med_a.face_counts.begin(), med_a.face_counts.end(),
-                   ambo_p.face_counts.begin(), ambo_p.face_counts.end()));
-    HS_EXPECT_TRUE(std::equal(med_a.faces.begin(), med_a.faces.end(),
-                              ambo_p.faces.begin(), ambo_p.faces.end()));
 
     // out_a is bit-identical to ambo(p); pin it before snorm16 packing can
     // absorb a drift.

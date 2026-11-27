@@ -329,15 +329,14 @@ inline void test_pullback_temporal_composed_modulations() {
   frame.modulation = &current.prepared;
   frame.previous_modulation = &previous.prepared;
   frame.mechanic = {ColorModulation::Mechanic::POSITIVE_LIGHTNESS_LIFT, 0.4f};
-  const auto previous_value =
-      composed_modulation_reference(START, -0.25f, 0.0f);
-  const auto current_value = composed_modulation_reference(END, 0.25f, 0.4f);
+  const auto previous_value = composed_modulation_reference(START, -0.2f, 0.0f);
+  const auto current_value = composed_modulation_reference(END, 0.2f, 0.4f);
   for (float fraction : {0.0f, 0.25f, 0.75f, 1.0f}) {
     frame.temporal.fraction = fraction;
     const auto color = Pipeline::shade(math::Y_AXIS, Pipeline::prepare(frame));
     const auto base = START.color.lerp16(END.color, frac_to_q16(fraction));
     const auto expected = composed_modulation_reference(
-        Color4(base), 0.75f - 0.5f * fraction, 0.4f * fraction);
+        Color4(base), -0.2f + 0.4f * fraction, 0.4f * fraction);
     HS_EXPECT_NEAR(color.color.r, expected.color.r, 1.0f);
     HS_EXPECT_NEAR(color.color.g, expected.color.g, 1.0f);
     HS_EXPECT_NEAR(color.color.b, expected.color.b, 1.0f);

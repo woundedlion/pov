@@ -66,6 +66,12 @@ void verify_export(size_t preset, int channel_tolerance = 1,
 
 namespace hs_test::composed_effect_tests {
 
+/** @brief Resets globals before a derived fixture constructs its members. */
+struct FreshGlobals {
+  /** @brief Resets globals. */
+  FreshGlobals() { reset_globals(); }
+};
+
 #if HS_TEST_FAST_MATH
 inline constexpr int DOCUMENT_CHANNEL_TOLERANCE = 2;
 #else

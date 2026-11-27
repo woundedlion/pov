@@ -133,17 +133,11 @@ inline void case_sdf_class_lut_grid_too_small() {
  */
 inline void case_sdf_bind_class_lut_offset_out_of_range() {
   constexpr int H = 16, HV = H + hs::H_OFFSET;
-  math::Basis basis =
-      math::make_basis(math::Quaternion(), math::Vector(0, 1, 0));
   math::Vector verts[3];
   uint16_t idx[3];
-  for (int i = 0; i < 3; ++i) {
-    float a = (2.0f * math::PI_F * i) / 3.0f;
-    verts[i] = (basis.v * cosf(0.6f) +
-                (basis.u * cosf(a) + basis.w * sinf(a)) * sinf(0.6f))
-                   .normalized();
+  death_cap_ring(verts, 3);
+  for (int i = 0; i < 3; ++i)
     idx[i] = static_cast<uint16_t>(i);
-  }
   static SDF::FaceScratchBuffer scratch;
   SDF::PreparedFace face(std::span<const math::Vector>(verts, 3),
                          std::span<const uint16_t>(idx, 3), scratch, HV, H,
@@ -336,16 +330,9 @@ inline void case_face_handle_lut_bind_retargeted() {
  */
 inline void case_face_scratch_retargeted() {
   constexpr int H = 16, HV = H + hs::H_OFFSET;
-  math::Basis basis =
-      math::make_basis(math::Quaternion(), math::Vector(0, 1, 0));
   math::Vector verts[6];
   uint16_t idx_a[3], idx_b[3];
-  for (int i = 0; i < 6; ++i) {
-    float a = (2.0f * math::PI_F * i) / 6.0f;
-    verts[i] = (basis.v * cosf(0.6f) +
-                (basis.u * cosf(a) + basis.w * sinf(a)) * sinf(0.6f))
-                   .normalized();
-  }
+  death_cap_ring(verts, 6);
   for (int i = 0; i < 3; ++i) {
     idx_a[i] = static_cast<uint16_t>(i);
     idx_b[i] = static_cast<uint16_t>(i + 3);
@@ -393,20 +380,15 @@ inline void case_face_bounds_pose_without_clip() {
  */
 inline void case_face_scratch_retargeted_by_culled_face() {
   constexpr int H = 16, HV = H + hs::H_OFFSET;
-  math::Basis basis =
-      math::make_basis(math::Quaternion(), math::Vector(0, 1, 0));
   math::Vector verts[4];
   uint16_t idx_a[3], idx_b[3];
+  death_cap_ring(verts, 3);
   for (int i = 0; i < 3; ++i) {
-    float a = (2.0f * math::PI_F * i) / 3.0f;
-    verts[i] = (basis.v * cosf(0.6f) +
-                (basis.u * cosf(a) + basis.w * sinf(a)) * sinf(0.6f))
-                   .normalized();
     idx_a[i] = static_cast<uint16_t>(i);
     // Coincident vertices enclose no area: culled after the scratch fill.
     idx_b[i] = 3;
   }
-  verts[3] = basis.v;
+  verts[3] = math::Y_AXIS;
   static SDF::FaceScratchBuffer scratch;
   SDF::PreparedFace first(std::span<const math::Vector>(verts, 4),
                           std::span<const uint16_t>(idx_a, 3), scratch, HV, H,

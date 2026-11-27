@@ -11,17 +11,14 @@
 
 namespace hs_test::composed_effect_tests {
 
-/** @brief Resets globals before a probe constructs its effect. */
-struct FreshGlobals {
-  /** @brief Resets globals and pins the frame clock to zero. */
-  FreshGlobals() {
-    reset_globals();
-    pin_frame_clock(0);
-  }
+/** @brief Resets globals and pins frame zero before a probe constructs its effect. */
+struct PinnedGlobals : FreshGlobals {
+  /** @brief Pins the frame clock to zero after the reset. */
+  PinnedGlobals() { pin_frame_clock(0); }
 };
 
 /** @brief Filigree on a small canvas with frame and pixel probes. */
-struct FiligreeProbe : FreshGlobals {
+struct FiligreeProbe : PinnedGlobals {
   using FX = Filigree<SMALL_W, SMALL_H>; ///< Probed effect.
   FX effect;                             ///< Effect under test.
   int clock = 0;                         ///< Pinned frame clock.

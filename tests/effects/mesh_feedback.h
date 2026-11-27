@@ -113,21 +113,12 @@ struct MeshFeedbackWhiteBox {
  */
 inline void meshfeedback_capture(std::vector<Pixel> &out, int frames,
                                  bool feedback) {
-  reset_globals();
-  pin_frame_clock(0);
-
-  MeshFeedbackWhiteBox::MF fx;
-  fx.init();
-  HS_EXPECT_EQ(fx.updateParameter("Feedback", feedback ? 1.0f : 0.0f),
-               ParamSetResult::APPLIED);
-  for (int f = 0; f < frames; ++f) {
-    pin_frame_clock(f);
-    fx.draw_frame();
-    fx.advance_display();
-  }
+  render_capture<MeshFeedback, SMALL_W, SMALL_H>(
+      out, frames, nullptr, nullptr, [feedback](MeshFeedbackWhiteBox::MF &fx) {
+        HS_EXPECT_EQ(fx.updateParameter("Feedback", feedback ? 1.0f : 0.0f),
+                     ParamSetResult::APPLIED);
+      });
   hs::clear_mock_time();
-
-  capture_frame<SMALL_W, SMALL_H>(fx, out);
 }
 
 /**

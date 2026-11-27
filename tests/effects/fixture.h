@@ -396,23 +396,32 @@ inline void lint_animated_pause(FX &effect, const char *name) {
   HS_EXPECT(!leaked, "animated params must remain fixed on every paused frame");
 }
 
+/** @brief Setup step for render_capture() that leaves the effect untouched. */
+struct NoCaptureSetup {
+  /** @brief Does nothing. */
+  template <typename Effect> void operator()(Effect &) const {}
+};
+
 /**
  * @brief Renders one effect under the injected clock and copies the final buffer out.
  * @tparam E Effect class template, instantiated as E<W, H>.
  * @tparam W Render width in pixels (defaults to DEFAULT_W).
  * @tparam H Render height in pixels (defaults to DEFAULT_H).
+ * @tparam Setup Callable taking E<W, H>&.
  * @param out Receives the final displayed frame, sized W*H pixels (row-major).
  * @param frames Number of frames to render before capture.
  * @param frame_fold Optional out-param receiving an FNV-1a checksum folded over
  * every displayed frame. Ignored when nullptr.
  * @param lit Optional output: whether any displayed frame contains a lit pixel.
+ * @param setup Applied to the initialized effect before the first frame.
  * @details Calls reset_globals() and pins the mock clock to the frame cadence,
  * so two calls start from an identical state.
  */
-template <template <int, int> class E, int W = DEFAULT_W, int H = DEFAULT_H>
+template <template <int, int> class E, int W = DEFAULT_W, int H = DEFAULT_H,
+          typename Setup = NoCaptureSetup>
 inline void render_capture(std::vector<Pixel> &out, int frames,
-                           uint64_t *frame_fold = nullptr,
-                           bool *lit = nullptr) {
+                           uint64_t *frame_fold = nullptr, bool *lit = nullptr,
+                           Setup setup = {}) {
   reset_globals();
   // Pre-init epoch, so construction sees the same clock on both runs.
   pin_frame_clock(0);
@@ -423,6 +432,7 @@ inline void render_capture(std::vector<Pixel> &out, int frames,
 
   E<W, H> effect;
   effect.init();
+  setup(effect);
   for (int f = 0; f < frames; ++f) {
     pin_frame_clock(f);
     effect.draw_frame();

@@ -66,15 +66,11 @@ inline EndRegime to_end_regime(const ConwayGraph::EdgeSpec &e) {
 inline void check_equal_within_relax_gate(const PolyMesh &got,
                                           const PolyMesh &want) {
   const float tol = std::sqrt(MeshOps::RELAX_CONVERGE_EPS_SQ);
-  if (!expect_same_mesh_sizes(got, want))
+  if (!expect_same_connectivity(got, want))
     return;
   for (size_t i = 0; i < got.vertices.size(); ++i)
     HS_EXPECT_LE(math::distance_between(got.vertices[i], want.vertices[i]),
                  tol);
-  for (size_t i = 0; i < got.face_counts.size(); ++i)
-    HS_EXPECT_EQ((int)got.face_counts[i], (int)want.face_counts[i]);
-  for (size_t i = 0; i < got.faces.size(); ++i)
-    HS_EXPECT_EQ(got.faces[i], want.faces[i]);
 }
 
 /**

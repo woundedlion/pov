@@ -1143,9 +1143,13 @@ class ElectricalRuleTests(unittest.TestCase):
             def fake_run(args, check=True):
                 self.assertFalse(path.exists())
                 self.assertFalse(check)
-                self.assertEqual(args[1:8], ["sch", "erc", "--severity-error", "--format",
-                                             "json", "--exit-code-violations", "-o"])
-                path.write_text('{"sheets": [{"violations": []}]}', encoding="utf-8")
+                self.assertEqual(args[1:3], ["sch", "erc"])
+                self.assertLessEqual({"--severity-error", "--exit-code-violations"}, set(args))
+                self.assertEqual(args[args.index("--format") + 1], "json")
+                report = Path(args[args.index("-o") + 1])
+                self.assertEqual(report, path)
+                self.assertEqual(args[-1], fab.default_context().sch)
+                report.write_text('{"sheets": [{"violations": []}]}', encoding="utf-8")
                 return subprocess.CompletedProcess(args, 5)
             with mock.patch.object(fab, "kicad_cli", return_value="kicad-cli"), \
                     mock.patch.object(fab, "run", side_effect=fake_run):

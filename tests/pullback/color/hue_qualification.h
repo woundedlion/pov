@@ -12,16 +12,34 @@
 
 namespace hs_test::pullback_tests {
 
-/** @brief Cached hue modulation meets channel bounds across reachable palette intervals. */
+/**
+ * @brief Cached hue modulation meets channel bounds across reachable palette intervals.
+ * @details The QUICK tier runs a pairwise-covering subset of the offset,
+ * chroma and harmony cases and samples every fourth value row and hue column;
+ * HS_EFFECTS_FULL=1 runs every case over the whole grid.
+ */
 inline void test_pullback_cached_hue_qualification() {
   using namespace Pullback;
   using Policy = Color::GeneratedPalette<LabPaletteProvider>;
   using Layer = Color::Modulate<DisplacementLayerProvider>;
-  for (uint32_t offset : {0u, 17u, 83u})
-    for (float chroma : {.314f, .718f, .788f, 1.f})
-      for (auto mode :
-           {Color::PaletteMode::TRIADIC, Color::PaletteMode::COMPLEMENTARY,
-            Color::PaletteMode::ANALOGOUS}) {
+  constexpr uint32_t OFFSETS[] = {0u, 17u, 83u};
+  constexpr float CHROMAS[] = {.314f, .718f, .788f, 1.f};
+  constexpr Color::PaletteMode MODES[] = {Color::PaletteMode::TRIADIC,
+                                          Color::PaletteMode::COMPLEMENTARY,
+                                          Color::PaletteMode::ANALOGOUS};
+  static_assert(std::size(MODES) == std::size(OFFSETS) &&
+                std::size(CHROMAS) >= std::size(OFFSETS));
+  const bool full = effects_full_suite();
+  const int GRID_STRIDE = full ? 1 : 4;
+  for (size_t o = 0; o < std::size(OFFSETS); ++o)
+    for (size_t c = 0; c < std::size(CHROMAS); ++c)
+      for (size_t m = 0; m < std::size(MODES); ++m) {
+        // Every offset/chroma, offset/harmony and chroma/harmony pair.
+        if (!full && (c + m) % std::size(OFFSETS) != o)
+          continue;
+        const uint32_t offset = OFFSETS[o];
+        const float chroma = CHROMAS[c];
+        const auto mode = MODES[m];
         HS_CONTEXT("cycle-offset", offset);
         HS_CONTEXT("chroma-milli", int(chroma * 1000));
         HS_CONTEXT("harmony", int(mode));
@@ -83,9 +101,9 @@ inline void test_pullback_cached_hue_qualification() {
             HS_EXPECT_TRUE(prepared.lab.rgb_mask_low == low_mask);
             HS_EXPECT_TRUE(prepared.lab.rgb_mask_high ==
                            (low_mask == high_mask ? nullptr : high_mask));
-            for (int value = 0; value < 256; ++value) {
+            for (int value = 0; value < 256; value += GRID_STRIDE) {
               const float coordinate = (value + .5f) / 256;
-              for (int hue = 0; hue < 128; ++hue) {
+              for (int hue = 0; hue < 128; hue += GRID_STRIDE) {
                 const float scalar = 2.f * (hue + .5f) / 128 - 1.f;
                 const FieldSample field{coordinate, .75f, math::Y_AXIS, scalar};
                 ColorSample cached;

@@ -118,6 +118,9 @@ inline int run_filter_tests() {
   if (FeedbackClipGeometry::HAS_NORTH_POLE &&
       FeedbackClipGeometry::HAS_SOUTH_POLE)
     HS_RUN(test_feedback_x_clips_match_full_frame);
+  else
+    hs_test::skip_case("test_feedback_x_clips_match_full_frame",
+                       "display profile excludes a pole");
   HS_RUN(test_feedback_clipped_half_res_keeps_own_lanes);
   HS_RUN(test_feedback_north_pole_uses_single_physical_sample);
   HS_RUN(test_feedback_south_pole_uses_single_physical_sample);

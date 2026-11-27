@@ -340,17 +340,11 @@ inline void case_scan_mesh_visibility_dimensions() {
 inline void case_scan_face_block_probe_past_report_radius() {
   constexpr int W = 96, H = 64, HV = H + hs::H_OFFSET;
   Render::pole_lod_aggressiveness = 1.0f;
-  const math::Basis basis =
-      math::make_basis(math::Quaternion(), math::Vector(0, 1, 0));
   math::Vector verts[6];
   uint16_t idx[6];
-  for (int i = 0; i < 6; ++i) {
-    const float a = (2.0f * math::PI_F * i) / 6.0f;
-    verts[i] = (basis.v * cosf(0.6f) +
-                (basis.u * cosf(a) + basis.w * sinf(a)) * sinf(0.6f))
-                   .normalized();
+  death_cap_ring(verts, 6);
+  for (int i = 0; i < 6; ++i)
     idx[i] = static_cast<uint16_t>(i);
-  }
   static hs_test::StubEffect fx(W, H);
   static Pipeline<W, H> pipeline;
   static SDF::FaceScratchBuffer scratch;

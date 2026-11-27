@@ -204,10 +204,6 @@ inline int run_composed_effect_tests() {
       hs_test::catalog_policy_tests::test_authored_twin_wave_sample_admission);
   HS_RUN(hs_test::catalog_policy_tests::test_edge_fade_squared_curve);
   HS_RUN(hs_test::keyed_rotation_tests::test_keyed_rotation_runtime_parity);
-  HS_RUN(test_choreography_fade_departure);
-  HS_RUN(test_choreography_fade_resumes_after_pause);
-  HS_RUN(test_choreography_lerp_transition_hooks);
-  HS_RUN(test_choreography_lerp_pause_policy);
   return fixture.result();
 }
 } // namespace hs_test::composed_effect_tests

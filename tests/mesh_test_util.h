@@ -375,21 +375,34 @@ inline bool expect_same_mesh_sizes(const PolyMesh &a, const PolyMesh &b) {
 }
 
 /**
+ * @brief Asserts two meshes have equal sizes and identical face_counts and
+ *        faces.
+ * @param a First mesh.
+ * @param b Second mesh.
+ * @return True when all three sizes match.
+ */
+inline bool expect_same_connectivity(const PolyMesh &a, const PolyMesh &b) {
+  if (!expect_same_mesh_sizes(a, b))
+    return false;
+  HS_EXPECT_EQ(std::memcmp(a.face_counts.data(), b.face_counts.data(),
+                           a.face_counts.size() * sizeof(uint8_t)),
+               0);
+  HS_EXPECT_EQ(std::memcmp(a.faces.data(), b.faces.data(),
+                           a.faces.size() * sizeof(uint16_t)),
+               0);
+  return true;
+}
+
+/**
  * @brief Asserts two meshes are bitwise identical: same counts and same bytes
  *        for vertices, face_counts, and faces.
  * @param m1,m2 Meshes to compare.
  */
 inline void check_bitwise_equal_meshes(const PolyMesh &m1, const PolyMesh &m2) {
-  if (!expect_same_mesh_sizes(m1, m2))
+  if (!expect_same_connectivity(m1, m2))
     return;
   HS_EXPECT_EQ(std::memcmp(m1.vertices.data(), m2.vertices.data(),
                            m1.vertices.size() * sizeof(math::Vector)),
-               0);
-  HS_EXPECT_EQ(std::memcmp(m1.face_counts.data(), m2.face_counts.data(),
-                           m1.face_counts.size() * sizeof(uint8_t)),
-               0);
-  HS_EXPECT_EQ(std::memcmp(m1.faces.data(), m2.faces.data(),
-                           m1.faces.size() * sizeof(uint16_t)),
                0);
 }
 
@@ -401,17 +414,13 @@ inline void check_bitwise_equal_meshes(const PolyMesh &m1, const PolyMesh &m2) {
  *          zero differences and rejects NaNs.
  */
 inline void check_meshes_identical(const PolyMesh &a, const PolyMesh &b) {
-  if (!expect_same_mesh_sizes(a, b))
+  if (!expect_same_connectivity(a, b))
     return;
   for (size_t i = 0; i < a.vertices.size(); ++i) {
     HS_EXPECT_EQ(a.vertices[i].x, b.vertices[i].x);
     HS_EXPECT_EQ(a.vertices[i].y, b.vertices[i].y);
     HS_EXPECT_EQ(a.vertices[i].z, b.vertices[i].z);
   }
-  for (size_t i = 0; i < a.face_counts.size(); ++i)
-    HS_EXPECT_EQ(a.face_counts[i], b.face_counts[i]);
-  for (size_t i = 0; i < a.faces.size(); ++i)
-    HS_EXPECT_EQ(a.faces[i], b.faces[i]);
 }
 
 /**

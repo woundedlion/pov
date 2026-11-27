@@ -4,7 +4,7 @@
  */
 #pragma once
 
-/** @file four_stroke.h
+/** @file four_stroke_core.h
  * @brief Four-stroke timing, alignment, contour and coverage reference tests.
  */
 
@@ -14,7 +14,7 @@
 
 #include <vector>
 
-namespace hs_test::color_tests {
+namespace hs_test::scan_tests {
 
 /** @brief Each hue pair hands its roles through a four-beat stroke cycle and
  *         the beat sequence repeats with its own length. */
@@ -210,4 +210,4 @@ inline void test_four_stroke_coverage() {
   HS_EXPECT_TRUE(over({}, GRAY) == Pixel(CRGB(128, 128, 128)));
 }
 
-} // namespace hs_test::color_tests
+} // namespace hs_test::scan_tests

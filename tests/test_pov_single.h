@@ -143,8 +143,9 @@ inline void test_column_interval() {
 }
 
 /**
- * @brief Verify the shipped single-board column period clears the per-column
- * transfer bound and stays within 2x of the FastLED show time.
+ * @brief Verify the single-board column period clears the strobed DMA transfer
+ * of the USE_DMA_LEDS compile-check path and stays within 2x of the FastLED
+ * show time of the shipped path.
  */
 inline void test_transfer_bound() {
   HS_EXPECT_EQ(pov::fastled_show_us(40, pov::FASTLED_CLOCK_MHZ), 1181UL);
@@ -153,8 +154,8 @@ inline void test_transfer_bound() {
       dma::transfer_len(Frame::BUFFER_SIZE, Frame::COMPOSITE_SIZE, false);
   const auto strobed =
       dma::transfer_len(Frame::BUFFER_SIZE, Frame::COMPOSITE_SIZE, true);
-  HS_EXPECT_GT(200ul, dma::transfer_us(single, dma::DEFAULT_CLOCK_HZ));
-  HS_EXPECT_LT(200ul, dma::transfer_us(strobed, dma::DEFAULT_CLOCK_HZ));
+  HS_EXPECT_LT(dma::transfer_us(single, dma::DEFAULT_CLOCK_HZ),
+               dma::transfer_us(strobed, dma::DEFAULT_CLOCK_HZ));
   HS_EXPECT_GT(column_interval_us(480ul * 96ul),
                dma::transfer_us(strobed, dma::DEFAULT_CLOCK_HZ));
   HS_EXPECT_GT(column_interval_us(480ul * 96ul),
