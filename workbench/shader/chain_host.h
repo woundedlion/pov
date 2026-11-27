@@ -580,7 +580,9 @@ private:
           if (is_modulation(op))
             return false;
           float value = write.value;
-          if (value == 2.0f && std::string_view(info.id) == "output" &&
+          if (value ==
+                  static_cast<float>(Pullback::Source::RETIRED_TILING_OUTPUT) &&
+              std::string_view(info.id) == "output" &&
               std::string_view(op.op->operator_id) ==
                   Op::SampleSphericalTiling::ID)
             value = static_cast<uint8_t>(Pullback::Source::TilingOutput::FACES);

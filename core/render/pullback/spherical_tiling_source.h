@@ -16,6 +16,9 @@ namespace Pullback::Source {
 /** @brief Scalar output of a spherical tiling. */
 enum class TilingOutput : uint8_t { EDGES, FACES };
 
+/** Retired output index; snapshots restore it as `TilingOutput::FACES`. */
+inline constexpr uint8_t RETIRED_TILING_OUTPUT = 2;
+
 /** @brief Blends coverage and weights the arc fraction by its covered contribution.
  * @param from Outgoing edge sample.
  * @param to Incoming edge sample.

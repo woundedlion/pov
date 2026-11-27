@@ -694,7 +694,8 @@ inline void test_shader_chain_spherical_tiling_legacy_output_restore() {
   using WB = ShaderChainWhiteBox;
   using Model = In::Op::SampleSphericalTiling;
   using Output = PB::Source::TilingOutput;
-  constexpr float RETIRED_OUTPUT = 2.0f;
+  constexpr float RETIRED_OUTPUT =
+      static_cast<float>(PB::Source::RETIRED_TILING_OUTPUT);
   reset_globals();
   auto effect = std::make_unique<WB::FX>();
   effect->init();
