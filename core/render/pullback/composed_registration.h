@@ -210,6 +210,30 @@ protected:
       return ParameterStage::PROJECTION;
   }
 
+  /** @brief Registers one EXTRA_SCHEMA slider and assigns its pipeline group.
+   * @tparam Resource Parameter resource the slider belongs to.
+   * @tparam Field Schema entry type.
+   * @param field Schema entry.
+   * @param address Live `uint8_t` enum index when `field.enum_count` is
+   *        nonzero, live `float` otherwise.
+   * @param stage Pipeline group.
+   * @return The registered slider name. */
+  template <typename Resource, typename Field>
+  HS_SIZE_FLASH_MEMBER const char *register_extra_field(const Field &field,
+                                                        void *address,
+                                                        ParameterStage stage) {
+    const char *name = resource_parameter_name<Resource>(field.id);
+    if (field.enum_count)
+      effect().register_animated_enum8_param(name,
+                                             static_cast<uint8_t *>(address),
+                                             field.enum_ids, field.enum_count);
+    else
+      effect().register_animated_param(name, static_cast<float *>(address),
+                                       field.min, field.max);
+    set_parameter_stage(stage);
+    return name;
+  }
+
   /** @brief Registers one admitted scalar field and assigns its pipeline group.
    * @tparam Resource Parameter resource.
    * @tparam T Parameter family.
@@ -271,19 +295,10 @@ protected:
                     T::EXTRA_SCHEMA;
                     family.extra_address(size_t{});
                   })
-      for (size_t index = 0; index < T::EXTRA_SCHEMA.size(); ++index) {
-        const auto &field = T::EXTRA_SCHEMA[index];
-        const char *name = resource_parameter_name<Resource>(field.id);
-        void *address = family.extra_address(index);
-        if (field.enum_count)
-          effect().register_animated_enum8_param(
-              name, static_cast<uint8_t *>(address), field.enum_ids,
-              field.enum_count);
-        else
-          effect().register_animated_param(name, static_cast<float *>(address),
-                                           field.min, field.max);
-        set_parameter_stage(resource_parameter_stage<Resource>());
-      }
+      for (size_t index = 0; index < T::EXTRA_SCHEMA.size(); ++index)
+        register_extra_field<Resource>(T::EXTRA_SCHEMA[index],
+                                       family.extra_address(index),
+                                       resource_parameter_stage<Resource>());
   }
 
   /** @brief Registers every slider of the effect's parameter families. */
@@ -462,20 +477,11 @@ private:
                         ->template get<Resource::KEY>()
                         .modulation_control_names;
       for (size_t index = 0; index < Modulation::Controls::EXTRA_SCHEMA.size();
-           ++index) {
-        const auto &field = Modulation::Controls::EXTRA_SCHEMA[index];
-        const char *name = resource_parameter_name<Resource>(field.id);
-        names[index] = name;
-        void *address = Modulation::Controls::address(config, index);
-        if (field.enum_count)
-          effect().register_animated_enum8_param(
-              name, static_cast<uint8_t *>(address), field.enum_ids,
-              field.enum_count);
-        else
-          effect().register_animated_param(name, static_cast<float *>(address),
-                                           field.min, field.max);
-        set_parameter_stage(ParameterStage::COLORIZE);
-      }
+           ++index)
+        names[index] = register_extra_field<Resource>(
+            Modulation::Controls::EXTRA_SCHEMA[index],
+            Modulation::Controls::address(config, index),
+            ParameterStage::COLORIZE);
       refresh_modulation_controls();
       return;
     }
