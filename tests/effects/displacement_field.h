@@ -585,19 +585,15 @@ inline DisplacementHueFrame render_displacement_hue_frame(bool exact) {
   constexpr int W = 192;
   constexpr int H = 40;
   constexpr int FRAMES = 64;
-  reset_globals();
-  pin_frame_clock(0);
-  DisplacementField<W, H> effect;
-  effect.init();
-  DisplacementFieldWhiteBox::set_force_exact_hue(effect, exact);
-  for (int frame = 0; frame < FRAMES; ++frame) {
-    pin_frame_clock(frame);
-    effect.draw_frame();
-    effect.advance_display();
-  }
-  DisplacementHueFrame result{
-      {}, DisplacementFieldWhiteBox::hue_table_uses(effect)};
-  capture_frame<W, H>(effect, result.pixels);
+  DisplacementHueFrame result{{}, 0};
+  render_capture<DisplacementField, W, H>(
+      result.pixels, FRAMES, nullptr, nullptr,
+      [exact](DisplacementField<W, H> &effect) {
+        DisplacementFieldWhiteBox::set_force_exact_hue(effect, exact);
+      },
+      [&result](DisplacementField<W, H> &effect) {
+        result.table_uses = DisplacementFieldWhiteBox::hue_table_uses(effect);
+      });
   hs::clear_mock_time();
   return result;
 }
