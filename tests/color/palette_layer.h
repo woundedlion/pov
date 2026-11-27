@@ -572,6 +572,28 @@ inline void test_static_palette_composition() {
   static_assert(!coord_chain_bounded_tail<MirrorModifier, CycleModifier>());
   static_assert(coord_chain_bounded_tail<CycleModifier, MirrorModifier>());
 
+  // A WrapModifier folds 1 onto 0, so a chain ending in it wraps the
+  // coordinate even under Wrap=false; a Mirror tail is equal at 0 and 1 and
+  // keeps the fold continuous.
+  static_assert(coord_wraps_output<WrapModifier>());
+  static_assert(coord_periodic_output<MirrorModifier>());
+  static_assert(!coord_chain_wraps<>());
+  static_assert(coord_chain_wraps<WrapModifier>());
+  static_assert(coord_chain_wraps<WrapModifier, ReverseModifier>());
+  static_assert(!coord_chain_wraps<WrapModifier, MirrorModifier>());
+  static_assert(
+      coord_chain_wraps<WrapModifier, MirrorModifier, WrapModifier>());
+  static_assert(palette_wraps_coordinate<
+                StaticPalette<Gradient, Coords<WrapModifier>, Colors<>,
+                              /*Wrap=*/false>>());
+  static_assert(palette_wraps_coordinate<
+                StaticPalette<Gradient, Coords<CycleModifier, WrapModifier>,
+                              Colors<>, /*Wrap=*/false>>());
+  static_assert(
+      !palette_wraps_coordinate<StaticPalette<
+          Gradient, Coords<CycleModifier, WrapModifier, MirrorModifier>,
+          Colors<>, /*Wrap=*/false>>());
+
   // MirrorModifier's designed peak lands on 1.0; Wrap=false keeps it at the
   // source's last stop instead of folding it to the first.
   MirrorModifier mirror;

@@ -421,6 +421,9 @@ struct MirrorModifier {
   /** @brief In-range input stays in [0,1] and hits 1; as the final coord
    * modifier it needs Wrap=false. */
   static constexpr bool bounded_output = true;
+  /** @brief Output at 0 equals output at 1, so a preceding wrap's fold of 1
+   * onto 0 stays continuous. */
+  static constexpr bool periodic_output = true;
 
   /**
    * @brief Mirrors the coordinate into a symmetric bounce.
@@ -471,6 +474,8 @@ struct InsetModifier {
 struct WrapModifier {
   /** @brief The fold confines any input, in range or not, to [0,1). */
   static constexpr bool rebounds_input = true;
+  /** @brief The fold maps 1 onto 0. */
+  static constexpr bool wraps_output = true;
 
   /**
    * @brief Folds the coordinate into the unit domain.
@@ -934,6 +939,45 @@ template <typename... M> constexpr bool coord_chain_leaves_unit() {
 }
 
 /**
+ * @brief Whether a coordinate modifier folds 1 onto 0.
+ * @tparam M Coordinate modifier type.
+ * @return M::wraps_output when declared, false otherwise.
+ */
+template <typename M> constexpr bool coord_wraps_output() {
+  if constexpr (requires { M::wraps_output; })
+    return M::wraps_output;
+  else
+    return false;
+}
+
+/**
+ * @brief Whether a coordinate modifier maps 0 and 1 to the same output.
+ * @tparam M Coordinate modifier type.
+ * @return M::periodic_output when declared, false otherwise.
+ */
+template <typename M> constexpr bool coord_periodic_output() {
+  if constexpr (requires { M::periodic_output; })
+    return M::periodic_output;
+  else
+    return false;
+}
+
+/**
+ * @brief Whether the chain folds 1 onto 0 with no later modifier restoring
+ * continuity.
+ * @tparam M Coordinate modifier types, in application order.
+ * @return True when a `wraps_output` entry is not followed by a
+ *         `periodic_output` one.
+ */
+template <typename... M> constexpr bool coord_chain_wraps() {
+  bool wraps = false;
+  ((wraps = coord_periodic_output<M>() ? false
+                                       : (wraps || coord_wraps_output<M>())),
+   ...);
+  return wraps;
+}
+
+/**
  * @brief Whether the last modifier in the chain has bounded output.
  * @tparam M Coordinate modifier types, in application order.
  * @return coord_bounded_output of the final entry; false for an empty chain.
@@ -1015,9 +1059,11 @@ class StaticPalette<Source, Coords<CMods...>, Colors<XMods...>, Wrap, Shade> {
                 "WrapModifier ahead of the bounded tail.");
 
 public:
-  /** Whether this composition or its source wraps the coordinate. */
-  static constexpr bool WRAPS_COORDINATE =
-      Wrap || palette_wraps_coordinate<Source>();
+  /** Whether this composition, its coordinate chain or its source wraps the
+   *  coordinate. */
+  static constexpr bool WRAPS_COORDINATE = Wrap ||
+                                           coord_chain_wraps<CMods...>() ||
+                                           palette_wraps_coordinate<Source>();
 
   /**
    * @brief Default-constructs an unbound composition (bind() before use).
