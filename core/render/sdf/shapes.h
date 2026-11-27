@@ -17,8 +17,9 @@
 
 namespace SDF {
 
-/** @brief Cap bounds shared by solid leaves.
- * @tparam Derived Leaf carrying cap and sign. */
+/** @brief Cap bounds shared by leaves.
+ * @tparam Derived Leaf carrying cap; get_horizontal_intervals also reads its
+ *         sign. */
 template <typename Derived> struct CapBoundedLeaf {
   /** @brief Maps the cap latitude band to inclusive rows.
    * @tparam H Canvas height.
@@ -522,7 +523,7 @@ struct Flower : CapBoundedLeaf<Flower> {
  * Antipodal endpoints select no arc; the shape degrades to the full great
  * circle through them, bounded and culled as such.
  */
-struct Line {
+struct Line : CapBoundedLeaf<Line> {
   math::Vector a;  ///< First arc endpoint (unit vector).
   math::Vector b;  ///< Second arc endpoint (unit vector).
   float thickness; /**< Half-width of the stroke (radians). */
@@ -625,27 +626,6 @@ struct Line {
       cap.phi_max = std::min(math::PI_F, acosf(-peak) + margin);
       cap_horiz_valid = false;
     }
-  }
-
-  /**
-   * @brief Maps the arc's latitude band to its inclusive row range.
-   * @tparam H Canvas height in rows.
-   * @return Row bounds covering the arc plus thickness margin.
-   */
-  template <int H> Bounds get_vertical_bounds() const {
-    return phi_bounds_to_rows<H>(cap.phi_min, cap.phi_max);
-  }
-
-  /**
-   * @brief Bounds proxy covering the arc swept by an arc.
-   * @param arc Largest arc any point of the segment moves (radians).
-   * @return Copy whose latitude band and bounding cap are grown by @p arc;
-   *         its distance() is the unswept segment's.
-   */
-  Line swept(float arc) const {
-    Line out = *this;
-    out.cap = swept_cap(cap, arc);
-    return out;
   }
 
   /**
