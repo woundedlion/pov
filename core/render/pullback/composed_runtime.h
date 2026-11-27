@@ -573,8 +573,8 @@ protected:
             if (family.modulation.source != next.source)
               morph.displacement =
                   family.modulation.source == Pattern::SourceKind::DISPLACEMENT
-                      ? &transition.from
-                      : &transition.to;
+                      ? &this->transition.from
+                      : &this->transition.to;
           }
       });
       if (morph.fields_differ || morph.displacement) {
