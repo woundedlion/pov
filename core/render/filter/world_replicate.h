@@ -125,9 +125,7 @@ public:
     math::Vector r = v;
     pass(r, color, age, alpha);
     for (int i = 1; i < count; i++) {
-      r = math::rotate(r, step);
-      // First-order renormalization; valid only while r stays near unit length.
-      r = r * (1.5f - 0.5f * math::dot(r, r));
+      r = next_copy(r, step);
       pass(r, color, age, alpha);
     }
   }
@@ -153,11 +151,11 @@ public:
     if (pb)
       rp = *pb;
     for (int i = 1; i < count; i++) {
-      ra = math::rotate(ra, step).normalized();
-      rb = math::rotate(rb, step).normalized();
+      ra = next_copy(ra, step);
+      rb = next_copy(rb, step);
       if (pb) {
-        rp = math::rotate(rp, step);
-        renormalize(rp);
+        rp = {next_copy(rp.u, step), next_copy(rp.v, step),
+              next_copy(rp.w, step)};
         if (forward(ra, rb, &rp))
           return true;
       } else if (forward(ra, rb, nullptr)) {
@@ -175,23 +173,20 @@ private:
    * @return Selected copy position. */
   HS_HOT_INLINE math::Vector selected_point(const math::Vector &v) const {
     math::Vector r = v;
-    for (int i = 0; i < this->selected_copy; ++i) {
-      r = math::rotate(r, step);
-      r = r * (1.5f - 0.5f * math::dot(r, r));
-    }
+    for (int i = 0; i < this->selected_copy; ++i)
+      r = next_copy(r, step);
     return r;
   }
 
-  /**
-   * @brief Renormalizes a chained-rotation basis.
-   * @param b Basis to restore to unit axes in place.
-   * @details cull_edge rotates the basis once per copy off the previous copy's,
-   * so up to W - 1 chained rotations drift the axes off unit length.
-   */
-  static void renormalize(math::Basis &b) {
-    b.u = b.u.normalized();
-    b.v = b.v.normalized();
-    b.w = b.w.normalized();
+  /** @brief Advances a near-unit vector to the next copy.
+   * @param r Current copy's vector; must be near unit length.
+   * @param step Per-copy rotation.
+   * @return @p r rotated by @p step, renormalized to first order so chained
+   *         rotations do not drift off unit length. */
+  HS_HOT_INLINE static math::Vector next_copy(const math::Vector &r,
+                                              const math::Quaternion &step) {
+    const math::Vector next = math::rotate(r, step);
+    return next * (1.5f - 0.5f * math::dot(next, next));
   }
 
   int count;             /**< Number of copies emitted, in [1, W]. */

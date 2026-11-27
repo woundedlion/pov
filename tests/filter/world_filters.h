@@ -634,6 +634,46 @@ inline void test_replicate_three_planar_basis_copies() {
   HS_EXPECT_EQ(copies, 3);
 }
 
+/** @brief Replicate's cull sees exactly the copies plot emits, for endpoints
+ * and every planar basis axis. */
+inline void test_replicate_cull_matches_plot_copies() {
+  constexpr int W = 288;
+  Filter::World::Replicate<W> replicate(W);
+  const math::Vector a = math::Vector(0.3f, 0.8f, -0.5f).normalized();
+  const math::Vector b = math::Vector(-0.6f, 0.1f, 0.7f).normalized();
+  const math::Basis BASIS{math::X_AXIS, math::Y_AXIS, math::Z_AXIS};
+  auto exact = [](const math::Vector &p, const math::Vector &q) {
+    return p.x == q.x && p.y == q.y && p.z == q.z;
+  };
+  auto plotted = [&](const math::Vector &v, int copy) {
+    math::Vector out;
+    int index = 0;
+    replicate.plot(v, ::Pixel(), 0.0f, 1.0f,
+                   [&](const math::Vector &r, const ::Pixel &, float, float) {
+                     if (index++ == copy)
+                       out = r;
+                   });
+    return out;
+  };
+  int copies = 0;
+  int mismatches = 0;
+  replicate.cull_edge(a, b, &BASIS,
+                      [&](const math::Vector &ra, const math::Vector &rb,
+                          const math::Basis *rp) {
+                        const bool same =
+                            exact(ra, plotted(a, copies)) &&
+                            exact(rb, plotted(b, copies)) && rp &&
+                            exact(rp->u, plotted(BASIS.u, copies)) &&
+                            exact(rp->v, plotted(BASIS.v, copies)) &&
+                            exact(rp->w, plotted(BASIS.w, copies));
+                        mismatches += same ? 0 : 1;
+                        ++copies;
+                        return false;
+                      });
+  HS_EXPECT_EQ(copies, W);
+  HS_EXPECT_EQ(mismatches, 0);
+}
+
 /**
  * @brief Verifies Pipeline::could_intersect_clip walks the whole stage chain:
  *        each world stage's cull_edge feeds the next, an identity stage without
