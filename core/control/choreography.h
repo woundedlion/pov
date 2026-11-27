@@ -133,13 +133,9 @@ public:
    * @param index Authored preset index.
    */
   void profile_select_preset(size_t index) {
-    HS_CHECK(index < authored_preset_count(),
-             "profile preset index out of range");
-    HS_CHECK(this->selectPreset(index), "profile preset selection failed");
+    this->select_profile_preset(index, authored_preset_count());
     if constexpr (has_hook<Control::ChoreographyHook::AFTER_PROFILE_PRESET>())
       invoke_hook<Control::ChoreographyHook::AFTER_PROFILE_PRESET>();
-    hs::log("Profile preset: %u/%u", static_cast<unsigned>(index),
-            static_cast<unsigned>(authored_preset_count()));
   }
 
 #ifdef HS_PROFILE_PRESET_TRANSITION
