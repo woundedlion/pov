@@ -434,14 +434,15 @@ protected:
    * cubemap LUT, the species state and the node array.
    * @tparam SCRATCH_PEAK_BYTES Largest of render()'s disjoint scratch phases.
    * @tparam SCRATCH_PEAK_TENANTS Separate allocations that phase makes.
-   * @tparam FLASH_NODES Bind the generated flash lattice without an arena copy.
+   * @details Derived::FLASH_NODES drops the node array from the budget.
    */
   template <typename StateT, size_t NSPECIES, size_t PERSISTENT_BYTES,
             size_t EXTRA_PERSISTENT_BYTES, size_t SCRATCH_PEAK_BYTES,
-            size_t SCRATCH_PEAK_TENANTS, bool FLASH_NODES = false>
+            size_t SCRATCH_PEAK_TENANTS>
   HS_FLASH_MEMBER static void configure_rd_arenas() {
     constexpr size_t STATE_BYTES = NSPECIES * RD_N * sizeof(StateT);
-    constexpr size_t NODE_BYTES = FLASH_NODES ? 0 : RD_N * sizeof(math::Vector);
+    constexpr size_t NODE_BYTES =
+        Derived::FLASH_NODES ? 0 : RD_N * sizeof(math::Vector);
     // allocate() may skip up to alignof - 1 bytes ahead of each block; one pad
     // per persistent tenant (the species arrays, the LUT, the node array).
     constexpr size_t ALIGN_SLACK_BYTES =
@@ -521,21 +522,22 @@ protected:
 
   /**
    * @brief Builds the shared lattice and cubemap LUT, then arms view animation.
-   * @tparam FlashNodes Bind the generated flash positions without an arena copy.
    * @details Reserves the RD_N nodes, fills the static Fibonacci lattice, builds
    * the cubemap lookup, and installs the orientation random walk. Call after
    * configure_rd_arenas() and the derived class's persistent allocations.
+   * Derived::FLASH_NODES binds the generated flash positions instead of an
+   * arena copy.
    */
-  template <bool FlashNodes = false> HS_FLASH_MEMBER void init_lattice() {
+  HS_FLASH_MEMBER void init_lattice() {
     HS_CHECK(
         persistent_arena.get_capacity() - persistent_arena.get_offset() >=
-            (FlashNodes ? 0 : RD_N * sizeof(math::Vector)) +
+            (Derived::FLASH_NODES ? 0 : RD_N * sizeof(math::Vector)) +
                 ReactionGraph::CubemapLUT::BYTES + alignof(math::Vector) +
                 alignof(ReactionGraph::CubemapLUT::Texel),
         "ReactionDiffusion: persistent arena not sized for the shared node "
         "array and cubemap LUT; configure_rd_arenas() must run before init_lattice()");
     ReactionGraph::validate_neighbor_runs();
-    if constexpr (FlashNodes) {
+    if constexpr (Derived::FLASH_NODES) {
       nodes = ReactionGraph::node_positions;
     } else {
       auto *storage = persistent_arena.allocate_n<math::Vector>(RD_N);
@@ -613,5 +615,5 @@ protected:
       cube_lut;      /**< Cubemap LUT for fast nearest-node seeding. */
   Timeline timeline; /**< Animation timeline advancing the orientation. */
   const math::Vector *nodes =
-      nullptr; /**< Fixed lattice node positions (RD_N): an arena copy, or the flash table under FlashNodes. */
+      nullptr; /**< Fixed lattice node positions (RD_N): an arena copy, or the flash table under Derived::FLASH_NODES. */
 };

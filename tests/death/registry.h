@@ -725,7 +725,7 @@ inline const Case *all_cases(int &n) {
                case_reaction_lattice_arena_missing,
                "effects/common/reaction_diffusion.h",
                "(persistent_arena.get_capacity() - persistent_arena.get_offset() >= "
-               "(FlashNodes ? 0 : RD_N * sizeof(math::Vector)) + "
+               "(Derived::FLASH_NODES ? 0 : RD_N * sizeof(math::Vector)) + "
                "ReactionGraph::CubemapLUT::BYTES + alignof(math::Vector) + "
                "alignof(ReactionGraph::CubemapLUT::Texel)) "
                "ReactionDiffusion: persistent arena not sized for the shared node "

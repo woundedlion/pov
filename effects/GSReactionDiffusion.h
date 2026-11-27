@@ -65,6 +65,8 @@ class GSReactionDiffusion
 
   /// Color-noise generator seed.
   static constexpr int COLOR_NOISE_SEED = 6047;
+  /// Binds the generated flash lattice positions instead of an arena copy.
+  static constexpr bool FLASH_NODES = true;
 
 public:
   /// Machine/display identity and compatibility keys.
@@ -104,7 +106,7 @@ public:
     constexpr size_t SCRATCH_TENANTS = 10;
     Base::template configure_rd_arenas<uint16_t, 3, PERSISTENT_BYTES,
                                        PALETTE_BYTES, SCRATCH_BYTES,
-                                       SCRATCH_TENANTS, true>();
+                                       SCRATCH_TENANTS>();
 
     this->template register_described_params<
         &GSReactionDiffusion::parameter_fields>(params);
@@ -126,7 +128,7 @@ public:
     refresh_color_noise();
 
     validate_physics_neighbors();
-    Base::template init_lattice<true>();
+    Base::init_lattice();
     seed_reaction();
     refresh_color_palettes(true);
     reaction_edited(); // latch the defaults; frame 1 is not an edit

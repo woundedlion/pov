@@ -390,6 +390,8 @@ inline void case_hyperlattice_pattern_defaults_invalid() {
 /** @brief Reaction lattice exposing initialization seams. */
 struct UninitializedReactionLattice
     : ReactionDiffusionBase<UninitializedReactionLattice, 32, 16> {
+  /** Copies the lattice positions into the persistent arena. */
+  static constexpr bool FLASH_NODES = false;
   /** @brief Leaves lattice storage uninitialized. */
   void init() override {}
   /** @brief Supplies the fixture render entry point. */

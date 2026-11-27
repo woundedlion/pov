@@ -60,6 +60,9 @@ class BZReactionDiffusion
   using typename Base::LatticeBasis;
   using typename Base::FloatRgb;
 
+  /// Copies the lattice positions into the persistent arena.
+  static constexpr bool FLASH_NODES = false;
+
 public:
   /// Machine/display identity and compatibility keys.
   static constexpr hs::EffectIdentity EFFECT_IDENTITY =

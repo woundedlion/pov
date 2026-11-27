@@ -1932,9 +1932,10 @@ Reaction-diffusion effects use these neighbors without rebuilding adjacency.
 
 `ReactionDiffusionBase` (`effects/common/reaction_diffusion.h`) can either
 build canonical positions in its persistent arena or bind the flash array
-through `init_lattice<true>()`. Its arena-budget check takes the matching `FLASH_NODES` flag; with temporal sampling disabled the oriented positions remain a
+when the derived effect sets `FLASH_NODES`, which both `init_lattice()` and the
+arena budget read; with temporal sampling disabled the oriented positions remain a
 per-frame scratch allocation. GS uses flash positions, releasing 92,160 bytes of
-persistent storage for its palette cache. BZ retains the arena-backed default.
+persistent storage for its palette cache. BZ keeps the arena copy.
 
 With temporal sampling enabled, BZ prepares the frame's lattice basis, a
 `Scan::ObjectBasisTable` of its view orientation, and shades from the
