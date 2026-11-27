@@ -49,8 +49,9 @@ CANDIDATES = os.path.join(os.path.dirname(HERE), DEFAULT_REVISION, "candidates")
 # same rule types also fire track-to-track, so the bucket is decided by the
 # violation's items, not by its rule.
 REFILL_FIXABLE = {"clearance", "hole_clearance"}
-# kicad-cli describes a violating pour as `Zone [NET] on <layers>`.
-ZONE_ITEM = re.compile(r"Zone\s+\[", re.I)
+# kicad-cli describes a violating pour as `Zone [NET] on <layers>` or, when named,
+# `Zone 'NAME' [NET] on <layers>`.
+ZONE_ITEM = re.compile(r"Zone\s+(?:'[^']*'\s+)?\[", re.I)
 # run_drc outcomes; counts are meaningful only for DRC_OK
 DRC_OK = "ok"
 DRC_MISSING = "tool-missing"

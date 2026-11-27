@@ -639,6 +639,10 @@ class RunDrcReportTests(unittest.TestCase):
 
     def test_zone_clearance_is_refill_fixable(self):
         self.assertTrue(analyze_candidates.refill_fixable(zone_clearance()))
+        named = zone_clearance()
+        named["items"][1] = {
+            "description": "Zone 'GND.LAYER_1' [GND] on In1.Cu, priority 0"}
+        self.assertTrue(analyze_candidates.refill_fixable(named))
 
     def test_shorting_zone_is_not_refill_fixable(self):
         self.assertFalse(analyze_candidates.refill_fixable(
