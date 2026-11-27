@@ -234,6 +234,8 @@ inline void test_pullback_cached_gamut_gate_fallback() {
   const float NAN_VALUE = std::numeric_limits<float>::quiet_NaN();
   HS_EXPECT_TRUE(
       Color::near_palette_gamut_gate({NAN_VALUE, NAN_VALUE, NAN_VALUE}));
+  HS_EXPECT_TRUE(Color::near_palette_gamut_gate({0.0f, 0.2f, 0.5f}));
+  HS_EXPECT_FALSE(Color::near_palette_gamut_gate({0.0f, 0.01f, 0.02f}));
   ColorSample canonical{Color4(Pixel(1582, 1359, 42855), 0.61689651f), {}};
   canonical.pending_hue = 0.9814453125f;
   auto cached = canonical;
@@ -306,6 +308,109 @@ inline void test_pullback_cached_gamut_gate_fallback() {
           HS_EXPECT_EQ(actual_fetches, reference_fetches);
           HS_EXPECT_EQ(cached.has_cached_lab, expected.has_cached_lab);
         }
+}
+
+/** @brief Opaque cached palette endpoints. */
+struct OpaqueLabPaletteProvider : LabPaletteProvider {
+  static float opacity_low(const PaletteFrame &) { return 1.0f; }
+  static float opacity_high(const PaletteFrame &) { return 1.0f; }
+};
+/** @brief Field stage with partial coverage and a displacement scalar. */
+struct PartialCoverageStage
+    : Pullback::Stage::Contract<PartialCoverageStage, Pullback::SphereSample,
+                                Pullback::FieldSample> {
+  using Policies = std::tuple<>;
+  static constexpr float COVERAGE = 0.61689651f; ///< Field coverage.
+  template <typename B>
+  static Pullback::FieldSample run(const Pullback::SphereSample &input,
+                                   const PaletteFrame &,
+                                   const Pullback::NoPrepared &) {
+    return {0.5f, COVERAGE, input.dir, input.path_length};
+  }
+};
+
+/** @brief Phase tails over cached bases meet modulation bounds beside the gamut gate. */
+inline void test_pullback_cached_phase_gamut_gate_qualification() {
+  using namespace Pullback;
+  using Policy = Color::GeneratedPalette<OpaqueLabPaletteProvider>;
+  using Layer = Color::Modulate<PhaseLayerProvider>;
+  using Pipeline =
+      Pullback::Pipeline<PaletteBinding, PartialCoverageStage,
+                         Stage::Colorize<Policy>, Stage::Modulate<Layer>>;
+  using Core =
+      Detail::PipelineCore<true, PaletteBinding, typename Pipeline::NodeList>;
+  static_assert(Core::template shared_phase_base_supported<1, FieldSample>());
+  TemporalPalettes<> palettes;
+  palettes.bake(ConstantPalette{Color4(Pixel(1626, 1306, 43097), 1.0f)},
+                ConstantPalette{Color4(Pixel(1451, 1516, 42130), 1.0f)});
+  PaletteLabLut cache;
+  cache.bake(palettes.a.view(), palettes.b.view());
+  Color::PhaseModulationState layer;
+  layer.source = Pattern::SourceKind::DISPLACEMENT;
+  layer.mechanic = {ColorModulation::Mechanic::HUE_ROTATION, 1.0f};
+  layer.enabled = true;
+  layer.ready = true;
+  PaletteFrame frame;
+  palettes.bind(frame);
+  frame.phase = &layer;
+  frame.lab = &cache;
+  constexpr int FRACTIONS = 144, HUES = 129;
+  constexpr float GATE_HUE = 0.9814453125f, HUE_STEP = 0x1p-14f;
+  constexpr size_t PATHS = 3;
+  std::array<uint32_t, PATHS> straight{}, framebuffer{};
+  std::array<uint64_t, PATHS> sum{};
+  uint64_t channels = 0;
+  int restored = 0;
+  for (int column = 0; column < FRACTIONS; ++column) {
+    const float fraction = (column + 0.5f) / FRACTIONS;
+    frame.temporal.fraction = fraction;
+    const auto prepared = Pipeline::prepare_stages(frame);
+    const auto &palette = std::get<1>(prepared);
+    HS_EXPECT_TRUE(Policy::Core::shared_base_ready(palette));
+    const auto stack = Policy::template bind_phase_stack<Layer>(
+        palette, fraction, true, std::get<2>(prepared));
+    for (int hue = 0; hue < HUES; ++hue) {
+      const float scalar = GATE_HUE + (hue - HUES / 2) * HUE_STEP;
+      const FieldSample field{0.5f, PartialCoverageStage::COVERAGE,
+                              math::Y_AXIS, scalar};
+      const auto pair = Policy::apply_pair(field, frame, palette);
+      auto canonical = blend_color_samples(pair.first, pair.second, fraction);
+      Color::apply_perceptual_scalar(canonical, scalar, layer.mechanic);
+      const auto expected = finish_color_sample(canonical);
+      const SphereSample view{math::Y_AXIS, scalar};
+      const auto composed = Core::template run_stage<0>(view, frame, prepared);
+      restored += !composed.has_cached_lab;
+      const std::array<Color4, PATHS> actual{
+          stack.shade(field), finish_color_sample(composed),
+          Core::template shade_stage<0>(view, frame, prepared)};
+      for (size_t path = 0; path < actual.size(); ++path) {
+        HS_EXPECT_EQ(actual[path].alpha, expected.alpha);
+        const Pixel color = actual[path].color;
+        for (const uint32_t error : {channel_gap(color.r, expected.color.r),
+                                     channel_gap(color.g, expected.color.g),
+                                     channel_gap(color.b, expected.color.b)}) {
+          straight[path] = std::max(straight[path], error);
+          sum[path] += error;
+        }
+        framebuffer[path] = std::max<uint32_t>(
+            framebuffer[path],
+            max_channel_gap(color * actual[path].alpha,
+                            expected.color * expected.alpha));
+      }
+      channels += 3;
+    }
+  }
+  HS_EXPECT_GT(restored, 0);
+  HS_EXPECT_LT(restored, FRACTIONS * HUES);
+  for (size_t path = 0; path < PATHS; ++path) {
+    const double mean = double(sum[path]) / channels;
+    std::printf(
+        "  cached phase gate path=%zu max=%u mean=%.3f framebuffer=%u\n", path,
+        straight[path], mean, framebuffer[path]);
+    HS_EXPECT_LE(float(straight[path]), Layer::METRICS[0].limit);
+    HS_EXPECT_LE(mean, Layer::METRICS[1].limit);
+    HS_EXPECT_LE(float(framebuffer[path]), Layer::METRICS[2].limit);
+  }
 }
 
 /** @brief Prepared cube-pair eligibility preserves evaluator and active-source boundaries. */

@@ -209,10 +209,11 @@ public:
    * @return Final straight-alpha color. */
   HS_HOT_ITCM_MEMBER Color4 shade(const FieldSample &field) const {
     if (cached_base) {
+      using Core = GeneratedPaletteCore<true, true, false>;
       ColorSample sample;
-      GeneratedPaletteCore<true, true, false>::apply_shared_base_ready(
-          field, palette, sample);
-      return shade_layers(sample);
+      Core::apply_shared_base_ready(field, palette, sample);
+      apply(sample, *this);
+      return Core::finish_phase_base(sample, palette);
     }
     auto sample = canonical_base(field);
     return shade_layers(sample);

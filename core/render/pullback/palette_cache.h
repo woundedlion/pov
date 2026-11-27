@@ -38,11 +38,18 @@ HS_HOT_INLINE inline OKLab rotated_palette_lab(OKLab lab, float hue,
   return rotate_chroma(lab, cosine, sine);
 }
 
-/** @brief Tests raw RGB proximity to a discontinuous gamut gate.
+/// Brightest raw linear channel below which restoring the canonical palette
+/// base cannot move a channel code past the framebuffer modulation bound.
+inline constexpr float PALETTE_LAB_GAMUT_GATE_FLOOR = 1.0f / 32.0f;
+
+/** @brief Tests raw RGB proximity to a discontinuous gamut gate above the
+ * dark floor.
  * @param raw Hue-rotated linear RGB before gamut mapping.
  * @return Whether the canonical palette base is required. */
 HS_HOT_INLINE inline bool near_palette_gamut_gate(const LinRGB &raw) {
-  return PaletteLabLutBase::near_gamut_gate(raw);
+  return PaletteLabLutBase::near_gamut_gate(raw) &&
+         !(__builtin_fmaxf(__builtin_fmaxf(raw.r, raw.g), raw.b) <
+           PALETTE_LAB_GAMUT_GATE_FLOOR);
 }
 
 /** @brief Restores a cached base whose raw RGB can cross the gamut gate.
@@ -112,6 +119,24 @@ HS_HOT_INLINE inline Color4 finish_palette_lab(OKLab lab, float hue, float lift,
   return canonical();
 }
 
+/** @brief Finishes a cached OKLab carrier using one raw RGB evaluation.
+ * @tparam Restore Canonical base callback.
+ * @param sample Cached OKLab carrier, updated on fallback.
+ * @param restore Replaces the carrier's RGB base and hue-table identity.
+ * @return Final straight-alpha color.
+ * @pre The carrier has a cached OKLab base and no cached RGB table. */
+template <typename Restore>
+HS_HOT_INLINE inline Color4 finish_cached_palette_lab(ColorSample &sample,
+                                                      Restore &&restore) {
+  return finish_palette_lab(sample.cached_lab, sample.pending_hue,
+                            sample.pending_lift, sample.brightness_gain,
+                            sample.color.alpha, [&] {
+                              restore();
+                              sample.has_cached_lab = false;
+                              return finish_color_sample(sample);
+                            });
+}
+
 /** @brief Finishes a guarded cached carrier using one raw RGB evaluation.
  * @tparam Restore Canonical base callback.
  * @param sample Deferred color carrier, updated on fallback.
@@ -122,13 +147,7 @@ HS_HOT_INLINE inline Color4 finish_fused_color(ColorSample &sample,
                                                Restore &&restore) {
   if (!sample.has_cached_lab || sample.cached_rgb)
     return finish_color_sample(sample);
-  return finish_palette_lab(sample.cached_lab, sample.pending_hue,
-                            sample.pending_lift, sample.brightness_gain,
-                            sample.color.alpha, [&] {
-                              restore();
-                              sample.has_cached_lab = false;
-                              return finish_color_sample(sample);
-                            });
+  return finish_cached_palette_lab(sample, restore);
 }
 
 /// Qualified hue-rotation and noise-LUT modulation bounds.
@@ -142,6 +161,8 @@ inline constexpr std::array<ApproximationMetric, 3> MODULATION_LUT_METRICS{{
 }};
 static_assert(HueRotationGamutMask::MAX_CHANNEL_SPAN ==
               2 * MODULATION_LUT_METRICS[0].limit);
+static_assert(PALETTE_LAB_GAMUT_GATE_FLOOR * float(UINT16_MAX) <
+              MODULATION_LUT_METRICS[2].limit);
 
 /** @brief Samples canonical modulation endpoints at shared coordinates.
  * @param sample Shared field coordinates.
@@ -194,6 +215,31 @@ restore_palette_base(ColorSample &result,
   result.hue_rotation = a == b && a_table == b_table ? b_table : nullptr;
   result.hue_rotation_gamut =
       result.hue_rotation ? prepared.current.hue_rotation.gamut_mask : nullptr;
+}
+
+/** @brief Restores the canonical RGB-first base of a phase-modulated cached
+ * carrier whose raw RGB nears the gamut gate.
+ * @param result Deferred carrier after every phase layer.
+ * @param prepared Prepared palette endpoints at the carrier's weight. */
+HS_HOT_FLASH_MEMBER inline void
+restore_phase_palette_base(ColorSample &result,
+                           const TemporalGeneratedPaletteState &prepared) {
+  restore_cached_palette_base_near_gamut_gate(result, [&] {
+    restore_palette_base(result, prepared, prepared.fraction);
+  });
+}
+
+/** @brief Finishes a phase-modulated cached OKLab carrier through one raw RGB
+ * evaluation, restoring the canonical RGB-first base near the gamut gate.
+ * @param sample Cached OKLab carrier after every phase layer.
+ * @param prepared Prepared palette endpoints at the carrier's weight.
+ * @return Final straight-alpha color. */
+HS_HOT_FLASH_MEMBER inline Color4
+finish_phase_palette_lab(ColorSample &sample,
+                         const TemporalGeneratedPaletteState &prepared) {
+  return finish_cached_palette_lab(sample, [&] {
+    restore_palette_base(sample, prepared, prepared.fraction);
+  });
 }
 
 /** @brief Palette sampling shared by endpoint and cache configuration.
@@ -435,6 +481,33 @@ private:
   }
 
 public:
+  /** @brief Restores the canonical RGB-first base of a phase-modulated
+   * cached OKLab carrier whose raw RGB nears the gamut gate.
+   * @param sample Deferred carrier after every phase layer.
+   * @param prepared Prepared palette endpoints at the carrier's weight. */
+  HS_HOT_INLINE static void restore_phase_base(ColorSample &sample,
+                                               const Prepared &prepared)
+    requires(TEMPORAL && LAB_CACHE)
+  {
+    if (sample.has_cached_lab && !sample.cached_rgb)
+      restore_phase_palette_base(sample, prepared);
+  }
+
+  /** @brief Finishes a phase-modulated carrier, restoring the canonical
+   * RGB-first base of a cached OKLab carrier whose raw RGB nears the gamut
+   * gate.
+   * @param sample Deferred carrier after every phase layer.
+   * @param prepared Prepared palette endpoints at the carrier's weight.
+   * @return Final straight-alpha color. */
+  HS_HOT_INLINE static Color4 finish_phase_base(ColorSample &sample,
+                                                const Prepared &prepared)
+    requires(TEMPORAL && LAB_CACHE)
+  {
+    if (!sample.has_cached_lab || sample.cached_rgb)
+      return finish_color_sample(sample);
+    return finish_phase_palette_lab(sample, prepared);
+  }
+
   /** @brief Blends palette and modulation endpoints into one guarded carrier.
    * @param sample Shared field coordinates.
    * @param prepared Prepared palette endpoints.

@@ -2091,6 +2091,21 @@ struct PipelineCore<true, Binding, TypeList<Nodes...>> {
       return false;
   }
 
+  /** @brief Finds the color crossing that may shade a cached phase base.
+   * @tparam Index First node to search.
+   * @return Crossing index or NODE_COUNT. */
+  template <size_t Index> static consteval size_t phase_base() {
+    if constexpr (Index == NODE_COUNT)
+      return NODE_COUNT;
+    else if constexpr (shared_phase_base_supported<
+                           Index, typename NodeAt<Index>::Input>())
+      return Index;
+    else
+      return phase_base<Index + 1>();
+  }
+  /// Color crossing that may shade a cached phase base, or NODE_COUNT.
+  static constexpr size_t PHASE_BASE = phase_base<0>();
+
   /** @brief Checks an exact-owned final palette and modulation crossing.
    * @tparam Index Color crossing index.
    * @tparam Input Carrier entering the color crossing.
@@ -2232,7 +2247,7 @@ struct PipelineCore<true, Binding, TypeList<Nodes...>> {
         Instrumentation::template span<ProfileEvent::COLOR>(start);
         return result;
       }
-      return finish_color_sample(run_stage<Index>(input, ctx, prepared));
+      return finish_stage<Index>(input, ctx, prepared);
     } else if constexpr (Index + 1 < NODE_COUNT &&
                          !std::same_as<typename CurrentNode::Output,
                                        ColorSample>) {
@@ -2240,7 +2255,7 @@ struct PipelineCore<true, Binding, TypeList<Nodes...>> {
           run_stage_endpoint<Index, false>(input, ctx, prepared), ctx,
           prepared);
     } else
-      return finish_color_sample(run_stage<Index>(input, ctx, prepared));
+      return finish_stage<Index>(input, ctx, prepared);
   }
 
   /** @brief Checks the complete color tail's prepared eligibility.
@@ -2309,12 +2324,15 @@ struct PipelineCore<true, Binding, TypeList<Nodes...>> {
   /** @brief Evaluates a node and completes its suffix.
    * @tparam Index Node to evaluate.
    * @tparam Retained Whether to use retained resources.
+   * @tparam RestorePhaseBase Whether a cached phase base near the gamut gate
+   * is restored before return.
    * @tparam Input Input carrier type.
    * @param input Input carrier.
    * @param ctx Frame context.
    * @param prepared Per-node prepared state.
    * @return Deferred final color. */
-  template <size_t Index, bool Retained, typename Input>
+  template <size_t Index, bool Retained, bool RestorePhaseBase = true,
+            typename Input>
   HS_HOT_INLINE static ColorSample
   run_stage_suffix(const Input &input, const FrameState &ctx,
                    const PreparedTuple &prepared) {
@@ -2326,7 +2344,7 @@ struct PipelineCore<true, Binding, TypeList<Nodes...>> {
       run_color_tail<Index + 1>(output, ctx, prepared, Retained);
       return output;
     } else
-      return run_stage<Index + 1>(
+      return run_stage<Index + 1, RestorePhaseBase>(
           run_stage_endpoint<Index, Retained>(input, ctx, prepared), ctx,
           prepared);
   }
@@ -2377,12 +2395,14 @@ struct PipelineCore<true, Binding, TypeList<Nodes...>> {
 
   /** @brief Runs a color crossing at the frame's temporal fraction.
    * @tparam Index Color-crossing node.
+   * @tparam RestorePhaseBase Whether a cached phase base near the gamut gate
+   * is restored before return.
    * @tparam Input Input carrier type.
    * @param input Input carrier.
    * @param ctx Frame context with a temporal fraction.
    * @param prepared Per-node prepared state.
    * @return Deferred final color. */
-  template <size_t Index, typename Input>
+  template <size_t Index, bool RestorePhaseBase = true, typename Input>
   HS_HOT_INLINE static ColorSample
   run_color_crossing(const Input &input, const FrameState &ctx,
                      const PreparedTuple &prepared) {
@@ -2391,9 +2411,12 @@ struct PipelineCore<true, Binding, TypeList<Nodes...>> {
     if constexpr (shared_phase_base_supported<Index, Input>())
       if (fraction > 0.0f && phase_tail_ready<Index + 1>(prepared)) {
         ColorSample result;
-        if (CurrentNode::run_shared_base(input, ctx, std::get<Index>(prepared),
-                                         result)) {
+        const auto &base = std::get<Index>(prepared);
+        if (CurrentNode::run_shared_base(input, ctx, base, result)) {
           run_phase_tail<Index + 1>(result, ctx, prepared);
+          if constexpr (RestorePhaseBase)
+            CurrentNode::Descriptor::ColorPolicy::Core::restore_phase_base(
+                result, base);
           return result;
         }
       }
@@ -2413,14 +2436,36 @@ struct PipelineCore<true, Binding, TypeList<Nodes...>> {
     return run_stage_suffix<Index, false>(input, ctx, prepared);
   }
 
-  /** @brief Runs nodes from @p Index to the last.
+  /** @brief Runs nodes from @p Index and finishes their color, restoring a
+   * cached phase base whose raw RGB nears the gamut gate.
    * @tparam Index First node to run.
    * @tparam Input Carrier fed to it.
    * @param input Carrier fed to node @p Index.
    * @param ctx Per-frame state.
    * @param prepared Per-node prepared state.
-   * @return The last node's deferred color sample. */
+   * @return Final straight-alpha color. */
   template <size_t Index, typename Input>
+  HS_HOT_INLINE static Color4 finish_stage(const Input &input,
+                                           const FrameState &ctx,
+                                           const PreparedTuple &prepared) {
+    if constexpr (PHASE_BASE < NODE_COUNT && Index <= PHASE_BASE) {
+      auto sample = run_stage<Index, false>(input, ctx, prepared);
+      return NodeAt<PHASE_BASE>::Descriptor::ColorPolicy::Core::
+          finish_phase_base(sample, std::get<PHASE_BASE>(prepared));
+    } else
+      return finish_color_sample(run_stage<Index>(input, ctx, prepared));
+  }
+
+  /** @brief Runs nodes from @p Index to the last.
+   * @tparam Index First node to run.
+   * @tparam RestorePhaseBase Whether a cached phase base near the gamut gate
+   * is restored before return.
+   * @tparam Input Carrier fed to it.
+   * @param input Carrier fed to node @p Index.
+   * @param ctx Per-frame state.
+   * @param prepared Per-node prepared state.
+   * @return The last node's deferred color sample. */
+  template <size_t Index, bool RestorePhaseBase = true, typename Input>
   HS_HOT_INLINE static ColorSample run_stage(const Input &input,
                                              const FrameState &ctx,
                                              const PreparedTuple &prepared) {
@@ -2430,9 +2475,10 @@ struct PipelineCore<true, Binding, TypeList<Nodes...>> {
     if constexpr (std::is_same_v<typename CurrentNode::Output, ColorSample> &&
                   !std::is_same_v<Input, ColorSample> &&
                   requires { ctx.temporal.fraction; })
-      return run_color_crossing<Index>(input, ctx, prepared);
+      return run_color_crossing<Index, RestorePhaseBase>(input, ctx, prepared);
     else
-      return run_stage_suffix<Index, false>(input, ctx, prepared);
+      return run_stage_suffix<Index, false, RestorePhaseBase>(input, ctx,
+                                                              prepared);
   }
 };
 
@@ -2716,8 +2762,7 @@ public:
                   Core::has_direct_final_color())
       return Core::template shade_stage<2>(plane, frame.ctx, frame.prepared);
     else
-      return finish_color_sample(
-          Core::template run_stage<2>(plane, frame.ctx, frame.prepared));
+      return Core::template finish_stage<2>(plane, frame.ctx, frame.prepared);
   }
 
   /** @brief Shades a factored latitude through a prebound color tail.
@@ -2778,8 +2823,8 @@ public:
       return Core::template shade_stage<0>(SphereSample{view, 0.0f}, ctx,
                                            prepared);
     else
-      return finish_color_sample(
-          Core::template run_stage<0>(SphereSample{view, 0.0f}, ctx, prepared));
+      return Core::template finish_stage<0>(SphereSample{view, 0.0f}, ctx,
+                                            prepared);
   }
 
   /** @brief Shades a view direction using a frame returned by prepare().
