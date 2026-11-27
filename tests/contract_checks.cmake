@@ -194,6 +194,8 @@ _hs_warnings(sdf_periodic_benchmark)
 
 # Compile coverage for non-UTILITY EXCLUDE_FROM_ALL targets.
 get_property(_hs_dir_targets DIRECTORY PROPERTY BUILDSYSTEM_TARGETS)
+get_property(_hs_root_targets DIRECTORY "${PROJECT_SOURCE_DIR}" PROPERTY BUILDSYSTEM_TARGETS)
+list(APPEND _hs_dir_targets ${_hs_root_targets})
 set(_hs_excluded)
 foreach(_hs_target IN LISTS _hs_dir_targets)
   get_target_property(_hs_is_excluded ${_hs_target} EXCLUDE_FROM_ALL)
