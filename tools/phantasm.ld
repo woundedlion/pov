@@ -114,8 +114,7 @@ SECTIONS
 		*(.text._ZN9Animation14MobiusWarpBaseI*4stepER6Canvas)
 		*(.text._ZN9Animation18MobiusWarpEvolving4stepER6Canvas)
 		*(.text._ZN9Animation6Ripple4stepER6Canvas)
-		*(.text._ZN9Animation5Noise4stepER6Canvas)
-		*(.text._ZN9Animation12NoiseProduct4stepER6Canvas)
+		*(.text._ZN9Animation9NoiseLoopI*4stepER6Canvas)
 		*(.text._ZN9Animation8BallDropI*4stepER6Canvas)
 		/* Per-face projection, edge setup and conservative vertical bounds. */
 		*(.text._ZN3SDF4FaceC1E*)

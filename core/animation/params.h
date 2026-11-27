@@ -1181,19 +1181,22 @@ HS_HOT_INLINE inline void advance_noise_clock(std::reference_wrapper<P> params,
 }
 
 /**
- * @brief Animates noise parameters along a bounded, smoothly reversing loop.
+ * @brief Animates a noise parameter block along a bounded, smoothly reversing
+ * loop.
  * @details Captures time as the initial loop phase; later writes to time do not
  * reseed the clock. Zero and non-finite speeds preserve the published value.
+ * @tparam P Parameter block exposing speed and time.
  */
-class Noise : public AnimationBase<Noise> {
+template <typename P> class NoiseLoop : public AnimationBase<NoiseLoop<P>> {
 public:
   /**
-   * @brief Constructs a Noise animation.
-   * @param params Reference to the NoiseParams to animate.
+   * @brief Constructs a noise-loop animation.
+   * @param params Reference to the parameter block to animate.
    * @param duration Duration in frames (-1 for indefinite).
    */
-  Noise(NoiseParams &params, int duration = -1)
-      : AnimationBase(duration, false), params(params), clock(params.time) {
+  NoiseLoop(P &params, int duration = -1)
+      : AnimationBase<NoiseLoop>(duration, false), params(params),
+        clock(params.time) {
     if (!std::isfinite(params.time))
       params.time = 0.0f;
   }
@@ -1205,14 +1208,17 @@ public:
    * non-finite one is ignored and the time axis held rather than poisoned.
    */
   void step(Canvas &canvas) override {
-    AnimationBase::step(canvas);
+    AnimationBase<NoiseLoop>::step(canvas);
     advance_noise_clock(params, clock);
   }
 
 private:
-  std::reference_wrapper<NoiseParams> params; /**< Noise params to animate. */
+  std::reference_wrapper<P> params; /**< Noise params to animate. */
   NoiseTimeLoop clock;
 };
+
+/** @brief Animates NoiseParams along the bounded noise loop. */
+using Noise = NoiseLoop<NoiseParams>;
 
 /**
  * @brief Parameters for a spherical-cap bump displacement field.
@@ -1404,38 +1410,7 @@ struct NoiseProductParams {
   float field_bound() const { return std::fabs(amplitude); }
 };
 
-/**
- * @brief Animates a noise-product field along a bounded, smoothly reversing loop.
- * @details Captures time as the initial loop phase; later writes to time do not
- * reseed the clock. Zero and non-finite speeds preserve the published value.
- */
-class NoiseProduct : public AnimationBase<NoiseProduct> {
-public:
-  /**
-   * @brief Constructs a NoiseProduct animation (perpetual).
-   * @param params Reference to the NoiseProductParams to animate.
-   */
-  NoiseProduct(NoiseProductParams &params)
-      : AnimationBase(-1, false), params(params), clock(params.time) {
-    if (!std::isfinite(params.time))
-      params.time = 0.0f;
-  }
-
-  /**
-   * @brief Steps the animation and advances the noise clock.
-   * @param canvas The canvas buffer (forwarded to the base step).
-   * @details `speed` is re-read from the live params every step, so a
-   * non-finite one is ignored and the time axis held rather than poisoned.
-   */
-  void step(Canvas &canvas) override {
-    AnimationBase::step(canvas);
-    advance_noise_clock(params, clock);
-  }
-
-private:
-  std::reference_wrapper<NoiseProductParams>
-      params; /**< Noise params to animate. */
-  NoiseTimeLoop clock;
-};
+/** @brief Animates NoiseProductParams along the bounded noise loop. */
+using NoiseProduct = NoiseLoop<NoiseProductParams>;
 
 } // namespace Animation
