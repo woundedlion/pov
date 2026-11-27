@@ -1211,6 +1211,37 @@ HS_FLASH_INLINE void prepare_neighbors(const Frame &frame, Prepared &prepared) {
   }(std::make_index_sequence<(sizeof...(Nodes) ? sizeof...(Nodes) - 1 : 0)>{});
 }
 
+/** @brief Evaluates one bound node at the selected temporal endpoint.
+ * @tparam Node Bound node type.
+ * @tparam Index The node's position in @p prepared.
+ * @tparam In Input carrier type.
+ * @tparam Frame Frame context type.
+ * @tparam Prepared Tuple of prepared states.
+ * @param input Input carrier.
+ * @param frame Frame context.
+ * @param prepared Prepared states, the node's at @p Index.
+ * @param previous Selects the retained endpoint.
+ * @return The node's output carrier.
+ * @details An emitting node runs live unless the retained endpoint is
+ * selected; otherwise `run_endpoint` is used when the node provides it. */
+template <typename Node, size_t Index, typename In, typename Frame,
+          typename Prepared>
+HS_HOT_INLINE inline auto run_node_endpoint(const In &input, const Frame &frame,
+                                            const Prepared &prepared,
+                                            bool previous) {
+  if constexpr (requires { Node::EMISSION; })
+    if (!previous)
+      return Node::run(input, frame, std::get<Index>(prepared));
+  if constexpr (requires {
+                  Node::run_endpoint(input, frame, std::get<Index>(prepared),
+                                     previous);
+                })
+    return Node::run_endpoint(input, frame, std::get<Index>(prepared),
+                              previous);
+  else
+    return Node::run(input, frame, std::get<Index>(prepared));
+}
+
 /** @brief Child types, carriers and prepare of a bound placement node.
  * @tparam EmissionV Code emission.
  * @tparam Binding Pipeline binding.
@@ -1258,19 +1289,8 @@ protected:
     using Current = ChildAt<Index>;
     static_assert(std::is_same_v<In, typename Current::Input>,
                   "pullback pipeline: stage input mismatch");
-    const auto output = [&]() HS_HOT_INLINE {
-      if constexpr (requires { Current::EMISSION; })
-        if (!previous)
-          return Current::run(input, frame, std::get<Index>(prepared));
-      if constexpr (requires {
-                      Current::run_endpoint(
-                          input, frame, std::get<Index>(prepared), previous);
-                    })
-        return Current::run_endpoint(input, frame, std::get<Index>(prepared),
-                                     previous);
-      else
-        return Current::run(input, frame, std::get<Index>(prepared));
-    }();
+    const auto output =
+        run_node_endpoint<Current, Index>(input, frame, prepared, previous);
     if constexpr (Index + 1 == CHILD_COUNT)
       return output;
     else
@@ -1810,7 +1830,8 @@ struct PipelineCore<true, Binding, TypeList<Nodes...>> {
                   })
       Current::run_in_place(sample, ctx, std::get<Index>(prepared), previous);
     else
-      sample = endpoint_output<Index>(sample, ctx, prepared, previous);
+      sample = Detail::run_node_endpoint<Current, Index>(sample, ctx, prepared,
+                                                         previous);
     if constexpr (Index + 1 < NODE_COUNT)
       run_color_tail<Index + 1>(sample, ctx, prepared, previous);
   }
@@ -2271,32 +2292,6 @@ struct PipelineCore<true, Binding, TypeList<Nodes...>> {
 
   /** @brief Evaluates a node at the selected resource endpoint.
    * @tparam Index Node to evaluate.
-   * @tparam Input Input carrier type.
-   * @param input Input carrier.
-   * @param ctx Frame context.
-   * @param prepared Per-node prepared state.
-   * @param retained Selects retained resources.
-   * @return The node's output carrier. */
-  template <size_t Index, typename Input>
-  HS_HOT_INLINE static auto
-  endpoint_output(const Input &input, const FrameState &ctx,
-                  const PreparedTuple &prepared, bool retained) {
-    using CurrentNode = NodeAt<Index>;
-    if constexpr (requires { CurrentNode::EMISSION; })
-      if (!retained)
-        return CurrentNode::run(input, ctx, std::get<Index>(prepared));
-    if constexpr (requires {
-                    CurrentNode::run_endpoint(
-                        input, ctx, std::get<Index>(prepared), retained);
-                  })
-      return CurrentNode::run_endpoint(input, ctx, std::get<Index>(prepared),
-                                       retained);
-    else
-      return CurrentNode::run(input, ctx, std::get<Index>(prepared));
-  }
-
-  /** @brief Evaluates a node at the selected resource endpoint.
-   * @tparam Index Node to evaluate.
    * @tparam Retained Whether to use retained resources.
    * @tparam Input Input carrier type.
    * @param input Input carrier.
@@ -2307,7 +2302,8 @@ struct PipelineCore<true, Binding, TypeList<Nodes...>> {
   HS_HOT_INLINE static auto run_stage_endpoint(const Input &input,
                                                const FrameState &ctx,
                                                const PreparedTuple &prepared) {
-    return endpoint_output<Index>(input, ctx, prepared, Retained);
+    return Detail::run_node_endpoint<NodeAt<Index>, Index>(input, ctx, prepared,
+                                                           Retained);
   }
 
   /** @brief Evaluates a node and completes its suffix.
