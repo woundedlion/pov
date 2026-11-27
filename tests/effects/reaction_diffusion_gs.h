@@ -808,7 +808,8 @@ inline void test_gs_staged_reseed_matches_synchronous() {
 /**
  * @brief Verifies dissolve coverage falls below one eighth and reseeds.
  * @details On the last dissolve frame, coverage is below one eighth of the
- *          grown pattern. The closing frame restores the fresh seed pattern.
+ *          grown pattern. The closing frame converts the remainder and plants
+ *          the first half of the staged reseed.
  */
 inline void test_gs_dissolve_clears_and_reseeds() {
   hs_test::reset_globals();

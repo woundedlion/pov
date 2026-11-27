@@ -181,7 +181,8 @@ public:
    * @brief Claims the runtime's persistent storage and registers the effect.
    * @details Every allocation this makes comes from `persistent_arena`, so the
    * effect heap-allocates nothing after init. The `AFTER_COMPOSED_INIT` hook
-   * runs last, once the parameters, palette cycler and camera walks are live.
+   * runs once the parameters, palette cycler and camera walks are live, before
+   * the initial palette prepare.
    */
   HS_SIZE_FLASH_MEMBER void init() override {
     static_assert(

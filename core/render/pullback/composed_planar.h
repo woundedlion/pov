@@ -233,7 +233,11 @@ using ProviderFor = SourceProvider<B, typename KindBinding<Kind>::Params,
                                    KindBinding<Kind>::KEY>;
 
 /// Parameter set used to sample a planar field.
-enum class Endpoint { CURRENT, FROM, TO };
+enum class Endpoint {
+  CURRENT, ///< Live controls.
+  FROM,    ///< Outgoing morph endpoint.
+  TO       ///< Incoming morph endpoint.
+};
 
 /// Provider reading controls from an authored source endpoint.
 template <typename B, PlanarKind Kind, Endpoint Side>

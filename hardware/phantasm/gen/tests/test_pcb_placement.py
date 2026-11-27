@@ -35,8 +35,9 @@ class LockedPlacementTests(unittest.TestCase):
 
 
 class OutlineBoundsTests(unittest.TestCase):
-    """DRC never reports copper hanging past Edge.Cuts, and the fab routs it
-    away."""
+    """KiCad DRC flags copper that crosses Edge.Cuts but not copper wholly
+    outside the outline, which the fab routs away; these tests check pad bounds
+    explicitly."""
 
     PADS = {"R1": (-2.0, -0.5, 2.0, 0.5)}
     LENGTH = 20.0

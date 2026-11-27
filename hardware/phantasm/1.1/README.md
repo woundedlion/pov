@@ -34,7 +34,7 @@ the fabrication source of truth and has no unconnected pads.
 | File | What |
 |---|---|
 | `phantasm.kicad_pro` | Project file |
-| `phantasm.kicad_sch` | Schematic — all parts, values, footprints, full §10 connectivity. **Last written by KiCad, not by `../gen/board.py`**, and not reproducible from it — see [Regenerating](#regenerating) |
+| `phantasm.kicad_sch` | Schematic — all parts, values, footprints, full §10 connectivity. Preserved with its existing symbol UUIDs and routed-board links; not reproducible from the current generators — see [Regenerating](#regenerating) |
 | `phantasm.kicad_pcb` | Completed routed PCB with validated placement, control routing, planes, mounting, and service clearances |
 | `phantasm.kicad_sym` | Project symbol library: custom `Teensy4.0` + `+5V_RAW/+5V_LOGIC` power symbols |
 | `phantasm.pretty/` | Project footprint library: generated `Teensy4.0` footprint (2×14 0.1″ THT) |
@@ -171,7 +171,7 @@ it is skipped when no PCB input changed.
   the placed draft. The generator needs KiCad's stock libraries and a
   `kicad-cli` on the pin for the netlist export, so the class skips without them.
 - **Layer-name gate:** `../gen/tests/test_pcb_stack.py` rejects a declared layer
-  name carrying whitespace on either board. KiCad builds each Gerber's filename
+  name carrying whitespace on every committed board (`1.1/`, `1.2/`, `1.3/`). KiCad builds each Gerber's filename
   from the layer name, so an Altium-style alias such as `Ground Layer 1` ships a
   space in the upload zip.
 - **Board-revision gate:** `../gen/tests/test_revision.py` requires the bottom
@@ -450,9 +450,8 @@ Rev 1.2 hardware and firmware requirements are in the [next-revision notes](../1
 
 ## Regenerating
 
-The generators do not reproduce this routed rev 1.1 project. KiCad wrote its
-schematic last; regenerating symbol UUIDs would break the routed board's
-schematic links. Preserve these files when working on new revisions.
+The generators do not reproduce this routed rev 1.1 project. Regenerating
+symbol UUIDs would break the routed board's schematic links. Preserve these files when working on new revisions.
 
 Current generators write a matching rev 1.2 project to `../1.2/`.
 Follow the [project index](../README.md) for generation and Quilter upload

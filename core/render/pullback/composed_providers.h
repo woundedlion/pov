@@ -25,7 +25,10 @@ class SphereTilingEdgeStore;
 } // namespace Source
 
 /** @brief Pipeline order of the surface stage relative to the lens stage. */
-enum class SurfacePlacement : uint8_t { BEFORE_LENS, AFTER_LENS };
+enum class SurfacePlacement : uint8_t {
+  BEFORE_LENS, ///< Surface stage runs before the lens stage.
+  AFTER_LENS   ///< Surface stage runs after the lens stage.
+};
 
 // The stage vocabulary a composed effect names, re-exported from the
 // per-stage headers.

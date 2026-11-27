@@ -399,21 +399,21 @@ template <> struct ProjectionWalkState<true> {
 
 /** @brief Sphere-to-plane projection of a composed effect's Stage::Project. */
 enum class ProjectionKind : uint8_t {
-  STEREOGRAPHIC,
-  GNOMONIC_FOLDED,
-  EQUIRECTANGULAR,
-  FOLDED_SINUSOIDAL,
-  PEIRCE_SQUARE_FAST,
-  PEIRCE,
-  BONNE,
-  AIROCEAN,
-  GNOMONIC,
-  TETRAHEDRAL,
-  CUBIC,
-  OCTAHEDRAL,
-  DODECAHEDRAL,
-  ICOSAHEDRAL,
-  NONE
+  STEREOGRAPHIC,      ///< Stereographic plane.
+  GNOMONIC_FOLDED,    ///< Gnomonic plane with both hemispheres folded together.
+  EQUIRECTANGULAR,    ///< Longitude/latitude plane.
+  FOLDED_SINUSOIDAL,  ///< Sinusoidal plane with folded lobes.
+  PEIRCE_SQUARE_FAST, ///< Approximate Peirce quincuncial square.
+  PEIRCE,             ///< Peirce quincuncial square.
+  BONNE,              ///< Bonne pseudoconic plane.
+  AIROCEAN,           ///< Airocean (Dymaxion) icosahedral net.
+  GNOMONIC,           ///< Gnomonic plane over a selectable hemisphere.
+  TETRAHEDRAL,        ///< Tetrahedron face atlas.
+  CUBIC,              ///< Cube face atlas.
+  OCTAHEDRAL,         ///< Octahedron face atlas.
+  DODECAHEDRAL,       ///< Dodecahedron face atlas.
+  ICOSAHEDRAL,        ///< Icosahedron face atlas.
+  NONE                ///< No projection stage.
 };
 
 /** @brief Whether a projection is a polyhedral atlas.
@@ -452,10 +452,18 @@ constexpr bool uses_singularity_fade(ProjectionKind projection) {
 }
 
 /** @brief Optional transfer curve an effect's material stage composes. */
-enum class TransferKind : uint8_t { NONE, ISO_CONTOUR, RIDGE, SMOOTH_BANDS };
+enum class TransferKind : uint8_t {
+  NONE,        ///< No transfer curve.
+  ISO_CONTOUR, ///< Band around an iso-level of the field.
+  RIDGE,       ///< Bell peaking at mid-value.
+  SMOOTH_BANDS ///< Cosine bands.
+};
 
 /** @brief Optional value-dependent coverage stage after sampling. */
-enum class FieldCoverageKind : uint8_t { NONE, VALUE_CUTOUT };
+enum class FieldCoverageKind : uint8_t {
+  NONE,        ///< No coverage stage.
+  VALUE_CUTOUT ///< Coverage cut out by the sampled value.
+};
 
 /** @brief Extended controls for atlas and selectable-hemisphere projections. */
 struct AtlasProjectionParams : ProjectionParams {

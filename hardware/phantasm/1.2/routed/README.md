@@ -7,7 +7,8 @@ Changes to these inputs require updating the hashes and provenance; passing
 that check does not establish fabrication readiness.
 
 The committed candidate has `copper_finish "None"` and inner-zone minimum
-width/thermal settings below the fabrication floors. Compare its placement and
+width/thermal settings below the fabrication floors, and its project file downgrades the
+`hole_to_hole` DRC severity to a warning. Compare its placement and
 connector keepouts against the current generated input before fabrication.
 The candidate also lacks the `CUT TEENSY VIN-VUSB` silkscreen legend, the
 Teensy `USB` orientation legend, the back-side J1 +/- legend and the per-pin

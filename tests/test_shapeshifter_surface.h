@@ -284,7 +284,8 @@ inline void surface_mask_cases() {
 /** @brief Mask pruning preserves every rendered channel at all three poses. */
 inline void test_surface_mask_parity() { surface_mask_cases(); }
 
-/** @brief P1 dispatch reaches the continuous surface renderer. */
+/** @brief Surface-compatible geometry reaches the continuous surface renderer
+ * at preset indices 0 and 1. */
 inline void test_surface_preset_dispatch() {
   auto state = surface_state();
   const auto pose = surface_replay_pose(true, RESET_POSE_FRAME);

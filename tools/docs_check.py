@@ -335,7 +335,8 @@ def _link_issue(source: PurePosixPath, line: int, target: str,
 def _path_span_issue(source: PurePosixPath, line: int, span: str,
                      entries: set[PurePosixPath],
                      used: set[str] | None = None) -> Issue | None:
-    """Reports a backticked repo path that no tracked file matches."""
+    """Reports a line-pinned span, a scoped path that is not tracked, or a basename
+    several tracked files share; a basename matching no tracked file passes."""
     match = _PATH_SPAN_RE.match(span)
     if not match:
         return None

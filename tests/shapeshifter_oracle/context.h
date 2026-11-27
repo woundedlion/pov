@@ -633,7 +633,7 @@ inline uint32_t minimum_energy_around(const OracleFrame &frame,
   return minimum;
 }
 
-/** @brief Finds the northernmost row with any nonzero energy. */
+/** @brief First row in 0-31 with nonzero energy, or 32 if none. */
 inline int first_covered_north_row(const OracleFrame &frame) {
   for (int y = 0; y < 32; ++y)
     for (int x = 0; x < ORACLE_W; ++x) {

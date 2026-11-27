@@ -313,9 +313,9 @@ HS_HOT_INLINE inline float triangle_distance(float x, float y, float radius) {
  * @tparam Params TessellationCellParams-shaped parameter block.
  * @param x Cell-local x, in cell units.
  * @param y Cell-local y, in cell units.
+ * @param squared Squared cell-local radius.
  * @param params Shape blend, radius and softness.
- * @return 1 inside the primitive, -1 outside, ramped across the edge.
- * @param squared Squared cell-local radius. */
+ * @return 1 inside the primitive, -1 outside, ramped across the edge. */
 template <TessellationKind Kind, typename Params>
 HS_HOT_INLINE inline float cell_primitive(float x, float y, float squared,
                                           const Params &params) {
@@ -348,6 +348,8 @@ HS_HOT_INLINE inline float cell_primitive(float x, float y, float squared,
 }
 
 /** @brief Samples a cell primitive from its local coordinates.
+ * @tparam Kind Cell shape; its polygon is the primitive at full blend.
+ * @tparam Params TessellationCellParams-shaped parameter block.
  * @param x Cell-local x, in cell units.
  * @param y Cell-local y, in cell units.
  * @param params Shape blend, radius and softness.
@@ -360,6 +362,9 @@ HS_HOT_INLINE inline float cell_primitive(float x, float y,
 
 /** @brief Offset from the nearest point of the hexagonal lattice with basis
     (1, 0), (1/2, sqrt(3)/2).
+ * @tparam Reflected True takes the fraction as value - floor(value), which may
+ * round to one and flip a half-cell offset's sign; only reflection-symmetric
+ * callers may set it.
  * @param u Plane x in lattice periods.
  * @param v Plane y in lattice periods.
  * @param x Receives the offset's x, in periods.
