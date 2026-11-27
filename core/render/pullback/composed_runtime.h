@@ -192,8 +192,8 @@ public:
     static_assert(
         modulation_presets_are_supported(),
         "composed modulation preset exceeds its source or mechanic capability");
-    static_assert(planar_presets_use_compiled_kinds(),
-                  "composed planar kinds must match the preset bank");
+    static_assert(planar_presets_select_compiled_kinds(),
+                  "a composed planar preset selects an uncompiled source kind");
     static_assert(!HAS_SOURCE_STORE || !Traits::SOURCE_MORPH,
                   "a stored source holds one endpoint and cannot morph");
     static_assert(crossfades_keep_source_store(),
@@ -719,6 +719,19 @@ public:
     return Hooks{};
   }
 
+  /** @brief Checks that every preset selects a compiled planar kind.
+   * @return False when a preset names a kind outside the compiled set.
+   * @details Compiled kinds no preset selects remain admissible. */
+  static consteval bool planar_presets_select_compiled_kinds() {
+    if constexpr (HAS_PLANAR)
+      for (size_t index = 0; index < Choreography::authored_preset_count();
+           ++index)
+        if (!Source::valid(Choreography::preset_row(index)
+                               .params.template get<"source">()))
+          return false;
+    return true;
+  }
+
 private:
   /** @brief Re-derives the planar blend, source morph, palette mapping and
       modulation controls from the current parameters. */
@@ -747,24 +760,6 @@ private:
             return true;
     }
     return false;
-  }
-
-  static consteval bool planar_presets_use_compiled_kinds() {
-    if constexpr (!HAS_PLANAR)
-      return true;
-    else {
-      uint16_t used = 0;
-      for (size_t index = 0; index < Choreography::authored_preset_count();
-           ++index) {
-        const auto selector =
-            Choreography::preset_row(index).params.template get<"source">();
-        if (!Source::valid(selector))
-          return false;
-        used |=
-            static_cast<uint16_t>(1U << static_cast<unsigned>(selector.source));
-      }
-      return used == SourceSelector::KIND_MASK;
-    }
   }
 
   static consteval bool fade_departures() {

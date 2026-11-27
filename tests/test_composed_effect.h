@@ -56,6 +56,7 @@ inline int run_composed_effect_tests() {
   HS_RUN(test_fixed_hex_source_morph);
   HS_RUN(test_hex_morph_table);
   HS_RUN(test_planar_transition_admission);
+  HS_RUN(test_planar_presets_select_compiled_subset);
   HS_RUN(test_grid_worms_twist_clocks);
   HS_RUN(test_grid_worms_document_pipeline);
   HS_RUN(test_ash_cloud_document_pipeline);

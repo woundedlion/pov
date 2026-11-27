@@ -103,6 +103,46 @@ public:
   }
 };
 
+/** @brief Probe whose second preset selects @p Second; BANDS stays unused.
+ * @tparam Second Planar kind of the second preset. */
+template <Pullback::Source::PlanarKind Second>
+class PlanarSubsetProbe
+    : public Pullback::ComposedEffect<
+          SMALL_W, SMALL_H, PlanarSubsetProbe<Second>, PlanarMorphSpec> {
+  using Base =
+      Pullback::ComposedEffect<SMALL_W, SMALL_H, PlanarSubsetProbe<Second>,
+                               PlanarMorphSpec>;
+
+public:
+  using Params =
+      Pullback::ParamsFor<PlanarMorphSpec>; ///< Probe parameter block.
+
+  static constexpr auto EFFECT_ID = PlanarMorphProbe::EFFECT_ID; ///< Identity.
+  static constexpr uint16_t PRESET_DWELL_FRAMES = 84; ///< Hold between edges.
+  static constexpr std::array<std::string_view, 2> PRESET_IDS{
+      "grid", "second"}; ///< Probe preset IDs.
+
+  /** @brief Returns a probe endpoint and its timed departure.
+   * @param index Probe preset index.
+   * @return The endpoint row. */
+  static constexpr PresetEntry<Params> preset(size_t index) {
+    Params params = PlanarMorphProbe::initial_params();
+    if (index == 1)
+      params.template get<"source">().source = Second;
+    return {params, Segue::Preset::Snap{}};
+  }
+
+  /** @brief Binds the probe's choreography.
+   * @return Type-only hook list. */
+  static consteval auto choreography_hooks() {
+    return Base::choreography_hooks()
+        .template extend<
+            PlanarSubsetProbe,
+            Control::HookBinding<Control::ChoreographyHook::PRESET_ROW,
+                                 &PlanarSubsetProbe::preset>>();
+  }
+};
+
 /** @brief The first and last morph frames sample the live endpoints. */
 inline void test_cross_kind_source_morph() {
   using namespace Pullback;
@@ -361,6 +401,24 @@ inline void test_planar_transition_admission() {
   invalid.template get<"source">().source =
       Pullback::Source::PlanarKind::TWIN_WAVE;
   HS_EXPECT_FALSE(FX::valid_params(invalid));
+}
+
+/** @brief Presets may leave compiled planar kinds unused but must not select
+ *  an uncompiled one. */
+inline void test_planar_presets_select_compiled_subset() {
+  using Pullback::Source::PlanarKind;
+  using FX = PlanarSubsetProbe<PlanarKind::SPIRAL>;
+  static_assert(FX::planar_presets_select_compiled_kinds());
+  static_assert(!PlanarSubsetProbe<
+                PlanarKind::TWIN_WAVE>::planar_presets_select_compiled_kinds());
+
+  reset_globals();
+  pin_frame_clock(0);
+  FX effect;
+  effect.init();
+  auto unused = FX::test_preset_params(0);
+  unused.template get<"source">().source = PlanarKind::BANDS;
+  HS_EXPECT_TRUE(FX::valid_params(unused));
 }
 
 } // namespace hs_test::composed_effect_tests
