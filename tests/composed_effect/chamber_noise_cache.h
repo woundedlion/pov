@@ -719,15 +719,17 @@ struct OctahedralNoiseSpec : Pullback::Spec {
 };
 
 /** @brief Composed octahedral noise-hue probe.
- * @tparam Noise Direct-noise evaluation of the phase-sampled layer. */
-template <Pullback::PhaseNoise Noise>
+ * @tparam Noise Direct-noise evaluation of the phase-sampled layer.
+ * @tparam Stationary Whether the noise recipe is stationary. */
+template <Pullback::PhaseNoise Noise, bool Stationary = false>
 struct OctahedralNoiseProbe
-    : Pullback::ComposedEffect<SMALL_W, SMALL_H, OctahedralNoiseProbe<Noise>,
+    : Pullback::ComposedEffect<SMALL_W, SMALL_H,
+                               OctahedralNoiseProbe<Noise, Stationary>,
                                OctahedralNoiseSpec<Noise>> {
   /** @brief Composed-effect base. */
-  using Base =
-      Pullback::ComposedEffect<SMALL_W, SMALL_H, OctahedralNoiseProbe<Noise>,
-                               OctahedralNoiseSpec<Noise>>;
+  using Base = Pullback::ComposedEffect<SMALL_W, SMALL_H,
+                                        OctahedralNoiseProbe<Noise, Stationary>,
+                                        OctahedralNoiseSpec<Noise>>;
   using Params = typename Base::Params; ///< Probe parameter block.
   /** @brief Stable identifiers exported for the probe presets. */
   static constexpr std::array<std::string_view, 1> PRESET_IDS{"octahedral"};
@@ -745,9 +747,9 @@ struct OctahedralNoiseProbe
     config.enabled = true;
     config.source = Pattern::SourceKind::NOISE;
     config.evaluation = Pattern::Evaluation::DIRECT;
-    config.seed = 1234;
-    config.noise.scale = 1.7f;
-    config.noise.speed = 0.0001f;
+    config.seed = Stationary ? Pullback::HUE_NOISE_SEED : 1234;
+    config.noise.scale = Stationary ? 1.0f : 1.7f;
+    config.noise.speed = Stationary ? 0.0f : 0.0001f;
     config.mechanic = {ColorModulation::Mechanic::HUE_ROTATION, 0.5f};
     return params;
   }
@@ -762,6 +764,32 @@ struct OctahedralNoiseProbe
   }
 };
 
+/** @brief Renders a few frames of a probe.
+ * @tparam FX Probe type.
+ * @param cached Receives whether the last frame borrowed a chamber patch.
+ * @param table Receives whether the last frame bound a stationary table.
+ * @return Displayed pixels. */
+template <typename FX>
+inline std::vector<Pixel> render_noise_probe(bool &cached, bool &table) {
+  reset_globals();
+  FX effect;
+  effect.init();
+  for (int frame = 0; frame < 4; ++frame) {
+    pin_frame_clock(frame);
+    effect.draw_frame();
+    effect.advance_display();
+  }
+  const auto &resource = ComposedFrameWhiteBox::current_frame(effect)
+                             .resources.template get<"modulation">();
+  if constexpr (requires { resource.phase_noise_current; })
+    cached = resource.phase_noise_current.patch != nullptr;
+  table = resource.modulation->immutable_table != nullptr;
+  std::vector<Pixel> pixels;
+  capture_frame<SMALL_W, SMALL_H>(effect, pixels);
+  hs::clear_mock_time();
+  return pixels;
+}
+
 /** @brief An octahedral lens with another noise recipe caches its chamber
  *  noise and renders within the scalar bound of direct evaluation. */
 inline void test_chamber_noise_cache_octahedral_effect() {
@@ -772,31 +800,9 @@ inline void test_chamber_noise_cache_octahedral_effect() {
   static_assert(Traits::PHASE_NOISE_CACHE);
   static_assert(Traits::NOISE_CHAMBER ==
                 &Pullback::Modulation::OCTAHEDRAL_CHAMBER);
-  const auto render = []<typename FX>(std::type_identity<FX>, bool &cached) {
-    reset_globals();
-    FX effect;
-    effect.init();
-    for (int frame = 0; frame < 4; ++frame) {
-      pin_frame_clock(frame);
-      effect.draw_frame();
-      effect.advance_display();
-    }
-    if constexpr (requires {
-                    ComposedFrameWhiteBox::current_frame(effect)
-                        .resources.template get<"modulation">()
-                        .phase_noise_current;
-                  })
-      cached = ComposedFrameWhiteBox::current_frame(effect)
-                   .resources.template get<"modulation">()
-                   .phase_noise_current.patch != nullptr;
-    std::vector<Pixel> pixels;
-    capture_frame<SMALL_W, SMALL_H>(effect, pixels);
-    hs::clear_mock_time();
-    return pixels;
-  };
-  bool cached = false, direct_cached = false;
-  const auto a = render(std::type_identity<Cached>{}, cached);
-  const auto b = render(std::type_identity<Direct>{}, direct_cached);
+  bool cached = false, direct_cached = false, table = false;
+  const auto a = render_noise_probe<Cached>(cached, table);
+  const auto b = render_noise_probe<Direct>(direct_cached, table);
   HS_EXPECT_TRUE(cached);
   HS_EXPECT_FALSE(direct_cached);
   HS_EXPECT_EQ(a.size(), b.size());
@@ -814,6 +820,32 @@ inline void test_chamber_noise_cache_octahedral_effect() {
   }
   HS_EXPECT_TRUE(differs);
   HS_EXPECT_LE(worst, bound);
+}
+
+/** @brief A stationary preset under the chamber cache binds its cubic table
+ *  in place of a chamber patch and renders as it does without the cache. */
+inline void test_chamber_noise_cache_composes_stationary_table() {
+  using Cached =
+      OctahedralNoiseProbe<Pullback::PhaseNoise::CHAMBER_CACHE, true>;
+  using Direct = OctahedralNoiseProbe<Pullback::PhaseNoise::DIRECT, true>;
+  static_assert(Cached::stationary_noise_resident());
+  bool cached = true, table = false, direct_cached = false,
+       direct_table = false;
+  const auto a = render_noise_probe<Cached>(cached, table);
+  const auto b = render_noise_probe<Direct>(direct_cached, direct_table);
+  HS_EXPECT_FALSE(cached);
+  HS_EXPECT_TRUE(table);
+  HS_EXPECT_TRUE(direct_table);
+  HS_EXPECT_TRUE(a == b);
+}
+
+/** @brief Every shipped effect owns the cubic table of each stationary noise
+ *  preset within the persistent budget. */
+inline void test_stationary_noise_resident_roster() {
+#define HS_STATIONARY_RESIDENT(name)                                           \
+  static_assert(name<288, 144>::stationary_noise_resident(), #name);
+  HS_SHADER_PRODUCT_GROUP(HS_STATIONARY_RESIDENT)
+#undef HS_STATIONARY_RESIDENT
 }
 
 } // namespace hs_test::composed_effect_tests

@@ -292,7 +292,10 @@ public:
         resource.previous_modulation = resource.modulation;
         if constexpr (Traits::PHASE_NOISE_CACHE &&
                       ComposedDetail::RESOURCE_DIRECT_NOISE<Resource>) {
-          if (!Spacetime::flat_surface()) {
+          constexpr bool CUBIC =
+              Runtime::template stationary_noise_resource<Resource>();
+          if (!Spacetime::flat_surface() &&
+              (!CUBIC || !resource.modulation->immutable_table)) {
             auto &state = owned->template get<Resource::KEY>();
             resource.phase_noise_current = state.phase_noise.prepare(
                 *resource.modulation, frame.projection_conjugate);

@@ -100,8 +100,12 @@ a cubic table for any color mechanic at scales up to 1.25. The table key consist
 of seed, scale and loop offset. When a key changes, the retained frame keeps its
 table and the incoming frame uses its direct generator until the new key is
 stable and the table is free. The effect admits tables in layer order against
-its complete arena footprint. Higher frequencies and layers beyond the budget
-use direct sampling. Palette lookup tables are prepared during initialization.
+its complete footprint in the device persistent arena. Higher frequencies and
+layers beyond the budget use direct sampling; `stationary_noise_resident()` is
+false on an effect whose budget declines a table, so an effect can
+`static_assert` its residency. Under the chamber noise cache a stationary preset
+binds its table and skips the chamber bake, while moving presets keep the
+chamber patches. Palette lookup tables are prepared during initialization.
 
 The canonical modulation control schema lives in `Modulation::Controls`, shared
 by the interpreter and flexible composed resources. Flexible native effects

@@ -708,14 +708,11 @@ private:
     this->refresh_modulation_controls();
   }
 
-  /** @brief Checks whether an authored endpoint can use a stationary cubic table.
-   * Fixed chamber noise already has its own phase cache. */
+  /** @brief Checks whether an authored endpoint can use a stationary cubic table. */
   template <typename Resource>
   static consteval bool authored_stationary_noise() {
     if constexpr (Resource::KIND == ResourceKind::MODULATION) {
-      if constexpr ((Resource::Family::DIRECT_NOISE &&
-                     !Traits::PHASE_NOISE_CACHE) ||
-                    Resource::Family::DYNAMIC)
+      if constexpr (Resource::Family::DIRECT_NOISE || Resource::Family::DYNAMIC)
         for (size_t i = 0; i < Choreography::authored_preset_count(); ++i)
           if (Modulation::StationaryCubicNoise::supports(
                   Choreography::preset_row(i)
@@ -816,6 +813,20 @@ private:
     return false;
   }
 
+public:
+  /** @brief Whether every resource with a stationary authored noise preset
+   *  owns its cubic table.
+   * @return False when the persistent budget declines a table, which then
+   *         evaluates that noise directly. */
+  static consteval bool stationary_noise_resident() {
+    return []<typename... Resource>(ComposedDetail::ResourceList<Resource...>) {
+      return ((!authored_stationary_noise<Resource>() ||
+               stationary_noise_resource<Resource>()) &&
+              ...);
+    }(typename Params::ResourceTypes{});
+  }
+
+private:
   using State = StateLayout<typename Clocks::Storage>;
 
   HS_FLASH_INLINE auto &source_state()
