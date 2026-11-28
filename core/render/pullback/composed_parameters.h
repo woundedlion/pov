@@ -134,7 +134,7 @@ interpolate(const ComposedDetail::ParameterSet<
  */
 template <Pullback::HasFields T> inline bool valid(const T &value) {
   if constexpr (requires { value.modulation; })
-    return Modulation::admitted(value.modulation) &&
+    return Modulation::valid(value.modulation) &&
            T::supports_source(value.modulation.source) &&
            (T::DYNAMIC || value.modulation.evaluation == T::EVALUATION);
   else

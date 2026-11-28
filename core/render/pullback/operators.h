@@ -319,7 +319,7 @@ struct ModulateColorV1 : ValueStateModel<ModulationClockState> {
    * @param params Modulation controls.
    * @return Null when admitted, otherwise a diagnostic. */
   static const char *validate(const Params &params) {
-    return Modulation::admitted(params.modulation)
+    return Modulation::valid(params.modulation)
                ? nullptr
                : Modulation::INVALID_CONFIGURATION;
   }

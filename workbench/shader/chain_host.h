@@ -608,8 +608,7 @@ private:
     if (is_modulation(op)) {
       const auto *selected =
           unique_for_instance(snapshot.modulation, op.instance);
-      if (selected == nullptr ||
-          !Pullback::Modulation::admitted(selected->recipe))
+      if (selected == nullptr || !Pullback::Modulation::valid(selected->recipe))
         return false;
       modulation_params(params).modulation = selected->recipe;
       ++modulation_count;

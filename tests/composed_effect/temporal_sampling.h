@@ -851,30 +851,23 @@ inline void test_temporal_modulation_admission() {
   config = {};
   config.evaluation = Pattern::Evaluation::DIRECT;
   config.noise.variant = Pattern::NoiseVariant::OCTAVE_CONTOUR;
-  for (auto mechanic : {ColorModulation::Mechanic::HUE_ROTATION,
-                        ColorModulation::Mechanic::POSITIVE_LIGHTNESS_LIFT,
-                        ColorModulation::Mechanic::OPACITY}) {
-    config.mechanic.kind = mechanic;
-    HS_EXPECT_TRUE(Modulation::valid(config));
-    HS_EXPECT_TRUE(Modulation::admitted(config));
-    HS_EXPECT_FALSE(Modulation::device_qualified(config));
-    config.enabled = false;
-    HS_EXPECT_TRUE(Modulation::valid(config));
-    HS_EXPECT_FALSE(Modulation::device_qualified(config));
-    config.enabled = true;
-  }
-  config.evaluation = Pattern::Evaluation::BAKED_CUBE;
-  HS_EXPECT_TRUE(Modulation::valid(config));
-  HS_EXPECT_TRUE(Modulation::device_qualified(config));
-  config.mechanic.kind = ColorModulation::Mechanic::POSITIVE_LIGHTNESS_LIFT;
-  HS_EXPECT_TRUE(Modulation::valid(config));
-  HS_EXPECT_TRUE(Modulation::admitted(config));
-  HS_EXPECT_FALSE(Modulation::device_qualified(config));
+  for (const auto evaluation :
+       {Pattern::Evaluation::DIRECT, Pattern::Evaluation::BAKED_CUBE})
+    for (auto mechanic : {ColorModulation::Mechanic::HUE_ROTATION,
+                          ColorModulation::Mechanic::POSITIVE_LIGHTNESS_LIFT,
+                          ColorModulation::Mechanic::OPACITY}) {
+      config.evaluation = evaluation;
+      config.mechanic.kind = mechanic;
+      HS_EXPECT_TRUE(Modulation::valid(config));
+      HS_EXPECT_EQ(Modulation::init(config).source, Pattern::SourceKind::NOISE);
+      config.enabled = false;
+      HS_EXPECT_TRUE(Modulation::valid(config));
+      config.enabled = true;
+    }
   config.noise.variant = Pattern::NoiseVariant::CONFIGURED_SINGLE;
   config.mechanic.kind = ColorModulation::Mechanic::POSITIVE_LIGHTNESS_LIFT;
   config.evaluation = Pattern::Evaluation::DIRECT;
   HS_EXPECT_TRUE(Modulation::valid(config));
-  HS_EXPECT_TRUE(Modulation::device_qualified(config));
   config.enabled = false;
   HS_EXPECT_TRUE(Modulation::valid(config));
   config.evaluation = Pattern::Evaluation::BAKED_CUBE;

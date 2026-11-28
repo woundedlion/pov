@@ -54,7 +54,7 @@ public:
         if (result != ParamSetResult::APPLIED)
           return;
         if (!Resource::Family::accepts_edit(family.modulation, candidate) ||
-            !Modulation::admitted(candidate) ||
+            !Modulation::valid(candidate) ||
             !Effect::modulation_source_available(candidate.source)) {
           result = ParamSetResult::INADMISSIBLE;
           return;

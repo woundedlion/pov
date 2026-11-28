@@ -935,13 +935,11 @@ Initial admission is deliberately bounded: sphere sine, interference and smooth
 grid use direct evaluation through axial frequency 64. Noise admits scales
 1/64 through 64 directly for configured-single simplex with zero contrast;
 configured-single and octave-contour noise admit scales 1/64 through 8 with the
-baked strategy. Native and WebAssembly evaluation admit every source/mechanic
+baked strategy. Every target admits every source/mechanic
 combination, including direct octave-contour noise and octave-contour lightness.
 The four historical spatial sources share the bounded [-1, 1] scalar interface;
 changing a mechanic does not change the source recipe. `Pullback::Modulation::valid` checks semantic
-validity. `Pullback::Modulation::device_qualified` separately checks the measured
-Teensy timing envelope, and `Pullback::Modulation::admitted` applies that additional
-policy on Arduino builds, including disabled recipes.
+validity on every target, including disabled recipes.
 
 ### Scalar approximation
 

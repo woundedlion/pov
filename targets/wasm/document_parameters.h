@@ -71,7 +71,7 @@ inline ParamSetResult write(ColorModulation::Config &config,
     Params candidate;
     candidate.modulation = config;
     *static_cast<float *>(candidate.extra_address(i)) = value;
-    if (!Pullback::Modulation::admitted(candidate.modulation))
+    if (!Pullback::Modulation::valid(candidate.modulation))
       return ParamSetResult::INADMISSIBLE;
     config = candidate.modulation;
     return ParamSetResult::APPLIED;
