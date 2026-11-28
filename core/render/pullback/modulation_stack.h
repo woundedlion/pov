@@ -89,8 +89,12 @@ HS_SIZE_FLASH_MEMBER bool same_modulation_phase(const Left &a, const Right &b) {
            StackDetail::same_cube(*cube_a->cube_previous,
                                   *cube_b->cube_previous) &&
            StackDetail::same_cube(*cube_a->cube_current, *cube_b->cube_current);
-  const auto *patch_a = StackDetail::phase_as<ChamberPhaseModulationState>(a);
-  const auto *patch_b = StackDetail::phase_as<ChamberPhaseModulationState>(b);
+  using Chamber =
+      std::conditional_t<CHAMBER_PHASE<Left>, Left,
+                         std::conditional_t<CHAMBER_PHASE<Right>, Right,
+                                            ChamberChartPhaseState<void>>>;
+  const auto *patch_a = StackDetail::phase_as<Chamber>(a);
+  const auto *patch_b = StackDetail::phase_as<Chamber>(b);
   const bool cached_a =
       patch_a && patch_a->noise_previous && patch_a->noise_current;
   const bool cached_b =

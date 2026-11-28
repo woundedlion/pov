@@ -354,8 +354,7 @@ template <typename State> struct Modulate : ApproximationDefaults {
       std::declval<
           const typename State::Binding::FrameState &>())); ///< Layer state.
   /// Additional internal approximation qualified separately from the LUT metrics.
-  static constexpr bool PHASE_NOISE_APPROXIMATION =
-      std::is_same_v<Prepared, ChamberPhaseModulationState>;
+  static constexpr bool PHASE_NOISE_APPROXIMATION = CHAMBER_PHASE<Prepared>;
   static constexpr bool FUSED_ENDPOINTS =
       std::same_as<Prepared, ModulationState>; ///< Canonical endpoint mode.
   static constexpr bool PATH_MORPH = requires {
@@ -473,7 +472,7 @@ template <typename State> struct Modulate : ApproximationDefaults {
   {
     if (prepared.source == Pattern::SourceKind::DISPLACEMENT)
       return field.path_length;
-    if constexpr (std::is_same_v<Prepared, ChamberPhaseModulationState>) {
+    if constexpr (CHAMBER_PHASE<Prepared>) {
       float scalar;
       if (prepared.source == Pattern::SourceKind::NOISE &&
           prepared.noise_previous && prepared.noise_current &&

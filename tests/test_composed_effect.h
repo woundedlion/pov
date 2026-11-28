@@ -109,6 +109,8 @@ inline int run_composed_effect_tests() {
   HS_RUN(test_chamber_noise_cache_rotated_endpoint_falls_back);
   HS_RUN(test_chamber_noise_cache_source_phase_invalidates_patch);
   HS_RUN(test_chamber_noise_cache_runtime_history);
+  HS_RUN(test_chamber_noise_cache_every_group);
+  HS_RUN(test_chamber_noise_cache_octahedral_effect);
   HS_RUN(test_dodecahedral_matrix_cache_lifetime);
   HS_RUN(test_dodecahedral_matrix_cache_fold_parity);
   HS_RUN(test_dodecahedral_matrix_cache_lens_binding);

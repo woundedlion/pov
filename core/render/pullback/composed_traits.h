@@ -11,6 +11,7 @@
 #include "core/color/palette_cycler.h"
 #include "core/control/params.h"
 #include "core/memory.h"
+#include "core/render/pullback/chamber_noise_cache.h"
 #include "core/render/pullback/composed_descriptors.h"
 #include "core/render/pullback/composed_interval.h"
 #include "core/render/pullback/composed_palette.h"
@@ -21,6 +22,79 @@
  */
 
 namespace Pullback {
+
+namespace ComposedDetail {
+/** @brief Chamber of a mirror-set kaleidoscope.
+ * @tparam MIRRORS Chamber mirror normals.
+ * @return Chart of the chamber, or null for an uncharted mirror set. */
+template <const auto &MIRRORS>
+consteval const Modulation::ChamberGeometry *mirror_chamber() {
+  using namespace Modulation;
+  if constexpr (&MIRRORS == &lenses::TETRAHEDRAL_MIRRORS)
+    return &TETRAHEDRAL_CHAMBER;
+  else if constexpr (&MIRRORS == &lenses::OCTAHEDRAL_MIRRORS)
+    return &OCTAHEDRAL_CHAMBER;
+  else if constexpr (&MIRRORS == &lenses::DODECAHEDRAL_MIRRORS)
+    return &DODECAHEDRAL_CHAMBER;
+  else if constexpr (&MIRRORS == &lenses::TRIANGULAR_PRISM_MIRRORS)
+    return &TRIANGULAR_PRISM_CHAMBER;
+  else if constexpr (&MIRRORS == &lenses::SQUARE_PRISM_MIRRORS)
+    return &SQUARE_PRISM_CHAMBER;
+  else if constexpr (&MIRRORS == &lenses::PENTAGONAL_PRISM_MIRRORS)
+    return &PENTAGONAL_PRISM_CHAMBER;
+  else if constexpr (&MIRRORS == &lenses::HEXAGONAL_PRISM_MIRRORS)
+    return &HEXAGONAL_PRISM_CHAMBER;
+  else if constexpr (&MIRRORS == &lenses::OCTAGONAL_PRISM_MIRRORS)
+    return &OCTAGONAL_PRISM_CHAMBER;
+  else
+    return nullptr;
+}
+/** @brief A lens without a compile-time chamber.
+ * @return Null. */
+consteval const Modulation::ChamberGeometry *lens_chamber(const void *) {
+  return nullptr;
+}
+/** @brief The azimuthal kaleidoscope's twelfth-turn wedge.
+ * @return Wedge chart. */
+consteval const Modulation::ChamberGeometry *
+lens_chamber(const Lens::Kaleidoscope *) {
+  return &Modulation::AZIMUTHAL_WEDGE_CHAMBER;
+}
+/** @brief The dodecahedral chamber.
+ * @return Dodecahedral chart. */
+consteval const Modulation::ChamberGeometry *
+lens_chamber(const Lens::DodecahedralKaleidoscope *) {
+  return &Modulation::DODECAHEDRAL_CHAMBER;
+}
+/** @brief A mirror-set kaleidoscope's chamber.
+ * @tparam MIRRORS Chamber mirror normals.
+ * @return Chart of the chamber, or null. */
+template <const auto &MIRRORS>
+consteval const Modulation::ChamberGeometry *
+lens_chamber(const Lens::PolyhedralKaleidoscope<MIRRORS> *) {
+  return mirror_chamber<MIRRORS>();
+}
+/** @brief Chamber chart of a lens policy, or null.
+ * @tparam LensT Lens policy, or void. */
+template <typename LensT>
+inline constexpr const Modulation::ChamberGeometry *LENS_CHAMBER =
+    lens_chamber(static_cast<const LensT *>(nullptr));
+
+/** @brief Chart of a spec's chamber noise cache, or void without one.
+ * @tparam SpecT Effect spec. */
+template <typename SpecT> struct PhaseNoiseChartOf {
+  /// Chart of the last lens's chamber at the spec's largest noise scale.
+  using Type = typename decltype([] {
+    if constexpr (SpecT::TEMPORAL.noise() == PhaseNoise::CHAMBER_CACHE &&
+                  LENS_CHAMBER<typename MetadataFor<SpecT>::LensPolicy>)
+      return std::type_identity<Modulation::ChamberChart<
+          *LENS_CHAMBER<typename MetadataFor<SpecT>::LensPolicy>,
+          SpecT::TEMPORAL.noise_scale()>>{};
+    else
+      return std::type_identity<void>{};
+  }())::type;
+};
+} // namespace ComposedDetail
 
 /**
  * @brief Policy constants, derived types and spec rules of one composed
@@ -67,11 +141,14 @@ template <int W, typename SpecT> struct ComposedTraits {
   /// Whether chamber direct noise is cached at temporal endpoints.
   static constexpr bool PHASE_NOISE_CACHE =
       SpecT::TEMPORAL.noise() == PhaseNoise::CHAMBER_CACHE;
-  static_assert(!PHASE_NOISE_CACHE ||
-                    std::is_base_of_v<Lens::DodecahedralKaleidoscope,
-                                      typename Metadata::LensPolicy>,
-                "phase noise cache requires the last lens to fold into the "
-                "dodecahedral chamber");
+  /// Chart of the last lens's chamber, or null.
+  static constexpr const Modulation::ChamberGeometry *NOISE_CHAMBER =
+      ComposedDetail::LENS_CHAMBER<typename Metadata::LensPolicy>;
+  static_assert(!PHASE_NOISE_CACHE || NOISE_CHAMBER,
+                "phase noise cache requires the last lens to fold into a "
+                "compile-time symmetry chamber");
+  /// Chart of cached chamber noise, or void.
+  using NoiseChart = typename ComposedDetail::PhaseNoiseChartOf<SpecT>::Type;
   /// Whether the dodecahedral reflection matrices are copied into RAM.
   static constexpr bool CACHE_DODECAHEDRAL_MATRICES =
       SpecT::DODECAHEDRAL_CACHE.matrices;

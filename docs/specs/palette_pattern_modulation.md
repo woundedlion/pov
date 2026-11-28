@@ -491,23 +491,30 @@ model.
 Both models compose hue and lift before one final gamut mapping. Alpha is
 unchanged because the admitted shared mechanics preserve it.
 
-`PhaseNoise::CHAMBER_CACHE`, passed to `TemporalPolicy::phase()`, approximates AshCloud's direct configured-single
-noise within a dodecahedral chamber. It leaves the authored source, evaluation
+`PhaseNoise::CHAMBER_CACHE`, passed to `TemporalPolicy::phase()`, approximates direct configured-single
+noise within the chamber of the pipeline's last lens. Every fixed-symmetry
+kaleidoscope has a chart: the dodecahedral chamber about its five-fold vertex,
+the tetrahedral, octahedral and prism chambers about their vertex centroids, and
+the azimuthal wedge within 60 degrees of the equator. A lens whose symmetry is
+chosen at run time has no compile-time chamber and refuses the cache. It leaves the authored source, evaluation
 strategy, parameters and document topology unchanged. Each endpoint bakes a
-floating scalar patch in the chamber's x/y, z/y chart. Baking rotates each chart
-direction by that endpoint's projection and samples its immutable noise source.
+floating scalar patch in the chamber's gnomonic chart. Baking rotates each chart
+direction by the chart frame and that endpoint's projection and samples its immutable noise source.
 A column recovers chart coordinates with the inverse sampled projection, samples
 both endpoint patches bilinearly, interpolates their scalars at column time and
-applies the admitted hue/lift mechanic once. The explicit chart bounds and sample
-counts are declared by `ChamberNoisePatch`. Cache views retain actual column
+applies the admitted hue/lift mechanic once. `ChamberChart` sizes each chart at
+compile time so that no cell edge exceeds the dodecahedral chart's lattice pitch
+at the largest noise scale the spec requests (`TemporalPolicy::phase()`'s
+`noise_scale`, at least the qualified 2.4029531). Cache views retain actual column
 time independently of the palette blend weight, which can collapse to one when
 both source clocks and palettes are equal but the projection changes.
 
-Cache admission is restricted to the qualified authored noise recipe: configured
-single simplex, zero contrast, scale 2.4029531, speed 0.00015, seed 6047 and recipe
-version 1. Other admitted controls retain direct evaluation without baking an
-unused patch. Large clock or projection steps suspend caching; the bounds are
-`ChamberNoisePatch::MAX_CLOCK_STEP` and `MAX_PROJECTION_STEP_SQ`. Step checks follow
+Cache admission takes any configured-single recipe of version 1 whose scale the
+chart resolves, with any seed and speed. Larger scales and octave variants retain
+direct evaluation without baking an unused patch. Large clock or projection steps
+suspend caching; the bounds are `ChamberQualification::MAX_CLOCK_STEP` and
+`ChamberChart::MAX_PROJECTION_STEP_SQ`, which shrinks with the chart's largest
+scale. Step checks follow
 the short clock arc and treat antipodal quaternions as one orientation. A rejected
 endpoint is not rebaked by repeated preparation; subsequent continuous endpoints
 prime the alternating storage again.

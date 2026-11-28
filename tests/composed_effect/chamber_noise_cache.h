@@ -11,23 +11,34 @@
 
 namespace hs_test::composed_effect_tests {
 
+/** @brief Patch over the shipped dodecahedral chart. */
+using DodecahedralPatch = Pullback::Modulation::ChamberNoisePatch;
+
+/** @brief Dodecahedral samples a view borrows.
+ * @param view Borrowed chamber view.
+ * @return The view's patch. */
+inline const DodecahedralPatch *
+patch_of(const Pullback::Modulation::ChamberNoiseView &view) {
+  return static_cast<const DodecahedralPatch *>(view.patch);
+}
+
 /** @brief Chamber patches retain old endpoints and match their complete source identity. */
 inline void test_chamber_noise_cache_bake_lifetime() {
   using namespace Pullback;
-  using Patch = Modulation::ChamberNoisePatch;
+  using Patch = DodecahedralPatch;
   Modulation::Config config;
   config.evaluation = Pattern::Evaluation::DIRECT;
   config.enabled = true;
   config.seed = HUE_NOISE_SEED;
-  config.noise.scale = Patch::QUALIFIED_SCALE;
-  config.noise.speed = Patch::QUALIFIED_SPEED;
+  config.noise.scale = Modulation::DodecahedralChamberChart::QUALIFIED_SCALE;
+  config.noise.speed = .00015f;
   Modulation::Resources<false> source;
   auto clock = Modulation::init(config);
-  Modulation::ChamberNoiseCache cache;
+  Modulation::ChamberNoiseCache<Modulation::DodecahedralChamberChart> cache;
   auto a = cache.prepare(source.prepare(config, clock), math::Quaternion());
   HS_EXPECT_TRUE(a.patch != nullptr);
   HS_EXPECT_FALSE(source.prepared.cube.active);
-  const auto saved_a = a.patch->values;
+  const auto saved_a = patch_of(a)->values;
   for (int y : {0, Patch::V_STEPS / 3, Patch::V_STEPS - 1})
     for (int x : {0, Patch::U_STEPS / 2, Patch::U_STEPS - 1}) {
       const float u = Patch::U_MIN +
@@ -40,7 +51,8 @@ inline void test_chamber_noise_cache_bake_lifetime() {
       const auto q = direction.value() * config.noise.scale + noise.loop_offset;
       const float expected =
           hs::clamp(noise.noise.GetNoiseSingle(q.x, q.y, q.z), -1.0f, 1.0f);
-      HS_EXPECT_NEAR(a.patch->values[y * Patch::U_STEPS + x], expected, 1e-5f);
+      HS_EXPECT_NEAR(patch_of(a)->values[y * Patch::U_STEPS + x], expected,
+                     1e-5f);
     }
   auto same = cache.prepare(source.prepared, math::Quaternion());
   HS_EXPECT_TRUE(same.patch == a.patch);
@@ -48,15 +60,15 @@ inline void test_chamber_noise_cache_bake_lifetime() {
   clock.phase.phase_turns = .00015f;
   auto b = cache.prepare(source.prepare(config, clock), math::Quaternion());
   HS_EXPECT_TRUE(a.patch != b.patch);
-  HS_EXPECT_TRUE(a.patch->values == saved_a);
-  const auto saved_b = b.patch->values;
+  HS_EXPECT_TRUE(patch_of(a)->values == saved_a);
+  const auto saved_b = patch_of(b)->values;
   clock.phase.phase_turns = .0003f;
   auto c = cache.prepare(source.prepare(config, clock), math::Quaternion());
   HS_EXPECT_TRUE(c.patch == a.patch);
-  HS_EXPECT_TRUE(b.patch->values == saved_b);
-  HS_EXPECT_FALSE(a.patch->matches(first_source, math::Quaternion()));
+  HS_EXPECT_TRUE(patch_of(b)->values == saved_b);
+  HS_EXPECT_FALSE(patch_of(a)->matches(first_source, math::Quaternion()));
   auto changed_projection = math::Quaternion(1.0f, 0.0f, .01f, 0.0f);
-  HS_EXPECT_FALSE(c.patch->matches(source.prepared, changed_projection));
+  HS_EXPECT_FALSE(patch_of(c)->matches(source.prepared, changed_projection));
   auto unsupported = source.prepared;
   unsupported.config.noise.variant = Pattern::NoiseVariant::OCTAVE_CONTOUR;
   HS_EXPECT_TRUE(cache.prepare(unsupported, math::Quaternion()).patch ==
@@ -66,44 +78,58 @@ inline void test_chamber_noise_cache_bake_lifetime() {
   HS_EXPECT_TRUE(cache.prepare(unsupported, math::Quaternion()).patch ==
                  nullptr);
 }
-/** @brief Unqualified controls and discontinuous endpoints never bake a patch. */
+/** @brief Recipes beyond the chart's resolution and discontinuous endpoints
+ * never bake a patch; any resolved seed, speed and scale does. */
 inline void test_chamber_noise_cache_admission() {
   using namespace Pullback;
+  using Patch = DodecahedralPatch;
   auto config = AshCloud<96, 20>::initial_params()
                     .template get<"modulation">()
                     .modulation;
-  HS_EXPECT_TRUE(Modulation::ChamberNoisePatch::eligible(config));
+  HS_EXPECT_TRUE(Patch::eligible(config));
   Modulation::Resources<false> source;
   auto clock = Modulation::init(config);
-  Modulation::ChamberNoiseCache cache;
+  Modulation::ChamberNoiseCache<Modulation::DodecahedralChamberChart> cache;
   const auto first =
       cache.prepare(source.prepare(config, clock), math::Quaternion());
   HS_EXPECT_TRUE(first.patch != nullptr);
-  const auto values = first.patch->values;
+  const auto values = patch_of(first)->values;
   const uint8_t slot = cache.slot;
-  for (int change = 0; change < 7; ++change) {
+  for (int change = 0; change < 4; ++change) {
     auto unsupported = source.prepared;
     if (change == 0)
       unsupported.config.noise.scale = 64.0f;
     if (change == 1)
       unsupported.config.noise.scale = 3.0f;
     if (change == 2)
-      unsupported.config.noise.speed = 0.001f;
-    if (change == 3)
-      unsupported.config.noise.speed = 0.0f;
-    if (change == 4)
-      ++unsupported.config.seed;
-    if (change == 5)
       unsupported.config.version = 2;
-    if (change == 6)
+    if (change == 3)
       unsupported.config.noise.variant = Pattern::NoiseVariant::OCTAVE_CONTOUR;
-    HS_EXPECT_FALSE(
-        Modulation::ChamberNoisePatch::eligible(unsupported.config));
+    HS_EXPECT_FALSE(Patch::eligible(unsupported.config));
     HS_EXPECT_TRUE(cache.prepare(unsupported, math::Quaternion()).patch ==
                    nullptr);
     HS_EXPECT_EQ(cache.slot, slot);
-    HS_EXPECT_TRUE(first.patch->values == values);
-    HS_EXPECT_FALSE(first.patch->matches(unsupported, math::Quaternion()));
+    HS_EXPECT_TRUE(patch_of(first)->values == values);
+    HS_EXPECT_FALSE(patch_of(first)->matches(unsupported, math::Quaternion()));
+  }
+  for (int change = 0; change < 4; ++change) {
+    auto admitted = config;
+    if (change == 0)
+      admitted.noise.speed = 0.001f;
+    if (change == 1)
+      admitted.noise.speed = 0.0f;
+    if (change == 2)
+      ++admitted.seed;
+    if (change == 3)
+      admitted.noise.scale = 0.5f;
+    HS_EXPECT_TRUE(Patch::eligible(admitted));
+    Modulation::Resources<false> other;
+    Modulation::ChamberNoiseCache<Modulation::DodecahedralChamberChart> fresh;
+    HS_EXPECT_TRUE(
+        fresh.prepare(other.prepare(admitted, clock), math::Quaternion())
+            .patch != nullptr);
+    HS_EXPECT_FALSE(
+        patch_of(first)->matches(other.prepared, math::Quaternion()));
   }
   HS_EXPECT_TRUE(cache.prepare(source.prepared, math::Quaternion()).patch ==
                  first.patch);
@@ -139,12 +165,12 @@ inline void test_chamber_noise_cache_admission() {
   HS_EXPECT_TRUE(cache.prepare(source.prepare(config, clock), jumped).patch ==
                  nullptr);
   HS_EXPECT_EQ(cache.slot, before_rotation);
-  HS_EXPECT_TRUE(Modulation::ChamberNoisePatch::continuous(
-      0.9999f, math::Quaternion(), 0.0001f, math::Quaternion()));
-  HS_EXPECT_TRUE(Modulation::ChamberNoisePatch::continuous(
-      0.0f, math::Quaternion(), 0.00015f, math::Quaternion(-1, 0, 0, 0)));
-  HS_EXPECT_FALSE(Modulation::ChamberNoisePatch::continuous(
-      0.0f, math::Quaternion(), 0.01f, math::Quaternion()));
+  HS_EXPECT_TRUE(Patch::continuous(0.9999f, math::Quaternion(), 0.0001f,
+                                   math::Quaternion()));
+  HS_EXPECT_TRUE(Patch::continuous(0.0f, math::Quaternion(), 0.00015f,
+                                   math::Quaternion(-1, 0, 0, 0)));
+  HS_EXPECT_FALSE(
+      Patch::continuous(0.0f, math::Quaternion(), 0.01f, math::Quaternion()));
 }
 
 /** @brief Owned prepared noise endpoints and rewritten chart patches. */
@@ -165,13 +191,16 @@ struct ChamberNoiseEndpointFixture : FreshGlobals {
   Pullback::Modulation::Resources<false> previous,
       /** @brief Current modulation resources. */ current;
   /** @brief Retained chart-patch cache. */
-  Pullback::Modulation::ChamberNoiseCache cache;
+  Pullback::Modulation::ChamberNoiseCache<
+      Pullback::Modulation::DodecahedralChamberChart>
+      cache;
   /** @brief Previous prepared chart view. */
   Pullback::Modulation::ChamberNoiseView a{},
       /** @brief Current prepared chart view. */ b{};
   /** @brief Builds fixture endpoints and rewrites their chart patches. */
   ChamberNoiseEndpointFixture() {
     using namespace Pullback;
+    using Patch = DodecahedralPatch;
     effect.init();
     from = ComposedFrameWhiteBox::frame(effect);
     to = from;
@@ -192,11 +221,11 @@ struct ChamberNoiseEndpointFixture : FreshGlobals {
     to.resources.template get<"modulation">().modulation = &current.prepared;
     from.resources.template get<"modulation">().phase_noise_current = a;
     to.resources.template get<"modulation">().phase_noise_current = b;
-    auto *ap = const_cast<Modulation::ChamberNoisePatch *>(a.patch);
-    auto *bp = const_cast<Modulation::ChamberNoisePatch *>(b.patch);
-    for (int y = 0; y < Modulation::ChamberNoisePatch::V_STEPS; ++y)
-      for (int x = 0; x < Modulation::ChamberNoisePatch::U_STEPS; ++x) {
-        const int i = y * Modulation::ChamberNoisePatch::U_STEPS + x;
+    auto *ap = const_cast<Patch *>(patch_of(a));
+    auto *bp = const_cast<Patch *>(patch_of(b));
+    for (int y = 0; y < Patch::V_STEPS; ++y)
+      for (int x = 0; x < Patch::U_STEPS; ++x) {
+        const int i = y * Patch::U_STEPS + x;
         ap->values[i] = .01f * x + .02f * y - .3f;
         bp->values[i] = .01f * x + .02f * y - .2f;
       }
@@ -206,7 +235,7 @@ struct ChamberNoiseEndpointFixture : FreshGlobals {
 /** @brief Cached noise interpolates endpoints and falls back outside its chart. */
 inline void test_chamber_noise_cache_phase_and_fallback() {
   using namespace Pullback;
-  using Patch = Modulation::ChamberNoisePatch;
+  using Patch = DodecahedralPatch;
   using FX = ChamberNoiseEndpointFixture::FX;
   using Provider = ChamberNoiseEndpointFixture::Provider;
   static_assert(
@@ -287,7 +316,7 @@ inline void test_chamber_noise_cache_phase_and_fallback() {
                                                              generic_value);
       HS_EXPECT_NEAR(fallback.pending_hue, expected.pending_hue, 1e-7f);
     }
-    Color::ChamberPhaseModulationState supplied;
+    Provider::Prepared supplied;
     static_cast<Color::PhaseModulationState &>(supplied) = generic_value;
     supplied.noise_offset = math::noise_sphere_loop_offset(.137f);
     HS_EXPECT_FALSE(supplied.lazy_noise_offset);
@@ -389,7 +418,8 @@ inline void test_chamber_noise_cache_equal_clock_fraction() {
   auto &to = fixture.to;
   auto &config = fixture.config;
   Modulation::Resources<false> equal_clock_source;
-  Modulation::ChamberNoiseCache equal_clock_cache;
+  Modulation::ChamberNoiseCache<Modulation::DodecahedralChamberChart>
+      equal_clock_cache;
   auto equal_clock = Modulation::init(config);
   equal_clock.phase.phase_turns = 0.9999f;
   auto equal_frame = to;
@@ -416,7 +446,7 @@ inline void test_chamber_noise_cache_far_endpoint_falls_back() {
   Modulation::Resources<false> far_source;
   auto far_clock = Modulation::init(config);
   far_clock.phase.phase_turns = 0.1f;
-  Modulation::ChamberNoiseCache far_cache;
+  Modulation::ChamberNoiseCache<Modulation::DodecahedralChamberChart> far_cache;
   auto far_frame = to;
   far_frame.resources.template get<"modulation">().modulation =
       &far_source.prepare(config, far_clock);
@@ -441,7 +471,8 @@ inline void test_chamber_noise_cache_rotated_endpoint_falls_back() {
   auto far_clock = Modulation::init(config);
   auto far_frame = to;
   far_clock.phase.phase_turns = 0.0001f;
-  Modulation::ChamberNoiseCache rotated_cache;
+  Modulation::ChamberNoiseCache<Modulation::DodecahedralChamberChart>
+      rotated_cache;
   far_frame.projection_conjugate =
       math::Quaternion(cosf(0.05f), 0, sinf(0.05f), 0);
   far_frame.resources.template get<"modulation">().modulation =
@@ -484,7 +515,7 @@ inline void test_chamber_noise_cache_runtime_history() {
   const auto a =
       first.resources.template get<"modulation">().phase_noise_current;
   HS_EXPECT_TRUE(a.patch != nullptr);
-  const auto saved_a = a.patch->values;
+  const auto saved_a = patch_of(a)->values;
   const auto first_source =
       *first.resources.template get<"modulation">().modulation;
   pin_frame_clock(1);
@@ -494,8 +525,8 @@ inline void test_chamber_noise_cache_runtime_history() {
   const auto b =
       second.resources.template get<"modulation">().phase_noise_current;
   HS_EXPECT_TRUE(a.patch != b.patch);
-  HS_EXPECT_TRUE(a.patch->values == saved_a);
-  const auto saved_b = b.patch->values;
+  HS_EXPECT_TRUE(patch_of(a)->values == saved_a);
+  const auto saved_b = patch_of(b)->values;
   const auto same = ComposedFrameWhiteBox::frame(effect);
   HS_EXPECT_TRUE(
       same.resources.template get<"modulation">().phase_noise_current.patch ==
@@ -503,13 +534,13 @@ inline void test_chamber_noise_cache_runtime_history() {
   pin_frame_clock(2);
   effect.draw_frame();
   effect.advance_display();
-  HS_EXPECT_TRUE(b.patch->values == saved_b);
-  HS_EXPECT_FALSE(a.patch->matches(first_source, a.projection));
+  HS_EXPECT_TRUE(patch_of(b)->values == saved_b);
+  HS_EXPECT_FALSE(patch_of(a)->matches(first_source, a.projection));
   HS_EXPECT_FALSE(ComposedFrameWhiteBox::current_frame(effect)
                       .resources.template get<"modulation">()
                       .modulation->cube.active);
-  const auto before_static_a = a.patch->values;
-  const auto before_static_b = b.patch->values;
+  const auto before_static_a = patch_of(a)->values;
+  const auto before_static_b = patch_of(b)->values;
   Spacetime::set_flat_surface(true);
   pin_frame_clock(3);
   effect.draw_frame();
@@ -517,9 +548,272 @@ inline void test_chamber_noise_cache_runtime_history() {
   HS_EXPECT_TRUE(ComposedFrameWhiteBox::current_frame(effect)
                      .resources.template get<"modulation">()
                      .phase_noise_current.patch == nullptr);
-  HS_EXPECT_TRUE(a.patch->values == before_static_a);
-  HS_EXPECT_TRUE(b.patch->values == before_static_b);
+  HS_EXPECT_TRUE(patch_of(a)->values == before_static_a);
+  HS_EXPECT_TRUE(patch_of(b)->values == before_static_b);
   Spacetime::set_flat_surface(false);
+}
+
+/** @brief Largest cached-versus-direct scalar error over a chart's chamber.
+ * @tparam Chart Chamber chart under test.
+ * @param fold Lens fold into the chart's chamber.
+ * @param scale Noise scale of the recipe.
+ * @return Worst error over folded sphere directions at interior column times,
+ *         or a negative value when a folded direction lies outside the chart. */
+template <typename Chart, typename Fold>
+float chamber_noise_error(Fold fold, float scale) {
+  using namespace Pullback;
+  using Patch = Modulation::ChamberPatchFor<Chart>;
+  auto config = AshCloud<96, 20>::initial_params()
+                    .template get<"modulation">()
+                    .modulation;
+  config.noise.scale = scale;
+  const float phase_step = 0.9f * Chart::MAX_CLOCK_STEP;
+  const float half_angle = 0.9f * sqrtf(Chart::MAX_PROJECTION_STEP_SQ);
+  const math::Vector tilt = math::Vector(.3f, .8f, -.5f).normalized();
+  const math::Quaternion from(cosf(.4f), sinf(.4f) * tilt);
+  const math::Quaternion step(cosf(half_angle),
+                              sinf(half_angle) * math::Vector(0, 0, 1));
+  const math::Quaternion to = step * from;
+  HS_EXPECT_TRUE(
+      Patch::continuous(.9999f, from, .9999f + phase_step - 1.0f, to));
+  Modulation::Resources<false> previous, current;
+  auto clock = Modulation::init(config);
+  clock.phase.phase_turns = .9999f;
+  previous.prepare(config, clock);
+  clock.phase.phase_turns = .9999f + phase_step - 1.0f;
+  current.prepare(config, clock);
+  Modulation::ChamberNoiseCache<Chart> cache;
+  const auto a = cache.prepare(previous.prepared, from);
+  const auto b = cache.prepare(current.prepared, to);
+  HS_EXPECT_TRUE(a.patch != nullptr && b.patch != nullptr &&
+                 a.patch != b.patch);
+  if (!a.patch || !b.patch)
+    return -1.0f;
+  const auto &noise = std::get<0>(current.prepared.source).noise;
+  float worst = 0.0f;
+  constexpr int COUNT = 4096;
+  for (int i = 0; i < COUNT; ++i) {
+    const float y = 1.0f - 2.0f * (i + .5f) / COUNT;
+    const float r = sqrtf(1.0f - y * y);
+    const float azimuth = 2.399963f * i;
+    const math::Vector folded =
+        fold(math::Vector(r * cosf(azimuth), y, r * sinf(azimuth)));
+    for (float fraction : {.25f, .5f, .75f}) {
+      const auto projection = math::slerp(from, to, fraction);
+      const auto sphere = math::rotate(folded, projection);
+      float cached;
+      if (!Modulation::sample_chamber_noise(
+              sphere, Chart::to_chart(projection),
+              *static_cast<const Patch *>(a.patch),
+              *static_cast<const Patch *>(b.patch), fraction, cached))
+        return -1.0f;
+      const float phase = .9999f + phase_step * fraction;
+      const auto q = Pattern::SphereDirection::admit(sphere).value() * scale +
+                     math::noise_sphere_loop_offset(phase);
+      const float direct =
+          hs::clamp(noise.GetNoiseSingle(q.x, q.y, q.z), -1.0f, 1.0f);
+      worst = fmaxf(worst, fabsf(cached - direct));
+    }
+  }
+  return worst;
+}
+
+/** @brief Every symmetry group's chart frame maps chart axes onto its
+ *  geometry and its cached noise matches direct noise over the chamber at
+ *  column times, within the dodecahedral chart's qualified error. */
+inline void test_chamber_noise_cache_every_group() {
+  using namespace Pullback::Modulation;
+  constexpr float TOLERANCE = 0.04f;
+  const auto expect_frame = [](const auto chart, const ChamberGeometry &g) {
+    using Chart = decltype(chart);
+    const auto near = [](const math::Vector &a, const math::Vector &b) {
+      return math::dot(a - b, a - b) < 1e-10f;
+    };
+    HS_EXPECT_TRUE(
+        near(math::rotate(math::Vector(1, 0, 0), Chart::FRAME), g.u_axis));
+    HS_EXPECT_TRUE(
+        near(math::rotate(math::Vector(0, 1, 0), Chart::FRAME), g.axis));
+    HS_EXPECT_TRUE(
+        near(math::rotate(math::Vector(0, 0, 1), Chart::FRAME), g.v_axis));
+  };
+  const auto mirrors = [](const auto &set) {
+    return [&set](const math::Vector &v) {
+      return lenses::polyhedral_kaleidoscope_lens(v, set);
+    };
+  };
+  const auto check = [&]<const ChamberGeometry & G, float SCALE>(auto fold) {
+    using Chart = ChamberChart<G, SCALE>;
+    expect_frame(Chart{}, G);
+    const float error = chamber_noise_error<Chart>(fold, Chart::MAX_SCALE);
+    HS_EXPECT_GE(error, 0.0f);
+    HS_EXPECT_LE(error, TOLERANCE);
+  };
+  check.template operator()<DODECAHEDRAL_CHAMBER, 0.0f>(
+      [](const math::Vector &v) {
+        return lenses::dodecahedral_kaleidoscope_lens(v);
+      });
+  check.template operator()<DODECAHEDRAL_CHAMBER, 6.0f>(
+      [](const math::Vector &v) {
+        return lenses::dodecahedral_kaleidoscope_lens(v);
+      });
+  check.template operator()<TETRAHEDRAL_CHAMBER, 0.0f>(
+      mirrors(lenses::TETRAHEDRAL_MIRRORS));
+  check.template operator()<OCTAHEDRAL_CHAMBER, 0.0f>(
+      mirrors(lenses::OCTAHEDRAL_MIRRORS));
+  check.template operator()<OCTAHEDRAL_CHAMBER, 6.0f>(
+      mirrors(lenses::OCTAHEDRAL_MIRRORS));
+  check.template operator()<TRIANGULAR_PRISM_CHAMBER, 0.0f>(
+      mirrors(lenses::TRIANGULAR_PRISM_MIRRORS));
+  check.template operator()<SQUARE_PRISM_CHAMBER, 0.0f>(
+      mirrors(lenses::SQUARE_PRISM_MIRRORS));
+  check.template operator()<PENTAGONAL_PRISM_CHAMBER, 0.0f>(
+      mirrors(lenses::PENTAGONAL_PRISM_MIRRORS));
+  check.template operator()<HEXAGONAL_PRISM_CHAMBER, 0.0f>(
+      mirrors(lenses::HEXAGONAL_PRISM_MIRRORS));
+  check.template operator()<OCTAGONAL_PRISM_CHAMBER, 0.0f>(
+      mirrors(lenses::OCTAGONAL_PRISM_MIRRORS));
+  using Wedge = ChamberChart<AZIMUTHAL_WEDGE_CHAMBER, 0.0f>;
+  expect_frame(Wedge{}, AZIMUTHAL_WEDGE_CHAMBER);
+  const float wedge = chamber_noise_error<Wedge>(
+      [](const math::Vector &v) {
+        const auto folded = lenses::kaleidoscope_lens(v);
+        const float y = hs::clamp(folded.y, -.85f, .85f);
+        const float r =
+            sqrtf((1.0f - y * y) / (folded.x * folded.x + folded.z * folded.z));
+        return math::Vector(folded.x * r, y, folded.z * r);
+      },
+      Wedge::MAX_SCALE);
+  HS_EXPECT_GE(wedge, 0.0f);
+  HS_EXPECT_LE(wedge, TOLERANCE);
+}
+
+/** @brief Octahedral kaleidoscope with phase-sampled noise hue.
+ * @tparam Noise Direct-noise evaluation of the phase-sampled layer. */
+template <Pullback::PhaseNoise Noise>
+struct OctahedralNoiseSpec : Pullback::Spec {
+  /// Samples column times with the selected noise evaluation.
+  static constexpr auto TEMPORAL =
+      Pullback::TemporalPolicy::phase(Pullback::PaletteCache::LAB_RGB, Noise);
+  static constexpr auto PROJECTION_MOTION =
+      Pullback::ProjectionMotion::ANIMATED; ///< Rotating projection.
+  /** @brief Typed stage sequence.
+   * @tparam B Pipeline binding. */
+  template <typename B>
+  using Pipeline = Pullback::Pipeline<
+      B, Pullback::Stage::Rotate<Pullback::OuterCameraProvider<B>>,
+      Pullback::Stage::Lens<typename Pullback::LensPolicyFor<
+          Pullback::FixedKaleidoscopeParams<
+              Pullback::KaleidoscopeSymmetry::OCTAHEDRAL>,
+          B>::Type>,
+      Pullback::Stage::Project<typename Pullback::ProjectionPolicyFor<
+          Pullback::ProjectionKind::STEREOGRAPHIC, B>::Type>,
+      Pullback::Stage::Sample<typename Pullback::SourcePolicyFor<
+          Pullback::GridSourceParams, B>::Type>,
+      Pullback::Stage::Colorize<
+          Pullback::Color::GeneratedPalette<Pullback::ColorProvider<
+              B, Pullback::Color::BrightnessEnvelope::NONE>>>,
+      Pullback::Stage::Modulate<
+          Pullback::Color::Modulate<Pullback::ModulationProvider<
+              B, "modulation", Pattern::SourceKind::NOISE,
+              Pattern::Evaluation::DIRECT>>>>;
+};
+
+/** @brief Composed octahedral noise-hue probe.
+ * @tparam Noise Direct-noise evaluation of the phase-sampled layer. */
+template <Pullback::PhaseNoise Noise>
+struct OctahedralNoiseProbe
+    : Pullback::ComposedEffect<SMALL_W, SMALL_H, OctahedralNoiseProbe<Noise>,
+                               OctahedralNoiseSpec<Noise>> {
+  /** @brief Composed-effect base. */
+  using Base =
+      Pullback::ComposedEffect<SMALL_W, SMALL_H, OctahedralNoiseProbe<Noise>,
+                               OctahedralNoiseSpec<Noise>>;
+  using Params = typename Base::Params; ///< Probe parameter block.
+  /** @brief Stable identifiers exported for the probe presets. */
+  static constexpr std::array<std::string_view, 1> PRESET_IDS{"octahedral"};
+  /** @brief Version of the serialized parameter schema. */
+  static constexpr uint32_t PARAMETER_SCHEMA_VERSION = 1;
+  /** @brief Frames spent on each preset before automatic selection. */
+  static constexpr uint16_t PRESET_DWELL_FRAMES = 600;
+  /** @brief Noise hue at a seed, scale and speed outside the dodecahedral
+   *  recipe.
+   * @return Initial parameter block. */
+  static constexpr Params initial_params() {
+    Params params{};
+    params.template get<"projection">().spin_rate = 0.00175f;
+    auto &config = params.template get<"modulation">().modulation;
+    config.enabled = true;
+    config.source = Pattern::SourceKind::NOISE;
+    config.evaluation = Pattern::Evaluation::DIRECT;
+    config.seed = 1234;
+    config.noise.scale = 1.7f;
+    config.noise.speed = 0.0001f;
+    config.mechanic = {ColorModulation::Mechanic::HUE_ROTATION, 0.5f};
+    return params;
+  }
+  /** @brief Binds the probe choreography customizations.
+   * @return Type-only list of choreography bindings. */
+  static consteval auto choreography_hooks() {
+    return Base::choreography_hooks()
+        .template extend<
+            OctahedralNoiseProbe,
+            Control::HookBinding<Control::ChoreographyHook::INITIAL_PARAMS,
+                                 &OctahedralNoiseProbe::initial_params>>();
+  }
+};
+
+/** @brief An octahedral lens with another noise recipe caches its chamber
+ *  noise and renders within the scalar bound of direct evaluation. */
+inline void test_chamber_noise_cache_octahedral_effect() {
+  using Cached = OctahedralNoiseProbe<Pullback::PhaseNoise::CHAMBER_CACHE>;
+  using Direct = OctahedralNoiseProbe<Pullback::PhaseNoise::DIRECT>;
+  using Traits = Pullback::ComposedTraits<
+      SMALL_W, OctahedralNoiseSpec<Pullback::PhaseNoise::CHAMBER_CACHE>>;
+  static_assert(Traits::PHASE_NOISE_CACHE);
+  static_assert(Traits::NOISE_CHAMBER ==
+                &Pullback::Modulation::OCTAHEDRAL_CHAMBER);
+  const auto render = []<typename FX>(std::type_identity<FX>, bool &cached) {
+    reset_globals();
+    FX effect;
+    effect.init();
+    for (int frame = 0; frame < 4; ++frame) {
+      pin_frame_clock(frame);
+      effect.draw_frame();
+      effect.advance_display();
+    }
+    if constexpr (requires {
+                    ComposedFrameWhiteBox::current_frame(effect)
+                        .resources.template get<"modulation">()
+                        .phase_noise_current;
+                  })
+      cached = ComposedFrameWhiteBox::current_frame(effect)
+                   .resources.template get<"modulation">()
+                   .phase_noise_current.patch != nullptr;
+    std::vector<Pixel> pixels;
+    capture_frame<SMALL_W, SMALL_H>(effect, pixels);
+    hs::clear_mock_time();
+    return pixels;
+  };
+  bool cached = false, direct_cached = false;
+  const auto a = render(std::type_identity<Cached>{}, cached);
+  const auto b = render(std::type_identity<Direct>{}, direct_cached);
+  HS_EXPECT_TRUE(cached);
+  HS_EXPECT_FALSE(direct_cached);
+  HS_EXPECT_EQ(a.size(), b.size());
+  constexpr float HUE_BOUND = 0.5f * 0.04f;
+  const int bound = static_cast<int>(2.0f * math::PI_F * HUE_BOUND * 65535.0f);
+  int worst = 0;
+  bool differs = false;
+  for (size_t i = 0; i < a.size() && i < b.size(); ++i) {
+    for (const int delta : {std::abs(int(a[i].r) - int(b[i].r)),
+                            std::abs(int(a[i].g) - int(b[i].g)),
+                            std::abs(int(a[i].b) - int(b[i].b))}) {
+      worst = std::max(worst, delta);
+      differs = differs || delta != 0;
+    }
+  }
+  HS_EXPECT_TRUE(differs);
+  HS_EXPECT_LE(worst, bound);
 }
 
 } // namespace hs_test::composed_effect_tests

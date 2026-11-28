@@ -185,6 +185,9 @@ template <typename Frame> struct HexMorphFrame : EndpointMorphFrame<Frame> {
 } // namespace Source
 
 namespace ComposedDetail {
+/** @brief Chart of a spec's chamber noise cache.
+ * @tparam SpecT Effect spec. */
+template <typename SpecT> struct PhaseNoiseChartOf;
 /** @brief Whether a spec's eligible color modulations sample one phase per
  * column after palette interpolation.
  * @tparam SpecT Effect spec. */
@@ -1132,10 +1135,16 @@ struct ModulationProvider {
   }
   /// Whether endpoint noise cubes may share the column color tail.
   static constexpr bool CUBE_PHASE = SourceParams::CUBE_NOISE;
-  using PhasePrepared = std::conditional_t<
-      CACHED_NOISE, Color::ChamberPhaseModulationState,
-      std::conditional_t<CUBE_PHASE, Color::CubePhaseModulationState,
-                         Color::PhaseModulationState>>; ///< Column phase state.
+  using PhasePrepared = typename decltype([] {
+    if constexpr (CACHED_NOISE)
+      return std::type_identity<Color::ChamberPhaseStateFor<
+          typename ComposedDetail::PhaseNoiseChartOf<
+              typename BindingT::Spec>::Type>>{};
+    else if constexpr (CUBE_PHASE)
+      return std::type_identity<Color::CubePhaseModulationState>{};
+    else
+      return std::type_identity<Color::PhaseModulationState>{};
+  }())::type; ///< Column phase state.
   using Prepared = std::conditional_t<PhaseV, PhasePrepared,
                                       Color::ModulationState>; ///< Layer state.
   /// Whether an authored edge can blend path and spatial signals.
@@ -1274,18 +1283,25 @@ private:
     }
     result.noise = &std::get<0>(resource.modulation->source);
     if constexpr (CACHED_NOISE) {
+      using Chart = typename ComposedDetail::PhaseNoiseChartOf<
+          typename BindingT::Spec>::Type;
+      using Patch = Modulation::ChamberPatchFor<Chart>;
       const auto &a = resource.phase_noise_previous;
       const auto &b = resource.phase_noise_current;
-      if (a.patch && b.patch && resource.phase_noise_fraction > 0.0f &&
+      const auto *previous_patch = static_cast<const Patch *>(a.patch);
+      const auto *current_patch = static_cast<const Patch *>(b.patch);
+      if (previous_patch && current_patch &&
+          resource.phase_noise_fraction > 0.0f &&
           resource.phase_noise_fraction < 1.0f &&
-          a.patch->matches(*resource.previous_modulation, a.projection) &&
-          b.patch->matches(*resource.modulation, b.projection) &&
-          Modulation::ChamberNoisePatch::continuous(
-              a.patch->phase, a.projection, b.patch->phase, b.projection)) {
-        result.noise_previous = a.patch;
-        result.noise_current = b.patch;
+          previous_patch->matches(*resource.previous_modulation,
+                                  a.projection) &&
+          current_patch->matches(*resource.modulation, b.projection) &&
+          Patch::continuous(previous_patch->phase, a.projection,
+                            current_patch->phase, b.projection)) {
+        result.noise_previous = previous_patch;
+        result.noise_current = current_patch;
         result.noise_fraction = resource.phase_noise_fraction;
-        result.noise_to_chamber = frame.projection_conjugate.conjugate();
+        result.noise_to_chamber = Chart::to_chart(frame.projection_conjugate);
       }
     }
     const float phase =

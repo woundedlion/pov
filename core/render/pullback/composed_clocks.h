@@ -68,8 +68,9 @@ public:
         std::conditional_t<Cubic, Modulation::StationaryCubicNoise,
                            std::monostate>,
         ComposedDetail::ResourcePhaseNoiseCache<
-            Resource, Traits::PHASE_NOISE_CACHE &&
-                          ComposedDetail::RESOURCE_DIRECT_NOISE<Resource>>,
+            Resource,
+            std::conditional_t<ComposedDetail::RESOURCE_DIRECT_NOISE<Resource>,
+                               typename Traits::NoiseChart, void>>,
         ComposedDetail::ResourceRippleRadialTable<
             Resource, SpecT::RIPPLE_RADIAL_TABLE &&
                           std::is_same_v<typename Resource::Family,

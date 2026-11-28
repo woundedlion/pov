@@ -368,16 +368,38 @@ struct CubePhaseModulationState : PhaseModulationState {
 };
 static_assert(sizeof(Pattern::SphereSmoothGrid::Prepared) == 40);
 
-/** @brief Optional chamber patches shared by a direct-noise color tail. */
-struct ChamberPhaseModulationState : PhaseModulationState {
-  const Modulation::ChamberNoisePatch *noise_previous =
+/** @brief Optional chamber patches shared by a direct-noise color tail.
+ * @tparam Chart Chart of the borrowed patches. */
+template <typename Chart> struct ChamberChartPhaseState : PhaseModulationState {
+  using NoiseChart = Chart; ///< Chart of the borrowed patches.
+  const Modulation::ChamberPatchFor<Chart> *noise_previous =
       nullptr; ///< Retained samples.
-  const Modulation::ChamberNoisePatch *noise_current =
+  const Modulation::ChamberPatchFor<Chart> *noise_current =
       nullptr;                       ///< Current samples.
   math::Quaternion noise_to_chamber; ///< Inverse column projection.
   float noise_fraction = 0.0f;       ///< Current endpoint weight.
   float noise_phase = 0.0f;          ///< Loop phase for uncached lookups.
   bool lazy_noise_offset = false;    ///< Resolve the loop offset on fallback.
+};
+
+/** @brief Chamber patches over the dodecahedral chart. */
+struct ChamberPhaseModulationState
+    : ChamberChartPhaseState<Modulation::DodecahedralChamberChart> {};
+
+/** @brief Column phase state borrowing patches of a chart.
+ * @tparam Chart Chart of the borrowed patches. */
+template <typename Chart>
+using ChamberPhaseStateFor = std::conditional_t<
+    std::is_same_v<Chart, Modulation::DodecahedralChamberChart>,
+    ChamberPhaseModulationState, ChamberChartPhaseState<Chart>>;
+
+/** @brief Whether a phase state borrows chamber noise patches.
+ * @tparam Phase Prepared modulation phase type. */
+template <typename Phase>
+inline constexpr bool CHAMBER_PHASE = requires {
+  typename Phase::NoiseChart;
+  requires std::same_as<Phase,
+                        ChamberPhaseStateFor<typename Phase::NoiseChart>>;
 };
 
 /** @brief Samples one prepared phase, sharing per-pixel cube coordinates.
@@ -410,7 +432,7 @@ HS_HOT_INLINE inline float sample_phase_scalar(const FieldSample &field,
           prepared.current->immutable_table->sample_tap(
               *prepared.current, scratch.tap(field.sphere)));
     bool cached = false;
-    if constexpr (std::is_same_v<Phase, ChamberPhaseModulationState>)
+    if constexpr (CHAMBER_PHASE<Phase>)
       if (prepared.noise_previous && prepared.noise_current)
         cached = Modulation::sample_chamber_noise(
             field.sphere, prepared.noise_to_chamber, *prepared.noise_previous,
@@ -418,7 +440,7 @@ HS_HOT_INLINE inline float sample_phase_scalar(const FieldSample &field,
     if (!cached) {
       const auto &noise = *prepared.noise;
       auto noise_offset = prepared.noise_offset;
-      if constexpr (std::is_same_v<Phase, ChamberPhaseModulationState>)
+      if constexpr (CHAMBER_PHASE<Phase>)
         if (prepared.lazy_noise_offset)
           noise_offset = math::noise_sphere_loop_offset(prepared.noise_phase);
       const auto q = math::noise_sphere_coordinate(
@@ -573,7 +595,7 @@ sample_bound_phase(const FieldSample &field, const PhaseModulationState &state,
       return sample_bound_phase<PhaseModulationState, SinePhase>(field, state,
                                                                  scratch);
   }
-  if constexpr (std::same_as<Phase, ChamberPhaseModulationState>)
+  if constexpr (CHAMBER_PHASE<Phase>)
     if (state.source != Pattern::SourceKind::NOISE)
       return sample_bound_phase<PhaseModulationState, SinePhase>(field, state,
                                                                  scratch);

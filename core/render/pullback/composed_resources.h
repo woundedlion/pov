@@ -386,15 +386,16 @@ inline constexpr bool RESOURCE_DIRECT_NOISE = [] {
   return false;
 }();
 
-/** @brief Optional owned chamber noise endpoints.
+/** @brief Owned chamber noise endpoints of an eligible noise resource.
  * @tparam Resource Keyed resource.
- * @tparam Enabled Whether this resource caches phase noise. */
-template <typename Resource, bool Enabled> struct ResourcePhaseNoiseCache {};
-/** @brief Owned endpoint patches for an eligible noise resource.
- * @tparam Resource Keyed direct-noise resource. */
-template <typename Resource> struct ResourcePhaseNoiseCache<Resource, true> {
-  Modulation::ChamberNoiseCache phase_noise; ///< Alternating endpoint samples.
+ * @tparam Chart Chart of the cached patches; void owns none. */
+template <typename Resource, typename Chart> struct ResourcePhaseNoiseCache {
+  Modulation::ChamberNoiseCache<Chart>
+      phase_noise; ///< Alternating endpoint samples.
 };
+/** @brief No chamber noise endpoints.
+ * @tparam Resource Keyed resource. */
+template <typename Resource> struct ResourcePhaseNoiseCache<Resource, void> {};
 
 /** @brief Optional borrowed chamber noise endpoints.
  * @tparam Resource Keyed resource.

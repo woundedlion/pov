@@ -32,7 +32,7 @@ enum class PaletteCache : uint8_t {
 /** @brief Direct-noise evaluation of phase-sampled color sources. */
 enum class PhaseNoise : uint8_t {
   DIRECT,        ///< Evaluates direct noise at every sample.
-  CHAMBER_CACHE, ///< Caches direct noise over the dodecahedral chamber at
+  CHAMBER_CACHE, ///< Caches direct noise over the last lens's chamber at
                  ///< temporal endpoints.
 };
 
@@ -48,23 +48,25 @@ public:
   /** @brief One frame state per draw.
    * @return The policy without column-time sampling or caches. */
   static consteval TemporalPolicy off() {
-    return {TemporalColor::OFF, PaletteCache::NONE, PhaseNoise::DIRECT};
+    return {TemporalColor::OFF, PaletteCache::NONE, PhaseNoise::DIRECT, 0.0f};
   }
   /** @brief Column-time sampling with per-column color phases.
    * @param cache Interval palette caches.
    * @param noise Direct-noise evaluation of phase-sampled sources.
+   * @param noise_scale Largest noise scale the chamber cache resolves; values
+   *        below its qualified scale select that scale.
    * @return The phase-sampling policy. */
   static consteval TemporalPolicy
   phase(PaletteCache cache = PaletteCache::LAB_RGB,
-        PhaseNoise noise = PhaseNoise::DIRECT) {
-    return {TemporalColor::PHASE, cache, noise};
+        PhaseNoise noise = PhaseNoise::DIRECT, float noise_scale = 0.0f) {
+    return {TemporalColor::PHASE, cache, noise, noise_scale};
   }
   /** @brief Column-time sampling with a fused final color layer.
    * @param cache Interval palette caches.
    * @return The fused-color policy. */
   static consteval TemporalPolicy
   fused(PaletteCache cache = PaletteCache::LAB) {
-    return {TemporalColor::FUSED, cache, PhaseNoise::DIRECT};
+    return {TemporalColor::FUSED, cache, PhaseNoise::DIRECT, 0.0f};
   }
 
   /** @brief Whether columns sample consecutive frame states.
@@ -79,15 +81,20 @@ public:
   /** @brief Direct-noise evaluation of phase-sampled sources.
    * @return The noise evaluation. */
   constexpr PhaseNoise noise() const { return phase_noise; }
+  /** @brief Largest noise scale requested of the chamber cache.
+   * @return Requested scale; 0 selects the qualified scale. */
+  constexpr float noise_scale() const { return chamber_scale; }
 
 private:
   constexpr TemporalPolicy(TemporalColor color, PaletteCache cache,
-                           PhaseNoise noise)
-      : color_mode(color), palette_cache(cache), phase_noise(noise) {}
+                           PhaseNoise noise, float scale)
+      : color_mode(color), palette_cache(cache), phase_noise(noise),
+        chamber_scale(scale) {}
 
   TemporalColor color_mode;   ///< Column-time color sampling.
   PaletteCache palette_cache; ///< Interval palette caches.
   PhaseNoise phase_noise;     ///< Direct-noise evaluation.
+  float chamber_scale;        ///< Largest chamber-cached noise scale.
 };
 
 /** @brief Motion of a composed effect's projection frame. */
