@@ -119,6 +119,8 @@ inline int run_scan_tests() {
   HS_RUN(test_scan_pulls_back_under_column_basis);
   HS_RUN(test_scan_pulls_back_orient_slice_under_column_basis);
   HS_RUN(test_scan_pulls_back_through_later_and_identity_stages);
+  HS_RUN(test_scan_pulls_back_through_mobius);
+  HS_RUN(test_scan_pulls_back_through_moving_mobius);
   HS_RUN(test_scan_pulls_back_through_prepared_frame);
   HS_RUN(test_column_basis_follows_history_path);
   HS_RUN(test_column_basis_segments_and_endpoints);

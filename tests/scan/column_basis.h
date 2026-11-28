@@ -380,7 +380,9 @@ static_assert(
     Scan::pulls_back_world<Pipeline<96, 48, Filter::World::OrientSlice>>);
 static_assert(!Scan::pulls_back_world<Pipeline<96, 48>>);
 static_assert(!Scan::pulls_back_world<Pipeline<96, 48, Filter::World::Hole>>);
-static_assert(!Scan::pulls_back_world<Pipeline<96, 48, Filter::World::Mobius>>);
+static_assert(Scan::pulls_back_world<Pipeline<96, 48, Filter::World::Mobius>>);
+static_assert(Scan::pulls_back_per_pixel<
+              Pipeline<96, 48, Filter::World::Orient, Filter::World::Mobius>>);
 static_assert(Scan::pulls_back_world<
               Pipeline<96, 48, Filter::World::Hole, Filter::World::Orient,
                        Filter::World::OrientSlice>>);
@@ -807,6 +809,173 @@ inline void test_scan_pulls_back_through_later_and_identity_stages() {
                   }
               })),
       20);
+}
+
+/** @brief A solid spherical cap, for Mobius image checks. */
+struct PulledCap {
+  static constexpr bool is_solid = true; ///< Filled.
+  math::Vector center;                   ///< Unit cap centre.
+  float radius;                          ///< Angular radius (radians).
+
+  /** @brief Every row.
+   * @tparam H Canvas height.
+   * @return Rows 0 to H - 1. */
+  template <int H> SDF::Bounds get_vertical_bounds() const {
+    return {0, H - 1};
+  }
+
+  /** @brief Requests whole rows.
+   * @return false. */
+  template <int W, int H, typename OutFn>
+  bool get_horizontal_intervals(int, OutFn &&) const {
+    return false;
+  }
+
+  /** @brief Angular distance to the cap's edge.
+   * @param p Unit query direction.
+   * @param res Receives the signed distance. */
+  template <bool ComputeUVs>
+  void distance(const math::Vector &p, SDF::DistanceResult &res) const {
+    const float d =
+        acosf(hs::clamp(math::dot(p, center), -1.0f, 1.0f)) - radius;
+    res = SDF::DistanceResult(d, 0.0f, d, 0.0f, radius);
+  }
+};
+
+/**
+ * @brief The cap a Mobius map sends a cap to: the circle through three mapped
+ *        boundary points, on the side of the mapped centre.
+ * @param cap Source cap.
+ * @param map Mobius coefficients.
+ * @return The image cap.
+ */
+inline PulledCap mobius_image_cap(const PulledCap &cap,
+                                  const math::MobiusParams &map) {
+  const math::Basis basis = math::make_basis(math::Quaternion(), cap.center);
+  math::Vector edge[3];
+  for (int k = 0; k < 3; ++k) {
+    const float a = 2.0f * math::PI_F * k / 3.0f;
+    const math::Vector tangent = basis.u * cosf(a) + basis.w * sinf(a);
+    edge[k] = math::mobius_transform(
+        cap.center * cosf(cap.radius) + tangent * sinf(cap.radius), map);
+  }
+  math::Vector normal =
+      math::cross(edge[1] - edge[0], edge[2] - edge[0]).normalized();
+  const math::Vector inside = math::mobius_transform(cap.center, map);
+  if (math::dot(inside - edge[0], normal) < 0.0f)
+    normal = -normal;
+  const float offset = math::dot(edge[0], normal);
+  return {normal, acosf(hs::clamp(offset, -1.0f, 1.0f))};
+}
+
+/** @brief Constant-colour shader of the Mobius checks. */
+inline void mobius_cap_shader(const math::Vector &, Fragment &f) {
+  f.color = Color4(Pixel(60000, 30000, 10000), 1.0f);
+}
+
+/**
+ * @brief Compares a pulled-back Mobius render with its analytic image: the
+ *        anti-aliased edge stays one pixel wide, so each pixel and the total
+ *        coverage agree within the edge's first-order error.
+ * @param label Context.
+ * @param actual Pulled-back render.
+ * @param expected Image-cap render.
+ */
+inline void expect_mobius_image(const char *label,
+                                const std::vector<Pixel> &actual,
+                                const std::vector<Pixel> &expected) {
+  HS_CONTEXT(label);
+  double sum_actual = 0.0, sum_expected = 0.0;
+  int worst = 0;
+  for (size_t i = 0; i < expected.size(); ++i) {
+    sum_actual += actual[i].r;
+    sum_expected += expected[i].r;
+    worst = std::max(worst, std::abs(int(actual[i].r) - expected[i].r));
+  }
+  HS_EXPECT_GT(sum_expected, 60000.0 * 30);
+  HS_EXPECT_LE(worst, 60000 / 8);
+  HS_EXPECT_LT(std::fabs(sum_actual - sum_expected), 0.02 * sum_expected);
+}
+
+/**
+ * @brief Scans through World::Mobius match the map's image: a unitary map is
+ *        the rotation it applies, a stretching one the image cap, and a
+ *        moving one the image at each column's sweep time.
+ */
+inline void test_scan_pulls_back_through_mobius() {
+  constexpr int W = 96, H = 48;
+  const ScopedPoleLod lod(0.0f);
+  const PulledCap cap{math::Vector(0.4f, -0.2f, 0.9f).normalized(), 0.35f};
+  const auto draw_cap = [](const PulledCap &shape) {
+    return [shape](auto &pipeline, Canvas &canvas) {
+      Scan::rasterize<W, H, false>(pipeline, canvas, shape, mobius_cap_shader);
+    };
+  };
+  const ScopedTemporalSampling frame_time(false);
+
+  const float half = 0.45f;
+  math::MobiusParams spin(cosf(half), sinf(half), 0, 0, 0, 0, cosf(half),
+                          -sinf(half));
+  Pipeline<W, H, Filter::World::Mobius> spun(spin);
+  const PulledCap spun_cap{math::mobius_transform(cap.center, spin),
+                           cap.radius};
+  HS_EXPECT_GT(expect_factored_tolerance<W>(
+                   "unitary", render_through<W, H>(spun, draw_cap(cap)),
+                   render_stub_frame<W, H>(draw_cap(spun_cap))),
+               30);
+
+  math::MobiusParams stretch(1.3f, 0.2f, 0.25f, -0.1f, 0.15f, 0.3f, 0.9f, 0.0f);
+  Pipeline<W, H, Filter::World::Mobius> mapped(stretch);
+  expect_mobius_image(
+      "stretching", render_through<W, H>(mapped, draw_cap(cap)),
+      render_stub_frame<W, H>(draw_cap(mobius_image_cap(cap, stretch))));
+
+  const math::Quaternion turn =
+      math::make_rotation(math::Vector(0.2f, 1.0f, 0.1f).normalized(), 0.7f);
+  math::Orientation<> fixed(turn);
+  Pipeline<W, H, Filter::World::Orient, Filter::World::Mobius> chained(fixed,
+                                                                       stretch);
+  const PulledCap turned{math::rotate(cap.center, turn), cap.radius};
+  expect_mobius_image(
+      "orient then mobius", render_through<W, H>(chained, draw_cap(cap)),
+      render_stub_frame<W, H>(draw_cap(mobius_image_cap(turned, stretch))));
+}
+
+/**
+ * @brief A Mobius map that moves between frames is pulled back at each
+ *        column's point on the geodesic between them.
+ */
+inline void test_scan_pulls_back_through_moving_mobius() {
+  constexpr int W = 96, H = 48;
+  const ScopedPoleLod lod(0.0f);
+  const PulledCap cap{math::Vector(0.4f, -0.2f, 0.9f).normalized(), 0.35f};
+  const math::MobiusParams start(1.0f, 0.0f, 0.1f, 0.0f, 0.0f, 0.1f, 1.0f,
+                                 0.0f);
+  const math::MobiusParams end(1.2f, 0.3f, 0.2f, -0.2f, 0.1f, 0.25f, 0.9f,
+                               0.1f);
+  math::MobiusParams live = start;
+  Pipeline<W, H, Filter::World::Mobius> mapped(live);
+  std::vector<Pixel> actual;
+  {
+    hs_test::StubEffect fx(W, H);
+    for (int frame = 0; frame < 2; ++frame) {
+      live = frame ? end : start;
+      {
+        Canvas canvas(fx);
+        Scan::rasterize<W, H, false>(mapped, canvas, cap, mobius_cap_shader);
+      }
+      fx.advance_display();
+    }
+    capture_frame<W, H>(fx, actual);
+  }
+  const math::MobiusArc arc(start, end);
+  const auto expected = render_state_oracle<W, H>(
+      [&](Pipeline<W, H> &pipeline, Canvas &canvas, float u) {
+        Scan::rasterize<W, H, false>(pipeline, canvas,
+                                     mobius_image_cap(cap, arc.sample(u)),
+                                     mobius_cap_shader);
+      });
+  expect_mobius_image("moving mobius", actual, expected);
 }
 
 /** @brief Replacing terminal that forwards every tap, for the begin_frame

@@ -1495,6 +1495,73 @@ template <int W, int H, typename ShapeT> consteval void require_scan_shape() {
 }
 
 /**
+ * @brief Scans one copy of a pipeline's pulled-back world stages, one of them
+ *        with a per-pixel inverse, over every pixel of the clip.
+ * @tparam W,H Canvas dimensions.
+ * @tparam ComputeUVs Whether to compute UV coordinates during distance eval.
+ * @tparam Chain Scan::PullbackChain type, its copy selected.
+ * @tparam Tail Stages after the pulled-back ones.
+ * @tparam ShapeT Shape type.
+ * @param chain Inverses of the selected copy.
+ * @param tail Stages after the pulled-back ones.
+ * @param canvas Destination canvas.
+ * @param shape SDF shape in the first stage's input space.
+ * @param fragment_shader Shader invoked per covered pixel with the shape-space
+ *        direction.
+ * @param debug Whether to render the scanned area.
+ * @param time The canvas's column-time state, or null.
+ * @details Each pixel's direction is carried back through the stages at its
+ * column's sweep time, then through the rotation and drift @p time gives the
+ * column. The shape's distance is scaled by the stages' stretch there, so its
+ * anti-aliased edge keeps its width on screen.
+ */
+template <int W, int H, bool ComputeUVs, typename Chain, typename Tail,
+          typename ShapeT>
+HS_FLASH_MEMBER void rasterize_mapped(Chain &chain, Tail &tail, Canvas &canvas,
+                                      const ShapeT &shape,
+                                      ColumnShader fragment_shader, bool debug,
+                                      const Scan::ColumnBasis *time) {
+  const ClipRegion &cr = canvas.clip();
+  int y_lo, y_hi;
+  if (!clamp_rows_to_clip(SDF::Bounds{0, H - 1}, cr, y_lo, y_hi))
+    return;
+  const bool turned = time && time->azimuth;
+  const int birth =
+      time && time->birth > 0.0f
+          ? Spacetime::SamplingSurface<W>::first_column_at(time->birth)
+          : 0;
+  const math::Vector drift = turned ? time->drift : math::Vector(0, 0, 0);
+  const bool drifting = math::dot(drift, drift) > 0.0f;
+  typename Chain::Inputs in;
+  StretchedShape<ShapeT> stretched{shape, 1.0f};
+  PulledBackPixel<W, Chain, Tail> emit{chain, tail, in};
+  SDF::DistanceResult result_scratch;
+  Fragment frag_scratch;
+  scan_region<W, H>(
+      y_lo, y_hi, [](int, auto &&) { return false; },
+      [&](int x, int y, const math::Vector &q, int) {
+        const int c = Spacetime::SamplingSurface<W>::index(x);
+        if (c < birth)
+          return 1;
+        chain.pull_back(q, c, in);
+        if (!chain.admits(in))
+          return 1;
+        math::Vector p = in.at[0];
+        if (turned)
+          p = turn_by_column<W, H>(*time, c, p);
+        if (drifting)
+          p = Spacetime::rotate_by(
+              p, drift * (1.0f - Spacetime::SamplingSurface<W>::time(c)));
+        stretched.stretch = in.stretch;
+        process_pixel<W, H, ComputeUVs>(x, y, p, emit, canvas, stretched,
+                                        fragment_shader, debug, result_scratch,
+                                        frag_scratch);
+        return 1;
+      },
+      cr.x_clip());
+}
+
+/**
  * @brief Scans a shape whose points a pipeline's leading world stages move,
  *        by pulling each pixel direction back through the stages.
  * @tparam W Canvas width in pixels.
@@ -1509,10 +1576,11 @@ template <int W, int H, typename ShapeT> consteval void require_scan_shape() {
  *        direction.
  * @param debug Whether to render the scanned area.
  * @details Each copy of the stages is scanned in turn; copies composite as
- * the stages' forward plots do, one after another. The copy's inverses fold
- * into a per-column basis over the canvas's column-time state, and rows come
- * from the shape's colatitude band turned onto the screen, scanned whole.
- * Plots run through the stages after
+ * the stages' forward plots do, one after another. With rigid stages only,
+ * the copy's inverses fold into a per-column basis over the canvas's
+ * column-time state, and rows come from the shape's colatitude band turned
+ * onto the screen, scanned whole; with a per-pixel inverse every pixel of the
+ * clip is pulled back (rasterize_mapped()). Plots run through the stages after
  * the pulled-back ones, and recover each stage's input point where a stage
  * selects copies by position or leaves points unmoved.
  */
@@ -1544,17 +1612,22 @@ rasterize_pulled_back(PipelineT &pipeline, Canvas &canvas, const ShapeT &shape,
   const int copies = chain.copies();
   for (int copy = 0; copy < copies; ++copy) {
     chain.select(canvas, copy);
-    math::Vector axis;
-    const Scan::ColumnBasis view = chain.fold(time, false, axis);
-    const PulledBackShape<ShapeT> pulled{
-        shape, turned_band_rows<H>(axis, phi_lo, phi_hi)};
-    if constexpr (pulls_back_inputs<PipelineT>) {
-      PulledBackSink<W, H, Chain, Tail> sink{chain, tail};
-      rasterize_column_time<W, H, ComputeUVs>(sink, canvas, pulled,
-                                              fragment_shader, debug, view);
+    if constexpr (pulls_back_per_pixel<PipelineT>) {
+      rasterize_mapped<W, H, ComputeUVs>(chain, tail, canvas, shape,
+                                         fragment_shader, debug, time);
     } else {
-      rasterize_column_time<W, H, ComputeUVs>(tail, canvas, pulled,
-                                              fragment_shader, debug, view);
+      math::Vector axis;
+      const Scan::ColumnBasis view = chain.fold(time, false, axis);
+      const PulledBackShape<ShapeT> pulled{
+          shape, turned_band_rows<H>(axis, phi_lo, phi_hi)};
+      if constexpr (pulls_back_inputs<PipelineT>) {
+        PulledBackSink<W, H, Chain, Tail> sink{chain, tail};
+        rasterize_column_time<W, H, ComputeUVs>(sink, canvas, pulled,
+                                                fragment_shader, debug, view);
+      } else {
+        rasterize_column_time<W, H, ComputeUVs>(tail, canvas, pulled,
+                                                fragment_shader, debug, view);
+      }
     }
   }
 }

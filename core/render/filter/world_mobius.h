@@ -20,6 +20,32 @@
 namespace Filter {
 namespace World {
 
+/** @brief Inverse of a Mobius transformation, with its forward stretch. */
+struct MobiusPullback {
+  math::MobiusParams forward; ///< The map being inverted.
+  math::MobiusParams inverse; ///< Its inverse.
+
+  /** @brief Inverts a map.
+   * @param map Nondegenerate Mobius coefficients. */
+  explicit MobiusPullback(const math::MobiusParams &map)
+      : forward(map), inverse(map.d, map.b * math::Complex(-1.0f, 0.0f),
+                              map.c * math::Complex(-1.0f, 0.0f), map.a) {}
+
+  /** @brief The point the map sends to a point.
+   * @param v Unit output point.
+   * @return Its unit preimage. */
+  math::Vector pull_back(const math::Vector &v) const {
+    return math::mobius_transform(v, inverse);
+  }
+
+  /** @brief The map's arc stretch at an input point.
+   * @param v Unit input point.
+   * @return math::mobius_stretch() of the map at @p v. */
+  float stretch(const math::Vector &v) const {
+    return math::mobius_stretch(v, forward);
+  }
+};
+
 /**
  * @brief Applies a Mobius transformation to 3D points.
  * @details Explicit-time draws follow the geodesic from the parameters of the
@@ -67,12 +93,28 @@ public:
    *         current ones. */
   HS_HOT_FLASH_MEMBER math::Vector at_time(const Canvas &cv,
                                            const math::Vector &v, float t) {
+    return math::mobius_transform(v, params_at(cv, t));
+  }
+
+  /** @brief The parameters at an explicit frame fraction.
+   * @param cv Canvas identifying the frame.
+   * @param t Frame fraction in [0, 1].
+   * @return The parameters at_time() maps by at @p t. */
+  HS_HOT_FLASH_MEMBER math::MobiusParams params_at(const Canvas &cv, float t) {
     if (Spacetime::flat_surface())
-      return math::mobius_transform(v, params);
+      return params;
     const math::MobiusArc &frame_path = path(cv);
     if (t >= 1.0f)
-      return math::mobius_transform(v, params);
-    return math::mobius_transform(v, frame_path.sample(t));
+      return params;
+    return frame_path.sample(t);
+  }
+
+  /** @brief The stage's inverse at a frame fraction, for a scan's pullback.
+   * @param cv Canvas identifying the frame.
+   * @param t Frame fraction in [0, 1].
+   * @return The inverse of the map at_time() applies at @p t. */
+  HS_FLASH_MEMBER MobiusPullback pullback_at(const Canvas &cv, float t) {
+    return MobiusPullback(params_at(cv, t));
   }
 
   /** @brief Plots under the parameters at an explicit fraction.

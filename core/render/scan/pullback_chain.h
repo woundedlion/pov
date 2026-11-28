@@ -40,6 +40,22 @@ concept PoseStage =
       { stage.pose_history(copy, poses) } -> std::same_as<int>;
     };
 
+/**
+ * @brief Whether a world stage supplies a closed-form inverse a scan pulls
+ *        pixel directions back through one pixel at a time.
+ * @tparam Stage World stage type.
+ * @details `pullback_at(canvas, t)` returns the stage's inverse at frame
+ * fraction `t`: its `pull_back(v)` maps an output point to the input point the
+ * stage sends there, and its `stretch(v)` is the factor by which the stage
+ * stretches arcs at input point `v`.
+ */
+template <typename Stage>
+concept MapStage =
+    requires(Stage &stage, const Canvas &cv, float t, const math::Vector &v) {
+      { stage.pullback_at(cv, t).pull_back(v) } -> std::same_as<math::Vector>;
+      { stage.pullback_at(cv, t).stretch(v) } -> std::same_as<float>;
+    };
+
 namespace detail {
 /** @brief The leading stage of a typed pipeline, when it runs in world space.
  * @tparam P Pipeline type. */
@@ -94,8 +110,10 @@ template <typename P> struct StageAt<P, 0> {
 inline constexpr int STAGE_IDENTITY = 0;
 /// A world stage that moves points by rigid poses (Scan::PoseStage).
 inline constexpr int STAGE_RIGID = 1;
+/// A world stage with a per-pixel inverse (Scan::MapStage).
+inline constexpr int STAGE_MAP = 2;
 /// A moving world stage a scan cannot pull back through.
-inline constexpr int STAGE_UNSUPPORTED = 2;
+inline constexpr int STAGE_UNSUPPORTED = 3;
 
 /** @brief How a scan pulls back through a world stage.
  * @tparam Stage World stage type. */
@@ -105,6 +123,8 @@ inline constexpr int STAGE_KIND = [] {
     return STAGE_IDENTITY;
   else if constexpr (PoseStage<Stage>)
     return STAGE_RIGID;
+  else if constexpr (MapStage<Stage>)
+    return STAGE_MAP;
   else
     return STAGE_UNSUPPORTED;
 }();
@@ -166,7 +186,8 @@ inline constexpr int pullback_stage_count = detail::prefix_length<P>();
  * @tparam P Pipeline type.
  * @details True for a typed pipeline, or a replacing pipeline's prepared
  * frame, with a world stage that moves points, whose world stages up to the
- * last such one each leave points unmoved or are a Scan::PoseStage.
+ * last such one each leave points unmoved, are a Scan::PoseStage, or are a
+ * Scan::MapStage.
  */
 template <typename P>
 inline constexpr bool pulls_back_world = [] {
@@ -176,6 +197,12 @@ inline constexpr bool pulls_back_world = [] {
     return detail::prefix_supported<P>(
         std::make_integer_sequence<int, pullback_stage_count<P>>{});
 }();
+
+/// Whether a pulled-back pipeline has a stage with a per-pixel inverse.
+template <typename P>
+inline constexpr bool pulls_back_per_pixel =
+    detail::prefix_has<P, detail::STAGE_MAP>(
+        std::make_integer_sequence<int, pullback_stage_count<P>>{});
 
 /// Whether a pulled-back pipeline's plots must recover each stage's input
 /// point: some stage selects copies by position or leaves points unmoved.
@@ -309,6 +336,7 @@ public:
   /** @brief Each stage's input point for one pixel. */
   struct Inputs {
     math::Vector at[L]; ///< Input point of each stage.
+    float stretch;      ///< Product of the stages' stretches.
   };
 
   /**
@@ -319,8 +347,10 @@ public:
   HS_FLASH_MEMBER PullbackChain(P &pipeline, Arena &arena)
       : pipeline(pipeline) {
     allocate<0>(arena);
-    azimuth = arena.allocate_n<math::Vector>(HALF);
-    up = arena.allocate_n<math::Vector>(HALF);
+    if constexpr (!pulls_back_per_pixel<P>) {
+      azimuth = arena.allocate_n<math::Vector>(HALF);
+      up = arena.allocate_n<math::Vector>(HALF);
+    }
   }
 
   PullbackChain(P &&, Arena &) = delete;
@@ -345,9 +375,10 @@ public:
    * @brief Carries a screen direction back through every stage.
    * @param q Unit screen direction at the fixed meridian.
    * @param c First-arm column whose sweep time the stages stand at.
-   * @param in Receives each stage's input point.
+   * @param in Receives each stage's input point and the stages' stretch.
    */
   HS_HOT_INLINE void pull_back(const math::Vector &q, int c, Inputs &in) {
+    in.stretch = 1.0f;
     math::Vector p = q;
     pull_from<L - 1>(p, c, in);
   }
@@ -394,6 +425,8 @@ public:
    */
   HS_FLASH_MEMBER ColumnBasis fold(const ColumnBasis *time, bool bound_rotation,
                                    math::Vector &axis) {
+    static_assert(!pulls_back_per_pixel<P>,
+                  "a per-pixel inverse does not fold into a column basis");
     if (!math::TrigLUT<W, H>::initialized)
       math::TrigLUT<W, H>::init();
     const float *cos_theta = math::TrigLUT<W, H>::cos_theta_data();
@@ -438,6 +471,9 @@ public:
 private:
   template <int S> using Stage = typename detail::StageAt<P, S>::type;
   template <int S> static constexpr int KIND = detail::STAGE_KIND<Stage<S>>;
+  template <int S>
+  using MapInverse = decltype(std::declval<Stage<S> &>().pullback_at(
+      std::declval<const Canvas &>(), 0.0f));
 
   /** @brief Allocates stage @p S's inverses and those after it.
    * @tparam S Stage index.
@@ -445,6 +481,8 @@ private:
   template <int S> void allocate(Arena &arena) {
     if constexpr (KIND<S> == detail::STAGE_RIGID)
       columns[S] = arena.allocate_n<math::Quaternion>(HALF);
+    else if constexpr (KIND<S> == detail::STAGE_MAP)
+      columns[S] = arena.allocate_n<MapInverse<S>>(HALF);
     else
       columns[S] = nullptr;
     if constexpr (S + 1 < L)
@@ -506,6 +544,12 @@ private:
         arc += turn.arc + ColumnBasisTable<W, H>::SWEEP_PAD;
         rate += turn.rate + ColumnBasisTable<W, H>::SWEEP_PAD;
       }
+    } else if constexpr (KIND<S> == detail::STAGE_MAP) {
+      auto *inverse = static_cast<MapInverse<S> *>(columns[S]);
+      for (int c = 0; c < HALF; ++c)
+        ::new (static_cast<void *>(inverse + c))
+            MapInverse<S>(stage.pullback_at(
+                canvas, flat ? 1.0f : Spacetime::SamplingSurface<W>::time(c)));
     }
     if constexpr (S + 1 < L)
       fill<S + 1>(canvas, rest);
@@ -520,6 +564,10 @@ private:
   HS_HOT_INLINE void pull_from(math::Vector &p, int c, Inputs &in) {
     if constexpr (KIND<S> == detail::STAGE_RIGID) {
       p = math::rotate(p, static_cast<const math::Quaternion *>(columns[S])[c]);
+    } else if constexpr (KIND<S> == detail::STAGE_MAP) {
+      const auto &inverse = static_cast<const MapInverse<S> *>(columns[S])[c];
+      p = inverse.pull_back(p);
+      in.stretch *= inverse.stretch(p);
     }
     in.at[S] = p;
     if constexpr (S > 0)
@@ -698,6 +746,39 @@ private:
 };
 
 /**
+ * @brief A plotting sink for one pixel whose stage inputs are already
+ *        recovered: runs the stages that leave points unmoved and plots into
+ *        the stages after the pulled-back ones.
+ * @tparam W Canvas width in columns.
+ * @tparam Chain Scan::PullbackChain type.
+ * @tparam Tail Stages after the pulled-back ones.
+ */
+template <int W, typename Chain, typename Tail> struct PulledBackPixel {
+  Chain &chain;                     ///< Inverses of the selected copy.
+  Tail &tail;                       ///< Stages after the pulled-back ones.
+  const typename Chain::Inputs &in; ///< The pixel's stage inputs.
+
+  /**
+   * @brief Plots the pixel.
+   * @param cv Target canvas.
+   * @param x Column.
+   * @param y Row.
+   * @param c Source color.
+   * @param age Sample age.
+   * @param alpha Sample opacity.
+   */
+  HS_HOT_INLINE void plot(Canvas &cv, int x, int y, const Pixel &c, float age,
+                          float alpha) {
+    Pixel color = c;
+    const float t = Spacetime::flat_surface()
+                        ? 1.0f
+                        : Spacetime::SamplingSurface<W>::time(x);
+    if (chain.shade(cv, in, color, age, alpha, t))
+      tail.plot(cv, x, y, color, age, alpha);
+  }
+};
+
+/**
  * @brief A shape scanned through rigid world stages: evaluated along
  *        pulled-back directions, bounded by a row band of the screen.
  * @tparam Shape Scanned shape.
@@ -732,6 +813,33 @@ template <typename Shape> struct PulledBackShape {
   template <bool ComputeUVs>
   void distance(const math::Vector &p, SDF::DistanceResult &res) const {
     shape.template distance<ComputeUVs>(p, res);
+  }
+};
+
+/**
+ * @brief A shape whose distances are scaled to screen arcs by a map's local
+ *        stretch.
+ * @tparam Shape Scanned shape.
+ */
+template <typename Shape> struct StretchedShape {
+  static constexpr bool is_solid = Shape::is_solid; ///< Solidity of Shape.
+
+  const Shape &shape; ///< Scanned shape.
+  float stretch;      ///< Screen arc per shape-space arc at the query.
+
+  /**
+   * @brief Distance at a pulled-back direction, in screen arcs.
+   * @tparam ComputeUVs Whether to compute shader registers.
+   * @param p Pulled-back unit direction.
+   * @param res Receives the shape's distance and half-width times the
+   *        stretch; a far sentinel stays as reported.
+   */
+  template <bool ComputeUVs>
+  void distance(const math::Vector &p, SDF::DistanceResult &res) const {
+    shape.template distance<ComputeUVs>(p, res);
+    if (res.dist < SDF::FAR_SENTINEL)
+      res.dist *= stretch;
+    res.size *= stretch;
   }
 };
 

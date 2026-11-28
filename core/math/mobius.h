@@ -315,6 +315,33 @@ inline math::Vector mobius_transform(const math::Vector &v,
 }
 
 /**
+ * @brief Factor by which a Mobius transformation stretches arcs on the unit
+ *        sphere.
+ * @param v Unit input point.
+ * @param params Mobius transformation coefficients.
+ * @return The map's local length scale at @p v.
+ * @details Over the homogeneous coordinate (p : s) that mobius_transform()
+ * maps to (n : m), the factor is `|ad - bc| (|p|^2 + |s|^2) / (|n|^2 + |m|^2)`.
+ */
+inline float mobius_stretch(const math::Vector &v, const MobiusParams &params) {
+  float px = v.x, pz = v.z;
+  float s = 1.0f - v.y;
+  if (px * px + pz * pz < MOBIUS_POLE_EPS && s < MOBIUS_POLE_EPS) {
+    px = 1.0f;
+    pz = 0.0f;
+    s = 0.0f;
+  }
+  const float n_re = params.a.re * px - params.a.im * pz + params.b.re * s;
+  const float n_im = params.a.re * pz + params.a.im * px + params.b.im * s;
+  const float m_re = params.c.re * px - params.c.im * pz + params.d.re * s;
+  const float m_im = params.c.re * pz + params.c.im * px + params.d.im * s;
+  const math::Complex det = params.a * params.d - params.b * params.c;
+  return sqrtf(det.re * det.re + det.im * det.im) *
+         (px * px + pz * pz + s * s) /
+         (n_re * n_re + n_im * n_im + m_re * m_re + m_im * m_im);
+}
+
+/**
  * @brief Applies a gnomonic Mobius transformation to a vector.
  * @param v Unit vector to transform.
  * @param params Mobius transformation coefficients.
