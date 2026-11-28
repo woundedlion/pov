@@ -54,7 +54,7 @@ public:
   /** @brief Admits a unit vector without normalization.
    * @param vector Unit direction.
    * @return Direction with unchanged components. */
-  static SphereDirection from_unit(const math::Vector &vector) {
+  HS_HOT_INLINE static SphereDirection from_unit(const math::Vector &vector) {
     HS_AUDIT_CHECK(valid(vector));
     HS_AUDIT_CHECK(std::fabs(math::dot(vector, vector) - 1.0f) <=
                    math::EPS_UNIT_VEC_SQ);

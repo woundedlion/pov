@@ -61,6 +61,70 @@ inline void test_composed_noise_modulation_scale_limits() {
   }
 }
 
+/** @brief Baked analytic sources inside the cube band stay within the cube's
+ * error bound of direct evaluation; beyond the band only direct admits them. */
+inline void test_baked_analytic_modulation_error_bound() {
+  using namespace Pullback;
+  constexpr float BAND = Pattern::MAX_BAKED_AXIAL_FREQUENCY;
+  constexpr float ERROR_BOUND = 0.2f;
+  constexpr int SAMPLE_COUNT = 4096;
+  const auto set_band = [](Modulation::Config &config, float band) {
+    config.sine.frequency = band;
+    config.interference.frequency = band;
+    config.interference.frequency_b = band;
+    config.grid.frequency = 0.75f * band;
+    config.grid.frequency_b = 0.25f * band;
+  };
+  for (const auto source : {Pattern::SourceKind::DIRECTIONAL_SINE,
+                            Pattern::SourceKind::SPHERE_INTERFERENCE,
+                            Pattern::SourceKind::SPHERE_SMOOTH_GRID}) {
+    HS_CONTEXT("source", static_cast<int>(source));
+    Modulation::Config config;
+    config.source = source;
+    config.evaluation = Pattern::Evaluation::BAKED_CUBE;
+    config.sine.axis = math::Vector(0.36f, 0.48f, 0.8f);
+    config.sine.offset = 0.21f;
+    config.interference.axis = math::Vector(0.0f, 0.6f, 0.8f);
+    config.interference.axis_b = math::Vector(0.8f, 0.0f, -0.6f);
+    config.interference.offset_b = 0.37f;
+    config.grid.axis = config.interference.axis;
+    config.grid.axis_b = config.interference.axis_b;
+    config.grid.offset_b = 0.37f;
+    set_band(config, BAND);
+    HS_EXPECT_TRUE(Modulation::valid(config));
+    HS_EXPECT_EQ(Modulation::control_fields(config)[1].max, BAND);
+    auto direct_config = config;
+    direct_config.evaluation = Pattern::Evaluation::DIRECT;
+    float max_error = 0.0f;
+    for (const float phase : {0.0f, 0.29f, 0.71f}) {
+      Modulation::State clock = Modulation::init(config);
+      clock.phase.phase_turns = phase;
+      Modulation::Resources<> baked;
+      Modulation::Resources<false> direct;
+      const auto &cube = baked.prepare(config, clock);
+      const auto &exact = direct.prepare(direct_config, clock);
+      HS_EXPECT_TRUE(cube.evaluate == Modulation::sample_cube &&
+                     cube.cube.active);
+      HS_EXPECT_EQ(baked.bake_generation, 1u);
+      for (int index = 0; index < SAMPLE_COUNT; ++index) {
+        const float z = 1.0f - 2.0f * (index + 0.5f) / SAMPLE_COUNT;
+        const float r = sqrtf(1.0f - z * z);
+        const float angle =
+            math::TWO_PI_F * math::wrap_t(index * 0.61803398875f);
+        const auto d = Pattern::SphereDirection::from(
+            {r * cosf(angle), r * sinf(angle), z});
+        max_error = std::max(max_error, fabsf(Modulation::sample(cube, d) -
+                                              Modulation::sample(exact, d)));
+      }
+    }
+    HS_EXPECT_LE(max_error, ERROR_BOUND);
+    set_band(config, BAND + 0.25f);
+    HS_EXPECT_FALSE(Modulation::valid(config));
+    set_band(direct_config, BAND + 0.25f);
+    HS_EXPECT_TRUE(Modulation::valid(direct_config));
+  }
+}
+
 /** @brief
  * KaleidoscopeFlowers mirror coordinates meet at the longitude seam across
  * presets and phases.

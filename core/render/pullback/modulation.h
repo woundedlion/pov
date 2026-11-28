@@ -33,6 +33,27 @@ struct State {
   bool initialized = false;  ///< Whether the source was initialized.
   constexpr bool operator==(const State &) const = default;
 };
+/** @brief Whether a spatial recipe's band fits the baked cube.
+ * @param config Spatial recipe.
+ * @return Whether the noise scale or summed axial frequency is within the
+ *         cube's qualified band. */
+HS_FLASH_MEMBER inline bool fits_cube(const Config &config) {
+  constexpr float BAND = Pattern::MAX_BAKED_AXIAL_FREQUENCY;
+  switch (config.source) {
+  case Pattern::SourceKind::NOISE:
+    return config.noise.scale <= Pattern::MAX_BAKED_NOISE_SCALE;
+  case Pattern::SourceKind::DIRECTIONAL_SINE:
+    return config.sine.frequency <= BAND;
+  case Pattern::SourceKind::SPHERE_INTERFERENCE:
+    return config.interference.frequency <= BAND &&
+           config.interference.frequency_b <= BAND;
+  case Pattern::SourceKind::SPHERE_SMOOTH_GRID:
+    return config.grid.frequency + config.grid.frequency_b <= BAND;
+  case Pattern::SourceKind::DISPLACEMENT:
+    return true;
+  }
+  return false;
+}
 /** @brief Tests a source recipe, including disabled configurations.
  * @param config Canonical recipe.
  * @return Whether parameters and the selected strategy are admitted. */
@@ -44,8 +65,7 @@ inline bool valid(const Config &config) {
   if (config.source == Pattern::SourceKind::DISPLACEMENT)
     return true;
   if (config.evaluation == Pattern::Evaluation::BAKED_CUBE &&
-      (config.source != Pattern::SourceKind::NOISE ||
-       config.noise.scale > Pattern::MAX_BAKED_NOISE_SCALE))
+      !fits_cube(config))
     return false;
   switch (config.source) {
   case Pattern::SourceKind::DISPLACEMENT:
@@ -329,7 +349,8 @@ struct FieldIdentity {
   Pattern::PhaseState phase;                ///< Source state.
   uint16_t bake_layout_version =
       Pattern::SphereLutView::LAYOUT_VERSION; ///< Cube storage version.
-  constexpr bool operator==(const FieldIdentity &) const = default;
+  HS_HOT_INLINE constexpr bool
+  operator==(const FieldIdentity &) const = default;
 };
 namespace Detail {
 /** @brief Visits common inputs and the selected source's recipe.
@@ -757,6 +778,9 @@ constexpr const char *source_scale_label(Pattern::SourceKind source) {
 HS_FLASH_MEMBER inline std::array<ControlField, 3>
 control_fields(Config &config, Pattern::SourceKind source) {
   const bool unit = ColorModulation::unit_mechanic(config.mechanic.kind);
+  const bool baked = config.evaluation == Pattern::Evaluation::BAKED_CUBE;
+  const float axial_max =
+      baked ? Pattern::MAX_BAKED_AXIAL_FREQUENCY : Pattern::MAX_AXIAL_FREQUENCY;
   std::array<ControlField, 3> fields{};
   fields[0] = {AMOUNT_LABEL, &config.mechanic.amount, unit ? 0.0f : -4.0f,
                unit ? 1.0f : 4.0f};
@@ -764,27 +788,26 @@ control_fields(Config &config, Pattern::SourceKind source) {
   case Pattern::SourceKind::NOISE:
     fields[1] = {source_scale_label(source), &config.noise.scale,
                  Pattern::MIN_NOISE_SCALE,
-                 config.evaluation == Pattern::Evaluation::BAKED_CUBE
-                     ? Pattern::MAX_BAKED_NOISE_SCALE
-                     : Pattern::MAX_NOISE_SCALE};
+                 baked ? Pattern::MAX_BAKED_NOISE_SCALE
+                       : Pattern::MAX_NOISE_SCALE};
     fields[2] = {SPEED_LABEL, &config.noise.speed, -Pattern::MAX_NOISE_SPEED,
                  Pattern::MAX_NOISE_SPEED};
     break;
   case Pattern::SourceKind::DIRECTIONAL_SINE:
     fields[1] = {source_scale_label(source), &config.sine.frequency, 0.0f,
-                 Pattern::MAX_AXIAL_FREQUENCY};
+                 axial_max};
     fields[2] = {SPEED_LABEL, &config.sine.speed, -Pattern::MAX_ANALYTIC_SPEED,
                  Pattern::MAX_ANALYTIC_SPEED};
     break;
   case Pattern::SourceKind::SPHERE_INTERFERENCE:
     fields[1] = {source_scale_label(source), &config.interference.frequency,
-                 0.0f, Pattern::MAX_AXIAL_FREQUENCY};
+                 0.0f, axial_max};
     fields[2] = {SPEED_LABEL, &config.interference.speed,
                  -Pattern::MAX_ANALYTIC_SPEED, Pattern::MAX_ANALYTIC_SPEED};
     break;
   case Pattern::SourceKind::SPHERE_SMOOTH_GRID:
     fields[1] = {source_scale_label(source), &config.grid.frequency, 0.0f,
-                 Pattern::MAX_AXIAL_FREQUENCY};
+                 axial_max};
     fields[2] = {SPEED_LABEL, &config.grid.speed, -Pattern::MAX_ANALYTIC_SPEED,
                  Pattern::MAX_ANALYTIC_SPEED};
     break;
@@ -871,13 +894,45 @@ template <bool Baked = true> struct Resources {
       HS_CHECK(Baked, "modulation owner has no baked cube capacity");
       if constexpr (Baked) {
         const FieldIdentity identity = field_identity(config, selected);
-        if (cache.template refresh<Pattern::SphereNoise>(
-                std::span<int8_t, Pattern::SphereLutView::SIZE>(table),
-                identity, std::get<NOISE>(prepared.source)))
+        if (config.source == Pattern::SourceKind::NOISE
+                ? cache.template refresh<Pattern::SphereNoise>(
+                      std::span<int8_t, Pattern::SphereLutView::SIZE>(table),
+                      identity, std::get<NOISE>(prepared.source))
+                : bake_axial(config, selected, identity))
           ++bake_generation;
       }
     }
     return prepared;
+  }
+
+private:
+  /** @brief Rebakes a changed axial source.
+   * @param config Axial recipe.
+   * @param state Synchronized source clock.
+   * @param identity Complete source identity.
+   * @return Whether the cube was rebuilt. */
+  HS_FLASH_MEMBER bool bake_axial(const Config &config, const State &state,
+                                  const FieldIdentity &identity) {
+    const std::span<int8_t, Pattern::SphereLutView::SIZE> output(table);
+    switch (config.source) {
+    case Pattern::SourceKind::DIRECTIONAL_SINE:
+      return cache.template refresh<Pattern::DirectionalSine>(
+          output, identity,
+          Pattern::DirectionalSine::prepare(config.sine, state.phase));
+    case Pattern::SourceKind::SPHERE_INTERFERENCE:
+      return cache.template refresh<Pattern::SphereInterference>(
+          output, identity,
+          Pattern::SphereInterference::prepare(config.interference,
+                                               state.phase));
+    case Pattern::SourceKind::SPHERE_SMOOTH_GRID:
+      return cache.template refresh<Pattern::SphereSmoothGrid>(
+          output, identity,
+          Pattern::SphereSmoothGrid::prepare(config.grid, state.phase));
+    case Pattern::SourceKind::NOISE:
+    case Pattern::SourceKind::DISPLACEMENT:
+      break;
+    }
+    return false;
   }
 };
 } // namespace Pullback::Modulation

@@ -17,6 +17,8 @@ namespace Pattern {
 
 /** @brief Maximum admitted axial cycles per unit coordinate. */
 inline constexpr float MAX_AXIAL_FREQUENCY = 64.0f;
+/** @brief Maximum summed axial cycles per unit coordinate of a baked cube. */
+inline constexpr float MAX_BAKED_AXIAL_FREQUENCY = 2.0f;
 
 /** @brief Checks finite sine parameters and the qualified axial range.
  * @param params Axial wave controls.
@@ -128,7 +130,8 @@ struct SphereInterference {
    * @param coordinate Admitted unit direction.
    * @param prepared Immutable wave pair.
    * @return Scalar in [-1, 1]. */
-  static float sample(const Coordinate &coordinate, const Prepared &prepared) {
+  HS_HOT_INLINE static float sample(const Coordinate &coordinate,
+                                    const Prepared &prepared) {
     return 0.5f * (DirectionalSine::sample(coordinate, prepared.a) +
                    DirectionalSine::sample(coordinate, prepared.b));
   }

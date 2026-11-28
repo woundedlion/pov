@@ -256,7 +256,7 @@ prepare_sphere_lut(std::span<int8_t, SphereLutView::SIZE> output,
     else
       return false;
   }();
-  const auto evaluate = [&](const math::Vector &coordinate) {
+  const auto evaluate = [&](const math::Vector &coordinate) HS_HOT_INLINE {
     if constexpr (shifted_coordinates)
       return Source::sample_coordinate(coordinate, prepared, single);
     else
@@ -331,7 +331,7 @@ template <class Identity> struct SphereBakeCache {
   * @param output Destination address.
   * @param key Complete prepared-input identity.
   * @return True if no rebake is needed. */
-  bool holds(const int8_t *output, const Identity &key) const {
+  HS_HOT_INLINE bool holds(const int8_t *output, const Identity &key) const {
     return destination && destination == output && identity == key;
   }
   /** @brief Rebakes after any identity or ownership change.

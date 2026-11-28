@@ -931,11 +931,13 @@ This guarantees scheduled-state replay; a snapshot does not serialize a partiall
 consumed display interval. Composed parameter schema versions each advance once;
 complete layout pins include inactive source records and scalar types.
 
-Initial admission is deliberately bounded: sphere sine, interference and smooth
-grid use direct evaluation through axial frequency 64. Noise admits scales
-1/64 through 64 directly for configured-single simplex with zero contrast;
-configured-single and octave-contour noise admit scales 1/64 through 8 with the
-baked strategy. Every target admits every source/mechanic
+Sphere sine, interference and smooth grid admit direct evaluation through
+axial frequency 64, and the baked strategy while their summed axial frequency
+(the larger wave frequency for interference) stays within
+`Pattern::MAX_BAKED_AXIAL_FREQUENCY`, where the cube stays within 0.2 of direct
+evaluation. Noise admits scales 1/64 through 64 directly for configured-single
+simplex with zero contrast; configured-single and octave-contour noise admit
+scales 1/64 through 8 with the baked strategy. Every target admits every source/mechanic
 combination, including direct octave-contour noise and octave-contour lightness.
 The four historical spatial sources share the bounded [-1, 1] scalar interface;
 changing a mechanic does not change the source recipe. `Pullback::Modulation::valid` checks semantic
