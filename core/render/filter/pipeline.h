@@ -1438,10 +1438,16 @@ public:
     }
   }
 
+  /// Whether Head draws its spatial copies one selected copy at a time.
+  static constexpr bool head_selects_copies = requires(Head &stage, int copy) {
+    stage.select_copy(copy);
+    stage.copy_count();
+  };
+
   /** @brief Number of spatial copies in the remaining stages.
-   * @return Product of stage copy counts. */
+   * @return Product of the copy counts of stages that select copies. */
   int copy_count() const {
-    if constexpr (requires { Head::copy_count(); })
+    if constexpr (head_selects_copies)
       return Head::copy_count() * next.copy_count();
     else
       return next.copy_count();
@@ -1450,10 +1456,7 @@ public:
   /** @brief Selects a fixed copy in each world replication stage.
    * @param copy Flattened copy index. */
   void select_copy(int copy) {
-    if constexpr (requires {
-                    Head::select_copy(copy);
-                    Head::copy_count();
-                  }) {
+    if constexpr (head_selects_copies) {
       const int count = Head::copy_count();
       Head::select_copy(copy % count);
       next.select_copy(copy / count);

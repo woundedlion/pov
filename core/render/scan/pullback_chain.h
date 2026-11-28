@@ -355,7 +355,8 @@ public:
 
   PullbackChain(P &&, Arena &) = delete;
 
-  /** @brief Copies of the stages, flattened as Pipeline::select_copy() does.
+  /** @brief Copies of the stages, flattened with the first stage's copy
+   *         varying fastest.
    * @return The product of the stages' copy counts. */
   int copies() { return copies_from<0>(); }
 
