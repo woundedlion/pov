@@ -11,6 +11,7 @@
 #include <cstdint>
 #include <new>
 #include <optional>
+#include <string_view>
 #include <tuple>
 #include <type_traits>
 #include <utility>
@@ -52,7 +53,8 @@ enum class ApproximationOracleId : uint8_t {
   PEIRCE_FAST_SQUARE,           ///< Fast square-layout Peirce projection.
   HUE_ROTATION_AND_NOISE_LUTS,  ///< LUT hue rotation and sphere modulation.
   PALETTE_RGB_BLEND_TO_LAB_LUT, ///< RGB-first temporal palette conversion.
-  HEX_CELL_ENDPOINTS ///< Analytic fixed hex-cell source sampled at both endpoints.
+  HEX_CELL_ENDPOINTS, ///< Analytic fixed hex-cell source sampled at both endpoints.
+  COMPOSITE ///< Every approximate policy of a stage against its own oracle.
 };
 
 /** @brief Quantity an approximation metric bounds. */
@@ -608,28 +610,100 @@ struct FirstApproximate<Head, Tail...> {
                          typename FirstApproximate<Tail...>::Type>;
 };
 
-/** @brief Approximation metadata of a policy set; at most one policy may
- *        approximate.
+/** @brief Metrics of several approximate policies; limits of metrics bounding
+ *        one quantity add.
+ * @tparam Sources Approximation metadata sources. */
+template <typename... Sources> struct MergedMetrics {
+  /// Upper bound on the merged row count.
+  static constexpr size_t CAPACITY =
+      ((Sources::APPROXIMATE ? Sources::METRICS.size() : size_t{0}) + ... +
+       size_t{0});
+  /** @brief Merged rows before trimming. */
+  struct Table {
+    std::array<ApproximationMetric, CAPACITY> rows{}; ///< Merged rows.
+    size_t count = 0;                                 ///< Rows in use.
+    bool units_agree = true; ///< Whether added rows share a unit.
+  };
+  /// Rows merged by domain and aggregation.
+  static constexpr Table TABLE = [] {
+    Table table;
+    const auto add = [&](const ApproximationMetric &metric) {
+      for (size_t index = 0; index < table.count; ++index) {
+        auto &row = table.rows[index];
+        if (row.domain == metric.domain &&
+            row.aggregation == metric.aggregation) {
+          table.units_agree =
+              table.units_agree && std::string_view(row.unit) == metric.unit;
+          row.limit += metric.limit;
+          return;
+        }
+      }
+      table.rows[table.count++] = metric;
+    };
+    (
+        [&] {
+          if constexpr (Sources::APPROXIMATE)
+            for (const ApproximationMetric &metric : Sources::METRICS)
+              add(metric);
+        }(),
+        ...);
+    return table;
+  }();
+  static_assert(TABLE.units_agree,
+                "pullback stage: approximate policies bound one quantity in "
+                "different units");
+  /// Merged rows.
+  static constexpr auto VALUE = [] {
+    std::array<ApproximationMetric, TABLE.count> rows{};
+    for (size_t index = 0; index < TABLE.count; ++index)
+      rows[index] = TABLE.rows[index];
+    return rows;
+  }();
+};
+
+/** @brief Approximation metadata of a policy set.
+ * @details Several approximate policies compose under the `COMPOSITE` oracle:
+ * each is measured against its own oracle, listed in `ORACLES`, and the
+ * stage's error bounds add per quantity.
  * @tparam Policies The stage's policies. */
 template <typename... Policies> struct CombinedApproximation {
   /// Number of approximate policies.
   static constexpr size_t COUNT =
       (static_cast<size_t>(PolicyApproximation<Policies>::Type::APPROXIMATE) +
        ... + 0U);
-  static_assert(
-      COUNT <= 1,
-      "pullback stage: multiple approximation oracles require an explicit "
-      "combined oracle");
-  /// Policy supplying the metadata.
+  /// Policy supplying the metadata of a stage with at most one approximation.
   using Owner = typename FirstApproximate<Policies...>::Type;
   /// Whether any policy approximates.
-  static constexpr bool APPROXIMATE = Owner::APPROXIMATE;
-  /// `Owner`'s non-float exactness flag.
+  static constexpr bool APPROXIMATE = COUNT != 0;
+  /// Whether every approximate policy keeps its non-float fields exact.
   static constexpr bool NON_FLOATING_FIELDS_EXACT =
-      Owner::NON_FLOATING_FIELDS_EXACT;
-  /// `Owner`'s oracle.
-  static constexpr ApproximationOracleId ORACLE = Owner::ORACLE;
-  static constexpr auto METRICS = Owner::METRICS; ///< `Owner`'s error bounds.
+      ((!PolicyApproximation<Policies>::Type::APPROXIMATE ||
+        PolicyApproximation<Policies>::Type::NON_FLOATING_FIELDS_EXACT) &&
+       ...);
+  /// Oracles of the approximate policies, in policy order.
+  static constexpr auto ORACLES = [] {
+    std::array<ApproximationOracleId, COUNT> oracles{};
+    [[maybe_unused]] size_t index = 0;
+    (
+        [&] {
+          using Source = typename PolicyApproximation<Policies>::Type;
+          if constexpr (Source::APPROXIMATE)
+            oracles[index++] = Source::ORACLE;
+        }(),
+        ...);
+    return oracles;
+  }();
+  /// The single approximate policy's oracle, or `COMPOSITE` for several.
+  static constexpr ApproximationOracleId ORACLE =
+      COUNT > 1 ? ApproximationOracleId::COMPOSITE : Owner::ORACLE;
+  /// Error bounds; additive over the approximate policies.
+  static constexpr auto METRICS = [] {
+    if constexpr (COUNT > 1)
+      return MergedMetrics<
+          typename PolicyApproximation<Policies>::Type...>::VALUE;
+    else
+      return Owner::METRICS;
+  }();
 };
 
 template <typename Tuple> struct TupleApproximation;

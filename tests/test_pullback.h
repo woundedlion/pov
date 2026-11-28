@@ -1080,6 +1080,115 @@ inline void test_pullback_prepared_stage_policies() {
                11);
 }
 
+/** @brief Source rounded to a 1/64 grid of its exact field `coords.re`. */
+struct QuantizedSourcePolicy : Pullback::ApproximationDefaults {
+  static constexpr bool APPROXIMATE = true;
+  static constexpr auto ORACLE =
+      Pullback::ApproximationOracleId::HEX_CELL_ENDPOINTS;
+  static constexpr std::array METRICS{
+      Pullback::ApproximationMetric{Pullback::ApproximationDomain::SOURCE_FIELD,
+                                    Pullback::ApproximationAggregation::MAXIMUM,
+                                    1.0f / 128.0f, "signed field units"},
+      Pullback::ApproximationMetric{Pullback::ApproximationDomain::FRAMEBUFFER,
+                                    Pullback::ApproximationAggregation::MAXIMUM,
+                                    2.0f, "channel code"}};
+  static float sample(const Pullback::PlaneSample &input, const TestFrame &) {
+    return std::round(input.coords.re * 64.0f) / 64.0f;
+  }
+};
+
+/** @brief Exact counterpart of `QuantizedSourcePolicy`. */
+struct ExactSourcePolicy : Pullback::ApproximationDefaults {
+  static float sample(const Pullback::PlaneSample &input, const TestFrame &) {
+    return input.coords.re;
+  }
+};
+
+/** @brief Coverage rounded to a 1/32 grid of the exact `value_weight`. */
+struct QuantizedCoveragePolicy : Pullback::ApproximationDefaults {
+  static constexpr bool APPROXIMATE = true;
+  static constexpr auto ORACLE =
+      Pullback::ApproximationOracleId::PEIRCE_FAST_SQUARE;
+  static constexpr std::array METRICS{
+      Pullback::ApproximationMetric{Pullback::ApproximationDomain::FRAMEBUFFER,
+                                    Pullback::ApproximationAggregation::MAXIMUM,
+                                    4.0f, "channel code"},
+      Pullback::ApproximationMetric{
+          Pullback::ApproximationDomain::COLOR_CHANNEL,
+          Pullback::ApproximationAggregation::MAXIMUM, 1.0f / 64.0f,
+          "coverage"}};
+  static float apply(const Pullback::ProjectionProvenance &provenance,
+                     const TestFrame &) {
+    return std::round(provenance.value_weight * 32.0f) / 32.0f;
+  }
+};
+
+/** @brief Exact counterpart of `QuantizedCoveragePolicy`. */
+struct ExactCoveragePolicy : Pullback::ApproximationDefaults {
+  static float apply(const Pullback::ProjectionProvenance &provenance,
+                     const TestFrame &) {
+    return provenance.value_weight;
+  }
+};
+
+/** @brief Two approximate policies share a stage under additive bounds. */
+inline void test_pullback_combined_approximation() {
+  using Pullback::ApproximationAggregation;
+  using Pullback::ApproximationDomain;
+  using Pullback::ApproximationOracleId;
+  using Approximate =
+      Pullback::Stage::Sample<QuantizedSourcePolicy, Pullback::Weight::None,
+                              QuantizedCoveragePolicy>::Bind<CountingBinding>;
+  using Exact =
+      Pullback::Stage::Sample<ExactSourcePolicy, Pullback::Weight::None,
+                              ExactCoveragePolicy>::Bind<CountingBinding>;
+  static_assert(Approximate::APPROXIMATE && !Exact::APPROXIMATE);
+  static_assert(Approximate::ORACLE == ApproximationOracleId::COMPOSITE);
+  static_assert(Approximate::ORACLES ==
+                std::array{QuantizedSourcePolicy::ORACLE,
+                           QuantizedCoveragePolicy::ORACLE});
+  static_assert(
+      Pullback::Detail::bound_approximation_wellformed<Approximate>());
+  using Single =
+      Pullback::Stage::Sample<QuantizedSourcePolicy>::Bind<CountingBinding>;
+  static_assert(Single::ORACLE == QuantizedSourcePolicy::ORACLE);
+  static_assert(Single::METRICS.size() ==
+                QuantizedSourcePolicy::METRICS.size());
+
+  const auto limit = [](ApproximationDomain domain) {
+    for (const auto &metric : Approximate::METRICS)
+      if (metric.domain == domain &&
+          metric.aggregation == ApproximationAggregation::MAXIMUM)
+        return metric.limit;
+    return -1.0f;
+  };
+  HS_EXPECT_EQ(Approximate::METRICS.size(), size_t{3});
+  HS_EXPECT_EQ(limit(ApproximationDomain::FRAMEBUFFER),
+               QuantizedSourcePolicy::METRICS[1].limit +
+                   QuantizedCoveragePolicy::METRICS[0].limit);
+  HS_EXPECT_EQ(limit(ApproximationDomain::SOURCE_FIELD),
+               QuantizedSourcePolicy::METRICS[0].limit);
+  HS_EXPECT_EQ(limit(ApproximationDomain::COLOR_CHANNEL),
+               QuantizedCoveragePolicy::METRICS[1].limit);
+
+  const TestFrame frame;
+  for (int step = 0; step <= 64; ++step) {
+    CountingInstrumentation::count = 0;
+    const float t = step / 64.0f;
+    const Pullback::PlaneSample plane{math::Complex(3.0f * t - 1.3f, 0.0f),
+                                      {0, 0, 0, 0.0f, t, 0, 0, 0, 1.0f},
+                                      math::X_AXIS,
+                                      0.0f};
+    const auto approximate =
+        Approximate::run(plane, frame, Approximate::prepare(frame));
+    const auto exact = Exact::run(plane, frame, Exact::prepare(frame));
+    HS_EXPECT_LE(fabsf(approximate.value - exact.value),
+                 limit(ApproximationDomain::SOURCE_FIELD));
+    HS_EXPECT_LE(fabsf(approximate.coverage - exact.coverage),
+                 limit(ApproximationDomain::COLOR_CHANNEL));
+  }
+}
+
 /** @brief Stage combinators preserve carrier fields and coverage. */
 inline void test_pullback_stage_combinators() {
   CountingInstrumentation::count = 0;
@@ -1864,6 +1973,7 @@ inline int run_pullback_tests() {
   HS_RUN(test_pullback_no_instrumentation);
   HS_RUN(test_pullback_counting_instrumentation);
   HS_RUN(test_pullback_prepared_stage_policies);
+  HS_RUN(test_pullback_combined_approximation);
   HS_RUN(test_pullback_affine_forms_match_general);
   HS_RUN(test_pullback_stage_combinators);
   HS_RUN(test_pullback_provider_contracts);
