@@ -524,6 +524,264 @@ inline void test_meshcarousel_face_phases_use_sweep_frame_and_slots() {
   check.template operator()<Segue::Breakdown>(transformed, base);
 }
 
+/** @brief TerminatorSweep whose successor starts at its fade-out, so two
+ * per-face sweeps coexist. */
+struct OverlappingSweep : Segue::TerminatorSweep {
+  static constexpr bool OVERLAPS = true; ///< Consecutive sprites coexist.
+  /**
+   * @brief Schedules the sweep and records its fade window.
+   * @param timeline Timeline receiving the sprite.
+   * @param draw_fn Draws the mesh at the envelope phase.
+   * @param duration Total frames the mesh is on screen.
+   * @param window Requested fade length in frames.
+   * @param paused Optional event-level pause gate.
+   * @return duration minus the clamped fade window.
+   */
+  int schedule(Timeline &timeline, SpriteFn draw_fn, int duration, int window,
+               const bool *paused = nullptr) {
+    const int fade = hs::clamp(window, 0, std::max(duration / 2, 0));
+    Segue::TerminatorSweep::schedule(timeline, std::move(draw_fn), duration,
+                                     window, paused);
+    return duration - fade;
+  }
+};
+
+/** @brief SpinFlip whose successor starts at its fade-out. */
+struct OverlappingSpin : Segue::SpinFlip {
+  static constexpr bool OVERLAPS = true; ///< Consecutive sprites coexist.
+  /**
+   * @brief Schedules the spin overlapping its successor by the fade window.
+   * @param timeline Timeline receiving the sprite.
+   * @param draw_fn Draws the mesh at the envelope phase.
+   * @param duration Total frames the mesh is on screen.
+   * @param window Requested fade length in frames.
+   * @param paused Optional event-level pause gate.
+   * @return duration minus the clamped fade window.
+   */
+  int schedule(Timeline &timeline, SpriteFn draw_fn, int duration, int window,
+               const bool *paused = nullptr) {
+    return Segue::schedule_overlapped(timeline, std::move(draw_fn), duration,
+                                      window, -1, paused);
+  }
+};
+
+static_assert(Segue::check_policy<OverlappingSweep>());
+static_assert(Segue::check_policy<OverlappingSpin>());
+static_assert(Segue::PER_TRANSITION_STATE<OverlappingSweep>);
+static_assert(Segue::PER_TRANSITION_STATE<OverlappingSpin>);
+static_assert(!Segue::PER_TRANSITION_STATE<Segue::TerminatorSweep>);
+
+/** @brief Compiles an octahedron into @p mesh with every face in class 0.
+ * @param mesh Output mesh, backed by persistent_arena. */
+inline void build_classified_octahedron(MeshState &mesh) {
+  static uint8_t polybuf[1 << 14];
+  Arena polyarena(polybuf, sizeof(polybuf));
+  PolyMesh poly;
+  build_solid<Solids::Octahedron>(poly, polyarena);
+  MeshOps::compile(poly, mesh, persistent_arena, scratch_arena_a);
+  mesh.topology.bind(persistent_arena, mesh.num_faces());
+  for (size_t face = 0; face < mesh.num_faces(); ++face)
+    mesh.topology.push_back(0);
+}
+
+/** @brief One sprite frame: its envelope phase and per-face phases. */
+struct FacePhaseFrame {
+  float phase = 0.0f;       ///< Sprite envelope phase.
+  std::vector<float> faces; ///< Per-face segue phases.
+};
+
+/**
+ * @brief Verifies two overlapping per-face segues each follow their own
+ * schedule and anchor, frame for frame equal to each run alone, and hold the
+ * phase-1 identity plateau.
+ */
+inline void test_meshcarousel_overlapping_per_face_segues_keep_own_state() {
+  hs_test::reset_globals();
+  MeshState mesh;
+  build_classified_octahedron(mesh);
+  ArenaVector<float> phases;
+  phases.bind(persistent_arena, mesh.num_faces());
+
+  OverlappingSweep cfg_a, cfg_b;
+  cfg_a.retarget(math::Vector(1.0f, 0.3f, 0.2f));
+  cfg_a.fade_seed = 0x1234u;
+  cfg_a.fade_frames_min = 2.0f;
+  cfg_a.fade_frames_max = 10.0f;
+  cfg_b.retarget(math::Vector(-0.2f, 0.1f, 1.0f));
+  cfg_b.fade_seed = 0xbeefu;
+  cfg_b.fade_frames_min = 1.0f;
+  cfg_b.fade_frames_max = 5.0f;
+  const int DUR_A = 40, WIN_A = 16, DUR_B = 30, WIN_B = 8;
+
+  using Carousel = MeshCarousel<OverlappingSweep>;
+  struct Recorder {
+    const Carousel *carousel;
+    int slot;
+    const MeshState *mesh;
+    ArenaVector<float> *phases;
+    std::vector<FacePhaseFrame> *frames;
+  };
+  auto record = [](const Recorder *r) {
+    return [r](Canvas &, float phase) {
+      r->carousel->fill_face_phases(r->slot, *r->mesh, *r->mesh, phase,
+                                    *r->phases);
+      r->frames->push_back(
+          {phase, std::vector<float>(r->phases->begin(), r->phases->end())});
+    };
+  };
+  auto run_alone = [&](const OverlappingSweep &cfg, int duration, int window) {
+    std::vector<FacePhaseFrame> frames;
+    Timeline tl;
+    Carousel carousel;
+    const Recorder recorder{&carousel, 0, &mesh, &phases, &frames};
+    carousel.segue() = cfg;
+    carousel.schedule_segue(tl, 0, record(&recorder), duration, window);
+    for (int i = 0; i < duration; ++i)
+      tl.step(fake_canvas());
+    return frames;
+  };
+  const std::vector<FacePhaseFrame> alone_a = run_alone(cfg_a, DUR_A, WIN_A);
+  const std::vector<FacePhaseFrame> alone_b = run_alone(cfg_b, DUR_B, WIN_B);
+
+  std::vector<FacePhaseFrame> got_a, got_b;
+  {
+    Timeline tl;
+    Carousel carousel;
+    const Recorder recorder_a{&carousel, 0, &mesh, &phases, &got_a};
+    const Recorder recorder_b{&carousel, 1, &mesh, &phases, &got_b};
+    carousel.segue() = cfg_a;
+    const int next =
+        carousel.schedule_segue(tl, 0, record(&recorder_a), DUR_A, WIN_A);
+    HS_EXPECT_EQ(next, DUR_A - WIN_A);
+    for (int i = 0; i < next; ++i)
+      tl.step(fake_canvas());
+    carousel.set_front(1);
+    carousel.segue() = cfg_b;
+    carousel.schedule_segue(tl, 1, record(&recorder_b), DUR_B, WIN_B);
+    for (int i = 0; i < DUR_B; ++i)
+      tl.step(fake_canvas());
+
+    std::vector<float> mid_a, mid_b;
+    carousel.fill_face_phases(0, mesh, mesh, 0.5f, phases);
+    mid_a.assign(phases.begin(), phases.end());
+    carousel.fill_face_phases(1, mesh, mesh, 0.5f, phases);
+    mid_b.assign(phases.begin(), phases.end());
+    HS_EXPECT_TRUE(mid_a != mid_b);
+  }
+
+  auto expect_same = [](const std::vector<FacePhaseFrame> &got,
+                        const std::vector<FacePhaseFrame> &want) {
+    HS_EXPECT_SIZE_OR_RETURN(got, want.size());
+    for (size_t i = 0; i < want.size(); ++i) {
+      HS_EXPECT_EQ(got[i].phase, want[i].phase);
+      HS_EXPECT_TRUE(got[i].faces == want[i].faces);
+    }
+  };
+  expect_same(got_a, alone_a);
+  expect_same(got_b, alone_b);
+
+  size_t overlap = 0;
+  for (size_t i = DUR_A - WIN_A; i < got_a.size(); ++i)
+    overlap += got_a[i].phase < 1.0f;
+  HS_EXPECT_GT(overlap, 0u);
+
+  for (const auto *frames : {&got_a, &got_b}) {
+    size_t plateau = 0;
+    for (const FacePhaseFrame &frame : *frames) {
+      if (frame.phase != 1.0f)
+        continue;
+      ++plateau;
+      for (float face : frame.faces)
+        HS_EXPECT_EQ(face, 1.0f);
+    }
+    HS_EXPECT_GT(plateau, 0u);
+  }
+  HS_EXPECT_EQ(cfg_a.opacity(1.0f), 1.0f);
+}
+
+/**
+ * @brief Verifies a retarget during a live transition leaves that transition
+ * continuous: its warp and face phases are unchanged at the retarget instant,
+ * and only the next scheduled transition takes the new anchor.
+ */
+inline void test_meshcarousel_retarget_mid_transition_is_continuous() {
+  hs_test::reset_globals();
+  const math::Vector probe = math::Vector(0.3f, 0.8f, -0.5f).normalized();
+  const math::Vector first_axis = math::X_AXIS, next_axis = math::Z_AXIS;
+  auto same = [](const std::vector<math::Vector> &a,
+                 const std::vector<math::Vector> &b) {
+    bool equal = a.size() == b.size();
+    for (size_t i = 0; equal && i < a.size(); ++i)
+      equal = a[i].x == b[i].x && a[i].y == b[i].y && a[i].z == b[i].z;
+    return equal;
+  };
+  {
+    Timeline tl;
+    MeshCarousel<OverlappingSpin> carousel;
+    carousel.segue().retarget(first_axis);
+    float drawn = -1.0f;
+    const int next = carousel.schedule_segue(
+        tl, 0, [&](Canvas &, float phase) { drawn = phase; }, 40, 16);
+    auto warps = [&](int slot) {
+      std::vector<math::Vector> out;
+      for (int i = 0; i <= 20; ++i)
+        out.push_back(
+            carousel.segue(slot).warp(probe, static_cast<float>(i) / 20.0f));
+      return out;
+    };
+
+    for (int i = 0; i < 5; ++i)
+      tl.step(fake_canvas());
+    HS_EXPECT_LT(drawn, 1.0f);
+    const std::vector<math::Vector> fading_in = warps(0);
+    carousel.segue().retarget(next_axis);
+    HS_EXPECT_TRUE(same(warps(0), fading_in));
+
+    for (int i = 5; i < next; ++i)
+      tl.step(fake_canvas());
+    const float last = drawn;
+    const math::Vector before = carousel.segue(0).warp(probe, last);
+    carousel.set_front(1);
+    carousel.schedule_segue(tl, 1, [](Canvas &, float) {}, 40, 16);
+    HS_EXPECT_TRUE(same(warps(0), fading_in));
+    HS_EXPECT_NEAR(math::dot(carousel.segue(0).axis, first_axis), 1.0f, 1e-6f);
+    HS_EXPECT_NEAR(math::dot(carousel.segue(1).axis, next_axis), 1.0f, 1e-6f);
+    HS_EXPECT_FALSE(same(warps(1), fading_in));
+
+    tl.step(fake_canvas());
+    HS_EXPECT_LT(drawn, last);
+    Segue::SpinFlip alone;
+    alone.retarget(first_axis);
+    HS_EXPECT_NEAR(
+        (carousel.segue(0).warp(probe, drawn) - before).length(),
+        (alone.warp(probe, drawn) - alone.warp(probe, last)).length(), 1e-6f);
+    for (const math::Vector &w : warps(1))
+      HS_EXPECT_NEAR(w.length(), 1.0f, 1e-4f);
+  }
+
+  MeshState mesh;
+  build_classified_octahedron(mesh);
+  ArenaVector<float> before, after;
+  before.bind(persistent_arena, mesh.num_faces());
+  after.bind(persistent_arena, mesh.num_faces());
+  Timeline tl;
+  MeshCarousel<OverlappingSweep> carousel;
+  carousel.segue().retarget(first_axis);
+  const int next =
+      carousel.schedule_segue(tl, 0, [](Canvas &, float) {}, 40, 16);
+  for (int i = 0; i < next; ++i)
+    tl.step(fake_canvas());
+  carousel.fill_face_phases(0, mesh, mesh, 0.5f, before);
+  carousel.set_front(1);
+  carousel.segue().retarget(next_axis);
+  carousel.segue().fade_frames_min = 1.0f;
+  carousel.schedule_segue(tl, 1, [](Canvas &, float) {}, 40, 4);
+  carousel.fill_face_phases(0, mesh, mesh, 0.5f, after);
+  HS_EXPECT_SIZE_OR_RETURN(after, before.size());
+  for (size_t face = 0; face < before.size(); ++face)
+    HS_EXPECT_EQ(after[face], before[face]);
+}
+
 /**
  * @brief Verifies TerminatorSweep orders faces along its axis: the axis pole
  * extinguishes first (offset 1), the antipode last (offset 0), and the

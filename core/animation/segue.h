@@ -188,18 +188,10 @@ struct Base {
    * @brief Whether consecutive sprites coexist, so the previous transition is
    * still drawing when the next one is scheduled.
    * @details A policy scheduling through schedule_overlapped() must set this
-   * true. One policy instance serves both coexisting sprites: a per-face
-   * policy may not overlap, a retarget() under overlap requires
-   * RETARGET_SAFE_UNDER_OVERLAP, and an overlapping schedule() must not write
-   * state its draw hooks read (unchecked).
+   * true. A stateful overlapping policy gets per-transition state (see
+   * PER_TRANSITION_STATE).
    */
   static constexpr bool OVERLAPS = false;
-  /**
-   * @brief Whether the per-transition state retarget() rolls survives being
-   * rewritten while an overlapping predecessor's sprite still reads it.
-   * @details Read only for an OVERLAPS policy that declares retarget().
-   */
-  static constexpr bool RETARGET_SAFE_UNDER_OVERLAP = false;
   /** @brief Default scheduling: one sequential sprite (see
    * schedule_sequential). @p paused is the optional event-level pause gate.
    * @param timeline Timeline receiving the sprite.
@@ -468,6 +460,17 @@ template <typename S>
 concept DeclaresUniformFaceEndpoints = detail::Mergeable<S> && !requires {
   detail::Merged<S, detail::UniformFaceEndpointsName>::UNIFORM_FACE_ENDPOINTS;
 };
+
+/**
+ * @brief Whether coexisting sprites of a policy each need their own copy of
+ * its state.
+ * @details True for a stateful OVERLAPS policy: schedule() and retarget() may
+ * rewrite state an overlapping predecessor's sprite still reads.
+ * `MeshCarousel` then keeps one copy per slot, taken when the slot's segue is
+ * scheduled.
+ */
+template <typename S>
+inline constexpr bool PER_TRANSITION_STATE = S::OVERLAPS && !std::is_empty_v<S>;
 
 /**
  * @brief Whether a policy shadows Base's fragment hooks (fill/grade).
@@ -874,9 +877,6 @@ struct GoldConvergence : Base {
  */
 struct Dissolve : Base {
   static constexpr bool OVERLAPS = true; ///< Consecutive sprites coexist.
-  /** @brief One mask_pair() call feeds both halves of a frame, so a
-   * mid-overlap seed rewrite keeps the split complementary. */
-  static constexpr bool RETARGET_SAFE_UNDER_OVERLAP = true;
   uint32_t seed =
       0x9e3779b9u; /**< Per-transition seed; rolled by retarget(). */
   /** @brief Re-rolls the ownership pattern for the next transition; the
@@ -931,19 +931,6 @@ template <typename... Ts> struct PolicyList {
   /** @brief Whether every listed policy keeps the expected hook signatures. */
   static constexpr bool CONFORMING =
       ((Schedulable<Ts> && HasPhaseHooks<Ts>) && ...);
-
-  /** @brief Whether every listed policy that is per-face also schedules
-   * sequentially. */
-  static constexpr bool SEQUENTIAL_PER_FACE =
-      ((!PerFace<Ts> || !Ts::OVERLAPS) && ...);
-
-  /** @brief Whether every listed policy that retargets per-transition state
-   * either schedules sequentially or declares the state safe to rewrite
-   * mid-overlap. */
-  static constexpr bool RETARGET_SURVIVES_OVERLAP =
-      ((!DeclaresRetarget<Ts> || !Ts::OVERLAPS ||
-        Ts::RETARGET_SAFE_UNDER_OVERLAP) &&
-       ...);
 
   /** @brief Whether every listed policy that declares LOCAL_SWEEP declares it
    * as a constant-usable bool. */
@@ -1006,18 +993,6 @@ template <typename S> consteval bool check_policy() {
   static_assert(
       PolicyList<S>::UNIFORM_FACE_ENDPOINTS_TYPED,
       "a segue's UNIFORM_FACE_ENDPOINTS must be static constexpr bool");
-  static_assert(PolicyList<S>::SEQUENTIAL_PER_FACE,
-                "a per-face segue must schedule sequentially: schedule() and "
-                "retarget() rewrite the single policy instance's "
-                "per-transition state, which an overlapping predecessor's "
-                "sprite is still reading");
-  static_assert(PolicyList<S>::RETARGET_SURVIVES_OVERLAP,
-                "an overlapping segue's retarget() rewrites the single policy "
-                "instance's per-transition state, which the outgoing sprite is "
-                "still reading: schedule sequentially, or set "
-                "RETARGET_SAFE_UNDER_OVERLAP once the rewrite is shown "
-                "harmless");
-
   return true;
 }
 

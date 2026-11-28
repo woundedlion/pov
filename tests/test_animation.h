@@ -163,6 +163,8 @@ inline int run_animation_tests() {
   HS_RUN(test_sweep_phase_front_ordering);
   HS_RUN(test_meshcarousel_face_phases_use_sweep_frame_and_slots);
   HS_RUN(test_meshcarousel_uniform_face_endpoints);
+  HS_RUN(test_meshcarousel_overlapping_per_face_segues_keep_own_state);
+  HS_RUN(test_meshcarousel_retarget_mid_transition_is_continuous);
   HS_RUN(test_terminator_sweep_orders_by_axis);
   HS_RUN(test_terminator_sweep_fades_faces_over_fixed_frames);
   HS_RUN(test_terminator_sweep_fade_sliders_apply_without_reschedule);

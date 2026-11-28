@@ -15,6 +15,25 @@
  * @brief Animation fragment: MeshCarousel, the double-buffered mesh slot pair.
  */
 
+namespace Segue::detail {
+
+/**
+ * @brief Per-slot copies of a segue policy, one per carousel slot.
+ * @tparam SegueT Segue policy.
+ * @details Empty unless Segue::PER_TRANSITION_STATE holds.
+ */
+template <typename SegueT, bool = PER_TRANSITION_STATE<SegueT>>
+struct LiveCopies {};
+
+/** @brief LiveCopies for a policy whose coexisting transitions each need their
+ * own state.
+ * @tparam SegueT Segue policy. */
+template <typename SegueT> struct LiveCopies<SegueT, true> {
+  SegueT live[2]; ///< The copy each slot's live transition reads.
+};
+
+} // namespace Segue::detail
+
 /**
  * @brief A double-buffered pair of persistent MeshState slots, the
  *        arena-compaction primitives effects need to swap between them, and a
@@ -22,9 +41,11 @@
  * @tparam SegueT Segue policy (see namespace Segue) behind schedule_segue().
  * @details Holds two MeshState slots in `persistent_arena`. Effects generate
  * into the back slot, flip the front index, and reclaim the old slot; the
- * segue owns transition scheduling.
+ * segue owns transition scheduling. Under Segue::PER_TRANSITION_STATE each slot
+ * also holds the policy copy its live transition reads.
  */
-template <typename SegueT = Segue::Crossfade> class MeshCarousel {
+template <typename SegueT = Segue::Crossfade>
+class MeshCarousel : Segue::detail::LiveCopies<SegueT> {
   static_assert(Segue::check_policy<SegueT>());
 
 public:
@@ -98,19 +119,44 @@ public:
                      int duration, int window, const bool *paused = nullptr) {
     HS_CHECK(slot == front,
              "MeshCarousel segue scheduled before incoming slot flip");
-    return segue_policy.schedule(timeline, std::move(draw_fn), duration, window,
-                                 paused);
+    if constexpr (!PER_TRANSITION) {
+      return segue_policy.schedule(timeline, std::move(draw_fn), duration,
+                                   window, paused);
+    } else {
+      SegueT &live = this->live[slot];
+      live = segue_policy;
+      return live.schedule(timeline, std::move(draw_fn), duration, window,
+                           paused);
+    }
   }
 
   /**
-   * @brief The carousel's segue policy instance (holds per-transition state
-   * such as a sweep axis or wave origin).
+   * @brief The policy the next scheduled transition adopts: retarget(),
+   * reorder() and parameter writes go here.
    * @return Mutable reference to the segue policy.
+   * @details Without Segue::PER_TRANSITION_STATE this is also the instance
+   * every live transition reads, so a write lands on the next frame; with it,
+   * live transitions keep the copy taken when they were scheduled.
    */
   SegueT &segue() { return segue_policy; }
-  /** @brief Const view of the segue policy instance.
+  /** @brief Const view of the policy the next scheduled transition adopts.
    *  @return Const reference to the segue policy. */
   const SegueT &segue() const { return segue_policy; }
+  /**
+   * @brief The policy a slot's live transition reads.
+   * @param slot Carousel slot (0 or 1) whose sprite draws.
+   * @return The slot's copy under Segue::PER_TRANSITION_STATE, otherwise
+   * segue().
+   */
+  __attribute__((always_inline)) const SegueT &segue(int slot) const {
+    if constexpr (!PER_TRANSITION) {
+      (void)slot;
+      return segue_policy;
+    } else {
+      HS_CHECK(slot == 0 || slot == 1, "MeshCarousel slot index out of range");
+      return this->live[slot];
+    }
+  }
 
   /**
    * @brief Frees the back slot and compacts, preserving only the front slot.
@@ -149,7 +195,8 @@ public:
   }
 
   /**
-   * @brief Evaluates per-face segue phases into a bound output buffer.
+   * @brief Evaluates the front slot's per-face segue phases into a bound
+   * output buffer.
    * @param base Untransformed mesh; supplies the sweep faces under a
    * `LOCAL_SWEEP` policy.
    * @param transformed Displayed mesh; supplies face classes, and the sweep
@@ -161,6 +208,25 @@ public:
   __attribute__((always_inline)) void
   fill_face_phases(const MeshState &base, const MeshState &transformed,
                    float phase, ArenaVector<float> &out) const {
+    fill_face_phases(front, base, transformed, phase, out);
+  }
+
+  /**
+   * @brief Evaluates a slot's per-face segue phases into a bound output
+   * buffer.
+   * @param slot Carousel slot whose transition is evaluated.
+   * @param base Untransformed mesh; supplies the sweep faces under a
+   * `LOCAL_SWEEP` policy.
+   * @param transformed Displayed mesh; supplies face classes, and the sweep
+   * faces otherwise.
+   * @param phase Segue progress passed to the policy.
+   * @param out Per-face phase output, indexed by face.
+   * @pre `transformed` is classified with at least as many faces as the sweep.
+   */
+  __attribute__((always_inline)) void
+  fill_face_phases(int slot, const MeshState &base,
+                   const MeshState &transformed, float phase,
+                   ArenaVector<float> &out) const {
     constexpr bool LOCAL_SWEEP = requires { requires SegueT::LOCAL_SWEEP; };
     const MeshState &sweep = LOCAL_SWEEP ? base : transformed;
     const uint16_t *classes = transformed.get_topology_data();
@@ -183,16 +249,18 @@ public:
       const math::Vector center = MeshOps::face_vertex_sum(
           sweep.vertices.data(), indices, offsets[face], counts[face]);
       const int cls = MeshPaletteBank::slot_of(classes[face]);
-      const float offset = segue_policy.face_offset(
+      const float offset = segue(slot).face_offset(
           math::normalized_or(center, math::UP), static_cast<int>(face), cls);
-      const float fade = segue_policy.face_fade_frac(static_cast<int>(face));
-      out.push_back(segue_policy.face_phase(phase, offset, fade));
+      const float fade = segue(slot).face_fade_frac(static_cast<int>(face));
+      out.push_back(segue(slot).face_phase(phase, offset, fade));
     }
   }
 
 private:
   MeshState slots[2]; /**< Front/back double-buffered mesh slots. */
   int front = 0;      /**< Index (0 or 1) of the visible front slot. */
-  /** Segue policy instance; per-transition state lives here. */
+  /** Whether each slot holds its own policy copy. */
+  static constexpr bool PER_TRANSITION = Segue::PER_TRANSITION_STATE<SegueT>;
+  /** The policy the next scheduled transition adopts. */
   SegueT segue_policy;
 };

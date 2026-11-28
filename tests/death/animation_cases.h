@@ -739,6 +739,14 @@ inline void case_mesh_carousel_unflipped_slot() {
   carousel.schedule_segue(tl, 1, [](Canvas &, float) {}, 4, 1);
 }
 
+/** @brief Death case: a per-transition policy copy is read for a slot outside
+ * the carousel's two. */
+inline void case_mesh_carousel_live_segue_slot_out_of_range() {
+  static_assert(Segue::PER_TRANSITION_STATE<Segue::Crossfade>);
+  MeshCarousel<Segue::Crossfade> carousel;
+  (void)carousel.segue(opaque(2)).opacity(0.5f);
+}
+
 /** @brief Death case: fill_face_phases on an unclassified mesh must trap. */
 inline void case_mesh_carousel_unclassified_face_phases() {
   static uint8_t buf[1 << 14];

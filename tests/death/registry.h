@@ -169,6 +169,10 @@ inline const Case *all_cases(int &n) {
                case_mesh_carousel_unflipped_slot, "core/animation/carousel.h",
                "(slot == front) MeshCarousel segue scheduled before incoming slot "
                "flip"},
+              {"mesh_carousel_live_segue_slot_out_of_range",
+               case_mesh_carousel_live_segue_slot_out_of_range,
+               "core/animation/carousel.h",
+               "(slot == 0 || slot == 1) MeshCarousel slot index out of range"},
               {"mesh_carousel_unclassified_face_phases",
                case_mesh_carousel_unclassified_face_phases,
                "core/animation/carousel.h",
