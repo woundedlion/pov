@@ -74,21 +74,22 @@ template <int W, typename SpecT> struct ComposedTraits {
   static_assert(!PHASE_NOISE_CACHE ||
                     std::is_base_of_v<Lens::DodecahedralKaleidoscope,
                                       typename Metadata::LensPolicy>,
-                "phase noise cache requires a dodecahedral chamber");
+                "phase noise cache requires the last lens to fold into the "
+                "dodecahedral chamber");
   /// Whether the dodecahedral reflection matrices are copied into RAM.
   static constexpr bool CACHE_DODECAHEDRAL_MATRICES =
       SpecT::DODECAHEDRAL_CACHE.matrices;
   /// Whether the dodecahedral cube classifiers are copied into RAM.
   static constexpr bool CACHE_DODECAHEDRAL_FACES =
       SpecT::DODECAHEDRAL_CACHE.faces;
-  static_assert(!CACHE_DODECAHEDRAL_MATRICES ||
-                    std::is_base_of_v<Lens::DodecahedralTableKaleidoscope,
-                                      typename Metadata::LensPolicy>,
-                "cached dodecahedral matrices require a dodecahedral lens");
-  static_assert(!CACHE_DODECAHEDRAL_FACES ||
-                    std::is_base_of_v<Lens::DodecahedralTableKaleidoscope,
-                                      typename Metadata::LensPolicy>,
-                "cached cube classifiers require a dodecahedral lens");
+  static_assert(
+      !CACHE_DODECAHEDRAL_MATRICES ||
+          Metadata::template ANY_LENS<ComposedDetail::IsDodecahedralTableLens>,
+      "cached dodecahedral matrices require a dodecahedral lens");
+  static_assert(
+      !CACHE_DODECAHEDRAL_FACES ||
+          Metadata::template ANY_LENS<ComposedDetail::IsDodecahedralTableLens>,
+      "cached cube classifiers require a dodecahedral lens");
   static_assert(!TEMPORAL_SAMPLING || (W >= 2 && W % 2 == 0),
                 "Column-time sampling requires an even two-arm canvas width");
   /// Parameter family of the effect's sample stage.

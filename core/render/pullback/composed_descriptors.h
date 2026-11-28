@@ -104,6 +104,11 @@ template <typename T> struct IsCoverageStage : std::false_type {};
 template <typename P>
 struct IsCoverageStage<Stage::ApplyCoverage<P>> : std::true_type {};
 
+/** @brief Whether a lens policy folds through the dodecahedral group table.
+ * @tparam T Policy type. */
+template <typename T>
+struct IsDodecahedralTableLens
+    : std::is_base_of<Lens::DodecahedralTableKaleidoscope, T> {};
 /** @brief Whether @p T is a `Lens::MobiusGenerator` policy. @tparam T Policy type. */
 template <typename T> struct IsMobiusLens : std::false_type {};
 template <typename P>
@@ -126,6 +131,41 @@ consteval size_t stage_index() {
     return Index;
   else
     return stage_index<Pipeline, Predicate, Index + 1>();
+}
+
+/**
+ * @brief Index of the last stage of @p Pipeline matching @p Predicate.
+ * @tparam Pipeline Stage pipeline.
+ * @tparam Predicate Stage trait with a boolean `value`.
+ * @return The stage index, or `Pipeline::STAGE_COUNT` when none matches.
+ */
+template <typename Pipeline, template <typename> class Predicate>
+consteval size_t last_stage_index() {
+  size_t last = Pipeline::STAGE_COUNT;
+  [&]<size_t... I>(std::index_sequence<I...>) {
+    ((last =
+          Predicate<typename Pipeline::template StageAt<I>>::value ? I : last),
+     ...);
+  }(std::make_index_sequence<Pipeline::STAGE_COUNT>{});
+  return last;
+}
+
+/**
+ * @brief Calls @p visit with the policy of every lens stage, in order.
+ * @tparam Pipeline Stage pipeline.
+ * @param visit Callable taking `std::type_identity<Policy>`.
+ */
+template <typename Pipeline, typename Visit>
+constexpr void for_each_lens_policy(Visit &&visit) {
+  [&]<size_t... I>(std::index_sequence<I...>) {
+    (
+        [&] {
+          using Leaf = typename Pipeline::template StageAt<I>;
+          if constexpr (IsLensStage<Leaf>::value)
+            visit(std::type_identity<typename Leaf::LensPolicy>{});
+        }(),
+        ...);
+  }(std::make_index_sequence<Pipeline::STAGE_COUNT>{});
 }
 
 /**
@@ -373,8 +413,6 @@ template <typename Pipeline> struct PipelineMetadata {
   /// Whether a lens, warp or surface tracks path length.
   static constexpr bool PATH_TRACKED =
       Pipeline::template ANY_STAGE<StagePathTracked>;
-  using LensStage = typename Pipeline::template StageMatching<
-      IsLensStage>; ///< First lens stage, or void.
   using ProjectStage = typename Pipeline::template StageMatching<
       IsProjectStage>; ///< Projection stage, or void.
   using SampleStage = typename Pipeline::template StageMatching<
@@ -436,21 +474,39 @@ template <typename Pipeline> struct PipelineMetadata {
     else
       return FieldCoverageKindOf<typename CoverageStage::CoveragePolicy>::VALUE;
   }();
-  /// Non-Mobius lens policy, or void.
+  /// Policy of the last lens stage, or void.
   using LensPolicy = typename decltype([] {
-    if constexpr (std::is_void_v<LensStage>)
-      return std::type_identity<void>{};
-    else if constexpr (IsMobiusLens<typename LensStage::LensPolicy>::value)
+    constexpr size_t LAST = last_stage_index<Pipeline, IsLensStage>();
+    if constexpr (LAST == Pipeline::STAGE_COUNT)
       return std::type_identity<void>{};
     else
-      return std::type_identity<typename LensStage::LensPolicy>{};
+      return std::type_identity<
+          typename Pipeline::template StageAt<LAST>::LensPolicy>{};
   }())::type;
-  /// Whether displayed columns are followed by black.
+  /** @brief Whether any lens stage's policy satisfies a trait.
+   * @tparam Predicate Lens policy trait. */
+  template <template <typename> class Predicate>
+  static constexpr bool ANY_LENS = [] {
+    bool any = false;
+    for_each_lens_policy<Pipeline>(
+        [&]<typename P>(std::type_identity<P>) { any |= Predicate<P>::value; });
+    return any;
+  }();
+  /// Whether displayed columns are followed by black: when any non-Mobius
+  /// lens asks for it (undeclared means yes), or when there is none.
   static constexpr bool STROBE_COLUMNS = [] {
-    if constexpr (requires { LensPolicy::STROBE_COLUMNS; })
-      return LensPolicy::STROBE_COLUMNS;
-    else
-      return true;
+    bool declared = false;
+    bool strobe = false;
+    for_each_lens_policy<Pipeline>([&]<typename P>(std::type_identity<P>) {
+      if constexpr (!IsMobiusLens<P>::value) {
+        declared = true;
+        if constexpr (requires { P::STROBE_COLUMNS; })
+          strobe |= P::STROBE_COLUMNS;
+        else
+          strobe = true;
+      }
+    });
+    return !declared || strobe;
   }();
   /// Surface position relative to the lens; BEFORE_LENS when either is absent.
   static constexpr auto SURFACE_PLACEMENT = [] {
