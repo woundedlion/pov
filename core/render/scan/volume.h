@@ -456,23 +456,6 @@ struct Volume {
   }
 
   /**
-   * @brief Volume::draw from per-column placements.
-   * @tparam W Canvas width in pixels.
-   * @tparam H Canvas height in pixels.
-   * @tparam Shape Volume shape.
-   * @tparam ShaderFn FragmentShaderRef, or TimedShaderRef, which also
-   *         receives the hit's column sweep fraction.
-   * @param pipeline Plotting pipeline that leaves world positions unmoved.
-   * @param canvas Destination canvas.
-   * @param bounds_center Bounding sphere centre at the current endpoint.
-   * @param bounds_radius Bounding sphere radius.
-   * @param shape Volume shape at the current endpoint.
-   * @param frag_fn Fragment shader invoked once per hit.
-   * @param max_steps Maximum sphere-tracing steps per ray.
-   * @param aa_width Anti-aliasing band half-width.
-   * @param columns Per-column placement.
-   */
-  /**
    * @brief Volume::draw with per-column placements through a pipeline whose
    *        leading world stages move points (draw_pulled()).
    * @tparam W,H Canvas dimensions.
@@ -640,6 +623,23 @@ struct Volume {
         });
   }
 
+  /**
+   * @brief Volume::draw from per-column placements.
+   * @tparam W Canvas width in pixels.
+   * @tparam H Canvas height in pixels.
+   * @tparam Shape Volume shape.
+   * @tparam ShaderFn FragmentShaderRef, or TimedShaderRef, which also
+   *         receives the hit's column sweep fraction.
+   * @param pipeline Plotting pipeline that leaves world positions unmoved.
+   * @param canvas Destination canvas.
+   * @param bounds_center Bounding sphere centre at the current endpoint.
+   * @param bounds_radius Bounding sphere radius.
+   * @param shape Volume shape at the current endpoint.
+   * @param frag_fn Fragment shader invoked once per hit.
+   * @param max_steps Maximum sphere-tracing steps per ray.
+   * @param aa_width Anti-aliasing band half-width.
+   * @param columns Per-column placement.
+   */
   template <int W, int H, typename Shape, typename ShaderFn>
   HS_NOINLINE_NOCLONE static void
   draw_columns(ScanRef pipeline, Canvas &canvas,

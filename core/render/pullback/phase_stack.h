@@ -9,6 +9,7 @@
 
 #include "core/render/pullback/modulation_stack.h"
 #include "core/render/pullback/palette_cache.h"
+#include "core/render/spacetime/field.h"
 #include <tuple>
 
 namespace Pullback::Color {

@@ -8,7 +8,7 @@
  * and through rigid world stages.
  */
 
-#include "tests/plot_scan/fixture.h"
+#include "tests/plot_scan/sampling_fixture.h"
 
 namespace hs_test {
 namespace plot_scan_tests {

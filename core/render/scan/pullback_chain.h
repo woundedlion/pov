@@ -148,7 +148,8 @@ template <typename P> consteval int prefix_length() {
 
 /** @brief Whether every stage of a prefix is of a kind a scan handles.
  * @tparam P Pipeline type.
- * @tparam I Stage indices. */
+ * @tparam I Stage indices.
+ * @return True when no stage is unsupported. */
 template <typename P, int... I>
 consteval bool prefix_supported(std::integer_sequence<int, I...>) {
   return ((STAGE_KIND<typename StageAt<P, I>::type> != STAGE_UNSUPPORTED) &&
@@ -158,7 +159,8 @@ consteval bool prefix_supported(std::integer_sequence<int, I...>) {
 /** @brief Whether a prefix holds a stage of a kind.
  * @tparam P Pipeline type.
  * @tparam KIND Stage kind.
- * @tparam I Stage indices. */
+ * @tparam I Stage indices.
+ * @return True when some stage has kind KIND. */
 template <typename P, int KIND, int... I>
 consteval bool prefix_has(std::integer_sequence<int, I...>) {
   return ((STAGE_KIND<typename StageAt<P, I>::type> == KIND) || ...);
@@ -166,7 +168,8 @@ consteval bool prefix_has(std::integer_sequence<int, I...>) {
 
 /** @brief Whether a prefix holds a stage selecting copies by position.
  * @tparam P Pipeline type.
- * @tparam I Stage indices. */
+ * @tparam I Stage indices.
+ * @return True when some stage has pose_admits(). */
 template <typename P, int... I>
 consteval bool prefix_admits(std::integer_sequence<int, I...>) {
   return (requires(const typename StageAt<P, I>::type &stage,
