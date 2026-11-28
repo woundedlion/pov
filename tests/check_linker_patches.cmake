@@ -129,8 +129,8 @@ else()
   set(_startup_raster_last "*(.text._ZZN4Plot14ParticleSystem12sample_trailILi3ELb1E*ZN12MindSplatterILi288ELi144EE19draw_particles_with*)")
   set(_startup_raster_count 3)
   set(_column_first "*(.text.hot*)")
-  set(_column_last "*(.text._ZNK3SDF12PreparedFace8distanceILb1EEEvRKN4math6VectorERNS_14DistanceResultEf)")
-  set(_column_count 11)
+  set(_column_last "*(.text.late*)")
+  set(_column_count 12)
   foreach(_range IN ITEMS startup_ctors startup_raster column)
     string(REPLACE "_" " " _label "${_range}")
     string(FIND "${_script}" "hs_hot_layout_${_range}_start = .;" _start)
@@ -165,15 +165,14 @@ else()
       "the hot-code layout INCLUDE must sit in .text.code before the library, cold and hot routes")
   endif()
 
-  # Warm and late code follow the hot layout, ahead of the library routes and
-  # the column range whose sections the warm layout relocates.
+  # Warm code follows the hot layout, ahead of the library routes and the
+  # column range whose sections the warm layout relocates.
   string(FIND "${_script}" "INCLUDE phantasm_warm_layout.ld" _warm_include)
-  string(FIND "${_script}" "*(.text.late*)" _late_at)
   string(FIND "${_script}" "hs_hot_layout_column_start = .;" _column_start)
-  if(NOT _layout_end LESS _warm_include OR NOT _warm_include LESS _late_at
-      OR NOT _late_at LESS _libm_at OR NOT _late_at LESS _column_start)
+  if(NOT _layout_end LESS _warm_include OR NOT _warm_include LESS _libm_at
+      OR NOT _warm_include LESS _column_start)
     list(APPEND _missing
-      "the warm-code layout INCLUDE and *(.text.late*) must follow the hot-code layout, before the library and column routes")
+      "the warm-code layout INCLUDE must follow the hot-code layout, before the library and column routes")
   endif()
 
   # Const rodata leaves DTCM.

@@ -72,9 +72,8 @@
 /** @def HS_SIZE_FLASH_MEMBER
  * @brief Size-optimized non-inlined setup code in cached flash. */
 /** @def HS_LATE_FLASH_MEMBER
- *  @brief Non-inlined flash code with its callees inlined, placed by
- *         tools/phantasm.ld after the other column-rate code and before
- *         every per-frame and cold section. */
+ *  @brief Non-inlined flash code with its callees inlined, placed with the
+ *         warm column-rate code by tools/hot_layout.py. */
 /** @def HS_HOT_ITCM_MEMBER
  *  @brief Non-inlined selectively optimized hot function resident in ITCM. */
 /** @def HS_ITCM_MEMBER

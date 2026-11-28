@@ -1237,8 +1237,9 @@ writes the linker-script fragments `phantasm.ld` INCLUDEs. The hot fragment
 orders that code so each effect's first 20 KiB of it maps at most two lines to
 any set of the 2-way, 32 KiB instruction cache, filling gaps with cold code and
 padding so filler sizes never move it. The warm fragment follows with the
-column-rate code outside every hot set, ahead of all per-frame and cold code, so
-a size change in a `draw_frame` or setup function moves neither fragment. The
+column-rate code outside every hot set, planned into the cache sets each
+effect's hot code leaves free and ahead of all per-frame and cold code, so a
+size change in a `draw_frame` or setup function moves neither fragment. The
 final link uses the fragments, and the hot-layout gate fails the build when an
 effect exceeds two lines in a set, naming the effect and functions. The
 fragments live in the build directory and are never committed; a new effect

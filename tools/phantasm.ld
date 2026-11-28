@@ -54,10 +54,9 @@ SECTIONS
 		hs_hot_layout_start = .;
 		INCLUDE phantasm_hot_layout.ld
 		hs_hot_layout_end = .;
-		/* Column-rate code outside every hot set, then HS_LATE_FLASH_MEMBER
-		 * code, ahead of all per-frame and cold code. */
+		/* Column-rate code outside every hot set, ahead of all per-frame and
+		 * cold code. */
 		INCLUDE phantasm_warm_layout.ld
-		*(.text.late*)
 		/* Libraries and factories use flash. */
 		*libm.a:*(.text .text.*)
 		*libc_nano.a:*(.text .text.*)
@@ -86,6 +85,8 @@ SECTIONS
 		*(.text.*StretchedShape*)
 		*(.text.*MobiusPullback*)
 		*(.text._ZNK3SDF12PreparedFace8distanceILb1EEEvRKN4math6VectorERNS_14DistanceResultEf)
+		/* HS_LATE_FLASH_MEMBER code. */
+		*(.text.late*)
 		hs_hot_layout_column_end = .;
 		/* Sections without source-level cold annotations: generated ctors
 		 * (Animation graph nodes, PolyMesh). */

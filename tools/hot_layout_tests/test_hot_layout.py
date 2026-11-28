@@ -331,6 +331,43 @@ class WarmCode(unittest.TestCase):
         with self.assertRaisesRegex(hl.LayoutError, "incomplete column range"):
             hl.column_range({end: 0x60010000})
 
+    def test_warm_sets_rank_hot_set_callees_and_seeds_first_hot_sections_leading(self):
+        program = _program([
+            (self.FRAME, 0x60010000, 0x40, ".text.unlikely." + self.FRAME, PHANTASM),
+            (self.LAMBDA, 0x60020000, 0x40, ".text.unlikely." + self.LAMBDA, PHANTASM),
+            ("_ZN6Shared6kernelEv", 0x60030000, 0x40, ".text.hot._ZN6Shared6kernelEv", PHANTASM),
+            ("_ZN6Shared4rootEv", 0x60040000, 0x40, ".text.unlikely._ZN6Shared4rootEv", PHANTASM),
+            ("_ZN6Shared5routeEv", 0x60050000, 0x40, ".text._ZN6Shared5routeEv", PHANTASM),
+            ("_ZN6Shared4deepEv", 0x60050040, 0x40, ".text.unlikely._ZN6Shared4deepEv", PHANTASM),
+            ("_ZN6Shared4leafEv", 0x60050080, 0x40, ".text.hot._ZN6Shared4leafEv", PHANTASM),
+        ], [
+            (0x60010004, 0x60030000),   # draw_frame -> hot kernel
+            (0x60010008, 0x60020000),   # draw_frame -> lambda
+            (0x60020004, 0x60040000),   # lambda -> root-only warm code
+            (0x60030004, 0x60050000),   # hot kernel -> routed warm code
+            (0x60050004, 0x60050040),   # routed -> cold warm code
+            (0x60050008, 0x60050080),   # routed -> hot-section warm code
+        ])
+        hot_sets = program.hot_sets(["Alpha"])
+        warm = program.warm(hot_sets, (0x60050000, 0x600500c0))
+        ranked = program.warm_sets(["Alpha"], warm, hot_sets)["Alpha"].gated
+        self.assertEqual([key[1] for key in ranked], [
+            ".text.hot._ZN6Shared4leafEv", ".text.unlikely." + self.LAMBDA,
+            ".text._ZN6Shared5routeEv", ".text.unlikely._ZN6Shared4deepEv",
+            ".text.unlikely._ZN6Shared4rootEv"])
+
+    def test_warm_code_takes_the_sets_hot_code_leaves_free(self):
+        program, keys, hot_sets, alignments = PlannerFallbacks().synthetic_program([32, 32])
+        hot = hl._Planner(program, {}, alignments, 0x60008000, {})
+        hot.lines = {"0": [hl.MAX_LINES_PER_SET] * hl.CACHE_SETS}
+        hot.last = {"0": -1}
+        hot.lines["0"][5] = 1
+        hot.filler = []
+        warm_sets = {"0": hl.EffectHotSet("0", [(0, keys[0])], [keys[0]], [], {keys[0]: 0})}
+        with mock.patch.object(hl, "_plan_hot", return_value=hot):
+            _, order = hl.plan_layout(program, {}, keys, warm_sets, alignments, 0x60008000)
+        self.assertEqual(order, [5 * hl.CACHE_LINE_BYTES, keys[0], keys[1]])
+
     def test_write_plan_writes_the_warm_fragment_beside_the_hot_one(self):
         program = self._program()
         alignments = {s.key: 4 for s in program.sections}

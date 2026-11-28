@@ -27,9 +27,10 @@ set takes them in rank order, skipping any that would exceed `GATED_BYTES`.
 Warm code is the cold and hot flash code outside every hot set that functions
 defined in or instantiated over a `draw_frame` body, or the `Scan::Shader`
 column walkers, reach through the traversed kinds, plus the sections the
-linker's column range routes. Hot and warm addresses depend only on the sizes
-of hot and warm code, so a size change in a `draw_frame` override or in other
-linker-ordered code moves neither.
+linker's column range routes. It is planned after the hot code into the cache
+sets each effect's gated hot code leaves free. Hot and warm addresses depend
+only on the sizes of hot and warm code, so a size change in a `draw_frame`
+override or in other linker-ordered code moves neither.
 
 Run:  python tools/hot_layout.py check --elf firmware.elf --map firmware.map
 """
@@ -495,8 +496,11 @@ class Program:
                 if self.kind[f.address] in ROOTED
                 and self.identifiers[f.address] & names]
 
-    def depths(self, roots: list[int]) -> dict[int, int]:
-        """Call depth of every function reachable from `roots`; veneers are free."""
+    def depths(self, roots: list[int], also: frozenset[int] = frozenset()) -> dict[int, int]:
+        """Call depth of every function reachable from `roots`; veneers are free.
+
+        The walk enters the traversed kinds and the functions in `also`.
+        """
         depth: dict[int, int] = {}
         queue = [(0, root) for root in roots]
         heapq.heapify(queue)
@@ -506,17 +510,18 @@ class Program:
                 continue
             depth[function] = level
             for callee in self.edges.get(function, ()):
-                if callee not in depth and self.kind[callee] in TRAVERSED:
+                if callee not in depth and (self.kind[callee] in TRAVERSED or callee in also):
                     step = 0 if self.kind[callee] == VENEER else 1
                     heapq.heappush(queue, (level + step, callee))
         return depth
 
-    def call_order(self, roots: list[int]) -> dict[int, int]:
+    def call_order(self, roots: list[int], also: frozenset[int] = frozenset()) -> dict[int, int]:
         """Depth-first preorder from `roots`, callees in call-site order.
 
-        Roots that no reached function calls go first, by name.
+        Roots that no reached function calls go first, by name. The walk enters
+        what `depths` enters.
         """
-        reached = set(self.depths(roots))
+        reached = set(self.depths(roots, also))
         called = {callee for caller in reached for callee in self.edges.get(caller, ())}
         index: dict[int, int] = {}
         for root in sorted(roots, key=lambda r: (r in called, self.by_address[r].name)):
@@ -528,7 +533,7 @@ class Program:
                 callee = next(stack[-1], None)
                 if callee is None:
                     stack.pop()
-                elif callee not in index and self.kind[callee] in TRAVERSED:
+                elif callee not in index and (self.kind[callee] in TRAVERSED or callee in also):
                     index[callee] = len(index)
                     stack.append(iter(self.calls.get(callee, ())))
         return index
@@ -588,6 +593,63 @@ class Program:
             keys.update(s.key for s in self.sections if s.output == FLASH_OUTPUT
                         and low <= s.address < high and s.origin.path != "linker stubs")
         return sorted(keys - members, key=lambda key: self.by_key[key].address)
+
+    def warm_sets(self, effects: list[str], warm: list[tuple[Origin, str]],
+                  hot_sets: dict[str, EffectHotSet]) -> dict[str, EffectHotSet]:
+        """Each effect's `warm` sections, all gated, its hot set's callees first.
+
+        Walks from the effect's roots and the driver, and from its hot-set
+        members, also enter warm code of any kind. Sections the member walk
+        reaches and `WARM_SEED` sections rank ahead of the rest, `.text.hot`
+        sections first within each group, then by depth from the members or
+        else the roots; call order breaks ties.
+        """
+        keys = set(warm)
+        also = frozenset(f.address for f in self.functions
+                         if self.section_of[f.address] is not None
+                         and self.section_of[f.address].key in keys)
+        seeded = {self.section_of[f.address].key for f in self.functions
+                  if f.address in also and WARM_SEED.search(f.name)}
+        driver = self.roots(DRIVER_CLASSES)
+        sets = {}
+        for effect in effects:
+            roots = self.roots((effect, effect + "Spec"))
+            if not roots:
+                continue
+            hot = hot_sets.get(effect, EffectHotSet(effect))
+            members = {key for _, key in hot.ranked}
+            sources = [f.address for f in self.functions
+                       if self.section_of[f.address] is not None
+                       and self.section_of[f.address].key in members]
+            from_hot = self._section_depths(self.depths(sources, also), keys)
+            from_roots = self._section_depths(self.depths(roots + driver, also), keys)
+            visit = self.call_order(roots + driver, also)
+            first: dict[tuple[Origin, str], int] = {}
+            for function, index in visit.items():
+                section = self.section_of[function]
+                if section is not None and section.key in from_roots:
+                    first[section.key] = min(index, first.get(section.key, index))
+            ranked = sorted(from_roots, key=lambda key: (
+                key not in from_hot and key not in seeded, not key[1].startswith(".text.hot"),
+                from_hot.get(key, from_roots[key]), first.get(key, len(visit)), key[1], key[0]))
+            if not ranked:
+                continue
+            result = EffectHotSet(effect)
+            result.ranked = [(from_roots[key], key) for key in ranked]
+            result.gated = ranked
+            result.order = {key: index for index, key in enumerate(ranked)}
+            sets[effect] = result
+        return sets
+
+    def _section_depths(self, depth: dict[int, int],
+                        keys: set[tuple[Origin, str]]) -> dict[tuple[Origin, str], int]:
+        """Least depth per section of `keys` among the functions in `depth`."""
+        found: dict[tuple[Origin, str], int] = {}
+        for function, level in depth.items():
+            section = self.section_of[function]
+            if section is not None and section.key in keys:
+                found[section.key] = min(level, found.get(section.key, level))
+        return found
 
     def hot_sets(self, effects: list[str]) -> dict[str, EffectHotSet]:
         """Hot sets of every effect in `effects` with roots in the image."""
@@ -904,25 +966,53 @@ def plan(program: Program, hot_sets: dict[str, EffectHotSet],
     fits is filled with another unit that fits, sharers first, else with hot or
     cold flash sections outside every hot set, `reserved` and `FRAME_ENTRY`,
     largest first, and padding to that address, so filler sizes never move a
-    hot set. A unit with
-    no fitting address splits in two; a single section with none is placed
-    where it is.
+    hot set. A unit with no fitting address splits in two; a single section
+    with none is placed where it is.
     While lines exceed the bound, the plan repeats with the units holding them
     moved ahead, up to `PLAN_ROUNDS` times; the plan with fewest such lines wins.
     """
+    return _plan_hot(program, hot_sets, alignments, start, reserved).order
+
+
+def _plan_hot(program: Program, hot_sets: dict[str, EffectHotSet],
+              alignments: dict[tuple[Origin, str], int], start: int,
+              reserved: frozenset[tuple[Origin, str]]) -> _Planner:
     promoted: dict[tuple[Origin, str], int] = {}
-    best: tuple[int, list[tuple[Origin, str] | int]] | None = None
+    best: tuple[int, _Planner] | None = None
     for _ in range(PLAN_ROUNDS):
         planner = _Planner(program, hot_sets, alignments, start, promoted, reserved)
-        order = planner.run()
+        planner.run()
         over, units = planner.violations()
         if best is None or over < best[0]:
-            best = (over, order)
+            best = (over, planner)
         if not over:
             break
         for unit in units:
             promoted[unit] = promoted.get(unit, 0) + 1
     return best[1]
+
+
+def plan_layout(program: Program, hot_sets: dict[str, EffectHotSet],
+                warm: list[tuple[Origin, str]], warm_sets: dict[str, EffectHotSet],
+                alignments: dict[tuple[Origin, str], int], start: int
+                ) -> tuple[list[tuple[Origin, str] | int], list[tuple[Origin, str] | int]]:
+    """Hot order from `start` as `plan` makes it with `warm` reserved, then the warm order.
+
+    The warm order plans `warm_sets` the same way from the end of the hot code,
+    against each effect's hot lines and with the remaining filler, so warm code
+    takes the cache sets its effects' gated hot code leaves free. Warm sections
+    no effect reaches follow in link order.
+    """
+    hot = _plan_hot(program, hot_sets, alignments, start, frozenset(warm))
+    planner = _Planner(program, warm_sets, alignments, hot.address, {})
+    planner.filler = list(hot.filler)
+    for effect in planner.lines.keys() & hot.lines.keys():
+        planner.lines[effect] = list(hot.lines[effect])
+        planner.last[effect] = hot.last[effect]
+    order = planner.run()
+    placed = set(planner.placed)
+    order.extend(key for key in warm if key not in placed)
+    return hot.order, order
 
 
 def render_fragment(program: Program, order: list[tuple[Origin, str] | int], end: int,
@@ -1053,12 +1143,13 @@ def write_plan(tools: Toolchain, elf: str, map_path: str, effects: list[str],
     placeable |= {s.key for s in program.sections if s.output == FLASH_OUTPUT
                   and s.name.startswith((".text.hot", ".text.unlikely"))}
     alignments = load_alignments(tools, placeable | set(warm), root)
-    order = plan(program, hot_sets, alignments, start, frozenset(warm))
+    order, warm_order = plan_layout(program, hot_sets, warm,
+                                    program.warm_sets(effects, warm, hot_sets), alignments, start)
     end = planned_end(program, order, alignments, start)
-    warm_end = planned_end(program, warm, alignments, end)
+    warm_end = planned_end(program, warm_order, alignments, end)
     Path(fragment).write_text(render_fragment(program, order, end), encoding="utf-8")
     Path(fragment).with_name(WARM_FRAGMENT_NAME).write_text(
-        render_fragment(program, warm, warm_end, "warm code layout"), encoding="utf-8")
+        render_fragment(program, warm_order, warm_end, "warm code layout"), encoding="utf-8")
 
 
 def check(tools: Toolchain, elf: str, map_path: str, effects: list[str],
