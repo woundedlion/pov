@@ -107,7 +107,7 @@ elseif(GROUP STREQUAL "metadata")
   message(STATUS "composed metadata contracts passed")
 elseif(GROUP STREQUAL "ring-columns")
   hs_check_compile_fixture(${RING} ring_columns
-    "the ring column walk requires a screen-only pipeline"
+    "column walks evaluate world stages as rotations"
     -DHS_RING_COLUMN_WORLD)
   message(STATUS "ring column pipeline contracts passed")
 else()

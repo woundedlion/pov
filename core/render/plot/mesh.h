@@ -730,44 +730,47 @@ struct Mesh {
                     const GeometryCallback &geometry, float callback_bound,
                     const ColumnDrawSetup<W, H> &setup, int copy = 0,
                     float age = 0.0f) {
-    static_assert(PipelineT::column_taps_ready,
-                  "the column walk splats end columns through an "
-                  "anti-aliasing first screen stage");
-    ScratchScope motion_scope(scratch_arena_b);
-    Spacetime::Worldlines<> motion;
-    motion.bind(scratch_arena_b, mesh.vertices.size());
-    const Spacetime::PoseTable *poses = setup.poses;
-    capture_vertices<W>(motion, false, mesh, geometry, poses, callback_bound,
-                        setup.sweep);
-    ScratchScope edge_storage(scratch_arena_a);
-    Fragments points;
-    points.bind(scratch_arena_a, 2);
-    PipelineRef erased = timed_pipeline_ref(pipeline, canvas);
-    erased.select_copy(copy);
-    auto timed_shader = [&](const math::Vector &position, Fragment &fragment,
-                            float t) HS_HOT_INLINE {
-      Spacetime::shade_at_time(shader, t, position, fragment);
-    };
-    const EdgeBatch batch{.count = edges.size(),
-                          .prepare = &prepare_timed_edge,
-                          .vertices = mesh.vertices.data(),
-                          .motion = motion,
-                          .pairs = edges.data(),
-                          .chained = geometry.chained,
-                          .rigid_lattice = geometry.rigid_lattice,
-                          .uniform_color = geometry.uniform_color,
-                          .age = age};
-    const float raster_sweep = setup.raster_sweep;
-    if constexpr (requires { requires PipelineT::any_3d_history; })
-      rasterize_recording_column_edges<W, H, {.timed = true}>(
-          erased, canvas, points, TimedShaderRef(timed_shader), batch, poses,
-          callback_bound + raster_sweep, geometry.source_positions,
-          raster_sweep, setup.walk);
-    else
-      rasterize_column_edges<W, H, {.timed = true}>(
-          erased, canvas, points, TimedShaderRef(timed_shader), batch, poses,
-          callback_bound + raster_sweep, geometry.source_positions,
-          raster_sweep, setup.walk);
+    if constexpr (!PipelineT::column_taps_ready) {
+      ColumnSplatSink<W, H, PipelineT> sink(pipeline);
+      draw_column_edges<W, H>(sink, canvas, mesh, edges, shader, geometry,
+                              callback_bound, setup, copy, age);
+    } else {
+      ScratchScope motion_scope(scratch_arena_b);
+      Spacetime::Worldlines<> motion;
+      motion.bind(scratch_arena_b, mesh.vertices.size());
+      const Spacetime::PoseTable *poses = setup.poses;
+      capture_vertices<W>(motion, false, mesh, geometry, poses, callback_bound,
+                          setup.sweep);
+      ScratchScope edge_storage(scratch_arena_a);
+      Fragments points;
+      points.bind(scratch_arena_a, 2);
+      PipelineRef erased = timed_pipeline_ref(pipeline, canvas);
+      erased.select_copy(copy);
+      auto timed_shader = [&](const math::Vector &position, Fragment &fragment,
+                              float t) HS_HOT_INLINE {
+        Spacetime::shade_at_time(shader, t, position, fragment);
+      };
+      const EdgeBatch batch{.count = edges.size(),
+                            .prepare = &prepare_timed_edge,
+                            .vertices = mesh.vertices.data(),
+                            .motion = motion,
+                            .pairs = edges.data(),
+                            .chained = geometry.chained,
+                            .rigid_lattice = geometry.rigid_lattice,
+                            .uniform_color = geometry.uniform_color,
+                            .age = age};
+      const float raster_sweep = setup.raster_sweep;
+      if constexpr (requires { requires PipelineT::any_3d_history; })
+        rasterize_recording_column_edges<W, H, {.timed = true}>(
+            erased, canvas, points, TimedShaderRef(timed_shader), batch, poses,
+            callback_bound + raster_sweep, geometry.source_positions,
+            raster_sweep, setup.walk);
+      else
+        rasterize_column_edges<W, H, {.timed = true}>(
+            erased, canvas, points, TimedShaderRef(timed_shader), batch, poses,
+            callback_bound + raster_sweep, geometry.source_positions,
+            raster_sweep, setup.walk);
+    }
   }
 
   /**
@@ -929,12 +932,11 @@ struct Mesh {
     }
   };
 
-  /** @brief Draws a wireframe through the column walk unless its swept
-   *         bound misses the clip.
+  /** @brief Draws each spatial copy of a wireframe through the column walk
+   *         unless its swept bound misses the clip.
    * @tparam W,H Canvas dimensions.
    * @tparam MeshT Mesh storage type.
-   * @tparam PipelineT Pipeline whose world stages keep a pose table; the walk
-   *         draws its first copy only.
+   * @tparam PipelineT Pipeline whose world stages are rigid.
    * @tparam ShaderT Fragment shader type.
    * @param pipeline Timed world pipeline.
    * @param canvas Destination canvas.
@@ -948,11 +950,24 @@ struct Mesh {
   draw_columns(PipelineT &pipeline, Canvas &canvas, const MeshT &mesh,
                const ArenaVector<Edge> &edges, ShaderT shader,
                const GeometryCallback &geometry, float callback_bound) {
-    static_assert(PipelineT::table_world_stages,
-                  "draw_columns needs world stages a pose table holds");
-    if (column_mesh_visible<W, H>(pipeline, canvas, mesh, callback_bound))
-      draw_column_edges<W, H>(pipeline, canvas, mesh, edges, shader, geometry,
-                              callback_bound);
+    if constexpr (PipelineT::table_world_stages) {
+      if (column_mesh_visible<W, H>(pipeline, canvas, mesh, callback_bound))
+        draw_column_edges<W, H>(pipeline, canvas, mesh, edges, shader, geometry,
+                                callback_bound);
+    } else {
+      const int copies = pipeline.copy_count();
+      for (int copy = 0; copy < copies; ++copy) {
+        pipeline.select_copy(copy);
+        if (!column_mesh_visible<W, H>(pipeline, canvas, mesh, callback_bound))
+          continue;
+        ScratchScope poses_scope(scratch_arena_b);
+        draw_column_edges<W, H>(
+            pipeline, canvas, mesh, edges, shader, geometry, callback_bound,
+            column_world_poses<W>(pipeline, canvas, nullptr, scratch_arena_b),
+            pipeline.sweep_arc(), copy);
+      }
+      pipeline.select_copy(0);
+    }
   }
 
   /** @brief Draws a precomputed wireframe at its samples' column times.

@@ -10,5 +10,6 @@
 #include "core/render/plot/column_bounds.h"
 #include "core/render/plot/edge_worldsheet.h"
 #include "core/render/plot/column_taps.h"
+#include "core/render/plot/column_pipeline.h"
 #include "core/render/plot/column_edge_walk.h"
 #include "core/render/plot/column_edge_batch.h"

@@ -128,6 +128,12 @@ inline void case_pose_table_build_without_storage() {
   table.build(history, 1);
 }
 
+/** @brief Traps when a pose table is filled without storage. */
+inline void case_pose_table_build_from_without_storage() {
+  Spacetime::PoseTable table;
+  table.build_from([](int, float) { return math::RotationMatrix(); });
+}
+
 /** @brief Admits a built pose table, then reads its unbuilt rebound storage.
  * @param rotate Selects the interpolated rotation read. */
 inline void pose_table_unbuilt_fixture(bool rotate) {

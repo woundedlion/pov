@@ -36,6 +36,7 @@
 #include "tests/plot_scan/temporal_swept.h"
 #include "tests/plot_scan/point_route.h"
 #include "tests/plot_scan/column_chunk.h"
+#include "tests/plot_scan/column_pipeline.h"
 
 namespace hs_test {
 namespace plot_scan_tests {
@@ -87,6 +88,9 @@ inline int run_plot_scan_tests() {
   HS_RUN(test_stationary_column_mesh_skips_geometry_cache);
   HS_RUN(test_column_walk_chained_ring_plots_vertices_once);
   HS_RUN(test_column_walk_seam_taps_shade_at_their_times);
+  HS_RUN(test_column_walks_splat_without_anti_aliasing_stage);
+  HS_RUN(test_ring_column_walk_through_rigid_world_stages);
+  HS_RUN(test_mesh_column_walk_draws_every_copy);
   HS_RUN(test_trail_gate_uses_motion_region);
   HS_RUN(test_four_regular_and_medial_edge_extraction);
   HS_RUN(test_sampling_surface_arm_seam_geometry);

@@ -466,119 +466,138 @@ HS_HOT_INLINE math::Vector ring_vertex(const math::Basis &basis, float polar,
 /** @brief Draws a closed polyline with constant-rate great-circle vertex paths.
  * @tparam W,H Canvas dimensions.
  * @tparam PipelineT,ShaderT Pipeline and fragment shader types.
- * @param pipeline Screen pipeline.
+ * @param pipeline Pipeline whose world stages are rigid.
  * @param canvas Destination canvas.
  * @param geometry Vertex evaluator at the two frame endpoints. Only evaluate, path
  *        and vertex_path are read; shaders receive world positions.
  * @param shader Fragment shader, optionally reading time.
- * @param poses Optional column-time world poses.
- * @param spin Bound on the world rotation over the frame, radians.
+ * @param poses Optional column-time world poses, applied ahead of the
+ *        pipeline's world stages.
+ * @param spin Bound on the rotation of @p poses over the frame, radians.
  * @param stride Material-grid stride, dividing W/2.
  * @details Vertex indices run from zero through W-1. Each vertex follows the
  * great-circle arc between its captures at constant rate; captures use arena
- * storage. */
+ * storage. Each spatial copy of the world stages is walked separately. */
 template <int W, int H, typename PipelineT, typename ShaderT>
 HS_HOT_FLASH_MEMBER void
 draw_ring_columns(PipelineT &pipeline, Canvas &canvas,
                   const GeometryCallback &geometry, ShaderT shader,
                   const Spacetime::PoseTable *poses = nullptr,
                   float spin = 0.0f, int stride = 1) {
-  static_assert(
-      PipelineT::column_taps_ready,
-      "the column walk splats through an anti-aliasing first screen stage");
-  static_assert(!PipelineT::has_world_stage,
-                "the ring column walk requires a screen-only pipeline");
-  ScratchScope storage(scratch_arena_b);
-  const size_t count = W / stride;
-  Spacetime::Worldlines<> motion;
-  motion.bind(scratch_arena_b, count);
-  auto *vertices = scratch_arena_b.allocate_n<math::Vector>(count);
-  auto *edges = scratch_arena_b.allocate_n<MeshEdge>(count);
-  float motion_bound = sqrtf(geometry.path.second);
-  motion.begin_frame(count, false);
-  for (size_t i = 0; i < count; ++i) {
-    Spacetime::count_geometry<
-        &Spacetime::GeometryCounters::endpoint_evaluations>();
-    motion.capture_end(i, geometry.evaluate(i * stride, 0.0f));
-  }
-  motion.begin_frame(count, true);
-  for (size_t i = 0; i < count; ++i) {
-    Spacetime::count_geometry<
-        &Spacetime::GeometryCounters::endpoint_evaluations>();
-    vertices[i] = geometry.evaluate(i * stride, 1.0f);
-    motion.capture_end(i, vertices[i]);
-    const auto bound =
-        geometry.vertex_path ? geometry.vertex_path(i * stride) : geometry.path;
-    motion_bound = fmaxf(motion_bound, sqrtf(bound.second));
-    motion.choose(i, bound, 0.0f, true);
-    edges[i] = {static_cast<uint16_t>(i),
-                static_cast<uint16_t>((i + 1) % count)};
-  }
-  PointRoute<W, H> route;
-  route.prepare(canvas, motion_bound + spin);
-  const auto world_position = [&](const math::Vector &local,
-                                  float t) HS_HOT_INLINE {
-    return (poses ? poses->rotate(local, t) : local).normalized();
-  };
-  const auto world = [&](size_t vertex, float t) HS_HOT_INLINE {
-    return world_position(motion.worldline(vertex).at(t), t);
-  };
-  const math::Vector first_start = world(0, 0.0f);
-  const math::Vector first_end = world(0, 1.0f);
-  math::Vector starts[2] = {first_start, {}};
-  math::Vector ends[2] = {first_end, {}};
-  size_t edge_count = 0;
-  for (size_t i = 0; i < count; ++i) {
-    const size_t next = (i + 1) % count;
-    starts[1] = next == 0 ? first_start : world(next, 0.0f);
-    ends[1] = next == 0 ? first_end : world(next, 1.0f);
-    GeodesicEdgeSampler arcs[2];
-    if (EdgeWorldsheet::steady_lattice<W, H>(starts, ends, 1, arcs) == 1 &&
-        EdgeWorldsheet::pieces_of<W, H>(arcs[0]) <= 0.5f &&
-        EdgeWorldsheet::pieces_of<W, H>(arcs[1]) <= 0.5f) {
-      const auto path = motion.worldline(i);
-      const auto local_middle = path.at(0.5f);
-      const auto middle = world_position(local_middle, 0.5f);
-      route.plot(
-          pipeline, canvas, ends[0], [&]() HS_HOT_INLINE { return starts[0]; },
-          [&](float t) HS_HOT_INLINE {
-            Fragment f;
-            const auto local = path.at(t);
-            f.pos = world_position(local, t);
-            f.v0 = float(i * stride) / W;
-            f.v2 = float(i * stride);
-            Spacetime::shade_at_time(shader, t, f.pos, f);
-            return f.color;
-          },
-          middle - (starts[0] + ends[0]) * 0.5f);
-    } else {
-      edges[edge_count++] = edges[i];
+  if constexpr (PipelineT::has_world_stage || !PipelineT::column_taps_ready) {
+    auto &screen = screen_stages(pipeline);
+    using ScreenT = std::remove_reference_t<decltype(screen)>;
+    const int copies = pipeline.copy_count();
+    for (int copy = 0; copy < copies; ++copy) {
+      pipeline.select_copy(copy);
+      ScratchScope poses_scope(scratch_arena_b);
+      const Spacetime::PoseTable *copy_poses =
+          column_world_poses<W>(pipeline, canvas, poses, scratch_arena_b);
+      const float copy_spin = spin + pipeline.sweep_arc();
+      if constexpr (ScreenT::column_taps_ready) {
+        draw_ring_columns<W, H>(screen, canvas, geometry, shader, copy_poses,
+                                copy_spin, stride);
+      } else {
+        ColumnSplatSink<W, H, ScreenT> sink(screen);
+        draw_ring_columns<W, H>(sink, canvas, geometry, shader, copy_poses,
+                                copy_spin, stride);
+      }
     }
-    starts[0] = starts[1];
-    ends[0] = ends[1];
+    pipeline.select_copy(0);
+  } else {
+    ScratchScope storage(scratch_arena_b);
+    const size_t count = W / stride;
+    Spacetime::Worldlines<> motion;
+    motion.bind(scratch_arena_b, count);
+    auto *vertices = scratch_arena_b.allocate_n<math::Vector>(count);
+    auto *edges = scratch_arena_b.allocate_n<MeshEdge>(count);
+    float motion_bound = sqrtf(geometry.path.second);
+    motion.begin_frame(count, false);
+    for (size_t i = 0; i < count; ++i) {
+      Spacetime::count_geometry<
+          &Spacetime::GeometryCounters::endpoint_evaluations>();
+      motion.capture_end(i, geometry.evaluate(i * stride, 0.0f));
+    }
+    motion.begin_frame(count, true);
+    for (size_t i = 0; i < count; ++i) {
+      Spacetime::count_geometry<
+          &Spacetime::GeometryCounters::endpoint_evaluations>();
+      vertices[i] = geometry.evaluate(i * stride, 1.0f);
+      motion.capture_end(i, vertices[i]);
+      const auto bound = geometry.vertex_path ? geometry.vertex_path(i * stride)
+                                              : geometry.path;
+      motion_bound = fmaxf(motion_bound, sqrtf(bound.second));
+      motion.choose(i, bound, 0.0f, true);
+      edges[i] = {static_cast<uint16_t>(i),
+                  static_cast<uint16_t>((i + 1) % count)};
+    }
+    PointRoute<W, H> route;
+    route.prepare(canvas, motion_bound + spin);
+    const auto world_position = [&](const math::Vector &local,
+                                    float t) HS_HOT_INLINE {
+      return (poses ? poses->rotate(local, t) : local).normalized();
+    };
+    const auto world = [&](size_t vertex, float t) HS_HOT_INLINE {
+      return world_position(motion.worldline(vertex).at(t), t);
+    };
+    const math::Vector first_start = world(0, 0.0f);
+    const math::Vector first_end = world(0, 1.0f);
+    math::Vector starts[2] = {first_start, {}};
+    math::Vector ends[2] = {first_end, {}};
+    size_t edge_count = 0;
+    for (size_t i = 0; i < count; ++i) {
+      const size_t next = (i + 1) % count;
+      starts[1] = next == 0 ? first_start : world(next, 0.0f);
+      ends[1] = next == 0 ? first_end : world(next, 1.0f);
+      GeodesicEdgeSampler arcs[2];
+      if (EdgeWorldsheet::steady_lattice<W, H>(starts, ends, 1, arcs) == 1 &&
+          EdgeWorldsheet::pieces_of<W, H>(arcs[0]) <= 0.5f &&
+          EdgeWorldsheet::pieces_of<W, H>(arcs[1]) <= 0.5f) {
+        const auto path = motion.worldline(i);
+        const auto local_middle = path.at(0.5f);
+        const auto middle = world_position(local_middle, 0.5f);
+        route.plot(
+            pipeline, canvas, ends[0],
+            [&]() HS_HOT_INLINE { return starts[0]; },
+            [&](float t) HS_HOT_INLINE {
+              Fragment f;
+              const auto local = path.at(t);
+              f.pos = world_position(local, t);
+              f.v0 = float(i * stride) / W;
+              f.v2 = float(i * stride);
+              Spacetime::shade_at_time(shader, t, f.pos, f);
+              return f.color;
+            },
+            middle - (starts[0] + ends[0]) * 0.5f);
+      } else {
+        edges[edge_count++] = edges[i];
+      }
+      starts[0] = starts[1];
+      ends[0] = ends[1];
+    }
+    ScratchScope registers(scratch_arena_a);
+    Fragments points;
+    points.bind(scratch_arena_a, 2);
+    PipelineRef erased = timed_pipeline_ref(pipeline, canvas);
+    erased.select_copy(0);
+    auto timed_shader = [&](const math::Vector &p, Fragment &f,
+                            float t) HS_HOT_INLINE {
+      const auto &edge = edges[static_cast<size_t>(f.v2)];
+      f.v2 = (float(edge.u) + f.v0) * stride;
+      f.v0 = f.v2 / W;
+      Spacetime::shade_at_time(shader, t, p, f);
+    };
+    const EdgeBatch batch{.count = edge_count,
+                          .prepare = &prepare_timed_edge,
+                          .vertices = vertices,
+                          .motion = motion,
+                          .pairs = edges,
+                          .chained = true,
+                          .rigid_lattice = true};
+    rasterize_column_edges<W, H, {.timed = true, .column_edge_lengths = true}>(
+        erased, canvas, points, TimedShaderRef(timed_shader), batch, poses,
+        motion_bound + spin, false, spin, ColumnWalkFrame<W, H>::of(canvas));
   }
-  ScratchScope registers(scratch_arena_a);
-  Fragments points;
-  points.bind(scratch_arena_a, 2);
-  PipelineRef erased = timed_pipeline_ref(pipeline, canvas);
-  erased.select_copy(0);
-  auto timed_shader = [&](const math::Vector &p, Fragment &f, float t)
-                          HS_HOT_INLINE {
-                            const auto &edge = edges[static_cast<size_t>(f.v2)];
-                            f.v2 = (float(edge.u) + f.v0) * stride;
-                            f.v0 = f.v2 / W;
-                            Spacetime::shade_at_time(shader, t, p, f);
-                          };
-  const EdgeBatch batch{.count = edge_count,
-                        .prepare = &prepare_timed_edge,
-                        .vertices = vertices,
-                        .motion = motion,
-                        .pairs = edges,
-                        .chained = true,
-                        .rigid_lattice = true};
-  rasterize_column_edges<W, H, {.timed = true, .column_edge_lengths = true}>(
-      erased, canvas, points, TimedShaderRef(timed_shader), batch, poses,
-      motion_bound + spin, false, spin, ColumnWalkFrame<W, H>::of(canvas));
 }
 
 /**
@@ -625,7 +644,7 @@ struct Ring {
    * @details The column-time route sets only v0 and v2.
    * @tparam W,H Canvas dimensions.
    * @tparam PipelineT,ShaderT Pipeline and shader types.
-   * @param pipeline Screen pipeline.
+   * @param pipeline Pipeline whose world stages are rigid.
    * @param canvas Destination canvas.
    * @param basis Frame-end ring basis.
    * @param radius Frame-end radius.
@@ -984,7 +1003,7 @@ struct DistortedRing {
    * @details The column-time route sets only v0 and v2.
    * @tparam W,H Canvas dimensions.
    * @tparam PipelineT,ShaderT Pipeline and shader types.
-   * @param pipeline Screen pipeline.
+   * @param pipeline Pipeline whose world stages are rigid.
    * @param canvas Destination canvas.
    * @param basis Frame-end world basis for the still draw.
    * @param radius Ring radius.

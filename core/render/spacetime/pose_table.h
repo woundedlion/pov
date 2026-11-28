@@ -244,6 +244,30 @@ public:
     build(history.data(), static_cast<int>(history.size()));
   }
 
+  /**
+   * @brief Fills the table from a pose at each column time.
+   * @tparam PoseAt Callable `(int index, float t) -> math::RotationMatrix`.
+   * @param pose_at Rotation at time index `index` in [0, times()], frame
+   *        fraction `t = index / times()`.
+   */
+  template <typename PoseAt> void build_from(PoseAt &&pose_at) {
+    HS_CHECK(rows, "PoseTable::build_from: bind() has not run");
+    for (int i = 0; i <= half; ++i) {
+      const math::RotationMatrix pose =
+          pose_at(i, static_cast<float>(i) / static_cast<float>(half));
+      rows[2 * i] = pose.r0;
+      rows[2 * i + 1] = pose.r1;
+    }
+    stationary_frame = true;
+    for (int i = 0; i < 2 * half && stationary_frame; ++i) {
+      const math::Vector &row = rows[i], &last = rows[2 * half + (i & 1)];
+      stationary_frame = row.x == last.x && row.y == last.y && row.z == last.z;
+    }
+#if HS_ENABLE_STRUCTURAL_AUDITS
+    built = true;
+#endif
+  }
+
   /** @brief Whether every pose of the built history equals its last.
    * @return True for a frame without rotation. */
   bool stationary() const { return stationary_frame; }
