@@ -23,13 +23,14 @@ struct ZeroMeridianProjectionProvider
 
 } // namespace hs_test::composed_effect_tests
 
+namespace Pullback::ComposedDetail {
 /** @brief The zero-meridian provider reads the atlas projection family.
  * @tparam B Pipeline binding. */
 template <typename B>
-struct Pullback::ComposedDetail::PolicyResources<
+struct PolicyResources<
     hs_test::composed_effect_tests::ZeroMeridianProjectionProvider<B>>
-    : Pullback::ComposedDetail::PolicyResources<
-          Pullback::ProjectionProvider<B, Pullback::AtlasProjectionParams>> {};
+    : PolicyResources<ProjectionProvider<B, AtlasProjectionParams>> {};
+} // namespace Pullback::ComposedDetail
 
 namespace hs_test::composed_effect_tests {
 

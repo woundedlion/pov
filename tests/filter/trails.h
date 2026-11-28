@@ -557,7 +557,13 @@ template <bool UNIT> struct NormProbe : Filter::Is3D {
   float worst = 0.0f;  ///< Largest |norm - 1| seen.
   int seen = 0;        ///< Points seen.
   math::Vector last{}; ///< Last point seen.
-  /** @brief Records and forwards one point. */
+  /** @brief Records and forwards one point.
+   * @tparam PassFnT Downstream callback.
+   * @param v Point.
+   * @param c Colour.
+   * @param age Trail age.
+   * @param alpha Opacity.
+   * @param pass Downstream callback. */
   template <typename PassFnT>
   void plot(const math::Vector &v, const Pixel &c, float age, float alpha,
             PassFnT &&pass) {

@@ -38,7 +38,10 @@ template <int W, int H> struct ColumnPipelineScene {
                         math::make_rotation(math::Y_AXIS, MOTION * (1.0f - t)));
   }
 
-  /** @brief Draws the wireframe through Mesh::draw_timed. */
+  /** @brief Draws the wireframe through Mesh::draw_timed.
+   * @tparam PipelineT Plotting pipeline.
+   * @param pipeline Destination pipeline.
+   * @param canvas Destination canvas. */
   template <typename PipelineT>
   void draw_mesh(PipelineT &pipeline, Canvas &canvas) const {
     ArenaVector<Plot::Mesh::Edge> edges(scratch_arena_b, N);
@@ -53,7 +56,12 @@ template <int W, int H> struct ColumnPipelineScene {
                                  geometry, MOTION);
   }
 
-  /** @brief Draws the wireframe's edges with prepared poses. */
+  /** @brief Draws the wireframe's edges with prepared poses.
+   * @tparam PipelineT Plotting pipeline.
+   * @param pipeline Destination pipeline.
+   * @param canvas Destination canvas.
+   * @param poses Per-column poses, or null.
+   * @param sweep Sweep phase. */
   template <typename PipelineT>
   void draw_mesh_edges(PipelineT &pipeline, Canvas &canvas,
                        const Spacetime::PoseTable *poses, float sweep) const {
@@ -70,7 +78,12 @@ template <int W, int H> struct ColumnPipelineScene {
                                         sweep);
   }
 
-  /** @brief Draws the ring through the ring column walk. */
+  /** @brief Draws the ring through the ring column walk.
+   * @tparam PipelineT Plotting pipeline.
+   * @param pipeline Destination pipeline.
+   * @param canvas Destination canvas.
+   * @param poses Per-column poses, or null.
+   * @param spin Ring spin. */
   template <typename PipelineT>
   void draw_ring(PipelineT &pipeline, Canvas &canvas,
                  const Spacetime::PoseTable *poses = nullptr,
@@ -85,7 +98,8 @@ template <int W, int H> struct ColumnPipelineScene {
                                   spin, STRIDE);
   }
 
-  /** @brief Constant time-aware shader. */
+  /** @brief Constant time-aware shader.
+   * @return The shader. */
   static auto shader() {
     return [](const math::Vector &, Fragment &f, float) {
       f.color = Color4(Pixel(65535, 32768, 16384), 0.6f);

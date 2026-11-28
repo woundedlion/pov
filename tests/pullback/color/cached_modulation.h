@@ -312,15 +312,21 @@ inline void test_pullback_cached_gamut_gate_fallback() {
 
 /** @brief Opaque cached palette endpoints. */
 struct OpaqueLabPaletteProvider : LabPaletteProvider {
+  /** @brief Opacity at the low endpoint. @return One. */
   static float opacity_low(const PaletteFrame &) { return 1.0f; }
+  /** @brief Opacity at the high endpoint. @return One. */
   static float opacity_high(const PaletteFrame &) { return 1.0f; }
 };
 /** @brief Field stage with partial coverage and a displacement scalar. */
 struct PartialCoverageStage
     : Pullback::Stage::Contract<PartialCoverageStage, Pullback::SphereSample,
                                 Pullback::FieldSample> {
-  using Policies = std::tuple<>;
+  using Policies = std::tuple<>;                 ///< No policies.
   static constexpr float COVERAGE = 0.61689651f; ///< Field coverage.
+  /** @brief Field sample at a direction.
+   * @tparam B Pipeline binding.
+   * @param input Sphere sample.
+   * @return Partially covered field sample. */
   template <typename B>
   static Pullback::FieldSample run(const Pullback::SphereSample &input,
                                    const PaletteFrame &,
@@ -331,19 +337,25 @@ struct PartialCoverageStage
 
 /** @brief Cached palette with a test-selected brightness envelope. */
 struct EnvelopeLabPaletteProvider : OpaqueLabPaletteProvider {
+  /// Envelope the test selects.
   inline static auto envelope = Pullback::Color::BrightnessEnvelope::NONE;
+  /** @brief Brightness envelope. @return The selected envelope. */
   static auto brightness_envelope(const PaletteFrame &) { return envelope; }
+  /** @brief Envelope floor. @return The floor. */
   static float brightness_bottom(const PaletteFrame &) { return 0.25f; }
+  /** @brief Envelope ceiling. @return The ceiling. */
   static float brightness_top(const PaletteFrame &) { return 1.0f; }
 };
 /** @brief Cached palette whose brightness gain is always one. */
 struct UnitLabPaletteProvider : OpaqueLabPaletteProvider {
-  static constexpr bool UNIT_BRIGHTNESS = true;
+  static constexpr bool UNIT_BRIGHTNESS = true; ///< Gain is one.
 };
 /** @brief Phase layer reading a test-owned state.
  * @tparam SLOT Layer position in its pipeline. */
 template <int SLOT> struct SlotPhaseLayerProvider : PhaseLayerProvider {
+  /// State the test owns.
   inline static const Pullback::Color::PhaseModulationState *state = nullptr;
+  /** @brief Layer state for a frame. @return A copy of #state. */
   static Pullback::Color::PhaseModulationState prepare(const PaletteFrame &) {
     return *state;
   }
@@ -358,11 +370,11 @@ struct CachedGateFixture {
   static constexpr int FRACTIONS = 24; ///< Interior interval columns.
   static constexpr int SCALARS = 129;  ///< Scalars per sweep.
   static constexpr float GATE_HUE = 0.9814453125f; ///< Gate-crossing hue.
-  TemporalPalettes<> palettes;
-  PaletteLabLut cache;
-  PaletteRgbHueLut rgb;
-  PaletteRgbHueLutImpl<true> midpoint;
-  PaletteFrame frame;
+  TemporalPalettes<> palettes;                     ///< Interval palettes.
+  PaletteLabLut cache;                             ///< LAB tier.
+  PaletteRgbHueLut rgb;                            ///< RGB hue tier.
+  PaletteRgbHueLutImpl<true> midpoint; ///< RGB hue tier with midpoints.
+  PaletteFrame frame;                  ///< Frame over the cached interval.
 
   /** @param tier Cache tier opted into by the effect.
    * @param lifted Whether a layer lifts lightness, which leaves the interval
