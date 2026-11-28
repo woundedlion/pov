@@ -718,6 +718,30 @@ template <> struct AtlasSolidFor<ProjectionKind::ICOSAHEDRAL> {
   using Type = Solids::Icosahedron; ///< Solid table.
 };
 
+/** @brief Atlas projection kind of a solid table, exposed as `VALUE`.
+ * @tparam Solid Solid table. */
+template <typename Solid> struct AtlasKindOf;
+/** @brief Tetrahedral atlas kind. */
+template <> struct AtlasKindOf<Solids::Tetrahedron> {
+  static constexpr auto VALUE = ProjectionKind::TETRAHEDRAL; ///< Atlas kind.
+};
+/** @brief Cubic atlas kind. */
+template <> struct AtlasKindOf<Solids::Cube> {
+  static constexpr auto VALUE = ProjectionKind::CUBIC; ///< Atlas kind.
+};
+/** @brief Octahedral atlas kind. */
+template <> struct AtlasKindOf<Solids::Octahedron> {
+  static constexpr auto VALUE = ProjectionKind::OCTAHEDRAL; ///< Atlas kind.
+};
+/** @brief Dodecahedral atlas kind. */
+template <> struct AtlasKindOf<Solids::Dodecahedron> {
+  static constexpr auto VALUE = ProjectionKind::DODECAHEDRAL; ///< Atlas kind.
+};
+/** @brief Icosahedral atlas kind. */
+template <> struct AtlasKindOf<Solids::Icosahedron> {
+  static constexpr auto VALUE = ProjectionKind::ICOSAHEDRAL; ///< Atlas kind.
+};
+
 /** @brief Runtime topology for authored atlas projections.
  * @tparam Kind Projection algorithm.
  * @tparam State Parameter provider. */

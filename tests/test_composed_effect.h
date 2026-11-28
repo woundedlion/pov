@@ -24,6 +24,7 @@
 #include "tests/composed_effect/palette_rgb_cache.h"
 #include "tests/composed_effect/grid_worms.h"
 #include "tests/composed_effect/authored_policies.h"
+#include "tests/composed_effect/typed_projections.h"
 #include "tests/composed_effect/base_cases.h"
 #include "tests/composed_effect/planar_source.h"
 #include "tests/composed_effect/catalog_policies.h"
@@ -44,6 +45,7 @@ inline int run_composed_effect_tests() {
   HS_RUN(test_authored_surface_noise_topology);
   HS_RUN(test_authored_dynamic_modulation_storage);
   HS_RUN(test_authored_projection_bindings_match_operators);
+  HS_RUN(test_typed_projection_policies_compose);
   HS_RUN(test_authored_dynamic_modulation_controls);
   HS_RUN(test_stationary_noise_arena_budget);
   HS_RUN(test_authored_potential_nested_controls);

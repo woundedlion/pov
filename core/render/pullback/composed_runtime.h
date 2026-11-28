@@ -479,8 +479,9 @@ public:
   static bool valid_params(const Params &params) {
     bool admitted = Pullback::valid(params);
     if constexpr (!Metadata::EDGE_DISTANCE_AVAILABLE ||
-                  Metadata::PROJECTION == ProjectionKind::BONNE ||
-                  Metadata::PROJECTION == ProjectionKind::AIROCEAN)
+                  (Metadata::PROJECTION_TOPOLOGY &&
+                   (Metadata::PROJECTION == ProjectionKind::BONNE ||
+                    Metadata::PROJECTION == ProjectionKind::AIROCEAN)))
       params.visit([&]<typename Resource>(const auto &family) {
         if constexpr (!Metadata::EDGE_DISTANCE_AVAILABLE &&
                       requires { family.coverage_mode; })
@@ -488,6 +489,7 @@ public:
                                      static_cast<uint8_t>(
                                          ProjectionCoverageMode::EDGE_FADE);
         if constexpr (Resource::KIND == ResourceKind::PROJECTION &&
+                      Metadata::PROJECTION_TOPOLOGY &&
                       std::is_base_of_v<AtlasProjectionParams,
                                         typename Resource::Family>)
           admitted = admitted &&

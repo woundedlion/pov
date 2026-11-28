@@ -209,34 +209,77 @@ template <typename Policy> struct ProjectionKindOf {
   static_assert(!std::is_same_v<Policy, Policy>,
                 "composed metadata: unsupported projection policy");
 };
+/** @brief Kind of a typed policy that fixes its layout, hemisphere and frame.
+ * @tparam Kind Projection algorithm. */
+template <ProjectionKind Kind> struct TypedProjectionKind {
+  static constexpr auto VALUE = Kind; ///< Projection kind.
+  /// Whether the policy reads the frame, layout and hemisphere selectors.
+  static constexpr bool RUNTIME_TOPOLOGY = false;
+};
 /** @brief Stereographic projection. @tparam P Projection provider. */
-template <typename P> struct ProjectionKindOf<Projection::Stereographic<P>> {
-  static constexpr auto VALUE =
-      ProjectionKind::STEREOGRAPHIC; ///< Projection kind.
-};
-/** @brief Folded gnomonic projection. @tparam P Projection provider. */
 template <typename P>
-struct ProjectionKindOf<
-    Projection::Gnomonic<P, Projection::GnomonicHemisphere::FOLDED>> {
-  static constexpr auto VALUE =
-      ProjectionKind::GNOMONIC_FOLDED; ///< Projection kind.
-};
+struct ProjectionKindOf<Projection::Stereographic<P>>
+    : TypedProjectionKind<ProjectionKind::STEREOGRAPHIC> {};
+/** @brief Gnomonic projection; FOLDED overlays both hemispheres.
+ * @tparam P Projection provider.
+ * @tparam Hemisphere Fixed hemisphere selection. */
+template <typename P, Projection::GnomonicHemisphere Hemisphere>
+struct ProjectionKindOf<Projection::Gnomonic<P, Hemisphere>>
+    : TypedProjectionKind<Hemisphere == Projection::GnomonicHemisphere::FOLDED
+                              ? ProjectionKind::GNOMONIC_FOLDED
+                              : ProjectionKind::GNOMONIC> {};
 /** @brief Equirectangular projection. @tparam P Projection provider. */
-template <typename P> struct ProjectionKindOf<Projection::Equirectangular<P>> {
-  static constexpr auto VALUE =
-      ProjectionKind::EQUIRECTANGULAR; ///< Projection kind.
-};
+template <typename P>
+struct ProjectionKindOf<Projection::Equirectangular<P>>
+    : TypedProjectionKind<ProjectionKind::EQUIRECTANGULAR> {};
 /** @brief Folded sinusoidal projection. @tparam P Projection provider. */
-template <typename P> struct ProjectionKindOf<Projection::FoldedSinusoidal<P>> {
-  static constexpr auto VALUE =
-      ProjectionKind::FOLDED_SINUSOIDAL; ///< Projection kind.
-};
+template <typename P>
+struct ProjectionKindOf<Projection::FoldedSinusoidal<P>>
+    : TypedProjectionKind<ProjectionKind::FOLDED_SINUSOIDAL> {};
+/** @brief Bonne projection.
+ * @tparam P Projection provider.
+ * @tparam North Fixed hemisphere. */
+template <typename P, bool North>
+struct ProjectionKindOf<Projection::Bonne<P, North>>
+    : TypedProjectionKind<ProjectionKind::BONNE> {};
+/** @brief Peirce quincuncial projection.
+ * @tparam P Projection provider.
+ * @tparam Layout Fixed layout.
+ * @tparam EdgeDistance Whether cut distances are measured. */
+template <typename P, uint8_t Layout, bool EdgeDistance>
+struct ProjectionKindOf<Projection::Peirce<P, Layout, EdgeDistance>>
+    : TypedProjectionKind<ProjectionKind::PEIRCE> {};
+/** @brief Square Peirce projection; reads the exact Peirce controls.
+ * @tparam P Projection provider. */
+template <typename P>
+struct ProjectionKindOf<Projection::PeirceSquare<P>>
+    : TypedProjectionKind<ProjectionKind::PEIRCE> {};
+/** @brief Approximate square Peirce projection. @tparam P Projection provider. */
+template <typename P>
+struct ProjectionKindOf<Projection::PeirceFastSquare<P>>
+    : TypedProjectionKind<ProjectionKind::PEIRCE_SQUARE_FAST> {};
+/** @brief Airocean net.
+ * @tparam P Projection provider.
+ * @tparam Horizontal Fixed net orientation.
+ * @tparam EdgeDistance Whether cut distances are measured. */
+template <typename P, bool Horizontal, bool EdgeDistance>
+struct ProjectionKindOf<Projection::Airocean<P, Horizontal, EdgeDistance>>
+    : TypedProjectionKind<ProjectionKind::AIROCEAN> {};
+/** @brief Polyhedral atlas projection over a solid with an atlas kind.
+ * @tparam P Projection provider.
+ * @tparam Solid Platonic solid table. */
+template <typename P, typename Solid>
+  requires requires { AtlasKindOf<Solid>::VALUE; }
+struct ProjectionKindOf<Projection::PolyhedralAtlas<P, Solid>>
+    : TypedProjectionKind<AtlasKindOf<Solid>::VALUE> {};
 /** @brief Retrieves the projection kind of an authored policy.
  * @tparam Kind Projection algorithm.
  * @tparam P Parameter provider. */
 template <ProjectionKind Kind, typename P>
 struct ProjectionKindOf<AuthoredProjection<Kind, P>> {
   static constexpr auto VALUE = Kind; ///< Projection algorithm.
+  /// Reads the frame, layout and hemisphere selectors.
+  static constexpr bool RUNTIME_TOPOLOGY = true;
 };
 
 /** @brief Transfer kind of a typed policy. @tparam Policy Transfer policy. */
@@ -353,6 +396,14 @@ template <typename Pipeline> struct PipelineMetadata {
       return ProjectionKind::NONE;
     else
       return ProjectionKindOf<typename ProjectStage::ProjectionPolicy>::VALUE;
+  }();
+  /// Whether the frame, layout and hemisphere selectors reach the projection.
+  static constexpr bool PROJECTION_TOPOLOGY = [] {
+    if constexpr (std::is_void_v<ProjectStage>)
+      return true;
+    else
+      return ProjectionKindOf<
+          typename ProjectStage::ProjectionPolicy>::RUNTIME_TOPOLOGY;
   }();
   /// Whether the projection supplies cut distances.
   static constexpr bool EDGE_DISTANCE_AVAILABLE = [] {
@@ -584,6 +635,15 @@ struct PolicyResources<
 template <typename Provider, Projection::GnomonicHemisphere Hemisphere>
 struct PolicyResources<Projection::Gnomonic<Provider, Hemisphere>>
     : PolicyResources<Provider> {};
+template <typename Provider, bool North>
+struct PolicyResources<Projection::Bonne<Provider, North>>
+    : PolicyResources<Provider> {};
+template <typename Provider, uint8_t Layout, bool EdgeDistance>
+struct PolicyResources<Projection::Peirce<Provider, Layout, EdgeDistance>>
+    : PolicyResources<Provider> {};
+template <typename Provider, bool Horizontal, bool EdgeDistance>
+struct PolicyResources<Projection::Airocean<Provider, Horizontal, EdgeDistance>>
+    : PolicyResources<Provider> {};
 /** @brief Resources of a fixed tessellation.
  * @tparam Provider Source provider.
  * @tparam Kind Cell shape.
@@ -796,6 +856,8 @@ template <typename Spec, typename Resource> consteval bool warp_speed_open() {
 template <typename Spec, typename Resource>
 constexpr bool resource_topology_open(std::string_view id) {
   if constexpr (Resource::KIND == ResourceKind::PROJECTION) {
+    if (!MetadataFor<Spec>::PROJECTION_TOPOLOGY)
+      return false;
     if (id == "layout")
       return MetadataFor<Spec>::PROJECTION == ProjectionKind::PEIRCE ||
              MetadataFor<Spec>::PROJECTION == ProjectionKind::AIROCEAN;
