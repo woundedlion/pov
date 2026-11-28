@@ -730,6 +730,17 @@ struct Sample : Contract<Sample<SourcePolicyT, WeightPolicyT, CoveragePolicyT>,
     return seed<Binding>(input, raw, frame, prepared);
   }
 
+private:
+  template <typename Binding>
+  HS_HOT_INLINE static const auto &
+  source_prepared(const Prepared<Binding> &prepared) {
+    if constexpr (MATERIAL_PREPARES<Binding>)
+      return std::get<0>(prepared);
+    else
+      return prepared;
+  }
+
+public:
   /**
    * @brief Whether the source samples each morph endpoint on its own plane
    *        path this frame.
@@ -779,15 +790,6 @@ struct Sample : Contract<Sample<SourcePolicyT, WeightPolicyT, CoveragePolicyT>,
   }
 
 private:
-  template <typename Binding>
-  HS_HOT_INLINE static const auto &
-  source_prepared(const Prepared<Binding> &prepared) {
-    if constexpr (MATERIAL_PREPARES<Binding>)
-      return std::get<0>(prepared);
-    else
-      return prepared;
-  }
-
   template <typename Binding>
   __attribute__((always_inline)) static FieldSample
   seed(const PlaneSample &input, float raw,
