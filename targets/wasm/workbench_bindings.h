@@ -304,61 +304,6 @@ public:
                           &caller_modulations, &caller_palette);
   }
 
-  /** @brief Checks effective float32 source lattices for a preset edge.
-   * @param caller_program Ordered entries of the authored chain.
-   * @param caller_from Outgoing preset parameters by qualified name.
-   * @param caller_to Incoming preset parameters by qualified name.
-   * @return True when the edge is compatible with every upstream affine. */
-  static bool
-  admitsPlanarSourceTransition(const ChainEntriesValue &caller_program,
-                               const TransitionEndpointValue &caller_from,
-                               const TransitionEndpointValue &caller_to) {
-    const PayloadDecodeGuard decode_guard;
-    const auto program = clone_payload(caller_program);
-    const auto from = clone_payload(caller_from);
-    const auto to = clone_payload(caller_to);
-    if (!hs_wasm::is_js_array(program) || !hs_wasm::is_js_object(from) ||
-        !hs_wasm::is_js_object(to))
-      return false;
-    const size_t count = program["length"].as<size_t>();
-    if (count > Pullback::Interp::MAX_CHAIN_OPS)
-      return false;
-    namespace Op = Pullback::Interp::Op;
-    std::vector<std::string> affines;
-    for (size_t index = 0; index < count; ++index) {
-      const auto entry = program[index];
-      if (!hs_wasm::is_js_object(entry) || !entry["instance"].isString() ||
-          !entry["operator"].isString())
-        return false;
-      const std::string instance = entry["instance"].as<std::string>();
-      const std::string op = entry["operator"].as<std::string>();
-      if (!Pullback::Interp::instance_id_wellformed(instance))
-        return false;
-      if (op == Op::WarpAffineV4::ID) {
-        affines.push_back(instance);
-        continue;
-      }
-      if (op != Op::SamplePlanar::ID)
-        continue;
-      Op::PlanarSampleParams source_from, source_to;
-      if (!read_endpoint<Op::SamplePlanar>(from, instance, source_from) ||
-          !read_endpoint<Op::SamplePlanar>(to, instance, source_to))
-        return false;
-      if (source_from.source == source_to.source)
-        continue;
-      for (const std::string &affine : affines) {
-        Op::AffineWarpParams affine_from, affine_to;
-        if (!read_endpoint<Op::WarpAffineV4>(from, affine, affine_from) ||
-            !read_endpoint<Op::WarpAffineV4>(to, affine, affine_to))
-          return false;
-        if (!Op::admits_planar_transition(source_from, source_to, affine_from,
-                                          affine_to))
-          return false;
-      }
-    }
-    return true;
-  }
-
   /**
    * @brief Exports the chain-interpreter operator catalog.
    * @return The catalog JSON — budgets, carriers, and every operator-table
@@ -410,30 +355,6 @@ public:
   }
 
 private:
-  template <typename Model>
-  static bool read_endpoint(const emscripten::val &values,
-                            const std::string &instance,
-                            typename Model::Params &params) {
-    using namespace Pullback::Interp;
-    for (uint16_t field = 0; field < SCHEMA<Model>.size(); ++field) {
-      const auto &info = SCHEMA<Model>[field];
-      const emscripten::val value = values[instance + "." + info.id];
-      if (value.isUndefined())
-        continue;
-      if (!value.isNumber())
-        return false;
-      const double number = value.as<double>();
-      if (!std::isfinite(number))
-        return false;
-      if (!Pullback::field_value_admitted(info, number))
-        return false;
-      Pullback::store_field_value(
-          info, Detail::ErasedAdapter<Model>::param_address(&params, field),
-          static_cast<float>(number));
-    }
-    return true;
-  }
-
   struct SourceMorphEndpoint {
     std::vector<std::string> names;
     std::vector<ShaderChainParameterWrite> writes;
@@ -698,8 +619,6 @@ static void bind_workbench_adapters() {
                 &ShaderChainBindings::setShaderChainMorphParameters)
       .function("setShaderChainPaletteMorphParameters",
                 &ShaderChainBindings::setShaderChainPaletteMorphParameters)
-      .class_function("admitsPlanarSourceTransition",
-                      &ShaderChainBindings::admitsPlanarSourceTransition)
       .function("getShaderChainParameterRanges",
                 &ShaderChainBindings::getShaderChainParameterRanges)
       .function("getProgram", &ShaderChainBindings::getProgram)

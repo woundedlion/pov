@@ -34,22 +34,6 @@ function numericSourceMorph(descriptor, { from, to, ...morph }) {
   return { ...morph, from: endpoint(from), to: endpoint(to) };
 }
 
-function checkLatticeBinding(bindings, require) {
-  const admits = (program, from, to) => bindings.admitsPlanarSourceTransition(program, from, to);
-  const source = { instance: 'sample', operator: PLANAR_SOURCE_OPERATOR };
-  const affine = { instance: 'affine', operator: 'warp.affine.v4' };
-  const grid = { 'sample.source': 0, 'sample.grid-pattern-freq': 2 };
-  const bands = { 'sample.source': 2, 'sample.bands-pattern-freq': 2, 'sample.bands-angle': 0 };
-  const spiral = { 'sample.source': 3 };
-  require(admits([source], grid, spiral), 'An affine-free morph was refused');
-  for (const warp of [{ 'affine.translation-x': 1 }, { 'affine.path-length': 1 }]) {
-    require(admits([affine, source], { ...warp, ...grid }, { ...warp, ...bands }),
-      'An affine morph with matching lattices was refused');
-    require(!admits([affine, source], { ...warp, ...grid }, { ...warp, ...spiral }),
-      'An affine morph with different lattices was admitted');
-  }
-}
-
 /** Checks GridWarp preset identity and renders an edited ShaderChain transition. */
 export function verifyWasmPresetTransition(compiledModule, interpreterModule, compiled, catalog) {
   const { document, preset_bank_digest: bankDigest } = compiled;
@@ -106,7 +90,6 @@ export function verifyWasmPresetTransition(compiledModule, interpreterModule, co
 
     bindings = interpreter.getShaderChainBindings();
     require(bindings, 'ShaderChain bindings unavailable');
-    checkLatticeBinding(interpreterModule.ShaderChainBindings, require);
     const program = descriptor.chain.map(({ label: instance, operator }) => ({ instance, operator }));
     require(bindings.setShaderChain(program).code === 'APPLIED', 'Could not install the authored chain');
     require(bindings.setShaderChainParameters(transitionWrites(descriptor, values)) ===

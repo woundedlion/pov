@@ -284,6 +284,8 @@ struct OperatorRuntime {
   FieldSample (*finish_source)(const PlaneSample &input, float raw,
                                const void *params,
                                const FrameContext &ctx) = nullptr;
+  /** Whether `prepare` reads the downstream lattice. */
+  bool prepare_reads_lattice = false;
 };
 
 /**
@@ -828,6 +830,17 @@ template <typename Model> constexpr auto model_modulation_key() {
     return static_cast<Key>(nullptr);
 }
 
+/** @brief Whether the model declares the lattice overload of `prepare`.
+ * @tparam Model Operator model.
+ * @return True when `Model::prepare` takes the downstream lattice. */
+template <typename Model> constexpr bool model_prepare_reads_lattice() {
+  return requires(const FrameContext &ctx, const typename Model::Params &params,
+                  const typename Model::State &state,
+                  const TranslationLattice &lattice) {
+    Model::prepare(ctx, params, state, lattice);
+  };
+}
+
 /** @brief Optional reported translation lattice.
  * @tparam Model Operator model.
  * @return Erased accessor or null. */
@@ -1153,6 +1166,7 @@ constexpr OperatorDescriptor make_operator_descriptor() {
             else
               return nullptr;
           }(),
+          Detail::model_prepare_reads_lattice<Model>(),
       },
       Detail::model_approximate<Model>(),
       Detail::model_oracle<Model>(),

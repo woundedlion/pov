@@ -1279,7 +1279,8 @@ inline void test_shader_chain_same_kind_endpoint_fields() {
   check_tessellation_endpoint_fields<In::Op::SamplePlanar>();
 }
 
-/** @brief The two source fields close their own affine repeats across a phase wrap. */
+/** @brief Each source endpoint samples the affine as it renders alone, closing
+    its own repeat across a phase wrap. */
 inline void test_shader_chain_affine_morph_phase_wrap() {
   namespace Op = In::Op;
   using Source = Op::SampleTessellation;
@@ -1342,13 +1343,12 @@ inline void test_shader_chain_affine_morph_phase_wrap() {
           Op::WarpAffineV4::prepare(ctx, warp, at,
                                     Source::translation_lattice(source)));
     };
-    const auto live = warped(live_source);
     HS_EXPECT_EQ(count, size_t{2});
     for (size_t i = 0; i < 2; ++i) {
       const auto expected = warped(i == 0 ? from : to);
       HS_EXPECT_NEAR(sampled[i].coords.re, expected.coords.re, 2e-6f);
       HS_EXPECT_NEAR(sampled[i].coords.im, expected.coords.im, 2e-6f);
-      HS_EXPECT_NEAR(sampled[i].path_length, live.path_length, 2e-6f);
+      HS_EXPECT_NEAR(sampled[i].path_length, expected.path_length, 2e-6f);
     }
   };
   for (const float t : {0.0f, .25f, .75f, 1.0f}) {
@@ -1364,29 +1364,203 @@ inline void test_shader_chain_affine_morph_phase_wrap() {
   check(before);
 }
 
-/** @brief Planar preview admission checks translating and path-tracking affines. */
-inline void test_shader_chain_planar_lattice_admission() {
+/** @brief A planar morph between grid and bands under a translating,
+ *  path-tracking affine crosses each endpoint's raw field and path length as
+ *  that endpoint renders alone, blended at the morph position.
+ * @tparam Shear Whether a wave shear separates the affine from the sample. */
+template <bool Shear> void check_planar_morph_across_lattices() {
   namespace Op = In::Op;
+  using Source = Op::SamplePlanar;
   using Kind = PB::Source::PlanarKind;
-  Op::PlanarSampleParams from, to;
-  to.source = static_cast<uint8_t>(Kind::BANDS);
-  Op::AffineWarpParams affine;
-  affine.path_length = 0;
-  auto &bands = to.bands;
-  bands.pattern_freq = 2.0f;
-  HS_EXPECT_TRUE(Op::admits_planar_transition(from, to, affine, affine));
+  struct Crossing {
+    PB::PlaneSample input;
+    float raw;
+  };
+  static Crossing crossed;
+  auto operators = In::OPERATOR_TABLE;
+  for (auto &entry : operators)
+    if (std::string_view(entry.operator_id) == Source::ID) {
+      entry.runtime.finish_source = [](const PB::PlaneSample &input, float raw,
+                                       const void *params,
+                                       const In::FrameContext &ctx) {
+        crossed = {input, raw};
+        return Source::finish_source(
+            input, raw, *static_cast<const Source::Params *>(params), ctx);
+      };
+      entry.runtime.run = [](const void *in, void *out,
+                             const In::FrameContext &ctx, const void *params,
+                             const uint8_t *prepared) {
+        const auto &input = *static_cast<const PB::PlaneSample *>(in);
+        const auto &block = *static_cast<const Source::Params *>(params);
+        const float raw = Source::sample(
+            input, block,
+            *reinterpret_cast<const Source::Prepared *>(prepared));
+        crossed = {input, raw};
+        ::new (out)
+            PB::FieldSample(Source::finish_source(input, raw, block, ctx));
+      };
+    }
+  const auto blocks = std::make_unique<TemporalBlocks>();
+  const auto fixture =
+      std::make_unique<ProgramFixture>(In::CHAIN_ARENA_BYTES, operators);
+  auto &program = fixture->program;
+  program.bind_temporal_storage(blocks->history, blocks->column);
+  const In::ChainEntryRequest adjacent[] = {
+      {"project", Op::ProjectEquirectangular::ID},
+      {"affine", Op::WarpAffineV4::ID},
+      {"sample", Source::ID},
+      {"color", Op::ColorizeGeneratedPaletteV4::ID}};
+  const In::ChainEntryRequest separated[] = {
+      {"project", Op::ProjectEquirectangular::ID},
+      {"affine", Op::WarpAffineV4::ID},
+      {"shear", Op::WarpWaveShear::ID},
+      {"sample", Source::ID},
+      {"color", Op::ColorizeGeneratedPaletteV4::ID}};
+  constexpr size_t SOURCE = Shear ? 3 : 2;
+  if (!expect_compiled(program.compile(
+          Shear ? std::span<const In::ChainEntryRequest>(separated)
+                : std::span<const In::ChainEntryRequest>(adjacent))))
+    return;
+  auto &affine = param_as<Op::AffineWarpParams>(program, 1);
+  affine.translation_x = 3.0f;
+  affine.translation_y = 5.0f;
+  affine.rotation_rate = 0.3f;
   affine.path_length = 1;
-  HS_EXPECT_FALSE(Op::admits_planar_transition(from, to, affine, affine));
-  affine.path_length = 0;
-  affine.translation_x = 1.0f;
-  HS_EXPECT_FALSE(Op::admits_planar_transition(from, to, affine, affine));
-  bands.pattern_freq = 1.0f;
-  HS_EXPECT_TRUE(Op::admits_planar_transition(from, to, affine, affine));
-  bands.angle = math::PI_F / 2;
-  HS_EXPECT_FALSE(Op::admits_planar_transition(from, to, affine, affine));
-  to.source = static_cast<uint8_t>(Kind::SPIRAL);
-  affine.lattice_period = math::TWO_PI_F;
-  HS_EXPECT_TRUE(Op::admits_planar_transition(from, to, affine, affine));
+  state_as<Op::AffineClockState>(program, 1) = {0.37f, 0.2f};
+  if constexpr (Shear) {
+    auto &shear = param_as<Op::WaveShearWarpParams>(program, 2);
+    shear.strength = 0.6f;
+    shear.frequency = 1.7f;
+    shear.field_angle = 0.4f;
+  }
+  auto &live = param_as<Source::Params>(program, SOURCE);
+  Source::Params grid = live;
+  grid.source = static_cast<uint8_t>(Kind::GRID);
+  grid.grid.pattern_freq = 3.0f;
+  Source::Params bands = grid;
+  bands.source = static_cast<uint8_t>(Kind::BANDS);
+  bands.bands.pattern_freq = 4.2f;
+  bands.bands.angle = 0.7f;
+  const auto lattice_a = Source::translation_lattice(grid);
+  const auto lattice_b = Source::translation_lattice(bands);
+  HS_EXPECT_TRUE(lattice_a.a != lattice_b.a || lattice_a.b != lattice_b.b);
+
+  const auto ctx = shared_resources().context();
+  struct Shade {
+    Color4 color;
+    Crossing crossing;
+  };
+  std::vector<math::Vector> views;
+  for (int y = -6; y <= 6; ++y)
+    for (int x = 0; x < 24; ++x) {
+      const float theta = x * (math::TWO_PI_F / 24.0f);
+      const float phi = y * 0.22f;
+      views.emplace_back(cosf(phi) * cosf(theta), sinf(phi),
+                         cosf(phi) * sinf(theta));
+    }
+  const auto shade = [&] {
+    std::vector<Shade> shades;
+    for (const auto &view : views) {
+      const Color4 color = program.evaluate(view, ctx);
+      shades.push_back({color, crossed});
+    }
+    return shades;
+  };
+  const auto alone = [&](const Source::Params &endpoint) {
+    live = endpoint;
+    program.clear_source_morph();
+    program.prepare(ctx);
+    return shade();
+  };
+  const auto morph = [&](const Source::Params &from, const Source::Params &to,
+                         uint32_t evaluation, uint32_t duration) {
+    live = evaluation * 2 < duration ? to : from;
+    program.set_source_morph(SOURCE, &from, &to,
+                             {evaluation, duration, false, false});
+    program.prepare(ctx);
+  };
+
+  constexpr uint32_t DURATION = 1U << 16;
+  for (const auto &[from, to] :
+       {std::pair{grid, bands}, std::pair{bands, grid}}) {
+    const auto first = alone(from);
+    const auto last = alone(to);
+    int raw_differs = 0;
+    int path_differs = 0;
+    for (size_t i = 0; i < views.size(); ++i) {
+      raw_differs +=
+          fabsf(first[i].crossing.raw - last[i].crossing.raw) > 1e-3f;
+      path_differs += fabsf(first[i].crossing.input.path_length -
+                            last[i].crossing.input.path_length) > 1e-3f;
+    }
+    HS_EXPECT_GT(raw_differs, 0);
+    if constexpr (!Shear)
+      HS_EXPECT_GT(path_differs, 0);
+
+    for (const uint32_t evaluation :
+         {1U, DURATION / 4, DURATION / 2, 3 * DURATION / 4, DURATION - 1}) {
+      morph(from, to, evaluation, DURATION);
+      const float mix = static_cast<float>(evaluation) / DURATION;
+      const auto mixed = shade();
+      uint16_t end_gap = 0;
+      for (size_t i = 0; i < views.size(); ++i) {
+        const auto &a = first[i].crossing;
+        const auto &b = last[i].crossing;
+        const auto &m = mixed[i].crossing;
+        HS_EXPECT_NEAR(m.raw, hs::lerp(a.raw, b.raw, mix), 1e-4f);
+        HS_EXPECT_NEAR(m.input.path_length,
+                       hs::lerp(a.input.path_length, b.input.path_length, mix),
+                       1e-4f);
+        HS_EXPECT_NEAR(m.input.coords.re, a.input.coords.re, 1e-5f);
+        HS_EXPECT_NEAR(m.input.coords.im, a.input.coords.im, 1e-5f);
+        const auto &end = mix < 0.5f ? first[i] : last[i];
+        end_gap = std::max(
+            end_gap, max_channel_gap(mixed[i].color.color, end.color.color));
+      }
+      if (evaluation == 1 || evaluation == DURATION - 1)
+        HS_EXPECT_LE(end_gap, uint16_t{64});
+      else
+        HS_EXPECT_GT(end_gap, uint16_t{64});
+    }
+  }
+
+  morph(grid, bands, DURATION / 2, DURATION);
+  const auto previous = shade();
+  live.weight_mode = static_cast<uint8_t>(PB::WeightMode::PROJECTION);
+  morph(grid, bands, DURATION / 2 + 1, DURATION);
+  const auto current = shade();
+  live.weight_mode = static_cast<uint8_t>(PB::WeightMode::NONE);
+  morph(grid, bands, DURATION / 2, DURATION);
+  program.capture_history();
+  live.weight_mode = static_cast<uint8_t>(PB::WeightMode::PROJECTION);
+  morph(grid, bands, DURATION / 2 + 1, DURATION);
+  HS_EXPECT_TRUE(program.history_continuous());
+  for (const float fraction : {0.0f, 1.0f}) {
+    program.prepare_column(ctx, ctx, fraction);
+    const auto &expected = fraction == 0.0f ? previous : current;
+    for (size_t i = 0; i < views.size(); ++i) {
+      const Color4 color =
+          program.evaluate_column(views[i], ctx, ctx, fraction);
+      HS_EXPECT_LE(max_channel_gap(color.color, expected[i].color.color),
+                   uint16_t{1});
+      HS_EXPECT_NEAR(crossed.input.path_length,
+                     expected[i].crossing.input.path_length, 1e-5f);
+    }
+  }
+  program.clear_history();
+}
+
+/** @brief A cross-lattice planar morph under an affine adjacent to the sample
+ *  matches each endpoint rendered alone at the blend position. */
+inline void test_shader_chain_planar_morph_across_lattices() {
+  check_planar_morph_across_lattices<false>();
+}
+
+/** @brief A cross-lattice planar morph with a wave shear between the affine
+ *  and the sample matches each endpoint rendered alone at the blend
+ *  position. */
+inline void test_shader_chain_planar_morph_across_lattices_through_warp() {
+  check_planar_morph_across_lattices<true>();
 }
 
 /** @brief Non-pausing preview writes preserve clocks and normal writes snap. */

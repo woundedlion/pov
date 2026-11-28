@@ -1300,34 +1300,23 @@ test('tessellation morphs hold fill-specific fields and interpolate shared scale
   assert.equal(values['sample.tessellation-cell-scale'], 4);
 });
 
-test('promotion reports uniformity, departures and the native lattice verdict', () => {
+test('promotion reports uniformity and departures, and admits a source kind change', () => {
   const { document, catalog, from, to, edge } = planarTransitionFixture();
   const { preset_bank: bank } = document;
   const dwell = bank.choreography.dwell = {
     [from.preset_id]: edge.duration, [to.preset_id]: edge.duration + 1,
   };
-  const seen = [];
-  const scan = () => promotionDiagnostics(document, { catalog,
-    latticeAllowsEdge: (candidate, a, b) => {
-      assert.equal(candidate.from, a.preset_id);
-      assert.equal(candidate.to, b.preset_id);
-      seen.push(candidate);
-      return candidate !== edge;
-    } });
+  assert.notEqual(from.values['sample.source'], to.values['sample.source']);
+  const scan = () => promotionDiagnostics(document, { catalog });
   const issues = scan();
   assert.ok(issues.some(issue => issue.code === 'NON_UNIFORM_DWELL'));
   assert.ok(issues.some(issue => issue.code === 'NON_UNIFORM_TOPOLOGY' && issue.parameter_id === 'sample.coverage-mode'));
   assert.ok(issues.some(issue => issue.code === 'DEPARTURE_OUTLASTS_DWELL' && issue.from === edge.from));
-  assert.ok(issues.some(issue => issue.code === 'INCOMPATIBLE_SOURCE_LATTICE' && issue.to === edge.to));
   assert.ok(!issues.some(issue => issue.parameter_id === 'sample.source'));
-  assert.ok(seen.includes(edge));
 
-  to.values['sample.source'] = 'grid';
   to.values['sample.coverage-mode'] = 'none';
   dwell[from.preset_id] = dwell[to.preset_id] = Math.max(...bank.edges.map(item => item.duration)) + 1;
-  seen.length = 0;
   assert.deepEqual(scan(), []);
-  assert.deepEqual(seen, []);
 });
 
 test('periodic interpolation uses the negative half-period tie', () => {

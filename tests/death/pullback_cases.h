@@ -83,6 +83,24 @@ inline void case_chain_morph_prepared_size() {
   case_oversized_source_morph<true>();
 }
 
+/** @brief Rejects a lattice reader whose prepared block exceeds its
+    endpoint storage. */
+inline void case_chain_lattice_reader_prepared_size() {
+  using namespace Pullback::Interp;
+  for (auto descriptor : OPERATOR_TABLE) {
+    if (!descriptor.runtime.prepare_reads_lattice)
+      continue;
+    alignas(std::max_align_t) uint8_t a[64], b[64];
+    ChainProgram valid;
+    valid.bind_storage(a, b, sizeof(a), {&descriptor, 1});
+    death_admitted();
+    descriptor.runtime.prepared.size = 8192;
+    ChainProgram invalid;
+    invalid.bind_storage(a, b, sizeof(a), {&descriptor, 1});
+    return;
+  }
+}
+
 /** @brief Registered field curves retain their catalog spellings. */
 inline void check_catalog_field_curve_companion() {
   using Curve = Control::FieldCurve;

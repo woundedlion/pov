@@ -1016,7 +1016,8 @@ inline int run_shader_chain_tests() {
   HS_RUN(test_shader_chain_planar_column_weights_and_fields);
   HS_RUN(test_shader_chain_same_kind_endpoint_fields);
   HS_RUN(test_shader_chain_affine_morph_phase_wrap);
-  HS_RUN(test_shader_chain_planar_lattice_admission);
+  HS_RUN(test_shader_chain_planar_morph_across_lattices);
+  HS_RUN(test_shader_chain_planar_morph_across_lattices_through_warp);
   HS_RUN(test_shader_chain_planar_preview_writes_and_clock_migration);
   HS_RUN(test_shader_chain_spherical_noise_policy);
   HS_RUN(test_shader_chain_spherical_cells_policy);

@@ -1616,7 +1616,7 @@ export function promotionDepartureDiagnostics(bank, presetId, policies) {
 
 /** Issues that prevent a valid workbench document from becoming a composed effect. */
 export function promotionDiagnostics(document, { catalog, authoredTopology = false,
-  authoredPalette = false, hasAuthoredAffine, latticeAllowsEdge } = {}) {
+  authoredPalette = false, hasAuthoredAffine } = {}) {
   const { descriptor, preset_bank: bank } = document;
   const diagnostics = [];
   const tiling = descriptor.chain.find(slot => slot.operator === TILING_OPERATOR);
@@ -1666,16 +1666,6 @@ export function promotionDiagnostics(document, { catalog, authoredTopology = fal
   if (planar && authoredTopology)
     diagnostics.push({ code: 'AUTHORED_PLANAR_TOPOLOGY', parameter_id: `${planar.label}.source`,
       message: 'Planar source morphs require a compiled source policy' });
-  if (planar && latticeAllowsEdge) {
-    const selector = `${planar.label}.source`;
-    for (const edge of bank.edges) {
-      const from = presets.get(edge.from);
-      const to = presets.get(edge.to);
-      if (from.values[selector] !== to.values[selector] && !latticeAllowsEdge(edge, from, to))
-        diagnostics.push({ code: 'INCOMPATIBLE_SOURCE_LATTICE', from: edge.from, to: edge.to,
-          message: 'Source kinds use different translation lattices' });
-    }
-  }
   return diagnostics;
 }
 

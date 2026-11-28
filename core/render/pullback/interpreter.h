@@ -288,6 +288,10 @@ public:
             entry.runtime.param.size <= SOURCE_PARAM_BYTES &&
                 entry.runtime.prepared.size <= SOURCE_PREPARED_BYTES,
             "ChainProgram::bind_storage: source morph blocks exceed storage");
+      if (entry.runtime.prepare_reads_lattice)
+        HS_CHECK(entry.runtime.prepared.size <= LATTICE_PREPARED_BYTES,
+                 "ChainProgram::bind_storage: lattice reader prepared block "
+                 "exceeds storage");
       for (uint16_t field = 0; field < entry.schema_count; ++field)
         HS_CHECK(std::string_view(entry.schema[field].id).size() <=
                      MAX_FIELD_ID,
@@ -516,29 +520,34 @@ public:
     void *out = slot_b;
     ::new (in) SphereSample{view, 0.0f};
     const Side &side = sides[active];
-    for (size_t index = 0; index < column_begin; ++index) {
+    run_entries(0, column_begin, in, out, CURRENT_SUFFIX, [&](size_t index) {
       const ChainOp &op = side.ops[index];
-      run_op(index, in, out, ctx, column + op.param_offset,
-             const_block_ptr(active, op.prepared_offset));
-      std::swap(in, out);
-    }
+      return EntryInputs{&ctx, column + op.param_offset,
+                         const_block_ptr(active, op.prepared_offset)};
+    });
     std::memcpy(prefix, in, SLOT_SIZE);
     const auto endpoint = [&](bool previous) {
       in = slot_a;
       out = slot_b;
       std::memcpy(in, prefix, SLOT_SIZE);
-      for (size_t index = column_begin; index < side.count; ++index) {
-        const ChainOp &op = side.ops[index];
-        if (previous)
-          run_op(index, in, out,
-                 op.op->output == CarrierId::COLOR ? previous_ctx : ctx,
-                 column + op.param_offset, column + op.prepared_offset,
-                 PREVIOUS_SUFFIX);
-        else
-          run_op(index, in, out, ctx, column_current_params(index),
-                 const_block_ptr(active, op.prepared_offset));
-        std::swap(in, out);
-      }
+      if (previous)
+        run_entries(column_begin, side.count, in, out, PREVIOUS_SUFFIX,
+                    [&](size_t index) {
+                      const ChainOp &op = side.ops[index];
+                      return EntryInputs{op.op->output == CarrierId::COLOR
+                                             ? &previous_ctx
+                                             : &ctx,
+                                         column + op.param_offset,
+                                         column + op.prepared_offset};
+                    });
+      else
+        run_entries(column_begin, side.count, in, out, CURRENT_SUFFIX,
+                    [&](size_t index) {
+                      const ChainOp &op = side.ops[index];
+                      return EntryInputs{
+                          &ctx, column_current_params(index),
+                          const_block_ptr(active, op.prepared_offset)};
+                    });
       return *std::launder(reinterpret_cast<const ColorSample *>(in));
     };
     if (fraction >= 1.0f)
@@ -752,12 +761,11 @@ public:
     void *out = slot_b;
     ::new (in) SphereSample{view, 0.0f};
     const Side &side = sides[active];
-    for (size_t index = 0; index < side.count; ++index) {
+    run_entries(0, side.count, in, out, CURRENT_SUFFIX, [&](size_t index) {
       const ChainOp &op = side.ops[index];
-      run_op(index, in, out, ctx, const_block_ptr(active, op.param_offset),
-             const_block_ptr(active, op.prepared_offset));
-      std::swap(in, out);
-    }
+      return EntryInputs{&ctx, const_block_ptr(active, op.param_offset),
+                         const_block_ptr(active, op.prepared_offset)};
+    });
     return finish_color_sample(
         *std::launder(reinterpret_cast<const ColorSample *>(in)));
   }
@@ -775,12 +783,25 @@ public:
     std::memcpy(source_morph.from.data(), from, op.op->runtime.param.size);
     std::memcpy(source_morph.to.data(), to, op.op->runtime.param.size);
     source_morph.distinct = !same_source_fields(op, from, to);
+    const auto lattice = op.op->runtime.translation_lattice;
+    lattice_reader =
+        index > 0 && lattice != nullptr &&
+        sides[active].ops[index - 1].op->runtime.prepare_reads_lattice;
+    const TranslationLattice from_lattice =
+        lattice_reader ? lattice(from) : TranslationLattice{};
+    const TranslationLattice to_lattice =
+        lattice_reader ? lattice(to) : TranslationLattice{};
+    lattice_morph =
+        source_morph.distinct && op.op->runtime.sample_source &&
+        (from_lattice.a != to_lattice.a || from_lattice.b != to_lattice.b);
   }
 
   /** @brief Clears the transient source preview.
    * @return Whether a source morph was active. */
   bool clear_source_morph() {
     source_prepared = false;
+    lattice_reader = false;
+    lattice_morph = false;
     return std::exchange(source_morph.index, MAX_CHAIN_OPS) != MAX_CHAIN_OPS;
   }
 
@@ -892,6 +913,20 @@ private:
             std::max(largest, static_cast<size_t>(op.runtime.prepared.size));
     return largest;
   }();
+
+  static constexpr size_t LATTICE_PREPARED_BYTES = [] {
+    size_t largest = 1;
+    for (const auto &op : OPERATOR_TABLE)
+      if (op.runtime.prepare_reads_lattice)
+        largest =
+            std::max(largest, static_cast<size_t>(op.runtime.prepared.size));
+    return largest;
+  }();
+
+  /** @brief Prepared storage of one lattice reader. */
+  struct alignas(std::max_align_t) LatticePrepared {
+    uint8_t bytes[LATTICE_PREPARED_BYTES]; ///< Raw prepared block.
+  };
 
   struct SourceMorph {
     alignas(std::max_align_t) std::array<uint8_t, SOURCE_PARAM_BYTES> from{};
@@ -1051,7 +1086,6 @@ private:
   }
 
   void set_prepared_source_progress(float fraction) {
-    source_offsets = {};
     source_prepared = source_morph.index != MAX_CHAIN_OPS;
     if (!source_prepared)
       return;
@@ -1091,33 +1125,98 @@ private:
                         source_prepared_to.data(), downstream);
       return;
     }
-    runtime.prepare(ctx, params, state, prepared, downstream);
-    if (source_prepared && index + 1 == source_morph.index &&
-        std::string_view(sides[active].ops[index].op->operator_id) ==
-            Op::WarpAffineV4::ID) {
-      const auto lattice =
-          sides[active].ops[index + 1].op->runtime.translation_lattice;
-      if (lattice) {
-        const auto &warp = *static_cast<const Op::AffineWarpParams *>(params);
-        const auto &live = *std::launder(
-            reinterpret_cast<const Warp::PreparedAffineSlot *>(prepared));
-        const float phase =
-            static_cast<const Op::AffineClockState *>(state)->phase;
-        auto &offsets = source_offsets[suffix];
-        offsets[0] = Warp::endpoint_translation_offset(
-            warp, phase, live, lattice(source_primary_params()));
-        if (sample_both_sources())
-          offsets[1] = Warp::endpoint_translation_offset(
-              warp, phase, live, lattice(source_morph.to.data()));
-        if (suffix == CURRENT_SUFFIX)
-          source_offsets[PREVIOUS_SUFFIX] = offsets;
+    if (!source_prepared || !lattice_reader ||
+        index + 1 != source_morph.index) {
+      runtime.prepare(ctx, params, state, prepared, downstream);
+      return;
+    }
+    const auto lattice =
+        sides[active].ops[source_morph.index].op->runtime.translation_lattice;
+    runtime.prepare(ctx, params, state, prepared,
+                    lattice(source_primary_params()));
+    if (lattice_endpoints())
+      runtime.prepare(ctx, params, state, reader_prepared_to[suffix].bytes,
+                      lattice(source_morph.to.data()));
+  }
+
+  /** @brief Whether this column runs the lattice reader once per source
+      endpoint. */
+  bool lattice_endpoints() const {
+    return lattice_morph && sample_both_sources();
+  }
+
+  /** @brief One entry's evaluation inputs. */
+  struct EntryInputs {
+    const FrameContext *ctx; ///< Frame context.
+    const void *params;      ///< Param block.
+    const uint8_t *prepared; ///< Prepared block.
+  };
+
+  /**
+   * @brief Runs entries [@p begin, @p end) over the carrier at @p in; while
+   *        the source endpoints' lattices differ, runs the lattice reader once
+   *        per endpoint, each on its endpoint's lattice, and samples each
+   *        endpoint at its own plane carrier.
+   * @param begin First entry.
+   * @param end One past the last entry; never splits the reader from the
+   *        source.
+   * @param in Input carrier slot; holds the last output on return.
+   * @param out Scratch slot.
+   * @param suffix Suffix whose incoming-endpoint reader block applies.
+   * @param inputs Maps an entry index to its `EntryInputs`.
+   */
+  template <typename Inputs>
+  void run_entries(size_t begin, size_t end, void *&in, void *&out,
+                   uint8_t suffix, Inputs &&inputs) const {
+    for (size_t index = begin; index < end; ++index) {
+      const EntryInputs entry = inputs(index);
+      if (index + 1 == source_morph.index && lattice_endpoints()) {
+        alignas(SLOT_ALIGN) uint8_t from[SLOT_SIZE];
+        alignas(SLOT_ALIGN) uint8_t to[SLOT_SIZE];
+        const auto &reader = sides[active].ops[index].op->runtime;
+        reader.run(in, from, *entry.ctx, entry.params, entry.prepared);
+        reader.run(in, to, *entry.ctx, entry.params,
+                   reader_prepared_to[suffix].bytes);
+        const EntryInputs source = inputs(++index);
+        sample_source_endpoints(
+            *std::launder(reinterpret_cast<const PlaneSample *>(from)),
+            *std::launder(reinterpret_cast<const PlaneSample *>(to)), out,
+            *source.ctx, source.params, source.prepared);
+      } else {
+        run_op(index, in, out, *entry.ctx, entry.params, entry.prepared);
       }
+      std::swap(in, out);
     }
   }
 
+  /** @brief Samples the source's morph endpoints at their plane carriers and
+      blends the raw fields and path lengths at the morph position.
+      @param from Outgoing endpoint's plane carrier.
+      @param to Incoming endpoint's plane carrier.
+      @param out Receives the field carrier.
+      @param ctx Frame context.
+      @param params Live source params.
+      @param prepared Primary endpoint's prepared block. */
+  void sample_source_endpoints(const PlaneSample &from, const PlaneSample &to,
+                               void *out, const FrameContext &ctx,
+                               const void *params,
+                               const uint8_t *prepared) const {
+    const auto &runtime = sides[active].ops[source_morph.index].op->runtime;
+    float raw = runtime.sample_source(from, source_primary_params(), prepared);
+    PlaneSample input = from;
+    if (sample_both_sources()) {
+      raw = hs::lerp(raw,
+                     runtime.sample_source(to, source_morph.to.data(),
+                                           source_prepared_to.data()),
+                     source_progress);
+      input.path_length =
+          hs::lerp(from.path_length, to.path_length, source_progress);
+    }
+    ::new (out) FieldSample(runtime.finish_source(input, raw, params, ctx));
+  }
+
   void run_op(size_t index, const void *in, void *out, const FrameContext &ctx,
-              const void *params, const uint8_t *prepared,
-              uint8_t suffix = CURRENT_SUFFIX) const {
+              const void *params, const uint8_t *prepared) const {
     const auto &runtime = sides[active].ops[index].op->runtime;
     if (!source_prepared || index != source_morph.index) {
       runtime.run(in, out, ctx, params, prepared);
@@ -1141,21 +1240,7 @@ private:
       return;
     }
     const auto &input = *std::launder(static_cast<const PlaneSample *>(in));
-    const auto sample = [&](size_t endpoint, const void *source_params,
-                            const uint8_t *source_prepared) {
-      const auto offset = source_offsets[suffix][endpoint];
-      if (offset.re == 0.0f && offset.im == 0.0f)
-        return runtime.sample_source(input, source_params, source_prepared);
-      PlaneSample adjusted = input;
-      adjusted.coords = input.coords + offset;
-      return runtime.sample_source(adjusted, source_params, source_prepared);
-    };
-    float raw = sample(0, source_primary_params(), prepared);
-    if (sample_both_sources())
-      raw = hs::lerp(
-          raw, sample(1, source_morph.to.data(), source_prepared_to.data()),
-          source_progress);
-    ::new (out) FieldSample(runtime.finish_source(input, raw, params, ctx));
+    sample_source_endpoints(input, input, out, ctx, params, prepared);
   }
 
   static void migrate_planar_clock(std::string_view to_id, void *to,
@@ -1268,9 +1353,13 @@ private:
   SourceMorph previous_source_morph{};
   alignas(std::max_align_t)
       std::array<uint8_t, SOURCE_PREPARED_BYTES> source_prepared_to{};
-  /// Raw sample translations relative to the live affine, by suffix and
-  /// source endpoint.
-  std::array<std::array<math::Complex, 2>, 2> source_offsets{};
+  /// Lattice reader's prepared block on the incoming source endpoint's
+  /// lattice, by suffix.
+  std::array<LatticePrepared, 2> reader_prepared_to{};
+  /// The entry before the morph source prepares from its lattice.
+  bool lattice_reader = false;
+  /// The morph source's endpoint lattices differ under a lattice reader.
+  bool lattice_morph = false;
   float source_progress = 0.0f;
   bool source_prepared = false;
   Side sides[2];

@@ -33,28 +33,6 @@ namespace Interp {
 
 namespace Op {
 
-/** @brief Whether a source morph shares the affine's effective lattice.
- * @param from Outgoing source parameters.
- * @param to Incoming source parameters.
- * @param affine_from Outgoing affine parameters.
- * @param affine_to Incoming affine parameters.
- * @return True for one kind, an unused lattice, or equal effective lattices. */
-inline bool admits_planar_transition(const PlanarSampleParams &from,
-                                     const PlanarSampleParams &to,
-                                     const AffineWarpParams &affine_from,
-                                     const AffineWarpParams &affine_to) {
-  const auto consumes_lattice = [](const AffineWarpParams &affine) {
-    return affine.path_length != 0 || std::round(affine.translation_x) != 0 ||
-           std::round(affine.translation_y) != 0;
-  };
-  return from.source == to.source ||
-         (!consumes_lattice(affine_from) && !consumes_lattice(affine_to)) ||
-         same_effective_lattice(SamplePlanar::translation_lattice(from),
-                                affine_from.lattice_period,
-                                SamplePlanar::translation_lattice(to),
-                                affine_to.lattice_period);
-}
-
 /** @brief Parameter family of sphere.rotate.v2. */
 using RotateChainParams = SphereAnimation::RotationParams;
 
