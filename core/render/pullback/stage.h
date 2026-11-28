@@ -595,6 +595,35 @@ struct Warp : Contract<Warp<WarpPolicyT>, PlaneSample, PlaneSample>,
     Instrumentation::template span<ProfileEvent::PLANAR_WARP>(start);
     return output;
   }
+
+  /**
+   * @brief Advances one morph endpoint's plane coordinate.
+   * @tparam Binding Binding of the pipeline.
+   * @param input Endpoint's plane carrier.
+   * @param frame Frame state.
+   * @param prepared This frame's `prepare` result.
+   * @param endpoint Endpoint whose source lattice the step reads.
+   * @return The warped endpoint carrier.
+   */
+  template <typename Binding>
+  HS_HOT_INLINE static PlaneSample run_morph_endpoint(
+      const PlaneSample &input, const typename Binding::FrameState &frame,
+      const Detail::PolicyPrepared<WarpPolicyT, typename Binding::FrameState>
+          &prepared,
+      MorphEndpoint endpoint)
+    requires requires {
+      WarpPolicyT::apply_morph_endpoint(input.coords, frame, prepared,
+                                        endpoint);
+    }
+  {
+    using Instrumentation = typename Binding::Instrumentation;
+    const auto start = Instrumentation::mark();
+    const PlaneSample output =
+        Kernel::warp(input, WarpPolicyT::apply_morph_endpoint(
+                                input.coords, frame, prepared, endpoint));
+    Instrumentation::template span<ProfileEvent::PLANAR_WARP>(start);
+    return output;
+  }
 };
 
 /**
@@ -698,6 +727,73 @@ struct Sample : Contract<Sample<SourcePolicyT, WeightPolicyT, CoveragePolicyT>,
     } else
       raw = SourcePolicyT::sample(input, frame);
     Instrumentation::template span<ProfileEvent::SOURCE>(source_span);
+    return seed<Binding>(input, raw, frame, prepared);
+  }
+
+  /**
+   * @brief Whether the source samples each morph endpoint on its own plane
+   *        path this frame.
+   * @tparam Binding Binding of the pipeline.
+   * @param prepared This frame's `prepare` result.
+   * @return The source's `morph_split`.
+   */
+  template <typename Binding>
+  HS_HOT_INLINE static bool morph_split(const Prepared<Binding> &prepared)
+    requires requires {
+      SourcePolicyT::morph_split(source_prepared<Binding>(prepared));
+    }
+  {
+    return SourcePolicyT::morph_split(source_prepared<Binding>(prepared));
+  }
+
+  /**
+   * @brief Samples each morph endpoint at its own plane coordinate, then
+   *        weights the blend and seeds the field carrier.
+   * @tparam Binding Binding of the pipeline.
+   * @param from Outgoing endpoint's plane carrier.
+   * @param to Incoming endpoint's plane carrier.
+   * @param frame Frame state.
+   * @param prepared This frame's `prepare` result.
+   * @return Field carrier whose value and path length blend at the morph
+   *         position.
+   */
+  template <typename Binding>
+  HS_HOT_INLINE static FieldSample
+  run_morph_endpoints(const PlaneSample &from, const PlaneSample &to,
+                      const typename Binding::FrameState &frame,
+                      const Prepared<Binding> &prepared)
+    requires requires {
+      SourcePolicyT::sample_morph_endpoints(from, to, frame,
+                                            source_prepared<Binding>(prepared));
+    }
+  {
+    using Instrumentation = typename Binding::Instrumentation;
+    const auto source_span = Instrumentation::mark();
+    const float raw = SourcePolicyT::sample_morph_endpoints(
+        from, to, frame, source_prepared<Binding>(prepared));
+    Instrumentation::template span<ProfileEvent::SOURCE>(source_span);
+    PlaneSample blended = from;
+    blended.path_length = hs::lerp(from.path_length, to.path_length,
+                                   SourcePolicyT::morph_mix(frame));
+    return seed<Binding>(blended, raw, frame, prepared);
+  }
+
+private:
+  template <typename Binding>
+  HS_HOT_INLINE static const auto &
+  source_prepared(const Prepared<Binding> &prepared) {
+    if constexpr (MATERIAL_PREPARES<Binding>)
+      return std::get<0>(prepared);
+    else
+      return prepared;
+  }
+
+  template <typename Binding>
+  __attribute__((always_inline)) static FieldSample
+  seed(const PlaneSample &input, float raw,
+       const typename Binding::FrameState &frame,
+       const Prepared<Binding> &prepared) {
+    using Instrumentation = typename Binding::Instrumentation;
     const auto material_span = Instrumentation::mark();
     float weighted;
     if constexpr (Detail::PolicyPrepares<WeightPolicyT,

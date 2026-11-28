@@ -777,6 +777,226 @@ template <ResourceKey Key> struct AffineStageKeyed {
   struct Match : std::bool_constant<affine_stage_keyed<Leaf, Key>()> {};
 };
 
+/** @brief Whether a leaf translates along each planar morph endpoint's own
+ *         source lattice.
+ * @tparam Leaf Pipeline leaf.
+ * @tparam FrameState Bound frame. */
+template <typename Leaf, typename FrameState>
+inline constexpr bool ENDPOINT_AFFINE = false;
+/** @brief An affine warp stage over an endpoint-slot provider.
+ * @tparam W Affine provider.
+ * @tparam FrameState Bound frame. */
+template <typename W, typename FrameState>
+inline constexpr bool
+    ENDPOINT_AFFINE<Stage::Warp<Warp::AffineFrame<W>>, FrameState> = [] {
+      if constexpr (requires { W::template ENDPOINT_SLOT<FrameState>; })
+        return W::template ENDPOINT_SLOT<FrameState> &&
+               Warp::includes(Warp::AffineFrame<W>::FORM,
+                              Warp::AffineForm::TRANSLATES);
+      else
+        return false;
+    }();
+
+/** @brief Whether a leaf is a source crossing that samples morph endpoints
+ *         at separate plane coordinates.
+ * @tparam Leaf Pipeline leaf.
+ * @tparam FrameState Bound frame. */
+template <typename Leaf, typename FrameState>
+inline constexpr bool MORPH_SAMPLE = false;
+/** @brief A Sample whose source splits a mixed morph.
+ * @tparam S Source policy.
+ * @tparam W Weight policy.
+ * @tparam C Coverage policy.
+ * @tparam FrameState Bound frame. */
+template <typename S, typename W, typename C, typename FrameState>
+inline constexpr bool MORPH_SAMPLE<Stage::Sample<S, W, C>, FrameState> =
+    requires(const typename S::Prepared &prepared, const PlaneSample &plane,
+             const FrameState &frame) {
+      S::morph_split(prepared);
+      S::sample_morph_endpoints(plane, plane, frame, prepared);
+    };
+
+/** @brief Leaf bounds of the stages a mixed planar morph runs per endpoint.
+ * @tparam LeafList Pipeline leaves.
+ * @tparam FrameState Bound frame. */
+template <typename LeafList, typename FrameState> struct EndpointSpanBounds;
+/** @brief Bounds over a leaf list.
+ * @tparam Ls Pipeline leaves.
+ * @tparam FrameState Bound frame. */
+template <typename... Ls, typename FrameState>
+struct EndpointSpanBounds<Detail::TypeList<Ls...>, FrameState> {
+  static constexpr size_t COUNT = sizeof...(Ls); ///< Leaf count.
+  /// First endpoint affine separated from the source crossing, or COUNT.
+  static constexpr size_t BEGIN = [] {
+    constexpr std::array<bool, COUNT> AFFINE{
+        ENDPOINT_AFFINE<Ls, FrameState>...};
+    constexpr std::array<bool, COUNT> SAMPLE{IsSampleStage<Ls>::value...};
+    for (size_t i = 0; i + 1 < COUNT; ++i)
+      if (AFFINE[i] && !SAMPLE[i + 1])
+        return i;
+    return COUNT;
+  }();
+  /// The source crossing after BEGIN when it splits a morph, else COUNT.
+  static constexpr size_t END = [] {
+    constexpr std::array<bool, COUNT> SAMPLE{IsSampleStage<Ls>::value...};
+    constexpr std::array<bool, COUNT> MORPH{MORPH_SAMPLE<Ls, FrameState>...};
+    for (size_t i = BEGIN; i < COUNT; ++i)
+      if (SAMPLE[i])
+        return MORPH[i] ? i : COUNT;
+    return COUNT;
+  }();
+};
+
+/** @brief Execution nodes with every placement group that holds a leaf in
+ *         [Begin, End] replaced by its leaves.
+ * @tparam Begin First span leaf.
+ * @tparam End Last span leaf.
+ * @tparam Offset Leaf index of the first remaining node.
+ * @tparam Out Nodes emitted so far.
+ * @tparam Nodes Remaining nodes. */
+template <size_t Begin, size_t End, size_t Offset, typename Out,
+          typename... Nodes>
+struct ExpandSpanNodes {
+  using Type = Out; ///< Emitted nodes.
+};
+/** @brief Recursive case.
+ * @tparam Begin First span leaf.
+ * @tparam End Last span leaf.
+ * @tparam Offset Leaf index of @p Node.
+ * @tparam Out Nodes emitted so far.
+ * @tparam Node Next node.
+ * @tparam Rest Remaining nodes. */
+template <size_t Begin, size_t End, size_t Offset, typename Out, typename Node,
+          typename... Rest>
+struct ExpandSpanNodes<Begin, End, Offset, Out, Node, Rest...> {
+  using NodeLeaves = typename Detail::NodeLeaves<Node>::Type; ///< Its leaves.
+  /// Whether the node holds a span leaf.
+  static constexpr bool HOLDS =
+      Offset <= End && Begin < Offset + NodeLeaves::SIZE;
+  using Type = typename ExpandSpanNodes<
+      Begin, End, Offset + NodeLeaves::SIZE,
+      typename Detail::Concat<
+          Out,
+          std::conditional_t<HOLDS, NodeLeaves, Detail::TypeList<Node>>>::Type,
+      Rest...>::Type; ///< Emitted nodes.
+};
+
+/** @brief Leaf-aligned nodes split around the span.
+ * @tparam Begin First span leaf.
+ * @tparam End Last span leaf.
+ * @tparam Offset Leaf index of the first remaining node.
+ * @tparam Before Nodes before the span.
+ * @tparam Span Span leaves.
+ * @tparam After Nodes after the span.
+ * @tparam Nodes Remaining nodes. */
+template <size_t Begin, size_t End, size_t Offset, typename Before,
+          typename Span, typename After, typename... Nodes>
+struct PartitionSpanNodes {
+  using BeforeList = Before; ///< Nodes before the span.
+  using SpanList = Span;     ///< Span leaves.
+  using AfterList = After;   ///< Nodes after the span.
+};
+/** @brief Recursive case.
+ * @tparam Begin First span leaf.
+ * @tparam End Last span leaf.
+ * @tparam Offset Leaf index of @p Node.
+ * @tparam Before Nodes before the span.
+ * @tparam Span Span leaves.
+ * @tparam After Nodes after the span.
+ * @tparam Node Next node.
+ * @tparam Rest Remaining nodes. */
+template <size_t Begin, size_t End, size_t Offset, typename Before,
+          typename Span, typename After, typename Node, typename... Rest>
+struct PartitionSpanNodes<Begin, End, Offset, Before, Span, After, Node,
+                          Rest...>
+    : PartitionSpanNodes<
+          Begin, End, Offset + Detail::NodeLeaves<Node>::Type::SIZE,
+          std::conditional_t<
+              (Offset < Begin),
+              typename Detail::Concat<Before, Detail::TypeList<Node>>::Type,
+              Before>,
+          std::conditional_t<
+              (Offset >= Begin && Offset <= End),
+              typename Detail::Concat<Span, Detail::TypeList<Node>>::Type,
+              Span>,
+          std::conditional_t<
+              (Offset > End),
+              typename Detail::Concat<After, Detail::TypeList<Node>>::Type,
+              After>,
+          Rest...> {};
+
+template <typename B, typename Before, typename Span, typename After>
+struct AssembleSpanPipeline;
+/** @brief Pipeline with the span leaves grouped into one endpoint span.
+ * @tparam B Pipeline binding.
+ * @tparam Bs Nodes before the span.
+ * @tparam Ss Span leaves.
+ * @tparam As Nodes after the span. */
+template <typename B, typename... Bs, typename... Ss, typename... As>
+struct AssembleSpanPipeline<B, Detail::TypeList<Bs...>, Detail::TypeList<Ss...>,
+                            Detail::TypeList<As...>> {
+  using Type = Pullback::Pipeline<B, Bs..., Stage::EndpointSpan<Ss...>,
+                                  As...>; ///< Regrouped pipeline.
+};
+
+template <typename B, size_t Begin, size_t End, typename NodeList>
+struct SpanPipeline;
+/** @brief Regroups normalized nodes around the span.
+ * @tparam B Pipeline binding.
+ * @tparam Begin First span leaf.
+ * @tparam End Last span leaf.
+ * @tparam Nodes Normalized execution nodes. */
+template <typename B, size_t Begin, size_t End, typename... Nodes>
+struct SpanPipeline<B, Begin, End, Detail::TypeList<Nodes...>> {
+  /// Nodes with span-holding placement groups flattened.
+  using Expanded = typename ExpandSpanNodes<Begin, End, 0, Detail::TypeList<>,
+                                            Nodes...>::Type;
+  /** @brief Partition of a node list. @tparam List Expanded nodes. */
+  template <typename List> struct Split;
+  /** @brief Partition of the expanded nodes.
+   * @tparam Es Expanded nodes. */
+  template <typename... Es> struct Split<Detail::TypeList<Es...>> {
+    using Type =
+        PartitionSpanNodes<Begin, End, 0, Detail::TypeList<>,
+                           Detail::TypeList<>, Detail::TypeList<>, Es...>;
+  };
+  using Parts = typename Split<Expanded>::Type; ///< Partitioned nodes.
+  using Type = typename AssembleSpanPipeline<
+      B, typename Parts::BeforeList, typename Parts::SpanList,
+      typename Parts::AfterList>::Type; ///< Regrouped pipeline.
+};
+
+/**
+ * @brief The render pipeline: a mixed planar morph runs every stage from the
+ *        first endpoint affine through the source crossing once per endpoint
+ *        when a stage separates the two; otherwise @p Pipeline unchanged.
+ * @tparam Pipeline Typed pipeline declaration.
+ * @tparam FrameState Bound frame.
+ */
+template <typename Pipeline, typename FrameState> struct EndpointSpanPipeline {
+  using Type = Pipeline; ///< Unchanged pipeline.
+};
+/** @brief Pipeline declaration case.
+ * @tparam B Pipeline binding.
+ * @tparam Entries Stage descriptors and placement groups.
+ * @tparam FrameState Bound frame. */
+template <typename B, typename... Entries, typename FrameState>
+struct EndpointSpanPipeline<Pullback::Pipeline<B, Entries...>, FrameState> {
+  /// Normalized execution nodes.
+  using Nodes = typename Detail::NormalizeEntries<Entries...>::Type;
+  /// Span bounds over the leaves.
+  using Bounds =
+      EndpointSpanBounds<typename Detail::Leaves<Nodes>::Type, FrameState>;
+  /// The declared pipeline.
+  struct Declared {
+    using Type = Pullback::Pipeline<B, Entries...>; ///< Declared pipeline.
+  };
+  using Type = typename std::conditional_t<
+      (Bounds::END < Bounds::COUNT),
+      SpanPipeline<B, Bounds::BEGIN, Bounds::END, Nodes>,
+      Declared>::Type; ///< Render pipeline.
+};
+
 /** @brief Whether a source family reports a translation lattice.
  * @tparam Family Source parameter family. */
 template <typename Family>

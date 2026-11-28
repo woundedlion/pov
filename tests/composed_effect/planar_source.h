@@ -51,7 +51,6 @@ class PlanarMorphProbe
 public:
   using Params =
       Pullback::ParamsFor<PlanarMorphSpec>; ///< Probe parameter block.
-  using Base::transition_admitted;
 
   static constexpr auto EFFECT_ID = Product::EFFECT_ID; ///< Probe identity.
   static constexpr uint16_t PRESET_DWELL_FRAMES = 84;   ///< Hold between edges.
@@ -389,14 +388,9 @@ inline void test_hex_morph_table() {
   }
 }
 
-/** @brief The planar selector admits its supported departures. */
-inline void test_planar_transition_admission() {
+/** @brief The planar selector rejects a kind outside the compiled set. */
+inline void test_planar_selector_rejects_uncompiled_kind() {
   using FX = PlanarMorphProbe;
-  constexpr size_t COUNT = FX::authored_preset_count();
-  for (size_t index = 0; index < COUNT; ++index)
-    HS_EXPECT_TRUE(
-        FX::transition_admitted(FX::test_preset_params(index),
-                                FX::test_preset_params((index + 1) % COUNT)));
   auto invalid = FX::test_preset_params(0);
   invalid.template get<"source">().source =
       Pullback::Source::PlanarKind::TWIN_WAVE;

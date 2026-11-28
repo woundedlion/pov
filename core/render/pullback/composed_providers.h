@@ -402,7 +402,7 @@ struct WarpProvider {
           params(frame), phase(frame),
           frame.resources.template get<Key>().rotation,
           downstream_lattice(frame));
-      if constexpr (ENDPOINT_PATH<FrameState>)
+      if constexpr (ENDPOINT_SLOT<FrameState>)
         return endpoint_slot(frame, live);
       else
         return live;
@@ -457,12 +457,14 @@ struct WarpProvider {
     };
     return {offset(*morph.from), offset(*morph.to)};
   }
-  /** @brief Whether a planar source morph measures this affine's path length
-   *         on each endpoint's own lattice.
+  /** @brief Whether a planar source morph translates this affine along, and
+   *         measures its path length on, each endpoint's own lattice.
    * @tparam Frame Frame state. */
   template <typename Frame>
-  static constexpr bool ENDPOINT_PATH = [] {
-    if constexpr (TrackPath && SourceKey.view() == "source" &&
+  static constexpr bool ENDPOINT_SLOT = [] {
+    if constexpr ((TrackPath ||
+                   Warp::includes(Form, Warp::AffineForm::TRANSLATES)) &&
+                  SourceKey.view() == "source" &&
                   requires(const Frame &frame) { frame.source_morph; }) {
       using Params = std::remove_cvref_t<decltype(Frame::params)>;
       return requires {
@@ -484,8 +486,10 @@ struct WarpProvider {
       return prepared;
     const auto from = lattice_for(*morph.from);
     const auto to = lattice_for(*morph.to);
-    prepared.from_repeat = Warp::lattice_repeat(params(frame), from);
-    prepared.to_repeat = Warp::lattice_repeat(params(frame), to);
+    if constexpr (TrackPath) {
+      prepared.from_repeat = Warp::lattice_repeat(params(frame), from);
+      prepared.to_repeat = Warp::lattice_repeat(params(frame), to);
+    }
     if constexpr (Warp::includes(Form, Warp::AffineForm::TRANSLATES)) {
       prepared.from_offset = Warp::endpoint_translation_offset(
           params(frame), phase(frame), live, from);

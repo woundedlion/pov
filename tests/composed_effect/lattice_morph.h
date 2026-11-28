@@ -6,15 +6,17 @@
 
 /** @file
  * @brief Planar morphs across source lattices under a tracking, translating
- * affine.
+ * affine, adjacent to the sample or separated from it by a warp.
  */
 
 #include "tests/composed_effect/context.h"
 
 namespace hs_test::composed_effect_tests {
 
-/** @brief Grid and bands behind a path-tracking translating affine. */
-struct LatticeMorphSpec : Pullback::Spec {
+/** @brief Grid and bands behind a path-tracking translating affine and an
+ *  optional wave shear between the affine and the sample.
+ * @tparam Shear Whether the shear stage is compiled. */
+template <bool Shear> struct LatticeMorphSpec : Pullback::Spec {
   static constexpr auto PROJECTION_MOTION = Pullback::ProjectionMotion::STATIC;
   /** @brief Typed stage sequence.
    * @tparam B Pipeline binding. */
@@ -25,6 +27,11 @@ struct LatticeMorphSpec : Pullback::Spec {
           Pullback::ProjectionKind::EQUIRECTANGULAR, B>::Type>,
       Pullback::Stage::Warp<typename Pullback::WarpPolicyFor<
           Pullback::AffineParams, B, "affine", true>::Type>,
+      std::conditional_t<
+          Shear,
+          Pullback::Stage::Warp<typename Pullback::WarpPolicyFor<
+              Pullback::WaveShearParams, B, "shear", true>::Type>,
+          void>,
       Pullback::Stage::Sample<
           Pullback::Source::Planar<B, Pullback::Source::PlanarKind::GRID,
                                    Pullback::Source::PlanarKind::BANDS>>,
@@ -37,16 +44,19 @@ struct LatticeMorphSpec : Pullback::Spec {
               Pattern::Evaluation::DIRECT>>>>;
 };
 
-/** @brief Grid to bands with a timed Lerp between them. */
+/** @brief Grid to bands with a timed Lerp between them.
+ * @tparam Shear Whether a wave shear separates the affine from the sample. */
+template <bool Shear>
 struct LatticeMorphProbe
-    : Pullback::ComposedEffect<SMALL_W, SMALL_H, LatticeMorphProbe,
-                               LatticeMorphSpec,
+    : Pullback::ComposedEffect<SMALL_W, SMALL_H, LatticeMorphProbe<Shear>,
+                               LatticeMorphSpec<Shear>,
                                Control::HookOwnership::INHERITED> {
   /** @brief Composed-effect base. */
-  using Base = Pullback::ComposedEffect<SMALL_W, SMALL_H, LatticeMorphProbe,
-                                        LatticeMorphSpec,
-                                        Control::HookOwnership::INHERITED>;
-  using Base::transition_admitted;
+  using Base =
+      Pullback::ComposedEffect<SMALL_W, SMALL_H, LatticeMorphProbe<Shear>,
+                               LatticeMorphSpec<Shear>,
+                               Control::HookOwnership::INHERITED>;
+  using typename Base::Params;
   /** @brief Version of the serialized parameter schema. */
   static constexpr uint32_t PARAMETER_SCHEMA_VERSION = 1;
   /** @brief Frames spent on each preset before automatic selection. */
@@ -64,6 +74,12 @@ struct LatticeMorphProbe
     bands.pattern_freq = 4.2f;
     bands.angle = 0.7f;
     params.template get<"modulate">().modulation.mechanic.amount = 0.5f;
+    if constexpr (Shear) {
+      auto &shear = params.template get<"shear">();
+      shear.strength = 0.6f;
+      shear.frequency = 1.7f;
+      shear.field_angle = 0.4f;
+    }
     std::array<PresetEntry<Params>, 2> rows{};
     for (auto &row : rows)
       row = {params, Segue::Preset::Lerp{52, math::ease_in_out_sin}};
@@ -74,16 +90,14 @@ struct LatticeMorphProbe
 };
 
 /** @brief A cross-lattice planar morph advances, and each mixed endpoint
- *  converges on its own single-endpoint shading. */
-inline void test_planar_morph_across_lattices() {
-  using FX = LatticeMorphProbe;
+ *  converges on its own single-endpoint shading.
+ * @tparam FX Lattice morph probe. */
+template <typename FX> void check_planar_morph_across_lattices() {
   const auto grid = FX::PRESETS[0].params;
   const auto bands = FX::PRESETS[1].params;
   HS_EXPECT_FALSE(Pullback::same_effective_lattice(
       grid.template get<"source">().lattice(grid), 1.0f,
       bands.template get<"source">().lattice(bands), 1.0f));
-  HS_EXPECT_TRUE(FX::transition_admitted(grid, bands));
-  HS_EXPECT_TRUE(FX::transition_admitted(bands, grid));
 
   reset_globals();
   pin_frame_clock(0);
@@ -97,7 +111,7 @@ inline void test_planar_morph_across_lattices() {
   const auto live = effect.frame_for_test();
   HS_EXPECT_NE(live.resources.template get<"affine">().phase, 0.0f);
 
-  const auto single = [&](const FX::Params &params) {
+  const auto single = [&](const typename FX::Params &params) {
     auto frame = live;
     frame.params = params;
     frame.resources.template get<"source">().weights =
@@ -105,14 +119,14 @@ inline void test_planar_morph_across_lattices() {
     frame.source_morph = {};
     return frame;
   };
-  const auto mixed = [&](const FX::Params &from, const FX::Params &to,
-                         float mix) {
+  const auto mixed = [&](const typename FX::Params &from,
+                         const typename FX::Params &to, float mix) {
     auto frame = single(mix < 0.5f ? to : from);
     frame.source_morph = {&from, &to, math::ease_linear, mix, mix};
     return frame;
   };
-  const auto worst_gap = [](const FX::FrameState &a, const FX::FrameState &b,
-                            int &differing) {
+  const auto worst_gap = [](const typename FX::FrameState &a,
+                            const typename FX::FrameState &b, int &differing) {
     const typename FX::Frame left(a), right(b);
     uint16_t worst = 0;
     for (int y = -6; y <= 6; ++y)
@@ -140,10 +154,10 @@ inline void test_planar_morph_across_lattices() {
       worst_gap(mixed(grid, bands, 1.0f - EPSILON), single(bands), unused),
       uint16_t{64});
 
-  using Affine =
-      typename Pullback::WarpPolicyFor<Pullback::AffineParams, FX::Binding,
-                                       "affine", true>::Type;
-  const auto path = [](const FX::FrameState &frame, math::Complex point) {
+  using Affine = typename Pullback::WarpPolicyFor<
+      Pullback::AffineParams, typename FX::Binding, "affine", true>::Type;
+  const auto path = [](const typename FX::FrameState &frame,
+                       math::Complex point) {
     return Affine::apply(point, {}, frame, Affine::prepare(frame)).path_length;
   };
   int live_differs = 0;
@@ -158,8 +172,8 @@ inline void test_planar_morph_across_lattices() {
   }
   HS_EXPECT_GT(live_differs, 0);
 
-  const size_t BANDS =
-      FX::Params::Family<"source">::index(Pullback::Source::PlanarKind::BANDS);
+  const size_t BANDS = FX::Params::template Family<"source">::index(
+      Pullback::Source::PlanarKind::BANDS);
   HS_EXPECT_TRUE(effect.start_document_transition(0, 1));
   const int frames = Segue::Preset::frames(FX::preset_departure(0));
   for (int index = 1; index <= frames; ++index) {
@@ -171,6 +185,28 @@ inline void test_planar_morph_across_lattices() {
   HS_EXPECT_EQ(end.resources.template get<"source">().weights.exact, BANDS);
   HS_EXPECT_FALSE(end.resources.template get<"source">().snapped);
   hs::clear_mock_time();
+}
+
+/** @brief An affine adjacent to the sample keeps the declared pipeline and
+ *  morphs across lattices. */
+inline void test_planar_morph_across_lattices() {
+  using FX = LatticeMorphProbe<false>;
+  static_assert(
+      std::is_same_v<
+          typename FX::RenderPipeline,
+          LatticeMorphSpec<false>::template Pipeline<typename FX::Binding>>);
+  check_planar_morph_across_lattices<FX>();
+}
+
+/** @brief A warp between the affine and the sample runs once per endpoint, so
+ *  the morph converges on each endpoint rendered alone. */
+inline void test_planar_morph_across_lattices_through_warp() {
+  using FX = LatticeMorphProbe<true>;
+  using Declared =
+      LatticeMorphSpec<true>::template Pipeline<typename FX::Binding>;
+  static_assert(FX::RenderPipeline::NODE_COUNT + 2 == Declared::NODE_COUNT);
+  static_assert(FX::RenderPipeline::STAGE_COUNT == Declared::STAGE_COUNT);
+  check_planar_morph_across_lattices<FX>();
 }
 
 } // namespace hs_test::composed_effect_tests

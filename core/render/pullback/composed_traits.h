@@ -154,7 +154,9 @@ template <int W, typename SpecT> struct ComposedTraits {
   /// Whether a source resource samples noise.
   static constexpr bool HAS_SOURCE_NOISE = has_noise<ResourceKind::SOURCE>();
   /// The Spec's pipeline bound to this effect's frame.
-  using RenderPipeline = typename SpecT::template Pipeline<Binding>;
+  using RenderPipeline = typename ComposedDetail::EndpointSpanPipeline<
+      typename SpecT::template Pipeline<Binding>,
+      typename Binding::FrameState>::Type;
   static_assert(!SpecT::FACTORED_COLUMNS || RenderPipeline::LINEAR_COLUMNS,
                 "factored columns require a rotation/projection prefix");
   static_assert((Metadata::COVERAGE != ProjectionCoverageMode::EDGE_FADE &&

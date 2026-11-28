@@ -460,6 +460,40 @@ struct Planar
     return sample_weighted(input, frame, prepared);
   }
 
+  /** @brief Whether the prepared morph samples both endpoints.
+   * @param prepared Per-kind prepared inputs.
+   * @return True while the source morph is mixed. */
+  static HS_HOT_INLINE bool morph_split(const Prepared &prepared) {
+    return prepared.second.has_value();
+  }
+
+  /** @brief Eased morph position.
+   * @param frame Column frame.
+   * @return Incoming endpoint's weight. */
+  static HS_HOT_INLINE float morph_mix(const FrameState &frame) {
+    return frame.source_morph.mix;
+  }
+
+  /** @brief Samples each endpoint's field at its own plane coordinate.
+   * @param from Outgoing endpoint's plane carrier.
+   * @param to Incoming endpoint's plane carrier.
+   * @param frame Column frame with a mixed source morph.
+   * @param prepared Per-kind prepared inputs of both endpoints.
+   * @return Endpoint samples blended at the morph position. */
+  static HS_HOT_INLINE float sample_morph_endpoints(const PlaneSample &from,
+                                                    const PlaneSample &to,
+                                                    const FrameState &frame,
+                                                    const Prepared &prepared) {
+    using PlanarDetail::Endpoint;
+    const auto &morph = frame.source_morph;
+    const float a = sample_endpoint<Endpoint::FROM>(
+        from, frame, prepared.first,
+        morph.from->template get<"source">().source);
+    const float b = sample_endpoint<Endpoint::TO>(
+        to, frame, *prepared.second, morph.to->template get<"source">().source);
+    return hs::lerp(a, b, morph.mix);
+  }
+
 private:
   template <PlanarDetail::Endpoint Side>
   static HS_FLASH_INLINE Kernels prepare_endpoint(const FrameState &frame,
@@ -500,18 +534,11 @@ private:
   static HS_HOT_INLINE float sample_endpoints(const PlaneSample &input,
                                               const FrameState &frame,
                                               const Prepared &prepared) {
-    using PlanarDetail::Endpoint;
-    const auto &morph = frame.source_morph;
-    auto plane = input;
-    plane.coords = input.coords + prepared.endpoint_offsets.from;
-    const float from = sample_endpoint<Endpoint::FROM>(
-        plane, frame, prepared.first,
-        morph.from->template get<"source">().source);
-    plane.coords = input.coords + prepared.endpoint_offsets.to;
-    const float to = sample_endpoint<Endpoint::TO>(
-        plane, frame, *prepared.second,
-        morph.to->template get<"source">().source);
-    return hs::lerp(from, to, morph.mix);
+    auto from = input;
+    from.coords = input.coords + prepared.endpoint_offsets.from;
+    auto to = input;
+    to.coords = input.coords + prepared.endpoint_offsets.to;
+    return sample_morph_endpoints(from, to, frame, prepared);
   }
 
   static HS_HOT_FLASH_MEMBER float sample_weighted(const PlaneSample &input,

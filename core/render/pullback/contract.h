@@ -376,6 +376,12 @@ struct WarpStepResult {
   float path_length;    ///< Length of this step.
 };
 
+/** @brief One endpoint of a source morph evaluated on its own plane path. */
+enum class MorphEndpoint : uint8_t {
+  FROM, ///< Outgoing endpoint.
+  TO    ///< Incoming endpoint.
+};
+
 namespace Detail {
 
 /** @brief Compile-time type sequence.
@@ -1085,6 +1091,17 @@ template <CodeEmission EmissionV, typename... Stages> struct Placed {
   static constexpr CodeEmission EMISSION = EmissionV;
 };
 
+/**
+ * @brief Plane stages through the source crossing, run once per morph
+ *        endpoint while the crossing's source morph is mixed.
+ * @details Invisible to the semantic leaf view. The last child is a Sample
+ * whose source supports `morph_split`; every earlier child maps PlaneSample to
+ * PlaneSample and may supply `run_morph_endpoint`.
+ */
+template <typename... Stages> struct EndpointSpan {
+  using Children = std::tuple<Stages...>; ///< Nested execution nodes.
+};
+
 } // namespace Stage
 
 namespace Detail {
@@ -1231,6 +1248,13 @@ template <typename Node> struct NodeLeaves {
  * @tparam Children Child entries. */
 template <CodeEmission EmissionV, typename... Children>
 struct NodeLeaves<Stage::Placed<EmissionV, Children...>> {
+  using Type = typename ConcatAll<typename NodeLeaves<Children>::Type...>::Type;
+};
+
+/** @brief An endpoint span's leaves are its children's leaves.
+ * @tparam Children Child entries. */
+template <typename... Children>
+struct NodeLeaves<Stage::EndpointSpan<Children...>> {
   using Type = typename ConcatAll<typename NodeLeaves<Children>::Type...>::Type;
 };
 
@@ -1467,6 +1491,92 @@ struct BoundPlaced<CodeEmission::OUT_OF_LINE_ITCM, Binding, Children...>
 template <CodeEmission EmissionV, typename... Children, typename Binding>
 struct BindNode<Stage::Placed<EmissionV, Children...>, Binding> {
   using Type = BoundPlaced<EmissionV, Binding, Children...>;
+};
+
+/** @brief Endpoint span bound to one pipeline binding.
+ * @tparam Binding Pipeline binding.
+ * @tparam Children Child entries. */
+template <typename Binding, typename... Children>
+struct BoundEndpointSpan
+    : BoundPlacedBase<CodeEmission::INLINE_ONLY, Binding, Children...> {
+  /// Shared bound state.
+  using Base = BoundPlacedBase<CodeEmission::INLINE_ONLY, Binding, Children...>;
+  using typename Base::FrameState;
+  using typename Base::Input;
+  using typename Base::Output;
+  using typename Base::Prepared;
+  /// Index of the source crossing.
+  static constexpr size_t SAMPLE = Base::CHILD_COUNT - 1;
+  /// Source crossing descriptor.
+  using Sample = typename Base::template ChildAt<SAMPLE>::Descriptor;
+  static_assert(std::is_same_v<Input, PlaneSample> &&
+                    std::is_same_v<Output, FieldSample>,
+                "endpoint span: children must run from PLANE to FIELD");
+
+  /** @brief Runs the children, once per endpoint while the morph is mixed.
+   * @param input Input carrier.
+   * @param frame Per-frame state.
+   * @param prepared Children's prepared states.
+   * @return Output carrier. */
+  HS_HOT_INLINE static Output run(const Input &input, const FrameState &frame,
+                                  const Prepared &prepared) {
+    return run_endpoint(input, frame, prepared, false);
+  }
+
+  /** @brief Runs the children at one temporal endpoint.
+   * @param input Input carrier.
+   * @param frame Per-frame state.
+   * @param prepared Children's prepared states.
+   * @param previous Selects the retained temporal endpoint.
+   * @return Output carrier. */
+  HS_HOT_INLINE static Output run_endpoint(const Input &input,
+                                           const FrameState &frame,
+                                           const Prepared &prepared,
+                                           bool previous) {
+    if (Sample::template morph_split<Binding>(std::get<SAMPLE>(prepared)))
+        [[unlikely]]
+      return run_split(input, frame, prepared);
+    return Base::template run_children<0>(input, frame, prepared, previous);
+  }
+
+private:
+  template <size_t Index>
+  HS_HOT_INLINE static PlaneSample
+  run_path(const PlaneSample &input, const FrameState &frame,
+           const Prepared &prepared, MorphEndpoint endpoint) {
+    if constexpr (Index == SAMPLE)
+      return input;
+    else {
+      using Child = typename Base::template ChildAt<Index>;
+      PlaneSample output;
+      if constexpr (requires {
+                      Child::Descriptor::template run_morph_endpoint<Binding>(
+                          input, frame, std::get<Index>(prepared), endpoint);
+                    })
+        output = Child::Descriptor::template run_morph_endpoint<Binding>(
+            input, frame, std::get<Index>(prepared), endpoint);
+      else
+        output = Child::run(input, frame, std::get<Index>(prepared));
+      return run_path<Index + 1>(output, frame, prepared, endpoint);
+    }
+  }
+
+  HS_FLASH_MEMBER static Output run_split(const Input &input,
+                                          const FrameState &frame,
+                                          const Prepared &prepared) {
+    return Sample::template run_morph_endpoints<Binding>(
+        run_path<0>(input, frame, prepared, MorphEndpoint::FROM),
+        run_path<0>(input, frame, prepared, MorphEndpoint::TO), frame,
+        std::get<SAMPLE>(prepared));
+  }
+};
+
+/** @brief An endpoint span binds to its `BoundEndpointSpan`.
+ * @tparam Children Child entries.
+ * @tparam Binding Pipeline binding. */
+template <typename... Children, typename Binding>
+struct BindNode<Stage::EndpointSpan<Children...>, Binding> {
+  using Type = BoundEndpointSpan<Binding, Children...>;
 };
 
 } // namespace Detail

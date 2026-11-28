@@ -1255,6 +1255,32 @@ template <typename State> struct AffineFrame : PrepareFromState<State> {
       return affine_frame<FORM>(input, prepared,
                                 State::path_length_required(frame));
   }
+
+  /**
+   * @brief Applies the frame change as one morph endpoint renders it alone:
+   *        translated along, and measured modulo, that endpoint's lattice.
+   * @param input Endpoint's plane coordinate.
+   * @param frame Frame state.
+   * @param prepared This frame's `prepare` result, mixed.
+   * @param endpoint Endpoint whose source lattice the step reads.
+   * @return Warped coordinate and the step's path length.
+   */
+  __attribute__((always_inline)) static WarpStepResult
+  apply_morph_endpoint(const math::Complex &input, const FrameState &frame,
+                       const Prepared &prepared, MorphEndpoint endpoint)
+    requires std::is_same_v<Prepared, PreparedEndpointAffineSlot>
+  {
+    const bool to = endpoint == MorphEndpoint::TO;
+    const math::Complex output =
+        affine_coords<FORM>(input, prepared) +
+        (to ? prepared.to_offset : prepared.from_offset);
+    if (!State::path_length_required(frame))
+      return {output, 0.0f};
+    return {output, displacement(repeat_offset(output - input,
+                                               to ? prepared.to_repeat
+                                                  : prepared.from_repeat),
+                                 true)};
+  }
 };
 
 /**
