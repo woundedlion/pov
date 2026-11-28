@@ -121,8 +121,33 @@ def select_board(output: str, port: str) -> tuple[str, str, str]:
     return f"{tag}@{location}", serial, location
 
 
+def halfkay_board(output: str, tag: str) -> bool:
+    """Whether the exact serial/USB-location board is waiting in its HalfKay bootloader."""
+    try:
+        boards = json.loads(output)
+    except (ValueError, TypeError):
+        return False
+    if not isinstance(boards, list):
+        return False
+    serial_tag, _, location = tag.partition("@")
+    matches = [board for board in boards if isinstance(board, dict)
+               and board.get("tag") == serial_tag and board.get("location") == location
+               and board.get("action") == "add" and board.get("model") == "Teensy 4.0"]
+    if len(matches) != 1:
+        return False
+    board = matches[0]
+    interfaces = board.get("interfaces", [])
+    capabilities = board.get("capabilities", [])
+    return (isinstance(interfaces, list) and isinstance(capabilities, list)
+            and "upload" in capabilities
+            and any(isinstance(item, list) and len(item) == 2 and item[0] == "HalfKay"
+                    for item in interfaces)
+            and not any(isinstance(item, list) and len(item) == 2 and item[0] == "Serial"
+                        for item in interfaces))
+
+
 def upload(firmware: Path, port: str, directory: Path, token: str,
-           absent_seconds: int = 0, timeout: int = 60) -> None:
+           absent_seconds: int = 0, timeout: int = 60, recover_seconds: int = 20) -> None:
     """Upload with a stable physical identity and recheck ownership before reboot."""
     if not re.fullmatch(r"COM[1-9][0-9]*", port, re.IGNORECASE):
         raise UploadError("device lock did not pin a COM port")
@@ -148,7 +173,23 @@ def upload(firmware: Path, port: str, directory: Path, token: str,
     print(f"uploader: tycmd {TYTOOLS_VERSION} sha256={TYCMD_SHA256} path={tool}", flush=True)
     print(f"device: {port} serial={serial} location={location} board={tag}", flush=True)
     print(f"firmware: {firmware.resolve()} sha256={digest}", flush=True)
-    output = run_tool([str(tool), "upload", "--board", tag, "--rtc", "none", str(firmware.resolve())], timeout)
+    command = [str(tool), "upload", "--board", tag, "--rtc", "none", str(firmware.resolve())]
+    try:
+        output = run_tool(command, timeout)
+    except UploadError as failure:
+        # tycmd can exit unprogrammed once the board has rebooted into HalfKay.
+        deadline = time.monotonic() + recover_seconds
+        while True:
+            verify_lock(directory, token, port)
+            listing = run_tool([str(tool), "list", "--verbose", "--output", "json"], 10)
+            if halfkay_board(listing, tag):
+                break
+            if time.monotonic() >= deadline:
+                raise failure
+            time.sleep(min(1, max(0, deadline - time.monotonic())))
+        print(f"upload: {failure}; {tag} is in HalfKay, uploading again", flush=True)
+        verify_lock(directory, token, port)
+        output = run_tool(command, timeout)
     if output:
         print(output, end="" if output.endswith("\n") else "\n")
 

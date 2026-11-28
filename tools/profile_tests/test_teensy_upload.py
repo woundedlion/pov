@@ -3,6 +3,7 @@
 import copy
 import hashlib
 import io
+import itertools
 import json
 import os
 from pathlib import Path
@@ -185,7 +186,64 @@ class UploadTests(unittest.TestCase):
 
                 self.runner.side_effect = fail_upload
                 with self.assertRaises(upload.UploadError):
-                    self.invoke()
+                    self.invoke(recover_seconds=0)
+
+    def halfkay_listing(self, tag="6362390-Teensy", location="usb-2-9"):
+        return json.dumps([BOARDS[0], {
+            "action": "add", "tag": tag, "serial": tag.split("-")[0], "model": "Teensy 4.0",
+            "location": location, "capabilities": ["unique", "upload", "reset", "rtc"],
+            "interfaces": [["HalfKay", "\\\\.\\HID#VID_16C0&PID_0478"]]}])
+
+    def fail_first_upload(self, listing_after_failure):
+        uploads = []
+
+        def respond(command, **options):
+            if command[1] == "upload":
+                uploads.append(command)
+                if len(uploads) == 1:
+                    self.listing = listing_after_failure
+                    return subprocess.CompletedProcess(
+                        command, 1, "", "SetCommState() failed on 'COM4'")
+            return self.respond(command, **options)
+
+        self.runner.side_effect = respond
+        return uploads
+
+    def test_failed_reboot_into_halfkay_uploads_again_to_the_same_board(self):
+        uploads = self.fail_first_upload(self.halfkay_listing())
+        self.invoke()
+        self.assertEqual(len(uploads), 2)
+        self.assertEqual(uploads[0], uploads[1])
+        self.assertIn("6362390-Teensy@usb-2-9", uploads[1])
+
+    def test_failed_upload_never_retries_a_different_or_running_board(self):
+        for listing in (self.halfkay_listing(tag="6362410-Teensy"),
+                        self.halfkay_listing(location="usb-2-1"),
+                        json.dumps(BOARDS)):
+            with self.subTest(listing=listing):
+                self.listing = json.dumps(BOARDS)
+                uploads = self.fail_first_upload(listing)
+                with mock.patch.object(upload.time, "monotonic", side_effect=itertools.count()), \
+                        mock.patch.object(upload.time, "sleep") as sleep:
+                    with self.assertRaisesRegex(upload.UploadError, "SetCommState"):
+                        self.invoke(recover_seconds=2)
+                self.assertEqual(len(uploads), 1)
+                self.assertLessEqual(sum(call.args[0] for call in sleep.call_args_list), 2)
+
+    def test_halfkay_recovery_rechecks_claim_ownership(self):
+        uploads = self.fail_first_upload(self.halfkay_listing())
+        original = self.runner.side_effect
+
+        def replace_claim(command, **options):
+            result = original(command, **options)
+            if command[1] == "upload":
+                self.info.write_text("token=replaced\nport=COM4\n", encoding="utf-8")
+            return result
+
+        self.runner.side_effect = replace_claim
+        with self.assertRaisesRegex(upload.UploadError, "no longer owns"):
+            self.invoke()
+        self.assertEqual(len(uploads), 1)
 
     def test_absent_board_wait_is_bounded_and_can_recover(self):
         listings = iter(("[]", self.listing))
