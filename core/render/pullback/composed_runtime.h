@@ -650,7 +650,9 @@ protected:
     source.weights = weights;
   }
 
-  /** @brief Admits a planar transition against every affine that uses its lattice.
+  /** @brief Admits a planar transition against every affine that translates
+   *         along its lattice through a later warp; an affine adjacent to the
+   *         sample translates and measures path length per endpoint.
    * @param from Outgoing source and warp parameters.
    * @param to Incoming source and warp parameters.
    * @return True when the selected bases remain compatible. */
@@ -675,10 +677,16 @@ protected:
         if constexpr (INDEX < Leaves::STAGE_COUNT) {
           using Affine = ComposedDetail::AffineStageOf<
               typename Leaves::template StageAt<INDEX>>;
-          if constexpr (Affine::SOURCE_KEY.view() == "source" &&
-                        (Affine::TRACK ||
-                         Warp::includes(Affine::FORM,
-                                        Warp::AffineForm::TRANSLATES)))
+          constexpr bool ADJACENT = [] {
+            if constexpr (INDEX + 1 < Leaves::STAGE_COUNT)
+              return ComposedDetail::IsSampleStage<
+                  typename Leaves::template StageAt<INDEX + 1>>::value;
+            else
+              return false;
+          }();
+          if constexpr (Affine::SOURCE_KEY.view() == "source" && !ADJACENT &&
+                        Warp::includes(Affine::FORM,
+                                       Warp::AffineForm::TRANSLATES))
             admitted &= same_effective_lattice(
                 a.lattice(from), warp.lattice_period, b.lattice(to),
                 to.template get<Resource::KEY>().lattice_period);

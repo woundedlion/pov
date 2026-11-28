@@ -408,6 +408,17 @@ struct PreparedAffineSlot {
   PreparedAffine affine; ///< Frame coefficients.
 };
 
+/** @brief Affine slot state with the repeat and translation offset of each
+ *         morph endpoint's source lattice. */
+struct PreparedEndpointAffineSlot : PreparedAffineSlot {
+  PreparedRepeat from_repeat; ///< Outgoing endpoint's path-length repeat.
+  PreparedRepeat to_repeat;   ///< Incoming endpoint's path-length repeat.
+  math::Complex from_offset;  ///< Live translation minus the outgoing one.
+  math::Complex to_offset;    ///< Live translation minus the incoming one.
+  float mix = 0.0f;           ///< Eased morph position.
+  bool mixed = false;         ///< Whether both endpoints contribute.
+};
+
 /** @brief Vector-noise slot state: the rotation pair plus the loop point. */
 struct PreparedVectorNoiseSlot {
   float rotation_cos;           ///< Cosine of the vector rotation.
@@ -547,6 +558,19 @@ HS_FLASH_MEMBER inline PreparedRepeat prepare_repeat(math::Complex a,
           {-a.im * inverse_det, a.re * inverse_det},
           rectangular ? RepeatReduction::RECTANGULAR
                       : RepeatReduction::GENERAL};
+}
+
+/** @brief Path-length repeat of one source lattice.
+    @param warp The slot's parameters.
+    @param lattice Source lattice; absent leaves the path unwrapped.
+    @return The reduced repeat of `repeat_cells` cells. */
+HS_FLASH_MEMBER inline PreparedRepeat
+lattice_repeat(const AffineParams &warp, const TranslationLattice &lattice) {
+  if (!lattice.present())
+    return {};
+  const float repeat = std::round(warp.repeat_cells);
+  return prepare_repeat({repeat * lattice.a.re, repeat * lattice.a.im},
+                        {repeat * lattice.b.re, repeat * lattice.b.im});
 }
 
 /**
@@ -855,6 +879,25 @@ affine_frame(const math::Complex &input, const Prepared &prepared,
   return {output,
           displacement(repeat_offset(output - input, prepared.affine.repeat),
                        true)};
+}
+
+/**
+ * @brief Path length of a mixed morph: each endpoint's displacement measured
+ *        modulo its own source lattice, blended at the morph position.
+ * @param input Plane coordinate.
+ * @param output Live warped coordinate.
+ * @param prepared Endpoint repeats and translation offsets.
+ * @return Blended endpoint path length.
+ */
+HS_FLASH_MEMBER inline float
+endpoint_path_length(const math::Complex &input, const math::Complex &output,
+                     const PreparedEndpointAffineSlot &prepared) {
+  const auto length = [&](const math::Complex &offset,
+                          const PreparedRepeat &repeat) {
+    return displacement(repeat_offset(output + offset - input, repeat), true);
+  };
+  return hs::lerp(length(prepared.from_offset, prepared.from_repeat),
+                  length(prepared.to_offset, prepared.to_repeat), prepared.mix);
 }
 
 /**
@@ -1200,6 +1243,11 @@ template <typename State> struct AffineFrame : PrepareFromState<State> {
   __attribute__((always_inline)) static WarpStepResult
   apply(const math::Complex &input, const ProjectionProvenance &,
         const FrameState &frame, const Prepared &prepared) {
+    if constexpr (std::is_same_v<Prepared, PreparedEndpointAffineSlot>)
+      if (prepared.mixed && State::path_length_required(frame)) {
+        const math::Complex output = affine_coords<FORM>(input, prepared);
+        return {output, endpoint_path_length(input, output, prepared)};
+      }
     if constexpr (requires { State::repeat_reduction(); })
       return affine_frame<State::repeat_reduction(), FORM>(
           input, prepared, State::path_length_required(frame));

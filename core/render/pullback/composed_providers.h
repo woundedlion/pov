@@ -392,10 +392,14 @@ struct WarpProvider {
   HS_HOT_INLINE static auto prepare(const FrameState &frame) {
     using WarpT = std::remove_cvref_t<decltype(params(frame))>;
     if constexpr (std::is_base_of_v<AffineParams, WarpT>) {
-      return Pullback::Warp::prepare<Form, TrackPath>(
+      const auto live = Pullback::Warp::prepare<Form, TrackPath>(
           params(frame), phase(frame),
           frame.resources.template get<Key>().rotation,
           downstream_lattice(frame));
+      if constexpr (ENDPOINT_PATH<FrameState>)
+        return endpoint_slot(frame, live);
+      else
+        return live;
     } else if constexpr (std::is_same_v<WarpT, PolarParams>) {
       return Pullback::NoPrepared{};
     } else {
@@ -446,6 +450,45 @@ struct WarpProvider {
                                                live, lattice_for(endpoint));
     };
     return {offset(*morph.from), offset(*morph.to)};
+  }
+  /** @brief Whether a planar source morph measures this affine's path length
+   *         on each endpoint's own lattice.
+   * @tparam Frame Frame state. */
+  template <typename Frame>
+  static constexpr bool ENDPOINT_PATH = [] {
+    if constexpr (TrackPath && SourceKey.view() == "source" &&
+                  requires(const Frame &frame) { frame.source_morph; }) {
+      using Params = std::remove_cvref_t<decltype(Frame::params)>;
+      return requires {
+        typename Params::template Family<SourceKey>::PlanarWeights;
+      };
+    } else
+      return false;
+  }();
+  /** @brief Adds each endpoint's repeat and translation offset to a live slot.
+   * @param frame Column frame carrying the morph state.
+   * @param live Prepared affine transform in the live lattice.
+   * @return The live slot, with endpoint data while the morph is mixed. */
+  static Warp::PreparedEndpointAffineSlot
+  endpoint_slot(const FrameState &frame, const Warp::PreparedAffineSlot &live) {
+    Warp::PreparedEndpointAffineSlot prepared{};
+    static_cast<Warp::PreparedAffineSlot &>(prepared) = live;
+    const auto &morph = frame.source_morph;
+    if (!morph.mixed())
+      return prepared;
+    const auto from = lattice_for(*morph.from);
+    const auto to = lattice_for(*morph.to);
+    prepared.from_repeat = Warp::lattice_repeat(params(frame), from);
+    prepared.to_repeat = Warp::lattice_repeat(params(frame), to);
+    if constexpr (Warp::includes(Form, Warp::AffineForm::TRANSLATES)) {
+      prepared.from_offset = Warp::endpoint_translation_offset(
+          params(frame), phase(frame), live, from);
+      prepared.to_offset = Warp::endpoint_translation_offset(
+          params(frame), phase(frame), live, to);
+    }
+    prepared.mix = morph.mix;
+    prepared.mixed = true;
+    return prepared;
   }
   /** @brief Path-length reduction the `SourceKey` family's lattice takes.
    *  @return RECTANGULAR for a family that declares

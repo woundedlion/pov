@@ -28,6 +28,7 @@
 #include "tests/composed_effect/lens_metadata.h"
 #include "tests/composed_effect/base_cases.h"
 #include "tests/composed_effect/planar_source.h"
+#include "tests/composed_effect/lattice_morph.h"
 #include "tests/composed_effect/catalog_policies.h"
 #include "tests/composed_effect/keyed_rotations.h"
 
@@ -61,6 +62,7 @@ inline int run_composed_effect_tests() {
   HS_RUN(test_hex_morph_table);
   HS_RUN(test_planar_transition_admission);
   HS_RUN(test_planar_presets_select_compiled_subset);
+  HS_RUN(test_planar_morph_across_lattices);
   HS_RUN(test_grid_worms_twist_clocks);
   HS_RUN(test_grid_worms_document_pipeline);
   HS_RUN(test_ash_cloud_document_pipeline);
