@@ -251,6 +251,9 @@ SECTIONS
 		*(.progmem*)
 		/* Route all const rodata to flash instead of DTCM (RAM1). */
 		*(SORT_BY_ALIGNMENT(SORT_BY_NAME(.rodata*)))
+		/* HS_LATE_FLASH_MEMBER code, after every other code section. */
+		*(.text.late*)
+		*(.text._ZN8Pullback10Modulation22AnalyticAxialResources*)
 		. = ALIGN(4);
 	} > FLASH
 

@@ -2186,6 +2186,20 @@ struct PipelineCore<true, Binding, TypeList<Nodes...>> {
           (ctx.temporal.fraction < 1.0f || cached) &&
           phase_tail_ready<STACK_BEGIN + 1>(prepared))
         return Column{std::in_place_index<1>, bind_phase()};
+      if constexpr (((NodeAt<STACK_BEGIN + 1 +
+                             Offsets>::Descriptor::ColorPolicy::COLUMN_PAIRS ||
+                      NodeAt<STACK_BEGIN + 1 +
+                             Offsets>::Descriptor::ColorPolicy::COLUMN_AXIAL) ||
+                     ...))
+        if (Palette::template column_phase_admitted<typename NodeAt<
+                STACK_BEGIN + 1 + Offsets>::Descriptor::ColorPolicy...>(
+                ctx.temporal.fraction,
+                std::get<STACK_BEGIN + 1 + Offsets>(prepared)...))
+          return Palette::template bind_column_phase_stack<
+              Column, typename NodeAt<STACK_BEGIN + 1 +
+                                      Offsets>::Descriptor::ColorPolicy...>(
+              base, ctx.temporal.fraction, cached,
+              std::get<STACK_BEGIN + 1 + Offsets>(prepared)...);
       return Column{std::in_place_index<0>, bind()};
     } else
       return bind();

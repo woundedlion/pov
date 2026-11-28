@@ -362,9 +362,13 @@ template <typename Resource> struct ResourceModulation<Resource, true> {
       Resource::Family::SPATIAL; ///< Spatial capability.
   std::conditional_t<
       SPATIAL,
-      std::conditional_t<Resource::Family::AXIAL_CUBE,
-                         Modulation::BakedResources<>,
-                         Modulation::Resources<Resource::Family::CUBE_STORAGE>>,
+      std::conditional_t<
+          Resource::Family::AXIAL_CUBE, Modulation::BakedResources<>,
+          std::conditional_t<
+              Resource::Family::DYNAMIC,
+              Modulation::AnalyticAxialResources<
+                  Resource::Family::CUBE_STORAGE>,
+              Modulation::Resources<Resource::Family::CUBE_STORAGE>>>,
       std::monostate>
       modulation_resources; ///< Source cache.
 };

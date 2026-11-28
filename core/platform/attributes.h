@@ -71,6 +71,9 @@
  *  @brief `HS_FLASH_MEMBER` via .text.hot.*, without marking the code cold. */
 /** @def HS_SIZE_FLASH_MEMBER
  * @brief Size-optimized non-inlined setup code in cached flash. */
+/** @def HS_LATE_FLASH_MEMBER
+ *  @brief Non-inlined flash code with its callees inlined, placed by
+ *         tools/phantasm.ld after every other code section. */
 /** @def HS_HOT_ITCM_MEMBER
  *  @brief Non-inlined selectively optimized hot function resident in ITCM. */
 /** @def HS_ITCM_MEMBER
@@ -87,6 +90,8 @@
 #define HS_SIZE_FLASH_MEMBER                                                   \
   __attribute__((cold, noinline, noclone, optimize("Os")))
 #define HS_NOINLINE_NOCLONE __attribute__((noinline, noclone))
+#define HS_LATE_FLASH_MEMBER                                                   \
+  __attribute__((section(".text.late"), noinline, noclone, flatten))
 #else
 #define HS_COLD FLASHMEM
 #define HS_FLASH_MEMBER
@@ -96,6 +101,7 @@
 #define HS_ITCM_MEMBER
 #define HS_SIZE_FLASH_MEMBER
 #define HS_NOINLINE_NOCLONE __attribute__((noinline))
+#define HS_LATE_FLASH_MEMBER __attribute__((noinline))
 #endif
 
 /** @def HS_HOT_INLINE

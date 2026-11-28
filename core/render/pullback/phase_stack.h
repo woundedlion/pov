@@ -22,6 +22,101 @@ template <typename Phase, bool Sine> struct PhaseLayer {
   const Phase &state;                      ///< Prepared source and mechanic.
 };
 
+/** @brief Whether a phase layer is ready or admits a column-phase fallback.
+ * @tparam Pairs Whether direct noise endpoints may differ in generator.
+ * @tparam Axial Whether interference and baked axial sources are admitted.
+ * @param state Prepared layer.
+ * @return Whether `sample_column_phase` can evaluate the layer. */
+template <bool Pairs, bool Axial>
+inline bool column_phase_layer_admitted(const PhaseModulationState &state) {
+  if (state.ready || !modulation_active(state))
+    return true;
+  if (state.path_mix.active() ||
+      (state.mechanic.kind != ColorModulation::Mechanic::HUE_ROTATION &&
+       state.mechanic.kind !=
+           ColorModulation::Mechanic::POSITIVE_LIGHTNESS_LIFT))
+    return false;
+  if (state.source == Pattern::SourceKind::DISPLACEMENT)
+    return true;
+  if (!state.previous || !state.current || !state.previous->evaluate ||
+      !state.current->evaluate)
+    return false;
+  const auto &a = state.previous->config;
+  const auto &b = state.current->config;
+  switch (state.source) {
+  case Pattern::SourceKind::NOISE:
+    if (b.evaluation == Pattern::Evaluation::BAKED_CUBE)
+      return state.previous->cube.active && state.current->cube.active &&
+             Modulation::phase_compatible(a, b);
+    return Modulation::noise_pair_compatible(a, b) &&
+           (Pairs || Modulation::phase_compatible(a, b));
+  case Pattern::SourceKind::DIRECTIONAL_SINE:
+  case Pattern::SourceKind::SPHERE_SMOOTH_GRID:
+    return (Axial || b.evaluation == Pattern::Evaluation::DIRECT) &&
+           Modulation::axial_phase_compatible(a, b);
+  case Pattern::SourceKind::SPHERE_INTERFERENCE:
+    return Axial && Modulation::axial_phase_compatible(a, b);
+  case Pattern::SourceKind::DISPLACEMENT:
+    break;
+  }
+  return false;
+}
+
+/** @brief Samples a layer's endpoints at the column phase.
+ * @tparam Axial Whether interference is evaluated.
+ * @param field Source coordinates and displacement travel.
+ * @param state Admitted layer.
+ * @param fraction Column interval weight.
+ * @param scratch Lookups shared by the column tail.
+ * @return Source scalar before the mechanic. */
+template <bool Axial>
+HS_HOT_INLINE inline float
+sample_column_phase(const FieldSample &field, const PhaseModulationState &state,
+                    float fraction, PhaseScratch &scratch) {
+  if (state.source == Pattern::SourceKind::DISPLACEMENT)
+    return field.path_length;
+  const auto &a = *state.previous;
+  const auto &b = *state.current;
+  const auto phase = [fraction](float from, float to) {
+    return Spacetime::ClockInterval(from, to, 1.0f).sample(fraction);
+  };
+  if (state.source == Pattern::SourceKind::NOISE) {
+    if (b.config.evaluation == Pattern::Evaluation::BAKED_CUBE) {
+      const auto &tap = scratch.tap(field.sphere);
+      return hs::lerp(Pattern::bounded_scalar(tap.sample(a.cube)),
+                      Pattern::bounded_scalar(tap.sample(b.cube)), fraction);
+    }
+    const auto offset = math::noise_sphere_loop_offset(
+        phase(a.state.phase.phase_turns, b.state.phase.phase_turns));
+    const auto &unit = scratch.admit(field.sphere).value();
+    const auto sample = [&](const Pattern::SphereNoise::Prepared &noise) {
+      return Pattern::bounded_scalar(Pattern::SphereNoise::sample_fallback(
+          math::noise_sphere_coordinate(unit, noise.scale, offset), noise));
+    };
+    return hs::lerp(sample(std::get<0>(a.source)),
+                    sample(std::get<0>(b.source)), fraction);
+  }
+  if (state.source == Pattern::SourceKind::DIRECTIONAL_SINE) {
+    auto wave = std::get<1>(b.source);
+    wave.phase_turns =
+        phase(std::get<1>(a.source).phase_turns, wave.phase_turns);
+    return Pattern::DirectionalSine::sample(scratch.admit(field.sphere), wave);
+  }
+  const auto wave_pair = [&](const auto &old, auto waves) {
+    waves.a.phase_turns = phase(old.a.phase_turns, waves.a.phase_turns);
+    waves.b.phase_turns = phase(old.b.phase_turns, waves.b.phase_turns);
+    return waves;
+  };
+  if constexpr (Axial)
+    if (state.source == Pattern::SourceKind::SPHERE_INTERFERENCE)
+      return Pattern::SphereInterference::sample(
+          scratch.admit(field.sphere),
+          wave_pair(std::get<2>(a.source), std::get<2>(b.source)));
+  return Pattern::SphereSmoothGrid::sample(
+      scratch.admit(field.sphere),
+      wave_pair(std::get<3>(a.source), std::get<3>(b.source)));
+}
+
 /** @brief Column-bound palette and ordered phase modulation sources. */
 class PhaseModulationStack {
   struct Operation {
@@ -217,7 +312,58 @@ class PhaseModulationStack {
     return finish_color_sample(sample);
   }
 
+  /** @brief Applies ready layers through their bound samplers and unready
+   * layers at the column phase.
+   * @tparam Pairs Whether direct noise endpoints may differ.
+   * @tparam Axial Whether axial sources are evaluated analytically.
+   * @tparam SETTLE Whether the RGB hue-table carrier's gain is settled.
+   * @param sample Carrier, updated in place.
+   * @param stack Bound phase stack. */
+  template <bool Pairs, bool Axial, bool SETTLE>
+  HS_LATE_FLASH_MEMBER static void
+  apply_column_phase(ColorSample &sample, const PhaseModulationStack &stack) {
+    PhaseScratch scratch;
+    std::array<float, MAX_ORDERED_MODULATION_LAYERS> values;
+    for (uint8_t i = 0; i < stack.count; ++i) {
+      const auto &op = stack.operations[i];
+      if (modulation_active(*op.state)) {
+        if (op.source == i)
+          values[i] = op.state->ready
+                          ? op.sample(sample.field, *op.state, scratch)
+                          : sample_column_phase<Axial>(sample.field, *op.state,
+                                                       stack.fraction, scratch);
+        apply_perceptual_scalar(sample, values[op.source], op.state->mechanic);
+      }
+    }
+    if constexpr (SETTLE)
+      settle_palette_rgb_gain(sample);
+  }
+
 public:
+  /** @brief Binds phase layers whose unready layers sample at the column
+   * phase.
+   * @tparam Pairs Whether direct noise endpoints may differ.
+   * @tparam Axial Whether axial sources are evaluated analytically.
+   * @tparam SETTLE Whether a brightness gain may reach the RGB hue tables.
+   * @tparam Layers Typed phase layers.
+   * @param base Palette endpoints.
+   * @param weight Current column weight.
+   * @param cached Whether the interval base cache admits this column.
+   * @param inputs Prepared phase layer views.
+   * @return Stack applying every layer once per sample. */
+  template <bool Pairs, bool Axial, bool SETTLE, typename... Layers>
+  static PhaseModulationStack
+  bind_column_phase(const TemporalGeneratedPaletteState &base, float weight,
+                    bool cached, Layers... inputs) {
+    PhaseModulationStack stack(base, weight, cached, inputs...);
+    stack.apply = &apply_column_phase<Pairs, Axial, false>;
+    if constexpr (SETTLE)
+      if (cached && base.lab.rgb_low &&
+          base.current.brightness_envelope != BrightnessEnvelope::NONE)
+        stack.apply = &apply_column_phase<Pairs, Axial, true>;
+    return stack;
+  }
+
   /// Selects the constructor that applies a brightness gain to RGB hue tables.
   struct SettleGain {};
   /// Tag of the gain-settling constructor.

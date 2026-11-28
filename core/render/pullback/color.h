@@ -147,6 +147,41 @@ template <typename State> struct GeneratedPalette : ApproximationDefaults {
           PhaseLayer<typename Policies::Prepared, Policies::SINE_PHASE>{
               layers}...};
   }
+  /** @brief Whether every layer is ready or admits a column-phase fallback.
+   * @tparam Policies Canonical layer policies in authored order.
+   * @param fraction Current column weight.
+   * @param layers Prepared phase states.
+   * @return Whether `bind_column_phase_stack` can bind the column. */
+  template <typename... Policies>
+  HS_LATE_FLASH_MEMBER static bool
+  column_phase_admitted(float fraction,
+                        const typename Policies::Prepared &...layers) {
+    return fraction > 0.0f && fraction < 1.0f &&
+           (column_phase_layer_admitted<Policies::COLUMN_PAIRS,
+                                        Policies::COLUMN_AXIAL>(layers) &&
+            ...);
+  }
+  /** @brief Binds phase layers, sampling unready layers at the column phase.
+   * @tparam Policies Canonical layer policies in authored order.
+   * @param base Prepared palette endpoints.
+   * @param fraction Current column weight.
+   * @param cached Whether the palette cache supplies the column base.
+   * @param layers Prepared phase states.
+   * @return Column holding an evaluator borrowing the supplied layer states.
+   * @tparam Column Bound column variant whose index 1 holds the evaluator. */
+  template <typename Column, typename... Policies>
+  HS_LATE_FLASH_MEMBER static Column
+  bind_column_phase_stack(const Prepared &base, float fraction, bool cached,
+                          const typename Policies::Prepared &...layers) {
+    constexpr bool PAIRS = (Policies::COLUMN_PAIRS || ...);
+    constexpr bool AXIAL = (Policies::COLUMN_AXIAL || ...);
+    return Column{
+        std::in_place_index<1>,
+        PhaseModulationStack::bind_column_phase<PAIRS, AXIAL, SCALED_RGB>(
+            base, fraction, cached,
+            PhaseLayer<typename Policies::Prepared, Policies::SINE_PHASE>{
+                layers}...)};
+  }
   /** @brief Applies a cached carrier's brightness gain after its phase tail
    * when its RGB hue tables omit it.
    * @param sample Carrier after every phase layer, updated in place. */
@@ -366,6 +401,18 @@ template <typename State> struct Modulate : ApproximationDefaults {
     else
       return false;
   }(); ///< Whether the column phase may carry a directional sine.
+  static constexpr bool COLUMN_PAIRS = [] {
+    if constexpr (requires { State::COLUMN_PAIRS; })
+      return State::COLUMN_PAIRS;
+    else
+      return false;
+  }(); ///< Whether a column may blend differing direct noise endpoints.
+  static constexpr bool COLUMN_AXIAL = [] {
+    if constexpr (requires { State::COLUMN_AXIAL; })
+      return State::COLUMN_AXIAL;
+    else
+      return false;
+  }(); ///< Whether a column may evaluate an unready axial source.
   /** @brief Checks the modulation provider contract.
    * @tparam Binding Frame binding. */
   template <typename Binding>

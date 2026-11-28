@@ -2301,6 +2301,229 @@ inline void test_octave_noise_column_phase() {
   }
 }
 
+/** @brief Shades a column twice, once with a layer forced unready, and
+ * expects the column-phase fallback to match the bound phase evaluator.
+ * @tparam FX Effect with an ordered modulation stack.
+ * @tparam Layer Prepared node index of the forced layer.
+ * @param from Previous frame.
+ * @param to Current frame. */
+template <typename FX, size_t Layer, typename Frame>
+inline void expect_column_phase_matches_ready(const Frame &from,
+                                              const Frame &to) {
+  using Pipeline = typename FX::RenderPipeline;
+  static_assert(Pipeline::MODULATION_STACK);
+  const Pullback::FrameInterval interval(from, to);
+  for (const float fraction : {0.25f, 0.5f, 0.75f}) {
+    auto frame = Pipeline::prepare(interval.at(fraction));
+    HS_EXPECT_TRUE(std::get<Layer>(frame.prepared).ready);
+    const auto ready = Pipeline::bind_modulation_stack(frame);
+    HS_EXPECT_EQ(ready.index(), 1u);
+    auto unready_frame = Pipeline::prepare(interval.at(fraction));
+    std::get<Layer>(unready_frame.prepared).ready = false;
+    const auto unready = Pipeline::bind_modulation_stack(unready_frame);
+    HS_EXPECT_EQ(unready.index(), 1u);
+    for (int x = 0; x < SMALL_W; x += 3)
+      for (const int y : {SMALL_H / 4, SMALL_H / 2}) {
+        const auto view = math::pixel_to_vector<SMALL_W, SMALL_H>(x, y);
+        const auto expected = Pipeline::shade(view, frame, ready);
+        const auto actual = Pipeline::shade(view, unready_frame, unready);
+        HS_EXPECT_EQ(actual.color, expected.color);
+        HS_EXPECT_NEAR(actual.alpha, expected.alpha, 0.0f);
+      }
+  }
+}
+
+/** @brief Direct noise endpoints with different generators blend both
+ * generators sampled at the column-time loop phase. */
+inline void test_noise_pair_column_phase() {
+  using namespace Pullback;
+  Modulation::Config old_config;
+  old_config.enabled = true;
+  old_config.evaluation = Pattern::Evaluation::DIRECT;
+  old_config.mechanic = {ColorModulation::Mechanic::HUE_ROTATION, -0.35f};
+  old_config.noise = {1.5f, 0.0002f, Pattern::NoiseBasis::SIMPLEX, 0.0f,
+                      Pattern::NoiseVariant::CONFIGURED_SINGLE};
+  old_config.seed = 17;
+  auto new_config = old_config;
+  new_config.noise.scale = 2.25f;
+  new_config.seed = 29;
+  HS_EXPECT_FALSE(Modulation::phase_compatible(old_config, new_config));
+  HS_EXPECT_TRUE(Modulation::noise_pair_compatible(old_config, new_config));
+  Modulation::Resources<false> previous, current;
+  auto clock = Modulation::init(old_config);
+  clock.phase.phase_turns = 0.9999f;
+  previous.prepare(old_config, clock);
+  clock.phase.phase_turns = 0.0001f;
+  current.prepare(new_config, clock);
+  Color::PhaseModulationState state;
+  static_cast<Color::ModulationState &>(state) = {
+      &current.prepared, &previous.prepared, Pattern::SourceKind::NOISE,
+      new_config.mechanic, true};
+  HS_EXPECT_TRUE((Color::column_phase_layer_admitted<true, false>(state)));
+  HS_EXPECT_FALSE((Color::column_phase_layer_admitted<false, true>(state)));
+  for (const float fraction : {0.25f, 0.5f, 0.75f}) {
+    auto at = Modulation::init(new_config);
+    at.phase.phase_turns =
+        Spacetime::ClockInterval(0.9999f, 0.0001f, 1.0f).sample(fraction);
+    Modulation::Resources<false> old_reference, new_reference;
+    const auto &old_exact = old_reference.prepare(old_config, at);
+    const auto &new_exact = new_reference.prepare(new_config, at);
+    for (const auto &direction :
+         {math::X_AXIS, math::Y_AXIS, math::Z_AXIS,
+          math::Vector(0.3f, 0.4f, 0.5f).normalized()}) {
+      const auto admitted = Pattern::SphereDirection::admit(direction);
+      PhaseScratch scratch;
+      const FieldSample field{0.5f, 0.7f, direction, 0.0f};
+      HS_EXPECT_NEAR(
+          (Color::sample_column_phase<false>(field, state, fraction, scratch)),
+          hs::lerp(Modulation::sample(old_exact, admitted),
+                   Modulation::sample(new_exact, admitted), fraction),
+          1e-5f);
+    }
+  }
+  auto octave = new_config;
+  octave.noise.variant = Pattern::NoiseVariant::OCTAVE_CONTOUR;
+  Modulation::Resources<false> octave_current;
+  state.current = &octave_current.prepare(octave, clock);
+  HS_EXPECT_FALSE((Color::column_phase_layer_admitted<true, false>(state)));
+}
+
+/** @brief Involution columns with an unready direct-noise layer, or with
+ * reseeded endpoints, bind the column-phase fallback; an unready layer with
+ * equal endpoints shades exactly as through its bound phase evaluator. */
+inline void test_noise_pair_column_stack() {
+  using namespace Pullback;
+  using FX = Involution<SMALL_W, SMALL_H>;
+  using Pipeline = FX::RenderPipeline;
+  reset_globals();
+  FX effect;
+  effect.init();
+  auto from = effect.frame_for_test();
+  auto to = from;
+  auto config = from.params.template get<"modulate">().modulation;
+  config.enabled = true;
+  config.source = Pattern::SourceKind::NOISE;
+  config.evaluation = Pattern::Evaluation::DIRECT;
+  config.mechanic = {ColorModulation::Mechanic::HUE_ROTATION, -0.35f};
+  config.noise = {2.0f, 0.0002f, Pattern::NoiseBasis::SIMPLEX, 0.0f,
+                  Pattern::NoiseVariant::CONFIGURED_SINGLE};
+  Modulation::Resources<false> previous, current;
+  bind_modulation_endpoints<"modulate">(from, to, config, previous, current,
+                                        0.9999f, 0.0001f);
+  expect_column_phase_matches_ready<FX, Pipeline::NODE_COUNT - 1>(from, to);
+  auto reseeded = config;
+  ++reseeded.seed;
+  Modulation::Resources<false> reseeded_current;
+  reseeded_current.prepare(reseeded, current.prepared.state);
+  to.params.template get<"modulate">().modulation = reseeded;
+  to.resources.template get<"modulate">().modulation =
+      &reseeded_current.prepared;
+  const auto frame = Pipeline::prepare(FrameInterval(from, to).at(0.5f));
+  HS_EXPECT_FALSE(std::get<Pipeline::NODE_COUNT - 1>(frame.prepared).ready);
+  HS_EXPECT_EQ(Pipeline::bind_modulation_stack(frame).index(), 1u);
+}
+
+/** @brief Unready axial layers of a dynamic family evaluate their recipe at
+ * the column-time clock. */
+inline void test_dynamic_axial_column_phase() {
+  using namespace Pullback;
+  for (const auto source : {Pattern::SourceKind::DIRECTIONAL_SINE,
+                            Pattern::SourceKind::SPHERE_INTERFERENCE,
+                            Pattern::SourceKind::SPHERE_SMOOTH_GRID}) {
+    for (const auto evaluation :
+         {Pattern::Evaluation::DIRECT, Pattern::Evaluation::BAKED_CUBE}) {
+      HS_CONTEXT("source / evaluation", static_cast<int>(source),
+                 static_cast<int>(evaluation));
+      Modulation::Config config;
+      config.enabled = true;
+      config.source = source;
+      config.evaluation = evaluation;
+      config.mechanic = {ColorModulation::Mechanic::HUE_ROTATION, 0.35f};
+      config.sine = {math::Vector(0.36f, 0.48f, 0.8f), 1.5f, 0.21f, 0.0f};
+      config.interference.axis = math::Y_AXIS;
+      config.interference.axis_b = math::X_AXIS;
+      config.interference.frequency = 1.25f;
+      config.interference.frequency_b = 2.0f;
+      config.interference.offset_b = 0.37f;
+      config.grid.axis = math::Z_AXIS;
+      config.grid.axis_b = math::X_AXIS;
+      config.grid.frequency = 1.25f;
+      config.grid.frequency_b = 0.75f;
+      config.grid.offset_b = 0.37f;
+      HS_EXPECT_TRUE(Modulation::valid(config));
+      Modulation::AnalyticAxialResources<> previous, current;
+      auto clock = Modulation::init(config);
+      clock.phase.phase_turns = 0.99f;
+      previous.prepare(config, clock);
+      clock.phase.phase_turns = 0.01f;
+      current.prepare(config, clock);
+      HS_EXPECT_FALSE(current.prepared.cube.active);
+      Color::PhaseModulationState state;
+      static_cast<Color::ModulationState &>(state) = {
+          &current.prepared, &previous.prepared, source, config.mechanic, true};
+      HS_EXPECT_TRUE((Color::column_phase_layer_admitted<false, true>(state)));
+      HS_EXPECT_EQ((Color::column_phase_layer_admitted<true, false>(state)),
+                   evaluation == Pattern::Evaluation::DIRECT &&
+                       source != Pattern::SourceKind::SPHERE_INTERFERENCE);
+      auto direct = config;
+      direct.evaluation = Pattern::Evaluation::DIRECT;
+      for (const float fraction : {0.25f, 0.5f, 0.75f}) {
+        auto at = Modulation::init(direct);
+        at.phase.phase_turns =
+            Spacetime::ClockInterval(0.99f, 0.01f, 1.0f).sample(fraction);
+        Modulation::Resources<false> reference;
+        const auto &exact = reference.prepare(direct, at);
+        for (const auto &v : {math::X_AXIS, math::Y_AXIS, math::Z_AXIS,
+                              math::Vector(0.3f, 0.4f, 0.5f).normalized(),
+                              math::Vector(-0.7f, 0.2f, -0.4f).normalized()}) {
+          PhaseScratch scratch;
+          const FieldSample field{0.5f, 0.7f, v, 0.0f};
+          HS_EXPECT_NEAR(
+              (Color::sample_column_phase<true>(field, state, fraction,
+                                                scratch)),
+              Modulation::sample(exact, Pattern::SphereDirection::admit(v)),
+              2e-5f);
+        }
+      }
+      auto changed = config;
+      changed.sine.offset += 0.1f;
+      changed.interference.offset_b += 0.1f;
+      changed.grid.offset_b += 0.1f;
+      Modulation::AnalyticAxialResources<> changed_current;
+      state.current = &changed_current.prepare(changed, clock);
+      HS_EXPECT_FALSE((Color::column_phase_layer_admitted<false, true>(state)));
+    }
+  }
+}
+
+/** @brief An Involution column whose dynamic grid layer is unready shades
+ * through the column-phase fallback exactly as through its bound phase
+ * evaluator. */
+inline void test_dynamic_axial_column_stack() {
+  using namespace Pullback;
+  using FX = Involution<SMALL_W, SMALL_H>;
+  reset_globals();
+  FX effect;
+  effect.init();
+  auto from = effect.frame_for_test();
+  auto to = from;
+  auto config = from.params.template get<"modulate">().modulation;
+  config.enabled = true;
+  config.source = Pattern::SourceKind::SPHERE_SMOOTH_GRID;
+  config.evaluation = Pattern::Evaluation::DIRECT;
+  config.mechanic = {ColorModulation::Mechanic::HUE_ROTATION, 0.35f};
+  config.grid.axis = math::Z_AXIS;
+  config.grid.axis_b = math::X_AXIS;
+  config.grid.frequency = 3.0f;
+  config.grid.frequency_b = 2.0f;
+  config.grid.offset_b = 0.25f;
+  Modulation::Resources<false> previous, current;
+  bind_modulation_endpoints<"modulate">(from, to, config, previous, current,
+                                        0.99f, 0.01f);
+  expect_column_phase_matches_ready<FX, FX::RenderPipeline::NODE_COUNT - 1>(
+      from, to);
+}
+
 /** @brief AshCloud noise phases cross the loop seam and reject changed recipes. */
 inline void test_ash_cloud_noise_column_phase() {
   using namespace Pullback;

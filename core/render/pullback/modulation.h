@@ -185,6 +185,18 @@ inline bool axial_phase_compatible(const Config &a, const Config &b) {
   }
   return false;
 }
+/** @brief Checks direct configured-single noise endpoints whose generator
+ *         controls or seed may differ.
+ * @param a Previous recipe.
+ * @param b Current recipe.
+ * @return Whether both endpoints can be sampled at one column loop phase. */
+inline bool noise_pair_compatible(const Config &a, const Config &b) {
+  return same_topology(a, b) && b.source == Pattern::SourceKind::NOISE &&
+         b.evaluation == Pattern::Evaluation::DIRECT &&
+         a.noise.variant == Pattern::NoiseVariant::CONFIGURED_SINGLE &&
+         b.noise.variant == Pattern::NoiseVariant::CONFIGURED_SINGLE &&
+         a.noise.basis == b.noise.basis && a.noise.contrast == b.noise.contrast;
+}
 /** @brief Interpolates controls within one recipe topology.
  * @param a Previous controls.
  * @param b Current controls.
@@ -492,14 +504,10 @@ struct Params {
   static constexpr bool AXIAL_PHASE =
       AXIAL_CUBE ||
       (!DynamicV && SourceV == Pattern::SourceKind::SPHERE_INTERFERENCE);
-  /// Whether a recipe's evaluation fits the family's cube storage.
-  /// @param config Candidate recipe.
-  /// @return False for a dynamic family baking an axial source.
-  static constexpr bool admits_evaluation(const Config &config) {
-    return !DynamicV || config.evaluation != Pattern::Evaluation::BAKED_CUBE ||
-           config.source == Pattern::SourceKind::NOISE ||
-           config.source == Pattern::SourceKind::DISPLACEMENT;
-  }
+  /// Whether a column may blend differing direct noise endpoints.
+  static constexpr bool COLUMN_PAIRS = DynamicV || DIRECT_NOISE;
+  /// Whether a column may evaluate an unready axial source analytically.
+  static constexpr bool COLUMN_AXIAL = DynamicV;
   /// Whether the fixed source is a baked noise cube.
   static constexpr bool CUBE_NOISE =
       !DynamicV && SourceV == Pattern::SourceKind::NOISE &&
@@ -982,6 +990,41 @@ private:
       break;
     }
     return false;
+  }
+};
+/** @brief Owned endpoint that samples a baked axial recipe analytically.
+ * @details Its cube holds only noise; a sine, interference or smooth-grid
+ * recipe in either evaluation uses its direct sampler.
+ * @tparam Baked Cube capacity of the base owner. */
+template <bool Baked = true> struct AnalyticAxialResources : Resources<Baked> {
+  using Base = Resources<Baked>; ///< Noise and direct owner.
+  /** @brief Prepares immutable inputs and refreshes a changed noise cube.
+   * @param config Current recipe.
+   * @param clock Current source state.
+   * @return Borrowed prepared endpoint. */
+  HS_HOT_INLINE const Prepared &prepare(const Config &config,
+                                        const State &clock) {
+    if (config.evaluation == Pattern::Evaluation::BAKED_CUBE &&
+        config.source != Pattern::SourceKind::NOISE &&
+        config.source != Pattern::SourceKind::DISPLACEMENT)
+      return prepare_analytic(config, clock);
+    return Base::prepare(config, clock);
+  }
+
+private:
+  /** @brief Prepares a baked axial recipe with its direct sampler.
+   * @param config Baked axial recipe.
+   * @param clock Current source state.
+   * @return Borrowed prepared endpoint. */
+  HS_LATE_FLASH_MEMBER const Prepared &prepare_analytic(const Config &config,
+                                                        const State &clock) {
+    if (!valid(config))
+      return Base::prepare(config, clock);
+    Config direct = config;
+    direct.evaluation = Pattern::Evaluation::DIRECT;
+    Base::prepare(direct, clock);
+    this->prepared.config = config;
+    return this->prepared;
   }
 };
 } // namespace Pullback::Modulation

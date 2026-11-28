@@ -1156,6 +1156,10 @@ struct ModulationProvider {
   static constexpr bool PATH_MORPH =
       AllowDisplacement &&
       requires(const FrameState &frame) { frame.source_morph; };
+  /// Whether a column may blend differing direct noise endpoints.
+  static constexpr bool COLUMN_PAIRS = PhaseV && SourceParams::COLUMN_PAIRS;
+  /// Whether a column may evaluate an unready axial source analytically.
+  static constexpr bool COLUMN_AXIAL = PhaseV && SourceParams::COLUMN_AXIAL;
   /// Whether a directional sine may share the column color tail.
   static constexpr bool SINE_PHASE =
       PhaseV && (DynamicV || SourceV == Pattern::SourceKind::DIRECTIONAL_SINE);
