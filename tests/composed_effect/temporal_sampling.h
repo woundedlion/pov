@@ -2253,6 +2253,54 @@ inline void test_temporal_direct_noise_endpoint_reuse() {
   HS_EXPECT_EQ(pair.first, pair.second);
 }
 
+/** @brief Direct octave-contour noise evaluates its recipe at the column-time
+ * clock. */
+inline void test_octave_noise_column_phase() {
+  using namespace Pullback;
+  using FX = AshCloud<SMALL_W, SMALL_H>;
+  using Provider =
+      ModulationProvider<FX::Binding, "modulation", Pattern::SourceKind::NOISE,
+                         Pattern::Evaluation::DIRECT>;
+  reset_globals();
+  FX effect;
+  effect.init();
+  auto from = ComposedFrameWhiteBox::frame(effect);
+  auto to = from;
+  auto config = from.params.template get<"modulation">().modulation;
+  config.enabled = true;
+  config.mechanic = {ColorModulation::Mechanic::HUE_ROTATION, -0.35f};
+  config.noise = {2.0f, 0.0002f, Pattern::NoiseBasis::RIDGED3, 3.0f,
+                  Pattern::NoiseVariant::OCTAVE_CONTOUR};
+  HS_EXPECT_TRUE(Modulation::valid(config));
+  Modulation::Resources<false> previous, current;
+  bind_modulation_endpoints<"modulation">(from, to, config, previous, current,
+                                          0.9999f, 0.0001f);
+  for (const float fraction : {0.25f, 0.5f, 0.75f}) {
+    const auto column = FrameInterval(from, to).at(fraction);
+    HS_EXPECT_TRUE(column.temporal.phase_compatible);
+    const auto prepared = Provider::prepare(column);
+    HS_EXPECT_TRUE(prepared.ready);
+    if (!prepared.ready)
+      continue;
+    auto clock = Modulation::init(config);
+    clock.phase.phase_turns =
+        Spacetime::ClockInterval(0.9999f, 0.0001f, 1.0f).sample(fraction);
+    Modulation::Resources<false> reference;
+    const auto &exact = reference.prepare(config, clock);
+    for (const auto &direction :
+         {math::X_AXIS, math::Y_AXIS, math::Z_AXIS,
+          math::Vector(0.3f, 0.4f, 0.5f).normalized()}) {
+      PhaseScratch scratch;
+      const FieldSample field{0.5f, 0.7f, direction, 0.0f};
+      HS_EXPECT_NEAR(
+          Color::Modulate<Provider>::sample_phase_scalar(field, prepared,
+                                                         scratch),
+          Modulation::sample(exact, Pattern::SphereDirection::admit(direction)),
+          1e-5f);
+    }
+  }
+}
+
 /** @brief AshCloud noise phases cross the loop seam and reject changed recipes. */
 inline void test_ash_cloud_noise_column_phase() {
   using namespace Pullback;
@@ -2335,12 +2383,12 @@ inline void test_ash_cloud_noise_column_phase() {
     HS_EXPECT_FALSE(column.temporal.phase_compatible);
     HS_EXPECT_FALSE(Provider::prepare(column).ready);
   }
-  auto unsupported = config;
-  unsupported.noise.variant = Pattern::NoiseVariant::OCTAVE_CONTOUR;
-  HS_EXPECT_FALSE(Modulation::phase_compatible(unsupported, unsupported));
-  unsupported = config;
-  unsupported.evaluation = Pattern::Evaluation::BAKED_CUBE;
-  HS_EXPECT_TRUE(Modulation::phase_compatible(unsupported, unsupported));
+  auto octave = config;
+  octave.noise.variant = Pattern::NoiseVariant::OCTAVE_CONTOUR;
+  HS_EXPECT_TRUE(Modulation::phase_compatible(octave, octave));
+  auto baked = config;
+  baked.evaluation = Pattern::Evaluation::BAKED_CUBE;
+  HS_EXPECT_TRUE(Modulation::phase_compatible(baked, baked));
   auto missing = FrameInterval(from, to).at(0.5f);
   missing.resources.template get<"modulation">().previous_modulation = nullptr;
   HS_EXPECT_FALSE(Provider::prepare(missing).ready);

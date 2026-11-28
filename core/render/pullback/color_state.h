@@ -448,8 +448,8 @@ HS_HOT_INLINE inline float sample_phase_scalar(const FieldSample &field,
           noise_offset = math::noise_sphere_loop_offset(prepared.noise_phase);
       const auto q = math::noise_sphere_coordinate(
           scratch.admit(field.sphere).value(), noise.scale, noise_offset);
-      scalar =
-          Pattern::bounded_scalar(noise.noise.GetNoiseSingle(q.x, q.y, q.z));
+      scalar = Pattern::bounded_scalar(
+          Pattern::SphereNoise::sample_fallback(q, noise));
     }
   } else {
     if constexpr (SinePhase)

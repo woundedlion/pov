@@ -157,9 +157,8 @@ inline bool phase_compatible(const Config &a, const Config &b) {
     return true;
   if (b.source == Pattern::SourceKind::NOISE)
     return b.evaluation == Pattern::Evaluation::BAKED_CUBE ||
-           (b.evaluation == Pattern::Evaluation::DIRECT &&
-            b.noise.variant == Pattern::NoiseVariant::CONFIGURED_SINGLE &&
-            a.noise == b.noise && a.seed == b.seed);
+           (b.evaluation == Pattern::Evaluation::DIRECT && a.noise == b.noise &&
+            a.seed == b.seed);
   if (b.source == Pattern::SourceKind::DIRECTIONAL_SINE)
     return sine_phase_compatible(a, b);
   return b.source == Pattern::SourceKind::SPHERE_SMOOTH_GRID &&
