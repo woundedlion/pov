@@ -1495,70 +1495,75 @@ template <int W, int H, typename ShapeT> consteval void require_scan_shape() {
 }
 
 /**
+ * @brief Walks the clip's rows over column runs, each pixel's direction pulled
+ *        back through one copy of a pipeline's world stages.
+ * @tparam W,H Canvas dimensions.
+ * @tparam Pixels Scan::MappedPixels type.
+ * @tparam BodyFn Callable `(int x, int y, const math::Vector &p)`.
+ * @param pixels Per-pixel pullback of the selected copy.
+ * @param canvas Destination canvas.
+ * @param pieces Column runs walked in each row.
+ * @param body Receives each pixel Scan::MappedPixels::pull() admits, with its
+ *        pulled-back direction; @p pixels holds its stage inputs.
+ */
+template <int W, int H, typename Pixels, typename BodyFn>
+HS_HOT_INLINE void scan_mapped(Pixels &pixels, const Canvas &canvas,
+                               const WindowPieces &pieces, BodyFn &&body) {
+  int y_lo, y_hi;
+  if (!clamp_rows_to_clip(SDF::Bounds{0, H - 1}, canvas.clip(), y_lo, y_hi))
+    return;
+  if (!math::TrigLUT<W, H>::initialized)
+    math::TrigLUT<W, H>::init();
+  const float *cos_theta = math::TrigLUT<W, H>::cos_theta_data();
+  const float *sin_theta = math::TrigLUT<W, H>::sin_theta.data();
+  for (int y = y_lo; y <= y_hi; ++y) {
+    const float sp = math::TrigLUT<W, H>::sin_phi[y];
+    const float cp = math::TrigLUT<W, H>::cos_phi[y];
+    walk_pieces_once(pieces, [&](int x) HS_HOT_INLINE {
+      const math::Vector q(sp * cos_theta[x], cp, sp * sin_theta[x]);
+      math::Vector p;
+      if (pixels.pull(Spacetime::SamplingSurface<W>::index(x), q, p))
+        body(x, y, p);
+    });
+  }
+}
+
+/**
  * @brief Scans one copy of a pipeline's pulled-back world stages, one of them
- *        with a per-pixel inverse, over every pixel of the clip.
+ *        with a per-pixel inverse, over column runs of every clip row.
  * @tparam W,H Canvas dimensions.
  * @tparam ComputeUVs Whether to compute UV coordinates during distance eval.
- * @tparam Chain Scan::PullbackChain type, its copy selected.
+ * @tparam Pixels Scan::MappedPixels type.
  * @tparam Tail Stages after the pulled-back ones.
  * @tparam ShapeT Shape type.
- * @param chain Inverses of the selected copy.
+ * @param pixels Per-pixel pullback of the selected copy.
  * @param tail Stages after the pulled-back ones.
  * @param canvas Destination canvas.
  * @param shape SDF shape in the first stage's input space.
  * @param fragment_shader Shader invoked per covered pixel with the shape-space
  *        direction.
  * @param debug Whether to render the scanned area.
- * @param time The canvas's column-time state, or null.
- * @details Each pixel's direction is carried back through the stages at its
- * column's sweep time, then through the rotation and drift @p time gives the
- * column. The shape's distance is scaled by the stages' stretch there, so its
- * anti-aliased edge keeps its width on screen.
+ * @param pieces Column runs scanned.
+ * @details The shape's distance is scaled by the stages' stretch at each
+ * pixel, so its anti-aliased edge keeps its width on screen.
  */
-template <int W, int H, bool ComputeUVs, typename Chain, typename Tail,
+template <int W, int H, bool ComputeUVs, typename Pixels, typename Tail,
           typename ShapeT>
-HS_FLASH_MEMBER void rasterize_mapped(Chain &chain, Tail &tail, Canvas &canvas,
-                                      const ShapeT &shape,
+HS_FLASH_MEMBER void rasterize_mapped(Pixels &pixels, Tail &tail,
+                                      Canvas &canvas, const ShapeT &shape,
                                       ColumnShader fragment_shader, bool debug,
-                                      const Scan::ColumnBasis *time) {
-  const ClipRegion &cr = canvas.clip();
-  int y_lo, y_hi;
-  if (!clamp_rows_to_clip(SDF::Bounds{0, H - 1}, cr, y_lo, y_hi))
-    return;
-  const bool turned = time && time->azimuth;
-  const int birth =
-      time && time->birth > 0.0f
-          ? Spacetime::SamplingSurface<W>::first_column_at(time->birth)
-          : 0;
-  const math::Vector drift = turned ? time->drift : math::Vector(0, 0, 0);
-  const bool drifting = math::dot(drift, drift) > 0.0f;
-  typename Chain::Inputs in;
+                                      const WindowPieces &pieces) {
   StretchedShape<ShapeT> stretched{shape, 1.0f};
-  PulledBackPixel<W, Chain, Tail> emit{chain, tail, in};
+  auto emit = pixels.sink(tail);
   SDF::DistanceResult result_scratch;
   Fragment frag_scratch;
-  scan_region<W, H>(
-      y_lo, y_hi, [](int, auto &&) { return false; },
-      [&](int x, int y, const math::Vector &q, int) {
-        const int c = Spacetime::SamplingSurface<W>::index(x);
-        if (c < birth)
-          return 1;
-        chain.pull_back(q, c, in);
-        if (!chain.admits(in))
-          return 1;
-        math::Vector p = in.at[0];
-        if (turned)
-          p = turn_by_column<W, H>(*time, c, p);
-        if (drifting)
-          p = Spacetime::rotate_by(
-              p, drift * (1.0f - Spacetime::SamplingSurface<W>::time(c)));
-        stretched.stretch = in.stretch;
+  scan_mapped<W, H>(
+      pixels, canvas, pieces, [&](int x, int y, const math::Vector &p) {
+        stretched.stretch = pixels.stretch();
         process_pixel<W, H, ComputeUVs>(x, y, p, emit, canvas, stretched,
                                         fragment_shader, debug, result_scratch,
                                         frag_scratch);
-        return 1;
-      },
-      cr.x_clip());
+      });
 }
 
 /**
@@ -1613,8 +1618,10 @@ rasterize_pulled_back(PipelineT &pipeline, Canvas &canvas, const ShapeT &shape,
   for (int copy = 0; copy < copies; ++copy) {
     chain.select(canvas, copy);
     if constexpr (pulls_back_per_pixel<PipelineT>) {
-      rasterize_mapped<W, H, ComputeUVs>(chain, tail, canvas, shape,
-                                         fragment_shader, debug, time);
+      MappedPixels<W, H, Chain> pixels(chain, time);
+      rasterize_mapped<W, H, ComputeUVs>(
+          pixels, tail, canvas, shape, fragment_shader, debug,
+          window_pieces<W>(canvas.clip().x_clip(), Spacetime::TimeWindow{}));
     } else {
       math::Vector axis;
       const Scan::ColumnBasis view = chain.fold(time, false, axis);

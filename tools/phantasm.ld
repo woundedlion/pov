@@ -72,6 +72,14 @@ SECTIONS
 		/* Authored topology specializations execute from cached flash. */
 		*(.text.*Authored*)
 		*(.text.*Involution*)
+		/* Scans pulled back through moving world stages. */
+		*(.text.*MappedPixels*)
+		*(.text.*PulledBackShape*)
+		*(.text.*PulledBackPixel*)
+		*(.text.*PulledBackSink*)
+		*(.text.*StretchedShape*)
+		*(.text.*MobiusPullback*)
+		*(.text._ZNK3SDF12PreparedFace8distanceILb1EEEvRKN4math6VectorERNS_14DistanceResultEf)
 		/* Sections without source-level cold annotations: generated ctors
 		 * (Animation graph nodes, PolyMesh). */
 		*(.text._ZN9Animation*C1E*)

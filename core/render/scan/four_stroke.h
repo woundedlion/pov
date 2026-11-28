@@ -352,12 +352,17 @@ struct FourStrokeMaterial {
  * @param canvas Destination canvas.
  * @param shape Signed-distance producer.
  * @param material Base material and the Four-Stroke register stage.
- * @param prepared Optional retained star outline for the current display profile. */
+ * @param prepared Optional retained star outline for the current display profile.
+ * @details Through a world stage with a per-pixel inverse, every tap of a
+ * pixel's footprint is pulled back at the sweep time of the pixel's column,
+ * and every pixel of the clip is sampled. */
 template <int W, int H, typename Shape>
 void rasterize(auto &pipeline, Canvas &canvas, const Shape &shape,
                FourStrokeMaterial material,
                const ProjectedStar<W, H> *prepared = nullptr) {
-  if constexpr (pulls_back_world<std::remove_cvref_t<decltype(pipeline)>>) {
+  using PipelineT = std::remove_cvref_t<decltype(pipeline)>;
+  if constexpr (pulls_back_world<PipelineT> &&
+                !pulls_back_per_pixel<PipelineT>) {
     for_each_pulled_copy<W, H>(pipeline, canvas, [&](ScanRef &ref, auto &) {
       rasterize<W, H>(ref, canvas, shape, material, prepared);
     });
@@ -371,40 +376,71 @@ void rasterize(auto &pipeline, Canvas &canvas, const Shape &shape,
                                FourStroke::Direction n) {
       return material.arrow ? tangent(x, y, time, n) : output(x, y, time, n);
     };
-    const auto *basis = column_basis(pipeline, canvas);
-    std::optional<ScratchScope> drift_scratch;
-    std::optional<DriftColumns<W>> drifted;
-    if (basis && basis->azimuth &&
-        math::dot(basis->drift, basis->drift) > 0.f) {
-      drift_scratch.emplace(scratch_arena_b);
-      drifted.emplace(scratch_arena_b, *basis);
-      basis = &drifted->view;
+    if constexpr (pulls_back_per_pixel<PipelineT>) {
+      if (material.controls.strength == 0) {
+        rasterize<W, H>(pipeline, canvas, shape, material.base);
+        return;
+      }
+      auto strip_shift = material.strip_direction;
+      if (strip_shift) {
+        strip_shift->x *= material.controls.width;
+        strip_shift->y *= material.controls.width;
+      }
+      const PulledBackShape<Shape> whole{shape, SDF::Bounds{0, H - 1}};
+      for_each_mapped_copy<W, H>(
+          pipeline, canvas, canvas.column_basis(),
+          [&](auto &pixels, auto &tail) {
+            int center = 0;
+            const auto view = [&](float x, float y, uint64_t) {
+              const math::Vector q(
+                  math::Spherical(x * (2 * math::PI_F / W),
+                                  math::DisplayGeometry<H>::row_to_phi(y)));
+              return pixels.direction(
+                  Spacetime::SamplingSurface<W>::index(center), q);
+            };
+            const auto save_column = [&](int x) { center = x; };
+            auto sink = pixels.pulling_sink(tail);
+            rasterize_four_stroke_sdf<W, H>(
+                sink, canvas, whole, material.base, view, alignment,
+                material.controls, interval.t0, interval.t1, material.boundary,
+                save_column, nullptr, strip_shift, material.constant_base);
+          });
+    } else {
+      const auto *basis = column_basis(pipeline, canvas);
+      std::optional<ScratchScope> drift_scratch;
+      std::optional<DriftColumns<W>> drifted;
+      if (basis && basis->azimuth &&
+          math::dot(basis->drift, basis->drift) > 0.f) {
+        drift_scratch.emplace(scratch_arena_b);
+        drifted.emplace(scratch_arena_b, *basis);
+        basis = &drifted->view;
+      }
+      int center = 0;
+      const auto view = [&](float x, float y, uint64_t) {
+        const float phi = math::DisplayGeometry<H>::row_to_phi(y);
+        if (!basis || !basis->azimuth)
+          return math::Vector(math::Spherical(x * (2 * math::PI_F / W), phi));
+        const auto frame = column_frame<W, H>(*basis, center);
+        const float d = (x - center) * (2 * math::PI_F / W);
+        return (frame.radial * std::cos(d) + frame.tangent * std::sin(d)) *
+                   std::sin(phi) +
+               frame.up * std::cos(phi);
+      };
+      const auto save_column = [&](int x) {
+        center = x;
+        if (drifted)
+          drifted->reach(x);
+      };
+      auto strip_shift = material.strip_direction;
+      if (strip_shift) {
+        strip_shift->x *= material.controls.width;
+        strip_shift->y *= material.controls.width;
+      }
+      rasterize_four_stroke_sdf<W, H>(
+          pipeline, canvas, shape, material.base, view, alignment,
+          material.controls, interval.t0, interval.t1, material.boundary,
+          save_column, prepared, strip_shift, material.constant_base);
     }
-    int center = 0;
-    const auto view = [&](float x, float y, uint64_t) {
-      const float phi = math::DisplayGeometry<H>::row_to_phi(y);
-      if (!basis || !basis->azimuth)
-        return math::Vector(math::Spherical(x * (2 * math::PI_F / W), phi));
-      const auto frame = column_frame<W, H>(*basis, center);
-      const float d = (x - center) * (2 * math::PI_F / W);
-      return (frame.radial * std::cos(d) + frame.tangent * std::sin(d)) *
-                 std::sin(phi) +
-             frame.up * std::cos(phi);
-    };
-    const auto save_column = [&](int x) {
-      center = x;
-      if (drifted)
-        drifted->reach(x);
-    };
-    auto strip_shift = material.strip_direction;
-    if (strip_shift) {
-      strip_shift->x *= material.controls.width;
-      strip_shift->y *= material.controls.width;
-    }
-    rasterize_four_stroke_sdf<W, H>(
-        pipeline, canvas, shape, material.base, view, alignment,
-        material.controls, interval.t0, interval.t1, material.boundary,
-        save_column, prepared, strip_shift, material.constant_base);
   }
 }
 

@@ -541,30 +541,102 @@ struct Volume {
    * @param max_steps Sphere-tracing step limit.
    * @param aa_width Coverage band width.
    * @param columns The volume's placement per sweep fraction.
-   * @details Each copy of the stages carries every column's placement through
-   * the copy's poses at that column's sweep time.
+   * @details Each copy of rigid stages carries every column's placement
+   * through the copy's poses at that column's sweep time; a stage with a
+   * per-pixel inverse takes draw_mapped().
    */
   template <int W, int H, typename Shape, typename P, typename ShaderFn>
   static void
   draw_pulled(P &pipeline, Canvas &canvas, const math::Vector &bounds_center,
               float bounds_radius, const Shape &shape, ShaderFn frag_fn,
               int max_steps, float aa_width, const VolumeColumns<W> &columns) {
-    ScratchScope scope(scratch_arena_b);
-    auto &pulled = *scratch_arena_b.make<VolumeColumns<W>>();
-    for_each_pulled_copy<W, H>(
-        pipeline, canvas, [&](ScanRef &ref, auto &chain) {
-          for (int c = 0; c < VolumeColumns<W>::HALF; ++c) {
-            const math::Quaternion forward = chain.inverse_at(c).conjugate();
-            const auto &from = columns.columns[c];
-            auto &to = pulled.columns[c];
-            to.center = math::rotate(from.center, forward);
-            to.to_local.r0 = math::rotate(from.to_local.r0, forward);
-            to.to_local.r1 = math::rotate(from.to_local.r1, forward);
-            to.to_local.r2 = math::rotate(from.to_local.r2, forward);
-            to.local_vd = from.local_vd;
-          }
-          draw_columns<W, H>(ref, canvas, bounds_center, bounds_radius, shape,
-                             frag_fn, max_steps, aa_width, pulled);
+    if constexpr (pulls_back_per_pixel<P>) {
+      draw_mapped<W, H>(pipeline, canvas, bounds_center, bounds_radius, shape,
+                        frag_fn, max_steps, aa_width, columns);
+    } else {
+      ScratchScope scope(scratch_arena_b);
+      auto &pulled = *scratch_arena_b.make<VolumeColumns<W>>();
+      for_each_pulled_copy<W, H>(
+          pipeline, canvas, [&](ScanRef &ref, auto &chain) {
+            for (int c = 0; c < VolumeColumns<W>::HALF; ++c) {
+              const math::Quaternion forward = chain.inverse_at(c).conjugate();
+              const auto &from = columns.columns[c];
+              auto &to = pulled.columns[c];
+              to.center = math::rotate(from.center, forward);
+              to.to_local.r0 = math::rotate(from.to_local.r0, forward);
+              to.to_local.r1 = math::rotate(from.to_local.r1, forward);
+              to.to_local.r2 = math::rotate(from.to_local.r2, forward);
+              to.local_vd = from.local_vd;
+            }
+            draw_columns<W, H>(ref, canvas, bounds_center, bounds_radius, shape,
+                               frag_fn, max_steps, aa_width, pulled);
+          });
+    }
+  }
+
+  /**
+   * @brief Volume::draw with per-column placements through a pipeline whose
+   *        world stages include one with a per-pixel inverse.
+   * @tparam W,H Canvas dimensions.
+   * @tparam Shape Volume shape.
+   * @tparam P Typed pipeline satisfying Scan::pulls_back_per_pixel.
+   * @tparam ShaderFn FragmentShaderRef or TimedShaderRef.
+   * @param pipeline Pipeline whose leading world stages move the volume.
+   * @param canvas Destination canvas.
+   * @param bounds_center Bounds centre at the current endpoint, unit length.
+   * @param bounds_radius Bounds radius.
+   * @param shape Volume shape.
+   * @param frag_fn Shader invoked per covered pixel.
+   * @param max_steps Sphere-tracing step limit.
+   * @param aa_width Coverage band width on screen.
+   * @param columns The volume's placement per sweep fraction.
+   * @details Every pixel of the clip marches from its direction pulled back
+   * through the stages at its column's sweep time, under that column's
+   * placement. The coverage band is divided by the stages' stretch there, so
+   * the edge keeps its width on screen.
+   */
+  template <int W, int H, typename Shape, typename P, typename ShaderFn>
+  HS_FLASH_MEMBER static void
+  draw_mapped(P &pipeline, Canvas &canvas, const math::Vector &bounds_center,
+              float bounds_radius, const Shape &shape, ShaderFn frag_fn,
+              int max_steps, float aa_width, const VolumeColumns<W> &columns) {
+    check_canvas_dims<W, H>(canvas);
+    check_fragment_shader(frag_fn);
+    if constexpr (requires { shape.check_trace_preconditions(); })
+      shape.check_trace_preconditions();
+    HS_CHECK(fabsf(math::dot(bounds_center, bounds_center) - 1.0f) <
+                 math::TOLERANCE,
+             "Scan::Volume: bounds_center must be unit length");
+    HS_CHECK(aa_width > 0.0f, "Scan::Volume: aa_width must be positive");
+    const float start_offset = 1.0f + bounds_radius;
+    const float bounds_r2 = bounds_radius * bounds_radius;
+    const auto shade = [&](int px, const math::Vector &local,
+                           Fragment &frag) HS_HOT_INLINE {
+      Spacetime::shade_at_column<W>(frag_fn, px, local, frag);
+    };
+    for_each_mapped_copy<W, H>(
+        pipeline, canvas, nullptr, [&](auto &pixels, auto &tail) {
+          auto emit = pixels.sink(tail);
+          scan_mapped<W, H>(
+              pixels, canvas,
+              window_pieces<W>(canvas.clip().x_clip(), Spacetime::TimeWindow{}),
+              [&](int px, int py, const math::Vector &p) {
+                math::Vector local_ro, local_vd;
+                if (!prepare_volume_ray<W, true>(
+                        px, p, shape, -bounds_center, -bounds_center, &columns,
+                        bounds_r2, start_offset, local_ro, local_vd))
+                  return;
+                const float aa = aa_width / pixels.stretch();
+                math::Vector closest_local;
+                const float closest_d =
+                    trace_closest(shape, local_ro, local_vd, bounds_radius,
+                                  max_steps, aa, closest_local);
+                if (closest_d >= aa)
+                  return;
+                composite_volume_sample(emit, canvas, px, py, shape, shade,
+                                        closest_local, local_vd, bounds_radius,
+                                        aa, closest_d);
+              });
         });
   }
 

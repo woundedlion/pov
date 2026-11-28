@@ -7,6 +7,7 @@
 /** @file
  * @brief Column basis test cases and fixtures. */
 
+#include <complex>
 #include "tests/scan/context.h"
 
 namespace hs_test::scan_tests {
@@ -1100,25 +1101,24 @@ inline void test_scan_pulls_back_mixed_solidity() {
 }
 
 /**
- * @brief Ring, star, mesh, ring-group, ring-stack, four-stroke and volume
- *        scans through World::Orient match the shapes turned by its poses at
- *        each column's sweep time.
+ * @brief Checks ring, star, mesh, ring-group, ring-stack, four-stroke and
+ *        volume scans through moving world stages against the shapes turned
+ *        at each column's sweep time.
+ * @tparam W,H Canvas dimensions.
+ * @tparam RenderFn Callable rendering `draw(pipeline, canvas)` through the
+ *         stages under test, returning the displayed frame.
+ * @param motion The rotation the stages apply, from the previous endpoint to
+ *        the current one.
+ * @param render The render under test.
  */
-inline void test_scan_walkers_pull_back_through_orient() {
-  constexpr int W = 96, H = 48;
-  const ScopedPoleLod lod(0.0f);
-  const BasisMotion motion = tilted_motion();
-  math::Orientation<> orientation(motion.previous);
-  orientation.push(motion.current);
-  Pipeline<W, H, Filter::World::Orient> oriented(orientation);
+template <int W, int H, typename RenderFn>
+inline void check_walkers_follow_motion(const BasisMotion &motion,
+                                        RenderFn &&render) {
   const auto check = [&](const char *label, auto draw, int lit) {
     HS_EXPECT_GT(expect_factored_tolerance<W>(
-                     label,
-                     render_through<W, H>(oriented,
-                                          [&](auto &pipeline, Canvas &canvas) {
-                                            draw(pipeline, canvas,
-                                                 math::Quaternion());
-                                          }),
+                     label, render([&](auto &pipeline, Canvas &canvas) {
+                       draw(pipeline, canvas, math::Quaternion());
+                     }),
                      render_column_oracle<W, H>(motion, draw)),
                  lit);
   };
@@ -1199,7 +1199,7 @@ inline void test_scan_walkers_pull_back_through_orient() {
     // one flip moves a pixel by one tap's share of the material.
     HS_CONTEXT("four stroke");
     const std::vector<Pixel> actual =
-        render_through<W, H>(oriented, [&](auto &pipeline, Canvas &canvas) {
+        render([&](auto &pipeline, Canvas &canvas) {
           four_stroke(pipeline, canvas, math::Quaternion());
         });
     const std::vector<Pixel> expected =
@@ -1228,14 +1228,11 @@ inline void test_scan_walkers_pull_back_through_orient() {
     columns->set(c, anchor, spin);
   HS_EXPECT_GT(
       expect_factored_tolerance<W>(
-          "volume",
-          render_through<W, H>(
-              oriented,
-              [&](auto &pipeline, Canvas &canvas) {
-                Scan::TransformedVolume volume(torus, anchor, spin);
-                Scan::Volume::draw<W, H>(pipeline, canvas, anchor, 0.36f,
-                                         volume, shade, 24, 0.02f, *columns);
-              }),
+          "volume", render([&](auto &pipeline, Canvas &canvas) {
+            Scan::TransformedVolume volume(torus, anchor, spin);
+            Scan::Volume::draw<W, H>(pipeline, canvas, anchor, 0.36f, volume,
+                                     shade, 24, 0.02f, *columns);
+          }),
           render_column_oracle<W, H>(
               motion,
               [&](auto &pipeline, Canvas &canvas, const math::Quaternion &q) {
@@ -1245,6 +1242,557 @@ inline void test_scan_walkers_pull_back_through_orient() {
                                          shade, 24, 0.02f);
               })),
       30);
+}
+
+/**
+ * @brief Ring, star, mesh, ring-group, ring-stack, four-stroke and volume
+ *        scans through World::Orient match the shapes turned by its poses at
+ *        each column's sweep time.
+ */
+inline void test_scan_walkers_pull_back_through_orient() {
+  constexpr int W = 96, H = 48;
+  const ScopedPoleLod lod(0.0f);
+  const BasisMotion motion = tilted_motion();
+  math::Orientation<> orientation(motion.previous);
+  orientation.push(motion.current);
+  Pipeline<W, H, Filter::World::Orient> oriented(orientation);
+  check_walkers_follow_motion<W, H>(
+      motion, [&](auto draw) { return render_through<W, H>(oriented, draw); });
+}
+
+/**
+ * @brief The unitary Mobius map that turns the sphere as a rotation does.
+ * @param q Unit rotation.
+ * @return Coefficients whose map sends `v` to `rotate(v, q)`.
+ */
+inline math::MobiusParams mobius_rotation(const math::Quaternion &q) {
+  const float w = q.r, x = q.v.x, y = q.v.y, z = q.v.z;
+  return math::MobiusParams(w, -y, z, -x, -z, -x, w, y);
+}
+
+/**
+ * @brief Renders two frames through World::Mobius, its parameters moving
+ *        from one map to another between them.
+ * @tparam W,H Canvas dimensions.
+ * @tparam DrawFn Callable `(PipelineT &, Canvas &)`.
+ * @param start The map of the first frame.
+ * @param end The map of the second frame.
+ * @param draw Draw of each frame.
+ * @return The second frame, each column lit along the geodesic between the
+ *         maps at its sweep time.
+ */
+template <int W, int H, typename DrawFn>
+inline std::vector<Pixel> render_mobius_frames(const math::MobiusParams &start,
+                                               const math::MobiusParams &end,
+                                               DrawFn &&draw) {
+  math::MobiusParams live = start;
+  Pipeline<W, H, Filter::World::Mobius> mapped(live);
+  std::vector<Pixel> out;
+  hs_test::StubEffect fx(W, H);
+  for (int frame = 0; frame < 2; ++frame) {
+    live = frame ? end : start;
+    {
+      Canvas canvas(fx);
+      draw(mapped, canvas);
+    }
+    fx.advance_display();
+  }
+  capture_frame<W, H>(fx, out);
+  return out;
+}
+
+/**
+ * @brief Ring, star, mesh, ring-group, ring-stack, four-stroke and volume
+ *        scans through a unitary World::Mobius moving between two frames match
+ *        the shapes turned by the rotations it equals at each column's sweep
+ *        time.
+ */
+inline void test_scan_walkers_pull_back_through_unitary_mobius() {
+  constexpr int W = 96, H = 48;
+  const ScopedPoleLod lod(0.0f);
+  const BasisMotion motion = tilted_motion();
+  const math::Vector probe = math::Vector(0.2f, -0.6f, 0.77f).normalized();
+  HS_EXPECT_LT((math::mobius_transform(probe, mobius_rotation(motion.current)) -
+                math::rotate(probe, motion.current))
+                   .length(),
+               1e-5f);
+  check_walkers_follow_motion<W, H>(motion, [&](auto draw) {
+    return render_mobius_frames<W, H>(mobius_rotation(motion.previous),
+                                      mobius_rotation(motion.current), draw);
+  });
+}
+
+/**
+ * @brief Every ScanRef shape helper draws through a unitary World::Mobius as
+ *        it draws through World::Orient by the rotation the map equals.
+ */
+inline void test_scan_shape_helpers_pull_back_through_unitary_mobius() {
+  constexpr int W = 96, H = 48;
+  const ScopedPoleLod lod(0.0f);
+  const ScopedTemporalSampling frame_time(false);
+  const math::Quaternion turn =
+      math::make_rotation(math::Vector(0.4f, 0.8f, -0.2f).normalized(), 0.8f);
+  math::Orientation<> fixed(turn);
+  Pipeline<W, H, Filter::World::Orient> oriented(fixed);
+  math::MobiusParams spin = mobius_rotation(turn);
+  Pipeline<W, H, Filter::World::Mobius> spun(spin);
+  const auto check = [&](const char *label, auto draw, int lit) {
+    HS_EXPECT_GT(
+        expect_factored_tolerance<W>(label, render_through<W, H>(spun, draw),
+                                     render_through<W, H>(oriented, draw)),
+        lit);
+  };
+  const math::Basis basis = math::make_basis(math::Quaternion(), PULLED_NORMAL);
+  const math::Vector a = math::Vector(0.2f, 0.3f, 0.93f).normalized();
+  const math::Vector b = math::Vector(0.7f, -0.2f, 0.68f).normalized();
+  const auto shift = [](float t) { return 0.05f * sinf(6.0f * t); };
+  check(
+      "distorted ring",
+      [&](auto &pipeline, Canvas &canvas) {
+        Scan::DistortedRing::draw_flat<W, H>(pipeline, canvas, basis, 0.4f,
+                                             0.04f, basis_flat_shader);
+        Scan::DistortedRing::draw<W, H, false>(pipeline, canvas, basis, 0.7f,
+                                               0.03f, shift, 0.05f,
+                                               basis_flat_shader);
+      },
+      40);
+  check(
+      "polygons",
+      [&](auto &pipeline, Canvas &canvas) {
+        Scan::PlanarPolygon::draw<W, H>(pipeline, canvas, basis, 0.25f, 6,
+                                        basis_flat_shader);
+        Scan::SphericalPolygon::draw<W, H>(
+            pipeline, canvas, math::make_basis(math::Quaternion(), a), 0.2f, 5,
+            basis_flat_shader);
+        Scan::Flower::draw<W, H>(pipeline, canvas,
+                                 math::make_basis(math::Quaternion(), b), 0.2f,
+                                 7, basis_flat_shader);
+      },
+      40);
+  check(
+      "line, circle and point",
+      [&](auto &pipeline, Canvas &canvas) {
+        Scan::Line::draw<W, H>(pipeline, canvas, a, b, 0.04f,
+                               basis_flat_shader);
+        Scan::Circle::draw<W, H>(pipeline, canvas, -PULLED_NORMAL, 0.15f,
+                                 basis_flat_shader);
+        Scan::Point::draw<W, H>(pipeline, canvas, -a, 0.08f, basis_flat_shader);
+      },
+      40);
+}
+
+/**
+ * @brief A shape seen through a map: evaluated at each screen direction's
+ *        preimage, its distances scaled to screen arcs by the map's stretch
+ *        there, measured by a central difference of the preimage.
+ * @tparam Shape Shape evaluated in the map's input space.
+ * @tparam Pull Callable sending a screen direction to its preimage.
+ * @tparam SCALED Whether distances are scaled to screen arcs.
+ */
+template <typename Shape, typename Pull, bool SCALED = true> struct Preimage {
+  static constexpr bool is_solid = Shape::is_solid; ///< Solidity of Shape.
+  const Shape &shape;                               ///< Shape before the map.
+  Pull pull;                                        ///< The map's inverse.
+
+  /** @brief Every row.
+   * @tparam H Canvas height.
+   * @return Rows 0 to H - 1. */
+  template <int H> SDF::Bounds get_vertical_bounds() const {
+    return {0, H - 1};
+  }
+
+  /** @brief Requests whole rows.
+   * @return false. */
+  template <int W, int H, typename OutFn>
+  bool get_horizontal_intervals(int, OutFn &&) const {
+    return false;
+  }
+
+  /** @brief The shape's distance at a screen direction's preimage, in screen
+   *         arcs.
+   * @tparam ComputeUVs Whether to compute shader registers.
+   * @param q Unit screen direction.
+   * @param res Receives the scaled distance. */
+  template <bool ComputeUVs>
+  void distance(const math::Vector &q, SDF::DistanceResult &res) const {
+    shape.template distance<ComputeUVs>(pull(q), res);
+    if constexpr (!SCALED)
+      return;
+    const math::Vector t =
+        math::cross(q, math::least_parallel_axis(q)).normalized();
+    // Inverse of the preimage's arc ratio over a chord of half-width `step`.
+    const auto ratio = [&](float step) {
+      const math::Vector ahead = pull((q + t * step).normalized());
+      const math::Vector behind = pull((q - t * step).normalized());
+      const double chord = (ahead - behind).length();
+      return 2.0 * atan(double(step)) / (2.0 * asin(0.5 * chord));
+    };
+    // Richardson extrapolation cancels the central difference's leading error.
+    const float stretch =
+        static_cast<float>((4.0 * ratio(5e-3f) - ratio(1e-2f)) / 3.0);
+    if (res.dist < SDF::FAR_SENTINEL)
+      res.dist *= stretch;
+    res.size *= stretch;
+  }
+};
+
+/** @brief Builds a Preimage, deducing the map's type.
+ * @tparam SCALED Whether distances are scaled to screen arcs.
+ * @param shape Shape before the map; must outlive the result.
+ * @param pull The map's inverse.
+ * @return The preimage. */
+template <bool SCALED = true, typename Shape, typename Pull>
+inline Preimage<Shape, Pull, SCALED> preimage(const Shape &shape, Pull pull) {
+  return {shape, pull};
+}
+
+/** @brief The inverse of a Mobius map, as a preimage callable evaluated in
+ *         double precision.
+ * @param map Nondegenerate coefficients.
+ * @return Callable sending a point to the point @p map sends there. */
+inline auto mobius_pull(const math::MobiusParams &map) {
+  using C = std::complex<double>;
+  const C a(map.a.re, map.a.im), b(map.b.re, map.b.im), c(map.c.re, map.c.im),
+      d(map.d.re, map.d.im);
+  return [a, b, c, d](const math::Vector &q) {
+    // (n : m) = inverse * (p : s), p = x + iz over s = |q| - y, which keeps
+    // its relative precision near the projection pole.
+    const double x = q.x, y = q.y, z = q.z;
+    const double r = sqrt(x * x + y * y + z * z);
+    const bool pole = x == 0.0 && z == 0.0 && y > 0.0;
+    const C p = pole ? C(1.0) : C(x, z);
+    const double s = pole ? 0.0 : y > 0.0 ? (x * x + z * z) / (r + y) : r - y;
+    const C n = d * p - b * s, m = a * s - c * p;
+    const double n2 = std::norm(n), m2 = std::norm(m), den = n2 + m2;
+    const C cross = n * std::conj(m);
+    return math::Vector(static_cast<float>(2.0 * cross.real() / den),
+                        static_cast<float>((n2 - m2) / den),
+                        static_cast<float>(2.0 * cross.imag() / den));
+  };
+}
+
+/**
+ * @brief Ring, star, mesh, ring-group, ring-stack and four-stroke scans
+ *        through a stretching World::Mobius moving between two frames match
+ *        the shapes evaluated at each pixel's preimage under the map at its
+ *        column's sweep time.
+ */
+inline void test_scan_walkers_pull_back_through_stretching_mobius() {
+  constexpr int W = 96, H = 48;
+  const ScopedPoleLod lod(0.0f);
+  const math::MobiusParams start(1.0f, 0.0f, 0.1f, 0.0f, 0.0f, 0.1f, 1.0f,
+                                 0.0f);
+  const math::MobiusParams end(1.2f, 0.3f, 0.2f, -0.2f, 0.1f, 0.25f, 0.9f,
+                               0.1f);
+  const math::MobiusArc arc(start, end);
+  const auto check = [&](const char *label, auto actual, auto reference,
+                         int lit) {
+    HS_EXPECT_GT(expect_factored_tolerance<W>(
+                     label, render_mobius_frames<W, H>(start, end, actual),
+                     render_state_oracle<W, H>([&](Pipeline<W, H> &pipeline,
+                                                   Canvas &canvas, float u) {
+                       reference(pipeline, canvas, mobius_pull(arc.sample(u)));
+                     })),
+                 lit);
+  };
+
+  const math::Basis ring_basis =
+      math::make_basis(math::Quaternion(), math::Vector(0, 0, 1));
+  check(
+      "ring",
+      [&](auto &pipeline, Canvas &canvas) {
+        Scan::Ring::draw<W, H, false>(pipeline, canvas, ring_basis, 0.6f, 0.04f,
+                                      basis_flat_shader);
+      },
+      [&](auto &pipeline, Canvas &canvas, auto pull) {
+        const SDF::Ring ring(ring_basis, 0.6f, 0.04f);
+        Scan::rasterize<W, H, false>(pipeline, canvas, preimage(ring, pull),
+                                     basis_flat_shader);
+      },
+      40);
+
+  const math::Basis star_basis =
+      math::make_basis(math::Quaternion(), math::Vector(1, 0, 0));
+  const auto star_frame = math::get_antipode(star_basis, 0.2f);
+  const SDF::Star star(star_frame.first, star_frame.second, 5, 0.0f, false);
+  check(
+      "star",
+      [&](auto &pipeline, Canvas &canvas) {
+        Scan::Star::draw<W, H>(pipeline, canvas, star_basis, 0.2f, 5,
+                               basis_flat_shader);
+      },
+      [&](auto &pipeline, Canvas &canvas, auto pull) {
+        Scan::rasterize<W, H>(pipeline, canvas, preimage(star, pull),
+                              basis_flat_shader);
+      },
+      10);
+
+  ScratchScope scope(scratch_arena_a);
+  MeshState mesh;
+  build_basis_octahedron(mesh, scratch_arena_a);
+  check(
+      "mesh",
+      [&](auto &pipeline, Canvas &canvas) {
+        Scan::Mesh::draw<W, H>(pipeline, canvas, mesh, basis_face_shader,
+                               scratch_arena_b);
+      },
+      [&](auto &pipeline, Canvas &canvas, auto pull) {
+        ScratchScope faces(scratch_arena_b);
+        SDF::FaceStorage &storage = *Scan::new_face_storage(scratch_arena_b);
+        const uint8_t *counts = mesh.get_face_counts_data();
+        const uint16_t *indices = mesh.get_faces_data();
+        const uint16_t *offsets = mesh.get_face_offsets_data();
+        for (size_t i = 0; i < mesh.get_face_counts_size(); ++i) {
+          const SDF::Face face({mesh.vertices.data(), mesh.vertices.size()},
+                               {indices + offsets[i], counts[i]}, storage,
+                               math::LatitudeGeometry(H), H, nullptr, nullptr,
+                               2.0f * math::PI_F / W);
+          const auto shader = [i](const math::Vector &p, Fragment &f) {
+            f.v2 = static_cast<float>(i);
+            basis_face_shader(p, f);
+          };
+          Scan::rasterize<W, H>(pipeline, canvas, preimage(face, pull), shader);
+        }
+      },
+      1000);
+
+  constexpr int N = 3;
+  SDF::Ring group[N];
+  for (int s = 0; s < N; ++s)
+    group[s] = SDF::Ring(
+        math::make_basis(math::make_rotation(math::X_AXIS, 0.15f * s),
+                         math::Vector(0.77f, 0.0f, -0.6f).normalized()),
+        0.35f, 0.05f);
+  check(
+      "ring group",
+      [&](auto &pipeline, Canvas &canvas) {
+        Scan::RingGroup::draw<W, H>(pipeline, canvas, group, N,
+                                    basis_group_shader);
+      },
+      [&](auto &pipeline, Canvas &canvas, auto pull) {
+        for (int s = 0; s < N; ++s) {
+          const auto slot = [s](const math::Vector &p, Fragment &f) {
+            basis_group_shader(s, p, f);
+          };
+          Scan::rasterize<W, H>(pipeline, canvas, preimage(group[s], pull),
+                                slot);
+        }
+      },
+      40);
+
+  constexpr int RINGS = 3, LUT_N = 32;
+  static float knots[RINGS][LUT_N + 1];
+  build_ring_knots<RINGS, LUT_N>(knots);
+  const math::Basis stack_basis =
+      math::make_basis(math::Quaternion(), math::Vector(0, 0, 1));
+  DistortedRingArray<RINGS> rings;
+  int8_t slots[RINGS];
+  fill_basis_stack<RINGS, LUT_N>(rings, slots, stack_basis, knots, 0.2f, 0.1f);
+  check(
+      "ring stack",
+      [&](auto &pipeline, Canvas &canvas) {
+        static Scan::DistortedRingStack::CandidateTable<W, H> table;
+        Scan::DistortedRingStack::draw<W, H>(pipeline, canvas, RINGS,
+                                             rings.data(), slots, RINGS, table,
+                                             basis_stack_shader);
+      },
+      [&](auto &pipeline, Canvas &canvas, auto pull) {
+        for (int s = 0; s < RINGS; ++s) {
+          const auto slot = [s](const math::Vector &p, Fragment &f) {
+            basis_stack_shader(s, p, f);
+          };
+          Scan::rasterize<W, H>(pipeline, canvas,
+                                preimage(rings.data()[s], pull), slot);
+        }
+      },
+      100);
+
+  {
+    // A footprint's contour lies where its taps' field changes sign, which
+    // stretch does not move; thresholded taps may flip on rounding-level
+    // field differences.
+    HS_CONTEXT("four stroke");
+    const auto base = [](const math::Vector &, Fragment &f) {
+      f.color = Color4(Pixel(50000, 20000, 9000), 1.0f);
+    };
+    const Scan::FourStrokeMaterial material{{.heading = 37.f}, base};
+    const math::Basis basis =
+        math::make_basis(math::Quaternion(), math::Vector(1, 0, 0));
+    const std::vector<Pixel> actual = render_mobius_frames<W, H>(
+        start, end, [&](auto &pipeline, Canvas &canvas) {
+          Scan::Star::draw<W, H>(pipeline, canvas, basis, 0.3f, 5, material);
+        });
+    const auto res = math::get_antipode(basis, 0.3f);
+    const SDF::Star star(res.first, res.second, 5, 0.0f, false);
+    const std::vector<Pixel> expected = render_state_oracle<W, H>(
+        [&](Pipeline<W, H> &pipeline, Canvas &canvas, float u) {
+          Scan::rasterize<W, H>(
+              pipeline, canvas,
+              preimage<false>(star, mobius_pull(arc.sample(u))), material);
+        });
+    int worst = 0, flipped = 0, lit = 0;
+    for (size_t i = 0; i < expected.size(); ++i) {
+      const int error = std::abs(int(actual[i].r) - expected[i].r);
+      worst = std::max(worst, error);
+      flipped += error > 16;
+      lit += !is_black(expected[i]);
+    }
+    HS_EXPECT_GT(lit, 20);
+    HS_EXPECT_LE(worst, 50000 / FourStroke::TAPS + 16);
+    HS_EXPECT_LT(flipped, lit / 10);
+  }
+}
+
+/**
+ * @brief A volume through a stretching World::Mobius moving between two frames
+ *        covers each pixel whose preimage under the map at its column's sweep
+ *        time lies inside the unmapped volume, and leaves dark each pixel
+ *        whose preimage lies clear of it.
+ */
+inline void test_volume_pulls_back_through_stretching_mobius() {
+  constexpr int W = 96, H = 48;
+  const ScopedPoleLod lod(0.0f);
+  const math::MobiusParams start(1.0f, 0.0f, 0.1f, 0.0f, 0.0f, 0.1f, 1.0f,
+                                 0.0f);
+  const math::MobiusParams end(1.15f, 0.2f, 0.15f, -0.1f, 0.05f, 0.15f, 0.95f,
+                               0.05f);
+  const math::MobiusArc arc(start, end);
+  const SDF::Torus torus{0.35f, 0.16f};
+  const math::Vector anchor = math::Vector(0.3f, 0.4f, 0.85f).normalized();
+  const math::Quaternion spin =
+      math::make_rotation(math::Vector(1.0f, 0.2f, 0.1f).normalized(), 0.6f);
+  const auto shade = [](const math::Vector &, Fragment &f) {
+    f.color = Color4(Pixel(41000, 23000, 7000), 1.0f);
+  };
+  auto columns = std::make_unique<Scan::VolumeColumns<W>>();
+  for (int c = 0; c < W / 2; ++c)
+    columns->set(c, anchor, spin);
+  const auto draw = [&](auto &pipeline, Canvas &canvas) {
+    Scan::TransformedVolume volume(torus, anchor, spin);
+    Scan::Volume::draw<W, H>(pipeline, canvas, anchor, 0.55f, volume, shade, 32,
+                             0.02f, *columns);
+  };
+  const std::vector<Pixel> actual =
+      render_mobius_frames<W, H>(start, end, draw);
+  const std::vector<Pixel> unmapped =
+      render_stub_frame<W, H>([&](Pipeline<W, H> &pipeline, Canvas &canvas) {
+        draw(pipeline, canvas);
+      });
+  const auto at = [&](const std::vector<Pixel> &frame, int x, int y) {
+    return frame[size_t(hs::clamp(y, 0, H - 1)) * W + math::wrap(x, W)];
+  };
+  int inside = 0, outside = 0, inside_dark = 0, outside_lit = 0;
+  for (int y = 0; y < H; ++y)
+    for (int x = 0; x < W; ++x) {
+      const float u = float(x % (W / 2)) / float(W / 2);
+      const math::Vector p =
+          mobius_pull(arc.sample(u))(math::pixel_to_vector<W, H>(x, y));
+      const math::PixelCoords source = math::vector_to_pixel<W, H>(p);
+      const int sx = static_cast<int>(lroundf(source.x));
+      const int sy = static_cast<int>(lroundf(source.y));
+      bool full = true, dark = true;
+      for (int dy = -2; dy <= 2; ++dy)
+        for (int dx = -2; dx <= 2; ++dx) {
+          const Pixel &n = at(unmapped, sx + dx, sy + dy);
+          if (std::abs(dx) <= 1 && std::abs(dy) <= 1)
+            full &= n.r >= 40000;
+          dark &= is_black(n);
+        }
+      const Pixel &mapped = at(actual, x, y);
+      if (full) {
+        ++inside;
+        inside_dark += mapped.r < 40000;
+      } else if (dark) {
+        ++outside;
+        outside_lit += !is_black(mapped);
+      }
+    }
+  HS_EXPECT_GT(inside, 20);
+  HS_EXPECT_GT(outside, 1000);
+  HS_EXPECT_EQ(inside_dark, 0);
+  HS_EXPECT_EQ(outside_lit, 0);
+}
+
+/**
+ * @brief Scans through World::Orient or World::Replicate before a stretching
+ *        World::Mobius pull each pixel back through the Mobius inverse, then
+ *        each copy's rotation.
+ */
+inline void test_scan_walkers_compose_mobius_with_rigid_stages() {
+  constexpr int W = 96, H = 48;
+  const ScopedPoleLod lod(0.0f);
+  const ScopedTemporalSampling frame_time(false);
+  math::MobiusParams stretch(1.3f, 0.2f, 0.25f, -0.1f, 0.15f, 0.3f, 0.9f, 0.0f);
+  const auto mobius = mobius_pull(stretch);
+  constexpr int N = 2;
+  SDF::Ring group[N];
+  for (int s = 0; s < N; ++s)
+    group[s] = SDF::Ring(
+        math::make_basis(math::make_rotation(math::X_AXIS, 0.2f * s),
+                         math::Vector(0.77f, 0.3f, -0.6f).normalized()),
+        0.3f, 0.05f);
+  const math::Basis star_basis = math::make_basis(
+      math::Quaternion(), math::Vector(-0.3f, 0.5f, 0.8f).normalized());
+  const auto res = math::get_antipode(star_basis, 0.2f);
+  const SDF::Star star(res.first, res.second, 5, 0.0f, false);
+  const auto draw = [&](auto &pipeline, Canvas &canvas) {
+    Scan::RingGroup::draw<W, H>(pipeline, canvas, group, N, basis_group_shader);
+    Scan::Star::draw<W, H>(pipeline, canvas, star_basis, 0.2f, 5,
+                           basis_flat_shader);
+  };
+  const auto group_reference = [&](Pipeline<W, H> &pipeline, Canvas &canvas,
+                                   auto pull) {
+    for (int s = 0; s < N; ++s) {
+      const auto slot = [s](const math::Vector &p, Fragment &f) {
+        basis_group_shader(s, p, f);
+      };
+      Scan::rasterize<W, H>(pipeline, canvas, preimage(group[s], pull), slot);
+    }
+  };
+  const auto star_reference = [&](Pipeline<W, H> &pipeline, Canvas &canvas,
+                                  auto pull) {
+    Scan::rasterize<W, H>(pipeline, canvas, preimage(star, pull),
+                          basis_flat_shader);
+  };
+
+  const math::Quaternion turn =
+      math::make_rotation(math::Vector(0.2f, 1.0f, 0.1f).normalized(), 0.7f);
+  math::Orientation<> fixed(turn);
+  Pipeline<W, H, Filter::World::Orient, Filter::World::Mobius> chained(fixed,
+                                                                       stretch);
+  HS_EXPECT_GT(expect_factored_tolerance<W>(
+                   "orient then mobius", render_through<W, H>(chained, draw),
+                   render_stub_frame<W, H>(
+                       [&](Pipeline<W, H> &pipeline, Canvas &canvas) {
+                         const auto pull = [&](const math::Vector &q) {
+                           return math::rotate(mobius(q), turn.conjugate());
+                         };
+                         group_reference(pipeline, canvas, pull);
+                         star_reference(pipeline, canvas, pull);
+                       })),
+               100);
+
+  constexpr int COPIES = 3;
+  Pipeline<W, H, Filter::World::Replicate<W>, Filter::World::Mobius> replicated(
+      COPIES, stretch);
+  HS_EXPECT_GT(expect_factored_tolerance<W>(
+                   "replicate then mobius",
+                   render_through<W, H>(replicated, draw),
+                   render_stub_frame<W, H>(
+                       [&](Pipeline<W, H> &pipeline, Canvas &canvas) {
+                         const auto pull = [&](int k) {
+                           const math::Quaternion copy = math::make_rotation(
+                               math::Y_AXIS, 2.0f * math::PI_F * k / COPIES);
+                           return [&mobius, copy](const math::Vector &q) {
+                             return math::rotate(mobius(q), copy.conjugate());
+                           };
+                         };
+                         for (int k = 0; k < COPIES; ++k)
+                           group_reference(pipeline, canvas, pull(k));
+                         for (int k = 0; k < COPIES; ++k)
+                           star_reference(pipeline, canvas, pull(k));
+                       })),
+               200);
 }
 
 /**

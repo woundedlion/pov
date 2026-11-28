@@ -219,7 +219,8 @@ struct DistortedRingStack {
   static void draw(PipelineT &pipeline, Canvas &canvas, int n_rings,
                    ShapeRange shapes, const int8_t *slot_by_ring, int n_slots,
                    CandidateTable<W, H> &table, RingShaderT &&shader) {
-    if constexpr (pulls_back_world<PipelineT>) {
+    if constexpr (pulls_back_world<PipelineT> &&
+                  !pulls_back_per_pixel<PipelineT>) {
       for_each_pulled_copy<W, H>(pipeline, canvas, [&](ScanRef &ref, auto &) {
         draw<W, H>(ref, canvas, n_rings, shapes, slot_by_ring, n_slots, table,
                    shader);
@@ -234,14 +235,19 @@ struct DistortedRingStack {
       HS_CHECK(n_rings <= Table::MAX_RINGS,
                "ring stack exceeds the candidate table's ring index range");
       check_stack_preconditions(n_rings, shapes, slot_by_ring, n_slots);
-      const Scan::ColumnBasis *time = column_basis(pipeline, canvas);
-      if (time && time->azimuth) {
-        draw_column_time<W, H>(pipeline, canvas, n_rings, shapes, slot_by_ring,
-                               n_slots, table, shader, *time);
-        return;
+      if constexpr (pulls_back_per_pixel<PipelineT>) {
+        draw_mapped<W, H>(pipeline, canvas, n_rings, shapes, slot_by_ring,
+                          table, shader);
+      } else {
+        const Scan::ColumnBasis *time = column_basis(pipeline, canvas);
+        if (time && time->azimuth) {
+          draw_column_time<W, H>(pipeline, canvas, n_rings, shapes,
+                                 slot_by_ring, n_slots, table, shader, *time);
+          return;
+        }
+        draw_fixed<W, H>(pipeline, canvas, n_rings, shapes, slot_by_ring,
+                         n_slots, table, shader);
       }
-      draw_fixed<W, H>(pipeline, canvas, n_rings, shapes, slot_by_ring, n_slots,
-                       table, shader);
     }
   }
 
@@ -300,6 +306,57 @@ struct DistortedRingStack {
   }
 
   /**
+   * @brief DistortedRingStack::draw through a pipeline whose world stages
+   *        include one with a per-pixel inverse: every pixel of the clip and
+   *        render-x window is pulled back once and evaluated against its
+   *        candidate rings.
+   * @tparam W Canvas width in pixels.
+   * @tparam H Canvas height in pixels.
+   * @tparam PipelineT Typed pipeline satisfying Scan::pulls_back_per_pixel.
+   * @tparam RingShaderT Per-ring shader.
+   * @tparam ShapeRange Indexable ring shapes.
+   * @param pipeline Pipeline whose leading world stages move the rings.
+   * @param canvas Destination canvas.
+   * @param n_rings Stack size.
+   * @param shapes Ring shapes indexed by slot.
+   * @param slot_by_ring Ring index to slot map.
+   * @param table Candidate map storage.
+   * @param shader Per-ring fragment shader; receives the pulled-back
+   *        direction, with distances scaled by the stages' stretch.
+   * @details The canvas's column-time rotation applies, its birth fraction
+   * and drift do not.
+   */
+  template <int W, int H, typename PipelineT, typename RingShaderT,
+            typename ShapeRange>
+  HS_FLASH_MEMBER static void
+  draw_mapped(PipelineT &pipeline, Canvas &canvas, int n_rings,
+              ShapeRange &shapes, const int8_t *slot_by_ring,
+              CandidateTable<W, H> &table, RingShaderT &shader) {
+    prepare_table<W, H>(n_rings, shapes, slot_by_ring, table);
+    ColumnBasis rotation;
+    const ColumnBasis *time = canvas.column_basis();
+    if (time) {
+      rotation = *time;
+      rotation.birth = 0.0f;
+      rotation.drift = math::Vector(0.0f, 0.0f, 0.0f);
+    }
+    const WindowPieces pieces =
+        window_pieces<W>(canvas.clip().x_clip(), canvas.time_window());
+    for_each_mapped_copy<W, H>(
+        pipeline, canvas, time ? &rotation : nullptr,
+        [&](auto &pixels, auto &tail) {
+          auto emit = pixels.sink(tail);
+          scan_mapped<W, H>(
+              pixels, canvas, pieces, [&](int x, int y, const math::Vector &p) {
+                shade_pixel<W, H, true>(emit, canvas, x, y, p, pixels.stretch(),
+                                        shapes[0].normal, shapes[0].u,
+                                        shapes[0].w, shapes, slot_by_ring,
+                                        table, shader);
+              });
+        });
+  }
+
+  /**
    * @brief Fused stack scan shared by the fixed and rotated-basis draws.
    * @tparam W Canvas width in pixels.
    * @tparam H Canvas height in pixels.
@@ -324,7 +381,6 @@ struct DistortedRingStack {
             const int8_t *slot_by_ring, int n_slots,
             CandidateTable<W, H> &table, RingShaderT &shader,
             const Scan::ColumnBasis *time) {
-    using Table = CandidateTable<W, H>;
     if (!math::TrigLUT<W, H>::initialized)
       math::TrigLUT<W, H>::init();
     const float *cos_theta = math::TrigLUT<W, H>::cos_theta_data();
@@ -352,18 +408,7 @@ struct DistortedRingStack {
     if (y_lo > y_hi)
       return;
 
-    {
-      HS_PROFILE(ring_stack_table);
-      bool ready = false;
-      if constexpr (requires { shapes.table_ready(); })
-        ready = shapes.table_ready();
-      if (!ready) {
-        build_candidate_table<W, H>(n_rings, shapes, slot_by_ring, table);
-        if constexpr (requires { shapes.table_built(); })
-          shapes.table_built();
-      }
-    }
-    constexpr float BIN_SCALE = Table::BINS / math::PI_F;
+    prepare_table<W, H>(n_rings, shapes, slot_by_ring, table);
 
     // Aliased exact-pole rows are skipped unless the axis is near a canvas pole
     // (r_val below the projection floor).
@@ -385,47 +430,113 @@ struct DistortedRingStack {
           p = rotated_direction<W>(azimuth, up, x, sp, cp);
         else
           p = math::Vector(sp * cos_theta[x], cp, sp * sin_theta[x]);
-        const float d = math::dot(p, axis_v);
-        const float polar = math::fast_acos(hs::clamp(d, -1.0f, 1.0f));
-        const float point_azimuth = SDF::basis_azimuth(p, axis_u, axis_w, 0.0f);
-        // Point azimuth is in [0, 2 PI], so wrap_t folds 1 onto 0.
-        float t_norm = point_azimuth / (2 * math::PI_F);
-        t_norm = t_norm >= 1.0f ? 0.0f : t_norm;
-        int bin = static_cast<int>(polar * BIN_SCALE);
-        if (bin > Table::BINS - 1)
-          bin = Table::BINS - 1;
-        int chunk = static_cast<int>(t_norm * Table::CHUNKS);
-        if (chunk > Table::CHUNKS - 1)
-          chunk = Table::CHUNKS - 1;
-        const typename Table::Range cell =
-            table.cells[bin * Table::CHUNKS + chunk];
-        if (cell.lo > cell.hi)
-          return;
-        const float sin_polar =
-            sqrtf(fmaxf(1.0f - d * d, SDF::DistortedRing::POLE_SIN2_FLOOR));
-        for (int i = cell.lo; i <= cell.hi; ++i) {
-          const int s = slot_by_ring[i];
-          if (s < 0)
-            continue;
-          SDF::DistanceResult res;
-          shapes[s].distance_from_frame(d, polar, sin_polar, t_norm, res);
-          const float dd = res.dist;
-          if (dd >= 0.0f)
-            continue;
-          const float aa = res.size;
-          const float alpha = aa > 0.0f ? math::quintic_kernel(-dd / aa) : 0.0f;
-          if (alpha <= MIN_ALPHA)
-            continue;
-          Fragment frag;
-          load_fragment(frag, res, p, alpha);
-          shader(s, p, frag);
-          if (frag.color.alpha <= MIN_ALPHA)
-            continue;
-          // The walk visits only clip-admitted columns of render rows.
-          const float a = frag.color.alpha * alpha;
-          plot_admitted(pipeline, canvas, x, y, frag.color.color, frag.age, a);
-        }
+        shade_pixel<W, H, false>(pipeline, canvas, x, y, p, 1.0f, axis_v,
+                                 axis_u, axis_w, shapes, slot_by_ring, table,
+                                 shader);
       });
+    }
+  }
+
+  /**
+   * @brief Rebuilds the candidate table unless the range reports it ready.
+   * @tparam W Canvas width in pixels.
+   * @tparam H Canvas height in pixels.
+   * @tparam ShapeRange Indexable ring shapes.
+   * @param n_rings Stack size.
+   * @param shapes Ring shapes indexed by slot.
+   * @param slot_by_ring Ring index to slot map.
+   * @param table Candidate map storage.
+   */
+  template <int W, int H, typename ShapeRange>
+  __attribute__((always_inline)) static void
+  prepare_table(int n_rings, ShapeRange &shapes, const int8_t *slot_by_ring,
+                CandidateTable<W, H> &table) {
+    HS_PROFILE(ring_stack_table);
+    bool ready = false;
+    if constexpr (requires { shapes.table_ready(); })
+      ready = shapes.table_ready();
+    if (!ready) {
+      build_candidate_table<W, H>(n_rings, shapes, slot_by_ring, table);
+      if constexpr (requires { shapes.table_built(); })
+        shapes.table_built();
+    }
+  }
+
+  /**
+   * @brief Evaluates and plots every candidate ring at one pixel.
+   * @tparam W Canvas width in pixels.
+   * @tparam H Canvas height in pixels.
+   * @tparam STRETCHED Whether distances are scaled by @p stretch.
+   * @tparam PipelineT Plotting pipeline type.
+   * @tparam RingShaderT Per-ring shader.
+   * @tparam ShapeRange Indexable ring shapes.
+   * @param pipeline Plotting pipeline receiving the final colors.
+   * @param canvas Destination canvas.
+   * @param x Column.
+   * @param y Row.
+   * @param p Unit direction the rings are evaluated along.
+   * @param stretch Screen arc per ring-space arc at @p p; read with STRETCHED.
+   * @param axis_v Stack axis.
+   * @param axis_u Stack azimuth origin.
+   * @param axis_w Stack azimuth quarter turn.
+   * @param shapes Ring shapes indexed by slot.
+   * @param slot_by_ring Ring index to slot map.
+   * @param table Candidate map.
+   * @param shader Per-ring fragment shader.
+   */
+  template <int W, int H, bool STRETCHED, typename PipelineT,
+            typename RingShaderT, typename ShapeRange>
+  __attribute__((always_inline)) static void
+  shade_pixel(PipelineT &pipeline, Canvas &canvas, int x, int y,
+              const math::Vector &p, [[maybe_unused]] float stretch,
+              const math::Vector &axis_v, const math::Vector &axis_u,
+              const math::Vector &axis_w, ShapeRange &shapes,
+              const int8_t *slot_by_ring, CandidateTable<W, H> &table,
+              RingShaderT &shader) {
+    using Table = CandidateTable<W, H>;
+    constexpr float BIN_SCALE = Table::BINS / math::PI_F;
+    const float d = math::dot(p, axis_v);
+    const float polar = math::fast_acos(hs::clamp(d, -1.0f, 1.0f));
+    const float point_azimuth = SDF::basis_azimuth(p, axis_u, axis_w, 0.0f);
+    // Point azimuth is in [0, 2 PI], so wrap_t folds 1 onto 0.
+    float t_norm = point_azimuth / (2 * math::PI_F);
+    t_norm = t_norm >= 1.0f ? 0.0f : t_norm;
+    int bin = static_cast<int>(polar * BIN_SCALE);
+    if (bin > Table::BINS - 1)
+      bin = Table::BINS - 1;
+    int chunk = static_cast<int>(t_norm * Table::CHUNKS);
+    if (chunk > Table::CHUNKS - 1)
+      chunk = Table::CHUNKS - 1;
+    const typename Table::Range cell = table.cells[bin * Table::CHUNKS + chunk];
+    if (cell.lo > cell.hi)
+      return;
+    const float sin_polar =
+        sqrtf(fmaxf(1.0f - d * d, SDF::DistortedRing::POLE_SIN2_FLOOR));
+    for (int i = cell.lo; i <= cell.hi; ++i) {
+      const int s = slot_by_ring[i];
+      if (s < 0)
+        continue;
+      SDF::DistanceResult res;
+      shapes[s].distance_from_frame(d, polar, sin_polar, t_norm, res);
+      if constexpr (STRETCHED) {
+        res.dist *= stretch;
+        res.size *= stretch;
+      }
+      const float dd = res.dist;
+      if (dd >= 0.0f)
+        continue;
+      const float aa = res.size;
+      const float alpha = aa > 0.0f ? math::quintic_kernel(-dd / aa) : 0.0f;
+      if (alpha <= MIN_ALPHA)
+        continue;
+      Fragment frag;
+      load_fragment(frag, res, p, alpha);
+      shader(s, p, frag);
+      if (frag.color.alpha <= MIN_ALPHA)
+        continue;
+      // The walk visits only clip-admitted columns of render rows.
+      const float a = frag.color.alpha * alpha;
+      plot_admitted(pipeline, canvas, x, y, frag.color.color, frag.age, a);
     }
   }
 };

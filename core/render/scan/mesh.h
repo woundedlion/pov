@@ -242,7 +242,10 @@ public:
            FragmentShaderT &fragment_shader, Arena &scratch_arena,
            const MeshOps::MeshClassBake *bake,
            FaceShaderSetupT &face_shader_setup) {
-    if constexpr (pulls_back_world<PipelineT>) {
+    if constexpr (pulls_back_per_pixel<PipelineT>) {
+      draw_mapped<W, H>(pipeline, canvas, mesh, fragment_shader, scratch_arena,
+                        face_shader_setup);
+    } else if constexpr (pulls_back_world<PipelineT>) {
       for_each_pulled_copy<W, H>(pipeline, canvas, [&](ScanRef &ref, auto &) {
         dispatch<W, H>(ref, canvas, mesh, fragment_shader, scratch_arena, bake,
                        face_shader_setup);
@@ -264,6 +267,164 @@ public:
         draw_impl<W, H>(pipeline, canvas, mesh, fragment_shader, scratch_arena,
                         bake, face_shader_setup);
     }
+  }
+
+  /**
+   * @brief Erases a mesh fragment shader into a scan's column shader.
+   * @tparam FragmentShaderT Fragment shader callable.
+   * @param shader The shader; must outlive the result.
+   * @return A time-aware column shader when @p shader reads its column's
+   *         sweep time, else a plain one.
+   */
+  template <typename FragmentShaderT>
+  static ColumnShader column_shader(FragmentShaderT &shader) {
+    if constexpr (std::is_same_v<FragmentShaderT, FragmentShaderRef>)
+      return ColumnShader(shader);
+    else if constexpr (Spacetime::reads_time<FragmentShaderT,
+                                             const math::Vector &, Fragment &>)
+      return ColumnShader(TimedShaderRef(shader));
+    else
+      return ColumnShader(FragmentShaderRef(shader));
+  }
+
+  /**
+   * @brief The columns of a column pair that a set of runs admits.
+   * @tparam W Canvas width in pixels.
+   * @param pieces Admitted column runs.
+   * @param c The pair's first column, in [0, W / 2).
+   * @return One single-column run per admitted column of the pair.
+   */
+  template <int W>
+  static WindowPieces column_pair_pieces(const WindowPieces &pieces, int c) {
+    WindowPieces pair;
+    for (int arm = 0; arm < 2; ++arm) {
+      const int x = c + arm * (W / 2);
+      for (int i = 0; i < pieces.count; ++i)
+        if (x >= pieces.lo[i] && x < pieces.hi[i]) {
+          pair.lo[pair.count] = x;
+          pair.hi[pair.count++] = x + 1;
+          break;
+        }
+    }
+    return pair;
+  }
+
+  /**
+   * @brief Rasterizes a mesh through a pipeline whose world stages include
+   *        one with a per-pixel inverse.
+   * @tparam W Canvas width in pixels.
+   * @tparam H Canvas height in pixels.
+   * @tparam PipelineT Typed pipeline satisfying Scan::pulls_back_per_pixel.
+   * @tparam FragmentShaderT Fragment shader callable.
+   * @tparam FaceShaderSetupT As draw_impl() takes it.
+   * @param pipeline Pipeline whose leading world stages move the mesh.
+   * @param canvas Destination canvas.
+   * @param mesh The mesh.
+   * @param fragment_shader Shader, as draw_impl() takes it; receives the
+   *        pulled-back direction.
+   * @param scratch_arena Arena for each face's scratch.
+   * @param face_shader_setup As draw_impl() takes it.
+   * @details Each face the canvas's mesh pass selects scans every pixel of the
+   * clip and render-x window along its pulled-back direction, its distance
+   * scaled by the stages' stretch there (rasterize_mapped()). A swept face
+   * stands at each column pair's sweep time and scans that pair alone. A
+   * congruence-class bake is not read; every face takes its exact distance.
+   */
+  template <int W, int H, typename PipelineT, typename FragmentShaderT,
+            typename FaceShaderSetupT>
+  HS_FLASH_MEMBER static void
+  draw_mapped(PipelineT &pipeline, Canvas &canvas, const MeshState &mesh,
+              FragmentShaderT &fragment_shader, Arena &scratch_arena,
+              FaceShaderSetupT &face_shader_setup) {
+    check_canvas_dims<W, H>(canvas);
+    check_pipeline_prepared(pipeline, canvas);
+    if constexpr (std::is_same_v<FragmentShaderT, FragmentShaderRef>)
+      check_fragment_shader(fragment_shader);
+    const Scan::ColumnBasis *time = canvas.column_basis();
+    if (time)
+      check_mesh_pass(time->mesh, mesh.num_faces(), mesh.vertices.size());
+    if (!math::TrigLUT<W, H>::initialized)
+      math::TrigLUT<W, H>::init();
+    const math::LatitudeGeometry latitude(H);
+    const Spacetime::TimeWindow &window = canvas.time_window();
+    const WindowPieces pieces =
+        window_pieces<W>(canvas.clip().x_clip(), window);
+    for_each_mapped_copy<W, H>(
+        pipeline, canvas, time, [&](auto &pixels, auto &tail) {
+          ScratchScope scope(scratch_arena);
+          SDF::FaceStorage &storage = *new_face_storage(scratch_arena);
+          const auto scan_face = [&](std::span<const math::Vector> vertices,
+                                     std::span<const uint16_t> indices,
+                                     size_t index,
+                                     const WindowPieces &columns) {
+            const SDF::Face face(vertices, indices, storage, latitude, H,
+                                 nullptr, nullptr, 2.0f * math::PI_F / W);
+            if (face.prepared().culled())
+              return;
+#if HS_ENABLE_TEST_HOOKS
+            face_audit_index = index;
+#endif
+            if constexpr (std::is_same_v<FaceShaderSetupT, std::nullptr_t>) {
+              auto wrapper = face_index_shader(index, fragment_shader);
+              rasterize_mapped<W, H, true>(pixels, tail, canvas, face,
+                                           FragmentShaderRef(wrapper), false,
+                                           columns);
+            } else {
+              face_shader_setup(index, face.prepared().inradius());
+              rasterize_mapped<W, H, true>(pixels, tail, canvas, face,
+                                           column_shader(fragment_shader),
+                                           false, columns);
+            }
+          };
+          if (time && time->mesh.face_sweep) {
+            const Scan::PoleFaceSweep &sweep = *time->mesh.face_sweep;
+            auto *vertices =
+                scratch_arena.allocate_n<math::Vector>(sweep.count);
+            auto *indices = scratch_arena.allocate_n<uint16_t>(sweep.count);
+            for (size_t k = 0; k < sweep.count; ++k)
+              indices[k] = static_cast<uint16_t>(k);
+            for (int c = 0; c < W / 2; ++c) {
+              const WindowPieces pair = column_pair_pieces<W>(pieces, c);
+              if (pair.count == 0)
+                continue;
+              const float t = Spacetime::SamplingSurface<W>::time(c);
+              for (size_t k = 0; k < sweep.count; ++k)
+                vertices[k] = sweep.paths[k].at(t).normalized();
+              scan_face({vertices, sweep.count}, {indices, sweep.count},
+                        sweep.face, pair);
+            }
+            return;
+          }
+          if (time && time->mesh.face_copy) {
+            const Scan::FaceArmCopy &copy = *time->mesh.face_copy;
+            scan_face({copy.vertices, copy.count}, {copy.indices, copy.count},
+                      copy.face, pieces);
+            return;
+          }
+          const uint8_t *fc = mesh.get_face_counts_data();
+          const size_t num_f = mesh.get_face_counts_size();
+          const uint16_t *fi = mesh.get_faces_data();
+          const uint16_t *fo = mesh.get_face_offsets_data();
+          const size_t fi_size = mesh.get_faces_size();
+          detail::check_face_offsets(mesh);
+          check_face_index_domain(fi, fi_size, mesh.vertices.size());
+          const uint8_t *selected_faces =
+              time ? time->mesh.selected_faces : nullptr;
+          const uint8_t drawn_face = window.active
+                                         ? Scan::detail::FacePass::WINDOWED
+                                         : Scan::detail::FacePass::SHARED;
+          for (size_t i = 0; i < num_f; ++i) {
+            if (time && !mesh_visible(time->mesh.visible_faces, i))
+              continue;
+            const size_t count = fc[i];
+            HS_CHECK(static_cast<size_t>(fo[i]) + count <= fi_size,
+                     "mesh face span exceeds face index array");
+            if (selected_faces && selected_faces[i] != drawn_face)
+              continue;
+            scan_face({mesh.vertices.data(), mesh.vertices.size()},
+                      {fi + fo[i], count}, i, pieces);
+          }
+        });
   }
 
   /**

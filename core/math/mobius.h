@@ -323,7 +323,8 @@ inline math::Vector mobius_transform(const math::Vector &v,
  * @details Over the homogeneous coordinate (p : s) that mobius_transform()
  * maps to (n : m), the factor is `|ad - bc| (|p|^2 + |s|^2) / (|n|^2 + |m|^2)`.
  */
-inline float mobius_stretch(const math::Vector &v, const MobiusParams &params) {
+HS_HOT_INLINE inline float mobius_stretch(const math::Vector &v,
+                                          const MobiusParams &params) {
   float px = v.x, pz = v.z;
   float s = 1.0f - v.y;
   if (px * px + pz * pz < MOBIUS_POLE_EPS && s < MOBIUS_POLE_EPS) {

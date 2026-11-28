@@ -939,9 +939,8 @@ template <int W, int H, typename P, typename DrawFn>
 HS_FLASH_MEMBER void for_each_pulled_copy(P &pipeline, Canvas &canvas,
                                           DrawFn &&draw) {
   static_assert(!pulls_back_per_pixel<P>,
-                "this scan reads a per-column rigid basis; a world stage with "
-                "a per-pixel inverse pulls back through Scan::rasterize and "
-                "Scan::rasterize_solid");
+                "a per-pixel inverse does not fold into a column basis; "
+                "draw through Scan::for_each_mapped_copy");
   using Chain = PullbackChain<W, H, P>;
   auto &tail = unmoved_tail(pipeline);
   const ColumnBasis *time = canvas.column_basis();
@@ -962,6 +961,134 @@ HS_FLASH_MEMBER void for_each_pulled_copy(P &pipeline, Canvas &canvas,
       ScanRef ref(tail);
       draw(ref, chain);
     }
+  }
+}
+
+/**
+ * @brief Pulls pixel directions back through one copy of a pipeline's world
+ *        stages, one of them with a per-pixel inverse, and through the
+ *        rotation and drift a column-time state gives each column.
+ * @tparam W,H Canvas dimensions.
+ * @tparam Chain Scan::PullbackChain type, its copy selected.
+ * @details A pixel of first-arm column `c` is carried back through the stages
+ * at the column's sweep time, then turned as Scan::PullbackChain::fold()
+ * turns a rigid chain's entries: by the rotation the state gives the column,
+ * and by its drift over the rest of the frame.
+ */
+template <int W, int H, typename Chain> class MappedPixels {
+public:
+  /**
+   * @brief Binds a chain and a column-time state.
+   * @param chain Inverses of the selected copy; must outlive this.
+   * @param state Column-time state whose birth applies, and whose rotation
+   *        and drift apply with its rotated basis; or null.
+   */
+  MappedPixels(Chain &chain, const ColumnBasis *state)
+      : chain(chain), time(state && state->azimuth ? state : nullptr),
+        birth(state && state->birth > 0.0f
+                  ? Spacetime::SamplingSurface<W>::first_column_at(state->birth)
+                  : 0),
+        drift(time ? state->drift : math::Vector(0.0f, 0.0f, 0.0f)),
+        drifting(math::dot(drift, drift) > 0.0f) {}
+
+  /**
+   * @brief Carries a screen direction back to the drawn shape's space.
+   * @param c First-arm column whose sweep time the stages stand at.
+   * @param q Unit screen direction.
+   * @return The direction at the first stage's input, turned by the column's
+   *         rotation and drift; stretch() and sink() read its stage inputs.
+   */
+  HS_HOT_INLINE math::Vector direction(int c, const math::Vector &q) {
+    chain.pull_back(q, c, in);
+    math::Vector p = in.at[0];
+    if (time)
+      p = turn_by_column<W, H>(*time, c, p);
+    if (drifting)
+      p = Spacetime::rotate_by(
+          p, drift * (1.0f - Spacetime::SamplingSurface<W>::time(c)));
+    return p;
+  }
+
+  /**
+   * @brief direction() for a pixel the draw lights.
+   * @param c First-arm column whose sweep time the stages stand at.
+   * @param q Unit screen direction.
+   * @param p Receives the pulled-back direction.
+   * @return False where the column precedes the state's birth, or a stage
+   *         selecting copies by position does not send @p p through the
+   *         selected copy.
+   */
+  HS_HOT_INLINE bool pull(int c, const math::Vector &q, math::Vector &p) {
+    if (c < birth)
+      return false;
+    p = direction(c, q);
+    return chain.admits(in);
+  }
+
+  /** @brief Screen arc per shape-space arc at the last pulled direction.
+   * @return The stages' stretch there. */
+  float stretch() const { return in.stretch; }
+
+  /**
+   * @brief A sink plotting the last pulled pixel through the stages after the
+   *        pulled-back ones.
+   * @tparam Tail Stages after the pulled-back ones.
+   * @param tail The stages.
+   * @return Sink reading this object's stage inputs at each plot.
+   */
+  template <typename Tail> PulledBackPixel<W, Chain, Tail> sink(Tail &tail) {
+    return {chain, tail, in};
+  }
+
+  /**
+   * @brief A sink that pulls each plotted pixel back itself, for a draw that
+   *        pulls back other directions between plots.
+   * @tparam Tail Stages after the pulled-back ones.
+   * @param tail The stages.
+   * @return Sink recovering the stage inputs of each plotted pixel's centre.
+   */
+  template <typename Tail>
+  PulledBackSink<W, H, Chain, Tail> pulling_sink(Tail &tail) {
+    return {chain, tail};
+  }
+
+private:
+  Chain &chain;              ///< Inverses of the selected copy.
+  const ColumnBasis *time;   ///< Rotated column-time state, or null.
+  int birth;                 ///< First lit first-arm column.
+  math::Vector drift;        ///< Rotation vector carried over the frame.
+  bool drifting;             ///< Whether drift is nonzero.
+  typename Chain::Inputs in; ///< Stage inputs of the last pulled direction.
+};
+
+/**
+ * @brief Runs a draw once per copy of a pipeline's pulled-back world stages,
+ *        one of them with a per-pixel inverse.
+ * @tparam W,H Canvas dimensions.
+ * @tparam P Typed pipeline satisfying Scan::pulls_back_per_pixel.
+ * @tparam DrawFn Callable `(MappedPixels<W, H, PullbackChain<W, H, P>> &,
+ *         Tail &)`, Tail the stages after the pulled-back ones.
+ * @param pipeline Pipeline whose leading world stages move the drawn points.
+ * @param canvas Destination canvas.
+ * @param time Column-time state the copies' pixels turn by, or null.
+ * @param draw Draw evaluating each pixel along its pulled-back direction.
+ * @details Copies composite as the stages' forward plots do, one after
+ * another.
+ */
+template <int W, int H, typename P, typename DrawFn>
+HS_FLASH_MEMBER void for_each_mapped_copy(P &pipeline, Canvas &canvas,
+                                          const ColumnBasis *time,
+                                          DrawFn &&draw) {
+  static_assert(pulls_back_per_pixel<P>);
+  using Chain = PullbackChain<W, H, P>;
+  auto &tail = unmoved_tail(pipeline);
+  ScratchScope scope(scratch_arena_b);
+  Chain &chain = *scratch_arena_b.make<Chain>(pipeline, scratch_arena_b);
+  const int copies = chain.copies();
+  for (int copy = 0; copy < copies; ++copy) {
+    chain.select(canvas, copy);
+    MappedPixels<W, H, Chain> pixels(chain, time);
+    draw(pixels, tail);
   }
 }
 
