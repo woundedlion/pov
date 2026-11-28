@@ -244,6 +244,7 @@ inline int run_plot_scan_tests() {
   HS_RUN(test_rasterize_step_budget_backstop_finishes_segment);
   HS_RUN(test_rasterize_second_backstop_stops_and_plots_terminal);
   HS_RUN(test_rasterize_default_sampling_policy_parity);
+  HS_RUN(test_rasterize_replay_sampling_policy_matches_single_pass);
   HS_RUN(test_rasterize_balanced_sampling_scope);
   HS_RUN(test_polar_stroke_alpha_is_bounded);
   HS_RUN(test_polar_stroke_mass_matches_sampled_path);

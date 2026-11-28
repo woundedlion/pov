@@ -422,6 +422,81 @@ inline void test_rasterize_default_sampling_policy_parity() {
   }
 }
 
+/** @brief The cached replay with each sampling policy draws the single-pass
+ *  walk's samples and alpha-weighted coverage. */
+inline void test_rasterize_replay_sampling_policy_matches_single_pass() {
+  constexpr int W = 128, H = 64;
+  const math::Basis basis =
+      math::make_basis(math::Quaternion(), math::Vector(0, 1, 0));
+  ScratchScope sc(plot_arena());
+  Fragments planar_points, geodesic_points;
+  const math::Vector planar_ends[] = {disk_point(basis, 0.35f, -0.2f),
+                                      disk_point(basis, 1.4f, 1.1f)};
+  const math::Vector geodesic_ends[] = {
+      math::Vector(0.8f, 0.3f, -0.5f).normalized(),
+      math::Vector(-0.4f, -0.2f, 0.9f).normalized()};
+  bind_trail(planar_points, planar_ends);
+  bind_trail(geodesic_points, geodesic_ends);
+
+  auto compare = [&]<Plot::RasterSamplingPolicy Policy>(
+                     const Fragments &points, bool planar, bool balanced) {
+    const Plot::RasterOptions options{
+        .projection = planar ? Plot::RasterProjection::planar(basis)
+                             : Plot::RasterProjection{},
+        .balanced_sampling = balanced};
+    const AlphaCapturePipeline single =
+        capture_raster_policy<W, H,
+                              Plot::RasterConfig{.single_pass = true,
+                                                 .sampling_policy = Policy}>(
+            points, white_shader(0.4f), options);
+    const AlphaCapturePipeline replay =
+        capture_raster_policy<W, H,
+                              Plot::RasterConfig{.sampling_policy = Policy}>(
+            points, white_shader(0.4f), options);
+    HS_EXPECT_GT(single.plotted.size(), size_t{10});
+    HS_EXPECT_LE(replay.plotted.size(), single.plotted.size() + 2);
+    HS_EXPECT_GE(replay.plotted.size() + 2, single.plotted.size());
+    HS_EXPECT_LE((max_projected_gap<W, H>(replay.plotted)),
+                 balanced ? 1.3f : 1.1f);
+    float single_mass = 0.0f, replay_mass = 0.0f, single_peak = 0.0f;
+    for (float alpha : single.alphas) {
+      single_mass += alpha;
+      single_peak = std::max(single_peak, alpha);
+    }
+    for (size_t i = 0; i < replay.plotted.size(); ++i) {
+      replay_mass += replay.alphas[i];
+      size_t nearest = 0;
+      for (size_t k = 1; k < single.plotted.size(); ++k)
+        if (math::angle_between(replay.plotted[i], single.plotted[k]) <
+            math::angle_between(replay.plotted[i], single.plotted[nearest]))
+          nearest = k;
+      HS_EXPECT_LE(
+          math::angle_between(replay.plotted[i], single.plotted[nearest]),
+          BASE_STEP<W>);
+      // The endpoint's gain follows the gap each walk leaves before it.
+      if (i + 1 == replay.plotted.size()) {
+        HS_EXPECT_GE(replay.alphas[i], 0.4f);
+        HS_EXPECT_LE(replay.alphas[i], single_peak);
+      } else {
+        HS_EXPECT_NEAR(replay.alphas[i], single.alphas[nearest], 0.02f);
+      }
+    }
+    HS_EXPECT_NEAR(replay_mass / single_mass, 1.0f, 0.03f);
+    if (!balanced)
+      for (float alpha : replay.alphas)
+        HS_EXPECT_EQ(alpha, 0.4f);
+  };
+  for (const bool planar : {true, false}) {
+    const Fragments &points = planar ? planar_points : geodesic_points;
+    compare.template operator()<Plot::RasterSamplingPolicy::BALANCED>(
+        points, planar, true);
+    compare.template operator()<Plot::RasterSamplingPolicy::SELECTABLE>(
+        points, planar, true);
+    compare.template operator()<Plot::RasterSamplingPolicy::SELECTABLE>(
+        points, planar, false);
+  }
+}
+
 /** @brief Balanced sampling leaves one-dot edges unchanged. */
 inline void test_rasterize_balanced_sampling_scope() {
   constexpr int W = 128, H = 64;

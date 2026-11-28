@@ -496,14 +496,13 @@ template <int W, int H, RasterConfig Cfg = {}, typename PipelineT = PipelineRef,
 static void rasterize(PipelineT &pipeline, Canvas &canvas,
                       const Fragments &points, FragmentShaderT fragment_shader,
                       RasterOptions opts = {}) {
-  static_assert(Cfg.single_pass ||
-                    Cfg.sampling_policy == RasterSamplingPolicy::DEFAULT,
-                "non-default raster sampling requires single_pass");
   constexpr bool SINGLE_PASS = Cfg.single_pass;
   constexpr bool OPEN_GEODESIC = Cfg.open_geodesic;
   constexpr bool DERIVE_PLANAR_ARC_REGISTERS = Cfg.derive_planar_arc_registers;
   constexpr bool INTERPOLATE_REGISTERS = Cfg.interpolate_registers;
   constexpr RasterSamplingPolicy SAMPLING_POLICY = Cfg.sampling_policy;
+  constexpr bool REPLAY_POLICY =
+      !SINGLE_PASS && SAMPLING_POLICY != RasterSamplingPolicy::DEFAULT;
   if constexpr (OPEN_GEODESIC)
     HS_CHECK(!opts.loop.is_closed() && opts.projection.basis() == nullptr &&
                  !opts.omit_end && opts.loop.seam() == nullptr,
@@ -587,6 +586,10 @@ static void rasterize(PipelineT &pipeline, Canvas &canvas,
 #endif
   if constexpr (!SINGLE_PASS)
     steps_cache.bind(scratch_arena_a, max_cache);
+  [[maybe_unused]] std::conditional_t<REPLAY_POLICY, ArenaVector<float>,
+                                      std::nullptr_t> default_steps{};
+  if constexpr (REPLAY_POLICY)
+    default_steps.bind(scratch_arena_a, max_cache);
 
   const bool has_planar_basis = (planar_basis != nullptr);
   constexpr bool REUSE_PLANAR_CULL_SAMPLES =
@@ -709,6 +712,11 @@ static void rasterize(PipelineT &pipeline, Canvas &canvas,
           HS_SCAN_METRIC(hs::g_scan_metrics.plot_backstop_hits++);
           break;
         }
+        if constexpr (REPLAY_POLICY) {
+          default_steps.push_back(step);
+          if (balanced_sampling)
+            step = balanced_step(step, BASE_STEP);
+        }
         steps_cache.push_back(step);
         HS_PLOT_MAX(steps_peak, steps_cache.size());
         sim_dist += step;
@@ -719,6 +727,14 @@ static void rasterize(PipelineT &pipeline, Canvas &canvas,
         }
       }
       return sim_dist;
+    };
+
+    // Balanced alpha gain of the sample that takes cached step j.
+    [[maybe_unused]] auto step_alpha =
+        [&](auto j) HS_HOT_INLINE -> std::optional<float> {
+      if (!balanced_sampling)
+        return std::nullopt;
+      return steps_cache[j] / default_steps[j];
     };
 
     // Plots the cached steps, each scaled by `scale`; `omit_last` drops the
@@ -735,7 +751,11 @@ static void rasterize(PipelineT &pipeline, Canvas &canvas,
         lerp_fragment<INTERPOLATE_REGISTERS>(f, curr, next, 0.0f, start_pos);
         arc_uv.stamp(f, 0.0f);
         HS_PLOT_STALL_STOP(normalized_replay, replay_start);
-        shade_and_plot(pipeline, canvas, fragment_shader, start_pos, f);
+        if constexpr (REPLAY_POLICY)
+          shade_and_plot(pipeline, canvas, fragment_shader, start_pos, f,
+                         step_alpha(0));
+        else
+          shade_and_plot(pipeline, canvas, fragment_shader, start_pos, f);
       }
 
       size_t loop_limit =
@@ -763,11 +783,23 @@ static void rasterize(PipelineT &pipeline, Canvas &canvas,
         lerp_fragment<INTERPOLATE_REGISTERS>(f, curr, next, t, p);
         arc_uv.stamp(f, current_dist);
         HS_PLOT_STALL_STOP(normalized_replay, replay_start);
-        shade_and_plot(pipeline, canvas, fragment_shader, p, f);
+        if constexpr (REPLAY_POLICY) {
+          std::optional<float> alpha_scale;
+          if (!terminal)
+            alpha_scale = step_alpha(j + 1);
+          else if (balanced_sampling)
+            alpha_scale =
+                endpoint_alpha_scale(step, default_steps[j], steps_cache[j]);
+          shade_and_plot(pipeline, canvas, fragment_shader, p, f, alpha_scale);
+        } else {
+          shade_and_plot(pipeline, canvas, fragment_shader, p, f);
+        }
       }
     };
 
     steps_cache.clear();
+    if constexpr (REPLAY_POLICY)
+      default_steps.clear();
     const float sim_dist = simulate_steps();
     // scale <= 1 normally (the final step overshoots); > 1 after a backstop
     // break. Either way the replay spans exactly total_dist.
