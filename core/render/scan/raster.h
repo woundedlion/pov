@@ -1443,6 +1443,9 @@ inline void rasterize(PipelineT &pipeline, Canvas &canvas, const auto &shape,
  * @param shape Solid SDF shape providing bounds, intervals, and distance().
  * @param color Constant source color and alpha.
  * @param debug_bb When true, renders the bounding box for debugging.
+ * @details Under the canvas's column-time state the shape is scanned as
+ * Scan::rasterize scans it, with the angular distance in place of the sine
+ * distance.
  */
 template <int W, int H, bool SineDistance = false, typename PipelineT>
 HS_NOINLINE_NOCLONE inline void
@@ -1451,11 +1454,22 @@ rasterize_solid(PipelineT &pipeline, Canvas &canvas, const auto &shape,
   static_assert(std::remove_cvref_t<decltype(shape)>::is_solid);
   require_scan_shape<W, H, decltype(shape)>();
 
-  HS_CHECK(!canvas.column_basis(),
-           "rasterize_solid does not support a column-time basis");
   check_canvas_dims<W, H>(canvas);
   check_pipeline_prepared(pipeline, canvas);
   bool effective_debug = debug_bb || canvas.debug();
+  if (const Scan::ColumnBasis *time = canvas.column_basis();
+      column_time_active(time)) {
+    if (!effective_debug && color.alpha <= MIN_ALPHA)
+      return;
+    const auto constant = [&](const math::Vector &, Fragment &f) {
+      f.color = color;
+      f.age = 0.0f;
+    };
+    rasterize_column_time<W, H, false>(pipeline, canvas, shape,
+                                       FragmentShaderRef(constant),
+                                       effective_debug, *time);
+    return;
+  }
 
   int y_lo, y_hi;
   const auto &cr = source_clip<W, H>(pipeline, canvas);

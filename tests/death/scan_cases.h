@@ -432,23 +432,6 @@ inline void case_scan_motion_without_azimuth() {
   Scan::plan_motion<W>(canvas, mesh, path, 0.2f, ripples, camera, frame, start);
 }
 
-/** @brief Solid rasterization rejects an installed column-time basis. */
-inline void case_scan_solid_with_column_time() {
-  constexpr int W = 32, H = 16;
-  DeathEffect fx(W, H);
-  Canvas canvas(fx);
-  Pipeline<W, H> pipeline;
-  const auto basis =
-      math::make_basis(math::Quaternion(), math::Vector(0, 0, -1));
-  const SDF::PlanarPolygon shape(basis, 0.2f, 5, 0.0f);
-  const Color4 color(Pixel(1, 0, 0), 1.0f);
-  Scan::rasterize_solid<W, H>(pipeline, canvas, shape, color);
-  death_admitted();
-  Scan::ColumnBasis time;
-  Scan::ColumnBasisScope scope(canvas, time);
-  Scan::rasterize_solid<W, H>(pipeline, canvas, shape, color);
-}
-
 /** @brief Traps on a radial surface with more sides than its capacity. */
 inline void case_radial_surface_side_capacity() {
   ScratchScope scope(scratch_arena_a);

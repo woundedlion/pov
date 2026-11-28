@@ -317,6 +317,54 @@ inline void test_column_basis_matches_rotated_shapes() {
                  100);
 }
 
+/** @brief Constant-colour solid scans through the rotated basis match the
+ *         shapes rebuilt at each column's sweep time. */
+inline void test_column_basis_matches_rotated_solids() {
+  constexpr int W = 96, H = 48;
+  const ScopedPoleLod lod(0.0f);
+  const BasisMotion motion = tilted_motion();
+  const Color4 color(Pixel(52000, 21000, 9000), 0.9f);
+  const auto basis_at = [](const math::Quaternion &q) {
+    return math::make_basis(q, math::Vector(0.8f, 0.2f, -0.56f).normalized());
+  };
+  const auto polygon = [&](Pipeline<W, H> &pipeline, Canvas &canvas,
+                           const math::Quaternion &q) {
+    Scan::PlanarPolygon::draw_solid<W, H>(pipeline, canvas, basis_at(q), 0.25f,
+                                          5, color);
+  };
+  const auto star = [&](Pipeline<W, H> &pipeline, Canvas &canvas,
+                        const math::Quaternion &q) {
+    Scan::Star::draw_solid<W, H>(pipeline, canvas, basis_at(q), 0.3f, 5, color);
+  };
+  const auto flower = [&](Pipeline<W, H> &pipeline, Canvas &canvas,
+                          const math::Quaternion &q) {
+    Scan::Flower::draw_solid<W, H>(pipeline, canvas, basis_at(q), 0.3f, 6,
+                                   color);
+  };
+  const auto spherical = [&](Pipeline<W, H> &pipeline, Canvas &canvas,
+                             const math::Quaternion &q) {
+    Scan::SphericalPolygon::draw_solid<W, H>(pipeline, canvas, basis_at(q),
+                                             0.3f, 4, color);
+  };
+  HS_EXPECT_GT(expect_factored_tolerance<W>(
+                   "polygon", render_column_basis<W, H>(motion, polygon),
+                   render_column_oracle<W, H>(motion, polygon)),
+               40);
+  HS_EXPECT_GT(expect_factored_tolerance<W>(
+                   "star", render_column_basis<W, H>(motion, star),
+                   render_column_oracle<W, H>(motion, star)),
+               20);
+  HS_EXPECT_GT(expect_factored_tolerance<W>(
+                   "flower", render_column_basis<W, H>(motion, flower),
+                   render_column_oracle<W, H>(motion, flower)),
+               40);
+  HS_EXPECT_GT(expect_factored_tolerance<W>(
+                   "spherical polygon",
+                   render_column_basis<W, H>(motion, spherical),
+                   render_column_oracle<W, H>(motion, spherical)),
+               40);
+}
+
 /**
  * @brief Clipped segments of a rotated-basis scan reproduce the single-engine
  *        frame, across both arm boundaries, and motionless and fidelity-off

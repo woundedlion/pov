@@ -107,6 +107,7 @@ inline int run_scan_tests() {
   HS_RUN(test_circle_extent_follows_its_radius);
 
   HS_RUN(test_column_basis_matches_rotated_shapes);
+  HS_RUN(test_column_basis_matches_rotated_solids);
   HS_RUN(test_column_basis_follows_history_path);
   HS_RUN(test_column_basis_segments_and_endpoints);
   HS_RUN(test_column_basis_blocks_cover_their_rotation);

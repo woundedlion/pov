@@ -1865,11 +1865,6 @@ inline const Case *all_cases(int &n) {
                "core/render/scan/raster_support.h",
                "(pipeline.prepared_for(canvas)) direct raster pipeline not prepared "
                "for this canvas"},
-              {"scan_solid_with_column_time", case_scan_solid_with_column_time,
-               "core/render/scan/raster.h",
-               "(!canvas.column_basis()) rasterize_solid does not support a "
-               "column-time basis",
-               false, "death: admitted"},
               {"radial_surface_side_capacity",
                case_radial_surface_side_capacity,
                "core/render/scan/radial_surface.h",
