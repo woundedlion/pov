@@ -79,7 +79,8 @@ template <int H> __attribute__((always_inline)) inline int round_row(float y) {
  * `Pipeline::begin_frame()` before the frame's plot() calls (at alpha >= 1 the
  * terminal pass overwrites every pixel), or `Pipeline::begin_split_frame()`
  * before them and `Pipeline::finish_frame()` after.
- * `emits_nonunit_world` must not precede `requires_unit_world_input`;
+ * `emits_nonunit_world`: flush re-emits points off the unit sphere; the
+ * pipeline renormalizes them when a `requires_unit_world_input` stage follows.
  * `emits_pixel_centers` must not precede `requires_subpixel_input`.
  * `crosses_segments`: output can move between segment bands, forcing a
  * full-canvas render. `reads_outside_band`: samples pixels outside the display
@@ -102,7 +103,7 @@ template <bool Is2d, bool HasHistory> struct FilterTraits {
   static constexpr bool is_terminal = false;      /**< Ends the stage chain. */
   static constexpr bool terminal_replaces = false; /**< Overwrites its input. */
   static constexpr bool emits_nonunit_world =
-      false; /**< May leave unit sphere. */
+      false; /**< Flush may leave unit sphere. */
   static constexpr bool requires_unit_world_input =
       false; /**< Assumes unit input. */
   static constexpr bool emits_pixel_centers =
@@ -1551,13 +1552,6 @@ public:
       "(Screen::AntiAlias) — the rounding makes that stage an exact identity. "
       "Reorder so the sub-pixel stage runs first.");
 
-  static_assert(
-      !Head::emits_nonunit_world || (... && !Tail::requires_unit_world_input),
-      "Filter ordering: a World stage that emits non-unit-length points "
-      "(World::Trails) must not precede a World stage that requires unit-length "
-      "input (World::Mobius / World::Hole). Reorder so the unit-assuming stage "
-      "runs first, or renormalize the trail re-emission.");
-
   /**
    * @brief Flushes every 2D history stage in the pipeline.
    * @param cv Target canvas.
@@ -1739,13 +1733,21 @@ private:
    * @param trailFn Callback producing trail color/alpha per world point.
    * @param alpha Global blend alpha in [0, 1].
    * @details Only a 3D history-bearing Head emits; other Heads pass through.
+   * An `emits_nonunit_world` Head's re-emissions are renormalized when a later
+   * stage requires unit input.
    */
   void flush_stages(Canvas &cv, const WorldTrailRef &trailFn, float alpha) {
     if constexpr (Head::has_history) {
       if constexpr (!Head::is_2d) {
         Head::flush(trailFn, alpha,
                     [&](const math::Vector &nv, const ::Pixel &nc, float nage,
-                        float nalpha) { next.plot(cv, nv, nc, nage, nalpha); });
+                        float nalpha) {
+                      if constexpr (Head::emits_nonunit_world &&
+                                    Next::requires_unit_world_input)
+                        next.plot(cv, nv.normalized(), nc, nage, nalpha);
+                      else
+                        next.plot(cv, nv, nc, nage, nalpha);
+                    });
       }
     }
     next.flush_stages(cv, trailFn, alpha);

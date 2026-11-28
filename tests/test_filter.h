@@ -172,6 +172,7 @@ inline int run_filter_tests() {
   HS_RUN(test_screen_trails_set_lifetime_caps_ttl);
   HS_RUN(test_trails_alpha_gates);
   HS_RUN(test_mixed_domain_flush_drains_both_buffers);
+  HS_RUN(test_world_trails_renormalize_ahead_of_unit_input);
 
   HS_RUN(test_effect_needs_full_frame_default_false);
   HS_RUN(test_screen_trails_banded_matches_full);

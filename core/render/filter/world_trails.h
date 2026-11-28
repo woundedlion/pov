@@ -230,8 +230,8 @@ private:
    * @brief Decodes a quantized Item back into a near-unit vector.
    * @param item Packed trail sample.
    * @return Reconstructed world-space point.
-   * @note Only *near* unit length (int16 quantization), and not renormalized;
-   * a World::Trails must not precede a unit-assuming World filter.
+   * @note Only *near* unit length (int16 quantization); the pipeline
+   * renormalizes it ahead of a unit-assuming World filter.
    */
   static math::Vector decode(const Item &item) {
     return item.direction.decode();

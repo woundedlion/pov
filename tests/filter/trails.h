@@ -549,6 +549,66 @@ inline void test_mixed_domain_flush_drains_both_buffers() {
   HS_EXPECT_EQ(screen_emits, 0);
 }
 
+/** @brief Identity world stage recording the norms and last point it sees.
+ *  @tparam UNIT Whether it declares unit-length input. */
+template <bool UNIT> struct NormProbe : Filter::Is3D {
+  static constexpr bool requires_unit_world_input = UNIT;   ///< Declared input.
+  static constexpr bool world_transform_is_identity = true; ///< Passes unmoved.
+  float worst = 0.0f;  ///< Largest |norm - 1| seen.
+  int seen = 0;        ///< Points seen.
+  math::Vector last{}; ///< Last point seen.
+  /** @brief Records and forwards one point. */
+  template <typename PassFnT>
+  void plot(const math::Vector &v, const Pixel &c, float age, float alpha,
+            PassFnT &&pass) {
+    worst = fmaxf(worst, fabsf(v.magnitude() - 1.0f));
+    ++seen;
+    last = v;
+    pass(v, c, age, alpha);
+  }
+};
+
+/** @brief World::Trails ahead of World::Mobius re-emit unit points, each
+ *         mapped where Mobius maps its source point. */
+inline void test_world_trails_renormalize_ahead_of_unit_input() {
+  constexpr int W = 32, H = 16, CAP = 8;
+  hs_test::reset_globals();
+  using Trails = Filter::World::Trails<CAP>;
+  using Mobius = Filter::World::Mobius;
+  const math::MobiusParams shift(1, 0, 0.4f, -0.2f, 0, 0, 1, 0);
+  Pipeline<W, H, Trails, NormProbe<true>, Mobius, NormProbe<false>,
+           Filter::Screen::AntiAlias<W, H>>
+      unit{Trails(4), NormProbe<true>{}, Mobius(shift), NormProbe<false>{},
+           Filter::Screen::AntiAlias<W, H>()};
+  unit.init_storage(persistent_arena);
+  Pipeline<W, H, Trails, NormProbe<false>> raw{Trails(4), NormProbe<false>{}};
+  raw.init_storage(persistent_arena);
+  hs_test::StubEffect fx(W, H);
+  Canvas canvas(fx);
+  auto trail = [](const math::Vector &, float) {
+    return Color4(Pixel(9, 9, 9), 1.0f);
+  };
+  float worst_map = 0.0f;
+  for (int i = 0; i < 16; ++i) {
+    const float phase = 0.7f * static_cast<float>(i);
+    const math::Vector source =
+        math::Vector(cosf(phase), 0.3f * sinf(1.9f * phase), sinf(phase))
+            .normalized();
+    unit.plot(canvas, source, Pixel(1, 2, 3), 0.0f, 1.0f);
+    raw.plot(canvas, source, Pixel(1, 2, 3), 0.0f, 1.0f);
+    auto &input = unit.get<NormProbe<true>>();
+    input.worst = 0.0f;
+    unit.flush(canvas, WorldTrailRef(trail), 1.0f);
+    raw.flush(canvas, WorldTrailRef(trail), 1.0f);
+    HS_EXPECT_LT(input.worst, 2.5e-7f);
+    worst_map = fold_worst(worst_map, (unit.get<NormProbe<false>>().last -
+                                       math::mobius_transform(source, shift))
+                                          .magnitude());
+  }
+  HS_EXPECT_GT(raw.get<NormProbe<false>>().worst, 4.0f * 2.5e-7f);
+  HS_EXPECT_LT(worst_map, 1e-4f);
+}
+
 /** @brief Seeds with no whole frame remaining are counted without replay. */
 inline void test_world_trails_expired_seed_is_not_stored() {
   hs_test::reset_globals();
