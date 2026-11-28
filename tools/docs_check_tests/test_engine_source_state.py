@@ -78,6 +78,21 @@ class EngineSourceState(unittest.TestCase):
         self.git("add", "new.md")
         self.assertIn("new.md", engine_source_state.changed_sources(self.root))
 
+    def test_unshipped_docs_do_not_dirty_source_provenance(self):
+        (self.root / "docs/specs").mkdir(parents=True)
+        self.write("docs/specs/README.md", "Specs\n")
+        self.git("add", "docs/specs/README.md")
+        self.git("commit", "-qm", "specs index")
+        self.write("docs/specs/README.md", "Specs\n\n| new row |\n")
+        self.write("docs/specs/proposal.md", "Draft\n")
+        self.assertEqual(engine_source_state.changed_sources(self.root), [])
+
+    def test_shipped_screenshots_remain_dirty(self):
+        (self.root / "docs/screenshots").mkdir(parents=True)
+        (self.root / "docs/screenshots/Effect.png").write_bytes(b"png")
+        self.assertEqual(engine_source_state.changed_sources(self.root),
+                         ["docs/screenshots/Effect.png"])
+
     def test_wasm_ci_caches_do_not_dirty_source_provenance(self):
         project = Path(__file__).resolve().parents[2]
         workflow = (project / ".github/workflows/ci.yml").read_text(encoding="utf-8")

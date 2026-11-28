@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""Report tracked working-tree edits against HEAD and untracked non-ignored files."""
+"""Report tracked working-tree edits against HEAD and untracked non-ignored files
+that can reach an engine build or its daydream install; documentation under
+docs/ is excluded except the screenshots the wasm install mirrors."""
 
 from __future__ import annotations
 
@@ -11,9 +13,18 @@ from pathlib import Path
 from git_files import git_nul_list
 
 
+# Mirror of the wasm install's docs/ copies in CMakeLists.txt.
+SHIPPED_DOCS = ("docs/screenshots/",)
+
+
+def ships(path: str) -> bool:
+    return not path.startswith("docs/") or path.startswith(SHIPPED_DOCS)
+
+
 def changed_sources(root: Path) -> list[str]:
-    return [*git_nul_list(root, "diff", "HEAD", "--name-only", "-z"),
-            *git_nul_list(root, "ls-files", "--others", "--exclude-standard", "-z")]
+    changed = [*git_nul_list(root, "diff", "HEAD", "--name-only", "-z"),
+               *git_nul_list(root, "ls-files", "--others", "--exclude-standard", "-z")]
+    return [path for path in changed if ships(path)]
 
 
 def main() -> int:
