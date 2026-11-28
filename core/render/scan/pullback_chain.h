@@ -813,6 +813,8 @@ template <int W, typename Chain, typename Tail> struct PulledBackPixel {
  */
 template <typename Shape> struct PulledBackShape {
   static constexpr bool is_solid = Shape::is_solid; ///< Solidity of Shape.
+  /// Whether Shape decides solidity per sample.
+  static constexpr bool MIXED_SOLIDITY = SDF::mixed_solidity<Shape>;
 
   const Shape &shape; ///< Scanned shape.
   SDF::Bounds band;   ///< Screen rows the copy can reach.
@@ -841,6 +843,21 @@ template <typename Shape> struct PulledBackShape {
   void distance(const math::Vector &p, SDF::DistanceResult &res) const {
     shape.template distance<ComputeUVs>(p, res);
   }
+
+  /**
+   * @brief Distance and deciding solidity at a pulled-back direction.
+   * @tparam ComputeUVs Whether to compute shader registers.
+   * @tparam Cover Coverage callable, as SDF::distance_solidity() takes it.
+   * @param p Pulled-back unit direction.
+   * @param res Receives the shape's distance.
+   * @param cover Coverage of a report.
+   * @return Whether @p res takes the solid AA path.
+   */
+  template <bool ComputeUVs, typename Cover>
+  bool distance_mixed(const math::Vector &p, SDF::DistanceResult &res,
+                      const Cover &cover) const {
+    return shape.template distance_mixed<ComputeUVs>(p, res, cover);
+  }
 };
 
 /**
@@ -850,6 +867,8 @@ template <typename Shape> struct PulledBackShape {
  */
 template <typename Shape> struct StretchedShape {
   static constexpr bool is_solid = Shape::is_solid; ///< Solidity of Shape.
+  /// Whether Shape decides solidity per sample.
+  static constexpr bool MIXED_SOLIDITY = SDF::mixed_solidity<Shape>;
 
   const Shape &shape; ///< Scanned shape.
   float stretch;      ///< Screen arc per shape-space arc at the query.
@@ -864,6 +883,37 @@ template <typename Shape> struct StretchedShape {
   template <bool ComputeUVs>
   void distance(const math::Vector &p, SDF::DistanceResult &res) const {
     shape.template distance<ComputeUVs>(p, res);
+    scale(res);
+  }
+
+  /**
+   * @brief Distance in screen arcs and deciding solidity at a pulled-back
+   *        direction.
+   * @tparam ComputeUVs Whether to compute shader registers.
+   * @tparam Cover Coverage callable, as SDF::distance_solidity() takes it.
+   * @param p Pulled-back unit direction.
+   * @param res Receives the scaled distance.
+   * @param cover Coverage of a report in screen arcs.
+   * @return Whether @p res takes the solid AA path.
+   */
+  template <bool ComputeUVs, typename Cover>
+  bool distance_mixed(const math::Vector &p, SDF::DistanceResult &res,
+                      const Cover &cover) const {
+    const auto scaled_cover = [&](const SDF::DistanceResult &r, bool solid) {
+      SDF::DistanceResult screen = r;
+      scale(screen);
+      return cover(screen, solid);
+    };
+    const bool solid =
+        shape.template distance_mixed<ComputeUVs>(p, res, scaled_cover);
+    scale(res);
+    return solid;
+  }
+
+private:
+  /** @brief Scales a report to screen arcs.
+   * @param res Report scaled in place; a far sentinel stays as reported. */
+  void scale(SDF::DistanceResult &res) const {
     if (res.dist < SDF::FAR_SENTINEL)
       res.dist *= stretch;
     res.size *= stretch;

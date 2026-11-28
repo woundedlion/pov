@@ -1028,6 +1028,77 @@ inline void test_scan_pulls_back_through_prepared_frame() {
       40);
 }
 
+/** @brief A mixed-solidity star and ring union, its bases mapped by @p map.
+ * @tparam W,H Canvas dimensions.
+ * @param pipeline Destination pipeline.
+ * @param canvas Destination canvas.
+ * @param map Callable turning a unit direction. */
+template <int W, int H, typename P, typename Map>
+inline void draw_mixed_union(P &pipeline, Canvas &canvas, const Map &map) {
+  const auto mapped = [&](const math::Basis &b) {
+    return math::Basis{map(b.u), map(b.v), map(b.w)};
+  };
+  const math::Basis star_basis =
+      mapped(math::make_basis(math::Quaternion(), PULLED_NORMAL));
+  const math::Basis ring_basis = mapped(math::make_basis(
+      math::Quaternion(), math::Vector(-0.3f, 0.5f, 0.8f).normalized()));
+  const SDF::Star star(star_basis, 0.2f, 5, 0.0f);
+  const SDF::Ring ring(ring_basis, 0.3f, 0.05f);
+  const SDF::Union<SDF::Star, SDF::Ring> both(star, ring);
+  static_assert(SDF::mixed_solidity<SDF::Union<SDF::Star, SDF::Ring>>);
+  Scan::rasterize<W, H, false>(pipeline, canvas, both, basis_flat_shader);
+}
+
+/**
+ * @brief A mixed-solidity union scans through World::Orient and a unitary
+ *        World::Mobius as the union with its bases turned by their maps.
+ */
+inline void test_scan_pulls_back_mixed_solidity() {
+  constexpr int W = 96, H = 48;
+  const ScopedPoleLod lod(0.0f);
+  const ScopedTemporalSampling frame_time(false);
+  const math::Quaternion turn =
+      math::make_rotation(math::Vector(0.4f, 0.8f, -0.2f).normalized(), 0.8f);
+  math::Orientation<> fixed(turn);
+  Pipeline<W, H, Filter::World::Orient> oriented(fixed);
+  const auto identity = [](const math::Vector &v) { return v; };
+  const auto rotated = [&](const math::Vector &v) {
+    return math::rotate(v, turn);
+  };
+  HS_EXPECT_GT(expect_factored_tolerance<W>(
+                   "mixed through orient",
+                   render_through<W, H>(oriented,
+                                        [&](auto &pipeline, Canvas &canvas) {
+                                          draw_mixed_union<W, H>(
+                                              pipeline, canvas, identity);
+                                        }),
+                   render_stub_frame<W, H>(
+                       [&](Pipeline<W, H> &pipeline, Canvas &canvas) {
+                         draw_mixed_union<W, H>(pipeline, canvas, rotated);
+                       })),
+               40);
+
+  const float half = 0.45f;
+  math::MobiusParams spin(cosf(half), sinf(half), 0, 0, 0, 0, cosf(half),
+                          -sinf(half));
+  Pipeline<W, H, Filter::World::Mobius> spun(spin);
+  const auto spun_map = [&](const math::Vector &v) {
+    return math::mobius_transform(v, spin);
+  };
+  HS_EXPECT_GT(expect_factored_tolerance<W>(
+                   "mixed through mobius",
+                   render_through<W, H>(spun,
+                                        [&](auto &pipeline, Canvas &canvas) {
+                                          draw_mixed_union<W, H>(
+                                              pipeline, canvas, identity);
+                                        }),
+                   render_stub_frame<W, H>(
+                       [&](Pipeline<W, H> &pipeline, Canvas &canvas) {
+                         draw_mixed_union<W, H>(pipeline, canvas, spun_map);
+                       })),
+               40);
+}
+
 /**
  * @brief Ring, star, mesh, ring-group, ring-stack, four-stroke and volume
  *        scans through World::Orient match the shapes turned by its poses at
