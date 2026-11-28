@@ -389,14 +389,17 @@ struct IsColorStage<Stage::Colorize<P>> : std::true_type {};
 template <typename T> struct IsModulationStage : std::false_type {};
 template <typename P>
 struct IsModulationStage<Stage::Modulate<P>> : std::true_type {};
-/** @brief Whether a color layer reads accumulated displacement. @tparam T Stage descriptor. */
+/** @brief Whether a color layer requires accumulated displacement.
+ * @details A dynamic family's displacement selection is admitted at run time
+ * only when the pipeline tracks path length.
+ * @tparam T Stage descriptor. */
 template <typename T> struct IsDisplacementStage : std::false_type {};
 template <typename B, ResourceKey Key, Pattern::SourceKind Source,
           Pattern::Evaluation Evaluation, bool Dynamic, bool Phase, bool Path>
 struct IsDisplacementStage<Stage::Modulate<Color::Modulate<
     ModulationProvider<B, Key, Source, Evaluation, Dynamic, Phase, Path>>>>
-    : std::bool_constant<Dynamic || Path ||
-                         Source == Pattern::SourceKind::DISPLACEMENT> {};
+    : std::bool_constant<Path || Source == Pattern::SourceKind::DISPLACEMENT> {
+};
 
 /** @brief Whether a stage reads the shared outer camera. */
 template <typename T> struct IsOuterCameraStage : std::false_type {};

@@ -50,6 +50,7 @@ inline int run_composed_effect_tests() {
   HS_RUN(test_typed_projection_policies_compose);
   HS_RUN(test_lens_metadata_folds_every_lens);
   HS_RUN(test_authored_dynamic_modulation_controls);
+  HS_RUN(test_untracked_dynamic_modulation_refuses_displacement);
   HS_RUN(test_stationary_noise_arena_budget);
   HS_RUN(test_authored_potential_nested_controls);
   HS_RUN(test_authored_noise_seed_identity);

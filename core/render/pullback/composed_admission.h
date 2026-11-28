@@ -54,7 +54,8 @@ public:
         if (result != ParamSetResult::APPLIED)
           return;
         if (!Resource::Family::accepts_edit(family.modulation, candidate) ||
-            !Modulation::admitted(candidate)) {
+            !Modulation::admitted(candidate) ||
+            !Effect::modulation_source_available(candidate.source)) {
           result = ParamSetResult::INADMISSIBLE;
           return;
         }
@@ -101,6 +102,10 @@ protected:
               reinterpret_cast<unsigned char *>(&candidate) + (target - begin);
           Effect::write_parameter_unchecked(proposed, value);
           refused_warning = Pullback::refusal(candidate);
+          if constexpr (Resource::KIND == ResourceKind::MODULATION)
+            if (!refused_warning && !Effect::modulation_source_available(
+                                        candidate.modulation.source))
+              refused_warning = Modulation::INVALID_CONFIGURATION;
           admitted = refused_warning == nullptr;
         }
       }

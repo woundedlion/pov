@@ -659,6 +659,95 @@ inline void test_authored_dynamic_modulation_controls() {
   HS_EXPECT_TRUE(readonly("interference-frequency-b"));
 }
 
+/** @brief Flexible modulation in a pipeline without path tracking. */
+struct UntrackedDynamicModulationSpec : Pullback::Spec {
+  static constexpr auto PROJECTION_MOTION = Pullback::ProjectionMotion::STATIC;
+  /** @brief Typed stage sequence evaluated by the probe.
+   * @tparam B Pipeline binding.
+   */
+  template <typename B>
+  using Pipeline = Pullback::Pipeline<
+      B, Pullback::Stage::Rotate<Pullback::OuterCameraProvider<B>>,
+      Pullback::Stage::Displace<Pullback::Surface::PeriodicRipple<
+          Pullback::SurfaceProvider<B, Pullback::PeriodicRippleParams, false>>>,
+      Pullback::Stage::Project<typename Pullback::ProjectionPolicyFor<
+          Pullback::ProjectionKind::STEREOGRAPHIC, B>::Type>,
+      Pullback::Stage::Sample<typename Pullback::SourcePolicyFor<
+          Pullback::GridSourceParams, B>::Type>,
+      Pullback::Stage::Colorize<
+          Pullback::Color::GeneratedPalette<Pullback::ColorProvider<
+              B, Pullback::Color::BrightnessEnvelope::NONE>>>,
+      Pullback::Stage::Modulate<
+          Pullback::Color::Modulate<Pullback::ModulationProvider<
+              B, "modulation", Pattern::SourceKind::NOISE,
+              Pattern::Evaluation::BAKED_CUBE, true, false>>>>;
+};
+static_assert(
+    !Pullback::MetadataFor<UntrackedDynamicModulationSpec>::PATH_TRACKED);
+
+/** @brief Composed effect with an untracked flexible modulation recipe. */
+struct UntrackedDynamicModulationProbe
+    : Pullback::ComposedEffect<8, 8, UntrackedDynamicModulationProbe,
+                               UntrackedDynamicModulationSpec,
+                               Control::HookOwnership::INHERITED> {
+  /** @brief Version of the serialized parameter schema. */
+  static constexpr uint32_t PARAMETER_SCHEMA_VERSION = 1;
+  /** @brief Frames spent on each preset before automatic selection. */
+  static constexpr uint16_t PRESET_DWELL_FRAMES = 600;
+  /** @brief Live recipe controls.
+   * @return Mutable canonical configuration. */
+  auto &configuration() {
+    return params.template get<"modulation">().modulation;
+  }
+};
+
+/** @brief An untracked dynamic family admits every spatial source and refuses
+ * displacement. */
+inline void test_untracked_dynamic_modulation_refuses_displacement() {
+  using namespace Pullback;
+  using FX = UntrackedDynamicModulationProbe;
+  hs_test::reset_globals();
+  FX effect;
+  effect.init();
+  auto params = effect.serialize_parameters().params;
+  auto &config = params.template get<"modulation">().modulation;
+  config.evaluation = Pattern::Evaluation::DIRECT;
+  for (const auto source :
+       {Pattern::SourceKind::NOISE, Pattern::SourceKind::DIRECTIONAL_SINE,
+        Pattern::SourceKind::SPHERE_INTERFERENCE,
+        Pattern::SourceKind::SPHERE_SMOOTH_GRID}) {
+    config.source = source;
+    HS_EXPECT_TRUE(FX::valid_params(params));
+  }
+  config.source = Pattern::SourceKind::DISPLACEMENT;
+  HS_EXPECT_TRUE(Pullback::valid(params));
+  HS_EXPECT_FALSE(FX::valid_params(params));
+
+  HS_EXPECT_EQ(effect.updateParameter("modulation-evaluation", 0),
+               ParamSetResult::APPLIED);
+  HS_EXPECT_EQ(effect.updateParameter("modulation-source", 1),
+               ParamSetResult::APPLIED);
+  HS_EXPECT_EQ(effect.updateParameter("modulation-source", 4),
+               ParamSetResult::INADMISSIBLE);
+  HS_EXPECT_EQ(effect.configuration().source,
+               Pattern::SourceKind::DIRECTIONAL_SINE);
+  HS_EXPECT_EQ(effect.edit_document_modulation(
+                   "modulation",
+                   [](auto &candidate) {
+                     candidate.source = Pattern::SourceKind::DISPLACEMENT;
+                     return ParamSetResult::APPLIED;
+                   }),
+               ParamSetResult::INADMISSIBLE);
+  HS_EXPECT_EQ(effect.edit_document_modulation(
+                   "modulation",
+                   [](auto &candidate) {
+                     candidate.source = Pattern::SourceKind::SPHERE_SMOOTH_GRID;
+                     return ParamSetResult::APPLIED;
+                   }),
+               ParamSetResult::APPLIED);
+  effect.draw_frame();
+}
+
 /** @brief Three stationary direct fields competing for the device arena. */
 struct StationaryNoiseBudgetSpec : DynamicModulationControlsSpec {
   /// Stationary direct-noise test layer at the given resource key.

@@ -478,11 +478,27 @@ public:
     }
   }
 
+  /** @brief Whether the pipeline supplies a modulation source.
+   *  @param source Requested source kind.
+   *  @return False for displacement in a pipeline without path tracking. */
+  static constexpr bool
+  modulation_source_available(Pattern::SourceKind source) {
+    return Metadata::PATH_TRACKED ||
+           source != Pattern::SourceKind::DISPLACEMENT;
+  }
+
   /** @brief Whether a parameter set is admissible, family by family.
    *  @param params Parameter set to check.
    *  @return True when every family is in range. */
   static bool valid_params(const Params &params) {
     bool admitted = Pullback::valid(params);
+    if constexpr (!Metadata::PATH_TRACKED)
+      params.visit([&]<typename Resource>(const auto &family) {
+        if constexpr (Resource::KIND == ResourceKind::MODULATION)
+          if constexpr (Resource::Family::DYNAMIC)
+            admitted = admitted &&
+                       modulation_source_available(family.modulation.source);
+      });
     if constexpr (!Metadata::EDGE_DISTANCE_AVAILABLE ||
                   (Metadata::PROJECTION_TOPOLOGY &&
                    (Metadata::PROJECTION == ProjectionKind::BONNE ||
@@ -800,19 +816,21 @@ private:
 
   static consteval bool modulation_presets_are_supported() {
     bool supported = true;
-    Choreography::preset_row(0).params.visit(
-        [&]<typename Resource>(const auto &family) {
-          if constexpr (Resource::KIND == ResourceKind::MODULATION)
-            if constexpr (!Resource::Family::DYNAMIC)
-              for (size_t index = 0;
-                   index < Choreography::authored_preset_count(); ++index) {
-                const auto config = Choreography::preset_row(index)
-                                        .params.template get<Resource::KEY>()
-                                        .modulation;
-                supported = supported && Resource::Family::supports_preset(
-                                             family.modulation, config);
-              }
-        });
+    Choreography::preset_row(0).params.visit([&]<typename Resource>(
+                                                 const auto &family) {
+      if constexpr (Resource::KIND == ResourceKind::MODULATION)
+        for (size_t index = 0; index < Choreography::authored_preset_count();
+             ++index) {
+          const auto config = Choreography::preset_row(index)
+                                  .params.template get<Resource::KEY>()
+                                  .modulation;
+          if constexpr (Resource::Family::DYNAMIC)
+            supported = supported && modulation_source_available(config.source);
+          else
+            supported = supported && Resource::Family::supports_preset(
+                                         family.modulation, config);
+        }
+    });
     return supported;
   }
 
