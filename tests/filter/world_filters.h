@@ -642,8 +642,15 @@ inline void test_replicate_cull_matches_plot_copies() {
   const math::Vector a = math::Vector(0.3f, 0.8f, -0.5f).normalized();
   const math::Vector b = math::Vector(-0.6f, 0.1f, 0.7f).normalized();
   const math::Basis BASIS{math::X_AXIS, math::Y_AXIS, math::Z_AXIS};
-  auto exact = [](const math::Vector &p, const math::Vector &q) {
-    return p.x == q.x && p.y == q.y && p.z == q.z;
+#if HS_TEST_FAST_MATH
+  // fast-math may contract plot's and cull_edge's loops differently.
+  constexpr float TOLERANCE = 1e-3f;
+#else
+  constexpr float TOLERANCE = 0.0f;
+#endif
+  auto agrees = [](const math::Vector &p, const math::Vector &q) {
+    return fabsf(p.x - q.x) <= TOLERANCE && fabsf(p.y - q.y) <= TOLERANCE &&
+           fabsf(p.z - q.z) <= TOLERANCE;
   };
   auto plotted = [&](const math::Vector &v, int copy) {
     math::Vector out;
@@ -661,11 +668,11 @@ inline void test_replicate_cull_matches_plot_copies() {
                       [&](const math::Vector &ra, const math::Vector &rb,
                           const math::Basis *rp) {
                         const bool same =
-                            exact(ra, plotted(a, copies)) &&
-                            exact(rb, plotted(b, copies)) && rp &&
-                            exact(rp->u, plotted(BASIS.u, copies)) &&
-                            exact(rp->v, plotted(BASIS.v, copies)) &&
-                            exact(rp->w, plotted(BASIS.w, copies));
+                            agrees(ra, plotted(a, copies)) &&
+                            agrees(rb, plotted(b, copies)) && rp &&
+                            agrees(rp->u, plotted(BASIS.u, copies)) &&
+                            agrees(rp->v, plotted(BASIS.v, copies)) &&
+                            agrees(rp->w, plotted(BASIS.w, copies));
                         mismatches += same ? 0 : 1;
                         ++copies;
                         return false;
