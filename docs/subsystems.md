@@ -436,10 +436,12 @@ with `Spacetime::sample_clock` and `Spacetime::TemporalRotation`; states without
 the current endpoint. `ShaderChain` keeps the previous `FrameContext` in a
 `FrameHistory` whose palettes and hue tables point at owned copies, and
 blends the colorize operator's colours from both endpoints' resources at the
-column's interpolated controls. The first frame, a recompile or snapshot
-restore, and changes to topology or snapping fields draw the current
-endpoint in every column, except fields admitted by the operator's
-`temporal_hold_field` policy. Modulation recipe changes keep blending endpoint
+column's interpolated controls. When a topology or snapping field changes,
+outside the operator's `temporal_hold_field` policy, each column evaluates the
+chain from that operator once per endpoint and blends the two colours by the
+column's frame fraction. The first frame, a recompile or snapshot restore, a
+source-morph snap or seek, and an operator's `history_continuous` refusal draw
+the current endpoint in every column. Modulation recipe changes keep blending endpoint
 colours with the current modulation recipe; matching recipe topology allows
 mechanic amount interpolation.
 

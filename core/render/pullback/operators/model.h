@@ -260,7 +260,8 @@ struct OperatorRuntime {
   BlockLayout interval{1, 1}; ///< Retained column clock interval layout.
   /** Exact modulation instance label, or null for other operator kinds. */
   std::string_view (*modulation_key)(const void *state) = nullptr;
-  /** Whether a schema field may change without snapping the column interval. */
+  /** Whether a changed schema field keeps one evaluation at the column-sampled
+      params instead of one per endpoint. */
   bool (*temporal_hold_field)(uint16_t field, const void *from,
                               const void *to) = nullptr;
   /** Whether the endpoints are compatible for column-time sampling. */

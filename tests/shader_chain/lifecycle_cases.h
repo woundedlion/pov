@@ -354,6 +354,161 @@ inline void test_shader_chain_column_states_outlive_evaluation() {
   HS_EXPECT_EQ(LifetimeRegistry::dead_reads, 0);
 }
 
+/** @brief Operator table whose @p Model entry counts its `run` calls.
+ *  @tparam Model Operator model to count.
+ *  @param runs Counter incremented per call; outlives the table. */
+template <typename Model> inline auto run_counting_table(int &runs) {
+  static int *counter = nullptr;
+  static decltype(In::OperatorRuntime::run) forward = nullptr;
+  counter = &runs;
+  auto operators = In::OPERATOR_TABLE;
+  for (auto &entry : operators)
+    if (std::string_view(entry.operator_id) == Model::ID) {
+      forward = entry.runtime.run;
+      entry.runtime.run = [](const void *in, void *out,
+                             const In::FrameContext &ctx, const void *params,
+                             const uint8_t *prepared) {
+        ++*counter;
+        forward(in, out, ctx, params, prepared);
+      };
+    }
+  return operators;
+}
+
+/** @brief A discrete change on a non-source entry evaluates the suffix from
+ *  that entry once per endpoint and blends the colours by column fraction;
+ *  an unchanged interval evaluates the geometry once. */
+inline void test_shader_chain_discrete_change_blends_columns() {
+  namespace Op = In::Op;
+  using Hemisphere = PB::Projection::GnomonicHemisphere;
+  int grid_runs = 0;
+  const auto operators = run_counting_table<Op::SampleGridV4>(grid_runs);
+  const In::ChainEntryRequest CHAIN[] = {
+      {"project", Op::ProjectGnomonic::ID},
+      {"sample", Op::SampleGridV4::ID},
+      {"color", Op::ColorizeGeneratedPaletteV4::ID},
+  };
+  struct Change {
+    const char *name;
+    void (*apply)(In::ChainProgram &);
+    int interior_grid_runs;
+  };
+  const Change CHANGES[] = {
+      {"projection hemisphere",
+       [](In::ChainProgram &program) {
+         param_as<Op::ProjectGnomonic::Params>(program, 0).hemisphere =
+             static_cast<uint8_t>(Hemisphere::MIRRORED);
+       },
+       2},
+      {"brightness envelope",
+       [](In::ChainProgram &program) {
+         param_as<Op::ColorizeGeneratedPaletteV4::Params>(program, 2)
+             .envelope_mode =
+             static_cast<uint8_t>(PB::Color::BrightnessEnvelope::BELL);
+       },
+       1},
+  };
+  const In::FrameContext ctx = shared_resources().context();
+  const auto views = sweep_views();
+  for (const Change &change : CHANGES) {
+    HS_CONTEXT(change.name);
+    const auto temporal = std::make_unique<TemporalBlocks>();
+    const auto fixture =
+        std::make_unique<ProgramFixture>(In::CHAIN_ARENA_BYTES, operators);
+    auto &program = fixture->program;
+    program.bind_temporal_storage(temporal->history, temporal->column);
+    if (!expect_compiled(program.compile(CHAIN)))
+      return;
+    const auto render = [&] {
+      program.prepare(ctx);
+      std::array<Color4, std::tuple_size_v<decltype(views)>> colors;
+      for (size_t index = 0; index < views.size(); ++index)
+        colors[index] = program.evaluate(views[index], ctx);
+      return colors;
+    };
+    const auto previous = render();
+    program.capture_history();
+    change.apply(program);
+    const auto current = render();
+    HS_EXPECT_TRUE(program.history_continuous());
+    int changed = 0;
+    constexpr int STEPS = 4;
+    for (int step = 0; step <= STEPS; ++step) {
+      HS_CONTEXT("fraction step", step);
+      const float fraction = static_cast<float>(step) / STEPS;
+      program.prepare_column(ctx, ctx, fraction);
+      for (size_t index = 0; index < views.size(); ++index) {
+        const Color4 &a = previous[index];
+        const Color4 &b = current[index];
+        changed += a.color != b.color;
+        grid_runs = 0;
+        const Color4 actual =
+            program.evaluate_column(views[index], ctx, ctx, fraction);
+        const bool interior = fraction > 0.0f && fraction < 1.0f;
+        HS_EXPECT_EQ(grid_runs, interior ? change.interior_grid_runs : 1);
+        const Color4 expected =
+            fraction <= 0.0f ? a
+            : fraction >= 1.0f
+                ? b
+                : Color4(a.color.lerp16(b.color, frac_to_q16(fraction)),
+                         hs::lerp(a.alpha, b.alpha, fraction));
+        HS_EXPECT_LE(max_channel_gap(actual.color, expected.color), 1);
+        HS_EXPECT_NEAR(actual.alpha, expected.alpha, 1e-6f);
+      }
+    }
+    HS_EXPECT_GT(changed, 0);
+
+    program.capture_history();
+    program.prepare_column(ctx, ctx, .5f);
+    for (size_t index = 0; index < views.size(); ++index) {
+      grid_runs = 0;
+      const Color4 actual =
+          program.evaluate_column(views[index], ctx, ctx, .5f);
+      HS_EXPECT_EQ(grid_runs, 1);
+      HS_EXPECT_EQ(actual.color, current[index].color);
+    }
+  }
+}
+
+/** @brief A field change admitted by `temporal_hold_field` keeps one
+ *  evaluation of the entry at its column-sampled params. */
+inline void test_shader_chain_held_field_keeps_one_evaluation() {
+  namespace Op = In::Op;
+  int planar_runs = 0;
+  const auto operators = run_counting_table<Op::SamplePlanar>(planar_runs);
+  const auto temporal = std::make_unique<TemporalBlocks>();
+  const auto fixture =
+      std::make_unique<ProgramFixture>(In::CHAIN_ARENA_BYTES, operators);
+  auto &program = fixture->program;
+  program.bind_temporal_storage(temporal->history, temporal->column);
+  const In::ChainEntryRequest CHAIN[] = {
+      {"project", Op::ProjectStereographic::ID},
+      {"sample", Op::SamplePlanar::ID},
+      {"color", Op::ColorizeGeneratedPaletteV4::ID},
+  };
+  if (!expect_compiled(program.compile(CHAIN)))
+    return;
+  const In::FrameContext ctx = shared_resources().context();
+  auto &planar = param_as<Op::SamplePlanar::Params>(program, 1);
+  planar.source = static_cast<uint8_t>(PB::Source::PlanarKind::GRID);
+  program.prepare(ctx);
+  program.capture_history();
+  planar.spiral.coordinate_system ^= 1;
+  program.prepare(ctx);
+  HS_EXPECT_TRUE(program.history_continuous());
+  const auto views = sweep_views();
+  std::array<Color4, std::tuple_size_v<decltype(views)>> current;
+  for (size_t index = 0; index < views.size(); ++index)
+    current[index] = program.evaluate(views[index], ctx);
+  program.prepare_column(ctx, ctx, .5f);
+  for (size_t index = 0; index < views.size(); ++index) {
+    planar_runs = 0;
+    const Color4 actual = program.evaluate_column(views[index], ctx, ctx, .5f);
+    HS_EXPECT_EQ(planar_runs, 1);
+    HS_EXPECT_EQ(actual.color, current[index].color);
+  }
+}
+
 inline void test_shader_chain_state_identity_migration() {
   CountLifecycle::reset();
   auto fixture =

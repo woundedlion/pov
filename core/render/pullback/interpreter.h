@@ -8,6 +8,7 @@
 
 #if HS_ENABLE_CHAIN_INTERPRETER
 
+#include <bit>
 #include <limits>
 
 #include <cstring>
@@ -386,8 +387,9 @@ public:
   /**
    * @brief Whether every column can sample between the retained endpoint and
    *        the committed program.
-   * @return False without a retained endpoint or when an enum or snapping
-   *         field differs, except fields admitted by `temporal_hold_field`.
+   * @return False without a retained endpoint, across a source-morph snap or
+   *         seek, or when an operator's `history_continuous` hook rejects the
+   *         endpoints.
    */
   bool history_continuous() const {
     if (!history_live || !source_morph_continuous())
@@ -395,27 +397,11 @@ public:
     const Side &side = sides[active];
     for (size_t index = 0; index < side.count; ++index) {
       const ChainOp &op = side.ops[index];
-      uint8_t *const current_params =
-          const_cast<uint8_t *>(const_block_ptr(active, op.param_offset));
-      uint8_t *const previous_params = history + op.param_offset;
       const auto &runtime = op.op->runtime;
       if (runtime.history_continuous != nullptr &&
-          !runtime.history_continuous(previous_params, current_params))
+          !runtime.history_continuous(history + op.param_offset,
+                                      const_block_ptr(active, op.param_offset)))
         return false;
-      for (uint16_t field = 0; field < op.op->schema_count; ++field) {
-        const ParamFieldInfo &info = op.op->schema[field];
-        if ((info.enum_count == 0 && info.curve != FieldCurve::SNAP) ||
-            (source_morph.index == index && !crossing_field(info.id)))
-          continue;
-        const size_t bytes = info.enum_count > 0 ? 1 : sizeof(float);
-        if (std::memcmp(op.op->runtime.param_address(current_params, field),
-                        op.op->runtime.param_address(previous_params, field),
-                        bytes) != 0 &&
-            (runtime.temporal_hold_field == nullptr ||
-             !runtime.temporal_hold_field(field, previous_params,
-                                          current_params)))
-          return false;
-      }
     }
     return true;
   }
@@ -427,9 +413,16 @@ public:
    * @param previous_ctx Retained frame context; prepares the color suffix's
    *        second endpoint.
    * @param fraction Column's frame fraction in [0, 1].
-   * @details Requires history_continuous(). Overwrites the prepared blocks;
-   * prepare() restores the current endpoint. Sampled states stay live until
-   * the next prepare_column() or clear_history().
+   * @details Requires history_continuous(). The suffix from the color
+   * carrier, or from the first entry whose enum or snapping field differs
+   * outside `temporal_hold_field`, is prepared once per endpoint; the current
+   * endpoint's params for differing entries occupy the inactive program arena
+   * until the next compile(). Differing fields are read on the first column
+   * after advance(), prepare() or capture_history(). Both endpoints share the
+   * sampled states.
+   * Overwrites the prepared blocks; prepare() restores the current endpoint.
+   * Sampled states stay live until the next prepare_column() or
+   * clear_history().
    */
   void prepare_column(const FrameContext &ctx, const FrameContext &previous_ctx,
                       float fraction) {
@@ -443,16 +436,20 @@ public:
           column + op.param_offset, history + op.param_offset,
           const_block_ptr(active, op.param_offset), fraction);
     }
+    if (!intervals_prepared)
+      plan_endpoint_suffix();
+    write_current_column_params();
     const std::span<const ChainOp> ops(side.ops, side.count);
-    const auto column_params = [&](size_t index) {
+    const auto previous_params = [&](size_t index) {
       return column + side.ops[index].param_offset;
+    };
+    const auto current_params = [&](size_t index) {
+      return column_current_params(index);
     };
     for (size_t index = 0; index < side.count; ++index) {
       const ChainOp &op = side.ops[index];
       const OperatorRuntime &runtime = op.op->runtime;
       uint8_t *params = column + op.param_offset;
-      const TranslationLattice downstream =
-          downstream_lattice(ops, index, column_params);
       const void *state = const_block_ptr(active, op.state_offset);
       if (runtime.sample_state != nullptr) {
         if (!intervals_prepared)
@@ -464,28 +461,35 @@ public:
                              history + op.prepared_offset);
         state = column + op.state_offset;
       }
-      prepare_op(index, ctx, params, state,
+      prepare_op(index, ctx, current_params(index), state,
                  static_cast<uint8_t *>(block_ptr(active, op.prepared_offset)),
-                 downstream);
-      if (op.op->output == CarrierId::COLOR) {
-        FrameContext previous_color_ctx = previous_ctx;
-        Modulation::Endpoint selected{};
-        if (runtime.modulation_key != nullptr) {
-          const auto key = runtime.modulation_key(state);
-          const auto *current = Modulation::find_endpoint(ctx.modulations, key);
-          const auto *previous =
-              Modulation::find_endpoint(previous_ctx.modulations, key);
-          if (!previous_ctx.modulation_morph(key) &&
-              (current == nullptr || previous == nullptr ||
-               !Modulation::same_topology(current->config, previous->config) ||
-               Modulation::same_field(*current, *previous)))
-            previous = current;
-          selected = {key, previous};
-          previous_color_ctx.modulations = std::span(&selected, 1);
-        }
-        runtime.prepare(previous_color_ctx, params, state,
-                        column + op.prepared_offset, downstream);
+                 downstream_lattice(ops, index, current_params));
+      if (index < column_begin)
+        continue;
+      const TranslationLattice downstream =
+          downstream_lattice(ops, index, previous_params);
+      if (op.op->output != CarrierId::COLOR) {
+        prepare_op(index, ctx, params, state, column + op.prepared_offset,
+                   downstream, PREVIOUS_SUFFIX);
+        continue;
       }
+      FrameContext previous_color_ctx = previous_ctx;
+      Modulation::Endpoint selected{};
+      if (runtime.modulation_key != nullptr) {
+        const auto key = runtime.modulation_key(state);
+        const auto *current = Modulation::find_endpoint(ctx.modulations, key);
+        const auto *previous =
+            Modulation::find_endpoint(previous_ctx.modulations, key);
+        if (!previous_ctx.modulation_morph(key) &&
+            (current == nullptr || previous == nullptr ||
+             !Modulation::same_topology(current->config, previous->config) ||
+             Modulation::same_field(*current, *previous)))
+          previous = current;
+        selected = {key, previous};
+        previous_color_ctx.modulations = std::span(&selected, 1);
+      }
+      runtime.prepare(previous_color_ctx, params, state,
+                      column + op.prepared_offset, downstream);
     }
     column_states_live = true;
     intervals_prepared = true;
@@ -499,7 +503,8 @@ public:
    * @param ctx Current frame context.
    * @param previous_ctx Retained frame context.
    * @param fraction Column's frame fraction in [0, 1].
-   * @return Deferred endpoint colors blended before one finalization.
+   * @return The endpoint suffixes' deferred colors blended by @p fraction
+   *         before one finalization.
    */
   Color4 evaluate_column(const math::Vector &view, const FrameContext &ctx,
                          const FrameContext &previous_ctx,
@@ -511,37 +516,38 @@ public:
     void *out = slot_b;
     ::new (in) SphereSample{view, 0.0f};
     const Side &side = sides[active];
-    size_t color_begin = 0;
-    while (color_begin < side.count &&
-           side.ops[color_begin].op->output != CarrierId::COLOR) {
-      const ChainOp &op = side.ops[color_begin];
-      run_op(color_begin++, in, out, ctx, column + op.param_offset,
+    for (size_t index = 0; index < column_begin; ++index) {
+      const ChainOp &op = side.ops[index];
+      run_op(index, in, out, ctx, column + op.param_offset,
              const_block_ptr(active, op.prepared_offset));
       std::swap(in, out);
     }
     std::memcpy(prefix, in, SLOT_SIZE);
-    const auto endpoint = [&](const FrameContext &context, bool previous) {
+    const auto endpoint = [&](bool previous) {
       in = slot_a;
       out = slot_b;
       std::memcpy(in, prefix, SLOT_SIZE);
-      for (size_t index = color_begin; index < side.count; ++index) {
+      for (size_t index = column_begin; index < side.count; ++index) {
         const ChainOp &op = side.ops[index];
-        const uint8_t *prepared =
-            previous ? column + op.prepared_offset
-                     : const_block_ptr(active, op.prepared_offset);
-        op.op->runtime.run(in, out, context, column + op.param_offset,
-                           prepared);
+        if (previous)
+          run_op(index, in, out,
+                 op.op->output == CarrierId::COLOR ? previous_ctx : ctx,
+                 column + op.param_offset, column + op.prepared_offset,
+                 PREVIOUS_SUFFIX);
+        else
+          run_op(index, in, out, ctx, column_current_params(index),
+                 const_block_ptr(active, op.prepared_offset));
         std::swap(in, out);
       }
       return *std::launder(reinterpret_cast<const ColorSample *>(in));
     };
     if (fraction >= 1.0f)
-      return finish_color_sample(endpoint(ctx, false));
-    const ColorSample previous = endpoint(previous_ctx, true);
+      return finish_color_sample(endpoint(false));
+    const ColorSample previous = endpoint(true);
     if (fraction <= 0.0f)
       return finish_color_sample(previous);
     return finish_color_sample(
-        blend_color_samples(previous, endpoint(ctx, false), fraction));
+        blend_color_samples(previous, endpoint(false), fraction));
   }
 
   /** @brief Drops the retained endpoint and the sampled column states; the
@@ -933,6 +939,92 @@ private:
     return true;
   }
 
+  static constexpr uint8_t CURRENT_SUFFIX =
+      0; ///< Suffix at the current endpoint.
+  static constexpr uint8_t PREVIOUS_SUFFIX =
+      1; ///< Suffix at the retained endpoint.
+  static_assert(MAX_CHAIN_OPS <= 32, "column endpoint mask is 32 bits");
+
+  /** @brief Whether a discrete field changes between the retained and current
+      endpoints, outside the source morph and `temporal_hold_field`.
+      @param index Entry index.
+      @param field Schema field index.
+      @return True when the column evaluates the entry once per endpoint. */
+  bool endpoint_field(size_t index, uint16_t field) const {
+    const ChainOp &op = sides[active].ops[index];
+    const ParamFieldInfo &info = op.op->schema[field];
+    if ((info.enum_count == 0 && info.curve != FieldCurve::SNAP) ||
+        (source_morph.index == index && !crossing_field(info.id)))
+      return false;
+    const auto &runtime = op.op->runtime;
+    uint8_t *const current =
+        const_cast<uint8_t *>(const_block_ptr(active, op.param_offset));
+    uint8_t *const previous = history + op.param_offset;
+    return std::memcmp(runtime.param_address(current, field),
+                       runtime.param_address(previous, field),
+                       info.enum_count > 0 ? 1 : sizeof(float)) != 0 &&
+           (runtime.temporal_hold_field == nullptr ||
+            !runtime.temporal_hold_field(field, previous, current));
+  }
+
+  /** @brief Marks the entries whose discrete fields change and the first
+      entry evaluated once per endpoint. */
+  void plan_endpoint_suffix() {
+    const Side &side = sides[active];
+    column_endpoint_mask = 0;
+    column_begin = side.count;
+    for (size_t index = 0; index < side.count; ++index) {
+      if (column_begin == side.count &&
+          side.ops[index].op->output == CarrierId::COLOR)
+        column_begin = index;
+      for (uint16_t field = 0; field < side.ops[index].op->schema_count;
+           ++field)
+        if (endpoint_field(index, field)) {
+          column_endpoint_mask |= 1U << index;
+          break;
+        }
+    }
+    if (column_endpoint_mask == 0)
+      return;
+    size_t split = std::countr_zero(column_endpoint_mask);
+    // The entry before reads the differing entry's lattice in prepare.
+    if (split > 0 && side.ops[split].op->runtime.translation_lattice != nullptr)
+      --split;
+    column_begin = std::min(column_begin, split);
+  }
+
+  /** @brief Writes each differing entry's current-endpoint column params into
+      the inactive arena: its column params with the differing discrete fields
+      taken from the current endpoint. */
+  void write_current_column_params() {
+    const Side &side = sides[active];
+    for (uint32_t mask = column_endpoint_mask; mask != 0; mask &= mask - 1) {
+      const size_t index = std::countr_zero(mask);
+      const ChainOp &op = side.ops[index];
+      const auto &runtime = op.op->runtime;
+      uint8_t *alternate = blocks[active ^ 1] + op.param_offset;
+      uint8_t *current =
+          const_cast<uint8_t *>(const_block_ptr(active, op.param_offset));
+      std::memcpy(alternate, column + op.param_offset, runtime.param.size);
+      for (uint16_t field = 0; field < op.op->schema_count; ++field)
+        if (endpoint_field(index, field))
+          std::memcpy(runtime.param_address(alternate, field),
+                      runtime.param_address(current, field),
+                      op.op->schema[field].enum_count > 0 ? 1 : sizeof(float));
+    }
+  }
+
+  /** @brief Entry @p index's column params at the current endpoint.
+      @param index Entry index.
+      @return The inactive-arena copy for a differing entry, else the shared
+              column params. */
+  const uint8_t *column_current_params(size_t index) const {
+    const uint32_t offset = sides[active].ops[index].param_offset;
+    return (column_endpoint_mask & (1U << index)) != 0
+               ? blocks[active ^ 1] + offset
+               : column + offset;
+  }
+
   bool source_morph_continuous() const {
     if (source_morph.index == MAX_CHAIN_OPS)
       return previous_source_morph.index == MAX_CHAIN_OPS ||
@@ -988,7 +1080,8 @@ private:
 
   void prepare_op(size_t index, const FrameContext &ctx, const void *params,
                   const void *state, uint8_t *prepared,
-                  const TranslationLattice &downstream) {
+                  const TranslationLattice &downstream,
+                  uint8_t suffix = CURRENT_SUFFIX) {
     const auto &runtime = sides[active].ops[index].op->runtime;
     if (source_prepared && index == source_morph.index) {
       runtime.prepare(ctx, source_primary_params(), state, prepared,
@@ -1010,17 +1103,21 @@ private:
             reinterpret_cast<const Warp::PreparedAffineSlot *>(prepared));
         const float phase =
             static_cast<const Op::AffineClockState *>(state)->phase;
-        source_offsets[0] = Warp::endpoint_translation_offset(
+        auto &offsets = source_offsets[suffix];
+        offsets[0] = Warp::endpoint_translation_offset(
             warp, phase, live, lattice(source_primary_params()));
         if (sample_both_sources())
-          source_offsets[1] = Warp::endpoint_translation_offset(
+          offsets[1] = Warp::endpoint_translation_offset(
               warp, phase, live, lattice(source_morph.to.data()));
+        if (suffix == CURRENT_SUFFIX)
+          source_offsets[PREVIOUS_SUFFIX] = offsets;
       }
     }
   }
 
   void run_op(size_t index, const void *in, void *out, const FrameContext &ctx,
-              const void *params, const uint8_t *prepared) const {
+              const void *params, const uint8_t *prepared,
+              uint8_t suffix = CURRENT_SUFFIX) const {
     const auto &runtime = sides[active].ops[index].op->runtime;
     if (!source_prepared || index != source_morph.index) {
       runtime.run(in, out, ctx, params, prepared);
@@ -1046,7 +1143,7 @@ private:
     const auto &input = *std::launder(static_cast<const PlaneSample *>(in));
     const auto sample = [&](size_t endpoint, const void *source_params,
                             const uint8_t *source_prepared) {
-      const auto offset = source_offsets[endpoint];
+      const auto offset = source_offsets[suffix][endpoint];
       if (offset.re == 0.0f && offset.im == 0.0f)
         return runtime.sample_source(input, source_params, source_prepared);
       PlaneSample adjusted = input;
@@ -1171,8 +1268,9 @@ private:
   SourceMorph previous_source_morph{};
   alignas(std::max_align_t)
       std::array<uint8_t, SOURCE_PREPARED_BYTES> source_prepared_to{};
-  std::array<math::Complex, 2>
-      source_offsets{}; ///< Raw sample translations relative to the live affine.
+  /// Raw sample translations relative to the live affine, by suffix and
+  /// source endpoint.
+  std::array<std::array<math::Complex, 2>, 2> source_offsets{};
   float source_progress = 0.0f;
   bool source_prepared = false;
   Side sides[2];
@@ -1186,6 +1284,9 @@ private:
   bool needs_prepare = false;
   bool intervals_prepared = false; ///< Column clock intervals match this frame.
   bool history_live = false;
+  uint32_t column_endpoint_mask =
+      0;                   ///< Entries with column params per endpoint.
+  size_t column_begin = 0; ///< First entry the column evaluates per endpoint.
   /// Sampled states in `column` are constructed at the active program offsets.
   bool column_states_live = false;
 };

@@ -1040,6 +1040,8 @@ inline int run_shader_chain_tests() {
   HS_RUN(test_shader_chain_program_lifetime);
   HS_RUN(test_shader_chain_refusal_migrate_failed);
   HS_RUN(test_shader_chain_column_states_outlive_evaluation);
+  HS_RUN(test_shader_chain_discrete_change_blends_columns);
+  HS_RUN(test_shader_chain_held_field_keeps_one_evaluation);
   HS_RUN(test_shader_chain_state_identity_migration);
   HS_RUN(test_shader_chain_state_continuity);
   HS_RUN(test_shader_chain_operator_state_migration);
@@ -1052,6 +1054,7 @@ inline int run_shader_chain_tests() {
   HS_RUN(test_shader_chain_discrete_changes_reset_history);
   HS_RUN(test_shader_chain_fidelity_toggle_keeps_history);
   HS_RUN(test_shader_chain_palettes_blend_across_the_frame);
+  HS_RUN(test_shader_chain_topology_change_blends_across_the_frame);
   HS_RUN(test_shader_chain_column_params_interpolate);
   HS_RUN(test_shader_chain_operator_states_sample_clocks);
   HS_RUN(test_shader_chain_effect_registers_params);

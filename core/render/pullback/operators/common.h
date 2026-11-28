@@ -43,8 +43,8 @@ namespace Interp {
  * - `set_enum_blend(const std::optional<EnumBlend> &)` and
  *   `field_sources(std::string_view)`: optional Params hooks for preview
  *   selector blends and the planar-kind mask of a field id.
- * - `temporal_hold_field`: optional fields that may change without snapping
- *   the column interval; parameter sampling still applies.
+ * - `temporal_hold_field`: optional fields whose change keeps one evaluation
+ *   at the column-sampled params instead of one per endpoint.
  * - `State` — default-constructible instance state; usually inherited from
  *   ValueStateModel, PhaseClockModel or StatelessModel. State may cache
  *   parameter-derived resources in `prepare`.

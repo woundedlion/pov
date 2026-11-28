@@ -624,8 +624,8 @@ inline void test_shader_chain_segmented_matches_single_engine() {
   HS_EXPECT_EQ(mismatches, 0);
 }
 
-/** @brief A topology change, a snapshot restore and the first frame draw the
- *  current endpoint in every column; an unchanged frame does not. */
+/** @brief A snapshot restore and the first frame draw the current endpoint in
+ *  every column; an unchanged frame does not. */
 inline void test_shader_chain_discrete_changes_reset_history() {
   using WB = ShaderChainWhiteBox;
   reset_globals();
@@ -655,11 +655,6 @@ inline void test_shader_chain_discrete_changes_reset_history() {
   HS_EXPECT_EQ(current_gap(), 0);
   draw();
   HS_EXPECT_GT(current_gap(), 0);
-  WB::color_params(chain).mapping_mode =
-      static_cast<uint8_t>(PB::Color::PaletteMapping::CUP);
-  draw();
-  HS_EXPECT_EQ(current_gap(), 0);
-  draw();
   const ChainSnapshot snapshot = chain.snapshot();
   draw();
   draw();
@@ -750,6 +745,59 @@ inline void test_shader_chain_palettes_blend_across_the_frame() {
   }
   hs::clear_mock_time();
   std::printf("  ShaderChain palette blend: worst gap %d, changed %d\n", worst,
+              changed);
+  HS_EXPECT_GT(changed, 0);
+  HS_EXPECT_LE(worst, CHAIN_TIME_TOLERANCE);
+}
+
+/** @brief Columns blend the renders before and after a brightness-envelope
+ *  topology change at their sweep time. */
+inline void test_shader_chain_topology_change_blends_across_the_frame() {
+  using WB = ShaderChainWhiteBox;
+  reset_globals();
+  WB::FX chain;
+  chain.init();
+  chain.setAnimationsPaused(true);
+  for (int draw = 0; draw < 2; ++draw) {
+    pin_frame_clock(draw);
+    chain.draw_frame();
+    chain.advance_display();
+  }
+  const In::FrameContext before = WB::frame_context(chain);
+  std::vector<Pixel> previous(96 * 20);
+  for (int x = 0; x < 96; ++x)
+    for (int y = 0; y < 20; ++y) {
+      const Color4 color = WB::program(chain).evaluate(
+          math::pixel_to_vector<96, 20>(x, y), before);
+      previous[y * 96 + x] = color.color * color.alpha;
+    }
+  WB::color_params(chain).envelope_mode =
+      static_cast<uint8_t>(PB::Color::BrightnessEnvelope::BELL);
+  pin_frame_clock(2);
+  chain.draw_frame();
+  chain.advance_display();
+  const In::FrameContext after = WB::frame_context(chain);
+  int worst = 0;
+  int changed = 0;
+  for (int x = 0; x < 96; ++x) {
+    const float fraction = Spacetime::SamplingSurface<96>::time(x);
+    for (int y = 0; y < 20; ++y) {
+      const Color4 color = WB::program(chain).evaluate(
+          math::pixel_to_vector<96, 20>(x, y), after);
+      const Pixel current = color.color * color.alpha;
+      const Pixel &old = previous[y * 96 + x];
+      changed += max_channel_gap(old, current) > 1024;
+      const auto blend = [&](uint16_t a, uint16_t b) {
+        return static_cast<uint16_t>(a + (b - a) * fraction + 0.5f);
+      };
+      const Pixel expected(blend(old.r, current.r), blend(old.g, current.g),
+                           blend(old.b, current.b));
+      worst = std::max<int>(worst,
+                            max_channel_gap(chain.get_pixel(x, y), expected));
+    }
+  }
+  hs::clear_mock_time();
+  std::printf("  ShaderChain topology blend: worst gap %d, changed %d\n", worst,
               changed);
   HS_EXPECT_GT(changed, 0);
   HS_EXPECT_LE(worst, CHAIN_TIME_TOLERANCE);

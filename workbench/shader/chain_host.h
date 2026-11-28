@@ -266,10 +266,11 @@ public:
    * @brief Advances clocks and palettes, prepares the program, and renders
    *        one frame.
    * @details With temporal sampling, each column samples params, operator
-   * state and colour resources between the retained and current endpoints.
-   * The first frame, a recompile, and a change of any topology or snapping
-   * field draw the current endpoint in every column, except fields the
-   * operator's `temporal_hold_field` policy admits.
+   * state and colour resources between the retained and current endpoints;
+   * entries whose topology or snapping fields change are evaluated at both
+   * endpoints and blended. The first frame, a recompile, and an interval
+   * `ChainProgram::history_continuous` rejects draw the current endpoint in
+   * every column.
    */
   void draw_frame() override {
     Canvas canvas(*this);
