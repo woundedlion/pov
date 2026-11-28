@@ -452,6 +452,77 @@ inline void test_csg_mixed_smooth_union_matches_welded_reports() {
 }
 
 /**
+ * @brief Verifies CSG trees emitting more spans per row than the default scan
+ *        capacity draw each pixel at their leaves' separately drawn composite.
+ */
+inline void test_csg_wide_union_matches_leaf_composite() {
+  constexpr int W = 288, H = 144;
+  constexpr int RINGS = 40;
+  using U2 = SDF::Union<SDF::Ring, SDF::Ring>;
+  using U4 = SDF::Union<U2, U2>;
+  using U8 = SDF::Union<U4, U4>;
+  using U16 = SDF::Union<U8, U8>;
+  using U32 = SDF::Union<U16, U16>;
+  using Wide = SDF::Union<U32, U8>;
+  static_assert(SDF::sdf_max_spans<Wide>::value == 2 * RINGS);
+  static_assert(SDF::sdf_max_spans<Wide>::value > Scan::TOP_SPAN_CAP);
+  static_assert(SDF::sdf_max_spans<Wide>::value > 2 * SDF::INTERVAL_SPAN_CAP);
+
+  // Coaxial rings about +X cross each row near the equator in two spans each.
+  const math::Basis basis{math::Vector(0, 1, 0), math::Vector(1, 0, 0),
+                          math::Vector(0, 0, 1)};
+  std::vector<SDF::Ring> rings;
+  rings.reserve(RINGS);
+  for (int i = 0; i < RINGS; ++i)
+    rings.emplace_back(basis, 0.05f + 0.047f * static_cast<float>(i), 0.02f);
+  std::vector<U2> u2;
+  u2.reserve(RINGS / 2);
+  for (int i = 0; i < RINGS / 2; ++i)
+    u2.emplace_back(rings[2 * i], rings[2 * i + 1]);
+  std::vector<U4> u4;
+  u4.reserve(RINGS / 4);
+  for (int i = 0; i < RINGS / 4; ++i)
+    u4.emplace_back(u2[2 * i], u2[2 * i + 1]);
+  std::vector<U8> u8;
+  u8.reserve(RINGS / 8);
+  for (int i = 0; i < RINGS / 8; ++i)
+    u8.emplace_back(u4[2 * i], u4[2 * i + 1]);
+  const U16 u16a(u8[0], u8[1]), u16b(u8[2], u8[3]);
+  const U32 u32(u16a, u16b);
+  const Wide wide(u32, u8[4]);
+
+  std::vector<float> composite(W * H, 0.0f);
+  for (const SDF::Ring &ring : rings) {
+    const auto alone = scan_coverage<W, H>(ring);
+    for (size_t i = 0; i < composite.size(); ++i)
+      composite[i] = std::max(composite[i], alone[i]);
+  }
+  const auto actual = scan_coverage<W, H>(wide);
+  for (size_t i = 0; i < composite.size(); ++i)
+    HS_EXPECT_NEAR(actual[i], composite[i], 1e-5f);
+
+  int row_runs = 0;
+  for (int x = 1; x < W; ++x)
+    row_runs += composite[(H / 2) * W + x] > 0.0f &&
+                composite[(H / 2) * W + x - 1] == 0.0f;
+  HS_EXPECT_GT(row_runs, static_cast<int>(SDF::INTERVAL_SPAN_CAP));
+
+  // An Intersection child as wide as the union, clipped by a filled cap.
+  const math::Basis cap_basis = math::make_basis(
+      math::Quaternion(), math::Vector(1, 0, 0.6f).normalized());
+  const SDF::PlanarPolygon cap(cap_basis, 0.7f, 8, 0.0f);
+  const SDF::Intersection<Wide, SDF::PlanarPolygon> clipped(wide, cap);
+  const auto fill = scan_coverage<W, H>(cap);
+  const auto actual_clipped = scan_coverage<W, H>(clipped);
+  int kept = 0;
+  for (size_t i = 0; i < composite.size(); ++i) {
+    HS_EXPECT_NEAR(actual_clipped[i], std::min(composite[i], fill[i]), 1e-5f);
+    kept += actual_clipped[i] > 0.0f;
+  }
+  HS_EXPECT_GT(kept, 0);
+}
+
+/**
  * @brief Verifies the stroke anti-aliasing alpha is a monotone ramp.
  * @details The alpha falls from ~1 at the ring centerline to 0 at its outer
  * surface through intermediate values, sampled radially outward across the

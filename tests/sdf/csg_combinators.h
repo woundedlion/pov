@@ -634,8 +634,8 @@ inline void test_union_seam_straddle_merges_overlapping_intervals() {
 /**
  * @brief Verifies three- and four-way nested Unions of real leaves compile and
  *        emit every child arc.
- * @details Nesting depth is gated by sdf_max_spans. Four coaxial rings at
- *   disjoint radii cross an equatorial row in 8 disjoint spans.
+ * @details Four coaxial rings at disjoint radii cross an equatorial row in 8
+ *   disjoint spans.
  */
 inline void test_nested_union_emits_every_child_arc() {
   using P = std::pair<float, float>;
@@ -653,8 +653,6 @@ inline void test_nested_union_emits_every_child_arc() {
   static_assert(SDF::sdf_max_spans<SDF::Ring>::value == 2);
   static_assert(SDF::sdf_max_spans<U3>::value == 6);
   static_assert(SDF::sdf_max_spans<U4>::value == 8);
-  // Under Intersection, each child must fit one IntervalBuffer.
-  static_assert(sizeof(SDF::Intersection<U2, U2>) > 0);
 
   U2 u_lo(r1, r2), u_hi(r3, r4);
   U3 u3(u_lo, r3);

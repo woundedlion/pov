@@ -248,11 +248,9 @@ inline constexpr float ANGULAR_REPEAT_FOLD_SLOP = 0.01f;
  *  the near-pole rows where the 1 / sin(phi) amplification peaks. */
 inline constexpr float ANGULAR_REPEAT_Y_AXIS_TOL_SQ = 1e-8f;
 
-/** Per-row accumulator for a binary CSG op that merges BOTH children's spans
- *  into one buffer (Union/SmoothUnion). Each child can contribute up to
- *  INTERVAL_SPAN_CAP spans, so the union accumulator is sized to hold both. */
-using MergedIntervalBuffer =
-    StaticCircularBuffer<Interval, 2 * INTERVAL_SPAN_CAP>;
+/** Per-row span buffer sized to a composition's span bound.
+ *  @tparam N Capacity in spans. */
+template <size_t N> using SpanBuffer = StaticCircularBuffer<Interval, N>;
 
 /**
  * @brief Places a per-row CSG span buffer in a guarded scratch arena.
@@ -286,8 +284,8 @@ template <typename Shape> struct AngularRepeat;
 
 /** Compile-time upper bound on the scanline spans a shape may emit to its
  * parent in one row. An unrecognized shape falls back to INTERVAL_SPAN_CAP.
- * Union/SmoothUnion merge both children into one MergedIntervalBuffer, so their
- * bound is the sum of the children's. */
+ * A combinator's bound derives from its children's, and its per-row span
+ * buffers are sized to them. */
 template <typename T> struct sdf_max_spans {
   static constexpr size_t value = INTERVAL_SPAN_CAP; ///< Max spans per row.
 };

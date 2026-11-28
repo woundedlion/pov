@@ -96,6 +96,7 @@ inline int run_scan_tests() {
   HS_RUN(test_csg_mixed_union_matches_max_composite);
   HS_RUN(test_csg_mixed_intersection_matches_min_composite);
   HS_RUN(test_csg_mixed_smooth_union_matches_welded_reports);
+  HS_RUN(test_csg_wide_union_matches_leaf_composite);
 
   HS_RUN(test_star_pixel_placement);
   HS_RUN(test_planar_polygon_pixel_placement);

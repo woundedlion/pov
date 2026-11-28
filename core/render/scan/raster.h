@@ -929,18 +929,51 @@ emit_row_runs(bool handled, const IntervalBufT &intervals, NormBufT &norm,
     clip_run(static_cast<int>(run.start), static_cast<int>(run.end), xc, emit);
 }
 
-/** Capacity of scan_region's per-row emission buffer, and so the compile-time
- *  ceiling on sdf_max_spans of any shape handed to a rasterizer. Covers a
- *  top-level Union/SmoothUnion (|A|+|B|) and Subtract (|A|); a top-level
- *  Intersection (2·|A| + 2·|B|) fits when |A| + |B| <=
- *  INTERVAL_SPAN_CAP + 1. */
+/** Capacity of scan_region's per-row emission buffer for a producer that
+ *  names none through WideSpans. */
 inline constexpr size_t TOP_SPAN_CAP = 2 * SDF::INTERVAL_SPAN_CAP + 2;
 
-/** Traps at compile time when a top-level shape can emit more spans per row
- *  than scan_region's buffer holds. */
-template <typename ShapeT>
-inline constexpr bool fits_top_span_cap =
-    SDF::sdf_max_spans<std::remove_cvref_t<ShapeT>>::value <= TOP_SPAN_CAP;
+/**
+ * @brief An interval producer that may emit more spans per row than
+ *        TOP_SPAN_CAP.
+ * @tparam CAP Most spans the producer emits in one row.
+ * @tparam Fn Producer, as scan_region's get_intervals.
+ */
+template <size_t CAP, typename Fn> struct WideSpans {
+  Fn fn; ///< Wrapped producer.
+  /**
+   * @brief Forwards one row to the producer.
+   * @tparam OutFn Sink type.
+   * @param y Row index.
+   * @param out Sink accepting (float start, float end).
+   * @return The producer's result.
+   */
+  template <typename OutFn>
+  HS_HOT_INLINE bool operator()(int y, OutFn &&out) const {
+    return fn(y, out);
+  }
+};
+
+/** Per-row span capacity scan_region gives a producer. */
+template <typename Fn> inline constexpr size_t span_capacity = TOP_SPAN_CAP;
+/** A WideSpans producer gets the capacity it names. */
+template <size_t CAP, typename Fn>
+inline constexpr size_t span_capacity<WideSpans<CAP, Fn>> = CAP;
+
+/**
+ * @brief Gives an interval producer the per-row span capacity it needs.
+ * @tparam SPANS Most spans the producer emits in one row.
+ * @tparam Fn Producer type.
+ * @param fn Producer, as scan_region's get_intervals.
+ * @return @p fn when TOP_SPAN_CAP holds SPANS, else @p fn wrapped in
+ *         WideSpans.
+ */
+template <size_t SPANS, typename Fn> HS_HOT_INLINE auto spans_for(Fn fn) {
+  if constexpr (SPANS <= TOP_SPAN_CAP)
+    return fn;
+  else
+    return WideSpans<SPANS, Fn>{fn};
+}
 
 /**
  * @brief Body of scan_region, for the fixed meridian or column-time state.
@@ -977,13 +1010,11 @@ scan_region_body(int y_min, int y_max, IntervalFn &get_intervals,
 
   // Scratch arena owns row intervals; seam splitting needs twice their capacity.
   ScratchScope scope(scratch);
-  using IntervalBuf = StaticCircularBuffer<SDF::Interval, TOP_SPAN_CAP>;
-  using NormBuf = StaticCircularBuffer<SDF::Interval, 2 * TOP_SPAN_CAP>;
-  static_assert(IntervalBuf::CAPACITY >= SDF::MergedIntervalBuffer::CAPACITY,
-                "scan_region intervals must hold a top-level Union's merged "
-                "emission (|A|+|B|)");
-  static_assert(NormBuf::CAPACITY == 2 * IntervalBuf::CAPACITY,
-                "norm must hold 2 spans per input interval (seam split)");
+  using IntervalBuf =
+      SDF::SpanBuffer<span_capacity<std::remove_cvref_t<IntervalFn>>>;
+  using NormBuf = SDF::SpanBuffer<2 * IntervalBuf::CAPACITY>;
+  static_assert(sizeof(IntervalBuf) + sizeof(NormBuf) <= DEFAULT_SCRATCH_B_SIZE,
+                "scan_region's per-row span buffers exceed the scratch arena");
   auto &intervals = *scratch.make<IntervalBuf>();
   auto &norm = *scratch.make<NormBuf>();
 
@@ -1369,9 +1400,10 @@ inline void rasterize_column_time(PipelineT &pipeline, Canvas &canvas,
   // A block of n columns spans n - 1 columns of sweep time.
   const float turn_per_column = view.sweep_rate / (W / 2);
 
+  constexpr size_t SPANS = std::max(SDF::sdf_max_spans<ShapeT>::value,
+                                    SDF::sdf_max_spans<Proxy>::value);
   scan_region_column_time<W, H>(
-      y_lo, y_hi,
-      [&](int y, auto &&out) {
+      y_lo, y_hi, spans_for<SPANS>([&](int y, auto &&out) {
         if (full_rows)
           return false;
         if constexpr (SAME_TYPE) {
@@ -1381,7 +1413,7 @@ inline void rasterize_column_time(PipelineT &pipeline, Canvas &canvas,
             return swept->template get_horizontal_intervals<W, H>(y, out);
           return shape.template get_horizontal_intervals<W, H>(y, out);
         }
-      },
+      }),
       [&](int wx, int y, const math::Vector &p, int max_run) {
         // A prepared probe sizes its row's block slack without the turn, so
         // it walks every column.
@@ -1433,10 +1465,11 @@ rasterize_fixed(PipelineT &pipeline, Canvas &canvas, const ShapeT &shape,
 
   scan_region_flash<W, H, false>(
       y_lo, y_hi,
-      [&](int y, auto &&out) HS_HOT_INLINE {
-        prepare_probe_row<W, H>(probe, shape, y, debug);
-        return shape.template get_horizontal_intervals<W, H>(y, out);
-      },
+      spans_for<SDF::sdf_max_spans<ShapeT>::value>(
+          [&](int y, auto &&out) HS_HOT_INLINE {
+            prepare_probe_row<W, H>(probe, shape, y, debug);
+            return shape.template get_horizontal_intervals<W, H>(y, out);
+          }),
       [&](int wx, int y, const math::Vector &p, int max_run) HS_HOT_INLINE {
         if constexpr (std::is_same_v<decltype(probe), SDF::DirectDistance>)
           return process_pixel<W, H, ComputeUVs>(
@@ -1450,7 +1483,7 @@ rasterize_fixed(PipelineT &pipeline, Canvas &canvas, const ShapeT &shape,
       xc, nullptr);
 }
 
-/** @brief Checks the scan shape interface and top-level span capacity.
+/** @brief Checks the scan shape interface.
  * @tparam W,H Canvas dimensions.
  * @tparam ShapeT SDF shape type. */
 template <int W, int H, typename ShapeT> consteval void require_scan_shape() {
@@ -1458,10 +1491,6 @@ template <int W, int H, typename ShapeT> consteval void require_scan_shape() {
   static_assert(SDF::ScanShape<Shape, W, H>,
                 "Scan shape must expose is_solid, get_vertical_bounds<H>(), "
                 "get_horizontal_intervals<W, H>() and distance<ComputeUVs>()");
-  static_assert(
-      fits_top_span_cap<Shape>,
-      "top-level shape can emit more spans per row than scan_region's "
-      "buffer holds; flatten the composition or raise INTERVAL_SPAN_CAP");
 }
 
 /**
@@ -1596,10 +1625,12 @@ rasterize_solid(PipelineT &pipeline, Canvas &canvas, const auto &shape,
     plot_color = debug_tint(plot_color);
   scan_region<W, H>(
       y_lo, y_hi,
-      [&](int y, auto &&out) {
-        prepare_probe_row<W, H>(probe, shape, y, effective_debug);
-        return shape.template get_horizontal_intervals<W, H>(y, out);
-      },
+      spans_for<
+          SDF::sdf_max_spans<std::remove_cvref_t<decltype(shape)>>::value>(
+          [&](int y, auto &&out) {
+            prepare_probe_row<W, H>(probe, shape, y, effective_debug);
+            return shape.template get_horizontal_intervals<W, H>(y, out);
+          }),
       [&](int x, int y, const math::Vector &p, int max_run) {
         if (effective_debug) {
           plot_span<false>(pipeline, canvas, x, max_run, y, plot_color, 0,

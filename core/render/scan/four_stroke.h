@@ -319,9 +319,12 @@ void rasterize_four_stroke_sdf(auto &pipeline, Canvas &canvas,
   };
   if constexpr (SDF::SweptBounded<Shape>) {
     const auto padded = shape.swept(padding);
-    walk(padded.template get_vertical_bounds<H>(), [&](int y, auto &&out) {
-      return padded.template get_horizontal_intervals<W, H>(y, out);
-    });
+    constexpr size_t SPANS =
+        SDF::sdf_max_spans<std::remove_cvref_t<decltype(padded)>>::value;
+    walk(padded.template get_vertical_bounds<H>(),
+         spans_for<SPANS>([&](int y, auto &&out) {
+           return padded.template get_horizontal_intervals<W, H>(y, out);
+         }));
   } else {
     walk(swept_rows<H>(shape.template get_vertical_bounds<H>(), padding),
          [](int, auto &&) { return false; });

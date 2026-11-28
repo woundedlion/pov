@@ -118,11 +118,6 @@ template <typename A, typename B> struct Union {
 
   static_assert(SDFShape<A> && SDFShape<B>,
                 "CSG Union children must be SDF shapes (is_solid)");
-  static_assert(
-      sdf_max_spans<A>::value + sdf_max_spans<B>::value <=
-          2 * INTERVAL_SPAN_CAP,
-      "nested CSG union exceeds MergedIntervalBuffer capacity; flatten "
-      "the union or raise INTERVAL_SPAN_CAP");
 
   /**
    * @brief Builds a union of two child shapes.
@@ -175,8 +170,12 @@ template <typename A, typename B> struct Union {
    */
   template <int W, int H, typename OutputIt>
   bool get_horizontal_intervals(int y, OutputIt out) const {
+    using Merged =
+        SpanBuffer<sdf_max_spans<A>::value + sdf_max_spans<B>::value>;
+    static_assert(sizeof(Merged) <= DEFAULT_SCRATCH_B_SIZE,
+                  "CSG Union's per-row span buffer exceeds the scratch arena");
     ScratchScope scratch(scratch_arena_b);
-    MergedIntervalBuffer &merged = scratch_spans<MergedIntervalBuffer>(scratch);
+    Merged &merged = scratch_spans<Merged>(scratch);
 
     // One child fell back to full width: the whole row needs the full scan, so
     // the merged buffer is discarded and B need not be evaluated.
@@ -272,11 +271,6 @@ template <typename A, typename B> struct SmoothUnion {
 
   static_assert(SDFShape<A> && SDFShape<B>,
                 "CSG SmoothUnion children must be SDF shapes (is_solid)");
-  static_assert(
-      sdf_max_spans<A>::value + sdf_max_spans<B>::value <=
-          2 * INTERVAL_SPAN_CAP,
-      "nested CSG smooth-union exceeds MergedIntervalBuffer capacity; "
-      "flatten the union or raise INTERVAL_SPAN_CAP");
   static_assert(blends_smoothly<A> && blends_smoothly<B>,
                 "CSG SmoothUnion children must report a signed distance "
                 "outside their surface; a far-sentinel clamper welds to "
@@ -362,8 +356,13 @@ template <typename A, typename B> struct SmoothUnion {
     const auto b_band = b.template get_vertical_bounds<H>();
     if (near_edge(b_band))
       return false;
+    using Merged =
+        SpanBuffer<sdf_max_spans<A>::value + sdf_max_spans<B>::value>;
+    static_assert(
+        sizeof(Merged) <= DEFAULT_SCRATCH_B_SIZE,
+        "CSG SmoothUnion's per-row span buffer exceeds the scratch arena");
     ScratchScope scratch(scratch_arena_b);
-    MergedIntervalBuffer &merged = scratch_spans<MergedIntervalBuffer>(scratch);
+    Merged &merged = scratch_spans<Merged>(scratch);
     // Angular padding k spans k/sin(phi) columns of azimuth; the
     // equatorial conversion under-covers toward the poles. Clamp to full width
     // where the latitude factor diverges.
@@ -635,13 +634,6 @@ template <typename A, typename B> struct Intersection {
 
   static_assert(SDFShape<A> && SDFShape<B>,
                 "CSG Intersection children must be SDF shapes (is_solid)");
-  // Each child is collected into an IntervalBuffer (cap INTERVAL_SPAN_CAP)
-  // before the merge-sweep.
-  static_assert(
-      sdf_max_spans<A>::value <= INTERVAL_SPAN_CAP &&
-          sdf_max_spans<B>::value <= INTERVAL_SPAN_CAP,
-      "nested CSG Intersection child exceeds IntervalBuffer capacity; "
-      "flatten the nesting or raise INTERVAL_SPAN_CAP");
 
   /**
    * @brief Builds an intersection of two child shapes.
@@ -695,9 +687,19 @@ template <typename A, typename B> struct Intersection {
    */
   template <int W, int H, typename OutputIt>
   bool get_horizontal_intervals(int y, OutputIt out) const {
+    // The seam split at most doubles a child's spans.
+    using SpansA = SpanBuffer<sdf_max_spans<A>::value>;
+    using SpansB = SpanBuffer<sdf_max_spans<B>::value>;
+    using NormA = SpanBuffer<2 * sdf_max_spans<A>::value>;
+    using NormB = SpanBuffer<2 * sdf_max_spans<B>::value>;
+    static_assert(sizeof(SpansA) + sizeof(SpansB) + sizeof(NormA) +
+                          sizeof(NormB) <=
+                      DEFAULT_SCRATCH_B_SIZE,
+                  "CSG Intersection's per-row span buffers exceed the scratch "
+                  "arena");
     ScratchScope scratch(scratch_arena_b);
-    IntervalBuffer &intervals_a = scratch_spans<IntervalBuffer>(scratch);
-    IntervalBuffer &intervals_b = scratch_spans<IntervalBuffer>(scratch);
+    SpansA &intervals_a = scratch_spans<SpansA>(scratch);
+    SpansB &intervals_b = scratch_spans<SpansB>(scratch);
 
     bool has_a = a.template get_horizontal_intervals<W, H>(
         y, [&](float start, float end) {
@@ -730,15 +732,9 @@ template <typename A, typename B> struct Intersection {
     if (intervals_a.is_empty() || intervals_b.is_empty())
       return true;
 
-    // Split both children into a common [0, W) seam frame before merging;
-    // splitting at most doubles the span count.
-    constexpr size_t SEAM_SPLIT_CAP = 2 * INTERVAL_SPAN_CAP;
-    static_assert(2 * sdf_max_spans<A>::value <= SEAM_SPLIT_CAP &&
-                      2 * sdf_max_spans<B>::value <= SEAM_SPLIT_CAP,
-                  "post-seam-split span count exceeds norm buffer capacity");
-    using NormBuffer = StaticCircularBuffer<Interval, SEAM_SPLIT_CAP>;
-    NormBuffer &norm_a = scratch_spans<NormBuffer>(scratch);
-    NormBuffer &norm_b = scratch_spans<NormBuffer>(scratch);
+    // Split both children into a common [0, W) seam frame before merging.
+    NormA &norm_a = scratch_spans<NormA>(scratch);
+    NormB &norm_b = scratch_spans<NormB>(scratch);
     normalize_intervals_to_range<W>(intervals_a, norm_a);
     normalize_intervals_to_range<W>(intervals_b, norm_b);
 
