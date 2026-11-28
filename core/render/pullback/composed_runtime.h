@@ -499,6 +499,14 @@ public:
             admitted = admitted &&
                        modulation_source_available(family.modulation.source);
       });
+#if HS_ENABLE_PARAM_GUI_BRIDGE
+    // Device recipes of a dynamic family come only from compile-checked presets.
+    params.visit([&]<typename Resource>(const auto &family) {
+      if constexpr (Resource::KIND == ResourceKind::MODULATION)
+        admitted =
+            admitted && Resource::Family::admits_evaluation(family.modulation);
+    });
+#endif
     if constexpr (!Metadata::EDGE_DISTANCE_AVAILABLE ||
                   (Metadata::PROJECTION_TOPOLOGY &&
                    (Metadata::PROJECTION == ProjectionKind::BONNE ||
@@ -816,21 +824,23 @@ private:
 
   static consteval bool modulation_presets_are_supported() {
     bool supported = true;
-    Choreography::preset_row(0).params.visit([&]<typename Resource>(
-                                                 const auto &family) {
-      if constexpr (Resource::KIND == ResourceKind::MODULATION)
-        for (size_t index = 0; index < Choreography::authored_preset_count();
-             ++index) {
-          const auto config = Choreography::preset_row(index)
-                                  .params.template get<Resource::KEY>()
-                                  .modulation;
-          if constexpr (Resource::Family::DYNAMIC)
-            supported = supported && modulation_source_available(config.source);
-          else
-            supported = supported && Resource::Family::supports_preset(
-                                         family.modulation, config);
-        }
-    });
+    Choreography::preset_row(0).params.visit(
+        [&]<typename Resource>(const auto &family) {
+          if constexpr (Resource::KIND == ResourceKind::MODULATION)
+            for (size_t index = 0;
+                 index < Choreography::authored_preset_count(); ++index) {
+              const auto config = Choreography::preset_row(index)
+                                      .params.template get<Resource::KEY>()
+                                      .modulation;
+              if constexpr (Resource::Family::DYNAMIC)
+                supported = supported &&
+                            modulation_source_available(config.source) &&
+                            Resource::Family::admits_evaluation(config);
+              else
+                supported = supported && Resource::Family::supports_preset(
+                                             family.modulation, config);
+            }
+        });
     return supported;
   }
 

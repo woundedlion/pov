@@ -130,8 +130,7 @@ struct SphereInterference {
    * @param coordinate Admitted unit direction.
    * @param prepared Immutable wave pair.
    * @return Scalar in [-1, 1]. */
-  HS_HOT_INLINE static float sample(const Coordinate &coordinate,
-                                    const Prepared &prepared) {
+  static float sample(const Coordinate &coordinate, const Prepared &prepared) {
     return 0.5f * (DirectionalSine::sample(coordinate, prepared.a) +
                    DirectionalSine::sample(coordinate, prepared.b));
   }

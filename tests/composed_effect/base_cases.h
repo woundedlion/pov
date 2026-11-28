@@ -92,14 +92,13 @@ inline void test_baked_analytic_modulation_error_bound() {
     config.grid.offset_b = 0.37f;
     set_band(config, BAND);
     HS_EXPECT_TRUE(Modulation::valid(config));
-    HS_EXPECT_EQ(Modulation::control_fields(config)[1].max, BAND);
     auto direct_config = config;
     direct_config.evaluation = Pattern::Evaluation::DIRECT;
     float max_error = 0.0f;
     for (const float phase : {0.0f, 0.29f, 0.71f}) {
       Modulation::State clock = Modulation::init(config);
       clock.phase.phase_turns = phase;
-      Modulation::Resources<> baked;
+      Modulation::BakedResources<> baked;
       Modulation::Resources<false> direct;
       const auto &cube = baked.prepare(config, clock);
       const auto &exact = direct.prepare(direct_config, clock);

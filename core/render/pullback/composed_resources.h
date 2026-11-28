@@ -360,9 +360,12 @@ struct ResourceModulation {};
 template <typename Resource> struct ResourceModulation<Resource, true> {
   static constexpr bool SPATIAL =
       Resource::Family::SPATIAL; ///< Spatial capability.
-  std::conditional_t<SPATIAL,
-                     Modulation::Resources<Resource::Family::CUBE_STORAGE>,
-                     std::monostate>
+  std::conditional_t<
+      SPATIAL,
+      std::conditional_t<Resource::Family::AXIAL_CUBE,
+                         Modulation::BakedResources<>,
+                         Modulation::Resources<Resource::Family::CUBE_STORAGE>>,
+      std::monostate>
       modulation_resources; ///< Source cache.
 };
 /** @brief Borrowed modulation endpoint pair.

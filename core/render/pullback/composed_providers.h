@@ -1222,7 +1222,8 @@ struct ModulationProvider {
         }
         if (source == Pattern::SourceKind::NOISE && direct)
           prepare_noise_phase(result, resource, frame);
-        else if (source == Pattern::SourceKind::SPHERE_SMOOTH_GRID)
+        else if (source == Pattern::SourceKind::SPHERE_SMOOTH_GRID &&
+                 (direct || SourceParams::AXIAL_CUBE))
           prepare_wave_pair_phase<Pattern::SourceKind::SPHERE_SMOOTH_GRID>(
               result, resource, frame.temporal.fraction);
         if constexpr (INTERFERENCE_PHASE)
@@ -1230,7 +1231,8 @@ struct ModulationProvider {
             prepare_wave_pair_phase<Pattern::SourceKind::SPHERE_INTERFERENCE>(
                 result, resource, frame.temporal.fraction);
         if constexpr (SINE_PHASE)
-          if (source == Pattern::SourceKind::DIRECTIONAL_SINE)
+          if (source == Pattern::SourceKind::DIRECTIONAL_SINE &&
+              (direct || SourceParams::AXIAL_CUBE))
             prepare_sine_phase(result, resource, frame.temporal.fraction);
       }
       return result;
@@ -1244,9 +1246,17 @@ private:
    * @return Whether both sources exist and have compatible configurations. */
   template <typename Resource>
   HS_HOT_INLINE static bool phase_endpoints_ready(const Resource &resource) {
-    return resource.modulation && resource.previous_modulation &&
-           Modulation::phase_compatible(resource.previous_modulation->config,
-                                        resource.modulation->config);
+    if constexpr (SourceParams::AXIAL_PHASE)
+      return resource.modulation && resource.previous_modulation &&
+             (Modulation::phase_compatible(resource.previous_modulation->config,
+                                           resource.modulation->config) ||
+              Modulation::axial_phase_compatible(
+                  resource.previous_modulation->config,
+                  resource.modulation->config));
+    else
+      return resource.modulation && resource.previous_modulation &&
+             Modulation::phase_compatible(resource.previous_modulation->config,
+                                          resource.modulation->config);
   }
 
   /** @brief Prepares an eligible pair of noise cubes.

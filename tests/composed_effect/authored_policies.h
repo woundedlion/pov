@@ -701,8 +701,8 @@ struct UntrackedDynamicModulationProbe
   }
 };
 
-/** @brief An untracked dynamic family admits every spatial source and refuses
- * displacement. */
+/** @brief An untracked dynamic family admits every direct spatial source and
+ * refuses displacement and baked axial sources. */
 inline void test_untracked_dynamic_modulation_refuses_displacement() {
   using namespace Pullback;
   using FX = UntrackedDynamicModulationProbe;
@@ -745,6 +745,19 @@ inline void test_untracked_dynamic_modulation_refuses_displacement() {
                      return ParamSetResult::APPLIED;
                    }),
                ParamSetResult::APPLIED);
+  HS_EXPECT_EQ(effect.edit_document_modulation(
+                   "modulation",
+                   [](auto &candidate) {
+                     candidate.evaluation = Pattern::Evaluation::BAKED_CUBE;
+                     candidate.grid.frequency = 0.5f;
+                     candidate.grid.frequency_b = 0.5f;
+                     return ParamSetResult::APPLIED;
+                   }),
+               ParamSetResult::INADMISSIBLE);
+  config.source = Pattern::SourceKind::DIRECTIONAL_SINE;
+  config.evaluation = Pattern::Evaluation::BAKED_CUBE;
+  HS_EXPECT_TRUE(Modulation::valid(config));
+  HS_EXPECT_FALSE(FX::valid_params(params));
   effect.draw_frame();
 }
 

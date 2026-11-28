@@ -786,7 +786,7 @@ private:
     std::array<char, Pullback::Interp::MAX_INSTANCE_ID + 1> name{};
     std::string_view key;
     bool used = false;
-    Pullback::Modulation::Resources<> modulation;
+    Pullback::Modulation::BakedResources<> modulation;
     Pullback::Modulation::Prepared previous;
     std::array<int8_t, Pattern::SphereLutView::SIZE> previous_pattern{};
   };

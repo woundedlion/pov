@@ -265,9 +265,18 @@ public:
         const auto &previous =
             a.params.template get<Resource::KEY>().modulation;
         const auto &current = b.params.template get<Resource::KEY>().modulation;
-        delta.previous_modulation =
-            interval_modulation(previous, current, start.modulation,
-                                end.modulation, phase_compatible);
+        if constexpr (Resource::Family::AXIAL_PHASE) {
+          const bool compatible = phase_compatible;
+          delta.previous_modulation =
+              interval_modulation(previous, current, start.modulation,
+                                  end.modulation, phase_compatible);
+          phase_compatible = phase_compatible ||
+                             (compatible && Modulation::axial_phase_compatible(
+                                                previous, current));
+        } else
+          delta.previous_modulation =
+              interval_modulation(previous, current, start.modulation,
+                                  end.modulation, phase_compatible);
       }
     });
   }

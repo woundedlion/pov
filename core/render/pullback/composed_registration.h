@@ -485,6 +485,18 @@ private:
       refresh_modulation_controls();
       return;
     }
+    if constexpr (Resource::Family::AXIAL_CUBE) {
+      auto fields =
+          Modulation::control_fields(config, Resource::Family::SOURCE);
+      fields[1].max = Pattern::MAX_BAKED_AXIAL_FREQUENCY;
+      for (const auto &field : fields) {
+        effect().register_animated_param(
+            resource_parameter_name<Resource>(field.name), field.value,
+            field.min, field.max);
+        set_parameter_stage(ParameterStage::COLORIZE);
+      }
+      return;
+    }
     for (const auto &field :
          Modulation::control_fields(config, Resource::Family::SOURCE)) {
       if (!field.value)

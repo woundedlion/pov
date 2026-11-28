@@ -759,7 +759,7 @@ inline void test_temporal_owned_resources() {
 /**
  * @brief Prepares and binds two modulation endpoints at specified phases.
  * @tparam Key Modulation resource key.
- * @tparam Baked Whether the resources can bake modulation tables.
+ * @tparam Owner Modulation resource owner.
  * @tparam Frame Composed frame type.
  * @param from Previous frame.
  * @param to Current frame.
@@ -769,13 +769,10 @@ inline void test_temporal_owned_resources() {
  * @param phase_from Previous phase in turns.
  * @param phase_to Current phase in turns.
  */
-template <Pullback::ResourceKey Key, bool Baked, typename Frame>
-inline void
-bind_modulation_endpoints(Frame &from, Frame &to,
-                          const Pullback::Modulation::Config &config,
-                          Pullback::Modulation::Resources<Baked> &previous,
-                          Pullback::Modulation::Resources<Baked> &current,
-                          float phase_from, float phase_to) {
+template <Pullback::ResourceKey Key, typename Owner, typename Frame>
+inline void bind_modulation_endpoints(
+    Frame &from, Frame &to, const Pullback::Modulation::Config &config,
+    Owner &previous, Owner &current, float phase_from, float phase_to) {
   auto clock = Pullback::Modulation::init(config);
   clock.phase.phase_turns = phase_from;
   previous.prepare(config, clock);
@@ -1643,20 +1640,71 @@ inline void test_millefiori_column_color_phase() {
   }
 }
 
+/** @brief Temporal pipeline whose only modulation family is one source layout.
+ * @tparam Source Family source capability.
+ * @tparam Evaluation Family evaluation.
+ * @tparam Dynamic Whether presets may change the family's topology. */
+template <Pattern::SourceKind Source, Pattern::Evaluation Evaluation,
+          bool Dynamic>
+struct AxialPhaseSpec : Pullback::Spec {
+  static constexpr auto PROJECTION_MOTION = Pullback::ProjectionMotion::STATIC;
+  static constexpr auto TEMPORAL = Pullback::TemporalPolicy::phase();
+  /** @brief Typed stage sequence evaluated by the probe.
+   * @tparam B Pipeline binding.
+   */
+  template <typename B>
+  using Pipeline = Pullback::Pipeline<
+      B, Pullback::Stage::Rotate<Pullback::OuterCameraProvider<B>>,
+      Pullback::Stage::Project<typename Pullback::ProjectionPolicyFor<
+          Pullback::ProjectionKind::STEREOGRAPHIC, B>::Type>,
+      Pullback::Stage::Sample<typename Pullback::SourcePolicyFor<
+          Pullback::GridSourceParams, B>::Type>,
+      Pullback::Stage::Colorize<
+          Pullback::Color::GeneratedPalette<Pullback::ColorProvider<
+              B, Pullback::Color::BrightnessEnvelope::NONE>>>,
+      Pullback::Stage::Modulate<
+          Pullback::Color::Modulate<Pullback::ModulationProvider<
+              B, "field", Source, Evaluation, Dynamic>>>>;
+};
+
+/** @brief Composed effect around `AxialPhaseSpec`.
+ * @tparam Source Family source capability.
+ * @tparam Evaluation Family evaluation.
+ * @tparam Dynamic Whether presets may change the family's topology. */
+template <Pattern::SourceKind Source, Pattern::Evaluation Evaluation,
+          bool Dynamic>
+struct AxialPhaseProbe
+    : Pullback::ComposedEffect<SMALL_W, SMALL_H,
+                               AxialPhaseProbe<Source, Evaluation, Dynamic>,
+                               AxialPhaseSpec<Source, Evaluation, Dynamic>,
+                               Control::HookOwnership::INHERITED> {
+  /** @brief Version of the serialized parameter schema. */
+  static constexpr uint32_t PARAMETER_SCHEMA_VERSION = 1;
+  /** @brief Frames spent on each preset before automatic selection. */
+  static constexpr uint16_t PRESET_DWELL_FRAMES = 600;
+};
+
 /** @brief Interference and baked axial sources evaluate their recipe at the
  * column-time clock rather than blending endpoint outputs. */
 inline void test_axial_sources_column_phase() {
   using namespace Pullback;
-  using FX = Millefiori<SMALL_W, SMALL_H>;
-  reset_globals();
-  FX effect;
-  effect.init();
   const auto check = [&]<Pattern::SourceKind Source,
-                         Pattern::Evaluation Evaluation>() {
+                         Pattern::Evaluation Evaluation,
+                         bool Dynamic = false>() {
+    constexpr auto FAMILY_SOURCE =
+        Dynamic ? Pattern::SourceKind::NOISE : Source;
+    constexpr auto FAMILY_EVALUATION =
+        Dynamic ? Pattern::Evaluation::BAKED_CUBE : Evaluation;
+    using FX = AxialPhaseProbe<FAMILY_SOURCE, FAMILY_EVALUATION, Dynamic>;
     using Provider =
-        ModulationProvider<typename FX::Binding, "field", Source, Evaluation>;
+        ModulationProvider<typename FX::Binding, "field", FAMILY_SOURCE,
+                           FAMILY_EVALUATION, Dynamic>;
     constexpr bool BAKED = Evaluation == Pattern::Evaluation::BAKED_CUBE;
-    HS_CONTEXT("source / baked", static_cast<int>(Source), int(BAKED));
+    HS_CONTEXT("source / baked", static_cast<int>(Source),
+               int(BAKED) + 2 * int(Dynamic));
+    reset_globals();
+    FX effect;
+    effect.init();
     auto from = ComposedFrameWhiteBox::frame(effect);
     auto to = from;
     auto config = from.params.template get<"field">().modulation;
@@ -1676,7 +1724,9 @@ inline void test_axial_sources_column_phase() {
     config.grid.frequency_b = 0.75f;
     config.grid.offset_b = 0.37f;
     HS_EXPECT_TRUE(Modulation::valid(config));
-    Modulation::Resources<BAKED> previous, current;
+    std::conditional_t<BAKED, Modulation::BakedResources<>,
+                       Modulation::Resources<false>>
+        previous, current;
     bind_modulation_endpoints<"field">(from, to, config, previous, current,
                                        0.99f, 0.01f);
     auto direct = config;
