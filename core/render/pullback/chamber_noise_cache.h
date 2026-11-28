@@ -265,6 +265,14 @@ template <typename Chart> struct ChamberChartPatch : ChamberSamples {
    * @param orientation Endpoint projection orientation. */
   HS_FLASH_MEMBER void bake(const Prepared &source,
                             const math::Quaternion &orientation) {
+    fill(source, orientation);
+  }
+
+  /** @brief Samples an endpoint into the chart and records its identity.
+   * @param source Immutable prepared noise.
+   * @param orientation Endpoint projection orientation. */
+  __attribute__((always_inline)) void
+  fill(const Prepared &source, const math::Quaternion &orientation) {
     if constexpr (Chart::ROTATED)
       sample_chart(source, orientation * Chart::FRAME);
     else
@@ -393,23 +401,7 @@ struct ChamberNoisePatch : ChamberChartPatch<DodecahedralChamberChart> {
    * @param orientation Endpoint projection orientation. */
   HS_FLASH_MEMBER void bake(const Prepared &source,
                             const math::Quaternion &orientation) {
-    const auto &noise = std::get<0>(source.source);
-    for (int y = 0; y < V_STEPS; ++y) {
-      const float v = V_MIN + (V_MAX - V_MIN) * y / (V_STEPS - 1);
-      for (int x = 0; x < U_STEPS; ++x) {
-        const float u = U_MIN + (U_MAX - U_MIN) * x / (U_STEPS - 1);
-        const math::Vector chamber = math::Vector(u, 1.0f, v).normalized();
-        const auto coordinate =
-            Pattern::SphereDirection::admit(math::rotate(chamber, orientation));
-        values[y * U_STEPS + x] = Pattern::bounded_scalar(
-            Pattern::SphereNoise::sample(coordinate, noise));
-      }
-    }
-    recipe = source.config.noise;
-    seed = source.config.seed;
-    phase = source.state.phase.phase_turns;
-    projection = orientation;
-    active = true;
+    fill(source, orientation);
   }
 };
 
