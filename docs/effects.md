@@ -798,10 +798,11 @@ feeds River Stones, each hex pattern scrolls in its own cell spacing so both
 patterns repeat continuously as the shared clock wraps.
 Composed effects with fixed tessellation can enable this through
 `Spec::SOURCE_MORPH` with their existing parameter layout.
-An affine that translates or tracks path length admits the edge when the
-endpoint lattice bases match. A fallback period supplies a basis for a source
-without a lattice. Nonperiodic sources can still shift at an affine phase
-wrap.
+When the endpoint lattices differ, every affine that translates or tracks
+path length runs once per endpoint on that endpoint's lattice, along with the
+warps between it and the source. A fallback period supplies a basis for a
+source without a lattice. Nonperiodic sources can still shift at an affine
+phase wrap.
 
 A spherical source consumes Sphere directly. Selecting Spherical Noise or
 Spherical Cells in the workbench replaces projection, planar warps and the planar
@@ -903,14 +904,15 @@ inside its cell for every kind. The pattern does not move; rotation and
 translation come from an Affine Warp before it.
 
 **Affine Warp** (`warp.affine.v4`) translates along the translation lattice of
-the stage immediately after it; Tessellation reports the square or hexagonal
-lattice of its kind, and Grid a square lattice of period `2π / Pattern Freq`.
+the planar source it feeds, through any warps between them; Tessellation
+reports the square or hexagonal lattice of its kind, and Grid a square lattice
+of period `2π / Pattern Freq`.
 Each phase turn moves Repeat Windings A and B
 whole basis vectors, times a whole number of Repeat Cells, so the phase wrap is
 seamless over that source. Its displacement contribution is the shortest offset
 modulo that repeat lattice, so displacement-driven hue also reconnects across
 the wrap; more Repeat Cells let hue travel further before it repeats. When the
-next stage reports no lattice, the warp winds a square lattice of **Fallback
+source reports no lattice, the warp winds a square lattice of **Fallback
 Lattice Period** (1/64–100 plane units) and its displacement is unwrapped.
 Windings and Repeat Cells round to whole numbers and snap between presets.
 Windings range over `[-8, 8]`. Rotation Rate is in radians per phase cycle

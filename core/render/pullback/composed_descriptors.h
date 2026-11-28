@@ -749,7 +749,7 @@ template <typename Stage> struct AffineStageOf {
  * @tparam Key Warp resource key.
  * @tparam Family Warp parameter family.
  * @tparam Track Whether path length is tracked.
- * @tparam SourceKey Resource of the stage after the warp.
+ * @tparam SourceKey Resource key of the source the warp reads.
  * @tparam Form Parts the warp evaluates. */
 template <typename B, ResourceKey Key, typename Family, bool Track,
           ResourceKey SourceKey, Warp::AffineForm Form>
@@ -758,7 +758,7 @@ struct AffineStageOf<Stage::Warp<
   static constexpr bool AFFINE = true;           ///< An affine warp stage.
   static constexpr auto KEY = Key;               ///< Warp resource key.
   static constexpr bool TRACK = Track;           ///< Tracks path length.
-  static constexpr auto SOURCE_KEY = SourceKey;  ///< Next stage's resource.
+  static constexpr auto SOURCE_KEY = SourceKey;  ///< Source's resource.
   static constexpr Warp::AffineForm FORM = Form; ///< Compiled parts.
 };
 /** @brief Whether a pipeline leaf is the affine warp stage of a key.

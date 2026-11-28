@@ -135,9 +135,9 @@ enum class FieldGate : uint8_t {
   AFFINE_TRANSLATES,   ///< Composed affine stages that translate.
   AFFINE_SCALES_SHEARS, ///< Composed affine stages that scale and shear.
   AFFINE_REPEAT, /**< Composed affine stages that translate, or that measure
-                      path length over the next stage's lattice. */
+                      path length over the source's lattice. */
   AFFINE_FALLBACK_LATTICE /**< Composed affine stages that translate where
-                               the next stage reports no lattice. */
+                               the source reports no lattice. */
 };
 
 /**

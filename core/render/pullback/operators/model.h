@@ -226,7 +226,7 @@ struct OperatorRuntime {
   void (*destroy)(void *state);
   /** Steps the instance's per-frame clocks. */
   void (*advance)(void *state, const void *params);
-  /** Constructs the frame's prepared block given the next entry's lattice. */
+  /** Constructs the frame's prepared block given its source's lattice. */
   void (*prepare)(const FrameContext &ctx, const void *params,
                   const void *state, uint8_t *prepared,
                   const TranslationLattice &downstream);
@@ -242,7 +242,7 @@ struct OperatorRuntime {
   /** Restores instance state from a snapshot; false when not applied. */
   bool (*restore_state)(void *state, const RuntimeSnapshot &snapshot) = nullptr;
   /** Bound on the output plane magnitude over every phase, given a bound on
-      the input's and the next entry's lattice; null unless the output carrier
+      the input's and its source's lattice; null unless the output carrier
       is PLANE. */
   float (*plane_bound)(const void *params, float input_bound,
                        const TranslationLattice &downstream) = nullptr;
@@ -272,8 +272,8 @@ struct OperatorRuntime {
                          const std::optional<EnumBlend> &blend) = nullptr;
   /** Conservative fold advisory for a field operator, or infinity. */
   float (*fold_strength)(const void *params) = nullptr;
-  /** Translation symmetry the output reports to the previous entry; null for
-      none. */
+  /** Translation symmetry the output reports to the entries whose source it
+      is; null for none. */
   TranslationLattice (*translation_lattice)(const void *params) = nullptr;
   /** Whether the selected parameters need projection edge distance. */
   bool (*requires_edge_distance)(const void *params) = nullptr;
@@ -284,7 +284,7 @@ struct OperatorRuntime {
   FieldSample (*finish_source)(const PlaneSample &input, float raw,
                                const void *params,
                                const FrameContext &ctx) = nullptr;
-  /** Whether `prepare` reads the downstream lattice. */
+  /** Whether `prepare` reads its source's lattice. */
   bool prepare_reads_lattice = false;
 };
 
@@ -607,7 +607,7 @@ template <typename Model> struct ErasedAdapter {
    * @param params Param block bytes.
    * @param state Constructed state.
    * @param prepared Raw prepared storage.
-   * @param downstream The next entry's lattice.
+   * @param downstream The source's lattice.
    */
   static void prepare(const FrameContext &ctx, const void *params,
                       const void *state, uint8_t *prepared,
@@ -718,7 +718,7 @@ template <typename Model> struct ErasedAdapter {
    *        model declares the lattice overload.
    * @param params Param block.
    * @param input_bound Bound on the input plane magnitude.
-   * @param downstream The next entry's lattice.
+   * @param downstream The source's lattice.
    * @return Bound on the output plane magnitude.
    */
   static float plane_bound(const void *params, float input_bound,

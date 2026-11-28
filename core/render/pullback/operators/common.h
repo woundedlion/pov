@@ -59,8 +59,9 @@ namespace Interp {
  *   `temporal_sample` overloads — optional retained clock intervals and
  *   column-time state sampling.
  * - `prepare(const FrameContext &, const Params &, const State &)` — returns
- *   the frame's `Prepared`. A model reading the next stage's lattice declares
- *   it with a trailing `const TranslationLattice &` instead.
+ *   the frame's `Prepared`. A model reading its source's lattice declares it
+ *   with a trailing `const TranslationLattice &` instead; an entry's source
+ *   is `ChainProgram::lattice_source`.
  * - `run(const Input &, const FrameContext &, const Params &,
  *   const Prepared &)` — returns the per-sample `Output`.
  * - `history_continuous(const Params &, const Params &)` — optional endpoint
@@ -72,9 +73,9 @@ namespace Interp {
  *   operator instead blends two `run` edge samples.
  * - `plane_bound(const Params &, float input_bound)` — required when `Output`
  *   is PlaneSample: output magnitude bound given the input's; optionally with
- *   a trailing `const TranslationLattice &` of the next stage.
+ *   a trailing `const TranslationLattice &` of its source.
  * - `translation_lattice(const Params &)` — optional; the translation symmetry
- *   the output reports to the stage before it.
+ *   the output reports to the entries whose source it is.
  * - `validate(const Params &)` — optional; admission warning or null. A model
  *   declaring it must SNAP every field or declare `ADMISSIBILITY_CONVEXITY`.
  * - `ADMISSIBILITY_CONVEXITY` — optional non-empty string stating the

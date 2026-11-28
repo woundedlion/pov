@@ -986,7 +986,7 @@ inline int run_shader_chain_tests() {
   HS_RUN(test_shader_chain_affine_repeat_reduction);
   HS_RUN(test_shader_chain_affine_repeat_cells);
   HS_RUN(test_shader_chain_affine_interval);
-  HS_RUN(test_shader_chain_affine_reads_next_lattice);
+  HS_RUN(test_shader_chain_affine_reads_source_lattice);
   HS_RUN(test_shader_chain_affine_column_lattice);
   HS_RUN(test_shader_chain_parity_warp_wave_shear);
   HS_RUN(test_shader_chain_parity_warp_vortex);
@@ -1018,6 +1018,7 @@ inline int run_shader_chain_tests() {
   HS_RUN(test_shader_chain_affine_morph_phase_wrap);
   HS_RUN(test_shader_chain_planar_morph_across_lattices);
   HS_RUN(test_shader_chain_planar_morph_across_lattices_through_warp);
+  HS_RUN(test_shader_chain_planar_morph_across_lattices_through_affine);
   HS_RUN(test_shader_chain_planar_preview_writes_and_clock_migration);
   HS_RUN(test_shader_chain_spherical_noise_policy);
   HS_RUN(test_shader_chain_spherical_cells_policy);
@@ -1052,6 +1053,7 @@ inline int run_shader_chain_tests() {
   HS_RUN(test_shader_chain_determinism);
   HS_RUN(test_shader_chain_param_names_and_budget);
   HS_RUN(test_shader_chain_composed_frame_parity);
+  HS_RUN(test_shader_chain_composed_frame_parity_affine_through_warp);
   HS_RUN(test_shader_chain_instantaneous_clips_match_full_render);
   HS_RUN(test_shader_chain_columns_follow_sweep_time);
   HS_RUN(test_shader_chain_segmented_matches_single_engine);

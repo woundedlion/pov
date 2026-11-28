@@ -222,24 +222,69 @@ public:
                                apart, one per schema field. */
   };
 
+  /** @brief Whether @p op maps a plane carrier to a plane carrier.
+   *  @param op Chain entry.
+   *  @return True for a planar warp. */
+  static bool plane_endomorphism(const ChainOp &op) {
+    return op.op->input == CarrierId::PLANE &&
+           op.op->output == CarrierId::PLANE;
+  }
+
   /**
-   * @brief The TranslationLattice entry @p index + 1 reports to entry
-   *        @p index.
+   * @brief The entry whose lattice entry @p index reads: the first entry after
+   *        it that is not a plane endomorphism.
    * @param ops Entries in chain order.
-   * @param index Entry whose next stage is read.
+   * @param index Reading entry.
+   * @return That entry's index, or `ops.size()` when the chain ends first.
+   */
+  static size_t lattice_source(std::span<const ChainOp> ops, size_t index) {
+    size_t source = index + 1;
+    while (source < ops.size() && plane_endomorphism(ops[source]))
+      ++source;
+    return source;
+  }
+
+  /**
+   * @brief The first entry that prepares from entry @p source's lattice.
+   * @param ops Entries in chain order.
+   * @param source Entry whose lattice is read.
+   * @return That entry's index, or @p source when no entry reads a lattice it
+   *         reports.
+   */
+  static size_t first_lattice_reader(std::span<const ChainOp> ops,
+                                     size_t source) {
+    if (source >= ops.size() ||
+        ops[source].op->runtime.translation_lattice == nullptr)
+      return source;
+    size_t first = source;
+    for (size_t index = source; index > 0; --index) {
+      if (ops[index - 1].op->runtime.prepare_reads_lattice)
+        first = index - 1;
+      if (!plane_endomorphism(ops[index - 1]))
+        break;
+    }
+    return first;
+  }
+
+  /**
+   * @brief The TranslationLattice entry @p index reads from its
+   *        `lattice_source`.
+   * @param ops Entries in chain order.
+   * @param index Reading entry.
    * @param params_of Maps an entry index to the param block to read.
-   * @return That lattice, or the zero basis when the next entry reports none.
+   * @return That lattice, or the zero basis when the source reports none.
    */
   template <typename ParamsOf>
   static TranslationLattice downstream_lattice(std::span<const ChainOp> ops,
                                                size_t index,
                                                ParamsOf &&params_of) {
-    if (index + 1 >= ops.size())
+    const size_t source = lattice_source(ops, index);
+    if (source >= ops.size())
       return {};
-    const auto lattice = ops[index + 1].op->runtime.translation_lattice;
+    const auto lattice = ops[source].op->runtime.translation_lattice;
     if (lattice == nullptr)
       return {};
-    return lattice(static_cast<const uint8_t *>(params_of(index + 1)));
+    return lattice(static_cast<const uint8_t *>(params_of(source)));
   }
 
   /**
@@ -784,13 +829,13 @@ public:
     std::memcpy(source_morph.to.data(), to, op.op->runtime.param.size);
     source_morph.distinct = !same_source_fields(op, from, to);
     const auto lattice = op.op->runtime.translation_lattice;
-    lattice_reader =
-        index > 0 && lattice != nullptr &&
-        sides[active].ops[index - 1].op->runtime.prepare_reads_lattice;
+    const size_t first = first_lattice_reader(ops(), index);
+    reader_begin = first < index ? first : MAX_CHAIN_OPS;
+    const bool reader = reader_begin != MAX_CHAIN_OPS;
     const TranslationLattice from_lattice =
-        lattice_reader ? lattice(from) : TranslationLattice{};
+        reader ? lattice(from) : TranslationLattice{};
     const TranslationLattice to_lattice =
-        lattice_reader ? lattice(to) : TranslationLattice{};
+        reader ? lattice(to) : TranslationLattice{};
     lattice_morph =
         source_morph.distinct && op.op->runtime.sample_source &&
         (from_lattice.a != to_lattice.a || from_lattice.b != to_lattice.b);
@@ -800,7 +845,7 @@ public:
    * @return Whether a source morph was active. */
   bool clear_source_morph() {
     source_prepared = false;
-    lattice_reader = false;
+    reader_begin = MAX_CHAIN_OPS;
     lattice_morph = false;
     return std::exchange(source_morph.index, MAX_CHAIN_OPS) != MAX_CHAIN_OPS;
   }
@@ -1022,9 +1067,12 @@ private:
     if (column_endpoint_mask == 0)
       return;
     size_t split = std::countr_zero(column_endpoint_mask);
-    // The entry before reads the differing entry's lattice in prepare.
-    if (split > 0 && side.ops[split].op->runtime.translation_lattice != nullptr)
-      --split;
+    // Readers of a lattice the suffix evaluates prepare once per endpoint.
+    if (split > 0) {
+      const std::span<const ChainOp> ops(side.ops, side.count);
+      split = std::min(
+          split, first_lattice_reader(ops, lattice_source(ops, split - 1)));
+    }
     column_begin = std::min(column_begin, split);
   }
 
@@ -1125,8 +1173,8 @@ private:
                         source_prepared_to.data(), downstream);
       return;
     }
-    if (!source_prepared || !lattice_reader ||
-        index + 1 != source_morph.index) {
+    if (!source_prepared || index < reader_begin ||
+        index >= source_morph.index || !runtime.prepare_reads_lattice) {
       runtime.prepare(ctx, params, state, prepared, downstream);
       return;
     }
@@ -1135,12 +1183,13 @@ private:
     runtime.prepare(ctx, params, state, prepared,
                     lattice(source_primary_params()));
     if (lattice_endpoints())
-      runtime.prepare(ctx, params, state, reader_prepared_to[suffix].bytes,
+      runtime.prepare(ctx, params, state,
+                      reader_prepared_to[suffix][index].bytes,
                       lattice(source_morph.to.data()));
   }
 
-  /** @brief Whether this column runs the lattice reader once per source
-      endpoint. */
+  /** @brief Whether this column runs the entries from `reader_begin` through
+      the source once per source endpoint. */
   bool lattice_endpoints() const {
     return lattice_morph && sample_both_sources();
   }
@@ -1154,38 +1203,67 @@ private:
 
   /**
    * @brief Runs entries [@p begin, @p end) over the carrier at @p in; while
-   *        the source endpoints' lattices differ, runs the lattice reader once
-   *        per endpoint, each on its endpoint's lattice, and samples each
-   *        endpoint at its own plane carrier.
+   *        the source endpoints' lattices differ, runs the entries from
+   *        `reader_begin` up to the source once per endpoint, each lattice
+   *        reader on its endpoint's lattice, and samples each endpoint at its
+   *        own plane carrier.
    * @param begin First entry.
-   * @param end One past the last entry; never splits the reader from the
+   * @param end One past the last entry; never splits `reader_begin` from the
    *        source.
    * @param in Input carrier slot; holds the last output on return.
    * @param out Scratch slot.
-   * @param suffix Suffix whose incoming-endpoint reader block applies.
+   * @param suffix Suffix whose incoming-endpoint reader blocks apply.
    * @param inputs Maps an entry index to its `EntryInputs`.
    */
   template <typename Inputs>
   void run_entries(size_t begin, size_t end, void *&in, void *&out,
                    uint8_t suffix, Inputs &&inputs) const {
     for (size_t index = begin; index < end; ++index) {
-      const EntryInputs entry = inputs(index);
-      if (index + 1 == source_morph.index && lattice_endpoints()) {
+      if (index == reader_begin && lattice_endpoints()) {
         alignas(SLOT_ALIGN) uint8_t from[SLOT_SIZE];
         alignas(SLOT_ALIGN) uint8_t to[SLOT_SIZE];
-        const auto &reader = sides[active].ops[index].op->runtime;
-        reader.run(in, from, *entry.ctx, entry.params, entry.prepared);
-        reader.run(in, to, *entry.ctx, entry.params,
-                   reader_prepared_to[suffix].bytes);
-        const EntryInputs source = inputs(++index);
+        run_endpoint_path(index, in, from, suffix, inputs, false);
+        run_endpoint_path(index, in, to, suffix, inputs, true);
+        index = source_morph.index;
+        const EntryInputs source = inputs(index);
         sample_source_endpoints(
             *std::launder(reinterpret_cast<const PlaneSample *>(from)),
             *std::launder(reinterpret_cast<const PlaneSample *>(to)), out,
             *source.ctx, source.params, source.prepared);
       } else {
+        const EntryInputs entry = inputs(index);
         run_op(index, in, out, *entry.ctx, entry.params, entry.prepared);
       }
       std::swap(in, out);
+    }
+  }
+
+  /**
+   * @brief Runs entries [@p begin, source) for one source morph endpoint.
+   * @param begin First entry.
+   * @param in Input plane carrier.
+   * @param result Receives the plane carrier the source samples.
+   * @param suffix Suffix whose incoming-endpoint reader blocks apply.
+   * @param inputs Maps an entry index to its `EntryInputs`.
+   * @param incoming Runs the lattice readers on the incoming endpoint's
+   *        prepared blocks.
+   */
+  template <typename Inputs>
+  void run_endpoint_path(size_t begin, const void *in, void *result,
+                         uint8_t suffix, const Inputs &inputs,
+                         bool incoming) const {
+    alignas(SLOT_ALIGN) uint8_t scratch[2][SLOT_SIZE];
+    const void *input = in;
+    for (size_t index = begin; index < source_morph.index; ++index) {
+      const EntryInputs entry = inputs(index);
+      const auto &runtime = sides[active].ops[index].op->runtime;
+      void *output =
+          index + 1 == source_morph.index ? result : scratch[index & 1];
+      runtime.run(input, output, *entry.ctx, entry.params,
+                  incoming && runtime.prepare_reads_lattice
+                      ? reader_prepared_to[suffix][index].bytes
+                      : entry.prepared);
+      input = output;
     }
   }
 
@@ -1353,11 +1431,13 @@ private:
   SourceMorph previous_source_morph{};
   alignas(std::max_align_t)
       std::array<uint8_t, SOURCE_PREPARED_BYTES> source_prepared_to{};
-  /// Lattice reader's prepared block on the incoming source endpoint's
-  /// lattice, by suffix.
-  std::array<LatticePrepared, 2> reader_prepared_to{};
-  /// The entry before the morph source prepares from its lattice.
-  bool lattice_reader = false;
+  /// Each lattice reader's prepared block on the incoming source endpoint's
+  /// lattice, by suffix and entry.
+  std::array<std::array<LatticePrepared, MAX_CHAIN_OPS>, 2>
+      reader_prepared_to{};
+  /// First entry that prepares from the morph source's lattice, or
+  /// MAX_CHAIN_OPS.
+  size_t reader_begin = MAX_CHAIN_OPS;
   /// The morph source's endpoint lattices differ under a lattice reader.
   bool lattice_morph = false;
   float source_progress = 0.0f;

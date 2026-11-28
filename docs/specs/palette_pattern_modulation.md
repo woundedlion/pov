@@ -18,7 +18,7 @@ remain available to effects that pin those choices in their policy types.
 
 `Warp::AffineParams` and `Warp::AffineFrame` bind `warp.affine.v4` directly.
 `WarpProvider` reads the translation lattice of the family keyed `SourceKey`,
-the stage after the warp. Translation controls snap between presets and round
+the source the warp feeds through any warps between them. Translation controls snap between presets and round
 to signed whole windings of that lattice before preparation; displacement
 coloring measures the shortest repeat-relative offset. Affine phase and
 rotation retain independent column-time clocks.
@@ -31,8 +31,8 @@ is general. The promoted-document check requires each form to be exactly the
 parts some preset of the effect moves away from identity. A composed effect
 registers only the sliders its stage reads: rotation rate with rotation,
 windings with translation, scale and shear with scale-shear, Repeat Cells with
-translation or with path length tracked over the next stage's lattice,
-Fallback Lattice Period with translation where that stage reports no lattice,
+translation or with path length tracked over the source's lattice,
+Fallback Lattice Period with translation where the source reports no lattice,
 and the warp speed with any part. Unregistered fields keep their storage,
 preset values and snapshots. The chain interpreter always evaluates the
 general form and registers every control.

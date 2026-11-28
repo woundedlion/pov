@@ -12,12 +12,77 @@ namespace hs_test::shader_chain_tests {
 
 // ShaderChain effect parity, parameter admission and column-time sampling.
 
-inline void test_shader_chain_composed_frame_parity() {
-  using FX = AlienCore<96, 20>;
+/** @brief AlienCore's stages with the affine warp before the mirror warp. */
+struct AffineThroughMirrorSpec : AlienCoreSpec {
+  /** @brief Stage chain with the mirror warp between the affine warp and the
+   *  sample.
+   * @tparam B The effect's Binding. */
+  template <typename B>
+  using Pipeline = Pullback::Pipeline<
+      B, Pullback::Stage::Rotate<Pullback::OuterCameraProvider<B>>,
+      Pullback::Stage::Placed<
+          Pullback::CodeEmission::INLINE_ONLY,
+          Pullback::Stage::Lens<typename Pullback::LensPolicyFor<
+              Pullback::FixedGlitchParams, B>::Type>,
+          Pullback::Stage::Project<typename Pullback::ProjectionPolicyFor<
+              Pullback::ProjectionKind::GNOMONIC_FOLDED, B>::Type>>,
+      Pullback::Stage::Warp<typename Pullback::WarpPolicyFor<
+          Pullback::AffineParams, B, "affine", false,
+          Pullback::AffineForm::TRANSLATES>::Type>,
+      Pullback::Stage::Warp<typename Pullback::WarpPolicyFor<
+          Pullback::MirrorParams, B, "outer_warp", false>::Type>,
+      Pullback::Stage::Sample<typename Pullback::SourcePolicyFor<
+                                  Pullback::GridSourceParams, B>::Type,
+                              Pullback::Weight::Projection,
+                              typename Pullback::CoveragePolicyFor<
+                                  Pullback::ProjectionCoverageMode::EDGE_FADE,
+                                  B, Pullback::EdgeValueParams>::Type>,
+      Pullback::Stage::Colorize<
+          Pullback::Color::GeneratedPalette<Pullback::ColorProvider<
+              B, Pullback::Color::BrightnessEnvelope::NONE>>>,
+      Pullback::Stage::Modulate<
+          Pullback::Color::Modulate<Pullback::ModulationProvider<
+              B, "modulation", Pattern::SourceKind::NOISE,
+              Pattern::Evaluation::BAKED_CUBE>>>>;
+};
+
+/** @brief AlienCore's preset over `AffineThroughMirrorSpec`. */
+struct AffineThroughMirrorProbe
+    : Pullback::ComposedEffect<96, 20, AffineThroughMirrorProbe,
+                               AffineThroughMirrorSpec,
+                               Control::HookOwnership::INHERITED> {
+  /// Snapshot layout version of the probe.
+  static constexpr uint32_t PARAMETER_SCHEMA_VERSION = 1;
+  /// Frames the probe holds its preset.
+  static constexpr uint16_t PRESET_DWELL_FRAMES = 600;
+  /// AlienCore's initial parameters.
+  static constexpr auto PRESETS = [] {
+    const auto alien = AlienCore<96, 20>::initial_params();
+    std::array<PresetEntry<Params>, 1> rows{};
+    auto &params = rows[0].params;
+    params.template get<"projection">() = alien.template get<"projection">();
+    params.template get<"outer_warp">() = alien.template get<"outer_warp">();
+    params.template get<"affine">() = alien.template get<"affine">();
+    params.template get<"source">() = alien.template get<"source">();
+    params.template get<"value">() = alien.template get<"value">();
+    params.template get<"color">() = alien.template get<"color">();
+    params.template get<"modulation">() = alien.template get<"modulation">();
+    return rows;
+  }();
+};
+
+/** @brief The interpreter shades AlienCore's stages as the compiled effect
+ *  does, with the affine warp after or before the mirror warp.
+ * @tparam FX Compiled effect over AlienCore's stages.
+ * @tparam AffineFirst Whether the affine warp precedes the mirror warp.
+ * @param params The compiled effect's parameters. */
+template <typename FX, bool AffineFirst>
+void check_composed_frame_parity(typename FX::Params params) {
+  constexpr size_t MIRROR = AffineFirst ? 4 : 3;
+  constexpr size_t AFFINE = AffineFirst ? 3 : 4;
   reset_globals();
-  auto params = FX::initial_params();
   params.template get<"projection">().camera_wander = 0.0f;
-  std::array<FX::FrameState, 5> references;
+  std::array<typename FX::FrameState, 5> references;
   {
     FX composed;
     composed.init();
@@ -32,7 +97,7 @@ inline void test_shader_chain_composed_frame_parity() {
   reset_globals();
   ShaderChainWhiteBox::FX chain;
   chain.init();
-  const In::ChainEntryRequest TOPOLOGY[] = {
+  const In::ChainEntryRequest WARP_FIRST[] = {
       {"camera", "sphere.rotate.v2"},
       {"lens", "sphere.lens.glitch.v2"},
       {"project", "project.gnomonic.v2"},
@@ -41,7 +106,17 @@ inline void test_shader_chain_composed_frame_parity() {
       {"sample", "sample.grid.v4"},
       {"colorize", "colorize.generated-palette.v4"},
   };
-  if (!expect_compiled(chain.set_chain(TOPOLOGY)))
+  const In::ChainEntryRequest AFFINE_FIRST[] = {
+      {"camera", "sphere.rotate.v2"},
+      {"lens", "sphere.lens.glitch.v2"},
+      {"project", "project.gnomonic.v2"},
+      {"affine", "warp.affine.v4"},
+      {"warp", "warp.mirror-tile.v2"},
+      {"sample", "sample.grid.v4"},
+      {"colorize", "colorize.generated-palette.v4"},
+  };
+  if (!expect_compiled(
+          chain.set_chain(AffineFirst ? AFFINE_FIRST : WARP_FIRST)))
     return;
   auto &program = ShaderChainWhiteBox::program(chain);
   param_as<In::Op::RotateChainParams>(program, 0).wander =
@@ -51,9 +126,9 @@ inline void test_shader_chain_composed_frame_parity() {
   projection.singularity_fade =
       params.template get<"projection">().singularity_fade;
   static_cast<PB::MirrorParams &>(param_as<In::Op::MirrorWarpParams>(
-      program, 3)) = params.template get<"outer_warp">();
+      program, MIRROR)) = params.template get<"outer_warp">();
   static_cast<PB::AffineParams &>(param_as<In::Op::AffineWarpParams>(
-      program, 4)) = params.template get<"affine">();
+      program, AFFINE)) = params.template get<"affine">();
   auto &source = param_as<In::Op::GridSampleParams>(program, 5);
   static_cast<PB::GridSourceParams &>(source) = params.template get<"source">();
   source.edge_width = params.template get<"value">().edge_width;
@@ -85,6 +160,19 @@ inline void test_shader_chain_composed_frame_parity() {
     }
   }
   HS_EXPECT_GT(visible, 0u);
+}
+
+/** @brief The interpreter shades AlienCore as the compiled effect does. */
+inline void test_shader_chain_composed_frame_parity() {
+  using FX = AlienCore<96, 20>;
+  check_composed_frame_parity<FX, false>(FX::initial_params());
+}
+
+/** @brief An affine entry separated from the sample by a mirror warp winds
+ *  the sample's lattice, as the compiled affine does. */
+inline void test_shader_chain_composed_frame_parity_affine_through_warp() {
+  using FX = AffineThroughMirrorProbe;
+  check_composed_frame_parity<FX, true>(FX::PRESETS[0].params);
 }
 
 inline void test_shader_chain_effect_registers_params() {

@@ -373,8 +373,9 @@ template <typename BindingT, ResourceKey Key> struct TwistProvider {
  * @tparam Key Warp resource key.
  * @tparam Family Warp parameter family.
  * @tparam TrackPath Whether the stage accumulates path length.
- * @tparam SourceKey Resource of the stage after an affine warp; its family's
- *         `translation_lattice` overload, if any, sets the translation basis.
+ * @tparam SourceKey Resource of the source an affine warp reads, through any
+ *         warps between them; its family's `translation_lattice` overload, if
+ *         any, sets the translation basis.
  * @tparam Form Parts an affine warp evaluates; GENERAL for any other family. */
 template <typename BindingT, ResourceKey Key, typename Family,
           bool TrackPath = false, ResourceKey SourceKey = "source",

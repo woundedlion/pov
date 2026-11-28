@@ -145,7 +145,7 @@ constexpr ColorSliderBinding COLOR_SLIDER_BINDINGS[] = {
     {"Opacity at Value 0", "value-opacity-low"},
     {"Opacity at Value 1", "value-opacity-high"}};
 
-/** @brief Instance key, path tracking, next stage and form of an affine warp
+/** @brief Instance key, path tracking, source and form of an affine warp
  * stage.
  * @tparam Stage Stage policy to inspect.
  */
@@ -157,7 +157,7 @@ template <typename Stage> struct AffineStageTracking {
  * @tparam Key Authored resource key.
  * @tparam Family Authored parameter family.
  * @tparam Track Whether the warp contributes displacement path length.
- * @tparam SourceKey Key of the sampled source following the affine warp.
+ * @tparam SourceKey Key of the sampled source the affine warp reads.
  * @tparam Form Affine operations compiled into the stage.
  */
 template <typename B, Pullback::ResourceKey Key, typename Family, bool Track,
@@ -167,7 +167,7 @@ struct AffineStageTracking<Pullback::Stage::Warp<Pullback::Warp::AffineFrame<
   static constexpr bool AFFINE = true;                ///< An affine warp stage.
   static constexpr std::string_view KEY = Key.view(); ///< Instance key.
   static constexpr bool TRACK = Track;                ///< Tracks path length.
-  static constexpr auto SOURCE_KEY = SourceKey;       ///< Next stage's key.
+  static constexpr auto SOURCE_KEY = SourceKey;       ///< Source's key.
   static constexpr Pullback::AffineForm FORM = Form;  ///< Compiled parts.
 };
 

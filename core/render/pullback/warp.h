@@ -187,8 +187,9 @@ static_assert(field_defaults_in_range<VectorNoiseParams>());
 /**
  * @brief Warp parameters for the affine frame change
  *        (Pullback::Warp::AffineFrame).
- * @details Translation windings count whole basis vectors of the next stage's
- * TranslationLattice, or of a square `lattice_period` lattice when that stage
+ * @details Translation windings count whole basis vectors of the
+ * TranslationLattice of the planar source the warp feeds, through any warps
+ * between them, or of a square `lattice_period` lattice when that source
  * reports none, times the whole repeat; the phase wrap is then seamless.
  */
 struct AffineParams {
@@ -205,7 +206,7 @@ struct AffineParams {
   float repeat_cells = 1.0f;   /**< Lattice cells per repeat, rounded to
                                     whole. */
   float lattice_period = 1.0f; /**< Square lattice period, in plane units,
-                                    used when the next stage reports no
+                                    used when the source reports no
                                     lattice. */
 
   /** @brief Per-parameter id, member, label, range, curve and gate. */
@@ -486,7 +487,7 @@ HS_FLASH_INLINE inline PreparedVortexSlot prepare(const VortexParams &warp,
 
 /** @brief Translation basis an affine warp winds along.
     @param warp The slot's parameters.
-    @param lattice The next stage's lattice; the zero basis selects the square
+    @param lattice The source's lattice; the zero basis selects the square
     `lattice_period` lattice.
     @return The basis in plane units. */
 HS_FLASH_INLINE inline TranslationLattice
@@ -574,14 +575,14 @@ lattice_repeat(const AffineParams &warp, const TranslationLattice &lattice) {
 }
 
 /**
- * @brief Affine overload; translation winds along the next stage's lattice.
+ * @brief Affine overload; translation winds along the source's lattice.
  * @tparam Form Parts to prepare; an omitted part gets its identity
  *         coefficients.
  * @tparam Repeat Whether to prepare the path-length repeat lattice.
  * @param warp The slot's parameters.
  * @param phase The slot's phase clock.
  * @param frame_rotation Accumulated frame rotation for the slot.
- * @param lattice The next stage's TranslationLattice; the zero basis selects
+ * @param lattice The source's TranslationLattice; the zero basis selects
  *        the square `lattice_period` lattice and unwrapped path length.
  * @return Frame rotation and affine coefficients.
  */
@@ -626,7 +627,7 @@ prepare(const AffineParams &warp, float phase, float frame_rotation,
 /** @brief Bound on an affine warp's output magnitude over every phase.
     @param warp The slot's parameters.
     @param input_bound Bound on the input plane coordinates.
-    @param lattice The next stage's TranslationLattice.
+    @param lattice The source's TranslationLattice.
     @return Diagonal plus shear norm of the frame at its oscillation extreme,
     times @p input_bound, plus a full turn of translation. */
 HS_FLASH_MEMBER inline float plane_bound(const AffineParams &warp,

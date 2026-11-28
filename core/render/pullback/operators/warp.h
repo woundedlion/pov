@@ -103,7 +103,7 @@ void temporal_sample(AffineClockState &out, const AffineClockInterval &interval,
 }
 
 /** @brief PLANE endomorphism: the oscillating affine frame change, winding
-    along the next stage's translation lattice. */
+    along its source's translation lattice. */
 struct WarpAffineV4 : ValueStateModel<AffineClockState> {
   static constexpr const char *ID = "warp.affine.v4";
   static constexpr const char *NAME = "Affine Warp";

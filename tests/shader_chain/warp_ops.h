@@ -546,50 +546,111 @@ inline void test_shader_chain_affine_interval() {
   }
 }
 
-/** @brief The interpreter hands each affine entry the lattice of the entry
-    immediately after it. */
-inline void test_shader_chain_affine_reads_next_lattice() {
+/** @brief Checks that each affine entry of @p chain reads the lattice of the
+    entry at @p source, or its fallback period when that entry reports none.
+    @param chain Chain entries.
+    @param source Index of the chain's source. */
+inline void
+check_affine_source_lattice(std::span<const In::ChainEntryRequest> chain,
+                            size_t source) {
   auto fixture = std::make_unique<ProgramFixture>();
   auto &program = fixture->program;
-  const In::ChainEntryRequest CHAIN[] = {
-      {"project", In::Op::ProjectStereographic::ID},
-      {"far", In::Op::WarpAffineV4::ID},
-      {"near", In::Op::WarpAffineV4::ID},
-      {"sample", In::Op::SampleTessellation::ID},
-      {"color", In::Op::ColorizeGeneratedPaletteV4::ID},
-  };
-  if (!expect_compiled(program.compile(CHAIN)))
+  if (!expect_compiled(program.compile(chain)))
     return;
-  HS_EXPECT_TRUE(program.ops()[3].op->runtime.translation_lattice != nullptr);
-  HS_EXPECT_TRUE(program.ops()[2].op->runtime.translation_lattice == nullptr);
-  param_as<In::Op::SampleTessellation::Params>(program, 3).cell_scale = 4.0f;
-  for (const size_t index : {size_t{1}, size_t{2}}) {
+  const auto ops = program.ops();
+  const auto params_of = [&](size_t index) {
+    return program.param_block(index);
+  };
+  const auto reported = ops[source].op->runtime.translation_lattice;
+  if (std::string_view(ops[source].op->operator_id) ==
+      In::Op::SampleTessellation::ID)
+    param_as<In::Op::SampleTessellation::Params>(program, source).cell_scale =
+        4.0f;
+  const PB::TranslationLattice lattice =
+      reported != nullptr ? reported(program.param_block(source))
+                          : PB::TranslationLattice{};
+  size_t affines = 0;
+  for (size_t index = 0; index < source; ++index) {
+    if (std::string_view(ops[index].op->operator_id) !=
+        In::Op::WarpAffineV4::ID)
+      continue;
+    ++affines;
     auto &params = param_as<In::Op::AffineWarpParams>(program, index);
     params.lattice_period = 3.0f;
     params.translation_x = 1.0f;
     state_as<In::Op::AffineClockState>(program, index).phase = 0.5f;
   }
+  HS_EXPECT_GT(affines, size_t{0});
   const In::FrameContext ctx = shared_resources().context();
   program.prepare(ctx);
-  const auto translation = [&](size_t index) {
-    return prepared_as<PB::Warp::PreparedAffineSlot>(program, index)
-        .affine.translation_x;
-  };
-  HS_EXPECT_NEAR(translation(1), 1.5f, 1e-7f);
-  HS_EXPECT_NEAR(translation(2), 0.125f, 1e-7f);
-  const int overflow = In::plane_bound_overflow(
-      program.ops(), [&](size_t index) { return program.param_block(index); });
-  HS_EXPECT_EQ(overflow, -1);
-  HS_EXPECT_NEAR(
-      program.ops()[2].op->runtime.plane_bound(
-          program.param_block(2), 0.0f,
-          In::ChainProgram::downstream_lattice(
-              program.ops(), 2,
-              [&](size_t index) { return program.param_block(index); })),
-      0.25f, 1e-7f);
+  const float period = lattice.present() ? lattice.a.re : 3.0f;
+  for (size_t index = 0; index < source; ++index) {
+    if (std::string_view(ops[index].op->operator_id) !=
+        In::Op::WarpAffineV4::ID)
+      continue;
+    HS_CONTEXT("entry", static_cast<int>(index));
+    HS_EXPECT_EQ(In::ChainProgram::lattice_source(ops, index), source);
+    const auto downstream =
+        In::ChainProgram::downstream_lattice(ops, index, params_of);
+    HS_EXPECT_TRUE(downstream.a == lattice.a && downstream.b == lattice.b);
+    HS_EXPECT_NEAR(prepared_as<PB::Warp::PreparedAffineSlot>(program, index)
+                       .affine.translation_x,
+                   0.5f * period, 1e-7f);
+    HS_EXPECT_NEAR(ops[index].op->runtime.plane_bound(
+                       program.param_block(index), 0.0f, downstream),
+                   period, 1e-6f);
+  }
+  HS_EXPECT_EQ(In::plane_bound_overflow(ops, params_of), -1);
 }
 
-/** @brief A column prepares each affine entry from the next entry's
+/** @brief Each affine entry reads the lattice of the source it feeds through
+    any warps between them, or its fallback period when the source reports
+    none. */
+inline void test_shader_chain_affine_reads_source_lattice() {
+  namespace Op = In::Op;
+  const In::ChainEntryRequest ADJACENT[] = {
+      {"project", Op::ProjectStereographic::ID},
+      {"affine", Op::WarpAffineV4::ID},
+      {"sample", Op::SampleTessellation::ID},
+      {"color", Op::ColorizeGeneratedPaletteV4::ID},
+  };
+  const In::ChainEntryRequest THROUGH_AFFINE[] = {
+      {"project", Op::ProjectStereographic::ID},
+      {"far", Op::WarpAffineV4::ID},
+      {"near", Op::WarpAffineV4::ID},
+      {"sample", Op::SampleTessellation::ID},
+      {"color", Op::ColorizeGeneratedPaletteV4::ID},
+  };
+  const In::ChainEntryRequest THROUGH_WARP[] = {
+      {"project", Op::ProjectStereographic::ID},
+      {"affine", Op::WarpAffineV4::ID},
+      {"shear", Op::WarpWaveShear::ID},
+      {"sample", Op::SampleTessellation::ID},
+      {"color", Op::ColorizeGeneratedPaletteV4::ID},
+  };
+  const In::ChainEntryRequest THROUGH_TWO_WARPS[] = {
+      {"project", Op::ProjectStereographic::ID},
+      {"affine", Op::WarpAffineV4::ID},
+      {"shear", Op::WarpWaveShear::ID},
+      {"mirror", Op::WarpMirrorTile::ID},
+      {"sample", Op::SampleTessellation::ID},
+      {"color", Op::ColorizeGeneratedPaletteV4::ID},
+  };
+  const In::ChainEntryRequest NO_LATTICE[] = {
+      {"project", Op::ProjectStereographic::ID},
+      {"affine", Op::WarpAffineV4::ID},
+      {"shear", Op::WarpWaveShear::ID},
+      {"sample", Op::SampleSpiralV3::ID},
+      {"color", Op::ColorizeGeneratedPaletteV4::ID},
+  };
+  check_affine_source_lattice(ADJACENT, 2);
+  check_affine_source_lattice(THROUGH_AFFINE, 3);
+  check_affine_source_lattice(THROUGH_WARP, 3);
+  check_affine_source_lattice(THROUGH_TWO_WARPS, 4);
+  check_affine_source_lattice(NO_LATTICE, 3);
+}
+
+/** @brief A column prepares each affine entry from its source's
     column-sampled params. */
 inline void test_shader_chain_affine_column_lattice() {
   auto blocks = std::make_unique<TemporalBlocks>();

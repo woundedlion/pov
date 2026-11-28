@@ -598,7 +598,7 @@ inline void test_shader_chain_large_finite_path_length() {
   auto &modulation = param_as<In::Op::ModulationParams>(program, 14).modulation;
   modulation.source = Pattern::SourceKind::DISPLACEMENT;
   modulation.evaluation = Pattern::Evaluation::DIRECT;
-  modulation.mechanic.amount = 1e-18f;
+  modulation.mechanic.amount = 0.04f;
   auto ctx = shared_resources().context();
   std::array<Pixel, PB::Color::HueRotationLutView::SIZE> hue;
   for (size_t index = 0; index < hue.size(); ++index)
@@ -616,19 +616,17 @@ inline void test_shader_chain_large_finite_path_length() {
                    : run_entry<PB::PlaneSample>(program, ctx, index, plane);
     if (index != 0) {
       const math::Complex delta = next.coords - plane.coords;
-      if (index == 11) {
+      if (index == 11)
         HS_EXPECT_GT(std::abs(delta.re / lattice.a.re), 0x1p31f);
-        expected_path += std::hypot(std::remainder(delta.re, lattice.a.re),
-                                    std::remainder(delta.im, lattice.b.im));
-      } else {
-        expected_path += std::hypot(static_cast<double>(delta.re),
-                                    static_cast<double>(delta.im));
-      }
+      expected_path += std::hypot(std::remainder(delta.re, lattice.a.re),
+                                  std::remainder(delta.im, lattice.b.im));
     }
     plane = next;
   }
   HS_EXPECT_TRUE(std::isfinite(plane.path_length));
-  HS_EXPECT_NEAR(plane.path_length, expected_path, expected_path * 1e-6);
+  // each step's `math::centered_remainder` errs by at most period * 2^-11
+  HS_EXPECT_NEAR(plane.path_length, expected_path,
+                 11 * lattice.a.re * 0x1p-11f);
   plane.path_length = static_cast<float>(expected_path);
   const auto expected_field =
       run_entry<PB::FieldSample>(program, ctx, 12, plane);
@@ -1364,11 +1362,19 @@ inline void test_shader_chain_affine_morph_phase_wrap() {
   check(before);
 }
 
+/** @brief Entries between the affine and the planar sample. */
+enum class MorphSeparation : uint8_t {
+  NONE,            ///< The affine is adjacent to the sample.
+  SHEAR,           ///< A wave shear.
+  SHEAR_AND_AFFINE ///< A wave shear, then a second affine.
+};
+
 /** @brief A planar morph between grid and bands under a translating,
  *  path-tracking affine crosses each endpoint's raw field and path length as
  *  that endpoint renders alone, blended at the morph position.
- * @tparam Shear Whether a wave shear separates the affine from the sample. */
-template <bool Shear> void check_planar_morph_across_lattices() {
+ * @tparam Separation Entries between the affine and the sample. */
+template <MorphSeparation Separation>
+void check_planar_morph_across_lattices() {
   namespace Op = In::Op;
   using Source = Op::SamplePlanar;
   using Kind = PB::Source::PlanarKind;
@@ -1416,10 +1422,19 @@ template <bool Shear> void check_planar_morph_across_lattices() {
       {"shear", Op::WarpWaveShear::ID},
       {"sample", Source::ID},
       {"color", Op::ColorizeGeneratedPaletteV4::ID}};
-  constexpr size_t SOURCE = Shear ? 3 : 2;
+  const In::ChainEntryRequest layered[] = {
+      {"project", Op::ProjectEquirectangular::ID},
+      {"affine", Op::WarpAffineV4::ID},
+      {"shear", Op::WarpWaveShear::ID},
+      {"inner", Op::WarpAffineV4::ID},
+      {"sample", Source::ID},
+      {"color", Op::ColorizeGeneratedPaletteV4::ID}};
+  constexpr size_t SOURCE = 2 + static_cast<size_t>(Separation);
+  using Chain = std::span<const In::ChainEntryRequest>;
   if (!expect_compiled(program.compile(
-          Shear ? std::span<const In::ChainEntryRequest>(separated)
-                : std::span<const In::ChainEntryRequest>(adjacent))))
+          Separation == MorphSeparation::NONE    ? Chain(adjacent)
+          : Separation == MorphSeparation::SHEAR ? Chain(separated)
+                                                 : Chain(layered))))
     return;
   auto &affine = param_as<Op::AffineWarpParams>(program, 1);
   affine.translation_x = 3.0f;
@@ -1427,7 +1442,15 @@ template <bool Shear> void check_planar_morph_across_lattices() {
   affine.rotation_rate = 0.3f;
   affine.path_length = 1;
   state_as<Op::AffineClockState>(program, 1) = {0.37f, 0.2f};
-  if constexpr (Shear) {
+  if constexpr (Separation == MorphSeparation::SHEAR_AND_AFFINE) {
+    auto &inner = param_as<Op::AffineWarpParams>(program, 3);
+    inner.translation_x = -2.0f;
+    inner.translation_y = 1.0f;
+    inner.rotation_rate = -0.2f;
+    inner.path_length = 1;
+    state_as<Op::AffineClockState>(program, 3) = {0.61f, -0.4f};
+  }
+  if constexpr (Separation != MorphSeparation::NONE) {
     auto &shear = param_as<Op::WaveShearWarpParams>(program, 2);
     shear.strength = 0.6f;
     shear.frequency = 1.7f;
@@ -1494,8 +1517,7 @@ template <bool Shear> void check_planar_morph_across_lattices() {
                             last[i].crossing.input.path_length) > 1e-3f;
     }
     HS_EXPECT_GT(raw_differs, 0);
-    if constexpr (!Shear)
-      HS_EXPECT_GT(path_differs, 0);
+    HS_EXPECT_GT(path_differs, 0);
 
     for (const uint32_t evaluation :
          {1U, DURATION / 4, DURATION / 2, 3 * DURATION / 4, DURATION - 1}) {
@@ -1553,14 +1575,21 @@ template <bool Shear> void check_planar_morph_across_lattices() {
 /** @brief A cross-lattice planar morph under an affine adjacent to the sample
  *  matches each endpoint rendered alone at the blend position. */
 inline void test_shader_chain_planar_morph_across_lattices() {
-  check_planar_morph_across_lattices<false>();
+  check_planar_morph_across_lattices<MorphSeparation::NONE>();
 }
 
 /** @brief A cross-lattice planar morph with a wave shear between the affine
  *  and the sample matches each endpoint rendered alone at the blend
  *  position. */
 inline void test_shader_chain_planar_morph_across_lattices_through_warp() {
-  check_planar_morph_across_lattices<true>();
+  check_planar_morph_across_lattices<MorphSeparation::SHEAR>();
+}
+
+/** @brief A cross-lattice planar morph with a wave shear and a second affine
+ *  between the first affine and the sample matches each endpoint rendered
+ *  alone at the blend position. */
+inline void test_shader_chain_planar_morph_across_lattices_through_affine() {
+  check_planar_morph_across_lattices<MorphSeparation::SHEAR_AND_AFFINE>();
 }
 
 /** @brief Non-pausing preview writes preserve clocks and normal writes snap. */
