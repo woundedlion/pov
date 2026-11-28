@@ -173,7 +173,7 @@ public:
    * @param unit_direction Unit direction in the solid's frame.
    * @return Face ID, or NO_FACE when uncovered or built without faces. */
   uint16_t face_at(const math::Vector &unit_direction) const {
-    if (face_offsets.empty())
+    if (faces.empty())
       return NO_FACE;
     const int cell = tiling_edges_detail::cell_at(unit_direction, FACE_STEPS);
     uint16_t owner = NO_FACE;
@@ -1235,6 +1235,8 @@ private:
       visit(cell, center, radius);
     }
   }
+
+  friend class SphereTilingDerivedBuilder;
 };
 
 } // namespace Pullback::Source

@@ -7,6 +7,7 @@
 /** @file
  * @brief Filigree edge-store and Fade departure tests. */
 
+#include "core/render/pullback/composed_compact_tiling.h"
 #include "tests/composed_effect/context.h"
 
 namespace hs_test::composed_effect_tests {
@@ -44,7 +45,9 @@ struct FiligreeProbe : PinnedGlobals {
    * @param solid Registry solid ordinal.
    * @return True when the solid's edges are built. */
   bool stored(uint8_t solid) {
-    const auto *store = effect.frame_for_test().sphere_tiling;
+    const auto *store =
+        static_cast<const Pullback::Source::SphereTilingEdgeStore *>(
+            effect.frame_for_test().sphere_tiling);
     return store->built_solid() == solid && !store->edges().edges.empty();
   }
 
@@ -147,7 +150,10 @@ inline void test_filigree_band_crossing_rebuilds_the_index() {
     const auto params = source();
     const SphereTilingEdgeBand band(params.line_thickness,
                                     params.line_softness);
-    const auto stored = probe->effect.frame_for_test().sphere_tiling->edges();
+    const auto stored =
+        static_cast<const Pullback::Source::SphereTilingEdgeStore *>(
+            probe->effect.frame_for_test().sphere_tiling)
+            ->edges();
     const auto fresh =
         SphereTilingGeometry::build(params.solid, block, *scratch_a, *scratch_b)
             .edge_view();
@@ -200,6 +206,140 @@ inline void test_filigree_admits_solids_within_the_edge_store() {
                ParamSetResult::INADMISSIBLE);
   probe->draw();
   HS_EXPECT_TRUE(probe->stored(last));
+}
+
+/** @brief Filigree's stages sampling the compact Tiling source. */
+struct CompactTilingSpec : FiligreeSpec {
+  /** @brief Filigree's pipeline with the compact Tiling source.
+   * @tparam B Resource binding for the effect. */
+  template <typename B>
+  using Pipeline = Pullback::Pipeline<
+      B, Pullback::Stage::Rotate<Pullback::RotationProvider<B, "rotate">>,
+      Pullback::Stage::Displace<typename Pullback::SurfacePolicyFor<
+          Pullback::AuthoredDirectSurfaceParams, B, true, "displace">::Type>,
+      Pullback::Stage::SampleSphere<typename Pullback::SourcePolicyFor<
+          Pullback::Source::CompactTilingSourceParams, B>::Type>,
+      Pullback::Stage::Colorize<
+          Pullback::Color::GeneratedPalette<Pullback::AuthoredColorProvider<
+              B, Pullback::Color::BrightnessEnvelope::NONE>>>,
+      Pullback::Stage::Modulate<
+          Pullback::Color::Modulate<Pullback::ModulationProvider<
+              B, "modulate", Pattern::SourceKind::NOISE,
+              Pattern::Evaluation::BAKED_CUBE, true>>>,
+      Pullback::Stage::Modulate<
+          Pullback::Color::Modulate<Pullback::ModulationProvider<
+              B, "modulate1", Pattern::SourceKind::NOISE,
+              Pattern::Evaluation::BAKED_CUBE, true>>>>;
+};
+
+/** @brief Filigree's presets on the compact Tiling source. */
+class CompactTilingProbe
+    : public Pullback::ComposedEffect<SMALL_W, SMALL_H, CompactTilingProbe,
+                                      CompactTilingSpec> {
+  using Base = Pullback::ComposedEffect<SMALL_W, SMALL_H, CompactTilingProbe,
+                                        CompactTilingSpec>;
+  using Product = Filigree<SMALL_W, SMALL_H>;
+
+public:
+  using Params = Pullback::ParamsFor<CompactTilingSpec>; ///< Probe parameters.
+
+  static constexpr auto EFFECT_ID = Product::EFFECT_ID; ///< Probe identity.
+  static constexpr uint16_t PRESET_DWELL_FRAMES =
+      Product::PRESET_DWELL_FRAMES; ///< Hold between presets.
+  static constexpr auto PRESET_IDS = Product::PRESET_IDS; ///< Preset IDs.
+
+  /** @brief Returns a Filigree preset on the compact source.
+   * @param index Preset index.
+   * @return The preset's parameters and departure. */
+  static constexpr PresetEntry<Params> preset(size_t index) {
+    const auto row = Product::preset(index);
+    Params params;
+    params.template get<"color">() = row.params.template get<"color">();
+    params.template get<"displace">() = row.params.template get<"displace">();
+    params.template get<"modulate">() = row.params.template get<"modulate">();
+    params.template get<"modulate1">() = row.params.template get<"modulate1">();
+    params.template get<"rotate">() = row.params.template get<"rotate">();
+    static_cast<Pullback::Source::SphericalTilingSourceParams &>(
+        params.template get<"source">()) = row.params.template get<"source">();
+    return {params, row.segue};
+  }
+
+  /** @brief Supplies the first preset.
+   * @return First preset parameters. */
+  static constexpr Params initial_params() { return preset(0).params; }
+
+  /** @brief Binds the probe's choreography.
+   * @return Type-only hook list. */
+  static consteval auto choreography_hooks() {
+    return Base::choreography_hooks()
+        .template extend<
+            CompactTilingProbe,
+            Control::HookBinding<Control::ChoreographyHook::INITIAL_PARAMS,
+                                 &CompactTilingProbe::initial_params>,
+            Control::HookBinding<Control::ChoreographyHook::PRESET_ROW,
+                                 &CompactTilingProbe::preset>>();
+  }
+};
+
+/// The compact Tiling source admits every solid by GUI write, and draws the
+/// solids that overflow the edge store exactly as fresh derived builds do.
+inline void test_compact_tiling_draws_every_solid() {
+  using namespace Pullback::Source;
+  using Store = SphereTilingCompactStore;
+  reset_globals();
+  pin_frame_clock(0);
+  auto effect = std::make_unique<CompactTilingProbe>();
+  effect->init();
+  effect->set_clip(0, 1, 0, 1);
+  int clock = 0;
+  const auto draw = [&] {
+    pin_frame_clock(++clock);
+    effect->draw_frame();
+    effect->advance_display();
+  };
+  draw();
+  std::vector<uint8_t> block(1 << 20);
+  std::vector<uint8_t> scratch(1 << 20);
+  auto scratch_a = std::make_unique<Arena>(scratch.data(), scratch.size() / 2);
+  auto scratch_b = std::make_unique<Arena>(scratch.data() + scratch.size() / 2,
+                                           scratch.size() / 2);
+  size_t settled = 0;
+  for (int round = 0; round < 2; ++round)
+    for (unsigned solid = 0; solid < Solids::NUM_ENTRIES; ++solid) {
+      HS_CONTEXT("solid", static_cast<int>(solid));
+      HS_EXPECT_EQ(effect->updateParameter("solid", static_cast<float>(solid)),
+                   ParamSetResult::APPLIED);
+      draw();
+      const auto *store =
+          static_cast<const Store *>(effect->frame_for_test().sphere_tiling);
+      HS_EXPECT_EQ(store->built_solid(), solid);
+      const EdgeEncoding records = Store::encoding(solid);
+      if (records == EdgeEncoding::STORED)
+        continue;
+      const auto fresh =
+          SphereTilingDerivedBuilder::view(SphereTilingDerivedBuilder::build(
+              solid, block, *scratch_a, *scratch_b,
+              records == EdgeEncoding::PACKED));
+      const auto params =
+          ComposedFrameWhiteBox::params(*effect).template get<"source">();
+      const SphereTilingEdgeBand band(params.line_thickness,
+                                      params.line_softness);
+      const auto stored = store->edges();
+      HS_EXPECT_TRUE(stored.is_derived);
+      for (int i = 0; i < 1024; ++i) {
+        const auto direction = math::fib_spiral(1024, 0.29f, i);
+        const auto projection = math::project_cube_face(direction);
+        const auto a =
+            stored.sample(direction, band, projection,
+                          SphereTilingNarrowIndex::cell_for(projection));
+        const auto b = fresh.sample(direction, band);
+        HS_EXPECT_EQ(a.coverage, b.coverage);
+        HS_EXPECT_EQ(a.value, b.value);
+      }
+      if (round == 0 && solid + 1 == Solids::NUM_ENTRIES)
+        settled = persistent_arena.get_offset();
+    }
+  HS_EXPECT_EQ(persistent_arena.get_offset(), settled);
 }
 
 } // namespace hs_test::composed_effect_tests

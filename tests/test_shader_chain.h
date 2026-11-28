@@ -1025,6 +1025,9 @@ inline int run_shader_chain_tests() {
   HS_RUN(test_shader_chain_spherical_tiling_morph);
   HS_RUN(test_shader_chain_spherical_tiling_legacy_output_restore);
   HS_RUN(test_shader_chain_tiling_edge_store_admission);
+  HS_RUN(test_shader_chain_tiling_compact_store_admission);
+  HS_RUN(test_shader_chain_tiling_compact_store_builds_every_solid);
+  HS_RUN(test_shader_chain_tiling_derived_records_match_stored);
   HS_RUN(test_shader_chain_tiling_edge_store_builds_admitted);
   HS_RUN(test_shader_chain_tiling_indices_match_exhaustive_scan);
   HS_RUN(test_shader_chain_tiling_tables_match_exhaustive_scan);

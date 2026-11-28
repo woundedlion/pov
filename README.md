@@ -1469,12 +1469,14 @@ selected `tests/` files, which the exhaustive check exempts.
 │   │   │   ├── tangent_surface.h       Polynomial tangent-field and configurable noise displacements
 │   │   │   ├── sphere_tiling.h          Arena-built projected solid faces, edges and their cubemap indices
 │   │   │   ├── sphere_tiling_edges.h    Shared spherical edge query and coverage
+│   │   │   ├── sphere_tiling_derived.h  Tiling edges whose arc records are derived per sample
 │   │   │   ├── spherical_tiling_source.h  ShaderChain tiling parameters and scalar field
 │   │   │   ├── composed_providers.h    Composed-effect provider bindings
 │   │   │   ├── composed_parameters.h   Composed-effect parameter interpolation and validation, runtime storage mixins and Spec kind enums
 │   │   │   ├── composed_planar.h       Composed planar source selection and morphing
 │   │   │   ├── composed_policies.h     Composed-effect stage policies
 │   │   │   ├── composed_tiling.h       Compiled Tiling edge source and its runtime edge store
+│   │   │   ├── composed_compact_tiling.h Compiled compact Tiling source admitting every registry solid
 │   │   │   ├── composed_spec_policies.h Composed-effect Spec runtime policies: temporal sampling, palette caches, projection motion
 │   │   │   ├── composed_descriptors.h  Composed-effect static descriptors
 │   │   │   ├── composed_runtime.h      Composed-effect runtime

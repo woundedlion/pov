@@ -7,7 +7,7 @@
 /** @file spherical_sources.h
  * @brief Spherical source carriers, composed policies and instance clocks. */
 
-#include "core/render/pullback/composed_tiling.h"
+#include "core/render/pullback/composed_compact_tiling.h"
 #include "tests/shader_chain_fixture.h"
 
 namespace hs_test::shader_chain_tests {
@@ -171,7 +171,46 @@ struct TilingBuildArenas {
     return PB::Source::SphereTilingGeometry::build(solid, block, scratch_a,
                                                    scratch_b, indices);
   }
+
+  /** @brief Builds a solid's edge geometry with derived arc records.
+   * @param solid Registry solid ordinal.
+   * @param packed Whether the candidate IDs are packed into bytes.
+   * @return Geometry viewing the block. */
+  PB::Source::SphereTilingGeometry build_derived(unsigned solid,
+                                                 bool packed = false) {
+    return PB::Source::SphereTilingDerivedBuilder::build(
+        solid, block, scratch_a, scratch_b, packed);
+  }
 };
+
+/** @brief A derived view's candidate IDs, unpacked when packed.
+ * @param view Derived view.
+ * @return Each cell's offset into the IDs, and the IDs. */
+inline std::pair<std::vector<uint32_t>, std::vector<uint16_t>>
+derived_tiling_candidates(const PB::Source::SphereTilingDerivedEdgeView &view) {
+  if (!view.candidate_ids.empty())
+    return {{view.offsets.begin(), view.offsets.end()},
+            {view.candidate_ids.begin(), view.candidate_ids.end()}};
+  std::vector<uint32_t> offsets{0};
+  std::vector<uint16_t> ids;
+  for (size_t cell = 0; cell + 1 < view.offsets.size(); ++cell) {
+    uint32_t at = view.offsets[cell];
+    uint16_t id = 0;
+    for (bool first = true; at < view.offsets[cell + 1]; first = false) {
+      const uint8_t step = first ? 0 : view.packed_ids[at++];
+      if (step != 0) {
+        id = static_cast<uint16_t>(id + step);
+      } else {
+        id = static_cast<uint16_t>(view.packed_ids[at] | view.packed_ids[at + 1]
+                                                             << 8);
+        at += 2;
+      }
+      ids.push_back(id);
+    }
+    offsets.push_back(static_cast<uint32_t>(ids.size()));
+  }
+  return {offsets, ids};
+}
 
 /** @brief Thin and wide show bands, with parameters drawing each. */
 struct TilingShowBand {
@@ -209,6 +248,127 @@ inline void test_shader_chain_tiling_edge_store_admission() {
     HS_EXPECT_FALSE(PB::Source::valid(params));
   }
   HS_EXPECT_FALSE(Store::admits(Solids::NUM_ENTRIES));
+}
+
+/** @brief The compact store admits every registry solid and keeps each in the
+ *         first of the stored, derived and packed encodings that fits. */
+inline void test_shader_chain_tiling_compact_store_admission() {
+  using namespace PB::Source;
+  using Store = SphereTilingCompactStore;
+  auto arenas = std::make_unique<TilingBuildArenas>();
+  const auto fits = [](size_t bytes) {
+    return bytes + Store::ROUNDING_SLACK <= Store::BYTES;
+  };
+  for (unsigned solid = 0; solid < Solids::NUM_ENTRIES; ++solid) {
+    HS_CONTEXT("solid", static_cast<int>(solid));
+    const size_t derived = arenas->build_derived(solid).bytes();
+    HS_EXPECT_EQ(derived, size_t{SPHERE_TILING_DERIVED_EDGE_BYTES[solid]});
+    const size_t packed = arenas->build_derived(solid, true).bytes();
+    HS_EXPECT_EQ(packed, size_t{SPHERE_TILING_PACKED_EDGE_BYTES[solid]});
+    HS_EXPECT_LT(derived, size_t{SPHERE_TILING_EDGE_BYTES[solid]});
+    HS_EXPECT_TRUE(Store::admits(solid));
+    const EdgeEncoding first = fits(SPHERE_TILING_EDGE_BYTES[solid])
+                                   ? EdgeEncoding::STORED
+                               : fits(derived) ? EdgeEncoding::DERIVED
+                                               : EdgeEncoding::PACKED;
+    HS_EXPECT_TRUE(Store::encoding(solid) == first);
+    HS_EXPECT_TRUE(fits(first == EdgeEncoding::PACKED ? packed : derived) ||
+                   first == EdgeEncoding::STORED);
+    CompactTilingSourceParams params;
+    params.solid = static_cast<uint8_t>(solid);
+    HS_EXPECT_TRUE(valid(params));
+    params.output = static_cast<uint8_t>(TilingOutput::FACES);
+    HS_EXPECT_FALSE(valid(params));
+  }
+  HS_EXPECT_FALSE(Store::admits(Solids::NUM_ENTRIES));
+}
+
+/** @brief Every registry solid builds in the compact store with engine
+ *         scratch and draws edges at thin and wide show bands. */
+inline void test_shader_chain_tiling_compact_store_builds_every_solid() {
+  using namespace PB::Source;
+  reset_globals();
+  auto store = std::make_unique<SphereTilingCompactStore>();
+  for (unsigned solid = 0; solid < Solids::NUM_ENTRIES; ++solid) {
+    HS_CONTEXT("solid", static_cast<int>(solid));
+    for (const auto &show : TILING_SHOW_BANDS) {
+      HS_CONTEXT("thickness", static_cast<int>(show.thickness));
+      SphericalTilingSourceParams params;
+      params.solid = static_cast<uint8_t>(solid);
+      params.line_thickness = show.thickness;
+      params.line_softness = show.softness;
+      store->refresh(params);
+      store->refresh(params);
+      HS_EXPECT_FALSE(store->refresh(params));
+      HS_EXPECT_EQ(scratch_arena_a.get_offset(), size_t{0});
+      HS_EXPECT_EQ(scratch_arena_b.get_offset(), size_t{0});
+      HS_EXPECT_EQ(store->built_solid(), params.solid);
+      const auto view = store->edges();
+      HS_EXPECT_EQ(view.is_derived, SphereTilingCompactStore::encoding(solid) !=
+                                        EdgeEncoding::STORED);
+      const SphereTilingEdgeBand band(show.thickness, show.softness);
+      int covered = 0;
+      for (int i = 0; i < 4096; ++i) {
+        const auto direction = math::fib_spiral(4096, 0.47f, i);
+        const auto projection = math::project_cube_face(direction);
+        covered += view.sample(direction, band, projection,
+                               SphereTilingNarrowIndex::cell_for(projection))
+                       .coverage > 0.0f;
+      }
+      HS_EXPECT_GT(covered, 0);
+    }
+  }
+}
+
+/** @brief Derived arc records, with plain or packed candidate IDs, keep every
+ *         solid's vertices and coarse index and sample exactly as its stored
+ *         coarse records do. */
+inline void test_shader_chain_tiling_derived_records_match_stored() {
+  using namespace PB::Source;
+  using Indices = SphereTilingGeometry::Indices;
+  auto stored_arenas = std::make_unique<TilingBuildArenas>();
+  auto derived_arenas = std::make_unique<TilingBuildArenas>();
+  auto packed_arenas = std::make_unique<TilingBuildArenas>();
+  for (unsigned solid = 0; solid < Solids::NUM_ENTRIES; ++solid) {
+    HS_CONTEXT("solid", static_cast<int>(solid));
+    const auto stored =
+        stored_arenas->build(solid, Indices::COARSE).edge_view();
+    const auto derived = PB::Source::SphereTilingDerivedBuilder::view(
+        derived_arenas->build_derived(solid));
+    const auto packed = PB::Source::SphereTilingDerivedBuilder::view(
+        packed_arenas->build_derived(solid, true));
+    for (const auto *view : {&derived, &packed}) {
+      HS_EXPECT_EQ(view->vertex_pairs.size(), stored.edges.size());
+      for (size_t id = 0; id < stored.edges.size(); ++id) {
+        HS_EXPECT_EQ(view->vertex_pairs[id] >> 16,
+                     uint32_t{stored.edges[id].a});
+        HS_EXPECT_EQ(view->vertex_pairs[id] & UINT16_MAX,
+                     uint32_t{stored.edges[id].b});
+      }
+      HS_EXPECT_TRUE(std::ranges::equal(
+          view->vertices, stored.vertices, [](const auto &a, const auto &b) {
+            return a.x == b.x && a.y == b.y && a.z == b.z;
+          }));
+      HS_EXPECT_EQ(view->steps, stored.steps);
+      const auto [offsets, ids] = derived_tiling_candidates(*view);
+      HS_EXPECT_TRUE(std::ranges::equal(offsets, stored.offsets));
+      HS_EXPECT_TRUE(std::ranges::equal(ids, stored.candidate_ids));
+    }
+    HS_EXPECT_TRUE(packed.candidate_ids.empty());
+    for (const auto &show : TILING_SHOW_BANDS) {
+      HS_CONTEXT("thickness", static_cast<int>(show.thickness));
+      const SphereTilingEdgeBand band(show.thickness, show.softness);
+      for (int i = 0; i < 2048; ++i) {
+        const auto direction = math::fib_spiral(2048, 0.37f, i);
+        const auto expected = stored.sample(direction, band);
+        for (const auto *view : {&derived, &packed}) {
+          const auto actual = view->sample(direction, band);
+          HS_EXPECT_EQ(actual.coverage, expected.coverage);
+          HS_EXPECT_EQ(actual.value, expected.value);
+        }
+      }
+    }
+  }
 }
 
 /** @brief Every admitted solid builds in the edge store with engine scratch,

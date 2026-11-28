@@ -172,7 +172,9 @@ template <typename State> struct StoredTilingEdges : ApproximationDefaults {
    * @return The stored edges, or none without a store. */
   static Prepared prepare(const FrameState &frame) {
     const auto &params = State::params(frame);
-    return {frame.sphere_tiling ? frame.sphere_tiling->edges()
+    return {frame.sphere_tiling ? static_cast<const SphereTilingEdgeStore *>(
+                                      frame.sphere_tiling)
+                                      ->edges()
                                 : SphereTilingEdgeView{},
             SphereTilingEdgeBand(params.line_thickness, params.line_softness)};
   }
