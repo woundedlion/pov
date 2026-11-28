@@ -54,6 +54,15 @@ public:
    * @return Available spatial copy count. */
   int copy_count() const { return N; }
 
+  /** @brief The pose a scan pulls pixel directions back through.
+   * @param copy Copy index in [0, N).
+   * @param poses Receives the copy's rotation.
+   * @return 1. */
+  int pose_history(int copy, math::Quaternion *poses) const {
+    poses[0] = rotations[copy];
+    return 1;
+  }
+
   /**
    * @brief Emits one rotated copy of the point per stored vertex rotation.
    * @param v World-space point to replicate.

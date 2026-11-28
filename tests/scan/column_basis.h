@@ -365,6 +365,499 @@ inline void test_column_basis_matches_rotated_solids() {
                40);
 }
 
+// ============================================================================
+// Scans pulled back through world stages that move points
+// ============================================================================
+
+static_assert(Scan::pulls_back_world<Pipeline<96, 48, Filter::World::Orient>>);
+static_assert(
+    Scan::pulls_back_world<
+        Pipeline<96, 48, Filter::World::Replicate<96>, Filter::World::Orient,
+                 Filter::Screen::AntiAlias<96, 48>>>);
+static_assert(Scan::pulls_back_world<
+              Pipeline<96, 48, Filter::World::VertexReplicate<3>>>);
+static_assert(
+    Scan::pulls_back_world<Pipeline<96, 48, Filter::World::OrientSlice>>);
+static_assert(!Scan::pulls_back_world<Pipeline<96, 48>>);
+static_assert(!Scan::pulls_back_world<Pipeline<96, 48, Filter::World::Hole>>);
+static_assert(!Scan::pulls_back_world<Pipeline<96, 48, Filter::World::Mobius>>);
+static_assert(Scan::pulls_back_world<
+              Pipeline<96, 48, Filter::World::Hole, Filter::World::Orient,
+                       Filter::World::OrientSlice>>);
+static_assert(Scan::pullback_stage_count<
+                  Pipeline<96, 48, Filter::World::Orient, Filter::World::Hole,
+                           Filter::Screen::AntiAlias<96, 48>>> == 1);
+
+/**
+ * @brief Renders a draw through a pipeline into a fresh stub frame.
+ * @tparam W Canvas width.
+ * @tparam H Canvas height.
+ * @param pipeline Destination pipeline.
+ * @param draw Callable `(PipelineT &, Canvas &)`.
+ * @param time Column-time state installed for the draw, or null.
+ * @return Displayed frame.
+ */
+template <int W, int H, typename PipelineT, typename DrawFn>
+inline std::vector<Pixel>
+render_through(PipelineT &pipeline, DrawFn &&draw,
+               const Scan::ColumnBasis *time = nullptr) {
+  hs_test::StubEffect fx(W, H);
+  {
+    Canvas canvas(fx);
+    std::optional<Scan::ColumnBasisScope> scope;
+    if (time)
+      scope.emplace(canvas, *time);
+    draw(pipeline, canvas);
+  }
+  fx.advance_display();
+  std::vector<Pixel> out;
+  capture_frame<W, H>(fx, out);
+  return out;
+}
+
+/** @brief Unit normal of the pulled-back test shapes at the identity pose. */
+inline const math::Vector PULLED_NORMAL =
+    math::Vector(0.8f, 0.2f, -0.56f).normalized();
+
+/** @brief Solid and stroke draws at a pose, through any pipeline. */
+template <int W, int H> struct PulledDraws {
+  /** @brief Solid star drawn at @p q.
+   * @param pipeline Destination pipeline.
+   * @param canvas Destination canvas.
+   * @param q Pose turning the star from its identity placement. */
+  template <typename P>
+  static void solid(P &pipeline, Canvas &canvas, const math::Quaternion &q) {
+    Scan::Star::draw_solid<W, H>(pipeline, canvas,
+                                 math::make_basis(q, PULLED_NORMAL), 0.3f, 5,
+                                 Color4(Pixel(52000, 21000, 9000), 0.9f));
+  }
+  /** @brief Ring stroke drawn at @p q.
+   * @param pipeline Destination pipeline.
+   * @param canvas Destination canvas.
+   * @param q Pose turning the ring from its identity placement. */
+  template <typename P>
+  static void stroke(P &pipeline, Canvas &canvas, const math::Quaternion &q) {
+    const SDF::Ring ring(math::make_basis(q, PULLED_NORMAL), 0.5f, 0.05f);
+    Scan::rasterize<W, H, false>(pipeline, canvas, ring, basis_flat_shader);
+  }
+};
+
+/**
+ * @brief Scans through World::Orient match the shapes turned by its pose, at
+ *        frame time and at each column's sweep time.
+ */
+inline void test_scan_pulls_back_through_orient() {
+  constexpr int W = 96, H = 48;
+  using Draws = PulledDraws<W, H>;
+  const ScopedPoleLod lod(0.0f);
+  const BasisMotion motion = tilted_motion();
+  math::Orientation<> orientation(motion.previous);
+  orientation.push(motion.current);
+  Pipeline<W, H, Filter::World::Orient> oriented(orientation);
+  for (const bool solid : {true, false}) {
+    HS_CONTEXT(solid ? "solid" : "stroke");
+    const auto draw = [&](auto &pipeline, Canvas &canvas,
+                          const math::Quaternion &q) {
+      if (solid)
+        Draws::solid(pipeline, canvas, q);
+      else
+        Draws::stroke(pipeline, canvas, q);
+    };
+    const auto pulled = [&](auto &pipeline, Canvas &canvas) {
+      draw(pipeline, canvas, math::Quaternion());
+    };
+    {
+      const ScopedTemporalSampling frame_time(false);
+      HS_EXPECT_GT(expect_factored_tolerance<W>(
+                       "frame time", render_through<W, H>(oriented, pulled),
+                       render_stub_frame<W, H>(
+                           [&](Pipeline<W, H> &pipeline, Canvas &canvas) {
+                             draw(pipeline, canvas, motion.current);
+                           })),
+                   40);
+    }
+    HS_EXPECT_GT(expect_factored_tolerance<W>(
+                     "column time", render_through<W, H>(oriented, pulled),
+                     render_column_oracle<W, H>(motion, draw)),
+                 40);
+  }
+}
+
+/**
+ * @brief Scans through Replicate, VertexReplicate and Replicate before Orient
+ *        match every copy of the shape turned by its poses.
+ */
+inline void test_scan_pulls_back_through_replicas() {
+  constexpr int W = 96, H = 48;
+  using Draws = PulledDraws<W, H>;
+  const ScopedPoleLod lod(0.0f);
+  constexpr int COPIES = 3;
+  const auto turn = [](int k) {
+    return math::make_rotation(math::Y_AXIS, 2.0f * math::PI_F * k / COPIES);
+  };
+  const auto pulled = [](auto &pipeline, Canvas &canvas) {
+    Draws::stroke(pipeline, canvas, math::Quaternion());
+    Draws::solid(pipeline, canvas, math::Quaternion());
+  };
+  const auto copies = [](Pipeline<W, H> &pipeline, Canvas &canvas,
+                         const auto &pose) {
+    for (int k = 0; k < COPIES; ++k)
+      Draws::stroke(pipeline, canvas, pose(k));
+    for (int k = 0; k < COPIES; ++k)
+      Draws::solid(pipeline, canvas, pose(k));
+  };
+
+  Pipeline<W, H, Filter::World::Replicate<W>> replicated(COPIES);
+  HS_EXPECT_GT(expect_factored_tolerance<W>(
+                   "replicate", render_through<W, H>(replicated, pulled),
+                   render_stub_frame<W, H>(
+                       [&](Pipeline<W, H> &pipeline, Canvas &canvas) {
+                         copies(pipeline, canvas, turn);
+                       })),
+               200);
+
+  const math::Vector vertices[COPIES] = {math::Vector(0.0f, 1.0f, 0.0f),
+                                         math::Vector(0.6f, -0.8f, 0.0f),
+                                         math::Vector(-0.36f, -0.48f, 0.8f)};
+  Pipeline<W, H, Filter::World::VertexReplicate<COPIES>> vertex(vertices);
+  const auto vertex_pose = [&](int k) {
+    return math::make_rotation(vertices[0], vertices[k]);
+  };
+  HS_EXPECT_GT(expect_factored_tolerance<W>(
+                   "vertex replicate", render_through<W, H>(vertex, pulled),
+                   render_stub_frame<W, H>(
+                       [&](Pipeline<W, H> &pipeline, Canvas &canvas) {
+                         copies(pipeline, canvas, vertex_pose);
+                       })),
+               200);
+
+  const BasisMotion motion = tilted_motion();
+  math::Orientation<> orientation(motion.previous);
+  orientation.push(motion.current);
+  Pipeline<W, H, Filter::World::Replicate<W>, Filter::World::Orient> spun(
+      COPIES, orientation);
+  HS_EXPECT_GT(
+      expect_factored_tolerance<W>(
+          "replicate then orient", render_through<W, H>(spun, pulled),
+          render_state_oracle<W, H>([&](Pipeline<W, H> &pipeline,
+                                        Canvas &canvas, float u) {
+            const math::Quaternion q =
+                math::slerp(motion.previous, motion.current, u).normalized();
+            copies(pipeline, canvas, [&](int k) { return q * turn(k); });
+          })),
+      200);
+}
+
+/**
+ * @brief A scan through World::OrientSlice turns each part of a shape by the
+ *        pose of the slice it lies in, at frame time and column time.
+ */
+inline void test_scan_pulls_back_through_orient_slice() {
+  constexpr int W = 96, H = 48;
+  const ScopedPoleLod lod(0.0f);
+  const math::Vector south = math::Vector(0.5f, -0.7f, 0.5f).normalized();
+  const math::Vector north = math::Vector(-0.4f, 0.7f, 0.6f).normalized();
+  const BasisMotion swing{math::make_rotation(math::Y_AXIS, 0.4f),
+                          math::make_rotation(math::Y_AXIS, 0.7f)};
+  const BasisMotion tilt = tilted_motion(0.2f);
+  math::Orientation<> slices[2] = {math::Orientation<>(swing.previous),
+                                   math::Orientation<>(tilt.previous)};
+  slices[0].push(swing.current);
+  slices[1].push(tilt.current);
+  Pipeline<W, H, Filter::World::OrientSlice> sliced(Filter::World::OrientSlice(
+      std::span<const math::Orientation<>>(slices), math::Y_AXIS));
+  const math::Basis south_basis = math::make_basis(math::Quaternion(), south);
+  const math::Basis north_basis = math::make_basis(math::Quaternion(), north);
+  const SDF::Star south_star(south_basis, 0.15f, 5, 0.0f);
+  const SDF::Star north_star(north_basis, 0.15f, 5, 0.0f);
+  const auto pulled = [&](auto &pipeline, Canvas &canvas) {
+    const SDF::Union<SDF::Star, SDF::Star> both(south_star, north_star);
+    Scan::rasterize<W, H, false>(pipeline, canvas, both, basis_flat_shader);
+  };
+  const Filter::World::OrientSlice selector(
+      std::span<const math::Orientation<>>(slices), math::Y_AXIS);
+  const auto slice_of = [&](const SDF::Star &star, const math::Vector &normal) {
+    const bool at_normal = SDF::distance_of(star, normal).dist < 0.0f;
+    return selector.slice_of(at_normal ? normal : -normal);
+  };
+  const size_t south_slice = slice_of(south_star, south);
+  HS_EXPECT_NE(south_slice, slice_of(north_star, north));
+  const auto parts = [&](Pipeline<W, H> &pipeline, Canvas &canvas,
+                         const math::Quaternion &q0,
+                         const math::Quaternion &q1) {
+    const math::Basis turned_south =
+        math::make_basis(south_slice ? q1 : q0, south);
+    const math::Basis turned_north =
+        math::make_basis(south_slice ? q0 : q1, north);
+    const SDF::Star first(south_slice ? turned_north : turned_south, 0.15f, 5,
+                          0.0f);
+    const SDF::Star second(south_slice ? turned_south : turned_north, 0.15f, 5,
+                           0.0f);
+    Scan::rasterize<W, H, false>(pipeline, canvas, first, basis_flat_shader);
+    Scan::rasterize<W, H, false>(pipeline, canvas, second, basis_flat_shader);
+  };
+  {
+    const ScopedTemporalSampling frame_time(false);
+    HS_EXPECT_GT(expect_factored_tolerance<W>(
+                     "frame time", render_through<W, H>(sliced, pulled),
+                     render_stub_frame<W, H>(
+                         [&](Pipeline<W, H> &pipeline, Canvas &canvas) {
+                           parts(pipeline, canvas, swing.current, tilt.current);
+                         })),
+                 20);
+  }
+  HS_EXPECT_GT(
+      expect_factored_tolerance<W>(
+          "column time", render_through<W, H>(sliced, pulled),
+          render_state_oracle<W, H>([&](Pipeline<W, H> &pipeline,
+                                        Canvas &canvas, float u) {
+            parts(pipeline, canvas,
+                  math::slerp(swing.previous, swing.current, u).normalized(),
+                  math::slerp(tilt.previous, tilt.current, u).normalized());
+          })),
+      20);
+}
+
+/**
+ * @brief A scan through World::Orient under a rotated canvas basis matches
+ *        the shape moved to each column's sweep time, then turned by the pose.
+ */
+inline void test_scan_pulls_back_under_column_basis() {
+  constexpr int W = 96, H = 48;
+  using Draws = PulledDraws<W, H>;
+  const ScopedPoleLod lod(0.0f);
+  const BasisMotion motion = tilted_motion();
+  const math::Quaternion pose =
+      math::make_rotation(math::Vector(0.2f, 0.9f, 0.4f).normalized(), 1.1f);
+  math::Orientation<> orientation(pose);
+  Pipeline<W, H, Filter::World::Orient> oriented(orientation);
+  auto table = std::make_unique<Scan::ColumnBasisTable<W, H>>();
+  const Scan::ColumnBasis time =
+      table->prepare(motion.previous, motion.current);
+  HS_EXPECT_TRUE(time.azimuth != nullptr);
+  HS_EXPECT_GT(expect_factored_tolerance<W>(
+                   "orient under basis",
+                   render_through<W, H>(
+                       oriented,
+                       [&](auto &pipeline, Canvas &canvas) {
+                         Draws::solid(pipeline, canvas, motion.current);
+                       },
+                       &time),
+                   render_column_oracle<W, H>(
+                       motion,
+                       [&](Pipeline<W, H> &pipeline, Canvas &canvas,
+                           const math::Quaternion &q) {
+                         Draws::solid(pipeline, canvas, pose * q);
+                       })),
+               40);
+}
+
+/**
+ * @brief Slice selection follows each point before the canvas's rotation, the
+ *        world point OrientSlice sees, at each column's sweep time.
+ */
+inline void test_scan_pulls_back_orient_slice_under_column_basis() {
+  constexpr int W = 96, H = 48;
+  const ScopedPoleLod lod(0.0f);
+  const math::Vector south = math::Vector(0.5f, -0.7f, 0.5f).normalized();
+  const math::Vector north = math::Vector(-0.4f, 0.7f, 0.6f).normalized();
+  const BasisMotion motion{
+      math::Quaternion(),
+      math::make_rotation(math::Vector(0.3f, 0.2f, 0.9f).normalized(), 0.3f)};
+  math::Orientation<> slices[2] = {
+      math::Orientation<>(math::make_rotation(math::Y_AXIS, 0.6f)),
+      math::Orientation<>(math::make_rotation(
+          math::Vector(1.0f, 0.3f, 0.0f).normalized(), 0.4f))};
+  const Filter::World::OrientSlice selector(
+      std::span<const math::Orientation<>>(slices), math::Y_AXIS);
+  Pipeline<W, H, Filter::World::OrientSlice> sliced(Filter::World::OrientSlice(
+      std::span<const math::Orientation<>>(slices), math::Y_AXIS));
+  const auto slice_of = [&](const math::Vector &normal,
+                            const math::Quaternion &q) {
+    const math::Basis basis = math::make_basis(q, normal);
+    const SDF::Star star(basis, 0.15f, 5, 0.0f);
+    const bool at_normal = SDF::distance_of(star, basis.v).dist < 0.0f;
+    return selector.slice_of(at_normal ? basis.v : -basis.v);
+  };
+  HS_EXPECT_NE(slice_of(south, motion.current),
+               slice_of(north, motion.current));
+  auto table = std::make_unique<Scan::ColumnBasisTable<W, H>>();
+  const Scan::ColumnBasis time =
+      table->prepare(motion.previous, motion.current);
+  const auto pulled = [&](auto &pipeline, Canvas &canvas) {
+    const math::Basis a = math::make_basis(motion.current, south);
+    const math::Basis b = math::make_basis(motion.current, north);
+    const SDF::Star sa(a, 0.15f, 5, 0.0f);
+    const SDF::Star sb(b, 0.15f, 5, 0.0f);
+    const SDF::Union<SDF::Star, SDF::Star> both(sa, sb);
+    Scan::rasterize<W, H, false>(pipeline, canvas, both, basis_flat_shader);
+  };
+  const auto expected = render_state_oracle<W, H>(
+      [&](Pipeline<W, H> &pipeline, Canvas &canvas, float u) {
+        const math::Quaternion q =
+            math::slerp(motion.previous, motion.current, u).normalized();
+        for (size_t slice : {0u, 1u})
+          for (const math::Vector &normal : {south, north})
+            if (slice_of(normal, q) == slice) {
+              const math::Basis basis =
+                  math::make_basis(slices[slice].get() * q, normal);
+              const SDF::Star star(basis, 0.15f, 5, 0.0f);
+              Scan::rasterize<W, H, false>(pipeline, canvas, star,
+                                           basis_flat_shader);
+            }
+      });
+  HS_EXPECT_GT(expect_factored_tolerance<W>(
+                   "slice under basis",
+                   render_through<W, H>(sliced, pulled, &time), expected),
+               20);
+}
+
+/**
+ * @brief OrientSlice after Orient selects by the oriented point, and a Hole
+ *        ahead of Orient masks the point before it turns.
+ */
+inline void test_scan_pulls_back_through_later_and_identity_stages() {
+  constexpr int W = 96, H = 48;
+  using Draws = PulledDraws<W, H>;
+  const ScopedPoleLod lod(0.0f);
+  const BasisMotion motion = tilted_motion();
+  math::Orientation<> orientation(motion.previous);
+  orientation.push(motion.current);
+
+  const math::Vector origin =
+      math::rotate(PULLED_NORMAL, math::make_rotation(math::Y_AXIS, 0.2f));
+  Pipeline<W, H, Filter::World::Hole, Filter::World::Orient> holed(
+      Filter::World::Hole(origin, 0.25f), orientation);
+  const auto pulled = [](auto &pipeline, Canvas &canvas) {
+    Draws::solid(pipeline, canvas, math::Quaternion());
+    Draws::stroke(pipeline, canvas, math::Quaternion());
+  };
+  const auto through_hole = [&](const math::Quaternion &q) {
+    return [&, q](Pipeline<W, H> &, Canvas &canvas) {
+      Pipeline<W, H, Filter::World::Hole> hole(
+          Filter::World::Hole(math::rotate(origin, q), 0.25f));
+      Draws::solid(hole, canvas, q);
+      Draws::stroke(hole, canvas, q);
+    };
+  };
+  {
+    const ScopedTemporalSampling frame_time(false);
+    HS_EXPECT_GT(expect_factored_tolerance<W>(
+                     "hole frame time", render_through<W, H>(holed, pulled),
+                     render_stub_frame<W, H>(through_hole(motion.current))),
+                 40);
+  }
+  HS_EXPECT_GT(
+      expect_factored_tolerance<W>(
+          "hole column time", render_through<W, H>(holed, pulled),
+          render_state_oracle<W, H>([&](Pipeline<W, H> &pipeline,
+                                        Canvas &canvas, float u) {
+            through_hole(
+                math::slerp(motion.previous, motion.current, u).normalized())(
+                pipeline, canvas);
+          })),
+      40);
+
+  const ScopedTemporalSampling frame_time(false);
+  const math::Quaternion turn =
+      math::make_rotation(math::Vector(0.1f, 0.3f, 0.9f).normalized(), 0.5f);
+  math::Orientation<> turned(turn);
+  math::Orientation<> slices[2] = {
+      math::Orientation<>(math::make_rotation(math::Y_AXIS, 0.6f)),
+      math::Orientation<>(math::make_rotation(math::X_AXIS, 0.4f))};
+  const Filter::World::OrientSlice selector(
+      std::span<const math::Orientation<>>(slices), math::Y_AXIS);
+  Pipeline<W, H, Filter::World::Orient, Filter::World::OrientSlice> later(
+      turned, Filter::World::OrientSlice(
+                  std::span<const math::Orientation<>>(slices), math::Y_AXIS));
+  const math::Vector south = math::Vector(0.5f, -0.7f, 0.5f).normalized();
+  const math::Vector north = math::Vector(-0.4f, 0.7f, 0.6f).normalized();
+  const math::Basis sb = math::make_basis(math::Quaternion(), south);
+  const math::Basis nb = math::make_basis(math::Quaternion(), north);
+  const SDF::Star south_star(sb, 0.15f, 5, 0.0f);
+  const SDF::Star north_star(nb, 0.15f, 5, 0.0f);
+  const auto slice_of = [&](const SDF::Star &star, const math::Vector &n) {
+    const bool at_normal = SDF::distance_of(star, n).dist < 0.0f;
+    return selector.slice_of(math::rotate(at_normal ? n : -n, turn));
+  };
+  HS_EXPECT_NE(slice_of(south_star, south), slice_of(north_star, north));
+  HS_EXPECT_GT(
+      expect_factored_tolerance<W>(
+          "slice after orient",
+          render_through<W, H>(later,
+                               [&](auto &pipeline, Canvas &canvas) {
+                                 const SDF::Union<SDF::Star, SDF::Star> both(
+                                     south_star, north_star);
+                                 Scan::rasterize<W, H, false>(
+                                     pipeline, canvas, both, basis_flat_shader);
+                               }),
+          render_stub_frame<W, H>(
+              [&](Pipeline<W, H> &pipeline, Canvas &canvas) {
+                for (size_t slice : {0u, 1u})
+                  for (const math::Vector &normal : {south, north}) {
+                    const SDF::Star &star =
+                        normal.y < 0.0f ? south_star : north_star;
+                    if (slice_of(star, normal) != slice)
+                      continue;
+                    const math::Basis basis =
+                        math::make_basis(slices[slice].get() * turn, normal);
+                    const SDF::Star moved(basis, 0.15f, 5, 0.0f);
+                    Scan::rasterize<W, H, false>(pipeline, canvas, moved,
+                                                 basis_flat_shader);
+                  }
+              })),
+      20);
+}
+
+/** @brief Replacing terminal that forwards every tap, for the begin_frame
+ *         handshake. */
+struct ForwardingReplacer : Filter::Is2D {
+  static constexpr bool is_terminal = true;       ///< Ends the chain.
+  static constexpr bool terminal_replaces = true; ///< Replaces the frame.
+  /** @brief Starts the frame. */
+  void flush(Canvas &, float) {}
+  /** @brief Forwards a tap.
+   * @param x,y Pixel coordinates.
+   * @param c,age,alpha Registers.
+   * @param pass Downstream continuation. */
+  template <typename PassFnT>
+  void plot(float x, float y, const Pixel &c, float age, float alpha,
+            PassFnT &&pass) {
+    pass(x, y, c, age, alpha);
+  }
+};
+
+/**
+ * @brief A replacing pipeline's prepared frame scans through its world stages
+ *        as the pipeline would without the terminal.
+ */
+inline void test_scan_pulls_back_through_prepared_frame() {
+  constexpr int W = 96, H = 48;
+  using Draws = PulledDraws<W, H>;
+  const ScopedPoleLod lod(0.0f);
+  const BasisMotion motion = tilted_motion();
+  math::Orientation<> orientation(motion.previous);
+  orientation.push(motion.current);
+  Pipeline<W, H, Filter::World::Orient, ForwardingReplacer> replacing(
+      orientation);
+  const auto draw = [](auto &pipeline, Canvas &canvas,
+                       const math::Quaternion &q) {
+    Draws::solid(pipeline, canvas, q);
+    Draws::stroke(pipeline, canvas, q);
+  };
+  HS_EXPECT_GT(
+      expect_factored_tolerance<W>(
+          "prepared frame",
+          render_through<W, H>(replacing,
+                               [&](auto &pipeline, Canvas &canvas) {
+                                 auto &frame =
+                                     pipeline.begin_frame(canvas, 1.0f);
+                                 draw(frame, canvas, math::Quaternion());
+                               }),
+          render_column_oracle<W, H>(motion, draw)),
+      40);
+}
+
 /**
  * @brief Clipped segments of a rotated-basis scan reproduce the single-engine
  *        frame, across both arm boundaries, and motionless and fidelity-off

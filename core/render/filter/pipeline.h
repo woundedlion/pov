@@ -253,6 +253,19 @@ protected:
   PreparedTerminalFrame(PreparedTerminalFrame &&) = default;
 
 public:
+  /** @brief The owning pipeline's first stage.
+   * @return The stage. */
+  auto &head() { return pipeline().head(); }
+
+  /** @brief The prepared frame of the stages after the first.
+   * @tparam Owner The owning pipeline type, deferred until called.
+   * @return The rest of the owning pipeline, plot-capable while this frame
+   *         is. */
+  template <typename Owner = PipelineT>
+  PreparedTerminalFrame<typename Owner::Next> &next_frame() {
+    return pipeline().next;
+  }
+
   /// Whole-pipeline marker.
   static constexpr bool is_pipeline = PipelineT::is_pipeline;
   /// Whether the terminal overwrites the frame.
@@ -987,6 +1000,14 @@ struct Pipeline<W, H, Head, Tail...>
 
   /** @brief Default-constructs every stage in the pipeline. */
   Pipeline() = default;
+
+  /** @brief The stage this level applies.
+   * @return Head. */
+  const Head &head() const { return *this; }
+
+  /** @brief The stage this level applies.
+   * @return Head. */
+  Head &head() { return *this; }
 
   /** @brief Returns the pipeline suffix following a unique stage.
    * @tparam T Stage type, occurring exactly once.

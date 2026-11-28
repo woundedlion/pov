@@ -162,6 +162,9 @@ HS_FLASH_INLINE inline HistoryTurn history_turn(const math::Quaternion *history,
   return {arc, fastest * static_cast<float>(count - 1)};
 }
 
+/// Poses a world stage reports per copy for a scan's pullback, at most.
+inline constexpr int POSE_HISTORY_CAP = math::Orientation<>::CAPACITY;
+
 /**
  * @brief Copies an orientation's sub-frame history.
  * @tparam CAP Orientation capacity.

@@ -171,6 +171,15 @@ public:
     return &poses;
   }
 
+  /** @brief The poses a scan pulls pixel directions back through.
+   * @param copy Copy index; the stage has one copy.
+   * @param poses Receives the orientation's sub-frame history, oldest first;
+   *        Spacetime::POSE_HISTORY_CAP entries.
+   * @return The pose count. */
+  int pose_history([[maybe_unused]] int copy, math::Quaternion *poses) const {
+    return Spacetime::copy_history(orientation, poses);
+  }
+
   /** @brief Plots under the explicit pose, preserving the age register.
    * @param cv Canvas identifying the frame.
    * @param v Unrotated point.

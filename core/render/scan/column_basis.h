@@ -176,9 +176,11 @@ struct ScanRef : PipelineRef {
 template <typename PipelineT>
 __attribute__((always_inline)) inline const Scan::ColumnBasis *
 column_basis([[maybe_unused]] const PipelineT &pipeline, const Canvas &canvas) {
-  static_assert(leaves_world_unmoved<PipelineT>,
-                "a scan cannot plot through world stages that move points; "
-                "pass the typed pipeline or a Scan::ScanRef");
+  static_assert(
+      leaves_world_unmoved<PipelineT>,
+      "a scan plots through world stages that move points only "
+      "from a typed pipeline whose world stages Scan::pulls_back_world "
+      "admits; pass the typed pipeline or a Scan::ScanRef");
   return canvas.column_basis();
 }
 

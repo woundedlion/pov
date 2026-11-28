@@ -17,6 +17,7 @@
 #include "core/render/canvas.h"
 #include "core/platform/platform.h"
 #include "core/render/scan/column_basis.h"
+#include "core/render/scan/pullback_chain.h"
 #include "core/render/spacetime.h"
 
 /**
@@ -1494,6 +1495,71 @@ template <int W, int H, typename ShapeT> consteval void require_scan_shape() {
 }
 
 /**
+ * @brief Scans a shape whose points a pipeline's leading world stages move,
+ *        by pulling each pixel direction back through the stages.
+ * @tparam W Canvas width in pixels.
+ * @tparam H Canvas height in pixels.
+ * @tparam ComputeUVs Whether to compute UV coordinates during distance eval.
+ * @tparam PipelineT Typed pipeline satisfying Scan::pulls_back_world.
+ * @tparam ShapeT Shape type.
+ * @param pipeline Pipeline whose leading world stages move the shape.
+ * @param canvas Destination canvas.
+ * @param shape SDF shape in the first stage's input space.
+ * @param fragment_shader Shader invoked per covered pixel with the shape-space
+ *        direction.
+ * @param debug Whether to render the scanned area.
+ * @details Each copy of the stages is scanned in turn; copies composite as
+ * the stages' forward plots do, one after another. The copy's inverses fold
+ * into a per-column basis over the canvas's column-time state, and rows come
+ * from the shape's colatitude band turned onto the screen, scanned whole.
+ * Plots run through the stages after
+ * the pulled-back ones, and recover each stage's input point where a stage
+ * selects copies by position or leaves points unmoved.
+ */
+template <int W, int H, bool ComputeUVs, typename PipelineT, typename ShapeT>
+HS_FLASH_MEMBER void
+rasterize_pulled_back(PipelineT &pipeline, Canvas &canvas, const ShapeT &shape,
+                      ColumnShader fragment_shader, bool debug) {
+  using Chain = PullbackChain<W, H, PipelineT>;
+  auto &tail = unmoved_tail(pipeline);
+  using Tail = std::remove_reference_t<decltype(tail)>;
+  const Scan::ColumnBasis *time = column_basis(tail, canvas);
+  const SDF::Bounds bounds = shape.template get_vertical_bounds<H>();
+  if (bounds.y_min > bounds.y_max)
+    return;
+  const math::LatitudeGeometry geometry(H);
+  const float phi_lo =
+      bounds.y_min <= 0
+          ? 0.0f
+          : fmaxf(0.0f,
+                  geometry.row_to_phi(static_cast<float>(bounds.y_min - 1)));
+  const float phi_hi =
+      bounds.y_max >= H - 1
+          ? math::PI_F
+          : fminf(math::PI_F,
+                  geometry.row_to_phi(static_cast<float>(bounds.y_max + 1)));
+
+  ScratchScope scope(scratch_arena_b);
+  Chain &chain = *scratch_arena_b.make<Chain>(pipeline, scratch_arena_b);
+  const int copies = chain.copies();
+  for (int copy = 0; copy < copies; ++copy) {
+    chain.select(canvas, copy);
+    math::Vector axis;
+    const Scan::ColumnBasis view = chain.fold(time, false, axis);
+    const PulledBackShape<ShapeT> pulled{
+        shape, turned_band_rows<H>(axis, phi_lo, phi_hi)};
+    if constexpr (pulls_back_inputs<PipelineT>) {
+      PulledBackSink<W, H, Chain, Tail> sink{chain, tail};
+      rasterize_column_time<W, H, ComputeUVs>(sink, canvas, pulled,
+                                              fragment_shader, debug, view);
+    } else {
+      rasterize_column_time<W, H, ComputeUVs>(tail, canvas, pulled,
+                                              fragment_shader, debug, view);
+    }
+  }
+}
+
+/**
  * @brief Main rasterization routine for SDF shapes.
  * @tparam W Canvas width in pixels.
  * @tparam H Canvas height in pixels.
@@ -1510,7 +1576,8 @@ template <int W, int H, typename ShapeT> consteval void require_scan_shape() {
  * evaluated at each column's rotated basis and the shader receives that
  * direction; bounds come from the shape's cap turned to the time of the
  * columns that see it, else its swept() proxy, else whole rows of the swept
- * band.
+ * band. A pipeline led by rigid world stages (Scan::pulls_back_world) is
+ * scanned by rasterize_pulled_back().
  */
 template <int W, int H, bool ComputeUVs = true, typename PipelineT>
 inline void rasterize(PipelineT &pipeline, Canvas &canvas, const auto &shape,
@@ -1523,14 +1590,19 @@ inline void rasterize(PipelineT &pipeline, Canvas &canvas, const auto &shape,
   check_fragment_shader(fragment_shader);
   bool effective_debug = debug_bb || canvas.debug();
 
-  if (const Scan::ColumnBasis *time = column_basis(pipeline, canvas);
-      column_time_active(time)) {
-    rasterize_column_time<W, H, ComputeUVs>(
-        pipeline, canvas, shape, fragment_shader, effective_debug, *time);
-    return;
+  if constexpr (pulls_back_world<PipelineT>) {
+    rasterize_pulled_back<W, H, ComputeUVs>(pipeline, canvas, shape,
+                                            fragment_shader, effective_debug);
+  } else {
+    if (const Scan::ColumnBasis *time = column_basis(pipeline, canvas);
+        column_time_active(time)) {
+      rasterize_column_time<W, H, ComputeUVs>(
+          pipeline, canvas, shape, fragment_shader, effective_debug, *time);
+      return;
+    }
+    rasterize_fixed<W, H, ComputeUVs>(pipeline, canvas, shape, fragment_shader,
+                                      effective_debug);
   }
-  rasterize_fixed<W, H, ComputeUVs>(pipeline, canvas, shape, fragment_shader,
-                                    effective_debug);
 }
 
 /**
@@ -1563,11 +1635,16 @@ inline void rasterize(PipelineT &pipeline, Canvas &canvas, const auto &shape,
   check_canvas_dims<W, H>(canvas);
   check_pipeline_prepared(pipeline, canvas);
   check_fragment_shader(fragment_shader);
-  const Scan::ColumnBasis meridian;
-  const Scan::ColumnBasis *time = column_basis(pipeline, canvas);
-  rasterize_column_time<W, H, ComputeUVs>(
-      pipeline, canvas, shape, fragment_shader, debug_bb || canvas.debug(),
-      time ? *time : meridian);
+  if constexpr (pulls_back_world<PipelineT>) {
+    rasterize_pulled_back<W, H, ComputeUVs>(
+        pipeline, canvas, shape, fragment_shader, debug_bb || canvas.debug());
+  } else {
+    const Scan::ColumnBasis meridian;
+    const Scan::ColumnBasis *time = column_basis(pipeline, canvas);
+    rasterize_column_time<W, H, ComputeUVs>(
+        pipeline, canvas, shape, fragment_shader, debug_bb || canvas.debug(),
+        time ? *time : meridian);
+  }
 }
 
 /**
@@ -1583,7 +1660,7 @@ inline void rasterize(PipelineT &pipeline, Canvas &canvas, const auto &shape,
  * @param debug_bb When true, renders the bounding box for debugging.
  * @details Under the canvas's column-time state the shape is scanned as
  * Scan::rasterize scans it, with the angular distance in place of the sine
- * distance.
+ * distance, as it is through a pipeline led by rigid world stages.
  */
 template <int W, int H, bool SineDistance = false, typename PipelineT>
 HS_NOINLINE_NOCLONE inline void
@@ -1595,14 +1672,21 @@ rasterize_solid(PipelineT &pipeline, Canvas &canvas, const auto &shape,
   check_canvas_dims<W, H>(canvas);
   check_pipeline_prepared(pipeline, canvas);
   bool effective_debug = debug_bb || canvas.debug();
+  const auto constant = [&](const math::Vector &, Fragment &f) {
+    f.color = color;
+    f.age = 0.0f;
+  };
+  if constexpr (pulls_back_world<PipelineT>) {
+    if (effective_debug || color.alpha > MIN_ALPHA)
+      rasterize_pulled_back<W, H, false>(pipeline, canvas, shape,
+                                         FragmentShaderRef(constant),
+                                         effective_debug);
+    return;
+  }
   if (const Scan::ColumnBasis *time = canvas.column_basis();
       column_time_active(time)) {
     if (!effective_debug && color.alpha <= MIN_ALPHA)
       return;
-    const auto constant = [&](const math::Vector &, Fragment &f) {
-      f.color = color;
-      f.age = 0.0f;
-    };
     rasterize_column_time<W, H, false>(pipeline, canvas, shape,
                                        FragmentShaderRef(constant),
                                        effective_debug, *time);

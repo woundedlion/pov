@@ -110,6 +110,53 @@ public:
   }
 
   /**
+   * @brief The slice a point falls in.
+   * @param v Unit world-space point.
+   * @return Index into the orientation list, by the point's angle from the
+   *         axis; the list must be non-empty.
+   */
+  size_t slice_of(const math::Vector &v) const {
+    float projection = v.x * axis.x + v.y * axis.y + v.z * axis.z;
+    float dot_val = hs::clamp(projection, -1.0f, 1.0f);
+    float t =
+        hs::clamp(1.0f - math::fast_acos(dot_val) / math::PI_F, 0.0f, 1.0f);
+
+    size_t count = orientations.size();
+    size_t idx = static_cast<size_t>(floorf(t * count));
+    if (idx >= count)
+      idx = count - 1;
+    return idx;
+  }
+
+  /** @brief Copies a scan pulls pixel directions back through.
+   * @return One per orientation, or one while the stage passes points
+   *         through. */
+  int copy_count() const {
+    return passes_through() ? 1 : static_cast<int>(orientations.size());
+  }
+
+  /** @brief The poses a scan pulls pixel directions back through.
+   * @param copy Copy index in [0, copy_count()).
+   * @param poses Receives the copy's orientation history, oldest first;
+   *        Spacetime::POSE_HISTORY_CAP entries.
+   * @return The pose count. */
+  int pose_history(int copy, math::Quaternion *poses) const {
+    if (passes_through()) {
+      poses[0] = math::Quaternion();
+      return 1;
+    }
+    return Spacetime::copy_history(orientations[copy], poses);
+  }
+
+  /** @brief Whether a point goes through a copy.
+   * @param copy Copy index in [0, copy_count()).
+   * @param v Unit world-space point at the stage's input.
+   * @return Whether @p v falls in the copy's slice. */
+  bool pose_admits(int copy, const math::Vector &v) const {
+    return passes_through() || slice_of(v) == static_cast<size_t>(copy);
+  }
+
+  /**
    * @brief Re-emits a clip-cull edge under every candidate slice's rotation.
    * @tparam FwdFn Downstream cull continuation
    *         `bool(const Vector&, const Vector&, const Basis*)`.
@@ -187,21 +234,16 @@ public:
    */
   bool is_enabled() const { return enabled; }
 
+  /** @brief Whether the stage passes points through unrotated.
+   * @return True when disabled or without orientations. */
+  bool passes_through() const { return !enabled || orientations.empty(); }
+
 private:
   /** @brief The orientation a point's axis projection selects.
    * @param v Unit point.
    * @return The slice's orientation; the list must be non-empty. */
   const math::Orientation<> &slice(const math::Vector &v) const {
-    float projection = v.x * axis.x + v.y * axis.y + v.z * axis.z;
-    float dot_val = hs::clamp(projection, -1.0f, 1.0f);
-    float t =
-        hs::clamp(1.0f - math::fast_acos(dot_val) / math::PI_F, 0.0f, 1.0f);
-
-    size_t count = orientations.size();
-    size_t idx = static_cast<size_t>(floorf(t * count));
-    if (idx >= count)
-      idx = count - 1;
-    return orientations[idx];
+    return orientations[slice_of(v)];
   }
 
   bool enabled; /**< When false, the filter passes points through unrotated. */

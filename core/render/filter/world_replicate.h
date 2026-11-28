@@ -110,6 +110,16 @@ public:
    * @return Available spatial copy count. */
   int copy_count() const { return count; }
 
+  /** @brief The pose a scan pulls pixel directions back through.
+   * @param copy Copy index in [0, copy_count()).
+   * @param poses Receives the copy's rotation about the Y axis.
+   * @return 1. */
+  int pose_history(int copy, math::Quaternion *poses) const {
+    poses[0] = math::make_rotation(
+        math::Y_AXIS, 2 * math::PI_F * static_cast<float>(copy) / count);
+    return 1;
+  }
+
   /**
    * @brief Emits the point plus count-1 rotated copies around the Y axis.
    * @param v World-space point to replicate; must be near unit length.

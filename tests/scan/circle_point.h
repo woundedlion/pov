@@ -350,7 +350,7 @@ inline void test_scan_epilogue_contract() {
   }
 }
 
-// A scan plots only through pipelines whose world stages leave points unmoved.
+// A ScanRef erases only pipelines whose world stages leave points unmoved.
 static_assert(Scan::leaves_world_unmoved<Pipeline<96, 48>>);
 static_assert(!Scan::leaves_world_unmoved<
               Pipeline<96, 48, Filter::World::Replicate<96>>>);
@@ -361,8 +361,7 @@ static_assert(!std::is_constructible_v<
               Scan::ScanRef, Pipeline<96, 48, Filter::World::Replicate<96>> &>);
 static_assert(!std::is_constructible_v<Scan::ScanRef, PipelineRef &>);
 
-/** @brief Replicated solid source pixels survive destination-band clipping.
- *  @details A stroke scan cannot plot through the replicating world stage. */
+/** @brief Replicated solid source pixels survive destination-band clipping. */
 inline void test_replicated_clip_matches_full_frame() {
   constexpr int W = 96, H = 48;
   const Color4 COLOR(Pixel(50000, 30000, 10000), 0.8f);
