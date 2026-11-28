@@ -227,7 +227,10 @@ struct NoSourceStore {};
  *        runtime keeps for it, exposed as `Type`.
  * @details A store provides `refresh(family)`, called before each frame and at
  * init, `bind(frame)`, and `same_geometry(a, b)`, which a preset crossfade
- * must keep true.
+ * without a source morph must keep true. A store that can hold both morph
+ * endpoints also exposes `template <size_t BYTES> using Endpoints`, a store
+ * with `refresh(from, to)`, `pair_bytes(from, to)` and
+ * `holds_pair(from, to)`.
  * @tparam Family Source parameter family.
  */
 template <typename Family> struct SourceStoreFor {

@@ -203,18 +203,35 @@ private:
   }
 };
 
+template <typename State> struct MorphTilingEdges;
+template <size_t BYTES> class SphereTilingEndpointStore;
+
 } // namespace Source
+
+/** @brief Whether a binding's frames carry a source morph, which a Tiling
+ *         source samples through Source::MorphTilingEdges.
+ * @tparam B Frame binding. */
+template <typename B>
+inline constexpr bool TILING_MORPH_FRAME =
+    requires(const typename B::FrameState &frame) { frame.source_morph; };
 
 /** @brief Stored tiling edge source. @tparam B Frame binding. */
 template <typename B>
 struct SourcePolicyFor<Source::SphericalTilingSourceParams, B> {
-  using Type = Source::StoredTilingEdges<
-      SourceProvider<B, Source::SphericalTilingSourceParams>>;
+  /// Parameter provider.
+  using Provider = SourceProvider<B, Source::SphericalTilingSourceParams>;
+  using Type =
+      std::conditional_t<TILING_MORPH_FRAME<B>,
+                         Source::MorphTilingEdges<Provider>,
+                         Source::StoredTilingEdges<Provider>>; ///< Policy.
 };
 
 /** @brief The runtime keeps the Tiling source's edge geometry. */
 template <> struct SourceStoreFor<Source::SphericalTilingSourceParams> {
   using Type = Source::SphereTilingEdgeStore; ///< Persistent edge store.
+  /// Store of both morph endpoints. @tparam BYTES Block capacity.
+  template <size_t BYTES>
+  using Endpoints = Source::SphereTilingEndpointStore<BYTES>;
 };
 
 } // namespace Pullback

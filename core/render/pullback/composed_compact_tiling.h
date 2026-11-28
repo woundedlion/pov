@@ -8,6 +8,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <span>
+#include <type_traits>
 #include "core/render/pullback/composed_tiling.h"
 #include "core/render/pullback/sphere_tiling_derived.h"
 
@@ -223,6 +224,234 @@ private:
   bool previous_thin = false;
 };
 
+/**
+ * @brief Both endpoints of a tiling source morph, packed into one block.
+ * @details Holds the live solid's geometry while the source rests and both
+ * endpoints' geometry while a morph runs, each with an index its own band
+ * reads. An endpoint keeps the first of the stored, derived and packed
+ * encodings that fits the room left. A build first moves the geometry it keeps to the
+ * block's start. The outgoing endpoint's geometry stays until the frame after
+ * the morph's last, so columns interpolated across that frame still read it;
+ * the resting solid then regains the encoding it takes alone.
+ */
+class SphereTilingEndpoints {
+public:
+  using Params = SphericalTilingSourceParams; ///< Tiling parameters.
+
+  /** @brief Block bytes one encoding of a solid may need.
+   * @param solid Admitted registry solid ordinal.
+   * @param records Encoding.
+   * @return Its larger build with rounding slack and alignment padding. */
+  static constexpr size_t encoded_bytes(unsigned solid, EdgeEncoding records) {
+    const uint32_t bytes = records == EdgeEncoding::STORED
+                               ? SPHERE_TILING_EDGE_BYTES[solid]
+                           : records == EdgeEncoding::DERIVED
+                               ? SPHERE_TILING_DERIVED_EDGE_BYTES[solid]
+                               : SPHERE_TILING_PACKED_EDGE_BYTES[solid];
+    return align(bytes + SphereTilingEdgeStore::ROUNDING_SLACK);
+  }
+
+  /** @brief Block bytes a solid needs at least.
+   * @param solid Admitted registry solid ordinal.
+   * @return Its smallest encoding's need. */
+  static constexpr size_t least_bytes(unsigned solid) {
+    return std::min({encoded_bytes(solid, EdgeEncoding::STORED),
+                     encoded_bytes(solid, EdgeEncoding::DERIVED),
+                     encoded_bytes(solid, EdgeEncoding::PACKED)});
+  }
+
+  /** @brief Block bytes two endpoints need together at least.
+   * @param from Outgoing tiling parameters.
+   * @param to Incoming tiling parameters.
+   * @return Sum of both admitted solids' smallest needs. */
+  static constexpr size_t pair_bytes(const Params &from, const Params &to) {
+    return least_bytes(from.solid) + least_bytes(to.solid);
+  }
+
+  /** @brief Keeps the live parameters' geometry, as the single store does.
+   * @param live Live tiling parameters; the solid must be admitted.
+   * @return True when this call rebuilt geometry. */
+  HS_FLASH_MEMBER bool refresh(const Params &live) {
+    const bool settled = !morphed;
+    morphed = false;
+    Slot &slot = slots[current];
+    const EdgeEncoding records = fitting(live.solid, block.size());
+    const bool thin = SphereTilingEdgeStore::thin_band(live);
+    const bool narrow = thin &&
+                        (slot.previous_thin || slot.solid == NO_SOLID) &&
+                        records == EdgeEncoding::STORED;
+    slot.previous_thin = thin;
+    if (slot.solid == live.solid &&
+        (slot.records != records ? !settled : slot.narrow == narrow))
+      return false;
+    slots[1 - current].solid = NO_SOLID;
+    build(slot, live, narrow, records, 0);
+    return true;
+  }
+
+  /** @brief Keeps both morph endpoints' geometry.
+   * @param from Outgoing tiling parameters.
+   * @param to Incoming tiling parameters; the pair must fit the block.
+   * @return True when this call rebuilt geometry. */
+  HS_FLASH_MEMBER bool refresh(const Params &from, const Params &to) {
+    morphed = true;
+    int source = serving(from, -1);
+    int target = serving(to, source);
+    if (target < 0 && source >= 0 && serves(slots[source], to))
+      target = source;
+    bool rebuilt = false;
+    if (source < 0 || target < 0) {
+      const int other = source < 0 ? 1 : 1 - source;
+      size_t offset = 0;
+      if (source >= 0) {
+        move(slots[source], 0);
+        offset = align(slots[source].geometry.bytes());
+      }
+      if (source < 0 || least_bytes(to.solid) > block.size() - offset) {
+        source = 1 - other;
+        const EdgeEncoding records =
+            fitting(from.solid, block.size() - least_bytes(to.solid));
+        build(slots[source], from, narrow_for(from, records), records, 0);
+        offset = align(slots[source].geometry.bytes());
+      }
+      const EdgeEncoding records = fitting(to.solid, block.size() - offset);
+      build(slots[other], to, narrow_for(to, records), records, offset);
+      target = other;
+      rebuilt = true;
+    }
+    slots[source].previous_thin = SphereTilingEdgeStore::thin_band(from);
+    slots[target].previous_thin = SphereTilingEdgeStore::thin_band(to);
+    current = static_cast<uint8_t>(target);
+    return rebuilt;
+  }
+
+  /** @brief Kept edges whose solid and index serve a band.
+   * @param solid Registry solid ordinal.
+   * @param band Band a column draws.
+   * @return Indexed edges, or an empty view when no kept geometry serves. */
+  SphereTilingAnyEdgeView edges_for(uint8_t solid,
+                                    const SphereTilingEdgeBand &band) const {
+    for (const Slot &slot : slots)
+      if (slot.solid == solid && serves(slot, band))
+        return SphereTilingAnyEdgeView::of(slot.geometry, slot.records);
+    return {};
+  }
+
+  /** @brief Points a frame at this store.
+   * @tparam Frame Composed frame state.
+   * @param frame Frame to bind. */
+  template <typename Frame> void bind(Frame &frame) const {
+    frame.sphere_tiling = this;
+  }
+
+protected:
+  /** @brief Binds the store to its block.
+   * @param storage Block owned by the derived store. */
+  explicit SphereTilingEndpoints(std::span<uint8_t> storage) : block(storage) {}
+
+private:
+  static constexpr uint8_t NO_SOLID = UINT8_MAX;
+
+  struct Slot {
+    SphereTilingGeometry geometry;
+    size_t offset = 0;
+    uint8_t solid = NO_SOLID;
+    bool narrow = false;
+    EdgeEncoding records = EdgeEncoding::STORED;
+    bool previous_thin = false;
+  };
+
+  static constexpr size_t align(size_t bytes) {
+    constexpr size_t ALIGN = alignof(std::max_align_t);
+    return (bytes + ALIGN - 1) & ~(ALIGN - 1);
+  }
+
+  static bool narrow_for(const Params &params, EdgeEncoding records) {
+    return records == EdgeEncoding::STORED &&
+           SphereTilingEdgeStore::thin_band(params);
+  }
+
+  // The first encoding of a solid within a room, or its smallest.
+  static constexpr EdgeEncoding fitting(unsigned solid, size_t room) {
+    for (const auto records : {EdgeEncoding::STORED, EdgeEncoding::DERIVED})
+      if (encoded_bytes(solid, records) <= room)
+        return records;
+    return EdgeEncoding::PACKED;
+  }
+
+  static bool serves(const Slot &slot, const SphereTilingEdgeBand &band) {
+    return SphereTilingAnyEdgeView::of(slot.geometry, slot.records)
+        .serves(band);
+  }
+
+  static bool serves(const Slot &slot, const Params &params) {
+    return slot.solid == params.solid &&
+           serves(slot, SphereTilingEdgeBand(params.line_thickness,
+                                             params.line_softness));
+  }
+
+  int serving(const Params &params, int skip) const {
+    for (int index = 0; index < 2; ++index)
+      if (index != skip && serves(slots[index], params))
+        return index;
+    return -1;
+  }
+
+  void build(Slot &slot, const Params &params, bool narrow,
+             EdgeEncoding records, size_t offset) {
+    slot.solid = NO_SOLID;
+    slot.offset = offset;
+    slot.geometry = SphereTilingCompactStore::build(
+        params.solid, block.subspan(offset), narrow, records);
+    slot.solid = params.solid;
+    slot.narrow = narrow;
+    slot.records = records;
+  }
+
+  void move(Slot &slot, size_t offset) {
+    if (slot.offset == offset)
+      return;
+    uint8_t *const from = block.data() + slot.offset;
+    uint8_t *const to = block.data() + offset;
+    std::copy(from, from + slot.geometry.bytes(), to);
+    slot.geometry = slot.geometry.rebased(from, to);
+    slot.offset = offset;
+  }
+
+  std::span<uint8_t> block;
+  std::array<Slot, 2> slots{};
+  uint8_t current = 0;
+  bool morphed = false;
+};
+
+/** @brief Morph endpoint store with its own block.
+ * @tparam BYTES Block capacity; at least the single store's, so every
+ *         admitted solid fits alone. */
+template <size_t BYTES>
+class SphereTilingEndpointStore : public SphereTilingEndpoints {
+public:
+  /// Block capacity.
+  static constexpr size_t CAPACITY = BYTES;
+
+  /** @brief Whether two endpoints fit the block together.
+   * @param from Outgoing tiling parameters.
+   * @param to Incoming tiling parameters.
+   * @return True when both admitted solids fit. */
+  static constexpr bool holds_pair(const Params &from, const Params &to) {
+    return pair_bytes(from, to) <= BYTES;
+  }
+
+  SphereTilingEndpointStore() : SphereTilingEndpoints(storage) {
+    static_assert(BYTES >= SphereTilingEdgeStore::BYTES);
+  }
+  SphereTilingEndpointStore(const SphereTilingEndpointStore &) = delete;
+  SphereTilingEndpointStore &
+  operator=(const SphereTilingEndpointStore &) = delete;
+
+private:
+  alignas(std::max_align_t) std::array<uint8_t, BYTES> storage;
+};
+
 /** @brief Tiling controls whose compiled source admits every registry solid,
  *         keeping compact edge encodings for solids that overflow the edge
  *         store. */
@@ -283,18 +512,96 @@ template <typename State> struct CompactTilingEdges : ApproximationDefaults {
   }
 };
 
+/** @brief Samples the nearest edges of a morph's stored endpoints, blending
+ *         both endpoints' samples in a mixed column.
+ * @tparam State Provider of tiling parameters.
+ */
+template <typename State> struct MorphTilingEdges : ApproximationDefaults {
+  using Binding =
+      typename State::Binding; ///< Pipeline binding supplied by the provider.
+  using FrameState =
+      typename State::FrameState; ///< Frame state read by the provider.
+
+  /// A column's outgoing endpoint, plus the incoming one while mixed.
+  struct Prepared {
+    SphereTilingAnyEdgeView edges;             ///< Outgoing or live edges.
+    SphereTilingEdgeBand band{0.0f, 0.05f};    ///< Their band.
+    SphereTilingAnyEdgeView to_edges;          ///< Incoming endpoint's edges.
+    SphereTilingEdgeBand to_band{0.0f, 0.05f}; ///< Its band.
+    float mix = 0.0f;                          ///< Eased incoming weight.
+    bool mixed = false;                        ///< Whether both endpoints draw.
+  };
+
+  /** @brief Resolves the kept geometry serving each endpoint's band.
+   * @param frame Current parameter state, morph and endpoint store.
+   * @return The column's endpoints. */
+  static Prepared prepare(const FrameState &frame) {
+    const auto *store =
+        static_cast<const SphereTilingEndpoints *>(frame.sphere_tiling);
+    const auto resolve = [&](const SphericalTilingSourceParams &params,
+                             SphereTilingAnyEdgeView &edges,
+                             SphereTilingEdgeBand &band) {
+      band = SphereTilingEdgeBand(params.line_thickness, params.line_softness);
+      edges = store ? store->edges_for(params.solid, band)
+                    : SphereTilingAnyEdgeView{};
+    };
+    Prepared prepared;
+    const auto &morph = frame.source_morph;
+    if (morph.mixed()) {
+      resolve(morph.from->template get<"source">(), prepared.edges,
+              prepared.band);
+      resolve(morph.to->template get<"source">(), prepared.to_edges,
+              prepared.to_band);
+      prepared.mix = morph.mix;
+      prepared.mixed = true;
+    } else {
+      resolve(State::params(frame), prepared.edges, prepared.band);
+    }
+    return prepared;
+  }
+
+  /** @brief Samples the nearest stored edges in the input direction.
+   * @param input Sphere direction and carried path length.
+   * @param source Prepared endpoints.
+   * @return Arc fraction and coverage, with the input direction and path
+   * length. */
+  static HS_HOT_INLINE FieldSample sample(const SphereSample &input,
+                                          const FrameState &,
+                                          const Prepared &source) {
+    const auto direction = Pattern::SphereDirection::admit(input.dir);
+    const auto projection = math::project_cube_face(direction.value());
+    const int narrow_cell = SphereTilingNarrowIndex::cell_for(projection);
+    auto edge = source.edges.sample(direction.value(), source.band, projection,
+                                    narrow_cell);
+    if (source.mixed)
+      edge = blend_tiling_edges(edge,
+                                source.to_edges.sample(direction.value(),
+                                                       source.to_band,
+                                                       projection, narrow_cell),
+                                source.mix);
+    return {edge.value, edge.coverage, input.dir, input.path_length};
+  }
+};
+
 } // namespace Source
 
 /** @brief Compact stored tiling edge source. @tparam B Frame binding. */
 template <typename B>
 struct SourcePolicyFor<Source::CompactTilingSourceParams, B> {
-  using Type = Source::CompactTilingEdges<
-      SourceProvider<B, Source::CompactTilingSourceParams>>;
+  /// Parameter provider.
+  using Provider = SourceProvider<B, Source::CompactTilingSourceParams>;
+  using Type =
+      std::conditional_t<TILING_MORPH_FRAME<B>,
+                         Source::MorphTilingEdges<Provider>,
+                         Source::CompactTilingEdges<Provider>>; ///< Policy.
 };
 
 /** @brief The runtime keeps the compact Tiling source's edge geometry. */
 template <> struct SourceStoreFor<Source::CompactTilingSourceParams> {
   using Type = Source::SphereTilingCompactStore; ///< Persistent edge store.
+  /// Store of both morph endpoints. @tparam BYTES Block capacity.
+  template <size_t BYTES>
+  using Endpoints = Source::SphereTilingEndpointStore<BYTES>;
 };
 
 } // namespace Pullback

@@ -36,6 +36,13 @@ struct StageFrame {
  *          fixed parameters and drive runtime clocks explicitly.
  */
 struct ComposedFrameWhiteBox {
+  /** @brief Persistent-arena bytes one instance claims.
+   * @tparam FX Composed effect type.
+   * @return The effect's footprint. */
+  template <typename FX> static constexpr size_t footprint_bytes() {
+    return FX::FOOTPRINT_BYTES;
+  }
+
   /** @brief Reads live parameter storage.
    * @tparam FX Composed effect type.
    * @param effect Effect owning the parameters.

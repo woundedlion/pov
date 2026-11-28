@@ -124,6 +124,9 @@ class ComposedEffect
   using SourceStore = typename SourceStoreFor<SourceSelector>::Type;
   static constexpr bool HAS_SOURCE_STORE =
       !std::is_same_v<SourceStore, ComposedDetail::NoSourceStore>;
+  static constexpr bool HAS_ENDPOINT_STORE = requires {
+    typename SourceStoreFor<SourceSelector>::template Endpoints<1>;
+  };
   friend Clocks;
   friend Choreography;
   friend Registration;
@@ -194,11 +197,13 @@ public:
         "composed modulation preset exceeds its source or mechanic capability");
     static_assert(planar_presets_select_compiled_kinds(),
                   "a composed planar preset selects an uncompiled source kind");
-    static_assert(!HAS_SOURCE_STORE || !Traits::SOURCE_MORPH,
-                  "a stored source holds one endpoint and cannot morph");
+    static_assert(!HAS_SOURCE_STORE || !Traits::SOURCE_MORPH ||
+                      HAS_ENDPOINT_STORE,
+                  "this stored source holds one endpoint and cannot morph");
     static_assert(crossfades_keep_source_store(),
                   "a preset crossfade changes its stored source geometry; "
-                  "depart by Segue::Preset::Fade instead");
+                  "declare SOURCE_MORPH to store both endpoints, or depart by "
+                  "Segue::Preset::Fade");
     this->begin_choreography();
     state = persistent_arena.make<State>();
     refresh_source_store();
@@ -650,6 +655,19 @@ protected:
     source.weights = weights;
   }
 
+  /** @brief Admits a transition whose source endpoints fit the endpoint
+   *         store together.
+   * @param from Outgoing parameters.
+   * @param to Incoming parameters.
+   * @return True when the store can hold both source endpoints. */
+  static HS_FLASH_MEMBER bool transition_admitted(const Params &from,
+                                                  const Params &to)
+    requires(HAS_SOURCE_STORE && HAS_ENDPOINT_STORE && Traits::SOURCE_MORPH)
+  {
+    return StoredSource<ComposedEffect>::Type::holds_pair(
+        from.template get<"source">(), to.template get<"source">());
+  }
+
   /** @brief Starts the lens's repeating phase clock.
    * @param scale Horizontal generator multiplier.
    * @param duration Frames per revolution. */
@@ -733,7 +751,7 @@ private:
   }
 
   static consteval bool crossfades_keep_source_store() {
-    if constexpr (HAS_SOURCE_STORE) {
+    if constexpr (HAS_SOURCE_STORE && !Traits::SOURCE_MORPH) {
       const size_t count = Choreography::authored_preset_count();
       for (size_t index = 0; count > 1 && index < count; ++index)
         if (std::holds_alternative<Segue::Preset::Lerp>(
@@ -746,6 +764,39 @@ private:
     }
     return true;
   }
+
+  /** @brief Endpoint block bytes: the single store's, or more when two
+   *         consecutive authored presets need more together. */
+  static consteval size_t source_endpoint_bytes() {
+    using Endpoints =
+        typename SourceStoreFor<SourceSelector>::template Endpoints<1>;
+    size_t bytes = SourceStore::BYTES;
+    const size_t count = Choreography::authored_preset_count();
+    for (size_t index = 0; count > 1 && index < count; ++index)
+      bytes = std::max(
+          bytes,
+          Endpoints::pair_bytes(
+              Choreography::preset_row(index).params.template get<"source">(),
+              Choreography::preset_row((index + 1) % count)
+                  .params.template get<"source">()));
+    return bytes;
+  }
+
+  /** @brief The runtime's source store: both endpoints while the source
+   *         morphs. Sized lazily, once the authored presets are complete.
+   * @tparam Runtime This runtime. */
+  template <typename Runtime> struct StoredSource {
+    static consteval auto select() {
+      if constexpr (HAS_SOURCE_STORE && HAS_ENDPOINT_STORE &&
+                    Traits::SOURCE_MORPH)
+        return std::type_identity<
+            typename SourceStoreFor<SourceSelector>::template Endpoints<
+                Runtime::source_endpoint_bytes()>>{};
+      else
+        return std::type_identity<SourceStore>{};
+    }
+    using Type = typename decltype(select())::type; ///< Store type.
+  };
 
   static consteval bool modulation_presets_are_supported() {
     bool supported = true;
@@ -787,7 +838,7 @@ private:
         Registration::Storage,
         ComposedDetail::ResourcePlanarWeights<SourceResource>,
         MorphStorage,
-        SourceStore,
+        StoredSource<ComposedEffect>::Type,
         std::conditional_t<SpecT::HEX_MORPH_TABLE, Source::HexMorphTables,
                            std::monostate> {
     OwnedResources resources;
@@ -840,8 +891,17 @@ private:
   HS_FLASH_INLINE void refresh_source_store() {
     if constexpr (HAS_SOURCE_STORE) {
       HS_PROFILE(fx_source_store);
-      static_cast<SourceStore &>(*state).refresh(
-          params.template get<"source">());
+      using Store = typename StoredSource<ComposedEffect>::Type;
+      if constexpr (!std::is_same_v<Store, SourceStore>) {
+        const auto &morph = state->source_morph;
+        if (morph.from && morph.fields_differ) {
+          static_cast<Store &>(*state).refresh(
+              morph.from->template get<"source">(),
+              morph.to->template get<"source">());
+          return;
+        }
+      }
+      static_cast<Store &>(*state).refresh(params.template get<"source">());
     }
   }
 
@@ -962,7 +1022,8 @@ private:
       frame.dodecahedral_faces = nullptr;
     frame.params = params;
     if constexpr (HAS_SOURCE_STORE)
-      static_cast<const SourceStore &>(*state).bind(frame);
+      static_cast<const typename StoredSource<ComposedEffect>::Type &>(*state)
+          .bind(frame);
     frame.resources = {};
     const FrameState *retained = nullptr;
     if constexpr (TEMPORAL_SAMPLING)

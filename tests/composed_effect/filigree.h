@@ -5,7 +5,7 @@
 #pragma once
 
 /** @file
- * @brief Filigree edge-store and Fade departure tests. */
+ * @brief Filigree edge-store, Fade departure and tiling morph tests. */
 
 #include "core/render/pullback/composed_compact_tiling.h"
 #include "tests/composed_effect/context.h"
@@ -342,4 +342,214 @@ inline void test_compact_tiling_draws_every_solid() {
   HS_EXPECT_EQ(persistent_arena.get_offset(), settled);
 }
 
+/** @brief Filigree's pipeline with a source morph. */
+struct TilingMorphSpec : FiligreeSpec {
+  /// Samples both authored tiling endpoints during a Lerp.
+  static constexpr bool SOURCE_MORPH = true;
+};
+
+/** @brief Filigree's presets joined by Lerp departures, with tiling solids
+ *         chosen per preset.
+ * @tparam FIRST Solid of the first preset.
+ * @tparam SECOND Solid of the second preset. */
+template <uint8_t FIRST, uint8_t SECOND>
+class TilingMorphProbe
+    : public Pullback::ComposedEffect<
+          SMALL_W, SMALL_H, TilingMorphProbe<FIRST, SECOND>, TilingMorphSpec> {
+  using Base = Pullback::ComposedEffect<
+      SMALL_W, SMALL_H, TilingMorphProbe<FIRST, SECOND>, TilingMorphSpec>;
+  using Product = Filigree<SMALL_W, SMALL_H>;
+
+public:
+  using Params = Pullback::ParamsFor<TilingMorphSpec>; ///< Probe parameters.
+  using Base::transition_admitted;
+
+  static constexpr auto EFFECT_ID = Product::EFFECT_ID; ///< Probe identity.
+  static constexpr uint16_t PRESET_DWELL_FRAMES = 84;   ///< Hold between edges.
+  static constexpr std::array<std::string_view, 2> PRESET_IDS{
+      "thin", "wide"}; ///< Probe preset IDs.
+  /// Frames of each Lerp departure.
+  static constexpr uint16_t LERP_FRAMES = 24;
+
+  /** @brief Returns a Filigree preset on its probe solid; the second draws a
+   *         band wider than the narrow index serves.
+   * @param index Probe preset index.
+   * @return The endpoint row and its Lerp departure. */
+  static constexpr PresetEntry<Params> preset(size_t index) {
+    Params params = Product::preset(index).params;
+    auto &source = params.template get<"source">();
+    source.solid = index == 1 ? SECOND : FIRST;
+    if (index == 1)
+      source.line_thickness = 6.0f;
+    return {params, Segue::Preset::Lerp{LERP_FRAMES, math::ease_in_out_sin}};
+  }
+
+  /** @brief Supplies the first preset.
+   * @return First preset parameters. */
+  static constexpr Params initial_params() { return preset(0).params; }
+
+  /** @brief Binds the probe's choreography.
+   * @return Type-only hook list. */
+  static consteval auto choreography_hooks() {
+    return Base::choreography_hooks()
+        .template extend<
+            TilingMorphProbe,
+            Control::HookBinding<Control::ChoreographyHook::INITIAL_PARAMS,
+                                 &TilingMorphProbe::initial_params>,
+            Control::HookBinding<Control::ChoreographyHook::PRESET_ROW,
+                                 &TilingMorphProbe::preset>>();
+  }
+};
+
+/// Filigree's solids, morphing within the persistent budget.
+using FiligreeSolidsMorph = TilingMorphProbe<52, 50>;
+/// Two derived solids whose endpoint block cannot fit the persistent budget.
+using OversizedSolidsMorph = TilingMorphProbe<36, 38>;
+
+static_assert(ComposedFrameWhiteBox::footprint_bytes<FiligreeSolidsMorph>() <=
+              DEVICE_PERSISTENT_BUDGET);
+static_assert(ComposedFrameWhiteBox::footprint_bytes<OversizedSolidsMorph>() >
+              DEVICE_PERSISTENT_BUDGET);
+
+/** @brief Tiling Lerps between two solids, both ways, blend fresh
+ *         single-endpoint renders at every frame's eased mix and at
+ *         interpolated column times, then draw the incoming solid alone, and
+ *         repeat without growing the persistent arena. */
+inline void test_tiling_morph_blends_stored_endpoints() {
+  using namespace Pullback;
+  using FX = FiligreeSolidsMorph;
+  using Tiling = Source::SphericalTilingSourceParams;
+  using Policy = SourcePolicyFor<Tiling, FX::Binding>::Type;
+  static_assert(std::is_same_v<
+                Policy,
+                Source::MorphTilingEdges<SourceProvider<FX::Binding, Tiling>>>);
+  using Geometry = Source::SphereTilingGeometry;
+  using Store = Source::SphereTilingEdgeStore;
+  const Tiling thin = FX::preset(0).params.template get<"source">();
+  const Tiling wide = FX::preset(1).params.template get<"source">();
+  HS_EXPECT_TRUE(Store::thin_band(thin));
+  HS_EXPECT_FALSE(Store::thin_band(wide));
+  HS_EXPECT_TRUE(
+      FX::transition_admitted(FX::preset(0).params, FX::preset(1).params));
+  auto oversized = FX::preset(0).params;
+  oversized.template get<"source">().solid = 36;
+  HS_EXPECT_FALSE(FX::transition_admitted(oversized, FX::preset(1).params));
+
+  std::vector<uint8_t> blocks(3 << 20);
+  std::vector<uint8_t> scratch(1 << 20);
+  auto scratch_a = std::make_unique<Arena>(scratch.data(), scratch.size() / 2);
+  auto scratch_b = std::make_unique<Arena>(scratch.data() + scratch.size() / 2,
+                                           scratch.size() / 2);
+  const auto fresh = [&](const Tiling &params, Geometry::Indices indices,
+                         size_t slot) {
+    return Geometry::build(params.solid,
+                           std::span(blocks).subspan(slot << 20, 1 << 20),
+                           *scratch_a, *scratch_b, indices)
+        .edge_view();
+  };
+  const auto thin_narrow = fresh(thin, Geometry::Indices::NARROW, 0);
+  const auto thin_coarse = fresh(thin, Geometry::Indices::COARSE, 1);
+  const auto wide_coarse = fresh(wide, Geometry::Indices::COARSE, 2);
+  const auto band = [](const Tiling &params) {
+    return Source::SphereTilingEdgeBand(params.line_thickness,
+                                        params.line_softness);
+  };
+  struct Endpoint {
+    Source::SphereTilingAnyEdgeView edges;
+    Source::SphereTilingEdgeBand band;
+  };
+  const auto expect_frame = [&](const FX::FrameState &frame, const Endpoint &a,
+                                const Endpoint &b, float mix) {
+    const auto prepared = Policy::prepare(frame);
+    HS_EXPECT_EQ(prepared.mixed, mix > 0.0f && mix < 1.0f);
+    Policy::Prepared reference;
+    const Endpoint &live = mix >= 1.0f ? b : a;
+    reference.edges = live.edges;
+    reference.band = live.band;
+    if (prepared.mixed) {
+      HS_EXPECT_EQ(prepared.mix, mix);
+      reference.to_edges = b.edges;
+      reference.to_band = b.band;
+      reference.mix = mix;
+      reference.mixed = true;
+    }
+    int covered = 0;
+    for (int i = 0; i < 1024; ++i) {
+      const SphereSample input{math::fib_spiral(1024, 0.41f, i), 0.0f};
+      const auto actual = Policy::sample(input, frame, prepared);
+      const auto expected = Policy::sample(input, frame, reference);
+      HS_EXPECT_EQ(actual.coverage, expected.coverage);
+      HS_EXPECT_EQ(actual.value, expected.value);
+      covered += actual.coverage > 0.0f;
+    }
+    HS_EXPECT_GT(covered, 0);
+  };
+
+  reset_globals();
+  pin_frame_clock(0);
+  auto effect = std::make_unique<FX>();
+  effect->init();
+  effect->set_clip(0, 1, 0, 1);
+  int clock = 0;
+  const auto draw = [&] {
+    pin_frame_clock(++clock);
+    effect->draw_frame();
+    effect->advance_display();
+    return ComposedFrameWhiteBox::current_frame(*effect);
+  };
+  // `settled` is the resting solid's draw from the second unmorphed frame.
+  const auto lerp = [&](size_t index, const Endpoint &a, const Endpoint &b,
+                        const Endpoint &settled) {
+    HS_CONTEXT("departing preset", static_cast<int>(index));
+    HS_EXPECT_TRUE(effect->start_document_transition(index, 1 - index));
+    auto previous = draw();
+    HS_EXPECT_TRUE(previous.source_morph.mixed());
+    expect_frame(previous, a, b, previous.source_morph.mix);
+    int unmorphed = 0;
+    for (int tick = 2; tick <= FX::LERP_FRAMES + 3; ++tick) {
+      HS_CONTEXT("tick", tick);
+      const auto current = draw();
+      const auto &morph = current.source_morph;
+      unmorphed = morph.from ? 0 : unmorphed + 1;
+      const Endpoint &live = unmorphed > 1 ? settled : b;
+      if (tick < FX::LERP_FRAMES) {
+        HS_EXPECT_TRUE(morph.mixed());
+        HS_EXPECT_NEAR(
+            morph.mix,
+            math::ease_in_out_sin(static_cast<float>(tick) / FX::LERP_FRAMES),
+            1e-6f);
+      }
+      if (morph.from)
+        expect_frame(current, a, b, morph.mix);
+      else
+        expect_frame(current, live, live, 1.0f);
+      const auto column = FrameInterval(previous, current).at(0.5f);
+      if (column.source_morph.from) {
+        HS_EXPECT_NEAR(column.source_morph.mix,
+                       math::ease_in_out_sin(
+                           hs::lerp(previous.source_morph.linear,
+                                    morph.from ? morph.linear : 1.0f, 0.5f)),
+                       1e-6f);
+        expect_frame(column, a, b, column.source_morph.mix);
+      } else {
+        expect_frame(column, live, live, 1.0f);
+      }
+      previous = current;
+    }
+    HS_EXPECT_GT(unmorphed, 1);
+  };
+  const Endpoint narrow_thin{{thin_narrow}, band(thin)};
+  const Endpoint coarse_thin{{thin_coarse}, band(thin)};
+  const Endpoint coarse_wide{{wide_coarse}, band(wide)};
+  expect_frame(draw(), narrow_thin, narrow_thin, 0.0f);
+  size_t settled = 0;
+  for (int round = 0; round < 2; ++round) {
+    HS_CONTEXT("round", round);
+    lerp(0, narrow_thin, coarse_wide, coarse_wide);
+    lerp(1, coarse_wide, coarse_thin, narrow_thin);
+    if (round == 0)
+      settled = persistent_arena.get_offset();
+  }
+  HS_EXPECT_EQ(persistent_arena.get_offset(), settled);
+}
 } // namespace hs_test::composed_effect_tests
