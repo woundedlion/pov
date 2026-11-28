@@ -190,6 +190,57 @@ HS_FLASH_MEMBER inline MobiusGenerator mobius_log(const MobiusParams &matrix) {
   return {factor * ((a - d) * Complex(0.5f, 0.0f)), factor * b, factor * c};
 }
 
+/** @brief Composes two Mobius maps.
+ * @param outer Map applied second.
+ * @param inner Map applied first.
+ * @return Coefficients of `outer(inner(z))`. */
+inline MobiusParams mobius_compose(const MobiusParams &outer,
+                                   const MobiusParams &inner) {
+  return {outer.a * inner.a + outer.b * inner.c,
+          outer.a * inner.b + outer.b * inner.d,
+          outer.c * inner.a + outer.d * inner.c,
+          outer.c * inner.b + outer.d * inner.d};
+}
+
+/** @brief Whether two coefficient sets are component-identical.
+ * @param p First coefficients.
+ * @param q Second coefficients.
+ * @return True when every coefficient matches exactly. */
+inline bool mobius_identical(const MobiusParams &p, const MobiusParams &q) {
+  return p.a == q.a && p.b == q.b && p.c == q.c && p.d == q.d;
+}
+
+/** @brief Geodesic between two Mobius maps, `exp(t log(to from^-1)) from`.
+ * @details The principal logarithm takes the shorter of the two elliptic
+ * turns, as a slerp does. */
+struct MobiusArc {
+  MobiusParams from;      ///< Map at t = 0.
+  MobiusGenerator step{}; ///< Generator of `to from^-1`.
+  bool still;             ///< `from` and `to` are component-identical.
+
+  /** @brief Prepares the geodesic.
+   * @param start Nondegenerate map at t = 0.
+   * @param end Nondegenerate map at t = 1. */
+  HS_FLASH_MEMBER MobiusArc(const MobiusParams &start, const MobiusParams &end)
+      : from(start), still(mobius_identical(start, end)) {
+    if (still)
+      return;
+    const Complex NEGATIVE(-1.0f, 0.0f);
+    const MobiusParams inverse{start.d, start.b * NEGATIVE, start.c * NEGATIVE,
+                               start.a};
+    step = mobius_log(mobius_compose(end, inverse));
+  }
+
+  /** @brief Evaluates the geodesic.
+   * @param t Fraction in [0, 1].
+   * @return The map at @p t, projectively equal to `to` at 1. */
+  HS_HOT_FLASH_MEMBER MobiusParams sample(float t) const {
+    if (still)
+      return from;
+    return mobius_compose(mobius_exp(step, t), from);
+  }
+};
+
 /**
  * @brief Mobius Transformation: f(z) = (az + b) / (cz + d).
  * @param z The complex input point.

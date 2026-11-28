@@ -174,6 +174,132 @@ inline void test_world_orient_explicit_time() {
   }
 }
 
+/** @brief Largest projected-position error of a timed world stage against
+ *  its per-column frozen reference, in pixels. */
+inline constexpr float TIMED_STAGE_PROBE_SLACK = 0.002f;
+
+/**
+ * @brief Checks a timed pipeline against a per-column frozen reference.
+ * @param timed Pipeline whose world stages run at explicit fractions.
+ * @param canvas Frame context.
+ * @param v Source point.
+ * @param want Reference world point at a fraction.
+ * @param tolerance World-space bound on the stage's error.
+ */
+template <int W, int H, typename TimedT, typename WantFn>
+void expect_timed_matches_frozen(TimedT &timed, Canvas &canvas,
+                                 const math::Vector &v, WantFn &&want,
+                                 float tolerance) {
+  PipelineRef ref(timed, Spacetime::Timed{});
+  Pipeline<W, H, Filter::Screen::AntiAlias<W, H>> plain;
+  float worst = 0.0f;
+  for (int c = 0; c < W / 2; ++c) {
+    const float t = Spacetime::SamplingSurface<W>::time(c);
+    const math::Vector frozen = want(t);
+    worst =
+        fold_worst(worst, (ref.world_at(canvas, v, t) - frozen).magnitude());
+    const auto got = ref.probe(canvas, v, t);
+    const auto expected = math::vector_to_pixel<W, H>(frozen);
+    HS_EXPECT_NEAR(got.x, expected.x, TIMED_STAGE_PROBE_SLACK);
+    HS_EXPECT_NEAR(got.y, expected.y, TIMED_STAGE_PROBE_SLACK);
+    if (c % 36 != 0)
+      continue;
+    std::fill_n(canvas.data(), W * H, Pixel{});
+    plain.plot(canvas, ref.world_at(canvas, v, t), Pixel(65535, 0, 0), 0.0f,
+               1.0f);
+    std::vector<Pixel> expected_pixels(canvas.data(), canvas.data() + W * H);
+    std::fill_n(canvas.data(), W * H, Pixel{});
+    ref.plot_at(canvas, v, Pixel(65535, 0, 0), 0.0f, 1.0f, t);
+    for (size_t i = 0; i < expected_pixels.size(); ++i)
+      HS_EXPECT_EQ(canvas.data()[i], expected_pixels[i]);
+  }
+  HS_EXPECT_LT(worst, tolerance);
+}
+
+/** @brief A timed World::Mobius draw follows its parameters' flow at every
+ *         column time; without a previous frame it applies the current map. */
+inline void test_world_mobius_timed_follows_parameter_flow() {
+  constexpr int W = 288, H = 144;
+  const math::MobiusGenerator flow{
+      {0.3f, 0.5f}, {0.2f, -0.1f}, {-0.15f, 0.25f}};
+  math::MobiusParams params = math::mobius_exp(flow, 0.2f);
+  using Mobius = Filter::World::Mobius;
+  Pipeline<W, H, Mobius, Filter::Screen::AntiAlias<W, H>> timed{
+      Mobius(params), Filter::Screen::AntiAlias<W, H>()};
+  static_assert(decltype(timed)::has_temporal_motion);
+  StubEffect effect(W, H);
+  const math::Vector v = math::Vector(0.4f, -0.3f, 0.86f).normalized();
+  const auto expect_current = [&](Canvas &canvas) {
+    const math::Vector current = math::mobius_transform(v, params);
+    for (float t : {0.0f, 0.4f, 1.0f}) {
+      const math::Vector got = timed.world_at(canvas, v, t);
+      HS_EXPECT_EQ(got.x, current.x);
+      HS_EXPECT_EQ(got.y, current.y);
+      HS_EXPECT_EQ(got.z, current.z);
+    }
+  };
+  {
+    Canvas canvas(effect);
+    expect_current(canvas);
+  }
+  effect.advance_display();
+  params = math::mobius_exp(flow, 0.6f);
+  {
+    Canvas canvas(effect);
+    expect_timed_matches_frozen<W, H>(
+        timed, canvas, v,
+        [&](float t) {
+          return math::mobius_transform(
+              v, math::mobius_exp(flow, 0.2f + 0.4f * t));
+        },
+        5e-6f);
+    const math::Vector end = timed.world_at(canvas, v, 1.0f);
+    const math::Vector want = math::mobius_transform(v, params);
+    HS_EXPECT_EQ(end.x, want.x);
+    HS_EXPECT_EQ(end.y, want.y);
+    HS_EXPECT_EQ(end.z, want.z);
+  }
+  effect.advance_display();
+  {
+    Canvas untimed(effect);
+  }
+  effect.advance_display();
+  params = math::mobius_exp(flow, 1.1f);
+  {
+    Canvas canvas(effect);
+    expect_current(canvas);
+  }
+}
+
+/** @brief A timed World::OrientSlice draw rotates each point by its slice's
+ *         orientation at the column time, as World::Orient on that slice does. */
+inline void test_world_orient_slice_timed_matches_slice_orient() {
+  ScratchScope persistent_scope(persistent_arena);
+  constexpr int W = 288, H = 144;
+  math::Orientation<> slices[2] = {spin_history(-0.5f, -0.08f, 3),
+                                   spin_history(0.7f, 0.12f, 3)};
+  push_turning_steps(slices[1], 1);
+  using Slice = Filter::World::OrientSlice;
+  Pipeline<W, H, Slice, Filter::Screen::AntiAlias<W, H>> timed{
+      Slice(std::span<const math::Orientation<>>(slices, 2), math::Y_AXIS),
+      Filter::Screen::AntiAlias<W, H>()};
+  static_assert(decltype(timed)::has_temporal_motion);
+  Filter::World::Orient reference[2] = {Filter::World::Orient(slices[0]),
+                                        Filter::World::Orient(slices[1])};
+  for (auto &orient : reference)
+    orient.init_storage(persistent_arena, W);
+  StubEffect effect(W, H);
+  Canvas canvas(effect);
+  const math::Vector south = math::Vector(0.15f, -0.98f, 0.1f).normalized();
+  const math::Vector north = math::Vector(0.15f, 0.98f, -0.1f).normalized();
+  expect_timed_matches_frozen<W, H>(
+      timed, canvas, south,
+      [&](float t) { return reference[0].at_time(canvas, south, t); }, 2e-6f);
+  expect_timed_matches_frozen<W, H>(
+      timed, canvas, north,
+      [&](float t) { return reference[1].at_time(canvas, north, t); }, 2e-6f);
+}
+
 /** @brief Probes transform at their fraction without recording trail samples. */
 inline void test_timed_probe_bypasses_history() {
   ScratchScope persistent_scope(persistent_arena);

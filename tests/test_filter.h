@@ -80,6 +80,8 @@ inline int run_filter_tests() {
   HS_RUN(test_world_orient_follows_history_at_column_times);
   HS_RUN(test_world_orient_sample_cache);
   HS_RUN(test_timed_probe_bypasses_history);
+  HS_RUN(test_world_mobius_timed_follows_parameter_flow);
+  HS_RUN(test_world_orient_slice_timed_matches_slice_orient);
   HS_RUN(test_temporal_column_arithmetic_matches_remainder);
   HS_RUN(test_temporal_orientation_bound_is_conservative);
   HS_RUN(test_timed_boundary_tap_ownership);

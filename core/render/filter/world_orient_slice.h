@@ -36,6 +36,8 @@ class OrientSlice : public Is3D {
 public:
   /// Axis projection assumes unit points.
   static constexpr bool requires_unit_world_input = true;
+  /// Evaluates the slices' orientation histories over a frame.
+  static constexpr bool has_temporal_motion = true;
   /**
    * @brief Binds the slice selector to an orientation list and a slicing axis.
    * @param orientations Candidate orientations, indexed by axis projection.
@@ -71,18 +73,40 @@ public:
       pass(v, color, age, alpha);
       return;
     }
+    pass(math::rotate(v, slice(v).get()), color, age, alpha);
+  }
 
-    float projection = v.x * axis.x + v.y * axis.y + v.z * axis.z;
-    float dot_val = hs::clamp(projection, -1.0f, 1.0f);
-    float t =
-        hs::clamp(1.0f - math::fast_acos(dot_val) / math::PI_F, 0.0f, 1.0f);
+  /** @brief Rotates a point by its slice's orientation at a frame fraction.
+   * @param cv Canvas identifying the frame; unused.
+   * @param v Unit source point; its projection selects the slice.
+   * @param t Frame fraction in [0, 1].
+   * @return @p v under the slice's sub-frame path at @p t, as
+   *         math::Orientation::sample() evaluates it; under the current pose
+   *         at @p t = 1 or on a flat surface; unrotated when disabled or
+   *         without orientations. */
+  HS_HOT_FLASH_MEMBER math::Vector
+  at_time(const Canvas &cv, const math::Vector &v, float t) const {
+    (void)cv;
+    if (!enabled || orientations.empty())
+      return v;
+    const math::Orientation<> &orientation = slice(v);
+    if (t >= 1.0f || Spacetime::flat_surface())
+      return math::rotate(v, orientation.get());
+    return math::rotate(v, orientation.sample(t));
+  }
 
-    size_t count = orientations.size();
-    size_t idx = static_cast<size_t>(floorf(t * count));
-    if (idx >= count)
-      idx = count - 1;
-
-    pass(math::rotate(v, orientations[idx].get()), color, age, alpha);
+  /** @brief Plots under the slice's pose at an explicit fraction.
+   * @param cv Canvas identifying the frame.
+   * @param v Unit source point.
+   * @param color Source color.
+   * @param age Age register.
+   * @param alpha Source opacity.
+   * @param t Frame fraction.
+   * @param pass Downstream world continuation. */
+  template <typename PassFnT>
+  void plot_at(Canvas &cv, const math::Vector &v, const ::Pixel &color,
+               float age, float alpha, float t, PassFnT &&pass) {
+    pass(at_time(cv, v, t), color, age, alpha);
   }
 
   /**
@@ -164,6 +188,22 @@ public:
   bool is_enabled() const { return enabled; }
 
 private:
+  /** @brief The orientation a point's axis projection selects.
+   * @param v Unit point.
+   * @return The slice's orientation; the list must be non-empty. */
+  const math::Orientation<> &slice(const math::Vector &v) const {
+    float projection = v.x * axis.x + v.y * axis.y + v.z * axis.z;
+    float dot_val = hs::clamp(projection, -1.0f, 1.0f);
+    float t =
+        hs::clamp(1.0f - math::fast_acos(dot_val) / math::PI_F, 0.0f, 1.0f);
+
+    size_t count = orientations.size();
+    size_t idx = static_cast<size_t>(floorf(t * count));
+    if (idx >= count)
+      idx = count - 1;
+    return orientations[idx];
+  }
+
   bool enabled; /**< When false, the filter passes points through unrotated. */
   math::Vector
       axis; /**< Unit axis points are projected onto to select a slice. */

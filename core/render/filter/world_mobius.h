@@ -8,6 +8,8 @@
 #include "core/math/mobius.h"
 #include "core/math/geometry.h"
 #include "core/color/color.h"
+#include "core/render/canvas.h"
+#include "core/render/spacetime/surface.h"
 
 /**
  * @file world_mobius.h
@@ -20,6 +22,9 @@ namespace World {
 
 /**
  * @brief Applies a Mobius transformation to 3D points.
+ * @details Explicit-time draws follow the geodesic from the parameters of the
+ * previous frame's timed draws to the current ones. Ordinary plots apply the
+ * current parameters.
  */
 class Mobius : public Is3D {
 public:
@@ -29,6 +34,8 @@ public:
    * @brief The map is non-rigid, so the effect must render the full canvas.
    */
   static constexpr bool crosses_segments = true;
+  /// Evaluates the parameter path over a frame.
+  static constexpr bool has_temporal_motion = true;
   /**
    * @brief Binds the filter to a live Mobius parameter set.
    * @param params Mobius transform parameters applied per point.
@@ -50,8 +57,63 @@ public:
     pass(math::mobius_transform(v, params), color, age, alpha);
   }
 
+  /** @brief Maps a point at an explicit frame fraction.
+   * @param cv Canvas identifying the frame.
+   * @param v Unit source point.
+   * @param t Frame fraction in [0, 1].
+   * @return @p v under the parameters at @p t: the current ones at 1, on a
+   *         flat surface, or when no timed draw ran the frame before; else
+   *         the geodesic between the previous frame's last parameters and the
+   *         current ones. */
+  HS_HOT_FLASH_MEMBER math::Vector at_time(const Canvas &cv,
+                                           const math::Vector &v, float t) {
+    if (Spacetime::flat_surface())
+      return math::mobius_transform(v, params);
+    const math::MobiusArc &frame_path = path(cv);
+    if (t >= 1.0f)
+      return math::mobius_transform(v, params);
+    return math::mobius_transform(v, frame_path.sample(t));
+  }
+
+  /** @brief Plots under the parameters at an explicit fraction.
+   * @param cv Canvas identifying the frame.
+   * @param v Unit source point.
+   * @param color Source color.
+   * @param age Age register.
+   * @param alpha Source opacity.
+   * @param t Frame fraction.
+   * @param pass Downstream world continuation. */
+  template <typename PassFnT>
+  void plot_at(Canvas &cv, const math::Vector &v, const ::Pixel &color,
+               float age, float alpha, float t, PassFnT &&pass) {
+    pass(at_time(cv, v, t), color, age, alpha);
+  }
+
 private:
+  /** @brief The frame's parameter path, rebuilt when the frame or the
+   *         parameters change.
+   * @param cv Canvas identifying the frame.
+   * @return Geodesic from the frame's start parameters to the current ones. */
+  HS_FLASH_MEMBER const math::MobiusArc &path(const Canvas &cv) {
+    const uint32_t frame = cv.frame_number();
+    if (!seen || frame != path_frame) {
+      start = seen && frame == path_frame + 1 ? end : params;
+      path_frame = frame;
+      seen = true;
+    } else if (math::mobius_identical(end, params)) {
+      return arc;
+    }
+    end = params;
+    arc = math::MobiusArc(start, end);
+    return arc;
+  }
+
   const math::MobiusParams &params; /**< Live Mobius transform parameters. */
+  math::MobiusParams start;         ///< Parameters at the frame's start.
+  math::MobiusParams end;           ///< Parameters the path ends at.
+  math::MobiusArc arc{{}, {}};      ///< Path from start to end.
+  uint32_t path_frame = 0;          ///< Frame the path serves.
+  bool seen = false;                ///< A timed draw has built a path.
 };
 
 } // namespace World
