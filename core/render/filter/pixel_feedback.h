@@ -99,7 +99,7 @@ public:
   /** @brief Latitude sine under which lattice rings carry cap-plane offsets
    *  and rows between two such rings convert each pixel's own target. */
   static constexpr float POLAR_TARGET_SINE = 0.5f;
-  /** @brief Opaque store owns the frame: no history stage may precede it. */
+  /** @brief Opaque store owns the frame, so it flushes before any plot. */
   static constexpr bool terminal_replaces = true;
 
   // Covers only the default-constructed Style; a runtime-swapped style's

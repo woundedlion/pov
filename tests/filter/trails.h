@@ -609,6 +609,113 @@ inline void test_world_trails_renormalize_ahead_of_unit_input() {
   HS_EXPECT_LT(worst_map, 1e-4f);
 }
 
+/**
+ * @brief Checks that a history stage ahead of Pixel::Feedback flushes onto the
+ *        feedback frame: the frame equals the feedback composite with the
+ *        trail emission plotted over it, and differs from the bare composite.
+ * @param make Builds the trailed pipeline from a style.
+ * @param seed Plots the trail's source sample through a prepared frame.
+ * @param flush Flushes a prepared trailed frame's history.
+ * @param emit Plots the trail emission through a prepared feedback frame.
+ */
+template <int W, int H, typename MakeFn, typename SeedFn, typename FlushFn,
+          typename EmitFn>
+void check_trails_ahead_of_feedback(MakeFn &&make, SeedFn &&seed,
+                                    FlushFn &&flush, EmitFn &&emit) {
+  hs_test::reset_globals();
+  ::Feedback::Style style{};
+  style.noise = nullptr;
+  style.fade = 1.0f;
+  style.downsample = 4;
+  using Feedback = Filter::Pixel::Feedback<W, H>;
+  using Reference = Pipeline<W, H, Filter::Screen::AntiAlias<W, H>, Feedback>;
+  auto trailed = make(style);
+  Reference reference{Filter::Screen::AntiAlias<W, H>(), Feedback(style)};
+  Reference bare{Filter::Screen::AntiAlias<W, H>(), Feedback(style)};
+  trailed.init_storage(persistent_arena);
+  reference.init_storage(persistent_arena);
+  bare.init_storage(persistent_arena);
+  const auto run = [&](auto &pipeline, auto &&last_frame) {
+    hs_test::StubEffect effect(W, H);
+    {
+      Canvas canvas(effect);
+      for (int y = 4; y <= 11; ++y)
+        for (int x = 0; x < W; ++x)
+          canvas(x, y) = Pixel(20000, 30000, 40000);
+    }
+    effect.advance_display();
+    {
+      Canvas canvas(effect);
+      seed(pipeline.begin_frame(canvas, 1.0f), canvas);
+    }
+    effect.advance_display();
+    {
+      Canvas canvas(effect);
+      last_frame(pipeline.begin_frame(canvas, 1.0f), canvas);
+    }
+    effect.advance_display();
+    std::vector<Pixel> frame;
+    for (int y = 0; y < H; ++y)
+      for (int x = 0; x < W; ++x)
+        frame.push_back(effect.get_pixel(x, y));
+    return frame;
+  };
+  const std::vector<Pixel> got = run(trailed, flush);
+  const std::vector<Pixel> want = run(reference, emit);
+  const std::vector<Pixel> composite = run(bare, [](auto &, Canvas &) {});
+  int trail_pixels = 0;
+  for (size_t i = 0; i < got.size(); ++i) {
+    HS_EXPECT_EQ(got[i], want[i]);
+    trail_pixels += got[i] != composite[i];
+  }
+  HS_EXPECT_GT(trail_pixels, 0);
+}
+
+/** @brief Screen::Trails and World::Trails ahead of Pixel::Feedback land
+ *         their re-emissions on the feedback frame. */
+inline void test_trails_ahead_of_feedback_land_on_its_frame() {
+  constexpr int W = 32, H = 16, CAP = 8, LIFETIME = 4;
+  using Feedback = Filter::Pixel::Feedback<W, H>;
+  using AntiAlias = Filter::Screen::AntiAlias<W, H>;
+  const Pixel SOURCE(60000, 1000, 1000);
+  const Color4 TRAIL(Pixel(1000, 60000, 1000), 0.5f);
+  const float X = 10.25f, Y = 7.5f;
+  auto screen_trail = [&](float, float, float) { return TRAIL; };
+  auto world_trail = [&](const math::Vector &, float) { return TRAIL; };
+  using ScreenTrails = Filter::Screen::Trails<CAP>;
+  check_trails_ahead_of_feedback<W, H>(
+      [&](::Feedback::Style &style) {
+        return Pipeline<W, H, ScreenTrails, AntiAlias, Feedback>{
+            ScreenTrails(LIFETIME), AntiAlias(), Feedback(style)};
+      },
+      [&](auto &frame, Canvas &canvas) {
+        frame.plot(canvas, X, Y, SOURCE, 0.0f, 1.0f);
+      },
+      [&](auto &frame, Canvas &canvas) {
+        frame.flush(canvas, ScreenTrailRef(screen_trail), 1.0f);
+      },
+      [&](auto &frame, Canvas &canvas) {
+        frame.plot(canvas, X, Y, TRAIL.color, 0.0f, TRAIL.alpha);
+      });
+  using WorldTrails = Filter::World::Trails<CAP>;
+  const math::Vector source = math::pixel_to_vector<W, H>(X, Y);
+  const math::Vector stored = math::Snorm3::encode(source).decode();
+  check_trails_ahead_of_feedback<W, H>(
+      [&](::Feedback::Style &style) {
+        return Pipeline<W, H, WorldTrails, AntiAlias, Feedback>{
+            WorldTrails(LIFETIME), AntiAlias(), Feedback(style)};
+      },
+      [&](auto &frame, Canvas &canvas) {
+        frame.plot(canvas, source, SOURCE, 0.0f, 1.0f);
+      },
+      [&](auto &frame, Canvas &canvas) {
+        frame.flush(canvas, WorldTrailRef(world_trail), 1.0f);
+      },
+      [&](auto &frame, Canvas &canvas) {
+        frame.plot(canvas, stored, TRAIL.color, 0.0f, TRAIL.alpha);
+      });
+}
+
 /** @brief Seeds with no whole frame remaining are counted without replay. */
 inline void test_world_trails_expired_seed_is_not_stored() {
   hs_test::reset_globals();

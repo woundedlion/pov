@@ -74,11 +74,11 @@ template <int H> __attribute__((always_inline)) inline int round_row(float y) {
  * @details A stage overrides any trait by redeclaring it.
  * `is_terminal`: writes the Canvas directly; must be the last stage, and its
  * flush is `flush(Canvas&, float)`.
- * `terminal_replaces`: a terminal that overwrites the whole frame; no
- * history-bearing stage may precede it, and the effect must call
- * `Pipeline::begin_frame()` before the frame's plot() calls (at alpha >= 1 the
- * terminal pass overwrites every pixel), or `Pipeline::begin_split_frame()`
- * before them and `Pipeline::finish_frame()` after.
+ * `terminal_replaces`: a terminal that overwrites the whole frame; the effect
+ * must call `Pipeline::begin_frame()` before the frame's plot() calls (at
+ * alpha >= 1 the terminal pass overwrites every pixel), or
+ * `Pipeline::begin_split_frame()` before them and `Pipeline::finish_frame()`
+ * after. History stages ahead of it flush through the frame either returns.
  * `emits_nonunit_world`: flush re-emits points off the unit sphere; the
  * pipeline renormalizes them when a `requires_unit_world_input` stage follows.
  * `emits_pixel_centers` must not precede `requires_subpixel_input`.
@@ -237,8 +237,9 @@ template <int W, int H, typename... Filters> struct Pipeline;
  * @brief Plot-capable state returned after a replacing terminal is flushed.
  * @tparam PipelineT Owning pipeline type.
  * @details A private pipeline base exposed by reference through begin_frame().
- * It has no flush operation. Callers must not invoke begin_frame() again after
- * plotting.
+ * It has no terminal flush. History stages ahead of the terminal flush through
+ * it, so their re-emissions land on the terminal's frame. Callers must not
+ * invoke begin_frame() again after plotting.
  */
 template <typename PipelineT> class PreparedTerminalFrame {
   PipelineT &pipeline() { return static_cast<PipelineT &>(*this); }
@@ -286,6 +287,38 @@ public:
   static constexpr int segment_margin = PipelineT::segment_margin;
   /// Summed stage displacement, in pixels.
   static constexpr int total_segment_margin = PipelineT::total_segment_margin;
+
+  /**
+   * @brief Flushes the 2D history stages ahead of the terminal.
+   * @param cv Target canvas.
+   * @param trailFn Callback producing trail color/alpha per screen point.
+   * @param alpha Global blend alpha in [0, 1].
+   */
+  void flush(Canvas &cv, const ScreenTrailRef &trailFn, float alpha) {
+    pipeline().flush_history(cv, trailFn, alpha);
+  }
+
+  /**
+   * @brief Flushes the 3D history stages ahead of the terminal.
+   * @param cv Target canvas.
+   * @param trailFn Callback producing trail color/alpha per world point.
+   * @param alpha Global blend alpha in [0, 1].
+   */
+  void flush(Canvas &cv, const WorldTrailRef &trailFn, float alpha) {
+    pipeline().flush_history(cv, trailFn, alpha);
+  }
+
+  /**
+   * @brief Flushes both history domains ahead of the terminal.
+   * @param cv Target canvas.
+   * @param worldFn Callback producing trail color/alpha per world point.
+   * @param screenFn Callback producing trail color/alpha per screen point.
+   * @param alpha Global blend alpha in [0, 1].
+   */
+  void flush(Canvas &cv, const WorldTrailRef &worldFn,
+             const ScreenTrailRef &screenFn, float alpha) {
+    pipeline().flush_history(cv, worldFn, screenFn, alpha);
+  }
 
   /**
    * @brief Plots at pixel coordinates through the prepared pipeline.
@@ -502,6 +535,8 @@ template <int W, int H> struct Pipeline<W, H> {
   static constexpr int total_segment_margin = 0; ///< No tap displacement.
   static constexpr bool any_2d_history = false;  ///< No screen-space history.
   static constexpr bool any_3d_history = false;  ///< No world-space history.
+  /// No screen-space trail stage.
+  static constexpr bool any_2d_trails = false;
   /** @brief No stage re-emits clip-cull edges. */
   static constexpr bool has_world_cull = false;
   /** @brief No stage runs in world space. */
@@ -868,6 +903,10 @@ struct Pipeline<W, H, Head, Tail...>
   /// Some world-space stage keeps history.
   static constexpr bool any_3d_history =
       (Head::has_history && !Head::is_2d) || Next::any_3d_history;
+  /// Some non-terminal screen-space stage keeps history its flush re-emits.
+  static constexpr bool any_2d_trails =
+      (Head::has_history && Head::is_2d && !Head::is_terminal) ||
+      Next::any_2d_trails;
   // Stage vocabulary, so a nested Pipeline reaches the is_pipeline diagnostic.
   /// Some stage keeps history.
   static constexpr bool has_history = any_2d_history || any_3d_history;
@@ -1532,13 +1571,6 @@ public:
       "ignores downstream filters — it must be the last stage in the Pipeline.");
 
   static_assert(
-      !Head::has_history || !(... || Tail::terminal_replaces),
-      "Filter ordering: a history-bearing stage's flush emissions would be "
-      "overwritten by a frame-replacing terminal filter (Pixel::Feedback's "
-      "opaque store owns the whole frame). Remove the history stage or the "
-      "replacing terminal.");
-
-  static_assert(
       Head::domain_rank <= Next::domain_rank,
       "Filter ordering: filter domains must be non-decreasing (World, then "
       "Screen, then Pixel) — World filters operate before screen projection. "
@@ -1561,19 +1593,7 @@ public:
   void flush(Canvas &cv, const ScreenTrailRef &trailFn, float alpha)
     requires(!terminal_replaces)
   {
-    static_assert(
-        any_2d_history,
-        "Wrong flush() domain: this Pipeline has no 2D history stage, so the "
-        "ScreenTrailRef overload emits nothing. Aging happens inside flush() — "
-        "a 3D history stage (World::Trails) left unflushed fills its flat "
-        "buffer to capacity and never decays. Pass a WorldTrailRef instead.");
-    static_assert(
-        !any_3d_history,
-        "Incomplete flush(): this Pipeline also carries a 3D history stage "
-        "(World::Trails) that this overload leaves unflushed, so its flat "
-        "buffer fills to capacity and never decays. Pass both callbacks: "
-        "flush(cv, worldTrailFn, screenTrailFn, alpha).");
-    flush_stages(cv, trailFn, alpha);
+    flush_history(cv, trailFn, alpha);
   }
 
   /**
@@ -1585,19 +1605,7 @@ public:
   void flush(Canvas &cv, const WorldTrailRef &trailFn, float alpha)
     requires(!terminal_replaces)
   {
-    static_assert(
-        any_3d_history,
-        "Wrong flush() domain: this Pipeline has no 3D history stage, so the "
-        "WorldTrailRef overload emits nothing. Aging happens inside flush() — "
-        "a Screen::Trails stage left unflushed "
-        "never decays. Pass a ScreenTrailRef instead.");
-    static_assert(
-        !any_2d_history,
-        "Incomplete flush(): this Pipeline also carries a 2D trail stage "
-        "(Screen::Trails) that this overload leaves "
-        "unflushed, so it never decays. Pass both callbacks: "
-        "flush(cv, worldTrailFn, screenTrailFn, alpha).");
-    flush_stages(cv, trailFn, alpha);
+    flush_history(cv, trailFn, alpha);
   }
 
   /**
@@ -1606,20 +1614,12 @@ public:
    * @param worldFn Callback producing trail color/alpha per world point.
    * @param screenFn Callback producing trail color/alpha per screen point.
    * @param alpha Global blend alpha in [0, 1].
-   * @details The 3D pass runs first: World stages precede Screen stages, so its
-   * re-emissions reach the 2D history stage before that stage emits and ages.
    */
   void flush(Canvas &cv, const WorldTrailRef &worldFn,
              const ScreenTrailRef &screenFn, float alpha)
     requires(!terminal_replaces)
   {
-    static_assert(
-        any_3d_history && any_2d_history,
-        "Wrong flush() domain: this Pipeline carries history in only one "
-        "domain, so one of these callbacks emits nothing. Pass the single "
-        "callback that domain needs.");
-    flush_stages(cv, worldFn, alpha);
-    flush_stages(cv, screenFn, alpha);
+    flush_history(cv, worldFn, screenFn, alpha);
   }
 
   /**
@@ -1674,6 +1674,70 @@ public:
 
 private:
   /**
+   * @brief Flushes every 2D trail stage.
+   * @param cv Target canvas.
+   * @param trailFn Callback producing trail color/alpha per screen point.
+   * @param alpha Global blend alpha in [0, 1].
+   */
+  void flush_history(Canvas &cv, const ScreenTrailRef &trailFn, float alpha) {
+    static_assert(
+        any_2d_trails,
+        "Wrong flush() domain: this Pipeline has no 2D history stage, so the "
+        "ScreenTrailRef overload emits nothing. Aging happens inside flush() — "
+        "a 3D history stage (World::Trails) left unflushed fills its flat "
+        "buffer to capacity and never decays. Pass a WorldTrailRef instead.");
+    static_assert(
+        !any_3d_history,
+        "Incomplete flush(): this Pipeline also carries a 3D history stage "
+        "(World::Trails) that this overload leaves unflushed, so its flat "
+        "buffer fills to capacity and never decays. Pass both callbacks: "
+        "flush(cv, worldTrailFn, screenTrailFn, alpha).");
+    flush_stages(cv, trailFn, alpha);
+  }
+
+  /**
+   * @brief Flushes every 3D history stage.
+   * @param cv Target canvas.
+   * @param trailFn Callback producing trail color/alpha per world point.
+   * @param alpha Global blend alpha in [0, 1].
+   */
+  void flush_history(Canvas &cv, const WorldTrailRef &trailFn, float alpha) {
+    static_assert(
+        any_3d_history,
+        "Wrong flush() domain: this Pipeline has no 3D history stage, so the "
+        "WorldTrailRef overload emits nothing. Aging happens inside flush() — "
+        "a Screen::Trails stage left unflushed "
+        "never decays. Pass a ScreenTrailRef instead.");
+    static_assert(
+        !any_2d_trails,
+        "Incomplete flush(): this Pipeline also carries a 2D trail stage "
+        "(Screen::Trails) that this overload leaves "
+        "unflushed, so it never decays. Pass both callbacks: "
+        "flush(cv, worldTrailFn, screenTrailFn, alpha).");
+    flush_stages(cv, trailFn, alpha);
+  }
+
+  /**
+   * @brief Flushes both history domains.
+   * @param cv Target canvas.
+   * @param worldFn Callback producing trail color/alpha per world point.
+   * @param screenFn Callback producing trail color/alpha per screen point.
+   * @param alpha Global blend alpha in [0, 1].
+   * @details The 3D pass runs first: World stages precede Screen stages, so its
+   * re-emissions reach the 2D history stage before that stage emits and ages.
+   */
+  void flush_history(Canvas &cv, const WorldTrailRef &worldFn,
+                     const ScreenTrailRef &screenFn, float alpha) {
+    static_assert(
+        any_3d_history && any_2d_trails,
+        "Wrong flush() domain: this Pipeline carries history in only one "
+        "domain, so one of these callbacks emits nothing. Pass the single "
+        "callback that domain needs.");
+    flush_stages(cv, worldFn, alpha);
+    flush_stages(cv, screenFn, alpha);
+  }
+
+  /**
    * @brief Flushes 2D history for this stage, then recurses into the Tail.
    * @param cv Target canvas.
    * @param trailFn Callback producing trail color/alpha per screen point.
@@ -1686,7 +1750,7 @@ private:
       Head::flush(
           cv, trailFn, alpha,
           [&](float nx, float ny, const ::Pixel &nc, float nage, float nalpha) {
-            next.plot(cv, nx, ny, nc, nage, nalpha);
+            next.plot_prepared(cv, nx, ny, nc, nage, nalpha);
           });
     }
     next.flush_stages(cv, trailFn, alpha);
@@ -1744,9 +1808,10 @@ private:
                         float nalpha) {
                       if constexpr (Head::emits_nonunit_world &&
                                     Next::requires_unit_world_input)
-                        next.plot(cv, nv.normalized(), nc, nage, nalpha);
+                        next.plot_prepared(cv, nv.normalized(), nc, nage,
+                                           nalpha);
                       else
-                        next.plot(cv, nv, nc, nage, nalpha);
+                        next.plot_prepared(cv, nv, nc, nage, nalpha);
                     });
       }
     }
