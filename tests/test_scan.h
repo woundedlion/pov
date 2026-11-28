@@ -92,6 +92,10 @@ inline int run_scan_tests() {
   HS_RUN(test_prepared_face_reports_match_unprepared);
   HS_RUN(test_convex_face_pole_fringe_matches_undecimated);
   HS_RUN(test_csg_stroke_aa_uses_winning_child_thickness);
+  HS_RUN(test_csg_mixed_solidity_compiles);
+  HS_RUN(test_csg_mixed_union_matches_max_composite);
+  HS_RUN(test_csg_mixed_intersection_matches_min_composite);
+  HS_RUN(test_csg_mixed_smooth_union_matches_welded_reports);
 
   HS_RUN(test_star_pixel_placement);
   HS_RUN(test_planar_polygon_pixel_placement);

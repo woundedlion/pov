@@ -410,10 +410,13 @@ struct PreparedDistance<Csg<A, B>> {
 /**
  * @brief Captures Face state only for trees containing an untransformed Face.
  * @param shape Shape whose geometry remains fixed during the raster call.
- * @return Prepared leaf state, or a stateless distance forwarder.
+ * @return Prepared leaf state, or a stateless distance forwarder; always the
+ *         forwarder for a shape of mixed solidity.
  */
 template <typename Shape> auto prepare_distance(const Shape &shape) {
-  if constexpr (PreparedDistance<Shape>::HAS_FACE)
+  if constexpr (SDF::mixed_solidity<Shape>)
+    return SDF::DirectDistance{};
+  else if constexpr (PreparedDistance<Shape>::HAS_FACE)
     return PreparedDistance<Shape>(shape);
   else
     return SDF::DirectDistance{};
@@ -447,6 +450,56 @@ prepare_probe_row(Probe &probe, const ShapeT &shape, int y, bool debug) {
     }
   }
 }
+
+/**
+ * @brief Coverage process_pixel draws for a report of either solidity.
+ * @tparam W Canvas width in pixels; one column is the solid AA half-reach.
+ */
+template <int W> struct SampleCoverage {
+  /**
+   * @brief Coverage of one report.
+   * @param res Distance report.
+   * @param solid Whether the report takes the solid AA path.
+   * @return Coverage in [0, 1]; 0 outside the path's reach.
+   */
+  float operator()(const SDF::DistanceResult &res, bool solid) const {
+    constexpr float PIXEL_WIDTH = 2.0f * math::PI_F / W;
+    if (solid)
+      return res.dist < PIXEL_WIDTH ? solid_coverage(res.dist, PIXEL_WIDTH)
+                                    : 0.0f;
+    return res.dist < 0.0f && res.size > 0.0f
+               ? math::quintic_kernel(-res.dist / res.size)
+               : 0.0f;
+  }
+};
+
+/**
+ * @brief A report already evaluated, presented as a shape of fixed solidity.
+ * @tparam SOLID Whether the report takes the solid AA path.
+ */
+template <bool SOLID> struct ResolvedSample {
+  static constexpr bool is_solid = SOLID; ///< The report's AA path.
+  const SDF::DistanceResult &result;      ///< The evaluated report.
+
+  /**
+   * @brief Writes the evaluated report.
+   * @tparam ComputeUVs Ignored; the report already carries its registers.
+   * @param res Output; may alias result.
+   */
+  template <bool ComputeUVs>
+  void distance(const math::Vector &, SDF::DistanceResult &res) const {
+    res = result;
+  }
+};
+
+template <int W, int H, bool ComputeUVs, typename PipelineT, typename ShapeT,
+          typename ShaderFn>
+int process_mixed_pixel(int x, int y, const math::Vector &p,
+                        PipelineT &pipeline, Canvas &canvas,
+                        const ShapeT &shape, const ShaderFn &fragment_shader,
+                        bool debug_bb, SDF::DistanceResult &result_scratch,
+                        Fragment &frag_scratch, int max_run, float block_y,
+                        float block_turn);
 
 /**
  * @brief Processes a single pixel for rasterization: evaluates the shape SDF,
@@ -491,6 +544,12 @@ inline int process_pixel(int x, int y, const math::Vector &p,
                          Fragment &frag_scratch, int max_run = 1,
                          const Probe &probe = {}, float block_y = 2.0f,
                          float block_turn = 0.0f) {
+  if constexpr (SDF::mixed_solidity<std::remove_cvref_t<decltype(shape)>>) {
+    static_assert(std::is_same_v<Probe, SDF::DirectDistance>);
+    return process_mixed_pixel<W, H, ComputeUVs>(
+        x, y, p, pipeline, canvas, shape, fragment_shader, debug_bb,
+        result_scratch, frag_scratch, max_run, block_y, block_turn);
+  }
   probe.template distance<ComputeUVs>(shape, p, result_scratch);
 
   float d = result_scratch.dist;
@@ -560,6 +619,56 @@ inline int process_pixel(int x, int y, const math::Vector &p,
                     frag_scratch.color.alpha * alpha);
   }
   return span;
+}
+
+/**
+ * @brief process_pixel for a shape of mixed solidity.
+ * @tparam W Canvas width in pixels.
+ * @tparam H Canvas height in pixels.
+ * @tparam ComputeUVs Whether to compute UV coordinates during distance eval.
+ * @tparam PipelineT Plotting pipeline type.
+ * @tparam ShapeT Shape type; SDF::mixed_solidity holds.
+ * @tparam ShaderFn Erased shader form, as for process_pixel.
+ * @param x,y,p,pipeline,canvas,shape,fragment_shader,debug_bb See
+ *        process_pixel.
+ * @param result_scratch,frag_scratch,max_run,block_y,block_turn See
+ *        process_pixel.
+ * @return Columns consumed: max_run when the probe clears the whole offer,
+ *         else 1.
+ * @details The winning leaf, chosen by SampleCoverage, is shaded through its
+ * own AA path. Either leaf may win elsewhere in a pole-LOD block, so a block
+ * settles only when clear of the solid reach and never as interior.
+ */
+template <int W, int H, bool ComputeUVs, typename PipelineT, typename ShapeT,
+          typename ShaderFn>
+int process_mixed_pixel(int x, int y, const math::Vector &p,
+                        PipelineT &pipeline, Canvas &canvas,
+                        const ShapeT &shape, const ShaderFn &fragment_shader,
+                        bool debug_bb, SDF::DistanceResult &result_scratch,
+                        Fragment &frag_scratch, int max_run, float block_y,
+                        float block_turn) {
+  const bool solid = SDF::distance_solidity<ComputeUVs>(
+      shape, p, result_scratch, SampleCoverage<W>{});
+  if constexpr (pole_lod_blocks<ShapeT>) {
+    if (max_run > 1 && !debug_bb) {
+      constexpr float PIXEL_WIDTH = 2.0f * math::PI_F / W;
+      const float block_slack =
+          pole_lod_block_slack<W>(max_run, block_y > 1.0f ? p.y : block_y,
+                                  shape) +
+          block_slack_scale(shape)(block_turn);
+      if (pole_lod_settle_with_slack<false>(result_scratch.dist, PIXEL_WIDTH,
+                                            block_slack,
+                                            shape) == BlockSettle::CLEAR)
+        return max_run;
+    }
+  }
+  if (solid)
+    return process_pixel<W, H, ComputeUVs>(
+        x, y, p, pipeline, canvas, ResolvedSample<true>{result_scratch},
+        fragment_shader, debug_bb, result_scratch, frag_scratch);
+  return process_pixel<W, H, ComputeUVs>(
+      x, y, p, pipeline, canvas, ResolvedSample<false>{result_scratch},
+      fragment_shader, debug_bb, result_scratch, frag_scratch);
 }
 
 /**

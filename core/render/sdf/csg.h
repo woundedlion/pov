@@ -79,6 +79,28 @@ inline bool row_within_padded_band(Bounds b, int y, int pad) {
 }
 
 /**
+ * @brief Keeps the more covered of two reports, the nearer on a tie.
+ * @tparam Cover See distance_solidity.
+ * @param res First report; receives the winner.
+ * @param solid_a Whether the first report is solid.
+ * @param res_b Second report.
+ * @param solid_b Whether the second report is solid.
+ * @param cover Coverage of a report.
+ * @return Whether the winner is solid.
+ */
+template <typename Cover>
+inline bool keep_covered(DistanceResult &res, bool solid_a,
+                         const DistanceResult &res_b, bool solid_b,
+                         const Cover &cover) {
+  const float cover_a = cover(res, solid_a);
+  const float cover_b = cover(res_b, solid_b);
+  if (cover_a > cover_b || (cover_a == cover_b && res.dist < res_b.dist))
+    return solid_a;
+  res = res_b;
+  return solid_b;
+}
+
+/**
  * @brief CSG Union operation (A + B), taking the minimum distance of two
  * shapes.
  * @tparam A First child shape type.
@@ -87,14 +109,15 @@ inline bool row_within_padded_band(Bounds b, int y, int pad) {
 template <typename A, typename B> struct Union {
   const A &a; /**< First child shape. */
   const B &b; /**< Second child shape. */
-  static constexpr bool is_solid =
-      A::is_solid; /**< Both children share solidity. */
+  /** Whether the children's solidity differs, so the AA path is resolved per
+   * sample. */
+  static constexpr bool MIXED_SOLIDITY =
+      mixed_solidity<A> || mixed_solidity<B> || A::is_solid != B::is_solid;
+  /** Both children's solidity; false when it is mixed. */
+  static constexpr bool is_solid = A::is_solid && !MIXED_SOLIDITY;
 
   static_assert(SDFShape<A> && SDFShape<B>,
                 "CSG Union children must be SDF shapes (is_solid)");
-  static_assert(A::is_solid == B::is_solid,
-                "CSG Union children must share solidity; a solid+stroke mix "
-                "renders the stroke winner through the solid AA branch");
   static_assert(
       sdf_max_spans<A>::value + sdf_max_spans<B>::value <=
           2 * INTERVAL_SPAN_CAP,
@@ -206,6 +229,27 @@ template <typename A, typename B> struct Union {
       return;
     res = res_b;
   }
+
+  /**
+   * @brief Evaluates the union, keeping the child the rasterizer covers more.
+   * @tparam ComputeUVs Forwarded to each child.
+   * @tparam Cover See distance_solidity.
+   * @param p Unit query direction.
+   * @param res Output result; the winning child's full result.
+   * @param cover Coverage of a child's report.
+   * @return Whether the winning child is solid.
+   * @details Equal coverage, including none, keeps the nearer child.
+   */
+  template <bool ComputeUVs, typename Cover>
+  bool distance_mixed(const math::Vector &p, DistanceResult &res,
+                      const Cover &cover) const
+    requires MIXED_SOLIDITY
+  {
+    const bool solid_a = distance_solidity<ComputeUVs>(a, p, res, cover);
+    DistanceResult res_b;
+    const bool solid_b = distance_solidity<ComputeUVs>(b, p, res_b, cover);
+    return keep_covered(res, solid_a, res_b, solid_b, cover);
+  }
 };
 
 /**
@@ -219,14 +263,15 @@ template <typename A, typename B> struct SmoothUnion {
   const A &a; /**< First child shape. */
   const B &b; /**< Second child shape. */
   float k;    /**< Blend width in child distance-report units. */
-  static constexpr bool is_solid =
-      A::is_solid; /**< Both children share solidity. */
+  /** Whether the children's solidity differs, so the AA path is resolved per
+   * sample. */
+  static constexpr bool MIXED_SOLIDITY =
+      mixed_solidity<A> || mixed_solidity<B> || A::is_solid != B::is_solid;
+  /** Both children's solidity; false when it is mixed. */
+  static constexpr bool is_solid = A::is_solid && !MIXED_SOLIDITY;
 
   static_assert(SDFShape<A> && SDFShape<B>,
                 "CSG SmoothUnion children must be SDF shapes (is_solid)");
-  static_assert(A::is_solid == B::is_solid,
-                "CSG SmoothUnion children must share solidity; a solid+stroke "
-                "mix renders the stroke winner through the solid AA branch");
   static_assert(
       sdf_max_spans<A>::value + sdf_max_spans<B>::value <=
           2 * INTERVAL_SPAN_CAP,
@@ -375,9 +420,7 @@ template <typename A, typename B> struct SmoothUnion {
     DistanceResult res_b;
     b.template distance<ComputeUVs>(p, res_b);
 
-    // Polynomial smooth min (cubic).
-    float h = fmaxf(k - std::abs(res.dist - res_b.dist), 0.0f) / k;
-    float m = h * h * h * k * (1.0f / 6.0f);
+    const float m = weld(res.dist, res_b.dist);
 
     if (res.dist < res_b.dist) {
       res.dist -= m;
@@ -385,6 +428,45 @@ template <typename A, typename B> struct SmoothUnion {
       res_b.dist -= m;
       res = res_b;
     }
+  }
+
+  /**
+   * @brief Evaluates the smooth union, keeping the welded child the rasterizer
+   *        covers more.
+   * @tparam ComputeUVs Forwarded to each child.
+   * @tparam Cover See distance_solidity.
+   * @param p Unit query direction.
+   * @param res Output result; the winning child's result with the weld term
+   *        subtracted from its dist.
+   * @param cover Coverage of a child's report.
+   * @return Whether the winning child is solid.
+   * @details Both reports are welded before the comparison; equal coverage,
+   * including none, keeps the nearer child.
+   */
+  template <bool ComputeUVs, typename Cover>
+  bool distance_mixed(const math::Vector &p, DistanceResult &res,
+                      const Cover &cover) const
+    requires MIXED_SOLIDITY
+  {
+    const bool solid_a = distance_solidity<ComputeUVs>(a, p, res, cover);
+    DistanceResult res_b;
+    const bool solid_b = distance_solidity<ComputeUVs>(b, p, res_b, cover);
+    const float m = weld(res.dist, res_b.dist);
+    res.dist -= m;
+    res_b.dist -= m;
+    return keep_covered(res, solid_a, res_b, solid_b, cover);
+  }
+
+  /**
+   * @brief Cubic smooth-minimum term.
+   * @param d_a First child's distance report.
+   * @param d_b Second child's distance report.
+   * @return Amount subtracted from the nearer report; zero once the reports
+   *         differ by k or more.
+   */
+  float weld(float d_a, float d_b) const {
+    const float h = fmaxf(k - std::abs(d_a - d_b), 0.0f) / k;
+    return h * h * h * k * (1.0f / 6.0f);
   }
 };
 
@@ -399,6 +481,8 @@ template <typename A, typename B> struct Subtract {
   static constexpr bool is_solid =
       A::is_solid; /**< Tracks the minuend; carving B never changes A's
                       solidity. */
+  /** Whether the minuend's solidity is resolved per sample. */
+  static constexpr bool MIXED_SOLIDITY = mixed_solidity<A>;
 
   static_assert(SDFShape<A> && SDFShape<B>,
                 "CSG Subtract children must be SDF shapes (is_solid)");
@@ -491,9 +575,41 @@ template <typename A, typename B> struct Subtract {
     probe_a.template distance<ComputeUVs>(a, p, res);
     DistanceResult res_b;
     probe_b.template distance<ComputeUVs>(b, p, res_b);
+    carve(res, res_b);
+  }
+
+  /**
+   * @brief Evaluates the subtraction over a minuend of mixed solidity.
+   * @tparam ComputeUVs Forwarded to each child.
+   * @tparam Cover See distance_solidity.
+   * @param p Unit query direction.
+   * @param res Output result; max(A, -B) as distance() reports it.
+   * @param cover Coverage of a report, read by the minuend.
+   * @return Whether the minuend's winning leaf is solid.
+   */
+  template <bool ComputeUVs, typename Cover>
+  bool distance_mixed(const math::Vector &p, DistanceResult &res,
+                      const Cover &cover) const
+    requires MIXED_SOLIDITY
+  {
+    const bool solid = distance_solidity<ComputeUVs>(a, p, res, cover);
+    DistanceResult res_b;
+    b.template distance<ComputeUVs>(p, res_b);
+    carve(res, res_b);
+    return solid;
+  }
+
+private:
+  /**
+   * @brief Replaces the minuend's report with the negated subtrahend's where
+   *        that is farther out.
+   * @param res Minuend's report; receives max(A, -B).
+   * @param res_b Subtrahend's report; its dist is negated when it wins.
+   */
+  static void carve(DistanceResult &res, DistanceResult &res_b) {
     if (-res_b.dist > res.dist) {
-      // is_solid tracks the minuend, so the AA branch normalizes over A's
-      // metric; the carve edge must not widen to B's.
+      // The AA branch normalizes over A's metric; the carve edge must not
+      // widen to B's.
       const float size_a = res.size;
       res_b.dist = -res_b.dist;
       res = res_b;
@@ -510,14 +626,15 @@ template <typename A, typename B> struct Subtract {
 template <typename A, typename B> struct Intersection {
   const A &a; /**< First child shape. */
   const B &b; /**< Second child shape. */
-  static constexpr bool is_solid =
-      A::is_solid; /**< Both children share solidity. */
+  /** Whether the children's solidity differs, so the AA path is resolved per
+   * sample. */
+  static constexpr bool MIXED_SOLIDITY =
+      mixed_solidity<A> || mixed_solidity<B> || A::is_solid != B::is_solid;
+  /** Both children's solidity; false when it is mixed. */
+  static constexpr bool is_solid = A::is_solid && !MIXED_SOLIDITY;
 
   static_assert(SDFShape<A> && SDFShape<B>,
                 "CSG Intersection children must be SDF shapes (is_solid)");
-  static_assert(A::is_solid == B::is_solid,
-                "CSG Intersection children must share solidity; a solid+stroke "
-                "mix renders the solid winner through the stroke AA branch");
   // Each child is collected into an IntervalBuffer (cap INTERVAL_SPAN_CAP)
   // before the merge-sweep.
   static_assert(
@@ -686,6 +803,33 @@ template <typename A, typename B> struct Intersection {
       return;
     res = res_b;
   }
+
+  /**
+   * @brief Evaluates the intersection, keeping the child the rasterizer covers
+   *        less.
+   * @tparam ComputeUVs Forwarded to each child.
+   * @tparam Cover See distance_solidity.
+   * @param p Unit query direction.
+   * @param res Output result; the winning child's full result.
+   * @param cover Coverage of a child's report.
+   * @return Whether the winning child is solid.
+   * @details Equal coverage, including none, keeps the farther child.
+   */
+  template <bool ComputeUVs, typename Cover>
+  bool distance_mixed(const math::Vector &p, DistanceResult &res,
+                      const Cover &cover) const
+    requires MIXED_SOLIDITY
+  {
+    const bool solid_a = distance_solidity<ComputeUVs>(a, p, res, cover);
+    DistanceResult res_b;
+    const bool solid_b = distance_solidity<ComputeUVs>(b, p, res_b, cover);
+    const float cover_a = cover(res, solid_a);
+    const float cover_b = cover(res_b, solid_b);
+    if (cover_a < cover_b || (cover_a == cover_b && res.dist > res_b.dist))
+      return solid_a;
+    res = res_b;
+    return solid_b;
+  }
 };
 
 /**
@@ -710,6 +854,8 @@ template <typename Shape> struct AngularRepeat {
   float reciprocal_sector; /**< 1 / sector, for the per-pixel fold. */
   static constexpr bool is_solid =
       Shape::is_solid; /**< Matches the child's solidity. */
+  /** Whether the child's solidity is resolved per sample. */
+  static constexpr bool MIXED_SOLIDITY = mixed_solidity<Shape>;
 
   static_assert(SDFShape<Shape>,
                 "AngularRepeat child must be an SDF shape (is_solid)");
@@ -852,6 +998,33 @@ template <typename Shape> struct AngularRepeat {
    */
   template <bool ComputeUVs = true>
   void distance(const math::Vector &p, DistanceResult &res) const {
+    shape.template distance<ComputeUVs>(fold(p), res);
+  }
+
+  /**
+   * @brief Folds p into one sector and evaluates a child of mixed solidity.
+   * @tparam ComputeUVs Forwarded to the child.
+   * @tparam Cover See distance_solidity.
+   * @param p Point on sphere (normalized).
+   * @param res Output result of the child at the folded point.
+   * @param cover Coverage of a report, read by the child.
+   * @return Whether the child's winning leaf is solid.
+   */
+  template <bool ComputeUVs, typename Cover>
+  bool distance_mixed(const math::Vector &p, DistanceResult &res,
+                      const Cover &cover) const
+    requires MIXED_SOLIDITY
+  {
+    return distance_solidity<ComputeUVs>(shape, fold(p), res, cover);
+  }
+
+  /**
+   * @brief Rotates p about the axis into the canonical sector.
+   * @param p Point on sphere (normalized).
+   * @return The point at p's height along the axis whose azimuth about it is
+   *         folded into [-sector/2, sector/2].
+   */
+  math::Vector fold(const math::Vector &p) const {
     float local_u = p.x * u.x + p.y * u.y + p.z * u.z;
     float local_v = p.x * axis.x + p.y * axis.y + p.z * axis.z;
     float local_w = p.x * w.x + p.y * w.y + p.z * w.z;
@@ -865,11 +1038,9 @@ template <typename Shape> struct AngularRepeat {
     float fu = r * math::fast_cosf(folded_theta);
     float fw = r * math::fast_sinf(folded_theta);
 
-    math::Vector folded_p(fu * u.x + local_v * axis.x + fw * w.x,
-                          fu * u.y + local_v * axis.y + fw * w.y,
-                          fu * u.z + local_v * axis.z + fw * w.z);
-
-    shape.template distance<ComputeUVs>(folded_p, res);
+    return math::Vector(fu * u.x + local_v * axis.x + fw * w.x,
+                        fu * u.y + local_v * axis.y + fw * w.y,
+                        fu * u.z + local_v * axis.z + fw * w.z);
   }
 };
 
@@ -886,6 +1057,8 @@ template <template <typename, typename> class Node, typename PA, typename PB>
 struct SweptPair {
   /** @brief The node's solidity. */
   static constexpr bool is_solid = Node<PA, PB>::is_solid;
+  /** @brief Whether the node's solidity is resolved per sample. */
+  static constexpr bool MIXED_SOLIDITY = mixed_solidity<Node<PA, PB>>;
   /** @brief Whether the node blends, for a smooth-union parent. */
   static constexpr bool BLENDS_SMOOTHLY = blends_smoothly<Node<PA, PB>>;
 
@@ -961,6 +1134,8 @@ private:
 template <typename PS> struct SweptRepeat {
   /** @brief The child's solidity. */
   static constexpr bool is_solid = PS::is_solid;
+  /** @brief Whether the child's solidity is resolved per sample. */
+  static constexpr bool MIXED_SOLIDITY = mixed_solidity<PS>;
   /** @brief Whether the repetition blends, for a smooth-union parent. */
   static constexpr bool BLENDS_SMOOTHLY = blends_smoothly<PS>;
 

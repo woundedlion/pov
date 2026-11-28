@@ -285,6 +285,172 @@ inline void test_csg_stroke_aa_uses_winning_child_thickness() {
   HS_EXPECT_GT(fabsf(a_thin - a_thick), 0.1f);
 }
 
+/** @brief Capture sink holding each pixel's plotted alpha. */
+template <int W, int H> struct CoverageCapture {
+  std::vector<float> alpha = std::vector<float>(W * H, 0.0f); ///< Per pixel.
+  int repeats = 0; ///< Plots landing on an already plotted pixel.
+  /** @brief Records one plotted pixel's alpha. */
+  void plot(Canvas &, int x, int y, const Pixel &, float, float a) {
+    float &slot = alpha[static_cast<size_t>(y * W + x)];
+    if (slot > 0.0f)
+      ++repeats;
+    slot = a;
+  }
+};
+
+/**
+ * @brief Rasterizes a shape with a constant opaque shader.
+ * @return Each pixel's plotted alpha, 0 where nothing was plotted.
+ */
+template <int W, int H>
+inline std::vector<float> scan_coverage(const auto &shape) {
+  hs_test::StubEffect fx(W, H);
+  CoverageCapture<W, H> capture;
+  {
+    Canvas c(fx);
+    Scan::rasterize<W, H, false>(capture, c, shape,
+                                 [](const math::Vector &, Fragment &f) {
+                                   f.color = Color4(Pixel(60000, 0, 0), 1.0f);
+                                 });
+  }
+  HS_EXPECT_EQ(capture.repeats, 0);
+  return capture.alpha;
+}
+
+/** @brief A filled polygon and two strokes crossing its edge. */
+struct MixedCsgFixture {
+  math::Basis basis;       ///< Polygon frame.
+  SDF::PlanarPolygon fill; ///< Solid child.
+  SDF::Line stroke;        ///< Stroke crossing the polygon's edge.
+  SDF::Line other;         ///< Second stroke, for nesting.
+  /** @brief Places the fixture about a centre direction.
+   *  @param center Polygon axis; the strokes run across it. */
+  explicit MixedCsgFixture(const math::Vector &center)
+      : basis(math::make_basis(math::Quaternion(), center)),
+        fill(basis, 0.45f, 6, 0.0f),
+        stroke((basis.v - basis.u * 0.9f + basis.w * 0.2f).normalized(),
+               (basis.v + basis.u * 0.9f + basis.w * 0.2f).normalized(), 0.12f),
+        other((basis.v + basis.w * 0.9f).normalized(),
+              (basis.v - basis.w * 0.9f + basis.u * 0.4f).normalized(), 0.08f) {
+  }
+};
+
+/** @brief Centres for the mixed CSG fixtures: off the poles, and on one. */
+inline const math::Vector MIXED_CSG_CENTERS[] = {
+    math::Vector(1, 0.2f, 0.3f).normalized(), math::Y_AXIS};
+
+/** @brief Verifies a filled shape and a stroke combine under CSG. */
+inline void test_csg_mixed_solidity_compiles() {
+  using Mixed = SDF::Union<SDF::PlanarPolygon, SDF::Line>;
+  static_assert(Mixed::MIXED_SOLIDITY && !Mixed::is_solid);
+  static_assert(SDF::mixed_solidity<SDF::Union<Mixed, SDF::Line>>);
+  static_assert(SDF::mixed_solidity<SDF::Intersection<SDF::Line, Mixed>>);
+  static_assert(SDF::mixed_solidity<SDF::Subtract<Mixed, SDF::PlanarPolygon>>);
+  static_assert(SDF::mixed_solidity<SDF::AngularRepeat<Mixed>>);
+  static_assert(
+      !SDF::mixed_solidity<SDF::Subtract<SDF::PlanarPolygon, SDF::Line>>);
+  static_assert(
+      !SDF::mixed_solidity<SDF::Union<SDF::PlanarPolygon, SDF::PlanarPolygon>>);
+  static_assert(SDF::Union<SDF::PlanarPolygon, SDF::PlanarPolygon>::is_solid);
+  static_assert(!SDF::Union<SDF::Line, SDF::Line>::is_solid);
+}
+
+/**
+ * @brief Verifies a mixed-solidity union draws each pixel at the larger of its
+ *        children's separately drawn coverages.
+ */
+inline void test_csg_mixed_union_matches_max_composite() {
+  constexpr int W = 96, H = 48;
+  for (int c = 0; c < 2; ++c) {
+    HS_CONTEXT("center", c);
+    const MixedCsgFixture f(MIXED_CSG_CENTERS[c]);
+    const SDF::Union<SDF::PlanarPolygon, SDF::Line> u(f.fill, f.stroke);
+    const SDF::Union<decltype(u), SDF::Line> nested(u, f.other);
+    const auto fill = scan_coverage<W, H>(f.fill);
+    const auto stroke = scan_coverage<W, H>(f.stroke);
+    const auto other = scan_coverage<W, H>(f.other);
+    const auto actual = scan_coverage<W, H>(u);
+    const auto actual_nested = scan_coverage<W, H>(nested);
+    int overlap = 0;
+    for (size_t i = 0; i < fill.size(); ++i) {
+      HS_EXPECT_NEAR(actual[i], std::max(fill[i], stroke[i]), 1e-5f);
+      HS_EXPECT_NEAR(actual_nested[i], std::max({fill[i], stroke[i], other[i]}),
+                     1e-5f);
+      if (fill[i] > 0.0f && fill[i] < 1.0f && stroke[i] > 0.0f)
+        ++overlap;
+    }
+    HS_EXPECT_GT(overlap, 0);
+  }
+}
+
+/**
+ * @brief Verifies a mixed-solidity intersection draws each pixel at the
+ *        smaller of its children's separately drawn coverages.
+ */
+inline void test_csg_mixed_intersection_matches_min_composite() {
+  constexpr int W = 96, H = 48;
+  for (int c = 0; c < 2; ++c) {
+    HS_CONTEXT("center", c);
+    const MixedCsgFixture f(MIXED_CSG_CENTERS[c]);
+    const SDF::Intersection<SDF::Line, SDF::PlanarPolygon> x(f.stroke, f.fill);
+    const auto fill = scan_coverage<W, H>(f.fill);
+    const auto stroke = scan_coverage<W, H>(f.stroke);
+    const auto actual = scan_coverage<W, H>(x);
+    int clipped = 0, kept = 0;
+    for (size_t i = 0; i < fill.size(); ++i) {
+      HS_EXPECT_NEAR(actual[i], std::min(fill[i], stroke[i]), 1e-5f);
+      clipped += stroke[i] > 0.0f && fill[i] == 0.0f;
+      kept += stroke[i] > 0.0f && fill[i] == 1.0f;
+    }
+    HS_EXPECT_GT(clipped, 0);
+    HS_EXPECT_GT(kept, 0);
+  }
+}
+
+/**
+ * @brief Verifies a mixed-solidity smooth union draws each pixel at the larger
+ *        coverage of its children's reports lowered by the smooth-minimum
+ *        term, each through its own AA path.
+ */
+inline void test_csg_mixed_smooth_union_matches_welded_reports() {
+  constexpr int W = 96, H = 48;
+  constexpr float K = 0.08f;
+  using LUT = math::TrigLUT<W, H>;
+  if (!LUT::initialized)
+    LUT::init();
+  const Scan::SampleCoverage<W> cover;
+  for (int c = 0; c < 2; ++c) {
+    HS_CONTEXT("center", c);
+    const MixedCsgFixture f(MIXED_CSG_CENTERS[c]);
+    const SDF::SmoothUnion<SDF::PlanarPolygon, SDF::Line> su(f.fill, f.stroke,
+                                                             K);
+    const SDF::Union<SDF::PlanarPolygon, SDF::Line> u(f.fill, f.stroke);
+    const auto actual = scan_coverage<W, H>(su);
+    const auto hard = scan_coverage<W, H>(u);
+    int welded = 0;
+    for (int y = 0; y < H; ++y)
+      for (int x = 0; x < W; ++x) {
+        const float sp = LUT::sin_phi[y];
+        const math::Vector p(sp * LUT::cos_theta_data()[x], LUT::cos_phi[y],
+                             sp * LUT::sin_theta[x]);
+        SDF::DistanceResult a = SDF::distance_of(f.fill, p);
+        SDF::DistanceResult b = SDF::distance_of(f.stroke, p);
+        const float h = fmaxf(K - fabsf(a.dist - b.dist), 0.0f) / K;
+        const float m = h * h * h * K / 6.0f;
+        a.dist -= m;
+        b.dist -= m;
+        float want = std::max(cover(a, true), cover(b, false));
+        if (want <= Scan::MIN_ALPHA)
+          want = 0.0f;
+        const size_t i = static_cast<size_t>(y * W + x);
+        HS_EXPECT_NEAR(actual[i], want, 1e-4f);
+        HS_EXPECT_GE(actual[i], hard[i] - 1e-5f);
+        welded += actual[i] > hard[i] + 0.05f;
+      }
+    HS_EXPECT_GT(welded, 0);
+  }
+}
+
 /**
  * @brief Verifies the stroke anti-aliasing alpha is a monotone ramp.
  * @details The alpha falls from ~1 at the ring centerline to 0 at its outer

@@ -518,8 +518,8 @@ inline void test_smooth_union_blends_inside_band() {
 
 /**
  * @brief Verifies SmoothUnion solidity follows its children.
- * @details Children must share solidity (enforced by static_assert): two strokes
- *   take the soft falloff path, two solids the hard 1-px silhouette path.
+ * @details Two strokes take the soft falloff path, two solids the hard 1-px
+ *   silhouette path, and a solid with a stroke resolves the path per sample.
  */
 inline void test_smooth_union_solidity_follows_children() {
   static_assert(!SDF::SmoothUnion<SDF::Line, SDF::Line>::is_solid,
@@ -527,6 +527,9 @@ inline void test_smooth_union_solidity_follows_children() {
   static_assert(
       SDF::SmoothUnion<SDF::PlanarPolygon, SDF::PlanarPolygon>::is_solid,
       "two solids -> silhouette path");
+  using Mixed = SDF::SmoothUnion<SDF::PlanarPolygon, SDF::Line>;
+  static_assert(Mixed::MIXED_SOLIDITY && !Mixed::is_solid,
+                "solid and stroke -> per-sample path");
 }
 
 /**

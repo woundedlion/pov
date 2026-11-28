@@ -621,11 +621,13 @@ SDF::Intersection<Ring, Line>    // max(d_A, d_B) with interval intersection
 SDF::AngularRepeat<Shape>        // N-fold angular repetition around an axis
 ```
 
-`Union`, `SmoothUnion` and `Intersection` require both children to share
-`is_solid`; a solid+stroke mix routes one winner through the wrong AA branch and
-is rejected at compile time. `Subtract` tracks the minuend's solidity, so a
-solid carved by a stroke (or the reverse) is legal. `SmoothUnion` adds a second
-compile-time rule, `blends_smoothly`: its weld term needs a real signed distance
+`Union`, `SmoothUnion` and `Intersection` may combine a solid with a stroke.
+Such a node reports `SDF::mixed_solidity` and `is_solid == false`; the scan
+rasterizer keeps, per sample, the child it would cover more (`Union`,
+`SmoothUnion`) or less (`Intersection`) and draws it through that child's own AA
+path. `Subtract` tracks the minuend's solidity, so a solid carved by a stroke
+(or the reverse) is legal. `SmoothUnion` adds a compile-time rule,
+`blends_smoothly`: its weld term needs a real signed distance
 outside the surface, so `Ring`, `DistortedRing`, `FlatDistortedRing` and `Face`
 — which clamp to a far sentinel past their reject band — cannot be its children,
 directly or nested inside a combinator.

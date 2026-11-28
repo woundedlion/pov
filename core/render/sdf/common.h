@@ -784,6 +784,46 @@ concept SDFShape = requires {
 };
 
 /**
+ * @brief Whether a shape's winning leaf may be solid at one sample and a stroke
+ *        at another.
+ * @tparam T Shape type.
+ * @details True for a combinator over children of differing solidity, or over
+ * such a child. Its is_solid is false and the rasterizer resolves the AA path
+ * per sample through distance_solidity.
+ */
+template <typename T>
+inline constexpr bool mixed_solidity = [] {
+  if constexpr (requires { T::MIXED_SOLIDITY; })
+    return T::MIXED_SOLIDITY;
+  else
+    return false;
+}();
+
+/**
+ * @brief Evaluates a shape and reports the solidity of the leaf that decided
+ *        the sample.
+ * @tparam ComputeUVs Forwarded to distance().
+ * @tparam S Shape type.
+ * @tparam Cover Callable (const DistanceResult &, bool solid) -> float giving
+ *         the coverage the rasterizer draws for a report of that solidity.
+ * @param shape Shape to evaluate.
+ * @param p Unit query direction.
+ * @param res Output distance result.
+ * @param cover Coverage of a report; a mixed combinator picks its winner by it.
+ * @return Whether @p res takes the solid AA path.
+ */
+template <bool ComputeUVs, typename S, typename Cover>
+inline bool distance_solidity(const S &shape, const math::Vector &p,
+                              DistanceResult &res, const Cover &cover) {
+  if constexpr (mixed_solidity<S>) {
+    return shape.template distance_mixed<ComputeUVs>(p, res, cover);
+  } else {
+    shape.template distance<ComputeUVs>(p, res);
+    return S::is_solid;
+  }
+}
+
+/**
  * @brief The scan rasterizer's leaf contract: SDFShape plus the three methods
  * Scan::rasterize drives — vertical bounds, per-row horizontal intervals and a
  * distance evaluator.
