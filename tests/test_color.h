@@ -222,6 +222,7 @@ inline int run_color_tests() {
   HS_RUN(test_baked_palette_matches_source_endpoints);
   HS_RUN(test_baked_palette_in_range);
   HS_RUN(test_baked_palette_rebake_samples_closed_interval);
+  HS_RUN(test_baked_palette_bakes_wrapping_compositions);
   HS_RUN(test_baked_palette_samplers_match_get);
   HS_RUN(test_baked_palette_clone_from_matches_source);
   HS_RUN(test_dot_key_inverts_dot_keyed_coordinate);

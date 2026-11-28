@@ -348,8 +348,7 @@ inline void test_baked_palette_in_range() {
 
 /**
  * @brief Verifies rebake samples the closed [0, 1] with divisor LUT_SIZE - 1.
- * @details The t = 1 endpoint pins the divisor. BakedPalette rejects Wrap=true
- *          sources at compile time.
+ * @details The t = 1 endpoint pins the divisor.
  */
 inline void test_baked_palette_rebake_samples_closed_interval() {
   struct Ramp {
@@ -375,7 +374,43 @@ inline void test_baked_palette_rebake_samples_closed_interval() {
   static_assert(Wrapped::WRAPS_COORDINATE);
   static_assert(!Unwrapped::WRAPS_COORDINATE);
   static_assert(!palette_wraps_coordinate<PaletteFacade<Unwrapped>>());
+  static_assert(palette_wraps_coordinate<PaletteFacade<Wrapped>>());
   static_assert(!palette_wraps_coordinate<Ramp>());
+}
+
+/** @brief Wrapping compositions bake, directly or through PaletteFacade, to
+ *  their own value at every entry, including the fold at t = 1. */
+inline void test_baked_palette_bakes_wrapping_compositions() {
+  Gradient grad{{0.0f, CPixel(0u, 0u, 0u)}, {1.0f, CPixel(255u, 255u, 255u)}};
+  StaticPalette<Gradient> wrapped;
+  wrapped.bind(&grad);
+  ScaleModifier scale(1.5f);
+  StaticPalette<Gradient, Coords<ScaleModifier>> scaled;
+  scaled.bind(&grad, &scale);
+  PaletteFacade<decltype(wrapped)> facade(&wrapped);
+
+  alignas(std::max_align_t) static uint8_t
+      buf[3 * BakedPalette::required_arena_bytes()];
+  Arena arena(buf, sizeof(buf));
+  BakedPaletteStorage direct;
+  BakedPaletteStorage erased;
+  BakedPaletteStorage stretched;
+  direct.bake(arena, wrapped);
+  erased.bake(arena, static_cast<const Palette &>(facade));
+  stretched.bake(arena, scaled);
+
+  HS_EXPECT_EQ(direct.get(1.0f).color, direct.get(0.0f).color);
+  HS_EXPECT_EQ(direct.get(1.0f).alpha, direct.get(0.0f).alpha);
+  for (int i = 0; i < BakedPalette::LUT_SIZE; ++i) {
+    const float t = static_cast<float>(i) / (BakedPalette::LUT_SIZE - 1);
+    expect_color_within(direct.get(t), wrapped.get(t), 1, 2e-5f);
+    expect_color_within(stretched.get(t), scaled.get(t), 1, 2e-5f);
+  }
+  expect_baked_equal(erased, direct);
+  for (const float t : {-0.4f, 0.0f, 0.3f, 0.999f, 1.0f, 1.25f}) {
+    HS_EXPECT_EQ(facade.get(t).color, wrapped.get(t).color);
+    HS_EXPECT_EQ(facade.get(t).alpha, wrapped.get(t).alpha);
+  }
 }
 
 /**

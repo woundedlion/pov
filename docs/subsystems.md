@@ -1315,8 +1315,8 @@ driver decorrelate by seed. Frame-constant work memoizes against the driver
 value (`HueSpinShade`'s rotation matrix, `ChromaPulseShade`'s pulse factor,
 `DriftModifier`'s walk offset). The OKLab shades still pay a per-sample
 conversion, so they pair well with `BakedPaletteStorage::rebake`, which re-samples a
-256-entry LUT once per frame (the source must be a `Wrap=false` composition;
-`rebake` rejects wrapping sources); the noise and cosine shades are cheap enough for
+256-entry LUT once per frame (a wrapping composition bakes its own value at
+t = 1 into the last entry); the noise and cosine shades are cheap enough for
 live per-pixel paths.
 
 ```cpp

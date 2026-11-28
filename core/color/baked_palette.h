@@ -295,13 +295,12 @@ public:
    * @brief Refills the existing LUT without allocating. Use for animated palettes.
    * @tparam Source Type exposing Color4 get(float) const.
    * @param source Source palette or composition to sample.
-   * @details Entry i samples t = i / (LUT_SIZE - 1); wrapping sources are
-   * rejected. Mirrored sources copy the first half in reverse; looping sources
-   * copy entry 0 to the last entry so the seam is exact.
+   * @details Entry i samples t = i / (LUT_SIZE - 1), so a wrapping source's
+   * last entry holds its own value at t = 1. Mirrored sources copy the first
+   * half in reverse; looping sources copy entry 0 to the last entry so the seam
+   * is exact.
    */
   template <typename Source> HS_FLASH_MEMBER void rebake(const Source &source) {
-    static_assert(!palette_wraps_coordinate<Source>(),
-                  "BakedPalette cannot rebake a wrapping source");
     HS_CHECK(table.colors != nullptr && table.alpha_q16 != nullptr,
              "BakedPaletteStorage::rebake before bake()");
     BakeDomain domain;

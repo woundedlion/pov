@@ -1128,15 +1128,12 @@ private:
 /**
  * @brief Runtime Palette facade over a compile-time StaticPalette composition.
  * @tparam SP StaticPalette composition type exposing Color4 get(float) const.
- * @details SP must not wrap its coordinate: a wrapping source folds t = 1 back
- * to 0 and collapses a bake's last entry onto its first.
  */
 template <typename SP> class PaletteFacade : public Palette {
-  static_assert(!palette_wraps_coordinate<SP>(),
-                "PaletteFacade cannot erase a wrapping palette: bake and "
-                "sample it through Wrap=false");
-
 public:
+  /// Whether the composition wraps its coordinate.
+  static constexpr bool WRAPS_COORDINATE = palette_wraps_coordinate<SP>();
+
   /**
    * @brief Default-constructs an unbound facade (bind() before use).
    */
