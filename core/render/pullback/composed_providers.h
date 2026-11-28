@@ -1123,11 +1123,13 @@ struct ModulationProvider {
                             .template get<Key>()
                             .modulation.mechanic.kind>;
                   })
-      return {
-          SourceParams::CUBE_NOISE ? Color::LayerSampling::BYTE_CUBE
-          : AllowDisplacement      ? Color::LayerSampling::DIRECT_OR_PATH
-                                   : Color::LayerSampling::DIRECT,
-          Owner::initial_params().template get<Key>().modulation.mechanic.kind};
+      if constexpr (!AllowDisplacement || !SourceParams::CUBE_SOURCE)
+        return {SourceParams::CUBE_SOURCE ? Color::LayerSampling::BYTE_CUBE
+                : AllowDisplacement       ? Color::LayerSampling::DIRECT_OR_PATH
+                                          : Color::LayerSampling::DIRECT,
+                Owner::initial_params()
+                    .template get<Key>()
+                    .modulation.mechanic.kind};
     return {};
   }
   /// Whether endpoint noise cubes may share the column color tail.
@@ -1385,10 +1387,11 @@ struct AuthoredColorProvider : ColorProvider<B, Brightness, LabCache, Fused> {
   }
 };
 
-/// Direct spatial source or accumulated displacement, selected by the preset.
-template <typename Binding, ResourceKey Key, Pattern::SourceKind Source>
+/// Spatial source or accumulated displacement, selected by the preset.
+template <typename Binding, ResourceKey Key, Pattern::SourceKind Source,
+          Pattern::Evaluation Evaluation = Pattern::Evaluation::DIRECT>
 using DirectOrDisplacementProvider =
-    ModulationProvider<Binding, Key, Source, Pattern::Evaluation::DIRECT, false,
+    ModulationProvider<Binding, Key, Source, Evaluation, false,
                        ComposedDetail::COLOR_PHASE<typename Binding::Spec>,
                        true>;
 

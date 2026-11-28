@@ -748,6 +748,104 @@ inline void test_untracked_dynamic_modulation_refuses_displacement() {
   effect.draw_frame();
 }
 
+/** @brief Baked spatial modulation that presets switch to displacement. */
+struct BakedPathModulationSpec : Pullback::Spec {
+  static constexpr auto PROJECTION_MOTION = Pullback::ProjectionMotion::STATIC;
+  /** @brief Typed stage sequence evaluated by the probe.
+   * @tparam B Pipeline binding.
+   */
+  template <typename B>
+  using Pipeline = Pullback::Pipeline<
+      B, Pullback::Stage::Rotate<Pullback::OuterCameraProvider<B>>,
+      Pullback::Stage::Displace<Pullback::Surface::PeriodicRipple<
+          Pullback::SurfaceProvider<B, Pullback::PeriodicRippleParams, true>>>,
+      Pullback::Stage::Project<typename Pullback::ProjectionPolicyFor<
+          Pullback::ProjectionKind::STEREOGRAPHIC, B>::Type>,
+      Pullback::Stage::Sample<typename Pullback::SourcePolicyFor<
+          Pullback::GridSourceParams, B>::Type>,
+      Pullback::Stage::Colorize<
+          Pullback::Color::GeneratedPalette<Pullback::ColorProvider<
+              B, Pullback::Color::BrightnessEnvelope::NONE>>>,
+      Pullback::Stage::Modulate<
+          Pullback::Color::Modulate<Pullback::DirectOrDisplacementProvider<
+              B, "modulation", Pattern::SourceKind::NOISE,
+              Pattern::Evaluation::BAKED_CUBE>>>>;
+};
+
+/** @brief Composed effect whose presets select a baked cube or displacement. */
+struct BakedPathModulationProbe
+    : Pullback::ComposedEffect<8, 8, BakedPathModulationProbe,
+                               BakedPathModulationSpec,
+                               Control::HookOwnership::INHERITED> {
+  /** @brief Version of the serialized parameter schema. */
+  static constexpr uint32_t PARAMETER_SCHEMA_VERSION = 1;
+  /** @brief Frames spent on each preset before automatic selection. */
+  static constexpr uint16_t PRESET_DWELL_FRAMES = 600;
+  /** @brief Baked noise preset followed by a displacement preset. */
+  static constexpr auto PRESETS = [] {
+    std::array<PresetEntry<Params>, 2> rows{};
+    rows[0].params.template get<"modulation">().modulation.mechanic.amount =
+        0.5f;
+    auto &path = rows[1].params.template get<"modulation">().modulation;
+    path.source = Pattern::SourceKind::DISPLACEMENT;
+    path.mechanic.amount = 0.5f;
+    return rows;
+  }();
+};
+
+/** @brief A baked spatial-or-path family samples its cube for spatial presets
+ * and path length for displacement presets. */
+inline void test_baked_spatial_or_path_modulation() {
+  using namespace Pullback;
+  using FX = BakedPathModulationProbe;
+  hs_test::reset_globals();
+  FX effect;
+  effect.init();
+  const auto shade = [&](float path) {
+    const auto frame = FX::RenderPipeline::prepare(effect.frame_for_test());
+    constexpr size_t LAYER = FX::RenderPipeline::NODE_COUNT - 1;
+    const auto &palette = std::get<LAYER - 1>(frame.prepared);
+    const Color::ModulationState &layer = std::get<LAYER>(frame.prepared);
+    const Color::ModulationStack<1> stack(palette, {&layer});
+    return std::pair{stack.reads_path_length(),
+                     stack.shade({0.47f, 0.61f, math::Z_AXIS, path})};
+  };
+
+  HS_EXPECT_TRUE(effect.selectPreset(0));
+  const auto frame = effect.frame_for_test();
+  const auto *endpoint =
+      frame.resources.template get<"modulation">().modulation;
+  HS_EXPECT_TRUE(endpoint && endpoint->evaluate == Modulation::sample_cube &&
+                 endpoint->cube.active);
+  if (endpoint) {
+    Modulation::Resources<> reference;
+    const auto &expected = reference.prepare(endpoint->config, endpoint->state);
+    for (const auto &v :
+         {math::Vector(0.3f, 0.8f, -0.6f), math::Vector(-0.9f, 0.1f, 0.4f),
+          math::Vector(0.0f, 0.0f, 1.0f)}) {
+      const auto direction = Pattern::SphereDirection::admit(v);
+      HS_EXPECT_EQ(Modulation::sample(*endpoint, direction),
+                   Modulation::sample(expected, direction));
+    }
+  }
+  const auto [spatial_reads_path, spatial_near] = shade(0.0f);
+  HS_EXPECT_FALSE(spatial_reads_path);
+  HS_EXPECT_EQ(shade(0.9f).second.color, spatial_near.color);
+  effect.draw_frame();
+  effect.advance_display();
+
+  HS_EXPECT_TRUE(effect.selectPreset(1));
+  HS_EXPECT_EQ(effect.frame_for_test()
+                   .params.template get<"modulation">()
+                   .modulation.source,
+               Pattern::SourceKind::DISPLACEMENT);
+  const auto [path_reads_path, path_near] = shade(0.0f);
+  HS_EXPECT_TRUE(path_reads_path);
+  HS_EXPECT_NE(shade(0.9f).second.color, path_near.color);
+  effect.draw_frame();
+  effect.advance_display();
+}
+
 /** @brief Three stationary direct fields competing for the device arena. */
 struct StationaryNoiseBudgetSpec : DynamicModulationControlsSpec {
   /// Stationary direct-noise test layer at the given resource key.

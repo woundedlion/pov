@@ -413,8 +413,7 @@ struct Params {
   static constexpr bool DYNAMIC =
       DynamicV; ///< Whether presets may change topology.
   static_assert(!AllowDisplacement ||
-                (!DynamicV && EvaluationV == Pattern::Evaluation::DIRECT &&
-                 SourceV != Pattern::SourceKind::DISPLACEMENT));
+                (!DynamicV && SourceV != Pattern::SourceKind::DISPLACEMENT));
   /// Whether the source can be selected with this family's storage.
   /// @param source Requested source kind.
   /// @return Whether the family can represent that source.
@@ -451,6 +450,10 @@ struct Params {
   static constexpr bool DIRECT_NOISE =
       !DynamicV && SourceV == Pattern::SourceKind::NOISE &&
       EvaluationV == Pattern::Evaluation::DIRECT;
+  /// Whether the fixed spatial source is a baked cube.
+  static constexpr bool CUBE_SOURCE =
+      !DynamicV && SourceV != Pattern::SourceKind::DISPLACEMENT &&
+      EvaluationV == Pattern::Evaluation::BAKED_CUBE;
   /// Whether the fixed source is a baked noise cube.
   static constexpr bool CUBE_NOISE =
       !DynamicV && SourceV == Pattern::SourceKind::NOISE &&
