@@ -37,6 +37,7 @@
 #include "tests/plot_scan/point_route.h"
 #include "tests/plot_scan/column_chunk.h"
 #include "tests/plot_scan/column_pipeline.h"
+#include "tests/plot_scan/column_forward.h"
 
 namespace hs_test {
 namespace plot_scan_tests {
@@ -91,6 +92,9 @@ inline int run_plot_scan_tests() {
   HS_RUN(test_column_walks_splat_without_anti_aliasing_stage);
   HS_RUN(test_ring_column_walk_through_rigid_world_stages);
   HS_RUN(test_mesh_column_walk_draws_every_copy);
+  HS_RUN(test_column_walks_map_non_rigid_stages_forward);
+  HS_RUN(test_forward_lattice_is_gap_free);
+  HS_RUN(test_column_walks_record_into_world_trails);
   HS_RUN(test_trail_gate_uses_motion_region);
   HS_RUN(test_four_regular_and_medial_edge_extraction);
   HS_RUN(test_sampling_surface_arm_seam_geometry);

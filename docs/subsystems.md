@@ -294,6 +294,15 @@ Deforming rings opt into `Plot::RasterConfig::column_edge_lengths`: the same
 walker derives their edge lengths from each column's vertices and uses signed
 first-arm meridians for both arms.
 
+Both walks take world stages that move geometry as rotations, and history
+stages that pass points unmoved, as column-time poses. Other world stages,
+such as `Filter::World::Mobius`, `Filter::World::Hole` and
+`Filter::World::OrientSlice`, and ring walks into world history, go through
+`Plot::ForwardEdges`: it evaluates vertices exactly at each time, spaces
+samples evenly in screen steps along the mapped arc, and plots each sample
+through `Pipeline::world_sample_at` in each column whose time puts its taps
+there.
+
 #### Turning planar contours
 
 `Plot::PlanarChords` strokes closed polylines that are straight in an
@@ -836,7 +845,7 @@ parity.
 
 ## The Curve Rasterizer (`plot.h`)
 
-`plot.h` is an umbrella over `core/render/plot/` (`core/render/plot/cull.h` and its helpers in `core/render/plot/cull/`, `core/render/plot/raster.h` with its configuration and step helpers in `core/render/plot/raster_config.h` and its sample and planar-arc helpers in `core/render/plot/raster_walk.h` and the column-time edge walk umbrella `core/render/plot/column_walk.h` (geometry callbacks in `core/render/plot/column_geometry.h`, bounds in `core/render/plot/column_bounds.h`, paths in `core/render/plot/edge_worldsheet.h`, taps in `core/render/plot/column_taps.h`, pipeline views and composed world poses in `core/render/plot/column_pipeline.h`, the walker in `core/render/plot/column_edge_walk.h`, and batch rasterization in `core/render/plot/column_edge_batch.h`), `core/render/plot/polar_walk.h`, `core/render/plot/shapes.h`, `core/render/plot/mesh.h`, `core/render/plot/particles.h`, `core/render/plot/chords.h` with clip-band splitting in `core/render/plot/band_split.h`, `core/render/plot/point_route.h`, and `core/render/plot/column_chain.h`). For drawing lines, curves, and paths, the `Plot` namespace provides a geodesic/planar rasterizer with adaptive step size. Each sub-step is sized from the curve's full 2-D screen-space speed (`sqrt(vx² + vy²)`, combining longitudinal and latitudinal motion), so samples land roughly one pixel apart everywhere on the curve regardless of latitude. The step is clamped to keep the equator near one sample per column and floored near the poles — where screen speed diverges — so pole oversampling stays bounded.
+`plot.h` is an umbrella over `core/render/plot/` (`core/render/plot/cull.h` and its helpers in `core/render/plot/cull/`, `core/render/plot/raster.h` with its configuration and step helpers in `core/render/plot/raster_config.h` and its sample and planar-arc helpers in `core/render/plot/raster_walk.h` and the column-time edge walk umbrella `core/render/plot/column_walk.h` (geometry callbacks in `core/render/plot/column_geometry.h`, bounds in `core/render/plot/column_bounds.h`, paths in `core/render/plot/edge_worldsheet.h`, taps in `core/render/plot/column_taps.h`, pipeline views and composed world poses in `core/render/plot/column_pipeline.h`, edges through world stages mapped point by point in `core/render/plot/column_forward.h`, the walker in `core/render/plot/column_edge_walk.h`, and batch rasterization in `core/render/plot/column_edge_batch.h`), `core/render/plot/polar_walk.h`, `core/render/plot/shapes.h`, `core/render/plot/mesh.h`, `core/render/plot/particles.h`, `core/render/plot/chords.h` with clip-band splitting in `core/render/plot/band_split.h`, `core/render/plot/point_route.h`, and `core/render/plot/column_chain.h`). For drawing lines, curves, and paths, the `Plot` namespace provides a geodesic/planar rasterizer with adaptive step size. Each sub-step is sized from the curve's full 2-D screen-space speed (`sqrt(vx² + vy²)`, combining longitudinal and latitudinal motion), so samples land roughly one pixel apart everywhere on the curve regardless of latitude. The step is clamped to keep the equator near one sample per column and floored near the poles — where screen speed diverges — so pole oversampling stays bounded.
 
 ```cpp
 Plot::Line::draw<W, H>(pipeline, canvas, start, end, fragment_shader);

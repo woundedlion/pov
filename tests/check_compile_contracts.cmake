@@ -61,6 +61,7 @@ if(GROUP STREQUAL "companions")
     -DHS_EDGE_FADE_AUTHORED -DHS_HOOK_PRESET_ROW)
   check_edge_fade(PASS -DHS_EDGE_FADE_AUTHORED -DHS_EDGE_FADE_NO_DISTANCE
     -DHS_EDGE_FADE_DISABLED)
+  hs_check_compile_fixture(${RING} ring_columns PASS -DHS_RING_COLUMN_WORLD)
   message(STATUS "compile contract companions passed")
 elseif(GROUP STREQUAL "edge-fade")
   check_edge_fade("edge-fade coverage requires projection edge distance"
@@ -105,11 +106,6 @@ elseif(GROUP STREQUAL "metadata")
   check_metadata("${modulation_refusal}" -DHS_METADATA_MODULATION_SOURCE_CHANGE)
   check_metadata("${modulation_refusal}" -DHS_METADATA_MODULATION_MECHANIC_CHANGE)
   message(STATUS "composed metadata contracts passed")
-elseif(GROUP STREQUAL "ring-columns")
-  hs_check_compile_fixture(${RING} ring_columns
-    "column walks evaluate world stages as rotations"
-    -DHS_RING_COLUMN_WORLD)
-  message(STATUS "ring column pipeline contracts passed")
 else()
   message(FATAL_ERROR "unknown compile contract GROUP '${GROUP}'")
 endif()

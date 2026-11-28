@@ -730,6 +730,18 @@ template <int W, int H> struct Pipeline<W, H> {
    * @return Unchanged world point. */
   math::Vector world_at(Canvas &, const math::Vector &v, float) { return v; }
 
+  /** @brief Hands a world point and its registers to a continuation.
+   * @tparam Cont Callable `(const math::Vector &, const ::Pixel &, float age,
+   *         float alpha)`.
+   * @param v World point.
+   * @param c,age,alpha Shading registers.
+   * @param cont Continuation. */
+  template <typename Cont>
+  void world_sample_at(Canvas &, const math::Vector &v, const ::Pixel &c,
+                       float age, float alpha, float, bool, Cont &&cont) {
+    cont(v, c, age, alpha);
+  }
+
   /** @brief Projects a world point without plotting.
    * @param v World point.
    * @return Column and row. */
@@ -1332,6 +1344,49 @@ public:
       static_assert(Head::world_transform_is_identity || Head::has_history,
                     "timed world transforms must supply at_time");
       return next.world_at(cv, v, t);
+    }
+  }
+
+  /** @brief Runs a timed source sample through the world stages and hands
+   *         each point they emit, with its registers, to a continuation in
+   *         place of the screen stages.
+   * @tparam Cont Callable `(const math::Vector &, const ::Pixel &, float age,
+   *         float alpha)`.
+   * @param cv Frame context.
+   * @param v Source point.
+   * @param c,age,alpha Shading registers.
+   * @param t Frame fraction.
+   * @param record Whether history stages record the sample.
+   * @param cont Receives each transformed point and its registers.
+   * @details Replication stages emit their selected copy; history stages
+   * pass the point unmoved. */
+  template <typename Cont>
+  HS_HOT_INLINE void world_sample_at(Canvas &cv, const math::Vector &v,
+                                     const ::Pixel &c, float age, float alpha,
+                                     float t, bool record, Cont &&cont) {
+    if constexpr (Head::is_2d) {
+      cont(v, c, age, alpha);
+    } else {
+      auto pass = [&](const math::Vector &nv, const ::Pixel &nc, float nage,
+                      float nalpha) HS_HOT_INLINE {
+        next.world_sample_at(cv, nv, nc, nage, nalpha, t, record, cont);
+      };
+      if constexpr (Head::has_history) {
+        static_assert(Head::world_transform_is_identity,
+                      "world history stages pass points unmoved");
+        if constexpr (requires { Head::record_world_sample(v, age); })
+          if (record)
+            Head::record_world_sample(v, age);
+        pass(v, c, age, alpha);
+      } else if constexpr (requires {
+                             Head::plot_at(cv, v, c, age, alpha, t, pass);
+                           }) {
+        Head::plot_at(cv, v, c, age, alpha, t, pass);
+      } else {
+        static_assert(Head::world_transform_is_identity,
+                      "timed world transforms must supply at_time");
+        Head::plot(v, c, age, alpha, pass);
+      }
     }
   }
 

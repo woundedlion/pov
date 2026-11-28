@@ -231,5 +231,3 @@ _hs_compile_contract_test(unit_composed_edge_fade_controls edge-fade)
 _hs_compile_contract_test(unit_choreography_hooks hooks)
 
 _hs_compile_contract_test(unit_composed_metadata metadata)
-
-_hs_compile_contract_test(unit_ring_column_pipeline ring-columns)

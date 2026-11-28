@@ -183,6 +183,23 @@ public:
     return pipeline.world_at(cv, v, t);
   }
 
+  /** @brief Runs a timed source sample through the wrapped world stages.
+   * @tparam Cont Callable `(const math::Vector &, const Pixel &, float age,
+   *         float alpha)`.
+   * @param cv Frame context.
+   * @param v Source point.
+   * @param c,age,alpha Shading registers.
+   * @param t Frame fraction.
+   * @param record Whether history stages record the sample.
+   * @param cont Receives each transformed point and its registers. */
+  template <typename Cont>
+  void world_sample_at(Canvas &cv, const math::Vector &v, const Pixel &c,
+                       float age, float alpha, float t, bool record,
+                       Cont &&cont) {
+    pipeline.world_sample_at(cv, v, c, age, alpha, t, record,
+                             std::forward<Cont>(cont));
+  }
+
   /** @brief Projects through the wrapped world stages.
    * @param cv Frame context.
    * @param v Source point.
@@ -234,27 +251,51 @@ public:
   }
 };
 
+/** @brief Whether every world stage of a pipeline moves geometry as a
+ *         rotation: rigid stages, and history stages that pass points unmoved.
+ * @tparam PipelineT Pipeline or screen sink. */
+template <typename PipelineT>
+inline constexpr bool POSE_WORLD_STAGES = PipelineT::rigid_world_stages;
+
+/** @brief POSE_WORLD_STAGES of a pipeline's stage list.
+ * @tparam W,H Canvas dimensions.
+ * @tparam Head,Tail Stages. */
+template <int W, int H, typename Head, typename... Tail>
+inline constexpr bool POSE_WORLD_STAGES<Pipeline<W, H, Head, Tail...>> =
+    Head::is_2d ||
+    ((Head::rigid_world_transform ||
+      (Head::has_history && Head::world_transform_is_identity)) &&
+     POSE_WORLD_STAGES<Pipeline<W, H, Tail...>>);
+
+/** @brief POSE_WORLD_STAGES of a column-walk view's wrapped pipeline.
+ * @tparam W,H Canvas dimensions.
+ * @tparam PipelineT Wrapped pipeline. */
+template <int W, int H, typename PipelineT>
+inline constexpr bool POSE_WORLD_STAGES<ColumnSplatSink<W, H, PipelineT>> =
+    POSE_WORLD_STAGES<PipelineT>;
+
 /** @brief The column-walk poses of a pipeline's selected copy.
  * @tparam W Canvas width.
- * @tparam PipelineT Pipeline whose world stages are rigid.
+ * @tparam PipelineT Pipeline satisfying POSE_WORLD_STAGES.
  * @param pipeline Pipeline with its copy selected.
  * @param canvas Frame context.
  * @param prior Poses applied ahead of the pipeline, or null.
  * @param arena Storage for a composed table, reclaimed by the caller.
- * @return @p prior without world stages; the pipeline's own table when one
- *         stage keeps it and @p prior is null; otherwise the world stages
- *         composed after @p prior at each column time.
+ * @return @p prior when no world stage moves points; the pipeline's own table
+ *         when one stage keeps it and @p prior is null; otherwise the world
+ *         stages composed after @p prior at each column time.
  * @details A composed entry holds the images of the axes under the world
  * stages at its time, so it is exact for rotations. */
 template <int W, typename PipelineT>
 HS_FLASH_INLINE const Spacetime::PoseTable *
 column_world_poses(PipelineT &pipeline, Canvas &canvas,
                    const Spacetime::PoseTable *prior, Arena &arena) {
-  if constexpr (!PipelineT::has_world_stage) {
+  if constexpr (!PipelineT::has_world_stage ||
+                PipelineT::world_transform_is_identity) {
     return prior;
   } else {
-    static_assert(PipelineT::rigid_world_stages,
-                  "column walks evaluate world stages as rotations");
+    static_assert(POSE_WORLD_STAGES<PipelineT>,
+                  "column poses evaluate world stages as rotations");
     if constexpr (PipelineT::table_world_stages)
       if (!prior)
         return pipeline.pose_table(canvas);

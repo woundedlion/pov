@@ -932,11 +932,49 @@ struct Mesh {
     }
   };
 
+  /** @brief Draws a wireframe with its world stages mapped point by point at
+   *         column time.
+   * @tparam W,H Canvas dimensions.
+   * @tparam MeshT Mesh storage type.
+   * @tparam PipelineT Rendering pipeline type.
+   * @tparam ShaderT Fragment shader type.
+   * @param pipeline Timed world pipeline.
+   * @param canvas Destination canvas.
+   * @param mesh Mesh endpoint positions.
+   * @param edges Precomputed unique edges.
+   * @param shader Fragment shader.
+   * @param geometry Optional vertex evaluator, read exactly at each time. */
+  template <int W, int H, typename MeshT, typename PipelineT, typename ShaderT>
+  HS_FLASH_MEMBER static void
+  draw_forward_columns(PipelineT &pipeline, Canvas &canvas, const MeshT &mesh,
+                       const ArenaVector<Edge> &edges, ShaderT shader,
+                       const GeometryCallback &geometry) {
+    if constexpr (!PipelineT::column_taps_ready) {
+      ColumnSplatSink<W, H, PipelineT> sink(pipeline);
+      draw_forward_columns<W, H>(sink, canvas, mesh, edges, shader, geometry);
+    } else {
+      auto vertex = [&](size_t i, float t) {
+        return geometry.evaluate ? geometry.evaluate(i, t) : mesh.vertices[i];
+      };
+      auto endpoints = [&](size_t edge, float t, math::Vector &a,
+                           math::Vector &b) {
+        a = vertex(edges[edge].u, t);
+        b = vertex(edges[edge].v, t);
+      };
+      draw_forward_edges<W, H>(
+          pipeline, canvas, edges.size(), endpoints,
+          [&](const math::Vector &position, Fragment &fragment, float t) {
+            Spacetime::shade_at_time(shader, t, position, fragment);
+          },
+          nullptr, geometry.source_positions, geometry.chained);
+    }
+  }
+
   /** @brief Draws each spatial copy of a wireframe through the column walk
    *         unless its swept bound misses the clip.
    * @tparam W,H Canvas dimensions.
    * @tparam MeshT Mesh storage type.
-   * @tparam PipelineT Pipeline whose world stages are rigid.
+   * @tparam PipelineT Rendering pipeline type.
    * @tparam ShaderT Fragment shader type.
    * @param pipeline Timed world pipeline.
    * @param canvas Destination canvas.
@@ -944,7 +982,10 @@ struct Mesh {
    * @param edges Precomputed unique edges.
    * @param shader Fragment shader.
    * @param geometry Vertex evaluator and path bound.
-   * @param callback_bound Maximum callback displacement in radians. */
+   * @param callback_bound Maximum callback displacement in radians.
+   * @details World stages that are not rotations, and history recorded under
+   * moving world stages for shaders reading world positions, map each sample
+   * forward at its column times. */
   template <int W, int H, typename MeshT, typename PipelineT, typename ShaderT>
   HS_HOT_FLASH_MEMBER static void
   draw_columns(PipelineT &pipeline, Canvas &canvas, const MeshT &mesh,
@@ -954,7 +995,18 @@ struct Mesh {
       if (column_mesh_visible<W, H>(pipeline, canvas, mesh, callback_bound))
         draw_column_edges<W, H>(pipeline, canvas, mesh, edges, shader, geometry,
                                 callback_bound);
+    } else if constexpr (!POSE_WORLD_STAGES<PipelineT>) {
+      draw_forward_columns<W, H>(pipeline, canvas, mesh, edges, shader,
+                                 geometry);
     } else {
+      if constexpr (PipelineT::any_3d_history &&
+                    !PipelineT::world_transform_is_identity) {
+        if (!geometry.source_positions) {
+          draw_forward_columns<W, H>(pipeline, canvas, mesh, edges, shader,
+                                     geometry);
+          return;
+        }
+      }
       const int copies = pipeline.copy_count();
       for (int copy = 0; copy < copies; ++copy) {
         pipeline.select_copy(copy);

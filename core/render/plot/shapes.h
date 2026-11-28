@@ -466,7 +466,7 @@ HS_HOT_INLINE math::Vector ring_vertex(const math::Basis &basis, float polar,
 /** @brief Draws a closed polyline with constant-rate great-circle vertex paths.
  * @tparam W,H Canvas dimensions.
  * @tparam PipelineT,ShaderT Pipeline and fragment shader types.
- * @param pipeline Pipeline whose world stages are rigid.
+ * @param pipeline Rendering pipeline.
  * @param canvas Destination canvas.
  * @param geometry Vertex evaluator at the two frame endpoints. Only evaluate, path
  *        and vertex_path are read; shaders receive world positions.
@@ -477,14 +477,39 @@ HS_HOT_INLINE math::Vector ring_vertex(const math::Basis &basis, float polar,
  * @param stride Material-grid stride, dividing W/2.
  * @details Vertex indices run from zero through W-1. Each vertex follows the
  * great-circle arc between its captures at constant rate; captures use arena
- * storage. Each spatial copy of the world stages is walked separately. */
+ * storage. Each spatial copy of the world stages is walked separately. World
+ * stages that are not rotations, or that record history, evaluate vertices
+ * exactly and map each sample forward at its column times. */
 template <int W, int H, typename PipelineT, typename ShaderT>
 HS_HOT_FLASH_MEMBER void
 draw_ring_columns(PipelineT &pipeline, Canvas &canvas,
                   const GeometryCallback &geometry, ShaderT shader,
                   const Spacetime::PoseTable *poses = nullptr,
                   float spin = 0.0f, int stride = 1) {
-  if constexpr (PipelineT::has_world_stage || !PipelineT::column_taps_ready) {
+  if constexpr (PipelineT::has_world_stage &&
+                (!POSE_WORLD_STAGES<PipelineT> || PipelineT::any_3d_history)) {
+    if constexpr (!PipelineT::column_taps_ready) {
+      ColumnSplatSink<W, H, PipelineT> sink(pipeline);
+      draw_ring_columns<W, H>(sink, canvas, geometry, shader, poses, spin,
+                              stride);
+    } else {
+      const size_t count = W / stride;
+      auto endpoints = [&](size_t edge, float t, math::Vector &a,
+                           math::Vector &b) {
+        a = geometry.evaluate(edge * stride, t);
+        b = geometry.evaluate(((edge + 1) % count) * stride, t);
+      };
+      draw_forward_edges<W, H>(
+          pipeline, canvas, count, endpoints,
+          [&](const math::Vector &p, Fragment &f, float t) {
+            f.v2 = (f.v2 + f.v0) * stride;
+            f.v0 = f.v2 / W;
+            Spacetime::shade_at_time(shader, t, p, f);
+          },
+          poses, false, true);
+    }
+  } else if constexpr (PipelineT::has_world_stage ||
+                       !PipelineT::column_taps_ready) {
     auto &screen = screen_stages(pipeline);
     using ScreenT = std::remove_reference_t<decltype(screen)>;
     const int copies = pipeline.copy_count();
@@ -644,7 +669,7 @@ struct Ring {
    * @details The column-time route sets only v0 and v2.
    * @tparam W,H Canvas dimensions.
    * @tparam PipelineT,ShaderT Pipeline and shader types.
-   * @param pipeline Pipeline whose world stages are rigid.
+   * @param pipeline Rendering pipeline.
    * @param canvas Destination canvas.
    * @param basis Frame-end ring basis.
    * @param radius Frame-end radius.
@@ -1003,7 +1028,7 @@ struct DistortedRing {
    * @details The column-time route sets only v0 and v2.
    * @tparam W,H Canvas dimensions.
    * @tparam PipelineT,ShaderT Pipeline and shader types.
-   * @param pipeline Pipeline whose world stages are rigid.
+   * @param pipeline Rendering pipeline.
    * @param canvas Destination canvas.
    * @param basis Frame-end world basis for the still draw.
    * @param radius Ring radius.

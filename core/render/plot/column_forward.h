@@ -1,0 +1,338 @@
+/*
+ * Required Notice: Copyright 2025 Gabriel Levy. All rights reserved.
+ * Licensed under the PolyForm Noncommercial License 1.0.0
+ */
+#pragma once
+
+#include <algorithm>
+#include <cmath>
+#include <cstddef>
+
+#include "core/math/periodic.h"
+#include "core/render/canvas.h"
+#include "core/render/filter/splat.h"
+#include "core/render/plot/column_geometry.h"
+#include "core/render/plot/cull/region.h"
+#include "core/render/plot/edge_worldsheet.h"
+#include "core/render/plot/raster_config.h"
+#include "core/render/shading.h"
+#include "core/render/spacetime/pose_table.h"
+
+/** @file column_forward.h
+ * @brief Column-time edges through world stages evaluated point by point. */
+
+namespace Plot {
+
+/** @brief A source point after the world stages. */
+struct ForwardPoint {
+  math::Vector world;      ///< Point after the world stages.
+  math::PixelCoords pixel; ///< Its projection.
+};
+
+/**
+ * @brief Draws edges through world stages of any kind by mapping each lattice
+ *        sample forward at the time of each column it lands in.
+ * @tparam W,H Canvas dimensions.
+ * @tparam PipelineT Pipeline whose first screen stage anti-aliases.
+ * @tparam Endpoints Callable `(size_t edge, float t, math::Vector &a,
+ *         math::Vector &b)` writing an edge's nonzero source endpoints at
+ *         frame fraction t.
+ * @details At each time an edge is the great-circle arc between its
+ * endpoints, carried through the poses ahead of the pipeline and then through
+ * the world stages, which need not keep it a great circle. Its samples sit at
+ * fixed arc fractions, spaced evenly in screen steps along the mapped arc at
+ * the frame's start, middle and end. A column shows the anti-alias taps it
+ * holds of each sample evaluated at that column's time, so it shows the
+ * forward-mapped frozen geometry of that time. The object borrows its
+ * arguments.
+ */
+template <int W, int H, typename PipelineT, typename Endpoints>
+class ForwardEdges {
+public:
+  /// Largest mapped distance between lattice-measuring knots, screen steps.
+  static constexpr float KNOT_STEPS = 2.0f;
+  /// Smallest knot interval, as an arc fraction.
+  static constexpr float MIN_KNOT = 1.0f / 4096.0f;
+  /// Largest knot interval, as an arc fraction.
+  static constexpr float MAX_KNOT = 0.125f;
+
+  /** @brief Binds a draw's pipeline and geometry.
+   * @param pipeline Pipeline with its spatial copy selected.
+   * @param canvas Destination canvas.
+   * @param endpoints Source endpoint evaluator.
+   * @param poses Poses applied ahead of the pipeline, or null. */
+  ForwardEdges(PipelineT &pipeline, Canvas &canvas, const Endpoints &endpoints,
+               const Spacetime::PoseTable *poses)
+      : pipeline(pipeline), canvas(canvas), endpoints(endpoints), poses(poses) {
+  }
+
+  /** @brief A point of an edge before the world stages.
+   * @param edge Edge index.
+   * @param s Arc fraction in [0, 1].
+   * @param t Frame fraction.
+   * @return The unit point at @p s on the arc at @p t, after the poses. */
+  math::Vector source(size_t edge, float s, float t) const {
+    math::Vector a, b;
+    endpoints(edge, t, a, b);
+    const math::Vector start = EdgeWorldsheet::normalize(a);
+    const math::Vector end = EdgeWorldsheet::normalize(b);
+    const math::Vector point =
+        s <= 0.0f ? start
+        : s >= 1.0f
+            ? end
+            : EdgeWorldsheet::lattice_point(EdgeWorldsheet::arc(start, end), s);
+    return poses ? EdgeWorldsheet::normalize(poses->rotate(point, t)) : point;
+  }
+
+  /** @brief A point of an edge after the world stages.
+   * @param edge Edge index.
+   * @param s Arc fraction in [0, 1].
+   * @param t Frame fraction.
+   * @return Its world position and projection at @p t. */
+  ForwardPoint map(size_t edge, float s, float t) {
+    const math::Vector world = pipeline.world_at(canvas, source(edge, s, t), t);
+    return {world, math::vector_to_pixel<W, H>(world)};
+  }
+
+  /** @brief Screen steps between two mapped points.
+   * @param a,b Nearby mapped points.
+   * @return Their pixel distance over SCREEN_STEP_PX, kept between their
+   *         angle over the equatorial column pitch and over its pole floor. */
+  static float steps(const ForwardPoint &a, const ForwardPoint &b) {
+    const float dx =
+        math::centered_remainder(b.pixel.x - a.pixel.x, static_cast<float>(W));
+    const float dy = b.pixel.y - a.pixel.y;
+    const float angle = (b.world - a.world).magnitude();
+    constexpr float BASE = math::RADIANS_PER_COLUMN<W>;
+    return hs::clamp(sqrtf(dx * dx + dy * dy) / SCREEN_STEP_PX, angle / BASE,
+                     angle / (BASE * MIN_POLE_SCALE));
+  }
+
+  /** @brief Visits an edge's lattice fractions in order.
+   * @tparam Visit Callable `(float s)`.
+   * @param edge Edge index.
+   * @param chained Leaves the end vertex to the next edge.
+   * @param visit Receives each sample's arc fraction.
+   * @details The mapped arc is measured by knots no more than KNOT_STEPS
+   * apart at each measured time, taking each knot interval at its longest.
+   * Its length L sets ceil(L) intervals, at most twice
+   * rasterize_step_budget(), and fractions follow linearly within a knot
+   * interval. */
+  template <typename Visit>
+  void lattice(size_t edge, bool chained, Visit &&visit) {
+    float total = 0.0f;
+    march(edge, [&](float, float, float length) { total += length; });
+    if (!(total > 0.0f)) {
+      visit(0.0f);
+      if (!chained)
+        visit(1.0f);
+      return;
+    }
+    int count = std::max(1, static_cast<int>(ceilf(total)));
+    constexpr int BUDGET = 2 * static_cast<int>(rasterize_step_budget<W>());
+    if (count > BUDGET) {
+      HS_SCAN_METRIC(hs::g_scan_metrics.plot_backstop_hits++);
+      count = BUDGET;
+    }
+    const int last = chained ? count - 1 : count;
+    const float spacing = total / static_cast<float>(count);
+    int k = 0;
+    float done = 0.0f;
+    march(edge, [&](float from, float to, float length) {
+      for (; k <= last && static_cast<float>(k) * spacing <= done + length;
+           ++k) {
+        const float u = length > 0.0f
+                            ? (static_cast<float>(k) * spacing - done) / length
+                            : 0.0f;
+        visit(k == count ? 1.0f
+                         : from + (to - from) * hs::clamp(u, 0.0f, 1.0f));
+      }
+      done += length;
+    });
+    for (; k <= last; ++k)
+      visit(1.0f);
+  }
+
+  /** @brief Draws edges at their samples' column times.
+   * @tparam Shader Callable `(const math::Vector &position, Fragment &f,
+   *         float t)` writing the sample's color.
+   * @param count Edge count.
+   * @param shader Sample shader.
+   * @param source_positions Shades source rather than world positions.
+   * @param chained Each edge leaves its end vertex to the next edge.
+   * @param age Incoming age of every sample.
+   * @details Registers follow the column walk: v0 is the arc fraction, v1
+   * the fraction times the frame-end source arc length and v2 the edge index.
+   * History stages record each sample in the column holding its left taps. */
+  template <typename Shader>
+  void draw(size_t count, Shader &&shader, bool source_positions, bool chained,
+            float age) {
+    for (size_t edge = 0; edge < count; ++edge) {
+      math::Vector a, b;
+      endpoints(edge, 1.0f, a, b);
+      const float length = EdgeWorldsheet::arc(EdgeWorldsheet::normalize(a),
+                                               EdgeWorldsheet::normalize(b))
+                               .total_dist;
+      lattice(edge, chained, [&](float s) {
+        plot_sample(edge, s, length, shader, source_positions, age);
+      });
+    }
+  }
+
+private:
+  /** @brief Visits knot intervals of an edge's mapped arc.
+   * @tparam Knot Callable `(float from, float to, float length)` taking arc
+   *         fractions and the interval's longest mapped length, screen steps.
+   * @param edge Edge index.
+   * @param knot Receives each interval in order. */
+  template <typename Knot> void march(size_t edge, Knot &&knot) {
+    const int first = Spacetime::flat_surface() ? 2 : 0;
+    ForwardPoint from[3], to[3];
+    for (int i = first; i < 3; ++i)
+      from[i] = map(edge, 0.0f, 0.5f * static_cast<float>(i));
+    float s = 0.0f, step = MAX_KNOT;
+    while (s < 1.0f) {
+      const float next = fminf(1.0f, s + step);
+      float length = 0.0f;
+      for (int i = first; i < 3; ++i) {
+        to[i] = map(edge, next, 0.5f * static_cast<float>(i));
+        length = fmaxf(length, steps(from[i], to[i]));
+      }
+      if (length > KNOT_STEPS && step > MIN_KNOT) {
+        step *= 0.5f;
+        continue;
+      }
+      knot(s, next, length);
+      for (int i = first; i < 3; ++i)
+        from[i] = to[i];
+      s = next;
+      if (length < 0.5f * KNOT_STEPS)
+        step = fminf(2.0f * step, MAX_KNOT);
+    }
+  }
+
+  /** @brief Plots one sample in each column whose time puts taps there.
+   * @tparam Shader Sample shader type.
+   * @param edge Edge index.
+   * @param s Arc fraction.
+   * @param length Frame-end source arc length, radians.
+   * @param shader Sample shader.
+   * @param source_positions Shades source rather than world positions.
+   * @param age Incoming age.
+   * @details The candidate columns span the sample's projected path through
+   * the frame's start, middle and end, padded by a pixel and by the middle's
+   * departure from their chord. */
+  template <typename Shader>
+  void plot_sample(size_t edge, float s, float length, Shader &shader,
+                   bool source_positions, float age) {
+    if (Spacetime::flat_surface()) {
+      const math::Vector q = source(edge, s, 1.0f);
+      emit(edge, s, length, shader, source_positions, age, q,
+           pipeline.world_at(canvas, q, 1.0f), 1.0f, -1, true);
+      return;
+    }
+    const ForwardPoint start = map(edge, s, 0.0f);
+    const ForwardPoint middle = map(edge, s, 0.5f);
+    const ForwardPoint end = map(edge, s, 1.0f);
+    constexpr float WIDTH = static_cast<float>(W);
+    const float x2 = end.pixel.x;
+    const float x0 = x2 + math::centered_remainder(start.pixel.x - x2, WIDTH);
+    const float x1 = x2 + math::centered_remainder(middle.pixel.x - x2, WIDTH);
+    const float bend = fabsf(x1 - 0.5f * (x0 + x2));
+    const int low =
+        static_cast<int>(floorf(fminf(fminf(x0, x1), x2) - bend)) - 1;
+    const int high =
+        static_cast<int>(floorf(fmaxf(fmaxf(x0, x1), x2) + bend)) + 1;
+    int first = ((low % W) + W) % W;
+    int count = high - low + 1;
+    if (count >= W) {
+      first = 0;
+      count = W;
+    }
+    for_each_render_column<W>(
+        canvas, first, count, [&](int, int column, float t) {
+          const math::Vector q = source(edge, s, t);
+          const math::Vector world = pipeline.world_at(canvas, q, t);
+          const math::PixelCoords p = math::vector_to_pixel<W, H>(world);
+          const Filter::Screen::SplatTaps taps =
+              Filter::Screen::splat_taps<W, H>(p.x, p.y);
+          if (column != taps.x0 && column != taps.x1)
+            return;
+          emit(edge, s, length, shader, source_positions, age, q, world, t,
+               column, column == taps.x0);
+        });
+  }
+
+  /** @brief Shades a sample and plots its world-stage output.
+   * @tparam Shader Sample shader type.
+   * @param edge,s,length Edge, arc fraction and frame-end source length.
+   * @param shader Sample shader.
+   * @param source_positions Shades @p q rather than @p world.
+   * @param age Incoming age.
+   * @param q Source point.
+   * @param world Its world position.
+   * @param t Frame fraction.
+   * @param column Column whose taps are plotted, or -1 for every tap.
+   * @param record Whether history stages record the sample. */
+  template <typename Shader>
+  void emit(size_t edge, float s, float length, Shader &shader,
+            bool source_positions, float age, const math::Vector &q,
+            const math::Vector &world, float t, int column, bool record) {
+    Fragment f;
+    f.v0 = length > 0.0f ? s : 0.0f;
+    f.v1 = f.v0 * length;
+    f.v2 = static_cast<float>(edge);
+    f.age = age;
+    f.pos = source_positions ? q : world;
+    shader(f.pos, f, t);
+    pipeline.world_sample_at(
+        canvas, q, f.color.color, f.age, f.color.alpha, t, record,
+        [&](const math::Vector &v, const Pixel &c, float sample_age,
+            float alpha) {
+          const math::PixelCoords p = math::vector_to_pixel<W, H>(v);
+          if (column < 0)
+            pipeline.plot_projected_at(canvas, p, c, sample_age, alpha, t);
+          else
+            pipeline.plot_column_at(canvas, p, column, c, sample_age, alpha, t);
+        });
+  }
+
+  PipelineT &pipeline;               ///< Destination pipeline.
+  Canvas &canvas;                    ///< Destination canvas.
+  const Endpoints &endpoints;        ///< Source endpoint evaluator.
+  const Spacetime::PoseTable *poses; ///< Poses ahead of the pipeline, or null.
+};
+
+/** @brief Draws edges through a pipeline's world stages, mapped point by point
+ *         at column time, once per spatial copy.
+ * @tparam W,H Canvas dimensions.
+ * @tparam PipelineT Pipeline whose first screen stage anti-aliases.
+ * @tparam Endpoints,Shader ForwardEdges endpoint and sample callables.
+ * @param pipeline Pipeline.
+ * @param canvas Destination canvas.
+ * @param count Edge count.
+ * @param endpoints Source endpoint evaluator.
+ * @param shader Sample shader.
+ * @param poses Poses applied ahead of the pipeline, or null.
+ * @param source_positions Shades source rather than world positions.
+ * @param chained Each edge leaves its end vertex to the next edge.
+ * @param age Incoming age of every sample. */
+template <int W, int H, typename PipelineT, typename Endpoints, typename Shader>
+HS_FLASH_MEMBER void
+draw_forward_edges(PipelineT &pipeline, Canvas &canvas, size_t count,
+                   const Endpoints &endpoints, Shader &&shader,
+                   const Spacetime::PoseTable *poses, bool source_positions,
+                   bool chained, float age = 0.0f) {
+  static_assert(PipelineT::column_taps_ready,
+                "forward-mapped edges plot column taps");
+  ForwardEdges<W, H, PipelineT, Endpoints> forward(pipeline, canvas, endpoints,
+                                                   poses);
+  const int copies = pipeline.copy_count();
+  for (int copy = 0; copy < copies; ++copy) {
+    pipeline.select_copy(copy);
+    forward.draw(count, shader, source_positions, chained, age);
+  }
+  pipeline.select_copy(0);
+}
+
+} // namespace Plot
