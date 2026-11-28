@@ -219,23 +219,30 @@ struct DistortedRingStack {
   static void draw(PipelineT &pipeline, Canvas &canvas, int n_rings,
                    ShapeRange shapes, const int8_t *slot_by_ring, int n_slots,
                    CandidateTable<W, H> &table, RingShaderT &&shader) {
-    using Table = CandidateTable<W, H>;
-    check_canvas_dims<W, H>(canvas);
-    check_pipeline_prepared(pipeline, canvas);
-    HS_CHECK(n_slots >= 1, "ring stack needs at least one slot");
-    HS_CHECK(n_slots <= INT8_MAX,
-             "ring stack exceeds the signed slot index range");
-    HS_CHECK(n_rings <= Table::MAX_RINGS,
-             "ring stack exceeds the candidate table's ring index range");
-    check_stack_preconditions(n_rings, shapes, slot_by_ring, n_slots);
-    const Scan::ColumnBasis *time = column_basis(pipeline, canvas);
-    if (time && time->azimuth) {
-      draw_column_time<W, H>(pipeline, canvas, n_rings, shapes, slot_by_ring,
-                             n_slots, table, shader, *time);
-      return;
+    if constexpr (pulls_back_world<PipelineT>) {
+      for_each_pulled_copy<W, H>(pipeline, canvas, [&](ScanRef &ref, auto &) {
+        draw<W, H>(ref, canvas, n_rings, shapes, slot_by_ring, n_slots, table,
+                   shader);
+      });
+    } else {
+      using Table = CandidateTable<W, H>;
+      check_canvas_dims<W, H>(canvas);
+      check_pipeline_prepared(pipeline, canvas);
+      HS_CHECK(n_slots >= 1, "ring stack needs at least one slot");
+      HS_CHECK(n_slots <= INT8_MAX,
+               "ring stack exceeds the signed slot index range");
+      HS_CHECK(n_rings <= Table::MAX_RINGS,
+               "ring stack exceeds the candidate table's ring index range");
+      check_stack_preconditions(n_rings, shapes, slot_by_ring, n_slots);
+      const Scan::ColumnBasis *time = column_basis(pipeline, canvas);
+      if (time && time->azimuth) {
+        draw_column_time<W, H>(pipeline, canvas, n_rings, shapes, slot_by_ring,
+                               n_slots, table, shader, *time);
+        return;
+      }
+      draw_fixed<W, H>(pipeline, canvas, n_rings, shapes, slot_by_ring, n_slots,
+                       table, shader);
     }
-    draw_fixed<W, H>(pipeline, canvas, n_rings, shapes, slot_by_ring, n_slots,
-                     table, shader);
   }
 
   /**

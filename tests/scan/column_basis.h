@@ -27,8 +27,8 @@ concept VolumeColumnPipeline =
 using MovingVolumePipeline = Pipeline<96, 48, Filter::World::Replicate<96>>;
 static_assert(VolumeColumnPipeline<Pipeline<96, 48>, FragmentShaderRef>);
 static_assert(VolumeColumnPipeline<Pipeline<96, 48>, TimedShaderRef>);
-static_assert(!VolumeColumnPipeline<MovingVolumePipeline, FragmentShaderRef>);
-static_assert(!VolumeColumnPipeline<MovingVolumePipeline, TimedShaderRef>);
+static_assert(VolumeColumnPipeline<MovingVolumePipeline, FragmentShaderRef>);
+static_assert(VolumeColumnPipeline<MovingVolumePipeline, TimedShaderRef>);
 static_assert(requires(MovingVolumePipeline &pipeline, Canvas &canvas,
                        const math::Vector &center,
                        const Scan::TransformedVolume<SDF::Torus> &shape,
@@ -1012,7 +1012,8 @@ inline void test_scan_pulls_back_through_prepared_frame() {
   const auto draw = [](auto &pipeline, Canvas &canvas,
                        const math::Quaternion &q) {
     Draws::solid(pipeline, canvas, q);
-    Draws::stroke(pipeline, canvas, q);
+    Scan::Ring::draw<W, H>(pipeline, canvas, math::make_basis(q, PULLED_NORMAL),
+                           0.3f, 0.04f, basis_flat_shader);
   };
   HS_EXPECT_GT(
       expect_factored_tolerance<W>(
@@ -1025,6 +1026,154 @@ inline void test_scan_pulls_back_through_prepared_frame() {
                                }),
           render_column_oracle<W, H>(motion, draw)),
       40);
+}
+
+/**
+ * @brief Ring, star, mesh, ring-group, ring-stack, four-stroke and volume
+ *        scans through World::Orient match the shapes turned by its poses at
+ *        each column's sweep time.
+ */
+inline void test_scan_walkers_pull_back_through_orient() {
+  constexpr int W = 96, H = 48;
+  const ScopedPoleLod lod(0.0f);
+  const BasisMotion motion = tilted_motion();
+  math::Orientation<> orientation(motion.previous);
+  orientation.push(motion.current);
+  Pipeline<W, H, Filter::World::Orient> oriented(orientation);
+  const auto check = [&](const char *label, auto draw, int lit) {
+    HS_EXPECT_GT(expect_factored_tolerance<W>(
+                     label,
+                     render_through<W, H>(oriented,
+                                          [&](auto &pipeline, Canvas &canvas) {
+                                            draw(pipeline, canvas,
+                                                 math::Quaternion());
+                                          }),
+                     render_column_oracle<W, H>(motion, draw)),
+                 lit);
+  };
+  check(
+      "ring",
+      [](auto &pipeline, Canvas &canvas, const math::Quaternion &q) {
+        Scan::Ring::draw<W, H, false>(
+            pipeline, canvas, math::make_basis(q, math::Vector(0, 0, 1)), 0.6f,
+            0.04f, basis_flat_shader);
+      },
+      40);
+  check(
+      "star",
+      [](auto &pipeline, Canvas &canvas, const math::Quaternion &q) {
+        Scan::Star::draw<W, H>(pipeline, canvas,
+                               math::make_basis(q, math::Vector(1, 0, 0)), 0.2f,
+                               5, basis_flat_shader);
+      },
+      10);
+
+  ScratchScope scope(scratch_arena_a);
+  MeshState mesh;
+  build_basis_octahedron(mesh, scratch_arena_a);
+  std::vector<math::Vector> base(mesh.vertices.begin(), mesh.vertices.end());
+  check(
+      "mesh",
+      [&](auto &pipeline, Canvas &canvas, const math::Quaternion &q) {
+        for (size_t i = 0; i < base.size(); ++i)
+          mesh.vertices[i] = math::rotate(base[i], q);
+        Scan::Mesh::draw<W, H>(pipeline, canvas, mesh, basis_face_shader,
+                               scratch_arena_b);
+      },
+      1000);
+
+  check(
+      "ring group",
+      [](auto &pipeline, Canvas &canvas, const math::Quaternion &q) {
+        constexpr int N = 3;
+        SDF::Ring shapes[N];
+        for (int s = 0; s < N; ++s)
+          shapes[s] = SDF::Ring(
+              math::make_basis(q * math::make_rotation(math::X_AXIS, 0.15f * s),
+                               math::Vector(0.77f, 0.0f, -0.6f).normalized()),
+              0.35f, 0.05f);
+        Scan::RingGroup::draw<W, H>(pipeline, canvas, shapes, N,
+                                    basis_group_shader);
+      },
+      100);
+
+  constexpr int RINGS = 3, LUT_N = 32;
+  static float knots[RINGS][LUT_N + 1];
+  build_ring_knots<RINGS, LUT_N>(knots);
+  check(
+      "ring stack",
+      [&](auto &pipeline, Canvas &canvas, const math::Quaternion &q) {
+        const math::Basis basis = math::make_basis(q, math::Vector(0, 0, 1));
+        DistortedRingArray<RINGS> rings;
+        int8_t slots[RINGS];
+        fill_basis_stack<RINGS, LUT_N>(rings, slots, basis, knots, 0.2f, 0.1f);
+        static Scan::DistortedRingStack::CandidateTable<W, H> table;
+        Scan::DistortedRingStack::draw<W, H>(pipeline, canvas, RINGS,
+                                             rings.data(), slots, RINGS, table,
+                                             basis_stack_shader);
+      },
+      100);
+
+  const auto four_stroke = [](auto &pipeline, Canvas &canvas,
+                              const math::Quaternion &q) {
+    const auto base = [](const math::Vector &, Fragment &f) {
+      f.color = Color4(Pixel(50000, 20000, 9000), 1.0f);
+    };
+    Scan::Star::draw<W, H>(pipeline, canvas,
+                           math::make_basis(q, math::Vector(1, 0, 0)), 0.3f, 5,
+                           Scan::FourStrokeMaterial{{.heading = 37.f}, base});
+  };
+  {
+    // Thresholded subpixel taps may flip on rounding-level field differences;
+    // one flip moves a pixel by one tap's share of the material.
+    HS_CONTEXT("four stroke");
+    const std::vector<Pixel> actual =
+        render_through<W, H>(oriented, [&](auto &pipeline, Canvas &canvas) {
+          four_stroke(pipeline, canvas, math::Quaternion());
+        });
+    const std::vector<Pixel> expected =
+        render_column_basis<W, H>(motion, four_stroke);
+    int worst = 0, flipped = 0, lit = 0;
+    for (size_t i = 0; i < expected.size(); ++i) {
+      const int error = std::abs(int(actual[i].r) - expected[i].r);
+      worst = std::max(worst, error);
+      flipped += error > 16;
+      lit += !is_black(expected[i]);
+    }
+    HS_EXPECT_GT(lit, 20);
+    HS_EXPECT_LE(worst, 50000 / FourStroke::TAPS + 16);
+    HS_EXPECT_LT(flipped, lit / 10);
+  }
+
+  const SDF::Torus torus{0.25f, 0.08f};
+  const math::Vector anchor = math::Vector(0.3f, 0.4f, 0.85f).normalized();
+  const math::Quaternion spin =
+      math::make_rotation(math::Vector(1.0f, 0.2f, 0.1f).normalized(), 0.6f);
+  const auto shade = [](const math::Vector &, Fragment &f) {
+    f.color = Color4(Pixel(41000, 23000, 7000), 1.0f);
+  };
+  auto columns = std::make_unique<Scan::VolumeColumns<W>>();
+  for (int c = 0; c < W / 2; ++c)
+    columns->set(c, anchor, spin);
+  HS_EXPECT_GT(
+      expect_factored_tolerance<W>(
+          "volume",
+          render_through<W, H>(
+              oriented,
+              [&](auto &pipeline, Canvas &canvas) {
+                Scan::TransformedVolume volume(torus, anchor, spin);
+                Scan::Volume::draw<W, H>(pipeline, canvas, anchor, 0.36f,
+                                         volume, shade, 24, 0.02f, *columns);
+              }),
+          render_column_oracle<W, H>(
+              motion,
+              [&](auto &pipeline, Canvas &canvas, const math::Quaternion &q) {
+                const math::Vector at = math::rotate(anchor, q);
+                Scan::TransformedVolume volume(torus, at, q * spin);
+                Scan::Volume::draw<W, H>(pipeline, canvas, at, 0.36f, volume,
+                                         shade, 24, 0.02f);
+              })),
+      30);
 }
 
 /**

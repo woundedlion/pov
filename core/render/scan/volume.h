@@ -472,6 +472,102 @@ struct Volume {
    * @param aa_width Anti-aliasing band half-width.
    * @param columns Per-column placement.
    */
+  /**
+   * @brief Volume::draw with per-column placements through a pipeline whose
+   *        leading world stages move points (draw_pulled()).
+   * @tparam W,H Canvas dimensions.
+   * @tparam Shape Volume shape.
+   * @tparam P Typed pipeline satisfying Scan::pulls_back_world.
+   * @param pipeline Pipeline whose leading world stages move the volume.
+   * @param canvas Destination canvas.
+   * @param bounds_center Bounds centre at the current endpoint, unit length.
+   * @param bounds_radius Bounds radius.
+   * @param shape Volume shape.
+   * @param frag_fn Shader invoked per covered pixel.
+   * @param max_steps Sphere-tracing step limit.
+   * @param aa_width Coverage band width.
+   * @param columns The volume's placement per sweep fraction.
+   */
+  template <int W, int H, typename Shape, typename P>
+    requires pulls_back_world<P>
+  static void draw(P &pipeline, Canvas &canvas,
+                   const math::Vector &bounds_center, float bounds_radius,
+                   const Shape &shape, FragmentShaderRef frag_fn, int max_steps,
+                   float aa_width, const VolumeColumns<W> &columns) {
+    draw_pulled<W, H>(pipeline, canvas, bounds_center, bounds_radius, shape,
+                      frag_fn, max_steps, aa_width, columns);
+  }
+
+  /**
+   * @brief Volume::draw with a shader reading its column's sweep time and
+   *        per-column placements, through a pipeline whose leading world
+   *        stages move points (draw_pulled()).
+   * @tparam W,H Canvas dimensions.
+   * @tparam Shape Volume shape.
+   * @tparam P Typed pipeline satisfying Scan::pulls_back_world.
+   * @param pipeline Pipeline whose leading world stages move the volume.
+   * @param canvas Destination canvas.
+   * @param bounds_center Bounds centre at the current endpoint, unit length.
+   * @param bounds_radius Bounds radius.
+   * @param shape Volume shape.
+   * @param frag_fn Shader invoked per covered column.
+   * @param max_steps Sphere-tracing step limit.
+   * @param aa_width Coverage band width.
+   * @param columns The volume's placement per sweep fraction.
+   */
+  template <int W, int H, typename Shape, typename P>
+    requires pulls_back_world<P>
+  static void draw(P &pipeline, Canvas &canvas,
+                   const math::Vector &bounds_center, float bounds_radius,
+                   const Shape &shape, TimedShaderRef frag_fn, int max_steps,
+                   float aa_width, const VolumeColumns<W> &columns) {
+    draw_pulled<W, H>(pipeline, canvas, bounds_center, bounds_radius, shape,
+                      frag_fn, max_steps, aa_width, columns);
+  }
+
+  /**
+   * @brief Volume::draw with per-column placements through a pipeline whose
+   *        leading world stages move points, for either shader form.
+   * @tparam W,H Canvas dimensions.
+   * @tparam Shape Volume shape.
+   * @tparam P Typed pipeline satisfying Scan::pulls_back_world.
+   * @tparam ShaderFn FragmentShaderRef or TimedShaderRef.
+   * @param pipeline Pipeline whose leading world stages move the volume.
+   * @param canvas Destination canvas.
+   * @param bounds_center Bounds centre at the current endpoint, unit length.
+   * @param bounds_radius Bounds radius.
+   * @param shape Volume shape.
+   * @param frag_fn Shader invoked per covered pixel.
+   * @param max_steps Sphere-tracing step limit.
+   * @param aa_width Coverage band width.
+   * @param columns The volume's placement per sweep fraction.
+   * @details Each copy of the stages carries every column's placement through
+   * the copy's poses at that column's sweep time.
+   */
+  template <int W, int H, typename Shape, typename P, typename ShaderFn>
+  static void
+  draw_pulled(P &pipeline, Canvas &canvas, const math::Vector &bounds_center,
+              float bounds_radius, const Shape &shape, ShaderFn frag_fn,
+              int max_steps, float aa_width, const VolumeColumns<W> &columns) {
+    ScratchScope scope(scratch_arena_b);
+    auto &pulled = *scratch_arena_b.make<VolumeColumns<W>>();
+    for_each_pulled_copy<W, H>(
+        pipeline, canvas, [&](ScanRef &ref, auto &chain) {
+          for (int c = 0; c < VolumeColumns<W>::HALF; ++c) {
+            const math::Quaternion forward = chain.inverse_at(c).conjugate();
+            const auto &from = columns.columns[c];
+            auto &to = pulled.columns[c];
+            to.center = math::rotate(from.center, forward);
+            to.to_local.r0 = math::rotate(from.to_local.r0, forward);
+            to.to_local.r1 = math::rotate(from.to_local.r1, forward);
+            to.to_local.r2 = math::rotate(from.to_local.r2, forward);
+            to.local_vd = from.local_vd;
+          }
+          draw_columns<W, H>(ref, canvas, bounds_center, bounds_radius, shape,
+                             frag_fn, max_steps, aa_width, pulled);
+        });
+  }
+
   template <int W, int H, typename Shape, typename ShaderFn>
   HS_NOINLINE_NOCLONE static void
   draw_columns(ScanRef pipeline, Canvas &canvas,

@@ -122,6 +122,86 @@ struct DistortedRing {
     Scan::rasterize<W, H, ComputeUVs>(pipeline, canvas, shape, fragment_shader,
                                       options.debug_bb);
   }
+
+  /**
+   * @brief DistortedRing::draw_flat through a pipeline whose leading world stages move
+   *        points, run once per copy of the stages under their pulled-back
+   *        column basis (Scan::for_each_pulled_copy).
+   * @tparam W,H Canvas dimensions.
+   * @tparam ComputeUVs Whether to compute UV coordinates during distance
+   *         eval.
+   * @tparam P Typed pipeline satisfying Scan::pulls_back_world.
+   * @tparam Args Remaining parameter types of the Scan::ScanRef overload.
+   * @param pipeline Pipeline whose leading world stages move the shape.
+   * @param canvas Destination canvas.
+   * @param args Remaining arguments of the Scan::ScanRef overload.
+   */
+  template <int W, int H, bool ComputeUVs, typename P, typename... Args>
+    requires pulls_back_world<P>
+  static void draw_flat(P &pipeline, Canvas &canvas, const Args &...args) {
+    for_each_pulled_copy<W, H>(pipeline, canvas, [&](ScanRef &ref, auto &) {
+      draw_flat<W, H, ComputeUVs>(ref, canvas, args...);
+    });
+  }
+
+  /**
+   * @brief DistortedRing::draw_flat through a pipeline whose leading world stages move
+   *        points, run once per copy of the stages under their pulled-back
+   *        column basis (Scan::for_each_pulled_copy).
+   * @tparam W,H Canvas dimensions.
+   * @tparam P Typed pipeline satisfying Scan::pulls_back_world.
+   * @tparam Args Remaining parameter types of the Scan::ScanRef overload.
+   * @param pipeline Pipeline whose leading world stages move the shape.
+   * @param canvas Destination canvas.
+   * @param args Remaining arguments of the Scan::ScanRef overload.
+   */
+  template <int W, int H, typename P, typename... Args>
+    requires pulls_back_world<P>
+  static void draw_flat(P &pipeline, Canvas &canvas, const Args &...args) {
+    for_each_pulled_copy<W, H>(pipeline, canvas, [&](ScanRef &ref, auto &) {
+      draw_flat<W, H>(ref, canvas, args...);
+    });
+  }
+
+  /**
+   * @brief DistortedRing::draw through a pipeline whose leading world stages move
+   *        points, run once per copy of the stages under their pulled-back
+   *        column basis (Scan::for_each_pulled_copy).
+   * @tparam W,H Canvas dimensions.
+   * @tparam ComputeUVs Whether to compute UV coordinates during distance
+   *         eval.
+   * @tparam P Typed pipeline satisfying Scan::pulls_back_world.
+   * @tparam Args Remaining parameter types of the Scan::ScanRef overload.
+   * @param pipeline Pipeline whose leading world stages move the shape.
+   * @param canvas Destination canvas.
+   * @param args Remaining arguments of the Scan::ScanRef overload.
+   */
+  template <int W, int H, bool ComputeUVs, typename P, typename... Args>
+    requires pulls_back_world<P>
+  static void draw(P &pipeline, Canvas &canvas, const Args &...args) {
+    for_each_pulled_copy<W, H>(pipeline, canvas, [&](ScanRef &ref, auto &) {
+      draw<W, H, ComputeUVs>(ref, canvas, args...);
+    });
+  }
+
+  /**
+   * @brief DistortedRing::draw through a pipeline whose leading world stages move
+   *        points, run once per copy of the stages under their pulled-back
+   *        column basis (Scan::for_each_pulled_copy).
+   * @tparam W,H Canvas dimensions.
+   * @tparam P Typed pipeline satisfying Scan::pulls_back_world.
+   * @tparam Args Remaining parameter types of the Scan::ScanRef overload.
+   * @param pipeline Pipeline whose leading world stages move the shape.
+   * @param canvas Destination canvas.
+   * @param args Remaining arguments of the Scan::ScanRef overload.
+   */
+  template <int W, int H, typename P, typename... Args>
+    requires pulls_back_world<P>
+  static void draw(P &pipeline, Canvas &canvas, const Args &...args) {
+    for_each_pulled_copy<W, H>(pipeline, canvas, [&](ScanRef &ref, auto &) {
+      draw<W, H>(ref, canvas, args...);
+    });
+  }
 };
 
 /**
@@ -181,6 +261,46 @@ struct PlanarPolygon {
     SDF::PlanarPolygon shape(res.first, res.second, sides, phase,
                              radius > 1.0f);
     Scan::rasterize_solid<W, H>(pipeline, canvas, shape, color, debug_bb);
+  }
+
+  /**
+   * @brief PlanarPolygon::draw through a pipeline whose leading world stages move
+   *        points, run once per copy of the stages under their pulled-back
+   *        column basis (Scan::for_each_pulled_copy).
+   * @tparam W,H Canvas dimensions.
+   * @tparam ComputeUVs Whether to compute UV coordinates during distance
+   *         eval.
+   * @tparam P Typed pipeline satisfying Scan::pulls_back_world.
+   * @tparam Args Remaining parameter types of the Scan::ScanRef overload.
+   * @param pipeline Pipeline whose leading world stages move the shape.
+   * @param canvas Destination canvas.
+   * @param args Remaining arguments of the Scan::ScanRef overload.
+   */
+  template <int W, int H, bool ComputeUVs, typename P, typename... Args>
+    requires pulls_back_world<P>
+  static void draw(P &pipeline, Canvas &canvas, const Args &...args) {
+    for_each_pulled_copy<W, H>(pipeline, canvas, [&](ScanRef &ref, auto &) {
+      draw<W, H, ComputeUVs>(ref, canvas, args...);
+    });
+  }
+
+  /**
+   * @brief PlanarPolygon::draw through a pipeline whose leading world stages move
+   *        points, run once per copy of the stages under their pulled-back
+   *        column basis (Scan::for_each_pulled_copy).
+   * @tparam W,H Canvas dimensions.
+   * @tparam P Typed pipeline satisfying Scan::pulls_back_world.
+   * @tparam Args Remaining parameter types of the Scan::ScanRef overload.
+   * @param pipeline Pipeline whose leading world stages move the shape.
+   * @param canvas Destination canvas.
+   * @param args Remaining arguments of the Scan::ScanRef overload.
+   */
+  template <int W, int H, typename P, typename... Args>
+    requires pulls_back_world<P>
+  static void draw(P &pipeline, Canvas &canvas, const Args &...args) {
+    for_each_pulled_copy<W, H>(pipeline, canvas, [&](ScanRef &ref, auto &) {
+      draw<W, H>(ref, canvas, args...);
+    });
   }
 };
 
@@ -244,6 +364,25 @@ struct Line {
     material.base = paint;
     Scan::rasterize<W, H>(pipeline, canvas, line, material);
   }
+
+  /**
+   * @brief Line::draw through a pipeline whose leading world stages move
+   *        points, run once per copy of the stages under their pulled-back
+   *        column basis (Scan::for_each_pulled_copy).
+   * @tparam W,H Canvas dimensions.
+   * @tparam P Typed pipeline satisfying Scan::pulls_back_world.
+   * @tparam Args Remaining parameter types of the Scan::ScanRef overload.
+   * @param pipeline Pipeline whose leading world stages move the shape.
+   * @param canvas Destination canvas.
+   * @param args Remaining arguments of the Scan::ScanRef overload.
+   */
+  template <int W, int H, typename P, typename... Args>
+    requires pulls_back_world<P>
+  static void draw(P &pipeline, Canvas &canvas, const Args &...args) {
+    for_each_pulled_copy<W, H>(pipeline, canvas, [&](ScanRef &ref, auto &) {
+      draw<W, H>(ref, canvas, args...);
+    });
+  }
 };
 
 /**
@@ -297,6 +436,46 @@ struct Ring {
     math::Basis basis = math::make_basis(math::Quaternion(), normal);
     draw<W, H, ComputeUVs>(pipeline, canvas, basis, radius, thickness,
                            fragment_shader, phase, debug_bb);
+  }
+
+  /**
+   * @brief Ring::draw through a pipeline whose leading world stages move
+   *        points, run once per copy of the stages under their pulled-back
+   *        column basis (Scan::for_each_pulled_copy).
+   * @tparam W,H Canvas dimensions.
+   * @tparam ComputeUVs Whether to compute UV coordinates during distance
+   *         eval.
+   * @tparam P Typed pipeline satisfying Scan::pulls_back_world.
+   * @tparam Args Remaining parameter types of the Scan::ScanRef overload.
+   * @param pipeline Pipeline whose leading world stages move the shape.
+   * @param canvas Destination canvas.
+   * @param args Remaining arguments of the Scan::ScanRef overload.
+   */
+  template <int W, int H, bool ComputeUVs, typename P, typename... Args>
+    requires pulls_back_world<P>
+  static void draw(P &pipeline, Canvas &canvas, const Args &...args) {
+    for_each_pulled_copy<W, H>(pipeline, canvas, [&](ScanRef &ref, auto &) {
+      draw<W, H, ComputeUVs>(ref, canvas, args...);
+    });
+  }
+
+  /**
+   * @brief Ring::draw through a pipeline whose leading world stages move
+   *        points, run once per copy of the stages under their pulled-back
+   *        column basis (Scan::for_each_pulled_copy).
+   * @tparam W,H Canvas dimensions.
+   * @tparam P Typed pipeline satisfying Scan::pulls_back_world.
+   * @tparam Args Remaining parameter types of the Scan::ScanRef overload.
+   * @param pipeline Pipeline whose leading world stages move the shape.
+   * @param canvas Destination canvas.
+   * @param args Remaining arguments of the Scan::ScanRef overload.
+   */
+  template <int W, int H, typename P, typename... Args>
+    requires pulls_back_world<P>
+  static void draw(P &pipeline, Canvas &canvas, const Args &...args) {
+    for_each_pulled_copy<W, H>(pipeline, canvas, [&](ScanRef &ref, auto &) {
+      draw<W, H>(ref, canvas, args...);
+    });
   }
 };
 
@@ -477,36 +656,42 @@ struct RingGroup {
   static void draw(PipelineT &pipeline, Canvas &canvas, const SDF::Ring *shapes,
                    int n, RingShaderT &&shader, bool debug_bb = false,
                    const math::Vector *previous_normals = nullptr) {
-    check_canvas_dims<W, H>(canvas);
-    check_pipeline_prepared(pipeline, canvas);
-    HS_CHECK(n >= 1 && n <= MAX_RINGS,
-             "ring group size must be in [1, MAX_RINGS]");
-    if (debug_bb || canvas.debug()) {
-      for (int s = 0; s < n; ++s) {
-        auto slot_shader = [&](const math::Vector &p, Fragment &f) {
-          shader(s, p, f);
-        };
-        if constexpr (std::is_constructible_v<ScanRef, PipelineT &>) {
-          ScanRef ref(pipeline);
-          Scan::rasterize<W, H>(ref, canvas, shapes[s], slot_shader, true);
-        } else {
-          Scan::rasterize<W, H, true>(pipeline, canvas, shapes[s], slot_shader,
-                                      true);
+    if constexpr (pulls_back_world<PipelineT>) {
+      for_each_pulled_copy<W, H>(pipeline, canvas, [&](ScanRef &ref, auto &) {
+        draw<W, H>(ref, canvas, shapes, n, shader, debug_bb, previous_normals);
+      });
+    } else {
+      check_canvas_dims<W, H>(canvas);
+      check_pipeline_prepared(pipeline, canvas);
+      HS_CHECK(n >= 1 && n <= MAX_RINGS,
+               "ring group size must be in [1, MAX_RINGS]");
+      if (debug_bb || canvas.debug()) {
+        for (int s = 0; s < n; ++s) {
+          auto slot_shader = [&](const math::Vector &p, Fragment &f) {
+            shader(s, p, f);
+          };
+          if constexpr (std::is_constructible_v<ScanRef, PipelineT &>) {
+            ScanRef ref(pipeline);
+            Scan::rasterize<W, H>(ref, canvas, shapes[s], slot_shader, true);
+          } else {
+            Scan::rasterize<W, H, true>(pipeline, canvas, shapes[s],
+                                        slot_shader, true);
+          }
         }
+        return;
       }
-      return;
-    }
 
-    const Scan::ColumnBasis *time = column_basis(pipeline, canvas);
-    const bool rotated = time && time->azimuth;
-    const bool moving_slots = previous_normals && !Spacetime::flat_surface();
-    if (rotated || moving_slots) {
-      draw_column_time<W, H>(pipeline, canvas, shapes, n, shader,
-                             rotated ? time : nullptr,
-                             moving_slots ? previous_normals : nullptr);
-      return;
+      const Scan::ColumnBasis *time = column_basis(pipeline, canvas);
+      const bool rotated = time && time->azimuth;
+      const bool moving_slots = previous_normals && !Spacetime::flat_surface();
+      if (rotated || moving_slots) {
+        draw_column_time<W, H>(pipeline, canvas, shapes, n, shader,
+                               rotated ? time : nullptr,
+                               moving_slots ? previous_normals : nullptr);
+        return;
+      }
+      draw_fixed<W, H>(pipeline, canvas, shapes, n, shader);
     }
-    draw_fixed<W, H>(pipeline, canvas, shapes, n, shader);
   }
 
   /**
@@ -967,6 +1152,46 @@ struct Circle {
     draw<W, H, ComputeUVs>(pipeline, canvas, basis, radius, fragment_shader,
                            debug_bb);
   }
+
+  /**
+   * @brief Circle::draw through a pipeline whose leading world stages move
+   *        points, run once per copy of the stages under their pulled-back
+   *        column basis (Scan::for_each_pulled_copy).
+   * @tparam W,H Canvas dimensions.
+   * @tparam ComputeUVs Whether to compute UV coordinates during distance
+   *         eval.
+   * @tparam P Typed pipeline satisfying Scan::pulls_back_world.
+   * @tparam Args Remaining parameter types of the Scan::ScanRef overload.
+   * @param pipeline Pipeline whose leading world stages move the shape.
+   * @param canvas Destination canvas.
+   * @param args Remaining arguments of the Scan::ScanRef overload.
+   */
+  template <int W, int H, bool ComputeUVs, typename P, typename... Args>
+    requires pulls_back_world<P>
+  static void draw(P &pipeline, Canvas &canvas, const Args &...args) {
+    for_each_pulled_copy<W, H>(pipeline, canvas, [&](ScanRef &ref, auto &) {
+      draw<W, H, ComputeUVs>(ref, canvas, args...);
+    });
+  }
+
+  /**
+   * @brief Circle::draw through a pipeline whose leading world stages move
+   *        points, run once per copy of the stages under their pulled-back
+   *        column basis (Scan::for_each_pulled_copy).
+   * @tparam W,H Canvas dimensions.
+   * @tparam P Typed pipeline satisfying Scan::pulls_back_world.
+   * @tparam Args Remaining parameter types of the Scan::ScanRef overload.
+   * @param pipeline Pipeline whose leading world stages move the shape.
+   * @param canvas Destination canvas.
+   * @param args Remaining arguments of the Scan::ScanRef overload.
+   */
+  template <int W, int H, typename P, typename... Args>
+    requires pulls_back_world<P>
+  static void draw(P &pipeline, Canvas &canvas, const Args &...args) {
+    for_each_pulled_copy<W, H>(pipeline, canvas, [&](ScanRef &ref, auto &) {
+      draw<W, H>(ref, canvas, args...);
+    });
+  }
 };
 
 /**
@@ -1015,6 +1240,25 @@ struct Point {
     const SDF::Ring shape(math::make_basis(math::Quaternion(), p), 0.0f,
                           thickness, 0.0f);
     Scan::rasterize<W, H>(pipeline, canvas, shape, fragment_shader, debug_bb);
+  }
+
+  /**
+   * @brief Point::draw through a pipeline whose leading world stages move
+   *        points, run once per copy of the stages under their pulled-back
+   *        column basis (Scan::for_each_pulled_copy).
+   * @tparam W,H Canvas dimensions.
+   * @tparam P Typed pipeline satisfying Scan::pulls_back_world.
+   * @tparam Args Remaining parameter types of the Scan::ScanRef overload.
+   * @param pipeline Pipeline whose leading world stages move the shape.
+   * @param canvas Destination canvas.
+   * @param args Remaining arguments of the Scan::ScanRef overload.
+   */
+  template <int W, int H, typename P, typename... Args>
+    requires pulls_back_world<P>
+  static void draw(P &pipeline, Canvas &canvas, const Args &...args) {
+    for_each_pulled_copy<W, H>(pipeline, canvas, [&](ScanRef &ref, auto &) {
+      draw<W, H>(ref, canvas, args...);
+    });
   }
 };
 
@@ -1105,6 +1349,46 @@ struct Star {
     SDF::Star shape(res.first, res.second, sides, phase, radius > 1.0f);
     Scan::rasterize_solid<W, H>(pipeline, canvas, shape, color, debug_bb);
   }
+
+  /**
+   * @brief Star::draw through a pipeline whose leading world stages move
+   *        points, run once per copy of the stages under their pulled-back
+   *        column basis (Scan::for_each_pulled_copy).
+   * @tparam W,H Canvas dimensions.
+   * @tparam ComputeUVs Whether to compute UV coordinates during distance
+   *         eval.
+   * @tparam P Typed pipeline satisfying Scan::pulls_back_world.
+   * @tparam Args Remaining parameter types of the Scan::ScanRef overload.
+   * @param pipeline Pipeline whose leading world stages move the shape.
+   * @param canvas Destination canvas.
+   * @param args Remaining arguments of the Scan::ScanRef overload.
+   */
+  template <int W, int H, bool ComputeUVs, typename P, typename... Args>
+    requires pulls_back_world<P>
+  static void draw(P &pipeline, Canvas &canvas, const Args &...args) {
+    for_each_pulled_copy<W, H>(pipeline, canvas, [&](ScanRef &ref, auto &) {
+      draw<W, H, ComputeUVs>(ref, canvas, args...);
+    });
+  }
+
+  /**
+   * @brief Star::draw through a pipeline whose leading world stages move
+   *        points, run once per copy of the stages under their pulled-back
+   *        column basis (Scan::for_each_pulled_copy).
+   * @tparam W,H Canvas dimensions.
+   * @tparam P Typed pipeline satisfying Scan::pulls_back_world.
+   * @tparam Args Remaining parameter types of the Scan::ScanRef overload.
+   * @param pipeline Pipeline whose leading world stages move the shape.
+   * @param canvas Destination canvas.
+   * @param args Remaining arguments of the Scan::ScanRef overload.
+   */
+  template <int W, int H, typename P, typename... Args>
+    requires pulls_back_world<P>
+  static void draw(P &pipeline, Canvas &canvas, const Args &...args) {
+    for_each_pulled_copy<W, H>(pipeline, canvas, [&](ScanRef &ref, auto &) {
+      draw<W, H>(ref, canvas, args...);
+    });
+  }
 };
 
 /**
@@ -1163,6 +1447,46 @@ struct Flower {
     auto res = math::get_antipode(basis, radius);
     SDF::Flower shape(res.first, res.second, sides, phase, radius > 1.0f);
     Scan::rasterize_solid<W, H>(pipeline, canvas, shape, color, debug_bb);
+  }
+
+  /**
+   * @brief Flower::draw through a pipeline whose leading world stages move
+   *        points, run once per copy of the stages under their pulled-back
+   *        column basis (Scan::for_each_pulled_copy).
+   * @tparam W,H Canvas dimensions.
+   * @tparam ComputeUVs Whether to compute UV coordinates during distance
+   *         eval.
+   * @tparam P Typed pipeline satisfying Scan::pulls_back_world.
+   * @tparam Args Remaining parameter types of the Scan::ScanRef overload.
+   * @param pipeline Pipeline whose leading world stages move the shape.
+   * @param canvas Destination canvas.
+   * @param args Remaining arguments of the Scan::ScanRef overload.
+   */
+  template <int W, int H, bool ComputeUVs, typename P, typename... Args>
+    requires pulls_back_world<P>
+  static void draw(P &pipeline, Canvas &canvas, const Args &...args) {
+    for_each_pulled_copy<W, H>(pipeline, canvas, [&](ScanRef &ref, auto &) {
+      draw<W, H, ComputeUVs>(ref, canvas, args...);
+    });
+  }
+
+  /**
+   * @brief Flower::draw through a pipeline whose leading world stages move
+   *        points, run once per copy of the stages under their pulled-back
+   *        column basis (Scan::for_each_pulled_copy).
+   * @tparam W,H Canvas dimensions.
+   * @tparam P Typed pipeline satisfying Scan::pulls_back_world.
+   * @tparam Args Remaining parameter types of the Scan::ScanRef overload.
+   * @param pipeline Pipeline whose leading world stages move the shape.
+   * @param canvas Destination canvas.
+   * @param args Remaining arguments of the Scan::ScanRef overload.
+   */
+  template <int W, int H, typename P, typename... Args>
+    requires pulls_back_world<P>
+  static void draw(P &pipeline, Canvas &canvas, const Args &...args) {
+    for_each_pulled_copy<W, H>(pipeline, canvas, [&](ScanRef &ref, auto &) {
+      draw<W, H>(ref, canvas, args...);
+    });
   }
 };
 
@@ -1229,6 +1553,46 @@ struct SphericalPolygon {
                                 radius > 1.0f);
     Scan::rasterize_solid<W, H, SineDistance>(pipeline, canvas, shape, color,
                                               debug_bb);
+  }
+
+  /**
+   * @brief SphericalPolygon::draw through a pipeline whose leading world stages move
+   *        points, run once per copy of the stages under their pulled-back
+   *        column basis (Scan::for_each_pulled_copy).
+   * @tparam W,H Canvas dimensions.
+   * @tparam ComputeUVs Whether to compute UV coordinates during distance
+   *         eval.
+   * @tparam P Typed pipeline satisfying Scan::pulls_back_world.
+   * @tparam Args Remaining parameter types of the Scan::ScanRef overload.
+   * @param pipeline Pipeline whose leading world stages move the shape.
+   * @param canvas Destination canvas.
+   * @param args Remaining arguments of the Scan::ScanRef overload.
+   */
+  template <int W, int H, bool ComputeUVs, typename P, typename... Args>
+    requires pulls_back_world<P>
+  static void draw(P &pipeline, Canvas &canvas, const Args &...args) {
+    for_each_pulled_copy<W, H>(pipeline, canvas, [&](ScanRef &ref, auto &) {
+      draw<W, H, ComputeUVs>(ref, canvas, args...);
+    });
+  }
+
+  /**
+   * @brief SphericalPolygon::draw through a pipeline whose leading world stages move
+   *        points, run once per copy of the stages under their pulled-back
+   *        column basis (Scan::for_each_pulled_copy).
+   * @tparam W,H Canvas dimensions.
+   * @tparam P Typed pipeline satisfying Scan::pulls_back_world.
+   * @tparam Args Remaining parameter types of the Scan::ScanRef overload.
+   * @param pipeline Pipeline whose leading world stages move the shape.
+   * @param canvas Destination canvas.
+   * @param args Remaining arguments of the Scan::ScanRef overload.
+   */
+  template <int W, int H, typename P, typename... Args>
+    requires pulls_back_world<P>
+  static void draw(P &pipeline, Canvas &canvas, const Args &...args) {
+    for_each_pulled_copy<W, H>(pipeline, canvas, [&](ScanRef &ref, auto &) {
+      draw<W, H>(ref, canvas, args...);
+    });
   }
 };
 

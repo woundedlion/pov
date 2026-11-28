@@ -242,20 +242,28 @@ public:
            FragmentShaderT &fragment_shader, Arena &scratch_arena,
            const MeshOps::MeshClassBake *bake,
            FaceShaderSetupT &face_shader_setup) {
-    if constexpr (std::is_same_v<FragmentShaderT, FragmentShaderRef>)
-      check_fragment_shader(fragment_shader);
-    const Scan::ColumnBasis *own = canvas.column_basis();
-    if (own)
-      check_mesh_pass(own->mesh, mesh.num_faces(), mesh.vertices.size());
-    if (own && own->mesh.face_sweep)
-      draw_face_sweep<W, H>(pipeline, canvas, *own->mesh.face_sweep,
-                            fragment_shader, scratch_arena, face_shader_setup);
-    else if (own && own->mesh.face_copy)
-      draw_face_copy<W, H>(pipeline, canvas, *own->mesh.face_copy,
-                           fragment_shader, scratch_arena, face_shader_setup);
-    else
-      draw_impl<W, H>(pipeline, canvas, mesh, fragment_shader, scratch_arena,
-                      bake, face_shader_setup);
+    if constexpr (pulls_back_world<PipelineT>) {
+      for_each_pulled_copy<W, H>(pipeline, canvas, [&](ScanRef &ref, auto &) {
+        dispatch<W, H>(ref, canvas, mesh, fragment_shader, scratch_arena, bake,
+                       face_shader_setup);
+      });
+    } else {
+      if constexpr (std::is_same_v<FragmentShaderT, FragmentShaderRef>)
+        check_fragment_shader(fragment_shader);
+      const Scan::ColumnBasis *own = canvas.column_basis();
+      if (own)
+        check_mesh_pass(own->mesh, mesh.num_faces(), mesh.vertices.size());
+      if (own && own->mesh.face_sweep)
+        draw_face_sweep<W, H>(pipeline, canvas, *own->mesh.face_sweep,
+                              fragment_shader, scratch_arena,
+                              face_shader_setup);
+      else if (own && own->mesh.face_copy)
+        draw_face_copy<W, H>(pipeline, canvas, *own->mesh.face_copy,
+                             fragment_shader, scratch_arena, face_shader_setup);
+      else
+        draw_impl<W, H>(pipeline, canvas, mesh, fragment_shader, scratch_arena,
+                        bake, face_shader_setup);
+    }
   }
 
   /**

@@ -122,6 +122,7 @@ inline int run_scan_tests() {
   HS_RUN(test_scan_pulls_back_through_mobius);
   HS_RUN(test_scan_pulls_back_through_moving_mobius);
   HS_RUN(test_scan_pulls_back_through_prepared_frame);
+  HS_RUN(test_scan_walkers_pull_back_through_orient);
   HS_RUN(test_column_basis_follows_history_path);
   HS_RUN(test_column_basis_segments_and_endpoints);
   HS_RUN(test_column_basis_blocks_cover_their_rotation);

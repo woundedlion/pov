@@ -357,49 +357,55 @@ template <int W, int H, typename Shape>
 void rasterize(auto &pipeline, Canvas &canvas, const Shape &shape,
                FourStrokeMaterial material,
                const ProjectedStar<W, H> *prepared = nullptr) {
-  const auto interval = canvas.presentation_interval();
-  const auto output = four_stroke_output_direction(
-      FourStroke::heading(material.controls.heading));
-  const auto arrow = [&](const auto &, uint64_t) { return *material.arrow; };
-  const auto tangent = four_stroke_tangent_direction<W, H>(arrow);
-  const auto alignment = [&](float x, float y, uint64_t time,
-                             FourStroke::Direction n) {
-    return material.arrow ? tangent(x, y, time, n) : output(x, y, time, n);
-  };
-  const auto *basis = column_basis(pipeline, canvas);
-  std::optional<ScratchScope> drift_scratch;
-  std::optional<DriftColumns<W>> drifted;
-  if (basis && basis->azimuth && !Spacetime::flat_surface() &&
-      math::dot(basis->drift, basis->drift) > 0.f) {
-    drift_scratch.emplace(scratch_arena_b);
-    drifted.emplace(scratch_arena_b, *basis);
-    basis = &drifted->view;
+  if constexpr (pulls_back_world<std::remove_cvref_t<decltype(pipeline)>>) {
+    for_each_pulled_copy<W, H>(pipeline, canvas, [&](ScanRef &ref, auto &) {
+      rasterize<W, H>(ref, canvas, shape, material, prepared);
+    });
+  } else {
+    const auto interval = canvas.presentation_interval();
+    const auto output = four_stroke_output_direction(
+        FourStroke::heading(material.controls.heading));
+    const auto arrow = [&](const auto &, uint64_t) { return *material.arrow; };
+    const auto tangent = four_stroke_tangent_direction<W, H>(arrow);
+    const auto alignment = [&](float x, float y, uint64_t time,
+                               FourStroke::Direction n) {
+      return material.arrow ? tangent(x, y, time, n) : output(x, y, time, n);
+    };
+    const auto *basis = column_basis(pipeline, canvas);
+    std::optional<ScratchScope> drift_scratch;
+    std::optional<DriftColumns<W>> drifted;
+    if (basis && basis->azimuth &&
+        math::dot(basis->drift, basis->drift) > 0.f) {
+      drift_scratch.emplace(scratch_arena_b);
+      drifted.emplace(scratch_arena_b, *basis);
+      basis = &drifted->view;
+    }
+    int center = 0;
+    const auto view = [&](float x, float y, uint64_t) {
+      const float phi = math::DisplayGeometry<H>::row_to_phi(y);
+      if (!basis || !basis->azimuth)
+        return math::Vector(math::Spherical(x * (2 * math::PI_F / W), phi));
+      const auto frame = column_frame<W, H>(*basis, center);
+      const float d = (x - center) * (2 * math::PI_F / W);
+      return (frame.radial * std::cos(d) + frame.tangent * std::sin(d)) *
+                 std::sin(phi) +
+             frame.up * std::cos(phi);
+    };
+    const auto save_column = [&](int x) {
+      center = x;
+      if (drifted)
+        drifted->reach(x);
+    };
+    auto strip_shift = material.strip_direction;
+    if (strip_shift) {
+      strip_shift->x *= material.controls.width;
+      strip_shift->y *= material.controls.width;
+    }
+    rasterize_four_stroke_sdf<W, H>(
+        pipeline, canvas, shape, material.base, view, alignment,
+        material.controls, interval.t0, interval.t1, material.boundary,
+        save_column, prepared, strip_shift, material.constant_base);
   }
-  int center = 0;
-  const auto view = [&](float x, float y, uint64_t) {
-    const float phi = math::DisplayGeometry<H>::row_to_phi(y);
-    if (!basis || !basis->azimuth || Spacetime::flat_surface())
-      return math::Vector(math::Spherical(x * (2 * math::PI_F / W), phi));
-    const auto frame = column_frame<W, H>(*basis, center);
-    const float d = (x - center) * (2 * math::PI_F / W);
-    return (frame.radial * std::cos(d) + frame.tangent * std::sin(d)) *
-               std::sin(phi) +
-           frame.up * std::cos(phi);
-  };
-  const auto save_column = [&](int x) {
-    center = x;
-    if (drifted)
-      drifted->reach(x);
-  };
-  auto strip_shift = material.strip_direction;
-  if (strip_shift) {
-    strip_shift->x *= material.controls.width;
-    strip_shift->y *= material.controls.width;
-  }
-  rasterize_four_stroke_sdf<W, H>(
-      pipeline, canvas, shape, material.base, view, alignment,
-      material.controls, interval.t0, interval.t1, material.boundary,
-      save_column, prepared, strip_shift, material.constant_base);
 }
 
 } // namespace Scan

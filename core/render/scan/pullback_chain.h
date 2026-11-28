@@ -468,6 +468,18 @@ public:
     return view;
   }
 
+  /**
+   * @brief The rigid stages' composed inverse at a column.
+   * @param c First-arm column.
+   * @return The rotation carrying a screen direction back to the first
+   *         stage's input at the column's sweep time.
+   */
+  math::Quaternion inverse_at(int c) {
+    static_assert(!pulls_back_per_pixel<P>,
+                  "a per-pixel inverse is not a rotation");
+    return inverse_from<0>(c);
+  }
+
 private:
   template <int S> using Stage = typename detail::StageAt<P, S>::type;
   template <int S> static constexpr int KIND = detail::STAGE_KIND<Stage<S>>;
@@ -638,6 +650,21 @@ private:
       return endpoint_axis<S + 1>(out);
     else
       return out;
+  }
+
+  /** @brief Composed inverse of stage @p S onward at a column.
+   * @tparam S Stage index.
+   * @param c First-arm column.
+   * @return The rotation from the last stage's output to stage @p S's
+   *         input. */
+  template <int S> math::Quaternion inverse_from(int c) const {
+    math::Quaternion own;
+    if constexpr (KIND<S> == detail::STAGE_RIGID)
+      own = static_cast<const math::Quaternion *>(columns[S])[c];
+    if constexpr (S + 1 < L)
+      return own * inverse_from<S + 1>(c);
+    else
+      return own;
   }
 
   P &pipeline;              ///< Pipeline whose stages are inverted.
@@ -842,5 +869,50 @@ template <typename Shape> struct StretchedShape {
     res.size *= stretch;
   }
 };
+
+/**
+ * @brief Runs a draw once per copy of a pipeline's pulled-back rigid world
+ *        stages, each under a column basis folding the copy's inverses into
+ *        the canvas's column-time state.
+ * @tparam W,H Canvas dimensions.
+ * @tparam P Typed pipeline satisfying Scan::pulls_back_world.
+ * @tparam DrawFn Callable `(ScanRef &, PullbackChain<W, H, P> &)`.
+ * @param pipeline Pipeline whose leading world stages move the drawn points.
+ * @param canvas Destination canvas.
+ * @param draw Draw through the stages after the pulled-back ones, scanning
+ *        under the installed basis.
+ * @details The installed basis's sweep arc bounds each entry's rotation, so a
+ * scan bounding the shape where it stands at the current endpoint covers it.
+ * Copies composite as the stages' forward plots do, one after another.
+ */
+template <int W, int H, typename P, typename DrawFn>
+HS_FLASH_MEMBER void for_each_pulled_copy(P &pipeline, Canvas &canvas,
+                                          DrawFn &&draw) {
+  static_assert(!pulls_back_per_pixel<P>,
+                "this scan reads a per-column rigid basis; a world stage with "
+                "a per-pixel inverse pulls back through Scan::rasterize and "
+                "Scan::rasterize_solid");
+  using Chain = PullbackChain<W, H, P>;
+  auto &tail = unmoved_tail(pipeline);
+  const ColumnBasis *time = canvas.column_basis();
+  ScratchScope scope(scratch_arena_b);
+  Chain &chain = *scratch_arena_b.make<Chain>(pipeline, scratch_arena_b);
+  const int copies = chain.copies();
+  for (int copy = 0; copy < copies; ++copy) {
+    chain.select(canvas, copy);
+    math::Vector axis;
+    const ColumnBasis view = chain.fold(time, true, axis);
+    ColumnBasisScope installed(canvas, view);
+    if constexpr (pulls_back_inputs<P>) {
+      PulledBackSink<W, H, Chain, std::remove_reference_t<decltype(tail)>> sink{
+          chain, tail};
+      ScanRef ref(sink);
+      draw(ref, chain);
+    } else {
+      ScanRef ref(tail);
+      draw(ref, chain);
+    }
+  }
+}
 
 } // namespace Scan
