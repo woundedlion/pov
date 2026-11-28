@@ -278,6 +278,79 @@ class StartupRoots(unittest.TestCase):
             hl.startup_ranges({begin: 0x60010020, end: 0x60010000})
 
 
+class WarmCode(unittest.TestCase):
+    FRAME = "_ZN5Alpha10draw_frameEv"
+    LAMBDA = "_ZZN5Alpha10draw_frameEvENKUliE_clEi"
+
+    def _program(self):
+        return _program([
+            (self.FRAME, 0x60010000, 0x40, ".text.unlikely." + self.FRAME, PHANTASM),
+            (self.LAMBDA, 0x60020000, 0x40, ".text.unlikely." + self.LAMBDA, PHANTASM),
+            ("_ZN6Shared6columnEv", 0x60030000, 0x40, ".text.unlikely._ZN6Shared6columnEv", PHANTASM),
+            ("_ZN6Shared6kernelEv", 0x60040000, 0x40, ".text.hot._ZN6Shared6kernelEv", PHANTASM),
+            ("_ZN6Shared8perframeEv", 0x60050000, 0x40, ".text.unlikely._ZN6Shared8perframeEv", PHANTASM),
+            ("_ZN6Shared5setupEv", 0x60060000, 0x40, ".text._ZN6Shared5setupEv", PHANTASM),
+            ("_ZN4Beta10draw_frameEv", 0x60070000, 0x40, ".text.unlikely._ZN4Beta10draw_frameEv", PHANTASM),
+            ("_ZN6Shared4tailEv", 0x60080000, 0x40, ".text.unlikely._ZN6Shared4tailEv", PHANTASM),
+        ], [
+            (0x60010004, 0x60020000),   # draw_frame -> lambda
+            (0x60010008, 0x60050000),   # draw_frame -> per-frame helper
+            (0x60020004, 0x60030000),   # lambda -> column helper
+            (0x60020008, 0x60060000),   # lambda -> setup code
+            (0x60030004, 0x60040000),   # column helper -> hot kernel
+            (0x60030008, 0x60070000),   # column helper -> another draw_frame
+            (0x60070004, 0x60080000),   # draw_frame -> its own helper
+        ])
+
+    def test_draw_path_closure_is_warm_and_stops_at_draw_frames(self):
+        program = self._program()
+        hot_sets = program.hot_sets(["Alpha"])
+        warm = [key[1] for key in program.warm(hot_sets)]
+        self.assertEqual(warm, [".text.unlikely." + self.LAMBDA,
+                                ".text.unlikely._ZN6Shared6columnEv"])
+        self.assertIn(".text.hot._ZN6Shared6kernelEv",
+                      {key[1] for _, key in hot_sets["Alpha"].ranked})
+
+    def test_column_range_adds_its_sections_except_hot_set_members_and_stubs(self):
+        program = _program([
+            ("_ZN5Alpha4drawEv", 0x60010000, 0x40, ".text.hot._ZN5Alpha4drawEv", PHANTASM),
+            ("_ZN6Shared4leafEv", 0x60010040, 0x40, ".text.hot._ZN6Shared4leafEv", PHANTASM),
+            ("___veneer", 0x60010080, 0x8, ".fini.__stub", hl.Origin("linker stubs")),
+            ("_ZN6Shared5routeEv", 0x60010088, 0x40, ".text._ZN6Shared5routeEv", PHANTASM),
+            ("_ZN6Shared5afterEv", 0x600100c8, 0x40, ".text._ZN6Shared5afterEv", PHANTASM),
+        ], [])
+        warm = program.warm(program.hot_sets(["Alpha"]), (0x60010000, 0x600100c8))
+        self.assertEqual([key[1] for key in warm],
+                         [".text.hot._ZN6Shared4leafEv", ".text._ZN6Shared5routeEv"])
+
+    def test_column_range_metadata(self):
+        begin, end = hl.COLUMN_RANGE_SYMBOLS
+        self.assertIsNone(hl.column_range({}))
+        self.assertEqual(hl.column_range({begin: 0x60010000, end: 0x60010040}),
+                         (0x60010000, 0x60010040))
+        with self.assertRaisesRegex(hl.LayoutError, "incomplete column range"):
+            hl.column_range({end: 0x60010000})
+
+    def test_write_plan_writes_the_warm_fragment_beside_the_hot_one(self):
+        program = self._program()
+        alignments = {s.key: 4 for s in program.sections}
+        symbols = {hl.START_SYMBOL: 0x60008000}
+        with tempfile.TemporaryDirectory() as directory, \
+                mock.patch.object(hl, "load_program", return_value=(program, symbols)), \
+                mock.patch.object(hl, "load_alignments", return_value=alignments):
+            fragment = Path(directory, hl.FRAGMENT_NAME)
+            hl.write_plan(mock.Mock(), "probe.elf", "probe.map", ["Alpha"], str(fragment), ".")
+            hot = fragment.read_text(encoding="utf-8")
+            warm = Path(directory, hl.WARM_FRAGMENT_NAME).read_text(encoding="utf-8")
+        self.assertIn("(.text.hot._ZN6Shared6kernelEv)", hot)
+        self.assertNotIn(self.LAMBDA, hot)
+        self.assertEqual(
+            [line for line in warm.splitlines() if line.startswith("*")],
+            [f"*Phantasm.ino.cpp.o(.text.unlikely.{self.LAMBDA})",
+             "*Phantasm.ino.cpp.o(.text.unlikely._ZN6Shared6columnEv)"])
+        self.assertIn('ASSERT(ABSOLUTE(.) == 0x600080c0, "warm code layout differs', warm)
+
+
 class HotSets(unittest.TestCase):
     def setUp(self):
         self.program = _program([
@@ -447,6 +520,15 @@ class Planner(unittest.TestCase):
         self.assertEqual(hl.planned_end(program, order, {k: 4 for k in order}, 0x60008000),
                          0x60008180)
 
+    def test_padding_entries_advance_the_fragment_and_its_end(self):
+        program = _program([
+            ("_ZN5Alpha4drawEv", 0x60010000, 0x100, ".text.hot._ZN5Alpha4drawEv", PHANTASM)], [])
+        key = program.sections[0].key
+        fragment = hl.render_fragment(program, [0x20, key], 0x60008120, "warm code layout")
+        self.assertIn("\n. += 0x20;\n*Phantasm.ino.cpp.o(.text.hot._ZN5Alpha4drawEv)\n", fragment)
+        self.assertIn('"warm code layout differs from its plan"', fragment)
+        self.assertEqual(hl.planned_end(program, [0x20, key], {key: 4}, 0x60008000), 0x60008120)
+
 
 class PlannerFallbacks(unittest.TestCase):
     def synthetic_program(self, sizes, groups=None, cold_sizes=()):
@@ -478,6 +560,42 @@ class PlannerFallbacks(unittest.TestCase):
         self.assertEqual(planner.placed[cold[1]], (0x60008000, 0x60008020))
         self.assertEqual(planner.placed[keys[0]][0], 0x60008020)
 
+    def test_filler_sizes_never_move_hot_sections(self):
+        placements = []
+        for cold_size in (32, 24, 8):
+            program, keys, hot_sets, alignments = self.synthetic_program(
+                [32, 32], cold_sizes=[cold_size])
+            planner = hl._Planner(program, hot_sets, alignments, 0x60008000, {})
+            planner.lines["0"][0] = 2
+            order = planner.run()
+            cold = program.sections[-1].key
+            padding = [32 - cold_size] if cold_size < 32 else []
+            self.assertEqual(order, [cold, *padding, *keys])
+            placements.append([planner.placed[key] for key in keys])
+        self.assertEqual(placements[0], placements[1])
+        self.assertEqual(placements[0], placements[2])
+
+    def test_reserved_sections_are_never_filler(self):
+        program, keys, hot_sets, alignments = self.synthetic_program([32, 32], cold_sizes=[32])
+        cold = program.sections[-1].key
+        planner = hl._Planner(program, hot_sets, alignments, 0x60008000, {},
+                              frozenset({cold}))
+        planner.lines["0"][0] = 2
+        self.assertEqual(planner.run(), [32, *keys])
+        self.assertNotIn(cold, planner.placed)
+
+    def test_draw_frames_are_never_filler(self):
+        program, keys, hot_sets, alignments = self.synthetic_program([32, 32])
+        frame = "_ZN5Alpha10draw_frameEv"
+        program = _program(
+            [(s.name[len(".text.hot."):], s.address, s.size, s.name, s.origin)
+             for s in program.sections]
+            + [(frame, 0x60800000, 32, ".text.unlikely." + frame, PHANTASM)], [])
+        planner = hl._Planner(program, hot_sets, alignments | {program.sections[-1].key: 4},
+                              0x60008000, {})
+        planner.lines["0"][0] = 2
+        self.assertEqual(planner.run(), [32, *keys])
+
     def test_shared_final_line_keeps_the_current_placement(self):
         program, keys, hot_sets, alignments = self.synthetic_program([16], cold_sizes=[16])
         start = 0x60008010
@@ -499,8 +617,11 @@ class PlannerFallbacks(unittest.TestCase):
         planner.lines["0"][1] = 0
         self.assertIsNone(planner._shift(keys))
         with mock.patch.object(planner, "_place", wraps=planner._place) as place:
-            self.assertEqual(planner.run(), keys)
+            order = planner.run()
+        self.assertEqual([key for key in order if not isinstance(key, int)], keys)
         self.assertEqual([len(call.args[0]) for call in place.call_args_list], [1, 1])
+        self.assertEqual({planner.placed[key][0] // hl.CACHE_LINE_BYTES % hl.CACHE_SETS
+                          for key in keys}, {1})
 
     def test_overconstrained_plan_retains_the_lowest_violation_order(self):
         sizes = [7924, 7972, 4392, 3452, 4980, 4040, 1316, 7284, 6440, 3640, 1104, 7192]

@@ -7,9 +7,11 @@ an effect slows when its hot flash code maps more lines to one set than the
 cache has ways.
 
 `plan` reads a probe link (ELF, linker map and object section tables), derives
-each effect's hot set and writes the linker-script fragment tools/phantasm.ld
-INCLUDEs. `check` measures the per-set occupancy of every effect's hot set in a
-linked image and fails when any effect exceeds `MAX_LINES_PER_SET`.
+each effect's hot set and writes the two linker-script fragments that
+tools/phantasm.ld INCLUDEs: the hot fragment places every hot set, and the warm
+fragment follows it with the column-rate code outside every hot set. `check`
+measures the per-set occupancy of every effect's hot set in a linked image and
+fails when any effect exceeds `MAX_LINES_PER_SET`.
 
 An effect's roots are the functions whose mangled names name its class or its
 `<Class>Spec`, plus the POVSegmented driver. Its hot set is the transitive
@@ -21,6 +23,13 @@ cold sections that hot, ITCM or startup code calls. Explicit linker startup
 ranges retain roots and traversal without placing the startup code. Members
 rank by call depth from the roots, then by depth-first call order; the gated
 set takes them in rank order, skipping any that would exceed `GATED_BYTES`.
+
+Warm code is the cold and hot flash code outside every hot set that functions
+defined in or instantiated over a `draw_frame` body, or the `Scan::Shader`
+column walkers, reach through the traversed kinds, plus the sections the
+linker's column range routes. Hot and warm addresses depend only on the sizes
+of hot and warm code, so a size change in a `draw_frame` override or in other
+linker-ordered code moves neither.
 
 Run:  python tools/hot_layout.py check --elf firmware.elf --map firmware.map
 """
@@ -61,8 +70,10 @@ GATED_BYTES = 20 * 1024
 #: Most planning passes before the plan with fewest lines over the bound wins.
 PLAN_ROUNDS = 32
 
-#: File name of the generated fragment that tools/phantasm.ld INCLUDEs.
+#: File name of the generated hot fragment that tools/phantasm.ld INCLUDEs.
 FRAGMENT_NAME = "phantasm_hot_layout.ld"
+#: File name of the generated warm fragment, written beside the hot fragment.
+WARM_FRAGMENT_NAME = "phantasm_warm_layout.ld"
 #: Linker symbol tools/phantasm.ld defines where the fragment starts.
 START_SYMBOL = "hs_hot_layout_start"
 #: Linker ranges whose startup code retains its graph role after leaving ITCM.
@@ -70,6 +81,15 @@ STARTUP_RANGE_SYMBOLS = (
     ("hs_hot_layout_startup_ctors_start", "hs_hot_layout_startup_ctors_end"),
     ("hs_hot_layout_startup_raster_start", "hs_hot_layout_startup_raster_end"),
 )
+#: Linker range of the column-rate routes whose probe sections go to the warm fragment.
+COLUMN_RANGE_SYMBOLS = ("hs_hot_layout_column_start", "hs_hot_layout_column_end")
+#: Per-frame entry points: rooted, never warm, never filler, and never a warm
+#: traversal step.
+FRAME_ENTRY = re.compile(r"10draw_frameEv$")
+#: Names of functions that seed the warm closure: code defined in or
+#: instantiated over a `draw_frame` body, and the `Scan::Shader` column walkers.
+WARM_SEED = re.compile(r"10draw_frameEvE|(?<!\d)(?:12draw_columns|17draw_column_times"
+                       r"|17shade_column_time)")
 #: Toolchain archives whose code the layout may place: arithmetic, libm, and
 #: the libc memory primitives (`libc_a-mem*.o`).
 LIBRARY_ARCHIVES = ("libm.a", "libgcc.a")
@@ -541,6 +561,34 @@ class Program:
                 result.overflow.append(key)
         return result
 
+    def warm(self, hot_sets: dict[str, EffectHotSet],
+             column_range: tuple[int, int] | None = None) -> list[tuple[Origin, str]]:
+        """Warm sections outside every hot set, in link order.
+
+        The closure from `WARM_SEED` functions walks the traversed kinds and stops
+        at `FRAME_ENTRY` functions; it contributes their hot and cold flash
+        sections. `column_range` adds every flash section it encloses.
+        """
+        members = {key for hot in hot_sets.values() for _, key in hot.ranked}
+        stack = [f.address for f in self.functions
+                 if WARM_SEED.search(f.name) and not FRAME_ENTRY.search(f.name)]
+        reached: set[int] = set()
+        while stack:
+            function = stack.pop()
+            if function in reached:
+                continue
+            reached.add(function)
+            stack.extend(callee for callee in self.edges.get(function, ())
+                         if self.kind[callee] in TRAVERSED
+                         and not FRAME_ENTRY.search(self.by_address[callee].name))
+        keys = {self.section_of[f].key for f in reached
+                if self.kind[f] in (HOT, COLD) and self.section_of[f].output == FLASH_OUTPUT}
+        if column_range:
+            low, high = column_range
+            keys.update(s.key for s in self.sections if s.output == FLASH_OUTPUT
+                        and low <= s.address < high and s.origin.path != "linker stubs")
+        return sorted(keys - members, key=lambda key: self.by_key[key].address)
+
     def hot_sets(self, effects: list[str]) -> dict[str, EffectHotSet]:
         """Hot sets of every effect in `effects` with roots in the image."""
         driver = self.roots(DRIVER_CLASSES)
@@ -659,13 +707,14 @@ class _Planner:
 
     def __init__(self, program: Program, hot_sets: dict[str, EffectHotSet],
                  alignments: dict[tuple[Origin, str], int], start: int,
-                 promoted: dict[tuple[Origin, str], int]):
+                 promoted: dict[tuple[Origin, str], int],
+                 reserved: frozenset[tuple[Origin, str]] = frozenset()):
         self.program = program
         self.alignments = alignments
         self.hot_sets = hot_sets
         self.placed: dict[tuple[Origin, str], tuple[int, int]] = {}
         self.address = start
-        self.order: list[tuple[Origin, str]] = []
+        self.order: list[tuple[Origin, str] | int] = []
         members: dict[tuple[Origin, str], set[str]] = {}
         self.gates: dict[tuple[Origin, str], frozenset[str]] = {}
         for effect, hot in hot_sets.items():
@@ -697,6 +746,7 @@ class _Planner:
         self.filler = sorted(
             (s.key for s in program.sections
              if s.output == FLASH_OUTPUT and s.key not in members
+             and s.key not in reserved and not FRAME_ENTRY.search(s.name)
              and s.name.startswith((".text.hot", ".text.unlikely"))),
             key=lambda k: (-program.by_key[k].size, k[1], k[0]))
         self.lines = {effect: [0] * CACHE_SETS for effect in hot_sets}
@@ -810,7 +860,16 @@ class _Planner:
                 return key
         return None
 
-    def run(self) -> list[tuple[Origin, str]]:
+    def _fill(self, end: int) -> None:
+        """Filler sections up to `end`, then padding bytes to reach it."""
+        while (filler := self._gap_filler(end - self.address)) is not None:
+            self.filler.remove(filler)
+            self._place([filler])
+        if end > self.address:
+            self.order.append(end - self.address)
+            self.address = end
+
+    def run(self) -> list[tuple[Origin, str] | int]:
         while self.units:
             users, serial, keys = self.units[0]
             shift = self._shift(keys)
@@ -827,36 +886,34 @@ class _Planner:
             if unit is not None:
                 self._place(self.units.pop(unit)[2])
                 continue
-            filler = self._gap_filler(gap)
-            if filler is None:
-                self._place(keys)
-                self.units.pop(0)
-                continue
-            self.filler.remove(filler)
-            self._place([filler])
+            self._fill(self.address + gap)
         return self.order
 
 
 def plan(program: Program, hot_sets: dict[str, EffectHotSet],
-         alignments: dict[tuple[Origin, str], int], start: int) -> list[tuple[Origin, str]]:
-    """Order of the gated sections, and any filler between them, from `start`.
+         alignments: dict[tuple[Origin, str], int], start: int,
+         reserved: frozenset[tuple[Origin, str]] = frozenset()
+         ) -> list[tuple[Origin, str] | int]:
+    """Order of the gated sections, filler and padding byte counts from `start`.
 
     Every hot-set member groups into units by the set of effects whose hot sets
     hold it, in the first such effect's depth-first call order, split at one
     cache way, so each call subtree stays contiguous. Units go most-shared first,
     then largest gated code first: a unit whose gated code fits at the current
     address is placed there; otherwise the gap to the nearest address where it
-    fits is filled with another unit that fits, sharers first, else with a hot
-    or cold flash section outside every hot set. If the gap cannot be filled,
-    the unit is placed at the current address. A unit with no fitting address
-    splits in two; a single section with none is placed where it is.
+    fits is filled with another unit that fits, sharers first, else with hot or
+    cold flash sections outside every hot set, `reserved` and `FRAME_ENTRY`,
+    largest first, and padding to that address, so filler sizes never move a
+    hot set. A unit with
+    no fitting address splits in two; a single section with none is placed
+    where it is.
     While lines exceed the bound, the plan repeats with the units holding them
     moved ahead, up to `PLAN_ROUNDS` times; the plan with fewest such lines wins.
     """
     promoted: dict[tuple[Origin, str], int] = {}
-    best: tuple[int, list[tuple[Origin, str]]] | None = None
+    best: tuple[int, list[tuple[Origin, str] | int]] | None = None
     for _ in range(PLAN_ROUNDS):
-        planner = _Planner(program, hot_sets, alignments, start, promoted)
+        planner = _Planner(program, hot_sets, alignments, start, promoted, reserved)
         order = planner.run()
         over, units = planner.violations()
         if best is None or over < best[0]:
@@ -868,10 +925,17 @@ def plan(program: Program, hot_sets: dict[str, EffectHotSet],
     return best[1]
 
 
-def render_fragment(program: Program, order: list[tuple[Origin, str]], end: int) -> str:
-    """Linker-script statements placing `order`, then an end-address check."""
+def render_fragment(program: Program, order: list[tuple[Origin, str] | int], end: int,
+                    subject: str = "hot code layout") -> str:
+    """Linker-script statements placing `order`, then an end-address check.
+
+    An integer entry of `order` is that many padding bytes.
+    """
     out = ["/* Generated by tools/hot_layout.py from the probe link. */"]
     for key in order:
+        if isinstance(key, int):
+            out.append(f". += 0x{key:x};")
+            continue
         section = program.by_key[key]
         origin = section.origin
         if origin.member:
@@ -879,16 +943,19 @@ def render_fragment(program: Program, order: list[tuple[Origin, str]], end: int)
         else:
             out.append(f"*{_basename(origin.path)}({section.name})")
     out.append(f"ASSERT(ABSOLUTE(.) == 0x{end:08x}, "
-               f"\"hot code layout differs from its plan\");")
+               f"\"{subject} differs from its plan\");")
     return "\n".join(out) + "\n"
 
 
-def planned_end(program: Program, order: list[tuple[Origin, str]],
+def planned_end(program: Program, order: list[tuple[Origin, str] | int],
                 alignments: dict[tuple[Origin, str], int], start: int) -> int:
-    """Address after the last section of `order` placed from `start`."""
+    """Address after the last entry of `order` placed from `start`."""
     at = start
     for key in order:
-        at = _align(at, alignments[key]) + program.by_key[key].size
+        if isinstance(key, int):
+            at += key
+        else:
+            at = _align(at, alignments[key]) + program.by_key[key].size
     return at
 
 
@@ -921,18 +988,27 @@ class Toolchain:
         return result.stdout
 
 
+def _linker_range(symbols: dict[str, int], begin: str, end: str,
+                  what: str) -> tuple[int, int] | None:
+    if begin not in symbols and end not in symbols:
+        return None
+    if begin not in symbols or end not in symbols:
+        raise LayoutError(f"incomplete {what} range: {begin}, {end}")
+    if not FLASH_START <= symbols[begin] <= symbols[end]:
+        raise LayoutError(f"invalid {what} range: {begin}, {end}")
+    return symbols[begin], symbols[end]
+
+
 def startup_ranges(symbols: dict[str, int]) -> tuple[tuple[int, int], ...]:
     """Explicit startup graph ranges, or none for links without the metadata."""
-    ranges = []
-    for begin, end in STARTUP_RANGE_SYMBOLS:
-        if begin not in symbols and end not in symbols:
-            continue
-        if begin not in symbols or end not in symbols:
-            raise LayoutError(f"incomplete startup range: {begin}, {end}")
-        if not FLASH_START <= symbols[begin] <= symbols[end]:
-            raise LayoutError(f"invalid startup range: {begin}, {end}")
-        ranges.append((symbols[begin], symbols[end]))
-    return tuple(ranges)
+    ranges = (_linker_range(symbols, begin, end, "startup")
+              for begin, end in STARTUP_RANGE_SYMBOLS)
+    return tuple(r for r in ranges if r is not None)
+
+
+def column_range(symbols: dict[str, int]) -> tuple[int, int] | None:
+    """The linker's column-rate route range, or None for links without it."""
+    return _linker_range(symbols, *COLUMN_RANGE_SYMBOLS, "column")
 
 
 def load_program(tools: Toolchain, elf: str, map_path: str) -> tuple[Program, dict[str, int]]:
@@ -966,19 +1042,23 @@ def load_alignments(tools: Toolchain, keys: set[tuple[Origin, str]],
 
 def write_plan(tools: Toolchain, elf: str, map_path: str, effects: list[str],
                fragment: str, root: str) -> None:
-    """Plan from a probe link and write the fragment."""
+    """Plan from a probe link and write the hot fragment and the warm one beside it."""
     program, symbols = load_program(tools, elf, map_path)
     if START_SYMBOL not in symbols:
         raise LayoutError(f"probe map defines no {START_SYMBOL}")
     hot_sets = program.hot_sets(effects)
     start = symbols[START_SYMBOL]
+    warm = program.warm(hot_sets, column_range(symbols))
     placeable = {key for hot in hot_sets.values() for _, key in hot.ranked}
     placeable |= {s.key for s in program.sections if s.output == FLASH_OUTPUT
                   and s.name.startswith((".text.hot", ".text.unlikely"))}
-    alignments = load_alignments(tools, placeable, root)
-    order = plan(program, hot_sets, alignments, start)
+    alignments = load_alignments(tools, placeable | set(warm), root)
+    order = plan(program, hot_sets, alignments, start, frozenset(warm))
     end = planned_end(program, order, alignments, start)
+    warm_end = planned_end(program, warm, alignments, end)
     Path(fragment).write_text(render_fragment(program, order, end), encoding="utf-8")
+    Path(fragment).with_name(WARM_FRAGMENT_NAME).write_text(
+        render_fragment(program, warm, warm_end, "warm code layout"), encoding="utf-8")
 
 
 def check(tools: Toolchain, elf: str, map_path: str, effects: list[str],

@@ -1,8 +1,8 @@
 """PlatformIO pre-build hook: two-pass link that lays out hot flash code.
 
-For an env linked by tools/phantasm.ld, the link becomes: a probe link with an
-empty tools/hot_layout.py fragment, the layout plan written from the probe, the
-final link with that fragment, and the hot-layout gate on the final image. The
+For an env linked by tools/phantasm.ld, the link becomes: a probe link with
+empty tools/hot_layout.py fragments, the layout plan written from the probe, the
+final link with those fragments, and the hot-layout gate on the final image. The
 probe never reads a previous plan, so one source tree always yields one layout.
 """
 
@@ -61,9 +61,9 @@ if os.path.basename(env.subst("$LDSCRIPT_PATH")) == "phantasm.ld":
     def _write_probe_fragment(target, source, env):
         for directory in (_PROBE_DIR, _FINAL_DIR):
             os.makedirs(directory, exist_ok=True)
-        with open(os.path.join(_PROBE_DIR, hot_layout.FRAGMENT_NAME), "w",
-                  encoding="utf-8") as fragment:
-            fragment.write("/* Probe link: no hot code layout. */\n")
+        for name in (hot_layout.FRAGMENT_NAME, hot_layout.WARM_FRAGMENT_NAME):
+            with open(os.path.join(_PROBE_DIR, name), "w", encoding="utf-8") as fragment:
+                fragment.write("/* Probe link: no hot code layout. */\n")
         return 0
 
     def _plan(target, source, env):

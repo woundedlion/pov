@@ -73,7 +73,8 @@
  * @brief Size-optimized non-inlined setup code in cached flash. */
 /** @def HS_LATE_FLASH_MEMBER
  *  @brief Non-inlined flash code with its callees inlined, placed by
- *         tools/phantasm.ld after every other code section. */
+ *         tools/phantasm.ld after the other column-rate code and before
+ *         every per-frame and cold section. */
 /** @def HS_HOT_ITCM_MEMBER
  *  @brief Non-inlined selectively optimized hot function resident in ITCM. */
 /** @def HS_ITCM_MEMBER

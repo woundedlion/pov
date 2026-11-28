@@ -49,6 +49,21 @@ foreach(range IN ITEMS ctors raster)
   check_routing("extra_startup_${range}_route" "${changed}"
     "startup ${range} range must contain exactly its routing block")
 endforeach()
+foreach(bound IN ITEMS start end)
+  string(REPLACE "hs_hot_layout_column_${bound} = .;" "" changed "${baseline}")
+  check_routing("missing_column_${bound}" "${changed}" "column range must enclose its routing block")
+endforeach()
+string(REPLACE "hs_hot_layout_column_end = .;"
+  "*(.text.unrelated)\nhs_hot_layout_column_end = .;" changed "${baseline}")
+check_routing(extra_column_route "${changed}" "column range must contain exactly its routing block")
+string(REPLACE "INCLUDE phantasm_warm_layout.ld" "" changed "${baseline}")
+string(REPLACE "*libm.a:*(.text .text.*)"
+  "*libm.a:*(.text .text.*)\nINCLUDE phantasm_warm_layout.ld" changed "${changed}")
+check_routing(late_warm_include "${changed}" "warm-code layout INCLUDE")
+string(REPLACE "*(.text.late*)" "" changed "${baseline}")
+string(REPLACE "hs_hot_layout_column_end = .;"
+  "hs_hot_layout_column_end = .;\n*(.text.late*)" changed "${changed}")
+check_routing(late_late_code "${changed}" "warm-code layout INCLUDE")
 set(setup_routes "")
 foreach(range IN ITEMS ctors raster)
   string(FIND "${baseline}" "hs_hot_layout_startup_${range}_start = .;" start)

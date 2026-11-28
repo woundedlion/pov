@@ -4,9 +4,9 @@
  * Custom Teensy 4.0 linker script for the Phantasm environments.
  * FORKED FROM: framework-arduinoteensy 1.162.0
  *
- * FLASH routing covers the generated hot-code layout, cold libraries and
- * effect factories, const rodata, spawn-time init, cold-attribute and hot-
- * leaf sections, cold constructors/destructors and mesh builders, and
+ * FLASH routing covers the generated hot and warm code layouts, cold
+ * libraries and effect factories, const rodata, spawn-time init, cold-attribute
+ * and hot-leaf sections, cold constructors/destructors and mesh builders, and
  * framework one-time setup.
  * Libgcc arithmetic helpers use cached flash, retaining ITCM capacity.
  * The Teensy core USB/serial stack and one-time setup objects also use flash.
@@ -54,6 +54,10 @@ SECTIONS
 		hs_hot_layout_start = .;
 		INCLUDE phantasm_hot_layout.ld
 		hs_hot_layout_end = .;
+		/* Column-rate code outside every hot set, then HS_LATE_FLASH_MEMBER
+		 * code, ahead of all per-frame and cold code. */
+		INCLUDE phantasm_warm_layout.ld
+		*(.text.late*)
 		/* Libraries and factories use flash. */
 		*libm.a:*(.text .text.*)
 		*libc_nano.a:*(.text .text.*)
@@ -65,6 +69,8 @@ SECTIONS
 		*(.text._ZN*4initEv)
 		/* HS_FLASH_MEMBER (attribute cold) sections. */
 		*(.text.unlikely*)
+		/* Column-rate routes; the warm layout relocates their probe sections. */
+		hs_hot_layout_column_start = .;
 		/* Selectively optimized hot leaves intentionally executed from cache. */
 		*(.text.hot*)
 		/* Out-of-line HyperLattice column dispatch. */
@@ -80,6 +86,7 @@ SECTIONS
 		*(.text.*StretchedShape*)
 		*(.text.*MobiusPullback*)
 		*(.text._ZNK3SDF12PreparedFace8distanceILb1EEEvRKN4math6VectorERNS_14DistanceResultEf)
+		hs_hot_layout_column_end = .;
 		/* Sections without source-level cold annotations: generated ctors
 		 * (Animation graph nodes, PolyMesh). */
 		*(.text._ZN9Animation*C1E*)
@@ -251,8 +258,6 @@ SECTIONS
 		*(.progmem*)
 		/* Route all const rodata to flash instead of DTCM (RAM1). */
 		*(SORT_BY_ALIGNMENT(SORT_BY_NAME(.rodata*)))
-		/* HS_LATE_FLASH_MEMBER code, after every other code section. */
-		*(.text.late*)
 		*(.text._ZN8Pullback10Modulation22AnalyticAxialResources*)
 		. = ALIGN(4);
 	} > FLASH

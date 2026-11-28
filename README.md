@@ -1233,12 +1233,16 @@ firmware support.
 Every environment linked by `tools/phantasm.ld` links twice
 (`tools/teensy_hot_layout.py`). A probe link feeds `tools/hot_layout.py`,
 which derives each effect's hot flash code from the probe's call graph and
-writes the linker-script fragment `phantasm.ld` INCLUDEs. The fragment orders
-that code so each effect's first 20 KiB of it maps at most two lines to any set
-of the 2-way, 32 KiB instruction cache. The final link uses the fragment, and
-the hot-layout gate fails the build when an effect exceeds two lines in a set,
-naming the effect and functions. The fragment lives in the build directory and
-is never committed; a new effect needs no linker edits.
+writes the linker-script fragments `phantasm.ld` INCLUDEs. The hot fragment
+orders that code so each effect's first 20 KiB of it maps at most two lines to
+any set of the 2-way, 32 KiB instruction cache, filling gaps with cold code and
+padding so filler sizes never move it. The warm fragment follows with the
+column-rate code outside every hot set, ahead of all per-frame and cold code, so
+a size change in a `draw_frame` or setup function moves neither fragment. The
+final link uses the fragments, and the hot-layout gate fails the build when an
+effect exceeds two lines in a set, naming the effect and functions. The
+fragments live in the build directory and are never committed; a new effect
+needs no linker edits.
 
 The `bench` environment runs the stationary colour diagnostic. `just bench` builds
 and uploads it under the per-board device lock; set `HS_TEENSY_PORT=COMn` to
