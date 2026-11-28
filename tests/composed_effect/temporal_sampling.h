@@ -1643,6 +1643,91 @@ inline void test_millefiori_column_color_phase() {
   }
 }
 
+/** @brief Interference and baked axial sources evaluate their recipe at the
+ * column-time clock rather than blending endpoint outputs. */
+inline void test_axial_sources_column_phase() {
+  using namespace Pullback;
+  using FX = Millefiori<SMALL_W, SMALL_H>;
+  reset_globals();
+  FX effect;
+  effect.init();
+  const auto check = [&]<Pattern::SourceKind Source,
+                         Pattern::Evaluation Evaluation>() {
+    using Provider =
+        ModulationProvider<typename FX::Binding, "field", Source, Evaluation>;
+    constexpr bool BAKED = Evaluation == Pattern::Evaluation::BAKED_CUBE;
+    HS_CONTEXT("source / baked", static_cast<int>(Source), int(BAKED));
+    auto from = ComposedFrameWhiteBox::frame(effect);
+    auto to = from;
+    auto config = from.params.template get<"field">().modulation;
+    config.enabled = true;
+    config.source = Source;
+    config.evaluation = Evaluation;
+    config.mechanic = {ColorModulation::Mechanic::HUE_ROTATION, 0.35f};
+    config.sine = {math::Vector(0.36f, 0.48f, 0.8f), 1.5f, 0.21f, 0.0f};
+    config.interference.axis = math::Y_AXIS;
+    config.interference.axis_b = math::X_AXIS;
+    config.interference.frequency = 1.25f;
+    config.interference.frequency_b = 2.0f;
+    config.interference.offset_b = 0.37f;
+    config.grid.axis = math::Z_AXIS;
+    config.grid.axis_b = math::X_AXIS;
+    config.grid.frequency = 1.25f;
+    config.grid.frequency_b = 0.75f;
+    config.grid.offset_b = 0.37f;
+    HS_EXPECT_TRUE(Modulation::valid(config));
+    Modulation::Resources<BAKED> previous, current;
+    bind_modulation_endpoints<"field">(from, to, config, previous, current,
+                                       0.99f, 0.01f);
+    auto direct = config;
+    direct.evaluation = Pattern::Evaluation::DIRECT;
+    for (float fraction : {0.25f, 0.5f, 0.75f}) {
+      const auto column = FrameInterval(from, to).at(fraction);
+      HS_EXPECT_TRUE(column.temporal.phase_compatible);
+      const auto prepared = Provider::prepare(column);
+      HS_EXPECT_TRUE(prepared.ready);
+      if (!prepared.ready)
+        continue;
+      auto clock = Modulation::init(direct);
+      clock.phase.phase_turns =
+          Spacetime::ClockInterval(0.99f, 0.01f, 1.0f).sample(fraction);
+      Modulation::Resources<false> reference;
+      const auto &exact = reference.prepare(direct, clock);
+      for (const auto &direction :
+           {math::X_AXIS, math::Y_AXIS, math::Z_AXIS,
+            math::Vector(0.3f, 0.4f, 0.5f).normalized(),
+            math::Vector(-0.7f, 0.2f, -0.4f).normalized()}) {
+        PhaseScratch scratch;
+        const FieldSample field{0.5f, 0.7f, direction, 0.0f};
+        HS_EXPECT_NEAR(Color::Modulate<Provider>::sample_phase_scalar(
+                           field, prepared, scratch),
+                       Modulation::sample(
+                           exact, Pattern::SphereDirection::admit(direction)),
+                       2e-5f);
+      }
+    }
+    auto changed = to;
+    if constexpr (Source == Pattern::SourceKind::SPHERE_INTERFERENCE)
+      changed.params.template get<"field">().modulation.interference.offset_b +=
+          0.1f;
+    else if constexpr (Source == Pattern::SourceKind::SPHERE_SMOOTH_GRID)
+      changed.params.template get<"field">().modulation.grid.frequency += 0.1f;
+    else
+      changed.params.template get<"field">().modulation.sine.offset += 0.1f;
+    const auto column = FrameInterval(from, changed).at(0.5f);
+    HS_EXPECT_FALSE(column.temporal.phase_compatible);
+    HS_EXPECT_FALSE(Provider::prepare(column).ready);
+  };
+  check.template operator()<Pattern::SourceKind::SPHERE_INTERFERENCE,
+                            Pattern::Evaluation::DIRECT>();
+  check.template operator()<Pattern::SourceKind::SPHERE_INTERFERENCE,
+                            Pattern::Evaluation::BAKED_CUBE>();
+  check.template operator()<Pattern::SourceKind::DIRECTIONAL_SINE,
+                            Pattern::Evaluation::BAKED_CUBE>();
+  check.template operator()<Pattern::SourceKind::SPHERE_SMOOTH_GRID,
+                            Pattern::Evaluation::BAKED_CUBE>();
+}
+
 /** @brief GridWorms samples its directional sine phase along the shortest arc
  * and rejects changed wave recipes. */
 inline void test_grid_worms_sine_column_phase() {

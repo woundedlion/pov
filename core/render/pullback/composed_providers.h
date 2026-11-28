@@ -1134,6 +1134,10 @@ struct ModulationProvider {
   }
   /// Whether endpoint noise cubes may share the column color tail.
   static constexpr bool CUBE_PHASE = SourceParams::CUBE_NOISE;
+  /// Whether axial interference may share the column color tail.
+  static constexpr bool INTERFERENCE_PHASE =
+      PhaseV && !DynamicV &&
+      SourceV == Pattern::SourceKind::SPHERE_INTERFERENCE;
   using PhasePrepared = typename decltype([] {
     if constexpr (CACHED_NOISE)
       return std::type_identity<Color::ChamberPhaseStateFor<
@@ -1141,6 +1145,8 @@ struct ModulationProvider {
               typename BindingT::Spec>::Type>>{};
     else if constexpr (CUBE_PHASE)
       return std::type_identity<Color::CubePhaseModulationState>{};
+    else if constexpr (INTERFERENCE_PHASE)
+      return std::type_identity<Color::InterferencePhaseModulationState>{};
     else
       return std::type_identity<Color::PhaseModulationState>{};
   }())::type; ///< Column phase state.
@@ -1216,10 +1222,15 @@ struct ModulationProvider {
         }
         if (source == Pattern::SourceKind::NOISE && direct)
           prepare_noise_phase(result, resource, frame);
-        else if (source == Pattern::SourceKind::SPHERE_SMOOTH_GRID && direct)
-          prepare_grid_phase(result, resource, frame.temporal.fraction);
+        else if (source == Pattern::SourceKind::SPHERE_SMOOTH_GRID)
+          prepare_wave_pair_phase<Pattern::SourceKind::SPHERE_SMOOTH_GRID>(
+              result, resource, frame.temporal.fraction);
+        if constexpr (INTERFERENCE_PHASE)
+          if (source == Pattern::SourceKind::SPHERE_INTERFERENCE)
+            prepare_wave_pair_phase<Pattern::SourceKind::SPHERE_INTERFERENCE>(
+                result, resource, frame.temporal.fraction);
         if constexpr (SINE_PHASE)
-          if (source == Pattern::SourceKind::DIRECTIONAL_SINE && direct)
+          if (source == Pattern::SourceKind::DIRECTIONAL_SINE)
             prepare_sine_phase(result, resource, frame.temporal.fraction);
       }
       return result;
@@ -1319,19 +1330,21 @@ private:
     result.ready = true;
   }
 
-  /** @brief Prepares an interpolated smooth-grid phase.
+  /** @brief Prepares the interpolated phases of a two-wave source.
+   * @tparam Source Smooth grid or interference.
    * @tparam Resource Endpoint modulation views.
-   * @param result Column state receiving the grid.
+   * @param result Column state receiving both waves.
    * @param resource Retained and current sources.
    * @param fraction Column frame fraction. */
-  template <typename Resource>
-  HS_HOT_INLINE static void prepare_grid_phase(PhasePrepared &result,
-                                               const Resource &resource,
-                                               float fraction) {
+  template <Pattern::SourceKind Source, typename Resource>
+  HS_HOT_INLINE static void prepare_wave_pair_phase(PhasePrepared &result,
+                                                    const Resource &resource,
+                                                    float fraction) {
     if (!phase_endpoints_ready(resource))
       return;
-    const auto &a = std::get<3>(resource.previous_modulation->source);
-    const auto &b = std::get<3>(resource.modulation->source);
+    constexpr size_t INDEX = static_cast<size_t>(Source);
+    const auto &a = std::get<INDEX>(resource.previous_modulation->source);
+    const auto &b = std::get<INDEX>(resource.modulation->source);
     result.grid = b;
     result.grid.a.phase_turns =
         Spacetime::ClockInterval(a.a.phase_turns, b.a.phase_turns, 1.0f)

@@ -366,6 +366,9 @@ struct CubePhaseModulationState : PhaseModulationState {
   const Pattern::SphereLutView *cube_current = nullptr;  ///< Current cube.
   float cube_fraction = 0.0f; ///< Current cube weight.
 };
+
+/** @brief Column phase of a family whose source is axial interference. */
+struct InterferencePhaseModulationState : PhaseModulationState {};
 static_assert(sizeof(Pattern::SphereSmoothGrid::Prepared) == 40);
 
 /** @brief Optional chamber patches shared by a direct-noise color tail.
@@ -453,6 +456,10 @@ HS_HOT_INLINE inline float sample_phase_scalar(const FieldSample &field,
       if (prepared.source == Pattern::SourceKind::DIRECTIONAL_SINE)
         return Pattern::DirectionalSine::sample(scratch.admit(field.sphere),
                                                 prepared.grid.a);
+    if constexpr (std::is_same_v<Phase, InterferencePhaseModulationState>)
+      if (prepared.source == Pattern::SourceKind::SPHERE_INTERFERENCE)
+        return Pattern::SphereInterference::sample(scratch.admit(field.sphere),
+                                                   prepared.grid);
     scalar = Pattern::SphereSmoothGrid::sample(scratch.admit(field.sphere),
                                                prepared.grid);
   }

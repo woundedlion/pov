@@ -78,6 +78,7 @@ inline int run_composed_effect_tests() {
   HS_RUN(test_composed_persistent_prepared_frame);
   HS_RUN(test_composed_document_modulation_members);
   HS_RUN(test_millefiori_column_color_phase);
+  HS_RUN(test_axial_sources_column_phase);
   HS_RUN(test_grid_worms_sine_column_phase);
   HS_RUN(test_retained_equal_palette_hue_view);
   HS_RUN(test_retained_palette_identity_rejects_changes);

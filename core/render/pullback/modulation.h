@@ -154,7 +154,7 @@ HS_SIZE_FLASH_MEMBER inline bool same_topology(const Config &a,
  * @return Whether both endpoints share every wave control. */
 HS_FLASH_MEMBER inline bool sine_phase_compatible(const Config &a,
                                                   const Config &b) {
-  return b.evaluation == Pattern::Evaluation::DIRECT && a.sine == b.sine;
+  return a.sine == b.sine;
 }
 /** @brief Checks recipes admitted by column-phase color sampling.
  * @param a Previous recipe.
@@ -172,8 +172,10 @@ inline bool phase_compatible(const Config &a, const Config &b) {
             a.noise == b.noise && a.seed == b.seed);
   if (b.source == Pattern::SourceKind::DIRECTIONAL_SINE)
     return sine_phase_compatible(a, b);
+  if (b.source == Pattern::SourceKind::SPHERE_INTERFERENCE)
+    return a.interference == b.interference;
   return b.source == Pattern::SourceKind::SPHERE_SMOOTH_GRID &&
-         b.evaluation == Pattern::Evaluation::DIRECT && a.grid == b.grid;
+         a.grid == b.grid;
 }
 /** @brief Interpolates controls within one recipe topology.
  * @param a Previous controls.
