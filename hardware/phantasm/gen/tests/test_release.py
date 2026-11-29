@@ -285,6 +285,7 @@ class ReleaseTests(unittest.TestCase):
                 release.build(self.project, revision, destination)
                 record = json.loads((destination / "release.json").read_text())
                 self.assertEqual("finish_stackup" in record["validation"], revision == "1.2")
+                self.assertEqual("fixed_placements" in record["validation"], revision == "1.2")
 
     def test_failures_never_publish(self):
         for failure in ("copper", "gate", "source_change", "evaluated_change", "snapshot_change"):
@@ -436,6 +437,24 @@ class ReleaseTests(unittest.TestCase):
         board = self.fabrication_board()
         board.write_text(board.read_text(encoding="utf-8").replace('(net_name "GND")', ''), encoding="utf-8")
         self.assertEqual(fab.validate_zone_geometry(board), fab.MIN_COPPER_POURS)
+
+    def test_rev_1_2_preflight_rejects_displaced_sync_filter(self):
+        project = self.root / "moved-filter"
+        release.snapshot(committed_project("1.2"), project)
+        board_path = project / "phantasm.kicad_pcb"
+        board = fab.read_board(board_path)
+        release.preflight(project, "1.2", check_copper=False)
+
+        moved = {"C_SYNC": [27.8, 22.8, 90], "R1": [27.92, 28.89], "R2": [9.26, 30.04]}
+        for footprint in release.F(board, "footprint"):
+            ref = release.connectivity.footprint_reference(footprint)
+            if ref in moved:
+                release.F(footprint, "at")[0][1:] = moved[ref]
+        with mock.patch.object(fab, "read_board", return_value=board):
+            with self.assertRaisesRegex(ValueError, "fixed_placements") as raised:
+                release.preflight(project, "1.2", check_copper=False)
+        for ref in moved:
+            self.assertIn(f"{ref} at", str(raised.exception))
 
     def test_preflight_rejects_non_ground_pours_on_the_rev_1_1_board(self):
         project = self.root / "wrong-plane-net"

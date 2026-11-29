@@ -5,6 +5,7 @@ from dataclasses import replace
 from datetime import datetime
 from decimal import Decimal
 import json
+import math
 from pathlib import Path
 import shutil
 import subprocess
@@ -14,6 +15,8 @@ import tempfile
 import board_metadata
 import connectivity
 import fab
+from fab_gates import finite_mm
+from pcb_layouts import REVISION_LAYOUTS
 import pcb_model
 import sexp
 from kicad_common import F
@@ -101,6 +104,39 @@ def fabrication_options(project, revision):
             "assembly_side": fab.ASSEMBLY_SIDE}
 
 
+def validate_fixed_placements(board):
+    layout = REVISION_LAYOUTS["1.2"]
+    expected = layout.fixed | layout.edge_placements
+    footprints = {ref: [] for ref in expected}
+    for footprint in F(board, "footprint"):
+        ref = connectivity.footprint_reference(footprint)
+        if ref in expected:
+            footprints[ref].append(footprint)
+
+    failures = []
+    for ref, (want_x, want_y, want_angle) in expected.items():
+        if len(footprints[ref]) != 1:
+            failures.append(f"{ref}: expected one footprint, found {len(footprints[ref])}")
+            continue
+        at = F(footprints[ref][0], "at")
+        if len(at) != 1 or len(at[0]) not in (3, 4):
+            failures.append(f"{ref}: expected one placement with x, y, and optional rotation")
+            continue
+        try:
+            x, y = map(finite_mm, at[0][1:3])
+            angle = finite_mm(at[0][3]) if len(at[0]) == 4 else 0
+        except (ValueError, TypeError):
+            failures.append(f"{ref}: invalid position or rotation")
+            continue
+        distance = math.hypot(x - want_x, y - want_y)
+        rotation_error = abs(math.remainder(angle - want_angle, 360))
+        if distance > 0.01 or rotation_error > 0.1:
+            failures.append(f"{ref} at ({x:g}, {y:g}, {angle:g}°); "
+                            f"expected ({want_x:g}, {want_y:g}, {want_angle:g}°)")
+    if failures:
+        raise ValueError("; ".join(failures))
+
+
 def preflight(project, revision, check_copper=True):
     board_path = project / f"{PROJECT}.kicad_pcb"
     board = fab.read_board(board_path)
@@ -114,6 +150,8 @@ def preflight(project, revision, check_copper=True):
         "solder_mask": lambda: fab.validate_solder_mask(board_path, board=board),
         "plot_origin": lambda: fab.validate_plot_origin(board_path, board=board),
     }
+    if revision == "1.2":
+        checks["fixed_placements"] = lambda: validate_fixed_placements(board)
     failures = []
     for name, check in checks.items():
         try:
@@ -202,7 +240,7 @@ def build(project, revision, destination=None):
                       "generator_sha256": {path.name: fab.sha256_file(path)
                                            for path in sorted(Path(__file__).parent.glob("*.py"))}},
             "validation": ["mechanical_width", "project_rules", "zones", "vias", "solder_mask", "plot_origin",
-                           *(["finish_stackup"] if revision == "1.2" else []),
+                           *(["finish_stackup", "fixed_placements"] if revision == "1.2" else []),
                            "connectivity", "ERC", "DRC", "parity",
                            "netlist", "assembly", "export_content"],
             "files": inventory(stage),
