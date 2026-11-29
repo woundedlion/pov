@@ -87,6 +87,11 @@ class EngineSourceState(unittest.TestCase):
         self.write("docs/specs/proposal.md", "Draft\n")
         self.assertEqual(engine_source_state.changed_sources(self.root), [])
 
+    def test_rename_into_unshipped_docs_reports_the_old_path(self):
+        (self.root / "docs/specs").mkdir(parents=True)
+        self.git("mv", "old.txt", "docs/specs/old.txt")
+        self.assertEqual(engine_source_state.changed_sources(self.root), ["old.txt"])
+
     def test_shipped_screenshots_remain_dirty(self):
         (self.root / "docs/screenshots").mkdir(parents=True)
         (self.root / "docs/screenshots/Effect.png").write_bytes(b"png")

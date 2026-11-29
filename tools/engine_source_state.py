@@ -22,7 +22,7 @@ def ships(path: str) -> bool:
 
 
 def changed_sources(root: Path) -> list[str]:
-    changed = [*git_nul_list(root, "diff", "HEAD", "--name-only", "-z"),
+    changed = [*git_nul_list(root, "diff", "HEAD", "--name-only", "--no-renames", "-z"),
                *git_nul_list(root, "ls-files", "--others", "--exclude-standard", "-z")]
     return [path for path in changed if ships(path)]
 
