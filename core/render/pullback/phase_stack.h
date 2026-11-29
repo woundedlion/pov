@@ -315,12 +315,11 @@ class PhaseModulationStack {
 
   /** @brief Applies ready layers through their bound samplers and unready
    * layers at the column phase.
-   * @tparam Pairs Whether direct noise endpoints may differ.
    * @tparam Axial Whether axial sources are evaluated analytically.
    * @tparam SETTLE Whether the RGB hue-table carrier's gain is settled.
    * @param sample Carrier, updated in place.
    * @param stack Bound phase stack. */
-  template <bool Pairs, bool Axial, bool SETTLE>
+  template <bool Axial, bool SETTLE>
   HS_LATE_FLASH_MEMBER static void
   apply_column_phase(ColorSample &sample, const PhaseModulationStack &stack) {
     PhaseScratch scratch;
@@ -343,7 +342,6 @@ class PhaseModulationStack {
 public:
   /** @brief Binds phase layers whose unready layers sample at the column
    * phase.
-   * @tparam Pairs Whether direct noise endpoints may differ.
    * @tparam Axial Whether axial sources are evaluated analytically.
    * @tparam SETTLE Whether a brightness gain may reach the RGB hue tables.
    * @tparam Layers Typed phase layers.
@@ -352,16 +350,16 @@ public:
    * @param cached Whether the interval base cache admits this column.
    * @param inputs Prepared phase layer views.
    * @return Stack applying every layer once per sample. */
-  template <bool Pairs, bool Axial, bool SETTLE, typename... Layers>
+  template <bool Axial, bool SETTLE, typename... Layers>
   static PhaseModulationStack
   bind_column_phase(const TemporalGeneratedPaletteState &base, float weight,
                     bool cached, Layers... inputs) {
     PhaseModulationStack stack(base, weight, cached, inputs...);
-    stack.apply = &apply_column_phase<Pairs, Axial, false>;
+    stack.apply = &apply_column_phase<Axial, false>;
     if constexpr (SETTLE)
       if (cached && base.lab.rgb_low &&
           base.current.brightness_envelope != BrightnessEnvelope::NONE)
-        stack.apply = &apply_column_phase<Pairs, Axial, true>;
+        stack.apply = &apply_column_phase<Axial, true>;
     return stack;
   }
 

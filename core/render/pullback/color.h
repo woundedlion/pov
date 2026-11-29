@@ -173,11 +173,10 @@ template <typename State> struct GeneratedPalette : ApproximationDefaults {
   HS_LATE_FLASH_MEMBER static Column
   bind_column_phase_stack(const Prepared &base, float fraction, bool cached,
                           const typename Policies::Prepared &...layers) {
-    constexpr bool PAIRS = (Policies::COLUMN_PAIRS || ...);
     constexpr bool AXIAL = (Policies::COLUMN_AXIAL || ...);
     return Column{
         std::in_place_index<1>,
-        PhaseModulationStack::bind_column_phase<PAIRS, AXIAL, SCALED_RGB>(
+        PhaseModulationStack::bind_column_phase<AXIAL, SCALED_RGB>(
             base, fraction, cached,
             PhaseLayer<typename Policies::Prepared, Policies::SINE_PHASE>{
                 layers}...)};
