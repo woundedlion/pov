@@ -12,6 +12,7 @@ export PCB_INPUTS='^(hardware/phantasm/|hardware/pov_segmented\.h$|tools/ci/kica
 # Top-level job keys in a GitHub Actions workflow.
 ci_job_keys() {
   awk '
+    /^[[:space:]]*#/ { next }
     /^jobs:[[:space:]]*(#.*)?$/ { injobs = 1; next }
     injobs && /^[^[:space:]]/ { injobs = 0 }
     injobs && /^  [A-Za-z0-9_-]+:[[:space:]]*(#.*)?$/ {

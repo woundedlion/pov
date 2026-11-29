@@ -36,7 +36,7 @@ class JobTable(unittest.TestCase):
             workflow = Path(directory) / "ci.yml"
             workflow.write_text(
                 (REPO / ".github/workflows/ci.yml").read_text(encoding="utf-8")
-                + "  brand-new-job:\n    runs-on: ubuntu-24.04\n",
+                + "# section\n  brand-new-job:\n    runs-on: ubuntu-24.04\n",
                 encoding="utf-8")
             done = self.local_ci("--check", HS_CI_WORKFLOW=str(workflow))
         self.assertNotEqual(done.returncode, 0)
