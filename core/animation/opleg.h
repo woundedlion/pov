@@ -299,6 +299,19 @@ public:
     bool preserve_palette = false; /**< Retain each face's departed palette. */
     int blend_pairs = 0; /**< Distinct (from, to) ramp pairs the leg carries. */
 
+    const PolyMesh *arrival_topology =
+        nullptr; /**< Fixed connectivity of a packed arrival endpoint. */
+    const math::Snorm3 *arrival_point =
+        nullptr;               /**< Packed arrival endpoint vertices. */
+    size_t arrival_points = 0; /**< Length of arrival_point. */
+    const CompiledHankin *hankin =
+        nullptr; /**< Baked arrival topology (HANKIN_SWEEP legs only, null
+                    otherwise); with star_point it rebuilds the arrival mesh
+                    through arrival_mesh(). */
+    const math::Snorm3 *star_point =
+        nullptr;            /**< Arrival star points (snorm16-packed). */
+    size_t star_points = 0; /**< Star-point count. */
+
     /**
      * @brief Palette id face f displays once the leg arrives (w = 1).
      * @param f Swept face index.
@@ -322,18 +335,6 @@ public:
       for (size_t f = 0; f < n; ++f)
         out[f] = landed_palette(f);
     }
-    const PolyMesh *arrival_topology =
-        nullptr; /**< Fixed connectivity of a packed arrival endpoint. */
-    const math::Snorm3 *arrival_point =
-        nullptr;               /**< Packed arrival endpoint vertices. */
-    size_t arrival_points = 0; /**< Length of arrival_point. */
-    const CompiledHankin *hankin =
-        nullptr; /**< Baked arrival topology (HANKIN_SWEEP legs only, null
-                    otherwise); with star_point it rebuilds the arrival mesh
-                    through arrival_mesh(). */
-    const math::Snorm3 *star_point =
-        nullptr;            /**< Arrival star points (snorm16-packed). */
-    size_t star_points = 0; /**< Star-point count. */
   };
 
   /**

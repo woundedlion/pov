@@ -41,8 +41,6 @@ inline bool valid(const Config &config) {
       !ColorModulation::valid(config.mechanic) ||
       static_cast<unsigned>(config.evaluation) > 1)
     return false;
-  if (config.source == Pattern::SourceKind::DISPLACEMENT)
-    return true;
   bool admitted = false;
   float band = 0.0f;
   float limit = Pattern::MAX_BAKED_AXIAL_FREQUENCY;

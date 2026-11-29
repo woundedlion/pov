@@ -22,16 +22,17 @@ HS_O3_BEGIN
  * @tparam Cfg Register interpolation and column edge-length configuration.
  * @tparam SPLIT Walk the arc as its two sides of its closest approach to a
  * pole, each with its own column tests.
- * @tparam LOCAL Resolve the continuous lattice pitch from each column's arc.
+ * @tparam LOCAL_LATTICE Resolve the continuous lattice pitch from each
+ * column's arc.
  * @tparam UNIFORM_COLOR Reuse the prepared edge color.
  * @tparam RECORD_WORLD Record samples in source history.
  * @param state The edge's walk.
  * @details A turning arc walks every planned column; otherwise each pass stops
  * where its lit run ends. */
-template <int W, int H, RasterConfig Cfg, bool SPLIT, bool LOCAL = false,
-          bool UNIFORM_COLOR = false, bool RECORD_WORLD = false>
+template <int W, int H, RasterConfig Cfg, bool SPLIT,
+          bool LOCAL_LATTICE = false, bool UNIFORM_COLOR = false,
+          bool RECORD_WORLD = false>
 HS_HOT_INLINE void walk_edge_columns(const ColumnWalk<W> &state) {
-  constexpr bool LOCAL_LATTICE = LOCAL;
   const auto arm_change = [&](int from) HS_HOT_INLINE {
     const int edge = state.direction > 0 ? math::fast_wrap(from + 1, W) : from;
     return edge % (W / 2) == 0;
