@@ -212,6 +212,7 @@ inline int run_plot_scan_tests() {
   HS_RUN(test_planar_sampler_from_cull_parity);
   HS_RUN(test_rasterize_planar_policy_parity);
   HS_RUN(test_rasterize_register_copy_follows_interpolate_registers);
+  HS_RUN(test_rasterize_scratch_bound_covers_step_caches);
   HS_RUN(test_rasterize_planar_arc_registers_skip_culled_segments);
   HS_RUN(test_rasterize_sampling_follows_world_transforms);
   HS_RUN(test_pipeline_screen_step_stationary_returns_base_step);

@@ -561,6 +561,48 @@ inline void test_rasterize_register_copy_follows_interpolate_registers() {
 }
 
 /**
+ * @brief rasterize_scratch_a_bytes bounds the scratch_arena_a peak of a
+ *        geodesic draw under each step-cache configuration.
+ */
+inline void test_rasterize_scratch_bound_covers_step_caches() {
+  constexpr int W = 128, H = 64;
+  const math::Vector ends[] = {math::Vector(1, 0, 0),
+                               math::Vector(0.0f, 0.6f, 0.8f)};
+  auto peak = [&]<Plot::RasterConfig Cfg>() {
+    hs_test::StubEffect fx(W, H);
+    ScratchScope sc(plot_arena());
+    Fragments points;
+    bind_trail(points, ends);
+    CapturePipeline pipe;
+    const size_t base = scratch_arena_a.get_offset();
+    scratch_arena_a.reset_high_water_mark();
+    {
+      Canvas c(fx);
+      Plot::rasterize<W, H, Cfg>(pipe, c, points, noop_shader);
+    }
+    fx.advance_display();
+    HS_EXPECT_GT(pipe.plotted.size(), (size_t)10);
+    return scratch_arena_a.get_high_water_mark() - base;
+  };
+  constexpr Plot::RasterConfig REPLAY{};
+  constexpr Plot::RasterConfig BALANCED_REPLAY{
+      .sampling_policy = Plot::RasterSamplingPolicy::BALANCED};
+  constexpr Plot::RasterConfig BALANCED_SINGLE{
+      .single_pass = true,
+      .sampling_policy = Plot::RasterSamplingPolicy::BALANCED};
+  const size_t replay = peak.template operator()<REPLAY>();
+  const size_t balanced = peak.template operator()<BALANCED_REPLAY>();
+  const size_t single = peak.template operator()<BALANCED_SINGLE>();
+  HS_EXPECT_LE(replay, (Plot::rasterize_scratch_a_bytes<W, REPLAY>()));
+  HS_EXPECT_LE(balanced,
+               (Plot::rasterize_scratch_a_bytes<W, BALANCED_REPLAY>()));
+  HS_EXPECT_LE(single, (Plot::rasterize_scratch_a_bytes<W, BALANCED_SINGLE>()));
+  HS_EXPECT_GT(balanced, (Plot::rasterize_scratch_a_bytes<W>()));
+  HS_EXPECT_EQ(Plot::rasterize_scratch_a_bytes<W>(),
+               (Plot::rasterize_scratch_a_bytes<W, REPLAY>()));
+}
+
+/**
  * @brief Planar arc registers keep the unclipped rendered arc when culled
  *        segments precede the drawn ones.
  */

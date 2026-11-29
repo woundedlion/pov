@@ -113,32 +113,6 @@ template <int W> inline constexpr size_t rasterize_step_budget() {
 }
 
 /**
- * @brief Upper bound on the scratch_arena_a bytes rasterize binds for its own
- * caches, on top of the caller's Fragments buffer, which stays live across the
- * call.
- * @tparam W Rasterization width.
- * @param planar_segments Segment count of a planar-basis draw that derives arc
- *        registers; 0 for a geodesic polyline, which binds no per-segment
- *        cache.
- * @param trail_points Gated-trail point count, covering gate arrays live
- *        across the call or a preceding gate peak; 0 otherwise.
- * @return The cache size in bytes.
- * @details Covers the adaptive sub-step cache plus, under a planar basis, the
- * per-segment arc and seam caches. Deferred-shader position buffers are not
- * included.
- */
-template <int W>
-inline constexpr size_t rasterize_scratch_a_bytes(size_t planar_segments = 0,
-                                                  size_t trail_points = 0) {
-  return rasterize_step_budget<W>() * sizeof(float) +
-         planar_segments * (sizeof(float) + sizeof(uint8_t)) +
-         (trail_points == 0
-              ? 0
-              : trail_points * (2 * sizeof(float) + sizeof(uint8_t)) +
-                    alignof(float));
-}
-
-/**
  * @brief Compile-time rasterize() configuration, passed as one NTTP.
  * @details Every field defaults to the plain cached-replay geodesic polyline.
  */
@@ -162,6 +136,39 @@ struct RasterConfig {
    *  by half a turn for exact antisymmetry. */
   bool column_edge_lengths = false;
 };
+
+/**
+ * @brief Upper bound on the scratch_arena_a bytes rasterize binds for its own
+ * caches, on top of the caller's Fragments buffer, which stays live across the
+ * call.
+ * @tparam W Rasterization width.
+ * @tparam Cfg Configuration passed to rasterize; a single-pass draw binds no
+ *         step cache and a non-default sampling policy replaying a cache binds
+ *         a second one.
+ * @param planar_segments Segment count of a planar-basis draw that derives arc
+ *        registers; 0 for a geodesic polyline, which binds no per-segment
+ *        cache.
+ * @param trail_points Gated-trail point count, covering gate arrays live
+ *        across the call or a preceding gate peak; 0 otherwise.
+ * @return The cache size in bytes.
+ * @details Covers the adaptive sub-step caches plus, under a planar basis, the
+ * per-segment arc and seam caches. Deferred-shader position buffers are not
+ * included.
+ */
+template <int W, RasterConfig Cfg = {}>
+inline constexpr size_t rasterize_scratch_a_bytes(size_t planar_segments = 0,
+                                                  size_t trail_points = 0) {
+  constexpr size_t STEP_CACHES =
+      Cfg.single_pass
+          ? 0
+          : 1 + (Cfg.sampling_policy != RasterSamplingPolicy::DEFAULT);
+  return STEP_CACHES * rasterize_step_budget<W>() * sizeof(float) +
+         planar_segments * (sizeof(float) + sizeof(uint8_t)) +
+         (trail_points == 0
+              ? 0
+              : trail_points * (2 * sizeof(float) + sizeof(uint8_t)) +
+                    alignof(float));
+}
 
 /** @brief Open or closed polyline, with seam registers only on a closed loop. */
 class RasterLoop {
