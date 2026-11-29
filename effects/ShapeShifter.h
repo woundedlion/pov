@@ -655,6 +655,9 @@ private:
   static_assert(Plot::TimedContourStack<W, H>::scratch_a_bytes() <=
                     SURFACE_SCRATCH_A_BYTES,
                 "ShapeShifter column storage exceeds scratch_a");
+  static_assert(Plot::TimedContourStack<W, H>::scratch_b_bytes() <=
+                    SURFACE_SCRATCH_B_BYTES,
+                "ShapeShifter column captures exceed scratch_b");
   static_assert(Plot::FlatContourStack<W, H>::scratch_a_bytes() <=
                     SURFACE_SCRATCH_A_BYTES,
                 "ShapeShifter nested contour buffers exceed scratch_a");

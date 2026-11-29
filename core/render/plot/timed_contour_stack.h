@@ -144,6 +144,12 @@ public:
            128;
   }
 
+  /** @brief Peak scratch_arena_b bytes draw() takes.
+   * @return Byte count. */
+  static constexpr size_t scratch_b_bytes() {
+    return Mesh::column_scratch_b_bytes(COLUMN_CHUNK_VERTICES);
+  }
+
   /**
    * @brief Draws the contour stack at its columns' times.
    * @tparam MAX Layout contour capacity.
