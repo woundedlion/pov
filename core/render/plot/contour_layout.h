@@ -134,6 +134,14 @@ public:
   /** @brief Planar-star step trig for the prepared side count. */
   using StepTrig = Star<PlanarProjection>::StepTrig;
 
+  /** @brief Radius before applying the spacing law.
+   * @param i Contour index.
+   * @param count Active contour count.
+   * @return Radius as a fraction of the active span. */
+  static constexpr float radius_fraction(int i, int count) {
+    return (static_cast<float>(i) + 0.5f) / static_cast<float>(count);
+  }
+
   /** @brief Arena bytes init_storage() takes.
    *  @return Byte count. */
   static constexpr size_t storage_bytes() {
@@ -191,8 +199,7 @@ public:
     HS_CHECK(count >= 1 && count <= MAX,
              "ContourLayout: contour count %d outside table capacity", count);
     for (int i = 0; i < count; ++i) {
-      const float radius_t =
-          (static_cast<float>(i) + 0.5f) / static_cast<float>(count);
+      const float radius_t = radius_fraction(i, count);
       phase_sine[i] = sinf(2.0f * math::PI_F * radius_t);
       phase_cosine[i] = cosf(2.0f * math::PI_F * radius_t);
       spaced[i] =
@@ -230,8 +237,7 @@ public:
     }
 
     for (int i = 0; i < count; ++i) {
-      const float radius_t =
-          (static_cast<float>(i) + 0.5f) / static_cast<float>(count);
+      const float radius_t = radius_fraction(i, count);
       wave[i] = evaluate(radius_t + phase);
     }
   }
@@ -247,8 +253,7 @@ public:
                                  const BakedPalette &palette,
                                  Color4 &pair_color) const {
     const int i = continuous_star ? count - ordinal - 1 : draw_order[ordinal];
-    const float radius_t =
-        (static_cast<float>(i) + 0.5f) / static_cast<float>(count);
+    const float radius_t = radius_fraction(i, count);
     const bool starts_pair = (count & 1) != 0
                                  ? ordinal == 0 || (ordinal & 1) != 0
                                  : (ordinal & 1) == 0;
