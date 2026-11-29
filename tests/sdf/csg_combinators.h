@@ -5,6 +5,7 @@
 #pragma once
 
 #include "tests/sdf/common.h"
+#include "tests/sdf/interval_cull.h"
 
 namespace hs_test::sdf_tests {
 
@@ -99,6 +100,46 @@ struct MockIntervalShape {
   }
   /**
    * @brief Claims every row, matching the unconditional interval emission.
+   * @tparam H Canvas height in rows.
+   * @return Row bounds spanning the canvas.
+   */
+  template <int H> SDF::Bounds get_vertical_bounds() const {
+    return {0, H - 1};
+  }
+};
+
+/** @brief Interval mock whose swept proxy widens each span by the swept arc in
+ *  equatorial columns. */
+struct MockSweptIntervalShape {
+  static constexpr bool BLENDS_SMOOTHLY = true; ///< Enables smooth CSG bounds.
+  static constexpr bool is_solid =
+      true; /**< Marks the mock as a solid fill shape. */
+  const std::vector<std::pair<float, float>>
+      *ivs;         /**< Interval list this mock replays before widening. */
+  float arc = 0.0f; /**< Arc the spans are widened by (radians). */
+  /**
+   * @brief Copies the mock with its spans widened by a further arc.
+   * @param by Arc to add (radians).
+   * @return The widened copy.
+   */
+  MockSweptIntervalShape swept(float by) const { return {ivs, arc + by}; }
+  /**
+   * @brief Emits the stored intervals widened by arc on each side.
+   * @tparam W Canvas width in pixels.
+   * @tparam H Canvas height in pixels.
+   * @tparam Out Interval-sink callable type taking (start, end).
+   * @param out Sink invoked once per stored interval.
+   * @return Always true.
+   */
+  template <int W, int H, typename Out>
+  bool get_horizontal_intervals(int, Out out) const {
+    const float pad = arc * W / math::TWO_PI_F;
+    for (const auto &p : *ivs)
+      out(p.first - pad, p.second + pad);
+    return true;
+  }
+  /**
+   * @brief Claims every row.
    * @tparam H Canvas height in rows.
    * @return Row bounds spanning the canvas.
    */
@@ -673,72 +714,89 @@ inline void test_nested_union_emits_every_child_arc() {
 }
 
 /**
- * @brief Verifies SmoothUnion's k-padded union welds a seam-straddling span
- *        with an overlapping one.
- * @details Each child interval is inflated by pad_px = k·W/(2π·sinφ) before the
- *   merge; a band straddling θ=0 and an overlapping in-frame band must coalesce
- *   to one padded span.
+ * @brief Verifies SmoothUnion merges its children's spans swept by k across
+ *        the seam.
  */
-inline void test_smooth_union_seam_straddle_merges_padded_intervals() {
+inline void test_smooth_union_merges_children_swept_by_k() {
   using P = std::pair<float, float>;
-  using Mock = sdf_interval_detail::MockIntervalShape;
+  using Mock = sdf_interval_detail::MockSweptIntervalShape;
   constexpr int W = 256, H = 128;
-  math::init_geometry_luts<W, H>();
-  const int ROW = H / 2; // equatorial row: sinφ ≈ 1, pad ≈ k·W/(2π)
   const float K = 0.02f;
-  const float sin_phi = math::TrigLUT<W, H>::sin_phi[ROW];
-  const float pad =
-      std::min(K * W / (2.0f * math::PI_F) / sin_phi, static_cast<float>(W));
+  const float pad = K * W / math::TWO_PI_F;
   std::vector<P> a_ivs = {{-10.0f, 6.0f}};
   std::vector<P> b_ivs = {{2.0f, 12.0f}};
   Mock a{&a_ivs}, b{&b_ivs};
   SDF::SmoothUnion<Mock, Mock> su(a, b, K);
 
-  std::vector<P> out;
-  bool ok = su.get_horizontal_intervals<W, H>(
-      ROW, [&](float st, float en) { out.push_back({st, en}); });
-  HS_EXPECT_TRUE(ok);
-  HS_EXPECT_SIZE_OR_RETURN(out, 1);
-  HS_EXPECT_NEAR(out[0].first, -10.0f - pad, 1e-4f);
-  HS_EXPECT_NEAR(out[0].second, 12.0f + pad, 1e-4f);
-  // Independent of the pad formula: the weld must cover both raw spans and
-  // widen past their union in both directions.
-  HS_EXPECT_LT(out[0].first, -10.0f);
-  HS_EXPECT_GT(out[0].second, 12.0f);
+  const std::pair<float, float> EXPECTED[] = {{-10.0f - pad, 12.0f + pad}};
+  sdf_interval_detail::expect_spans<W, H>("swept seam weld", su, H / 2,
+                                          EXPECTED, 1e-4f);
+}
+
+/** @brief Verifies SmoothUnion requests full rows when a child has no swept
+ *  bounds. */
+inline void test_smooth_union_without_swept_bounds_scans_full_rows() {
+  using P = std::pair<float, float>;
+  using namespace sdf_interval_detail;
+  std::vector<P> ivs = {{20.0f, 40.0f}};
+  const MockIntervalShape plain{&ivs};
+  const MockSweptIntervalShape swept{&ivs};
+  const auto expect_full_rows = [](const auto &shape) {
+    int spans = 0;
+    const bool handled = shape.template get_horizontal_intervals<256, 128>(
+        64, [&](float, float) { ++spans; });
+    HS_EXPECT_FALSE(handled);
+    HS_EXPECT_EQ(spans, 0);
+  };
+  expect_full_rows(SDF::SmoothUnion(plain, swept, 0.1f));
+  expect_full_rows(SDF::SmoothUnion(swept, plain, 0.1f));
 }
 
 /**
- * @brief Verifies the weld pad widens toward the poles by the 1/sinφ factor.
- * @details A point interval's emitted span is exactly twice the row pad, so a
- *   near-pole row (small sinφ) must yield a strictly wider span than the equator.
+ * @brief Verifies SmoothUnion's cull keeps every painted weld pixel of polygon
+ *        pairs near the poles and at their caps' latitude tangency.
  */
-inline void test_smooth_union_pad_widens_toward_pole() {
-  using P = std::pair<float, float>;
-  using Mock = sdf_interval_detail::MockIntervalShape;
-  constexpr int W = 256, H = 128;
-  math::init_geometry_luts<W, H>();
-  const float K = 0.05f;
-  std::vector<P> ivs = {{100.0f, 100.0f}}; // a point; only the pad sets width
-  Mock a{&ivs}, b{&ivs};
-  SDF::SmoothUnion<Mock, Mock> su(a, b, K);
-
-  auto span_at = [&](int row) {
-    std::vector<P> out;
-    const bool handled = su.get_horizontal_intervals<W, H>(
-        row, [&](float st, float en) { out.push_back({st, en}); });
-    HS_EXPECT_TRUE(handled);
-    if (!handled)
-      return -1.0f;
-    return out.empty() ? 0.0f : out[0].second - out[0].first;
+inline void test_smooth_union_cull_covers_weld_near_cap_tangency() {
+  constexpr int W = 288, H = 144;
+  using Poly = SDF::PlanarPolygon;
+  struct Pose {
+    float colatitude_a, azimuth_a, radius_a;
+    float colatitude_b, azimuth_b, radius_b;
+    int sides;
   };
-  const int near_pole = su.pad_rows<H>() + 4;
-  const float pole_span = span_at(near_pole);
-  HS_EXPECT_GT(pole_span, span_at(H / 2));
-  HS_EXPECT_NEAR(pole_span,
-                 2.0f * fminf(K * W / math::TWO_PI_F /
-                                  math::TrigLUT<W, H>::sin_phi[near_pole],
-                              static_cast<float>(W)),
-                 1e-3f);
+  // Radii are angular; a cap whose colatitude equals its radius touches a pole.
+  const Pose POSES[] = {
+      {0.16f, 0.37f, 1.2f, 0.16f, 0.37f, 1.2f, 32},
+      {0.16f, 0.37f, 1.2f, 0.9f, 2.1f, 0.5f, 6},
+      {0.6f, 1.1f, 0.6f, 0.6f, 1.6f, 0.6f, 5},
+      {math::PI_F - 0.7f, -0.8f, 0.7f, math::PI_F - 0.3f, -0.2f, 0.4f, 7},
+      {1.2f, 0.4f, 0.5f, 1.5f, 0.9f, 0.45f, 32},
+  };
+  const auto axis_at = [](float colatitude, float azimuth) {
+    return math::Vector(sinf(colatitude) * cosf(azimuth), cosf(colatitude),
+                        sinf(colatitude) * sinf(azimuth));
+  };
+  const float PHASES[] = {0.0f, 0.17f};
+  const float KS[] = {0.1f, 0.2f, 0.3f, 0.5f};
+  constexpr float HEMISPHERE = math::PI_F / 2.0f;
+  for (int pose_index = 0; pose_index < std::ssize(POSES); ++pose_index) {
+    const Pose &pose = POSES[pose_index];
+    const math::Basis basis_a = math::make_basis(
+        math::Quaternion(), axis_at(pose.colatitude_a, pose.azimuth_a));
+    const math::Basis basis_b = math::make_basis(
+        math::Quaternion(), axis_at(pose.colatitude_b, pose.azimuth_b));
+    for (int phase_index = 0; phase_index < std::ssize(PHASES); ++phase_index) {
+      HS_CONTEXT("pose, phase", pose_index, phase_index);
+      const Poly poly_a(basis_a, pose.radius_a / HEMISPHERE, pose.sides, 0.0f);
+      const Poly poly_b(basis_b, pose.radius_b / HEMISPHERE, pose.sides,
+                        PHASES[phase_index]);
+      for (int k_index = 0; k_index < std::ssize(KS); ++k_index) {
+        HS_CONTEXT("k", k_index);
+        const SDF::SmoothUnion<Poly, Poly> welded(poly_a, poly_b, KS[k_index]);
+        expect_cull_covers_painted<W, H>(welded, "smooth union weld");
+      }
+    }
+  }
 }
 
 // ============================================================================

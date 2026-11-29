@@ -68,17 +68,6 @@ inline Bounds union_vertical_bounds(Bounds a, Bounds b, int pad, int max_y) {
 }
 
 /**
- * @brief Tests whether a row lies inside a band widened by @p pad rows.
- * @param b Band to test against; a culled band (y_min > y_max) holds no row.
- * @param y Row index.
- * @param pad Rows of slack allowed on each side.
- * @return True when y is within pad rows of the band.
- */
-inline bool row_within_padded_band(Bounds b, int y, int pad) {
-  return b.y_min <= b.y_max && y >= b.y_min - pad && y <= b.y_max + pad;
-}
-
-/**
  * @brief Keeps the more covered of two reports, the nearer on a tie.
  * @tparam Cover See distance_solidity.
  * @param res First report; receives the winner.
@@ -330,74 +319,47 @@ template <typename A, typename B> struct SmoothUnion {
   }
 
   /**
-   * @brief Conservative union of the children's intervals, padded by k.
+   * @brief Merged intervals of the children's bounds swept by k.
    * @tparam W Canvas width in columns.
    * @tparam H Canvas height in rows.
    * @tparam OutputIt Sink type invoked as out(float start, float end).
    * @param y The row index.
    * @param out Sink accepting (float start, float end).
    * @return True if the row was handled; false (full scan) if either child
-   *         falls back to full width, if neither child covers a row still
-   *         within the weld's reach, or if the row lies within the blend's row
-   *         reach of either child's band edge.
+   *         lacks swept bounds or its swept bounds fall back to full width.
+   * @details The weld lies within k of a child, so each child's proxy swept by
+   * k bounds it on every row, including rows near a cap's latitude tangency.
    */
   template <int W, int H, typename OutputIt>
   bool get_horizontal_intervals(int y, OutputIt out) const {
-    if (!math::TrigLUT<W, H>::initialized)
-      math::TrigLUT<W, H>::init();
-    const int pad = pad_rows<H>();
-    const auto a_band = a.template get_vertical_bounds<H>();
-    const auto near_edge = [y, pad](Bounds band) {
-      return band.y_min <= band.y_max && (std::abs(y - band.y_min) <= pad ||
-                                          std::abs(y - band.y_max) <= pad);
-    };
-    if (near_edge(a_band))
+    if constexpr (SweptBounded<A> && SweptBounded<B>) {
+      constexpr size_t SPANS = sdf_max_spans<SweptProxy<A>>::value +
+                               sdf_max_spans<SweptProxy<B>>::value;
+      static_assert(SPANS <= sdf_max_spans<SmoothUnion>::value,
+                    "CSG SmoothUnion's swept children emit more spans than "
+                    "its span bound");
+      using Merged = SpanBuffer<SPANS>;
+      static_assert(
+          sizeof(Merged) <= DEFAULT_SCRATCH_B_SIZE,
+          "CSG SmoothUnion's per-row span buffer exceeds the scratch arena");
+      ScratchScope scratch(scratch_arena_b);
+      Merged &merged = scratch_spans<Merged>(scratch);
+      const auto push = [&](float start, float end) {
+        push_interval(merged, start, end);
+      };
+      // One child fell back to full width: the whole row needs the full scan,
+      // so the merged buffer is discarded and B need not be evaluated.
+      if (!a.swept(k).template get_horizontal_intervals<W, H>(y, push))
+        return false;
+      if (!b.swept(k).template get_horizontal_intervals<W, H>(y, push))
+        return false;
+      // Emitted spans may straddle θ=0; the union merge is frame-tolerant.
+      if (!merged.is_empty())
+        merge_intervals(merged, out);
+      return true;
+    } else {
       return false;
-    const auto b_band = b.template get_vertical_bounds<H>();
-    if (near_edge(b_band))
-      return false;
-    using Merged =
-        SpanBuffer<sdf_max_spans<A>::value + sdf_max_spans<B>::value>;
-    static_assert(
-        sizeof(Merged) <= DEFAULT_SCRATCH_B_SIZE,
-        "CSG SmoothUnion's per-row span buffer exceeds the scratch arena");
-    ScratchScope scratch(scratch_arena_b);
-    Merged &merged = scratch_spans<Merged>(scratch);
-    // Angular padding k spans k/sin(phi) columns of azimuth; the
-    // equatorial conversion under-covers toward the poles. Clamp to full width
-    // where the latitude factor diverges.
-    float sin_phi = math::TrigLUT<W, H>::sin_phi[y];
-    float pad_px =
-        sin_phi > INTERVAL_DENOM_EPS
-            ? std::min(k * W / math::TWO_PI_F / sin_phi, static_cast<float>(W))
-            : static_cast<float>(W);
-
-    // One child fell back to full width: the whole row needs the full scan, so
-    // the merged buffer is discarded and B need not be evaluated.
-    bool has_a = a.template get_horizontal_intervals<W, H>(
-        y, [&](float start, float end) {
-          push_interval(merged, start - pad_px, end + pad_px);
-        });
-    if (!has_a)
-      return false;
-
-    bool has_b = b.template get_horizontal_intervals<W, H>(
-        y, [&](float start, float end) {
-          push_interval(merged, start - pad_px, end + pad_px);
-        });
-    if (!has_b)
-      return false;
-
-    if (merged.is_empty()) {
-      // Neither child covers this row, but the weld bulges outside both bands:
-      // a row within the blend reach needs a full scan.
-      return !row_within_padded_band(a_band, y, pad) &&
-             !row_within_padded_band(b_band, y, pad);
     }
-
-    // Emitted spans may straddle θ=0; the union merge is frame-tolerant.
-    merge_intervals(merged, out);
-    return true;
   }
 
   /**
