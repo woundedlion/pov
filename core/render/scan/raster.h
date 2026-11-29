@@ -1747,6 +1747,11 @@ HS_NOINLINE_NOCLONE inline void
 rasterize_solid(PipelineT &pipeline, Canvas &canvas, const auto &shape,
                 const Color4 &color, bool debug_bb = false) {
   static_assert(std::remove_cvref_t<decltype(shape)>::is_solid);
+  static_assert(
+      pulls_back_world<PipelineT> || leaves_world_unmoved<PipelineT>,
+      "a scan plots through world stages that move points only "
+      "from a typed pipeline whose world stages Scan::pulls_back_world "
+      "admits; pass the typed pipeline or a Scan::ScanRef");
   require_scan_shape<W, H, decltype(shape)>();
 
   check_canvas_dims<W, H>(canvas);
