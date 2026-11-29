@@ -376,15 +376,15 @@ void rasterize(auto &pipeline, Canvas &canvas, const Shape &shape,
                                FourStroke::Direction n) {
       return material.arrow ? tangent(x, y, time, n) : output(x, y, time, n);
     };
+    auto strip_shift = material.strip_direction;
+    if (strip_shift) {
+      strip_shift->x *= material.controls.width;
+      strip_shift->y *= material.controls.width;
+    }
     if constexpr (pulls_back_per_pixel<PipelineT>) {
       if (material.controls.strength == 0) {
         rasterize<W, H>(pipeline, canvas, shape, material.base);
         return;
-      }
-      auto strip_shift = material.strip_direction;
-      if (strip_shift) {
-        strip_shift->x *= material.controls.width;
-        strip_shift->y *= material.controls.width;
       }
       const PulledBackShape<Shape> whole{shape, SDF::Bounds{0, H - 1}};
       for_each_mapped_copy<W, H>(
@@ -431,11 +431,6 @@ void rasterize(auto &pipeline, Canvas &canvas, const Shape &shape,
         if (drifted)
           drifted->reach(x);
       };
-      auto strip_shift = material.strip_direction;
-      if (strip_shift) {
-        strip_shift->x *= material.controls.width;
-        strip_shift->y *= material.controls.width;
-      }
       rasterize_four_stroke_sdf<W, H>(
           pipeline, canvas, shape, material.base, view, alignment,
           material.controls, interval.t0, interval.t1, material.boundary,
