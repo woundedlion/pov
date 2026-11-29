@@ -612,6 +612,12 @@ inline const Case *all_cases(int &n) {
                case_modulation_missing_cube_capacity,
                "core/render/pullback/modulation.h",
                "(Baked) modulation owner has no baked cube capacity"},
+              {"modulation_axial_cube_without_baked_owner",
+               case_modulation_axial_cube_without_baked_owner,
+               "core/render/pullback/modulation.h",
+               "(config.source == Pattern::SourceKind::NOISE) modulation: "
+               "axial cube needs BakedResources",
+               false, "death: admitted"},
               {"modulation_retain_table_size",
                case_modulation_retain_table_size,
                "core/render/pullback/modulation_temporal.h",

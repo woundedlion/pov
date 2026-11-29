@@ -922,6 +922,8 @@ template <bool Baked = true> struct Resources {
         config.evaluation == Pattern::Evaluation::BAKED_CUBE) {
       HS_CHECK(Baked, "modulation owner has no baked cube capacity");
       if constexpr (Baked) {
+        HS_CHECK(config.source == Pattern::SourceKind::NOISE,
+                 "modulation: axial cube needs BakedResources");
         const FieldIdentity identity = field_identity(config, selected);
         if (cache.template refresh<Pattern::SphereNoise>(
                 std::span<int8_t, Pattern::SphereLutView::SIZE>(table),

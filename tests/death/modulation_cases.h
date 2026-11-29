@@ -69,6 +69,18 @@ inline void case_modulation_missing_cube_capacity() {
   (void)resources.prepare(config, state);
 }
 
+/** @brief Death case: modulation axial cube without baked owner. */
+inline void case_modulation_axial_cube_without_baked_owner() {
+  ColorModulation::Config config;
+  config.mechanic.amount = 0.5f;
+  const auto state = Pullback::Modulation::init(config);
+  Pullback::Modulation::Resources<> resources;
+  (void)resources.prepare(config, state);
+  death_admitted();
+  config.source = opaque(Pattern::SourceKind::DIRECTIONAL_SINE);
+  (void)resources.prepare(config, state);
+}
+
 /** @brief Death case: modulation retain table size. */
 inline void case_modulation_retain_table_size() {
   static int8_t cube[Pattern::SphereLutView::SIZE] = {};
