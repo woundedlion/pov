@@ -266,8 +266,6 @@ struct ShapeShifterWhiteBox {
     return order;
   }
 
-  static int shape_count() { return OracleEffect::NUM_SHAPES; }
-
   static const char *shape_option(int index) {
     return OracleEffect::SHAPE_OPTIONS[index];
   }

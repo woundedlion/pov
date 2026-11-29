@@ -137,13 +137,9 @@ inline int expect_cull_covers_painted(const Shape &shape, const char *label,
                                       bool require_cull = true) {
   const int count = expect_cull_covers<W, H>(
                         shape, label, "painted px",
-                        [](const auto &r, float width) {
-                          float alpha = 0.0f;
-                          if constexpr (Shape::is_solid)
-                            alpha = Scan::solid_coverage(r.dist, width);
-                          else if (r.dist < 0.0f && r.size > 0.0f)
-                            alpha = math::quintic_kernel(-r.dist / r.size);
-                          return alpha > PAINTED_ALPHA;
+                        [](const auto &r, float) {
+                          return Scan::SampleCoverage<W>{}(r, Shape::is_solid) >
+                                 PAINTED_ALPHA;
                         },
                         require_cull)
                         .visited;
@@ -833,6 +829,7 @@ inline void test_face_hemisphere_clip_covers_fringe() {
                 ++covered;
                 HS_EXPECT_TRUE(!early_rejected);
                 HS_EXPECT_EQ(visited[y * W + x], reference_visited[y * W + x]);
+                HS_EXPECT_TRUE(reference_visited[y * W + x]);
                 HS_EXPECT_NEAR(
                     SDF::distance_of(clipped, math::pixel_to_vector<W, H>(x, y))
                         .dist,

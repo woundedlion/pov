@@ -525,46 +525,32 @@ inline const char *composition_label(char (&buffer)[N], const char *path,
   return buffer;
 }
 
-/** @brief Expects a cached phase tail of hue, optional lift and optional
- * opacity layers to match canonical shading within the modulation bounds,
- * finishing through the RGB hue tables exactly when no lift applies.
+/** @brief Expects a cached phase tail of hue and optional lift layers to
+ * match canonical shading within the modulation bounds, finishing through the
+ * RGB hue tables exactly when no lift applies.
  * @tparam Provider Palette provider.
  * @tparam LIFT Whether a lightness-lift layer follows the hue layer.
- * @tparam OPACITY Whether an opacity layer ends the tail.
  * @param provider Provider name.
  * @param tier Cache tier. */
-template <typename Provider, bool LIFT, bool OPACITY>
+template <typename Provider, bool LIFT>
 inline void expect_cached_phase_composition(const char *provider,
                                             GateCacheTier tier) {
   using namespace Pullback;
   using Policy = Color::GeneratedPalette<Provider>;
   using Hue = Color::Modulate<SlotPhaseLayerProvider<0>>;
   using Lift = Color::Modulate<SlotPhaseLayerProvider<1>>;
-  using Mask = Color::Modulate<SlotPhaseLayerProvider<2>>;
   using Pipeline = std::conditional_t<
       LIFT,
-      std::conditional_t<
-          OPACITY,
-          Pullback::Pipeline<PaletteBinding, PartialCoverageStage,
-                             Stage::Colorize<Policy>, Stage::Modulate<Hue>,
-                             Stage::Modulate<Lift>, Stage::Modulate<Mask>>,
-          Pullback::Pipeline<PaletteBinding, PartialCoverageStage,
-                             Stage::Colorize<Policy>, Stage::Modulate<Hue>,
-                             Stage::Modulate<Lift>>>,
-      std::conditional_t<
-          OPACITY,
-          Pullback::Pipeline<PaletteBinding, PartialCoverageStage,
-                             Stage::Colorize<Policy>, Stage::Modulate<Hue>,
-                             Stage::Modulate<Mask>>,
-          Pullback::Pipeline<PaletteBinding, PartialCoverageStage,
-                             Stage::Colorize<Policy>, Stage::Modulate<Hue>>>>;
+      Pullback::Pipeline<PaletteBinding, PartialCoverageStage,
+                         Stage::Colorize<Policy>, Stage::Modulate<Hue>,
+                         Stage::Modulate<Lift>>,
+      Pullback::Pipeline<PaletteBinding, PartialCoverageStage,
+                         Stage::Colorize<Policy>, Stage::Modulate<Hue>>>;
   using Core =
       Detail::PipelineCore<true, PaletteBinding, typename Pipeline::NodeList>;
   static_assert(Core::template shared_phase_base_supported<1, FieldSample>());
   char label[96];
-  composition_label(label, "phase", provider, tier,
-                    LIFT ? (OPACITY ? "hue+lift+mask" : "hue+lift")
-                         : (OPACITY ? "hue+mask" : "hue"));
+  composition_label(label, "phase", provider, tier, LIFT ? "hue+lift" : "hue");
   CachedGateFixture fixture(tier, LIFT);
   auto &frame = fixture.frame;
   Color::PhaseModulationState hue;
@@ -572,11 +558,8 @@ inline void expect_cached_phase_composition(const char *provider,
   hue.enabled = true;
   hue.ready = true;
   auto lift = hue;
-  auto mask = hue;
-  mask.mechanic = {ColorModulation::Mechanic::OPACITY, 0.5f};
   SlotPhaseLayerProvider<0>::state = &hue;
   SlotPhaseLayerProvider<1>::state = &lift;
-  SlotPhaseLayerProvider<2>::state = &mask;
   const GateSweep sweeps[] = {{GATE_SCALAR, 0x1p-14f, 1.0f, 0x1p-4f},
                               {-GATE_SCALAR, 0x1p-14f, -1.0f, 0x1p-4f},
                               {0.3f, 0x1p-10f, 1.0f, 0.5f},
@@ -600,16 +583,8 @@ inline void expect_cached_phase_composition(const char *provider,
       const auto &palette = std::get<1>(prepared);
       HS_EXPECT_TRUE(Policy::Core::shared_base_ready(palette));
       const auto stack = [&] {
-        if constexpr (LIFT && OPACITY)
-          return Policy::template bind_phase_stack<Hue, Lift, Mask>(
-              palette, fraction, true, std::get<2>(prepared),
-              std::get<3>(prepared), std::get<4>(prepared));
-        else if constexpr (LIFT)
+        if constexpr (LIFT)
           return Policy::template bind_phase_stack<Hue, Lift>(
-              palette, fraction, true, std::get<2>(prepared),
-              std::get<3>(prepared));
-        else if constexpr (OPACITY)
-          return Policy::template bind_phase_stack<Hue, Mask>(
               palette, fraction, true, std::get<2>(prepared),
               std::get<3>(prepared));
         else
@@ -625,8 +600,6 @@ inline void expect_cached_phase_composition(const char *provider,
         Color::apply_mechanic_scalar(canonical, scalar, hue.mechanic);
         if constexpr (LIFT)
           Color::apply_mechanic_scalar(canonical, scalar, lift.mechanic);
-        if constexpr (OPACITY)
-          Color::apply_mechanic_scalar(canonical, scalar, mask.mechanic);
         const auto expected = finish_color_sample(canonical);
         const SphereSample view{math::Y_AXIS, scalar};
         const auto composed =
@@ -750,17 +723,16 @@ inline void test_pullback_cached_phase_composition() {
   using Envelope = Pullback::Color::BrightnessEnvelope;
   for (auto tier : {GateCacheTier::LAB, GateCacheTier::LAB_RGB,
                     GateCacheTier::LAB_RGB_MIDPOINT}) {
-    expect_cached_phase_composition<UnitLabPaletteProvider, false, false>(
-        "unit", tier);
-    expect_cached_phase_composition<UnitLabPaletteProvider, true, false>("unit",
-                                                                         tier);
+    expect_cached_phase_composition<UnitLabPaletteProvider, false>("unit",
+                                                                   tier);
+    expect_cached_phase_composition<UnitLabPaletteProvider, true>("unit", tier);
     for (auto envelope : {Envelope::NONE, Envelope::ASCENDING}) {
       EnvelopeLabPaletteProvider::envelope = envelope;
       const char *name = envelope == Envelope::NONE ? "flat" : "envelope";
-      expect_cached_phase_composition<EnvelopeLabPaletteProvider, false, false>(
-          name, tier);
-      expect_cached_phase_composition<EnvelopeLabPaletteProvider, true, false>(
-          name, tier);
+      expect_cached_phase_composition<EnvelopeLabPaletteProvider, false>(name,
+                                                                         tier);
+      expect_cached_phase_composition<EnvelopeLabPaletteProvider, true>(name,
+                                                                        tier);
     }
   }
   EnvelopeLabPaletteProvider::envelope = Envelope::NONE;

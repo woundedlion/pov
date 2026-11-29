@@ -34,7 +34,7 @@ import pcb              # noqa: E402
 from rev11_placements import QUILTER_FIXED, QUILTER_FIXED_FOOTPRINTS  # noqa: E402
 import sexp             # noqa: E402
 from kicad_env import (  # noqa: E402
-    GENERATES, GENERATES_REASON, assert_board_id_label, footprint_pose,
+    GENERATES, GENERATES_REASON, assert_board_id_label, board_nets, footprint_pose,
     footprints_by_ref, generate, pad_position, read, zone_polygon,
 )
 from courtyard_bounds import courtyard_box  # noqa: E402
@@ -280,13 +280,7 @@ class GeneratedBoardTests(TerminalBodyChecks, unittest.TestCase):
         self.assertEqual(self.metadata.vias, 0)
 
     def test_sync_transmit_is_isolated_and_pulled_low_on_every_board(self):
-        nets = {}
-        for ref, footprint in footprints_by_ref(self.root).items():
-            for pad in F(footprint, "pad"):
-                name = sexp.val(pad, "net")
-                if name:
-                    nets.setdefault(str(name[-1]).lstrip("/"), set()).add(
-                        check.node_key(ref, str(pad[1])))
+        nets = board_nets(self.root)
         self.assertEqual(nets["FRAME_SYNC"], {"U_MCU.3", "R1", "R2", "C_SYNC"})
         self.assertEqual(nets["SYNC_TX"], {"U_MCU.4", "U1.9", "R_TX"})
         self.assertIn("R_TX", nets["GND"])

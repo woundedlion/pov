@@ -186,25 +186,30 @@ inline void test_swept_ring_stack_matches_independent_windows() {
 inline void test_swept_ring_stack_boundary_is_conservative() {
   constexpr int W = 96, MAX_KNOTS = 96;
   constexpr int POLAR_SAMPLES = 25, AZIMUTH_SAMPLES = 33;
-  uint32_t seed = 0x5e27a19bu;
-  auto unit = [&]() {
-    seed = 1664525u * seed + 1013904223u;
-    return static_cast<float>(seed >> 8) / 16777216.0f;
-  };
+  hs::Pcg32 rng(0x5e27a19bu);
   int supported_hits = 0, unmarked_knots = 0;
   for (int trial = 0; trial < 64; ++trial) {
     const math::Vector axis =
-        math::Vector(2.0f * unit() - 1.0f, 0.2f + unit(), 2.0f * unit() - 1.0f)
+        math::Vector(2.0f * hs_test::rand_uniform(rng, 0.0f, 1.0f) - 1.0f,
+                     0.2f + hs_test::rand_uniform(rng, 0.0f, 1.0f),
+                     2.0f * hs_test::rand_uniform(rng, 0.0f, 1.0f) - 1.0f)
             .normalized();
     const auto basis = math::make_basis(
-        math::make_rotation(axis, math::TWO_PI_F * unit()), math::Y_AXIS);
+        math::make_rotation(axis, math::TWO_PI_F *
+                                      hs_test::rand_uniform(rng, 0.0f, 1.0f)),
+        math::Y_AXIS);
     const int n = MAX_KNOTS / (1 << (trial % 4));
     const float poles[] = {
         0.0f, 0.01f, 0.4f, math::PI_F / 2.0f, math::PI_F - 0.01f, math::PI_F};
-    const float theta = trial < 6 ? poles[trial] : math::PI_F * unit();
-    const float displacement = trial % 7 == 0 ? 0.0f : 1.2f * unit();
-    const float thickness = 0.0005f + 0.09f * unit();
-    const float motion = trial % 3 == 0 ? 0.0f : 0.3f * unit();
+    const float theta =
+        trial < 6 ? poles[trial]
+                  : math::PI_F * hs_test::rand_uniform(rng, 0.0f, 1.0f);
+    const float displacement =
+        trial % 7 == 0 ? 0.0f : 1.2f * hs_test::rand_uniform(rng, 0.0f, 1.0f);
+    const float thickness =
+        0.0005f + 0.09f * hs_test::rand_uniform(rng, 0.0f, 1.0f);
+    const float motion =
+        trial % 3 == 0 ? 0.0f : 0.3f * hs_test::rand_uniform(rng, 0.0f, 1.0f);
     const int support = trial % 5;
     const float cell = math::TWO_PI_F / n;
     const SDF::KnotStep step{cosf(theta), sinf(theta), cosf(cell), sinf(cell)};

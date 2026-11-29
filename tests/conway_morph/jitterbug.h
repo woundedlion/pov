@@ -117,6 +117,7 @@ inline void test_jitterbug_sweep_holds_topology() {
     check_indices_in_range(out);
     check_all_unit_vertices(out, 1e-3f);
     conway_tests::check_euler_characteristic_two(out);
+    HS_EXPECT_EQ(conway_tests::count_inward_winding(out), 0);
 
     float min_edge = 1e9f;
     for_each_face_edge(out, [&](const math::Vector &a, const math::Vector &b) {

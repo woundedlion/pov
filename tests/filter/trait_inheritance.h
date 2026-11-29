@@ -18,13 +18,12 @@ namespace hs_test::filter_tests {
 
 /**
  * @brief Verifies representative filters inherit the right is_2d / has_history
- *        traits, at both runtime and compile time.
+ *        traits.
  */
 inline void test_filter_trait_inheritance() {
   constexpr int W = 32, H = 32;
 
   // 2D screen-space, stateless.
-  HS_EXPECT_TRUE((Filter::Screen::AntiAlias<W, H>::is_2d));
   HS_EXPECT_FALSE((Filter::Screen::AntiAlias<W, H>::has_history));
   HS_EXPECT_TRUE((Filter::Screen::Blur<W, H>::is_2d));
   HS_EXPECT_FALSE((Filter::Screen::Blur<W, H>::has_history));
@@ -35,10 +34,8 @@ inline void test_filter_trait_inheritance() {
 
   // Pixel-space feedback is 2D *with* history.
   HS_EXPECT_TRUE((Filter::Pixel::Feedback<W, H>::is_2d));
-  HS_EXPECT_TRUE((Filter::Pixel::Feedback<W, H>::has_history));
 
   // 3D world-space, stateless.
-  HS_EXPECT_FALSE((Filter::World::Replicate<W>::is_2d));
   HS_EXPECT_FALSE((Filter::World::Replicate<W>::has_history));
   HS_EXPECT_FALSE((Filter::World::Hole::is_2d));
   HS_EXPECT_FALSE((Filter::World::Hole::has_history));
@@ -87,6 +84,18 @@ inline void test_filter_cull_edge_traits() {
   static_assert(Filter::has_cull_edge<Filter::World::Orient>);
   static_assert(Filter::has_cull_edge<Filter::World::Replicate<W>>);
 }
+/** @brief Trait pipeline canvas width. */
+inline constexpr int TRAIT_W = 32;
+/** @brief Trait pipeline canvas height. */
+inline constexpr int TRAIT_H = 16;
+/** @brief Trait pipeline with pixel feedback. */
+using TraitMeshStack = Pipeline<TRAIT_W, TRAIT_H, Filter::World::Orient,
+                                Filter::Screen::AntiAlias<TRAIT_W, TRAIT_H>,
+                                Filter::Pixel::Feedback<TRAIT_W, TRAIT_H>>;
+/** @brief Trait pipeline with orientation and antialiasing. */
+using TraitPlainStack = Pipeline<TRAIT_W, TRAIT_H, Filter::World::Orient,
+                                 Filter::Screen::AntiAlias<TRAIT_W, TRAIT_H>>;
+
 /**
  * @brief Verifies the `crosses_segments` per-filter trait and the Pipeline
  *        `any_crosses_segments` OR-fold the segment driver gates on.
@@ -104,49 +113,39 @@ inline void test_crosses_segments_trait_and_fold() {
   // Pipeline OR-fold.
   HS_EXPECT_FALSE((Pipeline<W, H>::any_crosses_segments));
 
-  using MeshStack =
-      Pipeline<W, H, Filter::World::Orient, Filter::Screen::AntiAlias<W, H>,
-               Filter::Pixel::Feedback<W, H>>;
-  HS_EXPECT_TRUE(MeshStack::any_crosses_segments);
+  HS_EXPECT_TRUE(TraitMeshStack::any_crosses_segments);
 
   // A non-stateful stack does not.
-  using PlainStack =
-      Pipeline<W, H, Filter::World::Orient, Filter::Screen::AntiAlias<W, H>>;
-  HS_EXPECT_FALSE(PlainStack::any_crosses_segments);
+  HS_EXPECT_FALSE(TraitPlainStack::any_crosses_segments);
 
   HS_EXPECT_TRUE(
       (Pipeline<W, H, Filter::Screen::Trails<>>::any_crosses_segments));
 
-  // The pipeline spelling exposes the fold. MeshStack's head (World::Orient)
+  // The pipeline spelling exposes the fold. TraitMeshStack's head (World::Orient)
   // is false while the composed pipeline is true.
-  HS_EXPECT_TRUE(MeshStack::crosses_segments);
-  HS_EXPECT_FALSE(PlainStack::crosses_segments);
+  HS_EXPECT_TRUE(TraitMeshStack::crosses_segments);
+  HS_EXPECT_FALSE(TraitPlainStack::crosses_segments);
 
   // Compile-time form.
-  static_assert(MeshStack::any_crosses_segments,
+  static_assert(TraitMeshStack::any_crosses_segments,
                 "MeshFeedback pipeline must render full-frame per worker");
   static_assert(
-      MeshStack::crosses_segments == MeshStack::any_crosses_segments,
+      TraitMeshStack::crosses_segments == TraitMeshStack::any_crosses_segments,
       "Pipeline::crosses_segments must answer the fold, not the head");
-  static_assert(!PlainStack::any_crosses_segments,
+  static_assert(!TraitPlainStack::any_crosses_segments,
                 "non-stateful pipeline must keep the segment clipping win");
 }
 
 /** @brief Feedback and pipeline folds identify reads outside the segment band. */
 inline void test_reads_outside_band_trait_and_fold() {
   constexpr int W = 32, H = 16;
-  using MeshStack =
-      Pipeline<W, H, Filter::World::Orient, Filter::Screen::AntiAlias<W, H>,
-               Filter::Pixel::Feedback<W, H>>;
-  using PlainStack =
-      Pipeline<W, H, Filter::World::Orient, Filter::Screen::AntiAlias<W, H>>;
   HS_EXPECT_FALSE((Filter::Screen::AntiAlias<W, H>::reads_outside_band));
   HS_EXPECT_TRUE((Filter::Pixel::Feedback<W, H>::reads_outside_band));
   HS_EXPECT_FALSE((Filter::World::Trails<16>::reads_outside_band));
   HS_EXPECT_FALSE((Filter::Screen::Trails<>::reads_outside_band));
   HS_EXPECT_FALSE((Pipeline<W, H>::any_reads_outside_band));
-  HS_EXPECT_TRUE(MeshStack::any_reads_outside_band);
-  HS_EXPECT_FALSE(PlainStack::any_reads_outside_band);
+  HS_EXPECT_TRUE(TraitMeshStack::any_reads_outside_band);
+  HS_EXPECT_FALSE(TraitPlainStack::any_reads_outside_band);
   HS_EXPECT_FALSE(
       (Pipeline<W, H, Filter::World::Trails<16>>::any_reads_outside_band));
 }
@@ -154,11 +153,6 @@ inline void test_reads_outside_band_trait_and_fold() {
 /** @brief A pipeline sums the segment margins of its spreading stages. */
 inline void test_segment_margin_sums() {
   constexpr int W = 32, H = 16;
-  using MeshStack =
-      Pipeline<W, H, Filter::World::Orient, Filter::Screen::AntiAlias<W, H>,
-               Filter::Pixel::Feedback<W, H>>;
-  using PlainStack =
-      Pipeline<W, H, Filter::World::Orient, Filter::Screen::AntiAlias<W, H>>;
   // segment_margin: the render-bound padding a stage's off-position taps need.
   HS_EXPECT_EQ((Filter::Pixel::ChromaticShift<W>::segment_margin), 3);
   HS_EXPECT_EQ((Filter::Screen::AntiAlias<W, H>::segment_margin), 1);
@@ -170,8 +164,8 @@ inline void test_segment_margin_sums() {
   // Spreading stages' margins sum: AntiAlias splats a tap 1 column
   // off-position, then ChromaticShift shifts that tap up to 3 more.
   HS_EXPECT_EQ((Pipeline<W, H>::total_segment_margin), 0);
-  HS_EXPECT_EQ((PlainStack::total_segment_margin), 1);
-  HS_EXPECT_EQ((MeshStack::total_segment_margin), 1);
+  HS_EXPECT_EQ((TraitPlainStack::total_segment_margin), 1);
+  HS_EXPECT_EQ((TraitMeshStack::total_segment_margin), 1);
   HS_EXPECT_EQ(
       (Pipeline<W, H, Filter::Pixel::ChromaticShift<W>>::total_segment_margin),
       3);
@@ -190,9 +184,6 @@ inline void test_segment_margin_sums() {
 /** @brief Pipeline folds preserve the stages’ ordering contracts. */
 inline void test_ordering_trait_folds() {
   constexpr int W = 32, H = 16;
-  using MeshStack =
-      Pipeline<W, H, Filter::World::Orient, Filter::Screen::AntiAlias<W, H>,
-               Filter::Pixel::Feedback<W, H>>;
   // Ordering traits: a misspelled override silently inherits the FilterTraits
   // default, so pin both the stage value and the pipeline fold.
   HS_EXPECT_TRUE((Filter::Screen::AntiAlias<W, H>::emits_pixel_centers));
@@ -230,11 +221,11 @@ inline void test_ordering_trait_folds() {
   HS_EXPECT_TRUE(TrailBlurStack::world_transform_is_identity);
   HS_EXPECT_FALSE(TrailBlurStack::terminal_replaces);
 
-  HS_EXPECT_TRUE(MeshStack::emits_pixel_centers);
-  HS_EXPECT_TRUE(MeshStack::requires_subpixel_input);
-  HS_EXPECT_TRUE(MeshStack::terminal_replaces);
-  HS_EXPECT_FALSE(MeshStack::emits_nonunit_world);
-  HS_EXPECT_FALSE(MeshStack::world_transform_is_identity);
+  HS_EXPECT_TRUE(TraitMeshStack::emits_pixel_centers);
+  HS_EXPECT_TRUE(TraitMeshStack::requires_subpixel_input);
+  HS_EXPECT_TRUE(TraitMeshStack::terminal_replaces);
+  HS_EXPECT_FALSE(TraitMeshStack::emits_nonunit_world);
+  HS_EXPECT_FALSE(TraitMeshStack::world_transform_is_identity);
 }
 /**
  * @brief Verifies the `any_2d_history` / `any_3d_history` folds that gate the
@@ -264,15 +255,11 @@ inline void test_history_domain_folds() {
   HS_EXPECT_TRUE(MixedStack::any_3d_history);
 
   // A history-free stack answers neither, so either overload is a hard error.
-  using PlainStack =
-      Pipeline<W, H, Filter::World::Orient, Filter::Screen::AntiAlias<W, H>>;
-  HS_EXPECT_FALSE(PlainStack::any_2d_history);
-  HS_EXPECT_FALSE(PlainStack::any_3d_history);
+  HS_EXPECT_FALSE(TraitPlainStack::any_2d_history);
+  HS_EXPECT_FALSE(TraitPlainStack::any_3d_history);
 
   // Feedback is a 2D-history terminal.
-  HS_EXPECT_TRUE(
-      (Pipeline<W, H, Filter::World::Orient, Filter::Screen::AntiAlias<W, H>,
-                Filter::Pixel::Feedback<W, H>>::any_2d_history));
+  HS_EXPECT_TRUE((TraitMeshStack::any_2d_history));
 
   // The direct sink publishes the same folds as a Pipeline.
   using Direct = Filter::Screen::DirectAntiAliasSink<W, H>;

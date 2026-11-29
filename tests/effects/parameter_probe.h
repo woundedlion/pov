@@ -47,13 +47,21 @@ inline void test_float_dropdown_lint() {
       static constexpr const char *OPTIONS[] = {"A", "B", "C", "D"};
       register_param("Shape", &shape, OPTIONS, 4);
     }
-    void draw_frame() override { Canvas canvas(*this); }
+    void draw_frame() override {
+      Canvas canvas(*this);
+      probed |= shape != initial;
+    }
     float shape = 0;
+    float initial = 0;
+    bool probed = false;
   };
   DropdownEffect effect;
   for (float current : {0.0f, 3.0f}) {
     effect.shape = current;
+    effect.initial = current;
+    effect.probed = false;
     lint_dead_sliders(effect, "DropdownEffect");
+    HS_EXPECT_TRUE(effect.probed);
     HS_EXPECT_EQ(effect.shape, current);
   }
 }

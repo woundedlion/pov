@@ -1640,12 +1640,35 @@ inline void test_millefiori_column_color_phase() {
   }
 }
 
+/** @brief Builds an axial column-phase recipe.
+ * @param source Axial source kind.
+ * @param evaluation Spatial evaluation strategy.
+ * @return Enabled hue-rotation recipe. */
+inline Pullback::Modulation::Config
+axial_recipe(Pattern::SourceKind source, Pattern::Evaluation evaluation) {
+  Pullback::Modulation::Config config;
+  config.enabled = true;
+  config.source = source;
+  config.evaluation = evaluation;
+  config.mechanic = {ColorModulation::Mechanic::HUE_ROTATION, 0.35f};
+  config.sine = {math::Vector(0.36f, 0.48f, 0.8f), 1.5f, 0.21f, 0.0f};
+  config.interference.axis = math::Y_AXIS;
+  config.interference.axis_b = math::X_AXIS;
+  config.interference.frequency = 1.25f;
+  config.interference.frequency_b = 2.0f;
+  config.interference.offset_b = 0.37f;
+  config.grid.axis = math::Z_AXIS;
+  config.grid.axis_b = math::X_AXIS;
+  config.grid.frequency = 1.25f;
+  config.grid.frequency_b = 0.75f;
+  config.grid.offset_b = 0.37f;
+  return config;
+}
+
 /** @brief Temporal pipeline whose only modulation family is one source layout.
  * @tparam Source Family source capability.
- * @tparam Evaluation Family evaluation.
- * @tparam Dynamic Whether presets may change the family's topology. */
-template <Pattern::SourceKind Source, Pattern::Evaluation Evaluation,
-          bool Dynamic>
+ * @tparam Evaluation Family evaluation. */
+template <Pattern::SourceKind Source, Pattern::Evaluation Evaluation>
 struct AxialPhaseSpec : Pullback::Spec {
   static constexpr auto PROJECTION_MOTION = Pullback::ProjectionMotion::STATIC;
   static constexpr auto TEMPORAL = Pullback::TemporalPolicy::phase();
@@ -1662,21 +1685,18 @@ struct AxialPhaseSpec : Pullback::Spec {
       Pullback::Stage::Colorize<
           Pullback::Color::GeneratedPalette<Pullback::ColorProvider<
               B, Pullback::Color::BrightnessEnvelope::NONE>>>,
-      Pullback::Stage::Modulate<
-          Pullback::Color::Modulate<Pullback::ModulationProvider<
-              B, "field", Source, Evaluation, Dynamic>>>>;
+      Pullback::Stage::Modulate<Pullback::Color::Modulate<
+          Pullback::ModulationProvider<B, "field", Source, Evaluation>>>>;
 };
 
 /** @brief Composed effect around `AxialPhaseSpec`.
  * @tparam Source Family source capability.
- * @tparam Evaluation Family evaluation.
- * @tparam Dynamic Whether presets may change the family's topology. */
-template <Pattern::SourceKind Source, Pattern::Evaluation Evaluation,
-          bool Dynamic>
+ * @tparam Evaluation Family evaluation. */
+template <Pattern::SourceKind Source, Pattern::Evaluation Evaluation>
 struct AxialPhaseProbe
     : Pullback::ComposedEffect<SMALL_W, SMALL_H,
-                               AxialPhaseProbe<Source, Evaluation, Dynamic>,
-                               AxialPhaseSpec<Source, Evaluation, Dynamic>,
+                               AxialPhaseProbe<Source, Evaluation>,
+                               AxialPhaseSpec<Source, Evaluation>,
                                Control::HookOwnership::INHERITED> {
   /** @brief Version of the serialized parameter schema. */
   static constexpr uint32_t PARAMETER_SCHEMA_VERSION = 1;
@@ -1689,40 +1709,18 @@ struct AxialPhaseProbe
 inline void test_axial_sources_column_phase() {
   using namespace Pullback;
   const auto check = [&]<Pattern::SourceKind Source,
-                         Pattern::Evaluation Evaluation,
-                         bool Dynamic = false>() {
-    constexpr auto FAMILY_SOURCE =
-        Dynamic ? Pattern::SourceKind::NOISE : Source;
-    constexpr auto FAMILY_EVALUATION =
-        Dynamic ? Pattern::Evaluation::BAKED_CUBE : Evaluation;
-    using FX = AxialPhaseProbe<FAMILY_SOURCE, FAMILY_EVALUATION, Dynamic>;
+                         Pattern::Evaluation Evaluation>() {
+    using FX = AxialPhaseProbe<Source, Evaluation>;
     using Provider =
-        ModulationProvider<typename FX::Binding, "field", FAMILY_SOURCE,
-                           FAMILY_EVALUATION, Dynamic>;
+        ModulationProvider<typename FX::Binding, "field", Source, Evaluation>;
     constexpr bool BAKED = Evaluation == Pattern::Evaluation::BAKED_CUBE;
-    HS_CONTEXT("source / baked", static_cast<int>(Source),
-               int(BAKED) + 2 * int(Dynamic));
+    HS_CONTEXT("source / baked", static_cast<int>(Source), int(BAKED));
     reset_globals();
     FX effect;
     effect.init();
     auto from = ComposedFrameWhiteBox::frame(effect);
     auto to = from;
-    auto config = from.params.template get<"field">().modulation;
-    config.enabled = true;
-    config.source = Source;
-    config.evaluation = Evaluation;
-    config.mechanic = {ColorModulation::Mechanic::HUE_ROTATION, 0.35f};
-    config.sine = {math::Vector(0.36f, 0.48f, 0.8f), 1.5f, 0.21f, 0.0f};
-    config.interference.axis = math::Y_AXIS;
-    config.interference.axis_b = math::X_AXIS;
-    config.interference.frequency = 1.25f;
-    config.interference.frequency_b = 2.0f;
-    config.interference.offset_b = 0.37f;
-    config.grid.axis = math::Z_AXIS;
-    config.grid.axis_b = math::X_AXIS;
-    config.grid.frequency = 1.25f;
-    config.grid.frequency_b = 0.75f;
-    config.grid.offset_b = 0.37f;
+    const auto config = axial_recipe(Source, Evaluation);
     HS_EXPECT_TRUE(Modulation::valid(config));
     std::conditional_t<BAKED, Modulation::BakedResources<>,
                        Modulation::Resources<false>>
@@ -2434,22 +2432,7 @@ inline void test_dynamic_axial_column_phase() {
          {Pattern::Evaluation::DIRECT, Pattern::Evaluation::BAKED_CUBE}) {
       HS_CONTEXT("source / evaluation", static_cast<int>(source),
                  static_cast<int>(evaluation));
-      Modulation::Config config;
-      config.enabled = true;
-      config.source = source;
-      config.evaluation = evaluation;
-      config.mechanic = {ColorModulation::Mechanic::HUE_ROTATION, 0.35f};
-      config.sine = {math::Vector(0.36f, 0.48f, 0.8f), 1.5f, 0.21f, 0.0f};
-      config.interference.axis = math::Y_AXIS;
-      config.interference.axis_b = math::X_AXIS;
-      config.interference.frequency = 1.25f;
-      config.interference.frequency_b = 2.0f;
-      config.interference.offset_b = 0.37f;
-      config.grid.axis = math::Z_AXIS;
-      config.grid.axis_b = math::X_AXIS;
-      config.grid.frequency = 1.25f;
-      config.grid.frequency_b = 0.75f;
-      config.grid.offset_b = 0.37f;
+      const auto config = axial_recipe(source, evaluation);
       HS_EXPECT_TRUE(Modulation::valid(config));
       Modulation::AnalyticAxialResources<> previous, current;
       auto clock = Modulation::init(config);

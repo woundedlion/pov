@@ -26,7 +26,7 @@ class KiCadConfigTests(unittest.TestCase):
             ("bin/kicad-cli", "share/kicad/template"),
         ):
             with self.subTest(cli=cli), tempfile.TemporaryDirectory() as directory:
-                root = Path(directory)
+                root = Path(directory).resolve()
                 stock = root / templates
                 stock.mkdir(parents=True)
                 for name, content in tables.items():
@@ -39,7 +39,7 @@ class KiCadConfigTests(unittest.TestCase):
 
     def test_missing_table_names_the_searched_directory(self):
         with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
+            root = Path(directory).resolve()
             stock = root / "share/kicad/template"
             stock.mkdir(parents=True)
             (stock / "fp-lib-table").touch()

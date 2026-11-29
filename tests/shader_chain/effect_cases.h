@@ -781,36 +781,30 @@ inline void test_shader_chain_fidelity_toggle_keeps_history() {
   HS_EXPECT_LE(worst, CHAIN_TIME_TOLERANCE);
 }
 
-/** @brief Columns blend the colours of the retained and current palettes at
- *  their sweep time, and the retained palettes are owned copies. */
-inline void test_shader_chain_palettes_blend_across_the_frame() {
+/** @brief Captures the premultiplied endpoint render.
+ * @param chain Effect under test.
+ * @param ctx Endpoint frame context.
+ * @return Row-major endpoint pixels. */
+inline std::vector<Pixel> capture_endpoint(ShaderChainWhiteBox::FX &chain,
+                                           const In::FrameContext &ctx) {
   using WB = ShaderChainWhiteBox;
-  reset_globals();
-  WB::FX chain;
-  chain.init();
-  for (int draw = 0; draw < 2; ++draw) {
-    pin_frame_clock(draw);
-    chain.draw_frame();
-    chain.advance_display();
-  }
-  const In::FrameContext before = WB::frame_context(chain);
   std::vector<Pixel> previous(96 * 20);
   for (int x = 0; x < 96; ++x)
     for (int y = 0; y < 20; ++y) {
-      const Color4 color = WB::program(chain).evaluate(
-          math::pixel_to_vector<96, 20>(x, y), before);
+      const Color4 color =
+          WB::program(chain).evaluate(math::pixel_to_vector<96, 20>(x, y), ctx);
       previous[y * 96 + x] = color.color * color.alpha;
     }
-  const In::FrameContext &retained = WB::previous_context(chain);
-  for (size_t index = 0; index < before.palettes.size(); ++index) {
-    HS_EXPECT_TRUE(retained.palettes[index] != before.palettes[index]);
-    HS_EXPECT_EQ(retained.palettes[index]->get(0.37f).color,
-                 before.palettes[index]->get(0.37f).color);
-  }
-  WB::color_params(chain).palette_chroma = 0.05f;
-  pin_frame_clock(2);
-  chain.draw_frame();
-  chain.advance_display();
+  return previous;
+}
+
+/** @brief Measures the frame's column-time blend against its endpoints.
+ * @param chain Effect with the current frame displayed.
+ * @param previous Retained endpoint pixels.
+ * @return Worst channel gap and number of changed pixels. */
+inline std::pair<int, int> frame_blend_gap(ShaderChainWhiteBox::FX &chain,
+                                           const std::vector<Pixel> &previous) {
+  using WB = ShaderChainWhiteBox;
   const In::FrameContext after = WB::frame_context(chain);
   int worst = 0;
   int changed = 0;
@@ -831,6 +825,34 @@ inline void test_shader_chain_palettes_blend_across_the_frame() {
                             max_channel_gap(chain.get_pixel(x, y), expected));
     }
   }
+  return {worst, changed};
+}
+
+/** @brief Columns blend the colours of the retained and current palettes at
+ *  their sweep time, and the retained palettes are owned copies. */
+inline void test_shader_chain_palettes_blend_across_the_frame() {
+  using WB = ShaderChainWhiteBox;
+  reset_globals();
+  WB::FX chain;
+  chain.init();
+  for (int draw = 0; draw < 2; ++draw) {
+    pin_frame_clock(draw);
+    chain.draw_frame();
+    chain.advance_display();
+  }
+  const In::FrameContext before = WB::frame_context(chain);
+  const auto previous = capture_endpoint(chain, before);
+  const In::FrameContext &retained = WB::previous_context(chain);
+  for (size_t index = 0; index < before.palettes.size(); ++index) {
+    HS_EXPECT_TRUE(retained.palettes[index] != before.palettes[index]);
+    HS_EXPECT_EQ(retained.palettes[index]->get(0.37f).color,
+                 before.palettes[index]->get(0.37f).color);
+  }
+  WB::color_params(chain).palette_chroma = 0.05f;
+  pin_frame_clock(2);
+  chain.draw_frame();
+  chain.advance_display();
+  const auto [worst, changed] = frame_blend_gap(chain, previous);
   hs::clear_mock_time();
   std::printf("  ShaderChain palette blend: worst gap %d, changed %d\n", worst,
               changed);
@@ -852,38 +874,13 @@ inline void test_shader_chain_topology_change_blends_across_the_frame() {
     chain.advance_display();
   }
   const In::FrameContext before = WB::frame_context(chain);
-  std::vector<Pixel> previous(96 * 20);
-  for (int x = 0; x < 96; ++x)
-    for (int y = 0; y < 20; ++y) {
-      const Color4 color = WB::program(chain).evaluate(
-          math::pixel_to_vector<96, 20>(x, y), before);
-      previous[y * 96 + x] = color.color * color.alpha;
-    }
+  const auto previous = capture_endpoint(chain, before);
   WB::color_params(chain).envelope_mode =
       static_cast<uint8_t>(PB::Color::BrightnessEnvelope::BELL);
   pin_frame_clock(2);
   chain.draw_frame();
   chain.advance_display();
-  const In::FrameContext after = WB::frame_context(chain);
-  int worst = 0;
-  int changed = 0;
-  for (int x = 0; x < 96; ++x) {
-    const float fraction = Spacetime::SamplingSurface<96>::time(x);
-    for (int y = 0; y < 20; ++y) {
-      const Color4 color = WB::program(chain).evaluate(
-          math::pixel_to_vector<96, 20>(x, y), after);
-      const Pixel current = color.color * color.alpha;
-      const Pixel &old = previous[y * 96 + x];
-      changed += max_channel_gap(old, current) > 1024;
-      const auto blend = [&](uint16_t a, uint16_t b) {
-        return static_cast<uint16_t>(a + (b - a) * fraction + 0.5f);
-      };
-      const Pixel expected(blend(old.r, current.r), blend(old.g, current.g),
-                           blend(old.b, current.b));
-      worst = std::max<int>(worst,
-                            max_channel_gap(chain.get_pixel(x, y), expected));
-    }
-  }
+  const auto [worst, changed] = frame_blend_gap(chain, previous);
   hs::clear_mock_time();
   std::printf("  ShaderChain topology blend: worst gap %d, changed %d\n", worst,
               changed);

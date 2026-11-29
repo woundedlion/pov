@@ -18,6 +18,7 @@
 #include "tests/scan/volume_march.h"
 #include "tests/scan/circle_point.h"
 #include "tests/scan/column_basis.h"
+#include "tests/scan/pullback.h"
 #include "tests/scan/column_time_state.h"
 #include "tests/scan/mesh_capture.h"
 

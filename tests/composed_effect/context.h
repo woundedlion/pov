@@ -824,7 +824,7 @@ inline void check_slider_registration(const char *name) {
       HS_EXPECT_EQ(speed->min, -maximum);
       HS_EXPECT_EQ(speed->max, maximum);
       for (const auto &field : Fields::EXTRA_SCHEMA)
-        if (std::strcmp(field.id, speed_id) == 0) {
+        if (speed_id != nullptr && std::strcmp(field.id, speed_id) == 0) {
           HS_EXPECT_EQ(speed->min, field.min);
           HS_EXPECT_EQ(speed->max, field.max);
         }

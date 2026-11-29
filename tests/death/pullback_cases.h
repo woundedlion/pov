@@ -56,7 +56,7 @@ inline void chain_invalid_layout(unsigned variant) {
 
 /** @brief Checks both fixed-size source morph blocks at bind time.
  * @tparam PREPARED Whether to enlarge the prepared block. */
-template <bool PREPARED> inline void case_oversized_source_morph() {
+template <bool PREPARED> inline void reject_oversized_source_morph() {
   using namespace Pullback::Interp;
   for (auto descriptor : OPERATOR_TABLE) {
     if (!supports_source_morph(descriptor))
@@ -75,12 +75,12 @@ template <bool PREPARED> inline void case_oversized_source_morph() {
 
 /** @brief Rejects an oversized source morph parameter block. */
 inline void case_chain_morph_param_size() {
-  case_oversized_source_morph<false>();
+  reject_oversized_source_morph<false>();
 }
 
 /** @brief Rejects an oversized prepared source morph block. */
 inline void case_chain_morph_prepared_size() {
-  case_oversized_source_morph<true>();
+  reject_oversized_source_morph<true>();
 }
 
 /** @brief Rejects a lattice reader whose prepared block exceeds its

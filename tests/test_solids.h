@@ -10,7 +10,9 @@
 #include <cmath>
 #include <cstdint>
 #include <cstring>
+#include <cstdio>
 #include <numbers>
+#include <vector>
 #include "core/mesh/mesh.h"
 #include "core/mesh/recipe.h"
 #include "core/mesh/solids.h"
@@ -188,12 +190,13 @@ inline void test_islamic_solids_have_no_sliver_edges() {
 }
 
 // ---------------------------------------------------------------------------
-// Topology-hash rounding margin. classify_faces_impl quantises interior angles
+// Topology-hash rounding margin. hash_face_geometry quantises interior angles
 // to whole degrees under -ffast-math on device, so an angle near X.5 can round
 // differently on host and device.
 // ---------------------------------------------------------------------------
 
-// Minimum tolerated distance from an X.5 rounding boundary, in degrees.
+// Degrees from an X.5 boundary: above the float classifier's error, which the
+// sweep pins below it, with headroom for device and WASM libm drift.
 inline constexpr float TOPOLOGY_ANGLE_MARGIN_DEG = 5e-4f;
 
 /**
@@ -227,56 +230,104 @@ inline double classifier_angle_deg_ref(const PolyMesh &m, const uint16_t *idx,
   return std::acos(d) * 180.0 / std::numbers::pi;
 }
 
+/** @brief Corner count and worst classifier rounding error over a sweep. */
+struct AngleMarginSweep {
+  size_t measured = 0;            /**< Corners measured. */
+  double worst_uncertainty = 0.0; /**< Largest float-vs-double gap, degrees. */
+};
+
 /**
- * @brief Verifies no registered solid has an interior angle within
- *        TOPOLOGY_ANGLE_MARGIN_DEG of a whole-degree rounding boundary, and
- *        that the floor still exceeds the expression's rounding uncertainty.
+ * @brief Expects every corner of a mesh to sit TOPOLOGY_ANGLE_MARGIN_DEG or
+ *        more from an X.5 rounding boundary.
+ * @param m Mesh whose faces are measured.
+ * @param mesh Mesh label printed on failure.
+ * @param sweep Accumulates the corner count and worst rounding error.
+ */
+inline void expect_angle_margins(const PolyMesh &m, const char *mesh,
+                                 AngleMarginSweep &sweep) {
+  const uint8_t *fc = m.get_face_counts_data();
+  const uint16_t *faces = m.get_faces_data();
+  const size_t f_value = m.get_face_counts_size();
+  size_t off = 0;
+  for (size_t f = 0; f < f_value; ++f) {
+    const int count = fc[f];
+    if (count < 3) {
+      off += count;
+      continue;
+    }
+    for (int k = 0; k < count; ++k) {
+      const float deg = classifier_angle_deg(m, faces + off, count, k);
+      const float margin = std::fabs(deg - std::floor(deg) - 0.5f);
+      if (margin < TOPOLOGY_ANGLE_MARGIN_DEG)
+        std::printf("  [angle margin] %s: face %zu corner %d angle %.6f deg "
+                    "sits %.6f deg from an X.5 rounding boundary\n",
+                    mesh, f, k, static_cast<double>(deg),
+                    static_cast<double>(margin));
+      HS_EXPECT_TRUE(margin >= TOPOLOGY_ANGLE_MARGIN_DEG);
+      const double uncertainty =
+          std::fabs(static_cast<double>(deg) -
+                    classifier_angle_deg_ref(m, faces + off, count, k));
+      if (uncertainty > sweep.worst_uncertainty)
+        sweep.worst_uncertainty = uncertainty;
+      ++sweep.measured;
+    }
+    off += count;
+  }
+}
+
+/**
+ * @brief Verifies no registered solid or authored or lowered recipe prefix has
+ *        an interior angle within TOPOLOGY_ANGLE_MARGIN_DEG of a whole-degree
+ *        rounding boundary, and that the floor still exceeds the expression's
+ *        rounding uncertainty.
  */
 inline void test_registry_angles_clear_rounding_boundary() {
-  size_t measured = 0;
-  double worst_uncertainty = 0.0;
+  AngleMarginSweep sweep;
+  size_t prefixes = 0;
+  char label[160];
   for (size_t i = 0; i < Solids::NUM_ENTRIES; ++i) {
-    Arena geom(solids_geom_a, sizeof(solids_geom_a));
-    PolyMesh m = build_index(i, geom);
-    const uint8_t *fc = m.get_face_counts_data();
-    const uint16_t *faces = m.get_faces_data();
-    const size_t f_value = m.get_face_counts_size();
-    size_t off = 0;
-    for (size_t f = 0; f < f_value; ++f) {
-      const int count = fc[f];
-      if (count < 3) {
-        off += count;
-        continue;
-      }
-      for (int k = 0; k < count; ++k) {
-        const float deg = classifier_angle_deg(m, faces + off, count, k);
-        const float margin = std::fabs(deg - std::floor(deg) - 0.5f);
-        if (margin < TOPOLOGY_ANGLE_MARGIN_DEG)
-          std::printf("  [angle margin] %s: face %zu corner %d angle %.6f deg "
-                      "sits %.6f deg from an X.5 rounding boundary\n",
-                      Solids::get_entry(i).name, f, k, static_cast<double>(deg),
-                      static_cast<double>(margin));
-        HS_EXPECT_TRUE(margin >= TOPOLOGY_ANGLE_MARGIN_DEG);
-
-        const double uncertainty =
-            std::fabs(static_cast<double>(deg) -
-                      classifier_angle_deg_ref(m, faces + off, count, k));
-        if (uncertainty > worst_uncertainty)
-          worst_uncertainty = uncertainty;
-        ++measured;
-      }
-      off += count;
+    const Solids::Entry &entry = Solids::get_entry(i);
+    {
+      Arena geom(solids_geom_a, sizeof(solids_geom_a));
+      expect_angle_margins(build_index(i, geom), entry.name, sweep);
+    }
+    if (entry.recipe == nullptr)
+      continue;
+    const Solids::Recipe &recipe = *entry.recipe;
+    for (size_t k = 1; k < recipe.count; ++k) {
+      Arena a(solids_scratch_a, sizeof(solids_scratch_a));
+      Arena b(solids_scratch_b, sizeof(solids_scratch_b));
+      const PolyMesh prefix = Solids::replay_steps(
+          recipe.seed, recipe.steps, k, Solids::StepSet::ALLOW_COMPOSITE, a, b);
+      std::snprintf(label, sizeof(label), "%s/authored-prefix-%zu", entry.name,
+                    k);
+      expect_angle_margins(prefix, label, sweep);
+      ++prefixes;
+    }
+    std::vector<Solids::OpStep> lowered(Solids::lowered_step_count(recipe));
+    const size_t n =
+        Solids::expand_to_primitives(recipe, lowered.data(), lowered.size());
+    for (size_t k = 1; k < n; ++k) {
+      Arena a(solids_scratch_a, sizeof(solids_scratch_a));
+      Arena b(solids_scratch_b, sizeof(solids_scratch_b));
+      const PolyMesh prefix =
+          Solids::build_steps(recipe.seed, lowered.data(), k, a, b);
+      std::snprintf(label, sizeof(label), "%s/lowered-prefix-%zu", entry.name,
+                    k);
+      expect_angle_margins(prefix, label, sweep);
+      ++prefixes;
     }
   }
-  if (worst_uncertainty >= TOPOLOGY_ANGLE_MARGIN_DEG)
+  if (sweep.worst_uncertainty >= TOPOLOGY_ANGLE_MARGIN_DEG)
     std::printf("  [angle margin] rounding uncertainty %.6g deg has reached "
                 "the %.6g deg margin floor; the sweep no longer proves "
                 "anything\n",
-                worst_uncertainty,
+                sweep.worst_uncertainty,
                 static_cast<double>(TOPOLOGY_ANGLE_MARGIN_DEG));
-  HS_EXPECT_TRUE(worst_uncertainty < TOPOLOGY_ANGLE_MARGIN_DEG);
+  HS_EXPECT_TRUE(sweep.worst_uncertainty < TOPOLOGY_ANGLE_MARGIN_DEG);
   // Guards against a vacuous pass on an empty or all-degenerate sweep.
-  HS_EXPECT_TRUE(measured > 0);
+  HS_EXPECT_TRUE(sweep.measured > 0);
+  HS_EXPECT_GT(prefixes, (size_t)0);
 }
 
 /**

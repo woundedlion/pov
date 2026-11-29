@@ -7,6 +7,7 @@ import unittest
 from pathlib import Path, PurePosixPath
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import build_pins
 import docs_check
 import docs_sync
 import engine_source_state
@@ -97,6 +98,13 @@ class EngineSourceState(unittest.TestCase):
         (self.root / "docs/screenshots/Effect.png").write_bytes(b"png")
         self.assertEqual(engine_source_state.changed_sources(self.root),
                          ["docs/screenshots/Effect.png"])
+
+    def test_every_installed_source_ships(self):
+        installed = build_pins.installed_sources()
+        self.assertTrue(installed)
+        for path in installed:
+            with self.subTest(path=path):
+                self.assertTrue(engine_source_state.ships(path))
 
     def test_wasm_ci_caches_do_not_dirty_source_provenance(self):
         project = Path(__file__).resolve().parents[2]

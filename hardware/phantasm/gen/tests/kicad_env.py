@@ -17,11 +17,9 @@ import check  # noqa: E402
 from connectivity import footprint_reference  # noqa: E402
 import kicad_common  # noqa: E402
 from kicad_common import F, rotate_point  # noqa: E402
-from kicad_common import kicad_cli as kicad_cli  # noqa: E402
 from kicad_environment import generation_blockers  # noqa: E402
 
 STOCK_SYMBOLS = os.path.isdir(sexp.KICAD_SHARE)
-STOCK_FOOTPRINTS = os.path.isdir(pcb.FP_DIR)
 
 
 GENERATION_BLOCKERS = generation_blockers()
@@ -112,8 +110,8 @@ def assert_board_id_label(test, root, expected_at):
             test.assertEqual(float(at[axis]), expected)
 
 
-def committed_board_nets(revision=ROUTED_REVISION):
-    root = read(committed_board(revision))
+def board_nets(root):
+    """Map board net names to normalized pad node keys."""
     nets = {}
     for reference, footprint in footprints_by_ref(root).items():
         for pad in F(footprint, "pad"):
@@ -121,3 +119,7 @@ def committed_board_nets(revision=ROUTED_REVISION):
             if name:
                 nets.setdefault(name, set()).add(check.node_key(reference, str(pad[1])))
     return nets
+
+
+def committed_board_nets(revision=ROUTED_REVISION):
+    return board_nets(read(committed_board(revision)))
