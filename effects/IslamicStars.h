@@ -408,6 +408,10 @@ private:
   inline static bool test_reference_endpoints = false; ///< Ungrouped chain.
   inline static size_t test_endpoint_groups = 0; ///< Group rejection tests.
   inline static size_t test_endpoint_bands = 0;  ///< Individual band tests.
+  /// Observes each deformed mesh copy before its raster scan.
+  FunctionRef<void(const Canvas &, const MeshState &)> test_shape_scan;
+  /// Observes the face index and inradius received by its shader setup.
+  FunctionRef<void(size_t, float)> test_shape_face;
 #endif
 
   /**
@@ -566,10 +570,18 @@ private:
         fragment_shader.set_alpha(
             opacity, previous_opacity ? previous_opacity[fi] : opacity);
         fragment_shader.scale = size > math::TOLERANCE ? 1.0f / size : 0.0f;
+#if HS_ENABLE_TEST_HOOKS
+        if (test_shape_face)
+          test_shape_face(fi, size);
+#endif
       };
       Scan::deform_planned<W, H>(
           canvas, transformed_state, plan, &path, ripple_gen, camera,
           scratch_arena_a, bound, [&]() HS_HOT_INLINE {
+#if HS_ENABLE_TEST_HOOKS
+            if (test_shape_scan)
+              test_shape_scan(canvas, transformed_state);
+#endif
             Scan::Mesh::draw_specialized<W, H>(
                 filters, canvas, transformed_state, fragment_shader,
                 scratch_arena_a, nullptr, select_face);

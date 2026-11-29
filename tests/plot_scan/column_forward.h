@@ -360,10 +360,7 @@ inline void test_column_walks_record_into_world_trails() {
     forward_second_frame<W, H>(
         [](Canvas &) {}, [] {},
         [&](Canvas &canvas) {
-          ArenaVector<Plot::Mesh::Edge> edges(scratch_arena_b, scene.N);
-          for (int i = 0; i < scene.N; ++i)
-            edges.push_back({static_cast<uint16_t>(i),
-                             static_cast<uint16_t>((i + 1) % scene.N)});
+          const auto edges = cycle_edges(scratch_arena_b, scene.N);
           const auto draw = [&](auto &pipeline) {
             Plot::Mesh::draw_columns<W, H>(pipeline, canvas, scene, edges,
                                            scene.shader(), {}, 0.0f);

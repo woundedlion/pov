@@ -155,6 +155,31 @@ inline void test_cubic_compositor_matches_event_shading() {
   HS_EXPECT_GT(lit, 100);
 }
 
+/** @brief Shades an independent world-space octet ray.
+ * @param prepared Prepared octet parameters and camera.
+ * @param view Pixel direction.
+ * @param slice Whether the camera projects a four-dimensional slice.
+ * @return World-space events shaded against the prepared interval. */
+inline Raycast::ShadedTrace
+world_octet_shading(const SDF::LatticeTrace::Prepared &prepared,
+                    const math::Vector &view, bool slice) {
+  const auto &camera = prepared.camera;
+  const auto ray = camera.ray(view);
+  const auto ambient = camera.embedding.apply({{view.x, view.y, view.z, 0.0f}});
+  if (slice) {
+    SDF::OctetEvents4 events(prepared.octet4, camera.point4(ray.origin),
+                             ambient, ray.interval, prepared.footprint);
+    return Raycast::shade_events(events, ray.interval, prepared.limits,
+                                 prepared.appearance);
+  }
+  const Raycast::Ray world{camera.point3(ray.origin),
+                           {ambient[0], ambient[1], ambient[2]},
+                           ray.interval};
+  SDF::OctetEvents events(prepared.octet, world, prepared.footprint);
+  return Raycast::shade_events(events, ray.interval, prepared.limits,
+                               prepared.appearance);
+}
+
 /** @brief Verifies LatticeTrace octet shading matches world-space octet events. */
 inline void test_octet_preparation_matches_world_events() {
   namespace Trace = SDF::LatticeTrace;
@@ -180,24 +205,7 @@ inline void test_octet_preparation_matches_world_events() {
         HS_EXPECT_TRUE(prepared.valid);
         for (int i = 0; i < DIRECTION_SAMPLES; ++i) {
           const auto view = direction(i);
-          const auto ray = prepared.camera.ray(view);
-          const auto ambient =
-              prepared.camera.embedding.apply({{view.x, view.y, view.z, 0.0f}});
-          Raycast::ShadedTrace expected;
-          if (slice) {
-            SDF::OctetEvents4 events(prepared.octet4,
-                                     prepared.camera.point4(ray.origin),
-                                     ambient, ray.interval, prepared.footprint);
-            expected = Raycast::shade_events(
-                events, ray.interval, prepared.limits, prepared.appearance);
-          } else {
-            const Raycast::Ray world{prepared.camera.point3(ray.origin),
-                                     {ambient[0], ambient[1], ambient[2]},
-                                     ray.interval};
-            SDF::OctetEvents events(prepared.octet, world, prepared.footprint);
-            expected = Raycast::shade_events(
-                events, ray.interval, prepared.limits, prepared.appearance);
-          }
+          const auto expected = world_octet_shading(prepared, view, slice);
           const auto actual = slice ? Trace::shade<true>(view, prepared)
                                     : Trace::shade<false>(view, prepared);
           const Pixel premultiplied =
@@ -323,18 +331,11 @@ inline void test_octet_prepared_projection() {
               const float r = sqrtf(1.0f - z * z);
               const math::Vector view(r * cosf(phase), r * sinf(phase), z);
               const auto ray = camera.ray(view);
-              const auto ambient =
-                  camera.embedding.apply({{view.x, view.y, view.z, 0.0f}});
-              Raycast::ShadedTrace world;
+              const auto world = world_octet_shading(
+                  prepared, view, domain == Domain::SLICE_4D);
               Raycast::ShadedTrace projected;
               SDF::OctetTrace::Sample traced;
               if (domain == Domain::SLICE_4D) {
-                SDF::OctetEvents4 generic(prepared.octet4,
-                                          camera.point4(ray.origin), ambient,
-                                          ray.interval, prepared.footprint);
-                world =
-                    Raycast::shade_events(generic, ray.interval,
-                                          prepared.limits, prepared.appearance);
                 const SDF::OctetEvents4 events(
                     prepared.octet4, prepared.octet4_projection, view,
                     camera.radial_start, near, prepared.footprint);
@@ -344,15 +345,6 @@ inline void test_octet_prepared_projection() {
                 traced = SDF::OctetTrace::trace_events(
                     events, ray.interval, prepared.limits, prepared.appearance);
               } else {
-                const Raycast::Ray world_value{
-                    camera.point3(ray.origin),
-                    {ambient[0], ambient[1], ambient[2]},
-                    ray.interval};
-                SDF::OctetEvents generic(prepared.octet, world_value,
-                                         prepared.footprint);
-                world =
-                    Raycast::shade_events(generic, ray.interval,
-                                          prepared.limits, prepared.appearance);
                 const SDF::OctetEvents events(prepared.octet_projection, view,
                                               camera.radial_start, near,
                                               prepared.footprint);

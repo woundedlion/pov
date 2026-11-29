@@ -44,14 +44,9 @@ template <int W, int H> struct ColumnPipelineScene {
    * @param canvas Destination canvas. */
   template <typename PipelineT>
   void draw_mesh(PipelineT &pipeline, Canvas &canvas) const {
-    ArenaVector<Plot::Mesh::Edge> edges(scratch_arena_b, N);
-    for (int i = 0; i < N; ++i)
-      edges.push_back(
-          {static_cast<uint16_t>(i), static_cast<uint16_t>((i + 1) % N)});
+    const auto edges = cycle_edges(scratch_arena_b, N);
     auto at = [&](size_t i, float t) { return moved(vertices[i], t); };
-    Plot::GeometryCallback geometry;
-    geometry.evaluate = at;
-    geometry.path = Spacetime::PathBound::rotation(MOTION);
+    const auto geometry = geometry_at(at);
     Plot::Mesh::draw_timed<W, H>(pipeline, canvas, *this, edges, shader(),
                                  geometry, MOTION);
   }
@@ -65,14 +60,9 @@ template <int W, int H> struct ColumnPipelineScene {
   template <typename PipelineT>
   void draw_mesh_edges(PipelineT &pipeline, Canvas &canvas,
                        const Spacetime::PoseTable *poses, float sweep) const {
-    ArenaVector<Plot::Mesh::Edge> edges(scratch_arena_b, N);
-    for (int i = 0; i < N; ++i)
-      edges.push_back(
-          {static_cast<uint16_t>(i), static_cast<uint16_t>((i + 1) % N)});
+    const auto edges = cycle_edges(scratch_arena_b, N);
     auto at = [&](size_t i, float t) { return moved(vertices[i], t); };
-    Plot::GeometryCallback geometry;
-    geometry.evaluate = at;
-    geometry.path = Spacetime::PathBound::rotation(MOTION);
+    const auto geometry = geometry_at(at);
     Plot::Mesh::draw_column_edges<W, H>(pipeline, canvas, *this, edges,
                                         shader(), geometry, MOTION, poses,
                                         sweep);
@@ -91,9 +81,7 @@ template <int W, int H> struct ColumnPipelineScene {
     auto at = [&](size_t i, float t) {
       return moved(Plot::ring_vertex<W>(basis, 0.3f, i), t);
     };
-    Plot::GeometryCallback geometry;
-    geometry.evaluate = at;
-    geometry.path = Spacetime::PathBound::rotation(MOTION);
+    const auto geometry = geometry_at(at);
     Plot::draw_ring_columns<W, H>(pipeline, canvas, geometry, shader(), poses,
                                   spin, STRIDE);
   }
@@ -104,6 +92,14 @@ template <int W, int H> struct ColumnPipelineScene {
     return [](const math::Vector &, Fragment &f, float) {
       f.color = Color4(Pixel(65535, 32768, 16384), 0.6f);
     };
+  }
+
+private:
+  static Plot::GeometryCallback geometry_at(const auto &at) {
+    Plot::GeometryCallback geometry;
+    geometry.evaluate = at;
+    geometry.path = Spacetime::PathBound::rotation(MOTION);
+    return geometry;
   }
 };
 

@@ -7,7 +7,7 @@
  * @brief Column-time mesh geometry, coverage and material transport tests.
  */
 
-#include "tests/plot_scan/fixture.h"
+#include "tests/plot_scan/sampling_fixture.h"
 
 namespace hs_test {
 namespace plot_scan_tests {
@@ -509,10 +509,7 @@ inline void test_column_walk_chained_ring_plots_vertices_once() {
       Pipeline<W, H, Filter::Screen::AntiAlias<W, H>> pipeline;
       Canvas canvas(effect);
       ScratchScope a(scratch_arena_a), b(scratch_arena_b);
-      ArenaVector<Plot::Mesh::Edge> edges(scratch_arena_b, N);
-      for (int i = 0; i < N; ++i)
-        edges.push_back(
-            {static_cast<uint16_t>(i), static_cast<uint16_t>((i + 1) % N)});
+      const auto edges = cycle_edges(scratch_arena_b, N);
       auto at = [&](size_t i, float t) {
         return math::rotate(
             ring.vertices[i],

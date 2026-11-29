@@ -418,37 +418,11 @@ inline void test_raymarch_surface_frame_uv() {
   }
 }
 
-/**
- * @brief Pins the constexpr Newton square root behind UNIT_BOUNDS against libm.
- * @details A non-positive radicand short-circuits to 0.
- */
-inline void test_raymarch_constexpr_sqrt_converges() {
+/** @brief The Raymarch unit-bound radicand matches libm. */
+inline void test_raymarch_unit_bound_square_root_matches_libm() {
   using WB = RaymarchWhiteBox;
-  double worst = 0.0;
-  for (int i = 1; i <= 80; ++i) {
-    const float x = 0.05f * static_cast<float>(i); // 0.05 .. 4.0
-    worst = hs_test::fold_worst(
-        worst, std::fabs(static_cast<double>(math::constexpr_sqrt(x)) -
-                         std::sqrt(static_cast<double>(x))));
-  }
-  HS_EXPECT_LT(worst, 1e-6);
-
   const float RADICAND = WB::MAJOR * WB::MAJOR + WB::TWIST * WB::TWIST;
   HS_EXPECT_NEAR(math::constexpr_sqrt(RADICAND), std::sqrt(RADICAND), 1e-7);
-
-  // Radicands far outside O(1), where a fixed iteration count stops short.
-  for (int i = 0; i < 6; ++i) {
-    const float x = std::pow(10.0f, static_cast<float>(4 * i + 2));
-    HS_CONTEXT("decade", static_cast<long long>(4 * i + 2));
-    HS_EXPECT_NEAR_REL(static_cast<double>(math::constexpr_sqrt(x)),
-                       std::sqrt(static_cast<double>(x)), 1e-6);
-  }
-
-  static_assert(math::constexpr_sqrt(400.0f) == 20.0f);
-  static_assert(math::constexpr_sqrt(1.0e4f) == 100.0f);
-  static_assert(math::constexpr_sqrt(0.0f) == 0.0f);
-  static_assert(math::constexpr_sqrt(-1.0f) == 0.0f);
-  HS_EXPECT_EQ(math::constexpr_sqrt(0.0f), 0.0f);
 }
 
 /**

@@ -102,6 +102,12 @@ class DeathPinUniqueness(unittest.TestCase):
             self.check_fixture("", pin, table=table, extra_sources={
                 "core/a/guard.h": source, "core/b/guard.h": source})
 
+    def test_admission_marker_detail_keeps_the_literal_guard(self):
+        row = '{"sample", case_sample, "core/guard.h", "guard", false, ADMITTED_MARKER}'
+        self.assertEqual(checker.pins(row), [("sample", "core/guard.h", "guard")])
+        with self.assertRaisesRegex(ValueError, "parsed 0 of 1 death-case rows"):
+            checker.pins(row.replace("ADMITTED_MARKER", "UNKNOWN_MARKER"))
+
     def test_malformed_row_is_rejected(self):
         source = 'HS_CHECK(value > 0, "probe: positive");'
         pin = "(value > 0) probe: positive"

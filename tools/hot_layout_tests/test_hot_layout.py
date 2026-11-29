@@ -695,11 +695,10 @@ class PlannerFallbacks(unittest.TestCase):
                 hl.write_plan(mock.Mock(), "fixture.elf", "fixture.map", [], "unused.ld", ".")
 
     def test_write_plan_reports_an_unwritable_fragment(self):
-        program, keys, _, alignments = self.synthetic_program([32])
+        program, _, _, alignments = self.synthetic_program([32])
         with tempfile.TemporaryDirectory() as directory, \
                 mock.patch.object(hl, "load_program", return_value=(program, {hl.START_SYMBOL: 0x60008000})), \
-                mock.patch.object(hl, "load_alignments", return_value=alignments), \
-                mock.patch.object(hl, "plan", return_value=keys):
+                mock.patch.object(hl, "load_alignments", return_value=alignments):
             with self.assertRaises(OSError):
                 hl.write_plan(mock.Mock(), "fixture.elf", "fixture.map", [], directory, ".")
 

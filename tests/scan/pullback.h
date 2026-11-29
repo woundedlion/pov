@@ -806,68 +806,7 @@ inline void check_walkers_follow_motion(const BasisMotion &motion,
                      render_column_oracle<W, H>(motion, draw)),
                  lit);
   };
-  check(
-      "ring",
-      [](auto &pipeline, Canvas &canvas, const math::Quaternion &q) {
-        Scan::Ring::draw<W, H, false>(
-            pipeline, canvas, math::make_basis(q, math::Vector(0, 0, 1)), 0.6f,
-            0.04f, basis_flat_shader);
-      },
-      40);
-  check(
-      "star",
-      [](auto &pipeline, Canvas &canvas, const math::Quaternion &q) {
-        Scan::Star::draw<W, H>(pipeline, canvas,
-                               math::make_basis(q, math::Vector(1, 0, 0)), 0.2f,
-                               5, basis_flat_shader);
-      },
-      10);
-
-  ScratchScope scope(scratch_arena_a);
-  MeshState mesh;
-  build_basis_octahedron(mesh, scratch_arena_a);
-  std::vector<math::Vector> base(mesh.vertices.begin(), mesh.vertices.end());
-  check(
-      "mesh",
-      [&](auto &pipeline, Canvas &canvas, const math::Quaternion &q) {
-        for (size_t i = 0; i < base.size(); ++i)
-          mesh.vertices[i] = math::rotate(base[i], q);
-        Scan::Mesh::draw<W, H>(pipeline, canvas, mesh, basis_face_shader,
-                               scratch_arena_b);
-      },
-      1000);
-
-  check(
-      "ring group",
-      [](auto &pipeline, Canvas &canvas, const math::Quaternion &q) {
-        constexpr int N = 3;
-        SDF::Ring shapes[N];
-        for (int s = 0; s < N; ++s)
-          shapes[s] = SDF::Ring(
-              math::make_basis(q * math::make_rotation(math::X_AXIS, 0.15f * s),
-                               math::Vector(0.77f, 0.0f, -0.6f).normalized()),
-              0.35f, 0.05f);
-        Scan::RingGroup::draw<W, H>(pipeline, canvas, shapes, N,
-                                    basis_group_shader);
-      },
-      100);
-
-  constexpr int RINGS = 3, LUT_N = 32;
-  static float knots[RINGS][LUT_N + 1];
-  build_ring_knots<RINGS, LUT_N>(knots);
-  check(
-      "ring stack",
-      [&](auto &pipeline, Canvas &canvas, const math::Quaternion &q) {
-        const math::Basis basis = math::make_basis(q, math::Vector(0, 0, 1));
-        DistortedRingArray<RINGS> rings;
-        int8_t slots[RINGS];
-        fill_basis_stack<RINGS, LUT_N>(rings, slots, basis, knots, 0.2f, 0.1f);
-        static Scan::DistortedRingStack::CandidateTable<W, H> table;
-        Scan::DistortedRingStack::draw<W, H>(pipeline, canvas, RINGS,
-                                             rings.data(), slots, RINGS, table,
-                                             basis_stack_shader);
-      },
-      100);
+  with_basis_shapes<W, H>(check);
 
   const auto four_stroke = [](auto &pipeline, Canvas &canvas,
                               const math::Quaternion &q) {

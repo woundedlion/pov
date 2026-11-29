@@ -149,6 +149,7 @@ inline void test_filter_pipeline_effect_properties() {
   check_parity_properties<DreamBalls>("DreamBalls");
   check_parity_properties<Dynamo>("Dynamo");
   check_parity_properties<Fishbowl>("Fishbowl", true);
+  check_parity_properties<FourStrokeStars>("FourStrokeStars");
   check_parity_properties<Galaxies>("Galaxies");
   check_parity_properties<GnomonicStars>("GnomonicStars");
   check_parity_properties<HankinSolids>("HankinSolids");

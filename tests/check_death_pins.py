@@ -36,7 +36,7 @@ def pins(text):
     pattern = (r'\{\s*"([^"\n]+)"\s*,\s*(\w+)\s*,\s*'
                r'"([^"\n]+)"\s*,\s*((?:' + STRING + r'\s*)+)'
                r'(?:,\s*(?:true|false)\s*)?'
-               r'(?:,\s*(?:' + STRING + r'|nullptr)\s*)?\}')
+               r'(?:,\s*(?:' + STRING + r'|ADMITTED_MARKER|nullptr)\s*)?\}')
     rows = []
     for match in re.finditer(pattern, text):
         name, function, file, message = match.groups()

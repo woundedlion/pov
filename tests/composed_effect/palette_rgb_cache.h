@@ -681,9 +681,13 @@ inline void test_palette_rgb_midpoint_only_storage() {
   static_assert(Pullback::Spec::TEMPORAL.cache() !=
                 Pullback::PaletteCache::LAB_RGB_MIDPOINT);
   static_assert(AshCloud<96, 20>::PALETTE_RGB_MIDPOINT_ONLY);
+  constexpr size_t BYTES_PER_ROW =
+      HueRotationLutView::SIZE * sizeof(Pixel) + sizeof(HueRotationGamutMask);
+  constexpr size_t DROPPED_ROWS = PaletteRgbHueLutImpl<false>::RGB_TIMES -
+                                  PaletteRgbHueLutImpl<true>::RGB_TIMES;
   static_assert(sizeof(Pullback::OptionalPaletteRgbLut<true>) -
                     sizeof(Pullback::OptionalPaletteRgbLut<true, true>) ==
-                25080);
+                2 * DROPPED_ROWS * BYTES_PER_ROW);
   std::array<PaletteRgbHueLut, 2> generic;
   std::array<PaletteRgbHueLutImpl<true>, 2> compact;
   std::array<PaletteLabLut, 2> full_bases, small_bases;

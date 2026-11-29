@@ -238,7 +238,8 @@ inline void test_plot_line_over_pole_reaches_row0() {
   hs_test::StubEffect fx(W, H);
   Pipeline<W, H> pipe; // no AA: raw sample placement
 
-  // Symmetric about the N pole; its midpoint is row 0 under the ideal profile.
+  // The midpoint maps to row 0 on the ideal profile, and the stroke
+  // reaches row 0 on the physical profile.
   Fragment f1, f2;
   f1.pos = math::Vector(0.0f, cosf(0.4f), sinf(0.4f));
   f2.pos = math::Vector(0.0f, cosf(0.4f), -sinf(0.4f));
@@ -255,8 +256,7 @@ inline void test_plot_line_over_pole_reaches_row0() {
   for (int x = 0; x < W; ++x)
     if (!is_black(fx.get_pixel(x, 0)))
       ++row0;
-  if constexpr (HS_DISPLAY_PROFILE == 0)
-    HS_EXPECT_GT(row0, (size_t)0);
+  HS_EXPECT_GT(row0, size_t{0});
 }
 
 } // namespace plot_scan_tests

@@ -74,6 +74,18 @@ struct IcosahedronEdges {
   }
 };
 
+/** @brief Builds a closed cycle over consecutive vertex indices.
+ * @param arena Edge storage.
+ * @param n Number of vertices and edges.
+ * @return Edges from each index to its successor. */
+inline ArenaVector<Plot::Mesh::Edge> cycle_edges(Arena &arena, int n) {
+  ArenaVector<Plot::Mesh::Edge> edges(arena, n);
+  for (int i = 0; i < n; ++i)
+    edges.push_back(
+        {static_cast<uint16_t>(i), static_cast<uint16_t>((i + 1) % n)});
+  return edges;
+}
+
 /** @brief Unit-sphere point on a basis-centered angular disk. */
 inline math::Vector disk_point(const math::Basis &basis, float colat,
                                float az) {

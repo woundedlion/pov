@@ -424,6 +424,19 @@ struct DriftedEndpointSegue : CountedEndpointSegue {
   static constexpr int UNIFORM_FACE_ENDPOINTS = 1; ///< Mistyped trait.
 };
 
+/** @brief Compiles an octahedron into @p mesh with every face in class 0.
+ * @param mesh Output mesh, backed by persistent_arena. */
+inline void build_classified_octahedron(MeshState &mesh) {
+  static uint8_t polybuf[1 << 14];
+  Arena polyarena(polybuf, sizeof(polybuf));
+  PolyMesh poly;
+  build_solid<Solids::Octahedron>(poly, polyarena);
+  MeshOps::compile(poly, mesh, persistent_arena, scratch_arena_a);
+  mesh.topology.bind(persistent_arena, mesh.num_faces());
+  for (size_t face = 0; face < mesh.num_faces(); ++face)
+    mesh.topology.push_back(0);
+}
+
 /** @brief Uniform endpoint phases omit geometry and preserve the interior ramp. */
 inline void test_meshcarousel_uniform_face_endpoints() {
   static_assert(Segue::DeclaresUniformFaceEndpoints<CountedEndpointSegue>);
@@ -434,15 +447,8 @@ inline void test_meshcarousel_uniform_face_endpoints() {
       !Segue::PolicyList<DriftedEndpointSegue>::UNIFORM_FACE_ENDPOINTS_TYPED);
   static_assert(Segue::AllPolicies::UNIFORM_FACE_ENDPOINTS_TYPED);
   hs_test::reset_globals();
-  static uint8_t polybuf[1 << 14];
-  Arena polyarena(polybuf, sizeof(polybuf));
-  PolyMesh poly;
-  build_solid<Solids::Octahedron>(poly, polyarena);
   MeshState mesh;
-  MeshOps::compile(poly, mesh, persistent_arena, scratch_arena_a);
-  mesh.topology.bind(persistent_arena, mesh.num_faces());
-  for (size_t face = 0; face < mesh.num_faces(); ++face)
-    mesh.topology.push_back(0);
+  build_classified_octahedron(mesh);
   ArenaVector<float> phases;
   phases.bind(persistent_arena, mesh.num_faces());
   MeshCarousel<CountedEndpointSegue> carousel;
@@ -593,19 +599,6 @@ static_assert(Segue::check_policy<OverlappingSpin>());
 static_assert(Segue::PER_TRANSITION_STATE<OverlappingSweep>);
 static_assert(Segue::PER_TRANSITION_STATE<OverlappingSpin>);
 static_assert(!Segue::PER_TRANSITION_STATE<Segue::TerminatorSweep>);
-
-/** @brief Compiles an octahedron into @p mesh with every face in class 0.
- * @param mesh Output mesh, backed by persistent_arena. */
-inline void build_classified_octahedron(MeshState &mesh) {
-  static uint8_t polybuf[1 << 14];
-  Arena polyarena(polybuf, sizeof(polybuf));
-  PolyMesh poly;
-  build_solid<Solids::Octahedron>(poly, polyarena);
-  MeshOps::compile(poly, mesh, persistent_arena, scratch_arena_a);
-  mesh.topology.bind(persistent_arena, mesh.num_faces());
-  for (size_t face = 0; face < mesh.num_faces(); ++face)
-    mesh.topology.push_back(0);
-}
 
 /** @brief One sprite frame: its envelope phase and per-face phases. */
 struct FacePhaseFrame {

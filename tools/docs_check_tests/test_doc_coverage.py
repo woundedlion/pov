@@ -169,5 +169,27 @@ class TestSilentDeclarations(unittest.TestCase):
             (4, "Base", "empty struct")])
 
 
+    def test_only_attached_doxygen_comments_exempt_declarations(self):
+        found = cov.silent_declarations(
+            "a.h",
+            "// plain\nstruct PlainLine {};\n"
+            "/* plain */\nstruct PlainBlock {};\n"
+            "/// Detached doc.\n\nstruct Detached {};\n"
+            "/// Attached doc.\nstruct DocumentedLine {};\n"
+            "//! Attached doc.\ntemplate <typename T>\nconcept DocumentedConcept = true;\n"
+            "/** Attached doc. */\nstruct DocumentedBlock {};\n"
+            "/*! Attached doc. */\nstruct DocumentedBangBlock {};\n"
+            "struct Trailing {}; ///< Attached doc.\n"
+            "struct TrailingBang {}; //!< Attached doc.\n",
+        )
+        self.assertEqual([item.name for item in found], ["PlainLine", "PlainBlock", "Detached"])
+
+    def test_operator_contract_members_are_exempt_in_op_namespaces(self):
+        declaration = "struct Params {};"
+        self.assertEqual([item.name for item in cov.silent_declarations("a.h", declaration)],
+                         ["Params"])
+        self.assertEqual(cov.silent_declarations("a.h", f"namespace Pullback::Interp::Op {{ {declaration} }}"), [])
+
+
 if __name__ == "__main__":
     unittest.main()

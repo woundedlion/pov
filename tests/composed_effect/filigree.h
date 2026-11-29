@@ -304,7 +304,7 @@ inline void test_compact_tiling_draws_every_solid() {
   auto scratch_b = std::make_unique<Arena>(scratch.data() + scratch.size() / 2,
                                            scratch.size() / 2);
   size_t settled = 0;
-  for (int round = 0; round < 2; ++round)
+  for (int round = 0; round < 2; ++round) {
     for (unsigned solid = 0; solid < Solids::NUM_ENTRIES; ++solid) {
       HS_CONTEXT("solid", static_cast<int>(solid));
       HS_EXPECT_EQ(effect->updateParameter("solid", static_cast<float>(solid)),
@@ -336,9 +336,10 @@ inline void test_compact_tiling_draws_every_solid() {
         HS_EXPECT_EQ(a.coverage, b.coverage);
         HS_EXPECT_EQ(a.value, b.value);
       }
-      if (round == 0 && solid + 1 == Solids::NUM_ENTRIES)
-        settled = persistent_arena.get_offset();
     }
+    if (round == 0)
+      settled = persistent_arena.get_offset();
+  }
   HS_EXPECT_EQ(persistent_arena.get_offset(), settled);
 }
 

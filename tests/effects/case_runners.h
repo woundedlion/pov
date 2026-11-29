@@ -263,8 +263,8 @@ void run_effect_case_bz_perturb_state_draw_count_pinned();
 /** @brief Runs test_hopf_projection_math with its case context. */
 void run_effect_case_hopf_projection_math();
 
-/** @brief Runs test_raymarch_constexpr_sqrt_converges with its case context. */
-void run_effect_case_raymarch_constexpr_sqrt_converges();
+/** @brief Runs test_raymarch_unit_bound_square_root_matches_libm with its case context. */
+void run_effect_case_raymarch_unit_bound_square_root_matches_libm();
 
 /** @brief Runs test_displacement_field_retained_history_resets with its case context. */
 void run_effect_case_displacement_field_retained_history_resets();

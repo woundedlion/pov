@@ -388,48 +388,24 @@ struct IslamicBuildProbe {
   static void draw_copies(IslamicStars<W, H> &e, const math::Quaternion &from,
                           const math::Quaternion &to, FaceCopies &copies) {
     e.orientation.set(from).push(to);
+    int window = -1;
+    const auto before_scan = [&](const Canvas &canvas, const MeshState &mesh) {
+      window = record_face_copies(canvas, mesh, e.orientation, copies);
+    };
+    const auto face_setup = [&](size_t face, float size) {
+      if (window >= 0)
+        copies[window][face].size = size;
+    };
+    e.test_shape_scan = before_scan;
+    e.test_shape_face = face_setup;
     {
       Canvas canvas(e);
-      ScratchScope scope(scratch_arena_a);
-      const MeshState &source = e.carousel.slot(e.carousel.front_index());
-      const Scan::ModelPath path{source.vertices.data()};
-      const float bound =
-          Scan::motion_bound(path, source.vertices.size(), e.ripple_gen);
-      const auto time = Scan::prepare_column_basis<W, H>(scratch_arena_a,
-                                                         e.orientation, true);
-      Scan::ColumnBasisScope columns(canvas, time);
-      MeshState mesh = e.transform_shape(source);
-      const Scan::EndpointCamera camera(e.orientation);
-      const auto plan =
-          Scan::plan_motion<W>(canvas, mesh, path, bound, e.ripple_gen, camera,
-                               scratch_arena_a, scratch_arena_b);
-      HS_EXPECT_TRUE(plan.active);
-      FacePaletteShader fragment;
-      int window = -1;
-      Scan::deform_mesh<W, H>(
-          canvas, mesh,
-          Scan::VertexCapture{.active = plan.active,
-                              .columns = plan.columns,
-                              .moving = plan.moving,
-                              .start = plan.start,
-                              .reach = bound},
-          scratch_arena_a,
-          [&](size_t i, float u) {
-            return Scan::capture_position(plan, path, e.ripple_gen, camera, i,
-                                          u);
-          },
-          [&]() {
-            window = record_face_copies(canvas, mesh, e.orientation, copies);
-            auto setup = [&](size_t f, float size) {
-              shade_face(e, f, size, fragment);
-              if (window >= 0)
-                copies[window][f].size = size;
-            };
-            Scan::Mesh::draw_specialized<W, H>(e.filters, canvas, mesh,
-                                               fragment, scratch_arena_a,
-                                               nullptr, setup);
-          });
+      const int slot = e.carousel.front_index();
+      e.draw_shape(canvas, 1.0f, 1.0f, e.carousel.slot(slot),
+                   e.slot_face_palette[slot]);
     }
+    e.test_shape_scan = {};
+    e.test_shape_face = {};
     e.advance_display();
   }
 };

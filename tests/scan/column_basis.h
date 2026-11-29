@@ -9,6 +9,8 @@
 
 #include "tests/scan/context.h"
 
+#include <string_view>
+
 namespace hs_test::scan_tests {
 
 // ============================================================================
@@ -229,55 +231,41 @@ inline void build_basis_octahedron(MeshState &mesh, Arena &arena) {
   build_meshstate_solid<Solids::Octahedron>(mesh, arena);
 }
 
-/**
- * @brief Rings, stars, meshes and fused ring scans through the rotated basis
- *        match the shapes rebuilt at each column's sweep time.
- */
-inline void test_column_basis_matches_rotated_shapes() {
-  constexpr int W = 96, H = 48;
-  const ScopedPoleLod lod(0.0f);
-  const BasisMotion motion = tilted_motion();
-
-  const auto ring = [](Pipeline<W, H> &pipeline, Canvas &canvas,
+/** @brief Visits the shapes shared by the column-basis and pullback oracles.
+ * @tparam W,H Canvas dimensions.
+ * @param check Callable receiving a label, draw operation, and lit-pixel floor. */
+template <int W, int H> inline void with_basis_shapes(auto check) {
+  const auto ring = [](auto &pipeline, Canvas &canvas,
                        const math::Quaternion &q) {
     Scan::Ring::draw<W, H, false>(pipeline, canvas,
                                   math::make_basis(q, math::Vector(0, 0, 1)),
                                   0.6f, 0.04f, basis_flat_shader);
   };
-  HS_EXPECT_GT(expect_factored_tolerance<W>(
-                   "ring", render_column_basis<W, H>(motion, ring),
-                   render_column_oracle<W, H>(motion, ring)),
-               40);
+  check("ring", ring, 40);
 
-  const auto star = [](Pipeline<W, H> &pipeline, Canvas &canvas,
+  const auto star = [](auto &pipeline, Canvas &canvas,
                        const math::Quaternion &q) {
     Scan::Star::draw<W, H, false>(pipeline, canvas,
                                   math::make_basis(q, math::Vector(1, 0, 0)),
                                   0.2f, 5, basis_flat_shader);
   };
-  HS_EXPECT_GT(expect_factored_tolerance<W>(
-                   "star", render_column_basis<W, H>(motion, star),
-                   render_column_oracle<W, H>(motion, star)),
-               10);
+  check("star", star, 10);
 
   ScratchScope scope(scratch_arena_a);
   MeshState mesh;
   build_basis_octahedron(mesh, scratch_arena_a);
   std::vector<math::Vector> base(mesh.vertices.begin(), mesh.vertices.end());
-  const auto solid = [&](Pipeline<W, H> &pipeline, Canvas &canvas,
+  const auto solid = [&](auto &pipeline, Canvas &canvas,
                          const math::Quaternion &q) {
     for (size_t i = 0; i < base.size(); ++i)
       mesh.vertices[i] = math::rotate(base[i], q);
     Scan::Mesh::draw<W, H>(pipeline, canvas, mesh, basis_face_shader,
                            scratch_arena_b);
   };
-  HS_EXPECT_GT(expect_factored_tolerance<W>(
-                   "mesh", render_column_basis<W, H>(motion, solid),
-                   render_column_oracle<W, H>(motion, solid)),
-               1000);
+  check("mesh", solid, 1000);
 
   constexpr int N = 3;
-  const auto group = [](Pipeline<W, H> &pipeline, Canvas &canvas,
+  const auto group = [](auto &pipeline, Canvas &canvas,
                         const math::Quaternion &q) {
     SDF::Ring shapes[N];
     for (int s = 0; s < N; ++s)
@@ -288,15 +276,12 @@ inline void test_column_basis_matches_rotated_shapes() {
     Scan::RingGroup::draw<W, H>(pipeline, canvas, shapes, N,
                                 basis_group_shader);
   };
-  HS_EXPECT_GT(expect_factored_tolerance<W>(
-                   "ring group", render_column_basis<W, H>(motion, group),
-                   render_column_oracle<W, H>(motion, group)),
-               100);
+  check("ring group", group, 100);
 
   constexpr int RINGS = 3, LUT_N = 32;
   static float knots[RINGS][LUT_N + 1];
   build_ring_knots<RINGS, LUT_N>(knots);
-  const auto stack = [&](Pipeline<W, H> &pipeline, Canvas &canvas,
+  const auto stack = [&](auto &pipeline, Canvas &canvas,
                          const math::Quaternion &q) {
     const math::Basis basis = math::make_basis(q, math::Vector(0, 0, 1));
     DistortedRingArray<RINGS> rings;
@@ -307,14 +292,34 @@ inline void test_column_basis_matches_rotated_shapes() {
     Scan::DistortedRingStack::draw<W, H>(pipeline, canvas, RINGS, shapes, slots,
                                          RINGS, table, basis_stack_shader);
   };
-  const BasisMotion swing{math::Quaternion(),
-                          math::make_rotation(math::X_AXIS, 0.8f)};
-  for (const BasisMotion &frame :
-       {swing, BasisMotion{swing.current, swing.previous}})
-    HS_EXPECT_GT(expect_factored_tolerance<W>(
-                     "ring stack", render_column_basis<W, H>(frame, stack),
-                     render_column_oracle<W, H>(frame, stack)),
-                 100);
+  check("ring stack", stack, 100);
+}
+
+/**
+ * @brief Rings, stars, meshes and fused ring scans through the rotated basis
+ *        match the shapes rebuilt at each column's sweep time.
+ */
+inline void test_column_basis_matches_rotated_shapes() {
+  constexpr int W = 96, H = 48;
+  const ScopedPoleLod lod(0.0f);
+  const BasisMotion motion = tilted_motion();
+
+  with_basis_shapes<W, H>([&](const char *label, auto draw, int lit) {
+    const auto compare = [&](const BasisMotion &frame) {
+      HS_EXPECT_GT(expect_factored_tolerance<W>(
+                       label, render_column_basis<W, H>(frame, draw),
+                       render_column_oracle<W, H>(frame, draw)),
+                   lit);
+    };
+    if (std::string_view(label) == "ring stack") {
+      const BasisMotion swing{math::Quaternion(),
+                              math::make_rotation(math::X_AXIS, 0.8f)};
+      compare(swing);
+      compare({swing.current, swing.previous});
+    } else {
+      compare(motion);
+    }
+  });
 }
 
 /** @brief Constant-colour solid scans through the rotated basis match the

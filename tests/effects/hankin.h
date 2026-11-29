@@ -328,23 +328,6 @@ inline void test_hankinsolids_arena_budget_covers_every_solid() {
                                           scratch_arena_b, persistent_arena);
     }
 
-    // Render peak: transform into scratch_a, then Scan::Mesh::draw stacks a
-    // FaceScratchBuffer on top.
-    {
-      ScratchScope a_guard(scratch_arena_a);
-      math::Orientation<> orientation;
-      OrientTransformer camera(orientation);
-      MeshState rotated;
-      MeshOps::transform(mesh, rotated, scratch_arena_a, camera);
-      hs_test::StubEffect fx(W, H);
-      Canvas canvas(fx);
-      Pipeline<W, H> filters;
-      auto frag = [](const math::Vector &, Fragment &f) {
-        f.color = Color4(Pixel(1000, 1000, 1000), 1.0f);
-      };
-      Scan::Mesh::draw<W, H>(filters, canvas, rotated, frag, scratch_arena_a);
-    }
-
     // Morph compaction peak: the CompiledHankin + palette bank survive into
     // scratch_b, the mesh + walk seed into scratch_a, then persistent is
     // reset.
@@ -365,6 +348,32 @@ inline void test_hankinsolids_arena_budget_covers_every_solid() {
                   idx, solids[idx].name, a_peak, SCRATCH_A, b_peak, SCRATCH_B);
     HS_EXPECT_LE(a_peak, SCRATCH_A);
     HS_EXPECT_LE(b_peak, SCRATCH_B);
+  }
+
+  for (size_t idx = 0; idx < solids.size(); ++idx) {
+    HS_CONTEXT(solids[idx].name);
+    reset_globals();
+    pin_frame_clock(0);
+    HankinSolids<W, H> effect;
+    effect.init();
+    using WB = HankinSolidsWhiteBox;
+    WB::load_node(effect, static_cast<uint8_t>(idx));
+    WB::rebuild(effect, ANGLE - 0.08f);
+    const auto &vertices = WB::mesh_vertices(effect);
+    const std::vector<math::Vector> previous(vertices.begin(), vertices.end());
+    WB::rebuild(effect, ANGLE);
+    const auto from = WB::camera(effect);
+    const auto to = math::make_rotation(math::Y_AXIS, 0.02f) * from;
+    Scan::mesh_capture_counters = {};
+    for (int y : {0, H / 2})
+      for (int x : {0, W / 2}) {
+        effect.set_clip(y, y + H / 2, x, x + W / 2);
+        FaceCopies copies;
+        WB::draw_copies(effect, previous, from, to, copies);
+      }
+    HS_EXPECT_GT(Scan::mesh_capture_counters.deformations, size_t{0});
+    HS_EXPECT_LE(scratch_arena_a.get_high_water_mark(), SCRATCH_A);
+    HS_EXPECT_LE(scratch_arena_b.get_high_water_mark(), SCRATCH_B);
   }
   configure_arenas_default();
 }

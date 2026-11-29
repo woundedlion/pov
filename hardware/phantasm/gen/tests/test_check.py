@@ -10,6 +10,7 @@ sys.path.insert(0, str(GEN))
 
 from kicad_env import committed_board_nets, expected_nodes  # noqa: E402
 import check  # noqa: E402
+from constraints import SCHEMATIC_REVISIONS  # noqa: E402
 import sexp  # noqa: E402
 
 
@@ -51,21 +52,21 @@ class NodeKeyTests(unittest.TestCase):
 
 class ExpectTableTests(unittest.TestCase):
     def test_every_fixed_pinout_node_carries_a_pin(self):
-        for revision in ("1.1", "1.2", "1.3"):
+        for revision in SCHEMATIC_REVISIONS:
             for name, keys in check.expected_nets(revision).items():
                 for key in keys:
                     if key.split(".")[0] not in check.SYMMETRIC:
                         self.assertIn(".", key, f"{revision} {name}: {key} has no pin")
 
     def test_every_symmetric_ref_spans_two_nets(self):
-        for revision in ("1.1", "1.2", "1.3"):
+        for revision in SCHEMATIC_REVISIONS:
             expected = check.expected_nets(revision)
             used = set().union(*expected.values()) & check.SYMMETRIC
             for ref in used:
                 hits = [n for n, keys in expected.items() if ref in keys]
                 self.assertEqual(len(hits), 2, f"{revision} {ref} on nets {sorted(hits)}")
         self.assertEqual(set().union(*(set().union(*check.expected_nets(rev).values())
-                                      for rev in ("1.1", "1.2", "1.3"))) & check.SYMMETRIC,
+                                      for rev in SCHEMATIC_REVISIONS)) & check.SYMMETRIC,
                          check.SYMMETRIC)
 
 

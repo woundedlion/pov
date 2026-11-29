@@ -48,3 +48,8 @@ string(REPLACE "effects_full_suite()" "hs_test::effects_full_suite()" qualified 
 check_fixture("${qualified}" TRUE "")
 string(REPLACE "hs_test::effects_full_suite()" "!hs_test::effects_full_suite()" inverted_qualified "${qualified}")
 check_fixture("${inverted_qualified}" FALSE "unsupported full-suite predicate")
+
+string(REPLACE "  run_effect_case_alpha();\n" "  run_effect_case_alpha();\n  run_effect_case_gamma();\n" orphaned "${umbrella}")
+file(WRITE "${WORK}/test_effects.h" "${orphaned}")
+check_fixture("${focused}" FALSE "exactly one focused owner")
+file(WRITE "${WORK}/test_effects.h" "${umbrella}")

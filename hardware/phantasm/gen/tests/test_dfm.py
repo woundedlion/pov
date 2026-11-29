@@ -66,8 +66,7 @@ class SolderMaskTests(unittest.TestCase):
         with self.assertRaisesRegex(fab.SolderMaskError, "via at 1,2: back"):
             fab.validate_solder_mask("fixture.kicad_pcb", board=root)
 
-    def test_failed_mask_gate_stops_before_exports(self):
-        root = sexp.parse_one(MASK_BOARD.replace("(solder_mask_min_width 0.1)", ""))
+    def run_main(self, root, message):
         with tempfile.TemporaryDirectory() as directory, \
                 mock.patch.object(fab, "OUT", directory), \
                 mock.patch.object(fab, "JLC", str(Path(directory) / "jlc")), \
@@ -75,25 +74,20 @@ class SolderMaskTests(unittest.TestCase):
                 mock.patch.object(fab, "read_board", return_value=root), \
                 mock.patch.object(fab, "run_export") as export, \
                 contextlib.redirect_stdout(io.StringIO()):
-            with self.assertRaisesRegex(SystemExit, "solder mask web"):
+            with self.assertRaisesRegex(SystemExit, message):
                 fab.main()
         export.assert_not_called()
+
+    def test_failed_mask_gate_stops_before_exports(self):
+        root = sexp.parse_one(MASK_BOARD.replace("(solder_mask_min_width 0.1)", ""))
+        self.run_main(root, "solder mask web")
 
     def test_board_without_exactly_one_rev_1_1_title_block_stops_before_exports(self):
         title = '(title_block (rev "1.1"))'
         for replacement in ("", '(title_block (rev "1.2"))', title + " " + title):
             with self.subTest(replacement=replacement):
                 root = sexp.parse_one(MASK_BOARD.replace(title, replacement))
-                with tempfile.TemporaryDirectory() as directory, \
-                        mock.patch.object(fab, "OUT", directory), \
-                        mock.patch.object(fab, "JLC", str(Path(directory) / "jlc")), \
-                        mock.patch.object(fab, "kicad_cli", return_value="fixture-cli"), \
-                        mock.patch.object(fab, "read_board", return_value=root), \
-                        mock.patch.object(fab, "run_export") as export, \
-                        contextlib.redirect_stdout(io.StringIO()):
-                    with self.assertRaisesRegex(SystemExit, "board revision does not match requested 1.1"):
-                        fab.main()
-                export.assert_not_called()
+                self.run_main(root, "board revision does not match requested 1.1")
 
 
 class NewProjectMarginsTests(unittest.TestCase):

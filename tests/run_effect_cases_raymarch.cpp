@@ -31,8 +31,8 @@ void run_effect_case_raymarch_hue_noise_at_column_time() {
   HS_RUN(run_case, test_raymarch_hue_noise_at_column_time);
 }
 
-void run_effect_case_raymarch_constexpr_sqrt_converges() {
-  HS_RUN(run_case, test_raymarch_constexpr_sqrt_converges);
+void run_effect_case_raymarch_unit_bound_square_root_matches_libm() {
+  HS_RUN(run_case, test_raymarch_unit_bound_square_root_matches_libm);
 }
 
 void run_effect_case_raymarch_unit_bounds_contains_twisted_tube() {
@@ -53,7 +53,7 @@ int run_raymarch_tests() {
   run_effect_case_raymarch_surface_frame_uv();
   run_effect_case_raymarch_lighting_and_palette_at_column_time();
   run_effect_case_raymarch_hue_noise_at_column_time();
-  run_effect_case_raymarch_constexpr_sqrt_converges();
+  run_effect_case_raymarch_unit_bound_square_root_matches_libm();
   if (effects_full_suite()) {
     run_effect_case_raymarch_unit_bounds_contains_twisted_tube();
   }

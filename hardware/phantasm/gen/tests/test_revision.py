@@ -8,9 +8,8 @@ sys.path.insert(0, str(GEN))
 
 import sexp  # noqa: E402
 from committed_boards import committed_project  # noqa: E402
+from constraints import SCHEMATIC_REVISIONS  # noqa: E402
 from kicad_common import F  # noqa: E402
-
-REVISIONS = ("1.1", "1.2", "1.3")
 
 SILK = re.compile(r"^Phantasm Rev (\S+)$")
 
@@ -47,7 +46,7 @@ class RevisionTests(unittest.TestCase):
     """
 
     def test_revision_labels(self):
-        for revision in REVISIONS:
+        for revision in SCHEMATIC_REVISIONS:
             with self.subTest(revision=revision):
                 project = committed_project(revision)
                 board = project / "phantasm.kicad_pcb"

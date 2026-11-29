@@ -165,7 +165,7 @@ inline int run_effects_tests() {
   run_effect_case_bz_advance_species_signs_and_clamp();
   run_effect_case_bz_perturb_state_draw_count_pinned();
   run_effect_case_hopf_projection_math();
-  run_effect_case_raymarch_constexpr_sqrt_converges();
+  run_effect_case_raymarch_unit_bound_square_root_matches_libm();
   run_effect_case_displacement_field_retained_history_resets();
   run_effect_case_dreamballs_retained_history_resets();
   run_effect_case_needs_full_frame_gate();

@@ -740,13 +740,12 @@ inline void test_timed_flower_mid_arm_clip_preserves_motion() {
     const float x = from0.x + (from1.x - from0.x) * t;
     const float y = from0.y + (from1.y - from0.y) * t;
     if (x >= left && x <= band.x_center + band.x_half && y >= band.row_lo &&
-        y <= band.row_hi) {
+        y <= band.row_hi)
       ++visible;
-      HS_EXPECT_LE(first, 0.0f);
-      HS_EXPECT_GE(last, 0.0f);
-    }
   }
   HS_EXPECT_GT(visible, 0);
+  HS_EXPECT_LE(first, 0.0f);
+  HS_EXPECT_GE(last, 0.0f);
   const float right = band.x_center + band.x_half;
   for (const auto ends :
        {std::pair{math::PixelCoords{left + 3.0f, band.row_lo - 3.0f},
