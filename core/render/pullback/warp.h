@@ -607,20 +607,14 @@ prepare(const AffineParams &warp, float phase, float frame_rotation,
         warp.scale_y == 1.0f ? 1.0f : 1.0f / powf(warp.scale_y, cycle_cos);
     affine.shear = warp.shear * cycle_cos;
   }
-  if constexpr (includes(Form, AffineForm::TRANSLATES) || Repeat) {
+  if constexpr (includes(Form, AffineForm::TRANSLATES)) {
     const TranslationLattice basis = affine_basis(warp, lattice);
-    if constexpr (includes(Form, AffineForm::TRANSLATES)) {
-      const math::Complex turn = affine_turn_translation(warp, basis);
-      prepared.affine.translation_x = math::wrap_t(phase) * turn.re;
-      prepared.affine.translation_y = math::wrap_t(phase) * turn.im;
-    }
-    if (Repeat && lattice.present()) {
-      const float repeat = std::round(warp.repeat_cells);
-      prepared.affine.repeat =
-          prepare_repeat({repeat * basis.a.re, repeat * basis.a.im},
-                         {repeat * basis.b.re, repeat * basis.b.im});
-    }
+    const math::Complex turn = affine_turn_translation(warp, basis);
+    prepared.affine.translation_x = math::wrap_t(phase) * turn.re;
+    prepared.affine.translation_y = math::wrap_t(phase) * turn.im;
   }
+  if constexpr (Repeat)
+    prepared.affine.repeat = lattice_repeat(warp, lattice);
   return prepared;
 }
 
