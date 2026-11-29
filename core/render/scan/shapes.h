@@ -841,21 +841,13 @@ struct RingGroup {
           if (moving) {
             axes = scratch_arena_b.allocate_n<math::Vector>(n * (W / 2));
             for (int s = 0; s < n; ++s) {
-              const math::Vector &start = previous_normals[s];
-              const math::Vector normal = math::cross(start, shapes[s].normal);
-              const float sine = sqrtf(math::dot(normal, normal));
-              const float angle =
-                  atan2f(sine, math::dot(start, shapes[s].normal));
-              const math::Vector axis =
-                  sine > 0.0f
-                      ? normal * (1.0f / sine)
-                      : math::cross(math::least_parallel_axis(start), start)
-                            .normalized();
-              const math::Vector tangent = math::cross(axis, start);
+              const AxisTurn frame =
+                  axis_turn(previous_normals[s], shapes[s].normal);
               for (int c = 0; c < W / 2; ++c) {
                 const float turn =
-                    angle * Spacetime::SamplingSurface<W>::time(c);
-                axes[n * c + s] = start * cosf(turn) + tangent * sinf(turn);
+                    frame.angle * Spacetime::SamplingSurface<W>::time(c);
+                axes[n * c + s] =
+                    frame.start * cosf(turn) + frame.tangent * sinf(turn);
               }
             }
           }
@@ -980,20 +972,13 @@ struct RingGroup {
               0.5f * math::PI_F * sqrtf(math::dot(chord, chord)), TOLERANCE) ==
           Spacetime::Interpolant::CHORD)
         continue;
-      const math::Vector normal = math::cross(start, end);
-      const float sine = sqrtf(math::dot(normal, normal));
-      const float angle = atan2f(sine, math::dot(start, end));
-      if (Spacetime::choose_turn_interpolant(angle, TOLERANCE) !=
+      const AxisTurn frame = axis_turn(start, end);
+      if (Spacetime::choose_turn_interpolant(frame.angle, TOLERANCE) !=
           Spacetime::Interpolant::ARC)
         continue;
-      const math::Vector axis =
-          sine > 0.0f ? normal * (1.0f / sine)
-                      : math::cross(math::least_parallel_axis(start), start)
-                            .normalized();
-      const math::Vector tangent = math::cross(axis, start);
       // Double precision keeps the recurrence's drift over the half-turn of
       // columns far below the stroke's coverage slope.
-      const double step = static_cast<double>(angle) / (W / 2);
+      const double step = static_cast<double>(frame.angle) / (W / 2);
       const double step_cos = cos(step), step_sin = sin(step);
       double turn_cos = 1.0, turn_sin = 0.0;
       for (int c = 0; c < W / 2; ++c) {
@@ -1001,8 +986,8 @@ struct RingGroup {
             azimuth ? azimuth[c]
                     : math::Vector(cos_theta[c], 0.0f, sin_theta[c]);
         const math::Vector v = azimuth ? up[c] : math::Vector(0.0f, 1.0f, 0.0f);
-        const math::Vector axis = start * static_cast<float>(turn_cos) +
-                                  tangent * static_cast<float>(turn_sin);
+        const math::Vector axis = frame.start * static_cast<float>(turn_cos) +
+                                  frame.tangent * static_cast<float>(turn_sin);
         float *out = terms + 2 * (n * c + s);
         out[0] = math::dot(e, axis);
         out[1] = math::dot(v, axis);
@@ -1252,6 +1237,30 @@ struct RingGroup {
         walk_row(emit);
       }
     }
+  }
+
+private:
+  /** @brief Great-circle frame between two slot axes. */
+  struct AxisTurn {
+    math::Vector start;   ///< Axis at the turn's start.
+    math::Vector tangent; ///< Unit tangent at the start.
+    float angle;          ///< Turn angle in radians.
+  };
+
+  /** @brief Prepares a great-circle turn with an antiparallel fallback.
+   * @param start Unit starting axis.
+   * @param end Unit ending axis.
+   * @return Starting axis, tangent and turn angle. */
+  HS_HOT_INLINE static AxisTurn axis_turn(const math::Vector &start,
+                                          const math::Vector &end) {
+    const math::Vector normal = math::cross(start, end);
+    const float sine = sqrtf(math::dot(normal, normal));
+    const float angle = atan2f(sine, math::dot(start, end));
+    const math::Vector axis =
+        sine > 0.0f
+            ? normal * (1.0f / sine)
+            : math::cross(math::least_parallel_axis(start), start).normalized();
+    return {start, math::cross(axis, start), angle};
   }
 };
 HS_O3_END
