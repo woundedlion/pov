@@ -128,6 +128,50 @@ struct MobiusParams {
       : a(ar, ai), b(br, bi), c(cr, ci), d(dr, di) {}
 };
 
+/** @brief Projective inverse of a Mobius map.
+ * @param params Nondegenerate transform coefficients.
+ * @return Adjugate coefficients of the inverse map. */
+HS_HOT_INLINE inline MobiusParams mobius_inverse(const MobiusParams &params) {
+  const Complex NEGATIVE(-1.0f, 0.0f);
+  return {params.d, params.b * NEGATIVE, params.c * NEGATIVE, params.a};
+}
+
+namespace mobius_detail {
+/** @brief Homogeneous input and mapped complex coordinates. */
+struct Homogeneous {
+  float px;   ///< Real input numerator.
+  float pz;   ///< Imaginary input numerator.
+  float s;    ///< Input denominator.
+  float n_re; ///< Real mapped numerator.
+  float n_im; ///< Imaginary mapped numerator.
+  float m_re; ///< Real mapped denominator.
+  float m_im; ///< Imaginary mapped denominator.
+};
+
+/** @brief Maps a sphere point in homogeneous stereographic coordinates.
+ * @param v Unit input vector.
+ * @param params Transform coefficients.
+ * @return Input representative and its mapped numerator and denominator. */
+HS_HOT_INLINE inline Homogeneous homogeneous(const math::Vector &v,
+                                             const MobiusParams &params) {
+  float px = v.x, pz = v.z;
+  float s = 1.0f - v.y;
+  // The pole neighborhood uses the projective infinity representative (1 : 0).
+  if (px * px + pz * pz < MOBIUS_POLE_EPS && s < MOBIUS_POLE_EPS) {
+    px = 1.0f;
+    pz = 0.0f;
+    s = 0.0f;
+  }
+  return {px,
+          pz,
+          s,
+          params.a.re * px - params.a.im * pz + params.b.re * s,
+          params.a.re * pz + params.a.im * px + params.b.im * s,
+          params.c.re * px - params.c.im * pz + params.d.re * s,
+          params.c.re * pz + params.c.im * px + params.d.im * s};
+}
+} // namespace mobius_detail
+
 /** @brief Traceless complex generator of a Mobius transform. */
 struct MobiusGenerator {
   Complex alpha{}; ///< Diagonal entry.
@@ -225,10 +269,7 @@ struct MobiusArc {
       : from(start), still(mobius_identical(start, end)) {
     if (still)
       return;
-    const Complex NEGATIVE(-1.0f, 0.0f);
-    const MobiusParams inverse{start.d, start.b * NEGATIVE, start.c * NEGATIVE,
-                               start.a};
-    step = mobius_log(mobius_compose(end, inverse));
+    step = mobius_log(mobius_compose(end, mobius_inverse(start)));
   }
 
   /** @brief Evaluates the geodesic.
@@ -264,26 +305,15 @@ inline math::Complex mobius(const math::Complex &z,
  */
 inline math::Vector mobius_transform(const math::Vector &v,
                                      const MobiusParams &params) {
-  float px = v.x, pz = v.z;
-  float s = 1.0f - v.y;
-  // The north pole and its epsilon neighborhood use the projective infinity
-  // representative (1 : 0).
-  if (px * px + pz * pz < MOBIUS_POLE_EPS && s < MOBIUS_POLE_EPS) {
-    px = 1.0f;
-    pz = 0.0f;
-    s = 0.0f;
-  }
-
-  float n_re = params.a.re * px - params.a.im * pz + params.b.re * s;
-  float n_im = params.a.re * pz + params.a.im * px + params.b.im * s;
-  float m_re = params.c.re * px - params.c.im * pz + params.d.re * s;
-  float m_im = params.c.re * pz + params.c.im * px + params.d.im * s;
+  const auto point = mobius_detail::homogeneous(v, params);
+  float n_re = point.n_re, n_im = point.n_im;
+  float m_re = point.m_re, m_im = point.m_im;
 
   float n2 = n_re * n_re + n_im * n_im;
   float m2 = m_re * m_re + m_im * m_im;
   float den = n2 + m2;
   if (!std::isfinite(den)) [[unlikely]] {
-    const double x = px, z = pz, w = s;
+    const double x = point.px, z = point.pz, w = point.s;
     const double nr = params.a.re * x - params.a.im * z + params.b.re * w;
     const double ni = params.a.re * z + params.a.im * x + params.b.im * w;
     const double mr = params.c.re * x - params.c.im * z + params.d.re * w;
@@ -325,17 +355,8 @@ inline math::Vector mobius_transform(const math::Vector &v,
  */
 HS_HOT_INLINE inline float mobius_stretch(const math::Vector &v,
                                           const MobiusParams &params) {
-  float px = v.x, pz = v.z;
-  float s = 1.0f - v.y;
-  if (px * px + pz * pz < MOBIUS_POLE_EPS && s < MOBIUS_POLE_EPS) {
-    px = 1.0f;
-    pz = 0.0f;
-    s = 0.0f;
-  }
-  const float n_re = params.a.re * px - params.a.im * pz + params.b.re * s;
-  const float n_im = params.a.re * pz + params.a.im * px + params.b.im * s;
-  const float m_re = params.c.re * px - params.c.im * pz + params.d.re * s;
-  const float m_im = params.c.re * pz + params.c.im * px + params.d.im * s;
+  const auto [px, pz, s, n_re, n_im, m_re, m_im] =
+      mobius_detail::homogeneous(v, params);
   const math::Complex det = params.a * params.d - params.b * params.c;
   return sqrtf(det.re * det.re + det.im * det.im) *
          (px * px + pz * pz + s * s) /

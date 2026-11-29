@@ -28,8 +28,7 @@ struct MobiusPullback {
   /** @brief Inverts a map.
    * @param map Nondegenerate Mobius coefficients. */
   explicit MobiusPullback(const math::MobiusParams &map)
-      : forward(map), inverse(map.d, map.b * math::Complex(-1.0f, 0.0f),
-                              map.c * math::Complex(-1.0f, 0.0f), map.a) {}
+      : forward(map), inverse(math::mobius_inverse(map)) {}
 
   /** @brief The point the map sends to a point.
    * @param v Unit output point.
