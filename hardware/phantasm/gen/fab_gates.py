@@ -142,14 +142,16 @@ def validate_solder_mask(pcb_path, board=None):
         diagnostics.append(f"solder mask web must be at least {MIN_SOLDER_MASK_WEB_MM:g} mm")
     if sexp.val(setup, "allow_soldermask_bridges_in_footprints", []) != ["no"]:
         diagnostics.append("solder mask bridges within footprints must be disabled")
-    for node in [setup] + F(root, "via"):
+    for index, node in enumerate([setup] + F(root, "via")):
         tenting = F(node, "tenting")
         if not tenting and node is not setup:
             continue
         for side in ("front", "back"):
             value = sexp.val(tenting[0], side, []) if tenting else []
             if value == ["no"] or (node is setup and value != ["yes"]):
-                diagnostics.append(f"{node[0]}: {side} via tenting must be enabled")
+                location = ",".join(str(value) for value in sexp.val(node, "at", [])[:2])
+                label = "setup" if node is setup else f"via at {location or f'index {index}'}"
+                diagnostics.append(f"{label}: {side} via tenting must be enabled")
     if diagnostics:
         raise SolderMaskError(f"{pcb_path}: " + "; ".join(diagnostics))
 

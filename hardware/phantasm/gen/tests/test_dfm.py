@@ -63,7 +63,7 @@ class SolderMaskTests(unittest.TestCase):
     def test_a_via_cannot_override_board_tenting(self):
         root = sexp.parse_one(MASK_BOARD)
         F(root, "via")[0].append(sexp.parse_one("(tenting (back no))"))
-        with self.assertRaisesRegex(fab.SolderMaskError, "via: back"):
+        with self.assertRaisesRegex(fab.SolderMaskError, "via at 1,2: back"):
             fab.validate_solder_mask("fixture.kicad_pcb", board=root)
 
     def test_failed_mask_gate_stops_before_exports(self):
