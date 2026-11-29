@@ -7,7 +7,10 @@
 #
 # usage: fw_cache.sh build <env>...   reuse each image or `pio run -e <env>`
 #                                     under the checkout lock and store it
-# Reused images stay in the printed entry. .pio/build retains its contents.
+#                                     Reused images stay in the printed entry.
+#                                     The build directory (`.pio/build`, or
+#                                     `.pio/flags/<hash>` with flag variables
+#                                     set) keeps its outputs.
 #        fw_cache.sh key <env>        print the key; 3 = uncommitted changes
 #        fw_cache.sh get <env>        print the entry; 1 = miss, 3 = uncommitted
 #        fw_cache.sh tree             print the clean checkout's tree hash

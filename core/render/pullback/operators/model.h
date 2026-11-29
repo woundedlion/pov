@@ -207,8 +207,8 @@ struct BlockLayout {
  * them bytewise. `init` is infallible and initializes instance state.
  * `migrate` clones `src` into unconstructed `dst` storage. On failure, `dst`
  * remains unconstructed and `src` is untouched. `advance` steps per-frame clocks.
- * `prepare` derives the prepared block from context, params, state and the next
- * entry's TranslationLattice. State may cache parameter-derived resources in
+ * `prepare` derives the prepared block from context, params, state and the
+ * TranslationLattice of its lattice source. State may cache parameter-derived resources in
  * `prepare`. `run` placement-constructs the output carrier after validation
  * of adjacency.
  */

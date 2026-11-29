@@ -3,12 +3,6 @@
 # this list once its file documents every symbol and carries an @file block;
 # the gate fails on a listed path with no findings. Never add a path.
 
-tests/animation/borrow_contracts.h
-tests/animation/mesh_carousel.h
-tests/animation/orientation_cases.h
-tests/animation/particles.h
-tests/animation/ripple_noise.h
-tests/animation/timeline_cases.h
 tests/arena_measure.cpp
 tests/canvas/effect_transition.h
 tests/canvas/sparse_parameter_specs.h
@@ -197,5 +191,3 @@ tests/test_spherical_field.h
 tests/test_spherical_harmonics.h
 tests/test_static_circular_buffer.h
 tests/test_styles.h
-tests/vec_test_util.h
-tests/volume_reference.h

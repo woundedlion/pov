@@ -12,6 +12,7 @@ width/thermal settings below the fabrication floors, and its project file downgr
 connector keepouts against the current generated input before fabrication.
 The candidate also lacks the `CUT TEENSY VIN-VUSB` silkscreen legend, the
 Teensy `USB` orientation legend, the back-side J1 +/- legend and the per-pin
-J2, J3A and J3B marks present on the generated rev 1.2 board.
+J2, J3A and J3B marks present on the generated rev 1.2 board. The candidate's
+ID role-table header also lacks the generated board's `(N4)` qualifier.
 Do not upload this directory to a board house. Use the
 [validation and release workflow](../../README.md#validation-and-release).

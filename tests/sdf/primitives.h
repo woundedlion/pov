@@ -49,8 +49,7 @@ inline void test_fold_phi_above_pi_reflects() {
 }
 
 /**
- * @brief Verifies inputs outside [-π, 2π] still fold into [0, π] (full-range
- *        acosf(cosf(x)) equivalence).
+ * @brief Verifies inputs outside [-π, 2π] still fold into [0, π].
  */
 inline void test_fold_phi_full_range() {
   // 2π + 0.2 folds to 0.2.

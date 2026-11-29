@@ -34,8 +34,12 @@ public:
    * @tparam MembershipOnly Evaluate only the owner's coverage.
    * @tparam Align Normal-to-direction alignment query.
    * @tparam ValidCell Chart continuity predicate.
-   * @param dx Pixel-relative column coordinate in [-0.5, 0.5].
-   * @param dy Pixel-relative row coordinate in [-0.5, 0.5].
+   * @param dx Pixel-relative column coordinate: in [-0.5, 0.5] for the full
+   * query, in [-3, 3) when MembershipOnly; visited cells must lie within the
+   * prepared radius.
+   * @param dy Pixel-relative row coordinate: in [-0.5, 0.5] for the full query,
+   * in [-3, 3) when MembershipOnly; visited cells must lie within the prepared
+   * radius.
    * @param align Returns signed alignment for an outward unit normal.
    * @param valid_cell Accepts the integer origin of cells with valid interpolation.
    * @return Reconstructed membership and nearest exposed feature in the tile. */

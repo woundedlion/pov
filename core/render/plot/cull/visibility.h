@@ -977,9 +977,9 @@ HS_O3_END
  */
 struct TrailGatePrologue {
   const float *rows; /**< Per-point screen rows, one per trail point. */
-  const float
-      *cols;     /**< Per-point screen columns, null when x-clip inactive. */
-  bool rejected; /**< The whole trail is provably outside the clip. */
+  const float *cols; /**< Per-point screen columns; null when x-clip is inactive
+                      or the row cull rejected the trail. */
+  bool rejected;     /**< The whole trail is provably outside the clip. */
 };
 
 /**

@@ -4,6 +4,9 @@
  */
 #pragma once
 
+/** @file
+ * @brief Timeline scheduling and lifecycle contracts. */
+
 #include "core/animation/animation.h"
 #include "tests/test_fixture.h"
 #include "tests/test_harness.h"
@@ -530,8 +533,11 @@ inline void test_timeline_repeating_canceled_in_callback_fires_then_once() {
 
 /** @brief Counts redraws while an event is paused. */
 struct PausedProbe : Animation::AnimationBase<PausedProbe> {
-  int *draws;
+  int *draws; ///< Paused redraw counter.
+  /** @brief Binds the paused redraw counter.
+   * @param count Counter to increment. */
   explicit PausedProbe(int &count) : draws(&count) {}
+  /** @brief Counts a paused redraw. */
   void step_paused(Canvas &) override { ++*draws; }
 };
 
@@ -857,7 +863,10 @@ inline void test_timeline_instance_boundary_reclaims_pinned_event() {
   tl.clear(); // no pinned event survived, so the guard passes
 }
 
-/** @brief Counts timeline drop-log lines, or returns -1 if capture fails. */
+/** @brief Counts timeline drop-log lines, or returns -1 if capture fails.
+ * @tparam Fn Captured operation type.
+ * @param fn Operation whose output is captured.
+ * @return Drop-log count, or -1 on capture failure. */
 template <typename Fn> int count_timeline_drop_logs(Fn &&fn) {
   const auto text = capture_stdout(std::forward<Fn>(fn));
   if (!text)
@@ -967,7 +976,8 @@ inline void test_timeline_full_guard_rejects_overflow() {
   HS_EXPECT_EQ(Timeline::dropped_events(), dropped_before + 3);
 }
 
-/** @brief Clear hook that counts its invocations through its own ctx. */
+/** @brief Clear hook that counts its invocations through its own ctx.
+ * @param ctx Pointer to the invocation counter. */
 inline void count_clear_hook(void *ctx) { ++*static_cast<int *>(ctx); }
 
 /**
@@ -1126,8 +1136,12 @@ inline void test_timer_rewind() {
  */
 class SelfFinishing : public Animation::AnimationBase<SelfFinishing> {
 public:
+  /** @brief Sets the self-termination frame.
+   * @param at Frame at which to finish. */
   explicit SelfFinishing(uint32_t at) : AnimationBase(100, true), at(at) {}
 
+  /** @brief Advances until the self-termination frame.
+   * @param canvas Frame context. */
   void step(Canvas &canvas) override {
     AnimationBase::step(canvas);
     if (t >= at)

@@ -180,7 +180,8 @@ inline void test_screen_trails_alternating_clip_matches_full() {
 /**
  * @brief Proves a band-clipped feedback effect DIVERGES from the full-frame
  *        render — i.e. why crosses_segments forces full-frame for Pixel::Feedback.
- * @details Feedback reads cv.prev at unbounded warp offsets. A melt warp drips
+ * @details Feedback reads the previous frame (`cv.prev_data()`) at unbounded
+ *          warp offsets. A melt warp drips
  *          content south across the segment boundary from rows a worker clipped
  *          to the bottom band never seeded.
  */

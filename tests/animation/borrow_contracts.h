@@ -4,6 +4,9 @@
  */
 #pragma once
 
+/** @file
+ * @brief Compile-time guards for borrowed animation state. */
+
 #include "core/animation/animation.h"
 #include "tests/test_fixture.h"
 #include "tests/test_harness.h"
@@ -78,6 +81,9 @@ static_assert(
     !std::is_constructible_v<Animation::BallDrop<16>, Animation::BumpParams &,
                              const Ori &&, const math::Vector &, float, int>);
 
+/** @brief Whether a target accepts a scale argument with the given category.
+ * @tparam T Animation type.
+ * @tparam Value Scale argument type and reference category. */
 template <typename T, typename Value>
 concept AcceptsScale = requires(T &target, Value &&value) {
   target.bind_scale(static_cast<Value &&>(value));

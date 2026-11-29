@@ -4,6 +4,9 @@
  */
 #pragma once
 
+/** @file
+ * @brief Mesh carousel scheduling and segue contracts. */
+
 #include "core/animation/animation.h"
 #include "tests/test_fixture.h"
 #include "tests/test_harness.h"
@@ -14,10 +17,16 @@
 
 namespace hs_test::animation_tests {
 
+/** @brief Face-phase policy with an invalid integer result. */
 struct IntegerFacePhase : Segue::TerminatorSweep {
+  /** @brief Declares an integer face phase.
+   * @return Integer phase. */
   int face_phase(float, float, float) const;
 };
+/** @brief Face-offset policy with an invalid integer result. */
 struct IntegerFaceOffset : Segue::TerminatorSweep {
+  /** @brief Declares an integer face offset.
+   * @return Integer offset. */
   int face_offset(const math::Vector &, int, int) const;
 };
 static_assert(!Segue::HasFacePhase<IntegerFacePhase>);
@@ -257,6 +266,10 @@ inline void test_segue_base_hooks_are_identity() {
 
 /**
  * @brief Peak shading weight a policy can put on screen at one global phase.
+ * @tparam S Segue policy type.
+ * @param seg Policy to sample.
+ * @param phase Global transition phase.
+ * @return Largest sampled shading weight.
  * @details Per-face policies resolve opacity from their own face-local phase,
  * so they are sampled across the offset range; fragment policies are sampled
  * across the edge-distance range through fill.
@@ -373,17 +386,27 @@ struct CountedEndpointSegue : Segue::TerminatorSweep {
   mutable size_t offset_calls = 0; ///< Face ordering evaluations.
   mutable size_t fade_calls = 0;   ///< Fade length evaluations.
   mutable size_t phase_calls = 0;  ///< Face phase evaluations.
-  /** @brief Counts and evaluates the face ordering. */
+  /** @brief Counts and evaluates the face ordering.
+   * @param center Face center.
+   * @param face Face index.
+   * @param cls Palette class.
+   * @return Face ordering offset. */
   float face_offset(const math::Vector &center, int face, int cls) const {
     ++offset_calls;
     return Segue::TerminatorSweep::face_offset(center, face, cls);
   }
-  /** @brief Counts and evaluates the fade length. */
+  /** @brief Counts and evaluates the fade length.
+   * @param face Face index.
+   * @return Face fade fraction. */
   float face_fade_frac(int face) const {
     ++fade_calls;
     return Segue::TerminatorSweep::face_fade_frac(face);
   }
-  /** @brief Counts and evaluates the face phase. */
+  /** @brief Counts and evaluates the face phase.
+   * @param phase Global transition phase.
+   * @param offset Face ordering offset.
+   * @param fade Face fade fraction.
+   * @return Local face phase. */
   float face_phase(float phase, float offset, float fade) const {
     ++phase_calls;
     return Segue::TerminatorSweep::face_phase(phase, offset, fade);
@@ -926,48 +949,80 @@ concept PerFaceSegueDrawable =
 /** @brief A policy whose face_phase takes two arguments: the authoring slip
  * MeshCarousel's per-face contract assert rejects. */
 struct TwoArgFacePhaseSegue : Segue::Base {
+  /** @brief Supplies a constant face offset.
+   * @return Zero offset. */
   float face_offset(const math::Vector &, int, int) const { return 0.0f; }
+  /** @brief Returns the phase with an incomplete hook signature.
+   * @param phase Transition phase.
+   * @return Unchanged phase. */
   float face_phase(float phase, float) const { return phase; }
 };
 
 /** @brief A policy whose face_offset drops the palette-class argument: the
  * per-face draw path's call site no longer resolves. */
 struct DriftedFaceOffsetSegue : Segue::Base {
+  /** @brief Supplies an offset without a palette-class argument.
+   * @return Zero offset. */
   float face_offset(const math::Vector &, int) const { return 0.0f; }
+  /** @brief Supplies an unchanged face phase.
+   * @param phase Transition phase.
+   * @return Unchanged phase. */
   float face_phase(float phase, float, float) const { return phase; }
 };
 
-/** @brief Policies whose optional hooks carry drifted signatures: each is named
- * but uncallable at the contract's argument list. */
+/** @brief Warp policy with an extra argument. */
 struct DriftedWarpSegue : Segue::Base {
+  /** @brief Accepts an extra warp argument.
+   * @param v Input direction.
+   * @return Unchanged direction. */
   math::Vector warp(const math::Vector &v, float, int) const { return v; }
 };
+/** @brief Retarget policy with an integer result. */
 struct DriftedRetargetSegue : Segue::Base {
+  /** @brief Returns an integer from the retarget hook.
+   * @return Zero. */
   int retarget(const math::Vector &) { return 0; }
 };
+/** @brief Reorder policy with an extra argument. */
 struct DriftedReorderSegue : Segue::Base {
+  /** @brief Accepts an extra reorder argument.
+   * @tparam Classes Palette-class container. */
   template <typename Classes> void reorder(const Classes &, int) {}
 };
+/** @brief Mask-pair policy with an integer result. */
 struct DriftedMaskPairSegue : Segue::Base {
+  /** @brief Returns an integer mask.
+   * @return Zero. */
   int mask_pair(float, uint32_t) const { return 0; }
 };
+/** @brief Local-sweep policy with an integer flag. */
 struct DriftedLocalSweepSegue : Segue::Base {
-  static constexpr int LOCAL_SWEEP = 1;
+  static constexpr int LOCAL_SWEEP = 1; ///< Integer local-sweep flag.
 };
 
 /** @brief A final policy: no name carrier can be merged into it, so every
  * Declares* probe answers false, its drifted warp included. */
 struct FinalSegue final : Segue::Base {
+  /** @brief Supplies a malformed warp on a final policy.
+   * @param v Input direction.
+   * @return Unchanged direction. */
   math::Vector warp(const math::Vector &v, float, int) const { return v; }
 };
 
 /** @brief A policy shadowing Base's visible() with a float: nonzero phases
  * convert to true. */
 struct DriftedVisibleSegue : Segue::Base {
+  /** @brief Returns visibility as a float.
+   * @param phase Transition phase.
+   * @return Unchanged phase. */
   float visible(float phase) const { return phase; }
 };
 
+/** @brief Visibility policy with an integer phase argument. */
 struct IntegerPhaseSegue : Segue::Base {
+  /** @brief Tests an integer transition phase.
+   * @param phase Integer transition phase.
+   * @return True for positive phases. */
   bool visible(int phase) const { return phase > 0; }
 };
 
@@ -976,11 +1031,17 @@ static_assert(!Segue::HasPhaseHooks<IntegerPhaseSegue>);
 /** @brief A policy taking fill()'s edge distance by value instead of a mutable
  * reference. */
 struct DriftedFillSegue : Segue::Base {
+  /** @brief Takes the edge distance by value.
+   * @param t Transition phase.
+   * @return Unchanged phase. */
   float fill(float t, float) const { return t; }
 };
 
 /** @brief A policy taking grade()'s Color4 by reference instead of by value. */
 struct DriftedGradeSegue : Segue::Base {
+  /** @brief Takes the graded color by mutable reference.
+   * @param c Input color.
+   * @return Unchanged color. */
   Color4 grade(Color4 &c, float) const { return c; }
 };
 

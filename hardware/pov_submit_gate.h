@@ -65,8 +65,7 @@ public:
    * @brief Records the transport's verdict for the action choose() returned.
    * @param action The action just performed.
    * @param accepted submit_frame()'s return value; ignored for NONE.
-   * @return True when the transport accepted a frame. RESUBMIT does not pack
-   *         pixels and does not widen a same-wake sync pulse.
+   * @return True when the transport accepted a frame.
    */
   bool settle(SubmitAction action, bool accepted) {
     switch (action) {
@@ -310,6 +309,7 @@ run_wake_sequence(SyncPulseGate &sync_pulse, SubmitGate &submit_gate,
                             ? submit(action, effect, actions.render_column)
                             : false;
   const bool did_render = submit_gate.settle(action, accepted);
+  // RESUBMIT does not pack pixels or widen a same-wake sync pulse.
   const bool widened = did_render && action != SubmitAction::RESUBMIT;
   if (sync_pulse.settle(actions.pulse, widened))
     drive_sync(false);

@@ -673,7 +673,8 @@ struct TimedContourRenderOptions {
 };
 
 /** @brief Renders production contours or their frozen geometry.
- * @param state Source geometry and rendering state.
+ * @param state Source geometry and rendering state; orientation is replaced by
+ * a fixed rotation sweeping from start_pose to end_pose.
  * @param options Phase motion and frozen-reference controls.
  * @return Row-major normalized mean RGB channels. */
 inline std::vector<float>

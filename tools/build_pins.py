@@ -139,7 +139,7 @@ CONSUMERS = {
     ),
 }
 
-# Files scanned for INLINE_PINS occurrences.
+# Files scanned for INLINE_PINS and SHARED_LITERALS occurrences.
 INLINE_SCAN = (
     *workflow_files(),
     ROOT / "justfile",
@@ -399,7 +399,7 @@ INLINE_AUTHORITIES = {
 }
 
 
-# Files that must keep a spelling of the named pin.
+# Files that must keep a spelling of the named shared literal.
 LITERAL_AUTHORITIES = {
     'whitespace-rules': (
         'tools/commit_checks.sh',

@@ -4,6 +4,9 @@
  */
 #pragma once
 
+/** @file
+ * @brief Orientation sampling and history contracts. */
+
 #include "core/animation/animation.h"
 #include "tests/test_fixture.h"
 #include "tests/test_harness.h"
@@ -12,13 +15,19 @@ namespace hs_test::animation_tests {
 
 // Orientation upsampling and collapse.
 
+/** @brief Whether at accepts the index type.
+ * @tparam Index Candidate index type. */
 template <typename Index>
 concept OrientationAtIndex = requires(const math::Orientation<> &orientation,
                                       Index index) { orientation.at(index); };
+/** @brief Whether orient accepts the index type.
+ * @tparam Index Candidate index type. */
 template <typename Index>
 concept OrientationOrientIndex =
     requires(const math::Orientation<> &orientation, const math::Vector &point,
              Index index) { orientation.orient(point, index); };
+/** @brief Whether unorient accepts the index type.
+ * @tparam Index Candidate index type. */
 template <typename Index>
 concept OrientationUnorientIndex =
     requires(const math::Orientation<> &orientation, const math::Vector &point,

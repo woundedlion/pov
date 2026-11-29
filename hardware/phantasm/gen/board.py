@@ -469,7 +469,7 @@ def logic_block(ctx):
     to_label(RTX, "1", "SYNC_TX"); to_power(RTX, "2", policy.tx_idle_power)
     to_power(U1D, "12", GND)
     if not policy.differential:
-        # MASTER_EN is active-low; ch D enables the master's bus idle pull-down.
+        # ch D grounds R_PD while MASTER_EN is low.
         to_label(U1D, "13", "MASTER_EN")
         to_label(U1D, "11", "SYNC_PULLDOWN")
     else:
@@ -504,8 +504,7 @@ def sync_rev12(ctx):
     b.wire(R2.pin("1"), CSY.pin("1"))   # C_SYNC onto node
     b.junction(R2.pin("1"))
     to_power(R2, "2", GND); to_power(CSY, "2", GND)
-    # Master-only bus idle pulldown + bus TVS. U1 ch D drives
-    # SYNC_PULLDOWN low on the master and is high-impedance on every slave.
+    # ch D grounds R_PD while MASTER_EN is low.
     RPD = place("Device:R", "R_PD", "10k", 292.1, 205.74, fp=SMD06_HAND)
     to_label(RPD, "1", "SYNC_BUS"); to_label(RPD, "2", "SYNC_PULLDOWN")
     DBUS = place("Device:D_Zener", "D_BUS", "CDSOD323-T08L", 292.1, 231.14,

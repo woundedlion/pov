@@ -4,6 +4,9 @@
  */
 #pragma once
 
+/** @file
+ * @brief Ripple and noise animation contracts. */
+
 #include "core/animation/animation.h"
 #include "core/animation/transformer.h"
 #include "tests/test_fixture.h"
@@ -93,6 +96,10 @@ inline void test_noise_publishes_time_and_is_perpetual() {
   HS_EXPECT_NEAR(params.time, 5.25f, 1e-6f);
 }
 
+/** @brief Samples a noise loop at a fixed direction.
+ * @tparam Params Noise parameter type.
+ * @param params Noise parameters and loop coordinate.
+ * @return Scalar noise sample. */
 template <typename Params> float noise_loop_sample(const Params &params) {
   const math::Vector direction = math::Vector(0.3f, 0.4f, 0.5f).normalized();
   if constexpr (std::is_same_v<Params, Animation::NoiseParams>)

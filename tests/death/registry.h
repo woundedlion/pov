@@ -2593,6 +2593,9 @@ inline constexpr const char *DETERMINISM_PROBE_CASE =
  * @details A case is expected to trap; returning means the child exits 0 and
  *          the parent flags it. The determinism selector instead emits cold/warm
  *          per-effect frame folds.
+ *          The timeout selector sleeps until killed.
+ *          On Windows, the literal-exit selector exits with the trap status
+ *          without trapping.
  */
 inline void run_child_case(const char *name) {
 #if defined(_WIN32)

@@ -530,8 +530,8 @@ int process_mixed_pixel(int x, int y, const math::Vector &p,
  * @param block_turn Arc the evaluated directions turn across the block, beyond
  *        the row's own arc, as under a per-column rotated basis.
  * @return Columns consumed: max_run when the probe at x decided the whole
- *         offer (all clear, or a solid interior shaded once and splatted),
- *         else 1.
+ *         offer (all clear, or a solid interior shaded once and splatted, or
+ *         once per column for a time-aware shader), else 1.
  * @details The shader is type-erased; the pipeline type
  * is deduced from the caller and specializes the pixel body.
  */

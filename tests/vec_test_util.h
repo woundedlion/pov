@@ -1,11 +1,11 @@
 /*
  * Required Notice: Copyright 2025 Gabriel Levy. All rights reserved.
  * Licensed under the PolyForm Noncommercial License 1.0.0
- *
- * Geodesic arc-distance oracle, equality predicates, and assertions for Vector,
- * Quaternion and Complex.
  */
 #pragma once
+
+/** @file
+ * @brief Vector, quaternion and complex reference calculations and assertions. */
 
 #include <algorithm>
 #include <cmath>
@@ -17,7 +17,11 @@
 
 namespace hs_test {
 
-/** @brief Closed-form twist angle at a signed height. */
+/** @brief Closed-form twist angle at a signed height.
+ * @param total Total twist angle.
+ * @param distribution Twist concentration.
+ * @param height Signed unit-sphere height.
+ * @return Twist angle in radians. */
 inline double twist_reference_angle(double total, double distribution,
                                     double height) {
   const double a = distribution * lenses::TWIST_PROFILE_MAX;
@@ -25,12 +29,18 @@ inline double twist_reference_angle(double total, double distribution,
          (a == 0.0 ? height : std::atanh(a * height) / std::atanh(a));
 }
 
-/** @brief Compares floating-point representations exactly. */
+/** @brief Compares floating-point representations exactly.
+ * @param a First operand.
+ * @param b Second operand.
+ * @return True for identical representations. */
 inline bool float_identical(float a, float b) {
   return std::memcmp(&a, &b, sizeof(float)) == 0;
 }
 
-/** @brief Compares vector components by their floating-point representations. */
+/** @brief Compares vector components by their floating-point representations.
+ * @param a First vector.
+ * @param b Second vector.
+ * @return True for identical component representations. */
 inline bool vec_identical(const math::Vector &a, const math::Vector &b) {
   return float_identical(a.x, b.x) && float_identical(a.y, b.y) &&
          float_identical(a.z, b.z);
@@ -60,7 +70,10 @@ inline bool approx_vec(const math::Vector &a, const math::Vector &b,
          approx(a.z, b.z, tol);
 }
 
-/** @brief Largest absolute component difference between two vectors. */
+/** @brief Largest absolute component difference between two vectors.
+ * @param a First vector.
+ * @param b Second vector.
+ * @return Maximum absolute component difference. */
 inline float max_component_delta(const math::Vector &a, const math::Vector &b) {
   return hs_test::fold_worst(
       std::abs(a.x - b.x),
@@ -87,7 +100,11 @@ inline double chord_angle_between(const math::Vector &a,
   return 2.0 * std::asin(std::min(1.0, chord / 2.0));
 }
 
-/** @brief Returns angular distance from a unit direction to a geodesic arc. */
+/** @brief Returns angular distance from a unit direction to a geodesic arc.
+ * @param p Query direction.
+ * @param a First unit arc endpoint.
+ * @param b Second unit arc endpoint.
+ * @return Angular distance in radians. */
 inline float arc_angular_distance(const math::Vector &p, const math::Vector &a,
                                   const math::Vector &b) {
   const auto angle = [](const math::Vector &u, const math::Vector &v) {
@@ -135,8 +152,11 @@ inline bool approx_complex(const math::Complex &a, const math::Complex &b,
 
 } // namespace hs_test
 
-// Captures each operand once so loop-driven assertions don't re-evaluate side
-// effects, then compares and (on failure) prints both values.
+/** @brief Compares operands once with a tolerant predicate.
+ * @param pred Comparison predicate name.
+ * @param a First operand.
+ * @param b Second operand.
+ * @param tol Comparison tolerance. */
 #define HS_EXPECT_APPROX(pred, a, b, tol)                                      \
   do {                                                                         \
     const auto hs_lhs = (a);                                                   \
@@ -152,5 +172,13 @@ inline bool approx_complex(const math::Complex &a, const math::Complex &b,
  *        and prints both operands componentwise.
  */
 #define HS_EXPECT_VEC(a, b, tol) HS_EXPECT_APPROX(approx_vec, a, b, tol)
+/** @brief Asserts quaternion equality within a tolerance.
+ * @param a First quaternion.
+ * @param b Second quaternion.
+ * @param tol Per-component tolerance. */
 #define HS_EXPECT_QUAT(a, b, tol) HS_EXPECT_APPROX(approx_quat, a, b, tol)
+/** @brief Asserts complex equality within a tolerance.
+ * @param a First complex value.
+ * @param b Second complex value.
+ * @param tol Per-component tolerance. */
 #define HS_EXPECT_COMPLEX(a, b, tol) HS_EXPECT_APPROX(approx_complex, a, b, tol)

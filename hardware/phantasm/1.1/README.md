@@ -237,7 +237,7 @@ the netlist is what's verified.
 | `R_S` | `Device:R` (100Ω) | `Resistor_SMD:R_0805_2012Metric`, pads widened to 1.40 mm | SYNC source term; widened land (see the lands note below) |
 | `R1/R2` | `Device:R` (10k/15k) | `Resistor_SMD:R_0603_1608Metric`, pads widened to 1.20 mm | sync divider; widened land (see the lands note below) |
 | `C_SYNC` | `Device:C` (220pF) | `C_0603` | populated (noise filter) |
-| `R_PD` | `Device:R` (10k) | `Resistor_SMD:R_0603_1608Metric`, pads widened to 1.20 mm | master-only bus idle pull-down, widened land; ground-side switched automatically by U1 channel D |
+| `R_PD` | `Device:R` (10k) | `Resistor_SMD:R_0603_1608Metric`, pads widened to 1.20 mm | 10k on SYNC_BUS, grounded by U1 channel D while MASTER_EN is low (same /OE as the channel-C driver); an undriven bus is biased by the R1+R2 dividers; widened land |
 | `R_MEN` | `Device:R` (10k) | `R_0603` | MASTER_EN boot pull-up → 3V3 |
 | `D_BUS` | `Device:D_Zener` (Bourns CDSOD323-T08L) | `Diode_SMD:D_SOD-323` with Bourns pad geometry | populated unidirectional 8 V, 1 pF sync-bus TVS; pin 1/cathode on SYNC_BUS, pin 2/anode on GND; exact Bourns land pattern; silkscreen bar marks the cathode end; JLCPCB C1973344 |
 | `J1` | `Connector_Generic:Conn_01x02` | `Connector_PinHeader_2.54mm:PinHeader_1x02_P2.54mm_Vertical` | +5 V/GND light logic feed, ~1 A; **unkeyed** 0.1″ header — R-PWR-7's keying is unmet on the shipped board (see the deviations note below) |
@@ -319,7 +319,7 @@ the strip, the heavy 5 V/GND LED harness, and the Belden 8451 STP for each inter
 - **Widened lands on the bench-tuned sync resistors — spec §11.1 is not met on this board.**
   §11.1 mandates the toe-extended KiCad `_HandSolder` land, which keeps the IPC-nominal
   inter-pad gap and adds no copper under the ceramic body. The shipped copper does neither,
-  and the listed resistors are reflow-placed. `R1`, `R2` (divider ratio, spec §4.2), `R_PD` (bus idle
+  and the listed resistors are reflow-placed. `R1`, `R2` (divider ratio, spec §4.2), `R_PD` (bus
   pull-down) and `R_S` (source termination) keep the **stock**
   `Resistor_SMD:R_0603_1608Metric` / `R_0805_2012Metric` footprint id in
   `phantasm.kicad_pcb`, with the pads **widened in place**: the centres stay at the stock ±0.825 mm (0603) / ±0.9125 mm (0805) while the

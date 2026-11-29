@@ -22,7 +22,15 @@ struct VolumeReference {
     float distance;        ///< Signed distance at the position.
   };
 
-  /** @brief Visits dense fixed-step samples until the visitor stops. */
+  /** @brief Visits dense fixed-step samples until the visitor stops.
+   * @tparam Shape Signed-distance shape.
+   * @tparam Visit Sample visitor.
+   * @param shape Shape to sample.
+   * @param origin Ray origin.
+   * @param direction Unit ray direction.
+   * @param radius Ray extent from the sphere center.
+   * @param visit Visitor returning false to stop.
+   * @param steps Number of uniform ray intervals. */
   template <typename Shape, typename Visit>
   static void march(const Shape &shape, const math::Vector &origin,
                     const math::Vector &direction, float radius, Visit visit,
@@ -38,14 +46,25 @@ struct VolumeReference {
     }
   }
 
-  /** @brief Evaluates smooth coverage from signed distance. */
+  /** @brief Evaluates smooth coverage from signed distance.
+   * @param distance Signed sample distance.
+   * @param threshold Fully covered distance.
+   * @param width Zero-coverage distance.
+   * @return Coverage in [0, 1]. */
   static float coverage(float distance, float threshold, float width) {
     const double x =
         std::clamp((width - distance) / (width - threshold), 0.0f, 1.0f);
     return static_cast<float>(x * x * x * (10.0 + x * (-15.0 + 6.0 * x)));
   }
 
-  /** @brief Finds the first near-surface distance minimum. */
+  /** @brief Finds the first near-surface distance minimum.
+   * @tparam Shape Signed-distance shape.
+   * @param shape Shape to sample.
+   * @param origin Ray origin.
+   * @param direction Unit ray direction.
+   * @param radius Ray extent from the sphere center.
+   * @param aa Near-surface distance scale.
+   * @return Closest sample before the first near-surface rise. */
   template <typename Shape>
   static Sample trace(const Shape &shape, const math::Vector &origin,
                       const math::Vector &direction, float radius, float aa) {
@@ -60,7 +79,13 @@ struct VolumeReference {
     return closest;
   }
 
-  /** @brief Finds a distance minimum after the first rising slope. */
+  /** @brief Finds a distance minimum after the first rising slope.
+   * @tparam Shape Signed-distance shape.
+   * @param shape Shape to sample.
+   * @param origin Ray origin.
+   * @param direction Unit ray direction.
+   * @param radius Ray extent from the sphere center.
+   * @return Closest sample on a descending slope after the first rise. */
   template <typename Shape>
   static Sample behind(const Shape &shape, const math::Vector &origin,
                        const math::Vector &direction, float radius) {

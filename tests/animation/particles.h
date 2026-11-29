@@ -4,6 +4,9 @@
  */
 #pragma once
 
+/** @file
+ * @brief Particle motion and signed-axis equivalence tests. */
+
 #include "core/animation/animation.h"
 #include "tests/test_fixture.h"
 #include "tests/vec_test_util.h"
@@ -212,10 +215,19 @@ inline void test_particle_system_attractor_kill_radius_boundary() {
   HS_EXPECT_TRUE(survives(KR + 0.01f));
 }
 
+/** @brief Particle system for signed-axis equivalence checks.
+ * @tparam CAPACITY Particle pool capacity.
+ * @tparam SIGNED_AXIS Enable signed-axis specialization. */
 template <int CAPACITY, bool SIGNED_AXIS>
 using AxisParticleSystem =
     Animation::ParticleSystem<288, CAPACITY, 23, 1, 6, SIGNED_AXIS>;
 
+/** @brief Adds attractors along the signed coordinate axes.
+ * @tparam PS Particle system type.
+ * @param ps Destination system.
+ * @param strength Attractor strength.
+ * @param kill_radius Particle removal radius.
+ * @param event_horizon Radius within which steering becomes radial. */
 template <typename PS>
 inline void add_signed_axis_attractors(PS &ps, float strength = 0.85f,
                                        float kill_radius = 0.003f,
@@ -266,10 +278,15 @@ inline void test_particle_surface_motion_contract() {
 
 /** @brief Divergence between generic and signed-axis particle paths. */
 struct AxisDivergence {
-  float position = 0, velocity = 0, norm = 0;
-  double angle = 0;
-  int seed_mismatches = 0;
+  float position = 0,      ///< Worst position component error.
+      velocity = 0,        ///< Worst velocity component error.
+      norm = 0;            ///< Worst squared-norm error.
+  double angle = 0;        ///< Worst angular separation.
+  int seed_mismatches = 0; ///< Unequal color seeds.
 
+  /** @brief Accumulates errors for a particle pair.
+   * @param a Generic-path particle.
+   * @param b Signed-axis particle. */
   void add(const auto &a, const auto &b) {
     seed_mismatches += a.color_seed != b.color_seed;
     position = hs_test::fold_worst(position,
@@ -284,6 +301,9 @@ struct AxisDivergence {
         norm, std::abs(math::dot(b.position, b.position) - 1.0f));
   }
 
+  /** @brief Checks accumulated errors against the equivalence bounds.
+   * @param component_bound Maximum component error.
+   * @param norm_bound Maximum squared-norm error. */
   void expect_within(float component_bound, float norm_bound) const {
     const double angle_bound = 2.0 * std::sqrt(3.0) * component_bound;
     HS_EXPECT_EQ(seed_mismatches, 0);
