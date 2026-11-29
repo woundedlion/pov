@@ -89,7 +89,7 @@ inline void test_feedback_warp_inputs_preserve_fold_contract() {
  */
 inline void test_noise_cross_hemisphere_cap() {
   const auto STYLE = Feedback::Style::LooseWormhole();
-  const float capped_angle = std::atan(0.5f);
+  const float capped_angle = std::atan(NOISE_MAX_SLIDE);
 
   auto sweep = [&STYLE](float amplitude) {
     const hs_test::ScopedRng saved_rng(20260803);

@@ -731,6 +731,9 @@ OrientTransformer(const math::Orientation<CAPACITY> &)
  * which the truncated sin/cos series stay at float rounding. */
 constexpr float RIPPLE_SMALL_ANGLE_MAX = RippleKernel::SMALL_ANGLE_MAX;
 
+/// Maximum tangent displacement for a noise-driven slide.
+inline constexpr float NOISE_MAX_SLIDE = 0.5f;
+
 /**
  * @brief Applies one ripple wavelet at a known angular distance and phase.
  * @param v The vector to transform.
@@ -794,10 +797,10 @@ inline math::Vector noise_transform(const math::Vector &v,
   math::Vector surface_distortion = raw_noise - (v * inward_pull);
 
   // Clamp the slide distance to prevent cross-hemisphere grabs.
-  constexpr float MAX_SLIDE = 0.5f;
   float sd_len_sq = math::dot(surface_distortion, surface_distortion);
-  if (sd_len_sq > MAX_SLIDE * MAX_SLIDE) {
-    surface_distortion = surface_distortion * (MAX_SLIDE / sqrtf(sd_len_sq));
+  if (sd_len_sq > NOISE_MAX_SLIDE * NOISE_MAX_SLIDE) {
+    surface_distortion =
+        surface_distortion * (NOISE_MAX_SLIDE / sqrtf(sd_len_sq));
   }
 
   return (v + surface_distortion).normalized();
