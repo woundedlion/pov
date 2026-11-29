@@ -368,49 +368,12 @@ template <typename Chart> struct ChamberChartPatch : ChamberSamples {
   }
 };
 
-/** @brief Endpoint patch over the dodecahedral chart, with non-template
- *  entry points. */
-struct ChamberNoisePatch : ChamberChartPatch<DodecahedralChamberChart> {
-  /** @brief Tests whether the chart resolves a direct-noise recipe.
-   * @param config Authored direct-noise controls.
-   * @return Whether this source admits chamber caching. */
-  static bool eligible(const Config &config) { return admits(config); }
-
-  /** @brief Tests clock seams and antipodal projection steps.
-   * @param a_phase Previous clock in [0, 1).
-   * @param a Previous projection.
-   * @param b_phase Current clock in [0, 1).
-   * @param b Current projection.
-   * @return Whether interpolation stays inside the cache step envelope. */
-  static bool continuous(float a_phase, const math::Quaternion &a,
-                         float b_phase, const math::Quaternion &b) {
-    return within_steps(a_phase, a, b_phase, b);
-  }
-
-  /** @brief Exact identity of the source and endpoint projection.
-   * @param source Immutable direct source.
-   * @param orientation Expected projection.
-   * @return Whether this patch still describes that endpoint. */
-  bool matches(const Prepared &source,
-               const math::Quaternion &orientation) const {
-    return describes<ChamberNoisePatch>(source, orientation);
-  }
-
-  /** @brief Bakes an endpoint without changing its direct source policy.
-   * @param source Immutable prepared noise.
-   * @param orientation Endpoint projection orientation. */
-  HS_FLASH_MEMBER void bake(const Prepared &source,
-                            const math::Quaternion &orientation) {
-    fill(source, orientation);
-  }
-};
+/** @brief Endpoint patch over the dodecahedral chart. */
+using ChamberNoisePatch = ChamberChartPatch<DodecahedralChamberChart>;
 
 /** @brief Endpoint patch type of a chart.
  * @tparam Chart Chart of the samples. */
-template <typename Chart>
-using ChamberPatchFor =
-    std::conditional_t<std::is_same_v<Chart, DodecahedralChamberChart>,
-                       ChamberNoisePatch, ChamberChartPatch<Chart>>;
+template <typename Chart> using ChamberPatchFor = ChamberChartPatch<Chart>;
 
 /** @brief A borrowed patch with its expected immutable orientation. */
 struct ChamberNoiseView {
