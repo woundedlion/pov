@@ -362,26 +362,34 @@ template <typename Model> consteval auto make_schema() {
   constexpr Params DEFAULTS{};
   for (size_t index = 0; index < FIELD_COUNT; ++index) {
     const auto &field = Params::FIELDS[index];
-    out[index] = ParamFieldInfo{field.id,
-                                field.name,
-                                field.min,
-                                field.max,
-                                DEFAULTS.*(field.member),
-                                field.curve,
-                                false,
-                                0,
-                                0,
-                                nullptr,
-                                field.topology_gate.field,
-                                field.topology_gate.values};
+    out[index] = ParamFieldInfo{.id = field.id,
+                                .display_name = field.name,
+                                .min = field.min,
+                                .max = field.max,
+                                .def = DEFAULTS.*(field.member),
+                                .curve = field.curve,
+                                .topology = false,
+                                .enum_count = 0,
+                                .enum_def = 0,
+                                .enum_ids = nullptr,
+                                .gated_by = field.topology_gate.field,
+                                .gate_values = field.topology_gate.values};
   }
   for (size_t index = 0; index < TOPOLOGY.size(); ++index) {
     const auto &topo = TOPOLOGY[index];
-    out[FIELD_COUNT + index] =
-        ParamFieldInfo{topo.id,   nullptr,          0.0f,    0.0f,
-                       0.0f,      FieldCurve::SNAP, true,    topo.value_count,
-                       topo.def,  topo.value_ids,   nullptr, 0,
-                       topo.blend};
+    out[FIELD_COUNT + index] = ParamFieldInfo{.id = topo.id,
+                                              .display_name = nullptr,
+                                              .min = 0.0f,
+                                              .max = 0.0f,
+                                              .def = 0.0f,
+                                              .curve = FieldCurve::SNAP,
+                                              .topology = true,
+                                              .enum_count = topo.value_count,
+                                              .enum_def = topo.def,
+                                              .enum_ids = topo.value_ids,
+                                              .gated_by = nullptr,
+                                              .gate_values = 0,
+                                              .blend = topo.blend};
   }
   if constexpr (EXTRA_COUNT > 0)
     for (size_t index = 0; index < EXTRA_COUNT; ++index)

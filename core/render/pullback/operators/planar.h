@@ -77,18 +77,18 @@ consteval auto family_schema() {
                               ? Source::PLANAR_TESSELLATION_CELLS
                               : Source::PLANAR_TESSELLATION_EDGES};
     }
-    out[index] = {FIELD_IDS<Family, Params>[index].data(),
-                  field.name,
-                  field.min,
-                  field.max,
-                  DEFAULTS.*(field.member),
-                  field.curve,
-                  false,
-                  0,
-                  0,
-                  nullptr,
-                  gate.field,
-                  gate.values};
+    out[index] = {.id = FIELD_IDS<Family, Params>[index].data(),
+                  .display_name = field.name,
+                  .min = field.min,
+                  .max = field.max,
+                  .def = DEFAULTS.*(field.member),
+                  .curve = field.curve,
+                  .topology = false,
+                  .enum_count = 0,
+                  .enum_def = 0,
+                  .enum_ids = nullptr,
+                  .gated_by = gate.field,
+                  .gate_values = gate.values};
   }
   return out;
 }
@@ -161,11 +161,19 @@ struct PlanarSampleParams : SampleCrossingParams {
       PlanarDetail::family_schema<Family::PROJECTED_NOISE,
                                   Source::NoiseSourceParams>(),
       std::array{ParamFieldInfo{
-          PlanarDetail::SPIRAL_COORDINATE_SYSTEM, nullptr, 0, 0, 0,
-          FieldCurve::SNAP, true,
-          std::size(Source::SpiralSourceParams::COORDINATE_SYSTEM_IDS),
-          Source::SpiralSourceParams{}.coordinate_system,
-          Source::SpiralSourceParams::COORDINATE_SYSTEM_IDS, nullptr, 0}});
+          .id = PlanarDetail::SPIRAL_COORDINATE_SYSTEM,
+          .display_name = nullptr,
+          .min = 0,
+          .max = 0,
+          .def = 0,
+          .curve = FieldCurve::SNAP,
+          .topology = true,
+          .enum_count =
+              std::size(Source::SpiralSourceParams::COORDINATE_SYSTEM_IDS),
+          .enum_def = Source::SpiralSourceParams{}.coordinate_system,
+          .enum_ids = Source::SpiralSourceParams::COORDINATE_SYSTEM_IDS,
+          .gated_by = nullptr,
+          .gate_values = 0}});
   static_assert(FIELDS.size() + TOPOLOGY.size() + EXTRA_SCHEMA.size() == 28);
 
   /** @brief Finds a namespaced field's storage.

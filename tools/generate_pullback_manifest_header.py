@@ -102,8 +102,7 @@ def _schema_type_matches(value, expected: str) -> bool:
     if expected == "integer":
         return isinstance(value, int) and not isinstance(value, bool)
     if expected == "number":
-        return (isinstance(value, (int, float)) and
-                not isinstance(value, bool) and math.isfinite(value))
+        return _is_number(value)
     if expected == "boolean":
         return isinstance(value, bool)
     if expected == "null":
