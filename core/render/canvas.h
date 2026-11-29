@@ -604,6 +604,27 @@ public:
   }
 
   /**
+   * @brief Fills the current display clip, excluding its render margin.
+   * @param colour Fill colour.
+   */
+  HS_FLASH_MEMBER void fill_display_clip(Pixel colour) {
+    const int c = effect.cur.load(std::memory_order_relaxed);
+    const ClipRegion &clip = effect.clip_region;
+    const int span = clip.x_end - clip.x_start;
+    Pixel *const buffer = effect.bufs[c];
+
+    if (span == effect.frame_width) {
+      std::fill_n(buffer + clip.y_start * effect.frame_width,
+                  span * (clip.y_end - clip.y_start), colour);
+      return;
+    }
+
+    for (int y = clip.y_start; y < clip.y_end; ++y) {
+      std::fill_n(buffer + y * effect.frame_width + clip.x_start, span, colour);
+    }
+  }
+
+  /**
    * @brief Scales every pixel of the current display clip.
    * @param gain Channel multiplier in [0, 1].
    */
@@ -759,21 +780,7 @@ private:
    * @brief Clears the current display clip, excluding its render margin.
    */
   HS_FLASH_MEMBER void clear_display_clip_buffer() {
-    const int c = effect.cur.load(std::memory_order_relaxed);
-    const ClipRegion &clip = effect.clip_region;
-    const int span = clip.x_end - clip.x_start;
-    Pixel *const buffer = effect.bufs[c];
-
-    if (span == effect.frame_width) {
-      std::fill_n(buffer + clip.y_start * effect.frame_width,
-                  span * (clip.y_end - clip.y_start), Pixel(0, 0, 0));
-      return;
-    }
-
-    for (int y = clip.y_start; y < clip.y_end; ++y) {
-      std::fill_n(buffer + y * effect.frame_width + clip.x_start, span,
-                  Pixel(0, 0, 0));
-    }
+    fill_display_clip(Pixel(0, 0, 0));
   }
 
   /** Watchdog bound for the ctor buffer_free() spin (µs). */

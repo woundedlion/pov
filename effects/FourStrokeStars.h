@@ -63,10 +63,7 @@ public:
     const float pixel_angle = std::max(LONGITUDE_STEP, row_step);
     const Pixel background =
         params.black_background ? Pixel(0, 0, 0) : FourStroke::GRAY;
-    const auto &clip = canvas.clip();
-    for (int y = clip.y_start; y < clip.y_end; ++y)
-      std::fill_n(canvas.data() + y * W + clip.x_start,
-                  clip.x_end - clip.x_start, background);
+    canvas.fill_display_clip(background);
     for (int i = 0; i < STAR_COUNT; ++i) {
       const SDF::Star shape(bases[i], RADIUS, 5, 0, false);
       constexpr float REFERENCE_TILE_PIXELS = 64;
