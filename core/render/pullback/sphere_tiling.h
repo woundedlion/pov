@@ -49,7 +49,7 @@ public:
   /// Edge indices a build writes.
   enum class Indices : uint8_t {
     COARSE, ///< The coarse index, which serves every band.
-    NARROW, ///< The narrow index alone, or the coarse one without it.
+    NARROW, ///< Narrow bands only when a narrow index exists, coarse otherwise.
     BOTH    ///< Both indices.
   };
 

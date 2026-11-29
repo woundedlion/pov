@@ -249,6 +249,8 @@ struct SphereTilingEdgeView {
    * @param band Prepared edge width and fringe.
    * @param projection Dominant cube face for the unit direction.
    * @param narrow_cell Cell in the fixed-resolution narrow index.
+   * @details Without a coarse index, band.outer must be at most
+   * SphereTilingNarrowIndex::OUTER.
    * @return Edge palette coordinate and coverage. */
   HS_HOT_INLINE SphereTilingEdgeValue
   sample(const math::Vector &unit_direction, const SphereTilingEdgeBand &band,
@@ -302,6 +304,8 @@ private:
       else
         candidates = narrow.candidates.subspan(direct - 1);
     } else {
+      HS_AUDIT_CHECK(!offsets.empty(),
+                     "sphere tiling: a wide band requires the coarse index");
       const int cell = cell_at(projection, steps);
       const size_t begin = offsets[cell];
       candidates = candidate_ids.subspan(begin, offsets[cell + 1] - begin);
