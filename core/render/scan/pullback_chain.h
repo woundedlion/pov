@@ -204,6 +204,7 @@ inline constexpr bool pulls_back_world = [] {
 /// Whether a pulled-back pipeline has a stage with a per-pixel inverse.
 template <typename P>
 inline constexpr bool pulls_back_per_pixel =
+    pulls_back_world<P> &&
     detail::prefix_has<P, detail::STAGE_MAP>(
         std::make_integer_sequence<int, pullback_stage_count<P>>{});
 
