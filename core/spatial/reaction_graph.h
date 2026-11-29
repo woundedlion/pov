@@ -246,20 +246,7 @@ private:
    * @details One axis is always ±1, so the length is >= 1.
    */
   static math::Vector texel_direction(int face, float u, float v) {
-    math::Vector dir;
-    if (face == 0)
-      dir = math::Vector(1.0f, v, u); // +X
-    else if (face == 1)
-      dir = math::Vector(-1.0f, v, -u); // -X
-    else if (face == 2)
-      dir = math::Vector(u, 1.0f, v); // +Y
-    else if (face == 3)
-      dir = math::Vector(u, -1.0f, -v); // -Y
-    else if (face == 4)
-      dir = math::Vector(u, v, 1.0f); // +Z
-    else
-      dir = math::Vector(-u, v, -1.0f); // -Z
-    return dir.normalized();
+    return math::cube_face_point(face, u, v).normalized();
   }
 
   /**

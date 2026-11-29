@@ -40,23 +40,7 @@ struct SphereLutView {
  */
 HS_HOT_INLINE inline SphereDirection sphere_face_coordinate(int face, float u,
                                                             float v) {
-  const auto point = [&] {
-    switch (face) {
-    case 0:
-      return math::Vector(1.0f, v, u);
-    case 1:
-      return math::Vector(-1.0f, v, -u);
-    case 2:
-      return math::Vector(u, 1.0f, v);
-    case 3:
-      return math::Vector(u, -1.0f, -v);
-    case 4:
-      return math::Vector(u, v, 1.0f);
-    default:
-      return math::Vector(-u, v, -1.0f);
-    }
-  };
-  return SphereDirection::from(point());
+  return SphereDirection::from(math::cube_face_point(face, u, v));
 }
 
 /** @brief Unit vector through a cube face sample.

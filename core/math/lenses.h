@@ -372,20 +372,8 @@ static_assert([] {
  * @param v Vertical chart coordinate.
  * @return Unnormalized direction on the selected face. */
 constexpr std::array<float, 3> face_direction(int face, float u, float v) {
-  switch (face) {
-  case 0:
-    return {1.0f, v, u};
-  case 1:
-    return {-1.0f, v, -u};
-  case 2:
-    return {u, 1.0f, v};
-  case 3:
-    return {u, -1.0f, -v};
-  case 4:
-    return {u, v, 1.0f};
-  default:
-    return {-u, v, -1.0f};
-  }
+  const math::Vector point = math::cube_face_point(face, u, v);
+  return {point.x, point.y, point.z};
 }
 /** @brief Resolves the ordered canonical fold of one chart direction.
  * @param point Unnormalized chart direction.

@@ -34,4 +34,26 @@ project_cube_face(const Vector &direction) {
   return {direction.z >= 0.0f ? 4 : 5,
           direction.z >= 0.0f ? direction.x : -direction.x, direction.y, az};
 }
+
+/** @brief Unnormalized inverse of project_cube_face().
+ * @param face Cube face in +X, -X, +Y, -Y, +Z, -Z order.
+ * @param u Horizontal face coordinate in [-1, 1].
+ * @param v Vertical face coordinate in [-1, 1].
+ * @return Cube surface point on the selected face. */
+HS_HOT_INLINE constexpr Vector cube_face_point(int face, float u, float v) {
+  switch (face) {
+  case 0:
+    return {1.0f, v, u};
+  case 1:
+    return {-1.0f, v, -u};
+  case 2:
+    return {u, 1.0f, v};
+  case 3:
+    return {u, -1.0f, -v};
+  case 4:
+    return {u, v, 1.0f};
+  default:
+    return {-u, v, -1.0f};
+  }
+}
 } // namespace math
