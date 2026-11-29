@@ -161,20 +161,20 @@ public:
       HS_PROFILE(tiling_edges);
       geometry.vertices = {lower.take<math::Vector>(mesh.positions.size()),
                            mesh.positions.size()};
-      geometry.face_offsets = unique_edges(mesh, lower);
+      geometry.vertex_pairs = unique_edges(mesh, lower);
     }
     const auto derived = [&geometry](size_t id) {
       return derived_edge(geometry, id);
     };
-    const size_t edge_count = geometry.face_offsets.size();
+    const size_t edge_count = geometry.vertex_pairs.size();
     const float reach =
-        geometry.face_center_reach(mesh, geometry.face_offsets, derived);
+        geometry.face_center_reach(mesh, geometry.vertex_pairs, derived);
     Block output(block);
     output.take<uint8_t>(lower.used());
     {
       HS_PROFILE(tiling_coarse);
       if (packed)
-        geometry.narrow_candidates = geometry.build_edge_index<PackedIds>(
+        geometry.packed_words = geometry.build_edge_index<PackedIds>(
             edge_count, derived, reach, output, scratch_a, scratch_b);
       else
         geometry.edge_ids = geometry.build_edge_index<Tail<uint16_t>>(
@@ -188,23 +188,21 @@ public:
    * @param geometry Geometry build() returned.
    * @return Vertex pairs and candidates owned by its block. */
   static SphereTilingDerivedEdgeView view(const Geometry &geometry) {
-    return {
-        geometry.vertices,
-        geometry.face_offsets,
-        geometry.edge_offsets,
-        geometry.edge_ids,
-        {reinterpret_cast<const uint8_t *>(geometry.narrow_candidates.data()),
-         geometry.narrow_candidates.size() * sizeof(uint16_t)},
-        geometry.steps};
+    return {geometry.vertices,
+            geometry.vertex_pairs,
+            geometry.edge_offsets,
+            geometry.edge_ids,
+            {reinterpret_cast<const uint8_t *>(geometry.packed_words.data()),
+             geometry.packed_words.size() * sizeof(uint16_t)},
+            geometry.steps};
   }
 
 private:
-  // A derived geometry keeps its sorted edge keys in `face_offsets`.
   static HS_FLASH_MEMBER SphereTilingEdge derived_edge(const Geometry &g,
                                                        size_t id) {
     return make_tiling_edge(
-        static_cast<uint16_t>(g.face_offsets[id] >> 16),
-        static_cast<uint16_t>(g.face_offsets[id] & UINT16_MAX), g.vertices);
+        static_cast<uint16_t>(g.vertex_pairs[id] >> 16),
+        static_cast<uint16_t>(g.vertex_pairs[id] & UINT16_MAX), g.vertices);
   }
 
   // Generates in the block like SphereTilingGeometry::copy_mesh(), keeps the

@@ -168,6 +168,8 @@ public:
     move(copy.corners);
     move(copy.edge_faces);
     move(copy.face_offsets);
+    move(copy.vertex_pairs);
+    move(copy.packed_words);
     move(copy.face_ids);
     return copy;
   }
@@ -346,6 +348,8 @@ private:
   std::span<const Point> corners;
   std::span<const EdgeIds> edge_faces;
   std::span<const uint32_t> face_offsets;
+  std::span<const uint32_t> vertex_pairs;
+  std::span<const uint16_t> packed_words;
   std::span<const uint16_t> face_ids;
   size_t used = 0;
 
