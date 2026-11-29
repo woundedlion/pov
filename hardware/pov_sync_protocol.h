@@ -520,6 +520,10 @@ struct BurstSnapshot {
  */
 class EdgeMailbox {
 public:
+  /** @brief Whether the mailbox is empty while the edge ISR is masked.
+   * @return True when no accepted edge is waiting to be claimed. */
+  bool empty() const { return count == 0; }
+
   /**
    * @brief Publisher (edge ISR): record one rising edge.
    * @param now Edge timestamp, in cycles.

@@ -562,8 +562,8 @@ simulation, not the original design):
   burst to the beacon parser as a potential head and defers the snap for the
   same interval after its last edge. A claimed follow-up burst cancels the
   candidate, so a normal beacon digit train can supply content identity
-  without capturing phase. On expiry, a lone candidate snaps at its saved
-  first-edge timestamp.
+  without capturing phase. On expiry, a candidate snaps at its saved
+  first-edge timestamp once the edge mailbox has no unclaimed edges.
 - **Suspect bursts:** in LOCKED, a lone valid-count burst far (> G) from
   every predicted boundary cannot be told apart, at decode time, from a
   beacon's first digit — so it is fed to the beacon parser *and* held as a

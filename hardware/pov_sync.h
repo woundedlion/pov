@@ -207,7 +207,8 @@ public:
     } else if (acquire_symbol != Symbol::INVALID &&
                (now - prev_burst_end) >=
                    protocol_config.acquire_quiet_cycles() &&
-               static_cast<int32_t>(now - prev_burst_end) > 0) {
+               static_cast<int32_t>(now - prev_burst_end) > 0 &&
+               edge_mailbox_empty()) {
       const Symbol sym = acquire_symbol;
       acquire_symbol = Symbol::INVALID;
       accept_boundary(sym, acquire_first_cycles, a);
@@ -436,6 +437,15 @@ private:
   }
 
   // ── Receive path (downstream) ─────────────────────────────────────────────
+
+  /** @brief Snapshots whether an edge is waiting to be claimed.
+   * @return True when the edge mailbox is empty. */
+  bool edge_mailbox_empty() const {
+    const auto primask = hs::save_disable_interrupts();
+    const bool empty = edge_mailbox.empty();
+    hs::restore_interrupts(primask);
+    return empty;
+  }
 
   /**
    * @brief Routes a claimed burst to the boundary-symbol or beacon path and

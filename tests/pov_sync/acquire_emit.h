@@ -178,6 +178,34 @@ inline void test_acquire_isolation_guard() {
   HS_EXPECT_EQ(booted.telemetry_snapshot().symbols_accepted, 0u);
 }
 
+/** @brief An unfinished beacon digit blocks an ACQUIRE snap. */
+inline void test_acquire_waits_for_late_beacon_digit() {
+  const Config cfg = test_config(48);
+  const uint32_t col = cfg.cycles_per_column();
+  const uint32_t first = 1000u + 40u * col;
+  const uint32_t second = first + (cfg.gap_timeout_cols + 1) * col + col / 16;
+  SyncBoard board(cfg);
+  board.seed(1000u, /*is_master=*/false);
+  BurstSnapshot burst;
+  board.on_sync_edge(first);
+  HS_EXPECT_TRUE(
+      board.claim_sync_burst(first + cfg.gap_timeout_cycles(), &burst));
+  board.tick(first + cfg.gap_timeout_cycles(), &burst);
+
+  for (uint32_t pulse = 0; pulse < 8; ++pulse)
+    board.on_sync_edge(second + pulse * cfg.beacon_pitch_cols * col);
+  const uint32_t expiration = first + cfg.acquire_quiet_cycles();
+  HS_EXPECT_FALSE(board.claim_sync_burst(expiration, &burst));
+  board.tick(expiration, nullptr);
+  HS_EXPECT_EQ(lock(board), LockState::ACQUIRE);
+
+  const uint32_t complete =
+      second + 7 * cfg.beacon_pitch_cols * col + cfg.gap_timeout_cycles();
+  HS_EXPECT_TRUE(board.claim_sync_burst(complete, &burst));
+  board.tick(complete, &burst);
+  HS_EXPECT_EQ(board.telemetry_snapshot().symbols_accepted, 0u);
+}
+
 /**
  * @brief A board in ACQUIRE learns content identity from a complete beacon.
  * @details The beacon head for effect 9 has two pulses, so its count cannot

@@ -45,6 +45,7 @@ inline int run_pov_sync_tests() {
   HS_RUN(test_suspect_timeout_acquire_uncounted);
   HS_RUN(test_isolated_noise_preserves_recent_boundary_lock);
   HS_RUN(test_acquire_isolation_guard);
+  HS_RUN(test_acquire_waits_for_late_beacon_digit);
   HS_RUN(test_acquire_beacon_train_joins);
   HS_RUN(test_emitter_on_time_pitch);
   HS_RUN(test_emitter_boundary_censoring);
