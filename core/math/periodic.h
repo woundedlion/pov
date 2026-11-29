@@ -84,9 +84,10 @@ template <typename T> constexpr T wrap_positive(T value, T period) {
  */
 template <typename T, typename U>
 inline std::common_type_t<T, U> wrap(T x, U m) {
-  static_assert(!(std::is_integral_v<T> && std::is_integral_v<U>),
-                "wrap(integral, integral) loses precision past 2^53 via the "
-                "double fmod path; use the exact wrap(int, int) overload");
+  static_assert(
+      !(std::is_integral_v<T> && std::is_integral_v<U>),
+      "wrap(integral, integral) has no floating-point base floor; use "
+      "the exact wrap(int, int) overload");
   using R = std::common_type_t<T, U>;
   HS_AUDIT_CHECK(m > 0);
   // fmax(NaN, y) == y also floors a NaN base.

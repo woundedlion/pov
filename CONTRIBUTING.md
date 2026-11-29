@@ -116,7 +116,9 @@ it.
 ## Gates
 
 Host tooling and Git hooks require Python 3.11 or newer. Set `HS_PYTHON` to
-select a supported interpreter; CI uses the version pinned in `tools/build_pins.py`.
+select the interpreter used by `just` and the pre-commit and post-commit hooks.
+The pre-push local CI jobs run `python` from `PATH`. CI uses the version
+pinned in `tools/build_pins.py`.
 Install the combined host tool locks with
 `python -m pip install --require-hashes -r requirements/dev.txt`;
 `just setup` repeats that install, verifies Node, and installs this repository's

@@ -130,7 +130,10 @@ struct Detail::CoordinateOnlyWarp<
 /** @brief Authored controls accompanying an explicit typed stage pipeline.
  * @details Derived specs supply `template <typename B> using Pipeline`.
  * `MetadataFor` exposes the stage topology. Optimizations restricted to
- * specific pipeline shapes and `RIPPLE_RADIAL_TABLE` are opt-in. */
+ * specific pipeline shapes and `RIPPLE_RADIAL_TABLE` are opt-in.
+ * Optional `parameter_group_title(std::string_view)` supplies a display
+ * title for a parameter group. Optional `authored_instance(std::string_view)`
+ * supplies the authored node label for a resource key. */
 struct Spec {
   static constexpr bool AUTHORED_TOPOLOGY =
       false; ///< Uses canonical authored node identities.

@@ -58,18 +58,9 @@ and a bank-owned easing and positive duration.
 
 ## Generated and hand-authored sources
 
-Ten documents are generated. `node
-scripts/generate_promoted_shader_documents.mjs` rewrites `alien_ocean`,
-`grid_space`, `cosmic_eyeball`, `kaleidoscope_flowers`, `kaleidoscope_mandala`,
-`alien_core`, `kaleidoscope_hex_bright`, `mobius_grid`,
-`alien_brain` and `kaleidoscope_stained_glass` from the effect specs the script holds, so a
-hand edit to those files is lost on the next run — change the spec instead. The specs use current chain IDs and named parameter values.
-
-Sixteen documents are authored directly in this directory: `ash_cloud`,
-`chromatic_lichen`, `mermaid_skin`, `example`, `filigree`, `kaleidoscope_hex_oil`,
-`kaleidoscope_smooth`, `kaleidoscope_melt`, `jewel_melt`, `millefiori`, `grid_worms`,
-`grid_warp`, `involution`, `iridescence`, `liquid_windows` and `river_stones`.
-Edit these version 2 documents here.
+`node scripts/generate_promoted_shader_documents.mjs` rewrites the documents
+named by the effect specs in the script. Edit the specs for generated
+documents and edit the remaining `*.shader.json` documents here.
 
 After editing a hand-authored document, open it in the daydream shader
 workbench and use **Save** to export canonical JSON. Canonical serialization
@@ -131,35 +122,5 @@ projection, warp, and color parameters.
 `example.shader.json` carries no `effect_id`: it is the CLI's sample document
 and backs no effect.
 
-Every document except `example.shader.json` backs a
-`Pullback::ComposedEffect` specialization. A document maps to its effect by `effect_id` == the effect's
-`EFFECT_ID`. Each effect lives in its own header,
-`effects/<ClassName>.h`:
-
-| Document | Effect |
-| --- | --- |
-| `alien_ocean` | `AlienOcean` |
-| `grid_space` | `GridSpace` |
-| `filigree` | `Filigree` |
-| `grid_warp` | `GridWarp` |
-| `involution` | `Involution` |
-| `iridescence` | `Iridescence` |
-| `river_stones` | `RiverStones` |
-| `liquid_windows` | `LiquidWindows` |
-| `grid_worms` | `GridWorms` |
-| `millefiori` | `Millefiori` |
-| `cosmic_eyeball` | `CosmicEyeball` |
-| `ash_cloud` | `AshCloud` |
-| `kaleidoscope_melt` | `KaleidoscopeMelt` |
-| `jewel_melt` | `JewelMelt` |
-| `chromatic_lichen` | `ChromaticLichen` |
-| `mermaid_skin` | `MermaidSkin` |
-| `kaleidoscope_flowers` | `KaleidoscopeFlowers` |
-| `kaleidoscope_smooth` | `KaleidoscopeSmooth` |
-| `kaleidoscope_mandala` | `KaleidoscopeMandala` |
-| `alien_core` | `AlienCore` |
-| `kaleidoscope_hex_bright` | `KaleidoscopeHexBright` |
-| `mobius_grid` | `MobiusGrid` |
-| `kaleidoscope_hex_oil` | `KaleidoscopeHexOil` |
-| `alien_brain` | `AlienBrain` |
-| `kaleidoscope_stained_glass` | `KaleidoscopeStainedGlass` |
+Each promoted document maps its `effect_id` to the effect's `EFFECT_ID`.
+The corresponding `effects/<ClassName>.h` uses the document name in PascalCase.

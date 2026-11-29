@@ -210,7 +210,7 @@ public:
   // clang-format on
   // End generated params.
 
-  /** @brief Evaluates the canonical composed pixel pipeline.
+  /** @brief Evaluates the canonical fallback for the custom column shader.
    * @param view Unit view direction.
    * @param frame Prepared column state.
    * @return Straight-alpha pixel color. */

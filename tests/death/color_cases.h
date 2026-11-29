@@ -19,7 +19,7 @@ inline void case_hue_rotation_row_cyclic_zero_period() {
   row.bind(base, opaque(0.0f), true);
 }
 
-/** @brief Authored named palettes reject either out-of-range roster index. */
+/** @brief Authored named palettes reject an out-of-range second roster index. */
 inline void case_shader_palette_invalid_named_index() {
   using namespace Pullback::Interp::Op;
   alignas(std::max_align_t)

@@ -2,7 +2,8 @@
   // ==========================================================================
   // Teensy 4 firmware size + layout budgets — consumed by tools/teensy_gate.py.
   // This file and that module state the gate's ceilings and layout invariants;
-  // nothing else is normative. // line comments only (tests/CMakeLists.txt also reads this file).
+  // nothing else is normative. tests/contract_checks.cmake also reads this file.
+  // Use // line comments and keep // out of string values.
   //
   // RAM1 usage is DTCM variables plus ITCM code rounded to whole 32 KiB banks.
   // Stack headroom is total FlexRAM minus that usage; current builds supply the

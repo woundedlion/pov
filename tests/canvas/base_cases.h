@@ -1110,7 +1110,7 @@ inline void test_pipeline_ref_routes_screen_coordinate_overloads() {
  * @brief Verifies PipelineRef is constructible only from a plot() provider.
  */
 inline void test_pipeline_ref_requires_plot_overloads() {
-  /** @brief Effect without an immediate plotting operation. */
+  /** @brief Type with no plot overloads. */
   struct NoPlot {};
   struct PartialPlot {
     void plot(Canvas &, float, float, const Pixel &, float, float) {}

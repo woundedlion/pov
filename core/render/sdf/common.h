@@ -32,7 +32,7 @@ inline constexpr float BOUNDS_MARGIN_WIDE = 0.1f;
 inline constexpr float MIN_HORIZONTAL_PROJ = 0.01f;
 /** Epsilon for near-zero denominators in interval math. */
 inline constexpr float INTERVAL_DENOM_EPS = 1e-6f;
-/** Annular angle slack covers the error bounded by test_fast_acos. */
+/** Annular angle slack covering `math::FAST_ACOS_PEAK_ERROR`. */
 inline constexpr float ANNULAR_ANGLE_PAD = 6e-5f;
 static_assert(ANNULAR_ANGLE_PAD >= math::FAST_ACOS_PEAK_ERROR);
 /** Threshold for near-pole ring approximation safety. */

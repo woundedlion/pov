@@ -110,8 +110,10 @@ _RAM1_PARTS = ("itcm", "data", "bss")
 #: Every column the trail carries a byte count for.
 REGIONS: tuple[str, ...] = tuple(r for _, r in _SECTION_REGION) + ("ram1",)
 
-#: Firmware environments recorded together by default.
+#: Repository PlatformIO configuration used to list firmware environments.
 _PLATFORMIO_INI = Path(__file__).resolve().parent.parent / "platformio.ini"
+
+
 def default_environments() -> tuple[str, ...]:
     """Firmware environments declared by the current project configuration."""
     return declared_environments(_PLATFORMIO_INI)

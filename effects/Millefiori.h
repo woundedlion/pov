@@ -191,7 +191,7 @@ public:
   // clang-format on
   // End generated params.
 
-  /** @brief Evaluates the composed pixel pipeline.
+  /** @brief Evaluates the composed pipeline per pixel.
    * @param view Unit view direction.
    * @param frame Prepared column state.
    * @return Straight-alpha pixel color. */

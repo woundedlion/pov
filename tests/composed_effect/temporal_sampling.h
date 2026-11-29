@@ -2303,6 +2303,7 @@ inline void test_octave_noise_column_phase() {
  * expects the column-phase fallback to match the bound phase evaluator.
  * @tparam FX Effect with an ordered modulation stack.
  * @tparam Layer Prepared node index of the forced layer.
+ * @tparam Frame Composed frame type.
  * @param from Previous frame.
  * @param to Current frame. */
 template <typename FX, size_t Layer, typename Frame>

@@ -162,6 +162,11 @@ Registers are not pre-populated — the shader receives only `pos` (reconstructe
 
 The fragment shader receives `pos` set to the closest local-space hit point (in the SDF's coordinate frame) and `size` set to the closest signed distance. No register convention — the shader computes lighting from the local-space position directly.
 
+**Four-stroke boundary path** (`Scan::shade_boundary_fragment`):
+
+`v0` retains the producer's progress. `v1` is signed contour distance in output
+pixels, negative inside. `v2` is per-tap coverage and `v3` is signed outward alignment.
+
 ### Composed pullback metadata
 
 `Pullback::Spec` in `core/render/pullback/composed_policies.h` defines the typed `Pipeline<B>` and authored runtime and cache controls. `Pullback::MetadataFor<Spec>` inspects the normalized semantic leaves, including nested placement groups and optional `void` entries. It derives projection, sampling and field coverage, transfer kind, lens policy, surface placement, path tracking and color modes without binding an executable frame. `ComposedEffect::Metadata` exposes that topology to slider registration and optional storage. Authored scalar topology fields are rejected.
@@ -584,7 +589,7 @@ The rendering pipeline splits shape definitions from rasterization. `sdf.h` defi
 2. **`get_horizontal_intervals(y, out)`** — scanline intervals per row, or `false` to request a full-row scan. Handled rows skip empty columns without evaluating the distance function.
 3. **`distance<ComputeUVs>(p, result)`** — signed shape-distance value at a sphere-surface point `p`, plus texture coordinate and auxiliary data in `DistanceResult`. Chart-plane values are not exact spherical boundary distances.
 
-`scan.h` is an umbrella over `core/render/scan/`: `core/render/scan/raster.h` defines `Scan::rasterize()`, which drives the scanline loop and anti-aliasing; `core/render/scan/shapes.h`, `core/render/scan/ring_stack.h`, `core/render/scan/mesh.h`, `core/render/scan/shader.h` and `core/render/scan/volume.h` hold the convenience wrappers that pair SDF shapes with the rasterizer.
+`scan.h` is an umbrella over `core/render/scan/`: `core/render/scan/raster.h` defines `Scan::rasterize()`, which drives the scanline loop and anti-aliasing; `core/render/scan/shapes.h`, `core/render/scan/ring_stack.h`, `core/render/scan/mesh.h`, `core/render/scan/shader.h`, `core/render/scan/volume.h` and `core/render/scan/four_stroke.h` hold the convenience wrappers that pair SDF shapes with the rasterizer.
 
 `core/render/scan/mesh_capture.h` owns mesh visibility, vertex motion and column-time deformation capture; `core/render/scan/mesh_capture.cpp` implements its non-template helpers.
 

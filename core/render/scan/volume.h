@@ -187,7 +187,8 @@ volume_edge_coverage(float dist, float hit_threshold, float aa_width) {
  *     then move backward along it to form the ray origins.
  *   - In a fixed draw, Filter::World::Orient rotates the output position
  *     passed to the canvas. Rays still follow the volume's placement.
- *   - Per-column draws require a pipeline that leaves world positions unmoved.
+ *   - Per-column draws use a `ScanRef` that leaves world positions unmoved
+ *     or a typed pipeline supported by `Scan::pulls_back_world`.
  */
 struct Volume {
   /** Fraction of the AA width admitting full coverage. */

@@ -324,7 +324,7 @@ public:
   uint32_t bake_generation() const { return generation; }
 
   /** @brief Sets generated endpoint chroma and rebakes the current display.
-   *  @param chroma Gamut-relative chroma in [0, 1].
+   *  @param chroma Chroma in [0, 1] in the generated palette's `ChromaBasis`.
    *  @details Valid after init_generated(). Skips the rebake while a display
    *  rebuild is already pending, which the next step() serves at the new
    *  chroma. */
@@ -344,7 +344,7 @@ public:
   }
 
   /** @brief Sets generated endpoint chroma for the next step() rebuild.
-   * @param chroma Gamut-relative chroma in [0, 1].
+   * @param chroma Chroma in [0, 1] in the generated palette's `ChromaBasis`.
    * @details Valid after init_generated(). */
   HS_FLASH_MEMBER void defer_generated_chroma(float chroma) {
     HS_CHECK(from_slot != nullptr && to_slot != nullptr && morph != nullptr,

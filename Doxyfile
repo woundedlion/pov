@@ -74,6 +74,8 @@ PREDEFINED             = FLASHMEM= \
                          HS_ITCM_MEMBER= \
                          HS_SIZE_FLASH_MEMBER= \
                          HS_NOINLINE_NOCLONE= \
+                         HS_LATE_FLASH_MEMBER= \
+                         HS_O3_FN= \
                          HS_O3_BEGIN= \
                          HS_O3_END=
 

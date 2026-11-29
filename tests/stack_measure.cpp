@@ -33,7 +33,7 @@ constexpr size_t WIN = 256; // classifier granularity
 constexpr size_t CONTROL_BYTES = 65536;
 
 #ifndef HS_DEVICE_STACK_FLOOR_BYTES
-#error "HS_DEVICE_STACK_FLOOR_BYTES must be defined by tests/CMakeLists.txt"
+#error "HS_DEVICE_STACK_FLOOR_BYTES comes from tests/contract_checks.cmake"
 #endif
 
 // The device's DTCM stack reservation
