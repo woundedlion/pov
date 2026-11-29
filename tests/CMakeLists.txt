@@ -17,11 +17,9 @@ endif()
 # CMake silently ignores.
 cmake_minimum_required(VERSION 3.29)
 
-# Allow standalone configuration (cmake -S tests) as well as being pulled in by
-# a native root build.
 if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
-  project(holosphere_tests CXX)
-  find_package(Python3 REQUIRED COMPONENTS Interpreter)
+  message(FATAL_ERROR
+    "Configure the native tests from the repository root: cmake --preset tests")
 endif()
 
 # Python is required; optional generator dependencies may skip locally.
