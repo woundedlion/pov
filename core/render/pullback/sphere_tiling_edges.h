@@ -29,6 +29,31 @@ struct SphereTilingEdge {
   float inv_length;    ///< Reciprocal angular length, or zero for a point.
 };
 
+/** @brief Arc record of the edge between two unit vertices.
+ * @param first Lower vertex index.
+ * @param last Upper vertex index.
+ * @param vertices Unit vertex directions.
+ * @return The oriented arc, or a point record when the vertices coincide. */
+inline SphereTilingEdge
+make_tiling_edge(uint16_t first, uint16_t last,
+                 std::span<const math::Vector> vertices) {
+  const auto &from = vertices[first];
+  const auto &to = vertices[last];
+  const auto cross = math::cross(from, to);
+  const float length = cross.length();
+  if (length > 0.0f) {
+    const auto normal = cross / length;
+    const float arc = atan2f(length, math::dot(from, to));
+    return {first,
+            last,
+            normal,
+            math::cross(normal, from),
+            math::cross(to, normal),
+            1.0f / arc};
+  }
+  return {first, last, {}, {}, {}, 0.0f};
+}
+
 /// Edge palette coordinate and coverage.
 struct SphereTilingEdgeValue {
   float value;    ///< Arc fraction.

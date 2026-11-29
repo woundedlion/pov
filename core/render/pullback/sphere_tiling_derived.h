@@ -8,43 +8,15 @@
  * @brief Spherical tiling edges whose arc records are derived per sample. */
 
 #include <algorithm>
-#include <array>
-#include <bit>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
 #include <new>
 #include <span>
-#include <type_traits>
 #include <utility>
 #include "core/render/pullback/sphere_tiling.h"
 
 namespace Pullback::Source {
-
-/** @brief Arc record of the edge between two unit vertices.
- * @param first Lower vertex index.
- * @param last Upper vertex index.
- * @param vertices Unit vertex directions.
- * @return The oriented arc, or a point record when the vertices coincide. */
-inline SphereTilingEdge
-make_tiling_edge(uint16_t first, uint16_t last,
-                 std::span<const math::Vector> vertices) {
-  const auto &from = vertices[first];
-  const auto &to = vertices[last];
-  const auto cross = math::cross(from, to);
-  const float length = cross.length();
-  if (length > 0.0f) {
-    const auto normal = cross / length;
-    const float arc = atan2f(length, math::dot(from, to));
-    return {first,
-            last,
-            normal,
-            math::cross(normal, from),
-            math::cross(to, normal),
-            1.0f / arc};
-  }
-  return {first, last, {}, {}, {}, 0.0f};
-}
 
 /// Coarse cubemap index over projected mesh edges whose arc records are
 /// rebuilt from vertex pairs as samples test them.
@@ -158,9 +130,6 @@ class SphereTilingDerivedBuilder {
   using Geometry = SphereTilingGeometry;
   using Block = Geometry::Block;
   using MeshCopy = Geometry::MeshCopy;
-  using CellRange = Geometry::CellRange;
-  using CellLimit = Geometry::CellLimit;
-  using GridRow = Geometry::GridRow;
   using EdgeKey = Geometry::EdgeKey;
   template <typename T> using Tail = Geometry::Tail<T>;
 
@@ -194,15 +163,22 @@ public:
                            mesh.positions.size()};
       geometry.face_offsets = unique_edges(mesh, lower);
     }
-    const float reach = face_center_reach(geometry, mesh);
+    const auto derived = [&geometry](size_t id) {
+      return derived_edge(geometry, id);
+    };
+    const size_t edge_count = geometry.face_offsets.size();
+    const float reach =
+        geometry.face_center_reach(mesh, geometry.face_offsets, derived);
     Block output(block);
     output.take<uint8_t>(lower.used());
     {
       HS_PROFILE(tiling_coarse);
       if (packed)
-        build_index<true>(geometry, reach, output, scratch_a, scratch_b);
+        geometry.narrow_candidates = geometry.build_edge_index<PackedIds>(
+            edge_count, derived, reach, output, scratch_a, scratch_b);
       else
-        build_index<false>(geometry, reach, output, scratch_a, scratch_b);
+        geometry.edge_ids = geometry.build_edge_index<Tail<uint16_t>>(
+            edge_count, derived, reach, output, scratch_a, scratch_b);
     }
     geometry.used = output.used();
     return geometry;
@@ -293,80 +269,6 @@ private:
     return {block.take<EdgeKey>(distinct.size()), distinct.size()};
   }
 
-  // SphereTilingGeometry::build_edge_index() over derived records; packed
-  // candidate IDs keep their cell offsets in bytes.
-  template <bool PACKED>
-  static HS_FLASH_MEMBER __attribute__((flatten)) void
-  build_index(Geometry &g, float nearest_reach, Block &block, Arena &scratch,
-              Arena &rows) {
-    using namespace tiling_edges_detail;
-    ScratchScope transient(scratch);
-    const int steps = Geometry::edge_steps(g.face_offsets.size());
-    g.steps = steps;
-    const int cells = 6 * steps * steps;
-    auto *offsets = block.take<uint32_t>(cells + 1);
-    offsets[0] = 0;
-    auto *row_reach = scratch.make_n<float>(6 * steps);
-    GridRow grid(steps, scratch);
-    const float resolved = chord_squared(nearest_reach);
-    float widest = 0.0f;
-    sweep_cells(
-        g, steps, nearest_reach, [&](int, int) { return nearest_reach; },
-        scratch, rows,
-        [&](int face, int x, int y, std::span<const uint16_t> near) {
-          grid.load(face, y);
-          float nearest = nearest_chord(g, grid.centers[x], near);
-          if (near.empty() || nearest > resolved)
-            nearest = nearest_chord_full(g, grid.centers[x]);
-          offsets[(face * steps + y) * steps + x + 1] =
-              std::bit_cast<uint32_t>(nearest);
-          const float angle =
-              Geometry::cell_limit(nearest, grid.radius_chords[x]).angle;
-          float &reach = row_reach[face * steps + y];
-          reach = std::max(reach, angle);
-          widest = std::max(widest, angle);
-        });
-    std::conditional_t<PACKED, PackedIds, Tail<uint16_t>> ids(block);
-    sweep_cells(
-        g, steps, widest,
-        [&](int face, int y) { return row_reach[face * steps + y]; }, scratch,
-        rows,
-        [&](int face, int x, int y, std::span<const uint16_t> near) {
-          grid.load(face, y);
-          const auto &center = grid.centers[x];
-          uint32_t &slot = offsets[(face * steps + y) * steps + x + 1];
-          const float nearest = std::bit_cast<float>(slot);
-          const float radius_chord = grid.radius_chords[x];
-          const CellLimit bounds = Geometry::cell_limit(nearest, radius_chord);
-          float limit = bounds.exact ? bounds.upper : -1.0f;
-          for (uint16_t id : near) {
-            const SphereTilingEdge edge = derived_edge(g, id);
-            const float sine = math::dot(edge.normal, center);
-            if (Geometry::beyond(sine * sine, bounds.upper))
-              continue;
-            const float chord = edge_chord_squared(edge, center, g.vertices);
-            if (chord > bounds.upper)
-              continue;
-            if (chord > bounds.lower) {
-              if (limit < 0.0f)
-                limit = Geometry::coarse_limit(nearest, radius_chord);
-              if (chord > limit)
-                continue;
-            }
-            ids.push(id);
-          }
-          if constexpr (PACKED)
-            slot = ids.close();
-          else
-            slot = static_cast<uint32_t>(ids.size());
-        });
-    if constexpr (PACKED)
-      g.narrow_candidates = ids.commit();
-    else
-      g.edge_ids = ids.commit();
-    g.edge_offsets = {offsets, static_cast<size_t>(cells) + 1};
-  }
-
   // Ascending candidate IDs, one cell list after another, as bytes: a list's
   // first ID in two bytes, then each ID's step from the last in one, or a zero
   // byte and the ID in two. Kept as 16-bit words; the last may be padded.
@@ -405,183 +307,6 @@ private:
               written.size() / 2};
     }
   };
-
-  // SphereTilingGeometry::nearest_chord() over derived records.
-  static float nearest_chord(const Geometry &g, const math::Vector &direction,
-                             std::span<const uint16_t> near) {
-    using namespace tiling_edges_detail;
-    size_t first = 0;
-    float least = 2.0f;
-    for (size_t i = 0; i < near.size(); ++i) {
-      const float sine = math::dot(derived_edge(g, near[i]).normal, direction);
-      if (sine * sine < least) {
-        least = sine * sine;
-        first = i;
-      }
-    }
-    if (near.empty())
-      return 4.0f;
-    float nearest =
-        edge_chord_squared(derived_edge(g, near[first]), direction, g.vertices);
-    for (size_t i = 0; i < near.size(); ++i) {
-      const SphereTilingEdge edge = derived_edge(g, near[i]);
-      const float sine = math::dot(edge.normal, direction);
-      if (i != first && !Geometry::beyond(sine * sine, nearest))
-        nearest =
-            std::min(nearest, edge_chord_squared(edge, direction, g.vertices));
-    }
-    return nearest;
-  }
-
-  // SphereTilingGeometry::nearest_chord_full() over derived records.
-  static HS_FLASH_MEMBER float
-  nearest_chord_full(const Geometry &g, const math::Vector &direction) {
-    using namespace tiling_edges_detail;
-    float nearest = 4.0f;
-    for (size_t id = 0; id < g.face_offsets.size(); ++id)
-      nearest = std::min(nearest, edge_chord_squared(derived_edge(g, id),
-                                                     direction, g.vertices));
-    return nearest;
-  }
-
-  // SphereTilingGeometry::face_center_reach() over derived records.
-  static HS_FLASH_MEMBER float face_center_reach(const Geometry &g,
-                                                 const MeshCopy &mesh) {
-    using namespace tiling_edges_detail;
-    const auto keys = g.face_offsets;
-    float farthest = 0.0f;
-    size_t offset = 0;
-    for (uint8_t sides : mesh.counts) {
-      const auto ids = mesh.indices.subspan(offset, sides);
-      offset += sides;
-      math::Vector sum{};
-      for (uint16_t id : ids)
-        sum += g.vertices[id];
-      const auto center = math::normalized_or(sum, g.vertices[ids.front()]);
-      float nearest = 4.0f;
-      uint16_t previous = ids.back();
-      for (uint16_t id : ids) {
-        const auto match = std::lower_bound(keys.begin(), keys.end(),
-                                            Geometry::edge_key(previous, id));
-        nearest = std::min(
-            nearest,
-            edge_chord_squared(
-                derived_edge(g, static_cast<size_t>(match - keys.begin())),
-                center, g.vertices));
-        previous = id;
-      }
-      farthest = std::max(farthest, chord_angle(nearest));
-    }
-    return farthest;
-  }
-
-  // SphereTilingGeometry::sweep_cells() over derived records: each face's
-  // ranges are sized by a counting pass, and a row visits runs of cells whose
-  // lists fit the scratch.
-  template <typename RowReach, typename Visit>
-  static HS_FLASH_MEMBER __attribute__((flatten)) void
-  sweep_cells(const Geometry &g, int steps, float cap_reach,
-              RowReach &&row_reach, Arena &lists, Arena &work, Visit &&visit) {
-    constexpr float SWEEP_MARGIN = Geometry::SWEEP_MARGIN;
-    ScratchScope transient(lists);
-    const size_t lists_mark = lists.get_offset();
-    const size_t edge_total = g.face_offsets.size();
-    std::array<uint32_t, SphereTilingNarrowIndex::STEPS + 1> begin;
-    std::array<uint32_t, SphereTilingNarrowIndex::STEPS + 1> starts;
-    std::array<uint32_t, SphereTilingNarrowIndex::STEPS> next;
-    const float step = 2.0f / steps;
-    for (int face = 0; face < 6; ++face) {
-      size_t count = 0;
-      CellRange probe;
-      for (size_t id = 0; id < edge_total; ++id)
-        count += g.cell_range(derived_edge(g, id), cap_reach + SWEEP_MARGIN,
-                              face, steps, probe);
-      lists.set_offset(lists_mark);
-      auto *ranges = lists.allocate_n<CellRange>(std::max<size_t>(count, 1));
-      count = 0;
-      for (size_t id = 0; id < edge_total; ++id)
-        if (g.cell_range(derived_edge(g, id), cap_reach + SWEEP_MARGIN, face,
-                         steps, ranges[count]))
-          ranges[count++].edge = static_cast<uint16_t>(id);
-      ScratchScope face_scope(work);
-      const size_t slots = std::max<size_t>(count, 1);
-      auto *order = work.allocate_n<uint16_t>(slots);
-      auto *live = work.allocate_n<uint16_t>(slots);
-      auto *merged = work.allocate_n<uint16_t>(slots);
-      auto *spans = work.allocate_n<uint8_t>(2 * slots);
-      const size_t room =
-          (work.get_capacity() - work.get_offset()) / sizeof(uint16_t) -
-          alignof(uint16_t);
-      auto *row = work.allocate_n<uint16_t>(room);
-      std::fill_n(starts.begin(), steps + 1, 0u);
-      for (size_t i = 0; i < count; ++i)
-        ++starts[ranges[i].y0 + 1];
-      for (int y = 0; y < steps; ++y)
-        starts[y + 1] += starts[y];
-      std::copy_n(starts.begin(), steps, next.begin());
-      for (size_t i = 0; i < count; ++i)
-        order[next[ranges[i].y0]++] = static_cast<uint16_t>(i);
-      size_t live_count = 0;
-      for (int y = 0; y < steps; ++y) {
-        size_t merged_count = 0;
-        size_t fresh = starts[y];
-        for (size_t i = 0; i < live_count; ++i) {
-          const uint16_t kept = live[i];
-          for (; fresh < starts[y + 1] && order[fresh] < kept; ++fresh)
-            merged[merged_count++] = order[fresh];
-          if (ranges[kept].y1 >= y)
-            merged[merged_count++] = kept;
-        }
-        for (; fresh < starts[y + 1]; ++fresh)
-          merged[merged_count++] = order[fresh];
-        std::swap(live, merged);
-        live_count = merged_count;
-        const float v = -1.0f + step * (y + 0.5f);
-        const float reach = row_reach(face, y) + SWEEP_MARGIN;
-        const float sine = reach < 0.5f * math::PI_F ? sinf(reach) : 1.0f;
-        std::fill_n(begin.begin(), steps + 1, 0u);
-        for (size_t i = 0; i < live_count; ++i) {
-          const CellRange &range = ranges[live[i]];
-          uint8_t &first = spans[2 * i];
-          uint8_t &last = spans[2 * i + 1];
-          first = range.x0;
-          last = range.x1;
-          if (!Geometry::arc_span(derived_edge(g, range.edge), face,
-                                  range.long_arc, v, sine, steps, first,
-                                  last)) {
-            first = 1;
-            last = 0;
-            continue;
-          }
-          for (int x = first; x <= last; ++x)
-            ++begin[x + 1];
-        }
-        for (int x = 0; x < steps; ++x)
-          begin[x + 1] += begin[x];
-        for (int x0 = 0; x0 < steps;) {
-          int x1 = x0 + 1;
-          while (x1 < steps && begin[x1 + 1] - begin[x0] <= room)
-            ++x1;
-          // no death case: the budget test builds every admitted solid.
-          HS_CHECK(begin[x1] - begin[x0] <= room,
-                   "sphere tiling: sweep cell exceeds scratch");
-          for (int x = x0; x < x1; ++x)
-            next[x] = begin[x] - begin[x0];
-          for (size_t i = 0; i < live_count; ++i) {
-            const int from = std::max<int>(spans[2 * i], x0);
-            const int to = std::min<int>(spans[2 * i + 1], x1 - 1);
-            for (int x = from; x <= to; ++x)
-              row[next[x]++] = ranges[live[i]].edge;
-          }
-          for (int x = x0; x < x1; ++x)
-            visit(face, x, y,
-                  std::span<const uint16_t>(row + begin[x] - begin[x0],
-                                            begin[x + 1] - begin[x]));
-          x0 = x1;
-        }
-      }
-    }
-  }
 };
 
 } // namespace Pullback::Source

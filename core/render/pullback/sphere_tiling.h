@@ -112,12 +112,15 @@ public:
       geometry.build_faces(mesh, edge_keys, output);
       geometry.build_face_index(output);
     }
-    const float reach = geometry.face_center_reach(mesh, edge_keys);
+    const float reach = geometry.face_center_reach(mesh, edge_keys,
+                                                   StoredEdges{geometry.edges});
     scratch_a.set_offset(mesh.positions_mark);
     scratch_b.set_offset(topology_mark);
     const auto coarse = [&] {
       HS_PROFILE(tiling_coarse);
-      geometry.build_edge_index(reach, output, scratch_a, scratch_b);
+      geometry.edge_ids = geometry.build_edge_index<Tail<uint16_t>>(
+          geometry.edges.size(), StoredEdges{geometry.edges}, reach, output,
+          scratch_a, scratch_b);
     };
     const auto narrow = [&] {
       if (narrow_indexed(geometry.edges.size())) {
@@ -446,26 +449,10 @@ private:
   HS_FLASH_MEMBER __attribute__((flatten)) void
   build_edges(std::span<const EdgeKey> edge_keys, Block &block) {
     auto *arcs = block.take<SphereTilingEdge>(edge_keys.size());
-    for (size_t i = 0; i < edge_keys.size(); ++i) {
-      const auto first = static_cast<uint16_t>(edge_keys[i] >> 16);
-      const auto last = static_cast<uint16_t>(edge_keys[i] & UINT16_MAX);
-      const auto &from = vertices[first];
-      const auto &to = vertices[last];
-      const auto cross = math::cross(from, to);
-      const float length = cross.length();
-      if (length > 0.0f) {
-        const auto normal = cross / length;
-        const float arc = atan2f(length, math::dot(from, to));
-        arcs[i] = {first,
-                   last,
-                   normal,
-                   math::cross(normal, from),
-                   math::cross(to, normal),
-                   1.0f / arc};
-      } else {
-        arcs[i] = {first, last, {}, {}, {}, 0.0f};
-      }
-    }
+    for (size_t i = 0; i < edge_keys.size(); ++i)
+      arcs[i] = make_tiling_edge(
+          static_cast<uint16_t>(edge_keys[i] >> 16),
+          static_cast<uint16_t>(edge_keys[i] & UINT16_MAX), vertices);
     edges = {arcs, edge_keys.size()};
   }
 
@@ -576,16 +563,28 @@ private:
     face_offsets = {offsets, FACE_CELLS + 1};
   }
 
+  // Edge records by ID, as `edges` stores them.
+  struct StoredEdges {
+    std::span<const SphereTilingEdge> records;
+
+    HS_HOT_INLINE const SphereTilingEdge &operator()(size_t id) const {
+      return records[id];
+    }
+  };
+
   // Index per cell: every edge whose distance from the cell center can be
   // within the cell's diameter of the nearest edge. A first pass keeps each
   // cell's nearest chord in its offset slot; the second lists the edges
-  // within the cell's limit.
-  HS_FLASH_MEMBER __attribute__((flatten)) void
-  build_edge_index(float nearest_reach, Block &block, Arena &scratch,
-                   Arena &rows) {
+  // within the cell's limit. `edge_at` returns an edge ID's record. Returns
+  // the candidate IDs that `Ids` wrote; an `Ids` with close() reports each
+  // cell's end offset in its own units.
+  template <typename Ids, typename EdgeAt>
+  HS_FLASH_MEMBER __attribute__((flatten)) std::span<const uint16_t>
+  build_edge_index(size_t edge_count, EdgeAt edge_at, float nearest_reach,
+                   Block &block, Arena &scratch, Arena &rows) {
     using namespace tiling_edges_detail;
     ScratchScope transient(scratch);
-    steps = edge_steps(edges.size());
+    steps = edge_steps(edge_count);
     const int cells = 6 * steps * steps;
     auto *offsets = block.take<uint32_t>(cells + 1);
     offsets[0] = 0;
@@ -595,13 +594,13 @@ private:
     const float resolved = chord_squared(nearest_reach);
     float widest = 0.0f;
     sweep_cells(
-        steps, nearest_reach, [&](int, int) { return nearest_reach; }, scratch,
-        rows,
+        edge_count, edge_at, steps, nearest_reach,
+        [&](int, int) { return nearest_reach; }, scratch, rows,
         [&](int face, int x, int y, std::span<const uint16_t> near) {
           grid.load(face, y);
-          float nearest = nearest_chord(grid.centers[x], near);
+          float nearest = nearest_chord(edge_at, grid.centers[x], near);
           if (near.empty() || nearest > resolved)
-            nearest = nearest_chord_full(grid.centers[x]);
+            nearest = nearest_chord_full(edge_count, edge_at, grid.centers[x]);
           offsets[(face * steps + y) * steps + x + 1] =
               std::bit_cast<uint32_t>(nearest);
           const float angle = cell_limit(nearest, grid.radius_chords[x]).angle;
@@ -609,9 +608,9 @@ private:
           reach = std::max(reach, angle);
           widest = std::max(widest, angle);
         });
-    Tail<uint16_t> ids(block);
+    Ids ids(block);
     sweep_cells(
-        steps, widest,
+        edge_count, edge_at, steps, widest,
         [&](int face, int y) { return row_reach[face * steps + y]; }, scratch,
         rows,
         [&](int face, int x, int y, std::span<const uint16_t> near) {
@@ -623,7 +622,7 @@ private:
           const CellLimit bounds = cell_limit(nearest, radius_chord);
           float limit = bounds.exact ? bounds.upper : -1.0f;
           for (uint16_t id : near) {
-            const auto &edge = edges[id];
+            const auto &edge = edge_at(id);
             const float sine = math::dot(edge.normal, center);
             if (beyond(sine * sine, bounds.upper))
               continue;
@@ -638,10 +637,13 @@ private:
             }
             ids.push(id);
           }
-          slot = static_cast<uint32_t>(ids.size());
+          if constexpr (requires { ids.close(); })
+            slot = ids.close();
+          else
+            slot = static_cast<uint32_t>(ids.size());
         });
-    edge_ids = ids.commit();
     edge_offsets = {offsets, static_cast<size_t>(cells) + 1};
+    return ids.commit();
   }
 
   // A coarse cell's admission limit, as the full scan computes it.
@@ -704,13 +706,15 @@ private:
   }
 
   // Smallest squared chord from a direction to the listed edges.
-  HS_HOT_INLINE float nearest_chord(const math::Vector &direction,
+  template <typename EdgeAt>
+  HS_HOT_INLINE float nearest_chord(EdgeAt &edge_at,
+                                    const math::Vector &direction,
                                     std::span<const uint16_t> near) const {
     using namespace tiling_edges_detail;
     size_t first = 0;
     float least = 2.0f;
     for (size_t i = 0; i < near.size(); ++i) {
-      const float sine = math::dot(edges[near[i]].normal, direction);
+      const float sine = math::dot(edge_at(near[i]).normal, direction);
       if (sine * sine < least) {
         least = sine * sine;
         first = i;
@@ -718,9 +722,10 @@ private:
     }
     if (near.empty())
       return 4.0f;
-    float nearest = edge_chord_squared(edges[near[first]], direction, vertices);
+    float nearest =
+        edge_chord_squared(edge_at(near[first]), direction, vertices);
     for (size_t i = 0; i < near.size(); ++i) {
-      const auto &edge = edges[near[i]];
+      const auto &edge = edge_at(near[i]);
       const float sine = math::dot(edge.normal, direction);
       if (i != first && !beyond(sine * sine, nearest))
         nearest =
@@ -730,13 +735,15 @@ private:
   }
 
   // Smallest squared chord from a direction to every edge.
+  template <typename EdgeAt>
   HS_FLASH_MEMBER float
-  nearest_chord_full(const math::Vector &direction) const {
+  nearest_chord_full(size_t edge_count, EdgeAt &edge_at,
+                     const math::Vector &direction) const {
     using namespace tiling_edges_detail;
     float nearest = 4.0f;
-    for (const auto &edge : edges)
-      nearest =
-          std::min(nearest, edge_chord_squared(edge, direction, vertices));
+    for (size_t id = 0; id < edge_count; ++id)
+      nearest = std::min(nearest,
+                         edge_chord_squared(edge_at(id), direction, vertices));
     return nearest;
   }
 
@@ -749,9 +756,10 @@ private:
 
   // Largest distance from a face's vertex centroid to its nearest edge, which
   // estimates the farthest any direction lies from every edge.
-  HS_FLASH_MEMBER float
-  face_center_reach(const MeshCopy &mesh,
-                    std::span<const EdgeKey> edge_keys) const {
+  template <typename EdgeAt>
+  HS_FLASH_MEMBER float face_center_reach(const MeshCopy &mesh,
+                                          std::span<const EdgeKey> edge_keys,
+                                          EdgeAt edge_at) const {
     using namespace tiling_edges_detail;
     float farthest = 0.0f;
     size_t offset = 0;
@@ -768,7 +776,8 @@ private:
         const auto match = std::lower_bound(edge_keys.begin(), edge_keys.end(),
                                             edge_key(previous, id));
         nearest = std::min(nearest,
-                           edge_chord_squared(edges[match - edge_keys.begin()],
+                           edge_chord_squared(edge_at(static_cast<size_t>(
+                                                  match - edge_keys.begin())),
                                               center, vertices));
         previous = id;
       }
@@ -794,7 +803,8 @@ private:
     Tail<uint16_t> candidates(block);
     bool overflow = false;
     sweep_cells(
-        STEPS, REACH, [](int, int) { return REACH; }, scratch, rows,
+        edges.size(), StoredEdges{edges}, STEPS, REACH,
+        [](int, int) { return REACH; }, scratch, rows,
         [&](int face, int x, int y, std::span<const uint16_t> near) {
           uint16_t &slot = cells[(face * STEPS + y) * STEPS + x];
           slot = 0;
@@ -1083,21 +1093,31 @@ private:
 
   // Visits every cell of a grid in face, row, column order with the ascending
   // IDs of the edges that may come within reach of its center, a superset of
-  // those that do. `cap_reach` bounds every row's `row_reach(face, row)`.
-  template <typename RowReach, typename Visit>
+  // those that do. `edge_at` returns an edge ID's record. `cap_reach` bounds
+  // every row's `row_reach(face, row)`. Each face's ranges are sized by a
+  // counting pass, and a row visits runs of cells whose lists fit `work`.
+  template <typename EdgeAt, typename RowReach, typename Visit>
   HS_FLASH_MEMBER __attribute__((flatten)) void
-  sweep_cells(int steps, float cap_reach, RowReach &&row_reach, Arena &lists,
-              Arena &work, Visit &&visit) const {
+  sweep_cells(size_t edge_count, EdgeAt &&edge_at, int steps, float cap_reach,
+              RowReach &&row_reach, Arena &lists, Arena &work,
+              Visit &&visit) const {
     ScratchScope transient(lists);
-    auto *ranges = lists.allocate_n<CellRange>(edges.size());
+    const size_t lists_mark = lists.get_offset();
     std::array<uint32_t, SphereTilingNarrowIndex::STEPS + 1> begin;
     std::array<uint32_t, SphereTilingNarrowIndex::STEPS + 1> starts;
     std::array<uint32_t, SphereTilingNarrowIndex::STEPS> next;
     const float step = 2.0f / steps;
     for (int face = 0; face < 6; ++face) {
       size_t count = 0;
-      for (size_t id = 0; id < edges.size(); ++id)
-        if (cell_range(edges[id], cap_reach + SWEEP_MARGIN, face, steps,
+      CellRange probe;
+      for (size_t id = 0; id < edge_count; ++id)
+        count += cell_range(edge_at(id), cap_reach + SWEEP_MARGIN, face, steps,
+                            probe);
+      lists.set_offset(lists_mark);
+      auto *ranges = lists.allocate_n<CellRange>(std::max<size_t>(count, 1));
+      count = 0;
+      for (size_t id = 0; id < edge_count; ++id)
+        if (cell_range(edge_at(id), cap_reach + SWEEP_MARGIN, face, steps,
                        ranges[count]))
           ranges[count++].edge = static_cast<uint16_t>(id);
       ScratchScope face_scope(work);
@@ -1144,8 +1164,8 @@ private:
           uint8_t &last = spans[2 * i + 1];
           first = range.x0;
           last = range.x1;
-          if (!arc_span(edges[range.edge], face, range.long_arc, v, sine, steps,
-                        first, last)) {
+          if (!arc_span(edge_at(range.edge), face, range.long_arc, v, sine,
+                        steps, first, last)) {
             first = 1;
             last = 0;
             continue;
@@ -1155,17 +1175,27 @@ private:
         }
         for (int x = 0; x < steps; ++x)
           begin[x + 1] += begin[x];
-        // no death case: the budget test builds every admitted solid.
-        HS_CHECK(begin[steps] <= room,
-                 "sphere tiling: sweep row exceeds scratch");
-        std::copy_n(begin.begin(), steps, next.begin());
-        for (size_t i = 0; i < live_count; ++i)
-          for (int x = spans[2 * i]; x <= spans[2 * i + 1]; ++x)
-            row[next[x]++] = ranges[live[i]].edge;
-        for (int x = 0; x < steps; ++x)
-          visit(face, x, y,
-                std::span<const uint16_t>(row + begin[x],
-                                          begin[x + 1] - begin[x]));
+        for (int x0 = 0; x0 < steps;) {
+          int x1 = x0 + 1;
+          while (x1 < steps && begin[x1 + 1] - begin[x0] <= room)
+            ++x1;
+          // no death case: the budget test builds every admitted solid.
+          HS_CHECK(begin[x1] - begin[x0] <= room,
+                   "sphere tiling: sweep cell exceeds scratch");
+          for (int x = x0; x < x1; ++x)
+            next[x] = begin[x] - begin[x0];
+          for (size_t i = 0; i < live_count; ++i) {
+            const int from = std::max<int>(spans[2 * i], x0);
+            const int to = std::min<int>(spans[2 * i + 1], x1 - 1);
+            for (int x = from; x <= to; ++x)
+              row[next[x]++] = ranges[live[i]].edge;
+          }
+          for (int x = x0; x < x1; ++x)
+            visit(face, x, y,
+                  std::span<const uint16_t>(row + begin[x] - begin[x0],
+                                            begin[x + 1] - begin[x]));
+          x0 = x1;
+        }
       }
     }
   }
