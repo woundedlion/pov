@@ -93,7 +93,8 @@ struct SampleSphericalTiling : ValueStateModel<SphericalTilingState> {
     const auto &geometry = geometry_for(state, params.solid);
     const Source::SphereTilingEdgeBand edge{params.line_thickness,
                                             params.line_softness};
-    return {&geometry, edge, edge.half_width,
+    constexpr float DEGREES_TO_RADIANS = math::PI_F / 180.0f;
+    return {&geometry, edge, 0.5f * params.line_thickness * DEGREES_TO_RADIANS,
             params.line_softness / Params::MAX_SOFTNESS};
   }
 

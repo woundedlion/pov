@@ -62,13 +62,13 @@ struct SphereTilingEdgeValue {
 
 /// Prepared angular limits for an edge and its coverage fringe.
 struct SphereTilingEdgeBand {
-  float half_width;   ///< Half-width in radians, where coverage is one half.
   float inner;        ///< Angular distance where the fade starts; may be
                       ///< negative, which lowers the peak below one.
   float outer;        ///< Angular distance beyond which coverage is zero.
   float sine_squared; ///< Squared sine of the outer angle.
 
-  /** @brief Prepares the edge width and a fade centred on its boundary.
+  /** @brief Prepares a fade centred on the edge boundary, where coverage is
+   *         one half.
    * @param line_thickness Full edge width in degrees.
    * @param line_softness Fade width in degrees. */
   SphereTilingEdgeBand(float line_thickness, float line_softness);
@@ -190,7 +190,6 @@ inline SphereTilingEdgeBand::SphereTilingEdgeBand(float line_thickness,
                                                   float line_softness) {
   constexpr float DEGREES_TO_RADIANS = math::PI_F / 180.0f;
   const float half_width_degrees = 0.5f * line_thickness;
-  half_width = half_width_degrees * DEGREES_TO_RADIANS;
   inner = (half_width_degrees - 0.5f * line_softness) * DEGREES_TO_RADIANS;
   outer = (half_width_degrees + 0.5f * line_softness) * DEGREES_TO_RADIANS;
   const float sine = sinf(outer);
