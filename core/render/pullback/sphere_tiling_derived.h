@@ -112,7 +112,7 @@ struct SphereTilingDerivedEdgeView {
       return {};
     const float distance = std::min(band.outer, asinf(sqrtf(best)));
     return {edge_position(selected, unit_direction, vertices),
-            1.0f - math::smooth_ramp(band.half_width, band.outer, distance)};
+            1.0f - math::smooth_ramp(band.inner, band.outer, distance)};
   }
 };
 

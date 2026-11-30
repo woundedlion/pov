@@ -70,9 +70,9 @@ public:
   /// Canonical machine ID; equals the shader document's effect_id.
   static constexpr std::string_view EFFECT_ID = EFFECT_IDENTITY.machine_id;
   /// SHA-256 hex of the shader document's parameter descriptor.
-  static constexpr std::string_view DESCRIPTOR_DIGEST = "97d447e61456e096b9b6b1d93d164932a4e2d405bad17ca377ae55f8147d5969";
+  static constexpr std::string_view DESCRIPTOR_DIGEST = "e01cd6909678674d79886480d53514cbe6950615181d741d65d794141611241a";
   /// SHA-256 hex of the shader document's preset bank.
-  static constexpr std::string_view PRESET_BANK_DIGEST = "d7f48f23acac425da3ff85ca43bad0e27dc17d760529fa28d807c165b23096f2";
+  static constexpr std::string_view PRESET_BANK_DIGEST = "fd1d1c6e7db5117e626f2667c6d5e5723c25229e75fd46258d36b3a534140e8c";
   /// Preset identities, indexed by preset number.
   static constexpr std::array<std::string_view, 2> PRESET_IDS{
       "jade-weave",
@@ -216,7 +216,7 @@ public:
     value.template get<"rotate">().spin_speed = 0.0f;
     value.template get<"rotate">().wander = 0.0f;
     value.template get<"source">().line_softness = 1.398054f;
-    value.template get<"source">().line_thickness = 0.0f;
+    value.template get<"source">().line_thickness = 1.398054f;
     value.template get<"source">().output = 0;
     value.template get<"source">().solid = 52;
     return value;
@@ -235,6 +235,7 @@ public:
       value.template get<"modulate1">().modulation.mechanic.amount = -0.7294118f;
       value.template get<"rotate">().wander = 1.0f;
       value.template get<"source">().line_softness = 1.2350903f;
+      value.template get<"source">().line_thickness = 1.2350903f;
       value.template get<"source">().solid = 50;
     }
     return {value, Segue::Preset::Fade{48}};

@@ -219,7 +219,7 @@ struct TilingShowBand {
 };
 
 /// Filigree's thin band and a band wider than the narrow index serves.
-inline constexpr TilingShowBand TILING_SHOW_BANDS[] = {{0.0f, 1.2350903f},
+inline constexpr TilingShowBand TILING_SHOW_BANDS[] = {{1.2350903f, 1.2350903f},
                                                        {6.0f, 4.0f}};
 
 /** @brief The edge store admits exactly the solids whose larger build fits,
@@ -604,14 +604,26 @@ inline void test_shader_chain_spherical_tiling() {
         std::cos(arc) * seam.dir + std::sin(arc) * math::Z_AXIS;
     const auto inside = Model::run({quarter, 0.0f}, {}, params, prepared);
     HS_EXPECT_NEAR(inside.value, position, 2.0e-6f);
-    for (float side : {-1.0f, 1.0f}) {
-      const auto across = math::Vector(side, -side, 0.0f).normalized();
-      const auto fringe_point =
-          std::cos(2.0f * DEG) * quarter + std::sin(2.0f * DEG) * across;
-      const auto fringe =
-          Model::run({fringe_point, 0.0f}, {}, params, prepared);
-      HS_EXPECT_NEAR(fringe.value, position, 2.0e-6f);
-      HS_EXPECT_NEAR(fringe.coverage, 0.5f, 2.0e-6f);
+    // Softness fades across the half-width without moving it.
+    for (float softness : {0.5f, 2.0f, 6.0f}) {
+      HS_CONTEXT("softness_x2", static_cast<int>(2.0f * softness));
+      auto soft = params;
+      soft.line_softness = softness;
+      const auto soft_prepared = Model::prepare({}, soft, state);
+      const auto at = [&](float side, float degrees) {
+        const auto across = math::Vector(side, -side, 0.0f).normalized();
+        const auto point = std::cos(degrees * DEG) * quarter +
+                           std::sin(degrees * DEG) * across;
+        return Model::run({point, 0.0f}, {}, soft, soft_prepared);
+      };
+      for (float side : {-1.0f, 1.0f}) {
+        const auto fringe = at(side, 1.0f);
+        HS_EXPECT_NEAR(fringe.value, position, 2.0e-6f);
+        HS_EXPECT_NEAR(fringe.coverage, 0.5f, 2.0e-5f);
+        HS_EXPECT_EQ(at(side, 1.0f + 0.5f * softness + 0.01f).coverage, 0.0f);
+        if (softness < 2.0f)
+          HS_EXPECT_EQ(at(side, 1.0f - 0.5f * softness - 0.01f).coverage, 1.0f);
+      }
     }
   }
   HS_EXPECT_EQ(Model::run(face_point(4.0f), {}, params, prepared).coverage,
@@ -781,14 +793,18 @@ inline void test_shader_chain_spherical_tiling_morph() {
   Model::Params from, to;
   from.solid = static_cast<uint8_t>(Seed::CUBE);
   to.solid = static_cast<uint8_t>(Seed::OCTAHEDRON);
+  from.line_thickness = 7.0f;
   from.line_softness = 6.0f;
+  to.line_thickness = 9.0f;
   to.line_softness = 8.0f;
   const ShaderChainParameterWrite from_writes[] = {
       {"source.solid", static_cast<float>(from.solid)},
+      {"source.line-thickness", from.line_thickness},
       {"source.line-softness", from.line_softness},
   };
   const ShaderChainParameterWrite to_writes[] = {
       {"source.solid", static_cast<float>(to.solid)},
+      {"source.line-thickness", to.line_thickness},
       {"source.line-softness", to.line_softness},
   };
   const std::span<const ShaderChainParameterWrite> a = from_writes;

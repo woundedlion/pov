@@ -1762,7 +1762,7 @@
       },
       {
         "classification": "preset",
-        "default": 0,
+        "default": 1.3980540037155151,
         "domain": {
           "maximum": 10,
           "minimum": 0
@@ -2150,7 +2150,7 @@
           "rotate.spin-speed": 0,
           "rotate.wander": 1,
           "sample.line-softness": 1.2350902557373047,
-          "sample.line-thickness": 0,
+          "sample.line-thickness": 1.2350902557373047,
           "sample.output": "edges",
           "sample.solid": "dodecahedron-hk54-ambo-hk72"
         }
@@ -2274,7 +2274,7 @@
           "rotate.spin-speed": 0,
           "rotate.wander": 0,
           "sample.line-softness": 1.3980540037155151,
-          "sample.line-thickness": 0,
+          "sample.line-thickness": 1.3980540037155151,
           "sample.output": "edges",
           "sample.solid": "truncated-icosahedron-truncate50d-ambo-dual"
         }
