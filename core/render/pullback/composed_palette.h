@@ -214,17 +214,8 @@ public:
   template <typename Storage>
   HS_SIZE_FLASH_MEMBER void prepare(FrameState &frame, Storage &storage,
                                     bool needs_hue_table = true) {
-#if HS_ENABLE_PARAM_GUI_BRIDGE
     const auto [palette_ptr, palette_generation] = prepared_palette(storage);
     const BakedPalette &palette = *palette_ptr;
-#else
-    const BakedPalette &palette = selected_palette(storage);
-    uint32_t palette_generation = cycler.bake_generation() << 1;
-    if constexpr (AUTHORED_PALETTE)
-      if (!cycling(*color))
-        palette_generation =
-            (storage.authored_palette.bake_generation() << 1) | 1U;
-#endif
     frame.palette = &palette;
     frame.hue_rotation_lut = nullptr;
     frame.hue_rotation_gamut = nullptr;
@@ -246,15 +237,31 @@ public:
    * @return Palette table. */
   template <typename Storage>
   const BakedPalette &selected_palette(Storage &storage) {
-    if constexpr (AUTHORED_PALETTE) {
-      if (!cycling(*color))
-        return storage.authored_palette.prepare(persistent_arena, *color,
-                                                color->palette_chroma);
-    }
-    return cycler.palette();
+    return *selected_source(storage).first;
   }
 
 private:
+  /// Bits reserved for the palette source in a hue-table cache key.
+  static constexpr uint32_t PALETTE_TAG_BITS =
+      HS_ENABLE_PARAM_GUI_BRIDGE && AUTHORED_PALETTE ? 2 : 1;
+
+  /** @brief Selects the authored or cycling palette and its cache key.
+   * @tparam Storage Runtime state holding the authored palette.
+   * @param storage Arena-owned palette storage.
+   * @return Palette and hue-table cache key. */
+  template <typename Storage>
+  std::pair<const BakedPalette *, uint32_t> selected_source(Storage &storage) {
+    if constexpr (AUTHORED_PALETTE)
+      if (!cycling(*color)) {
+        const auto &palette = storage.authored_palette.prepare(
+            persistent_arena, *color, color->palette_chroma);
+        return {&palette, (storage.authored_palette.bake_generation()
+                           << PALETTE_TAG_BITS) |
+                              1U};
+      }
+    return {&cycler.palette(), cycler.bake_generation() << PALETTE_TAG_BITS};
+  }
+
   /** @brief Identifies the cycling palette source. */
   static bool cycling(const ColorFamily &controls) {
     return controls.palette_type ==
@@ -353,11 +360,15 @@ private:
     return storage.prepare(persistent_arena, controls, controls.palette_chroma);
   }
 
-  /** @brief Returns the frame's palette and hue-table cache key. */
+#endif
+
+  /** @brief Returns the frame's palette and hue-table cache key.
+   * @tparam Storage Runtime state holding the authored palette.
+   * @param storage Arena-owned palette storage.
+   * @return Palette and hue-table cache key. */
   template <typename Storage>
-  auto prepared_palette(Storage &storage)
-      -> std::pair<const BakedPalette *, uint32_t> {
-    constexpr uint32_t TAG_BITS = PALETTE_SOURCE_FADE ? 2 : 1;
+  std::pair<const BakedPalette *, uint32_t> prepared_palette(Storage &storage) {
+#if HS_ENABLE_PARAM_GUI_BRIDGE
     if constexpr (PALETTE_SOURCE_FADE) {
       auto *fade = source_fade;
       if (fade && fade->from && fade->progress > 0.0f) {
@@ -371,20 +382,13 @@ private:
           fade->mixed.bake_blend(persistent_arena, from, to, fade->progress);
           fade->initialized = true;
         }
-        return {&fade->mixed.view(), (++fade->generation << TAG_BITS) | 2U};
+        return {&fade->mixed.view(),
+                (++fade->generation << PALETTE_TAG_BITS) | 2U};
       }
     }
-    if constexpr (AUTHORED_PALETTE)
-      if (!cycling(*color)) {
-        const auto &palette = storage.authored_palette.prepare(
-            persistent_arena, *color, color->palette_chroma);
-        return {&palette,
-                (storage.authored_palette.bake_generation() << TAG_BITS) | 1U};
-      }
-    return {&cycler.palette(), cycler.bake_generation() << TAG_BITS};
-  }
-
 #endif
+    return selected_source(storage);
+  }
 
   /** @brief Current generated-cycle harmony. @return Selected hue relationship. */
   HS_FLASH_MEMBER PaletteHarmony cycling_harmony() const {
