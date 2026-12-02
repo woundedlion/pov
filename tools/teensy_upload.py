@@ -220,8 +220,8 @@ def main(argv: list[str] | None = None) -> int:
         parser.error("--port, --lock-dir and --lock-token are required")
     if args.firmware is None and not args.verify_claim:
         parser.error("upload requires firmware")
-    if not 0 <= args.absent_seconds <= 3600 or not 1 <= args.timeout <= 300:
-        parser.error("absent-seconds must be 0..3600 and timeout 1..300")
+    if args.absent_seconds < 0 or not 1 <= args.timeout <= 300:
+        parser.error("absent-seconds must be nonnegative and timeout 1..300")
     try:
         if args.verify_claim:
             verify_lock(args.lock_dir, args.lock_token, args.port)

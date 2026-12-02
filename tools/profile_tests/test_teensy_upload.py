@@ -294,6 +294,15 @@ class UploadTests(unittest.TestCase):
         self.assertEqual(self.runner.call_count, 1)
         self.assertEqual(self.runner.call_args.args[0][1:], ["--version"])
 
+    def test_upload_cli_accepts_two_hour_absence_budget(self):
+        with mock.patch.object(upload, "upload") as perform_upload:
+            self.assertEqual(upload.main([
+                str(self.firmware), "--port", "COM4", "--lock-dir", str(self.claim),
+                "--lock-token", "fixture-owned", "--absent-seconds", "7200",
+            ]), 0)
+        perform_upload.assert_called_once_with(
+            self.firmware, "COM4", self.claim, "fixture-owned", 7200, 60)
+
     def test_upload_cli_requires_claim_before_any_process(self):
         with mock.patch("sys.stderr", new_callable=io.StringIO), self.assertRaises(SystemExit) as error:
             upload.main([str(self.firmware), "--port", "COM4"])
