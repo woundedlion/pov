@@ -598,8 +598,8 @@ def cmd_backfill(args) -> int:
         return 2
     trail = Path(args.trail) if args.trail else default_trail()
     envs = tuple(args.env) if args.env else default_environments()
-    build_dir = Path(args.build_dir).resolve() if args.build_dir else worktree / ".pio" / "build"
-    build_env = dict(os.environ, PLATFORMIO_BUILD_DIR=str(build_dir)) if args.build_dir else None
+    build_dir = (Path(args.build_dir) if args.build_dir else worktree / ".pio" / "build").resolve()
+    build_env = dict(os.environ, PLATFORMIO_BUILD_DIR=str(build_dir))
 
     try:
         if tracked_changes(worktree):

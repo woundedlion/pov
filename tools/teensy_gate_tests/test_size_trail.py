@@ -419,13 +419,14 @@ class BackfillSafety(unittest.TestCase):
 class Backfill(unittest.TestCase):
     """Successful builds may reuse ELFs; failed builds require a fresh ELF."""
 
-    def _backfill(self, *, relink, status=0, rerun=False):
+    def _backfill(self, *, relink, status=0, rerun=False, use_default_dir=False):
         with tempfile.TemporaryDirectory() as d:
             root = Path(d)
             worktree = root / "wt"
             worktree.mkdir()
             (worktree / "platformio.ini").write_text("[env:holosphere]\n")
-            elf = root / "build" / "holosphere" / tst.ELF_NAME
+            build_dir = worktree / ".pio" / "build" if use_default_dir else root / "build"
+            elf = build_dir / "holosphere" / tst.ELF_NAME
             elf.parent.mkdir(parents=True)
             elf.write_bytes(make_elf(FIRMWARE))
             stale = os.stat(elf).st_mtime_ns - 10**9
@@ -443,7 +444,7 @@ class Backfill(unittest.TestCase):
 
             args = types.SimpleNamespace(
                 worktree=str(worktree), trail=str(trail), env=["holosphere"],
-                build_dir=str(root / "build"), rev_range="a..b")
+                build_dir=None if use_default_dir else str(build_dir), rev_range="a..b")
             with mock.patch.object(tst, "_git",
                                    side_effect=lambda cmd, cwd=None: "" if cmd[0] == "status" else SHA) as git, \
                  mock.patch.object(
@@ -480,6 +481,12 @@ class Backfill(unittest.TestCase):
         self.assertEqual(rc, 0)
         self.assertEqual(len(rows), 1)
         self.assertEqual(rows[0].sha, SHA)
+
+    def test_default_dir_overrides_the_inherited_platformio_build_dir(self):
+        with mock.patch.dict(os.environ, PLATFORMIO_BUILD_DIR="foreign-build"):
+            rc, rows = self._backfill(relink=True, use_default_dir=True)
+        self.assertEqual(rc, 0)
+        self.assertEqual([row.sha for row in rows], [SHA])
 
     def test_identical_relink_is_still_recorded(self):
         rc, rows = self._backfill(relink=True, status=1)
