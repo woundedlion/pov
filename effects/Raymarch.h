@@ -470,8 +470,9 @@ private:
     return .5f * (prev + weight * (current - prev));
   }
 
+  template <typename WarpT>
   HS_O3_FN static SurfaceFrame
-  surface_frame(const SDF::WarpedVolume<SDF::Torus, SDF::Warp::Twist> &torus,
+  surface_frame(const SDF::WarpedVolume<SDF::Torus, WarpT> &torus,
                 const math::Vector &loc) {
     const float radial = sqrtf(loc.x * loc.x + loc.z * loc.z);
     const float inverse_radial =
@@ -494,6 +495,7 @@ private:
    *        noise-hue palette.
    * @tparam BLEND_NOISE Whether the hue noise blends from @p noise_before to
    *         the current bake.
+   * @tparam WarpT Twist warp of the torus.
    * @param torus The torus shape.
    * @param loc Hit position in the torus frame.
    * @param world_q The torus frame's local-to-world rotation.
@@ -505,9 +507,9 @@ private:
    * @param noise_weight Weight of the current bake against @p noise_before.
    * @return The shaded colour.
    */
-  template <bool BLEND_NOISE = false>
+  template <bool BLEND_NOISE = false, typename WarpT>
   HS_HOT_INLINE Color4
-  shade_hit(const SDF::WarpedVolume<SDF::Torus, SDF::Warp::Twist> &torus,
+  shade_hit(const SDF::WarpedVolume<SDF::Torus, WarpT> &torus,
             const math::Vector &loc, const math::Quaternion &world_q,
             const math::Vector &center, const math::Vector &half_w,
             float palette_offset, const int8_t *noise_before = nullptr,
@@ -584,8 +586,10 @@ private:
       float bounds_radius = scale * UNIT_BOUNDS + aa_width;
       // Volume::draw's widest band test is min_behind < 2*aa_width, so the
       // cheap bound only has to be accurate above that.
-      SDF::WarpedVolume<SDF::Torus, SDF::Warp::Twist> torus{
-          {major_r, minor_r}, {twist_n, twist_amp, major_r}, 2.0f * aa_width};
+      const SDF::Torus base{major_r, minor_r};
+      const SDF::WarpedVolume torus{
+          base, SDF::Warp::TorusTwist{twist_n, twist_amp, base},
+          2.0f * aa_width};
 
       math::Vector center = camera.orient(points[i]);
 

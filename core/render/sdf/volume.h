@@ -8,6 +8,7 @@
 #include <cmath>
 #include <concepts>
 #include <type_traits>
+#include <variant>
 #include "core/math/3dmath.h"
 #include "core/platform/platform.h"
 
@@ -92,7 +93,7 @@ struct Twist {
   float R;         /**< Major radius (needed for the Lipschitz bound). */
   float
       twist_amp; /**< Nonnegative twist * amplitude for gradient and Lipschitz bounds. */
-  float two_over_r; /**< 2/R, the Lipschitz reciprocal clamp. */
+  float two_over_r; /**< Upper bound on the radial reciprocal factor. */
 
   /**
    * @brief Constructs a twist warp around a torus of major radius R.
@@ -147,7 +148,7 @@ struct Twist {
   /** @brief sin(twist*theta) with the Lipschitz argument that seeded it. */
   struct SinInv {
     float sin_n;         /**< sin(twist * theta). */
-    float lipschitz_arg; /**< 1/s; 2/R where the recurrence degenerates. Only
+    float lipschitz_arg; /**< 1/s; the reciprocal cap on the axis. Only
                             valid as a lipschitz()/lipschitz_inv() argument;
                             correct_normal_inv() expects 0 on the axis. */
   };
@@ -157,8 +158,7 @@ struct Twist {
    * @param p Query point.
    * @param s Precomputed context (radial distance in the XZ plane).
    * @return sin(twist * theta) and 1/s, the latter feeding lipschitz().
-   * @details On the degenerate axis lipschitz_arg carries 2/R, the value the
-   * Lipschitz clamp would select there anyway.
+   * @details The degenerate axis uses the radial reciprocal cap.
    */
   SinInv sin_ntheta_inv(const math::Vector &p, Ctx s) const {
     if (twist == 0 || s <= math::TOLERANCE)
@@ -231,10 +231,8 @@ struct Twist {
   /**
    * @brief Clamped angular-max bound on the warp Jacobian norm.
    * @param s Precomputed context (radial distance in the XZ plane).
-   * @return Angular-max bound (>= 1), with the radial factor
-   * clamped at 1/max(s, R/2).
-   * @note The radial clamp can under-report the norm near the polar axis.
-   * At twist 1, the corrected distance can over-report exterior clearance.
+   * @return Angular-max bound (>= 1), with the radial reciprocal capped.
+   * @note The radial clamp can under-report the local norm near the axis.
    */
   float lipschitz(const math::Vector & /*p*/, Ctx s) const {
     return lipschitz(1.0f / fmaxf(s, R * 0.5f));
@@ -246,8 +244,8 @@ struct Twist {
    * @return Angular-max bound (>= 1), with the radial factor clamped.
    * @details The warp Jacobian is the shear I - e_y·gᵀ with e_y ⊥ g and
    * |g| = |twist·amplitude·cos(twist·theta)|/s. The bound replaces |g| with
-   * γ = |twist·amplitude|·min(1/s, 2/R) in γ/2 + √(1 + γ²/4),
-   * dropping the cosine and clamping the radial factor at 1/max(s, R/2).
+   * γ = |twist·amplitude|·min(1/s, two_over_r) in γ/2 + √(1 + γ²/4),
+   * dropping the cosine and applying the radial reciprocal cap.
    */
   float lipschitz(float inv_s) const {
     if (twist == 0)
@@ -329,6 +327,23 @@ struct Twist {
         .normalized();
   }
 };
+
+/** @brief Twist around a torus with a calibrated single-twist trace cap. */
+struct TorusTwist : Twist {
+  /**
+   * @brief Builds the warp and its radial reciprocal cap.
+   * @param oscillations Number of oscillations around the torus.
+   * @param displacement Vertical displacement amplitude.
+   * @param torus Torus with minor radius at most half its major radius.
+   */
+  TorusTwist(int oscillations, float displacement, const Torus &torus)
+      : Twist(oscillations, displacement, torus.R) {
+    if (oscillations == 1) {
+      // At s < R/2, min(1/s, 2/I) bounds 2/(s+I), where I is the inner radius.
+      two_over_r = 2.0f / (torus.R - torus.r);
+    }
+  }
+};
 HS_O3_END
 
 } // namespace Warp
@@ -369,6 +384,8 @@ concept VolumeShape = requires(const T &s, const math::Vector &p) {
  * The base and warp satisfy VolumeShape and VolumeWarp. The TORUS_TWIST
  * specialization additionally calls the reciprocal-sharing members of the
  * concrete Torus/Twist pair it is keyed on, which neither concept describes.
+ * Reconstruct a torus warp when its radii or warp parameters change.
+ * @pre A TorusTwist warp and its base must use the same torus radii.
  */
 HS_O3_BEGIN
 template <typename Shape, typename WarpT> struct WarpedVolume {
@@ -388,8 +405,55 @@ template <typename Shape, typename WarpT> struct WarpedVolume {
   float precision = 0.0f;
 
   /** True when the base/warp pair admits the tight per-axis bound. */
-  static constexpr bool TORUS_TWIST = std::is_same_v<Shape, ::SDF::Torus> &&
-                                      std::is_same_v<WarpT, ::SDF::Warp::Twist>;
+  static constexpr bool TORUS_TWIST =
+      std::is_same_v<Shape, ::SDF::Torus> &&
+      (std::is_same_v<WarpT, ::SDF::Warp::Twist> ||
+       std::is_same_v<WarpT, ::SDF::Warp::TorusTwist>);
+  /** True when the warp lacks the torus's calibrated trace cap. */
+  static constexpr bool CORRECT_AXIS =
+      TORUS_TWIST && std::is_same_v<WarpT, ::SDF::Warp::Twist>;
+
+  /** @brief Secant bound on the inverse shear norm in the axial region. */
+  struct AxisCorrection {
+    float limit = 0.0f;     ///< Radial limit of the tighter bound.
+    float intercept = 0.0f; ///< Inverse shear norm at the axis.
+    float slope = 0.0f; ///< Inverse shear norm change per unit radial distance.
+  };
+
+  /** @brief Builds a conservative linear bound for single-twist rays.
+   * @return Correction parameters, inactive for other volume warps. */
+  AxisCorrection make_axis_correction() const {
+    if constexpr (CORRECT_AXIS) {
+      const float inner = base.R - base.r;
+      const float limit = fminf(warp.R - inner, 0.5f * warp.R);
+      if (warp.twist == 1 && inner > 0.0f && limit > 0.0f) {
+        // The normalized planar chord is bounded by chord / mean radius.
+        // The resulting inverse shear norm is concave in the radius sum.
+        const auto inv_norm = [&](float sum) {
+          return sum / (sqrtf(sum * sum + warp.amplitude * warp.amplitude) +
+                        warp.amplitude);
+        };
+        const float intercept = inv_norm(inner);
+        return {limit, intercept,
+                (inv_norm(inner + limit) - intercept) / limit};
+      }
+    }
+    return {};
+  }
+
+  /// Single-twist axis correction for the volume's radii and warp amplitude.
+#if defined(_MSC_VER)
+  [[msvc::no_unique_address]]
+#else
+  [[no_unique_address]]
+#endif
+  std::conditional_t<CORRECT_AXIS, AxisCorrection, std::monostate>
+      axis_correction = [&] {
+        if constexpr (CORRECT_AXIS)
+          return make_axis_correction();
+        else
+          return std::monostate{};
+      }();
 
   /** @brief Checks the radius ratio required by the Torus/Twist trace bound. */
   void check_trace_preconditions() const {
@@ -444,9 +508,8 @@ template <typename Shape, typename WarpT> struct WarpedVolume {
   /**
    * @brief Distance with bounding fast-path and Lipschitz correction.
    * @param p Query point in Cartesian ray-space.
-   * @return Lipschitz-corrected exterior distance; twist 1 can over-report
-   * clearance near the polar axis. Interior values are the uncorrected
-   * warped base distance, not safe interior clearance.
+   * @return Lipschitz-corrected exterior distance. Interior values are the
+   * uncorrected warped base distance, not safe interior clearance.
    */
   float distance(const math::Vector &p) const {
     const float gate =
@@ -463,8 +526,12 @@ template <typename Shape, typename WarpT> struct WarpedVolume {
       const auto h = warp.sin_ntheta_inv(p, s);
       const math::Vector warped(p.x, p.y - warp.amplitude * h.sin_n, p.z);
       float d = base.distance(warped);
-      if (d > 0.0f)
+      if (d > 0.0f) {
+        if constexpr (CORRECT_AXIS)
+          if (s < axis_correction.limit)
+            return d * (axis_correction.intercept + s * axis_correction.slope);
         d *= warp.lipschitz_inv(h.lipschitz_arg);
+      }
       return d;
     } else {
       const float bd = bounding_distance(p);

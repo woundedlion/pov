@@ -219,12 +219,17 @@ inline constexpr TwistedTorusCase TWISTED_TORUS_COMMON_CASES[] = {
     {"zero amplitude", 1.0, 0.3, 0.0, 3},
     {"zero twist", 1.0, 0.3, 0.2, 0},
     {"large amplitude", 1.0, 0.31, 2.5, 5},
+    {"single twist", 0.45, 0.14, 0.35, 1},
     {"default twist", 0.45, 0.14, 0.35, 2},
     {"max twist", 0.45, 0.14, 0.35, 8},
     THIN_TORUS_CASE};
 
 /** @brief Pins march distances against an independently sampled surface. */
 inline void test_warped_volume_distance_is_sphere_trace_safe() {
+  using CalibratedTorus = SDF::WarpedVolume<SDF::Torus, SDF::Warp::TorusTwist>;
+  static_assert(!CalibratedTorus::CORRECT_AXIS);
+  static_assert(sizeof(CalibratedTorus) ==
+                sizeof(SDF::Torus) + sizeof(SDF::Warp::Twist) + sizeof(float));
   constexpr TwistedTorusCase EXTRA_CASES[] = {
       {"wide tube", 1.0, 0.5, 0.5, 2}, {"wide max twist", 1.0, 0.5, 0.8, 8}};
   hs::Pcg32 rng(0x51afeu);
@@ -238,6 +243,9 @@ inline void test_warped_volume_distance_is_sphere_trace_safe() {
           SDF::Torus{static_cast<float>(c.R), static_cast<float>(c.r)},
           SDF::Warp::Twist{c.n, static_cast<float>(c.A),
                            static_cast<float>(c.R)}};
+      const CalibratedTorus calibrated{
+          volume.base,
+          SDF::Warp::TorusTwist{c.n, static_cast<float>(c.A), volume.base}};
       for (int kind = 0; kind < 2; ++kind)
         for (int i = 0; i < 96; ++i) {
           const double theta = rand_uniform(rng, 0.0f, 2.0f * math::PI_F);
@@ -261,10 +269,30 @@ inline void test_warped_volume_distance_is_sphere_trace_safe() {
             HS_EXPECT_GT(distance, 0.0f);
           if (kind == 0 || distance > 0.0f)
             HS_EXPECT_LE(distance, truth + 1e-4);
+          const float calibrated_distance = calibrated.distance(p);
+          if (c.n == 1)
+            HS_EXPECT_LE(calibrated_distance, truth + 1e-4);
+          else
+            HS_EXPECT_EQ(calibrated_distance, distance);
           correction_needed += volume.raw_distance(p) > truth + 1e-4;
         }
     }
   HS_EXPECT_GT(correction_needed, 0);
+
+  {
+    HS_CONTEXT("single twist near axis");
+    constexpr math::Vector POINT(0.0000541f, 0.532574f, -0.0013408f);
+    const SDF::WarpedVolume volume{SDF::Torus{0.45f, 0.14f},
+                                   SDF::Warp::Twist{1, 0.35f, 0.45f}, 0.42f};
+    const double truth =
+        twisted_torus_distance(POINT, 0.45, 0.14, 1, 0.35, 20000);
+    HS_EXPECT_GT(volume.distance(POINT), 0.0f);
+    HS_EXPECT_LE(volume.distance(POINT), truth + 1e-4);
+    const CalibratedTorus calibrated{
+        volume.base, SDF::Warp::TorusTwist{1, 0.35f, volume.base}, 0.42f};
+    HS_EXPECT_GT(calibrated.distance(POINT), 0.0f);
+    HS_EXPECT_LE(calibrated.distance(POINT), truth + 1e-4);
+  }
 
   HS_CONTEXT("thin tube close approach");
   constexpr math::Vector POINT(1.2712f, 0.1505f, -1.5432f);
