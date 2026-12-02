@@ -258,9 +258,9 @@ HS_HOT_FLASH_MEMBER void draw_radial_surface(
           const SurfaceColor result =
               area(surface, center.p, theta, center.radius, footprint,
                    lower_bound, shade, stats);
-          return Pixel(uint16_t(hs::clamp(result.r, 0.0f, 65535.0f)),
-                       uint16_t(hs::clamp(result.g, 0.0f, 65535.0f)),
-                       uint16_t(hs::clamp(result.b, 0.0f, 65535.0f)));
+          return Pixel(round_linear_channel(result.r),
+                       round_linear_channel(result.g),
+                       round_linear_channel(result.b));
         };
       });
 }
