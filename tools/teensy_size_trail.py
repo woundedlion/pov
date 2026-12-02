@@ -691,7 +691,7 @@ def build_parser() -> argparse.ArgumentParser:
     sub = p.add_subparsers(dest="command", required=True)
 
     rec = sub.add_parser("record", help="parse built ELFs into a pending record")
-    rec.add_argument("--build-dir", default=".pio/build")
+    rec.add_argument("--build-dir", default=os.environ.get("PLATFORMIO_BUILD_DIR") or ".pio/build")
     rec.add_argument("--out", help=f"default: <git-dir>/{PENDING_NAME}")
     rec.add_argument("--tree", help="build-input tree captured before the build")
     rec.add_argument("--built", action="store_true",

@@ -641,6 +641,22 @@ class RecordInputs(unittest.TestCase):
             with git_fixture(root):
                 self.assertEqual(captured["tree"], tst.working_tree(root))
 
+    def test_record_reads_the_platformio_build_directory(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            init_and_commit(root)
+            build_dir = root / "elsewhere"
+            elf = build_dir / "phantasm" / tst.ELF_NAME
+            elf.parent.mkdir(parents=True)
+            elf.write_bytes(make_elf({".text.itcm": 17}))
+            pending = root / "pending.json"
+            with git_fixture(root), mock.patch.dict(os.environ, PLATFORMIO_BUILD_DIR=str(build_dir)):
+                self.assertEqual(tst.main([
+                    "record", "--built", "--env", "phantasm", "--out", str(pending),
+                ]), 0)
+            captured = json.loads(pending.read_text(encoding="utf-8"))
+            self.assertEqual(captured["envs"]["phantasm"]["itcm"], 17)
+
     def test_prebuild_tree_discards_sizes_after_a_midbuild_edit(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
