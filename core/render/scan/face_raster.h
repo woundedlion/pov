@@ -157,6 +157,32 @@ HS_HOT_INLINE inline size_t window_runs(ColumnRun *runs, size_t count,
 }
 
 /**
+ * @brief Clips already split face runs to a display window.
+ * @tparam W Canvas width in pixels.
+ * @param runs Run buffer, compacted in place.
+ * @param count Number of runs.
+ * @param window Window from TimeWindowScope.
+ * @return Number of clipped runs.
+ * @pre Each input run lies entirely on one display arm.
+ */
+template <int W>
+HS_HOT_INLINE inline size_t
+window_arm_runs(ColumnRun *runs, size_t count,
+                const Spacetime::TimeWindow &window) {
+  size_t kept = 0;
+  for (size_t r = 0; r < count; ++r)
+    for (const int offset : {0, W / 2}) {
+      const int a = std::max(runs[r].first, window.begin + offset);
+      const int b = std::min(runs[r].second, window.end + offset);
+      if (a < b) {
+        runs[kept++] = {a, b};
+        break;
+      }
+    }
+  return kept;
+}
+
+/**
  * @brief Whether a row's column intervals can leave a run inside a render-x
  *        window.
  * @tparam W Canvas width in pixels.
@@ -274,8 +300,14 @@ HS_HOT_INLINE inline void rasterize_face_body(
     static_assert(decltype(norm)::CAPACITY == 2 * decltype(intervals)::CAPACITY,
                   "norm must hold 2 spans per input interval (seam split)");
     emit_row_runs<W>(handled, intervals, norm, xc, push);
-    if (window.active)
-      num_runs = window_runs<W, MAX_RUNS>(runs, num_runs, window);
+    if (window.active) {
+#if defined(__EMSCRIPTEN__)
+      if constexpr (COLUMN_TIME)
+        num_runs = window_arm_runs<W>(runs, num_runs, window);
+      else
+#endif
+        num_runs = window_runs<W, MAX_RUNS>(runs, num_runs, window);
+    }
   };
   [[maybe_unused]] auto build_runs = [&](int y) { build_runs_body(y); };
   const auto rebuild_runs = [&](int y) HS_HOT_INLINE {

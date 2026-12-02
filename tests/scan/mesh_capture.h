@@ -74,6 +74,21 @@ inline void test_capture_window_runs() {
           }
         }
     }
+
+  for (int shift : {0, -W / 2, W / 2})
+    for (int begin = 0; begin <= W / 2; ++begin)
+      for (int end = begin; end <= W / 2; ++end) {
+        const Spacetime::TimeWindow window{begin + shift, end + shift, true};
+        Scan::ColumnRun runs[] = {{0, 1}, {2, 8}, {8, 10}, {12, 16}};
+        Scan::ColumnRun reference[] = {{0, 1}, {2, 8}, {8, 10}, {12, 16}};
+        const size_t count = Scan::window_arm_runs<W>(runs, 4, window);
+        const size_t expected = Scan::window_runs<W, 4>(reference, 4, window);
+        HS_EXPECT_EQ(count, expected);
+        for (size_t i = 0; i < std::min(count, expected); ++i) {
+          HS_EXPECT_EQ(runs[i].first, reference[i].first);
+          HS_EXPECT_EQ(runs[i].second, reference[i].second);
+        }
+      }
 }
 
 /** @brief Whole-face window rejection retains both arms and inactive windows. */
