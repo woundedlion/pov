@@ -273,6 +273,17 @@ def validate_zone_geometry(pcb_path, min_pours=MIN_COPPER_POURS, board=None,
     diagnostics = []
     zones = [zone for zone in F(root, "zone") if is_copper_pour(zone)]
     resolved_net_name = net_name_resolver(root)
+
+    def check_feature(label, key, value):
+        try:
+            feature_mm = finite_mm(value[0])
+        except (IndexError, TypeError, ValueError):
+            diagnostics.append(f"{label}: {key} is missing or invalid")
+            return
+        minimum_mm = ZONE_FEATURE_MINIMUMS[key]
+        if feature_mm + 1e-9 < minimum_mm:
+            diagnostics.append(f"{label}: {key} {feature_mm:g} mm is below {minimum_mm:g} mm")
+
     if len(zones) < min_pours:
         diagnostics.append(
             f"board lists {len(zones)} copper pours, fewer than the "
@@ -318,29 +329,28 @@ def validate_zone_geometry(pcb_path, min_pours=MIN_COPPER_POURS, board=None,
                     f"zone {label}: fill {enable} pours no copper")
             features += [(key, fill) for key in ZONE_FILL_FEATURES]
         for key, node in features:
-            value = sexp.val(node, key, [])
-            try:
-                feature_mm = finite_mm(value[0])
-            except (IndexError, TypeError, ValueError):
-                diagnostics.append(f"zone {label}: {key} is missing or invalid")
-                continue
-            minimum_mm = ZONE_FEATURE_MINIMUMS[key]
-            if feature_mm + 1e-9 < minimum_mm:
-                diagnostics.append(
-                    f"zone {label}: {key} {feature_mm:g} mm is below "
-                    f"{minimum_mm:g} mm")
+            check_feature(f"zone {label}", key, sexp.val(node, key, []))
 
     poured_nets = {resolved_net_name(zone) for zone in zones}
     for footprint in F(root, "footprint"):
         for pad in F(footprint, "pad"):
-            if len(pad) < 3 or pad[2] != "thru_hole" or resolved_net_name(pad) not in poured_nets:
+            if len(pad) < 3 or resolved_net_name(pad) not in poured_nets:
+                continue
+            label = f"{footprint_reference(footprint)} pad {pad[1]}"
+            for key in ZONE_FILL_FEATURES:
+                value = sexp.val(pad, key)
+                if key == "thermal_bridge_width" and value is None:
+                    value = sexp.val(pad, "thermal_width")
+                if value is not None:
+                    check_feature(label, key, value)
+            if pad[2] != "thru_hole":
                 continue
             connection = sexp.val(pad, "zone_connect", [])
             if not connection:
                 connection = sexp.val(footprint, "zone_connect", [])
             if connection and str(connection[0]) == "2":
                 diagnostics.append(
-                    f"{footprint_reference(footprint)} pad {pad[1]}: zone_connect 2 "
+                    f"{label}: zone_connect 2 "
                     "solders the through-hole joint straight into the pour (R-ASM-6)")
 
     if diagnostics:

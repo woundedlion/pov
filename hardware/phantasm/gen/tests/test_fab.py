@@ -233,6 +233,25 @@ class ZoneGeometryTests(unittest.TestCase):
     def test_accepts_zone_feature_minimums(self):
         self.assertEqual(self.validate("0.13", "0.3"), 1)
 
+    def test_rejects_pad_thermal_overrides_below_the_fabrication_floor(self):
+        for pad_type, token, key in (
+                ("thru_hole", "thermal_gap", "thermal_gap"),
+                ("smd", "thermal_bridge_width", "thermal_bridge_width"),
+                ("thru_hole", "thermal_width", "thermal_bridge_width")):
+            with self.subTest(token=token), self.assertRaisesRegex(
+                    fab.ZoneGeometryError, f"J1 pad 1: {key} 0.1 mm is below"):
+                self.validate("0.13", "0.3", footprint=
+                              '(footprint "Terminal" (property "Reference" "J1") '
+                              f'(pad "1" {pad_type} circle (net "GND") ({token} 0.1)))')
+
+    def test_pad_thermal_overrides_follow_the_poured_net(self):
+        footprint = '(footprint "Terminal" (pad "1" thru_hole circle (net "{net}") ' \
+                    '(thermal_gap {gap}) (thermal_bridge_width 0.4)))'
+        for net, gap in (("GND", "0.3"), ("OTHER", "0.1")):
+            with self.subTest(net=net):
+                self.assertEqual(self.validate("0.13", "0.3", footprint=
+                                              footprint.format(net=net, gap=gap)), 1)
+
     def test_rejects_solid_through_hole_overrides(self):
         for footprint_mode, pad_mode in (("", "2"), ("2", "")):
             with self.subTest(footprint=footprint_mode, pad=pad_mode), \
