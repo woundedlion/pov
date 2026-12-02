@@ -246,7 +246,7 @@ void rasterize_four_stroke_sdf(auto &pipeline, Canvas &canvas,
   const float halo =
       2 * math::PI_F / W + math::DisplayGeometry<H>::RADIANS_PER_ROW;
   const auto *basis = column_basis(pipeline, canvas);
-  const bool moving = basis && basis->azimuth && !Spacetime::flat_surface();
+  const bool moving = basis && basis->azimuth;
   const float padding =
       halo + (moving ? basis->sweep_arc + basis->drift.length() : 0.f);
   const int birth_column =

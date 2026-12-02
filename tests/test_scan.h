@@ -122,6 +122,7 @@ inline int run_scan_tests() {
   HS_RUN(test_scan_pulls_back_through_later_and_identity_stages);
   HS_RUN(test_scan_pulls_back_through_mobius);
   HS_RUN(test_scan_pulls_back_through_moving_mobius);
+  HS_RUN(test_flat_four_stroke_uses_endpoint_pose);
   HS_RUN(test_scan_pulls_back_through_prepared_frame);
   HS_RUN(test_scan_pulls_back_mixed_solidity);
   HS_RUN(test_scan_walkers_pull_back_through_orient);

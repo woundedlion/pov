@@ -637,6 +637,45 @@ inline void expect_four_stroke_flips(const std::vector<Pixel> &actual,
   HS_EXPECT_LT(flipped, lit / 10);
 }
 
+/** @brief A flat four-stroke scan covers the star at the endpoint pose. */
+inline void test_flat_four_stroke_uses_endpoint_pose() {
+  constexpr int W = 96, H = 48;
+  const ScopedPoleLod lod(0.0f);
+  const ScopedTemporalSampling frame_time(false);
+  const auto turn = math::make_rotation(math::Y_AXIS, 1.1f);
+  math::Orientation<> orientation{math::Quaternion()};
+  orientation.push(turn);
+  Pipeline<W, H, Filter::World::Orient> oriented(orientation);
+  const auto base = [](const math::Vector &, Fragment &f) {
+    f.color = Color4(Pixel(50000, 20000, 9000), 1.0f);
+  };
+  const Scan::FourStrokeMaterial material{{.heading = 37.0f}, base};
+  const auto actual =
+      render_through<W, H>(oriented, [&](auto &pipeline, Canvas &canvas) {
+        const auto basis = math::make_basis(math::Quaternion(), PULLED_NORMAL);
+        Scan::Star::draw<W, H>(pipeline, canvas, basis, 0.3f, 5, material);
+      });
+  const auto expected =
+      render_stub_frame<W, H>([&](auto &pipeline, Canvas &canvas) {
+        const auto basis = math::make_basis(turn, PULLED_NORMAL);
+        const auto [normal, tip] = math::get_antipode(basis, 0.3f);
+        const SDF::Star star(normal, tip, 5, 0.0f, false);
+        Scan::rasterize<W, H>(pipeline, canvas, star, material);
+      });
+  int lit = 0;
+  uint64_t reference_red = 0, actual_red = 0, missing_red = 0, stray_red = 0;
+  for (size_t i = 0; i < expected.size(); ++i) {
+    lit += !is_black(expected[i]);
+    reference_red += expected[i].r;
+    actual_red += actual[i].r;
+    missing_red += is_black(actual[i]) ? expected[i].r : 0;
+    stray_red += is_black(expected[i]) ? actual[i].r : 0;
+  }
+  HS_EXPECT_GT(lit, 20);
+  HS_EXPECT_LT(missing_red * 10, reference_red);
+  HS_EXPECT_LT(stray_red * 10, actual_red);
+}
+
 /**
  * @brief A Mobius map that moves between frames is pulled back at each
  *        column's point on the geodesic between them.
