@@ -22,8 +22,8 @@ namespace Spacetime {
  * @tparam Args The scan's shader arguments.
  * @details A shader declares it by its signature: one invocable with a
  * trailing `float u` after the scan's arguments receives, in a column-time
- * scan, the sweep fraction of the shaded column, in [0, 1), and evaluates its
- * time-varying state there. The fixed-meridian scans call the plain form.
+ * scan, the sweep fraction of the shaded column in [0, 1], with 1 on a flat
+ * surface. The fixed-meridian scans call the plain form.
  */
 template <typename ShaderT, typename... Args>
 inline constexpr bool reads_time =

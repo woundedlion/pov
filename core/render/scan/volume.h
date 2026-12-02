@@ -494,7 +494,7 @@ struct Volume {
    * @param bounds_center Bounds centre at the current endpoint, unit length.
    * @param bounds_radius Bounds radius.
    * @param shape Volume shape.
-   * @param frag_fn Shader invoked per covered column.
+   * @param frag_fn Shader invoked per covered pixel.
    * @param max_steps Sphere-tracing step limit.
    * @param aa_width Coverage band width.
    * @param columns The volume's placement per sweep fraction.

@@ -248,7 +248,7 @@ struct Style {
   }
 
   /**
-   * @brief Gentle drifting haze with slow noise; classic smoke look.
+   * @brief Gentle drifting haze with slow noise.
    * @return The Smoke preset Style.
    */
   static constexpr Style Smoke() {

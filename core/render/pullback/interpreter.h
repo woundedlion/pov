@@ -198,7 +198,7 @@ inline bool instance_id_wellformed(std::string_view id) {
  * when column-time sampling is bound; all are bound once. Steady-state
  * recompiles never allocate. Compilation is transactional: any refusal leaves
  * the previous program and all live instance state untouched, tearing down
- * only the candidate. No heap anywhere.
+ * only the candidate.
  */
 class ChainProgram {
 public:

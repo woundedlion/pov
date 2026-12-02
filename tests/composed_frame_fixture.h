@@ -52,17 +52,28 @@ struct ComposedFrameWhiteBox {
     return effect.params;
   }
 
+  /** @brief Adopts the supplied parameter block.
+   * @tparam FX Composed effect type.
+   * @param effect Effect owning the live parameters.
+   * @param params Parameters to adopt. */
   template <typename FX>
   static void set_params(FX &effect, const typename FX::Params &params) {
     effect.adopt_params(params);
   }
 
+  /** @brief Advances runtime state, spatial frames, and palette chroma.
+   * @tparam FX Composed effect type.
+   * @param effect Effect to advance. */
   template <typename FX> static void advance(FX &effect) {
     effect.advance_runtime();
     effect.update_spatial_frames();
     effect.palette.update_chroma();
   }
 
+  /** @brief Prepares and captures the current frame.
+   * @tparam FX Composed effect type.
+   * @param effect Effect to sample.
+   * @return Frame snapshot. */
   template <typename FX> static typename FX::FrameState frame(FX &effect) {
     return effect.frame_for_test();
   }
@@ -98,33 +109,62 @@ struct ComposedFrameWhiteBox {
     return static_cast<const History &>(*effect.state).previous;
   }
 
+  /** @brief Reads the cached prepared frame.
+   * @tparam FX Composed effect type.
+   * @param effect Effect to inspect.
+   * @return Prepared frame, or null when absent. */
   template <typename FX>
   static const typename FX::Frame *prepared_frame(const FX &effect) {
     return effect.state->prepared ? &*effect.state->prepared : nullptr;
   }
 
+  /** @brief Steps the palette cycle.
+   * @tparam FX Composed effect type.
+   * @param effect Effect owning the palette.
+   * @param steps Number of cycle steps. */
   template <typename FX> static void advance_palette(FX &effect, int steps) {
     for (int step = 0; step < steps; ++step)
       effect.palette.cycler.step();
   }
 };
 
+/** @brief Direct access to a composed effect's parameters and preset transition.
+ * @tparam Effect Composed effect type. */
 template <typename Effect> struct ComposedWhiteBox {
-  using FX = Effect;
-  using Params = FX::Params;
+  using FX = Effect;         ///< Effect type under test.
+  using Params = FX::Params; ///< Live parameter block type.
 
+  /// Capacity of the effect's parameter registry.
   static constexpr size_t PARAM_CAPACITY = FX::PARAM_CAPACITY;
 
+  /** @brief Reads the live parameter storage.
+   * @param effect Effect to inspect.
+   * @return Live parameter block. */
   static const Params &params(const FX &effect) { return effect.params; }
+  /** @brief Queries whether the preset transition is active.
+   * @param effect Effect to inspect.
+   * @return True during the transition. */
   static bool transition_active(const FX &effect) {
     return effect.transition.active;
   }
+  /** @brief Requests the next preset.
+   * @param effect Effect whose preset is advanced.
+   * @return True if a transition was accepted. */
   static bool advance_preset(FX &effect) { return effect.advance_preset(); }
+  /** @brief Advances the preset transition at the supplied progress.
+   * @param effect Effect with the active transition.
+   * @param progress Interpolation fraction. */
   static void drive_transition(FX &effect, float progress) {
     effect.run_transition(progress);
   }
 };
 
+/** @brief Checks the first preset transition against an interpolation oracle.
+ * @tparam FX Composed effect type.
+ * @tparam Value Parameter projection type.
+ * @tparam Interpolate Interpolation oracle type.
+ * @param value Extracts the tested value from a parameter block.
+ * @param interpolate Computes the expected value from endpoints and progress. */
 template <typename FX, typename Value, typename Interpolate>
 inline void check_preset_transition(Value value, Interpolate interpolate) {
   using WB = ComposedWhiteBox<FX>;

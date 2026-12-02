@@ -2,6 +2,9 @@
  * Required Notice: Copyright 2025 Gabriel Levy. All rights reserved.
  * Licensed under the PolyForm Noncommercial License 1.0.0
  */
+/** @file
+ * @brief Compile-time checks for composed-effect metadata and modulation.
+ */
 #include "core/render/pullback/composed_effect.h"
 
 static_assert(
@@ -13,11 +16,16 @@ static_assert(
         Pullback::WarpProvider<void, "warp", Pullback::CurlFlowParams, false>,
         math::NoiseBasis::SIMPLEX, void>>::value);
 
+/// Unsupported coverage policy for the negative metadata check.
 struct UnknownCoverage {};
+/// Pipeline specification for metadata extraction checks.
 struct MetadataSpec : Pullback::Spec {
 #ifdef HS_METADATA_REDUNDANT_SCALAR
+  /// Redundant hue setting for the negative metadata check.
   static constexpr auto HUE = 0;
 #endif
+  /** @brief Pipeline whose metadata is checked.
+   * @tparam B Pipeline binding. */
   template <typename B>
   using Pipeline = Pullback::Pipeline<
       B, void,
@@ -62,6 +70,7 @@ struct MetadataSpec : Pullback::Spec {
 #endif
       >;
 };
+/// Metadata extracted from the test pipeline.
 using Metadata = Pullback::MetadataFor<MetadataSpec>;
 static_assert(sizeof(Metadata) > 0);
 #if !defined(HS_METADATA_UNKNOWN_COVERAGE) &&                                  \
@@ -78,17 +87,23 @@ static_assert(std::is_same_v<Metadata::LensPolicy, Pullback::Lens::Glitch>);
 static_assert(Metadata::BRIGHTNESS ==
               Pullback::Color::BrightnessEnvelope::BELL);
 static_assert(!Metadata::PATH_TRACKED);
+/// Effect instantiation for metadata checks.
 struct MetadataEffect
     : Pullback::ComposedEffect<8, 8, MetadataEffect, MetadataSpec,
                                Control::HookOwnership::INHERITED> {};
 static_assert(sizeof(MetadataEffect) > 0);
 
+/// Pipeline specification for the preset modulation bank.
 struct ModulationBankSpec : MetadataSpec {};
+/// Two-preset effect for modulation compatibility checks.
 struct ModulationBankEffect
     : Pullback::ComposedEffect<8, 8, ModulationBankEffect, ModulationBankSpec,
                                Control::HookOwnership::INHERITED> {
+  /// Schema version for the test parameters.
   static constexpr uint32_t PARAMETER_SCHEMA_VERSION = 1;
+  /// Number of frames before advancing a preset.
   static constexpr uint16_t PRESET_DWELL_FRAMES = 600;
+  /// Test presets with different modulation amounts.
   static constexpr auto PRESETS = [] {
     std::array<PresetEntry<Params>, 2> rows{};
     auto &config = rows[1].params.template get<"modulation">().modulation;
@@ -103,6 +118,7 @@ struct ModulationBankEffect
   }();
 };
 
+/// Instantiates initialization for the test modulation bank.
 void check_modulation_bank() {
   ModulationBankEffect effect;
   effect.init();

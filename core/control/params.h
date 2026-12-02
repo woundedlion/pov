@@ -229,7 +229,9 @@ static_assert(sizeof(void *) != 4 ||
 
 /**
  * @brief Fixed-capacity registry of an effect's runtime parameters.
- * @details Inline or arena-backed external storage; never reallocates.
+ * @details Descriptor storage has fixed capacity. With
+ * @c HS_PARAMS_USE_ARENA_STORAGE, @c external_elements and @c external_capacity
+ * describe the optional arena-backed array.
  */
 struct ParamList {
   // Only ParamHost may mutate; non-const handles select private overloads.
@@ -298,8 +300,8 @@ private:
   std::array<ParamDef, FIXED_CAPACITY>
       elements; /**< Default fixed-capacity storage. */
 #if HS_PARAMS_USE_ARENA_STORAGE
-  ParamDef *external_elements = nullptr;
-  size_t external_capacity = 0;
+  ParamDef *external_elements = nullptr; ///< Arena-backed descriptor storage.
+  size_t external_capacity = 0;          ///< Capacity of the external storage.
 #endif
   size_t count = 0; /**< Number of registered parameters. */
 

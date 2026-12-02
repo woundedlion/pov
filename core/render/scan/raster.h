@@ -1656,8 +1656,8 @@ rasterize_pulled_back(PipelineT &pipeline, Canvas &canvas, const ShapeT &shape,
  * evaluated at each column's rotated basis and the shader receives that
  * direction; bounds come from the shape's cap turned to the time of the
  * columns that see it, else its swept() proxy, else whole rows of the swept
- * band. A pipeline led by rigid world stages (Scan::pulls_back_world) is
- * scanned by rasterize_pulled_back().
+ * band. A pipeline led by world stages that move points
+ * (Scan::pulls_back_world) is scanned by rasterize_pulled_back().
  */
 template <int W, int H, bool ComputeUVs = true, typename PipelineT>
 inline void rasterize(PipelineT &pipeline, Canvas &canvas, const auto &shape,
@@ -1740,7 +1740,8 @@ inline void rasterize(PipelineT &pipeline, Canvas &canvas, const auto &shape,
  * @param debug_bb When true, renders the bounding box for debugging.
  * @details Under the canvas's column-time state the shape is scanned as
  * Scan::rasterize scans it, with the angular distance in place of the sine
- * distance, as it is through a pipeline led by rigid world stages.
+ * distance. This also applies to pipelines led by world stages that move
+ * points (Scan::pulls_back_world).
  */
 template <int W, int H, bool SineDistance = false, typename PipelineT>
 HS_NOINLINE_NOCLONE inline void

@@ -1,10 +1,12 @@
 /*
  * Required Notice: Copyright 2025 Gabriel Levy. All rights reserved.
  * Licensed under the PolyForm Noncommercial License 1.0.0
- *
- * Unit tests for core/math/easing.h and core/math/waves.h.
  */
 #pragma once
+
+/** @file
+ * @brief Unit tests for core/math/easing.h and core/math/waves.h.
+ */
 
 #include "core/math/easing.h"
 #include "core/math/waves.h"
@@ -16,7 +18,7 @@
 namespace hs_test {
 namespace easing_waves_tests {
 
-// Sample count over [0,1].
+/// Sample count over [0, 1].
 constexpr int N = 200;
 
 /**

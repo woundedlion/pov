@@ -104,7 +104,8 @@ struct ContourShading {
 
 /** @brief One frame's inputs to a contour stack renderer. */
 struct ContourFrame {
-  const BakedPalette &palette;            ///< Palette sampled by radius.
+  /// Radius palette, mirrored about 0.5 for paired contours.
+  const BakedPalette &palette;
   const math::Orientation<> &orientation; ///< Stack orientation.
   ContourShape shape;                     ///< Primitive every contour takes.
   int count;                              ///< Contours drawn.
@@ -248,6 +249,8 @@ public:
    * @param continuous_star Whether contours have independent colors.
    * @param palette Palette sampled by radius.
    * @param pair_color Current paired palette color.
+   * @pre With @p continuous_star false, the palette is symmetric about 0.5.
+   *      Each mirrored pair shares its first contour's sample.
    * @return Contour index and radii. */
   HS_HOT_INLINE ContourSlot slot(int ordinal, int count, bool continuous_star,
                                  const BakedPalette &palette,

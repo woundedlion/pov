@@ -536,7 +536,7 @@ private:
   BakedPaletteStorage fade_from; /**< Crossfade w = 0 endpoint scratch. */
   BakedPaletteStorage fade_to;   /**< Crossfade w = 1 endpoint scratch. */
   /** @brief Arena-owned key-morph scratch rebaked into the display; allocated
-   *  by init() only when some pair key-morphs. */
+   *  by init_generated() and by init() when some pair key-morphs. */
   GenerativePalette *morph = nullptr;
   NextPaletteFn provider = nullptr; /**< Generated-cycle palette source. */
   void *provider_context = nullptr; /**< Caller state handed to the provider. */

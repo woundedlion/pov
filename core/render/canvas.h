@@ -37,8 +37,8 @@ struct ColumnBasis;
 }
 
 /**
- * @brief Construction-time flags for an Effect (see the accessors of the same
- *        name). Defaults enable column strobing for a band-clippable effect.
+ * @brief Construction-time flags for an Effect.
+ * @details Defaults enable column strobing for a band-clippable effect.
  */
 struct EffectConfig {
   bool strobe = true;   /**< POV column strobe (Effect::strobe_columns). */

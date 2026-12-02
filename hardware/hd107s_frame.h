@@ -141,8 +141,8 @@ public:
 
   /**
    * @brief Packs a single Pixel directly into the buffer with corrections.
-   * @param index LED index, must be in [0, N). Unchecked on device (an
-   *              out-of-range index is UB); asserted on host builds only.
+   * @param index LED index in [0, N). Unchecked outside structural-audit
+   *              builds. An out-of-range index is undefined behavior.
    * @param p     Linear 16-bit pixel.
    * @details Applies color gains and brightness in linear 16-bit space, then
    *          packs shared 5-bit brightness and linear 8-bit PWM.

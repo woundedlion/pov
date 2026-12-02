@@ -27,10 +27,11 @@ terminal bodies; D_BUS is released for placement outside their keepouts.
 
 Rev 1.2 J2/J3A/J3B have no wire-access reservation. J2 and J3A openings sit
 about 1.5 mm from the Teensy PCB edge; J3B's face the R_D1/R_D2 series resistors
-about 1 mm away. J2.1 faces a header pin that remains
-in its insertion path at any socket height. Trial-fit its harness before
-fabrication. Placement and DRC do not qualify harness insertion. A connector whose pin
-legend meets a mounting reserve has its complete legend on the back; rev 1.2
+about 1 mm away. J2.1 faces header pin 13, and J3A.3 sits 0.8 mm off the
+axis of header pin 12. Socket height leaves both pins in the wire-insertion
+plane. Trial-fit both harnesses before fabrication. Placement and DRC do not
+qualify harness insertion. A connector whose pin legend meets a mounting
+reserve has its complete legend on the back; rev 1.2
 J2 and J3B use the back, while J3A retains its complete front legend.
 
 Rev 1.2 omits the J4 debug header and SERIAL1_TX connection; Teensy pin 1 is

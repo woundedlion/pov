@@ -79,11 +79,15 @@ and `product_group` carries its gallery grouping.
 `scripts/shader_workbench.test.mjs` gates membership:
 every document backing an effect appears in `source_documents`.
 
+For control resolution, generated documents use the chain labels `camera`,
+`lens`, `surface`, `project`, `affine`, `warp1`/`warp2`, `sample`, `transfer`,
+`cutout`, `colorize`, and `modulation` or `displacement` for the color-modulation
+stage. The workbench resolves hand-authored labels by operator.
+
 A promoted document is also applied to its compiled effect by control name, one
 writable parameter at a time, so every writable parameter id must resolve to a
-control that effect registers, subject to the exemptions below. Chain labels are the vocabulary that resolution runs on — `camera`,
-`lens`, `surface`, `project`, `affine`, `warp1`/`warp2`, `sample`, `transfer`, `cutout`,
-`colorize`, and `modulation` or `displacement` for the color-modulation stage. Generated documents use these labels; hand-authored documents may use different labels, which the workbench resolves by operator. `scripts/wasm_smoke.mjs` resolves writable promoted ids against
+control that effect registers, subject to the exemptions below.
+`scripts/wasm_smoke.mjs` resolves writable promoted ids against
 the running module's registered controls. Fixed topology fields and
 `camera.spin-speed`, which a composed effect holds as the compile-time constant
 `CAMERA_SPIN_RATE`, are exempt.

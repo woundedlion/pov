@@ -13,8 +13,6 @@ tests/color/gradient_bake.h
 tests/color/modulation.h
 tests/color/oklab_gamut.h
 tests/composed_edge_fade_check.cpp
-tests/composed_frame_fixture.h
-tests/composed_metadata_check.cpp
 tests/conway_morph/ambo_hankin.h
 tests/conway_morph/endpoints.h
 tests/conway_morph/hankin.h
@@ -142,7 +140,6 @@ tests/test_conway_morph.h
 tests/test_conway_soak.h
 tests/test_dma_controller.h
 tests/test_dma_core.h
-tests/test_easing_waves.h
 tests/test_effect_factory.h
 tests/test_effects_smoke.h
 tests/filter/context.h
