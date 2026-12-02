@@ -282,7 +282,8 @@ public:
                         records == EdgeEncoding::STORED;
     slot.previous_thin = thin;
     if (slot.solid == live.solid &&
-        (slot.records != records ? !settled : slot.narrow == narrow))
+        ((!settled && (thin || !slot.narrow)) ||
+         (slot.records == records && slot.narrow == narrow)))
       return false;
     slots[1 - current].solid = NO_SOLID;
     build(slot, live, narrow, records, 0);

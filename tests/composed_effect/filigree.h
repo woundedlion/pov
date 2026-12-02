@@ -412,6 +412,37 @@ static_assert(ComposedFrameWhiteBox::footprint_bytes<FiligreeSolidsMorph>() <=
 static_assert(ComposedFrameWhiteBox::footprint_bytes<OversizedSolidsMorph>() >
               DEVICE_PERSISTENT_BUDGET);
 
+/// The outgoing wide band stays available through the first post-morph frame.
+inline void test_tiling_morph_retains_wide_index() {
+  using namespace Pullback::Source;
+  const FreshGlobals globals;
+  auto thin = FiligreeSolidsMorph::preset(0).params.template get<"source">();
+  auto wide = thin;
+  wide.line_thickness = 6.0f;
+  const SphereTilingEdgeBand thin_band(thin.line_thickness, thin.line_softness);
+  const SphereTilingEdgeBand wide_band(wide.line_thickness, wide.line_softness);
+  using Store = SphereTilingEndpointStore<SphereTilingEdgeStore::BYTES>;
+  const auto store = std::make_unique<Store>();
+  HS_EXPECT_TRUE(SphereTilingEdgeStore::thin_band(thin));
+  HS_EXPECT_FALSE(SphereTilingEdgeStore::thin_band(wide));
+  HS_EXPECT_TRUE(store->refresh(wide));
+  HS_EXPECT_FALSE(store->refresh(wide, thin));
+  HS_EXPECT_FALSE(store->refresh(thin));
+  HS_EXPECT_FALSE(store->edges_for(wide.solid, wide_band).stored.edges.empty());
+
+  HS_EXPECT_TRUE(store->refresh(thin));
+  HS_EXPECT_TRUE(store->edges_for(wide.solid, wide_band).stored.edges.empty());
+  const auto narrow = store->edges_for(thin.solid, thin_band).stored;
+  HS_EXPECT_FALSE(narrow.edges.empty());
+  HS_EXPECT_FALSE(narrow.narrow.cells.empty());
+
+  auto thinner = thin;
+  thinner.line_thickness *= 0.5f;
+  HS_EXPECT_FALSE(store->refresh(thin, thinner));
+  HS_EXPECT_TRUE(store->refresh(wide));
+  HS_EXPECT_FALSE(store->edges_for(wide.solid, wide_band).stored.edges.empty());
+}
+
 /** @brief Tiling Lerps between two solids, both ways, blend fresh
  *         single-endpoint renders at every frame's eased mix and at
  *         interpolated column times, then draw the incoming solid alone, and
