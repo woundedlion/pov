@@ -657,12 +657,13 @@ jobs:
         run: bash tools/ci/docs_markdown.sh daydream
 
   license-headers:
-    name: License headers match LICENSE
+    name: License headers and death pins
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
         with:
@@ -671,6 +672,14 @@ jobs:
       - name: Check tracked license headers
         run: |
           python tools/license_check.py
+
+      - name: Check new always-on guards
+        if: >-
+          github.event_name == 'pull_request' ||
+          (github.event_name == 'push' && github.event.before != '0000000000000000000000000000000000000000')
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: python tests/check_death_pins.py . --new-guards "$BASE" "$GITHUB_SHA"
 
   lint:
     name: Lint (Python + JavaScript + shell + justfile + workflows)
