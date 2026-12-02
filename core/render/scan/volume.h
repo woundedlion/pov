@@ -552,8 +552,9 @@ struct Volume {
               to.to_local.r2 = math::rotate(from.to_local.r2, forward);
               to.local_vd = from.local_vd;
             }
-            draw_columns<W, H>(ref, canvas, bounds_center, bounds_radius, shape,
-                               frag_fn, max_steps, aa_width, pulled);
+            draw_columns<W, H, Shape, ShaderFn, true>(
+                ref, canvas, bounds_center, bounds_radius, shape, frag_fn,
+                max_steps, aa_width, pulled);
           });
     }
   }
@@ -628,6 +629,7 @@ struct Volume {
    * @brief Volume::draw from per-column placements.
    * @tparam W Canvas width in pixels.
    * @tparam H Canvas height in pixels.
+   * @tparam COPIED Whether the placements are for a pulled-back copy.
    * @tparam Shape Volume shape.
    * @tparam ShaderFn FragmentShaderRef, or TimedShaderRef, which also
    *         receives the hit's column sweep fraction.
@@ -641,14 +643,16 @@ struct Volume {
    * @param aa_width Anti-aliasing band half-width.
    * @param columns Per-column placement.
    */
-  template <int W, int H, typename Shape, typename ShaderFn>
+  template <int W, int H, typename Shape, typename ShaderFn,
+            bool COPIED = false>
   HS_NOINLINE_NOCLONE static void
   draw_columns(ScanRef pipeline, Canvas &canvas,
                const math::Vector &bounds_center, float bounds_radius,
                const Shape &shape, ShaderFn frag_fn, int max_steps,
                float aa_width, const VolumeColumns<W> &columns) {
-    march<W, H, true>(pipeline, canvas, bounds_center, bounds_radius, shape,
-                      frag_fn, max_steps, aa_width, &columns);
+    march<W, H, true, Shape, ShaderFn, COPIED>(pipeline, canvas, bounds_center,
+                                               bounds_radius, shape, frag_fn,
+                                               max_steps, aa_width, &columns);
   }
 
   /** @brief Shades the nearest volume sample and its occluded AA background.
@@ -767,6 +771,7 @@ struct Volume {
    * @tparam W Canvas width in pixels.
    * @tparam H Canvas height in pixels.
    * @tparam COLUMNS Whether @p columns places each column.
+   * @tparam COPIED Whether the placements are for a pulled-back copy.
    * @tparam Shape Volume shape.
    * @tparam ShaderFn Erased shader form; a TimedShaderRef runs only with
    *         COLUMNS.
@@ -780,19 +785,19 @@ struct Volume {
    * @param aa_width Anti-aliasing band half-width.
    * @param columns Per-column placement; read only with COLUMNS.
    */
-  template <int W, int H, bool COLUMNS, typename Shape, typename ShaderFn>
+  template <int W, int H, bool COLUMNS, typename Shape, typename ShaderFn,
+            bool COPIED = false>
   HS_HOT_INLINE static void
   march(std::conditional_t<COLUMNS, ScanRef, PipelineRef> pipeline,
         Canvas &canvas, const math::Vector &bounds_center, float bounds_radius,
         const Shape &shape, ShaderFn frag_fn, int max_steps, float aa_width,
         const VolumeColumns<W> *columns) {
+    static_assert(!COPIED || COLUMNS);
     check_canvas_dims<W, H>(canvas);
     check_fragment_shader(frag_fn);
     if constexpr (requires { shape.check_trace_preconditions(); })
       shape.check_trace_preconditions();
 
-    // The scanned band is a cap around bounds_center, which is the
-    // orthographic footprint only under a radial view.
     const math::Vector ray = -bounds_center;
 
     // Ray must start behind the farthest extent of the shape.
@@ -817,10 +822,12 @@ struct Volume {
     // The coverage band requires a positive width.
     HS_CHECK(aa_width > 0.0f, "Scan::Volume: aa_width must be positive");
 
+    const auto &cap_center =
+        COPIED ? columns->columns.back().center : bounds_center;
     float cap_radius = bounds_radius;
     if constexpr (COLUMNS)
-      cap_radius = columns->cap_radius(bounds_center, bounds_radius);
-    BoundingSphere<W, H> bounds(bounds_center, cap_radius);
+      cap_radius = columns->cap_radius(cap_center, bounds_radius);
+    BoundingSphere<W, H> bounds(cap_center, cap_radius);
     const bool full_sweep = COLUMNS && cap_radius == 1.0f;
     if (full_sweep) {
       bounds.y_min = 0;
