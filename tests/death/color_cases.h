@@ -240,10 +240,18 @@ inline void case_baked_palette_bake_blend_self() {
 
 /** @brief Independent baked palette endpoints and output storage. */
 struct PaletteGuardFixture {
+  /// Backing bytes for the palette tables.
   uint8_t storage[4 * BakedPalette::required_arena_bytes()];
+  /// Allocator for the independent tables.
   Arena arena{storage, sizeof(storage)};
+  /// Solid color used to bake the endpoints.
   SolidColorPalette source{Color4(Pixel(255, 0, 0), 1.0f)};
-  BakedPaletteStorage first, second, output;
+  /// Baked first endpoint.
+  BakedPaletteStorage first;
+  /// Baked second endpoint.
+  BakedPaletteStorage second;
+  /// Destination for palette operations.
+  BakedPaletteStorage output;
 
   /** @brief Bakes both endpoints into disjoint storage. */
   PaletteGuardFixture() {
