@@ -347,15 +347,17 @@ def default_candidates():
 
 
 def _print_overall_routing(results):
-    drc_ran = any(results[k]["drc"]["status"] != DRC_MISSING for k in results)
+    statuses = {result["drc"]["status"] for result in results.values()}
+    show_flags = bool(statuses - {DRC_MISSING})
+    drc_ran = bool(statuses & {DRC_OK, DRC_FAILED})
     print("=" * 76)
-    print("OVERALL ROUTING" + ("  +  DRC GATE" if drc_ran else "  (DRC skipped: no usable kicad-cli)"))
+    print("OVERALL ROUTING" + ("  +  DRC GATE" if drc_ran else "  (DRC skipped)"))
     print("=" * 76)
     hdr = (
         f"{'Cand':>6} {'tracks':>7} {'vias':>5} {'small':>5} "
         f"{'totLen(mm)':>11} {'GNDvias':>8}"
     )
-    if drc_ran:
+    if show_flags:
         hdr += f" {'DRCerr':>7} {'unconn':>6}  flag"
     print(hdr)
     for k in sorted(results):
@@ -364,7 +366,7 @@ def _print_overall_routing(results):
             f"{k:>6} {r['nseg']:>7} {r['nvia']:>5} {r['small_vias']:>5} "
             f"{r['total_len']:>11.1f} {r['gnd_vias']:>8}"
         )
-        if drc_ran:
+        if show_flags:
             dc = r["drc"]
             flag = GATE_TEXT[gate_tag(r)]
             if dc["status"] != DRC_OK:

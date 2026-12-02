@@ -438,9 +438,12 @@ class MainTests(unittest.TestCase):
 
     def test_floor_refusals_have_a_distinct_report(self):
         result, output = self.rank_sources(
-            [SYNTHETIC_BOARD],
-            [analyze_candidates.no_drc(analyze_candidates.DRC_RULES)])
+            [SYNTHETIC_BOARD, SYNTHETIC_BOARD],
+            [analyze_candidates.no_drc(analyze_candidates.DRC_RULES),
+             analyze_candidates.no_drc(analyze_candidates.DRC_MISSING)])
         self.assertEqual(result, 1)
+        self.assertIn("OVERALL ROUTING  (DRC skipped)", output)
+        self.assertIn("unconn  flag", output)
         self.assertIn("RULES (project/zone floor refusal)", output)
         self.assertIn("Candidate 1: RULES", output)
         self.assertNotIn("DRC run failed", output)
