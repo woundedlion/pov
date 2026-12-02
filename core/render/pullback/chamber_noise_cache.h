@@ -238,7 +238,14 @@ template <typename Chart> struct ChamberChartPatch : ChamberSamples {
   /** @brief Tests whether the chart resolves a direct-noise recipe.
    * @param config Authored direct-noise controls.
    * @return Whether this source admits chamber caching. */
-  static bool eligible(const Config &config) { return admits(config); }
+  static bool eligible(const Config &config) {
+    return config.enabled &&
+           config.version == ColorModulation::RECIPE_VERSION &&
+           config.source == Pattern::SourceKind::NOISE &&
+           config.evaluation == Pattern::Evaluation::DIRECT &&
+           config.noise.variant == Pattern::NoiseVariant::CONFIGURED_SINGLE &&
+           config.noise.scale <= Chart::MAX_SCALE;
+  }
 
   /** @brief Tests clock seams and antipodal projection steps.
    * @param a_phase Previous clock in [0, 1).
@@ -248,7 +255,19 @@ template <typename Chart> struct ChamberChartPatch : ChamberSamples {
    * @return Whether interpolation stays inside the cache step envelope. */
   static bool continuous(float a_phase, const math::Quaternion &a,
                          float b_phase, const math::Quaternion &b) {
-    return within_steps(a_phase, a, b_phase, b);
+    float delta = b_phase - a_phase;
+    if (delta > 0.5f)
+      delta -= 1.0f;
+    if (delta < -0.5f)
+      delta += 1.0f;
+    const auto difference = a.v - b.v;
+    const auto opposite = a.v + b.v;
+    const float distance =
+        (a.r - b.r) * (a.r - b.r) + math::dot(difference, difference);
+    const float antipodal =
+        (a.r + b.r) * (a.r + b.r) + math::dot(opposite, opposite);
+    return fabsf(delta) <= Chart::MAX_CLOCK_STEP &&
+           fminf(distance, antipodal) <= Chart::MAX_PROJECTION_STEP_SQ;
   }
 
   /** @brief Exact identity of the source and endpoint projection.
@@ -257,7 +276,10 @@ template <typename Chart> struct ChamberChartPatch : ChamberSamples {
    * @return Whether this patch still describes that endpoint. */
   bool matches(const Prepared &source,
                const math::Quaternion &orientation) const {
-    return describes<ChamberChartPatch>(source, orientation);
+    return active && eligible(source.config) && recipe == source.config.noise &&
+           seed == source.config.seed &&
+           phase == source.state.phase.phase_turns &&
+           exact_same(projection, orientation);
   }
 
   /** @brief Bakes an endpoint without changing its direct source policy.
@@ -301,56 +323,6 @@ template <typename Chart> struct ChamberChartPatch : ChamberSamples {
             Pattern::SphereNoise::sample(coordinate, noise));
       }
     }
-  }
-
-  /** @brief Recipe admission shared by every patch type.
-   * @param config Authored direct-noise controls.
-   * @return Whether the chart resolves the recipe. */
-  __attribute__((always_inline)) static bool admits(const Config &config) {
-    return config.enabled &&
-           config.version == ColorModulation::RECIPE_VERSION &&
-           config.source == Pattern::SourceKind::NOISE &&
-           config.evaluation == Pattern::Evaluation::DIRECT &&
-           config.noise.variant == Pattern::NoiseVariant::CONFIGURED_SINGLE &&
-           config.noise.scale <= Chart::MAX_SCALE;
-  }
-
-  /** @brief Step envelope shared by every patch type.
-   * @param a_phase Previous clock in [0, 1).
-   * @param a Previous projection.
-   * @param b_phase Current clock in [0, 1).
-   * @param b Current projection.
-   * @return Whether interpolation stays inside the cache step envelope. */
-  __attribute__((always_inline)) static bool
-  within_steps(float a_phase, const math::Quaternion &a, float b_phase,
-               const math::Quaternion &b) {
-    float delta = b_phase - a_phase;
-    if (delta > 0.5f)
-      delta -= 1.0f;
-    if (delta < -0.5f)
-      delta += 1.0f;
-    const auto difference = a.v - b.v;
-    const auto opposite = a.v + b.v;
-    const float distance =
-        (a.r - b.r) * (a.r - b.r) + math::dot(difference, difference);
-    const float antipodal =
-        (a.r + b.r) * (a.r + b.r) + math::dot(opposite, opposite);
-    return fabsf(delta) <= Chart::MAX_CLOCK_STEP &&
-           fminf(distance, antipodal) <= Chart::MAX_PROJECTION_STEP_SQ;
-  }
-
-  /** @brief Endpoint identity shared by every patch type.
-   * @tparam Self Patch type whose recipe admission applies.
-   * @param source Immutable direct source.
-   * @param orientation Expected projection.
-   * @return Whether this patch still describes that endpoint. */
-  template <typename Self>
-  __attribute__((always_inline)) bool
-  describes(const Prepared &source, const math::Quaternion &orientation) const {
-    return active && Self::eligible(source.config) &&
-           recipe == source.config.noise && seed == source.config.seed &&
-           phase == source.state.phase.phase_turns &&
-           exact_same(projection, orientation);
   }
 
   /** @brief Bilinear scalar at admitted chart coordinates.
