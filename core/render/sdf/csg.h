@@ -262,8 +262,7 @@ template <typename A, typename B> struct SmoothUnion {
                 "CSG SmoothUnion children must be SDF shapes (is_solid)");
   static_assert(blends_smoothly<A> && blends_smoothly<B>,
                 "CSG SmoothUnion children must report a signed distance "
-                "outside their surface; a far-sentinel clamper welds to "
-                "nothing, making this identical to Union");
+                "outside their surface");
 
   /**
    * @brief Builds a smooth union of two child shapes.

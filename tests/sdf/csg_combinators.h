@@ -598,7 +598,12 @@ inline void test_sentinel_clampers_are_not_blendable() {
   static_assert(SDF::blends_smoothly<SDF::SmoothUnion<SDF::Line, SDF::Line>>);
   static_assert(!SDF::blends_smoothly<SDF::Intersection<SDF::Line, SDF::Ring>>);
   static_assert(SDF::blends_smoothly<SDF::Intersection<SDF::Line, SDF::Line>>);
-  static_assert(!SDF::blends_smoothly<SDF::Subtract<SDF::Line, SDF::Ring>>);
+  using CarvedLine = SDF::Subtract<SDF::Line, SDF::Ring>;
+  static_assert(SDF::blends_smoothly<CarvedLine>);
+  static_assert(
+      std::is_constructible_v<SDF::SmoothUnion<CarvedLine, SDF::Line>,
+                              const CarvedLine &, const SDF::Line &, float>);
+  static_assert(!SDF::blends_smoothly<SDF::Subtract<SDF::Line, CarvedLine>>);
   static_assert(!SDF::blends_smoothly<SDF::Subtract<SDF::Ring, SDF::Line>>);
   static_assert(SDF::blends_smoothly<SDF::Subtract<SDF::Line, SDF::Line>>);
 }

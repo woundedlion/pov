@@ -368,8 +368,7 @@ template <typename A, typename B> struct sdf_max_spans<Subtract<A, B>> {
 };
 
 /** True when a shape's distance() reports a usable signed distance outside its
- * surface, which is what SmoothUnion's weld term needs. A combinator blends
- * only if every child does; an unrecognized shape is rejected. */
+ * surface, which is what SmoothUnion's weld term needs. */
 template <typename T>
 inline constexpr bool blends_smoothly = [] {
   if constexpr (requires { T::BLENDS_SMOOTHLY; })
@@ -413,10 +412,37 @@ inline constexpr bool blends_smoothly<SmoothUnion<A, B>> =
 template <typename A, typename B>
 inline constexpr bool blends_smoothly<Intersection<A, B>> =
     blends_smoothly<A> && blends_smoothly<B>;
-/// Subtract blends when both children do.
+/// Whether a shape reports usable distances on the interior side.
+template <typename T>
+inline constexpr bool reports_interior_distance =
+    blends_smoothly<T> || std::is_same_v<T, Ring> ||
+    std::is_same_v<T, DistortedRing> || std::is_same_v<T, FlatDistortedRing> ||
+    std::is_same_v<T, Face> || std::is_same_v<T, PreparedFace>;
+/// An angular repeat preserves its child's interior reports.
+template <typename Shape>
+inline constexpr bool reports_interior_distance<AngularRepeat<Shape>> =
+    reports_interior_distance<Shape>;
+/// A union's negative minimum comes from an interior child.
+template <typename A, typename B>
+inline constexpr bool reports_interior_distance<Union<A, B>> =
+    reports_interior_distance<A> && reports_interior_distance<B>;
+/// Inside an intersection both children are inside.
+template <typename A, typename B>
+inline constexpr bool reports_interior_distance<Intersection<A, B>> =
+    reports_interior_distance<A> && reports_interior_distance<B>;
+/// A smooth union uses both children on both sides of their boundaries.
+template <typename A, typename B>
+inline constexpr bool reports_interior_distance<SmoothUnion<A, B>> =
+    blends_smoothly<SmoothUnion<A, B>> && reports_interior_distance<A> &&
+    reports_interior_distance<B>;
+/// Inside a subtraction A is inside and B is outside.
+template <typename A, typename B>
+inline constexpr bool reports_interior_distance<Subtract<A, B>> =
+    reports_interior_distance<A> && blends_smoothly<B>;
+/// The exterior maximum reads A's exterior or B's interior.
 template <typename A, typename B>
 inline constexpr bool blends_smoothly<Subtract<A, B>> =
-    blends_smoothly<A> && blends_smoothly<B>;
+    blends_smoothly<A> && reports_interior_distance<B>;
 
 /** Signed distance below which a shape's distance() always reports a true
  * value. At or above it the shape may substitute FAR_SENTINEL, an unbounded
