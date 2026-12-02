@@ -1007,6 +1007,7 @@ inline void test_stationary_cubic_noise_accuracy() {
   Resources<false> owner;
   StationaryCubicNoise cache;
   for (int variant = 0; variant < 4; ++variant) {
+    HS_CONTEXT("variant", variant);
     auto clock = init(config);
     if (variant == 1)
       ++config.seed;
@@ -1034,8 +1035,8 @@ inline void test_stationary_cubic_noise_accuracy() {
           total += error;
           maximum = std::max(maximum, error);
         }
-    HS_EXPECT_TRUE(total / (6 * 38 * 38) < 0.0002);
-    HS_EXPECT_TRUE(maximum < (variant == 0 ? 0.005f : 0.008f));
+    HS_EXPECT_LT(total / (6 * 38 * 38), 0.0002);
+    HS_EXPECT_LT(maximum, variant == 0 ? 0.005f : 0.008f);
   }
 }
 

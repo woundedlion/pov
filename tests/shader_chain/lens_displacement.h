@@ -116,7 +116,8 @@ inline void test_fold_displacement_invariance() {
   check.template operator()<PB::Lens::HexagonalPrismKaleidoscope>();
   check.template operator()<PB::Lens::OctagonalPrismKaleidoscope>();
   check.template operator()<PB::Lens::Glitch>();
-  for (uint8_t symmetry = 0; symmetry < 9; ++symmetry) {
+  for (uint8_t symmetry = 0;
+       symmetry < std::size(In::Op::KALEIDOSCOPE_SYMMETRY_IDS); ++symmetry) {
     In::Op::KaleidoscopeChainParams params;
     params.symmetry = symmetry;
     const auto output = In::Op::LensKaleidoscope::run(input, ctx, params, {});
@@ -173,7 +174,8 @@ inline void test_lens_displacement_modulation() {
       EQUATOR, ctx, frame.mobius,
       In::Op::LensMobius::prepare(ctx, frame.mobius, {}));
   HS_EXPECT_NEAR(alpha(mobius), 0.75f, 1e-4f);
-  for (uint8_t symmetry = 0; symmetry < 9; ++symmetry) {
+  for (uint8_t symmetry = 0;
+       symmetry < std::size(In::Op::KALEIDOSCOPE_SYMMETRY_IDS); ++symmetry) {
     In::Op::KaleidoscopeChainParams fold;
     fold.symmetry = symmetry;
     HS_EXPECT_EQ(alpha(In::Op::LensKaleidoscope::run(input, ctx, fold, {})),

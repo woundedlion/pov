@@ -59,6 +59,26 @@ constexpr int DEFAULT_W = 288;
  */
 constexpr int DEFAULT_H = 144;
 
+/** @brief Draws and captures a queued canvas frame.
+ * @tparam W Frame width.
+ * @tparam H Frame height.
+ * @tparam FX Effect type.
+ * @tparam Draw Callable accepting the canvas.
+ * @param effect Effect that owns the frame buffers.
+ * @param draw Draw callable.
+ * @return Displayed pixels in row-major order. */
+template <int W, int H, typename FX, typename Draw>
+std::vector<Pixel> draw_captured(FX &effect, Draw &&draw) {
+  {
+    Canvas canvas(effect);
+    std::forward<Draw>(draw)(canvas);
+  }
+  effect.advance_display();
+  std::vector<Pixel> pixels;
+  capture_frame<W, H>(effect, pixels);
+  return pixels;
+}
+
 inline void lint_dead_sliders(Effect &effect, const char *name);
 
 /** @brief Checks an indexed option label after validating its table and index. */

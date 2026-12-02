@@ -309,15 +309,10 @@ struct IslamicBuildProbe {
   static std::vector<Pixel> draw_front(IslamicStars<W, H> &e, float phase,
                                        float previous_phase) {
     const int front = e.carousel.front_index();
-    {
-      Canvas canvas(e);
+    return draw_captured<W, H>(e, [&](Canvas &canvas) {
       e.draw_shape(canvas, phase, previous_phase, e.carousel.slot(front),
                    e.slot_face_palette[front]);
-    }
-    e.advance_display();
-    std::vector<Pixel> out;
-    capture_frame<W, H>(e, out);
-    return out;
+    });
   }
 
   /**

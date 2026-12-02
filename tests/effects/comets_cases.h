@@ -129,14 +129,8 @@ struct CometsWhiteBox {
    * @return Displayed frame.
    */
   static std::vector<Pixel> draw_trail(C &c, bool palette_moves) {
-    {
-      Canvas canvas(c);
-      c.draw_trail(canvas, palette_moves);
-    }
-    c.advance_display();
-    std::vector<Pixel> out;
-    capture_frame<SMALL_W, SMALL_H>(c, out);
-    return out;
+    return draw_captured<SMALL_W, SMALL_H>(
+        c, [&](Canvas &canvas) { c.draw_trail(canvas, palette_moves); });
   }
   static void hold_camera(C &c) { c.orientation.collapse(); }
   static const BakedPalette &baked_palette(const C &c) {

@@ -221,8 +221,7 @@ render_face_copies(EffectT &effect, const std::map<size_t, FaceCopy> &copies,
                    const std::vector<size_t> &faces,
                    const math::Quaternion &camera, SetupFn &&setup, bool ids) {
   Pipeline<W, H> pipeline;
-  {
-    Canvas canvas(effect);
+  return draw_captured<W, H>(effect, [&](Canvas &canvas) {
     ScratchScope guard(scratch_arena_a);
     size_t count = 0;
     for (size_t f : faces)
@@ -252,11 +251,7 @@ render_face_copies(EffectT &effect, const std::map<size_t, FaceCopy> &copies,
       Scan::Mesh::draw_specialized<W, H>(pipeline, canvas, mesh, shader,
                                          scratch_arena_b, nullptr, shade);
     }
-  }
-  effect.advance_display();
-  std::vector<Pixel> out;
-  capture_frame<W, H>(effect, out);
-  return out;
+  });
 }
 
 /**

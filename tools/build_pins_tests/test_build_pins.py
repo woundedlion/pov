@@ -69,11 +69,12 @@ class AuthorityPresence(unittest.TestCase):
 class ClangPackagePins(unittest.TestCase):
     def test_native_compilers_and_coverage_tools_install_the_exact_package(self):
         workflow = (bp.ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
+        major = bp.INLINE_PINS["clang"]
         installs = [line for line in workflow.splitlines()
-                    if "apt-get install" in line and "clang-22" in line]
+                    if "apt-get install" in line and f"clang-{major}" in line]
         self.assertTrue(installs)
         for line in installs:
-            packages = re.findall(r"\b(?:clang|llvm)-22[^ ]*", line)
+            packages = re.findall(rf"\b(?:clang|llvm)-{major}[^ ]*", line)
             self.assertTrue(packages)
             self.assertTrue(all(value.endswith('="$LLVM_APT_VERSION"')
                                 for value in packages), line)

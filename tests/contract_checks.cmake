@@ -25,6 +25,18 @@ function(_hs_engine_check name source)
   endif()
 endfunction()
 
+set(_dma_led_source "${CMAKE_CURRENT_BINARY_DIR}/dma_led_guards_check.cpp")
+file(CONFIGURE OUTPUT "${_dma_led_source}" CONTENT [=[
+#include "core/platform/led.h"
+int main() {
+  if (correction_guard_live()) return 1;
+  { NoColorCorrection guard; if (!correction_guard_live()) return 2; }
+  if (correction_guard_live()) return 3;
+  { NoTempCorrection guard; if (!correction_guard_live()) return 4; }
+  return correction_guard_live() ? 5 : 0;
+}
+]=])
+
 _hs_engine_check(dma_led_guards_check "${_dma_led_source}"
   LIBS hs_host_storage
   DEFINES USE_DMA_LEDS)

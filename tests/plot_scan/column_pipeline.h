@@ -123,29 +123,6 @@ std::vector<Pixel> column_pipeline_frame(Draw &&draw) {
   return pixels;
 }
 
-/** @brief Lit pixels of a frame.
- * @param pixels Frame.
- * @return Pixels with any nonzero channel. */
-inline int column_pipeline_lit(const std::vector<Pixel> &pixels) {
-  int lit = 0;
-  for (const Pixel &p : pixels)
-    lit += p.r != 0 || p.g != 0 || p.b != 0;
-  return lit;
-}
-
-/** @brief Largest channel difference between two frames.
- * @param a,b Frames of equal size.
- * @return Channel delta. */
-inline int column_pipeline_delta(const std::vector<Pixel> &a,
-                                 const std::vector<Pixel> &b) {
-  int worst = 0;
-  for (size_t i = 0; i < a.size(); ++i)
-    worst = std::max({worst, std::abs(int(a[i].r) - int(b[i].r)),
-                      std::abs(int(a[i].g) - int(b[i].g)),
-                      std::abs(int(a[i].b) - int(b[i].b))});
-  return worst;
-}
-
 /** @brief Mesh and ring column walks into a pipeline without an
  *  anti-aliasing first stage equal the walks with AntiAlias ahead of it. */
 inline void test_column_walks_splat_without_anti_aliasing_stage() {
@@ -167,13 +144,12 @@ inline void test_column_walks_splat_without_anti_aliasing_stage() {
     Pipeline<W, H> bare;
     Pipeline<W, H, AA> splatted;
     const auto bare_frame = frame(bare);
-    HS_EXPECT_GT(column_pipeline_lit(bare_frame), 50);
+    HS_EXPECT_GT(count_lit(bare_frame), size_t{50});
     HS_EXPECT_TRUE(bare_frame == frame(splatted));
     Pipeline<W, H, Blur> blurred;
     Pipeline<W, H, AA, Blur> splatted_blurred;
     const auto blurred_frame = frame(blurred);
-    HS_EXPECT_GT(column_pipeline_lit(blurred_frame),
-                 column_pipeline_lit(bare_frame));
+    HS_EXPECT_GT(count_lit(blurred_frame), count_lit(bare_frame));
     HS_EXPECT_TRUE(blurred_frame == frame(splatted_blurred));
   }
 }
@@ -222,7 +198,7 @@ inline void test_ring_column_walk_through_rigid_world_stages() {
     scene.draw_ring(screen, canvas, oriented.pose_table(canvas),
                     oriented.sweep_arc());
   });
-  HS_EXPECT_GT(column_pipeline_lit(through_orient), 50);
+  HS_EXPECT_GT(count_lit(through_orient), size_t{50});
   HS_EXPECT_TRUE(through_orient == under_poses);
 
   Pipeline<W, H, Orient, Replicate, AA> replicated{Orient(orientation),
@@ -241,9 +217,9 @@ inline void test_ring_column_walk_through_rigid_world_stages() {
       scene.draw_ring(screen, canvas, &poses, oriented.sweep_arc());
     }
   });
-  HS_EXPECT_GT(column_pipeline_lit(copies),
-               column_pipeline_lit(through_orient));
-  HS_EXPECT_LE(column_pipeline_delta(copies, union_of_copies), 64);
+  HS_EXPECT_GT(count_lit(copies), count_lit(through_orient));
+  HS_EXPECT_LE(compare_buffers(copies, union_of_copies).max_absolute_error,
+               64u);
 }
 
 /** @brief A mesh column walk through Orient and Replicate equals the union of
@@ -301,15 +277,16 @@ inline void test_mesh_column_walk_draws_every_copy() {
                                   rotating ? oriented.sweep_arc() : 0.0f);
           }
         });
-    int single = 0;
+    size_t single = 0;
     {
       const auto one = column_pipeline_frame<W, H>([&](Canvas &canvas) {
         scene.draw_mesh_edges(screen, canvas, nullptr, 0.0f);
       });
-      single = column_pipeline_lit(one);
+      single = count_lit(one);
     }
-    HS_EXPECT_GT(column_pipeline_lit(copies), 2 * single);
-    HS_EXPECT_LE(column_pipeline_delta(copies, union_of_copies), 64);
+    HS_EXPECT_GT(count_lit(copies), 2u * single);
+    HS_EXPECT_LE(compare_buffers(copies, union_of_copies).max_absolute_error,
+                 64u);
   }
 }
 

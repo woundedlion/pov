@@ -270,7 +270,8 @@ inline void case_pullback_operator_invalid_polar_mode() {
 /** @brief Death case: the polar chart rejects an out-of-range harmonic. */
 inline void case_pullback_operator_invalid_polar_harmonic() {
   prepare_operator_with<Pullback::Interp::Op::WarpPolarChart,
-                        &Pullback::Interp::Op::PolarChartParams::harmonic>();
+                        &Pullback::Interp::Op::PolarChartParams::harmonic>(
+      Pullback::Warp::MAX_POLAR_HARMONIC);
 }
 
 /** @brief Death case: the curl-flow operator rejects an unknown integrator. */
@@ -306,7 +307,8 @@ inline void case_pullback_operator_invalid_ripple_burst() {
 inline void case_pullback_operator_invalid_field_integrator() {
   using Field = Pullback::Interp::Op::DisplacePotential;
   Field::Params params;
-  params.integrator = opaque<uint8_t>(0xff);
+  params.integrator =
+      opaque<uint8_t>(std::size(Pullback::Surface::AUTHORED_INTEGRATOR_IDS));
   (void)Field::prepare({}, params, {});
 }
 
@@ -314,7 +316,8 @@ inline void case_pullback_operator_invalid_field_integrator() {
 inline void case_pullback_operator_invalid_field_symmetry() {
   using Field = Pullback::Interp::Op::DisplaceSymmetric;
   Field::Params params;
-  params.symmetry = opaque<uint8_t>(0xff);
+  params.symmetry =
+      opaque<uint8_t>(std::size(Pullback::Surface::AUTHORED_SYMMETRY_IDS));
   (void)Field::prepare({}, params, {});
 }
 
@@ -322,7 +325,8 @@ inline void case_pullback_operator_invalid_field_symmetry() {
 inline void case_pullback_operator_invalid_field_kind() {
   using Field = Pullback::Interp::Op::DisplaceSymmetric;
   Field::Params params;
-  params.kind = opaque<uint8_t>(0xff);
+  params.kind =
+      opaque<uint8_t>(std::size(Pullback::Surface::AUTHORED_FIELD_KIND_IDS));
   (void)Field::prepare({}, params, {});
 }
 
@@ -330,7 +334,8 @@ inline void case_pullback_operator_invalid_field_kind() {
 inline void case_pullback_operator_invalid_bonne_hemisphere() {
   prepare_operator_with<
       Pullback::Interp::Op::ProjectBonneV3,
-      &Pullback::Interp::Op::ProjectBonneV3::Params::hemisphere>();
+      &Pullback::Interp::Op::ProjectBonneV3::Params::hemisphere>(
+      std::size(Pullback::Interp::Op::BONNE_HEMISPHERE_IDS));
 }
 
 /** @brief Death case: the gnomonic projection rejects an unknown hemisphere. */
@@ -344,7 +349,8 @@ inline void case_pullback_operator_invalid_gnomonic_hemisphere() {
 inline void case_pullback_operator_invalid_airocean_layout() {
   prepare_operator_with<
       Pullback::Interp::Op::ProjectAiroceanV3,
-      &Pullback::Interp::Op::ProjectAiroceanV3::Params::layout>();
+      &Pullback::Interp::Op::ProjectAiroceanV3::Params::layout>(
+      std::size(Pullback::Interp::Op::AIROCEAN_LAYOUT_IDS));
 }
 
 /** @brief Death case: pullback operator invalid peirce layout. */

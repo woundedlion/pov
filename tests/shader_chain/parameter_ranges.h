@@ -33,19 +33,18 @@ inline std::array<float, 2> parameter_range(ShaderChainWhiteBox::FX &effect,
 inline void test_shader_chain_parameter_ranges() {
   AffineWarpChain fixture;
   constexpr float MIN_SCALE = AffineWarpChain::MIN_SCALE;
-  const auto &ids = fixture.ids;
-  const std::string refused_scale_x =
-      ids[AffineWarpChain::ADMITTED] + ".scale-x";
+  const auto &scale_x = fixture.scale_x;
+  const auto &scale_y = fixture.scale_y;
+  const auto &refused_scale_x = scale_x[AffineWarpChain::ADMITTED];
   const auto &chain = fixture.chain;
   reset_globals();
   ShaderChainWhiteBox::FX effect;
   effect.init();
   HS_EXPECT_EQ(effect.set_chain(chain).code, In::ChainStatus::OK);
   for (int index = 0; index < AffineWarpChain::ADMITTED; ++index) {
-    const std::string x = ids[index] + ".scale-x";
-    const std::string y = ids[index] + ".scale-y";
-    const ShaderChainParameterWrite writes[] = {{x.c_str(), MIN_SCALE},
-                                                {y.c_str(), MIN_SCALE}};
+    const ShaderChainParameterWrite writes[] = {
+        {scale_x[index].c_str(), MIN_SCALE},
+        {scale_y[index].c_str(), MIN_SCALE}};
     HS_EXPECT_EQ(effect.update_parameters(writes), ParamSetResult::APPLIED);
   }
   HS_EXPECT_EQ(effect.updateParameter(refused_scale_x.c_str(), MIN_SCALE),
@@ -97,8 +96,8 @@ inline void test_shader_chain_parameter_ranges() {
                ParamSetResult::INADMISSIBLE);
   HS_EXPECT_EQ(effect.updateParameter(refused_scale_x.c_str(), 1.0f),
                ParamSetResult::APPLIED);
-  const ShaderChainParameterWrite RELEASE[] = {{"warp0.scale-x", 1.0f},
-                                               {"warp0.scale-y", 1.0f}};
+  const ShaderChainParameterWrite RELEASE[] = {{scale_x[0].c_str(), 1.0f},
+                                               {scale_y[0].c_str(), 1.0f}};
   HS_EXPECT_EQ(effect.update_parameters(RELEASE), ParamSetResult::APPLIED);
   const auto expanded = parameter_range(effect, refused_scale_x.c_str());
   HS_EXPECT_LT(expanded[0], limited[0]);

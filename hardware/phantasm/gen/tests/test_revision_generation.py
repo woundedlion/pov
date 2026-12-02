@@ -406,9 +406,11 @@ class RevisionGenerationTests(unittest.TestCase):
             for pad in F(teensy, "pad"):
                 x, y = map(float, sexp.val(pad, "at")[:2])
                 rows.setdefault(y, []).append((x, float(sexp.val(pad, "size")[0])))
-            for zone in F(root, "zone"):
-                if sexp.val(zone, "layer") not in (["In1.Cu"], ["In2.Cu"]):
-                    continue
+            planes = [zone for zone in F(root, "zone")
+                      if sexp.val(zone, "layer") in (["In1.Cu"], ["In2.Cu"])]
+            self.assertEqual(sorted(sexp.val(zone, "layer")[0] for zone in planes),
+                             sorted(pcb.GROUND_PLANE_LAYERS), project.name)
+            for zone in planes:
                 clearance = float(sexp.val(F(zone, "connect_pads")[0], "clearance")[0])
                 thickness = float(sexp.val(zone, "min_thickness")[0])
                 for pads in rows.values():

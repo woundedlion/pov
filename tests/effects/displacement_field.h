@@ -1313,10 +1313,9 @@ inline void test_displacement_field_single_pass_reference() {
         for (int mode = 0; mode < 2; ++mode) {
           const int error = difference(mode, 2);
           worst[mode][ALL] = std::max(worst[mode][ALL], error);
-          if ((y >= 1 && y <= 12) || (y >= 125 && y <= 142))
-            worst[mode][POLAR_ROWS] = std::max(worst[mode][POLAR_ROWS], error);
-          if (y >= 13 && y <= 124)
-            worst[mode][BULK_ROWS] = std::max(worst[mode][BULK_ROWS], error);
+          const int band =
+              std::min(y, H - 1 - y) <= 12 ? POLAR_ROWS : BULK_ROWS;
+          worst[mode][band] = std::max(worst[mode][band], error);
           if (x == 0 || x == W / 2 - 1 || x == W / 2 || x == W - 1)
             worst[mode][ARM_COLUMNS] =
                 std::max(worst[mode][ARM_COLUMNS], error);

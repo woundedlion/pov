@@ -1022,14 +1022,12 @@ inline void test_gridspace_canonical_columns() {
         const Color4 expected = Pipeline::shade(view, frame);
         const Pixel a = effect.get_pixel(x, y);
         const Pixel b = expected.color * expected.alpha;
-        for (int error : {std::abs(int(a.r) - b.r), std::abs(int(a.g) - b.g),
-                          std::abs(int(a.b) - b.b)}) {
-          if (error > maximum_error) {
-            maximum_error = error;
-            worst_step = step;
-            worst_x = x;
-            worst_y = y;
-          }
+        const int error = max_channel_gap(a, b);
+        if (error > maximum_error) {
+          maximum_error = error;
+          worst_step = step;
+          worst_x = x;
+          worst_y = y;
         }
       }
     }

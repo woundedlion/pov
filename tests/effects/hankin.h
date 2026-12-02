@@ -94,14 +94,9 @@ struct HankinSolidsWhiteBox {
                              bank[effect.palette_idx[s]], strap_weight);
       strap[s] = &blended[s];
     }
-    {
-      Canvas canvas(effect);
+    return draw_captured<SMALL_W, SMALL_H>(effect, [&](Canvas &canvas) {
       effect.draw_mesh(canvas, effect.hankin_mesh, star, strap, handoff);
-    }
-    effect.advance_display();
-    std::vector<Pixel> out;
-    capture_frame<SMALL_W, SMALL_H>(effect, out);
-    return out;
+    });
   }
 
   /** @brief Returns the current Hankin mesh's model-space vertices. */
@@ -244,14 +239,9 @@ struct HankinSolidsWhiteBox {
 
   static std::vector<Pixel> draw_conway(EffectT &effect,
                                         const Animation::OpLeg::Shading &sh) {
-    {
-      Canvas canvas(effect);
+    return draw_captured<SMALL_W, SMALL_H>(effect, [&](Canvas &canvas) {
       effect.draw_conway_mesh(canvas, effect.hankin_mesh, sh);
-    }
-    effect.advance_display();
-    std::vector<Pixel> out;
-    capture_frame<SMALL_W, SMALL_H>(effect, out);
-    return out;
+    });
   }
 };
 

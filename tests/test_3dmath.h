@@ -1530,10 +1530,6 @@ inline void test_complex_principal_root_extremes() {
   for (const math::Complex &z :
        {math::Complex(LARGE, LARGE), math::Complex(-LARGE, -LARGE),
         math::Complex(SMALL, 0.0f)}) {
-#if defined(HS_TEST_FAST_MATH)
-    if (z.re == SMALL)
-      continue;
-#endif
     const auto expected = std::sqrt(std::complex<double>(z.re, z.im));
     const auto result = math::csqrt(z);
     HS_EXPECT_NEAR(result.re, expected.real(),

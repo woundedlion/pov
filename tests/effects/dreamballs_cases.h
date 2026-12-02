@@ -375,6 +375,10 @@ inline void test_dreamballs_preset_cycle_bookkeeping() {
   HS_EXPECT_EQ(WB::active_bake(db), expect_bake); // bake slot still flipped
 }
 
+/** @brief Count of simple solids available to DreamBalls. */
+inline constexpr int DREAMBALLS_EXPECTED_SOLIDS = static_cast<int>(
+    Solids::PLATONIC_COUNT + Solids::ARCHIMEDEAN_COUNT + Solids::CATALAN_COUNT);
+
 /** @brief Verifies the Base Mesh dropdown covers every simple solid family. */
 inline void test_dreamballs_base_mesh_selector() {
   using WB = DreamBallsWhiteBox;
@@ -385,12 +389,9 @@ inline void test_dreamballs_base_mesh_selector() {
 
   HS_REQUIRED_PARAM(base_mesh, db, "Base Mesh");
 
-  constexpr int EXPECTED_SOLIDS =
-      static_cast<int>(Solids::PLATONIC_COUNT + Solids::ARCHIMEDEAN_COUNT +
-                       Solids::CATALAN_COUNT);
-  HS_EXPECT_EQ(base_mesh->option_count, EXPECTED_SOLIDS);
+  HS_EXPECT_EQ(base_mesh->option_count, DREAMBALLS_EXPECTED_SOLIDS);
   HS_EXPECT_TRUE(base_mesh->animated);
-  for (int i = 0; i < EXPECTED_SOLIDS; ++i)
+  for (int i = 0; i < DREAMBALLS_EXPECTED_SOLIDS; ++i)
     HS_EXPECT_TRUE(WB::solid_loaded(db, static_cast<size_t>(i)));
   expect_option_label(base_mesh->options, base_mesh->option_count, 0,
                       "Tetrahedron");
@@ -399,13 +400,15 @@ inline void test_dreamballs_base_mesh_selector() {
   expect_option_label(base_mesh->options, base_mesh->option_count, 18,
                       "Triakis Tetrahedron");
   expect_option_label(base_mesh->options, base_mesh->option_count,
-                      EXPECTED_SOLIDS - 1, "Pentagonal Hexecontahedron");
+                      DREAMBALLS_EXPECTED_SOLIDS - 1,
+                      "Pentagonal Hexecontahedron");
   expect_option_label(base_mesh->export_options, base_mesh->option_count,
-                      EXPECTED_SOLIDS - 1,
+                      DREAMBALLS_EXPECTED_SOLIDS - 1,
                       "BaseMesh::PENTAGONAL_HEXECONTAHEDRON");
 
   HS_EXPECT_EQ(
-      db.updateParameter("Base Mesh", static_cast<float>(EXPECTED_SOLIDS - 1)),
+      db.updateParameter("Base Mesh",
+                         static_cast<float>(DREAMBALLS_EXPECTED_SOLIDS - 1)),
       ParamSetResult::APPLIED);
   HS_EXPECT_EQ(WB::live_mesh(db), WB::DB::BaseMesh::PENTAGONAL_HEXECONTAHEDRON);
   HS_EXPECT_TRUE(db.animations_paused());
@@ -473,6 +476,41 @@ inline void test_dreamballs_max_edge_solid_render() {
   check_dreamballs_max_edge_solid_render<DEFAULT_W, DEFAULT_H>();
 }
 
+/** @brief Checks the directed degree and start owner at every woven vertex.
+ * @param edges Woven edges.
+ * @param owners Start edge indices, indexed by vertex.
+ * @param vertex_count Expected number of woven vertices. */
+inline void expect_woven_cycle_cover(const ArenaVector<Plot::Mesh::Edge> &edges,
+                                     const std::vector<uint16_t> &owners,
+                                     size_t vertex_count) {
+  HS_EXPECT_EQ(owners.size(), vertex_count);
+  if (owners.size() != vertex_count)
+    return;
+
+  std::vector<int> incoming(vertex_count, 0);
+  std::vector<int> outgoing(vertex_count, 0);
+  std::vector<int> owned_starts(vertex_count, 0);
+  for (size_t edge_index = 0; edge_index < edges.size(); ++edge_index) {
+    const auto &edge = edges[edge_index];
+    HS_EXPECT_LT(edge.u, vertex_count);
+    HS_EXPECT_LT(edge.v, vertex_count);
+    if (edge.u >= vertex_count || edge.v >= vertex_count)
+      continue;
+    ++outgoing[edge.u];
+    ++incoming[edge.v];
+    if (DreamBallsWhiteBox::owns_woven_start(edges, owners, edge_index))
+      ++owned_starts[edge.u];
+  }
+  for (size_t vertex = 0; vertex < vertex_count; ++vertex) {
+    HS_EXPECT_EQ(incoming[vertex], 2);
+    HS_EXPECT_EQ(outgoing[vertex], 2);
+    HS_EXPECT_EQ(owned_starts[vertex], 1);
+    HS_EXPECT_LT(owners[vertex], edges.size());
+    if (owners[vertex] < edges.size())
+      HS_EXPECT_EQ(edges[owners[vertex]].u, vertex);
+  }
+}
+
 /** @brief Verifies automatic, forced-medial, and defect weave topology. */
 inline void test_dreamballs_weave_topology() {
   using WB = DreamBallsWhiteBox;
@@ -481,11 +519,8 @@ inline void test_dreamballs_weave_topology() {
   WB::DB db;
   db.init();
 
-  constexpr int EXPECTED_SOLIDS =
-      static_cast<int>(Solids::PLATONIC_COUNT + Solids::ARCHIMEDEAN_COUNT +
-                       Solids::CATALAN_COUNT);
   int four_regular_count = 0;
-  for (int i = 0; i < EXPECTED_SOLIDS; ++i) {
+  for (int i = 0; i < DREAMBALLS_EXPECTED_SOLIDS; ++i) {
     const auto &original = WB::original_edges(db, i);
     const auto &automatic = WB::automatic_edges(db, i);
     const auto &medial = WB::forced_medial_drawn_edges(db, i);
@@ -507,69 +542,25 @@ inline void test_dreamballs_weave_topology() {
                  four_regular ? original.size() : 2 * original.size());
     HS_EXPECT_EQ(medial.size(), 2 * original.size());
 
-    std::vector<int> incoming(automatic_vertex_count, 0);
-    std::vector<int> outgoing(automatic_vertex_count, 0);
-    std::vector<int> owned_starts(automatic_vertex_count, 0);
-    for (size_t edge_index = 0; edge_index < automatic.size(); ++edge_index) {
-      const auto &edge = automatic[edge_index];
-      HS_EXPECT_LT(edge.u, automatic_vertex_count);
-      HS_EXPECT_LT(edge.v, automatic_vertex_count);
-      if (edge.u < automatic_vertex_count && edge.v < automatic_vertex_count) {
-        outgoing[edge.u]++;
-        incoming[edge.v]++;
-        owned_starts[edge.u] +=
-            WB::owns_woven_start(automatic, automatic_start_owners, edge_index)
-                ? 1
-                : 0;
+    expect_woven_cycle_cover(automatic, automatic_start_owners,
+                             automatic_vertex_count);
+    expect_woven_cycle_cover(medial, WB::woven_start_owners(db, i, true),
+                             original.size());
 
-        const math::Vector from =
-            WB::woven_vertex(db, i, !four_regular, edge.u);
-        const math::Vector to = WB::woven_vertex(db, i, !four_regular, edge.v);
-        const math::Vector frame_u = math::tangent_axis(from);
-        const math::Vector offset =
-            frame_u * 0.6f + math::cross(from, frame_u) * 0.8f;
-        const math::Vector transported =
-            math::parallel_transport(from, to, offset);
-        HS_EXPECT_NEAR(math::dot(transported, to), 0.0f, 2e-5f);
-        HS_EXPECT_NEAR(math::dot(transported, transported), 1.0f, 2e-5f);
-        HS_EXPECT_VEC(math::parallel_transport(to, from, transported), offset,
-                      2e-5f);
-      }
-    }
-    for (size_t vertex = 0; vertex < automatic_vertex_count; ++vertex) {
-      HS_EXPECT_EQ(incoming[vertex], 2);
-      HS_EXPECT_EQ(outgoing[vertex], 2);
-      HS_EXPECT_EQ(owned_starts[vertex], 1);
-      HS_EXPECT_LT(automatic_start_owners[vertex], automatic.size());
-      if (automatic_start_owners[vertex] < automatic.size())
-        HS_EXPECT_EQ(automatic[automatic_start_owners[vertex]].u, vertex);
-    }
-
-    const auto medial_start_owners = WB::woven_start_owners(db, i, true);
-    std::fill(incoming.begin(), incoming.end(), 0);
-    std::fill(outgoing.begin(), outgoing.end(), 0);
-    incoming.resize(original.size(), 0);
-    outgoing.resize(original.size(), 0);
-    owned_starts.assign(original.size(), 0);
-    for (size_t edge_index = 0; edge_index < medial.size(); ++edge_index) {
-      const auto &edge = medial[edge_index];
-      HS_EXPECT_LT(edge.u, original.size());
-      HS_EXPECT_LT(edge.v, original.size());
-      if (edge.u < original.size() && edge.v < original.size()) {
-        outgoing[edge.u]++;
-        incoming[edge.v]++;
-        owned_starts[edge.u] +=
-            WB::owns_woven_start(medial, medial_start_owners, edge_index) ? 1
-                                                                          : 0;
-      }
-    }
-    for (size_t vertex = 0; vertex < original.size(); ++vertex) {
-      HS_EXPECT_EQ(incoming[vertex], 2);
-      HS_EXPECT_EQ(outgoing[vertex], 2);
-      HS_EXPECT_EQ(owned_starts[vertex], 1);
-      HS_EXPECT_LT(medial_start_owners[vertex], medial.size());
-      if (medial_start_owners[vertex] < medial.size())
-        HS_EXPECT_EQ(medial[medial_start_owners[vertex]].u, vertex);
+    for (const auto &edge : automatic) {
+      if (edge.u >= automatic_vertex_count || edge.v >= automatic_vertex_count)
+        continue;
+      const math::Vector from = WB::woven_vertex(db, i, !four_regular, edge.u);
+      const math::Vector to = WB::woven_vertex(db, i, !four_regular, edge.v);
+      const math::Vector frame_u = math::tangent_axis(from);
+      const math::Vector offset =
+          frame_u * 0.6f + math::cross(from, frame_u) * 0.8f;
+      const math::Vector transported =
+          math::parallel_transport(from, to, offset);
+      HS_EXPECT_NEAR(math::dot(transported, to), 0.0f, 2e-5f);
+      HS_EXPECT_NEAR(math::dot(transported, transported), 1.0f, 2e-5f);
+      HS_EXPECT_VEC(math::parallel_transport(to, from, transported), offset,
+                    2e-5f);
     }
   }
   HS_EXPECT_EQ(four_regular_count, 5);

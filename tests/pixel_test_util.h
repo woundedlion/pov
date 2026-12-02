@@ -379,10 +379,8 @@ inline pov::SegmentClip device_segment_clip(int segment) {
  * @param frame Frame index.
  * @return The clip window. */
 template <int W, int H> inline ClipWindow segment_window(int frame) {
-  constexpr int SEGMENTS = 4, SEGMENT = 1, LEDS = 2 * H;
   const pov::SegmentClip clip =
-      pov::segment_clip(pov::segment_map(SEGMENT, LEDS, SEGMENTS),
-                        (frame & 1) == 0, LEDS, SEGMENTS, W);
+      device_segment_clip<W, H>((frame & 1) == 0 ? 1 : 5);
   return {clip.y0, clip.y1, clip.x0, clip.x1};
 }
 

@@ -97,7 +97,7 @@ std::vector<bool> forward_lit_columns(const std::vector<Pixel> &pixels) {
   for (int y = 0; y < H; ++y)
     for (int x = 0; x < W; ++x) {
       const Pixel &p = pixels[size_t(y) * W + x];
-      lit[x] = lit[x] || p.r != 0 || p.g != 0 || p.b != 0;
+      lit[x] = lit[x] || !is_black(p);
     }
   return lit;
 }
@@ -143,7 +143,7 @@ void forward_second_frame(Seed &&seed, Advance &&advance, Check &&check) {
 inline void test_column_walks_map_non_rigid_stages_forward() {
   constexpr int W = 288, H = 144;
   using AA = Filter::Screen::AntiAlias<W, H>;
-  constexpr int TOLERANCE = 2;
+  constexpr uint32_t TOLERANCE = 2u;
   const ScopedTemporalSampling sampling(true);
   ScratchScope storage(plot_arena());
   const ColumnPipelineScene<W, H> scene;
@@ -158,9 +158,9 @@ inline void test_column_walks_map_non_rigid_stages_forward() {
     });
     const auto frozen = forward_reference<W, H>(
         pipeline, canvas, ForwardSceneEdges<W, H>{scene, ring});
-    HS_EXPECT_GT(column_pipeline_lit(walked), 50);
-    HS_EXPECT_LE(column_pipeline_delta(walked, frozen), TOLERANCE);
-    HS_EXPECT_GT(column_pipeline_delta(walked, unmapped), 1000);
+    HS_EXPECT_GT(count_lit(walked), size_t{50});
+    HS_EXPECT_LE(compare_buffers(walked, frozen).max_absolute_error, TOLERANCE);
+    HS_EXPECT_GT(compare_buffers(walked, unmapped).max_absolute_error, 1000u);
     const auto lit = forward_lit_columns<W, H>(walked);
     for (const int seam : {0, W / 2 - 1, W / 2, W - 1})
       HS_EXPECT_FALSE(lit[seam]);
@@ -317,7 +317,7 @@ inline void test_column_walks_record_into_world_trails() {
               canvas, [&] { scene.draw_ring(trailed, canvas); });
           const auto without = forward_frame<W, H>(
               canvas, [&] { scene.draw_ring(plain, canvas); });
-          HS_EXPECT_GT(column_pipeline_lit(walked), 50);
+          HS_EXPECT_GT(count_lit(walked), size_t{50});
           HS_EXPECT_TRUE(walked == without);
 
           const ForwardSceneEdges<W, H> edges{scene, true};
@@ -369,9 +369,9 @@ inline void test_column_walks_record_into_world_trails() {
               forward_frame<W, H>(canvas, [&] { draw(trailed); });
           const auto without =
               forward_frame<W, H>(canvas, [&] { draw(plain); });
-          HS_EXPECT_GT(column_pipeline_lit(walked), 50);
+          HS_EXPECT_GT(count_lit(walked), size_t{50});
           // Composed and stage-kept tables differ by rounding only.
-          HS_EXPECT_LE(column_pipeline_delta(walked, without), 2);
+          HS_EXPECT_LE(compare_buffers(walked, without).max_absolute_error, 2u);
           const auto points = flushed(trailed, canvas);
           HS_EXPECT_GT(points.size(), size_t(50));
           float worst = 0.0f;

@@ -97,6 +97,28 @@ inline SurfaceMotionCase surface_replay_pose(bool reset, int frame_number) {
   return pose;
 }
 
+/** @brief Fixed pose and twist endpoints for the surface oracles.
+ * @return Sweep endpoints and waveform state. */
+inline SurfaceMotionCase surface_fixture_motion() {
+  SurfaceMotionCase fixture;
+  fixture.start = math::make_rotation(math::X_AXIS, .27f);
+  fixture.end =
+      math::make_rotation(math::Vector(.2f, 1, .1f).normalized(), .03f) *
+      fixture.start;
+  return fixture;
+}
+
+/** @brief Sets the pose and twist sampled by the surface kernel.
+ * @param effect Effect whose history is set.
+ * @param pose Sweep endpoints and waveform state. */
+inline void apply_surface_motion(OracleEffect &effect,
+                                 const SurfaceMotionCase &pose) {
+  auto &orientation = ShapeShifterWhiteBox::orientation(effect);
+  orientation.set(pose.start);
+  orientation.push(pose.end);
+  ShapeShifterWhiteBox::set_twist(effect, pose.phase, pose.step);
+}
+
 inline std::vector<float> surface_kernel_motion(const SurfaceMotionCase &pose,
                                                 bool timed, float fraction,
                                                 float displacement,
@@ -110,11 +132,9 @@ inline std::vector<float> surface_kernel_motion(const SurfaceMotionCase &pose,
     state.phase = pose.phase;
     state.amplitude = pose.amplitude;
     ShapeShifterWhiteBox::configure(effect, state);
-    auto &orientation = ShapeShifterWhiteBox::orientation(effect);
-    orientation.set(pose.start);
-    orientation.push(pose.end);
-    ShapeShifterWhiteBox::set_twist(effect, pose.phase, pose.step);
+    apply_surface_motion(effect, pose);
     if (!timed) {
+      auto &orientation = ShapeShifterWhiteBox::orientation(effect);
       const auto frozen = orientation.sample(fraction);
       orientation.set(frozen);
       ShapeShifterWhiteBox::set_twist(
@@ -174,11 +194,7 @@ inline void test_surface_clips() {
  * budgets.
  */
 inline void test_surface_seams() {
-  SurfaceMotionCase fixture;
-  fixture.start = math::make_rotation(math::X_AXIS, .27f);
-  fixture.end =
-      math::make_rotation(math::Vector(.2f, 1, .1f).normalized(), .03f) *
-      fixture.start;
+  const auto fixture = surface_fixture_motion();
   auto zero = fixture;
   zero.step = 0;
   zero.amplitude = 0;
@@ -249,17 +265,12 @@ inline void surface_mask_cases() {
   {
     OracleEffect effect;
     effect.init();
+    const auto pose = surface_fixture_motion();
     auto state = surface_state();
-    state.phase = .37f;
+    state.phase = pose.phase;
     state.clip = {0, ORACLE_H, 0, ORACLE_W};
     ShapeShifterWhiteBox::configure(effect, state);
-    auto &orientation = ShapeShifterWhiteBox::orientation(effect);
-    const auto start = math::make_rotation(math::X_AXIS, .27f);
-    orientation.set(start);
-    orientation.push(
-        math::make_rotation(math::Vector(.2f, 1, .1f).normalized(), .03f) *
-        start);
-    ShapeShifterWhiteBox::set_twist(effect, .37f, .016f);
+    apply_surface_motion(effect, pose);
     surface_mask_case(effect, "fixture");
   }
   Timeline().clear();
@@ -290,10 +301,7 @@ inline void test_surface_preset_dispatch() {
   auto state = surface_state();
   const auto pose = surface_replay_pose(true, RESET_POSE_FRAME);
   const auto moving = [pose](OracleEffect &effect) {
-    auto &orientation = ShapeShifterWhiteBox::orientation(effect);
-    orientation.set(pose.start);
-    orientation.push(pose.end);
-    ShapeShifterWhiteBox::set_twist(effect, pose.phase, pose.step);
+    apply_surface_motion(effect, pose);
   };
   for (size_t preset : {size_t{0}, size_t{1}}) {
     state.preset_index = preset;
