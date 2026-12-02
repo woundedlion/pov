@@ -93,6 +93,7 @@ inline int run_plot_scan_tests() {
   HS_RUN(test_ring_column_walk_through_rigid_world_stages);
   HS_RUN(test_mesh_column_walk_draws_every_copy);
   HS_RUN(test_column_walks_map_non_rigid_stages_forward);
+  HS_RUN(test_growing_ring_forward_column_radii);
   HS_RUN(test_forward_lattice_is_gap_free);
   HS_RUN(test_column_walks_record_into_world_trails);
   HS_RUN(test_trail_gate_uses_motion_region);

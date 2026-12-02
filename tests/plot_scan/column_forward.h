@@ -226,6 +226,39 @@ inline void test_column_walks_map_non_rigid_stages_forward() {
   }
 }
 
+/// Growing-ring vertices on the forward route reach their column-time radii.
+inline void test_growing_ring_forward_column_radii() {
+  constexpr int W = 288, H = 144;
+  using AA = Filter::Screen::AntiAlias<W, H>;
+  using Hole = Filter::World::Hole;
+  const ScopedTemporalSampling sampling(true);
+  const ColumnPipelineScene<W, H> scene;
+  Pipeline<W, H, Hole, AA> pipeline{Hole(scene.basis.v, 0.0f), AA()};
+  const auto growth = [](float age) { return 0.2f + 0.25f * age * age; };
+  const auto fade = [](float age) { return age; };
+  size_t tested = 0;
+  float max_error = 0.0f;
+  forward_second_frame<W, H>(
+      [](Canvas &) {}, [] {},
+      [&](Canvas &canvas) {
+        const auto shade = [&](const math::Vector &v, Fragment &f, float age) {
+          if (age > 0.0f && age < 1.0f && f.v2 == floorf(f.v2)) {
+            const float expected = cosf(growth(age) * (math::PI_F * 0.5f));
+            max_error =
+                fmaxf(max_error, fabsf(math::dot(v, scene.basis.v) - expected));
+            ++tested;
+          }
+          f.color = Color4(Pixel(65535, 65535, 65535), 1.0f);
+        };
+        Plot::Ring::draw_growing<W, H>(
+            pipeline, canvas, scene.basis, 1, 0, 3, true, growth(1.0f),
+            fade(1.0f), growth, fade, shade,
+            [](float, float) { return Spacetime::PathBound{}; });
+      });
+  HS_EXPECT_GT(tested, size_t{0});
+  HS_EXPECT_LE(max_error, 1e-5f);
+}
+
 /** @brief Forward-mapped lattice samples lie at most one pixel apart at the
  *  frame's start, middle and end, so the drawn arc has no gaps. */
 inline void test_forward_lattice_is_gap_free() {

@@ -463,31 +463,37 @@ HS_HOT_INLINE math::Vector ring_vertex(const math::Basis &basis, float polar,
   return ring_vertex<W>(basis, cosf(polar), sinf(polar), index);
 }
 
-/** @brief Draws a closed polyline with constant-rate great-circle vertex paths.
+/// Whether ring columns evaluate each vertex at the sample time.
+template <typename PipelineT>
+inline constexpr bool FORWARD_RING_COLUMNS =
+    PipelineT::has_world_stage &&
+    (!POSE_WORLD_STAGES<PipelineT> || PipelineT::any_3d_history);
+
+/** @brief Draws a closed polyline over a frame interval.
  * @tparam W,H Canvas dimensions.
  * @tparam PipelineT,ShaderT Pipeline and fragment shader types.
  * @param pipeline Rendering pipeline.
  * @param canvas Destination canvas.
- * @param geometry Vertex evaluator at the two frame endpoints. Only evaluate, path
- *        and vertex_path are read; shaders receive world positions.
+ * @param geometry Vertex evaluator at the frame endpoints and at each column
+ *        time on the forward route. Only evaluate, path and vertex_path are
+ *        read; shaders receive world positions.
  * @param shader Fragment shader, optionally reading time.
  * @param poses Optional column-time world poses, applied ahead of the
  *        pipeline's world stages.
  * @param spin Bound on the rotation of @p poses over the frame, radians.
  * @param stride Material-grid stride, dividing W/2.
- * @details Vertex indices run from zero through W-1. Each vertex follows the
- * great-circle arc between its captures at constant rate; captures use arena
- * storage. Each spatial copy of the world stages is walked separately. World
- * stages that are not rotations, or that record history, evaluate vertices
- * exactly and map each sample forward at its column times. */
+ * @details Vertex indices run from zero through W-1. The endpoint route
+ * captures vertices in arena storage and follows constant-rate great-circle
+ * arcs between captures. Each spatial copy of the world stages is walked
+ * separately. World stages that are not rotations, or that record history,
+ * evaluate vertices exactly and map each sample forward at its column times. */
 template <int W, int H, typename PipelineT, typename ShaderT>
 HS_HOT_FLASH_MEMBER void
 draw_ring_columns(PipelineT &pipeline, Canvas &canvas,
                   const GeometryCallback &geometry, ShaderT shader,
                   const Spacetime::PoseTable *poses = nullptr,
                   float spin = 0.0f, int stride = 1) {
-  if constexpr (PipelineT::has_world_stage &&
-                (!POSE_WORLD_STAGES<PipelineT> || PipelineT::any_3d_history)) {
+  if constexpr (FORWARD_RING_COLUMNS<PipelineT>) {
     if constexpr (!PipelineT::column_taps_ready) {
       ColumnSplatSink<W, H, PipelineT> sink(pipeline);
       draw_ring_columns<W, H>(sink, canvas, geometry, shader, poses, spin,
@@ -674,8 +680,8 @@ struct Ring {
    * @param basis Frame-end ring basis.
    * @param radius Frame-end radius.
    * @param shader Fragment shader, optionally reading time.
-   * @param geometry Constant-rate great-circle vertex paths on the W-angle grid. Only evaluate, path
-   *        and vertex_path are read; shaders receive world positions.
+   * @param geometry Vertex paths on the W-angle grid. Only evaluate, path and
+   *        vertex_path are read; shaders receive world positions.
    * @param start_radius Frame-start radius. */
   template <int W, int H, typename PipelineT, typename ShaderT>
   HS_HOT_FLASH_MEMBER static void
@@ -696,7 +702,7 @@ struct Ring {
   /** @brief Draws a growing ring across its retained and current ages.
    * @tparam W,H Canvas dimensions.
    * @tparam PipelineT,GrowthT,FadeT,ShaderT,BoundT Drawing callables.
-   * @param pipeline Screen pipeline.
+   * @param pipeline Rendering pipeline.
    * @param canvas Destination canvas.
    * @param basis Fixed ring basis.
    * @param age Current age.
@@ -731,6 +737,11 @@ struct Ring {
     const float cos_polar[2] = {cosf(polar[0]), cosf(polar[1])};
     const float sin_polar[2] = {sinf(polar[0]), sinf(polar[1])};
     const auto vertex = [&](size_t i, float time) {
+      if constexpr (FORWARD_RING_COLUMNS<PipelineT>) {
+        if (time != 0.0f && time != 1.0f)
+          return ring_vertex<W>(basis,
+                                growth(age_at(time)) * (math::PI_F * 0.5f), i);
+      }
       const size_t endpoint = time == 1.0f;
       return ring_vertex<W>(basis, cos_polar[endpoint], sin_polar[endpoint], i);
     };
