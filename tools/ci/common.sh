@@ -9,6 +9,20 @@ export GENERATED_TESTS='^unit_(color_luts|gamut_lut|tangent_field_constants)$'
 # Paths whose change runs the PCB suite.
 export PCB_INPUTS='^(hardware/phantasm/|hardware/pov_segmented\.h$|tools/ci/kicad_config\.py$|tools/run_python_tests\.py$|tools/git_files\.py$|\.github/workflows/ci\.yml$)'
 
+engine_bundle_files() {
+  printf '%s\n' \
+    holosphere_wasm.js holosphere_wasm.wasm holosphere_wasm.sha \
+    holosphere_wasm.wasm.sha256 holosphere_wasm.toolchain pov_segment_map.json \
+    holosphere_wasm.d.ts holosphere_bindings.d.ts engine_types.d.ts \
+    engine_contract.mjs segment_geometry.js segment_geometry.d.ts \
+    shader/composed_effect_roster.mjs shader/shader_workbench.mjs \
+    shader/sha256.mjs shader/engine_catalog.json
+}
+
+find_bundle_patterns() {
+  find "$@" -type f \( -name '*.shader.json' -o -name catalog.json \)
+}
+
 # Top-level job keys in a GitHub Actions workflow.
 ci_job_keys() {
   awk '

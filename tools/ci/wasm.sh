@@ -5,6 +5,8 @@
 #
 # usage: wasm.sh <daydream-install-dir>   a scratch directory the install fills
 set -euo pipefail
+# shellcheck source=tools/ci/common.sh
+. "$(dirname "$0")/common.sh"
 
 dd="${1:?usage: wasm.sh <daydream-install-dir>}"
 scratch="$(mktemp -d)"
@@ -75,12 +77,12 @@ node scripts/engine_payload_types.mjs build/wasm-release/holosphere_wasm.js
 
 # Verify the installed provenance set and both directory installs.
 cmake --build --preset wasm-release-install
-for f in holosphere_wasm.wasm holosphere_wasm.js holosphere_wasm.d.ts holosphere_bindings.d.ts engine_types.d.ts engine_contract.mjs segment_geometry.js segment_geometry.d.ts holosphere_wasm.sha holosphere_wasm.wasm.sha256 holosphere_wasm.toolchain pov_segment_map.json shader/composed_effect_roster.mjs shader/shader_workbench.mjs shader/sha256.mjs shader/engine_catalog.json; do
+while IFS= read -r f; do
   if [ ! -f "$dd/generated/$f" ]; then
     echo "::error::install did not produce $f — a consumer in the daydream checkout depends on it"
     exit 1
   fi
-done
+done < <(engine_bundle_files)
 if [ ! -f "$dd/README.md" ]; then
   echo "::error::install did not produce README.md"
   exit 1
@@ -136,9 +138,9 @@ cat "$dd/generated/holosphere_wasm.toolchain"
 
 # Mirrored shader documents match their sources.
 cmp scripts/composed_effect_roster.mjs "$dd/generated/shader/composed_effect_roster.mjs"
-( cd patterns && find . -type f \( -name '*.shader.json' -o -name catalog.json \) ! -name example.shader.json ) | sort > "$scratch/mirror-source.txt"
+( cd patterns && find_bundle_patterns . ! -name example.shader.json ) | sort > "$scratch/mirror-source.txt"
 test ! -e "$dd/generated/shader/patterns/stale.shader.json"
-( cd "$dd/generated/shader/patterns" && find . -maxdepth 1 -type f \( -name '*.shader.json' -o -name catalog.json \) ) | sort > "$scratch/mirror-installed.txt"
+( cd "$dd/generated/shader/patterns" && find_bundle_patterns . -maxdepth 1 ) | sort > "$scratch/mirror-installed.txt"
 test -s "$scratch/mirror-source.txt"
 test -s "$scratch/mirror-installed.txt"
 diff -u "$scratch/mirror-source.txt" "$scratch/mirror-installed.txt"

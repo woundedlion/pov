@@ -409,33 +409,7 @@ jobs:
 
       - name: Package verified engine bundle
         shell: bash
-        run: |
-          dd="${{ runner.temp }}/daydream-install"
-          bundle="${{ runner.temp }}/holosphere-engine"
-          mkdir -p "$bundle/generated"
-          cp "$dd/generated"/holosphere_wasm.{js,wasm,sha,wasm.sha256,toolchain} \
-            "$dd/generated/pov_segment_map.json" "$dd/generated/"{holosphere_wasm.d.ts,holosphere_bindings.d.ts,engine_types.d.ts,engine_contract.mjs,segment_geometry.js,segment_geometry.d.ts} "$bundle/generated/"
-          mkdir -p "$bundle/generated/shader/patterns"
-          cp "$dd/generated/shader/"{composed_effect_roster.mjs,shader_workbench.mjs,sha256.mjs,engine_catalog.json} "$bundle/generated/shader/"
-          find "$dd/generated/shader/patterns" -maxdepth 1 -type f \
-            \( -name '*.shader.json' -o -name catalog.json \) \
-            -exec cp '{}' "$bundle/generated/shader/patterns/" \;
-          cp "$dd/README.md" "$bundle/"
-          mkdir -p "$bundle/docs/screenshots"
-          (
-            cd "$dd/docs/screenshots" || exit
-            find . -type f -name '*.png' -exec \
-              cp --parents '{}' "$bundle/docs/screenshots"/ \;
-          )
-          (
-            cd "$bundle" || exit
-            # The manifest is excluded from the input walk.
-            # shellcheck disable=SC2094
-            find . -type f ! -name holosphere_engine.sha256 -print0 \
-              | sort -z \
-              | xargs -0 sha256sum > holosphere_engine.sha256
-            sha256sum -c holosphere_engine.sha256
-          )
+        run: bash tools/ci/package_engine.sh "$RUNNER_TEMP/daydream-install" "$RUNNER_TEMP/holosphere-engine"
 
       - name: Upload verified engine bundle
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
