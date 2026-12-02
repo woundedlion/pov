@@ -524,8 +524,8 @@ def _tree_omissions(source: PurePosixPath, fence: Fence,
                     used: set[str] | None = None) -> list[Issue]:
     """Reports tracked paths under a drawn directory that no row names.
 
-    A directory whose rows name none of its children is a summary row and its
-    subtree is elided; one that names any child must name them all.
+    The root always lists its children. A subdirectory with no child rows
+    summarizes its subtree; one that lists any child must list them all.
     """
     drawn = {""}
     for _, path in rows:
@@ -547,7 +547,7 @@ def _tree_omissions(source: PurePosixPath, fence: Fence,
     omitted: set[str] = set()
     for directory in drawn:
         siblings = children.get(directory, ())
-        if not any(is_drawn(child) for child in siblings):
+        if directory and not any(is_drawn(child) for child in siblings):
             continue
         omitted.update(child for child in siblings
                        if not is_drawn(child)

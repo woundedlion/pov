@@ -167,6 +167,13 @@ class TestDocumentationChecker(unittest.TestCase):
         ])
         self.assertEqual({issue.line for issue in issues}, {2})
 
+    def test_empty_exhaustive_tree_reports_tracked_root_entries(self):
+        text = "<!-- docs-check: tree exhaustive -->\n```\n```\n"
+        entries = {PurePosixPath("core"), PurePosixPath("core/example.h")}
+        issues = dc.check_text(PurePosixPath("README.md"), text, entries)
+        self.assertEqual([issue.message for issue in issues],
+                         ["tree omits tracked path 'core'"])
+
     def test_exhaustive_checkout_tree_diffs_against_the_checkout(self):
         text = ("<!-- docs-check: tree daydream exhaustive -->\n"
                 "```\n"
