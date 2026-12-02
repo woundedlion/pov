@@ -513,6 +513,36 @@ inline void test_column_basis_blocks_cover_their_rotation() {
   check_column_basis_blocks<288, 144>();
 }
 
+/** @brief Timed volume shaders use the endpoint time on a flat surface. */
+inline void test_flat_volume_shades_at_endpoint() {
+  constexpr int W = 96, H = 48;
+  const ScopedPoleLod lod(0.0f);
+  const math::Vector anchor = math::Vector(0.3f, 0.4f, 0.85f).normalized();
+  const math::Quaternion spin;
+  const SDF::Torus torus{0.35f, 0.16f};
+  const Scan::TransformedVolume volume(torus, anchor, spin);
+  auto columns = std::make_unique<Scan::VolumeColumns<W>>();
+  for (int c = 0; c < W / 2; ++c)
+    columns->set(c, anchor, spin);
+
+  for (const bool temporal : {false, true}) {
+    const ScopedTemporalSampling frame_time(temporal);
+    int samples = 0;
+    int endpoints = 0;
+    auto shade = [&](const math::Vector &, Fragment &f, float u) {
+      ++samples;
+      endpoints += u == 1.0f;
+      f.color = Color4(Pixel(41000, 23000, 7000), 1.0f);
+    };
+    render_stub_frame<W, H>([&](auto &pipeline, Canvas &canvas) {
+      Scan::Volume::draw<W, H>(pipeline, canvas, anchor, 0.55f, volume,
+                               TimedShaderRef(shade), 32, 0.02f, *columns);
+    });
+    HS_EXPECT_GT(samples, 0);
+    HS_EXPECT_EQ(endpoints, temporal ? 0 : samples);
+  }
+}
+
 /** @brief Time-aware shader that can overwrite its input registers. */
 struct ClobberingColumnShader {
   bool clobber = false;          ///< Overwrite the registers after shading.

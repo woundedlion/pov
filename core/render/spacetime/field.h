@@ -48,6 +48,7 @@ HS_HOT_INLINE inline void shade_at_time(ShaderT &shader, float t,
 
 /**
  * @brief Runs a scan shader at a column's sweep time when it reads one.
+ * @details A flat surface uses the endpoint time, u = 1.
  * @tparam W Canvas width in columns.
  * @tparam ShaderT Shader type.
  * @tparam Args The scan's shader arguments.
@@ -58,7 +59,7 @@ HS_HOT_INLINE inline void shade_at_time(ShaderT &shader, float t,
 template <int W, typename ShaderT, typename... Args>
 HS_HOT_INLINE inline void shade_at_column(ShaderT &shader, int x,
                                           Args &&...args) {
-  shade_at_time(shader, SamplingSurface<W>::time(x),
+  shade_at_time(shader, flat_surface() ? 1.0f : SamplingSurface<W>::time(x),
                 std::forward<Args>(args)...);
 }
 
