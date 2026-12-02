@@ -26,14 +26,11 @@ namespace hs_test::animation_tests {
  */
 inline void test_meshcarousel_compact_keep_front_drops_back() {
   reset_persistent_arena();
-  static uint8_t polybuf[1 << 14];
-  Arena polyarena(polybuf, sizeof(polybuf));
-  PolyMesh poly;
-  build_solid<Solids::Octahedron>(poly, polyarena);
-
   MeshCarousel<Segue::Crossfade> carousel; // front slot 0
-  MeshOps::compile(poly, carousel.slot(0), persistent_arena, scratch_arena_a);
-  MeshOps::compile(poly, carousel.slot(1), persistent_arena, scratch_arena_a);
+  compile_solid<Solids::Octahedron>(carousel.slot(0), persistent_arena,
+                                    scratch_arena_a);
+  compile_solid<Solids::Octahedron>(carousel.slot(1), persistent_arena,
+                                    scratch_arena_a);
   const size_t v_front = carousel.current().vertices.size();
   const math::Vector first = carousel.current().vertices[0];
 
@@ -56,20 +53,14 @@ inline void test_meshcarousel_compact_keep_front_drops_back() {
 /** @brief Compaction keeps slot one when it is the front. */
 inline void test_meshcarousel_compact_keep_front_slot_one() {
   reset_persistent_arena();
-  alignas(std::max_align_t) static uint8_t polybuf[1 << 14];
-  Arena polyarena(polybuf, sizeof(polybuf));
-  PolyMesh octahedron, tetrahedron;
-  build_solid<Solids::Octahedron>(octahedron, polyarena);
-  build_solid<Solids::Tetrahedron>(tetrahedron, polyarena);
-
   MeshCarousel<Segue::Crossfade> carousel;
-  MeshOps::compile(octahedron, carousel.slot(0), persistent_arena,
-                   scratch_arena_a);
-  MeshOps::compile(tetrahedron, carousel.slot(1), persistent_arena,
-                   scratch_arena_a);
+  compile_solid<Solids::Octahedron>(carousel.slot(0), persistent_arena,
+                                    scratch_arena_a);
+  compile_solid<Solids::Tetrahedron>(carousel.slot(1), persistent_arena,
+                                     scratch_arena_a);
   carousel.set_front(1);
   const auto &front = carousel.current();
-  HS_EXPECT_SIZE_OR_RETURN(front.vertices, tetrahedron.vertices.size());
+  HS_EXPECT_SIZE_OR_RETURN(front.vertices, Solids::Tetrahedron::NUM_VERTS);
   const size_t face_count = front.face_counts.size();
   const math::Vector first = front.vertices[0];
 
@@ -78,7 +69,7 @@ inline void test_meshcarousel_compact_keep_front_slot_one() {
   HS_EXPECT_FALSE(carousel.slot(0).is_bound());
   HS_EXPECT_TRUE(carousel.slot(1).is_bound());
   HS_EXPECT_EQ(carousel.front_index(), 1);
-  HS_EXPECT_SIZE_OR_RETURN(front.vertices, tetrahedron.vertices.size());
+  HS_EXPECT_SIZE_OR_RETURN(front.vertices, Solids::Tetrahedron::NUM_VERTS);
   HS_EXPECT_EQ(front.face_counts.size(), face_count);
   HS_EXPECT_VEC(front.vertices[0], first, 1e-5f);
 }
@@ -90,14 +81,11 @@ inline void test_meshcarousel_compact_keep_front_slot_one() {
  */
 inline void test_meshcarousel_compact_drop_all_frees_both_slots() {
   reset_persistent_arena();
-  static uint8_t polybuf[1 << 14];
-  Arena polyarena(polybuf, sizeof(polybuf));
-  PolyMesh poly;
-  build_solid<Solids::Octahedron>(poly, polyarena);
-
   MeshCarousel<Segue::Crossfade> carousel;
-  MeshOps::compile(poly, carousel.slot(0), persistent_arena, scratch_arena_a);
-  MeshOps::compile(poly, carousel.slot(1), persistent_arena, scratch_arena_a);
+  compile_solid<Solids::Octahedron>(carousel.slot(0), persistent_arena,
+                                    scratch_arena_a);
+  compile_solid<Solids::Octahedron>(carousel.slot(1), persistent_arena,
+                                    scratch_arena_a);
   HS_EXPECT_TRUE(carousel.slot(0).is_bound());
   HS_EXPECT_TRUE(carousel.slot(1).is_bound());
   HS_EXPECT_GT(persistent_arena.get_offset(), (size_t)0);

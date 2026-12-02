@@ -36,9 +36,7 @@ inline void test_transformer_spawn_applies_and_composes() {
 
   for (const math::Vector &v : samples) {
     math::Vector r = nt.transform(v);
-    HS_EXPECT_NEAR(r.x, v.x, 1e-6f);
-    HS_EXPECT_NEAR(r.y, v.y, 1e-6f);
-    HS_EXPECT_NEAR(r.z, v.z, 1e-6f);
+    HS_EXPECT_VEC(r, v, 1e-6f);
   }
 
   HS_EXPECT_TRUE(nt.spawn_pinned(0) != nullptr);
@@ -205,9 +203,7 @@ inline void test_mobius_gnomonic_alias_kernel() {
       math::gnomonic_mobius_transform(input, transformer.active_params(0));
   const auto wrong =
       math::mobius_transform(input, transformer.active_params(0));
-  HS_EXPECT_EQ(actual.x, expected.x);
-  HS_EXPECT_EQ(actual.y, expected.y);
-  HS_EXPECT_EQ(actual.z, expected.z);
+  HS_EXPECT_VEC(actual, expected, 0.0f);
   HS_EXPECT_FALSE(values_equal(wrong.x, expected.x) &&
                   values_equal(wrong.y, expected.y) &&
                   values_equal(wrong.z, expected.z));
@@ -337,9 +333,7 @@ inline void test_transformer_substitute_params_compose_in_spawn_order() {
     const math::Vector v = math::fib_spiral(50, 0.5f, i);
     const math::Vector a = rt.transform(v);
     const math::Vector b = rt.transform(v, live);
-    HS_EXPECT_EQ(a.x, b.x);
-    HS_EXPECT_EQ(a.y, b.y);
-    HS_EXPECT_EQ(a.z, b.z);
+    HS_EXPECT_VEC(a, b, 0.0f);
   }
 }
 
@@ -452,9 +446,7 @@ inline void test_transformer_no_entities_is_identity() {
   RippleTransformer<8> rt(tl);
   math::Vector v = math::Vector(0.6f, 0.2f, 0.77f).normalized();
   math::Vector r = rt.transform(v);
-  HS_EXPECT_NEAR(r.x, v.x, 1e-6f);
-  HS_EXPECT_NEAR(r.y, v.y, 1e-6f);
-  HS_EXPECT_NEAR(r.z, v.z, 1e-6f);
+  HS_EXPECT_VEC(r, v, 1e-6f);
 }
 
 } // namespace hs_test::transformers_tests

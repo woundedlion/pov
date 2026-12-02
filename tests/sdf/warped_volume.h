@@ -143,32 +143,63 @@ inline void test_twist_axis_threshold_siblings_agree() {
 }
 
 /**
- * @brief Samples distance from a point to a twisted torus surface.
+ * @brief Minimizes the distance from a point to a twisted torus surface.
  * @param p Query point.
  * @param R Major radius.
  * @param r Minor radius.
  * @param n Twist count.
  * @param A Twist amplitude.
  * @param steps Number of theta samples around the surface.
- * @return Minimum unsigned distance over the sampled tube circles.
+ * @return Refined unsigned distance to the nearest tube circle.
  * @details The surface is the union over theta of tube circles of radius r
  * centered at (R cos t, A sin(n t), R sin t) in the plane spanned by the radial
  * direction at t and the y axis, so the tube angle is solved in closed form and
- * only theta is sampled.
+ * only theta needs a search. Refines the best sample with golden-section search.
  */
 inline double twisted_torus_distance(const math::Vector &p, double R, double r,
                                      int n, double A, int steps) {
-  double best = 1e30;
-  for (int i = 0; i < steps; ++i) {
-    double t = 2.0 * std::numbers::pi * i / steps;
-    double ct = std::cos(t), st = std::sin(t);
-    double dx = p.x - R * ct, dy = p.y - A * std::sin(n * t), dz = p.z - R * st;
-    double u = dx * ct + dz * st;
-    double w = -dx * st + dz * ct;
-    double rad = std::sqrt(u * u + dy * dy) - r;
-    best = std::min(best, std::sqrt(rad * rad + w * w));
+  const auto distance_sq = [&](double t) {
+    const double ct = std::cos(t), st = std::sin(t);
+    const double dx = p.x - R * ct, dy = p.y - A * std::sin(n * t),
+                 dz = p.z - R * st;
+    const double u = dx * ct + dz * st;
+    const double w = -dx * st + dz * ct;
+    const double rad = std::sqrt(u * u + dy * dy) - r;
+    return rad * rad + w * w;
+  };
+
+  const double step = 2.0 * std::numbers::pi / steps;
+  double best_angle = 0.0;
+  double best = distance_sq(best_angle);
+  for (int i = 1; i < steps; ++i) {
+    const double angle = i * step;
+    const double value = distance_sq(angle);
+    if (value < best) {
+      best_angle = angle;
+      best = value;
+    }
   }
-  return best;
+
+  constexpr double RATIO = std::numbers::phi - 1.0;
+  double lo = best_angle - step, hi = best_angle + step;
+  double a = hi - RATIO * (hi - lo), b = lo + RATIO * (hi - lo);
+  double da = distance_sq(a), db = distance_sq(b);
+  for (int i = 0; i < 32; ++i) {
+    if (da < db) {
+      hi = b;
+      b = a;
+      db = da;
+      a = hi - RATIO * (hi - lo);
+      da = distance_sq(a);
+    } else {
+      lo = a;
+      a = b;
+      da = db;
+      b = lo + RATIO * (hi - lo);
+      db = distance_sq(b);
+    }
+  }
+  return std::sqrt(std::min({best, da, db}));
 }
 
 /** @brief Twisted-torus dimensions and warp controls for the oracle cases. */
@@ -178,6 +209,10 @@ struct TwistedTorusCase {
   int n;
 };
 
+/** @brief Thin-tube fixture with a narrow minimum in the distance search. */
+inline constexpr TwistedTorusCase THIN_TORUS_CASE{"thin tube", 2.0, 0.05, 0.9,
+                                                  7};
+
 /** @brief Shared nominal and boundary torus fixtures for distance checks. */
 inline constexpr TwistedTorusCase TWISTED_TORUS_COMMON_CASES[] = {
     {"nominal", 1.0, 0.3, 0.2, 3},
@@ -186,7 +221,7 @@ inline constexpr TwistedTorusCase TWISTED_TORUS_COMMON_CASES[] = {
     {"large amplitude", 1.0, 0.31, 2.5, 5},
     {"default twist", 0.45, 0.14, 0.35, 2},
     {"max twist", 0.45, 0.14, 0.35, 8},
-    {"thin tube", 2.0, 0.05, 0.9, 7}};
+    THIN_TORUS_CASE};
 
 /** @brief Pins march distances against an independently sampled surface. */
 inline void test_warped_volume_distance_is_sphere_trace_safe() {
@@ -230,6 +265,17 @@ inline void test_warped_volume_distance_is_sphere_trace_safe() {
         }
     }
   HS_EXPECT_GT(correction_needed, 0);
+
+  HS_CONTEXT("thin tube close approach");
+  constexpr math::Vector POINT(1.2712f, 0.1505f, -1.5432f);
+  constexpr auto C = THIN_TORUS_CASE;
+  const double truth = twisted_torus_distance(POINT, C.R, C.r, C.n, C.A, 20000);
+  HS_EXPECT_NEAR(truth, 0.0002538244, 1e-6);
+  const SDF::WarpedVolume volume{
+      SDF::Torus{static_cast<float>(C.R), static_cast<float>(C.r)},
+      SDF::Warp::Twist{C.n, static_cast<float>(C.A), static_cast<float>(C.R)}};
+  HS_EXPECT_GT(volume.distance(POINT), 0.0f);
+  HS_EXPECT_LE(volume.distance(POINT), truth + 1e-4);
 }
 
 /**

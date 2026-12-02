@@ -71,6 +71,7 @@ template <bool PREPARED> inline void reject_oversized_source_morph() {
     invalid.bind_storage(a, b, sizeof(a), {&descriptor, 1});
     return;
   }
+  death_fixture_failed("operator table has no source morph");
 }
 
 /** @brief Rejects an oversized source morph parameter block. */
@@ -99,10 +100,11 @@ inline void case_chain_lattice_reader_prepared_size() {
     invalid.bind_storage(a, b, sizeof(a), {&descriptor, 1});
     return;
   }
+  death_fixture_failed("operator table has no lattice reader");
 }
 
 /** @brief Registered field curves retain their catalog spellings. */
-inline void check_catalog_field_curve_companion() {
+inline void admit_catalog_field_curves() {
   using Curve = Control::FieldCurve;
   const std::pair<Curve, const char *> CURVES[] = {
       {Curve::LERP, "lerp"},
@@ -111,23 +113,26 @@ inline void check_catalog_field_curve_companion() {
       {Curve::SHORTEST_TURN, "shortest-turn"},
       {Curve::SNAP, "snap"}};
   for (const auto &[curve, name] : CURVES)
-    HS_EXPECT(std::strcmp(Pullback::Interp::Detail::curve_name(curve), name) ==
-                  0,
-              "registered field curve spelling");
+    if (std::strcmp(Pullback::Interp::Detail::curve_name(curve), name) != 0)
+      death_fixture_failed("incorrect registered field curve spelling");
+  death_admitted();
 }
 
 /** @brief Catalog export rejects model-only midpoint curves. */
 inline void case_catalog_curve_midpoint() {
+  admit_catalog_field_curves();
   (void)Pullback::Interp::Detail::curve_name(Control::FieldCurve::MIDPOINT);
 }
 
 /** @brief Catalog export rejects model-only raw-linear curves. */
 inline void case_catalog_curve_raw_linear() {
+  admit_catalog_field_curves();
   (void)Pullback::Interp::Detail::curve_name(Control::FieldCurve::RAW_LINEAR);
 }
 
 /** @brief Catalog export rejects unknown field curves. */
 inline void case_catalog_curve_unknown() {
+  admit_catalog_field_curves();
   (void)Pullback::Interp::Detail::curve_name(
       static_cast<Control::FieldCurve>(opaque<uint8_t>(0xff)));
 }
@@ -421,7 +426,7 @@ inline void case_pullback_unbound_modulation_column() {
   const FieldSample field{0.5f, 1.0f, math::Z_AXIS, 0.0f};
   const Color::ModulationStack<1> valid(palette, {&layer});
   if (valid.shade(field).color != Pixel(255, 0, 0))
-    return;
+    death_fixture_failed("bound modulation column did not shade red");
   death_admitted();
   const Color::ModulationStack<1> missing(palette, {nullptr});
 }
@@ -523,7 +528,7 @@ inline void compile_temporal_chain(Pullback::Interp::ChainProgram &program,
       {"sample", "sample.grid.v4"},
       {"color", "colorize.generated-palette.v4"}};
   if (program.compile(REQUEST).code != In::ChainStatus::OK)
-    std::exit(0);
+    death_fixture_failed("temporal chain did not compile");
 }
 
 /** @brief Column-time storage requires bound program storage. */

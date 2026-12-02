@@ -5,6 +5,7 @@
 import copy
 import json
 from pathlib import Path
+import re
 import struct
 import sys
 import unittest
@@ -19,10 +20,13 @@ from pullback_capture import operation_specs, oracle_operation_specs
 class ChainCaptureFixtureTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        path = (
-            Path(__file__).resolve().parents[2]
-            / "tests/data/chain_capture_fixtures.jsonl"
-        )
+        root = Path(__file__).resolve().parents[2]
+        seeds = (root / "core/render/pullback/runtime_seeds.h").read_text(encoding="utf-8")
+        match = re.search(r"\bHUE_NOISE_SEED\s*=\s*(\d+)\s*;", seeds)
+        if not match:
+            raise AssertionError("Cannot find HUE_NOISE_SEED in runtime_seeds.h")
+        cls.hue_noise_seed = int(match[1])
+        path = root / "tests/data/chain_capture_fixtures.jsonl"
         cls.records = [
             json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()
         ]
@@ -70,7 +74,7 @@ class ChainCaptureFixtureTests(unittest.TestCase):
                 for entry in (displacement, spatial):
                     recipe = entry["recipe"]
                     clock = clocks[entry["instance"]]
-                    self.assertEqual(recipe["seed"], 6047)
+                    self.assertEqual(recipe["seed"], self.hue_noise_seed)
                     self.assertEqual(clock["kind"], "modulation-clock-v1")
                     self.assertEqual(clock["state"]["source"], recipe["source"])
                     self.assertEqual(clock["state"]["version"], recipe["version"])

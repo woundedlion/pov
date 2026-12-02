@@ -427,11 +427,7 @@ struct DriftedEndpointSegue : CountedEndpointSegue {
 /** @brief Compiles an octahedron into @p mesh with every face in class 0.
  * @param mesh Output mesh, backed by persistent_arena. */
 inline void build_classified_octahedron(MeshState &mesh) {
-  static uint8_t polybuf[1 << 14];
-  Arena polyarena(polybuf, sizeof(polybuf));
-  PolyMesh poly;
-  build_solid<Solids::Octahedron>(poly, polyarena);
-  MeshOps::compile(poly, mesh, persistent_arena, scratch_arena_a);
+  compile_solid<Solids::Octahedron>(mesh, persistent_arena, scratch_arena_a);
   mesh.topology.bind(persistent_arena, mesh.num_faces());
   for (size_t face = 0; face < mesh.num_faces(); ++face)
     mesh.topology.push_back(0);
@@ -479,13 +475,10 @@ inline void test_meshcarousel_uniform_face_endpoints() {
 /** @brief Pins sweep coordinate selection and transformed topology slots. */
 inline void test_meshcarousel_face_phases_use_sweep_frame_and_slots() {
   hs_test::reset_globals();
-  static uint8_t polybuf[1 << 14];
-  Arena polyarena(polybuf, sizeof(polybuf));
-  PolyMesh poly;
-  build_solid<Solids::Octahedron>(poly, polyarena);
   MeshState base, transformed;
-  MeshOps::compile(poly, base, persistent_arena, scratch_arena_a);
-  MeshOps::compile(poly, transformed, persistent_arena, scratch_arena_a);
+  compile_solid<Solids::Octahedron>(base, persistent_arena, scratch_arena_a);
+  compile_solid<Solids::Octahedron>(transformed, persistent_arena,
+                                    scratch_arena_a);
   for (auto &vertex : transformed.vertices) {
     vertex.y = -vertex.y;
     vertex.z = -vertex.z;

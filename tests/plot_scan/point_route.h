@@ -8,6 +8,7 @@
  */
 
 #include "tests/plot_scan/fixture.h"
+#include "tests/plot_scan/temporal_crossings.h"
 
 namespace hs_test {
 namespace plot_scan_tests {
@@ -166,25 +167,11 @@ inline std::vector<float> point_route_oracle(const Position &position,
  * @return Integer crossings of `column / (W / 2) - t` over the frame. */
 template <typename Position>
 inline int point_route_true_passes(const Position &position) {
-  constexpr int W = 288, N = 4000;
-  auto relative = [&](float t, float &unwrapped, float &previous) {
-    const float column = math::vector_to_pixel<W, 144>(position(t)).x;
-    unwrapped += std::remainder(column - previous, float(W));
-    previous = column;
-    return unwrapped / (W / 2.0f) - t;
-  };
-  float previous = math::vector_to_pixel<W, 144>(position(0.0f)).x;
-  float unwrapped = previous;
-  int previous_band =
-      static_cast<int>(floorf(relative(0.0f, unwrapped, previous)));
-  int passes = 0;
-  for (int i = 1; i <= N; ++i) {
-    const int band =
-        static_cast<int>(floorf(relative(float(i) / N, unwrapped, previous)));
-    passes += std::abs(band - previous_band);
-    previous_band = band;
-  }
-  return passes;
+  constexpr int W = 288;
+  const auto column =
+      sampled_column_track<W>(position, 0.0, 1.0, 4000,
+                              math::vector_to_pixel<W, 144>(position(0.0f)).x);
+  return static_cast<int>(brute_force_passes<W>(column, 0.0, 1.0).size());
 }
 
 /** @brief A near-pole chord crosses an arm in both directions. */

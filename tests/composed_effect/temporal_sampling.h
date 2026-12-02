@@ -9,6 +9,7 @@
  */
 
 #include "tests/composed_effect/context.h"
+#include "tests/pixel_test_util.h"
 #include <algorithm>
 #include <numbers>
 
@@ -323,10 +324,8 @@ inline void test_composed_factored_columns_match_pixels() {
     const auto factored =
         render.template operator()<FactoredColumnProbe>(sampling);
     HS_EXPECT_SIZE_OR_RETURN(factored, reference.size());
-    for (size_t pixel = 0; pixel < factored.size(); ++pixel) {
-      HS_CONTEXT("pixel", pixel);
-      HS_EXPECT_LE(max_channel_gap(factored[pixel], reference[pixel]), 1);
-    }
+    HS_EXPECT_GT(
+        expect_frames_within("factored columns", factored, reference, 1), 0);
   }
 }
 

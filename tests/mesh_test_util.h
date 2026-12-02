@@ -59,6 +59,22 @@ inline void build_solid(PolyMesh &mesh, Arena &arena) {
     mesh.faces.push_back(static_cast<uint16_t>(fi));
 }
 
+/**
+ * @brief Compiles a solid into a mesh backed by the geometry arena.
+ * @tparam Solid Solids descriptor type.
+ * @param dst Destination mesh.
+ * @param geometry Arena backing the output arrays.
+ * @param scratch Scratch arena for mesh compilation.
+ */
+template <typename Solid>
+inline void compile_solid(MeshState &dst, Arena &geometry, Arena &scratch) {
+  static uint8_t storage[1 << 14];
+  Arena seed(storage, sizeof(storage));
+  PolyMesh poly;
+  build_solid<Solid>(poly, seed);
+  MeshOps::compile(poly, dst, geometry, scratch);
+}
+
 /** Step table for the ambo/relax/hk54/needle test-fixture recipe. */
 inline constexpr Solids::OpStep
     TRUNCATED_ICOSAHEDRON_AMBO_RELAX_HK54_NEEDLE_STEPS[] = {

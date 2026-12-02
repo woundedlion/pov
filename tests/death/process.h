@@ -12,6 +12,18 @@
 
 namespace hs_test::death_tests {
 
+/** @brief Bytes of child output kept for the guard-identity check. */
+inline constexpr size_t CHILD_OUTPUT_CAP = 4096;
+
+/**
+ * @brief Accessor for the text captured from the most recent child spawn.
+ * @return Pointer to the NUL-terminated capture buffer.
+ */
+inline char *child_output() {
+  static char buf[CHILD_OUTPUT_CAP];
+  return buf;
+}
+
 /**
  * @brief Path the spawned child's stdout/stderr is redirected to.
  * @return Stable NUL-terminated path, built once per process.

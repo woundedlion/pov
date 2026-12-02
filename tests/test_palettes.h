@@ -31,6 +31,24 @@ inline void test_named_procedural_palette_loop_endpoints() {
 }
 
 /**
+ * @brief Expects each baked LUT entry within one code of its source sample.
+ * @tparam Lut Baked lookup type.
+ * @param lut Baked samples.
+ * @param palette Source of the samples.
+ */
+template <typename Lut>
+inline void expect_lut_matches_source(const Lut &lut, const Palette &palette) {
+  for (int index = 0; index < BakedPalette::LUT_SIZE; ++index) {
+    const float t = static_cast<float>(index) / (BakedPalette::LUT_SIZE - 1);
+    const Pixel source = palette.get(t).color;
+    const Pixel sample = lut.get(t).color;
+    HS_EXPECT_NEAR(sample.r, source.r, 1);
+    HS_EXPECT_NEAR(sample.g, source.g, 1);
+    HS_EXPECT_NEAR(sample.b, source.b, 1);
+  }
+}
+
+/**
  * @brief Every baked palette slot matches its source at the lookup knots.
  */
 inline void test_mesh_palette_bank_lookup() {
@@ -42,14 +60,7 @@ inline void test_mesh_palette_bank_lookup() {
 
   for (int i = 0; i < MeshPaletteBank::N; ++i) {
     HS_CONTEXT("palette", i);
-    for (int knot = 0; knot < BakedPalette::LUT_SIZE; ++knot) {
-      const float t = static_cast<float>(knot) / (BakedPalette::LUT_SIZE - 1);
-      const Pixel actual = bank[i].get(t).color;
-      const Pixel expected = MeshPaletteBank::sources()[i]->get(t).color;
-      HS_EXPECT_NEAR(actual.r, expected.r, 1);
-      HS_EXPECT_NEAR(actual.g, expected.g, 1);
-      HS_EXPECT_NEAR(actual.b, expected.b, 1);
-    }
+    expect_lut_matches_source(bank[i], *MeshPaletteBank::sources()[i]);
   }
 }
 
@@ -84,14 +95,7 @@ inline void expect_bake_matches_source(const Palette &palette) {
   Arena arena(buf, sizeof(buf));
   BakedPaletteStorage baked;
   baked.bake(arena, palette);
-  for (int index = 0; index < BakedPalette::LUT_SIZE; ++index) {
-    const float t = static_cast<float>(index) / (BakedPalette::LUT_SIZE - 1);
-    const Pixel source = palette.get(t).color;
-    const Pixel lut = baked.get(t).color;
-    HS_EXPECT_NEAR(lut.r, source.r, 1);
-    HS_EXPECT_NEAR(lut.g, source.g, 1);
-    HS_EXPECT_NEAR(lut.b, source.b, 1);
-  }
+  expect_lut_matches_source(baked, palette);
 }
 
 /**

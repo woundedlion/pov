@@ -367,6 +367,12 @@ inline void test_baked_palette_rebake_samples_closed_interval() {
   HS_EXPECT_EQ(baked.get(0.0f).color.r, 0);
   HS_EXPECT_EQ(baked.get(1.0f).color.r, 65535);
 
+  static_assert(!palette_wraps_coordinate<Ramp>());
+}
+
+/** @brief Wrapping compositions bake, directly or through PaletteFacade, to
+ *  their own value at every entry, including the fold at t = 1. */
+inline void test_baked_palette_bakes_wrapping_compositions() {
   using Wrapped = StaticPalette<Gradient>;
   using Unwrapped = StaticPalette<Gradient, Coords<>, Colors<>, /*Wrap=*/false>;
   using NestedWrapped = StaticPalette<Wrapped, Coords<>, Colors<>, false>;
@@ -375,12 +381,7 @@ inline void test_baked_palette_rebake_samples_closed_interval() {
   static_assert(!Unwrapped::WRAPS_COORDINATE);
   static_assert(!palette_wraps_coordinate<PaletteFacade<Unwrapped>>());
   static_assert(palette_wraps_coordinate<PaletteFacade<Wrapped>>());
-  static_assert(!palette_wraps_coordinate<Ramp>());
-}
 
-/** @brief Wrapping compositions bake, directly or through PaletteFacade, to
- *  their own value at every entry, including the fold at t = 1. */
-inline void test_baked_palette_bakes_wrapping_compositions() {
   Gradient grad{{0.0f, CPixel(0u, 0u, 0u)}, {1.0f, CPixel(255u, 255u, 255u)}};
   StaticPalette<Gradient> wrapped;
   wrapped.bind(&grad);

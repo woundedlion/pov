@@ -76,6 +76,18 @@ inline void case_gamut_lut_scratch_b() {
                  GAMUT_LUT_MIN_L_STEPS);
 }
 
+/** @brief Gamut LUT rejects an angular resolution that cannot divide its master. */
+inline void case_gamut_lut_invalid_divisor() {
+  reset_globals();
+  init_gamut_lut(persistent_arena, GAMUT_LUT_MIN_ANGLE_STEPS,
+                 GAMUT_LUT_MIN_L_STEPS);
+  if (gamut_lut().angle_steps == GAMUT_LUT_MIN_ANGLE_STEPS)
+    death_admitted();
+  reset_persistent_arena();
+  init_gamut_lut(persistent_arena, opaque(GAMUT_LUT_MIN_ANGLE_STEPS + 1),
+                 GAMUT_LUT_MIN_L_STEPS);
+}
+
 /**
  * @brief Death case: a HueWobbleShade depth past the fast-trig argument range.
  */
@@ -224,6 +236,108 @@ inline void case_baked_palette_bake_blend_self() {
   dst.bake(a, src);
   const BakedPalette &self = opaque(&dst)->view();
   dst.bake_blend(a, from, self, opaque(0.5f)); // -> HS_CHECK
+}
+
+/** @brief Independent baked palette endpoints and output storage. */
+struct PaletteGuardFixture {
+  uint8_t storage[4 * BakedPalette::required_arena_bytes()];
+  Arena arena{storage, sizeof(storage)};
+  SolidColorPalette source{Color4(Pixel(255, 0, 0), 1.0f)};
+  BakedPaletteStorage first, second, output;
+
+  /** @brief Bakes both endpoints into disjoint storage. */
+  PaletteGuardFixture() {
+    first.bake(arena, source);
+    second.bake(arena, source);
+  }
+};
+
+/** @brief A rebake requires output storage. */
+inline void case_baked_palette_rebake_unbaked() {
+  PaletteGuardFixture f;
+  f.output.bake(f.arena, f.source);
+  f.output.rebake(f.source);
+  death_admitted();
+  BakedPaletteStorage unbaked;
+  opaque(&unbaked)->rebake(f.source);
+}
+
+/** @brief A bake blend requires baked endpoints. */
+inline void case_baked_palette_bake_blend_unbaked_endpoint() {
+  PaletteGuardFixture f;
+  f.output.bake_blend(f.arena, f.first.view(), f.second.view(), 0.5f);
+  death_admitted();
+  const BakedPalette empty;
+  f.output.bake_blend(f.arena, *opaque(&empty), f.second.view(), 0.5f);
+}
+
+/** @brief A rebake copy requires output storage. */
+inline void case_baked_palette_rebake_copy_unbaked_output() {
+  PaletteGuardFixture f;
+  f.output.bake(f.arena, f.source);
+  f.output.rebake_copy(f.first.view());
+  death_admitted();
+  BakedPaletteStorage unbaked;
+  opaque(&unbaked)->rebake_copy(f.first.view());
+}
+
+/** @brief A rebake copy requires a baked source. */
+inline void case_baked_palette_rebake_copy_unbaked_source() {
+  PaletteGuardFixture f;
+  f.output.bake(f.arena, f.source);
+  f.output.rebake_copy(f.first.view());
+  death_admitted();
+  const BakedPalette empty;
+  f.output.rebake_copy(*opaque(&empty));
+}
+
+/** @brief A copied palette view still aliases its backing storage. */
+inline void case_baked_palette_rebake_copy_aliased_view() {
+  PaletteGuardFixture f;
+  f.output.bake(f.arena, f.source);
+  f.output.rebake_copy(f.first.view());
+  death_admitted();
+  const BakedPalette alias = f.output.view();
+  f.output.rebake_copy(*opaque(&alias));
+}
+
+/** @brief An interior rebake crossfade requires output storage. */
+inline void case_baked_palette_rebake_crossfade_unbaked_output() {
+  PaletteGuardFixture f;
+  f.output.bake(f.arena, f.source);
+  f.output.rebake_crossfade(f.first.view(), f.second.view(), 0.5f);
+  death_admitted();
+  BakedPaletteStorage unbaked;
+  opaque(&unbaked)->rebake_crossfade(f.first.view(), f.second.view(), 0.5f);
+}
+
+/** @brief An interior rebake crossfade requires baked endpoints. */
+inline void case_baked_palette_rebake_crossfade_unbaked_endpoint() {
+  PaletteGuardFixture f;
+  f.output.bake(f.arena, f.source);
+  f.output.rebake_crossfade(f.first.view(), f.second.view(), 0.5f);
+  death_admitted();
+  const BakedPalette empty;
+  f.output.rebake_crossfade(f.first.view(), *opaque(&empty), 0.5f);
+}
+
+/** @brief A crossfade endpoint cannot alias the output through a copied view. */
+inline void case_baked_palette_rebake_crossfade_aliased_view() {
+  PaletteGuardFixture f;
+  f.output.bake(f.arena, f.source);
+  f.output.rebake_crossfade(f.first.view(), f.second.view(), 0.5f);
+  death_admitted();
+  const BakedPalette alias = f.output.view();
+  f.output.rebake_crossfade(f.first.view(), *opaque(&alias), 0.5f);
+}
+
+/** @brief A palette clone requires a baked source. */
+inline void case_baked_palette_clone_from_unbaked_source() {
+  PaletteGuardFixture f;
+  f.output.clone_from(f.first.view(), f.arena);
+  death_admitted();
+  const BakedPalette empty;
+  f.output.clone_from(*opaque(&empty), f.arena);
 }
 
 /**

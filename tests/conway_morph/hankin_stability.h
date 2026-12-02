@@ -149,10 +149,10 @@ inline void test_hankin_sweep_vertex_stability() {
   const auto split = islamic_split(IslamicStars<288, 144>::GENERATED_BUDGET);
   constexpr int SAMPLES = 32;
 
-  for (const HankinSweepSite &site : HANKIN_SWEEP_SITES) {
+  for (const StepLegSite &site : HANKIN_SWEEP_SITES) {
     HS_CONTEXT(site.name);
     Arena persist(morph_persist_buf, sizeof(morph_persist_buf));
-    const PolyMesh seed = finalize_site_seed(site, persist);
+    const PolyMesh seed = build_step_leg_seed(site, persist);
 
     Arena a(morph_target_buf, sizeof(morph_target_buf));
     Arena b(morph_temp_buf, sizeof(morph_temp_buf));
@@ -160,7 +160,7 @@ inline void test_hankin_sweep_vertex_stability() {
     MeshOps::compile_hankin(seed, compiled, a, b);
 
     PolyMesh arrival;
-    MeshOps::update_hankin(compiled, arrival, b, site.theta_star);
+    MeshOps::update_hankin(compiled, arrival, b, site.param);
     const size_t static_count = compiled.static_vertices.size();
 
     Arena leg_arena(morph_aux_buf, sizeof(morph_aux_buf));
@@ -182,7 +182,7 @@ inline void test_hankin_sweep_vertex_stability() {
     Animation::OpLeg leg(
         seed,
         Animation::OpLeg::HankinSweepSpec{.theta_start = 0.0f,
-                                          .theta_end = site.theta_star,
+                                          .theta_end = site.param,
                                           .sweep_frames = SAMPLES - 1},
         leg_arena, draw, handoff);
     draw_probe.ramp_count = leg.landing().blend_pairs;
@@ -240,7 +240,7 @@ inline void test_hankin_sweep_vertex_stability() {
  *        mesh with the constant hankin face count and in-range ramp indices.
  */
 inline void test_opleg_hankin_sweep_smoke() {
-  for (const HankinSweepSite &site : HANKIN_SWEEP_SITES) {
+  for (const StepLegSite &site : HANKIN_SWEEP_SITES) {
     const auto split = islamic_split(IslamicStars<288, 144>::GENERATED_BUDGET);
     hs::random().seed(2026u);
 
@@ -272,7 +272,7 @@ inline void test_opleg_hankin_sweep_smoke() {
     Animation::OpLeg anim(
         seed,
         Animation::OpLeg::HankinSweepSpec{.theta_start = 0.0f,
-                                          .theta_end = site.theta_star,
+                                          .theta_end = site.param,
                                           .sweep_frames = SWEEP},
         leg, cb, handoff);
 

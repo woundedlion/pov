@@ -171,4 +171,11 @@ inline constexpr const char *ADMITTED_MARKER = "death: admitted";
 
 /** @brief Records successful admission of the death case's valid companion. */
 inline void death_admitted() { std::fprintf(stderr, "%s\n", ADMITTED_MARKER); }
+
+/** @brief Reports a failed fixture before it can reach the probed guard.
+ * @param why Fixture precondition that failed. */
+[[noreturn]] inline void death_fixture_failed(const char *why) {
+  std::fprintf(stderr, "death: fixture failed: %s\n", why);
+  std::exit(0);
+}
 } // namespace hs_test::death_tests

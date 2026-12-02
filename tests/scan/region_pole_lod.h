@@ -17,6 +17,35 @@ namespace hs_test::scan_tests {
 // ============================================================================
 
 /**
+ * @brief Draws the same prepared face through either scan path.
+ * @tparam W,H Canvas dimensions.
+ * @tparam Inspect Optional face inspection callback type.
+ * @param pipeline Scan pipeline.
+ * @param canvas Target canvas.
+ * @param vertices Face positions.
+ * @param indices Face vertex indices.
+ * @param color Constant fragment color.
+ * @param fused Whether to use the prepared-face rasterizer.
+ * @param inspect Checks run after preparation and before drawing.
+ */
+template <int W, int H, typename Inspect = void (*)(const SDF::PreparedFace &)>
+inline void draw_prepared_face(
+    Pipeline<W, H> &pipeline, Canvas &canvas,
+    std::span<const math::Vector> vertices, std::span<const uint16_t> indices,
+    const Color4 &color, bool fused,
+    Inspect inspect = [](const SDF::PreparedFace &) {}) {
+  SDF::FaceScratchBuffer scratch;
+  SDF::PreparedFace face(vertices, indices, scratch, H + hs::H_OFFSET, H,
+                         &canvas.clip(), nullptr, SDF::BOUNDS_MARGIN);
+  inspect(face);
+  auto shader = [&](const math::Vector &, Fragment &f) { f.color = color; };
+  if (fused)
+    Scan::rasterize_face<W, H, Pipeline<W, H>>(pipeline, canvas, face, shader);
+  else
+    Scan::rasterize<W, H, false>(pipeline, canvas, face, shader);
+}
+
+/**
  * @brief Verifies rasterize_face walks the pixels scan_region walks.
  * @details The same SDF::PreparedFace drawn through Scan::rasterize and
  * Scan::rasterize_face lights the same pixels with the same coverage. Scoped to
@@ -24,7 +53,6 @@ namespace hs_test::scan_tests {
  */
 inline void test_face_rasterize_matches_scan_region() {
   constexpr int W = 96, H = 64;
-  constexpr int HV = H + hs::H_OFFSET;
   const ScopedPoleLod lod(0.0f);
 
   // x0 == x1 leaves the frame unclipped; a margin that underflows x0 gives the
@@ -49,17 +77,7 @@ inline void test_face_rasterize_matches_scan_region() {
     auto render = [&](bool fused) {
       return render_stub_frame<W, H>(
           setup, [&](auto &pipeline, Canvas &canvas) {
-            SDF::FaceScratchBuffer scratch;
-            SDF::PreparedFace face(vspan, ispan, scratch, HV, H, &canvas.clip(),
-                                   nullptr, SDF::BOUNDS_MARGIN);
-            auto shader = [&](const math::Vector &, Fragment &f) {
-              f.color = color;
-            };
-            if (fused)
-              Scan::rasterize_face<W, H, Pipeline<W, H>>(pipeline, canvas, face,
-                                                         shader);
-            else
-              Scan::rasterize<W, H, false>(pipeline, canvas, face, shader);
+            draw_prepared_face(pipeline, canvas, vspan, ispan, color, fused);
           });
     };
     const auto expected = render(false);
@@ -278,7 +296,6 @@ inline void test_pole_lod_run_clamps_to_max_run() {
  */
 inline void test_pole_lod_shading_matches_undecimated() {
   constexpr int W = 96, H = 64;
-  constexpr int HV = H + hs::H_OFFSET;
   const ScopedPoleLod scoped_lod(0.0f);
   const Color4 color(Pixel(60000, 45000, 30000), 1.0f);
 
@@ -308,15 +325,8 @@ inline void test_pole_lod_shading_matches_undecimated() {
     uint16_t idx[8];
     build_regular_face(basis, sides, rho, 0.0f, verts, idx, phase);
     return render_stub_frame<W, H>([&](auto &pipe, Canvas &canvas) {
-      SDF::FaceScratchBuffer scratch;
-      SDF::PreparedFace face(std::span<const math::Vector>(verts, sides),
-                             std::span<const uint16_t>(idx, sides), scratch, HV,
-                             H, &canvas.clip(), nullptr, SDF::BOUNDS_MARGIN);
-      auto shader = [&](const math::Vector &, Fragment &f) { f.color = color; };
-      if (fused)
-        Scan::rasterize_face<W, H, Pipeline<W, H>>(pipe, canvas, face, shader);
-      else
-        Scan::rasterize<W, H, false>(pipe, canvas, face, shader);
+      draw_prepared_face(pipe, canvas, std::span(verts, sides),
+                         std::span(idx, sides), color, fused);
     });
   };
 
@@ -404,17 +414,12 @@ inline void test_pole_lod_shading_matches_undecimated() {
       idx[i] = static_cast<uint16_t>(i);
     }
     return render_stub_frame<W, H>([&](auto &pipe, Canvas &canvas) {
-      SDF::FaceScratchBuffer scratch;
-      SDF::PreparedFace face(std::span<const math::Vector>(verts, 3),
-                             std::span<const uint16_t>(idx, 3), scratch, HV, H,
-                             &canvas.clip(), nullptr, SDF::BOUNDS_MARGIN);
-      HS_EXPECT_TRUE(PreparedFaceTestAccess::linear_dist(face));
-      HS_EXPECT_GT(face.cull_radius_sq(), 0.25f);
-      auto shader = [&](const math::Vector &, Fragment &f) { f.color = color; };
-      if (fused)
-        Scan::rasterize_face<W, H, Pipeline<W, H>>(pipe, canvas, face, shader);
-      else
-        Scan::rasterize<W, H, false>(pipe, canvas, face, shader);
+      draw_prepared_face(pipe, canvas, std::span(verts, 3), std::span(idx, 3),
+                         color, fused, [](const SDF::PreparedFace &face) {
+                           HS_EXPECT_TRUE(
+                               PreparedFaceTestAccess::linear_dist(face));
+                           HS_EXPECT_GT(face.cull_radius_sq(), 0.25f);
+                         });
     });
   };
 
@@ -527,17 +532,14 @@ inline void test_pole_lod_concave_face_matches_undecimated() {
     auto draw = [&](float lod) {
       Render::pole_lod_aggressiveness = lod;
       return render_stub_frame<W, H>([&](auto &pipe, Canvas &canvas) {
-        SDF::FaceScratchBuffer scratch;
-        SDF::PreparedFace face(std::span<const math::Vector>(vertices, 8),
-                               std::span<const uint16_t>(indices, 8), scratch,
-                               H + hs::H_OFFSET, H, &canvas.clip(), nullptr,
-                               SDF::BOUNDS_MARGIN);
-        HS_EXPECT_FALSE(face.is_convex());
-        HS_EXPECT_EQ(PreparedFaceTestAccess::linear_dist(face), fc.rho < 0.2f);
-        auto shade = [](const math::Vector &, Fragment &f) {
-          f.color = Color4(Pixel(60000, 45000, 30000), 1.0f);
-        };
-        Scan::rasterize_face<W, H>(pipe, canvas, face, shade);
+        const Color4 color(Pixel(60000, 45000, 30000), 1.0f);
+        draw_prepared_face(pipe, canvas, vertices, indices, color, true,
+                           [&](const SDF::PreparedFace &face) {
+                             HS_EXPECT_FALSE(face.is_convex());
+                             HS_EXPECT_EQ(
+                                 PreparedFaceTestAccess::linear_dist(face),
+                                 fc.rho < 0.2f);
+                           });
       });
     };
     const auto plain = draw(0.0f);

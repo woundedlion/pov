@@ -9,6 +9,7 @@
 
 #include "tests/plot_scan/fixture.h"
 #include <numbers>
+#include <utility>
 
 namespace hs_test {
 namespace plot_scan_tests {
@@ -262,6 +263,38 @@ inline void test_piecewise_inner_knot_pass_emitted_once() {
 }
 
 /**
+ * @brief Samples a unit-sphere path into a piecewise-linear unwrapped column.
+ * @tparam W Canvas width.
+ * @tparam Position Unit-sphere path callable.
+ * @param position Path being sampled.
+ * @param t0,t1 Time interval.
+ * @param segments Number of straight pieces.
+ * @param origin Nearest column at t0, selecting the initial wrap.
+ * @return Callable returning the interpolated column at a time in the span.
+ */
+template <int W, typename Position>
+inline auto sampled_column_track(const Position &position, double t0, double t1,
+                                 int segments, double origin) {
+  std::vector<double> samples;
+  samples.reserve(segments + 1);
+  double previous = origin;
+  for (int i = 0; i <= segments; ++i) {
+    const math::Vector p = position(t0 + (t1 - t0) * i / segments);
+    double column =
+        std::atan2(static_cast<double>(p.z), static_cast<double>(p.x)) *
+        (W / (2.0 * std::numbers::pi));
+    column += W * std::round((previous - column) / W);
+    samples.push_back(column);
+    previous = column;
+  }
+  return [samples = std::move(samples), t0, t1, segments](double t) {
+    const double sample = (t - t0) / (t1 - t0) * segments;
+    const int i = std::min(static_cast<int>(sample), segments - 1);
+    return samples[i] + (samples[i + 1] - samples[i]) * (sample - i);
+  };
+}
+
+/**
  * @brief Checks a modelled sphere track's passes against brute force.
  * @param exact Unit path over the span.
  * @param t0,t1 Span.
@@ -278,22 +311,8 @@ inline bool check_track_passes(const std::function<math::Vector(double)> &exact,
   if (!Spacetime::model_track<W>(from, to, deviation,
                                  static_cast<float>(t1 - t0), track))
     return false;
-  // Unwrap each sampled column against the one before, from the origin.
-  std::vector<double> samples;
-  double last = track.origin;
-  for (int i = 0; i <= 8192; ++i) {
-    const math::Vector p = exact(t0 + (t1 - t0) * i / 8192.0);
-    double x = std::atan2(static_cast<double>(p.z), static_cast<double>(p.x)) *
-               (W / (2.0 * std::numbers::pi));
-    x += W * std::round((last - x) / W);
-    samples.push_back(x);
-    last = x;
-  }
-  const auto track_column = [&](double t) {
-    const double s = (t - t0) / (t1 - t0) * 8192.0;
-    const int i = std::min(static_cast<int>(s), 8191);
-    return samples[i] + (samples[i + 1] - samples[i]) * (s - i);
-  };
+  const auto track_column =
+      sampled_column_track<W>(exact, t0, t1, 8192, track.origin);
   const auto truth = brute_force_passes<W>(track_column, t0, t1);
   PassList solved;
   Spacetime::track_crossings<W>(track, static_cast<float>(t0),

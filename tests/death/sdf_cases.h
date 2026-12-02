@@ -21,6 +21,55 @@ inline void case_sdf_polygon_side_count() {
   (void)poly;
 }
 
+/** @brief Admits a valid shape, then probes one rejected constructor input.
+ * @tparam Shape SDF leaf type.
+ * @param radius Probe radius.
+ * @param sides Probe side count. */
+template <typename Shape>
+inline void reject_sdf_shape(float radius, int sides) {
+  (void)Shape(DEATH_IDENTITY_BASIS, opaque(0.5f), opaque(5), 0.0f);
+  death_admitted();
+  (void)Shape(DEATH_IDENTITY_BASIS, opaque(radius), opaque(sides), 0.0f);
+}
+
+/** @brief Pins the PlanarPolygon guard: radius must be positive. */
+inline void case_sdf_planar_polygon_zero_radius() {
+  reject_sdf_shape<SDF::PlanarPolygon>(0.0f, 5);
+}
+
+/** @brief Pins the PlanarPolygon guard: radius exceeds a hemisphere (build inverted). */
+inline void case_sdf_planar_polygon_wide_radius() {
+  reject_sdf_shape<SDF::PlanarPolygon>(1.5f, 5);
+}
+
+/** @brief Pins the SphericalPolygon guard: sides must be at least 3. */
+inline void case_sdf_spherical_polygon_side_count() {
+  reject_sdf_shape<SDF::SphericalPolygon>(0.5f, 2);
+}
+
+/** @brief Pins the SphericalPolygon guard: radius must be positive. */
+inline void case_sdf_spherical_polygon_zero_radius() {
+  reject_sdf_shape<SDF::SphericalPolygon>(0.0f, 5);
+}
+
+/** @brief Pins the Star guard: sides must be at least 3. */
+inline void case_sdf_star_side_count() { reject_sdf_shape<SDF::Star>(0.5f, 2); }
+
+/** @brief Pins the Star guard: radius must be positive. */
+inline void case_sdf_star_zero_radius() {
+  reject_sdf_shape<SDF::Star>(0.0f, 5);
+}
+
+/** @brief Pins the Star guard: radius exceeds a hemisphere (build inverted). */
+inline void case_sdf_star_wide_radius() {
+  reject_sdf_shape<SDF::Star>(1.5f, 5);
+}
+
+/** @brief Pins the Flower guard: sides must be at least 3. */
+inline void case_sdf_flower_side_count() {
+  reject_sdf_shape<SDF::Flower>(0.5f, 2);
+}
+
 /**
  * @brief Death case: an angular repeat around a non-unit axis must trap.
  */
@@ -67,6 +116,20 @@ inline void case_sdf_distorted_ring_two_knots() {
 inline void case_sdf_twist_zero_major_radius() {
   SDF::Warp::Twist tw(opaque(2), opaque(0.1f), opaque(0.0f)); // R = 0 -> trap
   (void)tw;
+}
+
+/** @brief Pins the Twist guard: twist must be nonnegative. */
+inline void case_sdf_twist_negative_count() {
+  (void)SDF::Warp::Twist(opaque(2), opaque(0.1f), 1.0f);
+  death_admitted();
+  (void)SDF::Warp::Twist(opaque(-1), 0.1f, 1.0f);
+}
+
+/** @brief Pins the Twist guard: amplitude must be nonnegative. */
+inline void case_sdf_twist_negative_amplitude() {
+  (void)SDF::Warp::Twist(opaque(2), opaque(0.1f), 1.0f);
+  death_admitted();
+  (void)SDF::Warp::Twist(2, opaque(-0.1f), 1.0f);
 }
 
 /** @brief Twisted torus tracing requires a minor radius at most half the major radius. */
@@ -305,7 +368,8 @@ inline void case_face_handle_retargeted_by_early_cull() {
                    nullptr, SDF::BOUNDS_MARGIN);
   const auto bounds = culled.get_vertical_bounds<H>();
   if (!(bounds.y_min > bounds.y_max) || storage.tables.claim_seq != table_claim)
-    std::abort();
+    death_fixture_failed(
+        "latitude cull did not reject before claiming face tables");
   (void)copy.get_vertical_bounds<H>();
 }
 

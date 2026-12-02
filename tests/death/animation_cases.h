@@ -9,6 +9,7 @@
 
 #include "tests/death/context.h"
 #include "tests/death/fixtures.h"
+#include "tests/mesh_test_util.h"
 
 namespace hs_test::death_tests {
 
@@ -730,6 +731,19 @@ inline void case_segue_sprite_no_slot() {
   while (Timeline::remaining() > 0)
     tl.add(0, Animation::Transition(sink, 1.0f, 1000, math::ease_linear));
   Segue::schedule_faded_sprite(tl, [](Canvas &, float) {}, 4, 1);
+}
+
+/** @brief Compaction requires the slot opposite the live front mesh. */
+inline void case_mesh_carousel_compact_front_slot() {
+  reset_globals();
+  MeshCarousel<Segue::Crossfade> carousel;
+  compile_solid<Solids::Octahedron>(carousel.current(), persistent_arena,
+                                    scratch_arena_a);
+  const auto after_reset = [](Arena &) {};
+  carousel.compact_keep_front(1 - carousel.front_index(), after_reset);
+  if (carousel.current().vertices.size() == Solids::Octahedron::NUM_VERTS)
+    death_admitted();
+  carousel.compact_keep_front(opaque(carousel.front_index()), after_reset);
 }
 
 /** @brief Death case: a segue must target the already-flipped front slot. */

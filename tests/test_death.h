@@ -50,11 +50,6 @@ inline int run_death_tests() {
     report_guard_coverage(cs, n, lines.data());
     return fixture.result();
   }
-  check_shader_chain_colorize_companion();
-  check_islamicstars_landing_handoff_companion();
-  check_reaction_lattice_arena_companion();
-  check_hyperlattice_trace_companion();
-  check_catalog_field_curve_companion();
   if (shard.role == ShardSpec::Role::SHARD)
     std::remove(shard_record_path(shard.dir, shard.index).c_str());
 

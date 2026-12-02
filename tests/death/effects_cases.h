@@ -93,25 +93,23 @@ inline void case_composed_registration_parameter_count() {
   effect.register_parameters();
 }
 
-/** @brief Confirms the shader-chain colorize stage before refusal probes. */
-inline void check_shader_chain_colorize_companion() {
-  using WB = hs_test::shader_chain_tests::ShaderChainWhiteBox;
-  reset_globals();
-  WB::FX effect;
-  effect.init();
-  const int index = WB::colorize_index(effect);
-  const auto ops = WB::program(effect).ops();
-  HS_EXPECT_TRUE(index >= 0 && static_cast<size_t>(index) < ops.size());
-  if (index >= 0 && static_cast<size_t>(index) < ops.size())
-    HS_EXPECT_EQ(
-        std::string_view(ops[index].op->operator_id),
-        std::string_view(Pullback::Interp::Op::ColorizeGeneratedPaletteV4::ID));
-  reset_globals();
-}
-
-/** @brief Death case: shader chain missing colorize. */
+/** @brief A shader chain requires a colorize stage. */
 inline void case_shader_chain_missing_colorize() {
   using WB = hs_test::shader_chain_tests::ShaderChainWhiteBox;
+  reset_globals();
+  {
+    WB::FX effect;
+    effect.init();
+    const int index = WB::colorize_index(effect);
+    const auto ops = WB::program(effect).ops();
+    if (index < 0 || static_cast<size_t>(index) >= ops.size() ||
+        std::string_view(ops[index].op->operator_id) !=
+            Pullback::Interp::Op::ColorizeGeneratedPaletteV4::ID)
+      death_fixture_failed(
+          "initialized shader chain lacks its colorize operator");
+    death_admitted();
+  }
+  reset_globals();
   WB::FX effect;
   (void)WB::colorize_index(effect);
 }
@@ -185,22 +183,18 @@ inline HyperLatticeDetail::FrameState hyperlattice_octet_frame(
   return frame;
 }
 
-/** @brief Confirms octet trace preparation accepts a valid frame. */
-inline void check_hyperlattice_trace_companion() {
+/** @brief Rejects octet trace preparation with a negative pixel angle. */
+inline void case_hyperlattice_invalid_trace_settings() {
   using WB = hs_test::hyper_lattice_tests::HyperLatticeWhiteBox;
   reset_globals();
   {
     WB::Effect effect;
     effect.init();
-    HS_EXPECT_TRUE(
-        WB::prepare_traced(effect, hyperlattice_octet_frame(effect)).valid);
+    if (!WB::prepare_traced(effect, hyperlattice_octet_frame(effect)).valid)
+      death_fixture_failed("valid octet trace was refused");
+    death_admitted();
   }
   reset_globals();
-}
-
-/** @brief Death case: hyperlattice invalid trace settings. */
-inline void case_hyperlattice_invalid_trace_settings() {
-  using WB = hs_test::hyper_lattice_tests::HyperLatticeWhiteBox;
   WB::Effect effect;
   effect.init();
   auto frame = hyperlattice_octet_frame(effect);
@@ -332,35 +326,28 @@ inline void case_islamicstars_bridge_continuation() {
   effects_tests::IslamicBuildProbe::invalid_bridge_continuation(effect);
 }
 
-/** @brief A landing carries the departed face's palette into the next leg. */
-inline void check_islamicstars_landing_handoff_companion() {
-  using WB = effects_tests::IslamicBuildProbe;
-  hs_test::reset_globals();
-  WB::IS effect;
-  const uint16_t topology[] = {0};
-  const uint8_t palettes[] = {5};
-  const Animation::OpLeg::Landing landing{.topology = topology,
-                                          .faces = 1,
-                                          .from_palette = palettes,
-                                          .preserve_palette = true};
-  uint8_t storage[64];
-  Arena scratch(storage, sizeof(storage));
-  const auto handoff = WB::landing_handoff(effect, landing, 1, scratch);
-  HS_EXPECT_EQ(handoff.prev_faces, 1u);
-  HS_EXPECT_EQ(handoff.prev_face_palette[0], 5);
-}
-
 /** @brief A landing must cover every face in the departed mesh. */
 inline void case_islamicstars_landing_handoff_short() {
   using WB = effects_tests::IslamicBuildProbe;
-  hs_test::reset_globals();
-  WB::IS effect;
   const uint16_t topology[] = {0};
   const uint8_t palettes[] = {5};
   const Animation::OpLeg::Landing landing{.topology = topology,
                                           .faces = 1,
                                           .from_palette = palettes,
                                           .preserve_palette = true};
+  reset_globals();
+  {
+    WB::IS effect;
+    uint8_t storage[64];
+    Arena scratch(storage, sizeof(storage));
+    const auto handoff = WB::landing_handoff(effect, landing, 1, scratch);
+    if (handoff.prev_faces != 1 || !handoff.prev_face_palette ||
+        handoff.prev_face_palette[0] != palettes[0])
+      death_fixture_failed("landing did not preserve the departed palette");
+    death_admitted();
+  }
+  reset_globals();
+  WB::IS effect;
   uint8_t storage[64];
   Arena scratch(storage, sizeof(storage));
   (void)WB::landing_handoff(effect, landing, opaque(size_t{2}), scratch);
@@ -400,19 +387,17 @@ struct UninitializedReactionLattice
   using ReactionDiffusionBase::init_lattice;
 };
 
-/** @brief Confirms a valid arena accepts reaction lattice initialization. */
-inline void check_reaction_lattice_arena_companion() {
+/** @brief Reaction lattice initialization requires a persistent arena. */
+inline void case_reaction_lattice_arena_missing() {
   reset_globals();
   {
     UninitializedReactionLattice effect;
     effect.init_lattice();
-    HS_EXPECT_GT(persistent_arena.get_offset(), 0u);
+    if (persistent_arena.get_offset() == 0)
+      death_fixture_failed("reaction lattice did not use the persistent arena");
+    death_admitted();
   }
   reset_globals();
-}
-
-/** @brief Death case: reaction lattice arena missing. */
-inline void case_reaction_lattice_arena_missing() {
   configure_arenas(0, 0, 0);
   UninitializedReactionLattice effect;
   effect.init_lattice();

@@ -14,6 +14,7 @@
 #include "tests/pixel_test_util.h"
 #include "tests/test_fixture.h"
 #include "tests/test_harness.h"
+#include "tests/vec_test_util.h"
 
 namespace hs_test::pullback_tests {
 
@@ -134,16 +135,10 @@ inline void test_pullback_single_center_ripple_support() {
       const auto a = grouped_ripples(view, exact, false, &cached.support);
       const auto b = grouped_ripples(view, exact, false);
       const auto lazy = supported_ripples(view, deferred);
-      HS_EXPECT_EQ(lazy.sphere.x, b.sphere.x);
-      HS_EXPECT_EQ(lazy.sphere.y, b.sphere.y);
-      HS_EXPECT_EQ(lazy.sphere.z, b.sphere.z);
+      HS_EXPECT_VEC(lazy.sphere, b.sphere, 0.0f);
       const auto ordered = supported_ripples(view, cached);
-      HS_EXPECT_EQ(ordered.sphere.x, b.sphere.x);
-      HS_EXPECT_EQ(ordered.sphere.y, b.sphere.y);
-      HS_EXPECT_EQ(ordered.sphere.z, b.sphere.z);
-      HS_EXPECT_EQ(a.sphere.x, b.sphere.x);
-      HS_EXPECT_EQ(a.sphere.y, b.sphere.y);
-      HS_EXPECT_EQ(a.sphere.z, b.sphere.z);
+      HS_EXPECT_VEC(ordered.sphere, b.sphere, 0.0f);
+      HS_EXPECT_VEC(a.sphere, b.sphere, 0.0f);
       HS_EXPECT_EQ(a.path_length, b.path_length);
     };
     for (int i = 0; i < 256; ++i)
@@ -170,9 +165,7 @@ inline void test_pullback_single_center_ripple_support() {
                grouped_ripples(math::Z_AXIS, merged, true).path_length);
   const auto a = supported_ripples(math::Z_AXIS, edited);
   const auto b = grouped_ripples(math::Z_AXIS, merged, false);
-  HS_EXPECT_EQ(a.sphere.x, b.sphere.x);
-  HS_EXPECT_EQ(a.sphere.y, b.sphere.y);
-  HS_EXPECT_EQ(a.sphere.z, b.sphere.z);
+  HS_EXPECT_VEC(a.sphere, b.sphere, 0.0f);
   PreparedRipples polar;
   polar.count = 1;
   auto &front = polar.waves[0].ripple;
@@ -188,17 +181,13 @@ inline void test_pullback_single_center_ripple_support() {
   HS_EXPECT_EQ(supported_ripples(pole_view, guarded, true).path_length,
                sequential_ripples(pole_view, polar, true).path_length);
   const auto sequential = sequential_ripples(pole_view, polar, false);
-  HS_EXPECT_EQ(safe.sphere.x, sequential.sphere.x);
-  HS_EXPECT_EQ(safe.sphere.y, sequential.sphere.y);
-  HS_EXPECT_EQ(safe.sphere.z, sequential.sphere.z);
+  HS_EXPECT_VEC(safe.sphere, sequential.sphere, 0.0f);
   polar.defer_cosines = true;
   front.cos_near = -1.0f;
   front.cos_far = 1.0f;
   const auto deferred_pole =
       supported_ripples(pole_view, SupportedRipples{polar});
-  HS_EXPECT_EQ(deferred_pole.sphere.x, sequential.sphere.x);
-  HS_EXPECT_EQ(deferred_pole.sphere.y, sequential.sphere.y);
-  HS_EXPECT_EQ(deferred_pole.sphere.z, sequential.sphere.z);
+  HS_EXPECT_VEC(deferred_pole.sphere, sequential.sphere, 0.0f);
   PreparedRipples overflow;
   overflow.count = RIPPLE_BURST_GROUPS + 1;
   for (uint8_t i = 0; i < overflow.count; ++i)
@@ -210,9 +199,7 @@ inline void test_pullback_single_center_ripple_support() {
     const auto a =
         grouped_ripples(math::Y_AXIS, overflow, track, &cached.support);
     const auto b = grouped_ripples(math::Y_AXIS, overflow, track);
-    HS_EXPECT_EQ(a.sphere.x, b.sphere.x);
-    HS_EXPECT_EQ(a.sphere.y, b.sphere.y);
-    HS_EXPECT_EQ(a.sphere.z, b.sphere.z);
+    HS_EXPECT_VEC(a.sphere, b.sphere, 0.0f);
     HS_EXPECT_EQ(a.path_length, b.path_length);
   }
 }
@@ -234,9 +221,7 @@ inline void test_pullback_periodic_ripple() {
       math::Vector::from_spherical(0.0f, 0.5f * math::PI_F);
   const Pullback::SurfaceResult start = Pullback::Surface::periodic_ripple(
       midpoint, Pullback::Surface::prepare_ripple(params, 0.0f), true);
-  HS_EXPECT_EQ(start.sphere.x, midpoint.x);
-  HS_EXPECT_EQ(start.sphere.y, midpoint.y);
-  HS_EXPECT_EQ(start.sphere.z, midpoint.z);
+  HS_EXPECT_VEC(start.sphere, midpoint, 0.0f);
   HS_EXPECT_EQ(start.path_length, 0.0f);
 
   const Pullback::SurfaceResult crest = Pullback::Surface::periodic_ripple(
@@ -246,9 +231,7 @@ inline void test_pullback_periodic_ripple() {
 
   const Pullback::SurfaceResult wrapped = Pullback::Surface::periodic_ripple(
       midpoint, Pullback::Surface::prepare_ripple(params, 1.0f), true);
-  HS_EXPECT_EQ(wrapped.sphere.x, start.sphere.x);
-  HS_EXPECT_EQ(wrapped.sphere.y, start.sphere.y);
-  HS_EXPECT_EQ(wrapped.sphere.z, start.sphere.z);
+  HS_EXPECT_VEC(wrapped.sphere, start.sphere, 0.0f);
   HS_EXPECT_EQ(wrapped.path_length, start.path_length);
 }
 
@@ -345,9 +328,7 @@ inline void test_pullback_group_rotation_polynomial() {
             (output.z - expected[2]) * (output.z - expected[2]);
         HS_EXPECT_LE(error_sq, 1e-12);
         if (fabsf(angle) > 0.5f) {
-          HS_EXPECT_EQ(output.x, reference.x);
-          HS_EXPECT_EQ(output.y, reference.y);
-          HS_EXPECT_EQ(output.z, reference.z);
+          HS_EXPECT_VEC(output, reference, 0.0f);
         }
       }
     }
@@ -360,9 +341,7 @@ inline void test_pullback_grouped_ripple_identity() {
   for (bool track_path : {false, true}) {
     const auto result =
         Pullback::SphereAnimation::grouped_ripples(view, EMPTY, track_path);
-    HS_EXPECT_EQ(result.sphere.x, view.x);
-    HS_EXPECT_EQ(result.sphere.y, view.y);
-    HS_EXPECT_EQ(result.sphere.z, view.z);
+    HS_EXPECT_VEC(result.sphere, view, 0.0f);
     HS_EXPECT_EQ(result.path_length, 0.0f);
   }
 }
@@ -377,14 +356,10 @@ inline void test_pullback_grouped_ripple_analytic_crest() {
       Pullback::SphereAnimation::grouped_ripples(math::X_AXIS, prepared, true);
   const auto untracked =
       Pullback::SphereAnimation::grouped_ripples(math::X_AXIS, prepared, false);
-  HS_EXPECT_NEAR(tracked.sphere.x, expected.x, 1e-6f);
-  HS_EXPECT_NEAR(tracked.sphere.y, expected.y, 1e-6f);
-  HS_EXPECT_NEAR(tracked.sphere.z, expected.z, 1e-6f);
+  HS_EXPECT_VEC(tracked.sphere, expected, 1e-6f);
   HS_EXPECT_NEAR(tracked.path_length, 0.075f, 1e-6f);
   HS_EXPECT_GT(tracked.path_length, 0.07f);
-  HS_EXPECT_EQ(untracked.sphere.x, tracked.sphere.x);
-  HS_EXPECT_EQ(untracked.sphere.y, tracked.sphere.y);
-  HS_EXPECT_EQ(untracked.sphere.z, tracked.sphere.z);
+  HS_EXPECT_VEC(untracked.sphere, tracked.sphere, 0.0f);
   HS_EXPECT_EQ(untracked.path_length, 0.0f);
 }
 
@@ -399,9 +374,7 @@ inline void test_pullback_grouped_ripple_order() {
   const math::Vector expected = ripple_test_sequential(math::X_AXIS, prepared);
   const auto result =
       Pullback::SphereAnimation::grouped_ripples(math::X_AXIS, prepared, true);
-  HS_EXPECT_NEAR(result.sphere.x, expected.x, 1e-5f);
-  HS_EXPECT_NEAR(result.sphere.y, expected.y, 1e-5f);
-  HS_EXPECT_NEAR(result.sphere.z, expected.z, 1e-5f);
+  HS_EXPECT_VEC(result.sphere, expected, 1e-5f);
   std::swap(prepared.waves[0], prepared.waves[3]);
   const math::Vector reversed = ripple_test_sequential(math::X_AXIS, prepared);
   HS_EXPECT_GT((reversed - expected).length(), 1e-4f);
@@ -453,9 +426,7 @@ inline void test_pullback_grouped_ripple_parameter_grid() {
               HS_EXPECT_NEAR(math::dot(result.sphere, result.sphere), 1.0f,
                              1e-5f);
               HS_EXPECT_LE(error, 0.002f);
-              HS_EXPECT_EQ(untracked.sphere.x, result.sphere.x);
-              HS_EXPECT_EQ(untracked.sphere.y, result.sphere.y);
-              HS_EXPECT_EQ(untracked.sphere.z, result.sphere.z);
+              HS_EXPECT_VEC(untracked.sphere, result.sphere, 0.0f);
               HS_EXPECT_EQ(untracked.path_length, 0.0f);
             }
           }
@@ -477,9 +448,7 @@ inline void test_pullback_grouped_ripple_guards() {
         math::Vector(sinf(0.02f), cosf(0.02f), 0.0f)}) {
     const auto expected = ripple_test_sequential(view, prepared);
     const auto result = grouped_ripples(view, prepared, true);
-    HS_EXPECT_NEAR(result.sphere.x, expected.x, 1e-5f);
-    HS_EXPECT_NEAR(result.sphere.y, expected.y, 1e-5f);
-    HS_EXPECT_NEAR(result.sphere.z, expected.z, 1e-5f);
+    HS_EXPECT_VEC(result.sphere, expected, 1e-5f);
     HS_EXPECT_TRUE(std::isfinite(result.path_length));
   }
 }
@@ -843,9 +812,8 @@ inline void test_pullback_radial_ripple_crest() {
       radial_ripples(math::X_AXIS, prepared, true, &tables, 1.0f);
   // Half-way through its period the wave carries half its strength.
   const float crest = 0.5f * params.strength;
-  HS_EXPECT_NEAR(result.sphere.x, cosf(crest), 1e-6f);
-  HS_EXPECT_NEAR(result.sphere.y, -sinf(crest), 1e-6f);
-  HS_EXPECT_NEAR(result.sphere.z, 0.0f, 1e-6f);
+  HS_EXPECT_VEC(result.sphere, math::Vector(cosf(crest), -sinf(crest), 0.0f),
+                1e-6f);
   HS_EXPECT_NEAR(result.path_length, crest, 1e-6f);
   const auto untracked =
       radial_ripples(math::X_AXIS, prepared, false, &tables, 1.0f);
@@ -871,9 +839,7 @@ inline void test_pullback_radial_ripple_fallback() {
     const math::Vector view = math::Vector(0.4f, 0.5f, 0.6f).normalized();
     const auto expected = grouped_ripples(view, prepared, true);
     const auto result = radial_ripples(view, prepared, true, &tables, 1.0f);
-    HS_EXPECT_EQ(result.sphere.x, expected.sphere.x);
-    HS_EXPECT_EQ(result.sphere.y, expected.sphere.y);
-    HS_EXPECT_EQ(result.sphere.z, expected.sphere.z);
+    HS_EXPECT_VEC(result.sphere, expected.sphere, 0.0f);
     HS_EXPECT_EQ(result.path_length, expected.path_length);
   }
   params = {};

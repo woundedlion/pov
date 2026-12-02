@@ -618,12 +618,14 @@ float chamber_noise_error(Fold fold, float scale) {
   return worst;
 }
 
+/** Maximum absolute error of the qualified scalar cache. */
+inline constexpr float CHAMBER_NOISE_SCALAR_BOUND = 0.04f;
+
 /** @brief Every symmetry group's chart frame maps chart axes onto its
  *  geometry and its cached noise matches direct noise over the chamber at
  *  column times, within the dodecahedral chart's qualified error. */
 inline void test_chamber_noise_cache_every_group() {
   using namespace Pullback::Modulation;
-  constexpr float TOLERANCE = 0.04f;
   const auto expect_frame = [](const auto chart, const ChamberGeometry &g) {
     using Chart = decltype(chart);
     const auto near = [](const math::Vector &a, const math::Vector &b) {
@@ -646,7 +648,7 @@ inline void test_chamber_noise_cache_every_group() {
     expect_frame(Chart{}, G);
     const float error = chamber_noise_error<Chart>(fold, Chart::MAX_SCALE);
     HS_EXPECT_GE(error, 0.0f);
-    HS_EXPECT_LE(error, TOLERANCE);
+    HS_EXPECT_LE(error, CHAMBER_NOISE_SCALAR_BOUND);
   };
   check.template operator()<DODECAHEDRAL_CHAMBER, 0.0f>(
       [](const math::Vector &v) {
@@ -684,7 +686,7 @@ inline void test_chamber_noise_cache_every_group() {
       },
       Wedge::MAX_SCALE);
   HS_EXPECT_GE(wedge, 0.0f);
-  HS_EXPECT_LE(wedge, TOLERANCE);
+  HS_EXPECT_LE(wedge, CHAMBER_NOISE_SCALAR_BOUND);
 }
 
 /** @brief Octahedral kaleidoscope with phase-sampled noise hue.
@@ -737,6 +739,8 @@ struct OctahedralNoiseProbe
   static constexpr uint32_t PARAMETER_SCHEMA_VERSION = 1;
   /** @brief Frames spent on each preset before automatic selection. */
   static constexpr uint16_t PRESET_DWELL_FRAMES = 600;
+  /** @brief Noise hue rotation amount. */
+  static constexpr float HUE_AMOUNT = 0.5f;
   /** @brief Noise hue at a seed, scale and speed outside the dodecahedral
    *  recipe.
    * @return Initial parameter block. */
@@ -750,7 +754,7 @@ struct OctahedralNoiseProbe
     config.seed = Stationary ? Pullback::HUE_NOISE_SEED : 1234;
     config.noise.scale = Stationary ? 1.0f : 1.7f;
     config.noise.speed = Stationary ? 0.0f : 0.0001f;
-    config.mechanic = {ColorModulation::Mechanic::HUE_ROTATION, 0.5f};
+    config.mechanic = {ColorModulation::Mechanic::HUE_ROTATION, HUE_AMOUNT};
     return params;
   }
   /** @brief Binds the probe choreography customizations.
@@ -806,7 +810,7 @@ inline void test_chamber_noise_cache_octahedral_effect() {
   HS_EXPECT_TRUE(cached);
   HS_EXPECT_FALSE(direct_cached);
   HS_EXPECT_EQ(a.size(), b.size());
-  constexpr float HUE_BOUND = 0.5f * 0.04f;
+  constexpr float HUE_BOUND = Cached::HUE_AMOUNT * CHAMBER_NOISE_SCALAR_BOUND;
   const int bound = static_cast<int>(2.0f * math::PI_F * HUE_BOUND * 65535.0f);
   int worst = 0;
   bool differs = false;

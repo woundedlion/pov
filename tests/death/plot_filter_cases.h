@@ -805,6 +805,156 @@ inline void case_pipeline_ref_erase_not_prepared() {
   (void)erased;
 }
 
+/** @brief Samples a valid shape before probing invalid input.
+ * @tparam Fn Shape sampling function.
+ * @param sample Receives fragment storage and a valid (5) or invalid (0) input. */
+template <typename Fn> inline void reject_plot_sample_input(Fn sample) {
+  reset_globals();
+  Fragments points;
+  points.bind(scratch_arena_a, 12);
+  sample(points, opaque(5));
+  if (!points.empty())
+    death_admitted();
+  points.clear();
+  sample(points, opaque(0));
+}
+
+/** @brief Draws a valid shape before probing a zero side count.
+ * @tparam Fn Shape draw function.
+ * @param draw Receives the pipeline, canvas, side count and shader. */
+template <typename Fn> inline void reject_plot_draw_input(Fn draw) {
+  reset_globals();
+  DeathEffect effect;
+  Canvas canvas(effect);
+  Pipeline<32, 16> pipeline;
+  bool shaded = false;
+  const auto shader = [&](const math::Vector &, Fragment &fragment) {
+    fragment.color = Color4(Pixel(255, 0, 0), 1.0f);
+    shaded = true;
+  };
+  draw(pipeline, canvas, opaque(5), shader);
+  if (shaded)
+    death_admitted();
+  draw(pipeline, canvas, opaque(0), shader);
+}
+
+/** @brief Line sampling requires positive density. */
+inline void case_plot_line_density() {
+  const Fragment a{.pos = math::X_AXIS}, b{.pos = math::Y_AXIS};
+  reject_plot_sample_input([&](Fragments &points, int density) {
+    Plot::Line::sample(points, a, b, density);
+  });
+}
+
+/** @brief Ring sampling requires a positive sample count. */
+inline void case_plot_ring_samples() {
+  reject_plot_sample_input([](Fragments &points, int samples) {
+    Plot::Ring::sample(points, DEATH_IDENTITY_BASIS, 0.5f, samples);
+  });
+}
+
+/** @brief A closed ring requires a vertex to repeat. */
+inline void case_plot_closed_ring_vertices() {
+  reject_plot_sample_input([](Fragments &points, int vertices) {
+    Plot::sample_closed_ring(points, vertices,
+                             [](int) { return math::X_AXIS; });
+  });
+}
+
+/** @brief Polygon sampling rejects empty sides. */
+inline void case_plot_polygon_sample_sides() {
+  reject_plot_sample_input([](Fragments &points, int sides) {
+    Plot::Polygon<Plot::GeodesicProjection>::sample(
+        points, DEATH_IDENTITY_BASIS, 0.5f, sides);
+  });
+}
+
+/** @brief Polygon drawing rejects empty sides. */
+inline void case_plot_polygon_draw_sides() {
+  reject_plot_draw_input(
+      [](auto &pipeline, Canvas &canvas, int sides, auto shader) {
+        Plot::Polygon<Plot::GeodesicProjection>::draw<32, 16>(
+            pipeline, canvas, DEATH_IDENTITY_BASIS, 0.5f, sides, shader);
+      });
+}
+
+/** @brief Star sampling rejects empty sides. */
+inline void case_plot_star_sample_sides() {
+  reject_plot_sample_input([](Fragments &points, int sides) {
+    Plot::Star<Plot::GeodesicProjection>::sample(points, DEATH_IDENTITY_BASIS,
+                                                 0.5f, sides);
+  });
+}
+
+/** @brief Continuous Star sampling rejects empty sides. */
+inline void case_plot_star_continuous_sides() {
+  reject_plot_sample_input([](Fragments &points, int sides) {
+    Plot::Star<Plot::GeodesicProjection>::sample_continuous(
+        points, DEATH_IDENTITY_BASIS, 0.5f, sides);
+  });
+}
+
+/** @brief Cached Star position sampling rejects empty sides. */
+inline void case_plot_star_positions_sides() {
+  reject_plot_sample_input([](Fragments &points, int sides) {
+    using Star = Plot::Star<Plot::GeodesicProjection>;
+    Star::sample_positions(points, DEATH_IDENTITY_BASIS, 0.5f, sides, 0.0f,
+                           Star::radius_trig(0.5f), Star::step_trig(5));
+  });
+}
+
+/** @brief Star drawing rejects empty sides. */
+inline void case_plot_star_draw_sides() {
+  reject_plot_draw_input(
+      [](auto &pipeline, Canvas &canvas, int sides, auto shader) {
+        Plot::Star<Plot::GeodesicProjection>::draw<32, 16>(
+            pipeline, canvas, DEATH_IDENTITY_BASIS, 0.5f, sides, shader);
+      });
+}
+
+/** @brief Continuous Star drawing rejects empty sides. */
+inline void case_plot_star_draw_continuous_sides() {
+  reject_plot_draw_input(
+      [](auto &pipeline, Canvas &canvas, int sides, auto shader) {
+        Plot::Star<Plot::GeodesicProjection>::draw_continuous<32, 16>(
+            pipeline, canvas, DEATH_IDENTITY_BASIS, 0.5f, sides, shader);
+      });
+}
+
+/** @brief Continuous Star sampling rejects negative radius. */
+inline void case_plot_star_continuous_negative_radius() {
+  reject_plot_sample_input([](Fragments &points, int count) {
+    const float radius = count ? 0.5f : -0.5f;
+    Plot::Star<Plot::GeodesicProjection>::sample_continuous(
+        points, DEATH_IDENTITY_BASIS, radius, 5);
+  });
+}
+
+/** @brief Continuous Star sampling rejects a radius above its upper bound. */
+inline void case_plot_star_continuous_excess_radius() {
+  reject_plot_sample_input([](Fragments &points, int count) {
+    const float radius = count ? 0.5f : 2.5f;
+    Plot::Star<Plot::GeodesicProjection>::sample_continuous(
+        points, DEATH_IDENTITY_BASIS, radius, 5);
+  });
+}
+
+/** @brief Flower sampling rejects empty sides. */
+inline void case_plot_flower_sample_sides() {
+  reject_plot_sample_input([](Fragments &points, int sides) {
+    Plot::Flower::sample(points, DEATH_IDENTITY_BASIS, 0.5f, sides);
+  });
+}
+
+/** @brief Flower drawing rejects empty sides. */
+inline void case_plot_flower_draw_sides() {
+  reject_plot_draw_input(
+      [](auto &pipeline, Canvas &canvas, int sides, auto shader) {
+        Plot::Flower::draw<32, 16>(pipeline, canvas, DEATH_IDENTITY_BASIS, 0.5f,
+                                   sides, shader);
+      });
+}
+
 /** @brief Death case: star mismatched chart. */
 inline void case_star_mismatched_chart() {
   using Star = Plot::Star<Plot::PlanarProjection>;

@@ -24,9 +24,7 @@ inline void test_orient_transformer_identity() {
                                   math::Vector(0.5f, 0.1f, 0.3f).normalized()};
   for (const math::Vector &v : samples) {
     math::Vector r = ot(v);
-    HS_EXPECT_NEAR(r.x, v.x, 1e-5f);
-    HS_EXPECT_NEAR(r.y, v.y, 1e-5f);
-    HS_EXPECT_NEAR(r.z, v.z, 1e-5f);
+    HS_EXPECT_VEC(r, v, 1e-5f);
   }
 }
 
@@ -46,9 +44,7 @@ inline void test_orient_transformer_known_rotation() {
                                   math::Vector(0.5f, 0.1f, 0.3f).normalized()};
   for (const math::Vector &v : samples) {
     math::Vector r = ot(v);
-    HS_EXPECT_NEAR(r.x, v.z, 1e-5f);
-    HS_EXPECT_NEAR(r.y, v.y, 1e-5f);
-    HS_EXPECT_NEAR(r.z, -v.x, 1e-5f);
+    HS_EXPECT_VEC(r, math::Vector(v.z, v.y, -v.x), 1e-5f);
   }
 }
 
@@ -65,9 +61,7 @@ inline void test_mobius_identity_roundtrip() {
   math::Vector v = math::Vector(0.5f, 0.1f, 0.3f).normalized();
   math::Vector r = math::mobius_transform(v, id);
   HS_EXPECT_TRUE(finite_vec(r));
-  HS_EXPECT_NEAR(r.x, v.x, 1e-5f);
-  HS_EXPECT_NEAR(r.y, v.y, 1e-5f);
-  HS_EXPECT_NEAR(r.z, v.z, 1e-5f);
+  HS_EXPECT_VEC(r, v, 1e-5f);
   HS_EXPECT_NEAR(r.length(), 1.0f, 1e-3f);
 }
 
@@ -81,9 +75,7 @@ inline void test_mobius_known_rotation() {
   math::Vector v = math::Vector(0.5f, 0.1f, 0.3f).normalized();
   math::Vector r = math::mobius_transform(v, inv);
   HS_EXPECT_TRUE(finite_vec(r));
-  HS_EXPECT_NEAR(r.x, v.x, 1e-3f);
-  HS_EXPECT_NEAR(r.y, -v.y, 1e-3f);
-  HS_EXPECT_NEAR(r.z, -v.z, 1e-3f);
+  HS_EXPECT_VEC(r, math::Vector(v.x, -v.y, -v.z), 1e-3f);
   HS_EXPECT_NEAR(r.length(), 1.0f, 1e-3f);
 }
 
@@ -168,16 +160,12 @@ inline void test_mobius_poles_map_to_coefficient_ratios() {
   math::Vector north = math::mobius_transform(math::Vector(0, 1, 0), p);
   HS_EXPECT_TRUE(finite_vec(north));
   math::Vector north_want = projections::inv_stereo(p.a / p.c);
-  HS_EXPECT_NEAR(north.x, north_want.x, 1e-4f);
-  HS_EXPECT_NEAR(north.y, north_want.y, 1e-4f);
-  HS_EXPECT_NEAR(north.z, north_want.z, 1e-4f);
+  HS_EXPECT_VEC(north, north_want, 1e-4f);
 
   math::Vector south = math::mobius_transform(math::Vector(0, -1, 0), p);
   HS_EXPECT_TRUE(finite_vec(south));
   math::Vector south_want = projections::inv_stereo(p.b / p.d);
-  HS_EXPECT_NEAR(south.x, south_want.x, 1e-4f);
-  HS_EXPECT_NEAR(south.y, south_want.y, 1e-4f);
-  HS_EXPECT_NEAR(south.z, south_want.z, 1e-4f);
+  HS_EXPECT_VEC(south, south_want, 1e-4f);
 }
 
 /**
@@ -190,9 +178,7 @@ inline void test_gnomonic_mobius_identity_roundtrip() {
   math::Vector v = math::Vector(0.3f, 0.7f, 0.2f).normalized();
   math::Vector r = math::gnomonic_mobius_transform(v, id);
   HS_EXPECT_TRUE(finite_vec(r));
-  HS_EXPECT_NEAR(r.x, v.x, 1e-5f);
-  HS_EXPECT_NEAR(r.y, v.y, 1e-5f);
-  HS_EXPECT_NEAR(r.z, v.z, 1e-5f);
+  HS_EXPECT_VEC(r, v, 1e-5f);
 
   for (float y : {1e-3f, 2.1e-4f, 1.9e-4f, 1e-5f, 1e-9f, 0.0f, -1e-9f, -1e-5f,
                   -1.9e-4f, -2.1e-4f, -1e-3f}) {
@@ -202,14 +188,14 @@ inline void test_gnomonic_mobius_identity_roundtrip() {
       const math::Vector back =
           math::gnomonic_mobius_transform(near_equator, id);
       HS_EXPECT_TRUE(finite_vec(back));
-      HS_EXPECT_NEAR(back.x, near_equator.x, 1e-5f);
       const float snap_y =
           1.0f / sqrtf(1.0f + projections::STEREO_INF_RECOGNIZE *
                                   projections::STEREO_INF_RECOGNIZE);
       const float expected_y =
           std::abs(near_equator.y) <= snap_y ? 0.0f : near_equator.y;
-      HS_EXPECT_NEAR(back.y, expected_y, 1e-5f);
-      HS_EXPECT_NEAR(back.z, near_equator.z, 1e-5f);
+      HS_EXPECT_VEC(back,
+                    math::Vector(near_equator.x, expected_y, near_equator.z),
+                    1e-5f);
     }
   }
 }
@@ -226,9 +212,7 @@ inline void test_gnomonic_mobius_known_rotation() {
     const math::Vector v = math::Vector(0.3f, y, 0.2f).normalized();
     const math::Vector r = math::gnomonic_mobius_transform(v, neg);
     HS_EXPECT_TRUE(finite_vec(r));
-    HS_EXPECT_NEAR(r.x, -v.x, 1e-3f);
-    HS_EXPECT_NEAR(r.y, v.y, 1e-3f);
-    HS_EXPECT_NEAR(r.z, -v.z, 1e-3f);
+    HS_EXPECT_VEC(r, math::Vector(-v.x, v.y, -v.z), 1e-3f);
   }
 }
 
@@ -242,9 +226,7 @@ inline void test_gnomonic_mobius_equator_rotation() {
   math::MobiusParams times_i(0, 1, 0, 0, 0, 0, 1, 0);             // i z / 1
   for (const math::MobiusParams &p : {times_i_by_divisor, times_i}) {
     const math::Vector r = math::gnomonic_mobius_transform(V, p);
-    HS_EXPECT_NEAR(r.x, 0.0f, 1e-3f);
-    HS_EXPECT_NEAR(r.y, 0.0f, 1e-3f);
-    HS_EXPECT_NEAR(r.z, 1.0f, 1e-3f);
+    HS_EXPECT_VEC(r, math::Vector(0.0f, 0.0f, 1.0f), 1e-3f);
   }
 }
 
@@ -259,9 +241,7 @@ inline void test_gnomonic_mobius_signed_zero_equator() {
   for (float y : {-0.0f, 0.0f, -1e-12f, 1e-12f}) {
     const math::Vector v(1.0f, y, 0.0f);
     const math::Vector r = math::gnomonic_mobius_transform(v, id);
-    HS_EXPECT_NEAR(r.x, 1.0f, 1e-3f);
-    HS_EXPECT_NEAR(r.y, 0.0f, 1e-3f);
-    HS_EXPECT_NEAR(r.z, 0.0f, 1e-3f);
+    HS_EXPECT_VEC(r, math::Vector(1.0f, 0.0f, 0.0f), 1e-3f);
   }
 }
 

@@ -25,9 +25,7 @@ inline void test_ripple_center_point_is_identity() {
   p.decay = 0.0f;
   math::Vector v = math::Vector(0, 1, 0);
   math::Vector r = ripple_transform(v, p);
-  HS_EXPECT_NEAR(r.x, v.x, 1e-6f);
-  HS_EXPECT_NEAR(r.y, v.y, 1e-6f);
-  HS_EXPECT_NEAR(r.z, v.z, 1e-6f);
+  HS_EXPECT_VEC(r, v, 1e-6f);
 }
 
 /**
@@ -84,18 +82,14 @@ inline void test_ripple_threshold_reject_path() {
   const math::Vector near_c =
       math::Vector(std::sin(d_near), std::cos(d_near), 0.0f);
   const math::Vector r_near = ripple_transform(near_c, p);
-  HS_EXPECT_EQ(r_near.x, near_c.x);
-  HS_EXPECT_EQ(r_near.y, near_c.y);
-  HS_EXPECT_EQ(r_near.z, near_c.z);
+  HS_EXPECT_TRUE(vec_identical(r_near, near_c));
 
   // Out-of-band away from the center (d > d_max): cos_d < cos_far leg.
   const float d_far = p.phase + p.thickness + 0.05f;
   const math::Vector far_c =
       math::Vector(std::sin(d_far), std::cos(d_far), 0.0f);
   const math::Vector r_far = ripple_transform(far_c, p);
-  HS_EXPECT_EQ(r_far.x, far_c.x);
-  HS_EXPECT_EQ(r_far.y, far_c.y);
-  HS_EXPECT_EQ(r_far.z, far_c.z);
+  HS_EXPECT_TRUE(vec_identical(r_far, far_c));
 }
 
 /**
@@ -417,9 +411,7 @@ inline void test_ripple_zero_amplitude_is_identity() {
   p.phase = 0.5f;
   math::Vector v = math::Vector(1, 0, 0);
   math::Vector r = ripple_transform(v, p);
-  HS_EXPECT_NEAR(r.x, v.x, 1e-6f);
-  HS_EXPECT_NEAR(r.y, v.y, 1e-6f);
-  HS_EXPECT_NEAR(r.z, v.z, 1e-6f);
+  HS_EXPECT_VEC(r, v, 1e-6f);
 }
 
 /** @brief A nonfinite transformed direction yields no finite movement. */

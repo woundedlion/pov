@@ -82,7 +82,9 @@ inline void test_authored_tangent_bindings_match_operators() {
   using namespace Pullback;
   using namespace Surface;
   const auto input = math::Vector(0.31f, 0.57f, -0.76f).normalized();
-  for (uint8_t integrator = 0; integrator < 3; ++integrator) {
+  for (uint8_t integrator = 0;
+       integrator < std::size(Pullback::Surface::AUTHORED_INTEGRATOR_IDS);
+       ++integrator) {
     for (float phase : {-2.3f, 0.0f, 1.7f}) {
       AuthoredSurfaceFrame<RossbyHaurwitzParams> frame{};
       auto &params = frame.params.template get<"surface">();
@@ -109,8 +111,12 @@ inline void test_authored_tangent_bindings_match_operators() {
       HS_EXPECT_NEAR(actual.sphere.z, expected.sphere.z, 1e-6f);
       HS_EXPECT_NEAR(actual.path_length, expected.path_length, 1e-6f);
 
-      for (uint8_t symmetry = 0; symmetry < 9; ++symmetry)
-        for (uint8_t kind = 0; kind < 2; ++kind) {
+      for (uint8_t symmetry = 0;
+           symmetry < std::size(Pullback::Surface::AUTHORED_SYMMETRY_IDS);
+           ++symmetry)
+        for (uint8_t kind = 0;
+             kind < std::size(Pullback::Surface::AUTHORED_FIELD_KIND_IDS);
+             ++kind) {
           AuthoredSurfaceFrame<SymmetricParams> symmetric{};
           auto &controls = symmetric.params.template get<"surface">();
           controls = {.strength = 0.23f,
@@ -182,7 +188,9 @@ inline void test_authored_tangent_fields_after_twist() {
   const auto symmetric = symmetric_field(3, 1, 0.0f);
   float worst_norm_error = 0.0f;
   float worst_tangent_residual = 0.0f;
-  for (uint8_t integrator = 0; integrator < 3; ++integrator)
+  for (uint8_t integrator = 0;
+       integrator < std::size(Pullback::Surface::AUTHORED_INTEGRATOR_IDS);
+       ++integrator)
     for (int latitude = 1; latitude < 64; ++latitude)
       for (int longitude = 0; longitude < 128; ++longitude) {
         const float polar = latitude * math::PI_F / 64;
@@ -271,7 +279,7 @@ inline void test_authored_surface_noise_topology() {
   FastNoiseLite noise;
   init_effect_noise(noise, 137);
   const auto input = math::Vector(-0.37f, 0.58f, 0.72f).normalized();
-  for (uint8_t basis = 0; basis < 3; ++basis) {
+  for (uint8_t basis = 0; basis < std::size(math::NOISE_BASIS_IDS); ++basis) {
     AuthoredSurfaceFrame<AuthoredDirectSurfaceParams> direct{};
     auto &p = direct.params.template get<"surface">();
     p.scale = 2.3f;
@@ -293,8 +301,11 @@ inline void test_authored_surface_noise_topology() {
     HS_EXPECT_NEAR(actual.sphere.y, expected.sphere.y, 1e-6f);
     HS_EXPECT_NEAR(actual.sphere.z, expected.sphere.z, 1e-6f);
     HS_EXPECT_NEAR(actual.path_length, expected.path_length, 1e-6f);
-    for (uint8_t integrator = 0; integrator < 3; ++integrator)
-      for (uint8_t limit = 0; limit < 2; ++limit) {
+    for (uint8_t integrator = 0;
+         integrator < std::size(Pullback::Surface::AUTHORED_INTEGRATOR_IDS);
+         ++integrator)
+      for (uint8_t limit = 0;
+           limit < std::size(Pullback::Surface::AUTHORED_LIMIT_IDS); ++limit) {
         AuthoredSurfaceFrame<AuthoredSurfaceNoiseParams> curl{};
         auto &params = curl.params.template get<"surface">();
         params.scale = 2.1f;

@@ -185,22 +185,38 @@ inline void test_bonne_sinusoidal_limit() {
   }
 }
 
+/** Standard parallels in the shared Bonne test grid. */
+constexpr float BONNE_PARALLELS[] = {
+    0.4f, -0.4f, 0.7f, -0.7f, 1.2f, -1.2f, math::PI_F * .5f, -math::PI_F * .5f};
+/** Latitudes in the shared Bonne test grid. */
+constexpr float BONNE_LATITUDES[] = {-1.3f, -.6f, .2f, 1.1f};
+/** Longitudes in the shared Bonne test grid. */
+constexpr float BONNE_LONGITUDES[] = {-2.4f, -.7f, .4f, 2.2f};
+
+/** @brief Visits the grid of parallels, latitudes and longitudes.
+ * @tparam Fn Sample visitor type.
+ * @param fn Receives one parallel, latitude and longitude. */
+template <typename Fn> inline void for_each_bonne_sample(Fn fn) {
+  for (float parallel : BONNE_PARALLELS)
+    for (float latitude : BONNE_LATITUDES)
+      for (float longitude : BONNE_LONGITUDES)
+        fn(parallel, latitude, longitude);
+}
+
 /** @brief General and polar Bonne coordinates match Snyder’s equations. */
 inline void test_bonne_general_parallel_matches_snyder() {
-  for (float parallel : {0.4f, -0.4f, 0.7f, -0.7f, 1.2f, -1.2f,
-                         math::PI_F * .5f, -math::PI_F * .5f}) {
-    for (float latitude : {-1.3f, -.6f, .2f, 1.1f})
-      for (float longitude : {-2.4f, -.7f, .4f, 2.2f}) {
-        const auto v = direction(latitude, longitude);
-        const auto actual = bonne_projection(v, 0.0f, parallel);
-        const double cot = fabsf(parallel) == math::PI_F * .5f
-                               ? 0.0
-                               : 1.0 / std::tan(double(parallel));
-        const double rho = cot + parallel - latitude;
-        const double angle = longitude * std::cos(double(latitude)) / rho;
-        HS_EXPECT_NEAR(actual.coords.re, rho * std::sin(angle), 1e-5);
-        HS_EXPECT_NEAR(actual.coords.im, cot - rho * std::cos(angle), 1e-5);
-      }
+  for_each_bonne_sample([](float parallel, float latitude, float longitude) {
+    const auto v = direction(latitude, longitude);
+    const auto actual = bonne_projection(v, 0.0f, parallel);
+    const double cot = fabsf(parallel) == math::PI_F * .5f
+                           ? 0.0
+                           : 1.0 / std::tan(double(parallel));
+    const double rho = cot + parallel - latitude;
+    const double angle = longitude * std::cos(double(latitude)) / rho;
+    HS_EXPECT_NEAR(actual.coords.re, rho * std::sin(angle), 1e-5);
+    HS_EXPECT_NEAR(actual.coords.im, cot - rho * std::cos(angle), 1e-5);
+  });
+  for (float parallel : BONNE_PARALLELS) {
     const auto origin =
         bonne_projection(direction(parallel, 0.0f), 0.0f, parallel);
     HS_EXPECT_NEAR(origin.coords.re, 0.0f, 1e-5f);
@@ -210,34 +226,28 @@ inline void test_bonne_general_parallel_matches_snyder() {
 
 /** @brief Bonne edge metadata measures the nearest longitude cut. */
 inline void test_bonne_general_parallel_edge_metadata() {
-  for (float parallel :
-       {.4f, -.4f, .7f, -.7f, 1.2f, -1.2f, math::PI_F * .5f, -math::PI_F * .5f})
-    for (float latitude : {-1.3f, -.6f, .2f, 1.1f})
-      for (float longitude : {-2.4f, -.7f, .4f, 2.2f}) {
-        const auto actual =
-            bonne_projection(direction(latitude, longitude), 0, parallel);
-        HS_EXPECT_NEAR(actual.fade_edge_distance,
-                       std::cos(double(latitude)) *
-                           (math::PI_F - std::abs(double(longitude))),
-                       1e-5);
-        HS_EXPECT_EQ(actual.region_id, static_cast<uint32_t>(longitude < 0));
-      }
+  for_each_bonne_sample([](float parallel, float latitude, float longitude) {
+    const auto actual =
+        bonne_projection(direction(latitude, longitude), 0, parallel);
+    HS_EXPECT_NEAR(actual.fade_edge_distance,
+                   std::cos(double(latitude)) *
+                       (math::PI_F - std::abs(double(longitude))),
+                   1e-5);
+    HS_EXPECT_EQ(actual.region_id, static_cast<uint32_t>(longitude < 0));
+  });
 }
 
 /** @brief Bonne coordinates are invariant under a shared meridian rotation. */
 inline void test_bonne_general_parallel_meridian_invariance() {
-  for (float parallel :
-       {.4f, -.4f, .7f, -.7f, 1.2f, -1.2f, math::PI_F * .5f, -math::PI_F * .5f})
-    for (float latitude : {-1.3f, -.6f, .2f, 1.1f})
-      for (float longitude : {-2.4f, -.7f, .4f, 2.2f}) {
-        const auto actual =
-            bonne_projection(direction(latitude, longitude), 0, parallel);
-        constexpr float MERIDIAN = .37f;
-        const auto shifted = bonne_projection(
-            direction(latitude, longitude + MERIDIAN), MERIDIAN, parallel);
-        HS_EXPECT_NEAR(shifted.coords.re, actual.coords.re, 1e-5);
-        HS_EXPECT_NEAR(shifted.coords.im, actual.coords.im, 1e-5);
-      }
+  for_each_bonne_sample([](float parallel, float latitude, float longitude) {
+    const auto actual =
+        bonne_projection(direction(latitude, longitude), 0, parallel);
+    constexpr float MERIDIAN = .37f;
+    const auto shifted = bonne_projection(
+        direction(latitude, longitude + MERIDIAN), MERIDIAN, parallel);
+    HS_EXPECT_NEAR(shifted.coords.re, actual.coords.re, 1e-5);
+    HS_EXPECT_NEAR(shifted.coords.im, actual.coords.im, 1e-5);
+  });
 }
 
 /** @brief Peirce meridians and strip scroll preserve direction and magnitude. */

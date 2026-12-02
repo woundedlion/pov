@@ -165,6 +165,10 @@ inline const Case *all_cases(int &n) {
               {"segue_sprite_no_slot", case_segue_sprite_no_slot,
                "core/animation/timeline.h",
                "(remaining() >= 1) Timeline required add needs a free event slot"},
+              {"mesh_carousel_compact_front_slot",
+               case_mesh_carousel_compact_front_slot, "core/animation/carousel.h",
+               "(back_slot == 1 - front) MeshCarousel compacted after the incoming slot flip",
+               false, ADMITTED_MARKER},
               {"mesh_carousel_unflipped_slot",
                case_mesh_carousel_unflipped_slot, "core/animation/carousel.h",
                "(slot == front) MeshCarousel segue scheduled before incoming slot "
@@ -546,6 +550,43 @@ inline const Case *all_cases(int &n) {
                "(from.morph_compatible(to)) "
                "PaletteCycler restored palettes must be morph-compatible",
                false, ADMITTED_MARKER},
+              {"baked_palette_rebake_unbaked",
+               case_baked_palette_rebake_unbaked, "core/color/baked_palette.h",
+               "(table.colors != nullptr && table.alpha_q16 != nullptr) BakedPaletteStorage::rebake "
+               "before bake()", false, ADMITTED_MARKER},
+              {"baked_palette_bake_blend_unbaked_endpoint",
+               case_baked_palette_bake_blend_unbaked_endpoint, "core/color/baked_palette.h",
+               "(from.colors && from.alpha_q16 && to.colors && to.alpha_q16) "
+               "BakedPaletteStorage::bake_blend before bake()", false, ADMITTED_MARKER},
+              {"baked_palette_rebake_copy_unbaked_output",
+               case_baked_palette_rebake_copy_unbaked_output, "core/color/baked_palette.h",
+               "(table.colors != nullptr && table.alpha_q16 != nullptr) "
+               "BakedPaletteStorage::rebake_copy before bake()", false, ADMITTED_MARKER},
+              {"baked_palette_rebake_copy_unbaked_source",
+               case_baked_palette_rebake_copy_unbaked_source, "core/color/baked_palette.h",
+               "(src.colors != nullptr && src.alpha_q16 != nullptr) BakedPaletteStorage::rebake_copy "
+               "before src bake()", false, ADMITTED_MARKER},
+              {"baked_palette_rebake_copy_aliased_view",
+               case_baked_palette_rebake_copy_aliased_view, "core/color/baked_palette.h",
+               "(src.colors != table.colors) BakedPaletteStorage::rebake_copy from itself",
+               false, ADMITTED_MARKER},
+              {"baked_palette_rebake_crossfade_unbaked_output",
+               case_baked_palette_rebake_crossfade_unbaked_output, "core/color/baked_palette.h",
+               "(table.colors != nullptr && table.alpha_q16 != nullptr) "
+               "BakedPaletteStorage::rebake_crossfade before bake()", false, ADMITTED_MARKER},
+              {"baked_palette_rebake_crossfade_unbaked_endpoint",
+               case_baked_palette_rebake_crossfade_unbaked_endpoint, "core/color/baked_palette.h",
+               "(from.colors && from.alpha_q16 && to.colors && to.alpha_q16) "
+               "BakedPaletteStorage::rebake_crossfade before endpoint bake()", false, ADMITTED_MARKER},
+              {"baked_palette_rebake_crossfade_aliased_view",
+               case_baked_palette_rebake_crossfade_aliased_view, "core/color/baked_palette.h",
+               "(from.colors != table.colors && to.colors != table.colors) "
+               "BakedPaletteStorage::rebake_crossfade endpoint aliases the output",
+               false, ADMITTED_MARKER},
+              {"baked_palette_clone_from_unbaked_source",
+               case_baked_palette_clone_from_unbaked_source, "core/color/baked_palette.h",
+               "(src.colors != nullptr && src.alpha_q16 != nullptr) BakedPaletteStorage::clone_from "
+               "before src bake()", false, ADMITTED_MARKER},
               {"baked_palette_clone_from_self",
                case_baked_palette_clone_from_self, "core/color/baked_palette.h",
                "(&src != &table) BakedPaletteStorage::clone_from from itself"},
@@ -567,6 +608,11 @@ inline const Case *all_cases(int &n) {
                case_hue_rotation_row_cyclic_zero_period,
                "core/color/hue_rotation_row.h",
                "(!wraps || (hue_domain != 0.0f && std::isfinite(hue_domain))) HueRotationRow: cyclic domain must be finite and nonzero"},
+              {"gamut_lut_invalid_divisor",
+               case_gamut_lut_invalid_divisor, "core/color/color_space.h",
+               "(angle_steps >= GAMUT_LUT_MIN_ANGLE_STEPS && l_steps >= GAMUT_LUT_MIN_L_STEPS && "
+               "GAMUT_LUT_ANGLE_STEPS % angle_steps == 0 && GAMUT_LUT_L_STEPS % l_steps == 0) "
+               "init_gamut_lut:", false, ADMITTED_MARKER},
               {"gamut_lut_scratch_a", case_gamut_lut_scratch_a,
                "core/color/color_space.h",
                "(&arena != &scratch_arena_a && &arena != &scratch_arena_b) init_gamut_lut: global LUT requires non-scratch storage"},
@@ -730,7 +776,7 @@ inline const Case *all_cases(int &n) {
               {"shader_chain_missing_colorize",
                case_shader_chain_missing_colorize,
                "workbench/shader/chain_host.h",
-               "(false) ShaderChain: compiled program has no colorize entry"},
+               "(false) ShaderChain: compiled program has no colorize entry", false, ADMITTED_MARKER},
               {"reaction_lattice_arena_missing",
                case_reaction_lattice_arena_missing,
                "effects/common/reaction_diffusion.h",
@@ -739,7 +785,8 @@ inline const Case *all_cases(int &n) {
                "ReactionGraph::CubemapLUT::BYTES + alignof(math::Vector) + "
                "alignof(ReactionGraph::CubemapLUT::Texel)) "
                "ReactionDiffusion: persistent arena not sized for the shared node "
-               "array and cubemap LUT; configure_rd_arenas() must run before init_lattice()"},
+               "array and cubemap LUT; configure_rd_arenas() must run before init_lattice()",
+               false, ADMITTED_MARKER},
               {"reaction_lattice_uninitialized",
                case_reaction_lattice_uninitialized,
                "effects/common/reaction_diffusion.h",
@@ -777,7 +824,7 @@ inline const Case *all_cases(int &n) {
               {"hyperlattice_invalid_trace_settings",
                case_hyperlattice_invalid_trace_settings,
                "effects/HyperLattice.h",
-               "(prepared.valid) HyperLattice: trace settings rejected"},
+               "(prepared.valid) HyperLattice: trace settings rejected", false, ADMITTED_MARKER},
               {"hyperlattice_frame_without_crossings",
                case_hyperlattice_frame_without_crossings,
                "effects/HyperLattice.h",
@@ -841,7 +888,7 @@ inline const Case *all_cases(int &n) {
                "core/animation/recipe_build.h",
                "(faces <= MAX_BUILD_FACES && build_landing && "
                "build_landing->faces >= faces) "
-               "RecipeBuild: landing does not cover the departed mesh"},
+               "RecipeBuild: landing does not cover the departed mesh", false, ADMITTED_MARKER},
               {"islamicstars_hankin_eager_endpoint",
                case_islamicstars_hankin_eager_endpoint,
                "core/animation/recipe_build.h",
@@ -1573,6 +1620,50 @@ inline const Case *all_cases(int &n) {
                "core/render/filter/world_vertex_replicate.h",
                "(std::size(vertices) >= static_cast<size_t>(N)) VertexReplicate: "
                "vertex array is smaller than replica count"},
+              {"plot_line_density",
+               case_plot_line_density, "core/render/plot/shapes.h",
+               "(density >= 1) Line::sample: density 0 < 1", false, ADMITTED_MARKER},
+              {"plot_ring_samples",
+               case_plot_ring_samples, "core/render/plot/shapes.h",
+               "(num_samples >= 1) Ring::sample: num_samples 0 < 1", false, ADMITTED_MARKER},
+              {"plot_closed_ring_vertices",
+               case_plot_closed_ring_vertices, "core/render/plot/shapes.h",
+               "(num_verts >= 1) sample_closed_ring: num_verts 0 < 1", false, ADMITTED_MARKER},
+              {"plot_polygon_sample_sides",
+               case_plot_polygon_sample_sides, "core/render/plot/shapes.h",
+               "(num_sides >= 1) Polygon::sample: num_sides 0 < 1", false, ADMITTED_MARKER},
+              {"plot_polygon_draw_sides",
+               case_plot_polygon_draw_sides, "core/render/plot/shapes.h",
+               "(num_sides >= 1) Polygon::draw: num_sides 0 < 1", false, ADMITTED_MARKER},
+              {"plot_star_sample_sides",
+               case_plot_star_sample_sides, "core/render/plot/shapes.h",
+               "(num_sides >= 1) Star::sample: num_sides 0 < 1", false, ADMITTED_MARKER},
+              {"plot_star_continuous_sides",
+               case_plot_star_continuous_sides, "core/render/plot/shapes.h",
+               "(num_sides >= 1) Star::sample_continuous: num_sides 0 < 1", false, ADMITTED_MARKER},
+              {"plot_star_positions_sides",
+               case_plot_star_positions_sides, "core/render/plot/shapes.h",
+               "(num_sides >= 1) Star::sample_positions: num_sides 0 < 1", false, ADMITTED_MARKER},
+              {"plot_star_draw_sides",
+               case_plot_star_draw_sides, "core/render/plot/shapes.h",
+               "(num_sides >= 1) Star::draw: num_sides 0 < 1", false, ADMITTED_MARKER},
+              {"plot_star_draw_continuous_sides",
+               case_plot_star_draw_continuous_sides, "core/render/plot/shapes.h",
+               "(num_sides >= 1) Star::draw_continuous: num_sides 0 < 1", false, ADMITTED_MARKER},
+              {"plot_star_continuous_negative_radius",
+               case_plot_star_continuous_negative_radius, "core/render/plot/shapes.h",
+               "(radius >= 0.0f && radius <= 2.0f) Star::sample_continuous: radius -500/1000 outside "
+               "[0, 2]", false, ADMITTED_MARKER},
+              {"plot_star_continuous_excess_radius",
+               case_plot_star_continuous_excess_radius, "core/render/plot/shapes.h",
+               "(radius >= 0.0f && radius <= 2.0f) Star::sample_continuous: radius 2500/1000 outside "
+               "[0, 2]", false, ADMITTED_MARKER},
+              {"plot_flower_sample_sides",
+               case_plot_flower_sample_sides, "core/render/plot/shapes.h",
+               "(num_sides >= 1) Flower::sample: num_sides 0 < 1", false, ADMITTED_MARKER},
+              {"plot_flower_draw_sides",
+               case_plot_flower_draw_sides, "core/render/plot/shapes.h",
+               "(num_sides >= 1) Flower::draw: num_sides 0 < 1", false, ADMITTED_MARKER},
               {"star_mismatched_radius_cache",
                case_star_mismatched_radius_cache, "core/render/plot/shapes.h",
                "(cache_matches) Star: cached trigonometry does not match inputs"},
@@ -2055,13 +2146,13 @@ inline const Case *all_cases(int &n) {
                false, ADMITTED_MARKER},
               {"catalog_curve_midpoint", case_catalog_curve_midpoint,
                "core/render/pullback/catalog_export.h",
-               "(false) unsupported registered field curve"},
+               "(false) unsupported registered field curve", false, ADMITTED_MARKER},
               {"catalog_curve_raw_linear", case_catalog_curve_raw_linear,
                "core/render/pullback/catalog_export.h",
-               "(false) unsupported registered field curve"},
+               "(false) unsupported registered field curve", false, ADMITTED_MARKER},
               {"catalog_curve_unknown", case_catalog_curve_unknown,
                "core/render/pullback/catalog_export.h",
-               "(false) unsupported registered field curve"},
+               "(false) unsupported registered field curve", false, ADMITTED_MARKER},
               {"sample_sphere_nan", case_sample_sphere_nan,
                "core/render/pullback/contract.h",
                "(value == value) unit clamp: NaN input"},
@@ -2461,6 +2552,32 @@ inline const Case *all_cases(int &n) {
               {"octet4_nonunit_direction", case_octet4_nonunit_direction,
                "core/render/sdf/framework.h",
                "(fabsf(length2 - 1.0f) < 1e-4f) octet4 event direction must be unit length"},
+              {"sdf_planar_polygon_zero_radius",
+               case_sdf_planar_polygon_zero_radius, "core/render/sdf/shapes.h",
+               "(radius > 0.0f) SDF PlanarPolygon: radius must be positive", false, ADMITTED_MARKER},
+              {"sdf_planar_polygon_wide_radius",
+               case_sdf_planar_polygon_wide_radius, "core/render/sdf/shapes.h",
+               "(radius <= 1.0f) SDF PlanarPolygon: radius exceeds a hemisphere (build inverted)",
+               false, ADMITTED_MARKER},
+              {"sdf_spherical_polygon_side_count",
+               case_sdf_spherical_polygon_side_count, "core/render/sdf/shapes.h",
+               "(sides >= 3) SDF SphericalPolygon: sides must be at least 3", false, ADMITTED_MARKER},
+              {"sdf_spherical_polygon_zero_radius",
+               case_sdf_spherical_polygon_zero_radius, "core/render/sdf/shapes.h",
+               "(radius > 0.0f) SDF SphericalPolygon: radius must be positive", false, ADMITTED_MARKER},
+              {"sdf_star_side_count",
+               case_sdf_star_side_count, "core/render/sdf/shapes.h",
+               "(sides >= 3) SDF Star: sides must be at least 3", false, ADMITTED_MARKER},
+              {"sdf_star_zero_radius",
+               case_sdf_star_zero_radius, "core/render/sdf/shapes.h",
+               "(radius > 0.0f) SDF Star: radius must be positive", false, ADMITTED_MARKER},
+              {"sdf_star_wide_radius",
+               case_sdf_star_wide_radius, "core/render/sdf/shapes.h",
+               "(radius <= 1.0f) SDF Star: radius exceeds a hemisphere (build inverted)",
+               false, ADMITTED_MARKER},
+              {"sdf_flower_side_count",
+               case_sdf_flower_side_count, "core/render/sdf/shapes.h",
+               "(sides >= 3) SDF Flower: sides must be at least 3", false, ADMITTED_MARKER},
               {"sdf_polygon_side_count", case_sdf_polygon_side_count,
                "core/render/sdf/shapes.h",
                "(sides >= 3) SDF PlanarPolygon: sides must be at least 3"},
@@ -2526,6 +2643,12 @@ inline const Case *all_cases(int &n) {
               {"sdf_distorted_ring_two_knots",
                case_sdf_distorted_ring_two_knots, "core/render/sdf/rings.h",
                "(kn != nullptr && n >= 3) DistortedRing: knot storage requires at least three knots"},
+              {"sdf_twist_negative_count",
+               case_sdf_twist_negative_count, "core/render/sdf/volume.h",
+               "(twist >= 0) SDF Volume: twist must be nonnegative", false, ADMITTED_MARKER},
+              {"sdf_twist_negative_amplitude",
+               case_sdf_twist_negative_amplitude, "core/render/sdf/volume.h",
+               "(amplitude >= 0.0f) SDF Volume: amplitude must be nonnegative", false, ADMITTED_MARKER},
               {"sdf_twist_zero_major_radius", case_sdf_twist_zero_major_radius,
                "core/render/sdf/volume.h",
                "(R > 0.0f) SDF Volume: radius must be positive"},
@@ -2641,18 +2764,6 @@ inline void run_child_case(const char *name) {
       cs[i].fn();
       return;
     }
-}
-
-/** @brief Bytes of child output kept for the guard-identity check. */
-inline constexpr size_t CHILD_OUTPUT_CAP = 4096;
-
-/**
- * @brief Accessor for the text captured from the most recent child spawn.
- * @return Pointer to the NUL-terminated capture buffer.
- */
-inline char *child_output() {
-  static char buf[CHILD_OUTPUT_CAP];
-  return buf;
 }
 
 } // namespace hs_test::death_tests

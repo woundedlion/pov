@@ -169,6 +169,7 @@ inline void case_wasm_document_enum_out_of_range() {
       return;
     }
   }
+  death_fixture_failed("document schema has no enum field");
 }
 
 /** @brief Exposes parameter registration and presentation metadata to tests. */

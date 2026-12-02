@@ -172,9 +172,7 @@ inline void test_noise_zero_amplitude_is_identity() {
   p.amplitude = 0.0f;
   math::Vector v = math::Vector(0.2f, 0.5f, 0.84f).normalized();
   math::Vector r = noise_transform(v, p);
-  HS_EXPECT_NEAR(r.x, v.x, 1e-6f);
-  HS_EXPECT_NEAR(r.y, v.y, 1e-6f);
-  HS_EXPECT_NEAR(r.z, v.z, 1e-6f);
+  HS_EXPECT_VEC(r, v, 1e-6f);
 }
 
 } // namespace hs_test::transformers_tests

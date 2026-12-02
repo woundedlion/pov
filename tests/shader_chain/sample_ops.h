@@ -1115,13 +1115,13 @@ inline void test_shader_chain_planar_column_weights_and_fields() {
   auto cells = current;
   cells.source = CELLS;
   cells.set_enum_blend(std::nullopt);
-  const auto evaluate_column = [&](const auto &a, const auto &b,
-                                   float fraction) {
+  const auto sample_column_params = [&](const auto &a, const auto &b,
+                                        float fraction) {
     alignas(Planar::Params) uint8_t column[sizeof(Planar::Params)];
     program.ops()[1].op->runtime.sample_params(column, &a, &b, fraction);
     return *std::launder(reinterpret_cast<const Planar::Params *>(column));
   };
-  const auto first = evaluate_column(from, current, .5f);
+  const auto first = sample_column_params(from, current, .5f);
   HS_EXPECT_EQ(first.tessellation.cell_radius, .4f);
   HS_EXPECT_EQ(first.weights().values[SPIRAL], .8f);
   HS_EXPECT_EQ(first.weights().values[CELLS], .2f);
@@ -1136,7 +1136,7 @@ inline void test_shader_chain_planar_column_weights_and_fields() {
   current.spiral.arms = 9.0f;
   current.spiral.coordinate_system = 0;
   HS_EXPECT_TRUE(program.history_continuous());
-  const auto last = evaluate_column(previous, current, .5f);
+  const auto last = sample_column_params(previous, current, .5f);
   HS_EXPECT_EQ(last.spiral.arms, 3.0f);
   HS_EXPECT_EQ(last.spiral.coordinate_system, 1u);
   HS_EXPECT_NEAR(last.weights().values[SPIRAL], .3f, 1e-6f);
@@ -1149,7 +1149,7 @@ inline void test_shader_chain_planar_column_weights_and_fields() {
   fill_to.set_enum_blend(In::EnumBlend{CELLS, EDGES, .5f});
   fill_to.tessellation.cell_radius = .2f;
   fill_to.tessellation.line_thickness = .125f;
-  const auto fill = evaluate_column(cells, fill_to, .5f);
+  const auto fill = sample_column_params(cells, fill_to, .5f);
   HS_EXPECT_EQ(fill.tessellation.line_thickness, .125f);
   HS_EXPECT_NEAR(fill.tessellation.cell_radius, .3f, 1e-6f);
 }

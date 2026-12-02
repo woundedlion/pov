@@ -284,6 +284,7 @@ constexpr int MEASURED_MAX_BAND_DUAL_ICOSA = 35;
 constexpr int MEASURED_MAX_BAND_DUAL_CUBE = PS_H;
 constexpr int MEASURED_MAX_BAND_DUAL_DODECA = 35;
 constexpr int MAX_BAND_MARGIN = 2;
+constexpr double MAX_MEAN_BAND = 4.5;
 constexpr double MAX_ABS_ENERGY = 0.02;
 
 /** Deepest measured pixel delta: a seam pixel both children claim at half
@@ -313,7 +314,7 @@ inline void expect_within_envelope(const SeamStats &st,
   HS_EXPECT_LE(st.max_dark, MAX_PIXEL_DELTA);
   HS_EXPECT_LE(st.max_bright, MAX_PIXEL_DELTA);
   HS_EXPECT_GT(st.mean_band, 0.0);
-  HS_EXPECT_LE(st.mean_band, 4.5);
+  HS_EXPECT_LE(st.mean_band, MAX_MEAN_BAND);
   HS_EXPECT_GT(st.max_band, 0);
   HS_EXPECT_LE(st.max_band,
                std::min(measured_max_band + MAX_BAND_MARGIN, int(PS_H)));

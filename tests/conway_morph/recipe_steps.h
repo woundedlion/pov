@@ -23,7 +23,7 @@ namespace hs_test::conway_morph_tests {
 struct StepLegSite {
   const char *name;                         /**< Diagnostic label. */
   PolyMesh (*seed)(Arena &a, Arena &b);     /**< Chain prefix up to the step. */
-  float param;                              /**< Arrival t. */
+  float param;                              /**< Arrival parameter. */
   const MeshOps::RelaxBake *bake = nullptr; /**< Relax arrival bake. */
   bool via_dt_macro = false;     /**< Bridge follows the dt truncate leg. */
   double min_face_area = 1e-3;   /**< Floor on the bridge sweep's face area. */
@@ -122,22 +122,20 @@ inline PolyMesh build_step_leg_seed(const StepLegSite &site, Arena &persist) {
 enum class StepLegKind { TRUNCATE, SNUB, RELAX };
 
 /**
- * @brief Steps a truncate or snub sweep on each site, asserting constant raw
- *        and compiled face counts, two-face edge incidence, and Euler
- *        characteristic 2 at every sampled parameter.
- * @param kind `StepLegKind::TRUNCATE` or `StepLegKind::SNUB`.
+ * @brief Checks raw and compiled topology across each sampled recipe leg.
+ * @tparam Apply Mesh operation.
+ * @tparam Counts Independent topology-count oracle.
+ * @param tag Diagnostic operation name.
  * @param sites Seed sites and arrival parameters.
+ * @param samples Sweep samples including both endpoints.
+ * @param start Opening parameter.
+ * @param apply Applies the operation at one parameter.
+ * @param counts Returns the expected raw topology counts for a seed.
  */
-inline void check_step_leg_sweep(StepLegKind kind,
-                                 std::span<const StepLegSite> sites) {
-  constexpr int SAMPLES = 33;
-  const bool truncate = kind == StepLegKind::TRUNCATE;
-  HS_EXPECT(truncate || kind == StepLegKind::SNUB,
-            "sweep takes truncate or snub");
-  const char *tag = truncate ? "truncate-leg" : "snub-leg";
-  const ConwayGraph::MorphOp op =
-      truncate ? ConwayGraph::MorphOp::TRUNCATE : ConwayGraph::MorphOp::SNUB;
-
+template <typename Apply, typename Counts>
+inline void
+check_step_leg_sweep(const char *tag, std::span<const StepLegSite> sites,
+                     int samples, float start, Apply apply, Counts counts) {
   for (const StepLegSite &site : sites) {
     const int failed_before = hs_test::stats().failed;
     Arena persist(morph_persist_buf, sizeof(morph_persist_buf));
@@ -146,18 +144,16 @@ inline void check_step_leg_sweep(StepLegKind kind,
     SweepFingerprint first;
     Arena a(morph_target_buf, sizeof(morph_target_buf));
     Arena b(morph_temp_buf, sizeof(morph_temp_buf));
-    for (int s = 0; s < SAMPLES; ++s) {
-      const float t = T_EPS + (site.param - T_EPS) *
-                                  (static_cast<float>(s) / (SAMPLES - 1));
+    for (int s = 0; s < samples; ++s) {
+      const float t = start + (site.param - start) *
+                                  (static_cast<float>(s) / (samples - 1));
       ScratchScope frame_a(a);
       ScratchScope frame_b(b);
       const SweepFingerprint fp =
-          check_sweep_sample(truncate ? MeshOps::truncate(seed, a, b, t)
-                                      : MeshOps::snub(seed, a, b, t, 0.0f),
-                             a, b);
+          check_sweep_sample(apply(seed, a, b, t), a, b);
       if (s == 0) {
         first = fp;
-        expect_op_counts(fp.v, fp.f, fp.i, morph_op_counts(op, seed));
+        expect_op_counts(fp.v, fp.f, fp.i, counts(seed));
       } else {
         expect_same_fingerprint(fp, first);
       }
@@ -170,8 +166,30 @@ inline void check_step_leg_sweep(StepLegKind kind,
       std::printf("  [%s] %s: t*=%.2f F=%zu compiled=%zu across %d "
                   "samples\n",
                   tag, site.name, (double)site.param, first.f, first.compiled,
-                  SAMPLES);
+                  samples);
   }
+}
+
+/**
+ * @brief Checks topology during a truncate or snub sweep.
+ * @param kind The operation to sweep.
+ * @param sites Seed sites and arrival parameters.
+ */
+inline void check_step_leg_sweep(StepLegKind kind,
+                                 std::span<const StepLegSite> sites) {
+  constexpr int SAMPLES = 33;
+  const bool truncate = kind == StepLegKind::TRUNCATE;
+  HS_EXPECT(truncate || kind == StepLegKind::SNUB,
+            "sweep takes truncate or snub");
+  const ConwayGraph::MorphOp op =
+      truncate ? ConwayGraph::MorphOp::TRUNCATE : ConwayGraph::MorphOp::SNUB;
+  check_step_leg_sweep(
+      truncate ? "truncate-leg" : "snub-leg", sites, SAMPLES, T_EPS,
+      [truncate](const PolyMesh &seed, Arena &a, Arena &b, float t) {
+        return truncate ? MeshOps::truncate(seed, a, b, t)
+                        : MeshOps::snub(seed, a, b, t, 0.0f);
+      },
+      [op](const PolyMesh &seed) { return morph_op_counts(op, seed); });
 }
 
 /** @brief Steps truncate sweeps on TRUNCATE_LEG_SITES. */

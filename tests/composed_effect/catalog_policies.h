@@ -96,8 +96,11 @@ template <typename Family, typename Model> void check_warp() {
   }
   if constexpr (requires { params.repeat_cells; })
     params.repeat_cells = 3.0f;
-  constexpr int BASIS_COUNT = requires { params.basis; } ? 3 : 1;
-  constexpr int ENVELOPE_COUNT = requires { params.envelope; } ? 3 : 1;
+  constexpr int BASIS_COUNT =
+      requires { params.basis; } ? std::size(math::NOISE_BASIS_IDS) : 1;
+  constexpr int ENVELOPE_COUNT = requires {
+    params.envelope;
+  } ? std::size(Pullback::Warp::ENVELOPE_IDS) : 1;
   constexpr int MODE_COUNT = requires {
     params.mode;
   } ? std::size(Pullback::Warp::AuthoredPolarParams::MODE_IDS) : 1;
@@ -382,7 +385,8 @@ template <typename Family, typename Model> void check_source() {
   clock.noise_time = 0.23f;
   if constexpr (requires { params.cell_shape; })
     params.cell_shape = 0.7f;
-  constexpr int BASIS_COUNT = requires { params.basis; } ? 3 : 1;
+  constexpr int BASIS_COUNT =
+      requires { params.basis; } ? std::size(math::NOISE_BASIS_IDS) : 1;
   for (int basis = 0; basis < BASIS_COUNT; ++basis) {
     typename Model::Params expected_params{};
     copy_numeric(expected_params, params);
