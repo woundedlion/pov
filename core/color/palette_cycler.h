@@ -334,13 +334,7 @@ public:
     if (pending)
       return;
     display_dirty = false;
-    if (!fade_active) {
-      rebake_display(*from_slot);
-      return;
-    }
-    const float weight = fade_weight();
-    morph->morph_palettes(*from_slot, *to_slot, weight);
-    rebake_display(*morph);
+    rebuild_generated_display();
   }
 
   /** @brief Sets generated endpoint chroma for the next step() rebuild.
@@ -420,13 +414,7 @@ public:
     next_sequence = clock.next_sequence;
     fade_active = clock.fade_active;
     display_dirty = clock.display_dirty;
-    if (fade_active) {
-      const float weight = fade_weight();
-      morph->morph_palettes(*from_slot, *to_slot, weight);
-      rebake_display(*morph);
-    } else {
-      rebake_display(*from_slot);
-    }
+    rebuild_generated_display();
   }
 
 private:
@@ -468,6 +456,16 @@ private:
 
   int next_of(int index) const {
     return index + 1 == entry_count ? 0 : index + 1;
+  }
+
+  HS_FLASH_MEMBER void rebuild_generated_display() {
+    if (fade_active) {
+      const float weight = fade_weight();
+      morph->morph_palettes(*from_slot, *to_slot, weight);
+      rebake_display(*morph);
+    } else {
+      rebake_display(*from_slot);
+    }
   }
 
   HS_FLASH_MEMBER void rebake_display(const GenerativePalette &source) {
