@@ -9,7 +9,8 @@
 # worktrees at "$HS_DEVICE_LOCK-<COMn>.d".
 #
 # Env knobs:
-#   HS_DEVICE_LOCK   lock path base (default $TMPDIR/holosphere-teensy-device)
+#   HS_DEVICE_LOCK   lock path base (holosphere-teensy-device under Windows
+#                    Local AppData's Temp directory, or /tmp)
 #   HS_DEVICE_WAIT   seconds to wait for a busy device (default 0 = fail fast)
 #   HS_DEVICE_FORCE  1 = break someone else's live lock
 #   HS_DEVICE_STALE_GRACE  seconds an incomplete claim survives past its
@@ -28,7 +29,9 @@ HS_DEVICE_STALE_GRACE=${HS_DEVICE_STALE_GRACE:-120}
 HS_DEVICE_START_GRACE=${HS_DEVICE_START_GRACE:-60}
 HS_DEVICE_ABSENT_GRACE=${HS_DEVICE_ABSENT_GRACE:-120}
 _hs_lock_base() {
-  echo "${HS_DEVICE_LOCK:-${TMPDIR:-${TMP:-/tmp}}/holosphere-teensy-device}"
+  local root=/tmp
+  if [ -n "${LOCALAPPDATA:-}" ]; then root=$LOCALAPPDATA/Temp; fi
+  hs_native_path "${HS_DEVICE_LOCK:-$root/holosphere-teensy-device}"
 }
 # <port> names the lock directory for one board.
 _hs_lock_dir() {

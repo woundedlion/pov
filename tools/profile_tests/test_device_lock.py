@@ -196,6 +196,24 @@ def _dead_pid():
     return pid
 
 
+class LockPathTests(unittest.TestCase):
+    def test_default_lock_path_ignores_session_temp_directories(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            env = dict(clean_device_env(), LOCALAPPDATA=str(root / "Local AppData"))
+            paths = []
+            for prefix in ("first", "second"):
+                temp = str(root / prefix)
+                result = subprocess.run(
+                    ["bash", "-c", '. "$1"; _hs_lock_base', "fixture", LOCK_SH.as_posix()],
+                    env=dict(env, TMPDIR=temp, TMP=temp, TEMP=temp),
+                    capture_output=True, text=True, timeout=10)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                paths.append(Path(result.stdout.strip()))
+            expected = Path(env["LOCALAPPDATA"]) / "Temp" / "holosphere-teensy-device"
+            self.assertEqual(paths, [expected, expected])
+
+
 class LockStaleness(unittest.TestCase):
     def setUp(self):
         self.d = Path(tempfile.mkdtemp()) / "lock.d"
