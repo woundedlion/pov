@@ -238,9 +238,9 @@ public:
   using NoiseEntity = typename NoiseTransformer<1>::Entity;
   /// Persistent arena demand, in bytes, alignment included.
   static constexpr size_t FOOTPRINT_BYTES =
-      sizeof(Node) + sizeof(NoiseEntity) + alignof(NoiseEntity) + sizeof(int) +
-      alignof(int) + MAX_FRAGMENTS * sizeof(math::Snorm3) +
-      alignof(math::Snorm3);
+      sizeof(Node) + alignof(Node) + sizeof(NoiseEntity) +
+      alignof(NoiseEntity) + sizeof(int) + alignof(int) +
+      MAX_FRAGMENTS * sizeof(math::Snorm3) + alignof(math::Snorm3);
   static_assert(
       FOOTPRINT_BYTES <=
           ArenaSplit{SCRATCH_A_BYTES, SCRATCH_B_BYTES}.device_persistent(),

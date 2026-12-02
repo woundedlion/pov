@@ -384,7 +384,7 @@ private:
 
   // Persistent allocations: the comet Node and the two palette LUTs.
   static constexpr size_t FOOTPRINT_BYTES =
-      2 * BakedPalette::required_arena_bytes() + sizeof(Node);
+      2 * BakedPalette::required_arena_bytes() + sizeof(Node) + alignof(Node);
   static_assert(FOOTPRINT_BYTES <= DEVICE_PERSISTENT_BUDGET,
                 "Comets persistent footprint exceeds the default partition; "
                 "retune TRAIL_LENGTH or carve arenas");
