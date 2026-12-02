@@ -36,11 +36,69 @@ struct RingDrawOptions {
   bool suppress_pole_fill = false;
 };
 
+namespace detail {
+
+/** @brief Draw forwarding for shapes with column and per-pixel pullbacks.
+ * @tparam Shape Shape defining the rasterization overloads. */
+template <typename Shape> struct PulledBackDraws {
+  /**
+   * @brief Draws through a pipeline whose leading world stages move
+   *        points: once per copy of rigid stages under their pulled-back
+   *        column basis (Scan::for_each_pulled_copy), or along each pixel's
+   *        pulled-back direction through a stage with a per-pixel inverse.
+   * @tparam W,H Canvas dimensions.
+   * @tparam ComputeUVs Whether to compute UV coordinates during distance
+   *         eval.
+   * @tparam P Typed pipeline satisfying Scan::pulls_back_world.
+   * @tparam Args Remaining parameter types of the Scan::ScanRef overload.
+   * @param pipeline Pipeline whose leading world stages move the shape.
+   * @param canvas Destination canvas.
+   * @param args Remaining arguments of the Scan::ScanRef overload.
+   */
+  template <int W, int H, bool ComputeUVs, typename P, typename... Args>
+    requires pulls_back_world<P>
+  static void draw(P &pipeline, Canvas &canvas, const Args &...args) {
+    if constexpr (pulls_back_per_pixel<P>)
+      Shape::template draw<W, H, ComputeUVs, P &>(pipeline, canvas, args...);
+    else
+      for_each_pulled_copy<W, H>(pipeline, canvas, [&](ScanRef &ref, auto &) {
+        Shape::template draw<W, H, ComputeUVs>(ref, canvas, args...);
+      });
+  }
+
+  /**
+   * @brief Draws through a pipeline whose leading world stages move
+   *        points: once per copy of rigid stages under their pulled-back
+   *        column basis (Scan::for_each_pulled_copy), or along each pixel's
+   *        pulled-back direction through a stage with a per-pixel inverse.
+   * @tparam W,H Canvas dimensions.
+   * @tparam P Typed pipeline satisfying Scan::pulls_back_world.
+   * @tparam Args Remaining parameter types of the Scan::ScanRef overload.
+   * @param pipeline Pipeline whose leading world stages move the shape.
+   * @param canvas Destination canvas.
+   * @param args Remaining arguments of the Scan::ScanRef overload.
+   */
+  template <int W, int H, typename P, typename... Args>
+    requires pulls_back_world<P>
+  static void draw(P &pipeline, Canvas &canvas, const Args &...args) {
+    if constexpr (pulls_back_per_pixel<P>)
+      Shape::template draw<W, H, true, P &>(pipeline, canvas, args...);
+    else
+      for_each_pulled_copy<W, H>(pipeline, canvas, [&](ScanRef &ref, auto &) {
+        Shape::template draw<W, H>(ref, canvas, args...);
+      });
+  }
+};
+
+} // namespace detail
+
 /**
  * @brief Draws a ring whose radius is modulated around the circumference by
  *        shift_fn.
  */
-struct DistortedRing {
+struct DistortedRing : detail::PulledBackDraws<DistortedRing> {
+  using detail::PulledBackDraws<DistortedRing>::draw;
+
   /**
    * @brief Rasterizes an undisplaced ring with exact polar centerline distance.
    * @tparam W Canvas width in pixels.
@@ -178,111 +236,7 @@ struct DistortedRing {
         draw_flat<W, H>(ref, canvas, args...);
       });
   }
-
-  /**
-   * @brief DistortedRing::draw through a pipeline whose leading world stages move
-   *        points: once per copy of rigid stages under their pulled-back
-   *        column basis (Scan::for_each_pulled_copy), or along each pixel's
-   *        pulled-back direction through a stage with a per-pixel inverse.
-   * @tparam W,H Canvas dimensions.
-   * @tparam ComputeUVs Whether to compute UV coordinates during distance
-   *         eval.
-   * @tparam P Typed pipeline satisfying Scan::pulls_back_world.
-   * @tparam Args Remaining parameter types of the Scan::ScanRef overload.
-   * @param pipeline Pipeline whose leading world stages move the shape.
-   * @param canvas Destination canvas.
-   * @param args Remaining arguments of the Scan::ScanRef overload.
-   */
-  template <int W, int H, bool ComputeUVs, typename P, typename... Args>
-    requires pulls_back_world<P>
-  static void draw(P &pipeline, Canvas &canvas, const Args &...args) {
-    if constexpr (pulls_back_per_pixel<P>)
-      draw<W, H, ComputeUVs, P &>(pipeline, canvas, args...);
-    else
-      for_each_pulled_copy<W, H>(pipeline, canvas, [&](ScanRef &ref, auto &) {
-        draw<W, H, ComputeUVs>(ref, canvas, args...);
-      });
-  }
-
-  /**
-   * @brief DistortedRing::draw through a pipeline whose leading world stages move
-   *        points: once per copy of rigid stages under their pulled-back
-   *        column basis (Scan::for_each_pulled_copy), or along each pixel's
-   *        pulled-back direction through a stage with a per-pixel inverse.
-   * @tparam W,H Canvas dimensions.
-   * @tparam P Typed pipeline satisfying Scan::pulls_back_world.
-   * @tparam Args Remaining parameter types of the Scan::ScanRef overload.
-   * @param pipeline Pipeline whose leading world stages move the shape.
-   * @param canvas Destination canvas.
-   * @param args Remaining arguments of the Scan::ScanRef overload.
-   */
-  template <int W, int H, typename P, typename... Args>
-    requires pulls_back_world<P>
-  static void draw(P &pipeline, Canvas &canvas, const Args &...args) {
-    if constexpr (pulls_back_per_pixel<P>)
-      draw<W, H, true, P &>(pipeline, canvas, args...);
-    else
-      for_each_pulled_copy<W, H>(pipeline, canvas, [&](ScanRef &ref, auto &) {
-        draw<W, H>(ref, canvas, args...);
-      });
-  }
 };
-
-namespace detail {
-
-/** @brief Draw forwarding for shapes with column and per-pixel pullbacks.
- * @tparam Shape Shape defining the rasterization overloads. */
-template <typename Shape> struct PulledBackDraws {
-  /**
-   * @brief Draws through a pipeline whose leading world stages move
-   *        points: once per copy of rigid stages under their pulled-back
-   *        column basis (Scan::for_each_pulled_copy), or along each pixel's
-   *        pulled-back direction through a stage with a per-pixel inverse.
-   * @tparam W,H Canvas dimensions.
-   * @tparam ComputeUVs Whether to compute UV coordinates during distance
-   *         eval.
-   * @tparam P Typed pipeline satisfying Scan::pulls_back_world.
-   * @tparam Args Remaining parameter types of the Scan::ScanRef overload.
-   * @param pipeline Pipeline whose leading world stages move the shape.
-   * @param canvas Destination canvas.
-   * @param args Remaining arguments of the Scan::ScanRef overload.
-   */
-  template <int W, int H, bool ComputeUVs, typename P, typename... Args>
-    requires pulls_back_world<P>
-  static void draw(P &pipeline, Canvas &canvas, const Args &...args) {
-    if constexpr (pulls_back_per_pixel<P>)
-      Shape::template draw<W, H, ComputeUVs, P &>(pipeline, canvas, args...);
-    else
-      for_each_pulled_copy<W, H>(pipeline, canvas, [&](ScanRef &ref, auto &) {
-        Shape::template draw<W, H, ComputeUVs>(ref, canvas, args...);
-      });
-  }
-
-  /**
-   * @brief Draws through a pipeline whose leading world stages move
-   *        points: once per copy of rigid stages under their pulled-back
-   *        column basis (Scan::for_each_pulled_copy), or along each pixel's
-   *        pulled-back direction through a stage with a per-pixel inverse.
-   * @tparam W,H Canvas dimensions.
-   * @tparam P Typed pipeline satisfying Scan::pulls_back_world.
-   * @tparam Args Remaining parameter types of the Scan::ScanRef overload.
-   * @param pipeline Pipeline whose leading world stages move the shape.
-   * @param canvas Destination canvas.
-   * @param args Remaining arguments of the Scan::ScanRef overload.
-   */
-  template <int W, int H, typename P, typename... Args>
-    requires pulls_back_world<P>
-  static void draw(P &pipeline, Canvas &canvas, const Args &...args) {
-    if constexpr (pulls_back_per_pixel<P>)
-      Shape::template draw<W, H, true, P &>(pipeline, canvas, args...);
-    else
-      for_each_pulled_copy<W, H>(pipeline, canvas, [&](ScanRef &ref, auto &) {
-        Shape::template draw<W, H>(ref, canvas, args...);
-      });
-  }
-};
-
-} // namespace detail
 
 /**
  * @brief Draws a flat (tangent-plane) regular polygon projected onto the
