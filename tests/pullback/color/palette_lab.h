@@ -162,6 +162,37 @@ inline void test_pullback_cached_lab_finish() {
   HS_EXPECT_TRUE(blend_color_samples(sample, sample, 1.0f).has_cached_lab);
 }
 
+/** @brief A restored palette retains a hue table only with a shared gamut mask. */
+inline void test_pullback_restored_hue_table_requires_shared_mask() {
+  using namespace Pullback;
+  TemporalPalettes<> palettes;
+  const ConstantPalette color{Color4(Pixel(12000, 13000, 14000), 1.0f)};
+  palettes.bake(color, color);
+  const auto a = palettes.a.view();
+  const auto b = palettes.b.view();
+  const Pixel hue_knots[1]{};
+  const HueRotationGamutMask mask_a{}, mask_b{};
+  Color::TemporalGeneratedPaletteState endpoints{};
+  endpoints.previous.palette = &a;
+  endpoints.current.palette = &b;
+  endpoints.previous.hue_rotation.active =
+      endpoints.current.hue_rotation.active = true;
+  endpoints.previous.hue_rotation.data = endpoints.current.hue_rotation.data =
+      hue_knots;
+  endpoints.previous.hue_rotation.gamut_mask =
+      endpoints.current.hue_rotation.gamut_mask = &mask_a;
+
+  ColorSample sample{};
+  Color::restore_palette_base(sample, endpoints, 0.5f);
+  HS_EXPECT_TRUE(sample.hue_rotation == hue_knots);
+  HS_EXPECT_TRUE(sample.hue_rotation_gamut == &mask_a);
+
+  endpoints.current.hue_rotation.gamut_mask = &mask_b;
+  Color::restore_palette_base(sample, endpoints, 0.5f);
+  HS_EXPECT_TRUE(sample.hue_rotation == nullptr);
+  HS_EXPECT_TRUE(sample.hue_rotation_gamut == nullptr);
+}
+
 /** @brief RGB-bound fused carriers retain the shared RGB and materialized-Lab finishers. */
 inline void test_pullback_fused_rgb_carrier_finish() {
   using namespace Pullback;

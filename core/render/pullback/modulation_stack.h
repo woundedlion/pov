@@ -507,13 +507,7 @@ protected:
         base(t <= 0.0f ? previous : current), same_palette(same),
         blend(t > 0.0f && t < 1.0f), retained(t <= 0.0f),
         identity_controls(identity(base)),
-        same_hue_table((previous.hue_rotation.active
-                            ? previous.hue_rotation.data
-                            : nullptr) == (current.hue_rotation.active
-                                               ? current.hue_rotation.data
-                                               : nullptr) &&
-                       previous.hue_rotation.gamut_mask ==
-                           current.hue_rotation.gamut_mask),
+        same_hue_table(Color::same_hue_table(previous, current)),
         simple_palette(identity_controls &&
                        (!blend || (same && same_hue_table))),
         rgb_weight(blend && !same ? frac_to_q16(t) : 0) {

@@ -34,6 +34,24 @@ struct GeneratedPaletteState {
   float opacity_low = 1.0f;       ///< Alpha at value zero.
   float opacity_high = 1.0f;      ///< Alpha at value one.
 };
+/** @brief Gets the active hue-rotation table.
+ * @param state Prepared palette endpoint.
+ * @return Active table, or null when disabled. */
+HS_HOT_INLINE inline const Pixel *
+active_hue_table(const GeneratedPaletteState &state) {
+  return state.hue_rotation.active ? state.hue_rotation.data : nullptr;
+}
+
+/** @brief Compares the table and gamut mask of two palette endpoints.
+ * @param a First palette endpoint.
+ * @param b Second palette endpoint.
+ * @return Whether their hue-rotation resources match. */
+HS_HOT_INLINE inline bool same_hue_table(const GeneratedPaletteState &a,
+                                         const GeneratedPaletteState &b) {
+  return active_hue_table(a) == active_hue_table(b) &&
+         a.hue_rotation.gamut_mask == b.hue_rotation.gamut_mask;
+}
+
 /** @brief Retained palette resources and column progress. */
 struct TemporalPaletteResources {
   const BakedPalette *palette = nullptr; ///< Previous palette.
@@ -65,13 +83,7 @@ apply_palette_endpoint_impl(const FieldSample &sample,
                             float opacity, float gain) {
   Color4 color = state.palette->get(value);
   color.alpha *= opacity;
-  ColorSample result{
-      color,
-      sample,
-      state.hue_rotation.active ? state.hue_rotation.data : nullptr,
-      value,
-      0.0f,
-      gain};
+  ColorSample result{color, sample, active_hue_table(state), value, 0.0f, gain};
   result.hue_rotation_gamut = state.hue_rotation.gamut_mask;
   return result;
 }

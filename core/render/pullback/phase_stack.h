@@ -155,11 +155,7 @@ class PhaseModulationStack {
     const bool same_palette = a.palette == b.palette;
     const Color4 previous = same_palette ? current : sample(*a.palette);
     const bool same_rgb = previous.color == current.color;
-    const auto *a_hue = a.hue_rotation.active ? a.hue_rotation.data : nullptr;
-    const auto *b_hue = b.hue_rotation.active ? b.hue_rotation.data : nullptr;
-    const bool retain_hue =
-        same_rgb && a_hue == b_hue &&
-        a.hue_rotation.gamut_mask == b.hue_rotation.gamut_mask;
+    const bool retain_hue = same_rgb && same_hue_table(a, b);
 
     const Pixel rgb = same_rgb
                           ? current.color
@@ -171,7 +167,7 @@ class PhaseModulationStack {
                         : hs::lerp(previous.alpha * controls.opacity, alpha,
                                    fraction)),
         field,
-        retain_hue ? b_hue : nullptr,
+        retain_hue ? active_hue_table(b) : nullptr,
         controls.value,
         0.0f,
         controls.gain};

@@ -205,14 +205,12 @@ restore_palette_base(ColorSample &result,
       prepared.previous.palette->get_color(result.palette_coordinate);
   const Pixel b =
       prepared.current.palette->get_color(result.palette_coordinate);
-  const Pixel *const a_table = prepared.previous.hue_rotation.active
-                                   ? prepared.previous.hue_rotation.data
-                                   : nullptr;
-  const Pixel *const b_table = prepared.current.hue_rotation.active
-                                   ? prepared.current.hue_rotation.data
-                                   : nullptr;
+  const auto *table = active_hue_table(prepared.current);
   result.color.color = a.lerp16(b, frac_to_q16(fraction));
-  result.hue_rotation = a == b && a_table == b_table ? b_table : nullptr;
+  result.hue_rotation =
+      table && a == b && same_hue_table(prepared.previous, prepared.current)
+          ? table
+          : nullptr;
   result.hue_rotation_gamut =
       result.hue_rotation ? prepared.current.hue_rotation.gamut_mask : nullptr;
 }
@@ -416,11 +414,8 @@ private:
     }();
     Color4 previous;
     Color4 current;
-    const Pixel *previous_table;
-    const Pixel *current_table;
     if (cached) {
       previous = current = result.color;
-      previous_table = current_table = nullptr;
     } else {
       const auto &state = prepared.current;
       const float value = palette_value(sample, state);
@@ -429,13 +424,8 @@ private:
       current = state.palette->get(value);
       previous.alpha *= opacity;
       current.alpha *= opacity;
-      previous_table = prepared.previous.hue_rotation.active
-                           ? prepared.previous.hue_rotation.data
-                           : nullptr;
-      current_table =
-          state.hue_rotation.active ? state.hue_rotation.data : nullptr;
       result.field = sample;
-      result.hue_rotation = current_table;
+      result.hue_rotation = active_hue_table(state);
       result.hue_rotation_gamut = prepared.current.hue_rotation.gamut_mask;
       result.palette_coordinate = value;
       result.brightness_gain = palette_gain(sample, state);
@@ -459,15 +449,17 @@ private:
       apply(previous, previous_hue, previous_lift, scalars.first);
       apply(current, current_hue, current_lift, scalars.second);
     }
-    const bool same_base =
-        previous.color == current.color && previous_table == current_table;
     result.color =
         Color4(previous.color.lerp16(current.color, frac_to_q16(fraction)),
                hs::lerp(previous.alpha, current.alpha, fraction));
     result.pending_hue = blend_fused_hue(previous_hue, current_hue, fraction);
     result.pending_lift = hs::lerp(previous_lift, current_lift, fraction);
-    if (!same_base)
+    if (result.hue_rotation &&
+        (previous.color != current.color ||
+         !same_hue_table(prepared.previous, prepared.current))) {
       result.hue_rotation = nullptr;
+      result.hue_rotation_gamut = nullptr;
+    }
   }
 
   /** @brief Restores the canonical RGB-first palette base.
@@ -570,8 +562,7 @@ public:
                   Color4(state.palette->get_color(value), opacity), {}};
               canonical.palette_coordinate = value;
               canonical.pending_hue = hue;
-              canonical.hue_rotation =
-                  state.hue_rotation.active ? state.hue_rotation.data : nullptr;
+              canonical.hue_rotation = active_hue_table(state);
               canonical.hue_rotation_gamut = state.hue_rotation.gamut_mask;
               return finish_color_sample(canonical);
             });

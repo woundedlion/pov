@@ -2020,6 +2020,7 @@ inline int run_pullback_tests() {
   HS_RUN(test_pullback_fused_rgb_carrier_finish);
   HS_RUN(test_pullback_cached_phase_finish);
   HS_RUN(test_pullback_cached_lab_finish);
+  HS_RUN(test_pullback_restored_hue_table_requires_shared_mask);
   HS_RUN(test_pullback_palette_lab_qualification);
   HS_RUN(test_pullback_modulation_lut_qualification);
   HS_RUN(test_pullback_cached_hue_qualification);
