@@ -119,22 +119,15 @@ face_meets_window(const SDF::PreparedFace &shape,
                   const Spacetime::TimeWindow &window, const ClipRegion &clip) {
   if (!window.active)
     return true;
-  const int arm = window.arm(clip.w);
-  const int shift = arm < 0 ? 0 : (2 * arm - 1) * (clip.w / 2);
-  ClipRegion side{clip.render_y_start(),
-                  clip.render_y_end(),
-                  window.begin - shift,
-                  window.end - shift,
-                  0,
-                  clip.w,
-                  clip.h};
-  if (arm != 1 && !shape.clip_rejects(side))
-    return true;
-  if (arm == 0)
-    return false;
-  side.x_start += clip.w / 2;
-  side.x_end += clip.w / 2;
-  return !shape.clip_rejects(side);
+  ClipRegion side{
+      clip.render_y_start(), clip.render_y_end(), 0, 0, 0, clip.w, clip.h};
+  for (const int arm : {0, clip.w / 2}) {
+    side.x_start = std::max(window.begin + arm, 0);
+    side.x_end = std::min(window.end + arm, clip.w);
+    if (side.x_start < side.x_end && !shape.clip_rejects(side))
+      return true;
+  }
+  return false;
 }
 
 /**
