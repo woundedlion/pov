@@ -295,7 +295,6 @@ private:
       return room.data();
     }
 
-    uint8_t *end() const { return limit; }
     uint8_t *position() const { return next; }
     void rewind(uint8_t *mark) { next = mark; }
     size_t used() const { return static_cast<size_t>(next - start); }
@@ -355,16 +354,14 @@ private:
   std::span<const uint16_t> face_ids;
   size_t used = 0;
 
-  // Generates in the block's free space, which later records overwrite.
-  static HS_FLASH_MEMBER MeshCopy copy_mesh(const Solids::Entry &entry,
-                                            Block &block, Arena &scratch_a,
-                                            Arena &scratch_b) {
-    const auto room = block.free<uint8_t>();
+  template <typename Use>
+  static HS_FLASH_MEMBER auto generate_in_block(const Solids::Entry &entry,
+                                                std::span<uint8_t> room,
+                                                Use use) {
     constexpr size_t ALIGN = alignof(std::max_align_t);
     const auto base = reinterpret_cast<uintptr_t>(room.data());
     const uintptr_t top =
-        (reinterpret_cast<uintptr_t>(block.end()) - 2 * sizeof(Arena)) &
-        ~(alignof(Arena) - 1);
+        (base + room.size() - 2 * sizeof(Arena)) & ~(alignof(Arena) - 1);
     // no death case: the budget test builds every admitted solid in place.
     HS_CHECK(!room.empty() && top > base + 2 * ALIGN,
              "sphere tiling: no block room for mesh generation");
@@ -373,26 +370,37 @@ private:
     Arena *a = ::new (static_cast<void *>(arenas)) Arena(room.data(), half);
     Arena *b = ::new (static_cast<void *>(arenas + 1))
         Arena(room.data() + half, top - base - half);
-    MeshCopy copy;
-    {
-      const PolyMesh mesh = entry.generate(*a, *b);
+    auto result = [&] {
+      PolyMesh mesh = entry.generate(*a, *b);
       // no death case: the tiling test builds every solid in the fixed registry.
       HS_CHECK(mesh.num_faces() < NO_FACE, "sphere tiling: too many faces");
-      copy.positions_mark = scratch_a.get_offset();
-      auto *positions =
-          scratch_a.allocate_n<math::Vector>(mesh.vertices.size());
-      std::copy(mesh.vertices.begin(), mesh.vertices.end(), positions);
-      auto *indices = scratch_b.allocate_n<uint16_t>(mesh.faces.size());
-      std::copy(mesh.faces.begin(), mesh.faces.end(), indices);
-      auto *counts = scratch_b.allocate_n<uint8_t>(mesh.face_counts.size());
-      std::copy(mesh.face_counts.begin(), mesh.face_counts.end(), counts);
-      copy.positions = {positions, mesh.vertices.size()};
-      copy.indices = {indices, mesh.faces.size()};
-      copy.counts = {counts, mesh.face_counts.size()};
-    }
+      return use(mesh, top, half, *b);
+    }();
     std::destroy_at(b);
     std::destroy_at(a);
-    return copy;
+    return result;
+  }
+
+  static HS_FLASH_MEMBER MeshCopy copy_mesh(const Solids::Entry &entry,
+                                            Block &block, Arena &scratch_a,
+                                            Arena &scratch_b) {
+    return generate_in_block(
+        entry, block.free<uint8_t>(),
+        [&](const PolyMesh &mesh, uintptr_t, size_t, const Arena &) {
+          MeshCopy copy;
+          copy.positions_mark = scratch_a.get_offset();
+          auto *positions =
+              scratch_a.allocate_n<math::Vector>(mesh.vertices.size());
+          std::copy(mesh.vertices.begin(), mesh.vertices.end(), positions);
+          auto *indices = scratch_b.allocate_n<uint16_t>(mesh.faces.size());
+          std::copy(mesh.faces.begin(), mesh.faces.end(), indices);
+          auto *counts = scratch_b.allocate_n<uint8_t>(mesh.face_counts.size());
+          std::copy(mesh.face_counts.begin(), mesh.face_counts.end(), counts);
+          copy.positions = {positions, mesh.vertices.size()};
+          copy.indices = {indices, mesh.faces.size()};
+          copy.counts = {counts, mesh.face_counts.size()};
+          return copy;
+        });
   }
 
   HS_FLASH_MEMBER __attribute__((flatten)) void

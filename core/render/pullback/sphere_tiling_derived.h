@@ -10,7 +10,6 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
-#include <memory>
 #include <new>
 #include <span>
 #include <utility>
@@ -205,56 +204,39 @@ private:
         static_cast<uint16_t>(g.vertex_pairs[id] & UINT16_MAX), g.vertices);
   }
 
-  // Generates in the block like SphereTilingGeometry::copy_mesh(), keeps the
-  // face topology at the block's top above generation's used space, and moves
-  // the normalized positions to the block's start as its unit vertices.
-  // Returns the topology's offset, which bounds the records it must outlive.
+  // Topology lives above generation's used space; its offset bounds the records
+  // it must outlive.
   static HS_FLASH_MEMBER std::pair<MeshCopy, size_t>
   copy_mesh(const Solids::Entry &entry, std::span<uint8_t> block) {
-    constexpr size_t ALIGN = alignof(std::max_align_t);
     const auto base = reinterpret_cast<uintptr_t>(block.data());
-    const uintptr_t top =
-        (base + block.size() - 2 * sizeof(Arena)) & ~(alignof(Arena) - 1);
-    // no death case: the budget test builds every admitted solid in place.
-    HS_CHECK(top > base + 2 * ALIGN,
-             "sphere tiling: no block room for mesh generation");
-    const size_t half = ((top - base) / 2) & ~(ALIGN - 1);
-    auto *arenas = reinterpret_cast<Arena *>(top);
-    Arena *a = ::new (static_cast<void *>(arenas)) Arena(block.data(), half);
-    Arena *b = ::new (static_cast<void *>(arenas + 1))
-        Arena(block.data() + half, top - base - half);
-    MeshCopy copy;
-    uintptr_t topology;
-    {
-      PolyMesh mesh = entry.generate(*a, *b);
-      // no death case: the tiling test builds every solid in the fixed registry.
-      HS_CHECK(mesh.num_faces() < Geometry::NO_FACE,
-               "sphere tiling: too many faces");
-      const size_t count = mesh.vertices.size();
-      topology = (top - mesh.face_counts.size() -
-                  mesh.faces.size() * sizeof(uint16_t)) &
-                 ~(alignof(uint16_t) - 1);
-      // no death case: the budget test builds every admitted solid in place.
-      HS_CHECK(topology >= base + half + b->get_high_water_mark() &&
-                   topology >= base + count * sizeof(math::Vector),
-               "sphere tiling: no block room for the mesh topology");
-      auto *indices = reinterpret_cast<uint16_t *>(topology);
-      auto *counts = reinterpret_cast<uint8_t *>(indices + mesh.faces.size());
-      std::copy(mesh.faces.begin(), mesh.faces.end(), indices);
-      std::copy(mesh.face_counts.begin(), mesh.face_counts.end(), counts);
-      for (size_t i = 0; i < count; ++i)
-        mesh.vertices[i] = mesh.vertices[i].normalized();
-      // The positions lie at or above the block's start, so a forward copy
-      // there keeps every unread position.
-      auto *positions = reinterpret_cast<math::Vector *>(block.data());
-      std::copy(mesh.vertices.begin(), mesh.vertices.end(), positions);
-      copy.positions = {positions, count};
-      copy.indices = {indices, mesh.faces.size()};
-      copy.counts = {counts, mesh.face_counts.size()};
-    }
-    std::destroy_at(b);
-    std::destroy_at(a);
-    return {copy, static_cast<size_t>(topology - base)};
+    return Geometry::generate_in_block(
+        entry, block,
+        [&](PolyMesh &mesh, uintptr_t top, size_t half, const Arena &arena_b) {
+          MeshCopy copy;
+          const size_t count = mesh.vertices.size();
+          const uintptr_t topology = (top - mesh.face_counts.size() -
+                                      mesh.faces.size() * sizeof(uint16_t)) &
+                                     ~(alignof(uint16_t) - 1);
+          // no death case: the budget test builds every admitted solid in place.
+          HS_CHECK(topology >= base + half + arena_b.get_high_water_mark() &&
+                       topology >= base + count * sizeof(math::Vector),
+                   "sphere tiling: no block room for the mesh topology");
+          auto *indices = reinterpret_cast<uint16_t *>(topology);
+          auto *counts =
+              reinterpret_cast<uint8_t *>(indices + mesh.faces.size());
+          std::copy(mesh.faces.begin(), mesh.faces.end(), indices);
+          std::copy(mesh.face_counts.begin(), mesh.face_counts.end(), counts);
+          for (size_t i = 0; i < count; ++i)
+            mesh.vertices[i] = mesh.vertices[i].normalized();
+          // The positions lie at or above the block's start, so a forward copy
+          // there keeps every unread position.
+          auto *positions = reinterpret_cast<math::Vector *>(block.data());
+          std::copy(mesh.vertices.begin(), mesh.vertices.end(), positions);
+          copy.positions = {positions, count};
+          copy.indices = {indices, mesh.faces.size()};
+          copy.counts = {counts, mesh.face_counts.size()};
+          return std::pair{copy, static_cast<size_t>(topology - base)};
+        });
   }
 
   // Sorted distinct edge keys, kept in the block.
