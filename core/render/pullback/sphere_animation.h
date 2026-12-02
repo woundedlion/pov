@@ -195,12 +195,14 @@ struct RadialCurveKey {
 
 /** @brief Endpoint transfer curves for one burst center. */
 struct RadialGroup {
-  static constexpr size_t SAMPLES = 257; ///< Uniform samples over [0, pi].
-  math::Vector center;                   ///< Shared burst center.
+  static constexpr size_t SAMPLES =
+      257;                ///< Nodes per phase-aligned endpoint grid.
+  math::Vector center;    ///< Shared burst center.
   float cos_near = -1.0f; ///< Innermost support bound across endpoints.
   float cos_far = 1.0f;   ///< Outermost support bound across endpoints.
   std::array<RadialTransfer, SAMPLES> previous; ///< One-frame-old wave ages.
   std::array<RadialTransfer, SAMPLES> current;  ///< Current wave ages.
+  float attack_rate = 1.0f;   ///< Endpoint blend rate through the attack knee.
   RadialCurveKey current_key; ///< Inputs of the cached current endpoint.
 };
 
@@ -209,8 +211,10 @@ struct RadialTables {
   std::array<RadialGroup, RIPPLE_BURST_GROUPS>
       groups; ///< Burst groups in launch order.
   std::array<std::array<uint8_t, RadialGroup::SAMPLES - 1>, RIPPLE_BURST_GROUPS>
-      valid_cells{};    ///< Finalized endpoint-pair cell validity.
-  uint8_t count = 0;    ///< Active group count.
+      valid_cells{};             ///< Finalized endpoint-pair cell validity.
+  float origin_cells = 0.0f;     ///< Current grid origin in cells.
+  float phase_step_cells = 0.0f; ///< Wavefront advance in cells per frame.
+  uint8_t count = 0;             ///< Active group count.
   bool enabled = false; ///< Whether the parameters admit radial interpolation.
   bool validity_ready =
       false; ///< Whether the endpoint-pair validity was baked.
@@ -503,6 +507,24 @@ prepare_radial_tables(const Params &params, const RippleState &state,
                    params.decay <= RADIAL_DECAY.back();
   if (!tables.enabled)
     return;
+  // Fixed-point phase keeps consecutive endpoint grids aligned through frame wrap.
+  constexpr uint32_t SCALE = 65536;
+  const auto advance = static_cast<uint32_t>(
+      (RadialGroup::SAMPLES - 1) / params.period * SCALE + 0.5f);
+  const uint32_t old_phase = ((state.frames - 1) * advance) % SCALE;
+  const uint32_t next_phase = old_phase + advance;
+  const size_t offset = next_phase / SCALE;
+  const float old_origin = float(old_phase) / SCALE;
+  const bool same_grid = tables.origin_cells == old_origin;
+  tables.origin_cells = float(next_phase % SCALE) / SCALE;
+  tables.phase_step_cells = float(advance) / SCALE;
+  const auto sample = [](size_t index, float origin, const auto &waves,
+                         uint8_t count) {
+    const float distance =
+        (index + origin) * (math::PI_F / (RadialGroup::SAMPLES - 1));
+    return distance <= math::PI_F ? radial_transfer(distance, waves, count)
+                                  : RadialTransfer{0.0f, -1.0f};
+  };
   ScratchScope scratch(scratch_arena_a);
   auto &current_waves = *scratch_arena_a.make_default_initialized<
       std::array<std::array<Surface::PreparedRipple, RIPPLE_WAVES_PER_BURST>,
@@ -518,6 +540,7 @@ prepare_radial_tables(const Params &params, const RippleState &state,
     auto &current_key = current_keys[tables.count];
     current_key.shape = previous_key.shape;
     uint8_t previous_count = 0, current_count = 0;
+    float attack_rate = 1.0f;
     for (size_t i = 0; i < RIPPLE_WAVES_PER_BURST; ++i) {
       const auto &wave = state.waves[wave_slot(burst, i)];
       if (wave.burst != burst)
@@ -528,6 +551,10 @@ prepare_radial_tables(const Params &params, const RippleState &state,
             params, wave.age / params.period, math::Y_AXIS);
       }
       const float previous_age = wave.age - 1.0f;
+      const float knee =
+          params.period / Surface::RIPPLE_ATTACK_RATE - previous_age;
+      if (knee > 0.0f && knee < 1.0f)
+        attack_rate = 1.0f / knee;
       if (previous_age >= 0.0f && previous_age < params.period) {
         previous_key.ages[previous_count] = previous_age;
         previous[previous_count++] = Surface::prepare_ripple(
@@ -537,6 +564,7 @@ prepare_radial_tables(const Params &params, const RippleState &state,
     if (!previous_count && !current_count)
       continue;
     auto &group = tables.groups[tables.count];
+    group.attack_rate = attack_rate;
     group.cos_near = -1.0f;
     group.cos_far = 1.0f;
     bool active = false;
@@ -559,26 +587,40 @@ prepare_radial_tables(const Params &params, const RippleState &state,
                        : Surface::prepare_ripple_center(params);
     previous_key.count = previous_count;
     current_key.count = current_count;
+    std::fill_n(group.previous.begin(), offset, RadialTransfer{0.0f, -1.0f});
     bool reused = false;
     for (uint8_t cached = 0; cached < cached_count; ++cached)
-      if (previous_key.matches(tables.groups[cached].current_key)) {
-        std::memcpy(group.previous.data(), tables.groups[cached].current.data(),
-                    sizeof(group.previous));
+      if (same_grid &&
+          previous_key.matches(tables.groups[cached].current_key)) {
+        std::memcpy(group.previous.data() + offset,
+                    tables.groups[cached].current.data(),
+                    (RadialGroup::SAMPLES - offset) * sizeof(RadialTransfer));
         reused = true;
         break;
       }
     if (!reused)
-      for (size_t i = 0; i < RadialGroup::SAMPLES; ++i) {
-        const float distance = math::PI_F * i / (RadialGroup::SAMPLES - 1);
-        group.previous[i] = radial_transfer(distance, previous, previous_count);
-      }
+      for (size_t i = offset; i < RadialGroup::SAMPLES; ++i)
+        group.previous[i] =
+            sample(i - offset, old_origin, previous, previous_count);
   }
   for (uint8_t group_index = 0; group_index < tables.count; ++group_index) {
     auto &group = tables.groups[group_index];
-    for (size_t i = 0; i < RadialGroup::SAMPLES; ++i) {
-      const float distance = math::PI_F * i / (RadialGroup::SAMPLES - 1);
-      group.current[i] = radial_transfer(distance, current_waves[group_index],
-                                         current_keys[group_index].count);
+    for (size_t i = 0; i < RadialGroup::SAMPLES; ++i)
+      group.current[i] =
+          sample(i, tables.origin_cells, current_waves[group_index],
+                 current_keys[group_index].count);
+    if (group.attack_rate > 1.0f && params.decay > 0.0f) {
+      constexpr float MAX_ATTENUATION_DRIFT = 0.005f / RIPPLE_BURST_GROUPS;
+      // One minus exp(-x) is bounded by x over the outward phase step.
+      const float attenuation = params.decay * (math::PI_F / params.period);
+      const float max_advance = 1.0f - 1.0f / group.attack_rate;
+      const float scale = attenuation * max_advance;
+      for (size_t i = 0; i < RadialGroup::SAMPLES; ++i) {
+        const float travel =
+            fmaxf(group.previous[i].path, group.current[i].path);
+        if (travel * scale > MAX_ATTENUATION_DRIFT)
+          group.previous[i] = {0.0f, -1.0f};
+      }
     }
     group.current_key = current_keys[group_index];
   }
@@ -586,20 +628,39 @@ prepare_radial_tables(const Params &params, const RippleState &state,
     prepare_radial_validity(tables);
 }
 
+/** @brief Spatial and temporal interpolation weights for a sampled column. */
+struct RadialBlend {
+  const RadialTables *tables = nullptr; ///< Admitted tables for the column.
+  float shift = 0.0f;                   ///< Grid offset in cells.
+  std::array<float, RIPPLE_BURST_GROUPS>
+      weights{}; ///< Current endpoint weights.
+
+  /** @brief Prepares the blend for each active burst group.
+   * @param source Optional admitted tables.
+   * @param fraction Current endpoint fraction. */
+  RadialBlend(const RadialTables *source, float fraction) {
+    if (!source || !source->enabled)
+      return;
+    tables = source;
+    shift = source->phase_step_cells * (1.0f - fraction) - source->origin_cells;
+    for (uint8_t i = 0; i < source->count; ++i)
+      weights[i] = fminf(1.0f, fraction * source->groups[i].attack_rate);
+  }
+};
+
 /** @brief Attempts interpolated radial curves without exact fallback.
  * @param input Unit direction.
  * @param track_path Whether to accumulate angular travel.
- * @param tables Optional current-owned transfer curves.
- * @param fraction Current endpoint weight.
+ * @param blend Radial interpolation state for this column.
  * @param result Receives displaced direction and travel on success.
  * @return Whether every transfer was admitted. */
 HS_HOT_ITCM_MEMBER inline bool try_radial_ripples(const math::Vector &input,
                                                   bool track_path,
-                                                  const RadialTables *tables,
-                                                  float fraction,
+                                                  const RadialBlend &blend,
                                                   SurfaceResult &result) {
   result = {input, 0.0f};
-  if (!tables || !tables->enabled)
+  const auto *tables = blend.tables;
+  if (!tables)
     return false;
   for (uint8_t group_index = 0; group_index < tables->count; ++group_index) {
     const auto &group = tables->groups[group_index];
@@ -610,20 +671,37 @@ HS_HOT_ITCM_MEMBER inline bool try_radial_ripples(const math::Vector &input,
     const float distance = math::fast_acos(distance_cos);
     RadialTransfer transfer;
     if (!RippleKernel::sample_transfer(
-            group.previous, group.current, distance, fraction, track_path,
-            transfer,
+            group.previous, group.current, distance, blend.weights[group_index],
+            track_path, transfer,
             tables->validity_ready ? tables->valid_cells[group_index].data()
-                                   : nullptr))
+                                   : nullptr,
+            blend.shift))
       return false;
     if (track_path)
       result.path_length += transfer.path;
     if (transfer.angle == 0.0f)
       continue;
-    if (!RippleKernel::rotate_group(start, group.center, transfer.angle,
-                                    result.sphere))
+    if (!RippleKernel::rotate_radial_group(start, group.center, distance_cos,
+                                           transfer.angle, result.sphere))
       return false;
   }
   return true;
+}
+
+/** @brief Attempts a radial transfer for one column fraction.
+ * @param input Unit direction.
+ * @param track_path Whether to accumulate angular travel.
+ * @param tables Optional current-owned transfer curves.
+ * @param fraction Current endpoint fraction.
+ * @param result Receives the displaced direction and travel on success.
+ * @return Whether every transfer was admitted. */
+HS_HOT_INLINE inline bool try_radial_ripples(const math::Vector &input,
+                                             bool track_path,
+                                             const RadialTables *tables,
+                                             float fraction,
+                                             SurfaceResult &result) {
+  return try_radial_ripples(input, track_path, RadialBlend{tables, fraction},
+                            result);
 }
 
 /** @brief Applies radial curves, restarting exact fallback from the input.

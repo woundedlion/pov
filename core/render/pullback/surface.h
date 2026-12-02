@@ -186,6 +186,9 @@ prepare_ripple_center(const PeriodicRippleParams &params) {
                                       params.center_polar);
 }
 
+/// Attack progress per unit of normalized wave age.
+inline constexpr float RIPPLE_ATTACK_RATE = 10.0f;
+
 /** @brief Prepares an already admitted ripple cycle around a supplied center.
  * @param params Ripple parameters.
  * @param progress Normalized cycle in [0,1).
@@ -201,7 +204,7 @@ prepare_ripple_at_progress(const PeriodicRippleParams &params, float progress,
   ripple.decay = params.decay;
   ripple.thickness = params.thickness;
   ripple.phase = progress * math::PI_F;
-  const float attack = fminf(progress * 10.0f, 1.0f);
+  const float attack = fminf(progress * RIPPLE_ATTACK_RATE, 1.0f);
   ripple.amplitude *= attack * attack * (1.0f - progress);
   if (sync_support)
     ripple.sync();

@@ -45,6 +45,8 @@ struct Wave {
 
 /** @brief Largest angle evaluated with the truncated quaternion series. */
 inline constexpr float SMALL_ANGLE_MAX = 0.15f;
+/** @brief Minimum squared radial axis length for grouped rotation. */
+inline constexpr float GROUP_MIN_AXIS_SQ = 1e-4f;
 /** @brief Largest radial-group rotation evaluated with sine/cosine series. */
 inline constexpr float GROUP_ROTATION_POLYNOMIAL_MAX = 0.5f;
 
@@ -237,7 +239,8 @@ HS_HOT_ITCM_MEMBER inline bool rotate_group(const math::Vector &start,
                                             float angle, math::Vector &output) {
   const math::Vector cross = math::cross(center, start);
   const float cross_sq = math::dot(cross, cross);
-  if (!(cross_sq >= 1e-4f) || !(fabsf(math::dot(start, start) - 1.0f) <= 1e-4f))
+  if (!(cross_sq >= GROUP_MIN_AXIS_SQ) ||
+      !(fabsf(math::dot(start, start) - 1.0f) <= 1e-4f))
     return false;
   const math::Vector axis = cross * (1.0f / sqrtf(cross_sq));
   if (fabsf(angle) <= GROUP_ROTATION_POLYNOMIAL_MAX) {
@@ -247,6 +250,33 @@ HS_HOT_ITCM_MEMBER inline bool rotate_group(const math::Vector &start,
     output = start * cosine + math::cross(axis, start) * sine;
   } else
     output = rotate(start, axis, angle);
+  return true;
+}
+
+/** @brief Rotates a radial-table sample along its normalized tangent.
+ * @param start Initial unit direction.
+ * @param center Common wave center.
+ * @param distance_cos Dot product of center and start.
+ * @param angle Net rotation in radians.
+ * @param output Receives the rotated direction on success.
+ * @return Whether the axis and unit-vector bounds hold. */
+HS_HOT_INLINE inline bool rotate_radial_group(const math::Vector &start,
+                                              const math::Vector &center,
+                                              float distance_cos, float angle,
+                                              math::Vector &output) {
+  if (fabsf(angle) > GROUP_ROTATION_POLYNOMIAL_MAX)
+    return rotate_group(start, center, angle, output);
+  const float start_sq = math::dot(start, start);
+  if (!(fabsf(start_sq - 1.0f) <= 1e-4f))
+    return false;
+  const auto tangent = start * distance_cos - center * start_sq;
+  const float length_sq = math::dot(tangent, tangent);
+  if (!(length_sq >= 2.0f * GROUP_MIN_AXIS_SQ))
+    return rotate_group(start, center, angle, output);
+  float cosine, sinc;
+  math::small_arc_cos_sinc(angle * angle, cosine, sinc);
+  output =
+      start * cosine + tangent * (angle * sinc * math::fast_rsqrt(length_sq));
   return true;
 }
 
@@ -340,6 +370,7 @@ HS_HOT_INLINE inline Result grouped(const math::Vector &input,
  * @param track_path Whether to interpolate travel.
  * @param output Receives the interpolated transfer on success.
  * @param valid_cells Optional Samples-1 validity bytes matching finalized curves.
+ * @param shift Phase-aligned grid offset in cells.
  * @return Whether the distance and neighboring nodes are valid. */
 template <size_t Samples>
   requires(Samples >= 2)
@@ -347,8 +378,9 @@ HS_HOT_INLINE inline bool
 sample_transfer(const std::array<RadialTransfer, Samples> &previous,
                 const std::array<RadialTransfer, Samples> &current,
                 float distance, float fraction, bool track_path,
-                RadialTransfer &output, const uint8_t *valid_cells = nullptr) {
-  const float position = distance * ((Samples - 1) / math::PI_F);
+                RadialTransfer &output, const uint8_t *valid_cells = nullptr,
+                float shift = 0.0f) {
+  const float position = distance * ((Samples - 1) / math::PI_F) + shift;
   if (!(position >= 0.0f && position <= Samples - 1))
     return false;
   const size_t low_index = std::min(static_cast<size_t>(position), Samples - 2);

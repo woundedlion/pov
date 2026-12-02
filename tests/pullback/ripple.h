@@ -763,12 +763,18 @@ inline void test_pullback_radial_ripple_endpoint_reuse() {
     if (change_shape)
       params.strength = 0.125f;
     prepare_radial_tables(params, reordered, cached, true);
+    const auto offset = static_cast<size_t>(cached.phase_step_cells);
     if (change_shape)
-      HS_EXPECT_NE(cached.groups[0].previous[0].angle, SENTINEL);
-    else
-      HS_EXPECT_EQ(std::memcmp(cached.groups[0].previous.data(),
-                               expected.data(), sizeof(expected)),
-                   0);
+      HS_EXPECT_NE(cached.groups[0].previous[offset].angle, SENTINEL);
+    else {
+      for (size_t i = 0; i < offset; ++i)
+        HS_EXPECT_LT(cached.groups[0].previous[i].path, 0.0f);
+      HS_EXPECT_EQ(
+          std::memcmp(cached.groups[0].previous.data() + offset,
+                      expected.data(),
+                      (expected.size() - offset) * sizeof(RadialTransfer)),
+          0);
+    }
   }
 
   RadialCurveKey key{{80.0f, 0.15f, 0.1f, 0.7f}, {20.0f, 4.0f}, 2};
@@ -948,8 +954,7 @@ inline void test_pullback_ripple_lazy_preparation() {
       Pullback::SurfaceProvider<ExactBinding, BurstRippleParams, true>>;
   static_assert(std::is_same_v<Untracked::Prepared, SupportedRipples>);
   static_assert(std::is_same_v<Tracked::Prepared, SupportedRipples>);
-  static_assert(
-      std::is_same_v<Policy::Prepared, std::optional<PreparedRipples>>);
+  static_assert(std::is_same_v<Policy::Prepared, Policy::RadialColumn>);
   static_assert(Policy::LAZY_RADIAL_PREPARE);
   static_assert(!Custom::LAZY_RADIAL_PREPARE);
   static_assert(!Generic::LAZY_RADIAL_PREPARE);
@@ -968,7 +973,9 @@ inline void test_pullback_ripple_lazy_preparation() {
   clock.radial_tables = &tables;
   clock.radial_fraction = 0.5f;
   const auto prepared = Policy::prepare(frame);
-  HS_EXPECT_FALSE(prepared.has_value());
+  HS_EXPECT_FALSE(prepared.exact.has_value());
+  const auto deferred_copy = prepared;
+  HS_EXPECT_FALSE(deferred_copy.exact.has_value());
   const auto exact = RippleTestProvider::prepare(frame);
   const auto expected =
       radial_ripples(math::X_AXIS, exact, true, &tables, 0.5f);
@@ -983,6 +990,17 @@ inline void test_pullback_ripple_lazy_preparation() {
   const auto grouped = grouped_ripples(math::X_AXIS, exact, true);
   HS_EXPECT_EQ(fallback.sphere, grouped.sphere);
   HS_EXPECT_EQ(fallback.path_length, grouped.path_length);
+  HS_EXPECT_TRUE(prepared.exact.has_value());
+  const auto cached_copy = prepared;
+  HS_EXPECT_TRUE(cached_copy.exact.has_value());
+  const auto cached_fallback = Policy::apply(math::X_AXIS, frame, cached_copy);
+  HS_EXPECT_EQ(cached_fallback.sphere, grouped.sphere);
+  HS_EXPECT_EQ(cached_fallback.path_length, grouped.path_length);
+  tables.groups[0].current.fill({0.0f, 0.0f});
+  const auto resumed = Policy::apply(math::X_AXIS, frame, prepared);
+  const auto radial = radial_ripples(math::X_AXIS, exact, true, &tables, 0.5f);
+  HS_EXPECT_EQ(resumed.sphere, radial.sphere);
+  HS_EXPECT_EQ(resumed.path_length, radial.path_length);
   CustomRippleTestProvider::calls = 0;
   const auto custom = Custom::prepare(frame);
   HS_EXPECT_EQ(CustomRippleTestProvider::calls, 1);
@@ -995,18 +1013,20 @@ inline void test_pullback_ripple_lazy_preparation() {
   {
     clock.radial_fraction = -1.0f;
     const auto endpoint = Policy::prepare(frame);
-    HS_EXPECT_TRUE(endpoint.has_value());
-    HS_EXPECT_EQ(endpoint->count, exact.count);
+    HS_EXPECT_TRUE(endpoint.exact.has_value());
+    HS_EXPECT_EQ(endpoint.exact->count, exact.count);
     HS_EXPECT_EQ(Policy::apply(math::X_AXIS, frame, endpoint).sphere,
                  grouped.sphere);
   }
   clock.radial_fraction = 0.5f;
   tables.enabled = false;
-  HS_EXPECT_TRUE(Policy::prepare(frame).has_value());
+  HS_EXPECT_TRUE(Policy::prepare(frame).exact.has_value());
   tables.enabled = true;
   clock.radial_tables = nullptr;
-  HS_EXPECT_TRUE(Policy::prepare(frame).has_value());
+  HS_EXPECT_TRUE(Policy::prepare(frame).exact.has_value());
 }
+inline constexpr float RADIAL_PATH_TOLERANCE = 0.02f;
+
 /** @brief Cached ripple geometry stays subpixel across column times. */
 inline void test_pullback_radial_ripple_geometry() {
   using namespace Pullback::SphereAnimation;
@@ -1034,9 +1054,93 @@ inline void test_pullback_radial_ripple_geometry() {
         HS_EXPECT_GE(result.path_length, 0.0f);
         HS_EXPECT_NEAR(math::dot(result.sphere, result.sphere), 1.0f, 1e-5f);
         HS_EXPECT_LE((result.sphere - expected.sphere).length(), 0.005f);
-        HS_EXPECT_LE(fabsf(result.path_length - expected.path_length), 0.02f);
+        HS_EXPECT_NEAR(result.path_length, expected.path_length,
+                       RADIAL_PATH_TOLERANCE);
       }
     }
+  }
+}
+
+/** @brief High travel under spatial decay restarts exact kernels at the attack knee. */
+inline void test_pullback_radial_decay_attack() {
+  using namespace Pullback::SphereAnimation;
+  BurstRippleParams params;
+  params.period = 74.1969528f;
+  params.thickness = 1.02380848f;
+  params.decay = 3.73547459f;
+  params.burst_rate = 0.00831206888f;
+  RippleState state;
+  state.seed = 274641170;
+  while (state.frames < 297)
+    advance_ripple(state, params);
+  static RadialTables tables;
+  prepare_radial_tables(params, state, tables, true);
+  constexpr float FRACTION = 0.0424213409f;
+  const math::Vector view{0.563029408f, 0.181571007f, 0.806244254f};
+  Pullback::SurfaceResult rejected;
+  HS_EXPECT_FALSE(try_radial_ripples(view, true, &tables, FRACTION, rejected));
+  rewind_wave_ages(state.waves, 1, FRACTION);
+  const auto waves = prepare_ripples(params, state);
+  const auto expected = grouped_ripples(view, waves, true);
+  const auto actual = radial_ripples(view, waves, true, &tables, FRACTION);
+  HS_EXPECT_EQ(actual.sphere, expected.sphere);
+  HS_EXPECT_EQ(actual.path_length, expected.path_length);
+}
+
+/** @brief Radial geometry and travel stay within budget near overlapping burst edges. */
+inline void test_pullback_radial_ripple_path_boundary() {
+  using namespace Pullback::SphereAnimation;
+  struct Probe {
+    uint32_t seed, frame;
+    size_t group;
+    float bearing, period, fraction;
+    bool near_edge;
+  };
+  constexpr Probe PROBES[] = {
+      {149502542u, 376, 1, 0.0f, 143.0f, 0.5f, false},
+      {2909304411u, 358, 0, math::PI_F, 143.0f, 0.5f, false},
+      {2909304411u, 266, 0, 31.0f * math::TWO_PI_F / 32.0f, 97.46764f, 0.75f,
+       true},
+  };
+
+  BurstRippleParams params;
+  params.thickness = 0.7f;
+  params.decay = 0.0f;
+  params.burst_rate = 1.0f / 64.0f;
+  static RadialTables tables;
+  for (const auto &probe : PROBES) {
+    HS_CONTEXT("seed", probe.seed);
+    HS_CONTEXT("frame", probe.frame);
+    params.period = probe.period;
+    RippleState state;
+    state.seed = probe.seed;
+    while (state.frames < probe.frame)
+      advance_ripple(state, params);
+    prepare_radial_tables(params, state, tables, true);
+    HS_EXPECT_TRUE(tables.enabled);
+    HS_EXPECT_LT(probe.group, tables.count);
+    if (probe.group >= tables.count)
+      continue;
+
+    rewind_wave_ages(state.waves, 1, probe.fraction);
+    const auto prepared = prepare_ripples(params, state);
+    const auto &group = tables.groups[probe.group];
+    const float edge = probe.near_edge ? group.cos_near : group.cos_far;
+    const float cosine = hs::clamp(edge + 1e-4f, -1.0f, 1.0f);
+    const auto axis =
+        fabsf(group.center.y) < 0.9f ? math::Y_AXIS : math::X_AXIS;
+    const auto tangent = math::cross(group.center, axis).normalized();
+    const auto bitangent = math::cross(group.center, tangent).normalized();
+    const auto bearing =
+        tangent * cosf(probe.bearing) + bitangent * sinf(probe.bearing);
+    const auto view =
+        group.center * cosine + bearing * sqrtf(1.0f - cosine * cosine);
+    const auto expected = grouped_ripples(view, prepared, true);
+    const auto actual =
+        radial_ripples(view, prepared, true, &tables, probe.fraction);
+    HS_EXPECT_LE((actual.sphere - expected.sphere).length(), 0.005f);
+    HS_EXPECT_NEAR(actual.path_length, expected.path_length,
+                   RADIAL_PATH_TOLERANCE);
   }
 }
 

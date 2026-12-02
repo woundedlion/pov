@@ -2002,6 +2002,8 @@ inline int run_pullback_tests() {
   HS_RUN(test_pullback_radial_ripple_lazy_fallback);
   HS_RUN(test_pullback_ripple_lazy_preparation);
   HS_RUN(test_pullback_radial_ripple_geometry);
+  HS_RUN(test_pullback_radial_decay_attack);
+  HS_RUN(test_pullback_radial_ripple_path_boundary);
   HS_RUN(test_pullback_group_rotation_polynomial);
   HS_RUN(test_pullback_grouped_ripple_identity);
   HS_RUN(test_pullback_grouped_ripple_analytic_crest);

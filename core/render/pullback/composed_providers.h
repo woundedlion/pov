@@ -711,10 +711,31 @@ template <typename State> struct BurstRipple : ApproximationDefaults {
     requires std::is_same_v<State, typename State::RadialPrepareOwner>;
     requires State::CACHE_SINGLE_CENTER;
   }; ///< Whether the provider caches group support bands.
+  /// Column-local radial view and exact kernels for rejected samples.
+  struct RadialColumn {
+    SphereAnimation::RadialBlend blend; ///< Radial interpolation state.
+    mutable std::optional<SphereAnimation::PreparedRipples>
+        exact; ///< Cached exact kernels.
+
+    /** @brief Binds the active radial view or prepares a table-free column.
+     * @param frame Sampled column frame. */
+    explicit RadialColumn(const FrameState &frame)
+        : blend(State::radial_tables(frame), State::radial_fraction(frame)) {
+      if (!blend.tables)
+        exact.emplace(State::prepare(frame));
+    }
+
+    /** @brief Copies the view and any materialized fallback kernels.
+     * @param source Prepared column. */
+    RadialColumn(const RadialColumn &source) : blend(source.blend) {
+      if (source.exact)
+        exact.emplace(*source.exact);
+    }
+  };
   using Waves = std::conditional_t<
       CACHE_SINGLE_CENTER, SphereAnimation::SupportedRipples,
       std::conditional_t<
-          LAZY_RADIAL_PREPARE, std::optional<SphereAnimation::PreparedRipples>,
+          LAZY_RADIAL_PREPARE, RadialColumn,
           SphereAnimation::PreparedRipples>>; ///< Prepared waves.
   /// Prepared waves and their column's displacement tracking selection.
   struct TrackedWaves {
@@ -731,17 +752,15 @@ template <typename State> struct BurstRipple : ApproximationDefaults {
 
   /** @brief Prepares exact waves unless the column has a usable radial table.
    * @param frame Current frame.
-   * @return Exact kernels, or an empty optional for deferred preparation. */
+   * @return Exact kernels, or a radial view with deferred exact kernels. */
   static Waves prepare_waves(const FrameState &frame) {
-    if constexpr (LAZY_RADIAL_PREPARE) {
-      const auto *tables = State::radial_tables(frame);
-      if (tables && tables->enabled)
-        return std::nullopt;
-    }
-    if constexpr (CACHE_SINGLE_CENTER &&
-                  requires { State::prepare_supported(frame); })
+    if constexpr (LAZY_RADIAL_PREPARE)
+      return RadialColumn(frame);
+    else if constexpr (CACHE_SINGLE_CENTER &&
+                       requires { State::prepare_supported(frame); })
       return Waves{State::prepare_supported(frame)};
-    return Waves{State::prepare(frame)};
+    else
+      return Waves{State::prepare(frame)};
   }
 
   /** @brief Prepares the column's waves and path tracking.
@@ -758,12 +777,14 @@ template <typename State> struct BurstRipple : ApproximationDefaults {
    * @param input Original input direction.
    * @param frame Current column context.
    * @param track_path Whether to report angular travel.
+   * @param column Radial view with cached exact kernels.
    * @return Exact grouped displacement and angular travel. */
   HS_HOT_FLASH_MEMBER static SurfaceResult
   exact_fallback(const math::Vector &input, const FrameState &frame,
-                 bool track_path) {
-    const auto prepared = State::prepare(frame);
-    return SphereAnimation::grouped_ripples(input, prepared, track_path);
+                 bool track_path, const RadialColumn &column) {
+    if (!column.exact)
+      column.exact.emplace(State::prepare(frame));
+    return SphereAnimation::grouped_ripples(input, *column.exact, track_path);
   }
   /** @brief Applies every active wave in launch order.
    * @param input Unit sphere direction.
@@ -787,14 +808,14 @@ template <typename State> struct BurstRipple : ApproximationDefaults {
     if constexpr (CACHE_SINGLE_CENTER) {
       return SphereAnimation::supported_ripples(input, waves, track_path);
     } else if constexpr (LAZY_RADIAL_PREPARE) {
-      if (waves)
-        return SphereAnimation::grouped_ripples(input, *waves, track_path);
-      return SphereAnimation::radial_ripples(
-          input, track_path, State::radial_tables(frame),
-          State::radial_fraction(frame),
-          [&](const math::Vector &original) HS_HOT_INLINE {
-            return exact_fallback(original, frame, track_path);
-          });
+      if (!waves.blend.tables)
+        return SphereAnimation::grouped_ripples(input, *waves.exact,
+                                                track_path);
+      SurfaceResult result;
+      if (SphereAnimation::try_radial_ripples(input, track_path, waves.blend,
+                                              result))
+        return result;
+      return exact_fallback(input, frame, track_path, waves);
     } else if constexpr (
         requires {
           State::radial_tables(frame);
