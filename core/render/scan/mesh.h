@@ -123,6 +123,32 @@ private:
     }
   };
 
+  template <typename Draw>
+  HS_HOT_INLINE static void
+  for_each_drawn_face(const MeshState &mesh, const ColumnBasis *time,
+                      const Spacetime::TimeWindow &window, Draw &&draw) {
+    const uint8_t *fc = mesh.get_face_counts_data();
+    const size_t num_f = mesh.get_face_counts_size();
+    const uint16_t *fi = mesh.get_faces_data();
+    const uint16_t *fo = mesh.get_face_offsets_data();
+    const size_t fi_size = mesh.get_faces_size();
+    detail::check_face_offsets(mesh);
+    check_face_index_domain(fi, fi_size, mesh.vertices.size());
+    const uint8_t *selected_faces = time ? time->mesh.selected_faces : nullptr;
+    const uint8_t drawn_face = window.active ? Scan::detail::FacePass::WINDOWED
+                                             : Scan::detail::FacePass::SHARED;
+    for (size_t i = 0; i < num_f; ++i) {
+      if (time && !mesh_visible(time->mesh.visible_faces, i))
+        continue;
+      const size_t count = fc[i];
+      HS_CHECK(static_cast<size_t>(fo[i]) + count <= fi_size,
+               "mesh face span exceeds face index array");
+      if (selected_faces && selected_faces[i] != drawn_face)
+        continue;
+      draw(i, std::span<const uint16_t>{fi + fo[i], count});
+    }
+  }
+
 public:
   /**
    * @brief Shades and rasterizes one constructed face.
@@ -401,29 +427,12 @@ public:
                       copy.face, pieces);
             return;
           }
-          const uint8_t *fc = mesh.get_face_counts_data();
-          const size_t num_f = mesh.get_face_counts_size();
-          const uint16_t *fi = mesh.get_faces_data();
-          const uint16_t *fo = mesh.get_face_offsets_data();
-          const size_t fi_size = mesh.get_faces_size();
-          detail::check_face_offsets(mesh);
-          check_face_index_domain(fi, fi_size, mesh.vertices.size());
-          const uint8_t *selected_faces =
-              time ? time->mesh.selected_faces : nullptr;
-          const uint8_t drawn_face = window.active
-                                         ? Scan::detail::FacePass::WINDOWED
-                                         : Scan::detail::FacePass::SHARED;
-          for (size_t i = 0; i < num_f; ++i) {
-            if (time && !mesh_visible(time->mesh.visible_faces, i))
-              continue;
-            const size_t count = fc[i];
-            HS_CHECK(static_cast<size_t>(fo[i]) + count <= fi_size,
-                     "mesh face span exceeds face index array");
-            if (selected_faces && selected_faces[i] != drawn_face)
-              continue;
-            scan_face({mesh.vertices.data(), mesh.vertices.size()},
-                      {fi + fo[i], count}, i, pieces);
-          }
+          for_each_drawn_face(
+              mesh, time, window,
+              [&](size_t i, std::span<const uint16_t> indices) {
+                scan_face({mesh.vertices.data(), mesh.vertices.size()}, indices,
+                          i, pieces);
+              });
         });
   }
 
@@ -615,15 +624,7 @@ public:
       math::TrigLUT<W, H>::init();
     const FaceScan<W, H> scan(pipeline, canvas, scratch_arena, true);
 
-    const uint8_t *fc = mesh.get_face_counts_data();
-    size_t num_f = mesh.get_face_counts_size();
-    const uint16_t *fi = mesh.get_faces_data();
-    const uint16_t *fo = mesh.get_face_offsets_data();
-    size_t fi_size = mesh.get_faces_size();
-
-    detail::check_face_offsets(mesh);
-
-    check_face_index_domain(fi, fi_size, mesh.vertices.size());
+    const size_t num_f = mesh.get_face_counts_size();
 
     // An unbound bake is treated as none; records are indexed by face order.
     if (bake && !bake->face_recs.is_bound())
@@ -631,46 +632,32 @@ public:
     HS_CHECK(!bake || bake->face_recs.size() == num_f,
              "mesh class bake face count disagrees with the mesh");
 
-    const uint8_t *selected_faces =
-        scan.time ? scan.time->mesh.selected_faces : nullptr;
-    const uint8_t drawn_face = scan.window.active
-                                   ? Scan::detail::FacePass::WINDOWED
-                                   : Scan::detail::FacePass::SHARED;
-    for (size_t i = 0; i < num_f; ++i) {
-      if (scan.time && !mesh_visible(scan.time->mesh.visible_faces, i))
-        continue;
-      size_t count = fc[i];
+    const std::span<const math::Vector> verts(mesh.vertices.data(),
+                                              mesh.vertices.size());
+    for_each_drawn_face(
+        mesh, scan.time, scan.window,
+        [&](size_t i, std::span<const uint16_t> indices) {
+          auto face = scan.template admit<true>(verts, indices, *storage);
+          if (!face)
+            return;
+          const SDF::PreparedFace &shape = face->prepared();
 
-      HS_CHECK(static_cast<size_t>(fo[i]) + count <= fi_size,
-               "mesh face span exceeds face index array");
-      if (selected_faces && selected_faces[i] != drawn_face)
-        continue;
+          if (bake) {
+            const MeshOps::FaceClassRec &rec = bake->face_recs[i];
+            if (rec.class_id != MeshOps::NO_CLASS) {
+              HS_CHECK(rec.class_id < bake->classes.size(),
+                       "mesh class bake face record names an unknown class");
+              const MeshOps::CongruenceClass &cls = bake->classes[rec.class_id];
+              if (cls.lut.data && cls.n_verts == shape.vertex_count())
+                face->bind_class_lut(&cls.lut, cls.canon_xy, rec.vert_offset,
+                                     rec.reflected != 0);
+            }
+          }
 
-      std::span<const math::Vector> verts(mesh.vertices.data(),
-                                          mesh.vertices.size());
-      std::span<const uint16_t> indices(fi + fo[i], count);
-
-      auto face = scan.template admit<true>(verts, indices, *storage);
-      if (!face)
-        continue;
-      const SDF::PreparedFace &shape = face->prepared();
-
-      if (bake) {
-        const MeshOps::FaceClassRec &rec = bake->face_recs[i];
-        if (rec.class_id != MeshOps::NO_CLASS) {
-          HS_CHECK(rec.class_id < bake->classes.size(),
-                   "mesh class bake face record names an unknown class");
-          const MeshOps::CongruenceClass &cls = bake->classes[rec.class_id];
-          if (cls.lut.data && cls.n_verts == shape.vertex_count())
-            face->bind_class_lut(&cls.lut, cls.canon_xy, rec.vert_offset,
-                                 rec.reflected != 0);
-        }
-      }
-
-      raster_face<W, H>(pipeline, canvas, shape, i, fragment_shader,
-                        face_shader_setup, scan.time, scan.sweep,
-                        scan.projections);
-    }
+          raster_face<W, H>(pipeline, canvas, shape, i, fragment_shader,
+                            face_shader_setup, scan.time, scan.sweep,
+                            scan.projections);
+        });
   }
 
   /**

@@ -20,7 +20,6 @@ namespace hs_test::scan_tests {
  *         the beat sequence repeats with its own length. */
 inline void test_four_stroke_clock() {
   using namespace FourStroke;
-  constexpr uint64_t BEAT_US = 62500;
   constexpr size_t MAX_BEATS = 64;
   size_t beat_count = 1;
   while (beat_count < MAX_BEATS && &colors(beat_count * BEAT_US) != &colors(0))

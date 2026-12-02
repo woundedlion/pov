@@ -2,7 +2,7 @@
 from dataclasses import dataclass
 import os
 import sys
-from revision_policy import DEFAULT_OUT, RevisionLayout
+from revision_policy import DEFAULT_OUT, DEFAULT_SCH, RevisionLayout
 import sexp
 from constraints import GROUND_NET as GROUND_NET
 from constraints import MAX_BOARD_WIDTH_MM
@@ -20,7 +20,7 @@ TERMINAL_LIBIDS = tuple(
     f"phantasm:TerminalBlock_GCT_TBC05-0{pins}-1-G-G" for pins in (2, 3, 4))
 
 
-SCH = os.path.join(OUT, "phantasm.kicad_sch")
+SCH = DEFAULT_SCH
 
 
 PCB_FILE = "phantasm.kicad_pcb"

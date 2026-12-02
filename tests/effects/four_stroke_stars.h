@@ -54,16 +54,16 @@ inline void test_four_stroke_stars_fixed_geometry() {
 
   const auto forward = render(1.0f, false, 0);
   const auto reverse = render(1.0f, true, 0);
-  const auto beat = render(1.0f, true, 62500);
+  const auto beat = render(1.0f, true, FourStroke::BEAT_US);
   HS_EXPECT_TRUE(forward.front() != forward.back());
   HS_EXPECT_TRUE(forward.back() != reverse.back());
   HS_EXPECT_TRUE(reverse.back() != beat.back());
-  const auto wide = render(1.0f, true, 62500, 2);
+  const auto wide = render(1.0f, true, FourStroke::BEAT_US, 2);
   HS_EXPECT_TRUE(wide.back() != beat.back());
-  const auto black = render(1.0f, true, 62500, 1, true);
+  const auto black = render(1.0f, true, FourStroke::BEAT_US, 1, true);
   HS_EXPECT_TRUE(black.front() != black.back());
   const Pixel first_fill = FourStroke::colors(0).fill;
-  const Pixel second_fill = FourStroke::colors(62500).fill;
+  const Pixel second_fill = FourStroke::colors(FourStroke::BEAT_US).fill;
   const Pixel black_background(0, 0, 0);
   int center_pixels = 0;
   for (size_t i = 0; i < forward.back().size(); ++i) {

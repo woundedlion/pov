@@ -195,6 +195,9 @@ constexpr Pixel linear_rgb(uint32_t hex) {
 /// Opaque neutral reference backdrop.
 inline constexpr Pixel GRAY = linear_rgb(0x808080);
 
+/// Microseconds per beat.
+inline constexpr uint64_t BEAT_US = 62500;
+
 /** @brief Looks up the linear-light roles for an exact presentation timestamp.
  * @param elapsed_us Microseconds since the shared effect epoch.
  * @return The active beat's palette. */
@@ -226,7 +229,7 @@ inline const Colors &colors(uint64_t elapsed_us) {
     }
     return beats;
   }();
-  return BEATS[(elapsed_us / 62500) % BEATS.size()];
+  return BEATS[(elapsed_us / BEAT_US) % BEATS.size()];
 }
 
 /** @brief Applies a four-stroke beat to straight material RGB.
