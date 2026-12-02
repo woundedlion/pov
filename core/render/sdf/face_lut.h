@@ -225,4 +225,40 @@ inline AlignCorr align_correlate(const float *canon_xy, int count,
   return a;
 }
 
+/**
+ * @brief Fits a rotation and measures the worst aligned vertex deviation.
+ * @tparam GetZ Centered-projection vertex accessor type.
+ * @param canon_xy Interleaved canonical coordinates.
+ * @param count Vertex count.
+ * @param vert_offset Projection index corresponding to canonical vertex 0.
+ * @param reflected Whether the projection is mirrored.
+ * @param a Correlation sums from the matching vertex walk.
+ * @param get_z Centered-projection vertex accessor.
+ * @param c Fitted rotation cosine.
+ * @param s Fitted rotation sine.
+ * @param max_dev_sq Worst squared vertex deviation.
+ * @return Whether the correlation supports a rotation fit.
+ */
+template <typename GetZ>
+inline bool align_fit(const float *canon_xy, int count, int vert_offset,
+                      bool reflected, const AlignCorr &a, GetZ get_z, float &c,
+                      float &s, float &max_dev_sq) {
+  const float r2 = a.rr * a.rr + a.ri * a.ri;
+  if (!(r2 > ALIGN_MIN_CORR_SQ * a.cc * a.zz))
+    return false;
+  const float inv_r = 1.0f / sqrtf(r2);
+  c = a.rr * inv_r;
+  s = a.ri * inv_r;
+  max_dev_sq = 0.0f;
+  align_walk(count, vert_offset, reflected, get_z,
+             [&](int k, float x, float y) {
+               const float dx = canon_xy[2 * k] - (c * x - s * y);
+               const float dy = canon_xy[2 * k + 1] - (s * x + c * y);
+               const float dev_sq = dx * dx + dy * dy;
+               if (dev_sq > max_dev_sq)
+                 max_dev_sq = dev_sq;
+             });
+  return true;
+}
+
 } // namespace SDF

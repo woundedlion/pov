@@ -308,33 +308,18 @@ inline HS_FLASH_MEMBER bool PreparedFace::bind_class_lut(const ClassLut *lut,
   mx *= inv_n;
   my *= inv_n;
 
-  AlignCorr a = align_correlate(canon_xy, count, vert_offset, reflected,
-                                [&](int j, float &zx, float &zy) {
-                                  zx = poly_2d[j].x - mx;
-                                  zy = poly_2d[j].y - my;
-                                });
-  float r2 = a.rr * a.rr + a.ri * a.ri;
-  if (r2 <= ALIGN_MIN_CORR_SQ * a.cc * a.zz)
+  const auto get_z = [&](int j, float &zx, float &zy) {
+    zx = poly_2d[j].x - mx;
+    zy = poly_2d[j].y - my;
+  };
+  const AlignCorr a =
+      align_correlate(canon_xy, count, vert_offset, reflected, get_z);
+  float c, s, max_dev_sq;
+  if (!align_fit(canon_xy, count, vert_offset, reflected, a, get_z, c, s,
+                 max_dev_sq))
     return false;
-  float inv_r = 1.0f / sqrtf(r2);
-  float c = a.rr * inv_r, s = a.ri * inv_r;
 
-  // |d_true - d_canon| is bounded by the worst aligned vertex deviation, so
-  // the sign-purity guard widens by that bound.
-  float max_dev_sq = 0.0f;
-  align_walk(
-      count, vert_offset, reflected,
-      [&](int j, float &zx, float &zy) {
-        zx = poly_2d[j].x - mx;
-        zy = poly_2d[j].y - my;
-      },
-      [&](int k, float zx, float zy) {
-        float ex = canon_xy[2 * k] - (c * zx - s * zy);
-        float ey = canon_xy[2 * k + 1] - (s * zx + c * zy);
-        float dev_sq = ex * ex + ey * ey;
-        if (dev_sq > max_dev_sq)
-          max_dev_sq = dev_sq;
-      });
+  // |d_true - d_canon| is bounded by the worst aligned vertex deviation.
   float max_dev = sqrtf(max_dev_sq);
   if (max_dev > ALIGN_MAX_DEV_DIAGS * lut->safe_dist)
     return false;

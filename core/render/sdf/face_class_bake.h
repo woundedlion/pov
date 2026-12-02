@@ -163,38 +163,26 @@ HS_COLD static bool bake_face_bindable(const MeshClassBake &out, int best_class,
                                        const SDF::AlignCorr &best_alignment,
                                        float eps_plane, int count,
                                        const float *zx, const float *zy) {
-  bool bindable = false;
-  if (best_class >= 0 && best_res_sq <= eps_plane * eps_plane * count) {
-    const float *canon = out.classes[best_class].canon_xy;
-    const float r2 = best_alignment.rr * best_alignment.rr +
-                     best_alignment.ri * best_alignment.ri;
-    if (r2 > SDF::ALIGN_MIN_CORR_SQ * best_alignment.cc * best_alignment.zz) {
-      const float inv_r = 1.0f / sqrtf(r2);
-      const float c = best_alignment.rr * inv_r, s = best_alignment.ri * inv_r;
-      float max_dev_sq = 0.0f;
-      const auto [min_x, max_x, min_y, max_y] =
-          SDF::canonical_polygon_box(canon, count);
-      SDF::align_walk(
-          count, best_off, best_refl,
-          [&](int j, float &x, float &y) {
-            x = zx[j];
-            y = zy[j];
-          },
-          [&](int k, float x, float y) {
-            const float cx = canon[2 * k], cy = canon[2 * k + 1];
-            const float dx = cx - (c * x - s * y), dy = cy - (s * x + c * y);
-            max_dev_sq = std::max(max_dev_sq, dx * dx + dy * dy);
-          });
-      const auto [half_x, half_y] =
-          SDF::canonical_lut_half_extents(min_x, max_x, min_y, max_y);
-      // The finest allowed grid has the smallest runtime deviation cap.
-      const float STEP = 2.0f / (CLASS_LUT_MAX_N - 1);
-      const float cap_sq = SDF::ALIGN_MAX_DEV_DIAGS * SDF::ALIGN_MAX_DEV_DIAGS *
-                           STEP * STEP * (half_x * half_x + half_y * half_y);
-      bindable = max_dev_sq <= cap_sq;
-    }
-  }
-  return bindable;
+  if (best_class < 0 || !(best_res_sq <= eps_plane * eps_plane * count))
+    return false;
+  const float *canon = out.classes[best_class].canon_xy;
+  const auto get_z = [&](int j, float &x, float &y) {
+    x = zx[j];
+    y = zy[j];
+  };
+  float c, s, max_dev_sq;
+  if (!SDF::align_fit(canon, count, best_off, best_refl, best_alignment, get_z,
+                      c, s, max_dev_sq))
+    return false;
+  const auto [min_x, max_x, min_y, max_y] =
+      SDF::canonical_polygon_box(canon, count);
+  const auto [half_x, half_y] =
+      SDF::canonical_lut_half_extents(min_x, max_x, min_y, max_y);
+  // The finest allowed grid has the smallest runtime deviation cap.
+  const float STEP = 2.0f / (CLASS_LUT_MAX_N - 1);
+  const float cap_sq = SDF::ALIGN_MAX_DEV_DIAGS * SDF::ALIGN_MAX_DEV_DIAGS *
+                       STEP * STEP * (half_x * half_x + half_y * half_y);
+  return max_dev_sq <= cap_sq;
 }
 
 /** @brief Founds a congruence class from the centered face polygon.
