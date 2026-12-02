@@ -286,8 +286,7 @@ public:
    */
   template <typename Source>
   HS_FLASH_MEMBER void bake(Arena &arena, const Source &source) {
-    table.colors = arena.allocate_n<Pixel>(BakedPalette::LUT_SIZE);
-    table.alpha_q16 = arena.allocate_n<uint16_t>(BakedPalette::ALPHA_WORDS);
+    allocate_table(arena);
     rebake(source);
   }
 
@@ -338,8 +337,7 @@ public:
              "BakedPaletteStorage::bake_blend before bake()");
     HS_CHECK(&from != &table && &to != &table,
              "BakedPaletteStorage::bake_blend endpoint is the output");
-    table.colors = arena.allocate_n<Pixel>(BakedPalette::LUT_SIZE);
-    table.alpha_q16 = arena.allocate_n<uint16_t>(BakedPalette::ALPHA_WORDS);
+    allocate_table(arena);
     const float wc = hs::clamp(w, 0.0f, 1.0f);
     fill_blend(from, to, wc);
   }
@@ -403,15 +401,20 @@ public:
     HS_CHECK(src.colors != nullptr && src.alpha_q16 != nullptr,
              "BakedPaletteStorage::clone_from before src bake()");
     HS_CHECK(&src != &table, "BakedPaletteStorage::clone_from from itself");
-    table.colors = arena.allocate_n<Pixel>(BakedPalette::LUT_SIZE);
-    table.alpha_q16 = arena.allocate_n<uint16_t>(BakedPalette::ALPHA_WORDS);
-    memcpy(table.colors, src.colors, BakedPalette::LUT_SIZE * sizeof(Pixel));
-    memcpy(table.alpha_q16, src.alpha_q16,
-           BakedPalette::ALPHA_WORDS * sizeof(uint16_t));
+    allocate_table(arena);
+    rebake_copy(src);
   }
 
 private:
   BakedPalette table;
+
+  /** @brief Allocates the color entries, alpha entries and constant-alpha flag.
+   * @param arena Arena to allocate the table from. */
+  HS_SIZE_FLASH_MEMBER void allocate_table(Arena &arena) {
+    table.colors = arena.allocate_n<Pixel>(BakedPalette::LUT_SIZE);
+    table.alpha_q16 = arena.allocate_n<uint16_t>(BakedPalette::ALPHA_WORDS);
+  }
+
   HS_SIZE_FLASH_MEMBER void update_constant_alpha() {
     const auto *alpha = table.alpha_q16;
     table.alpha_q16[BakedPalette::LUT_SIZE] =
