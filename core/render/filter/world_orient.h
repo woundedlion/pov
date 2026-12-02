@@ -103,18 +103,6 @@ public:
     return orientation_sweep_arc(orientation);
   }
 
-  /** @brief Forwards an edge at its endpoint pose for a padded cull.
-   * @param a First endpoint.
-   * @param b Second endpoint.
-   * @param pb Optional planar basis.
-   * @param forward Downstream cull continuation.
-   * @return The downstream visibility verdict. */
-  template <typename FwdFn>
-  bool cull_edge_timed(const math::Vector &a, const math::Vector &b,
-                       const math::Basis *pb, FwdFn &&forward) const {
-    return cull_oriented_edge(orientation, a, b, pb, forward);
-  }
-
   /**
    * @brief Persistent bytes init_storage() reserves.
    * @param width Canvas width the poses serve.
