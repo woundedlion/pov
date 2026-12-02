@@ -201,10 +201,7 @@ inline void update_orientation_sample(const PolyMesh &mesh,
     if (min_area)
       *min_area =
           std::min(*min_area, std::sqrt(math::dot(normal[f], normal[f])));
-    math::Vector c(0, 0, 0);
-    const int n = mesh.face_counts[f];
-    for (int k = 0; k < n; ++k)
-      c = c + mesh.vertices[mesh.faces[off[f] + k]];
+    const math::Vector c = face_vertex_sum(mesh, off[f], mesh.face_counts[f]);
     const float len =
         std::sqrt(math::dot(normal[f], normal[f])) * std::sqrt(math::dot(c, c));
     if (len > 0.0f)

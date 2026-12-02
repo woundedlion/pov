@@ -20,6 +20,7 @@
 #include "core/render/plot.h"
 #include "core/render/scan.h"
 #include "core/mesh/solids.h"
+#include "tests/mesh_test_util.h"
 #include "tests/pixel_test_util.h"
 #include "tests/prepared_face_test_access.h"
 #include "tests/test_fixture.h"
@@ -382,16 +383,10 @@ inline size_t check_solid_fill_tiles(PolyMesh &poly, Arena &geom,
   }
   fx.advance_display();
 
-  const uint8_t *fc = mesh.get_face_counts_data();
-  const uint16_t *fi = mesh.get_faces_data();
-  const uint16_t *fo = mesh.get_face_offsets_data();
   const size_t num_f = mesh.get_face_counts_size();
   for (size_t f = 0; f < num_f; ++f) {
     HS_CONTEXT("face", static_cast<long long>(f));
-    math::Vector centroid(0, 0, 0);
-    for (int k = 0; k < fc[f]; ++k)
-      centroid = centroid + mesh.vertices[fi[fo[f] + k]];
-    centroid = centroid.normalized();
+    const math::Vector centroid = face_centroid_unit(mesh, f);
     math::PixelCoords p = math::vector_to_pixel<W, H>(centroid);
     HS_EXPECT_TRUE((lit_near<W, H>(fx, p.x, p.y, 2)));
   }

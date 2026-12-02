@@ -24,10 +24,8 @@ inline void test_pullback_modulation_lut_qualification() {
   PaletteFrame frame;
   frame.mechanic = {ColorModulation::Mechanic::HUE_ROTATION, 1.0f};
   const auto prepared = Layer::prepare(frame);
-  uint32_t maximum = 0;
+  ChannelErrors errors;
   int worst_frame = 0, worst_value = 0, worst_hue = 0;
-  uint64_t total = 0;
-  size_t channels = 0;
   int elapsed = 0;
   for (const int target : {0, 1, 150, 300, 600, 900, 1200, 1800}) {
     while (elapsed < target) {
@@ -51,27 +49,21 @@ inline void test_pullback_modulation_lut_qualification() {
         const auto expected =
             ColorModulation::apply(base, scalar, frame.mechanic);
         HS_EXPECT_EQ(actual.alpha, expected.alpha);
-        for (const uint32_t error :
-             {channel_gap(actual.color.r, expected.color.r),
-              channel_gap(actual.color.g, expected.color.g),
-              channel_gap(actual.color.b, expected.color.b)}) {
-          if (error > maximum) {
-            maximum = error;
-            worst_frame = target;
-            worst_value = value;
-            worst_hue = hue;
-          }
-          total += error;
-          ++channels;
+        const uint32_t previous_max = errors.maximum;
+        if (errors.add(actual.color, expected.color) > previous_max) {
+          worst_frame = target;
+          worst_value = value;
+          worst_hue = hue;
         }
       }
     }
   }
-  const double mean = static_cast<double>(total) / channels;
+  const double mean = errors.mean();
   std::printf("  modulation LUT max=%u mean=%.3f channels=%zu worst=%d/%d/%d\n",
-              maximum, mean, channels, worst_frame, worst_value, worst_hue);
-  HS_EXPECT_GT(maximum, 0u);
-  HS_EXPECT_LE(static_cast<float>(maximum), Layer::METRICS[0].limit);
+              errors.maximum, mean, errors.channels, worst_frame, worst_value,
+              worst_hue);
+  HS_EXPECT_GT(errors.maximum, 0u);
+  HS_EXPECT_LE(static_cast<float>(errors.maximum), Layer::METRICS[0].limit);
   HS_EXPECT_LE(mean, Layer::METRICS[1].limit);
 }
 

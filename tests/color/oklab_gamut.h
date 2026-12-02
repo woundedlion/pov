@@ -372,7 +372,8 @@ inline void oklab_to_linear_rgb_ref(double L, double a, double b, double &r,
 
 /** @brief Whether a linear RGB reference is inside the gamut tolerance. */
 inline bool linear_ref_in_gamut(double r, double g, double b) {
-  constexpr double LO_B = -1e-4, HI_B = 1.0 + 1e-4;
+  constexpr double LO_B = LINEAR_RGB_GAMUT_MIN;
+  constexpr double HI_B = LINEAR_RGB_GAMUT_MAX;
   return r >= LO_B && r <= HI_B && g >= LO_B && g <= HI_B && b >= LO_B &&
          b <= HI_B;
 }

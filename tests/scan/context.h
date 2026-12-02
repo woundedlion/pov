@@ -39,6 +39,30 @@
 
 namespace hs_test::scan_tests {
 
+/** @brief Captures coverage per pixel and counts repeated plots.
+ * @tparam W Canvas width.
+ * @tparam H Canvas height. */
+template <int W, int H> struct CoverageCapture {
+  std::vector<float> alpha = std::vector<float>(W * H, 0.0f); ///< Per pixel.
+  int repeats = 0; ///< Plots landing on an already plotted pixel.
+
+  /** @brief Records one plotted pixel's coverage.
+   * @param x Column, wrapped into the canvas.
+   * @param y Row.
+   * @param a Coverage. */
+  void plot(Canvas &, int x, int y, const Pixel &, float, float a) {
+    HS_EXPECT_GE(y, 0);
+    HS_EXPECT_LT(y, H);
+    if (y < 0 || y >= H)
+      return;
+    const int wrapped_x = (x % W + W) % W;
+    float &slot = alpha[static_cast<size_t>(y * W + wrapped_x)];
+    if (slot > 0.0f)
+      ++repeats;
+    slot = a;
+  }
+};
+
 /**
  * @brief Fills closed knot rows with distinct low-order waves.
  * @tparam N Number of rows.

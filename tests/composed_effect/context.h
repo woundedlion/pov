@@ -90,6 +90,29 @@ using effects_tests::preset_params;
 using effects_tests::SMALL_H;
 using effects_tests::SMALL_W;
 
+/** @brief Renders a probe and inspects its last retained frame.
+ * @tparam FX Probe effect type.
+ * @tparam Inspect Frame inspection callback type.
+ * @param frames Number of frames to render.
+ * @param inspect Callback receiving the current frame snapshot.
+ * @return Displayed pixels. */
+template <typename FX, typename Inspect = composed_chain_tests::ExportNoop>
+inline std::vector<Pixel> render_probe(int frames, Inspect inspect = {}) {
+  reset_globals();
+  FX effect;
+  effect.init();
+  for (int frame = 0; frame < frames; ++frame) {
+    pin_frame_clock(frame);
+    effect.draw_frame();
+    effect.advance_display();
+  }
+  inspect(ComposedFrameWhiteBox::current_frame(effect));
+  std::vector<Pixel> pixels;
+  capture_frame<SMALL_W, SMALL_H>(effect, pixels);
+  hs::clear_mock_time();
+  return pixels;
+}
+
 /** @brief AshCloud specialization exposing projection coverage. */
 using CoverageFixture = AshCloud<SMALL_W, SMALL_H>;
 /** @brief CosmicEyeball specialization exposing displacement path tracking. */

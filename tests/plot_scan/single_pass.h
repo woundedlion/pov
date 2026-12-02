@@ -395,13 +395,13 @@ inline void test_rasterize_default_sampling_policy_parity() {
     auto shader = [](const math::Vector &, Fragment &f) {
       f.color = Color4(Pixel(10000, 20000, 30000), 0.37f);
     };
-    auto pipeline = capture_raster_policy<
-        W, H,
-        Plot::RasterConfig{.single_pass = true, .sampling_policy = Policy}>(
-        points, shader,
-        {.projection = Plot::RasterProjection::planar(planar_basis),
-         .omit_end = true,
-         .balanced_sampling = Policy == Plot::RasterSamplingPolicy::BALANCED});
+    auto pipeline =
+        capture_raster_policy<W, H,
+                              Plot::RasterConfig{.single_pass = true,
+                                                 .sampling_policy = Policy}>(
+            points, shader,
+            {.projection = Plot::RasterProjection::planar(planar_basis),
+             .omit_end = true});
     return pipeline;
   };
   const auto implicit_default =

@@ -285,6 +285,19 @@ inline math::Vector face_area_vector(const PolyMesh &m, size_t face_idx_offset,
   return face_newell_normal(m, face_idx_offset, count) * 0.5f;
 }
 
+/** @brief Sums the positions at a face's vertex indices.
+ * @param vertices Mesh vertex positions.
+ * @param indices Face's vertex indices.
+ * @param count Number of indices.
+ * @return Sum in face-index order. */
+inline math::Vector face_vertex_sum(const ArenaVector<math::Vector> &vertices,
+                                    const uint16_t *indices, int count) {
+  math::Vector sum(0, 0, 0);
+  for (int k = 0; k < count; ++k)
+    sum = sum + vertices[indices[k]];
+  return sum;
+}
+
 /**
  * @brief Sums a face's vertex positions.
  * @param m Mesh owning the vertices and face-index array.
@@ -294,10 +307,7 @@ inline math::Vector face_area_vector(const PolyMesh &m, size_t face_idx_offset,
  */
 inline math::Vector face_vertex_sum(const PolyMesh &m, size_t face_idx_offset,
                                     int count) {
-  math::Vector c(0, 0, 0);
-  for (int k = 0; k < count; ++k)
-    c = c + m.vertices[m.faces[face_idx_offset + k]];
-  return c;
+  return face_vertex_sum(m.vertices, m.faces.data() + face_idx_offset, count);
 }
 
 /** @brief Computes the unweighted centroid of a face's vertex positions.
@@ -321,6 +331,17 @@ inline math::Vector face_centroid_pos(const PolyMesh &m, size_t face_idx_offset,
 inline math::Vector face_centroid_unit(const PolyMesh &m,
                                        size_t face_idx_offset, int count) {
   return face_vertex_sum(m, face_idx_offset, count).normalized();
+}
+
+/** @brief Projects a compiled face's centroid onto the unit sphere.
+ * @param m Compiled mesh.
+ * @param face Face index.
+ * @return Normalized centroid direction. */
+inline math::Vector face_centroid_unit(const MeshState &m, size_t face) {
+  const auto offset = m.get_face_offsets_data()[face];
+  const auto count = m.get_face_counts_data()[face];
+  return face_vertex_sum(m.vertices, m.get_faces_data() + offset, count)
+      .normalized();
 }
 
 /** @brief Copies face-indexed geometry into renderer storage.

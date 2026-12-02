@@ -103,13 +103,7 @@ inline void test_noise_cross_hemisphere_cap() {
     float worst_angle = 0.0f;
     int off_sphere = 0;
     for (int i = 0; i < 4000; ++i) {
-      const float r_x = hs::rand_f(-1.0f, 1.0f);
-      const float r_y = hs::rand_f(-1.0f, 1.0f);
-      const float r_z = hs::rand_f(-1.0f, 1.0f);
-      const math::Vector r(r_x, r_y, r_z);
-      if (r.length() < 0.1f)
-        continue;
-      const math::Vector v = r.normalized();
+      const math::Vector v = rand_unit();
       const math::Vector out = noise_transform(v, p);
       off_sphere += !finite_vec(out) || std::fabs(out.length() - 1.0f) > 1e-3f;
       worst_angle = std::max(worst_angle, math::angle_between(v, out));

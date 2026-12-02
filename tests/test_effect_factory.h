@@ -164,6 +164,17 @@ inline void test_identity_contract() {
   } while (false);
   HS_EFFECT_IDENTITY_LIST(HS_VERIFY_EFFECT_IDENTITY)
 #undef HS_VERIFY_EFFECT_IDENTITY
+  static_assert(!hs::canonical_effect_id(""));
+  static_assert(!hs::canonical_effect_id("Alpha"));
+  static_assert(!hs::canonical_effect_id("alpha-Beta"));
+  static_assert(!hs::canonical_effect_id("-alpha"));
+  static_assert(!hs::canonical_effect_id("alpha-"));
+  static_assert(!hs::canonical_effect_id("alpha--beta"));
+  static_assert(!hs::canonical_effect_id("1alpha"));
+  static_assert(!hs::canonical_effect_id("alpha_beta"));
+  static_assert(!hs::canonical_effect_id("alpha beta"));
+  static_assert(hs::canonical_effect_id("alpha2-b3"));
+
   constexpr hs::EffectIdentity ALPHA{"alpha", "Alpha", "rng-alpha"};
   static_assert(ALPHA.matches("alpha") && ALPHA.matches("Alpha"));
   static_assert(!ALPHA.matches("") && !ALPHA.matches("ALPHA") &&

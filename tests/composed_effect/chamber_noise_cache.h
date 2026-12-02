@@ -775,23 +775,12 @@ struct OctahedralNoiseProbe
  * @return Displayed pixels. */
 template <typename FX>
 inline std::vector<Pixel> render_noise_probe(bool &cached, bool &table) {
-  reset_globals();
-  FX effect;
-  effect.init();
-  for (int frame = 0; frame < 4; ++frame) {
-    pin_frame_clock(frame);
-    effect.draw_frame();
-    effect.advance_display();
-  }
-  const auto &resource = ComposedFrameWhiteBox::current_frame(effect)
-                             .resources.template get<"modulation">();
-  if constexpr (requires { resource.phase_noise_current; })
-    cached = resource.phase_noise_current.patch != nullptr;
-  table = resource.modulation->immutable_table != nullptr;
-  std::vector<Pixel> pixels;
-  capture_frame<SMALL_W, SMALL_H>(effect, pixels);
-  hs::clear_mock_time();
-  return pixels;
+  return render_probe<FX>(4, [&](const auto &frame) {
+    const auto &resource = frame.resources.template get<"modulation">();
+    if constexpr (requires { resource.phase_noise_current; })
+      cached = resource.phase_noise_current.patch != nullptr;
+    table = resource.modulation->immutable_table != nullptr;
+  });
 }
 
 /** @brief An octahedral lens with another noise recipe caches its chamber

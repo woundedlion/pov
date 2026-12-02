@@ -213,7 +213,8 @@ inline void test_shader_chain_modulation_temporal_endpoints() {
       {"colorize", "colorize.generated-palette.v4"},
       {"lift", "color.modulate.v1"},
       {"hue", "color.modulate.v1"}};
-  HS_EXPECT_EQ(program.compile(CHAIN).code, In::ChainStatus::OK);
+  if (!expect_compiled(program.compile(CHAIN)))
+    return;
   auto &lift = param_as<In::Op::ModulationParams>(program, 4).modulation;
   auto &hue = param_as<In::Op::ModulationParams>(program, 5).modulation;
   lift.evaluation = hue.evaluation = Pattern::Evaluation::DIRECT;
@@ -415,7 +416,8 @@ inline void test_shader_chain_modulation_endpoint_identity() {
       {"colorize", "colorize.generated-palette.v4"},
       {"first", "color.modulate.v1"},
       {"second", "color.modulate.v1"}};
-  HS_EXPECT_EQ(program.compile(CHAIN).code, In::ChainStatus::OK);
+  if (!expect_compiled(program.compile(CHAIN)))
+    return;
   std::array<PB::Modulation::Prepared, 2> prepared;
   std::array<PB::Modulation::Endpoint, 2> endpoints;
   for (size_t index = 0; index < 2; ++index) {
@@ -529,7 +531,8 @@ inline void test_shader_chain_snapshot_roundtrip() {
         {"sample", "sample.grid.v4"},
         {"colorize", "colorize.generated-palette.v4"},
         {"modulation", "color.modulate.v1"}};
-    HS_EXPECT_EQ(effect.set_chain(TOPOLOGY).code, In::ChainStatus::OK);
+    if (!expect_compiled(effect.set_chain(TOPOLOGY)))
+      return;
     auto &program = WB::program(effect);
     param_as<In::Op::RotateChainParams>(program, 0).wander = 0.8f;
     param_as<In::Op::RotateChainParams>(program, 0).spin_speed = 0.001f;

@@ -285,19 +285,6 @@ inline void test_csg_stroke_aa_uses_winning_child_thickness() {
   HS_EXPECT_GT(fabsf(a_thin - a_thick), 0.1f);
 }
 
-/** @brief Capture sink holding each pixel's plotted alpha. */
-template <int W, int H> struct CoverageCapture {
-  std::vector<float> alpha = std::vector<float>(W * H, 0.0f); ///< Per pixel.
-  int repeats = 0; ///< Plots landing on an already plotted pixel.
-  /** @brief Records one plotted pixel's alpha. */
-  void plot(Canvas &, int x, int y, const Pixel &, float, float a) {
-    float &slot = alpha[static_cast<size_t>(y * W + x)];
-    if (slot > 0.0f)
-      ++repeats;
-    slot = a;
-  }
-};
-
 /**
  * @brief Rasterizes a shape with a constant opaque shader.
  * @return Each pixel's plotted alpha, 0 where nothing was plotted.

@@ -589,14 +589,6 @@ inline void test_derive_ambo_departure_swap_framebuffer() {
   HS_EXPECT_LE(st.blend, SWAP_BLEND_BUDGET);
 }
 
-/** @brief Unit-sphere vertex-average centroid of a compiled face. */
-inline math::Vector poly_face_centroid(const MeshState &m, size_t fi) {
-  math::Vector c(0, 0, 0);
-  for (size_t k = 0; k < m.face_counts[fi]; ++k)
-    c = c + m.vertices[m.faces[m.face_offsets[fi] + k]];
-  return c.normalized();
-}
-
 /** @brief The ADOPT bridge preserves octant-colored face interiors at arrival. */
 inline void test_adopt_bridge_arrival_geometry() {
   Arena geom(cc_geom_buf, sizeof(cc_geom_buf));
@@ -615,7 +607,7 @@ inline void test_adopt_bridge_arrival_geometry() {
     MeshOps::compile(mesh, state, aux, temp);
     std::vector<Pixel> pixels;
     render_faces(pixels, state, [&](int f) {
-      const math::Vector center = poly_face_centroid(state, f);
+      const math::Vector center = face_centroid_unit(state, f);
       const int octant = (center.x > 0.0f) | ((center.y > 0.0f) << 1) |
                          ((center.z > 0.0f) << 2);
       return face_color(octant);
@@ -1328,7 +1320,7 @@ inline void test_leg_start_seed_frame_continuity() {
                   const Animation::OpLeg::Shading &sh) {
       drawn_centroids.resize(mesh.face_counts.size());
       for (size_t f = 0; f < mesh.face_counts.size(); ++f)
-        drawn_centroids[f] = poly_face_centroid(mesh, f);
+        drawn_centroids[f] = face_centroid_unit(mesh, f);
       capture(canvas, mesh, sh);
     };
     {

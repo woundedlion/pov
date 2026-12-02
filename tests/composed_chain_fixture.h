@@ -7,7 +7,7 @@
  */
 #pragma once
 
-#include "tests/test_composed_effect.h"
+#include "tests/composed_effect/document_values.h"
 #include "tests/shader_chain_fixture.h"
 
 namespace hs_test::composed_chain_tests {

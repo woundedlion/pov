@@ -372,52 +372,6 @@ inline void test_compile_drops_degenerate_faces() {
 // ---------------------------------------------------------------------------
 
 /**
- * @brief Verifies clone() of a MeshState yields equal sizes and values but
- *        independent storage in the destination arena (no aliasing of source).
- * @details topology is filled with distinct per-face values first, pinning its
- *          copy element-wise.
- */
-inline void test_clone_meshstate_deep_copies() {
-  Arena src_arena(mesh_arena_a, sizeof(mesh_arena_a));
-  Arena dst_arena(mesh_arena_b, sizeof(mesh_arena_b));
-
-  PolyMesh cube;
-  build_solid<Solids::Cube>(cube, src_arena);
-  MeshState src;
-  MeshOps::compile(cube, src, src_arena, scratch_arena_a);
-
-  src.topology.bind(src_arena, src.face_counts.size());
-  for (size_t i = 0; i < src.face_counts.size(); ++i)
-    src.topology.push_back(static_cast<uint16_t>(100 + i));
-
-  MeshState dst;
-  MeshOps::clone(src, dst, dst_arena);
-
-  HS_EXPECT_EQ(dst.vertices.size(), src.vertices.size());
-  HS_EXPECT_EQ(dst.face_counts.size(), src.face_counts.size());
-  HS_EXPECT_EQ(dst.faces.size(), src.faces.size());
-  HS_EXPECT_EQ(dst.face_offsets.size(), src.face_offsets.size());
-  HS_EXPECT_EQ(dst.topology.size(), src.topology.size());
-
-  HS_EXPECT_TRUE(dst.vertices.data() != src.vertices.data());
-  HS_EXPECT_TRUE(dst.topology.data() != src.topology.data());
-
-  for (size_t i = 0; i < src.vertices.size(); ++i) {
-    HS_EXPECT_NEAR(dst.vertices[i].x, src.vertices[i].x, 1e-6f);
-    HS_EXPECT_NEAR(dst.vertices[i].y, src.vertices[i].y, 1e-6f);
-    HS_EXPECT_NEAR(dst.vertices[i].z, src.vertices[i].z, 1e-6f);
-  }
-  for (size_t i = 0; i < src.face_counts.size(); ++i)
-    HS_EXPECT_EQ(dst.face_counts[i], src.face_counts[i]);
-  for (size_t i = 0; i < src.faces.size(); ++i)
-    HS_EXPECT_EQ(dst.faces[i], src.faces[i]);
-  for (size_t i = 0; i < src.face_offsets.size(); ++i)
-    HS_EXPECT_EQ(dst.face_offsets[i], src.face_offsets[i]);
-  for (size_t i = 0; i < src.topology.size(); ++i)
-    HS_EXPECT_EQ(dst.topology[i], src.topology[i]);
-}
-
-/**
  * @brief Verifies clone() of a PolyMesh likewise copies all arrays into
  *        independent storage.
  * @details Distinct per-face topology values pin the copy element-wise.
@@ -1025,59 +979,44 @@ inline void test_meshstate_default_unbound() {
   HS_EXPECT_EQ(m.num_faces(), (size_t)0);
 }
 
-/**
- * @brief Verifies clone() deep-copies vertices, face counts, faces, and
- *        topology into the destination arena.
- * @details The copy is value-equal yet backed by separate storage.
- */
+/** @brief Verifies a MeshState clone preserves values in independent storage. */
 inline void test_meshstate_clone_deep_copies() {
   Arena src_arena(mesh_arena_a, sizeof(mesh_arena_a));
   Arena dst_arena(mesh_arena_b, sizeof(mesh_arena_b));
 
+  PolyMesh cube;
+  build_solid<Solids::Cube>(cube, src_arena);
   MeshState src;
-  src.vertices.bind(src_arena, 3);
-  src.vertices.push_back(math::Vector(1, 0, 0));
-  src.vertices.push_back(math::Vector(0, 1, 0));
-  src.vertices.push_back(math::Vector(0, 0, 1));
-
-  src.face_counts.bind(src_arena, 1);
-  src.face_counts.push_back(3);
-
-  src.faces.bind(src_arena, 3);
-  src.faces.push_back(0);
-  src.faces.push_back(1);
-  src.faces.push_back(2);
-
-  src.face_offsets.bind(src_arena, 1);
-  src.face_offsets.push_back(0);
+  MeshOps::compile(cube, src, src_arena, scratch_arena_a);
   src.topology_key = 0x1234u;
-
-  src.topology.bind(src_arena, 1);
-  src.topology.push_back(7);
+  src.topology.bind(src_arena, src.face_counts.size());
+  for (size_t i = 0; i < src.face_counts.size(); ++i)
+    src.topology.push_back(static_cast<uint16_t>(100 + i));
 
   MeshState dst;
   MeshState::clone(src, dst, dst_arena);
 
-  HS_EXPECT_SIZE_OR_RETURN(dst.vertices, 3);
-  HS_EXPECT_VEC(dst.vertices[0], math::Vector(1, 0, 0), 1e-6f);
-  HS_EXPECT_VEC(dst.vertices[2], math::Vector(0, 0, 1), 1e-6f);
+  HS_EXPECT_SIZE_OR_RETURN(dst.vertices, src.vertices.size());
+  HS_EXPECT_SIZE_OR_RETURN(dst.face_counts, src.face_counts.size());
+  HS_EXPECT_SIZE_OR_RETURN(dst.faces, src.faces.size());
+  HS_EXPECT_SIZE_OR_RETURN(dst.face_offsets, src.face_offsets.size());
+  HS_EXPECT_SIZE_OR_RETURN(dst.topology, src.topology.size());
 
-  HS_EXPECT_SIZE_OR_RETURN(dst.face_counts, 1);
-  HS_EXPECT_EQ(dst.face_counts[0], (uint8_t)3);
-  HS_EXPECT_SIZE_OR_RETURN(dst.faces, 3);
-  HS_EXPECT_EQ(dst.faces[0], (uint16_t)0);
-  HS_EXPECT_EQ(dst.faces[1], (uint16_t)1);
-  HS_EXPECT_EQ(dst.faces[2], (uint16_t)2);
-
-  HS_EXPECT_SIZE_OR_RETURN(dst.topology, 1);
-  HS_EXPECT_EQ(dst.topology[0], (uint16_t)7);
-
-  HS_EXPECT_SIZE_OR_RETURN(dst.face_offsets, 1);
-  HS_EXPECT_EQ(dst.face_offsets[0], uint16_t{0});
   HS_EXPECT_EQ(dst.topology_key, src.topology_key);
-  HS_EXPECT_TRUE(dst.face_offsets.data() != src.face_offsets.data());
   HS_EXPECT_TRUE(dst.vertices.data() != src.vertices.data());
+  HS_EXPECT_TRUE(dst.face_offsets.data() != src.face_offsets.data());
   HS_EXPECT_TRUE(dst.topology.data() != src.topology.data());
+
+  for (size_t i = 0; i < src.vertices.size(); ++i)
+    HS_EXPECT_VEC(dst.vertices[i], src.vertices[i], 1e-6f);
+  for (size_t i = 0; i < src.face_counts.size(); ++i)
+    HS_EXPECT_EQ(dst.face_counts[i], src.face_counts[i]);
+  for (size_t i = 0; i < src.faces.size(); ++i)
+    HS_EXPECT_EQ(dst.faces[i], src.faces[i]);
+  for (size_t i = 0; i < src.face_offsets.size(); ++i)
+    HS_EXPECT_EQ(dst.face_offsets[i], src.face_offsets[i]);
+  for (size_t i = 0; i < src.topology.size(); ++i)
+    HS_EXPECT_EQ(dst.topology[i], src.topology[i]);
 }
 
 /**
@@ -1481,7 +1420,6 @@ inline int run_mesh_tests() {
   HS_RUN(test_compile_polymesh_to_meshstate_basic);
   HS_RUN(test_compile_drops_degenerate_faces);
 
-  HS_RUN(test_clone_meshstate_deep_copies);
   HS_RUN(test_clone_meshstate_rebinds_bound_destination);
   HS_RUN(test_clone_polymesh_deep_copies);
   HS_RUN(test_clone_polymesh_rebinds_bound_destination);

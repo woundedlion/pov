@@ -420,34 +420,25 @@ inline constexpr float GATE_SCALAR = CachedGateFixture::GATE_HUE - 1.0f;
 
 /** @brief Channel errors of one shading path against canonical colors. */
 struct ModulationErrors {
-  uint32_t straight = 0;    ///< Worst straight-alpha channel gap.
+  ChannelErrors straight;   ///< Straight-alpha channel gaps.
   uint32_t framebuffer = 0; ///< Worst premultiplied channel gap.
-  uint64_t sum = 0;         ///< Summed straight-alpha channel gaps.
-  uint64_t channels = 0;    ///< Channels compared.
 
   /** @param actual Shaded color. @param expected Canonical color. */
   void add(const Color4 &actual, const Color4 &expected) {
     HS_EXPECT_EQ(actual.alpha, expected.alpha);
-    const Pixel color = actual.color;
-    for (const uint32_t error : {channel_gap(color.r, expected.color.r),
-                                 channel_gap(color.g, expected.color.g),
-                                 channel_gap(color.b, expected.color.b)}) {
-      straight = std::max(straight, error);
-      sum += error;
-      ++channels;
-    }
+    straight.add(actual.color, expected.color);
     framebuffer = std::max<uint32_t>(
-        framebuffer,
-        max_channel_gap(color * actual.alpha, expected.color * expected.alpha));
+        framebuffer, max_channel_gap(actual.color * actual.alpha,
+                                     expected.color * expected.alpha));
   }
 
   /** @param label Configuration name. @param path Path index. */
   void expect_within_bounds(const char *label, size_t path) const {
     const auto &limits = Pullback::Color::MODULATION_LUT_METRICS;
-    const double mean = double(sum) / double(channels);
+    const double mean = straight.mean();
     std::printf("  %s path=%zu max=%u mean=%.3f framebuffer=%u\n", label, path,
-                straight, mean, framebuffer);
-    HS_EXPECT_LE(float(straight), limits[0].limit);
+                straight.maximum, mean, framebuffer);
+    HS_EXPECT_LE(float(straight.maximum), limits[0].limit);
     HS_EXPECT_LE(mean, limits[1].limit);
     HS_EXPECT_LE(float(framebuffer), limits[2].limit);
   }

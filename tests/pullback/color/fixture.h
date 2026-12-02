@@ -14,6 +14,33 @@
 
 namespace hs_test::pullback_tests {
 
+/** @brief Aggregates straight-alpha RGB channel errors. */
+struct ChannelErrors {
+  uint32_t maximum = 0; ///< Largest channel gap.
+  uint64_t sum = 0;     ///< Sum of channel gaps.
+  size_t channels = 0;  ///< Number of channels compared.
+
+  /** @brief Accumulates the gaps for one pixel.
+   * @param actual Evaluated color.
+   * @param expected Reference color.
+   * @return Largest gap for this pixel. */
+  uint32_t add(const Pixel &actual, const Pixel &expected) {
+    uint32_t pixel_max = 0;
+    for (const uint32_t gap :
+         {channel_gap(actual.r, expected.r), channel_gap(actual.g, expected.g),
+          channel_gap(actual.b, expected.b)}) {
+      pixel_max = std::max(pixel_max, gap);
+      sum += gap;
+    }
+    channels += 3;
+    maximum = std::max(maximum, pixel_max);
+    return pixel_max;
+  }
+
+  /** @brief Returns the mean gap across compared channels. */
+  double mean() const { return static_cast<double>(sum) / channels; }
+};
+
 /** @brief Owns temporal palette endpoints and optional extra arena storage. */
 template <size_t Extra = 0> struct TemporalPalettes {
   std::array<uint8_t, 2 * BakedPalette::required_arena_bytes() + Extra>

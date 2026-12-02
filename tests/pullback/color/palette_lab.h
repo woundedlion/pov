@@ -387,9 +387,7 @@ inline void test_pullback_palette_lab_qualification() {
   frame.palette = &to.view();
   frame.temporal.palette = &from.view();
   frame.lab = &cache;
-  uint32_t maximum = 0;
-  uint64_t total = 0;
-  size_t channels = 0;
+  ChannelErrors errors;
   constexpr int VALUES = 2048;
   constexpr int FRACTIONS = 128;
   for (int time = 0; time < FRACTIONS; ++time) {
@@ -405,21 +403,14 @@ inline void test_pullback_palette_lab_qualification() {
           pair.first, pair.second, frame.temporal.fraction));
       const auto actual = finish_color_sample(cached);
       HS_EXPECT_NEAR(actual.alpha, expected.alpha, 1e-7f);
-      for (const uint32_t error :
-           {channel_gap(actual.color.r, expected.color.r),
-            channel_gap(actual.color.g, expected.color.g),
-            channel_gap(actual.color.b, expected.color.b)}) {
-        maximum = std::max(maximum, error);
-        total += error;
-        ++channels;
-      }
+      errors.add(actual.color, expected.color);
     }
   }
-  const double mean = static_cast<double>(total) / channels;
-  std::printf("  palette lab cache max=%u mean=%.3f channel codes\n", maximum,
-              mean);
-  HS_EXPECT_GT(maximum, 0u);
-  HS_EXPECT_LE(static_cast<float>(maximum), Policy::METRICS[0].limit);
+  const double mean = errors.mean();
+  std::printf("  palette lab cache max=%u mean=%.3f channel codes\n",
+              errors.maximum, mean);
+  HS_EXPECT_GT(errors.maximum, 0u);
+  HS_EXPECT_LE(static_cast<float>(errors.maximum), Policy::METRICS[0].limit);
   HS_EXPECT_LE(mean, Policy::METRICS[1].limit);
 }
 

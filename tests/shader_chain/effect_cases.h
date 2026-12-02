@@ -712,6 +712,19 @@ inline void test_shader_chain_segmented_matches_single_engine() {
   HS_EXPECT_EQ(mismatches, 0);
 }
 
+/** @brief Evaluates the premultiplied endpoint color of a pixel.
+ * @param chain Effect under test.
+ * @param ctx Endpoint frame context.
+ * @param x Column.
+ * @param y Row.
+ * @return Premultiplied endpoint pixel. */
+inline Pixel endpoint_pixel(const ShaderChainWhiteBox::FX &chain,
+                            const In::FrameContext &ctx, int x, int y) {
+  const Color4 color = ShaderChainWhiteBox::program(chain).evaluate(
+      math::pixel_to_vector<96, 20>(x, y), ctx);
+  return color.color * color.alpha;
+}
+
 /** @brief A snapshot restore and the first frame draw the current endpoint in
  *  every column; an unchanged frame does not. */
 inline void test_shader_chain_discrete_changes_reset_history() {
@@ -724,13 +737,10 @@ inline void test_shader_chain_discrete_changes_reset_history() {
     const In::FrameContext ctx = WB::frame_context(chain);
     int worst = 0;
     for (int x = 0; x < 96; ++x)
-      for (int y = 0; y < 20; ++y) {
-        const Color4 color = WB::program(chain).evaluate(
-            math::pixel_to_vector<96, 20>(x, y), ctx);
-        worst =
-            std::max<int>(worst, max_channel_gap(chain.get_pixel(x, y),
-                                                 color.color * color.alpha));
-      }
+      for (int y = 0; y < 20; ++y)
+        worst = std::max<int>(
+            worst, max_channel_gap(chain.get_pixel(x, y),
+                                   endpoint_pixel(chain, ctx, x, y)));
     return worst;
   };
   int frame = 0;
@@ -787,14 +797,10 @@ inline void test_shader_chain_fidelity_toggle_keeps_history() {
  * @return Row-major endpoint pixels. */
 inline std::vector<Pixel> capture_endpoint(ShaderChainWhiteBox::FX &chain,
                                            const In::FrameContext &ctx) {
-  using WB = ShaderChainWhiteBox;
   std::vector<Pixel> previous(96 * 20);
   for (int x = 0; x < 96; ++x)
-    for (int y = 0; y < 20; ++y) {
-      const Color4 color =
-          WB::program(chain).evaluate(math::pixel_to_vector<96, 20>(x, y), ctx);
-      previous[y * 96 + x] = color.color * color.alpha;
-    }
+    for (int y = 0; y < 20; ++y)
+      previous[y * 96 + x] = endpoint_pixel(chain, ctx, x, y);
   return previous;
 }
 
@@ -811,9 +817,7 @@ inline std::pair<int, int> frame_blend_gap(ShaderChainWhiteBox::FX &chain,
   for (int x = 0; x < 96; ++x) {
     const float fraction = Spacetime::SamplingSurface<96>::time(x);
     for (int y = 0; y < 20; ++y) {
-      const Color4 color = WB::program(chain).evaluate(
-          math::pixel_to_vector<96, 20>(x, y), after);
-      const Pixel current = color.color * color.alpha;
+      const Pixel current = endpoint_pixel(chain, after, x, y);
       const Pixel &old = previous[y * 96 + x];
       changed += max_channel_gap(old, current) > 1024;
       const auto blend = [&](uint16_t a, uint16_t b) {

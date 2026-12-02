@@ -31,6 +31,7 @@
 #include "tests/composed_effect/lattice_morph.h"
 #include "tests/composed_effect/catalog_policies.h"
 #include "tests/composed_effect/keyed_rotations.h"
+#include "tests/composed_chain_fixture.h"
 
 namespace hs_test::composed_effect_tests {
 

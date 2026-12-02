@@ -68,8 +68,7 @@ inline void test_pullback_cached_hue_qualification() {
         frame.mechanic = {ColorModulation::Mechanic::HUE_ROTATION, 1.f};
         const auto prepared_layer = Layer::prepare(frame);
         int elapsed = 0, last = -1;
-        uint32_t maximum = 0;
-        uint64_t sum = 0, channels = 0;
+        ChannelErrors errors;
         size_t samples = 0;
         for (int target :
              {0, 1, 150, 300, 600, 899, 900, 901, 902, 1200, 1800}) {
@@ -117,26 +116,19 @@ inline void test_pullback_cached_hue_qualification() {
                 const auto expected = finish_color_sample(
                     Layer::apply(direct, frame, prepared_layer));
                 HS_EXPECT_NEAR(actual.alpha, expected.alpha, 1e-7f);
-                for (auto error :
-                     {channel_gap(actual.color.r, expected.color.r),
-                      channel_gap(actual.color.g, expected.color.g),
-                      channel_gap(actual.color.b, expected.color.b)}) {
-                  maximum = std::max(maximum, uint32_t(error));
-                  sum += error;
-                  ++channels;
-                }
+                errors.add(actual.color, expected.color);
                 ++samples;
               }
             }
           }
           last = slot;
         }
-        const double mean = double(sum) / channels;
+        const double mean = errors.mean();
         std::printf(
-            "  cached hue offset=%u chroma=%.3f mode=%d max=%u mean=%.9f channels=%llu samples=%zu\n",
-            offset, double(chroma), int(mode), maximum, mean,
-            (unsigned long long)channels, samples);
-        HS_EXPECT_LE(float(maximum), Layer::METRICS[0].limit);
+            "  cached hue offset=%u chroma=%.3f mode=%d max=%u mean=%.9f channels=%zu samples=%zu\n",
+            offset, double(chroma), int(mode), errors.maximum, mean,
+            errors.channels, samples);
+        HS_EXPECT_LE(float(errors.maximum), Layer::METRICS[0].limit);
         HS_EXPECT_LE(mean, Layer::METRICS[1].limit);
       }
 }

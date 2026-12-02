@@ -102,24 +102,6 @@ struct CachedLensProbe
   static constexpr std::array<PresetEntry<Params>, 1> PRESETS{};
 };
 
-/** @brief Renders a few frames of a probe.
- * @tparam FX Probe type.
- * @return Displayed pixels. */
-template <typename FX> inline std::vector<Pixel> render_lens_probe() {
-  reset_globals();
-  FX effect;
-  effect.init();
-  for (int frame = 0; frame < 3; ++frame) {
-    pin_frame_clock(frame);
-    effect.draw_frame();
-    effect.advance_display();
-  }
-  std::vector<Pixel> pixels;
-  capture_frame<SMALL_W, SMALL_H>(effect, pixels);
-  hs::clear_mock_time();
-  return pixels;
-}
-
 /** @brief Strobing, the effective lens and cache admission fold over every
  *  lens stage. */
 inline void test_lens_metadata_folds_every_lens() {
@@ -161,18 +143,18 @@ inline void test_lens_metadata_folds_every_lens() {
       !LensMetadata<MobiusLensStage, Kaleidoscope::Stage>::template ANY_LENS<
           IsDodecahedralTableLens>);
 
-  const auto cached = render_lens_probe<
-      CachedLensProbe<true, MobiusLensStage, DodecahedralLensStage>>();
+  const auto cached = render_probe<
+      CachedLensProbe<true, MobiusLensStage, DodecahedralLensStage>>(3);
   HS_EXPECT_GT(count_lit(cached), size_t{0});
   HS_EXPECT_TRUE(
       cached ==
-      (render_lens_probe<
-          CachedLensProbe<false, MobiusLensStage, DodecahedralLensStage>>()));
+      (render_probe<
+          CachedLensProbe<false, MobiusLensStage, DodecahedralLensStage>>(3)));
   HS_EXPECT_TRUE(
-      (render_lens_probe<
-          CachedLensProbe<true, DodecahedralLensStage, MobiusLensStage>>()) ==
-      (render_lens_probe<
-          CachedLensProbe<false, DodecahedralLensStage, MobiusLensStage>>()));
+      (render_probe<
+          CachedLensProbe<true, DodecahedralLensStage, MobiusLensStage>>(3)) ==
+      (render_probe<
+          CachedLensProbe<false, DodecahedralLensStage, MobiusLensStage>>(3)));
 }
 
 } // namespace hs_test::composed_effect_tests

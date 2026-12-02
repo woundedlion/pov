@@ -713,19 +713,9 @@ inline void test_convex_face_pole_fringe_matches_undecimated() {
   const SDF::Subtract<SDF::PreparedFace, SDF::PreparedFace> carved{face, far};
   const SDF::Union<decltype(intersection), SDF::PreparedFace> nested{
       intersection, far};
-  struct CoverageSink {
-    std::vector<float> coverage = std::vector<float>(W * H);
-    void plot(Canvas &, int x, int y, const Pixel &, float, float alpha) {
-      HS_EXPECT_GE(y, 0);
-      HS_EXPECT_LT(y, H);
-      if (y < 0 || y >= H)
-        return;
-      coverage[y * W + (x % W + W) % W] = alpha;
-    }
-  };
   const auto check = [&](const auto &shape) {
     const Color4 color(Pixel(60000, 45000, 30000), 1.0f);
-    const auto draw = [&](CoverageSink &sink, bool solid) {
+    const auto draw = [&](CoverageCapture<W, H> &sink, bool solid) {
       if (solid)
         Scan::rasterize_solid<W, H>(sink, canvas, shape, color);
       else
@@ -735,17 +725,17 @@ inline void test_convex_face_pole_fringe_matches_undecimated() {
             });
     };
     for (bool solid : {false, true}) {
-      CoverageSink plain;
+      CoverageCapture<W, H> plain;
       Render::pole_lod_aggressiveness = 0.0f;
       draw(plain, solid);
-      HS_EXPECT_EQ(plain.coverage[17 * W + 91], 0.0f);
-      HS_EXPECT_GT(plain.coverage[14 * W + 91], .003f);
+      HS_EXPECT_EQ(plain.alpha[17 * W + 91], 0.0f);
+      HS_EXPECT_GT(plain.alpha[14 * W + 91], .003f);
       for (float lod : {1.0f, 4.0f}) {
-        CoverageSink decimated;
+        CoverageCapture<W, H> decimated;
         Render::pole_lod_aggressiveness = lod;
         draw(decimated, solid);
         for (int i = 0; i < W * H; ++i)
-          HS_EXPECT_NEAR(decimated.coverage[i], plain.coverage[i], 1e-6f);
+          HS_EXPECT_NEAR(decimated.alpha[i], plain.alpha[i], 1e-6f);
       }
     }
   };

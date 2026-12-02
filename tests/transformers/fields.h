@@ -459,13 +459,7 @@ inline void test_noise_product_field_bound_is_conservative() {
     const float bound = p.field_bound();
 
     for (int i = 0; i < 512; ++i) {
-      const float rx = hs::rand_f(-1.0f, 1.0f);
-      const float ry = hs::rand_f(-1.0f, 1.0f);
-      const float rz = hs::rand_f(-1.0f, 1.0f);
-      const math::Vector r(rx, ry, rz);
-      if (r.length() < 0.1f)
-        continue;
-      const math::Vector v = r.normalized();
+      const math::Vector v = rand_unit();
 
       const float f = noise_product_field(v, p);
       nonfinite += !std::isfinite(f);
