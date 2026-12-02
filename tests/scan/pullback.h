@@ -547,8 +547,8 @@ inline void expect_mobius_image(const char *label,
 
 /**
  * @brief Scans through World::Mobius match the map's image: a unitary map is
- *        the rotation it applies, a stretching one the image cap, and a
- *        moving one the image at each column's sweep time.
+ *        the rotation it applies, a stretching one the image cap, and
+ *        Orient before a stretching map the image of the turned cap.
  */
 inline void test_scan_pulls_back_through_mobius() {
   constexpr int W = 96, H = 48;

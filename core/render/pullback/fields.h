@@ -121,7 +121,7 @@ inline void store_field_value(const ParamFieldInfo &info, void *address,
 
 /** @brief When a field's slider is registered. */
 enum class FieldGate : uint8_t {
-  ALWAYS,
+  ALWAYS,              ///< Registers the slider without a field gate.
   ANIMATED_PROJECTION, /**< Only when the effect animates its projection. */
   CENTRAL_MERIDIAN,    /**< Only when the effect's projection reads it. */
   SINGULARITY_FADE,    /**< Only when the effect's projection has a singular

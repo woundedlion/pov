@@ -67,7 +67,10 @@ enum class ApproximationDomain : uint8_t {
 };
 
 /** @brief Reduction of a metric's per-sample errors. */
-enum class ApproximationAggregation : uint8_t { MAXIMUM, MEAN };
+enum class ApproximationAggregation : uint8_t {
+  MAXIMUM, ///< Worst error across samples.
+  MEAN     ///< Mean error across samples.
+};
 
 /** @brief One declared error bound of an approximate policy. */
 struct ApproximationMetric {
@@ -453,14 +456,14 @@ concept CanonicalCarrier =
 
 /** @brief Pipeline segment a profiling span is attributed to. */
 enum class ProfileEvent : uint8_t {
-  LENS,
-  SURFACE_DISPLACE,
-  PROJECTION,
-  PLANAR_WARP,
-  MIRROR_TILE,
-  SOURCE,
-  MATERIAL,
-  COLOR
+  LENS,             ///< Screen-lens evaluation.
+  SURFACE_DISPLACE, ///< Spherical displacement.
+  PROJECTION,       ///< Projection into the source plane.
+  PLANAR_WARP,      ///< Planar coordinate warp.
+  MIRROR_TILE,      ///< Mirror tiling.
+  SOURCE,           ///< Source field sampling.
+  MATERIAL,         ///< Material evaluation.
+  COLOR             ///< Palette sampling and color modulation.
 };
 
 /** @brief Instrumentation that records nothing. */
@@ -514,7 +517,10 @@ template <typename State> struct PrepareFromState : ApproximationDefaults {
 struct NoPrepared {};
 
 /** @brief Which FIELD member a unit-value policy's factor lands in. */
-enum class ValueRole : uint8_t { TRANSFER, COVERAGE };
+enum class ValueRole : uint8_t {
+  TRANSFER, ///< Overwrites the field value.
+  COVERAGE  ///< Multiplies the accumulated coverage.
+};
 
 /** @brief Tags a policy for Stage::Transfer, which overwrites the value. */
 struct TransferRole {

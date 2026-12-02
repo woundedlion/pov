@@ -1,7 +1,8 @@
 # Regenerate core/color/color_luts.h via scripts/generate_luts.py and compare the
 # whitespace-normalized text against the committed file.
-# The generator requires clang-format (CLANG_FORMAT or the one on PATH). Skips
-# with SKIP_CODE when it is unavailable, or fails under REQUIRE_GENERATORS.
+# The generator requires clang-format (CLANG_FORMAT or the one on PATH).
+# The check skips with SKIP_CODE when clang-format is unavailable or its
+# major version differs from the build pin. REQUIRE_GENERATORS makes either a failure.
 # -D args: PYTHON_EXE, GENERATOR, COMMITTED, GENERATED, SKIP_CODE, REQUIRE_GENERATORS.
 
 # Match the top-level CMake policy version in script mode.

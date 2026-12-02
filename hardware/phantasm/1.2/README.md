@@ -37,6 +37,11 @@ Rev 1.2 omits the J4 debug header and SERIAL1_TX connection; Teensy pin 1 is
 unconnected. R_MEN and MASTER_EN remain part of the sync control circuit.
 Probe power directly at the Teensy; diagnostics use its USB connector.
 
+**Cut the Teensy VIN/VUSB link before installing the Teensy.** With the link
+intact, the rotor's 5 V rail can back-feed the USB host. Verify J1 polarity
+before connecting a harnessed board. A reversed J1 ground can short through
+the sync, strip or USB ground independently of Q_REV.
+
 Replace the uploaded files in Quilter with this complete revision pair and
 confirm all four connectors appear inside the outline as pre-placed parts.
 [Quilter preserves their positions and rotations](https://docs.quilter.ai/design-parameters/pre-placed-components).

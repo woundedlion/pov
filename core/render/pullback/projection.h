@@ -27,12 +27,11 @@ inline math::Quaternion projection_frame_base(bool tilted) {
                 : math::Quaternion();
 }
 
-/** @brief Projection orientation policy. SPIN_WANDER_TILTED composes spin
-    and wander onto projection_frame_base(true). */
+/** @brief Projection orientation policy. */
 enum class ProjectionFrame : uint8_t {
-  IDENTITY,
-  SPIN_WANDER,
-  SPIN_WANDER_TILTED
+  IDENTITY,          ///< Fixed identity frame.
+  SPIN_WANDER,       ///< Spin and wander on the identity base.
+  SPIN_WANDER_TILTED ///< Spin and wander on the tilted base.
 };
 
 /** @brief Frame topology values, in ProjectionFrame order. */

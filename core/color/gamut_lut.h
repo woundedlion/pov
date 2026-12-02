@@ -14,8 +14,7 @@
 // sRGB gamut boundary chroma C_max, indexed by the diamond angle of (b, a) and
 // by L. Each cell holds guarded minima and maxima of sampled C_max estimates.
 // These brackets do not certify enclosure of every ray's exact first exit.
-// The per-pixel path scans four subintervals, then bisects the selected one
-// three times against the channel cubics.
+// gamut_bracket_refine() in core/color/color_space.h refines each ray's bracket.
 // C_max samples estimate the first exit from the gamut, rather than the largest
 // in-gamut chroma. Finite generator and runtime probes can skip narrow gaps;
 // the generator explains why the crossings differ.

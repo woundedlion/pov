@@ -137,8 +137,9 @@ struct Detail::CoordinateOnlyWarp<
 struct Spec {
   static constexpr bool AUTHORED_TOPOLOGY =
       false; ///< Uses canonical authored node identities.
-  static constexpr bool SOURCE_MORPH =
-      false; ///< Blends endpoint fields for a fixed tessellation.
+  /// Blends endpoint fields across a preset edge. A stored source keeps
+  /// both endpoints.
+  static constexpr bool SOURCE_MORPH = false;
   /// Hue harmony of generated palettes.
   static constexpr PaletteHarmony HARMONY = PaletteHarmony::TRIADIC;
   /// Motion of the projection frame.
