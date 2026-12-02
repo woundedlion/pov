@@ -249,9 +249,8 @@ private:
       16; /**< Hold frames between fade and ripple, before the Trans Speed divisor. */
   static constexpr float RIPPLE_THICKNESS =
       0.7f; /**< Fixed ripple wavelet width (radians). */
-  /** Amplitude ceiling; every ripple rotation takes the series-form
-   * quaternion. The displacement map d -> d + theta(d) is injective only below
-   * amp/thickness = 0.181, so it folds slightly at this ceiling. */
+  /** Every ripple rotation takes the series-form quaternion.
+   * The displacement map d -> d + theta(d) can fold at this amplitude. */
   static constexpr float RIPPLE_AMP_MAX = RIPPLE_SMALL_ANGLE_MAX;
   static_assert(
       2 * BURST_MAX <= RIPPLE_POOL_SIZE,

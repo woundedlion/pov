@@ -60,7 +60,8 @@
 #ifdef HS_PROFILE_ENABLE
 namespace hs {
 /** Column-ISR profiling accumulators (see IsrCycleStats): the whole flywheel
- *  wake, pack_column's pixel pack, and the submit_frame DMA marshal+kick.
+ *  wake, the pixel pack (pack_column or pack_black), and the submit_frame
+ *  DMA marshal+kick.
  *  ISR-written; read + reset from the foreground under IRQ-off. */
 inline IsrCycleStats g_flywheel_wake_cycles;
 inline IsrCycleStats g_column_pack_cycles;

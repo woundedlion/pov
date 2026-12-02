@@ -255,6 +255,13 @@ def rotate_text(node, rotation):
 def embed(libid, ref, value, x, y, rot, pad_net, netid, path=None, locked=False,
           dnp=False, hand_assembled=False, hide_reference=False,
           consumed=None, ctx=None):
+    """Return a placed footprint node with zones in board coordinates.
+
+    locked prevents footprint movement. dnp marks it do-not-populate.
+    hand_assembled excludes it from placement files and the BOM.
+    hide_reference hides the reference text. If supplied, consumed collects
+    the (reference, pad) keys matched in pad_net.
+    """
     ctx = ctx or generation_context()
     node = embedded_footprint(ref, libid, ctx)
     if ctx.front_fixed_layout and libid in TERMINAL_LIBIDS:

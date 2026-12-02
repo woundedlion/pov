@@ -50,7 +50,7 @@ static_assert(!std::is_constructible_v<OrientTransformer<4>,
                                        const math::Orientation<4> &&>);
 
 // ============================================================================
-// Ripple step endpoints and substitute params
+// Ripple step movement bound
 // ============================================================================
 
 /**

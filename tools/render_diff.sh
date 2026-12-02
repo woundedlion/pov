@@ -6,14 +6,16 @@
 # usage: render_diff.sh [--report] <base> [build-dir] [cmake configure args...]
 #   --report     hash only the render_hashes module (every roster effect at
 #                every preset), print the changed renders grouped per effect,
-#                and always exit 0; without it, the run_tests modules that
-#                print hashes
+#                and exit 0 after reporting render changes or unavailable
+#                results. An invalid base or tooling error can exit nonzero.
+#                Without --report, compare the run_tests modules that print
+#                hashes.
 #   <base>       commit to compare against, built in a dedicated worktree
 #                (../temp/<repo>-render-diff, or HS_RENDER_DIFF_DIR)
 #   [build-dir]  the working tree's test build (default build/tests),
 #                configured with the tests preset when it has no cache yet
 #   [cmake configure args...]  extra arguments for those configures
-# Without --report: exits 0 when every hash matches, 1 when any differs, and
+# Without --report: exits 0 when every hash matches, 1 when any differs,
 # 2 when the base prints no render hashes, and 3 when a build fails.
 # Modules the base lacks are skipped.
 set -euo pipefail

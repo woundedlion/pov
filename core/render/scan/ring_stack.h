@@ -699,14 +699,14 @@ private:
   int ring_end = 0;       ///< Packed-value bound of the reserved ring.
 };
 /**
-   * @tparam SlotCount Slot capacity.
-   * @tparam RowSize Entries per knot or hue row.
-   * @brief The frame's drawn rings: placement-built DistortedRings with their
-   * shift and hue rows, shading values and the ring-to-slot map.
-   * @details A frame runs begin_frame(), then next() and commit() per drawn
-   * ring, then release(). next() changes no state, so a ring abandoned after
-   * its bake costs nothing; only commit() constructs a ring and counts it.
-   */
+ * @brief The frame's drawn rings: placement-built DistortedRings with their
+ * shift and hue rows, shading values and the ring-to-slot map.
+ * @tparam SlotCount Slot capacity.
+ * @tparam RowSize Entries per knot or hue row.
+ * @details A frame runs begin_frame(), then next() and commit() per drawn
+ * ring, then release(). next() changes no state, so a ring abandoned after
+ * its bake costs nothing; only commit() constructs a ring and counts it.
+ */
 template <int SlotCount, int RowSize> class RingStackPool {
   union RingSlot {
     char empty;
@@ -747,10 +747,10 @@ public:
     ShapeStorage *storage;     ///< Pool slots; not owned.
     const RingStackPool *pool; ///< Slot map and alternate storage.
     /** @brief Bounds both sweep-window values of a knot.
-       * @param slot Constructed ring slot.
-       * @param knot Knot index.
-       * @param lo Receives the smaller shift.
-       * @param hi Receives the larger shift. */
+     * @param slot Constructed ring slot.
+     * @param knot Knot index.
+     * @param lo Receives the smaller shift.
+     * @param hi Receives the larger shift. */
     void knot_range(int slot, int knot, float &lo, float &hi) const {
       lo = hi = (*storage)[slot].ring.knots[knot];
       if (!pool->cache)
@@ -765,10 +765,10 @@ public:
         pool->cache->table_ready = true;
     }
     /**
-       * @brief Ring constructed in a slot.
-       * @param index Slot index in [0, SLOTS).
-       * @return The slot's ring.
-       */
+     * @brief Ring constructed in a slot.
+     * @param index Slot index in [0, SLOTS).
+     * @return The slot's ring.
+     */
     SDF::DistortedRing &operator[](size_t index) const {
       return (*storage)[index].ring;
     }
@@ -804,13 +804,13 @@ public:
   }
 
   /**
-     * @brief Constructs a ring in the slot next() returned and maps @p ring
-     * to it; the pool must not be full.
-     * @param ring Ring index in [0, SLOTS).
-     * @param frag_alpha Fragment alpha the shader applies to the ring.
-     * @param lut_n Bake columns in the slot's rows.
-     * @param ring_args DistortedRing constructor arguments.
-     */
+   * @brief Constructs a ring in the slot next() returned and maps @p ring
+   * to it; the pool must not be full.
+   * @param ring Ring index in [0, SLOTS).
+   * @param frag_alpha Fragment alpha the shader applies to the ring.
+   * @param lut_n Bake columns in the slot's rows.
+   * @param ring_args DistortedRing constructor arguments.
+   */
   template <typename... RingArgs>
   HS_HOT_FLASH_MEMBER void commit(int ring, float frag_alpha, int lut_n,
                                   RingArgs &&...ring_args) {
@@ -842,9 +842,9 @@ public:
   }
 
   /**
-     * @brief Destroys every committed ring and empties the pool.
-     * @details The device ScalarFn member is not trivially destructible.
-     */
+   * @brief Destroys every committed ring and empties the pool.
+   * @details The device ScalarFn member is not trivially destructible.
+   */
   void release() {
     for (int s = 0; s < count; ++s) {
       using Ring = SDF::DistortedRing;
@@ -902,19 +902,19 @@ public:
 #endif
 };
 /**
-   * @tparam Pool Ring pool type.
  * @brief Shades a stack fragment from its slot's hue row.
-   * @details v2 is the stroke coverage the scan applies again on plot, so the
-   * ring edge ramps as coverage squared. The stack hands v0 over in [0, 1).
-   */
+ * @tparam Pool Ring pool type.
+ * @details v2 is the stroke coverage the scan applies again on plot, so the
+ * ring edge ramps as coverage squared. The stack hands v0 over in [0, 1).
+ */
 template <typename Pool> struct HueRowShader {
   const Pool *pool; ///< The frame's drawn rings.
 
   /**
-     * @brief Shades one fragment.
-     * @param s Slot of the ring lighting the fragment.
-     * @param f Fragment to shade; v0 is the ring azimuth in [0, 1).
-     */
+   * @brief Shades one fragment.
+   * @param s Slot of the ring lighting the fragment.
+   * @param f Fragment to shade; v0 is the ring azimuth in [0, 1).
+   */
   HS_HOT_INLINE void operator()(int s, const math::Vector &,
                                 Fragment &f) const {
     const Pixel *hue = pool->hue_row(s);

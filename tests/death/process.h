@@ -378,8 +378,10 @@ inline int pinned_guards_in(const Case *cs, int n, const char *file,
  * @param lines Matched source line for each successfully trapped case, or zero.
  * @details The denominator is the generated fail-fast site census
  *          (HS_CHECK, HS_AUDIT_CHECK, HS_ASSERT_BLOCK_ALIVE and check_fail).
- *          The numerator is the distinct source lines observed in trapped cases. A case naming a file outside the census
- *          fails the module; the ratio and per-file gaps are not gated.
+ *          The numerator is the distinct source lines observed in trapped
+ *          cases. The test fails if a case names a file outside the census or
+ *          if a file's pinned lines exceed its census count. Coverage ratios
+ *          and remaining gaps are informational.
  */
 inline void report_guard_coverage(const Case *cs, int n, const int *lines) {
   int covered = 0;

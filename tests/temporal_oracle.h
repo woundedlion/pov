@@ -172,7 +172,7 @@ struct SeamCompareResult {
  * @tparam H Canvas height in pixels.
  * @tparam Render Render callable returning frame pixels.
  * @param render Callable (timed, fraction, displacement). Displacement is
- *        zero or a signed 0.2 in the callable's own units.
+ *        zero or a signed @c DISPLACEMENT in the callable's own units.
  * @param name Diagnostic label.
  * @param options Displacement and whole-frame budget controls.
  * @return Summed temporal error, endpoint error and reference energy. */

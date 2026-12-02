@@ -140,6 +140,7 @@ struct Mesh {
     if constexpr (pipeline_hoistable_cull<PipelineT>()) {
       if (clip_active) {
         uint8_t bits[EDGE_MAX_POINTS - 1];
+        // no death case: two endpoints plus at most GEODESIC_CLIP_MAX_SPLITS cuts
         HS_CHECK(points.size() >= 2 && points.size() <= EDGE_MAX_POINTS,
                  "Mesh::draw_edge: %d cut points outside [2, %d]",
                  static_cast<int>(points.size()), EDGE_MAX_POINTS);
