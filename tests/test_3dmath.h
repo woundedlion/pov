@@ -264,6 +264,27 @@ inline void test_fast_rsqrt() {
   }
 }
 
+/** @brief The constexpr square root agrees with libm across radicand scales. */
+inline void test_constexpr_sqrt() {
+  for (int i = 1; i <= 80; ++i) {
+    const float x = 0.05f * static_cast<float>(i);
+    HS_EXPECT_NEAR(math::constexpr_sqrt(x), std::sqrt(static_cast<double>(x)),
+                   1e-6);
+  }
+  for (int decade = -30; decade <= 22; decade += 4) {
+    HS_CONTEXT("decade", decade);
+    const float x = std::pow(10.0f, static_cast<float>(decade));
+    HS_EXPECT_NEAR_REL(math::constexpr_sqrt(x),
+                       std::sqrt(static_cast<double>(x)), 1e-6);
+  }
+  static_assert(math::constexpr_sqrt(400.0f) == 20.0f);
+  static_assert(math::constexpr_sqrt(1.0e4f) == 100.0f);
+  static_assert(math::constexpr_sqrt(0.0f) == 0.0f);
+  static_assert(math::constexpr_sqrt(-1.0f) == 0.0f);
+  HS_EXPECT_EQ(math::constexpr_sqrt(0.0f), 0.0f);
+  HS_EXPECT_EQ(math::constexpr_sqrt(-1.0f), 0.0f);
+}
+
 /**
  * @brief Checks fast_acos's clamped approximation and NaN result.
  */
@@ -2489,27 +2510,6 @@ inline void test_rotate_plane_composition_stays_isometric() {
 // ============================================================================
 // Runner
 // ============================================================================
-
-/** @brief The constexpr square root agrees with libm across radicand scales. */
-inline void test_constexpr_sqrt() {
-  for (int i = 1; i <= 80; ++i) {
-    const float x = 0.05f * static_cast<float>(i);
-    HS_EXPECT_NEAR(math::constexpr_sqrt(x), std::sqrt(static_cast<double>(x)),
-                   1e-6);
-  }
-  for (int decade = -30; decade <= 22; decade += 4) {
-    HS_CONTEXT("decade", decade);
-    const float x = std::pow(10.0f, static_cast<float>(decade));
-    HS_EXPECT_NEAR_REL(math::constexpr_sqrt(x),
-                       std::sqrt(static_cast<double>(x)), 1e-6);
-  }
-  static_assert(math::constexpr_sqrt(400.0f) == 20.0f);
-  static_assert(math::constexpr_sqrt(1.0e4f) == 100.0f);
-  static_assert(math::constexpr_sqrt(0.0f) == 0.0f);
-  static_assert(math::constexpr_sqrt(-1.0f) == 0.0f);
-  HS_EXPECT_EQ(math::constexpr_sqrt(0.0f), 0.0f);
-  HS_EXPECT_EQ(math::constexpr_sqrt(-1.0f), 0.0f);
-}
 
 /**
  * @brief Runs every 3dmath test case.

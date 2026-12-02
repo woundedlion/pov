@@ -16,10 +16,11 @@ sys.path.insert(0, str(GEN))
 
 import fab  # noqa: E402
 from committed_boards import committed_project  # noqa: E402
-from constraints import ZONE_DEFAULTS, ZONE_FAB_MINIMUMS  # noqa: E402
+from constraints import (  # noqa: E402
+    NEW_LAYOUT_RULES, REQUIRED_SEVERITIES, ZONE_DEFAULTS, ZONE_FAB_MINIMUMS,
+)
 import heal_clearance  # noqa: E402
 import sexp  # noqa: E402
-from constraints import NEW_LAYOUT_RULES, REQUIRED_SEVERITIES  # noqa: E402
 from kicad_common import F, property_value  # noqa: E402
 from kicad_env import expected_nodes, footprints_by_ref  # noqa: E402
 
@@ -710,6 +711,7 @@ class AssemblyPolicyTests(unittest.TestCase):
     def test_nonpolarized_resistor_rotation_is_unchanged(self):
         self.assertEqual(fab.cpl_rotation("R_D1", 180), 180)
 
+
 class SchematicParityTests(unittest.TestCase):
 
     KNOWN = [
@@ -718,7 +720,6 @@ class SchematicParityTests(unittest.TestCase):
         for index in range(1, 5)
     ]
 
-
     KNOWN_WARNINGS = [
         {"type": kind, "description": "Known warning",
          "items": [{"description": f"Footprint {ref}"}]}
@@ -726,13 +727,11 @@ class SchematicParityTests(unittest.TestCase):
         for _ in range(count)
     ]
 
-
     def require_report(self, report):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "parity.json"
             path.write_text(json.dumps(report), encoding="utf-8")
             return fab.require_schematic_parity(path)
-
 
     def require(self, entries, violations=None):
         return self.require_report({
@@ -756,7 +755,6 @@ class SchematicParityTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             report = str(Path(directory) / "parity.json")
             self.assertEqual(fab.run_parity(report), len(fab.KNOWN_PARITY_ITEMS))
-
 
     def test_accepts_known_differences(self):
         self.assertEqual(self.require(self.KNOWN), len(self.KNOWN))

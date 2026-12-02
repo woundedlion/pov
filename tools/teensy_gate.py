@@ -337,7 +337,12 @@ def _check_derived_component_ceiling(
         f"{to_boundary:,} B to the next bank boundary.")
 
 
-def _evaluate_region_budgets(env, budget, sizes, result):
+def _evaluate_region_budgets(
+    env: str,
+    budget: dict,
+    sizes: dict[str, RegionSizes],
+    result: GateResult,
+) -> None:
     v = result.violations
     for region, spec in budget.get("regions", {}).items():
         measured = sizes.get(region)
@@ -389,7 +394,13 @@ def _evaluate_region_budgets(env, budget, sizes, result):
                     measured.get("components", {}), derived)
 
 
-def _evaluate_layout_symbols(env, budget, symbols, sections, result):
+def _evaluate_layout_symbols(
+    env: str,
+    budget: dict,
+    symbols: list[Symbol],
+    sections: dict[str, tuple[str, int]],
+    result: GateResult,
+) -> None:
     v = result.violations
     for key, spec in budget.get("symbols", {}).items():
         name = spec["name"]

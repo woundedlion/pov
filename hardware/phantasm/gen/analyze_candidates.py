@@ -377,7 +377,6 @@ def _print_overall_routing(results):
         print(line)
 
 
-
 def _print_critical_nets(results):
     print("\n" + "=" * 76)
     print("CRITICAL NETS  -  length(mm) / vias / layers")
@@ -394,7 +393,6 @@ def _print_critical_nets(results):
                   f"{r['netseg'].get(net,0):>5}  {ly}")
 
 
-
 def _print_fast_net_summary(results):
     print("\n" + "=" * 76)
     print("FAST-NET SUMMARY  (the SI levers)")
@@ -405,7 +403,6 @@ def _print_fast_net_summary(results):
         r = results[k]
         print(f"{k:>6} {r['spi_vias']:>8} {r['sync_vias']:>9} {r['crit_len']:>9.1f} "
               f"{r['crit_vias']:>7}/{r['crit_vias_stitched']:<6}")
-
 
 
 def _print_pair_skew(results):
@@ -422,7 +419,6 @@ def _print_pair_skew(results):
         print(f"{k:>6}  " + "   ".join(cells))
 
 
-
 def _print_placement_distances(results):
     print("\n" + "=" * 76)
     print("PLACEMENT DISTANCES (mm; inspection only, unscored)")
@@ -432,7 +428,6 @@ def _print_placement_distances(results):
         e = results[k]["ergo"]
         print(f"{k:>6} {e['decap_u1']:>10.1f} {e['term_u1']:>9.1f} "
               f"{e['rs_u1']:>9.1f} {e['divider']:>8.1f}")
-
 
 
 def _print_candidate_ranking(results):
