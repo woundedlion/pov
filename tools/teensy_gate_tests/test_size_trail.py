@@ -1027,6 +1027,22 @@ class Rendering(unittest.TestCase):
         self.assertNotIn("1" * 8, text)
         self.assertIn("+40", text)
 
+    def test_show_aligns_sizes_and_deltas_for_long_environment_names(self):
+        env = "bench_standalone"
+        rows = [_row("a" * 40, env, itcm=100), _row("b" * 40, env, itcm=140)]
+        header, _, old, new, delta = tst.render_show(rows).splitlines()
+        column_end = header.index("itcm") + len("itcm")
+        for line, token in ((old, "100"), (new, "140"), (delta, "+40")):
+            self.assertEqual(line.index(token) + len(token), column_end)
+
+    def test_regressions_align_sha_for_mixed_environment_name_lengths(self):
+        rows = [_row("a" * 40, "bench_standalone", itcm=100),
+                _row("a" * 40, "phantasm", itcm=200),
+                _row("b" * 40, "bench_standalone", itcm=140),
+                _row("b" * 40, "phantasm", itcm=220)]
+        header, _, *entries = tst.render_regressions(tst.find_regressions(rows)).splitlines()
+        self.assertEqual([line.index("b" * 8) for line in entries], [header.index("sha")] * 2)
+
     def test_show_last_checks_ancestry_only_for_printed_rows(self):
         rows = [_row(str(n) * 40, "phantasm", date=f"2026-08-0{n}", itcm=100 + n)
                 for n in range(1, 6)]

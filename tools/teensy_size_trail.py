@@ -516,17 +516,18 @@ def render_show(rows: list[TrailRow], last: int | None = None, *,
     deltas = compute_deltas(rows, is_ancestor, tail=last)
     if not deltas:
         return "(trail empty)"
-    head = f"{'sha':<9} {'env':<15} " + " ".join(f"{r:>10}" for r in REGIONS)
+    env_width = max(len("env"), max(len(delta.row.env) for delta in deltas))
+    head = f"{'sha':<9} {'env':<{env_width}} " + " ".join(f"{r:>10}" for r in REGIONS)
     lines = [head, "-" * len(head)]
     for d in deltas:
         sizes = " ".join(f"{d.row.sizes[r]:>10,}" if r in d.row.sizes else f"{'n/a':>10}"
                          for r in REGIONS)
-        lines.append(f"{d.row.sha[:8]:<9} {d.row.env:<15} {sizes}"
+        lines.append(f"{d.row.sha[:8]:<9} {d.row.env:<{env_width}} {sizes}"
                      f"  {d.row.date[:10]} {d.row.subject}")
         if not d.first:
             marks = " ".join(f"{_fmt_delta(d.changes.get(r)):>10}"
                              for r in REGIONS)
-            lines.append(f"{'':<9} {'':<15} {marks}")
+            lines.append(f"{'':<9} {'':<{env_width}} {marks}")
     return "\n".join(lines)
 
 
@@ -547,12 +548,13 @@ def cmd_show(args) -> int:
 def render_regressions(items: list[Regression]) -> str:
     if not items:
         return "(no growth recorded)"
-    head = (f"{'delta':>10} {'now':>10}  {'region':<8} {'env':<15} "
+    env_width = max(len("env"), max(len(item.env) for item in items))
+    head = (f"{'delta':>10} {'now':>10}  {'region':<8} {'env':<{env_width}} "
             f"{'sha':<9} subject")
     lines = [head, "-" * len(head)]
     for r in items:
         lines.append(f"{r.delta:>+10,} {r.size:>10,}  {r.region:<8} "
-                     f"{r.env:<15} {r.sha[:8]:<9} {r.subject}")
+                     f"{r.env:<{env_width}} {r.sha[:8]:<9} {r.subject}")
     return "\n".join(lines)
 
 
