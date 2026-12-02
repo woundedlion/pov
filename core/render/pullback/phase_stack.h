@@ -177,7 +177,8 @@ class PhaseModulationStack {
   }
 
   template <size_t I, typename Tuple, size_t... Earlier>
-  void bind_source(const Tuple &layers, std::index_sequence<Earlier...>) {
+  void bind_source(const Tuple &layers, std::index_sequence<Earlier...>,
+                   Apply repeated) {
     const auto &layer = std::get<I>(layers);
     using Layer = std::tuple_element_t<I, Tuple>;
     auto &op = operations[I];
@@ -193,7 +194,7 @@ class PhaseModulationStack {
                                   std::tuple_element_t<J, Tuple>::SINE_PHASE>(
                 layer.state, prior.state)) {
           op.source = operations[J].source;
-          apply = &apply_repeated;
+          apply = repeated;
         }
       };
       (check.template operator()<Earlier>(), ...);
@@ -271,37 +272,17 @@ class PhaseModulationStack {
     settle_palette_rgb_gain(sample);
   }
 
-  /** @brief Settling forms of one layer composition's applications. */
-  struct SettledApplications {
-    Apply distinct;      ///< Settling distinct-source application.
-    Apply cubes;         ///< Byte-cube application, or null.
-    Apply settled_cubes; ///< Settling byte-cube application, or null.
-  };
-
-  /// Settling forms of the applications of one layer composition.
-  template <typename... Layers>
-  static constexpr SettledApplications SETTLED = [] {
-    SettledApplications result{&apply_settled<&apply_distinct<Layers...>>,
-                               nullptr, nullptr};
-    if constexpr ((std::same_as<typename Layers::Prepared,
-                                CubePhaseModulationState> &&
-                   ...)) {
-      result.cubes = &apply_byte_cubes;
-      result.settled_cubes = &apply_settled<&apply_byte_cubes>;
-    }
-    return result;
-  }();
-
-  /** @brief Settles the column's carriers after their layers when an
-   * envelope's gain can reach the RGB hue tables.
-   * @param settled Settling forms of the column's applications. */
-  HS_SIZE_FLASH_MEMBER void select_settled(const SettledApplications &settled) {
-    if (!cached_base || !palette.lab.rgb_low ||
-        palette.current.brightness_envelope == BrightnessEnvelope::NONE)
-      return;
-    apply = apply == &apply_repeated ? &apply_settled<&apply_repeated>
-            : apply == settled.cubes ? settled.settled_cubes
-                                     : settled.distinct;
+  /** @brief Binds the sampler and its optional gain-settling wrapper.
+   * @tparam SETTLE Whether a wrapper can be used.
+   * @tparam LAYERS Bound sampler.
+   * @param settle Whether the current column requires settling.
+   * @return Per-sample callback. */
+  template <bool SETTLE, Apply LAYERS>
+  static Apply bound_application(bool settle) {
+    if constexpr (SETTLE)
+      if (settle)
+        return &apply_settled<LAYERS>;
+    return LAYERS;
   }
 
   HS_HOT_INLINE Color4 shade_layers(ColorSample &sample) const {
@@ -374,9 +355,8 @@ public:
   template <typename... Layers>
   PhaseModulationStack(SettleGain, const TemporalGeneratedPaletteState &base,
                        float weight, bool cached, Layers... inputs)
-      : PhaseModulationStack(base, weight, cached, inputs...) {
-    select_settled(SETTLED<Layers...>);
-  }
+      : PhaseModulationStack(std::true_type{}, base, weight, cached,
+                             inputs...) {}
 
   /** @brief Binds phase sources and palette cache admission in authored order.
    * @tparam Layers Typed phase layers.
@@ -387,9 +367,27 @@ public:
   template <typename... Layers>
   PhaseModulationStack(const TemporalGeneratedPaletteState &base, float weight,
                        bool cached, Layers... inputs)
-      : palette(base), fraction(weight), apply(&apply_distinct<Layers...>),
-        count(sizeof...(Layers)), cached_base(cached),
-        color_weight(frac_to_q16(weight)) {
+      : PhaseModulationStack(std::false_type{}, base, weight, cached,
+                             inputs...) {}
+
+private:
+  /** @brief Binds ready layer callbacks for a column's palette state.
+   * @tparam SETTLE Whether a brightness gain may reach the RGB hue tables.
+   * @tparam Layers Typed phase layers.
+   * @param base Palette endpoints.
+   * @param weight Current column weight.
+   * @param cached Whether the interval base cache admits this column.
+   * @param inputs Prepared phase layer views. */
+  template <bool SETTLE, typename... Layers>
+  PhaseModulationStack(std::bool_constant<SETTLE>,
+                       const TemporalGeneratedPaletteState &base, float weight,
+                       bool cached, Layers... inputs)
+      : palette(base), fraction(weight), count(sizeof...(Layers)),
+        cached_base(cached), color_weight(frac_to_q16(weight)) {
+    const bool settle =
+        SETTLE && cached && base.lab.rgb_low &&
+        base.current.brightness_envelope != BrightnessEnvelope::NONE;
+    apply = bound_application<SETTLE, &apply_distinct<Layers...>>(settle);
     if (!cached && weight > 0.0f && weight < 1.0f &&
         base.previous.palette != base.current.palette) {
       const auto a = base.previous.palette->constant_alpha();
@@ -399,16 +397,18 @@ public:
     }
     static_assert(sizeof...(Layers) <= MAX_ORDERED_MODULATION_LAYERS);
     const auto layers = std::tuple{inputs...};
+    const Apply repeated = bound_application<SETTLE, &apply_repeated>(settle);
     [&]<size_t... I>(std::index_sequence<I...>) {
-      (bind_source<I>(layers, std::make_index_sequence<I>{}), ...);
+      (bind_source<I>(layers, std::make_index_sequence<I>{}, repeated), ...);
     }(std::index_sequence_for<Layers...>{});
     if constexpr ((std::same_as<typename Layers::Prepared,
                                 CubePhaseModulationState> &&
                    ...))
       if ((active_byte_cube(inputs.state) && ...))
-        apply = &apply_byte_cubes;
+        apply = bound_application<SETTLE, &apply_byte_cubes>(settle);
   }
 
+public:
   /** @brief Shades a field using its shared palette base and bound phase sources.
    * @param field Pixel coordinates and coverage.
    * @return Final straight-alpha color. */
