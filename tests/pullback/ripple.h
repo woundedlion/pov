@@ -15,8 +15,17 @@
 #include "tests/test_fixture.h"
 #include "tests/test_harness.h"
 #include "tests/vec_test_util.h"
+#include <limits>
 
 namespace hs_test::pullback_tests {
+
+#if defined(HS_TEST_FAST_MATH)
+// Equivalent ripple calculations can round differently after reassociation.
+inline constexpr float RIPPLE_DIRECTION_ROUNDOFF =
+    4.0f * std::numeric_limits<float>::epsilon();
+#else
+inline constexpr float RIPPLE_DIRECTION_ROUNDOFF = 0.0f;
+#endif
 
 /** @brief Supplied centers preserve the periodic wave's other prepared fields. */
 inline void test_pullback_ripple_supplied_center() {
@@ -103,13 +112,6 @@ inline void test_pullback_ripple_burst_centers() {
 /** @brief Cached group support preserves angular composition at support edges. */
 inline void test_pullback_single_center_ripple_support() {
   using namespace Pullback::SphereAnimation;
-#if defined(HS_TEST_FAST_MATH)
-  // Fast-math can reassociate the two angle evaluations differently.
-  constexpr float DIRECTION_ROUNDOFF =
-      4.0f * std::numeric_limits<float>::epsilon();
-#else
-  constexpr float DIRECTION_ROUNDOFF = 0.0f;
-#endif
   BurstRippleParams params;
   params.period = 97.46764f;
   params.decay = 0.0f;
@@ -141,7 +143,7 @@ inline void test_pullback_single_center_ripple_support() {
       const auto a = grouped_ripples(view, exact, false, &cached.support);
       const auto b = grouped_ripples(view, exact, false);
       const float roundoff =
-          tracked.path_length > 0.0f ? DIRECTION_ROUNDOFF : 0.0f;
+          tracked.path_length > 0.0f ? RIPPLE_DIRECTION_ROUNDOFF : 0.0f;
       const auto lazy = supported_ripples(view, deferred);
       HS_EXPECT_VEC(lazy.sphere, b.sphere, roundoff);
       const auto ordered = supported_ripples(view, cached);
@@ -336,7 +338,7 @@ inline void test_pullback_group_rotation_polynomial() {
             (output.z - expected[2]) * (output.z - expected[2]);
         HS_EXPECT_LE(error_sq, 1e-12);
         if (fabsf(angle) > 0.5f) {
-          HS_EXPECT_VEC(output, reference, 0.0f);
+          HS_EXPECT_VEC(output, reference, RIPPLE_DIRECTION_ROUNDOFF);
         }
       }
     }
