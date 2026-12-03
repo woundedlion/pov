@@ -19,7 +19,19 @@ struct StationaryCubicNoise : ImmutableTable {
   /// Cubic intervals per cube face edge.
   static constexpr int CELLS_PER_EDGE = N - 1;
   /// Signed normalized coefficients for one cubic cell.
-  using Cell = std::array<int16_t, 10>;
+  struct Cell {
+    /// Lower-left, lower-right, upper-left and upper-right values.
+    std::array<int16_t, 4> corners;
+    /// Centered curvature for the bottom, top, left and right edges.
+    std::array<int16_t, 4> curvature;
+    /// Curvature slopes in `SLOPE_STEP` units, in edge order.
+    std::array<int8_t, 4> slopes;
+  };
+  static_assert(sizeof(Cell) == 20);
+  /// Scale of signed normalized coefficients.
+  static constexpr float COEFFICIENT_SCALE = 32767.0f;
+  /// Scale ratio of the cubic slopes to the other coefficients.
+  static constexpr float SLOPE_STEP = 64.0f;
   /// Edge samples at the nodes and at thirds within each interval.
   using Edges = std::array<std::array<float, 3 * N - 2>, 4>;
   /// Resident cubic coefficients indexed by face and cell.
@@ -63,11 +75,16 @@ struct StationaryCubicNoise : ImmutableTable {
         *static_cast<const StationaryCubicNoise *>(p.immutable_table);
     const auto &c = cache.cells[tap.cell_offset];
     const float x = tap.x_fraction, y = tap.y_fraction;
-    const float base = c[0] + x * c[1] + y * (c[2] + x * c[3]);
-    const float horizontal = c[4] + x * c[5] + y * c[6];
-    const float vertical = c[7] + y * c[8] + x * c[9];
+    const float base = hs::lerp(hs::lerp(c.corners[0], c.corners[1], x),
+                                hs::lerp(c.corners[2], c.corners[3], x), y);
+    const float horizontal =
+        hs::lerp(c.curvature[0], c.curvature[1], y) +
+        ((x - 0.5f) * SLOPE_STEP) * hs::lerp(c.slopes[0], c.slopes[1], y);
+    const float vertical =
+        hs::lerp(c.curvature[2], c.curvature[3], x) +
+        ((y - 0.5f) * SLOPE_STEP) * hs::lerp(c.slopes[2], c.slopes[3], x);
     return (base + x * (1.0f - x) * horizontal + y * (1.0f - y) * vertical) *
-           (1.0f / 32767.0f);
+           (1.0f / COEFFICIENT_SCALE);
   }
 
   /** @brief Fits the curvature between two ends from samples at 1/3 and 2/3.
@@ -75,38 +92,35 @@ struct StationaryCubicNoise : ImmutableTable {
    * @param first Value one third of the way across.
    * @param second Value two thirds of the way across.
    * @param end Value at the last endpoint.
-   * @return Coefficients for the curved part of the edge. */
+   * @return Curvature at the edge center and its slope. */
   static std::array<float, 2> curvature(float start, float first, float second,
                                         float end) {
     const float low = 4.5f * (first - hs::lerp(start, end, 1.f / 3.f));
     const float high = 4.5f * (second - hs::lerp(start, end, 2.f / 3.f));
-    return {2.0f * low - high, 3.0f * (high - low)};
+    return {0.5f * (low + high), 3.0f * (high - low)};
   }
 
-  /** @brief Stores the total-degree-three fit in signed normalized coefficients.
+  /** @brief Stores a bilinear blend of the four cubic edge fits.
    * @param cell Destination coefficients.
    * @param edges Lower and upper row samples.
    * @param x First sample index of the cell. */
   HS_SIZE_FLASH_MEMBER static void fit(Cell &cell, const Edges &edges, int x) {
     const float a = edges[0][x], b = edges[0][x + 3];
     const float c = edges[3][x], d = edges[3][x + 3];
-    const auto bottom = curvature(a, edges[0][x + 1], edges[0][x + 2], b);
-    const auto top = curvature(c, edges[3][x + 1], edges[3][x + 2], d);
-    const auto left = curvature(a, edges[1][x], edges[2][x], c);
-    const auto right = curvature(b, edges[1][x + 3], edges[2][x + 3], d);
-    const std::array coefficients = {a,
-                                     b - a,
-                                     c - a,
-                                     d - c - b + a,
-                                     bottom[0],
-                                     0.5f * (bottom[1] + top[1]),
-                                     top[0] - bottom[0],
-                                     left[0],
-                                     0.5f * (left[1] + right[1]),
-                                     right[0] - left[0]};
-    for (size_t i = 0; i < cell.size(); ++i)
-      cell[i] = static_cast<int16_t>(
-          roundf(hs::clamp(coefficients[i], -1.f, 1.f) * 32767.f));
+    const std::array corners{a, b, c, d};
+    const std::array curves{curvature(a, edges[0][x + 1], edges[0][x + 2], b),
+                            curvature(c, edges[3][x + 1], edges[3][x + 2], d),
+                            curvature(a, edges[1][x], edges[2][x], c),
+                            curvature(b, edges[1][x + 3], edges[2][x + 3], d)};
+    for (size_t i = 0; i < corners.size(); ++i) {
+      cell.corners[i] =
+          static_cast<int16_t>(roundf(corners[i] * COEFFICIENT_SCALE));
+      cell.curvature[i] = static_cast<int16_t>(
+          roundf(hs::clamp(curves[i][0], -1.0f, 1.0f) * COEFFICIENT_SCALE));
+      const float slope = curves[i][1] * (COEFFICIENT_SCALE / SLOPE_STEP);
+      cell.slopes[i] =
+          static_cast<int8_t>(roundf(hs::clamp(slope, -127.0f, 127.0f)));
+    }
   }
 
   /** @brief Admits stationary single-octave simplex at the cubic cell resolution.

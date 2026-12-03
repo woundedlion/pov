@@ -1031,6 +1031,68 @@ inline void test_stationary_cubic_noise_accuracy() {
   }
 }
 
+/** @brief Neighboring cubic cells agree along their shared edges. */
+inline void test_stationary_cubic_noise_shared_edges() {
+  using namespace Pullback::Modulation;
+  Config config;
+  config.evaluation = Pattern::Evaluation::DIRECT;
+  config.seed = Pullback::HUE_NOISE_SEED;
+  Resources<false> owner;
+  StationaryCubicNoise cache;
+  owner.prepare(config, init(config));
+  cache.bind(owner.prepared, nullptr);
+  HS_EXPECT_TRUE(owner.prepared.immutable_table == &cache);
+
+  constexpr int CELLS = StationaryCubicNoise::CELLS_PER_EDGE;
+  constexpr float MAX_JUMP = 2.0e-6f;
+  auto at = [&](int cell, float u, float v) {
+    return StationaryCubicNoise::sample_byte_tap(
+        owner.prepared, {0, static_cast<uint16_t>(cell), u, v});
+  };
+  for (int face = 0; face < 6; ++face) {
+    for (int y = 0; y < CELLS; ++y)
+      for (int x = 0; x < CELLS; ++x) {
+        const int cell = (face * CELLS + y) * CELLS + x;
+        for (const float fraction : {0.125f, 0.25f, 0.5f, 0.75f, 0.875f}) {
+          if (x + 1 < CELLS)
+            HS_EXPECT_NEAR(at(cell, 1.0f, fraction),
+                           at(cell + 1, 0.0f, fraction), MAX_JUMP);
+          if (y + 1 < CELLS)
+            HS_EXPECT_NEAR(at(cell, fraction, 1.0f),
+                           at(cell + CELLS, fraction, 0.0f), MAX_JUMP);
+        }
+      }
+
+    for (const float side : {-1.0f, 1.0f})
+      for (const bool vertical : {false, true}) {
+        const float outside = side * 1.01f;
+        const int neighbor =
+            math::project_cube_face(
+                math::cube_face_point(face, vertical ? outside : 0.0f,
+                                      vertical ? 0.0f : outside))
+                .face;
+        const math::Vector origin = math::cube_face_point(neighbor, 0.0f, 0.0f);
+        const auto u_axis =
+            math::cube_face_point(neighbor, 1.0f, 0.0f) - origin;
+        const auto v_axis =
+            math::cube_face_point(neighbor, 0.0f, 1.0f) - origin;
+        for (int i = 0; i < CELLS * 4; ++i) {
+          const float along = (2.0f * i + 1.0f) / (CELLS * 4) - 1.0f;
+          const float u = vertical ? side : along;
+          const float v = vertical ? along : side;
+          const auto point = math::cube_face_point(face, u, v);
+          const auto first = Pattern::prepare_sphere_lut_face(face, u, v);
+          const auto second = Pattern::prepare_sphere_lut_face(
+              neighbor, math::dot(point, u_axis), math::dot(point, v_axis));
+          HS_EXPECT_NEAR(
+              StationaryCubicNoise::sample_byte_tap(owner.prepared, first),
+              StationaryCubicNoise::sample_byte_tap(owner.prepared, second),
+              MAX_JUMP);
+        }
+      }
+  }
+}
+
 /** @brief Direct endpoint sharing respects prepared generators and opaque samplers. */
 inline void test_direct_modulation_sample_identity() {
   using namespace Pullback::Modulation;
