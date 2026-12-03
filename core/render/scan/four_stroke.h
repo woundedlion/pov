@@ -115,37 +115,47 @@ auto four_stroke_tangent_direction(Arrow &arrow) {
   };
 }
 
+/** @brief Four-stroke binding shared by area and path draws. */
+struct FourStrokeMaterial {
+  FourStroke::Controls controls; ///< Direction, contrast, width and strength.
+  FragmentShaderRef
+      base; ///< Wrapped shader, invoked on producer-specific inputs.
+  FragmentShaderRef
+      boundary{}; ///< Optional replacement for the standard register shader.
+  std::optional<math::Vector>
+      arrow{}; ///< Physical direction in the view frame.
+  std::optional<FourStroke::Direction>
+      strip_direction{}; ///< Silhouette displacement per band pixel.
+  std::optional<Pixel>
+      constant_base{}; ///< Opaque producer-independent material.
+};
+
 /** @brief Projects a prepared spherical SDF into its sampled output contour.
  * @tparam W,H Output dimensions.
+ * @tparam Shape Final signed-distance producer type.
+ * @tparam ColumnFn Fixed-time geometry context selector.
  * @param pipeline Prepared destination pipeline.
  * @param canvas Destination canvas.
- * @param select_column Fixes the center column for all footprint samples.
- * @param prepared Optional retained contour of this star and display profile.
- * @tparam Shape Final signed-distance producer type.
- * @tparam Shader Wrapped material shader type.
- * @tparam ColumnFn Fixed-time geometry context selector.
  * @param shape Final signed-distance producer, including any CSG.
- * @param shader Original material receiving the producer's fragment registers.
+ * @param material Base material and the Four-Stroke register stage.
  * @param view Fixed-time mapping from logical pixel coordinates to the shape's frame.
  * @param alignment Signed alignment for a unit outward normal at a tap.
- * @param controls Four-stroke material controls.
- * @param t0,t1 Integer presentation endpoints.
- * @param strip_shift Optional silhouette displacement in output pixels.
- * @param constant_base Optional opaque material with no producer-dependent inputs.
- * @param boundary_shader Optional replacement consuming the same contour registers. */
-template <int W, int H, typename Shape, typename Shader, typename ColumnFn>
-void rasterize_four_stroke_sdf(auto &pipeline, Canvas &canvas,
-                               const Shape &shape, const Shader &shader,
-                               const auto &view, const auto &alignment,
-                               const FourStroke::Controls &controls,
-                               uint64_t t0, uint64_t t1,
-                               FragmentShaderRef boundary_shader,
-                               const ColumnFn &select_column,
-                               const ProjectedStar<W, H> *prepared,
-                               std::optional<FourStroke::Direction> strip_shift,
-                               std::optional<Pixel> constant_base) {
+ * @param interval Integer presentation endpoints.
+ * @param select_column Fixes the center column for all footprint samples.
+ * @param prepared Optional retained contour of this star and display profile.
+ * @param strip_shift Optional silhouette displacement in output pixels. */
+template <int W, int H, typename Shape, typename ColumnFn>
+void rasterize_four_stroke_sdf(
+    auto &pipeline, Canvas &canvas, const Shape &shape,
+    const FourStrokeMaterial &material, const auto &view, const auto &alignment,
+    PresentationInterval interval, const ColumnFn &select_column,
+    const ProjectedStar<W, H> *prepared,
+    std::optional<FourStroke::Direction> strip_shift) {
+  const auto &controls = material.controls;
+  const auto boundary_shader = material.boundary;
+  const auto constant_base = material.constant_base;
   if (controls.strength == 0) {
-    rasterize<W, H>(pipeline, canvas, shape, shader);
+    rasterize<W, H>(pipeline, canvas, shape, material.base);
     return;
   }
   require_scan_shape<W, H, Shape>();
@@ -165,7 +175,7 @@ void rasterize_four_stroke_sdf(auto &pipeline, Canvas &canvas,
     SDF::DistanceResult hit;
     shape.template distance<true>(p, hit);
     load_fragment(f, hit, p, 0);
-    shader(p, f);
+    material.base(p, f);
   };
   const auto emit = [&](int x, int y, const StrokePixel &result) {
     const float alpha = result.rgba.alpha;
@@ -208,8 +218,8 @@ void rasterize_four_stroke_sdf(auto &pipeline, Canvas &canvas,
         const auto draw_column = [&](int x) {
           const float ux = contour.unwrap(float(x));
           select_column(x);
-          const uint64_t time =
-              FourStroke::column_time(t0, t1, x, W, Spacetime::flat_surface());
+          const uint64_t time = FourStroke::column_time(
+              interval.t0, interval.t1, x, W, Spacetime::flat_surface());
           const auto &beat = FourStroke::colors(time);
           for (int y = y0; y < y1; ++y) {
             const auto query = [&](float dx, float dy, const auto &align) {
@@ -265,8 +275,8 @@ void rasterize_four_stroke_sdf(auto &pipeline, Canvas &canvas,
     if (x % (W / 2) < birth_column)
       return 1;
     select_column(x);
-    const auto time =
-        FourStroke::column_time(t0, t1, x, W, Spacetime::flat_surface());
+    const auto time = FourStroke::column_time(interval.t0, interval.t1, x, W,
+                                              Spacetime::flat_surface());
     const auto &beat = FourStroke::colors(time);
     float center[3][3];
     bool covered = false;
@@ -331,21 +341,6 @@ void rasterize_four_stroke_sdf(auto &pipeline, Canvas &canvas,
   }
 }
 
-/** @brief Four-stroke binding shared by area and path draws. */
-struct FourStrokeMaterial {
-  FourStroke::Controls controls; ///< Direction, contrast, width and strength.
-  FragmentShaderRef
-      base; ///< Wrapped shader, invoked on producer-specific inputs.
-  FragmentShaderRef
-      boundary{}; ///< Optional replacement for the standard register shader.
-  std::optional<math::Vector>
-      arrow{}; ///< Physical direction in the view frame.
-  std::optional<FourStroke::Direction>
-      strip_direction{}; ///< Silhouette displacement per band pixel.
-  std::optional<Pixel>
-      constant_base{}; ///< Opaque producer-independent material.
-};
-
 /** @brief Rasterizes an SDF with a boundary-aware fragment material.
  * @tparam W,H Output dimensions.
  * @param pipeline Prepared plotting sink.
@@ -400,10 +395,9 @@ void rasterize(auto &pipeline, Canvas &canvas, const Shape &shape,
             };
             const auto save_column = [&](int x) { center = x; };
             auto sink = pixels.pulling_sink(tail);
-            rasterize_four_stroke_sdf<W, H>(
-                sink, canvas, whole, material.base, view, alignment,
-                material.controls, interval.t0, interval.t1, material.boundary,
-                save_column, nullptr, strip_shift, material.constant_base);
+            rasterize_four_stroke_sdf<W, H>(sink, canvas, whole, material, view,
+                                            alignment, interval, save_column,
+                                            nullptr, strip_shift);
           });
     } else {
       const auto *basis = column_basis(pipeline, canvas);
@@ -431,10 +425,9 @@ void rasterize(auto &pipeline, Canvas &canvas, const Shape &shape,
         if (drifted)
           drifted->reach(x);
       };
-      rasterize_four_stroke_sdf<W, H>(
-          pipeline, canvas, shape, material.base, view, alignment,
-          material.controls, interval.t0, interval.t1, material.boundary,
-          save_column, prepared, strip_shift, material.constant_base);
+      rasterize_four_stroke_sdf<W, H>(pipeline, canvas, shape, material, view,
+                                      alignment, interval, save_column,
+                                      prepared, strip_shift);
     }
   }
 }
