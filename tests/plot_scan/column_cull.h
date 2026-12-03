@@ -231,10 +231,10 @@ inline void test_column_edge_cull_is_conservative() {
           motion.capture_end(1, b1);
           Plot::EdgeWorldsheet reference, gated;
           reference.prepare<W, H>(motion, 0, 1, nullptr, 0.0f, false);
-          const bool hidden =
-              cull.rejects({reference.bases[0].v1, reference.bases[1].v1,
-                            reference.ends[0], reference.ends[1]},
-                           reference.deviation + 1e-4f);
+          const bool hidden = cull.rejects(
+              {reference.bases[0].v1, reference.bases[1].v1, reference.ends[0],
+               reference.ends[1]},
+              reference.deviation + Plot::EdgeWorldsheet::HULL_PAD);
           Plot::g_geodesic_edge_span_builds = 0;
           const bool prepared = gated.prepare<W, H>(motion, 0, 1, nullptr, 0.0f,
                                                     false, true, &cull);

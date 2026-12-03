@@ -18,6 +18,8 @@ HS_O3_BEGIN
 
 /** @brief One moving edge's endpoint paths and frame-end world bases. */
 struct EdgeWorldsheet {
+  static constexpr float HULL_PAD = 1e-4f; ///< Swept hull rounding margin.
+
   math::Vector curves[2][3];  /**< Each endpoint's drawn path as
                                 c0 + c1 t + c2 t^2: its source path, or its
                                 world path under poses fixed over the frame. */
@@ -318,7 +320,7 @@ public:
   HS_HOT_FLASH_MEMBER bool reaches_rows(float top, float bottom) const {
     const SweptEdgeCull<W> cull({}, top, bottom);
     return !cull.rejects({bases[0].v1, bases[1].v1, ends[0], ends[1]},
-                         deviation + 1e-4f);
+                         deviation + HULL_PAD);
   }
 
   /** @brief Evaluates a path held as polynomial coefficients.
@@ -405,7 +407,7 @@ public:
           0.125f * spin * (spin + 2.0f * (sqrtf(travel) + 4.0f * deviation));
     if (cull &&
         cull->rejects({world[0][0], world[1][0], world[0][1], world[1][1]},
-                      deviation + 1e-4f))
+                      deviation + HULL_PAD))
       return false;
     for (int k = 0; k < 2; ++k) {
       const math::Vector &a = world[k][0], &b = world[k][1];
