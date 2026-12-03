@@ -38,6 +38,26 @@ struct RingDrawOptions {
 
 namespace detail {
 
+/** @brief Dispatches a draw to a per-pixel inverse or each pulled column basis.
+ * @tparam W,H Canvas dimensions.
+ * @tparam P Pipeline satisfying pulls_back_world.
+ * @tparam Draw Callable templated on the raster target type.
+ * @param pipeline Pipeline whose leading world stages move the shape.
+ * @param canvas Destination canvas.
+ * @param draw Draw callable accepting the selected target.
+ */
+template <int W, int H, typename P, typename Draw>
+HS_HOT_INLINE void dispatch_pulled_draw(P &pipeline, Canvas &canvas,
+                                        const Draw &draw) {
+  if constexpr (pulls_back_per_pixel<P>)
+    draw.template operator()<P &>(pipeline);
+  else
+    for_each_pulled_copy<W, H>(pipeline, canvas,
+                               [&](ScanRef &ref, auto &) HS_HOT_INLINE {
+                                 draw.template operator()<ScanRef>(ref);
+                               });
+}
+
 /** @brief Draw forwarding for shapes with column and per-pixel pullbacks.
  * @tparam Shape Shape defining the rasterization overloads. */
 template <typename Shape> struct PulledBackDraws {
@@ -58,12 +78,11 @@ template <typename Shape> struct PulledBackDraws {
   template <int W, int H, bool ComputeUVs, typename P, typename... Args>
     requires pulls_back_world<P>
   static void draw(P &pipeline, Canvas &canvas, const Args &...args) {
-    if constexpr (pulls_back_per_pixel<P>)
-      Shape::template draw<W, H, ComputeUVs, P &>(pipeline, canvas, args...);
-    else
-      for_each_pulled_copy<W, H>(pipeline, canvas, [&](ScanRef &ref, auto &) {
-        Shape::template draw<W, H, ComputeUVs>(ref, canvas, args...);
-      });
+    dispatch_pulled_draw<W, H>(
+        pipeline, canvas, [&]<typename Target>(Target &target) HS_HOT_INLINE {
+          Shape::template draw<W, H, ComputeUVs, Target>(target, canvas,
+                                                         args...);
+        });
   }
 
   /**
@@ -81,17 +100,18 @@ template <typename Shape> struct PulledBackDraws {
   template <int W, int H, typename P, typename... Args>
     requires pulls_back_world<P>
   static void draw(P &pipeline, Canvas &canvas, const Args &...args) {
-    if constexpr (pulls_back_per_pixel<P> && requires {
-                    Shape::template draw<W, H, true, P &>(pipeline, canvas,
-                                                          args...);
-                  })
-      Shape::template draw<W, H, true, P &>(pipeline, canvas, args...);
-    else if constexpr (pulls_back_per_pixel<P>)
-      Shape::template draw<W, H, P &>(pipeline, canvas, args...);
-    else
-      for_each_pulled_copy<W, H>(pipeline, canvas, [&](ScanRef &ref, auto &) {
-        Shape::template draw<W, H>(ref, canvas, args...);
-      });
+    dispatch_pulled_draw<W, H>(
+        pipeline, canvas, [&]<typename Target>(Target &target) HS_HOT_INLINE {
+          if constexpr (std::is_same_v<Target, ScanRef>)
+            Shape::template draw<W, H>(target, canvas, args...);
+          else if constexpr (requires {
+                               Shape::template draw<W, H, true, Target>(
+                                   target, canvas, args...);
+                             })
+            Shape::template draw<W, H, true, Target>(target, canvas, args...);
+          else
+            Shape::template draw<W, H, Target>(target, canvas, args...);
+        });
   }
 };
 
@@ -211,12 +231,10 @@ struct DistortedRing : detail::PulledBackDraws<DistortedRing> {
   template <int W, int H, bool ComputeUVs, typename P, typename... Args>
     requires pulls_back_world<P>
   static void draw_flat(P &pipeline, Canvas &canvas, const Args &...args) {
-    if constexpr (pulls_back_per_pixel<P>)
-      draw_flat<W, H, ComputeUVs, P &>(pipeline, canvas, args...);
-    else
-      for_each_pulled_copy<W, H>(pipeline, canvas, [&](ScanRef &ref, auto &) {
-        draw_flat<W, H, ComputeUVs>(ref, canvas, args...);
-      });
+    detail::dispatch_pulled_draw<W, H>(
+        pipeline, canvas, [&]<typename Target>(Target &target) HS_HOT_INLINE {
+          draw_flat<W, H, ComputeUVs, Target>(target, canvas, args...);
+        });
   }
 
   /**
@@ -234,12 +252,7 @@ struct DistortedRing : detail::PulledBackDraws<DistortedRing> {
   template <int W, int H, typename P, typename... Args>
     requires pulls_back_world<P>
   static void draw_flat(P &pipeline, Canvas &canvas, const Args &...args) {
-    if constexpr (pulls_back_per_pixel<P>)
-      draw_flat<W, H, true, P &>(pipeline, canvas, args...);
-    else
-      for_each_pulled_copy<W, H>(pipeline, canvas, [&](ScanRef &ref, auto &) {
-        draw_flat<W, H>(ref, canvas, args...);
-      });
+    draw_flat<W, H, true>(pipeline, canvas, args...);
   }
 };
 
