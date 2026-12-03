@@ -727,8 +727,7 @@ private:
           ScanSweep::mark_arm_boundary<W>(
               basis, {cos_t, sin_t, cos_d, sin_d}, theta, lut_n,
               band + noise_bound, params.thickness, column_basis.sweep_arc,
-              2 * std::max(OCTAVE1_STRIDE, OCTAVE2_STRIDE) - 1,
-              swept.alternates.boundary);
+              OCTAVE_REACH, swept.alternates.boundary);
         }
 
         if (octaves) {
@@ -1007,6 +1006,9 @@ private:
   static constexpr int OCTAVE_GRID = std::lcm(
       OCTAVE1_STRIDE, OCTAVE2_STRIDE); /**< Knot-count multiple holding both
                                           octave grids. */
+  static constexpr int OCTAVE_REACH =
+      2 * std::max(OCTAVE1_STRIDE, OCTAVE2_STRIDE) - 1;
+  ///< Largest spline stencil reach in bake columns.
   static_assert(W % OCTAVE_GRID == 0 && LUT_MIN_SAMPLES % OCTAVE_GRID == 0,
                 "rounding lut_n up to the octave grid must stay within W");
   static constexpr float THICKNESS_PX = math::RADIANS_PER_COLUMN<
@@ -1228,20 +1230,17 @@ private:
      * @param lut_n Knot count.
      */
     HS_O3_FN HS_HOT_INLINE void mark_near_octave_knots(int lut_n) {
-      constexpr int D1 = OCTAVE1_STRIDE;
-      constexpr int D2 = OCTAVE2_STRIDE;
       auto wrap = [lut_n](int k) HS_HOT_INLINE {
         return k < 0 ? k + lut_n : k >= lut_n ? k - lut_n : k;
       };
       // knot_near[x]: a visible knot lies within the widest spline reach of x.
-      constexpr int REACH = 2 * (D1 > D2 ? D1 : D2) - 1;
       int in_window = 0;
-      for (int o = -REACH; o <= REACH; ++o)
+      for (int o = -OCTAVE_REACH; o <= OCTAVE_REACH; ++o)
         in_window += knot_visible[wrap(o)];
       for (int x = 0; x < lut_n; ++x) {
         knot_near[x] = in_window > 0;
-        in_window +=
-            knot_visible[wrap(x + REACH + 1)] - knot_visible[wrap(x - REACH)];
+        in_window += knot_visible[wrap(x + OCTAVE_REACH + 1)] -
+                     knot_visible[wrap(x - OCTAVE_REACH)];
       }
     }
 
