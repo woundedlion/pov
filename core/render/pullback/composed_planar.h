@@ -302,11 +302,8 @@ HS_FLASH_INLINE uint16_t gated_mask(const Field<Family> &field,
         !((1U << params.coordinate_system) & field.topology_gate.values))
       return 0;
   } else if constexpr (std::is_same_v<Family, TessellationSourceParams>) {
-    if (field.topology_gate.field) {
-      if (field.topology_gate.values == TESSELLATION_CELLS_GATE.values)
-        return mask & PLANAR_TESSELLATION_CELLS;
-      return mask & PLANAR_TESSELLATION_EDGES;
-    }
+    if (field.topology_gate.field)
+      return mask & tessellation_gate_kinds(field.topology_gate);
   }
   return mask;
 }

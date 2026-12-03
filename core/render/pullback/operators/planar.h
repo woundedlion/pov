@@ -73,9 +73,7 @@ consteval auto family_schema() {
     }
     if constexpr (Family == Source::PlanarFamily::TESSELLATION) {
       if (gate.field != nullptr)
-        gate = {"source", gate.values == Source::TESSELLATION_CELLS_GATE.values
-                              ? Source::PLANAR_TESSELLATION_CELLS
-                              : Source::PLANAR_TESSELLATION_EDGES};
+        gate = {"source", Source::tessellation_gate_kinds(gate)};
     }
     out[index] = {.id = FIELD_IDS<Family, Params>[index].data(),
                   .display_name = field.name,

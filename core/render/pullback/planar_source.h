@@ -13,7 +13,7 @@
 #include <iterator>
 #include <string_view>
 
-#include "core/render/pullback/fields.h"
+#include "core/render/pullback/source.h"
 
 namespace Pullback::Source {
 
@@ -105,6 +105,15 @@ inline constexpr uint16_t PLANAR_TESSELLATION_EDGES =
     live_values(PlanarKind::TESSELLATION_TRIANGULAR_EDGES,
                 PlanarKind::TESSELLATION_SQUARE_EDGES,
                 PlanarKind::TESSELLATION_HEXAGONAL_EDGES);
+
+/** @brief Translates a tessellation field gate into planar kind bits.
+ * @param gate Cell or edge topology gate.
+ * @return Planar kinds to which the gate applies. */
+constexpr uint16_t tessellation_gate_kinds(const TopologyGate &gate) {
+  return gate.values == TESSELLATION_CELLS_GATE.values
+             ? PLANAR_TESSELLATION_CELLS
+             : PLANAR_TESSELLATION_EDGES;
+}
 
 /** @brief One live-kind mask per planar family. */
 inline constexpr uint16_t PLANAR_FAMILY_MASKS[] = {
