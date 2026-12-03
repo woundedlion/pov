@@ -716,7 +716,7 @@ inline void test_particle_system_subpixel_trail_dot_parity() {
     for (int k = 0; k < 12; ++k) {
       p.history.record(v);
       const math::Vector step = rand_cube_vector();
-      v = (v + step * (BASE_STEP<W> * 0.2f)).normalized();
+      v = (v + step * (math::RADIANS_PER_COLUMN<W> * 0.2f)).normalized();
     }
     sys.pool.push_back(p);
   }

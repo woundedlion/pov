@@ -73,7 +73,7 @@ inline void test_rasterize_open_segment_gap_free() {
   HS_EXPECT_GT(pipe.plotted.size(), (size_t)10);
   // Adaptive sub-stepping caps each advance at ~base_step (slack for quantization).
   HS_EXPECT_LE(max_consecutive_gap(pipe.plotted, /*wrap=*/false),
-               1.5f * BASE_STEP<W>);
+               1.5f * math::RADIANS_PER_COLUMN<W>);
   HS_EXPECT_TRUE(!pipe.plotted.empty());
   if (pipe.plotted.empty())
     return;
@@ -112,7 +112,7 @@ inline void test_rasterize_closed_loop_gap_free_no_dup() {
   HS_EXPECT_GT(pipe.plotted.size(), (size_t)20);
   // Continuity all the way around, including the last->first seam.
   HS_EXPECT_LE(max_consecutive_gap(pipe.plotted, /*wrap=*/true),
-               1.5f * BASE_STEP<W>);
+               1.5f * math::RADIANS_PER_COLUMN<W>);
   // No vertex plotted twice: consecutive samples stay distinct.
   for (size_t i = 0; i < pipe.plotted.size(); ++i) {
     const math::Vector delta =
@@ -195,7 +195,7 @@ inline void test_rasterize_planar_segment_gap_free_arclength() {
   if (pipe.plotted.empty())
     return;
   HS_EXPECT_LE(max_consecutive_gap(pipe.plotted, /*wrap=*/false),
-               1.5f * BASE_STEP<W>);
+               1.5f * math::RADIANS_PER_COLUMN<W>);
   // Endpoints land within PlanarEdgeSampler's project/unproject round-trip error.
   HS_EXPECT_NEAR(math::angle_between(pipe.plotted.front(), ends[0]), 0.0f,
                  1e-2f);
@@ -761,7 +761,7 @@ inline void test_pipeline_screen_step_stationary_returns_base_step() {
   PipelineRef erased(replicated);
   const Plot::SamplePT STATIONARY{math::Y_AXIS, math::Vector(0, 0, 0)};
   HS_EXPECT_EQ((Plot::pipeline_screen_step<W, H>(erased, STATIONARY, false)),
-               2.0f * math::PI_F / W);
+               math::RADIANS_PER_COLUMN<W>);
 }
 
 /**

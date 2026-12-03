@@ -161,7 +161,7 @@ inline void test_rasterize_single_pass_planar_matches_two_pass() {
 
   HS_EXPECT_GT(single.plotted.size(), (size_t)10);
   HS_EXPECT_LE(max_consecutive_gap(single.plotted, /*wrap=*/false),
-               1.5f * BASE_STEP<W>);
+               1.5f * math::RADIANS_PER_COLUMN<W>);
   for (const math::Vector &p : single.plotted)
     HS_EXPECT_NEAR(p.length(), 1.0f, 1e-3f);
   if (single.plotted.empty())
@@ -175,7 +175,7 @@ inline void test_rasterize_single_pass_planar_matches_two_pass() {
   HS_EXPECT_LE(single.plotted.size(), cached.plotted.size() + 2);
   HS_EXPECT_GE(single.plotted.size() + 2, cached.plotted.size());
   for (const math::Vector &p : single.plotted) {
-    HS_EXPECT_LE(nearest_angle(p, cached.plotted), BASE_STEP<W>);
+    HS_EXPECT_LE(nearest_angle(p, cached.plotted), math::RADIANS_PER_COLUMN<W>);
   }
 }
 
@@ -216,7 +216,7 @@ inline void test_rasterize_single_pass_closed_loop_matches_two_pass() {
 
   HS_EXPECT_GT(single.plotted.size(), (size_t)20);
   HS_EXPECT_LE(max_consecutive_gap(single.plotted, /*wrap=*/true),
-               1.5f * BASE_STEP<W>);
+               1.5f * math::RADIANS_PER_COLUMN<W>);
   for (const math::Vector &p : single.plotted)
     HS_EXPECT_NEAR(p.length(), 1.0f, 1e-3f);
   HS_EXPECT_LE(single.plotted.size(), cached.plotted.size() + points.size());
@@ -225,11 +225,11 @@ inline void test_rasterize_single_pass_closed_loop_matches_two_pass() {
     return;
   HS_EXPECT_LE(
       math::angle_between(single.plotted.front(), single.plotted.back()),
-      1.5f * BASE_STEP<W>);
+      1.5f * math::RADIANS_PER_COLUMN<W>);
   const math::Vector seam_delta = single.plotted.back() - points[0].pos;
   HS_EXPECT_GT(math::dot(seam_delta, seam_delta), 1e-10f);
   for (const math::Vector &p : single.plotted) {
-    HS_EXPECT_LE(nearest_angle(p, cached.plotted), BASE_STEP<W>);
+    HS_EXPECT_LE(nearest_angle(p, cached.plotted), math::RADIANS_PER_COLUMN<W>);
   }
 }
 
@@ -242,7 +242,8 @@ inline void test_rasterize_single_pass_balances_terminal_interval() {
 
   math::Vector start(1.0f, 0.0f, 0.0f);
   math::Vector tangent(0.0f, 0.0f, 1.0f);
-  float desired_step = Plot::screen_step<W, H>(start, tangent, BASE_STEP<W>);
+  float desired_step =
+      Plot::screen_step<W, H>(start, tangent, math::RADIANS_PER_COLUMN<W>);
   float arc = desired_step * 1.01f;
   Fragment a, b;
   a.pos = start;
@@ -331,7 +332,7 @@ inline void test_rasterize_step_budget_backstop_finishes_segment() {
                    1e-3f);
     HS_EXPECT_LE(capture->plotted.size(), 2 * BUDGET);
     HS_EXPECT_LE(max_consecutive_gap(capture->plotted, /*wrap=*/false),
-                 2.5f * BASE_STEP<W>);
+                 2.5f * math::RADIANS_PER_COLUMN<W>);
   }
   const float single_gap = max_consecutive_gap(single.plotted, /*wrap=*/false);
   const float cached_gap = max_consecutive_gap(cached.plotted, /*wrap=*/false);
@@ -472,7 +473,7 @@ inline void test_rasterize_replay_sampling_policy_matches_single_pass() {
           nearest = k;
       HS_EXPECT_LE(
           math::angle_between(replay.plotted[i], single.plotted[nearest]),
-          BASE_STEP<W>);
+          math::RADIANS_PER_COLUMN<W>);
       // The endpoint's gain follows the gap each walk leaves before it.
       if (i + 1 == replay.plotted.size()) {
         HS_EXPECT_GE(replay.alphas[i], 0.4f);
@@ -556,11 +557,11 @@ inline void test_rasterize_balanced_sampling_density_and_alpha() {
   const Plot::PlanarEdgeSampler sampler =
       planar_sampler(ends[0], ends[1], basis);
   const Plot::SamplePT first = sampler.one_pass(0.0f);
-  const float default_step =
-      Plot::screen_step<W, H>(first.pos, first.tan, BASE_STEP<W>);
-  const float candidate_step =
-      std::min(BASE_STEP<W>, default_step * (Plot::BALANCED_SCREEN_STEP_PX /
-                                             Plot::SCREEN_STEP_PX));
+  const float default_step = Plot::screen_step<W, H>(
+      first.pos, first.tan, math::RADIANS_PER_COLUMN<W>);
+  const float candidate_step = std::min(
+      math::RADIANS_PER_COLUMN<W>,
+      default_step * (Plot::BALANCED_SCREEN_STEP_PX / Plot::SCREEN_STEP_PX));
   HS_EXPECT_TRUE(!standard.alphas.empty() && !balanced.alphas.empty());
   if (standard.alphas.empty() || balanced.alphas.empty())
     return;
@@ -663,13 +664,14 @@ inline void test_rasterize_balanced_geodesic_density_and_alpha() {
   const Plot::GeodesicEdgeSampler sampler{
       ends[0], math::cross(es.axis, ends[0]), es.total};
   const Plot::SamplePT first = sampler(0.0f);
-  const float default_step =
-      Plot::screen_step<W, H>(first.pos, first.tan, BASE_STEP<W>);
-  HS_EXPECT_GT(default_step, BASE_STEP<W> * Plot::MIN_POLE_SCALE *
+  const float default_step = Plot::screen_step<W, H>(
+      first.pos, first.tan, math::RADIANS_PER_COLUMN<W>);
+  HS_EXPECT_GT(default_step, math::RADIANS_PER_COLUMN<W> *
+                                 Plot::MIN_POLE_SCALE *
                                  Plot::BALANCED_POLE_GUARD_SCALE);
-  const float candidate_step =
-      std::min(BASE_STEP<W>, default_step * (Plot::BALANCED_SCREEN_STEP_PX /
-                                             Plot::SCREEN_STEP_PX));
+  const float candidate_step = std::min(
+      math::RADIANS_PER_COLUMN<W>,
+      default_step * (Plot::BALANCED_SCREEN_STEP_PX / Plot::SCREEN_STEP_PX));
   HS_EXPECT_GT(candidate_step, default_step);
   HS_EXPECT_TRUE(!standard.alphas.empty() && !balanced.alphas.empty());
   if (standard.alphas.empty() || balanced.alphas.empty())
@@ -726,13 +728,14 @@ inline void test_rasterize_balanced_high_alpha_saturates() {
   const Plot::GeodesicEdgeSampler sampler{
       ends[0], math::cross(es.axis, ends[0]), es.total};
   const Plot::SamplePT first = sampler(0.0f);
-  const float default_step =
-      Plot::screen_step<W, H>(first.pos, first.tan, BASE_STEP<W>);
-  HS_EXPECT_GT(default_step, BASE_STEP<W> * Plot::MIN_POLE_SCALE *
+  const float default_step = Plot::screen_step<W, H>(
+      first.pos, first.tan, math::RADIANS_PER_COLUMN<W>);
+  HS_EXPECT_GT(default_step, math::RADIANS_PER_COLUMN<W> *
+                                 Plot::MIN_POLE_SCALE *
                                  Plot::BALANCED_POLE_GUARD_SCALE);
   HS_EXPECT_LE(default_step *
                    (Plot::BALANCED_SCREEN_STEP_PX / Plot::SCREEN_STEP_PX),
-               BASE_STEP<W>);
+               math::RADIANS_PER_COLUMN<W>);
   HS_EXPECT_GT(standard.plotted.size(), balanced.plotted.size());
   HS_EXPECT_GT(balanced.alphas.size(), size_t{4});
   for (float alpha : standard.alphas)

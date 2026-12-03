@@ -12,9 +12,6 @@
 namespace hs_test {
 namespace plot_scan_tests {
 
-/** @brief Longitude step in radians for a display width. */
-template <int W> inline constexpr float BASE_STEP = (2.0f * math::PI_F) / W;
-
 /** @brief Samples an unnormalized great-circle arc using libm.
  * @param start Arc origin.
  * @param tangent Unit tangent at the origin.

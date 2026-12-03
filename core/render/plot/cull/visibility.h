@@ -166,7 +166,7 @@ struct ScreenStepAxes {
 template <int W, int H>
 HS_HOT_INLINE inline float screen_step_from_axes(const SamplePT &sample,
                                                  const ScreenStepAxes &axes) {
-  constexpr float BASE_STEP = (2.0f * math::PI_F) / W;
+  constexpr float BASE_STEP = math::RADIANS_PER_COLUMN<W>;
   if (math::dot(sample.tan, sample.tan) < math::EPS_NORMALIZE_SQ)
     return BASE_STEP;
   if (axes.nonrigid)
@@ -222,7 +222,7 @@ HS_HOT_FLASH_MEMBER float
 pipeline_screen_step(PipelineT &pipeline, const SamplePT &sample,
                      bool world_identity,
                      const ScreenStepAxes *axes = nullptr) {
-  constexpr float BASE_STEP = (2.0f * math::PI_F) / W;
+  constexpr float BASE_STEP = math::RADIANS_PER_COLUMN<W>;
   if (world_identity) {
     return screen_step<W, H>(sample.pos, sample.tan, BASE_STEP);
   }
