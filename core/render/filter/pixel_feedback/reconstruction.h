@@ -97,11 +97,7 @@ Feedback<W, H>::measure_reach(const CoarseGrid &grid, const WarpField &warp,
     int span = 0;
     // The furthest column behind each arm's first a joining cell may read.
     float deepest = 0.0f;
-    for (int cx = 0; cx < columns; ++cx) {
-      // Only cells within the pair's largest turn of a cut can join.
-      const int column = cx * downsample % HALF;
-      if (column - most_back >= MARGIN)
-        continue;
+    auto measure_cell = [&](int cx) HS_HOT_INLINE {
       const int cx1 = cx + 1 < columns ? cx + 1 : 0;
       float back = 0.0f;
       extent(
@@ -117,6 +113,17 @@ Feedback<W, H>::measure_reach(const CoarseGrid &grid, const WarpField &warp,
           deepest = fminf(deepest, first - back);
         }
       }
+    };
+    for (int cx = 0; cx < columns; ++cx) {
+      const int column = cx * downsample % HALF;
+      if (column - most_back < MARGIN)
+        measure_cell(cx);
+    }
+    // An odd grid has one cell crossing the cut at HALF.
+    if (columns % 2 != 0) {
+      const int middle = columns / 2;
+      if (middle * downsample - most_back >= MARGIN)
+        measure_cell(middle);
     }
     const int even = std::min(HALF, (span + 1) & ~1);
     // Starts write short of a quarter turn, where a deeper read may land.

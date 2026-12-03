@@ -67,6 +67,46 @@ inline void test_feedback_split_frame_clamps_custom_backward_warp() {
     }
 }
 
+/** @brief A backward read from a straddling cell uses the two-back frame. */
+inline void test_feedback_split_frame_reads_straddled_cell() {
+  constexpr int W = 288, H = 144, ROW = 64;
+  const ScopedTemporalSampling sampling(true);
+  ScopedArenaSplit split(1u << 20, 1u << 18, DEFAULT_SCRATCH_B_SIZE);
+  using Terminal = Filter::Pixel::Feedback<W, H>;
+  StubEffect effect(W, H, pipeline_config<Pipeline<W, H, Terminal>>());
+  auto style = unity_feedback_style(32);
+  style.space_fn = [](const math::Vector &v, const ::Feedback::Style &) {
+    const math::Spherical point(v);
+    const int column =
+        static_cast<int>(std::round(math::vector_to_column<W>(v)));
+    const float reach = column == 32                     ? 40.0f
+                        : column == 128 || column == 160 ? 85.0f
+                                                         : 0.0f;
+    const float shift = reach * (W / 2.0f) / (W / 2.0f + reach);
+    return math::Vector(math::Spherical(
+        point.theta - shift * math::RADIANS_PER_COLUMN<W>, point.phi));
+  };
+  Pipeline<W, H, Terminal> pipe{Terminal(style)};
+  const Pixel back(12000, 0, 0), previous(0, 24000, 0);
+  for (const Pixel &seed : {back, previous}) {
+    {
+      Canvas canvas(effect);
+      std::fill_n(canvas.data(), W * H, seed);
+    }
+    effect.advance_display();
+  }
+  {
+    Canvas canvas(effect);
+    pipe.begin_split_frame(canvas, 1.0f);
+    pipe.finish_frame(canvas);
+  }
+  effect.advance_display();
+  const Pixel seam = effect.get_pixel(W / 2, ROW);
+  HS_EXPECT_EQ(seam.r, back.r);
+  HS_EXPECT_EQ(seam.g, back.g);
+  HS_EXPECT_EQ(effect.get_pixel(224, ROW).g, previous.g);
+}
+
 /** @brief Split feedback covers both lanes of a pair at the forward cap. */
 inline void test_feedback_split_frame_covers_odd_quarter_turn() {
   const ScopedTemporalSampling sampling(true);
