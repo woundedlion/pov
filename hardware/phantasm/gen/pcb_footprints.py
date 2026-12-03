@@ -376,8 +376,9 @@ def move_clipped_silkscreen_to_fab(node, length):
                 continue
             bounds = fp_bbox([sexp.Sym("footprint"), graphic], graphic_layers=("F.SilkS",))
             x0, y0, x1, y1 = _rot_bb(bounds, angle)
-            stroke = float(sexp.val(F(graphic, "stroke")[0], "width")[0])
-            margin = NEW_LAYOUT_RULES["min_silk_clearance"] + stroke / 2
+            strokes = F(graphic, "stroke")
+            width = sexp.val(strokes[0] if strokes else graphic, "width")
+            margin = NEW_LAYOUT_RULES["min_silk_clearance"] + float(width[0]) / 2
             if (x + x0 < margin - 1e-6 or y + y0 < margin - 1e-6
                     or x + x1 > length - margin + 1e-6 or y + y1 > PCB_W - margin + 1e-6):
                 F(graphic, "layer")[0][1] = "F.Fab"

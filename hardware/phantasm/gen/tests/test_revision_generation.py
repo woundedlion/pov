@@ -71,6 +71,14 @@ class PrototypeContractTests(unittest.TestCase):
         self.assertEqual([sexp.val(line, "layer")[0] for line in F(node, "fp_line")],
                          ["F.Fab", "F.Fab", "F.Fab", "F.SilkS", "F.Fab", "F.SilkS"])
 
+    def test_clipped_silkscreen_uses_legacy_line_width(self):
+        node = sexp.parse_one('''(footprint "fixture" (at 0 10 0)
+          (fp_line (start 0.20 0) (end 0.20 0.2) (width 0.12) (layer "F.SilkS"))
+          (fp_line (start 0.22 1) (end 0.22 1.2) (width 0.12) (layer "F.SilkS")))''')
+        pcb_footprints.move_clipped_silkscreen_to_fab(node, 50)
+        self.assertEqual([sexp.val(line, "layer")[0] for line in F(node, "fp_line")],
+                         ["F.Fab", "F.SilkS"])
+
     def test_input_capacitor_polarity_strokes_share_fab_layer(self):
         footprint = footprints_by_ref(self.board)["C_IN"]
         for start, end in (((-2.659698, -2.315), (-1.859698, -2.315)),
