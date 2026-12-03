@@ -79,14 +79,22 @@ inline void test_capture_window_runs() {
     for (int begin = 0; begin <= W / 2; ++begin)
       for (int end = begin; end <= W / 2; ++end) {
         const Spacetime::TimeWindow window{begin + shift, end + shift, true};
-        Scan::ColumnRun runs[] = {{0, 1}, {2, 8}, {8, 10}, {12, 16}};
-        Scan::ColumnRun reference[] = {{0, 1}, {2, 8}, {8, 10}, {12, 16}};
-        const size_t count = Scan::window_arm_runs<W>(runs, 4, window);
-        const size_t expected = Scan::window_runs<W, 4>(reference, 4, window);
-        HS_EXPECT_EQ(count, expected);
-        for (size_t i = 0; i < std::min(count, expected); ++i) {
-          HS_EXPECT_EQ(runs[i].first, reference[i].first);
-          HS_EXPECT_EQ(runs[i].second, reference[i].second);
+        constexpr std::array<Scan::ColumnRun, 4> INPUT{
+            {{0, 1}, {2, 8}, {8, 10}, {12, 16}}};
+        auto runs = INPUT;
+        const size_t count = Scan::window_runs<W, INPUT.size()>(
+            runs.data(), runs.size(), window);
+        for (int x = 0; x < W; ++x) {
+          bool source = false;
+          for (const auto &run : INPUT)
+            source |= x >= run.first && x < run.second;
+          bool admitted = false;
+          for (const int arm : {0, W / 2})
+            admitted |= x >= begin + shift + arm && x < end + shift + arm;
+          int visits = 0;
+          for (size_t i = 0; i < count; ++i)
+            visits += x >= runs[i].first && x < runs[i].second;
+          HS_EXPECT_EQ(visits, int(source && admitted));
         }
       }
 }
