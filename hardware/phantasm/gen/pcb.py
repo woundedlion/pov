@@ -25,12 +25,10 @@ from constraints import GROUND_PLANE_LAYERS as GROUND_PLANE_LAYERS
 from constraints import NEW_LAYOUT_RULES as NEW_LAYOUT_RULES
 from kicad_common import atomic_write_text
 from kicad_common import (reset_uid_sequence, fmt, export_netlist, kicad_cli, require_writable)
-from pcb_model import BOARD_THICKNESS_MM as BOARD_THICKNESS_MM
 from pcb_model import COPPER_LAYERS as COPPER_LAYERS
 from pcb_model import COURTYARD_LAYERS as COURTYARD_LAYERS
 from pcb_model import DRAFT_FILE as DRAFT_FILE
 from pcb_model import FAR_CONNS as FAR_CONNS
-from pcb_footprints import FP_DIR as FP_DIR
 from pcb_model import GENERATED_LAND_DEVIATIONS as GENERATED_LAND_DEVIATIONS
 from pcb_model import GENERATED_OPTIONAL_DEVIATIONS as GENERATED_OPTIONAL_DEVIATIONS
 from pcb_model import GROUND_NET as GROUND_NET

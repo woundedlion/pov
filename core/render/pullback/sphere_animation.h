@@ -241,8 +241,8 @@ struct RippleGroupBands {
   struct ActiveRange {
     /// Maximum travel plus the pole exclusion.
     float pole_margin = RippleKernel::POLE_EXCLUSION + 1e-6f;
-    /// First active wave index in the group.
-    uint8_t first = 0, end = 0; ///< One past the last active wave index.
+    uint8_t first = 0; ///< First active wave index in the group.
+    uint8_t end = 0;   ///< One past the last active wave index.
   };
   std::array<ActiveRange, RIPPLE_BURST_GROUPS> active; ///< Active group ranges.
   double inverse_width = 0; ///< Shared half-width reciprocal, zero on fallback.

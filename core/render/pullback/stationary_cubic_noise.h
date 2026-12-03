@@ -34,18 +34,13 @@ struct StationaryCubicNoise : ImmutableTable {
     int32_t seed;
     /// Spatial frequency.
     float scale;
-    /** @var Key::y
-     * @brief Y component of the loop offset. */
-    /** @var Key::z
-     * @brief Z component of the loop offset. */
-    /// X component of the loop offset.
-    float x, y, z;
+    float x; ///< X component of the loop offset.
+    float y; ///< Y component of the loop offset.
+    float z; ///< Z component of the loop offset.
     bool operator==(const Key &) const = default;
   };
-  /** @var StationaryCubicNoise::pending
-   * @brief Recipe queued for the next bake. */
-  /// Identity of the currently baked coefficient table.
-  std::optional<Key> resident, pending;
+  std::optional<Key> resident; ///< Recipe of the resident coefficient table.
+  std::optional<Key> pending;  ///< Recipe queued for the next bake.
 
   StationaryCubicNoise() : ImmutableTable{sample, sample_byte_tap} {}
 
