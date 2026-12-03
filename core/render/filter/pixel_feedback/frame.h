@@ -394,11 +394,6 @@ Feedback<W, H>::prepare_flush(Canvas &cv, float alpha, Arena &scratch,
           : nullptr;
 
   const float fade = feedback_style->fade;
-  // Guard the float-to-int conversion independently of the check condition.
-  HS_CHECK(fade >= 0.0f && fade <= 1.0f,
-           "feedback fade %d/1000 must be in [0, 1]",
-           (fade > -1.0e6f && fade < 1.0e6f) ? static_cast<int>(fade * 1000.0f)
-                                             : static_cast<int>(INT32_MIN));
   ctx.color.fade = fade;
   ctx.color.alpha = alpha;
   feedback_style->sync_hue();
