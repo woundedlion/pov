@@ -197,13 +197,10 @@ struct PreparedTerm {
   PotentialSample sample(const Vector &p) const {
     if (term.type != TermType::MODE)
       return sample_invariant(p);
-    Complex power(1.0f, 0.0f);
-    for (int i = 0; i < term.m; ++i)
-      power = power * Complex(p.x, p.z);
-    return {scale * SHMath::reduced_legendre(term.l, term.m, p.y) *
-                (phase * power).re,
-            SHMath::spherical_harmonic_gradient_unchecked(term.l, term.m, p,
-                                                          scale, phase)};
+    float value;
+    const Vector gradient = SHMath::evaluate_harmonic_unchecked(
+        term.l, term.m, p, scale, phase, &value);
+    return {value, gradient};
   }
 
 private:

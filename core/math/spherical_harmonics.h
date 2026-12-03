@@ -112,6 +112,29 @@ inline float legendre_seed(int m) {
   return pmm;
 }
 
+/** @brief Evaluates a tabulated reduced Legendre polynomial and slope.
+ * @param l Degree in [0, MAX_POLYNOMIAL_DEGREE].
+ * @param m Order in [0, l].
+ * @param x Polynomial argument.
+ * @return Polynomial value and slope with respect to x. */
+HS_HOT_INLINE inline std::pair<float, float>
+reduced_legendre_and_slope(int l, int m, float x) {
+  const int degree = l - m;
+  const int offset = LEGENDRE_OFFSETS[mode_index(l, m)];
+  const float square = x * x;
+  float series = LEGENDRE_COEFFICIENTS[offset + degree / 2];
+  float series_slope = 0.0f;
+  for (int i = degree / 2 - 1; i >= 0; --i) {
+    series_slope = series_slope * square + series;
+    series = series * square + LEGENDRE_COEFFICIENTS[offset + i];
+  }
+  const bool odd = degree % 2;
+  const float q = odd ? x * series : series;
+  const float dq =
+      odd ? series + 2.0f * square * series_slope : 2.0f * x * series_slope;
+  return {q, dq};
+}
+
 /**
  * @brief Associated Legendre polynomial with its sin(phi)^m factor and its
  *        P_m^m seed divided out.
@@ -122,15 +145,8 @@ inline float legendre_seed(int m) {
  * @details Fixed polynomials through degree eight; larger degrees use recurrence.
  */
 inline float reduced_legendre(int l, int m, float x) {
-  if (l >= 0 && l <= MAX_POLYNOMIAL_DEGREE && m >= 0 && m <= l) {
-    const int degree = l - m;
-    const int offset = LEGENDRE_OFFSETS[mode_index(l, m)];
-    float value = LEGENDRE_COEFFICIENTS[offset + degree / 2];
-    const float square = x * x;
-    for (int i = degree / 2 - 1; i >= 0; --i)
-      value = value * square + LEGENDRE_COEFFICIENTS[offset + i];
-    return degree % 2 ? x * value : value;
-  }
+  if (l >= 0 && l <= MAX_POLYNOMIAL_DEGREE && m >= 0 && m <= l)
+    return reduced_legendre_and_slope(l, m, x).first;
   float pmm = 1.0f;
   if (l == m)
     return pmm;
@@ -157,16 +173,9 @@ HS_FLASH_INLINE inline float reduced_legendre_derivative(int l, int m,
                                                          float x) {
   HS_CHECK(l >= 0 && l <= MAX_POLYNOMIAL_DEGREE && m >= 0 && m <= l,
            "Legendre derivative: unsupported mode");
-  const int degree = l - m;
-  if (degree == 0)
+  if (l == m)
     return 0.0f;
-  const int offset = LEGENDRE_OFFSETS[mode_index(l, m)];
-  const int parity = degree % 2;
-  float value = degree * LEGENDRE_COEFFICIENTS[offset + degree / 2];
-  for (int i = degree / 2 - 1; i >= (parity == 0 ? 1 : 0); --i)
-    value =
-        value * x * x + (2 * i + parity) * LEGENDRE_COEFFICIENTS[offset + i];
-  return parity ? value : x * value;
+  return reduced_legendre_and_slope(l, m, x).second;
 }
 
 /**
@@ -233,6 +242,33 @@ inline float spherical_harmonic(int l, int m, const math::Vector &p, float N) {
   return N * q * ((m < 0) ? im : re);
 }
 
+/** @brief Evaluates an admitted harmonic mode with optional scalar output.
+ * @param l Degree in [0, MAX_POLYNOMIAL_DEGREE].
+ * @param m Nonnegative order in [0, l].
+ * @param p Cartesian point.
+ * @param N Prepared harmonic scale.
+ * @param phase Complex phase multiplying the azimuthal power.
+ * @param value Receives the scalar value when non-null.
+ * @return Ambient gradient of the polynomial extension. */
+HS_HOT_INLINE inline math::Vector
+evaluate_harmonic_unchecked(int l, int m, const math::Vector &p, float N,
+                            math::Complex phase, float *value) {
+  HS_AUDIT_CHECK(l >= 0 && l <= MAX_POLYNOMIAL_DEGREE && m >= 0 && m <= l);
+  math::Complex power(1.0f, 0.0f), previous;
+  const math::Complex w(p.x, p.z);
+  for (int i = 0; i < m; ++i) {
+    previous = power;
+    power = power * w;
+  }
+  const math::Complex derivative =
+      phase * previous * math::Complex(float(m), 0.0f);
+  const auto [q, dq] = reduced_legendre_and_slope(l, m, p.y);
+  const float azimuth = (phase * power).re;
+  if (value)
+    *value = N * q * azimuth;
+  return {N * q * derivative.re, N * dq * azimuth, -N * q * derivative.im};
+}
+
 /** @brief Evaluates the gradient for an admitted harmonic mode.
  * @param l Degree in [0, MAX_POLYNOMIAL_DEGREE].
  * @param m Nonnegative order in [0, l].
@@ -243,31 +279,7 @@ inline float spherical_harmonic(int l, int m, const math::Vector &p, float N) {
 HS_HOT_FLASH_MEMBER inline math::Vector
 spherical_harmonic_gradient_unchecked(int l, int m, const math::Vector &p,
                                       float N, math::Complex phase) {
-  HS_AUDIT_CHECK(l >= 0 && l <= MAX_POLYNOMIAL_DEGREE && m >= 0 && m <= l);
-  math::Complex power(1.0f, 0.0f), previous;
-  const math::Complex w(p.x, p.z);
-  for (int i = 0; i < m; ++i) {
-    previous = power;
-    power = power * w;
-  }
-  const math::Complex derivative =
-      phase * previous * math::Complex(float(m), 0.0f);
-  const int degree = l - m;
-  const int offset = LEGENDRE_OFFSETS[mode_index(l, m)];
-  const float x = p.y;
-  const float square = x * x;
-  float series = LEGENDRE_COEFFICIENTS[offset + degree / 2];
-  float series_slope = 0.0f;
-  for (int i = degree / 2 - 1; i >= 0; --i) {
-    series_slope = series_slope * square + series;
-    series = series * square + LEGENDRE_COEFFICIENTS[offset + i];
-  }
-  const bool odd = degree % 2;
-  const float q = odd ? x * series : series;
-  const float dq =
-      odd ? series + 2.0f * square * series_slope : 2.0f * x * series_slope;
-  return {N * q * derivative.re, N * dq * (phase * power).re,
-          -N * q * derivative.im};
+  return evaluate_harmonic_unchecked(l, m, p, N, phase, nullptr);
 }
 
 /** @brief Cartesian gradient of a phased real harmonic.
