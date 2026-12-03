@@ -1,5 +1,4 @@
 import sys
-from committed_boards import committed_board
 import unittest
 from pathlib import Path
 
@@ -10,6 +9,7 @@ import fab  # noqa: E402
 import pcb  # noqa: E402
 import sexp  # noqa: E402
 from kicad_common import F  # noqa: E402
+from committed_boards import committed_board  # noqa: E402
 
 
 BOARDS = {

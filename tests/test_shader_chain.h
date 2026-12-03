@@ -1015,7 +1015,7 @@ inline int run_shader_chain_tests() {
   HS_RUN(test_shader_chain_noise_operator_domain);
   HS_RUN(test_shader_chain_turn_clock_reduction);
   HS_RUN(test_shader_chain_parity_sample_projected_noise);
-  HS_RUN(test_shader_chain_planar_legacy_endpoints);
+  HS_RUN(test_shader_chain_planar_matches_single_kind_sources);
   HS_RUN(test_shader_chain_planar_column_weights_and_fields);
   HS_RUN(test_shader_chain_same_kind_endpoint_fields);
   HS_RUN(test_shader_chain_affine_morph_phase_wrap);

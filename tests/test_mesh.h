@@ -384,7 +384,7 @@ inline void test_clone_polymesh_deep_copies() {
   build_solid<Solids::Cube>(src, src_arena);
   src.topology.bind(src_arena, src.face_counts.size());
   for (size_t i = 0; i < src.face_counts.size(); ++i)
-    src.topology.push_back(static_cast<int>(100 + i));
+    src.topology.push_back(static_cast<uint16_t>(100 + i));
 
   PolyMesh dst;
   MeshOps::clone(src, dst, dst_arena);
@@ -1325,7 +1325,7 @@ inline void test_clone_polymesh_rebinds_bound_destination() {
   build_solid<Solids::Cube>(src, src_arena);
   src.topology.bind(src_arena, src.face_counts.size());
   for (size_t i = 0; i < src.face_counts.size(); ++i)
-    src.topology.push_back(static_cast<int>(100 + i));
+    src.topology.push_back(static_cast<uint16_t>(100 + i));
 
   PolyMesh dst;
   MeshOps::clone(src, dst, src_arena);

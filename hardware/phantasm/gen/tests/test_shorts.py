@@ -7,7 +7,6 @@ schematic.
 import contextlib
 import io
 import sys
-from committed_boards import committed_project
 import tempfile
 import unittest
 from pathlib import Path
@@ -17,6 +16,7 @@ sys.path.insert(0, str(GEN_DIR))
 
 import sexp        # noqa: E402
 import shorts      # noqa: E402
+from committed_boards import committed_project  # noqa: E402
 
 
 # The scan anchors power names at the placed symbol origin.

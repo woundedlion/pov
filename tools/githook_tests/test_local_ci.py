@@ -55,7 +55,7 @@ class JobTable(unittest.TestCase):
         self.assertNotIn("windows-tests", done.stderr)
 
 
-class PCBPushBase(unittest.TestCase):
+class PCBInputDetection(unittest.TestCase):
     def detect(self, git_body):
         bash = require_tool(self, "bash")
         workflow = (REPO / ".github/workflows/ci.yml").read_text(encoding="utf-8")

@@ -1,5 +1,4 @@
 import sys
-from committed_boards import committed_board
 import unittest
 from pathlib import Path
 
@@ -10,6 +9,7 @@ import pcb  # noqa: E402
 from rev11_placements import QUILTER_FIXED  # noqa: E402
 import sexp  # noqa: E402
 from kicad_env import footprint_pose, footprints_by_ref  # noqa: E402
+from committed_boards import committed_board  # noqa: E402
 
 ROUTED = committed_board()
 

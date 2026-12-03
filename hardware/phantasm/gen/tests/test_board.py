@@ -55,8 +55,6 @@ WIRE_OVER_PIN = DANGLING.replace(
     '\t(wire (pts (xy 95 103.81) (xy 105 103.81)))\n')
 
 
-
-
 class OutputTests(unittest.TestCase):
     def test_malformed_project_preserves_existing_outputs(self):
         with tempfile.TemporaryDirectory() as directory:

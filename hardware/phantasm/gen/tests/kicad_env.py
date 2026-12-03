@@ -4,7 +4,6 @@ import contextlib
 import io
 import os
 import sys
-from committed_boards import ROUTED_REVISION, committed_board
 from pathlib import Path
 
 GEN = Path(__file__).resolve().parent.parent
@@ -18,6 +17,7 @@ from connectivity import footprint_reference  # noqa: E402
 import kicad_common  # noqa: E402
 from kicad_common import F, rotate_point  # noqa: E402
 from kicad_environment import generation_blockers  # noqa: E402
+from committed_boards import ROUTED_REVISION, committed_board  # noqa: E402
 
 STOCK_SYMBOLS = os.path.isdir(sexp.KICAD_SHARE)
 

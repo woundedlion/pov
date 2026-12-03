@@ -326,7 +326,6 @@ inline void test_correction_pass_throughs() {
   MockStrip::reset();
   DMALEDController<N, MockStrip> ctl;
   const auto &capture = MockStrip::state().capture;
-  MockStrip::state().complete = true;
   DMALEDController<N, MockStrip>::set_correction(127, 127, 255);
   DMALEDController<N, MockStrip>::set_brightness(127);
   ctl.back_frame().pack_pixel(0, Pixel(65535, 65535, 65535));

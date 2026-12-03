@@ -45,7 +45,6 @@ class ZipMemberTests(unittest.TestCase):
         self.assertEqual(info.create_system, 3)
         self.assertEqual(info.compress_type, zipfile.ZIP_STORED)
 
-
     def build_upload_zip(self):
         directory = Path(self.enterContext(tempfile.TemporaryDirectory()))
         (directory / self.MEMBER).write_bytes(self.PAYLOAD)

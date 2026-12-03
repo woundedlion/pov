@@ -11,7 +11,6 @@ import math
 import os
 import subprocess
 import sys
-from committed_boards import committed_board
 import tempfile
 import unittest
 import unittest.mock as mock
@@ -33,6 +32,7 @@ import pcb_model  # noqa: E402
 import pcb              # noqa: E402
 from rev11_placements import QUILTER_FIXED, QUILTER_FIXED_FOOTPRINTS  # noqa: E402
 import sexp             # noqa: E402
+from committed_boards import committed_board  # noqa: E402
 from kicad_env import (  # noqa: E402
     GENERATES, GENERATES_REASON, assert_board_id_label, board_nets, footprint_pose,
     footprints_by_ref, generate, pad_position, read, zone_polygon,
@@ -186,7 +186,6 @@ class GeneratedBoardTests(TerminalBodyChecks, unittest.TestCase):
         cls.metadata = board_metadata.load_board(Path(cls.path))
         cls.length = float(cls.metadata.width_mm)
 
-
     def test_placed_draft_preserves_the_quilter_board_and_rules(self):
         with tempfile.TemporaryDirectory() as directory:
             upload = Path(generate(directory, unplaced=True))
@@ -254,7 +253,6 @@ class GeneratedBoardTests(TerminalBodyChecks, unittest.TestCase):
                     pcb.main(force=True)
             self.assertEqual(board.read_bytes(), before)
             self.assertEqual(library.read_bytes(), b"hand-maintained footprint\n")
-
 
     def test_writes_the_board_and_the_teensy_library(self):
         for name in (pcb.DRAFT_FILE, "fp-lib-table",
@@ -365,7 +363,6 @@ class GeneratedBoardTests(TerminalBodyChecks, unittest.TestCase):
         texts = [str(node[1]) for node in F(self.root, "gr_text")
                  if str(sexp.val(node, "layer")[0]) == "B.SilkS"]
         self.assertIn(pcb.silk_revision(builder.REVISION), texts)
-
 
     def test_board_id_has_large_legible_digits(self):
         assert_board_id_label(self, self.root, (None, 23.5))
@@ -531,7 +528,6 @@ class CommittedTerminalEdgeTests(TerminalEdgePlacementChecks, unittest.TestCase)
                 for ref, (x0, y0, x1, y1) in pcb.mounting_reserve_rects(pcb.QUILTER_LENGTH).items():
                     with self.subTest(revision=revision, label=str(node[1]), hole=ref):
                         self.assertFalse(x0 <= x <= x1 and y0 <= y <= y1)
-
 
     def test_terminal_pin_legends_are_visible_and_readable(self):
         layers = {"1.2": {"J1": "B.SilkS", "J2": "B.SilkS", "J3A": "F.SilkS", "J3B": "B.SilkS"},

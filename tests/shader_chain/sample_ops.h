@@ -988,8 +988,8 @@ inline void test_shader_chain_spiral_zero_arms_rings() {
   HS_EXPECT_EQ(In::Op::SampleSpiralV3::prepare({}, params, {}).arms, 0.0f);
 }
 
-/** @brief Every planar source kind matches its legacy single-kind field. */
-inline void test_shader_chain_planar_legacy_endpoints() {
+/** @brief Every planar source kind matches its single-kind operator. */
+inline void test_shader_chain_planar_matches_single_kind_sources() {
   namespace Op = In::Op;
   using Kind = PB::Source::PlanarKind;
   using Planar = Op::SamplePlanar;
@@ -1007,26 +1007,26 @@ inline void test_shader_chain_planar_legacy_endpoints() {
   for (int frame = 0; frame < 5; ++frame)
     Planar::advance(state, planar);
 
-  const auto compare = [&]<typename Legacy>(Kind kind,
-                                            const typename Legacy::Params &p,
-                                            const typename Legacy::State &old) {
-    planar.source = static_cast<uint8_t>(kind);
-    const auto a = Planar::prepare(ctx, planar, state);
-    const auto b = Legacy::prepare(ctx, p, old);
-    HS_EXPECT_EQ(a.count, 1u);
-    for (const math::Complex xy : {math::Complex{-.25f, .5f},
-                                   {.375f, .87f},
-                                   {-.92f, -.1f},
-                                   {.75f, -.6f}}) {
-      PB::PlaneSample input{xy, {}, math::UP, .3f};
-      input.provenance.value_weight = .75f;
-      const auto actual = Planar::run(input, ctx, planar, a);
-      const auto expected = Legacy::run(input, ctx, p, b);
-      HS_EXPECT_EQ(actual.value, expected.value);
-      HS_EXPECT_EQ(actual.coverage, expected.coverage);
-      HS_EXPECT_EQ(actual.path_length, expected.path_length);
-    }
-  };
+  const auto compare =
+      [&]<typename Single>(Kind kind, const typename Single::Params &p,
+                           const typename Single::State &single_state) {
+        planar.source = static_cast<uint8_t>(kind);
+        const auto a = Planar::prepare(ctx, planar, state);
+        const auto b = Single::prepare(ctx, p, single_state);
+        HS_EXPECT_EQ(a.count, 1u);
+        for (const math::Complex xy : {math::Complex{-.25f, .5f},
+                                       {.375f, .87f},
+                                       {-.92f, -.1f},
+                                       {.75f, -.6f}}) {
+          PB::PlaneSample input{xy, {}, math::UP, .3f};
+          input.provenance.value_weight = .75f;
+          const auto actual = Planar::run(input, ctx, planar, a);
+          const auto expected = Single::run(input, ctx, p, b);
+          HS_EXPECT_EQ(actual.value, expected.value);
+          HS_EXPECT_EQ(actual.coverage, expected.coverage);
+          HS_EXPECT_EQ(actual.path_length, expected.path_length);
+        }
+      };
   Op::GridSampleParams grid;
   static_cast<PB::Source::GridSourceParams &>(grid) = planar.grid;
   compare.template operator()<Op::SampleGridV4>(Kind::GRID, grid, state.grid);
@@ -1055,18 +1055,18 @@ inline void test_shader_chain_planar_legacy_endpoints() {
 
   Op::ProjectedNoiseSampleParams noise;
   static_cast<PB::Source::NoiseSourceParams &>(noise) = planar.noise;
-  Op::SampleProjectedNoise::State legacy_noise;
+  Op::SampleProjectedNoise::State single_noise;
   Op::SampleProjectedNoise::init(
-      legacy_noise,
+      single_noise,
       {"sample", Op::SampleProjectedNoise::ID,
        In::instance_hash("sample", Op::SampleProjectedNoise::ID)});
   for (int frame = 0; frame < 5; ++frame)
-    Op::SampleProjectedNoise::advance(legacy_noise, noise);
-  HS_EXPECT_EQ(state.noise.noise_seed, legacy_noise.noise_seed);
+    Op::SampleProjectedNoise::advance(single_noise, noise);
+  HS_EXPECT_EQ(state.noise.noise_seed, single_noise.noise_seed);
   for (uint8_t basis = 0; basis < 3; ++basis) {
     noise.basis = basis;
     compare.template operator()<Op::SampleProjectedNoise>(
-        static_cast<Kind>(option++), noise, legacy_noise);
+        static_cast<Kind>(option++), noise, single_noise);
   }
 }
 

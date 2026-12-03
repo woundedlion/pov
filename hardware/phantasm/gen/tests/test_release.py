@@ -10,7 +10,6 @@ from pathlib import Path
 import shutil
 import subprocess
 import sys
-from committed_boards import committed_project
 import tempfile
 import unittest
 import zipfile
@@ -21,6 +20,7 @@ import fab
 import release
 from kicad_common import net_name_resolver
 from kicad_env import GENERATES, GENERATES_REASON
+from committed_boards import committed_project
 
 
 class ReleaseTests(unittest.TestCase):

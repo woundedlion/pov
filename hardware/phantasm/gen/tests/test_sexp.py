@@ -1,15 +1,16 @@
 import os
 import sys
-from committed_boards import committed_board
 import unittest
 from pathlib import Path
 from unittest import mock
 
 GEN = Path(__file__).resolve().parent.parent
-ROUTED = committed_board()
 sys.path.insert(0, str(GEN))
 
 import sexp  # noqa: E402
+from committed_boards import committed_board  # noqa: E402
+
+ROUTED = committed_board()
 
 
 def atom_kinds(node):

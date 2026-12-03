@@ -110,7 +110,6 @@ class MainTests(unittest.TestCase):
             self.assertGreater(
                 healed["board"]["design_settings"]["rules"]["min_clearance"], 0)
 
-
     def healed_bytes(self, source):
         """Heal a one-project tree from raw bytes; return the rewritten bytes."""
         with tempfile.TemporaryDirectory() as temp_dir:
@@ -121,7 +120,6 @@ class MainTests(unittest.TestCase):
                 with contextlib.redirect_stdout(io.StringIO()):
                     self.assertEqual(heal_clearance.main([]), 0)
             return project.read_bytes()
-
 
     def test_crlf_project_stays_crlf(self):
         healed = self.healed_bytes(
@@ -154,7 +152,6 @@ class MainTests(unittest.TestCase):
             for field, expected in UNPLACED_DEFAULT_CLASS.items():
                 self.assertEqual(default[field], expected)
 
-
     def test_dry_run_and_explicit_path_leave_project_unchanged(self):
         with tempfile.TemporaryDirectory() as temp_dir:
             project = Path(temp_dir) / "custom.kicad_pro"
@@ -166,7 +163,6 @@ class MainTests(unittest.TestCase):
                         heal_clearance.main(["--dry-run", str(project)]), 0)
             self.assertEqual(project.read_bytes(), original)
             self.assertIn("would heal", stdout.getvalue())
-
 
     def test_candidate_and_release_projects_are_unchanged(self):
         for manifest, nested in (("candidate.json", False), ("release.json", False), ("release.json", True)):

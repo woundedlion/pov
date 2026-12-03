@@ -1,6 +1,5 @@
 import os
 import sys
-from committed_boards import committed_board
 import tempfile
 import unittest
 import unittest.mock
@@ -16,6 +15,7 @@ import pcb_model  # noqa: E402
 import pcb  # noqa: E402
 import sexp  # noqa: E402
 from kicad_common import F  # noqa: E402
+from committed_boards import committed_board  # noqa: E402
 
 UNPLACED = committed_board("1.2")
 PROTOTYPE = committed_board("1.3")

@@ -5,7 +5,6 @@
 #pragma once
 
 #include "tests/sdf/common.h"
-#include "core/math/scalar_kernels.h"
 
 namespace hs_test::sdf_tests {
 

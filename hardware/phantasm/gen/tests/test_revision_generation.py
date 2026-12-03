@@ -134,7 +134,6 @@ class PrototypeContractTests(unittest.TestCase):
         self.assertEqual(sexp.val(F(properties["Footprint"], "effects")[0], "hide"), ["yes"])
         self.assertEqual(list(map(float, sexp.val(properties["Value"], "at")[:2])), [2.54, -7.62])
 
-
     def test_default_generation_target_is_1_2(self):
         self.assertEqual(board.parse_args([]).revision, "1.2")
         self.assertEqual(pcb.parse_args([]).revision, "1.2")

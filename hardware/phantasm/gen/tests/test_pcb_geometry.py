@@ -1,7 +1,6 @@
 import os
 import math
 import sys
-from committed_boards import committed_board
 import tempfile
 import unittest
 from pathlib import Path
@@ -14,6 +13,7 @@ import pcb_footprints
 import sexp
 from kicad_env import footprints_by_ref
 from kicad_common import F
+from committed_boards import committed_board
 
 
 ROUTED = committed_board()

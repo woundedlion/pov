@@ -1,5 +1,4 @@
 import sys
-from committed_boards import committed_project
 import unittest
 from pathlib import Path
 
@@ -9,6 +8,7 @@ sys.path.insert(0, str(GEN))
 import sexp  # noqa: E402
 from kicad_common import F  # noqa: E402
 from kicad_env import footprints_by_ref  # noqa: E402
+from committed_boards import committed_project  # noqa: E402
 
 
 class FootprintLookupTests(unittest.TestCase):
