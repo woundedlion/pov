@@ -25,6 +25,7 @@ struct MillefioriSpec : Pullback::Spec {
   /// Samples animation continuously across each two-arm half-turn.
   static constexpr auto TEMPORAL =
       Pullback::TemporalPolicy::phase(Pullback::PaletteCache::LAB);
+  /// Binds the modulation stack only during column-time rendering.
   static constexpr bool FIXED_COLUMN_STACK = false;
   static constexpr bool RIPPLE_RADIAL_TABLE = true; ///< Cache radial transfers.
   /** @brief Authored ripple, kaleidoscope and lattice stage chain.
