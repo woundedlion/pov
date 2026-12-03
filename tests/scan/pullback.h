@@ -566,7 +566,7 @@ inline void test_scan_pulls_back_through_mobius() {
  * @brief Renders two frames through World::Mobius, its parameters moving
  *        from one map to another between them.
  * @tparam W,H Canvas dimensions.
- * @tparam DrawFn Callable `(PipelineT &, Canvas &)`.
+ * @tparam DrawFn Callable `(Pipeline<W, H, Filter::World::Mobius> &, Canvas &)`.
  * @param start The map of the first frame.
  * @param end The map of the second frame.
  * @param draw Draw of each frame.
@@ -797,9 +797,8 @@ inline void test_scan_pulls_back_mixed_solidity() {
 }
 
 /**
- * @brief Checks ring, star, mesh, ring-group, ring-stack, four-stroke and
- *        volume scans through moving world stages against the shapes turned
- *        at each column's sweep time.
+ * @brief Checks scans through moving world stages against shapes rotated at
+ *        each column's sweep time, using a rotated-basis scan for four-stroke.
  * @tparam W,H Canvas dimensions.
  * @tparam RenderFn Callable rendering `draw(pipeline, canvas)` through the
  *         stages under test, returning the displayed frame.
@@ -830,8 +829,7 @@ inline void check_walkers_follow_motion(const BasisMotion &motion,
                            Scan::FourStrokeMaterial{{.heading = 37.f}, base});
   };
   {
-    // Thresholded subpixel taps may flip on rounding-level field differences;
-    // one flip moves a pixel by one tap's share of the material.
+    // The rotated-basis scan shares contour-tile star coverage with this path.
     HS_CONTEXT("four stroke");
     const std::vector<Pixel> actual =
         render([&](auto &pipeline, Canvas &canvas) {
@@ -871,9 +869,8 @@ inline void check_walkers_follow_motion(const BasisMotion &motion,
 }
 
 /**
- * @brief Ring, star, mesh, ring-group, ring-stack, four-stroke and volume
- *        scans through World::Orient match the shapes turned by its poses at
- *        each column's sweep time.
+ * @brief World::Orient scans match shapes rotated at each column's sweep
+ *        time, with four-stroke compared to the rotated-basis scan.
  */
 inline void test_scan_walkers_pull_back_through_orient() {
   constexpr int W = 96, H = 48;
@@ -897,10 +894,9 @@ inline math::MobiusParams mobius_rotation(const math::Quaternion &q) {
 }
 
 /**
- * @brief Ring, star, mesh, ring-group, ring-stack, four-stroke and volume
- *        scans through a unitary World::Mobius moving between two frames match
- *        the shapes turned by the rotations it equals at each column's sweep
- *        time.
+ * @brief Moving unitary World::Mobius scans match the corresponding
+ *        rotations at each column's sweep time, with four-stroke compared
+ *        to the rotated-basis scan.
  */
 inline void test_scan_walkers_pull_back_through_unitary_mobius() {
   constexpr int W = 96, H = 48;

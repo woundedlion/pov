@@ -371,6 +371,7 @@ template <typename State> struct GeneratedPalette : ApproximationDefaults {
  * @tparam State Layer resource provider. */
 template <typename State> struct Modulate : ApproximationDefaults {
   /** @brief Returns the layer layout declared by the provider.
+   * @tparam Owner Effect supplying `initial_params()` to the provider.
    * @return Static source and mechanic, or the dynamic layout by default. */
   template <typename Owner> static consteval LayerLayout source_layout() {
     if constexpr (requires { State::template source_layout<Owner>(); })

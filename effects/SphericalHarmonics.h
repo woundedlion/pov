@@ -198,10 +198,9 @@ private:
 
   /**
    * @brief Ambient-occlusion shaping constants for colorize_harmonic.
-   * @details AO_FALLOFF is the amplitude-scaled field magnitude
-   * (|val| * Amplitude) at which shading saturates, AO_AMBIENT is the ambient
-   * floor, and AO_RANGE is the range above it (AMBIENT + RANGE = 1.0 → full
-   * brightness at saturation).
+   * @details Shading saturates at the amplitude-scaled field magnitude
+   * AO_FALLOFF. The brightness multiplier spans AO_AMBIENT to
+   * AO_AMBIENT + AO_RANGE.
    */
   static constexpr float AO_FALLOFF = 0.4f;
   static constexpr float AO_AMBIENT = 0.15f;

@@ -97,6 +97,7 @@ void check_composed_frame_parity(typename FX::Params params) {
   reset_globals();
   ShaderChainWhiteBox::FX chain;
   chain.init();
+  // The compiled modulation is neutral because its initial amount is zero.
   const In::ChainEntryRequest WARP_FIRST[] = {
       {"camera", "sphere.rotate.v2"},
       {"lens", "sphere.lens.glitch.v2"},
@@ -162,7 +163,8 @@ void check_composed_frame_parity(typename FX::Params params) {
   HS_EXPECT_GT(visible, 0u);
 }
 
-/** @brief The interpreter shades AlienCore as the compiled effect does. */
+/** @brief Interpreter shading matches compiled AlienCore with its initial
+ *        neutral modulation. */
 inline void test_shader_chain_composed_frame_parity() {
   using FX = AlienCore<96, 20>;
   check_composed_frame_parity<FX, false>(FX::initial_params());

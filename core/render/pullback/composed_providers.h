@@ -1135,6 +1135,7 @@ struct ModulationProvider {
     return false;
   }(); ///< Whether this source borrows chamber patches.
   /// Source and mechanic declared by this effect's initial preset.
+  /// @tparam Owner Effect whose `initial_params()` may declare the mechanic.
   /// @return Static layer layout, or the dynamic layout for runtime-selected sources.
   template <typename Owner>
   static consteval Color::LayerLayout source_layout() {

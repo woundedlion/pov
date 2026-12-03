@@ -148,9 +148,10 @@ public:
     ripple_gen.template_params.thickness = RIPPLE_THICKNESS;
     ripple_gen.template_params.decay = 0.1f;
 #ifdef HS_PROFILE_TRANS_SPEED
-    static_assert(HS_PROFILE_TRANS_SPEED >= TRANS_SPEED_MIN &&
-                      HS_PROFILE_TRANS_SPEED <= TRANS_SPEED_MAX,
-                  "HS_PROFILE_TRANS_SPEED must be in [1, 8]");
+    static_assert(
+        HS_PROFILE_TRANS_SPEED >= TRANS_SPEED_MIN &&
+            HS_PROFILE_TRANS_SPEED <= TRANS_SPEED_MAX,
+        "HS_PROFILE_TRANS_SPEED must lie in [TRANS_SPEED_MIN, TRANS_SPEED_MAX]");
     params.trans_speed = static_cast<float>(HS_PROFILE_TRANS_SPEED);
 #endif
 

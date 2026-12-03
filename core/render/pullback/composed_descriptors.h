@@ -401,7 +401,8 @@ struct IsDisplacementStage<Stage::Modulate<Color::Modulate<
     : std::bool_constant<Path || Source == Pattern::SourceKind::DISPLACEMENT> {
 };
 
-/** @brief Whether a stage reads the shared outer camera. */
+/** @brief Whether a stage reads the shared outer camera.
+ * @tparam T Stage descriptor. */
 template <typename T> struct IsOuterCameraStage : std::false_type {};
 template <typename B, typename Family>
 struct IsOuterCameraStage<Stage::Rotate<OuterCameraProvider<B, Family>>>
@@ -681,7 +682,8 @@ struct PolicyResources<AuthoredColorProvider<B, Brightness, LabCache, Fused>> {
  * @tparam Source Source capability.
  * @tparam Evaluation Storage strategy.
  * @tparam Dynamic Whether presets select the source and evaluation.
- * @tparam Phase Whether phases are sampled once per column. */
+ * @tparam Phase Whether phases are sampled once per column.
+ * @tparam Path Whether presets may select accumulated displacement. */
 template <typename B, ResourceKey Key, Pattern::SourceKind Source,
           Pattern::Evaluation Evaluation, bool Dynamic, bool Phase, bool Path>
 struct PolicyResources<

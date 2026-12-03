@@ -116,9 +116,9 @@ inline int breadcrumb_names_guard(const char *out, const char *file,
 }
 
 /**
- * @brief Sets HS_DEATH_CASE in this process's environment.
- * @param name Case selector to publish; the spawned child inherits it through
- *             the environment.
+ * @brief Publishes HS_DEATH_CASE and the HS_DEATH_CHILD harness marker.
+ * @param name Case selector inherited by the child. An empty name clears the
+ *             harness marker.
  */
 inline void set_case_env(const char *name) {
 #if defined(_WIN32)
@@ -140,7 +140,7 @@ inline bool &child_unhandled_illegal_instruction() {
 
 /**
  * @brief Spawns the test binary as a child running the given death case.
- * @param name Case selector passed to the child via HS_DEATH_CASE.
+ * @param name Case selector published with the HS_DEATH_CHILD harness marker.
  * @param timeout_ms Maximum child runtime in milliseconds.
  * @return The child's raw status (debugged process on Windows, fork+execv wait status
  *         on POSIX). -1 on a spawn failure, a wait failure, or a timeout

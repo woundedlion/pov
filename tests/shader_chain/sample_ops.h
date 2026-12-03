@@ -624,7 +624,7 @@ inline void test_shader_chain_large_finite_path_length() {
     plane = next;
   }
   HS_EXPECT_TRUE(std::isfinite(plane.path_length));
-  // each step's `math::centered_remainder` errs by at most period * 2^-11
+  // Each step's lattice reduction errs by at most period * 2^-11.
   HS_EXPECT_NEAR(plane.path_length, expected_path,
                  11 * lattice.a.re * 0x1p-11f);
   plane.path_length = static_cast<float>(expected_path);

@@ -53,8 +53,10 @@ struct ExportNoop {
  * @param preset Preset index to compare.
  * @param channel_tolerance Maximum channel-code difference accepted by the render comparison.
  * @param alpha_tolerance Maximum opacity difference accepted by the render comparison.
- * @param before_compare Callback invoked before comparing the rendered frames.
- * @param after_static Callback invoked after comparing static shading.
+ * @param before_compare Called as `before_compare(own)` with the mutable
+ *        composed frame before comparing rendered frames.
+ * @param after_static Called as `after_static(program, context, own, effect,
+ *        channel_tolerance, alpha_tolerance)` after comparing static shading.
  */
 template <typename FX, typename BeforeCompare = ExportNoop,
           typename AfterStatic = ExportNoop>

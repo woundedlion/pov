@@ -3,9 +3,8 @@
  * Licensed under the PolyForm Noncommercial License 1.0.0
  */
 /** @file
- * @brief Hue-difference wrap for OKLCH hue assertions, independent of
- * wrap_angle_pi so a hue assertion never compares the module under test
- * against itself.
+ * @brief OKLab identity round-trip channel budget and OKLCH hue-difference
+ *        wrap independent of wrap_angle_pi.
  */
 #pragma once
 

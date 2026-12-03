@@ -33,12 +33,12 @@ struct MindSplatterWhiteBox;
 struct MindSplatterParams {
   /** Emitter solid; attractors sit on its dual. */
   Solids::BaseMesh base_mesh = Solids::BaseMesh::CUBE;
-  float friction = 0.85f;       /**< Velocity retention per step in [0.5, 1]. */
-  float well_strength = 0.85f;  /**< Attractor pull strength in [0, 20]. */
-  float initial_speed = 0.025f; /**< Spawn speed in [0, 0.5] (units/step). */
-  float angular_speed = 0.2f; /**< Emission phase rate in [0, 1] (rad/emit). */
-  float warp_scale = 0.6f;    /**< Mobius warp magnitude in [0, 5]. */
-  float active_count = 0.0f;  /**< Live particle count (engine-written). */
+  float friction = 0.85f;       /**< Velocity retention per step. */
+  float well_strength = 0.85f;  /**< Attractor pull strength. */
+  float initial_speed = 0.025f; /**< Spawn speed in units per step. */
+  float angular_speed = 0.2f;   /**< Emission phase rate (rad/emit). */
+  float warp_scale = 0.6f;      /**< Mobius warp magnitude. */
+  float active_count = 0.0f;    /**< Live particle count (engine-written). */
 };
 
 static_assert(sizeof(MindSplatterParams) == 7 * sizeof(float));

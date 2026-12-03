@@ -249,7 +249,8 @@ public:
    * @return APPLIED, or MALFORMED_PAYLOAD for invalid entry shapes, TOO_LONG
    * for capacity overflow, NO_EFFECT for a missing or replaced chain,
    * UNKNOWN_PARAM for an unknown name, READONLY for a protected parameter,
-   * NON_FINITE for NaN/infinite values, or INADMISSIBLE for cross-field conflicts.
+   * NON_FINITE for NaN or infinity, or INADMISSIBLE for values outside their
+   * admitted domain, unsupported writes, or cross-field conflicts.
    * @param caller_entries JS array of `{name, value}` writes; cloned before
    *        decoding.
    */

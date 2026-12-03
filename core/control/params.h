@@ -30,7 +30,12 @@ enum class ParamSetResult {
   UNKNOWN_PARAM, /**< No registered parameter has this name. */
   READONLY,      /**< Parameter is engine-written telemetry. */
   NON_FINITE,    /**< Value is NaN or infinite. */
-  INADMISSIBLE, /**< Value is not an admissible option ID, or violates a cross-parameter constraint. */
+  /**
+   * Value outside an admitted domain, unsupported write, or cross-parameter
+   * conflict. Domains include option IDs, document field ranges, and blend
+   * and morph bounds.
+   */
+  INADMISSIBLE,
   MALFORMED_PAYLOAD, /**< Batch is not an array of named numeric writes. */
   TOO_LONG,          /**< Batch exceeds the chain parameter capacity. */
 };

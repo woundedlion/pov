@@ -76,12 +76,15 @@ is nominally 45 ohms and is not specified for this interface.
 
 Both sync connectors carry the same four nets:
 
-| Pin | Signal | Wiring |
-|---|---|---|
-| 1 | A | First conductor of the twisted pair |
-| 2 | B | Second conductor of the twisted pair |
-| 3 | GND | Reference conductor when fitted; heavy wires carry LED returns |
-| 4 | SHIELD | Shield/drain continuity |
+| Pin | Legend | Signal | Wiring |
+|---|---|---|---|
+| 1 | `A` | A | First conductor of the twisted pair |
+| 2 | `B` | B | Second conductor of the twisted pair |
+| 3 | `G` | GND | Reference conductor when fitted; heavy wires carry LED returns |
+| 4 | `H` | SHIELD | Shield/drain continuity |
+
+The LED connector J2 marks DATA, GND, and CLK with `D`, `G`, and `C` on its
+back silkscreen.
 
 These are four electrical connections, not four insulated wires. A/B carry the
 differential signal current. The reference bounds ground-potential differences;

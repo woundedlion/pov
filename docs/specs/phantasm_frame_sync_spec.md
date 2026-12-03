@@ -618,7 +618,7 @@ one in the deterministic roster. Blackout spans B through B+R+K (five
 revolutions with the current R and K); at B+R+K every board flips to the new effect's
 frame 0 and resets `t=0` simultaneously. A board that accepted a *repeat*
 rather than the primary copy counts down to the **same** boundary — see
-§6.3.1 — which is why construction cannot start before B+R: only then is the
+§6.3 — which is why construction cannot start before B+R: only then is the
 window's start common knowledge regardless of which copy each board heard,
 and only then does every hearer get the full K-revolution build budget.
 `HS_CHECK(w.commit_ok)` at the deadline: an effect that cannot construct
@@ -662,7 +662,8 @@ flag is set by the EPOCH the board hears rather than by its own count: such a
 board
 steps to black when it accepts its first EPOCH copy and misses the
 F-revolution ramp into B. If the primary copy is lost, it can remain lit until
-the repeat at B+j; its commit can also be j revolutions late (§6.3.1).
+the repeat at B+j. The modulo-64 count still identifies the repeat, so the
+board commits at B+R+K (§6.3).
 Stepping is the fail-dark side of the miss; a counter-driven envelope
 would leave it the one lit band on a cleared sphere.
 
@@ -818,8 +819,8 @@ separated *in time* on the same wire.
   grid-aligned rejoin); a mismatched rev is recorded as telemetry (§6.2) and
   resyncs the schedule counter by the signed mod-64 difference (content `t`
   is untouched — the §6.2 no-retro-correct rule applies to frames, not the
-  counter the §6.3.1 j-inference reads; an uncorrected slip would skew every
-  later epoch commit). An
+  counter used to infer the repeat index in §6.3. An uncorrected slip would
+  skew every later epoch commit). An
   ACQUIRE/joining board adopts `(effect, rev)` as its content identity and
   goes live when ready at an eligible join-grid boundary (§6.5), at frame 0
   — there is no frame fast-forward, so a grid-aligned boot that joins at the
@@ -1085,9 +1086,8 @@ strictly cleaner, not weaker.
    index + revolution count on the mid-rev beacon (≤21 revs across a commit,
    ≤25 revs for rejoin; about 2.6 s and 3.1 s at 480 RPM); fail-dark in ACQUIRE rather than
    assume index 0; two agreeing beacons before a mid-show index change, so a
-   frame-shifted beacon cannot fail *wrong*. With an absolute synchronized
-   revolution count, every heard copy counts down to the same B+R+K boundary;
-   a beacon-joined modulo-64 count can commit late on its first epoch (§6.3.1). Shipped constants: R = 3,
+   frame-shifted beacon cannot fail *wrong*. Every heard copy counts down to the same B+R+K boundary
+   with either an absolute or a beacon-joined modulo-64 count (§6.3). Shipped constants: R = 3,
    beacon period 16 revs, refractory window 16 revs, construction window
    K = 2 revs (HS_CHECK-trapped; confirm against the slowest measured effect
    init on hardware), join grid 4 revs (§6.5).
@@ -1170,7 +1170,7 @@ Following the `pov_segment_map.h` precedent (pure, host-tested index math):
 - **Epoch commit:** simulate per-board init-time spread inside the K-rev
   window; assert every board flips to the new effect's frame 0 at exactly
   B+R+K with black throughout the announce and construction phases, and that an init exceeding K traps (`HS_CHECK`), never
-  silently skews. Assert repeat-lockstep (§6.3.1): a board deafened for just
+  silently skews. Assert repeat-lockstep (§6.3): a board deafened for just
   the primary copy, and the whole downstream side when the master
   self-censors its primary emission, commit at the same boundary as their
   peers with equal frame counters after.
