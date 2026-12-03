@@ -47,7 +47,7 @@ inline void test_ripple_active_rotates_on_sphere() {
 
   HS_EXPECT_TRUE(finite_vec(r));
   HS_EXPECT_NEAR(r.length(), 1.0f, 1e-4f);
-  float moved = displacement(r, v);
+  float moved = manhattan_delta(r, v);
   HS_EXPECT_GT(moved, 1e-2f);
 }
 
@@ -74,7 +74,7 @@ inline void test_ripple_threshold_reject_path() {
   const math::Vector r_in = ripple_transform(IN_BAND, p);
   HS_EXPECT_TRUE(finite_vec(r_in));
   HS_EXPECT_NEAR(r_in.length(), 1.0f, 1e-4f);
-  const float moved_in = displacement(r_in, IN_BAND);
+  const float moved_in = manhattan_delta(r_in, IN_BAND);
   HS_EXPECT_GT(moved_in, 1e-2f);
 
   // Out-of-band toward the center (d < d_min): cos_d > cos_near leg.
@@ -112,7 +112,7 @@ inline void test_ripple_decay_attenuates() {
     Animation::RippleParams p = base;
     p.decay = decay;
     math::Vector r = ripple_transform(V, p);
-    return displacement(r, V);
+    return manhattan_delta(r, V);
   };
 
   const float m0 = moved(0.0f);
@@ -151,7 +151,7 @@ inline void test_ripple_threshold_boundary() {
   };
   auto moved = [&](const math::Vector &src) {
     math::Vector r = ripple_transform(src, p);
-    return displacement(r, src);
+    return manhattan_delta(r, src);
   };
 
   // Just inside each edge: wavelet tail is small but nonzero.

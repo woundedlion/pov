@@ -7,6 +7,7 @@
  */
 #pragma once
 
+#include "core/render/pullback/fields.h"
 #include "tests/composed_effect/document_values.h"
 #include "tests/shader_chain_fixture.h"
 
@@ -59,6 +60,7 @@ void verify_export(size_t preset, int channel_tolerance, float alpha_tolerance,
         continue;
       void *address = op.op->runtime.param_address(
           program.param_block(&op - program.ops().data()), index);
+      float scalar = static_cast<float>(value->number);
       if (field.enum_count) {
         uint8_t selected = 0;
         while (selected < field.enum_count &&
@@ -67,10 +69,9 @@ void verify_export(size_t preset, int channel_tolerance, float alpha_tolerance,
         HS_EXPECT_LT(selected, field.enum_count);
         if (selected == field.enum_count)
           return;
-        *static_cast<uint8_t *>(address) = selected;
-      } else {
-        *static_cast<float *>(address) = static_cast<float>(value->number);
+        scalar = static_cast<float>(selected);
       }
+      Pullback::store_field_value(field, address, scalar);
     }
 
   reset_globals();

@@ -70,6 +70,14 @@ inline bool approx_vec(const math::Vector &a, const math::Vector &b,
          approx(a.z, b.z, tol);
 }
 
+/** @brief Manhattan distance between two vectors.
+ * @param a First point.
+ * @param b Second point.
+ * @return Sum of absolute coordinate differences. */
+inline float manhattan_delta(const math::Vector &a, const math::Vector &b) {
+  return std::abs(a.x - b.x) + std::abs(a.y - b.y) + std::abs(a.z - b.z);
+}
+
 /** @brief Largest absolute component difference between two vectors.
  * @param a First vector.
  * @param b Second vector.

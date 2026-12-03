@@ -16,6 +16,7 @@
 #include <cstdio>
 
 #include "core/render/scan.h"
+#include "core/render/scan/column_basis.h"
 #include "core/render/scan/mesh_motion.h"
 #include "core/render/sdf/volume.h"
 #include "core/render/plot.h"
@@ -136,26 +137,56 @@ private:
 };
 
 /**
- * @brief Renders a draw into a fresh stub frame.
+ * @brief Renders a draw through a pipeline into a fresh stub frame.
  * @tparam W Canvas width.
  * @tparam H Canvas height.
- * @param setup Callable `(StubEffect &)` run before canvas creation.
- * @param draw Callable `(Pipeline<W, H> &, Canvas &)`.
+ * @tparam PipelineT Destination pipeline type.
+ * @tparam DrawFn Draw callback type.
+ * @tparam SetupFn Setup callback type.
+ * @param pipeline Destination pipeline.
+ * @param draw Callable (PipelineT &, Canvas &).
+ * @param time Column-time state installed for the draw, or null.
+ * @param setup Callable (StubEffect &) run before canvas creation.
  * @return Displayed frame.
  */
-template <int W, int H, typename SetupFn, typename DrawFn>
-inline std::vector<Pixel> render_stub_frame(SetupFn &&setup, DrawFn &&draw) {
+template <int W, int H, typename PipelineT, typename DrawFn,
+          typename SetupFn = void (*)(StubEffect &)>
+inline std::vector<Pixel> render_through(
+    PipelineT &pipeline, DrawFn &&draw, const Scan::ColumnBasis *time = nullptr,
+    SetupFn &&setup = [](StubEffect &) {}) {
   hs_test::StubEffect fx(W, H);
   setup(fx);
-  Pipeline<W, H> pipeline;
   {
     Canvas canvas(fx);
+    std::optional<Scan::ColumnBasisScope> scope;
+    if (time)
+      scope.emplace(canvas, *time);
     draw(pipeline, canvas);
   }
   fx.advance_display();
   std::vector<Pixel> out;
   capture_frame<W, H>(fx, out);
   return out;
+}
+
+/**
+ * @brief Renders a draw with a configured stub effect and a default pipeline.
+ * @tparam W Canvas width.
+ * @tparam H Canvas height.
+ * @tparam SetupFn Setup callback type.
+ * @tparam DrawFn Draw callback type.
+ * @param setup Callable (StubEffect &) run before canvas creation.
+ * @param draw Callable (Pipeline<W, H> &, Canvas &).
+ * @param time Column-time state installed for the draw, or null.
+ * @return Displayed frame.
+ */
+template <int W, int H, typename SetupFn, typename DrawFn>
+inline std::vector<Pixel>
+render_stub_frame(SetupFn &&setup, DrawFn &&draw,
+                  const Scan::ColumnBasis *time = nullptr) {
+  Pipeline<W, H> pipeline;
+  return render_through<W, H>(pipeline, std::forward<DrawFn>(draw), time,
+                              std::forward<SetupFn>(setup));
 }
 
 /** @brief Renders a draw with the default stub configuration.

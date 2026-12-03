@@ -133,7 +133,7 @@ inline void test_mobius_frame_admission() {
     verify_params_equal(effect.serialize_parameters().params, captured.params);
   }
   auto previous = captured;
-  previous.schema_version = 4;
+  previous.schema_version = captured.schema_version - 1;
   HS_EXPECT_FALSE(effect.restore_parameters(previous));
 }
 

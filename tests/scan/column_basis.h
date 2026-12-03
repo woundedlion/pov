@@ -78,9 +78,9 @@ render_column_basis(const BasisMotion &motion, DrawFn &&draw,
           fx.set_margin(clip.margin);
       },
       [&](Pipeline<W, H> &pipeline, Canvas &canvas) {
-        Scan::ColumnBasisScope scope(canvas, time);
         draw(pipeline, canvas, motion.current);
-      });
+      },
+      &time);
 }
 
 /**

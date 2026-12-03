@@ -8,9 +8,28 @@
  * @brief Filigree edge-store, Fade departure and tiling morph tests. */
 
 #include "core/render/pullback/composed_compact_tiling.h"
+#include "core/memory.h"
 #include "tests/composed_effect/context.h"
 
+#include <memory>
+
 namespace hs_test::composed_effect_tests {
+
+/** @brief Storage for a fresh geometry build. */
+struct FreshBuildScratch {
+  std::vector<uint8_t> block;   ///< Geometry output.
+  std::vector<uint8_t> scratch; ///< Backing storage for both arenas.
+  std::unique_ptr<Arena> a;     ///< First build arena.
+  std::unique_ptr<Arena> b;     ///< Second build arena.
+
+  /** @brief Allocates the output and temporary arenas.
+   * @param block_size Output storage in bytes. */
+  explicit FreshBuildScratch(size_t block_size)
+      : block(block_size), scratch(1 << 20),
+        a(std::make_unique<Arena>(scratch.data(), scratch.size() / 2)),
+        b(std::make_unique<Arena>(scratch.data() + scratch.size() / 2,
+                                  scratch.size() / 2)) {}
+};
 
 /** @brief Resets globals and pins frame zero before a probe constructs its effect. */
 struct PinnedGlobals : FreshGlobals {
@@ -137,11 +156,7 @@ inline void test_filigree_band_crossing_rebuilds_the_index() {
   probe->effect.set_clip(0, 1, 0, 1);
   probe->draw();
   const size_t settled = persistent_arena.get_offset();
-  std::vector<uint8_t> block(1 << 20);
-  std::vector<uint8_t> scratch(1 << 20);
-  auto scratch_a = std::make_unique<Arena>(scratch.data(), scratch.size() / 2);
-  auto scratch_b = std::make_unique<Arena>(scratch.data() + scratch.size() / 2,
-                                           scratch.size() / 2);
+  FreshBuildScratch build(1 << 20);
   const auto source = [&] {
     return ComposedFrameWhiteBox::params(probe->effect)
         .template get<"source">();
@@ -154,9 +169,9 @@ inline void test_filigree_band_crossing_rebuilds_the_index() {
         static_cast<const Pullback::Source::SphereTilingEdgeStore *>(
             probe->effect.frame_for_test().sphere_tiling)
             ->edges();
-    const auto fresh =
-        SphereTilingGeometry::build(params.solid, block, *scratch_a, *scratch_b)
-            .edge_view();
+    const auto fresh = SphereTilingGeometry::build(params.solid, build.block,
+                                                   *build.a, *build.b)
+                           .edge_view();
     HS_EXPECT_EQ(stored.offsets.empty(),
                  band.outer <= SphereTilingNarrowIndex::OUTER);
     for (int i = 0; i < 2048; ++i) {
@@ -298,11 +313,7 @@ inline void test_compact_tiling_draws_every_solid() {
     effect->advance_display();
   };
   draw();
-  std::vector<uint8_t> block(1 << 20);
-  std::vector<uint8_t> scratch(1 << 20);
-  auto scratch_a = std::make_unique<Arena>(scratch.data(), scratch.size() / 2);
-  auto scratch_b = std::make_unique<Arena>(scratch.data() + scratch.size() / 2,
-                                           scratch.size() / 2);
+  FreshBuildScratch build(1 << 20);
   size_t settled = 0;
   for (int round = 0; round < 2; ++round) {
     for (unsigned solid = 0; solid < Solids::NUM_ENTRIES; ++solid) {
@@ -318,7 +329,7 @@ inline void test_compact_tiling_draws_every_solid() {
         continue;
       const auto fresh =
           SphereTilingDerivedBuilder::view(SphereTilingDerivedBuilder::build(
-              solid, block, *scratch_a, *scratch_b,
+              solid, build.block, *build.a, *build.b,
               records == EdgeEncoding::PACKED));
       const auto params =
           ComposedFrameWhiteBox::params(*effect).template get<"source">();
@@ -467,16 +478,12 @@ inline void test_tiling_morph_blends_stored_endpoints() {
   oversized.template get<"source">().solid = 36;
   HS_EXPECT_FALSE(FX::transition_admitted(oversized, FX::preset(1).params));
 
-  std::vector<uint8_t> blocks(3 << 20);
-  std::vector<uint8_t> scratch(1 << 20);
-  auto scratch_a = std::make_unique<Arena>(scratch.data(), scratch.size() / 2);
-  auto scratch_b = std::make_unique<Arena>(scratch.data() + scratch.size() / 2,
-                                           scratch.size() / 2);
+  FreshBuildScratch build(3 << 20);
   const auto fresh = [&](const Tiling &params, Geometry::Indices indices,
                          size_t slot) {
     return Geometry::build(params.solid,
-                           std::span(blocks).subspan(slot << 20, 1 << 20),
-                           *scratch_a, *scratch_b, indices)
+                           std::span(build.block).subspan(slot << 20, 1 << 20),
+                           *build.a, *build.b, indices)
         .edge_view();
   };
   const auto thin_narrow = fresh(thin, Geometry::Indices::NARROW, 0);

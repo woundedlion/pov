@@ -30,7 +30,7 @@ inline void test_noise_active_stays_on_sphere() {
     math::Vector r = noise_transform(v, p);
     HS_EXPECT_TRUE(finite_vec(r));
     HS_EXPECT_NEAR(r.length(), 1.0f, 1e-3f);
-    total_moved += displacement(r, v);
+    total_moved += manhattan_delta(r, v);
   }
   HS_EXPECT_GT(total_moved, 1e-2f);
 }

@@ -48,7 +48,7 @@ inline void test_transformer_spawn_applies_and_composes() {
     single[i] = nt.transform(v);
     HS_EXPECT_TRUE(finite_vec(single[i]));
     HS_EXPECT_NEAR(single[i].length(), 1.0f, 1e-3f);
-    total_moved += displacement(single[i], v);
+    total_moved += manhattan_delta(single[i], v);
   }
   HS_EXPECT_GT(total_moved, 1e-2f);
 
@@ -59,7 +59,7 @@ inline void test_transformer_spawn_applies_and_composes() {
     math::Vector r = nt.transform(v);
     HS_EXPECT_TRUE(finite_vec(r));
     HS_EXPECT_NEAR(r.length(), 1.0f, 1e-3f);
-    total_divergence += displacement(r, single[i]);
+    total_divergence += manhattan_delta(r, single[i]);
   }
   HS_EXPECT_GT(total_divergence, 1e-3f);
 }

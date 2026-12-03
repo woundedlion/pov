@@ -40,14 +40,14 @@ namespace animation_tests {
  */
 inline int run_animation_tests() {
   hs_test::ModuleFixture fixture("animation");
-  HS_RUN(test_bump_path_endpoints_and_inactive_outputs);
-  HS_RUN(test_bump_path_reach_cut_and_rejected_outputs);
-  HS_RUN(test_bump_cover_contains_swept_footprint);
-
   // Module-scoped fake-canvas fixture.
   hs_test::StubEffect fake_fx(8, 8);
   Canvas fake_cv(fake_fx);
   fake_canvas_ptr() = &fake_cv;
+
+  HS_RUN(test_bump_path_endpoints_and_inactive_outputs);
+  HS_RUN(test_bump_path_reach_cut_and_rejected_outputs);
+  HS_RUN(test_bump_cover_contains_swept_footprint);
 
   HS_RUN(test_progress_pause_and_eased_bounds);
   HS_RUN(test_trail_body_records_independent_orientation_history);

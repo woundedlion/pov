@@ -37,33 +37,6 @@ static_assert(Scan::pullback_stage_count<
                   Pipeline<96, 48, Filter::World::Orient, Filter::World::Hole,
                            Filter::Screen::AntiAlias<96, 48>>> == 1);
 
-/**
- * @brief Renders a draw through a pipeline into a fresh stub frame.
- * @tparam W Canvas width.
- * @tparam H Canvas height.
- * @param pipeline Destination pipeline.
- * @param draw Callable `(PipelineT &, Canvas &)`.
- * @param time Column-time state installed for the draw, or null.
- * @return Displayed frame.
- */
-template <int W, int H, typename PipelineT, typename DrawFn>
-inline std::vector<Pixel>
-render_through(PipelineT &pipeline, DrawFn &&draw,
-               const Scan::ColumnBasis *time = nullptr) {
-  hs_test::StubEffect fx(W, H);
-  {
-    Canvas canvas(fx);
-    std::optional<Scan::ColumnBasisScope> scope;
-    if (time)
-      scope.emplace(canvas, *time);
-    draw(pipeline, canvas);
-  }
-  fx.advance_display();
-  std::vector<Pixel> out;
-  capture_frame<W, H>(fx, out);
-  return out;
-}
-
 /** @brief Unit normal of the pulled-back test shapes at the identity pose. */
 inline const math::Vector PULLED_NORMAL =
     math::Vector(0.8f, 0.2f, -0.56f).normalized();

@@ -77,6 +77,17 @@ using AuthoredSurfaceProvider =
     Pullback::SurfaceProvider<Pullback::Binding<AuthoredSurfaceFrame<Family>>,
                               Family, true>;
 
+/** @brief Compares each component and the path length of two surface steps.
+ * @param actual Evaluated step.
+ * @param expected Reference step. */
+inline void expect_tangent_step_near(const Pullback::SurfaceResult &actual,
+                                     const Pullback::SurfaceResult &expected) {
+  HS_EXPECT_NEAR(actual.sphere.x, expected.sphere.x, 1e-6f);
+  HS_EXPECT_NEAR(actual.sphere.y, expected.sphere.y, 1e-6f);
+  HS_EXPECT_NEAR(actual.sphere.z, expected.sphere.z, 1e-6f);
+  HS_EXPECT_NEAR(actual.path_length, expected.path_length, 1e-6f);
+}
+
 /** @brief Composed tangent policies retain authored phase and integration settings. */
 inline void test_authored_tangent_bindings_match_operators() {
   using namespace Pullback;
@@ -106,10 +117,7 @@ inline void test_authored_tangent_bindings_match_operators() {
       const auto expected = Interp::Op::DisplaceRossbyHaurwitz::step(
           input, Interp::Op::DisplaceRossbyHaurwitz::field(reference, phase),
           reference.strength, integrator);
-      HS_EXPECT_NEAR(actual.sphere.x, expected.sphere.x, 1e-6f);
-      HS_EXPECT_NEAR(actual.sphere.y, expected.sphere.y, 1e-6f);
-      HS_EXPECT_NEAR(actual.sphere.z, expected.sphere.z, 1e-6f);
-      HS_EXPECT_NEAR(actual.path_length, expected.path_length, 1e-6f);
+      expect_tangent_step_near(actual, expected);
 
       for (uint8_t symmetry = 0;
            symmetry < std::size(Pullback::Surface::AUTHORED_SYMMETRY_IDS);
@@ -134,11 +142,7 @@ inline void test_authored_tangent_bindings_match_operators() {
           const auto reference_value = Interp::Op::DisplaceSymmetric::step(
               input, Interp::Op::DisplaceSymmetric::field(baseline, phase),
               0.23f, integrator);
-          HS_EXPECT_NEAR(output.sphere.x, reference_value.sphere.x, 1e-6f);
-          HS_EXPECT_NEAR(output.sphere.y, reference_value.sphere.y, 1e-6f);
-          HS_EXPECT_NEAR(output.sphere.z, reference_value.sphere.z, 1e-6f);
-          HS_EXPECT_NEAR(output.path_length, reference_value.path_length,
-                         1e-6f);
+          expect_tangent_step_near(output, reference_value);
         }
     }
   }
@@ -163,10 +167,7 @@ inline void test_authored_tangent_bindings_match_operators() {
   const auto expected = Interp::Op::DisplacePotential::step(
       input, Interp::Op::DisplacePotential::field(reference, -0.73f),
       params.strength, 0);
-  HS_EXPECT_NEAR(actual.sphere.x, expected.sphere.x, 1e-6f);
-  HS_EXPECT_NEAR(actual.sphere.y, expected.sphere.y, 1e-6f);
-  HS_EXPECT_NEAR(actual.sphere.z, expected.sphere.z, 1e-6f);
-  HS_EXPECT_NEAR(actual.path_length, expected.path_length, 1e-6f);
+  expect_tangent_step_near(actual, expected);
 }
 
 /** @brief Tangent fields interpolate drift across the radian wrap seam. */
@@ -297,10 +298,7 @@ inline void test_authored_surface_noise_topology() {
         input, noise, static_cast<math::NoiseBasis>(basis), p.scale,
         prepared.loop_offset, p.strength, prepared.direction_cos,
         prepared.direction_sin, true);
-    HS_EXPECT_NEAR(actual.sphere.x, expected.sphere.x, 1e-6f);
-    HS_EXPECT_NEAR(actual.sphere.y, expected.sphere.y, 1e-6f);
-    HS_EXPECT_NEAR(actual.sphere.z, expected.sphere.z, 1e-6f);
-    HS_EXPECT_NEAR(actual.path_length, expected.path_length, 1e-6f);
+    expect_tangent_step_near(actual, expected);
     for (uint8_t integrator = 0;
          integrator < std::size(Pullback::Surface::AUTHORED_INTEGRATOR_IDS);
          ++integrator)
@@ -324,10 +322,7 @@ inline void test_authored_surface_noise_topology() {
             static_cast<Surface::Integrator>(integrator),
             static_cast<math::TangentLimit>(limit), params.scale,
             prepare.loop_offset, params.strength, true);
-        HS_EXPECT_NEAR(output.sphere.x, reference.sphere.x, 1e-6f);
-        HS_EXPECT_NEAR(output.sphere.y, reference.sphere.y, 1e-6f);
-        HS_EXPECT_NEAR(output.sphere.z, reference.sphere.z, 1e-6f);
-        HS_EXPECT_NEAR(output.path_length, reference.path_length, 1e-6f);
+        expect_tangent_step_near(output, reference);
       }
   }
 }

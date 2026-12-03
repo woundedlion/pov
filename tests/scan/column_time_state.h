@@ -127,15 +127,17 @@ template <int W, int H> inline void check_face_palette_motion(float lod) {
     Scan::Mesh::draw_specialized<W, H>(pipeline, canvas, mesh, shader,
                                        scratch_arena_b, nullptr, setup);
   };
-  const std::vector<Pixel> moving =
-      render_stub_frame<W, H>([&](Pipeline<W, H> &pipeline, Canvas &canvas) {
-        auto basis = std::make_unique<Scan::ColumnBasisTable<W, H>>();
-        const Scan::ColumnBasis time =
-            basis->prepare(math::Quaternion(), math::Quaternion(), true);
-        Scan::ColumnBasisScope column_scope(canvas, time);
+  auto basis = std::make_unique<Scan::ColumnBasisTable<W, H>>();
+  const Scan::ColumnBasis time =
+      basis->prepare(math::Quaternion(), math::Quaternion(), true);
+  Pipeline<W, H> pipeline;
+  const std::vector<Pixel> moving = render_through<W, H>(
+      pipeline,
+      [&](Pipeline<W, H> &pipeline, Canvas &canvas) {
         draw(pipeline, canvas, BLEND_TO, BLEND_FROM, RIM_TO, RIM_FROM, ALPHA_TO,
              ALPHA_FROM);
-      });
+      },
+      &time);
   const std::vector<Pixel> expected = render_state_oracle<W, H>(
       [&](Pipeline<W, H> &pipeline, Canvas &canvas, float u) {
         const float blend = lerp(BLEND_FROM, BLEND_TO, u);
@@ -297,11 +299,13 @@ inline void check_history_lit_caps(const char *label,
     draw_lit_cap_shapes<W, H>(pipeline, canvas, bases, placement, lit);
   };
   const auto scanned = [&](bool lit) {
-    return render_stub_frame<W, H>(
+    Pipeline<W, H> pipeline;
+    return render_through<W, H>(
+        pipeline,
         [&](Pipeline<W, H> &pipeline, Canvas &canvas) {
-          Scan::ColumnBasisScope column_scope(canvas, time);
           draw(pipeline, canvas, math::Quaternion(), lit);
-        });
+        },
+        &time);
   };
   const std::vector<Pixel> actual = scanned(true);
   const std::vector<Pixel> swept = scanned(false);
@@ -359,16 +363,18 @@ inline void test_drift_matches_shape_at_column_centre() {
   for (const float angle : {3.0f * math::RADIANS_PER_COLUMN<W>, 0.7f}) {
     HS_CONTEXT("drift milliradians", static_cast<int>(angle * 1000.0f));
     const auto drifting = [&](auto &&shape) {
-      return render_stub_frame<W, H>(
+      auto basis = std::make_unique<Scan::ColumnBasisTable<W, H>>();
+      Scan::ColumnBasis time =
+          basis->prepare(math::Quaternion(), math::Quaternion(), true);
+      time.drift = axis * angle;
+      Pipeline<W, H> pipeline;
+      return render_through<W, H>(
+          pipeline,
           [&](Pipeline<W, H> &pipeline, Canvas &canvas) {
-            auto basis = std::make_unique<Scan::ColumnBasisTable<W, H>>();
-            Scan::ColumnBasis time =
-                basis->prepare(math::Quaternion(), math::Quaternion(), true);
-            Scan::ColumnBasisScope column_scope(canvas, time);
-            time.drift = axis * angle;
             for (const math::Vector &c : centres)
               shape(pipeline, canvas, math::make_basis(math::Quaternion(), c));
-          });
+          },
+          &time);
     };
     const auto oracle = [&](auto &&shape) {
       return render_state_oracle<W, H>(
@@ -420,20 +426,22 @@ inline void test_settled_drift_matches_column_drift() {
                                   basis_flat_shader);
   };
   const auto render = [&](bool settle) {
-    return render_stub_frame<W, H>(
+    auto basis = std::make_unique<Scan::ColumnBasisTable<W, H>>();
+    Scan::ColumnBasis time =
+        basis->prepare(motion.previous, motion.current, true);
+    math::Basis shape = math::make_basis(math::Quaternion(), centre);
+    if (settle)
+      HS_EXPECT_TRUE(
+          settle_shape(time, drift, RADIUS * (math::PI_F / 2.0f), shape));
+    else
+      time.drift = drift;
+    Pipeline<W, H> pipeline;
+    return render_through<W, H>(
+        pipeline,
         [&](Pipeline<W, H> &pipeline, Canvas &canvas) {
-          auto basis = std::make_unique<Scan::ColumnBasisTable<W, H>>();
-          Scan::ColumnBasis time =
-              basis->prepare(motion.previous, motion.current, true);
-          Scan::ColumnBasisScope column_scope(canvas, time);
-          math::Basis shape = math::make_basis(math::Quaternion(), centre);
-          if (settle)
-            HS_EXPECT_TRUE(
-                settle_shape(time, drift, RADIUS * (math::PI_F / 2.0f), shape));
-          else
-            time.drift = drift;
           star(pipeline, canvas, shape);
-        });
+        },
+        &time);
   };
   // Within DRIFT_SETTLE_ARC a star's edge moves under a tenth of a pixel, so
   // its coverage, and each channel, by under a tenth of full scale.

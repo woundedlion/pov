@@ -204,8 +204,7 @@ inline void test_noise_warp_bound_distorts() {
   for (const math::Vector &v : samples) {
     math::Vector out = Feedback::noise_warp(v, s);
     HS_EXPECT_NEAR(out.length(), 1.0f, 1e-3f);
-    total_moved +=
-        std::abs(out.x - v.x) + std::abs(out.y - v.y) + std::abs(out.z - v.z);
+    total_moved += manhattan_delta(out, v);
   }
   HS_EXPECT_GT(total_moved, 1e-2f);
 }
@@ -235,9 +234,7 @@ inline void test_melt_warp_bound_noise_perturbs() {
     math::Vector with_noise = Feedback::melt_warp(v, s);
     math::Vector pure_drip = Feedback::melt_warp(v, drip_only);
     HS_EXPECT_NEAR(with_noise.length(), 1.0f, 1e-3f);
-    total_divergence += std::abs(with_noise.x - pure_drip.x) +
-                        std::abs(with_noise.y - pure_drip.y) +
-                        std::abs(with_noise.z - pure_drip.z);
+    total_divergence += manhattan_delta(with_noise, pure_drip);
   }
   HS_EXPECT_GT(total_divergence, 1e-3f);
 }

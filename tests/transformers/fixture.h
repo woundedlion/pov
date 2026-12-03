@@ -22,14 +22,6 @@
 
 namespace hs_test::transformers_tests {
 
-/** @brief Manhattan distance between two transformed points.
- * @param a First point.
- * @param b Second point.
- * @return Sum of absolute coordinate differences. */
-inline float displacement(const math::Vector &a, const math::Vector &b) {
-  return std::abs(a.x - b.x) + std::abs(a.y - b.y) + std::abs(a.z - b.z);
-}
-
 /// Ripple pool used by the transformer contract cases.
 using RipplePool =
     TransformerPool<Animation::RippleParams, Animation::Ripple, 8>;
