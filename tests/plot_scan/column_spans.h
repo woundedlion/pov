@@ -265,9 +265,9 @@ inline void test_edge_visible_in_clip_is_conservative() {
   Pipeline<TW, TH> sink;
 
   {
-    const ClipRegion clip{0, 2, 116, 117, 0, TW, TH};
-    const auto a = math::pixel_to_vector<TW, TH>(111.25f, 0.25f);
-    const auto b = math::pixel_to_vector<TW, TH>(115.25f, 0.25f);
+    const ClipRegion clip{72, 73, 0, TW, 0, TW, TH};
+    const auto a = math::pixel_to_vector<TW, TH>(110.25f, 70.982f);
+    const auto b = math::pixel_to_vector<TW, TH>(110.25f, 71.018f);
     const auto xc = clip.x_clip();
     HS_CONTEXT("second endpoint only");
     HS_EXPECT_FALSE(Plot::make_geodesic_edge_span(a, b).have_axis);
