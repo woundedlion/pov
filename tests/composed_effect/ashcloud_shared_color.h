@@ -12,6 +12,7 @@
 #include "tests/composed_frame_fixture.h"
 #include "tests/test_fixture.h"
 #include "tests/test_harness.h"
+#include "tests/vec_test_util.h"
 
 #include <algorithm>
 #include <cmath>
