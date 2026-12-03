@@ -778,9 +778,9 @@ A normal page load creates one WASM instance on the main thread. The dot mesh ha
 ### 7.2 The WASM Bridge
 
 `wasm.cpp` compiles to `holosphere_wasm.js` + `.wasm` and exposes the `HolosphereEngine` render class alongside `ShaderChainBindings`, `MeshOps` and `PaletteOps`. At most one engine instance may be live per module — its effect and arenas are shared module-global storage — so `delete()` the current engine before constructing another; the constructor traps otherwise. Decoder re-entry and deletion during payload decoding also trap. The payloads
-for `setShaderChain`, `setShaderChainParameters`, `restoreSnapshot`,
-and PaletteOps recipe compilation and inspection
-are cloned before decoding. Cloning can invoke getters; `structuredClone` rejects
+for `setShaderChain`, `setShaderChainParameters`, the four ShaderChain preview
+setters listed below, `restoreSnapshot`, and PaletteOps recipe compilation and
+inspection are cloned before decoding. Cloning can invoke getters; `structuredClone` rejects
 proxies. Pass plain data to these methods. `HolosphereEngine.isLive()` reports only the singleton, so a bootstrap that can run twice tests it first rather than constructing into the trap.
 
 A trap is terminal for the whole module, not just for the call that tripped it. `HS_CHECK` ends in `__builtin_trap()`, which compiles to wasm `unreachable`; that unwinds nothing, so the shadow stack pointer keeps whatever the aborted frame left it at. Later calls can exhaust the remaining stack without reporting it in the assertions-disabled release build, or observe partially modified state. A successful later call does not establish that the module is safe. Before trapping, the check sets `Module.HS_MODULE_DEAD`. A caller that wraps module calls in `try`/`catch` must read it and discard the instance — no call is a recovery path, `MeshOps.clearToolingMemory()` included.
@@ -791,16 +791,22 @@ invalid after replacement, resize, geometry rebuild or engine deletion. Release
 it with `delete()` after use. It owns program admission, parameter batches,
 program readback and complete snapshots. Its static `getShaderChainCatalog()`
 exports the catalog. Chain snapshots define state restoration and archive
-conversion.
+conversion. Its four preview setters keep animation running and apply admitted
+writes atomically. A refusal returns a `ParamSetResult` and commits no writes.
 
 | Method | Description |
 |---|---|
 | `setResolution(w, h)` → `ResolutionSetResult` | Switch active resolution (96×20 or 288×144). Returns `Module.ResolutionSetResult.RESIZED` when the switch took — tearing down the current effect, so `setEffect` and any clip must be re-applied — `ALREADY_ACTIVE` for a request matching the active resolution (a pure no-op; nothing is torn down), or `UNSUPPORTED` for a size the build cannot render (ignored, prior state kept). Compare against the enum values — never by truthiness |
 | `setEffect(name)` → `EffectSetResult` | Instantiate a new effect by canonical machine ID or C++ class/browser name. A successful installation resets the engine arenas before initializing the new effect. Returns `Module.EffectSetResult.INSTALLED` on success, else `UNKNOWN_EFFECT`; a rejection keeps the prior effect alive. Compare against the enum values — never by truthiness |
 | `drawFrame()` | Advance one frame and copy pixels to the output buffer |
+| `setPresentationInterval(t0, t1)` → `bool` | Set the effect-relative presentation interval in integer microseconds for subsequent draws. Returns whether a live effect accepted the interval. |
 | `setTemporalSampling(enabled)` | Select column-time temporal sampling when enabled, or a flat frame surface when disabled. Sets module-wide sampling state; the engine defaults to enabled |
 | `ShaderChainBindings.setShaderChain(entries)` → `{status, code, entryIndex}` | Program the loaded `ShaderChain` effect with an ordered `[{instance, operator}]` array — the chain's shape and nothing else, no values and no family tags. The result is a plain JS object whose primary `status` is a `Module.ChainStatus` enum member (`OK` on commit). `code` is its compatibility string (`"APPLIED"` on commit, otherwise the refusal name), with `entryIndex` naming the offending entry and `-1` a whole-chain refusal. `APPLIED` has already rebuilt the parameter definitions (named `instance.field-id`) and bumped `getParamGeneration()` by the time it returns, so the caller applies preset values by name straight after. A refusal commits no program, definition, generation, or instance-state changes; side effects of caller accessors during payload cloning are not rolled back |
 | `ShaderChainBindings.setShaderChainParameters(entries)` → `ParamSetResult` | Atomically apply `[{name, value}]` after final-state validation. Returns `APPLIED`, or `MALFORMED_PAYLOAD`, `TOO_LONG`, `NO_EFFECT`, `UNKNOWN_PARAM`, `READONLY`, `NON_FINITE`, or `INADMISSIBLE`; a refusal commits no values |
+| `ShaderChainBindings.setShaderChainTransitionParameters(entries)` → `ParamSetResult` | Apply named preview writes with numeric values or explicit blends. |
+| `ShaderChainBindings.setShaderChainSourceMorphParameters(entries, morph)` → `ParamSetResult` | Apply named preview writes with an authored planar source morph frame. |
+| `ShaderChainBindings.setShaderChainMorphParameters(entries, morph, modulations)` → `ParamSetResult` | Apply named preview writes with optional planar and ordered modulation source transitions. |
+| `ShaderChainBindings.setShaderChainPaletteMorphParameters(entries, morph, modulations, palette)` → `ParamSetResult` | Apply named preview writes with source transitions and a palette crossfade. |
 | `ShaderChainBindings.getShaderChainCatalog()` → `string` | *(static)* The chain interpreter's operator catalog as one JSON string — budgets, carriers and every operator-table entry. It matches the catalog the native suite pins as its golden, which keeps an editor's stage library in step with the operator table the engine resolves against. The one difference is per-operator block sizes: this module reports the wasm32 figures it actually allocates from, and pointer-bearing `prepared` blocks are narrower there than in the LP64 golden. `scripts/shader_workbench.test.mjs` checks that nothing else differs |
 | `ShaderChainBindings.getShaderChainParameterRanges()` | Read admitted numeric slider intervals as `[{name, min, max}]` with inclusive bounds; empty for a stale handle. |
 | `getShaderChainBindings()` | Acquire the loaded chain's authoring capability, or null for a fixed effect. Release it with `delete()` after use. |
@@ -820,6 +826,8 @@ conversion.
 | `getPresetCount()` → `uint32` | Number of presets the current effect exposes for manual navigation; `0` when no effect is set or the effect authored none, which is how a GUI decides whether to offer preset controls at all |
 | `getPresetIndex()` → `int32` | Index of the selected preset; `-1` when no effect is set. An effect whose choreography advances its own presets moves this with no JS call, so poll it rather than tracking the index last written |
 | `getPresetIds()` → `string[]` | Stable preset IDs in numeric navigation order. Composed-effect identities come from the WASM-only factory metadata, so this API adds no virtual method or firmware vtable cost |
+| `getPresetBankDigest()` / `getPresetBankDigestForEffect(id)` → `string` | Read the compiled preset-bank digest for the loaded effect or a registered canonical effect ID, respectively. Returns an empty string when the digest is unavailable. |
+| `startPresetTransition(from, to)` → `bool` | Arm an authored timed edge between two preset indices for frame-by-frame preview. Returns whether the edge started. |
 | `selectPresetById(id)` → `bool` | Select a preset through its persisted identity and engage the preset pause like `selectPreset(index)`; `false` for an empty or unknown ID or an effect without stable preset metadata |
 | `selectPreset(index)` → `bool` | Select a preset for manual navigation: applies it **and engages the preset pause**, exactly as `setAnimationsPaused(true)` would, so the preset's values are not overwritten by the animation on the next frame. `false` when no effect is set, the index is malformed (non-integral, NaN, negative) or out of range, or the effect refused the preset. The pause survives `setEffect`, so read it back via `getAnimationsPaused()`; parameter values move with the preset, so re-read `getParamValues()` |
 | `synchronizePreset(index)` → `bool` | Select a preset **without touching the pause state** — the call for following engine-driven advancement, which `selectPreset` would freeze. A request for the already-active index is a success no-op; `false` when no effect is set, the index is malformed (non-integral, NaN, negative) or out of range, or the effect refused the preset |
@@ -1183,13 +1191,14 @@ Unit coverage spans the math, geometry and memory core, color, easing and waves,
 1. `#include` the header in the appropriate grouped runner under `tests/` and add its forwarding entry point in `hs_test::module_runners`. The `unit_module_includes` test balances the compiled groups' module includes against the dispatcher roster and requires every header outside the non-module list to be included by name.
 2. Add an `X(name, entry_point, effects_tier)` row to `HS_TEST_MODULE_LIST`, the X-macro that expands into `MODULES[]`. Set `effects_tier` true for a module that reads `effects_full_suite()`, false otherwise. `end_module()` rejects a module that runs no assertions.
 
-   The `unit_case_calls` CTest checks the following rules.
+3. Make every new case reachable and asserting. The `unit_case_calls` CTest checks the following rules.
 
    - The scan covers column-0 void, bool, int and size_t definitions named `test_*`, `check_*`, `case_*`, `verify_*` and `expect_*` in `tests/*.h` and `tests/*.hpp`. It also covers `run_*_cases` and the named sweep drivers `smoke_one`, `determinism_one` and `clip_clear_parity_one`. Indented member definitions are outside the scan.
    - Every scanned case must be reachable from its module's `run_*_tests()` through a call chain or a file-scope reference. Off-roster headers and the named sweep drivers resolve against the shared test and tools corpus.
    - Every case must reach an `HS_EXPECT*` or `static_assert` directly or through helpers. Death `case_*` definitions are expanded into `test_death.h` and must be reachable, but need no assertion; `tests/check_death_pins.py` checks their registration against `tests/death/registry.h`.
 
    There are no measured assertion floors or exact case-count pins to update when a test changes.
+
 CMake derives its per-module CTest registrations from `HS_TEST_MODULE_LIST`; `unit_module_roster` checks the parsed names against the compiled roster.
 
 

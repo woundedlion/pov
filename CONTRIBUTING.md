@@ -219,9 +219,8 @@ protected branch's `CI green` status is the authoritative correctness gate.
   producers also report the authored-hue Peirce comparison as a coupled diagnostic:
   a small projection perturbation can cross the canonical gamut mapping's
   discontinuity. These diagnostics have no isolated projection pass/fail claim.
-- **Node script suite:** `npm test` runs every `scripts/*.test.mjs` — the
-  shader-workbench schema and digest contracts, the WASM smoke predicates, the
-  engine bindings contract, the profile roster and the PNG probe. CI runs it as
+- **Node script suite.** `npm test` runs every `scripts/*.test.mjs` suite to
+  verify the project's Node tooling and contracts. CI runs it as
   its own `scripts-unit-tests` job. Set `HS_BROWSER_TESTS=1` when running
   `node --test scripts/screenshot_resolution.test.mjs scripts/png_probe.test.mjs`
   to include the Chromium capture-descent and PNG-decoder parity tests; first run `npm ci` and `npx playwright install chromium`.

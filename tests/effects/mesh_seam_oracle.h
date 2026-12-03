@@ -18,7 +18,9 @@ struct MeshSeamSteps {
   double arm_ratios = 0.0; ///< Sum of the larger arm-boundary ratio per frame.
   double interior_ratios = 0.0; ///< Sum of the mid-arm ratios.
   int frames = 0;               ///< Consecutive frame pairs attempted.
-  int arm_samples = 0; ///< Frame pairs with both arm boundaries measurable.
+  /** @brief Frame pairs with both arm boundaries measurable or an unbounded
+   * step at either boundary. */
+  int arm_samples = 0;
   int interior_samples = 0; ///< Frame pairs with measurable mid-arm neighbors.
 
   /**

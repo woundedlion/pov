@@ -55,17 +55,13 @@ export and rejects individual vias that disable tenting.
 
 New projects from `../gen/board.py` also set **0.15 mm silkscreen clearance** and
 **0.10 mm solder-mask-to-copper clearance**, with silk over exposed copper an
-error. The July 28 JLCDFM reports show the silk-to-pad minimum improving from
-0.03 to 0.17 mm and the mask-to-trace minimum from 0.07 to 0.10 mm. Deliberate
-schematic or PCB regeneration merges these floors into its output project,
+error. Schematic or PCB regeneration merges these floors into its output project,
 preserving stricter values and unrelated settings. Unplaced generation also
 writes or updates its own project with the wider unplaced constraints. Reading
 or exporting the accepted board does not change its project. The shared rule
 checks and `heal_clearance.py`
 preserve its **0.1016 mm hole clearance** floor; the unplaced project's floor
 is **0.25 mm**. Both projects require **0.5 mm hole-to-hole clearance**.
-The routed board's six affected ground vias are re-spaced, with their connected
-trace and zone fills updated; DRC reports no hole-spacing violations.
 
 The corrected placement and routing remain in `phantasm.kicad_pcb`. Start a new
 routing job with the next-revision [rev 1.2 project](../1.2/README.md). A fresh

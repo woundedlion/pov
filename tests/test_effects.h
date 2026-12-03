@@ -53,7 +53,8 @@ namespace effects_tests {
  * @details Per-effect invariants with an explicit oracle; excluded from the
  * fast-math axis. HS_MESH_CAPTURE_ONLY selects profile replay at 3, handoff
  * history, strap LUT allocation and work measurement at 2, and seam cases at
- * any other nonzero value.
+ * any other nonzero value. A nonzero HS_ISLAMICSTARS_ONLY selects the
+ * IslamicStars cases when HS_MESH_CAPTURE_ONLY is unset or zero.
  */
 inline int run_effects_tests() {
   hs_test::ModuleFixture fixture("effects");

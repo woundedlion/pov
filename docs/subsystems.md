@@ -108,8 +108,13 @@ auto shader = [&](const math::Vector &p, Fragment &f) {
 Scan::Ring::draw<W, H>(pipeline, canvas, basis, radius, thickness, shader);
 ```
 
-Scan entry points require a `ScanRef` pipeline with `leaves_world_unmoved`;
-world-moving stages such as `Filter::World::Orient` are rejected.
+A `Scan::ScanRef` or a typed pipeline satisfying `Scan::leaves_world_unmoved`
+scans directly. A typed pipeline satisfying `Scan::pulls_back_world` pulls its
+leading world stages back at each column's sweep time.
+[`core/render/scan/pullback_chain.h`](../core/render/scan/pullback_chain.h)
+handles `Scan::PoseStage` stages (`Orient`, `OrientSlice`, `Replicate`, and
+`VertexReplicate`) per rigid copy and `Scan::MapStage` stages (`Mobius`) per
+pixel. Other world-moving pipelines fail to compile.
 `Scan::ColumnBasisScope` supplies column-time placement, with interfaces such
 as `Scan::VolumeColumns` for placed volume scans.
 

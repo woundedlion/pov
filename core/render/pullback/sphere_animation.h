@@ -5,7 +5,7 @@
 #pragma once
 
 /** @file sphere_animation.h
- * @brief Ripple burst scheduling. */
+ * @brief Ripple burst scheduling and grouped, radial-table evaluation. */
 
 #include "core/memory.h"
 #include "core/render/pullback/surface.h"

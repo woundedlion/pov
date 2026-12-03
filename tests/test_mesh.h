@@ -372,8 +372,7 @@ inline void test_compile_drops_degenerate_faces() {
 // ---------------------------------------------------------------------------
 
 /**
- * @brief Verifies clone() of a PolyMesh likewise copies all arrays into
- *        independent storage.
+ * @brief Verifies clone() of a PolyMesh copies all arrays into independent storage.
  * @details Distinct per-face topology values pin the copy element-wise.
  */
 inline void test_clone_polymesh_deep_copies() {
