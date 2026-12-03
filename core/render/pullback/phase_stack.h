@@ -334,8 +334,7 @@ public:
     PhaseModulationStack stack(base, weight, cached, inputs...);
     stack.apply = &apply_column_phase<Axial, false>;
     if constexpr (SETTLE)
-      if (cached && base.lab.rgb_low &&
-          base.current.brightness_envelope != BrightnessEnvelope::NONE)
+      if (settles(base, cached))
         stack.apply = &apply_column_phase<Axial, true>;
     return stack;
   }
@@ -371,6 +370,11 @@ public:
                              inputs...) {}
 
 private:
+  static bool settles(const TemporalGeneratedPaletteState &base, bool cached) {
+    return cached && base.lab.rgb_low &&
+           base.current.brightness_envelope != BrightnessEnvelope::NONE;
+  }
+
   /** @brief Binds ready layer callbacks for a column's palette state.
    * @tparam SETTLE Whether a brightness gain may reach the RGB hue tables.
    * @tparam Layers Typed phase layers.
@@ -384,9 +388,7 @@ private:
                        bool cached, Layers... inputs)
       : palette(base), fraction(weight), count(sizeof...(Layers)),
         cached_base(cached), color_weight(frac_to_q16(weight)) {
-    const bool settle =
-        SETTLE && cached && base.lab.rgb_low &&
-        base.current.brightness_envelope != BrightnessEnvelope::NONE;
+    const bool settle = SETTLE && settles(base, cached);
     apply = bound_application<SETTLE, &apply_distinct<Layers...>>(settle);
     if (!cached && weight > 0.0f && weight < 1.0f &&
         base.previous.palette != base.current.palette) {
