@@ -7,6 +7,7 @@
 /** @file
  * @brief Scan pull-back fixtures and cases. */
 
+#include <algorithm>
 #include <complex>
 #include "tests/scan/column_basis.h"
 
@@ -1293,6 +1294,32 @@ inline void test_volume_pulls_back_through_stretching_mobius() {
   HS_EXPECT_GT(outside, 1000);
   HS_EXPECT_EQ(inside_dark, 0);
   HS_EXPECT_EQ(outside_lit, 0);
+}
+
+/** @brief Column-placed volumes fit the scratch arenas through two stages. */
+inline void test_volume_columns_fit_through_replicate_and_orient() {
+  constexpr int W = 288, H = 144;
+  const ScopedPoleLod lod(0.0f);
+  const BasisMotion motion = tilted_motion();
+  math::Orientation<> orientation(motion.previous);
+  orientation.push(motion.current);
+  Pipeline<W, H, Filter::World::Replicate<W>, Filter::World::Orient> pipeline(
+      3, orientation);
+  const math::Vector anchor = math::Vector(0.3f, 0.4f, 0.85f).normalized();
+  const math::Quaternion spin;
+  const SDF::Torus torus{0.35f, 0.16f};
+  const Scan::TransformedVolume volume(torus, anchor, spin);
+  auto columns = std::make_unique<Scan::VolumeColumns<W>>();
+  for (int c = 0; c < W / 2; ++c)
+    columns->set(c, anchor, spin);
+
+  const auto frame =
+      render_through<W, H>(pipeline, [&](auto &pipe, Canvas &canvas) {
+        Scan::Volume::draw<W, H>(pipe, canvas, anchor, 0.55f, volume,
+                                 basis_flat_shader, 32, 0.02f, *columns);
+      });
+  HS_EXPECT_TRUE(std::ranges::any_of(
+      frame, [](const Pixel &pixel) { return !is_black(pixel); }));
 }
 
 /**

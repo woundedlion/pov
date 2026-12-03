@@ -538,8 +538,8 @@ struct Volume {
       draw_mapped<W, H>(pipeline, canvas, bounds_center, bounds_radius, shape,
                         frag_fn, max_steps, aa_width, columns);
     } else {
-      ScratchScope scope(scratch_arena_b);
-      auto &pulled = *scratch_arena_b.make<VolumeColumns<W>>();
+      ScratchScope scope(scratch_arena_a);
+      auto &pulled = *scratch_arena_a.make<VolumeColumns<W>>();
       for_each_pulled_copy<W, H>(
           pipeline, canvas, [&](ScanRef &ref, auto &chain) {
             for (int c = 0; c < VolumeColumns<W>::HALF; ++c) {
