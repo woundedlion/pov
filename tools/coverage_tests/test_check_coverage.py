@@ -114,6 +114,14 @@ class Main(unittest.TestCase):
         self.assertEqual(self.main_with("70"), 1)
         self.assertIn("line coverage: 69.99%", self.stdout.getvalue())
 
+    def test_marks_floor_misses_that_round_to_the_minimum(self):
+        self.stage(document_with([("/w/pov/core/test.h", 100000, 89996)],
+                                 percent=89.996))
+        self.assertEqual(self.main_with("90", "core=90"), 1)
+        self.assertEqual(self.stdout.getvalue(),
+                         "line coverage: 90.00% (minimum 90.00%)  BELOW FLOOR\n"
+                         "  core: 90.00% (minimum 90.00%)  BELOW FLOOR\n")
+
     def test_rejects_a_malformed_report(self):
         self.stage({"data": []})
         with self.assertRaises(SystemExit) as raised:

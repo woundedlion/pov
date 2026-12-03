@@ -92,16 +92,18 @@ def main(argv: list[str] | None = None) -> int:
     try:
         document = json.loads(args.report.read_text(encoding="utf-8"))
         percent = line_coverage(document)
-        measured = [(directory, directory_coverage(document, directory), floor)
-                    for directory, floor in args.min_directory]
+        measured = [("line coverage", percent, args.min_lines)]
+        measured.extend((f"  {directory}", directory_coverage(document, directory), floor)
+                        for directory, floor in args.min_directory)
     except (OSError, json.JSONDecodeError, ValueError) as error:
         parser.error(str(error))
 
-    print(f"line coverage: {percent:.2f}% (minimum {args.min_lines:.2f}%)")
-    failed = percent < args.min_lines
-    for directory, found, floor in measured:
-        print(f"  {directory}: {found:.2f}% (minimum {floor:.2f}%)")
-        failed = failed or found < floor
+    failed = False
+    for label, found, floor in measured:
+        below_floor = found < floor
+        marker = "  BELOW FLOOR" if below_floor else ""
+        print(f"{label}: {found:.2f}% (minimum {floor:.2f}%){marker}")
+        failed |= below_floor
     return 1 if failed else 0
 
 
