@@ -140,11 +140,10 @@ Feedback<W, H>::sweep_ahead(const FlushContext &ctx,
           continue;
         if (held) {
           Lane lane = sweep_lane(ctx, g, y, x, rows[y]);
-          // no death case: held sources stay at the cut within float roundoff
-          HS_CHECK(lane.side == Side::AHEAD ||
-                       lane.read.x >= arm + HALF - 1.0f - 1.0e-3f,
-                   "feedback held lane %d of row %d no longer reads ahead", x,
-                   y);
+          HS_AUDIT_CHECK(
+              lane.side == Side::AHEAD ||
+                  lane.read.x >= arm + HALF - 1.0f - 1.0e-3f,
+              "feedback held lane %d of row %d no longer reads ahead", x, y);
           // A column is final once every lane its reconstruction reads is
           // composited: the read stops at the last such column of its
           // source rows.
