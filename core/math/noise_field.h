@@ -393,7 +393,6 @@ sample_direct_simplex_tangent(const FastNoiseLite &noise, const math::Vector &q,
  */
 template <typename Sample>
 inline math::Vector tetrahedral_gradient(const math::Vector &q, Sample sample) {
-  constexpr float INV_SQRT_3 = 0.5773502691896258f;
   constexpr std::array<math::Vector, 4> DIRECTIONS = {
       math::Vector(INV_SQRT_3, INV_SQRT_3, INV_SQRT_3),
       math::Vector(INV_SQRT_3, -INV_SQRT_3, -INV_SQRT_3),

@@ -46,7 +46,7 @@ struct HexMorphTable {
           const float a = tile + static_cast<float>(i) / STEPS;
           const float b = static_cast<float>(j) / STEPS;
           const Pattern::PlanePosition position{
-              {0.5f * (a + b), 0.5f * Pattern::INV_SQRT_3 * (a - b)}};
+              {0.5f * (a + b), 0.5f * math::INV_SQRT_3 * (a - b)}};
           const float field = Pattern::hexagonal_cells(position, sample_params);
           values[tile][i][j] =
               static_cast<uint16_t>((1.0f + field) * 32767.5f + 0.5f);
@@ -68,7 +68,7 @@ struct HexMorphTable {
    * @param scale Cell frequency in the projected plane.
    * @return Interpolated unsigned 16-bit field code in [0, 65535]. */
   HS_HOT_INLINE float sample(math::Complex coord, float scale) const {
-    const float y = Pattern::SQRT_3 * coord.im;
+    const float y = math::SQRT_3 * coord.im;
     const int a = fixed_coordinate((coord.re + y) * scale);
     const int b = fixed_coordinate((coord.re - y) * scale);
     const unsigned tile = (2147483646u + (a >> 13) - (b >> 13)) % 3u;

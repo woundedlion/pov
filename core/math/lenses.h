@@ -175,18 +175,16 @@ inline math::Vector twist_lens(const math::Vector &v, float angle = TWIST_ANGLE,
  */
 HS_FLASH_MEMBER inline math::Vector kaleidoscope_lens(const math::Vector &v) {
   constexpr float COS_60 = 0.5f;
-  constexpr float SIN_60 = 0.8660254037844386f;
-  constexpr float SQRT_3 = 1.7320508075688772f;
   float x = fabsf(v.x);
   float z = fabsf(v.z);
-  if (z > SQRT_3 * x) {
-    const float reflected_x = -COS_60 * x + SIN_60 * z;
-    z = SIN_60 * x + COS_60 * z;
+  if (z > math::SQRT_3 * x) {
+    const float reflected_x = -COS_60 * x + math::HALF_SQRT_3 * z;
+    z = math::HALF_SQRT_3 * x + COS_60 * z;
     x = reflected_x;
   }
-  if (SQRT_3 * z > x) {
-    const float reflected_x = COS_60 * x + SIN_60 * z;
-    z = SIN_60 * x - COS_60 * z;
+  if (math::SQRT_3 * z > x) {
+    const float reflected_x = COS_60 * x + math::HALF_SQRT_3 * z;
+    z = math::HALF_SQRT_3 * x - COS_60 * z;
     x = reflected_x;
   }
   return math::Vector(x, v.y, z);

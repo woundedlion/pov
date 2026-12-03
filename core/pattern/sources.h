@@ -249,13 +249,6 @@ HS_HOT_ITCM_MEMBER inline float grid(const PlanePosition &coordinate,
                   params.pattern_mix);
 }
 
-/// Square root of three.
-inline constexpr float SQRT_3 = 1.7320508075688772f;
-/// Reciprocal of the square root of three.
-inline constexpr float INV_SQRT_3 = 0.5773502691896258f;
-/// Half the square root of three.
-inline constexpr float HALF_SQRT_3 = 0.8660254037844386f;
-
 /** @brief Signed distance to a centred square, rounded past its corners.
  * @param x Cell-local x.
  * @param y Cell-local y.
@@ -280,10 +273,10 @@ HS_HOT_INLINE inline float square_distance(float x, float y, float radius) {
 HS_HOT_INLINE inline float hexagon_distance(float x, float y, float radius) {
   float across = fabsf(y);
   float along = fabsf(x);
-  const float fold = fminf(0.5f * along - HALF_SQRT_3 * across, 0.0f);
-  across += 2.0f * HALF_SQRT_3 * fold;
+  const float fold = fminf(0.5f * along - math::HALF_SQRT_3 * across, 0.0f);
+  across += 2.0f * math::HALF_SQRT_3 * fold;
   along -= fold;
-  const float half_edge = INV_SQRT_3 * radius;
+  const float half_edge = math::INV_SQRT_3 * radius;
   along -= radius;
   if (fabsf(across) <= half_edge)
     return along;
@@ -298,12 +291,12 @@ HS_HOT_INLINE inline float hexagon_distance(float x, float y, float radius) {
  * @param radius Triangle inradius.
  * @return Negative inside, positive outside. */
 HS_HOT_INLINE inline float triangle_distance(float x, float y, float radius) {
-  const float half_side = SQRT_3 * radius;
+  const float half_side = math::SQRT_3 * radius;
   float px = fabsf(x) - half_side;
   float py = y + radius;
-  if (px + SQRT_3 * py > 0.0f) {
-    const float folded = 0.5f * (px - SQRT_3 * py);
-    py = 0.5f * (-SQRT_3 * px - py);
+  if (px + math::SQRT_3 * py > 0.0f) {
+    const float folded = 0.5f * (px - math::SQRT_3 * py);
+    py = 0.5f * (-math::SQRT_3 * px - py);
     px = folded;
   }
   px -= fminf(fmaxf(px, -2.0f * half_side), 0.0f);
@@ -381,11 +374,11 @@ HS_HOT_INLINE inline float nearest_hexagonal_offset(float u, float v, float &x,
       return (value - floorf(value)) - 0.5f;
     return math::wrap_t(value) - 0.5f;
   };
-  const float row = v * INV_SQRT_3;
+  const float row = v * math::INV_SQRT_3;
   const float ax = centered(u + 0.5f);
-  const float ay = SQRT_3 * centered(row + 0.5f);
+  const float ay = math::SQRT_3 * centered(row + 0.5f);
   const float bx = centered(u);
-  const float by = SQRT_3 * centered(row);
+  const float by = math::SQRT_3 * centered(row);
   const float a_squared = ax * ax + ay * ay, b_squared = bx * bx + by * by;
   const bool first = a_squared <= b_squared;
   x = first ? ax : bx;
@@ -402,14 +395,14 @@ HS_HOT_INLINE inline float nearest_hexagonal_offset(float u, float v, float &x,
  * @param y Receives the offset's y, in cell units. */
 HS_HOT_INLINE inline void triangular_cell_offset(float u, float v, float &x,
                                                  float &y) {
-  const float b = 2.0f * INV_SQRT_3 * v;
+  const float b = 2.0f * math::INV_SQRT_3 * v;
   const float fa = math::wrap_t(u - 0.5f * b);
   const float fb = math::wrap_t(b);
   const bool up = fa + fb < 1.0f;
   const float centroid = up ? 1.0f / 3.0f : 2.0f / 3.0f;
   const float da = fa - centroid;
   const float db = fb - centroid;
-  x = SQRT_3 * (da + 0.5f * db);
+  x = math::SQRT_3 * (da + 0.5f * db);
   y = (up ? 1.5f : -1.5f) * db;
 }
 
@@ -493,10 +486,11 @@ HS_HOT_INLINE inline float tessellation_edge_distance(float u, float v) {
   } else if constexpr (Kind == TessellationKind::HEXAGONAL) {
     float x, y;
     nearest_hexagonal_offset(u, v, x, y);
-    return 0.5f - fmaxf(fabsf(x), fmaxf(fabsf(0.5f * x + HALF_SQRT_3 * y),
-                                        fabsf(0.5f * x - HALF_SQRT_3 * y)));
+    return 0.5f -
+           fmaxf(fabsf(x), fmaxf(fabsf(0.5f * x + math::HALF_SQRT_3 * y),
+                                 fabsf(0.5f * x - math::HALF_SQRT_3 * y)));
   } else {
-    const float b = v / HALF_SQRT_3;
+    const float b = v / math::HALF_SQRT_3;
     const float a = u - 0.5f * b;
     return 1.5f * fminf(distance_to_lattice_line(a),
                         fminf(distance_to_lattice_line(b),

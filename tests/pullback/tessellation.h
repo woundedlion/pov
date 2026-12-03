@@ -286,8 +286,8 @@ inline void test_pullback_hexagonal_cell_boundaries() {
         for (float delta : {-1e-5f, 0.0f, 1e-5f}) {
           check(inner + delta, 0.0f);
           check(0.0f, -inner - delta);
-          check(radius * 0.999f, radius * Pattern::INV_SQRT_3 + delta);
-          check(-radius, -radius * Pattern::INV_SQRT_3 + delta);
+          check(radius * 0.999f, radius * math::INV_SQRT_3 + delta);
+          check(-radius, -radius * math::INV_SQRT_3 + delta);
         }
       }
     }

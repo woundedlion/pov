@@ -21,6 +21,13 @@ inline constexpr float PHI = 1.6180339887498948482045868343656f;
  * @brief The inverse of the Golden Ratio (1/Phi).
  */
 inline constexpr float INV_PHI = 1 / PHI;
+/// Square root of three.
+inline constexpr float SQRT_3 = 1.7320508075688772f;
+/// Reciprocal of the square root of three.
+inline constexpr float INV_SQRT_3 = 0.5773502691896258f;
+/// Half the square root of three.
+inline constexpr float HALF_SQRT_3 = 0.8660254037844386f;
+
 /** @brief Generic floating-point comparison tolerance. */
 inline constexpr float TOLERANCE = 1e-4f;
 /// Geometric near-equality (positions, angles).
