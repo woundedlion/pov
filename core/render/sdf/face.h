@@ -597,11 +597,11 @@ public:
   /** @brief Use the sector-indexed edge walk. */
   static constexpr uint32_t PROBE_SECTOR = 1u << 2;
 
-  /** @brief Reject against a compact projected rectangle. */
-  static constexpr uint32_t PROBE_PLANE_BOX = 1u << 4;
-
   /** @brief Return distances in the gnomonic plane. */
   static constexpr uint32_t PROBE_LINEAR = 1u << 3;
+
+  /** @brief Reject against a compact projected rectangle. */
+  static constexpr uint32_t PROBE_PLANE_BOX = 1u << 4;
 
   /** @return Packed distance-path flags for repeated probes of this face. */
   uint32_t probe_flags() const;

@@ -194,6 +194,11 @@ class RippleProbe : public Pullback::ComposedEffect<
                         W, H, RippleProbe<W, H, AnimatedProjection, Modulated>,
                         RippleProbeSpec<AnimatedProjection, Modulated>> {
 public:
+  /** @brief Composed-effect base supplying the runtime resources. */
+  using Base =
+      Pullback::ComposedEffect<W, H,
+                               RippleProbe<W, H, AnimatedProjection, Modulated>,
+                               RippleProbeSpec<AnimatedProjection, Modulated>>;
   /** @brief Parameter block exposed by the probe. */
   using Params =
       Pullback::ParamsFor<RippleProbeSpec<AnimatedProjection, Modulated>>;
@@ -216,14 +221,10 @@ public:
     return value;
   }
 
-public:
   /** @brief Explicit choreography customization bindings.
    * @return Type-only hook list. */
   static consteval auto choreography_hooks() {
-    return Pullback::ComposedEffect<
-               W, H, RippleProbe<W, H, AnimatedProjection, Modulated>,
-               RippleProbeSpec<AnimatedProjection,
-                               Modulated>>::choreography_hooks()
+    return Base::choreography_hooks()
         .template extend<
             RippleProbe,
             Control::HookBinding<Control::ChoreographyHook::INITIAL_PARAMS,
@@ -482,6 +483,9 @@ class RepeatedStagesProbe
     : public Pullback::ComposedEffect<W, H, RepeatedStagesProbe<W, H>,
                                       RepeatedStagesSpec> {
 public:
+  /** @brief Composed-effect base supplying the runtime resources. */
+  using Base = Pullback::ComposedEffect<W, H, RepeatedStagesProbe<W, H>,
+                                        RepeatedStagesSpec>;
   /** @brief Parameter block exposed by the probe. */
   using Params = Pullback::ParamsFor<RepeatedStagesSpec>;
   /** @brief Stable identifiers exported for the probe presets. */
@@ -504,12 +508,10 @@ public:
     return value;
   }
 
-public:
   /** @brief Explicit choreography customization bindings.
    * @return Type-only hook list. */
   static consteval auto choreography_hooks() {
-    return Pullback::ComposedEffect<W, H, RepeatedStagesProbe<W, H>,
-                                    RepeatedStagesSpec>::choreography_hooks()
+    return Base::choreography_hooks()
         .template extend<
             RepeatedStagesProbe,
             Control::HookBinding<Control::ChoreographyHook::INITIAL_PARAMS,
@@ -756,6 +758,9 @@ class NoiseSourceProbe
     : public Pullback::ComposedEffect<W, H, NoiseSourceProbe<W, H, SourceT>,
                                       NoiseSourceProbeSpec<SourceT>> {
 public:
+  /** @brief Composed-effect base supplying the runtime resources. */
+  using Base = Pullback::ComposedEffect<W, H, NoiseSourceProbe<W, H, SourceT>,
+                                        NoiseSourceProbeSpec<SourceT>>;
   /** @brief Parameter block exposed by the probe. */
   using Params = Pullback::ParamsFor<NoiseSourceProbeSpec<SourceT>>;
   /** @brief Stable identifiers exported for the probe presets. */
@@ -778,13 +783,10 @@ public:
     return value;
   }
 
-public:
   /** @brief Explicit choreography customization bindings.
    * @return Type-only hook list. */
   static consteval auto choreography_hooks() {
-    return Pullback::ComposedEffect<
-               W, H, NoiseSourceProbe<W, H, SourceT>,
-               NoiseSourceProbeSpec<SourceT>>::choreography_hooks()
+    return Base::choreography_hooks()
         .template extend<
             NoiseSourceProbe,
             Control::HookBinding<Control::ChoreographyHook::INITIAL_PARAMS,
