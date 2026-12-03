@@ -1210,8 +1210,11 @@ private:
       };
       if constexpr (requires { Head::plot_at(cv, v, c, age, alpha, t, pass); })
         Head::plot_at(cv, v, c, age, alpha, t, pass);
-      else
+      else {
+        static_assert(Head::world_transform_is_identity || Head::has_history,
+                      "timed world transforms must supply plot_at");
         Head::plot(v, c, age, alpha, pass);
+      }
       return landed;
     }
   }
@@ -1384,7 +1387,7 @@ public:
         Head::plot_at(cv, v, c, age, alpha, t, pass);
       } else {
         static_assert(Head::world_transform_is_identity,
-                      "timed world transforms must supply at_time");
+                      "timed world transforms must supply plot_at");
         Head::plot(v, c, age, alpha, pass);
       }
     }
