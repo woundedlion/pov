@@ -380,6 +380,34 @@ def _git_repository(root, files):
     git_run(root, 'add', *files)
 
 
+class BridgeMethodTests(unittest.TestCase):
+    def test_reports_registered_methods_missing_from_bridge_section(self):
+        readme = (
+            "### 7.2 The WASM Bridge\n"
+            "| `nextPreset()` / `previousPreset()` | Navigation |\n"
+            "| `ShaderChainBindings.getShaderChainCatalog()` | Catalog |\n"
+            "### 7.3 Elsewhere\n"
+            "`startPresetTransition(from, to)`\n"
+        )
+        bindings = {
+            "HolosphereEngine": '''
+                emscripten::class_<HolosphereEngine>("HolosphereEngine")
+                    .function("nextPreset", &HolosphereEngine::nextPreset)
+                    .function("previousPreset", &HolosphereEngine::previousPreset)
+                    .function("startPresetTransition", &HolosphereEngine::startPresetTransition);
+                emscripten::class_<Other>("Other").function("ignore", &Other::ignore);
+            ''',
+            "ShaderChainBindings": '''
+                emscripten::class_<ShaderChainBindings>("ShaderChainBindings")
+                    .class_function("getShaderChainCatalog", &ShaderChainBindings::getShaderChainCatalog);
+            ''',
+        }
+        issues = dc.bridge_method_issues(readme, bindings)
+        self.assertEqual(len(issues), 1)
+        self.assertEqual(issues[0].line, 1)
+        self.assertIn("HolosphereEngine.startPresetTransition()", issues[0].message)
+
+
 class TestCommentSymbols(unittest.TestCase):
     def test_renamed_symbol_fails_the_repository_check(self):
         with tempfile.TemporaryDirectory() as directory:

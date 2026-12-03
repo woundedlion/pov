@@ -608,6 +608,45 @@ def effect_roster(source: str) -> set[str]:
         (macro_body(source, _EFFECT_ROSTER_MACRO) or "")))
 
 
+_BRIDGE_README = PurePosixPath("README.md")
+_BRIDGE_BINDINGS = {
+    "HolosphereEngine": PurePosixPath("targets/wasm/engine_bindings.h"),
+    "ShaderChainBindings": PurePosixPath("targets/wasm/workbench_bindings.h"),
+}
+_BRIDGE_HEADING = re.compile(r"^ {0,3}###[ \t]+7\.2(?:[ \t]|$)")
+_SECTION_HEADING = re.compile(r"^ {0,3}#{1,3}(?:[ \t]+|$)")
+_BOUND_METHOD = re.compile(r'\.(?:class_)?function\s*\(\s*"(\w+)"')
+_METHOD_SPAN = re.compile(r"^(?:(\w+)\.)?(\w+)\s*\(")
+
+
+def bridge_method_issues(text: str, bindings: dict[str, str]) -> list[Issue]:
+    """Checks that the WASM bridge reference names each registered method."""
+    visible, _, _ = visible_lines(_BRIDGE_README, text)
+    start = next((i for i, line in enumerate(visible)
+                  if _BRIDGE_HEADING.match(line.masked)), None)
+    if start is None:
+        return [Issue(_BRIDGE_README.as_posix(), 1, "WASM bridge section 7.2 is missing")]
+    documented = set()
+    for line in visible[start + 1:]:
+        if _SECTION_HEADING.match(line.masked):
+            break
+        for span in line.spans:
+            if method := _METHOD_SPAN.match(span):
+                documented.add(method.groups())
+    issues = []
+    for cls, source in bindings.items():
+        binding = re.search(rf'\bclass_<\s*{re.escape(cls)}\s*>\s*\([^;]+;', source)
+        if not binding:
+            issues.append(Issue(_BRIDGE_BINDINGS[cls].as_posix(), 1,
+                                f"cannot locate the {cls} registration"))
+            continue
+        for name in dict.fromkeys(_BOUND_METHOD.findall(binding.group())):
+            if (cls, name) not in documented and (None, name) not in documented:
+                issues.append(Issue(_BRIDGE_README.as_posix(), visible[start].number,
+                                    f"WASM bridge section omits {cls}.{name}()"))
+    return issues
+
+
 def effects_row_issues(text: str, entries: set[PurePosixPath],
                        roster: set[str] | None) -> list[Issue]:
     """Checks the summary row's header and effect counts against the tree."""
@@ -1182,6 +1221,17 @@ def check_repository(
             EFFECT_ROSTER_SOURCE.as_posix(), 1,
             "tracked documentation states effect-roster cardinalities, but "
             f"{EFFECT_ROSTER_SOURCE} is not tracked"))
+    if _BRIDGE_README in sources:
+        bindings = {}
+        for cls, relative in _BRIDGE_BINDINGS.items():
+            if relative not in entries:
+                continue
+            try:
+                bindings[cls] = root.joinpath(*relative.parts).read_text(encoding="utf-8")
+            except (OSError, UnicodeError) as error:
+                issues.append(Issue(relative.as_posix(), 1, f"cannot read as UTF-8: {error}"))
+        if bindings:
+            issues.extend(bridge_method_issues(sources[_BRIDGE_README], bindings))
     if _DOXYFILE in entries:
         try:
             doxyfile = root.joinpath(*_DOXYFILE.parts).read_text(encoding="utf-8")
