@@ -154,6 +154,7 @@ inline int run_sdf_tests() {
 
   HS_RUN(test_twist_apply_displaces_y);
   HS_RUN(test_twist_lipschitz_identity_and_closed_form);
+  HS_RUN(test_torus_twist_lipschitz_uses_calibrated_cap);
   HS_RUN(test_twist_bounding_inflation);
   HS_RUN(test_twisted_torus_matches_recurrence);
   HS_RUN(test_twist_axis_threshold_siblings_agree);

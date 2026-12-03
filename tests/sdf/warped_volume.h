@@ -44,6 +44,19 @@ inline void test_twist_lipschitz_identity_and_closed_form() {
   HS_EXPECT_NEAR(tw.lipschitz(p, s), expected, 1e-5f);
 }
 
+/** @brief TorusTwist uses the calibrated radial bound through both overloads. */
+inline void test_torus_twist_lipschitz_uses_calibrated_cap() {
+  const SDF::Torus torus{1.0f, 0.5f};
+  const SDF::Warp::TorusTwist twist{1, 0.3f, torus};
+  for (const float radius : {0.0f, 0.125f, 0.375f, 1.0f}) {
+    const math::Vector point(radius, 0.0f, 0.0f);
+    const float context = twist.make_ctx(point);
+    const auto sample = twist.sin_ntheta_inv(point, context);
+    HS_EXPECT_EQ(twist.lipschitz(point, context),
+                 twist.lipschitz(sample.lipschitz_arg));
+  }
+}
+
 /** @brief Verifies Twist::bounding_inflation returns the displacement amplitude. */
 inline void test_twist_bounding_inflation() {
   SDF::Warp::Twist tw{3, 0.42f, 1.0f};

@@ -235,7 +235,7 @@ struct Twist {
    * @note The radial clamp can under-report the local norm near the axis.
    */
   float lipschitz(const math::Vector & /*p*/, Ctx s) const {
-    return lipschitz(1.0f / fmaxf(s, R * 0.5f));
+    return lipschitz(s > 0.0f ? 1.0f / s : two_over_r);
   }
 
   /**
