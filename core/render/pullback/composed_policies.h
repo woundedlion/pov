@@ -159,6 +159,8 @@ struct Spec {
   static constexpr int PALETTE_LAB_VALUES = 64;
   /// Factors a supported rotation prefix into column bases.
   static constexpr bool FACTORED_COLUMNS = false;
+  /// Enables the modulation stack at the fixed meridian.
+  static constexpr bool FIXED_COLUMN_STACK = true;
   /// Factors a sphere shader's leading rotation into column bases.
   static constexpr bool FACTORED_SPHERE_COLUMNS = false;
   /// Bakes endpoint radial transfer curves for burst ripples.

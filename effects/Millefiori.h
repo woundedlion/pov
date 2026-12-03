@@ -25,6 +25,7 @@ struct MillefioriSpec : Pullback::Spec {
   /// Samples animation continuously across each two-arm half-turn.
   static constexpr auto TEMPORAL =
       Pullback::TemporalPolicy::phase(Pullback::PaletteCache::LAB);
+  static constexpr bool FIXED_COLUMN_STACK = false;
   static constexpr bool RIPPLE_RADIAL_TABLE = true; ///< Cache radial transfers.
   /** @brief Authored ripple, kaleidoscope and lattice stage chain.
    * @tparam B Frame binding. */
@@ -190,15 +191,6 @@ public:
   }
   // clang-format on
   // End generated params.
-
-  /** @brief Evaluates the composed pipeline per pixel.
-   * @param view Unit view direction.
-   * @param frame Prepared column state.
-   * @return Straight-alpha pixel color. */
-  HS_HOT_FLASH_MEMBER static Color4 shade(const math::Vector &view,
-                                          const typename Base::Frame &frame) {
-    return Base::RenderPipeline::evaluate(view, frame.ctx, frame.prepared);
-  }
 
   /** @brief Explicit choreography customization bindings.
    * @return Type-only hook list. */

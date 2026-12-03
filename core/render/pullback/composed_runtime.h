@@ -385,13 +385,15 @@ public:
   }
 
   /** @brief Binds an independently usable shader for one column.
+   * @tparam ALLOW_STACK Whether the modulation stack is permitted.
    * @param frame Prepared effect frame.
    * @param x Canvas column.
    * @return Shader callable for that column. */
+  template <bool ALLOW_STACK = true>
   static HS_HOT_INLINE auto column_shader(const Frame &frame, int x) {
     if constexpr (requires { Derived::prepare_column_shader(frame, x); })
       return Derived::prepare_column_shader(frame, x);
-    else if constexpr (stacked_columns())
+    else if constexpr (ALLOW_STACK && stacked_columns())
       return stacked_column_shader(
           frame, x,
           [column = RenderPipeline::template bind_modulation_stack<Derived>(
@@ -408,10 +410,12 @@ public:
   }
 
   /** @brief Binds the frame's color evaluator for every visible column at its time.
+   * @tparam ALLOW_STACK Whether the modulation stack is permitted.
    * @param frame Prepared effect frame.
    * @return Factory mapping a visible column to its bound shader. */
+  template <bool ALLOW_STACK = true>
   static HS_HOT_INLINE auto bind_column_shaders(const Frame &frame) {
-    if constexpr (stacked_columns() &&
+    if constexpr (ALLOW_STACK && stacked_columns() &&
                   !requires { Derived::prepare_column_shader(frame, 0); })
       return [&frame,
               column = RenderPipeline::template bind_modulation_stack<Derived>(
@@ -422,7 +426,7 @@ public:
                 [&column]() -> const auto & { return column; }));
       };
     else
-      return [&frame](int x) { return column_shader(frame, x); };
+      return [&frame](int x) { return column_shader<ALLOW_STACK>(frame, x); };
   }
 
   /** @brief Prepares the factored spatial basis at one column's azimuth.
@@ -441,9 +445,11 @@ public:
    * @param canvas Destination canvas.
    * @param frame Prepared frame to shade. */
   static void draw_static_columns(Canvas &canvas, const Frame &frame) {
+    constexpr bool STACKED = SpecT::FIXED_COLUMN_STACK && stacked_columns();
     if constexpr (requires { Derived::prepare_column_shader(frame, 0); } ||
-                  factored_columns() || stacked_columns()) {
-      Scan::Shader::draw_columns<W, H>(canvas, bind_column_shaders(frame));
+                  factored_columns() || STACKED) {
+      Scan::Shader::draw_columns<W, H>(
+          canvas, bind_column_shaders<SpecT::FIXED_COLUMN_STACK>(frame));
     } else {
       Scan::Shader::draw_cached<W, H, 1>(canvas,
                                          [&frame](const math::Vector &view) {
