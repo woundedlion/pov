@@ -341,7 +341,7 @@ inline void temporal_sample(PlanarSourceState &out,
 
 /** @brief Plane to field crossing over an authored blend of planar kinds. */
 struct SamplePlanar : ValueStateModel<PlanarSourceState>,
-                      PlanarFieldFinish,
+                      PlanarFieldFinish<SamplePlanar>,
                       SampleCoverageEdgeDistance {
   static constexpr const char *ID = "sample.planar.v1";
   static constexpr const char *NAME = "Planar Source";
@@ -455,11 +455,6 @@ struct SamplePlanar : ValueStateModel<PlanarSourceState>,
       raw = a.weight * raw + b.weight * sample(input, params, b);
     }
     return raw;
-  }
-
-  static FieldSample run(const PlaneSample &input, const FrameContext &ctx,
-                         const Params &params, const Prepared &prepared) {
-    return finish_sample(input, sample(input, params, prepared), params, ctx);
   }
 
 private:

@@ -142,8 +142,24 @@ finish_sample(const PlaneSample &input, float raw, const Params &params,
                           params.edge_width, ctx));
 }
 
-/** @brief Shared weighting and coverage for planar endpoint samples. */
-struct PlanarFieldFinish {
+/** @brief Shared Sample crossing for planar operators.
+ * @tparam Derived Planar operator that provides the raw field sample. */
+template <typename Derived> struct PlanarFieldFinish {
+  /** @brief Samples a planar source and crosses to the weighted field.
+   * @tparam Params Planar operator parameter type.
+   * @tparam Prepared Planar operator prepared state.
+   * @param input Projected sample point.
+   * @param ctx Frame context.
+   * @param params Source, weight and coverage controls.
+   * @param prepared Prepared source state.
+   * @return Weighted field and coverage. */
+  template <typename Params, typename Prepared>
+  static FieldSample run(const PlaneSample &input, const FrameContext &ctx,
+                         const Params &params, const Prepared &prepared) {
+    return finish_source(input, Derived::sample(input, params, prepared),
+                         params, ctx);
+  }
+
   /** @brief Applies the Sample crossing to a raw field.
    * @tparam Params Planar operator parameter type.
    * @param input Projected sample point.
@@ -224,7 +240,7 @@ inline float twin_wave_field(const PlaneSample &input,
 /** @brief PLANE→FIELD crossing: the coupled sine grid source with topology
     weight and coverage modes. */
 struct SampleGridV4 : SourceClockModel,
-                      PlanarFieldFinish,
+                      PlanarFieldFinish<SampleGridV4>,
                       SampleCoverageEdgeDistance {
   static constexpr const char *ID = "sample.grid.v4";
   static constexpr const char *NAME = "Grid";
@@ -247,10 +263,6 @@ struct SampleGridV4 : SourceClockModel,
                       const Prepared &prepared) {
     return grid_field(input, params, prepared);
   }
-  static FieldSample run(const PlaneSample &input, const FrameContext &ctx,
-                         const Params &params, const Prepared &prepared) {
-    return finish_sample(input, sample(input, params, prepared), params, ctx);
-  }
 };
 
 /** @brief Parameter family of sample.twin-wave.v3. */
@@ -258,7 +270,7 @@ using TwinWaveSampleParams = Source::AuthoredTwinWaveSampleParams;
 
 /** @brief PLANE→FIELD crossing: the two-wave interference source. */
 struct SampleTwinWaveV3 : SourceClockModel,
-                          PlanarFieldFinish,
+                          PlanarFieldFinish<SampleTwinWaveV3>,
                           SampleCoverageEdgeDistance {
   static constexpr const char *ID = "sample.twin-wave.v3";
   static constexpr const char *NAME = "Twin Wave Extended Drift";
@@ -275,10 +287,6 @@ struct SampleTwinWaveV3 : SourceClockModel,
                       const Prepared &prepared) {
     return twin_wave_field(input, params, prepared);
   }
-  static FieldSample run(const PlaneSample &input, const FrameContext &ctx,
-                         const Params &params, const Prepared &prepared) {
-    return finish_sample(input, sample(input, params, prepared), params, ctx);
-  }
 };
 
 /** @brief Parameter family of sample.bands.v1. */
@@ -286,7 +294,7 @@ using BandsSampleParams = Source::AuthoredBandsSampleParams;
 
 /** @brief Plane-to-field crossing: parallel sine bands in the projection plane. */
 struct SampleBands : StatelessModel,
-                     PlanarFieldFinish,
+                     PlanarFieldFinish<SampleBands>,
                      SampleCoverageEdgeDistance {
   static constexpr const char *ID = "sample.bands.v1";
   static constexpr const char *NAME = "Bands";
@@ -315,10 +323,6 @@ struct SampleBands : StatelessModel,
                       const Prepared &prepared) {
     return Pattern::PlaneBands::sample({input.coords}, prepared);
   }
-  static FieldSample run(const PlaneSample &input, const FrameContext &ctx,
-                         const Params &params, const Prepared &prepared) {
-    return finish_sample(input, sample(input, params, prepared), params, ctx);
-  }
 };
 
 /** @brief Parameter family of sample.spiral.v3. */
@@ -327,7 +331,7 @@ using SpiralSampleParams = Source::AuthoredSpiralSampleParams;
 /** @brief PLANE→FIELD crossing: the stationary spiral source; zero arms draw
     concentric rings. */
 struct SampleSpiralV3 : StatelessModel,
-                        PlanarFieldFinish,
+                        PlanarFieldFinish<SampleSpiralV3>,
                         SampleCoverageEdgeDistance {
   static constexpr const char *ID = "sample.spiral.v3";
   static constexpr const char *NAME = "Spiral";
@@ -349,10 +353,6 @@ struct SampleSpiralV3 : StatelessModel,
   static float sample(const PlaneSample &input, const Params &,
                       const Prepared &prepared) {
     return Pattern::PlaneSpiral::sample({input.coords}, prepared);
-  }
-  static FieldSample run(const PlaneSample &input, const FrameContext &ctx,
-                         const Params &params, const Prepared &prepared) {
-    return finish_sample(input, sample(input, params, prepared), params, ctx);
   }
 };
 
@@ -410,7 +410,7 @@ inline float tessellation_field(const PlaneSample &input,
 /** @brief PLANE to FIELD crossing: static square, hexagonal or triangular cell
     primitives or edge bands. */
 struct SampleTessellation : StatelessModel,
-                            PlanarFieldFinish,
+                            PlanarFieldFinish<SampleTessellation>,
                             SampleCoverageEdgeDistance {
   static constexpr const char *ID = "sample.tessellation.v3";
   static constexpr const char *NAME = "Tessellation";
@@ -446,10 +446,6 @@ struct SampleTessellation : StatelessModel,
     return tessellation_field(
         input, params, static_cast<Pattern::TessellationKind>(params.kind),
         static_cast<Pattern::TessellationFill>(params.fill));
-  }
-  static FieldSample run(const PlaneSample &input, const FrameContext &ctx,
-                         const Params &params, const Prepared &prepared) {
-    return finish_sample(input, sample(input, params, prepared), params, ctx);
   }
 };
 
@@ -503,7 +499,7 @@ inline float projected_noise_field(const PlaneSample &input,
 
 /** @brief PLANE→FIELD crossing: the projected-plane noise contour source. */
 struct SampleProjectedNoise : PhaseClockModel<NoisePhaseState>,
-                              PlanarFieldFinish,
+                              PlanarFieldFinish<SampleProjectedNoise>,
                               SampleCoverageEdgeDistance {
   static constexpr const char *ID = "sample.projected-noise.v2";
   static constexpr const char *NAME = "Projected Noise";
@@ -528,10 +524,6 @@ struct SampleProjectedNoise : PhaseClockModel<NoisePhaseState>,
                       const Prepared &prepared) {
     return projected_noise_field(
         input, params, static_cast<math::NoiseBasis>(params.basis), prepared);
-  }
-  static FieldSample run(const PlaneSample &input, const FrameContext &ctx,
-                         const Params &params, const Prepared &prepared) {
-    return finish_sample(input, sample(input, params, prepared), params, ctx);
   }
 };
 
