@@ -31,6 +31,16 @@ class RecipeBuild {
         [this](Arena &arena) { host().reclaim_persistent(arena); });
   }
 
+  /** @brief Builds the dual endpoint in persistent storage. */
+  HS_FLASH_MEMBER void build_dual_endpoint() {
+    // The scratch scopes preserve the live palette handoff.
+    ScratchScope a(scratch_arena_a);
+    ScratchScope b(scratch_arena_b);
+    build_next_seed = Solids::finalize_solid(
+        MeshOps::dual(build_seed, scratch_arena_a, scratch_arena_b),
+        persistent_arena);
+  }
+
 protected:
   // Recipe-build leg lengths, before the Trans Speed divisor.
   /// Hankin leg length in frames.
@@ -379,11 +389,7 @@ protected:
         if (offset + dual_preparation_bytes(build_seed, alignment) >
             device_persistent_budget)
           return;
-        ScratchScope a(scratch_arena_a);
-        ScratchScope b(scratch_arena_b);
-        build_next_seed = Solids::finalize_solid(
-            MeshOps::dual(build_seed, scratch_arena_a, scratch_arena_b),
-            persistent_arena);
+        build_dual_endpoint();
 #if HS_ENABLE_TEST_HOOKS
         ++prepared_duals;
 #endif
@@ -664,16 +670,8 @@ protected:
       compact_build_arena();
     }
 
-    // Build the deferred leg-3 seed dual(P) into the compacted arena. Not
-    // generate(): its depth-0 scratch_a reset would drop the palette snapshot
-    // above, so scope the pipeline off the live frame instead.
-    if (build_next_seed.face_counts.empty()) {
-      ScratchScope da(scratch_arena_a);
-      ScratchScope db(scratch_arena_b);
-      build_next_seed = Solids::finalize_solid(
-          MeshOps::dual(build_seed, scratch_arena_a, scratch_arena_b),
-          persistent_arena);
-    }
+    if (build_next_seed.face_counts.empty())
+      build_dual_endpoint();
     Animation::OpLeg::BookendClasses bookend =
         build_next_seed.topology.empty()
             ? next_seed_bookend()
