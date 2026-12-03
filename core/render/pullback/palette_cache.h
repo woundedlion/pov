@@ -365,16 +365,6 @@ private:
     return accumulate_hue(0.0f, scalar, {.amount = amount});
   }
 
-  /** @brief Blends wrapped endpoint hues along their shortest path.
-   * @param previous Retained endpoint hue.
-   * @param current Current endpoint hue.
-   * @param fraction Current endpoint weight.
-   * @return Blended hue in turns. */
-  HS_HOT_INLINE static float blend_fused_hue(float previous, float current,
-                                             float fraction) {
-    return blend_unit_hue(previous, current, fraction);
-  }
-
   /** @brief Resolves the canonical shortest-path endpoint hue blend.
    * @param scalars Previous and current source scalars.
    * @param amount Hue turns per source unit.
@@ -385,7 +375,7 @@ private:
                     float fraction) {
     const float previous = fused_endpoint_hue(scalars.first, amount);
     const float current = fused_endpoint_hue(scalars.second, amount);
-    return blend_fused_hue(previous, current, fraction);
+    return blend_unit_hue(previous, current, fraction);
   }
 
   /** @brief Blends palette and modulation endpoints into one color carrier.
@@ -452,7 +442,7 @@ private:
     result.color =
         Color4(previous.color.lerp16(current.color, frac_to_q16(fraction)),
                hs::lerp(previous.alpha, current.alpha, fraction));
-    result.pending_hue = blend_fused_hue(previous_hue, current_hue, fraction);
+    result.pending_hue = blend_unit_hue(previous_hue, current_hue, fraction);
     result.pending_lift = hs::lerp(previous_lift, current_lift, fraction);
     if (result.hue_rotation &&
         (previous.color != current.color ||
@@ -460,16 +450,6 @@ private:
       result.hue_rotation = nullptr;
       result.hue_rotation_gamut = nullptr;
     }
-  }
-
-  /** @brief Restores the canonical RGB-first palette base.
-   * @param result Deferred carrier to restore.
-   * @param prepared Prepared palette endpoints.
-   * @param fraction Current endpoint weight. */
-  HS_HOT_INLINE static void restore_fused_palette_base(ColorSample &result,
-                                                       const Prepared &prepared,
-                                                       float fraction) {
-    Color::restore_palette_base(result, prepared, fraction);
   }
 
 public:
@@ -517,7 +497,7 @@ public:
                                       fraction);
     if constexpr (LAB_CACHE)
       restore_cached_palette_base_near_gamut_gate(result, [&] {
-        restore_fused_palette_base(result, prepared, fraction);
+        Color::restore_palette_base(result, prepared, fraction);
       });
     return result;
   }
@@ -580,7 +560,7 @@ public:
               ColorSample canonical{Color4(Pixel(0, 0, 0), opacity), {}};
               canonical.palette_coordinate = value;
               canonical.pending_hue = hue;
-              restore_fused_palette_base(canonical, prepared, fraction);
+              Color::restore_palette_base(canonical, prepared, fraction);
               return finish_color_sample(canonical);
             });
       }
@@ -593,7 +573,7 @@ public:
                                       fraction);
     if constexpr (LAB_CACHE)
       return finish_fused_color(result, [&] {
-        restore_fused_palette_base(result, prepared, fraction);
+        Color::restore_palette_base(result, prepared, fraction);
       });
     else
       return finish_color_sample(result);
