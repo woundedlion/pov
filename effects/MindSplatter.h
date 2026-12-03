@@ -394,6 +394,13 @@ private:
     return alpha;
   }
 
+  HS_HOT_INLINE float hole_alpha(const math::Vector &position,
+                                 float cos_event_horizon) const {
+    return active_base_mesh == BaseMesh::CUBE
+               ? octahedral_hole_alpha(position, cos_event_horizon)
+               : attractor_hole_alpha(position, cos_event_horizon);
+  }
+
 #if HS_ENABLE_TEST_ORACLES
   float reference_attractor_hole_alpha(const math::Vector &p,
                                        float cos_event_horizon) const {
@@ -512,6 +519,12 @@ private:
     if (index <= 0.0f)
       return colors[0];
     return lut_sample_pixel(colors, MINDSPLATTER_PALETTE_LUT_SIZE, index);
+  }
+
+  static HS_HOT_INLINE Color4 trail_color(const Pixel *palette, float progress,
+                                          float fade) {
+    const float alpha = fmaxf(0.0f, fminf(fmaxf(0.0f, progress), fade));
+    return Color4(sample_trail_palette(palette, 1.0f - progress), alpha);
   }
 
   HS_FLASH_MEMBER static std::span<const math::Vector>
@@ -737,10 +750,7 @@ private:
     for (int j = 0; j < points; ++j) {
       if (!(visible & ((1u << j) | (2u << j))))
         continue;
-      const float hole =
-          active_base_mesh == BaseMesh::CUBE
-              ? octahedral_hole_alpha(trail[j].origin, cos_event_horizon)
-              : attractor_hole_alpha(trail[j].origin, cos_event_horizon);
+      const float hole = hole_alpha(trail[j].origin, cos_event_horizon);
       trail[j].back = {};
       trail[j].turn = 0.0f;
       if (j == points - 1 && turn != 0.0f) {
@@ -830,8 +840,7 @@ private:
       const float progress =
           head.progress + (tail.progress - head.progress) * s;
       const float fade = head.fade + (tail.fade - head.fade) * s;
-      return Color4(sample_trail_palette(head.palette, 1.0f - progress),
-                    fmaxf(0.0f, fminf(fmaxf(0.0f, progress), fade)));
+      return trail_color(head.palette, progress, fade);
     };
     auto color = [&](size_t head, size_t tail, float s, float) HS_HOT_INLINE {
       return shade(chunk.template attribute<0>(head),
@@ -926,22 +935,17 @@ private:
         return;
       }
 #endif
-      if (active_base_mesh == BaseMesh::CUBE)
-        f.v3 *= octahedral_hole_alpha(original_pos, cos_event_horizon);
-      else
-        f.v3 *= attractor_hole_alpha(original_pos, cos_event_horizon);
+      f.v3 *= hole_alpha(original_pos, cos_event_horizon);
     };
 
     auto fragment_shader = [&](const math::Vector &, Fragment &f) {
       HS_AUDIT_CHECK(trail_palette != nullptr,
                      "particle palette must precede shading");
-      const float alpha = fmaxf(0.0f, fminf(fmaxf(0.0f, f.v0), f.v3));
-      const float palette_t = 1.0f - f.v0;
       if (f.v0 <= 0.0f || f.v0 >= 1.0f)
         HS_PLOT_RENDER_COUNT(palette_endpoints);
       else
         HS_PLOT_RENDER_COUNT(palette_interpolated);
-      f.color = Color4(sample_trail_palette(trail_palette, palette_t), alpha);
+      f.color = trail_color(trail_palette, f.v0, f.v3);
     };
 
     // v2 mapper doubles as a per-particle palette bind; it runs before the
