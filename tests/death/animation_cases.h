@@ -473,6 +473,16 @@ inline void case_opleg_hankin_incomplete_handoff() {
                                         .sweep_frames = opaque(1)});
 }
 
+/** @brief Death case: a hankin leg ending at an infinite angle must trap. */
+inline void case_opleg_hankin_nonfinite_theta() {
+  death_construct_opleg<8192>(
+      Animation::OpLeg::HankinSweepSpec{
+          .theta_start = opaque(0.1f),
+          .theta_end = opaque(std::numeric_limits<float>::infinity()),
+          .sweep_frames = opaque(1)},
+      death_opleg_handoff());
+}
+
 /**
  * @brief Death case: a hankin leg sweeping to a smaller angle must trap.
  * @details OpLeg surface — the leg sweeps the slerp fraction outward from the

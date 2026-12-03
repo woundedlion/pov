@@ -142,6 +142,8 @@ OpLeg::OpLeg(const PolyMesh &seed, const HankinSweepSpec &spec, Arena &arena,
 
   // Hankin legs sweep the slerp fraction from each star point's collapsed
   // corner, not the contact angle.
+  HS_CHECK(std::isfinite(spec.theta_start) && std::isfinite(spec.theta_end),
+           "OpLeg: hankin contact angles must be finite");
   HS_CHECK(spec.theta_start <= spec.theta_end,
            "OpLeg: hankin leg sweeps back to a smaller contact angle");
   const float theta_hi = std::max(spec.theta_end, THETA_EPS);

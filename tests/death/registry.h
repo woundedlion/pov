@@ -277,6 +277,10 @@ inline const Case *all_cases(int &n) {
                "core/animation/opleg/sweep.h",
                "(handoff.bank && handoff.prev_face_palette && handoff.prev_faces > 0) "
                "OpLeg: incomplete palette handoff"},
+              {"opleg_hankin_nonfinite_theta", case_opleg_hankin_nonfinite_theta,
+               "core/animation/opleg/build.h",
+               "(std::isfinite(spec.theta_start) && std::isfinite(spec.theta_end)) "
+               "OpLeg: hankin contact angles must be finite"},
               {"opleg_hankin_backward_theta", case_opleg_hankin_backward_theta,
                "core/animation/opleg/build.h",
                "(spec.theta_start <= spec.theta_end) OpLeg: hankin leg sweeps back to "
