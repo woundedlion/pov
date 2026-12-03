@@ -521,29 +521,36 @@ inline void test_clip_band_matches_full() {
 // Congruence-class bake — census invariants + rendered A/B
 // ============================================================================
 
+/// Angular width of a production pixel, in radians.
+inline constexpr float ISLAMIC_BAKE_PIXEL_WIDTH = 2.0f * math::PI_F / 288;
+
 /**
- * @brief Generates, compiles, and classifies one islamic registry mesh, then
- *        builds its congruence-class bake.
+ * @brief Generates and bakes the congruence classes of an Islamic mesh.
  * @param islamic_idx Index into Solids::Collections::get_islamic_solids().
  * @param seed_a First generation scratch arena.
  * @param seed_b Second generation scratch arena.
  * @param geom Arena receiving the compiled mesh and the bake.
  * @param mesh Output compiled mesh.
  * @param bake Output congruence-class bake.
+ * @param pixel_width Angular pixel width in radians.
+ * @param budget_bytes LUT storage budget.
+ * @return Whether the registry contains the requested mesh.
  */
-inline void build_islamic_bake(size_t islamic_idx, Arena &seed_a, Arena &seed_b,
-                               Arena &geom, MeshState &mesh,
-                               MeshOps::MeshClassBake &bake) {
-  constexpr int W = 288;
+inline bool
+build_islamic_bake(size_t islamic_idx, Arena &seed_a, Arena &seed_b,
+                   Arena &geom, MeshState &mesh, MeshOps::MeshClassBake &bake,
+                   float pixel_width = ISLAMIC_BAKE_PIXEL_WIDTH,
+                   size_t budget_bytes = MeshOps::CLASS_LUT_BUDGET) {
   const auto islamic = Solids::Collections::get_islamic_solids();
   HS_EXPECT_TRUE(islamic_idx < islamic.size());
   if (islamic_idx >= islamic.size())
-    return;
+    return false;
   PolyMesh poly = islamic[islamic_idx].generate(seed_a, seed_b);
   MeshOps::compile(poly, mesh, geom, scratch_arena_a);
   MeshOps::classify_faces_by_topology(mesh, seed_a, seed_b, geom);
-  MeshOps::build_mesh_class_bake(mesh, seed_a, geom, 2.0f * math::PI_F / W,
-                                 bake);
+  MeshOps::build_mesh_class_bake(mesh, seed_a, geom, pixel_width, bake,
+                                 budget_bytes);
+  return true;
 }
 
 /**
@@ -558,20 +565,11 @@ inline void test_class_bake_borrowed_mode() {
   Arena seed_a(mr_seed_a, sizeof(mr_seed_a));
   Arena seed_b(mr_seed_b, sizeof(mr_seed_b));
   Arena geom(mr_geom, sizeof(mr_geom));
-  constexpr int W = 288;
-  const float PIXEL_WIDTH = 2.0f * math::PI_F / W;
-
-  const auto islamic = Solids::Collections::get_islamic_solids();
-  HS_EXPECT_TRUE(!islamic.empty());
-  if (islamic.empty())
-    return;
-  PolyMesh poly = islamic[0].generate(seed_a, seed_b);
   MeshState mesh;
-  MeshOps::compile(poly, mesh, geom, scratch_arena_a);
-  MeshOps::classify_faces_by_topology(mesh, seed_a, seed_b, geom);
-
   MeshOps::MeshClassBake owned;
-  MeshOps::build_mesh_class_bake(mesh, seed_a, geom, PIXEL_WIDTH, owned, 0);
+  if (!build_islamic_bake(0, seed_a, seed_b, geom, mesh, owned,
+                          ISLAMIC_BAKE_PIXEL_WIDTH, 0))
+    return;
 
   MeshState borrowed;
   MeshOps::transform(mesh, borrowed, seed_b,
@@ -580,7 +578,8 @@ inline void test_class_bake_borrowed_mode() {
   HS_EXPECT_EQ(borrowed.get_topology_size(), mesh.get_topology_size());
 
   MeshOps::MeshClassBake bake;
-  MeshOps::build_mesh_class_bake(borrowed, seed_a, geom, PIXEL_WIDTH, bake, 0);
+  MeshOps::build_mesh_class_bake(borrowed, seed_a, geom,
+                                 ISLAMIC_BAKE_PIXEL_WIDTH, bake, 0);
 
   HS_EXPECT_EQ(bake.classes.size(), owned.classes.size());
   HS_EXPECT_SIZE_OR_RETURN(bake.face_recs, owned.face_recs.size());
@@ -846,19 +845,11 @@ inline BakeAccounting bake_with_budget(size_t idx, float pixel_scale,
   Arena seed_a(mr_seed_a, sizeof(mr_seed_a));
   Arena seed_b(mr_seed_b, sizeof(mr_seed_b));
   Arena geom(mr_geom, sizeof(mr_geom));
-  constexpr int W = 288;
-  const auto islamic = Solids::Collections::get_islamic_solids();
-  HS_EXPECT_TRUE(idx < islamic.size());
-  if (idx >= islamic.size())
-    return {};
-  PolyMesh poly = islamic[idx].generate(seed_a, seed_b);
   MeshState mesh;
-  MeshOps::compile(poly, mesh, geom, scratch_arena_a);
-  MeshOps::classify_faces_by_topology(mesh, seed_a, seed_b, geom);
   MeshOps::MeshClassBake bake;
-  MeshOps::build_mesh_class_bake(mesh, seed_a, geom,
-                                 pixel_scale * (2.0f * math::PI_F / W), bake,
-                                 budget_bytes);
+  if (!build_islamic_bake(idx, seed_a, seed_b, geom, mesh, bake,
+                          pixel_scale * ISLAMIC_BAKE_PIXEL_WIDTH, budget_bytes))
+    return {};
   BakeAccounting a{};
   a.luts_built = bake.luts_built;
   a.degraded = bake.degraded_classes;

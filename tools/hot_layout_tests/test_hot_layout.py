@@ -278,6 +278,39 @@ class StartupRoots(unittest.TestCase):
             hl.startup_ranges({begin: 0x60010020, end: 0x60010000})
 
 
+def synthetic_program(sizes, groups=None, cold_sizes=()):
+    functions = [(f"f{i}", 0x60010000 + i * 0x10000, size, f".text.hot.f{i}", PHANTASM)
+                 for i, size in enumerate(sizes)]
+    functions += [(f"cold{i}", 0x60800000 + i * 0x10000, size,
+                   f".text.unlikely.cold{i}", PHANTASM)
+                  for i, size in enumerate(cold_sizes)]
+    program = _program(functions, [])
+    keys = [section.key for section in program.sections[:len(sizes)]]
+    groups = groups or [list(range(len(keys)))]
+    hot_sets = {}
+    for index, members in enumerate(groups):
+        selected = [keys[member] for member in members]
+        name = str(index)
+        hot_sets[name] = hl.EffectHotSet(
+            name, list(enumerate(selected)), selected, [],
+            {key: order for order, key in enumerate(selected)})
+    return program, keys, hot_sets, {section.key: 4 for section in program.sections}
+
+
+def shared_program():
+    functions = []
+    address = 0x60010000
+    for effect, count in (("Alpha", 9), ("Beta", 9), ("Gamma", 5)):
+        for index in range(count):
+            name = f"_ZN{len(effect)}{effect}2k{index}Ev"
+            functions.append((name, address, 1500, ".text.hot." + name, PHANTASM))
+            address += WAY
+    shared = "_ZN6Shared4coreEv"
+    functions.append((shared, address, 4000, ".text.hot." + shared, PHANTASM))
+    references = [(f[1] + 4, address) for f in functions[:-1]]
+    return _program(functions, references)
+
+
 class WarmCode(unittest.TestCase):
     FRAME = "_ZN5Alpha10draw_frameEv"
     LAMBDA = "_ZZN5Alpha10draw_frameEvENKUliE_clEi"
@@ -357,7 +390,7 @@ class WarmCode(unittest.TestCase):
             ".text.unlikely._ZN6Shared4rootEv"])
 
     def test_warm_code_takes_the_sets_hot_code_leaves_free(self):
-        program, keys, hot_sets, alignments = PlannerFallbacks().synthetic_program([32, 32])
+        program, keys, hot_sets, alignments = synthetic_program([32, 32])
         hot = hl._Planner(program, {}, alignments, 0x60008000, {})
         hot.lines = {"0": [hl.MAX_LINES_PER_SET] * hl.CACHE_SETS}
         hot.last = {"0": -1}
@@ -502,21 +535,8 @@ class Planner(unittest.TestCase):
             at += program.by_key[key].size
         return program
 
-    def _shared_program(self):
-        functions = []
-        address = 0x60010000
-        for effect, count in (("Alpha", 9), ("Beta", 9), ("Gamma", 5)):
-            for index in range(count):
-                name = f"_ZN{len(effect)}{effect}2k{index}Ev"
-                functions.append((name, address, 1500, ".text.hot." + name, PHANTASM))
-                address += WAY
-        shared = "_ZN6Shared4coreEv"
-        functions.append((shared, address, 4000, ".text.hot." + shared, PHANTASM))
-        references = [(f[1] + 4, address) for f in functions[:-1]]
-        return _program(functions, references)
-
     def test_shared_and_private_code_fit_two_lines_per_set(self):
-        program = self._shared_program()
+        program = shared_program()
         hot_sets = program.hot_sets(["Alpha", "Beta", "Gamma"])
         self.assertGreater(max(_worst(program, h.gated) for h in hot_sets.values()), 2)
         alignments = {s.key: 4 for s in program.sections}
@@ -528,8 +548,8 @@ class Planner(unittest.TestCase):
 
     def test_plan_is_deterministic(self):
         script = (
-            "from test_hot_layout import Planner, hl\n"
-            "program = Planner()._shared_program()\n"
+            "from test_hot_layout import hl, shared_program\n"
+            "program = shared_program()\n"
             "hot_sets = program.hot_sets(['Alpha', 'Beta', 'Gamma'])\n"
             "alignments = {s.key: 4 for s in program.sections}\n"
             "print(hl.plan(program, hot_sets, alignments, 0x60008010))\n"
@@ -568,26 +588,8 @@ class Planner(unittest.TestCase):
 
 
 class PlannerFallbacks(unittest.TestCase):
-    def synthetic_program(self, sizes, groups=None, cold_sizes=()):
-        functions = [(f"f{i}", 0x60010000 + i * 0x10000, size, f".text.hot.f{i}", PHANTASM)
-                     for i, size in enumerate(sizes)]
-        functions += [(f"cold{i}", 0x60800000 + i * 0x10000, size,
-                       f".text.unlikely.cold{i}", PHANTASM)
-                      for i, size in enumerate(cold_sizes)]
-        program = _program(functions, [])
-        keys = [section.key for section in program.sections[:len(sizes)]]
-        groups = groups or [list(range(len(keys)))]
-        hot_sets = {}
-        for index, members in enumerate(groups):
-            selected = [keys[member] for member in members]
-            name = str(index)
-            hot_sets[name] = hl.EffectHotSet(
-                name, list(enumerate(selected)), selected, [],
-                {key: order for order, key in enumerate(selected)})
-        return program, keys, hot_sets, {section.key: 4 for section in program.sections}
-
     def test_cold_filler_fits_the_gap_without_overrunning_it(self):
-        program, keys, hot_sets, alignments = self.synthetic_program([32, 32], cold_sizes=[64, 32])
+        program, keys, hot_sets, alignments = synthetic_program([32, 32], cold_sizes=[64, 32])
         planner = hl._Planner(program, hot_sets, alignments, 0x60008000, {})
         planner.lines["0"][0] = 2
         order = planner.run()
@@ -600,7 +602,7 @@ class PlannerFallbacks(unittest.TestCase):
     def test_filler_sizes_never_move_hot_sections(self):
         placements = []
         for cold_size in (32, 24, 8):
-            program, keys, hot_sets, alignments = self.synthetic_program(
+            program, keys, hot_sets, alignments = synthetic_program(
                 [32, 32], cold_sizes=[cold_size])
             planner = hl._Planner(program, hot_sets, alignments, 0x60008000, {})
             planner.lines["0"][0] = 2
@@ -613,7 +615,7 @@ class PlannerFallbacks(unittest.TestCase):
         self.assertEqual(placements[0], placements[2])
 
     def test_reserved_sections_are_never_filler(self):
-        program, keys, hot_sets, alignments = self.synthetic_program([32, 32], cold_sizes=[32])
+        program, keys, hot_sets, alignments = synthetic_program([32, 32], cold_sizes=[32])
         cold = program.sections[-1].key
         planner = hl._Planner(program, hot_sets, alignments, 0x60008000, {},
                               frozenset({cold}))
@@ -622,7 +624,7 @@ class PlannerFallbacks(unittest.TestCase):
         self.assertNotIn(cold, planner.placed)
 
     def test_draw_frames_are_never_filler(self):
-        program, keys, hot_sets, alignments = self.synthetic_program([32, 32])
+        program, keys, hot_sets, alignments = synthetic_program([32, 32])
         frame = "_ZN5Alpha10draw_frameEv"
         program = _program(
             [(s.name[len(".text.hot."):], s.address, s.size, s.name, s.origin)
@@ -634,7 +636,7 @@ class PlannerFallbacks(unittest.TestCase):
         self.assertEqual(planner.run(), [32, *keys])
 
     def test_shared_final_line_keeps_the_current_placement(self):
-        program, keys, hot_sets, alignments = self.synthetic_program([16], cold_sizes=[16])
+        program, keys, hot_sets, alignments = synthetic_program([16], cold_sizes=[16])
         start = 0x60008010
         planner = hl._Planner(program, hot_sets, alignments, start, {})
         line = start // hl.CACHE_LINE_BYTES
@@ -648,7 +650,7 @@ class PlannerFallbacks(unittest.TestCase):
         self.assertEqual(planner.lines["0"][index], hl.MAX_LINES_PER_SET)
 
     def test_constrained_unit_splits_into_single_section_placements(self):
-        program, keys, hot_sets, alignments = self.synthetic_program([32, 32])
+        program, keys, hot_sets, alignments = synthetic_program([32, 32])
         planner = hl._Planner(program, hot_sets, alignments, 0x60008000, {})
         planner.lines["0"] = [2] * hl.CACHE_SETS
         planner.lines["0"][1] = 0
@@ -664,7 +666,7 @@ class PlannerFallbacks(unittest.TestCase):
         sizes = [7924, 7972, 4392, 3452, 4980, 4040, 1316, 7284, 6440, 3640, 1104, 7192]
         groups = [[0, 1, 11, 5, 6, 4, 3, 8], [2, 0, 7, 11, 3, 10, 9],
                   [1, 8, 10, 2, 6], [9, 1, 3, 8, 2]]
-        program, _, hot_sets, alignments = self.synthetic_program(sizes, groups)
+        program, _, hot_sets, alignments = synthetic_program(sizes, groups)
         rounds = []
         base = hl._Planner
 
@@ -681,7 +683,7 @@ class PlannerFallbacks(unittest.TestCase):
         self.assertEqual(order, min(rounds, key=lambda result: result[0])[1])
 
     def test_missing_input_section_alignment_is_reported(self):
-        program, keys, _, _ = self.synthetic_program([32])
+        program, keys, _, _ = synthetic_program([32])
         tools = mock.Mock(objdump="objdump")
         tools.run.return_value = ""
         with self.assertRaisesRegex(hl.LayoutError, "no section alignment for .text.hot.f0"):
@@ -689,13 +691,13 @@ class PlannerFallbacks(unittest.TestCase):
         tools.run.assert_called_once()
 
     def test_write_plan_requires_the_probe_start_symbol(self):
-        program, _, _, _ = self.synthetic_program([32])
+        program, _, _, _ = synthetic_program([32])
         with mock.patch.object(hl, "load_program", return_value=(program, {})):
             with self.assertRaisesRegex(hl.LayoutError, "probe map defines no"):
                 hl.write_plan(mock.Mock(), "fixture.elf", "fixture.map", [], "unused.ld", ".")
 
     def test_write_plan_reports_an_unwritable_fragment(self):
-        program, _, _, alignments = self.synthetic_program([32])
+        program, _, _, alignments = synthetic_program([32])
         with tempfile.TemporaryDirectory() as directory, \
                 mock.patch.object(hl, "load_program", return_value=(program, {hl.START_SYMBOL: 0x60008000})), \
                 mock.patch.object(hl, "load_alignments", return_value=alignments):

@@ -47,7 +47,7 @@ constexpr int SOAK_LEG_BOUND = [] {
 constexpr int SOAK_LEGS = 2 * SOAK_LEG_BOUND;
 
 /** Frame ceiling backstopping the leg bound. */
-constexpr int SOAK_FRAME_CAP = SOAK_LEGS * 140;
+constexpr int SOAK_FRAME_CAP = SOAK_LEGS * ARRIVAL_FRAMES;
 
 /** Per-leg minimum lit pixels in a sampled frame. */
 constexpr int SOAK_MIN_LIT_PIXELS = SOAK_W * SOAK_H * 3 / 4;

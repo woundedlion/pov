@@ -337,7 +337,9 @@ inline void test_sh_polarity_split_and_ao_shaping() {
         constexpr uint32_t PALETTE_FLOOR = 4096;
         // Per-channel rounding of the shaded and palette colours.
         constexpr float ROUNDING = 6.0f;
-        int probed = 0, undimmed = 0;
+        // Only the negative lobe's green channel is dimmed.
+        constexpr float NEG_LOBE_GREEN_SCALE = 0.8f;
+        int probed = 0, too_bright = 0, too_dark = 0;
         for (int y = 0; y < SMALL_H; ++y)
           for (int x = 0; x < SMALL_W; ++x) {
             const float val =
@@ -353,15 +355,19 @@ inline void test_sh_polarity_split_and_ao_shaping() {
                 static_cast<uint32_t>(px.r) + px.g + px.b;
             const float occlusion =
                 WB::AO_AMBIENT + WB::AO_RANGE * mag / WB::AO_FALLOFF;
+            const float shaped_energy =
+                static_cast<float>(want_energy) * occlusion;
+            const float energy = static_cast<float>(got_energy);
             ++probed;
-            if (static_cast<float>(got_energy) >
-                static_cast<float>(want_energy) * occlusion + ROUNDING)
-              ++undimmed;
+            too_bright += energy > shaped_energy + ROUNDING;
+            too_dark +=
+                energy < NEG_LOBE_GREEN_SCALE * shaped_energy - ROUNDING;
           }
-        std::printf("  SH ambient occlusion: probed=%d undimmed=%d\n", probed,
-                    undimmed);
+        std::printf("  SH ambient occlusion: probed=%d bright=%d dark=%d\n",
+                    probed, too_bright, too_dark);
         HS_EXPECT_GT(probed, 0);
-        HS_EXPECT_EQ(undimmed, 0);
+        HS_EXPECT_EQ(too_bright, 0);
+        HS_EXPECT_EQ(too_dark, 0);
       });
 }
 

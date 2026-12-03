@@ -402,8 +402,7 @@ inline void test_shader_chain_affine_hex_lattice() {
                  0.5f * 2.0f * 2.0f * 0.15f * std::sqrt(3.0f), 1e-6f);
   HS_EXPECT_EQ(turn.affine.repeat.reduction,
                PB::Warp::RepeatReduction::GENERAL);
-  const PB::TranslationLattice repeat{{0.6f, 0.0f},
-                                      {0.3f, 0.3f * std::sqrt(3.0f)}};
+  const PB::TranslationLattice repeat = hex_lattice(0.6f);
   for (const float rotation : {0.0f, 0.7f, 2.9f}) {
     for (const float phase : {0.0f, 0.13f, 0.5f, 0.77f, 0.999f}) {
       const auto prepared =
@@ -453,8 +452,8 @@ inline void test_shader_chain_affine_repeat_reduction() {
       HS_EXPECT_NEAR(std::hypot(general.re, general.im), shortest, 2e-5);
     }
   }
-  const auto hex =
-      PB::Warp::prepare_repeat({0.6f, 0.0f}, {0.3f, 0.3f * std::sqrt(3.0f)});
+  const auto hex_basis = hex_lattice(0.6f);
+  const auto hex = PB::Warp::prepare_repeat(hex_basis.a, hex_basis.b);
   for (const float offset : {-1e30f, -1e7f, 1e7f, 1e30f}) {
     const auto result = PB::Warp::closest_repeat_offset({offset, offset}, hex);
     HS_EXPECT_LE(result.magnitude(), 0.6f / std::sqrt(3.0f) + 1e-5f);

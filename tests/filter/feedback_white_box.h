@@ -30,10 +30,7 @@ struct FeedbackWhiteBox {
                                    DEFAULT_SCRATCH_B_SIZE);
       ScratchScope persistent_scope(persistent_arena);
       StubEffect effect(W, H, {.replaces_frame = true});
-      ::Feedback::Style style{};
-      style.noise = nullptr;
-      style.fade = 1.0f;
-      style.downsample = downsample;
+      auto style = filter_tests::unity_feedback_style(downsample);
       Pipeline<W, H, Feedback> pipeline{Feedback(style)};
       {
         Canvas canvas(effect);
@@ -58,10 +55,7 @@ struct FeedbackWhiteBox {
       const ScopedTemporalSampling sampling(temporal);
       ScratchScope persistent_scope(persistent_arena);
       StubEffect effect(W, H, {.replaces_frame = true});
-      ::Feedback::Style style{};
-      style.noise = nullptr;
-      style.fade = 1.0f;
-      style.downsample = W / 2;
+      auto style = filter_tests::unity_feedback_style(W / 2);
       Feedback feedback(style);
       feedback.fade_table.init_storage(persistent_arena);
       const size_t bytes = Feedback::uncached_scratch_bytes(style.downsample);

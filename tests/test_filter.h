@@ -21,7 +21,6 @@
 #include "tests/filter/feedback_column_time.h"
 #include "tests/filter/trails.h"
 #include "tests/filter/segmented_bounds.h"
-#include "tests/filter/base_cases.h"
 
 namespace hs_test::filter_tests {
 

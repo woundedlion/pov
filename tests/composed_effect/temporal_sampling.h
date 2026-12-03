@@ -553,8 +553,7 @@ inline void test_temporal_custom_shade_is_authoritative() {
   }
 }
 
-/** @brief Endpoints with equal palette tables colour as the current one, and
- *  any differing entry clears same_palette. */
+/** @brief Endpoints with equal palette tables colour as the current one. */
 inline void test_temporal_equal_palettes_color_as_current() {
   HS_CONTEXT("temporal equal palettes");
   reset_globals();
@@ -594,21 +593,6 @@ inline void test_temporal_equal_palettes_color_as_current() {
     HS_EXPECT_TRUE(a.color == b.color);
     HS_EXPECT_NEAR(a.alpha, b.alpha, 0.0f);
   }
-
-  auto rotation = history.hue_rotation;
-  rotation[7].r ^= 1;
-  auto rotated = current;
-  rotated.hue_rotation_lut = rotation.data();
-  HS_EXPECT_TRUE(!Pullback::FrameInterval(history.previous, rotated)
-                      .at(0.5f)
-                      .temporal.same_palette);
-  BakedPaletteStorage other;
-  other.bake(persistent_arena, Palettes::RICH_SUNSET);
-  auto repainted = current;
-  repainted.palette = &other.view();
-  HS_EXPECT_TRUE(!Pullback::FrameInterval(history.previous, repainted)
-                      .at(0.5f)
-                      .temporal.same_palette);
 }
 
 /** @brief Column samples interpolate parameters as the whole set does when

@@ -11,7 +11,6 @@
 #include "tests/pov_sync/acquire_emit.h"
 #include "tests/pov_sync/simulator.h"
 #include "tests/pov_sync/failure_budgets.h"
-#include "tests/pov_sync/base_cases.h"
 
 namespace hs_test::pov_sync_tests {
 

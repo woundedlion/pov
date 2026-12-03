@@ -156,6 +156,12 @@ inline PolyMesh run_edge_op(const ConwayGraph::EdgeSpec &e,
 }
 
 } // namespace conway_morph_tests
+
+/** Frames from one walk arrival to the next: a hankin cycle and one leg. */
+constexpr int ARRIVAL_FRAMES = HankinSolids<96, 20>::HANKIN_SWEEP_FRAMES + 1 +
+                               ConwayGraph::SWEEP_FRAMES +
+                               ConwayGraph::SETTLE_FRAMES;
+
 namespace conway_soak_tests {
 /**
  * @brief White-box accessor for HankinSolids' graph-walk state.

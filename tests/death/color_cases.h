@@ -28,10 +28,9 @@ inline void case_shader_palette_invalid_named_index() {
   AuthoredPaletteResources resources;
   GeneratedPaletteParams params;
   params.palette_type = static_cast<uint8_t>(PaletteType::PROCEDURAL);
-  HS_CHECK(
-      resources.prepare(arena, params, params.palette_chroma).get(.5f).alpha ==
-          1.0f,
-      "valid named palette companion failed");
+  if (resources.prepare(arena, params, params.palette_chroma).get(.5f).alpha !=
+      1.0f)
+    death_fixture_failed("valid named palette companion failed");
   death_admitted();
   params.palette_name_b = opaque(uint8_t{255});
   (void)resources.prepare(arena, params, params.palette_chroma);

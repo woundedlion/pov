@@ -30,10 +30,7 @@ template <int W, int H> struct FeedbackFixture {
 /** @brief Creates unity-fade feedback with optional style edits. */
 template <int W, int H, typename Overrides = std::identity>
 FeedbackFixture<W, H> feedback_fixture(Overrides overrides = {}) {
-  ::Feedback::Style style{};
-  style.noise = nullptr;
-  style.fade = 1.0f;
-  style.downsample = 4;
+  auto style = unity_feedback_style();
   (void)overrides(style);
   return FeedbackFixture<W, H>(style);
 }

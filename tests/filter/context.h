@@ -32,6 +32,23 @@
 
 namespace hs_test::filter_tests {
 
+static_assert(hs::H_OFFSET == 0,
+              "tests/filter/ cases assume row H-1 is the south pole; the "
+              "offset-3 mapping is covered by tests/test_h_offset_renorm.h");
+
+/**
+ * @brief Unity-fade feedback with no noise warp.
+ * @param downsample Coarse field downsample factor.
+ * @return Feedback style.
+ */
+inline ::Feedback::Style unity_feedback_style(int downsample = 4) {
+  ::Feedback::Style style{};
+  style.noise = nullptr;
+  style.fade = 1.0f;
+  style.downsample = downsample;
+  return style;
+}
+
 template <typename P>
 concept RawFramePlotter = requires(P &pipeline, Canvas &canvas) {
   pipeline.plot(canvas, 0, 0, Pixel{}, 0.0f, 1.0f);

@@ -62,10 +62,6 @@ inline uint8_t cc_bank_buf[64 * 1024];  /**< Baked palette LUT arena. */
 constexpr int FB_W = 288;
 constexpr int FB_H = 144;
 
-/** Frames from one walk arrival to the next: a hankin cycle and one leg. */
-constexpr int ARRIVAL_FRAMES = HankinSolids<96, 20>::HANKIN_SWEEP_FRAMES + 1 +
-                               ConwayGraph::SWEEP_FRAMES +
-                               ConwayGraph::SETTLE_FRAMES;
 /** Frames from one walk destination to the next: a hankin cycle and a route
  *  through at most all NUM_NODES - 1 other nodes. */
 constexpr int DESTINATION_FRAMES =

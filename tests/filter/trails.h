@@ -629,10 +629,7 @@ template <int W, int H, typename MakeFn, typename SeedFn, typename FlushFn,
 void check_trails_ahead_of_feedback(MakeFn &&make, SeedFn &&seed,
                                     FlushFn &&flush, EmitFn &&emit) {
   hs_test::reset_globals();
-  ::Feedback::Style style{};
-  style.noise = nullptr;
-  style.fade = 1.0f;
-  style.downsample = 4;
+  auto style = unity_feedback_style();
   using Feedback = Filter::Pixel::Feedback<W, H>;
   using Reference = Pipeline<W, H, Filter::Screen::AntiAlias<W, H>, Feedback>;
   auto trailed = make(style);
@@ -661,9 +658,7 @@ void check_trails_ahead_of_feedback(MakeFn &&make, SeedFn &&seed,
     }
     effect.advance_display();
     std::vector<Pixel> frame;
-    for (int y = 0; y < H; ++y)
-      for (int x = 0; x < W; ++x)
-        frame.push_back(effect.get_pixel(x, y));
+    capture_frame<W, H>(effect, frame);
     return frame;
   };
   const std::vector<Pixel> got = run(trailed, flush);
