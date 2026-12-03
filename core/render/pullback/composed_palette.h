@@ -83,12 +83,7 @@ public:
   /** @brief Starts the generated palette cycle in `persistent_arena`. */
   HS_O3_FN HS_HOT_INLINE void init() {
     cycler.init_generated(persistent_arena,
-                          {.next = next_palette,
-                           .context = this,
-                           .dwell_frames = GeneratedPaletteBank::DWELL_FRAMES,
-                           .fade_frames = GeneratedPaletteBank::FADE_FRAMES,
-                           .easing = math::ease_in_out_sin,
-                           .display_interval_frames = 2});
+                          generated_cycle(next_palette, this));
   }
 
   /** @brief Re-derives the mapping weights from adopted controls.
@@ -241,6 +236,20 @@ public:
   }
 
 private:
+  /** @brief Builds the shared timing and palette source for a generated cycle.
+   * @param next Palette generator callback.
+   * @param context Callback context.
+   * @return Generated palette cycle configuration. */
+  static constexpr PaletteCycler::GeneratedSpec
+  generated_cycle(PaletteCycler::NextPaletteFn next, void *context) {
+    return {.next = next,
+            .context = context,
+            .dwell_frames = GeneratedPaletteBank::DWELL_FRAMES,
+            .fade_frames = GeneratedPaletteBank::FADE_FRAMES,
+            .easing = math::ease_in_out_sin,
+            .display_interval_frames = 2};
+  }
+
   /// Bits reserved for the palette source in a hue-table cache key.
   static constexpr uint32_t PALETTE_TAG_BITS =
       HS_ENABLE_PARAM_GUI_BRIDGE && AUTHORED_PALETTE ? 2 : 1;
@@ -331,12 +340,7 @@ private:
     fade.target_chroma = cycling_chroma();
     if (!initialized)
       fade.target_cycle.init_generated(
-          persistent_arena, {.next = next_target_palette,
-                             .context = this,
-                             .dwell_frames = GeneratedPaletteBank::DWELL_FRAMES,
-                             .fade_frames = GeneratedPaletteBank::FADE_FRAMES,
-                             .easing = math::ease_in_out_sin,
-                             .display_interval_frames = 2});
+          persistent_arena, generated_cycle(next_target_palette, this));
     fade.target_hue = hue;
     GeneratedPaletteBank::restore_cycler(
         fade.target_cycle, cycler.generated_clock(), fade.target_hue,
