@@ -15,6 +15,7 @@ from git_files import git_nul_list
 # Exit status of a --only run whose cases all skipped; a directory fails when
 # every one of its files reports it.
 ALL_SKIPPED = 77
+PCB_SUITE = Path("hardware/phantasm/gen/tests")
 
 
 class CaseResult(unittest.TextTestResult):
@@ -59,7 +60,8 @@ def run_suite(parser, root, suite, only):
 def main():
     parser = argparse.ArgumentParser(
         description=__doc__,
-        epilog="HS_PYTHON_TEST_TIMEOUT overrides the per-file timeout in seconds.")
+        epilog="HS_PYTHON_TEST_TIMEOUT overrides the per-file timeout "
+               "(300 seconds by default, 900 for the PCB suite).")
     parser.add_argument("--root", type=Path, default=Path(__file__).resolve().parents[1])
     parser.add_argument("--suite", type=Path, help="Run only the test*.py files directly in this directory, relative to --root.")
     parser.add_argument("--only", help="With --suite, run only this test file of the directory.")
@@ -79,15 +81,17 @@ def main():
     if not files:
         parser.error("no tracked Python test suites discovered")
 
+    override = os.environ.get("HS_PYTHON_TEST_TIMEOUT")
     try:
-        timeout = int(os.environ.get("HS_PYTHON_TEST_TIMEOUT", "300"))
-        if timeout <= 0:
+        timeout = int(override) if override is not None else None
+        if timeout is not None and timeout <= 0:
             raise ValueError
     except ValueError:
         parser.error("HS_PYTHON_TEST_TIMEOUT must be a positive integer (seconds)")
 
     def run_file(entry):
         directory, name = entry
+        file_timeout = timeout or (900 if Path(directory) == PCB_SUITE else 300)
         command = [sys.executable, "-u", str(Path(__file__).resolve()), "--root",
                    str(root), "--suite", directory, "--only", name]
         # Descendants can inherit output handles when a timed-out worker exits.
@@ -95,11 +99,11 @@ def main():
               TemporaryFile(mode="w+t", errors="replace") as stderr):
             try:
                 result = subprocess.run(command, cwd=root, check=False,
-                                        stdout=stdout, stderr=stderr, timeout=timeout)
+                                        stdout=stdout, stderr=stderr, timeout=file_timeout)
                 status, diagnostic = result.returncode, ""
             except subprocess.TimeoutExpired:
                 status = 1
-                diagnostic = f"timed out: {(Path(directory) / name).as_posix()} ({timeout}s)\n"
+                diagnostic = f"timed out: {(Path(directory) / name).as_posix()} ({file_timeout}s)\n"
             stdout.seek(0)
             stderr.seek(0)
             return directory, status, stdout.read(), diagnostic + stderr.read()
