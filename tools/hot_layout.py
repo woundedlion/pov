@@ -48,6 +48,7 @@ import subprocess
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import NamedTuple
 
 from cpp_roster import (PHANTASM_PLAYLIST_SOURCE, macro_body, named_rows,
                         playlist_shows)
@@ -764,6 +765,12 @@ def _align(address: int, alignment: int) -> int:
     return (address + alignment - 1) // alignment * alignment
 
 
+class _Unit(NamedTuple):
+    users: frozenset[str]
+    serial: int
+    keys: list[tuple[Origin, str]]
+
+
 class _Planner:
     """One placement pass: hot units at cache phases where their gated code fits."""
 
@@ -787,7 +794,7 @@ class _Planner:
         grouped: dict[frozenset[str], list[tuple[Origin, str]]] = {}
         for key, effects in members.items():
             grouped.setdefault(frozenset(effects), []).append(key)
-        self.units: list[tuple[frozenset[str], int, list[tuple[Origin, str]]]] = []
+        self.units: list[_Unit] = []
         for effects, keys in grouped.items():
             lead = hot_sets[min(effects)].order
             keys.sort(key=lambda k: (lead[k], k[1], k[0]))
@@ -796,15 +803,15 @@ class _Planner:
             for key in keys:
                 section_size = program.by_key[key].size
                 if chunk and size + section_size > CACHE_WAY_BYTES:
-                    self.units.append((effects, len(self.units), chunk))
+                    self.units.append(_Unit(effects, len(self.units), chunk))
                     chunk, size = [], 0
                 chunk.append(key)
                 size += section_size
-            self.units.append((effects, len(self.units), chunk))
-        self.units.sort(key=lambda unit: (-promoted.get(unit[2][0], 0), -len(unit[0]),
-                                          -self._gated_size(unit[2]), sorted(unit[0]),
-                                          unit[1]))
-        self.unit_of = {key: unit[2][0] for unit in self.units for key in unit[2]}
+            self.units.append(_Unit(effects, len(self.units), chunk))
+        self.units.sort(key=lambda unit: (-promoted.get(unit.keys[0], 0), -len(unit.users),
+                                          -self._gated_size(unit.keys), sorted(unit.users),
+                                          unit.serial))
+        self.unit_of = {key: unit.keys[0] for unit in self.units for key in unit.keys}
         self.filler = sorted(
             (s.key for s in program.sections
              if s.output == FLASH_OUTPUT and s.key not in members
@@ -905,13 +912,14 @@ class _Planner:
         """Largest other unit that fits here within `gap` bytes, sharers first."""
         best = None
         for index in range(1, len(self.units)):
-            others, _, keys = self.units[index]
+            unit = self.units[index]
+            keys = unit.keys
             end = self.address
             for key in keys:
                 end = self._span(key, end)[1]
             if end - self.address > gap or not self._fits(keys, self.address):
                 continue
-            rank = (-len(others & users), -(end - self.address), index)
+            rank = (-len(unit.users & users), -(end - self.address), index)
             if best is None or rank < best[0]:
                 best = (rank, index)
         return None if best is None else best[1]
@@ -933,20 +941,24 @@ class _Planner:
 
     def run(self) -> list[tuple[Origin, str] | int]:
         while self.units:
-            users, serial, keys = self.units[0]
+            unit = self.units[0]
+            keys = unit.keys
             shift = self._shift(keys)
             if shift is None and len(keys) > 1:
                 half = len(keys) // 2
-                self.units[0:1] = [(users, serial, keys[:half]), (users, serial, keys[half:])]
+                self.units[0:1] = [
+                    _Unit(unit.users, unit.serial, keys[:half]),
+                    _Unit(unit.users, unit.serial, keys[half:]),
+                ]
                 continue
             if not shift:
                 self._place(keys)
                 self.units.pop(0)
                 continue
             gap = shift * CACHE_LINE_BYTES
-            unit = self._gap_unit(users, gap)
-            if unit is not None:
-                self._place(self.units.pop(unit)[2])
+            index = self._gap_unit(unit.users, gap)
+            if index is not None:
+                self._place(self.units.pop(index).keys)
                 continue
             self._fill(self.address + gap)
         return self.order

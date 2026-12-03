@@ -585,19 +585,19 @@ inline void test_world_vertex_replicate_cull_edge_mirrors_plot() {
 
   // A planar edge rotates its basis alongside the endpoints.
   const math::Basis PB{math::X_AXIS, math::Y_AXIS, math::Z_AXIS};
-  math::Vector normals[N];
+  math::Vector rotated_u[N];
   n = 0;
   vr.cull_edge(
       math::X_AXIS, math::X_AXIS, &PB,
       [&](const math::Vector &, const math::Vector &, const math::Basis *bp) {
         if (bp && n < N)
-          normals[n] = bp->u;
+          rotated_u[n] = bp->u;
         ++n;
         return false;
       });
   HS_EXPECT_EQ(n, N);
   for (int i = 0; i < N; ++i) {
-    HS_EXPECT_VEC(normals[i], verts[i], 1e-4f);
+    HS_EXPECT_VEC(rotated_u[i], verts[i], 1e-4f);
   }
 }
 

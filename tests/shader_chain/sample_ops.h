@@ -1499,7 +1499,10 @@ void check_planar_morph_across_lattices() {
                          uint32_t evaluation, uint32_t duration) {
     live = evaluation * 2 < duration ? to : from;
     program.set_source_morph(SOURCE, &from, &to,
-                             {evaluation, duration, false, false});
+                             {.evaluation = evaluation,
+                              .duration = duration,
+                              .sine = false,
+                              .snap = false});
     program.prepare(ctx);
   };
 

@@ -633,7 +633,9 @@ template <ColumnReset Reset> inline void chain_column_rechecks_history() {
     program.clear_history();
   } else {
     const uint8_t *grid = program.param_block(1);
-    program.set_source_morph(1, grid, grid, {0, 1, false, true});
+    program.set_source_morph(
+        1, grid, grid,
+        {.evaluation = 0, .duration = 1, .sine = false, .snap = true});
     if constexpr (Reset == ColumnReset::ADVANCE)
       program.advance();
     else
