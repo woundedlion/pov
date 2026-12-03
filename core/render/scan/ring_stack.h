@@ -334,17 +334,12 @@ struct DistortedRingStack {
               CandidateTable<W, H> &table, RingShaderT &shader) {
     prepare_table<W, H>(n_rings, shapes, slot_by_ring, table);
     ColumnBasis rotation;
-    const ColumnBasis *time = canvas.column_basis();
-    if (time) {
-      rotation = *time;
-      rotation.birth = 0.0f;
-      rotation.drift = math::Vector(0.0f, 0.0f, 0.0f);
-    }
+    const ColumnBasis *time =
+        detail::rotation_only(canvas.column_basis(), rotation);
     const WindowPieces pieces =
         window_pieces<W>(canvas.clip().x_clip(), canvas.time_window());
     for_each_mapped_copy<W, H>(
-        pipeline, canvas, time ? &rotation : nullptr,
-        [&](auto &pixels, auto &tail) {
+        pipeline, canvas, time, [&](auto &pixels, auto &tail) {
           auto emit = pixels.sink(tail);
           scan_mapped<W, H>(
               pixels, canvas, pieces, [&](int x, int y, const math::Vector &p) {

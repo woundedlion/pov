@@ -728,16 +728,11 @@ struct RingGroup {
               int n, RingShaderT &shader,
               const math::Vector *previous_normals) {
     ColumnBasis rotation;
-    const ColumnBasis *time = canvas.column_basis();
-    if (time) {
-      rotation = *time;
-      rotation.birth = 0.0f;
-      rotation.drift = math::Vector(0.0f, 0.0f, 0.0f);
-    }
+    const ColumnBasis *time =
+        detail::rotation_only(canvas.column_basis(), rotation);
     const bool moving = previous_normals && !Spacetime::flat_surface();
     for_each_mapped_copy<W, H>(
-        pipeline, canvas, time ? &rotation : nullptr,
-        [&](auto &pixels, auto &tail) {
+        pipeline, canvas, time, [&](auto &pixels, auto &tail) {
           ScratchScope scope(scratch_arena_b);
           math::Vector *axes = nullptr;
           if (moving) {

@@ -113,6 +113,22 @@ struct ColumnBasis {
   detail::MeshPass mesh; ///< Face-scan pass state.
 };
 
+namespace detail {
+/** @brief Retains the column rotation while clearing birth and drift.
+ * @param time Canvas column basis or null at the fixed meridian.
+ * @param out Storage for the rotation-only basis.
+ * @return Pointer to the copied basis, or null when no basis is installed. */
+inline const ColumnBasis *rotation_only(const ColumnBasis *time,
+                                        ColumnBasis &out) {
+  if (!time)
+    return nullptr;
+  out = *time;
+  out.birth = 0.0f;
+  out.drift = math::Vector(0.0f, 0.0f, 0.0f);
+  return &out;
+}
+} // namespace detail
+
 struct ScanRef;
 
 /**
