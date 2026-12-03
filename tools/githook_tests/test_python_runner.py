@@ -18,7 +18,7 @@ RUNNER = Path(__file__).resolve().parents[1] / "run_python_tests.py"
 
 class PythonRunner(unittest.TestCase):
     def run_fixture(self, source=None, extra=None, excluded=None, args=(), deleted=False,
-                    timeout=None):
+                    timeout=None, workers=None):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             git_run(root, "init", "--quiet")
@@ -39,6 +39,8 @@ class PythonRunner(unittest.TestCase):
             env = isolated_env()
             if timeout is not None:
                 env["HS_PYTHON_TEST_TIMEOUT"] = str(timeout)
+            if workers is not None:
+                env["HS_PYTHON_TEST_WORKERS"] = workers
             return subprocess.run([sys.executable, str(RUNNER), "--root", str(root), *args],
                                   capture_output=True, text=True, check=False, env=env,
                                   timeout=60 if timeout is not None else None)
@@ -56,6 +58,16 @@ class PythonRunner(unittest.TestCase):
         self.assertIn("partial stdout", result.stdout, result.stderr)
         self.assertIn("partial stderr", result.stderr)
         self.assertIn("test_live", result.stderr)
+
+    def test_workers_must_be_a_positive_integer(self):
+        for workers in ("bad", "0", "-1"):
+            with self.subTest(workers=workers):
+                result = self.run_fixture(LIVE, workers=workers)
+                self.assertEqual(result.returncode, 2)
+                self.assertIn("HS_PYTHON_TEST_WORKERS must be a positive integer", result.stderr)
+                self.assertNotIn("Traceback", result.stderr)
+        result = self.run_fixture(LIVE, workers="1")
+        self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_windows_abort_status_is_a_failure(self):
         result = self.run_fixture("import os\nos._exit(3)\n", extra=LIVE)

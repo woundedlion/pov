@@ -61,7 +61,9 @@ def main():
     parser = argparse.ArgumentParser(
         description=__doc__,
         epilog="HS_PYTHON_TEST_TIMEOUT overrides the per-file timeout "
-               "(300 seconds by default, 900 for the PCB suite).")
+               "(300 seconds by default, 900 for the PCB suite). "
+               "HS_PYTHON_TEST_WORKERS sets the worker count "
+               "(default: up to 8 available CPUs).")
     parser.add_argument("--root", type=Path, default=Path(__file__).resolve().parents[1])
     parser.add_argument("--suite", type=Path, help="Run only the test*.py files directly in this directory, relative to --root.")
     parser.add_argument("--only", help="With --suite, run only this test file of the directory.")
@@ -89,6 +91,13 @@ def main():
     except ValueError:
         parser.error("HS_PYTHON_TEST_TIMEOUT must be a positive integer (seconds)")
 
+    try:
+        workers = int(os.environ.get("HS_PYTHON_TEST_WORKERS", min(8, os.cpu_count() or 1)))
+        if workers <= 0:
+            raise ValueError
+    except ValueError:
+        parser.error("HS_PYTHON_TEST_WORKERS must be a positive integer")
+
     def run_file(entry):
         directory, name = entry
         file_timeout = timeout or (900 if Path(directory) == PCB_SUITE else 300)
@@ -112,7 +121,6 @@ def main():
     unskipped = {directory: False for directory, _ in files}
     # One process per file; more workers than this oversubscribe the
     # subprocess-heavy suites until their timeouts trip.
-    workers = int(os.environ.get("HS_PYTHON_TEST_WORKERS", min(8, os.cpu_count() or 1)))
     with ThreadPoolExecutor(max_workers=workers) as pool:
         for completed in as_completed(pool.submit(run_file, entry) for entry in files):
             directory, status, stdout, stderr = completed.result()
