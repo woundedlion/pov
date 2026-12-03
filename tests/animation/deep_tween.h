@@ -3,7 +3,7 @@
  * Licensed under the PolyForm Noncommercial License 1.0.0
  */
 /** @file
- * @brief deep_tween traversal across the global_t span.
+ * @brief Tween traversal, vector trails, and quantized trail storage.
  */
 #pragma once
 

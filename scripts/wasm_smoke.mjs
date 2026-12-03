@@ -909,8 +909,7 @@ async function main(probe) {
     }
 
     // ── Promoted documents bind to their compiled effect ─────────────────────
-    // The simulator applies patterns/<effect>.shader.json to the compiled build
-    // by control name; an unresolved writable id refuses the whole apply.
+    // Promoted fields resolve through registered controls or typed document bindings.
     {
       const [w, h] = RESOLUTIONS[0];
       const documents = await promotedDocuments();

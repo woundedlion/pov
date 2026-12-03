@@ -44,7 +44,7 @@ using DodecahedralLensStage =
  * @tparam Lenses Lens stages over a pipeline binding. */
 template <template <typename> class... Lenses>
 struct LensSequenceSpec : Pullback::Spec {
-  /// Lenses hold still.
+  /// Identity projection frame.
   static constexpr auto PROJECTION_MOTION = Pullback::ProjectionMotion::STATIC;
   /** @brief Typed stage sequence.
    * @tparam B Pipeline binding. */

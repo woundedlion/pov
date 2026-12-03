@@ -254,6 +254,17 @@ and on the assembled board; the exported angle alone does not establish the
 supplier model's polarity. A reversed `D_BUS` forward-biases during a HIGH
 sync pulse and clamps `SYNC_BUS`.
 
+## Sync troubleshooting
+
+A follower with a lost `+5V_LOGIC` supply can load `SYNC_BUS` even with
+its driver disabled. A high pulse can feed the dead rail through `R_S`
+and the output clamp on U1 channel C, lowering the bus high level for the
+remaining followers. See the [SN74AHCT125 datasheet, §5.1](https://www.ti.com/lit/ds/symlink/sn74ahct125.pdf).
+If several followers lose sync, check each `+5V_LOGIC` rail and the bus
+high level. With the rotor stopped and power off, isolate a suspect board
+from the sync harness while keeping the rest of the chain connected, then
+recheck the bus with the system powered.
+
 ## Hand assembly (not done by the PCBA house)
 
 The assembly house reflows top-side SMD only; `../gen/fab.py` excludes the Teensy,

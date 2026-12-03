@@ -5,7 +5,7 @@
 #pragma once
 
 /** @file
- * @brief Ripple and noise animation contracts. */
+ * @brief Ripple, noise, random-walk and swept-bump animation contracts. */
 
 #include "core/animation/animation.h"
 #include "core/animation/transformer.h"

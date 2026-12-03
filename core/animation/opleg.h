@@ -397,7 +397,7 @@ public:
    * @param bookend Bookend grouping of the arrival node (target keying);
    * defaults to the swept-classification fallback.
    * @param blend_fn Crossfade-weight curve.
-   * @param easing_fn Easing applied to the sweep angle.
+   * @param easing_fn Easing applied to the slerp fraction.
    */
   inline HS_FLASH_MEMBER
   OpLeg(const PolyMesh &seed, const HankinSweepSpec &spec, Arena &arena,

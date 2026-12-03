@@ -84,13 +84,14 @@ For control resolution, generated documents use the chain labels `camera`,
 `cutout`, `colorize`, and `modulation` or `displacement` for the color-modulation
 stage. The workbench resolves hand-authored labels by operator.
 
-A promoted document is also applied to its compiled effect by control name, one
-writable parameter at a time, so every writable parameter id must resolve to a
-control that effect registers, subject to the exemptions below.
-`scripts/wasm_smoke.mjs` resolves writable promoted ids against
-the running module's registered controls. Fixed topology fields and
-`camera.spin-speed`, which a composed effect holds as the compile-time constant
-`CAMERA_SPIN_RATE`, are exempt.
+A promoted document applies most writable parameters to registered controls by
+name. `color.modulate.v1` fields bind by typed document resource and member ID.
+`scripts/wasm_smoke.mjs` writes and reads back writable typed members. Read-only
+compiled members must match the preset value.
+
+Fixed topology fields, planar fields from source families unused by every
+preset, and `camera.spin-speed` (held by the compile-time constant
+`CAMERA_SPIN_RATE`) are exempt from control-name resolution.
 Derived values are also exempt when the compiled controls used to derive them
 match the document.
 Affine parts a composed stage compiles out register no control and must stay

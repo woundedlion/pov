@@ -485,7 +485,7 @@ template <bool SLICE_4D = false, uint8_t FIXED_SHELL_COUNT = 0> struct Events {
  * relative tolerance of its first distance composites as one layer at that
  * distance with the run's largest coverage.
  * @tparam SLICE_4D Uses the 4D-slice metric.
- * @tparam SHELLS Shell count; at most MAX_SHELLS.
+ * @tparam SHELLS Fixed shell count, at most MAX_SHELLS, or zero for the runtime count.
  * @param normal Unit world ray direction.
  * @param prepared Frame lattice, appearance, and crossing scratch.
  * @return Front-to-back composite of the covered crossings.

@@ -226,7 +226,8 @@ expand_to_primitives(const Recipe &recipe, OpStep *out, size_t cap) {
  * @param a Arena for odd-numbered steps.
  * @param b Arena for even-numbered steps.
  * @return Rebuilt mesh with the arena ownership of replay_steps(). Lowering
- *   can change parity against the authored chain (BEVEL lowers to two steps).
+ *   can change parity against the authored chain (GYRO, NEEDLE, ZIP and BEVEL
+ *   lower to two steps).
  */
 [[maybe_unused]] FLASHMEM static PolyMesh build_steps(uint8_t seed,
                                                       const OpStep *steps,

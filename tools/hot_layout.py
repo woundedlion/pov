@@ -28,9 +28,11 @@ Warm code is the cold and hot flash code outside every hot set that functions
 defined in or instantiated over a `draw_frame` body, or the `Scan::Shader`
 column walkers, reach through the traversed kinds, plus the sections the
 linker's column range routes. It is planned after the hot code into the cache
-sets each effect's gated hot code leaves free. Hot and warm addresses depend
-only on the sizes of hot and warm code, so a size change in a `draw_frame`
-override or in other linker-ordered code moves neither.
+sets each effect's gated hot code leaves free. Hot and warm addresses depend on
+the hot and warm section sizes and on the code linked before the hot fragment.
+That prefix includes startup, .flashmem (including HS_COLD), static initializers,
+and selected solid, mesh-clone and timeline functions. Code linked after the
+warm fragment, including init() and HS_FLASH_MEMBER, leaves both addresses intact.
 
 Run:  python tools/hot_layout.py check --elf firmware.elf --map firmware.map
 """

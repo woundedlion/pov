@@ -6,7 +6,7 @@
 
 /** @file
  * @brief Planar morphs across source lattices under a tracking, translating
- * affine, adjacent to the sample or separated from it by a warp.
+ * affine, and River Stones cell periodicity across the longitude cut.
  */
 
 #include "tests/composed_effect/context.h"

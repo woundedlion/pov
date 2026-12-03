@@ -3,7 +3,7 @@
  * Licensed under the PolyForm Noncommercial License 1.0.0
  */
 /** @file
- * @brief Rotation subdivision and accumulated frame deltas.
+ * @brief Rotation subdivision, frame deltas and local/world motion composition.
  */
 #pragma once
 

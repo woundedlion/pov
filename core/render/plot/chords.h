@@ -411,8 +411,9 @@ public:
    * alternating radii and RADIAL_ANCHOR_ARC otherwise, widened by the interval
    * cap. Without reference chords, use BALANCED_SCREEN_STEP_PX spacing,
    * arc-table density and linear opacity below the default step.
-   * @details Edges share the first edge's radial profile, reversed on alternating
-   * edges. Screen anchors carry quadratic motion between frame start, middle
+   * @pre All edges have the same chart length and radial profile as the
+   * first edge, with the profile reversed on alternating edges.
+   * @details Screen anchors carry quadratic motion between frame start, middle
    * and end. Coherent samples solve their column crossing directly; other
    * chords emit each supported column at its own time. Pole intervals use
    * quadratic endpoint captures in a display-pole chart.

@@ -146,8 +146,8 @@ struct Spec {
   static constexpr ProjectionMotion PROJECTION_MOTION =
       ProjectionMotion::ANIMATED;
   /// Column-time sampling, color fusion and interval palette caches. Final
-  /// hue caches need the hue-rotation table's value grid and the NONE
-  /// brightness envelope.
+  /// hue caches need the hue-rotation table's value grid. An authored
+  /// brightness envelope keeps them only while NONE at both interval endpoints.
   static constexpr TemporalPolicy TEMPORAL = TemporalPolicy::off();
   /// Bakes palette-coordinate by hue-rotation tables.
   static constexpr bool HUE_ROTATION_LUT = true;

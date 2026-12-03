@@ -3,7 +3,7 @@
  * Licensed under the PolyForm Noncommercial License 1.0.0
  */
 /** @file
- * @brief Mobius warp animation tests.
+ * @brief Mobius warp, Mobius flow and lens phase animation.
  */
 #pragma once
 
