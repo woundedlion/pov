@@ -81,8 +81,13 @@ template <typename Shape> struct PulledBackDraws {
   template <int W, int H, typename P, typename... Args>
     requires pulls_back_world<P>
   static void draw(P &pipeline, Canvas &canvas, const Args &...args) {
-    if constexpr (pulls_back_per_pixel<P>)
+    if constexpr (pulls_back_per_pixel<P> && requires {
+                    Shape::template draw<W, H, true, P &>(pipeline, canvas,
+                                                          args...);
+                  })
       Shape::template draw<W, H, true, P &>(pipeline, canvas, args...);
+    else if constexpr (pulls_back_per_pixel<P>)
+      Shape::template draw<W, H, P &>(pipeline, canvas, args...);
     else
       for_each_pulled_copy<W, H>(pipeline, canvas, [&](ScanRef &ref, auto &) {
         Shape::template draw<W, H>(ref, canvas, args...);
@@ -307,7 +312,9 @@ struct PlanarPolygon : detail::PulledBackDraws<PlanarPolygon> {
  * @brief Draws a great-circle line segment of given thickness between two
  *        vectors.
  */
-struct Line {
+struct Line : detail::PulledBackDraws<Line> {
+  using detail::PulledBackDraws<Line>::draw;
+
   /**
    * @brief Rasterizes a great-circle segment between two unit vectors.
    * @tparam W Canvas width in pixels.
@@ -367,29 +374,6 @@ struct Line {
     };
     material.base = paint;
     Scan::rasterize<W, H>(pipeline, canvas, line, material);
-  }
-
-  /**
-   * @brief Line::draw through a pipeline whose leading world stages move
-   *        points: once per copy of rigid stages under their pulled-back
-   *        column basis (Scan::for_each_pulled_copy), or along each pixel's
-   *        pulled-back direction through a stage with a per-pixel inverse.
-   * @tparam W,H Canvas dimensions.
-   * @tparam P Typed pipeline satisfying Scan::pulls_back_world.
-   * @tparam Args Remaining parameter types of the Scan::ScanRef overload.
-   * @param pipeline Pipeline whose leading world stages move the shape.
-   * @param canvas Destination canvas.
-   * @param args Remaining arguments of the Scan::ScanRef overload.
-   */
-  template <int W, int H, typename P, typename... Args>
-    requires pulls_back_world<P>
-  static void draw(P &pipeline, Canvas &canvas, const Args &...args) {
-    if constexpr (pulls_back_per_pixel<P>)
-      draw<W, H, P &>(pipeline, canvas, args...);
-    else
-      for_each_pulled_copy<W, H>(pipeline, canvas, [&](ScanRef &ref, auto &) {
-        draw<W, H>(ref, canvas, args...);
-      });
   }
 };
 
@@ -1245,7 +1229,9 @@ struct Circle : detail::PulledBackDraws<Circle> {
  * the rim, giving the soft glow effects shade through the fragment's
  * register 2.
  */
-struct Point {
+struct Point : detail::PulledBackDraws<Point> {
+  using detail::PulledBackDraws<Point>::draw;
+
   /**
    * @brief Draws a dot centered on a unit vector.
    * @tparam W Canvas width in pixels.
@@ -1290,35 +1276,14 @@ struct Point {
                           thickness, 0.0f);
     Scan::rasterize<W, H>(pipeline, canvas, shape, fragment_shader, debug_bb);
   }
-
-  /**
-   * @brief Point::draw through a pipeline whose leading world stages move
-   *        points: once per copy of rigid stages under their pulled-back
-   *        column basis (Scan::for_each_pulled_copy), or along each pixel's
-   *        pulled-back direction through a stage with a per-pixel inverse.
-   * @tparam W,H Canvas dimensions.
-   * @tparam P Typed pipeline satisfying Scan::pulls_back_world.
-   * @tparam Args Remaining parameter types of the Scan::ScanRef overload.
-   * @param pipeline Pipeline whose leading world stages move the shape.
-   * @param canvas Destination canvas.
-   * @param args Remaining arguments of the Scan::ScanRef overload.
-   */
-  template <int W, int H, typename P, typename... Args>
-    requires pulls_back_world<P>
-  static void draw(P &pipeline, Canvas &canvas, const Args &...args) {
-    if constexpr (pulls_back_per_pixel<P>)
-      draw<W, H, P &>(pipeline, canvas, args...);
-    else
-      for_each_pulled_copy<W, H>(pipeline, canvas, [&](ScanRef &ref, auto &) {
-        draw<W, H>(ref, canvas, args...);
-      });
-  }
 };
 
 /**
  * @brief Draws a solid star shape.
  */
-struct Star {
+struct Star : detail::PulledBackDraws<Star> {
+  using detail::PulledBackDraws<Star>::draw;
+
   /**
    * @brief Rasterizes a solid star.
    * @tparam W Canvas width in pixels.
@@ -1408,58 +1373,6 @@ struct Star {
     auto res = math::get_antipode(basis, radius);
     SDF::Star shape(res.first, res.second, sides, phase, radius > 1.0f);
     Scan::rasterize_solid<W, H>(pipeline, canvas, shape, color, debug_bb);
-  }
-
-  /**
-   * @brief Star::draw through a pipeline whose leading world stages move
-   *        points: once per copy of rigid stages under their pulled-back
-   *        column basis (Scan::for_each_pulled_copy), or along each pixel's
-   *        pulled-back direction through a stage with a per-pixel inverse.
-   * @tparam W,H Canvas dimensions.
-   * @tparam ComputeUVs Whether to compute UV coordinates during distance
-   *         eval.
-   * @tparam P Typed pipeline satisfying Scan::pulls_back_world.
-   * @tparam Args Remaining parameter types of the Scan::ScanRef overload.
-   * @param pipeline Pipeline whose leading world stages move the shape.
-   * @param canvas Destination canvas.
-   * @param args Remaining arguments of the Scan::ScanRef overload.
-   */
-  template <int W, int H, bool ComputeUVs, typename P, typename... Args>
-    requires pulls_back_world<P>
-  static void draw(P &pipeline, Canvas &canvas, const Args &...args) {
-    if constexpr (pulls_back_per_pixel<P>)
-      draw<W, H, ComputeUVs, P &>(pipeline, canvas, args...);
-    else
-      for_each_pulled_copy<W, H>(pipeline, canvas, [&](ScanRef &ref, auto &) {
-        draw<W, H, ComputeUVs>(ref, canvas, args...);
-      });
-  }
-
-  /**
-   * @brief Star::draw through a pipeline whose leading world stages move
-   *        points: once per copy of rigid stages under their pulled-back
-   *        column basis (Scan::for_each_pulled_copy), or along each pixel's
-   *        pulled-back direction through a stage with a per-pixel inverse.
-   * @tparam W,H Canvas dimensions.
-   * @tparam P Typed pipeline satisfying Scan::pulls_back_world.
-   * @tparam Args Remaining parameter types of the Scan::ScanRef overload.
-   * @param pipeline Pipeline whose leading world stages move the shape.
-   * @param canvas Destination canvas.
-   * @param args Remaining arguments of the Scan::ScanRef overload.
-   */
-  template <int W, int H, typename P, typename... Args>
-    requires pulls_back_world<P>
-  static void draw(P &pipeline, Canvas &canvas, const Args &...args) {
-    if constexpr (pulls_back_per_pixel<P> && requires {
-                    draw<W, H, true, P &>(pipeline, canvas, args...);
-                  })
-      draw<W, H, true, P &>(pipeline, canvas, args...);
-    else if constexpr (pulls_back_per_pixel<P>)
-      draw<W, H, P &>(pipeline, canvas, args...);
-    else
-      for_each_pulled_copy<W, H>(pipeline, canvas, [&](ScanRef &ref, auto &) {
-        draw<W, H>(ref, canvas, args...);
-      });
   }
 };
 
