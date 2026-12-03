@@ -100,10 +100,16 @@ inline void test_pullback_ripple_burst_centers() {
   }
 }
 
-/** @brief Cached group support preserves exact angular composition,
-    including samples at the support edges. */
+/** @brief Cached group support preserves angular composition at support edges. */
 inline void test_pullback_single_center_ripple_support() {
   using namespace Pullback::SphereAnimation;
+#if defined(HS_TEST_FAST_MATH)
+  // Fast-math can reassociate the two angle evaluations differently.
+  constexpr float DIRECTION_ROUNDOFF =
+      4.0f * std::numeric_limits<float>::epsilon();
+#else
+  constexpr float DIRECTION_ROUNDOFF = 0.0f;
+#endif
   BurstRippleParams params;
   params.period = 97.46764f;
   params.decay = 0.0f;
@@ -134,10 +140,12 @@ inline void test_pullback_single_center_ripple_support() {
                    tracked.path_length);
       const auto a = grouped_ripples(view, exact, false, &cached.support);
       const auto b = grouped_ripples(view, exact, false);
+      const float roundoff =
+          tracked.path_length > 0.0f ? DIRECTION_ROUNDOFF : 0.0f;
       const auto lazy = supported_ripples(view, deferred);
-      HS_EXPECT_VEC(lazy.sphere, b.sphere, 0.0f);
+      HS_EXPECT_VEC(lazy.sphere, b.sphere, roundoff);
       const auto ordered = supported_ripples(view, cached);
-      HS_EXPECT_VEC(ordered.sphere, b.sphere, 0.0f);
+      HS_EXPECT_VEC(ordered.sphere, b.sphere, roundoff);
       HS_EXPECT_VEC(a.sphere, b.sphere, 0.0f);
       HS_EXPECT_EQ(a.path_length, b.path_length);
     };
