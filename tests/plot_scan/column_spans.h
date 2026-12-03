@@ -264,6 +264,21 @@ inline void test_edge_visible_in_clip_is_conservative() {
   constexpr int TW = 288, TH = 144;
   Pipeline<TW, TH> sink;
 
+  {
+    const ClipRegion clip{0, 2, 116, 117, 0, TW, TH};
+    const auto a = math::pixel_to_vector<TW, TH>(111.25f, 0.25f);
+    const auto b = math::pixel_to_vector<TW, TH>(115.25f, 0.25f);
+    const auto xc = clip.x_clip();
+    HS_CONTEXT("second endpoint only");
+    HS_EXPECT_FALSE(Plot::make_geodesic_edge_span(a, b).have_axis);
+    HS_EXPECT_FALSE((taps_in_clip<TW, TH>(clip, a)));
+    HS_EXPECT_TRUE((taps_in_clip<TW, TH>(clip, b)));
+    HS_EXPECT_FALSE(
+        (Plot::edge_visible_in_clip<TW, TH>(sink, clip, xc, a, a, nullptr)));
+    HS_EXPECT_TRUE(
+        (Plot::edge_visible_in_clip<TW, TH>(sink, clip, xc, a, b, nullptr)));
+  }
+
   hs::random().seed(20260716);
   const int bands[][4] = {
       {0, 72, 0, 144},     // segment quadrant; margin wraps rs past the seam
@@ -314,6 +329,8 @@ inline void test_edge_visible_in_clip_is_conservative() {
           reached =
               taps_in_clip<TW, TH>(cr, sample_reference_arc(a, tangent, angle));
         }
+      } else {
+        reached = reached || taps_in_clip<TW, TH>(cr, b);
       }
       HS_EXPECT_TRUE(got || !reached);
       (got ? visible : culled)++;

@@ -561,21 +561,65 @@ inline void case_planar_chords_empty_storage() {
   chords.init_storage(arena, opaque(0));
 }
 
-/** @brief Death case: a polyline past the bound chord storage traps. */
-inline void case_planar_chords_over_capacity() {
-  static uint8_t arena_buf[Plot::PlanarChords<16, 8>::storage_bytes(2)];
-  Arena arena(arena_buf, sizeof(arena_buf));
+/** @brief Planar chord draw with selectable preparation state. */
+struct PlanarChordGuardFixture {
+  /// Preparation applied before drawing.
+  enum class Preparation {
+    CURRENT,   ///< Canvas clip and sink are prepared.
+    NO_SINK,   ///< Sink preparation is omitted.
+    NO_CHORDS, ///< Chord preparation is omitted.
+    STALE_CLIP ///< Chords are prepared for a different clip.
+  };
+
+  /// Backing bytes for chord and point storage.
+  uint8_t storage[1024];
+  /// Chord and point allocator.
+  Arena arena{storage, sizeof(storage)};
+  /// Chord rasterizer.
   Plot::PlanarChords<16, 8> chords;
-  chords.init_storage(arena, 2);
-  static hs_test::StubEffect fx(16, 8);
-  Canvas canvas(fx);
+  /// Effect backing the canvas.
+  hs_test::StubEffect effect{16, 8};
+  /// Target canvas.
+  Canvas canvas{effect};
+  /// Direct antialiasing sink.
   Filter::Screen::DirectAntiAliasSink<16, 8> sink;
-  sink.prepare(canvas);
-  chords.prepare(canvas.clip());
+  /// Submitted outline vertices.
   Fragments points;
-  auto shader = [](const math::Vector &, Fragment &) {};
-  chords.draw_closed(sink, canvas, points, opaque(3), math::Basis{}, Color4{},
-                     shader);
+
+  /** @brief Constructs a chord draw fixture.
+   * @param prep Preparation to apply. */
+  explicit PlanarChordGuardFixture(Preparation prep = Preparation::CURRENT) {
+    chords.init_storage(arena, 2);
+    if (prep != Preparation::NO_SINK)
+      sink.prepare(canvas);
+    if (prep != Preparation::NO_CHORDS) {
+      ClipRegion clip = canvas.clip();
+      if (prep == Preparation::STALE_CLIP)
+        clip.y_start = opaque(1);
+      chords.prepare(clip);
+    }
+  }
+
+  /** @brief Stores two outline vertices.
+   * @param capacity Number of reserved vertex slots. */
+  void add_two_points(int capacity) {
+    points.bind(arena, capacity);
+    points.push_back(Fragment{math::Y_AXIS});
+    points.push_back(Fragment{math::Y_AXIS});
+  }
+
+  /** @brief Submits the outline to the rasterizer.
+   * @param vertices Declared vertex count excluding the closing vertex. */
+  void draw(int vertices) {
+    chords.draw_closed(sink, canvas, points, vertices, math::Basis{}, Color4{},
+                       [](const math::Vector &, Fragment &) {});
+  }
+};
+
+/** @brief A polyline past the bound chord storage traps. */
+inline void case_planar_chords_over_capacity() {
+  PlanarChordGuardFixture f;
+  f.draw(opaque(3));
 }
 
 /** @brief Draws a timed star with optional motion preparation.
@@ -627,76 +671,32 @@ inline void case_planar_chords_motion_reset() {
 
 /** @brief A chord draw rejects a missing closing vertex. */
 inline void case_planar_chords_missing_closing_vertex() {
-  static uint8_t arena_buf[1024];
-  Arena arena(arena_buf, sizeof(arena_buf));
-  Plot::PlanarChords<16, 8> chords;
-  chords.init_storage(arena, 2);
-  static hs_test::StubEffect fx(16, 8);
-  Canvas canvas(fx);
-  Filter::Screen::DirectAntiAliasSink<16, 8> sink;
-  sink.prepare(canvas);
-  chords.prepare(canvas.clip());
-  Fragments points;
-  points.bind(arena, 2);
-  points.push_back(Fragment{math::Y_AXIS});
-  points.push_back(Fragment{math::Y_AXIS});
-  auto shader = [](const math::Vector &, Fragment &) {};
-  chords.draw_closed(sink, canvas, points, 2, math::Basis{}, Color4{}, shader);
+  PlanarChordGuardFixture f;
+  f.add_two_points(2);
+  f.draw(2);
 }
 
-/** @brief Death case: a chord draw rejects an unprepared direct sink. */
+/** @brief A chord draw rejects an unprepared direct sink. */
 inline void case_planar_chords_sink_unprepared() {
-  static uint8_t arena_buf[1024];
-  Arena arena(arena_buf, sizeof(arena_buf));
-  Plot::PlanarChords<16, 8> chords;
-  chords.init_storage(arena, 2);
-  static hs_test::StubEffect fx(16, 8);
-  Canvas canvas(fx);
-  Filter::Screen::DirectAntiAliasSink<16, 8> sink;
-  chords.prepare(canvas.clip());
-  Fragments points;
-  points.bind(arena, 3);
-  points.push_back(Fragment{math::Y_AXIS});
-  points.push_back(Fragment{math::Y_AXIS});
+  PlanarChordGuardFixture f(PlanarChordGuardFixture::Preparation::NO_SINK);
+  f.add_two_points(3);
   for (int i = 0; i < 2; ++i) {
-    chords.chart_x()[i] = 0.0f;
-    chords.chart_y()[i] = 0.0f;
+    f.chords.chart_x()[i] = 0.0f;
+    f.chords.chart_y()[i] = 0.0f;
   }
-  auto shader = [](const math::Vector &, Fragment &) {};
-  chords.draw_closed(sink, canvas, points, 2, math::Basis{}, Color4{}, shader);
+  f.draw(2);
 }
 
-/** @brief Death case: a chord draw before prepare traps. */
+/** @brief A chord draw before prepare traps. */
 inline void case_planar_chords_unprepared() {
-  static uint8_t arena_buf[Plot::PlanarChords<16, 8>::storage_bytes(2)];
-  Arena arena(arena_buf, sizeof(arena_buf));
-  Plot::PlanarChords<16, 8> chords;
-  chords.init_storage(arena, 2);
-  static hs_test::StubEffect fx(16, 8);
-  Canvas canvas(fx);
-  Filter::Screen::DirectAntiAliasSink<16, 8> sink;
-  sink.prepare(canvas);
-  Fragments points;
-  auto shader = [](const math::Vector &, Fragment &) {};
-  chords.draw_closed(sink, canvas, points, 2, math::Basis{}, Color4{}, shader);
+  PlanarChordGuardFixture f(PlanarChordGuardFixture::Preparation::NO_CHORDS);
+  f.draw(2);
 }
 
-/** @brief Death case: planar chords stale clip. */
+/** @brief A chord draw rejects a stale clip. */
 inline void case_planar_chords_stale_clip() {
-  static uint8_t arena_buf[Plot::PlanarChords<16, 8>::storage_bytes(2)];
-  Arena arena(arena_buf, sizeof(arena_buf));
-  Plot::PlanarChords<16, 8> chords;
-  chords.init_storage(arena, 2);
-  static hs_test::StubEffect fx(16, 8);
-  Canvas canvas(fx);
-  Filter::Screen::DirectAntiAliasSink<16, 8> sink;
-  sink.prepare(canvas);
-  ClipRegion clip = canvas.clip();
-  clip.y_start = opaque(1);
-  chords.prepare(clip);
-  Fragments points;
-  auto shader = [](const math::Vector &, Fragment &) {};
-  chords.draw_closed(sink, canvas, points, 2, math::Basis{}, Color4{}, shader);
+  PlanarChordGuardFixture f(PlanarChordGuardFixture::Preparation::STALE_CLIP);
+  f.draw(2);
 }
 
 /** @brief Death case: band-split storage for under two points traps. */

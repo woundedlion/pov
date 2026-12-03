@@ -311,13 +311,12 @@ inline void test_column_basis_matches_rotated_shapes() {
                        render_column_oracle<W, H>(frame, draw)),
                    lit);
     };
+    compare(motion);
     if (std::string_view(label) == "ring stack") {
       const BasisMotion swing{math::Quaternion(),
                               math::make_rotation(math::X_AXIS, 0.8f)};
       compare(swing);
       compare({swing.current, swing.previous});
-    } else {
-      compare(motion);
     }
   });
 }
@@ -521,9 +520,7 @@ inline void test_flat_volume_shades_at_endpoint() {
   const math::Quaternion spin;
   const SDF::Torus torus{0.35f, 0.16f};
   const Scan::TransformedVolume volume(torus, anchor, spin);
-  auto columns = std::make_unique<Scan::VolumeColumns<W>>();
-  for (int c = 0; c < W / 2; ++c)
-    columns->set(c, anchor, spin);
+  auto columns = held_volume_columns<W>(anchor, spin);
 
   for (const bool temporal : {false, true}) {
     const ScopedTemporalSampling frame_time(temporal);

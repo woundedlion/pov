@@ -46,7 +46,7 @@ const FAMILIES = {
   'sample.spherical-noise.v1': 'Pullback::Source::SphericalNoiseSourceParams',
   'sample.spherical-cells.v1': 'Pullback::Source::SphericalCellsSourceParams',
   'sample.spherical-tiling.v1': 'Pullback::Source::SphericalTilingSourceParams',
-  'field.transfer.ridge.v2': 'Pullback::Lens::NoLensParams',
+  'field.transfer.ridge.v2': 'Pullback::Transfer::NoValueParams',
   'field.transfer.iso-contour.v2': 'Pullback::Transfer::IsoValueParams',
   'field.transfer.smooth-bands.v2': 'Pullback::Transfer::SmoothBandsParams',
   'field.coverage.value-cutout.v2': 'Pullback::ValueCoverage::CutoutValueParams',

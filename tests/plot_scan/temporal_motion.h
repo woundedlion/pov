@@ -9,6 +9,8 @@
 
 #include "tests/plot_scan/fixture.h"
 
+#include <utility>
+
 namespace hs_test {
 namespace plot_scan_tests {
 
@@ -194,19 +196,51 @@ inline void test_interpolants_bound_curved_path() {
   }
 }
 
+/**
+ * @brief Estimates peak second- and third-derivative norms on [0, 1].
+ * @tparam Position Callable writing the position's three components.
+ * @param position Position evaluator for the stencil samples.
+ * @param intervals Number of intervals between grid points.
+ * @param step Finite difference spacing.
+ * @return Maximum sampled second- and third-derivative norms.
+ */
+template <typename Position>
+inline std::pair<double, double>
+max_derivative_norms(Position position, int intervals, double step) {
+  double second = 0.0, third = 0.0;
+  for (int i = 0; i <= intervals; ++i) {
+    const double t = static_cast<double>(i) / intervals;
+    double at[5][3];
+    for (int k = -2; k <= 2; ++k)
+      position(t + k * step, at[k + 2]);
+    double d2 = 0.0, d3 = 0.0;
+    for (int c = 0; c < 3; ++c) {
+      const double c2 = (at[3][c] - 2.0 * at[2][c] + at[1][c]) / (step * step);
+      const double c3 =
+          (at[4][c] - 2.0 * at[3][c] + 2.0 * at[1][c] - at[0][c]) /
+          (2.0 * step * step * step);
+      d2 += c2 * c2;
+      d3 += c3 * c3;
+    }
+    second = std::max(second, sqrt(d2));
+    third = std::max(third, sqrt(d3));
+  }
+  return {second, third};
+}
+
 /** @brief A path linear in Mercator ordinate and longitude stays within its
  *         loxodrome bounds, which it meets crossing the equator. */
 inline void test_interpolants_bound_loxodrome() {
   struct Motion {
     double ordinate, longitude, start;
   };
-  const auto position = [](const Motion &motion, double t, int axis) {
+  const auto position = [](const Motion &motion, double t, double out[3]) {
     const double u = motion.start + motion.ordinate * t;
     const double theta = 0.4 + motion.longitude * t;
     const double horizontal = 1.0 / cosh(u);
-    return axis == 0   ? horizontal * cos(theta)
-           : axis == 1 ? horizontal * sin(theta)
-                       : tanh(u);
+    out[0] = horizontal * cos(theta);
+    out[1] = horizontal * sin(theta);
+    out[2] = tanh(u);
   };
   for (const Motion motion :
        {Motion{0.3, 0.0, -0.15}, Motion{0.0, 0.5, 0.0}, Motion{0.2, -0.3, -0.1},
@@ -216,30 +250,16 @@ inline void test_interpolants_bound_loxodrome() {
     const auto bound =
         Spacetime::PathBound::loxodrome(static_cast<float>(motion.ordinate),
                                         static_cast<float>(motion.longitude));
+    const auto at = [&](double t, double out[3]) { position(motion, t, out); };
     const auto exact = [&](float t) {
-      return math::Vector(static_cast<float>(position(motion, t, 0)),
-                          static_cast<float>(position(motion, t, 1)),
-                          static_cast<float>(position(motion, t, 2)));
+      double out[3];
+      at(t, out);
+      return math::Vector(static_cast<float>(out[0]),
+                          static_cast<float>(out[1]),
+                          static_cast<float>(out[2]));
     };
     check_interpolants(exact, bound, nullptr, false);
-    constexpr double STEP = 1e-3;
-    double second = 0.0, third = 0.0;
-    for (int i = 0; i <= 100; ++i) {
-      const double t = i / 100.0;
-      double d2 = 0.0, d3 = 0.0;
-      for (int axis = 0; axis < 3; ++axis) {
-        const auto at = [&](int k) {
-          return position(motion, t + k * STEP, axis);
-        };
-        const double c2 = (at(1) - 2.0 * at(0) + at(-1)) / (STEP * STEP);
-        const double c3 = (at(2) - 2.0 * at(1) + 2.0 * at(-1) - at(-2)) /
-                          (2.0 * STEP * STEP * STEP);
-        d2 += c2 * c2;
-        d3 += c3 * c3;
-      }
-      second = std::max(second, sqrt(d2));
-      third = std::max(third, sqrt(d3));
-    }
+    const auto [second, third] = max_derivative_norms(at, 100, 1e-3);
     HS_EXPECT_LE(second, bound.second * 1.0001 + 1e-6);
     HS_EXPECT_LE(third, bound.third * 1.0001 + 1e-6);
     if (motion.start + 0.5 * motion.ordinate == 0.0) {
@@ -317,26 +337,8 @@ inline void test_interpolants_bound_warped_great_circle() {
                                                                float(end[1]))
                       : Spacetime::PathBound::warped_great_circle(
                             float(m.turn), float(shift), float(reach));
-    constexpr double STEP = 1e-2;
-    double second = 0.0, third = 0.0;
-    for (int i = 0; i <= 20; ++i) {
-      const double t = i / 20.0;
-      double at[5][3];
-      for (int k = -2; k <= 2; ++k)
-        position(m, t + k * STEP, at[k + 2]);
-      double d2 = 0.0, d3 = 0.0;
-      for (int c = 0; c < 3; ++c) {
-        const double c2 =
-            (at[3][c] - 2.0 * at[2][c] + at[1][c]) / (STEP * STEP);
-        const double c3 =
-            (at[4][c] - 2.0 * at[3][c] + 2.0 * at[1][c] - at[0][c]) /
-            (2.0 * STEP * STEP * STEP);
-        d2 += c2 * c2;
-        d3 += c3 * c3;
-      }
-      second = std::max(second, sqrt(d2));
-      third = std::max(third, sqrt(d3));
-    }
+    const auto [second, third] = max_derivative_norms(
+        [&](double t, double out[3]) { position(m, t, out); }, 20, 1e-2);
     HS_CONTEXT("trial", trial);
     HS_EXPECT_LE(second, double(bound.second) * 1.001 + 1e-9);
     HS_EXPECT_LE(third, double(bound.third) * 1.001 + 1e-9);

@@ -176,9 +176,7 @@ inline void test_volume_timed_shader_reads_column_sweep_time() {
   const math::Quaternion q =
       math::make_rotation(math::Vector(0.3f, 1.0f, 0.2f).normalized(), 0.8f);
   constexpr float BOUNDS = 0.42f;
-  auto columns = std::make_unique<Scan::VolumeColumns<W>>();
-  for (int c = 0; c < W / 2; ++c)
-    columns->set(c, centre, q);
+  auto columns = held_volume_columns<W>(centre, q);
   const std::vector<Pixel> drawn =
       render_stub_frame<W, H>([&](Pipeline<W, H> &pipeline, Canvas &canvas) {
         Scan::TransformedVolume volume(TORUS, centre, q);

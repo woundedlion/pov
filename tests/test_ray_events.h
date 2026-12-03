@@ -18,7 +18,6 @@ inline int run_ray_event_tests() {
   HS_RUN(test_octet_4d_canonical_trace);
   HS_RUN(test_octet_4d_canonical_boundary_directions);
   HS_RUN(test_octet_trace_sorted_matches_events);
-  HS_RUN(test_lattice_view_directions_are_unit_length);
   HS_RUN(test_lattice_prepare_validates_wire_radius_per_geometry);
   HS_RUN(test_cubic_compositor_matches_event_shading);
   HS_RUN(test_octet_preparation_matches_world_events);

@@ -915,7 +915,7 @@ inline void catalog_assignments_sample_planar_v1() {
 
 /** @brief Compiles catalog assignments for field.transfer.ridge.v2. */
 inline void catalog_assignments_field_transfer_ridge_v2() {
-  Pullback::Lens::NoLensParams params;
+  Pullback::Transfer::NoValueParams params;
   (void)params;
 }
 

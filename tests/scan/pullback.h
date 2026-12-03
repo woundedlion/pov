@@ -42,6 +42,15 @@ static_assert(Scan::pullback_stage_count<
 inline const math::Vector PULLED_NORMAL =
     math::Vector(0.8f, 0.2f, -0.56f).normalized();
 
+/** @brief Unit normal of the slice fixture's southern star. */
+inline const math::Vector PULLED_SOUTH =
+    math::Vector(0.5f, -0.7f, 0.5f).normalized();
+/** @brief Unit normal of the slice fixture's northern star. */
+inline const math::Vector PULLED_NORTH =
+    math::Vector(-0.4f, 0.7f, 0.6f).normalized();
+/** @brief Slice fixture star radius, in radians. */
+inline constexpr float SLICE_STAR_RADIUS = 0.15f;
+
 /** @brief Solid and stroke draws at a pose, through any pipeline. */
 template <int W, int H> struct PulledDraws {
   /** @brief Solid star drawn at @p q.
@@ -178,8 +187,6 @@ inline void test_scan_pulls_back_through_replicas() {
 inline void test_scan_pulls_back_through_orient_slice() {
   constexpr int W = 96, H = 48;
   const ScopedPoleLod lod(0.0f);
-  const math::Vector south = math::Vector(0.5f, -0.7f, 0.5f).normalized();
-  const math::Vector north = math::Vector(-0.4f, 0.7f, 0.6f).normalized();
   const BasisMotion swing{math::make_rotation(math::Y_AXIS, 0.4f),
                           math::make_rotation(math::Y_AXIS, 0.7f)};
   const BasisMotion tilt = tilted_motion(0.2f);
@@ -189,10 +196,12 @@ inline void test_scan_pulls_back_through_orient_slice() {
   slices[1].push(tilt.current);
   Pipeline<W, H, Filter::World::OrientSlice> sliced(Filter::World::OrientSlice(
       std::span<const math::Orientation<>>(slices), math::Y_AXIS));
-  const math::Basis south_basis = math::make_basis(math::Quaternion(), south);
-  const math::Basis north_basis = math::make_basis(math::Quaternion(), north);
-  const SDF::Star south_star(south_basis, 0.15f, 5, 0.0f);
-  const SDF::Star north_star(north_basis, 0.15f, 5, 0.0f);
+  const math::Basis south_basis =
+      math::make_basis(math::Quaternion(), PULLED_SOUTH);
+  const math::Basis north_basis =
+      math::make_basis(math::Quaternion(), PULLED_NORTH);
+  const SDF::Star south_star(south_basis, SLICE_STAR_RADIUS, 5, 0.0f);
+  const SDF::Star north_star(north_basis, SLICE_STAR_RADIUS, 5, 0.0f);
   const auto pulled = [&](auto &pipeline, Canvas &canvas) {
     const SDF::Union<SDF::Star, SDF::Star> both(south_star, north_star);
     Scan::rasterize<W, H, false>(pipeline, canvas, both, basis_flat_shader);
@@ -203,19 +212,19 @@ inline void test_scan_pulls_back_through_orient_slice() {
     const bool at_normal = SDF::distance_of(star, normal).dist < 0.0f;
     return selector.slice_of(at_normal ? normal : -normal);
   };
-  const size_t south_slice = slice_of(south_star, south);
-  HS_EXPECT_NE(south_slice, slice_of(north_star, north));
+  const size_t south_slice = slice_of(south_star, PULLED_SOUTH);
+  HS_EXPECT_NE(south_slice, slice_of(north_star, PULLED_NORTH));
   const auto parts = [&](Pipeline<W, H> &pipeline, Canvas &canvas,
                          const math::Quaternion &q0,
                          const math::Quaternion &q1) {
     const math::Basis turned_south =
-        math::make_basis(south_slice ? q1 : q0, south);
+        math::make_basis(south_slice ? q1 : q0, PULLED_SOUTH);
     const math::Basis turned_north =
-        math::make_basis(south_slice ? q0 : q1, north);
-    const SDF::Star first(south_slice ? turned_north : turned_south, 0.15f, 5,
-                          0.0f);
-    const SDF::Star second(south_slice ? turned_south : turned_north, 0.15f, 5,
-                           0.0f);
+        math::make_basis(south_slice ? q0 : q1, PULLED_NORTH);
+    const SDF::Star first(south_slice ? turned_north : turned_south,
+                          SLICE_STAR_RADIUS, 5, 0.0f);
+    const SDF::Star second(south_slice ? turned_south : turned_north,
+                           SLICE_STAR_RADIUS, 5, 0.0f);
     Scan::rasterize<W, H, false>(pipeline, canvas, first, basis_flat_shader);
     Scan::rasterize<W, H, false>(pipeline, canvas, second, basis_flat_shader);
   };
@@ -282,8 +291,6 @@ inline void test_scan_pulls_back_under_column_basis() {
 inline void test_scan_pulls_back_orient_slice_under_column_basis() {
   constexpr int W = 96, H = 48;
   const ScopedPoleLod lod(0.0f);
-  const math::Vector south = math::Vector(0.5f, -0.7f, 0.5f).normalized();
-  const math::Vector north = math::Vector(-0.4f, 0.7f, 0.6f).normalized();
   const BasisMotion motion{
       math::Quaternion(),
       math::make_rotation(math::Vector(0.3f, 0.2f, 0.9f).normalized(), 0.3f)};
@@ -298,20 +305,20 @@ inline void test_scan_pulls_back_orient_slice_under_column_basis() {
   const auto slice_of = [&](const math::Vector &normal,
                             const math::Quaternion &q) {
     const math::Basis basis = math::make_basis(q, normal);
-    const SDF::Star star(basis, 0.15f, 5, 0.0f);
+    const SDF::Star star(basis, SLICE_STAR_RADIUS, 5, 0.0f);
     const bool at_normal = SDF::distance_of(star, basis.v).dist < 0.0f;
     return selector.slice_of(at_normal ? basis.v : -basis.v);
   };
-  HS_EXPECT_NE(slice_of(south, motion.current),
-               slice_of(north, motion.current));
+  HS_EXPECT_NE(slice_of(PULLED_SOUTH, motion.current),
+               slice_of(PULLED_NORTH, motion.current));
   auto table = std::make_unique<Scan::ColumnBasisTable<W, H>>();
   const Scan::ColumnBasis time =
       table->prepare(motion.previous, motion.current);
   const auto pulled = [&](auto &pipeline, Canvas &canvas) {
-    const math::Basis a = math::make_basis(motion.current, south);
-    const math::Basis b = math::make_basis(motion.current, north);
-    const SDF::Star sa(a, 0.15f, 5, 0.0f);
-    const SDF::Star sb(b, 0.15f, 5, 0.0f);
+    const math::Basis a = math::make_basis(motion.current, PULLED_SOUTH);
+    const math::Basis b = math::make_basis(motion.current, PULLED_NORTH);
+    const SDF::Star sa(a, SLICE_STAR_RADIUS, 5, 0.0f);
+    const SDF::Star sb(b, SLICE_STAR_RADIUS, 5, 0.0f);
     const SDF::Union<SDF::Star, SDF::Star> both(sa, sb);
     Scan::rasterize<W, H, false>(pipeline, canvas, both, basis_flat_shader);
   };
@@ -320,11 +327,11 @@ inline void test_scan_pulls_back_orient_slice_under_column_basis() {
         const math::Quaternion q =
             math::slerp(motion.previous, motion.current, u).normalized();
         for (size_t slice : {0u, 1u})
-          for (const math::Vector &normal : {south, north})
+          for (const math::Vector &normal : {PULLED_SOUTH, PULLED_NORTH})
             if (slice_of(normal, q) == slice) {
               const math::Basis basis =
                   math::make_basis(slices[slice].get() * q, normal);
-              const SDF::Star star(basis, 0.15f, 5, 0.0f);
+              const SDF::Star star(basis, SLICE_STAR_RADIUS, 5, 0.0f);
               Scan::rasterize<W, H, false>(pipeline, canvas, star,
                                            basis_flat_shader);
             }
@@ -393,17 +400,16 @@ inline void test_scan_pulls_back_through_later_and_identity_stages() {
   Pipeline<W, H, Filter::World::Orient, Filter::World::OrientSlice> later(
       turned, Filter::World::OrientSlice(
                   std::span<const math::Orientation<>>(slices), math::Y_AXIS));
-  const math::Vector south = math::Vector(0.5f, -0.7f, 0.5f).normalized();
-  const math::Vector north = math::Vector(-0.4f, 0.7f, 0.6f).normalized();
-  const math::Basis sb = math::make_basis(math::Quaternion(), south);
-  const math::Basis nb = math::make_basis(math::Quaternion(), north);
-  const SDF::Star south_star(sb, 0.15f, 5, 0.0f);
-  const SDF::Star north_star(nb, 0.15f, 5, 0.0f);
+  const math::Basis sb = math::make_basis(math::Quaternion(), PULLED_SOUTH);
+  const math::Basis nb = math::make_basis(math::Quaternion(), PULLED_NORTH);
+  const SDF::Star south_star(sb, SLICE_STAR_RADIUS, 5, 0.0f);
+  const SDF::Star north_star(nb, SLICE_STAR_RADIUS, 5, 0.0f);
   const auto slice_of = [&](const SDF::Star &star, const math::Vector &n) {
     const bool at_normal = SDF::distance_of(star, n).dist < 0.0f;
     return selector.slice_of(math::rotate(at_normal ? n : -n, turn));
   };
-  HS_EXPECT_NE(slice_of(south_star, south), slice_of(north_star, north));
+  HS_EXPECT_NE(slice_of(south_star, PULLED_SOUTH),
+               slice_of(north_star, PULLED_NORTH));
   HS_EXPECT_GT(
       expect_factored_tolerance<W>(
           "slice after orient",
@@ -414,21 +420,21 @@ inline void test_scan_pulls_back_through_later_and_identity_stages() {
                                  Scan::rasterize<W, H, false>(
                                      pipeline, canvas, both, basis_flat_shader);
                                }),
-          render_stub_frame<W, H>(
-              [&](Pipeline<W, H> &pipeline, Canvas &canvas) {
-                for (size_t slice : {0u, 1u})
-                  for (const math::Vector &normal : {south, north}) {
-                    const SDF::Star &star =
-                        normal.y < 0.0f ? south_star : north_star;
-                    if (slice_of(star, normal) != slice)
-                      continue;
-                    const math::Basis basis =
-                        math::make_basis(slices[slice].get() * turn, normal);
-                    const SDF::Star moved(basis, 0.15f, 5, 0.0f);
-                    Scan::rasterize<W, H, false>(pipeline, canvas, moved,
-                                                 basis_flat_shader);
-                  }
-              })),
+          render_stub_frame<W, H>([&](Pipeline<W, H> &pipeline,
+                                      Canvas &canvas) {
+            for (size_t slice : {0u, 1u})
+              for (const math::Vector &normal : {PULLED_SOUTH, PULLED_NORTH}) {
+                const SDF::Star &star =
+                    normal.y < 0.0f ? south_star : north_star;
+                if (slice_of(star, normal) != slice)
+                  continue;
+                const math::Basis basis =
+                    math::make_basis(slices[slice].get() * turn, normal);
+                const SDF::Star moved(basis, SLICE_STAR_RADIUS, 5, 0.0f);
+                Scan::rasterize<W, H, false>(pipeline, canvas, moved,
+                                             basis_flat_shader);
+              }
+          })),
       20);
 }
 
@@ -848,9 +854,7 @@ inline void check_walkers_follow_motion(const BasisMotion &motion,
   const auto shade = [](const math::Vector &, Fragment &f) {
     f.color = Color4(Pixel(41000, 23000, 7000), 1.0f);
   };
-  auto columns = std::make_unique<Scan::VolumeColumns<W>>();
-  for (int c = 0; c < W / 2; ++c)
-    columns->set(c, anchor, spin);
+  auto columns = held_volume_columns<W>(anchor, spin);
   HS_EXPECT_GT(
       expect_factored_tolerance<W>(
           "volume", render([&](auto &pipeline, Canvas &canvas) {
@@ -1247,9 +1251,7 @@ inline void test_volume_pulls_back_through_stretching_mobius() {
   const auto shade = [](const math::Vector &, Fragment &f) {
     f.color = Color4(Pixel(41000, 23000, 7000), 1.0f);
   };
-  auto columns = std::make_unique<Scan::VolumeColumns<W>>();
-  for (int c = 0; c < W / 2; ++c)
-    columns->set(c, anchor, spin);
+  auto columns = held_volume_columns<W>(anchor, spin);
   const auto draw = [&](auto &pipeline, Canvas &canvas) {
     Scan::TransformedVolume volume(torus, anchor, spin);
     Scan::Volume::draw<W, H>(pipeline, canvas, anchor, 0.55f, volume, shade, 32,
@@ -1309,9 +1311,7 @@ inline void test_volume_columns_fit_through_replicate_and_orient() {
   const math::Quaternion spin;
   const SDF::Torus torus{0.35f, 0.16f};
   const Scan::TransformedVolume volume(torus, anchor, spin);
-  auto columns = std::make_unique<Scan::VolumeColumns<W>>();
-  for (int c = 0; c < W / 2; ++c)
-    columns->set(c, anchor, spin);
+  auto columns = held_volume_columns<W>(anchor, spin);
 
   const auto frame =
       render_through<W, H>(pipeline, [&](auto &pipe, Canvas &canvas) {

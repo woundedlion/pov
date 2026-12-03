@@ -40,6 +40,22 @@
 
 namespace hs_test::scan_tests {
 
+/**
+ * @brief Builds a held placement for all columns on one arm.
+ * @tparam W Canvas width.
+ * @param centre Volume center in world space.
+ * @param q Volume orientation.
+ * @return Column table with the same placement at every sweep time.
+ */
+template <int W>
+inline std::unique_ptr<Scan::VolumeColumns<W>>
+held_volume_columns(const math::Vector &centre, const math::Quaternion &q) {
+  auto columns = std::make_unique<Scan::VolumeColumns<W>>();
+  for (int c = 0; c < W / 2; ++c)
+    columns->set(c, centre, q);
+  return columns;
+}
+
 /** @brief Captures coverage per pixel and counts repeated plots.
  * @tparam W Canvas width.
  * @tparam H Canvas height. */

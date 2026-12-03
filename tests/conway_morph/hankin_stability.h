@@ -241,6 +241,7 @@ inline void test_hankin_sweep_vertex_stability() {
  */
 inline void test_opleg_hankin_sweep_smoke() {
   for (const StepLegSite &site : HANKIN_SWEEP_SITES) {
+    HS_CONTEXT(site.name);
     const auto split = islamic_split(IslamicStars<288, 144>::GENERATED_BUDGET);
     hs::random().seed(2026u);
 
@@ -287,9 +288,9 @@ inline void test_opleg_hankin_sweep_smoke() {
     HS_EXPECT_EQ(probe.drawn, (size_t)SWEEP);
     HS_EXPECT_EQ(probe.faces, landing.faces);
     HS_EXPECT_LT(probe.worst_step, MAX_STEP_CHORD);
-    std::printf("  [opleg hankin] worst per-frame vertex step %.4f chord "
+    std::printf("  [opleg hankin] %s: worst per-frame vertex step %.4f chord "
                 "(bound %.2f)\n",
-                (double)probe.worst_step, (double)MAX_STEP_CHORD);
+                site.name, (double)probe.worst_step, (double)MAX_STEP_CHORD);
 
     Arena arrival_arena(morph_aux_buf, sizeof(morph_aux_buf));
     PolyMesh arrival;
@@ -314,7 +315,7 @@ inline void test_opleg_hankin_sweep_smoke() {
           runner_d = d;
         }
       }
-      HS_CONTEXT(site.name, f);
+      HS_CONTEXT("face", f);
       HS_EXPECT_EQ(best, f);
       HS_EXPECT_LT(best_d, 0.5f * runner_d);
     }

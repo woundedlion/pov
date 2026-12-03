@@ -390,7 +390,7 @@ inline void test_medial_dual_bridge_wellformed() {
         if (s == 0)
           first = fp;
         else
-          expect_same_fingerprint(fp, first); // fixed emission order/count
+          expect_same_fingerprint(fp, first);
       }
       total_inv += conway_tests::count_inward_winding(frame);
       worst_4pi =

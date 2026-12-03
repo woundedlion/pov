@@ -203,40 +203,6 @@ inline void case_generated_palette_bank_unknown_mode() {
   (void)bank.palette(opaque(static_cast<Mode>(3)));
 }
 
-/**
- * @brief Death case: cloning a BakedPalette from itself must trap.
- * @details Color surface — clone_from allocates fresh storage into this handle
- *          before reading @c src, so a self-clone memcpys uninitialized arena
- *          onto itself and leaves the LUT filled with garbage.
- */
-inline void case_baked_palette_clone_from_self() {
-  static uint8_t buf[4 * BakedPalette::required_arena_bytes()];
-  Arena a(buf, sizeof(buf));
-  SolidColorPalette src(Color4(Pixel(255, 0, 0), 1.0f));
-  BakedPaletteStorage lut;
-  lut.bake(a, src);
-  const BakedPalette &self = opaque(&lut)->view();
-  lut.clone_from(self, a); // -> HS_CHECK
-}
-
-/**
- * @brief Death case: blending a BakedPalette with itself as an endpoint must
- *        trap.
- * @details Color surface — bake_blend reallocates this handle before walking
- *          the endpoints, so an endpoint that is the output reads the fresh
- *          uninitialized arena instead of the baked LUT.
- */
-inline void case_baked_palette_bake_blend_self() {
-  static uint8_t buf[4 * BakedPalette::required_arena_bytes()];
-  Arena a(buf, sizeof(buf));
-  SolidColorPalette src(Color4(Pixel(255, 0, 0), 1.0f));
-  BakedPaletteStorage from, dst;
-  from.bake(a, src);
-  dst.bake(a, src);
-  const BakedPalette &self = opaque(&dst)->view();
-  dst.bake_blend(a, from, self, opaque(0.5f)); // -> HS_CHECK
-}
-
 /** @brief Independent baked palette endpoints and output storage. */
 struct PaletteGuardFixture {
   /// Backing bytes for the palette tables.
@@ -258,6 +224,21 @@ struct PaletteGuardFixture {
     second.bake(arena, source);
   }
 };
+
+/** @brief A baked palette cannot be cloned onto itself. */
+inline void case_baked_palette_clone_from_self() {
+  PaletteGuardFixture f;
+  const BakedPalette &self = opaque(&f.first)->view();
+  f.first.clone_from(self, f.arena);
+}
+
+/** @brief A blend output cannot alias an endpoint. */
+inline void case_baked_palette_bake_blend_self() {
+  PaletteGuardFixture f;
+  f.output.bake(f.arena, f.source);
+  const BakedPalette &self = opaque(&f.output)->view();
+  f.output.bake_blend(f.arena, f.first.view(), self, opaque(0.5f));
+}
 
 /** @brief A rebake requires output storage. */
 inline void case_baked_palette_rebake_unbaked() {

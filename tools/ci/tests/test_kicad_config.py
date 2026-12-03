@@ -37,6 +37,22 @@ class KiCadConfigTests(unittest.TestCase):
                 self.assertEqual({name: (config / version / name).read_bytes() for name in tables},
                                  tables)
 
+    def test_generation_blocker_leaves_config_uncreated(self):
+        message = "KiCad stock footprints not found; set KICAD_FOOTPRINT_DIR"
+        errors = io.StringIO()
+        with tempfile.TemporaryDirectory() as directory:
+            config = Path(directory) / "config"
+            with (
+                patch.object(kicad_config, "generation_blockers", return_value=[message]),
+                patch.object(kicad_config, "kicad_cli") as cli,
+                patch.object(sys, "argv", ["kicad_config.py", str(config)]),
+                contextlib.redirect_stderr(errors),
+            ):
+                self.assertEqual(kicad_config.main(), 1)
+            self.assertIn(message, errors.getvalue())
+            self.assertFalse(config.exists())
+            cli.assert_not_called()
+
     def test_missing_table_names_the_searched_directory(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory).resolve()

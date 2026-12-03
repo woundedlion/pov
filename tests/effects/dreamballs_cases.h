@@ -813,7 +813,8 @@ inline void test_dreamballs_retained_history_resets() {
   HS_EXPECT_FALSE(WB::history_ready(effect));
   run_frames(effect, 4);
   HS_EXPECT_TRUE(WB::history_ready(effect));
-  const float alpha = effect.getParameters().find("Alpha")->get_requested();
+  HS_REQUIRED_PARAM(alpha_def, effect, "Alpha");
+  const float alpha = alpha_def->get_requested();
   HS_EXPECT_EQ(effect.updateParameter("Alpha", 0.0f), ParamSetResult::APPLIED);
   run_frames(effect, 3);
   HS_EXPECT_FALSE(WB::history_ready(effect));

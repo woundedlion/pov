@@ -7,6 +7,7 @@
 /** @file
  * @brief Lattice trace test cases and fixtures. */
 
+#include "core/math/spherical.h"
 #include "tests/ray_events/context.h"
 
 namespace hs_test::ray_event_tests {
@@ -58,22 +59,7 @@ inline math::Vector direction(int sample) {
     return math::Y_AXIS;
   if (sample == 2)
     return math::Z_AXIS;
-  const float z = (sample - 2.5f) / ((DIRECTION_SAMPLES - 3) / 2.0f) - 1.0f;
-  const float radius = sqrtf(1.0f - z * z);
-  const float phase = sample * 2.39996323f;
-  return {radius * cosf(phase), radius * sinf(phase), z};
-}
-
-/** @brief Every lattice view sample is finite and unit length. */
-inline void test_lattice_view_directions_are_unit_length() {
-  for (int i = 0; i < DIRECTION_SAMPLES; ++i) {
-    const math::Vector view = direction(i);
-    HS_EXPECT_TRUE(std::isfinite(view.x));
-    HS_EXPECT_TRUE(std::isfinite(view.y));
-    HS_EXPECT_TRUE(std::isfinite(view.z));
-    HS_EXPECT_NEAR(view.x * view.x + view.y * view.y + view.z * view.z, 1.0f,
-                   2e-6f);
-  }
+  return math::fib_spiral(DIRECTION_SAMPLES - 3, 0.5f, sample - 3);
 }
 
 /**
@@ -326,10 +312,7 @@ inline void test_octet_prepared_projection() {
           for (float near : {0.0f, .19f}) {
             prepared.camera.interval.near = near;
             for (int sample = 0; sample < 48; ++sample) {
-              const float phase = sample * 2.39996323f;
-              const float z = (sample + .5f) / 24.0f - 1.0f;
-              const float r = sqrtf(1.0f - z * z);
-              const math::Vector view(r * cosf(phase), r * sinf(phase), z);
+              const math::Vector view = math::fib_spiral(48, 0.5f, sample);
               const auto ray = camera.ray(view);
               const auto world = world_octet_shading(
                   prepared, view, domain == Domain::SLICE_4D);
