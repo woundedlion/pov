@@ -151,6 +151,7 @@ inline int run_plot_scan_tests() {
   HS_RUN(test_clip_x_wrap_matches_modulo);
   HS_RUN(test_row_span_covers_arc_bulge);
   HS_RUN(test_cap_may_touch_clip_is_conservative);
+  HS_RUN(test_planar_star_cap_keeps_aa_row);
   HS_RUN(test_visible_chunk_mask_covers_sampled_ring);
   HS_RUN(test_chunk_mask_padding_exact_masks);
   HS_RUN(test_for_each_chunk_span_tiles_columns);

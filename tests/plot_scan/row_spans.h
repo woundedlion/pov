@@ -7,6 +7,8 @@
  * @brief Conservative row spans, cap clipping and chunk traversal tests.
  */
 
+#include "core/render/filter/screen_direct_aa_sink.h"
+#include "core/render/plot/contour_layout.h"
 #include "tests/plot_scan/fixture.h"
 #include "tests/plot_scan/sampling_fixture.h"
 
@@ -200,6 +202,48 @@ inline void test_cap_may_touch_clip_is_conservative() {
 
   HS_EXPECT_GT(rejects, 100);
   HS_EXPECT_GT(reaches, 100);
+}
+
+/** @brief A star's cap includes antialias taps that reach the clipped row. */
+inline void test_planar_star_cap_keeps_aa_row() {
+  constexpr int W = 96, H = 20;
+  constexpr int TOP = 10;
+  constexpr float RADIUS = 0.01f;
+  constexpr int SIDES = 5;
+  const auto center = math::pixel_to_vector<W, H>(24.25f, 9.2f);
+  const auto basis = math::make_basis(math::Quaternion(), center);
+  auto draw = [&](bool gated) {
+    StubEffect effect(W, H);
+    effect.set_clip(TOP, H, 0, W);
+    effect.set_margin(0);
+    {
+      Canvas canvas(effect);
+      const ClipRegion &clip = canvas.clip();
+      if (!gated || Plot::planar_star_cap_visible<W, H>(
+                        clip, Plot::make_cap_center(clip, center),
+                        Plot::make_cap_center(clip, -center), RADIUS, 0.0f)) {
+        ScratchScope scope(scratch_arena_a);
+        Fragments points;
+        points.bind(scratch_arena_a, 2 * SIDES + 2);
+        Plot::Star<Plot::PlanarProjection>::sample_positions(
+            points, basis, RADIUS, SIDES, 0.0f);
+        Filter::Screen::DirectAntiAliasSink<W, H> sink;
+        sink.prepare(canvas);
+        auto shade = [](const math::Vector &, Fragment &fragment) {
+          fragment.color = Color4(Pixel(65535, 65535, 65535), 1.0f);
+        };
+        Plot::rasterize<W, H, Plot::PLANAR_CHORD_RASTER_CONFIG>(
+            sink, canvas, points, shade,
+            {.projection = Plot::RasterProjection::planar(basis),
+             .omit_end = true});
+      }
+    }
+    effect.advance_display();
+    return effect.get_pixel(24, TOP).r;
+  };
+  const uint16_t reference = draw(false);
+  HS_EXPECT_GT(reference, 0);
+  HS_EXPECT_EQ(draw(true), reference);
 }
 
 /**

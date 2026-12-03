@@ -10,6 +10,7 @@
  *        stack, and the per-frame inputs its renderers share.
  */
 
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -79,10 +80,11 @@ template <int W, int H>
 HS_HOT_INLINE bool
 planar_star_cap_visible(const ClipRegion &clip, const CapCenter &near_cap,
                         const CapCenter &far_cap, float radius, float pad) {
-  constexpr float AA_PAD = 2.0f * math::PI_F / W;
+  const float aa_pad =
+      std::max(math::RADIANS_PER_COLUMN<W>, math::RADIANS_PER_ROW<H>);
   const bool far_side = radius > 1.0f;
   const float cap_radius = far_side ? 2.0f - radius : radius;
-  const float half_angle = cap_radius * (math::PI_F / 2.0f) + AA_PAD + pad;
+  const float half_angle = cap_radius * (math::PI_F / 2.0f) + aa_pad + pad;
   const float t2 = fminf(half_angle, math::PI_F);
   return cap_may_touch_clip<H>(clip, far_side ? far_cap : near_cap, t2,
                                sinf(t2));
