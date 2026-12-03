@@ -12,9 +12,16 @@
 #include "core/platform/attributes.h"
 #include <cmath>
 
+#if defined(__EMSCRIPTEN__) || HS_ENABLE_TEST_HOOKS || HS_ENABLE_TEMPORAL_SWITCH
+/** @brief Whether the flat-surface sampling setter is available. */
+#define HS_FLAT_SURFACE_MUTABLE 1
+#else
+#define HS_FLAT_SURFACE_MUTABLE 0
+#endif
+
 namespace Spacetime {
 
-#if defined(__EMSCRIPTEN__) || HS_ENABLE_TEST_HOOKS || HS_ENABLE_TEMPORAL_SWITCH
+#if HS_FLAT_SURFACE_MUTABLE
 namespace detail {
 inline bool flat = false; ///< Simulator sweep-time sampling selection.
 }

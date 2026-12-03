@@ -313,7 +313,7 @@ inline void reset_globals() {
   Timeline().clear();
   hs::random().seed(FIXTURE_SEED);
   hs::clear_mock_time();
-#if defined(__EMSCRIPTEN__) || HS_ENABLE_TEST_HOOKS
+#if HS_FLAT_SURFACE_MUTABLE
   Spacetime::set_flat_surface(false);
 #endif
   Render::pole_lod_aggressiveness = HS_POLE_LOD_DEFAULT;
