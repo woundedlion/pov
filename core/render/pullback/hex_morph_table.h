@@ -4,6 +4,8 @@
  */
 #pragma once
 
+#include <bit>
+
 #include "core/pattern/sources.h"
 
 /** @file hex_morph_table.h
@@ -15,8 +17,20 @@ namespace Pullback::Source {
 struct HexMorphTable {
   /// Intervals per lattice coordinate.
   static constexpr int STEPS = 32;
+  static_assert(std::has_single_bit(static_cast<unsigned>(STEPS)));
+
+  /// Number of tiles in one hexagonal lattice period.
+  static constexpr unsigned TILE_COUNT = 3;
+  /// Fractional bits in a fixed-point coordinate.
+  static constexpr int FRACTION_BITS = 8;
+  /// Fixed-point units in one interpolation interval.
+  static constexpr int UNIT = 1 << FRACTION_BITS;
+  /// Coordinate bits below the tile index.
+  static constexpr int PERIOD_BITS =
+      FRACTION_BITS + std::countr_zero(static_cast<unsigned>(STEPS));
+
   /// Quantized field samples indexed by tile and lattice coordinates.
-  uint16_t values[3][STEPS + 1][STEPS + 1]{};
+  uint16_t values[TILE_COUNT][STEPS + 1][STEPS + 1]{};
   /** @var HexMorphTable::softness
    * @brief Cell softness of the resident profile. */
   /** @var HexMorphTable::shape
@@ -40,7 +54,7 @@ struct HexMorphTable {
     shape = p.cell_shape;
     auto sample_params = p;
     sample_params.cell_scale = 1.0f;
-    for (int tile = 0; tile < 3; ++tile)
+    for (unsigned tile = 0; tile < TILE_COUNT; ++tile)
       for (int i = 0; i <= STEPS; ++i)
         for (int j = 0; j <= STEPS; ++j) {
           const float a = tile + static_cast<float>(i) / STEPS;
@@ -57,9 +71,9 @@ struct HexMorphTable {
    * @param x Lattice coordinate in periods.
    * @return Signed fixed-point table coordinate. */
   static HS_HOT_INLINE int fixed_coordinate(float x) {
-    constexpr float factor = 256.0f * STEPS;
+    constexpr float factor = static_cast<float>(UNIT) * STEPS;
     if (fabsf(x) >= 2147483648.0f / factor)
-      x = fmodf(x, 3.0f);
+      x = fmodf(x, static_cast<float>(TILE_COUNT));
     return static_cast<int>(floorf(x * factor));
   }
 
@@ -71,22 +85,24 @@ struct HexMorphTable {
     const float y = math::SQRT_3 * coord.im;
     const int a = fixed_coordinate((coord.re + y) * scale);
     const int b = fixed_coordinate((coord.re - y) * scale);
-    const unsigned tile = (2147483646u + (a >> 13) - (b >> 13)) % 3u;
-    const unsigned i = (a >> 8) & (STEPS - 1);
-    const unsigned j = (b >> 8) & (STEPS - 1);
-    const int da = a & 255, db = b & 255;
+    constexpr unsigned TILE_BIAS = (1u << 31) / TILE_COUNT * TILE_COUNT;
+    const unsigned tile =
+        (TILE_BIAS + (a >> PERIOD_BITS) - (b >> PERIOD_BITS)) % TILE_COUNT;
+    const unsigned i = (a >> FRACTION_BITS) & (STEPS - 1);
+    const unsigned j = (b >> FRACTION_BITS) & (STEPS - 1);
+    const int da = a & (UNIT - 1), db = b & (UNIT - 1);
     const auto &grid = values[tile];
     const int x = grid[i + 1][j], edge_y = grid[i][j + 1];
     int value;
-    if (da + db <= 256) {
+    if (da + db <= UNIT) {
       const int base = grid[i][j];
-      value = 256 * base + da * (x - base) + db * (edge_y - base);
+      value = UNIT * base + da * (x - base) + db * (edge_y - base);
     } else {
       const int base = grid[i + 1][j + 1];
-      value =
-          256 * base + (256 - da) * (edge_y - base) + (256 - db) * (x - base);
+      value = UNIT * base + (UNIT - da) * (edge_y - base) +
+              (UNIT - db) * (x - base);
     }
-    return static_cast<float>(value) / 256.0f;
+    return static_cast<float>(value) / UNIT;
   }
 };
 
