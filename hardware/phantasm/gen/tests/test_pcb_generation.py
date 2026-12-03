@@ -71,7 +71,8 @@ class TerminalBodyChecks:
                 self.assertEqual(pcb.fp_bbox(fp, graphic_layers=("F.CrtYd",)),
                                  reservation)
                 zones = F(fp, "zone")
-                self.assertEqual(len(zones), 2 if ref == "J1" else 1)
+                expected_zones = 1 + count if self.unplaced else (2 if ref == "J1" else 1)
+                self.assertEqual(len(zones), expected_zones)
                 zone = zones[0]
                 self.assertEqual(sexp.val(zone, "layer"), ["F.Cu"])
                 x0, y0, x1, y1 = reservation
@@ -177,6 +178,8 @@ class TerminalFootprintTests(unittest.TestCase):
 class GeneratedBoardTests(TerminalBodyChecks, unittest.TestCase):
     """The placed draft `pcb.py --force` emits."""
 
+    unplaced = False
+
     @classmethod
     def setUpClass(cls):
         cls.out = tempfile.TemporaryDirectory()
@@ -190,7 +193,8 @@ class GeneratedBoardTests(TerminalBodyChecks, unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             upload = Path(generate(directory, unplaced=True))
             project = upload.with_suffix(".kicad_pro")
-            original = {path: path.read_bytes() for path in (upload, project)}
+            libraries = sorted((Path(directory) / "phantasm.pretty").glob("TerminalBlock*.kicad_mod"))
+            original = {path: path.read_bytes() for path in (upload, project, *libraries)}
             draft = Path(generate(directory))
             self.assertNotEqual(draft, upload)
             self.assertEqual(draft.name, "phantasm-draft.kicad_pcb")
@@ -366,7 +370,7 @@ class GeneratedBoardTests(TerminalBodyChecks, unittest.TestCase):
         self.assertIn(pcb.silk_revision(builder.REVISION), texts)
 
     def test_board_id_has_large_legible_digits(self):
-        assert_board_id_label(self, self.root, (None, 23.5))
+        assert_board_id_label(self, self.root, (None, 14.8))
 
     def test_reproduces_the_routed_board_assembly_exclusions(self):
         expected = assembly_exclusions(read(COMMITTED_PCB))
@@ -450,40 +454,24 @@ class TerminalEdgePlacementChecks:
         edge = F(self.root, "gr_rect")[0]
         length, width = map(float, sexp.val(edge, "end"))
         self.assertEqual((length, width), (58.28, 32.0))
-        row = []
         for ref in ("J1", "J2", "J3A", "J3B"):
-            fp = footprints[ref]
-            self.assertEqual(sexp.val(fp, "locked"), ["yes"], ref)
-            x, y, angle = footprint_pose(fp)
-            self.assertEqual(angle, 0, ref)
-            x0, y0, x1, y1 = courtyard_box(fp)
-            self.assertGreaterEqual(y0, 0, ref)
-            self.assertLessEqual(x1, length, ref)
-            self.assertLessEqual(y1, width, ref)
-            if ref == "J1":
-                self.assertLess(x, 5)
+            with self.subTest(ref=ref):
+                fp = footprints[ref]
+                self.assertEqual(sexp.val(fp, "locked"), ["yes"])
+                x, y, angle = footprint_pose(fp)
+                self.assertEqual(angle, 0 if ref == "J1" else 270)
+                for pad in F(fp, "pad"):
+                    px, py = pad_position(fp, str(pad[1]))
+                    self.assertTrue(0 < px < length and 0 < py < width)
                 body = pcb.fp_bbox(fp, graphic_layers=("F.Fab",))
-                self.assertGreaterEqual(x + body[0], 0)
-                outlines = [line for line in F(fp, "fp_line")
-                            if sexp.val(line, "layer") == ["F.SilkS"]]
-                self.assertEqual(len(outlines), 3)
-                for line in outlines:
-                    stroke_width = float(sexp.val(F(line, "stroke")[0], "width")[0])
-                    for endpoint in ("start", "end"):
-                        self.assertGreaterEqual(
-                            x + float(sexp.val(line, endpoint)[0]) - stroke_width / 2,
-                            pcb.NEW_LAYOUT_RULES["min_silk_clearance"] - 1e-6)
-                module = pcb.load_mod(pcb.REVISION_LAYOUTS["1.2"].terminal_by_ref[ref])
-                outline = next(rect for rect in F(module, "fp_rect")
-                               if sexp.val(rect, "layer") == ["F.SilkS"])
-                self.assertEqual(float(sexp.val(outline, "start")[0]), -3.37)
-            else:
-                self.assertGreaterEqual(x0, 0, ref)
-                self.assertLess(length - x, 11)
-                row.append((x, y0, y1))
-        self.assertEqual(len({entry[0] for entry in row}), 1)
-        for first, second in zip(row, row[1:]):
-            self.assertGreaterEqual(second[1] - first[2], 0.4)
+                self.assertGreaterEqual((x if ref == "J1" else y) + body[0], 0)
+                for line in F(fp, "fp_line"):
+                    if sexp.val(line, "layer") == ["F.SilkS"]:
+                        stroke = float(sexp.val(F(line, "stroke")[0], "width")[0])
+                        for endpoint in ("start", "end"):
+                            self.assertGreaterEqual(
+                                (x if ref == "J1" else y) + float(sexp.val(line, endpoint)[0]) - stroke / 2,
+                                pcb.NEW_LAYOUT_RULES["min_silk_clearance"] - 1e-6)
 
     def test_mounting_centers_match_the_routed_revision(self):
         routed = {ref: sexp.val(fp, "at")[:2] for ref, fp in footprints_by_ref(read(COMMITTED_PCB)).items()}
@@ -499,8 +487,16 @@ class TerminalEdgePlacementChecks:
             zones = {sexp.val(zone, "name")[0]: zone
                      for zone in F(footprints[ref], "zone")}
             self.assertIn("Terminal body and assembly clearance", zones)
-            if ref == "J1":
-                self.assertIn("Terminal wire access", zones)
+            for pad in F(footprints[ref], "pad"):
+                pin = str(pad[1])
+                key = f"Terminal wire access pin {pin}"
+                self.assertIn(key, zones)
+                points = zone_polygon(zones[key])
+                axis = int(ref != "J1")
+                self.assertLess(min(point[axis] for point in points), 0)
+                self.assertGreater(max(point[axis] for point in points), 0)
+                self.assertAlmostEqual(sum(point[1 - axis] for point in points) / len(points),
+                                       pad_position(footprints[ref], pin)[1 - axis])
             for zone in zones.values():
                 self.assertEqual(sexp.val(F(zone, "keepout")[0], "footprints"),
                                  ["not_allowed"])
@@ -531,10 +527,6 @@ class CommittedTerminalEdgeTests(TerminalEdgePlacementChecks, unittest.TestCase)
                         self.assertFalse(x0 <= x <= x1 and y0 <= y <= y1)
 
     def test_terminal_pin_legends_are_visible_and_readable(self):
-        layers = {"1.2": {"J1": "B.SilkS", "J2": "B.SilkS", "J3A": "F.SilkS", "J3B": "B.SilkS"},
-                  "1.3": dict.fromkeys(("J1", "J2", "J3A", "J3B"), "B.SilkS")}
-        offsets = {"1.2": {"J1": 2.0, "J2": 2.5, "J3A": 4.5, "J3B": 2.5},
-                   "1.3": dict.fromkeys(("J1", "J2", "J3A", "J3B"), 2.2)}
         for revision in ("1.2", "1.3"):
             root = read(committed_board(revision))
             footprints = footprints_by_ref(root)
@@ -543,19 +535,16 @@ class CommittedTerminalEdgeTests(TerminalEdgePlacementChecks, unittest.TestCase)
                                 ("J3A", "SGH" if revision == "1.2" else "ABGH"),
                                 ("J3B", "SGH" if revision == "1.2" else "ABGH")):
                 x, y, rotation = footprint_pose(footprints[ref])
-                layer = layers[revision][ref]
-                offset = offsets[revision][ref]
                 for pin, label in enumerate(labels):
-                    dx, dy = rotate_point((offset, pin * 2.54), rotation)
+                    dx, dy = rotate_point((2.2, pin * 2.54), rotation)
                     hits = [node for text, node in marks if text == label
                             and math.dist(tuple(map(float, sexp.val(node, "at")[:2])), (x + dx, y + dy)) < 1e-6]
                     with self.subTest(revision=revision, ref=ref, pin=pin, label=label):
                         self.assertEqual(len(hits), 1)
                         node = hits[0]
-                        self.assertEqual(str(sexp.val(node, "layer")[0]), layer)
+                        self.assertEqual(sexp.val(node, "layer"), ["B.SilkS"])
                         self.assertEqual(float(sexp.val(node, "at")[2]), 0)
-                        self.assertEqual(sexp.val(F(node, "effects")[0], "justify"),
-                                         ["mirror"] if layer == "B.SilkS" else None)
+                        self.assertEqual(sexp.val(F(node, "effects")[0], "justify"), ["mirror"])
                         for hole, (x0, y0, x1, y1) in pcb.mounting_reserve_rects(pcb.QUILTER_LENGTH).items():
                             self.assertFalse(x0 <= x + dx <= x1 and y0 <= y + dy <= y1,
                                              f"{ref} {label} inside {hole} reservation")
@@ -564,6 +553,8 @@ class CommittedTerminalEdgeTests(TerminalEdgePlacementChecks, unittest.TestCase)
 @unittest.skipUnless(GENERATES, GENERATES_REASON)
 class UnplacedBoardTests(TerminalBodyChecks, TerminalEdgePlacementChecks, unittest.TestCase):
     """The autoplacer upload `pcb.py --unplaced` emits."""
+
+    unplaced = True
 
     @classmethod
     def setUpClass(cls):
@@ -589,12 +580,10 @@ class UnplacedBoardTests(TerminalBodyChecks, TerminalEdgePlacementChecks, unitte
             with self.subTest(staged=ref):
                 self.assertGreater(placed[ref][1], pcb.PCB_W)
 
-    def test_labels_the_id_straps_on_the_front_silkscreen(self):
-        texts = [str(node[1]) for node in F(self.root, "gr_text")
-                 if str(sexp.val(node, "layer")[0]) == "F.SilkS"]
-        self.assertTrue({"ID0", "ID1", "ID2", "SHLD"}
-                        <= set(texts), sorted(texts))
-        self.assertTrue({"SYNC IN", "SYNC OUT", "LED OUT"}.isdisjoint(texts))
+    def test_labels_the_id_straps_and_terminal_blocks_on_the_back_silkscreen(self):
+        texts = {str(node[1]) for node in F(self.root, "gr_text")
+                 if sexp.val(node, "layer") == ["B.SilkS"]}
+        self.assertLessEqual({"ID0", "ID1", "ID2", "SHLD", "SYNC IN", "SYNC OUT", "LED OUT"}, texts)
 
 
 @unittest.skipUnless(GENERATES, GENERATES_REASON)

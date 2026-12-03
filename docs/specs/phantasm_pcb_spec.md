@@ -22,22 +22,20 @@ pin map, connector list, channel-C input, BOM and net table below:
   R_MEN remains required. Power probing uses the Teensy pins and diagnostics
   use USB, with no replacement debug header or test pads.
 
-The rev 1.2 placement input fixes J1 at the left edge and J2/J3A/J3B in a
-right-end column inboard of the mounting holes, with hub-facing wire entries.
-The outline remains 58.28 x 32 mm, retaining all four rev 1.1 mounting-hole
-centers. Each terminal reserves its full plastic body plus 0.5 mm assembly
-clearance against component placement, so SMD parts cannot obstruct flush
-seating. J1's wire-access reservation extends outside the left edge. The Teensy
-shifts 3.5 mm left; D_BUS is released for placement outside the terminal keepouts.
+The rev 1.2 placement input fixes J1 at the left edge and J2, J3A and J3B in
+that order along the y=0 edge. All four wire entries face outward. The
+58.28 × 32 mm outline and the four rev 1.1 mounting-hole centers carry over.
+Each terminal reserves its plastic body plus 0.5 mm assembly clearance and a
+10 mm by 2.4 mm wire approach for each pin. The Teensy and its local circuits
+sit clear of those approaches.
 The rev 1.2 Quilter input locks R1, R2 and C_SYNC together beside Teensy D3.
 It pre-routes their FRAME_SYNC connections on F.Cu and provides local ground
 vias for C_SYNC and R2. Preserve these traces and vias when routing the board;
 the high-impedance receive node must not be redistributed across the card.
 C_DEC1 also has a direct pre-routed connection to VIN and a local ground via;
 proximity of the capacitor body alone does not constrain the supply-loop length.
-Insert and secure the J2/J3A/J3B wires before installing the Teensy module;
-the locked hub-facing terminal entries do not reserve wire-access clearance
-against the module. Verify J1 polarity before connecting any powered harness.
+Trial-fit wire ferrules, screw access and cable bends on the routed board in
+the actual rotor. Verify J1 polarity before connecting any powered harness.
 
 The rev 1.2 project in `hardware/phantasm/1.2/` requires placement and routing.
 Firmware requires `HS_PHANTASM_BOARD_REV=11` for rev 1.1 or

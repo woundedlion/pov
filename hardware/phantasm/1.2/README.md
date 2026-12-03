@@ -15,24 +15,14 @@ opening it in KiCad 10. Every upload must use the board and schematic from the
 same revision directory. Rev 1.2 requires placement, routing, and validation
 before fabrication.
 
-The rev 1.2 upload board fixes **J1 power at the left edge** and **J2 LED, J3A SYNC IN,
-J3B SYNC OUT in a column at the right end**, in that top-to-bottom order.
-The column sits inboard of the right mounting holes, in the rev 1.1 connector
-area. Their wire openings face left toward the hub. Keepouts reserve each
-terminal's full plastic body plus 0.5 mm assembly clearance, preventing SMD
-parts beneath the connector. Power's wire-access reservation extends off the
-left edge. The outline remains **58.28 x 32 mm**, and all four mounting holes
-retain the rev 1.1 coordinates. The Teensy shifts 3.5 mm left to clear the
-terminal bodies; D_BUS is released for placement outside their keepouts.
-
-Rev 1.2 J2/J3A/J3B have no wire-access reservation. J2 and J3A openings sit
-about 1.5 mm from the Teensy PCB edge; J3B's face the R_D1/R_D2 series resistors
-about 1 mm away. J2.1 faces header pin 13, and J3A.3 sits 0.8 mm off the
-axis of header pin 12. Socket height leaves both pins in the wire-insertion
-plane. Trial-fit both harnesses before fabrication. Placement and DRC do not
-qualify harness insertion. A connector whose pin legend meets a mounting
-reserve has its complete legend on the back; rev 1.2
-J2 and J3B use the back, while J3A retains its complete front legend.
+The rev 1.2 upload board fixes **J1 power at the left edge** and **J2 LED,
+J3A SYNC IN, J3B SYNC OUT along the y=0 edge**, in that left-to-right order.
+All four wire entries face outward. Each pin has a component keepout for a
+10 mm approach with a 2.4 mm insulated-wire envelope. The body keepouts
+reserve a further 0.5 mm of assembly clearance around each terminal.
+The outline remains **58.28 × 32 mm** with the rev 1.1 mounting-hole centers.
+The Teensy and its locked local circuitry are shifted clear of the top-edge
+terminals. Read the terminal pin and ID-jumper legends on the back.
 
 Rev 1.2 omits the J4 debug header and SERIAL1_TX connection; Teensy pin 1 is
 unconnected. R_MEN and MASTER_EN remain part of the sync control circuit.
@@ -43,10 +33,10 @@ intact, the rotor's 5 V rail can back-feed the USB host. Verify J1 polarity
 before connecting a harnessed board. A reversed J1 ground can short through
 the sync, strip or USB ground independently of Q_REV.
 
-Replace the uploaded files in Quilter with this complete revision pair and
-confirm all four connectors appear inside the outline as pre-placed parts.
-[Quilter preserves their positions and rotations](https://docs.quilter.ai/design-parameters/pre-placed-components).
-Existing routed candidates do not acquire these constraints retroactively.
+Start a fresh Quilter job with this complete revision pair. Confirm all four
+connectors appear as pre-placed parts and their wire approaches are preserved.
+[Quilter preserves the positions and rotations of pre-placed components](https://docs.quilter.ai/design-parameters/pre-placed-components).
+The [archived routed candidate](routed/README.md) predates this layout.
 
 The rev 1.2 schematic wires C_DEC1 directly to U_MCU VIN and C_DEC2 directly to U1 pin 14
 to make their bypass assignments explicit. Both are 100 nF and preplaced on the
@@ -93,8 +83,10 @@ Each terminal footprint reserves its body plus 0.5 mm on every side with a
 front courtyard and a footprint-local component keepout. Traces, vias and
 copper pours remain allowed beneath the plastic body. The placed draft packs
 against the larger reservation; the unplaced output locks these connectors
-at `TERMINAL_EDGE_PLACEMENTS`. Recheck
-wire entry, screw access and rotor clearance after placement.
+at `TERMINAL_EDGE_PLACEMENTS` and checks the wire approaches against the
+front courtyards and mounting reservations. On the routed board, trial-fit
+the actual ferrules, screw tool and harness, including the cable bend radius,
+Teensy USB plug and rotor clearance.
 
 The committed rev 1.1 boards still carry pin-header footprints. Matching pin
 pitch alone does not establish body or drill clearance for these terminals.

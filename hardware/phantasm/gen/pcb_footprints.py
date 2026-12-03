@@ -17,7 +17,7 @@ from pcb_model import PCB_W
 from pcb_model import TEENSY_LIBID
 from pcb_model import TEENSY_MODEL_PATH
 from pcb_model import TERMINAL_LIBIDS
-from pcb_layouts import generation_context
+from pcb_layouts import generation_context, terminal_edge_distances
 from pcb_pack import _boxes_overlap
 from pcb_pack import _rot_bb
 from pcb_pack import mounting_reserve_rects
@@ -36,7 +36,7 @@ _MOD_CACHE = {}
 
 
 def terminal_library_dir(libid):
-    if libid == TERMINAL_LIBIDS[2]:
+    if libid in TERMINAL_LIBIDS:
         return os.path.join(HERE, "footprints")
     return LOCAL_FOOTPRINT_DIR
 
@@ -264,7 +264,7 @@ def embed(libid, ref, value, x, y, rot, pad_net, netid, path=None, locked=False,
     """
     ctx = ctx or generation_context()
     node = embedded_footprint(ref, libid, ctx)
-    if ctx.front_fixed_layout and libid in TERMINAL_LIBIDS:
+    if ctx.unplaced and libid in TERMINAL_LIBIDS:
         reserve_terminal_wire_access(node)
     refresh_uuids(node)
     set_pad_orientations(node, rot)
@@ -461,6 +461,7 @@ def embed_components(ctx, netlist, placement):
     comps, pad_net, netid, paths = netlist.components, netlist.pad_net, netlist.netid, netlist.paths
     unplaced, layout = ctx.unplaced, ctx.layout
     holes = mounting_holes(length)
+    edge_distances = terminal_edge_distances(layout)
     foot_nodes = []
     consumed = set()
     for ref, (x, y, rot) in placements.items():
@@ -472,15 +473,14 @@ def embed_components(ctx, netlist, placement):
                                 hide_reference=lock,
                                 consumed=consumed, ctx=ctx))
         if unplaced and ref in layout.edge_placements:
-            if ctx.front_fixed_layout or ref == "J1":
-                trim_terminal_silkscreen(foot_nodes[-1], y if rot == 270 else x)
+            trim_terminal_silkscreen(foot_nodes[-1], edge_distances[fp])
         if ctx.front_fixed_layout:
             move_clipped_silkscreen_to_fab(foot_nodes[-1], length)
     for ref, (x, y) in holes.items():
         foot_nodes.append(embed(MOUNTING_HOLE_FOOTPRINT, ref, "M2.5",
                                 x, y, 0, pad_net, netid, locked=unplaced,
                                 hide_reference=True, consumed=consumed, ctx=ctx))
-    if unplaced and ctx.front_fixed_layout:
+    if unplaced:
         validate_front_access(foot_nodes, length)
     # A netlist pin with no pad of that name would drop its connection silently;
     # refs that were never embedded drop their nets by design.

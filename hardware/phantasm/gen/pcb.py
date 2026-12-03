@@ -1,7 +1,6 @@
 """Generate a placed draft or Quilter board from the schematic + its netlist.
 
-Embeds footprints from KiCad stock libraries, hand-maintained terminal blocks
-(TBC05-02/03 in the default revision's phantasm.pretty, TBC05-04 in gen/footprints),
+Embeds footprints from KiCad stock libraries, terminal blocks in gen/footprints,
 or the generated Teensy footprint. Assigns pad nets by name
 from the exported netlist and declares the nets. Draft mode skyline-packs
 footprints into a PCB_W-wide outline (R-MECH-6). --unplaced locks fixed
@@ -165,21 +164,20 @@ def write_footprint_library(ctx, pretty, mod_path, mod_text, existing_mod_text):
     os.makedirs(pretty, exist_ok=True)
     if existing_mod_text != mod_text:
         atomic_write_text(mod_path, mod_text)
-    edge_distances = terminal_edge_distances(layout) if ctx.front_fixed_layout else {}
+    edge_distances = terminal_edge_distances(layout)
     for libid in layout.terminal_libids:
         name = libid.split(":", 1)[1] + ".kicad_mod"
-        source_dir = terminal_library_dir(libid)
-        source = os.path.join(source_dir, name)
+        source = os.path.join(terminal_library_dir(libid), name)
         destination = os.path.join(pretty, name)
-        if ctx.front_fixed_layout:
-            with open(source, encoding="utf-8") as f:
-                terminal = sexp.parse_one(f.read())
-            reserve_terminal_wire_access(terminal)
-            trim_terminal_silkscreen(terminal, edge_distances[libid])
-            atomic_write_text(destination, sexp.dumps(terminal) + "\n")
-        elif os.path.abspath(source) != os.path.abspath(destination):
-            with open(source, encoding="utf-8") as f:
-                atomic_write_text(destination, f.read())
+        if not ctx.unplaced:
+            if not os.path.exists(destination):
+                shutil.copyfile(source, destination)
+            continue
+        with open(source, encoding="utf-8") as f:
+            terminal = sexp.parse_one(f.read())
+        reserve_terminal_wire_access(terminal)
+        trim_terminal_silkscreen(terminal, edge_distances[libid])
+        atomic_write_text(destination, sexp.dumps(terminal) + "\n")
     model_source = os.path.join(LOCAL_FOOTPRINT_DIR, "Teensy4.0.wrl")
     model_target = os.path.join(pretty, "Teensy4.0.wrl")
     if os.path.abspath(model_source) != os.path.abspath(model_target):

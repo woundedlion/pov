@@ -11,7 +11,7 @@ The [rev 1.3 placement contract](1.3/README.md#board-layout) defines the front-o
 | Directory | Contents |
 |---|---|
 | [1.2/](1.2/README.md) | Next-revision complete rev 1.2 project for Quilter |
-| [1.2/routed/](1.2/routed/README.md) | Unvalidated Quilter output; not ordered |
+| [1.2/routed/](1.2/routed/README.md) | Archived Quilter output predating the current upload board |
 | [1.3/](1.3/README.md) | Experimental differential-sync project with locked placement. Mechanical review, routing, qualification and firmware remain |
 | [1.1/](1.1/README.md) | Built and exhibited board; default firmware target, libraries, and technical reference |
 | `gen/` | Generators and validation tools |
@@ -74,23 +74,19 @@ prove that ground pads remain connected.
 Electrical and mechanical requirements live in the
 [PCB specification](../../docs/specs/phantasm_pcb_spec.md).
 
-The TBC05-02 and TBC05-03 terminal-block footprints in `1.2/phantasm.pretty/`
-and TBC05-04 in `gen/footprints/` are hand-maintained source files.
-The PCB generator reads them and derives the footprints in `1.3/phantasm.pretty/`
-with the revision's silkscreen clearance and wire-access reservations.
+The TBC05-02, TBC05-03 and TBC05-04 terminal-block footprints in
+`gen/footprints/` are hand-maintained source files. The PCB generator derives
+the revision's project footprints with silkscreen clearance and wire-access
+reservations.
 
 ## Validation and release
 
-The [routed rev 1.2 candidate](1.2/routed/README.md) is unvalidated Quilter
-output and has **not been ordered**. A routed filename or successful CI run
-is not approval for fabrication. CI checks its explicit status and source
-hashes; release creation runs the fabrication gates. Generated inputs and
-routing candidates can remain in Git while those gates fail.
-
-Use the explicit project and revision together:
+The [archived rev 1.2 candidate](1.2/routed/README.md) records an unvalidated
+Quilter export that predates the current rev 1.2 inputs. CI checks its source
+hashes. Route the current upload project and validate the selected result.
 
 ```sh
-python hardware/phantasm/gen/release.py validate --revision 1.2 --project hardware/phantasm/1.2/routed
+python hardware/phantasm/gen/release.py validate --revision 1.2 --project path/to/routed-project
 python hardware/phantasm/gen/release.py check-candidates
 ```
 
@@ -98,8 +94,8 @@ Validation snapshots the selected KiCad project, rules, library tables and
 local library/model inputs. It checks the R-MECH-6 board width, manufacturing rules, zone/via geometry, mask/origin,
 ENIG and copper stackup, copper connectivity, ERC, DRC, schematic parity,
 netlist membership, and assembly assignments/metadata. Rev 1.2 does not inherit
-rev 1.1's historical footprint-warning allowances; the generator's D_BUS land
-is expected, and J1's edge-trimmed silkscreen may report at most once. The first static pass lists
+rev 1.1's historical footprint-warning allowances. The generator's D_BUS
+land is an expected library deviation. The first static pass lists
 independent failures together; later gates stop on failure. Neither validation
 nor release repairs source files. Rev 1.3 release is not supported.
 

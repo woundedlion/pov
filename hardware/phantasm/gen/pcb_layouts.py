@@ -7,15 +7,14 @@ from pcb_model import GROUND_NET
 from pcb_model import TERMINAL_LIBIDS
 from pcb_model import GenerationContext
 from revision_policy import DEFAULT_REVISION, RevisionLayout, revision_paths
-from pcb_pack import mounting_reserve_rects
 from pcb_model import silk_revision
 
 
 TERMINAL_EDGE_PLACEMENTS = {
-    "J1": (3.25, 18.9, 0),
-    "J2": (48.0, 3.96, 0),
-    "J3A": (48.0, 13.46, 0),
-    "J3B": (48.0, 22.96, 0),
+    "J1": (3.43, 8.95, 0),
+    "J2": (25.5, 3.43, 270),
+    "J3A": (38.0, 3.43, 270),
+    "J3B": (48.6, 3.43, 270),
 }
 
 
@@ -60,24 +59,24 @@ TERMINAL_FIXED_1_3 = {
 
 
 SYNC_FILTER_PLACEMENTS = {
-    "R1": (15.7, 22.0, 0),
-    "R2": (22.5, 22.0, 0),
-    "C_SYNC": (19.15, 22.0, 0),
+    "R1": (17.2, 30.6, 0),
+    "R2": (25.0, 30.6, 0),
+    "C_SYNC": (20.8, 30.6, 0),
 }
 
 
 TERMINAL_FIXED = {
-    "JP_ID0": (56.0, 8.5, 90),
-    "JP_ID1": (56.0, 11.9, 90),
-    "JP_ID2": (56.0, 15.3, 90),
-    "JP_SHLD": (56.0, 19.0, 90),
-    "U_MCU": (25.5, 11.7, 0),
-    "C_IN": (20.5, 27.0, 0),
-    "C_DEC1": (9.75, 1.35, 0),
-    "U1": (36.6, 26.5, 180),
-    "C_DEC2": (31.3, 30.0, 180),
-    "R_D1": (42.2, 27.77, 180),
-    "R_D2": (42.2, 23.96, 180),
+    "JP_ID0": (24.55, 8.93, 0),
+    "JP_ID1": (28.35, 8.93, 0),
+    "JP_ID2": (32.15, 8.93, 0),
+    "JP_SHLD": (35.95, 8.93, 0),
+    "U_MCU": (27.15, 20.2, 0),
+    "C_IN": (12.3, 4.8, 0),
+    "C_DEC1": (11.5, 9.8, 0),
+    "U1": (50.8, 19.0, 90),
+    "C_DEC2": (47.19, 14.5, 0),
+    "R_D1": (52.27, 23.7, 0),
+    "R_D2": (48.3, 23.7, 0),
     **SYNC_FILTER_PLACEMENTS,
 }
 
@@ -89,30 +88,30 @@ REVISION_LAYOUTS = {
         fixed=TERMINAL_FIXED,
         local_routes=(
             (("C_DEC1", "1"), ("U_MCU", "VIN"), ()),
-            (("U_MCU", "3"), ("C_SYNC", "1"), ((19.15, 21.225),)),
+            (("U_MCU", "3"), ("C_SYNC", "1"), ()),
             (("R1", "2"), ("C_SYNC", "1"), ()),
             (("R2", "1"), ("C_SYNC", "1"),
-             ((20.7875, 21.2), (19.175, 21.2))),
+             ((23.2875, 29.6), (21.025, 29.6))),
         ),
-        ground_routes=((("C_DEC1", "2"), (11.55, 1.35)),
-                          (("C_SYNC", "2"), (19.925, 23.0)),
-                          (("R2", "2"), (24.4125, 22.0))),
-        jumper_marks=(("ID0", 54.3, 8.9, 90, "F.SilkS"),
-                         ("ID1", 54.3, 11.9, 90, "F.SilkS"),
-                         ("ID2", 54.3, 15.3, 90, "F.SilkS"),
-                         ("SHLD", 54.3, 19.0, 90, "F.SilkS")),
+        ground_routes=((("C_DEC1", "2"), (12.275, 10.95)),
+                          (("C_SYNC", "2"), (22.65, 30.6)),
+                          (("R2", "2"), (26.95, 30.6))),
+        jumper_marks=(("ID0", "JP_ID0", 8.93, 0, "B.SilkS"),
+                         ("ID1", "JP_ID1", 8.93, 0, "B.SilkS"),
+                         ("ID2", "JP_ID2", 8.93, 0, "B.SilkS"),
+                         ("SHLD", "JP_SHLD", 8.93, 0, "B.SilkS")),
         back_silk=[
-            ("ID  ID0   ID1   ROLE(N4)", 7.0, 0.9),
-            ("0   OPEN  OPEN  MASTER", 9.0, 0.9),
-            ("1   GND   OPEN  A-SOUTH", 11.0, 0.9),
-            ("2   OPEN  GND   B-NORTH", 13.0, 0.9),
-            ("3   GND   GND   B-SOUTH", 15.0, 0.9),
-            ("N8 ID2 OPEN=0-3 GND=4-7; M=OPEN; SHLD=M", 17.0, 0.8),
-            ("CUT TEENSY VIN-VUSB", 21.3, 0.8),
-            ("BOARD ID: ____", 23.5, 2.0),
-            (silk_revision("1.2"), 29.5, 1.0),
+            ("ID  ID0   ID1   ROLE(N4)", 17.0, 0.9),
+            ("0   OPEN  OPEN  MASTER", 19.0, 0.9),
+            ("1   GND   OPEN  A-SOUTH", 21.0, 0.9),
+            ("2   OPEN  GND   B-NORTH", 23.0, 0.9),
+            ("3   GND   GND   B-SOUTH", 25.0, 0.9),
+            ("N8 ID2 OPEN=0-3 GND=4-7; M=OPEN; SHLD=M", 29.5, 0.8),
+            ("CUT TEENSY VIN-VUSB", 10.6, 0.8),
+            ("BOARD ID: ____", 14.8, 2.0),
+            (silk_revision("1.2"), 31.0, 0.8),
         ],
-        back_silk_x={"BOARD ID: ____": 25.5},
+        back_silk_x={"BOARD ID: ____": 20.0},
         sync_marks="SGH",
         terminal_libids=TERMINAL_LIBIDS[:2],
         terminal_by_ref={
@@ -179,7 +178,7 @@ def terminal_edge_distances(layout):
     return distances
 
 
-def pin_silk_marks(ctx, fixed, length):
+def pin_silk_marks(ctx, fixed):
     """Resolve jumper and terminal-pin silkscreen labels."""
     layout = ctx.layout
     silk_marks = [(label, fixed[x][0] if isinstance(x, str) else x, y, angle, layer)
@@ -187,14 +186,9 @@ def pin_silk_marks(ctx, fixed, length):
     for ref, pin_marks in (("J1", "+-"), ("J2", "DGC"),
                            ("J3A", layout.sync_marks), ("J3B", layout.sync_marks)):
         x, y, rot = fixed[ref]
-        back = ref == "J1" or ctx.front_fixed_layout or any(
-            x0 <= x + 4.5 <= x1 and y0 <= y + pin * 2.54 <= y1
-            for pin in range(len(pin_marks))
-            for x0, y0, x1, y1 in mounting_reserve_rects(length).values())
-        offset = 2.2 if ctx.front_fixed_layout else (2 if ref == "J1" else (2.5 if back else 4.5))
         for pin, mark in enumerate(pin_marks):
-            dx, dy = rotate_point((offset, pin * 2.54), rot)
-            silk_marks.append((mark, x + dx, y + dy, 0, "B.SilkS" if back else "F.SilkS"))
+            dx, dy = rotate_point((2.2, pin * 2.54), rot)
+            silk_marks.append((mark, x + dx, y + dy, 0, "B.SilkS"))
     return silk_marks
 
 

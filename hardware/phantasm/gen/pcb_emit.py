@@ -98,7 +98,7 @@ def keepout_zones(placement):
 def annotations(ctx, placement, foot_nodes):
     """Serialize the board's annotations."""
     unplaced, layout = ctx.unplaced, ctx.layout
-    length, note, fixed, placements = placement.length, placement.note, placement.fixed, placement.positions
+    note, fixed, placements = placement.note, placement.fixed, placement.positions
     lines = []
     lines.append(f'\t(gr_text {sexp.quote(note)}'
                  f' (at 4 -4 0) (layer "Cmts.User") (uuid "{uid(site="pcb.py:main")}") '
@@ -108,7 +108,7 @@ def annotations(ctx, placement, foot_nodes):
         lines.append(f'\t(gr_text {sexp.quote("USB PLUG KEEP-OUT")} (at 5.3 {usb_label_y} 90)'
                      f' (layer "Dwgs.User") (uuid "{uid(site="pcb.py:main")}") '
                      '(effects (font (size 0.8 0.8) (thickness 0.15))))')
-        silk_marks = pin_silk_marks(ctx, fixed, length)
+        silk_marks = pin_silk_marks(ctx, fixed)
         for text, x, y, angle, layer in silk_marks:
             justify = " (justify mirror)" if layer == "B.SilkS" else ""
             lines.append(f'\t(gr_text {sexp.quote(text)} (at {fmt(x)} {fmt(y)} {angle})'
@@ -117,14 +117,12 @@ def annotations(ctx, placement, foot_nodes):
         for ref, label in (("J1", "PWR"), ("J2", "LED OUT"),
                            ("J3A", "SYNC IN"), ("J3B", "SYNC OUT")):
             x, y, rot = fixed[ref]
-            if ctx.front_fixed_layout:
+            if rot == 270:
                 pins = len(F(next(fn for fn in foot_nodes
                                   if connectivity.footprint_reference(fn) == ref), "pad"))
                 label_x, label_y, angle = x - (pins - 1) * 1.27, 1.2, 0
             else:
-                label_x = x + 3.2 if ref == "J1" else x - 2
-                label_y = y + (1.27 if ref == "J1" else 2.54)
-                angle = 90
+                label_x, label_y, angle = x + 3.6, y + 1.27, 90
             lines.append(f'\t(gr_text {sexp.quote(label)} '
                          f'(at {fmt(label_x)} {fmt(label_y)} {angle}) '
                          f'(layer "B.SilkS") (uuid "{uid(site="pcb.py:main")}") '
