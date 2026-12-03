@@ -15,7 +15,8 @@ import sys
 
 import sexp
 from constraints import ROUTED_REVISION
-from kicad_common import F, circle_arc, is_copper_pour, net_name, property_value, rotate_point
+from kicad_common import (F, circle_arc, is_copper_pour, net_name, net_name_resolver,
+                          property_value, rotate_point)
 
 # Copper that lands this close counts as touching. KiCad snaps track ends to
 # pad and via anchors, so the slack absorbs export rounding, not a real gap.
@@ -34,13 +35,6 @@ def copper_layers(root):
     if not layers:
         raise ValueError("board declares no copper layers")
     return layers
-
-
-def net_id(node):
-    net = sexp.val(node, "net")
-    if not net or str(net[0]) == "0":
-        return None
-    return str(net[0]) if len(net) > 1 else net_name(node) or None
 
 
 def _xy(values):
@@ -390,19 +384,13 @@ def pad_presence(pad, land, stack, nonzone_copper):
 
 
 def board_copper(root):
-    """Returns copper, netted pads, and native net-id-to-name mappings."""
+    """Returns copper and pads grouped by resolved net name."""
     if not isinstance(root, list) or not root or str(root[0]) != "kicad_pcb":
         raise ValueError("document is not a kicad_pcb")
     stack = copper_layers(root)
     copper, pads = {}, {}
     pad_policies = []
-    # A `(net id "name")` declaration is itself the node net_id and net_name
-    # look up as a child, so read it through a one-element parent.
-    names = {}
-    for declaration in F(root, "net"):
-        key = net_id([declaration])
-        if key is not None:
-            names[key] = net_name([declaration])
+    resolve_net = net_name_resolver(root)
     for footprint in F(root, "footprint"):
         reference = footprint_reference(footprint)
         side = sexp.val(footprint, "layer", [None])[0]
@@ -414,7 +402,7 @@ def board_copper(root):
         origin = _xy(placement)
         rotation = float(placement[2]) if len(placement) > 2 else 0.0
         for pad in F(footprint, "pad"):
-            net = net_id(pad)
+            net = resolve_net(pad)
             if net is None:
                 continue
             land = pad_copper(pad, origin, rotation, stack)
@@ -424,15 +412,15 @@ def board_copper(root):
                 pads.setdefault(net, []).append(((reference, str(pad[1])), item))
                 pad_policies.append((net, pad, item))
     for segment in F(root, "segment"):
-        net = net_id(segment)
+        net = resolve_net(segment)
         if net is not None:
             copper.setdefault(net, []).append(segment_capsule(segment))
     for arc in F(root, "arc"):
-        net = net_id(arc)
+        net = resolve_net(arc)
         if net is not None:
             copper.setdefault(net, []).extend(arc_capsules(arc))
     for via in F(root, "via"):
-        net = net_id(via)
+        net = resolve_net(via)
         if net is not None:
             copper.setdefault(net, []).append(via_capsule(via, stack))
     presence = [(item, pad_presence(pad, item, stack, copper[net]))
@@ -440,7 +428,7 @@ def board_copper(root):
     for item, layers in presence:
         item.layers.intersection_update(layers)
     for zone in F(root, "zone"):
-        net = net_id(zone)
+        net = resolve_net(zone)
         if net is None or not is_copper_pour(zone):
             continue
         declared = zone_layers(zone, stack)
@@ -453,7 +441,7 @@ def board_copper(root):
             own = sexp.val(filled, "layer")
             for layer in ([str(own[0])] if own else declared):
                 copper.setdefault(net, []).append(Polygon(polygon, {layer}))
-    return copper, pads, names
+    return copper, pads
 
 
 def islands(items):
@@ -480,7 +468,7 @@ def opens(root):
 
     Raises ValueError when the board contains no netted pads.
     """
-    copper, pads, names = board_copper(root)
+    copper, pads = board_copper(root)
     if not pads:
         raise ValueError("nothing to analyze: no netted pads")
     broken = {}
@@ -494,7 +482,7 @@ def opens(root):
         for node, item in net_pads:
             grouped.setdefault(roots[position[id(item)]], []).append(node)
         if len(grouped) > 1:
-            broken[names.get(net, net)] = sorted(
+            broken[net] = sorted(
                 sorted(group) for group in grouped.values())
     return broken
 

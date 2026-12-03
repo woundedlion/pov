@@ -9,7 +9,7 @@ from connectivity import copper_layers, footprint_reference, zone_layers
 from constraints import (DEFAULT_CLASS_MINIMUMS, GROUND_NET, GROUND_PLANE_LAYERS,
                          MIN_SOLDER_MASK_WEB_MM, MIN_VIA_TO_VIA_COPPER_SPACING_MM,
                          RULE_MINIMUMS, ZONE_FAB_MINIMUMS, rule_checks)
-from kicad_common import F, is_copper_pour, net_name, net_name_resolver
+from kicad_common import F, is_copper_pour, net_name_resolver
 
 MIN_STANDARD_VIA_DIAMETER_MM = RULE_MINIMUMS["min_via_diameter"]
 
@@ -196,6 +196,7 @@ def finite_mm(value):
 def validate_via_geometry(pcb_path, min_vias=MIN_BOARD_VIAS, board=None):
     root = board if board is not None else read_board(
         pcb_path, ViaGeometryError, "PCB vias")
+    resolve_net = net_name_resolver(root)
 
     diagnostics = []
     vias = F(root, "via")
@@ -222,9 +223,7 @@ def validate_via_geometry(pcb_path, min_vias=MIN_BOARD_VIAS, board=None):
         except (IndexError, TypeError, ValueError):
             diagnostics.append(f"via at {location}: position is invalid")
             continue
-        net = sexp.val(via, "net", [])
-        name = net_name(via) if net and str(net[0]) != "0" else None
-        valid_vias.append((x_mm, y_mm, diameter_mm, name or None))
+        valid_vias.append((x_mm, y_mm, diameter_mm, resolve_net(via)))
         if diameter_mm < MIN_STANDARD_VIA_DIAMETER_MM:
             diagnostics.append(
                 f"via at {location}: {diameter_mm:g} mm diameter is below "
@@ -331,7 +330,7 @@ def validate_zone_geometry(pcb_path, min_pours=MIN_COPPER_POURS, board=None,
         for key, node in features:
             check_feature(f"zone {label}", key, sexp.val(node, key, []))
 
-    poured_nets = {resolved_net_name(zone) for zone in zones}
+    poured_nets = {name for zone in zones if (name := resolved_net_name(zone)) is not None}
     for footprint in F(root, "footprint"):
         for pad in F(footprint, "pad"):
             if len(pad) < 3 or resolved_net_name(pad) not in poured_nets:

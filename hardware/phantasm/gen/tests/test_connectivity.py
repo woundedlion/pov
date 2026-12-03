@@ -377,7 +377,7 @@ class SyntheticBoardTests(unittest.TestCase):
         self.assertEqual(broken, {"DATA": [[("R1", "1")], [("R1", "2")]]})
 
     def test_arc_chords_stay_within_one_micron(self):
-        copper, _, _ = connectivity.board_copper(parse(ARC_BOARD))
+        copper, _ = connectivity.board_copper(parse(ARC_BOARD))
         chords = [item for item in copper["DATA"] if isinstance(item, connectivity.Capsule)
                   and item.start != item.end]
         self.assertEqual(chords[0].start, (0, 0))
@@ -392,6 +392,11 @@ class SyntheticBoardTests(unittest.TestCase):
 
     def test_native_numeric_net_references_join_named_pads(self):
         self.assertEqual(connectivity.opens(parse(NATIVE_BOARD)), {})
+
+    def test_numeric_and_name_only_tracks_join_the_same_pads(self):
+        mixed = NATIVE_BOARD.replace('(net 1))', '(net "/DATA"))')
+        self.assertNotEqual(mixed, NATIVE_BOARD)
+        self.assertEqual(connectivity.opens(parse(mixed)), {})
 
     def test_a_numeric_board_reports_the_open_by_declared_name(self):
         broken = connectivity.opens(drop(parse(NATIVE_BOARD), "segment", "1"))
@@ -428,7 +433,7 @@ class SyntheticBoardTests(unittest.TestCase):
         self.assertEqual(connectivity.opens(parse(STAR_POUR_BOARD)), {})
 
     def test_a_multi_layer_pour_is_placed_on_every_layer_it_spans(self):
-        copper, _, _ = connectivity.board_copper(parse(SPAN_POUR_BOARD))
+        copper, _ = connectivity.board_copper(parse(SPAN_POUR_BOARD))
         fills = [item for item in copper["GND"]
                  if isinstance(item, connectivity.Polygon)]
         self.assertEqual(sorted(layer for fill in fills for layer in fill.layers),
@@ -502,7 +507,7 @@ class PadPresenceTests(unittest.TestCase):
     def test_keep_end_layers_retains_only_external_copper(self):
         text = POUR_BOARD.replace('(layers "*.Cu")',
                                   '(layers "*.Cu") (remove_unused_layers yes) (keep_end_layers yes)')
-        _, pads, _ = connectivity.board_copper(parse(text))
+        _, pads = connectivity.board_copper(parse(text))
         for _, item in pads['GND']:
             self.assertEqual(item.layers, {"F.Cu", "B.Cu"})
         self.assertIn("GND", connectivity.opens(parse(text)))
@@ -512,7 +517,7 @@ class PadPresenceTests(unittest.TestCase):
         text = POUR_BOARD.replace('(layers "*.Cu")',
                                   '(layers "*.Cu") (remove_unused_layers yes) '
                                   '(zone_layer_connections "In1.Cu")')
-        _, pads, _ = connectivity.board_copper(parse(text))
+        _, pads = connectivity.board_copper(parse(text))
         for _, item in pads['GND']:
             self.assertEqual(item.layers, {"In1.Cu"})
         self.assertEqual(connectivity.opens(parse(text)), {})
@@ -531,7 +536,7 @@ class PadPresenceTests(unittest.TestCase):
                                       '(layers "*.Cu") (remove_unused_layers yes)')
             text = text.rstrip()[:-1] + contact + ')'
             with self.subTest(kind=contact.split()[0]):
-                _, pads, _ = connectivity.board_copper(parse(text))
+                _, pads = connectivity.board_copper(parse(text))
                 for (ref, _), item in pads['GND']:
                     if ref == 'J1':
                         self.assertIn('In1.Cu', item.layers)

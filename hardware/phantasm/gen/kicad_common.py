@@ -138,16 +138,21 @@ def net_name(node):
 
 
 def net_name_resolver(board):
-    """Resolve explicit net names and board-declared numeric net ids."""
+    """Resolve named and board-declared numeric nets; return None for no net."""
     names = {str(declaration[1]): net_name([declaration])
              for declaration in F(board, "net") if len(declaration) > 2}
 
     def resolve(node):
+        net = sexp.val(node, "net", [])
+        if not net or (isinstance(net[0], sexp.Sym) and net[0] == "0"):
+            return None
         explicit = sexp.val(node, "net_name", [])
         if explicit:
-            return str(explicit[0]).lstrip("/")
-        name = net_name(node)
-        return names.get(name, name)
+            return str(explicit[0]).lstrip("/") or None
+        if len(net) == 1 and isinstance(net[0], sexp.Sym):
+            name = str(net[0]).lstrip("/")
+            return names.get(name, name) or None
+        return net_name(node) or None
 
     return resolve
 

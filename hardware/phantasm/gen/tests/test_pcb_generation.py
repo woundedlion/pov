@@ -310,9 +310,10 @@ class GeneratedBoardTests(TerminalBodyChecks, unittest.TestCase):
         self.assertGreater(self.metadata.footprint_sides[0][1], 0)
 
     def test_every_padded_net_resolves_to_a_declaration(self):
-        copper, pads, names = connectivity.board_copper(self.root)
+        _, pads = connectivity.board_copper(self.root)
+        names = {str(net[2]).lstrip("/") for net in F(self.root, "net") if len(net) > 2}
         self.assertTrue(pads)
-        self.assertEqual(sorted(set(pads) - set(names)), [])
+        self.assertEqual(sorted(pads.keys() - names), [])
 
     def test_net_ids_are_unique_and_dense(self):
         ids = [int(node[1]) for node in F(self.root, "net")]

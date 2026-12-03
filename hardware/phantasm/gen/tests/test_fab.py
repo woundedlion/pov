@@ -165,6 +165,12 @@ class ViaGeometryTests(unittest.TestCase):
         )
         self.assertEqual(self.validate_source(source), 2)
 
+    def test_accepts_numeric_and_named_vias_on_the_same_net(self):
+        source = ('(kicad_pcb (net 3 "/GND") '
+                  '(via (at 1 2) (size 0.45) (drill 0.20) (net 3)) '
+                  '(via (at 1.48 2) (size 0.45) (drill 0.20) (net "GND")))')
+        self.assertEqual(self.validate_source(source), 2)
+
     def test_accepts_root_sheet_aliases_of_the_same_via_net(self):
         root = sexp.parse_one(
             '(kicad_pcb '
