@@ -800,7 +800,7 @@ inline void test_dreamballs_column_work_is_bounded() {
   }
 }
 
-/** @brief DreamBalls clears pose continuity at manual cuts and sprite replacement. */
+/** @brief DreamBalls clears pose continuity at cuts, replacement and alpha gaps. */
 inline void test_dreamballs_retained_history_resets() {
   using WB = DreamBallsWhiteBox;
   reset_globals();
@@ -812,6 +812,13 @@ inline void test_dreamballs_retained_history_resets() {
   HS_EXPECT_TRUE(effect.selectPreset(1));
   HS_EXPECT_FALSE(WB::history_ready(effect));
   run_frames(effect, 4);
+  HS_EXPECT_TRUE(WB::history_ready(effect));
+  const float alpha = effect.getParameters().find("Alpha")->get_requested();
+  HS_EXPECT_EQ(effect.updateParameter("Alpha", 0.0f), ParamSetResult::APPLIED);
+  run_frames(effect, 3);
+  HS_EXPECT_FALSE(WB::history_ready(effect));
+  HS_EXPECT_EQ(effect.updateParameter("Alpha", alpha), ParamSetResult::APPLIED);
+  run_frames(effect, 1);
   HS_EXPECT_TRUE(WB::history_ready(effect));
   WB::spawn(effect);
   HS_EXPECT_FALSE(WB::history_ready(effect));

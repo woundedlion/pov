@@ -636,9 +636,11 @@ private:
       if (!crossfade.visible(opacity))
         return;
       const Params &sprite_params = param_slots[bake_slot];
-      // Alpha below one slider LSB: skip the whole weave build and plot.
-      if (sprite_params.alpha < MIN_VISIBLE_ALPHA)
+      if (sprite_params.alpha < MIN_VISIBLE_ALPHA) {
+        if (bake_slot == active_bake)
+          pose_history.reset();
         return;
+      }
       const auto &solid =
           loaded_solids[static_cast<size_t>(sprite_params.base_mesh)];
       ScratchScope scratch_a_guard(scratch_arena_a);
