@@ -46,10 +46,9 @@ inline constexpr size_t PER_PARAM_NAME_BYTES =
 
 /** @brief Checks whether a chain operator can blend source endpoints.
  * @param op Registered operator descriptor.
- * @return True for an operator exposing source sampling or the spherical tiling operator. */
+ * @return True when the operator can sample or blend its endpoints. */
 inline constexpr bool supports_source_morph(const OperatorDescriptor &op) {
-  return op.runtime.sample_source ||
-         std::string_view(op.operator_id) == Op::SampleSphericalTiling::ID;
+  return op.runtime.sample_source || op.runtime.blend_source_fields;
 }
 
 namespace Detail {
@@ -1310,11 +1309,8 @@ private:
       runtime.run(in, &from, ctx, source_morph.from.data(), prepared);
       runtime.run(in, &to, ctx, source_morph.to.data(),
                   source_prepared_to.data());
-      const auto blended =
-          Source::blend_tiling_edges({from.value, from.coverage},
-                                     {to.value, to.coverage}, source_progress);
-      ::new (out) FieldSample{blended.value, blended.coverage, from.sphere,
-                              from.path_length};
+      ::new (out)
+          FieldSample(runtime.blend_source_fields(from, to, source_progress));
       return;
     }
     const auto &input = *std::launder(static_cast<const PlaneSample *>(in));

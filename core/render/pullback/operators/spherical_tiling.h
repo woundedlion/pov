@@ -126,6 +126,18 @@ struct SampleSphericalTiling : ValueStateModel<SphericalTilingState> {
     return {position, alpha, input.dir, input.path_length};
   }
 
+  /** @brief Blends the coverage-weighted tiling field endpoints.
+   * @param from Outgoing field sample.
+   * @param to Incoming field sample.
+   * @param t Morph progress.
+   * @return Blended tiling field sample. */
+  static FieldSample blend_source_fields(const FieldSample &from,
+                                         const FieldSample &to, float t) {
+    const auto blended = Source::blend_tiling_edges({from.value, from.coverage},
+                                                    {to.value, to.coverage}, t);
+    return {blended.value, blended.coverage, from.sphere, from.path_length};
+  }
+
 private:
   static const Source::SphereTilingGeometry &geometry_for(const State &state,
                                                           uint8_t solid) {

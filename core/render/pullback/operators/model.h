@@ -284,6 +284,9 @@ struct OperatorRuntime {
   FieldSample (*finish_source)(const PlaneSample &input, float raw,
                                const void *params,
                                const FrameContext &ctx) = nullptr;
+  /** Blends evaluated field endpoints, or is null without field morphing. */
+  FieldSample (*blend_source_fields)(const FieldSample &from,
+                                     const FieldSample &to, float t) = nullptr;
   /** Whether `prepare` reads its source's lattice. */
   bool prepare_reads_lattice = false;
 };
@@ -1173,6 +1176,15 @@ constexpr OperatorDescriptor make_operator_descriptor() {
               return &Adapter::finish_source;
             else
               return nullptr;
+          }(),
+          [] {
+            if constexpr (requires { Model::blend_source_fields; }) {
+              static_assert(
+                  std::is_same_v<typename Model::Output, FieldSample>);
+              return &Model::blend_source_fields;
+            } else {
+              return nullptr;
+            }
           }(),
           Detail::model_prepare_reads_lattice<Model>(),
       },
