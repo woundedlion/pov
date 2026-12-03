@@ -170,7 +170,7 @@ public:
           HS_CHECK(advance_preset(), "DisplacementField: noise advance failed");
         break;
       case NOISE_PRESET:
-        if (phases.step_noise(timeline, anims_paused))
+        if (phases.step_noise(timeline, &anims_paused))
           HS_CHECK(advance_preset(), "DisplacementField: balls advance failed");
         break;
       }
@@ -933,13 +933,13 @@ private:
 
     /** @brief Advances the noise dwell one frame, fading out when it ends.
      * @param timeline Effect timeline.
-     * @param paused Preset-pause flag; also holds the fade-out.
+     * @param paused Borrowed pause flag for the dwell and scheduled fade.
      * @return Whether the noise has faded out. */
-    HS_HOT_INLINE bool step_noise(Timeline &timeline, const bool &paused) {
-      if (paused)
+    HS_HOT_INLINE bool step_noise(Timeline &timeline, const bool *paused) {
+      if (paused && *paused)
         return false;
       if (master_gain >= 1.0f && noise_hold > 0 && --noise_hold == 0)
-        schedule_gain(timeline, 0.0f, &paused);
+        schedule_gain(timeline, 0.0f, paused);
       return noise_hold == 0 && master_gain <= 0.0f;
     }
 
