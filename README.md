@@ -2146,7 +2146,7 @@ for module ownership and local validation commands.
 ├── scripts/                    Development, validation, browser probes, and deployment
 ├── tests/                      Node test suites, reusable helpers, and fixtures
 ├── docs/                       Deployment and development guides, and mirrored screenshots
-├── requirements/               Hash-locked ShellCheck dependency
+├── requirements/               Hash-locked ShellCheck and actionlint pins
 ├── site_manifest.txt           Repository-relative publication allowlist
 ├── README.md                   Mirrored from Holosphere (this file)
 ├── LICENSE                     Engine and effect licensing

@@ -34,7 +34,7 @@ def courtyard_box(footprint):
     """Placed bounding box of a footprint's courtyard, or None if it draws none.
 
     The box circumscribes the courtyard, so it over-reports a clash between two
-    interlocking outlines; nothing on this board is placed that tightly.
+    interlocking outlines.
     """
     placement = sexp.val(footprint, "at")
     origin = (float(placement[0]), float(placement[1]))

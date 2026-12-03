@@ -6,6 +6,10 @@
  */
 #pragma once
 
+/** @file
+ * @brief Generative-palette recipe and roster tests.
+ */
+
 #include "core/color/color.h"
 #include "core/color/generative_palette.h"
 #include "core/memory.h"
@@ -17,6 +21,7 @@
 
 namespace hs_test::color_tests {
 
+/// Harmony values exercised by the recipe tests.
 inline constexpr PaletteHarmony ALL_PALETTE_HARMONIES[] = {
     PaletteHarmony::MONOCHROMATIC,
     PaletteHarmony::ANALOGOUS,
@@ -26,9 +31,11 @@ inline constexpr PaletteHarmony ALL_PALETTE_HARMONIES[] = {
     PaletteHarmony::TRIADIC,
     PaletteHarmony::TETRADIC,
     PaletteHarmony::SQUARE};
+/// Domain values exercised by the recipe tests.
 inline constexpr PaletteDomain ALL_PALETTE_DOMAINS[] = {
     PaletteDomain::STRAIGHT, PaletteDomain::MIRROR, PaletteDomain::VIGNETTE,
     PaletteDomain::FALLOFF, PaletteDomain::LOOP};
+/// Lightness curves exercised by the profile tests.
 inline constexpr AxisCurve PROFILE_LIGHTNESS_CURVES[] = {
     AxisCurve::CONSTANT, AxisCurve::ASCENDING, AxisCurve::DESCENDING,
     AxisCurve::BELL, AxisCurve::CUP};

@@ -18,11 +18,11 @@ namespace Pullback {
 
 /** @brief Projection-coverage modes consumed by the Sample crossing. */
 enum class ProjectionCoverageMode : uint8_t {
-  NONE = 0,
-  WEIGHT = 1,
-  WEIGHT_SQUARED = 2,
-  EDGE_FADE = 3,
-  EDGE_FADE_SQUARED = 4
+  NONE = 0,             ///< Full coverage.
+  WEIGHT = 1,           ///< Projection weight.
+  WEIGHT_SQUARED = 2,   ///< Squared projection weight.
+  EDGE_FADE = 3,        ///< Smoothstep fade toward a fade-eligible edge.
+  EDGE_FADE_SQUARED = 4 ///< Squared edge fade.
 };
 
 /** @brief Raw-signal weighting modes consumed by the Sample crossing. */

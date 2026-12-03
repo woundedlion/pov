@@ -4,6 +4,10 @@
  */
 #pragma once
 
+/** @file
+ * @brief Color modulation and palette composition tests.
+ */
+
 #include "core/color/color.h"
 #include "core/color/modulation.h"
 #include "core/color/hue_rotation_lut.h"
@@ -110,8 +114,9 @@ inline void test_color_modulation_whole_turn_identity() {
   }
 }
 
+/// Sample coordinate for a scalar test pattern.
 struct PatternTestCoordinate {
-  float scalar;
+  float scalar; ///< Pattern sample.
 };
 /** @brief Generic composition accepts a custom typed field and mechanic. */
 inline void test_pattern_modulated_palette() {
@@ -127,6 +132,7 @@ inline void test_pattern_modulated_palette() {
     }
   };
   struct Mechanic {
+    /// Stateless alpha multiplier.
     struct Prepared {};
     static Color4 apply(Color4 c, float scalar, const Prepared &) {
       c.alpha *= scalar;

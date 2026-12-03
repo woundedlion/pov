@@ -8,10 +8,6 @@ tests/canvas/effect_transition.h
 tests/canvas/sparse_parameter_specs.h
 tests/case_context_check.cpp
 tests/choreography_hooks_check.cpp
-tests/color/generative_palette_cases.h
-tests/color/gradient_bake.h
-tests/color/modulation.h
-tests/color/oklab_gamut.h
 tests/composed_edge_fade_check.cpp
 tests/conway_morph/ambo_hankin.h
 tests/conway_morph/endpoints.h

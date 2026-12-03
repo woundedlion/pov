@@ -21,10 +21,10 @@ inline constexpr size_t MAX_ORDERED_MODULATION_LAYERS = 3;
 
 /// Scalar storage expected by a concrete source provider.
 enum class LayerSampling : uint8_t {
-  DYNAMIC,
-  DIRECT,
-  DIRECT_OR_PATH,
-  BYTE_CUBE
+  DYNAMIC,        ///< Ordered sampling.
+  DIRECT,         ///< Direct samples and table taps.
+  DIRECT_OR_PATH, ///< Direct, table-tap, displacement, and path-mixed samples.
+  BYTE_CUBE       ///< Byte and positive-lobe cubes.
 };
 
 /// Source storage and mechanic in a generated preset.
@@ -708,7 +708,10 @@ protected:
 };
 
 /** @brief Column binding for a typed sequence of modulation stages.
- * @tparam N Number of consecutive stages. */
+ * @tparam N Number of consecutive stages.
+ * @tparam Layout Per-stage source and color layout. A fully typed pack
+ *                enables independent sampling for eligible layers.
+ */
 template <size_t N, LayerLayout... Layout>
 struct ModulationStack : OrderedModulationKernel {
 private:

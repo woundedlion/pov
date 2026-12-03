@@ -54,6 +54,11 @@ diagnostic sweeps:
 | Broader ordinary diagnostic | 3 sequence offsets, 8 chromas, 3 harmonies, 17 targets, 512 values, 128 hues | 80216064 | 240648192 | 5975 |
 | `test_pullback_cached_hue_qualification` | 3 offsets, 4 chromas, 3 harmonies, 11 targets, 3 interior times, 256 values, 128 hues | 38928384 | 116785152 | 5449 |
 
+The cached check runs the table's corpus in the FULL tier
+(`HS_EFFECTS_FULL=1`, used by the optimized CI flavors). The default QUICK
+tier covers every pair of offset, chroma, and harmony choices in 12 of the
+36 cases, sampling every fourth value and hue.
+
 Offsets are 0, 17 and 83. The cached chromas are 0.314, 0.718, 0.788 and 1;
 the ordinary diagnostic also includes 0, 0.05, 0.15 and 0.5. Harmonies are
 TRIADIC, COMPLEMENTARY and ANALOGOUS. Restored generated-palette snapshots

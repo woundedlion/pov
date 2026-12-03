@@ -4,6 +4,10 @@
  */
 #pragma once
 
+/** @file
+ * @brief OKLab conversion and sRGB gamut tests.
+ */
+
 #include "core/color/color.h"
 #include "core/memory.h"
 #include "tests/color_test_util.h"
@@ -370,7 +374,12 @@ inline void oklab_to_linear_rgb_ref(double L, double a, double b, double &r,
   bl = -0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s;
 }
 
-/** @brief Whether a linear RGB reference is inside the gamut tolerance. */
+/** @brief Tests a reference color against the linear RGB gamut tolerance.
+ * @param r Linear red.
+ * @param g Linear green.
+ * @param b Linear blue.
+ * @return Whether all channels are inside the gamut tolerance.
+ */
 inline bool linear_ref_in_gamut(double r, double g, double b) {
   constexpr double LO_B = LINEAR_RGB_GAMUT_MIN;
   constexpr double HI_B = LINEAR_RGB_GAMUT_MAX;
@@ -565,8 +574,9 @@ inline void test_gamut_continuous_chroma_is_smooth_and_in_gamut() {
   }
 }
 
-// Coarsest supported grid.
+/// Hue steps in the coarsest supported grid.
 inline constexpr int TEST_GAMUT_ANGLE_STEPS = GAMUT_LUT_MIN_ANGLE_STEPS;
+/// Lightness steps in the coarsest supported grid.
 inline constexpr int TEST_GAMUT_L_STEPS = GAMUT_LUT_MIN_L_STEPS;
 
 /**

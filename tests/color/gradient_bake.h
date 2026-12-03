@@ -4,6 +4,10 @@
  */
 #pragma once
 
+/** @file
+ * @brief Gradient sampling and palette bake tests.
+ */
+
 #include "core/color/color.h"
 #include "core/color/generative_palette.h"
 #include "core/memory.h"
@@ -199,6 +203,9 @@ inline void test_gradient_hard_stop_is_abrupt() {
 // BakedPalette::get  (requires an Arena)
 // ============================================================================
 
+/** @brief Palette whose bake can be replaced.
+ * @tparam T Candidate palette type.
+ */
 template <typename T>
 concept RebakeablePalette = requires(
     T &palette, const SolidColorPalette &source) { palette.rebake(source); };

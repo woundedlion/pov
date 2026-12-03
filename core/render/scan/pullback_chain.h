@@ -811,8 +811,7 @@ template <int W, typename Chain, typename Tail> struct PulledBackPixel {
 };
 
 /**
- * @brief A shape scanned through rigid world stages: evaluated along
- *        pulled-back directions, bounded by a row band of the screen.
+ * @brief Shape evaluated along pulled-back directions in a screen row band.
  * @tparam Shape Scanned shape.
  * @details Every row of the band is scanned whole.
  */
