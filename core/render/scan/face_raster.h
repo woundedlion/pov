@@ -7,6 +7,7 @@
 #include <cstring>
 
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <span>
 #include <type_traits>
@@ -134,25 +135,37 @@ face_meets_window(const SDF::PreparedFace &shape,
  * @brief Clips a row's column runs to a render-x window's arms.
  * @tparam W Canvas width in pixels.
  * @tparam CAPACITY Run buffer capacity.
+ * @tparam ARM_SPLIT Whether each run can meet at most one arm of the window.
  * @param runs The row's runs; receives the clipped runs, each on one arm.
  * @param count Number of runs.
  * @param window Open render-x window.
  * @return Number of clipped runs.
  */
-template <int W, size_t CAPACITY>
+template <int W, size_t CAPACITY, bool ARM_SPLIT = false>
 HS_HOT_INLINE inline size_t window_runs(ColumnRun *runs, size_t count,
                                         const Spacetime::TimeWindow &window) {
-  ColumnRun kept[CAPACITY + 1];
+  std::array<ColumnRun, ARM_SPLIT ? 0 : CAPACITY + 1> buffer;
+  ColumnRun *kept = ARM_SPLIT ? runs : buffer.data();
   size_t kept_count = 0;
-  for (size_t r = 0; r < count; ++r)
-    for (const int arm : {0, W / 2}) {
-      const int a = std::max(runs[r].first, window.begin + arm);
-      const int b = std::min(runs[r].second, window.end + arm);
+  for (size_t r = 0; r < count; ++r) {
+    const ColumnRun run = runs[r];
+    const auto clip = [&](int arm) HS_HOT_INLINE {
+      const int a = std::max(run.first, window.begin + arm);
+      const int b = std::min(run.second, window.end + arm);
       if (a < b)
         kept[kept_count++] = {a, b};
+    };
+    if constexpr (ARM_SPLIT) {
+      clip(run.first >= window.end ? W / 2 : 0);
+    } else {
+      clip(0);
+      clip(W / 2);
     }
-  HS_CHECK(kept_count <= CAPACITY, "rasterize_face: run buffer overflow");
-  std::memcpy(runs, kept, kept_count * sizeof(ColumnRun));
+  }
+  if constexpr (!ARM_SPLIT) {
+    HS_CHECK(kept_count <= CAPACITY, "rasterize_face: run buffer overflow");
+    std::memcpy(runs, kept, kept_count * sizeof(ColumnRun));
+  }
   return kept_count;
 }
 
@@ -221,6 +234,11 @@ HS_HOT_INLINE inline void rasterize_face_body(
   // A column-time or windowed run is split at the arm boundary, which one run
   // can cross.
   static constexpr size_t MAX_RUNS = 9;
+#if defined(ARDUINO)
+  constexpr bool COMPACT_RUNS = false;
+#else
+  constexpr bool COMPACT_RUNS = COLUMN_TIME;
+#endif
   ColumnRun runs[MAX_RUNS];
   size_t num_runs = 0;
   const Spacetime::TimeWindow &window = canvas.time_window();
@@ -275,7 +293,7 @@ HS_HOT_INLINE inline void rasterize_face_body(
                   "norm must hold 2 spans per input interval (seam split)");
     emit_row_runs<W>(handled, intervals, norm, xc, push);
     if (window.active)
-      num_runs = window_runs<W, MAX_RUNS>(runs, num_runs, window);
+      num_runs = window_runs<W, MAX_RUNS, COMPACT_RUNS>(runs, num_runs, window);
   };
   [[maybe_unused]] auto build_runs = [&](int y) { build_runs_body(y); };
   const auto rebuild_runs = [&](int y) HS_HOT_INLINE {
