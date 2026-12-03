@@ -724,48 +724,9 @@ inline void test_sh_columns_follow_sweep_time() {
 /** @brief Segmented engines, including clips crossing both arm boundaries,
  *  draw the same pixels as one full-frame engine. */
 inline void test_sh_segmented_columns_match_single_engine() {
-  using WB = SphericalHarmonicsWhiteBox;
-  struct Segment {
-    int x0, x1, margin;
-  };
-  constexpr std::array<Segment, 4> SEGMENTS{
-      {{0, 40, 0}, {40, 60, 0}, {60, SMALL_W, 0}, {0, 8, 4}}};
-  constexpr int DRAWS = 70;
-  const auto render = [](const Segment &segment, auto &&inspect) {
-    reset_globals();
-    WB::SH engine;
-    engine.init();
-    engine.set_clip(0, SMALL_H, segment.x0, segment.x1);
-    engine.set_margin(segment.margin);
-    for (int draw = 0; draw < DRAWS; ++draw) {
-      pin_frame_clock(draw);
-      engine.draw_frame();
-      engine.advance_display();
-      inspect(engine, draw);
-    }
-    hs::clear_mock_time();
-  };
-  std::vector<std::vector<Pixel>> single(DRAWS);
-  render({0, SMALL_W, 0}, [&](const WB::SH &engine, int draw) {
-    capture_frame<SMALL_W, SMALL_H>(engine, single[draw]);
-  });
-  int mismatches = 0;
-  int compared = 0;
-  for (const Segment &segment : SEGMENTS)
-    render(segment, [&](const WB::SH &engine, int draw) {
-      for (int column = segment.x0 - segment.margin;
-           column < segment.x1 + segment.margin; ++column) {
-        const int x = (column + SMALL_W) % SMALL_W;
-        for (int y = 0; y < SMALL_H; ++y) {
-          ++compared;
-          mismatches += engine.get_pixel(x, y) != single[draw][y * SMALL_W + x];
-        }
-      }
-    });
-  HS_EXPECT_EQ(compared, DRAWS * (SMALL_W + 16) * SMALL_H);
-  HS_EXPECT_EQ(mismatches, 0);
+  expect_segments_match_single_engine<SphericalHarmonicsWhiteBox::SH, SMALL_W,
+                                      SMALL_H>(70, [](auto &) {});
 }
-
 /** @brief A manual preset of the next mode resets the morph to the current
  *  endpoint while the spin keeps its sweep time, and amplitude writes
  *  interpolate. */

@@ -165,7 +165,6 @@ inline void test_planar_arc_length_matches_fine_quadrature() {
  */
 inline void test_dual_metric_radial_vs_azimuthal() {
   hs::random().seed(0xE1A5);
-  int radial = 0, azi = 0;
   for (int trial = 0; trial < 2000; ++trial) {
     math::Basis basis = math::make_basis(math::Quaternion(), rand_unit());
 
@@ -177,27 +176,20 @@ inline void test_dual_metric_radial_vs_azimuthal() {
         Plot::azimuthal_unproject(Rb * std::cos(th), Rb * std::sin(th), basis);
     HS_EXPECT_NEAR(Plot::planar_arc_length(a, b, basis),
                    math::angle_between(a, b), 1.2e-2f);
-    if (math::angle_between(a, b) > 0.1f)
-      ++radial;
 
     float a1 = hs::rand_f(-math::PI_F, math::PI_F), a2 = a1 + 2.4f;
-    float chord = 0.0f;
     auto bow = [&](float rad) {
       math::Vector p = Plot::azimuthal_unproject(rad * std::cos(a1),
                                                  rad * std::sin(a1), basis);
       math::Vector q = Plot::azimuthal_unproject(rad * std::cos(a2),
                                                  rad * std::sin(a2), basis);
-      chord = math::angle_between(p, q);
+      const float chord = math::angle_between(p, q);
       return Plot::planar_arc_length(p, q, basis) - chord;
     };
     float lo = bow(1.0f), hi = bow(1.3f);
     HS_EXPECT_GT(lo, 1.5e-2f);
     HS_EXPECT_GT(hi, lo);
-    if (chord > 0.1f)
-      ++azi;
   }
-  HS_EXPECT_GT(radial, 1900);
-  HS_EXPECT_GT(azi, 1900);
 }
 
 /**

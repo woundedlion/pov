@@ -401,12 +401,13 @@ inline void case_spherical_field_populate_ring_end_oob() {
   (void)values[0];
 }
 
-/**
- * @brief Death case: an order past the degree must trap.
- * @details reduced_legendre() has no term to recur on for |m| > l and returns
- *          0, so every sample of the mode comes back black.
- */
-inline void case_spherical_harmonic_order_over_degree() {
+/** @brief Death case: normalization rejects orders above the degree. */
+inline void case_spherical_harmonic_order_past_degree() {
+  (void)SHMath::normalization(opaque(2), opaque(3));
+}
+
+/** @brief Death case: normalization rejects INT_MIN before taking its absolute value. */
+inline void case_spherical_harmonic_order_int_min() {
   const float n =
       SHMath::normalization(opaque(2), std::numeric_limits<int>::min());
   (void)n;

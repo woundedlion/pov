@@ -1017,8 +1017,13 @@ inline const Case *all_cases(int &n) {
                "core/math/spherical_field.h",
                "(ring_end < layout.ring_count()) SphericalField::populate: ring_end 5 "
                "past the last ring 4"},
-              {"spherical_harmonic_order_over_degree",
-               case_spherical_harmonic_order_over_degree,
+              {"spherical_harmonic_order_past_degree",
+               case_spherical_harmonic_order_past_degree,
+               "core/math/spherical_harmonics.h",
+               "(l >= 0 && m >= -l && m <= l) spherical harmonic normalization: order 3 is "
+               "outside [-2, 2]"},
+              {"spherical_harmonic_order_int_min",
+               case_spherical_harmonic_order_int_min,
                "core/math/spherical_harmonics.h",
                "(l >= 0 && m >= -l && m <= l) spherical harmonic normalization: order -2147483648 is "
                "outside [-2, 2]"},

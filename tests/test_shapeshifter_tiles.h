@@ -42,7 +42,9 @@ inline constexpr OracleClip QUADRANTS[] = {
 
 /** @brief Timed shipping contours agree across segment clips. */
 inline void test_timed_tiles_match_full_frame() {
-  for (size_t i = 1; i < ShapeShifterWhiteBox::PRESET_COUNT; ++i) {
+  for (size_t i = 0; i < ShapeShifterWhiteBox::PRESET_COUNT; ++i) {
+    if (ShapeShifterWhiteBox::preset_is_surface(i))
+      continue;
     HS_CONTEXT("preset", static_cast<int>(i + 1));
     OracleState state = preset_state(i);
     const float step = preset_phase_step(i);

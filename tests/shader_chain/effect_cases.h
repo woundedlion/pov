@@ -671,49 +671,9 @@ inline void test_shader_chain_columns_follow_sweep_time() {
 /** @brief Segmented ShaderChain engines, including clips crossing both arm
  *  boundaries, draw the same pixels as one full-frame engine. */
 inline void test_shader_chain_segmented_matches_single_engine() {
-  using WB = ShaderChainWhiteBox;
-  struct Segment {
-    int x0, x1, margin;
-  };
-  constexpr std::array<Segment, 4> SEGMENTS{
-      {{0, 40, 0}, {40, 60, 0}, {60, 96, 0}, {0, 8, 4}}};
-  constexpr int DRAWS = 12;
-  const auto render = [](const Segment &segment, auto &&inspect) {
-    reset_globals();
-    WB::FX engine;
-    engine.init();
-    spin_default_chain(engine);
-    engine.set_clip(0, 20, segment.x0, segment.x1);
-    engine.set_margin(segment.margin);
-    for (int draw = 0; draw < DRAWS; ++draw) {
-      pin_frame_clock(draw);
-      engine.draw_frame();
-      engine.advance_display();
-      inspect(engine, draw);
-    }
-    hs::clear_mock_time();
-  };
-  std::vector<std::vector<Pixel>> single(DRAWS);
-  render({0, 96, 0}, [&](const WB::FX &engine, int draw) {
-    capture_frame<96, 20>(engine, single[draw]);
-  });
-  int mismatches = 0;
-  int compared = 0;
-  for (const Segment &segment : SEGMENTS)
-    render(segment, [&](const WB::FX &engine, int draw) {
-      for (int column = segment.x0 - segment.margin;
-           column < segment.x1 + segment.margin; ++column) {
-        const int x = (column + 96) % 96;
-        for (int y = 0; y < 20; ++y) {
-          ++compared;
-          mismatches += engine.get_pixel(x, y) != single[draw][y * 96 + x];
-        }
-      }
-    });
-  HS_EXPECT_EQ(compared, DRAWS * (96 + 16) * 20);
-  HS_EXPECT_EQ(mismatches, 0);
+  expect_segments_match_single_engine<ShaderChainWhiteBox::FX, 96, 20>(
+      12, spin_default_chain);
 }
-
 /** @brief Evaluates the premultiplied endpoint color of a pixel.
  * @param chain Effect under test.
  * @param ctx Endpoint frame context.

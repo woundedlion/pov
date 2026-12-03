@@ -440,6 +440,56 @@ private:
 };
 #endif
 
+/** @brief Compares segment and margin pixels with the full-frame engine.
+ * @tparam FX Effect type.
+ * @tparam W Canvas width.
+ * @tparam H Canvas height.
+ * @param draws Number of frames to compare.
+ * @param setup Configures each engine after initialization. */
+template <typename FX, int W, int H>
+inline void expect_segments_match_single_engine(int draws, auto &&setup) {
+  static_assert(W > 60);
+  struct Segment {
+    int x0, x1, margin;
+  };
+  constexpr std::array<Segment, 4> SEGMENTS{
+      {{0, 40, 0}, {40, 60, 0}, {60, W, 0}, {0, 8, 4}}};
+  const auto render = [&](const Segment &segment, auto &&inspect) {
+    reset_globals();
+    FX engine;
+    engine.init();
+    setup(engine);
+    engine.set_clip(0, H, segment.x0, segment.x1);
+    engine.set_margin(segment.margin);
+    for (int draw = 0; draw < draws; ++draw) {
+      pin_frame_clock(draw);
+      engine.draw_frame();
+      engine.advance_display();
+      inspect(engine, draw);
+    }
+    hs::clear_mock_time();
+  };
+  std::vector<std::vector<Pixel>> single(draws);
+  render({0, W, 0}, [&](const FX &engine, int draw) {
+    capture_frame<W, H>(engine, single[draw]);
+  });
+  int mismatches = 0;
+  int compared = 0;
+  for (const Segment &segment : SEGMENTS)
+    render(segment, [&](const FX &engine, int draw) {
+      for (int column = segment.x0 - segment.margin;
+           column < segment.x1 + segment.margin; ++column) {
+        const int x = (column + W) % W;
+        for (int y = 0; y < H; ++y) {
+          ++compared;
+          mismatches += engine.get_pixel(x, y) != single[draw][y * W + x];
+        }
+      }
+    });
+  HS_EXPECT_EQ(compared, draws * (W + 16) * H);
+  HS_EXPECT_EQ(mismatches, 0);
+}
+
 /**
  * @brief Sums every RGB channel across a fixed W by H framebuffer window.
  * @tparam W Window width in pixels.

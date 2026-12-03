@@ -222,6 +222,7 @@ inline void check_affine_lattice_windings() {
       const auto skipped =
           Untracked::apply({}, {}, frame, Untracked::prepare(frame));
       HS_EXPECT_NEAR(skipped.coords.re, actual.coords.re, 0.0f);
+      HS_EXPECT_NEAR(skipped.coords.im, actual.coords.im, 0.0f);
       HS_EXPECT_NEAR(skipped.path_length, 0.0f, 0.0f);
     }
   }

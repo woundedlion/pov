@@ -209,4 +209,108 @@ inline void test_planar_morph_across_lattices_through_warp() {
   check_planar_morph_across_lattices<FX>();
 }
 
+/** @brief Each River Stones preset's cells meet across the longitude cut. */
+inline void test_river_stones_meridian_periodic() {
+  using FX = RiverStones<SMALL_W, SMALL_H>;
+  using Pipeline = FX::RenderPipeline;
+  using Projection = Pipeline::StageAt<2>::ProjectionPolicy;
+  using Warp = Pipeline::StageAt<3>::WarpPolicy;
+  using Source = Pipeline::StageAt<4>::SourcePolicy;
+  reset_globals();
+  FX effect;
+  effect.init();
+  auto state = effect.frame_for_test();
+  for (size_t preset = 0; preset < FX::PRESET_IDS.size(); ++preset) {
+    state.params = FX::preset(preset).params;
+    for (const float phase : {0.0f, 0.125f, 0.31f, 0.5f, 0.875f}) {
+      state.resources.template get<"outer_warp">().phase = phase;
+      const auto warp = Warp::prepare(state);
+      for (int row = -24; row <= 24; ++row) {
+        const float latitude = row / 16.0f;
+        const auto sample = [&](float side) {
+          const math::Vector direction{-cosf(latitude), sinf(latitude),
+                                       side * cosf(latitude)};
+          const auto plane = Projection::project(direction, state);
+          HS_EXPECT_TRUE(side * plane.coords.re > 0.0f);
+          const auto step =
+              Warp::apply(plane.coords, plane.provenance, state, warp);
+          return Source::sample(
+              {step.coords, plane.provenance, direction, step.path_length},
+              state);
+        };
+        HS_EXPECT_NEAR(sample(-1e-6f), sample(1e-6f), 1e-4f);
+      }
+    }
+  }
+}
+
+/** @brief Both automatic RiverStones morphs translate each endpoint field on its own repeat lattice. */
+inline void test_river_stones_source_morph() {
+  using FX = RiverStones<SMALL_W, SMALL_H>;
+  using Pipeline = FX::RenderPipeline;
+  using Warp = Pipeline::NodeAt<3>;
+  using Source = Pipeline::NodeAt<4>;
+  const auto sample = [](const FX::FrameState &frame) {
+    const auto prepared = Pipeline::prepare_stages(frame);
+    std::array<float, 45> values;
+    for (int y = 0; y < 5; ++y) {
+      for (int x = 0; x < 9; ++x) {
+        Pullback::PlaneSample plane{
+            {0.117f + 0.431f * (x - 4), 0.283f + 0.327f * (y - 2)},
+            {},
+            math::Y_AXIS,
+            0.0f};
+        plane.provenance.value_weight = 1.0f;
+        const auto warped = Warp::run(plane, frame, std::get<3>(prepared));
+        values[y * 9 + x] =
+            Source::run(warped, frame, std::get<4>(prepared)).value;
+      }
+    }
+    return values;
+  };
+
+  reset_globals();
+  pin_frame_clock(0);
+  FX effect;
+  effect.set_clip(0, 1, 0, 1);
+  effect.init();
+  int clock = 0;
+  const auto draw = [&] {
+    pin_frame_clock(++clock);
+    effect.draw_frame();
+    effect.advance_display();
+  };
+  for (size_t from : {0u, 1u}) {
+    HS_CONTEXT("departing preset", static_cast<int>(from));
+    const auto segue =
+        std::get<Segue::Preset::Lerp>(FX::preset_departure(from));
+    for (int dwell = 0;
+         dwell < FX::PRESET_DWELL_FRAMES && effect.getPresetIndex() == from;
+         ++dwell)
+      draw();
+    HS_EXPECT_EQ(effect.getPresetIndex(), 1 - from);
+    for (unsigned tick = 1; tick <= segue.frames; ++tick) {
+      draw();
+      HS_CONTEXT("transition tick", static_cast<int>(tick));
+      const auto &frame = ComposedFrameWhiteBox::current_frame(effect);
+      const auto actual = sample(frame);
+      auto endpoint = frame;
+      endpoint.source_morph = {};
+      endpoint.params.template get<"source">() =
+          FX::preset(from).params.template get<"source">();
+      const auto outgoing = sample(endpoint);
+      endpoint.params.template get<"source">() =
+          FX::preset(1 - from).params.template get<"source">();
+      const auto incoming = sample(endpoint);
+      const float progress =
+          segue.easing(static_cast<float>(tick) / segue.frames);
+      if (tick == 1)
+        HS_EXPECT_TRUE(outgoing != incoming);
+      for (size_t i = 0; i < actual.size(); ++i)
+        HS_EXPECT_NEAR(actual[i], hs::lerp(outgoing[i], incoming[i], progress),
+                       1e-5f);
+    }
+  }
+}
+
 } // namespace hs_test::composed_effect_tests

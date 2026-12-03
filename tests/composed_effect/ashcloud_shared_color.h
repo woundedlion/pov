@@ -220,4 +220,84 @@ inline void test_ash_cloud_shared_column_fallbacks() {
   }
 }
 
+/** @brief Composed curl qualifies the unit default generator before pixel work. */
+inline void test_composed_default_gradient_preparation() {
+  const auto expect_displacement = [](const auto &actual,
+                                      const auto &expected) {
+#if defined(HS_TEST_FAST_MATH)
+    HS_EXPECT_VEC(actual.sphere, expected.sphere, 1e-6f);
+    HS_EXPECT_NEAR(actual.path_length, expected.path_length, 1e-6f);
+#else
+    HS_EXPECT_EQ(actual.sphere.x, expected.sphere.x);
+    HS_EXPECT_EQ(actual.sphere.y, expected.sphere.y);
+    HS_EXPECT_EQ(actual.sphere.z, expected.sphere.z);
+    HS_EXPECT_EQ(actual.path_length, expected.path_length);
+#endif
+  };
+  using FX = AshCloud<effects_tests::SMALL_W, effects_tests::SMALL_H>;
+  using Provider =
+      Pullback::SurfaceProvider<typename FX::Binding,
+                                Pullback::SurfaceNoiseParams, true>;
+  using DefaultPolicy =
+      typename Pullback::SurfacePolicyFor<Pullback::SurfaceNoiseParams,
+                                          typename FX::Binding, true>::Type;
+  using Policy =
+      Pullback::Surface::CurlNoise<Provider, math::NoiseBasis::SIMPLEX,
+                                   AshCloudInlineEuler,
+                                   math::TangentLimit::SMOOTH>;
+  static_assert(Policy::INLINE_UNIT_GRADIENT);
+  static_assert(!DefaultPolicy::INLINE_UNIT_GRADIENT);
+  static_assert(AshCloudInlineEuler::VALUE ==
+                Pullback::Surface::Integrator::EULER);
+  struct ForeignProvider : Provider {
+    static auto prepare(const typename FX::FrameState &frame) {
+      auto result = Provider::prepare(frame);
+      result.unit_default_gradient = true;
+      return result;
+    }
+  };
+  using ForeignPolicy =
+      Pullback::Surface::CurlNoise<ForeignProvider, math::NoiseBasis::SIMPLEX,
+                                   AshCloudInlineEuler,
+                                   math::TangentLimit::SMOOTH>;
+  static_assert(!ForeignPolicy::OWNED_GRADIENT_PREPARE);
+  reset_globals();
+  FX effect;
+  effect.init();
+  auto frame = ComposedFrameWhiteBox::frame(effect);
+  auto noise = *frame.resources.template get<"surface">().noise;
+  frame.resources.template get<"surface">().noise = &noise;
+  const auto &params = frame.params.template get<"surface">();
+  for (int change = 0; change < 5; ++change) {
+    noise.SetFrequency(1.0f);
+    noise.SetRotationType3D(FastNoiseLite::RotationType3D_None);
+    noise.SetNoiseType(FastNoiseLite::NoiseType_OpenSimplex2);
+    if (change == 1)
+      noise.SetFrequency(0.75f);
+    if (change == 2)
+      noise.SetFrequency(1.00000012f);
+    if (change == 3)
+      noise.SetRotationType3D(FastNoiseLite::RotationType3D_ImproveXYPlanes);
+    if (change == 4)
+      noise.SetNoiseType(FastNoiseLite::NoiseType_Perlin);
+    const auto prepared = Provider::prepare(frame);
+    HS_EXPECT_EQ(prepared.unit_default_gradient, change == 0);
+    for (const auto &direction :
+         {math::X_AXIS, math::Y_AXIS,
+          math::Vector(-0.3f, 0.4f, -0.5f).normalized()}) {
+      const auto expected = Pullback::Surface::curl_noise(
+          direction, noise, math::NoiseBasis::SIMPLEX,
+          Pullback::Surface::Integrator::EULER, math::TangentLimit::SMOOTH,
+          params.scale, prepared.loop_offset, params.strength, true);
+      const auto actual = Policy::apply(direction, frame, prepared);
+      expect_displacement(actual, expected);
+      const auto shared = DefaultPolicy::apply(direction, frame, prepared);
+      expect_displacement(actual, shared);
+      const auto foreign = ForeignPolicy::apply(
+          direction, frame, ForeignProvider::prepare(frame));
+      expect_displacement(foreign, expected);
+    }
+  }
+}
+
 } // namespace hs_test::composed_effect_tests

@@ -10,7 +10,7 @@ foreach(_header IN LISTS _hs_contract_headers)
   set(_deps "${CMAKE_CURRENT_BINARY_DIR}/header_contracts/${_key}.d")
   file(CONFIGURE OUTPUT "${_source}" CONTENT "#include \"${_relative}\"\n#include \"${_relative}\"\n")
   add_custom_command(OUTPUT "${_stamp}"
-    COMMAND "${CMAKE_CXX_COMPILER}" -std=c++20 -fsyntax-only
+    COMMAND "${CMAKE_CXX_COMPILER}" -std=gnu++20 -fsyntax-only
       -Wall -Wextra -Werror -ferror-limit=3
       "-I${HS_ROOT}" "-I${CMAKE_CURRENT_BINARY_DIR}"
       "$<$<BOOL:$<TARGET_PROPERTY:run_tests,COMPILE_DEFINITIONS>>:-D$<JOIN:$<TARGET_PROPERTY:run_tests,COMPILE_DEFINITIONS>,;-D>>"

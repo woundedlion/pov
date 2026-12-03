@@ -340,12 +340,13 @@ struct FeedbackWhiteBox {
   template <int W, int H>
   static int held_slot(const Filter::Pixel::Feedback<W, H> &feedback, int y,
                        int x) {
+    using Feedback = Filter::Pixel::Feedback<W, H>;
     if (!feedback.split_hold.held)
       return -1;
     const int slot = feedback.cover_slot(
         feedback.split_hold.held->geometry.rows[y], x < W / 2 ? 0 : W / 2, x);
     return slot >= 0 && (feedback.split_hold.held->coverage.cover[slot] &
-                         0xFFFE) != 0
+                         Feedback::TRANSMITTANCE_BITS) != 0
                ? slot
                : -1;
   }
@@ -356,14 +357,16 @@ struct FeedbackWhiteBox {
    *  @return Count of reached held pixels. */
   template <int W, int H>
   static int covered(const Filter::Pixel::Feedback<W, H> &feedback) {
+    using Feedback = Filter::Pixel::Feedback<W, H>;
     if (!feedback.split_hold.held)
       return 0;
     int count = 0;
     for (int y = 0; y < H; ++y)
       for (int x = 0; x < W; ++x) {
         const int slot = held_slot(feedback, y, x);
-        count += slot >= 0 && (feedback.split_hold.held->coverage.cover[slot] &
-                               0xFFFE) != 0xFFFE;
+        count += slot >= 0 &&
+                 (feedback.split_hold.held->coverage.cover[slot] &
+                  Feedback::TRANSMITTANCE_BITS) != Feedback::TRANSMITTANCE_BITS;
       }
     return count;
   }
@@ -378,13 +381,14 @@ struct FeedbackWhiteBox {
   template <int W, int H>
   static void release(Filter::Pixel::Feedback<W, H> &feedback,
                       const Pixel *under, const Pixel *known) {
+    using Feedback = Filter::Pixel::Feedback<W, H>;
     for (int y = 0; y < H; ++y)
       for (int x = 0; x < W; ++x) {
         const int slot = held_slot(feedback, y, x);
         if (slot < 0)
           continue;
-        const uint16_t t =
-            feedback.split_hold.held->coverage.cover[slot] & 0xFFFE;
+        const uint16_t t = feedback.split_hold.held->coverage.cover[slot] &
+                           Feedback::TRANSMITTANCE_BITS;
         auto swap = [t](uint16_t covered, uint16_t was, uint16_t now) {
           const int32_t v = int32_t(covered) - int32_t(lerp_q16(0, was, t)) +
                             int32_t(lerp_q16(0, now, t));
