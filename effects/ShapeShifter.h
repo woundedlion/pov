@@ -117,7 +117,7 @@ public:
     star_chords.init_storage(persistent_arena, Plot::CONTOUR_MAX_VERTICES);
     timed_stack.init_storage(persistent_arena);
     flat_stack.init_storage(persistent_arena);
-    prepare_count(hs::clamp(static_cast<int>(params.count), 1, DRAW_LIMIT));
+    prepare_count(drawn_count(params));
     timeline.add(0, Animation::RandomWalk<W>(orientation, math::X_AXIS, noise,
                                              {}, hs::rand_int(0, 65536)));
     begin_choreography();
@@ -415,13 +415,11 @@ private:
    */
   void draw_all(Canvas &canvas) {
     HS_PROFILE(ss_draw_all);
-    const int count = hs::clamp(static_cast<int>(params.count), 1, DRAW_LIMIT);
+    const int count = drawn_count(params);
     if (count != prepared_count || params.spacing != prepared_spacing)
       prepare_count(count);
     const BakedPalette &palette = selected_palette();
-    const int sides =
-        hs::clamp(static_cast<int>(params.sides), static_cast<int>(SIDES_MIN),
-                  static_cast<int>(SIDES_MAX));
+    const int sides = drawn_sides(params);
     const ShapeType shape = selected_shape();
     const bool planar_star = shape == ShapeType::PLANAR_STAR;
     if (planar_star)
@@ -514,16 +512,22 @@ private:
   }
 
   static constexpr size_t PRESET_COUNT = 9;
+  static constexpr int drawn_count(const Params &candidate) {
+    return hs::clamp(static_cast<int>(candidate.count), 1, DRAW_LIMIT);
+  }
+
+  static constexpr int drawn_sides(const Params &candidate) {
+    return hs::clamp(static_cast<int>(candidate.sides),
+                     static_cast<int>(SIDES_MIN), static_cast<int>(SIDES_MAX));
+  }
+
   /** @brief Whether clamped parameters select the continuous star surface.
    * @param candidate Rendering parameters.
    * @return True for the surface geometry and sampling policy. */
   static constexpr bool surface_params(const Params &candidate) {
     return candidate.shape == ShapeType::PLANAR_STAR &&
-           hs::clamp(static_cast<int>(candidate.count), 1, DRAW_LIMIT) ==
-               DRAW_LIMIT &&
-           hs::clamp(static_cast<int>(candidate.sides),
-                     static_cast<int>(SIDES_MIN),
-                     static_cast<int>(SIDES_MAX)) == SURFACE_SIDES &&
+           drawn_count(candidate) == DRAW_LIMIT &&
+           drawn_sides(candidate) == SURFACE_SIDES &&
            candidate.function == PhaseFunction::SINE &&
            candidate.spacing == RadiusSpacing::SCREEN_BALANCED;
   }
