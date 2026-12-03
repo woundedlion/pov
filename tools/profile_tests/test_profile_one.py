@@ -22,6 +22,20 @@ PROFILE_ONE = REPO / "tools" / "profile_one.sh"
 EFFECTS = REPO / "effects"
 
 
+class ProfileArguments(unittest.TestCase):
+    def test_dry_run_rejects_zero_window(self):
+        for window in ("0", "000"):
+            with self.subTest(window=window):
+                result = subprocess.run(
+                    ["bash", PROFILE_ONE.as_posix(), "--dry-run", "HankinSolids",
+                     "profile", "30", window],
+                    cwd=REPO, capture_output=True, text=True, env=isolated_env(),
+                    timeout=20)
+                self.assertEqual(result.returncode, 1)
+                self.assertIn("window must be positive", result.stderr)
+                self.assertEqual(result.stdout, "")
+
+
 class ProfileSweepTests(unittest.TestCase):
     def test_capture_budget_covers_boot_and_a_complete_trailing_window(self):
         sweep = REPO / "tools" / "profile_sweep.sh"
