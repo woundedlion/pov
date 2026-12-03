@@ -485,7 +485,7 @@ class MainTests(unittest.TestCase):
         self.assertIn("names two boards", output)
         for board in boards:
             self.assertIn(board, output)
-        self.assertEqual(run_drc.call_count, 1)
+        run_drc.assert_not_called()
 
 
 class ResolveKicadCliTests(unittest.TestCase):

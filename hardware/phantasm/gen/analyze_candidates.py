@@ -484,6 +484,7 @@ def main(argv=None):
 
     R = {}
     source = {}
+    boards = {}
     for d in dirs:
         # Read the Quilter candidate label anywhere in the path, whether a folder
         # or a board file was passed and regardless of the board's filename.
@@ -498,15 +499,17 @@ def main(argv=None):
             f = candidate_board(d)
             source[name] = d
             R[name] = analyze(f)
+            boards[name] = f
         except ValueError as exc:
             print(exc, file=sys.stderr)
             return 1
-        R[name]["drc"] = run_drc(f)
 
     revisions = sorted({board["revision"] for board in R.values()})
     if len(revisions) != 1:
         print("cannot rank mixed board revisions: " + ", ".join(revisions), file=sys.stderr)
         return 1
+    for name, board in boards.items():
+        R[name]["drc"] = run_drc(board)
     _print_overall_routing(R)
     _print_critical_nets(R)
     _print_fast_net_summary(R)
