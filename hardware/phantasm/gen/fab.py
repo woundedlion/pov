@@ -19,8 +19,8 @@ gen/out/.fab.lock until it finishes; a second CLI run refuses while it
 exists. A lock left by a killed run must be removed by hand.
 
 release.py calls fabricate() with an explicit project/output context for rev
-1.1 and 1.2 without taking the gen/out lock. LCSC_BY_REF, ROT_CORRECTION,
-PART_BY_LCSC and KNOWN_PARITY_ITEMS are shared by both revisions.
+1.1 and 1.2 without taking the gen/out lock. Rev 1.2 overrides the U1
+catalog assignment for the power-off-isolated buffer.
 
 kicad-cli is found via $KICAD_CLI, else the pinned release among common install
 paths. PATH is consulted only when no install path holds the pinned release.
@@ -42,6 +42,7 @@ import tempfile
 import zipfile
 
 import check as netlist_spec
+from revision_policy import REV12_BUFFER, REV12_BUFFER_FOOTPRINT, REV12_BUFFER_MPN
 import sexp
 from fab_gates import (
     BoardReadError as BoardReadError,
@@ -540,6 +541,8 @@ LCSC_BY_REF = {
     "R2": "C22809", "R_D1": "C17634", "R_D2": "C17634",
     "R_LF": "C48928179", "R_S": "C17408", "U1": "C155176",
 }
+REV12_LCSC_BY_REF = {"U1": "C2675655"}
+
 # CPL rotation correction (degrees added to KiCad's angle) for parts whose
 # JLCPCB library zero-reference differs from KiCad's. U1 (SOIC-14): the raw
 # KiCad angle of 180 reads wrong in JLC's viewer; a +270 correction (180 -> 90)
@@ -616,6 +619,11 @@ PART_BY_LCSC = {
         "manufacturer": "Texas Instruments",
         "mpn": "SN74AHCT125DR",
         "description": "4.5V to 5.5V quad 3-state buffer SOIC-14",
+    },
+    "C2675655": {
+        "manufacturer": "Texas Instruments",
+        "mpn": REV12_BUFFER_MPN,
+        "description": "4.5V to 5.5V quad 3-state buffer with Ioff, TSSOP-14",
     },
 }
 
@@ -962,8 +970,11 @@ def validate_rotation_refs(assembled):
         ])
 
 
-def cpl_rotation(ref, rotation):
-    return (rotation + ROT_CORRECTION.get(ref, 0)) % 360
+def cpl_rotation(ref, rotation, lcsc=None):
+    offset = ROT_CORRECTION.get(ref, 0)
+    if lcsc and lcsc == REV12_LCSC_BY_REF.get(ref):
+        offset = 0
+    return (rotation + offset) % 360
 
 
 class PartCatalogError(ValueError):
@@ -987,7 +998,8 @@ def validate_part_catalog(assembly_metadata):
             if not str(part.get(field, "")).strip():
                 diagnostics.append(
                     f"{ref}: LCSC {lcsc} catalog {field} is blank")
-    for lcsc in sorted(set(PART_BY_LCSC) - set(LCSC_BY_REF.values())):
+    assigned_parts = set(LCSC_BY_REF.values()) | set(REV12_LCSC_BY_REF.values())
+    for lcsc in sorted(set(PART_BY_LCSC) - assigned_parts):
         diagnostics.append(
             f"LCSC {lcsc}: catalog entry no reference is assigned")
     if diagnostics:
@@ -996,16 +1008,13 @@ def validate_part_catalog(assembly_metadata):
             "\n  ".join(diagnostics))
 
 
-def validate_assembly_metadata(posrows, assembled):
-    """Return per-ref assembly metadata, or raise with every diagnostic found.
-
-    LCSC_BY_REF owns the supplier mapping; the schematic's LCSC field is never
-    consulted, so an unassigned reference is a missing part number.
-    """
+def validate_assembly_metadata(posrows, assembled, *, revision=ROUTED_REVISION):
+    """Return per-ref assembly metadata for a fabrication revision."""
+    assignments = LCSC_BY_REF | REV12_LCSC_BY_REF if revision == "1.2" else LCSC_BY_REF
     diagnostics = []
     metadata = {}
     for ref in assembled:
-        lcsc = LCSC_BY_REF.get(ref, "")
+        lcsc = assignments.get(ref, "")
         if not lcsc:
             diagnostics.append(f"{ref}: supplier part number (LCSC) is missing")
 
@@ -1235,6 +1244,15 @@ def _validate_fabrication_reports(refill_zones, context=None):
 
 
 
+def validate_rev12_buffer(comps):
+    """Require the powered-off isolation part and its matching land."""
+    buffer = comps.get("U1", {})
+    if (buffer.get("value"), buffer.get("footprint")) != (REV12_BUFFER, REV12_BUFFER_FOOTPRINT):
+        raise AssemblyMetadataError([
+            f"rev 1.2 U1 requires {REV12_BUFFER} on {REV12_BUFFER_FOOTPRINT}"
+        ])
+
+
 def _prepare_fabrication_assembly(board, revision, context=None):
     context = context or default_context()
     print("[5/9] Netlist + centroid")
@@ -1267,7 +1285,9 @@ def _prepare_fabrication_assembly(board, revision, context=None):
             raise AssemblyMetadataError(["schematic revision does not match requested revision"])
         validate_assembled_refs(assembled, revision)
         validate_rotation_refs(assembled)
-        assembly_metadata = validate_assembly_metadata(posrows, assembled)
+        if revision == "1.2":
+            validate_rev12_buffer(comps)
+        assembly_metadata = validate_assembly_metadata(posrows, assembled, revision=revision)
     except AssemblyMetadataError as exc:
         sys.exit(str(exc))
     try:
@@ -1307,7 +1327,7 @@ def _write_assembly_files(staged, comps, assembled, assembly_metadata):
         w.writerow(["Designator", "Mid X", "Mid Y", "Layer", "Rotation"])
         for r in assembled:
             p = assembly_metadata[r]
-            rot = f"{cpl_rotation(r, p['rotation']):.6f}"
+            rot = f"{cpl_rotation(r, p['rotation'], p['lcsc']):.6f}"
             w.writerow([r, p["pos_x"], p["pos_y"], p["side"], rot])
     return groups
 

@@ -7,6 +7,12 @@ The generators default to **rev 1.2**; `--revision 1.3` selects the independent
 The following rev 1.2 changes supersede the
 pin map, connector list, channel-C input, BOM and net table below:
 
+- U1 is the [SN74LV125ATPWR](https://www.ti.com/lit/ds/symlink/sn74lv125at.pdf),
+  a TSSOP-14 TTL-input buffer with a 5 µA maximum output leakage at VCC = 0
+  and an applied output voltage up to 5.5 V. This limits the power-off current
+  through the driver's connection to SYNC_BUS. Qualify bus levels and timings
+  across follower power loss and restoration, with the normal receive
+  dividers connected.
 - Teensy **D3 / FRAME_SYNC** is receive-only on every board, connected to R1,
   R2 and C_SYNC; it is disconnected from U1 pin 9.
 - Teensy **D4 / SYNC_TX** drives U1 pin 9. Populate **R_TX = 10 kΩ, 0603,
@@ -621,7 +627,8 @@ hand-soldered by you.
 | Ref | Part | Value / PN | Pkg | Asm | Revision |
 |---|---|---|---|---| --- |
 | U_MCU | Teensy 4.0 | — | 2× 0.1″ header rows | TH | 1.1 / 1.2 |
-| U1 | Level shifter | SN74AHCT125 (…DR) | SOIC-14 | **SMD** | 1.1 / 1.2 |
+| U1 | Level shifter | SN74AHCT125DR | SOIC-14 | **SMD** | 1.1 |
+| U1 | Level shifter with powered-off output isolation | SN74LV125ATPWR, C2675655 | TSSOP-14 | **SMD** | 1.2 |
 | C_IN | Electrolytic | ≥100 µF | radial TH | TH (RTV) | 1.1 / 1.2 |
 | C_LF | Ceramic | 22 µF (≥10 µF *effective* after DC-bias derate) | 1206 | **SMD** | 1.1 / 1.2 |
 | R_LF (opt) | Bead-LC damping | 1–2 Ω (≤2 Ω; or lossy bead / ESR cap instead) | 0805 | **SMD** | 1.1 / 1.2 |

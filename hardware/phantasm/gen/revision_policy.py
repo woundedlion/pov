@@ -12,6 +12,11 @@ DEFAULT_OUT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__fil
                            DEFAULT_REVISION)
 DEFAULT_SCH = os.path.join(DEFAULT_OUT, "phantasm.kicad_sch")
 
+REV12_BUFFER = "SN74LV125AT"
+REV12_BUFFER_MPN = "SN74LV125ATPWR"
+REV12_BUFFER_FOOTPRINT = "Package_SO:TSSOP-14_4.4x5mm_P0.65mm"
+REV12_BUFFER_DATASHEET = "https://www.ti.com/lit/ds/symlink/sn74lv125at.pdf"
+
 
 def revision_paths(revision, output_dir=None, *, default_out=DEFAULT_OUT,
                    default_sch=DEFAULT_SCH):
@@ -40,7 +45,6 @@ class RevisionLayout:
     sync_marks: str
     terminal_libids: tuple[str, ...]
     terminal_by_ref: dict[str, str]
-    part_properties: dict[str, dict[str, str]]
 
 
 @dataclass(frozen=True)
@@ -57,6 +61,8 @@ class CircuitPolicy:
     data_y: float
     clock_y: float
     channels: tuple[str, str]
+    buffer_symbol: str = "74xx:74AHCT125"
+    buffer_footprint: str = "Package_SO:SOIC-14_3.9x8.7mm_P1.27mm"
     compact_fields: bool = False
     part_properties: dict[str, dict[str, str]] = field(default_factory=dict)
     property_offsets: dict[str, dict[str, tuple[float, float]]] = field(default_factory=dict)
@@ -65,7 +71,11 @@ class CircuitPolicy:
 
 CIRCUIT_POLICIES = {
     "1.2": CircuitPolicy(differential=False, paper="A3", logic_budget="~0.15 A", enable_net="MASTER_EN", enable_ref="R_MEN", enable_power="+3V3", tx_idle_power="GND",
-                          data_y=137.16, clock_y=167.64, channels=("DATA", "CLK")),
+                          data_y=137.16, clock_y=167.64, channels=("DATA", "CLK"),
+                          buffer_symbol=f"phantasm:{REV12_BUFFER}", buffer_footprint=REV12_BUFFER_FOOTPRINT,
+                          part_properties={"U1": {"Manufacturer": "Texas Instruments",
+                                                  "MPN": REV12_BUFFER_MPN,
+                                                  "Datasheet": REV12_BUFFER_DATASHEET}}),
     "1.3": CircuitPolicy(differential=True, paper="A2", logic_budget="0.25 A", enable_net="SYNC_DE", enable_ref="R_DE", enable_power="GND", tx_idle_power="+3V3",
                           data_y=167.64, clock_y=137.16, channels=("CLK", "DATA"), compact_fields=True, part_properties=REV13_PARTS,
                           property_offsets={"U_MCU": {"Reference": (0, -45.72), "Value": (0, 45.72)},

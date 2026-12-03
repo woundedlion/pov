@@ -24,6 +24,7 @@ from pcb_pack import mounting_reserve_rects
 from pcb_pack import mounting_holes
 from pcb_model import MOUNTING_HOLE_FOOTPRINT
 from constraints import is_hand_assembled
+from revision_policy import circuit_policy
 
 
 LOCAL_FOOTPRINT_DIR = os.path.join(OUT, "phantasm.pretty")
@@ -317,7 +318,7 @@ def embed(libid, ref, value, x, y, rot, pad_net, netid, path=None, locked=False,
                     c.insert(-1, [sexp.Sym("hide"), sexp.Sym("yes")])
             elif c[1] == "Value":
                 c[2] = value
-    properties = ctx.layout.part_properties
+    properties = circuit_policy(ctx.revision).part_properties
     for name, value in properties.get(ref, {}).items():
         existing = next((p for p in F(node, "property") if p[1] == name), None)
         if existing is not None:

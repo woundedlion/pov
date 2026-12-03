@@ -506,6 +506,20 @@ class AssemblyMetadataTests(unittest.TestCase):
             },
         )
 
+    def test_uses_the_rev12_buffer_catalog_entry(self):
+        metadata = fab.validate_assembly_metadata(self.posrows, [self.ref], revision="1.2")
+        self.assertEqual(metadata[self.ref]["lcsc"], "C2675655")
+        self.assertEqual(fab.PART_BY_LCSC["C2675655"]["mpn"], "SN74LV125ATPWR")
+        self.assertEqual(fab.cpl_rotation(self.ref, 90, "C2675655"), 90)
+
+    def test_rev12_buffer_must_match_its_land(self):
+        shifter = {"value": "SN74LV125AT", "footprint": "Package_SO:TSSOP-14_4.4x5mm_P0.65mm"}
+        fab.validate_rev12_buffer({self.ref: shifter})
+        with self.assertRaisesRegex(fab.AssemblyMetadataError, "rev 1.2 U1 requires SN74LV125AT"):
+            fab.validate_rev12_buffer({self.ref: {**shifter, "value": "74AHCT125"}})
+        with self.assertRaisesRegex(fab.AssemblyMetadataError, "TSSOP-14"):
+            fab.validate_rev12_buffer({self.ref: {**shifter, "footprint": "SOIC-14"}})
+
     def test_rejects_a_reference_without_a_part_assignment(self):
         self.ref = "X1"
         self.posrows = {self.ref: dict(self.posrows["U1"])}

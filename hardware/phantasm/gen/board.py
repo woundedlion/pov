@@ -17,9 +17,10 @@ import sexp
 from constraints import (DEFAULT_CLASS_MINIMUMS, NEW_LAYOUT_RULES, REQUIRED_SEVERITIES,
                          RULE_MINIMUMS, UNPLACED_DEFAULT_CLASS, UNPLACED_RULES,
                          apply_project_floors)
-from kicad_common import atomic_write_text
+from kicad_common import F, atomic_write_text
 from kicad_common import require_writable, reset_uid_sequence
 from revision_policy import (DEFAULT_OUT, DEFAULT_SCH, GENERATION_REVISIONS,
+                             REV12_BUFFER_DATASHEET,
                              circuit_policy, revision_paths as resolve_revision_paths)
 
 OUT = DEFAULT_OUT
@@ -212,6 +213,23 @@ def register_revision13_symbols(b):
     b.register_custom(sexp.parse_one(protection), "phantasm:CDSOT23-SM712")
 
 
+def register_buffer(b, policy):
+    library, name = policy.buffer_symbol.split(":", 1)
+    if library != "phantasm":
+        b.ensure_lib(library, name)
+        return
+    node = b.resolve("74xx", "74AHCT125")
+    B.rename_subsymbols(node, "74AHCT125", name)
+    properties = {"Value": name, "Footprint": policy.buffer_footprint,
+                  "Datasheet": REV12_BUFFER_DATASHEET,
+                  "Description": "Quad 3-state buffer with power-off isolation",
+                  "ki_fp_filters": "TSSOP*4.4x5mm*P0.65mm*"}
+    for prop in F(node, "property"):
+        if prop[1] in properties:
+            prop[2] = properties[prop[1]]
+    b.register_custom(node, policy.buffer_symbol)
+
+
 def register_symbols(b, revision):
     policy = circuit_policy(revision)
     register_power_symbol(b, "+5V_RAW"); register_power_symbol(b, "+5V_LOGIC")
@@ -223,9 +241,10 @@ def register_symbols(b, revision):
                       ("Transistor_FET", "Q_PMOS_GSD"),
                       ("Connector_Generic", "Conn_01x02"),
                       ("Connector_Generic", "Conn_01x03"),
-                      ("Jumper", "SolderJumper_2_Open"), ("74xx", "74AHCT125")]:
+                      ("Jumper", "SolderJumper_2_Open")]:
         if not policy.differential or name != "D_Zener":
             b.ensure_lib(lib, name)
+    register_buffer(b, policy)
 
     if policy.differential:
         register_revision13_symbols(b)
@@ -412,7 +431,8 @@ def logic_block(ctx):
     to_label = ctx.to_label
     bypass = ctx.bypass
     series_wire = ctx.series_wire
-    b.text((25, 116), "TEENSY 4.0  +  74AHCT125 LEVEL SHIFTER  ->  LED STRIP", 2.2)
+    buffer_name = policy.buffer_symbol.split(":", 1)[1]
+    b.text((25, 116), f"TEENSY 4.0  +  {buffer_name} LEVEL SHIFTER  ->  LED STRIP", 2.2)
     # --- Teensy ---
     U = place(TEENSY, "U_MCU", "Teensy4.0", 60.96, 165.1,
               fp="phantasm:Teensy4.0", in_bom=False)
@@ -434,16 +454,16 @@ def logic_block(ctx):
 
     # --- U1 buffer units (A/B/C/D) + power unit (E) ---
     ux = 152.4
-    U1A = place("74xx:74AHCT125", "U1", "74AHCT125", ux, 137.16, unit=1,
-                fp="Package_SO:SOIC-14_3.9x8.7mm_P1.27mm")
-    U1B = place("74xx:74AHCT125", "U1", "74AHCT125", ux, 167.64, unit=2,
-                fp="Package_SO:SOIC-14_3.9x8.7mm_P1.27mm")
-    U1C = place("74xx:74AHCT125", "U1", "74AHCT125", ux, 198.12, unit=3,
-                fp="Package_SO:SOIC-14_3.9x8.7mm_P1.27mm")
-    U1D = place("74xx:74AHCT125", "U1", "74AHCT125", ux, 228.6, unit=4,
-                fp="Package_SO:SOIC-14_3.9x8.7mm_P1.27mm")
-    U1E = place("74xx:74AHCT125", "U1", "74AHCT125", 215.9, 137.16, unit=5,
-                fp="Package_SO:SOIC-14_3.9x8.7mm_P1.27mm")
+    U1A = place(policy.buffer_symbol, "U1", buffer_name, ux, 137.16, unit=1,
+                fp=policy.buffer_footprint)
+    U1B = place(policy.buffer_symbol, "U1", buffer_name, ux, 167.64, unit=2,
+                fp=policy.buffer_footprint)
+    U1C = place(policy.buffer_symbol, "U1", buffer_name, ux, 198.12, unit=3,
+                fp=policy.buffer_footprint)
+    U1D = place(policy.buffer_symbol, "U1", buffer_name, ux, 228.6, unit=4,
+                fp=policy.buffer_footprint)
+    U1E = place(policy.buffer_symbol, "U1", buffer_name, 215.9, 137.16, unit=5,
+                fp=policy.buffer_footprint)
     data_y, clock_y = policy.data_y, policy.clock_y
     RD1 = place("Device:R", "R_D1", "33R", 177.8, data_y, rot=270, fp=SMD08)
     RD2 = place("Device:R", "R_D2", "33R", 177.8, clock_y, rot=270, fp=SMD08)

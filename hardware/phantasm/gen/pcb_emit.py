@@ -14,6 +14,7 @@ from pcb_model import STACKUP as STACKUP
 from pcb_model import TECHNICAL_LAYERS as TECHNICAL_LAYERS
 from pcb_model import copper_layer_names as copper_layer_names
 from pcb_pack import keepout_rects as keepout_rects
+from pcb_layouts import ROLE_LEGEND, TEENSY_CUT_MARK
 from pcb_layouts import local_routes as local_routes
 from pcb_layouts import pin_silk_marks as pin_silk_marks
 
@@ -127,8 +128,12 @@ def annotations(ctx, placement, foot_nodes):
                          f'(at {fmt(label_x)} {fmt(label_y)} {angle}) '
                          f'(layer "B.SilkS") (uuid "{uid(site="pcb.py:main")}") '
                          '(effects (font (size 0.8 0.8) (thickness 0.15)) (justify mirror)))')
-    legend_x = placements["U_MCU"][0]
-    for text, y, size in layout.back_silk:
+    legend_x, teensy_y, _ = placements["U_MCU"]
+    teensy_y_offset = teensy_y - layout.fixed["U_MCU"][1]
+    for mark in layout.back_silk:
+        text, y, size = mark
+        if mark in ROLE_LEGEND or mark == TEENSY_CUT_MARK:
+            y += teensy_y_offset
         text_x = layout.back_silk_x.get(text, legend_x)
         if isinstance(text_x, str):
             text_x = fixed[text_x][0]

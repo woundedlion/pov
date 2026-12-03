@@ -2,7 +2,6 @@
 import connectivity
 import sexp
 from kicad_common import (uid, fmt, F, rotate_point)
-from parts_rev13 import PARTS as REV13_PARTS
 from pcb_model import GROUND_NET
 from pcb_model import TERMINAL_LIBIDS
 from pcb_model import GenerationContext
@@ -74,11 +73,23 @@ TERMINAL_FIXED = {
     "C_IN": (12.3, 4.8, 0),
     "C_DEC1": (11.5, 9.8, 0),
     "U1": (50.8, 19.0, 90),
-    "C_DEC2": (47.19, 14.5, 0),
-    "R_D1": (52.27, 23.7, 0),
-    "R_D2": (48.3, 23.7, 0),
+    "C_DEC2": (48.4, 14.1, 0),
+    "R_D1": (52.27, 24.2, 0),
+    "R_D2": (48.3, 24.2, 0),
     **SYNC_FILTER_PLACEMENTS,
 }
+
+
+TEENSY_CUT_MARK = ("CUT TEENSY VIN-VUSB", 10.6, 0.8)
+
+
+ROLE_LEGEND = (
+    ("ID  ID0   ID1   ROLE(N4)", 17.0, 0.9),
+    ("0   OPEN  OPEN  MASTER", 19.0, 0.9),
+    ("1   GND   OPEN  A-SOUTH", 21.0, 0.9),
+    ("2   OPEN  GND   B-NORTH", 23.0, 0.9),
+    ("3   GND   GND   B-SOUTH", 25.0, 0.9),
+)
 
 
 REVISION_LAYOUTS = {
@@ -101,13 +112,9 @@ REVISION_LAYOUTS = {
                          ("ID2", "JP_ID2", 8.93, 0, "B.SilkS"),
                          ("SHLD", "JP_SHLD", 8.93, 0, "B.SilkS")),
         back_silk=[
-            ("ID  ID0   ID1   ROLE(N4)", 17.0, 0.9),
-            ("0   OPEN  OPEN  MASTER", 19.0, 0.9),
-            ("1   GND   OPEN  A-SOUTH", 21.0, 0.9),
-            ("2   OPEN  GND   B-NORTH", 23.0, 0.9),
-            ("3   GND   GND   B-SOUTH", 25.0, 0.9),
+            *ROLE_LEGEND,
             ("N8 ID2 OPEN=0-3 GND=4-7; M=OPEN; SHLD=M", 29.5, 0.8),
-            ("CUT TEENSY VIN-VUSB", 10.6, 0.8),
+            TEENSY_CUT_MARK,
             ("BOARD ID: ____", 14.8, 2.0),
             (silk_revision("1.2"), 31.0, 0.8),
         ],
@@ -118,7 +125,6 @@ REVISION_LAYOUTS = {
             "J1": TERMINAL_LIBIDS[0],
             **dict.fromkeys(("J2", "J3A", "J3B"), TERMINAL_LIBIDS[1]),
         },
-        part_properties={},
     ),
     "1.3": RevisionLayout(
         front_fixed_layout=True,
@@ -132,13 +138,9 @@ REVISION_LAYOUTS = {
                          ("SHLD", "JP_SHLD", 8.93, 0, "B.SilkS")),
         back_silk=[
             ("TERM=CABLE ENDS", 7.0, 0.8),
-            ("ID  ID0   ID1   ROLE(N4)", 17.0, 0.9),
-            ("0   OPEN  OPEN  MASTER", 19.0, 0.9),
-            ("1   GND   OPEN  A-SOUTH", 21.0, 0.9),
-            ("2   OPEN  GND   B-NORTH", 23.0, 0.9),
-            ("3   GND   GND   B-SOUTH", 25.0, 0.9),
+            *ROLE_LEGEND,
             ("N8 ID2 OPEN=0-3 GND=4-7; M=OPEN; SHLD=M", 29.5, 0.8),
-            ("CUT TEENSY VIN-VUSB", 10.6, 0.8),
+            TEENSY_CUT_MARK,
             ("BOARD ID: ____", 14.8, 2.0),
             (silk_revision("1.3"), 31.0, 0.8),
             ("TERM", 8.93, 0.8),
@@ -151,7 +153,6 @@ REVISION_LAYOUTS = {
             "J2": TERMINAL_LIBIDS[1],
             **dict.fromkeys(("J3A", "J3B"), TERMINAL_LIBIDS[2]),
         },
-        part_properties=REV13_PARTS,
     ),
 }
 

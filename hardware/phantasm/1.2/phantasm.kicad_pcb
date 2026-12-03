@@ -3165,16 +3165,16 @@
 			)
 		)
 	)
-	(footprint "Package_SO:SOIC-14_3.9x8.7mm_P1.27mm"
+	(footprint "Package_SO:TSSOP-14_4.4x5mm_P0.65mm"
 		(locked yes)
 		(at 50.8 19 90)
 		(uuid "1c56586f-51d2-5673-bd5e-77c6f7425b77")
 		(path "/552ca489-00e4-52c8-a6d4-7cd781b9f1d4")
 		(layer "F.Cu")
-		(descr "SOIC, 14 Pin (JEDEC MS-012AB, https://www.analog.com/media/en/package-pcb-resources/package/pkg_pdf/soic_narrow-r/r_14.pdf)")
-		(tags "SOIC SO")
+		(descr "TSSOP, 14 Pin (JEDEC MO-153 variation AB-1, 1.00mm body thickness, https://www.jedec.org/document_search?search_api_views_fulltext=MO-153)")
+		(tags "TSSOP SO")
 		(property "Reference" "U1"
-			(at 0 -5.585 90)
+			(at 0 -3.68 90)
 			(layer "F.SilkS")
 			(hide yes)
 			(effects
@@ -3184,8 +3184,8 @@
 				)
 			)
 		)
-		(property "Value" "74AHCT125"
-			(at 0 5.28 90)
+		(property "Value" "SN74LV125AT"
+			(at 0 3.45 90)
 			(layer "F.Fab")
 			(effects
 				(font
@@ -3208,8 +3208,8 @@
 		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
-			(start -2.06 -4.435)
-			(end 2.06 -4.435)
+			(start -2.31 -2.61)
+			(end 2.31 -2.61)
 			(stroke
 				(width 0.12)
 				(type solid)
@@ -3217,8 +3217,8 @@
 			(layer "F.SilkS")
 		)
 		(fp_line
-			(start -2.06 -4.37)
-			(end -2.06 -4.435)
+			(start -2.31 -2.41)
+			(end -2.31 -2.61)
 			(stroke
 				(width 0.12)
 				(type solid)
@@ -3226,8 +3226,8 @@
 			(layer "F.SilkS")
 		)
 		(fp_line
-			(start -2.06 4.435)
-			(end -2.06 4.37)
+			(start -2.31 2.61)
+			(end -2.31 2.41)
 			(stroke
 				(width 0.12)
 				(type solid)
@@ -3235,8 +3235,8 @@
 			(layer "F.SilkS")
 		)
 		(fp_line
-			(start 2.06 -4.435)
-			(end 2.06 -4.37)
+			(start 2.31 -2.61)
+			(end 2.31 -2.41)
 			(stroke
 				(width 0.12)
 				(type solid)
@@ -3244,8 +3244,8 @@
 			(layer "F.SilkS")
 		)
 		(fp_line
-			(start 2.06 4.37)
-			(end 2.06 4.435)
+			(start 2.31 2.41)
+			(end 2.31 2.61)
 			(stroke
 				(width 0.12)
 				(type solid)
@@ -3253,8 +3253,8 @@
 			(layer "F.SilkS")
 		)
 		(fp_line
-			(start 2.06 4.435)
-			(end -2.06 4.435)
+			(start 2.31 2.61)
+			(end -2.31 2.61)
 			(stroke
 				(width 0.12)
 				(type solid)
@@ -3263,9 +3263,9 @@
 		)
 		(fp_poly
 			(pts
-				(xy -2.6 -4.37)
-				(xy -2.84 -4.7)
-				(xy -2.36 -4.7)
+				(xy -2.95 -2.41)
+				(xy -3.29 -2.88)
+				(xy -2.61 -2.88)
 			)
 			(stroke
 				(width 0.12)
@@ -3275,8 +3275,8 @@
 			(layer "F.SilkS")
 		)
 		(fp_line
-			(start -3.7 -4.36)
-			(end -2.2 -4.36)
+			(start -3.85 -2.4)
+			(end -2.45 -2.4)
 			(stroke
 				(width 0.05)
 				(type solid)
@@ -3284,8 +3284,8 @@
 			(layer "F.CrtYd")
 		)
 		(fp_line
-			(start -3.7 4.36)
-			(end -3.7 -4.36)
+			(start -3.85 2.4)
+			(end -3.85 -2.4)
 			(stroke
 				(width 0.05)
 				(type solid)
@@ -3293,8 +3293,8 @@
 			(layer "F.CrtYd")
 		)
 		(fp_line
-			(start -2.2 -4.58)
-			(end 2.2 -4.58)
+			(start -2.45 -2.75)
+			(end 2.45 -2.75)
 			(stroke
 				(width 0.05)
 				(type solid)
@@ -3302,8 +3302,8 @@
 			(layer "F.CrtYd")
 		)
 		(fp_line
-			(start -2.2 -4.36)
-			(end -2.2 -4.58)
+			(start -2.45 -2.4)
+			(end -2.45 -2.75)
 			(stroke
 				(width 0.05)
 				(type solid)
@@ -3311,8 +3311,8 @@
 			(layer "F.CrtYd")
 		)
 		(fp_line
-			(start -2.2 4.36)
-			(end -3.7 4.36)
+			(start -2.45 2.4)
+			(end -3.85 2.4)
 			(stroke
 				(width 0.05)
 				(type solid)
@@ -3320,8 +3320,8 @@
 			(layer "F.CrtYd")
 		)
 		(fp_line
-			(start -2.2 4.58)
-			(end -2.2 4.36)
+			(start -2.45 2.75)
+			(end -2.45 2.4)
 			(stroke
 				(width 0.05)
 				(type solid)
@@ -3329,8 +3329,8 @@
 			(layer "F.CrtYd")
 		)
 		(fp_line
-			(start 2.2 -4.58)
-			(end 2.2 -4.36)
+			(start 2.45 -2.75)
+			(end 2.45 -2.4)
 			(stroke
 				(width 0.05)
 				(type solid)
@@ -3338,8 +3338,8 @@
 			(layer "F.CrtYd")
 		)
 		(fp_line
-			(start 2.2 -4.36)
-			(end 3.7 -4.36)
+			(start 2.45 -2.4)
+			(end 3.85 -2.4)
 			(stroke
 				(width 0.05)
 				(type solid)
@@ -3347,8 +3347,8 @@
 			(layer "F.CrtYd")
 		)
 		(fp_line
-			(start 2.2 4.36)
-			(end 2.2 4.58)
+			(start 2.45 2.4)
+			(end 2.45 2.75)
 			(stroke
 				(width 0.05)
 				(type solid)
@@ -3356,8 +3356,8 @@
 			(layer "F.CrtYd")
 		)
 		(fp_line
-			(start 2.2 4.58)
-			(end -2.2 4.58)
+			(start 2.45 2.75)
+			(end -2.45 2.75)
 			(stroke
 				(width 0.05)
 				(type solid)
@@ -3365,8 +3365,8 @@
 			(layer "F.CrtYd")
 		)
 		(fp_line
-			(start 3.7 -4.36)
-			(end 3.7 4.36)
+			(start 3.85 -2.4)
+			(end 3.85 2.4)
 			(stroke
 				(width 0.05)
 				(type solid)
@@ -3374,8 +3374,8 @@
 			(layer "F.CrtYd")
 		)
 		(fp_line
-			(start 3.7 4.36)
-			(end 2.2 4.36)
+			(start 3.85 2.4)
+			(end 2.45 2.4)
 			(stroke
 				(width 0.05)
 				(type solid)
@@ -3384,11 +3384,11 @@
 		)
 		(fp_poly
 			(pts
-				(xy -0.975 -4.325)
-				(xy 1.95 -4.325)
-				(xy 1.95 4.325)
-				(xy -1.95 4.325)
-				(xy -1.95 -3.35)
+				(xy -1.2 -2.5)
+				(xy 2.2 -2.5)
+				(xy 2.2 2.5)
+				(xy -2.2 2.5)
+				(xy -2.2 -1.5)
 			)
 			(stroke
 				(width 0.1)
@@ -3398,7 +3398,7 @@
 			(layer "F.Fab")
 		)
 		(fp_text user "${REFERENCE}"
-			(at 0 0 180)
+			(at 0 0 90)
 			(layer "F.Fab")
 			(effects
 				(font
@@ -3408,105 +3408,105 @@
 			)
 		)
 		(pad "1" smd roundrect
-			(at -2.475 -3.81 90)
-			(size 1.95 0.6)
+			(at -2.8625 -1.95 90)
+			(size 1.475 0.4)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(roundrect_rratio 0.25)
 			(net 23 "GND")
 		)
 		(pad "2" smd roundrect
-			(at -2.475 -2.54 90)
-			(size 1.95 0.6)
+			(at -2.8625 -1.3 90)
+			(size 1.475 0.4)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(roundrect_rratio 0.25)
 			(net 10 "/DATA_IN")
 		)
 		(pad "3" smd roundrect
-			(at -2.475 -1.27 90)
-			(size 1.95 0.6)
+			(at -2.8625 -0.65 90)
+			(size 1.475 0.4)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(roundrect_rratio 0.25)
 			(net 11 "/DATA_SRC")
 		)
 		(pad "4" smd roundrect
-			(at -2.475 0 90)
-			(size 1.95 0.6)
+			(at -2.8625 0 90)
+			(size 1.475 0.4)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(roundrect_rratio 0.25)
 			(net 23 "GND")
 		)
 		(pad "5" smd roundrect
-			(at -2.475 1.27 90)
-			(size 1.95 0.6)
+			(at -2.8625 0.65 90)
+			(size 1.475 0.4)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(roundrect_rratio 0.25)
 			(net 7 "/CLK_IN")
 		)
 		(pad "6" smd roundrect
-			(at -2.475 2.54 90)
-			(size 1.95 0.6)
+			(at -2.8625 1.3 90)
+			(size 1.475 0.4)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(roundrect_rratio 0.25)
 			(net 8 "/CLK_SRC")
 		)
 		(pad "7" smd roundrect
-			(at -2.475 3.81 90)
-			(size 1.95 0.6)
+			(at -2.8625 1.95 90)
+			(size 1.475 0.4)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(roundrect_rratio 0.25)
 			(net 23 "GND")
 		)
 		(pad "8" smd roundrect
-			(at 2.475 3.81 90)
-			(size 1.95 0.6)
+			(at 2.8625 1.95 90)
+			(size 1.475 0.4)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(roundrect_rratio 0.25)
 			(net 21 "/SYNC_SRC")
 		)
 		(pad "9" smd roundrect
-			(at 2.475 2.54 90)
-			(size 1.95 0.6)
+			(at 2.8625 1.3 90)
+			(size 1.475 0.4)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(roundrect_rratio 0.25)
 			(net 22 "/SYNC_TX")
 		)
 		(pad "10" smd roundrect
-			(at 2.475 1.27 90)
-			(size 1.95 0.6)
+			(at 2.8625 0.65 90)
+			(size 1.475 0.4)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(roundrect_rratio 0.25)
 			(net 17 "/MASTER_EN")
 		)
 		(pad "11" smd roundrect
-			(at 2.475 0 90)
-			(size 1.95 0.6)
+			(at 2.8625 0 90)
+			(size 1.475 0.4)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(roundrect_rratio 0.25)
 			(net 20 "/SYNC_PULLDOWN")
 		)
 		(pad "12" smd roundrect
-			(at 2.475 -1.27 90)
-			(size 1.95 0.6)
+			(at 2.8625 -0.65 90)
+			(size 1.475 0.4)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(roundrect_rratio 0.25)
 			(net 23 "GND")
 		)
 		(pad "13" smd roundrect
-			(at 2.475 -2.54 90)
-			(size 1.95 0.6)
+			(at 2.8625 -1.3 90)
+			(size 1.475 0.4)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(roundrect_rratio 0.25)
 			(net 17 "/MASTER_EN")
 		)
 		(pad "14" smd roundrect
-			(at 2.475 -3.81 90)
-			(size 1.95 0.6)
+			(at 2.8625 -1.95 90)
+			(size 1.475 0.4)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(roundrect_rratio 0.25)
 			(net 2 "+5V_LOGIC")
 		)
 		(embedded_fonts no)
-		(model "${KICAD10_3DMODEL_DIR}/Package_SO.3dshapes/SOIC-14_3.9x8.7mm_P1.27mm.step"
+		(model "${KICAD10_3DMODEL_DIR}/Package_SO.3dshapes/TSSOP-14_4.4x5mm_P0.65mm.step"
 			(offset
 				(xyz 0 0 0)
 			)
@@ -3517,10 +3517,43 @@
 				(xyz 0 0 0)
 			)
 		)
+		(property "Manufacturer" "Texas Instruments"
+			(at 0 0 90)
+			(layer "F.Fab")
+			(hide yes)
+			(effects
+				(font
+					(size 1 1)
+					(thickness 0.15)
+				)
+			)
+		)
+		(property "MPN" "SN74LV125ATPWR"
+			(at 0 0 90)
+			(layer "F.Fab")
+			(hide yes)
+			(effects
+				(font
+					(size 1 1)
+					(thickness 0.15)
+				)
+			)
+		)
+		(property "Datasheet" "https://www.ti.com/lit/ds/symlink/sn74lv125at.pdf"
+			(at 0 0 90)
+			(layer "F.Fab")
+			(hide yes)
+			(effects
+				(font
+					(size 1 1)
+					(thickness 0.15)
+				)
+			)
+		)
 	)
 	(footprint "Resistor_SMD:R_0805_2012Metric"
 		(locked yes)
-		(at 52.27 23.7 0)
+		(at 52.27 24.2 0)
 		(uuid "17acbd1b-6e54-58ec-9e71-82b721ee9ddf")
 		(path "/0861a938-a9a7-5906-af4d-3d48d7ad861a")
 		(layer "F.Cu")
@@ -3637,7 +3670,7 @@
 	)
 	(footprint "Resistor_SMD:R_0805_2012Metric"
 		(locked yes)
-		(at 48.3 23.7 0)
+		(at 48.3 24.2 0)
 		(uuid "c97872a0-143f-5614-9234-c1855f6aeca9")
 		(path "/1029b670-2823-5746-aeec-7e5d344a83fe")
 		(layer "F.Cu")
@@ -4214,7 +4247,7 @@
 	)
 	(footprint "Capacitor_SMD:C_0603_1608Metric"
 		(locked yes)
-		(at 47.19 14.5 0)
+		(at 48.4 14.1 0)
 		(uuid "9fc117d0-73e0-57a7-bd10-fe7c0414c50f")
 		(path "/e2e4fc15-fc9e-53f4-802f-e80ff8824737")
 		(layer "F.Cu")

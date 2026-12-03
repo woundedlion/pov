@@ -103,18 +103,29 @@ The ID straps select the role; `MASTER_EN` still gates both U1 channels C/D.
 | `SYNC_TX` | Teensy D4, U1 pin 9, R_TX 10 kΩ to GND | Sync pulse output | Output held LOW |
 | `MASTER_EN` | Teensy D5, U1 pins 10/13, R_MEN pull-up | LOW after TX initialization | HIGH |
 
-`R_TX` is populated on **every board**, including the master. It holds the AHCT
-input LOW during reset while the GPIO is high impedance. The receive RC no
-longer loads an AHCT input. `R_TX`, `R_DATA_PD`, `R_CLK_PD` and `R_MEN` use the same 0603 10 kΩ catalog part
-(C25804). `R_DATA_PD` and `R_CLK_PD` hold both LED buffer inputs low while the
-Teensy pins are high impedance.
+`R_TX` holds U1's SYNC_TX input low and `R_DATA_PD` and `R_CLK_PD` hold
+its LED inputs low while the Teensy pins are high impedance. `R_TX`,
+`R_DATA_PD`, `R_CLK_PD` and `R_MEN` use the same 0603 10 kΩ part (C25804).
 
-Rev 1.2 also closes rev 1.1's power-up feedback path. R_MEN pulls `/OE` to the
-Teensy's 3V3 rail, which can rise after U1's 5 V supply; it cannot guarantee a
-disabled driver throughout power-up. On rev 1.1 the briefly enabled receive-to-
-transmit path can re-drive SYNC_BUS. Rev 1.2's separate SYNC_TX input and R_TX
-hold its input LOW during that interval. This protection requires the revised
-copper and firmware described below; the generator alone does not retrofit it.
+U1 is the [TI SN74LV125ATPWR](https://www.ti.com/lit/ds/symlink/sn74lv125at.pdf),
+a 5 V TTL-input buffer with the same pin functions and a TSSOP-14 land.
+The datasheet specifies 5 µA maximum power-off leakage with VCC = 0 and
+0–5.5 V applied to the output. This limits current through a powered-off
+follower's U1 output when the master drives SYNC_BUS high. The receive
+divider still loads the bus and can inject current into an unpowered Teensy
+through R1. A partially powered board has different conditions from VCC = 0.
+
+Confirm [C2675655](https://www.lcsc.com/product-detail/C2675655.html) availability
+and U1 pin 1 in the assembly preview. On the routed hardware, scope SYNC_BUS
+and FRAME_SYNC on a powered follower while another follower's supply falls,
+remains off and returns. Confirm the powered receiver keeps its pulse margin
+and the inactive board's logic rail stays down with J1 and USB disconnected.
+Check LED data and clock at the load during reset and normal operation.
+
+R_MEN pulls `/OE` to the Teensy's 3V3 rail, which can rise after U1's 5 V
+supply. The separate SYNC_TX input and R_TX keep the driver input low while
+the Teensy starts, breaking the rev 1.1 receive-to-transmit feedback path.
+Use the matching rev 1.2 firmware.
 
 **Firmware compatibility:** `HS_PHANTASM_BOARD_REV` comes from
 `[phantasm_common] board_revision` in `platformio.ini`, which defaults to `11`.
