@@ -67,6 +67,48 @@ inline void test_feedback_split_frame_clamps_custom_backward_warp() {
     }
 }
 
+/** @brief Split feedback covers both lanes of a pair at the forward cap. */
+inline void test_feedback_split_frame_covers_odd_quarter_turn() {
+  const ScopedTemporalSampling sampling(true);
+  auto check = []<int W> {
+    constexpr int H = 16;
+    ScopedArenaSplit split(1u << 20, 1u << 18, DEFAULT_SCRATCH_B_SIZE);
+    using Terminal = Filter::Pixel::Feedback<W, H>;
+    StubEffect effect(W, H, pipeline_config<Pipeline<W, H, Terminal>>());
+    auto style = unity_feedback_style(2);
+    style.pole_half_res = 4.0f;
+    style.space_fn = [](const math::Vector &v, const ::Feedback::Style &) {
+      const math::Spherical point(v);
+      return math::Vector(
+          math::Spherical(point.theta + 0.95f * math::PI_F, point.phi));
+    };
+    Pipeline<W, H, Terminal> pipe{Terminal(style)};
+    const Pixel seed(12000, 24000, 36000);
+    {
+      Canvas canvas(effect);
+      for (int y = 0; y < H; ++y)
+        for (int x = 0; x < W; ++x)
+          canvas(x, y) = seed;
+    }
+    effect.advance_display();
+    {
+      Canvas canvas(effect);
+      pipe.begin_split_frame(canvas, 1.0f);
+      const auto &terminal = pipe.template get<Terminal>();
+      for (const int arm : {0, W / 2}) {
+        const int first = arm + W / 4 - 2;
+        HS_EXPECT_GE(FeedbackWhiteBox::held_slot(terminal, H / 2 - 1, first),
+                     0);
+        HS_EXPECT_GE(
+            FeedbackWhiteBox::held_slot(terminal, H / 2 - 1, first + 1), 0);
+      }
+      pipe.finish_frame(canvas);
+    }
+  };
+  check.operator()<36>();
+  check.operator()<44>();
+}
+
 /** @brief Shared source pattern for feedback oracles. */
 inline std::array<float, 3> feedback_oracle_pattern(const math::Vector &p) {
   return {0.5f + 0.35f * sinf(2.1f * p.x + 0.7f * p.z + 0.3f),

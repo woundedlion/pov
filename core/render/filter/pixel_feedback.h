@@ -1261,7 +1261,7 @@ private:
    *  otherwise the columns a quarter-turn forward offset, the elapsed
    *  scale's cap, carries past the arm's last column, and the pair column
    *  before them. */
-  static constexpr int COVER_CARTESIAN = HALF / 2 + 1;
+  static constexpr int COVER_CARTESIAN = HALF / 2 + 1 + ((HALF / 2) & 1);
   /** @brief A row's coverage slots per arm. */
   static HS_HOT_INLINE int cover_columns(const RowGeometry &g) {
     return g.wide ? HALF : COVER_CARTESIAN;
