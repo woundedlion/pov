@@ -520,8 +520,7 @@ public:
 
   /**
    * @brief Redraws the current morph frame without advancing the leg.
-   * @note This rebuilds and recompiles the swept mesh on every paused frame;
-   *       pausing freezes progression, not morph rendering cost.
+   * @note The paused frame still compiles and draws its mesh.
    * @param canvas The canvas passed through to the draw callback.
    */
   inline HS_FLASH_MEMBER void step_paused(Canvas &canvas) override;
@@ -650,9 +649,11 @@ private:
     PolyMesh seed; /**< Cloned geometry for owned CONWAY_SWEEP, RELAX_SLERP
                       and GATED_SWAP legs; connectivity only for MEDIAL_SLERP;
                       empty for HANKIN_SWEEP and borrowed CONWAY_SWEEP. */
-    const PolyMesh *seed_ref =
-        nullptr; /**< CONWAY_SWEEP swept-op source: &seed for a cloned seed, the
-                    caller's live mesh for a borrowed one. */
+    union {
+      const PolyMesh *seed_ref =
+          nullptr; ///< CONWAY_SWEEP operator source, owned or borrowed.
+      const PolyMesh *gated_arrival; ///< GATED_SWAP partitioned geometry.
+    };
     size_t seed_faces = 0; /**< Seed face count; set by every kind, including
                               the ones that keep no seed. */
     LegKind kind = LegKind::CONWAY_SWEEP; /**< Swept-mesh production path. */
@@ -661,7 +662,6 @@ private:
         hk_final; /**< Arrival star points, snorm16-packed (HANKIN_SWEEP). */
     ConwayGraph::MorphOp op =
         ConwayGraph::MorphOp::TRUNCATE; /**< Swept operator (CONWAY_SWEEP). */
-    SwapOp swap_op = SwapOp::KIS;       /**< Partition op (GATED_SWAP). */
     bool reverse = false;               /**< Traversing to_node -> from_node. */
     /** Operator-sweep frames N; GATED_SWAP gate length on each side of the swap. */
     int sweep_frames = 1;
@@ -843,8 +843,9 @@ private:
   }
 
   /**
-   * @brief GATED_SWAP construction: both classifications, the across-swap
-   * provenance, and both ramp tables.
+   * @brief GATED_SWAP construction: arrival geometry, classifications,
+   * across-swap provenance and ramp tables.
+   * @param op Partition operator applied to the seed.
    * @param handoff Palette provenance of the departed mesh.
    * @param bookend Bookend grouping of the arrival mesh.
    * @param arena Leg arena for the hoisted state.
@@ -852,7 +853,8 @@ private:
    * arrival classifications are held separately and the leg's face-count
    * invariant is checked against whichever side the frame draws.
    */
-  inline HS_FLASH_MEMBER void init_gated(const PaletteHandoff &handoff,
+  inline HS_FLASH_MEMBER void init_gated(SwapOp op,
+                                         const PaletteHandoff &handoff,
                                          const BookendClasses &bookend,
                                          Arena &arena);
 
@@ -872,16 +874,6 @@ private:
    * [gate + 1, 2 * gate + 1].
    */
   inline HS_FLASH_MEMBER void step_gated(Canvas &canvas, int frame);
-
-  /**
-   * @brief Applies the leg's partition operator to its seed.
-   * @param tr Leg transients holding the seed and the operator.
-   * @param target Arena receiving the output mesh.
-   * @param temp Arena holding the operator's transient scratch.
-   * @return The partitioned mesh.
-   */
-  inline HS_FLASH_MEMBER static PolyMesh swap_at(const Transients &tr,
-                                                 Arena &target, Arena &temp);
 
   /**
    * @brief Per-face from-palettes across a kis swap: every child triangle

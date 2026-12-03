@@ -367,9 +367,8 @@ OpLeg::OpLeg(const PolyMesh &seed, const GatedSwapSpec &spec, Arena &arena,
 
   MeshOps::clone(seed, tr.seed, arena);
   tr.seed_faces = seed.face_counts.size();
-  tr.swap_op = spec.op;
 
-  init_gated(handoff, bookend, arena);
+  init_gated(spec.op, handoff, bookend, arena);
   seal_transients();
 }
 

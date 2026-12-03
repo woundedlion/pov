@@ -11,7 +11,8 @@
 
 namespace Animation {
 
-inline HS_FLASH_MEMBER void OpLeg::init_gated(const PaletteHandoff &handoff,
+inline HS_FLASH_MEMBER void OpLeg::init_gated(SwapOp op,
+                                              const PaletteHandoff &handoff,
                                               const BookendClasses &bookend,
                                               Arena &arena) {
   Transients &tr = *buf;
@@ -26,7 +27,13 @@ inline HS_FLASH_MEMBER void OpLeg::init_gated(const PaletteHandoff &handoff,
   HS_CHECK(handoff.prev_faces == tr.seed.face_counts.size(),
            "OpLeg: gated swap departs from a mesh that is not its seed");
 
-  PolyMesh arrival = swap_at(tr, scratch_arena_a, scratch_arena_b);
+  PolyMesh arrival;
+  {
+    HS_PROFILE(hk_gate_swap);
+    arrival = op == SwapOp::KIS
+                  ? MeshOps::kis(tr.seed, scratch_arena_a, scratch_arena_b)
+                  : MeshOps::dual(tr.seed, scratch_arena_a, scratch_arena_b);
+  }
   MeshOps::classify_faces_by_topology(arrival, scratch_arena_a, scratch_arena_b,
                                       arena);
   tr.topo = std::move(arrival.topology);
@@ -36,7 +43,7 @@ inline HS_FLASH_MEMBER void OpLeg::init_gated(const PaletteHandoff &handoff,
   // Provenance across the swap: the children inherit their parent face's
   // (kis) or nearest orbit face's (dual) palette — colour locality.
   uint8_t *from = scratch_arena_a.allocate_n<uint8_t>(tr.topo.size());
-  if (tr.swap_op == SwapOp::KIS)
+  if (op == SwapOp::KIS)
     kis_provenance(tr, arrival, handoff, from);
   else
     dual_provenance(tr, arrival, handoff, from);
@@ -54,6 +61,9 @@ inline HS_FLASH_MEMBER void OpLeg::init_gated(const PaletteHandoff &handoff,
     HS_CHECK(pal < PALETTES, "OpLeg palette: index out of range");
     tr.seed_face_ramp.push_back(intern_seed_ramp(tr, pal));
   }
+  auto *cached_arrival = arena.make<PolyMesh>();
+  clone_geometry(arrival, *cached_arrival, arena);
+  tr.gated_arrival = cached_arrival;
 }
 
 inline __attribute__((always_inline)) uint8_t
@@ -79,25 +89,13 @@ inline HS_FLASH_MEMBER void OpLeg::step_gated(Canvas &canvas, int frame) {
   ScratchScope sa(scratch_arena_a);
   ScratchScope sb(scratch_arena_b);
 
-  PolyMesh swapped;
-  {
-    HS_PROFILE(hk_gate_swap);
-    if (!seed_side)
-      swapped = swap_at(tr, scratch_arena_a, scratch_arena_b);
-  }
-  const PolyMesh &mesh = seed_side ? tr.seed : swapped;
+  const PolyMesh &mesh = seed_side ? tr.seed : *tr.gated_arrival;
 
   // Colour holds at the departed palettes until the final frames.
   finish_frame(canvas, mesh,
                trailing_blend(frame, duration,
                               std::min(TRAILING_BLEND_FRAMES, tr.sweep_frames)),
                seed_side, {});
-}
-
-inline HS_FLASH_MEMBER PolyMesh OpLeg::swap_at(const Transients &tr,
-                                               Arena &target, Arena &temp) {
-  return tr.swap_op == SwapOp::KIS ? MeshOps::kis(tr.seed, target, temp)
-                                   : MeshOps::dual(tr.seed, target, temp);
 }
 
 inline HS_FLASH_MEMBER void OpLeg::kis_provenance(const Transients &tr,
