@@ -105,8 +105,9 @@ The ID straps select the role; `MASTER_EN` still gates both U1 channels C/D.
 
 `R_TX` is populated on **every board**, including the master. It holds the AHCT
 input LOW during reset while the GPIO is high impedance. The receive RC no
-longer loads an AHCT input. `R_TX` uses the same 0603 10 kΩ catalog part as
-`R_MEN` (C25804).
+longer loads an AHCT input. `R_TX`, `R_DATA_PD`, `R_CLK_PD` and `R_MEN` use the same 0603 10 kΩ catalog part
+(C25804). `R_DATA_PD` and `R_CLK_PD` hold both LED buffer inputs low while the
+Teensy pins are high impedance.
 
 Rev 1.2 also closes rev 1.1's power-up feedback path. R_MEN pulls `/OE` to the
 Teensy's 3V3 rail, which can rise after U1's 5 V supply; it cannot guarantee a

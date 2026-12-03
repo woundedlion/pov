@@ -33,7 +33,7 @@ class FootprintLookupTests(unittest.TestCase):
 
 class RevisionProjectTests(unittest.TestCase):
     def test_upload_component_pin_numbers_match(self):
-        for revision, expected_count in (("1.2", 28), ("1.3", 32)):
+        for revision, expected_count in (("1.2", 30), ("1.3", 32)):
             with self.subTest(revision=revision):
                 project = committed_project(revision)
                 schematic = sexp.parse_one((project / "phantasm.kicad_sch").read_text(encoding="utf-8"))

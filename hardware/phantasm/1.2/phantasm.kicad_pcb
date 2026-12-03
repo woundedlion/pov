@@ -2510,7 +2510,7 @@
 	)
 	(footprint "Resistor_SMD:R_0805_2012Metric"
 		(layer "F.Cu")
-		(at 9.985 69.695 0)
+		(at 36.595 69.695 0)
 		(uuid "2c743d60-fc24-5e22-8442-cce5964075ee")
 		(path "/077ea9ef-c1ed-5e2b-8128-ab5a03a413a0")
 		(descr "Resistor SMD 0805 (2012 Metric), square (rectangular) end terminal, IPC-7351 nominal, (Body size source: IPC-SM-782 page 72, https://www.pcb-3d.com/wordpress/wp-content/uploads/ipc-sm-782a_amendment_1_and_2.pdf)")
@@ -3754,7 +3754,7 @@
 	)
 	(footprint "Resistor_SMD:R_0805_2012Metric_Pad1.20x1.40mm_HandSolder"
 		(layer "F.Cu")
-		(at 28.77 69.695 0)
+		(at 3.85 74.87 0)
 		(uuid "649dbdea-7b83-5da1-9db1-4a1b0e1d2432")
 		(path "/bcbfd5ef-c43a-5cb1-8175-627bf1657c24")
 		(descr "Resistor SMD 0805 (2012 Metric), square (rectangular) end terminal, IPC-7351 nominal with elongated pad for handsoldering. (Body size source: IPC-SM-782 page 72, https://www.pcb-3d.com/wordpress/wp-content/uploads/ipc-sm-782a_amendment_1_and_2.pdf)")
@@ -3869,9 +3869,239 @@
 	)
 	(footprint "Resistor_SMD:R_0603_1608Metric"
 		(layer "F.Cu")
-		(at 34.615 69.475 0)
+		(at 28.205 69.475 0)
 		(uuid "938f65a8-cdeb-5fdd-a769-e13654d38868")
 		(path "/21616d11-5057-57c3-a74a-eb0ed3b6621a")
+		(descr "Resistor SMD 0603 (1608 Metric), square (rectangular) end terminal, IPC-7351 nominal, (Body size source: IPC-SM-782 page 72, https://www.pcb-3d.com/wordpress/wp-content/uploads/ipc-sm-782a_amendment_1_and_2.pdf)")
+		(tags "resistor")
+		(property "Reference" "R_DATA_PD"
+			(at 0 -1.53 0)
+			(layer "F.SilkS")
+			(effects
+				(font
+					(size 0.8 0.8)
+					(thickness 0.15)
+				)
+			)
+		)
+		(property "Value" "10k"
+			(at 0 1.43 0)
+			(layer "F.Fab")
+			(effects
+				(font
+					(size 1 1)
+					(thickness 0.15)
+				)
+			)
+		)
+		(property "KiLib_Generator" "SMD_2terminal_chip_molded"
+			(at 0 0 0)
+			(layer "F.SilkS")
+			(hide yes)
+			(effects
+				(font
+					(size 1 1)
+					(thickness 0.15)
+				)
+			)
+		)
+		(attr smd)
+		(duplicate_pad_numbers_are_jumpers no)
+		(fp_line
+			(start -0.237258 -0.5225)
+			(end 0.237258 -0.5225)
+			(stroke
+				(width 0.12)
+				(type solid)
+			)
+			(layer "F.SilkS")
+		)
+		(fp_line
+			(start -0.237258 0.5225)
+			(end 0.237258 0.5225)
+			(stroke
+				(width 0.12)
+				(type solid)
+			)
+			(layer "F.SilkS")
+		)
+		(fp_rect
+			(start -1.48 -0.73)
+			(end 1.48 0.73)
+			(stroke
+				(width 0.05)
+				(type solid)
+			)
+			(fill no)
+			(layer "F.CrtYd")
+		)
+		(fp_rect
+			(start -0.8 -0.4125)
+			(end 0.8 0.4125)
+			(stroke
+				(width 0.1)
+				(type solid)
+			)
+			(fill no)
+			(layer "F.Fab")
+		)
+		(fp_text user "${REFERENCE}"
+			(at 0 0 0)
+			(layer "F.Fab")
+			(effects
+				(font
+					(size 0.4 0.4)
+					(thickness 0.06)
+				)
+			)
+		)
+		(pad "1" smd roundrect
+			(at -0.825 0)
+			(size 0.8 0.95)
+			(layers "F.Cu" "F.Mask" "F.Paste")
+			(roundrect_rratio 0.25)
+			(net 10 "/DATA_IN")
+		)
+		(pad "2" smd roundrect
+			(at 0.825 0)
+			(size 0.8 0.95)
+			(layers "F.Cu" "F.Mask" "F.Paste")
+			(roundrect_rratio 0.25)
+			(net 23 "GND")
+		)
+		(embedded_fonts no)
+		(model "${KICAD10_3DMODEL_DIR}/Resistor_SMD.3dshapes/R_0603_1608Metric.step"
+			(offset
+				(xyz 0 0 0)
+			)
+			(scale
+				(xyz 1 1 1)
+			)
+			(rotate
+				(xyz 0 0 0)
+			)
+		)
+	)
+	(footprint "Resistor_SMD:R_0603_1608Metric"
+		(layer "F.Cu")
+		(at 5.915 69.475 0)
+		(uuid "c64060fe-1827-5bfe-b856-ae4d41769875")
+		(path "/886fd951-1e25-506f-9b3b-6d55d76200eb")
+		(descr "Resistor SMD 0603 (1608 Metric), square (rectangular) end terminal, IPC-7351 nominal, (Body size source: IPC-SM-782 page 72, https://www.pcb-3d.com/wordpress/wp-content/uploads/ipc-sm-782a_amendment_1_and_2.pdf)")
+		(tags "resistor")
+		(property "Reference" "R_CLK_PD"
+			(at 0 -1.53 0)
+			(layer "F.SilkS")
+			(effects
+				(font
+					(size 0.8 0.8)
+					(thickness 0.15)
+				)
+			)
+		)
+		(property "Value" "10k"
+			(at 0 1.43 0)
+			(layer "F.Fab")
+			(effects
+				(font
+					(size 1 1)
+					(thickness 0.15)
+				)
+			)
+		)
+		(property "KiLib_Generator" "SMD_2terminal_chip_molded"
+			(at 0 0 0)
+			(layer "F.SilkS")
+			(hide yes)
+			(effects
+				(font
+					(size 1 1)
+					(thickness 0.15)
+				)
+			)
+		)
+		(attr smd)
+		(duplicate_pad_numbers_are_jumpers no)
+		(fp_line
+			(start -0.237258 -0.5225)
+			(end 0.237258 -0.5225)
+			(stroke
+				(width 0.12)
+				(type solid)
+			)
+			(layer "F.SilkS")
+		)
+		(fp_line
+			(start -0.237258 0.5225)
+			(end 0.237258 0.5225)
+			(stroke
+				(width 0.12)
+				(type solid)
+			)
+			(layer "F.SilkS")
+		)
+		(fp_rect
+			(start -1.48 -0.73)
+			(end 1.48 0.73)
+			(stroke
+				(width 0.05)
+				(type solid)
+			)
+			(fill no)
+			(layer "F.CrtYd")
+		)
+		(fp_rect
+			(start -0.8 -0.4125)
+			(end 0.8 0.4125)
+			(stroke
+				(width 0.1)
+				(type solid)
+			)
+			(fill no)
+			(layer "F.Fab")
+		)
+		(fp_text user "${REFERENCE}"
+			(at 0 0 0)
+			(layer "F.Fab")
+			(effects
+				(font
+					(size 0.4 0.4)
+					(thickness 0.06)
+				)
+			)
+		)
+		(pad "1" smd roundrect
+			(at -0.825 0)
+			(size 0.8 0.95)
+			(layers "F.Cu" "F.Mask" "F.Paste")
+			(roundrect_rratio 0.25)
+			(net 7 "/CLK_IN")
+		)
+		(pad "2" smd roundrect
+			(at 0.825 0)
+			(size 0.8 0.95)
+			(layers "F.Cu" "F.Mask" "F.Paste")
+			(roundrect_rratio 0.25)
+			(net 23 "GND")
+		)
+		(embedded_fonts no)
+		(model "${KICAD10_3DMODEL_DIR}/Resistor_SMD.3dshapes/R_0603_1608Metric.step"
+			(offset
+				(xyz 0 0 0)
+			)
+			(scale
+				(xyz 1 1 1)
+			)
+			(rotate
+				(xyz 0 0 0)
+			)
+		)
+	)
+	(footprint "Resistor_SMD:R_0603_1608Metric"
+		(layer "F.Cu")
+		(at 9.695 74.65 0)
+		(uuid "7b3fb104-28eb-58f8-8037-bfd4c4282825")
+		(path "/0804291c-a7ec-58cd-923f-9b61248819f4")
 		(descr "Resistor SMD 0603 (1608 Metric), square (rectangular) end terminal, IPC-7351 nominal, (Body size source: IPC-SM-782 page 72, https://www.pcb-3d.com/wordpress/wp-content/uploads/ipc-sm-782a_amendment_1_and_2.pdf)")
 		(tags "resistor")
 		(property "Reference" "R_TX"
@@ -3985,8 +4215,8 @@
 	(footprint "Capacitor_SMD:C_0603_1608Metric"
 		(locked yes)
 		(at 47.19 14.5 0)
-		(uuid "c64060fe-1827-5bfe-b856-ae4d41769875")
-		(path "/9143a283-b3ae-5c85-b73a-24978e83d15f")
+		(uuid "9fc117d0-73e0-57a7-bd10-fe7c0414c50f")
+		(path "/e2e4fc15-fc9e-53f4-802f-e80ff8824737")
 		(layer "F.Cu")
 		(descr "Capacitor SMD 0603 (1608 Metric), square (rectangular) end terminal, IPC-7351 nominal, (Body size source: IPC-SM-782 page 76, https://www.pcb-3d.com/wordpress/wp-content/uploads/ipc-sm-782a_amendment_1_and_2.pdf)")
 		(tags "capacitor")
@@ -4102,8 +4332,8 @@
 	(footprint "phantasm:TerminalBlock_GCT_TBC05-03-1-G-G"
 		(locked yes)
 		(at 25.5 3.43 270)
-		(uuid "7b3fb104-28eb-58f8-8037-bfd4c4282825")
-		(path "/e2e4fc15-fc9e-53f4-802f-e80ff8824737")
+		(uuid "11fa144b-0dff-5592-9c33-bc41b26fb7df")
+		(path "/54e768df-7c07-5aae-baa4-b458f95a8712")
 		(layer "F.Cu")
 		(descr "GCT TBC05-03-1-G-G, 2.54 mm pitch, 6.5 mm body depth, 8.5 mm height; wire entry -X; GCT drawing TBC05, https://www.farnell.com/cad/4513152.pdf")
 		(tags "terminal block GCT TBC05 side entry")
@@ -4333,8 +4563,8 @@
 	(footprint "Resistor_SMD:R_0603_1608Metric_Pad0.98x0.95mm_HandSolder"
 		(locked yes)
 		(at 17.2 30.6 0)
-		(uuid "9fc117d0-73e0-57a7-bd10-fe7c0414c50f")
-		(path "/6f32d664-48c4-5faf-bfc0-9e4e8ab4bdbe")
+		(uuid "5019b81f-efa7-56e2-b91c-201efee9a15a")
+		(path "/86325036-b79a-5607-83f6-ec27b369a545")
 		(layer "F.Cu")
 		(descr "Resistor SMD 0603 (1608 Metric), square (rectangular) end terminal, IPC-7351 nominal with elongated pad for handsoldering. (Body size source: IPC-SM-782 page 72, https://www.pcb-3d.com/wordpress/wp-content/uploads/ipc-sm-782a_amendment_1_and_2.pdf)")
 		(tags "resistor handsolder")
@@ -4450,8 +4680,8 @@
 	(footprint "Resistor_SMD:R_0603_1608Metric_Pad0.98x0.95mm_HandSolder"
 		(locked yes)
 		(at 25 30.6 0)
-		(uuid "11fa144b-0dff-5592-9c33-bc41b26fb7df")
-		(path "/ca08a5be-95b5-5e60-bee8-d135422ce0bc")
+		(uuid "91ff0bea-fd66-57b8-9da2-3c35fae0a1bb")
+		(path "/31a659d7-9124-5da4-9d42-09e9cfb981f3")
 		(layer "F.Cu")
 		(descr "Resistor SMD 0603 (1608 Metric), square (rectangular) end terminal, IPC-7351 nominal with elongated pad for handsoldering. (Body size source: IPC-SM-782 page 72, https://www.pcb-3d.com/wordpress/wp-content/uploads/ipc-sm-782a_amendment_1_and_2.pdf)")
 		(tags "resistor handsolder")
@@ -4567,8 +4797,8 @@
 	(footprint "Capacitor_SMD:C_0603_1608Metric"
 		(locked yes)
 		(at 20.8 30.6 0)
-		(uuid "5019b81f-efa7-56e2-b91c-201efee9a15a")
-		(path "/54e768df-7c07-5aae-baa4-b458f95a8712")
+		(uuid "2e0e6a25-2cfb-5d9d-bf73-377de092ee0b")
+		(path "/40dea138-78e4-5b58-8161-b028e1a3cb21")
 		(layer "F.Cu")
 		(descr "Capacitor SMD 0603 (1608 Metric), square (rectangular) end terminal, IPC-7351 nominal, (Body size source: IPC-SM-782 page 76, https://www.pcb-3d.com/wordpress/wp-content/uploads/ipc-sm-782a_amendment_1_and_2.pdf)")
 		(tags "capacitor")
@@ -4683,9 +4913,9 @@
 	)
 	(footprint "Resistor_SMD:R_0603_1608Metric_Pad0.98x0.95mm_HandSolder"
 		(layer "F.Cu")
-		(at 22.925 69.475 0)
-		(uuid "91ff0bea-fd66-57b8-9da2-3c35fae0a1bb")
-		(path "/31a659d7-9124-5da4-9d42-09e9cfb981f3")
+		(at 49.535 69.475 0)
+		(uuid "a4e7551b-fd9e-5a13-824d-bad96e505e9a")
+		(path "/908e6129-39ac-5ba0-ac43-550442068f2d")
 		(descr "Resistor SMD 0603 (1608 Metric), square (rectangular) end terminal, IPC-7351 nominal with elongated pad for handsoldering. (Body size source: IPC-SM-782 page 72, https://www.pcb-3d.com/wordpress/wp-content/uploads/ipc-sm-782a_amendment_1_and_2.pdf)")
 		(tags "resistor handsolder")
 		(property "Reference" "R_PD"
@@ -4799,8 +5029,8 @@
 	(footprint "Diode_SMD:D_SOD-323"
 		(layer "F.Cu")
 		(at 45.62 40.225 0)
-		(uuid "2e0e6a25-2cfb-5d9d-bf73-377de092ee0b")
-		(path "/40dea138-78e4-5b58-8161-b028e1a3cb21")
+		(uuid "5e0b5679-d708-5325-a2d0-bcb51e594e23")
+		(path "/f148bcc4-fa9c-5e32-acea-7acce3fed4d3")
 		(descr "SOD-323")
 		(tags "SOD-323")
 		(property "Reference" "D_BUS"
@@ -5063,8 +5293,8 @@
 	(footprint "phantasm:TerminalBlock_GCT_TBC05-03-1-G-G"
 		(locked yes)
 		(at 38 3.43 270)
-		(uuid "a4e7551b-fd9e-5a13-824d-bad96e505e9a")
-		(path "/db5e3879-7f6d-521a-a34a-c23672a5e894")
+		(uuid "cea38f43-b4e3-5f65-9e11-4d1d15ffd7a8")
+		(path "/483f0424-39ea-5662-aab6-c9d1fd4398c8")
 		(layer "F.Cu")
 		(descr "GCT TBC05-03-1-G-G, 2.54 mm pitch, 6.5 mm body depth, 8.5 mm height; wire entry -X; GCT drawing TBC05, https://www.farnell.com/cad/4513152.pdf")
 		(tags "terminal block GCT TBC05 side entry")
@@ -5294,8 +5524,8 @@
 	(footprint "phantasm:TerminalBlock_GCT_TBC05-03-1-G-G"
 		(locked yes)
 		(at 48.6 3.43 270)
-		(uuid "5e0b5679-d708-5325-a2d0-bcb51e594e23")
-		(path "/908e6129-39ac-5ba0-ac43-550442068f2d")
+		(uuid "c80c5275-498c-51e2-9bed-ad6c1b6a8150")
+		(path "/4db90eed-d52c-5189-bba2-df3a12245f17")
 		(layer "F.Cu")
 		(descr "GCT TBC05-03-1-G-G, 2.54 mm pitch, 6.5 mm body depth, 8.5 mm height; wire entry -X; GCT drawing TBC05, https://www.farnell.com/cad/4513152.pdf")
 		(tags "terminal block GCT TBC05 side entry")
@@ -5525,8 +5755,8 @@
 	(footprint "Jumper:SolderJumper-2_P1.3mm_Open_RoundedPad1.0x1.5mm"
 		(locked yes)
 		(at 35.95 8.93 0)
-		(uuid "cea38f43-b4e3-5f65-9e11-4d1d15ffd7a8")
-		(path "/483f0424-39ea-5662-aab6-c9d1fd4398c8")
+		(uuid "222778d3-e729-526f-a6e1-414cc9d5754b")
+		(path "/a9ec33d2-5b7f-5b0b-8e65-0a1418c5ed0c")
 		(layer "F.Cu")
 		(descr "SMD Solder Jumper, 1x1.5mm, rounded Pads, 0.3mm gap, open")
 		(tags "solder jumper open")
@@ -5795,9 +6025,9 @@
 	)
 	(footprint "Resistor_SMD:R_0603_1608Metric"
 		(layer "F.Cu")
-		(at 16.455 69.475 0)
-		(uuid "c80c5275-498c-51e2-9bed-ad6c1b6a8150")
-		(path "/8ff9e04b-5ffb-59f4-b9ea-4359ca907708")
+		(at 43.065 69.475 0)
+		(uuid "a7919e98-2741-5d79-ad1f-30a906d9dc89")
+		(path "/ede38ef4-067f-5798-b981-7c30c4ae7888")
 		(descr "Resistor SMD 0603 (1608 Metric), square (rectangular) end terminal, IPC-7351 nominal, (Body size source: IPC-SM-782 page 72, https://www.pcb-3d.com/wordpress/wp-content/uploads/ipc-sm-782a_amendment_1_and_2.pdf)")
 		(tags "resistor")
 		(property "Reference" "R_MEN"
@@ -5911,8 +6141,8 @@
 	(footprint "Jumper:SolderJumper-2_P1.3mm_Open_RoundedPad1.0x1.5mm"
 		(locked yes)
 		(at 24.55 8.93 0)
-		(uuid "222778d3-e729-526f-a6e1-414cc9d5754b")
-		(path "/a9ec33d2-5b7f-5b0b-8e65-0a1418c5ed0c")
+		(uuid "244bf24f-0195-5206-a3f2-67c58379d750")
+		(path "/e195f706-1d57-5f83-b586-2ba46a605ec5")
 		(layer "F.Cu")
 		(descr "SMD Solder Jumper, 1x1.5mm, rounded Pads, 0.3mm gap, open")
 		(tags "solder jumper open")
@@ -6182,8 +6412,8 @@
 	(footprint "Jumper:SolderJumper-2_P1.3mm_Open_RoundedPad1.0x1.5mm"
 		(locked yes)
 		(at 28.35 8.93 0)
-		(uuid "a7919e98-2741-5d79-ad1f-30a906d9dc89")
-		(path "/ede38ef4-067f-5798-b981-7c30c4ae7888")
+		(uuid "4afb821e-13c2-5904-8ecd-899c4a313d46")
+		(path "/1676b9ff-3f40-55d7-bdd5-3655180374f6")
 		(layer "F.Cu")
 		(descr "SMD Solder Jumper, 1x1.5mm, rounded Pads, 0.3mm gap, open")
 		(tags "solder jumper open")
@@ -6453,8 +6683,8 @@
 	(footprint "Jumper:SolderJumper-2_P1.3mm_Open_RoundedPad1.0x1.5mm"
 		(locked yes)
 		(at 32.15 8.93 0)
-		(uuid "244bf24f-0195-5206-a3f2-67c58379d750")
-		(path "/e195f706-1d57-5f83-b586-2ba46a605ec5")
+		(uuid "e1abfc39-fee2-5851-8ab5-c70793e7e965")
+		(path "/61a00a6e-81a3-5277-b3a2-e46802b4ffab")
 		(layer "F.Cu")
 		(descr "SMD Solder Jumper, 1x1.5mm, rounded Pads, 0.3mm gap, open")
 		(tags "solder jumper open")
@@ -6724,7 +6954,7 @@
 	(footprint "MountingHole:MountingHole_2.7mm_M2.5"
 		(locked yes)
 		(at 3.5 3.5 0)
-		(uuid "4afb821e-13c2-5904-8ecd-899c4a313d46")
+		(uuid "c85a88a2-1b26-5d54-90aa-4f0b48c970ee")
 		(layer "F.Cu")
 		(descr "Mounting Hole 2.7mm, M2.5, no annular, generated by kicad-footprint-generator mountinghole.py")
 		(tags "mountinghole M2.5")
@@ -6803,7 +7033,7 @@
 	(footprint "MountingHole:MountingHole_2.7mm_M2.5"
 		(locked yes)
 		(at 3.5 28.5 0)
-		(uuid "e1abfc39-fee2-5851-8ab5-c70793e7e965")
+		(uuid "494f69fa-0dec-5dda-b662-0b6e5cd6290d")
 		(layer "F.Cu")
 		(descr "Mounting Hole 2.7mm, M2.5, no annular, generated by kicad-footprint-generator mountinghole.py")
 		(tags "mountinghole M2.5")
@@ -6882,7 +7112,7 @@
 	(footprint "MountingHole:MountingHole_2.7mm_M2.5"
 		(locked yes)
 		(at 54.78 3.5 0)
-		(uuid "c85a88a2-1b26-5d54-90aa-4f0b48c970ee")
+		(uuid "26736bf7-83c0-5dea-823b-9ae4458ae2cf")
 		(layer "F.Cu")
 		(descr "Mounting Hole 2.7mm, M2.5, no annular, generated by kicad-footprint-generator mountinghole.py")
 		(tags "mountinghole M2.5")
@@ -6961,7 +7191,7 @@
 	(footprint "MountingHole:MountingHole_2.7mm_M2.5"
 		(locked yes)
 		(at 54.78 28.5 0)
-		(uuid "494f69fa-0dec-5dda-b662-0b6e5cd6290d")
+		(uuid "1565eeae-9b23-5dc8-a82e-adefded48e03")
 		(layer "F.Cu")
 		(descr "Mounting Hole 2.7mm, M2.5, no annular, generated by kicad-footprint-generator mountinghole.py")
 		(tags "mountinghole M2.5")

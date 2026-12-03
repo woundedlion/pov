@@ -61,7 +61,9 @@ EXPECT_REV_1_1 = {
 EXPECT_REV_1_2 = {name: set(nodes) for name, nodes in EXPECT_REV_1_1.items()}
 EXPECT_REV_1_2["FRAME_SYNC"].remove("U1.9")
 EXPECT_REV_1_2["SYNC_TX"] = {"U_MCU.4", "U1.9", "R_TX"}
-EXPECT_REV_1_2["GND"].add("R_TX")
+EXPECT_REV_1_2["DATA_IN"].add("R_DATA_PD")
+EXPECT_REV_1_2["CLK_IN"].add("R_CLK_PD")
+EXPECT_REV_1_2["GND"].update({"R_TX", "R_DATA_PD", "R_CLK_PD"})
 del EXPECT_REV_1_2["SERIAL1_TX"]
 for nodes in EXPECT_REV_1_2.values():
     nodes.difference_update({"J4.1", "J4.2", "J4.3"})
@@ -81,7 +83,7 @@ EXPECT_REV_1_3["CLK_SRC"] = {"U1.3", "R_D2"}
 EXPECT_REV_1_3["SHIELD"] = {"J3A.4", "J3B.4", "JP_SHLD"}
 EXPECT_REV_1_3["GND"].difference_update({"C_SYNC", "D_BUS.2", "J3A.2", "J3B.2", "R2", "R_TX"})
 EXPECT_REV_1_3["GND"].update({"J3A.3", "J3B.3", "R_DE", "U1.9", "U_SYNC.2", "U_SYNC.5",
-                              "C_DEC3", "C_BULK3", "D_SYNC.3", "R_DATA_PD", "R_CLK_PD"})
+                              "C_DEC3", "C_BULK3", "D_SYNC.3"})
 EXPECT_REV_1_3.update({
     "SYNC_A": {"J3A.1", "J3B.1", "R_A", "D_SYNC.1", "R_TERM"},
     "SYNC_B": {"J3A.2", "J3B.2", "R_B", "D_SYNC.2", "JP_TERM"},

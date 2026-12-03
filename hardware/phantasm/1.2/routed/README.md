@@ -15,7 +15,7 @@ The archived candidate has `copper_finish "None"` and inner-zone minimum
 width/thermal settings below the fabrication floors, and its project file downgrades the
 `hole_to_hole` DRC severity to a warning. It predates the locked
 receive-filter row beside Teensy D3; C_SYNC is locked elsewhere and R1/R2
-are unlocked.
+are unlocked. It also predates the two LED input reset pull-downs.
 The candidate also lacks the `CUT TEENSY VIN-VUSB` silkscreen legend, the
 Teensy `USB` orientation legend, the back-side J1 +/- legend and the per-pin
 J2, J3A and J3B marks present on the generated rev 1.2 board. The candidate's

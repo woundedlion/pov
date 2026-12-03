@@ -455,10 +455,9 @@ def logic_block(ctx):
     series_wire(U1A, "3", resistor_a, channel_a, f"{channel_a}_SRC")
     to_label(U1B, "5", f"{channel_b}_IN"); to_power(U1B, "4", GND)
     series_wire(U1B, "6", resistor_b, channel_b, f"{channel_b}_SRC")
-    if policy.differential:
-        for ref, net, y in (("R_DATA_PD", "DATA_IN", 127.0), ("R_CLK_PD", "CLK_IN", 157.48)):
-            pull = place("Device:R", ref, "10k", 111.76, y, fp=SMD06)
-            to_label(pull, "1", net); to_power(pull, "2", GND)
+    for ref, net, y in (("R_DATA_PD", "DATA_IN", 127.0), ("R_CLK_PD", "CLK_IN", 157.48)):
+        pull = place("Device:R", ref, "10k", 111.76, y, fp=SMD06)
+        to_label(pull, "1", net); to_power(pull, "2", GND)
     # ch C (SYNC)
     if not policy.differential:
         to_label(U1C, "9", "SYNC_TX"); to_label(U1C, "10", "MASTER_EN"); series_wire(U1C, "8", RS, "SYNC_BUS", "SYNC_SRC")

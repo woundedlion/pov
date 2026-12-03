@@ -681,11 +681,11 @@ class AssemblyPolicyTests(unittest.TestCase):
     def test_accepts_exact_assigned_part_set(self):
         fab.validate_assembled_refs(fab.LCSC_BY_REF, "1.2")
 
-    def test_revision_1_1_assembly_has_no_transmit_pulldown(self):
-        assembled = set(fab.LCSC_BY_REF) - {"R_TX"}
+    def test_revision_1_2_assembly_requires_three_reset_pulldowns(self):
+        assembled = set(fab.LCSC_BY_REF) - {"R_TX", "R_DATA_PD", "R_CLK_PD"}
         fab.validate_assembled_refs(assembled, "1.1")
         with self.assertRaisesRegex(fab.AssemblyMetadataError,
-                                    "assigned parts missing from assembly: R_TX"):
+                                    "assigned parts missing from assembly: R_CLK_PD, R_DATA_PD, R_TX"):
             fab.validate_assembled_refs(assembled, "1.2")
 
     def test_rejects_assigned_part_missing_from_assembly(self):
@@ -965,7 +965,8 @@ class PartCatalogTests(unittest.TestCase):
                 part = fab.PART_BY_LCSC[fab.LCSC_BY_REF[ref]]
                 with self.subTest(revision=revision, ref=ref, value=value, lcsc=fab.LCSC_BY_REF[ref]):
                     self.assertEqual(normalized(value), normalized(part["description"]))
-            self.assertEqual(expected_refs - checked, {"R_TX"} if revision == "1.1" else set(), revision)
+            absent = {"R_TX", "R_DATA_PD", "R_CLK_PD"} if revision == "1.1" else set()
+            self.assertEqual(expected_refs - checked, absent, revision)
 
     def test_accepts_every_assigned_part(self):
         metadata = {

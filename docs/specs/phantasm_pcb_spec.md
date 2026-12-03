@@ -15,8 +15,10 @@ pin map, connector list, channel-C input, BOM and net table below:
   MASTER_EN and its pull-up retain their sync-control connections. Firmware must
   initialize D4 LOW as an output before enabling the master, hold it LOW on
   followers, and emit master pulses on D4. D3 remains an input with HYS.
-- The rev 1.2 GND net additionally contains R_TX. The receive divider and
-  220 pF filter, switched bus pulldown, and bus connectors retain their values.
+- `R_DATA_PD` and `R_CLK_PD` each pull an LED buffer input to GND through
+  10 kΩ (0603, C25804), holding both inputs low during Teensy reset. The GND
+  net also contains R_TX. The receive divider and 220 pF filter, switched bus
+  pulldown, and bus connectors retain their values.
 - J4 is omitted, along with its SERIAL1_TX connection. Teensy pin 1 is explicitly
   unconnected. The +3V3, GND and MASTER_EN nets lose only their J4 connections;
   R_MEN remains required. Power probing uses the Teensy pins and diagnostics
@@ -648,6 +650,7 @@ hand-soldered by you.
 | J1 | Logic power in | 2-pin 0.1″ header, unkeyed | TH | TH | 1.1 |
 | J2, J3A, J3B | Signal / SYNC | 3-pin 0.1″ headers | TH | TH | 1.1 |
 | R_TX | SYNC_TX reset pull-down | 10 kΩ, C25804 | 0603 | **SMD** | 1.2 |
+| R_DATA_PD, R_CLK_PD | LED buffer input reset pull-downs | 10 kΩ, C25804 | 0603 | **SMD** | 1.2 |
 
 ---
 
