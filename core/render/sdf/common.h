@@ -11,6 +11,7 @@
 #include <cstddef>
 #include <utility>
 #include "core/math/geometry.h"
+#include "core/math/scalar_kernels.h"
 #include "core/platform/constants.h"
 #include "core/render/render_policy.h"
 #include "core/memory.h"
@@ -53,6 +54,19 @@ inline constexpr float LINEAR_FACE_SIZE = 0.2f;
 /** Distance reported in place of a true one past a shape's reject band, far
  *  enough that no AA reach or CSG blend reads it as near-surface. */
 inline constexpr float FAR_SENTINEL = 100.0f;
+
+/**
+ * @brief Computes inward stroke coverage.
+ * @param distance Signed distance from the stroke edge.
+ * @param half_width Distance from the edge to the centerline.
+ * @return Quintic alpha, zero at the edge and one at the centerline.
+ */
+__attribute__((always_inline)) inline float stroke_coverage(float distance,
+                                                            float half_width) {
+  return distance < 0.0f && half_width > 0.0f
+             ? math::quintic_kernel(-distance / half_width)
+             : 0.0f;
+}
 
 /**
  * @brief Prepares an edge's inverse squared length.

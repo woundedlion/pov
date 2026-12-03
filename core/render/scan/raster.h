@@ -468,9 +468,7 @@ template <int W> struct SampleCoverage {
     if (solid)
       return res.dist < PIXEL_WIDTH ? solid_coverage(res.dist, PIXEL_WIDTH)
                                     : 0.0f;
-    return res.dist < 0.0f && res.size > 0.0f
-               ? math::quintic_kernel(-res.dist / res.size)
-               : 0.0f;
+    return SDF::stroke_coverage(res.dist, res.size);
   }
 };
 
@@ -592,11 +590,7 @@ inline int process_pixel(int x, int y, const math::Vector &p,
         pipeline, canvas, x, x, span, y, p, result_scratch, frag_scratch,
         fragment_shader, alpha, per_column, debug_bb);
   } else if (debug_bb || d < threshold) {
-    // Inward-only ramp over the winning leaf's half-width: d=0 is the tube
-    // edge (alpha 0), d=-size the centerline (alpha 1).
-    const float aa_thickness = result_scratch.size;
-    float alpha =
-        aa_thickness > 0 ? math::quintic_kernel(-d / aa_thickness) : 0.0f;
+    float alpha = SDF::stroke_coverage(d, result_scratch.size);
     if (!debug_bb && alpha <= MIN_ALPHA)
       return span;
 

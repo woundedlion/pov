@@ -220,21 +220,14 @@ struct Ring {
   }
 
   /**
-   * @brief Stroke coverage from a precomputed axis dot, skipping the
-   *        DistanceResult round trip.
+   * @brief Stroke coverage from a precomputed axis dot.
    * @param d dot(p, normal) for the pixel's unit vector.
-   * @return quintic stroke alpha in [0, 1]; 0 outside the band. Same distance
-   *         branches and float ops as distance<false>() + process_pixel's
-   *         stroke epilogue, so coverage is bit-identical to that path.
+   * @return Quintic stroke alpha in [0, 1], zero outside the band.
    */
   __attribute__((always_inline)) float stroke_alpha(float d) const {
     if (d < cos_min || d > cos_max)
       return 0.0f;
-    const float dist = centerline_distance(d);
-    float sd = dist - thickness;
-    if (sd >= 0.0f || thickness <= 0.0f)
-      return 0.0f;
-    return math::quintic_kernel(-sd / thickness);
+    return stroke_coverage(centerline_distance(d) - thickness, thickness);
   }
 
   /**

@@ -522,11 +522,7 @@ struct DistortedRingStack {
         res.dist *= stretch;
         res.size *= stretch;
       }
-      const float dd = res.dist;
-      if (dd >= 0.0f)
-        continue;
-      const float aa = res.size;
-      const float alpha = aa > 0.0f ? math::quintic_kernel(-dd / aa) : 0.0f;
+      const float alpha = SDF::stroke_coverage(res.dist, res.size);
       if (alpha <= MIN_ALPHA)
         continue;
       Fragment frag;
