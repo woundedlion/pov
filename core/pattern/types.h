@@ -104,6 +104,51 @@ inline constexpr float MAX_NOISE_CONTRAST = 8.0f;
 inline constexpr float MAX_NOISE_TIME_RATE = 1.0f / 64.0f;
 /** @brief Maximum analytic speed exposed by modulation controls, in turns per update. */
 inline constexpr float MAX_ANALYTIC_SPEED = 1.0f;
+/** @brief Inclusive numeric bounds for a source control. */
+struct SourceRange {
+  float min; ///< Lower bound.
+  float max; ///< Upper bound.
+};
+/// Analytic source frequency.
+inline constexpr SourceRange SOURCE_FREQUENCY{0.01f, 64.0f};
+/// Signed source phase speed.
+inline constexpr SourceRange SOURCE_SPEED{-0.5f, 0.5f};
+/// Secondary wave rate.
+inline constexpr SourceRange SECONDARY_RATE{0.0f, 2.0f};
+/// Signed source angle rate.
+inline constexpr SourceRange SOURCE_ANGLE_RATE{-0.05f, 0.05f};
+/// Band orientation in radians.
+inline constexpr SourceRange BANDS_ANGLE{0.0f, math::TWO_PI_F};
+/// Spiral arm count.
+inline constexpr SourceRange SPIRAL_ARMS{0.0f, 12.0f};
+/// Spiral center azimuth in radians.
+inline constexpr SourceRange SPIRAL_AZIMUTH{0.0f, math::TWO_PI_F};
+/// Spiral center polar angle in radians.
+inline constexpr SourceRange SPIRAL_POLAR{0.0f, math::PI_F};
+/// Coupled grid complexity.
+inline constexpr SourceRange GRID_COMPLEXITY{0.0f, 3.0f};
+/// Coupled grid pattern mix.
+inline constexpr SourceRange GRID_PATTERN_MIX{0.0f, 1.0f};
+/// Tessellation cell scale.
+inline constexpr SourceRange TESSELLATION_SCALE{1.0f / 64.0f, 8.0f};
+/// Tessellation cell shape.
+inline constexpr SourceRange TESSELLATION_CELL_SHAPE{0.0f, 1.0f};
+/// Tessellation cell fade width.
+inline constexpr SourceRange TESSELLATION_CELL_SOFTNESS{1.0f / 1024.0f, 1.0f};
+/// Tessellation cell radius.
+inline constexpr SourceRange TESSELLATION_CELL_RADIUS{1.0f / 64.0f, 0.49f};
+/// Tessellation edge half-width.
+inline constexpr SourceRange TESSELLATION_LINE_THICKNESS{1.0f / 1024.0f, 0.25f};
+/// Tessellation edge fade width.
+inline constexpr SourceRange TESSELLATION_LINE_SOFTNESS{1.0f / 1024.0f, 0.25f};
+/// Spherical cell layout seed.
+inline constexpr SourceRange SPHERE_CELL_SEED{0.0f, 65535.0f};
+/// Spherical cell border half-width.
+inline constexpr SourceRange SPHERE_CELL_LINE_THICKNESS{0.0f, 1.0f};
+/// Spherical cell border fade width.
+inline constexpr SourceRange SPHERE_CELL_LINE_SOFTNESS{1.0f / 1024.0f, 1.0f};
+/// Minimum number of spherical cell seeds.
+inline constexpr float MIN_SPHERE_CELL_COUNT = 4.0f;
 /** @brief Source phase in turns, wrapped after each engine update. */
 struct PhaseState {
   float phase_turns = 0.0f; ///< Wrapped loop phase in turns.

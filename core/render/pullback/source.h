@@ -56,13 +56,16 @@ struct GridSourceParams : Pattern::GridSourceParams {
   /** @brief Per-parameter id, member, label, range and curve. */
   static constexpr auto FIELDS = std::array{
       Field<GridSourceParams>{"pattern-freq", &GridSourceParams::pattern_freq,
-                              "Pattern Freq", 0.01f, 64.0f, FieldCurve::LERP},
+                              "Pattern Freq", Pattern::SOURCE_FREQUENCY.min,
+                              Pattern::SOURCE_FREQUENCY.max, FieldCurve::LERP},
       Field<GridSourceParams>{"speed", &GridSourceParams::speed, "Speed", 0.0f,
-                              0.5f, FieldCurve::LERP},
+                              Pattern::SOURCE_SPEED.max, FieldCurve::LERP},
       Field<GridSourceParams>{"complexity", &GridSourceParams::complexity,
-                              "Complexity", 0.0f, 3.0f, FieldCurve::LERP},
+                              "Complexity", Pattern::GRID_COMPLEXITY.min,
+                              Pattern::GRID_COMPLEXITY.max, FieldCurve::LERP},
       Field<GridSourceParams>{"pattern-mix", &GridSourceParams::pattern_mix,
-                              "Pattern Mix", 0.0f, 1.0f, FieldCurve::LERP},
+                              "Pattern Mix", Pattern::GRID_PATTERN_MIX.min,
+                              Pattern::GRID_PATTERN_MIX.max, FieldCurve::LERP},
   };
 };
 static_assert(field_ids_unique<GridSourceParams>());
@@ -89,13 +92,15 @@ struct TwinWaveSourceParams : Pattern::TwinWaveSourceParams {
           "pattern-freq", &TwinWaveSourceParams::pattern_freq, "Pattern Freq",
           0.1f, 20.0f, FieldCurve::LERP},
       Field<TwinWaveSourceParams>{"speed", &TwinWaveSourceParams::speed,
-                                  "Speed", 0.0f, 0.5f, FieldCurve::LERP},
+                                  "Speed", 0.0f, Pattern::SOURCE_SPEED.max,
+                                  FieldCurve::LERP},
       Field<TwinWaveSourceParams>{"drift",
                                   &TwinWaveSourceParams::secondary_rate,
                                   "Drift", 0.0f, 1.25f, FieldCurve::LERP},
       Field<TwinWaveSourceParams>{
           "angle-speed", &TwinWaveSourceParams::angle_rate,
-          "Source Angle Speed", 0.0f, 0.05f, FieldCurve::LERP},
+          "Source Angle Speed", 0.0f, Pattern::SOURCE_ANGLE_RATE.max,
+          FieldCurve::LERP},
   };
 };
 static_assert(field_ids_unique<TwinWaveSourceParams>());
@@ -106,10 +111,11 @@ struct BandsSourceParams : Pattern::BandsSourceParams {
   /** @brief Numeric source controls. */
   static constexpr auto FIELDS = std::array{
       Field<BandsSourceParams>{"pattern-freq", &BandsSourceParams::pattern_freq,
-                               "Pattern Freq", 0.01f, 64.0f, FieldCurve::LERP},
-      Field<BandsSourceParams>{"angle", &BandsSourceParams::angle, "Angle",
-                               0.0f, math::TWO_PI_F,
-                               FieldCurve::SHORTEST_PERIODIC},
+                               "Pattern Freq", Pattern::SOURCE_FREQUENCY.min,
+                               Pattern::SOURCE_FREQUENCY.max, FieldCurve::LERP},
+      Field<BandsSourceParams>{
+          "angle", &BandsSourceParams::angle, "Angle", Pattern::BANDS_ANGLE.min,
+          Pattern::BANDS_ANGLE.max, FieldCurve::SHORTEST_PERIODIC},
   };
 };
 static_assert(field_ids_unique<BandsSourceParams>());
@@ -146,15 +152,18 @@ struct SpiralSourceParams : Pattern::SpiralSourceParams {
                                 &SpiralSourceParams::pattern_freq,
                                 "Pattern Freq", 0.1f, 20.0f, FieldCurve::LERP},
       Field<SpiralSourceParams>{"arms", &SpiralSourceParams::arms,
-                                "Spiral Arms", 0.0f, 12.0f, FieldCurve::SNAP},
+                                "Spiral Arms", Pattern::SPIRAL_ARMS.min,
+                                Pattern::SPIRAL_ARMS.max, FieldCurve::SNAP},
       Field<SpiralSourceParams>{
           "center-azimuth", &SpiralSourceParams::center_azimuth,
-          "Center Azimuth", 0.0f, math::TWO_PI_F, FieldCurve::SHORTEST_PERIODIC,
+          "Center Azimuth", Pattern::SPIRAL_AZIMUTH.min,
+          Pattern::SPIRAL_AZIMUTH.max, FieldCurve::SHORTEST_PERIODIC,
           FieldGate::ALWAYS, CENTER_GATE},
-      Field<SpiralSourceParams>{
-          "center-polar", &SpiralSourceParams::center_polar,
-          "Center Polar Angle", 0.0f, math::PI_F, FieldCurve::LERP,
-          FieldGate::ALWAYS, CENTER_GATE},
+      Field<SpiralSourceParams>{"center-polar",
+                                &SpiralSourceParams::center_polar,
+                                "Center Polar Angle", Pattern::SPIRAL_POLAR.min,
+                                Pattern::SPIRAL_POLAR.max, FieldCurve::LERP,
+                                FieldGate::ALWAYS, CENTER_GATE},
   };
   /// Input chart selector.
   static constexpr auto TOPOLOGY = std::array{TopologyField<SpiralSourceParams>{
@@ -246,19 +255,23 @@ struct SphericalCellsSourceParams : Pattern::SphereCellsParams {
   /// Numeric source controls.
   static constexpr auto FIELDS = std::array{
       Field<SphericalCellsSourceParams>{
-          "count", &SphericalCellsSourceParams::count, "Cell Count", 4.0f,
+          "count", &SphericalCellsSourceParams::count, "Cell Count",
+          Pattern::MIN_SPHERE_CELL_COUNT,
           static_cast<float>(Pattern::SphereCells::MAX_CELLS), FieldCurve::SNAP,
           FieldGate::ALWAYS, COUNT_GATE},
       Field<SphericalCellsSourceParams>{
-          "seed", &SphericalCellsSourceParams::seed, "Seed", 0.0f, 65535.0f,
+          "seed", &SphericalCellsSourceParams::seed, "Seed",
+          Pattern::SPHERE_CELL_SEED.min, Pattern::SPHERE_CELL_SEED.max,
           FieldCurve::SNAP},
       Field<SphericalCellsSourceParams>{
           "line-thickness", &SphericalCellsSourceParams::line_thickness,
-          "Line Thickness", 0.0f, 1.0f, FieldCurve::LERP, FieldGate::ALWAYS,
-          BORDER_GATE},
+          "Line Thickness", Pattern::SPHERE_CELL_LINE_THICKNESS.min,
+          Pattern::SPHERE_CELL_LINE_THICKNESS.max, FieldCurve::LERP,
+          FieldGate::ALWAYS, BORDER_GATE},
       Field<SphericalCellsSourceParams>{
           "line-softness", &SphericalCellsSourceParams::line_softness,
-          "Line Softness", 1.0f / 1024.0f, 1.0f, FieldCurve::LOG_POSITIVE,
+          "Line Softness", Pattern::SPHERE_CELL_LINE_SOFTNESS.min,
+          Pattern::SPHERE_CELL_LINE_SOFTNESS.max, FieldCurve::LOG_POSITIVE,
           FieldGate::ALWAYS, BORDER_GATE},
   };
   /// Seed layout and output selectors.
@@ -292,20 +305,27 @@ consteval auto tessellation_fields() {
   constexpr bool CELLS = requires(Members members) { members.cell_radius; };
   constexpr bool EDGES = requires(Members members) { members.line_thickness; };
   static_assert(CELLS || EDGES);
-  const Field<Owner> scale{"cell-scale", &Owner::cell_scale,
-                           "Cell Scale", 1.0f / 64.0f,
-                           8.0f,         FieldCurve::LOG_POSITIVE};
+  const Field<Owner> scale{"cell-scale",
+                           &Owner::cell_scale,
+                           "Cell Scale",
+                           Pattern::TESSELLATION_SCALE.min,
+                           Pattern::TESSELLATION_SCALE.max,
+                           FieldCurve::LOG_POSITIVE};
   const auto cells = [](TopologyGate gate) {
     if constexpr (CELLS)
       return std::array{
-          Field<Owner>{"cell-shape", &Owner::cell_shape, "Cell Shape", 0.0f,
-                       1.0f, FieldCurve::LERP, FieldGate::ALWAYS, gate},
-          Field<Owner>{"cell-softness", &Owner::cell_softness, "Cell Softness",
-                       1.0f / 1024.0f, 1.0f, FieldCurve::LOG_POSITIVE,
+          Field<Owner>{"cell-shape", &Owner::cell_shape, "Cell Shape",
+                       Pattern::TESSELLATION_CELL_SHAPE.min,
+                       Pattern::TESSELLATION_CELL_SHAPE.max, FieldCurve::LERP,
                        FieldGate::ALWAYS, gate},
+          Field<Owner>{"cell-softness", &Owner::cell_softness, "Cell Softness",
+                       Pattern::TESSELLATION_CELL_SOFTNESS.min,
+                       Pattern::TESSELLATION_CELL_SOFTNESS.max,
+                       FieldCurve::LOG_POSITIVE, FieldGate::ALWAYS, gate},
           Field<Owner>{"cell-radius", &Owner::cell_radius, "Cell Radius",
-                       1.0f / 64.0f, 0.49f, FieldCurve::LERP, FieldGate::ALWAYS,
-                       gate},
+                       Pattern::TESSELLATION_CELL_RADIUS.min,
+                       Pattern::TESSELLATION_CELL_RADIUS.max, FieldCurve::LERP,
+                       FieldGate::ALWAYS, gate},
       };
     else
       return std::array<Field<Owner>, 0>{};
@@ -314,11 +334,14 @@ consteval auto tessellation_fields() {
     if constexpr (EDGES)
       return std::array{
           Field<Owner>{"line-thickness", &Owner::line_thickness,
-                       "Line Thickness", 1.0f / 1024.0f, 0.25f,
+                       "Line Thickness",
+                       Pattern::TESSELLATION_LINE_THICKNESS.min,
+                       Pattern::TESSELLATION_LINE_THICKNESS.max,
                        FieldCurve::LOG_POSITIVE, FieldGate::ALWAYS, gate},
           Field<Owner>{"line-softness", &Owner::line_softness, "Line Softness",
-                       1.0f / 1024.0f, 0.25f, FieldCurve::LOG_POSITIVE,
-                       FieldGate::ALWAYS, gate},
+                       Pattern::TESSELLATION_LINE_SOFTNESS.min,
+                       Pattern::TESSELLATION_LINE_SOFTNESS.max,
+                       FieldCurve::LOG_POSITIVE, FieldGate::ALWAYS, gate},
       };
     else
       return std::array<Field<Owner>, 0>{};

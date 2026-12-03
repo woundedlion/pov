@@ -581,33 +581,36 @@ inline float tessellation(const PlanePosition &coordinate, const Params &params,
 template <class Params> bool valid_source_params(const Params &params) {
   bool valid = true;
   if constexpr (requires { params.pattern_freq; })
-    valid &= parameter_in_range(params.pattern_freq, 0.01f, 64.0f);
+    valid &= parameter_in_range(params.pattern_freq, SOURCE_FREQUENCY);
   if constexpr (requires { params.speed; })
-    valid &= parameter_in_range(params.speed, -0.5f, 0.5f);
+    valid &= parameter_in_range(params.speed, SOURCE_SPEED);
   if constexpr (requires { params.secondary_rate; })
-    valid &= parameter_in_range(params.secondary_rate, 0.0f, 2.0f);
+    valid &= parameter_in_range(params.secondary_rate, SECONDARY_RATE);
   if constexpr (requires { params.angle_rate; })
-    valid &= parameter_in_range(params.angle_rate, -0.05f, 0.05f);
+    valid &= parameter_in_range(params.angle_rate, SOURCE_ANGLE_RATE);
   if constexpr (requires { params.angle; })
-    valid &= parameter_in_range(params.angle, 0.0f, math::TWO_PI_F);
+    valid &= parameter_in_range(params.angle, BANDS_ANGLE);
   if constexpr (requires { params.arms; })
-    valid &= parameter_in_range(params.arms, 0.0f, 12.0f) &&
-             parameter_in_range(params.center_azimuth, 0.0f, math::TWO_PI_F) &&
-             parameter_in_range(params.center_polar, 0.0f, math::PI_F) &&
+    valid &= parameter_in_range(params.arms, SPIRAL_ARMS) &&
+             parameter_in_range(params.center_azimuth, SPIRAL_AZIMUTH) &&
+             parameter_in_range(params.center_polar, SPIRAL_POLAR) &&
              params.coordinate_system <=
                  static_cast<uint8_t>(SpiralCoordinateSystem::EQUIRECTANGULAR);
   if constexpr (requires { params.complexity; })
-    valid &= parameter_in_range(params.complexity, 0.0f, 3.0f) &&
-             parameter_in_range(params.pattern_mix, 0.0f, 1.0f);
+    valid &= parameter_in_range(params.complexity, GRID_COMPLEXITY) &&
+             parameter_in_range(params.pattern_mix, GRID_PATTERN_MIX);
   if constexpr (requires { params.cell_scale; })
-    valid &= parameter_in_range(params.cell_scale, 1.0f / 64.0f, 8.0f);
+    valid &= parameter_in_range(params.cell_scale, TESSELLATION_SCALE);
   if constexpr (requires { params.cell_radius; })
-    valid &= parameter_in_range(params.cell_shape, 0.0f, 1.0f) &&
-             parameter_in_range(params.cell_softness, 1.0f / 1024.0f, 1.0f) &&
-             parameter_in_range(params.cell_radius, 1.0f / 64.0f, 0.49f);
+    valid &=
+        parameter_in_range(params.cell_shape, TESSELLATION_CELL_SHAPE) &&
+        parameter_in_range(params.cell_softness, TESSELLATION_CELL_SOFTNESS) &&
+        parameter_in_range(params.cell_radius, TESSELLATION_CELL_RADIUS);
   if constexpr (requires { params.line_thickness; })
-    valid &= parameter_in_range(params.line_thickness, 1.0f / 1024.0f, 0.25f) &&
-             parameter_in_range(params.line_softness, 1.0f / 1024.0f, 0.25f);
+    valid &=
+        parameter_in_range(params.line_thickness,
+                           TESSELLATION_LINE_THICKNESS) &&
+        parameter_in_range(params.line_softness, TESSELLATION_LINE_SOFTNESS);
   return valid;
 }
 

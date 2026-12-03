@@ -71,11 +71,13 @@ struct SphereCells {
    * @param params Seed and output controls.
    * @return Whether preparation admits the recipe. */
   static bool valid(const Params &params) {
-    return parameter_in_range(params.count, 4.0f,
+    return parameter_in_range(params.count, MIN_SPHERE_CELL_COUNT,
                               static_cast<float>(MAX_CELLS)) &&
-           parameter_in_range(params.seed, 0.0f, 65535.0f) &&
-           parameter_in_range(params.line_thickness, 0.0f, 1.0f) &&
-           parameter_in_range(params.line_softness, 1.0f / 1024.0f, 1.0f) &&
+           parameter_in_range(params.seed, SPHERE_CELL_SEED) &&
+           parameter_in_range(params.line_thickness,
+                              SPHERE_CELL_LINE_THICKNESS) &&
+           parameter_in_range(params.line_softness,
+                              SPHERE_CELL_LINE_SOFTNESS) &&
            params.layout <= static_cast<uint8_t>(SphereCellLayout::SCATTERED) &&
            params.output <= static_cast<uint8_t>(SphereCellOutput::CELL_VALUE);
   }

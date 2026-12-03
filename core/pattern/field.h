@@ -22,6 +22,16 @@ inline bool parameter_in_range(float value, float low, float high) {
   return finite(value) && value >= low && value <= high;
 }
 
+/**
+ * @brief Checks a finite parameter against its source control bounds.
+ * @param value Parameter value.
+ * @param range Inclusive bounds.
+ * @return Whether the parameter is admitted.
+ */
+inline bool parameter_in_range(float value, SourceRange range) {
+  return parameter_in_range(value, range.min, range.max);
+}
+
 /** @brief Advances a wrapped clock by a turn increment.
  * @param phase Previous phase in turns.
  * @param turns Increment in turns.
