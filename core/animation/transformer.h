@@ -733,6 +733,12 @@ constexpr float RIPPLE_SMALL_ANGLE_MAX = RippleKernel::SMALL_ANGLE_MAX;
 
 /// Maximum tangent displacement for a noise-driven slide.
 inline constexpr float NOISE_MAX_SLIDE = 0.5f;
+/// Spatial offset for the Y noise channel.
+inline constexpr float NOISE_CHANNEL_Y_OFFSET = 100.0f;
+/// Spatial offset for the Z noise channel.
+inline constexpr float NOISE_CHANNEL_Z_OFFSET = 200.0f;
+/// Displacement scale per unit of slide amplitude.
+inline constexpr float NOISE_SLIDE_GAIN = 0.05f;
 
 /**
  * @brief Applies one ripple wavelet at a known angular distance and phase.
@@ -778,20 +784,19 @@ inline math::Vector noise_transform(const math::Vector &v,
   float scale = params.scale;
   float time_val = params.time;
 
-  // Constant spatial shifts decorrelate channels; all share the same time input.
-  constexpr float CHANNEL_Y_OFFSET = 100.0f; // channel 2 (ny) field shift
-  constexpr float CHANNEL_Z_OFFSET = 200.0f; // channel 3 (nz) field shift
   float nx =
       params.noise.GetNoise(v.x * scale, v.y * scale, v.z * scale + time_val);
-  float ny = params.noise.GetNoise(v.x * scale + CHANNEL_Y_OFFSET,
-                                   v.y * scale + CHANNEL_Y_OFFSET,
-                                   v.z * scale + time_val + CHANNEL_Y_OFFSET);
-  float nz = params.noise.GetNoise(v.x * scale + CHANNEL_Z_OFFSET,
-                                   v.y * scale + CHANNEL_Z_OFFSET,
-                                   v.z * scale + time_val + CHANNEL_Z_OFFSET);
+  float ny =
+      params.noise.GetNoise(v.x * scale + NOISE_CHANNEL_Y_OFFSET,
+                            v.y * scale + NOISE_CHANNEL_Y_OFFSET,
+                            v.z * scale + time_val + NOISE_CHANNEL_Y_OFFSET);
+  float nz =
+      params.noise.GetNoise(v.x * scale + NOISE_CHANNEL_Z_OFFSET,
+                            v.y * scale + NOISE_CHANNEL_Z_OFFSET,
+                            v.z * scale + time_val + NOISE_CHANNEL_Z_OFFSET);
 
   math::Vector raw_noise =
-      math::Vector(nx, ny, nz) * (params.amplitude * 0.05f);
+      math::Vector(nx, ny, nz) * (params.amplitude * NOISE_SLIDE_GAIN);
 
   float inward_pull = math::dot(raw_noise, v);
   math::Vector surface_distortion = raw_noise - (v * inward_pull);

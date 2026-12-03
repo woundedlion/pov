@@ -260,9 +260,10 @@ inline void test_noise_transform_tangent_slide() {
                                    v.y * single.scale + shift,
                                    v.z * single.scale + single.time + shift);
     };
-    const math::Vector raw(noise(0), noise(100), noise(200));
+    const math::Vector raw(noise(0), noise(NOISE_CHANNEL_Y_OFFSET),
+                           noise(NOISE_CHANNEL_Z_OFFSET));
     const math::Vector expected =
-        (raw - v * math::dot(raw, v)) * (single.amplitude * 0.05f);
+        (raw - v * math::dot(raw, v)) * (single.amplitude * NOISE_SLIDE_GAIN);
     HS_EXPECT_VEC(t, expected, 1e-5f);
     HS_EXPECT_NEAR(t2.x, 2.0f * t.x, 1e-5f);
     HS_EXPECT_NEAR(t2.y, 2.0f * t.y, 1e-5f);
