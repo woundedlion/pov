@@ -184,6 +184,55 @@ inline float edge_position(const SphereTilingEdge &edge,
   return start_dot >= math::dot(vertices[edge.b], direction) ? 0.0f : 1.0f;
 }
 
+/** @brief Conservative squared-plane-sine cutoff for the best arc distance.
+ * @param best Squared sine of the current distance limit.
+ * @return Plane limit with rounding slack. */
+HS_HOT_INLINE inline float candidate_plane_limit(float best) {
+  return best * 1.00001f + 1.0e-9f;
+}
+
+/** @brief Measures the squared sine of the nearest distance to an arc.
+ * @param edge Arc with vertex indices into @p vertices.
+ * @param direction Unit query direction.
+ * @param vertices Unit vertex directions.
+ * @param plane Squared sine of the distance to the arc's great circle.
+ * @param interior Whether the arc contains every projected foot in the cell.
+ * @return Squared sine of the distance within the admitted band. */
+HS_HOT_INLINE inline float
+candidate_distance(const SphereTilingEdge &edge, const math::Vector &direction,
+                   std::span<const math::Vector> vertices, float plane,
+                   bool interior) {
+  float distance = plane;
+  if (!interior && !projects_to_arc(edge, direction)) {
+    const float chord =
+        std::min(2.0f, endpoint_chord_squared(edge, direction, vertices));
+    distance = chord * (1.0f - 0.25f * chord);
+  }
+  return distance;
+}
+
+/** @brief Finishes the selected arc sample.
+ * @param edge Arc with vertex indices into @p vertices.
+ * @param direction Unit query direction.
+ * @param vertices Unit vertex directions.
+ * @param band Prepared edge width and fringe.
+ * @param distance_squared Squared sine of the distance to the arc.
+ * @param narrow Permits small-angle approximations within the narrow band.
+ * @param interior Whether the arc contains every projected foot in the cell.
+ * @return Arc palette coordinate and coverage. */
+HS_HOT_INLINE inline SphereTilingEdgeValue
+finish_edge(const SphereTilingEdge &edge, const math::Vector &direction,
+            std::span<const math::Vector> vertices,
+            const SphereTilingEdgeBand &band, float distance_squared,
+            bool narrow = false, bool interior = false) {
+  const float sine = sqrtf(distance_squared);
+  const float angle =
+      narrow ? sine * (1.0f + distance_squared / 6.0f) : asinf(sine);
+  const float distance = std::min(band.outer, angle);
+  return {edge_position(edge, direction, vertices, narrow, interior),
+          1.0f - math::smooth_ramp(band.inner, band.outer, distance)};
+}
+
 } // namespace tiling_edges_detail
 
 inline SphereTilingEdgeBand::SphereTilingEdgeBand(float line_thickness,
@@ -285,13 +334,9 @@ private:
                                              float distance_squared,
                                              bool use_narrow,
                                              bool interior) const {
-    const float sine = sqrtf(distance_squared);
-    const float angle =
-        use_narrow ? sine * (1.0f + distance_squared / 6.0f) : asinf(sine);
-    const float distance = std::min(band.outer, angle);
-    return {tiling_edges_detail::edge_position(edge, unit_direction, vertices,
-                                               use_narrow, interior),
-            1.0f - math::smooth_ramp(band.inner, band.outer, distance)};
+    return tiling_edges_detail::finish_edge(edge, unit_direction, vertices,
+                                            band, distance_squared, use_narrow,
+                                            interior);
   }
 
   HS_HOT_FLASH_MEMBER SphereTilingEdgeValue sample_candidates(
@@ -315,7 +360,7 @@ private:
 
     // Squared sine orders distances within the admitted band below 90 degrees.
     float best = band.sine_squared;
-    float plane_limit = best * 1.00001f + 1.0e-9f;
+    float plane_limit = candidate_plane_limit(best);
     const SphereTilingEdge *selected = nullptr;
     bool selected_interior = false;
     const uint16_t interior_flag =
@@ -327,16 +372,12 @@ private:
       const float sine = math::dot(edge.normal, unit_direction);
       const float plane = sine * sine;
       if (plane <= plane_limit) {
-        float distance = plane;
         const bool interior = (candidate & interior_flag) != 0;
-        if (!interior && !projects_to_arc(edge, unit_direction)) {
-          const float chord = std::min(
-              2.0f, endpoint_chord_squared(edge, unit_direction, vertices));
-          distance = chord * (1.0f - 0.25f * chord);
-        }
+        const float distance =
+            candidate_distance(edge, unit_direction, vertices, plane, interior);
         if (distance < best) {
           best = distance;
-          plane_limit = best * 1.00001f + 1.0e-9f;
+          plane_limit = candidate_plane_limit(best);
           selected = &edge;
           selected_interior = interior;
         }

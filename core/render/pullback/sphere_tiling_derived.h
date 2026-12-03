@@ -56,7 +56,7 @@ struct SphereTilingDerivedEdgeView {
       return {};
     const int cell = cell_at(projection, steps);
     float best = band.sine_squared;
-    float plane_limit = best * 1.00001f + 1.0e-9f;
+    float plane_limit = candidate_plane_limit(best);
     SphereTilingEdge selected;
     bool found = false;
     const auto consider = [&](uint16_t id) HS_HOT_INLINE {
@@ -72,15 +72,11 @@ struct SphereTilingDerivedEdgeView {
       const float plane = sine * sine;
       if (plane > plane_limit)
         return;
-      float distance = plane;
-      if (!projects_to_arc(edge, unit_direction)) {
-        const float chord = std::min(
-            2.0f, endpoint_chord_squared(edge, unit_direction, vertices));
-        distance = chord * (1.0f - 0.25f * chord);
-      }
+      const float distance =
+          candidate_distance(edge, unit_direction, vertices, plane, false);
       if (distance < best) {
         best = distance;
-        plane_limit = best * 1.00001f + 1.0e-9f;
+        plane_limit = candidate_plane_limit(best);
         selected = edge;
         found = true;
       }
@@ -109,9 +105,7 @@ struct SphereTilingDerivedEdgeView {
     }
     if (!found)
       return {};
-    const float distance = std::min(band.outer, asinf(sqrtf(best)));
-    return {edge_position(selected, unit_direction, vertices),
-            1.0f - math::smooth_ramp(band.inner, band.outer, distance)};
+    return finish_edge(selected, unit_direction, vertices, band, best);
   }
 };
 
