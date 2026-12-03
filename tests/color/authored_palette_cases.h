@@ -42,6 +42,9 @@ inline void test_authored_palette_inactive_fields_preserve_bake() {
         params.palette_lightness_range = t;
         params.palette_harmony = static_cast<uint8_t>(frame % 8);
         params.palette_lightness_curve = static_cast<uint8_t>(frame % 5);
+      } else {
+        params.palette_spread = t * 0.2f;
+        params.palette_lightness_range = t;
       }
       if (type != Type::GRADIENT) {
         params.gradient_start_r = t;
@@ -84,15 +87,18 @@ inline void test_authored_palette_inactive_fields_preserve_bake() {
       expect_rebake(changed);
     };
     if (type == Type::GENERATED) {
-      for (auto field : {&AuthoredPaletteSelection::palette_hue,
-                         &AuthoredPaletteSelection::palette_spread,
-                         &AuthoredPaletteSelection::palette_lightness,
-                         &AuthoredPaletteSelection::palette_lightness_range})
-        check_float(field);
+      check_float(&AuthoredPaletteSelection::palette_hue);
+      check_float(&AuthoredPaletteSelection::palette_lightness);
       check_index(&AuthoredPaletteSelection::palette_harmony,
                   std::size(AUTHORED_PALETTE_HARMONY_IDS));
       check_index(&AuthoredPaletteSelection::palette_lightness_curve,
                   std::size(AUTHORED_PALETTE_LIGHTNESS_CURVE_IDS));
+      params.palette_harmony = static_cast<uint8_t>(PaletteHarmony::ANALOGOUS);
+      params.palette_lightness_curve =
+          static_cast<uint8_t>(AxisCurve::ASCENDING);
+      (void)resources.prepare(persistent_arena, params, PALETTE_DEFAULT_CHROMA);
+      check_float(&AuthoredPaletteSelection::palette_spread);
+      check_float(&AuthoredPaletteSelection::palette_lightness_range);
     } else if (type == Type::GRADIENT) {
       for (auto field : {&AuthoredPaletteSelection::gradient_start_r,
                          &AuthoredPaletteSelection::gradient_start_g,

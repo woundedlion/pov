@@ -28,22 +28,22 @@ public:
   prepare(Arena &arena, const AuthoredPaletteSelection &params, float chroma) {
     if (!initialized || !same_source(params, previous) ||
         chroma != previous_chroma) {
-      ScratchScope scratch(scratch_arena_a);
-      Source *source = scratch_arena_a.make<Source>();
       using Type = AuthoredPaletteType;
       const auto type = static_cast<Type>(params.palette_type);
+      const bool same_generated =
+          initialized && type == Type::GENERATED &&
+          params.palette_type == previous.palette_type &&
+          same_generated_recipe(params, chroma);
+      previous = params;
+      previous_chroma = chroma;
+      if (same_generated)
+        return palette.view();
+
+      ScratchScope scratch(scratch_arena_a);
+      Source *source = scratch_arena_a.make<Source>();
       if (type == Type::GENERATED) {
-        PaletteRecipe recipe;
-        recipe.hue.harmony =
-            static_cast<PaletteHarmony>(params.palette_harmony);
-        recipe.hue.base_turns = params.palette_hue;
-        recipe.hue.spread_turns = params.palette_spread;
-        recipe.lightness.curve =
-            static_cast<AxisCurve>(params.palette_lightness_curve);
-        recipe.lightness.center = params.palette_lightness;
-        recipe.lightness.range = params.palette_lightness_range;
-        recipe.chroma.axis.center = chroma;
-        store(arena, source->emplace<GenerativePalette>(recipe));
+        store(arena, source->emplace<GenerativePalette>(
+                         generated_recipe(params, chroma)));
       } else if (type == Type::GRADIENT) {
         const auto stop = [](float position, float r, float g, float b) {
           return std::pair<float, CPixel>{
@@ -77,8 +77,6 @@ public:
                                     chroma});
         }
       }
-      previous = params;
-      previous_chroma = chroma;
       initialized = true;
       ++bakes;
     }
@@ -94,6 +92,40 @@ public:
   }
 
 private:
+  /** @brief Builds the recipe represented by generated palette controls.
+   * @param params Current color operator parameters.
+   * @param chroma Common perceptual chroma control.
+   * @return Recipe to canonicalize and compile. */
+  static PaletteRecipe generated_recipe(const AuthoredPaletteSelection &params,
+                                        float chroma) {
+    PaletteRecipe recipe;
+    recipe.hue.harmony = static_cast<PaletteHarmony>(params.palette_harmony);
+    recipe.hue.base_turns = params.palette_hue;
+    recipe.hue.spread_turns = params.palette_spread;
+    recipe.lightness.curve =
+        static_cast<AxisCurve>(params.palette_lightness_curve);
+    recipe.lightness.center = params.palette_lightness;
+    recipe.lightness.range = params.palette_lightness_range;
+    recipe.chroma.axis.center = chroma;
+    return recipe;
+  }
+
+  /** @brief Compares generated controls after recipe normalization.
+   * @param params Current color operator parameters.
+   * @param chroma Common perceptual chroma control.
+   * @return Whether they describe the previously baked recipe. */
+  HS_FLASH_MEMBER bool
+  same_generated_recipe(const AuthoredPaletteSelection &params,
+                        float chroma) const {
+    PaletteRecipe current, cached;
+    PaletteCompileStatus status;
+    return GenerativePalette::canonical_recipe(generated_recipe(params, chroma),
+                                               current, status) &&
+           GenerativePalette::canonical_recipe(
+               generated_recipe(previous, previous_chroma), cached, status) &&
+           current == cached;
+  }
+
   /** @brief Compares controls read by the selected source.
    * @param current Current selection.
    * @param cached Previously baked selection.

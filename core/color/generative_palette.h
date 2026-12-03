@@ -124,6 +124,17 @@ public:
     return true;
   }
 
+  /** @brief Validates and normalizes a palette recipe without compiling it.
+   * @param input Recipe to validate and normalize.
+   * @param canonical Receives the normalized recipe on success.
+   * @param status Receives validation and normalization details.
+   * @return True when the recipe is valid. */
+  static bool canonical_recipe(const PaletteRecipe &input,
+                               PaletteRecipe &canonical,
+                               PaletteCompileStatus &status) {
+    return canonicalize(input, canonical, status);
+  }
+
   /**
    * @brief Captures the morphable state.
    * @return This palette's keys and axes, quantized into 48 bytes.
