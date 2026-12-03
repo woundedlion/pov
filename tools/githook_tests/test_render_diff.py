@@ -47,6 +47,7 @@ else
   cat > "$2/tests/$4" <<'RUNNER'
 #!/usr/bin/env bash
 if [ "$1" = --list ]; then
+  if [ "${FAIL_LIST:-}" = 1 ]; then exit 1; fi
   printf '  plot_parity\\n  effects\\n  render_hashes\\n'
 else
   if [ "$1" = effects ]; then exit 0; fi
@@ -129,6 +130,12 @@ fi
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn("2 of 3 renders differ", result.stdout)
         self.assertIn("fixture p1-p2 (removed)", result.stdout)
+
+    def test_compare_reports_a_base_module_list_failure(self):
+        self.env["FAIL_LIST"] = "1"
+        result = self.compare()
+        self.assertEqual(result.returncode, 3, result.stdout + result.stderr)
+        self.assertIn("listing HEAD modules failed", result.stderr)
 
     def test_partial_hash_output_from_a_failed_run_is_rejected(self):
         for failed in ("1", "tip"):

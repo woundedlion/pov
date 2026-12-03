@@ -223,7 +223,10 @@ claim_base || exit 3
 checkout_base || exit 3
 echo "render_diff: building $base ($sha) in $dir"
 build_tree "$dir" "$dir/build/tests" || exit 3
-"$dir/build/tests/tests/run_tests" --list > "$scratch/modules"
+if ! "$dir/build/tests/tests/run_tests" --list > "$scratch/modules"; then
+  echo "render_diff: listing $base modules failed" >&2
+  exit 3
+fi
 run_hashes "$dir/build/tests" "$scratch/modules" > "$scratch/base"
 release_base || exit 3
 if [ ! -s "$scratch/base" ]; then
