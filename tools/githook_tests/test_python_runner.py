@@ -17,7 +17,8 @@ RUNNER = Path(__file__).resolve().parents[1] / "run_python_tests.py"
 
 
 class PythonRunner(unittest.TestCase):
-    def run_fixture(self, source=None, extra=None, excluded=None, args=(), deleted=False):
+    def run_fixture(self, source=None, extra=None, excluded=None, args=(), deleted=False,
+                    timeout=None):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             git_run(root, "init", "--quiet")
@@ -35,8 +36,26 @@ class PythonRunner(unittest.TestCase):
                     (root / "new_suite/test_extra.py").unlink()
             if excluded is not None:
                 track("excluded_suite/test_excluded.py", excluded)
+            env = isolated_env()
+            if timeout is not None:
+                env["HS_PYTHON_TEST_TIMEOUT"] = str(timeout)
             return subprocess.run([sys.executable, str(RUNNER), "--root", str(root), *args],
-                                  capture_output=True, text=True, check=False, env=isolated_env())
+                                  capture_output=True, text=True, check=False, env=env,
+                                  timeout=60 if timeout is not None else None)
+
+    def test_timeout_identifies_the_worker_and_keeps_partial_output(self):
+        hung = ("import sys, time, unittest\n"
+                "class Hung(unittest.TestCase):\n"
+                "    def test_hung(self):\n"
+                "        print('partial stdout')\n"
+                "        print('partial stderr', file=sys.stderr)\n"
+                "        time.sleep(60)\n")
+        result = self.run_fixture(hung, extra=LIVE, timeout=12)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("timed out: new_suite/test_sample.py (12s)", result.stderr)
+        self.assertIn("partial stdout", result.stdout, result.stderr)
+        self.assertIn("partial stderr", result.stderr)
+        self.assertIn("test_live", result.stderr)
 
     def test_windows_abort_status_is_a_failure(self):
         result = self.run_fixture("import os\nos._exit(3)\n", extra=LIVE)

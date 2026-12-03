@@ -2,11 +2,12 @@
 """Run every tracked Python unittest suite, rejecting empty discovery."""
 
 import argparse
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, as_completed
 import os
 from pathlib import Path
 import subprocess
 import sys
+from tempfile import TemporaryFile
 import unittest
 
 from git_files import git_nul_list
@@ -56,7 +57,9 @@ def run_suite(parser, root, suite, only):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(
+        description=__doc__,
+        epilog="HS_PYTHON_TEST_TIMEOUT overrides the per-file timeout in seconds.")
     parser.add_argument("--root", type=Path, default=Path(__file__).resolve().parents[1])
     parser.add_argument("--suite", type=Path, help="Run only the test*.py files directly in this directory, relative to --root.")
     parser.add_argument("--only", help="With --suite, run only this test file of the directory.")
@@ -76,12 +79,30 @@ def main():
     if not files:
         parser.error("no tracked Python test suites discovered")
 
+    try:
+        timeout = int(os.environ.get("HS_PYTHON_TEST_TIMEOUT", "300"))
+        if timeout <= 0:
+            raise ValueError
+    except ValueError:
+        parser.error("HS_PYTHON_TEST_TIMEOUT must be a positive integer (seconds)")
+
     def run_file(entry):
         directory, name = entry
-        return entry, subprocess.run(
-            [sys.executable, str(Path(__file__).resolve()), "--root", str(root),
-             "--suite", directory, "--only", name],
-            cwd=root, check=False, capture_output=True, text=True)
+        command = [sys.executable, "-u", str(Path(__file__).resolve()), "--root",
+                   str(root), "--suite", directory, "--only", name]
+        # Descendants can inherit output handles when a timed-out worker exits.
+        with (TemporaryFile(mode="w+t", errors="replace") as stdout,
+              TemporaryFile(mode="w+t", errors="replace") as stderr):
+            try:
+                result = subprocess.run(command, cwd=root, check=False,
+                                        stdout=stdout, stderr=stderr, timeout=timeout)
+                status, diagnostic = result.returncode, ""
+            except subprocess.TimeoutExpired:
+                status = 1
+                diagnostic = f"timed out: {(Path(directory) / name).as_posix()} ({timeout}s)\n"
+            stdout.seek(0)
+            stderr.seek(0)
+            return directory, status, stdout.read(), diagnostic + stderr.read()
 
     failed = False
     unskipped = {directory: False for directory, _ in files}
@@ -89,12 +110,13 @@ def main():
     # subprocess-heavy suites until their timeouts trip.
     workers = int(os.environ.get("HS_PYTHON_TEST_WORKERS", min(8, os.cpu_count() or 1)))
     with ThreadPoolExecutor(max_workers=workers) as pool:
-        for (directory, _name), result in pool.map(run_file, files):
-            sys.stdout.write(result.stdout)
-            sys.stderr.write(result.stderr)
-            if result.returncode != ALL_SKIPPED:
+        for completed in as_completed(pool.submit(run_file, entry) for entry in files):
+            directory, status, stdout, stderr = completed.result()
+            sys.stdout.write(stdout)
+            sys.stderr.write(stderr)
+            if status != ALL_SKIPPED:
                 unskipped[directory] = True
-                failed |= result.returncode != 0
+                failed |= status != 0
     for directory, ran in unskipped.items():
         if not ran:
             print(f"no unskipped test cases in {directory}", file=sys.stderr)
