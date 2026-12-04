@@ -433,36 +433,48 @@ inline void test_vector_noise_rotation_setter_order() {
   }
 }
 
+/**
+ * @brief Visits an evenly spaced latitude and longitude grid for curl tests.
+ * @tparam Sample Callback type.
+ * @param longitudes Samples per latitude row.
+ * @param sample Callback with sphere direction and noise coordinate.
+ */
+template <typename Sample>
+inline void for_each_curl_sample(int longitudes, Sample sample) {
+  for (int latitude = -8; latitude <= 8; ++latitude) {
+    const float y = latitude / 8.0f;
+    const float radius = sqrtf(1.0f - y * y);
+    for (int longitude = 0; longitude < longitudes; ++longitude) {
+      const float angle = math::TWO_PI_F * longitude / longitudes;
+      const math::Vector v(radius * cosf(angle), y, radius * sinf(angle));
+      sample(v, math::noise_sphere_coordinate(v, 2.0f, 0.125f));
+    }
+  }
+}
+
 /** @brief Analytic simplex curl stays within the finite-difference reference error bounds. */
 inline void test_noise_field_simplex_curl_approximation() {
   const FastNoiseLite noise = make_noise(7127);
   float max_error = 0.0f;
   float total_error = 0.0f;
   int samples = 0;
-  for (int latitude = -8; latitude <= 8; ++latitude) {
-    const float y = latitude / 8.0f;
-    const float radius = sqrtf(1.0f - y * y);
-    for (int longitude = 0; longitude < 48; ++longitude) {
-      const float angle = math::TWO_PI_F * longitude / 48.0f;
-      const math::Vector v(radius * cosf(angle), y, radius * sinf(angle));
-      const math::Vector q = math::noise_sphere_coordinate(v, 2.0f, 0.125f);
-      const math::Vector analytic = math::sample_simplex_curl_tangent(
-          noise, q, v, math::TangentLimit::CLAMP);
-      const math::Vector reference_gradient =
-          math::tetrahedral_gradient(q, [&](const math::Vector &point) {
-            return math::sample_noise_octaves(noise, math::NoiseBasis::SIMPLEX,
-                                              point);
-          });
-      math::Vector reference = math::cross(v, reference_gradient);
-      const float length = reference.length();
-      if (length > 1.0f)
-        reference /= length;
-      const float error = (analytic - reference).length();
-      max_error = hs_test::fold_worst(max_error, error);
-      total_error += error;
-      ++samples;
-    }
-  }
+  for_each_curl_sample(48, [&](const math::Vector &v, const math::Vector &q) {
+    const math::Vector analytic = math::sample_simplex_curl_tangent(
+        noise, q, v, math::TangentLimit::CLAMP);
+    const math::Vector reference_gradient =
+        math::tetrahedral_gradient(q, [&](const math::Vector &point) {
+          return math::sample_noise_octaves(noise, math::NoiseBasis::SIMPLEX,
+                                            point);
+        });
+    math::Vector reference = math::cross(v, reference_gradient);
+    const float length = reference.length();
+    if (length > 1.0f)
+      reference /= length;
+    const float error = (analytic - reference).length();
+    max_error = hs_test::fold_worst(max_error, error);
+    total_error += error;
+    ++samples;
+  });
   std::printf("  simplex curl error: max=%.9g mean=%.9g samples=%d\n",
               max_error, total_error / samples, samples);
   HS_EXPECT_LT(max_error, 0.18f);
@@ -477,23 +489,17 @@ inline void test_noise_field_curl_tangent() {
        {math::NoiseBasis::FBM3, math::NoiseBasis::RIDGED3}) {
     HS_CONTEXT("curl basis", static_cast<int>(basis));
     float magnitude_sum = 0.0f;
-    for (int latitude = -8; latitude <= 8; ++latitude) {
-      const float y = latitude / 8.0f;
-      const float radius = sqrtf(1.0f - y * y);
-      for (int longitude = 0; longitude < 24; ++longitude) {
-        const float angle = math::TWO_PI_F * longitude / 24.0f;
-        const math::Vector v(radius * cosf(angle), y, radius * sinf(angle));
-        const math::Vector q = math::noise_sphere_coordinate(v, 2.0f, 0.125f);
-        const math::Vector u = math::sample_curl_tangent(
-            noise, basis, q, v, math::TangentLimit::CLAMP);
-        magnitude_sum += u.length();
-        HS_EXPECT_TRUE(finite_vec(u));
-        HS_EXPECT_NEAR(math::dot(u, v), 0.0f, 2e-5f);
-        HS_EXPECT_LE(u.length(), 1.00001f);
-      }
-    }
-    // Clamped tangents mostly saturate at unit length.
-    HS_EXPECT_GT(magnitude_sum / (17.0f * 24.0f), 0.5f);
+    int samples = 0;
+    for_each_curl_sample(24, [&](const math::Vector &v, const math::Vector &q) {
+      const math::Vector u = math::sample_curl_tangent(
+          noise, basis, q, v, math::TangentLimit::CLAMP);
+      magnitude_sum += u.length();
+      ++samples;
+      HS_EXPECT_TRUE(finite_vec(u));
+      HS_EXPECT_NEAR(math::dot(u, v), 0.0f, 2e-5f);
+      HS_EXPECT_LE(u.length(), 1.00001f);
+    });
+    HS_EXPECT_GT(magnitude_sum / samples, 0.5f);
   }
 }
 
@@ -501,25 +507,18 @@ inline void test_noise_field_curl_tangent() {
 inline void test_noise_field_smooth_curl_tangent() {
   const FastNoiseLite noise = make_noise(7127);
   int saturated = 0;
-  for (int latitude = -8; latitude <= 8; ++latitude) {
-    const float y = latitude / 8.0f;
-    const float radius = sqrtf(1.0f - y * y);
-    for (int longitude = 0; longitude < 24; ++longitude) {
-      const float angle = math::TWO_PI_F * longitude / 24.0f;
-      const math::Vector v(radius * cosf(angle), y, radius * sinf(angle));
-      const math::Vector q = math::noise_sphere_coordinate(v, 2.0f, 0.125f);
-      math::Vector gradient;
-      noise.GetNoiseGradientSingle(q.x, q.y, q.z, gradient.x, gradient.y,
-                                   gradient.z);
-      const math::Vector raw = math::cross(v, gradient);
-      const math::Vector expected = raw / sqrtf(1.0f + math::dot(raw, raw));
-      const math::Vector u = math::sample_curl_tangent(
-          noise, math::NoiseBasis::SIMPLEX, q, v, math::TangentLimit::SMOOTH);
-      HS_EXPECT_NEAR((u - expected).length(), 0.0f, 2e-3f);
-      HS_EXPECT_LT(u.length(), 1.0f);
-      saturated += raw.length() > 1.0f;
-    }
-  }
+  for_each_curl_sample(24, [&](const math::Vector &v, const math::Vector &q) {
+    math::Vector gradient;
+    noise.GetNoiseGradientSingle(q.x, q.y, q.z, gradient.x, gradient.y,
+                                 gradient.z);
+    const math::Vector raw = math::cross(v, gradient);
+    const math::Vector expected = raw / sqrtf(1.0f + math::dot(raw, raw));
+    const math::Vector u = math::sample_curl_tangent(
+        noise, math::NoiseBasis::SIMPLEX, q, v, math::TangentLimit::SMOOTH);
+    HS_EXPECT_NEAR((u - expected).length(), 0.0f, 2e-3f);
+    HS_EXPECT_LT(u.length(), 1.0f);
+    saturated += raw.length() > 1.0f;
+  });
   HS_EXPECT_GT(saturated, 0);
 }
 

@@ -21,6 +21,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <numbers>
 #include <span>
 #include <vector>
 
@@ -209,11 +210,12 @@ inline uint64_t frame_hash(const Fx &fx, uint64_t hash = HASH_SEED64) {
   return hash;
 }
 
-/** @brief RGB totals and brightness-weighted row and column sums. */
+/** @brief RGB totals, brightness-weighted row sum and circular column moment. */
 struct RenderFingerprint {
   std::array<uint64_t, 3> channels{};
   uint64_t row = 0;
-  uint64_t column = 0;
+  double column_cos = 0.0;
+  double column_sin = 0.0;
 
   uint64_t energy() const { return channels[0] + channels[1] + channels[2]; }
 };
@@ -230,6 +232,7 @@ struct RenderFold {
  * @param width Frame width. */
 inline void fold_frame(RenderFold &fold, std::span<const Pixel> frame,
                        int width) {
+  std::vector<uint64_t> column_energy(width, 0);
   for (size_t i = 0; i < frame.size(); ++i) {
     const Pixel &pixel = frame[i];
     fold.hash = fnv1a64_channel(
@@ -239,7 +242,12 @@ inline void fold_frame(RenderFold &fold, std::span<const Pixel> frame,
     fold.fingerprint.channels[2] += pixel.b;
     const uint64_t energy = uint64_t{pixel.r} + pixel.g + pixel.b;
     fold.fingerprint.row += energy * (i / static_cast<size_t>(width));
-    fold.fingerprint.column += energy * (i % static_cast<size_t>(width));
+    column_energy[i % static_cast<size_t>(width)] += energy;
+  }
+  for (int x = 0; x < width; ++x) {
+    const double angle = 2.0 * std::numbers::pi * x / width;
+    fold.fingerprint.column_cos += column_energy[x] * std::cos(angle);
+    fold.fingerprint.column_sin += column_energy[x] * std::sin(angle);
   }
 }
 

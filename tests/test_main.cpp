@@ -24,6 +24,18 @@ static void print_modules(std::FILE *out) {
 }
 
 /**
+ * @brief Looks up a module in this executable's roster.
+ * @param name Module name.
+ * @return Matching module or nullptr.
+ */
+static const hs_test::TestModule *find_module(const char *name) {
+  for (const hs_test::TestModule &module : test_suite().modules)
+    if (std::strcmp(name, module.name) == 0)
+      return &module;
+  return nullptr;
+}
+
+/**
  * @brief Reports whether this invocation runs an effects module.
  * @param argc Argument count as passed to main.
  * @param argv Argument vector as passed to main; names the modules to run.
@@ -37,10 +49,11 @@ static bool runs_effects(int argc, char **argv) {
         return true;
     return false;
   }
-  for (int i = 1; i < argc; ++i)
-    for (const hs_test::TestModule &module : test_suite().modules)
-      if (module.effects_tier && std::strcmp(argv[i], module.name) == 0)
-        return true;
+  for (int i = 1; i < argc; ++i) {
+    const hs_test::TestModule *module = find_module(argv[i]);
+    if (module && module->effects_tier)
+      return true;
+  }
   return false;
 }
 
@@ -163,13 +176,7 @@ static int check_modules(int argc, char **argv) {
     }
   }
   for (int i = 0; i < argc; ++i) {
-    bool found = false;
-    for (const hs_test::TestModule &m : test_suite().modules)
-      if (std::strcmp(m.name, argv[i]) == 0) {
-        found = true;
-        break;
-      }
-    if (!found) {
+    if (!find_module(argv[i])) {
       std::fprintf(stderr,
                    "run_tests: expected name '%s' is not a roster module\n",
                    argv[i]);
@@ -236,14 +243,7 @@ int main(int argc, char **argv) {
   int failures = 0;
   if (argc > 1) {
     for (int i = 1; i < argc; ++i) {
-      const hs_test::TestModule *match = nullptr;
-      for (const hs_test::TestModule &m : test_suite().modules) {
-        if (std::strcmp(m.name, argv[i]) == 0) {
-          match = &m;
-          break;
-        }
-      }
-      if (!match) {
+      if (!find_module(argv[i])) {
         std::fprintf(stderr, "run_tests: unknown module '%s'\navailable:\n",
                      argv[i]);
         print_modules(stderr);
@@ -251,11 +251,7 @@ int main(int argc, char **argv) {
       }
     }
     for (int i = 1; i < argc; ++i)
-      for (const hs_test::TestModule &m : test_suite().modules)
-        if (std::strcmp(m.name, argv[i]) == 0) {
-          failures += m.run();
-          break;
-        }
+      failures += find_module(argv[i])->run();
   } else {
     for (const hs_test::TestModule &m : test_suite().modules)
       failures += m.run();

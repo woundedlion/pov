@@ -6,6 +6,7 @@
 #include "pullback_manifest.generated.h"
 
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <string_view>
 
@@ -14,6 +15,31 @@
 #include "tests/test_harness.h"
 
 namespace {
+
+using Pullback::ApproximationOracleId;
+
+/// Oracles pending framebuffer capture manifests.
+constexpr std::array UNQUALIFIED = {
+    ApproximationOracleId::PALETTE_RGB_BLEND_TO_LAB_LUT,
+    ApproximationOracleId::HEX_CELL_ENDPOINTS,
+};
+
+constexpr std::string_view oracle_name(ApproximationOracleId oracle) {
+  switch (oracle) {
+  case ApproximationOracleId::PEIRCE_FAST_SQUARE:
+    return "PEIRCE_FAST_SQUARE";
+  case ApproximationOracleId::HUE_ROTATION_AND_NOISE_LUTS:
+    return "HUE_ROTATION_AND_NOISE_LUTS";
+  case ApproximationOracleId::PALETTE_RGB_BLEND_TO_LAB_LUT:
+    return "PALETTE_RGB_BLEND_TO_LAB_LUT";
+  case ApproximationOracleId::HEX_CELL_ENDPOINTS:
+    return "HEX_CELL_ENDPOINTS";
+  case ApproximationOracleId::NONE:
+  case ApproximationOracleId::COMPOSITE:
+    return {};
+  }
+  return {};
+}
 
 constexpr std::string_view domain_name(Pullback::ApproximationDomain domain) {
   switch (domain) {
@@ -93,13 +119,36 @@ int main() {
                      a.aggregation != b.aggregation);
     }
 
-  check_oracle_metrics("PEIRCE_FAST_SQUARE",
+  size_t recognized_metrics = 0;
+  for (auto i = static_cast<int>(ApproximationOracleId::NONE) + 1;
+       i < static_cast<int>(ApproximationOracleId::COMPOSITE); ++i) {
+    const auto oracle = static_cast<ApproximationOracleId>(i);
+    const std::string_view name = oracle_name(oracle);
+    HS_CONTEXT(name.empty() ? "unknown oracle" : name.data(), i);
+    HS_EXPECT_FALSE(name.empty());
+    const auto matches = [name](const auto &entry) {
+      return entry.oracle_id == name;
+    };
+    const auto &metrics = PullbackManifest::ORACLE_METRICS;
+    recognized_metrics +=
+        std::count_if(metrics.begin(), metrics.end(), matches);
+    const bool qualified =
+        std::any_of(metrics.begin(), metrics.end(), [&](const auto &entry) {
+          return matches(entry) &&
+                 entry.domain ==
+                     domain_name(Pullback::ApproximationDomain::FRAMEBUFFER);
+        });
+    const bool unqualified = std::find(UNQUALIFIED.begin(), UNQUALIFIED.end(),
+                                       oracle) != UNQUALIFIED.end();
+    HS_EXPECT_NE(qualified, unqualified);
+  }
+  HS_EXPECT_EQ(recognized_metrics, PullbackManifest::ORACLE_METRICS.size());
+
+  check_oracle_metrics(oracle_name(ApproximationOracleId::PEIRCE_FAST_SQUARE),
                        Pullback::Projection::PEIRCE_FAST_SQUARE_METRICS);
-  check_oracle_metrics("HUE_ROTATION_AND_NOISE_LUTS",
-                       Pullback::Color::MODULATION_LUT_METRICS);
-  HS_EXPECT_EQ(PullbackManifest::ORACLE_METRICS.size(),
-               Pullback::Projection::PEIRCE_FAST_SQUARE_METRICS.size() +
-                   Pullback::Color::MODULATION_LUT_METRICS.size());
+  check_oracle_metrics(
+      oracle_name(ApproximationOracleId::HUE_ROTATION_AND_NOISE_LUTS),
+      Pullback::Color::MODULATION_LUT_METRICS);
 
   return hs_test::end_module(scope) ? 1 : 0;
 }

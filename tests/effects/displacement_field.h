@@ -500,15 +500,12 @@ inline void test_displacement_field_hue_table_bind_clears_knots() {
   HS_EXPECT_TRUE(first_sample != second_sample);
 }
 
-/** @brief Reciprocal of the RGB16 channel full scale. */
-constexpr float HUE_INV16 = 1.0f / 65535.0f;
-
 /** @brief OKLab Euclidean distance between two linear RGB16 pixels. */
 inline float oklab_delta_e(const Pixel &a, const Pixel &b) {
-  const OKLab lab_a =
-      linear_rgb_to_oklab(a.r * HUE_INV16, a.g * HUE_INV16, a.b * HUE_INV16);
-  const OKLab lab_b =
-      linear_rgb_to_oklab(b.r * HUE_INV16, b.g * HUE_INV16, b.b * HUE_INV16);
+  const OKLab lab_a = linear_rgb_to_oklab(a.r * Q16_TO_UNIT, a.g * Q16_TO_UNIT,
+                                          a.b * Q16_TO_UNIT);
+  const OKLab lab_b = linear_rgb_to_oklab(b.r * Q16_TO_UNIT, b.g * Q16_TO_UNIT,
+                                          b.b * Q16_TO_UNIT);
   const float dl = lab_a.L - lab_b.L;
   const float da = lab_a.a - lab_b.a;
   const float db = lab_a.b - lab_b.b;

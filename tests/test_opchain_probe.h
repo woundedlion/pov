@@ -707,11 +707,11 @@ inline void test_build_chain_provenance_ambiguity() {
                   static_cast<double>(total > prev_faces ? max_ratio : 1.0f));
       // Corners: vertices of degree three or more; a degree-two vertex's
       // figure is a digon, not a face.
-      std::vector<int> degree(seed.vertices.size(), 0);
-      for (size_t i = 0; i < seed.faces.size(); ++i)
-        ++degree[seed.faces[i]];
-      const size_t v = static_cast<size_t>(std::count_if(
-          degree.begin(), degree.end(), [](int d) { return d >= 3; }));
+      size_t v = 0;
+      for (const auto &[degree, count] :
+           conway_tests::vertex_degree_histogram(seed))
+        if (degree >= 3)
+          v += count;
       const size_t e = seed.faces.size() / 2;
       switch (step.op) {
       case Op::AMBO:

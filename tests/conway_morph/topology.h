@@ -81,13 +81,7 @@ struct OpCounts {
  *          degree-2 star points; the registry solids carry none.
  */
 inline size_t degree_two_vertex_count(const PolyMesh &m) {
-  std::vector<uint32_t> degree(m.vertices.size(), 0u);
-  for (size_t k = 0; k < m.faces.size(); ++k)
-    ++degree[m.faces[k]];
-  size_t n = 0;
-  for (uint32_t d : degree)
-    n += d == 2u ? 1u : 0u;
-  return n;
+  return conway_tests::vertex_degree_histogram(m)[2];
 }
 
 /**

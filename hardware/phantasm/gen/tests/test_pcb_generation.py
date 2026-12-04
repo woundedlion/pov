@@ -514,17 +514,20 @@ class CommittedTerminalEdgeTests(TerminalEdgePlacementChecks, unittest.TestCase)
     def setUpClass(cls):
         cls.root = read(committed_board("1.2"))
 
-    def test_front_silk_anchors_clear_mounting_reservations(self):
+    def test_silk_text_anchors_clear_mounting_reservations(self):
         for revision in ('1.2', '1.3'):
             board_path = committed_board(revision)
             root = sexp.parse(board_path.read_text(encoding='utf-8'))[0]
+            checked = 0
             for node in F(root, 'gr_text'):
-                if str(sexp.val(node, 'layer')[0]) != 'F.SilkS':
+                if str(sexp.val(node, 'layer')[0]) not in {'F.SilkS', 'B.SilkS'}:
                     continue
+                checked += 1
                 x, y = (float(v) for v in sexp.val(node, 'at')[:2])
                 for ref, (x0, y0, x1, y1) in pcb.mounting_reserve_rects(pcb.QUILTER_LENGTH).items():
                     with self.subTest(revision=revision, label=str(node[1]), hole=ref):
                         self.assertFalse(x0 <= x <= x1 and y0 <= y <= y1)
+            self.assertGreater(checked, 0, f"rev {revision} has no silk labels")
 
     def test_terminal_pin_legends_are_visible_and_readable(self):
         for revision in ("1.2", "1.3"):

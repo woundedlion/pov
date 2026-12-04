@@ -160,11 +160,13 @@ def blobs(repo, commit, paths):
 
 
 def waived(text, offset):
-    """True when a `// no death case: <reason>` comment sits on the guard's line or the line above."""
+    """Accept a trailing waiver or a comment-only waiver on the preceding line."""
     start = text.rfind("\n", 0, offset) + 1
     above = text.rfind("\n", 0, max(start - 1, 0)) + 1
     end = text.find("\n", offset)
-    return WAIVER.search(text[above:end if end >= 0 else len(text)]) is not None
+    own = text[start:end if end >= 0 else len(text)]
+    previous = text[above:start].lstrip(" \t")
+    return WAIVER.search(own) is not None or WAIVER.match(previous) is not None
 
 
 def renamed_guards(before, after, file):

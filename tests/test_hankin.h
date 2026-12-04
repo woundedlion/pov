@@ -547,11 +547,8 @@ inline void test_compile_hankin_on_hankin_output() {
   build_solid<Solids::Tetrahedron>(tetra, temp);
   PolyMesh seed = MeshOps::hankin(tetra, target, temp, /*angle*/ 0.4f);
 
-  std::vector<int> degree(seed.vertices.size(), 0);
-  for (size_t i = 0; i < seed.faces.size(); ++i)
-    ++degree[seed.faces[i]];
-  const size_t degree2 =
-      static_cast<size_t>(std::count(degree.begin(), degree.end(), 2));
+  auto histogram = conway_tests::vertex_degree_histogram(seed);
+  const size_t degree2 = histogram[2];
   HS_EXPECT_EQ(degree2, tetra.faces.size());
 
   CompiledHankin compiled;
@@ -569,10 +566,9 @@ inline void test_compile_hankin_on_hankin_output() {
   std::vector<int> rosettes(compiled.face_counts.begin() + f,
                             compiled.face_counts.end());
   std::vector<int> expected;
-  for (int d : degree)
-    expected.push_back(2 * d);
+  for (const auto &[degree, count] : histogram)
+    expected.insert(expected.end(), count, 2 * degree);
   std::sort(rosettes.begin(), rosettes.end());
-  std::sort(expected.begin(), expected.end());
   HS_EXPECT_TRUE(rosettes == expected);
   HS_EXPECT_EQ(
       static_cast<size_t>(std::count(rosettes.begin(), rosettes.end(), 4)),

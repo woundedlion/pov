@@ -187,6 +187,13 @@ class NewGuardsNeedACase(unittest.TestCase):
         self.assertEqual(self.missing({"core/guard.h": "// no death case: device-only\n" + self.GUARD}), [])
         self.assertEqual(len(self.missing({"core/guard.h": "// no death case:\n" + self.GUARD})), 1)
 
+    def test_trailing_waiver_applies_only_to_its_guard(self):
+        waived = self.GUARD.rstrip("\n") + " // no death case: device-only\n"
+        self.assertEqual(self.missing({"core/guard.h": waived}), [])
+        next_guard = 'HS_CHECK(other > 0, "probe: other positive");\n'
+        self.assertEqual(self.missing({"core/guard.h": waived + next_guard}),
+                         ["core/guard.h:2: (other > 0) probe: other positive"])
+
     def test_audit_check_needs_no_case(self):
         self.assertEqual(self.missing({"core/guard.h": self.GUARD.replace("HS_CHECK", "HS_AUDIT_CHECK")}), [])
 

@@ -231,7 +231,7 @@ inline constexpr int PAUSED_REDRAWS = 2;
 /** @brief Arena-owned seed, endpoint and palette handoff for leg smoke checks. */
 struct LegFixture {
   ScopedArenaSplit split =
-      islamic_split(IslamicStars<288, 144>::GENERATED_BUDGET);
+      effect_split(IslamicStars<288, 144>::GENERATED_BUDGET);
   Arena leg_arena{morph_target_buf, sizeof(morph_target_buf)};
   Arena bank_arena{morph_bank_buf, sizeof(morph_bank_buf)};
   ScratchScope a_guard{scratch_arena_a};

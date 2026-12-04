@@ -84,11 +84,11 @@ inline bool expect_same_fingerprint(const SweepFingerprint &s,
 }
 
 /**
- * @brief Applies an IslamicStars budget after resetting the global fixture.
+ * @brief Applies an effect arena budget after resetting the global fixture.
  * @param budget Persistent and scratch partition budget.
  * @return Guard restoring the previous arena split.
  */
-[[nodiscard]] inline ScopedArenaSplit islamic_split(const ArenaSplit &budget) {
+[[nodiscard]] inline ScopedArenaSplit effect_split(const ArenaSplit &budget) {
   reset_globals();
   return {budget.persistent(GLOBAL_ARENA_SIZE), budget.scratch_a,
           budget.scratch_b};

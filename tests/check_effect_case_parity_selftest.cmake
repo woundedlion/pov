@@ -37,6 +37,7 @@ function(check_fixture source expected diagnostic)
 endfunction()
 
 check_fixture("${focused}" TRUE "")
+check_fixture("void run_effect_case_orphan() {}\n${focused}" FALSE "uncalled effect case wrapper run_effect_case_orphan")
 string(REPLACE "  run_effect_case_alpha();\n" "" missing "${focused}")
 check_fixture("${missing}" FALSE "membership/tier mismatch")
 string(REPLACE "  if (effects_full_suite()) {\n    run_effect_case_beta();\n  }\n"

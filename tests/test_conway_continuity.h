@@ -48,9 +48,7 @@ inline uint8_t cc_bank_buf[64 * 1024];  /**< Baked palette LUT arena. */
  * split is canvas-independent; the instantiation only names it. */
 [[nodiscard]] inline ScopedArenaSplit configure_hankin_split() {
   using Fx = HankinSolids<96, 20>;
-  const ArenaSplit SPLIT{Fx::SCRATCH_A_BYTES, Fx::SCRATCH_B_BYTES};
-  return {SPLIT.persistent(GLOBAL_ARENA_SIZE), SPLIT.scratch_a,
-          SPLIT.scratch_b};
+  return effect_split(ArenaSplit{Fx::SCRATCH_A_BYTES, Fx::SCRATCH_B_BYTES});
 }
 
 // ---------------------------------------------------------------------------
@@ -780,7 +778,6 @@ inline math::Vector poly_face_centroid(const PolyMesh &m, size_t fi) {
  *          close into the color of the face it dies into.
  */
 inline void test_collapsing_faces_land_on_host_palette() {
-  reset_globals();
   const auto split = configure_hankin_split();
 
   Arena bank_arena(cc_bank_buf, sizeof(cc_bank_buf));
@@ -923,7 +920,6 @@ inline void expect_frame_one_shading(const ShadingSnapshot &snap,
  *        (w = 1) shades every face from the landed target assignment.
  */
 inline void test_crossfade_exact_at_endpoints_emission() {
-  reset_globals();
   const auto split = configure_hankin_split();
   hs::random().seed(4242u);
 
@@ -1013,7 +1009,6 @@ inline void test_crossfade_exact_at_endpoints_emission() {
  *        the landed assignment is a permutation of the bank slots.
  */
 inline void test_palette_mapping_total_all_edges() {
-  reset_globals();
   const auto split = configure_hankin_split();
 
   Arena bank_arena(cc_bank_buf, sizeof(cc_bank_buf));
@@ -1087,7 +1082,6 @@ inline void test_palette_mapping_total_all_edges() {
  *        classifications, and frame-1 shadings.
  */
 inline void test_palette_mapping_deterministic() {
-  reset_globals();
   const auto split = configure_hankin_split();
 
   Arena bank_arena(cc_bank_buf, sizeof(cc_bank_buf));
@@ -1198,7 +1192,6 @@ constexpr uint8_t SEEDFRAME_PAL_B = 4;
 inline void test_leg_start_seed_frame_continuity() {
   using namespace ConwayGraph;
   using conway_morph_tests::run_edge_op;
-  reset_globals();
   const auto split = configure_hankin_split();
   hs::random().seed(90210u);
 

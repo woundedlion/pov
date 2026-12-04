@@ -773,11 +773,12 @@ inline void test_commit_failure_settles_sync_pulse() {
 class PhaseEffect : public Effect {
 public:
   explicit PhaseEffect(bool clipped_clear, bool full_frame = false,
-                       bool persist = false)
+                       bool persist = false, bool skip = false)
       : Effect(8, 4,
                EffectConfig{.persist = persist,
                             .full_frame = full_frame,
-                            .reads_outside_band = !clipped_clear}) {}
+                            .reads_outside_band = !clipped_clear,
+                            .can_skip_frames = skip}) {}
 
   void draw_frame() override {
     Canvas canvas(*this);
@@ -1126,6 +1127,51 @@ inline void test_late_segment_publication() {
   phase_handoff = nullptr;
   phase_segment_id = 0;
   phase_segment_count = 4;
+}
+
+/** @brief Skipping effects clip and publish into the next open window. */
+inline void test_skip_frame_targets_next_window() {
+  constexpr int SEGMENTS = 4;
+  phase_segment_count = SEGMENTS;
+  for (int id = 0; id < SEGMENTS; ++id) {
+    for (int missed = 0; missed <= 5; ++missed) {
+      HS_CONTEXT("segment", id);
+      HS_CONTEXT("missed windows", static_cast<long long>(missed));
+      EffectHandoff<Effect> handoff;
+      phase_handoff = &handoff;
+      phase_segment_id = id;
+      PhaseEffect effect(true, false, false, true);
+      const SegmentMap map = segment_map(id, 8, SEGMENTS);
+      const SegmentClip band = segment_clip(map, true, 8, SEGMENTS, 8);
+      pov::prime_segment_frame(effect, band, prepare_phase_clip);
+      handoff.adopt(&effect, 1);
+      pov::publish_segment_frame(effect, handoff);
+      HS_EXPECT_TRUE(effect.buffer_free());
+
+      const auto flip = [&] {
+        handoff.apply_wake(
+            {.flip = true, .zero_crossing = !handoff.window_left()});
+      };
+      for (int n = 0; n < missed; ++n)
+        flip();
+
+      effect.draw_frame();
+      const pov::DisplayWindow open = handoff.current_window();
+      const int next_x = segment_sweeps_left(map, !open.arm_a_left) ? 0 : 4;
+      HS_EXPECT_EQ(effect.scheduled_frame(), open.index + 2);
+      HS_EXPECT_EQ(effect.clip().x_start, next_x);
+
+      pov::publish_segment_frame(effect, handoff);
+      HS_EXPECT_FALSE(effect.buffer_free());
+      HS_EXPECT_EQ(effect.get_pixel(next_x, band.y0).r, 1);
+      flip();
+      pov::publish_segment_frame(effect, handoff);
+      HS_EXPECT_TRUE(effect.buffer_free());
+      HS_EXPECT_EQ(effect.get_pixel(next_x, band.y0).r, 2);
+    }
+  }
+  phase_handoff = nullptr;
+  phase_segment_id = 0;
 }
 
 /** @brief Full-frame and persistent effects publish when due on either arm half. */
@@ -1655,6 +1701,7 @@ inline int run_pov_segmented_tests() {
   HS_RUN(test_clip_phase_after_buffer_release);
   HS_RUN(test_prime_segment_frame);
   HS_RUN(test_late_segment_publication);
+  HS_RUN(test_skip_frame_targets_next_window);
   HS_RUN(test_segment_feedback_catch_up);
   HS_RUN(test_pending_frame_publication_predicate);
   HS_RUN(test_segment_publication_exclusions);

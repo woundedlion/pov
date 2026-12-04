@@ -146,7 +146,7 @@ hankin_summarize(const std::vector<HankinStepStats> &table) {
  * frames the leg draws, which land on the snorm16 arrival vertices.
  */
 inline void test_hankin_sweep_vertex_stability() {
-  const auto split = islamic_split(IslamicStars<288, 144>::GENERATED_BUDGET);
+  const auto split = effect_split(IslamicStars<288, 144>::GENERATED_BUDGET);
   constexpr int SAMPLES = 32;
 
   for (const StepLegSite &site : HANKIN_SWEEP_SITES) {
@@ -242,7 +242,7 @@ inline void test_hankin_sweep_vertex_stability() {
 inline void test_opleg_hankin_sweep_smoke() {
   for (const StepLegSite &site : HANKIN_SWEEP_SITES) {
     HS_CONTEXT(site.name);
-    const auto split = islamic_split(IslamicStars<288, 144>::GENERATED_BUDGET);
+    const auto split = effect_split(IslamicStars<288, 144>::GENERATED_BUDGET);
     hs::random().seed(2026u);
 
     Arena leg(morph_target_buf, sizeof(morph_target_buf));

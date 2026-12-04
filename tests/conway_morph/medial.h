@@ -85,7 +85,7 @@ static_assert(std::string_view(WIDE_TRUNCATED_BRIDGE.name) ==
 /** @brief Partial bookends preserve landing data without classifying discarded faces. */
 inline void test_partial_bookend_classification() {
   using Animation::OpLeg;
-  const auto split = islamic_split(IslamicStars<288, 144>::BRIDGE_BUDGET);
+  const auto split = effect_split(IslamicStars<288, 144>::BRIDGE_BUDGET);
   Arena bank_arena(morph_bank_buf, sizeof(morph_bank_buf));
   MeshPaletteBank bank;
   bank.bake_all(bank_arena);
@@ -156,7 +156,7 @@ inline void test_partial_bookend_classification() {
 /** @brief Prepared bridge classes and palette hosts match direct construction. */
 inline void test_prepared_bridge() {
   using Animation::OpLeg;
-  const auto split = islamic_split(IslamicStars<288, 144>::BRIDGE_BUDGET);
+  const auto split = effect_split(IslamicStars<288, 144>::BRIDGE_BUDGET);
   Arena bank_arena(morph_bank_buf, sizeof(morph_bank_buf));
   MeshPaletteBank bank;
   bank.bake_all(bank_arena);
@@ -472,7 +472,7 @@ inline std::vector<uint8_t> topology_palettes(const PolyMesh &mesh) {
  */
 inline void test_opleg_medial_leg_smoke() {
   using Animation::OpLeg;
-  const auto split = islamic_split(IslamicStars<288, 144>::GENERATED_BUDGET);
+  const auto split = effect_split(IslamicStars<288, 144>::GENERATED_BUDGET);
   hs::random().seed(2026u);
 
   Arena bank_arena(morph_bank_buf, sizeof(morph_bank_buf));
@@ -760,7 +760,7 @@ inline void check_opleg_dual_bridge_seam(bool preserve_palettes) {
   for (const StepLegSite &site : DUAL_LEG_SITES) {
     HS_CONTEXT(site.name);
     const int failed_before = hs_test::stats().failed;
-    const auto split = islamic_split(IslamicStars<288, 144>::BRIDGE_BUDGET);
+    const auto split = effect_split(IslamicStars<288, 144>::BRIDGE_BUDGET);
     hs::random().seed(2026u);
 
     Arena bank_arena(morph_bank_buf, sizeof(morph_bank_buf));

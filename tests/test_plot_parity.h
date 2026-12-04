@@ -7,9 +7,11 @@
  */
 #pragma once
 
+#include <array>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
+#include <numbers>
 #include <vector>
 
 #include "core/render/spacetime.h"
@@ -31,8 +33,7 @@ constexpr int PARITY_FRAMES = 48;
 
 /** @brief Largest relative energy gap between temporal and frame-end runs. */
 constexpr double TEMPORAL_ENERGY_BAND = 0.3;
-/** @brief Largest brightness-centroid gap between temporal and frame-end
- *  runs, in pixels. */
+/** @brief Largest mean row and point-source column gap, in pixels. */
 constexpr double TEMPORAL_CENTROID_BAND = 4.0;
 /** @brief Largest share of displayed pixels a chunk-batched effect's clipped
  *  render may differ on: overlapping trails may stack in another order. */
@@ -80,6 +81,46 @@ inline ParityRun render_run(bool temporal, bool segment_clipped) {
 }
 
 /**
+ * @brief Distance between the energy-normalized circular column moments.
+ * @param a Fingerprint with nonzero energy.
+ * @param b Fingerprint with nonzero energy.
+ * @return Euclidean distance between the moments.
+ */
+inline double column_moment_distance(const RenderFingerprint &a,
+                                     const RenderFingerprint &b) {
+  return std::hypot(a.column_cos / a.energy() - b.column_cos / b.energy(),
+                    a.column_sin / a.energy() - b.column_sin / b.energy());
+}
+
+/** @brief Largest circular-moment gap corresponding to the column band. */
+constexpr double TEMPORAL_COLUMN_MOMENT_BAND =
+    2.0 * std::numbers::pi * TEMPORAL_CENTROID_BAND / PARITY_W;
+
+/** @brief The column band treats the last and first columns as neighbors. */
+inline void test_column_moment_wrap() {
+  std::array<Pixel, PARITY_W> frame{};
+  frame.back() = Pixel(255, 0, 0);
+  RenderFold last_column;
+  fold_frame(last_column, frame, PARITY_W);
+
+  frame.back() = Pixel{};
+  frame.front() = Pixel(255, 0, 0);
+  RenderFold first_column;
+  fold_frame(first_column, frame, PARITY_W);
+  HS_EXPECT_LE(
+      column_moment_distance(last_column.fingerprint, first_column.fingerprint),
+      TEMPORAL_COLUMN_MOMENT_BAND);
+
+  frame.front() = Pixel{};
+  frame[4] = Pixel(255, 0, 0);
+  RenderFold shifted;
+  fold_frame(shifted, frame, PARITY_W);
+  HS_EXPECT_GT(
+      column_moment_distance(last_column.fingerprint, shifted.fingerprint),
+      TEMPORAL_COLUMN_MOMENT_BAND);
+}
+
+/**
  * @brief Checks one effect's render properties across the parity scenarios.
  * @tparam E Effect class template.
  * @param name Effect name.
@@ -89,8 +130,9 @@ inline ParityRun render_run(bool temporal, bool segment_clipped) {
  * @details Every scenario displays a lit pixel. The segment-clipped run equals
  *          the temporal run inside each frame's displayed window, which is a
  *          determinism check where no clip applies; a batched effect may
- *          differ on at most BATCHED_REORDER_SHARE of the displayed pixels. The temporal and frame-end
- *          runs agree in energy and brightness centroid within coarse bands.
+ *          differ on at most BATCHED_REORDER_SHARE of the displayed pixels.
+ *          The temporal and frame-end runs agree in energy, mean row and
+ *          circular column moment within coarse bands.
  *          With HS_PRINT_RENDER_HASHES set, each run's hash is printed for
  *          `tools/render_diff.sh`.
  */
@@ -124,11 +166,9 @@ inline void check_parity_properties(const char *name, bool batched = false) {
     const double energy_gap = static_cast<double>(t.energy()) / e.energy() - 1;
     const double row_gap = static_cast<double>(t.row) / t.energy() -
                            static_cast<double>(e.row) / e.energy();
-    const double column_gap = static_cast<double>(t.column) / t.energy() -
-                              static_cast<double>(e.column) / e.energy();
     HS_EXPECT_LE(std::abs(energy_gap), TEMPORAL_ENERGY_BAND);
     HS_EXPECT_LE(std::abs(row_gap), TEMPORAL_CENTROID_BAND);
-    HS_EXPECT_LE(std::abs(column_gap), TEMPORAL_CENTROID_BAND);
+    HS_EXPECT_LE(column_moment_distance(t, e), TEMPORAL_COLUMN_MOMENT_BAND);
   }
 
   if (env_var("HS_PRINT_RENDER_HASHES"))
@@ -172,6 +212,7 @@ inline void test_filter_pipeline_effect_properties() {
  */
 inline int run_plot_parity_tests() {
   hs_test::ModuleFixture fixture("plot_parity");
+  HS_RUN(test_column_moment_wrap);
   HS_RUN(test_filter_pipeline_effect_properties);
   return fixture.result();
 }
