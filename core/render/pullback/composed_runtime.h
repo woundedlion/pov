@@ -525,6 +525,41 @@ public:
     return admitted;
   }
 #if HS_ENABLE_PARAM_GUI_BRIDGE
+  /** @brief Reads the current tangent-field fold advisory.
+   * @param name Registered parameter name.
+   * @param strength Receives the finite threshold in parameter units.
+   * @return Whether a finite threshold is available. */
+  bool parameter_fold_strength(const char *name,
+                               float &strength) const override {
+    const ParamDef *def = this->parameters.find(name);
+    if (def == nullptr)
+      return false;
+    bool available = false;
+    params.visit([&]<typename Resource>(const auto &family) {
+      using Family = std::remove_cvref_t<decltype(family)>;
+      if constexpr (std::is_same_v<Family, Surface::PotentialParams> ||
+                    std::is_same_v<Family, Surface::RossbyHaurwitzParams> ||
+                    std::is_same_v<Family, Surface::SymmetricParams>) {
+        if (def->target != &family.strength || !Pullback::valid(family))
+          return;
+        const auto field = [&] {
+          if constexpr (std::is_same_v<Family, Surface::PotentialParams>)
+            return Surface::potential_field(family, 0.0f);
+          else if constexpr (std::is_same_v<Family,
+                                            Surface::RossbyHaurwitzParams>)
+            return Surface::rossby_haurwitz_field(family.omega, family.wave,
+                                                  family.order, 0.0f);
+          else
+            return Surface::symmetric_field(family.symmetry, family.kind, 0.0f);
+        }();
+        strength = math::tangent_field::fold_strength(field.speed_bound(),
+                                                      field.lipschitz_bound());
+        available = std::isfinite(strength);
+      }
+    });
+    return available;
+  }
+
   /**
    * @brief Warning text for a slider whose last write was refused.
    * @param name Parameter name.
