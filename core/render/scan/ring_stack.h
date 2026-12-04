@@ -418,32 +418,30 @@ struct DistortedRingStack {
       if (static_r >= SDF::MIN_HORIZONTAL_PROJ &&
           fabsf(static_r * sp) < SDF::INTERVAL_DENOM_EPS)
         continue;
-      const auto walk = [&]<bool TestPole>() {
-        walk_pieces_once(pieces, [&](int x) __attribute__((always_inline)) {
-          if constexpr (TestPole) {
+      const auto shade = [&](int x) __attribute__((always_inline)) {
+        math::Vector p;
+        if constexpr (COLUMN_TIME)
+          p = rotated_direction<W>(azimuth, up, x, sp, cp);
+        else
+          p = math::Vector(sp * cos_theta[x], cp, sp * sin_theta[x]);
+        shade_pixel<W, H, false>(pipeline, canvas, x, y, p, 1.0f, axis_v,
+                                 axis_u, axis_w, shapes, slot_by_ring, table,
+                                 shader);
+      };
+      if constexpr (COLUMN_TIME) {
+        if (fabsf(SDF::MIN_HORIZONTAL_PROJ * sp) < SDF::INTERVAL_DENOM_EPS) {
+          walk_pieces_once(pieces, [&](int x) __attribute__((always_inline)) {
             const float ny = math::dot(axis_v, up[x < W / 2 ? x : x - W / 2]);
             const float r = sqrtf(fmaxf(0.0f, 1.0f - ny * ny));
             if (r >= SDF::MIN_HORIZONTAL_PROJ &&
                 fabsf(r * sp) < SDF::INTERVAL_DENOM_EPS)
               return;
-          }
-          math::Vector p;
-          if constexpr (COLUMN_TIME)
-            p = rotated_direction<W>(azimuth, up, x, sp, cp);
-          else
-            p = math::Vector(sp * cos_theta[x], cp, sp * sin_theta[x]);
-          shade_pixel<W, H, false>(pipeline, canvas, x, y, p, 1.0f, axis_v,
-                                   axis_u, axis_w, shapes, slot_by_ring, table,
-                                   shader);
-        });
-      };
-      if constexpr (COLUMN_TIME) {
-        if (fabsf(SDF::MIN_HORIZONTAL_PROJ * sp) < SDF::INTERVAL_DENOM_EPS) {
-          walk.template operator()<true>();
+            shade(x);
+          });
           continue;
         }
       }
-      walk.template operator()<false>();
+      walk_pieces_once(pieces, shade);
     }
   }
 
