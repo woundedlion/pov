@@ -1200,21 +1200,18 @@ private:
   }
 
   /**
-   * @brief Blends a tap near an arm's end into a covered pixel, or passes it
-   *        on.
-   * @param x Column coordinate as plotted.
-   * @param column @p x rounded and wrapped as the canvas writes it.
-   * @param y Row coordinate.
-   * @param color,age,alpha Shading registers.
-   * @param pass Downstream 2D callback, the canvas write.
+   * @brief Blends a tap near an arm's end into a covered pixel.
+   * @param column Rounded and wrapped pixel column.
+   * @param arm Starting column of the arm.
+   * @param row In-bounds pixel row.
+   * @param color,alpha Shading registers.
+   * @return Whether the held composite received the tap.
    * @details The color blends as the canvas write blends it, and the
    * transmittance takes the same blend toward zero, so finish() can add the
    * rest of the pixel's composite beneath both.
    */
-  template <typename PassFnT>
-  HS_HOT_FLASH_MEMBER void plot_near_arm_end(float x, int column, float y,
-                                             const ::Pixel &color, float age,
-                                             float alpha, PassFnT &pass);
+  HS_HOT_FLASH_MEMBER bool plot_near_arm_end(int column, int arm, int row,
+                                             const ::Pixel &color, float alpha);
 
   /** @brief Rows and lattice rings under POLAR_TARGET_SINE, at most, over
    *  the display geometries math::set_display_geometry() admits: its ends

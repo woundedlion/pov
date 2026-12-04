@@ -16,16 +16,27 @@ template <typename PassFnT>
 inline HS_HOT_INLINE void Feedback<W, H>::plot(float x, float y,
                                                const ::Pixel &color, float age,
                                                float alpha, PassFnT &&pass) {
-  const int column = Filter::round_wrap_column<W>(x);
-  const int past = column - ColumnTime::arm_start(column);
-  if (past >= split_hold.held_floor) [[unlikely]] {
-    const int row = Filter::round_row<H>(y);
-    if (row >= 0 && row < H && past >= split_hold.row_floor[row]) {
-      plot_near_arm_end(x, column, y, color, age, alpha, pass);
+  constexpr bool pass_rounded =
+      requires { pass.plot_rounded(0, 0, color, age, alpha); };
+  const int floor = split_hold.held_floor;
+  if constexpr (!pass_rounded) {
+    if (floor == HALF) {
+      pass(x, y, color, age, alpha);
       return;
     }
   }
-  pass(x, y, color, age, alpha);
+  const int column = Filter::round_wrap_column<W>(x);
+  const int arm = ColumnTime::arm_start(column);
+  const int past = column - arm;
+  const int row = Filter::round_row<H>(y);
+  if (past >= floor && row >= 0 && row < H &&
+      past >= split_hold.row_floor[row] &&
+      plot_near_arm_end(column, arm, row, color, alpha)) [[unlikely]]
+    return;
+  if constexpr (pass_rounded)
+    pass.plot_rounded(column, row, color, age, alpha);
+  else
+    pass(x, y, color, age, alpha);
 }
 
 template <int W, int H>

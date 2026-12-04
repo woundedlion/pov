@@ -84,35 +84,27 @@ Feedback<W, H>::sample_bilinear_prev(
 }
 
 template <int W, int H>
-template <typename PassFnT>
-inline HS_HOT_FLASH_MEMBER void
-Feedback<W, H>::plot_near_arm_end(float x, int column, float y,
-                                  const ::Pixel &color, float age, float alpha,
-                                  PassFnT &pass) {
+inline HS_HOT_FLASH_MEMBER bool
+Feedback<W, H>::plot_near_arm_end(int column, int arm, int row,
+                                  const ::Pixel &color, float alpha) {
   split_hold.check_alive();
-  const int row = Filter::round_row<H>(y);
-  const int arm = ColumnTime::arm_start(column);
-  const int slot =
-      row < 0 || row >= H
-          ? -1
-          : cover_slot(split_hold.held->geometry.rows[row], arm, column);
-  if (slot < 0) {
-    pass(x, y, color, age, alpha);
-    return;
-  }
+  const int slot = cover_slot(split_hold.held->geometry.rows[row], arm, column);
+  if (slot < 0)
+    return false;
   ::Pixel &dst = split_hold.held->frames.current[row * W + column];
   uint16_t &cover = split_hold.held->coverage.cover[slot];
   const uint16_t ahead = cover & AHEAD_BIT;
   if (alpha >= 1.0f) {
     dst = color;
     cover = ahead;
-    return;
+    return true;
   }
   const uint16_t weight = frac_to_q16(alpha);
   dst = dst.lerp16(color, weight);
   cover =
       (lerp_q16(cover & TRANSMITTANCE_BITS, 0, weight) & TRANSMITTANCE_BITS) |
       ahead;
+  return true;
 }
 
 } // namespace Filter::Pixel

@@ -1282,6 +1282,17 @@ private:
                                   float alpha) const {
       next.plot_screen_at(cv, x, y, c, age, alpha, t);
     }
+
+    /** @brief Forwards a tap with rounded, wrapped coordinates to the canvas.
+     * @param x,y Pixel coordinates.
+     * @param c,age,alpha Shading registers. */
+    HS_HOT_INLINE void plot_rounded(int x, int y, const ::Pixel &c, float age,
+                                    float alpha) const
+      requires std::is_same_v<Next, Pipeline<W, H>>
+    {
+      if (cv.clip_contains_y(y) && cv.clip_contains_x(x))
+        next.plot_in_bounds(cv, x, y, c, age, alpha);
+    }
   };
 
   /** @brief Carries a fraction through screen stages to the splat taps.
