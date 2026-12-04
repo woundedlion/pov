@@ -66,7 +66,7 @@ HS_HOT_INLINE void crossings(int width, float x0, float x1, float t0, float t1,
   if (approach == 0.0f)
     return;
   const int first =
-      static_cast<int>(floorf((fminf(x0, x1) - reach) / half + (1.0f - t1)));
+      static_cast<int>(ceilf((fminf(x0, x1) - reach) / half - t1));
   const int last =
       static_cast<int>(floorf((fmaxf(x0, x1) + reach) / half - t0));
   for (int branch = first; branch <= last; ++branch) {

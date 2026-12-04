@@ -185,6 +185,23 @@ inline void test_point_route_opposite_crossings() {
   HS_EXPECT_EQ(point_route_true_passes(position), 2);
 }
 
+/** @brief Reports an end pass at the lower branch's exact reach. */
+inline void test_crossings_end_reach_boundary() {
+  for (float reach : {0.0f, 1.0f}) {
+    int count = 0;
+    Spacetime::crossings<288>(
+        200.0f, 144.0f + reach, 0.0f, 1.0f, Spacetime::FrameEnds::END,
+        [&](const Spacetime::Crossing &pass) {
+          if (pass.arm != 0)
+            return;
+          HS_EXPECT_EQ(pass.time, 1.0f);
+          ++count;
+        },
+        reach);
+    HS_EXPECT_EQ(count, 1);
+  }
+}
+
 /** @brief Plots one path through the route.
  * @param canvas Destination canvas; cleared first.
  * @param path Point motion.
