@@ -9,6 +9,7 @@
 #include <string_view>
 #include "core/control/params.h"
 #include "core/render/pullback/composed_descriptors.h"
+#include "core/render/pullback/material.h"
 
 /** @file composed_admission.h
  * @brief `ComposedAdmission`, the GUI write admission of a composed effect.
@@ -102,6 +103,13 @@ protected:
               reinterpret_cast<unsigned char *>(&candidate) + (target - begin);
           Effect::write_parameter_unchecked(proposed, value);
           refused_warning = Pullback::refusal(candidate);
+          if constexpr (Resource::KIND == ResourceKind::SOURCE &&
+                        !Effect::Metadata::EDGE_DISTANCE_AVAILABLE &&
+                        requires { candidate.coverage_mode; })
+            if (!refused_warning &&
+                candidate.coverage_mode >=
+                    static_cast<uint8_t>(ProjectionCoverageMode::EDGE_FADE))
+              refused_warning = "edge fade requires projection edge distance";
           if constexpr (Resource::KIND == ResourceKind::MODULATION)
             if (!refused_warning && !Effect::modulation_source_available(
                                         candidate.modulation.source))
