@@ -124,7 +124,7 @@ HS_DEVICE_PORT=""
 _HS_PORT_EXPORTED=""
 
 _hs_lock_field() {  # <dir> <field>
-  sed -n "s/^$2=//p" "$1/info" 2>/dev/null | head -1
+  sed -n "s/^$2=//p" "$1/info" 2>/dev/null | head -1 || :
 }
 
 _hs_lock_born() {  # <dir> — claim mtime in epoch seconds, empty if unknown
