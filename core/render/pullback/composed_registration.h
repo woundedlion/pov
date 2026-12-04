@@ -149,23 +149,39 @@ protected:
     FUNCTION,         ///< Scalar source.
     VALUE_TRANSFER,   ///< Scalar transfer.
     COVERAGE,         ///< Coverage function.
-    COLORIZE          ///< Palette and hue controls.
+    COLORIZE,         ///< Palette and hue controls.
+    COUNT             ///< Number of parameter stages.
   };
 #if HS_ENABLE_PARAM_GUI_BRIDGE
   /// Group names, titles and pipeline positions for this spec.
   inline static constexpr auto PARAMETER_GROUPS = [] {
-    std::array<ParameterGroup, 11> groups{
-        {{"Camera", "Camera", 0},
-         {"Lens", "Lens", 1},
-         {"Surface Noise", "Surface", 2},
-         {"Projection Frame", "Projection Frame", 3},
-         {"Projection", "Projection", 4},
-         {"Planar Warp 1", "Planar Warp 1", 5},
-         {"Planar Warp 2", "Planar Warp 2", 6},
-         {"Function", "Function", 7},
-         {"Value Transfer", "Value Transfer", 8},
-         {"Coverage", "Coverage", 9},
-         {"Colorize", "Colorize", 10}}};
+    constexpr auto group = [](ParameterStage stage, const char *name,
+                              const char *title) {
+      return ParameterGroup{name, title, static_cast<uint8_t>(stage)};
+    };
+    constexpr auto defaults = std::array{
+        group(ParameterStage::CAMERA, "Camera", "Camera"),
+        group(ParameterStage::LENS, "Lens", "Lens"),
+        group(ParameterStage::SURFACE, "Surface Noise", "Surface"),
+        group(ParameterStage::PROJECTION_FRAME, "Projection Frame",
+              "Projection Frame"),
+        group(ParameterStage::PROJECTION, "Projection", "Projection"),
+        group(ParameterStage::WARP_1, "Planar Warp 1", "Planar Warp 1"),
+        group(ParameterStage::WARP_2, "Planar Warp 2", "Planar Warp 2"),
+        group(ParameterStage::FUNCTION, "Function", "Function"),
+        group(ParameterStage::VALUE_TRANSFER, "Value Transfer",
+              "Value Transfer"),
+        group(ParameterStage::COVERAGE, "Coverage", "Coverage"),
+        group(ParameterStage::COLORIZE, "Colorize", "Colorize")};
+    static_assert(defaults.size() ==
+                  static_cast<size_t>(ParameterStage::COUNT));
+    static_assert([](const auto &groups) {
+      for (size_t i = 0; i < groups.size(); ++i)
+        if (groups[i].order != i || !groups[i].name)
+          return false;
+      return true;
+    }(defaults));
+    auto groups = defaults;
     if constexpr (requires { SpecT::parameter_group_title(groups[0].name); })
       for (auto &group : groups)
         group.title = SpecT::parameter_group_title(group.name);
