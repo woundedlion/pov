@@ -536,14 +536,15 @@ try_dodecahedral_table(const math::Vector &input, math::Vector &result,
                        const uint8_t *faces) {
   const auto projection = math::project_cube_face(input);
   const auto [face, u, v, major] = projection;
-  if (!(major > 0.0f))
+  if (!(major > 0.0f) || !std::isfinite(major) || !std::isfinite(u) ||
+      !std::isfinite(v))
     return false;
   const float inverse = 1.0f / major;
   constexpr int N = DodecahedralTable::FACE_STEPS;
-  const int x =
-      std::min(static_cast<int>((u * inverse + 1.0f) * (0.5f * N)), N - 1);
-  const int y =
-      std::min(static_cast<int>((v * inverse + 1.0f) * (0.5f * N)), N - 1);
+  const int x = static_cast<int>(hs::clamp((u * inverse + 1.0f) * (0.5f * N),
+                                           0.0f, static_cast<float>(N - 1)));
+  const int y = static_cast<int>(hs::clamp((v * inverse + 1.0f) * (0.5f * N),
+                                           0.0f, static_cast<float>(N - 1)));
   const uint8_t index =
       faces ? faces[face * N * N + y * N + x]
 #ifdef ARDUINO
