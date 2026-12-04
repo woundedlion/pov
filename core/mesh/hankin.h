@@ -542,15 +542,14 @@ HS_FLASH_MEMBER inline void update_hankin(const CompiledHankin &compiled,
     prior_topology_size = out_mesh.get_topology_size();
   }
 
-  // topology remains unbound; discard any borrowed classification.
-  if constexpr (requires { out_mesh.set_owned(); }) {
-    out_mesh.set_owned();
-  }
-
   HS_CHECK(prior_topology_size == 0 ||
                out_mesh.topology_key == compiled.topology_key,
            "update_hankin: reused out_mesh carries a topology from a different "
            "compiled pattern (clear it first)");
+
+  if constexpr (requires { out_mesh.set_owned(); }) {
+    out_mesh.set_owned();
+  }
 
   // A dropped borrowed classification takes its key with it.
   if (out_mesh.topology.size() == 0)

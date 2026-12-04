@@ -238,6 +238,8 @@ struct MeshState {
     faces_view = {};
     face_offsets_view = {};
     topology_view = {};
+    if (topology.size() == 0)
+      topology_key = 0;
   }
 
   /**
