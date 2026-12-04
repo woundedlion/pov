@@ -46,9 +46,12 @@ public:
   HS_HOT_FLASH_MEMBER void draw_frame() override {
     Canvas canvas(*this);
     const uint32_t due = canvas.scheduled_frame();
-    for (uint32_t i = next_display_frame; i < due; ++i)
-      timeline.step(canvas);
-    next_display_frame = due + 1;
+    if (due > next_display_frame) {
+      for (uint32_t i = next_display_frame; i < due; ++i)
+        timeline.step(canvas);
+      next_display_frame = due;
+    }
+    ++next_display_frame;
     timeline.step(canvas);
     if (north != math::DISPLAY_NORTH_PHI || south != math::DISPLAY_SOUTH_PHI)
       prepare_contours();
