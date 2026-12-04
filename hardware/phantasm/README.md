@@ -74,10 +74,10 @@ prove that ground pads remain connected.
 Electrical and mechanical requirements live in the
 [PCB specification](../../docs/specs/phantasm_pcb_spec.md).
 
-The TBC05-02, TBC05-03 and TBC05-04 terminal-block footprints in
-`gen/footprints/` are hand-maintained source files. The PCB generator derives
-the revision's project footprints with silkscreen clearance and wire-access
-reservations.
+The TBC05-02, TBC05-03 and TBC05-04 terminal-block footprints and the Teensy
+3D model in `gen/footprints/` are hand-maintained source files. The PCB
+generator derives the revision's project footprints with silkscreen clearance
+and wire-access reservations.
 
 ## Validation and release
 

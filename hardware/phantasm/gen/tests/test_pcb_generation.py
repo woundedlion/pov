@@ -126,6 +126,15 @@ class OverwriteProtectionTests(unittest.TestCase):
 
 
 class TerminalFootprintTests(unittest.TestCase):
+    def test_teensy_model_is_available_without_the_default_project_library(self):
+        with tempfile.TemporaryDirectory() as directory:
+            pretty = Path(directory) / "phantasm.pretty"
+            ctx = pcb.generation_context("1.3", output_dir=directory)
+            with mock.patch.object(pcb, "LOCAL_FOOTPRINT_DIR", str(pretty)):
+                pcb.write_footprint_library(ctx, pretty, pretty / "Teensy4.0.kicad_mod", "", "")
+            source = GEN / "footprints" / "Teensy4.0.wrl"
+            self.assertEqual((pretty / source.name).read_bytes(), source.read_bytes())
+
     def test_stock_library_discovery_reports_the_override_and_keeps_local_loading(self):
         with tempfile.TemporaryDirectory() as directory:
             stock = Path(directory) / "stock"

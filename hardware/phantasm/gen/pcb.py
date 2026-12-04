@@ -178,10 +178,9 @@ def write_footprint_library(ctx, pretty, mod_path, mod_text, existing_mod_text):
         reserve_terminal_wire_access(terminal)
         trim_terminal_silkscreen(terminal, edge_distances[libid])
         atomic_write_text(destination, sexp.dumps(terminal) + "\n")
-    model_source = os.path.join(LOCAL_FOOTPRINT_DIR, "Teensy4.0.wrl")
+    model_source = os.path.join(pcb_model.HERE, "footprints", "Teensy4.0.wrl")
     model_target = os.path.join(pretty, "Teensy4.0.wrl")
-    if os.path.abspath(model_source) != os.path.abspath(model_target):
-        shutil.copyfile(model_source, model_target)
+    shutil.copyfile(model_source, model_target)
     fplt = os.path.join(out, "fp-lib-table")
     if not os.path.exists(fplt):
         atomic_write_text(fplt, '(fp_lib_table\n\t(version 7)\n'
