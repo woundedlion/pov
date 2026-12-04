@@ -1185,4 +1185,28 @@ inline void test_authored_noise_seed_identity() {
                    expected.GetNoiseSingle(point.x, point.y, point.z), 1e-6f);
 }
 
+/// An authored identity frame exposes identity after projection motion.
+inline void test_authored_identity_projection_frame() {
+  using Pullback::ProjectionFrame;
+  hs_test::reset_globals();
+  ProjectionSeedProbe effect;
+  effect.init();
+  auto params = ComposedFrameWhiteBox::params(effect);
+  auto &projection = params.template get<"projection">();
+  projection.frame = static_cast<uint8_t>(ProjectionFrame::SPIN_WANDER);
+  projection.spin_rate = 0.1f;
+  ComposedFrameWhiteBox::set_params(effect, params);
+  ComposedFrameWhiteBox::advance(effect);
+  const auto spinning = effect.frame_for_test().projection_conjugate;
+  HS_EXPECT_GT(
+      (math::rotate(math::X_AXIS, spinning) - math::X_AXIS).magnitude(), 0.01f);
+
+  projection.frame = static_cast<uint8_t>(ProjectionFrame::IDENTITY);
+  ComposedFrameWhiteBox::set_params(effect, params);
+  ComposedFrameWhiteBox::advance(effect);
+  const auto identity = effect.frame_for_test().projection_conjugate;
+  for (const auto &axis : {math::X_AXIS, math::Y_AXIS, math::Z_AXIS})
+    HS_EXPECT_EQ((math::rotate(axis, identity) - axis).magnitude(), 0.0f);
+}
+
 } // namespace hs_test::composed_effect_tests

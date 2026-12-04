@@ -91,8 +91,8 @@ using Warp::WaveShearParams;
 template <typename ParamsT, bool PhaseNoise = false> struct FrameState {
   static constexpr bool PHASE_NOISE_CACHE =
       PhaseNoise; ///< Borrows chamber noise.
-  /** Conjugate of the projection orientation; identity when the Spec's
-      `PROJECTION_MOTION` is `STATIC` or it has no projection family. */
+  /** Conjugate of the projection orientation, or identity for a static,
+      absent, or authored identity projection frame. */
   math::Quaternion projection_conjugate;
   /** Conjugate of the outer camera orientation. */
   math::Quaternion outer_conjugate;

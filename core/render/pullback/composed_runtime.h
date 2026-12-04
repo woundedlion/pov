@@ -1033,7 +1033,9 @@ private:
     refresh_source_store();
     HS_PROFILE(fx_prepare_frame);
     palette.prepare(frame, *state, hue_rotation_lut_needed());
-    frame.projection_conjugate = this->frame_conjugate();
+    frame.projection_conjugate = projection_frame_active()
+                                     ? this->frame_conjugate()
+                                     : math::Quaternion{};
     frame.outer_conjugate = this->camera_conjugate();
     frame.palette_lab_lut = nullptr;
     if constexpr (Traits::CACHE_DODECAHEDRAL_MATRICES)
