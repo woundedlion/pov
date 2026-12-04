@@ -83,6 +83,12 @@ TERMINAL_FIXED = {
 TEENSY_CUT_MARK = ("CUT TEENSY VIN-VUSB", 10.6, 0.8)
 
 
+BOARD_ID_LABEL = "BOARD ID: ____"
+
+
+DRAFT_BOARD_ID_LEGEND_GAP_MM = 21.0
+
+
 ROLE_LEGEND = (
     ("ID  ID0   ID1   ROLE(N4)", 17.0, 0.9),
     ("0   OPEN  OPEN  MASTER", 19.0, 0.9),
@@ -115,10 +121,10 @@ REVISION_LAYOUTS = {
             *ROLE_LEGEND,
             ("N8 ID2 OPEN=0-3 GND=4-7; M=OPEN; SHLD=M", 29.5, 0.8),
             TEENSY_CUT_MARK,
-            ("BOARD ID: ____", 14.8, 2.0),
+            (BOARD_ID_LABEL, 14.8, 2.0),
             (silk_revision("1.2"), 31.0, 0.8),
         ],
-        back_silk_x={"BOARD ID: ____": 20.0},
+        back_silk_x={BOARD_ID_LABEL: 20.0},
         sync_marks="SGH",
         terminal_libids=TERMINAL_LIBIDS[:2],
         terminal_by_ref={
@@ -141,11 +147,11 @@ REVISION_LAYOUTS = {
             *ROLE_LEGEND,
             ("N8 ID2 OPEN=0-3 GND=4-7; M=OPEN; SHLD=M", 29.5, 0.8),
             TEENSY_CUT_MARK,
-            ("BOARD ID: ____", 14.8, 2.0),
+            (BOARD_ID_LABEL, 14.8, 2.0),
             (silk_revision("1.3"), 31.0, 0.8),
             ("TERM", 8.93, 0.8),
         ],
-        back_silk_x={"BOARD ID: ____": 20.0, "TERM": "JP_TERM"},
+        back_silk_x={BOARD_ID_LABEL: 20.0, "TERM": "JP_TERM"},
         sync_marks="ABGH",
         terminal_libids=TERMINAL_LIBIDS,
         terminal_by_ref={

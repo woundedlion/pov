@@ -14,7 +14,8 @@ from pcb_model import STACKUP as STACKUP
 from pcb_model import TECHNICAL_LAYERS as TECHNICAL_LAYERS
 from pcb_model import copper_layer_names as copper_layer_names
 from pcb_pack import keepout_rects as keepout_rects
-from pcb_layouts import ROLE_LEGEND, TEENSY_CUT_MARK
+from pcb_layouts import (BOARD_ID_LABEL, DRAFT_BOARD_ID_LEGEND_GAP_MM,
+                         ROLE_LEGEND, TEENSY_CUT_MARK)
 from pcb_layouts import local_routes as local_routes
 from pcb_layouts import pin_silk_marks as pin_silk_marks
 
@@ -137,6 +138,8 @@ def annotations(ctx, placement, foot_nodes):
         text_x = layout.back_silk_x.get(text, legend_x)
         if isinstance(text_x, str):
             text_x = fixed[text_x][0]
+        elif not unplaced and text == BOARD_ID_LABEL:
+            text_x = min(text_x, legend_x - DRAFT_BOARD_ID_LEGEND_GAP_MM)
         lines.append(f'\t(gr_text {sexp.quote(text)} (at {fmt(text_x)} {fmt(y)} 0)'
                      f' (layer "B.SilkS") (uuid "{uid(site="pcb.py:main")}") '
                      f'(effects (font (size {fmt(size)} {fmt(size)})'
