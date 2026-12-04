@@ -19,6 +19,10 @@
 #include <array>
 
 namespace hs_test {
+
+static_assert(pov::next_single_scheduled_frame(true, 1, 0) == 1);
+static_assert(pov::next_single_scheduled_frame(true, 5, 2) == 5);
+static_assert(pov::next_single_scheduled_frame(false, 5, 2) == 3);
 namespace pov_single_tests {
 
 using pov::column_interval_us;

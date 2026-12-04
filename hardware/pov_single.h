@@ -136,6 +136,7 @@ private:
     display_window.store(0, std::memory_order_relaxed);
     previous_open = 0;
     extended_open = 0;
+    effect->set_scheduled_frame(0);
     effect->set_buffer_ready_hook(update_presentation);
     HS_CHECK(timer.begin(show_col, interval_us),
              "column IntervalTimer failed to start (no PIT channel)");
@@ -232,6 +233,8 @@ private:
     extended_open += static_cast<uint32_t>(open - previous_open);
     previous_open = open;
     const uint64_t target = extended_open + 1;
+    ready.set_scheduled_frame(pov::next_single_scheduled_frame(
+        ready.can_skip_frames(), target, ready.scheduled_frame()));
     ready.set_presentation_interval({pov::window_start_us(target, RPM),
                                      pov::window_start_us(target + 1, RPM)});
   }

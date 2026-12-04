@@ -28,6 +28,16 @@
 
 namespace pov {
 
+/** @brief Computes the frame index for the next single-board draw.
+ * @param can_skip Whether the effect catches up missed windows.
+ * @param target Next physical display window, indexed from one.
+ * @param current Current effect frame index, zero before the first draw.
+ * @return Next scheduled frame. */
+constexpr uint32_t next_single_scheduled_frame(bool can_skip, uint64_t target,
+                                               uint32_t current) {
+  return can_skip ? static_cast<uint32_t>(target) : current + 1;
+}
+
 /// FastLED WS2801 data rate, in MHz.
 inline constexpr uint32_t FASTLED_CLOCK_MHZ = 6;
 
