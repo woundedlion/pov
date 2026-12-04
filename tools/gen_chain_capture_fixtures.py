@@ -112,7 +112,6 @@ def runtime_cpp(entry):
         "source-clock-v1": ("SourceClockSnapshot", ["primary", "secondary", "angle"]),
         "noise-clock-v1": ("NoiseClockSnapshot", ["phase", "noiseSeed"]),
         "phase-clock-v1": ("PhaseClockSnapshot", ["phase"]),
-        "ripple-clock-v1": ("RippleClockSnapshot", ["phase"]),
         "affine-clock-v1": ("AffineClockSnapshot", ["phase", "rotation"]),
     }
     if kind not in names:

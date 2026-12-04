@@ -126,9 +126,15 @@ class ChainCaptureFixtureTests(unittest.TestCase):
         record = copy.deepcopy(self.records[0])
         clock = next(entry for entry in record["snapshot"]["runtime"]
                      if entry["kind"] == "color-clock-v3")
-        clock["kind"] = "color-clock-v2"
-        with self.assertRaisesRegex(ValueError, "unknown capture runtime"):
-            generator.generate([record])
+        for kind, state in (
+            ("color-clock-v2", clock["state"]),
+            ("ripple-clock-v1", {"phase": 0.125}),
+        ):
+            clock.update(kind=kind, state=state)
+            with self.subTest(kind=kind), self.assertRaisesRegex(
+                ValueError, "unknown capture runtime kind"
+            ):
+                generator.generate([record])
 
     def test_wire_and_metadata_refusals(self):
         for field, value in (
