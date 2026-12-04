@@ -392,7 +392,10 @@ def main(argv: list[str] | None = None) -> int:
         print(f"[doc-coverage] tooling error: {exc}", file=sys.stderr)
         return 2
     failing = set(files) | {item.path for item in items}
-    stale = sorted(set(allowed) - failing)
+    scopes = [Path(path).as_posix() for path in args.paths]
+    stale = sorted(path for path in set(allowed) - failing
+                   if not scopes or any(scope == "." or path == scope
+                                        or path.startswith(scope + "/") for scope in scopes))
     files = [path for path in files if path not in allowed]
     items = [item for item in items if item.path not in allowed]
     for path in stale:
