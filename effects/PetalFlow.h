@@ -229,7 +229,11 @@ private:
   }
 
   /** @brief Rho advanced this frame; spawn and render both step by it. */
-  float move_dist() const { return params.speed * RHO_PER_SPEED; }
+  float move_dist() const {
+    constexpr float MIN_RHO_STEP = 1e-5f;
+    const float move = params.speed * RHO_PER_SPEED;
+    return move < MIN_RHO_STEP ? 0.0f : move;
+  }
 
   /** @brief Live inter-ring spacing: the base SPACING scaled by the Density slider. */
   float spacing() const { return SPACING / params.density; }
