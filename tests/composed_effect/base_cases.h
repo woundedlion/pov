@@ -94,6 +94,9 @@ inline void test_baked_analytic_modulation_error_bound() {
     HS_EXPECT_TRUE(Modulation::valid(config));
     auto direct_config = config;
     direct_config.evaluation = Pattern::Evaluation::DIRECT;
+    HS_EXPECT_EQ(Modulation::control_fields(config)[1].max, BAND);
+    HS_EXPECT_EQ(Modulation::control_fields(direct_config)[1].max,
+                 Pattern::MAX_AXIAL_FREQUENCY);
     float max_error = 0.0f;
     for (const float phase : {0.0f, 0.29f, 0.71f}) {
       Modulation::State clock = Modulation::init(config);

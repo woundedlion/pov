@@ -809,6 +809,9 @@ constexpr const char *source_scale_label(Pattern::SourceKind source) {
 HS_FLASH_MEMBER inline std::array<ControlField, 3>
 control_fields(Config &config, Pattern::SourceKind source) {
   const bool unit = ColorModulation::unit_mechanic(config.mechanic.kind);
+  const float axial_max = config.evaluation == Pattern::Evaluation::BAKED_CUBE
+                              ? Pattern::MAX_BAKED_AXIAL_FREQUENCY
+                              : Pattern::MAX_AXIAL_FREQUENCY;
   std::array<ControlField, 3> fields{};
   fields[0] = {AMOUNT_LABEL, &config.mechanic.amount, unit ? 0.0f : -4.0f,
                unit ? 1.0f : 4.0f};
@@ -824,19 +827,19 @@ control_fields(Config &config, Pattern::SourceKind source) {
     break;
   case Pattern::SourceKind::DIRECTIONAL_SINE:
     fields[1] = {source_scale_label(source), &config.sine.frequency, 0.0f,
-                 Pattern::MAX_AXIAL_FREQUENCY};
+                 axial_max};
     fields[2] = {SPEED_LABEL, &config.sine.speed, -Pattern::MAX_ANALYTIC_SPEED,
                  Pattern::MAX_ANALYTIC_SPEED};
     break;
   case Pattern::SourceKind::SPHERE_INTERFERENCE:
     fields[1] = {source_scale_label(source), &config.interference.frequency,
-                 0.0f, Pattern::MAX_AXIAL_FREQUENCY};
+                 0.0f, axial_max};
     fields[2] = {SPEED_LABEL, &config.interference.speed,
                  -Pattern::MAX_ANALYTIC_SPEED, Pattern::MAX_ANALYTIC_SPEED};
     break;
   case Pattern::SourceKind::SPHERE_SMOOTH_GRID:
     fields[1] = {source_scale_label(source), &config.grid.frequency, 0.0f,
-                 Pattern::MAX_AXIAL_FREQUENCY};
+                 axial_max};
     fields[2] = {SPEED_LABEL, &config.grid.speed, -Pattern::MAX_ANALYTIC_SPEED,
                  Pattern::MAX_ANALYTIC_SPEED};
     break;

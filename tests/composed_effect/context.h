@@ -691,6 +691,10 @@ inline void check_resource_slider_registration(const FX &effect) {
       const bool unit = ColorModulation::unit_mechanic(config.mechanic.kind);
       require_target(&config.mechanic.amount, unit ? 0.0f : -4.0f,
                      unit ? 1.0f : 4.0f);
+      const float axial_max =
+          config.evaluation == Pattern::Evaluation::BAKED_CUBE
+              ? Pattern::MAX_BAKED_AXIAL_FREQUENCY
+              : Pattern::MAX_AXIAL_FREQUENCY;
       switch (config.source) {
       case Pattern::SourceKind::NOISE:
         require_target(&config.noise.scale, Pattern::MIN_NOISE_SCALE,
@@ -701,20 +705,17 @@ inline void check_resource_slider_registration(const FX &effect) {
                        Pattern::MAX_NOISE_SPEED);
         break;
       case Pattern::SourceKind::DIRECTIONAL_SINE:
-        require_target(&config.sine.frequency, 0.0f,
-                       Pattern::MAX_AXIAL_FREQUENCY);
+        require_target(&config.sine.frequency, 0.0f, axial_max);
         require_target(&config.sine.speed, -Pattern::MAX_ANALYTIC_SPEED,
                        Pattern::MAX_ANALYTIC_SPEED);
         break;
       case Pattern::SourceKind::SPHERE_INTERFERENCE:
-        require_target(&config.interference.frequency, 0.0f,
-                       Pattern::MAX_AXIAL_FREQUENCY);
+        require_target(&config.interference.frequency, 0.0f, axial_max);
         require_target(&config.interference.speed, -Pattern::MAX_ANALYTIC_SPEED,
                        Pattern::MAX_ANALYTIC_SPEED);
         break;
       case Pattern::SourceKind::SPHERE_SMOOTH_GRID:
-        require_target(&config.grid.frequency, 0.0f,
-                       Pattern::MAX_AXIAL_FREQUENCY);
+        require_target(&config.grid.frequency, 0.0f, axial_max);
         require_target(&config.grid.speed, -Pattern::MAX_ANALYTIC_SPEED,
                        Pattern::MAX_ANALYTIC_SPEED);
         break;
