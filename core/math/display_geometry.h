@@ -95,12 +95,15 @@ struct LatitudeRows {
 constexpr LatitudeRows latitude_rows(int height, float north, float south) {
   const float RADIANS_PER_ROW = (south - north) / (height - 1);
   const float ROWS_PER_RADIAN = 1.0f / RADIANS_PER_ROW;
+  const bool HAS_NORTH_POLE = north == 0.0f;
+  const bool HAS_SOUTH_POLE = south == PI_F;
   return {RADIANS_PER_ROW,
           ROWS_PER_RADIAN,
-          -north * ROWS_PER_RADIAN,
-          (PI_F - north) * ROWS_PER_RADIAN,
-          north == 0.0f,
-          south == PI_F};
+          HAS_NORTH_POLE ? 0.0f : -north * ROWS_PER_RADIAN,
+          HAS_SOUTH_POLE ? static_cast<float>(height - 1)
+                         : (PI_F - north) * ROWS_PER_RADIAN,
+          HAS_NORTH_POLE,
+          HAS_SOUTH_POLE};
 }
 
 /** @brief Uniform latitude mapping between the first and last LED centers. */

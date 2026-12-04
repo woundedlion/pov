@@ -18,6 +18,13 @@
 #include "tests/test_pole_wrap.h"
 
 namespace hs_test {
+
+static_assert(math::latitude_rows(88, 0.0f, math::PI_F).south_pole_row ==
+              87.0f);
+static_assert(math::latitude_rows(96, 0.0f, math::PI_F).south_pole_row ==
+              95.0f);
+static_assert(math::latitude_rows(144, 3271513 * 0x1p-22f, math::PI_F)
+                  .south_pole_row == 143.0f);
 namespace geometry_tests {
 
 // ============================================================================
