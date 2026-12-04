@@ -116,9 +116,11 @@ private:
     /** @brief Bounds of a vertex's path over the frame.
      * @return The twist's derivative bounds at the contour's radius. */
     HS_HOT_INLINE Spacetime::PathBound path() const {
-      const float amplitude = fabsf(twist) * rate;
-      return Spacetime::PathBound::turning(amplitude, amplitude * rate,
-                                           amplitude * rate * rate, radius);
+      const float abs_rate = fabsf(rate);
+      const float amplitude = fabsf(twist) * abs_rate;
+      return Spacetime::PathBound::turning(amplitude, amplitude * abs_rate,
+                                           amplitude * abs_rate * abs_rate,
+                                           radius);
     }
   };
 
@@ -171,6 +173,7 @@ public:
         math::make_basis(math::Quaternion(), math::X_AXIS);
     const bool sine = frame.sine;
     const float rate = sine ? 2.0f * math::PI_F * frame.twist_step : 0.0f;
+    const float abs_rate = fabsf(rate);
     const float global_alpha = frame.opacity;
     const bool continuous_star = shape == ContourShape::SPHERICAL_STAR;
     const auto cull = SweptEdgeCull<W>::template of<H>(canvas);
@@ -192,7 +195,7 @@ public:
       far_cap = make_cap_center(clip, -world_basis.v);
     }
     if (planar)
-      chords.prepare(canvas, fabsf(frame.amplitude) * rate + spin +
+      chords.prepare(canvas, fabsf(frame.amplitude) * abs_rate + spin +
                                  2.0f * math::PI_F / W);
 
     ScratchScope chunk_scope(scratch_arena_a);
@@ -266,7 +269,7 @@ public:
                            {},
                            {},
                            {}};
-      const float motion = fabsf(contour.twist) * rate * contour.radius;
+      const float motion = fabsf(contour.twist) * abs_rate * contour.radius;
       ring.clear();
       const bool geodesic_flower =
           shape == ContourShape::FLOWER &&
@@ -381,7 +384,7 @@ private:
         {chords.chart_x()[0], chords.chart_y()[0]},
         {chords.chart_x()[second], chords.chart_y()[second]});
     const float contour_speed =
-        fabsf(contour.twist) * contour.rate * lever + spin;
+        fabsf(contour.twist) * fabsf(contour.rate) * lever + spin;
     flush();
     chords.draw_closed(
         sink, canvas, ring, chart.corners, *chart.basis, color,
