@@ -769,7 +769,7 @@ private:
 
     // Azimuth half of the cull, against the conservative clip row band.
     if (clip && clip->render_y_start() < clip->render_y_end() &&
-        !pole_within_circumcircle() &&
+        !pole_within_circumcircle(bounds_center.y) &&
         clip_rejects_azimuth(*clip, clip->render_y_start(),
                              clip->render_y_end() - 1)) {
       ++scratch.claim_seq;
@@ -789,8 +789,14 @@ private:
 
     {
       HS_PROFILE_DEEP(face_pole);
-      if (!bounds_pose)
-        apply_pole_containment(height);
+      const float pole_cos = bounds_center.y;
+      if (fabsf(pole_cos) > 0.01f && pole_within_circumcircle(pole_cos)) {
+        const float pole_u =
+            bounds_pose ? math::dot(basis_u, bounds_pose->y) : basis_u.y;
+        const float pole_w =
+            bounds_pose ? math::dot(basis_w, bounds_pose->y) : basis_w.y;
+        apply_pole_containment(height, pole_cos, pole_u, pole_w);
+      }
     }
 
     // Whole-face clip cull: y_min/y_max and the azimuth coverage match what the
@@ -926,11 +932,13 @@ private:
 
   /**
    * @brief Necessary condition for apply_pole_containment to fire.
+   * @param pole_cos Dot product of the face center and the bounds-frame pole.
    * @return True when a pole falls within the gnomonic circumcircle of the
    *         face's vertices (one test covers both poles); false rules out
    *         pole containment.
    */
-  __attribute__((always_inline)) bool pole_within_circumcircle() const;
+  __attribute__((always_inline)) bool
+  pole_within_circumcircle(float pole_cos) const;
 
   /**
    * @brief Ray-crossing test of a projected pole against the 2D face polygon.
@@ -944,11 +952,16 @@ private:
   /**
    * @brief Extends the vertical bounds when the face reaches a pole.
    * @param height Canvas height in rows.
+   * @param pole_cos Dot product of the face center and the bounds-frame pole.
+   * @param pole_u,pole_w Dot products of the pole with the face plane axes.
    * @details A face enclosing a pole wraps every azimuth, so it takes full
    * width outright. A face that only meets the pole on its boundary keeps its
    * azimuth wedge, which get_horizontal_intervals widens per row.
    */
-  __attribute__((always_inline)) void apply_pole_containment(int height);
+  __attribute__((always_inline)) void apply_pole_containment(int height,
+                                                             float pole_cos,
+                                                             float pole_u,
+                                                             float pole_w);
 
   /**
    * @brief Snaps phi bounds to a pole when the face's planes enclose it.

@@ -406,8 +406,8 @@ PreparedFace::compute_azimuth_intervals(FaceScratchBuffer &scratch) {
 }
 
 inline __attribute__((always_inline)) bool
-PreparedFace::pole_within_circumcircle() const {
-  return center.y * center.y * (1.0f + radius * radius) >= 1.0f;
+PreparedFace::pole_within_circumcircle(float pole_cos) const {
+  return pole_cos * pole_cos * (1.0f + radius * radius) >= 1.0f;
 }
 
 inline __attribute__((always_inline)) bool
@@ -427,7 +427,7 @@ PreparedFace::pole_inside_polygon(float ppx, float ppy) const {
 
 inline PreparedFace::PoleHit PreparedFace::pole_hit(float ppx,
                                                     float ppy) const {
-  if (!pole_within_circumcircle())
+  if (ppx * ppx + ppy * ppy > radius * radius)
     return PoleHit::NONE;
   const float tol = radius * POLE_BOUNDARY_TOL;
   const float tol_sq = tol * tol;
@@ -441,26 +441,17 @@ inline PreparedFace::PoleHit PreparedFace::pole_hit(float ppx,
 }
 
 inline __attribute__((always_inline)) void
-PreparedFace::apply_pole_containment(int height) {
-  if (center.y > 0.01f) {
-    float inv_c = 1.0f / center.y;
-    const PoleHit hit = pole_hit(basis_u.y * inv_c, basis_w.y * inv_c);
-    if (hit != PoleHit::NONE) {
-      y_min = 0;
-      if (hit == PoleHit::INTERIOR)
-        full_width = true;
-    }
-  }
-  // South pole (0, -1, 0)
-  if (center.y < -0.01f) {
-    float inv_c = 1.0f / -center.y;
-    const PoleHit hit = pole_hit(-basis_u.y * inv_c, -basis_w.y * inv_c);
-    if (hit != PoleHit::NONE) {
-      y_max = height - 1;
-      if (hit == PoleHit::INTERIOR)
-        full_width = true;
-    }
-  }
+PreparedFace::apply_pole_containment(int height, float pole_cos, float pole_u,
+                                     float pole_w) {
+  const float inverse = 1.0f / pole_cos;
+  const PoleHit hit = pole_hit(pole_u * inverse, pole_w * inverse);
+  if (hit == PoleHit::NONE)
+    return;
+  if (pole_cos > 0.0f)
+    y_min = 0;
+  else
+    y_max = height - 1;
+  full_width |= hit == PoleHit::INTERIOR;
 }
 
 inline __attribute__((always_inline)) void
