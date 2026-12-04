@@ -1226,12 +1226,15 @@ inline void test_meshstate_set_owned_drops_views() {
   view_topology.push_back(2);
 
   MeshState m;
-  m.set_borrowed(
-      ArenaSpan<uint8_t>(view_counts), ArenaSpan<uint16_t>(view_faces),
-      ArenaSpan<uint16_t>(view_offsets), ArenaSpan<uint16_t>(view_topology));
+  m.set_borrowed(ArenaSpan<uint8_t>(view_counts),
+                 ArenaSpan<uint16_t>(view_faces),
+                 ArenaSpan<uint16_t>(view_offsets),
+                 ArenaSpan<uint16_t>(view_topology), 19u);
   HS_EXPECT_EQ(m.num_faces(), (size_t)1);
+  HS_EXPECT_EQ(m.topology_key, 19u);
 
   m.set_owned();
+  HS_EXPECT_EQ(m.topology_key, 0u);
 
   HS_EXPECT_EQ(m.get_face_counts_size(), (size_t)0);
   HS_EXPECT_EQ(m.get_faces_size(), (size_t)0);

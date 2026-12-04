@@ -737,6 +737,9 @@ inline void check_face_class_lut(int &lut_total, int cyc, bool reflected,
   HS_EXPECT_EQ(
       build_regular_face(basis, SIDES, RHO, RHO_INNER, orig, canon_idx),
       N_VERTS);
+  orig[1] = (orig[1] + basis.v * .16f).normalized();
+  orig[3] = (orig[3] - basis.v * .20f + basis.u * .06f).normalized();
+  orig[9] = (orig[9] + basis.w * .10f).normalized();
 
   // Canonical polygon: the untransformed face's own centered 2D projection.
   SDF::FaceScratchBuffer canon_scratch;
@@ -764,20 +767,18 @@ inline void check_face_class_lut(int &lut_total, int cyc, bool reflected,
   HS_EXPECT_GT(lut.safe_dist, 0.0f);
   HS_EXPECT_LT(lut.safe_dist, 0.03f);
 
-  // Congruent copy: rotate the sphere, then reindex. A cyclic shift by cyc
-  // maps canonical vertex k to copy index (n - cyc + k) % n; the mirror family
-  // reverses the order (keeping winding consistent) and binds with offset 0.
+  // Reflection reverses the vertex order to preserve winding.
   math::Vector verts[N_VERTS];
   const math::Vector rot_axis = math::Vector(0.3f, -0.8f, 0.52f).normalized();
   for (int j = 0; j < N_VERTS; ++j) {
-    int src = reflected ? (N_VERTS - j) % N_VERTS : (j + cyc) % N_VERTS;
+    int src = reflected ? (N_VERTS + cyc - j) % N_VERTS : (j + cyc) % N_VERTS;
     math::Vector v =
         math::rotate(orig[src], math::make_rotation(rot_axis, rot_angle));
     if (reflected)
       v.x = -v.x;
     verts[j] = v;
   }
-  int off = reflected ? 0 : (N_VERTS - cyc) % N_VERTS;
+  int off = reflected ? cyc % N_VERTS : (N_VERTS - cyc) % N_VERTS;
 
   SDF::FaceScratchBuffer scratch;
   SDF::PreparedFace face(std::span<const math::Vector>(verts, N_VERTS),
@@ -801,6 +802,9 @@ inline void check_face_class_lut(int &lut_total, int cyc, bool reflected,
         reject_face, &lut, canon, off, reflected));
     HS_EXPECT_TRUE(!PreparedFaceTestAccess::bind_class_lut(reject_face, &lut,
                                                            zeros, 0, false));
+    if (reflected)
+      HS_EXPECT_FALSE(PreparedFaceTestAccess::bind_class_lut(
+          reject_face, &lut, canon, off, false));
     HS_EXPECT_EQ(PreparedFaceTestAccess::report_reach_sq(reject_face), reach);
     HS_EXPECT_EQ(reject_face.probe_flags(), flags);
   }
@@ -886,7 +890,7 @@ inline void test_face_class_lut_matches_oracle() {
   int lut_samples = 0;
   check_face_class_lut(lut_samples, /*cyc=*/0, /*reflected=*/false, 0.0f);
   check_face_class_lut(lut_samples, /*cyc=*/5, /*reflected=*/false, 1.1f);
-  check_face_class_lut(lut_samples, /*cyc=*/0, /*reflected=*/true, 0.7f);
+  check_face_class_lut(lut_samples, /*cyc=*/5, /*reflected=*/true, 0.7f);
   HS_EXPECT_GT(lut_samples, 300);
 }
 

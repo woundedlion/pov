@@ -58,7 +58,7 @@ endif()
 set(_defined_entries "")
 foreach(_inc IN LISTS _includes)
   string(REGEX REPLACE "#include \"tests/(.*)\"" "\\1" _hdr "${_inc}")
-  file(READ "${TESTS_DIR}/${_hdr}" _header_text)
+  hs_read_test_header("${TESTS_DIR}/${_hdr}" _header_text)
   hs_strip_cxx_noise(_header_text KEEP_STRINGS)
   string(REGEX MATCHALL "int[ \t\r\n]+run_[A-Za-z0-9_]+_tests[ \t\r\n]*\\("
     _entry_defs "${_header_text}")

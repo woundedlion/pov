@@ -275,12 +275,10 @@ inline int spawn_child(const char *name, unsigned timeout_ms = 10000) {
   if (pid == 0) {
     int capture =
         open(capture_path, O_WRONLY | O_CREAT | O_EXCL | O_TRUNC, 0600);
-    if (capture >= 0) {
-      dup2(capture, 1);
-      dup2(capture, 2);
-      if (capture > 2)
-        close(capture);
-    }
+    if (capture < 0 || dup2(capture, 1) < 0 || dup2(capture, 2) < 0)
+      _exit(126);
+    if (capture > 2)
+      close(capture);
     const char *argv[] = {exe, nullptr};
     execv(exe, const_cast<char *const *>(argv));
     _exit(127); // exec failed — never returns to the harness

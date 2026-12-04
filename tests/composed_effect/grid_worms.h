@@ -31,10 +31,13 @@ inline void test_grid_worms_twist_clocks() {
   FX effect;
   effect.setAnimationsPaused(true);
   effect.init();
+  HS_EXPECT_TRUE(effect.animations_paused());
+  effect.set_clip(0, 1, 0, 1);
   const auto captured = effect.serialize_parameters();
   const auto &params = captured.params.template get<"lens1">();
   for (int frame = 1; frame <= 241; ++frame) {
-    ComposedFrameWhiteBox::advance(effect);
+    effect.draw_frame();
+    effect.advance_display();
     if (frame == 1 || frame == 9 || frame == 241) {
       const auto now = ComposedFrameWhiteBox::frame(effect);
       const auto &clock = now.resources.template get<"lens1">();

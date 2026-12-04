@@ -144,11 +144,11 @@ inline int run_death_tests() {
         !std::strstr(child_output(), ADMITTED_MARKER) ||
         (cs[i].output_detail &&
          std::strcmp(cs[i].output_detail, ADMITTED_MARKER) == 0);
-    lines[i] = trapped ? line : 0;
     HS_EXPECT_TRUE(trapped);
     HS_EXPECT_TRUE(at_guard);
     HS_EXPECT_TRUE(admission_pinned);
     const bool ok = trapped && at_guard && admission_pinned;
+    lines[i] = ok ? line : 0;
     std::printf("  [%s] trap fires: %-26s (child rc=%d)\n", ok ? "ok" : "FAIL",
                 cs[i].name, rc);
     if (!admission_pinned)

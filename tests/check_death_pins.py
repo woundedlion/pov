@@ -97,32 +97,61 @@ def compact(text):
     return re.sub(r"\s+", "", text)
 
 
+PRINTF_FIELD = re.compile(
+    r"%%|%[-+ #0]*(?:\d+|\*)?(?:\.(?:\d+|\*))?(?:hh|ll|[hljztL])?([diuoxXfFeEgGaAcsp])"
+)
+PRINTF_EXPANSIONS = {
+    **dict.fromkeys("di", r"[+-]?\d*"),
+    "u": r"\d*", "o": r"[0-7]*",
+    "x": r"(?:0x)?[0-9a-f]*", "X": r"(?:0X)?[0-9A-F]*",
+    **dict.fromkeys("fFeEgG", r"[+-]?(?:\d*(?:\.\d*)?(?:[eE][+-]?\d+)?|[iI][nN][fF]|[nN][aA][nN])"),
+    **dict.fromkeys("aA", r"[+-]?(?:0[xX][0-9a-fA-F]*(?:\.[0-9a-fA-F]*)?[pP][+-]?\d+|[iI][nN][fF]|[nN][aA][nN])"),
+    "c": r".?", "s": r".*?", "p": r"(?:0[xX][0-9a-fA-F]+|\(nil\)|[0-9a-fA-F]+)",
+}
+
+
 def guard_matches(guard, pin):
     """Match a literal breadcrumb prefix against a guard's printf message."""
-    guard, pin = compact(guard), compact(pin)
+    pin = compact(pin)
     depth = 0
     message_start = 0
-    for index, token in enumerate(guard):
-        if token == "(":
+    for token in TOKEN.finditer(guard):
+        if token[0] == "(":
             depth += 1
-        elif token == ")":
+        elif token[0] == ")":
             depth -= 1
             if depth == 0:
-                message_start = index + 1
+                message_start = token.end()
                 break
-    formats = list(re.compile(r"%(?:[-+ #0]*)(?:\d+|\*)?(?:\.(?:\d+|\*))?(?:hh|ll|[hljztL])?[diuoxXfFeEgGaAcsp]").finditer(guard, message_start))
-    if not formats:
-        return guard.startswith(pin)
-    if guard[:formats[0].start()].startswith(pin):
-        return True
+
     pieces = []
-    start = 0
-    for field in formats:
-        pieces.append(re.escape(guard[start:field.start()]))
-        pieces.append(".*?")
+    literal = guard[:message_start]
+    start = message_start
+    for field in PRINTF_FIELD.finditer(guard, message_start):
+        literal += guard[start:field.start()]
         start = field.end()
-    pieces.append(re.escape(guard[start:]))
-    return re.match("".join(pieces), pin) is not None
+        conversion = field[1]
+        if conversion is None:
+            literal += "%"
+            continue
+        pieces.append(compact(literal))
+        pieces.append(PRINTF_EXPANSIONS[conversion])
+        literal = ""
+    pieces.append(compact(literal + guard[start:]))
+
+    pattern = ""
+    for index, piece in enumerate(pieces):
+        if index % 2:
+            pattern += piece
+            continue
+        if not pattern:
+            if piece.startswith(pin):
+                return True
+        elif any(re.fullmatch(pattern + re.escape(piece[:end]), pin)
+                 for end in range(len(piece) + 1)):
+            return True
+        pattern += re.escape(piece)
+    return False
 
 
 # Temporary aliases expire once their rename reaches upstream.

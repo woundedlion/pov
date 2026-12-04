@@ -27,6 +27,9 @@ endfunction()
 
 check_gate("${INCLUDE_GATE}" TRUE "includes match the roster")
 check_gate("${CALL_GATE}" TRUE "all 1 case definitions")
+file(APPEND "${WORK}/tests/alpha/guards.h" "inline int run_sub_tests() { return 0; }\n")
+check_gate("${INCLUDE_GATE}" FALSE "module entry point is absent from roster")
+file(WRITE "${WORK}/tests/alpha/guards.h" "${_part}")
 string(REPLACE "  test_guard();\n" "" _missing_call "${_header}")
 file(WRITE "${WORK}/tests/test_alpha.h" "${_missing_call}")
 check_gate("${CALL_GATE}" FALSE "test case defined but never reached")
@@ -34,6 +37,17 @@ file(WRITE "${WORK}/tests/test_alpha.h" "${_header}")
 string(REPLACE "  HS_EXPECT_TRUE(true);\n" "" _missing_assertion "${_part}")
 file(WRITE "${WORK}/tests/alpha/guards.h" "${_missing_assertion}")
 check_gate("${CALL_GATE}" FALSE "test cases reach no assertion")
+file(WRITE "${WORK}/tests/alpha/guards.h" [=[namespace {
+  static void assert_guard(int x) noexcept;
+  static void assert_guard(int x) noexcept {
+    HS_EXPECT_TRUE(x > 0);
+  }
+}
+inline void test_guard() {
+  assert_guard(1);
+}
+]=])
+check_gate("${CALL_GATE}" TRUE "all 1 case definitions")
 file(WRITE "${WORK}/tests/alpha/guards.h" "${_part}")
 string(REPLACE "#include \"tests/alpha/guards.h\"\n" "" _missing_include "${_header}")
 file(WRITE "${WORK}/tests/test_alpha.h" "${_missing_include}")

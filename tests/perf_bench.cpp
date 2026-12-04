@@ -60,7 +60,7 @@ double bench(const char *name, bool temporal = true, bool clipped = false) {
   Effect effect;
   effect.init();
   if (clipped)
-    effect.set_clip(36, 72, 0, 144);
+    effect.set_clip(0, H, 36, 72);
   for (int i = 0; i < WARM_FRAMES<Effect>; ++i) {
     hs_test::pin_frame_clock(i);
     effect.draw_frame();
@@ -123,7 +123,7 @@ struct GalaxiesWhiteBox {
     Galaxies<W, H> effect;
     effect.init();
     if (clipped)
-      effect.set_clip(36, 72, 0, 144);
+      effect.set_clip(0, H, 36, 72);
     const int warm = WARM_FRAMES<Galaxies<W, H>>;
     for (int i = 0; i < warm; ++i) {
       hs_test::pin_frame_clock(i);

@@ -699,3 +699,12 @@ FLASHMEM void configure_arenas_default();
  */
 FLASHMEM void resplit_arenas(size_t persistent, size_t scratch_a,
                              size_t scratch_b);
+
+#if !defined(ARDUINO) && !defined(__EMSCRIPTEN__)
+/**
+ * @brief Observes the active arena split before repartitioning.
+ * @param observer Callback, or nullptr to clear it.
+ * @param context Opaque callback argument.
+ */
+void observe_arena_splits(void (*observer)(void *), void *context);
+#endif

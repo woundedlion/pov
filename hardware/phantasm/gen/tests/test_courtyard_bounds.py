@@ -23,6 +23,19 @@ class CourtyardBoundsTests(unittest.TestCase):
             '(layer "B.CrtYd")))')
         self.assertEqual(courtyard_box(footprint), (7.0, -4.0, 17.0, 6.0))
 
+    def test_rotated_circle_keeps_its_bounds(self):
+        footprint = sexp.parse_one(
+            '(footprint (at 4 5 45) (fp_circle (center 0 0) (end 1 0) '
+            '(layer "B.CrtYd")))')
+        self.assertEqual(courtyard_box(footprint), (3.0, 4.0, 5.0, 6.0))
+
+    def test_rotated_polygon_arc_captures_board_extrema(self):
+        footprint = sexp.parse_one(
+            '(footprint (at 4 5 45) (fp_poly (pts (xy 0 0) '
+            '(arc (start 1 0) (mid 0 1) (end -1 0))) (layer "F.CrtYd")))')
+        for actual, expected in zip(courtyard_box(footprint), (4 - 2**-.5, 5 - 2**-.5, 5, 6)):
+            self.assertAlmostEqual(actual, expected)
+
     def test_polygon_includes_all_vertices(self):
         footprint = sexp.parse_one(
             '(footprint (at 5 7) (fp_poly (pts (xy -1 0) (xy 2 1) (xy 0 4)) '

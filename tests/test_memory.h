@@ -565,8 +565,21 @@ inline void test_resplit_arenas_preserves_persistent() {
   persistent_arena.set_offset(1024); // high-water 2048 above the live offset
   HS_EXPECT_EQ(persistent_arena.get_high_water_mark(), (size_t)2048);
 
+  struct SplitObservation {
+    size_t capacity = 0;
+    size_t peak = 0;
+  } observed;
+  observe_arena_splits(
+      [](void *context) {
+        *static_cast<SplitObservation *>(context) = {
+            persistent_arena.get_capacity(),
+            persistent_arena.get_high_water_mark()};
+      },
+      &observed);
   resplit_arenas(P1, A1, B1);
 
+  HS_EXPECT_EQ(observed.capacity, P0);
+  HS_EXPECT_EQ(observed.peak, (size_t)2048);
   HS_EXPECT_EQ(persistent_arena.get_capacity(), P1);
   HS_EXPECT_EQ(persistent_arena.get_offset(), (size_t)1024);
   HS_EXPECT_EQ(persistent_arena.get_high_water_mark(), (size_t)1024);
@@ -587,6 +600,9 @@ inline void test_resplit_arenas_preserves_persistent() {
   HS_EXPECT_EQ(bbase, abase + A1);
 
   configure_arenas_default();
+  observe_arena_splits(nullptr, nullptr);
+  HS_EXPECT_EQ(observed.capacity, P1);
+  HS_EXPECT_EQ(observed.peak, (size_t)1025);
   HS_EXPECT_EQ(persistent_arena.get_capacity(), DEFAULT_PERSISTENT_SIZE);
   HS_EXPECT_EQ(scratch_arena_a.get_capacity(), DEFAULT_SCRATCH_A_SIZE);
   HS_EXPECT_EQ(scratch_arena_b.get_capacity(), DEFAULT_SCRATCH_B_SIZE);

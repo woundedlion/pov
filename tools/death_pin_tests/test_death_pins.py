@@ -75,7 +75,8 @@ class DeathPinUniqueness(unittest.TestCase):
 
     def test_formatted_guard_is_unique_for_concrete_and_prefix_pins(self):
         source = 'HS_CHECK(index < count, "index %lu outside [0, %lu)", index, count);'
-        for pin in ("(index < count) index 5 outside [0, 2)", "(index < count) index "):
+        for pin in ("(index < count) index 5 outside [0, 2)", "(index < count) index ",
+                    "(index < count) index 5 outside [0, "):
             with self.subTest(pin=pin):
                 self.check_fixture(source, pin)
                 with self.assertRaisesRegex(SystemExit, "pin identifies 2 guard sites"):
@@ -85,6 +86,15 @@ class DeathPinUniqueness(unittest.TestCase):
         source = 'HS_CHECK(size % ALIGN == 0, "aligned %lu bytes", size);'
         self.check_fixture(source, "(size % ALIGN == 0) aligned ")
         self.assertFalse(checker.guard_matches("(size % ALIGN == 0) aligned %lu bytes", "(size % OTHER == 0) aligned 4 bytes"))
+
+    def test_formatted_guard_rejects_longer_pin(self):
+        guard = "(index < count) index %lu outside [0, %lu)"
+        self.assertFalse(checker.guard_matches(guard, "(index < count) index 5 outside [0, 2) extra"))
+
+    def test_format_scan_preserves_literal_percent_and_condition_tokens(self):
+        guard = "(c != '(' && size % d == 0) aligned %lu, 100%%"
+        self.assertTrue(checker.guard_matches(guard, "(c != '(' && size % d == 0) aligned 4, 100%"))
+        self.assertFalse(checker.guard_matches(guard, "(c != '(' && size % d == 0) aligned bad, 100%"))
 
     def test_direct_cold_failure_is_counted(self):
         source = 'hs::check_fail(HS_CHECK_SITE("false"), "allocation failed");'

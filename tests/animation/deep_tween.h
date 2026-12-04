@@ -124,17 +124,22 @@ inline void test_deep_tween_collapsed_newest_frame_reaches_one() {
 inline void test_deep_tween_all_collapsed_reaches_one() {
   using Ori = math::Orientation<8>;
   Animation::OrientationTrail<Ori, 8> trail;
-  for (int k = 0; k < 3; ++k) {
-    Ori still; // length 1 — no motion any frame
-    trail.record(still);
-  }
+  for (int k = 0; k < 3; ++k)
+    trail.record(Ori(math::make_rotation(math::Z_AXIS, 0.2f * k)));
 
-  std::vector<float> gts;
-  deep_tween(trail,
-             [&](const math::Quaternion &, float gt) { gts.push_back(gt); });
-
-  HS_EXPECT_SIZE_OR_RETURN(gts, 1);
-  HS_EXPECT_NEAR(gts.back(), 1.0f, 1e-6f);
+  const auto head = trail.get(2).orient(math::X_AXIS);
+  int emitted = 0;
+  deep_tween_frames(trail, [&](size_t record, size_t first,
+                               const math::Quaternion *samples,
+                               const float *progress, int count) {
+    ++emitted;
+    HS_EXPECT_EQ(record, size_t{2});
+    HS_EXPECT_EQ(first, size_t{0});
+    HS_EXPECT_EQ(count, 1);
+    HS_EXPECT_VEC(Ori(samples[0]).orient(math::X_AXIS), head, 1e-6f);
+    HS_EXPECT_EQ(progress[0], 1.0f);
+  });
+  HS_EXPECT_EQ(emitted, 1);
 }
 
 /**

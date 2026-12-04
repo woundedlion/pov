@@ -244,8 +244,8 @@ inline void test_growing_ring_forward_column_radii() {
         const auto shade = [&](const math::Vector &v, Fragment &f, float age) {
           if (age > 0.0f && age < 1.0f && f.v2 == floorf(f.v2)) {
             const float expected = cosf(growth(age) * (math::PI_F * 0.5f));
-            max_error =
-                fmaxf(max_error, fabsf(math::dot(v, scene.basis.v) - expected));
+            max_error = fold_worst(
+                max_error, fabsf(math::dot(v, scene.basis.v) - expected));
             ++tested;
           }
           f.color = Color4(Pixel(65535, 65535, 65535), 1.0f);
@@ -295,8 +295,8 @@ inline void test_forward_lattice_is_gap_free() {
                 const auto a = forward.map(e, fractions[k - 1], t).pixel;
                 const auto b = forward.map(e, fractions[k], t).pixel;
                 const float dx = math::centered_remainder(b.x - a.x, float(W));
-                widest =
-                    fmaxf(widest, sqrtf(dx * dx + (b.y - a.y) * (b.y - a.y)));
+                widest = fold_worst(widest,
+                                    sqrtf(dx * dx + (b.y - a.y) * (b.y - a.y)));
               }
           }
           HS_EXPECT_GT(samples, 2 * int(edges.count()));

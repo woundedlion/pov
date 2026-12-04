@@ -4,30 +4,35 @@ import math
 
 import pcb
 import sexp
-from kicad_common import F, arc_extrema, rotate_point
+from kicad_common import F, arc_points, footprint_pose, rotate_point
 
 
-def _graphic_points(node):
-    """Local-frame corner points of one footprint graphic."""
-    if str(node[0]) == "fp_circle":
-        centre = sexp.val(node, "center")
-        rim = sexp.val(node, "end")
-        x, y = float(centre[0]), float(centre[1])
-        radius = math.hypot(float(rim[0]) - x, float(rim[1]) - y)
-        return [(x - radius, y - radius), (x + radius, y - radius),
-                (x + radius, y + radius), (x - radius, y + radius)]
-    points = [(float(value[0]), float(value[1]))
-              for value in (sexp.val(node, key)
-                            for key in ("start", "mid", "end", "center"))
-              if value]
-    if str(node[0]) == "fp_arc":
-        points.extend(arc_extrema(*points[:3]))
-    for vertex in (F(F(node, "pts")[0], "xy") if F(node, "pts") else []):
-        points.append((float(vertex[1]), float(vertex[2])))
-    if str(node[0]) == "fp_rect" and len(points) == 2:
+def _graphic_points(node, place):
+    """Board-frame extrema of one footprint graphic."""
+    kind = str(node[0])
+    if kind == "fp_circle":
+        centre = tuple(map(float, sexp.val(node, "center")))
+        rim = tuple(map(float, sexp.val(node, "end")))
+        radius = math.dist(centre, rim)
+        x, y = place(centre)
+        return [(x - radius, y - radius), (x + radius, y + radius)]
+    if kind == "fp_poly":
+        points = []
+        for part in F(node, "pts")[0][1:]:
+            if part[0] == "xy":
+                points.append(place(tuple(map(float, part[1:]))))
+            elif part[0] == "arc":
+                points.extend(arc_points(*(place(tuple(map(float, sexp.val(part, key))))
+                                           for key in ("start", "mid", "end"))))
+        return points
+    points = [tuple(map(float, value)) for key in ("start", "mid", "end", "center")
+              if (value := sexp.val(node, key))]
+    if kind == "fp_arc":
+        return arc_points(*map(place, points))
+    if kind == "fp_rect" and len(points) == 2:
         (x0, y0), (x1, y1) = points
         points = [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
-    return points
+    return [place(point) for point in points]
 
 
 def courtyard_box(footprint):
@@ -36,18 +41,21 @@ def courtyard_box(footprint):
     The box circumscribes the courtyard, so it over-reports a clash between two
     interlocking outlines.
     """
-    placement = sexp.val(footprint, "at")
-    origin = (float(placement[0]), float(placement[1]))
-    rotation = float(placement[2]) if len(placement) > 2 else 0.0
-    xs, ys = [], []
+    origin_x, origin_y, rotation = footprint_pose(footprint)
+
+    def place(point):
+        x, y = rotate_point(point, rotation)
+        return origin_x + x, origin_y + y
+
+    points = []
     for child in footprint:
         if not (isinstance(child, list) and child):
             continue
         layer = sexp.val(child, "layer")
         if not layer or str(layer[0]) not in pcb.COURTYARD_LAYERS:
             continue
-        for point in _graphic_points(child):
-            x, y = rotate_point(point, rotation)
-            xs.append(origin[0] + x)
-            ys.append(origin[1] + y)
-    return (min(xs), min(ys), max(xs), max(ys)) if xs else None
+        points.extend(_graphic_points(child, place))
+    if not points:
+        return None
+    xs, ys = zip(*points)
+    return min(xs), min(ys), max(xs), max(ys)

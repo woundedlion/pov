@@ -992,6 +992,7 @@ inline void test_pullback_ripple_lazy_preparation() {
   const auto result = Policy::apply(math::X_AXIS, frame, prepared);
   HS_EXPECT_EQ(result.sphere, expected.sphere);
   HS_EXPECT_EQ(result.path_length, expected.path_length);
+  HS_EXPECT_FALSE(prepared.exact.has_value());
   const auto custom_intact = Custom::prepare(frame);
   HS_EXPECT_EQ(Custom::apply(math::X_AXIS, frame, custom_intact).sphere,
                math::X_AXIS);
@@ -1003,7 +1004,8 @@ inline void test_pullback_ripple_lazy_preparation() {
   HS_EXPECT_TRUE(prepared.exact.has_value());
   const auto cached_copy = prepared;
   HS_EXPECT_TRUE(cached_copy.exact.has_value());
-  const auto cached_fallback = Policy::apply(math::X_AXIS, frame, cached_copy);
+  const auto cached_fallback =
+      Policy::apply(math::X_AXIS, RippleTestFrame{}, cached_copy);
   HS_EXPECT_EQ(cached_fallback.sphere, grouped.sphere);
   HS_EXPECT_EQ(cached_fallback.path_length, grouped.path_length);
   tables.groups[0].current.fill({0.0f, 0.0f});

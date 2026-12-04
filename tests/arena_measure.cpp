@@ -4,14 +4,8 @@
  *
  * Host arena high-water-mark probe across every effect.
  *
- * Reads Arena::get_lifetime_high_water_mark() for the global arenas after each
- * effect's init + hs_test::smoke_frames() frames under the fixed-cadence clock,
- * to size DEVICE_GLOBAL_ARENA_SIZE (HS_DEVICE_ARENA_BYTES). The lifetime peak
- * survives mid-window arena re-splits. The host global arena is oversized so
- * nothing OOMs mid-measure.
- *
- * Gate: charges fixed partitions at capacity and the host-inflated remainder
- * at its high-water mark. Capacities are sampled after init and each frame.
+ * Charges fixed aligned capacities and the host-inflated partition's peak
+ * usage within each active split. Reports lifetime per-arena peaks separately.
  */
 #include <algorithm>
 #include <cstdint>
@@ -40,7 +34,6 @@ template <typename EffectT> void measure(const char *name) {
   scratch_arena_b.reset_peak_tracking();
 
   EffectT effect;
-  effect.init();
   size_t charged_peak = 0;
   const char *worst_partition = "";
   auto sample = [&] {
@@ -48,22 +41,27 @@ template <typename EffectT> void measure(const char *name) {
                              &scratch_arena_b};
     const char *names[] = {"persistent", "scratchA", "scratchB"};
     constexpr size_t INFLATION = GLOBAL_ARENA_SIZE - DEVICE_GLOBAL_ARENA_SIZE;
+    constexpr size_t ALIGN = alignof(std::max_align_t);
     size_t charged = 0;
     const char *remainder = "";
     for (int i = 0; i < 3; ++i) {
       const size_t capacity = arenas[i]->get_capacity();
-      if (capacity >= INFLATION) {
-        charged += arenas[i]->get_lifetime_high_water_mark();
+      const bool inflated = capacity >= INFLATION;
+      const size_t bytes =
+          inflated ? arenas[i]->get_high_water_mark() : capacity;
+      charged += i < 2 ? (bytes + ALIGN - 1) & ~(ALIGN - 1) : bytes;
+      if (inflated)
         remainder = names[i];
-      } else {
-        charged += capacity;
-      }
     }
     if (charged > charged_peak) {
       charged_peak = charged;
       worst_partition = remainder;
     }
   };
+  observe_arena_splits(
+      [](void *context) { (*static_cast<decltype(sample) *>(context))(); },
+      &sample);
+  effect.init();
   sample();
   for (int f = 0; f < FRAMES; ++f) {
     hs_test::pin_frame_clock(f);
@@ -71,6 +69,7 @@ template <typename EffectT> void measure(const char *name) {
     effect.advance_display();
     sample();
   }
+  observe_arena_splits(nullptr, nullptr);
   volatile auto px = effect.get_pixel(0, 0); // keep the render live
   (void)px;
 

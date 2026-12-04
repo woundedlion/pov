@@ -72,6 +72,26 @@ inline void test_motion_repeating_does_not_drift() {
   HS_EXPECT_TRUE(bounded);
 }
 
+/** @brief Retuning a live path preserves phase and its curved orientation. */
+inline void test_motion_duration_scrub_tracks_path() {
+  ProceduralPath path;
+  path.f = [](float t) {
+    return math::lissajous(1.06f, 1.06f, 0.0f, t * 5.909f);
+  };
+  math::Orientation<16> orientation;
+  Timeline timeline;
+  auto *motion = timeline.add_get(
+      0, Animation::Motion<288, 16>(orientation, path, 50, {.repeat = true}),
+      Timeline::Pin::PINNED);
+  float phase = 0.0f;
+  for (int duration = 50; duration >= 41; --duration) {
+    motion->set_duration(duration);
+    timeline.step(fake_canvas());
+    phase += 1.0f / duration;
+    HS_EXPECT_VEC(orientation.orient(math::Y_AXIS), path.f(phase), 1e-4f);
+  }
+}
+
 /** @brief Verifies reanchor preserves orientation continuity when the live path changes. */
 inline void test_motion_reanchor_after_path_swap() {
   const auto step_after_swap = [](bool reanchor) {

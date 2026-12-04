@@ -119,7 +119,7 @@ inline void test_legendre_seed_is_the_signed_double_factorial() {
 /** @brief reduced_legendre times its omitted seed and sin(phi)^m factor is the
  *         full associated Legendre polynomial. */
 inline void test_reduced_legendre_restores_the_full_polynomial() {
-  for (int l = 0; l <= 6; ++l)
+  for (int l = 0; l <= 10; ++l)
     for (int m = 0; m <= l; ++m)
       for (int step = 0; step <= 40; ++step) {
         const double x = -1.0 + step * (2.0 / 40.0);
@@ -128,7 +128,9 @@ inline void test_reduced_legendre_restores_the_full_polynomial() {
                                     l, m, static_cast<float>(x))) *
                                 static_cast<double>(SHMath::legendre_seed(m)) *
                                 std::pow(sine, static_cast<double>(m));
-        HS_EXPECT_NEAR(restored, legendre_reference(l, m, x), 2e-4);
+        const double expected = legendre_reference(l, m, x);
+        HS_EXPECT_NEAR(restored, expected,
+                       2e-4 * std::max(1.0, std::abs(expected)));
       }
 }
 
@@ -184,9 +186,9 @@ inline void test_harmonic_scale_folds_in_the_seed() {
 }
 
 /** @brief The Cartesian harmonic kernel reproduces the angular reference over
- *         the sphere for every mode through l = 5. */
+ *         the sphere for every mode through l = 10. */
 inline void test_spherical_harmonic_matches_the_angular_reference() {
-  for (int l = 0; l <= 5; ++l)
+  for (int l = 0; l <= 10; ++l)
     for (int m = -l; m <= l; ++m) {
       const float scale = SHMath::harmonic_scale(l, m);
       for (int phi_step = 1; phi_step < 12; ++phi_step)

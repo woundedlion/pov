@@ -44,8 +44,8 @@ inline void test_float_dropdown_lint() {
   class DropdownEffect : public Effect {
   public:
     DropdownEffect() : Effect(1, 1) {
-      static constexpr const char *OPTIONS[] = {"A", "B", "C", "D"};
-      register_param("Shape", &shape, OPTIONS, 4);
+      static constexpr const char *OPTIONS[] = {"A", "B", "C"};
+      register_param("Shape", &shape, OPTIONS, 3);
     }
     void draw_frame() override {
       Canvas canvas(*this);
@@ -56,7 +56,7 @@ inline void test_float_dropdown_lint() {
     bool probed = false;
   };
   DropdownEffect effect;
-  for (float current : {0.0f, 3.0f}) {
+  for (float current : {0.0f, 1.0f, 2.0f}) {
     effect.shape = current;
     effect.initial = current;
     effect.probed = false;

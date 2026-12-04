@@ -24,7 +24,9 @@ if(DEFINED FIXTURE_DIR)
       "struct Missing : AnimationBase<Missing> {}"
       "class Missing : public Mixin<int>, public AnimationBase<Missing> {}"
       "template <typename Derived, int N> class Root : public AnimationBase<Derived> {}\; class Missing : public Root<Missing, 3> {}"
-      "template <typename P> class Loop : public AnimationBase<Loop<P>> {}\; using Missing = Loop<int>")
+      "template <typename P> class Loop : public AnimationBase<Loop<P>> {}\; using Missing = Loop<int>"
+      "template <typename P> class Loop : public AnimationBase<Loop<P>> {}\;\n#include <limits>\nusing Missing = Loop<int>"
+      "template <typename P> class Loop : public AnimationBase<Loop<P>> {}\; using Missing = Animation::Loop<int>")
     file(WRITE "${FIXTURE_DIR}/fixture.h"
       "class Present : public AnimationBase<Present> {};\n${_declaration};\nLARGEST_CONCRETE_ANIM_SIZE = largest_sizeof<Present>();\n")
     execute_process(COMMAND "${CMAKE_COMMAND}" "-DCORE_DIR=${FIXTURE_DIR}"
@@ -63,12 +65,13 @@ set(_aliases "")
 foreach(_hdr IN LISTS _headers)
   file(READ "${_hdr}" _text)
   hs_strip_cxx_noise(_text)
+  string(REGEX REPLACE "#[ \t]*include[ \t]*<[^\n>]*>" "" _text "${_text}")
   string(REGEX MATCHALL
     "(class|struct)[ \t\r\n]+[A-Za-z0-9_]+([ \t\r\n]+final)?[ \t\r\n]*:[^;{]*"
     _matches "${_text}")
   list(APPEND _decls ${_matches})
   string(REGEX MATCHALL
-    ">?[ \t\r\n]*using[ \t\r\n]+[A-Za-z0-9_]+[ \t\r\n]*=[ \t\r\n]*[A-Za-z0-9_]+[ \t\r\n]*<"
+    ">?[ \t\r\n]*using[ \t\r\n]+[A-Za-z0-9_]+[ \t\r\n]*=[ \t\r\n]*(Animation::)?[A-Za-z0-9_]+[ \t\r\n]*<"
     _matches "${_text}")
   list(APPEND _aliases ${_matches})
 endforeach()
@@ -120,8 +123,8 @@ foreach(_alias IN LISTS _aliases)
     continue()
   endif()
   string(REGEX REPLACE
-    "^[ \t\r\n]*using[ \t\r\n]+([A-Za-z0-9_]+)[ \t\r\n]*=[ \t\r\n]*([A-Za-z0-9_]+).*$"
-    "\\1;\\2" _pair "${_alias}")
+    "^[ \t\r\n]*using[ \t\r\n]+([A-Za-z0-9_]+)[ \t\r\n]*=[ \t\r\n]*(Animation::)?([A-Za-z0-9_]+).*$"
+    "\\1;\\3" _pair "${_alias}")
   list(GET _pair 0 _name)
   list(GET _pair 1 _target)
   if(_target IN_LIST _templated AND NOT _name IN_LIST _concrete)

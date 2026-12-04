@@ -100,8 +100,9 @@ inline void test_json_number_grammar() {
     HS_EXPECT_TRUE(parser.complete());
     HS_EXPECT_EQ(value.kind, JsonValue::Kind::NUMBER);
   }
-  for (const char *text : {"inf", "infinity", "nan", "-nan", "0x1p3", "+1",
-                           ".5", "5.", "01", "-01", "1e", "1e+", "-", "1e-"}) {
+  for (const char *text :
+       {"inf", "infinity", "nan", "-nan", "0x1p3", "+1", ".5", "5.", "01",
+        "-01", "1e", "1e+", "-", "1e-", "1e500", "-1e500"}) {
     JsonParser parser{text};
     parser.parse_value();
     HS_EXPECT_FALSE(parser.complete());

@@ -7,6 +7,7 @@
 #include "tests/test_fixture.h"
 #include "tests/test_harness.h"
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdio>
 #include <cstdlib>
@@ -30,11 +31,13 @@ void *allocate(std::size_t size) {
 void *allocate_aligned(std::size_t size, std::align_val_t alignment) {
   if (g_counting)
     ++g_allocations;
-  const auto align = static_cast<std::size_t>(alignment);
+  const auto align =
+      std::max(static_cast<std::size_t>(alignment), sizeof(void *));
+  const auto bytes = std::max(size, std::size_t{1});
 #ifdef _WIN32
-  void *p = _aligned_malloc(size ? size : 1, align);
+  void *p = _aligned_malloc(bytes, align);
 #else
-  void *p = std::aligned_alloc(align, (size + align - 1) / align * align);
+  void *p = std::aligned_alloc(align, (bytes + align - 1) / align * align);
 #endif
   if (p)
     return p;
@@ -146,7 +149,10 @@ int main() {
     CountAllocations count;
     void *probe = ::operator new(1);
     ::operator delete(probe);
-    HS_EXPECT_EQ(g_allocations, 1);
+    constexpr auto SMALL_ALIGN = static_cast<std::align_val_t>(1);
+    void *aligned_probe = ::operator new(0, SMALL_ALIGN);
+    ::operator delete(aligned_probe, SMALL_ALIGN);
+    HS_EXPECT_EQ(g_allocations, 2);
   }
 #define HS_DRAW_WITHOUT_HEAP(name) draw_without_heap<name>(#name);
   HS_EFFECT_LIST(HS_DRAW_WITHOUT_HEAP)

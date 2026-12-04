@@ -253,10 +253,8 @@ inline void lint_dead_sliders(Effect &effect, const char *name) {
     float target = parameter_probe_target(def, cur);
     // Dropdowns normalize to integral option indices.
     if (def.is_enum() || def.is_integer()) {
-      target =
-          cur < (def.min + def.max) * 0.5f ? ceilf(target) : floorf(target);
-      if (target == cur)
-        continue;
+      target = target > cur ? ceilf(target) : floorf(target);
+      HS_EXPECT_NE(target, cur);
     }
     HS_EXPECT_EQ(effect.updateParameter(def.name, target),
                  ParamSetResult::APPLIED);

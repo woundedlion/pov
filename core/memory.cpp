@@ -100,10 +100,29 @@ HS_COLD ScratchBases split_bases(const char *who, size_t persistent,
            static_cast<unsigned long>(GLOBAL_ARENA_SIZE));
   return {a_base, b_base};
 }
+#if !defined(ARDUINO) && !defined(__EMSCRIPTEN__)
+void (*split_observer)(void *) = nullptr;
+void *split_context = nullptr;
+
+void report_split() {
+  if (split_observer)
+    split_observer(split_context);
+}
+#endif
 } // namespace
+
+#if !defined(ARDUINO) && !defined(__EMSCRIPTEN__)
+void observe_arena_splits(void (*observer)(void *), void *context) {
+  split_observer = observer;
+  split_context = context;
+}
+#endif
 
 FLASHMEM void configure_arenas(size_t persistent, size_t scratch_a,
                                size_t scratch_b) {
+#if !defined(ARDUINO) && !defined(__EMSCRIPTEN__)
+  report_split();
+#endif
   ArenaResetHook::run_all();
   const ScratchBases bases =
       split_bases("configure_arenas", persistent, scratch_a, scratch_b);
@@ -127,6 +146,9 @@ FLASHMEM void resplit_arenas(size_t persistent, size_t scratch_a,
            "resplit_arenas: both scratch arenas must be empty");
   const ScratchBases bases =
       split_bases("resplit_arenas", persistent, scratch_a, scratch_b);
+#if !defined(ARDUINO) && !defined(__EMSCRIPTEN__)
+  report_split();
+#endif
   persistent_arena.rebind_capacity(persistent);
   persistent_arena.reset_high_water_mark();
   scratch_arena_a.rebind(global_arena_block + bases.a, scratch_a);

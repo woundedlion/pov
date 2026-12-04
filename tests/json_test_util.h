@@ -7,6 +7,7 @@
  */
 #pragma once
 
+#include <bit>
 #include <cstdint>
 #include <cstdlib>
 #include <string>
@@ -277,7 +278,9 @@ struct JsonParser {
     }
     const std::string number(source.substr(start, position - start));
     value.number = std::strtod(number.c_str(), &end);
-    failed |= end != number.c_str() + number.size();
+    constexpr uint64_t EXPONENT = 0x7ff0000000000000ULL;
+    failed |= end != number.c_str() + number.size() ||
+              (std::bit_cast<uint64_t>(value.number) & EXPONENT) == EXPONENT;
     return value;
   }
 };

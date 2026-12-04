@@ -70,6 +70,10 @@ def main():
     parser.add_argument("--exclude", action="append", default=[], type=Path,
                         help="Skip this suite directory, relative to --root; repeatable.")
     args = parser.parse_args()
+    if args.only is not None and args.suite is None:
+        parser.error("--only requires --suite")
+    if args.exclude and args.suite is not None:
+        parser.error("--exclude cannot be combined with --suite")
     root = args.root.resolve()
     if args.suite is not None:
         return run_suite(parser, root, args.suite, args.only)
