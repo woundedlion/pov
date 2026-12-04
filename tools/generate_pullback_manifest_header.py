@@ -294,6 +294,10 @@ def _validate_oracle(document: dict, path: Path) -> None:
     corpus_presets = corpus.get("presets")
     _require(isinstance(corpus_presets, list) and corpus_presets,
              f"{path}: oracle presets are required")
+    preset_count, _ = protocol_definition()
+    _require(all(type(preset) is int and 0 <= preset < preset_count
+                 for preset in corpus_presets),
+             f"{path}: oracle presets contain an invalid index")
     probe_presets = []
     for probe in probes:
         _require(isinstance(probe, dict),

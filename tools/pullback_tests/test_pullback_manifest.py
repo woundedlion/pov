@@ -180,6 +180,23 @@ class ManifestValidation(unittest.TestCase):
             ):
                 generator.load_and_validate(manifest_dir)
 
+    def test_oracle_presets_are_checked_through_loader(self):
+        preset_count, _ = generator.protocol_definition()
+        with _staged_manifest() as manifest_dir:
+            path = manifest_dir / "peirce_fast_square.json"
+            oracle = generator._load(path)
+            for preset in (preset_count - 1, preset_count):
+                oracle["corpus"]["presets"] = [preset]
+                oracle["corpus"]["framebuffer"]["probes"][0]["preset"] = preset
+                path.write_text(json.dumps(oracle), encoding="utf-8")
+                if preset == preset_count - 1:
+                    generator.load_and_validate(manifest_dir)
+                else:
+                    with self.assertRaisesRegex(
+                        generator.ManifestError, "oracle presets contain an invalid index"
+                    ):
+                        generator.load_and_validate(manifest_dir)
+
     def test_new_oracle_is_discovered_and_validated(self):
         with _staged_manifest() as manifest_dir:
             path = manifest_dir / "new_oracle.json"
