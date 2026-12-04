@@ -273,8 +273,8 @@ inline void test_edge_reciprocity_high() {
 /** @brief Returns the cubemap fixture retained for the test process. */
 inline const ReactionGraph::CubemapLUT &built_cubemap_lut() {
   struct Fixture {
-    uint8_t buffer[ReactionGraph::CubemapLUT::BYTES +
-                   RD_N * sizeof(math::Vector) + 64];
+    alignas(ReactionGraph::CubemapLUT::Texel)
+        uint8_t buffer[ReactionGraph::CubemapLUT::BYTES];
     Arena arena;
     ReactionGraph::CubemapLUT lut;
     Fixture() : arena(buffer, sizeof(buffer)) { lut.build(arena); }

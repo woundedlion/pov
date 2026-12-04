@@ -146,21 +146,12 @@ struct CubemapLUT {
   };
 
   /**
-   * @brief Allocates and populates the LUT from the given arena.
-   * @param arena Arena backing the retained 6×RES² table plus a transient
-   *        lattice scratch rewound on return; provision for the peak, not the
-   *        table alone, or this traps mid-build.
-   * @details Texels are filled in lookup()'s (face*RES+y)*RES+x index order.
+   * @brief Populates the LUT from the generated lattice.
+   * @param arena Arena the table is allocated in.
    */
   HS_FLASH_MEMBER void build(Arena &arena) {
     validate_neighbor_runs();
-    data.bind(arena, TEXELS);
-    // Precompute every lattice point once into scratch for the hill-climb.
-    ScratchScope lattice_guard(arena);
-    math::Vector *lattice = arena.allocate_n<math::Vector>(RD_N);
-    for (int i = 0; i < RD_N; ++i)
-      lattice[i] = node(i);
-    fill(lattice);
+    build(arena, node_positions);
   }
 
   /**
