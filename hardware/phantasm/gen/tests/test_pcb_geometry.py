@@ -53,6 +53,27 @@ class FootprintBoundsTests(unittest.TestCase):
             self.assertAlmostEqual(actual, expected)
 
 
+    def test_rotated_custom_pad_obstructs_only_its_board_extent(self):
+        probe = sexp.parse_one(
+            '(footprint "Probe" (layer "F.Cu") (at 20 20 90)'
+            ' (property "Reference" "U1")'
+            ' (pad "1" smd custom (at 1 2 90) (size 0.5 0.5) (layers "F.Cu")'
+            ' (primitives (gr_line (start 0 0) (end 4 0) (width 0.5)))))')
+        reserved = sexp.parse_one(
+            '(footprint "Terminal" (layer "F.Cu") (at 30 20 0)'
+            ' (property "Reference" "J1")'
+            ' (zone (name "Terminal wire access")'
+            ' (polygon (pts (xy 21.5 15.5) (xy 22.5 15.5)'
+            ' (xy 22.5 16.5) (xy 21.5 16.5)))))')
+        with self.assertRaisesRegex(ValueError, "J1 Terminal wire access obstructed by U1"):
+            pcb.validate_front_access([reserved, probe], pcb.QUILTER_LENGTH)
+
+        points = F(F(F(reserved, "zone")[0], "polygon")[0], "pts")[0]
+        points[1:] = [["xy", 19.5, 18.5], ["xy", 20.5, 18.5],
+                      ["xy", 20.5, 19.5], ["xy", 19.5, 19.5]]
+        pcb.validate_front_access([reserved, probe], pcb.QUILTER_LENGTH)
+
+
 class RotatedBoundsTests(unittest.TestCase):
     BOX = (-1.0, -3.0, 2.0, 4.0)
 

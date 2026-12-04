@@ -195,7 +195,8 @@ def validate_front_access(footprints, length):
         if ref.startswith("H"):
             continue
         x, y, angle = map(float, sexp.val(node, "at"))
-        x0, y0, x1, y1 = _rot_bb(fp_bbox(node, graphic_layers=COURTYARD_LAYERS), angle)
+        local_bounds = fp_bbox(node, graphic_layers=COURTYARD_LAYERS, frame_rotation=angle)
+        x0, y0, x1, y1 = _rot_bb(local_bounds, angle)
         boxes[ref] = (x + x0, y + y0, x + x1, y + y1)
     for node in footprints:
         ref = connectivity.footprint_reference(node)
@@ -405,18 +406,25 @@ def _on_layers(node, layers):
     return any(str(name) in layers for name in names)
 
 
-def fp_bbox(node, pads_only=False, graphic_layers=None):
+def fp_bbox(node, pads_only=False, graphic_layers=None, frame_rotation=0):
     """Footprint bounding box (minx,miny,maxx,maxy) in its local (origin) frame,
     over pads plus (unless `pads_only`) graphic outlines, restricted to
     `graphic_layers` when given. Pads-only and custom-pad bounds follow the copper geometry;
-    the placement envelope uses a max-dimension radius for other pads."""
+    the placement envelope uses a max-dimension radius for other pads.
+    `frame_rotation` is the footprint angle for embedded pads with board angles."""
     xs = []; ys = []
     for c in node:
         if not (isinstance(c, list) and c):
             continue
         if c[0] == "pad":
             if pads_only or str(c[3]) == "custom":
-                copper = connectivity.pad_copper(c, (0, 0), 0, ["F.Cu"])
+                pad = c
+                if frame_rotation:
+                    pad = copy.deepcopy(c)
+                    at = F(pad, "at")[0]
+                    pad_angle = float(at[3]) if len(at) > 3 else 0
+                    at[3:] = [pad_angle - frame_rotation]
+                copper = connectivity.pad_copper(pad, (0, 0), 0, ["F.Cu"])
                 x0, y0, x1, y1 = connectivity.copper_bounds(copper)
                 xs += [x0, x1]; ys += [y0, y1]
                 continue
