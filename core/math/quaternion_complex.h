@@ -338,22 +338,15 @@ struct Complex {
    * point-at-infinity conventions (magnitude clamp, 0/0 -> 0) use project_div().
    */
   Complex operator/(const Complex &b) const {
+    const float denom = b.squared_magnitude();
     if (fmaxf(fmaxf(fabsf(re), fabsf(im)), fmaxf(fabsf(b.re), fabsf(b.im))) >
-        0x1p63f) [[unlikely]] {
+            0x1p63f ||
+        (denom < std::numeric_limits<float>::min() &&
+         (b.re != 0.0f || b.im != 0.0f))) [[unlikely]] {
       const double a = re, c = b.re, d = b.im;
       const double norm = c * c + d * d;
       return {static_cast<float>((a * c + im * d) / norm),
               static_cast<float>((im * c - a * d) / norm)};
-    }
-    float denom = b.squared_magnitude();
-    if (denom < std::numeric_limits<float>::min() &&
-        (b.re != 0.0f || b.im != 0.0f)) [[unlikely]] {
-      const float den_re = b.re * COMPLEX_UNDERFLOW_LIFT;
-      const float den_im = b.im * COMPLEX_UNDERFLOW_LIFT;
-      denom = den_re * den_re + den_im * den_im;
-      return Complex(
-          ((re * den_re + im * den_im) / denom) * COMPLEX_UNDERFLOW_LIFT,
-          ((im * den_re - re * den_im) / denom) * COMPLEX_UNDERFLOW_LIFT);
     }
     return Complex((re * b.re + im * b.im) / denom,
                    (im * b.re - re * b.im) / denom);

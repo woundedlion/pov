@@ -1498,6 +1498,11 @@ inline void test_stereo_roundtrip() {
  * @brief Verifies ordinary complex arithmetic and finite underflow division.
  */
 inline void test_complex_arithmetic() {
+  HS_EXPECT_COMPLEX(math::Complex(3e-38f, 4e-38f) / math::Complex(2e-38f, 0),
+                    math::Complex(1.5f, 2.0f), 1e-6f);
+  const float TINY = std::numeric_limits<float>::denorm_min();
+  HS_EXPECT_COMPLEX(math::Complex(TINY, TINY) / math::Complex(TINY, 0),
+                    math::Complex(1.0f, 1.0f), 1e-6f);
   const math::Complex large(1e30f, -2e30f);
   HS_EXPECT_COMPLEX(large / large, math::Complex(1, 0), 1e-6f);
   HS_EXPECT_COMPLEX(large / large.conjugate(), math::Complex(-0.6f, -0.8f),
