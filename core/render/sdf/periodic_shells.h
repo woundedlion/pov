@@ -891,17 +891,22 @@ HS_HOT_FLASH_MEMBER Raycast::ShadedTrace shade_periodic_shells_dimension(
   Raycast::ShadedTrace result{};
   const float cell_size = prepared.geometry.cell_size;
   if (!prepared.valid || !prepared.march || !Raycast::finite(direction) ||
+      (camera.domain == Raycast::SamplingDomain::SLICE_4D) !=
+          (DIMENSIONS == 4) ||
       fabsf(math::dot(direction, direction) - 1.0f) >= 1e-4f ||
       !appearance.palette) {
     result.trace.status = Raycast::TraceStatus::INVALID_QUERY;
     return result;
   }
-  const auto direction_value =
-      camera.embedding.apply({{direction.x, direction.y, direction.z, 0}});
   const auto origin = camera.point4(direction * camera.radial_start);
+  math::Vec4 direction_value{};
   float a = 0;
-  for (int k = 0; k < DIMENSIONS; ++k)
+  for (int k = 0; k < DIMENSIONS; ++k) {
+    const auto &row = camera.embedding.m[k];
+    direction_value[k] =
+        row[0] * direction.x + row[1] * direction.y + row[2] * direction.z;
     a += direction_value[k] * direction_value[k];
+  }
   const float inverse_a = 1 / a;
   math::Vec4 cell{}, boundary{}, step{};
   for (int k = 0; k < DIMENSIONS; ++k) {
