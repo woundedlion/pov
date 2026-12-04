@@ -1,9 +1,11 @@
 #!/bin/bash
 # Source after device_lock.sh; flash the board claimed by hs_device_acquire.
 # Env knobs:
-#   HS_UPLOAD_BACKEND=auto|headless|vendor selects the upload backend. Auto uses
-#     the installed pinned headless uploader, falling back to the vendor loader.
-#   HS_TYCMD=<path> selects the headless executable.
+#   HS_UPLOAD_BACKEND=auto|headless|vendor selects the upload backend. Auto
+#     checks for tycmd in the pinned install or on PATH and uses the vendor
+#     loader only if tycmd is absent. Verification failure stops the upload.
+#   HS_TYCMD=<path> selects the headless executable and forces the headless
+#     backend in auto mode.
 # Install the pinned headless uploader with python tools/setup_teensy_uploader.py.
 
 _HS_FLASH_HELPER="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/teensy_upload.py"

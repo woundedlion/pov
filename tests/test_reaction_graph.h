@@ -194,9 +194,8 @@ inline void test_neighbors_are_local() {
 
 /**
  * @brief Verifies sampled rows are the true RD_K nearest neighbors of node().
- * @details Every STRIDE-th row is rebuilt by brute force over all other nodes
- *          under the generator's (chord^2, index) order and must match slot for
- *          slot.
+ * @details The oracle ranks `node()` values by (float chord^2, index).
+ *          Near ties can differ in the double-precision generator.
  */
 inline void test_neighbors_match_brute_force_knn() {
   constexpr int STRIDE = 37;

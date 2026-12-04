@@ -502,9 +502,9 @@ struct WarpProvider {
     return prepared;
   }
   /** @brief Path-length reduction the `SourceKey` family's lattice takes.
-   *  @return RECTANGULAR for a family that declares
-   *  `RECTANGULAR_TRANSLATION_LATTICE`, GENERAL for another lattice family,
-   *  else UNWRAPPED. */
+   *  @return The family's `REPEAT_REDUCTION` if declared. Otherwise returns
+   *  RECTANGULAR when `RECTANGULAR_TRANSLATION_LATTICE` is true, GENERAL for
+   *  another lattice family, or UNWRAPPED. */
   static consteval Warp::RepeatReduction repeat_reduction() {
     using Params = std::remove_cvref_t<
         decltype(std::declval<const FrameState &>().params)>;

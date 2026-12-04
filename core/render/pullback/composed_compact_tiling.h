@@ -147,7 +147,8 @@ public:
     return a.solid == b.solid;
   }
 
-  /** @brief Builds the parameters' solid unless it is already built.
+  /** @brief Builds the parameters' solid or rebuilds it when the band needs
+   * a different index.
    * @param params Live tiling parameters; the solid must be admitted.
    * @return True when this call rebuilt the geometry. */
   HS_FLASH_MEMBER bool refresh(const SphericalTilingSourceParams &params) {
