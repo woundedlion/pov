@@ -315,6 +315,8 @@ def index_unit_pins(node):
                     parts = c[1].rsplit("_", 2)
                     try:
                         unit = int(parts[-2])
+                        if len(parts) == 3 and int(parts[-1]) not in (0, 1):
+                            continue
                     except ValueError:
                         unit = 1
                     for d in c:
