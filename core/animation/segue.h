@@ -17,6 +17,7 @@
 #include "core/animation/preset_departure.h"
 
 #include "core/color/color.h"
+#include "core/color/palettes.h"
 
 /**
  * @brief Compile-time segue policies for MeshCarousel: the styles by which one
@@ -741,7 +742,8 @@ struct Shockwave : Base {
  */
 struct Breakdown : Base {
   static constexpr bool UNIFORM_FACE_ENDPOINTS = true; ///< Exact endpoints.
-  static constexpr int MAX_CLASSES = 16;               /**< rank[] capacity. */
+  static constexpr int MAX_CLASSES =
+      MeshPaletteBank::N; /**< rank[] capacity. */
   static constexpr float BLACK_DWELL =
       0.1f;            /**< Phase slice held all-black at the swap end. */
   int num_classes = 1; /**< Live class count, derived by reorder(). */
@@ -750,19 +752,16 @@ struct Breakdown : Base {
   /**
    * @brief Derives the class count from the per-face classes and re-randomizes
    *        the fade order for the next transition.
-   * @param face_classes Per-face palette-slot class ids (dense [0, k), the same
-   *        values face_offset receives). num_classes is set to max+1. Traps
-   *        past MAX_CLASSES, which signals raw topology classes rather than
-   *        palette slots.
+   * @param face_classes Per-face topology classes, folded into palette slots.
    */
   template <typename Classes> void reorder(const Classes &face_classes) {
     int detected = 1;
     for (size_t i = 0; i < face_classes.size(); ++i) {
-      int c = static_cast<int>(face_classes[i]) + 1;
+      const int c =
+          MeshPaletteBank::slot_of(static_cast<int>(face_classes[i])) + 1;
       if (c > detected)
         detected = c;
     }
-    HS_CHECK(detected <= MAX_CLASSES, "Breakdown: class count over rank[]");
     num_classes = detected;
     for (int i = 0; i < num_classes; ++i)
       rank[i] = static_cast<uint8_t>(i);
