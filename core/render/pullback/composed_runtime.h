@@ -994,7 +994,11 @@ private:
   /** @brief Steps the resource clocks, the projection and camera spins and
       the palette wobble. */
   HS_FLASH_MEMBER void advance_runtime() {
-    if constexpr (Traits::SOURCE_MORPH)
+    if constexpr (Traits::SOURCE_MORPH && TEMPORAL_SAMPLING)
+      clocks.advance(&state->source_morph, state->initialized
+                                               ? &state->previous.source_morph
+                                               : nullptr);
+    else if constexpr (Traits::SOURCE_MORPH)
       clocks.advance(&state->source_morph);
     else
       clocks.advance();

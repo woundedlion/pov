@@ -186,9 +186,13 @@ public:
    * @details Each clock is compiled in only when its field exists. Affine
    * rotations accumulate independently for each affine warp.
    * @param morph Active source transition, or null.
+   * @param retained Retained transition covering the final interval, or null.
    */
   HS_O3_FN HS_HOT_INLINE void
-  advance(const Source::EndpointMorph<Params> *morph = nullptr) {
+  advance(const Source::EndpointMorph<Params> *morph = nullptr,
+          const Source::EndpointMorph<Params> *retained = nullptr) {
+    if (morph && !morph->from && !morph->snapped && retained)
+      morph = retained;
     params->visit([&]<typename Resource>(const auto &family) HS_HOT_INLINE {
       auto &clock = clocks.template get<Resource::KEY>();
       if constexpr (Resource::KIND == ResourceKind::ROTATION) {
