@@ -47,7 +47,10 @@ PreparedFace::setup_frame_and_polygon(std::span<const math::Vector> vertices,
     scratch.verts_3d[i] = v;
     center = center + v;
   }
-  center.normalize();
+  const float center_sq = math::dot(center, center);
+  center = center_sq >= math::EPS_NORMALIZE_SQ
+               ? center / sqrtf(center_sq)
+               : math::normalized_or(scratch.verts_3d[0], math::X_AXIS);
 
   basis_u = math::perpendicular_axis(center);
   basis_w = math::cross(center, basis_u).normalized();
