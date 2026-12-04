@@ -61,6 +61,34 @@ struct CompiledHankin {
    * compiled. */
   uint32_t topology_key = 0;
 
+  /** @brief Creates an empty compiled pattern. */
+  CompiledHankin() = default;
+
+  /** @brief Transfers a compiled pattern.
+   * @param other Source pattern, left empty. */
+  CompiledHankin(CompiledHankin &&other) noexcept { *this = std::move(other); }
+
+  /** @brief Transfers a compiled pattern and rebinds owned corners.
+   * @param other Source pattern, left empty unless self-assigned.
+   * @return This pattern. */
+  CompiledHankin &operator=(CompiledHankin &&other) noexcept {
+    if (this == &other)
+      return *this;
+    const auto *corners = other.corner_src.data();
+    const bool owned = corners && corners == other.base_vertices.data();
+    base_vertices = std::move(other.base_vertices);
+    static_vertices = std::move(other.static_vertices);
+    dynamic_instructions = std::move(other.dynamic_instructions);
+    face_counts = std::move(other.face_counts);
+    faces = std::move(other.faces);
+    static_offset = std::exchange(other.static_offset, 0);
+    topology_key = std::exchange(other.topology_key, 0);
+    corner_src =
+        owned ? ArenaSpan<math::Vector>(base_vertices) : other.corner_src;
+    other.corner_src = {};
+    return *this;
+  }
+
   /**
    * @brief Returns the corner vertex a HankinInstruction index refers to.
    * @param i Corner index into `corner_src`.
