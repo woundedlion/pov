@@ -314,27 +314,24 @@ canonical_octet_order(const std::array<float, 4> &ambient) {
 }
 
 /** @brief Prepares canonical plane positions, speeds and inverse speeds.
- * @param origins Canonical ray origin.
+ * @param origins Canonical coordinates at the near ray bound.
  * @param rates Canonical coordinate rates.
- * @param near_value Near ray bound.
  * @param positions Receives family positions.
  * @param speeds Receives family speeds.
  * @param inverses Receives reciprocal speeds. */
 __attribute__((always_inline)) inline void prepare_octet_planes(
     const std::array<float, 4> &origins, const std::array<float, 4> &rates,
-    float near_value, std::array<float, 4> &positions,
-    std::array<float, 4> &speeds, std::array<float, 4> &inverses) {
+    std::array<float, 4> &positions, std::array<float, 4> &speeds,
+    std::array<float, 4> &inverses) {
   float position = 0.0f, speed = 0.0f;
-  std::array<float, 4> near;
   for (int m = 0; m < 4; ++m) {
-    near[m] = origins[m] + near_value * rates[m];
-    position += near[m];
+    position += origins[m];
     speed += rates[m];
   }
   positions[0] = 0.5f * position;
   speeds[0] = 0.5f * speed;
   for (int m = 0; m < 3; ++m) {
-    positions[m + 1] = positions[0] - near[m];
+    positions[m + 1] = positions[0] - origins[m];
     speeds[m + 1] = speeds[0] - rates[m];
   }
   const float product = speeds[0] * speeds[1] * speeds[2] * speeds[3];
@@ -355,21 +352,22 @@ __attribute__((always_inline)) inline void prepare_octet_planes(
 struct OctetWalk4 {
   const std::array<float, 4> &components; ///< Canonical unit direction.
   const std::array<float, 4> &rates;      ///< Scaled coordinate rates.
-  const std::array<float, 4> &origins;    ///< Scaled canonical origin.
+  const std::array<float, 4>
+      &origins; ///< Reduced canonical coordinates at the near bound.
   const std::array<float, 4> &positions; ///< Plane positions at the near bound.
   const std::array<float, 4> &speeds;    ///< Plane crossing rates.
   const std::array<float, 4> &inverses;  ///< Reciprocal plane rates.
   float near_value;                      ///< Near ray bound.
-  float far;                             ///< Far ray bound.
-  float inverse_scale;                   ///< Reciprocal framework scale.
-  float scale;                           ///< Framework world scale.
-  float wire_radius;                     ///< Strut radius in world units.
-  float support_base;                    ///< Support at the ray origin.
-  float support_rate;                    ///< Support growth along the ray.
-  const Raycast::Footprint &footprint;   ///< Pixel footprint.
-  int &crossings;                        ///< Counted candidate crossings.
-  int budget;                            ///< Maximum candidate crossings.
-  CoveredCrossings &covered;             ///< Retained crossings.
+  float span;                          ///< Length of the admitted ray interval.
+  float inverse_scale;                 ///< Reciprocal framework scale.
+  float scale;                         ///< Framework world scale.
+  float wire_radius;                   ///< Strut radius in world units.
+  float support_base;                  ///< Support at the near ray bound.
+  float support_rate;                  ///< Support growth along the ray.
+  const Raycast::Footprint &footprint; ///< Pixel footprint.
+  int &crossings;                      ///< Counted candidate crossings.
+  int budget;                          ///< Maximum candidate crossings.
+  CoveredCrossings &covered;           ///< Retained crossings.
 };
 
 /** @brief Evaluates the exact owned-class distance of a surviving crossing.
@@ -379,7 +377,7 @@ struct OctetWalk4 {
  * @param bounds Integer distance bounds.
  * @param threshold Support threshold in fixed-point units.
  * @param support2 Squared filtered support.
- * @param t Ray distance.
+ * @param offset Distance from the near bound.
  * @tparam CLASSES Retained crossing class count.
  */
 template <size_t CLASSES>
@@ -387,11 +385,11 @@ __attribute__((always_inline)) inline void
 retain_octet_crossing(const OctetWalk4 &state, float sign,
                       const std::array<OctetPair4, CLASSES> &pairs,
                       const std::array<uint32_t, CLASSES> &bounds,
-                      uint32_t threshold, float support2, float t) {
+                      uint32_t threshold, float support2, float offset) {
   std::array<float, 4> residual;
   std::array<float, 4> rounded;
   for (int m = 0; m < 4; ++m) {
-    const float q = state.origins[m] + state.rates[m] * t;
+    const float q = state.origins[m] + state.rates[m] * offset;
     rounded[m] = roundf(q);
     residual[m] = q - rounded[m];
   }
@@ -431,10 +429,11 @@ retain_octet_crossing(const OctetWalk4 &state, float sign,
     return;
   const float field =
       state.scale * sqrtf(numerator / denominator) - state.wire_radius;
+  const float t = state.near_value + offset;
   const float width = state.footprint.at(t);
   const float coverage = footprint_coverage(width, field);
   // The counted walk can round its last crossing past the far bound.
-  if (coverage > 0.0f && t <= state.far)
+  if (coverage > 0.0f && offset <= state.span)
     state.covered.insert(t, coverage);
 }
 
@@ -468,14 +467,14 @@ walk_octet_family(const OctetWalk4 &state, int flipped, float sign,
   const float plane = ceilf(position);
   const float inverse = state.inverses[flipped + 1];
   const float step = inverse;
-  const float first = state.near_value + (plane - position) * inverse;
+  const float first = (plane - position) * inverse;
   if (!Raycast::finite(first) || !Raycast::finite(step) || !(step > 0.0f))
     return true;
   // The first plane lies at or past the near bound. A crossing within rounding of the far bound
   // carries no fog-weighted opacity either way.
-  if (first > state.far)
+  if (first > state.span)
     return true;
-  const float additional = (state.far - first) * speed;
+  const float additional = (state.span - first) * speed;
   if (additional >= static_cast<float>(state.budget - state.crossings))
     return false;
   const int count = static_cast<int>(additional) + 1;
@@ -572,34 +571,46 @@ trace_4d(const math::Vector &direction, const Raycast::PreparedCamera &camera,
          const Raycast::TraceLimits &limits,
          const Raycast::Appearance &appearance, CrossingStorage &storage) {
   const float near_value = camera.interval.near;
-  const float far = camera.interval.far;
+  const float span = camera.interval.far - near_value;
   const float inverse_scale = projection.inverse_scale;
   const float scale = SDF::OctetFramework4::HALF_CUBE * framework.cell_size;
   const float wire_radius = framework.wire_radius;
   std::array<float, 4> ambient;
   for (int axis = 0; axis < 4; ++axis)
     ambient[axis] = math::dot(direction, projection.embedding[axis]);
+  const auto fallback = [&] {
+    const SDF::OctetEvents4 events(framework, projection, direction,
+                                   camera.radial_start, near_value, footprint);
+    return trace_events(events, camera.interval, limits, appearance);
+  };
   const auto order = canonical_octet_order(ambient);
+  const float near_start = camera.radial_start + near_value;
   std::array<float, 4> components, rates, origins;
   for (int m = 0; m < 4; ++m) {
     const uint8_t axis = order[m];
     const float local = ambient[axis] * inverse_scale;
-    const float start = projection.origin[axis] + camera.radial_start * local;
+    const float start = projection.origin[axis] + near_start * local;
+    const float signed_start = ambient[axis] < 0.0f ? -start : start;
     components[m] = fabsf(ambient[axis]);
     rates[m] = fabsf(local);
-    origins[m] = ambient[axis] < 0.0f ? -start : start;
+    origins[m] = signed_start - 2.0f * rintf(0.5f * signed_start);
   }
-  std::array<float, 4> positions, speeds, inverses;
-  prepare_octet_planes(origins, rates, near_value, positions, speeds, inverses);
-  const float support_rate = .5f * footprint.angular_radius * inverse_scale;
-  const float support_base =
-      wire_radius * inverse_scale + support_rate * footprint.radial_start;
-  CoveredCrossings covered(storage.distances, storage.coverages);
-  int crossings = 0;
   const int budget =
       std::min(limits.max_candidates, CoveredCrossings::CAPACITY);
+  if (!(rates[3] * span <= 2.0f * (budget + 1)))
+    return fallback();
+  std::array<float, 4> positions, speeds, inverses;
+  prepare_octet_planes(origins, rates, positions, speeds, inverses);
+  if (!Raycast::finite(positions[0]))
+    return fallback();
+  const float support_rate = .5f * footprint.angular_radius * inverse_scale;
+  const float support_base =
+      wire_radius * inverse_scale +
+      support_rate * (footprint.radial_start + near_value);
+  CoveredCrossings covered(storage.distances, storage.coverages);
+  int crossings = 0;
   const OctetWalk4 walk{components,    rates,     origins,     positions,
-                        speeds,        inverses,  near_value,  far,
+                        speeds,        inverses,  near_value,  span,
                         inverse_scale, scale,     wire_radius, support_base,
                         support_rate,  footprint, crossings,   budget,
                         covered};
@@ -616,11 +627,8 @@ trace_4d(const math::Vector &direction, const Raycast::PreparedCamera &camera,
   if (!walk_octet_family(walk, -1, -1.0f, DIFFERENCES) ||
       !walk_octet_family(walk, 0, 1.0f, FIRST_SUMS) ||
       !walk_octet_family(walk, 1, 1.0f, SECOND_SUMS) ||
-      !walk_octet_family(walk, 2, 1.0f, THIRD_SUM)) {
-    const SDF::OctetEvents4 events(framework, projection, direction,
-                                   camera.radial_start, near_value, footprint);
-    return trace_events(events, camera.interval, limits, appearance);
-  }
+      !walk_octet_family(walk, 2, 1.0f, THIRD_SUM))
+    return fallback();
   return covered.composite<true, Sample>(appearance, limits);
 }
 
