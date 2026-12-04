@@ -398,7 +398,8 @@ private:
     }
     const bool cached = [&] {
       if constexpr (LAB_CACHE)
-        return apply_shared_base(sample, prepared, result);
+        return fraction == prepared.fraction &&
+               apply_shared_base(sample, prepared, result);
       else
         return false;
     }();
