@@ -28,7 +28,7 @@
 
 # Environment variables PlatformIO folds into a build.
 HS_FW_CACHE_VARS="PLATFORMIO_BUILD_FLAGS PLATFORMIO_BUILD_UNFLAGS PLATFORMIO_BUILD_SRC_FLAGS PLATFORMIO_SRC_BUILD_FLAGS PLATFORMIO_BUILD_SRC_FILTER PLATFORMIO_EXTRA_SCRIPTS"
-HS_FW_TOOLCHAIN=""
+HS_FW_PIO_VERSION=""
 HS_FW_KEY=""
 HS_FW_MATERIAL=""
 HS_FW_ENTRY=""
@@ -67,7 +67,7 @@ hs_fw_cache_toolchain() {
   local core=${PLATFORMIO_CORE_DIR:-$HOME/.platformio}
   local platforms=${PLATFORMIO_PLATFORMS_DIR:-$core/platforms}
   local packages=${PLATFORMIO_PACKAGES_DIR:-$core/packages}
-  pio --version || return 2
+  printf '%s\n' "$HS_FW_PIO_VERSION"
   _hs_fw_manifest_digests platforms "$platforms" "$platforms"/teensy*/platform.json
   _hs_fw_manifest_digests packages "$packages" "$packages"/*teensy*/package.json
 }
@@ -117,16 +117,17 @@ hs_fw_cache_flags() {
 
 # Sets HS_FW_KEY and HS_FW_MATERIAL for <env> under the current environment.
 hs_fw_cache_key() {
-  local env=$1 tree
+  local env=$1 tree toolchain
   tree=$(hs_fw_cache_tree) || return
-  if [ -z "$HS_FW_TOOLCHAIN" ]; then
-    HS_FW_TOOLCHAIN=$(hs_fw_cache_toolchain) ||
+  if [ -z "$HS_FW_PIO_VERSION" ]; then
+    HS_FW_PIO_VERSION=$(pio --version) ||
       { echo "fw_cache: cannot fingerprint the PlatformIO toolchain" >&2; return 2; }
   fi
+  toolchain=$(hs_fw_cache_toolchain) || return 2
   HS_FW_MATERIAL=$(
     printf 'fw-cache 2\ntree %s\nenv %s\n' "$tree" "$env"
     hs_fw_cache_flags
-    printf '%s\n' "$HS_FW_TOOLCHAIN"
+    printf '%s\n' "$toolchain"
   )
   HS_FW_KEY=$(printf '%s\n' "$HS_FW_MATERIAL" | sha256sum | cut -c1-32)
 }
@@ -215,6 +216,9 @@ hs_fw_cache_store() {
   [ -n "$HS_FW_KEY" ] && [ "$(sed -n 's/^env //p' <<<"$HS_FW_MATERIAL")" = "$env" ] ||
     { echo "fw_cache: no key for $env" >&2; return 2; }
   tree=$(hs_fw_cache_tree) || return
+  [ "$tree" = "$(sed -n 's/^tree //p' <<<"$HS_FW_MATERIAL")" ] ||
+    { echo "fw_cache: the checkout changed during the $env build; not cached" >&2; return 1; }
+  hs_fw_cache_key "$env" || return
   [ "$tree" = "$(sed -n 's/^tree //p' <<<"$HS_FW_MATERIAL")" ] ||
     { echo "fw_cache: the checkout changed during the $env build; not cached" >&2; return 1; }
   root=$(hs_fw_cache_root)
