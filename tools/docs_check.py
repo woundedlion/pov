@@ -636,6 +636,7 @@ def bridge_method_issues(text: str, bindings: dict[str, str]) -> list[Issue]:
                 documented.add(method.groups())
     issues = []
     for cls, source in bindings.items():
+        source, _ = split_source(source, script=False)
         binding = re.search(rf'\bclass_<\s*{re.escape(cls)}\s*>\s*\([^;]+;', source)
         if not binding:
             issues.append(Issue(_BRIDGE_BINDINGS[cls].as_posix(), 1,
@@ -1224,8 +1225,14 @@ def check_repository(
             f"{EFFECT_ROSTER_SOURCE} is not tracked"))
     if _BRIDGE_README in sources:
         bindings = {}
+        visible, _, _ = visible_lines(_BRIDGE_README, sources[_BRIDGE_README])
+        bridge_expected = (any(_BRIDGE_HEADING.match(line.masked) for line in visible)
+                           or any(path in entries for path in _BRIDGE_BINDINGS.values()))
         for cls, relative in _BRIDGE_BINDINGS.items():
             if relative not in entries:
+                if bridge_expected:
+                    issues.append(Issue(relative.as_posix(), 1,
+                                        f"{cls} binding header is not tracked"))
                 continue
             try:
                 bindings[cls] = root.joinpath(*relative.parts).read_text(encoding="utf-8")
