@@ -18,9 +18,8 @@
 
 namespace math {
 
-// t is the normalized time factor in [0, 1]. Easings are unclamped apart from
-// the guards their math requires: t outside [0, 1] extrapolates, and
-// cubic/elastic variants can return values outside [0, 1].
+// Time outside [0, 1] extrapolates unless guarded by the easing.
+// ease_out_elastic can overshoot within that time interval.
 
 /**
  * @brief Easing function: Cubic Interpolation (In-Out).

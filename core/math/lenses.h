@@ -46,7 +46,7 @@ inline constexpr int POLYHEDRAL_REFLECTION_LIMIT = 24;
 /**
  * @brief Applies a trig-free glitch lens to a sphere direction.
  * @param v Unit direction vector on the sphere.
- * @return Direction after latitude doubling and azimuth tripling; returns
+ * @return Direction after polar-angle doubling and azimuth tripling; returns
  * the up vector near the lens axis.
  */
 inline math::Vector glitch_lens(const math::Vector &v) {

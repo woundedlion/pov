@@ -834,7 +834,6 @@ public:
 
   /**
    * @brief Destroys every committed ring and empties the pool.
-   * @details The device ScalarFn member is not trivially destructible.
    */
   void release() {
     for (int s = 0; s < count; ++s) {

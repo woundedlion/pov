@@ -48,20 +48,16 @@
  * A callable static Derived::transition_admitted(from, to) is detected by name.
  * Returning false refuses an automatic timed departure.
  *
- * Optional hook bindings:
- * - `blend_params(progress)`: writes a Lerp's interpolated parameters; the
- *   default interpolates the described fields (`PARAMETER_FIELDS`, else
- *   `Params::FIELDS`).
- * - `set_preset_opacity(value)`: receives a Fade's opacity; required for Fade.
- * - `adopt_params(target)`: installs new parameters; bind it to update state
- *   computed from them.
- * - `transition_armed(target)`: called when a Lerp starts.
- * - `finish_blend(target)`: used instead of adopt_params() at the end of a Lerp
- *   and at a Fade's midpoint.
- * - `preset_params(index)`: computes a preset's parameters at runtime instead
- *   of taking them from its row.
- * - `initial_params()`: startup parameters, instead of the first preset's.
- * - `after_profile_preset()`: runs after `profile_select_preset()` selects a preset.
+ * Optional bindings in `Control::ChoreographyHook`:
+ * - `BLEND_PARAMS`: `void(float)` applies interpolated parameters.
+ * - `PRESET_OPACITY`: `void(float)` applies the opacity of a Fade.
+ * - `ADOPT_PARAMS`: `void(const Params &)` installs parameters.
+ * - `TRANSITION_ARMED`: `void(const Params &)` observes a Lerp's target.
+ * - `FINISH_BLEND`: `void(const Params &)` commits the end of a Lerp or the
+ *   midpoint of a Fade.
+ * - `PRESET_PARAMS`: `Params(size_t)` computes a preset's parameters.
+ * - `INITIAL_PARAMS`: `Params()` supplies startup parameters.
+ * - `AFTER_PROFILE_PRESET`: `void()` runs after selecting a profiling preset.
  * @tparam Derived The effect class deriving from this base.
  * @tparam ParamsT The effect's parameter struct.
  * @tparam HookOwner Type declaring the hook list; defaults to Derived.
@@ -624,9 +620,9 @@ private:
     return false;
   }
 
-  /** @brief Whether every departure fits inside the dwell and the effect takes
-      each departure's hook: blend_params for a Lerp, set_preset_opacity for a
-      Fade. */
+  /** @brief Checks that departures fit the dwell and support their required hooks.
+   * @return Whether each Lerp supports `BLEND_PARAMS` and each Fade supports
+   *         `PRESET_OPACITY`. */
   static consteval bool departures_are_supported() {
     constexpr bool TAKES_OPACITY =
         has_hook<Control::ChoreographyHook::PRESET_OPACITY>();

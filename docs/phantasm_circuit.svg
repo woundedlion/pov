@@ -21,10 +21,10 @@
 <circle cx="190.0" cy="510" r="24" fill="none" stroke="#111" stroke-width="3"/>
 <circle cx="190.0" cy="510" r="5" fill="#556"/>
 <text x="190.0" y="440" font-size="13" text-anchor="middle" fill="#111" font-weight="bold" font-family="Segoe UI, Arial, sans-serif" font-style="normal">SLIP RING</text>
-<text x="190.0" y="584" font-size="10" text-anchor="middle" fill="#667" font-weight="normal" font-family="Segoe UI, Arial, sans-serif" font-style="normal">rotary power transfer</text>
-<text x="190.0" y="598" font-size="10" text-anchor="middle" fill="#667" font-weight="normal" font-family="Segoe UI, Arial, sans-serif" font-style="normal">+5V (heavy, LED) + GND;</text>
-<text x="190.0" y="612" font-size="10" text-anchor="middle" fill="#667" font-weight="normal" font-family="Segoe UI, Arial, sans-serif" font-style="normal">light logic +5V tap to cards.</text>
-<text x="190.0" y="624" font-size="10" text-anchor="middle" fill="#667" font-weight="normal" font-family="Segoe UI, Arial, sans-serif" font-style="normal">Data/sync stay ON-rotor.</text>
+<text x="202.0" y="584" font-size="10" text-anchor="start" fill="#667" font-weight="normal" font-family="Segoe UI, Arial, sans-serif" font-style="normal">rotary power transfer</text>
+<text x="202.0" y="598" font-size="10" text-anchor="start" fill="#667" font-weight="normal" font-family="Segoe UI, Arial, sans-serif" font-style="normal">+5V (heavy, LED) + GND;</text>
+<text x="202.0" y="612" font-size="10" text-anchor="start" fill="#667" font-weight="normal" font-family="Segoe UI, Arial, sans-serif" font-style="normal">light logic +5V tap to cards.</text>
+<text x="202.0" y="624" font-size="10" text-anchor="start" fill="#667" font-weight="normal" font-family="Segoe UI, Arial, sans-serif" font-style="normal">Data/sync stay ON-rotor.</text>
 <line x1="154.0" y1="320" x2="154.0" y2="470" stroke="#d11" stroke-width="3"/>
 <line x1="154.0" y1="470" x2="150.0" y2="510" stroke="#d11" stroke-width="3"/>
 <line x1="226.0" y1="320" x2="226.0" y2="486" stroke="#111" stroke-width="3"/>
@@ -36,7 +36,7 @@
 <text x="190.0" y="784" font-size="10" text-anchor="middle" fill="#667" font-weight="normal" font-family="Segoe UI, Arial, sans-serif" font-style="normal">spins the rotor; NOT wired</text>
 <text x="190.0" y="798" font-size="10" text-anchor="middle" fill="#667" font-weight="normal" font-family="Segoe UI, Arial, sans-serif" font-style="normal">to logic (§2 of phantasm_frame_sync_spec.md)</text>
 <line x1="190.0" y1="670" x2="190.0" y2="534" stroke="#aab" stroke-width="2" stroke-dasharray="4 4"/>
-<text x="198.0" y="602.0" font-size="9" text-anchor="start" fill="#99a" font-weight="normal" font-family="Segoe UI, Arial, sans-serif" font-style="normal">shaft</text>
+<text x="198.0" y="553" font-size="9" text-anchor="start" fill="#99a" font-weight="normal" font-family="Segoe UI, Arial, sans-serif" font-style="normal">shaft</text>
 <rect x="380" y="150" width="1410" height="760" fill="none" stroke="#bcd" stroke-width="1.5" rx="10"/>
 <text x="396" y="172" font-size="13" text-anchor="start" fill="#456" font-weight="bold" font-family="Segoe UI, Arial, sans-serif" font-style="normal">ROTATING ASSEMBLY (all 4 boards + strips co-rotate on the arm)</text>
 <line x1="400" y1="230" x2="1770" y2="230" stroke="#d11" stroke-width="4"/>
@@ -53,7 +53,7 @@
 <line x1="403" y1="318" x2="421" y2="318" stroke="#111" stroke-width="2"/>
 <line x1="406.5" y1="322" x2="417.5" y2="322" stroke="#111" stroke-width="2"/>
 <line x1="409.5" y1="326" x2="414.5" y2="326" stroke="#111" stroke-width="2"/>
-<text x="428" y="296" font-size="8.5" text-anchor="start" fill="#667" font-weight="normal" font-family="Segoe UI, Arial, sans-serif" font-style="normal">bus idle pull-down</text>
+<text x="428" y="311" font-size="8.5" text-anchor="start" fill="#667" font-weight="normal" font-family="Segoe UI, Arial, sans-serif" font-style="normal">bus idle pull-down</text>
 <line x1="230.0" y1="510" x2="400" y2="510" stroke="#d11" stroke-width="3"/>
 <line x1="400" y1="510" x2="400" y2="230" stroke="#d11" stroke-width="3"/>
 <line x1="214.0" y1="510.1" x2="214.0" y2="590" stroke="#fff" stroke-width="0"/>
@@ -104,13 +104,13 @@
 <line x1="545.25" y1="500" x2="455.25" y2="500" stroke="#0a8a3a" stroke-width="2"/>
 <line x1="545.25" y1="294" x2="558.25" y2="294" stroke="#111" stroke-width="1.4"/>
 <polyline points="558.25,294 550.25,296.1666666666667 566.25,298.3333333333333 550.25,300.5 566.25,302.6666666666667 550.25,304.8333333333333 558.25,307" fill="none" stroke="#111" stroke-width="2"/>
-<text x="572.25" y="303.5" font-size="10" text-anchor="start" fill="#111" font-weight="normal" font-family="Segoe UI, Arial, sans-serif" font-style="normal">R2 15k</text>
-<line x1="558.25" y1="311" x2="558.25" y2="316" stroke="#111" stroke-width="2"/>
+<text x="572.25" y="313.5" font-size="10" text-anchor="start" fill="#111" font-weight="normal" font-family="Segoe UI, Arial, sans-serif" font-style="normal">R2 15k</text>
+<line x1="558.25" y1="307" x2="558.25" y2="316" stroke="#111" stroke-width="2"/>
 <line x1="549.25" y1="316" x2="567.25" y2="316" stroke="#111" stroke-width="2"/>
 <line x1="552.75" y1="320" x2="563.75" y2="320" stroke="#111" stroke-width="2"/>
 <line x1="555.75" y1="324" x2="560.75" y2="324" stroke="#111" stroke-width="2"/>
-<text x="571.25" y="298" font-size="6.5" text-anchor="start" fill="#0a8a3a" font-weight="normal" font-family="Segoe UI, Arial, sans-serif" font-style="normal">SYNC recv: 5V bus</text>
-<text x="571.25" y="308" font-size="6.5" text-anchor="start" fill="#0a8a3a" font-weight="normal" font-family="Segoe UI, Arial, sans-serif" font-style="normal">→ R-div → pin3 (R2=pull-dn)</text>
+<text x="636.25" y="298" font-size="6.5" text-anchor="start" fill="#0a8a3a" font-weight="normal" font-family="Segoe UI, Arial, sans-serif" font-style="normal">SYNC recv: 5V bus</text>
+<text x="636.25" y="308" font-size="6.5" text-anchor="start" fill="#0a8a3a" font-weight="normal" font-family="Segoe UI, Arial, sans-serif" font-style="normal">→ R-div → pin3 (R2=pull-dn)</text>
 <rect x="471.25" y="548" width="200" height="50" fill="#faf6ff" stroke="#8a2be2" stroke-width="1.5" rx="6"/>
 <text x="571.25" y="563" font-size="9" text-anchor="middle" fill="#8a2be2" font-weight="bold" font-family="Segoe UI, Arial, sans-serif" font-style="normal">ID STRAP  ·  pins 21/22  INPUT_PULLUP (GND = 1)</text>
 <text x="479.25" y="584" font-size="10.5" text-anchor="start" fill="#889" font-weight="normal" font-family="Segoe UI, Arial, sans-serif" font-style="normal">ID0 pin21: float</text>
@@ -157,7 +157,7 @@
 <line x1="455.25" y1="500" x2="455.25" y2="616" stroke="#0a8a3a" stroke-width="2"/>
 <line x1="455.25" y1="616" x2="499.25" y2="616" stroke="#0a8a3a" stroke-width="2"/>
 <line x1="499.25" y1="616" x2="499.25" y2="630" stroke="#0a8a3a" stroke-width="2"/>
-<text x="501.25" y="612" font-size="6.5" text-anchor="start" fill="#889" font-weight="normal" font-family="Segoe UI, Arial, sans-serif" font-style="normal">pin3 in</text>
+<text x="501.25" y="600" font-size="6.5" text-anchor="start" fill="#889" font-weight="normal" font-family="Segoe UI, Arial, sans-serif" font-style="normal">pin3 in</text>
 <line x1="499.25" y1="676" x2="499.25" y2="688" stroke="#0a8a3a" stroke-width="2"/>
 <line x1="499.25" y1="688" x2="421.25" y2="688" stroke="#0a8a3a" stroke-width="2"/>
 <line x1="421.25" y1="688" x2="421.25" y2="274" stroke="#0a8a3a" stroke-width="2.5"/>
@@ -242,13 +242,13 @@
 <line x1="887.75" y1="500" x2="797.75" y2="500" stroke="#0a8a3a" stroke-width="2"/>
 <line x1="887.75" y1="294" x2="900.75" y2="294" stroke="#111" stroke-width="1.4"/>
 <polyline points="900.75,294 892.75,296.1666666666667 908.75,298.3333333333333 892.75,300.5 908.75,302.6666666666667 892.75,304.8333333333333 900.75,307" fill="none" stroke="#111" stroke-width="2"/>
-<text x="914.75" y="303.5" font-size="10" text-anchor="start" fill="#111" font-weight="normal" font-family="Segoe UI, Arial, sans-serif" font-style="normal">R2 15k</text>
-<line x1="900.75" y1="311" x2="900.75" y2="316" stroke="#111" stroke-width="2"/>
+<text x="914.75" y="313.5" font-size="10" text-anchor="start" fill="#111" font-weight="normal" font-family="Segoe UI, Arial, sans-serif" font-style="normal">R2 15k</text>
+<line x1="900.75" y1="307" x2="900.75" y2="316" stroke="#111" stroke-width="2"/>
 <line x1="891.75" y1="316" x2="909.75" y2="316" stroke="#111" stroke-width="2"/>
 <line x1="895.25" y1="320" x2="906.25" y2="320" stroke="#111" stroke-width="2"/>
 <line x1="898.25" y1="324" x2="903.25" y2="324" stroke="#111" stroke-width="2"/>
-<text x="913.75" y="298" font-size="6.5" text-anchor="start" fill="#0a8a3a" font-weight="normal" font-family="Segoe UI, Arial, sans-serif" font-style="normal">SYNC recv: 5V bus</text>
-<text x="913.75" y="308" font-size="6.5" text-anchor="start" fill="#0a8a3a" font-weight="normal" font-family="Segoe UI, Arial, sans-serif" font-style="normal">→ R-div → pin3 (R2=pull-dn)</text>
+<text x="978.75" y="298" font-size="6.5" text-anchor="start" fill="#0a8a3a" font-weight="normal" font-family="Segoe UI, Arial, sans-serif" font-style="normal">SYNC recv: 5V bus</text>
+<text x="978.75" y="308" font-size="6.5" text-anchor="start" fill="#0a8a3a" font-weight="normal" font-family="Segoe UI, Arial, sans-serif" font-style="normal">→ R-div → pin3 (R2=pull-dn)</text>
 <rect x="813.75" y="548" width="200" height="50" fill="#faf6ff" stroke="#8a2be2" stroke-width="1.5" rx="6"/>
 <text x="913.75" y="563" font-size="9" text-anchor="middle" fill="#8a2be2" font-weight="bold" font-family="Segoe UI, Arial, sans-serif" font-style="normal">ID STRAP  ·  pins 21/22  INPUT_PULLUP (GND = 1)</text>
 <text x="821.75" y="584" font-size="10.5" text-anchor="start" fill="#111" font-weight="bold" font-family="Segoe UI, Arial, sans-serif" font-style="normal">ID0 pin21: GND</text>
@@ -295,7 +295,7 @@
 <line x1="797.75" y1="500" x2="797.75" y2="616" stroke="#0a8a3a" stroke-width="2"/>
 <line x1="797.75" y1="616" x2="841.75" y2="616" stroke="#0a8a3a" stroke-width="2"/>
 <line x1="841.75" y1="616" x2="841.75" y2="630" stroke="#0a8a3a" stroke-width="2"/>
-<text x="843.75" y="612" font-size="6.5" text-anchor="start" fill="#889" font-weight="normal" font-family="Segoe UI, Arial, sans-serif" font-style="normal">pin3 in</text>
+<text x="843.75" y="600" font-size="6.5" text-anchor="start" fill="#889" font-weight="normal" font-family="Segoe UI, Arial, sans-serif" font-style="normal">pin3 in</text>
 <line x1="841.75" y1="676" x2="841.75" y2="688" stroke="#98a4bd" stroke-width="2"/>
 <line x1="841.75" y1="688" x2="763.75" y2="688" stroke="#98a4bd" stroke-width="2"/>
 <line x1="763.75" y1="688" x2="763.75" y2="280" stroke="#98a4bd" stroke-width="1.4" stroke-dasharray="3 3"/>
@@ -380,13 +380,13 @@
 <line x1="1230.25" y1="500" x2="1140.25" y2="500" stroke="#0a8a3a" stroke-width="2"/>
 <line x1="1230.25" y1="294" x2="1243.25" y2="294" stroke="#111" stroke-width="1.4"/>
 <polyline points="1243.25,294 1235.25,296.1666666666667 1251.25,298.3333333333333 1235.25,300.5 1251.25,302.6666666666667 1235.25,304.8333333333333 1243.25,307" fill="none" stroke="#111" stroke-width="2"/>
-<text x="1257.25" y="303.5" font-size="10" text-anchor="start" fill="#111" font-weight="normal" font-family="Segoe UI, Arial, sans-serif" font-style="normal">R2 15k</text>
-<line x1="1243.25" y1="311" x2="1243.25" y2="316" stroke="#111" stroke-width="2"/>
+<text x="1257.25" y="313.5" font-size="10" text-anchor="start" fill="#111" font-weight="normal" font-family="Segoe UI, Arial, sans-serif" font-style="normal">R2 15k</text>
+<line x1="1243.25" y1="307" x2="1243.25" y2="316" stroke="#111" stroke-width="2"/>
 <line x1="1234.25" y1="316" x2="1252.25" y2="316" stroke="#111" stroke-width="2"/>
 <line x1="1237.75" y1="320" x2="1248.75" y2="320" stroke="#111" stroke-width="2"/>
 <line x1="1240.75" y1="324" x2="1245.75" y2="324" stroke="#111" stroke-width="2"/>
-<text x="1256.25" y="298" font-size="6.5" text-anchor="start" fill="#0a8a3a" font-weight="normal" font-family="Segoe UI, Arial, sans-serif" font-style="normal">SYNC recv: 5V bus</text>
-<text x="1256.25" y="308" font-size="6.5" text-anchor="start" fill="#0a8a3a" font-weight="normal" font-family="Segoe UI, Arial, sans-serif" font-style="normal">→ R-div → pin3 (R2=pull-dn)</text>
+<text x="1321.25" y="298" font-size="6.5" text-anchor="start" fill="#0a8a3a" font-weight="normal" font-family="Segoe UI, Arial, sans-serif" font-style="normal">SYNC recv: 5V bus</text>
+<text x="1321.25" y="308" font-size="6.5" text-anchor="start" fill="#0a8a3a" font-weight="normal" font-family="Segoe UI, Arial, sans-serif" font-style="normal">→ R-div → pin3 (R2=pull-dn)</text>
 <rect x="1156.25" y="548" width="200" height="50" fill="#faf6ff" stroke="#8a2be2" stroke-width="1.5" rx="6"/>
 <text x="1256.25" y="563" font-size="9" text-anchor="middle" fill="#8a2be2" font-weight="bold" font-family="Segoe UI, Arial, sans-serif" font-style="normal">ID STRAP  ·  pins 21/22  INPUT_PULLUP (GND = 1)</text>
 <text x="1164.25" y="584" font-size="10.5" text-anchor="start" fill="#889" font-weight="normal" font-family="Segoe UI, Arial, sans-serif" font-style="normal">ID0 pin21: float</text>
@@ -433,7 +433,7 @@
 <line x1="1140.25" y1="500" x2="1140.25" y2="616" stroke="#0a8a3a" stroke-width="2"/>
 <line x1="1140.25" y1="616" x2="1184.25" y2="616" stroke="#0a8a3a" stroke-width="2"/>
 <line x1="1184.25" y1="616" x2="1184.25" y2="630" stroke="#0a8a3a" stroke-width="2"/>
-<text x="1186.25" y="612" font-size="6.5" text-anchor="start" fill="#889" font-weight="normal" font-family="Segoe UI, Arial, sans-serif" font-style="normal">pin3 in</text>
+<text x="1186.25" y="600" font-size="6.5" text-anchor="start" fill="#889" font-weight="normal" font-family="Segoe UI, Arial, sans-serif" font-style="normal">pin3 in</text>
 <line x1="1184.25" y1="676" x2="1184.25" y2="688" stroke="#98a4bd" stroke-width="2"/>
 <line x1="1184.25" y1="688" x2="1106.25" y2="688" stroke="#98a4bd" stroke-width="2"/>
 <line x1="1106.25" y1="688" x2="1106.25" y2="280" stroke="#98a4bd" stroke-width="1.4" stroke-dasharray="3 3"/>
@@ -509,7 +509,7 @@
 <line x1="1508.75" y1="252" x2="1508.75" y2="475" stroke="#111" stroke-width="2.5"/>
 <circle cx="1508.75" cy="252" r="4" fill="#111"/>
 <line x1="1508.75" y1="475" x2="1482.75" y2="475" stroke="#111" stroke-width="2.5"/>
-<text x="1455.75" y="270" font-size="7" text-anchor="start" fill="#98a4bd" font-weight="normal" font-family="Segoe UI, Arial, sans-serif" font-style="normal">pin3 SYNC ▲ Hi-Z (not master)</text>
+<text x="1455.75" y="292" font-size="7" text-anchor="start" fill="#98a4bd" font-weight="normal" font-family="Segoe UI, Arial, sans-serif" font-style="normal">pin3 SYNC ▲ Hi-Z (not master)</text>
 <line x1="1572.75" y1="274" x2="1572.75" y2="281" stroke="#0a8a3a" stroke-width="2"/>
 <circle cx="1572.75" cy="274" r="4" fill="#0a8a3a"/>
 <polyline points="1572.75,281 1564.75,283.1666666666667 1580.75,285.3333333333333 1564.75,287.5 1580.75,289.6666666666667 1564.75,291.8333333333333 1572.75,294" fill="none" stroke="#0a8a3a" stroke-width="2"/>
@@ -518,13 +518,13 @@
 <line x1="1572.75" y1="500" x2="1482.75" y2="500" stroke="#0a8a3a" stroke-width="2"/>
 <line x1="1572.75" y1="294" x2="1585.75" y2="294" stroke="#111" stroke-width="1.4"/>
 <polyline points="1585.75,294 1577.75,296.1666666666667 1593.75,298.3333333333333 1577.75,300.5 1593.75,302.6666666666667 1577.75,304.8333333333333 1585.75,307" fill="none" stroke="#111" stroke-width="2"/>
-<text x="1599.75" y="303.5" font-size="10" text-anchor="start" fill="#111" font-weight="normal" font-family="Segoe UI, Arial, sans-serif" font-style="normal">R2 15k</text>
-<line x1="1585.75" y1="311" x2="1585.75" y2="316" stroke="#111" stroke-width="2"/>
+<text x="1599.75" y="313.5" font-size="10" text-anchor="start" fill="#111" font-weight="normal" font-family="Segoe UI, Arial, sans-serif" font-style="normal">R2 15k</text>
+<line x1="1585.75" y1="307" x2="1585.75" y2="316" stroke="#111" stroke-width="2"/>
 <line x1="1576.75" y1="316" x2="1594.75" y2="316" stroke="#111" stroke-width="2"/>
 <line x1="1580.25" y1="320" x2="1591.25" y2="320" stroke="#111" stroke-width="2"/>
 <line x1="1583.25" y1="324" x2="1588.25" y2="324" stroke="#111" stroke-width="2"/>
-<text x="1598.75" y="298" font-size="6.5" text-anchor="start" fill="#0a8a3a" font-weight="normal" font-family="Segoe UI, Arial, sans-serif" font-style="normal">SYNC recv: 5V bus</text>
-<text x="1598.75" y="308" font-size="6.5" text-anchor="start" fill="#0a8a3a" font-weight="normal" font-family="Segoe UI, Arial, sans-serif" font-style="normal">→ R-div → pin3 (R2=pull-dn)</text>
+<text x="1663.75" y="298" font-size="6.5" text-anchor="start" fill="#0a8a3a" font-weight="normal" font-family="Segoe UI, Arial, sans-serif" font-style="normal">SYNC recv: 5V bus</text>
+<text x="1663.75" y="308" font-size="6.5" text-anchor="start" fill="#0a8a3a" font-weight="normal" font-family="Segoe UI, Arial, sans-serif" font-style="normal">→ R-div → pin3 (R2=pull-dn)</text>
 <rect x="1498.75" y="548" width="200" height="50" fill="#faf6ff" stroke="#8a2be2" stroke-width="1.5" rx="6"/>
 <text x="1598.75" y="563" font-size="9" text-anchor="middle" fill="#8a2be2" font-weight="bold" font-family="Segoe UI, Arial, sans-serif" font-style="normal">ID STRAP  ·  pins 21/22  INPUT_PULLUP (GND = 1)</text>
 <text x="1506.75" y="584" font-size="10.5" text-anchor="start" fill="#111" font-weight="bold" font-family="Segoe UI, Arial, sans-serif" font-style="normal">ID0 pin21: GND</text>
@@ -571,7 +571,7 @@
 <line x1="1482.75" y1="500" x2="1482.75" y2="616" stroke="#0a8a3a" stroke-width="2"/>
 <line x1="1482.75" y1="616" x2="1526.75" y2="616" stroke="#0a8a3a" stroke-width="2"/>
 <line x1="1526.75" y1="616" x2="1526.75" y2="630" stroke="#0a8a3a" stroke-width="2"/>
-<text x="1528.75" y="612" font-size="6.5" text-anchor="start" fill="#889" font-weight="normal" font-family="Segoe UI, Arial, sans-serif" font-style="normal">pin3 in</text>
+<text x="1528.75" y="600" font-size="6.5" text-anchor="start" fill="#889" font-weight="normal" font-family="Segoe UI, Arial, sans-serif" font-style="normal">pin3 in</text>
 <line x1="1526.75" y1="676" x2="1526.75" y2="688" stroke="#98a4bd" stroke-width="2"/>
 <line x1="1526.75" y1="688" x2="1448.75" y2="688" stroke="#98a4bd" stroke-width="2"/>
 <line x1="1448.75" y1="688" x2="1448.75" y2="280" stroke="#98a4bd" stroke-width="1.4" stroke-dasharray="3 3"/>
@@ -676,7 +676,7 @@
 <line x1="951" y1="1410" x2="969" y2="1410" stroke="#111" stroke-width="2"/>
 <text x="980" y="1385" font-size="9" fill="#0a8a3a" font-family="Segoe UI, Arial, sans-serif">D_BUS TVS to GND</text>
 <path d="M 891 1337 L 899 1342 L 891 1347 Z" fill="#0a8a3a"/>
-<text x="70" y="1302" font-size="10" text-anchor="start" fill="#456" font-weight="bold" font-family="Segoe UI, Arial, sans-serif" font-style="normal">OUT — 74AHCT125 @5V (SOIC-14): in-spec 3.3→5 up-shift (DATA, CLK, SYNC-OUT share this '125)</text>
+<text x="340" y="1302" font-size="10" text-anchor="start" fill="#456" font-weight="bold" font-family="Segoe UI, Arial, sans-serif" font-style="normal">OUT — 74AHCT125 @5V (SOIC-14): in-spec 3.3→5 up-shift (DATA, CLK, SYNC-OUT share this '125)</text>
 <rect x="180" y="1379" width="172" height="30" fill="#eef3fb" stroke="#1d3557" stroke-width="1.4" rx="4"/>
 <text x="266" y="1392" font-size="8.5" text-anchor="middle" fill="#1d3557" font-weight="bold" font-family="Segoe UI, Arial, sans-serif" font-style="normal">Teensy pin 5  =  MASTER_EN</text>
 <text x="266" y="1405" font-size="8" text-anchor="middle" fill="#667" font-weight="normal" font-family="Segoe UI, Arial, sans-serif" font-style="normal">firmware: LOW when segment_id == 0</text>
@@ -694,7 +694,7 @@
 <line x1="1150" y1="1450" x2="1150" y2="1464" stroke="#111" stroke-width="2"/>
 <polyline points="1150,1464 1142,1469.6666666666667 1158,1475.3333333333333 1142,1481.0 1158,1486.6666666666667 1142,1492.3333333333333 1150,1498" fill="none" stroke="#111" stroke-width="2"/>
 <text x="1136" y="1484.0" font-size="10" text-anchor="end" fill="#111" font-weight="normal" font-family="Segoe UI, Arial, sans-serif" font-style="normal">R2 15k</text>
-<line x1="1150" y1="1503" x2="1150" y2="1508" stroke="#111" stroke-width="2"/>
+<line x1="1150" y1="1498" x2="1150" y2="1508" stroke="#111" stroke-width="2"/>
 <line x1="1141" y1="1508" x2="1159" y2="1508" stroke="#111" stroke-width="2"/>
 <line x1="1144.5" y1="1512" x2="1155.5" y2="1512" stroke="#111" stroke-width="2"/>
 <line x1="1147.5" y1="1516" x2="1152.5" y2="1516" stroke="#111" stroke-width="2"/>
@@ -734,7 +734,7 @@
 <path d="M 680 1680 Q 690 1687 700 1680" fill="none" stroke="#111" stroke-width="2.5"/>
 <line x1="690" y1="1684" x2="690" y2="1712" stroke="#111" stroke-width="2"/>
 <text x="676" y="1670" font-size="10" text-anchor="end" fill="#d11" font-weight="normal" font-family="Segoe UI, Arial, sans-serif" font-style="normal">+</text>
-<text x="704" y="1680" font-size="9" text-anchor="start" fill="#111" font-weight="normal" font-family="Segoe UI, Arial, sans-serif" font-style="normal">1000µF (at injection)</text>
+<text x="710" y="1685" font-size="9" text-anchor="end" fill="#111" font-weight="normal" font-family="Segoe UI, Arial, sans-serif" font-style="normal">1000µF (at injection)</text>
 <line x1="130" y1="1768" x2="712" y2="1768" stroke="#556" stroke-width="1.6" stroke-dasharray="4 3"/>
 <line x1="712" y1="1768" x2="712" y2="1712" stroke="#556" stroke-width="1.6" stroke-dasharray="4 3"/>
 <text x="150" y="1762" font-size="9" text-anchor="start" fill="#556" font-weight="normal" font-family="Segoe UI, Arial, sans-serif" font-style="normal">SIG_GND — low-current, from CARD (J2.2)</text>

@@ -24,8 +24,6 @@
 #include <string_view>
 #include <utility>
 
-// Unit-test accessor reaching the private morph-chain state and the baked
-// palette the shader reads.
 namespace hs_test {
 namespace effects_tests {
 struct SphericalHarmonicsWhiteBox;

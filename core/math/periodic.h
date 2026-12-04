@@ -17,9 +17,10 @@
 namespace math {
 
 /** @brief Reduces a bounded displacement with nearest-even period ties.
- * @param value Displacement with an integer-representable period quotient.
+ * @param value Displacement whose quotient fits in an int and whose period
+ *              multiple retains sub-period precision in a float.
  * @param period Positive period.
- * @return Remainder in [-period/2, period/2]. */
+ * @return Remainder in [-period/2, period/2]. Use std::remainder for unbounded quotients. */
 HS_HOT_INLINE inline float centered_remainder(float value, float period) {
   const int quotient = static_cast<int>(value / period);
   float result = value - static_cast<float>(quotient) * period;

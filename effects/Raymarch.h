@@ -24,8 +24,6 @@
 #include "core/render/sdf/volume.h"
 #include "core/render/spacetime/pose_table.h"
 
-// Unit-test accessor reaching the private torus proportions, so a test can pin
-// the cull sphere against the warped SDF it has to contain.
 namespace hs_test {
 namespace effects_tests {
 struct RaymarchWhiteBox;
