@@ -253,13 +253,35 @@ class TestMain(unittest.TestCase):
         return result, out.getvalue(), err.getvalue()
 
     def test_clean_and_bad_include_exit_codes(self):
-        source = self.root / "effects/sample.h"
-        source.write_text('#include "core/math/vector.h"\n', encoding="utf-8")
-        self.assertEqual(self.run_main(self.files)[0], 0)
-        source.write_text('#include "math/vector.h"\n', encoding="utf-8")
-        result, out, _ = self.run_main(self.files)
+        with mock.patch.object(include_paths, "FORBIDDEN_PREFIXES", {"core/": ("effects/",)}), \
+             mock.patch.object(include_paths, "FORBIDDEN_REACHABLE", {}):
+            source = self.root / "effects/sample.h"
+            source.write_text('#include "core/math/vector.h"\n', encoding="utf-8")
+            self.assertEqual(self.run_main(self.files)[0], 0)
+            source.write_text('#include "math/vector.h"\n', encoding="utf-8")
+            result, out, _ = self.run_main(self.files)
         self.assertEqual(result, 1)
         self.assertIn('instead of "math/vector.h"', out)
+
+    def test_full_scan_rejects_untracked_layer_rule_paths(self):
+        source = "core/direct-source.h"
+        target = "core/direct-target.h"
+        transitive_source = "core/transitive-source.h"
+        transitive_target = "core/transitive-target.h"
+        rule_paths = [source, target, transitive_source, transitive_target]
+        for name in rule_paths:
+            (self.root / name).write_text("#pragma once\n", encoding="utf-8")
+        with mock.patch.object(include_paths, "FORBIDDEN_PREFIXES",
+                               {source: (target, "tools/")}), \
+             mock.patch.object(include_paths, "FORBIDDEN_REACHABLE",
+                               {transitive_source: {transitive_target}}):
+            self.assertEqual(self.run_main([*self.files, *rule_paths])[0], 0)
+            result, out, _ = self.run_main(self.files)
+        self.assertEqual(result, 1)
+        self.assertEqual(out.splitlines(), [
+            f'{path}:1: include-layer rule names an untracked file'
+            for path in sorted(rule_paths)
+        ])
 
     def test_staged_mode_reads_the_index(self):
         git_run(self.root, "init", "-q")

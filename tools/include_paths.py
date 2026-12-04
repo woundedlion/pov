@@ -52,6 +52,18 @@ FORBIDDEN_REACHABLE = {
 }
 
 
+def check_layer_rule_paths(files: list[str]) -> list[str]:
+    """Report exact rule endpoints missing from the tracked file list."""
+    paths = {path for path in FORBIDDEN_PREFIXES if not path.endswith("/")}
+    for targets in FORBIDDEN_PREFIXES.values():
+        paths.update(target for target in targets if not target.endswith("/"))
+    paths.update(FORBIDDEN_REACHABLE)
+    for targets in FORBIDDEN_REACHABLE.values():
+        paths.update(targets)
+    return [f"{path}:1: include-layer rule names an untracked file"
+            for path in sorted(paths.difference(files))]
+
+
 def check_reachable_includes(graph: dict[str, list[tuple[str, int]]]) -> list[str]:
     """Return forbidden dependency paths through the parsed include graph."""
     diagnostics = []
@@ -141,6 +153,8 @@ def main(argv=None) -> int:
         print("[include-paths] tooling error: no tracked C/C++ sources", file=sys.stderr)
         return 2
     diagnostics = check_includes(args.root, files, sources)
+    if not args.staged:
+        diagnostics += check_layer_rule_paths(files)
     if diagnostics:
         print("\n".join(diagnostics))
         return 1
