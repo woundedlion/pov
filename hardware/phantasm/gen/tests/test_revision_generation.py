@@ -105,19 +105,23 @@ class PrototypeContractTests(unittest.TestCase):
             pcb.terminal_edge_distances(layout)
 
     def test_power_properties_and_signal_labels_clear_the_symbol_bodies(self):
-        self.assertEqual(sexp.val(self.schematic, "paper"), ["A2"])
-        for symbol in F(self.schematic, "symbol"):
-            properties = {prop[1]: prop for prop in F(symbol, "property")}
-            reference = properties["Reference"][2]
-            if not reference.startswith("#"):
-                continue
-            self.assertEqual(sexp.val(F(properties["Reference"], "effects")[0], "hide"), ["yes"])
-            value_y = float(sexp.val(properties["Value"], "at")[1])
-            symbol_y = float(sexp.val(symbol, "at")[1])
-            if properties["Value"][2] == "GND":
-                self.assertGreater(value_y, symbol_y)
-            else:
-                self.assertLess(value_y, symbol_y)
+        for revision in GENERATION_REVISIONS:
+            with self.subTest(revision=revision):
+                path = committed_project(revision) / "phantasm.kicad_sch"
+                schematic = sexp.parse_one(path.read_text(encoding="utf-8"))
+                self.assertEqual(sexp.val(schematic, "paper"), ["A2"])
+                for symbol in F(schematic, "symbol"):
+                    properties = {prop[1]: prop for prop in F(symbol, "property")}
+                    reference = properties["Reference"][2]
+                    if not reference.startswith("#"):
+                        continue
+                    self.assertEqual(sexp.val(F(properties["Reference"], "effects")[0], "hide"), ["yes"])
+                    value_y = float(sexp.val(properties["Value"], "at")[1])
+                    symbol_y = float(sexp.val(symbol, "at")[1])
+                    if properties["Value"][2] == "GND":
+                        self.assertGreater(value_y, symbol_y)
+                    else:
+                        self.assertLess(value_y, symbol_y)
         for net in ("FRAME_SYNC", "SYNC_DE", "SYNC_TX"):
             labels = [label for label in F(self.schematic, "label") if label[1] == net]
             self.assertTrue(labels)

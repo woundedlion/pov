@@ -268,15 +268,13 @@ class Circuit:
         symbol.property_positions.update(
             (field, (symbol.x + dx, symbol.y + dy))
             for field, (dx, dy) in offsets.items())
-        if self.policy.differential:
-            if lib.startswith("Connector_Generic:"):
-                pins = [symbol.pin(number) for number, _ in symbol.pin_uuids]
-                symbol.property_positions["Reference"] = (symbol.x, min(y for _, y in pins) - 2.54)
-                symbol.property_positions["Value"] = (symbol.x + 12.7, max(y for _, y in pins) + 5.08)
-                if ref == "J1":
-                    symbol.property_positions["Value"] = (symbol.x + 5.08, max(y for _, y in pins) + 10.16)
-            if lib.startswith("Jumper:"):
-                symbol.property_positions["Value"] = (symbol.x, symbol.y + 10.16)
+        if lib.startswith("Connector_Generic:"):
+            pins = [symbol.pin(number) for number, _ in symbol.pin_uuids]
+            symbol.property_positions["Reference"] = (symbol.x, min(y for _, y in pins) - 2.54)
+            value_dx, value_dy = (5.08, 10.16) if ref == "J1" else (12.7, 5.08)
+            symbol.property_positions["Value"] = (symbol.x + value_dx, max(y for _, y in pins) + value_dy)
+        if lib.startswith("Jumper:"):
+            symbol.property_positions["Value"] = (symbol.x, symbol.y + 10.16)
         return symbol
 
 
@@ -296,17 +294,16 @@ class Circuit:
 
 
     def to_power(self, s, num, kind, length=2.54):
-        if self.policy.differential:
-            dy = s.pin_dir(num)[1]
-            if (dy > 0 and kind != GND) or (dy < 0 and kind == GND):
-                length = max(length, 10.16)
+        dy = s.pin_dir(num)[1]
+        if (dy > 0 and kind != GND) or (dy < 0 and kind == GND):
+            length = max(length, 10.16)
         end = self.b.stub(s, num, length)
         self.pwr_sym(kind, end[0], end[1])
 
 
     def to_label(self, s, num, name, length=3.81):
         end = self.b.stub(s, num, length)
-        angle = 180 if self.policy.differential and s.pin_dir(num)[0] < 0 else 0
+        angle = 180 if s.pin_dir(num)[0] < 0 else 0
         self.b.label(end, name, angle=angle)
 
 

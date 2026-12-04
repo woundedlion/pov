@@ -3,7 +3,7 @@
 	(generator "eeschema")
 	(generator_version "10.0")
 	(uuid "0060d4b9-1e71-57bc-bde8-9bde7b0cc02a")
-	(paper "A3")
+	(paper "A2")
 	(title_block
 		(title "PHANTASM Segment Board  -  per-segment carrier (x4, strap-selected role)")
 		(rev "1.2")
@@ -3439,48 +3439,48 @@
 		(uuid "e0d6dd1f-e121-5aff-9b0a-7ebd9dc47556")
 	)
 	(label "DATA_IN"
-		(at 38.1 144.78 0)
-		(effects (font (size 1.27 1.27)) (justify left bottom))
+		(at 38.1 144.78 180)
+		(effects (font (size 1.27 1.27)) (justify right bottom))
 		(uuid "bbba1662-1b27-56c1-b6df-2645a4d3e00a")
 	)
 	(label "CLK_IN"
-		(at 38.1 149.86 0)
-		(effects (font (size 1.27 1.27)) (justify left bottom))
+		(at 38.1 149.86 180)
+		(effects (font (size 1.27 1.27)) (justify right bottom))
 		(uuid "8fa99cab-774d-58e2-959d-7f9afa2bba62")
 	)
 	(label "FRAME_SYNC"
-		(at 38.1 154.94 0)
-		(effects (font (size 1.27 1.27)) (justify left bottom))
+		(at 38.1 154.94 180)
+		(effects (font (size 1.27 1.27)) (justify right bottom))
 		(uuid "60870479-be2c-5850-9cb4-f298f5032988")
 	)
 	(label "SYNC_TX"
-		(at 38.1 160.02 0)
-		(effects (font (size 1.27 1.27)) (justify left bottom))
+		(at 38.1 160.02 180)
+		(effects (font (size 1.27 1.27)) (justify right bottom))
 		(uuid "bd5b730e-ba8a-5fb4-b8a4-0699f2f714f9")
 	)
 	(label "MASTER_EN"
-		(at 38.1 165.1 0)
-		(effects (font (size 1.27 1.27)) (justify left bottom))
+		(at 38.1 165.1 180)
+		(effects (font (size 1.27 1.27)) (justify right bottom))
 		(uuid "e859c128-d655-538d-820a-4b8375374cf8")
 	)
 	(label "ID0"
-		(at 38.1 175.26 0)
-		(effects (font (size 1.27 1.27)) (justify left bottom))
+		(at 38.1 175.26 180)
+		(effects (font (size 1.27 1.27)) (justify right bottom))
 		(uuid "f9254594-ec1d-5616-800a-65cb2d7fdaf9")
 	)
 	(label "ID1"
-		(at 38.1 180.34 0)
-		(effects (font (size 1.27 1.27)) (justify left bottom))
+		(at 38.1 180.34 180)
+		(effects (font (size 1.27 1.27)) (justify right bottom))
 		(uuid "f6fb3b2a-0b0b-5030-97b0-aa3b114d2580")
 	)
 	(label "ID2"
-		(at 38.1 185.42 0)
-		(effects (font (size 1.27 1.27)) (justify left bottom))
+		(at 38.1 185.42 180)
+		(effects (font (size 1.27 1.27)) (justify right bottom))
 		(uuid "10fe6173-373c-54b1-9d5f-5c434339a7b9")
 	)
 	(label "DATA_IN"
-		(at 140.97 137.16 0)
-		(effects (font (size 1.27 1.27)) (justify left bottom))
+		(at 140.97 137.16 180)
+		(effects (font (size 1.27 1.27)) (justify right bottom))
 		(uuid "4fe3293a-d67a-5c6f-bec4-f6dc574ae380")
 	)
 	(label "DATA"
@@ -3494,8 +3494,8 @@
 		(uuid "38d9b233-8388-5c26-84a2-fb5adb7b12f6")
 	)
 	(label "CLK_IN"
-		(at 140.97 167.64 0)
-		(effects (font (size 1.27 1.27)) (justify left bottom))
+		(at 140.97 167.64 180)
+		(effects (font (size 1.27 1.27)) (justify right bottom))
 		(uuid "b6b633ed-e1d6-5667-af8f-e7c01672041c")
 	)
 	(label "CLK"
@@ -3519,8 +3519,8 @@
 		(uuid "7c0766e0-97b9-50cb-b8c7-a02fb67073b5")
 	)
 	(label "SYNC_TX"
-		(at 140.97 198.12 0)
-		(effects (font (size 1.27 1.27)) (justify left bottom))
+		(at 140.97 198.12 180)
+		(effects (font (size 1.27 1.27)) (justify right bottom))
 		(uuid "51438ffb-775a-572a-bfa0-d87950f31628")
 	)
 	(label "MASTER_EN"
@@ -3554,13 +3554,13 @@
 		(uuid "8f468eb2-9257-5a4b-a354-e08a3581a34f")
 	)
 	(label "DATA"
-		(at 273.05 162.56 0)
-		(effects (font (size 1.27 1.27)) (justify left bottom))
+		(at 273.05 162.56 180)
+		(effects (font (size 1.27 1.27)) (justify right bottom))
 		(uuid "b69305d4-2e29-53b6-b4d9-53b7613bf360")
 	)
 	(label "CLK"
-		(at 273.05 167.64 0)
-		(effects (font (size 1.27 1.27)) (justify left bottom))
+		(at 273.05 167.64 180)
+		(effects (font (size 1.27 1.27)) (justify right bottom))
 		(uuid "ec056461-5b9e-5c9d-97a5-debc95aaacc5")
 	)
 	(label "SYNC_BUS"
@@ -3584,33 +3584,33 @@
 		(uuid "bda0aae9-1d03-53b2-a6e8-851cf7b9e8d9")
 	)
 	(label "SYNC_BUS"
-		(at 284.48 231.14 0)
-		(effects (font (size 1.27 1.27)) (justify left bottom))
+		(at 284.48 231.14 180)
+		(effects (font (size 1.27 1.27)) (justify right bottom))
 		(uuid "dff3f8e5-01e0-5a52-ab38-1905a2351c8f")
 	)
 	(label "SYNC_BUS"
-		(at 321.31 203.2 0)
-		(effects (font (size 1.27 1.27)) (justify left bottom))
+		(at 321.31 203.2 180)
+		(effects (font (size 1.27 1.27)) (justify right bottom))
 		(uuid "1f4d4d6e-48bb-5dea-812a-191e5e7435ed")
 	)
 	(label "SHIELD"
-		(at 321.31 208.28 0)
-		(effects (font (size 1.27 1.27)) (justify left bottom))
+		(at 321.31 208.28 180)
+		(effects (font (size 1.27 1.27)) (justify right bottom))
 		(uuid "7d4fa2a7-ff82-5991-b588-d13f220b975c")
 	)
 	(label "SYNC_BUS"
-		(at 321.31 231.14 0)
-		(effects (font (size 1.27 1.27)) (justify left bottom))
+		(at 321.31 231.14 180)
+		(effects (font (size 1.27 1.27)) (justify right bottom))
 		(uuid "202ab3dc-0c5c-569a-aa43-cbf187d617d9")
 	)
 	(label "SHIELD"
-		(at 321.31 236.22 0)
-		(effects (font (size 1.27 1.27)) (justify left bottom))
+		(at 321.31 236.22 180)
+		(effects (font (size 1.27 1.27)) (justify right bottom))
 		(uuid "3df57a79-7975-5f77-ae3c-e664b9d54ccd")
 	)
 	(label "SHIELD"
-		(at 354.33 248.92 0)
-		(effects (font (size 1.27 1.27)) (justify left bottom))
+		(at 354.33 248.92 180)
+		(effects (font (size 1.27 1.27)) (justify right bottom))
 		(uuid "bf048224-0704-5e20-b1c1-eb9547c17acf")
 	)
 	(label "MASTER_EN"
@@ -3619,18 +3619,18 @@
 		(uuid "de85ac21-9398-5f1e-a8cb-d7ebcd452c81")
 	)
 	(label "ID0"
-		(at 118.11 274.32 0)
-		(effects (font (size 1.27 1.27)) (justify left bottom))
+		(at 118.11 274.32 180)
+		(effects (font (size 1.27 1.27)) (justify right bottom))
 		(uuid "71ac6ffa-3837-5284-8aef-15deb1fbc034")
 	)
 	(label "ID1"
-		(at 143.51 274.32 0)
-		(effects (font (size 1.27 1.27)) (justify left bottom))
+		(at 143.51 274.32 180)
+		(effects (font (size 1.27 1.27)) (justify right bottom))
 		(uuid "62225de5-423b-55eb-b793-06e470ee024b")
 	)
 	(label "ID2"
-		(at 168.91 274.32 0)
-		(effects (font (size 1.27 1.27)) (justify left bottom))
+		(at 168.91 274.32 180)
+		(effects (font (size 1.27 1.27)) (justify right bottom))
 		(uuid "a18dc218-d0f2-54b2-a64c-f48340d1cfc7")
 	)
 	(text "POWER ENTRY / PROTECTION / RAIL FILTER  (logic ~0.15 A; LED 4.3 A off-board)"
@@ -3672,7 +3672,7 @@
 			(effects (font (size 1.27 1.27)))
 		)
 		(property "Value" "TBC05-02-1-G-G +5V IN ~1A"
-			(at 25.4 66.04 0)
+			(at 30.48 71.12 0)
 			(effects (font (size 1.27 1.27)))
 		)
 		(property "Footprint" "phantasm:TerminalBlock_GCT_TBC05-02-1-G-G"
@@ -3703,11 +3703,11 @@
 		(dnp no)
 		(uuid "674a9046-1e20-5caa-8c7c-67a969e5be71")
 		(property "Reference" "F1"
-			(at 40.64 55.88 0)
+			(at 40.64 55.88 90)
 			(effects (font (size 1.27 1.27)))
 		)
 		(property "Value" "0.5A hold"
-			(at 40.64 66.04 0)
+			(at 40.64 66.04 90)
 			(effects (font (size 1.27 1.27)))
 		)
 		(property "Footprint" "Fuse:Fuse_1206_3216Metric"
@@ -3738,11 +3738,11 @@
 		(dnp no)
 		(uuid "0c77ec16-2003-506c-892d-868b8fefab52")
 		(property "Reference" "Q_REV"
-			(at 53.34 58.42 0)
+			(at 53.34 53.34 90)
 			(effects (font (size 1.27 1.27)))
 		)
 		(property "Value" "AO3401A"
-			(at 53.34 68.58 0)
+			(at 53.34 68.58 90)
 			(effects (font (size 1.27 1.27)))
 		)
 		(property "Footprint" "Package_TO_SOT_SMD:SOT-23"
@@ -3774,11 +3774,11 @@
 		(dnp no)
 		(uuid "526d6f1e-7f14-559c-a68e-c52d2d6edb25")
 		(property "Reference" "FB"
-			(at 68.58 55.88 0)
+			(at 68.58 55.88 90)
 			(effects (font (size 1.27 1.27)))
 		)
 		(property "Value" "600R@100MHz"
-			(at 68.58 66.04 0)
+			(at 68.58 66.04 90)
 			(effects (font (size 1.27 1.27)))
 		)
 		(property "Footprint" "Inductor_SMD:L_1206_3216Metric"
@@ -3810,7 +3810,7 @@
 		(uuid "72785df1-baeb-5c2b-a529-6470e3b8b75a")
 		(property "Reference" "#PWR01"
 			(at 33.02 53.34 0)
-			(effects (font (size 1.27 1.27)))
+			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 		(property "Value" "GND"
 			(at 33.02 63.5 0)
@@ -3844,7 +3844,7 @@
 		(uuid "9405379d-b112-595b-8870-60cdf40a95f3")
 		(property "Reference" "#PWR02"
 			(at 53.34 66.04 0)
-			(effects (font (size 1.27 1.27)))
+			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 		(property "Value" "GND"
 			(at 53.34 76.2 0)
@@ -3878,10 +3878,10 @@
 		(uuid "bb704c79-d294-5742-b775-11550d1316a7")
 		(property "Reference" "#PWR03"
 			(at 119.38 50.8 0)
-			(effects (font (size 1.27 1.27)))
+			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 		(property "Value" "+5V_LOGIC"
-			(at 119.38 60.96 0)
+			(at 119.38 50.8 0)
 			(effects (font (size 1.27 1.27)))
 		)
 		(property "Footprint" ""
@@ -4017,7 +4017,7 @@
 		(uuid "93443af1-8e10-5e55-a1a1-8b5bc206262b")
 		(property "Reference" "#PWR04"
 			(at 119.38 91.44 0)
-			(effects (font (size 1.27 1.27)))
+			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 		(property "Value" "GND"
 			(at 119.38 101.6 0)
@@ -4050,11 +4050,11 @@
 		(dnp no)
 		(uuid "4c801e50-2dad-5522-be2c-116093a22756")
 		(property "Reference" "U_MCU"
-			(at 60.96 160.02 0)
+			(at 60.96 119.38 0)
 			(effects (font (size 1.27 1.27)))
 		)
 		(property "Value" "Teensy4.0"
-			(at 60.96 170.18 0)
+			(at 60.96 210.82 0)
 			(effects (font (size 1.27 1.27)))
 		)
 		(property "Footprint" "phantasm:Teensy4.0"
@@ -4146,10 +4146,10 @@
 		(uuid "3fd850de-51f9-52d3-a66a-368618a7d396")
 		(property "Reference" "#PWR05"
 			(at 95.25 152.4 0)
-			(effects (font (size 1.27 1.27)))
+			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 		(property "Value" "+5V_LOGIC"
-			(at 95.25 162.56 0)
+			(at 95.25 152.4 0)
 			(effects (font (size 1.27 1.27)))
 		)
 		(property "Footprint" ""
@@ -4180,7 +4180,7 @@
 		(uuid "2cdfb896-c3e3-5397-91d7-ceaf52003aa2")
 		(property "Reference" "#PWR06"
 			(at 95.25 165.1 0)
-			(effects (font (size 1.27 1.27)))
+			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 		(property "Value" "GND"
 			(at 95.25 175.26 0)
@@ -4214,10 +4214,10 @@
 		(uuid "79de60b4-ba11-564e-834a-5eeb841e3f6f")
 		(property "Reference" "#PWR07"
 			(at 82.55 160.02 0)
-			(effects (font (size 1.27 1.27)))
+			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 		(property "Value" "+3V3"
-			(at 82.55 170.18 0)
+			(at 82.55 160.02 0)
 			(effects (font (size 1.27 1.27)))
 		)
 		(property "Footprint" ""
@@ -4248,7 +4248,7 @@
 		(uuid "22bda07b-4826-5ab8-b8f4-2d3697f69462")
 		(property "Reference" "#PWR08"
 			(at 82.55 165.1 0)
-			(effects (font (size 1.27 1.27)))
+			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 		(property "Value" "GND"
 			(at 82.55 175.26 0)
@@ -4285,7 +4285,7 @@
 			(effects (font (size 1.27 1.27)))
 		)
 		(property "Value" "SN74LV125AT"
-			(at 152.4 142.24 0)
+			(at 139.7 142.24 0)
 			(effects (font (size 1.27 1.27)))
 		)
 		(property "Footprint" "Package_SO:TSSOP-14_4.4x5mm_P0.65mm"
@@ -4329,7 +4329,7 @@
 			(effects (font (size 1.27 1.27)))
 		)
 		(property "Value" "SN74LV125AT"
-			(at 152.4 172.72 0)
+			(at 139.7 172.72 0)
 			(effects (font (size 1.27 1.27)))
 		)
 		(property "Footprint" "Package_SO:TSSOP-14_4.4x5mm_P0.65mm"
@@ -4373,7 +4373,7 @@
 			(effects (font (size 1.27 1.27)))
 		)
 		(property "Value" "SN74LV125AT"
-			(at 152.4 203.2 0)
+			(at 127 203.2 0)
 			(effects (font (size 1.27 1.27)))
 		)
 		(property "Footprint" "Package_SO:TSSOP-14_4.4x5mm_P0.65mm"
@@ -4417,7 +4417,7 @@
 			(effects (font (size 1.27 1.27)))
 		)
 		(property "Value" "SN74LV125AT"
-			(at 152.4 233.68 0)
+			(at 127 233.68 0)
 			(effects (font (size 1.27 1.27)))
 		)
 		(property "Footprint" "Package_SO:TSSOP-14_4.4x5mm_P0.65mm"
@@ -4457,11 +4457,11 @@
 		(dnp no)
 		(uuid "35680648-66b3-5a7e-bae4-29d7989b8284")
 		(property "Reference" "U1"
-			(at 215.9 132.08 0)
+			(at 203.2 134.62 0)
 			(effects (font (size 1.27 1.27)))
 		)
 		(property "Value" "SN74LV125AT"
-			(at 215.9 142.24 0)
+			(at 203.2 142.24 0)
 			(effects (font (size 1.27 1.27)))
 		)
 		(property "Footprint" "Package_SO:TSSOP-14_4.4x5mm_P0.65mm"
@@ -4500,11 +4500,11 @@
 		(dnp no)
 		(uuid "0861a938-a9a7-5906-af4d-3d48d7ad861a")
 		(property "Reference" "R_D1"
-			(at 177.8 132.08 0)
+			(at 177.8 132.08 90)
 			(effects (font (size 1.27 1.27)))
 		)
 		(property "Value" "33R"
-			(at 177.8 142.24 0)
+			(at 177.8 142.24 90)
 			(effects (font (size 1.27 1.27)))
 		)
 		(property "Footprint" "Resistor_SMD:R_0805_2012Metric"
@@ -4535,11 +4535,11 @@
 		(dnp no)
 		(uuid "1029b670-2823-5746-aeec-7e5d344a83fe")
 		(property "Reference" "R_D2"
-			(at 177.8 162.56 0)
+			(at 177.8 162.56 90)
 			(effects (font (size 1.27 1.27)))
 		)
 		(property "Value" "33R"
-			(at 177.8 172.72 0)
+			(at 177.8 172.72 90)
 			(effects (font (size 1.27 1.27)))
 		)
 		(property "Footprint" "Resistor_SMD:R_0805_2012Metric"
@@ -4570,11 +4570,11 @@
 		(dnp no)
 		(uuid "bcbfd5ef-c43a-5cb1-8175-627bf1657c24")
 		(property "Reference" "R_S"
-			(at 177.8 193.04 0)
+			(at 177.8 193.04 90)
 			(effects (font (size 1.27 1.27)))
 		)
 		(property "Value" "100R"
-			(at 177.8 203.2 0)
+			(at 177.8 203.2 90)
 			(effects (font (size 1.27 1.27)))
 		)
 		(property "Footprint" "Resistor_SMD:R_0805_2012Metric_Pad1.20x1.40mm_HandSolder"
@@ -4606,7 +4606,7 @@
 		(uuid "3268818f-9450-5db2-95ab-03af91449f5e")
 		(property "Reference" "#PWR09"
 			(at 152.4 140.97 0)
-			(effects (font (size 1.27 1.27)))
+			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 		(property "Value" "GND"
 			(at 152.4 151.13 0)
@@ -4640,7 +4640,7 @@
 		(uuid "407d7b9e-0afd-5e3a-86e0-e8d67fff2170")
 		(property "Reference" "#PWR10"
 			(at 152.4 171.45 0)
-			(effects (font (size 1.27 1.27)))
+			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 		(property "Value" "GND"
 			(at 152.4 181.61 0)
@@ -4709,7 +4709,7 @@
 		(uuid "d4835b8f-64ba-59d7-871c-3f717770c99b")
 		(property "Reference" "#PWR11"
 			(at 111.76 128.27 0)
-			(effects (font (size 1.27 1.27)))
+			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 		(property "Value" "GND"
 			(at 111.76 138.43 0)
@@ -4778,7 +4778,7 @@
 		(uuid "9143a283-b3ae-5c85-b73a-24978e83d15f")
 		(property "Reference" "#PWR12"
 			(at 111.76 158.75 0)
-			(effects (font (size 1.27 1.27)))
+			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 		(property "Value" "GND"
 			(at 111.76 168.91 0)
@@ -4847,7 +4847,7 @@
 		(uuid "08e32749-934c-51dc-8c5d-fc598e436a82")
 		(property "Reference" "#PWR13"
 			(at 111.76 214.63 0)
-			(effects (font (size 1.27 1.27)))
+			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 		(property "Value" "GND"
 			(at 111.76 224.79 0)
@@ -4881,7 +4881,7 @@
 		(uuid "f4ebd825-8efe-5d42-a16a-e45e2a92a731")
 		(property "Reference" "#PWR14"
 			(at 142.24 223.52 0)
-			(effects (font (size 1.27 1.27)))
+			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 		(property "Value" "GND"
 			(at 142.24 233.68 0)
@@ -4950,10 +4950,10 @@
 		(uuid "7b3c075e-5335-50f9-89b8-c77add744d31")
 		(property "Reference" "#PWR15"
 			(at 231.14 116.84 0)
-			(effects (font (size 1.27 1.27)))
+			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 		(property "Value" "+5V_LOGIC"
-			(at 231.14 127 0)
+			(at 231.14 116.84 0)
 			(effects (font (size 1.27 1.27)))
 		)
 		(property "Footprint" ""
@@ -4984,7 +4984,7 @@
 		(uuid "6f32d664-48c4-5faf-bfc0-9e4e8ab4bdbe")
 		(property "Reference" "#PWR16"
 			(at 231.14 129.54 0)
-			(effects (font (size 1.27 1.27)))
+			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 		(property "Value" "GND"
 			(at 231.14 139.7 0)
@@ -5018,7 +5018,7 @@
 		(uuid "ca08a5be-95b5-5e60-bee8-d135422ce0bc")
 		(property "Reference" "#PWR17"
 			(at 215.9 147.32 0)
-			(effects (font (size 1.27 1.27)))
+			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 		(property "Value" "GND"
 			(at 215.9 157.48 0)
@@ -5055,7 +5055,7 @@
 			(effects (font (size 1.27 1.27)))
 		)
 		(property "Value" "TBC05-03-1-G-G LED DI/SIG_GND/CI"
-			(at 281.94 170.18 0)
+			(at 294.64 172.72 0)
 			(effects (font (size 1.27 1.27)))
 		)
 		(property "Footprint" "phantasm:TerminalBlock_GCT_TBC05-03-1-G-G"
@@ -5088,7 +5088,7 @@
 		(uuid "0233d23e-f9a0-5ca1-97fb-5a6156a06dc9")
 		(property "Reference" "#PWR18"
 			(at 274.32 160.02 0)
-			(effects (font (size 1.27 1.27)))
+			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 		(property "Value" "GND"
 			(at 274.32 170.18 0)
@@ -5191,11 +5191,11 @@
 		(dnp no)
 		(uuid "40dea138-78e4-5b58-8161-b028e1a3cb21")
 		(property "Reference" "C_SYNC"
-			(at 269.24 212.09 0)
+			(at 269.24 212.09 90)
 			(effects (font (size 1.27 1.27)))
 		)
 		(property "Value" "220pF"
-			(at 269.24 222.25 0)
+			(at 269.24 222.25 90)
 			(effects (font (size 1.27 1.27)))
 		)
 		(property "Footprint" "Capacitor_SMD:C_0603_1608Metric"
@@ -5227,7 +5227,7 @@
 		(uuid "00e92f92-6db3-50ef-9520-32138a100464")
 		(property "Reference" "#PWR19"
 			(at 246.38 229.87 0)
-			(effects (font (size 1.27 1.27)))
+			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 		(property "Value" "GND"
 			(at 246.38 240.03 0)
@@ -5261,7 +5261,7 @@
 		(uuid "db5e3879-7f6d-521a-a34a-c23672a5e894")
 		(property "Reference" "#PWR20"
 			(at 275.59 212.09 0)
-			(effects (font (size 1.27 1.27)))
+			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 		(property "Value" "GND"
 			(at 275.59 222.25 0)
@@ -5333,7 +5333,7 @@
 			(effects (font (size 1.27 1.27)))
 		)
 		(property "Value" "CDSOD323-T08L"
-			(at 292.1 236.22 0)
+			(at 292.1 240.03 0)
 			(effects (font (size 1.27 1.27)))
 		)
 		(property "Footprint" "Diode_SMD:D_SOD-323"
@@ -5365,7 +5365,7 @@
 		(uuid "82c5d88b-1dd0-5c96-8995-3279b3ab2966")
 		(property "Reference" "#PWR21"
 			(at 298.45 226.06 0)
-			(effects (font (size 1.27 1.27)))
+			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 		(property "Value" "GND"
 			(at 298.45 236.22 0)
@@ -5402,7 +5402,7 @@
 			(effects (font (size 1.27 1.27)))
 		)
 		(property "Value" "TBC05-03-1-G-G SYNC in"
-			(at 330.2 210.82 0)
+			(at 342.9 213.36 0)
 			(effects (font (size 1.27 1.27)))
 		)
 		(property "Footprint" "phantasm:TerminalBlock_GCT_TBC05-03-1-G-G"
@@ -5438,7 +5438,7 @@
 			(effects (font (size 1.27 1.27)))
 		)
 		(property "Value" "TBC05-03-1-G-G SYNC out"
-			(at 330.2 238.76 0)
+			(at 342.9 241.3 0)
 			(effects (font (size 1.27 1.27)))
 		)
 		(property "Footprint" "phantasm:TerminalBlock_GCT_TBC05-03-1-G-G"
@@ -5471,7 +5471,7 @@
 		(uuid "8ff9e04b-5ffb-59f4-b9ea-4359ca907708")
 		(property "Reference" "#PWR22"
 			(at 322.58 200.66 0)
-			(effects (font (size 1.27 1.27)))
+			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 		(property "Value" "GND"
 			(at 322.58 210.82 0)
@@ -5505,7 +5505,7 @@
 		(uuid "e3477dcc-ba97-525b-9690-8679b9d0bd9b")
 		(property "Reference" "#PWR23"
 			(at 322.58 228.6 0)
-			(effects (font (size 1.27 1.27)))
+			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 		(property "Value" "GND"
 			(at 322.58 238.76 0)
@@ -5542,7 +5542,7 @@
 			(effects (font (size 1.27 1.27)))
 		)
 		(property "Value" "shield gnd (master only)"
-			(at 363.22 254 0)
+			(at 363.22 259.08 0)
 			(effects (font (size 1.27 1.27)))
 		)
 		(property "Footprint" "Jumper:SolderJumper-2_P1.3mm_Open_RoundedPad1.0x1.5mm"
@@ -5574,7 +5574,7 @@
 		(uuid "d8f8a38b-f67a-5e69-96a2-6ab362fe6d6a")
 		(property "Reference" "#PWR24"
 			(at 370.84 243.84 0)
-			(effects (font (size 1.27 1.27)))
+			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 		(property "Value" "GND"
 			(at 370.84 254 0)
@@ -5643,10 +5643,10 @@
 		(uuid "3f5b8957-aedf-50a4-a8ca-f71a14dd740d")
 		(property "Reference" "#PWR25"
 			(at 76.2 250.19 0)
-			(effects (font (size 1.27 1.27)))
+			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 		(property "Value" "+3V3"
-			(at 76.2 260.35 0)
+			(at 76.2 250.19 0)
 			(effects (font (size 1.27 1.27)))
 		)
 		(property "Footprint" ""
@@ -5680,7 +5680,7 @@
 			(effects (font (size 1.27 1.27)))
 		)
 		(property "Value" "ID0->GND"
-			(at 127 279.4 0)
+			(at 127 284.48 0)
 			(effects (font (size 1.27 1.27)))
 		)
 		(property "Footprint" "Jumper:SolderJumper-2_P1.3mm_Open_RoundedPad1.0x1.5mm"
@@ -5712,7 +5712,7 @@
 		(uuid "c270a54d-a8af-531e-8233-1539d9024d1c")
 		(property "Reference" "#PWR26"
 			(at 134.62 269.24 0)
-			(effects (font (size 1.27 1.27)))
+			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 		(property "Value" "GND"
 			(at 134.62 279.4 0)
@@ -5749,7 +5749,7 @@
 			(effects (font (size 1.27 1.27)))
 		)
 		(property "Value" "ID1->GND"
-			(at 152.4 279.4 0)
+			(at 152.4 284.48 0)
 			(effects (font (size 1.27 1.27)))
 		)
 		(property "Footprint" "Jumper:SolderJumper-2_P1.3mm_Open_RoundedPad1.0x1.5mm"
@@ -5781,7 +5781,7 @@
 		(uuid "c9dab996-9da1-55fb-b7b8-741f1adda5a9")
 		(property "Reference" "#PWR27"
 			(at 160.02 269.24 0)
-			(effects (font (size 1.27 1.27)))
+			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 		(property "Value" "GND"
 			(at 160.02 279.4 0)
@@ -5818,7 +5818,7 @@
 			(effects (font (size 1.27 1.27)))
 		)
 		(property "Value" "ID2->GND (N=8)"
-			(at 177.8 279.4 0)
+			(at 177.8 284.48 0)
 			(effects (font (size 1.27 1.27)))
 		)
 		(property "Footprint" "Jumper:SolderJumper-2_P1.3mm_Open_RoundedPad1.0x1.5mm"
@@ -5850,7 +5850,7 @@
 		(uuid "4cea8fa7-e79e-544c-8879-0da31dcfb6a1")
 		(property "Reference" "#PWR28"
 			(at 185.42 269.24 0)
-			(effects (font (size 1.27 1.27)))
+			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 		(property "Value" "GND"
 			(at 185.42 279.4 0)
@@ -5884,10 +5884,10 @@
 		(uuid "3906e4f1-0802-535f-ab86-ec9bf82ab65e")
 		(property "Reference" "#PWR29"
 			(at 246.38 269.24 0)
-			(effects (font (size 1.27 1.27)))
+			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 		(property "Value" "+5V_RAW"
-			(at 246.38 279.4 0)
+			(at 246.38 269.24 0)
 			(effects (font (size 1.27 1.27)))
 		)
 		(property "Footprint" ""
@@ -5918,11 +5918,11 @@
 		(uuid "0edf3aef-2311-5ea4-8100-f654cd33726a")
 		(property "Reference" "#FLG01"
 			(at 246.38 264.16 0)
-			(effects (font (size 1.27 1.27)))
+			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 		(property "Value" "PWR_FLAG"
-			(at 246.38 274.32 0)
-			(effects (font (size 1.27 1.27)))
+			(at 246.38 264.16 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 		(property "Footprint" ""
 			(at 246.38 276.86 0)
@@ -5952,10 +5952,10 @@
 		(uuid "cdb9caae-94c2-5e5e-b290-b33360be9d55")
 		(property "Reference" "#PWR30"
 			(at 284.48 269.24 0)
-			(effects (font (size 1.27 1.27)))
+			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 		(property "Value" "+5V_LOGIC"
-			(at 284.48 279.4 0)
+			(at 284.48 269.24 0)
 			(effects (font (size 1.27 1.27)))
 		)
 		(property "Footprint" ""
@@ -5986,11 +5986,11 @@
 		(uuid "e11fb204-ccd8-5fc8-846e-91ca5490ff29")
 		(property "Reference" "#FLG02"
 			(at 284.48 264.16 0)
-			(effects (font (size 1.27 1.27)))
+			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 		(property "Value" "PWR_FLAG"
-			(at 284.48 274.32 0)
-			(effects (font (size 1.27 1.27)))
+			(at 284.48 264.16 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 		(property "Footprint" ""
 			(at 284.48 276.86 0)
@@ -6020,7 +6020,7 @@
 		(uuid "b2767a65-d869-5af6-9d00-e95578012d73")
 		(property "Reference" "#PWR31"
 			(at 317.5 269.24 0)
-			(effects (font (size 1.27 1.27)))
+			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 		(property "Value" "GND"
 			(at 317.5 279.4 0)
@@ -6054,11 +6054,11 @@
 		(uuid "17f9a719-f096-50c6-8e4d-5d971f9dc59c")
 		(property "Reference" "#FLG03"
 			(at 317.5 264.16 0)
-			(effects (font (size 1.27 1.27)))
+			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 		(property "Value" "PWR_FLAG"
-			(at 317.5 274.32 0)
-			(effects (font (size 1.27 1.27)))
+			(at 317.5 264.16 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 		(property "Footprint" ""
 			(at 317.5 276.86 0)
