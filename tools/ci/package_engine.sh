@@ -6,6 +6,9 @@ set -euo pipefail
 
 dd="${1:?usage: package_engine.sh <daydream-install-dir> <bundle-dir>}"
 bundle="${2:?usage: package_engine.sh <daydream-install-dir> <bundle-dir>}"
+dd="$(cd -- "$dd" && pwd)"
+mkdir -p -- "$bundle"
+bundle="$(cd -- "$bundle" && pwd)"
 
 while IFS= read -r f; do
   install -D -m 0644 "$dd/generated/$f" "$bundle/generated/$f"
@@ -22,7 +25,7 @@ mkdir -p "$bundle/docs/screenshots"
 (
   cd "$dd/docs/screenshots" || exit
   find . -type f -name '*.png' -exec \
-    cp --parents '{}' "$bundle/docs/screenshots"/ \;
+    cp --parents -t "$bundle/docs/screenshots" -- '{}' +
 )
 (
   cd "$bundle" || exit
