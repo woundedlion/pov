@@ -111,7 +111,10 @@ HS_FLASH_INLINE inline Prepared prepare(const Settings &settings) {
       !Raycast::finite(settings.near_fade) || settings.near_fade <= 0.0f ||
       !Raycast::finite(settings.aa_strength) || settings.aa_strength < 0.0f ||
       !Raycast::finite(settings.pixel_half_angle) ||
-      settings.pixel_half_angle < 0.0f || !settings.palette)
+      settings.pixel_half_angle < 0.0f || !settings.palette ||
+      !Raycast::finite(settings.gain) || settings.gain < 0.0f ||
+      (settings.geometry != Geometry::OCTET &&
+       settings.geometry != Geometry::SHELLS))
     return result;
 
   result.camera.domain = settings.domain;
@@ -157,6 +160,8 @@ HS_FLASH_INLINE inline Prepared prepare(const Settings &settings) {
     auto &projection = result.octet_projection;
     const float spacing = families[0].spacing;
     projection.spacing2 = spacing * spacing;
+    result.valid =
+        projection.spacing2 > 0.0f && Raycast::finite(projection.spacing2);
     projection.wire_radius = result.octet.wire_radius;
     const math::Vector origin(settings.center[0], settings.center[1],
                               settings.center[2]);
@@ -167,17 +172,21 @@ HS_FLASH_INLINE inline Prepared prepare(const Settings &settings) {
           normal.x * e[0][0] + normal.y * e[1][0] + normal.z * e[2][0],
           normal.x * e[0][1] + normal.y * e[1][1] + normal.z * e[2][1],
           normal.x * e[0][2] + normal.y * e[1][2] + normal.z * e[2][2]};
+      result.valid = result.valid && Raycast::finite(projection.offsets[i]) &&
+                     Raycast::finite(projection.normals[i]);
     }
   } else {
     auto &projection = result.octet4_projection;
     projection.inverse_scale =
         1.0f / (SDF::OctetFramework4::HALF_CUBE * settings.cell_size);
+    result.valid = Raycast::finite(projection.inverse_scale);
     for (int i = 0; i < 4; ++i) {
       projection.embedding[i] = math::Vector(e[i][0], e[i][1], e[i][2]);
       projection.origin[i] =
           fmodf((settings.center[i] - result.octet4.origin[i]) *
                     projection.inverse_scale,
                 2.0f);
+      result.valid = result.valid && Raycast::finite(projection.origin[i]);
     }
   }
   return result;

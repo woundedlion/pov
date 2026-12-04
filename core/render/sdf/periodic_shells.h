@@ -114,10 +114,15 @@ prepare_periodic_shells(const Raycast::PreparedCamera &camera, float cell_size,
     const float widest = shell_radius + .5f *
                                             footprint.at(camera.interval.far) *
                                             prepared.inverse_cell;
+    prepared.valid = prepared.radius_squared > 0.0f &&
+                     Raycast::finite(prepared.radius_squared) &&
+                     Raycast::finite(prepared.inverse_cell) &&
+                     Raycast::finite(widest);
     prepared.single_owner =
+        prepared.valid &&
         camera.domain == Raycast::SamplingDomain::SPATIAL_3D &&
         1.7320508f * widest < .499f;
-    prepared.march = widest < .499f;
+    prepared.march = prepared.valid && widest < .499f;
   }
   return prepared;
 }
