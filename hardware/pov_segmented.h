@@ -388,12 +388,14 @@ private:
 
     const bool master = (segment_id == 0);
     const bool timing_master = master || standalone;
-    downstream = !timing_master;
-    if (timing_master || HS_PHANTASM_BOARD_REV == 12) {
+    const bool transmit_sync = master && !standalone;
+    sync_role = standalone ? SyncRole::STANDALONE
+                           : (master ? SyncRole::TRANSMIT : SyncRole::RECEIVE);
+    if (transmit_sync || HS_PHANTASM_BOARD_REV == 12) {
       digitalWriteFast(PIN_SYNC_TX, LOW);
       pinMode(PIN_SYNC_TX, OUTPUT);
     }
-    if (!timing_master || HS_PHANTASM_BOARD_REV == 12) {
+    if (!transmit_sync || HS_PHANTASM_BOARD_REV == 12) {
       pinMode(PIN_SYNC_RX, INPUT);
       // Pad hysteresis gives one interrupt per slow RC-filtered edge. pinMode
       // rewrites the pad-control register, so enable HYS afterward.
@@ -401,7 +403,7 @@ private:
     }
     // Enables the sync-bus driver; PIN_SYNC_TX must already be driven or a pad
     // keeper puts a spurious edge on the wire.
-    digitalWriteFast(PIN_MASTER_EN, master && !standalone ? LOW : HIGH);
+    digitalWriteFast(PIN_MASTER_EN, transmit_sync ? LOW : HIGH);
 
     sync.seed(ARM_DWT_CYCCNT, timing_master);
 
@@ -543,7 +545,8 @@ private:
                 [&] {
                   pov::sync::BurstSnapshot burst;
                   const pov::sync::BurstSnapshot *bp = nullptr;
-                  if (downstream && sync.claim_sync_burst(now, &burst))
+                  if (sync_role == SyncRole::RECEIVE &&
+                      sync.claim_sync_burst(now, &burst))
                     bp = &burst;
                   return sync.tick(now, bp);
                 },
@@ -553,7 +556,8 @@ private:
                 },
             .drive_sync =
                 [](bool high) {
-                  digitalWriteFast(PIN_SYNC_TX, high ? HIGH : LOW);
+                  if (sync_role == SyncRole::TRANSMIT)
+                    digitalWriteFast(PIN_SYNC_TX, high ? HIGH : LOW);
                 },
             .commit_failure =
                 [] {
@@ -674,7 +678,8 @@ private:
   static pov::SyncPulseGate sync_pulse;
 
   /** Whether this board receives timing from an upstream segment. */
-  static bool downstream;
+  enum class SyncRole : uint8_t { STANDALONE, TRANSMIT, RECEIVE };
+  inline static SyncRole sync_role = SyncRole::STANDALONE;
   static int
       segment_id; /**< Decoded hardware segment ID (up to 3 strap bits, 0..N-1). */
   static pov::SegmentMap segment; /**< Precomputed canvas mapping. */
@@ -697,9 +702,6 @@ pov::SubmitGate POVSegmented<S, N, RPM>::submit_gate;
 
 template <int S, int N, int RPM>
 pov::SyncPulseGate POVSegmented<S, N, RPM>::sync_pulse;
-
-template <int S, int N, int RPM>
-bool POVSegmented<S, N, RPM>::downstream = false;
 
 template <int S, int N, int RPM> int POVSegmented<S, N, RPM>::segment_id = 0;
 
