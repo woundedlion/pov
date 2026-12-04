@@ -23,6 +23,19 @@ EFFECTS = REPO / "effects"
 
 
 class ProfileArguments(unittest.TestCase):
+    def test_dry_run_rejects_invalid_artifact_retention(self):
+        for keep in ("0", "abc", "18446744073709551617"):
+            with self.subTest(keep=keep):
+                result = subprocess.run(
+                    ["bash", PROFILE_ONE.as_posix(), "--dry-run", "HankinSolids",
+                     "profile", "30", "16"],
+                    cwd=REPO, capture_output=True, text=True,
+                    env={**isolated_env(), "HS_PROFILE_ARTIFACTS_KEEP": keep},
+                    timeout=20)
+                self.assertEqual(result.returncode, 2)
+                self.assertIn("HS_PROFILE_ARTIFACTS_KEEP", result.stderr)
+                self.assertEqual(result.stdout, "")
+
     def test_dry_run_rejects_zero_window(self):
         for window in ("0", "000"):
             with self.subTest(window=window):
@@ -502,8 +515,10 @@ class ArtifactRetention(unittest.TestCase):
                 if keep is not None:
                     env["HS_PROFILE_ARTIFACTS_KEEP"] = keep
                 result = subprocess.run(
-                    ["bash", "-c", "set -euo pipefail\n" + shell_function("prune_artifacts")
-                     + '\nprune_artifacts "$1"\n', "retention-test", current.as_posix()],
+                    ["bash", "-c", "set -euo pipefail\n" + shell_function("artifacts_keep")
+                     + "\n" + shell_function("prune_artifacts")
+                     + '\nARTIFACTS_KEEP=$(artifacts_keep) || exit 2\nprune_artifacts "$1"\n',
+                     "retention-test", current.as_posix()],
                     env=env, capture_output=True, text=True)
                 directories = {path.name for path in root.iterdir() if path.is_dir()}
                 self.assertIn("current", directories)
@@ -763,7 +778,7 @@ def build_and_attest_calls():
             "cp() { :; }\n"
             "git() { echo 0000000000000000000000000000000000000000; }\n"
             "file_sha256() { echo abc; }\n"
-            "ENV=profile\n"
+            "ENV=profile\nARTIFACTS_KEEP=100\n"
             f"cd {shlex.quote(root.as_posix())}\n"
             "ATTEST_DIR=attest\n"
             "for name in PHANTASM_ENVDUMP PROFILE_ENVDUMP PHANTASM_BUILD_LOG "

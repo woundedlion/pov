@@ -49,6 +49,20 @@ usage() {
   echo "usage: profile_one.sh [--dry-run|--build-only] [--elf <path>] <Effect-or-ID> <profile|profile_o3> <seconds> <window> [extra flags...]" >&2
   exit 1
 }
+
+artifacts_keep() {
+  local keep=${HS_PROFILE_ARTIFACTS_KEEP:-100}
+  case $keep in
+    *[!0-9]*) echo "HS_PROFILE_ARTIFACTS_KEEP must be a positive integer" >&2; return 2;;
+  esac
+  keep=${keep#"${keep%%[!0]*}"}
+  if ! [ "$keep" -gt 0 ] 2>/dev/null; then
+    echo "HS_PROFILE_ARTIFACTS_KEEP must be a positive integer within the supported range" >&2
+    return 2
+  fi
+  printf '%s\n' "$keep"
+}
+
 MODE=capture
 PREBUILT=""
 while [ $# -gt 0 ]; do
@@ -163,6 +177,7 @@ case "${HS_PROFILE_MINDSPLATTER:-}" in
     exit 1
     ;;
 esac
+ARTIFACTS_KEEP=$(artifacts_keep) || exit 2
 MODE_SUFFIX="${MSP_SUFFIX}${PC_SUFFIX}"
 OUT=$(hs_native_path "${HS_PROFILE_OUT:-build/prof/${LOWER}${HS_PROFILE_LABEL:+_$HS_PROFILE_LABEL}_${TAG}${DEEP_SUFFIX}${MODE_SUFFIX}.log}")
 # Every per-run artifact shares the log's stem, and the provenance lines name
@@ -336,21 +351,15 @@ prebuilt_image() {
 }
 
 prune_artifacts() {
-  local root current keep stale
+  local root current stale
   root=$(cd "$(dirname "$1")" && pwd -P)
   current=$(basename "$1")
-  keep=${HS_PROFILE_ARTIFACTS_KEEP:-100}
-  case $keep in
-    ''|*[!0-9]*) echo "HS_PROFILE_ARTIFACTS_KEEP must be a positive integer" >&2; return 2;;
-  esac
-  keep=$((10#$keep))
-  [ "$keep" -gt 0 ] || { echo "HS_PROFILE_ARTIFACTS_KEEP must be positive" >&2; return 2; }
   # shellcheck disable=SC2012
   ls -1t "$root" | while IFS= read -r stale; do
     if [ "$stale" != "$current" ] && [ -d "$root/$stale" ] && [ ! -L "$root/$stale" ]; then
       printf '%s\n' "$stale"
     fi
-  done | tail -n +"$keep" | while IFS= read -r stale; do
+  done | tail -n +"$ARTIFACTS_KEEP" | while IFS= read -r stale; do
     if [ -d "$root/$stale" ] && [ ! -L "$root/$stale" ]; then
       rm -rf "${root:?}/$stale"
     fi
