@@ -152,7 +152,8 @@ Feedback<W, H>::sweep_ahead(const FlushContext &ctx,
           const int reach =
               std::max<int>(ctx.geometry.rows[row0].reach,
                             ctx.geometry.rows[std::min(row0 + 1, H - 1)].reach);
-          const float limit = static_cast<float>(arm + c + HALF - 2 - reach);
+          const float limit =
+              static_cast<float>(std::max(arm, arm + c + HALF - 2 - reach));
           if (lane.read.x > limit)
             lane.read = ColumnTime::read(
                 x + (pair_lane(ctx, g, x) ? 0.5f : 0.0f), limit, lane.read.y);
