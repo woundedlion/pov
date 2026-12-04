@@ -8,7 +8,9 @@
  * @brief Ordered modulation-stack kernel equivalence tests.
  */
 
+#include <algorithm>
 #include <bit>
+#include <cmath>
 #include <cstdint>
 #include <limits>
 
@@ -126,7 +128,7 @@ inline void test_modulation_stack_direct_sample_counts() {
   }
 }
 
-/// The stack samples the same binary32 direction as the reference normalization.
+/// The stack samples near-unit directions with the reference normalization.
 inline void test_modulation_stack_near_unit_directions() {
   using namespace Pullback;
   using FX = RiverStones<SMALL_W, SMALL_H>;
@@ -153,8 +155,10 @@ inline void test_modulation_stack_near_unit_directions() {
 
   const auto compare = [&](const math::Vector &v, uint32_t norm_bits) {
     HS_CONTEXT("squared length bits", norm_bits);
+#if !HS_TEST_FAST_MATH
     HS_EXPECT_EQ(std::bit_cast<uint32_t>(v.x * v.x + v.y * v.y + v.z * v.z),
                  norm_bits);
+#endif
     const FieldSample field{0.47f, 0.61f, v, 0.0f};
     auto expected = Color::apply_generated_palette(field, palette);
     Color::apply_modulation_in_place(expected, mask);
@@ -162,14 +166,28 @@ inline void test_modulation_stack_near_unit_directions() {
     const auto reference = finish_color_sample(expected);
     sampled = {};
     const auto actual = stack.shade(field);
+#if HS_TEST_FAST_MATH
+    const auto compare_component = [](float actual, float expected) {
+      constexpr float RELATIVE_TOLERANCE =
+          4.0f * std::numeric_limits<float>::epsilon();
+      HS_EXPECT_NEAR(actual, expected,
+                     std::max(fabsf(expected) * RELATIVE_TOLERANCE,
+                              std::numeric_limits<float>::min()));
+    };
+    compare_component(sampled.x, normalized.x);
+    compare_component(sampled.y, normalized.y);
+    compare_component(sampled.z, normalized.z);
+    HS_EXPECT_NEAR(actual.alpha, reference.alpha, 1e-6f);
+#else
     HS_EXPECT_EQ(std::bit_cast<uint32_t>(sampled.x),
                  std::bit_cast<uint32_t>(normalized.x));
     HS_EXPECT_EQ(std::bit_cast<uint32_t>(sampled.y),
                  std::bit_cast<uint32_t>(normalized.y));
     HS_EXPECT_EQ(std::bit_cast<uint32_t>(sampled.z),
                  std::bit_cast<uint32_t>(normalized.z));
-    HS_EXPECT_EQ(actual.color, reference.color);
     HS_EXPECT_EQ(actual.alpha, reference.alpha);
+#endif
+    HS_EXPECT_EQ(actual.color, reference.color);
   };
 
   constexpr uint32_t ONE = std::bit_cast<uint32_t>(1.0f);
