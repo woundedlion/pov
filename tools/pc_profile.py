@@ -181,9 +181,8 @@ def parse_nm(text):
 def build_functions(symbols):
     """Fold symbols into address-sorted functions.
 
-    Symbols sharing an address become one function named after its first
-    global symbol (else its first symbol), sized by the largest alias. A
-    symbol without a size extends to the next function's start.
+    Sized symbols at one address take precedence over sizeless labels.
+    A sizeless symbol extends to the next address in its memory region.
     """
     by_address = {}
     for address, size, kind, name in symbols:
@@ -192,15 +191,16 @@ def build_functions(symbols):
     functions = []
     for i, address in enumerate(addresses):
         group = by_address[address]
-        named = [g for g in group if g[1].isupper()] or group
-        sizes = [g[0] for g in group if g[0]]
-        if sizes:
-            size = max(sizes)
-        elif i + 1 < len(addresses):
-            size = addresses[i + 1] - address
-        else:
-            size = 0
-        functions.append(Function(address, size, named[0][2], len(group) - 1))
+        sized = [g for g in group if g[0]]
+        candidates = sized or group
+        named = next((g for g in candidates if g[1].isupper()), candidates[0])
+        size = max((g[0] for g in sized), default=0)
+        if not sized and i + 1 < len(addresses):
+            region = region_for_address(address)
+            next_address = addresses[i + 1]
+            if region != "OTHER" and region_for_address(next_address) == region:
+                size = next_address - address
+        functions.append(Function(address, size, named[2], len(candidates) - 1))
     return functions
 
 
