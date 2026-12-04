@@ -48,11 +48,24 @@ hs_teensy_flash() {
       "$(hs_native_path "$image/firmware.hex")"
     return $?
   fi
-  local line loc label waited=0 budget
+  if [ ! -x "$teensy_tools/teensy_ports.exe" ] ||
+     [ ! -x "$teensy_tools/teensy_post_compile.exe" ]; then
+    echo "Teensy vendor upload tools are missing from $teensy_tools" >&2
+    return 2
+  fi
+  local line listing loc label waited=0 budget
   budget=$(hs_device_absent_budget)
   while :; do
     "$_HS_LOCK_PYTHON" "$_HS_FLASH_HELPER" --verify-claim "${claim[@]}" || return $?
-    line=$("$teensy_tools/teensy_ports.exe" -L | grep " $HS_TEENSY_PORT " || true)
+    if ! listing=$("$teensy_tools/teensy_ports.exe" -L); then
+      echo "teensy_ports.exe failed to list attached devices" >&2
+      return 2
+    fi
+    if ! line=$(awk -v port="$HS_TEENSY_PORT" '$2 == port {print; ++count} END {exit count > 1}' \
+      <<<"${listing//$'\r'/}"); then
+      echo "teensy_ports.exe listed $HS_TEENSY_PORT more than once" >&2
+      return 2
+    fi
     [ -z "$line" ] || break
     [ "$waited" -lt "$budget" ] || { echo "no Teensy at $HS_TEENSY_PORT" >&2; return 1; }
     [ "$waited" -ne 0 ] ||
