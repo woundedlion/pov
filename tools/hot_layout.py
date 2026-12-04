@@ -465,6 +465,8 @@ class Program:
             return SETUP
         if any(start <= function.address < end for start, end in self.startup_ranges):
             return STARTUP
+        if section.origin.path == "linker stubs":
+            return VENEER
         if section.name.startswith(".text.hot"):
             return HOT
         origin = section.origin
@@ -817,6 +819,7 @@ class _Planner:
         self.filler = sorted(
             (s.key for s in program.sections
              if s.output == FLASH_OUTPUT and s.key not in members
+             and s.origin.path != "linker stubs"
              and s.key not in reserved and not FRAME_ENTRY.search(s.name)
              and s.name.startswith((".text.hot", ".text.unlikely"))),
             key=lambda k: (-program.by_key[k].size, k[1], k[0]))
@@ -1155,6 +1158,7 @@ def write_plan(tools: Toolchain, elf: str, map_path: str, effects: list[str],
     warm = program.warm(hot_sets, column_range(symbols))
     placeable = {key for hot in hot_sets.values() for _, key in hot.ranked}
     placeable |= {s.key for s in program.sections if s.output == FLASH_OUTPUT
+                  and s.origin.path != "linker stubs"
                   and s.name.startswith((".text.hot", ".text.unlikely"))}
     alignments = load_alignments(tools, placeable | set(warm), root)
     order, warm_order = plan_layout(program, hot_sets, warm,
