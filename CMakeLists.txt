@@ -337,6 +337,7 @@ else()
   endif()
   add_executable(showlength EXCLUDE_FROM_ALL tools/showlength.cpp)
   target_include_directories(showlength PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+  target_compile_options(showlength PRIVATE -Wall -Wextra -Werror)
 
   enable_testing()
   add_subdirectory(tests)
