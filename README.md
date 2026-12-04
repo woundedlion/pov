@@ -1368,7 +1368,7 @@ selected `tests/` files, which the exhaustive check exempts.
 │   │   ├── cycle_counting.h        Cycle counters and scopes (DWT CYCCNT on Teensy; 0 elsewhere)
 │   │   ├── test_watchdog.h         Test-only buffer watchdog override parser
 │   │   ├── inplace_function.h      Fixed-capacity in-place callable storage behind Fn
-│   │   ├── hash_constants.h        Shared 32-bit FNV-1a basis and prime
+│   │   ├── hash_constants.h        Shared 32-bit and 64-bit FNV-1a hash constants
 │   │   ├── effect_identity.h       Canonical effect IDs, compatibility aliases and RNG keys
 │   │   ├── rng.h                   Deterministic random number generation
 │   │   ├── arduino_mocks.h         Host-side FastLED / Arduino mock surface

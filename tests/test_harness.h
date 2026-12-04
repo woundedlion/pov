@@ -7,6 +7,8 @@
  */
 #pragma once
 
+#include "core/platform/hash_constants.h"
+
 #include <algorithm>
 #include <cmath>
 #include <concepts>
@@ -61,14 +63,10 @@ inline bool skips_are_errors() {
   return lever && std::atoi(lever) != 0;
 }
 
-/**
- * Project seed for the FNV-1a 64-bit fold; the spec offset basis
- * (14695981039346656037) with its last digit dropped, so hashes do not match
- * standard FNV-1a.
- */
-inline constexpr uint64_t HASH_SEED64 = 1469598103934665603ull;
+/** Project seed for the FNV-1a 64-bit fold. */
+inline constexpr uint64_t HASH_SEED64 = hs::FNV1A_64_PROJECT_SEED;
 /** FNV-1a 64-bit prime. */
-inline constexpr uint64_t FNV1A64_PRIME = 1099511628211ull;
+inline constexpr uint64_t FNV1A64_PRIME = hs::FNV1A_64_PRIME;
 
 /**
  * @brief Folds one byte into a running FNV-1a 64-bit hash.
