@@ -241,6 +241,17 @@ class MountingKeepoutTests(unittest.TestCase):
         self.assertEqual(sorted(place), sorted(self.BOXES))
         self.assertEqual(pcb.keepout_clashes(place, self.BOXES, length), [])
 
+    def test_far_column_has_one_gap_after_the_interior(self):
+        gap = 1.2
+        place, _ = pcb.pack(dict(self.BOXES), pcb.PCB_W, gap=gap)
+        bounds = {}
+        for ref, (x, _, rotation) in place.items():
+            left, _, right, _ = pcb._rot_bb(self.BOXES[ref], rotation)
+            bounds[ref] = (x + left, x + right)
+        interior_right = max(bounds[ref][1] for ref in ("U_MCU", "C_IN", "R1"))
+        far_left = min(bounds[ref][0] for ref in ("J3A", "J3B"))
+        self.assertAlmostEqual(far_left - interior_right, gap, places=3)
+
     def test_packed_length_reserves_a_tail_for_the_far_holes(self):
         place, length = pcb.pack(dict(self.BOXES), pcb.PCB_W)
         extent = max(x + pcb._rot_bb(self.BOXES[ref], rot)[2]

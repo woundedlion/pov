@@ -223,7 +223,7 @@ def pack(bxs, width, edge=1.0, gap=1.2):
         fgap = gap
         if len(far) > 1:
             fgap = max(0.6, min(gap, (usable - sumh) / (len(far) - 1)))
-        right, _ = _stack(far, bxs, right + gap, edge, fgap, place)
+        right, _ = _stack(far, bxs, right, edge, fgap, place)
 
     # length: enough tail for the far-end screw heads to clear every part
     extent = max((x + _rot_bb(bxs[ref], rot)[2] for ref, (x, _, rot) in place.items()),
