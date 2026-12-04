@@ -189,9 +189,12 @@ public:
    */
   HS_SIZE_FLASH_MEMBER void init() override {
     static_assert(
-        FOOTPRINT_BYTES <= DEVICE_PERSISTENT_BUDGET,
-        "Pullback::ComposedEffect persistent footprint exceeds the default "
-        "partition");
+        Traits::template footprint_bytes<State, true>() <=
+            DEVICE_PERSISTENT_BUDGET,
+        "Pullback::ComposedEffect persistent footprint exceeds the device partition");
+    static_assert(
+        FOOTPRINT_BYTES <= DEFAULT_PERSISTENT_SIZE,
+        "Pullback::ComposedEffect persistent footprint exceeds the target partition");
     static_assert(
         modulation_presets_are_supported(),
         "composed modulation preset exceeds its source or mechanic capability");
@@ -917,7 +920,7 @@ private:
     if constexpr (authored_stationary_noise<Resource>()) {
       using Candidate =
           StateLayout<typename Clocks::template Through<Resource>::Storage>;
-      return Traits::template footprint_bytes<Candidate>() <=
+      return Traits::template footprint_bytes<Candidate, true>() <=
              DEVICE_PERSISTENT_BUDGET;
     }
     return false;
