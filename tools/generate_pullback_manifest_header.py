@@ -317,9 +317,16 @@ def _validate_oracle(document: dict, path: Path) -> None:
     _require(isinstance(metrics, list) and metrics,
              f"{path}: metrics must be non-empty")
     domains = set()
+    metric_keys = set()
     for metric in metrics:
         _require(isinstance(metric, dict), f"{path}: metric must be an object")
-        domains.add(metric.get("domain"))
+        domain, aggregation = metric.get("domain"), metric.get("aggregation")
+        _require(isinstance(domain, str) and isinstance(aggregation, str),
+                 f"{path}: metric domain and aggregation must be strings")
+        key = (domain, aggregation)
+        _require(key not in metric_keys, f"{path}: duplicate metric key {key}")
+        metric_keys.add(key)
+        domains.add(domain)
         measured = metric.get("measured_baseline")
         accepted = metric.get("accepted_limit")
         _require(_is_number(measured) and measured >= 0,
@@ -425,10 +432,14 @@ def load_and_validate(directory: Path) -> tuple[dict, list[dict], dict]:
     )
     _require(oracle_paths, f"{directory}: at least one oracle manifest is required")
     oracles = []
+    oracle_ids = set()
     for path in oracle_paths:
         oracle = _load(path)
         _validate_schema(oracle, schema, schema, str(path))
         _validate_oracle(oracle, path)
+        oracle_id = oracle["oracle_id"]
+        _require(oracle_id not in oracle_ids, f"{path}: duplicate oracle ID {oracle_id}")
+        oracle_ids.add(oracle_id)
         _require(oracle["corpus"]["framebuffer"]["resolutions"] ==
                  programs["corpus"]["resolutions"],
                  f"{path}: framebuffer resolutions must match the capture roster")
