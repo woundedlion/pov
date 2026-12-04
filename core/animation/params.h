@@ -1291,6 +1291,7 @@ public:
     HS_CHECK(std::isfinite(params.radius) && params.radius > 0.0f,
              "BallDrop needs a finite positive bump radius");
     params.envelope = 0.0f;
+    params.previous_envelope = 0.0f;
     params.sync();
   }
 
