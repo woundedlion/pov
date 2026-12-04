@@ -179,11 +179,6 @@ SECTIONS
 		 * mesh normalize also serve per-frame truncate/expand sweeps. */
 		*(.text.*HalfEdgePairRecord*)
 		*(.text._ZN7MeshOpsL9normalizeI*)
-		/* inplace_function invokers for stored Canvas& and ParticleSystem&
-		 * callbacks can run for multiple events or emitters per frame.
-		 * The per-pixel path uses FunctionRef, a distinct type. */
-		*(.text._ZZN6teensy23inplace_function_detail6vtableIvJR6Canvas*)
-		*(.text._ZZN6teensy23inplace_function_detail6vtableIvJRN9Animation14ParticleSystem*)
 		/* Teensy core USB/serial stack, one-time pin/PWM/RTC/temperature
 		 * setup, and the SPI library (the LED DMA driver drives LPSPI4
 		 * registers directly after SPI.begin()). */
