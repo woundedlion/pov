@@ -82,8 +82,9 @@ def run_gate(source, target, env):
     elf = str(target[0])
     pioenv = env["PIOENV"]
     cc = env.subst("$CC")
-    size_tool = teensy_gate.sibling_tool(cc, "size")
-    readelf = teensy_gate.sibling_tool(cc, "readelf")
+    search_path = (env.get("ENV") or {}).get("PATH")
+    size_tool = teensy_gate.sibling_tool(cc, "size", search_path)
+    readelf = teensy_gate.sibling_tool(cc, "readelf", search_path)
 
     try:
         teensy_size = _find_teensy_size(env)
