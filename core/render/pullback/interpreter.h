@@ -821,6 +821,8 @@ public:
    * @param time Evaluation frame and edge timing. */
   void set_source_morph(size_t index, const void *from, const void *to,
                         SourceMorphTime time) {
+    intervals_prepared = false;
+    needs_prepare = true;
     source_morph.index = index;
     source_morph.time = time;
     const auto &op = sides[active].ops[index];
@@ -846,7 +848,13 @@ public:
     source_prepared = false;
     reader_begin = MAX_CHAIN_OPS;
     lattice_morph = false;
-    return std::exchange(source_morph.index, MAX_CHAIN_OPS) != MAX_CHAIN_OPS;
+    const bool was_active =
+        std::exchange(source_morph.index, MAX_CHAIN_OPS) != MAX_CHAIN_OPS;
+    if (was_active) {
+      intervals_prepared = false;
+      needs_prepare = has_program;
+    }
+    return was_active;
   }
 
   /** @brief The committed program's entries, in chain order.
