@@ -582,6 +582,7 @@ HS_HOT_FLASH_MEMBER inline void finish_palette_rgb_gain(ColorSample &sample) {
       Pixel(frac_to_q16(rgb.r * scale), frac_to_q16(rgb.g * scale),
             frac_to_q16(rgb.b * scale));
   sample.pending_hue = 0.0f;
+  sample.pending_lift = 0.0f;
   sample.hue_rotation = nullptr;
   sample.hue_rotation_gamut = nullptr;
   sample.has_cached_lab = false;
@@ -593,7 +594,7 @@ HS_HOT_FLASH_MEMBER inline void finish_palette_rgb_gain(ColorSample &sample) {
  * @param sample Carrier after every color layer, updated in place. */
 HS_HOT_INLINE inline void settle_palette_rgb_gain(ColorSample &sample) {
   if (sample.cached_rgb && sample.has_cached_lab &&
-      sample.brightness_gain != 1.0f)
+      sample.pending_lift == 0.0f && sample.brightness_gain != 1.0f)
     finish_palette_rgb_gain(sample);
 }
 
