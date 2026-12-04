@@ -58,6 +58,24 @@ cull_oriented_edge(const math::Orientation<> &orientation,
   return forward_rotated_edge(a, b, pb, orientation.get(), forward);
 }
 
+/** @brief Visits the edge under each recorded orientation pose.
+ * @tparam FwdFn Sampling-pose visitor type.
+ * @param orientation Frame orientation history.
+ * @param a,b Source edge endpoints.
+ * @param pb Optional source planar basis.
+ * @param forward Sampling-pose visitor.
+ * @return True if the visitor accepts a pose. */
+template <typename FwdFn>
+HS_HOT_INLINE inline bool
+sample_oriented_edge(const math::Orientation<> &orientation,
+                     const math::Vector &a, const math::Vector &b,
+                     const math::Basis *pb, FwdFn &&forward) {
+  for (int i = 0; i < orientation.length(); ++i)
+    if (forward_rotated_edge(a, b, pb, orientation.get(i), forward))
+      return true;
+  return false;
+}
+
 /** @brief Radians added per sub-frame angle so the fast_acos bound stays
  *  conservative. */
 inline constexpr float ORIENTATION_ARC_ERROR_PAD = 1.02e-4f;
@@ -222,10 +240,7 @@ public:
   HS_HOT_FLASH_MEMBER bool
   sampling_edge(const math::Vector &a, const math::Vector &b,
                 const math::Basis *pb, FwdFn &&forward) const {
-    for (int i = 0; i < orientation.length(); ++i)
-      if (forward_rotated_edge(a, b, pb, orientation.get(i), forward))
-        return true;
-    return false;
+    return sample_oriented_edge(orientation, a, b, pb, forward);
   }
 
 private:

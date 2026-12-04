@@ -202,9 +202,8 @@ public:
     if (!enabled || orientations.empty())
       return forward(a, b, pb);
     for (const auto &orientation : orientations)
-      for (int i = 0; i < orientation.length(); ++i)
-        if (forward_rotated_edge(a, b, pb, orientation.get(i), forward))
-          return true;
+      if (sample_oriented_edge(orientation, a, b, pb, forward))
+        return true;
     return false;
   }
 
