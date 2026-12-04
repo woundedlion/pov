@@ -10,6 +10,7 @@
 #include "core/animation/animation.h"
 #include "tests/test_fixture.h"
 #include "tests/test_harness.h"
+#include "tests/vec_test_util.h"
 #include "tests/animation/canvas_fixture.h"
 #include "core/animation/transformer.h"
 
