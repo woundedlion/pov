@@ -203,6 +203,8 @@ private:
   static HS_FLASH_MEMBER std::pair<MeshCopy, size_t>
   copy_mesh(const Solids::Entry &entry, std::span<uint8_t> block) {
     const auto base = reinterpret_cast<uintptr_t>(block.data());
+    constexpr size_t ALIGN = alignof(math::Vector);
+    const uintptr_t vertex_start = (base + ALIGN - 1) & ~(ALIGN - 1);
     return Geometry::generate_in_block(
         entry, block,
         [&](PolyMesh &mesh, uintptr_t top, size_t half, const Arena &arena_b) {
@@ -213,7 +215,7 @@ private:
                                      ~(alignof(uint16_t) - 1);
           // no death case: the budget test builds every admitted solid in place.
           HS_CHECK(topology >= base + half + arena_b.get_high_water_mark() &&
-                       topology >= base + count * sizeof(math::Vector),
+                       topology >= vertex_start + count * sizeof(math::Vector),
                    "sphere tiling: no block room for the mesh topology");
           auto *indices = reinterpret_cast<uint16_t *>(topology);
           auto *counts =
@@ -224,7 +226,7 @@ private:
             mesh.vertices[i] = mesh.vertices[i].normalized();
           // The positions lie at or above the block's start, so a forward copy
           // there keeps every unread position.
-          auto *positions = reinterpret_cast<math::Vector *>(block.data());
+          auto *positions = reinterpret_cast<math::Vector *>(vertex_start);
           std::copy(mesh.vertices.begin(), mesh.vertices.end(), positions);
           copy.positions = {positions, count};
           copy.indices = {indices, mesh.faces.size()};

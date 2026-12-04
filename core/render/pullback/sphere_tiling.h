@@ -360,11 +360,13 @@ private:
                                                 Use use) {
     constexpr size_t ALIGN = alignof(std::max_align_t);
     const auto base = reinterpret_cast<uintptr_t>(room.data());
+    // no death case: the budget test builds every admitted solid in place.
+    HS_CHECK(room.size() > 2 * sizeof(Arena) + 2 * ALIGN &&
+                 ((base + room.size() - 2 * sizeof(Arena)) &
+                  ~(alignof(Arena) - 1)) > base + 2 * ALIGN,
+             "sphere tiling: no block room for mesh generation");
     const uintptr_t top =
         (base + room.size() - 2 * sizeof(Arena)) & ~(alignof(Arena) - 1);
-    // no death case: the budget test builds every admitted solid in place.
-    HS_CHECK(!room.empty() && top > base + 2 * ALIGN,
-             "sphere tiling: no block room for mesh generation");
     const size_t half = ((top - base) / 2) & ~(ALIGN - 1);
     auto *arenas = reinterpret_cast<Arena *>(top);
     Arena *a = ::new (static_cast<void *>(arenas)) Arena(room.data(), half);
