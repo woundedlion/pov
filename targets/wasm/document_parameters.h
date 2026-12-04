@@ -36,10 +36,10 @@ inline const char *reason(const ColorModulation::Config &config, size_t index) {
     return "fixed-topology";
   if (Params::active(config, index))
     return "active-source";
-  return config.source == Pattern::SourceKind::NOISE &&
-                 std::string_view(field.id) == "pattern-contrast"
-             ? "inactive-variant"
-             : "inactive-source";
+  auto octave_config = config;
+  octave_config.noise.variant = Pattern::NoiseVariant::OCTAVE_CONTOUR;
+  return Params::active(octave_config, index) ? "inactive-variant"
+                                              : "inactive-source";
 }
 
 /** @brief Whether a canonical numeric field belongs to the selected recipe.
