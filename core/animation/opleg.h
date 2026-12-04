@@ -319,7 +319,7 @@ public:
      * @details Palette-preserving legs retain departed colors; other legs
      * land on their target-class palette.
      */
-    uint8_t landed_palette(size_t f) const {
+    HS_FLASH_MEMBER uint8_t landed_palette(size_t f) const {
       HS_CHECK(topology && f < faces,
                "OpLeg::Landing: landed_palette face out of range");
       return preserve_palette
