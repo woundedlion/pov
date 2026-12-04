@@ -407,28 +407,43 @@ struct DistortedRingStack {
 
     // Aliased exact-pole rows are skipped unless the axis is near a canvas pole
     // (r_val below the projection floor).
-    SDF::AxisProjection ap = SDF::project_axis(shapes[0].normal);
-    const bool skip_pole_rows = ap.r_val >= SDF::MIN_HORIZONTAL_PROJ;
-
     const math::Vector axis_v = shapes[0].normal;
+    const float static_r = COLUMN_TIME ? 0.0f : SDF::project_axis(axis_v).r_val;
     const math::Vector axis_u = shapes[0].u;
     const math::Vector axis_w = shapes[0].w;
 
     for (int y = y_lo; y <= y_hi; ++y) {
       const float sp = math::TrigLUT<W, H>::sin_phi[y];
       const float cp = math::TrigLUT<W, H>::cos_phi[y];
-      if (skip_pole_rows && std::abs(ap.r_val * sp) < SDF::INTERVAL_DENOM_EPS)
+      if (static_r >= SDF::MIN_HORIZONTAL_PROJ &&
+          fabsf(static_r * sp) < SDF::INTERVAL_DENOM_EPS)
         continue;
-      walk_pieces_once(pieces, [&](int x) __attribute__((always_inline)) {
-        math::Vector p;
-        if constexpr (COLUMN_TIME)
-          p = rotated_direction<W>(azimuth, up, x, sp, cp);
-        else
-          p = math::Vector(sp * cos_theta[x], cp, sp * sin_theta[x]);
-        shade_pixel<W, H, false>(pipeline, canvas, x, y, p, 1.0f, axis_v,
-                                 axis_u, axis_w, shapes, slot_by_ring, table,
-                                 shader);
-      });
+      const auto walk = [&]<bool TestPole>() {
+        walk_pieces_once(pieces, [&](int x) __attribute__((always_inline)) {
+          if constexpr (TestPole) {
+            const float ny = math::dot(axis_v, up[x < W / 2 ? x : x - W / 2]);
+            const float r = sqrtf(fmaxf(0.0f, 1.0f - ny * ny));
+            if (r >= SDF::MIN_HORIZONTAL_PROJ &&
+                fabsf(r * sp) < SDF::INTERVAL_DENOM_EPS)
+              return;
+          }
+          math::Vector p;
+          if constexpr (COLUMN_TIME)
+            p = rotated_direction<W>(azimuth, up, x, sp, cp);
+          else
+            p = math::Vector(sp * cos_theta[x], cp, sp * sin_theta[x]);
+          shade_pixel<W, H, false>(pipeline, canvas, x, y, p, 1.0f, axis_v,
+                                   axis_u, axis_w, shapes, slot_by_ring, table,
+                                   shader);
+        });
+      };
+      if constexpr (COLUMN_TIME) {
+        if (fabsf(SDF::MIN_HORIZONTAL_PROJ * sp) < SDF::INTERVAL_DENOM_EPS) {
+          walk.template operator()<true>();
+          continue;
+        }
+      }
+      walk.template operator()<false>();
     }
   }
 
