@@ -106,6 +106,12 @@ def meets_floor(value, minimum):
     return (type(value) is int or isinstance(value, float) and math.isfinite(value)) and value >= minimum
 
 
+def _project_object(value, field):
+    if not isinstance(value, dict):
+        raise ValueError(f"{field} must be an object")
+    return value
+
+
 def rule_checks(d, rule_minimums, class_minimums):
     """Every fabrication floor and severity checked on project document d.
 
@@ -113,19 +119,25 @@ def rule_checks(d, rule_minimums, class_minimums):
     (current, required, met). A field KiCad has dropped reads as 0, the same
     as one it re-zeroed.
     """
-    rules = d.get("board", {}).get("design_settings", {}).get("rules", {})
+    document = _project_object(d, "project")
+    board = _project_object(document.get("board", {}), "board")
+    settings = _project_object(board.get("design_settings", {}), "design_settings")
+    rules = _project_object(settings.get("rules", {}), "rules")
     checks = {}
     for field, minimum in {**rule_minimums, **NEW_LAYOUT_RULES}.items():
         current = rules.get(field, 0) or 0
         met = meets_floor(current, minimum)
         checks[field] = (current, minimum, met)
 
-    severities = d.get("board", {}).get("design_settings", {}).get("rule_severities", {})
+    severities = _project_object(settings.get("rule_severities", {}), "rule_severities")
     for name, required in REQUIRED_SEVERITIES.items():
         severity = severities.get(name)
         checks[f"rule_severities.{name}"] = (severity, required, severity == required)
 
-    classes = d.get("net_settings", {}).get("classes", [])
+    net_settings = _project_object(document.get("net_settings", {}), "net_settings")
+    classes = net_settings.get("classes", [])
+    if not isinstance(classes, list):
+        raise ValueError("net_settings.classes must be an array")
     default = next((item for item in classes
                     if isinstance(item, dict) and item.get("name") == "Default"), None)
     if default is None:
