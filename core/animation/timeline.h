@@ -476,7 +476,7 @@ public:
           // cancel() (or finish()); complete the event now.
           if (anim->done() && !anim->repeats()) {
             anim->post_callback();
-            if (!retire(e, anim))
+            if (!retire(e, anim, false))
               continue;
           }
         }
@@ -493,7 +493,8 @@ public:
 
       IAnimation *anim = e.animation();
       HS_CHECK(anim, "timeline event holds no animation");
-      if (!anim->is_canceled())
+      const bool stepped = !anim->is_canceled();
+      if (stepped)
         anim->step(canvas);
 
       // Completion & Cleanup
@@ -516,7 +517,7 @@ public:
         }
       }
 
-      if (retain || retire(e, anim))
+      if (retain || retire(e, anim, stepped))
         keep(e, i);
     }
 
@@ -561,12 +562,14 @@ public:
   static constexpr int MAX_COLLAPSE_IDS = 16;
 
 private:
-  static bool retire(TimelineEvent &e, IAnimation *anim) {
+  static bool retire(TimelineEvent &e, IAnimation *anim, bool stepped) {
     HS_CHECK(!e.pinned || anim->is_canceled(),
              "pinned animation completed; only cancel() may destroy a "
              "pinned event");
-    e.completed = !e.retired && !e.pinned && anim->orientation_id();
-    if (!e.completed)
+    e.completed = stepped && !e.retired && anim->orientation_id();
+    if (e.completed)
+      e.pinned = false;
+    else
       e.destroy();
     return e.completed;
   }
@@ -580,11 +583,11 @@ private:
     if (event.retired)
       return nullptr;
     IAnimation *anim = event.animation();
-    if (event.completed)
-      return anim ? anim->orientation_id() : nullptr;
-    if (event_paused(event) || event.remaining_delay > 1)
+    if (!anim ||
+        (!event.completed && (event.remaining_delay > 1 ||
+                              (event_paused(event) && !anim->is_canceled()))))
       return nullptr;
-    return anim ? anim->orientation_id() : nullptr;
+    return anim->orientation_id();
   }
 
   /**
