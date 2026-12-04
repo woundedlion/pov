@@ -122,7 +122,7 @@ struct PlotCounts {
   void reset() { *this = {}; }
 };
 
-/** @brief Current-frame plot rasterizer counters. */
+/** @brief Plot rasterizer counters accumulated over one profile readout window. */
 inline PlotCounts g_plot_counts;
 #endif
 
@@ -160,7 +160,7 @@ struct PlotRenderCounts {
   void reset() { *this = {}; }
 };
 
-/** @brief Current-frame plot rendering counters. */
+/** @brief Plot rendering counters accumulated over one profile readout window. */
 inline PlotRenderCounts g_plot_render_counts;
 #endif
 

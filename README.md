@@ -649,6 +649,7 @@ public:
 
   void init() override {
     this->register_described_params();
+    filters.init_storage(persistent_arena);
     this->begin_choreography();
   }
 
@@ -666,7 +667,7 @@ private:
 };
 ```
 
-`pipeline_config` carries the filter pipeline's segment requirements into the base configuration ([§6.3](#63-the-effectconfig-flags)), and `math::Orientation<>` supplies the orientation history that `Filter::World::Orient` reads.
+`pipeline_config` carries the filter pipeline's segment requirements into the base configuration ([§6.3](#63-the-effectconfig-flags)), and `math::Orientation<>` supplies the orientation history that `Filter::World::Orient` reads. `filters.init_storage(persistent_arena)` binds the storage used by its pose table.
 
 ### 6.2 Parameters
 
@@ -942,7 +943,7 @@ appState.subscribe((key, value, old) => {
 
 - **`AppState`** — flat key→value store with a `subscribe(callback)` API. Setting a key fires the callback only if the value actually changed. The sidebar and lil-gui both write through `appState.set(...)`, so they stay in sync without explicit coupling. `update(patch)` batches: every key in the patch is written first and only then are subscribers notified, one event per changed key, so a callback that reads a sibling batched key sees its post-batch value instead of a half-applied state.
 - **`URLSync`** — reads tracked keys from `window.location.search` on construction (URL beats default), coercing each raw string to the seeded default's type. The third constructor argument is a per-key validator map applied to that raw string; a key whose predicate rejects keeps the validated default, so a hand-edited link cannot poison state and no consumer has to re-validate afterwards. A predicate that gates on a lookup table tests own keys (`Object.hasOwn`) and the table carries a `null` prototype, or `?resolution=constructor` passes on the prototype chain. Writes back to the query string are debounced through `history.replaceState`. Shareable links like `?effect=Raymarch&resolution=Phantasm%20(288x144)` work out of the box.
-- **URL write ownership** — `URLSync` is the app-wide single owner of URL writes, reachable as `getActiveURLSync()`; constructing a new one disposes the previous. `src/ui/gui.js` routes each parameter change through `setParam(key, value)`, which buffers an ad-hoc entry (numbers rounded to 7 *significant digits* through the shared `roundUrlNumber`, `null` marking a deletion) rather than writing directly. Significant digits, not decimal places: a lil-gui slider's implicit step is a thousandth of its range, so the rule resolves every step at any magnitude, including a param whose whole range is a small fraction of 1. The debounced flush is a read-modify-write at fire time: it re-reads the live query string, overlays the tracked state keys, then overlays the ad-hoc buffer — so concurrent state and GUI updates merge into one `replaceState` instead of clobbering each other. `reset(excludedKeys)` drops every param outside the exclusion set through that same debounced flush, which re-asserts tracked state and surviving ad-hoc entries so a change still inside the window is not lost — an effect switch resets on every change, so a burst costs one write rather than one per switch. Both `URLSync` paths and the two standalone-page fallbacks in `src/ui/gui.js` emit through the exported `writeUrl(params)`, which assembles `pathname + ?query + location.hash` and calls `replaceState`, so no path can drop the fragment. Switch rollback discards pending URLSync writes and restores the snapshotted `pathname + search + hash` directly through `replaceUrl(url)`. Both `writeUrl` and the exported `replaceUrl(url)` under it swallow a refused write (browsers rate-limit `replaceState` and throw past the limit): the URL is cosmetic, and a throw escaping into a switch rollback would be reported as unrecoverable state.
+- **URL write ownership** — `URLSync` is the app-wide single owner of URL writes, reachable as `getActiveURLSync()`; constructing a new one disposes the previous. `src/ui/url_params.js` routes each parameter change through `setParam(key, value)`, which buffers an ad-hoc entry (numbers rounded to 7 *significant digits* through the shared `roundUrlNumber`, `null` marking a deletion) rather than writing directly. Significant digits, not decimal places: a lil-gui slider's implicit step is a thousandth of its range, so the rule resolves every step at any magnitude, including a param whose whole range is a small fraction of 1. The debounced flush is a read-modify-write at fire time: it re-reads the live query string, overlays the tracked state keys, then overlays the ad-hoc buffer — so concurrent state and GUI updates merge into one `replaceState` instead of clobbering each other. `reset(excludedKeys)` drops every param outside the exclusion set through that same debounced flush, which re-asserts tracked state and surviving ad-hoc entries so a change still inside the window is not lost — an effect switch resets on every change, so a burst costs one write rather than one per switch. Both `URLSync` paths and the two standalone-page fallbacks in `src/ui/url_params.js` emit through the exported `writeUrl(params)`, which assembles `pathname + ?query + location.hash` and calls `replaceState`, so no path can drop the fragment. Switch rollback discards pending URLSync writes and restores the snapshotted `pathname + search + hash` directly through `replaceUrl(url)`. Both `writeUrl` and the exported `replaceUrl(url)` under it swallow a refused write (browsers rate-limit `replaceState` and throw past the limit): the URL is cosmetic, and a throw escaping into a switch rollback would be reported as unrecoverable state.
 - **Refused writes retry, bounded** — browsers rate-limit `replaceState`, so a refused flush keeps the ad-hoc buffer and any pending reset and re-arms after `URL_FLUSH_RETRY_MS`, deliberately longer than the debounce. Tracked keys need no such hold, because every flush re-reads them from state, and a shorter debounce never displaces an armed retry. After `URL_FLUSH_MAX_RETRIES` — which outlasts WebKit's rate-limit window — the refusal is treated as persistent and the buffer is dropped with a warning.
 - **`suspend()` / `resume()`** — bracket a multi-step state transaction so no URL is written from inside it; `src/app/app_route_state.js` takes the hold during shader-document initialization and while preserving a refused link. `app_boot.js` releases it when startup settles without a refused link, and `app_shader_documents.js` releases it when the original refused link is abandoned. `suspend()` disarms an already-armed flush (the constructor's canonicalization arms one before any caller can suspend) and carries its delay, so a suspension crossing a retry cannot let `resume()` pull the ladder's wait forward. Nesting is counted; the outermost `resume()` schedules the accumulated write.
 
@@ -2039,10 +2040,24 @@ for module ownership and local validation commands.
 ├── vendor-importmap.js         Offline import-map model for generation and tests
 ├── src/                        Handwritten browser modules
 │   ├── app/                    Startup, lifecycle, and application state
-│   │   ├── app_lifecycle.js    Frame-loop adapter, frame guard, key handlers, module-load deadline, and teardown
+│   │   ├── app_boot.js         Module startup, initial render, and boot-failure handling
+│   │   ├── app_context.js      Shared types for application assembly
+│   │   ├── app_controls.js     Global shortcuts, automated effect cycling, and app controls
+│   │   ├── app_effects.js      Effect selector, switch pipeline, panel, and parameter export
+│   │   ├── app_engine_controls.js Engine parameter writes, animation pause, and segment mirroring
+│   │   ├── app_frame_loop.js   Frame-loop startup and simulation capture callbacks
+│   │   ├── app_instances.js    Driver, engine host, and live display bindings
+│   │   ├── app_route_state.js  Route defaults, URL synchronization, and startup write holds
+│   │   ├── app_segments.js     Segment controller, alias guard, and statistics view
+│   │   ├── app_shader_documents.js Shader document controller and simulator integration
+│   │   ├── app_shell.js        View panel, sidebar, effect button, and resolution selector
+│   │   ├── app_teardown.js     Page-exit cleanup for listeners, panels, workers, and rendering
 │   │   ├── bootstrap.js        Boot sequence, stale-module and offline-CDN remedies, and the boot-failure banner
-│   │   ├── daydream.js         Composition root: driver, engine host, state, GUI, sidebar, apply pipeline, recording
+│   │   ├── daydream.js         Simulator composition root and startup entry point
+│   │   ├── frame_loop_guard.js Render-error reporting, rearming, and engine-trap teardown
 │   │   ├── main.js             index.html entry module; runs bootstrap()
+│   │   ├── module_load.js      WASM initialization deadline and module-load handlers
+│   │   ├── render_adapter.js   Single-engine and segmented frame rendering through the driver
 │   │   ├── state.js            AppState store, URL-param parsing and rounding, and the debounced URL writer
 │   │   └── view_display_controls.js Fidelity, column-layout, pole LOD, and display-cap controls with startup replay
 │   ├── engine/                 WASM engine ownership and display-buffer aliases
@@ -2051,13 +2066,24 @@ for module ownership and local validation commands.
 │   │   └── workbench_bindings.js Guarded calls into the engine's shader-chain bindings and operator catalog
 │   ├── renderer/               Three.js rendering, geometry, and pixel views
 │   │   ├── display_caps.js     Pole-cap percentages held until the engine loads, then published as display geometry
-│   │   ├── driver.js           Daydream Three.js driver — scene, LED dot mesh, camera fit, and pooled axis labels
+│   │   ├── dot_detail.js       Dot mesh tessellation from display pixel count
+│   │   ├── driver.js           Daydream driver, animation clock, and render orchestration
+│   │   ├── driver_capture.js   Frame capture and render statistics
+│   │   ├── driver_context.js   WebGL context-loss and restoration handlers
+│   │   ├── driver_dots.js      Instanced LED meshes and shared pixel colours
+│   │   ├── driver_input.js     Keyboard orbit and viewport reset
+│   │   ├── driver_labels.js    Axis label placement and refresh
+│   │   ├── driver_pov.js       POV sweep updates, interpolation, and reset
+│   │   ├── driver_views.js     Main and picture-in-picture display rendering
 │   │   ├── frame_constants.js  Simulation FPS and the slow-frame threshold
 │   │   ├── geometry.js         Pixel-to-spherical mapping matching the engine's pixel_to_vector
+│   │   ├── label_pool.js       Pooled axis label textures and sprites
 │   │   ├── pixel_view.js       Liveness test and re-fetch for the zero-copy WASM pixel view
 │   │   ├── pole_lod.js         Pole LOD control binding, replayed once the engine loads
-│   │   └── pov_sweep.js        Swept two-arm POV emission and visual response model
+│   │   ├── pov_sweep.js        Swept two-arm POV emission and visual response model
+│   │   └── presentation_clock.js Simulation and presented-frame timing
 │   ├── effects/                Effect roster, sequencing, persistence, and parameters
+│   │   ├── effect_apply_helpers.js Effect selection and sidebar metric readback
 │   │   ├── effect_identity.js  Canonical effect identities and compatibility alias lookup
 │   │   ├── effect_persistence.js URL storage and replay of engine-accepted parameters and chain snapshots
 │   │   ├── effect_roster.js    Effects and display metadata per resolution, workbench effects, default effect
@@ -2078,26 +2104,34 @@ for module ownership and local validation commands.
 │   │   └── recording_settings.js Recording settings bound before the recorder exists and replayed into it
 │   ├── ui/                     Simulator panels, sidebar, notices, and statistics
 │   │   ├── apply_notice.js     Shared page notice with per-owner raise and clear
+│   │   ├── deep_link_keys.js   URL parameter keys with stable folder and control segments
+│   │   ├── effect_action_feedback.js Transient action feedback labels and notices
 │   │   ├── effect_actions.js   Effect panel action row: Reset, Export to clipboard, and preset selection
 │   │   ├── effect_gui.js       Effect panel coordinator — build, mount, per-frame sync, schema rebuild, teardown
 │   │   ├── effect_panel_edits.js EffectPanelEdits — defers edit persistence until a slider gesture ends
 │   │   ├── effect_panel_view.js Panel mounting, focus, and folder state kept across rebuilds
 │   │   ├── effect_param_controls.js lil-gui control per parameter definition, warnings, telemetry, and stage labels
 │   │   ├── effect_param_advisories.js Conservative field-fold warning bands without parameter writes
+│   │   ├── effect_param_controllers.js Parameter controller roster and folder construction
 │   │   ├── effect_param_values.js Per-frame sync of parameter controllers with engine values and selector states
 │   │   ├── global_stats_view.js GlobalStatsView — single-engine frame time and arena usage bar
 │   │   ├── gui.js              DeepLinkGUI — lil-gui wrapper deep-linking add() controls to URL params
+│   │   ├── lil_gui_adapter.js  Focus, folder state, and numeric display adapters
 │   │   ├── segment_stats_view.js SegmentStatsView — per-segment timing and arena table, spawn and fault states
 │   │   ├── segmented_pov_controls.js Segmented POV panel: Enabled toggle, Segments slider, and bounded pool spawner
 │   │   ├── sidebar.js          EffectSidebar — effect list, sort controls, and keyboard navigation
-│   │   └── sidebar_logic.js    DOM-free sidebar sorting, column balancing, navigation, and scroll-arrow state
+│   │   ├── sidebar_logic.js    DOM-free sidebar sorting, column balancing, navigation, and scroll-arrow state
+│   │   ├── url_hydration.js    Numeric and enum validation for deep-linked controls
+│   │   └── url_params.js       Deep-link parameter read, write, and reset with standalone fallbacks
 │   ├── shared/                 Browser utilities shared by simulator and tools
+│   │   ├── aria_description.js Adds or removes one ARIA description reference
 │   │   ├── banner.js           Fatal-error banners, failure reporting, and the tool-page bootstrap
 │   │   ├── clipboard.js        Copy with transient label feedback and copy-block wiring
 │   │   ├── color.js            sRGB/linear transfer functions mirroring core/color/color_space.h
 │   │   ├── copy_text.js        Clipboard API copy with a textarea fallback
 │   │   ├── cpp_format.js       C++ identifier check, column fill, and float literals for code generators
 │   │   ├── deadline.js         Races a promise against a timer-sourced deadline
+│   │   ├── dom.js              Typed element lookup by ID
 │   │   ├── download_file.js    Anchor-click blob download
 │   │   ├── engine_halt.js      Halted-engine predicate from HS_MODULE_DEAD and trap errors
 │   │   ├── export_params.js    Formats live parameters as a C++ PRESETS brace-init list
@@ -2121,24 +2155,51 @@ for module ownership and local validation commands.
 │       │   ├── mobius_page.js  Page module for tools/mobius.html
 │       │   └── mobius_transforms.js Complex helpers, stereographic projection, preset generators, GLSL/C++ export
 │       ├── palettes/           Palette tool
+│       │   ├── hue_key_handles.js Keyboard-accessible hue key slider handles
 │       │   ├── hue_key_wheel_controller.js Generative tab hue-key wheel: selection, drag, slider handles, CUSTOM handoff
 │       │   ├── palette_canvas.js Gradient strip with drag-selection overlay and the RGB wave graph
-│       │   ├── palette_controls.js Pure control state: hue-wheel math, strip zoom window, and V4 recipe values
+│       │   ├── palette_controls.js Public palette control helpers and re-exports
+│       │   ├── palette_controls/ Palette control math, V4 model, recipe state, and tab view
+│       │   │   ├── math.js     Hue arithmetic, wrapping, and normalized control values
+│       │   │   ├── model.js    V4 palette control constants and ranges
+│       │   │   ├── recipe.js   Recipe-derived hue key state and custom sweep controls
+│       │   │   └── view.js     Palette tabs, viewport, and URL state
 │       │   ├── palette_math.js ProceduralPalette and GenerativePalette previews, recipe compile, and C++ export
 │       │   ├── palette_recipe_model.js PaletteRecipeModel — generative tab's template, control readings, and custom hue keys
 │       │   ├── palette_wheel.js OKLCH hue-key wheel raster, markers, labels, and key-move arithmetic
 │       │   ├── palettes_page.js Page module for tools/palettes.html
 │       │   ├── strip_controller.js Strip drag selection, zoom, keyboard actions, and copy feedback
-│       │   └── procedural_sliders.js Procedural tab's coefficient sliders with locked R/G/B group drags
+│       │   ├── procedural_sliders.js Procedural tab's coefficient sliders with locked R/G/B group drags
+│       │   └── strip_copy_feedback.js Selected-colour clipboard export and feedback
 │       ├── shader/             Shader workbench
 │       │   ├── chain_apply.js  Applies a compiled chain document and its preset to the chain engine
-│       │   ├── chain_document_store.js Chain document store: validated atomic edits, selection, bypass, and undo
+│       │   ├── chain_chip_drag.js Pointer drag and drop for operator chips
+│       │   ├── chain_chip_element.js Operator chip and carrier-band DOM
+│       │   ├── chain_document_edits.js Atomic edits to operator chains and parameters
+│       │   ├── chain_document_history.js Chain undo, redo, and bypass history
+│       │   ├── chain_document_legality.js Candidate operator placement and compilation checks
+│       │   ├── chain_document_store.js Validated chain store, edit dispatch, and history
 │       │   ├── chain_palette.js Operator palette gestures, placement, and anchor state
 │       │   ├── chain_param_rows.js Inline stage controls, parameter ranges, and pending slider edits
+│       │   ├── chain_planar_source.js Planar source family and preset variant selection
 │       │   ├── chain_presentation.js Carrier bands, replacement offers, and field formatting for the chain strip
-│       │   ├── chain_strip.js  Chain strip UI: operator chips in carrier bands, socket chips, inline parameter controls, bypass toggles
+│       │   ├── chain_preset_bank.js Preset order, edges, dwell, and atomic edits
+│       │   ├── chain_preset_rail.js Preset selection, editing, and transport controls
+│       │   ├── chain_preset_transport.js Preset playback, transitions, and timeline position
+│       │   ├── chain_row_controls.js Inline parameter row widgets and pending edits
+│       │   ├── chain_selection.js Focused and pinned operator chip selection
+│       │   ├── chain_strip.js  Chain strip assembly, rendering, and event wiring
+│       │   ├── chain_strip_commands.js Chain-strip editing and operator gestures
+│       │   ├── chain_strip_context.js Chain-strip view state and bypass labels
+│       │   ├── chain_strip_history.js Undo and redo toolbar state
+│       │   ├── chain_viewport.js Shader strip scrolling and focus visibility
 │       │   ├── shader_deeplink.js Encodes and decodes the #shader= URL hash state
-│       │   └── shader_documents.js Shader document import, validation, preview selection, editing, and export
+│       │   ├── shader_document_edits.js Live parameter and preset edits mapped to document fields
+│       │   ├── shader_document_loader.js Document loading, compilation, and preview setup
+│       │   ├── shader_document_persistence.js Document export and deep-link persistence
+│       │   ├── shader_document_state.js Shared state for the document controller
+│       │   ├── shader_documents.js Shader document controller and workbench coordination
+│       │   └── shader_preset_editor.js Preset editing and playback in the shader workbench
 │       └── solids/             Solids tool
 │           ├── solid_build.js  WASM MeshOps orchestration: base and op-chain builds, face classes, readback
 │           ├── solid_codegen.js Solid naming and C++ function generation
@@ -2150,8 +2211,16 @@ for module ownership and local validation commands.
 │           ├── solid_render.js Builds face, vertex, edge, normal, and index-label scene objects from a mesh
 │           ├── solid_saved_cards.js Saved-card DOM, safe text/thumbnail metadata, and injected restore/delete/copy/warning actions
 │           ├── solid_saved_store.js Saved-solid storage, rejected backups, import merging, and thumbnail capacity
-│           ├── solids_page.js  Page module for tools/solids.html
-│           └── solid_validation.js Op validation and dispatch, sacrificial-module chain validation, add-op gate, and commit queue
+│           ├── solid_validation.js Op validation and dispatch, sacrificial-module chain validation, add-op gate, and commit queue
+│           ├── solids_base_picker.js Base solid selection and parameter controls
+│           ├── solids_engine.js Solids WASM initialization and mesh build orchestration
+│           ├── solids_op_gate_view.js Operation admission controls and validation feedback
+│           ├── solids_ops_controller.js Operation controls, validation, and chain edits
+│           ├── solids_page.js  Composition root for the solids workbench
+│           ├── solids_row_drag.js Pointer drag and reordering of operation rows
+│           ├── solids_saved_controller.js Save, import, restore, and delete controls
+│           ├── solids_scene.js Solid scene, camera, overlays, and rendering
+│           └── solids_state.js Page, scene, operation, and validation state
 ├── generated/                  Installed engine outputs
 ├── tools/                      Stable public HTML entry points and tool stylesheets
 ├── styles/                     Simulator CSS, Tailwind source and self-hosted fonts

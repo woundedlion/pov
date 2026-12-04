@@ -60,7 +60,6 @@ tests/filter/temporal_capture.h
 tests/filter/temporal_copies.h
 tests/filter/world_filters.h
 tests/frame_heap_check.cpp
-tests/h_offset_check.cpp
 tests/hd107s_test_util.h
 tests/json_test_util.h
 tests/mesh_test_util.h
@@ -128,7 +127,6 @@ tests/stack_measure.cpp
 tests/temporal_oracle.h
 tests/test_3dmath.h
 tests/canvas/context.h
-tests/test_color.h
 tests/test_concepts.h
 tests/test_conway.h
 tests/test_conway_continuity.h
@@ -140,7 +138,6 @@ tests/test_effect_factory.h
 tests/test_effects_smoke.h
 tests/filter/context.h
 tests/test_fixture.h
-tests/test_h_offset_renorm.h
 tests/test_hankin.h
 tests/test_harness.h
 tests/test_hd107s_frame.h
@@ -155,7 +152,6 @@ tests/test_noise.h
 tests/test_noise_field.h
 tests/test_opchain_arena_survey.h
 tests/test_opchain_probe.h
-tests/test_palettes.h
 tests/test_param_marshal.h
 tests/test_partition_seam.h
 tests/test_platform.h

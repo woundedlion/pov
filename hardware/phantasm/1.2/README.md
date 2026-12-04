@@ -108,7 +108,7 @@ its LED inputs low while the Teensy pins are high impedance. `R_TX`,
 `R_DATA_PD`, `R_CLK_PD` and `R_MEN` use the same 0603 10 kΩ part (C25804).
 
 U1 is the [TI SN74LV125ATPWR](https://www.ti.com/lit/ds/symlink/sn74lv125at.pdf),
-a 5 V TTL-input buffer with the same pin functions and a TSSOP-14 land.
+a 5 V TTL-input buffer with the rev 1.1 SN74AHCT125's pinout on a TSSOP-14 land.
 The datasheet specifies 5 µA maximum power-off leakage with VCC = 0 and
 0–5.5 V applied to the output. This limits current through a powered-off
 follower's U1 output when the master drives SYNC_BUS high. The receive

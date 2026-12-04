@@ -59,13 +59,14 @@ public:
   };
 
   /**
-   * @brief A fractional latitude bracketed by two rings.
+   * @brief A fractional latitude bracketed by rings.
    * @details mix is the weight of upper, in [0, 1].
    */
   struct Row {
     Ring lower; ///< Ring at or north of the latitude.
-    Ring upper; ///< Ring south of the latitude.
-    float mix;  ///< Weight of `upper`, in [0, 1].
+    /** @brief Ring south of the latitude. Equals `lower` at the last ring. */
+    Ring upper;
+    float mix; ///< Weight of `upper`, in [0, 1], and 0 at the last ring.
   };
 
   /**

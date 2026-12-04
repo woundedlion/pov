@@ -5,6 +5,9 @@
  * South-pole Y-clip renormalization coverage for the H_OFFSET == 3 mapping.
  * Compiled with HS_TEST_H_OFFSET=3.
  */
+/** @file test_h_offset_renorm.h
+ * @brief South-pole clipping tests for a virtual height offset of three rows.
+ */
 #pragma once
 
 #include "core/render/filter.h"
@@ -23,6 +26,9 @@ namespace h_offset_renorm {
 // With HS_TEST_H_OFFSET=3, H_VIRT = H + 3 and the bottom physical row y=H-1
 // lands SHORT of the south pole (sin(phi) > 0).
 
+/** @brief Writes a constant opaque white to the fragment.
+ * @param fragment Fragment to shade.
+ */
 inline void face_white(const math::Vector &, Fragment &fragment) {
   fragment.color = Color4(Pixel(60000, 60000, 60000), 1.0f);
 }

@@ -3,10 +3,11 @@
 
 Structure only, not that the prose is true: fences close; anchors, repo links
 and supplied-checkout links resolve; backticked paths and tree fences match the
-tracked tree; CARDINALITY_CLAIMS and the docs/effects.md composed roster match
-their sources. Doxyfile PREDEFINED names and backticked names in C/C++ comments
-must occur in tracked code; --retired-term rejects old wording. Links to other
-hosts are never visited.
+tracked tree. CARDINALITY_CLAIMS, the docs/effects.md composed roster, the README
+effects/ counts, and the README §7.2 WASM bridge method list match their sources.
+Doxyfile PREDEFINED names and backticked names in C/C++ comments must occur in
+tracked code; --retired-term rejects old wording. Links to other hosts are never
+visited.
 """
 
 from __future__ import annotations

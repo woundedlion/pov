@@ -4,6 +4,9 @@
  *
  * Unit tests for core/color/palettes.h: named procedural palettes and the mesh palette bank.
  */
+/** @file test_palettes.h
+ * @brief Named procedural palettes and mesh palette bank tests.
+ */
 #pragma once
 
 #include <algorithm>
@@ -88,7 +91,9 @@ inline void test_mesh_palette_bank_shuffle_is_permutation() {
     HS_EXPECT_EQ(count, 1);
 }
 
-/** @brief Expects each baked LUT entry within one code of its source sample. */
+/** @brief Expects each baked LUT entry within one code of its source sample.
+ * @param palette Source palette to bake and sample.
+ */
 inline void expect_bake_matches_source(const Palette &palette) {
   alignas(std::max_align_t) static uint8_t
       buf[BakedPalette::required_arena_bytes()];

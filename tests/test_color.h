@@ -4,6 +4,9 @@
  *
  * Unit tests for core/color/color.h and the palette layer built on it.
  */
+/** @file test_color.h
+ * @brief Color conversion, blending, and palette tests.
+ */
 #pragma once
 
 #include <array>
@@ -88,8 +91,9 @@ inline void test_clamp_finite_bounds_backend_parity() {
       }
 }
 
-// Clamp-before-cast / NaN-saturation checks that must also hold under
-// -ffast-math -fno-finite-math-only; fastmath_clamp_check.cpp iterates this list.
+/** @brief Clamp-before-cast and NaN-saturation tests shared by native and fast-math builds.
+ * @param X Macro invoked with each test function.
+ */
 #define HS_FASTMATH_CLAMP_TESTS(X)                                             \
   X(test_clamp_finite_bounds_backend_parity)                                   \
   X(test_blend_alpha_clamps_before_cast)                                       \

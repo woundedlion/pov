@@ -188,8 +188,7 @@ J1 at (13.11, 3.43), J2 at (22.23, 3.43), J3A at (33.89, 3.43), and
 J3B at (45.55, 3.43), in millimeters. Their openings face north, tangential
 to the board's hub-to-tip axis. Each pin has a front-component keepout for
 a 2.4 mm-wide, 10 mm-long straight insertion approach outside the board.
-This includes both GND reference pins and both SHIELD pins. Terminal GND
-is separate from Teensy D3.
+This includes both GND reference pins and both SHIELD pins.
 The Teensy courtyard, header pins, J2 body and mounting reserves are outside
 these approaches, so access does not depend on fitting a taller socket or
 passing wires beneath the module.

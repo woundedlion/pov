@@ -6,7 +6,7 @@
 # firmware.elf/.hex/.map, build.log, envdump.txt (when captured) and meta.
 #
 # usage: fw_cache.sh build <env>...   reuse each image or `pio run -e <env>`
-#                                     under the checkout lock and store it
+#                                     under the checkout lock and store it.
 #                                     Reused images stay in the printed entry.
 #                                     The build directory (`.pio/build`, or
 #                                     `.pio/flags/<hash>` with flag variables

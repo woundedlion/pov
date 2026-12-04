@@ -2,10 +2,10 @@
  * Required Notice: Copyright 2025 Gabriel Levy. All rights reserved.
  * Licensed under the PolyForm Noncommercial License 1.0.0
  */
-// Engine built with -DHS_TEST_H_OFFSET=3, so the bottom physical row stops
-// short of the south pole; renders an effect roster at that offset and checks
-// Y-clip renormalization at that edge against an energy-conservation oracle.
-// Separate TU: offset-3 and offset-0 PhiLUT<H>/TrigLUT<W,H> clash under ODR.
+/** @file h_offset_check.cpp
+ * @brief Render smoke tests and south-pole clip checks for a three-row height offset.
+ * @details Built separately because the latitude and trigonometry LUTs depend on the offset.
+ */
 #include "core/engine/engine.h"
 #include "effects/Comets.h"
 #include "effects/RingSpin.h"
@@ -13,6 +13,10 @@
 #include "tests/test_h_offset_renorm.h"
 #include <memory>
 
+/** @brief Checks that an effect emits light after startup at the configured height offset.
+ * @tparam E Effect template parameterized by canvas width and height.
+ * @param name Effect name for assertion context.
+ */
 template <template <int, int> class E>
 void render_offset_effect(const char *name) {
   HS_CONTEXT(name);
@@ -29,6 +33,9 @@ void render_offset_effect(const char *name) {
   }
 }
 
+/** @brief Runs the virtual-height offset tests.
+ * @return Zero if all checks pass, otherwise one.
+ */
 int main() {
   if (!hs_test::require_ci_smoke_frames())
     return 1;
