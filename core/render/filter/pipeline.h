@@ -155,6 +155,7 @@ struct IsPipelineSink : FilterTraits<true, false> {
  */
 template <typename T>
 concept PipelineFoldSurface = requires {
+  requires std::is_same_v<decltype(T::is_2d), const bool>;
   requires std::is_same_v<decltype(T::is_pipeline), const bool>;
   requires std::is_same_v<decltype(T::terminal_replaces), const bool>;
   requires std::is_same_v<decltype(T::any_crosses_segments), const bool>;
@@ -266,6 +267,8 @@ public:
     return pipeline().next;
   }
 
+  /// The first stage runs in screen space.
+  static constexpr bool is_2d = PipelineT::is_2d;
   /// Whole-pipeline marker.
   static constexpr bool is_pipeline = PipelineT::is_pipeline;
   /// Whether the terminal overwrites the frame.
@@ -429,6 +432,32 @@ public:
    * @return Transformed world point. */
   math::Vector world_at(Canvas &cv, const math::Vector &v, float t) {
     return pipeline().world_at(cv, v, t);
+  }
+
+  /** @brief Evaluates timed world stages with optional history recording.
+   * @tparam Cont World sample continuation.
+   * @param cv Frame context.
+   * @param v Source point.
+   * @param c,age,alpha Shading registers.
+   * @param t Frame fraction.
+   * @param record Whether to record history.
+   * @param cont Receives each transformed sample. */
+  template <typename Cont>
+  HS_HOT_INLINE void world_sample_at(Canvas &cv, const math::Vector &v,
+                                     const ::Pixel &c, float age, float alpha,
+                                     float t, bool record, Cont &&cont) {
+    pipeline().world_sample_at(cv, v, c, age, alpha, t, record,
+                               std::forward<Cont>(cont));
+  }
+
+  /** @brief Records a timed source sample in world history.
+   * @param cv Frame context.
+   * @param v Source point.
+   * @param age Sample age.
+   * @param t Frame fraction. */
+  HS_HOT_INLINE void record_world_sample(Canvas &cv, const math::Vector &v,
+                                         float age, float t) {
+    pipeline().record_world_sample(cv, v, age, t);
   }
 
   /** @brief Projects a timed source point without plotting or recording.

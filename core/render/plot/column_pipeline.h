@@ -28,6 +28,11 @@ HS_HOT_INLINE auto &screen_stages(PipelineT &pipeline) {
                   pipeline.next;
                 })
     return screen_stages(pipeline.next);
+  else if constexpr (requires {
+                       requires !PipelineT::is_2d;
+                       pipeline.next_frame();
+                     })
+    return screen_stages(pipeline.next_frame());
   else
     return pipeline;
 }
@@ -266,6 +271,12 @@ inline constexpr bool POSE_WORLD_STAGES<Pipeline<W, H, Head, Tail...>> =
     ((Head::rigid_world_transform ||
       (Head::has_history && Head::world_transform_is_identity)) &&
      POSE_WORLD_STAGES<Pipeline<W, H, Tail...>>);
+
+/** @brief Pose stage classification of a prepared terminal's owner.
+ * @tparam PipelineT Owning pipeline. */
+template <typename PipelineT>
+inline constexpr bool POSE_WORLD_STAGES<PreparedTerminalFrame<PipelineT>> =
+    POSE_WORLD_STAGES<PipelineT>;
 
 /** @brief POSE_WORLD_STAGES of a column-walk view's wrapped pipeline.
  * @tparam W,H Canvas dimensions.

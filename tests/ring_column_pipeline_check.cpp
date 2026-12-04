@@ -15,6 +15,31 @@ using RingPipeline = Filter::Screen::DirectAntiAliasSink<8, 8>;
 using RingPipeline = Pipeline<8, 8, Filter::Screen::AntiAlias<8, 8>>;
 #endif
 
+template <typename... Stages>
+void draw_prepared_ring(
+    Pipeline<8, 8, Stages..., Filter::Pixel::Feedback<8, 8>> &pipeline,
+    Canvas &canvas, const Plot::GeometryCallback &geometry) {
+  auto &frame = pipeline.begin_frame(canvas, 1.0f);
+  Plot::draw_ring_columns<8, 8>(frame, canvas, geometry,
+                                [](const math::Vector &, Fragment &) {});
+}
+
+template void
+draw_prepared_ring<Filter::World::Orient, Filter::Screen::AntiAlias<8, 8>>(
+    Pipeline<8, 8, Filter::World::Orient, Filter::Screen::AntiAlias<8, 8>,
+             Filter::Pixel::Feedback<8, 8>> &,
+    Canvas &, const Plot::GeometryCallback &);
+template void
+draw_prepared_ring<Filter::World::Hole, Filter::Screen::AntiAlias<8, 8>>(
+    Pipeline<8, 8, Filter::World::Hole, Filter::Screen::AntiAlias<8, 8>,
+             Filter::Pixel::Feedback<8, 8>> &,
+    Canvas &, const Plot::GeometryCallback &);
+template void
+draw_prepared_ring<Filter::World::Trails<16>, Filter::Screen::Blur<8, 8>>(
+    Pipeline<8, 8, Filter::World::Trails<16>, Filter::Screen::Blur<8, 8>,
+             Filter::Pixel::Feedback<8, 8>> &,
+    Canvas &, const Plot::GeometryCallback &);
+
 void draw_ring(RingPipeline &pipeline, Canvas &canvas,
                const Plot::GeometryCallback &geometry) {
   Plot::draw_ring_columns<8, 8>(pipeline, canvas, geometry,
