@@ -63,7 +63,9 @@ named by the effect specs in the script. Edit the specs for generated
 documents and edit the remaining `*.shader.json` documents here.
 
 After editing a hand-authored document, open it in the daydream shader
-workbench and use **Save** to export canonical JSON. Canonical serialization
+workbench. Use **Export** to copy canonical JSON to the clipboard and update
+the existing file. Use **Save As** to write a separate copy with a new
+document ID. Canonical serialization
 uses sorted object keys, two-space indentation and LF endings. It rounds
 scalar preset values to binary32 and sorts parameters by ID, presets by
 `preset_id` and edges by their combined `from>to` key.

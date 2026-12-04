@@ -69,8 +69,10 @@ namespace Interp {
  * - `sample(const PlaneSample &, const Params &, const Prepared &)` and
  *   `finish_source(const PlaneSample &, float, const Params &, const FrameContext &)`
  *   — optional pair for raw planar sampling followed by weighting and
- *   coverage. Source-morph preview requires both hooks; the spherical tiling
- *   operator instead blends two `run` edge samples.
+ *   coverage during source-morph preview.
+ * - `blend_source_fields(const FieldSample &, const FieldSample &, float)`
+ *   — optional, FIELD output only. Blends two evaluated `run` samples during
+ *   source-morph preview when the model has no `sample`/`finish_source` pair.
  * - `plane_bound(const Params &, float input_bound)` — required when `Output`
  *   is PlaneSample: output magnitude bound given the input's; optionally with
  *   a trailing `const TranslationLattice &` of its source.

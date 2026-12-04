@@ -683,7 +683,7 @@ P1 renders a continuous twisted star surface: each pixel takes the color of the 
 
 ## Shader Authoring Workbench
 
-The standalone [Shader workbench](https://github.com/woundedlion/daydream/blob/master/tools/shader.html) provides the complete structural vocabulary and its pipeline-strip editor in a dedicated browser tab. The workbench opens current chain documents and offers the composed effects as editable sources. The firmware rosters contain only the promoted effects.
+The standalone [Shader workbench](https://woundedlion.github.io/daydream/tools/shader.html) provides the complete structural vocabulary and its pipeline-strip editor in a dedicated browser tab. The workbench opens current chain documents and offers the composed effects as editable sources. The firmware rosters contain only the promoted effects.
 
 `ShaderChain` is the simulator authoring registry entry under
 `HS_ENABLE_CHAIN_INTERPRETER`, which is rejected for Arduino builds. It
@@ -804,8 +804,8 @@ warps between it and the source. A fallback period supplies a basis for a
 source without a lattice. Nonperiodic sources can still shift at an affine
 phase wrap.
 
-A spherical source consumes Sphere directly. Selecting Spherical Noise or
-Spherical Cells in the workbench replaces projection, planar warps and the planar
+A spherical source consumes Sphere directly. Selecting Spherical Noise,
+Spherical Cells or Tiling in the workbench replaces projection, planar warps and the planar
 source; the skipped planar section is hidden. Sphere transforms remain before
 the source, and field transfers, cutouts, palettes and modulation remain after
 it. Undo restores the previous chain, including its planar controls. Selecting a
@@ -824,13 +824,13 @@ geodesic subdivision.
 
 | Operator family | Options | Input → output and controls |
 |---|---|---|
-| **Rotation** | Spin + Wander | Sphere → Sphere; the instance's wander and spin speed |
-| **Displacement** | Direct Noise, Curl Noise, Ripple, Potential, Rossby-Haurwitz, Symmetric | Sphere → Sphere; noise scale/strength/speed/basis, direct direction or curl integrator; ripple controls; potential terms (type, kind, l, m, amplitude, phase), drift and integrator; Rossby-Haurwitz omega, wave, drift, integrator and order; Symmetric speed, integrator, symmetry and kind |
+| **Rotation** | Rotate | Sphere → Sphere; the instance's wander and spin speed |
+| **Displacement** | Direct Lens, Curl Lens, Ripple Lens, Potential Lens, Rossby-Haurwitz Lens, Symmetric Lens | Sphere → Sphere; noise scale/strength/speed/basis, direct direction or curl integrator; ripple controls; potential terms (type, kind, l, m, amplitude, phase), drift and integrator; Rossby-Haurwitz omega, wave, drift, integrator and order; Symmetric speed, integrator, symmetry and kind |
 | **Lens** | Glitch, Twist, Mobius, Kaleidoscope | Sphere → Sphere; lens-specific controls; kaleidoscope selects azimuthal, polyhedral or prism symmetry |
-| **Projection** | Folded Sinusoidal, Stereographic, Gnomonic, Bonne, Peirce Quincuncial, Fast Square Peirce, Dymaxion / Airocean, Equirectangular, Tetrahedral / Cubic / Octahedral / Dodecahedral / Icosahedral Atlas | Sphere → Plane; coordinates, projection provenance, weight and available edge distance; instance-specific frame/layout controls |
+| **Projection** | Folded Sinusoidal, Stereographic, Gnomonic, Bonne Scaled, Peirce Layout, Peirce Scaled Fast Square, Airocean Scaled, Equirectangular, Tetrahedral Atlas, Cubic Atlas, Octahedral Atlas, Dodecahedral Atlas, Icosahedral Atlas | Sphere → Plane; coordinates, projection provenance, weight and available edge distance; instance-specific frame/layout controls |
 | **Planar warp** | Affine Warp, Wave Shear, Vortex, Vector Noise, Curl Flow, Mirror Tile, Polar Chart | Plane → Plane; independent parameters and clocks for each ordered instance |
 | **Planar source** | Bands, Twin Wave, Spiral, Grid, Projected Noise, Tessellation | Plane → Field; source parameters, signal weighting and coverage choices |
-| **Spherical source** | Spherical Noise, Spherical Cells | Sphere → Field; noise scale, speed, contrast and basis; cell layout, count, seed, output and border controls |
+| **Spherical source** | Spherical Noise, Spherical Cells, Tiling | Sphere → Field; noise scale, speed, contrast and basis; cell layout, count, seed, output and border controls; tiling solid, edge or face output, line thickness and softness |
 | **Value transfer** | Ridge, Iso Contour, Smooth Bands | Field → Field; reshapes the normalized value; iso and band controls belong to their operator |
 | **Coverage** | Value Cutout, Probability Coverage | Field → Field; deterministic cutout or per-frame stochastic coverage; projection-based coverage belongs to planar sources |
 | **Colorize** | Cycling-generated, generated, procedural, gradient, mutating | Field → Color; palette-source selection, family-gated palette controls, mapping, phase oscillation, brightness envelope and opacity |

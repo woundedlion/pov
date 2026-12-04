@@ -686,9 +686,10 @@ require_matching_half_edges(const HalfEdgeMesh &he_mesh, const PolyMesh &mesh,
  * (LIFO-restored before return).
  * @details Removes degenerate faces (faces with < 3 vertices), then compacts
  * the vertex array to the set the surviving faces reference. Traps if
- * geom_arena aliases scratch, the flat face lengths disagree, or the
- * cumulative face offset exceeds the 16-bit range. The destination topology
- * array is empty on return.
+ * geom_arena aliases scratch, the flat face lengths disagree, a surviving face
+ * indexes past the source vertex array, a compacted vertex index exceeds
+ * `MeshLimits::MAX_VERTEX_INDEX`, or the cumulative face offset exceeds the
+ * 16-bit range. The destination topology array is empty on return.
  */
 HS_COLD static inline void compile(const PolyMesh &src, MeshState &dst,
                                    Arena &geom_arena, Arena &scratch) {

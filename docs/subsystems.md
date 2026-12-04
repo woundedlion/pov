@@ -1119,7 +1119,7 @@ Both classes derive from `TransformerPool`, which fixes the call order:
 
 ## Memory Architecture (`memory.h`, `memory.cpp`)
 
-A single contiguous memory block (`GLOBAL_ARENA_SIZE`) is partitioned into three arena allocators. It is 298 KiB on Teensy; the WASM module widens it to 512 KiB (`HS_GLOBAL_ARENA_BYTES` in the root [CMakeLists.txt](https://github.com/woundedlion/pov/blob/master/CMakeLists.txt)), because the chain interpreter's two arenas, `ShaderChain`'s two column-time blocks of the same size and its shared color resources outgrow the device-mirrored default. Individual effects can call `configure_arenas()` to repartition the block at runtime.
+A single contiguous memory block (`GLOBAL_ARENA_SIZE`) is partitioned into three arena allocators. It is 298 KiB on Teensy. The WASM module uses the 512 KiB `HS_WASM_ARENA_BYTES` set in [cmake/engine_sources.cmake](../cmake/engine_sources.cmake) and passed as `HS_GLOBAL_ARENA_BYTES`. The chain interpreter's two arenas, `ShaderChain`'s two column-time blocks of the same size and its shared color resources outgrow the device-mirrored default. Individual effects can call `configure_arenas()` to repartition the block at runtime.
 
 | Arena | Default Size (Teensy) | Purpose |
 |---|---|---|

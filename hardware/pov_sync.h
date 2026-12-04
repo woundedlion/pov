@@ -214,7 +214,7 @@ public:
       accept_boundary(sym, acquire_first_cycles, a);
     }
 
-    // Isolated wire noise can consume at most one rejection per half-revolution.
+    // Isolated wire noise costs at most one fallback strike per half-revolution.
     if (suspect_pending &&
         (now - suspect_last_cycles) >
             protocol_config.interdigit_timeout_cycles() &&
