@@ -1560,6 +1560,69 @@ HS_FLASH_MEMBER void rasterize_mapped(Pixels &pixels, Tail &tail,
       });
 }
 
+/** @brief Angular latitude band in a shape's source frame. */
+struct SourceLatitude {
+  float north = math::PI_F; ///< First colatitude in radians.
+  float south = 0.0f;       ///< Last colatitude in radians.
+};
+
+/** @brief Bounds a pulled-back shape before clipping to visible display rows.
+ * @tparam H Canvas height in rows.
+ * @tparam Shape Source-space shape.
+ * @param shape Shape or CSG node to bound.
+ * @param geometry Conversion between row positions and colatitude.
+ * @param pad Extra angular reach around child leaves.
+ * @return Conservative source latitude band. */
+template <int H, typename Shape>
+SourceLatitude source_latitude(const Shape &shape,
+                               const math::LatitudeGeometry &geometry,
+                               float pad) {
+  if constexpr (requires {
+                  shape.a.template get_vertical_bounds<H>();
+                  shape.b.template get_vertical_bounds<H>();
+                }) {
+    using A = std::remove_cvref_t<decltype(shape.a)>;
+    using B = std::remove_cvref_t<decltype(shape.b)>;
+    if constexpr (std::is_same_v<Shape, SDF::Subtract<A, B>>) {
+      return source_latitude<H>(shape.a, geometry, pad);
+    } else if constexpr (std::is_same_v<Shape, SDF::Union<A, B>> ||
+                         std::is_same_v<Shape, SDF::SmoothUnion<A, B>> ||
+                         std::is_same_v<Shape, SDF::Intersection<A, B>>) {
+      if constexpr (std::is_same_v<Shape, SDF::SmoothUnion<A, B>>)
+        pad += shape.k;
+      const auto a = source_latitude<H>(shape.a, geometry, pad);
+      const auto b = source_latitude<H>(shape.b, geometry, pad);
+      if constexpr (std::is_same_v<Shape, SDF::Intersection<A, B>>)
+        return {fmaxf(a.north, b.north), fminf(a.south, b.south)};
+      return {fminf(a.north, b.north), fmaxf(a.south, b.south)};
+    }
+  }
+  if constexpr (requires { shape.shape; }) {
+    using Child = std::remove_cvref_t<decltype(shape.shape)>;
+    if constexpr (std::is_same_v<Shape, SDF::AngularRepeat<Child>>)
+      if (shape.folds_about_y())
+        return source_latitude<H>(shape.shape, geometry, pad);
+  }
+
+  math::Vector axis;
+  float radius;
+  if constexpr (requires { shape.bounding_cap(axis, radius); })
+    if (shape.bounding_cap(axis, radius)) {
+      const float center = acosf(hs::clamp(axis.y, -1.0f, 1.0f));
+      return {fmaxf(0.0f, center - radius - pad),
+              fminf(math::PI_F, center + radius + pad)};
+    }
+  const auto bounds = shape.template get_vertical_bounds<H>();
+  if (bounds.y_min > bounds.y_max && bounds.y_max >= 0 && bounds.y_min < H)
+    return pad > 0.0f ? SourceLatitude{0.0f, math::PI_F} : SourceLatitude{};
+  const float north =
+      bounds.y_min <= 0 ? 0.0f : geometry.row_to_phi(bounds.y_min - 1);
+  const float south = bounds.y_max >= H - 1
+                          ? math::PI_F
+                          : geometry.row_to_phi(bounds.y_max + 1);
+  return {fmaxf(0.0f, north - pad), fminf(math::PI_F, south + pad)};
+}
+
 /**
  * @brief Scans a shape whose points a pipeline's leading world stages move,
  *        by pulling each pixel direction back through the stages.
@@ -1591,20 +1654,13 @@ rasterize_pulled_back(PipelineT &pipeline, Canvas &canvas, const ShapeT &shape,
   auto &tail = unmoved_tail(pipeline);
   using Tail = std::remove_reference_t<decltype(tail)>;
   const Scan::ColumnBasis *time = column_basis(tail, canvas);
-  const SDF::Bounds bounds = shape.template get_vertical_bounds<H>();
-  if (bounds.y_min > bounds.y_max)
-    return;
-  const math::LatitudeGeometry geometry(H);
-  const float phi_lo =
-      bounds.y_min <= 0
-          ? 0.0f
-          : fmaxf(0.0f,
-                  geometry.row_to_phi(static_cast<float>(bounds.y_min - 1)));
-  const float phi_hi =
-      bounds.y_max >= H - 1
-          ? math::PI_F
-          : fminf(math::PI_F,
-                  geometry.row_to_phi(static_cast<float>(bounds.y_max + 1)));
+  SourceLatitude band{};
+  if constexpr (!pulls_back_per_pixel<PipelineT>) {
+    const math::LatitudeGeometry geometry(H);
+    band = source_latitude<H>(shape, geometry, 0.0f);
+    if (band.north > band.south)
+      return;
+  }
 
   ScratchScope scope(scratch_arena_b);
   Chain &chain = *scratch_arena_b.make<Chain>(pipeline, scratch_arena_b);
@@ -1620,7 +1676,7 @@ rasterize_pulled_back(PipelineT &pipeline, Canvas &canvas, const ShapeT &shape,
       math::Vector axis;
       const Scan::ColumnBasis view = chain.fold(time, false, axis);
       const PulledBackShape<ShapeT> pulled{
-          shape, turned_band_rows<H>(axis, phi_lo, phi_hi)};
+          shape, turned_band_rows<H>(axis, band.north, band.south)};
       if constexpr (pulls_back_inputs<PipelineT>) {
         PulledBackSink<W, H, Chain, Tail> sink{chain, tail};
         rasterize_column_time<W, H, ComputeUVs>(sink, canvas, pulled,
