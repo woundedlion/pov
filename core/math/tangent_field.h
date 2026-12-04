@@ -229,15 +229,19 @@ private:
  * @return Cached scalar term. */
 inline PreparedTerm prepare_term(const PotentialTerm &term,
                                  float drift_phase = 0.0f) {
+  HS_CHECK(term.type <= TermType::DODECAHEDRAL && term.kind <= Kind::POLOIDAL,
+           "tangent field: invalid term topology");
+  if (term.type == TermType::MODE) {
+    constexpr int L = SHMath::MAX_POLYNOMIAL_DEGREE;
+    HS_CHECK(term.l <= L && term.m <= term.l,
+             "tangent field: invalid harmonic mode");
+  }
   PreparedTerm result;
   result.term = term;
   if (term.amplitude == 0.0f)
     return result;
   TermConstants constants;
   if (term.type == TermType::MODE) {
-    constexpr int L = SHMath::MAX_POLYNOMIAL_DEGREE;
-    HS_CHECK(term.l <= L && term.m <= term.l,
-             "tangent field: invalid harmonic mode");
     constants = MODE_CONSTANTS[SHMath::mode_index(term.l, term.m)];
     result.scale = term.amplitude * SHMath::harmonic_scale(term.l, term.m) *
                    constants.scale;

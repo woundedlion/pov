@@ -34,6 +34,13 @@ inline void case_tangent_field_term_replace_index() {
   field.set_term(opaque<size_t>(4), {});
 }
 
+/** @brief Tangent-field preparation rejects unsupported term topology. */
+inline void case_tangent_field_invalid_topology() {
+  math::tangent_field::PotentialTerm term{};
+  term.type = static_cast<math::tangent_field::TermType>(opaque<uint8_t>(255));
+  (void)math::tangent_field::prepare_term(term);
+}
+
 /** @brief Tangent-field preparation rejects unsupported modes. */
 inline void case_tangent_field_invalid_mode() {
   const math::tangent_field::PotentialTerm term{
@@ -41,7 +48,7 @@ inline void case_tangent_field_invalid_mode() {
       math::tangent_field::Kind::TOROIDAL,
       opaque<uint8_t>(9),
       0,
-      1.0f,
+      0.0f,
       0.0f};
   (void)math::tangent_field::prepare_term(term);
 }
