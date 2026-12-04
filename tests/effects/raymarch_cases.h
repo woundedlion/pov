@@ -328,7 +328,7 @@ inline void test_raymarch_preset_and_placement_solids() {
   hs_test::expect_params_in_range(effect, "Raymarch preset");
 
   HS_REQUIRED_PARAM(base_solid, effect, "Base Solid");
-  HS_EXPECT_TRUE(base_solid->animated);
+  HS_EXPECT_FALSE(base_solid->animated);
   HS_EXPECT_TRUE(base_solid->preset);
   HS_EXPECT_EQ(base_solid->option_count,
                static_cast<int>(RM::PLACEMENT_SOLID_COUNT));

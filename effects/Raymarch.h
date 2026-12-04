@@ -233,7 +233,6 @@ public:
             .name = "Base Solid",
             .spec = {.min = 0,
                      .max = static_cast<int64_t>(PLACEMENT_SOLID_COUNT) - 1,
-                     .animated = true,
                      .options = PLACEMENT_SOLID_OPTIONS.data(),
                      .export_options = PLACEMENT_SOLID_EXPORT_OPTIONS,
                      .option_count = PLACEMENT_SOLID_COUNT}},
