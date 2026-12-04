@@ -283,7 +283,7 @@ def parse_functions(text: str) -> list[Function]:
 _INSN = re.compile(r"^\s*([0-9a-f]+):\s+(\S+)\s*(.*)$")
 _BRANCH_TARGET = re.compile(r"^(?:[^,]*,\s*)?([0-9a-f]+) <")
 _WORD = re.compile(r"^0x([0-9a-f]+)")
-_MOVE = re.compile(r"^(\w+), #-?\d+\s+@ 0x([0-9a-f]+)")
+_MOVE = re.compile(r"^(\w+), #(\d+)\b")
 
 
 def parse_references(text: str, function_starts: set[int] | None = None
@@ -321,7 +321,7 @@ def parse_references(text: str, function_starts: set[int] | None = None
         elif mnemonic in ("movw", "movt"):
             move = _MOVE.match(operands)
             if move:
-                register, value = move.group(1), int(move.group(2), 16)
+                register, value = move.group(1), int(move.group(2))
                 if mnemonic == "movw":
                     low_halves[register] = value
                 elif register in low_halves:
