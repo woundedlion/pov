@@ -121,7 +121,6 @@ CONSUMERS = {
         "python tools/build_pins.py --check",
     ),
     ROOT / "justfile": (
-        "build_pins.py doxygen-awesome",
         "build_pins.py --check-tool actionlint",
         "build_pins.py --check-tool just",
         "build_pins.py --check-tool clang-format",

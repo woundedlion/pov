@@ -17,10 +17,8 @@ daydream_dir_arg := if os_family() == "windows" { "%quoted_daydream_dir%" } else
 daydream_module_arg := if os_family() == "windows" { "%quoted_daydream_module%" } else { quoted_daydream_module }
 
 # Python interpreter for every recipe that runs one; HS_PYTHON overrides.
-# Exported so the `_doxygen-theme` parameter default can reach it from inside a
-# backtick.
-export py := env_var_or_default("HS_PYTHON", if os_family() == "windows" { "python" } else { "python3" })
-export quoted_py := '"' + py + '"'
+export HS_PYTHON := env_var_or_default("HS_PYTHON", if os_family() == "windows" { "python" } else { "python3" })
+export quoted_py := '"' + HS_PYTHON + '"'
 python_command := if os_family() == "windows" { "%quoted_py%" } else { quoted_py }
 
 emsdk_dir := env_var_or_default("EMSDK", absolute_path("../emsdk"))
@@ -146,37 +144,16 @@ docs-coverage:
     {{ python_command }} tools/doc_coverage.py --allowlist tools/ci/doc_coverage_tests_allowlist.txt tests tools
 
 # Build the themed Doxygen API reference.
-docs: docs-check _doxygen-theme _doxyfile-local
+docs: docs-check _doxyfile-local
     {{ python_command }} tools/build_pins.py --check-tool doxygen
     cmake -E make_directory build/docs
     doxygen Doxyfile.local
     {{ python_command }} tools/docs_images.py --stage
 
-# Fetch the pinned doxygen-awesome revision. The pin is a parameter default so
-# its backtick runs only for this recipe.
-[unix]
-_doxygen-theme sha=`"$py" tools/build_pins.py doxygen-awesome`:
-    test -d .doxygen-awesome/.git || git clone --filter=blob:none --no-checkout https://github.com/jothepro/doxygen-awesome-css.git .doxygen-awesome
-    git -C .doxygen-awesome fetch --depth 1 origin {{ sha }}
-    git -C .doxygen-awesome checkout --detach {{ sha }}
-
-[windows]
-_doxygen-theme sha=`%quoted_py% tools/build_pins.py doxygen-awesome`:
-    if not exist .doxygen-awesome\.git git clone --filter=blob:none --no-checkout https://github.com/jothepro/doxygen-awesome-css.git .doxygen-awesome
-    git -C .doxygen-awesome fetch --depth 1 origin {{ sha }}
-    git -C .doxygen-awesome checkout --detach {{ sha }}
-
-# Synthesize Doxyfile.local = Doxyfile + docs/doxygen-theme.cfg.
-[unix]
+# Synthesize the local Doxygen configuration with the pinned theme.
 _doxyfile-local:
-    cp Doxyfile Doxyfile.local
-    cat docs/doxygen-theme.cfg >> Doxyfile.local
-    {{ python_command }} tools/doc_coverage.py --linker-filter >> Doxyfile.local
-
-[windows]
-_doxyfile-local:
-    copy /y Doxyfile Doxyfile.local
-    type docs\doxygen-theme.cfg >> Doxyfile.local
+    cmake -E copy Doxyfile Doxyfile.local
+    bash tools/ci/apply_doxygen_theme.sh Doxyfile.local
     {{ python_command }} tools/doc_coverage.py --linker-filter >> Doxyfile.local
 
 # Build, smoke-test, and install WASM into ../daydream.
