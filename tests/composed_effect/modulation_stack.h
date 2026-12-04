@@ -67,7 +67,7 @@ inline void test_modulation_stack_observes_warp_distance() {
   HS_EXPECT_TRUE(observed_distance);
 }
 
-/** @brief Ordered mechanics share direct samples only for equivalent scalar fields. */
+/** @brief Ordered mechanics share samples of the same opaque endpoint. */
 inline void test_modulation_stack_direct_sample_counts() {
   using namespace Pullback;
   using FX = RiverStones<SMALL_W, SMALL_H>;
@@ -85,12 +85,11 @@ inline void test_modulation_stack_direct_sample_counts() {
     ++samples;
     return field.config.seed % 2 == 0 ? -0.8f : 0.35f;
   };
-  const auto equivalent = source;
   auto distinct = source;
   ++distinct.config.seed;
   const FieldSample field{0.47f, 0.61f, math::Z_AXIS, 0.0f};
   Color::ModulationState hue{&source,
-                             &equivalent,
+                             &source,
                              Pattern::SourceKind::NOISE,
                              {ColorModulation::Mechanic::HUE_ROTATION, 0.21f},
                              true};

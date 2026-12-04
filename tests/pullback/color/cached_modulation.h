@@ -1124,9 +1124,9 @@ inline void test_direct_modulation_sample_identity() {
   };
   const int8_t low = -96, high = 96;
   first.cube.data = &low;
-  static_assert(std::is_trivially_copyable_v<Prepared>);
-  std::memcpy(&second, &first, sizeof(second));
-  HS_EXPECT_TRUE(same_direct_sample(first, second));
+  second = first;
+  HS_EXPECT_TRUE(same_direct_sample(first, first));
+  HS_EXPECT_FALSE(same_direct_sample(first, second));
   second.cube.data = &high;
   const auto direction = Pattern::SphereDirection::from_unit(math::Y_AXIS);
   HS_EXPECT_TRUE(sample(first, direction) < sample(second, direction));

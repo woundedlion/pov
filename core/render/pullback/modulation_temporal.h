@@ -55,14 +55,20 @@ HS_SIZE_FLASH_MEMBER inline bool same_direct_sample(const Prepared &a,
       b.evaluate == b.immutable_table->evaluator)
     return a.immutable_table == b.immutable_table;
   const size_t slot = a.source.index();
-  if (slot >= Detail::DIRECT_SAMPLERS.size() ||
-      (a.evaluate != Detail::DIRECT_SAMPLERS[slot] &&
-       !(slot == 0 && a.evaluate == Detail::sample_unit_noise_origin))) {
-    // Custom samplers may read any part of their prepared endpoint.
-    return std::memcmp(&a, &b, sizeof(a)) == 0;
-  }
-  if (!same_field(a, b))
+  if (slot >= Detail::DIRECT_SAMPLERS.size())
     return false;
+  const bool direct =
+      a.evaluate == Detail::DIRECT_SAMPLERS[slot] ||
+      (slot == 0 && a.evaluate == Detail::sample_unit_noise_origin);
+  if (direct) {
+    if (!same_field(a, b))
+      return false;
+  } else if (slot == 0 || a.config != b.config || a.state != b.state ||
+             a.immutable_table != b.immutable_table ||
+             a.cube.data != b.cube.data || a.cube.active != b.cube.active ||
+             a.cube.linear_data != b.cube.linear_data) {
+    return false;
+  }
   if (slot == 0) {
     const auto &x = std::get<0>(a.source);
     const auto &y = std::get<0>(b.source);
