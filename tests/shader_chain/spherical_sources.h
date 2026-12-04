@@ -9,6 +9,7 @@
 
 #include "core/render/pullback/composed_compact_tiling.h"
 #include "tests/shader_chain_fixture.h"
+#include <numbers>
 
 namespace hs_test::shader_chain_tests {
 

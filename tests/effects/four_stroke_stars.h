@@ -10,13 +10,14 @@
 
 #include "effects/FourStrokeStars.h"
 #include "tests/effects/fixture.h"
+#include <vector>
 
 namespace hs_test::effects_tests {
 
 /** @brief Direction and presentation time change shading on a fixed footprint. */
 inline void test_four_stroke_stars_fixed_geometry() {
   constexpr int W = 96, H = 20;
-  using Frame = std::array<Pixel, W * H>;
+  using Frame = std::vector<Pixel>;
   const auto render = [](float strength, bool reverse, uint64_t final_time,
                          int width = 1, bool black_background = false) {
     reset_globals();
@@ -32,7 +33,7 @@ inline void test_four_stroke_stars_fixed_geometry() {
     if (black_background)
       HS_EXPECT_EQ(effect.updateParameter("Black Background", true),
                    ParamSetResult::APPLIED);
-    std::array<Frame, 7> frames;
+    std::vector<Frame> frames(7, Frame(W * H));
     for (size_t i = 0; i < frames.size(); ++i) {
       const uint64_t time = i + 1 == frames.size() ? final_time : 0;
       effect.set_presentation_interval({time, time});

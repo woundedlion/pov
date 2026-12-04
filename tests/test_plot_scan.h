@@ -105,8 +105,7 @@ inline int run_plot_scan_tests() {
   HS_RUN(test_point_route_physical_speed_covers_equator_cell);
   HS_RUN(test_point_route_small_chord_certificate);
   HS_RUN(test_point_route_physical_curvature_bound);
-  HS_RUN(test_point_route_opposite_crossings);
-  HS_RUN(test_crossings_end_reach_boundary);
+  HS_RUN(test_point_route_oracle_counts_opposite_crossings);
   HS_RUN(test_point_route_near_antipodal_terminates);
   HS_RUN(test_point_route_curved_cap_enters_clip);
   HS_RUN(test_point_route_matches_column_oracle);
@@ -133,6 +132,7 @@ inline int run_plot_scan_tests() {
   HS_RUN(test_rotation_chord_bound_covers_unit_vectors);
   HS_RUN(test_arm_passes_match_brute_force);
   HS_RUN(test_arm_passes_extend_to_frame_ends);
+  HS_RUN(test_crossings_end_reach_boundary);
   HS_RUN(test_piecewise_arm_passes_match_brute_force);
   HS_RUN(test_piecewise_inner_knot_pass_emitted_once);
   HS_RUN(test_model_track_guard_bounds_true_passes);

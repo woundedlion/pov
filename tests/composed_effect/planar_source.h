@@ -320,6 +320,17 @@ struct TableHexSpec : RiverStonesSpec {
   static constexpr bool HEX_MORPH_TABLE = true;
 };
 
+/** @brief Fixed coordinates preserve the three-tile period before a large conversion. */
+inline void test_hex_morph_table_far_coordinates() {
+  using Pullback::Source::HexMorphTable;
+  HS_EXPECT_EQ(HexMorphTable::fixed_coordinate(300000.5f),
+               HexMorphTable::fixed_coordinate(0.5f));
+  HS_EXPECT_EQ(HexMorphTable::fixed_coordinate(-300000.5f),
+               HexMorphTable::fixed_coordinate(-0.5f));
+  HS_EXPECT_EQ(HexMorphTable::fixed_coordinate(300001.5f),
+               HexMorphTable::fixed_coordinate(1.5f));
+}
+
 /// Checks that table-backed endpoint fields agree with the analytic source.
 inline void test_hex_morph_table() {
   using namespace Pullback;

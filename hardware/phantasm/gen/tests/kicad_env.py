@@ -15,7 +15,7 @@ import sexp  # noqa: E402
 import check  # noqa: E402
 from connectivity import footprint_reference  # noqa: E402
 import kicad_common  # noqa: E402
-from kicad_common import F, rotate_point  # noqa: E402
+from kicad_common import F, footprint_pose, rotate_point  # noqa: E402
 from kicad_environment import generation_blockers  # noqa: E402
 from committed_boards import ROUTED_REVISION, committed_board  # noqa: E402
 
@@ -75,12 +75,6 @@ def footprints_by_ref(root):
             raise AssertionError(f"duplicate footprint reference: {reference}")
         footprints[reference] = footprint
     return footprints
-
-
-def footprint_pose(footprint):
-    """Board position and rotation, defaulting an omitted rotation to zero."""
-    at = sexp.val(footprint, "at")
-    return float(at[0]), float(at[1]), float(at[2]) if len(at) > 2 else 0.0
 
 
 def pad_position(footprint, number):

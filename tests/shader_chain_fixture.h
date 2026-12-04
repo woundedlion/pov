@@ -15,6 +15,7 @@
 #include <cstring>
 #include <memory>
 #include <limits>
+#include <new>
 #include <numbers>
 #include <string>
 #include <type_traits>

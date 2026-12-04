@@ -8,6 +8,7 @@
  * @brief Retained hue test cases and fixtures. */
 
 #include "tests/composed_effect/context.h"
+#include <new>
 
 namespace hs_test::composed_effect_tests {
 

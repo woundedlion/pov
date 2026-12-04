@@ -666,6 +666,7 @@ template <ColumnReset Reset> inline void chain_column_rechecks_history() {
   program.prepare(ctx);
   program.capture_history();
   program.prepare_column(ctx, ctx, 0.5f);
+  death_admitted();
   if constexpr (Reset == ColumnReset::CLEAR_HISTORY) {
     program.clear_history();
   } else {

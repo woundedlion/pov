@@ -5,6 +5,8 @@
 #pragma once
 
 #include "tests/sdf/common.h"
+#include <limits>
+#include <numbers>
 
 namespace hs_test::sdf_tests {
 
@@ -64,11 +66,11 @@ inline void test_twist_bounding_inflation() {
 }
 
 /** @brief Compares twist kernels with the unspecialized harmonic recurrence:
- *  the distance inside the warped tube and the normal everywhere. */
+ *  the interior distance, the normal and the precision-gated distance. */
 inline void test_twisted_torus_matches_recurrence() {
   hs::Pcg32 rng(0x73145u);
   float worst_distance = 0.0f, worst_normal = 0.0f;
-  int inside_samples = 0;
+  int inside_samples = 0, near_exterior_samples = 0;
   for (int twist = 0; twist <= 8; ++twist) {
     for (float scale : {0.001f, 0.03f, 0.3f, 1.0f, 4.0f}) {
       for (float precision : {0.0f, 0.014f * scale, 0.14f * scale}) {
@@ -78,6 +80,9 @@ inline void test_twisted_torus_matches_recurrence() {
             precision};
         const auto &base = torus.base;
         const auto &warp = torus.warp;
+        const float gate = precision > 0.0f ? precision : warp.amplitude;
+        auto exact = torus;
+        exact.precision = std::numeric_limits<float>::infinity();
         for (int i = 0; i < 512; ++i) {
           const float theta = rand_uniform(rng, -math::PI_F, math::PI_F);
           const float tube_angle = rand_uniform(rng, -math::PI_F, math::PI_F);
@@ -107,10 +112,15 @@ inline void test_twisted_torus_matches_recurrence() {
           }
           const math::Vector warped(p.x, p.y - warp.amplitude * sin_n, p.z);
           const float expected = base.distance(warped);
+          const float distance = torus.distance(p);
+          if (distance <= gate) {
+            HS_EXPECT_EQ(distance, exact.distance(p));
+            near_exterior_samples += distance > 0.0f;
+          }
           if (expected <= 0.0f) {
             ++inside_samples;
-            worst_distance = fold_worst(
-                worst_distance, fabsf(torus.distance(p) - expected) / scale);
+            worst_distance =
+                fold_worst(worst_distance, fabsf(distance - expected) / scale);
           }
           if (s > math::TOLERANCE) {
             const math::Vector expected_normal = warp.correct_normal_inv(
@@ -123,6 +133,7 @@ inline void test_twisted_torus_matches_recurrence() {
     }
   }
   HS_EXPECT_GT(inside_samples, 0);
+  HS_EXPECT_GT(near_exterior_samples, 0);
   HS_EXPECT_LT(worst_distance, 2e-6f);
   HS_EXPECT_LT(worst_normal, 2e-6f);
 }

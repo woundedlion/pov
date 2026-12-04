@@ -64,6 +64,7 @@ inline int run_composed_effect_tests() {
   HS_RUN(test_same_kind_source_morph);
   HS_RUN(test_fixed_hex_source_morph);
   HS_RUN(test_hex_morph_table);
+  HS_RUN(test_hex_morph_table_far_coordinates);
   HS_RUN(test_planar_selector_rejects_uncompiled_kind);
   HS_RUN(test_planar_presets_select_compiled_subset);
   HS_RUN(test_planar_morph_across_lattices);

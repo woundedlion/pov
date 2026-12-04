@@ -6,6 +6,8 @@
 
 #include "tests/shader_chain_fixture.h"
 #include "tests/shader_chain/default_chain_mirror.h"
+#include <new>
+#include <numbers>
 
 namespace hs_test::shader_chain_tests {
 

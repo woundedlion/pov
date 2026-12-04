@@ -180,14 +180,14 @@ inline void test_four_stroke_star_contour_error() {
             std::acos(std::clamp(direction.y, -1.f, 1.f)));
         const auto boundary = contour.query(
             contour.unwrap(x), y, [](FourStroke::Direction n) { return n.x; });
-        worst = std::max(worst, boundary.depth);
+        worst = fold_worst(worst, boundary.depth);
       }
     }
   }
   std::printf("  projected star contour max error %.6f pixels\n",
               double(worst));
   HS_EXPECT_GE(projected, 2);
-  HS_EXPECT_TRUE(worst < 0.025f);
+  HS_EXPECT_LT(worst, 0.025f);
 }
 /** @brief Retained contours shade only covered star taps and invalidate on a pole-crossing outline. */
 inline void test_four_stroke_prepared_star() {

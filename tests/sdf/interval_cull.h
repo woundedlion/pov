@@ -5,6 +5,7 @@
 #pragma once
 
 #include "tests/sdf/common.h"
+#include <numbers>
 
 namespace hs_test::sdf_tests {
 
@@ -598,8 +599,8 @@ inline void test_line_antipodal_cull_covers_interior() {
   const math::Vector A(-0.21973225f, -0.52185529f, -0.82424802f);
   const math::Vector B(0.21973109f, 0.52185678f, 0.82424736f);
   SDF::Line jittered(A, B, 0.01f);
-  const auto n = math::cross(A, math::Vector(0, 1, 0)).normalized();
-  const auto p = math::cross(n, A).normalized();
+  HS_EXPECT_GT(jittered.len, math::PI_F);
+  const auto p = math::cross(jittered.n, A).normalized();
   SDF::DistanceResult result;
   jittered.distance(p, result);
   HS_EXPECT_LT(result.dist, 0.0f);

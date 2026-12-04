@@ -12,15 +12,6 @@
 
 namespace hs_test::death_tests {
 
-/**
- * @brief Death case: a polygon with fewer than three sides must trap.
- */
-inline void case_sdf_polygon_side_count() {
-  SDF::PlanarPolygon poly(DEATH_IDENTITY_BASIS, opaque(0.5f), opaque(2),
-                          opaque(0.0f));
-  (void)poly;
-}
-
 /** @brief Admits a valid shape, then probes one rejected constructor input.
  * @tparam Shape SDF leaf type.
  * @param radius Probe radius.
@@ -30,6 +21,11 @@ inline void reject_sdf_shape(float radius, int sides) {
   (void)Shape(DEATH_IDENTITY_BASIS, opaque(0.5f), opaque(5), 0.0f);
   death_admitted();
   (void)Shape(DEATH_IDENTITY_BASIS, opaque(radius), opaque(sides), 0.0f);
+}
+
+/** @brief Death case: a polygon with fewer than three sides must trap. */
+inline void case_sdf_polygon_side_count() {
+  reject_sdf_shape<SDF::PlanarPolygon>(0.5f, 2);
 }
 
 /** @brief Pins the PlanarPolygon guard: radius must be positive. */
@@ -145,27 +141,21 @@ inline void case_transformed_torus_invalid_minor_radius() {
  * @details Build such a shape inverted about its antipode instead.
  */
 inline void case_sdf_spherical_polygon_radius_over_hemisphere() {
-  SDF::SphericalPolygon poly(DEATH_IDENTITY_BASIS, opaque(1.5f), opaque(5),
-                             opaque(0.0f));
-  (void)poly;
+  reject_sdf_shape<SDF::SphericalPolygon>(1.5f, 5);
 }
 
 /**
  * @brief Death case: a flower wider than a hemisphere must trap.
  */
 inline void case_sdf_flower_radius_over_hemisphere() {
-  SDF::Flower flower(DEATH_IDENTITY_BASIS, opaque(1.5f), opaque(5),
-                     opaque(0.0f));
-  (void)flower;
+  reject_sdf_shape<SDF::Flower>(1.5f, 5);
 }
 
 /**
  * @brief Death case: a zero-radius flower must trap.
  */
 inline void case_sdf_flower_zero_radius() {
-  SDF::Flower flower(DEATH_IDENTITY_BASIS, opaque(0.0f), opaque(5),
-                     opaque(0.0f));
-  (void)flower;
+  reject_sdf_shape<SDF::Flower>(0.0f, 5);
 }
 
 /**

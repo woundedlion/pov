@@ -174,8 +174,8 @@ inline int point_route_true_passes(const Position &position) {
   return static_cast<int>(brute_force_passes<W>(column, 0.0, 1.0).size());
 }
 
-/** @brief A near-pole chord crosses an arm in both directions. */
-inline void test_point_route_opposite_crossings() {
+/** @brief The brute-force pass oracle counts both directions on a near-pole chord. */
+inline void test_point_route_oracle_counts_opposite_crossings() {
   const float heading = 0.4f * math::PI_F;
   const float x = cosf(heading), z = sinf(heading);
   const auto position = [&](float t) {
@@ -183,23 +183,6 @@ inline void test_point_route_opposite_crossings() {
     return math::Vector{x - z * offset, 100.0f, z + x * offset}.normalized();
   };
   HS_EXPECT_EQ(point_route_true_passes(position), 2);
-}
-
-/** @brief Reports an end pass at the lower branch's exact reach. */
-inline void test_crossings_end_reach_boundary() {
-  for (float reach : {0.0f, 1.0f}) {
-    int count = 0;
-    Spacetime::crossings<288>(
-        200.0f, 144.0f + reach, 0.0f, 1.0f, Spacetime::FrameEnds::END,
-        [&](const Spacetime::Crossing &pass) {
-          if (pass.arm != 0)
-            return;
-          HS_EXPECT_EQ(pass.time, 1.0f);
-          ++count;
-        },
-        reach);
-    HS_EXPECT_EQ(count, 1);
-  }
 }
 
 /** @brief Plots one path through the route.

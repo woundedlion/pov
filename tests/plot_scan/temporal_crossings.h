@@ -180,6 +180,23 @@ inline void test_arm_passes_extend_to_frame_ends() {
     HS_EXPECT_NE(pass.arm, 0);
 }
 
+/** @brief Reports an end pass at the lower branch's exact reach. */
+inline void test_crossings_end_reach_boundary() {
+  for (float reach : {0.0f, 1.0f}) {
+    int count = 0;
+    Spacetime::crossings<288>(
+        200.0f, 144.0f + reach, 0.0f, 1.0f, Spacetime::FrameEnds::END,
+        [&](const Spacetime::Crossing &pass) {
+          if (pass.arm != 0)
+            return;
+          HS_EXPECT_EQ(pass.time, 1.0f);
+          ++count;
+        },
+        reach);
+    HS_EXPECT_EQ(count, 1);
+  }
+}
+
 /** @brief Piecewise tracks emit each pass once, inner knots included. */
 inline void test_piecewise_arm_passes_match_brute_force() {
   constexpr int W = 288;

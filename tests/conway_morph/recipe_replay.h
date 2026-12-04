@@ -365,7 +365,7 @@ inline ChainPeaks replay_build_chain(const char *name,
 
   // Final sprite handoff matches the compiled face count.
   const size_t landed_faces = cur.face_counts.size();
-  HS_EXPECT_LE(landed_faces, prev_landing->faces);
+  HS_EXPECT_EQ(landed_faces, prev_landing->faces);
   HS_EXPECT_LE(landed_faces, MAX_FACES);
   if (landed_faces > prev_landing->faces || landed_faces > MAX_FACES)
     return peaks;
