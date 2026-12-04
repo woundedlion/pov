@@ -115,7 +115,7 @@ private:
     float t = amount / domain;
     t = cyclic ? math::wrap_t(t) : hs::clamp(t, 0.0f, 1.0f);
     float x = t * CELLS;
-    if (x >= CELLS) {
+    if (!(x < CELLS)) {
       ensure(CELLS);
       return knots[CELLS];
     }
