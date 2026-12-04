@@ -281,6 +281,8 @@ struct ParamList {
    * @return Const pointer to the matching parameter, or nullptr if not found.
    */
   const ParamDef *find(const char *name) const {
+    if (name == nullptr)
+      return nullptr;
     for (size_t i = 0; i < count; ++i) {
       if (std::strcmp(data()[i].name, name) == 0)
         return &data()[i];

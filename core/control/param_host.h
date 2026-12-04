@@ -306,7 +306,8 @@ protected:
    */
   void mark_readonly(const char *name, bool readonly = true) {
     auto *def = parameters.find(name);
-    HS_CHECK(def, "mark_readonly: unknown parameter name name=%s", name);
+    HS_CHECK(def, "mark_readonly: unknown parameter name name=%s",
+             name ? name : "<null>");
     if (def->readonly != readonly) {
       def->readonly = readonly;
       parameters.bump_schema_generation();
@@ -319,7 +320,8 @@ protected:
    */
   void mark_global(const char *name) {
     auto *def = parameters.find(name);
-    HS_CHECK(def, "mark_global: unknown parameter name name=%s", name);
+    HS_CHECK(def, "mark_global: unknown parameter name name=%s",
+             name ? name : "<null>");
     if (def->preset) {
       def->preset = false;
       parameters.bump_schema_generation();
