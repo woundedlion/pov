@@ -74,11 +74,12 @@ canonical_polygon_box(const float *xy, int count) {
  * @param max_x Maximum polygon x-coordinate.
  * @param min_y Minimum polygon y-coordinate.
  * @param max_y Maximum polygon y-coordinate.
- * @return Half extents in x and y, floored for degenerate boxes. */
+ * @pre Each minimum is at most its corresponding maximum.
+ * @return Half extents in x and y, widened by BOUNDS_MARGIN_WIDE. */
 inline std::pair<float, float>
 canonical_lut_half_extents(float min_x, float max_x, float min_y, float max_y) {
-  return {std::max((max_x - min_x) * 0.5f + BOUNDS_MARGIN_WIDE, 0.01f),
-          std::max((max_y - min_y) * 0.5f + BOUNDS_MARGIN_WIDE, 0.01f)};
+  return {(max_x - min_x) * 0.5f + BOUNDS_MARGIN_WIDE,
+          (max_y - min_y) * 0.5f + BOUNDS_MARGIN_WIDE};
 }
 
 /**
