@@ -380,7 +380,7 @@ inline void test_mindsplatter_rotation_matrix_equivalence() {
       math::MobiusParams(), math::MobiusParams(1, 0, -1.2f, 0, 0, 0, 1, 0),
       math::MobiusParams(1, 0, -0.6f, 0.6f, 0, 0, 1, 0),
       math::MobiusParams(0.7f, 0.2f, -0.4f, 0.9f, 0.3f, -0.6f, 1.1f, 0.5f)};
-  const math::Quaternion orientations[] = {
+  const math::Quaternion ORIENTATIONS[] = {
       math::Quaternion(),
       math::make_rotation(math::X_AXIS, math::PI_F * 0.5f),
       math::make_rotation(math::Y_AXIS, math::PI_F),
@@ -457,7 +457,7 @@ inline void test_mindsplatter_rotation_matrix_equivalence() {
     ++sample_count;
   };
 
-  const math::Vector representative_vectors[] = {
+  const math::Vector REPRESENTATIVE_VECTORS[] = {
       math::X_AXIS,
       math::Y_AXIS,
       math::Z_AXIS,
@@ -469,8 +469,8 @@ inline void test_mindsplatter_rotation_matrix_equivalence() {
   };
   hs::random().seed(0x6D617472);
   for (const math::MobiusParams &transform : TRANSFORMS) {
-    for (const math::Quaternion &orientation : orientations) {
-      for (const math::Vector &v : representative_vectors)
+    for (const math::Quaternion &orientation : ORIENTATIONS) {
+      for (const math::Vector &v : REPRESENTATIVE_VECTORS)
         check(v, transform, orientation);
       for (int i = 0; i < 20000; ++i) {
         const math::Vector v = rand_unit();

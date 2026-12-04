@@ -71,10 +71,10 @@ struct HexMorphTable {
    * @param x Lattice coordinate in periods.
    * @return Signed fixed-point table coordinate. */
   static HS_HOT_INLINE int fixed_coordinate(float x) {
-    constexpr float factor = static_cast<float>(UNIT) * STEPS;
-    if (fabsf(x) >= 2147483648.0f / factor)
+    constexpr float FACTOR = static_cast<float>(UNIT) * STEPS;
+    if (fabsf(x) >= 2147483648.0f / FACTOR)
       x = fmodf(x, static_cast<float>(TILE_COUNT));
-    return static_cast<int>(floorf(x * factor));
+    return static_cast<int>(floorf(x * FACTOR));
   }
 
   /** @brief Interpolates the wrapped field in the triangular sample grid.

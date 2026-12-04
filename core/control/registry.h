@@ -31,7 +31,7 @@ struct Config;
 
 /** @brief Storage for a concrete effect type identity. */
 template <typename T> struct EffectTypeTag {
-  static constexpr char id = 0; ///< Its address is the type's identity.
+  static constexpr char ID = 0; ///< Its address is the type's identity.
 };
 
 /**
@@ -41,7 +41,7 @@ template <typename T> struct EffectTypeTag {
  * @details Proves an Effect base pointer's concrete type before a downcast.
  */
 template <typename T> constexpr const void *effect_type_key() {
-  return &EffectTypeTag<T>::id;
+  return &EffectTypeTag<T>::ID;
 }
 
 /**
@@ -161,7 +161,7 @@ void validate_effect_registrations(
 // Dependent condition delays the diagnostic until an unsupported resolution
 // is instantiated.
 /// Always false; a dependent static_assert condition.
-template <int> constexpr bool unsupported_resolution = false;
+template <int> constexpr bool UNSUPPORTED_RESOLUTION = false;
 
 /**
  * @brief Selects the fill function pointer matching the given <W,H>.
@@ -180,7 +180,7 @@ constexpr auto get_fill_fn(const EffectRegistration &reg) {
   HS_RESOLUTIONS(HS_REG_FILL_BRANCH)
 #undef HS_REG_FILL_BRANCH
   {
-    static_assert(unsupported_resolution<W>,
+    static_assert(UNSUPPORTED_RESOLUTION<W>,
                   "get_fill_fn: unsupported <W,H> — add it to HS_RESOLUTIONS");
     return EffectRegistration::FillFn{}; // unreachable (static_assert fires)
   }

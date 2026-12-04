@@ -1889,11 +1889,11 @@ inline void test_river_stones_modulation_morph() {
   using FX = RiverStones<SMALL_W, SMALL_H>;
   using Pipeline = FX::RenderPipeline;
   using M = ColorModulation::Mechanic;
-  constexpr Color::LayerLayout hue{Color::LayerSampling::DIRECT_OR_PATH,
+  constexpr Color::LayerLayout HUE{Color::LayerSampling::DIRECT_OR_PATH,
                                    M::HUE_ROTATION};
-  constexpr Color::LayerLayout lift{Color::LayerSampling::BYTE_CUBE,
+  constexpr Color::LayerLayout LIFT{Color::LayerSampling::BYTE_CUBE,
                                     M::POSITIVE_LIGHTNESS_LIFT};
-  constexpr Color::LayerLayout opacity{Color::LayerSampling::BYTE_CUBE,
+  constexpr Color::LayerLayout OPACITY{Color::LayerSampling::BYTE_CUBE,
                                        M::OPACITY};
   reset_globals();
   pin_frame_clock(0);
@@ -1940,7 +1940,7 @@ inline void test_river_stones_modulation_morph() {
                         (layer.path_mix.active() &&
                          layer.path_mix.path_amount != 0.0f)));
       const auto &palette = std::get<5>(prepared);
-      const Color::ModulationStack<3, hue, lift, opacity> stack(
+      const Color::ModulationStack<3, HUE, LIFT, OPACITY> stack(
           palette, true,
           {&layer, &std::get<7>(prepared), &std::get<8>(prepared)});
       const Color::ModulationState unit_hue{nullptr,

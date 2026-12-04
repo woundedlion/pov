@@ -207,13 +207,13 @@ class OrderedModulationKernel {
           {divide(v.x), divide(v.y), divide(v.z)});
     }
 #if defined(__arm__) && defined(__RECIPROCAL_MATH__)
-    static constexpr auto scale = [] {
+    static constexpr auto SCALE = [] {
       std::array<float, RANGE> result{};
       for (uint32_t i = 0; i < RANGE; ++i)
         result[i] = 1.0f / std::bit_cast<float>(ONE - RANGE / 2 + i);
       return result;
     }();
-    const float inverse = scale[slot >> 1];
+    const float inverse = SCALE[slot >> 1];
     return Pattern::SphereDirection::from_unit(
         {v.x * inverse, v.y * inverse, v.z * inverse});
 #else
@@ -629,12 +629,12 @@ protected:
         return prior *
                hs::lerp(1.0f, 0.5f * (scalar + 1.0f), op.mechanic.amount);
     };
-    constexpr auto member =
+    constexpr auto MEMBER =
         Layout.mechanic == M::HUE_ROTATION ? &Adjustments::hue
         : Layout.mechanic == M::OPACITY    ? &Adjustments::alpha
                                            : &Adjustments::lift;
     const float scalar = read(2 * I);
-    const float value = accumulate(current.*member, scalar);
+    const float value = accumulate(current.*MEMBER, scalar);
     if constexpr (Unique) {
       bool same;
       if constexpr (Layout.source == LayerSampling::BYTE_CUBE) {
@@ -646,24 +646,24 @@ protected:
         same = op.previous == op.current;
       }
       if (same)
-        current.*member = value;
+        current.*MEMBER = value;
       else {
-        const float old = accumulate(current.*member, read(2 * I + 1));
+        const float old = accumulate(current.*MEMBER, read(2 * I + 1));
         if constexpr (Layout.mechanic == M::HUE_ROTATION)
-          current.*member = blend_unit_hue(old, value, fraction);
+          current.*MEMBER = blend_unit_hue(old, value, fraction);
         else
-          current.*member = hs::lerp(old, value, fraction);
+          current.*MEMBER = hs::lerp(old, value, fraction);
       }
     } else {
-      current.*member = value;
+      current.*MEMBER = value;
       const float old = op.previous == op.current ? scalar : read(2 * I + 1);
-      previous.*member = accumulate(previous.*member, old);
+      previous.*MEMBER = accumulate(previous.*MEMBER, old);
     }
   }
 
   /// Counts the compiled layers that use the selected mechanic.
   template <ColorModulation::Mechanic Mechanic, LayerLayout... Layout>
-  static constexpr size_t uses =
+  static constexpr size_t USES =
       (size_t{0} + ... + size_t(Layout.mechanic == Mechanic));
 
   /** @brief Samples each independent source using its provider's storage layout.
@@ -683,17 +683,17 @@ protected:
                                 : base.palette->get_alpha(field.value)) *
         field.coverage;
     Adjustments current{0.0f, 0.0f, alpha}, previous = current;
-    (apply_source<Layout, uses<Layout.mechanic, Layout...> == 1, I>(
+    (apply_source<Layout, USES<Layout.mechanic, Layout...> == 1, I>(
          ops[I], direction, tap, field.path_length, current, previous),
      ...);
-    if constexpr (uses<ColorModulation::Mechanic::HUE_ROTATION, Layout...> > 1)
+    if constexpr (USES<ColorModulation::Mechanic::HUE_ROTATION, Layout...> > 1)
       if (varying_hue)
         current.hue = blend_unit_hue(previous.hue, current.hue, fraction);
-    if constexpr (uses<ColorModulation::Mechanic::POSITIVE_LIGHTNESS_LIFT,
+    if constexpr (USES<ColorModulation::Mechanic::POSITIVE_LIGHTNESS_LIFT,
                        Layout...> > 1)
       if (varying_lift)
         current.lift = hs::lerp(previous.lift, current.lift, fraction);
-    if constexpr (uses<ColorModulation::Mechanic::OPACITY, Layout...> > 1)
+    if constexpr (USES<ColorModulation::Mechanic::OPACITY, Layout...> > 1)
       if (varying_alpha)
         current.alpha = hs::lerp(previous.alpha, current.alpha, fraction);
     return finish_simple(field, current.hue, current.lift, current.alpha);
@@ -715,13 +715,13 @@ protected:
 template <size_t N, LayerLayout... Layout>
 struct ModulationStack : OrderedModulationKernel {
 private:
-  static constexpr bool typed =
+  static constexpr bool TYPED =
       sizeof...(Layout) == N &&
       ((Layout.source != LayerSampling::DYNAMIC) && ...);
   bool independent = [&] {
-    if constexpr (typed) {
-      static constexpr std::array layout{Layout...};
-      return bind_independent_sources(layout);
+    if constexpr (TYPED) {
+      static constexpr std::array LAYOUT{Layout...};
+      return bind_independent_sources(LAYOUT);
     } else
       return false;
   }();
@@ -748,7 +748,7 @@ public:
    * @param field Shared source direction, coverage and displacement.
    * @return Finished straight-alpha color. */
   HS_HOT_INLINE Color4 shade(const FieldSample &field) const {
-    if constexpr (typed)
+    if constexpr (TYPED)
       if (independent)
         return shade_independent<Layout...>(field,
                                             std::make_index_sequence<N>{});

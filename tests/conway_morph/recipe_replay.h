@@ -127,12 +127,8 @@ inline ChainPeaks replay_build_chain(const char *name,
   });
   classify_in_scratch(seed_slot, persistent_arena);
 
-  // The spawned seed's shuffled palette order, consumed by class ordinal.
   std::array<int, OpLeg::PALETTES> slots;
   MeshPaletteBank::shuffle_indices(slots);
-  std::array<uint8_t, OpLeg::PALETTES> order;
-  for (int i = 0; i < OpLeg::PALETTES; ++i)
-    order[i] = static_cast<uint8_t>(slots[i]);
 
   Solids::OpStep steps[MAX_STEPS];
   const size_t count = Solids::expand_to_primitives(recipe, steps, MAX_STEPS);

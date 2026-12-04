@@ -50,7 +50,7 @@ inline Animation::OpLeg::PaletteHandoff death_opleg_handoff() {
 }
 
 /** @brief A well-formed non-settling graph edge for the OpLeg death cases. */
-inline constexpr ConwayGraph::EdgeSpec death_opleg_edge{
+inline constexpr ConwayGraph::EdgeSpec DEATH_OPLEG_EDGE{
     .from_node = 0,
     .to_node = 0,
     .seed_solid = 0,
@@ -442,7 +442,7 @@ inline void case_opleg_invalid_prepared_bridge_host() {
  */
 inline void case_opleg_edge_settle_mismatch() {
   death_construct_opleg(
-      Animation::OpLeg::EdgeSweepSpec{.edge = &death_opleg_edge,
+      Animation::OpLeg::EdgeSweepSpec{.edge = &DEATH_OPLEG_EDGE,
                                       .reverse = false,
                                       .sweep_frames = opaque(1),
                                       .settle_frames = opaque(1)});
@@ -455,7 +455,7 @@ inline void case_opleg_edge_settle_mismatch() {
  */
 inline void case_opleg_edge_sweep_incomplete_handoff() {
   death_construct_opleg(
-      Animation::OpLeg::EdgeSweepSpec{.edge = &death_opleg_edge,
+      Animation::OpLeg::EdgeSweepSpec{.edge = &DEATH_OPLEG_EDGE,
                                       .reverse = false,
                                       .sweep_frames = opaque(1),
                                       .settle_frames = opaque(0)});

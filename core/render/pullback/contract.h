@@ -1289,9 +1289,9 @@ template <typename A, typename B, typename Frame, typename Left, typename Right>
 HS_FLASH_INLINE void prepare_neighbor(const Frame &frame, const Left &left,
                                       Right &right) {
   if constexpr (requires { typename A::Children; }) {
-    constexpr size_t last = std::tuple_size_v<typename A::Children> - 1;
-    prepare_neighbor<std::tuple_element_t<last, typename A::Children>, B>(
-        frame, std::get<last>(left), right);
+    constexpr size_t LAST = std::tuple_size_v<typename A::Children> - 1;
+    prepare_neighbor<std::tuple_element_t<LAST, typename A::Children>, B>(
+        frame, std::get<LAST>(left), right);
   } else if constexpr (requires { typename B::Children; }) {
     prepare_neighbor<A, std::tuple_element_t<0, typename B::Children>>(
         frame, left, std::get<0>(right));
@@ -2158,10 +2158,10 @@ struct PipelineCore<true, Binding, TypeList<Nodes...>> {
   static auto bind_stack(const FrameState &ctx, const PreparedTuple &prepared,
                          std::index_sequence<Offsets...>) {
     using Palette = typename NodeAt<STACK_BEGIN>::Descriptor::ColorPolicy;
-    constexpr bool phase = requires { ctx.temporal.fraction; } &&
+    constexpr bool PHASE = requires { ctx.temporal.fraction; } &&
                            phase_tail_supported<STACK_BEGIN + 1>();
     const auto bind = [&] {
-      if constexpr (!phase && requires {
+      if constexpr (!PHASE && requires {
                       Palette::template bind_modulation_stack<
                           NodeAt<STACK_BEGIN + 1 + Offsets>::Descriptor::
                               ColorPolicy::template source_layout<Owner>()...>(
@@ -2178,7 +2178,7 @@ struct PipelineCore<true, Binding, TypeList<Nodes...>> {
             ctx, std::get<STACK_BEGIN>(prepared),
             std::get<STACK_BEGIN + 1 + Offsets>(prepared)...);
     };
-    if constexpr (phase) {
+    if constexpr (PHASE) {
       const auto &base = std::get<STACK_BEGIN>(prepared);
       const bool cached = Palette::Core::shared_base_ready(base);
       const auto bind_phase = [&] {

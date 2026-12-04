@@ -356,11 +356,11 @@ inline void test_modulation_stack_cube_corners() {
   mask.previous = &other_retained;
   mask.current = &other_current;
   const auto compare_repeated = [&]<ColorModulation::Mechanic M>() {
-    constexpr Color::LayerLayout kind{Color::LayerSampling::BYTE_CUBE, M};
+    constexpr Color::LayerLayout KIND{Color::LayerSampling::BYTE_CUBE, M};
     lift.mechanic = {M, 0.6f};
     mask.mechanic = {M, 0.4f};
     const auto stack =
-        Color::ModulationStack<2, kind, kind>(palette, true, layers);
+        Color::ModulationStack<2, KIND, KIND>(palette, true, layers);
     auto previous = Color::apply_generated_palette(field, palette.previous);
     auto next = Color::apply_generated_palette(field, palette.current);
     for (const auto *layer : layers) {
@@ -404,9 +404,9 @@ inline void test_modulation_stack_direct_or_path() {
   cube.previous = &previous;
   cube.current = &current;
   auto compare = [&]<M First, M Second, bool PathFirst>() {
-    constexpr Color::LayerLayout mixed{Color::LayerSampling::DIRECT_OR_PATH,
+    constexpr Color::LayerLayout MIXED{Color::LayerSampling::DIRECT_OR_PATH,
                                        First};
-    constexpr Color::LayerLayout baked{Color::LayerSampling::BYTE_CUBE, Second};
+    constexpr Color::LayerLayout BAKED{Color::LayerSampling::BYTE_CUBE, Second};
     const std::array<const Color::ModulationState *, 2> layers =
         PathFirst
             ? std::array<const Color::ModulationState *, 2>{&direct, &cube}
@@ -418,8 +418,8 @@ inline void test_modulation_stack_direct_or_path() {
       direct.source = source;
       for (float fraction : {0.0f, 0.43f, 1.0f}) {
         palette.fraction = fraction;
-        const Color::ModulationStack<2, PathFirst ? mixed : baked,
-                                     PathFirst ? baked : mixed>
+        const Color::ModulationStack<2, PathFirst ? MIXED : BAKED,
+                                     PathFirst ? BAKED : MIXED>
             typed(palette, true, layers);
         const Color::ModulationStack<2> ordered(palette, true, layers);
         for (float path : {0.0f, 0.25f, 1.0f, 2.8f}) {
@@ -462,11 +462,11 @@ inline void test_modulation_stack_spatial_path_mix() {
 
   const auto compare =
       [&]<Color::LayerSampling Sampling>(Color::ModulationState layer) {
-        constexpr Color::LayerLayout layout{Sampling, M::OPACITY};
+        constexpr Color::LayerLayout LAYOUT{Sampling, M::OPACITY};
         layer.enabled = true;
         layer.mechanic = {M::OPACITY, 1.0f};
         layer.path_mix = {0.6f, 0.8f, 0.7f, false};
-        const Color::ModulationStack<1, layout> typed(palette, true, {&layer});
+        const Color::ModulationStack<1, LAYOUT> typed(palette, true, {&layer});
         const Color::ModulationStack<1> ordered(palette, true, {&layer});
         const FieldSample start{0.47f, 0.61f, math::Z_AXIS, 0.0f};
         const FieldSample end{0.47f, 0.61f, math::Z_AXIS, 1.0f};
