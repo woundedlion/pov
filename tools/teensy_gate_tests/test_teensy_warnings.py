@@ -120,6 +120,14 @@ class TestWarningGate(unittest.TestCase):
                     if expected:
                         self.assertIn("core/a.h: warning: unused variable", output.getvalue())
 
+    def test_linker_warnings_with_source_locations_are_attributed(self):
+        for tool in ("ld", "/usr/bin/arm-none-eabi-ld", "ld.bfd"):
+            with self.subTest(tool=tool):
+                self.assertEqual(tw.normalize(f"{tool}: core/memory.cpp:5:1: warning: example"),
+                                 "core/memory.cpp: warning: example")
+                self.assertIsNone(tw.normalize(
+                    f"{tool}: /a/.platformio/packages/Foo/core/a.h:5: warning: third party"))
+
     def test_fileless_diagnostics_are_normalized(self):
         lines = [
             '<command-line>: warning: "HS_PROFILE" redefined',

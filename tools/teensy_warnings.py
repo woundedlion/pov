@@ -17,8 +17,10 @@ THIRD_PARTY = ("lib/", "libdeps/", ".platformio/", "packages/")
 # gcc: "<path>:<line>[:<col>]: warning: <message> [-Wflag]"
 _WARNING_RE = re.compile(r"^(.*?):(\d+):(?:\d+:)?\s*warning:\s*(.*)$")
 _FILELESS_WARNING_RE = re.compile(
-    r"^(<command-line>|(?:.*[/\\])?(?:cc1plus|cc1|ld|collect2|lto1|"
-    r"(?:arm-none-eabi-)?(?:gcc|g\+\+))(?:\.exe)?):\s*(?:(.+?):\s*)?warning:\s*(.*)$")
+    r"^(<command-line>|(?:.*[/\\])?(?:cc1plus|cc1|collect2|lto1|"
+    r"(?:arm-none-eabi-)?(?:gcc|g\+\+|ld(?:\.bfd)?))(?:\.exe)?):"
+    r"\s*(?!\s*\d+:)(?:(.+?):\s*)?warning:\s*(.*)$")
+_SUBJECT_LINE_RE = re.compile(r"^(.*?):\d+(?::\d+)?$")
 
 # PlatformIO's non-verbose step line: "Compiling <object>" (absent under -v).
 _PIO_STEP_RE = re.compile(r"^\s*Compiling\s+(\S+)")
@@ -83,16 +85,18 @@ def _relativize(path: str, repo_root: str | Path | None = None) -> str | None:
 def normalize(line: str, repo_root: str | Path | None = None) -> str | None:
     """Normalize one compiler line to a stable first-party warning key, or None."""
     stripped = line.strip()
+    if tool_warning := _FILELESS_WARNING_RE.match(stripped):
+        tool, subject, message = tool_warning.groups()
+        tool = tool.replace("\\", "/").rsplit("/", 1)[-1].removesuffix(".exe")
+        if subject and ".a(" in subject:
+            return None
+        if subject and (location := _SUBJECT_LINE_RE.fullmatch(subject)):
+            rel = _relativize(location.group(1), repo_root)
+            return f"{rel}: warning: {message}".rstrip() if rel is not None else None
+        prefix = f"{tool}: {subject.replace(chr(92), '/')}" if subject else tool
+        return f"{prefix}: warning: {message}".rstrip()
     m = _WARNING_RE.match(stripped)
     if not m:
-        m = _FILELESS_WARNING_RE.match(stripped)
-        if m:
-            tool = m.group(1).replace("\\", "/").rsplit("/", 1)[-1].removesuffix(".exe")
-            subject = m.group(2)
-            if subject and ".a(" in subject:
-                return None
-            prefix = f"{tool}: {subject.replace(chr(92), '/')}" if subject else tool
-            return f"{prefix}: warning: {m.group(3)}".rstrip()
         return None
     rel = _relativize(m.group(1), repo_root)
     if rel is None:
