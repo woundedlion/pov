@@ -223,16 +223,16 @@ public:
   /**
    * @brief Live-updates the traversal duration (frames per path loop).
    * @param frames New duration in frames; any value below 1 is clamped to 1.
-   * @details A changed duration rescales the elapsed `t` so the path parameter
-   * t/duration is preserved, and reanchors the baseline.
+   * @details Preserves fractional progress along the bound path.
    */
   void set_duration(int frames) {
     int clamped = (frames < 1 ? 1 : frames);
     if (clamped != this->duration) {
-      this->t = static_cast<uint32_t>(static_cast<float>(this->t) *
-                                      static_cast<float>(clamped) /
-                                      static_cast<float>(this->duration));
-      have_prev_frame = false;
+      const double elapsed = std::min(this->t + static_cast<double>(phase_frac),
+                                      static_cast<double>(this->duration));
+      const double scaled = elapsed * clamped / this->duration;
+      this->t = static_cast<uint32_t>(scaled);
+      phase_frac = static_cast<float>(scaled - this->t);
       this->duration = clamped;
     }
   }
@@ -245,6 +245,12 @@ public:
    */
   void reanchor() { have_prev_frame = false; }
 
+  /** @brief Resets whole and fractional elapsed frames. */
+  void rewind() override {
+    AnimationBase<Motion<W, CAP>>::rewind();
+    phase_frac = 0.0f;
+  }
+
   /**
    * @brief Steps the animation, calculates intermediate rotation steps along
    * the path, and pushes them to the Orientation.
@@ -255,10 +261,11 @@ public:
 
     // Relative deltas only, so Motion composes with any co-driver of the same
     // Orientation.
-    float t_prev = static_cast<float>(this->t - 1);
-    math::Vector current_v = path_fn(t_prev / this->duration);
-    float t_curr = static_cast<float>(this->t);
-    math::Vector target_v = path_fn(t_curr / this->duration);
+    const float elapsed = static_cast<float>(this->t - 1) + phase_frac;
+    const float s_prev = elapsed / this->duration;
+    const float s_curr = std::min((elapsed + 1.0f) / this->duration, 1.0f);
+    math::Vector current_v = path_fn(s_prev);
+    math::Vector target_v = path_fn(s_curr);
     HS_CHECK(math::dot(current_v, current_v) >= math::EPS_LEN_SQ &&
                  math::dot(target_v, target_v) >= math::EPS_LEN_SQ,
              "Motion: path sampled at the origin (empty or origin-crossing "
@@ -272,15 +279,15 @@ public:
     // Baseline = the frame Motion last drove to, carried across frames and the
     // repeat seam. The i==0 delta is identity.
     if (!have_prev_frame) {
-      prev_frame = path_frame(t_prev / this->duration);
+      prev_frame = path_frame(s_prev);
       have_prev_frame = true;
     }
     math::Quaternion base_inv = prev_frame.conjugate();
     math::Quaternion frame = prev_frame;
 
     for (int i = 1; i < len; ++i) {
-      float sub_t = t_prev + (static_cast<float>(i) / (len - 1));
-      frame = path_frame(sub_t / this->duration);
+      const float fraction = static_cast<float>(i) / (len - 1);
+      frame = path_frame(std::lerp(s_prev, s_curr, fraction));
 
       // Relative delta from the baseline frame to this substep's frame: World
       // pre-multiplies, Local post-multiplies.
@@ -329,9 +336,10 @@ private:
   /** Path-parameter step for the finite-difference travel tangent. */
   static constexpr float FRAME_TANGENT_H = 1e-3f;
   Fn<math::Vector(float), 16> path_fn; /**< Function to retrieve path points. */
-  Space space;                  /**< The coordinate space for rotation. */
-  math::Quaternion prev_frame;  /**< Path frame Motion last drove to; the
+  Space space;                 /**< The coordinate space for rotation. */
+  math::Quaternion prev_frame; /**< Path frame Motion last drove to; the
                                       baseline carried across the repeat seam. */
+  float phase_frac = 0.0f; ///< Fractional elapsed frame after duration changes.
   bool have_prev_frame = false; /**< Whether prev_frame has been seeded. */
 };
 
