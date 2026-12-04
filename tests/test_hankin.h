@@ -867,6 +867,27 @@ inline void test_compiled_hankin_clone_deep_copies() {
   }
 }
 
+/** @brief Moves preserve the destination corner source. */
+inline void test_compiled_hankin_move_rebinds_corners() {
+  alignas(32) uint8_t storage[128]{};
+  Arena arena(storage, sizeof(storage));
+  CompiledHankin destination;
+  {
+    CompiledHankin original;
+    original.base_vertices.bind(arena, 1);
+    original.base_vertices.push_back(math::Z_AXIS);
+    original.corner_src = ArenaSpan<math::Vector>(original.base_vertices);
+    original.static_offset = 8;
+    original.topology_key = 9;
+    CompiledHankin moved(std::move(original));
+    HS_EXPECT_TRUE(original.corner_src.data() == nullptr);
+    HS_EXPECT_EQ(original.static_offset, 0);
+    HS_EXPECT_EQ(original.topology_key, 0u);
+    destination = std::move(moved);
+  }
+  HS_EXPECT_VEC(destination.corner(0), math::Z_AXIS, 1e-6f);
+}
+
 /**
  * @brief Verifies clear() drops compiled arrays, borrowed corners and topology identity.
  */
@@ -1024,27 +1045,6 @@ inline void test_update_hankin_borrowed_reuse_drops_topology_key() {
 // ---------------------------------------------------------------------------
 // Runner
 // ---------------------------------------------------------------------------
-
-/** @brief Moves preserve the destination corner source. */
-inline void test_compiled_hankin_move_rebinds_corners() {
-  alignas(32) uint8_t storage[128]{};
-  Arena arena(storage, sizeof(storage));
-  CompiledHankin destination;
-  {
-    CompiledHankin original;
-    original.base_vertices.bind(arena, 1);
-    original.base_vertices.push_back(math::Z_AXIS);
-    original.corner_src = ArenaSpan<math::Vector>(original.base_vertices);
-    original.static_offset = 8;
-    original.topology_key = 9;
-    CompiledHankin moved(std::move(original));
-    HS_EXPECT_TRUE(original.corner_src.data() == nullptr);
-    HS_EXPECT_EQ(original.static_offset, 0);
-    HS_EXPECT_EQ(original.topology_key, 0u);
-    destination = std::move(moved);
-  }
-  HS_EXPECT_VEC(destination.corner(0), math::Z_AXIS, 1e-6f);
-}
 
 /**
  * @brief Runs all hankin test cases under one module scope.
