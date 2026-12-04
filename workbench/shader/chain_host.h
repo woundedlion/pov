@@ -1160,10 +1160,17 @@ private:
                                                ? candidates[index]
                                                : program.param_block(index));
         });
-    if (overflow >= 0)
+    if (overflow >= 0) {
+      const auto index = static_cast<size_t>(overflow);
+      const size_t source =
+          Pullback::Interp::ChainProgram::lattice_source(ops, index);
+      const size_t last =
+          source < ops.size() && ops[source].op->runtime.translation_lattice
+              ? source
+              : index;
       return {ParamSetResult::INADMISSIBLE,
-              Pullback::Interp::PLANE_GROWTH_WARNING, 0,
-              static_cast<size_t>(overflow)};
+              Pullback::Interp::PLANE_GROWTH_WARNING, 0, last};
+    }
     return {};
   }
 
