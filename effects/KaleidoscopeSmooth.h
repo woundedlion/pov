@@ -27,7 +27,7 @@ struct KaleidoscopeSmoothSpec : Pullback::Spec {
   static constexpr auto TEMPORAL = Pullback::TemporalPolicy::phase();
   /** @brief Folder title for a pipeline group.
    *  @param group Stable group name.
-   *  @return Displayed title. */
+   *  @return Displayed title, or nullptr for the default title. */
   static constexpr const char *parameter_group_title(std::string_view group) {
     if (group == "Projection Frame")
       return "Spin + Wander";
@@ -39,7 +39,7 @@ struct KaleidoscopeSmoothSpec : Pullback::Spec {
       return "Grid";
     if (group == "Colorize")
       return "Generated Analogous";
-    return group.data();
+    return nullptr;
   }
 
   static constexpr PaletteHarmony HARMONY = PaletteHarmony::ANALOGOUS;

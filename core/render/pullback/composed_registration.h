@@ -184,7 +184,8 @@ protected:
     auto groups = defaults;
     if constexpr (requires { SpecT::parameter_group_title(groups[0].name); })
       for (auto &group : groups)
-        group.title = SpecT::parameter_group_title(group.name);
+        if (const char *title = SpecT::parameter_group_title(group.name))
+          group.title = title;
     return groups;
   }();
 #endif

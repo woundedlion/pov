@@ -132,7 +132,7 @@ struct Detail::CoordinateOnlyWarp<
  * `MetadataFor` exposes the stage topology. Optimizations restricted to
  * specific pipeline shapes and `RIPPLE_RADIAL_TABLE` are opt-in.
  * Optional `parameter_group_title(std::string_view)` supplies a display
- * title for a parameter group. Optional `authored_instance(std::string_view)`
+ * title for a parameter group, with nullptr preserving the default. Optional `authored_instance(std::string_view)`
  * supplies the authored node label for a resource key. */
 struct Spec {
   static constexpr bool AUTHORED_TOPOLOGY =
