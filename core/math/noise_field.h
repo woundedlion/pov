@@ -18,6 +18,9 @@
 
 namespace math {
 
+/// Largest magnitude accepted on either axis of a plane noise input.
+inline constexpr float NOISE_PLANE_LIMIT = 0x1p20f;
+
 /**
  * @brief Whether both plane coordinates lie within the noise input domain.
  * @param coords Plane coordinates.
@@ -25,7 +28,8 @@ namespace math {
  */
 __attribute__((always_inline)) inline bool
 noise_plane_in_domain(const Complex &coords) {
-  return fabsf(coords.re) <= 0x1p20f && fabsf(coords.im) <= 0x1p20f;
+  return fabsf(coords.re) <= NOISE_PLANE_LIMIT &&
+         fabsf(coords.im) <= NOISE_PLANE_LIMIT;
 }
 
 /** @brief Which coordinate the caller hands the lattice. */

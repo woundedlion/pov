@@ -1474,8 +1474,10 @@ struct PolarChart : ApproximationDefaults {
  * path_length_required(frame) accessors.
  * @tparam BasisV Noise basis.
  * @tparam EnvelopePolicy Displacement envelope policy.
+ * @tparam BoundedPlane Whether the preceding stage guarantees the noise domain.
  */
-template <typename State, math::NoiseBasis BasisV, typename EnvelopePolicy>
+template <typename State, math::NoiseBasis BasisV, typename EnvelopePolicy,
+          bool BoundedPlane = false>
 struct VectorNoise : PrepareFromState<State> {
   using Binding = typename State::Binding; ///< Binding of the provider `State`.
   using FrameState = typename State::FrameState; ///< Frame state `State` reads.
@@ -1519,6 +1521,9 @@ struct VectorNoise : PrepareFromState<State> {
   __attribute__((always_inline)) static WarpStepResult
   apply(const math::Complex &input, const ProjectionProvenance &provenance,
         const FrameState &frame, const Prepared &prepared) {
+    if constexpr (!BoundedPlane)
+      if (!math::noise_plane_in_domain(input))
+        return {input, 0.0f};
     const auto &params = State::params(frame);
     return vector_noise_fixed<BasisV>(
         input, params,
@@ -1589,6 +1594,8 @@ struct CurlFlow : ApproximationDefaults {
   __attribute__((always_inline)) static WarpStepResult
   apply(const math::Complex &input, const ProjectionProvenance &provenance,
         const FrameState &frame, const Prepared &prepared) {
+    if (!math::noise_plane_in_domain(input))
+      return {input, 0.0f};
     const auto &params = State::params(frame);
     const float amplitude =
         params.strength * fixed_envelope<EnvelopePolicy>(provenance, params);

@@ -24,6 +24,8 @@ struct KaleidoscopeStainedGlassSpec : Pullback::Spec {
       Pullback::TemporalPolicy::phase(Pullback::PaletteCache::LAB);
   static constexpr PaletteHarmony HARMONY = PaletteHarmony::TRIADIC;
   static constexpr auto PROJECTION_MOTION = Pullback::ProjectionMotion::STATIC;
+  static_assert(1.0f / Pullback::Projection::GNOMONIC_AXIS_EPS <=
+                math::NOISE_PLANE_LIMIT);
   /**
    * @brief Stage chain: camera rotation, dodecahedral kaleidoscope lens, folded gnomonic projection, vector-noise warp, mirror warp, affine warp, grid source, generated palette,
    *  noise hue modulation.
@@ -40,8 +42,9 @@ struct KaleidoscopeStainedGlassSpec : Pullback::Spec {
               B>::Type>,
           Pullback::Stage::Project<typename Pullback::ProjectionPolicyFor<
               Pullback::ProjectionKind::GNOMONIC_FOLDED, B>::Type>>,
-      Pullback::Stage::Warp<typename Pullback::WarpPolicyFor<
-          Pullback::VectorNoiseParams, B, "outer_warp", false>::Type>,
+      Pullback::Stage::Warp<Pullback::Warp::VectorNoise<
+          Pullback::WarpProvider<B, "outer_warp", Pullback::VectorNoiseParams>,
+          math::NoiseBasis::SIMPLEX, Pullback::Warp::FlatEnvelope, true>>,
       Pullback::Stage::Warp<typename Pullback::WarpPolicyFor<
           Pullback::MirrorParams, B, "inner_warp", false>::Type>,
       Pullback::Stage::Warp<typename Pullback::WarpPolicyFor<

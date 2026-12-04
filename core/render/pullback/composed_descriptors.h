@@ -191,8 +191,9 @@ struct PathTracked<Surface::TangentField<Provider, Kind>>
 template <typename Provider, typename Mode, uint8_t Harmonic>
 struct PathTracked<Warp::PolarChart<Provider, Mode, Harmonic>>
     : PathTracked<Provider> {};
-template <typename Provider, math::NoiseBasis Basis, typename Envelope>
-struct PathTracked<Warp::VectorNoise<Provider, Basis, Envelope>>
+template <typename Provider, math::NoiseBasis Basis, typename Envelope,
+          bool BoundedPlane>
+struct PathTracked<Warp::VectorNoise<Provider, Basis, Envelope, BoundedPlane>>
     : PathTracked<Provider> {};
 template <typename Provider, math::NoiseBasis Basis, typename Integrator,
           typename Envelope>
@@ -730,8 +731,10 @@ struct PolicyResources<Source::ProjectedNoise<Provider, Basis>>
 template <typename Provider, typename Mode, uint8_t Harmonic>
 struct PolicyResources<Warp::PolarChart<Provider, Mode, Harmonic>>
     : PolicyResources<Provider> {};
-template <typename Provider, math::NoiseBasis Basis, typename Envelope>
-struct PolicyResources<Warp::VectorNoise<Provider, Basis, Envelope>>
+template <typename Provider, math::NoiseBasis Basis, typename Envelope,
+          bool BoundedPlane>
+struct PolicyResources<
+    Warp::VectorNoise<Provider, Basis, Envelope, BoundedPlane>>
     : PolicyResources<Provider> {};
 template <typename Provider, math::NoiseBasis Basis, typename Integrator,
           math::TangentLimit Limit>
