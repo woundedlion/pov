@@ -223,7 +223,7 @@ protected:
     timing.sweep = std::max(1, static_cast<int>(SWEEP_LEG_FRAMES / sp));
     timing.reconcile = std::max(1, static_cast<int>(RECONCILE_LEG_FRAMES / sp));
     const int bridge =
-        std::max(1, static_cast<int>(leg_frames(Solids::Op::DUAL) / sp));
+        std::max(3, static_cast<int>(leg_frames(Solids::Op::DUAL) / sp));
     for (size_t k = 0; k < chain.size(); ++k) {
       const auto op = chain[k].op;
       if (dt_pair_in(chain, k)) {
@@ -234,7 +234,10 @@ protected:
         timing.legs[k] = bridge;
         timing.total += bridge + timing.sweep + bridge + timing.reconcile;
       } else {
-        timing.legs[k] = std::max(1, static_cast<int>(leg_frames(op) / sp));
+        timing.legs[k] =
+            op == Solids::Op::DUAL
+                ? bridge
+                : std::max(1, static_cast<int>(leg_frames(op) / sp));
         timing.total += timing.legs[k];
       }
     }
