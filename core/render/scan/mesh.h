@@ -513,7 +513,8 @@ public:
                   FaceShaderSetupT &face_shader_setup) {
     const Scan::ColumnBasis &time = *column_basis(pipeline, canvas);
     const auto &cr = source_clip<W, H>(pipeline, canvas);
-    const ClipPieces clip = clip_pieces<W>(cr.x_clip());
+    const WindowPieces clip =
+        window_pieces<W>(cr.x_clip(), canvas.time_window());
     const auto admits = [&](int column) HS_HOT_INLINE {
       for (int r = 0; r < clip.count; ++r)
         if (column >= clip.lo[r] && column < clip.hi[r])
