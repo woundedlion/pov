@@ -8,6 +8,7 @@
 #include "core/render/filter/pixel_feedback.h"
 #include "core/render/filter/splat.h"
 #include "core/render/plot.h"
+#include "core/render/scan/column_basis.h"
 #include "tests/test_fixture.h"
 #include "tests/pole_geometry_test_util.h"
 #include "tests/test_harness.h"
@@ -145,6 +146,13 @@ void test_render_caps() {
       (Geometry::SOUTH_PHI + math::PI_F) * 0.5f, math::PI_F);
   HS_EXPECT_GT(north.y_min, north.y_max);
   HS_EXPECT_GT(south.y_min, south.y_max);
+  const float cap = Geometry::NORTH_PHI;
+  const auto swept_north = Scan::swept_rows<H>(north, cap);
+  const auto swept_south = Scan::swept_rows<H>(south, cap);
+  HS_EXPECT_EQ(swept_north.y_min, 0);
+  HS_EXPECT_GE(swept_north.y_max, 0);
+  HS_EXPECT_LE(swept_south.y_min, H - 1);
+  HS_EXPECT_EQ(swept_south.y_max, H - 1);
   const auto band = SDF::phi_bounds_to_rows<H>(Geometry::row_to_phi(10.25f),
                                                Geometry::row_to_phi(12.75f));
   HS_EXPECT_EQ(band.y_min, 10);

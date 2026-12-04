@@ -269,7 +269,8 @@ column_direction(const math::Vector *azimuth, const math::Vector *up, int x,
  */
 template <int H>
 inline SDF::Bounds swept_rows(const SDF::Bounds &bounds, float sweep) {
-  if (!(sweep > 0.0f) || bounds.y_min > bounds.y_max)
+  if (!(sweep > 0.0f) ||
+      (bounds.y_min > bounds.y_max && bounds.y_max >= 0 && bounds.y_min < H))
     return bounds;
   const math::LatitudeGeometry geometry(H);
   return SDF::phi_bounds_to_rows<H>(
