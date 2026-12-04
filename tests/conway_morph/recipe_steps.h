@@ -606,6 +606,12 @@ inline void test_opleg_step_leg_overshooting_easing() {
  * @brief Pins recipe-step acceptance at the supported sweep boundaries.
  */
 inline void test_recipe_step_morphable_boundaries() {
+  using Solids::is_morphable_step;
+  HS_EXPECT_FALSE(is_morphable_step({Solids::Op::SNUB, 0.01f}));
+  HS_EXPECT_TRUE(is_morphable_step({Solids::Op::SNUB, ConwayGraph::T_EPS}));
+  HS_EXPECT_TRUE(
+      is_morphable_step({Solids::Op::SNUB, std::nextafter(1.0f, 0.0f)}));
+  HS_EXPECT_FALSE(is_morphable_step({Solids::Op::SNUB, 1.0f}));
   using Solids::Op;
   using Solids::IslamicStarPatterns::D2R;
   using ConwayGraph::T_TRUNCATE_ARRIVAL_MIN;
