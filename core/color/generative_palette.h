@@ -774,7 +774,13 @@ private:
         return fail(status, PaletteCompileCode::HUE_LIMIT,
                     indexed_field(PaletteRecipeField::CUSTOM_TURNS_0, i));
     }
-    const float custom_offset = floorf(recipe.hue.custom_turns[0]);
+    float custom_offset = floorf(recipe.hue.custom_turns[0]);
+    if (recipe.hue.custom_turns[0] - custom_offset >= 1.0f) {
+      recipe.hue.custom_turns[0] = 0.0f;
+      status.adjustments.canonicalized_fields |=
+          field_bit(PaletteRecipeField::CUSTOM_TURNS_0);
+      custom_offset = 0.0f;
+    }
     if (custom_offset != 0.0f) {
       for (int i = 0; i < key_count; ++i) {
         recipe.hue.custom_turns[i] -= custom_offset;
