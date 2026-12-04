@@ -946,6 +946,20 @@ __attribute__((always_inline)) inline Pixel linrgb_to_pixel(const LinRGB &rgb) {
                float_to_pixel16(rgb.b));
 }
 
+/** @brief Scales OKLab chroma and maps the result into the linear RGB gamut.
+ * @param color Source linear RGB color.
+ * @param scale Chroma multiplier.
+ * @return Gamut-mapped linear RGB color. */
+__attribute__((always_inline)) inline Pixel
+scale_oklab_chroma(const Pixel &color, float scale) {
+  LinRGB rgb = pixel_to_linrgb(color);
+  OKLab lab = linear_rgb_to_oklab_fast(rgb.r, rgb.g, rgb.b);
+  lab.a *= scale;
+  lab.b *= scale;
+  oklab_to_linear_rgb_gamut(lab, rgb.r, rgb.g, rgb.b);
+  return linrgb_to_pixel(rgb);
+}
+
 /**
  * @brief Quantizes a [0,1] linear channel to an 8-bit sRGB component.
  * @param l Linear channel value; clamped to [0, 1].

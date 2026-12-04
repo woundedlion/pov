@@ -673,13 +673,7 @@ struct ChromaPulseShade {
       cached_sin = math::fast_sinf(cached_phase);
       primed = true;
     }
-    const float scale = 1.0f + depth * cached_sin;
-    LinRGB rgb = pixel_to_linrgb(c.color);
-    OKLab lab = linear_rgb_to_oklab_fast(rgb.r, rgb.g, rgb.b);
-    lab.a *= scale;
-    lab.b *= scale;
-    oklab_to_linear_rgb_gamut(lab, rgb.r, rgb.g, rgb.b);
-    c.color = linrgb_to_pixel(rgb);
+    c.color = scale_oklab_chroma(c.color, 1.0f + depth * cached_sin);
     return c;
   }
 };

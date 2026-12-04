@@ -183,11 +183,9 @@ private:
      * @return Source color with adjusted chroma. */
     Color4 get(float t) const {
       Color4 color = source.get(t);
-      if (chroma != PALETTE_DEFAULT_CHROMA) {
-        OKLCH lch = pixel_to_oklch(color.color);
-        lch.C *= chroma / PALETTE_DEFAULT_CHROMA;
-        color.color = oklch_to_pixel(lch);
-      }
+      if (chroma != PALETTE_DEFAULT_CHROMA)
+        color.color =
+            scale_oklab_chroma(color.color, chroma / PALETTE_DEFAULT_CHROMA);
       return color;
     }
   };
