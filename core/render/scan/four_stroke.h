@@ -154,7 +154,7 @@ void rasterize_four_stroke_sdf(
   const auto &controls = material.controls;
   const auto boundary_shader = material.boundary;
   const auto constant_base = material.constant_base;
-  if (controls.strength == 0) {
+  if (controls.strength == 0 && !boundary_shader) {
     rasterize<W, H>(pipeline, canvas, shape, material.base);
     return;
   }
@@ -377,7 +377,7 @@ void rasterize(auto &pipeline, Canvas &canvas, const Shape &shape,
       strip_shift->y *= material.controls.width;
     }
     if constexpr (pulls_back_per_pixel<PipelineT>) {
-      if (material.controls.strength == 0) {
+      if (material.controls.strength == 0 && !material.boundary) {
         rasterize<W, H>(pipeline, canvas, shape, material.base);
         return;
       }
