@@ -13,6 +13,16 @@ namespace hs_test::sdf_tests {
 // a pixel belonging to the shape.
 // ============================================================================
 
+/// Checks that a full-row request emitted no explicit spans.
+template <int W, int H, typename Shape>
+inline void expect_full_row_request(const Shape &shape, int row) {
+  int spans = 0;
+  const bool handled = shape.template get_horizontal_intervals<W, H>(
+      row, [&](float, float) { ++spans; });
+  HS_EXPECT_FALSE(handled);
+  HS_EXPECT_EQ(spans, 0);
+}
+
 /**
  * @brief Records pixels emitted by an interval scan.
  * @tparam W Canvas width in pixels.
@@ -511,11 +521,7 @@ inline void test_angular_repeat_tilted_axis_forfeits_cull() {
   auto bounds = rep.get_vertical_bounds<H>();
   HS_EXPECT_EQ(bounds.y_min, 0);
   HS_EXPECT_EQ(bounds.y_max, H - 1);
-  int spans = 0;
-  bool handled =
-      rep.get_horizontal_intervals<W, H>(H / 2, [&](float, float) { ++spans; });
-  HS_EXPECT_FALSE(handled);
-  HS_EXPECT_EQ(spans, 0);
+  expect_full_row_request<W, H>(rep, H / 2);
 }
 
 /**
@@ -1120,11 +1126,7 @@ inline void test_inverted_fill_scans_full_sphere() {
     const auto bounds = shape.template get_vertical_bounds<144>();
     HS_EXPECT_EQ(bounds.y_min, 0);
     HS_EXPECT_EQ(bounds.y_max, 143);
-    int spans = 0;
-    const bool handled = shape.template get_horizontal_intervals<288, 144>(
-        72, [&](float, float) { ++spans; });
-    HS_EXPECT_FALSE(handled);
-    HS_EXPECT_EQ(spans, 0);
+    expect_full_row_request<288, 144>(shape, 72);
     expect_cull_covers_fringe<288, 144>(shape, label, false);
   };
   check(SDF::SphericalPolygon(basis, radius, 5, 0.0f, true),

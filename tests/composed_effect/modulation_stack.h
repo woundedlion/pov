@@ -8,6 +8,10 @@
  * @brief Ordered modulation-stack kernel equivalence tests.
  */
 
+#include <bit>
+#include <cstdint>
+#include <limits>
+
 #include "tests/composed_effect/context.h"
 
 namespace hs_test::composed_effect_tests {
@@ -120,6 +124,61 @@ inline void test_modulation_stack_direct_sample_counts() {
       HS_EXPECT_EQ(actual.alpha, reference.alpha);
     }
   }
+}
+
+/// The stack samples the same binary32 direction as the reference normalization.
+inline void test_modulation_stack_near_unit_directions() {
+  using namespace Pullback;
+  using FX = RiverStones<SMALL_W, SMALL_H>;
+  reset_globals();
+  FX effect;
+  effect.init();
+  const auto frame = FX::RenderPipeline::prepare(effect.frame_for_test());
+  constexpr size_t PALETTE = FX::RenderPipeline::NODE_COUNT - 4;
+  const auto &palette = std::get<PALETTE>(frame.prepared).current;
+
+  static math::Vector sampled;
+  Modulation::Prepared direct{};
+  direct.evaluate = [](const Modulation::Prepared &,
+                       const Pattern::SphereDirection &direction) {
+    sampled = direction.value();
+    return 0.5f + 0.25f * sampled.x + 0.125f * sampled.y + 0.0625f * sampled.z;
+  };
+  const Color::ModulationState mask{&direct,
+                                    &direct,
+                                    Pattern::SourceKind::NOISE,
+                                    {ColorModulation::Mechanic::OPACITY, 0.75f},
+                                    true};
+  const Color::ModulationStack<1> stack(palette, {&mask});
+
+  const auto compare = [&](const math::Vector &v, uint32_t norm_bits) {
+    HS_CONTEXT("squared length bits", norm_bits);
+    HS_EXPECT_EQ(std::bit_cast<uint32_t>(v.x * v.x + v.y * v.y + v.z * v.z),
+                 norm_bits);
+    const FieldSample field{0.47f, 0.61f, v, 0.0f};
+    auto expected = Color::apply_generated_palette(field, palette);
+    Color::apply_modulation_in_place(expected, mask);
+    const auto normalized = sampled;
+    const auto reference = finish_color_sample(expected);
+    sampled = {};
+    const auto actual = stack.shade(field);
+    HS_EXPECT_EQ(std::bit_cast<uint32_t>(sampled.x),
+                 std::bit_cast<uint32_t>(normalized.x));
+    HS_EXPECT_EQ(std::bit_cast<uint32_t>(sampled.y),
+                 std::bit_cast<uint32_t>(normalized.y));
+    HS_EXPECT_EQ(std::bit_cast<uint32_t>(sampled.z),
+                 std::bit_cast<uint32_t>(normalized.z));
+    HS_EXPECT_EQ(actual.color, reference.color);
+    HS_EXPECT_EQ(actual.alpha, reference.alpha);
+  };
+
+  constexpr uint32_t ONE = std::bit_cast<uint32_t>(1.0f);
+  constexpr float X = -std::bit_cast<float>(ONE - 32);
+  for (uint32_t bits = ONE - 32; bits < ONE + 32; ++bits)
+    compare({X, sqrtf(std::bit_cast<float>(bits) - X * X), 0x1p-25f}, bits);
+  compare({-std::bit_cast<float>(ONE - 1), -0.0f,
+           std::numeric_limits<float>::denorm_min()},
+          ONE - 2);
 }
 
 /** @brief Only endpoints read by an active spatial mechanic require a source. */

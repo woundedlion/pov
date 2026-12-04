@@ -444,11 +444,7 @@ inline void test_intersection_full_width_child_replays_other() {
   // Both fall back -> full-scan fallback (return false).
   {
     SDF::Intersection<MockF, MockF> s(full, full);
-    std::vector<P> out;
-    bool ok = s.get_horizontal_intervals<256, 128>(
-        0, [&](float st, float en) { out.push_back({st, en}); });
-    HS_EXPECT_FALSE(ok);
-    HS_EXPECT_EQ(out.size(), static_cast<size_t>(0));
+    expect_full_row_request<256, 128>(s, 0);
   }
 }
 
@@ -458,7 +454,6 @@ inline void test_intersection_full_width_child_replays_other() {
  *   Driven by a child that itself violates the protocol.
  */
 inline void test_intersection_full_scan_emits_no_spans() {
-  using P = std::pair<float, float>;
   using MockE = sdf_interval_detail::MockEmitThenFullWidthShape;
   using MockF = sdf_interval_detail::MockFullWidthShape;
   MockE emitting;
@@ -466,20 +461,12 @@ inline void test_intersection_full_scan_emits_no_spans() {
 
   {
     SDF::Intersection<MockF, MockE> s(full, emitting);
-    std::vector<P> out;
-    bool ok = s.get_horizontal_intervals<256, 128>(
-        0, [&](float st, float en) { out.push_back({st, en}); });
-    HS_EXPECT_FALSE(ok);
-    HS_EXPECT_EQ(out.size(), static_cast<size_t>(0));
+    expect_full_row_request<256, 128>(s, 0);
   }
 
   {
     SDF::Intersection<MockE, MockF> s(emitting, full);
-    std::vector<P> out;
-    bool ok = s.get_horizontal_intervals<256, 128>(
-        0, [&](float st, float en) { out.push_back({st, en}); });
-    HS_EXPECT_FALSE(ok);
-    HS_EXPECT_EQ(out.size(), static_cast<size_t>(0));
+    expect_full_row_request<256, 128>(s, 0);
   }
 }
 
@@ -746,15 +733,8 @@ inline void test_smooth_union_without_swept_bounds_scans_full_rows() {
   std::vector<P> ivs = {{20.0f, 40.0f}};
   const MockIntervalShape plain{&ivs};
   const MockSweptIntervalShape swept{&ivs};
-  const auto expect_full_rows = [](const auto &shape) {
-    int spans = 0;
-    const bool handled = shape.template get_horizontal_intervals<256, 128>(
-        64, [&](float, float) { ++spans; });
-    HS_EXPECT_FALSE(handled);
-    HS_EXPECT_EQ(spans, 0);
-  };
-  expect_full_rows(SDF::SmoothUnion(plain, swept, 0.1f));
-  expect_full_rows(SDF::SmoothUnion(swept, plain, 0.1f));
+  expect_full_row_request<256, 128>(SDF::SmoothUnion(plain, swept, 0.1f), 64);
+  expect_full_row_request<256, 128>(SDF::SmoothUnion(swept, plain, 0.1f), 64);
 }
 
 /**
@@ -879,17 +859,12 @@ inline void test_union_preserves_full_width_fallback() {
   const std::vector<std::pair<float, float>> spans{{20, 40}};
   const MockIntervalShape intervals{&spans};
   const auto check = [&](const auto &full) {
-    const auto expect_fallback = [](const auto &shape) {
-      int spans_emitted = 0;
-      const bool handled = shape.template get_horizontal_intervals<256, 128>(
-          64, [&](float, float) { ++spans_emitted; });
-      HS_EXPECT_FALSE(handled);
-      HS_EXPECT_EQ(spans_emitted, 0);
-    };
-    expect_fallback(SDF::Union(intervals, full));
-    expect_fallback(SDF::Union(full, intervals));
-    expect_fallback(SDF::SmoothUnion(intervals, full, 0.1f));
-    expect_fallback(SDF::SmoothUnion(full, intervals, 0.1f));
+    expect_full_row_request<256, 128>(SDF::Union(intervals, full), 64);
+    expect_full_row_request<256, 128>(SDF::Union(full, intervals), 64);
+    expect_full_row_request<256, 128>(SDF::SmoothUnion(intervals, full, 0.1f),
+                                      64);
+    expect_full_row_request<256, 128>(SDF::SmoothUnion(full, intervals, 0.1f),
+                                      64);
   };
   check(MockFullWidthShape{});
   check(MockEmitThenFullWidthShape{});

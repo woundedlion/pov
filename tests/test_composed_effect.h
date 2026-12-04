@@ -108,6 +108,7 @@ inline int run_composed_effect_tests() {
   HS_RUN(test_iridescence_repeated_cube_phase);
   HS_RUN(test_static_modulation_columns);
   HS_RUN(test_modulation_stack_direct_sample_counts);
+  HS_RUN(test_modulation_stack_near_unit_directions);
   HS_RUN(test_modulation_stack_cube_corners);
   HS_RUN(test_modulation_stack_direct_or_path);
   HS_RUN(test_modulation_stack_spatial_path_mix);

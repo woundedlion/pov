@@ -103,6 +103,23 @@ inline void test_face_rasterize_matches_scan_region() {
   run_case(pole, 0.35f, 4, 0.11f, 0, 40, 6);
 }
 
+/// Counts scan visits to each display column of one row.
+template <int W, int H, typename Intervals>
+inline void count_region_visits(int y, Intervals &&intervals, int (&counts)[W],
+                                ClipRegion::XClip clip = {}) {
+  for (auto &count : counts)
+    count = 0;
+  Scan::scan_region<W, H>(
+      y, y, std::forward<Intervals>(intervals),
+      [&](int wx, int, const math::Vector &, int run) {
+        for (int i = 0; i < run; ++i)
+          if (wx + i >= 0 && wx + i < W)
+            ++counts[wx + i];
+        return run;
+      },
+      clip);
+}
+
 /**
  * @brief Verifies the scan_region seam coalescer avoids double-plotting.
  * @details A sorted two-span row (a low span plus a seam-crosser) plots the
@@ -111,23 +128,16 @@ inline void test_face_rasterize_matches_scan_region() {
 inline void test_scan_region_seam_no_double_plot() {
   constexpr int W = 96, H = 20;
   int counts[W];
-  for (int i = 0; i < W; ++i)
-    counts[i] = 0;
   const int Y = 10;
 
-  Scan::scan_region<W, H>(
-      Y, Y,
+  count_region_visits<W, H>(
+      Y,
       [](int, auto &&out) {
         out(1.0f, 5.0f);                     // low span      -> 1,2,3,4
         out((float)(W - 2), (float)(W + 2)); // seam-crosser  -> W-2,W-1,0,1
         return true;
       },
-      [&](int wx, int, const math::Vector &, int run) {
-        for (int i = 0; i < run; ++i)
-          if (wx + i >= 0 && wx + i < W)
-            counts[wx + i]++;
-        return run;
-      });
+      counts);
 
   for (int x = 0; x < W; ++x)
     HS_EXPECT_EQ(counts[x], x <= 4 || x >= W - 2 ? 1 : 0);
@@ -141,23 +151,16 @@ inline void test_scan_region_seam_no_double_plot() {
 inline void test_scan_region_fractional_boundary_no_double_plot() {
   constexpr int W = 96, H = 20;
   int counts[W];
-  for (int i = 0; i < W; ++i)
-    counts[i] = 0;
   const int Y = 10;
 
-  Scan::scan_region<W, H>(
-      Y, Y,
+  count_region_visits<W, H>(
+      Y,
       [](int, auto &&out) {
         out(2.0f, 5.4f); // -> 2,3,4,5
         out(5.6f, 8.0f); // floor(5.6)=5 would re-plot x=5 without the clamp
         return true;
       },
-      [&](int wx, int, const math::Vector &, int run) {
-        for (int i = 0; i < run; ++i)
-          if (wx + i >= 0 && wx + i < W)
-            counts[wx + i]++;
-        return run;
-      });
+      counts);
 
   for (int x = 0; x < W; ++x)
     HS_EXPECT_EQ(counts[x], x >= 2 && x < 8 ? 1 : 0);
@@ -561,10 +564,8 @@ inline void test_scan_region_clip_arc_matches_predicate() {
   const int Y = 10;
 
   auto run = [&](ClipRegion::XClip xc, bool handled, int (&counts)[W]) {
-    for (int i = 0; i < W; ++i)
-      counts[i] = 0;
-    Scan::scan_region<W, H>(
-        Y, Y,
+    count_region_visits<W, H>(
+        Y,
         [&](int, auto &&out) {
           if (!handled)
             return false;
@@ -572,13 +573,7 @@ inline void test_scan_region_clip_arc_matches_predicate() {
           out((float)(W - 4), (float)(W + 2)); // seam-crosser
           return true;
         },
-        [&](int wx, int, const math::Vector &, int run) {
-          for (int i = 0; i < run; ++i)
-            if (wx + i >= 0 && wx + i < W)
-              counts[wx + i]++;
-          return run;
-        },
-        xc);
+        counts, xc);
   };
 
   const ClipRegion::XClip NO_CLIP{};

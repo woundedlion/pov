@@ -265,6 +265,45 @@ struct UnboundedStrokeStar : CountedStrokeStar {
     return bounds;
   }
 };
+/// The projected star covers the same interior across the seam as the sampled SDF.
+inline void test_four_stroke_projected_star_coverage() {
+  constexpr int W = 96, H = 20;
+  const auto base = [](const auto &, Fragment &f) {
+    f.color = Color4(Pixel(65535, 0, 0), 1.0f);
+  };
+  const auto boundary = [](const auto &, Fragment &) {};
+  const Scan::FourStrokeMaterial material{{}, base, boundary};
+  const auto draw = [&](const auto &shape) {
+    StubEffect effect(W, H);
+    Canvas canvas(effect);
+    CoverageCapture<W, H> sink;
+    Scan::rasterize<W, H>(sink, canvas, shape, material);
+    HS_EXPECT_EQ(sink.repeats, 0);
+    return std::move(sink.alpha);
+  };
+  for (const auto &axis : {math::X_AXIS, math::Vector(0.8f, 0.6f, 0.0f)}) {
+    const auto basis = math::make_basis(math::Quaternion{}, axis);
+    const SDF::Star star(basis, 0.31f, 5, 0.37f);
+    const UnboundedStrokeStar reference(basis, 0.31f, 5, 0.37f);
+    Scan::ProjectedStar<W, H> outline;
+    HS_EXPECT_TRUE(outline.prepare(star));
+    const auto projected = draw(star);
+    const auto sampled = draw(reference);
+    bool full_at_left = false, full_at_right = false;
+    for (int y = 0; y < H; ++y)
+      for (int x = 0; x < W; ++x) {
+        HS_CONTEXT("star coverage", x, y);
+        const auto expected = sampled[y * W + x];
+        const auto actual = projected[y * W + x];
+        HS_EXPECT_FALSE(expected == 1.0f && actual == 0.0f);
+        HS_EXPECT_FALSE(actual == 1.0f && expected == 0.0f);
+        full_at_left |= x == 0 && expected == 1.0f;
+        full_at_right |= x == W - 1 && expected == 1.0f;
+      }
+    HS_EXPECT_TRUE(full_at_left && full_at_right);
+  }
+}
+
 /** @brief The sampled scan preserves pole and seam coverage with fewer field probes. */
 inline void test_four_stroke_sampled_bounds() {
   constexpr int W = 96, H = 20;

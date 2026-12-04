@@ -415,14 +415,16 @@ inline void test_shader_chain_tiling_edge_store_builds_admitted() {
  *         scan of every edge finds. */
 inline void test_shader_chain_tiling_indices_match_exhaustive_scan() {
   using namespace PB::Source;
+  using Indices = SphereTilingGeometry::Indices;
   auto arenas = std::make_unique<TilingBuildArenas>();
   const SphereTilingEdgeBand thin{0.0f, 1.398054f};
   const SphereTilingEdgeBand wide{6.0f, 4.0f};
   for (unsigned solid = 0; solid < Solids::NUM_ENTRIES; ++solid) {
-    if (!SphereTilingEdgeStore::admits(solid))
-      continue;
     HS_CONTEXT("solid", static_cast<int>(solid));
-    const auto view = arenas->build(solid).edge_view();
+    const bool check_narrow = SphereTilingEdgeStore::admits(solid);
+    const auto view =
+        arenas->build(solid, check_narrow ? Indices::BOTH : Indices::COARSE)
+            .edge_view();
     std::vector<uint16_t> all(view.edges.size());
     for (size_t id = 0; id < all.size(); ++id)
       all[id] = static_cast<uint16_t>(id);
@@ -445,8 +447,9 @@ inline void test_shader_chain_tiling_indices_match_exhaustive_scan() {
       const auto direction = math::fib_spiral(4096, 0.31f, i);
       HS_EXPECT_NEAR(coarse.sample(direction, wide).coverage,
                      exhaustive.sample(direction, wide).coverage, 1.0e-6f);
-      HS_EXPECT_NEAR(view.sample(direction, thin).coverage,
-                     exhaustive.sample(direction, thin).coverage, 1.0e-4f);
+      if (check_narrow)
+        HS_EXPECT_NEAR(view.sample(direction, thin).coverage,
+                       exhaustive.sample(direction, thin).coverage, 1.0e-4f);
     }
   }
 }
@@ -542,23 +545,27 @@ struct ExhaustiveTilingTables {
   }
 };
 
-/** @brief Every admitted solid's edge-driven tables equal the exhaustive
- *         scan's. */
+/** @brief Coarse and available narrow tables equal an exhaustive edge scan. */
 inline void test_shader_chain_tiling_tables_match_exhaustive_scan() {
   using namespace PB::Source;
+  using Indices = SphereTilingGeometry::Indices;
   auto arenas = std::make_unique<TilingBuildArenas>();
   for (unsigned solid = 0; solid < Solids::NUM_ENTRIES; ++solid) {
-    if (!SphereTilingEdgeStore::admits(solid))
-      continue;
     HS_CONTEXT("solid", static_cast<int>(solid));
-    const auto view = arenas->build(solid).edge_view();
+    const bool check_narrow = SphereTilingEdgeStore::admits(solid);
+    const auto view =
+        arenas->build(solid, check_narrow ? Indices::BOTH : Indices::COARSE)
+            .edge_view();
     const ExhaustiveTilingTables expected(view);
     HS_EXPECT_TRUE(std::ranges::equal(view.offsets, expected.offsets));
     HS_EXPECT_TRUE(std::ranges::equal(view.candidate_ids, expected.ids));
+    if (!check_narrow) {
+      HS_EXPECT_TRUE(view.narrow.cells.empty());
+      continue;
+    }
     HS_EXPECT_TRUE(std::ranges::equal(view.narrow.cells, expected.cells));
     HS_EXPECT_TRUE(
         std::ranges::equal(view.narrow.candidates, expected.candidates));
-    using Indices = SphereTilingGeometry::Indices;
     const auto wide = arenas->build(solid, Indices::COARSE).edge_view();
     HS_EXPECT_TRUE(std::ranges::equal(wide.offsets, expected.offsets));
     HS_EXPECT_TRUE(std::ranges::equal(wide.candidate_ids, expected.ids));

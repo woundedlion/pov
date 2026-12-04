@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <array>
 #include <cstddef>
+#include <span>
 #include <string_view>
 
 #include "core/render/pullback/color.h"
@@ -68,10 +69,21 @@ aggregation_name(Pullback::ApproximationAggregation aggregation) {
   return {};
 }
 
-template <size_t N>
+std::span<const Pullback::ApproximationMetric>
+core_metrics_for(ApproximationOracleId oracle) {
+  switch (oracle) {
+  case ApproximationOracleId::PEIRCE_FAST_SQUARE:
+    return Pullback::Projection::PEIRCE_FAST_SQUARE_METRICS;
+  case ApproximationOracleId::HUE_ROTATION_AND_NOISE_LUTS:
+    return Pullback::Color::MODULATION_LUT_METRICS;
+  default:
+    return {};
+  }
+}
+
 void check_oracle_metrics(
     std::string_view oracle_id,
-    const std::array<Pullback::ApproximationMetric, N> &core_metrics) {
+    std::span<const Pullback::ApproximationMetric> core_metrics) {
   size_t count = 0;
   for (const auto &entry : PullbackManifest::ORACLE_METRICS) {
     if (entry.oracle_id != oracle_id)
@@ -89,7 +101,7 @@ void check_oracle_metrics(
       HS_EXPECT_EQ(entry.unit, std::string_view(match->unit));
     }
   }
-  HS_EXPECT_EQ(count, N);
+  HS_EXPECT_EQ(count, core_metrics.size());
 }
 
 } // namespace
@@ -141,14 +153,12 @@ int main() {
     const bool unqualified = std::find(UNQUALIFIED.begin(), UNQUALIFIED.end(),
                                        oracle) != UNQUALIFIED.end();
     HS_EXPECT_NE(qualified, unqualified);
+    const auto core_metrics = core_metrics_for(oracle);
+    HS_EXPECT_EQ(qualified, !core_metrics.empty());
+    if (!core_metrics.empty())
+      check_oracle_metrics(name, core_metrics);
   }
   HS_EXPECT_EQ(recognized_metrics, PullbackManifest::ORACLE_METRICS.size());
-
-  check_oracle_metrics(oracle_name(ApproximationOracleId::PEIRCE_FAST_SQUARE),
-                       Pullback::Projection::PEIRCE_FAST_SQUARE_METRICS);
-  check_oracle_metrics(
-      oracle_name(ApproximationOracleId::HUE_ROTATION_AND_NOISE_LUTS),
-      Pullback::Color::MODULATION_LUT_METRICS);
 
   return hs_test::end_module(scope) ? 1 : 0;
 }
