@@ -71,7 +71,7 @@ class TerminalBodyChecks:
                 self.assertEqual(pcb.fp_bbox(fp, graphic_layers=("F.CrtYd",)),
                                  reservation)
                 zones = F(fp, "zone")
-                expected_zones = 1 + count if self.unplaced else (2 if ref == "J1" else 1)
+                expected_zones = 1 + count if self.unplaced else 1
                 self.assertEqual(len(zones), expected_zones)
                 zone = zones[0]
                 self.assertEqual(sexp.val(zone, "layer"), ["F.Cu"])

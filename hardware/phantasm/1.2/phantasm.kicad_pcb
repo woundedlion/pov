@@ -533,7 +533,7 @@
 	)
 	(footprint "Package_TO_SOT_SMD:SOT-23"
 		(layer "F.Cu")
-		(at 37.075 63.77 0)
+		(at 29.165 63.77 0)
 		(uuid "f3715fe1-5539-5222-9fc1-15a276d97064")
 		(path "/0c77ec16-2003-506c-892d-868b8fefab52")
 		(descr "SOT, 3 Pin (JEDEC TO-236 Var AB https://www.jedec.org/document_search?search_api_views_fulltext=TO-236)")
@@ -2510,7 +2510,7 @@
 	)
 	(footprint "Resistor_SMD:R_0805_2012Metric"
 		(layer "F.Cu")
-		(at 36.595 69.695 0)
+		(at 26.765 69.695 0)
 		(uuid "2c743d60-fc24-5e22-8442-cce5964075ee")
 		(path "/077ea9ef-c1ed-5e2b-8128-ab5a03a413a0")
 		(descr "Resistor SMD 0805 (2012 Metric), square (rectangular) end terminal, IPC-7351 nominal, (Body size source: IPC-SM-782 page 72, https://www.pcb-3d.com/wordpress/wp-content/uploads/ipc-sm-782a_amendment_1_and_2.pdf)")
@@ -3787,7 +3787,7 @@
 	)
 	(footprint "Resistor_SMD:R_0805_2012Metric_Pad1.20x1.40mm_HandSolder"
 		(layer "F.Cu")
-		(at 3.85 74.87 0)
+		(at 45.55 69.695 0)
 		(uuid "649dbdea-7b83-5da1-9db1-4a1b0e1d2432")
 		(path "/bcbfd5ef-c43a-5cb1-8175-627bf1657c24")
 		(descr "Resistor SMD 0805 (2012 Metric), square (rectangular) end terminal, IPC-7351 nominal with elongated pad for handsoldering. (Body size source: IPC-SM-782 page 72, https://www.pcb-3d.com/wordpress/wp-content/uploads/ipc-sm-782a_amendment_1_and_2.pdf)")
@@ -3902,7 +3902,7 @@
 	)
 	(footprint "Resistor_SMD:R_0603_1608Metric"
 		(layer "F.Cu")
-		(at 28.205 69.475 0)
+		(at 18.375 69.475 0)
 		(uuid "938f65a8-cdeb-5fdd-a769-e13654d38868")
 		(path "/21616d11-5057-57c3-a74a-eb0ed3b6621a")
 		(descr "Resistor SMD 0603 (1608 Metric), square (rectangular) end terminal, IPC-7351 nominal, (Body size source: IPC-SM-782 page 72, https://www.pcb-3d.com/wordpress/wp-content/uploads/ipc-sm-782a_amendment_1_and_2.pdf)")
@@ -4017,7 +4017,7 @@
 	)
 	(footprint "Resistor_SMD:R_0603_1608Metric"
 		(layer "F.Cu")
-		(at 5.915 69.475 0)
+		(at 48.155 62.8 0)
 		(uuid "c64060fe-1827-5bfe-b856-ae4d41769875")
 		(path "/886fd951-1e25-506f-9b3b-6d55d76200eb")
 		(descr "Resistor SMD 0603 (1608 Metric), square (rectangular) end terminal, IPC-7351 nominal, (Body size source: IPC-SM-782 page 72, https://www.pcb-3d.com/wordpress/wp-content/uploads/ipc-sm-782a_amendment_1_and_2.pdf)")
@@ -4132,7 +4132,7 @@
 	)
 	(footprint "Resistor_SMD:R_0603_1608Metric"
 		(layer "F.Cu")
-		(at 9.695 74.65 0)
+		(at 51.395 69.475 0)
 		(uuid "7b3fb104-28eb-58f8-8037-bfd4c4282825")
 		(path "/0804291c-a7ec-58cd-923f-9b61248819f4")
 		(descr "Resistor SMD 0603 (1608 Metric), square (rectangular) end terminal, IPC-7351 nominal, (Body size source: IPC-SM-782 page 72, https://www.pcb-3d.com/wordpress/wp-content/uploads/ipc-sm-782a_amendment_1_and_2.pdf)")
@@ -4946,7 +4946,7 @@
 	)
 	(footprint "Resistor_SMD:R_0603_1608Metric_Pad0.98x0.95mm_HandSolder"
 		(layer "F.Cu")
-		(at 49.535 69.475 0)
+		(at 39.705 69.475 0)
 		(uuid "a4e7551b-fd9e-5a13-824d-bad96e505e9a")
 		(path "/908e6129-39ac-5ba0-ac43-550442068f2d")
 		(descr "Resistor SMD 0603 (1608 Metric), square (rectangular) end terminal, IPC-7351 nominal with elongated pad for handsoldering. (Body size source: IPC-SM-782 page 72, https://www.pcb-3d.com/wordpress/wp-content/uploads/ipc-sm-782a_amendment_1_and_2.pdf)")
@@ -6058,7 +6058,7 @@
 	)
 	(footprint "Resistor_SMD:R_0603_1608Metric"
 		(layer "F.Cu")
-		(at 43.065 69.475 0)
+		(at 33.235 69.475 0)
 		(uuid "a7919e98-2741-5d79-ad1f-30a906d9dc89")
 		(path "/ede38ef4-067f-5798-b981-7c30c4ae7888")
 		(descr "Resistor SMD 0603 (1608 Metric), square (rectangular) end terminal, IPC-7351 nominal, (Body size source: IPC-SM-782 page 72, https://www.pcb-3d.com/wordpress/wp-content/uploads/ipc-sm-782a_amendment_1_and_2.pdf)")
