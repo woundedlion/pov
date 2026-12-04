@@ -321,6 +321,45 @@ inline void test_column_basis_matches_rotated_shapes() {
   });
 }
 
+/** @brief A ring stack suppresses pole pixels using each column's pose. */
+inline void test_column_basis_ring_stack_matches_pole_rows() {
+  constexpr int W = 96, H = 48, RINGS = 2, LUT_N = 8, SAMPLES = 8;
+  const ScopedPoleLod lod(0.0f);
+  float knots[RINGS][LUT_N + 1] = {};
+  const auto draw = [&](auto &pipeline, Canvas &canvas,
+                        const math::Quaternion &pose) {
+    DistortedRingArray<RINGS> rings;
+    int8_t slots[RINGS];
+    fill_basis_stack<RINGS, LUT_N>(rings, slots,
+                                   math::make_basis(pose, math::Y_AXIS), knots,
+                                   0.02f, 1.96f);
+    Scan::DistortedRingStack::CandidateTable<W, H> table;
+    Scan::DistortedRingStack::draw<W, H>(
+        pipeline, canvas, RINGS, rings.data(), slots, RINGS, table,
+        [](int, const math::Vector &, Fragment &f) {
+          f.color = Color4(Pixel(52000, 21000, 9000), 1.0f);
+        });
+  };
+
+  const math::Quaternion axial;
+  const math::Quaternion tilted = math::make_rotation(math::X_AXIS, 0.03f);
+  for (const BasisMotion &motion :
+       {BasisMotion{axial, tilted}, BasisMotion{tilted, axial}}) {
+    const auto actual = render_column_basis<W, H>(motion, draw);
+    const auto expected = render_column_oracle<W, H>(motion, draw);
+    for (int y : {0, H - 1}) {
+      int lit = 0;
+      for (int x = 0; x < W; x += W / SAMPLES) {
+        const bool expected_dark = is_black(expected[y * W + x]);
+        HS_EXPECT_EQ(is_black(actual[y * W + x]), expected_dark);
+        lit += !expected_dark;
+      }
+      HS_EXPECT_GT(lit, 0);
+      HS_EXPECT_LT(lit, SAMPLES);
+    }
+  }
+}
+
 /** @brief Constant-colour solid scans through the rotated basis match the
  *         shapes rebuilt at each column's sweep time. */
 inline void test_column_basis_matches_rotated_solids() {
