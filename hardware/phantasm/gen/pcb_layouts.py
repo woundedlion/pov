@@ -1,7 +1,7 @@
 """Revision placements, labels and locked local routes."""
 import connectivity
 import sexp
-from kicad_common import (uid, fmt, F, rotate_point)
+from kicad_common import (uid, fmt, F, rotate_point, footprint_pose)
 from pcb_model import GROUND_NET
 from pcb_model import TERMINAL_LIBIDS
 from pcb_model import GenerationContext
@@ -209,7 +209,7 @@ def local_routes(ctx, footprints):
         if sexp.val(footprint, "locked") != ["yes"]:
             raise ValueError(f"local route requires locked {ref}")
         pad = next(pad for pad in F(footprint, "pad") if str(pad[1]) == number)
-        x, y, angle = map(float, sexp.val(footprint, "at"))
+        x, y, angle = footprint_pose(footprint)
         dx, dy = rotate_point(tuple(map(float, sexp.val(pad, "at")[:2])), angle)
         return (x + dx, y + dy), sexp.val(pad, "net")
 

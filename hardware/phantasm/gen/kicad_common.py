@@ -166,6 +166,13 @@ def is_copper_pour(zone):
     return not F(zone, "keepout")
 
 
+def footprint_pose(node):
+    """Return the x, y and rotation of a placed footprint."""
+    at = sexp.val(node, "at")
+    x, y = map(float, at[:2])
+    return x, y, float(at[2]) if len(at) > 2 else 0.0
+
+
 def rotate_point(point, degrees):
     """Footprint-local (x, y) rotated by a KiCad footprint angle in degrees."""
     if not degrees:

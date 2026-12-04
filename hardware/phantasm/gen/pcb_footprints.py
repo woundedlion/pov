@@ -8,7 +8,7 @@ from constraints import KEEPOUT_FLOORS
 import connectivity
 import sexp
 from constraints import (NEW_LAYOUT_RULES)
-from kicad_common import (uid, fmt, F, arc_points,
+from kicad_common import (uid, fmt, F, arc_points, footprint_pose,
                           rotate_point)
 from pcb_model import COURTYARD_LAYERS
 from pcb_model import HERE
@@ -187,8 +187,8 @@ def validate_front_access(footprints, length):
             raise ValueError(f"front-only layout requires F.Cu: {ref}")
         if ref.startswith("H"):
             continue
-        x, y, angle = map(float, sexp.val(node, "at"))
-        local_bounds = fp_bbox(node, graphic_layers=COURTYARD_LAYERS, frame_rotation=angle)
+        x, y, angle = footprint_pose(node)
+        local_bounds = fp_bbox(node, graphic_layers=COURTYARD_LAYERS)
         x0, y0, x1, y1 = _rot_bb(local_bounds, angle)
         boxes[ref] = (x + x0, y + y0, x + x1, y + y1)
     for node in footprints:
@@ -363,7 +363,7 @@ def trim_terminal_silkscreen(node, edge_distance):
 
 def move_clipped_silkscreen_to_fab(node, length):
     """Move clipped graphics and their connected linework to the fab layer."""
-    x, y, angle = map(float, sexp.val(node, "at"))
+    x, y, angle = footprint_pose(node)
     moved_lines = []
     for kind in ("fp_line", "fp_arc", "fp_circle", "fp_rect", "fp_poly"):
         for graphic in F(node, kind):
@@ -399,12 +399,14 @@ def _on_layers(node, layers):
     return any(str(name) in layers for name in names)
 
 
-def fp_bbox(node, pads_only=False, graphic_layers=None, frame_rotation=0):
+def fp_bbox(node, pads_only=False, graphic_layers=None, frame_rotation=None):
     """Footprint bounding box (minx,miny,maxx,maxy) in its local (origin) frame,
     over pads plus (unless `pads_only`) graphic outlines, restricted to
     `graphic_layers` when given. Pads-only and custom-pad bounds follow the copper geometry;
     the placement envelope uses a max-dimension radius for other pads.
-    `frame_rotation` is the footprint angle for embedded pads with board angles."""
+    `frame_rotation` overrides the placed footprint rotation."""
+    if frame_rotation is None:
+        frame_rotation = footprint_pose(node)[2] if sexp.val(node, "at") else 0.0
     xs = []; ys = []
     for c in node:
         if not (isinstance(c, list) and c):
