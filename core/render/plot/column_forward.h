@@ -16,6 +16,7 @@
 #include "core/render/plot/edge_worldsheet.h"
 #include "core/render/plot/raster_config.h"
 #include "core/render/shading.h"
+#include "core/render/spacetime/crossing.h"
 #include "core/render/spacetime/pose_table.h"
 
 /** @file column_forward.h
@@ -238,7 +239,16 @@ private:
     const float x2 = end.pixel.x;
     const float x0 = x2 + math::centered_remainder(start.pixel.x - x2, WIDTH);
     const float x1 = x2 + math::centered_remainder(middle.pixel.x - x2, WIDTH);
-    const float bend = fabsf(x1 - 0.5f * (x0 + x2));
+    const auto approach = Spacetime::closest_horizontal_approach(
+        start.world, end.world.x - start.world.x, end.world.z - start.world.z);
+    const float dx = middle.world.x - 0.5f * (start.world.x + end.world.x);
+    const float dz = middle.world.z - 0.5f * (start.world.z + end.world.z);
+    const float pad2 = dx * dx + dz * dz;
+    const float bend = !(pad2 < approach.distance2)
+                           ? WIDTH
+                           : fmaxf(fabsf(x1 - 0.5f * (x0 + x2)),
+                                   asinf(sqrtf(pad2 / approach.distance2)) /
+                                       math::RADIANS_PER_COLUMN<W>);
     const int low =
         static_cast<int>(floorf(fminf(fminf(x0, x1), x2) - bend)) - 1;
     const int high =
