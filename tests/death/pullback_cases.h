@@ -247,6 +247,43 @@ inline void prepare_operator_with(uint8_t value = 0xff) {
   (void)Op::prepare(context, params, state);
 }
 
+/** @brief Death case: Planar sampling rejects an unknown source. */
+inline void case_pullback_planar_invalid_source() {
+  prepare_operator_with<Pullback::Interp::Op::SamplePlanar,
+                        &Pullback::Interp::Op::PlanarSampleParams::source>();
+}
+
+/** @brief Death case: Planar sampling rejects an unknown spiral chart. */
+inline void case_pullback_planar_invalid_spiral() {
+  using Op = Pullback::Interp::Op::SamplePlanar;
+  Op::Params params;
+  Op::State state;
+  params.spiral.coordinate_system = opaque<uint8_t>(0xff);
+  (void)Op::prepare({}, params, state);
+}
+
+/** @brief Death case: Planar sampling rejects an invalid exact preview arm. */
+inline void case_pullback_planar_invalid_exact_arm() {
+  using Op = Pullback::Interp::Op::SamplePlanar;
+  Op::Params params;
+  Op::State state;
+  params.source_blend.active = true;
+  params.source_blend.weights.exact = opaque<uint8_t>(0xfe);
+  (void)Op::prepare({}, params, state);
+}
+
+/** @brief Death case: Planar sampling bounds preview blend arm count. */
+inline void case_pullback_planar_too_many_arms() {
+  using Op = Pullback::Interp::Op::SamplePlanar;
+  Op::Params params;
+  Op::State state;
+  params.source_blend.active = true;
+  params.source_blend.weights.values[0] = 0.5f;
+  params.source_blend.weights.values[1] = 0.25f;
+  params.source_blend.weights.values[2] = opaque(0.25f);
+  (void)Op::prepare({}, params, state);
+}
+
 /** @brief Death case: a Sample operator rejects an unknown coverage mode. */
 inline void case_pullback_operator_invalid_coverage_mode() {
   prepare_operator_with<

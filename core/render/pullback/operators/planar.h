@@ -230,14 +230,14 @@ struct PlanarSampleParams : SampleCrossingParams {
     const uint8_t selector = std::string_view(gate.field) == "coverage-mode"
                                  ? coverage_mode
                                  : spiral.coordinate_system;
-    return (gate.values & (uint16_t{1} << selector)) != 0;
+    return selector < 16 && (gate.values & (uint16_t{1} << selector)) != 0;
   }
 
   /** @brief Mask of kinds contributing to an endpoint.
    * @return Bit per nonzero source weight. */
   uint16_t live_kinds() const {
     if (!source_blend.active)
-      return uint16_t{1} << source;
+      return source < Source::PLANAR_KIND_COUNT ? uint16_t{1} << source : 0;
     uint16_t live = 0;
     for (size_t index = 0; index < source_blend.weights.values.size(); ++index)
       if (source_blend.weights.values[index] != 0.0f)
@@ -427,18 +427,28 @@ struct SamplePlanar : ValueStateModel<PlanarSourceState>,
   static Prepared prepare(const FrameContext &, const Params &params,
                           const State &state) {
     check_sample_topology(params.weight_mode, params.coverage_mode);
+    HS_CHECK(params.source < Source::PLANAR_KIND_COUNT,
+             "sample.planar: invalid source");
+    HS_CHECK(params.spiral.coordinate_system <
+                 std::size(Source::SpiralSourceParams::COORDINATE_SYSTEM_IDS),
+             "sample.planar: invalid spiral coordinate system");
     const auto weights = params.weights();
     Prepared result{};
     if (weights.exact != Params::Weights::MIXED) {
+      HS_CHECK(weights.exact < Source::PLANAR_KIND_COUNT,
+               "sample.planar: invalid exact source arm");
       result.arms[0] =
           prepare_arm(static_cast<Kind>(weights.exact), 1.0f, params, state);
       result.count = 1;
       return result;
     }
     for (size_t index = 0; index < weights.values.size(); ++index)
-      if (weights.values[index] != 0.0f)
+      if (weights.values[index] != 0.0f) {
+        HS_CHECK(result.count < result.arms.size(),
+                 "sample.planar: too many active source arms");
         result.arms[result.count++] = prepare_arm(
             static_cast<Kind>(index), weights.values[index], params, state);
+      }
     return result;
   }
 

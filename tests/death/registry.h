@@ -2328,6 +2328,18 @@ inline const Case *all_cases(int &n) {
                "(fabsf(math::dot(local, local) - 1.0f) <= "
                "DIRECTION_NORM_SQUARED_TOLERANCE) "
                "column projection requires a unit direction"},
+              {"pullback_planar_invalid_source", case_pullback_planar_invalid_source,
+               "core/render/pullback/operators/planar.h",
+               "(params.source < Source::PLANAR_KIND_COUNT) sample.planar: invalid source"},
+              {"pullback_planar_invalid_spiral", case_pullback_planar_invalid_spiral,
+               "core/render/pullback/operators/planar.h",
+               "(params.spiral.coordinate_system < std::size(Source::SpiralSourceParams::COORDINATE_SYSTEM_IDS)) sample.planar: invalid spiral coordinate system"},
+              {"pullback_planar_invalid_exact_arm", case_pullback_planar_invalid_exact_arm,
+               "core/render/pullback/operators/planar.h",
+               "(weights.exact < Source::PLANAR_KIND_COUNT) sample.planar: invalid exact source arm"},
+              {"pullback_planar_too_many_arms", case_pullback_planar_too_many_arms,
+               "core/render/pullback/operators/planar.h",
+               "(result.count < result.arms.size()) sample.planar: too many active source arms"},
               {"pullback_operator_invalid_coverage_mode",
                case_pullback_operator_invalid_coverage_mode,
                "core/render/pullback/operators/sample.h",
