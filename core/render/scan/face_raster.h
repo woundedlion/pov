@@ -553,6 +553,8 @@ HS_O3_END
  */
 template <int W, int H>
 HS_FLASH_MEMBER void fill_swept_face_pads(float *pads, float sweep) {
+  if (!math::TrigLUT<W, H>::initialized)
+    math::TrigLUT<W, H>::init();
   const float reach =
       math::TWO_PI_F / W + 2.0f * SDF::PreparedFace::AZIMUTH_ERROR + sweep;
   for (int y = 0; y < H; ++y) {
@@ -674,6 +676,8 @@ template <int W, int H> struct FaceClipPlanes {
    * @param reach Rotation and AA reach in radians.
    */
   FaceClipPlanes(const ClipRegion &clip, float reach) {
+    if (!math::TrigLUT<W, H>::initialized)
+      math::TrigLUT<W, H>::init();
     const auto xc = clip.x_clip();
     columns = xc.length(W);
     const int start = math::wrap(xc.rs, W);
