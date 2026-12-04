@@ -81,6 +81,18 @@ template <typename State> struct ConfiguredCurl : PrepareFromState<State> {
         } -> std::convertible_to<math::Vector>;
         { State::path_length_required(frame) } -> std::same_as<bool>;
       };
+  /** @brief Validates and prepares the authored curl topology.
+   * @param frame Bound frame.
+   * @return Prepared noise loop. */
+  static Prepared prepare(const FrameState &frame) {
+    const auto &params = State::params(frame);
+    HS_CHECK(params.basis < std::size(AUTHORED_NOISE_BASIS_IDS) &&
+                 params.integrator < std::size(AUTHORED_INTEGRATOR_IDS) &&
+                 params.limit < std::size(AUTHORED_LIMIT_IDS),
+             "invalid curl surface topology");
+    return State::prepare(frame);
+  }
+
   /** @brief Displaces a direction through the configured curl field.
    * @param input Unit direction.
    * @param frame Bound frame.
@@ -121,6 +133,16 @@ template <typename State> struct ConfiguredDirect : PrepareFromState<State> {
         { State::prepare(frame).direction_sin } -> std::convertible_to<float>;
         { State::path_length_required(frame) } -> std::same_as<bool>;
       };
+  /** @brief Validates and prepares the authored direct basis.
+   * @param frame Bound frame.
+   * @return Prepared noise loop and steering frame. */
+  static Prepared prepare(const FrameState &frame) {
+    const auto basis = State::params(frame).basis;
+    HS_CHECK(basis < std::size(AUTHORED_NOISE_BASIS_IDS),
+             "invalid direct surface basis");
+    return State::prepare(frame);
+  }
+
   /** @brief Displaces a direction through the configured noise field.
    * @param input Unit direction.
    * @param frame Bound frame.
@@ -414,6 +436,8 @@ potential_field(const PotentialParams &params, float phase) {
  * @return Normalized field. */
 HS_FLASH_MEMBER inline math::tangent_field::PotentialField
 rossby_haurwitz_field(float omega, float wave, uint8_t order, float phase) {
+  HS_CHECK(order < std::size(AUTHORED_ROSSBY_ORDER_IDS),
+           "invalid Rossby order");
   using namespace math::tangent_field;
   std::array<PotentialTerm, 4> terms{};
   terms[0] = {TermType::MODE, Kind::TOROIDAL, 1, 0, -omega, 0};
@@ -470,6 +494,9 @@ symmetric_field(uint8_t symmetry, uint8_t kind, float phase) {
               symmetry <= static_cast<uint8_t>(Symmetry::DODECAHEDRAL)
           ? static_cast<TermType>(symmetry)
           : TermType::MODE;
+  HS_CHECK(symmetry < SYMMETRIC_ORDERS.size() &&
+               kind < std::size(AUTHORED_FIELD_KIND_IDS),
+           "invalid symmetric field topology");
   const uint8_t order = SYMMETRIC_ORDERS[symmetry];
   terms[0] = {type,  static_cast<Kind>(kind),  order,
               order, order % 2 ? -1.0f : 1.0f, 0};
@@ -522,6 +549,8 @@ struct TangentField : ApproximationDefaults {
    * @return Normalized field. */
   static Prepared prepare(const FrameState &frame) {
     const auto &params = State::params(frame);
+    HS_CHECK(params.integrator < std::size(AUTHORED_INTEGRATOR_IDS),
+             "invalid tangent field integrator");
     if constexpr (KindV == TangentFieldKind::SYMMETRIC)
       return symmetric_field(params.symmetry, params.kind, State::phase(frame));
     else if constexpr (KindV == TangentFieldKind::ROSSBY_HAURWITZ)

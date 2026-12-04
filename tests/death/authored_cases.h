@@ -104,4 +104,48 @@ inline void case_authored_sample_invalid_coverage_mode() {
       [](auto &params) { params.coverage_mode = opaque<uint8_t>(0xff); });
 }
 
+/** @brief Prepares an authored surface after corrupting its topology.
+ * @tparam Family Authored surface parameters.
+ * @tparam Corrupt Topology writer.
+ * @param corrupt Writes an invalid selector. */
+template <typename Family, typename Corrupt>
+inline void authored_surface_prepare(Corrupt corrupt) {
+  using Fixture = StageFrame<Family, Pullback::ResourceKind::SURFACE>;
+  using Policy =
+      typename Pullback::SurfacePolicyFor<Family, typename Fixture::Binding,
+                                          false, "probe">::Type;
+  typename Fixture::Frame frame{};
+  corrupt(frame.params.template get<"probe">());
+  (void)Policy::prepare(frame);
+}
+
+/** @brief Death case: Rossby-Haurwitz rejects an unknown order. */
+inline void case_authored_rossby_invalid_order() {
+  (void)Pullback::Surface::rossby_haurwitz_field(1.0f, 1.0f,
+                                                 opaque<uint8_t>(0xff), 0.0f);
+}
+
+/** @brief Death case: The symmetric field rejects an unknown symmetry or kind. */
+inline void case_authored_symmetric_invalid_topology() {
+  (void)Pullback::Surface::symmetric_field(opaque<uint8_t>(0xff), 0, 0.0f);
+}
+
+/** @brief Death case: An authored potential rejects an unknown integrator. */
+inline void case_authored_tangent_invalid_integrator() {
+  authored_surface_prepare<Pullback::Surface::PotentialParams>(
+      [](auto &params) { params.integrator = opaque<uint8_t>(0xff); });
+}
+
+/** @brief Death case: An authored curl rejects unknown numerical topology. */
+inline void case_authored_surface_curl_invalid_topology() {
+  authored_surface_prepare<Pullback::Surface::AuthoredSurfaceNoiseParams>(
+      [](auto &params) { params.basis = opaque<uint8_t>(0xff); });
+}
+
+/** @brief Death case: An authored direct displacement rejects an unknown basis. */
+inline void case_authored_surface_direct_invalid_basis() {
+  authored_surface_prepare<Pullback::Surface::AuthoredDirectSurfaceParams>(
+      [](auto &params) { params.basis = opaque<uint8_t>(0xff); });
+}
+
 } // namespace hs_test::death_tests
