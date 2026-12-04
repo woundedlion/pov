@@ -472,20 +472,13 @@ PreparedFace::refine_phi_from_arc_extremum(const math::Vector &n,
     const bool south = cx1 < 0.0f && cx2 < 0.0f;
     if (!north && !south)
       return;
-    float tx = -nx * ny;
-    float ty = 1.0f - ny * ny;
-    float tz = -nz * ny;
-    float t_len_sq = tx * tx + ty * ty + tz * tz;
-    if (t_len_sq > 1e-12f) {
-      float inv_len = 1.0f / sqrtf(t_len_sq);
-      float pty = ty * inv_len;
-      if (north)
-        min_phi = __builtin_fminf(math::fast_acos(hs::clamp(pty, -1.0f, 1.0f)),
-                                  min_phi);
-      if (south)
-        max_phi = __builtin_fmaxf(math::fast_acos(hs::clamp(-pty, -1.0f, 1.0f)),
-                                  max_phi);
-    }
+    const float pty = sqrtf(nx * nx + nz * nz);
+    if (north)
+      min_phi = __builtin_fminf(math::fast_acos(hs::clamp(pty, -1.0f, 1.0f)),
+                                min_phi);
+    if (south)
+      max_phi = __builtin_fmaxf(math::fast_acos(hs::clamp(-pty, -1.0f, 1.0f)),
+                                max_phi);
   }
 }
 
