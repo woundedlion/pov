@@ -539,7 +539,13 @@ inline void test_world_orient_sample_cache() {
       compare(A, 1.0f);
       Spacetime::set_flat_surface(true);
       compare(A, 0.13f);
+      const auto *flat_poses = cached.pose_table(canvas);
+      HS_EXPECT_TRUE(flat_poses->stationary());
+      HS_EXPECT_NEAR(math::distance_between(flat_poses->rotate(A, 0.13f),
+                                            math::rotate(A, history.get())),
+                     0.0f, 1e-6f);
       Spacetime::set_flat_surface(false);
+      HS_EXPECT_FALSE(cached.pose_table(canvas)->stationary());
       compare(A, 0.13f);
       if (frame == 0) {
         history.collapse();
