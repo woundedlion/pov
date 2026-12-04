@@ -464,8 +464,8 @@ HS_COLD static void apply_step(SolidBuilder &builder, const OpStep &step,
     if (step.bake) {
       builder.relax_baked(*step.bake);
     } else {
-      HS_CHECK(step.param >= 1.0f,
-               "apply_step: bake-less RELAX step has no iteration count");
+      HS_CHECK(step.param >= 1.0f && step.param < 0x1p31f,
+               "apply_step: bake-less RELAX step has no valid iteration count");
       builder.relax(static_cast<int>(step.param));
     }
     break;

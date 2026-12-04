@@ -62,6 +62,11 @@ inline void case_recipe_bake_live_iterations() {
   run_invalid_recipe_step({Solids::Op::RELAX, opaque(1.0f), 0.0f, &BAKE});
 }
 
+/** @brief A live RELAX count must fit in a signed int. */
+inline void case_apply_step_relax_iterations_oob() {
+  run_invalid_recipe_step({Solids::Op::RELAX, opaque(0x1p31f)});
+}
+
 /**
  * @brief Death case: a HANKIN step with no contact angle must trap.
  * @details A zero angle collapses every star point onto its corner.
