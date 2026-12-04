@@ -364,12 +364,10 @@ struct ModulateColorV1 : ValueStateModel<ModulationClockState> {
       Color::apply_mechanic_scalar(result, spatial_sample, spatial);
       return result;
     }
-    const float scalar = Color::blend_modulation_scalar(
-        morph.from.kind,
-        morph.from_spatial ? spatial_sample : input.field.path_length,
-        morph.from.amount,
-        morph.from_spatial ? input.field.path_length : spatial_sample,
-        morph.to.amount, morph.mix);
+    const Color::PathModulationMix mix{spatial.amount, path.amount, morph.mix,
+                                       !morph.from_spatial};
+    const float scalar =
+        mix.sample(morph.from.kind, spatial_sample, input.field.path_length);
     Color::apply_mechanic_scalar(result, scalar, {morph.from.kind, 1.0f});
     return result;
   }
