@@ -527,6 +527,7 @@ struct FrameHistory<Frame, true, Hue> : HueRotationGamutStorage<Hue> {
     else
       palette.rebake_copy(*frame.palette);
     previous = frame;
+    previous.palette_lab_lut = nullptr;
     previous.palette = &palette.view();
     if constexpr (Hue) {
       if (frame.hue_rotation_lut) {
