@@ -290,9 +290,14 @@ template <typename A, typename B> struct SmoothUnion {
    * @return Inclusive row bounds expanded by k (converted to rows).
    */
   template <int H> Bounds get_vertical_bounds() const {
-    auto b1 = a.template get_vertical_bounds<H>();
-    auto b2 = b.template get_vertical_bounds<H>();
-    return union_vertical_bounds(b1, b2, pad_rows<H>(), H - 1);
+    if constexpr (SweptBounded<A> && SweptBounded<B>)
+      return union_vertical_bounds(a.swept(k).template get_vertical_bounds<H>(),
+                                   b.swept(k).template get_vertical_bounds<H>(),
+                                   0, H - 1);
+    else
+      return union_vertical_bounds(a.template get_vertical_bounds<H>(),
+                                   b.template get_vertical_bounds<H>(),
+                                   pad_rows<H>(), H - 1);
   }
 
   /**
@@ -1042,6 +1047,15 @@ struct SweptPair {
   /** @brief Not assignable: the node is bound to this proxy's children. */
   SweptPair &operator=(const SweptPair &) = delete;
 
+  /** @brief Expands the existing pair bounds by an additional sweep.
+   * @param arc Additional angular padding.
+   * @return Pair formed from the further-swept children. */
+  auto swept(float arc) const
+    requires(SweptBounded<PA> && SweptBounded<PB>)
+  {
+    return node.swept(arc);
+  }
+
   /**
    * @brief The node's row bounds over the swept children.
    * @tparam H Canvas height in rows.
@@ -1117,6 +1131,15 @@ template <typename PS> struct SweptRepeat {
 
   /** @brief Not assignable: the repetition is bound to this proxy's child. */
   SweptRepeat &operator=(const SweptRepeat &) = delete;
+
+  /** @brief Expands the existing repetition bounds by an additional sweep.
+   * @param arc Additional angular padding.
+   * @return Repetition formed from the further-swept child. */
+  auto swept(float arc) const
+    requires SweptBounded<PS>
+  {
+    return node.swept(arc);
+  }
 
   /**
    * @brief The repetition's row bounds over the swept child.
