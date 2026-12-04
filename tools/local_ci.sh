@@ -163,13 +163,15 @@ job_pcb_tests() {
   python tools/ci/kicad_config.py "$KICAD_CONFIG_HOME"
   python tools/run_python_tests.py --suite hardware/phantasm/gen/tests
 }
-job_docs_doxygen() {
-  bash tools/ci/apply_doxygen_theme.sh
-  local status=0
-  bash tools/ci/docs_doxygen.sh || status=$?
-  git checkout -- Doxyfile
-  return "$status"
-}
+job_docs_doxygen() (
+  local config_dir
+  config_dir=$(mktemp -d)
+  trap 'rm -rf -- "$config_dir"' EXIT
+  cp Doxyfile "$config_dir/Doxyfile"
+  bash tools/ci/apply_doxygen_theme.sh "$config_dir/Doxyfile"
+  python tools/doc_coverage.py --linker-filter >> "$config_dir/Doxyfile"
+  bash tools/ci/docs_doxygen.sh "$config_dir/Doxyfile"
+)
 
 # True when no path matching the extended regex changed between HEAD and its
 # merge base with origin/master; false when there is no such base or the diff
