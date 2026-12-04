@@ -585,14 +585,7 @@ struct Volume {
   draw_mapped(P &pipeline, Canvas &canvas, const math::Vector &bounds_center,
               float bounds_radius, const Shape &shape, ShaderFn frag_fn,
               int max_steps, float aa_width, const VolumeColumns<W> &columns) {
-    check_canvas_dims<W, H>(canvas);
-    check_fragment_shader(frag_fn);
-    if constexpr (requires { shape.check_trace_preconditions(); })
-      shape.check_trace_preconditions();
-    HS_CHECK(fabsf(math::dot(bounds_center, bounds_center) - 1.0f) <
-                 math::TOLERANCE,
-             "Scan::Volume: bounds_center must be unit length");
-    HS_CHECK(aa_width > 0.0f, "Scan::Volume: aa_width must be positive");
+    check_draw_arguments<W, H>(canvas, frag_fn, shape, bounds_center, aa_width);
     const float start_offset = 1.0f + bounds_radius;
     const float bounds_r2 = bounds_radius * bounds_radius;
     const auto shade = [&](int px, const math::Vector &local,
@@ -766,6 +759,31 @@ struct Volume {
     return true;
   }
 
+  /** @brief Validates arguments shared by the volume draw paths.
+   * @tparam W Canvas width in pixels.
+   * @tparam H Canvas height in pixels.
+   * @tparam Shape Volume shape.
+   * @tparam ShaderFn Fragment shader type.
+   * @param canvas Destination canvas.
+   * @param frag_fn Fragment shader.
+   * @param shape Volume shape.
+   * @param bounds_center Bounding sphere center.
+   * @param aa_width Positive antialiasing band half-width. */
+  template <int W, int H, typename Shape, typename ShaderFn>
+  HS_HOT_INLINE static void
+  check_draw_arguments(const Canvas &canvas, const ShaderFn &frag_fn,
+                       const Shape &shape, const math::Vector &bounds_center,
+                       float aa_width) {
+    check_canvas_dims<W, H>(canvas);
+    check_fragment_shader(frag_fn);
+    if constexpr (requires { shape.check_trace_preconditions(); })
+      shape.check_trace_preconditions();
+    HS_CHECK(fabsf(math::dot(bounds_center, bounds_center) - 1.0f) <
+                 math::TOLERANCE,
+             "Scan::Volume: bounds_center must be unit length");
+    HS_CHECK(aa_width > 0.0f, "Scan::Volume: aa_width must be positive");
+  }
+
   /**
    * @brief Marching body shared by the fixed and per-column draws.
    * @tparam W Canvas width in pixels.
@@ -793,10 +811,7 @@ struct Volume {
         const Shape &shape, ShaderFn frag_fn, int max_steps, float aa_width,
         const VolumeColumns<W> *columns) {
     static_assert(!COPIED || COLUMNS);
-    check_canvas_dims<W, H>(canvas);
-    check_fragment_shader(frag_fn);
-    if constexpr (requires { shape.check_trace_preconditions(); })
-      shape.check_trace_preconditions();
+    check_draw_arguments<W, H>(canvas, frag_fn, shape, bounds_center, aa_width);
 
     const math::Vector ray = -bounds_center;
 
@@ -815,12 +830,6 @@ struct Volume {
                      local_bc.z * local_bc.z <
                  math::TOLERANCE,
              "Scan::Volume: bounds_center must map to the shape's origin");
-    // The scan band and the ray start offset assume a unit-length center.
-    HS_CHECK(fabsf(math::dot(bounds_center, bounds_center) - 1.0f) <
-                 math::TOLERANCE,
-             "Scan::Volume: bounds_center must be unit length");
-    // The coverage band requires a positive width.
-    HS_CHECK(aa_width > 0.0f, "Scan::Volume: aa_width must be positive");
 
     const auto &cap_center =
         COPIED ? columns->columns.back().center : bounds_center;
