@@ -260,7 +260,8 @@ HS_HOT_FLASH_MEMBER void deep_tween_frames(const Tweenable auto &trail,
   // A motionless trail's lone sub-position reads t = 1 so a static head shows.
   if (last == 0 && trail.get(0).length() == 1) {
     ts[0] = 1.0f;
-    emit(0, 0, &trail.get(0).get(0), ts, 1);
+    const size_t head = trail_len - 1;
+    emit(head, 0, &trail.get(head).get(0), ts, 1);
     return;
   }
 
