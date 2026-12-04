@@ -13,6 +13,7 @@ from pathlib import Path, PurePosixPath
 from urllib.parse import unquote, urlsplit
 
 from git_files import git_nul_list
+from docs_check_markdown import visible_lines
 
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_HTML_ROOT = ROOT / "build" / "docs" / "html"
@@ -71,7 +72,9 @@ def markdown_references(
             errors.append(
                 f"{relative.as_posix()}: tracked Markdown is unreadable: {error}")
             continue
-        found.extend((relative, src) for src in image_sources(text))
+        visible, _, _ = visible_lines(relative, text)
+        masked = "\n".join(line.masked for line in visible)
+        found.extend((relative, src) for src in image_sources(masked))
     return found, errors, set(names)
 
 
