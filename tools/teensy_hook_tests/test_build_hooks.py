@@ -496,11 +496,10 @@ class TestHotLayoutLink(unittest.TestCase):
         self.assertEqual([step[0] == "action" for step in steps],
                          [True, False, True, False, True])
         probe, final = steps[1], steps[3]
-        for part in ("-o $HS_HOT_LAYOUT_PROBE_ELF", "-L$HS_HOT_LAYOUT_PROBE_DIR",
-                     "-Wl,-Map,$HS_HOT_LAYOUT_PROBE_MAP"):
+        for part in ("$HS_HOT_LAYOUT_PROBE_OUTPUT", "$HS_HOT_LAYOUT_PROBE_FLAGS"):
             self.assertIn(part, probe)
         self.assertIn("-o $TARGET", final)
-        self.assertIn("-L$HS_HOT_LAYOUT_FINAL_DIR", final)
+        self.assertIn("$HS_HOT_LAYOUT_FINAL_FLAGS", final)
         self.assertNotIn("PROBE", final)
         depends = {Path(d).name for _, deps in env.dependencies for d in deps}
         self.assertLessEqual(
@@ -510,6 +509,16 @@ class TestHotLayoutLink(unittest.TestCase):
         for target, _ in env.dependencies:
             self.assertEqual(target, "$BUILD_DIR/firmware.elf")
             self.assertNotIn("PROGNAME", target)
+
+    def test_link_paths_with_spaces_are_list_arguments(self):
+        build = Path("release builds", "phantasm")
+        _, env = _hot_layout_hook(BUILD_DIR=str(build))
+        probe = build / "hot_layout" / "probe"
+        final = build / "hot_layout" / "final"
+        self.assertEqual(env["HS_HOT_LAYOUT_PROBE_OUTPUT"], ["-o", str(probe / "probe.elf")])
+        self.assertEqual(env["HS_HOT_LAYOUT_PROBE_FLAGS"],
+                         [f"-Wl,-Map,{probe / 'probe.map'}", f"-L{probe}"])
+        self.assertEqual(env["HS_HOT_LAYOUT_FINAL_FLAGS"], [f"-L{final}"])
 
     def test_other_linker_scripts_keep_their_link(self):
         env = FakeEnv(PIOENV="holosphere", PROJECT_DIR=str(REPO),
@@ -597,8 +606,9 @@ class TestHotLayoutLink(unittest.TestCase):
                     contextlib.redirect_stdout(io.StringIO()) as output:
                 self.assertEqual(hook._plan([], source, env), 0)
                 self.assertEqual(hook._gate(["firmware.elf"], source, env), 0)
-            plan.assert_called_once_with(toolchain, env["HS_HOT_LAYOUT_PROBE_ELF"],
-                                         env["HS_HOT_LAYOUT_PROBE_MAP"], roster,
+            probe = Path(directory, "hot_layout", "probe")
+            plan.assert_called_once_with(toolchain, str(probe / "probe.elf"),
+                                         str(probe / "probe.map"), roster,
                                          os.path.join(directory, "hot_layout", "final", hook.hot_layout.FRAGMENT_NAME),
                                          str(REPO))
             check.assert_called_once_with(toolchain, "firmware.elf", "firmware.map", roster,

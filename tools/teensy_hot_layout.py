@@ -20,11 +20,12 @@ if os.path.basename(env.subst("$LDSCRIPT_PATH")) == "phantasm.ld":
     _DIR = os.path.join(env.subst("$BUILD_DIR"), "hot_layout")
     _PROBE_DIR = os.path.join(_DIR, "probe")
     _FINAL_DIR = os.path.join(_DIR, "final")
+    _PROBE_ELF = os.path.join(_PROBE_DIR, "probe.elf")
+    _PROBE_MAP = os.path.join(_PROBE_DIR, "probe.map")
     env.Replace(
-        HS_HOT_LAYOUT_PROBE_DIR=_PROBE_DIR,
-        HS_HOT_LAYOUT_FINAL_DIR=_FINAL_DIR,
-        HS_HOT_LAYOUT_PROBE_ELF=os.path.join(_PROBE_DIR, "probe.elf"),
-        HS_HOT_LAYOUT_PROBE_MAP=os.path.join(_PROBE_DIR, "probe.map"))
+        HS_HOT_LAYOUT_PROBE_OUTPUT=["-o", _PROBE_ELF],
+        HS_HOT_LAYOUT_PROBE_FLAGS=["-Wl,-Map," + _PROBE_MAP, "-L" + _PROBE_DIR],
+        HS_HOT_LAYOUT_FINAL_FLAGS=["-L" + _FINAL_DIR])
 
     def _toolchain(env):
         return hot_layout.Toolchain.beside(env.subst("$CC"), env["ENV"].get("PATH"))
@@ -69,8 +70,7 @@ if os.path.basename(env.subst("$LDSCRIPT_PATH")) == "phantasm.ld":
     def _plan(target, source, env):
         try:
             hot_layout.write_plan(
-                _toolchain(env), env.subst("$HS_HOT_LAYOUT_PROBE_ELF"),
-                env.subst("$HS_HOT_LAYOUT_PROBE_MAP"), hot_layout.roster(_ROOT),
+                _toolchain(env), _PROBE_ELF, _PROBE_MAP, hot_layout.roster(_ROOT),
                 os.path.join(_FINAL_DIR, hot_layout.FRAGMENT_NAME), _ROOT)
         except (hot_layout.LayoutError, OSError) as exc:
             print(f"::error::hot-layout: {exc}")
@@ -97,13 +97,12 @@ if os.path.basename(env.subst("$LDSCRIPT_PATH")) == "phantasm.ld":
     _LINK_ARGS = "$LINKFLAGS {extra} $__RPATH $SOURCES $_LIBDIRFLAGS $_LIBFLAGS"
     env.Replace(LINKCOM=[
         env.Action(_write_probe_fragment, None),
-        "${TEMPFILE('$LINK -o $HS_HOT_LAYOUT_PROBE_ELF "
-        + _LINK_ARGS.format(extra="-Wl,-Map,$HS_HOT_LAYOUT_PROBE_MAP "
-                                  "-L$HS_HOT_LAYOUT_PROBE_DIR")
+        "${TEMPFILE('$LINK $HS_HOT_LAYOUT_PROBE_OUTPUT "
+        + _LINK_ARGS.format(extra="$HS_HOT_LAYOUT_PROBE_FLAGS")
         + "','Linking hot-layout probe')}",
         env.Action(_plan, "Planning hot code layout"),
         "${TEMPFILE('$LINK -o $TARGET "
-        + _LINK_ARGS.format(extra="-L$HS_HOT_LAYOUT_FINAL_DIR")
+        + _LINK_ARGS.format(extra="$HS_HOT_LAYOUT_FINAL_FLAGS")
         + "','$LINKCOMSTR')}",
         env.Action(_gate, "Checking hot code layout"),
     ])
