@@ -430,8 +430,8 @@ HS_HOT_INLINE inline void require_composite(bool allow_composite) {
  * @param step Step to apply.
  * @param steps Which ops are legal.
  */
-FLASHMEM static void apply_step(SolidBuilder &builder, const OpStep &step,
-                                StepSet steps) {
+HS_COLD static void apply_step(SolidBuilder &builder, const OpStep &step,
+                               StepSet steps) {
   const bool allow_composite = steps == StepSet::ALLOW_COMPOSITE;
   HS_CHECK(!step.bake || step.op == Op::RELAX,
            "apply_step: only RELAX accepts a bake");
@@ -513,9 +513,10 @@ FLASHMEM static void apply_step(SolidBuilder &builder, const OpStep &step,
  * @return Rebuilt mesh. With no steps, the seed remains in the arena its
  *   generator used. Each step swaps arenas once, including composites.
  */
-[[maybe_unused]] FLASHMEM static PolyMesh
-replay_steps(uint8_t seed, const OpStep *steps, size_t count, StepSet set,
-             Arena &a, Arena &b) {
+[[maybe_unused]] HS_COLD static PolyMesh replay_steps(uint8_t seed,
+                                                      const OpStep *steps,
+                                                      size_t count, StepSet set,
+                                                      Arena &a, Arena &b) {
   HS_CHECK(seed < std::size(simple_registry),
            "replay_steps: seed outside simple_registry");
   SolidBuilder builder(simple_registry[seed].generate(a, b), a, b);
@@ -529,8 +530,8 @@ replay_steps(uint8_t seed, const OpStep *steps, size_t count, StepSet set,
  * @param a Arena for odd-numbered steps.
  * @param b Arena for even-numbered steps.
  * @return Rebuilt mesh with the arena ownership of replay_steps(). */
-[[maybe_unused]] FLASHMEM static PolyMesh build_recipe(const Recipe &recipe,
-                                                       Arena &a, Arena &b) {
+[[maybe_unused]] HS_COLD static PolyMesh build_recipe(const Recipe &recipe,
+                                                      Arena &a, Arena &b) {
   return replay_steps(recipe.seed, recipe.steps, recipe.count,
                       StepSet::ALLOW_COMPOSITE, a, b);
 }

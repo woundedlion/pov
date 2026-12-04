@@ -43,7 +43,7 @@ HS_O3_BEGIN
  * @details Copies into geom so the caller can rewind the scratch pair without
  * clobbering the result.
  */
-FLASHMEM static PolyMesh finalize_solid(const PolyMesh &temp, Arena &geom) {
+HS_COLD static PolyMesh finalize_solid(const PolyMesh &temp, Arena &geom) {
   PolyMesh final_mesh;
   MeshOps::clone(temp, final_mesh, geom);
   return final_mesh;

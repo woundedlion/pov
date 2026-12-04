@@ -230,10 +230,10 @@ expand_to_primitives(const Recipe &recipe, OpStep *out, size_t cap) {
  *   can change parity against the authored chain (GYRO, NEEDLE, ZIP and BEVEL
  *   lower to two steps).
  */
-[[maybe_unused]] FLASHMEM static PolyMesh build_steps(uint8_t seed,
-                                                      const OpStep *steps,
-                                                      size_t count, Arena &a,
-                                                      Arena &b) {
+[[maybe_unused]] HS_COLD static PolyMesh build_steps(uint8_t seed,
+                                                     const OpStep *steps,
+                                                     size_t count, Arena &a,
+                                                     Arena &b) {
   return replay_steps(seed, steps, count, StepSet::PRIMITIVE_ONLY, a, b);
 }
 
