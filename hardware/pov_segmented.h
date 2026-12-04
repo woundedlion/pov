@@ -223,6 +223,13 @@ public:
 
     led_controller.begin();
     led_controller.apply_default_calibration();
+    hs::set_panic_park_hook([] {
+      timer.end();
+      detachInterrupt(digitalPinToInterrupt(PIN_SYNC_RX));
+      park_sync_out();
+      digitalWriteFast(PIN_SYNC_TX, LOW);
+      led_controller.park_black();
+    });
 
     // Enable the DWT cycle counter the flywheel timebase reads: TRCENA gates the
     // DWT block on, then CYCCNTENA starts the counter.

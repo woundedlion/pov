@@ -119,6 +119,16 @@ public:
     return true;
   }
 
+#ifdef ARDUINO
+  /** @brief Blanks the strip using the prepacked trailing black frame.
+   * @pre The display timer has been stopped. */
+  HS_FLASH_MEMBER void park_black() {
+    auto &frame = frames[0];
+    frame.flush(frame.size_with_strobe());
+    spi.park_black(frame.data() + frame.size(), frame.size());
+  }
+#endif
+
   // --- Diagnostics ---
   /**
    * @brief Counts submit attempts refused while the prior transfer is in flight.

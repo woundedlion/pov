@@ -49,6 +49,14 @@ public:
     restore_correction_baseline();
     FastLED.setBrightness(255);
 #endif
+    hs::set_panic_park_hook([] {
+      timer.end();
+#ifdef USE_DMA_LEDS
+      led_controller.park_black();
+#else
+      FastLED.showColor(CRGB::Black);
+#endif
+    });
   }
 
   /**
@@ -105,7 +113,6 @@ private:
     HS_CHECK(effect->width() % 2 == 0,
              "POVDisplay: effect canvas width must be even");
     x = 0;
-    IntervalTimer timer;
     static_assert(RPM > 0, "POVDisplay: RPM must be positive");
     const unsigned long cols_per_min =
         static_cast<unsigned long>(RPM) * effect->width();
@@ -229,6 +236,7 @@ private:
                                      pov::window_start_us(target + 1, RPM)});
   }
 
+  inline static IntervalTimer timer; ///< Column timer for the active show.
   static Effect *effect; /**< Currently running effect; the ISR only reads it.
                               Written only while the column timer is detached. */
   static int x; /**< Current column index being displayed (virtual position).

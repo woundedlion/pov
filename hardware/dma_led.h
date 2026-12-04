@@ -127,6 +127,40 @@ public:
         "DMA channel wedged — in-flight transfer outlived the watchdog; completion ISR never fired");
   }
 
+  /** @brief Sends a flushed black frame during fatal display shutdown.
+   * @param data Prepacked, flushed black frame with static lifetime.
+   * @param len Byte length of the frame.
+   * @pre The display timer has been stopped. */
+  HS_FLASH_MEMBER void park_black(const uint8_t *data, size_t len) {
+    if (!initialized)
+      return;
+    const uint32_t channel_bit = uint32_t{1} << dma_channel.channel;
+    constexpr uint32_t POLL_LIMIT = 100000;
+    const auto wait_idle = [&] {
+      // The completion ISR may be masked by the faulting interrupt.
+      for (uint32_t remaining = POLL_LIMIT; remaining != 0; --remaining)
+        if ((DMA_ERQ & channel_bit) == 0 &&
+            (dma_channel.TCD->CSR & DMA_TCD_CSR_ACTIVE) == 0 &&
+            (LPSPI4_SR & LPSPI_SR_MBF) == 0)
+          return true;
+      return false;
+    };
+    if (!wait_idle()) {
+      dma_channel.disable();
+      asm volatile("dsb" ::: "memory");
+      if ((dma_channel.TCD->CSR & DMA_TCD_CSR_ACTIVE) != 0)
+        return;
+      LPSPI4_CR |= LPSPI_CR_RTF | LPSPI_CR_RRF;
+      dma_channel.clearError();
+    }
+    dma_channel.clearInterrupt();
+    dma_channel.clearComplete();
+    dma_channel.sourceBuffer(data, len);
+    dma_channel.enable();
+    if (!wait_idle())
+      dma_channel.disable();
+  }
+
 private:
   /**
    * @brief DMA completion ISR: clears the interrupt and marks the transfer done.

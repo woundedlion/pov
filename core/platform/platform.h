@@ -380,6 +380,18 @@ inline unsigned long micros() { return hs::micros(); }
 // ---------------------------------------------------------------------------
 namespace hs {
 
+#ifdef ARDUINO
+namespace detail {
+inline void (*panic_park_hook)() = nullptr;
+}
+
+/** @brief Registers a one-shot callback to park the active display on failure.
+ * @param hook Interrupt-safe callback, or nullptr to clear it. */
+inline void set_panic_park_hook(void (*hook)()) {
+  __atomic_store_n(&detail::panic_park_hook, hook, __ATOMIC_RELAXED);
+}
+#endif
+
 /**
  * @brief Backing routine for HS_CHECK: logs a located breadcrumb then traps.
  * @param site Source location and host condition text, built by HS_CHECK_SITE.
@@ -389,6 +401,11 @@ namespace hs {
  */
 [[noreturn]] HS_FLASH_INLINE __attribute__((format(printf, 2, 3))) inline void
 check_fail(const char *site, const char *fmt, ...) {
+#ifdef ARDUINO
+  if (auto hook = __atomic_exchange_n(&detail::panic_park_hook, nullptr,
+                                      __ATOMIC_RELAXED))
+    hook();
+#endif
   char msg[256];
   va_list args;
   va_start(args, fmt);
