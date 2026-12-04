@@ -57,9 +57,12 @@ def _one_value(node, key):
 
 def _decimal(value, field):
     try:
-        return Decimal(str(value))
+        number = Decimal(str(value))
     except InvalidOperation as error:
         raise MetadataError(f"invalid decimal for {field}: {value}") from error
+    if not number.is_finite():
+        raise MetadataError(f"{field} must be finite: {value}")
+    return number
 
 
 def _point(node, key):
@@ -185,8 +188,6 @@ def dielectric_stackup(stackup):
         if layer_type not in (["core"], ["prepreg"]):
             continue
         thickness = _decimal(_one_value(layer, "thickness"), "dielectric thickness")
-        if not thickness.is_finite():
-            raise MetadataError("dielectric thickness must be finite")
         thickness_mm = _format_decimal(thickness)
         material = sexp.val(layer, "material") or [None]
         layers.append([str(layer[1]), str(layer_type[0]), thickness_mm, str(material[0])])
