@@ -46,10 +46,12 @@ public:
                          generated_recipe(params, chroma)));
       } else if (type == Type::GRADIENT) {
         const auto stop = [](float position, float r, float g, float b) {
+          const auto channel = [](float value) {
+            return static_cast<uint8_t>(hs::clamp(value, 0.0f, 1.0f) * 255.0f +
+                                        0.5f);
+          };
           return std::pair<float, CPixel>{
-              position, CPixel(static_cast<uint8_t>(r * 255.0f + 0.5f),
-                               static_cast<uint8_t>(g * 255.0f + 0.5f),
-                               static_cast<uint8_t>(b * 255.0f + 0.5f))};
+              position, CPixel(channel(r), channel(g), channel(b))};
         };
         const auto &gradient = source->emplace<Gradient>(
             {stop(0.0f, params.gradient_start_r, params.gradient_start_g,
