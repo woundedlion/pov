@@ -495,6 +495,14 @@ private:
                       const WarpField &warp, WarpControl *controls,
                       CapOffset *sample_caps);
 
+  /** @brief Whether the full-width layout needs a filtered infill row.
+   * @param downsample Coarse-grid downsampling factor.
+   * @return True when infill requires a temporary row. */
+  static constexpr bool keeps_filtered_row(int downsample) {
+    return downsample > 1 || !SphereField::HAS_NORTH_POLE ||
+           !SphereField::HAS_SOUTH_POLE;
+  }
+
   /**
    * @brief Resolves the frame's warp field and composite inputs.
    * @param cv Target canvas.

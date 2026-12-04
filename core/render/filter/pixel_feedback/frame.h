@@ -47,13 +47,10 @@ inline size_t Feedback<W, H>::uncached_scratch_bytes(int ds) {
   const SphereField field = field_for(ds);
   const int rings = field.ring_count();
   const PolarRings polar = polar_rings(field, rings);
-  const size_t retained =
-      2 * rings * columns * sizeof(int16_t) +
-      polar.rows() * columns * sizeof(CapOffset) +
-      H * (sizeof(RowGeometry) + sizeof(int16_t)) +
-      ((ds > 1 || !SphereField::HAS_NORTH_POLE || !SphereField::HAS_SOUTH_POLE)
-           ? W * sizeof(::Pixel)
-           : 0);
+  const size_t retained = 2 * rings * columns * sizeof(int16_t) +
+                          polar.rows() * columns * sizeof(CapOffset) +
+                          H * (sizeof(RowGeometry) + sizeof(int16_t)) +
+                          (keeps_filtered_row(ds) ? W * sizeof(::Pixel) : 0);
   const size_t populate = 2 * field.sample_count() * sizeof(int16_t) +
                           polar.samples * sizeof(CapOffset);
   ArenaFootprint composite{retained};
@@ -398,9 +395,7 @@ Feedback<W, H>::prepare_flush(Canvas &cv, float alpha, Arena &scratch,
       acquire_warp_field(scratch, grid, band, cv.frame_number(), reused, prior);
   ctx.geometry.warp = ctx.geometry.end;
   ctx.frames.filtered_row =
-      (!band.x_clip.active &&
-       (grid.downsample > 1 || !SphereField::HAS_NORTH_POLE ||
-        !SphereField::HAS_SOUTH_POLE))
+      (!band.x_clip.active && keeps_filtered_row(grid.downsample))
           ? scratch.allocate_n<::Pixel>(W)
           : nullptr;
 
