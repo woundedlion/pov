@@ -6,11 +6,12 @@ set -euo pipefail
 # shellcheck source=tools/ci/common.sh
 . "$(dirname "$0")/common.sh"
 
-cmake --preset tests -DHS_INSTALL_GIT_HOOKS=OFF -DHS_REQUIRE_GENERATORS=ON "$@"
-cmake --build --preset tests --target srgb_decode_gen
+dir=${HS_SRGB_BUILD_DIR:-build/srgb-provenance}
+cmake --preset tests -B "$dir" -DHS_INSTALL_GIT_HOOKS=OFF -DHS_REQUIRE_GENERATORS=ON "$@"
+cmake --build "$dir" --target srgb_decode_gen
 mkdir -p build/provenance
-generated=build/provenance/srgb_decode_lut.generated.h
-./build/tests/tests/srgb_decode_gen "$generated"
+generated=$dir/srgb_decode_lut.generated.h
+"$dir/tests/srgb_decode_gen" "$generated"
 require_regenerated core/color/srgb_decode_lut.h "$generated" \
   scripts/generate_srgb_decode.cpp \
-  "cmake --build --preset tests --target srgb_decode_gen && ./build/tests/tests/srgb_decode_gen"
+  "cmake --build \"$dir\" --target srgb_decode_gen && \"$dir/tests/srgb_decode_gen\""

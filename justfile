@@ -202,7 +202,7 @@ reaction-graph-check:
 # Validate the generated sRGB decoder tables.
 srgb-decode-check:
     {{ python_command }} tools/build_pins.py --check-tool cmake
-    bash tools/ci/srgb_decode_provenance.sh -DHS_INSTALL_GIT_HOOKS=ON
+    bash tools/ci/srgb_decode_provenance.sh
 
 # Validate promoted shader document provenance.
 patterns-check:
