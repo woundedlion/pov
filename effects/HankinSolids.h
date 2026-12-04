@@ -155,6 +155,12 @@ public:
     }
   }
 
+  /** @brief Tracks manual changes to the paused interlace sweep. */
+  void parameter_written() override {
+    if (anims_paused && params.hankin_angle != sweep_angle)
+      manual_angle = true;
+  }
+
 private:
   friend struct ::hs_test::conway_soak_tests::HankinWalkProbe;
   friend struct ::hs_test::effects_tests::HankinSolidsWhiteBox;
@@ -234,7 +240,7 @@ private:
    * @param frames Elapsed frames.
    * @param span Frames until the ramp reaches one.
    * @return Ramp weight in [0, 1]. */
-  static HS_HOT_INLINE float ramp_weight(int frames, int span) {
+  static HS_HOT_INLINE float ramp_weight(float frames, int span) {
     if (frames <= 0)
       return 0.0f;
     if (frames >= span)
@@ -253,16 +259,16 @@ private:
   /** @brief Collapse-shaping weight.
    * @param frames_away Frames from the collapse.
    * @return Clamped shape weight. */
-  static float shape_weight(int frames_away) {
+  static float shape_weight(float frames_away) {
     return ramp_weight(frames_away, SHAPE_FRAMES);
   }
 
   using ShapeWeights = HankinSolidsDetail::ShapeWeights;
   using FrameHandoff = HankinSolidsDetail::FrameHandoff;
 
-  HS_FLASH_MEMBER static ShapeWeights shape_weights(int cycle_frame) {
-    const int to_close = HANKIN_SWEEP_FRAMES - cycle_frame;
-    const int from_mid = cycle_frame - HANKIN_SWEEP_FRAMES / 2;
+  HS_FLASH_MEMBER static ShapeWeights shape_weights(float cycle_frame) {
+    const float to_close = HANKIN_SWEEP_FRAMES - cycle_frame;
+    const float from_mid = cycle_frame - HANKIN_SWEEP_FRAMES / 2;
     return {shape_weight(cycle_frame), shape_weight(to_close),
             hs::clamp(static_cast<float>(to_close) / STRAP_TERMINAL_FRAMES,
                       0.0f, 1.0f),
@@ -281,6 +287,13 @@ private:
     return {shape_weights(cycle_frame), shape_weights(previous_frame),
             strap_blend_weight(cycle_frame), strap_blend_weight(previous_frame),
             cycle_frame != previous_frame};
+  }
+
+  static ShapeWeights manual_shape_weights(float angle) {
+    const float unit_angle = hs::clamp(angle / (math::PI_F * 0.5f), 0.0f, 1.0f);
+    const float frame =
+        (HANKIN_SWEEP_FRAMES / math::PI_F) * asinf(sqrtf(unit_angle));
+    return shape_weights(frame);
   }
 
   /**
@@ -670,6 +683,10 @@ private:
   HS_FLASH_MEMBER void start_hankin_cycle() {
     hankin_cycle_frame = 0;
     drawn_cycle.reset();
+    drawn_angle.reset();
+    manual_angle = false;
+    drawn_manually = false;
+    sweep_angle = params.hankin_angle;
     swept_idx = palette_idx;
     std::fill(std::begin(swept_used), std::end(swept_used), false);
     for (const auto topology : hankin_mesh.topology)
@@ -706,31 +723,49 @@ private:
                        "HankinSolids: per-frame mesh counts changed; the "
                        "persistent re-bind would grow the arena");
               const int cycle_frame = hankin_cycle_frame;
-              if (!anims_paused)
+              if (!anims_paused) {
                 ++hankin_cycle_frame;
+                sweep_angle = params.hankin_angle;
+                manual_angle = false;
+              }
               const int previous_frame = record_cycle_draw(cycle_frame);
-              const float previous_angle = drawn_angle;
-              drawn_angle = params.hankin_angle;
+              const float previous_angle =
+                  drawn_angle.start(params.hankin_angle);
+              const bool previous_manual =
+                  drawn_angle.initialized && !Spacetime::flat_surface()
+                      ? drawn_manually
+                      : manual_angle;
+              drawn_angle.capture(params.hankin_angle);
+              drawn_manually = manual_angle;
+              FrameHandoff handoff = frame_handoff(cycle_frame, previous_frame);
+              if (manual_angle) {
+                handoff.current = manual_shape_weights(params.hankin_angle);
+                handoff.strap_blend = 1.0f;
+              }
+              if (previous_manual) {
+                handoff.previous = manual_shape_weights(previous_angle);
+                handoff.previous_strap_blend = 1.0f;
+              }
+              handoff.moves |= previous_angle != params.hankin_angle;
               // Blended strap LUTs and the previous endpoint's mesh live in
               // scratch_b for this frame only.
               ScratchScope blend_guard(scratch_arena_b);
               BakedPalette blended[NUM_PALETTES];
               const BakedPalette *star_by_slot[NUM_PALETTES];
               const BakedPalette *strap_by_slot[NUM_PALETTES];
-              resolve_hankin_slot_luts(
-                  cycle_frame, previous_frame != cycle_frame, blended,
-                  star_by_slot, strap_by_slot, scratch_arena_b);
+              resolve_hankin_slot_luts(manual_angle ? STRAP_BLEND_FRAMES
+                                                    : cycle_frame,
+                                       handoff.moves, blended, star_by_slot,
+                                       strap_by_slot, scratch_arena_b);
               PolyMesh drawn;
-              if (previous_frame != cycle_frame &&
-                  previous_angle != params.hankin_angle) {
+              if (previous_angle != params.hankin_angle) {
                 HS_PROFILE(hk_update_hankin);
                 MeshOps::update_hankin(compiled_hankin, drawn, scratch_arena_b,
                                        previous_angle);
               }
               // Collapse points: strap birth at the opening bookend, strap
               // close at the closing one, star close at the midpoint.
-              draw_mesh(c, hankin_mesh, star_by_slot, strap_by_slot,
-                        frame_handoff(cycle_frame, previous_frame),
+              draw_mesh(c, hankin_mesh, star_by_slot, strap_by_slot, handoff,
                         drawn.vertices.is_empty() ? nullptr
                                                   : drawn.vertices.data());
             },
@@ -940,8 +975,11 @@ private:
                 "before growing the palette bank past 8");
   int hankin_cycle_frame = 0; /**< Sprite draws since the opening bookend
                                     of the active hankin cycle. */
-  Spacetime::Retained<int> drawn_cycle; ///< Last Hankin sprite cycle frame.
-  float drawn_angle = 0.0f; /**< Interlace angle of the last hankin draw. */
+  Spacetime::Retained<int> drawn_cycle;   ///< Last Hankin sprite cycle frame.
+  Spacetime::Retained<float> drawn_angle; ///< Last drawn interlace angle.
+  float sweep_angle = 0.0f;    ///< Latest sweep-driven interlace angle.
+  bool manual_angle = false;   ///< Paused angle written by a parameter edit.
+  bool drawn_manually = false; ///< Last draw used manual-angle shading.
 
   uint8_t node_face_palette[MAX_NODE_FACES] =
       {}; /**< Displayed palette per node base face. */
