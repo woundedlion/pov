@@ -100,6 +100,9 @@ inline bool field_value_admitted(const ParamFieldInfo &info, double value) {
   if (info.enum_count > 0)
     return value >= 0.0 && value < info.enum_count &&
            std::floor(value) == value;
+  constexpr double FLOAT_MAX = std::numeric_limits<float>::max();
+  if (!(value >= -FLOAT_MAX && value <= FLOAT_MAX))
+    return false;
   const float scalar = static_cast<float>(value);
   return scalar >= info.min && scalar <= info.max;
 }
