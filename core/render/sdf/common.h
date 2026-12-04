@@ -1071,7 +1071,7 @@ inline bool emit_cap_interval(float cos_cap, float ny, float r_val,
   if (C_min < -1.0f)
     return false; // Full scan fallback
 
-  float d_alpha = math::fast_acos(C_min);
+  float d_alpha = math::fast_acos(C_min) + ANNULAR_ANGLE_PAD;
   float scale = W / math::TWO_PI_F;
   float x1 = floorf((alpha_angle - d_alpha) * scale);
   float x2 = ceilf((alpha_angle + d_alpha) * scale);

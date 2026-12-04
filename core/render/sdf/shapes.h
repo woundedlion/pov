@@ -599,13 +599,14 @@ struct Line : CapBoundedLeaf<Line> {
     }
     float margin = thickness + BOUNDS_MARGIN;
 
-    // Bounding cap centered on the segment midpoint. Antipodal endpoints sum to
-    // ~0 (no defined midpoint); guard the normalize.
-    mid = math::normalized_or(a + b, math::Vector(1, 0, 0));
+    const math::Vector midpoint =
+        math::dot(a, b) < 0.0f ? edge_a + edge_b : a + b;
+    mid = math::normalized_or(midpoint, math::X_AXIS);
     const AxisProjection axis = project_axis(mid);
     // A cap wider than pi covers the sphere; cos turns back up past pi, so an
     // unclamped radius would report a tighter cap than the arc occupies.
-    float cap_radius = std::min(len * 0.5f + thickness, math::PI_F);
+    float cap_radius =
+        std::min(len * 0.5f + thickness + 3.0f * ANNULAR_ANGLE_PAD, math::PI_F);
     cap = {axis.ny,
            axis.r_val,
            axis.alpha_angle,
