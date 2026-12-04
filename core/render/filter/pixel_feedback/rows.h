@@ -437,8 +437,12 @@ Feedback<W, H>::sample_lane(const FlushContext &ctx, int arm,
   const bool across = lane.side == Side::BEHIND && ctx.frames.back != nullptr;
   if (across)
     return sample_across(ctx, arm, lane.read.x, lane.read.y);
-  if (lane.side != Side::WITHIN)
-    lane.read.elapsed += lane.side == Side::AHEAD ? 1.0f : -1.0f;
+  if (lane.side != Side::WITHIN) {
+    const float column = lane.read.x - arm;
+    lane.read.elapsed += lane.side == Side::AHEAD
+                             ? hs::clamp(column - (HALF - 1.0f), 0.0f, 1.0f)
+                             : hs::clamp(column, -1.0f, 0.0f);
+  }
   return sample_bilinear_prev(ctx.geometry.grid.field, ctx.frames.previous,
                               ctx.poles.previous, lane.read.x, lane.read.y);
 }
