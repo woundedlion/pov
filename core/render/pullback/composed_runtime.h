@@ -1033,14 +1033,15 @@ private:
   static bool palette_cache_controls_eligible(const Params &value) {
     if constexpr (SpecT::INITIAL_CACHE_CONTROLS_ONLY) {
       const auto initial = Derived::initial_params();
-      const bool color_matches =
+      bool matches =
           value.template get<"color">() == initial.template get<"color">();
-      if constexpr (Params::template HAS<"modulation">)
-        return color_matches &&
-               value.template get<"modulation">().modulation ==
-                   initial.template get<"modulation">().modulation;
-      else
-        return color_matches;
+      value.visit([&]<typename Resource>(const auto &family) {
+        if constexpr (Resource::KIND == ResourceKind::MODULATION)
+          matches =
+              matches && family.modulation ==
+                             initial.template get<Resource::KEY>().modulation;
+      });
+      return matches;
     } else
       return true;
   }
