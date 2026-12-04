@@ -19,11 +19,11 @@ def generation_blockers():
     """Return missing stock libraries and CLI prerequisites."""
     blockers = []
     if not os.path.isdir(sexp.KICAD_SHARE):
-        blockers.append(f"KiCad {sexp.KICAD_MAJOR} stock symbols not found; "
+        blockers.append(f"KiCad {sexp.KICAD_MAJOR} stock symbols not found at {sexp.KICAD_SHARE}; "
                         "set KICAD_SYMBOL_DIR")
     footprints = sexp.find_kicad_data_dir("footprints", "KICAD_FOOTPRINT_DIR")
     if not os.path.isdir(footprints):
-        blockers.append(f"KiCad {sexp.KICAD_MAJOR} stock footprints not found; "
+        blockers.append(f"KiCad {sexp.KICAD_MAJOR} stock footprints not found at {footprints}; "
                         "set KICAD_FOOTPRINT_DIR")
     cli_error = pinned_kicad_cli_error()
     if cli_error:

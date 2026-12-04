@@ -47,13 +47,13 @@ def kicad_data_dir_patterns(kind):
 def find_kicad_data_dir(kind, env_name):
     """Locate a stock KICAD_MAJOR data directory or return an absolute missing path.
 
-    An existing env override takes precedence and is not version-checked.
+    A set env override takes precedence and is not version-checked.
     Discovery accepts pinned major.minor or unversioned paths and prefers the
     pinned version at the first matching pattern. Callers test the result with isdir().
     """
     env = os.environ.get(env_name)
-    if env and os.path.isdir(env):
-        return env
+    if env:
+        return os.path.abspath(env)
     for pattern in kicad_data_dir_patterns(kind):
         hits = [hit for hit in glob.glob(pattern)
                 if kicad_version_key(hit) in ((0, 0), (KICAD_MAJOR, KICAD_MINOR))]
@@ -313,7 +313,7 @@ def load_lib(libname):
     if libname not in _LIB_CACHE:
         if not os.path.isdir(KICAD_SHARE):
             raise RuntimeError(
-                "KiCad stock symbol libraries not found; set KICAD_SYMBOL_DIR "
+                f"KiCad stock symbol libraries not found at {KICAD_SHARE}; set KICAD_SYMBOL_DIR "
                 "to a share/kicad/symbols directory, or install KiCad in one "
                 "of: " + ", ".join(kicad_data_dir_patterns("symbols")))
         path = os.path.join(KICAD_SHARE, libname + ".kicad_sym")

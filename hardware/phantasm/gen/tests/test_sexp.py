@@ -211,6 +211,13 @@ class FindKicadDataDirTests(unittest.TestCase):
             self.assertEqual(
                 sexp.find_kicad_data_dir("symbols", "KICAD_SYMBOL_DIR"), str(GEN))
 
+    def test_missing_override_takes_precedence_over_discovery(self):
+        missing = Path("missing-kicad-install") / "symbols"
+        with mock.patch.dict(os.environ, {"KICAD_SYMBOL_DIR": str(missing)}), \
+                mock.patch.object(sexp.glob, "glob", return_value=["/usr/share/kicad/symbols"]):
+            self.assertEqual(sexp.find_kicad_data_dir("symbols", "KICAD_SYMBOL_DIR"),
+                             str(missing.resolve()))
+
 
 if __name__ == "__main__":
     unittest.main()
