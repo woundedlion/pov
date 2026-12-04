@@ -265,6 +265,9 @@ inline Config interpolate(const Config &a, const Config &b, float fraction) {
 using Source = std::variant<
     Pattern::SphereNoise::Prepared, Pattern::DirectionalSine::Prepared,
     Pattern::SphereInterference::Prepared, Pattern::SphereSmoothGrid::Prepared>;
+/// Slots of the prepared source variant.
+enum SourceSlot : size_t { NOISE, SINE, INTERFERENCE, GRID };
+static_assert(std::variant_size_v<Source> == GRID + 1);
 struct Prepared;
 /// Prepared source callback accepting a normalized sphere direction.
 using Evaluator = float (*)(const Prepared &, const Pattern::SphereDirection &);
@@ -299,7 +302,7 @@ sample_unit_noise_origin(const Prepared &prepared,
   const auto &v = direction.value();
   const math::Vector q{v.x + math::NOISE_LOOP_RADIUS, v.y, v.z};
   return Pattern::SphereNoise::sample_coordinate(
-      q, std::get<0>(prepared.source), true);
+      q, std::get<NOISE>(prepared.source), true);
 }
 /** @brief Samples an immutable source at its registered variant index.
  * @tparam Sampler Built-in sphere sampler.
@@ -313,11 +316,15 @@ inline float sample_direct(const Prepared &prepared,
   return Sampler::sample(direction, std::get<Index>(prepared.source));
 }
 /// Built-in evaluators in source variant order.
-inline constexpr std::array DIRECT_SAMPLERS = {
-    &sample_direct<Pattern::SphereNoise, 0>,
-    &sample_direct<Pattern::DirectionalSine, 1>,
-    &sample_direct<Pattern::SphereInterference, 2>,
-    &sample_direct<Pattern::SphereSmoothGrid, 3>};
+inline constexpr auto DIRECT_SAMPLERS = [] {
+  std::array<Evaluator, std::variant_size_v<Source>> samplers{};
+  samplers[NOISE] = &sample_direct<Pattern::SphereNoise, NOISE>;
+  samplers[SINE] = &sample_direct<Pattern::DirectionalSine, SINE>;
+  samplers[INTERFERENCE] =
+      &sample_direct<Pattern::SphereInterference, INTERFERENCE>;
+  samplers[GRID] = &sample_direct<Pattern::SphereSmoothGrid, GRID>;
+  return samplers;
+}();
 } // namespace Detail
 /** @brief Samples the prepared byte cube along an admitted direction.
  * @param prepared Endpoint source with cube storage.
@@ -883,7 +890,6 @@ template <bool Baked = true> struct Resources {
     prepared.cube = {table.data(),
                      config.enabled &&
                          config.evaluation == Pattern::Evaluation::BAKED_CUBE};
-    enum SourceSlot : size_t { NOISE, SINE, INTERFERENCE, GRID };
     decltype(Prepared::evaluate) direct = nullptr;
     switch (config.source) {
     case Pattern::SourceKind::DISPLACEMENT:

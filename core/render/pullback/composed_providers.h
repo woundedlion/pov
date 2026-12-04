@@ -1251,11 +1251,11 @@ struct ModulationProvider {
           prepare_noise_phase(result, resource, frame);
         else if (source == Pattern::SourceKind::SPHERE_SMOOTH_GRID &&
                  (direct || SourceParams::AXIAL_CUBE))
-          prepare_wave_pair_phase<Pattern::SourceKind::SPHERE_SMOOTH_GRID>(
-              result, resource, frame.temporal.fraction);
+          prepare_wave_pair_phase<Modulation::GRID>(result, resource,
+                                                    frame.temporal.fraction);
         if constexpr (INTERFERENCE_PHASE)
           if (source == Pattern::SourceKind::SPHERE_INTERFERENCE)
-            prepare_wave_pair_phase<Pattern::SourceKind::SPHERE_INTERFERENCE>(
+            prepare_wave_pair_phase<Modulation::INTERFERENCE>(
                 result, resource, frame.temporal.fraction);
         if constexpr (SINE_PHASE)
           if (source == Pattern::SourceKind::DIRECTIONAL_SINE &&
@@ -1368,20 +1368,19 @@ private:
   }
 
   /** @brief Prepares the interpolated phases of a two-wave source.
-   * @tparam Source Smooth grid or interference.
+   * @tparam Slot Smooth grid or interference variant slot.
    * @tparam Resource Endpoint modulation views.
    * @param result Column state receiving both waves.
    * @param resource Retained and current sources.
    * @param fraction Column frame fraction. */
-  template <Pattern::SourceKind Source, typename Resource>
+  template <Modulation::SourceSlot Slot, typename Resource>
   HS_HOT_INLINE static void prepare_wave_pair_phase(PhasePrepared &result,
                                                     const Resource &resource,
                                                     float fraction) {
     if (!phase_endpoints_ready(resource))
       return;
-    constexpr size_t INDEX = static_cast<size_t>(Source);
-    const auto &a = std::get<INDEX>(resource.previous_modulation->source);
-    const auto &b = std::get<INDEX>(resource.modulation->source);
+    const auto &a = std::get<Slot>(resource.previous_modulation->source);
+    const auto &b = std::get<Slot>(resource.modulation->source);
     result.grid = b;
     result.grid.a.phase_turns =
         Spacetime::ClockInterval(a.a.phase_turns, b.a.phase_turns, 1.0f)

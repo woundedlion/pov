@@ -94,13 +94,13 @@ sample_column_phase(const FieldSample &field, const PhaseModulationState &state,
       return Pattern::bounded_scalar(Pattern::SphereNoise::sample_fallback(
           math::noise_sphere_coordinate(unit, noise.scale, offset), noise));
     };
-    return hs::lerp(sample(std::get<0>(a.source)),
-                    sample(std::get<0>(b.source)), fraction);
+    return hs::lerp(sample(std::get<Modulation::NOISE>(a.source)),
+                    sample(std::get<Modulation::NOISE>(b.source)), fraction);
   }
   if (state.source == Pattern::SourceKind::DIRECTIONAL_SINE) {
-    auto wave = std::get<1>(b.source);
-    wave.phase_turns =
-        phase(std::get<1>(a.source).phase_turns, wave.phase_turns);
+    auto wave = std::get<Modulation::SINE>(b.source);
+    wave.phase_turns = phase(std::get<Modulation::SINE>(a.source).phase_turns,
+                             wave.phase_turns);
     return Pattern::DirectionalSine::sample(scratch.admit(field.sphere), wave);
   }
   const auto wave_pair = [&](const auto &old, auto waves) {
@@ -112,10 +112,12 @@ sample_column_phase(const FieldSample &field, const PhaseModulationState &state,
     if (state.source == Pattern::SourceKind::SPHERE_INTERFERENCE)
       return Pattern::SphereInterference::sample(
           scratch.admit(field.sphere),
-          wave_pair(std::get<2>(a.source), std::get<2>(b.source)));
+          wave_pair(std::get<Modulation::INTERFERENCE>(a.source),
+                    std::get<Modulation::INTERFERENCE>(b.source)));
   return Pattern::SphereSmoothGrid::sample(
       scratch.admit(field.sphere),
-      wave_pair(std::get<3>(a.source), std::get<3>(b.source)));
+      wave_pair(std::get<Modulation::GRID>(a.source),
+                std::get<Modulation::GRID>(b.source)));
 }
 
 /** @brief Column-bound palette and ordered phase modulation sources. */
