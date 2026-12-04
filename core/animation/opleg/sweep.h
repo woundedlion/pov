@@ -31,9 +31,9 @@ OpLeg::sweep_phase(const Transients &tr, float progress) const {
 
 inline __attribute__((always_inline)) OpLeg::SweepPhase
 OpLeg::phase_at(const Transients &tr, float frame) const {
-  // Clamp easing to the compiled topology-constant interval.
-  const float progress =
-      hs::clamp(easing_fn(frame / static_cast<float>(duration)), 0.0f, 1.0f);
+  const float time =
+      hs::clamp(frame / static_cast<float>(duration), 0.0f, 1.0f);
+  const float progress = hs::clamp(easing_fn(time), 0.0f, 1.0f);
   return sweep_phase(tr, progress);
 }
 
