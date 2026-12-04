@@ -352,6 +352,30 @@ struct DistortedRingStack {
   }
 
   /**
+   * @brief Scans a pole row with column-dependent fill suppression.
+   * @tparam W Canvas width in pixels.
+   * @tparam Shade Per-pixel shader.
+   * @param pieces Admitted column ranges.
+   * @param axis Ring stack axis.
+   * @param up Rotated vertical direction for each shared arm column.
+   * @param sin_phi Sine of the row's polar angle.
+   * @param shade Draws a surviving pixel.
+   */
+  template <int W, typename Shade>
+  HS_HOT_FLASH_MEMBER static void
+  draw_pole_row(const WindowPieces &pieces, const math::Vector &axis,
+                const math::Vector *up, float sin_phi, const Shade &shade) {
+    walk_pieces_once(pieces, [&](int x) __attribute__((always_inline)) {
+      const float ny = math::dot(axis, up[x < W / 2 ? x : x - W / 2]);
+      const float r = sqrtf(fmaxf(0.0f, 1.0f - ny * ny));
+      if (r >= SDF::MIN_HORIZONTAL_PROJ &&
+          fabsf(r * sin_phi) < SDF::INTERVAL_DENOM_EPS)
+        return;
+      shade(x);
+    });
+  }
+
+  /**
    * @brief Fused stack scan shared by the fixed and rotated-basis draws.
    * @tparam W Canvas width in pixels.
    * @tparam H Canvas height in pixels.
@@ -430,14 +454,7 @@ struct DistortedRingStack {
       };
       if constexpr (COLUMN_TIME) {
         if (fabsf(SDF::MIN_HORIZONTAL_PROJ * sp) < SDF::INTERVAL_DENOM_EPS) {
-          walk_pieces_once(pieces, [&](int x) __attribute__((always_inline)) {
-            const float ny = math::dot(axis_v, up[x < W / 2 ? x : x - W / 2]);
-            const float r = sqrtf(fmaxf(0.0f, 1.0f - ny * ny));
-            if (r >= SDF::MIN_HORIZONTAL_PROJ &&
-                fabsf(r * sp) < SDF::INTERVAL_DENOM_EPS)
-              return;
-            shade(x);
-          });
+          draw_pole_row<W>(pieces, axis_v, up, sp, shade);
           continue;
         }
       }
