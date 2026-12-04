@@ -397,6 +397,28 @@ public:
       }
       return refusal.result;
     }
+    if (morph != nullptr &&
+        ops[source_index].op->runtime.translation_lattice != nullptr) {
+      const auto overflows = [&](const void *endpoint) {
+        return Pullback::Interp::plane_bound_overflow(ops, [&](size_t index) {
+                 return index == source_index
+                            ? endpoint
+                            : static_cast<const void *>(candidates[index]);
+               }) >= 0;
+      };
+      const auto refuse_endpoint = [&](const auto &endpoint_writes) {
+        refused_name = written_name(writes, 0, source_index);
+        if (refused_name == nullptr)
+          refused_name =
+              written_name(endpoint_writes, source_index, source_index);
+        refusal_warning = Pullback::Interp::PLANE_GROWTH_WARNING;
+        return ParamSetResult::INADMISSIBLE;
+      };
+      if (overflows(source_from))
+        return refuse_endpoint(morph->from);
+      if (overflows(source_to))
+        return refuse_endpoint(morph->to);
+    }
     for (size_t index = 0; index < ops.size(); ++index)
       std::memcpy(program.param_block(index), candidates[index],
                   ops[index].op->runtime.param.size);
