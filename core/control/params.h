@@ -215,10 +215,13 @@ public:
       return ParamSetResult::READONLY;
     if (!std::isfinite(value))
       return ParamSetResult::NON_FINITE;
-    if (is_enum() || is_integer())
-      value = roundf(value);
-    if (!is_bool())
+    if (is_bool()) {
+      value = value > 0.5f ? 1.0f : 0.0f;
+    } else {
+      if (is_enum() || is_integer())
+        value = roundf(value);
       value = std::clamp(value, min, max);
+    }
     if (option_values != nullptr) {
       for (int i = 0; i < option_count; ++i)
         if (value == static_cast<float>(option_values[i]))
