@@ -13,6 +13,7 @@
 #include <cstdint>
 #include <cstring>
 
+#include "core/platform/attributes.h"
 #include "core/render/ray/camera.h"
 #include "core/render/ray/shade.h"
 #include "core/render/sdf/framework.h"
@@ -578,7 +579,7 @@ trace_4d(const math::Vector &direction, const Raycast::PreparedCamera &camera,
   std::array<float, 4> ambient;
   for (int axis = 0; axis < 4; ++axis)
     ambient[axis] = math::dot(direction, projection.embedding[axis]);
-  const auto fallback = [&] {
+  const auto fallback = [&]() HS_HOT_FLASH_MEMBER {
     const SDF::OctetEvents4 events(framework, projection, direction,
                                    camera.radial_start, near_value, footprint);
     return trace_events(events, camera.interval, limits, appearance);
@@ -597,11 +598,11 @@ trace_4d(const math::Vector &direction, const Raycast::PreparedCamera &camera,
   }
   const int budget =
       std::min(limits.max_candidates, CoveredCrossings::CAPACITY);
-  if (!(rates[3] * span <= 2.0f * (budget + 1)))
+  if (!(rates[3] * span <= 2.0f * (budget + 1))) [[unlikely]]
     return fallback();
   std::array<float, 4> positions, speeds, inverses;
   prepare_octet_planes(origins, rates, positions, speeds, inverses);
-  if (!Raycast::finite(positions[0]))
+  if (!Raycast::finite(positions[0])) [[unlikely]]
     return fallback();
   const float support_rate = .5f * footprint.angular_radius * inverse_scale;
   const float support_base =
@@ -627,7 +628,7 @@ trace_4d(const math::Vector &direction, const Raycast::PreparedCamera &camera,
   if (!walk_octet_family(walk, -1, -1.0f, DIFFERENCES) ||
       !walk_octet_family(walk, 0, 1.0f, FIRST_SUMS) ||
       !walk_octet_family(walk, 1, 1.0f, SECOND_SUMS) ||
-      !walk_octet_family(walk, 2, 1.0f, THIRD_SUM))
+      !walk_octet_family(walk, 2, 1.0f, THIRD_SUM)) [[unlikely]]
     return fallback();
   return covered.composite<true, Sample>(appearance, limits);
 }
