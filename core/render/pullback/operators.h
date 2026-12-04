@@ -167,8 +167,12 @@ struct GeneratedPaletteParams : Color::ColorControls, PaletteSelection {
   static void sample_extra(GeneratedPaletteParams &value,
                            const GeneratedPaletteParams &from,
                            const GeneratedPaletteParams &to, float fraction) {
-    value.mapping_blend.sample(from.mapping_blend.get(from.mapping_mode),
-                               to.mapping_blend.get(to.mapping_mode), fraction);
+    if (from.mapping_blend.active || to.mapping_blend.active)
+      value.mapping_blend.sample(from.mapping_blend.get(from.mapping_mode),
+                                 to.mapping_blend.get(to.mapping_mode),
+                                 fraction);
+    else
+      value.mapping_blend = {};
   }
 };
 static_assert(field_ids_unique<GeneratedPaletteParams>());

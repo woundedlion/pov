@@ -253,7 +253,10 @@ struct PlanarSampleParams : SampleCrossingParams {
   static void sample_extra(PlanarSampleParams &value,
                            const PlanarSampleParams &from,
                            const PlanarSampleParams &to, float fraction) {
-    value.source_blend.sample(from.weights(), to.weights(), fraction);
+    if (from.source_blend.active || to.source_blend.active)
+      value.source_blend.sample(from.weights(), to.weights(), fraction);
+    else
+      value.source_blend = {};
     const uint16_t from_kinds = from.live_kinds(), to_kinds = to.live_kinds();
     const auto field_endpoints = [&](std::string_view id, TopologyGate gate) {
       return std::pair{from.field_live(id, gate, from_kinds),
