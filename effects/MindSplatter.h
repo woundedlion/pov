@@ -1000,6 +1000,11 @@ private:
     timeline.add(0, warp);
   }
 
+  void adopt_params(const Params &target) {
+    params = target;
+    params.active_count = static_cast<float>(particle_system.active());
+  }
+
 public:
   /** @brief Explicit choreography customization bindings.
    * @return Type-only hook list. */
@@ -1007,6 +1012,8 @@ public:
     return Control::HookSet<
         MindSplatter,
         Control::HookBinding<Control::ChoreographyHook::PARAMETER_FIELDS,
-                             &MindSplatter::parameter_fields>>{};
+                             &MindSplatter::parameter_fields>,
+        Control::HookBinding<Control::ChoreographyHook::ADOPT_PARAMS,
+                             &MindSplatter::adopt_params>>{};
   }
 };
