@@ -103,7 +103,14 @@ inline void test_face_rasterize_matches_scan_region() {
   run_case(pole, 0.35f, 4, 0.11f, 0, 40, 6);
 }
 
-/// Counts scan visits to each display column of one row.
+/** @brief Counts scan visits to each display column of one row.
+ * @tparam W Display width.
+ * @tparam H Display height.
+ * @tparam Intervals Row interval emitter type.
+ * @param y Display row.
+ * @param intervals Row interval emitter.
+ * @param counts Visit counts by display column.
+ * @param clip Horizontal clip for the row. */
 template <int W, int H, typename Intervals>
 inline void count_region_visits(int y, Intervals &&intervals, int (&counts)[W],
                                 ClipRegion::XClip clip = {}) {
