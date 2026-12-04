@@ -6,4 +6,4 @@ set -euo pipefail
 mkdir -p build/docs
 doxygen Doxyfile
 python tools/doc_coverage.py
-python tools/doc_coverage.py --allowlist tools/ci/doc_coverage_tests_allowlist.txt tests
+python tools/doc_coverage.py --allowlist tools/ci/doc_coverage_tests_allowlist.txt tests tools
