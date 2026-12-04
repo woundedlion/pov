@@ -834,13 +834,15 @@ __attribute__((always_inline)) inline ShellSample trace_periodic_shells_march(
                                   candidate);
     sort_shell_layers(storage, count);
     // Later layers contribute no nearer than HORIZON.
-    const float horizon = WIDE && step + 1 < layer_limit
+    const float horizon = WIDE && (truncated || step + 1 < layer_limit)
                               ? (tau + (1 - widest) * step_value) * cell
                               : INFINITY;
     int ready = count;
-    if constexpr (WIDE)
-      for (ready = 0; ready < count && pending[ready].t < horizon;)
+    if constexpr (WIDE) {
+      const float front = fminf(horizon, cutoff);
+      for (ready = 0; ready < count && pending[ready].t < front;)
         ++ready;
+    }
     for (int layer = 0; layer < ready; ++layer) {
       if (!composite_shell_layer(pending[layer].t, pending[layer].coverage,
                                  pending[layer].brightness, limits, appearance,
