@@ -170,13 +170,6 @@ WIRE_ENVELOPE_MM = 2.4
 
 def reserve_terminal_wire_access(node):
     """Reserve each terminal's nominal insulated-wire insertion envelope."""
-    node[:] = [n for n in node if not (isinstance(n, list) and n and n[0] == "zone"
-               and str(sexp.val(n, "name", [""])[0]).startswith("Terminal wire access"))]
-    node[:] = [n for n in node if not (
-        isinstance(n, list) and n and n[0] == "fp_rect"
-        and sexp.val(n, "layer") == ["Dwgs.User"]
-        and max(float(sexp.val(n, "start")[0]),
-                float(sexp.val(n, "end")[0])) <= -3.25)]
     for pad in F(node, "pad"):
         y = float(sexp.val(pad, "at")[1])
         x0, x1 = -3.25 - WIRE_APPROACH_MM, -3.25
