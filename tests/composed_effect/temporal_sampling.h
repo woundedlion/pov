@@ -1135,9 +1135,15 @@ inline void check_temporal_roster_pixels(const char *name) {
     HS_EXPECT_TRUE(
         history.previous.resources.template get<"modulation">().modulation !=
         initial.resources.template get<"modulation">().modulation);
-    if constexpr (FX::HUE_ROTATION_LUT)
-      HS_EXPECT_TRUE(history.previous.hue_rotation_lut !=
-                     initial.hue_rotation_lut);
+    if constexpr (FX::HUE_ROTATION_LUT) {
+      if constexpr (std::is_same_v<FX, AlienCore<W, H>>)
+        HS_EXPECT_TRUE(initial.hue_rotation_lut == nullptr);
+      HS_EXPECT_EQ(history.previous.hue_rotation_lut == nullptr,
+                   initial.hue_rotation_lut == nullptr);
+      if (initial.hue_rotation_lut)
+        HS_EXPECT_TRUE(history.previous.hue_rotation_lut !=
+                       initial.hue_rotation_lut);
+    }
   }
 
   effect.set_clip(3, 17, 39, 83);

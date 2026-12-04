@@ -1006,7 +1006,7 @@ private:
       return true;
   }
 
-  bool hue_rotation_lut_needed() const {
+  HS_FLASH_MEMBER bool hue_rotation_lut_needed() const {
     if constexpr (!SpecT::LAZY_HUE_ROTATION_LUT)
       return true;
     else {

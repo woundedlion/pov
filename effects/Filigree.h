@@ -23,8 +23,6 @@ struct FiligreeSpec : Pullback::Spec {
   static constexpr bool CACHE_FULL_GAMUT_LUT = false;
   /// Factors the leading sphere rotation into column bases.
   static constexpr bool FACTORED_SPHERE_COLUMNS = true;
-  /// Bakes the hue table only when a live modulation rotates hue.
-  static constexpr bool LAZY_HUE_ROTATION_LUT = true;
   static constexpr auto TEMPORAL = Pullback::TemporalPolicy::phase();
 
   /** @brief Rotates, displaces, and shades the spherical tiling.
