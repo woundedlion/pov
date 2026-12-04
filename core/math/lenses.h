@@ -124,7 +124,7 @@ struct TwistProfile {
 inline TwistProfile
 prepare_twist_profile(float angle = TWIST_ANGLE,
                       float distribution = TWIST_DISTRIBUTION) {
-  distribution = std::clamp(distribution, 0.0f, TWIST_DISTRIBUTION_MAX);
+  distribution = hs::clamp(distribution, 0.0f, TWIST_DISTRIBUTION_MAX);
   if (distribution < 1e-4f)
     return {0.0f, 0.5f * angle};
   distribution *= TWIST_PROFILE_MAX;
