@@ -115,7 +115,9 @@ auto four_stroke_tangent_direction(Arrow &arrow) {
   };
 }
 
-/** @brief Four-stroke binding shared by area and path draws. */
+/** @brief Four-stroke binding shared by area and path draws.
+ * @details A sampled contour tile accepts contrast widths below 2.5 pixels
+ * and width-scaled strip displacements below 2.625 pixels in either axis. */
 struct FourStrokeMaterial {
   FourStroke::Controls controls; ///< Direction, contrast, width and strength.
   FragmentShaderRef
@@ -268,6 +270,9 @@ void rasterize_four_stroke_sdf(
       strip_shift ? std::max(std::abs(strip_shift->x), std::abs(strip_shift->y))
       : boundary_shader ? 3.f
                         : contrast_reach;
+  HS_CHECK(sample_reach < 3.f - FourStroke::OFFSETS[3] ||
+               (boundary_shader && !strip_shift),
+           "four-stroke reach exceeds the contour tile");
   const int radius = sample_reach < 1.f - FourStroke::OFFSETS[3]   ? 1
                      : sample_reach < 2.f - FourStroke::OFFSETS[3] ? 2
                                                                    : 3;

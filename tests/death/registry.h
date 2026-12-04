@@ -1993,6 +1993,17 @@ inline const Case *all_cases(int &n) {
                "core/render/scan/raster_support.h",
                "(pipeline.prepared_for(canvas)) direct raster pipeline not prepared "
                "for this canvas"},
+              {"scan_four_stroke_contrast_reach",
+               case_scan_four_stroke_contrast_reach,
+               "core/render/scan/four_stroke.h",
+               "(sample_reach < 3.f - FourStroke::OFFSETS[3] || (boundary_shader "
+               "&& !strip_shift)) four-stroke reach exceeds the contour tile",
+               false, ADMITTED_MARKER},
+              {"scan_four_stroke_strip_reach", case_scan_four_stroke_strip_reach,
+               "core/render/scan/four_stroke.h",
+               "(sample_reach < 3.f - FourStroke::OFFSETS[3] || (boundary_shader "
+               "&& !strip_shift)) four-stroke reach exceeds the contour tile",
+               false, ADMITTED_MARKER},
               {"radial_surface_side_capacity",
                case_radial_surface_side_capacity,
                "core/render/scan/radial_surface.h",

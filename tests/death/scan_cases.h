@@ -226,6 +226,36 @@ inline void case_scan_pipeline_not_prepared() {
   Scan::check_pipeline_prepared(sink, c);
 }
 
+/** @brief Admits a sampled four-stroke draw below its reach limit.
+ * @param strip Whether the width controls a translated strip. */
+inline void reject_four_stroke_reach(bool strip) {
+  constexpr int W = 32, H = 16;
+  DeathEffect fx(W, H);
+  Canvas canvas(fx);
+  Pipeline<W, H> pipeline;
+  const SDF::Line shape(math::X_AXIS, math::Z_AXIS, 0.1f);
+  const auto base = [](const math::Vector &, Fragment &f) {
+    f.color = Color4(255, 255, 255, 1.0f);
+  };
+  Scan::FourStrokeMaterial material{{.width = 2.0f}, base};
+  if (strip)
+    material.strip_direction = FourStroke::Direction{1, 0};
+  Scan::rasterize<W, H>(pipeline, canvas, shape, material);
+  death_admitted();
+  material.controls.width = opaque(strip ? 2.625f : 2.5f);
+  Scan::rasterize<W, H>(pipeline, canvas, shape, material);
+}
+
+/** @brief Rejects a contrast band extending beyond the sampled tile. */
+inline void case_scan_four_stroke_contrast_reach() {
+  reject_four_stroke_reach(false);
+}
+
+/** @brief Rejects a translated strip extending beyond the sampled tile. */
+inline void case_scan_four_stroke_strip_reach() {
+  reject_four_stroke_reach(true);
+}
+
 /**
  * @brief Death case: vertex deformation without the frame's column-time
  *        state.
