@@ -35,7 +35,7 @@ public:
    */
   Hole(const math::Vector &origin, float radius)
       : origin(origin.normalized()), radius(radius),
-        cos_radius(radius < math::PI_F ? cosf(radius) : -1.0f) {}
+        cos_radius(cos_threshold(radius)) {}
 
   /**
    * @brief Moves the hole center, renormalizing to enforce the unit-length
@@ -53,7 +53,7 @@ public:
    */
   void set_radius(float new_radius) {
     radius = new_radius;
-    cos_radius = radius < math::PI_F ? cosf(radius) : -1.0f;
+    cos_radius = cos_threshold(radius);
   }
   /**
    * @brief Attenuates points near the hole center, leaving others unchanged.
@@ -88,6 +88,10 @@ public:
   }
 
 private:
+  static float cos_threshold(float radius) {
+    return radius < math::PI_F ? cosf(radius) : -1.0f;
+  }
+
   /** @brief Falloff below which the attenuated tap is dropped instead of passed. */
   static constexpr float MASK_CUTOFF = 1e-8f;
 

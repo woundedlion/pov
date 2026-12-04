@@ -668,6 +668,15 @@ private:
         std::min(math::PI_F, chord_angle(nearest) + 2.0f * radius));
   }
 
+  static constexpr float narrow_limit_angle(float radius) {
+    return radius + SphereTilingNarrowIndex::OUTER + NARROW_PAD;
+  }
+
+  static HS_HOT_INLINE float narrow_exact_limit(float radius_chord) {
+    using namespace tiling_edges_detail;
+    return chord_squared(narrow_limit_angle(chord_angle(radius_chord)));
+  }
+
   // Bounds on coarse_limit and an angle at least its own.
   struct CellLimit {
     float lower;
@@ -807,10 +816,10 @@ private:
   build_narrow_index(Block &block, Arena &scratch, Arena &rows) {
     using namespace tiling_edges_detail;
     constexpr int STEPS = SphereTilingNarrowIndex::STEPS;
-    constexpr float REACH = 2.0f / STEPS * std::numbers::sqrt2_v<float> * 0.5f +
-                            SphereTilingNarrowIndex::OUTER + NARROW_PAD;
+    constexpr float REACH =
+        narrow_limit_angle(2.0f / STEPS * std::numbers::sqrt2_v<float> * 0.5f);
     ScratchScope transient(scratch);
-    const float limit_sine = sinf(SphereTilingNarrowIndex::OUTER + NARROW_PAD);
+    const float limit_sine = sinf(narrow_limit_angle(0.0f));
     uint8_t *const mark = block.position();
     auto *cells = block.take<uint16_t>(6 * STEPS * STEPS);
     GridRow grid(STEPS, scratch);
@@ -836,14 +845,11 @@ private:
           float upper;
           float lower;
           if (series_angle(radius_chord, angle) &&
-              series_chord(angle + SphereTilingNarrowIndex::OUTER + NARROW_PAD,
-                           estimate)) {
+              series_chord(narrow_limit_angle(angle), estimate)) {
             upper = estimate * (1.0f + SERIES_TOLERANCE);
             lower = estimate * (1.0f - SERIES_TOLERANCE);
           } else {
-            limit_chord =
-                chord_squared(chord_angle(radius_chord) +
-                              SphereTilingNarrowIndex::OUTER + NARROW_PAD);
+            limit_chord = narrow_exact_limit(radius_chord);
             upper = lower = limit_chord;
           }
           const size_t begin = candidates.size();
@@ -857,9 +863,7 @@ private:
               continue;
             if (chord > lower) {
               if (limit_chord < 0.0f)
-                limit_chord =
-                    chord_squared(chord_angle(radius_chord) +
-                                  SphereTilingNarrowIndex::OUTER + NARROW_PAD);
+                limit_chord = narrow_exact_limit(radius_chord);
               if (chord > limit_chord)
                 continue;
             }

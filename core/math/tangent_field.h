@@ -110,13 +110,14 @@ constexpr auto make_tetrahedral_axes() {
   for (size_t index = 0; index < GROUP.count; ++index) {
     const auto &matrix = GROUP.values[index];
     const float trace = matrix[0][0] + matrix[1][1] + matrix[2][2];
-    if (trace < -1.00002f || trace > -0.99998f)
+    constexpr float TOLERANCE = lenses::ReflectionGroup::TOLERANCE;
+    if (trace < -1.0f - TOLERANCE || trace > -1.0f + TOLERANCE)
       continue;
     bool symmetric = true;
     for (int row = 0; row < 3; ++row)
       for (int column = 0; column < 3; ++column) {
         const float delta = matrix[row][column] - matrix[column][row];
-        if (delta < -2e-5f || delta > 2e-5f)
+        if (delta < -TOLERANCE || delta > TOLERANCE)
           symmetric = false;
       }
     if (!symmetric)

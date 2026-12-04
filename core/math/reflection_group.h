@@ -80,6 +80,9 @@ constexpr Matrix reflect(Matrix matrix, const math::Vector &normal) {
   return matrix;
 }
 
+/// Coefficient tolerance for identifying equal group transforms.
+inline constexpr float TOLERANCE = 2e-5f;
+
 /** @brief Compares transform coefficients within the group-generation tolerance.
  * @param a First transform.
  * @param b Second transform.
@@ -88,7 +91,7 @@ constexpr bool same(const Matrix &a, const Matrix &b) {
   for (int row = 0; row < 3; ++row)
     for (int column = 0; column < 3; ++column) {
       const float delta = a[row][column] - b[row][column];
-      if (delta < -2e-5f || delta > 2e-5f)
+      if (delta < -TOLERANCE || delta > TOLERANCE)
         return false;
     }
   return true;
