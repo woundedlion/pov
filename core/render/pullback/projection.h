@@ -885,8 +885,7 @@ struct PeirceSquare : PeirceFastSquare<State>,
 
   /**
    * @brief Whether `State` under @p CandidateBinding supplies the frame
-   *        conjugate, central meridian, layout scroll, coordinate
-   *        scale and singularity fade.
+   *        conjugate, central meridian, coordinate scale and singularity fade.
    * @tparam CandidateBinding Binding being checked.
    */
   template <typename CandidateBinding>
@@ -894,7 +893,6 @@ struct PeirceSquare : PeirceFastSquare<State>,
       FrameProvider<State, CandidateBinding> &&
       requires(const typename CandidateBinding::FrameState &frame) {
         { State::central_meridian(frame) } -> std::same_as<float>;
-        { State::layout_scroll(frame) } -> std::same_as<float>;
         { State::coordinate_scale(frame) } -> std::same_as<float>;
         { State::singularity_fade(frame) } -> std::same_as<float>;
       };
@@ -912,11 +910,11 @@ struct PeirceSquare : PeirceFastSquare<State>,
     if (State::central_meridian(frame) == 0.0f)
       return peirce_fast_square(input, State::coordinate_scale(frame),
                                 State::singularity_fade(frame));
-    return peirce(
-        input, State::central_meridian(frame),
-        static_cast<uint8_t>(projections::PeirceLayout::SQUARE),
-        State::layout_scroll(frame), true, State::coordinate_scale(frame),
-        State::singularity_fade(frame), prepared.cosine, prepared.sine);
+    return peirce(input, State::central_meridian(frame),
+                  static_cast<uint8_t>(projections::PeirceLayout::SQUARE), 0.0f,
+                  true, State::coordinate_scale(frame),
+                  State::singularity_fade(frame), prepared.cosine,
+                  prepared.sine);
   }
 };
 
