@@ -42,11 +42,27 @@ static_assert(std::size(PROJECTION_FRAME_IDS) ==
 
 namespace Projection {
 
+/** @brief Gnomonic hemisphere selection; MIRRORED reflects y < 0 across
+    the equator, while FOLDED overlays antipodes. */
+enum class GnomonicHemisphere : uint8_t { FOLDED, FRONT, BACK, MIRRORED };
+
 /** @brief Bonne hemisphere catalog values. */
 inline constexpr const char *BONNE_HEMISPHERE_IDS[] = {"north", "south"};
 
 /** @brief Airocean layout catalog values. */
 inline constexpr const char *AIROCEAN_LAYOUT_IDS[] = {"vertical", "horizontal"};
+
+/** @brief Hemisphere catalog values in GnomonicHemisphere order. */
+inline constexpr const char *GNOMONIC_HEMISPHERE_IDS[] = {"folded", "front",
+                                                          "back", "mirrored"};
+static_assert(std::size(GNOMONIC_HEMISPHERE_IDS) ==
+              static_cast<size_t>(GnomonicHemisphere::MIRRORED) + 1);
+
+/** @brief Layout catalog values in projections::PeirceLayout order. */
+inline constexpr const char *PEIRCE_LAYOUT_IDS[] = {"diamond", "square",
+                                                    "horizontal", "vertical"};
+static_assert(std::size(PEIRCE_LAYOUT_IDS) ==
+              static_cast<size_t>(projections::PeirceLayout::VERTICAL) + 1);
 
 /** @brief Projection and camera parameters. */
 struct ProjectionParams {
@@ -85,10 +101,6 @@ struct ProjectionParams {
 };
 static_assert(field_ids_unique<ProjectionParams>());
 static_assert(field_defaults_in_range<ProjectionParams>());
-
-/** @brief Gnomonic hemisphere selection; MIRRORED reflects y < 0 across
-    the equator, while FOLDED overlays antipodes. */
-enum class GnomonicHemisphere : uint8_t { FOLDED, FRONT, BACK, MIRRORED };
 
 /** @brief `ProjectionProvenance::flags` value set on every folded sinusoidal sample.
  * @details Flags are kernel-specific; test traits against

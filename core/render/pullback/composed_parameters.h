@@ -496,11 +496,9 @@ struct AtlasProjectionParams : ProjectionParams {
               "Area Correction", 0.0f, 1.0f, FieldCurve::LERP,
               FieldGate::AREA_CORRECTION}});
   /// Catalog ids of the atlas layouts.
-  static constexpr const char *LAYOUT_IDS[] = {"diamond", "square",
-                                               "horizontal", "vertical"};
+  static constexpr auto &LAYOUT_IDS = Projection::PEIRCE_LAYOUT_IDS;
   /// Catalog ids of the hemisphere modes.
-  static constexpr const char *HEMISPHERE_IDS[] = {"folded", "front", "back",
-                                                   "mirrored"};
+  static constexpr auto &HEMISPHERE_IDS = Projection::GNOMONIC_HEMISPHERE_IDS;
   /// Frame, layout and hemisphere selectors.
   static constexpr auto TOPOLOGY = std::array{
       TopologyField<AtlasProjectionParams>{

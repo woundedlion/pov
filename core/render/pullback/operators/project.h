@@ -239,13 +239,7 @@ struct ProjectEquirectangular
   }
 };
 
-/** @brief Hemisphere topology values, in Projection::GnomonicHemisphere
-    order. */
-inline constexpr const char *GNOMONIC_HEMISPHERE_IDS[] = {"folded", "front",
-                                                          "back", "mirrored"};
-static_assert(std::size(GNOMONIC_HEMISPHERE_IDS) ==
-              static_cast<size_t>(Projection::GnomonicHemisphere::MIRRORED) +
-                  1);
+using Projection::GNOMONIC_HEMISPHERE_IDS;
 
 /** @brief Parameter family of project.gnomonic.v2. */
 struct GnomonicChainParams : ProjectChainParams {
@@ -347,12 +341,7 @@ template <typename Base> struct ScaledProjectParams : Base {
           "Coordinate Scale", 0.25f, 4.0f, FieldCurve::LOG_POSITIVE}});
 };
 
-/** @brief Layout topology values, in projections::PeirceLayout order. */
-inline constexpr const char *PEIRCE_LAYOUT_IDS[] = {"diamond", "square",
-                                                    "horizontal", "vertical"};
-
-static_assert(std::size(PEIRCE_LAYOUT_IDS) ==
-              static_cast<size_t>(projections::PeirceLayout::VERTICAL) + 1);
+using Projection::PEIRCE_LAYOUT_IDS;
 
 /** @brief Parameter family of project.peirce.v3. */
 struct PeirceChainParams : ScaledProjectParams<MeridianProjectChainParams> {
