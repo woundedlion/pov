@@ -201,22 +201,6 @@ public:
     consumed_gen.store(gen, std::memory_order_relaxed);
   }
 
-  /**
-   * @brief Publishes which half the now-open display window sweeps.
-   * @param zero_crossing True if the flip that opened the window was a ZERO
-   *        crossing (opens the arm-A-left [0,W/2) half-rev).
-   * @details Sets the open window's arm phase and keeps its index.
-   */
-  void set_window_left(bool zero_crossing) {
-    publish_window({current_window().index, zero_crossing});
-  }
-
-  /**
-   * @brief The half the open display window sweeps.
-   * @return Whether the window sweeps arm-A columns [0,W/2).
-   */
-  bool window_left() const { return current_window().arm_a_left; }
-
   /** @brief Loads the window's phase and index together.
    * @return Snapshot of the open display window. */
   DisplayWindow current_window() const {

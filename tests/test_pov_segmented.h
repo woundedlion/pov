@@ -486,15 +486,13 @@ inline void test_full_handoff_cycle() {
 }
 
 /**
- * @brief The display window defaults to arm-A-left and follows setter updates.
+ * @brief The display window starts at index zero with arm A on the left.
  */
-inline void test_window_left_default_and_setter() {
+inline void test_default_display_window() {
   EffectHandoff<FakeEffect> h;
-  HS_EXPECT_TRUE(h.window_left());
-  h.set_window_left(false);
-  HS_EXPECT_FALSE(h.window_left());
-  h.set_window_left(true);
-  HS_EXPECT_TRUE(h.window_left());
+  const auto window = h.current_window();
+  HS_EXPECT_EQ(window.index, 0u);
+  HS_EXPECT_TRUE(window.arm_a_left);
 }
 
 /**
@@ -583,18 +581,18 @@ inline void test_apply_wake_sequence() {
     const auto half =
         h.apply_wake({.flip = true, .zero_crossing = false, .wire_gen = 6});
     HS_EXPECT_TRUE(half.advance);
-    HS_EXPECT_FALSE(h.window_left());
+    HS_EXPECT_FALSE(h.current_window().arm_a_left);
     HS_EXPECT_EQ(h.current_window().index, 1u);
     const auto zero = h.apply_wake(
         {.flip = true, .zero_crossing = true, .wire_gen = 6, .flip_count = 3});
     HS_EXPECT_TRUE(zero.advance);
-    HS_EXPECT_TRUE(h.window_left());
+    HS_EXPECT_TRUE(h.current_window().arm_a_left);
     HS_EXPECT_EQ(h.current_window().index, 4u);
 
     // A wake with no flip neither advances nor republishes the window.
     const auto still = h.apply_wake({.wire_gen = 6});
     HS_EXPECT_FALSE(still.advance);
-    HS_EXPECT_TRUE(h.window_left());
+    HS_EXPECT_TRUE(h.current_window().arm_a_left);
     HS_EXPECT_EQ(h.current_window().index, 4u);
 
     h.publish(&e2, 7);
@@ -605,7 +603,7 @@ inline void test_apply_wake_sequence() {
                                       .flip_count = 3,
                                       .adoption_flip = 2});
     HS_EXPECT_TRUE(commit.adopted);
-    HS_EXPECT_FALSE(h.window_left());
+    HS_EXPECT_FALSE(h.current_window().arm_a_left);
     HS_EXPECT_EQ(h.current_window().index, 1u);
   }
 
@@ -888,7 +886,6 @@ inline PhaseRun run_phase_scheduler(bool post_wait, bool clipped_clear) {
     effect.set_buffer_ready_hook(prepare_phase_clip);
   handoff.adopt(&effect, 1);
 
-  handoff.set_window_left(true);
   effect.advance_display();
   {
     HS_CONTEXT("flip", 0LL);
@@ -896,7 +893,7 @@ inline PhaseRun run_phase_scheduler(bool post_wait, bool clipped_clear) {
                       clipped_clear);
   }
 
-  selected_arm = !handoff.window_left();
+  selected_arm = !handoff.current_window().arm_a_left;
   if (!post_wait)
     set_phase_clip(effect, selected_arm);
   effect.draw_frame();
@@ -905,7 +902,7 @@ inline PhaseRun run_phase_scheduler(bool post_wait, bool clipped_clear) {
     HS_CONTEXT("flip", static_cast<long long>(flip));
     const uint16_t queued_stamp = effect.last_stamp();
     const bool queued_arm = selected_arm;
-    selected_arm = !handoff.window_left();
+    selected_arm = !handoff.current_window().arm_a_left;
     if (!post_wait)
       set_phase_clip(effect, selected_arm);
 
@@ -988,9 +985,9 @@ inline void test_segment_half_survives_missed_boundaries() {
             effect.advance_display();
             effect.set_buffer_complete_hook(pov::preserve_segment_half);
             EffectHandoff<Effect> handoff;
+            handoff.apply_wake({.flip = true, .zero_crossing = !target_left});
             handoff.adopt(&effect, 1);
-            handoff.set_window_left(!target_left);
-            HS_EXPECT_EQ(handoff.window_left(), !target_left);
+            HS_EXPECT_EQ(handoff.current_window().arm_a_left, !target_left);
             effect.set_clip(clip.y0, clip.y1, clip.x0, clip.x1);
             {
               Canvas canvas(effect);
@@ -1003,7 +1000,7 @@ inline void test_segment_half_survives_missed_boundaries() {
                     boundary % 2 == 0 ? target_left : !target_left;
                 const auto wake =
                     handoff.apply_wake({.flip = true, .zero_crossing = left});
-                HS_EXPECT_EQ(handoff.window_left(), left);
+                HS_EXPECT_EQ(handoff.current_window().arm_a_left, left);
                 if (wake.advance)
                   wake.live->advance_display();
                 for (int y = clip.y0; y < clip.y1; ++y)
@@ -1015,7 +1012,7 @@ inline void test_segment_half_survives_missed_boundaries() {
                 {.flip = true,
                  .zero_crossing =
                      missed % 2 == 0 ? target_left : !target_left});
-            HS_EXPECT_EQ(handoff.window_left(),
+            HS_EXPECT_EQ(handoff.current_window().arm_a_left,
                          missed % 2 == 0 ? target_left : !target_left);
             if (wake.advance)
               wake.live->advance_display();
@@ -1150,7 +1147,8 @@ inline void test_skip_frame_targets_next_window() {
 
       const auto flip = [&] {
         handoff.apply_wake(
-            {.flip = true, .zero_crossing = !handoff.window_left()});
+            {.flip = true,
+             .zero_crossing = !handoff.current_window().arm_a_left});
       };
       for (int n = 0; n < missed; ++n)
         flip();
@@ -1228,7 +1226,8 @@ inline void test_segment_feedback_catch_up() {
       HS_EXPECT_EQ(effect.scheduled_frame(), logical);
       const auto flip = [&] {
         handoff.apply_wake(
-            {.flip = true, .zero_crossing = !handoff.window_left()});
+            {.flip = true,
+             .zero_crossing = !handoff.current_window().arm_a_left});
       };
       if (logical == 2)
         for (int n = 0; n < missed; ++n)
@@ -1284,7 +1283,6 @@ inline void test_prime_segment_frame() {
     for (int x = 0; x < 8; ++x)
       HS_EXPECT_EQ(effect.get_pixel(x, y).r, 1);
 
-  handoff.set_window_left(true);
   effect.draw_frame();
   effect.advance_display();
   for (int y = clip.y0; y < clip.y1; ++y)
@@ -1694,7 +1692,7 @@ inline int run_pov_segmented_tests() {
   HS_RUN(test_commit_guard_rejects_empty_and_stale);
   HS_RUN(test_join_adopt_and_gen_gating);
   HS_RUN(test_full_handoff_cycle);
-  HS_RUN(test_window_left_default_and_setter);
+  HS_RUN(test_default_display_window);
   HS_RUN(test_apply_wake_sequence);
   HS_RUN(test_composed_wake_sequence);
   HS_RUN(test_commit_failure_settles_sync_pulse);
