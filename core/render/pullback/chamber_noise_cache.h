@@ -343,13 +343,9 @@ template <typename Chart> struct ChamberChartPatch : ChamberSamples {
 /** @brief Endpoint patch over the dodecahedral chart. */
 using ChamberNoisePatch = ChamberChartPatch<DodecahedralChamberChart>;
 
-/** @brief Endpoint patch type of a chart.
- * @tparam Chart Chart of the samples. */
-template <typename Chart> using ChamberPatchFor = ChamberChartPatch<Chart>;
-
 /** @brief A borrowed patch with its expected immutable orientation. */
 struct ChamberNoiseView {
-  /// Retained runtime-owned samples, of the frame's `ChamberPatchFor` type.
+  /// Retained runtime-owned samples, of the frame's `ChamberChartPatch` type.
   const ChamberSamples *patch = nullptr;
   math::Quaternion projection; ///< Expected endpoint orientation.
 };
@@ -357,9 +353,9 @@ struct ChamberNoiseView {
 /** @brief Alternating endpoint storage for the chamber noise approximation.
  * @tparam Chart Chart of the retained samples. */
 template <typename Chart> struct ChamberNoiseCache {
-  using Patch = ChamberPatchFor<Chart>; ///< Endpoint samples.
-  std::array<Patch, 2> patches{};       ///< Retained and current endpoints.
-  uint8_t slot = 0;                     ///< Current endpoint slot.
+  using Patch = ChamberChartPatch<Chart>; ///< Endpoint samples.
+  std::array<Patch, 2> patches{};         ///< Retained and current endpoints.
+  uint8_t slot = 0;                       ///< Current endpoint slot.
   math::Quaternion observed_projection; ///< Last observed endpoint orientation.
   float observed_phase = 0.0f;          ///< Last observed endpoint clock.
   bool observed = false; ///< Whether the preceding observation was eligible.

@@ -1332,7 +1332,7 @@ private:
     if constexpr (CACHED_NOISE) {
       using Chart = typename ComposedDetail::PhaseNoiseChartOf<
           typename BindingT::Spec>::Type;
-      using Patch = Modulation::ChamberPatchFor<Chart>;
+      using Patch = Modulation::ChamberChartPatch<Chart>;
       const auto &a = resource.phase_noise_previous;
       const auto &b = resource.phase_noise_current;
       const auto *previous_patch = static_cast<const Patch *>(a.patch);

@@ -387,9 +387,9 @@ static_assert(sizeof(Pattern::SphereSmoothGrid::Prepared) == 40);
  * @tparam Chart Chart of the borrowed patches. */
 template <typename Chart> struct ChamberChartPhaseState : PhaseModulationState {
   using NoiseChart = Chart; ///< Chart of the borrowed patches.
-  const Modulation::ChamberPatchFor<Chart> *noise_previous =
+  const Modulation::ChamberChartPatch<Chart> *noise_previous =
       nullptr; ///< Retained samples.
-  const Modulation::ChamberPatchFor<Chart> *noise_current =
+  const Modulation::ChamberChartPatch<Chart> *noise_current =
       nullptr;                       ///< Current samples.
   math::Quaternion noise_to_chamber; ///< Inverse column projection.
   float noise_fraction = 0.0f;       ///< Current endpoint weight.

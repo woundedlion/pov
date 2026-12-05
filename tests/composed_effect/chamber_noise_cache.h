@@ -562,7 +562,7 @@ inline void test_chamber_noise_cache_runtime_history() {
 template <typename Chart, typename Fold>
 float chamber_noise_error(Fold fold, float scale) {
   using namespace Pullback;
-  using Patch = Modulation::ChamberPatchFor<Chart>;
+  using Patch = Modulation::ChamberChartPatch<Chart>;
   auto config = AshCloud<96, 20>::initial_params()
                     .template get<"modulation">()
                     .modulation;
