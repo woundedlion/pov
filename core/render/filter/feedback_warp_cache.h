@@ -209,6 +209,8 @@ public:
     HS_ASSERT_BLOCK_ALIVE(stamp, origin_points,
                           stamped_origin_samples * sizeof(Coordinates),
                           "Pixel::Feedback warp cache");
+    HS_ASSERT_BLOCK_ALIVE(stamp, reach_rows, H * sizeof(int16_t),
+                          "Pixel::Feedback warp cache");
 #endif
   }
 
