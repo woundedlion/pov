@@ -618,6 +618,27 @@ _BRIDGE_HEADING = re.compile(r"^ {0,3}###[ \t]+7\.2(?:[ \t]|$)")
 _SECTION_HEADING = re.compile(r"^ {0,3}#{1,3}(?:[ \t]+|$)")
 _BOUND_METHOD = re.compile(r'\.(?:class_)?function\s*\(\s*"(\w+)"')
 _METHOD_SPAN = re.compile(r"^(?:(\w+)\.)?(\w+)\s*\(")
+_CPP_DELIMITER = re.compile(r"[()\[\]{};]")
+_CPP_CLOSE = {"(": ")", "[": "]", "{": "}"}
+
+
+def _bridge_registration(source: str, cls: str) -> str | None:
+    """Finds the registration statement, ignoring delimiters in literals and comments."""
+    masked = CPP_LEXEMES.sub(lambda match: " " * len(match[0]), source)
+    start = re.search(rf"\bclass_<\s*{re.escape(cls)}\s*>\s*(?=\()", masked)
+    if start is None:
+        return None
+    closing = []
+    for token in _CPP_DELIMITER.finditer(masked, start.end()):
+        char = token[0]
+        if char in _CPP_CLOSE:
+            closing.append(_CPP_CLOSE[char])
+        elif char == ";":
+            if not closing:
+                return split_source(source[start.start():token.end()], script=False)[0]
+        elif not closing or closing.pop() != char:
+            return None
+    return None
 
 
 def bridge_method_issues(text: str, bindings: dict[str, str]) -> list[Issue]:
@@ -636,13 +657,12 @@ def bridge_method_issues(text: str, bindings: dict[str, str]) -> list[Issue]:
                 documented.add(method.groups())
     issues = []
     for cls, source in bindings.items():
-        source, _ = split_source(source, script=False)
-        binding = re.search(rf'\bclass_<\s*{re.escape(cls)}\s*>\s*\([^;]+;', source)
-        if not binding:
+        binding = _bridge_registration(source, cls)
+        if binding is None:
             issues.append(Issue(_BRIDGE_BINDINGS[cls].as_posix(), 1,
                                 f"cannot locate the {cls} registration"))
             continue
-        for name in dict.fromkeys(_BOUND_METHOD.findall(binding.group())):
+        for name in dict.fromkeys(_BOUND_METHOD.findall(binding)):
             if (cls, name) not in documented and (None, name) not in documented:
                 issues.append(Issue(_BRIDGE_README.as_posix(), visible[start].number,
                                     f"WASM bridge section omits {cls}.{name}()"))

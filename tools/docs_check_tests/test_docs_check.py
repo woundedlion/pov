@@ -407,6 +407,23 @@ class BridgeMethodTests(unittest.TestCase):
         self.assertEqual(issues[0].line, 1)
         self.assertIn("HolosphereEngine.startPresetTransition()", issues[0].message)
 
+    def test_checks_methods_after_a_lambda_with_internal_semicolons(self):
+        readme = "### 7.2 The WASM Bridge\n`first()`\n"
+        bindings = {
+            "HolosphereEngine": '''
+                emscripten::class_<HolosphereEngine>("HolosphereEngine")
+                    .function("first", emscripten::optional_override(
+                        [](HolosphereEngine &engine) {
+                            return engine.find(");{[;"); // ) ; }
+                        }))
+                    .function("later", &HolosphereEngine::later);
+                emscripten::class_<Other>("Other").function("ignore", &Other::ignore);
+            ''',
+        }
+        issues = dc.bridge_method_issues(readme, bindings)
+        self.assertEqual([issue.message for issue in issues],
+                         ["WASM bridge section omits HolosphereEngine.later()"])
+
 
 class TestCommentSymbols(unittest.TestCase):
     def test_renamed_symbol_fails_the_repository_check(self):
