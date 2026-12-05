@@ -78,8 +78,6 @@ using MillefioriParams = Pullback::ParamsFor<MillefioriSpec>;
 template <int W, int H>
 class Millefiori
     : public Pullback::ComposedEffect<W, H, Millefiori<W, H>, MillefioriSpec> {
-  using Base = Pullback::ComposedEffect<W, H, Millefiori<W, H>, MillefioriSpec>;
-
 public:
   /// Parameter block derived from `MillefioriSpec`.
   using Params = MillefioriParams;

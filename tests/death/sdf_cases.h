@@ -24,7 +24,7 @@ inline void reject_sdf_shape(float radius, int sides) {
 }
 
 /** @brief Death case: a polygon with fewer than three sides must trap. */
-inline void case_sdf_polygon_side_count() {
+inline void case_sdf_planar_polygon_side_count() {
   reject_sdf_shape<SDF::PlanarPolygon>(0.5f, 2);
 }
 
@@ -140,14 +140,14 @@ inline void case_transformed_torus_invalid_minor_radius() {
  * @brief Death case: a spherical polygon wider than a hemisphere must trap.
  * @details Build such a shape inverted about its antipode instead.
  */
-inline void case_sdf_spherical_polygon_radius_over_hemisphere() {
+inline void case_sdf_spherical_polygon_wide_radius() {
   reject_sdf_shape<SDF::SphericalPolygon>(1.5f, 5);
 }
 
 /**
  * @brief Death case: a flower wider than a hemisphere must trap.
  */
-inline void case_sdf_flower_radius_over_hemisphere() {
+inline void case_sdf_flower_wide_radius() {
   reject_sdf_shape<SDF::Flower>(1.5f, 5);
 }
 

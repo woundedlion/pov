@@ -22,7 +22,7 @@
 #include "tests/conway_morph/topology.h"
 #include "tests/conway_morph/scratch_budget.h"
 #include "tests/conway_morph/walk.h"
-#include "tests/conway_morph/profile_tour.h"
+#include "tests/conway_morph/ordered_tour.h"
 #include "tests/conway_morph/recipe_steps.h"
 #include "tests/conway_morph/ambo_hankin.h"
 #include "tests/conway_morph/hankin.h"

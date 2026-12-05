@@ -3,7 +3,7 @@
  * Licensed under the PolyForm Noncommercial License 1.0.0
  */
 /** @file
- * @brief Ordered-tour coverage, seed reconciliation and wrap.
+ * @brief Ordered-tour coverage and wrap.
  */
 #pragma once
 
@@ -13,10 +13,6 @@
 #include "core/mesh/conway_graph.h"
 
 namespace hs_test::conway_morph_tests {
-
-// ---------------------------------------------------------------------------
-// Ordered-tour coverage, seed reconciliation and wrap.
-// ---------------------------------------------------------------------------
 
 /**
  * @brief Each ordered-tour cycle covers every node and returns to its start.

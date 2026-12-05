@@ -686,11 +686,11 @@ template <int W, int H> struct FaceClipPlanes {
              math::TrigLUT<W, H>::cos_theta_data()[start]};
     last = {math::TrigLUT<W, H>::sin_theta[end], 0.0f,
             -math::TrigLUT<W, H>::cos_theta_data()[end]};
-    const auto GEOMETRY = math::LatitudeGeometry(H);
-    const float row = GEOMETRY.row_to_phi(1) - GEOMETRY.row_to_phi(0);
-    north = cosf(fmaxf(GEOMETRY.row_to_phi(clip.render_y_start()) - row, 0.0f));
+    const math::LatitudeGeometry geometry(H);
+    const float row = geometry.row_to_phi(1) - geometry.row_to_phi(0);
+    north = cosf(fmaxf(geometry.row_to_phi(clip.render_y_start()) - row, 0.0f));
     south = cosf(
-        fminf(GEOMETRY.row_to_phi(clip.render_y_end() - 1) + row, math::PI_F));
+        fminf(geometry.row_to_phi(clip.render_y_end() - 1) + row, math::PI_F));
     bounded = reach < math::PI_F * 0.5f;
     pad_cos = cosf(reach);
     pad_sin = sinf(reach);

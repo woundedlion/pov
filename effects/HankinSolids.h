@@ -245,8 +245,7 @@ private:
       return 0.0f;
     if (frames >= span)
       return 1.0f;
-    return math::cubic_kernel(static_cast<float>(frames) /
-                              static_cast<float>(span));
+    return math::cubic_kernel(frames / static_cast<float>(span));
   }
 
   /** @brief Strap-crossfade weight.
@@ -270,8 +269,7 @@ private:
     const float to_close = HANKIN_SWEEP_FRAMES - cycle_frame;
     const float from_mid = cycle_frame - HANKIN_SWEEP_FRAMES / 2;
     return {shape_weight(cycle_frame), shape_weight(to_close),
-            hs::clamp(static_cast<float>(to_close) / STRAP_TERMINAL_FRAMES,
-                      0.0f, 1.0f),
+            hs::clamp(to_close / STRAP_TERMINAL_FRAMES, 0.0f, 1.0f),
             shape_weight(from_mid < 0 ? -from_mid : from_mid)};
   }
 

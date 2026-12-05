@@ -24,7 +24,6 @@
 #include "core/color/palette_cycler.h"
 #include "core/engine/engine.h"
 #include "core/render/pullback/interpreter.h"
-#include "core/render/pullback/runtime_seeds.h"
 #include "core/render/spacetime/field.h"
 #include "core/render/spacetime.h"
 #include "workbench/shader/chain_snapshot.h"
