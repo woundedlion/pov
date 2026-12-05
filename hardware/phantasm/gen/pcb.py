@@ -101,8 +101,15 @@ def place_components(ctx, netlist):
         if missing_edges:
             sys.exit("ERROR connectors require verified edge placements: "
                      + ", ".join(missing_edges))
-        staged = unplaced_layout(bxs, length, PCB_W)
-        placements = {r: fixed.get(r, staged[r]) for r in bxs}
+        if ctx.front_fixed_layout:
+            unmapped = sorted(set(bxs) - set(fixed))
+            if unmapped:
+                sys.exit(f"ERROR revision {ctx.revision} fixed layout has no placement for: "
+                         + ", ".join(unmapped))
+            placements = {ref: fixed[ref] for ref in bxs}
+        else:
+            staged = unplaced_layout(bxs, length, PCB_W)
+            placements = {r: fixed.get(r, staged[r]) for r in bxs}
         # the staged grid sits below the outline by design; only locked parts are on it
         bounded = list(fixed)
         outfile = UNPLACED_FILE

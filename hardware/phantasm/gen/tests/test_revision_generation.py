@@ -333,6 +333,18 @@ class PrototypeContractTests(unittest.TestCase):
                 pcb.main(revision="1.3", output_dir=out)
             self.assertEqual(list(Path(out).iterdir()), [])
 
+    def test_revision_13_rejects_a_component_without_fixed_placement(self):
+        ctx = pcb.generation_context("1.3", unplaced=True)
+        components = {
+            ref: (None, libid, None, None)
+            for ref, libid in ctx.layout.terminal_by_ref.items()
+        }
+        components["R_UNMAPPED"] = (None, "", None, None)
+        footprint = footprints_by_ref(self.board)["C_IN"]
+        with mock.patch.object(pcb, "embedded_footprint", return_value=footprint):
+            with self.assertRaisesRegex(SystemExit, "fixed layout has no placement for: R_UNMAPPED"):
+                pcb.place_components(ctx, SimpleNamespace(components=components))
+
     def test_prototype_cannot_be_exported_with_rev_11_bom(self):
         result = subprocess.run([sys.executable, str(GEN / "fab.py"), "--revision", "1.3"],
                                 capture_output=True, text=True, check=False)
