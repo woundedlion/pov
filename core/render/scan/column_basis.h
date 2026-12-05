@@ -677,9 +677,7 @@ struct ObjectColumn {
    * @return Unit direction.
    */
   HS_HOT_INLINE math::Vector direction(float sin_phi, float cos_phi) const {
-    return math::Vector(sin_phi * radial.x + cos_phi * up.x,
-                        sin_phi * radial.y + cos_phi * up.y,
-                        sin_phi * radial.z + cos_phi * up.z);
+    return basis_direction(radial, up, sin_phi, cos_phi);
   }
 };
 
