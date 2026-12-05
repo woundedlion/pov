@@ -48,8 +48,8 @@ inline constexpr Pullback::Interp::ChainEntryRequest
 struct ShaderChainParameterWrite {
   const char *name;   ///< Registered "{instance}.{field-id}" parameter name.
   float value = 0.0f; ///< Requested value; enum fields take the option index.
+  /// Explicit transition blend for a blended enum.
   std::optional<Pullback::Interp::EnumBlend> blend{};
-  ///< Explicit transition blend for a blended enum.
 };
 
 /** @brief Endpoint parameters and timing for a source preview. */

@@ -748,12 +748,15 @@ template <typename Position> struct PolarFaceCase {
   static constexpr int W = 288, H = 144;
   ScratchScope guard{scratch_arena_a};
   MeshState mesh;
-  size_t count;
-  float reach;
+  size_t count; ///< Number of vertices on the face.
+  float reach;  ///< VertexCapture reach bound in radians.
   BasisMotion motion;
   Position position;
+  /// Per-vertex VertexCapture moving flags, set after face selection.
   std::vector<uint8_t> moving;
+  /// Per-vertex frame-start columns for VertexCapture start.
   std::vector<uint16_t> starts;
+  /// VertexCapture columns holding the face's pair of seeing columns.
   std::array<uint16_t, 2> columns{};
 
   PolarFaceCase(size_t count, float reach, const math::Quaternion &to,
@@ -772,6 +775,11 @@ template <typename Position> struct PolarFaceCase {
         {}, true);
   }
 
+  /**
+   * @brief Scans the current mesh with a depth-dependent color.
+   * @param pipeline Column-time render pipeline.
+   * @param canvas Scan output.
+   */
   void scan(Pipeline<W, H> &pipeline, Canvas &canvas) {
     float scale = 0.0f;
     const auto setup = [&](size_t, float size) { scale = 1.0f / size; };
@@ -784,6 +792,12 @@ template <typename Position> struct PolarFaceCase {
                                        scratch_arena_b, nullptr, setup);
   }
 
+  /**
+   * @brief Captures the moving face and scans its deformed mesh.
+   * @tparam Hook Callable receiving the canvas.
+   * @param before_scan Callback after capture and before scanning.
+   * @return Rendered frame.
+   */
   template <typename Hook> std::vector<Pixel> draw(Hook before_scan) {
     Scan::mesh_capture_counters = {};
     return render([&](Pipeline<W, H> &pipeline, Canvas &canvas) {
@@ -808,6 +822,11 @@ template <typename Position> struct PolarFaceCase {
     });
   }
 
+  /**
+   * @brief Scans the face held at one point in its motion.
+   * @param fraction Frame fraction for the vertex positions.
+   * @return Rendered frame.
+   */
   std::vector<Pixel> frozen(float fraction) {
     for (size_t i = 0; i < count; ++i)
       mesh.vertices[i] = position(i, fraction);
@@ -816,6 +835,10 @@ template <typename Position> struct PolarFaceCase {
     });
   }
 
+  /**
+   * @brief Builds the reference from frozen draws at each column-pair time.
+   * @return Rendered reference frame.
+   */
   std::vector<Pixel> reference() {
     return column_time_oracle<W, H>([&](float u) { return frozen(u); });
   }

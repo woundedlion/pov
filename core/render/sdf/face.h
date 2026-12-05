@@ -97,8 +97,8 @@ struct FaceScratchBuffer {
    * @brief Outward unit edge normal and line offset for the convex fast path.
    */
   struct HalfPlane {
-    float nx;       ///< Axis or normal x-component.
-    float ny;       ///< Axis or normal y-component.
+    float nx;       ///< Outward unit normal x-component.
+    float ny;       ///< Outward unit normal y-component.
     float off;      ///< Line offset: signed distance is nx*px + ny*py + off.
     uint16_t first; ///< First edge in the collinear run, wrapping at count.
     uint16_t last;  ///< Last edge in the collinear run, wrapping at count.

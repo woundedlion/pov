@@ -18,7 +18,7 @@ namespace hs {
 
 /**
  * @brief Where the controller stands in a transition.
- * @details Each edge is one EffectTransitionController::tick() except the two
+ * @details Each edge is one EffectTransitionController::tick() except those
  *   marked request(). STEADY_OUT and STEADY_IN are the resting states;
  *   CLEAR_FAILSAFE is terminal for tick(); only request() leaves it.
  *
@@ -26,6 +26,8 @@ namespace hs {
  *   CLEAR_PRESENTED -> CONSTRUCTING -> PREPARING_FIRST_FRAME ->
  *   PUBLISHING_HIDDEN_FRAME -> HIDDEN_FRAME_PRESENTED -> COMMIT_READY ->
  *   FADING_IN -> STEADY_IN.
+ *   FADING_OUT --request()--> FADING_OUT (re-aims the fade by remapping the
+ *   elapsed fraction onto the new fade_ticks).
  *
  *   Rollback: any adapter failure in CONSTRUCTING or PREPARING_FIRST_FRAME
  *   destroys the incoming effect and diverts to RESTORING_OUT ->

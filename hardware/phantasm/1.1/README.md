@@ -63,18 +63,10 @@ checks and `heal_clearance.py`
 preserve its **0.1016 mm hole clearance** floor; the unplaced project's floor
 is **0.25 mm**. Both projects require **0.5 mm hole-to-hole clearance**.
 
-The corrected placement and routing remain in `phantasm.kicad_pcb`. Start a new
-routing job with the next-revision [rev 1.2 project](../1.2/README.md). A fresh
-`../gen/pcb.py` run creates a placement draft: it reserves space for reference
-labels, keeps the back legend between the Teensy's pad rows, and separates
-the connector labels from their outlines. It packs every part, including terminals
-at the hub and far ends. With `--unplaced`, rev 1.2 locks all four terminal
-wire entries facing outward, at the left and y=0 edges. The Teensy, R1/R2/C_SYNC
-receive filter and C_DEC1 VIN bypass move together. U1/C_DEC2, R_D1/R_D2, C_IN
-and the four ID/SHLD solder jumpers also have fixed placements. Remaining
-parts (including R_S/R_PD hand-solder lands) are staged below the outline. It does
-not reconstruct routing or the four widened resistor lands. Its clearances
-still need checking after placement and routing. The final saved JLCDFM
+The corrected placement, routing and four widened resistor lands remain in
+`phantasm.kicad_pcb`. The generators do not reconstruct this routing or these
+lands. Start a new routing job with the [rev 1.2 project](../1.2/README.md).
+Check its clearances after placement and routing. The final saved JLCDFM
 report retains pad-spacing dangers and annular-ring, mask-expansion, and
 silkscreen warnings, so reproducing the accepted board is not a claim of
 zero JLCDFM findings. Run KiCad DRC and JLCDFM on every new routed package.

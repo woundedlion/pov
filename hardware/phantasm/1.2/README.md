@@ -21,8 +21,11 @@ All four wire entries face outward. Each pin has a component keepout for a
 10 mm approach with a 2.4 mm insulated-wire envelope. The body keepouts
 reserve a further 0.5 mm of assembly clearance around each terminal.
 The outline remains **58.28 × 32 mm** with the rev 1.1 mounting-hole centers.
-The Teensy and its locked local circuitry are shifted clear of the top-edge
-terminals. Read the terminal pin and ID-jumper legends on the back.
+The Teensy, R1/R2/C_SYNC receive filter and C_DEC1 VIN bypass are locked clear
+of the top-edge terminals. U1/C_DEC2, R_D1/R_D2, C_IN and the four ID/SHLD solder
+jumpers are also locked. The remaining parts, including the R_S/R_PD
+hand-solder lands, are staged below the board outline. Read the terminal pin
+and ID-jumper legends on the back.
 
 Rev 1.2 omits the J4 debug header and SERIAL1_TX connection; Teensy pin 1 is
 unconnected. R_MEN and MASTER_EN remain part of the sync control circuit.

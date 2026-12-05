@@ -12,6 +12,10 @@
 
 namespace hs_test::ray_event_tests {
 
+/**
+ * @brief Runs the ray event tests.
+ * @return Module result code.
+ */
 inline int run_ray_event_tests() {
   hs_test::ModuleFixture fixture("ray_events");
   HS_RUN(test_octet_prepared_projection);

@@ -24,16 +24,16 @@
  * MeshOps::solve_hankin_vertices to position a star point.
  */
 struct HankinInstruction {
-  uint16_t
-      v_corner; /**< Index into corner_src (read via corner()) of the corner vertex. */
-  uint16_t
-      v_prev; /**< Index into corner_src (read via corner()) of the previous corner. */
-  uint16_t
-      v_next; /**< Index into corner_src (read via corner()) of the next corner. */
-  uint16_t
-      idx_m1; /**< Index into static_vertices of the first edge midpoint. */
-  uint16_t
-      idx_m2; /**< Index into static_vertices of the second edge midpoint. */
+  /** Index into corner_src of the contact corner. */
+  uint16_t v_corner;
+  /** Index into corner_src of the previous corner. */
+  uint16_t v_prev;
+  /** Index into corner_src of the next corner. */
+  uint16_t v_next;
+  /** Index into static_vertices of the first edge midpoint. */
+  uint16_t idx_m1;
+  /** Index into static_vertices of the second edge midpoint. */
+  uint16_t idx_m2;
 };
 
 /**
@@ -44,16 +44,16 @@ struct HankinInstruction {
  * static_offset refers to star point (index - static_offset).
  */
 struct CompiledHankin {
-  ArenaVector<math::Vector>
-      base_vertices; /**< Owned corner vertices (copy mode). */
-  ArenaVector<math::Vector>
-      static_vertices; /**< Edge midpoints; angle-independent. */
-  ArenaVector<HankinInstruction>
-      dynamic_instructions;         /**< One per dynamic vertex. */
+  /** Owned corner vertices in copy mode. */
+  ArenaVector<math::Vector> base_vertices;
+  /** Angle-independent edge midpoints. */
+  ArenaVector<math::Vector> static_vertices;
+  /** One instruction per dynamic vertex. */
+  ArenaVector<HankinInstruction> dynamic_instructions;
   ArenaVector<uint8_t> face_counts; /**< Vertex count of each output face. */
   ArenaVector<uint16_t> faces;      /**< Flat vertex indices for all faces. */
-  int static_offset =
-      0; /**< static_vertices.size(); base for dynamic indices in faces. */
+  /** Number of static vertices and base index of the dynamic vertices. */
+  int static_offset = 0;
   /** Resolved corner source: base_vertices in copy mode, the borrowed input
    * vertices in borrow mode. HankinInstruction indices read through corner(). */
   ArenaSpan<math::Vector> corner_src;

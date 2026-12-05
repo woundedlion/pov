@@ -241,12 +241,22 @@ inline void test_circle_extent_follows_its_radius() {
 
 /** @brief Captures the coordinates, color, age, and alpha emitted by scans. */
 struct EpilogueCapture {
+  /** @brief One plotted sample from the scan epilogue. */
   struct Point {
-    int x, y;
-    Pixel color;
-    float age, alpha;
+    int x, y;         ///< Pixel column and row.
+    Pixel color;      ///< Emitted RGB color.
+    float age, alpha; ///< Fragment age and coverage-adjusted opacity.
   };
+  /// Samples in plot order.
   std::vector<Point> points;
+  /**
+   * @brief Records a plotted sample without writing to the canvas.
+   * @param x Pixel column.
+   * @param y Pixel row.
+   * @param color Emitted RGB color.
+   * @param age Fragment age.
+   * @param alpha Coverage-adjusted opacity.
+   */
   void plot(Canvas &, int x, int y, const Pixel &color, float age,
             float alpha) {
     points.push_back({x, y, color, age, alpha});

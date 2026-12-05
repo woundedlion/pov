@@ -92,7 +92,6 @@ tests/probe_test_util.h
 tests/pullback/color/fixture.h
 tests/pullback/ripple.h
 tests/pullback_manifest_check.cpp
-tests/ray_events/lattice_trace.h
 tests/ring_column_pipeline_check.cpp
 tests/run_death_tests.cpp
 tests/run_tests.cpp

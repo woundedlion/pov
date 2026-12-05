@@ -209,7 +209,7 @@ struct Dodecahedron {
  * index addresses a listed vertex, no directed edge repeats and every directed
  * edge has its reverse, Euler's formula holds, and every squared vertex length
  * is within 1 ± 1e-4. Finiteness, vertex fans, connectivity, face planarity,
- * convexity and non-self-intersection are not checked.
+ * convexity, outward orientation and non-self-intersection are not checked.
  */
 template <typename StaticMeshT> constexpr bool solid_tables_consistent() {
   size_t total_indices = 0;

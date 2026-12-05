@@ -35,7 +35,9 @@ using DepthPaletteFixture = PaletteFixture<DepthPalette>;
 
 /** @brief Lattice trace settings bound to a baked DepthPalette. */
 struct TraceFixture : DepthPaletteFixture {
+  /// Scratch for sorting octet ray crossings.
   SDF::LatticeTrace::CrossingStorage crossings;
+  /// Trace configuration borrowing the palette and crossing storage.
   SDF::LatticeTrace::Settings settings;
 
   TraceFixture() {

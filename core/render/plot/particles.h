@@ -229,7 +229,8 @@ struct ParticleSystem {
    * @tparam HoistableCull True when raw point projections are valid for clip
    *         gating because the source pipeline has no world cull stage.
    * @tparam FuseVertex Apply the typed vertex shader as each point is emitted.
-   * @tparam SinglePassRaster Use the analytic single-pass rasterizer.
+   * @tparam SinglePassRaster Emit adaptive samples without a replay cache.
+   *         Applies only at sample stride 1.
    * @tparam PipelineT Render pipeline type.
    * @tparam FragmentShaderT Fragment shader type.
    * @tparam VertexShaderFn Vertex shader type.
