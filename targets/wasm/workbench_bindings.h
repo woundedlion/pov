@@ -385,68 +385,98 @@ private:
     return ParamSetResult::APPLIED;
   }
 
-  struct DecodedColorMorph {
+  struct DecodedMorphEndpoints {
     std::string instance;
     SourceMorphEndpoint from, to;
   };
 
-  template <typename Write>
-  static ParamSetResult decode_color_morph(const emscripten::val &entry,
-                                           DecodedColorMorph &decoded,
-                                           Write &write) {
-    if (!hs_wasm::is_js_object(entry) || !entry["instance"].isString() ||
-        !entry["mix"].isNumber())
-      return ParamSetResult::MALFORMED_PAYLOAD;
+  static bool decode_snap(const emscripten::val &entry, bool &enabled) {
     const auto snap = entry["snap"];
     if (!snap.isUndefined() && snap.typeOf().as<std::string>() != "boolean")
-      return ParamSetResult::MALFORMED_PAYLOAD;
+      return false;
+    enabled = !snap.isUndefined() && snap.as<bool>();
+    return true;
+  }
+
+  static ParamSetResult
+  decode_instance_and_endpoints(const emscripten::val &entry,
+                                DecodedMorphEndpoints &decoded) {
     decoded.instance = entry["instance"].as<std::string>();
     if (!Pullback::Interp::instance_id_wellformed(decoded.instance))
       return ParamSetResult::UNKNOWN_PARAM;
     const auto from = decode_source_endpoint(entry["from"], decoded.from);
     if (from != ParamSetResult::APPLIED)
       return from;
-    const auto to = decode_source_endpoint(entry["to"], decoded.to);
-    if (to != ParamSetResult::APPLIED)
-      return to;
+    return decode_source_endpoint(entry["to"], decoded.to);
+  }
+
+  template <typename Write>
+  static ParamSetResult decode_color_morph(const emscripten::val &entry,
+                                           DecodedMorphEndpoints &decoded,
+                                           Write &write) {
+    if (!hs_wasm::is_js_object(entry) || !entry["instance"].isString() ||
+        !entry["mix"].isNumber())
+      return ParamSetResult::MALFORMED_PAYLOAD;
+    bool snap;
+    if (!decode_snap(entry, snap))
+      return ParamSetResult::MALFORMED_PAYLOAD;
+    const auto endpoints = decode_instance_and_endpoints(entry, decoded);
+    if (endpoints != ParamSetResult::APPLIED)
+      return endpoints;
     const double mix = entry["mix"].as<double>();
     if (!std::isfinite(mix))
       return ParamSetResult::NON_FINITE;
     if (mix < 0.0 || mix > 1.0)
       return ParamSetResult::INADMISSIBLE;
     write = {decoded.instance, decoded.from.writes, decoded.to.writes,
-             static_cast<float>(mix), !snap.isUndefined() && snap.as<bool>()};
+             static_cast<float>(mix), snap};
     return ParamSetResult::APPLIED;
   }
 
-  ParamSetResult
-  set_parameters(const emscripten::val &caller_entries, bool preview,
-                 const emscripten::val *caller_morph = nullptr,
-                 const emscripten::val *caller_modulations = nullptr,
-                 const emscripten::val *caller_palette = nullptr) {
-    const PayloadDecodeGuard decode_guard(&decoding);
-    if (!isValid())
-      return ParamSetResult::NO_EFFECT;
-    const bool has_morph = caller_morph != nullptr &&
-                           !(caller_modulations && caller_morph->isNull());
-    const emscripten::val entries = clone_payload(caller_entries);
-    const auto morph =
-        has_morph ? clone_payload(*caller_morph) : emscripten::val::undefined();
-    const auto modulations = caller_modulations == nullptr
-                                 ? emscripten::val::undefined()
-                                 : clone_payload(*caller_modulations);
-    const auto palette = caller_palette == nullptr
-                             ? emscripten::val::undefined()
-                             : clone_payload(*caller_palette);
-    if (!isValid())
-      return ParamSetResult::NO_EFFECT;
+  static ParamSetResult
+  decode_source_morph(const emscripten::val &entry,
+                      DecodedMorphEndpoints &decoded,
+                      ShaderChainSourceMorphWrite &write) {
+    if (!hs_wasm::is_js_object(entry) || !entry["instance"].isString() ||
+        !entry["evaluation"].isNumber() || !entry["duration"].isNumber() ||
+        !entry["easing"].isString())
+      return ParamSetResult::MALFORMED_PAYLOAD;
+    bool snap;
+    if (!decode_snap(entry, snap))
+      return ParamSetResult::MALFORMED_PAYLOAD;
+    const double evaluation = entry["evaluation"].as<double>();
+    const double duration = entry["duration"].as<double>();
+    if (!std::isfinite(evaluation) || !std::isfinite(duration))
+      return ParamSetResult::NON_FINITE;
+    const std::string easing = entry["easing"].as<std::string>();
+    if (duration < 1.0 || duration > UINT32_MAX || evaluation < 0.0 ||
+        evaluation > duration || evaluation != std::floor(evaluation) ||
+        duration != std::floor(duration) ||
+        (easing != "LINEAR" && easing != "EASE_IN_OUT_SIN"))
+      return ParamSetResult::INADMISSIBLE;
+    const auto endpoints = decode_instance_and_endpoints(entry, decoded);
+    if (endpoints != ParamSetResult::APPLIED)
+      return endpoints;
+    write = {decoded.instance,
+             decoded.from.writes,
+             decoded.to.writes,
+             {static_cast<uint32_t>(evaluation),
+              static_cast<uint32_t>(duration), easing == "EASE_IN_OUT_SIN",
+              snap}};
+    return ParamSetResult::APPLIED;
+  }
+
+  static ParamSetResult
+  decode_parameter_writes(const emscripten::val &entries, bool preview,
+                          std::vector<std::string> &names,
+                          std::vector<ShaderChainParameterWrite> &writes) {
     if (!hs_wasm::is_js_array(entries))
       return ParamSetResult::MALFORMED_PAYLOAD;
     const size_t count = entries["length"].as<size_t>();
     if (count > Pullback::Interp::MAX_CHAIN_PARAMS)
       return ParamSetResult::TOO_LONG;
-    std::vector<std::string> names(count);
-    std::vector<ShaderChainParameterWrite> writes(count);
+    names.resize(count);
+    writes.resize(count);
     for (size_t index = 0; index < count; ++index) {
       const emscripten::val entry = entries[index];
       if (entry.isNull() || entry.isUndefined())
@@ -481,44 +511,44 @@ private:
                                                   static_cast<float>(mix)};
       }
     }
-    std::string instance;
-    SourceMorphEndpoint from, to;
+    return ParamSetResult::APPLIED;
+  }
+
+  ParamSetResult
+  set_parameters(const emscripten::val &caller_entries, bool preview,
+                 const emscripten::val *caller_morph = nullptr,
+                 const emscripten::val *caller_modulations = nullptr,
+                 const emscripten::val *caller_palette = nullptr) {
+    const PayloadDecodeGuard decode_guard(&decoding);
+    if (!isValid())
+      return ParamSetResult::NO_EFFECT;
+    const bool has_morph = caller_morph != nullptr &&
+                           !(caller_modulations && caller_morph->isNull());
+    const emscripten::val entries = clone_payload(caller_entries);
+    const auto morph =
+        has_morph ? clone_payload(*caller_morph) : emscripten::val::undefined();
+    const auto modulations = caller_modulations == nullptr
+                                 ? emscripten::val::undefined()
+                                 : clone_payload(*caller_modulations);
+    const auto palette = caller_palette == nullptr
+                             ? emscripten::val::undefined()
+                             : clone_payload(*caller_palette);
+    if (!isValid())
+      return ParamSetResult::NO_EFFECT;
+    std::vector<std::string> names;
+    std::vector<ShaderChainParameterWrite> writes;
+    const auto writes_result =
+        decode_parameter_writes(entries, preview, names, writes);
+    if (writes_result != ParamSetResult::APPLIED)
+      return writes_result;
+    DecodedMorphEndpoints source_endpoints;
     ShaderChainSourceMorphWrite source{};
     if (has_morph) {
-      if (!hs_wasm::is_js_object(morph) || !morph["instance"].isString() ||
-          !morph["evaluation"].isNumber() || !morph["duration"].isNumber() ||
-          !morph["easing"].isString())
-        return ParamSetResult::MALFORMED_PAYLOAD;
-      const auto snap = morph["snap"];
-      if (!snap.isUndefined() && snap.typeOf().as<std::string>() != "boolean")
-        return ParamSetResult::MALFORMED_PAYLOAD;
-      const double evaluation = morph["evaluation"].as<double>();
-      const double duration = morph["duration"].as<double>();
-      if (!std::isfinite(evaluation) || !std::isfinite(duration))
-        return ParamSetResult::NON_FINITE;
-      const std::string easing = morph["easing"].as<std::string>();
-      if (duration < 1.0 || duration > UINT32_MAX || evaluation < 0.0 ||
-          evaluation > duration || evaluation != std::floor(evaluation) ||
-          duration != std::floor(duration) ||
-          (easing != "LINEAR" && easing != "EASE_IN_OUT_SIN"))
-        return ParamSetResult::INADMISSIBLE;
-      instance = morph["instance"].as<std::string>();
-      if (!Pullback::Interp::instance_id_wellformed(instance))
-        return ParamSetResult::UNKNOWN_PARAM;
-      const auto from_result = decode_source_endpoint(morph["from"], from);
-      if (from_result != ParamSetResult::APPLIED)
-        return from_result;
-      const auto to_result = decode_source_endpoint(morph["to"], to);
-      if (to_result != ParamSetResult::APPLIED)
-        return to_result;
-      source = {instance,
-                from.writes,
-                to.writes,
-                {static_cast<uint32_t>(evaluation),
-                 static_cast<uint32_t>(duration), easing == "EASE_IN_OUT_SIN",
-                 !snap.isUndefined() && snap.as<bool>()}};
+      const auto result = decode_source_morph(morph, source_endpoints, source);
+      if (result != ParamSetResult::APPLIED)
+        return result;
     }
-    std::vector<DecodedColorMorph> layers;
+    std::vector<DecodedMorphEndpoints> layers;
     std::vector<ShaderChainModulationMorphWrite> layer_writes;
     if (caller_modulations != nullptr) {
       if (!hs_wasm::is_js_array(modulations))
@@ -535,7 +565,7 @@ private:
           return result;
       }
     }
-    DecodedColorMorph palette_endpoints;
+    DecodedMorphEndpoints palette_endpoints;
     ShaderChainPaletteMorphWrite palette_write{};
     if (caller_palette != nullptr) {
       const auto result =
