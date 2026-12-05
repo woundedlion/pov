@@ -922,16 +922,6 @@ inline void test_shockwave_orders_by_distance_from_origin() {
       0.5f, 2e-2f);
 }
 
-/** @brief The per-face hook set the mesh draw calls once face_offset resolves.
- */
-template <typename SegueT>
-concept PerFaceSegueDrawable =
-    requires(const SegueT &s, const math::Vector &c) {
-      s.face_offset(c, 0, 0);
-      s.face_fade_frac(0);
-      s.face_phase(0.5f, 0.5f, 0.1f);
-    };
-
 /** @brief A policy whose face_phase takes two arguments: the authoring slip
  * MeshCarousel's per-face contract assert rejects. */
 struct TwoArgFacePhaseSegue : Segue::Base {
@@ -1031,16 +1021,11 @@ struct DriftedGradeSegue : Segue::Base {
   Color4 grade(Color4 &c, float) const { return c; }
 };
 
-/**
- * @brief Pins every per-face segue against PerFaceSegueDrawable, plus the
- * segue trait probes against conforming and drifted policies.
- * @details A per-face draw path never calls fill/grade, so shadowing either
- * alongside face_offset would drop it silently.
- */
+/** @brief Segue::PerFace and fragment hooks satisfy MeshCarousel's draw contract. */
 inline void test_per_face_segues_satisfy_draw_contract() {
-  static_assert(PerFaceSegueDrawable<Segue::TerminatorSweep>);
-  static_assert(PerFaceSegueDrawable<Segue::Shockwave>);
-  static_assert(PerFaceSegueDrawable<Segue::Breakdown>);
+  static_assert(Segue::PerFace<Segue::TerminatorSweep>);
+  static_assert(Segue::PerFace<Segue::Shockwave>);
+  static_assert(Segue::PerFace<Segue::Breakdown>);
   static_assert(!Segue::SHADOWS_FRAGMENT_HOOKS<Segue::TerminatorSweep>);
   static_assert(!Segue::SHADOWS_FRAGMENT_HOOKS<Segue::Shockwave>);
   static_assert(!Segue::SHADOWS_FRAGMENT_HOOKS<Segue::Breakdown>);

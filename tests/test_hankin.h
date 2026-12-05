@@ -508,15 +508,20 @@ inline void check_manifold_connectivity(const PolyMesh &m) {
  *          graph and each vertex fan are connected.
  */
 inline void test_hankin_output_is_genus0_manifold() {
+  const auto check_topology = [](const PolyMesh &out) {
+    if (!check_face_counts_consistent(out) || !check_indices_in_range(out))
+      return;
+    conway_tests::check_euler_characteristic_two(out);
+    conway_tests::check_consistent_winding(out);
+    check_manifold_connectivity(out);
+  };
   {
     Arena target(hankin_target_buf, sizeof(hankin_target_buf));
     Arena temp(hankin_temp_buf, sizeof(hankin_temp_buf));
     PolyMesh cube;
     build_solid<Solids::Cube>(cube, temp);
     PolyMesh out = MeshOps::hankin(cube, target, temp, /*angle*/ 0.4f);
-    conway_tests::check_euler_characteristic_two(out);
-    conway_tests::check_consistent_winding(out);
-    check_manifold_connectivity(out);
+    check_topology(out);
   }
   {
     Arena target(hankin_target_buf, sizeof(hankin_target_buf));
@@ -524,9 +529,7 @@ inline void test_hankin_output_is_genus0_manifold() {
     PolyMesh ico;
     build_solid<Solids::Icosahedron>(ico, temp);
     PolyMesh out = MeshOps::hankin(ico, target, temp, /*angle*/ 0.4f);
-    conway_tests::check_euler_characteristic_two(out);
-    conway_tests::check_consistent_winding(out);
-    check_manifold_connectivity(out);
+    check_topology(out);
   }
 }
 
@@ -547,6 +550,8 @@ inline void test_compile_hankin_on_hankin_output() {
   build_solid<Solids::Tetrahedron>(tetra, temp);
   PolyMesh seed = MeshOps::hankin(tetra, target, temp, /*angle*/ 0.4f);
 
+  if (!check_face_counts_consistent(seed) || !check_indices_in_range(seed))
+    return;
   auto histogram = conway_tests::vertex_degree_histogram(seed);
   const size_t degree2 = histogram[2];
   HS_EXPECT_EQ(degree2, tetra.faces.size());
@@ -560,7 +565,7 @@ inline void test_compile_hankin_on_hankin_output() {
   HS_EXPECT_EQ(compiled.static_vertices.size() +
                    compiled.dynamic_instructions.size(),
                3 * e);
-  HS_EXPECT_EQ(compiled.face_counts.size(), f + v);
+  HS_EXPECT_SIZE_OR_RETURN(compiled.face_counts, f + v);
   HS_EXPECT_EQ(compiled.faces.size(), 8 * e);
 
   std::vector<int> rosettes(compiled.face_counts.begin() + f,
@@ -576,8 +581,8 @@ inline void test_compile_hankin_on_hankin_output() {
 
   PolyMesh out;
   MeshOps::update_hankin(compiled, out, target, 0.4f);
-  check_face_counts_consistent(out);
-  check_indices_in_range(out);
+  if (!check_face_counts_consistent(out) || !check_indices_in_range(out))
+    return;
   conway_tests::check_euler_characteristic_two(out);
   conway_tests::check_consistent_winding(out);
 }

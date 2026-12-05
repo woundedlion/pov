@@ -24,7 +24,7 @@ inline void test_pullback_modulation_lut_qualification() {
   PaletteFrame frame;
   frame.mechanic = {ColorModulation::Mechanic::HUE_ROTATION, 1.0f};
   const auto prepared = Layer::prepare(frame);
-  ChannelErrors errors;
+  FrameErrorStats errors;
   int worst_frame = 0, worst_value = 0, worst_hue = 0;
   int elapsed = 0;
   for (const int target : {0, 1, 150, 300, 600, 900, 1200, 1800}) {
@@ -49,8 +49,10 @@ inline void test_pullback_modulation_lut_qualification() {
         const auto expected =
             ColorModulation::apply(base, scalar, frame.mechanic);
         HS_EXPECT_EQ(actual.alpha, expected.alpha);
-        const uint32_t previous_max = errors.maximum;
-        if (errors.add(actual.color, expected.color) > previous_max) {
+        const uint32_t previous_max = errors.max_absolute_error;
+        errors = compare_buffers(std::span(&expected.color, 1),
+                                 std::span(&actual.color, 1), errors);
+        if (errors.max_absolute_error > previous_max) {
           worst_frame = target;
           worst_value = value;
           worst_hue = hue;
@@ -58,12 +60,13 @@ inline void test_pullback_modulation_lut_qualification() {
       }
     }
   }
-  const double mean = errors.mean();
+  const double mean = errors.mean_absolute_error();
   std::printf("  modulation LUT max=%u mean=%.3f channels=%zu worst=%d/%d/%d\n",
-              errors.maximum, mean, errors.channels, worst_frame, worst_value,
-              worst_hue);
-  HS_EXPECT_GT(errors.maximum, 0u);
-  HS_EXPECT_LE(static_cast<float>(errors.maximum), Layer::METRICS[0].limit);
+              errors.max_absolute_error, mean, errors.compared_pixels * 3,
+              worst_frame, worst_value, worst_hue);
+  HS_EXPECT_GT(errors.max_absolute_error, 0u);
+  HS_EXPECT_LE(static_cast<float>(errors.max_absolute_error),
+               Layer::METRICS[0].limit);
   HS_EXPECT_LE(mean, Layer::METRICS[1].limit);
 }
 

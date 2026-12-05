@@ -420,13 +420,14 @@ inline constexpr float GATE_SCALAR = CachedGateFixture::GATE_HUE - 1.0f;
 
 /** @brief Channel errors of one shading path against canonical colors. */
 struct ModulationErrors {
-  ChannelErrors straight;   ///< Straight-alpha channel gaps.
+  FrameErrorStats straight; ///< Straight-alpha channel gaps.
   uint32_t framebuffer = 0; ///< Worst premultiplied channel gap.
 
   /** @param actual Shaded color. @param expected Canonical color. */
   void add(const Color4 &actual, const Color4 &expected) {
     HS_EXPECT_EQ(actual.alpha, expected.alpha);
-    straight.add(actual.color, expected.color);
+    straight = compare_buffers(std::span(&expected.color, 1),
+                               std::span(&actual.color, 1), straight);
     framebuffer = std::max<uint32_t>(
         framebuffer, max_channel_gap(actual.color * actual.alpha,
                                      expected.color * expected.alpha));
@@ -435,10 +436,11 @@ struct ModulationErrors {
   /** @param label Configuration name. @param path Path index. */
   void expect_within_bounds(const char *label, size_t path) const {
     const auto &limits = Pullback::Color::MODULATION_LUT_METRICS;
-    const double mean = straight.mean();
+    const double mean = straight.mean_absolute_error();
     std::printf("  %s path=%zu max=%u mean=%.3f framebuffer=%u\n", label, path,
-                straight.maximum, mean, framebuffer);
-    HS_EXPECT_LE(float(straight.maximum), limits[0].limit);
+                straight.max_absolute_error, mean, framebuffer);
+    HS_EXPECT_GT(straight.compared_pixels, size_t{0});
+    HS_EXPECT_LE(float(straight.max_absolute_error), limits[0].limit);
     HS_EXPECT_LE(mean, limits[1].limit);
     HS_EXPECT_LE(float(framebuffer), limits[2].limit);
   }

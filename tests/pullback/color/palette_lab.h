@@ -387,7 +387,7 @@ inline void test_pullback_palette_lab_qualification() {
   frame.palette = &to.view();
   frame.temporal.palette = &from.view();
   frame.lab = &cache;
-  ChannelErrors errors;
+  FrameErrorStats errors;
   constexpr int VALUES = 2048;
   constexpr int FRACTIONS = 128;
   for (int time = 0; time < FRACTIONS; ++time) {
@@ -403,14 +403,16 @@ inline void test_pullback_palette_lab_qualification() {
           pair.first, pair.second, frame.temporal.fraction));
       const auto actual = finish_color_sample(cached);
       HS_EXPECT_NEAR(actual.alpha, expected.alpha, 1e-7f);
-      errors.add(actual.color, expected.color);
+      errors = compare_buffers(std::span(&expected.color, 1),
+                               std::span(&actual.color, 1), errors);
     }
   }
-  const double mean = errors.mean();
+  const double mean = errors.mean_absolute_error();
   std::printf("  palette lab cache max=%u mean=%.3f channel codes\n",
-              errors.maximum, mean);
-  HS_EXPECT_GT(errors.maximum, 0u);
-  HS_EXPECT_LE(static_cast<float>(errors.maximum), Policy::METRICS[0].limit);
+              errors.max_absolute_error, mean);
+  HS_EXPECT_GT(errors.max_absolute_error, 0u);
+  HS_EXPECT_LE(static_cast<float>(errors.max_absolute_error),
+               Policy::METRICS[0].limit);
   HS_EXPECT_LE(mean, Policy::METRICS[1].limit);
 }
 

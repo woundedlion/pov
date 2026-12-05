@@ -490,9 +490,9 @@ inline RenderRun pinned_clock_run(int frames, const ClipWindow *clip = nullptr,
                                   bool temporal = false) {
   reset_globals();
   pin_frame_clock(0);
-  Spacetime::set_flat_surface(!temporal);
   RenderRun run;
   {
+    const ScopedTemporalSampling sampling(temporal);
     E<W, H> effect;
     effect.init();
     if (clip)
@@ -504,7 +504,6 @@ inline RenderRun pinned_clock_run(int frames, const ClipWindow *clip = nullptr,
       record_frame<W, H>(run, effect);
     }
   }
-  Spacetime::set_flat_surface(false);
   hs::clear_mock_time();
   return run;
 }

@@ -19,6 +19,7 @@
 #include "tests/filter/canvas_routing.h"
 #include "tests/filter/feedback_flush.h"
 #include "tests/filter/feedback_column_time.h"
+#include "tests/filter/feedback_white_box.h"
 #include "tests/filter/trails.h"
 #include "tests/filter/segmented_bounds.h"
 

@@ -293,7 +293,7 @@ inline void test_radial_surface_area() {
     const float q = hit.interval + hit.fraction;
     return Scan::SurfaceColor{q, q * 2, q * 3};
   };
-  uint32_t points = 0, edges = 0, hemispheres = 0;
+  uint32_t points = 0, edges = 0;
   for (const auto *surface : {&near, &far}) {
     const auto &mask = surface == &near ? near_mask : far_mask;
     for (int r = 1; r <= 100; ++r)
@@ -366,12 +366,10 @@ inline void test_radial_surface_area() {
         HS_EXPECT_EQ(std::bit_cast<uint32_t>(all.r),
                      std::bit_cast<uint32_t>(reference.r));
       }
-    ++hemispheres;
     HS_EXPECT_GT(points, 0u);
     HS_EXPECT_GT(edges, 0u);
     points = edges = 0;
   }
-  HS_EXPECT_EQ(hemispheres, 2u);
 }
 
 /** @brief Radius-based first intervals preserve all boundaries touching a wide footprint. */
@@ -413,7 +411,6 @@ inline void test_radial_surface_area_footprint_first_interval() {
                                   first_interval, shade, nullptr);
         const auto reference = area(surface, point, theta, radius, footprint,
                                     zero_bound, shade, nullptr);
-        HS_EXPECT_EQ(bounded.r > 0, reference.r > 0);
         HS_EXPECT_EQ(bounded.r, reference.r);
         HS_EXPECT_EQ(bounded.g, reference.g);
         HS_EXPECT_EQ(bounded.b, reference.b);

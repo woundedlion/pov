@@ -858,13 +858,18 @@ inline void test_union_preserves_full_width_fallback() {
   using namespace sdf_interval_detail;
   const std::vector<std::pair<float, float>> spans{{20, 40}};
   const MockIntervalShape intervals{&spans};
-  const auto check = [&](const auto &full) {
+  const MockSweptIntervalShape swept_intervals{&spans};
+  const auto check = [&]<typename Full>(const Full &full) {
+    struct SweptFull : Full {
+      SweptFull swept(float) const { return *this; }
+    };
+    const SweptFull swept_full{full};
     expect_full_row_request<256, 128>(SDF::Union(intervals, full), 64);
     expect_full_row_request<256, 128>(SDF::Union(full, intervals), 64);
-    expect_full_row_request<256, 128>(SDF::SmoothUnion(intervals, full, 0.1f),
-                                      64);
-    expect_full_row_request<256, 128>(SDF::SmoothUnion(full, intervals, 0.1f),
-                                      64);
+    expect_full_row_request<256, 128>(
+        SDF::SmoothUnion(swept_intervals, swept_full, 0.1f), 64);
+    expect_full_row_request<256, 128>(
+        SDF::SmoothUnion(swept_full, swept_intervals, 0.1f), 64);
   };
   check(MockFullWidthShape{});
   check(MockEmitThenFullWidthShape{});

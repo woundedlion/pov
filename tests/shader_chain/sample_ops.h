@@ -1383,6 +1383,7 @@ void check_planar_morph_across_lattices() {
   struct Crossing {
     PB::PlaneSample input;
     float raw;
+    uint8_t weight_mode;
   };
   static Crossing crossed;
   auto operators = In::OPERATOR_TABLE;
@@ -1391,9 +1392,9 @@ void check_planar_morph_across_lattices() {
       entry.runtime.finish_source = [](const PB::PlaneSample &input, float raw,
                                        const void *params,
                                        const In::FrameContext &ctx) {
-        crossed = {input, raw};
-        return Source::finish_source(
-            input, raw, *static_cast<const Source::Params *>(params), ctx);
+        const auto &block = *static_cast<const Source::Params *>(params);
+        crossed = {input, raw, block.weight_mode};
+        return Source::finish_source(input, raw, block, ctx);
       };
       entry.runtime.run = [](const void *in, void *out,
                              const In::FrameContext &ctx, const void *params,
@@ -1403,7 +1404,7 @@ void check_planar_morph_across_lattices() {
         const float raw = Source::sample(
             input, block,
             *reinterpret_cast<const Source::Prepared *>(prepared));
-        crossed = {input, raw};
+        crossed = {input, raw, block.weight_mode};
         ::new (out)
             PB::FieldSample(Source::finish_source(input, raw, block, ctx));
       };
@@ -1498,8 +1499,11 @@ void check_planar_morph_across_lattices() {
     return shade();
   };
   const auto morph = [&](const Source::Params &from, const Source::Params &to,
-                         uint32_t evaluation, uint32_t duration) {
+                         uint32_t evaluation, uint32_t duration,
+                         PB::WeightMode weight_mode =
+                             PB::WeightMode::PROJECTION) {
     live = evaluation * 2 < duration ? to : from;
+    live.weight_mode = static_cast<uint8_t>(weight_mode);
     program.set_source_morph(SOURCE, &from, &to,
                              {.evaluation = evaluation,
                               .duration = duration,
@@ -1551,16 +1555,17 @@ void check_planar_morph_across_lattices() {
     }
   }
 
-  morph(grid, bands, DURATION / 2, DURATION);
+  morph(grid, bands, DURATION / 2, DURATION, PB::WeightMode::NONE);
   const auto previous = shade();
-  live.weight_mode = static_cast<uint8_t>(PB::WeightMode::PROJECTION);
-  morph(grid, bands, DURATION / 2 + 1, DURATION);
+  HS_EXPECT_EQ(previous.front().crossing.weight_mode,
+               static_cast<uint8_t>(PB::WeightMode::NONE));
+  morph(grid, bands, DURATION / 2 + 1, DURATION, PB::WeightMode::PROJECTION);
   const auto current = shade();
-  live.weight_mode = static_cast<uint8_t>(PB::WeightMode::NONE);
-  morph(grid, bands, DURATION / 2, DURATION);
+  HS_EXPECT_EQ(current.front().crossing.weight_mode,
+               static_cast<uint8_t>(PB::WeightMode::PROJECTION));
+  morph(grid, bands, DURATION / 2, DURATION, PB::WeightMode::NONE);
   program.capture_history();
-  live.weight_mode = static_cast<uint8_t>(PB::WeightMode::PROJECTION);
-  morph(grid, bands, DURATION / 2 + 1, DURATION);
+  morph(grid, bands, DURATION / 2 + 1, DURATION, PB::WeightMode::PROJECTION);
   HS_EXPECT_TRUE(program.history_continuous());
   for (const float fraction : {0.0f, 1.0f}) {
     program.prepare_column(ctx, ctx, fraction);
@@ -1568,10 +1573,10 @@ void check_planar_morph_across_lattices() {
     for (size_t i = 0; i < views.size(); ++i) {
       const Color4 color =
           program.evaluate_column(views[i], ctx, ctx, fraction);
-      HS_EXPECT_LE(max_channel_gap(color.color, expected[i].color.color),
-                   uint16_t{1});
-      HS_EXPECT_NEAR(crossed.input.path_length,
-                     expected[i].crossing.input.path_length, 1e-5f);
+      HS_EXPECT_EQ(crossed.weight_mode, expected[i].crossing.weight_mode);
+      HS_EXPECT_EQ(color.color, expected[i].color.color);
+      HS_EXPECT_EQ(crossed.input.path_length,
+                   expected[i].crossing.input.path_length);
     }
   }
   program.clear_history();

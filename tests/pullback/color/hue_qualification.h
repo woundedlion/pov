@@ -68,8 +68,7 @@ inline void test_pullback_cached_hue_qualification() {
         frame.mechanic = {ColorModulation::Mechanic::HUE_ROTATION, 1.f};
         const auto prepared_layer = Layer::prepare(frame);
         int elapsed = 0, last = -1;
-        ChannelErrors errors;
-        size_t samples = 0;
+        FrameErrorStats errors;
         for (int target :
              {0, 1, 150, 300, 600, 899, 900, 901, 902, 1200, 1800}) {
           while (elapsed < target) {
@@ -116,19 +115,20 @@ inline void test_pullback_cached_hue_qualification() {
                 const auto expected = finish_color_sample(
                     Layer::apply(direct, frame, prepared_layer));
                 HS_EXPECT_NEAR(actual.alpha, expected.alpha, 1e-7f);
-                errors.add(actual.color, expected.color);
-                ++samples;
+                errors = compare_buffers(std::span(&expected.color, 1),
+                                         std::span(&actual.color, 1), errors);
               }
             }
           }
           last = slot;
         }
-        const double mean = errors.mean();
+        const double mean = errors.mean_absolute_error();
         std::printf(
             "  cached hue offset=%u chroma=%.3f mode=%d max=%u mean=%.9f channels=%zu samples=%zu\n",
-            offset, double(chroma), int(mode), errors.maximum, mean,
-            errors.channels, samples);
-        HS_EXPECT_LE(float(errors.maximum), Layer::METRICS[0].limit);
+            offset, double(chroma), int(mode), errors.max_absolute_error, mean,
+            errors.compared_pixels * 3, errors.compared_pixels);
+        HS_EXPECT_GT(errors.compared_pixels, size_t{0});
+        HS_EXPECT_LE(float(errors.max_absolute_error), Layer::METRICS[0].limit);
         HS_EXPECT_LE(mean, Layer::METRICS[1].limit);
       }
 }

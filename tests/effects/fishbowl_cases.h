@@ -295,10 +295,9 @@ template <int W, int H>
 inline void check_fishbowl_scratch_estimate_covers_peak() {
   using WB = FishbowlWhiteBox;
   using EffectType = Fishbowl<W, H>;
-  const ScopedTemporalSampling temporal_sampling(!Spacetime::flat_surface());
   for (const bool timed : {false, true}) {
     reset_globals();
-    Spacetime::set_flat_surface(!timed);
+    const ScopedTemporalSampling sampling(timed);
     EffectType fx;
     fx.init();
     scratch_arena_a.reset_high_water_mark();

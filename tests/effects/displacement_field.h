@@ -1168,7 +1168,7 @@ inline DisplacementFieldEndpoints displacement_field_endpoints(int frames,
   for (bool enabled : {false, true}) {
     reset_globals();
     pin_frame_clock(0);
-    Spacetime::set_flat_surface(!enabled);
+    const ScopedTemporalSampling sampling(enabled);
     DisplacementField<W, H> effect;
     effect.init();
     setup(effect);
@@ -1182,7 +1182,6 @@ inline DisplacementFieldEndpoints displacement_field_endpoints(int frames,
         capture_frame<W, H>(effect, enabled ? out.swept : out.current);
     }
   }
-  Spacetime::set_flat_surface(false);
   hs::clear_mock_time();
   return out;
 }

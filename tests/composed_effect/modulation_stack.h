@@ -18,6 +18,10 @@
 
 namespace hs_test::composed_effect_tests {
 
+/** @brief Prepared-tuple index of RiverStones' colorize node. */
+inline constexpr size_t RIVER_STONES_PALETTE =
+    RiverStones<SMALL_W, SMALL_H>::RenderPipeline::NODE_COUNT - 4;
+
 /** @brief A modulation layer with editable sources observes the affine distance. */
 inline void test_modulation_stack_observes_warp_distance() {
   using namespace Pullback;
@@ -75,10 +79,9 @@ inline void test_modulation_stack_direct_sample_counts() {
   FX effect;
   effect.init();
   const auto frame = FX::RenderPipeline::prepare(effect.frame_for_test());
-  constexpr size_t PALETTE = FX::RenderPipeline::NODE_COUNT - 4;
-  auto palette = std::get<PALETTE>(frame.prepared);
+  auto palette = std::get<RIVER_STONES_PALETTE>(frame.prepared);
   palette.previous = palette.current;
-  auto source = *std::get<PALETTE + 1>(frame.prepared).current;
+  auto source = *std::get<RIVER_STONES_PALETTE + 1>(frame.prepared).current;
   static int samples;
   source.evaluate = [](const Modulation::Prepared &field,
                        const Pattern::SphereDirection &) {
@@ -135,8 +138,7 @@ inline void test_modulation_stack_near_unit_directions() {
   FX effect;
   effect.init();
   const auto frame = FX::RenderPipeline::prepare(effect.frame_for_test());
-  constexpr size_t PALETTE = FX::RenderPipeline::NODE_COUNT - 4;
-  const auto &palette = std::get<PALETTE>(frame.prepared).current;
+  const auto &palette = std::get<RIVER_STONES_PALETTE>(frame.prepared).current;
 
   static math::Vector sampled;
   Modulation::Prepared direct{};
@@ -206,8 +208,7 @@ inline void test_modulation_stack_required_endpoints() {
   FX effect;
   effect.init();
   const auto frame = FX::RenderPipeline::prepare(effect.frame_for_test());
-  constexpr size_t PALETTE = FX::RenderPipeline::NODE_COUNT - 4;
-  const auto base = std::get<PALETTE>(frame.prepared).current;
+  const auto base = std::get<RIVER_STONES_PALETTE>(frame.prepared).current;
 
   std::array<float, Pattern::SphereLutView::SIZE> linear;
   linear.fill(32.0f);
@@ -275,12 +276,11 @@ inline void test_modulation_stack_cube_corners() {
   FX effect;
   effect.init();
   const auto frame = FX::RenderPipeline::prepare(effect.frame_for_test());
-  constexpr size_t PALETTE = FX::RenderPipeline::NODE_COUNT - 4;
-  auto palette = std::get<PALETTE>(frame.prepared);
+  auto palette = std::get<RIVER_STONES_PALETTE>(frame.prepared);
   palette.previous = palette.current;
   palette.fraction = 0.37f;
-  auto lift = std::get<PALETTE + 2>(frame.prepared);
-  auto mask = std::get<PALETTE + 3>(frame.prepared);
+  auto lift = std::get<RIVER_STONES_PALETTE + 2>(frame.prepared);
+  auto mask = std::get<RIVER_STONES_PALETTE + 3>(frame.prepared);
   auto retained = *mask.current;
   auto current = retained;
   std::array<int8_t, Pattern::SphereLutView::SIZE> first{}, second{};
@@ -388,11 +388,10 @@ inline void test_modulation_stack_direct_or_path() {
   FX effect;
   effect.init();
   const auto frame = FX::RenderPipeline::prepare(effect.frame_for_test());
-  constexpr size_t PALETTE = FX::RenderPipeline::NODE_COUNT - 4;
-  auto palette = std::get<PALETTE>(frame.prepared);
+  auto palette = std::get<RIVER_STONES_PALETTE>(frame.prepared);
   palette.previous = palette.current;
-  auto direct = std::get<PALETTE + 1>(frame.prepared);
-  auto cube = std::get<PALETTE + 2>(frame.prepared);
+  auto direct = std::get<RIVER_STONES_PALETTE + 1>(frame.prepared);
+  auto cube = std::get<RIVER_STONES_PALETTE + 2>(frame.prepared);
   auto previous = *cube.current;
   auto current = previous;
   std::array<int8_t, Pattern::SphereLutView::SIZE> a{}, b{};
@@ -447,12 +446,11 @@ inline void test_modulation_stack_spatial_path_mix() {
   FX effect;
   effect.init();
   const auto frame = FX::RenderPipeline::prepare(effect.frame_for_test());
-  constexpr size_t PALETTE = FX::RenderPipeline::NODE_COUNT - 4;
-  auto palette = std::get<PALETTE>(frame.prepared);
+  auto palette = std::get<RIVER_STONES_PALETTE>(frame.prepared);
   palette.previous = palette.current;
   palette.fraction = 1.0f;
-  auto direct = std::get<PALETTE + 1>(frame.prepared);
-  auto cube = std::get<PALETTE + 2>(frame.prepared);
+  auto direct = std::get<RIVER_STONES_PALETTE + 1>(frame.prepared);
+  auto cube = std::get<RIVER_STONES_PALETTE + 2>(frame.prepared);
   auto prepared = *cube.current;
   std::array<int8_t, Pattern::SphereLutView::SIZE> bytes{};
   bytes.fill(61);
