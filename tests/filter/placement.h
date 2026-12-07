@@ -245,6 +245,59 @@ inline void test_mobius_placement_half_turn_step() {
   }
 }
 
+/** @brief Placement types offering advance().
+ * @tparam P Placement type. */
+template <typename P>
+concept PlacementAdvances = requires(P &placement) { placement.advance(); };
+
+/** @brief Placement types offering reset().
+ * @tparam P Placement type. */
+template <typename P>
+concept PlacementResets = requires(P &placement) { placement.reset(); };
+
+/** @brief A placement advances and resets components it owns, and offers
+ *         neither on a component borrowed const from a pipeline stage. */
+inline void test_placement_advances_only_owned_components() {
+  constexpr int W = 32, H = 16;
+  using Orient = Filter::World::Orient;
+  using Mobius = Filter::World::Mobius;
+  using Owned =
+      Render::Placement<Render::OrientPlacement, Render::MobiusPlacement>;
+  using Borrowed =
+      Render::Placement<Render::OrientPlacement, const Render::MobiusPlacement>;
+  static_assert(Owned::ADVANCEABLE && !Borrowed::ADVANCEABLE);
+  static_assert(PlacementAdvances<Owned> && PlacementResets<Owned>);
+  static_assert(!PlacementAdvances<Borrowed> && !PlacementResets<Borrowed>);
+  static_assert(Render::Placement<const Render::OrientPlacement>::ADVANCEABLE);
+  math::Orientation<> orientation;
+  math::MobiusParams controls = PLACEMENT_STRETCH;
+  Render::MobiusPlacement mobius(controls);
+  Pipeline<W, H, Orient, Mobius> stages(orientation, mobius);
+  static_assert(
+      std::is_same_v<decltype(Render::leading_placement(stages)), Borrowed>);
+
+  Render::OrientPlacement rotation(orientation);
+  Render::Placement owned(rotation, mobius);
+  owned.advance();
+  HS_EXPECT_TRUE(mobius.active());
+  const math::Vector p = math::Vector(0.3f, -0.5f, 0.8f).normalized();
+  HS_EXPECT_VEC(Render::leading_placement(stages).at(0.0f).to_display(p),
+                reference_mobius(p, PLACEMENT_STRETCH), 2e-6f);
+  const math::MobiusParams moved =
+      math::mobius_exp({{0.3f, 0.5f}, {0.2f, -0.1f}, {-0.15f, 0.25f}}, 0.4f);
+  controls = moved;
+  owned.advance();
+  HS_EXPECT_VEC(Render::leading_placement(stages).at(1.0f).to_display(p),
+                reference_mobius(p, moved), 4e-6f);
+  HS_EXPECT_GT(math::distance_between(
+                   Render::leading_placement(stages).at(0.0f).to_display(p),
+                   reference_mobius(p, moved)),
+               0.01f);
+  owned.reset();
+  HS_EXPECT_VEC(Render::leading_placement(stages).at(0.0f).to_display(p),
+                reference_mobius(p, moved), 4e-6f);
+}
+
 /** @brief A placement bound from a pipeline takes its contiguous leading
  *         rigid and Mobius stages, stopping at a mask, and a single stage
  *         binds alone. */

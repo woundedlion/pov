@@ -6,6 +6,7 @@
 
 #include <cmath>
 #include <tuple>
+#include <type_traits>
 #include <utility>
 #include "core/animation/orientation.h"
 #include "core/math/mobius.h"
@@ -424,9 +425,17 @@ private:
  * @details Borrows the components, which the effect owns and advances.
  */
 template <typename... Components> class Placement {
+  /// Whether a component type owns an interval its owner advances.
+  template <typename C>
+  static constexpr bool OWNS_INTERVAL =
+      requires(std::remove_cv_t<C> &component) { component.advance(); };
+
 public:
   /// Every component is rigid.
   static constexpr bool RIGID = (std::remove_cv_t<Components>::RIGID && ...);
+  /// No interval-owning component is borrowed const.
+  static constexpr bool ADVANCEABLE =
+      ((!OWNS_INTERVAL<Components> || !std::is_const_v<Components>) && ...);
   /// A non-rigid placement can move output between segment bands.
   static constexpr bool CROSSES_SEGMENTS = !RIGID;
   /// Values prepared for one sampling time.
@@ -445,8 +454,12 @@ public:
         [t](const auto &...part) { return AtTime{{part.at(t)...}}; }, parts);
   }
 
-  /** @brief Advances every component that owns an interval. */
-  void advance() {
+  /** @brief Advances every component that owns an interval.
+   * @details Unavailable while an interval-owning component is borrowed
+   * const; its owner advances it. */
+  void advance()
+    requires ADVANCEABLE
+  {
     std::apply(
         [](auto &...part) {
           (
@@ -459,8 +472,12 @@ public:
         parts);
   }
 
-  /** @brief Seeds every component that owns an interval from its controls. */
-  void reset() {
+  /** @brief Seeds every component that owns an interval from its controls.
+   * @details Unavailable while an interval-owning component is borrowed
+   * const; its owner resets it. */
+  void reset()
+    requires ADVANCEABLE
+  {
     std::apply(
         [](auto &...part) {
           (

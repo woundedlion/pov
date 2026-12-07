@@ -109,6 +109,7 @@ inline int run_filter_tests() {
   HS_RUN(test_mobius_placement_interval_lifecycle);
   HS_RUN(test_mobius_placement_half_turn_step);
   HS_RUN(test_placement_binding_takes_leading_stages);
+  HS_RUN(test_placement_advances_only_owned_components);
 
   HS_RUN(test_pipeline_sink_2d_plot_writes_wraps_clips);
   HS_RUN(test_pipeline_composition_alpha_and_draw_order);
