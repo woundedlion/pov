@@ -216,16 +216,18 @@ void expect_timed_matches_frozen(TimedT &timed, Canvas &canvas,
   HS_EXPECT_LT(worst, tolerance);
 }
 
-/** @brief A timed World::Mobius draw follows its parameters' flow at every
- *         column time; without a previous frame it applies the current map. */
+/** @brief A timed World::Mobius draw follows its placement's interval at
+ *         every column time; a first activation or a frame without draws
+ *         holds or continues the committed map without a snap. */
 inline void test_world_mobius_timed_follows_parameter_flow() {
   constexpr int W = 288, H = 144;
   const math::MobiusGenerator flow{
       {0.3f, 0.5f}, {0.2f, -0.1f}, {-0.15f, 0.25f}};
   math::MobiusParams params = math::mobius_exp(flow, 0.2f);
+  Render::MobiusPlacement placement(params);
   using Mobius = Filter::World::Mobius;
   Pipeline<W, H, Mobius, Filter::Screen::AntiAlias<W, H>> timed{
-      Mobius(params), Filter::Screen::AntiAlias<W, H>()};
+      Mobius(placement), Filter::Screen::AntiAlias<W, H>()};
   static_assert(decltype(timed)::has_temporal_motion);
   StubEffect effect(W, H);
   const math::Vector v = math::Vector(0.4f, -0.3f, 0.86f).normalized();
@@ -238,12 +240,14 @@ inline void test_world_mobius_timed_follows_parameter_flow() {
       HS_EXPECT_EQ(got.z, current.z);
     }
   };
+  placement.advance();
   {
     Canvas canvas(effect);
     expect_current(canvas);
   }
   effect.advance_display();
   params = math::mobius_exp(flow, 0.6f);
+  placement.advance();
   {
     Canvas canvas(effect);
     expect_timed_matches_frozen<W, H>(
@@ -260,11 +264,26 @@ inline void test_world_mobius_timed_follows_parameter_flow() {
     HS_EXPECT_EQ(end.z, want.z);
   }
   effect.advance_display();
+  params = math::mobius_exp(flow, 0.9f);
+  placement.advance();
   {
     Canvas untimed(effect);
   }
   effect.advance_display();
   params = math::mobius_exp(flow, 1.1f);
+  placement.advance();
+  {
+    Canvas canvas(effect);
+    expect_timed_matches_frozen<W, H>(
+        timed, canvas, v,
+        [&](float t) {
+          return math::mobius_transform(
+              v, math::mobius_exp(flow, 0.9f + 0.2f * t));
+        },
+        5e-6f);
+  }
+  effect.advance_display();
+  placement.reset();
   {
     Canvas canvas(effect);
     expect_current(canvas);
@@ -365,7 +384,7 @@ inline void test_timed_boundary_tap_ownership() {
 /** @brief Largest overestimate of one history step's sweep arc: the pad plus
  *  twice the fast_acos error. */
 inline constexpr float ORIENT_ARC_STEP_SLACK =
-    Filter::World::ORIENTATION_ARC_ERROR_PAD +
+    Render::ORIENTATION_ARC_ERROR_PAD +
     2.0f * static_cast<float>(math::FAST_ACOS_MAX_ERROR);
 
 /** @brief Motion padding admits an entering edge while preserving the clip. */

@@ -9,6 +9,7 @@
 
 #include "tests/death/context.h"
 #include "tests/death/fixtures.h"
+#include "core/render/placement_binding.h"
 
 namespace hs_test::death_tests {
 
@@ -1085,6 +1086,58 @@ inline void case_pipeline_ref_timed_erase_not_prepared() {
   Filter::Screen::DirectAntiAliasSink<W, H> unprepared;
   PipelineRef invalid(unprepared, canvas, Spacetime::Timed{});
   (void)invalid;
+}
+
+/** @brief A Mobius placement accepts a nonsingular endpoint, then rejects one
+ *         whose coefficients are proportional rows.
+ * @param controls Live coefficients the case edits. */
+inline void mobius_placement_endpoint_fixture(math::MobiusParams &controls) {
+  Render::MobiusPlacement placement(controls);
+  placement.advance();
+  controls =
+      math::MobiusParams(1.3f, 0.2f, 0.25f, -0.1f, 0.15f, 0.3f, 0.9f, 0.0f);
+  placement.advance();
+  if (placement.active())
+    death_admitted();
+  controls = math::MobiusParams(opaque(1.0f), 0, 1, 0, 1, 0, 1, 0);
+  placement.advance();
+}
+
+/** @brief A Mobius placement rejects a singular endpoint. */
+inline void case_mobius_placement_singular_endpoint() {
+  math::MobiusParams controls;
+  mobius_placement_endpoint_fixture(controls);
+}
+
+/** @brief A Mobius placement rejects a nonfinite endpoint on reset(). */
+inline void case_mobius_placement_nonfinite_endpoint() {
+  math::MobiusParams controls;
+  Render::MobiusPlacement placement(controls);
+  placement.reset();
+  death_admitted();
+  controls.b.re = opaque(std::numeric_limits<float>::infinity());
+  placement.reset();
+}
+
+/** @brief Binding Replicate as a single-valued placement fails after an
+ *         Orient binding succeeds. */
+inline void case_placement_binds_replicate() {
+  constexpr int W = 32;
+  math::Orientation<> orientation;
+  Filter::World::Orient orient(orientation);
+  (void)Render::bind_single_valued(orient).at(1.0f);
+  death_admitted();
+  Filter::World::Replicate<W> replicate(opaque(3));
+  (void)Render::bind_single_valued(replicate);
+}
+
+/** @brief Binding OrientSlice as a single-valued placement fails. */
+inline void case_placement_binds_orient_slice() {
+  math::Orientation<> slices[2];
+  Filter::World::OrientSlice slice(std::span<const math::Orientation<>>(slices),
+                                   math::Y_AXIS);
+  death_admitted();
+  (void)Render::bind_single_valued(slice);
 }
 
 } // namespace hs_test::death_tests

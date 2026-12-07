@@ -44,16 +44,16 @@ concept PoseStage =
  * @brief Whether a world stage supplies a closed-form inverse a scan pulls
  *        pixel directions back through one pixel at a time.
  * @tparam Stage World stage type.
- * @details `pullback_at(canvas, t)` returns the stage's inverse at frame
- * fraction `t`: its `pull_back(v)` maps an output point to the input point the
- * stage sends there, and its `stretch(v)` is the factor by which the stage
- * stretches arcs at input point `v`.
+ * @details `pullback_at(canvas, t)` returns the stage prepared at frame
+ * fraction `t`: its `to_local(v)` maps an output point to the input point the
+ * stage sends there, and its `stretch_at_local(v)` is the factor by which the
+ * stage stretches arcs at input point `v`.
  */
 template <typename Stage>
 concept MapStage =
     requires(Stage &stage, const Canvas &cv, float t, const math::Vector &v) {
-      { stage.pullback_at(cv, t).pull_back(v) } -> std::same_as<math::Vector>;
-      { stage.pullback_at(cv, t).stretch(v) } -> std::same_as<float>;
+      { stage.pullback_at(cv, t).to_local(v) } -> std::same_as<math::Vector>;
+      { stage.pullback_at(cv, t).stretch_at_local(v) } -> std::same_as<float>;
     };
 
 namespace detail {
@@ -583,8 +583,8 @@ private:
       p = math::rotate(p, static_cast<const math::Quaternion *>(columns[S])[c]);
     } else if constexpr (KIND<S> == detail::STAGE_MAP) {
       const auto &inverse = static_cast<const MapInverse<S> *>(columns[S])[c];
-      p = inverse.pull_back(p);
-      in.stretch *= inverse.stretch(p);
+      p = inverse.to_local(p);
+      in.stretch *= inverse.stretch_at_local(p);
     }
     in.at[S] = p;
     if constexpr (S > 0)

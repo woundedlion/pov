@@ -582,9 +582,11 @@ inline void test_world_trails_renormalize_ahead_of_unit_input() {
   using Trails = Filter::World::Trails<CAP>;
   using Mobius = Filter::World::Mobius;
   const math::MobiusParams shift(1, 0, 0.4f, -0.2f, 0, 0, 1, 0);
+  Render::MobiusPlacement placement(shift);
+  placement.advance();
   Pipeline<W, H, Trails, NormProbe<true>, Mobius, NormProbe<false>,
            Filter::Screen::AntiAlias<W, H>>
-      unit{Trails(4), NormProbe<true>{}, Mobius(shift), NormProbe<false>{},
+      unit{Trails(4), NormProbe<true>{}, Mobius(placement), NormProbe<false>{},
            Filter::Screen::AntiAlias<W, H>()};
   unit.init_storage(persistent_arena);
   Pipeline<W, H, Trails, NormProbe<false>> raw{Trails(4), NormProbe<false>{}};

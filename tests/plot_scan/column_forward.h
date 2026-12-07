@@ -181,16 +181,18 @@ inline void test_column_walks_map_non_rigid_stages_forward() {
     const math::MobiusGenerator flow{
         {0.1f, 0.15f}, {0.05f, -0.04f}, {-0.05f, 0.08f}};
     math::MobiusParams params = math::mobius_exp(flow, 0.1f);
-    Pipeline<W, H, Mobius, AA> mobius{Mobius(params), AA()};
-    forward_second_frame<W, H>(
-        [&](Canvas &canvas) {
-          (void)mobius.world_at(canvas, math::X_AXIS, 0.0f);
-        },
-        [&] { params = math::mobius_exp(flow, 0.4f); },
-        [&](Canvas &canvas) {
-          for (const bool ring : {true, false})
-            expect_forward(mobius, canvas, ring, unmapped(canvas, ring));
-        });
+    Render::MobiusPlacement placement(params);
+    Pipeline<W, H, Mobius, AA> mobius{Mobius(placement), AA()};
+    forward_second_frame<W, H>([&](Canvas &) { placement.advance(); },
+                               [&] {
+                                 params = math::mobius_exp(flow, 0.4f);
+                                 placement.advance();
+                               },
+                               [&](Canvas &canvas) {
+                                 for (const bool ring : {true, false})
+                                   expect_forward(mobius, canvas, ring,
+                                                  unmapped(canvas, ring));
+                               });
   }
   {
     HS_CONTEXT("Hole");
@@ -340,12 +342,14 @@ inline void test_forward_lattice_is_gap_free() {
   const ColumnPipelineScene<W, H> scene;
   const math::MobiusGenerator flow{{0.6f, 0.4f}, {0.3f, -0.2f}, {-0.3f, 0.35f}};
   math::MobiusParams params = math::mobius_exp(flow, 0.3f);
-  Pipeline<W, H, Mobius, AA> mobius{Mobius(params), AA()};
+  Render::MobiusPlacement placement(params);
+  Pipeline<W, H, Mobius, AA> mobius{Mobius(placement), AA()};
   forward_second_frame<W, H>(
-      [&](Canvas &canvas) {
-        (void)mobius.world_at(canvas, math::X_AXIS, 0.0f);
+      [&](Canvas &) { placement.advance(); },
+      [&] {
+        params = math::mobius_exp(flow, 0.9f);
+        placement.advance();
       },
-      [&] { params = math::mobius_exp(flow, 0.9f); },
       [&](Canvas &canvas) {
         for (const bool ring : {true, false}) {
           HS_CONTEXT("ring", ring);
@@ -407,15 +411,17 @@ inline void test_column_walks_record_into_world_trails() {
     const math::MobiusGenerator flow{
         {0.1f, 0.15f}, {0.05f, -0.04f}, {-0.05f, 0.08f}};
     math::MobiusParams params = math::mobius_exp(flow, 0.1f);
-    Pipeline<W, H, Mobius, Trails, AA> trailed{Mobius(params), Trails(8), AA()};
+    Render::MobiusPlacement placement(params);
+    Pipeline<W, H, Mobius, Trails, AA> trailed{Mobius(placement), Trails(8),
+                                               AA()};
     trailed.init_storage(plot_arena());
-    Pipeline<W, H, Mobius, AA> plain{Mobius(params), AA()};
+    Pipeline<W, H, Mobius, AA> plain{Mobius(placement), AA()};
     forward_second_frame<W, H>(
-        [&](Canvas &canvas) {
-          (void)trailed.world_at(canvas, math::X_AXIS, 0.0f);
-          (void)plain.world_at(canvas, math::X_AXIS, 0.0f);
+        [&](Canvas &) { placement.advance(); },
+        [&] {
+          params = math::mobius_exp(flow, 0.4f);
+          placement.advance();
         },
-        [&] { params = math::mobius_exp(flow, 0.4f); },
         [&](Canvas &canvas) {
           const auto walked = forward_frame<W, H>(
               canvas, [&] { scene.draw_ring(trailed, canvas); });

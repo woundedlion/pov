@@ -75,7 +75,7 @@ else()
     "*(.text.*PulledBackPixel*)"
     "*(.text.*PulledBackSink*)"
     "*(.text.*StretchedShape*)"
-    "*(.text.*MobiusPullback*)"
+    "*(.text.*PlacedMobius*)"
     "*(.text._ZNK3SDF12PreparedFace8distanceILb1EEEvRKN4math6VectorERNS_14DistanceResultEf)"
     "*(.text._ZN3SDF4FaceC1E*)"
     "*(.text._ZN3SDF4FaceC2E*)"

@@ -186,7 +186,7 @@ public:
       return 0.0f;
     float bound = 0.0f;
     for (const auto &orientation : orientations)
-      bound = fmaxf(bound, orientation_sweep_arc(orientation));
+      bound = fmaxf(bound, Render::orientation_sweep_arc(orientation));
     return bound;
   }
 

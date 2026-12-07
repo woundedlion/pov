@@ -27,10 +27,16 @@ struct Tap3D {
   float age, alpha; /**< Emitted age and alpha. */
 };
 
+static_assert(std::is_constructible_v<Filter::World::Mobius,
+                                      const Render::MobiusPlacement &>);
 static_assert(
-    std::is_constructible_v<Filter::World::Mobius, const math::MobiusParams &>);
+    !std::is_constructible_v<Filter::World::Mobius, Render::MobiusPlacement>);
+static_assert(!std::is_constructible_v<Filter::World::Mobius,
+                                       const math::MobiusParams &>);
+static_assert(std::is_constructible_v<Render::MobiusPlacement,
+                                      const math::MobiusParams &>);
 static_assert(
-    !std::is_constructible_v<Filter::World::Mobius, math::MobiusParams>);
+    !std::is_constructible_v<Render::MobiusPlacement, math::MobiusParams>);
 static_assert(std::is_constructible_v<Filter::World::Orient,
                                       const math::Orientation<> &>);
 static_assert(
@@ -847,7 +853,9 @@ inline void test_pipeline_sampling_edge_preserves_fallback_and_visitor() {
  */
 inline void test_world_mobius_identity_and_transform() {
   const math::MobiusParams identity; // a=1,b=0,c=0,d=1
-  Filter::World::Mobius mob(identity);
+  Render::MobiusPlacement identity_placement(identity);
+  identity_placement.advance();
+  Filter::World::Mobius mob(identity_placement);
 
   const math::Vector v = math::Vector(0.4f, 0.3f, 0.86f).normalized();
   math::Vector out{};
@@ -862,7 +870,9 @@ inline void test_world_mobius_identity_and_transform() {
 
   // A translation map f(z) = z + 1 moves the point and keeps it on the sphere.
   math::MobiusParams shift(1, 0, 1, 0, 0, 0, 1, 0); // a=1, b=1, c=0, d=1
-  Filter::World::Mobius mob2(shift);
+  Render::MobiusPlacement shift_placement(shift);
+  shift_placement.advance();
+  Filter::World::Mobius mob2(shift_placement);
   math::Vector out2{};
   mob2.plot(
       v, Pixel(1, 1, 1), 0.0f, 1.0f,
@@ -873,28 +883,37 @@ inline void test_world_mobius_identity_and_transform() {
   HS_EXPECT_VEC(out2, want, 1e-6f);
 }
 
-/** @brief Mobius reads its bound parameters after they change. */
-inline void test_world_mobius_reads_bound_params() {
+/** @brief A control edit after advance() enters the next interval: plots
+ *         keep the committed map until the placement advances again. */
+inline void test_world_mobius_edit_enters_next_interval() {
   const math::Vector v = math::Vector(0.4f, 0.3f, 0.86f).normalized();
   math::MobiusParams shift(1, 0, 1, 0, 0, 0, 1, 0);
-  Filter::World::Mobius mob2(shift);
+  Render::MobiusPlacement placement(shift);
+  placement.advance();
+  Filter::World::Mobius mob2(placement);
   const math::Vector want = math::mobius_transform(v, shift);
-  // The filter reads its bound parameters live.
+  const auto plotted = [&] {
+    math::Vector out{};
+    mob2.plot(
+        v, Pixel(1, 1, 1), 0.0f, 1.0f,
+        [&](const math::Vector &o, const Pixel &, float, float) { out = o; });
+    return out;
+  };
   shift.b.re = 2.0f;
-  math::Vector out3{};
-  mob2.plot(
-      v, Pixel(1, 1, 1), 0.0f, 1.0f,
-      [&](const math::Vector &o, const Pixel &, float, float) { out3 = o; });
+  HS_EXPECT_VEC(plotted(), want, 1e-6f);
+  placement.advance();
   const math::Vector want3 = math::mobius_transform(v, shift);
   HS_EXPECT_GT(math::distance_between(want3, want), 0.05f);
-  HS_EXPECT_VEC(out3, want3, 1e-6f);
+  HS_EXPECT_VEC(plotted(), want3, 1e-6f);
 }
 
 /** @brief A Mobius pipeline matches plotting its transformed point. */
 inline void test_world_mobius_pipeline_parity() {
   const math::Vector v = math::Vector(0.4f, 0.3f, 0.86f).normalized();
   math::MobiusParams shift(1, 0, 1, 0, 0, 0, 1, 0);
-  Filter::World::Mobius mob2(shift);
+  Render::MobiusPlacement placement(shift);
+  placement.advance();
+  Filter::World::Mobius mob2(placement);
   math::Vector out2{};
   mob2.plot(
       v, Pixel(1, 1, 1), 0.0f, 1.0f,

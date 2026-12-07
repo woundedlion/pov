@@ -14,6 +14,7 @@
 #include "tests/filter/chromatic_shift.h"
 #include "tests/filter/feedback.h"
 #include "tests/filter/world_filters.h"
+#include "tests/filter/placement.h"
 #include "tests/filter/temporal_capture.h"
 #include "tests/filter/temporal_copies.h"
 #include "tests/filter/canvas_routing.h"
@@ -100,9 +101,14 @@ inline int run_filter_tests() {
   HS_RUN(test_pipeline_could_intersect_clip_forwards_through_stages);
   HS_RUN(test_pipeline_sampling_edge_preserves_fallback_and_visitor);
   HS_RUN(test_world_mobius_identity_and_transform);
-  HS_RUN(test_world_mobius_reads_bound_params);
+  HS_RUN(test_world_mobius_edit_enters_next_interval);
   HS_RUN(test_world_mobius_pipeline_parity);
   HS_RUN(test_world_mobius_forces_full_frame);
+  HS_RUN(test_placement_maps_match_analytic_composition);
+  HS_RUN(test_placement_carries_ring_marker_and_line_ends);
+  HS_RUN(test_mobius_placement_interval_lifecycle);
+  HS_RUN(test_mobius_placement_half_turn_step);
+  HS_RUN(test_placement_binding_takes_leading_stages);
 
   HS_RUN(test_pipeline_sink_2d_plot_writes_wraps_clips);
   HS_RUN(test_pipeline_composition_alpha_and_draw_order);

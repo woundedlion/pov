@@ -9,6 +9,7 @@
 #include "core/math/geometry.h"
 #include "core/color/color.h"
 #include "core/render/canvas.h"
+#include "core/render/placement.h"
 #include "core/render/spacetime/surface.h"
 
 /**
@@ -20,36 +21,11 @@
 namespace Filter {
 namespace World {
 
-/** @brief Inverse of a Mobius transformation, with its forward stretch. */
-struct MobiusPullback {
-  math::MobiusParams forward; ///< The map being inverted.
-  math::MobiusParams inverse; ///< Its inverse.
-
-  /** @brief Inverts a map.
-   * @param map Nondegenerate Mobius coefficients. */
-  explicit MobiusPullback(const math::MobiusParams &map)
-      : forward(map), inverse(math::mobius_inverse(map)) {}
-
-  /** @brief The point the map sends to a point.
-   * @param v Unit output point.
-   * @return Its unit preimage. */
-  math::Vector pull_back(const math::Vector &v) const {
-    return math::mobius_transform(v, inverse);
-  }
-
-  /** @brief The map's arc stretch at an input point.
-   * @param v Unit input point.
-   * @return math::mobius_stretch() of the map at @p v. */
-  float stretch(const math::Vector &v) const {
-    return math::mobius_stretch(v, forward);
-  }
-};
-
 /**
  * @brief Applies a Mobius transformation to 3D points.
- * @details Explicit-time draws follow the geodesic from the parameters of the
- * previous frame's timed draws to the current ones. Ordinary plots apply the
- * current parameters.
+ * @details Borrows a Render::MobiusPlacement the effect advances once per
+ * frame. Explicit-time draws follow its interval; ordinary plots apply its
+ * committed endpoint.
  */
 class Mobius : public Is3D {
 public:
@@ -62,13 +38,18 @@ public:
   /// Evaluates the parameter path over a frame.
   static constexpr bool has_temporal_motion = true;
   /**
-   * @brief Binds the filter to a live Mobius parameter set.
-   * @param params Mobius transform parameters applied per point.
+   * @brief Borrows a persistent Mobius placement.
+   * @param placement Component owning the frame's interval.
    */
-  Mobius(const math::MobiusParams &params) : params(params) {}
-  Mobius(const math::MobiusParams &&) = delete;
+  Mobius(const Render::MobiusPlacement &placement) : interval(placement) {}
+  Mobius(const Render::MobiusPlacement &&) = delete;
+
+  /** @brief The borrowed placement component.
+   * @return The component. */
+  const Render::MobiusPlacement &placement() const { return interval; }
+
   /**
-   * @brief Stereographically projects, applies the Mobius map, and re-emits.
+   * @brief Applies the committed endpoint map.
    * @param v World-space point on the unit sphere.
    * @param color Source color, forwarded unchanged.
    * @param age Temporal age channel (frames), forwarded unchanged.
@@ -79,41 +60,31 @@ public:
   template <typename PassFnT>
   void plot(const math::Vector &v, const ::Pixel &color, float age, float alpha,
             PassFnT &&pass) {
-    pass(math::mobius_transform(v, params), color, age, alpha);
+    pass(math::mobius_transform(v, interval.end()), color, age, alpha);
   }
 
   /** @brief Maps a point at an explicit frame fraction.
-   * @param cv Canvas identifying the frame.
    * @param v Unit source point.
    * @param t Frame fraction in [0, 1].
-   * @return @p v under the parameters at @p t: the current ones at 1, on a
-   *         flat surface, or when no timed draw ran the frame before; else
-   *         the geodesic between the previous frame's last parameters and the
-   *         current ones. */
-  HS_HOT_FLASH_MEMBER math::Vector at_time(const Canvas &cv,
+   * @return @p v under Render::MobiusPlacement::params_at(). */
+  HS_HOT_FLASH_MEMBER math::Vector at_time(const Canvas &,
                                            const math::Vector &v, float t) {
-    return math::mobius_transform(v, params_at(cv, t));
+    return math::mobius_transform(v, interval.params_at(t));
   }
 
   /** @brief The parameters at an explicit frame fraction.
-   * @param cv Canvas identifying the frame.
    * @param t Frame fraction in [0, 1].
-   * @return The parameters at_time() maps by at @p t. */
-  HS_HOT_FLASH_MEMBER math::MobiusParams params_at(const Canvas &cv, float t) {
-    if (Spacetime::flat_surface())
-      return params;
-    const math::MobiusArc &frame_path = path(cv);
-    if (t >= 1.0f)
-      return params;
-    return frame_path.sample(t);
+   * @return Render::MobiusPlacement::params_at(). */
+  math::MobiusParams params_at(const Canvas &, float t) const {
+    return interval.params_at(t);
   }
 
-  /** @brief The stage's inverse at a frame fraction, for a scan's pullback.
-   * @param cv Canvas identifying the frame.
+  /** @brief The stage prepared at a frame fraction, for a scan's pullback.
    * @param t Frame fraction in [0, 1].
-   * @return The inverse of the map at_time() applies at @p t. */
-  HS_FLASH_MEMBER MobiusPullback pullback_at(const Canvas &cv, float t) {
-    return MobiusPullback(params_at(cv, t));
+   * @return The map at_time() applies at @p t, with its inverse. */
+  HS_FLASH_MEMBER Render::PlacedMobius pullback_at(const Canvas &,
+                                                   float t) const {
+    return interval.at(t);
   }
 
   /** @brief Plots under the parameters at an explicit fraction.
@@ -131,30 +102,7 @@ public:
   }
 
 private:
-  /** @brief The frame's parameter path, rebuilt when the frame or the
-   *         parameters change.
-   * @param cv Canvas identifying the frame.
-   * @return Geodesic from the frame's start parameters to the current ones. */
-  HS_FLASH_MEMBER const math::MobiusArc &path(const Canvas &cv) {
-    const uint32_t frame = cv.frame_number();
-    if (!seen || frame != path_frame) {
-      start = seen && frame == path_frame + 1 ? end : params;
-      path_frame = frame;
-      seen = true;
-    } else if (math::mobius_identical(end, params)) {
-      return arc;
-    }
-    end = params;
-    arc = math::MobiusArc(start, end);
-    return arc;
-  }
-
-  const math::MobiusParams &params; /**< Live Mobius transform parameters. */
-  math::MobiusParams start;         ///< Parameters at the frame's start.
-  math::MobiusParams end;           ///< Parameters the path ends at.
-  math::MobiusArc arc{{}, {}};      ///< Path from start to end.
-  uint32_t path_frame = 0;          ///< Frame the path serves.
-  bool seen = false;                ///< A timed draw has built a path.
+  const Render::MobiusPlacement &interval; ///< Borrowed interval owner.
 };
 
 } // namespace World

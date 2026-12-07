@@ -508,7 +508,7 @@ The tables below list the library surface, which is deliberately wider than the 
 | `World::Trails<Capacity>` | Stores world-space points in an arena-allocated flat buffer with a TTL countdown. On `flush()`, re-draws aged points through a `WorldTrailRef` color function. Trail items are quantized (int16 xyz + uint8 TTL); at capacity, the last occupied slot is replaced. Decay compacts slots without preserving age order. Ahead of a stage that requires unit input (`World::Mobius`, `World::Hole`, `World::OrientSlice`), the pipeline renormalizes the re-drawn points. |
 | `World::Replicate<W>` | Clones geometry N times around the Y-axis by re-plotting each point rotated by `2π/N`. |
 | `World::VertexReplicate<N>` | Replicates geometry onto the N vertices of a solid by precomputing rotation quaternions from vertex[0] to each other vertex. |
-| `World::Mobius` | Applies a Möbius transformation via stereographic projection: sphere → complex plane → Möbius(z) → back to sphere. Timed draws evaluate, at each column time, the geodesic from the previous frame's parameters to the current ones. |
+| `World::Mobius` | Applies a Möbius transformation via stereographic projection: sphere → complex plane → Möbius(z) → back to sphere. It borrows a `Render::MobiusPlacement` that the effect advances once per frame; timed draws evaluate, at each column time, the interval from the previously committed parameters to the current ones, and ordinary plots apply the committed endpoint. |
 | `World::Hole` | Masks out a spherical cap by attenuating points within a radius via quintic falloff. Its origin and radius can be retuned at runtime. |
 | `World::OrientSlice` | Selects from a list of orientations based on each point's projection along an axis — enables per-hemisphere rotation effects. Timed draws rotate by the selected orientation's sub-frame path at the column time. |
 
@@ -1606,6 +1606,8 @@ selected `tests/` files, which the exhaustive check exempts.
 │   │   ├── ray/                    Ray contracts, camera embeddings, query adapters, shared marching, ordered event tracing and depth/layer shading
 │   │   ├── render_policy.h         Shape ratios and pole shading policy
 │   │   ├── ring.h                  Render::Ring, the ring definition Plot, Scan and SDF share
+│   │   ├── placement.h             Rigid and Mobius placement components, prepared maps and their composition
+│   │   ├── placement_binding.h     Single-valued placements bound from a pipeline's leading world stages
 │   │   ├── pipeline_ref.h          Borrowed PipelineRef, Plottable, and plot-provider dispatch
 │   │   ├── spacetime.h             Space-time umbrella (surface, worldlines, poses, fields); TemporalRotation, the Timed tag and geometry-callback work counters
 │   │   ├── spacetime/              Space-time geometry and surface-time shading

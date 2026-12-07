@@ -747,8 +747,10 @@ inline void test_rasterize_sampling_follows_world_transforms() {
   composed.init_storage(persistent_arena);
   HS_EXPECT_NEAR(draw(composed), pole, 4);
   math::MobiusParams params;
+  Render::MobiusPlacement placement(params);
+  placement.advance();
   Pipeline<W, H, Filter::World::Mobius, WorldSampleCapture> nonrigid{
-      Filter::World::Mobius(params), WorldSampleCapture(rendered)};
+      Filter::World::Mobius(placement), WorldSampleCapture(rendered)};
   HS_EXPECT_GE(draw(nonrigid), pole);
   HS_EXPECT_EQ(draw(nonrigid, true), draw(nonrigid));
 }

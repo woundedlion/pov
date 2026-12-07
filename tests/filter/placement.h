@@ -1,0 +1,293 @@
+/*
+ * Required Notice: Copyright 2025 Gabriel Levy. All rights reserved.
+ * Licensed under the PolyForm Noncommercial License 1.0.0
+ */
+#pragma once
+
+/** @file
+ * @brief Placement component and interval cases. */
+
+#include <complex>
+#include "core/render/placement_binding.h"
+#include "core/render/plot/shapes.h"
+#include "core/render/pullback/sphere_tiling_edges.h"
+#include "tests/filter/context.h"
+
+namespace hs_test::filter_tests {
+
+namespace tiling_edges = Pullback::Source::tiling_edges_detail;
+
+/** @brief Double-precision reference of a Mobius map on the sphere.
+ * @param v Unit input point.
+ * @param map Coefficients.
+ * @return The image of @p v under the stereographic map. */
+inline math::Vector reference_mobius(const math::Vector &v,
+                                     const math::MobiusParams &map) {
+  using C = std::complex<double>;
+  const C a(map.a.re, map.a.im), b(map.b.re, map.b.im);
+  const C c(map.c.re, map.c.im), d(map.d.re, map.d.im);
+  const C p(v.x, v.z);
+  const double s = 1.0 - double(v.y);
+  const C n = a * p + b * s, m = c * p + d * s;
+  const double den = std::norm(n) + std::norm(m);
+  const C cross = n * std::conj(m);
+  return math::Vector(static_cast<float>(2.0 * cross.real() / den),
+                      static_cast<float>((std::norm(n) - std::norm(m)) / den),
+                      static_cast<float>(2.0 * cross.imag() / den));
+}
+
+/** @brief A stretching Mobius map used by the placement cases. */
+inline constexpr math::MobiusParams PLACEMENT_STRETCH{1.3f,  0.2f, 0.25f, -0.1f,
+                                                      0.15f, 0.3f, 0.9f,  0.0f};
+
+/** @brief Forward angular length ratio of a map by central differences.
+ * @param map Callable `(const math::Vector &) -> math::Vector`.
+ * @param p Unit point.
+ * @param tangent Unit tangent at @p p.
+ * @return Image arc over source arc for a small step along @p tangent. */
+template <typename Map>
+inline float measured_stretch(const Map &map, const math::Vector &p,
+                              const math::Vector &tangent) {
+  constexpr float STEP = 2e-3f;
+  const math::Vector ahead = (p + tangent * STEP).normalized();
+  const math::Vector behind = (p - tangent * STEP).normalized();
+  return math::distance_between(map(ahead), map(behind)) /
+         math::distance_between(ahead, behind);
+}
+
+/** @brief Prepared placements under identity, rotation, a stretching Mobius
+ *         map and both orders of the two match the analytic composition,
+ *         invert it, and multiply stretch at the intermediate input. */
+inline void test_placement_maps_match_analytic_composition() {
+  const math::Quaternion turn =
+      math::make_rotation(math::Vector(0.3f, 0.8f, -0.5f).normalized(), 0.9f);
+  math::Orientation<> orientation(turn);
+  Render::OrientPlacement rotation(orientation);
+  math::MobiusParams controls = PLACEMENT_STRETCH;
+  Render::MobiusPlacement mobius(controls);
+  mobius.advance();
+  const math::MobiusParams identity_map;
+  Render::MobiusPlacement identity(identity_map);
+  identity.advance();
+  const auto rotate = [&](const math::Vector &v) {
+    return math::rotate(v, turn);
+  };
+  const auto stretch = [&](const math::Vector &v) {
+    return reference_mobius(v, PLACEMENT_STRETCH);
+  };
+  const math::Vector probes[] = {
+      math::Vector(0.4f, -0.2f, 0.9f).normalized(),
+      math::Vector(-0.7f, 0.5f, 0.1f).normalized(),
+      math::Vector(0.1f, -0.95f, -0.3f).normalized()};
+  const auto check = [&](const char *label, const auto &placement,
+                         const auto &expected) {
+    HS_CONTEXT(label);
+    for (const math::Vector &p : probes) {
+      const auto at = placement.at(0.5f);
+      const math::Vector d = at.to_display(p);
+      HS_EXPECT_VEC(d, expected(p), 2e-6f);
+      HS_EXPECT_VEC(at.to_local(d), p, 4e-6f);
+      const math::Vector tangent = math::cross(p, math::X_AXIS).normalized();
+      HS_EXPECT_NEAR(at.stretch_at_local(p),
+                     measured_stretch(expected, p, tangent), 2e-3f);
+    }
+  };
+  check("identity", Render::Placement(identity),
+        [](const math::Vector &v) { return v; });
+  check("rotation", Render::Placement(rotation), rotate);
+  check("mobius", Render::Placement(mobius), stretch);
+  check("rotation then mobius", Render::Placement(rotation, mobius),
+        [&](const math::Vector &v) { return stretch(rotate(v)); });
+  check("mobius then rotation", Render::Placement(mobius, rotation),
+        [&](const math::Vector &v) { return rotate(stretch(v)); });
+  const math::Vector p = probes[0];
+  HS_EXPECT_GT(math::distance_between(
+                   Render::Placement(rotation, mobius).at(1.0f).to_display(p),
+                   Render::Placement(mobius, rotation).at(1.0f).to_display(p)),
+               0.05f);
+  HS_EXPECT_EQ(Render::Placement(rotation).at(1.0f).stretch_at_local(p), 1.0f);
+}
+
+/** @brief A marked ring and an open line, placed, keep their marker and both
+ *         distinct ends where the analytic placement sends them, and points
+ *         beyond each end recover their finite-arc distance and end progress
+ *         after the inverse. */
+inline void test_placement_carries_ring_marker_and_line_ends() {
+  const math::Quaternion turn =
+      math::make_rotation(math::Vector(-0.2f, 0.6f, 0.7f).normalized(), 1.3f);
+  math::Orientation<> orientation(turn);
+  Render::OrientPlacement rotation(orientation);
+  math::MobiusParams controls = PLACEMENT_STRETCH;
+  Render::MobiusPlacement mobius(controls);
+  mobius.advance();
+  const auto expected = [&](const math::Vector &v, bool rotation_first) {
+    return rotation_first
+               ? reference_mobius(math::rotate(v, turn), PLACEMENT_STRETCH)
+               : math::rotate(reference_mobius(v, PLACEMENT_STRETCH), turn);
+  };
+  const math::Basis ring_basis = math::make_basis(
+      math::Quaternion(), math::Vector(0.2f, 0.9f, 0.3f).normalized());
+  const Render::Ring ring(ring_basis, 0.45f, 0.7f);
+  const math::Vector marker =
+      Plot::ring_vertex<64>(ring.progress_basis(), ring.polar(), 0);
+  const math::Vector quarter =
+      Plot::ring_vertex<64>(ring.progress_basis(), ring.polar(), 16);
+  const math::Vector line[2] = {math::Vector(0.8f, 0.1f, 0.2f).normalized(),
+                                math::Vector(0.3f, -0.4f, 0.85f).normalized()};
+  const auto edge = Pullback::Source::make_tiling_edge(0, 1, line);
+  constexpr float BEYOND = 0.2f;
+  const math::Vector before =
+      math::rotate(line[0], math::make_rotation(edge.normal, -BEYOND));
+  const math::Vector after =
+      math::rotate(line[1], math::make_rotation(edge.normal, BEYOND));
+  const auto check = [&](bool rotation_first, const auto &at) {
+    HS_CONTEXT("rotation first", rotation_first);
+    HS_EXPECT_VEC(at.to_display(marker), expected(marker, rotation_first),
+                  2e-6f);
+    HS_EXPECT_VEC(at.to_display(quarter), expected(quarter, rotation_first),
+                  2e-6f);
+    HS_EXPECT_VEC(at.to_display(line[0]), expected(line[0], rotation_first),
+                  2e-6f);
+    HS_EXPECT_VEC(at.to_display(line[1]), expected(line[1], rotation_first),
+                  2e-6f);
+    HS_EXPECT_GT(
+        math::distance_between(at.to_display(line[0]), at.to_display(line[1])),
+        0.3f);
+    for (const auto &[beyond, end] :
+         {std::pair{before, 0.0f}, std::pair{after, 1.0f}}) {
+      const math::Vector local = at.to_local(at.to_display(beyond));
+      HS_EXPECT_VEC(local, beyond, 4e-6f);
+      HS_EXPECT_NEAR(tiling_edges::chord_angle(
+                         tiling_edges::edge_chord_squared(edge, local, line)),
+                     BEYOND, 1e-4f);
+      HS_EXPECT_LT(fabsf(math::dot(edge.normal, local)), 1e-5f);
+      HS_EXPECT_EQ(tiling_edges::edge_position(edge, local, line), end);
+    }
+  };
+  check(true, Render::Placement(rotation, mobius).at(1.0f));
+  check(false, Render::Placement(mobius, rotation).at(1.0f));
+}
+
+/** @brief A Mobius interval seeds on first activation, holds a control edit
+ *         made after advance() for the next interval, continues from the
+ *         committed endpoint across a frame without draws, answers repeated
+ *         and reversed samples alike, and reseeds on reset(). */
+inline void test_mobius_placement_interval_lifecycle() {
+  const math::MobiusGenerator flow{
+      {0.3f, 0.5f}, {0.2f, -0.1f}, {-0.15f, 0.25f}};
+  math::MobiusParams controls = math::mobius_exp(flow, 0.2f);
+  Render::MobiusPlacement placement(controls);
+  HS_EXPECT_FALSE(placement.active());
+  const math::Vector v = math::Vector(0.4f, -0.3f, 0.86f).normalized();
+  const auto mapped = [&](float t) { return placement.at(t).to_display(v); };
+  const auto along = [&](float from, float to, float t) {
+    return reference_mobius(v, math::mobius_exp(flow, from + (to - from) * t));
+  };
+
+  placement.advance();
+  HS_EXPECT_TRUE(placement.active());
+  for (const float t : {0.0f, 0.6f, 1.0f})
+    HS_EXPECT_VEC(mapped(t), along(0.2f, 0.2f, t), 2e-6f);
+
+  controls = math::mobius_exp(flow, 0.6f);
+  placement.advance();
+  controls = math::mobius_exp(flow, 5.0f);
+  for (const float t : {0.0f, 0.3f, 0.75f, 1.0f})
+    HS_EXPECT_VEC(mapped(t), along(0.2f, 0.6f, t), 5e-6f);
+  const math::Vector forward_order[3] = {mapped(0.7f), mapped(0.2f),
+                                         mapped(0.7f)};
+  HS_EXPECT_EQ(forward_order[0].x, forward_order[2].x);
+  HS_EXPECT_EQ(forward_order[0].y, forward_order[2].y);
+  HS_EXPECT_EQ(forward_order[0].z, forward_order[2].z);
+  HS_EXPECT_VEC(forward_order[1], along(0.2f, 0.6f, 0.2f), 5e-6f);
+
+  controls = math::mobius_exp(flow, 0.9f);
+  placement.advance();
+  controls = math::mobius_exp(flow, 1.1f);
+  placement.advance();
+  for (const float t : {0.0f, 0.5f, 1.0f})
+    HS_EXPECT_VEC(mapped(t), along(0.9f, 1.1f, t), 5e-6f);
+
+  controls = math::mobius_exp(flow, 1.6f);
+  placement.reset();
+  for (const float t : {0.0f, 0.5f, 1.0f})
+    HS_EXPECT_VEC(mapped(t), along(1.6f, 1.6f, t), 2e-6f);
+}
+
+/** @brief An interval stepping about a half-turn takes the principal sense
+ *         the half-trace's sign selects: just under a half-turn it turns
+ *         forward, just over it turns back the short way. */
+inline void test_mobius_placement_half_turn_step() {
+  math::MobiusParams controls;
+  Render::MobiusPlacement placement(controls);
+  placement.advance();
+  const auto spin = [](float angle) {
+    return math::MobiusParams(cosf(0.5f * angle), sinf(0.5f * angle), 0, 0, 0,
+                              0, cosf(0.5f * angle), -sinf(0.5f * angle));
+  };
+  const auto azimuth = [](const math::Vector &v) { return atan2f(v.z, v.x); };
+  for (const float excess : {-0.02f, 0.02f}) {
+    HS_CONTEXT(excess < 0.0f ? "under a half-turn" : "over a half-turn");
+    const float angle = math::PI_F + excess;
+    controls = math::MobiusParams();
+    placement.reset();
+    controls = spin(angle);
+    placement.advance();
+    const math::MobiusGenerator &step = placement.interval().step;
+    HS_EXPECT_TRUE(std::isfinite(step.alpha.re) &&
+                   std::isfinite(step.alpha.im));
+    const math::Vector end = placement.at(1.0f).to_display(math::X_AXIS);
+    HS_EXPECT_NEAR(azimuth(end),
+                   azimuth(reference_mobius(math::X_AXIS, spin(angle))), 1e-5f);
+    const float short_way = excess < 0.0f ? angle : angle - 2.0f * math::PI_F;
+    const math::Vector middle = placement.at(0.5f).to_display(math::X_AXIS);
+    HS_EXPECT_NEAR(azimuth(middle), 0.5f * short_way, 2e-4f);
+  }
+}
+
+/** @brief A placement bound from a pipeline takes its contiguous leading
+ *         rigid and Mobius stages, stopping at a mask, and a single stage
+ *         binds alone. */
+inline void test_placement_binding_takes_leading_stages() {
+  constexpr int W = 32, H = 16;
+  const math::Quaternion turn =
+      math::make_rotation(math::Vector(0.1f, 0.9f, 0.4f).normalized(), 0.7f);
+  math::Orientation<> orientation(turn);
+  math::MobiusParams controls = PLACEMENT_STRETCH;
+  Render::MobiusPlacement mobius(controls);
+  mobius.advance();
+  using Orient = Filter::World::Orient;
+  using Mobius = Filter::World::Mobius;
+  using Hole = Filter::World::Hole;
+  using AA = Filter::Screen::AntiAlias<W, H>;
+  static_assert(
+      Render::leading_placement_count<Pipeline<W, H, Orient, Mobius, AA>> == 2);
+  static_assert(
+      Render::leading_placement_count<Pipeline<W, H, Orient, Hole, Mobius>> ==
+      1);
+  static_assert(
+      Render::leading_placement_count<Pipeline<W, H, Hole, Orient, Mobius>> ==
+      0);
+  static_assert(Render::leading_placement_count<
+                    Pipeline<W, H, Filter::World::Replicate<W>, Orient>> == 0);
+  static_assert(Render::COPY_PRODUCING<Filter::World::Replicate<W>>);
+  static_assert(Render::COPY_PRODUCING<Filter::World::OrientSlice>);
+  static_assert(!Render::COPY_PRODUCING<Orient>);
+  Pipeline<W, H, Orient, Mobius, AA> both(orientation, mobius, AA());
+  Pipeline<W, H, Orient, Hole, Mobius, AA> masked(
+      orientation, Hole(math::Y_AXIS, 0.2f), mobius, AA());
+  const math::Vector p = math::Vector(0.5f, 0.2f, -0.8f).normalized();
+  const math::Vector want =
+      reference_mobius(math::rotate(p, turn), PLACEMENT_STRETCH);
+  HS_EXPECT_VEC(Render::leading_placement(both).at(1.0f).to_display(p), want,
+                2e-6f);
+  HS_EXPECT_VEC(Render::leading_placement(masked).at(1.0f).to_display(p),
+                math::rotate(p, turn), 1e-6f);
+  static_assert(std::is_same_v<
+                std::remove_cvref_t<decltype(Render::placement_suffix(masked))>,
+                Pipeline<W, H, Hole, Mobius, AA>>);
+  HS_EXPECT_VEC(Render::bind_single_valued(both.head()).at(1.0f).to_display(p),
+                math::rotate(p, turn), 1e-6f);
+}
+
+} // namespace hs_test::filter_tests

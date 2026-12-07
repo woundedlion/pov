@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <complex>
+#include "core/render/placement_binding.h"
 #include "tests/scan/column_basis.h"
 
 namespace hs_test::scan_tests {
@@ -545,7 +546,9 @@ inline void test_scan_pulls_back_through_mobius() {
   const float half = 0.45f;
   math::MobiusParams spin(cosf(half), sinf(half), 0, 0, 0, 0, cosf(half),
                           -sinf(half));
-  Pipeline<W, H, Filter::World::Mobius> spun(spin);
+  Render::MobiusPlacement spin_placement(spin);
+  spin_placement.reset();
+  Pipeline<W, H, Filter::World::Mobius> spun(spin_placement);
   const PulledCap spun_cap{math::mobius_transform(cap.center, spin),
                            cap.radius};
   HS_EXPECT_GT(expect_factored_tolerance<W>(
@@ -554,7 +557,9 @@ inline void test_scan_pulls_back_through_mobius() {
                30);
 
   math::MobiusParams stretch(1.3f, 0.2f, 0.25f, -0.1f, 0.15f, 0.3f, 0.9f, 0.0f);
-  Pipeline<W, H, Filter::World::Mobius> mapped(stretch);
+  Render::MobiusPlacement stretch_placement(stretch);
+  stretch_placement.reset();
+  Pipeline<W, H, Filter::World::Mobius> mapped(stretch_placement);
   expect_mobius_image(
       "stretching", render_through<W, H>(mapped, draw_cap(cap)),
       render_stub_frame<W, H>(draw_cap(mobius_image_cap(cap, stretch))));
@@ -562,8 +567,8 @@ inline void test_scan_pulls_back_through_mobius() {
   const math::Quaternion turn =
       math::make_rotation(math::Vector(0.2f, 1.0f, 0.1f).normalized(), 0.7f);
   math::Orientation<> fixed(turn);
-  Pipeline<W, H, Filter::World::Orient, Filter::World::Mobius> chained(fixed,
-                                                                       stretch);
+  Pipeline<W, H, Filter::World::Orient, Filter::World::Mobius> chained(
+      fixed, stretch_placement);
   const PulledCap turned{math::rotate(cap.center, turn), cap.radius};
   expect_mobius_image(
       "orient then mobius", render_through<W, H>(chained, draw_cap(cap)),
@@ -586,11 +591,13 @@ inline std::vector<Pixel> render_mobius_frames(const math::MobiusParams &start,
                                                const math::MobiusParams &end,
                                                DrawFn &&draw) {
   math::MobiusParams live = start;
-  Pipeline<W, H, Filter::World::Mobius> mapped(live);
+  Render::MobiusPlacement placement(live);
+  Pipeline<W, H, Filter::World::Mobius> mapped(placement);
   std::vector<Pixel> out;
   hs_test::StubEffect fx(W, H);
   for (int frame = 0; frame < 2; ++frame) {
     live = frame ? end : start;
+    placement.advance();
     {
       Canvas canvas(fx);
       draw(mapped, canvas);
@@ -788,7 +795,9 @@ inline void test_scan_pulls_back_mixed_solidity() {
   const float half = 0.45f;
   math::MobiusParams spin(cosf(half), sinf(half), 0, 0, 0, 0, cosf(half),
                           -sinf(half));
-  Pipeline<W, H, Filter::World::Mobius> spun(spin);
+  Render::MobiusPlacement spin_placement(spin);
+  spin_placement.reset();
+  Pipeline<W, H, Filter::World::Mobius> spun(spin_placement);
   const auto spun_map = [&](const math::Vector &v) {
     return math::mobius_transform(v, spin);
   };
@@ -934,7 +943,9 @@ inline void test_scan_shape_helpers_pull_back_through_unitary_mobius() {
   math::Orientation<> fixed(turn);
   Pipeline<W, H, Filter::World::Orient> oriented(fixed);
   math::MobiusParams spin = mobius_rotation(turn);
-  Pipeline<W, H, Filter::World::Mobius> spun(spin);
+  Render::MobiusPlacement spin_placement(spin);
+  spin_placement.reset();
+  Pipeline<W, H, Filter::World::Mobius> spun(spin_placement);
   const auto check = [&](const char *label, auto draw, int lit) {
     HS_EXPECT_GT(
         expect_factored_tolerance<W>(label, render_through<W, H>(spun, draw),
@@ -1338,6 +1349,8 @@ inline void test_scan_walkers_compose_mobius_with_rigid_stages() {
   const ScopedPoleLod lod(0.0f);
   const ScopedTemporalSampling frame_time(false);
   math::MobiusParams stretch(1.3f, 0.2f, 0.25f, -0.1f, 0.15f, 0.3f, 0.9f, 0.0f);
+  Render::MobiusPlacement stretch_placement(stretch);
+  stretch_placement.reset();
   const auto mobius = mobius_pull(stretch);
   constexpr int N = 2;
   SDF::Ring group[N];
@@ -1375,8 +1388,8 @@ inline void test_scan_walkers_compose_mobius_with_rigid_stages() {
   const math::Quaternion turn =
       math::make_rotation(math::Vector(0.2f, 1.0f, 0.1f).normalized(), 0.7f);
   math::Orientation<> fixed(turn);
-  Pipeline<W, H, Filter::World::Orient, Filter::World::Mobius> chained(fixed,
-                                                                       stretch);
+  Pipeline<W, H, Filter::World::Orient, Filter::World::Mobius> chained(
+      fixed, stretch_placement);
   HS_EXPECT_GT(expect_factored_tolerance<W>(
                    "orient then mobius", render_through<W, H>(chained, draw),
                    render_stub_frame<W, H>(
@@ -1391,7 +1404,7 @@ inline void test_scan_walkers_compose_mobius_with_rigid_stages() {
 
   constexpr int COPIES = 3;
   Pipeline<W, H, Filter::World::Replicate<W>, Filter::World::Mobius> replicated(
-      COPIES, stretch);
+      COPIES, stretch_placement);
   HS_EXPECT_GT(expect_factored_tolerance<W>(
                    "replicate then mobius",
                    render_through<W, H>(replicated, draw),
@@ -1410,6 +1423,57 @@ inline void test_scan_walkers_compose_mobius_with_rigid_stages() {
                            star_reference(pipeline, canvas, pull(k));
                        })),
                200);
+}
+
+/**
+ * @brief A ring scanned through a moving rotation and a moving Mobius
+ *        interval, in either order, matches the ring evaluated at each
+ *        pixel's local direction under the pipeline's leading placement at
+ *        its column's sweep time.
+ */
+inline void test_scan_matches_leading_placement_inverse() {
+  constexpr int W = 96, H = 48;
+  const ScopedPoleLod lod(0.0f);
+  const BasisMotion motion = tilted_motion();
+  math::Orientation<> orientation(motion.previous);
+  orientation.push(motion.current);
+  const math::MobiusGenerator flow{{0.1f, 0.2f}, {0.2f, -0.1f}, {-0.1f, 0.15f}};
+  math::MobiusParams controls = math::mobius_exp(flow, 0.1f);
+  Render::MobiusPlacement mobius(controls);
+  mobius.advance();
+  controls = math::mobius_exp(flow, 0.5f);
+  mobius.advance();
+  const SDF::Ring ring(
+      Render::Ring(math::make_basis(math::Quaternion(), PULLED_NORMAL), 0.5f),
+      0.05f);
+  const auto draw = [&](auto &pipeline, Canvas &canvas) {
+    Scan::rasterize<W, H, false>(pipeline, canvas, ring, basis_flat_shader);
+  };
+  const auto check = [&](const char *label, auto &pipeline) {
+    static_assert(Render::leading_placement_count<
+                      std::remove_cvref_t<decltype(pipeline)>> == 2);
+    const auto placement = Render::leading_placement(pipeline);
+    HS_EXPECT_GT(expect_factored_tolerance<W>(
+                     label, render_through<W, H>(pipeline, draw),
+                     render_state_oracle<W, H>(
+                         [&](Pipeline<W, H> &plain, Canvas &canvas, float u) {
+                           const auto at = placement.at(u);
+                           Scan::rasterize<W, H, false>(
+                               plain, canvas,
+                               preimage(ring,
+                                        [&](const math::Vector &q) {
+                                          return at.to_local(q);
+                                        }),
+                               basis_flat_shader);
+                         })),
+                 40);
+  };
+  Pipeline<W, H, Filter::World::Orient, Filter::World::Mobius> rotation_first(
+      orientation, mobius);
+  check("rotation then mobius", rotation_first);
+  Pipeline<W, H, Filter::World::Mobius, Filter::World::Orient> mobius_first(
+      mobius, orientation);
+  check("mobius then rotation", mobius_first);
 }
 
 } // namespace hs_test::scan_tests

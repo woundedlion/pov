@@ -11,6 +11,7 @@
 #include "core/color/color.h"
 #include "core/memory.h"
 #include "core/render/spacetime.h"
+#include "core/render/placement.h"
 #include "core/render/spacetime/pose_table.h"
 
 /**
@@ -76,27 +77,6 @@ sample_oriented_edge(const math::Orientation<> &orientation,
   return false;
 }
 
-/** @brief Radians added per sub-frame angle so the fast_acos bound stays
- *  conservative. */
-inline constexpr float ORIENTATION_ARC_ERROR_PAD = 1.02e-4f;
-
-/** @brief Angular bound on a frame orientation path.
- * @param orientation Frame orientation history.
- * @return Sum of sub-frame angles, radians; zero on a flat surface. */
-HS_HOT_FLASH_MEMBER inline float
-orientation_sweep_arc(const math::Orientation<> &orientation) {
-  if (Spacetime::flat_surface())
-    return 0.0f;
-  float bound = 0.0f;
-  for (int i = 1; i < orientation.length(); ++i) {
-    const float cosine =
-        fabsf(math::dot(orientation.get(i - 1), orientation.get(i)));
-    if (cosine < 1.0f)
-      bound += 2.0f * math::fast_acos(cosine) + ORIENTATION_ARC_ERROR_PAD;
-  }
-  return bound;
-}
-
 /**
  * @brief Rotates 3D points based on a dynamic Orientation.
  * @details Explicit-time draws read the frame's pose table. Ordinary plots
@@ -112,14 +92,16 @@ public:
    * @brief Binds the filter to a live orientation source.
    * @param orientation Orientation whose frame history drives the rotation.
    */
-  Orient(const math::Orientation<> &orientation) : orientation(orientation) {}
+  Orient(const math::Orientation<> &orientation) : orient(orientation) {}
   Orient(const math::Orientation<> &&) = delete;
+
+  /** @brief The placement component preparing the stage's poses.
+   * @return The component. */
+  Render::OrientPlacement &placement() { return orient; }
 
   /** @brief Angular bound on the orientation's frame path.
    * @return Sum of sub-frame rotation angles, in radians. */
-  HS_HOT_FLASH_MEMBER float sweep_arc() const {
-    return orientation_sweep_arc(orientation);
-  }
+  HS_HOT_INLINE float sweep_arc() const { return orient.sweep_arc(); }
 
   /**
    * @brief Persistent bytes init_storage() reserves.
@@ -127,7 +109,7 @@ public:
    * @return The pose table's entries.
    */
   static constexpr size_t storage_bytes(int width) {
-    return Spacetime::PoseTable::storage_bytes(width);
+    return Render::OrientPlacement::storage_bytes(width);
   }
 
   /**
@@ -136,51 +118,25 @@ public:
    * @param width Canvas width the poses serve.
    * @details Call from effect init(), before any draw through at_time().
    */
-  HS_FLASH_MEMBER void init_storage(Arena &arena, int width) {
-    poses.bind(arena, width);
-    poses_ready = false;
+  void init_storage(Arena &arena, int width) {
+    orient.init_storage(arena, width);
   }
 
   /** @brief Rotates a point at an explicit frame fraction.
    * @param cv Canvas identifying the frame.
    * @param v Unrotated point.
    * @param t Frame fraction in [0, 1].
-   * @return The point under the frame's pose table at @p t, built once per
-   *         frame from the orientation's sub-frame history; at @p t = 1,
-   *         without rotation over the frame, or with temporal sampling
-   *         disabled, under the current pose. */
+   * @return Render::OrientPlacement::rotate_at(). */
   HS_O3_FN HS_NOINLINE_NOCLONE math::Vector
   at_time(const Canvas &cv, const math::Vector &v, float t) {
-    if (t == 1.0f || Spacetime::flat_surface() || orientation.length() == 1) {
-      if (orientation.length() == 1)
-        poses_ready = false;
-      return math::rotate(v, orientation.get());
-    }
-    pose_table(cv);
-    if (poses.stationary())
-      return math::rotate(v, orientation.get());
-    return poses.rotate(v, t);
+    return orient.rotate_at(cv, v, t);
   }
 
   /** @brief The frame's poses by column time.
    * @param cv Canvas identifying the frame.
-   * @return The pose table, built once per frame from the orientation's
-   *         sub-frame history; a single-pose history rebuilds it on each
-   *         call, as its pose can change within the frame. */
-  HS_HOT_FLASH_MEMBER const Spacetime::PoseTable *pose_table(const Canvas &cv) {
-    const bool flat = Spacetime::flat_surface();
-    if (flat || !poses_ready || pose_frame != cv.frame_number() ||
-        orientation.length() == 1) {
-      if (flat) {
-        const auto endpoint = orientation.get();
-        poses.build(&endpoint, 1);
-      } else {
-        poses.build(orientation);
-      }
-      pose_frame = cv.frame_number();
-      poses_ready = !flat && orientation.length() != 1;
-    }
-    return &poses;
+   * @return Render::OrientPlacement::pose_table(). */
+  HS_HOT_INLINE const Spacetime::PoseTable *pose_table(const Canvas &cv) {
+    return orient.pose_table(cv);
   }
 
   /** @brief The poses a scan pulls pixel directions back through.
@@ -189,7 +145,7 @@ public:
    *        Spacetime::POSE_HISTORY_CAP entries.
    * @return The pose count. */
   int pose_history([[maybe_unused]] int copy, math::Quaternion *out) const {
-    return Spacetime::copy_history(orientation, out);
+    return orient.pose_history(out);
   }
 
   /** @brief Plots under the explicit pose, preserving the age register.
@@ -219,7 +175,7 @@ public:
   template <typename PassFnT>
   void plot(const math::Vector &v, const ::Pixel &color, float age, float alpha,
             PassFnT &&pass) {
-    pass(math::rotate(v, orientation.get()), color, age, alpha);
+    pass(math::rotate(v, orient.endpoint()), color, age, alpha);
   }
 
   /**
@@ -234,7 +190,7 @@ public:
   template <typename FwdFn>
   bool cull_edge(const math::Vector &a, const math::Vector &b,
                  const math::Basis *pb, FwdFn &&forward) const {
-    return cull_oriented_edge(orientation, a, b, pb, forward);
+    return cull_oriented_edge(orient.source(), a, b, pb, forward);
   }
 
   /** @brief Visits historical poses for still-raster sample spacing.
@@ -246,15 +202,11 @@ public:
   HS_HOT_FLASH_MEMBER bool
   sampling_edge(const math::Vector &a, const math::Vector &b,
                 const math::Basis *pb, FwdFn &&forward) const {
-    return sample_oriented_edge(orientation, a, b, pb, forward);
+    return sample_oriented_edge(orient.source(), a, b, pb, forward);
   }
 
 private:
-  const math::Orientation<>
-      &orientation; /**< Live orientation source driving the rotation. */
-  Spacetime::PoseTable poses; ///< Per-frame poses over arena entries.
-  uint32_t pose_frame = 0;    ///< Frame the pose table was built for.
-  bool poses_ready = false;   ///< The pose table holds pose_frame's poses.
+  Render::OrientPlacement orient; ///< Pose preparation over the orientation.
 };
 
 } // namespace World

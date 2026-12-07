@@ -83,7 +83,7 @@ SECTIONS
 		*(.text.*PulledBackPixel*)
 		*(.text.*PulledBackSink*)
 		*(.text.*StretchedShape*)
-		*(.text.*MobiusPullback*)
+		*(.text.*PlacedMobius*)
 		*(.text._ZNK3SDF12PreparedFace8distanceILb1EEEvRKN4math6VectorERNS_14DistanceResultEf)
 		/* HS_LATE_FLASH_MEMBER code. */
 		*(.text.late*)
