@@ -126,7 +126,6 @@ inline void random_disk_edge(const math::Basis &basis, math::Vector &a,
  */
 inline std::vector<math::Vector>
 ring_vertices_direct(const math::Basis &b, float radius, float phase, int W) {
-  const math::Basis &wb = b;
   const float theta_eq = radius * (math::PI_F / 2.0f);
   const float r_val = sinf(theta_eq);
   const float d_val = cosf(theta_eq);
@@ -136,8 +135,8 @@ ring_vertices_direct(const math::Basis &b, float radius, float phase, int W) {
   expected.reserve(static_cast<size_t>(W));
   for (int i = 0; i < W; ++i) {
     const float t = i * step + phase;
-    const math::Vector u_temp = (wb.u * cosf(t)) + (wb.w * sinf(t));
-    expected.push_back(((wb.v * d_val) + (u_temp * r_val)).normalized());
+    const math::Vector u_temp = (b.u * cosf(t)) + (b.w * sinf(t));
+    expected.push_back(((b.v * d_val) + (u_temp * r_val)).normalized());
   }
   return expected;
 }

@@ -633,15 +633,15 @@ def installed_sources() -> list[str]:
                 sources.add(source)
                 continue
             rules = INSTALL_PATTERN.findall(destination)
-            inclusions = [(kind, pattern) for kind, pattern, excluded in rules
+            inclusions = [(rule_kind, pattern) for rule_kind, pattern, excluded in rules
                           if not excluded]
-            exclusions = [(kind, pattern) for kind, pattern, excluded in rules
+            exclusions = [(rule_kind, pattern) for rule_kind, pattern, excluded in rules
                           if excluded]
 
             def matches(path: Path, rule: tuple[str, str]) -> bool:
-                kind, pattern = rule
+                rule_kind, pattern = rule
                 spelling = path.as_posix()
-                return (re.search(pattern, spelling) is not None if kind == "REGEX"
+                return (re.search(pattern, spelling) is not None if rule_kind == "REGEX"
                         else fnmatch.fnmatchcase(spelling, f"*/{pattern}"))
 
             for path in (ROOT / source).rglob("*"):
