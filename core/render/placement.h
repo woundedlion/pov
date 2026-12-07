@@ -72,6 +72,16 @@ struct PlacedRotation {
   /** @brief Forward angular length ratio.
    * @return 1. */
   float stretch_at_local(const math::Vector &) const { return 1.0f; }
+
+  /** @brief The rotation as Mobius coefficients in math::mobius_transform()'s
+   *         stereographic chart.
+   * @return Unit-determinant coefficients mapping each point as the pose
+   *         rotates it. */
+  math::MobiusParams mobius() const {
+    return {
+        math::Complex(pose.r, -pose.v.y), math::Complex(pose.v.z, -pose.v.x),
+        math::Complex(-pose.v.z, -pose.v.x), math::Complex(pose.r, pose.v.y)};
+  }
 };
 
 /** @brief A nondegenerate Mobius map prepared for one sampling time. */
@@ -105,6 +115,10 @@ struct PlacedMobius {
   float stretch_at_local(const math::Vector &local) const {
     return math::mobius_stretch(local, forward);
   }
+
+  /** @brief The map's coefficients.
+   * @return The forward map. */
+  const math::MobiusParams &mobius() const { return forward; }
 };
 
 /**
@@ -438,9 +452,15 @@ public:
       ((!OWNS_INTERVAL<Components> || !std::is_const_v<Components>) && ...);
   /// A non-rigid placement can move output between segment bands.
   static constexpr bool CROSSES_SEGMENTS = !RIGID;
+  /// A non-rigid placement whose every component prepares a rotation or a
+  /// Mobius map prepares their composition as one Mobius map.
+  static constexpr bool FOLDS_TO_MOBIUS =
+      !RIGID &&
+      (requires(const Components &part) { part.at(0.0f).mobius(); } && ...);
   /// Values prepared for one sampling time.
-  using AtTime =
-      PlacedChain<decltype(std::declval<const Components &>().at(0.0f))...>;
+  using AtTime = std::conditional_t<
+      FOLDS_TO_MOBIUS, PlacedMobius,
+      PlacedChain<decltype(std::declval<const Components &>().at(0.0f))...>>;
 
   /** @brief Borrows components in author order.
    * @param components Persistent components, local side first. */
@@ -448,10 +468,21 @@ public:
 
   /** @brief The placement prepared for a frame fraction.
    * @param t Frame fraction in [0, 1].
-   * @return Every component prepared at @p t. */
+   * @return Every component prepared at @p t, composed into one Mobius map
+   *         when FOLDS_TO_MOBIUS. */
   AtTime at(float t) const {
-    return std::apply(
-        [t](const auto &...part) { return AtTime{{part.at(t)...}}; }, parts);
+    if constexpr (FOLDS_TO_MOBIUS) {
+      math::MobiusParams map;
+      std::apply(
+          [&](const auto &...part) {
+            ((map = math::mobius_compose(part.at(t).mobius(), map)), ...);
+          },
+          parts);
+      return PlacedMobius(map);
+    } else {
+      return std::apply(
+          [t](const auto &...part) { return AtTime{{part.at(t)...}}; }, parts);
+    }
   }
 
   /** @brief Advances every component that owns an interval.

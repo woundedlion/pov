@@ -108,6 +108,30 @@ inline void test_placement_maps_match_analytic_composition() {
   HS_EXPECT_EQ(Render::Placement(rotation).at(1.0f).stretch_at_local(p), 1.0f);
 }
 
+/** @brief A rotation's Mobius coefficients map points as the rotation does,
+ *         and a chain of rotations and Mobius maps prepares one folded map
+ *         while a rigid chain keeps its poses. */
+inline void test_placement_folds_rotations_into_mobius() {
+  const math::Vector axes[] = {math::X_AXIS, math::Y_AXIS, math::Z_AXIS,
+                               math::Vector(0.3f, -0.8f, 0.5f).normalized()};
+  const math::Vector probes[] = {math::Vector(0.4f, -0.2f, 0.9f).normalized(),
+                                 math::Vector(-0.7f, 0.5f, 0.1f).normalized(),
+                                 math::Vector(0.1f, -0.95f, -0.3f).normalized(),
+                                 -math::Y_AXIS};
+  for (const math::Vector &axis : axes)
+    for (const float angle : {0.7f, -2.4f}) {
+      const Render::PlacedRotation rotation{math::make_rotation(axis, angle)};
+      for (const math::Vector &p : probes)
+        HS_EXPECT_VEC(math::mobius_transform(p, rotation.mobius()),
+                      rotation.to_display(p), 2e-6f);
+    }
+  using Folded =
+      Render::Placement<Render::OrientPlacement, const Render::MobiusPlacement>;
+  static_assert(Folded::FOLDS_TO_MOBIUS &&
+                std::is_same_v<Folded::AtTime, Render::PlacedMobius>);
+  static_assert(!Render::Placement<Render::OrientPlacement>::FOLDS_TO_MOBIUS);
+}
+
 /** @brief A marked ring and an open line, placed, keep their marker and both
  *         distinct ends where the analytic placement sends them, and points
  *         beyond each end recover their finite-arc distance and end progress
