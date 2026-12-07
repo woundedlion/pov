@@ -223,10 +223,16 @@ inline void case_scan_canvas_dim_mismatch() {
 }
 
 /**
- * @brief Death case: a scan rejects an empty time-aware shader.
+ * @brief Death case: a flat-surface scan rejects an empty time-aware shader.
  */
 inline void case_scan_timed_shader_empty() {
-  Scan::check_fragment_shader(TimedShaderRef(nullptr));
+  constexpr int W = 32, H = 16;
+  DeathEffect effect(W, H);
+  Canvas canvas(effect);
+  Pipeline<W, H> pipeline;
+  Spacetime::set_flat_surface(true);
+  const SDF::Line line(math::X_AXIS, math::Z_AXIS, 0.1f);
+  Scan::rasterize<W, H>(pipeline, canvas, line, TimedShaderRef(nullptr));
 }
 
 /**

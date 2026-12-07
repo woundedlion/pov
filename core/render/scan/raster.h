@@ -1952,6 +1952,7 @@ inline void rasterize(PipelineT &pipeline, Canvas &canvas, const auto &shape,
 template <int W, int H, bool ComputeUVs = true, typename PipelineT>
 inline void rasterize(PipelineT &pipeline, Canvas &canvas, const auto &shape,
                       TimedShaderRef fragment_shader, bool debug_bb = false) {
+  check_fragment_shader(fragment_shader);
   if (Spacetime::flat_surface()) {
     const auto at_endpoint = [&](const math::Vector &p, Fragment &f) {
       fragment_shader(p, f, 1.0f);
@@ -1962,7 +1963,6 @@ inline void rasterize(PipelineT &pipeline, Canvas &canvas, const auto &shape,
   require_scan_shape<W, H, decltype(shape)>();
   check_canvas_dims<W, H>(canvas);
   check_pipeline_prepared(pipeline, canvas);
-  check_fragment_shader(fragment_shader);
   if constexpr (pulls_back_world<PipelineT>) {
     rasterize_pulled_back<W, H, ComputeUVs>(
         pipeline, canvas, shape, fragment_shader, debug_bb || canvas.debug());
