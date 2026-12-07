@@ -1136,6 +1136,17 @@ inline void test_arenaspan_source_rebind_generation() {
   HS_EXPECT_NE(before_move.debug_binding_generation(),
                source.debug_binding_generation());
   HS_EXPECT_EQ(moved[0], 47);
+  Arena other_arena(test_buf_b, sizeof(test_buf_b));
+  ArenaVector<int> replaced(arena, 4);
+  replaced.push_back(53);
+  ArenaSpan<int> before_replace(replaced);
+  replaced = ArenaVector<int>{};
+  HS_EXPECT_NE(before_replace.debug_binding_generation(),
+               replaced.debug_binding_generation());
+  replaced.bind(other_arena, 4);
+  HS_EXPECT_NE(before_replace.debug_binding_generation(),
+               replaced.debug_binding_generation());
+
   ArenaVector<int> unbound;
   unbound.clear();
   HS_EXPECT_TRUE(unbound.empty());

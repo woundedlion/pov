@@ -101,7 +101,6 @@ private:
     bound = other.bound;
 #ifndef NDEBUG
     stamp = other.stamp;
-    rebind_generation = other.rebind_generation;
 #endif
     other.elements = nullptr;
     other.element_count = 0;
@@ -157,6 +156,9 @@ public:
       // on the next reset.
       if (bound && element_capacity > 0)
         note_arena_vector_abandon(element_capacity * sizeof(T));
+#ifndef NDEBUG
+      ++rebind_generation;
+#endif
       steal_from(other);
     }
     return *this;

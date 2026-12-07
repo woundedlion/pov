@@ -18,11 +18,10 @@
  * @brief A read-only, non-owning view into arena-allocated data.
  * @tparam T Element type viewed by the span.
  * @details Snapshots the source vector's elements pointer at construction.
- * Debug checks fault on a reset past the block, a source-vector re-grow or clear, a
- * rewind below the borrowed block, or reclamation and reissue of that block. A
- * move of the source vector is not tracked; re-take the span after growing or
- * moving its source. The span must not outlive the source vector object, which
- * the debug check reads.
+ * Debug checks fault on arena reset, rewind or reissue past the block, or
+ * when the source vector is rebound, cleared or assigned new storage. Moving
+ * storage out of the source vector preserves the old span until rebinding.
+ * The span must not outlive the source vector object read by the debug check.
  */
 template <typename T> class ArenaSpan {
   const T *elements;    /**< Snapshotted pointer to the borrowed data. */
@@ -36,8 +35,7 @@ template <typename T> class ArenaSpan {
 
   /**
    * @brief Debug-only stale-span check against arena and vector stamps.
-   * @details Traps on reset past the block, source-vector rebind or clear, a rewind
-   * below the borrowed block, or reclamation and reissue of that block.
+   * @details Checks the arena block and source vector's binding generation.
    */
   void check_alive() const {
     const size_t bytes = element_count * sizeof(T);
