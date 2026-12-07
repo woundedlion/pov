@@ -314,7 +314,7 @@ public:
               Effect *effect = factories[effect_index]();
               validate_show_effect(effect);
               effect->set_presentation_interval(
-                  {pov::window_start_us(0, RPM), pov::window_start_us(1, RPM)});
+                  pov::segment_presentation_interval(1, RPM));
               pov::prime_segment_frame(
                   *effect, pov::segment_clip(segment, true, S, N, CANVAS_W),
                   prepare_segment_clip);
@@ -519,9 +519,8 @@ private:
    * @param effect Effect preparing its next draw. */
   static void prepare_segment_clip(Effect &effect) {
     pov::prepare_segment_frame(effect, segment, S, N, handoff.current_window());
-    const uint64_t target = effect.scheduled_frame();
-    effect.set_presentation_interval({pov::window_start_us(target - 1, RPM),
-                                      pov::window_start_us(target, RPM)});
+    effect.set_presentation_interval(
+        pov::segment_presentation_interval(effect.scheduled_frame(), RPM));
   }
 
   // ── ISRs ────────────────────────────────────────────────────────────

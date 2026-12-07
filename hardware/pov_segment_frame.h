@@ -17,6 +17,15 @@
 
 namespace pov {
 
+/** @brief The presentation interval for a one-based segmented frame number.
+ * @param frame Scheduled frame number, at least one.
+ * @param rpm Rotation rate in revolutions per minute.
+ * @return The start and end of the corresponding half-turn, in microseconds. */
+constexpr PresentationInterval segment_presentation_interval(uint64_t frame,
+                                                             uint32_t rpm) {
+  return {window_start_us(frame - 1, rpm), window_start_us(frame, rpm)};
+}
+
 /**
  * @brief Whether @p effect renders only its segment_clip() rectangle.
  * @param effect Effect whose needs_full_frame() and persists_pixels() gate the
