@@ -7,8 +7,9 @@
 /**
  * @file lenses.h
  * @brief Direction-domain sphere lenses: the glitch fold, the axial twist, the
- *        hexagonal kaleidoscope wedge, and the spherical reflection-group folds
- *        with their chamber mirror tables.
+ *        hexagonal kaleidoscope wedge, the spherical reflection-group folds,
+ *        and the table-driven dodecahedral fold with its group transitions and
+ *        cube-face classifiers.
  */
 
 #include <algorithm>

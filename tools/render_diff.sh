@@ -16,7 +16,8 @@
 #                configured with the tests preset when it has no cache yet
 #   [cmake configure args...]  extra arguments for those configures
 # Without --report: exits 0 when every hash matches, 1 when any differs,
-# 2 when the base prints no render hashes, and 3 when a build fails.
+# 2 when the base prints no render hashes, and 3 on tool setup, checkout,
+# build, module listing, or hash-run failure.
 # Modules the base lacks are skipped.
 set -euo pipefail
 

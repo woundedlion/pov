@@ -348,8 +348,7 @@ struct DistortedRing {
 
 protected:
   /**
-   * @brief Builds the ring geometry shared by the modes carrying no shift
-   *        callback.
+   * @brief Builds the undisplaced ring frame and the band widened by md.
    * @param ring Undisplaced centerline; distance() reports its progress in t.
    * @param th Half-width of the stroke (radians).
    * @param md Maximum magnitude of the centerline shift (radians).

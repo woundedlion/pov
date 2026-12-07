@@ -194,7 +194,7 @@ it is skipped when no PCB input changed.
 
 ## How connectivity is drawn
 
-The sheet is organised left-to-right into labelled blocks (power entry, Teensy +
+The sheet is organised top-to-bottom into labelled blocks (power entry, Teensy +
 level shifter → LED strip, sync RX divider + daisy, ID straps / debug, power flags):
 
 - **Power distribution is drawn as visible rails** — a horizontal `+5V_LOGIC` rail

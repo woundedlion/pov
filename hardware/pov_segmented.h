@@ -684,8 +684,9 @@ private:
    */
   static pov::SyncPulseGate sync_pulse;
 
-  /** Whether this board receives timing from an upstream segment. */
+  /** This board's role on the shared sync bus. */
   enum class SyncRole : uint8_t { STANDALONE, TRANSMIT, RECEIVE };
+  /** Role selected by configure_show() and read by the flywheel ISR. */
   inline static SyncRole sync_role = SyncRole::STANDALONE;
   static int
       segment_id; /**< Decoded hardware segment ID (up to 3 strap bits, 0..N-1). */

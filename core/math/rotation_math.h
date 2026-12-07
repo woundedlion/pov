@@ -143,7 +143,9 @@ constexpr float distance_squared(const Vector &a, const Vector &b) {
  * @brief Calculates the angle between two vectors.
  * @param v1 First vector.
  * @param v2 Second vector.
- * @return The angle in radians.
+ * @return The approximate angle in radians.
+ * @note fast_acos contributes up to about 5e-5 rad of error. Rounding in the
+ * normalized dot product can collapse angles of a few tenths of a milliradian.
  * @note Traps unless both squared lengths are at least math::EPS_LEN_SQ, a
  * stricter floor than normalized()'s.
  */
