@@ -383,6 +383,83 @@ inline void test_forward_lattice_replays_cached_knots() {
       });
 }
 
+/** @brief Identity placement that counts its forward maps. */
+struct CountingAhead {
+  int *maps; ///< Incremented per mapped point.
+
+  /** @brief Returns a point unplaced, counting the call.
+   * @param p Unit local point.
+   * @return @p p. */
+  math::Vector operator()(const math::Vector &p, float) const {
+    ++*maps;
+    return p;
+  }
+};
+
+/** @brief Reused arc-end maps draw the same pixels as mapping every arc end
+ *  again, with three fewer maps per reused end: each edge's first sample, a
+ *  chained edge's start, and an open edge's last sample. */
+inline void test_forward_edges_reuse_end_maps() {
+  constexpr int W = 288, H = 144;
+  using AA = Filter::Screen::AntiAlias<W, H>;
+  using Mobius = Filter::World::Mobius;
+  const ScopedTemporalSampling sampling(true);
+  const ColumnPipelineScene<W, H> scene;
+  const math::MobiusGenerator flow{
+      {0.1f, 0.15f}, {0.05f, -0.04f}, {-0.05f, 0.08f}};
+  math::MobiusParams params = math::mobius_exp(flow, 0.1f);
+  Render::MobiusPlacement placement(params);
+  Pipeline<W, H, Mobius, AA> mobius{Mobius(placement), AA()};
+  const auto check = [&](Canvas &canvas, const auto &edges, size_t count,
+                         bool chained) {
+    using Edges = std::remove_cvref_t<decltype(edges)>;
+    using Forward =
+        Plot::ForwardEdges<W, H, decltype(mobius), Edges, CountingAhead>;
+    ScratchScope scope(scratch_arena_b);
+    auto *knots =
+        scratch_arena_b.allocate_n<typename Forward::Knot>(Forward::KNOT_CACHE);
+    const auto draw = [&](bool reuse, int &maps) {
+      return forward_frame<W, H>(canvas, [&] {
+        Forward forward(mobius, canvas, edges, CountingAhead{&maps});
+        forward.cache_knots(knots);
+        forward.reuse_end_maps(reuse);
+        forward.draw(count, ColumnPipelineScene<W, H>::shader(), false, chained,
+                     0.0f);
+      });
+    };
+    int mapped = 0, reused = 0;
+    const auto every = draw(false, mapped);
+    const auto shared = draw(true, reused);
+    HS_EXPECT_GT(count_lit(every), size_t{50});
+    HS_EXPECT_TRUE(shared == every);
+    const int ends = chained ? 2 * int(count) - 1 : 3 * int(count) - 1;
+    HS_EXPECT_EQ(mapped - reused, 3 * ends);
+  };
+  forward_second_frame<W, H>(
+      [&](Canvas &) { placement.advance(); },
+      [&] {
+        params = math::mobius_exp(flow, 0.4f);
+        placement.advance();
+      },
+      [&](Canvas &canvas) {
+        for (const bool ring : {true, false}) {
+          HS_CONTEXT("moving, ring", ring);
+          const ForwardSceneEdges<W, H> edges{scene, ring};
+          check(canvas, edges, edges.count(), ring);
+        }
+        constexpr size_t COUNT = W / ColumnPipelineScene<W, H>::STRIDE;
+        std::vector<math::Vector> vertices;
+        for (size_t i = 0; i < COUNT; ++i)
+          vertices.push_back(Plot::ring_vertex<W>(
+              scene.basis, 0.3f, i * ColumnPipelineScene<W, H>::STRIDE));
+        const Plot::StaticPolyline polyline{vertices.data(), COUNT};
+        for (const bool chained : {true, false}) {
+          HS_CONTEXT("static, chained", chained);
+          check(canvas, polyline, COUNT, chained);
+        }
+      });
+}
+
 /** @brief Forward-mapped lattice samples lie at most one pixel apart at the
  *  frame's start, middle and end, so the drawn arc has no gaps. */
 inline void test_forward_lattice_is_gap_free() {

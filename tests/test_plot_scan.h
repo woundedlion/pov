@@ -99,6 +99,7 @@ inline int run_plot_scan_tests() {
   HS_RUN(test_growing_ring_progress_follows_supplied_basis);
   HS_RUN(test_forward_lattice_is_gap_free);
   HS_RUN(test_forward_lattice_replays_cached_knots);
+  HS_RUN(test_forward_edges_reuse_end_maps);
   HS_RUN(test_forward_knots_follow_local_arc);
   HS_RUN(test_column_walks_record_into_world_trails);
   HS_RUN(test_placed_ring_lands_at_column_time);

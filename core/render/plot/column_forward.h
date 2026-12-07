@@ -5,6 +5,7 @@
 #pragma once
 
 #include <algorithm>
+#include <bit>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -89,8 +90,10 @@ struct ForwardPoint {
  * holds of each sample evaluated at that column's time, so it shows the
  * forward-mapped frozen geometry of that time. Static endpoints
  * (STATIC_ENDPOINTS) evaluate each edge's local arc and each sample's local
- * point once and map only the placement and world stages per time. The
- * object borrows its arguments.
+ * point once and map only the placement and world stages per time. An arc
+ * end's points mapped at the start, middle and end are reused by the next
+ * measurement of the same local points, such as the end's first sample or
+ * the start of a chained edge. The object borrows its arguments.
  */
 template <int W, int H, typename PipelineT, typename Endpoints,
           typename Ahead = PoseAhead>
@@ -258,6 +261,14 @@ public:
    * @param storage KNOT_CACHE knots, or null to march twice. */
   void cache_knots(Knot *storage) { knots = storage; }
 
+  /** @brief Selects whether an arc end's mapped points at the measured times
+   *         are reused for the next arc that measures the same local points.
+   * @param reuse Reuse them; on by default. */
+  void reuse_end_maps(bool reuse) {
+    reuse_ends = reuse;
+    forget_ends();
+  }
+
   /** @brief Draws edges at their samples' column times.
    * @tparam Shader Callable `(const math::Vector &position, Fragment &f,
    *         float t)` writing the sample's color.
@@ -272,6 +283,7 @@ public:
   template <typename Shader>
   void draw(size_t count, Shader &&shader, bool source_positions, bool chained,
             float age) {
+    forget_ends();
     for (size_t edge = 0; edge < count; ++edge) {
       math::Vector a, b;
       endpoints(edge, 1.0f, a, b);
@@ -317,6 +329,69 @@ private:
     }
   };
 
+  /** @brief An arc end's mapped points at the measured times. */
+  struct MappedEnd {
+    math::Vector local[3]; ///< Local point at each measured time.
+    ForwardPoint at[3];    ///< Its mapped point at each measured time.
+    int first = 3;         ///< First measured time; 3 when empty.
+  };
+
+  /** @brief Whether two vectors hold the same bits.
+   * @param a,b Vectors.
+   * @return Whether every component matches bitwise. */
+  static bool same_bits(const math::Vector &a, const math::Vector &b) {
+    return std::bit_cast<uint32_t>(a.x) == std::bit_cast<uint32_t>(b.x) &&
+           std::bit_cast<uint32_t>(a.y) == std::bit_cast<uint32_t>(b.y) &&
+           std::bit_cast<uint32_t>(a.z) == std::bit_cast<uint32_t>(b.z);
+  }
+
+  /** @brief Empties the held arc ends. */
+  void forget_ends() {
+    for (MappedEnd &end : ends)
+      end.first = 3;
+  }
+
+  /** @brief Places an arc end's local points at the measured times, reusing
+   *         a held end with the same local points.
+   * @param locals Local point at each measured time.
+   * @param first First measured time index.
+   * @param slot Held end to replace: 0 for an arc start, 1 for an arc end.
+   * @param out Receives the mapped points from @p first. */
+  void place_end(const math::Vector (&locals)[3], int first, int slot,
+                 ForwardPoint *out) {
+    for (const MappedEnd &end : ends) {
+      bool same = reuse_ends && end.first == first;
+      for (int i = first; same && i < 3; ++i)
+        same = same_bits(end.local[i], locals[i]);
+      if (same) {
+        for (int i = first; i < 3; ++i)
+          out[i] = end.at[i];
+        hold_end(locals, first, slot, out);
+        return;
+      }
+    }
+    for (int i = first; i < 3; ++i)
+      out[i] = place(locals[i], 0.5f * static_cast<float>(i));
+    hold_end(locals, first, slot, out);
+  }
+
+  /** @brief Holds an arc end's mapped points.
+   * @param locals Local point at each measured time.
+   * @param first First measured time index.
+   * @param slot Held end to replace.
+   * @param at Mapped points from @p first. */
+  void hold_end(const math::Vector (&locals)[3], int first, int slot,
+                const ForwardPoint *at) {
+    if (!reuse_ends)
+      return;
+    MappedEnd &end = ends[slot];
+    for (int i = first; i < 3; ++i) {
+      end.local[i] = locals[i];
+      end.at[i] = at[i];
+    }
+    end.first = first;
+  }
+
   /** @brief An edge's local arc from its endpoints.
    * @param edge Edge index.
    * @param t Frame fraction.
@@ -348,14 +423,21 @@ private:
       }
     }
     const auto measure = [&](float s, ForwardPoint *out) {
+      math::Vector locals[3];
       if constexpr (STATIC_LOCAL) {
         const math::Vector l = arcs[0].point(s);
         for (int i = first; i < 3; ++i)
-          out[i] = place(l, 0.5f * static_cast<float>(i));
+          locals[i] = l;
       } else {
         for (int i = first; i < 3; ++i)
-          out[i] = place(arcs[i].point(s), 0.5f * static_cast<float>(i));
+          locals[i] = arcs[i].point(s);
       }
+      if (s == 0.0f || s == 1.0f) {
+        place_end(locals, first, s == 0.0f ? 0 : 1, out);
+        return;
+      }
+      for (int i = first; i < 3; ++i)
+        out[i] = place(locals[i], 0.5f * static_cast<float>(i));
     };
     ForwardPoint from[3], to[3];
     measure(0.0f, from);
@@ -405,15 +487,21 @@ private:
       return;
     }
     ForwardPoint frame[3];
+    math::Vector locals[3];
     [[maybe_unused]] math::Vector fixed;
     if constexpr (STATIC_LOCAL) {
       fixed = local(edge, s, 1.0f);
       for (int i = 0; i < 3; ++i)
-        frame[i] = place(fixed, 0.5f * static_cast<float>(i));
+        locals[i] = fixed;
     } else {
       for (int i = 0; i < 3; ++i)
-        frame[i] = map(edge, s, 0.5f * static_cast<float>(i));
+        locals[i] = local(edge, s, 0.5f * static_cast<float>(i));
     }
+    if (s == 0.0f || s == 1.0f)
+      place_end(locals, 0, s == 0.0f ? 0 : 1, frame);
+    else
+      for (int i = 0; i < 3; ++i)
+        frame[i] = place(locals[i], 0.5f * static_cast<float>(i));
     const ForwardPoint &start = frame[0];
     const ForwardPoint &middle = frame[1];
     const ForwardPoint &end = frame[2];
@@ -509,6 +597,8 @@ private:
   Ahead ahead;                ///< Placement ahead of the pipeline.
   HeldEdge held;              ///< Static edge draw() is walking.
   Knot *knots = nullptr;      ///< Knot replay storage, or none.
+  MappedEnd ends[2];          ///< Held arc start and end.
+  bool reuse_ends = true;     ///< Arc ends reuse held mapped points.
   int last_column = -1;       ///< Column of the last column emit, or none.
 };
 
