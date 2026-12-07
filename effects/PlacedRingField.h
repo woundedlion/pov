@@ -168,7 +168,7 @@ public:
         Control::Field<Display, bool>{.id = "show_origin",
                                       .member = &Display::show_origin,
                                       .name = "Show Origin",
-                                      .spec = {.min = 0, .max = 1}}};
+                                      .spec = {.preset = false}}};
   }
 
   /** @brief Parameters of the first preset; every preset varies from them.

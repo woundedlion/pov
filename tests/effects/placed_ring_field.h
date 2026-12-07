@@ -233,6 +233,13 @@ struct PlacedRingFieldWhiteBox {
       HS_EXPECT_EQ(compared, 36);
     });
     show_origin(effect, false);
+    HS_EXPECT_TRUE(origin != nullptr && !origin->preset);
+    HS_EXPECT_TRUE(effect.advance_preset());
+    HS_EXPECT_TRUE(effect.transition.active);
+    HS_EXPECT_EQ(effect.updateParameter("Show Origin", 1.0f),
+                 ParamSetResult::APPLIED);
+    HS_EXPECT_TRUE(effect.display.show_origin);
+    HS_EXPECT_TRUE(effect.transition.active);
   }
 
   /** @brief The scanned stroke prepares its material in every frame, never
