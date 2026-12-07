@@ -538,6 +538,23 @@ protected:
   }
 
   /**
+   * @brief Assigns presentation metadata to every parameter from an index on.
+   * @param first Index of the first parameter to group.
+   * @param group Metadata that outlives the host; omitted on device builds.
+   */
+  void set_parameter_group_from(size_t first, const ParameterGroup *group) {
+#if HS_ENABLE_PARAM_GUI_BRIDGE
+    HS_CHECK(first <= parameters.count,
+             "parameter group start past the registered parameters");
+    for (size_t i = first; i < parameters.count; ++i)
+      parameters.data()[i].group = group;
+#else
+    (void)first;
+    (void)group;
+#endif
+  }
+
+  /**
    * @brief Registers an animation-driven integer slider.
    * @param name Parameter name; must outlive the host.
    * @param ptr Target member.

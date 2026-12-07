@@ -621,6 +621,27 @@ protected:
   using Choreography::anims_paused;
   using Choreography::params;
 
+  /**
+   * @brief Registers the effect's own described parameters in the Effect
+   *        folder.
+   * @tparam DESCRIBE Description of the effect's own fields.
+   * @tparam Owner Object holding the described members.
+   * @param owner Object holding the described members.
+   * @details Registers exactly `SpecT::EFFECT_PARAMETERS` parameters.
+   */
+  template <auto DESCRIBE, typename Owner>
+  HS_FLASH_MEMBER void register_effect_params(Owner &owner) {
+    const size_t first = this->getParameters().size();
+    this->template register_described_params<DESCRIBE>(owner);
+    HS_CHECK(this->getParameters().size() - first == SpecT::EFFECT_PARAMETERS,
+             "effect parameter count does not match EFFECT_PARAMETERS");
+#if HS_ENABLE_PARAM_GUI_BRIDGE
+    this->set_parameter_group_from(
+        first, &Registration::PARAMETER_GROUPS[static_cast<size_t>(
+                   Registration::ParameterStage::EFFECT)]);
+#endif
+  }
+
 #if HS_ENABLE_PARAM_GUI_BRIDGE
   /**
    * @brief Refuses a write that would make its parameter family invalid.

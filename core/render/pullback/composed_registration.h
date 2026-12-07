@@ -150,6 +150,7 @@ protected:
     VALUE_TRANSFER,   ///< Scalar transfer.
     COVERAGE,         ///< Coverage function.
     COLORIZE,         ///< Palette and hue controls.
+    EFFECT,           ///< Controls the effect registers itself.
     COUNT             ///< Number of parameter stages.
   };
 #if HS_ENABLE_PARAM_GUI_BRIDGE
@@ -172,7 +173,8 @@ protected:
         group(ParameterStage::VALUE_TRANSFER, "Value Transfer",
               "Value Transfer"),
         group(ParameterStage::COVERAGE, "Coverage", "Coverage"),
-        group(ParameterStage::COLORIZE, "Colorize", "Colorize")};
+        group(ParameterStage::COLORIZE, "Colorize", "Colorize"),
+        group(ParameterStage::EFFECT, "Effect", "Effect")};
     static_assert(defaults.size() ==
                   static_cast<size_t>(ParameterStage::COUNT));
     static_assert([](const auto &groups) {

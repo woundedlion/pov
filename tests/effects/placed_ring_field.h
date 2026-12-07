@@ -188,17 +188,22 @@ struct PlacedRingFieldWhiteBox {
     effect.display.show_origin = on;
   }
 
-  /** @brief Show Origin is registered and off by default, and ring samples
-   *         then equal the material; with it on, samples within ORIGIN_MARK
-   *         of progress 0 take the marker color and later samples keep the
-   *         material. */
+  /** @brief Show Origin is registered in the Effect folder and off by
+   *         default, and ring samples then equal the material; with it on,
+   *         samples within ORIGIN_MARK of progress 0 take the marker color and
+   *         later samples keep the material. */
   static void check_origin_marker_is_optional() {
     reset_globals();
     const ScopedTemporalSampling sampling(true);
     FX effect;
     drive(effect, 0);
     HS_EXPECT_FALSE(effect.display.show_origin);
-    HS_EXPECT_TRUE(effect.getParameters().find("Show Origin") != nullptr);
+    const ParamDef *origin = effect.getParameters().find("Show Origin");
+    HS_EXPECT_TRUE(origin != nullptr);
+#if HS_ENABLE_PARAM_GUI_BRIDGE
+    HS_EXPECT_TRUE(origin != nullptr && origin->group != nullptr &&
+                   std::string_view(origin->group->name) == "Effect");
+#endif
     HS_EXPECT_EQ(effect.getParameters().size(), FX::PARAM_CAPACITY);
     with_interval(effect, [&](const Interval &interval) {
       ScratchScope scope(scratch_arena_a);

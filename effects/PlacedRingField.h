@@ -228,7 +228,7 @@ public:
   /** @brief Registers the display options and starts the placement
    *         rotation. */
   HS_FLASH_MEMBER void after_composed_init() {
-    this->template register_described_params<&PlacedRingField::display_fields>(
+    this->template register_effect_params<&PlacedRingField::display_fields>(
         display);
     this->timeline.add(
         0, Animation::Rotation<W>(orientation, ROTATION_AXIS.normalized(),
