@@ -49,9 +49,7 @@ struct FiligreeProbe : PinnedGlobals {
   /** @brief Draws and displays one frame.
    * @return Sum of every channel of the displayed frame. */
   uint64_t draw() {
-    pin_frame_clock(++clock);
-    effect.draw_frame();
-    effect.advance_display();
+    draw_pinned_frame(effect, ++clock);
     uint64_t sum = 0;
     for (int i = 0; i < SMALL_W * SMALL_H; ++i) {
       const Pixel pixel = effect.display_buffer()[i];
@@ -307,11 +305,7 @@ inline void test_compact_tiling_draws_every_solid() {
   effect->init();
   effect->set_clip(0, 1, 0, 1);
   int clock = 0;
-  const auto draw = [&] {
-    pin_frame_clock(++clock);
-    effect->draw_frame();
-    effect->advance_display();
-  };
+  const auto draw = [&] { draw_pinned_frame(*effect, ++clock); };
   draw();
   FreshBuildScratch build(1 << 20);
   size_t settled = 0;
@@ -531,9 +525,7 @@ inline void test_tiling_morph_blends_stored_endpoints() {
   effect->set_clip(0, 1, 0, 1);
   int clock = 0;
   const auto draw = [&] {
-    pin_frame_clock(++clock);
-    effect->draw_frame();
-    effect->advance_display();
+    draw_pinned_frame(*effect, ++clock);
     return ComposedFrameWhiteBox::current_frame(*effect);
   };
   // `settled` is the resting solid's draw from the second unmorphed frame.

@@ -33,9 +33,7 @@ inline void test_dodecahedral_matrix_cache_lifetime() {
   effect.draw_frame();
   effect.advance_display();
   const auto previous = ComposedFrameWhiteBox::current_frame(effect);
-  pin_frame_clock(1);
-  effect.draw_frame();
-  effect.advance_display();
+  draw_pinned_frame(effect, 1);
   const auto current = ComposedFrameWhiteBox::current_frame(effect);
   for (float fraction : {0.0f, .25f, .5f, .75f, 1.0f})
     HS_EXPECT_TRUE(Pullback::FrameInterval(previous, current)
@@ -135,9 +133,7 @@ inline void test_dodecahedral_face_cache_lifetime() {
   effect.draw_frame();
   effect.advance_display();
   const auto previous = ComposedFrameWhiteBox::current_frame(effect);
-  pin_frame_clock(1);
-  effect.draw_frame();
-  effect.advance_display();
+  draw_pinned_frame(effect, 1);
   const auto current = ComposedFrameWhiteBox::current_frame(effect);
   for (float fraction : {0.0f, .25f, .5f, .75f, 1.0f})
     HS_EXPECT_TRUE(Pullback::FrameInterval(previous, current)

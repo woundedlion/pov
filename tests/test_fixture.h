@@ -419,6 +419,13 @@ template <typename FX> inline void run_frames(FX &effect, int frames) {
   }
 }
 
+/** @brief Draws and displays one frame at the canonical mock-clock time. */
+template <typename FX> inline void draw_pinned_frame(FX &effect, int frame) {
+  pin_frame_clock(frame);
+  effect.draw_frame();
+  effect.advance_display();
+}
+
 /** @brief Reads available bytes, or returns empty if the file cannot be opened. */
 inline std::string read_text_file(const std::string &path) {
 #pragma clang diagnostic push

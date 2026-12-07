@@ -1785,6 +1785,7 @@ selected `tests/` files, which the exhaustive check exempts.
 │   ├── color/  Self-contained fixtures and cases for test_color.h
 │   ├── data/              Pullback manifests and schema, frozen chain-capture corpus, and workbench fixture
 │   ├── composed_effect/  Self-contained fixtures and cases for test_composed_effect.h
+│   │   └── modulation_phase.h  Modulation-stack and column-phase equivalence cases
 │   ├── conway_morph/  Self-contained fixtures and cases for test_conway_morph.h
 │   ├── death/  Self-contained fixtures and cases for test_death.h
 │   ├── effects/  Self-contained fixtures and cases for test_effects.h

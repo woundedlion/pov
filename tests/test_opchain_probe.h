@@ -384,7 +384,7 @@ inline void test_truncate001_birth_sweep_holds_topology() {
 // ---------------------------------------------------------------------------
 // Far-side truncate sweep: the truncate50d recipes arrive past the ambo pinch
 // (t = 0.5), where truncate short-circuits to ambo. Past 0.5 the cut faces
-// self-intersect, so only structural invariants hold.
+// self-intersect, so positive outward face area only holds on the near side.
 // ---------------------------------------------------------------------------
 
 inline PolyMesh probe_ticosidodeca(Arena &a, Arena &b) {
@@ -429,6 +429,8 @@ inline void test_truncate50d_far_side_sweep_holds_topology() {
     const PolyMesh seed = finalize_site_seed(site, persist, a, b);
 
     SweepFingerprint first;
+    std::vector<uint8_t> opening_counts;
+    std::vector<uint16_t> opening_indices;
     std::vector<size_t> off;
     float min_area_near = 1e9f;
     for (int s = 0; s < SAMPLES; ++s) {
@@ -444,11 +446,22 @@ inline void test_truncate50d_far_side_sweep_holds_topology() {
       ScratchScope fa(a);
       ScratchScope fb(b);
       PolyMesh swept = MeshOps::truncate(seed, a, b, t);
-      const auto fingerprint = check_sweep_sample(swept, a, b, false);
-      if (s == 0)
+      const auto fingerprint = check_sweep_sample(swept, a, b, true);
+      if (s == 0) {
         first = fingerprint;
-      else if (!expect_same_fingerprint(fingerprint, first))
-        break;
+        opening_counts.assign(swept.face_counts.begin(),
+                              swept.face_counts.end());
+        opening_indices.assign(swept.faces.begin(), swept.faces.end());
+      } else {
+        if (!expect_same_fingerprint(fingerprint, first))
+          break;
+        HS_EXPECT_TRUE(std::equal(opening_counts.begin(), opening_counts.end(),
+                                  swept.face_counts.begin(),
+                                  swept.face_counts.end()));
+        HS_EXPECT_TRUE(std::equal(opening_indices.begin(),
+                                  opening_indices.end(), swept.faces.begin(),
+                                  swept.faces.end()));
+      }
       int nonfinite = 0;
       for (size_t i = 0; i < swept.vertices.size(); ++i)
         nonfinite += !std::isfinite(swept.vertices[i].length());

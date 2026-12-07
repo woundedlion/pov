@@ -6,10 +6,11 @@
 /** @file
  * @brief Plot draws of local geometry placed forward at column time. */
 
-#include <optional>
+#include <utility>
 #include "core/render/placement_binding.h"
 #include "core/render/plot/placed.h"
 #include "tests/plot_scan/column_forward.h"
+#include "tests/plot_scan/column_pipeline.h"
 
 namespace hs_test {
 namespace plot_scan_tests {
@@ -96,29 +97,6 @@ template <int W, int H> struct PlacedScene {
   };
 };
 
-/** @brief Pixels of one frame of a draw into an anti-aliasing pipeline.
- * @param draw Callable `(Canvas &)`.
- * @param clip Optional `{x0, x1}` render band.
- * @return Row-major pixels. */
-template <int W, int H, typename Draw>
-std::vector<Pixel> placed_frame(Draw &&draw,
-                                std::optional<std::pair<int, int>> clip = {}) {
-  hs_test::StubEffect effect(W, H);
-  if (clip)
-    effect.set_clip(0, H, clip->first, clip->second);
-  {
-    Canvas canvas(effect);
-    ScratchScope a(scratch_arena_a), b(scratch_arena_b);
-    draw(canvas);
-  }
-  effect.advance_display();
-  std::vector<Pixel> pixels;
-  for (int y = 0; y < H; ++y)
-    for (int x = 0; x < W; ++x)
-      pixels.push_back(effect.get_pixel(x, y));
-  return pixels;
-}
-
 /** @brief Lit pixels of a placed draw against the analytic placed curve at
  *         each pixel's column time. */
 struct PlacedFootprint {
@@ -199,7 +177,7 @@ inline void test_placed_ring_lands_at_column_time() {
       HS_CONTEXT("temporal", temporal);
       const ScopedTemporalSampling sampling(temporal);
       Pipeline<W, H, AA> pipeline;
-      const auto pixels = placed_frame<W, H>([&](Canvas &canvas) {
+      const auto pixels = column_pipeline_frame<W, H>([&](Canvas &canvas) {
         Plot::draw_placed_ring<W, H>(pipeline, canvas, placement, scene.ring,
                                      PlacedScene<W, H>::marker_shader());
       });
@@ -240,7 +218,7 @@ inline void test_placed_line_keeps_distinct_ends() {
                              : Color4(Pixel(0, 40000, 0), 1.0f);
   };
   Pipeline<W, H, AA> pipeline;
-  const auto pixels = placed_frame<W, H>([&](Canvas &canvas) {
+  const auto pixels = column_pipeline_frame<W, H>([&](Canvas &canvas) {
     Plot::draw_placed_edges<W, H>(pipeline, canvas, placement, 1, endpoints,
                                   shader, false, false);
   });
@@ -284,12 +262,12 @@ inline void test_placed_ring_matches_world_stage_route() {
     Pipeline<W, H, AA> plain;
     Pipeline<W, H, Filter::World::Mobius, AA> staged{
         Filter::World::Mobius(scene.mobius), AA()};
-    const auto placed = placed_frame<W, H>([&](Canvas &canvas) {
+    const auto placed = column_pipeline_frame<W, H>([&](Canvas &canvas) {
       Plot::draw_placed_ring<W, H>(plain, canvas,
                                    Render::Placement(scene.mobius), scene.ring,
                                    shader, false);
     });
-    const auto reference = placed_frame<W, H>([&](Canvas &canvas) {
+    const auto reference = column_pipeline_frame<W, H>([&](Canvas &canvas) {
       Plot::draw_ring_columns<W, H>(staged, canvas, scene.ring_geometry(false),
                                     shader, nullptr, 0.0f, scene.stride());
     });
@@ -303,12 +281,12 @@ inline void test_placed_ring_matches_world_stage_route() {
     Pipeline<W, H, Filter::World::Orient, AA> staged{
         Filter::World::Orient(scene.orientation), AA()};
     staged.init_storage(persistent_arena);
-    const auto placed = placed_frame<W, H>([&](Canvas &canvas) {
+    const auto placed = column_pipeline_frame<W, H>([&](Canvas &canvas) {
       Plot::draw_placed_ring<W, H>(plain, canvas,
                                    Render::Placement(scene.rotation),
                                    scene.ring, shader, false);
     });
-    const auto reference = placed_frame<W, H>([&](Canvas &canvas) {
+    const auto reference = column_pipeline_frame<W, H>([&](Canvas &canvas) {
       Plot::draw_ring_columns<W, H>(staged, canvas, scene.ring_geometry(false),
                                     shader, nullptr, 0.0f, scene.stride());
     });
@@ -336,7 +314,7 @@ inline void test_placed_ring_shades_local_positions() {
       off_ring += fabsf(math::dot(p, scene.basis.v) - height) > 2e-4f;
       f.color = Color4(Pixel(40000, 40000, 40000), 1.0f);
     };
-    placed_frame<W, H>([&](Canvas &canvas) {
+    column_pipeline_frame<W, H>([&](Canvas &canvas) {
       Plot::draw_placed_ring_columns<W, H>(
           pipeline, canvas, placement, scene.ring_geometry(local), shader, 2);
     });
@@ -380,11 +358,11 @@ inline void test_placed_ring_respects_clip_band() {
     Plot::draw_placed_ring<W, H>(pipeline, canvas, placement, scene.ring,
                                  shader);
   };
-  const auto full = placed_frame<W, H>(draw);
+  const auto full = column_pipeline_frame<W, H>(draw);
   const auto lit = forward_lit_columns<W, H>(full);
   for (const auto &band : {std::pair{0, W / 3}, std::pair{W / 3, W}}) {
     HS_CONTEXT("band", band.first);
-    const auto clipped = placed_frame<W, H>(draw, band);
+    const auto clipped = column_pipeline_frame<W, H>(draw, band);
     int inside = 0;
     for (int x = 0; x < W; ++x) {
       const bool in_band = x >= band.first && x < band.second;
@@ -438,16 +416,16 @@ inline void test_placed_ring_preserves_mask_order() {
     Plot::draw_ring_columns<W, H>(pipeline, canvas, scene.ring_geometry(false),
                                   shader, nullptr, 0.0f, scene.stride());
   };
-  const auto direct =
-      placed_frame<W, H>([&](Canvas &canvas) { ring(masked, canvas); });
-  const auto placed = placed_frame<W, H>([&](Canvas &canvas) {
+  const auto direct = column_pipeline_frame<W, H>(
+      [&](Canvas &canvas) { ring(masked, canvas); });
+  const auto placed = column_pipeline_frame<W, H>([&](Canvas &canvas) {
     Plot::draw_placed_ring<W, H>(Render::placement_suffix(masked), canvas,
                                  Render::leading_placement(masked), scene.ring,
                                  shader, false);
   });
   const auto reordered =
-      placed_frame<W, H>([&](Canvas &canvas) { ring(moved, canvas); });
-  const auto unmasked = placed_frame<W, H>([&](Canvas &canvas) {
+      column_pipeline_frame<W, H>([&](Canvas &canvas) { ring(moved, canvas); });
+  const auto unmasked = column_pipeline_frame<W, H>([&](Canvas &canvas) {
     Pipeline<W, H, AA> plain;
     Plot::draw_placed_ring<W, H>(
         plain, canvas, Render::Placement(scene.rotation, scene.mobius),
@@ -503,7 +481,7 @@ inline void test_placed_static_edges_read_once_per_edge() {
   };
   const auto draw = [&](const auto &endpoints, std::vector<Sample> &samples) {
     Pipeline<W, H, AA> pipeline;
-    return placed_frame<W, H>([&](Canvas &canvas) {
+    return column_pipeline_frame<W, H>([&](Canvas &canvas) {
       Plot::draw_placed_edges<W, H>(
           pipeline, canvas, placement, count, endpoints,
           [&](const math::Vector &p, Fragment &f, float t) {

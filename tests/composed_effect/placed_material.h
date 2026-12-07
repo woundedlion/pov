@@ -86,6 +86,33 @@ inline float material_color_difference(const Color4 &a, const Color4 &b) {
                      65535.0f * fabsf(a.alpha - b.alpha)));
 }
 
+/**
+ * @brief Shades one sample with a freshly prepared material frame.
+ * @tparam P Render pipeline supplying the frame and shader.
+ * @tparam Interval Frame-interval sampler.
+ * @param interval Frame data over the interval.
+ * @param local Direction in material space.
+ * @param t Fraction through the interval.
+ * @return Color and coverage of the sample.
+ */
+template <typename P, typename Interval>
+Color4 fresh_material_shade(const Interval &interval, const math::Vector &local,
+                            float t) {
+  ScratchScope scope(scratch_arena_b);
+  auto *frame = scratch_arena_b.allocate_n<typename P::Frame>(1);
+  ::new (static_cast<void *>(frame)) typename P::Frame(interval, t);
+  return P::shade(local, *frame);
+}
+
+/** @brief Ring geometry shared by the material sampling probes.
+ * @return Tilted ring at radius 0.8. */
+inline Render::Ring material_probe_ring() {
+  return Render::Ring(
+      math::make_basis(math::Quaternion(),
+                       math::Vector(0.35f, 0.25f, 0.9f).normalized()),
+      0.8f, 0.0f);
+}
+
 /** @brief Sorted distinct values.
  * @param values Values in visit order.
  * @return Each value once. */
@@ -117,12 +144,6 @@ void compare_bound_material(const char *label, const Interval &interval,
   ScratchScope scope(scratch_arena_a);
   Render::MaterialPreparations counts;
   auto material = Render::material<P, FX>(interval, scratch_arena_a, counts);
-  const auto fresh = [&](const math::Vector &local, float t) {
-    ScratchScope fresh_scope(scratch_arena_b);
-    auto *frame = scratch_arena_b.allocate_n<typename P::Frame>(1);
-    ::new (static_cast<void *>(frame)) typename P::Frame(interval, t);
-    return P::shade(local, *frame);
-  };
 
   float field_worst = 0.0f, surface_worst = 0.0f;
   int compared = 0, time_differs = 0;
@@ -140,10 +161,11 @@ void compare_bound_material(const char *label, const Interval &interval,
                        math::TrigLUT<W, H>::cos_phi[y]);
       else
         field = column(material_pixel_direction<W, H>(x, y));
-      Color4 expected = fresh(local, t);
+      Color4 expected = fresh_material_shade<P>(interval, local, t);
       const float other = t < 0.5f ? t + 0.5f : t - 0.5f;
-      time_differs +=
-          material_color_difference(fresh(local, other), expected) > 64.0f;
+      time_differs += material_color_difference(
+                          fresh_material_shade<P>(interval, local, other),
+                          expected) > 64.0f;
       expected.alpha *= 0.5f;
       field_worst =
           fmaxf(field_worst, material_color_difference(field, expected));
@@ -167,7 +189,7 @@ void compare_bound_material(const char *label, const Interval &interval,
     Fragment f;
     f.v0 = 0.25f + 0.03f * k;
     surface(local, f, t);
-    Color4 expected = fresh(local, t);
+    Color4 expected = fresh_material_shade<P>(interval, local, t);
     expected.alpha *= 0.25f + 0.03f * k;
     surface_worst =
         fmaxf(surface_worst, material_color_difference(f.color, expected));
@@ -265,10 +287,7 @@ template <typename FX> void check_bound_draws_prepare_per_time() {
     HS_CONTEXT("temporal", temporal);
     with_material_interval<FX>(temporal, [&](FX &effect, const auto &interval,
                                              auto &stages) {
-      const Render::Ring ring(
-          math::make_basis(math::Quaternion(),
-                           math::Vector(0.35f, 0.25f, 0.9f).normalized()),
-          0.8f, 0.0f);
+      const auto ring = material_probe_ring();
       ScratchScope scope(scratch_arena_a);
       Render::MaterialPreparations counts;
       auto material =
@@ -282,12 +301,6 @@ template <typename FX> void check_bound_draws_prepare_per_time() {
       effect.advance_display();
       HS_EXPECT_EQ(counts.field, times);
 
-      const auto fresh = [&](const math::Vector &local, float t) {
-        ScratchScope fresh_scope(scratch_arena_b);
-        auto *frame = scratch_arena_b.allocate_n<typename P::Frame>(1);
-        ::new (static_cast<void *>(frame)) typename P::Frame(interval, t);
-        return P::shade(local, *frame);
-      };
       const auto identity = [](const Color4 &color, const Fragment &) {
         return color;
       };
@@ -335,8 +348,9 @@ template <typename FX> void check_bound_draws_prepare_per_time() {
       const auto stroke = [&](const math::Vector &local, Fragment &f, float t) {
         visits.push_back(t);
         surface(local, f, t);
-        worst =
-            fmaxf(worst, material_color_difference(f.color, fresh(local, t)));
+        worst = fmaxf(
+            worst, material_color_difference(
+                       f.color, fresh_material_shade<P>(interval, local, t)));
       };
       {
         Canvas canvas(effect);
@@ -365,10 +379,7 @@ inline void test_placed_ring_shades_at_surface_time() {
     HS_CONTEXT("temporal", temporal);
     with_material_interval<FX>(temporal, [&](FX &effect, const auto &interval,
                                              auto &stages) {
-      const Render::Ring ring(
-          math::make_basis(math::Quaternion(),
-                           math::Vector(0.35f, 0.25f, 0.9f).normalized()),
-          0.8f, 0.0f);
+      const auto ring = material_probe_ring();
       const auto plot_ring = [&](const char *label, const auto &placement) {
         HS_CONTEXT(label);
         ScratchScope scope(scratch_arena_a);

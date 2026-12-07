@@ -262,9 +262,7 @@ inline void test_riverstones_manual_palette_crossfade() {
     int frame = 0;
     const auto draw_to = [&](int end) {
       while (frame < end) {
-        pin_frame_clock(++frame);
-        effect.draw_frame();
-        effect.advance_display();
+        draw_pinned_frame(effect, ++frame);
       }
       return ComposedFrameWhiteBox::current_frame(effect).palette;
     };
@@ -287,14 +285,10 @@ inline void test_riverstones_manual_palette_crossfade() {
   reset_globals();
   FX effect;
   effect.init();
-  pin_frame_clock(1);
-  effect.draw_frame();
-  effect.advance_display();
+  draw_pinned_frame(effect, 1);
   const auto before = persistent_arena.get_offset();
   for (int frame = 2; frame <= dwell + duration; ++frame) {
-    pin_frame_clock(frame);
-    effect.draw_frame();
-    effect.advance_display();
+    draw_pinned_frame(effect, frame);
   }
   HS_EXPECT_EQ(effect.getPresetIndex(), size_t{1});
   HS_EXPECT_EQ(persistent_arena.get_offset(), before);

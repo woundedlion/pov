@@ -104,9 +104,7 @@ template <typename FX> void check_planar_morph_across_lattices() {
   FX effect;
   effect.init();
   for (int frame = 1; frame <= 12; ++frame) {
-    pin_frame_clock(frame);
-    effect.draw_frame();
-    effect.advance_display();
+    draw_pinned_frame(effect, frame);
   }
   const auto live = effect.frame_for_test();
   HS_EXPECT_NE(live.resources.template get<"affine">().phase, 0.0f);
@@ -177,9 +175,7 @@ template <typename FX> void check_planar_morph_across_lattices() {
   HS_EXPECT_TRUE(effect.start_document_transition(0, 1));
   const int frames = Segue::Preset::frames(FX::preset_departure(0));
   for (int index = 1; index <= frames; ++index) {
-    pin_frame_clock(12 + index);
-    effect.draw_frame();
-    effect.advance_display();
+    draw_pinned_frame(effect, 12 + index);
   }
   const auto end = ComposedFrameWhiteBox::current_frame(effect);
   HS_EXPECT_EQ(end.resources.template get<"source">().weights.exact, BANDS);
@@ -275,11 +271,7 @@ inline void test_river_stones_source_morph() {
   effect.set_clip(0, 1, 0, 1);
   effect.init();
   int clock = 0;
-  const auto draw = [&] {
-    pin_frame_clock(++clock);
-    effect.draw_frame();
-    effect.advance_display();
-  };
+  const auto draw = [&] { draw_pinned_frame(effect, ++clock); };
   for (size_t from : {0u, 1u}) {
     HS_CONTEXT("departing preset", static_cast<int>(from));
     const auto segue =

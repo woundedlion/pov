@@ -1520,8 +1520,8 @@ async function main(probe) {
         }
 
         for (const entryName of [
-          'truncated_icosidodecahedron_bevel50_relax100',
-          'icosahedron_truncate25_hankin60_ambo_relax100',
+          'truncatedIcosidodecahedron_bevel5_relax_hk77',
+          'icosahedron_truncate25_hk60_ambo_relax100_hk60',
         ]) {
           const step = MeshOps.getRecipe(entryName)?.ops.find(s => s.op === 'relax');
           if (step?.param !== 0 || step.bakeIterations !== 100) {

@@ -76,9 +76,8 @@ struct OpCounts {
  * @brief Counts a closed mesh's degree-2 vertices.
  * @param m Closed manifold mesh; each index is one face incidence.
  * @return Vertices with exactly two incident faces.
- * @details Truncating one produces a 2-gon the op drops, so this is the only
- *          term the Conway forms need beyond (V, E, F). Hankin seeds carry
- *          degree-2 star points; the registry solids carry none.
+ * @details Truncate, expand and snub drop the 2-gon around each such vertex.
+ *          Hankin seeds carry degree-2 star points; registry solids carry none.
  */
 inline size_t degree_two_vertex_count(const PolyMesh &m) {
   return conway_tests::vertex_degree_histogram(m)[2];
@@ -93,22 +92,21 @@ inline size_t degree_two_vertex_count(const PolyMesh &m) {
  * @details Standard Conway arithmetic in the seed's (V, E, F): truncate
  *          (2E, F+V, 3E), expand (2E, F+V+E, 4E), snub (2E, F+V+2E, 5E),
  *          chamfer (V+2E, F+E, 4E) as (V', F', E'); the returned index count
- *          is 2E'. Truncate additionally drops the 2-gon each degree-2 vertex
- *          would raise, costing one face and one edge apiece.
+ *          is 2E'. Truncate, expand and snub drop one face and one edge for
+ *          each degree-2 vertex's 2-gon.
  */
 inline OpCounts morph_op_counts(ConwayGraph::MorphOp op, const PolyMesh &seed) {
   const size_t v = seed.vertices.size();
   const size_t f = seed.face_counts.size();
   const size_t e = seed.faces.size() / 2;
+  const size_t d2 = degree_two_vertex_count(seed);
   switch (op) {
-  case ConwayGraph::MorphOp::TRUNCATE: {
-    const size_t d2 = degree_two_vertex_count(seed);
+  case ConwayGraph::MorphOp::TRUNCATE:
     return {2 * e, f + v - d2, 6 * e - 2 * d2};
-  }
   case ConwayGraph::MorphOp::EXPAND:
-    return {2 * e, f + v + e, 8 * e};
+    return {2 * e, f + v + e - d2, 8 * e - 2 * d2};
   case ConwayGraph::MorphOp::SNUB:
-    return {2 * e, f + v + 2 * e, 10 * e};
+    return {2 * e, f + v + 2 * e - d2, 10 * e - 2 * d2};
   case ConwayGraph::MorphOp::CHAMFER:
     return {v + 2 * e, f + e, 8 * e};
   }

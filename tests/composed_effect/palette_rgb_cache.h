@@ -196,9 +196,7 @@ inline void test_palette_rgb_cache_runtime_lifetime() {
   effect.init();
   effect.draw_frame();
   effect.advance_display();
-  pin_frame_clock(1);
-  effect.draw_frame();
-  effect.advance_display();
+  draw_pinned_frame(effect, 1);
   const auto first = ComposedFrameWhiteBox::current_frame(effect);
   HS_EXPECT_TRUE(first.palette_lab_lut && first.palette_lab_lut->rgb_nodes);
   if (!first.palette_lab_lut || !first.palette_lab_lut->rgb_nodes)
@@ -210,9 +208,7 @@ inline void test_palette_rgb_cache_runtime_lifetime() {
       HueRotationLutView::SIZE;
   std::array<Pixel, RGB_SIZE> saved;
   std::copy_n(previous, RGB_SIZE, saved.begin());
-  pin_frame_clock(2);
-  effect.draw_frame();
-  effect.advance_display();
+  draw_pinned_frame(effect, 2);
   const auto second = ComposedFrameWhiteBox::current_frame(effect);
   HS_EXPECT_TRUE(second.palette_lab_lut != nullptr);
   if (!second.palette_lab_lut)
@@ -224,9 +220,7 @@ inline void test_palette_rgb_cache_runtime_lifetime() {
       ColorModulation::Mechanic::POSITIVE_LIGHTNESS_LIFT;
   params.template get<"modulation">().modulation.mechanic.amount = .2f;
   ComposedFrameWhiteBox::set_params(effect, params);
-  pin_frame_clock(3);
-  effect.draw_frame();
-  effect.advance_display();
+  draw_pinned_frame(effect, 3);
   const auto *lift_base =
       ComposedFrameWhiteBox::current_frame(effect).palette_lab_lut;
   HS_EXPECT_TRUE(lift_base != nullptr);
@@ -234,9 +228,7 @@ inline void test_palette_rgb_cache_runtime_lifetime() {
     return;
   HS_EXPECT_TRUE(lift_base->rgb_nodes == nullptr);
   const auto draw = [&](uint32_t frame) {
-    pin_frame_clock(frame);
-    effect.draw_frame();
-    effect.advance_display();
+    draw_pinned_frame(effect, frame);
     return ComposedFrameWhiteBox::current_frame(effect).palette_lab_lut;
   };
   ComposedFrameWhiteBox::set_params(effect, effect.initial_params());
@@ -430,9 +422,7 @@ inline void test_palette_rgb_cache_any_chroma() {
   params.template get<"color">().palette_chroma = .5f;
   ComposedFrameWhiteBox::set_params(effect, params);
   for (int frame = 1; frame < 3; ++frame) {
-    pin_frame_clock(frame);
-    effect.draw_frame();
-    effect.advance_display();
+    draw_pinned_frame(effect, frame);
   }
   const auto &current = ComposedFrameWhiteBox::current_frame(effect);
   HS_EXPECT_TRUE(current.palette_lab_lut != nullptr);
@@ -511,9 +501,7 @@ inline void test_palette_lab_cache_color_padding() {
     bytes[byte] = current_bytes[byte] ^ 0xff;
   HS_EXPECT_TRUE(previous == current);
   HS_EXPECT_TRUE(std::memcmp(&previous, &current, sizeof(previous)) != 0);
-  pin_frame_clock(1);
-  effect.draw_frame();
-  effect.advance_display();
+  draw_pinned_frame(effect, 1);
   const auto *base =
       ComposedFrameWhiteBox::current_frame(effect).palette_lab_lut;
   HS_EXPECT_TRUE(base != nullptr);
@@ -522,9 +510,7 @@ inline void test_palette_lab_cache_color_padding() {
   auto params = effect.initial_params();
   params.template get<"color">().palette_chroma += .01f;
   ComposedFrameWhiteBox::set_params(effect, params);
-  pin_frame_clock(2);
-  effect.draw_frame();
-  effect.advance_display();
+  draw_pinned_frame(effect, 2);
   HS_EXPECT_TRUE(ComposedFrameWhiteBox::current_frame(effect).palette_lab_lut ==
                  nullptr);
 }
@@ -660,9 +646,7 @@ inline void test_palette_lab_cache_palette_control_step() {
   auto params = effect.initial_params();
   const auto draw = [&](int frame) {
     ComposedFrameWhiteBox::set_params(effect, params);
-    pin_frame_clock(frame);
-    effect.draw_frame();
-    effect.advance_display();
+    draw_pinned_frame(effect, frame);
     const auto *base =
         ComposedFrameWhiteBox::current_frame(effect).palette_lab_lut;
     return base && base->active;

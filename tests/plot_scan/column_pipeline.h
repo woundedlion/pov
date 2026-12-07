@@ -8,6 +8,9 @@
  * and through rigid world stages.
  */
 
+#include <optional>
+#include <utility>
+
 #include "tests/plot_scan/sampling_fixture.h"
 
 namespace hs_test {
@@ -105,10 +108,15 @@ private:
 
 /** @brief Displayed pixels of one frame's draws.
  * @param draw Callable `(Canvas &)`.
+ * @param clip Optional `{x0, x1}` render band.
  * @return Row-major pixels. */
 template <int W, int H, typename Draw>
-std::vector<Pixel> column_pipeline_frame(Draw &&draw) {
+std::vector<Pixel>
+column_pipeline_frame(Draw &&draw,
+                      std::optional<std::pair<int, int>> clip = {}) {
   hs_test::StubEffect effect(W, H);
+  if (clip)
+    effect.set_clip(0, H, clip->first, clip->second);
   {
     Canvas canvas(effect);
     ScratchScope a(scratch_arena_a), b(scratch_arena_b);

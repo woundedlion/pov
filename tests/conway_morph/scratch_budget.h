@@ -3,7 +3,7 @@
  * Licensed under the PolyForm Noncommercial License 1.0.0
  */
 /** @file
- * @brief Morph-frame scratch high-water gate.
+ * @brief Morph-operator and mesh-compile scratch high-water gate.
  */
 #pragma once
 
@@ -12,11 +12,6 @@
 #include "tests/conway_morph/topology.h"
 
 namespace hs_test::conway_morph_tests {
-
-// ---------------------------------------------------------------------------
-// Morph-frame scratch high-water gate at HankinSolids' shipping split. Host
-// high-water marks are a conservative upper bound on the device figure.
-// ---------------------------------------------------------------------------
 
 /** The arena split is canvas-independent; this instantiation names it. */
 using HankinFx = HankinSolids<96, 20>;
@@ -31,9 +26,9 @@ constexpr size_t MORPH_SCRATCH_B_BUDGET =
  *        HankinSolids' scratch split.
  * @details The seed is persistent and topology is t-constant; one mid-sweep
  * sample measures the op-plus-compile peak. Reports the worst arena pair
- * across the edge table.
+ * across the edge table. The full show is measured in the conway_soak module.
  */
-inline void test_edge_morph_frames_fit_scratch_budget() {
+inline void test_edge_op_compile_fits_scratch_budget() {
   static_assert(sizeof(morph_target_buf) > MORPH_SCRATCH_A_BUDGET);
   static_assert(sizeof(morph_temp_buf) > MORPH_SCRATCH_B_BUDGET);
   constexpr size_t HALF = sizeof(morph_aux_buf) / 2;

@@ -52,6 +52,22 @@ inline const math::Vector PULLED_NORTH =
 /** @brief Slice fixture star radius, in radians. */
 inline constexpr float SLICE_STAR_RADIUS = 0.15f;
 
+/** @brief Start transform for moving Mobius probes. */
+inline const math::MobiusParams MOBIUS_START{1.0f, 0.0f, 0.1f, 0.0f,
+                                             0.0f, 0.1f, 1.0f, 0.0f};
+/** @brief End transform for moving Mobius probes. */
+inline const math::MobiusParams MOBIUS_END{1.2f, 0.3f,  0.2f, -0.2f,
+                                           0.1f, 0.25f, 0.9f, 0.1f};
+/** @brief Non-isometric transform for the stretching probes. */
+inline const math::MobiusParams MOBIUS_STRETCH{1.3f,  0.2f, 0.25f, -0.1f,
+                                               0.15f, 0.3f, 0.9f,  0.0f};
+/** @brief Unitary rotation for the isometric probes. */
+inline const math::MobiusParams MOBIUS_SPIN = [] {
+  constexpr float HALF_ANGLE = 0.45f;
+  const float cosine = cosf(HALF_ANGLE), sine = sinf(HALF_ANGLE);
+  return math::MobiusParams(cosine, sine, 0, 0, 0, 0, cosine, -sine);
+}();
+
 /** @brief Solid and stroke draws at a pose, through any pipeline. */
 template <int W, int H> struct PulledDraws {
   /** @brief Solid star drawn at @p q.
@@ -472,6 +488,9 @@ struct PulledCap {
     res = SDF::DistanceResult(d, 0.0f, d, 0.0f, radius);
   }
 };
+/** @brief Cap before the Mobius image is applied. */
+inline const PulledCap MOBIUS_CAP{math::Vector(0.4f, -0.2f, 0.9f).normalized(),
+                                  0.35f};
 
 /**
  * @brief The cap a Mobius map sends a cap to: the circle through three mapped
@@ -537,7 +556,7 @@ inline void expect_mobius_image(const char *label,
 inline void test_scan_pulls_back_through_mobius() {
   constexpr int W = 96, H = 48;
   const ScopedPoleLod lod(0.0f);
-  const PulledCap cap{math::Vector(0.4f, -0.2f, 0.9f).normalized(), 0.35f};
+  const PulledCap &cap = MOBIUS_CAP;
   const auto draw_cap = [](const PulledCap &shape) {
     return [shape](auto &pipeline, Canvas &canvas) {
       Scan::rasterize<W, H, false>(pipeline, canvas, shape, mobius_cap_shader);
@@ -545,9 +564,7 @@ inline void test_scan_pulls_back_through_mobius() {
   };
   const ScopedTemporalSampling frame_time(false);
 
-  const float half = 0.45f;
-  math::MobiusParams spin(cosf(half), sinf(half), 0, 0, 0, 0, cosf(half),
-                          -sinf(half));
+  math::MobiusParams spin = MOBIUS_SPIN;
   Render::MobiusPlacement spin_placement(spin);
   spin_placement.reset();
   Pipeline<W, H, Filter::World::Mobius> spun(spin_placement);
@@ -558,7 +575,7 @@ inline void test_scan_pulls_back_through_mobius() {
                    render_stub_frame<W, H>(draw_cap(spun_cap))),
                30);
 
-  math::MobiusParams stretch(1.3f, 0.2f, 0.25f, -0.1f, 0.15f, 0.3f, 0.9f, 0.0f);
+  math::MobiusParams stretch = MOBIUS_STRETCH;
   Render::MobiusPlacement stretch_placement(stretch);
   stretch_placement.reset();
   Pipeline<W, H, Filter::World::Mobius> mapped(stretch_placement);
@@ -674,16 +691,12 @@ inline void test_flat_four_stroke_uses_endpoint_pose() {
 inline void test_scan_pulls_back_through_moving_mobius() {
   constexpr int W = 96, H = 48;
   const ScopedPoleLod lod(0.0f);
-  const PulledCap cap{math::Vector(0.4f, -0.2f, 0.9f).normalized(), 0.35f};
-  const math::MobiusParams start(1.0f, 0.0f, 0.1f, 0.0f, 0.0f, 0.1f, 1.0f,
-                                 0.0f);
-  const math::MobiusParams end(1.2f, 0.3f, 0.2f, -0.2f, 0.1f, 0.25f, 0.9f,
-                               0.1f);
+  const PulledCap &cap = MOBIUS_CAP;
   const auto actual = render_mobius_frames<W, H>(
-      start, end, [&](auto &pipeline, Canvas &canvas) {
+      MOBIUS_START, MOBIUS_END, [&](auto &pipeline, Canvas &canvas) {
         Scan::rasterize<W, H, false>(pipeline, canvas, cap, mobius_cap_shader);
       });
-  const math::MobiusArc arc(start, end);
+  const math::MobiusArc arc(MOBIUS_START, MOBIUS_END);
   const auto expected = render_state_oracle<W, H>(
       [&](Pipeline<W, H> &pipeline, Canvas &canvas, float u) {
         Scan::rasterize<W, H, false>(pipeline, canvas,
@@ -795,9 +808,7 @@ inline void test_scan_pulls_back_mixed_solidity() {
                        })),
                40);
 
-  const float half = 0.45f;
-  math::MobiusParams spin(cosf(half), sinf(half), 0, 0, 0, 0, cosf(half),
-                          -sinf(half));
+  math::MobiusParams spin = MOBIUS_SPIN;
   Render::MobiusPlacement spin_placement(spin);
   spin_placement.reset();
   Pipeline<W, H, Filter::World::Mobius> spun(spin_placement);
@@ -1099,20 +1110,17 @@ inline auto mobius_pull(const math::MobiusParams &map) {
 inline void test_scan_walkers_pull_back_through_stretching_mobius() {
   constexpr int W = 96, H = 48;
   const ScopedPoleLod lod(0.0f);
-  const math::MobiusParams start(1.0f, 0.0f, 0.1f, 0.0f, 0.0f, 0.1f, 1.0f,
-                                 0.0f);
-  const math::MobiusParams end(1.2f, 0.3f, 0.2f, -0.2f, 0.1f, 0.25f, 0.9f,
-                               0.1f);
-  const math::MobiusArc arc(start, end);
+  const math::MobiusArc arc(MOBIUS_START, MOBIUS_END);
   const auto check = [&](const char *label, auto actual, auto reference,
                          int lit) {
-    HS_EXPECT_GT(expect_factored_tolerance<W>(
-                     label, render_mobius_frames<W, H>(start, end, actual),
-                     render_state_oracle<W, H>([&](Pipeline<W, H> &pipeline,
-                                                   Canvas &canvas, float u) {
-                       reference(pipeline, canvas, mobius_pull(arc.sample(u)));
-                     })),
-                 lit);
+    HS_EXPECT_GT(
+        expect_factored_tolerance<W>(
+            label, render_mobius_frames<W, H>(MOBIUS_START, MOBIUS_END, actual),
+            render_state_oracle<W, H>(
+                [&](Pipeline<W, H> &pipeline, Canvas &canvas, float u) {
+                  reference(pipeline, canvas, mobius_pull(arc.sample(u)));
+                })),
+        lit);
   };
 
   const math::Basis ring_basis =
@@ -1242,7 +1250,7 @@ inline void test_scan_walkers_pull_back_through_stretching_mobius() {
     const math::Basis basis =
         math::make_basis(math::Quaternion(), math::Vector(1, 0, 0));
     const std::vector<Pixel> actual = render_mobius_frames<W, H>(
-        start, end, [&](auto &pipeline, Canvas &canvas) {
+        MOBIUS_START, MOBIUS_END, [&](auto &pipeline, Canvas &canvas) {
           Scan::Star::draw<W, H>(pipeline, canvas, Render::Star(basis, 0.3f, 5),
                                  material);
         });
@@ -1359,7 +1367,7 @@ inline void test_scan_walkers_compose_mobius_with_rigid_stages() {
   constexpr int W = 96, H = 48;
   const ScopedPoleLod lod(0.0f);
   const ScopedTemporalSampling frame_time(false);
-  math::MobiusParams stretch(1.3f, 0.2f, 0.25f, -0.1f, 0.15f, 0.3f, 0.9f, 0.0f);
+  math::MobiusParams stretch = MOBIUS_STRETCH;
   Render::MobiusPlacement stretch_placement(stretch);
   stretch_placement.reset();
   const auto mobius = mobius_pull(stretch);

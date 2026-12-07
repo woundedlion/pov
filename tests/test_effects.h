@@ -268,6 +268,7 @@ inline int run_effects_tests() {
   run_effect_case_mobius_rings_white_box_check_column_time_oracle();
   run_effect_case_mobius_rings_white_box_check_device_clip_work();
   run_effect_case_mobius_rings_white_box_check_first_frame_hold();
+  run_effect_case_mobius_rings_white_box_check_warp_interval();
   run_effect_case_islamicstars_cases();
   run_effect_case_ash_cloud_value_cutout_gates_the_frame();
 

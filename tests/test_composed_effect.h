@@ -15,6 +15,7 @@
 #include "tests/composed_effect/authored_palette.h"
 #include "tests/composed_effect/parameter_schema.h"
 #include "tests/composed_effect/temporal_sampling.h"
+#include "tests/composed_effect/modulation_phase.h"
 #include "tests/composed_effect/placed_material.h"
 #include "tests/composed_effect/modulation_stack.h"
 #include "tests/composed_effect/filigree.h"

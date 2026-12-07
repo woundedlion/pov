@@ -20,4 +20,13 @@ expect_rejection(--check-comparator "${base}" "${alias}")
 foreach(frames IN ITEMS "12x" "0" "-1" "2147483648")
   expect_rejection(--dump "${base}" "${frames}")
 endforeach()
+file(WRITE "${base}.invalid" "invalid divergence dump")
+execute_process(
+  COMMAND "${BIN}" --compare "${base}.invalid" "${base}"
+  RESULT_VARIABLE status OUTPUT_VARIABLE output ERROR_VARIABLE diagnostic)
+if(NOT status STREQUAL "1" OR NOT output STREQUAL "" OR
+   NOT diagnostic MATCHES "not a divergence dump")
+  message(FATAL_ERROR "Expected invalid dump diagnosis on stderr, got ${status}: ${output}${diagnostic}")
+endif()
+file(REMOVE "${base}.invalid")
 file(REMOVE "${alias}" "${base}")

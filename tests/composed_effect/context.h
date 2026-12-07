@@ -104,9 +104,7 @@ inline std::vector<Pixel> render_probe(int frames, Inspect inspect = {}) {
   FX effect;
   effect.init();
   for (int frame = 0; frame < frames; ++frame) {
-    pin_frame_clock(frame);
-    effect.draw_frame();
-    effect.advance_display();
+    draw_pinned_frame(effect, frame);
   }
   inspect(ComposedFrameWhiteBox::current_frame(effect));
   std::vector<Pixel> pixels;

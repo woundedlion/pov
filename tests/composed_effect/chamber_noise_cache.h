@@ -518,9 +518,7 @@ inline void test_chamber_noise_cache_runtime_history() {
   const auto saved_a = patch_of(a)->values;
   const auto first_source =
       *first.resources.template get<"modulation">().modulation;
-  pin_frame_clock(1);
-  effect.draw_frame();
-  effect.advance_display();
+  draw_pinned_frame(effect, 1);
   const auto second = ComposedFrameWhiteBox::current_frame(effect);
   const auto b =
       second.resources.template get<"modulation">().phase_noise_current;
@@ -531,9 +529,7 @@ inline void test_chamber_noise_cache_runtime_history() {
   HS_EXPECT_TRUE(
       same.resources.template get<"modulation">().phase_noise_current.patch ==
       b.patch);
-  pin_frame_clock(2);
-  effect.draw_frame();
-  effect.advance_display();
+  draw_pinned_frame(effect, 2);
   HS_EXPECT_TRUE(patch_of(b)->values == saved_b);
   HS_EXPECT_FALSE(patch_of(a)->matches(first_source, a.projection));
   HS_EXPECT_FALSE(ComposedFrameWhiteBox::current_frame(effect)
@@ -542,9 +538,7 @@ inline void test_chamber_noise_cache_runtime_history() {
   const auto before_static_a = patch_of(a)->values;
   const auto before_static_b = patch_of(b)->values;
   Spacetime::set_flat_surface(true);
-  pin_frame_clock(3);
-  effect.draw_frame();
-  effect.advance_display();
+  draw_pinned_frame(effect, 3);
   HS_EXPECT_TRUE(ComposedFrameWhiteBox::current_frame(effect)
                      .resources.template get<"modulation">()
                      .phase_noise_current.patch == nullptr);

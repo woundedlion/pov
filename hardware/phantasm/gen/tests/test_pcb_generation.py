@@ -92,18 +92,6 @@ class TerminalBodyChecks:
                     self.assertEqual(sexp.val(keepout, item), ["allowed"])
                 self.assertIn(ref, assembly_exclusions(self.root))
 
-    def test_terminal_keepout_rotates_and_moves_with_footprint(self):
-        local_points = [(-3.75, -1.97), (3.75, -1.97), (3.75, 4.51), (-3.75, 4.51)]
-        transforms = {0: lambda x, y: (x, y), 90: lambda x, y: (y, -x),
-                      180: lambda x, y: (-x, -y), 270: lambda x, y: (-y, x)}
-        for angle, transform in transforms.items():
-            with self.subTest(angle=angle):
-                fp = pcb.embed(pcb.TERMINAL_LIBIDS[0], "J1", "power", 20, 30,
-                               angle, {}, {"": 0})
-                expected = {(round(20 + x, 6), round(30 + y, 6))
-                            for x, y in map(lambda point: transform(*point), local_points)}
-                self.assertEqual(set(zone_polygon(F(fp, "zone")[0])), expected)
-
     def test_terminal_libraries_are_available_in_generated_project(self):
         for count in (2, 3):
             name = f"TerminalBlock_GCT_TBC05-0{count}-1-G-G"
@@ -154,6 +142,18 @@ class TerminalFootprintTests(unittest.TestCase):
                     for pattern in sexp.kicad_data_dir_patterns("footprints"):
                         self.assertIn(pattern, str(caught.exception))
                     self.assertEqual(str(pcb.load_mod("phantasm:custom")[1]), "custom")
+
+    def test_terminal_keepout_rotates_and_moves_with_footprint(self):
+        local_points = [(-3.75, -1.97), (3.75, -1.97), (3.75, 4.51), (-3.75, 4.51)]
+        transforms = {0: lambda x, y: (x, y), 90: lambda x, y: (y, -x),
+                      180: lambda x, y: (-x, -y), 270: lambda x, y: (-y, x)}
+        for angle, transform in transforms.items():
+            with self.subTest(angle=angle):
+                fp = pcb.embed(pcb.TERMINAL_LIBIDS[0], "J1", "power", 20, 30,
+                               angle, {}, {"": 0})
+                expected = {(round(20 + x, 6), round(30 + y, 6))
+                            for x, y in map(lambda point: transform(*point), local_points)}
+                self.assertEqual(set(zone_polygon(F(fp, "zone")[0])), expected)
 
     def test_footprint_text_angles_rotate_with_footprint(self):
         def text_angles(node):

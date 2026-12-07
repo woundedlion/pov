@@ -148,7 +148,7 @@ int fail_dump(FILE *f, const char *path, const char *operation) {
 int dump(const char *path, int frames) {
   FILE *f = fopen(path, "wb");
   if (!f) {
-    printf("cannot open %s for writing\n", path);
+    std::fprintf(stderr, "cannot open %s for writing\n", path);
     return 1;
   }
   const int MAGIC = 0x46424456; // "FBDV"
@@ -190,18 +190,18 @@ int dump(const char *path, int frames) {
 std::vector<uint16_t> load(const char *path, int &frames, int &np) {
   FILE *f = fopen(path, "rb");
   if (!f) {
-    printf("cannot open %s\n", path);
+    std::fprintf(stderr, "cannot open %s\n", path);
     exit(1);
   }
   int magic = 0;
   if (fread(&magic, sizeof(magic), 1, f) != 1 || magic != 0x46424456) {
-    printf("%s: not a divergence dump\n", path);
+    std::fprintf(stderr, "%s: not a divergence dump\n", path);
     exit(1);
   }
   size_t got = fread(&frames, sizeof(frames), 1, f);
   got += fread(&np, sizeof(np), 1, f);
   if (got != 2) {
-    printf("%s: truncated header\n", path);
+    std::fprintf(stderr, "%s: truncated header\n", path);
     exit(1);
   }
   std::error_code error;
@@ -212,20 +212,20 @@ std::vector<uint16_t> load(const char *path, int &frames, int &np) {
       (bytes - HEADER_BYTES) % FRAME_BYTES != 0 ||
       (bytes - HEADER_BYTES) / FRAME_BYTES !=
           static_cast<uint64_t>(frames) * static_cast<uint64_t>(np)) {
-    printf("%s: invalid dump dimensions or file size\n", path);
+    std::fprintf(stderr, "%s: invalid dump dimensions or file size\n", path);
     fclose(f);
     exit(1);
   }
   const auto channels = (bytes - HEADER_BYTES) / sizeof(uint16_t);
   std::vector<uint16_t> data;
   if (channels > data.max_size()) {
-    printf("%s: dump exceeds addressable buffer size\n", path);
+    std::fprintf(stderr, "%s: dump exceeds addressable buffer size\n", path);
     fclose(f);
     exit(1);
   }
   data.resize(static_cast<size_t>(channels));
   if (fread(data.data(), sizeof(uint16_t), data.size(), f) != data.size()) {
-    printf("%s: truncated body\n", path);
+    std::fprintf(stderr, "%s: truncated body\n", path);
     exit(1);
   }
   fclose(f);
@@ -238,7 +238,8 @@ int compare(const char *pa, const char *pb) {
   std::vector<uint16_t> a = load(pa, fa, na);
   std::vector<uint16_t> b = load(pb, fb, nb);
   if (fa != fb || na != nb) {
-    printf("dump mismatch: %d frames/%d presets vs %d/%d\n", fa, na, fb, nb);
+    std::fprintf(stderr, "dump mismatch: %d frames/%d presets vs %d/%d\n", fa,
+                 na, fb, nb);
     return 1;
   }
   const bool equal = a == b;

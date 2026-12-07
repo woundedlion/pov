@@ -66,9 +66,7 @@ inline void test_ash_cloud_shared_color_identity() {
   FX effect;
   effect.init();
   for (int frame_index = 1; frame_index <= 16; ++frame_index) {
-    pin_frame_clock(frame_index);
-    effect.draw_frame();
-    effect.advance_display();
+    draw_pinned_frame(effect, frame_index);
     const auto *frame = ComposedFrameWhiteBox::prepared_frame(effect);
     HS_EXPECT_TRUE(frame != nullptr);
     if (!frame)
@@ -105,9 +103,7 @@ inline void test_ash_cloud_shared_column_qualification() {
   int maximum_rgb = 0, maximum_premultiplied = 0;
   float maximum_alpha = 0.0f;
   for (int frame_index = 1; frame_index <= FRAMES; ++frame_index) {
-    pin_frame_clock(frame_index);
-    effect.draw_frame();
-    effect.advance_display();
+    draw_pinned_frame(effect, frame_index);
     const auto *frame = ComposedFrameWhiteBox::prepared_frame(effect);
     HS_EXPECT_TRUE(frame != nullptr);
     if (!frame)
@@ -179,9 +175,7 @@ inline void test_ash_cloud_shared_column_fallbacks() {
   FX effect;
   effect.init();
   for (int frame_index = 1; frame_index <= 2; ++frame_index) {
-    pin_frame_clock(frame_index);
-    effect.draw_frame();
-    effect.advance_display();
+    draw_pinned_frame(effect, frame_index);
   }
   const auto *current = ComposedFrameWhiteBox::prepared_frame(effect);
   HS_EXPECT_TRUE(current != nullptr);

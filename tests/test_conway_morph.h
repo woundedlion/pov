@@ -61,7 +61,7 @@ inline int run_conway_morph_tests() {
 
   HS_RUN(test_edge_endpoints_match_registry);
   HS_RUN(test_edge_sweeps_hold_topology);
-  HS_RUN(test_edge_morph_frames_fit_scratch_budget);
+  HS_RUN(test_edge_op_compile_fits_scratch_budget);
 
   HS_RUN(test_relax_is_vertex_order_identity);
   HS_RUN(test_position_legs_preserve_face_palettes);
