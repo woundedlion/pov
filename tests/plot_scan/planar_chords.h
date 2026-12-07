@@ -134,12 +134,13 @@ inline std::vector<Pixel> render_planar_chord_star(hs_test::StubEffect &fx,
     Fragments points;
     points.bind(plot_arena(), static_cast<size_t>(star.sides * 2 + 2));
     math::Basis projection_basis;
-    const math::Basis &planar_basis = *Plot::PlanarProjection::edge_basis(
-        basis, star.radius, projection_basis);
-    Star::sample_chart_positions(
-        points, planar_chords.chart_x(), planar_chords.chart_y(), basis,
-        star.radius, star.sides, star.phase, Star::radius_trig(star.radius),
-        Star::step_trig(star.sides), planar_basis);
+    const Render::Star shape(basis, star.radius, star.sides, star.phase);
+    const math::Basis &planar_basis =
+        *Plot::PlanarProjection::edge_basis(shape, projection_basis);
+    Star::sample_chart_positions(points, planar_chords.chart_x(),
+                                 planar_chords.chart_y(), shape,
+                                 Star::radius_trig(star.radius),
+                                 Star::step_trig(star.sides), planar_basis);
     for (int i = 0; i < star.sides * 2; ++i) {
       const float x = math::dot(points[i].pos, planar_basis.u);
       const float y = math::dot(points[i].pos, planar_basis.w);
@@ -266,8 +267,8 @@ render_band_split_flower(hs_test::StubEffect &fx, const PlanarShapeCase &flower,
     band_split.init_storage(plot_arena(), max_points);
     Fragments ring;
     ring.bind(plot_arena(), static_cast<size_t>(edges + 1));
-    Plot::Flower::sample(ring, basis, flower.radius, flower.sides,
-                         flower.phase);
+    Plot::Flower::sample(
+        ring, Render::Flower(basis, flower.radius, flower.sides, flower.phase));
     Filter::Screen::DirectAntiAliasSink<W, H> sink;
     Canvas canvas(fx);
     initialize_parity_frame<W, H>(canvas);

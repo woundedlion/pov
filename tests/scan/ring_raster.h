@@ -270,13 +270,14 @@ inline void test_distorted_ring_flat_matches_zero_knot_raster() {
     };
     const auto expected =
         render_stub_frame<W, H>(setup, [&](auto &pipeline, Canvas &canvas) {
-          Scan::DistortedRing::draw<W, H>(pipeline, canvas, basis, 1.7f, 0.12f,
+          Scan::DistortedRing::draw<W, H>(pipeline, canvas,
+                                          Render::Ring(basis, 1.7f), 0.12f,
                                           knots, LUT_N, shader);
         });
     const auto actual =
         render_stub_frame<W, H>(setup, [&](auto &pipeline, Canvas &canvas) {
-          Scan::DistortedRing::draw_flat<W, H, false>(pipeline, canvas, basis,
-                                                      1.7f, 0.12f, shader);
+          Scan::DistortedRing::draw_flat<W, H, false>(
+              pipeline, canvas, Render::Ring(basis, 1.7f), 0.12f, shader);
         });
     HS_EXPECT_GT(expect_frames_within("flat ring", actual, expected, 1), 0);
   };
@@ -377,8 +378,8 @@ inline void test_distorted_ring_candidates_outside_poles() {
   for (const float offset : {-4.0f, 4.0f}) {
     float knots[KNOTS + 1];
     std::fill_n(knots, KNOTS + 1, offset);
-    const SDF::DistortedRing shapes[] = {
-        SDF::DistortedRing(basis, 1.0f, 0.01f, knots, KNOTS, 0.0f, nullptr)};
+    const SDF::DistortedRing shapes[] = {SDF::DistortedRing(
+        Render::Ring(basis, 1.0f), 0.01f, knots, KNOTS, nullptr)};
     Scan::DistortedRingStack::CandidateTable<W, H> table;
     for (auto &cell : table.cells)
       cell = {17, 23};
@@ -430,8 +431,8 @@ inline void test_distorted_ring_stack_matches_sequential() {
         slot_by_ring[i] = -1;
         continue;
       }
-      rings.emplace(n_slots, basis, ring_radius(i), THS[i], knots[i], LUT_N,
-                    0.0f, nullptr);
+      rings.emplace(n_slots, Render::Ring(basis, ring_radius(i)), THS[i],
+                    knots[i], LUT_N, nullptr);
       slot_color[n_slots] = colors[i];
       slot_by_ring[i] = static_cast<int8_t>(n_slots);
       ++n_slots;
@@ -456,9 +457,9 @@ inline void test_distorted_ring_stack_matches_sequential() {
         if (s < 0)
           continue;
         auto shader = [&](const math::Vector &, Fragment &f) { shade(s, f); };
-        Scan::DistortedRing::draw<W, H>(pipeline, canvas, basis, ring_radius(i),
-                                        THS[i], knots[i], LUT_N, shader,
-                                        {.suppress_pole_fill = true});
+        Scan::DistortedRing::draw<W, H>(
+            pipeline, canvas, Render::Ring(basis, ring_radius(i)), THS[i],
+            knots[i], LUT_N, shader, {.suppress_pole_fill = true});
       }
     });
     const auto actual =
@@ -507,7 +508,7 @@ inline void test_distorted_ring_stack_empty_clip_skips_table() {
   Pipeline<W, H> pipeline;
   const auto basis = math::make_basis(math::Quaternion(), math::Y_AXIS);
   float knots[9]{};
-  SDF::DistortedRing ring(basis, 1.0f, 0.18f, knots, 8, 0.0f, nullptr);
+  SDF::DistortedRing ring(Render::Ring(basis, 1.0f), 0.18f, knots, 8, nullptr);
   const int8_t SLOTS[] = {0};
   Scan::DistortedRingStack::CandidateTable<W, H> table;
   for (auto &cell : table.cells)
@@ -572,8 +573,8 @@ inline void test_fused_walks_ignore_pole_lod() {
     auto *shapes = rings.data();
     int8_t slot_by_ring[N];
     for (int i = 0; i < N; ++i) {
-      rings.emplace(i, basis, 2.0f * (i + 1) / (N + 1), THS[i], knots[i], LUT_N,
-                    0.0f, nullptr);
+      rings.emplace(i, Render::Ring(basis, 2.0f * (i + 1) / (N + 1)), THS[i],
+                    knots[i], LUT_N, nullptr);
       slot_by_ring[i] = static_cast<int8_t>(i);
     }
     Scan::DistortedRingStack::CandidateTable<W, H> table;
@@ -597,17 +598,21 @@ inline void test_fused_walks_ignore_pole_lod() {
   expect_knob_independent("distorted ring stack", draw_stack);
 }
 
-/** @brief Scalar-function rings forward phase, debug and pole-fill options. */
+/** @brief Scalar-function rings forward the phase origin, debug and pole-fill
+ *         options. */
 inline void test_scalar_ring_draw_options() {
   constexpr int W = 96, H = 48;
-  const auto render = [](const Scan::RingDrawOptions &options) {
+  const auto render = [](const Scan::RingDrawOptions &options,
+                         float origin = 0.0f) {
     return render_stub_frame<W, H>([&](auto &pipeline, Canvas &canvas) {
       const auto basis = math::make_basis(math::Quaternion(), math::X_AXIS);
       const auto shift = [](float t) {
         return .08f * sinf(2 * math::TWO_PI_F * t);
       };
       Scan::DistortedRing::draw<W, H>(
-          pipeline, canvas, basis, 1.0f, .02f, shift, .08f,
+          pipeline, canvas,
+          Render::DistortedRing(Render::Ring(basis, 1.0f, origin), shift), .02f,
+          .08f,
           [](const math::Vector &, Fragment &fragment) {
             fragment.color = Color4(Pixel(25000, 15000, 5000), 1.0f);
           },
@@ -617,8 +622,7 @@ inline void test_scalar_ring_draw_options() {
   const auto default_value = render({});
   const size_t lit = count_lit(default_value);
   HS_EXPECT_GT(lit, size_t{0});
-  HS_EXPECT_FALSE(
-      compare_buffers(default_value, render({.phase = .7f})).exact());
+  HS_EXPECT_FALSE(compare_buffers(default_value, render({}, .7f)).exact());
   HS_EXPECT_FALSE(
       compare_buffers(default_value, render({.debug_bb = true})).exact());
   const auto suppressed = render({.suppress_pole_fill = true});

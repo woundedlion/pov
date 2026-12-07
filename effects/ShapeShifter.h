@@ -377,12 +377,12 @@ private:
   draw_planar_star_pole_cap(Canvas &canvas, const math::Basis &basis,
                             float geometry_radius_t, float palette_radius_t,
                             int sides, const BakedPalette &palette) {
-    const float radius = 2.0f * geometry_radius_t;
-    const auto cap = math::get_antipode(basis, radius);
+    const Render::Star star(basis, 2.0f * geometry_radius_t, sides);
     constexpr float MIN_CAP_RADIUS = 8.0f / W;
     constexpr float CAP_EDGE_OVERLAP = 8.0f / W;
-    const float cap_radius = fmaxf(
-        MIN_CAP_RADIUS, cap.second * Plot::STAR_INNER_RATIO + CAP_EDGE_OVERLAP);
+    const float cap_radius =
+        fmaxf(MIN_CAP_RADIUS,
+              star.corner_radius() * Plot::STAR_INNER_RATIO + CAP_EDGE_OVERLAP);
 
     Color4 color = palette.get(palette_radius_t);
     color.alpha *=
@@ -391,7 +391,7 @@ private:
       fragment.color = color;
     };
     Scan::Circle::draw<W, H>(Scan::ScanRef(plot_filters, canvas), canvas,
-                             cap.first, cap_radius, shader);
+                             star.corner_basis(), cap_radius, shader);
   }
 
   HS_FLASH_MEMBER void draw_planar_star_pole_caps(Canvas &canvas,

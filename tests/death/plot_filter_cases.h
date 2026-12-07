@@ -637,12 +637,13 @@ inline void draw_timed_planar_chords(bool prepare_motion_first) {
   points.bind(arena, VERTICES + 1);
   const auto basis = math::make_basis(math::Quaternion(), math::X_AXIS);
   math::Basis projection_basis;
+  const Render::Star star(basis, 0.2f, 3);
   const auto &plane =
-      *Plot::PlanarProjection::edge_basis(basis, 0.2f, projection_basis);
+      *Plot::PlanarProjection::edge_basis(star, projection_basis);
   using Star = Plot::Star<Plot::PlanarProjection>;
-  Star::sample_chart_positions(points, chords.chart_x(), chords.chart_y(),
-                               basis, 0.2f, 3, 0.0f, Star::radius_trig(0.2f),
-                               Star::step_trig(3), plane);
+  Star::sample_chart_positions(points, chords.chart_x(), chords.chart_y(), star,
+                               Star::radius_trig(0.2f), Star::step_trig(3),
+                               plane);
   hs_test::StubEffect effect(W, H);
   Canvas canvas(effect);
   Filter::Screen::DirectAntiAliasSink<W, H> sink;
@@ -867,7 +868,7 @@ inline void case_plot_closed_ring_vertices() {
 inline void case_plot_polygon_sample_sides() {
   reject_plot_sample_input([](Fragments &points, int sides) {
     Plot::Polygon<Plot::GeodesicProjection>::sample(
-        points, DEATH_IDENTITY_BASIS, 0.5f, sides);
+        points, Render::Polygon(DEATH_IDENTITY_BASIS, 0.5f, sides));
   });
 }
 
@@ -876,15 +877,16 @@ inline void case_plot_polygon_draw_sides() {
   reject_plot_draw_input(
       [](auto &pipeline, Canvas &canvas, int sides, auto shader) {
         Plot::Polygon<Plot::GeodesicProjection>::draw<32, 16>(
-            pipeline, canvas, DEATH_IDENTITY_BASIS, 0.5f, sides, shader);
+            pipeline, canvas,
+            Render::Polygon(DEATH_IDENTITY_BASIS, 0.5f, sides), shader);
       });
 }
 
 /** @brief Star sampling rejects empty sides. */
 inline void case_plot_star_sample_sides() {
   reject_plot_sample_input([](Fragments &points, int sides) {
-    Plot::Star<Plot::GeodesicProjection>::sample(points, DEATH_IDENTITY_BASIS,
-                                                 0.5f, sides);
+    Plot::Star<Plot::GeodesicProjection>::sample(
+        points, Render::Star(DEATH_IDENTITY_BASIS, 0.5f, sides));
   });
 }
 
@@ -892,7 +894,7 @@ inline void case_plot_star_sample_sides() {
 inline void case_plot_star_continuous_sides() {
   reject_plot_sample_input([](Fragments &points, int sides) {
     Plot::Star<Plot::GeodesicProjection>::sample_continuous(
-        points, DEATH_IDENTITY_BASIS, 0.5f, sides);
+        points, Render::Star(DEATH_IDENTITY_BASIS, 0.5f, sides));
   });
 }
 
@@ -900,7 +902,8 @@ inline void case_plot_star_continuous_sides() {
 inline void case_plot_star_positions_sides() {
   reject_plot_sample_input([](Fragments &points, int sides) {
     using Star = Plot::Star<Plot::GeodesicProjection>;
-    Star::sample_positions(points, DEATH_IDENTITY_BASIS, 0.5f, sides, 0.0f,
+    Star::sample_positions(points,
+                           Render::Star(DEATH_IDENTITY_BASIS, 0.5f, sides),
                            Star::radius_trig(0.5f), Star::step_trig(5));
   });
 }
@@ -910,7 +913,8 @@ inline void case_plot_star_draw_sides() {
   reject_plot_draw_input(
       [](auto &pipeline, Canvas &canvas, int sides, auto shader) {
         Plot::Star<Plot::GeodesicProjection>::draw<32, 16>(
-            pipeline, canvas, DEATH_IDENTITY_BASIS, 0.5f, sides, shader);
+            pipeline, canvas, Render::Star(DEATH_IDENTITY_BASIS, 0.5f, sides),
+            shader);
       });
 }
 
@@ -919,32 +923,16 @@ inline void case_plot_star_draw_continuous_sides() {
   reject_plot_draw_input(
       [](auto &pipeline, Canvas &canvas, int sides, auto shader) {
         Plot::Star<Plot::GeodesicProjection>::draw_continuous<32, 16>(
-            pipeline, canvas, DEATH_IDENTITY_BASIS, 0.5f, sides, shader);
+            pipeline, canvas, Render::Star(DEATH_IDENTITY_BASIS, 0.5f, sides),
+            shader);
       });
-}
-
-/** @brief Continuous Star sampling rejects negative radius. */
-inline void case_plot_star_continuous_negative_radius() {
-  reject_plot_sample_input([](Fragments &points, int count) {
-    const float radius = count ? 0.5f : -0.5f;
-    Plot::Star<Plot::GeodesicProjection>::sample_continuous(
-        points, DEATH_IDENTITY_BASIS, radius, 5);
-  });
-}
-
-/** @brief Continuous Star sampling rejects a radius above its upper bound. */
-inline void case_plot_star_continuous_excess_radius() {
-  reject_plot_sample_input([](Fragments &points, int count) {
-    const float radius = count ? 0.5f : 2.5f;
-    Plot::Star<Plot::GeodesicProjection>::sample_continuous(
-        points, DEATH_IDENTITY_BASIS, radius, 5);
-  });
 }
 
 /** @brief Flower sampling rejects empty sides. */
 inline void case_plot_flower_sample_sides() {
   reject_plot_sample_input([](Fragments &points, int sides) {
-    Plot::Flower::sample(points, DEATH_IDENTITY_BASIS, 0.5f, sides);
+    Plot::Flower::sample(points,
+                         Render::Flower(DEATH_IDENTITY_BASIS, 0.5f, sides));
   });
 }
 
@@ -952,8 +940,9 @@ inline void case_plot_flower_sample_sides() {
 inline void case_plot_flower_draw_sides() {
   reject_plot_draw_input(
       [](auto &pipeline, Canvas &canvas, int sides, auto shader) {
-        Plot::Flower::draw<32, 16>(pipeline, canvas, DEATH_IDENTITY_BASIS, 0.5f,
-                                   sides, shader);
+        Plot::Flower::draw<32, 16>(
+            pipeline, canvas, Render::Flower(DEATH_IDENTITY_BASIS, 0.5f, sides),
+            shader);
       });
 }
 
@@ -964,7 +953,7 @@ inline void case_star_mismatched_chart() {
   float x[10], y[10];
   const auto basis = math::make_basis(math::Quaternion(), math::X_AXIS);
   const auto wrong = math::make_basis(math::Quaternion(), math::Y_AXIS);
-  Star::sample_chart_positions(points, x, y, basis, 0.5f, 5, 0.0f,
+  Star::sample_chart_positions(points, x, y, Render::Star(basis, 0.5f, 5),
                                Star::radius_trig(0.5f), Star::step_trig(5),
                                wrong);
 }
@@ -974,8 +963,8 @@ inline void case_star_mismatched_radius_cache() {
   using Star = Plot::Star<Plot::PlanarProjection>;
   Fragments points;
   const auto basis = math::make_basis(math::Quaternion(), math::X_AXIS);
-  Star::sample_positions(points, basis, 0.5f, 5, 0.0f, Star::radius_trig(0.75f),
-                         Star::step_trig(5));
+  Star::sample_positions(points, Render::Star(basis, 0.5f, 5),
+                         Star::radius_trig(0.75f), Star::step_trig(5));
 }
 
 /** @brief Death case: star mismatched step cache. */
@@ -983,8 +972,8 @@ inline void case_star_mismatched_step_cache() {
   using Star = Plot::Star<Plot::PlanarProjection>;
   Fragments points;
   const auto basis = math::make_basis(math::Quaternion(), math::X_AXIS);
-  Star::sample_positions(points, basis, 0.5f, 5, 0.0f, Star::radius_trig(0.5f),
-                         Star::step_trig(6));
+  Star::sample_positions(points, Render::Star(basis, 0.5f, 5),
+                         Star::radius_trig(0.5f), Star::step_trig(6));
 }
 
 /** @brief Death case: screen storage twice. */

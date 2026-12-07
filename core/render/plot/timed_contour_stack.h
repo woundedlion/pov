@@ -255,25 +255,27 @@ public:
       const float direction = shading.direction;
       const float contour_phase = shading.contour_phase;
       const Color4 shaded_color = shading.shaded_color;
-      const auto ring_frame_at = ring_frame(basis, radius);
+      const Render::RegularShape outline(basis, radius, sides, contour_phase);
+      Render::RegularShape world_outline = outline;
+      world_outline.basis = world_basis;
+      const float corner_polar = outline.corner_polar();
       // A continuous star turns in the shared basis on both sides of the
-      // equator; the other primitives are charted about the far pole past it.
-      const math::Basis &turn_basis =
-          continuous_star ? basis : ring_frame_at.basis;
+      // equator; the other primitives turn in their corner frame.
+      const math::Basis turn_basis =
+          continuous_star ? basis : outline.corner_basis();
       TimedContour contour{math::cross(turn_basis.u, turn_basis.w).normalized(),
                            sine ? direction * frame.amplitude : 0.0f,
                            2.0f * math::PI_F * (radius_t + frame.phase),
                            rate,
-                           continuous_star ? 1.0f : ring_frame_at.sin_theta,
+                           continuous_star ? 1.0f : sinf(corner_polar),
                            shaded_color,
                            {},
                            {},
                            {}};
       const float motion = fabsf(contour.twist) * abs_rate * contour.radius;
       ring.clear();
-      const bool geodesic_flower =
-          shape == ContourShape::FLOWER &&
-          ring_frame_at.cos_theta > COS_PLANAR_ANTIPODE;
+      const bool geodesic_flower = shape == ContourShape::FLOWER &&
+                                   cosf(corner_polar) > COS_PLANAR_ANTIPODE;
       if (planar && !geodesic_flower) {
         if (shape == ContourShape::PLANAR_STAR) {
           if (!planar_star_cap_visible<W, H>(clip, near_cap, far_cap, radius,
@@ -284,21 +286,20 @@ public:
         const math::Basis *chart = &projection_basis;
         int corners = 2 * sides;
         if (shape == ContourShape::PLANAR_STAR) {
-          chart = PlanarProjection::edge_basis(world_basis, radius,
-                                               projection_basis);
+          const Render::Star star(world_outline);
+          chart = PlanarProjection::edge_basis(star, projection_basis);
           Star<PlanarProjection>::sample_chart_positions(
-              ring, chords.chart_x(), chords.chart_y(), world_basis, radius,
-              sides, contour_phase, layout.radius_trig(i),
-              layout.star_step_trig(), *chart);
+              ring, chords.chart_x(), chords.chart_y(), star,
+              layout.radius_trig(i), layout.star_step_trig(), *chart);
         } else {
           if (shape == ContourShape::FLOWER) {
-            projection_basis = Flower::chart_basis(world_basis, radius);
-            Flower::sample(ring, world_basis, radius, sides, contour_phase);
+            const Render::Flower flower(world_outline);
+            projection_basis = Flower::chart_basis(flower);
+            Flower::sample(ring, flower);
           } else {
-            chart = PlanarProjection::edge_basis(world_basis, radius,
-                                                 projection_basis);
-            Polygon<PlanarProjection>::sample(ring, world_basis, radius, sides,
-                                              contour_phase);
+            const Render::Polygon polygon(world_outline);
+            chart = PlanarProjection::edge_basis(polygon, projection_basis);
+            Polygon<PlanarProjection>::sample(ring, polygon);
             corners = sides;
           }
           for (int k = 0; k < corners; ++k) {
@@ -314,13 +315,12 @@ public:
         continue;
       }
       if (geodesic_flower)
-        Flower::sample(ring, basis, radius, sides, contour_phase);
+        Flower::sample(ring, Render::Flower(outline));
       else if (continuous_star)
         Star<GeodesicProjection>::sample_continuous_positions(
-            ring, basis, radius, sides, contour_phase);
+            ring, Render::Star(outline));
       else
-        Polygon<GeodesicProjection>::sample(ring, basis, radius, sides,
-                                            contour_phase);
+        Polygon<GeodesicProjection>::sample(ring, Render::Polygon(outline));
       const int points = static_cast<int>(ring.size()) - 1;
       for (int k = 0; k < points; ++k)
         world[k] = end_pose.apply(ring[k].pos);

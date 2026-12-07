@@ -456,11 +456,8 @@ inline void ThrustersWhiteBox::check_temporal_rings() {
                   1.0f - math::ease_out_expo(float(slot.age) / Slot::LIFE));
             RingTemporalOracle::counts(DEFAULT_W / stride);
           } else if (main_ring) {
-            auto basis = math::make_basis(math::Quaternion(), effect.ring_vec);
-            if (effect.params.radius > 1.0f) {
-              basis.u = -basis.u;
-              basis.v = -basis.v;
-            }
+            const auto basis =
+                math::make_basis(math::Quaternion(), effect.ring_vec);
             auto warp = [](int i, const auto &state) {
               const double spatial =
                   std::sin(2.0 * FX::WARP_SPATIAL_CYCLES * double(math::PI_F) *
@@ -474,9 +471,7 @@ inline void ThrustersWhiteBox::check_temporal_rings() {
             };
             auto vertex = [&](int i, float time) {
               const double polar =
-                  std::min(double(effect.params.radius),
-                           2.0 - double(effect.params.radius)) *
-                      double(math::PI_F) / 2 +
+                  double(effect.params.radius) * double(math::PI_F) / 2 +
                   (1 - time) * warp(i, start) + time * warp(i, current);
               return math::rotate(RingTemporalOracle::vertex(basis, i, polar),
                                   math::slerp(start.pose, last, time));

@@ -68,7 +68,7 @@ public:
         params.black_background ? Pixel(0, 0, 0) : FourStroke::GRAY;
     canvas.fill_display_clip(background);
     for (int i = 0; i < STAR_COUNT; ++i) {
-      const SDF::Star shape(bases[i], RADIUS, 5, 0, false);
+      const SDF::Star shape(Render::Star(bases[i], RADIUS, 5));
       constexpr float REFERENCE_TILE_PIXELS = 64;
       const float angular_width =
           params.reference ? 2 * shape.circumradius / REFERENCE_TILE_PIXELS
@@ -123,7 +123,7 @@ private:
     north = math::DISPLAY_NORTH_PHI;
     south = math::DISPLAY_SOUTH_PHI;
     for (int i = 0; i < STAR_COUNT; ++i)
-      (*contours)[i].prepare(SDF::Star(bases[i], RADIUS, 5, 0, false));
+      (*contours)[i].prepare(SDF::Star(Render::Star(bases[i], RADIUS, 5)));
   }
 
   struct Params {

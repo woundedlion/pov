@@ -343,14 +343,19 @@ inline void test_pole_lod_shading_matches_undecimated() {
   auto draw_folded = [&](auto tag, float lod, const math::Vector &axis,
                          float radius, int sides, bool typed) {
     using ShapeT = typename decltype(tag)::type;
+    using Definition = std::conditional_t<
+        std::is_same_v<ShapeT, Scan::Star>, Render::Star,
+        std::conditional_t<std::is_same_v<ShapeT, Scan::Flower>, Render::Flower,
+                           Render::Polygon>>;
     Render::pole_lod_aggressiveness = lod;
     return render_stub_frame<W, H>([&](auto &pipe, Canvas &c) {
-      math::Basis basis = math::make_basis(math::Quaternion(), axis);
+      const Definition shape(math::make_basis(math::Quaternion(), axis), radius,
+                             sides);
       if (typed)
-        ShapeT::template draw_solid<W, H>(pipe, c, basis, radius, sides, color);
+        ShapeT::template draw_solid<W, H>(pipe, c, shape, color);
       else
         ShapeT::template draw<W, H, false>(
-            pipe, c, basis, radius, sides,
+            pipe, c, shape,
             [&](const math::Vector &, Fragment &f) { f.color = color; });
     });
   };
@@ -365,9 +370,8 @@ inline void test_pole_lod_shading_matches_undecimated() {
           math::Vector(0.12f, 1.0f, 0.0f).normalized();
       const math::Basis ring_basis =
           math::make_basis(math::Quaternion(), ring_axis);
-      SDF::PlanarPolygon poly(poly_basis,
-                              /*radius=*/0.35f / (math::PI_F / 2.0f),
-                              /*sides=*/5, 0.0f);
+      SDF::PlanarPolygon poly(Render::Polygon(
+          poly_basis, /*radius=*/0.35f / (math::PI_F / 2.0f), /*sides=*/5));
       // Centerline through the canvas pole, inside the polygon's interior.
       SDF::Ring ring(
           Render::Ring(ring_basis, /*radius=*/0.12f / (math::PI_F / 2.0f)),
@@ -395,8 +399,8 @@ inline void test_pole_lod_shading_matches_undecimated() {
                                 -sinf(RHO) * sinf(theta));
       const math::Basis child_basis =
           math::make_basis(math::Quaternion(), centre);
-      SDF::PlanarPolygon child(child_basis, /*circumradius=*/0.15f, /*sides=*/5,
-                               0.0f);
+      SDF::PlanarPolygon child(
+          Render::Polygon(child_basis, /*circumradius=*/0.15f, /*sides=*/5));
       SDF::AngularRepeat<SDF::PlanarPolygon> rep(child, reps,
                                                  math::Vector(0, 1, 0));
       if (typed)

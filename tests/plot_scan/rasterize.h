@@ -362,8 +362,8 @@ inline void test_rasterize_planar_policy_parity() {
   const math::Basis shape_basis = math::make_basis(
       math::Quaternion(0.93f, -0.11f, 0.24f, 0.25f).normalized(), math::X_AXIS);
   constexpr float RADIUS = 0.74f;
-  Plot::Star<Plot::PlanarProjection>::sample(points, shape_basis, RADIUS, 7,
-                                             1.37f);
+  Plot::Star<Plot::PlanarProjection>::sample(
+      points, Render::Star(shape_basis, RADIUS, 7, 1.37f));
   const math::Basis planar_basis =
       Plot::planar_chart_basis(math::get_antipode(shape_basis, RADIUS).first.v);
 
@@ -613,8 +613,8 @@ inline void test_rasterize_planar_arc_registers_skip_culled_segments() {
   points.bind(plot_arena(), 16);
   const math::Basis shape_basis = math::make_basis(
       math::Quaternion(0.93f, -0.11f, 0.24f, 0.25f).normalized(), math::X_AXIS);
-  Plot::Star<Plot::PlanarProjection>::sample(points, shape_basis, 0.74f, 7,
-                                             1.37f);
+  Plot::Star<Plot::PlanarProjection>::sample(
+      points, Render::Star(shape_basis, 0.74f, 7, 1.37f));
   const math::Basis planar_basis =
       Plot::planar_chart_basis(math::get_antipode(shape_basis, 0.74f).first.v);
 

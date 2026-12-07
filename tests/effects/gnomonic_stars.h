@@ -207,10 +207,10 @@ inline void test_gnomonicstars_radius_px_covers_both_axes() {
   const math::Basis basis = math::make_basis(math::Quaternion(), math::X_AXIS);
 
   for (int k : {1, 2, 7}) {
-    const SDF::Star shape(basis, k * WB::radius_px<W, H>(), 5, 0.0f);
+    const SDF::Star shape(Render::Star(basis, k * WB::radius_px<W, H>(), 5));
     HS_EXPECT_NEAR(shape.circumradius, k * pixel_pitch, 1e-6);
-    const SDF::Star small(basis, k * WB::radius_px<SMALL_W, SMALL_H>(), 5,
-                          0.0f);
+    const SDF::Star small(
+        Render::Star(basis, k * WB::radius_px<SMALL_W, SMALL_H>(), 5));
     HS_EXPECT_NEAR(small.circumradius, k * small_pixel_pitch, 1e-6);
     HS_EXPECT_GE(small.circumradius / math::RADIANS_PER_ROW<SMALL_H>,
                  k - 1e-5f);
@@ -223,7 +223,8 @@ inline void test_gnomonicstars_radius_px_covers_both_axes() {
   {
     Canvas c(fx);
     Scan::Star::draw<W, H, false>(
-        pipe, c, basis, SPAN_PX * WB::radius_px<W, H>(), /*sides=*/5,
+        pipe, c,
+        Render::Star(basis, SPAN_PX * WB::radius_px<W, H>(), /*sides=*/5),
         [](const math::Vector &, Fragment &f) {
           f.color = Color4(Pixel(60000, 60000, 60000), 1.0f);
         });

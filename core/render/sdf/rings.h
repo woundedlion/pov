@@ -10,7 +10,7 @@
 #include "core/math/geometry.h"
 #include "core/platform/constants.h"
 #include "core/engine/concepts.h"
-#include "core/render/ring.h"
+#include "core/render/shapes.h"
 #include "core/render/sdf/common.h"
 
 /**
@@ -294,7 +294,7 @@ struct DistortedRing {
   const KnotPrefilter *prefilter =
       nullptr;          /**< Caller-owned chunk ranges over knots. */
   float max_distortion; /**< Maximum magnitude of the shift (radians). */
-  float phase;          /**< Azimuth phase offset (radians). */
+  float phase_origin; /**< Azimuth of progress 0, from u toward w (radians). */
 
   math::Vector normal; ///< Ring axis (unit vector).
   math::Vector u;      ///< First in-plane basis vector.
@@ -315,49 +315,41 @@ struct DistortedRing {
       false; /**< Distorted ring renders as a stroke. */
 
   /**
-   * @brief Builds a distorted ring with a per-azimuth centerline shift.
-   * @param b Orientation frame (v = ring axis), copied into the shape.
-   * @param r Ring radius as a fraction of the hemisphere.
+   * @brief Prepares a distorted ring stroke whose shift is a function.
+   * @param shape Ring and its colatitude shift by progress.
    * @param th Half-width of the stroke (radians).
-   * @param sf Per-azimuth centerline shift function, t in [0,1) -> radians.
-   * @param md Maximum magnitude of sf over t in [0,1) (radians). PRECONDITION:
-   *           md must be a true upper bound on |sf|. It widens the reject
-   *           bands, so an underestimate silently culls genuine arcs. Not
-   *           checked here.
-   * @param ph Azimuth phase offset (radians).
+   * @param md Maximum magnitude of the shift over progress [0,1) (radians).
+   *           PRECONDITION: md must be a true upper bound on |shift|. It widens
+   *           the reject bands, so an underestimate silently culls genuine
+   *           arcs. Not checked here.
    * @details distance() measures polar separation at the query azimuth. It is
    *          not the exact distance to the shifted centerline, so steep shifts
    *          can render thinner than the requested stroke; the knot
    *          constructor takes the exact polyline distance instead.
    */
-  DistortedRing(const math::Basis &b, float r, float th, ScalarFn sf, float md,
-                float ph)
-      : DistortedRing(b, r, th, md, ph) {
-    HS_CHECK(sf, "DistortedRing: shift_fn must be non-null");
+  DistortedRing(const Render::DistortedRing &shape, float th, float md)
+      : DistortedRing(shape.centerline, th, md) {
+    HS_CHECK(shape.shift, "DistortedRing: shift_fn must be non-null");
     HS_CHECK(md >= 0.0f, "DistortedRing: negative maximum distortion");
-    shift_fn = sf;
+    shift_fn = shape.shift;
   }
 
 protected:
   /**
    * @brief Builds the ring geometry shared by the modes carrying no shift
    *        callback.
-   * @param b Orientation frame (v = ring axis), copied into the shape.
-   * @param r Ring radius as a fraction of the hemisphere.
+   * @param ring Undisplaced centerline; distance() reports its progress in t.
    * @param th Half-width of the stroke (radians).
    * @param md Maximum magnitude of the centerline shift (radians).
-   * @param ph Azimuth phase offset (radians).
    */
-  DistortedRing(const math::Basis &b, float r, float th, float md, float ph)
-      : radius(r), thickness(th), thickness2(th * th), max_distortion(md),
-        phase(ph) {
-    HS_CHECK(radius >= 0.0f && radius <= 2.0f,
-             "DistortedRing: radius outside [0, 2]");
+  DistortedRing(const Render::Ring &ring, float th, float md)
+      : radius(ring.radius), thickness(th), thickness2(th * th),
+        max_distortion(md), phase_origin(ring.phase_origin) {
     // A negative half-width inverts the band, culling every probe.
     HS_CHECK(thickness >= 0.0f, "DistortedRing: negative stroke half-width");
-    normal = b.v;
-    u = b.u;
-    w = b.w;
+    normal = ring.basis.v;
+    u = ring.basis.u;
+    w = ring.basis.w;
     AxisProjection ap = project_axis(normal);
     ny = ap.ny;
     target_angle = radius * (math::PI_F / 2.0f);
@@ -374,23 +366,22 @@ protected:
 
 public:
   /**
-   * @brief Builds a distorted ring whose centerline is a shift-knot polyline.
-   * @param b Orientation frame (v = ring axis), copied into the shape.
-   * @param r Ring radius as a fraction of the hemisphere.
+   * @brief Prepares a distorted ring stroke whose shift is a knot polyline.
+   * @param ring Undisplaced centerline; distance() reports its progress in t.
    * @param th Half-width of the stroke (radians).
-   * @param kn n centerline shifts (radians), one per equal azimuth cell;
-   *           closure wraps to entry 0; entry n is ignored if present.
-   *           Must outlive the shape. distance() returns the exact distance to
-   *           this polyline (within the local tangent chart).
+   * @param kn n colatitude shifts (radians); knot k sits at progress k/n, a
+   *           positive shift moves away from the axis, closure wraps to entry
+   *           0, and entry n is ignored if present. Must outlive the shape.
+   *           distance() returns the exact distance to this polyline (within
+   *           the local tangent chart).
    * @param n Number of knot cells; at least 3.
-   * @param ph Azimuth phase offset (radians).
    * @param pf Prefilter storage filled here; must outlive the shape. nullptr
    *           skips the per-pixel prefilter, for callers that cull candidate
    *           pixels themselves.
    */
-  DistortedRing(const math::Basis &b, float r, float th, const float *kn, int n,
-                float ph, KnotPrefilter *pf)
-      : DistortedRing(b, r, th, 0.0f, ph) {
+  DistortedRing(const Render::Ring &ring, float th, const float *kn, int n,
+                KnotPrefilter *pf)
+      : DistortedRing(ring, th, 0.0f) {
     HS_CHECK(kn != nullptr && n >= 3,
              "DistortedRing: knot storage requires at least three knots");
     knots = kn;
@@ -446,17 +437,15 @@ public:
 
   /**
    * @brief The knot constructor with its prefilter storage attached.
-   * @param b Orientation frame (v = ring axis), copied into the shape.
-   * @param r Ring radius as a fraction of the hemisphere.
+   * @param ring Undisplaced centerline; distance() reports its progress in t.
    * @param th Half-width of the stroke (radians).
-   * @param kn n centerline shifts (radians); must outlive the shape.
+   * @param kn n colatitude shifts (radians); must outlive the shape.
    * @param n Number of knot cells; at least 3.
-   * @param ph Azimuth phase offset (radians).
    * @param pf Prefilter storage filled here; must outlive the shape.
    */
-  DistortedRing(const math::Basis &b, float r, float th, const float *kn, int n,
-                float ph, KnotPrefilter &pf)
-      : DistortedRing(b, r, th, kn, n, ph, &pf) {}
+  DistortedRing(const Render::Ring &ring, float th, const float *kn, int n,
+                KnotPrefilter &pf)
+      : DistortedRing(ring, th, kn, n, &pf) {}
 
   /**
    * @brief Maps the distorted ring's widened latitude band to its row range.
@@ -521,8 +510,8 @@ public:
    * @tparam ComputeUVs When true, also computes the azimuthal t parameter.
    * @param p Point on sphere (normalized).
    * @param res Output result; dist = signed stroke distance (raw_dist minus
-   * thickness), raw_dist = unsigned centerline distance, t = azimuth in [0,1)
-   * when ComputeUVs.
+   * thickness), raw_dist = unsigned centerline distance, t = Render::Ring
+   * progress in [0,1) when ComputeUVs.
    */
   template <bool ComputeUVs = true>
   void distance(const math::Vector &p, DistanceResult &res) const {
@@ -534,7 +523,8 @@ public:
     }
     float polar = math::fast_acos(hs::clamp(d, -1.0f, 1.0f));
 
-    float t_norm = math::wrap_t(basis_azimuth(p, u, w, phase) / math::TWO_PI_F);
+    float t_norm =
+        math::wrap_t(basis_azimuth(p, u, w, -phase_origin) / math::TWO_PI_F);
 
     float dist;
     if (knots)
@@ -554,7 +544,7 @@ public:
    * @param d Pixel dot ring axis (= dot(p, normal)).
    * @param polar fast_acos(clamp(d, -1, 1)).
    * @param sin_polar sqrtf(max(1 - d * d, POLE_SIN2_FLOOR)).
-   * @param t_norm Pixel azimuth in [0, 1), phase applied.
+   * @param t_norm Pixel progress in [0, 1), measured from the phase origin.
    * @param res Output result. Wherever the stroke can light (dist < 0) it is
    *        equal to distance<true>() to float rounding; elsewhere dist is only
    *        known to be non-negative.
@@ -605,7 +595,7 @@ public:
 private:
   /**
    * @brief Distance from a pixel to the knot polyline.
-   * @param t_norm Pixel azimuth in [0, 1) (phase applied).
+   * @param t_norm Pixel progress in [0, 1), measured from the phase origin.
    * @param polar Pixel polar angle (radians).
    * @param sin_polar sqrtf(max(1 - d * d, POLE_SIN2_FLOOR)) for the pixel.
    * @return Geodesic distance to the nearest polyline point (radians), exact
@@ -835,14 +825,12 @@ struct FlatDistortedRing : private DistortedRing {
   using DistortedRing::thickness;
 
   /**
-   * @brief Builds an undisplaced ring using exact polar centerline distance.
-   * @param b Orientation frame (v = ring axis), copied into the shape.
-   * @param r Ring radius as a fraction of the hemisphere.
+   * @brief Prepares an undisplaced ring using exact polar centerline distance.
+   * @param ring Ring centerline; distance() reports its progress in t.
    * @param th Half-width of the stroke (radians).
-   * @param ph Azimuth phase offset (radians).
    */
-  FlatDistortedRing(const math::Basis &b, float r, float th, float ph = 0.0f)
-      : DistortedRing(b, r, th, 0.0f, ph) {}
+  FlatDistortedRing(const Render::Ring &ring, float th)
+      : DistortedRing(ring, th, 0.0f) {}
 
   /**
    * @brief Maps the undisplaced ring's latitude band to its row range.
@@ -876,7 +864,8 @@ struct FlatDistortedRing : private DistortedRing {
    * @tparam ComputeUVs When true, also computes the azimuthal t parameter.
    * @param p Point on sphere (normalized).
    * @param res Output result; dist = signed distance, raw_dist = unsigned
-   *        centerline distance, t = azimuth in [0,1) when ComputeUVs.
+   *        centerline distance, t = Render::Ring progress in [0,1) when
+   *        ComputeUVs.
    */
   template <bool ComputeUVs = true>
   void distance(const math::Vector &p, DistanceResult &res) const {
@@ -889,7 +878,8 @@ struct FlatDistortedRing : private DistortedRing {
     float polar = math::fast_acos(hs::clamp(d, -1.0f, 1.0f));
     float t_norm = 0.0f;
     if constexpr (ComputeUVs) {
-      t_norm = math::wrap_t(basis_azimuth(p, u, w, phase) / math::TWO_PI_F);
+      t_norm =
+          math::wrap_t(basis_azimuth(p, u, w, -phase_origin) / math::TWO_PI_F);
     }
 
     float dist = std::abs(polar - target_angle);

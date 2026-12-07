@@ -253,9 +253,9 @@ inline void test_subtract_star_notch_columns_survive_the_carve() {
   const math::Basis B{math::Vector(1, 0, 0), math::Vector(0, 0, 1),
                       math::Vector(0, 1, 0)};
   constexpr float OUTER = 0.5f; // star tip radius (radians)
-  SDF::PlanarPolygon poly(B, 0.7f / (math::PI_F / 2.0f), 5,
-                          0.0f); // apothem 0.566 > outer
-  SDF::Star star(B, OUTER / (math::PI_F / 2.0f), 5, 0.0f);
+  SDF::PlanarPolygon poly(Render::Polygon(B, 0.7f / (math::PI_F / 2.0f),
+                                          5)); // apothem 0.566 > outer
+  SDF::Star star(Render::Star(B, OUTER / (math::PI_F / 2.0f), 5));
   SDF::Subtract<SDF::PlanarPolygon, SDF::Star> s(poly, star);
 
   // Half a sector off a tip, just short of the tip radius: a notch.
@@ -772,9 +772,10 @@ inline void test_smooth_union_cull_covers_weld_near_cap_tangency() {
         math::Quaternion(), axis_at(pose.colatitude_b, pose.azimuth_b));
     for (int phase_index = 0; phase_index < std::ssize(PHASES); ++phase_index) {
       HS_CONTEXT("pose, phase", pose_index, phase_index);
-      const Poly poly_a(basis_a, pose.radius_a / HEMISPHERE, pose.sides, 0.0f);
-      const Poly poly_b(basis_b, pose.radius_b / HEMISPHERE, pose.sides,
-                        PHASES[phase_index]);
+      const Poly poly_a(
+          Render::Polygon(basis_a, pose.radius_a / HEMISPHERE, pose.sides));
+      const Poly poly_b(Render::Polygon(basis_b, pose.radius_b / HEMISPHERE,
+                                        pose.sides, -PHASES[phase_index]));
       for (int k_index = 0; k_index < std::ssize(KS); ++k_index) {
         HS_CONTEXT("k", k_index);
         const SDF::SmoothUnion<Poly, Poly> welded(poly_a, poly_b, KS[k_index]);

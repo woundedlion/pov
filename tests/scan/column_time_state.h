@@ -44,7 +44,7 @@ template <int W, int H> inline void check_timed_shader(float lod) {
   const auto antipode = math::get_antipode(
       math::make_basis(math::Quaternion(), math::Vector(0.05f, -1.0f, 0.1f)),
       0.2f);
-  const SDF::Star star(antipode.first, antipode.second, 5, 0.0f, false);
+  const SDF::Star star(Render::Star(antipode.first, antipode.second, 5));
   const auto timed = [&](Pipeline<W, H> &pipeline, Canvas &canvas) {
     const auto shader = [](const math::Vector &, Fragment &f, float u) {
       f.color = column_tint(u);
@@ -392,8 +392,8 @@ inline void test_drift_matches_shape_at_column_centre() {
     };
     const auto star = [](Pipeline<W, H> &pipeline, Canvas &canvas,
                          const math::Basis &basis) {
-      Scan::Star::draw<W, H, false>(pipeline, canvas, basis, 0.15f, 5,
-                                    basis_flat_shader);
+      Scan::Star::draw<W, H, false>(
+          pipeline, canvas, Render::Star(basis, 0.15f, 5), basis_flat_shader);
     };
     HS_EXPECT_GT(expect_factored_tolerance<W>("drifting disc", drifting(disc),
                                               oracle(disc)),
@@ -420,8 +420,8 @@ inline void test_settled_drift_matches_column_drift() {
   const float RADIUS = 0.15f;
   const auto star = [&](Pipeline<W, H> &pipeline, Canvas &canvas,
                         const math::Basis &basis) {
-    Scan::Star::draw<W, H, false>(pipeline, canvas, basis, RADIUS, 5,
-                                  basis_flat_shader);
+    Scan::Star::draw<W, H, false>(
+        pipeline, canvas, Render::Star(basis, RADIUS, 5), basis_flat_shader);
   };
   const auto render = [&](bool settle) {
     auto basis = std::make_unique<Scan::ColumnBasisTable<W, H>>();

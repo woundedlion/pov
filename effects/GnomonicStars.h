@@ -170,8 +170,9 @@ private:
 
       {
         HS_PROFILE(gn_star_scan);
-        Scan::Star::draw<W, H>(filters, canvas, basis, radius, sides,
-                               fragment_shader, 0.0f, params.debug_bb);
+        Scan::Star::draw<W, H>(filters, canvas,
+                               Render::Star(basis, radius, sides),
+                               fragment_shader, params.debug_bb);
       }
     }
     warp_drawn = true;

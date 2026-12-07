@@ -141,8 +141,8 @@ struct MobiusRingsWhiteBox {
           }
           Fragments source;
           source.bind(scratch_arena_a, FX::CURVE_SIDES + 2);
-          Plot::Polygon<Plot::GeodesicProjection>::sample(source, basis, radius,
-                                                          FX::CURVE_SIDES);
+          Plot::Polygon<Plot::GeodesicProjection>::sample(
+              source, Render::Polygon(basis, radius, FX::CURVE_SIDES));
           auto *vertices =
               scratch_arena_a.allocate_n<math::Vector>(FX::CURVE_SIDES);
           ArenaVector<Plot::Mesh::Edge> edges;

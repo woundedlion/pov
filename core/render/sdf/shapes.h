@@ -9,6 +9,7 @@
 #include "core/math/geometry.h"
 #include "core/platform/constants.h"
 #include "core/render/sdf/common.h"
+#include "core/render/shapes.h"
 
 /**
  * @file shapes.h
@@ -61,12 +62,10 @@ template <typename Derived> struct CapBoundedLeaf {
  * @details Register semantics: the DistanceResult table (row: PlanarPolygon).
  */
 struct PlanarPolygon : CapBoundedLeaf<PlanarPolygon> {
-  /** Orientation frame (v = polygon axis); retained by reference, so
-   * it must outlive the shape. */
-  const math::Basis &basis;
+  math::Basis basis;  /**< Corner frame (v = polygon axis). */
   float circumradius; /**< Angular radius from center to vertex (radians). */
   int sides;          /**< Number of polygon sides. */
-  float phase;        /**< Azimuth phase offset (radians). */
+  float phase_origin; /**< Azimuth of an edge midpoint (radians). */
   float sector;       /**< Angular width of one polygon sector. */
   float reciprocal_sector; /**< Reciprocal angular sector width. */
   float apothem;           /**< Precomputed inradius (radians). */
@@ -76,40 +75,24 @@ struct PlanarPolygon : CapBoundedLeaf<PlanarPolygon> {
       true; /**< Polygon renders as a filled region. */
 
   /**
-   * @brief Builds a planar polygon from its basis, radius, side count, phase.
-   * @param b Orientation frame (v = polygon axis); retained by reference and
-   *          read by every distance() call, so it must outlive the shape.
-   * @param radius Circumradius as a fraction of the hemisphere.
-   * @param s Number of polygon sides (must be >= 3).
-   * @param ph Azimuth phase offset (radians), added to the query azimuth,
-   *        so the shape turns in the opposite sense to Plot's phase for the
-   *        same basis and radius.
-   * @param invert When true, fill the complement (a shape spanning more than a
-   *        hemisphere, rendered via its antipodal fold).
+   * @brief Prepares a filled planar polygon.
+   * @param polygon Polygon to fill. Past radius 1 the shape fills the
+   *        complement of the polygon about the corner frame's axis.
    */
-  PlanarPolygon(const math::Basis &b, float radius, int s, float ph,
-                bool invert = false)
-      : basis(b), sides(s), phase(ph), sign(invert ? -1.0f : 1.0f) {
+  explicit PlanarPolygon(const Render::Polygon &polygon)
+      : basis(polygon.corner_basis()), sides(polygon.sides),
+        phase_origin(polygon.phase_origin),
+        sign(polygon.folded() ? -1.0f : 1.0f) {
     HS_CHECK(sides >= 3, "SDF PlanarPolygon: sides must be at least 3");
+    const float radius = polygon.corner_radius();
     HS_CHECK(radius > 0.0f, "SDF PlanarPolygon: radius must be positive");
-    // arc_stretch<PlanarPolygon> = 2 holds only within a hemisphere; a wider
-    // shape must be built inverted, about its antipode.
-    HS_CHECK(radius <= 1.0f,
-             "SDF PlanarPolygon: radius exceeds a hemisphere (build inverted)");
     circumradius = radius * (math::PI_F / 2.0f);
     sector = math::TWO_PI_F / sides;
     reciprocal_sector = static_cast<float>(sides) / math::TWO_PI_F;
     apothem = circumradius * cosf(math::PI_F / sides);
 
-    cap = cap_bounds(basis.v, circumradius, invert);
+    cap = cap_bounds(basis.v, circumradius, polygon.folded());
   }
-
-  /**
-   * @brief Deleted constructor from a temporary Basis.
-   * @details The polygon retains its basis by reference and reads it in every
-   * distance() call, so binding a temporary would leave those reads dangling.
-   */
-  PlanarPolygon(const math::Basis &&, float, int, float, bool = false) = delete;
 
   /**
    * @brief Signed distance to the planar polygon edge, writing into res.
@@ -132,7 +115,7 @@ struct PlanarPolygon : CapBoundedLeaf<PlanarPolygon> {
     float polar =
         math::fast_acos(hs::clamp(math::dot(p, basis.v), -1.0f, 1.0f));
 
-    float azimuth = basis_azimuth(p, basis.u, basis.w, phase);
+    float azimuth = basis_azimuth(p, basis.u, basis.w, -phase_origin);
 
     float local = centered_sector_angle(azimuth, sector, reciprocal_sector);
 
@@ -155,12 +138,11 @@ struct PlanarPolygon : CapBoundedLeaf<PlanarPolygon> {
  * Register semantics: the DistanceResult table (row: SphericalPolygon).
  */
 struct SphericalPolygon : CapBoundedLeaf<SphericalPolygon> {
-  const math::Basis &basis; /**< Orientation frame (v = polygon axis); retained
-                              by reference, so it must outlive the shape. */
-  int sides;                /**< Number of polygon sides. */
-  float phase;              /**< Azimuth phase offset (radians). */
-  float sector;             /**< Angular width of one polygon sector. */
-  float reciprocal_sector;  /**< Reciprocal angular sector width. */
+  math::Basis basis;       /**< Corner frame (v = polygon axis). */
+  int sides;               /**< Number of polygon sides. */
+  float phase_origin;      /**< Azimuth of an edge midpoint (radians). */
+  float sector;            /**< Angular width of one polygon sector. */
+  float reciprocal_sector; /**< Reciprocal angular sector width. */
   float circumradius; /**< Angular distance from center to vertex (radians). */
   float edge_nv;      /**< Edge normal dotted with the center axis. */
   float edge_nu;      /**< Edge normal dotted with the u-axis. */
@@ -170,28 +152,17 @@ struct SphericalPolygon : CapBoundedLeaf<SphericalPolygon> {
       true; /**< Polygon renders as a filled region. */
 
   /**
-   * @brief Builds a spherical polygon from its basis, radius, side count,
-   * phase.
-   * @param b Orientation frame (v = polygon axis); retained by reference and
-   *          read by every distance() call, so it must outlive the shape.
-   * @param radius Polygon radius as a fraction of the hemisphere.
-   * @param s Number of polygon sides (must be >= 3).
-   * @param ph Azimuth phase offset (radians), added to the query azimuth,
-   *        so the shape turns in the opposite sense to Plot's phase for the
-   *        same basis and radius.
-   * @param invert When true, fill the complement (a shape spanning more than a
-   *        hemisphere, rendered via its antipodal fold).
+   * @brief Prepares a filled spherical polygon.
+   * @param polygon Polygon to fill. Past radius 1 the shape fills the
+   *        complement of the polygon about the corner frame's axis.
    */
-  SphericalPolygon(const math::Basis &b, float radius, int s, float ph,
-                   bool invert = false)
-      : basis(b), sides(s), phase(ph), sign(invert ? -1.0f : 1.0f) {
+  explicit SphericalPolygon(const Render::Polygon &polygon)
+      : basis(polygon.corner_basis()), sides(polygon.sides),
+        phase_origin(polygon.phase_origin),
+        sign(polygon.folded() ? -1.0f : 1.0f) {
     HS_CHECK(sides >= 3, "SDF SphericalPolygon: sides must be at least 3");
+    const float radius = polygon.corner_radius();
     HS_CHECK(radius > 0.0f, "SDF SphericalPolygon: radius must be positive");
-    // A shape wider than a hemisphere must be built inverted, about its
-    // antipode.
-    HS_CHECK(
-        radius <= 1.0f,
-        "SDF SphericalPolygon: radius exceeds a hemisphere (build inverted)");
     sector = math::TWO_PI_F / sides;
     reciprocal_sector = static_cast<float>(sides) / math::TWO_PI_F;
     circumradius = radius * (math::PI_F / 2.0f);
@@ -225,16 +196,8 @@ struct SphericalPolygon : CapBoundedLeaf<SphericalPolygon> {
     edge_nv = math::dot(en, basis.v);
     edge_nu = math::dot(en, basis.u);
 
-    cap = cap_bounds(basis.v, circumradius, invert);
+    cap = cap_bounds(basis.v, circumradius, polygon.folded());
   }
-
-  /**
-   * @brief Deleted constructor from a temporary Basis.
-   * @details The polygon retains its basis by reference and reads it in every
-   * distance() call, so binding a temporary would leave those reads dangling.
-   */
-  SphericalPolygon(const math::Basis &&, float, int, float,
-                   bool = false) = delete;
 
   /**
    * @brief Signed distance to the spherical polygon, writing into res.
@@ -255,7 +218,7 @@ struct SphericalPolygon : CapBoundedLeaf<SphericalPolygon> {
     float cos_p = hs::clamp(math::dot(p, basis.v), -1.0f, 1.0f);
     float polar = math::fast_acos(cos_p);
 
-    float azimuth = basis_azimuth(p, basis.u, basis.w, phase);
+    float azimuth = basis_azimuth(p, basis.u, basis.w, -phase_origin);
 
     float local = centered_sector_angle(azimuth, sector, reciprocal_sector);
 
@@ -286,7 +249,7 @@ struct SphericalPolygon : CapBoundedLeaf<SphericalPolygon> {
     float cos_p = hs::clamp(math::dot(p, basis.v), -1.0f, 1.0f);
     float sin_p = sqrtf(fmaxf(0.0f, 1.0f - cos_p * cos_p));
 
-    float azimuth = basis_azimuth(p, basis.u, basis.w, phase);
+    float azimuth = basis_azimuth(p, basis.u, basis.w, -phase_origin);
 
     float local = centered_sector_angle(azimuth, sector, reciprocal_sector);
     float dp = edge_nv * cos_p + edge_nu * math::fast_cosf(local) * sin_p;
@@ -300,12 +263,11 @@ struct SphericalPolygon : CapBoundedLeaf<SphericalPolygon> {
  * @details Register semantics: the DistanceResult table (row: Star).
  */
 struct Star : CapBoundedLeaf<Star> {
-  const math::Basis &basis; /**< Orientation frame (v = star axis); retained by
-                              reference, so it must outlive the shape. */
-  int sides;                /**< Number of star points. */
-  float phase;              /**< Azimuth phase offset (radians). */
-  float sector;             /**< Angular width of one star sector. */
-  float reciprocal_sector;  /**< Reciprocal angular sector width. */
+  math::Basis basis;       /**< Corner frame (v = star axis). */
+  int sides;               /**< Number of star points. */
+  float phase_origin;      /**< Azimuth of the first tip (radians). */
+  float sector;            /**< Angular width of one star sector. */
+  float reciprocal_sector; /**< Reciprocal angular sector width. */
   static constexpr bool is_solid =
       true; /**< Star renders as a filled region. */
 
@@ -317,25 +279,16 @@ struct Star : CapBoundedLeaf<Star> {
   float sign;    /**< +1 fills the star, -1 its complement. */
 
   /**
-   * @brief Builds a star from its basis, radius, point count, and phase.
-   * @param b Orientation frame (v = star axis); retained by reference and read
-   *          by every distance() call, so it must outlive the shape.
-   * @param radius Outer radius as a fraction of the hemisphere.
-   * @param s Number of star points (must be >= 3).
-   * @param ph Azimuth phase offset (radians), added to the query azimuth,
-   *        so the shape turns in the opposite sense to Plot's phase for the
-   *        same basis and radius.
-   * @param invert When true, fill the complement (a shape spanning more than a
-   *        hemisphere, rendered via its antipodal fold).
+   * @brief Prepares a filled star.
+   * @param star Star to fill. Past radius 1 the shape fills the complement of
+   *        the star about the corner frame's axis.
    */
-  Star(const math::Basis &b, float radius, int s, float ph, bool invert = false)
-      : basis(b), sides(s), phase(ph), sign(invert ? -1.0f : 1.0f) {
+  HS_HOT_FLASH_MEMBER explicit Star(const Render::Star &star)
+      : basis(star.corner_basis()), sides(star.sides),
+        phase_origin(star.phase_origin), sign(star.folded() ? -1.0f : 1.0f) {
     HS_CHECK(sides >= 3, "SDF Star: sides must be at least 3");
+    const float radius = star.corner_radius();
     HS_CHECK(radius > 0.0f, "SDF Star: radius must be positive");
-    // arc_stretch<Star> = 2 holds only within a hemisphere; a wider shape must
-    // be built inverted, about its antipode.
-    HS_CHECK(radius <= 1.0f,
-             "SDF Star: radius exceeds a hemisphere (build inverted)");
     sector = math::TWO_PI_F / sides;
     reciprocal_sector = static_cast<float>(sides) / math::TWO_PI_F;
     float outer_radius = radius * (math::PI_F / 2.0f);
@@ -354,15 +307,8 @@ struct Star : CapBoundedLeaf<Star> {
     plane_d = -(edge_nx * v_t);
     circumradius = outer_radius;
 
-    cap = cap_bounds(basis.v, outer_radius, invert);
+    cap = cap_bounds(basis.v, outer_radius, star.folded());
   }
-
-  /**
-   * @brief Deleted constructor from a temporary Basis.
-   * @details The star retains its basis by reference and reads it in every
-   * distance() call, so binding a temporary would leave those reads dangling.
-   */
-  Star(const math::Basis &&, float, int, float, bool = false) = delete;
 
   /**
    * @brief Cap bounding the star, for bounds re-centred on another axis.
@@ -395,7 +341,8 @@ struct Star : CapBoundedLeaf<Star> {
    * @tparam ComputeUVs When true, also stores the normalized azimuth t.
    * @param p Point on sphere (normalized).
    * @param res Output result; dist = signed distance to the nearest point edge,
-   *        raw_dist = polar distance from center, t = normalized azimuth when
+   *        raw_dist = polar distance from center, t = corner-frame azimuth in
+   *        turns from the first tip, the Render::Star corner progress, when
    *        ComputeUVs (0 otherwise).
    * @note The folded edge half-plane has radial gradient |edge_nx| at a tip;
    *       the circumscribed-disc distance `scan_dist - circumradius` is the
@@ -409,7 +356,7 @@ struct Star : CapBoundedLeaf<Star> {
   void distance(const math::Vector &p, DistanceResult &res) const {
     float scan_dist =
         math::fast_acos(hs::clamp(math::dot(p, basis.v), -1.0f, 1.0f));
-    float azimuth = basis_azimuth(p, basis.u, basis.w, phase);
+    float azimuth = basis_azimuth(p, basis.u, basis.w, -phase_origin);
 
     float local_azimuth =
         centered_sector_angle(azimuth, sector, reciprocal_sector);
@@ -433,11 +380,9 @@ struct Star : CapBoundedLeaf<Star> {
  * @details Register semantics: the DistanceResult table (row: Flower).
  */
 struct Flower : CapBoundedLeaf<Flower> {
-  /** Orientation frame (-v = flower center); retained by reference, so
-   * it must outlive the shape. */
-  const math::Basis &basis;
+  math::Basis basis;       /**< Corner frame (-v = flower center). */
   int sides;               /**< Number of petals. */
-  float phase;             /**< Azimuth phase offset (radians). */
+  float phase_origin;      /**< Azimuth of the first petal tip (radians). */
   float sector;            /**< Angular width of one flower sector. */
   float reciprocal_sector; /**< Reciprocal angular sector width. */
   float circumradius;      /**< Angular radius from the antipode to petal tip
@@ -450,26 +395,17 @@ struct Flower : CapBoundedLeaf<Flower> {
       true; /**< Flower renders as a filled region. */
 
   /**
-   * @brief Builds a flower from its basis, radius, petal count, and phase.
-   * @param b Orientation frame (-v = flower center); retained by reference and
-   *          read by every distance() call, so it must outlive the shape.
-   * @param radius Outer radius as a fraction of the hemisphere.
-   * @param s Number of petals (must be >= 3).
-   * @param ph Azimuth phase offset (radians), added to the query azimuth,
-   *        so the shape turns in the opposite sense to Plot's phase for the
-   *        same basis and radius.
-   * @param invert When true, fill the complement (a shape spanning more than a
-   *        hemisphere, rendered via its antipodal fold).
+   * @brief Prepares a filled flower.
+   * @param flower Flower to fill. Past radius 1 the shape fills the
+   *        complement of the flower about its centre.
    */
-  Flower(const math::Basis &b, float radius, int s, float ph,
-         bool invert = false)
-      : basis(b), sides(s), phase(ph), sign(invert ? -1.0f : 1.0f) {
+  explicit Flower(const Render::Flower &flower)
+      : basis(flower.corner_basis()), sides(flower.sides),
+        phase_origin(flower.phase_origin),
+        sign(flower.folded() ? -1.0f : 1.0f) {
     HS_CHECK(sides >= 3, "SDF Flower: sides must be at least 3");
+    const float radius = flower.corner_radius();
     HS_CHECK(radius > 0.0f, "SDF Flower: radius must be positive");
-    // A shape wider than a hemisphere must be built inverted, about its
-    // antipode.
-    HS_CHECK(radius <= 1.0f,
-             "SDF Flower: radius exceeds a hemisphere (build inverted)");
     sector = math::TWO_PI_F / sides;
     reciprocal_sector = static_cast<float>(sides) / math::TWO_PI_F;
     float outer = radius * (math::PI_F / 2.0f);
@@ -477,15 +413,8 @@ struct Flower : CapBoundedLeaf<Flower> {
     circumradius = outer;
     antipode = -basis.v;
 
-    cap = cap_bounds(antipode, circumradius, invert);
+    cap = cap_bounds(antipode, circumradius, flower.folded());
   }
-
-  /**
-   * @brief Deleted constructor from a temporary Basis.
-   * @details The flower retains its basis by reference and reads it in every
-   * distance() call, so binding a temporary would leave those reads dangling.
-   */
-  Flower(const math::Basis &&, float, int, float, bool = false) = delete;
 
   /**
    * @brief Signed distance to the flower, writing into res.
@@ -502,7 +431,7 @@ struct Flower : CapBoundedLeaf<Flower> {
         math::fast_acos(hs::clamp(math::dot(p, antipode), -1.0f, 1.0f));
     float polar = math::PI_F - scan_dist;
 
-    float azimuth = basis_azimuth(p, basis.u, basis.w, phase);
+    float azimuth = basis_azimuth(p, basis.u, basis.w, -phase_origin);
 
     float local = centered_sector_angle(azimuth, sector, reciprocal_sector);
 

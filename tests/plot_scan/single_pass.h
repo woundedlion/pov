@@ -387,8 +387,8 @@ inline void test_rasterize_default_sampling_policy_parity() {
   const math::Basis shape_basis = math::make_basis(
       math::Quaternion(0.91f, -0.17f, 0.31f, 0.21f).normalized(), math::X_AXIS);
   constexpr float RADIUS = 0.83f;
-  Plot::Star<Plot::PlanarProjection>::sample(points, shape_basis, RADIUS, 8,
-                                             0.73f);
+  Plot::Star<Plot::PlanarProjection>::sample(
+      points, Render::Star(shape_basis, RADIUS, 8, 0.73f));
   const math::Basis planar_basis =
       Plot::planar_chart_basis(math::get_antipode(shape_basis, RADIUS).first.v);
 
@@ -789,7 +789,7 @@ inline void test_rasterize_balanced_star_visual_budget() {
       const math::Basis basis =
           math::make_basis(state.orientation, math::X_AXIS);
       Plot::Star<Plot::PlanarProjection>::sample_positions(
-          points, basis, state.radius, state.sides, state.phase);
+          points, Render::Star(basis, state.radius, state.sides, state.phase));
       const math::Basis planar_basis = Plot::planar_chart_basis(
           math::get_antipode(basis, state.radius).first.v);
       Filter::Screen::DirectAntiAliasSink<W, H> sink;

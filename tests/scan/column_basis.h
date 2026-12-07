@@ -216,8 +216,8 @@ inline void fill_basis_stack(DistortedRingArray<N> &rings, int8_t (&slots)[N],
                              float (&knots)[N][LUT_N + 1], float first,
                              float step) {
   for (size_t i = 0; i < N; ++i) {
-    rings.emplace(i, basis, first + step * i, 0.06f, knots[i], LUT_N, 0.0f,
-                  nullptr);
+    rings.emplace(i, Render::Ring(basis, first + step * i), 0.06f, knots[i],
+                  LUT_N, nullptr);
     slots[i] = static_cast<int8_t>(i);
   }
 }
@@ -246,9 +246,10 @@ template <int W, int H> inline void with_basis_shapes(auto check) {
 
   const auto star = [](auto &pipeline, Canvas &canvas,
                        const math::Quaternion &q) {
-    Scan::Star::draw<W, H, false>(pipeline, canvas,
-                                  math::make_basis(q, math::Vector(1, 0, 0)),
-                                  0.2f, 5, basis_flat_shader);
+    Scan::Star::draw<W, H, false>(
+        pipeline, canvas,
+        Render::Star(math::make_basis(q, math::Vector(1, 0, 0)), 0.2f, 5),
+        basis_flat_shader);
   };
   check("star", star, 10);
 
@@ -375,22 +376,23 @@ inline void test_column_basis_matches_rotated_solids() {
   };
   const auto polygon = [&](Pipeline<W, H> &pipeline, Canvas &canvas,
                            const math::Quaternion &q) {
-    Scan::PlanarPolygon::draw_solid<W, H>(pipeline, canvas, basis_at(q), 0.25f,
-                                          5, color);
+    Scan::PlanarPolygon::draw_solid<W, H>(
+        pipeline, canvas, Render::Polygon(basis_at(q), 0.25f, 5), color);
   };
   const auto star = [&](Pipeline<W, H> &pipeline, Canvas &canvas,
                         const math::Quaternion &q) {
-    Scan::Star::draw_solid<W, H>(pipeline, canvas, basis_at(q), 0.3f, 5, color);
+    Scan::Star::draw_solid<W, H>(pipeline, canvas,
+                                 Render::Star(basis_at(q), 0.3f, 5), color);
   };
   const auto flower = [&](Pipeline<W, H> &pipeline, Canvas &canvas,
                           const math::Quaternion &q) {
-    Scan::Flower::draw_solid<W, H>(pipeline, canvas, basis_at(q), 0.3f, 6,
-                                   color);
+    Scan::Flower::draw_solid<W, H>(pipeline, canvas,
+                                   Render::Flower(basis_at(q), 0.3f, 6), color);
   };
   const auto spherical = [&](Pipeline<W, H> &pipeline, Canvas &canvas,
                              const math::Quaternion &q) {
-    Scan::SphericalPolygon::draw_solid<W, H>(pipeline, canvas, basis_at(q),
-                                             0.3f, 4, color);
+    Scan::SphericalPolygon::draw_solid<W, H>(
+        pipeline, canvas, Render::Polygon(basis_at(q), 0.3f, 4), color);
   };
   HS_EXPECT_GT(expect_factored_tolerance<W>(
                    "polygon", render_column_basis<W, H>(motion, polygon),
@@ -529,8 +531,9 @@ template <int W, int H> inline void check_column_basis_blocks() {
   const math::Vector dot = math::Vector(-0.2f, 1.0f, 0.1f).normalized();
   const auto polar = [&](Pipeline<W, H> &pipeline, Canvas &canvas,
                          const math::Quaternion &q) {
-    Scan::Star::draw<W, H, false>(pipeline, canvas, math::make_basis(q, centre),
-                                  0.1f, 5, basis_flat_shader);
+    Scan::Star::draw<W, H, false>(
+        pipeline, canvas, Render::Star(math::make_basis(q, centre), 0.1f, 5),
+        basis_flat_shader);
     Scan::Point::draw<W, H>(pipeline, canvas, math::rotate(dot, q), 0.05f,
                             basis_flat_shader);
   };
@@ -647,7 +650,7 @@ inline void test_column_shader_inputs_reload_per_column() {
       } else {
         const auto antipode =
             math::get_antipode(math::make_basis(q, centre), 0.35f);
-        const SDF::Star star(antipode.first, antipode.second, 5, 0.0f, false);
+        const SDF::Star star(Render::Star(antipode.first, antipode.second, 5));
         Scan::rasterize<W, H>(pipeline, canvas, star, TimedShaderRef(shader));
       }
     });
@@ -706,7 +709,7 @@ inline void draw_lit_cap_shapes(Pipeline<W, H> &pipeline, Canvas &canvas,
   };
   for (size_t i = 0; i < bases.size(); ++i) {
     const auto star_basis = math::get_antipode(place(bases[i]), 0.04f);
-    const SDF::Star star(star_basis.first, star_basis.second, 5, 0.0f);
+    const SDF::Star star(Render::Star(star_basis.first, star_basis.second, 5));
     const SDF::Ring disc(
         Render::Ring(place(bases[(i * 7) % bases.size()]), 0.0f), 0.03f);
     if (lit) {
@@ -846,18 +849,19 @@ inline void check_swept_proxies(const BasisMotion &motion) {
   const ScalarFn wave = [](float t) {
     return 0.08f * sinf(3.0f * math::TWO_PI_F * t);
   };
-  const SDF::DistortedRing wavy(tilted, 0.5f, 0.03f, wave, 0.08f, 0.0f);
+  const SDF::DistortedRing wavy(
+      Render::DistortedRing(Render::Ring(tilted, 0.5f), wave), 0.03f, 0.08f);
   check_swept_proxy_covers<W, H>("distorted ring", wavy, time);
 
   float knots[24];
   for (int k = 0; k < 24; ++k)
     knots[k] = 0.06f * sinf(2.0f * math::TWO_PI_F * k / 24.0f) - 0.02f;
   SDF::KnotPrefilter prefilter;
-  const SDF::DistortedRing knotted(tilted, 0.7f, 0.025f, knots, 24, 0.0f,
-                                   prefilter);
+  const SDF::DistortedRing knotted(Render::Ring(tilted, 0.7f), 0.025f, knots,
+                                   24, prefilter);
   check_swept_proxy_covers<W, H>("knot ring", knotted, time);
 
-  const SDF::FlatDistortedRing flat(tilted, 0.3f, 0.03f);
+  const SDF::FlatDistortedRing flat(Render::Ring(tilted, 0.3f), 0.03f);
   check_swept_proxy_covers<W, H>("flat ring", flat, time);
 
   const SDF::Line line(math::Vector(0.8f, 0.3f, 0.2f).normalized(),
@@ -867,10 +871,10 @@ inline void check_swept_proxies(const BasisMotion &motion) {
   const SDF::Ring ring(Render::Ring(tilted, 0.4f), 0.03f);
   const math::Basis star_basis = math::make_basis(
       math::Quaternion(), math::Vector(0.9f, 0.25f, 0.3f).normalized());
-  const SDF::Star star(star_basis, 0.25f, 5, 0.0f);
-  const SDF::Star small(star_basis, 0.12f, 4, 0.0f);
-  const SDF::PlanarPolygon square(star_basis, 0.2f, 4, 0.0f);
-  const SDF::PlanarPolygon apart(tilted, 0.15f, 4, 0.0f);
+  const SDF::Star star(Render::Star(star_basis, 0.25f, 5));
+  const SDF::Star small(Render::Star(star_basis, 0.12f, 4));
+  const SDF::PlanarPolygon square(Render::Polygon(star_basis, 0.2f, 4));
+  const SDF::PlanarPolygon apart(Render::Polygon(tilted, 0.15f, 4));
   check_swept_proxy_covers<W, H>("union", SDF::Union(ring, line), time);
   check_swept_proxy_covers<W, H>("smooth union",
                                  SDF::SmoothUnion(star, apart, 0.05f), time);
@@ -881,7 +885,7 @@ inline void check_swept_proxies(const BasisMotion &motion) {
   check_swept_proxy_covers<W, H>("nested union", SDF::Union(inner, flat), time);
   const math::Basis petal = math::make_basis(
       math::Quaternion(), math::Vector(0.9f, 0.35f, 0.0f).normalized());
-  const SDF::Star seed(petal, 0.1f, 5, 0.0f);
+  const SDF::Star seed(Render::Star(petal, 0.1f, 5));
   check_swept_proxy_covers<W, H>("repeat", SDF::AngularRepeat(seed, 6), time);
 }
 
@@ -957,7 +961,7 @@ template <int W, int H> inline void check_swept_cap_clip() {
     const math::Basis b =
         math::make_basis(math::Quaternion(), math::fib_spiral(SHAPES, 0.5f, i));
     const auto star_basis = math::get_antipode(b, 0.06f);
-    const SDF::Star star(star_basis.first, star_basis.second, 5, 0.0f);
+    const SDF::Star star(Render::Star(star_basis.first, star_basis.second, 5));
     const SDF::Ring disc(Render::Ring(b, 0.0f), 0.05f);
     const auto check = [&](const auto &shape) {
       math::Vector axis;
@@ -1014,7 +1018,7 @@ inline void test_moved_proxy_intervals_follow_centre() {
   const auto basis = math::make_basis(math::Quaternion(), math::Y_AXIS);
   check(SDF::Ring(Render::Ring(basis, 0.2f), 0.03f));
   const auto star_basis = math::get_antipode(basis, 0.2f);
-  check(SDF::Star(star_basis.first, star_basis.second, 5, 0.0f));
+  check(SDF::Star(Render::Star(star_basis.first, star_basis.second, 5)));
 }
 
 /** @brief Swept cap culling keeps every clip a swept star or disc lights. */

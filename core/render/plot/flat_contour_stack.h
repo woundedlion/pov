@@ -130,8 +130,9 @@ public:
       auto shader = [&](const math::Vector &, Fragment &fragment) {
         fragment.color = shaded_color;
       };
-      dispatch_plot(sink, chords, layout, canvas, basis, shape, radius, sides,
-                    shader, contour_phase, shaded_color, i, dense_contours);
+      dispatch_plot(sink, chords, layout, canvas,
+                    Render::RegularShape(basis, radius, sides, contour_phase),
+                    shape, shader, shaded_color, i, dense_contours);
     }
   }
 
@@ -173,12 +174,9 @@ private:
    * @param chords Planar chord walker.
    * @param layout Layout holding the contour's radius trig.
    * @param canvas Target canvas.
-   * @param basis Shared shape basis.
-   * @param radius Shape radius in [0, 2].
-   * @param sides Star point count.
+   * @param star Star to stroke.
    * @param fragment_shader Per-fragment shader, used by the pole runs.
    * @param color Contour color.
-   * @param phase Star rotation in radians.
    * @param contour_index Contour slot in the layout's radius-trig table.
    */
   template <int MAX, typename F>
@@ -186,21 +184,20 @@ private:
   draw_dense_planar_star(Filter::Screen::DirectAntiAliasSink<W, H> &sink,
                          PlanarChords<W, H> &chords,
                          const ContourLayout<MAX> &layout, Canvas &canvas,
-                         const math::Basis &basis, float radius, int sides,
-                         const F &fragment_shader, const Color4 &color,
-                         float phase, int contour_index) {
+                         const Render::Star &star, const F &fragment_shader,
+                         const Color4 &color, int contour_index) {
     ScratchScope guard(scratch_arena_a);
     Fragments points;
-    points.bind(scratch_arena_a, static_cast<size_t>(sides * 2 + 2));
+    points.bind(scratch_arena_a, static_cast<size_t>(star.sides * 2 + 2));
     math::Basis projection_basis;
     const math::Basis &planar_basis =
-        *PlanarProjection::edge_basis(basis, radius, projection_basis);
+        *PlanarProjection::edge_basis(star, projection_basis);
     Star<PlanarProjection>::sample_chart_positions(
-        points, chords.chart_x(), chords.chart_y(), basis, radius, sides, phase,
+        points, chords.chart_x(), chords.chart_y(), star,
         layout.radius_trig(contour_index), layout.star_step_trig(),
         planar_basis);
-    chords.draw_closed(sink, canvas, points, sides * 2, planar_basis, color,
-                       fragment_shader);
+    chords.draw_closed(sink, canvas, points, star.sides * 2, planar_basis,
+                       color, fragment_shader);
   }
 
   /**
@@ -209,25 +206,22 @@ private:
    * @tparam F Fragment-shader callable type.
    * @param sink Splat sink.
    * @param canvas Target canvas.
-   * @param basis Shared shape basis.
+   * @param flower Flower to draw.
    * @param planar_basis The flower's azimuthal-equidistant chart.
-   * @param radius Shape radius in [0, 2].
-   * @param sides Petal count.
    * @param fragment_shader Per-fragment shader.
-   * @param phase Flower rotation in radians.
    */
   template <typename F>
   HS_FLASH_MEMBER void
   draw_banded_flower(Filter::Screen::DirectAntiAliasSink<W, H> &sink,
-                     Canvas &canvas, const math::Basis &basis,
-                     const math::Basis &planar_basis, float radius, int sides,
-                     const F &fragment_shader, float phase) {
-    const int edges = sides * 2;
-    const int pieces = std::max(1, FLOWER_PIECE_BUDGET / sides);
+                     Canvas &canvas, const Render::Flower &flower,
+                     const math::Basis &planar_basis,
+                     const F &fragment_shader) {
+    const int edges = flower.sides * 2;
+    const int pieces = std::max(1, FLOWER_PIECE_BUDGET / flower.sides);
     ScratchScope guard(scratch_arena_a);
     Fragments ring;
     ring.bind(scratch_arena_a, static_cast<size_t>(edges + 1));
-    Flower::sample(ring, basis, radius, sides, phase);
+    Flower::sample(ring, flower);
     Fragments path;
     path.bind(
         scratch_arena_a,
@@ -248,13 +242,10 @@ private:
    * @param chords Planar chord walker.
    * @param layout Layout holding the contour's radius trig.
    * @param canvas Target canvas.
-   * @param basis Shared shape basis.
+   * @param outline Frame, radius, count and phase origin of the primitive;
+   * past radius 1 its corners are charted about the antipode.
    * @param shape Primitive to draw.
-   * @param radius Shape radius in [0, 2]; above 1 the shape wraps past the
-   * pole and is charted about the antipode.
-   * @param sides Polygon side, flower petal, or star point count.
    * @param fragment_shader Per-fragment shader.
-   * @param shape_phase Primitive rotation in radians.
    * @param shape_color Color applied to this shape.
    * @param contour_index Index of this contour in the stack.
    * @param dense_contours Whether the stack is at or above DENSE_CONTOUR_COUNT
@@ -265,59 +256,57 @@ private:
   HS_FLASH_MEMBER void
   dispatch_plot(Filter::Screen::DirectAntiAliasSink<W, H> &sink,
                 PlanarChords<W, H> &chords, const ContourLayout<MAX> &layout,
-                Canvas &canvas, const math::Basis &basis, ContourShape shape,
-                float radius, int sides, const F &fragment_shader,
-                float shape_phase, const Color4 &shape_color, int contour_index,
+                Canvas &canvas, const Render::RegularShape &outline,
+                ContourShape shape, const F &fragment_shader,
+                const Color4 &shape_color, int contour_index,
                 bool dense_contours) {
     HS_PROFILE(ss_plot_dispatch);
+    const int sides = outline.sides;
     switch (shape) {
     case ContourShape::PLANAR_POLYGON: {
+      const Render::Polygon polygon(outline);
       math::Basis projection_basis;
       const math::Basis &planar_basis =
-          *PlanarProjection::edge_basis(basis, radius, projection_basis);
+          *PlanarProjection::edge_basis(polygon, projection_basis);
       draw_sampled(sink, canvas, static_cast<size_t>(sides + 2), &planar_basis,
                    false, fragment_shader, [&](Fragments &points) {
-                     Polygon<PlanarProjection>::sample(points, basis, radius,
-                                                       sides, shape_phase);
+                     Polygon<PlanarProjection>::sample(points, polygon);
                    });
       break;
     }
     case ContourShape::SPHERICAL_POLYGON:
       draw_sampled(sink, canvas, static_cast<size_t>(sides + 2), nullptr, false,
                    fragment_shader, [&](Fragments &points) {
-                     Polygon<GeodesicProjection>::sample(points, basis, radius,
-                                                         sides, shape_phase);
+                     Polygon<GeodesicProjection>::sample(
+                         points, Render::Polygon(outline));
                    });
       break;
     case ContourShape::FLOWER: {
-      math::Basis planar_basis = Flower::chart_basis(basis, radius);
+      const Render::Flower flower(outline);
+      math::Basis planar_basis = Flower::chart_basis(flower);
       if (flower_band.x_active) {
-        draw_banded_flower(sink, canvas, basis, planar_basis, radius, sides,
-                           fragment_shader, shape_phase);
+        draw_banded_flower(sink, canvas, flower, planar_basis, fragment_shader);
         break;
       }
       draw_sampled(sink, canvas, static_cast<size_t>(sides * 2 + 2),
                    &planar_basis, false, fragment_shader,
-                   [&](Fragments &points) {
-                     Flower::sample(points, basis, radius, sides, shape_phase);
-                   });
+                   [&](Fragments &points) { Flower::sample(points, flower); });
       break;
     }
     case ContourShape::PLANAR_STAR: {
+      const Render::Star star(outline);
       if (dense_contours) {
-        draw_dense_planar_star(sink, chords, layout, canvas, basis, radius,
-                               sides, fragment_shader, shape_color, shape_phase,
-                               contour_index);
+        draw_dense_planar_star(sink, chords, layout, canvas, star,
+                               fragment_shader, shape_color, contour_index);
         break;
       }
       math::Basis projection_basis;
       const math::Basis &planar_basis =
-          *PlanarProjection::edge_basis(basis, radius, projection_basis);
+          *PlanarProjection::edge_basis(star, projection_basis);
       draw_sampled(sink, canvas, static_cast<size_t>(sides * 2 + 2),
                    &planar_basis, false, fragment_shader,
                    [&](Fragments &points) {
-                     Star<PlanarProjection>::sample_positions(
-                         points, basis, radius, sides, shape_phase);
+                     Star<PlanarProjection>::sample_positions(points, star);
                    });
       break;
     }
@@ -325,7 +314,7 @@ private:
       draw_sampled(sink, canvas, static_cast<size_t>(sides * 2 + 2), nullptr,
                    dense_contours, fragment_shader, [&](Fragments &points) {
                      Star<GeodesicProjection>::sample_continuous_positions(
-                         points, basis, radius, sides, shape_phase);
+                         points, Render::Star(outline));
                    });
       break;
     }

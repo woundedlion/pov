@@ -298,7 +298,7 @@ private:
       // Polygon::sample emits CURVE_SIDES + 1 points (one closing overlap).
       fragments.bind(scratch_arena_a, CURVE_SIDES + 2);
       Plot::Polygon<Plot::GeodesicProjection>::sample(
-          fragments, curve.basis, curve.radius, CURVE_SIDES);
+          fragments, Render::Polygon(curve.basis, curve.radius, CURVE_SIDES));
 
       // Warp the sampled points in place; v0 carries the polyline parameter and
       // the sampler's arc-length/index registers are unused here.

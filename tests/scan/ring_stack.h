@@ -39,8 +39,8 @@ inline void test_ring_stack_pool_lifecycle_and_bounds() {
   alternates.finish_ring(1);
   pending.shift_row[N] = pending.shift_row[0];
   const auto basis = math::make_basis(math::Quaternion(), math::Y_AXIS);
-  pool.commit(1, 0.7f, N, basis, 0.5f, 0.03f, pending.shift_row, N, 0.0f,
-              nullptr);
+  pool.commit(1, 0.7f, N, Render::Ring(basis, 0.5f), 0.03f, pending.shift_row,
+              N, nullptr);
   HS_EXPECT_EQ(pool.size(), 1);
   HS_EXPECT_EQ(pool.slot_of(0), Pool::CULLED);
   HS_EXPECT_EQ(pool.slot_of(1), 0);
@@ -112,8 +112,8 @@ inline void test_swept_ring_stack_matches_independent_windows() {
       pending.shift_row[N] = pending.shift_row[0];
       pending.hue_row[N] = pending.hue_row[0];
       alternates.finish_ring(i);
-      pool.commit(i, 0.8f, N, basis, 0.6f + i * 0.4f, 0.1f, pending.shift_row,
-                  N, 0.0f, nullptr);
+      pool.commit(i, 0.8f, N, Render::Ring(basis, 0.6f + i * 0.4f), 0.1f,
+                  pending.shift_row, N, nullptr);
     }
     Scan::DistortedRingStack::CandidateTable<W, H> table;
     Scan::HueRowShader<Pool> shader{&pool};

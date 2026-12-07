@@ -156,27 +156,27 @@ struct ShapeShifterWhiteBox {
                                       float shape_phase) {
     using ShapeType = OracleEffect::ShapeType;
     PipelineRef pipeline(effect.plot_filters, canvas);
+    const Render::RegularShape outline(basis, radius, sides, shape_phase);
     switch (shape) {
     case ShapeType::PLANAR_POLYGON:
       Plot::Polygon<Plot::PlanarProjection>::draw<ORACLE_W, ORACLE_H>(
-          pipeline, canvas, basis, radius, sides, fragment_shader, shape_phase);
+          pipeline, canvas, Render::Polygon(outline), fragment_shader);
       break;
     case ShapeType::SPHERICAL_POLYGON:
       Plot::Polygon<Plot::GeodesicProjection>::draw<ORACLE_W, ORACLE_H>(
-          pipeline, canvas, basis, radius, sides, fragment_shader, shape_phase);
+          pipeline, canvas, Render::Polygon(outline), fragment_shader);
       break;
     case ShapeType::FLOWER:
-      Plot::Flower::draw<ORACLE_W, ORACLE_H>(pipeline, canvas, basis, radius,
-                                             sides, fragment_shader, {},
-                                             shape_phase);
+      Plot::Flower::draw<ORACLE_W, ORACLE_H>(
+          pipeline, canvas, Render::Flower(outline), fragment_shader, {});
       break;
     case ShapeType::PLANAR_STAR:
       Plot::Star<Plot::PlanarProjection>::draw<ORACLE_W, ORACLE_H>(
-          pipeline, canvas, basis, radius, sides, fragment_shader, shape_phase);
+          pipeline, canvas, Render::Star(outline), fragment_shader);
       break;
     case ShapeType::SPHERICAL_STAR:
       Plot::Star<Plot::GeodesicProjection>::draw_continuous<ORACLE_W, ORACLE_H>(
-          pipeline, canvas, basis, radius, sides, fragment_shader, shape_phase);
+          pipeline, canvas, Render::Star(outline), fragment_shader);
       break;
     }
   }

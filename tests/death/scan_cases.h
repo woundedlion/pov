@@ -113,8 +113,8 @@ using DeathRadialSurface = Scan::RadialSurface<4, 8>;
 inline void case_scan_ring_stack_too_many_slots() {
   constexpr int W = 32, H = 16;
   const float KNOTS[4] = {0.0f, 0.01f, 0.0f, -0.01f};
-  SDF::DistortedRing ring(DEATH_IDENTITY_BASIS, 1.0f, 0.05f, KNOTS, 4, 0.0f,
-                          nullptr);
+  SDF::DistortedRing ring(Render::Ring(DEATH_IDENTITY_BASIS, 1.0f), 0.05f,
+                          KNOTS, 4, nullptr);
   const int8_t SLOT_BY_RING[1] = {0};
   hs_test::StubEffect fx(W, H);
   Pipeline<W, H> pipeline;
@@ -129,8 +129,8 @@ inline void case_scan_ring_stack_too_many_slots() {
 inline void case_scan_ring_stack_too_many_rings() {
   constexpr int W = 32, H = 16;
   const float KNOTS[4] = {0.0f, 0.01f, 0.0f, -0.01f};
-  SDF::DistortedRing ring(DEATH_IDENTITY_BASIS, 1.0f, 0.05f, KNOTS, 4, 0.0f,
-                          nullptr);
+  SDF::DistortedRing ring(Render::Ring(DEATH_IDENTITY_BASIS, 1.0f), 0.05f,
+                          KNOTS, 4, nullptr);
   int8_t slot_by_ring[256];
   for (int8_t &s : slot_by_ring)
     s = -1;
@@ -144,12 +144,30 @@ inline void case_scan_ring_stack_too_many_rings() {
       [](int, const math::Vector &, Fragment &) {}); // 256 > 255 -> trap
 }
 
+/** @brief Death case: the scan ring stack rejects a ring with a phase origin. */
+inline void case_scan_ring_stack_phased_ring() {
+  constexpr int W = 32, H = 16;
+  const float KNOTS[4] = {0.0f, 0.01f, 0.0f, -0.01f};
+  SDF::DistortedRing ring(
+      Render::Ring(DEATH_IDENTITY_BASIS, 1.0f, opaque(0.5f)), 0.05f, KNOTS, 4,
+      nullptr);
+  const int8_t SLOT_BY_RING[1] = {0};
+  hs_test::StubEffect fx(W, H);
+  Pipeline<W, H> pipeline;
+  Canvas canvas(fx);
+  static Scan::DistortedRingStack::CandidateTable<W, H> table;
+  Scan::DistortedRingStack::draw<W, H>(
+      pipeline, canvas, 1, &ring, SLOT_BY_RING, 1, table,
+      [](int, const math::Vector &, Fragment &) {});
+}
+
 /** @brief Death case: scan ring stack callback ring. */
 inline void case_scan_ring_stack_callback_ring() {
   constexpr int W = 32, H = 16;
   SDF::DistortedRing ring(
-      DEATH_IDENTITY_BASIS, 1.0f, 0.05f, [](float) { return 0.0f; },
-      opaque(0.01f), 0.0f);
+      Render::DistortedRing(Render::Ring(DEATH_IDENTITY_BASIS, 1.0f),
+                            [](float) { return 0.0f; }),
+      0.05f, opaque(0.01f));
   const int8_t SLOT_BY_RING[1] = {0};
   hs_test::StubEffect fx(W, H);
   Pipeline<W, H> pipeline;
@@ -549,7 +567,7 @@ template <typename Pool> inline void commit_stack_ring(Pool &pool) {
   for (int k = 0; k <= 16; ++k)
     row.shift_row[k] = 0.0f;
   const auto basis = math::make_basis(math::Quaternion(), math::Y_AXIS);
-  pool.commit(0, 1.0f, 16, basis, 0.5f, 0.03f, row.shift_row, 16, 0.0f,
+  pool.commit(0, 1.0f, 16, Render::Ring(basis, 0.5f), 0.03f, row.shift_row, 16,
               nullptr);
 }
 /** @brief A ring pool cannot begin over live rings. */
@@ -593,7 +611,7 @@ template <int Failure> inline void ring_pool_commit_bounds() {
   pool.commit(opaque(Failure == 0   ? -1
                      : Failure == 1 ? 1
                                     : 0),
-              1.0f, 16, basis, 0.5f, 0.03f, pool.shift_row(0), 16, 0.0f,
+              1.0f, 16, Render::Ring(basis, 0.5f), 0.03f, pool.shift_row(0), 16,
               nullptr);
 }
 
@@ -684,8 +702,8 @@ inline void case_scan_ring_pool_row_exceeds_capacity() {
   pool.begin_frame();
   const auto basis = math::make_basis(math::Quaternion(), math::Y_AXIS);
   auto row = pool.next();
-  pool.commit(0, 1.0f, opaque(17), basis, 0.5f, 0.03f, row.shift_row, 16, 0.0f,
-              nullptr);
+  pool.commit(0, 1.0f, opaque(17), Render::Ring(basis, 0.5f), 0.03f,
+              row.shift_row, 16, nullptr);
 }
 
 /** @brief A reserved alternate row must not exceed KNOTS. */

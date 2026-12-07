@@ -273,7 +273,8 @@ inline void test_scan_epilogue_contract() {
   const auto basis = math::make_basis(math::Quaternion(), math::X_AXIS);
   SDF::Ring ring(Render::Ring(basis, 1.0f), 0.18f);
   float knots[9]{};
-  SDF::DistortedRing distorted(basis, 1.0f, 0.18f, knots, 8, 0.0f, nullptr);
+  SDF::DistortedRing distorted(Render::Ring(basis, 1.0f), 0.18f, knots, 8,
+                               nullptr);
   const int8_t SLOTS[1] = {0};
   Scan::DistortedRingStack::CandidateTable<W, H> stack_table;
   math::Vector vertices[4];
@@ -393,7 +394,7 @@ inline void test_replicated_clip_matches_full_frame() {
       Pipeline<W, H, Filter::World::Replicate<W>> pipeline(count);
       {
         Canvas canvas(effect);
-        SDF::PlanarPolygon shape(basis, 0.2f, 5, 0.0f);
+        SDF::PlanarPolygon shape(Render::Polygon(basis, 0.2f, 5));
         Scan::rasterize_solid<W, H>(pipeline, canvas, shape, COLOR);
       }
       effect.advance_display();

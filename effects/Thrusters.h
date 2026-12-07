@@ -213,11 +213,13 @@ private:
     auto r_fn = [phase, amp, frame](float t) {
       return ring_fn(t, phase, amp, frame);
     };
-    math::Basis basis = math::make_basis(math::Quaternion(), ring_vec);
-    math::Vector thrust_point =
-        Plot::DistortedRing::fn_point(r_fn, basis, params.radius, phase);
-    math::Vector thrust_opp = Plot::DistortedRing::fn_point(
-        r_fn, basis, params.radius, phase + math::PI_F);
+    const Render::DistortedRing ring(
+        Render::Ring(math::make_basis(math::Quaternion(), ring_vec),
+                     params.radius),
+        r_fn);
+    math::Vector thrust_point = ring.point(phase / (2.0f * math::PI_F));
+    math::Vector thrust_opp =
+        ring.point((phase + math::PI_F) / (2.0f * math::PI_F));
 
     warp_anim =
         Animation::Mutation(amplitude, warp_decay, 32, math::ease_linear);
@@ -337,9 +339,9 @@ private:
     auto shift = [phase, amp, frame](float t) {
       return ring_fn(t, phase, amp, frame);
     };
+    const Render::DistortedRing ring(Render::Ring(basis, params.radius), shift);
     if (Spacetime::flat_surface()) {
-      Plot::DistortedRing::draw<W, H>(filters, c, basis, params.radius, shift,
-                                      fragment_shader);
+      Plot::DistortedRing::draw<W, H>(filters, c, ring, fragment_shader);
       return;
     }
     ScratchScope pose_storage(scratch_arena_b);
@@ -348,9 +350,10 @@ private:
     Spacetime::PoseTable poses;
     poses.bind(scratch_arena_b, W);
     poses.build(drawn_pose);
-    const math::Basis local_basis =
-        math::make_basis(math::Quaternion(), ring_vec);
-    const auto local_frame = Plot::ring_frame(local_basis, params.radius);
+    const Render::Ring local_ring(
+        math::make_basis(math::Quaternion(), ring_vec), params.radius);
+    const math::Basis local_basis = local_ring.progress_basis();
+    const float local_polar = local_ring.polar();
     auto vertex = [&](size_t i, float t) {
       // ring_fn has period 1/2 in t, so antipodal vertices share a shift.
       const float coordinate = float(i % (W / 2)) / W;
@@ -361,17 +364,15 @@ private:
             ring_fn(coordinate, start.phase, start.amplitude, start.frame);
         return t == 0.0f ? first : first + (shift(coordinate) - first) * t;
       };
-      return Plot::ring_vertex<W>(local_frame.basis,
-                                  local_frame.theta_eq + distortion(), i);
+      return Plot::ring_vertex<W>(local_basis, local_polar + distortion(), i);
     };
     Plot::GeometryCallback geometry{
         vertex, Spacetime::PathBound::rotation(fabsf(start.amplitude) +
                                                fabsf(current.amplitude))};
     const float spin = Spacetime::rotation_chord_bound(
         math::RotationMatrix(start.pose), math::RotationMatrix(current.pose));
-    Plot::DistortedRing::draw_timed<W, H>(filters, c, basis, params.radius,
-                                          shift, fragment_shader, geometry,
-                                          &poses, spin);
+    Plot::DistortedRing::draw_timed<W, H>(filters, c, ring, fragment_shader,
+                                          geometry, &poses, spin);
   }
 
   /** @brief State sampled by the main ring's sprite draw. */

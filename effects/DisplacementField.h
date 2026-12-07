@@ -746,8 +746,9 @@ private:
 
       if constexpr (Bake::CACHED)
         swept.alternates.finish_ring(i);
-      rings.commit(i, color.alpha * ring_opacity * params.alpha, lut_n, basis,
-                   radius, params.thickness, slut, lut_n, 0.0f, nullptr);
+      rings.commit(i, color.alpha * ring_opacity * params.alpha, lut_n,
+                   Render::Ring(basis, radius), params.thickness, slut, lut_n,
+                   nullptr);
     }
 
     finish_draw_pass<Bake>(canvas, n_rings);

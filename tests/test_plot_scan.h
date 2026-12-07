@@ -22,6 +22,7 @@
 #include "tests/plot_scan/multiline_sample.h"
 #include "tests/plot_scan/multiline_draw.h"
 #include "tests/plot_scan/star_flower.h"
+#include "tests/plot_scan/shape_definitions.h"
 #include "tests/plot_scan/rasterize.h"
 #include "tests/plot_scan/particles.h"
 #include "tests/plot_scan/planar_metric.h"
@@ -201,12 +202,19 @@ inline int run_plot_scan_tests() {
   HS_RUN(test_ring_quarter_turns_start_at_phase_origin);
   HS_RUN(test_ring_collapsed_endpoints_sample_axis_point);
   HS_RUN(test_polygon_corners_keep_folded_positions);
+  HS_RUN(test_regular_shape_corner_frame_folds_past_equator);
+  HS_RUN(test_polygon_corners_follow_definition);
+  HS_RUN(test_star_corners_follow_definition);
+  HS_RUN(test_star_continuous_tips_follow_supplied_basis);
+  HS_RUN(test_flower_vertices_and_petals_follow_definition);
+  HS_RUN(test_distorted_ring_shift_lands_at_progress);
+  HS_RUN(test_scan_star_v0_is_corner_progress);
   HS_RUN(test_planar_chords_match_rasterize_brightness);
   HS_RUN(test_planar_chords_pole_split_matches_whole_star);
   HS_RUN(test_planar_band_split_matches_whole_polyline);
 
   HS_RUN(test_distorted_ring_sample_angle_addition_identity);
-  HS_RUN(test_distorted_ring_shift_matches_fn_point);
+  HS_RUN(test_distorted_ring_shift_matches_point);
 
   HS_RUN(test_multiline_sample_arclength_param);
 

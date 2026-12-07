@@ -35,7 +35,7 @@ inline void test_bounding_sphere_initializes_trig() {
 inline void test_min_alpha_boundary() {
   constexpr int W = 32, H = 16;
   const math::Basis basis = math::make_basis(math::Quaternion(), math::UP);
-  SDF::PlanarPolygon shape(basis, 0.5f, 5, 0.0f);
+  SDF::PlanarPolygon shape(Render::Polygon(basis, 0.5f, 5));
   for (float alpha : {std::nextafter(Scan::MIN_ALPHA, 0.0f), Scan::MIN_ALPHA,
                       std::nextafter(Scan::MIN_ALPHA, 1.0f)}) {
     for (bool constant : {false, true}) {

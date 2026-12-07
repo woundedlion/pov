@@ -356,10 +356,9 @@ inline void test_polygon_corners_keep_folded_positions() {
       Fragments geodesic, planar;
       geodesic.bind(plot_arena(), sides + 2);
       planar.bind(plot_arena(), sides + 2);
-      Plot::Polygon<Plot::GeodesicProjection>::sample(geodesic, b, radius,
-                                                      sides, PHASE);
-      Plot::Polygon<Plot::PlanarProjection>::sample(planar, b, radius, sides,
-                                                    PHASE);
+      const Render::Polygon polygon(b, radius, sides, PHASE);
+      Plot::Polygon<Plot::GeodesicProjection>::sample(geodesic, polygon);
+      Plot::Polygon<Plot::PlanarProjection>::sample(planar, polygon);
       HS_EXPECT_SIZE_OR_RETURN(geodesic, size_t(sides + 1));
       HS_EXPECT_SIZE_OR_RETURN(planar, size_t(sides + 1));
       for (int k = 0; k <= sides; ++k) {
@@ -370,7 +369,7 @@ inline void test_polygon_corners_keep_folded_positions() {
       }
       math::Basis storage;
       const math::Basis *chart =
-          Plot::PlanarProjection::edge_basis(b, radius, storage);
+          Plot::PlanarProjection::edge_basis(polygon, storage);
       HS_EXPECT_VEC(chart->v, far ? -b.v : b.v, 1e-6f);
     }
 }

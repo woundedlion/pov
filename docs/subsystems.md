@@ -127,7 +127,7 @@ Each rasterizer family populates the Fragment registers with a consistent conven
 
 | Register | Source | Meaning |
 |---|---|---|
-| `v0` | `DistanceResult.t` | `Render::Ring` progress (0–1) for `Scan::Ring`; normalized azimuth (0–1) for `Scan::Star`; normalized radial position for `Scan::PlanarPolygon`, `Scan::SphericalPolygon` and `Scan::Flower` (polar angle over the shape radius, so it passes 1 outside the body); unused (0) for `Scan::Line` and `Scan::Mesh` faces |
+| `v0` | `DistanceResult.t` | `Render::Ring` progress (0–1) for `Scan::Ring` and `Scan::DistortedRing`; `Render::Star` corner progress (corner-frame azimuth in turns from the first tip) for `Scan::Star`; normalized radial position for `Scan::PlanarPolygon`, `Scan::SphericalPolygon` and `Scan::Flower` (polar angle over the shape radius, so it passes 1 outside the body); unused (0) for `Scan::Line` and `Scan::Mesh` faces |
 | `v1` | `DistanceResult.raw_dist` | Producer-specific: unsigned centerline/arc distance for rings and lines, polar angle for polygons and stars, or antipode scan distance for flowers; `Scan::Mesh` faces carry the signed edge distance instead — negative inside the face, in gnomonic plane units on a small (`linear_dist`) face and in radians on a large one — which `fragment_edge_dist()` turns into normalized inward depth as `-v1 / size` |
 | `v2` | Set by rasterizer | Stroke AA coverage (0–1, also applied by Scan at plot time), 0 for solid shapes, or face index for `Scan::Mesh` (but see the per-face setup note below) |
 | `v3` | `DistanceResult.aux` | Auxiliary pass-through register; every current producer writes 0 |
@@ -159,6 +159,8 @@ struct DistanceResult {
 Plot primitives interpolate registers between control-point Fragments via `Fragment::lerp_registers()`. The vertex shader, if provided, runs once per control point before rasterization. For `Plot::Polygon<Plot::PlanarProjection>`, `Plot::Star<Plot::PlanarProjection>`, and `Plot::Flower`, the rasterizer re-derives `v0`/`v1` from the rendered arc: azimuthal-equidistant edges, with a geodesic fallback near the basis antipode. Both registers stay consistent with the drawn position.
 
 `Render::Ring` defines a ring once for `Plot::Ring`, `Scan::Ring` and `SDF::Ring`: an orthonormal basis, a radius in [0, 2] hemisphere units and a phase origin. Plot `v0` and Scan `v0` follow the supplied basis on both sides of the equator: progress s sits at azimuth phase_origin + 2πs from u toward w.
+
+`Render::DistortedRing` adds a colatitude shift by progress to a `Render::Ring`, so the shift lands at the same progress in `Plot::DistortedRing`, `Scan::DistortedRing` and `SDF::DistortedRing`. `Render::Polygon`, `Render::Star` and `Render::Flower` share `Render::RegularShape`: a basis, a radius in [0, 2], a corner count and a phase origin. Their corners lie in the corner frame, the supplied basis up to radius 1 and the antipodal basis (−u, −v, w) at radius 2 − r past it, and corner azimuths are measured from the phase origin. Polygon corner k sits at azimuth phase_origin + (2k + 1)π/n with progress k/n; star and flower corner i sits at phase_origin + iπ/n with progress i/(2n). The continuous star levels keep the supplied basis at every radius.
 
 **Full-Screen Shader Path** (`Scan::Shader`):
 
@@ -612,7 +614,7 @@ The `process_pixel` function applies anti-aliasing based on shape type:
 | Shape | Description |
 |---|---|
 | `SDF::Ring` | Geodesic circle at a given radius and thickness |
-| `SDF::DistortedRing` | Ring whose centerline is shifted per azimuth, either by a callback (polar-separation distance) or by a knot polyline (exact polyline distance) |
+| `SDF::DistortedRing` | Ring whose centerline is shifted by progress, either by a callback (polar-separation distance) or by a knot polyline (exact polyline distance) |
 | `SDF::PlanarPolygon` | Regular N-gon in the tangent plane of a basis vector |
 | `SDF::SphericalPolygon` | Regular N-gon with geodesic (great-circle) edges |
 | `SDF::Star` | N-pointed star using the standard inradius/circumradius construction |
@@ -898,7 +900,7 @@ Authored sine-driven presets P2 through P9 instead carry contour twist and orien
 | `Plot::Ring` | Circle rasterized as a plotted polyline |
 | `Plot::Polygon<Plot::PlanarProjection>` | Regular N-gon in the tangent plane |
 | `Plot::Polygon<Plot::GeodesicProjection>` | Regular N-gon with geodesic (great-circle) edges |
-| `Plot::DistortedRing` | Ring with per-azimuth radius perturbation via callback |
+| `Plot::DistortedRing` | Ring whose colatitude is shifted by progress via callback |
 | `Plot::Star<Projection>` | N-pointed star with planar or geodesic edges |
 | `Plot::Flower` | N-petal flower shape |
 | `Plot::Mesh` | Wireframe mesh rendering with edge deduplication. The dedup bitset holds `DEDUP_CAPACITY = 128` vertices; a larger mesh traps as its faces are walked — at setup for `extract_edges()`, but every frame at render time for `draw()`. Conway operators pass 128 vertices within two or three ops, so a wireframe fed from an `OpLeg` chain must keep its vertex count under the cap |

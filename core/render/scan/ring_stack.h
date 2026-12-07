@@ -70,7 +70,8 @@ struct DistortedRingStack {
       HS_CHECK(s < n_slots, "ring stack slot index out of range");
       HS_CHECK(shapes[s].knots != nullptr,
                "ring stack rings must be knot rings");
-      HS_CHECK(shapes[s].phase == 0.0f, "ring stack rings must have no phase");
+      HS_CHECK(shapes[s].phase_origin == 0.0f,
+               "ring stack rings must have no phase");
       HS_CHECK(math::dot(shapes[s].normal, shapes[0].normal) >=
                    1.0f - math::TOLERANCE,
                "ring stack rings must share slot 0's normal");

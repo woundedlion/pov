@@ -60,9 +60,10 @@ template <int W, int H> struct PulledDraws {
    * @param q Pose turning the star from its identity placement. */
   template <typename P>
   static void solid(P &pipeline, Canvas &canvas, const math::Quaternion &q) {
-    Scan::Star::draw_solid<W, H>(pipeline, canvas,
-                                 math::make_basis(q, PULLED_NORMAL), 0.3f, 5,
-                                 Color4(Pixel(52000, 21000, 9000), 0.9f));
+    Scan::Star::draw_solid<W, H>(
+        pipeline, canvas,
+        Render::Star(math::make_basis(q, PULLED_NORMAL), 0.3f, 5),
+        Color4(Pixel(52000, 21000, 9000), 0.9f));
   }
   /** @brief Ring stroke drawn at @p q.
    * @param pipeline Destination pipeline.
@@ -202,8 +203,8 @@ inline void test_scan_pulls_back_through_orient_slice() {
       math::make_basis(math::Quaternion(), PULLED_SOUTH);
   const math::Basis north_basis =
       math::make_basis(math::Quaternion(), PULLED_NORTH);
-  const SDF::Star south_star(south_basis, SLICE_STAR_RADIUS, 5, 0.0f);
-  const SDF::Star north_star(north_basis, SLICE_STAR_RADIUS, 5, 0.0f);
+  const SDF::Star south_star(Render::Star(south_basis, SLICE_STAR_RADIUS, 5));
+  const SDF::Star north_star(Render::Star(north_basis, SLICE_STAR_RADIUS, 5));
   const auto pulled = [&](auto &pipeline, Canvas &canvas) {
     const SDF::Union<SDF::Star, SDF::Star> both(south_star, north_star);
     Scan::rasterize<W, H, false>(pipeline, canvas, both, basis_flat_shader);
@@ -223,10 +224,10 @@ inline void test_scan_pulls_back_through_orient_slice() {
         math::make_basis(south_slice ? q1 : q0, PULLED_SOUTH);
     const math::Basis turned_north =
         math::make_basis(south_slice ? q0 : q1, PULLED_NORTH);
-    const SDF::Star first(south_slice ? turned_north : turned_south,
-                          SLICE_STAR_RADIUS, 5, 0.0f);
-    const SDF::Star second(south_slice ? turned_south : turned_north,
-                           SLICE_STAR_RADIUS, 5, 0.0f);
+    const SDF::Star first(Render::Star(
+        south_slice ? turned_north : turned_south, SLICE_STAR_RADIUS, 5));
+    const SDF::Star second(Render::Star(
+        south_slice ? turned_south : turned_north, SLICE_STAR_RADIUS, 5));
     Scan::rasterize<W, H, false>(pipeline, canvas, first, basis_flat_shader);
     Scan::rasterize<W, H, false>(pipeline, canvas, second, basis_flat_shader);
   };
@@ -307,7 +308,7 @@ inline void test_scan_pulls_back_orient_slice_under_column_basis() {
   const auto slice_of = [&](const math::Vector &normal,
                             const math::Quaternion &q) {
     const math::Basis basis = math::make_basis(q, normal);
-    const SDF::Star star(basis, SLICE_STAR_RADIUS, 5, 0.0f);
+    const SDF::Star star(Render::Star(basis, SLICE_STAR_RADIUS, 5));
     const bool at_normal = SDF::distance_of(star, basis.v).dist < 0.0f;
     return selector.slice_of(at_normal ? basis.v : -basis.v);
   };
@@ -319,8 +320,8 @@ inline void test_scan_pulls_back_orient_slice_under_column_basis() {
   const auto pulled = [&](auto &pipeline, Canvas &canvas) {
     const math::Basis a = math::make_basis(motion.current, PULLED_SOUTH);
     const math::Basis b = math::make_basis(motion.current, PULLED_NORTH);
-    const SDF::Star sa(a, SLICE_STAR_RADIUS, 5, 0.0f);
-    const SDF::Star sb(b, SLICE_STAR_RADIUS, 5, 0.0f);
+    const SDF::Star sa(Render::Star(a, SLICE_STAR_RADIUS, 5));
+    const SDF::Star sb(Render::Star(b, SLICE_STAR_RADIUS, 5));
     const SDF::Union<SDF::Star, SDF::Star> both(sa, sb);
     Scan::rasterize<W, H, false>(pipeline, canvas, both, basis_flat_shader);
   };
@@ -333,7 +334,7 @@ inline void test_scan_pulls_back_orient_slice_under_column_basis() {
             if (slice_of(normal, q) == slice) {
               const math::Basis basis =
                   math::make_basis(slices[slice].get() * q, normal);
-              const SDF::Star star(basis, SLICE_STAR_RADIUS, 5, 0.0f);
+              const SDF::Star star(Render::Star(basis, SLICE_STAR_RADIUS, 5));
               Scan::rasterize<W, H, false>(pipeline, canvas, star,
                                            basis_flat_shader);
             }
@@ -404,8 +405,8 @@ inline void test_scan_pulls_back_through_later_and_identity_stages() {
                   std::span<const math::Orientation<>>(slices), math::Y_AXIS));
   const math::Basis sb = math::make_basis(math::Quaternion(), PULLED_SOUTH);
   const math::Basis nb = math::make_basis(math::Quaternion(), PULLED_NORTH);
-  const SDF::Star south_star(sb, SLICE_STAR_RADIUS, 5, 0.0f);
-  const SDF::Star north_star(nb, SLICE_STAR_RADIUS, 5, 0.0f);
+  const SDF::Star south_star(Render::Star(sb, SLICE_STAR_RADIUS, 5));
+  const SDF::Star north_star(Render::Star(nb, SLICE_STAR_RADIUS, 5));
   const auto slice_of = [&](const SDF::Star &star, const math::Vector &n) {
     const bool at_normal = SDF::distance_of(star, n).dist < 0.0f;
     return selector.slice_of(math::rotate(at_normal ? n : -n, turn));
@@ -432,7 +433,8 @@ inline void test_scan_pulls_back_through_later_and_identity_stages() {
                   continue;
                 const math::Basis basis =
                     math::make_basis(slices[slice].get() * turn, normal);
-                const SDF::Star moved(basis, SLICE_STAR_RADIUS, 5, 0.0f);
+                const SDF::Star moved(
+                    Render::Star(basis, SLICE_STAR_RADIUS, 5));
                 Scan::rasterize<W, H, false>(pipeline, canvas, moved,
                                              basis_flat_shader);
               }
@@ -641,13 +643,14 @@ inline void test_flat_four_stroke_uses_endpoint_pose() {
   const auto actual =
       render_through<W, H>(oriented, [&](auto &pipeline, Canvas &canvas) {
         const auto basis = math::make_basis(math::Quaternion(), PULLED_NORMAL);
-        Scan::Star::draw<W, H>(pipeline, canvas, basis, 0.3f, 5, material);
+        Scan::Star::draw<W, H>(pipeline, canvas, Render::Star(basis, 0.3f, 5),
+                               material);
       });
   const auto expected =
       render_stub_frame<W, H>([&](auto &pipeline, Canvas &canvas) {
         const auto basis = math::make_basis(turn, PULLED_NORMAL);
         const auto [normal, tip] = math::get_antipode(basis, 0.3f);
-        const SDF::Star star(normal, tip, 5, 0.0f, false);
+        const SDF::Star star(Render::Star(normal, tip, 5));
         Scan::rasterize<W, H>(pipeline, canvas, star, material);
       });
   int lit = 0;
@@ -756,7 +759,7 @@ inline void draw_mixed_union(P &pipeline, Canvas &canvas, const Map &map) {
       mapped(math::make_basis(math::Quaternion(), PULLED_NORMAL));
   const math::Basis ring_basis = mapped(math::make_basis(
       math::Quaternion(), math::Vector(-0.3f, 0.5f, 0.8f).normalized()));
-  const SDF::Star star(star_basis, 0.2f, 5, 0.0f);
+  const SDF::Star star(Render::Star(star_basis, 0.2f, 5));
   const SDF::Ring ring(Render::Ring(ring_basis, 0.3f), 0.05f);
   const SDF::Union<SDF::Star, SDF::Ring> both(star, ring);
   static_assert(SDF::mixed_solidity<SDF::Union<SDF::Star, SDF::Ring>>);
@@ -843,9 +846,10 @@ inline void check_walkers_follow_motion(const BasisMotion &motion,
     const auto base = [](const math::Vector &, Fragment &f) {
       f.color = Color4(Pixel(50000, 20000, 9000), 1.0f);
     };
-    Scan::Star::draw<W, H>(pipeline, canvas,
-                           math::make_basis(q, math::Vector(1, 0, 0)), 0.3f, 5,
-                           Scan::FourStrokeMaterial{{.heading = 37.f}, base});
+    Scan::Star::draw<W, H>(
+        pipeline, canvas,
+        Render::Star(math::make_basis(q, math::Vector(1, 0, 0)), 0.3f, 5),
+        Scan::FourStrokeMaterial{{.heading = 37.f}, base});
   };
   {
     // The rotated-basis scan shares contour-tile star coverage with this path.
@@ -959,24 +963,29 @@ inline void test_scan_shape_helpers_pull_back_through_unitary_mobius() {
   check(
       "distorted ring",
       [&](auto &pipeline, Canvas &canvas) {
-        Scan::DistortedRing::draw_flat<W, H>(pipeline, canvas, basis, 0.4f,
-                                             0.04f, basis_flat_shader);
-        Scan::DistortedRing::draw<W, H, false>(pipeline, canvas, basis, 0.7f,
-                                               0.03f, shift, 0.05f,
-                                               basis_flat_shader);
+        Scan::DistortedRing::draw_flat<W, H>(pipeline, canvas,
+                                             Render::Ring(basis, 0.4f), 0.04f,
+                                             basis_flat_shader);
+        Scan::DistortedRing::draw<W, H, false>(
+            pipeline, canvas,
+            Render::DistortedRing(Render::Ring(basis, 0.7f), shift), 0.03f,
+            0.05f, basis_flat_shader);
       },
       40);
   check(
       "polygons",
       [&](auto &pipeline, Canvas &canvas) {
-        Scan::PlanarPolygon::draw<W, H>(pipeline, canvas, basis, 0.25f, 6,
+        Scan::PlanarPolygon::draw<W, H>(pipeline, canvas,
+                                        Render::Polygon(basis, 0.25f, 6),
                                         basis_flat_shader);
         Scan::SphericalPolygon::draw<W, H>(
-            pipeline, canvas, math::make_basis(math::Quaternion(), a), 0.2f, 5,
+            pipeline, canvas,
+            Render::Polygon(math::make_basis(math::Quaternion(), a), 0.2f, 5),
             basis_flat_shader);
-        Scan::Flower::draw<W, H>(pipeline, canvas,
-                                 math::make_basis(math::Quaternion(), b), 0.2f,
-                                 7, basis_flat_shader);
+        Scan::Flower::draw<W, H>(
+            pipeline, canvas,
+            Render::Flower(math::make_basis(math::Quaternion(), b), 0.2f, 7),
+            basis_flat_shader);
       },
       40);
   check(
@@ -1125,11 +1134,12 @@ inline void test_scan_walkers_pull_back_through_stretching_mobius() {
   const math::Basis star_basis =
       math::make_basis(math::Quaternion(), math::Vector(1, 0, 0));
   const auto star_frame = math::get_antipode(star_basis, 0.2f);
-  const SDF::Star star(star_frame.first, star_frame.second, 5, 0.0f, false);
+  const SDF::Star star(Render::Star(star_frame.first, star_frame.second, 5));
   check(
       "star",
       [&](auto &pipeline, Canvas &canvas) {
-        Scan::Star::draw<W, H>(pipeline, canvas, star_basis, 0.2f, 5,
+        Scan::Star::draw<W, H>(pipeline, canvas,
+                               Render::Star(star_basis, 0.2f, 5),
                                basis_flat_shader);
       },
       [&](auto &pipeline, Canvas &canvas, auto pull) {
@@ -1233,10 +1243,11 @@ inline void test_scan_walkers_pull_back_through_stretching_mobius() {
         math::make_basis(math::Quaternion(), math::Vector(1, 0, 0));
     const std::vector<Pixel> actual = render_mobius_frames<W, H>(
         start, end, [&](auto &pipeline, Canvas &canvas) {
-          Scan::Star::draw<W, H>(pipeline, canvas, basis, 0.3f, 5, material);
+          Scan::Star::draw<W, H>(pipeline, canvas, Render::Star(basis, 0.3f, 5),
+                                 material);
         });
     const auto res = math::get_antipode(basis, 0.3f);
-    const SDF::Star star(res.first, res.second, 5, 0.0f, false);
+    const SDF::Star star(Render::Star(res.first, res.second, 5));
     const std::vector<Pixel> expected = render_state_oracle<W, H>(
         [&](Pipeline<W, H> &pipeline, Canvas &canvas, float u) {
           Scan::rasterize<W, H>(
@@ -1364,10 +1375,10 @@ inline void test_scan_walkers_compose_mobius_with_rigid_stages() {
   const math::Basis star_basis = math::make_basis(
       math::Quaternion(), math::Vector(-0.3f, 0.5f, 0.8f).normalized());
   const auto res = math::get_antipode(star_basis, 0.2f);
-  const SDF::Star star(res.first, res.second, 5, 0.0f, false);
+  const SDF::Star star(Render::Star(res.first, res.second, 5));
   const auto draw = [&](auto &pipeline, Canvas &canvas) {
     Scan::RingGroup::draw<W, H>(pipeline, canvas, group, N, basis_group_shader);
-    Scan::Star::draw<W, H>(pipeline, canvas, star_basis, 0.2f, 5,
+    Scan::Star::draw<W, H>(pipeline, canvas, Render::Star(star_basis, 0.2f, 5),
                            basis_flat_shader);
   };
   const auto group_reference = [&](Pipeline<W, H> &pipeline, Canvas &canvas,

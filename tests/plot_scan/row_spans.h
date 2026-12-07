@@ -226,7 +226,7 @@ inline void test_planar_star_cap_keeps_aa_row() {
         Fragments points;
         points.bind(scratch_arena_a, 2 * SIDES + 2);
         Plot::Star<Plot::PlanarProjection>::sample_positions(
-            points, basis, RADIUS, SIDES, 0.0f);
+            points, Render::Star(basis, RADIUS, SIDES));
         Filter::Screen::DirectAntiAliasSink<W, H> sink;
         sink.prepare(canvas);
         auto shade = [](const math::Vector &, Fragment &fragment) {

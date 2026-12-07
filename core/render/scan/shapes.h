@@ -7,7 +7,7 @@
 #include <algorithm>
 #include <cmath>
 #include <type_traits>
-#include "core/render/ring.h"
+#include "core/render/shapes.h"
 #include "core/render/sdf.h"
 #include "core/render/shading.h"
 #include "core/color/color.h"
@@ -27,10 +27,8 @@
 
 namespace Scan {
 
-/** @brief Optional DistortedRing draw settings; defaults draw a plain ring. */
+/** @brief Optional DistortedRing draw settings. */
 struct RingDrawOptions {
-  /** Angular phase offset in radians. */
-  float phase = 0.0f;
   /** Render the bounding box for debugging. */
   bool debug_bb = false;
   /** Drop the degenerate pole row outside the axis-aligned full-scan path. */
@@ -119,8 +117,8 @@ template <typename Shape> struct PulledBackDraws {
 } // namespace detail
 
 /**
- * @brief Draws a ring whose radius is modulated around the circumference by
- *        shift_fn.
+ * @brief Draws a ring whose colatitude is shifted by a function of its
+ *        progress.
  */
 struct DistortedRing : detail::PulledBackDraws<DistortedRing> {
   using detail::PulledBackDraws<DistortedRing>::draw;
@@ -134,18 +132,17 @@ struct DistortedRing : detail::PulledBackDraws<DistortedRing> {
    *         Scan::pulls_back_per_pixel admits.
    * @param pipeline Plotting pipeline receiving the final colors.
    * @param canvas Destination canvas.
-   * @param basis Orientation basis of the ring plane.
-   * @param radius Ring radius as a fraction of the hemisphere.
+   * @param ring Ring centerline; v0 carries its progress.
    * @param thickness Ring stroke half-width (radians).
    * @param fragment_shader Shader invoked per covered pixel.
-   * @param options Phase, debug bounding box and pole-fill settings.
+   * @param options Debug bounding box and pole-fill settings.
    */
   template <int W, int H, bool ComputeUVs = true, typename PipelineT = ScanRef>
   static void draw_flat(std::type_identity_t<PipelineT> pipeline,
-                        Canvas &canvas, const math::Basis &basis, float radius,
+                        Canvas &canvas, const Render::Ring &ring,
                         float thickness, FragmentShaderRef fragment_shader,
                         const RingDrawOptions &options = {}) {
-    SDF::FlatDistortedRing shape(basis, radius, thickness, options.phase);
+    SDF::FlatDistortedRing shape(ring, thickness);
     shape.suppress_pole_fill = options.suppress_pole_fill;
     Scan::rasterize<W, H, ComputeUVs>(pipeline, canvas, shape, fragment_shader,
                                       options.debug_bb);
@@ -160,23 +157,19 @@ struct DistortedRing : detail::PulledBackDraws<DistortedRing> {
    *         Scan::pulls_back_per_pixel admits.
    * @param pipeline Plotting pipeline receiving the final colors.
    * @param canvas Destination canvas.
-   * @param basis Orientation basis of the ring plane.
-   * @param radius Ring radius as a fraction of the hemisphere.
+   * @param ring Ring and its colatitude shift; v0 carries its progress.
    * @param thickness Ring stroke half-width (radians).
-   * @param shift_fn Scalar modulation function over the circumference.
    * @param amplitude Modulation amplitude (radians); must upper-bound
-   *        |shift_fn|.
+   *        |ring.shift|.
    * @param fragment_shader Shader invoked per covered pixel.
-   * @param options Phase, debug bounding box and pole-fill settings.
+   * @param options Debug bounding box and pole-fill settings.
    */
   template <int W, int H, bool ComputeUVs = true, typename PipelineT = ScanRef>
   static void draw(std::type_identity_t<PipelineT> pipeline, Canvas &canvas,
-                   const math::Basis &basis, float radius, float thickness,
-                   ScalarFn shift_fn, float amplitude,
-                   FragmentShaderRef fragment_shader,
+                   const Render::DistortedRing &ring, float thickness,
+                   float amplitude, FragmentShaderRef fragment_shader,
                    const RingDrawOptions &options = {}) {
-    SDF::DistortedRing shape(basis, radius, thickness, shift_fn, amplitude,
-                             options.phase);
+    SDF::DistortedRing shape(ring, thickness, amplitude);
     shape.suppress_pole_fill = options.suppress_pole_fill;
     Scan::rasterize<W, H, ComputeUVs>(pipeline, canvas, shape, fragment_shader,
                                       options.debug_bb);
@@ -192,24 +185,21 @@ struct DistortedRing : detail::PulledBackDraws<DistortedRing> {
    *         Scan::pulls_back_per_pixel admits.
    * @param pipeline Plotting pipeline receiving the final colors.
    * @param canvas Destination canvas.
-   * @param basis Orientation basis of the ring plane.
-   * @param radius Ring radius as a fraction of the hemisphere.
+   * @param ring Undisplaced centerline; v0 carries its progress.
    * @param thickness Ring stroke half-width (radians).
-   * @param knots lut_n centerline shifts; closure wraps to entry 0.
-   *        Storage must outlive the call.
+   * @param knots lut_n colatitude shifts, knot k at progress k / lut_n;
+   *        closure wraps to entry 0. Storage must outlive the call.
    * @param lut_n Number of knot cells; at least 3.
    * @param fragment_shader Shader invoked per covered pixel.
-   * @param options Phase, debug bounding box and pole-fill settings.
+   * @param options Debug bounding box and pole-fill settings.
    */
   template <int W, int H, bool ComputeUVs = true, typename PipelineT = ScanRef>
-  static void draw(std::type_identity_t<PipelineT> pipeline, Canvas &canvas,
-                   const math::Basis &basis, float radius, float thickness,
-                   const float *knots, int lut_n,
-                   FragmentShaderRef fragment_shader,
-                   const RingDrawOptions &options = {}) {
+  static void
+  draw(std::type_identity_t<PipelineT> pipeline, Canvas &canvas,
+       const Render::Ring &ring, float thickness, const float *knots, int lut_n,
+       FragmentShaderRef fragment_shader, const RingDrawOptions &options = {}) {
     SDF::KnotPrefilter prefilter;
-    SDF::DistortedRing shape(basis, radius, thickness, knots, lut_n,
-                             options.phase, prefilter);
+    SDF::DistortedRing shape(ring, thickness, knots, lut_n, prefilter);
     shape.suppress_pole_fill = options.suppress_pole_fill;
     Scan::rasterize<W, H, ComputeUVs>(pipeline, canvas, shape, fragment_shader,
                                       options.debug_bb);
@@ -273,23 +263,15 @@ struct PlanarPolygon : detail::PulledBackDraws<PlanarPolygon> {
    *         Scan::pulls_back_per_pixel admits.
    * @param pipeline Plotting pipeline receiving the final colors.
    * @param canvas Destination canvas.
-   * @param basis Orientation basis of the polygon plane.
-   * @param radius Polygon circumradius as a fraction of the hemisphere, in (0, 2).
-   * @param sides Number of polygon sides.
+   * @param polygon Polygon to fill; its radius lies in (0, 2).
    * @param fragment_shader Shader invoked per covered pixel.
-   * @param phase Angular phase offset in radians. Added to the query azimuth,
-   *        so the shape turns in the opposite sense to Plot's phase for the
-   *        same basis and radius.
    * @param debug_bb When true, renders the bounding box for debugging.
    */
   template <int W, int H, bool ComputeUVs = true, typename PipelineT = ScanRef>
   static void draw(std::type_identity_t<PipelineT> pipeline, Canvas &canvas,
-                   const math::Basis &basis, float radius, int sides,
-                   FragmentShaderRef fragment_shader, float phase = 0,
-                   bool debug_bb = false) {
-    auto res = math::get_antipode(basis, radius);
-    SDF::PlanarPolygon shape(res.first, res.second, sides, phase,
-                             radius > 1.0f);
+                   const Render::Polygon &polygon,
+                   FragmentShaderRef fragment_shader, bool debug_bb = false) {
+    SDF::PlanarPolygon shape(polygon);
     Scan::rasterize<W, H, ComputeUVs>(pipeline, canvas, shape, fragment_shader,
                                       debug_bb);
   }
@@ -301,23 +283,15 @@ struct PlanarPolygon : detail::PulledBackDraws<PlanarPolygon> {
    * @tparam PipelineT Plotting pipeline type.
    * @param pipeline Plotting pipeline receiving the final colors.
    * @param canvas Destination canvas.
-   * @param basis Orientation basis of the polygon plane.
-   * @param radius Circumradius as a fraction of the hemisphere, in (0, 2).
-   * @param sides Number of polygon sides.
+   * @param polygon Polygon to fill; its radius lies in (0, 2).
    * @param color Fill color and alpha.
-   * @param phase Angular phase offset in radians. Added to the query azimuth,
-   *        so the shape turns in the opposite sense to Plot's phase for the
-   *        same basis and radius.
    * @param debug_bb When true, renders the bounding box for debugging.
    */
   template <int W, int H, typename PipelineT>
   static void draw_solid(PipelineT &pipeline, Canvas &canvas,
-                         const math::Basis &basis, float radius, int sides,
-                         const Color4 &color, float phase = 0,
+                         const Render::Polygon &polygon, const Color4 &color,
                          bool debug_bb = false) {
-    auto res = math::get_antipode(basis, radius);
-    SDF::PlanarPolygon shape(res.first, res.second, sides, phase,
-                             radius > 1.0f);
+    SDF::PlanarPolygon shape(polygon);
     Scan::rasterize_solid<W, H>(pipeline, canvas, shape, color, debug_bb);
   }
 };
@@ -1273,22 +1247,16 @@ struct Star : detail::PulledBackDraws<Star> {
    *         Scan::pulls_back_per_pixel admits.
    * @param pipeline Plotting pipeline receiving the final colors.
    * @param canvas Destination canvas.
-   * @param basis Orientation basis of the star plane.
-   * @param radius Star circumradius as a fraction of the hemisphere, in (0, 2).
-   * @param sides Number of star points.
+   * @param star Star to fill; its radius lies in (0, 2). v0 carries its
+   *        corner progress.
    * @param fragment_shader Shader invoked per covered pixel.
-   * @param phase Angular phase offset in radians. Added to the query azimuth,
-   *        so the shape turns in the opposite sense to Plot's phase for the
-   *        same basis and radius.
    * @param debug_bb When true, renders the bounding box for debugging.
    */
   template <int W, int H, bool ComputeUVs = true, typename PipelineT = ScanRef>
   static void draw(std::type_identity_t<PipelineT> pipeline, Canvas &canvas,
-                   const math::Basis &basis, float radius, int sides,
-                   FragmentShaderRef fragment_shader, float phase = 0,
+                   const Render::Star &star, FragmentShaderRef fragment_shader,
                    bool debug_bb = false) {
-    auto res = math::get_antipode(basis, radius);
-    SDF::Star shape(res.first, res.second, sides, phase, radius > 1.0f);
+    SDF::Star shape(star);
     Scan::rasterize<W, H, ComputeUVs>(pipeline, canvas, shape, fragment_shader,
                                       debug_bb);
   }
@@ -1299,17 +1267,12 @@ struct Star : detail::PulledBackDraws<Star> {
    *         Scan::pulls_back_per_pixel admits.
    * @param pipeline Prepared destination pipeline.
    * @param canvas Destination canvas.
-   * @param basis Star frame.
-   * @param radius Star circumradius as a fraction of a hemisphere.
-   * @param sides Number of points.
-   * @param material Wrapped fragment shader and contour stage.
-   * @param phase Angular phase offset in radians. */
+   * @param star Star to fill.
+   * @param material Wrapped fragment shader and contour stage. */
   template <int W, int H, typename PipelineT = ScanRef>
   static void draw(std::type_identity_t<PipelineT> pipeline, Canvas &canvas,
-                   const math::Basis &basis, float radius, int sides,
-                   FourStrokeMaterial material, float phase = 0) {
-    auto res = math::get_antipode(basis, radius);
-    SDF::Star shape(res.first, res.second, sides, phase, radius > 1.0f);
+                   const Render::Star &star, FourStrokeMaterial material) {
+    SDF::Star shape(star);
     Scan::rasterize<W, H>(pipeline, canvas, shape, material);
   }
 
@@ -1336,30 +1299,21 @@ struct Star : detail::PulledBackDraws<Star> {
    * @tparam PipelineT Plotting pipeline type.
    * @param pipeline Plotting pipeline receiving the final colors.
    * @param canvas Destination canvas.
-   * @param basis Orientation basis of the star plane.
-   * @param radius Circumradius as a fraction of the hemisphere, in (0, 2).
-   * @param sides Number of star points.
+   * @param star Star to fill; its radius lies in (0, 2).
    * @param color Fill color and alpha.
-   * @param phase Angular phase offset in radians. Added to the query azimuth,
-   *        so the shape turns in the opposite sense to Plot's phase for the
-   *        same basis and radius.
    * @param debug_bb When true, renders the bounding box for debugging.
    */
   template <int W, int H, typename PipelineT>
   static void draw_solid(PipelineT &pipeline, Canvas &canvas,
-                         const math::Basis &basis, float radius, int sides,
-                         const Color4 &color, float phase = 0,
+                         const Render::Star &star, const Color4 &color,
                          bool debug_bb = false) {
-    auto res = math::get_antipode(basis, radius);
-    SDF::Star shape(res.first, res.second, sides, phase, radius > 1.0f);
+    SDF::Star shape(star);
     Scan::rasterize_solid<W, H>(pipeline, canvas, shape, color, debug_bb);
   }
 };
 
 /**
- * @brief Draws a solid flower shape.
- * @details Centred on -basis.v; @p radius is the petal-tip angular radius about
- * that point, as a fraction of the hemisphere.
+ * @brief Draws a solid flower shape centred on −corner_basis().v.
  */
 struct Flower : detail::PulledBackDraws<Flower> {
   using detail::PulledBackDraws<Flower>::draw;
@@ -1373,22 +1327,15 @@ struct Flower : detail::PulledBackDraws<Flower> {
    *         Scan::pulls_back_per_pixel admits.
    * @param pipeline Plotting pipeline receiving the final colors.
    * @param canvas Destination canvas.
-   * @param basis Orientation basis of the flower plane.
-   * @param radius Flower circumradius as a fraction of the hemisphere, in (0, 2).
-   * @param sides Number of flower petals.
+   * @param flower Flower to fill; its radius lies in (0, 2).
    * @param fragment_shader Shader invoked per covered pixel.
-   * @param phase Angular phase offset in radians. Added to the query azimuth,
-   *        so the shape turns in the opposite sense to Plot's phase for the
-   *        same basis and radius.
    * @param debug_bb When true, renders the bounding box for debugging.
    */
   template <int W, int H, bool ComputeUVs = true, typename PipelineT = ScanRef>
   static void draw(std::type_identity_t<PipelineT> pipeline, Canvas &canvas,
-                   const math::Basis &basis, float radius, int sides,
-                   FragmentShaderRef fragment_shader, float phase = 0,
-                   bool debug_bb = false) {
-    auto res = math::get_antipode(basis, radius);
-    SDF::Flower shape(res.first, res.second, sides, phase, radius > 1.0f);
+                   const Render::Flower &flower,
+                   FragmentShaderRef fragment_shader, bool debug_bb = false) {
+    SDF::Flower shape(flower);
     Scan::rasterize<W, H, ComputeUVs>(pipeline, canvas, shape, fragment_shader,
                                       debug_bb);
   }
@@ -1400,30 +1347,21 @@ struct Flower : detail::PulledBackDraws<Flower> {
    * @tparam PipelineT Plotting pipeline type.
    * @param pipeline Plotting pipeline receiving the final colors.
    * @param canvas Destination canvas.
-   * @param basis Orientation basis of the flower plane.
-   * @param radius Circumradius as a fraction of the hemisphere, in (0, 2).
-   * @param sides Number of flower petals.
+   * @param flower Flower to fill; its radius lies in (0, 2).
    * @param color Fill color and alpha.
-   * @param phase Angular phase offset in radians. Added to the query azimuth,
-   *        so the shape turns in the opposite sense to Plot's phase for the
-   *        same basis and radius.
    * @param debug_bb When true, renders the bounding box for debugging.
    */
   template <int W, int H, typename PipelineT>
   static void draw_solid(PipelineT &pipeline, Canvas &canvas,
-                         const math::Basis &basis, float radius, int sides,
-                         const Color4 &color, float phase = 0,
+                         const Render::Flower &flower, const Color4 &color,
                          bool debug_bb = false) {
-    auto res = math::get_antipode(basis, radius);
-    SDF::Flower shape(res.first, res.second, sides, phase, radius > 1.0f);
+    SDF::Flower shape(flower);
     Scan::rasterize_solid<W, H>(pipeline, canvas, shape, color, debug_bb);
   }
 };
 
 /**
  * @brief Draws a solid spherical polygon.
- * @details Both entry points add half a sector to the caller's phase, so phase
- * 0 puts a vertex on the basis u-axis.
  */
 struct SphericalPolygon : detail::PulledBackDraws<SphericalPolygon> {
   using detail::PulledBackDraws<SphericalPolygon>::draw;
@@ -1437,25 +1375,15 @@ struct SphericalPolygon : detail::PulledBackDraws<SphericalPolygon> {
    *         Scan::pulls_back_per_pixel admits.
    * @param pipeline Plotting pipeline receiving the final colors.
    * @param canvas Destination canvas.
-   * @param basis Orientation basis of the polygon.
-   * @param radius Polygon circumradius as a fraction of the hemisphere, in (0, 2).
-   * @param sides Number of polygon sides.
+   * @param polygon Polygon to fill; its radius lies in (0, 2).
    * @param fragment_shader Shader invoked per covered pixel.
-   * @param phase Angular phase offset in radians. Added to the query azimuth,
-   *        so the shape turns in the opposite sense to Plot's phase for the
-   *        same basis and radius.
    * @param debug_bb When true, renders the bounding box for debugging.
    */
   template <int W, int H, bool ComputeUVs = true, typename PipelineT = ScanRef>
   static void draw(std::type_identity_t<PipelineT> pipeline, Canvas &canvas,
-                   const math::Basis &basis, float radius, int sides,
-                   FragmentShaderRef fragment_shader, float phase = 0,
-                   bool debug_bb = false) {
-    auto res = math::get_antipode(basis, radius);
-    float offset = math::PI_F / sides;
-
-    SDF::SphericalPolygon shape(res.first, res.second, sides, phase + offset,
-                                radius > 1.0f);
+                   const Render::Polygon &polygon,
+                   FragmentShaderRef fragment_shader, bool debug_bb = false) {
+    SDF::SphericalPolygon shape(polygon);
     Scan::rasterize<W, H, ComputeUVs>(pipeline, canvas, shape, fragment_shader,
                                       debug_bb);
   }
@@ -1468,24 +1396,15 @@ struct SphericalPolygon : detail::PulledBackDraws<SphericalPolygon> {
    * @tparam PipelineT Plotting pipeline type.
    * @param pipeline Plotting pipeline receiving the final colors.
    * @param canvas Destination canvas.
-   * @param basis Orientation basis of the polygon.
-   * @param radius Circumradius as a fraction of the hemisphere, in (0, 2).
-   * @param sides Number of polygon sides.
+   * @param polygon Polygon to fill; its radius lies in (0, 2).
    * @param color Fill color and alpha.
-   * @param phase Angular phase offset in radians. Added to the query azimuth,
-   *        so the shape turns in the opposite sense to Plot's phase for the
-   *        same basis and radius.
    * @param debug_bb When true, renders the bounding box for debugging.
    */
   template <int W, int H, bool SineDistance = false, typename PipelineT>
   static void draw_solid(PipelineT &pipeline, Canvas &canvas,
-                         const math::Basis &basis, float radius, int sides,
-                         const Color4 &color, float phase = 0,
+                         const Render::Polygon &polygon, const Color4 &color,
                          bool debug_bb = false) {
-    auto res = math::get_antipode(basis, radius);
-    float offset = math::PI_F / sides;
-    SDF::SphericalPolygon shape(res.first, res.second, sides, phase + offset,
-                                radius > 1.0f);
+    SDF::SphericalPolygon shape(polygon);
     Scan::rasterize_solid<W, H, SineDistance>(pipeline, canvas, shape, color,
                                               debug_bb);
   }

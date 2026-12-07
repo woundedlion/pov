@@ -77,7 +77,8 @@ inline void test_four_stroke_fragment_registers() {
             math::Vector(math::Spherical(1.25f * math::PI_F, math::PI_F / 2));
         Scan::Line::draw<W, H>(filters, canvas, a, b, 0.36f, material);
       } else {
-        Scan::Star::draw<W, H>(filters, canvas, basis, 0.46f, 5, material);
+        Scan::Star::draw<W, H>(filters, canvas, Render::Star(basis, 0.46f, 5),
+                               material);
       }
     }
     fx.advance_display();
@@ -134,10 +135,11 @@ inline void test_four_stroke_disabled_star() {
           const auto basis = math::make_basis(math::Quaternion{}, math::X_AXIS);
           if (wrapped)
             Scan::Star::draw<W, H>(
-                sink, canvas, basis, 0.38f, 5,
+                sink, canvas, Render::Star(basis, 0.38f, 5),
                 Scan::FourStrokeMaterial{{.strength = 0}, base});
           else
-            Scan::Star::draw<W, H>(sink, canvas, basis, 0.38f, 5, base);
+            Scan::Star::draw<W, H>(sink, canvas, Render::Star(basis, 0.38f, 5),
+                                   base);
         });
   };
   const auto expected = draw(false), actual = draw(true);
@@ -152,7 +154,7 @@ inline void test_four_stroke_star_contour_error() {
     const math::Vector axis{std::cos(latitude), std::sin(latitude), 0};
     const auto basis = math::make_basis(math::Quaternion{}, axis);
     constexpr float RADIUS = 0.31f, PHASE = 0.37f;
-    const SDF::Star star(basis, RADIUS, 5, PHASE);
+    const SDF::Star star(Render::Star(basis, RADIUS, 5, -PHASE));
     Scan::ProjectedStar<W, H> contour;
     const bool ok = contour.prepare(star);
     if (latitude == math::PI_F / 2)
@@ -195,8 +197,8 @@ inline void test_four_stroke_prepared_star() {
   Scan::ProjectedStar<W, H> outline;
   const auto equator_basis = math::make_basis(math::Quaternion{}, math::X_AXIS);
   const auto pole_basis = math::make_basis(math::Quaternion{}, math::Y_AXIS);
-  const SDF::Star star(equator_basis, 0.31f, 5, 0.37f);
-  const SDF::Star pole(pole_basis, 0.31f, 5, 0.37f);
+  const SDF::Star star(Render::Star(equator_basis, 0.31f, 5, -0.37f));
+  const SDF::Star pole(Render::Star(pole_basis, 0.31f, 5, -0.37f));
   int calls = 0;
   const auto base = [&](const auto &, Fragment &f) {
     ++calls;
@@ -283,8 +285,8 @@ inline void test_four_stroke_projected_star_coverage() {
   };
   for (const auto &axis : {math::X_AXIS, math::Vector(0.8f, 0.6f, 0.0f)}) {
     const auto basis = math::make_basis(math::Quaternion{}, axis);
-    const SDF::Star star(basis, 0.31f, 5, 0.37f);
-    const UnboundedStrokeStar reference(basis, 0.31f, 5, 0.37f);
+    const SDF::Star star(Render::Star(basis, 0.31f, 5, -0.37f));
+    const UnboundedStrokeStar reference(Render::Star(basis, 0.31f, 5, -0.37f));
     Scan::ProjectedStar<W, H> outline;
     HS_EXPECT_TRUE(outline.prepare(star));
     const auto projected = draw(star);
@@ -320,8 +322,8 @@ inline void test_four_stroke_sampled_bounds() {
   };
   for (const auto axis : {math::X_AXIS, math::Y_AXIS}) {
     const auto basis = math::make_basis(math::Quaternion{}, axis);
-    CountedStrokeStar bounded(basis, 0.31f, 5, 0.37f);
-    UnboundedStrokeStar brute(basis, 0.31f, 5, 0.37f);
+    CountedStrokeStar bounded(Render::Star(basis, 0.31f, 5, -0.37f));
+    UnboundedStrokeStar brute(Render::Star(basis, 0.31f, 5, -0.37f));
     const auto expected = draw(brute), actual = draw(bounded);
     std::printf("  sampled star probes %d bounded / %d full\n", bounded.probes,
                 brute.probes);

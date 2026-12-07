@@ -106,7 +106,8 @@ inline void test_scan_shader_v2_contract() {
   HS_EXPECT_NEAR(sink.last_alpha, expected_coverage * expected_coverage, 1e-6f);
   HS_EXPECT_NEAR(sink.last_alpha, expected_coverage * raw_dist_factor, 2e-6f);
 
-  SDF::PlanarPolygon solid(basis, 0.5f / (math::PI_F / 2.0f), 6, 0.0f);
+  SDF::PlanarPolygon solid(
+      Render::Polygon(basis, 0.5f / (math::PI_F / 2.0f), 6));
   AlphaSink solid_sink;
   float solid_v2 = -1.0f;
   Scan::process_pixel<W, H, false>(
@@ -314,7 +315,7 @@ struct MixedCsgFixture {
    *  @param center Polygon axis; the strokes run across it. */
   explicit MixedCsgFixture(const math::Vector &center)
       : basis(math::make_basis(math::Quaternion(), center)),
-        fill(basis, 0.45f, 6, 0.0f),
+        fill(Render::Polygon(basis, 0.45f, 6)),
         stroke((basis.v - basis.u * 0.9f + basis.w * 0.2f).normalized(),
                (basis.v + basis.u * 0.9f + basis.w * 0.2f).normalized(), 0.12f),
         other((basis.v + basis.w * 0.9f).normalized(),
@@ -498,7 +499,7 @@ inline void test_csg_wide_union_matches_leaf_composite() {
   // An Intersection child as wide as the union, clipped by a filled cap.
   const math::Basis cap_basis = math::make_basis(
       math::Quaternion(), math::Vector(1, 0, 0.6f).normalized());
-  const SDF::PlanarPolygon cap(cap_basis, 0.7f, 8, 0.0f);
+  const SDF::PlanarPolygon cap(Render::Polygon(cap_basis, 0.7f, 8));
   const SDF::Intersection<Wide, SDF::PlanarPolygon> clipped(wide, cap);
   const auto fill = scan_coverage<W, H>(cap);
   const auto actual_clipped = scan_coverage<W, H>(clipped);

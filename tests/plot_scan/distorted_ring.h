@@ -36,7 +36,9 @@ inline void test_distorted_ring_sample_angle_addition_identity() {
   const float PHASE = 0.7f;
   ScalarFn zero_shift = [](float) { return 0.0f; };
 
-  Plot::DistortedRing::sample<W, H>(points, b, RADIUS, zero_shift, PHASE);
+  Plot::DistortedRing::sample<W, H>(
+      points,
+      Render::DistortedRing(Render::Ring(b, RADIUS, PHASE), zero_shift));
 
   HS_EXPECT_SIZE_OR_RETURN(points, (size_t)(W + 1));
 
@@ -50,10 +52,10 @@ inline void test_distorted_ring_sample_angle_addition_identity() {
 
 /**
  * @brief Verifies a non-zero shift function moves each sampled vertex to the
- *        colatitude it asks for, and that fn_point lands on the same ring at
- *        phase 0.
+ *        colatitude it asks for, and that Render::DistortedRing::point lands on
+ *        the same vertex at its progress.
  */
-inline void test_distorted_ring_shift_matches_fn_point() {
+inline void test_distorted_ring_shift_matches_point() {
   constexpr int W = 64;
   constexpr int H = 64;
 
@@ -70,20 +72,17 @@ inline void test_distorted_ring_shift_matches_fn_point() {
   };
   ScalarFn shift_fn = shift_shape;
 
-  Plot::DistortedRing::sample<W, H>(points, b, RADIUS, shift_fn, 0.0f);
+  const Render::DistortedRing shape(Render::Ring(b, RADIUS), shift_fn);
+  Plot::DistortedRing::sample<W, H>(points, shape);
   HS_EXPECT_SIZE_OR_RETURN(points, (size_t)(W + 1));
 
-  const Plot::RingFrame frame = Plot::ring_frame(b, RADIUS);
-  const float STEP = 2.0f * math::PI_F / W;
   for (int i = 0; i < W; ++i) {
     HS_CONTEXT("vertex", static_cast<long long>(i));
-    const float angle = i * STEP;
-    const float polar =
-        frame.theta_eq + shift_shape(angle / (2.0f * math::PI_F));
-    HS_EXPECT_NEAR(math::dot(points[i].pos, frame.basis.v), cosf(polar), 2e-3f);
+    const float progress = float(i) / W;
+    const float polar = RADIUS * (math::PI_F / 2.0f) + shift_shape(progress);
+    HS_EXPECT_NEAR(math::dot(points[i].pos, b.v), cosf(polar), 2e-3f);
 
-    const math::Vector direct =
-        Plot::DistortedRing::fn_point(shift_fn, b, RADIUS, angle);
+    const math::Vector direct = shape.point(progress);
     HS_EXPECT_NEAR(direct.length(), 1.0f, 1e-3f);
     HS_EXPECT_VEC(points[i].pos, direct, 2e-3f);
   }

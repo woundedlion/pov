@@ -1607,6 +1607,7 @@ selected `tests/` files, which the exhaustive check exempts.
 │   │   ├── ray/                    Ray contracts, camera embeddings, query adapters, shared marching, ordered event tracing and depth/layer shading
 │   │   ├── render_policy.h         Shape ratios and pole shading policy
 │   │   ├── ring.h                  Render::Ring, the ring definition Plot, Scan and SDF share
+│   │   ├── shapes.h                Render::Polygon, Star, Flower and DistortedRing, the shape definitions Plot, Scan and SDF share
 │   │   ├── placement.h             Rigid and Mobius placement components, prepared maps and their composition
 │   │   ├── placement_binding.h     Single-valued placements bound from a pipeline's leading world stages
 │   │   ├── pipeline_ref.h          Borrowed PipelineRef, Plottable, and plot-provider dispatch

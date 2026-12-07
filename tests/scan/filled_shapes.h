@@ -72,11 +72,11 @@ inline void test_star_pixel_placement() {
   {
     Canvas c(fx);
     math::Basis basis = math::make_basis(math::Quaternion(), math::Y_AXIS);
-    Scan::Star::draw<W, H, false>(pipe, c, basis, RADIUS, /*sides=*/5,
-                                  [](const math::Vector &, Fragment &f) {
-                                    f.color = Color4(Pixel(60000, 60000, 60000),
-                                                     1.0f);
-                                  });
+    Scan::Star::draw<W, H, false>(
+        pipe, c, Render::Star(basis, RADIUS, /*sides=*/5),
+        [](const math::Vector &, Fragment &f) {
+          f.color = Color4(Pixel(60000, 60000, 60000), 1.0f);
+        });
   }
   fx.advance_display();
   // Tips at the circumradius, notches at Render::STAR_INNER_RATIO of it.
@@ -109,7 +109,8 @@ inline void test_planar_polygon_pixel_placement() {
     Canvas c(fx);
     math::Basis basis = math::make_basis(math::Quaternion(), math::Y_AXIS);
     Scan::PlanarPolygon::draw<W, H, false>(
-        pipe, c, basis, RADIUS, SIDES, [](const math::Vector &, Fragment &f) {
+        pipe, c, Render::Polygon(basis, RADIUS, SIDES),
+        [](const math::Vector &, Fragment &f) {
           f.color = Color4(Pixel(60000, 60000, 60000), 1.0f);
         });
   }
@@ -134,7 +135,8 @@ inline void test_flower_pixel_placement() {
     Canvas c(fx);
     math::Basis basis = math::make_basis(math::Quaternion(), math::Y_AXIS);
     Scan::Flower::draw<W, H, false>(
-        pipe, c, basis, RADIUS, SIDES, [](const math::Vector &, Fragment &f) {
+        pipe, c, Render::Flower(basis, RADIUS, SIDES),
+        [](const math::Vector &, Fragment &f) {
           f.color = Color4(Pixel(60000, 60000, 60000), 1.0f);
         });
   }
@@ -175,23 +177,24 @@ inline void test_solid_color_path_matches_generic() {
         };
         switch (shape) {
         case SolidShape::PLANAR_POLYGON:
-          Scan::PlanarPolygon::draw<W, H, false>(generic_pipeline, canvas,
-                                                 basis, RADIUS, SIDES, shader,
-                                                 PHASE, debug_bb);
+          Scan::PlanarPolygon::draw<W, H, false>(
+              generic_pipeline, canvas,
+              Render::Polygon(basis, RADIUS, SIDES, -PHASE), shader, debug_bb);
           break;
         case SolidShape::SPHERICAL_POLYGON:
-          Scan::SphericalPolygon::draw<W, H, false>(generic_pipeline, canvas,
-                                                    basis, RADIUS, SIDES,
-                                                    shader, PHASE, debug_bb);
+          Scan::SphericalPolygon::draw<W, H, false>(
+              generic_pipeline, canvas,
+              Render::Polygon(basis, RADIUS, SIDES, -PHASE), shader, debug_bb);
           break;
         case SolidShape::FLOWER:
-          Scan::Flower::draw<W, H, false>(generic_pipeline, canvas, basis,
-                                          RADIUS, SIDES, shader, PHASE,
-                                          debug_bb);
+          Scan::Flower::draw<W, H, false>(
+              generic_pipeline, canvas,
+              Render::Flower(basis, RADIUS, SIDES, -PHASE), shader, debug_bb);
           break;
         case SolidShape::STAR:
-          Scan::Star::draw<W, H, false>(generic_pipeline, canvas, basis, RADIUS,
-                                        SIDES, shader, PHASE, debug_bb);
+          Scan::Star::draw<W, H, false>(
+              generic_pipeline, canvas,
+              Render::Star(basis, RADIUS, SIDES, -PHASE), shader, debug_bb);
           break;
         }
       });
@@ -203,22 +206,24 @@ inline void test_solid_color_path_matches_generic() {
             math::Y_AXIS);
         switch (shape) {
         case SolidShape::PLANAR_POLYGON:
-          Scan::PlanarPolygon::draw_solid<W, H>(solid_pipeline, canvas, basis,
-                                                RADIUS, SIDES, color, PHASE,
-                                                debug_bb);
+          Scan::PlanarPolygon::draw_solid<W, H>(
+              solid_pipeline, canvas,
+              Render::Polygon(basis, RADIUS, SIDES, -PHASE), color, debug_bb);
           break;
         case SolidShape::SPHERICAL_POLYGON:
-          Scan::SphericalPolygon::draw_solid<W, H>(solid_pipeline, canvas,
-                                                   basis, RADIUS, SIDES, color,
-                                                   PHASE, debug_bb);
+          Scan::SphericalPolygon::draw_solid<W, H>(
+              solid_pipeline, canvas,
+              Render::Polygon(basis, RADIUS, SIDES, -PHASE), color, debug_bb);
           break;
         case SolidShape::FLOWER:
-          Scan::Flower::draw_solid<W, H>(solid_pipeline, canvas, basis, RADIUS,
-                                         SIDES, color, PHASE, debug_bb);
+          Scan::Flower::draw_solid<W, H>(
+              solid_pipeline, canvas,
+              Render::Flower(basis, RADIUS, SIDES, -PHASE), color, debug_bb);
           break;
         case SolidShape::STAR:
-          Scan::Star::draw_solid<W, H>(solid_pipeline, canvas, basis, RADIUS,
-                                       SIDES, color, PHASE, debug_bb);
+          Scan::Star::draw_solid<W, H>(
+              solid_pipeline, canvas,
+              Render::Star(basis, RADIUS, SIDES, -PHASE), color, debug_bb);
           break;
         }
       });
@@ -258,7 +263,8 @@ inline void test_spherical_sine_distance_framebuffer_error() {
     {
       Canvas canvas(fx);
       Scan::SphericalPolygon::draw_solid<W, H, SineDistance>(
-          pipeline, canvas, basis, c.radius, c.sides, color, c.phase);
+          pipeline, canvas, Render::Polygon(basis, c.radius, c.sides, -c.phase),
+          color);
     }
     fx.advance_display();
     // Guard against both paths drawing nothing.
@@ -305,13 +311,13 @@ inline void test_overlapping_fills_composite_blend() {
     math::Basis basis = math::make_basis(math::Quaternion(), math::Y_AXIS);
     // First fill: red at half alpha over black -> red*0.5.
     Scan::PlanarPolygon::draw<W, H, false>(
-        pipe, c, basis, /*radius=*/0.6f, /*sides=*/6,
+        pipe, c, Render::Polygon(basis, /*radius=*/0.6f, /*sides=*/6),
         [](const math::Vector &, Fragment &f) {
           f.color = Color4(Pixel(RED, 0, 0), 0.5f);
         });
     // Second fill: green at half alpha over the red -> red*0.25 + green*0.5.
     Scan::PlanarPolygon::draw<W, H, false>(
-        pipe, c, basis, /*radius=*/0.6f, /*sides=*/6,
+        pipe, c, Render::Polygon(basis, /*radius=*/0.6f, /*sides=*/6),
         [](const math::Vector &, Fragment &f) {
           f.color = Color4(Pixel(0, GREEN, 0), 0.5f);
         });

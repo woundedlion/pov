@@ -196,13 +196,13 @@ inline void test_star_polygon_cull_covers_aa_fringe() {
     math::Basis basis = math::make_basis(math::Quaternion(), axis);
     for (float radius : {0.03f, 0.3f, 0.9f}) {
       for (int sides : {5, 8}) {
-        SDF::Star star(basis, radius, sides, 0.0f);
+        SDF::Star star(Render::Star(basis, radius, sides));
         total += expect_cull_covers_fringe<W, H>(star, "star");
 
-        SDF::PlanarPolygon poly(basis, radius, sides, 0.0f);
+        SDF::PlanarPolygon poly(Render::Polygon(basis, radius, sides));
         total += expect_cull_covers_fringe<W, H>(poly, "planar polygon");
 
-        SDF::SphericalPolygon sphpoly(basis, radius, sides, 0.0f);
+        SDF::SphericalPolygon sphpoly(Render::Polygon(basis, radius, sides));
         total += expect_cull_covers_fringe<W, H>(sphpoly, "spherical polygon");
       }
     }
@@ -244,24 +244,24 @@ inline void test_cull_covers_interior_over_orientation_grid() {
       SDF::Ring ring(Render::Ring(basis, radius), /*thickness=*/0.25f);
       expect_cull_covers_interior<W, H>(ring, "ring");
       expect_cull_covers_painted<W, H>(ring, "ring");
-      SDF::FlatDistortedRing flat_ring(basis, radius, 0.25f);
+      SDF::FlatDistortedRing flat_ring(Render::Ring(basis, radius), 0.25f);
       expect_cull_covers_interior<W, H>(flat_ring, "flat distorted ring");
       expect_cull_covers_fringe<W, H>(flat_ring, "flat distorted ring");
 
-      SDF::SphericalPolygon spoly(basis, radius, /*sides=*/5, 0.0f);
+      SDF::SphericalPolygon spoly(Render::Polygon(basis, radius, /*sides=*/5));
       expect_cull_covers_interior<W, H>(spoly, "spherical polygon");
 
-      SDF::Star star(basis, radius, /*sides=*/5, 0.0f);
+      SDF::Star star(Render::Star(basis, radius, /*sides=*/5));
       expect_cull_covers_interior<W, H>(star, "star");
 
-      SDF::PlanarPolygon ppoly(basis, /*radius=*/radius / (math::PI_F / 2.0f),
-                               /*sides=*/6, 0.0f);
+      SDF::PlanarPolygon ppoly(Render::Polygon(
+          basis, /*radius=*/radius / (math::PI_F / 2.0f), /*sides=*/6));
       expect_cull_covers_interior<W, H>(ppoly, "planar polygon");
       const SDF::Union combined(ppoly, star);
       expect_cull_covers_interior<W, H>(combined, "polygon-star union");
       expect_cull_covers_fringe<W, H>(combined, "polygon-star union");
 
-      SDF::Flower flower(basis, radius, /*sides=*/5, 0.0f);
+      SDF::Flower flower(Render::Flower(basis, radius, /*sides=*/5));
       expect_cull_covers_interior<W, H>(flower, "flower");
       expect_cull_covers_painted<W, H>(flower, "flower");
     }
@@ -336,10 +336,10 @@ inline void test_intersection_cull_covers_interior_over_polygon_pairs() {
   for (const Pose &pose : POSES) {
     math::Basis basis_a = math::make_basis(math::Quaternion(), pose.axis_a);
     math::Basis basis_b = math::make_basis(math::Quaternion(), pose.axis_b);
-    Poly poly_a(basis_a, pose.radius_a / (math::PI_F / 2.0f), /*sides=*/6,
-                0.0f);
-    Poly poly_b(basis_b, pose.radius_b / (math::PI_F / 2.0f), /*sides=*/5,
-                0.4f);
+    Poly poly_a(
+        Render::Polygon(basis_a, pose.radius_a / (math::PI_F / 2.0f), 6));
+    Poly poly_b(Render::Polygon(basis_b, pose.radius_b / (math::PI_F / 2.0f), 5,
+                                -0.4f));
 
     SDF::Intersection<Poly, Poly> both(poly_a, poly_b);
     expect_cull_covers_interior<W, H>(both, "intersection leaf pair");
@@ -374,8 +374,8 @@ inline void test_subtract_cull_covers_interior_over_leaf_pairs() {
   for (const Pose &pose : POSES) {
     math::Basis basis_a = math::make_basis(math::Quaternion(), pose.axis_a);
     math::Basis basis_b = math::make_basis(math::Quaternion(), pose.axis_b);
-    Poly poly(basis_a, pose.radius_a / (math::PI_F / 2.0f), /*sides=*/6, 0.0f);
-    Star star(basis_b, pose.radius_b, /*sides=*/5, 0.4f);
+    Poly poly(Render::Polygon(basis_a, pose.radius_a / (math::PI_F / 2.0f), 6));
+    Star star(Render::Star(basis_b, pose.radius_b, 5, -0.4f));
 
     SDF::Subtract<Poly, Star> carved(poly, star);
     expect_cull_covers_interior<W, H>(carved, "subtract leaf pair");
@@ -410,10 +410,10 @@ inline void test_smooth_union_cull_covers_fringe_over_leaf_pairs() {
   for (const Pose &pose : POSES) {
     math::Basis basis_a = math::make_basis(math::Quaternion(), pose.axis_a);
     math::Basis basis_b = math::make_basis(math::Quaternion(), pose.axis_b);
-    Poly poly_a(basis_a, pose.radius_a / (math::PI_F / 2.0f), /*sides=*/6,
-                0.0f);
-    Poly poly_b(basis_b, pose.radius_b / (math::PI_F / 2.0f), /*sides=*/5,
-                0.4f);
+    Poly poly_a(
+        Render::Polygon(basis_a, pose.radius_a / (math::PI_F / 2.0f), 6));
+    Poly poly_b(Render::Polygon(basis_b, pose.radius_b / (math::PI_F / 2.0f), 5,
+                                -0.4f));
 
     SDF::SmoothUnion<Poly, Poly> welded(poly_a, poly_b, /*k=*/0.25f);
     expect_cull_covers_fringe<W, H>(welded, "smooth union leaf pair");
@@ -433,7 +433,7 @@ inline void test_smooth_union_scans_rows_past_both_children() {
   using Poly = SDF::PlanarPolygon;
   math::Basis basis =
       math::make_basis(math::Quaternion(), math::Vector(0.2f, 1.0f, 0.1f));
-  Poly poly(basis, /*radius=*/0.5f / (math::PI_F / 2.0f), /*sides=*/6, 0.0f);
+  Poly poly(Render::Polygon(basis, /*radius=*/0.5f / (math::PI_F / 2.0f), 6));
 
   // k/6 = 0.2 rad of dilation, several pixel widths past the polygon's own cap.
   SDF::SmoothUnion<Poly, Poly> welded(poly, poly, /*k=*/1.2f);
@@ -476,7 +476,7 @@ inline void test_angular_repeat_y_axis_cull_keeps_rows_narrows_columns() {
   // Small star on the equator at azimuth 0, the sector the fold emits.
   math::Basis basis =
       math::make_basis(math::Quaternion(), math::Vector(1, 0, 0));
-  SDF::Star star(basis, /*radius=*/0.15f, /*sides=*/5, 0.0f);
+  SDF::Star star(Render::Star(basis, /*radius=*/0.15f, /*sides=*/5));
   SDF::AngularRepeat<SDF::Star> rep(star, REPS, math::Vector(0, 1, 0));
   expect_cull_covers_fringe<W, H>(rep, "angular repeat y axis");
 
@@ -700,9 +700,9 @@ inline void test_distorted_ring_cull_covers_interior_high_freq() {
       auto shift = [amp, harmonic, ph](float t) {
         return amp * std::sin(2.0f * math::PI_F * (harmonic * t + ph));
       };
-      SDF::DistortedRing ring(basis, /*radius=*/0.6f, /*thickness=*/0.12f,
-                              shift,
-                              /*max_distortion=*/amp, /*phase=*/0.0f);
+      SDF::DistortedRing ring(
+          Render::DistortedRing(Render::Ring(basis, /*radius=*/0.6f), shift),
+          /*thickness=*/0.12f, /*max_distortion=*/amp);
       expect_cull_covers_interior<W, H>(ring, "distorted ring");
       expect_cull_covers_painted<W, H>(ring, "distorted ring");
 
@@ -713,8 +713,8 @@ inline void test_distorted_ring_cull_covers_interior_high_freq() {
       for (int k = 0; k <= LUT_N; ++k)
         knots[k] = shift(static_cast<float>(k % LUT_N) / LUT_N);
       SDF::KnotPrefilter poly_pf;
-      SDF::DistortedRing poly(basis, /*radius=*/0.6f, /*thickness=*/0.12f,
-                              knots, LUT_N, /*phase=*/0.0f, poly_pf);
+      SDF::DistortedRing poly(Render::Ring(basis, /*radius=*/0.6f),
+                              /*thickness=*/0.12f, knots, LUT_N, poly_pf);
       expect_cull_covers_interior<W, H>(poly, "distorted polygon");
       expect_cull_covers_painted<W, H>(poly, "distorted polygon");
     }
@@ -728,8 +728,8 @@ inline void test_distorted_ring_cull_covers_interior_high_freq() {
   math::Basis basis =
       math::make_basis(math::Quaternion(), math::Vector(0.3f, 1.0f, 0.2f));
   SDF::KnotPrefilter asymmetric_pf;
-  SDF::DistortedRing asymmetric_ring(basis, 0.6f, 0.08f, asymmetric, ASYM_LUT_N,
-                                     0.0f, asymmetric_pf);
+  SDF::DistortedRing asymmetric_ring(Render::Ring(basis, 0.6f), 0.08f,
+                                     asymmetric, ASYM_LUT_N, asymmetric_pf);
   expect_cull_covers_interior<W, H>(asymmetric_ring, "asymmetric ring");
   expect_cull_covers_painted<W, H>(asymmetric_ring, "asymmetric ring");
 }
@@ -1122,7 +1122,8 @@ inline void test_face_pole_vertex_matches_full_scan() {
 
 /** @brief Inverted fills scan every row and retain their entire AA fringe. */
 inline void test_inverted_fill_scans_full_sphere() {
-  const auto [basis, radius] = math::get_antipode(equator_basis(), 1.5f);
+  const math::Basis basis = equator_basis();
+  constexpr float RADIUS = 1.5f;
   const auto check = [&](const auto &shape, const char *label) {
     HS_CONTEXT(label);
     const auto bounds = shape.template get_vertical_bounds<144>();
@@ -1131,11 +1132,12 @@ inline void test_inverted_fill_scans_full_sphere() {
     expect_full_row_request<288, 144>(shape, 72);
     expect_cull_covers_fringe<288, 144>(shape, label, false);
   };
-  check(SDF::SphericalPolygon(basis, radius, 5, 0.0f, true),
+  check(SDF::SphericalPolygon(Render::Polygon(basis, RADIUS, 5)),
         "spherical polygon");
-  check(SDF::Star(basis, radius, 5, 0.0f, true), "star");
-  check(SDF::PlanarPolygon(basis, radius, 6, 0.0f, true), "planar polygon");
-  check(SDF::Flower(basis, radius, 6, 0.0f, true), "flower");
+  check(SDF::Star(Render::Star(basis, RADIUS, 5)), "star");
+  check(SDF::PlanarPolygon(Render::Polygon(basis, RADIUS, 6)),
+        "planar polygon");
+  check(SDF::Flower(Render::Flower(basis, RADIUS, 6)), "flower");
 }
 
 /** @brief Non-coaxial union intervals retain painted fringe across the seam. */
@@ -1145,8 +1147,8 @@ inline void test_union_noncoaxial_fringe() {
     const auto basis = math::make_basis(math::Quaternion(), axis);
     const auto other =
         math::make_basis(math::make_rotation(math::Y_AXIS, 0.4f), axis);
-    const SDF::SphericalPolygon polygon(basis, 0.5f, 5, 0.0f);
-    const SDF::Star star(other, 0.6f, 5, 0.0f);
+    const SDF::SphericalPolygon polygon(Render::Polygon(basis, 0.5f, 5));
+    const SDF::Star star(Render::Star(other, 0.6f, 5));
     expect_cull_covers_fringe<96, 48>(SDF::Union(polygon, star),
                                       "non-coaxial union");
   }

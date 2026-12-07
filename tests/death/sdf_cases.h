@@ -14,56 +14,68 @@ namespace hs_test::death_tests {
 
 /** @brief Admits a valid shape, then probes one rejected constructor input.
  * @tparam Shape SDF leaf type.
+ * @tparam Definition Render definition the leaf prepares.
  * @param radius Probe radius.
  * @param sides Probe side count. */
-template <typename Shape>
+template <typename Shape, typename Definition>
 inline void reject_sdf_shape(float radius, int sides) {
-  (void)Shape(DEATH_IDENTITY_BASIS, opaque(0.5f), opaque(5), 0.0f);
+  (void)Shape(Definition(DEATH_IDENTITY_BASIS, opaque(0.5f), opaque(5)));
   death_admitted();
-  (void)Shape(DEATH_IDENTITY_BASIS, opaque(radius), opaque(sides), 0.0f);
+  (void)Shape(Definition(DEATH_IDENTITY_BASIS, opaque(radius), opaque(sides)));
 }
 
 /** @brief Death case: a polygon with fewer than three sides must trap. */
 inline void case_sdf_planar_polygon_side_count() {
-  reject_sdf_shape<SDF::PlanarPolygon>(0.5f, 2);
+  reject_sdf_shape<SDF::PlanarPolygon, Render::Polygon>(0.5f, 2);
 }
 
 /** @brief Pins the PlanarPolygon guard: radius must be positive. */
 inline void case_sdf_planar_polygon_zero_radius() {
-  reject_sdf_shape<SDF::PlanarPolygon>(0.0f, 5);
-}
-
-/** @brief Pins the PlanarPolygon guard: radius exceeds a hemisphere (build inverted). */
-inline void case_sdf_planar_polygon_wide_radius() {
-  reject_sdf_shape<SDF::PlanarPolygon>(1.5f, 5);
+  reject_sdf_shape<SDF::PlanarPolygon, Render::Polygon>(0.0f, 5);
 }
 
 /** @brief Pins the SphericalPolygon guard: sides must be at least 3. */
 inline void case_sdf_spherical_polygon_side_count() {
-  reject_sdf_shape<SDF::SphericalPolygon>(0.5f, 2);
+  reject_sdf_shape<SDF::SphericalPolygon, Render::Polygon>(0.5f, 2);
 }
 
 /** @brief Pins the SphericalPolygon guard: radius must be positive. */
 inline void case_sdf_spherical_polygon_zero_radius() {
-  reject_sdf_shape<SDF::SphericalPolygon>(0.0f, 5);
+  reject_sdf_shape<SDF::SphericalPolygon, Render::Polygon>(0.0f, 5);
 }
 
 /** @brief Pins the Star guard: sides must be at least 3. */
-inline void case_sdf_star_side_count() { reject_sdf_shape<SDF::Star>(0.5f, 2); }
+inline void case_sdf_star_side_count() {
+  reject_sdf_shape<SDF::Star, Render::Star>(0.5f, 2);
+}
 
 /** @brief Pins the Star guard: radius must be positive. */
 inline void case_sdf_star_zero_radius() {
-  reject_sdf_shape<SDF::Star>(0.0f, 5);
+  reject_sdf_shape<SDF::Star, Render::Star>(0.0f, 5);
 }
 
-/** @brief Pins the Star guard: radius exceeds a hemisphere (build inverted). */
-inline void case_sdf_star_wide_radius() {
-  reject_sdf_shape<SDF::Star>(1.5f, 5);
+/** @brief Pins the Star guard against a shape collapsed onto the antipode. */
+inline void case_sdf_star_antipode_radius() {
+  reject_sdf_shape<SDF::Star, Render::Star>(2.0f, 5);
 }
 
 /** @brief Pins the Flower guard: sides must be at least 3. */
 inline void case_sdf_flower_side_count() {
-  reject_sdf_shape<SDF::Flower>(0.5f, 2);
+  reject_sdf_shape<SDF::Flower, Render::Flower>(0.5f, 2);
+}
+
+/** @brief Pins the regular-shape guard: radius below 0. */
+inline void case_render_shape_negative_radius() {
+  (void)Render::Star(DEATH_IDENTITY_BASIS, opaque(0.5f), 5);
+  death_admitted();
+  (void)Render::Star(DEATH_IDENTITY_BASIS, opaque(-0.5f), 5);
+}
+
+/** @brief Pins the regular-shape guard: radius past the antipode. */
+inline void case_render_shape_excess_radius() {
+  (void)Render::Polygon(DEATH_IDENTITY_BASIS, opaque(2.0f), 5);
+  death_admitted();
+  (void)Render::Polygon(DEATH_IDENTITY_BASIS, opaque(2.5f), 5);
 }
 
 /**
@@ -83,8 +95,8 @@ inline void case_sdf_angular_repeat_nonunit_axis() {
 inline void case_sdf_distorted_ring_zero_knots() {
   const float KNOTS[1] = {0.0f};
   SDF::KnotPrefilter pf;
-  SDF::DistortedRing ring(DEATH_IDENTITY_BASIS, opaque(0.5f), opaque(0.05f),
-                          KNOTS, opaque(0), opaque(0.0f),
+  SDF::DistortedRing ring(Render::Ring(DEATH_IDENTITY_BASIS, opaque(0.5f)),
+                          opaque(0.05f), KNOTS, opaque(0),
                           pf); // no knot cells -> trap
   (void)ring;
 }
@@ -93,8 +105,8 @@ inline void case_sdf_distorted_ring_zero_knots() {
 inline void case_sdf_distorted_ring_one_knots() {
   const float KNOTS[1] = {0.0f};
   SDF::KnotPrefilter pf;
-  SDF::DistortedRing ring(DEATH_IDENTITY_BASIS, opaque(0.5f), opaque(0.05f),
-                          KNOTS, opaque(1), opaque(0.0f), pf);
+  SDF::DistortedRing ring(Render::Ring(DEATH_IDENTITY_BASIS, opaque(0.5f)),
+                          opaque(0.05f), KNOTS, opaque(1), pf);
   (void)ring;
 }
 
@@ -102,8 +114,8 @@ inline void case_sdf_distorted_ring_one_knots() {
 inline void case_sdf_distorted_ring_two_knots() {
   const float KNOTS[2] = {0.0f};
   SDF::KnotPrefilter pf;
-  SDF::DistortedRing ring(DEATH_IDENTITY_BASIS, opaque(0.5f), opaque(0.05f),
-                          KNOTS, opaque(2), opaque(0.0f), pf);
+  SDF::DistortedRing ring(Render::Ring(DEATH_IDENTITY_BASIS, opaque(0.5f)),
+                          opaque(0.05f), KNOTS, opaque(2), pf);
   (void)ring;
 }
 
@@ -138,25 +150,10 @@ inline void case_transformed_torus_invalid_minor_radius() {
 }
 
 /**
- * @brief Death case: a spherical polygon wider than a hemisphere must trap.
- * @details Build such a shape inverted about its antipode instead.
- */
-inline void case_sdf_spherical_polygon_wide_radius() {
-  reject_sdf_shape<SDF::SphericalPolygon>(1.5f, 5);
-}
-
-/**
- * @brief Death case: a flower wider than a hemisphere must trap.
- */
-inline void case_sdf_flower_wide_radius() {
-  reject_sdf_shape<SDF::Flower>(1.5f, 5);
-}
-
-/**
  * @brief Death case: a zero-radius flower must trap.
  */
 inline void case_sdf_flower_zero_radius() {
-  reject_sdf_shape<SDF::Flower>(0.0f, 5);
+  reject_sdf_shape<SDF::Flower, Render::Flower>(0.0f, 5);
 }
 
 /**
@@ -221,19 +218,10 @@ inline void case_sdf_ring_negative_thickness() {
 }
 
 /**
- * @brief Death case: a distorted ring wider than the antipode must trap.
- */
-inline void case_sdf_distorted_ring_radius_past_antipode() {
-  SDF::FlatDistortedRing ring(DEATH_IDENTITY_BASIS, opaque(2.5f),
-                              opaque(0.05f));
-  (void)ring;
-}
-
-/**
  * @brief Death case: a distorted ring with a negative half-width must trap.
  */
 inline void case_sdf_distorted_ring_negative_thickness() {
-  SDF::FlatDistortedRing ring(DEATH_IDENTITY_BASIS, opaque(0.5f),
+  SDF::FlatDistortedRing ring(Render::Ring(DEATH_IDENTITY_BASIS, opaque(0.5f)),
                               opaque(-0.05f));
   (void)ring;
 }
@@ -253,22 +241,27 @@ inline void case_sdf_line_negative_thickness() {
  */
 inline void case_sdf_distorted_ring_null_shift() {
   ScalarFn shift; // default-constructed -> empty
-  SDF::DistortedRing ring(DEATH_IDENTITY_BASIS, opaque(0.5f), opaque(0.05f),
-                          shift, opaque(0.1f), opaque(0.0f));
+  SDF::DistortedRing ring(
+      Render::DistortedRing(Render::Ring(DEATH_IDENTITY_BASIS, opaque(0.5f)),
+                            shift),
+      opaque(0.05f), opaque(0.1f));
   (void)ring;
 }
 
 /** @brief Distorted rings reject negative maximum distortion. */
 inline void case_sdf_distorted_ring_negative_distortion() {
   ScalarFn shift = [](float) { return 0.0f; };
-  SDF::DistortedRing ring(DEATH_IDENTITY_BASIS, opaque(0.5f), opaque(0.05f),
-                          shift, opaque(-0.1f), 0.0f);
+  SDF::DistortedRing ring(
+      Render::DistortedRing(Render::Ring(DEATH_IDENTITY_BASIS, opaque(0.5f)),
+                            shift),
+      opaque(0.05f), opaque(-0.1f));
   (void)ring;
 }
 
 /** @brief Rejects a non-positive smooth-union blend width. */
 inline void case_sdf_smooth_union_zero_radius() {
-  const SDF::PlanarPolygon polygon(DEATH_IDENTITY_BASIS, .5f, 3, 0.f);
+  const SDF::PlanarPolygon polygon(
+      Render::Polygon(DEATH_IDENTITY_BASIS, .5f, 3));
   SDF::SmoothUnion<SDF::PlanarPolygon, SDF::PlanarPolygon> shape(
       polygon, polygon, opaque(0.f));
   (void)shape;

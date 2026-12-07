@@ -6,7 +6,7 @@
 
 #include "core/render/plot/column_walk.h"
 #include "core/render/render_policy.h"
-#include "core/render/ring.h"
+#include "core/render/shapes.h"
 #include <algorithm>
 #include <concepts>
 #include <cmath>
@@ -427,14 +427,6 @@ template <int W> static inline int ring_lut_stride(float r_val) {
   return std::max(1, static_cast<int>(inv));
 }
 
-/** @brief Antipode-folded working basis and the ring's colatitude trig. */
-struct RingFrame {
-  math::Basis basis; ///< Working basis, flipped to the antipode past radius 1.
-  float theta_eq;    ///< Ring colatitude (radians).
-  float sin_theta;   ///< Tangent-plane radius of the ring.
-  float cos_theta;   ///< Ring offset along the pole axis.
-};
-
 /** @brief Evaluates a circular vertex with exact half-turn tangent symmetry.
  * @tparam W Material angle grid size.
  * @param basis Ring basis with u at progress 0.
@@ -637,20 +629,6 @@ draw_ring_columns(PipelineT &pipeline, Canvas &canvas,
         motion_bound + spin, SOURCE_POSITIONS, spin,
         ColumnWalkFrame<W, H>::of(canvas));
   }
-}
-
-/**
- * @brief Resolves the frame of a radius-(0-2) ring drawn on `basis`.
- * @param basis Orientation basis.
- * @param radius Angular radius (0-2).
- * @details Folds radius > 1 to the antipode, then derives the colatitude and
- * its sine/cosine.
- * @return The ring's frame.
- */
-inline RingFrame ring_frame(const math::Basis &basis, float radius) {
-  auto res = math::get_antipode(basis, radius);
-  const float theta_eq = res.second * (math::PI_F / 2.0f);
-  return {res.first, theta_eq, sinf(theta_eq), cosf(theta_eq)};
 }
 
 /**
@@ -913,16 +891,15 @@ struct Ring {
  */
 struct PlanarProjection {
   /**
-   * @brief Chart basis for a shape of @p radius drawn on @p basis.
-   * @param basis Shape orientation basis.
-   * @param radius Shape radius (0-2); past 1 the chart centers on the
-   * antipode.
+   * @brief Chart basis for a shape's edges.
+   * @param shape Shape whose edges the chart straightens; past radius 1 the
+   *        chart centers on the antipode.
    * @param storage Receives the chart basis.
    * @return Pointer to @p storage.
    */
-  static const math::Basis *edge_basis(const math::Basis &basis, float radius,
+  static const math::Basis *edge_basis(const Render::RegularShape &shape,
                                        math::Basis &storage) {
-    storage = radius > 1.0f ? planar_chart_basis(-basis.v) : basis;
+    storage = shape.folded() ? planar_chart_basis(-shape.basis.v) : shape.basis;
     return &storage;
   }
 
@@ -934,7 +911,7 @@ struct PlanarProjection {
 struct GeodesicProjection {
   /** @brief No chart; edges are great circles.
    *  @return nullptr. */
-  static const math::Basis *edge_basis(const math::Basis &, float,
+  static const math::Basis *edge_basis(const Render::RegularShape &,
                                        math::Basis &) {
     return nullptr;
   }
@@ -954,27 +931,24 @@ struct GeodesicProjection {
   }
 };
 
-/** @brief Polygon with projection-selected edges. */
+/**
+ * @brief Polygon with projection-selected edges over a Render::Polygon.
+ * Registers:
+ *  v0: Perimeter progress; corner k carries k / sides
+ *  v1: Arc length (radians)
+ *  v2: Corner index
+ */
 template <typename Projection> struct Polygon {
   /**
-   * @brief Samples a polygon.
-   * @param points Output fragment list; num_sides+1 fragments are appended.
-   * @param basis Orientation basis.
-   * @param radius Polygon radius.
-   * @param num_sides Number of sides.
-   * @param phase Rotation phase (radians).
-   * @details Past radius 1 the corners sit on the antipodal basis
-   * (math::get_antipode) at radius 2 − r.
+   * @brief Samples a polygon's corners.
+   * @param points Output fragment list; sides+1 fragments are appended.
+   * @param polygon Polygon to sample; fragment k is corner k.
    */
-  static void sample(Fragments &points, const math::Basis &basis, float radius,
-                     int num_sides, float phase = 0) {
+  static void sample(Fragments &points, const Render::Polygon &polygon) {
+    const int num_sides = polygon.sides;
     HS_CHECK(num_sides >= 1, "Polygon::sample: num_sides %d < 1", num_sides);
     const size_t start_idx = points.size();
-    const auto corners = math::get_antipode(basis, radius);
-    Ring::sample(points,
-                 Render::Ring(corners.first, corners.second,
-                              phase + math::PI_F / num_sides),
-                 num_sides);
+    Ring::sample(points, polygon.corner_ring(), num_sides);
     Projection::finish_polygon_sample(points, start_idx);
   }
 
@@ -984,30 +958,25 @@ template <typename Projection> struct Polygon {
    * @tparam PipelineT Render pipeline type.
    * @param pipeline Render pipeline.
    * @param canvas Target canvas.
-   * @param basis Orientation basis.
-   * @param radius Polygon radius.
-   * @param num_sides Number of sides.
+   * @param polygon Polygon to draw.
    * @param fragment_shader Shader function.
    * @param vertex_shader Optional vertex shader.
-   * @param phase Rotation phase.
    */
   template <int W, int H, typename PipelineT = PipelineRef>
-  static void draw(PipelineT &pipeline, Canvas &canvas,
-                   const math::Basis &basis, float radius, int num_sides,
-                   FragmentShaderRef fragment_shader,
-                   VertexShaderRef vertex_shader, float phase = 0) {
+  static void
+  draw(PipelineT &pipeline, Canvas &canvas, const Render::Polygon &polygon,
+       FragmentShaderRef fragment_shader, VertexShaderRef vertex_shader) {
+    const int num_sides = polygon.sides;
     HS_CHECK(num_sides >= 1, "Polygon::draw: num_sides %d < 1", num_sides);
     math::Basis projection_basis;
     const math::Basis *edge_basis =
-        Projection::edge_basis(basis, radius, projection_basis);
+        Projection::edge_basis(polygon, projection_basis);
 
     draw_fragments<W, H>(pipeline, canvas, vertex_shader, fragment_shader,
                          {.capacity = static_cast<size_t>(num_sides + 2),
                           .omit_end = true,
                           .planar_basis = edge_basis},
-                         [&](Fragments &points) {
-                           sample(points, basis, radius, num_sides, phase);
-                         });
+                         [&](Fragments &points) { sample(points, polygon); });
   }
 
   /**
@@ -1016,25 +985,21 @@ template <typename Projection> struct Polygon {
    * @tparam PipelineT Render pipeline type.
    * @param pipeline Render pipeline.
    * @param canvas Target canvas.
-   * @param basis Orientation basis.
-   * @param radius Polygon radius.
-   * @param num_sides Number of sides.
+   * @param polygon Polygon to draw.
    * @param fragment_shader Shader function.
-   * @param phase Rotation phase.
    */
   template <int W, int H, typename PipelineT = PipelineRef>
   static void draw(PipelineT &pipeline, Canvas &canvas,
-                   const math::Basis &basis, float radius, int num_sides,
-                   FragmentShaderRef fragment_shader, float phase = 0) {
-    draw<W, H>(pipeline, canvas, basis, radius, num_sides, fragment_shader, {},
-               phase);
+                   const Render::Polygon &polygon,
+                   FragmentShaderRef fragment_shader) {
+    draw<W, H>(pipeline, canvas, polygon, fragment_shader, {});
   }
 };
 
 /**
- * @brief Distorted Ring.
+ * @brief Distorted ring over a Render::DistortedRing.
  * Registers:
- *  v0: Angular progress (0.0 -> 1.0)
+ *  v0: Progress (0.0 -> 1.0) under the Render::Ring rule
  *  v1: Cumulative arc length (radians), still route only
  *  v2: Index
  */
@@ -1046,72 +1011,44 @@ struct DistortedRing {
    * @tparam PipelineT,ShaderT Pipeline and shader types.
    * @param pipeline Rendering pipeline.
    * @param canvas Destination canvas.
-   * @param basis Frame-end world basis for the still draw.
-   * @param radius Ring radius.
-   * @param shift_fn Frame-end radial distortion for the still draw.
+   * @param shape Frame-end world ring for the still draw.
    * @param shader Fragment shader, optionally reading time.
-   * @param geometry Source vertex endpoint evaluator. Only evaluate, path
-   *        and vertex_path are read; shaders receive world positions.
+   * @param geometry Source vertex endpoint evaluator, vertex i at progress
+   *        i / W of @p shape's rule. Only evaluate, path and vertex_path are
+   *        read; shaders receive world positions.
    * @param poses Column-time world poses.
    * @param spin Bound on the poses' rotation over the frame, radians. */
   template <int W, int H, typename PipelineT, typename ShaderT>
   HS_HOT_FLASH_MEMBER static void
-  draw_timed(PipelineT &pipeline, Canvas &canvas, const math::Basis &basis,
-             float radius, ScalarFn shift_fn, ShaderT shader,
+  draw_timed(PipelineT &pipeline, Canvas &canvas,
+             const Render::DistortedRing &shape, ShaderT shader,
              const GeometryCallback &geometry,
              const Spacetime::PoseTable *poses, float spin) {
     if (Spacetime::flat_surface()) {
       auto still = [&](const math::Vector &p, Fragment &f) HS_HOT_INLINE {
         Spacetime::shade_at_time(shader, 1.0f, p, f);
       };
-      draw<W, H>(pipeline, canvas, basis, radius, shift_fn, still);
+      draw<W, H>(pipeline, canvas, shape, still);
       return;
     }
     draw_ring_columns<W, H>(pipeline, canvas, geometry, shader, poses, spin);
   }
 
   /**
-   * @brief Calculates a single point on a distorted ring.
-   * @param shift_fn Radial distortion sampled at angle/(2π).
-   * @param basis Orientation basis.
-   * @param radius Base radius.
-   * @param angle Angular position around the ring (radians).
-   * @return Normalized unit sphere point on the distorted ring.
-   * @details Same geometry as sample() at phase 0, computed with direct
-   * cosf/sinf, so not bit-identical to sample(). A ring drawn with a non-zero
-   * phase is rotated away from the returned point.
-   */
-  static math::Vector fn_point(ScalarFn shift_fn, const math::Basis &basis,
-                               float radius, float angle) {
-    const RingFrame frame = ring_frame(basis, radius);
-    const math::Vector &v = frame.basis.v;
-    const math::Vector &u = frame.basis.u;
-    const math::Vector &w = frame.basis.w;
-
-    const float polar = frame.theta_eq + shift_fn(angle / (2.0f * math::PI_F));
-    math::Vector u_temp = (u * cosf(angle)) + (w * sinf(angle));
-    HS_PLOT_COUNT(normalizations);
-    return ((v * cosf(polar)) + (u_temp * sinf(polar))).normalized();
-  }
-
-  /**
    * @brief Samples a distorted ring.
    * @tparam W,H Rasterization resolution (drives the W-sample count and LUT).
    * @param points Output fragment list; W+1 fragments are appended.
-   * @param basis Orientation basis.
-   * @param radius Base radius.
-   * @param shift_fn Radial distortion sampled per vertex.
-   * @param phase Rotation phase (radians).
+   * @param shape Ring to sample; sample i sits at progress i / W.
    */
   template <int W, int H>
-  static void sample(Fragments &points, const math::Basis &basis, float radius,
-                     ScalarFn shift_fn, float phase = 0) {
-    const RingFrame frame = ring_frame(basis, radius);
-    const math::Vector &v = frame.basis.v;
-    const math::Vector &u = frame.basis.u;
-    const math::Vector &w = frame.basis.w;
-    const float r_val = frame.sin_theta;
-    const float d_val = frame.cos_theta;
+  static void sample(Fragments &points, const Render::DistortedRing &shape) {
+    const math::Basis &basis = shape.centerline.basis;
+    const math::Vector &v = basis.v;
+    const math::Vector &u = basis.u;
+    const math::Vector &w = basis.w;
+    const float theta_eq = shape.centerline.polar();
+    const float r_val = sinf(theta_eq);
+    const float d_val = cosf(theta_eq);
 
     const int NUM_SAMPLES = W;
     const float STEP = 2.0f * math::PI_F / NUM_SAMPLES;
@@ -1119,14 +1056,14 @@ struct DistortedRing {
     // Precompute phase for angle-addition: cos/sin(θ+φ) via TrigLUT
     if (!math::TrigLUT<W, H>::initialized)
       math::TrigLUT<W, H>::init();
-    const float cos_phase = cosf(phase);
-    const float sin_phase = sinf(phase);
+    const float cos_phase = cosf(shape.centerline.phase_origin);
+    const float sin_phase = sinf(shape.centerline.phase_origin);
 
     sample_closed_ring(points, NUM_SAMPLES, [&](int i) {
       float theta = i * STEP;
       math::Vector u_temp = ring_tangent<W, H>(i, u, w, cos_phase, sin_phase);
 
-      float shift = shift_fn(theta / (2.0f * math::PI_F));
+      float shift = shape.shift(theta / (2.0f * math::PI_F));
       float cos_shift = cosf(shift);
       float sin_shift = sinf(shift);
 
@@ -1144,23 +1081,18 @@ struct DistortedRing {
    * @tparam PipelineT Render pipeline type.
    * @param pipeline Render pipeline.
    * @param canvas Target canvas.
-   * @param basis Orientation basis.
-   * @param radius Base radius.
-   * @param shift_fn Distortion function.
+   * @param shape Ring to draw.
    * @param fragment_shader Shader function.
    * @param vertex_shader Optional vertex shader.
-   * @param phase Rotation phase.
    */
   template <int W, int H, typename PipelineT = PipelineRef>
-  static void draw(PipelineT &pipeline, Canvas &canvas,
-                   const math::Basis &basis, float radius, ScalarFn shift_fn,
-                   FragmentShaderRef fragment_shader,
-                   VertexShaderRef vertex_shader, float phase = 0) {
-    draw_fragments<W, H>(pipeline, canvas, vertex_shader, fragment_shader,
-                         {.capacity = W + 2, .omit_end = true},
-                         [&](Fragments &points) {
-                           sample<W, H>(points, basis, radius, shift_fn, phase);
-                         });
+  static void
+  draw(PipelineT &pipeline, Canvas &canvas, const Render::DistortedRing &shape,
+       FragmentShaderRef fragment_shader, VertexShaderRef vertex_shader) {
+    draw_fragments<W, H>(
+        pipeline, canvas, vertex_shader, fragment_shader,
+        {.capacity = W + 2, .omit_end = true},
+        [&](Fragments &points) { sample<W, H>(points, shape); });
   }
 
   /**
@@ -1169,25 +1101,21 @@ struct DistortedRing {
    * @tparam PipelineT Render pipeline type.
    * @param pipeline Render pipeline.
    * @param canvas Target canvas.
-   * @param basis Orientation basis.
-   * @param radius Base radius.
-   * @param shift_fn Distortion function.
+   * @param shape Ring to draw.
    * @param fragment_shader Shader function.
-   * @param phase Rotation phase.
    */
   template <int W, int H, typename PipelineT = PipelineRef>
   static void draw(PipelineT &pipeline, Canvas &canvas,
-                   const math::Basis &basis, float radius, ScalarFn shift_fn,
-                   FragmentShaderRef fragment_shader, float phase = 0) {
-    draw<W, H>(pipeline, canvas, basis, radius, shift_fn, fragment_shader, {},
-               phase);
+                   const Render::DistortedRing &shape,
+                   FragmentShaderRef fragment_shader) {
+    draw<W, H>(pipeline, canvas, shape, fragment_shader, {});
   }
 };
 
 /**
- * @brief Star shape with projection-selected edges.
+ * @brief Star shape with projection-selected edges over a Render::Star.
  * Registers:
- *  v0: Perimeter progress (0.0 -> 1.0)
+ *  v0: Perimeter progress; corner i carries i / (2 * sides)
  *  v1: Arc Length (radians)
  *  v2: Vertex index
  */
@@ -1207,18 +1135,18 @@ public:
 
 private:
   static void sample_positions_impl(Fragments &points,
-                                    const math::Basis &work_basis,
-                                    int num_sides, float phase,
+                                    const math::Basis &corner_basis,
+                                    const Render::Star &star,
                                     const RadiusTrig &radius_trig,
                                     const StepTrig &step_trig) {
     const size_t start_idx = points.size();
-    float cos_theta = cosf(phase);
-    float sin_theta = sinf(phase);
-    for (int i = 0; i < num_sides * 2; ++i) {
+    float cos_theta = cosf(star.phase_origin);
+    float sin_theta = sinf(star.phase_origin);
+    for (int i = 0; i < star.sides * 2; ++i) {
       Fragment f;
       const float sin_r = radius_trig.sine[i & 1];
       const float cos_r = radius_trig.cosine[i & 1];
-      f.pos = polar_point(work_basis, cos_r, sin_r, cos_theta, sin_theta);
+      f.pos = polar_point(corner_basis, cos_r, sin_r, cos_theta, sin_theta);
       points.push_back(f);
       const float next_cos =
           cos_theta * step_trig.cosine - sin_theta * step_trig.sine;
@@ -1229,24 +1157,24 @@ private:
   }
 
   template <bool EmitRegisters>
-  static void sample_impl(Fragments &points, const math::Basis &basis,
-                          float radius, int num_sides, float phase) {
+  static void sample_impl(Fragments &points, const Render::Star &star) {
+    const int num_sides = star.sides;
     HS_CHECK(num_sides >= 1, "Star::sample: num_sides %d < 1", num_sides);
-    const RingFrame frame = ring_frame(basis, radius);
-
-    float inner_radius = frame.theta_eq * STAR_INNER_RATIO;
-    float angle_step = math::PI_F / num_sides;
-    const float sin_radius[2] = {frame.sin_theta, sinf(inner_radius)};
-    const float cos_radius[2] = {frame.cos_theta, cosf(inner_radius)};
+    const math::Basis corner_basis = star.corner_basis();
+    const float outer_radius = star.corner_polar();
+    const float inner_radius = star.inner_polar();
+    const float angle_step = math::PI_F / num_sides;
+    const float sin_radius[2] = {sinf(outer_radius), sinf(inner_radius)};
+    const float cos_radius[2] = {cosf(outer_radius), cosf(inner_radius)};
 
     if constexpr (EmitRegisters) {
       auto position = [&](int i) {
-        float theta = phase + i * angle_step;
+        float theta = star.phase_origin + i * angle_step;
         float sin_r = sin_radius[i & 1];
         float cos_r = cos_radius[i & 1];
         float cos_t = cosf(theta);
         float sin_t = sinf(theta);
-        math::Vector p = polar_point(frame.basis, cos_r, sin_r, cos_t, sin_t);
+        math::Vector p = polar_point(corner_basis, cos_r, sin_r, cos_t, sin_t);
         HS_PLOT_COUNT(normalizations);
         p.normalize();
         return p;
@@ -1258,23 +1186,17 @@ private:
           {cos_radius[0], cos_radius[1]},
       };
       const StepTrig step_trig = {sinf(angle_step), cosf(angle_step)};
-      sample_positions_impl(points, frame.basis, num_sides, phase, radius_trig,
-                            step_trig);
+      sample_positions_impl(points, corner_basis, star, radius_trig, step_trig);
     }
   }
 
   template <bool EmitRegisters>
   static void sample_continuous_impl(Fragments &points,
-                                     const math::Basis &basis, float radius,
-                                     int num_sides, float phase) {
+                                     const Render::Star &star) {
+    const int num_sides = star.sides;
     HS_CHECK(num_sides >= 1, "Star::sample_continuous: num_sides %d < 1",
              num_sides);
-    HS_CHECK(radius >= 0.0f && radius <= 2.0f,
-             "Star::sample_continuous: radius %d/1000 outside [0, 2]",
-             (radius > -1.0e6f && radius < 1.0e6f)
-                 ? static_cast<int>(radius * 1000.0f)
-                 : static_cast<int>(INT32_MIN));
-
+    const float radius = star.radius;
     const float outer_radius = radius * (math::PI_F / 2.0f);
     const float inner_radius =
         radius <= 1.0f
@@ -1287,11 +1209,11 @@ private:
     const float cos_radius[2] = {cosf(outer_radius), cosf(inner_radius)};
 
     auto position = [&](int i) {
-      const float theta = phase + i * angle_step;
+      const float theta = star.phase_origin + i * angle_step;
       const float sin_r = sin_radius[i & 1];
       const float cos_r = cos_radius[i & 1];
       math::Vector p =
-          polar_point(basis, cos_r, sin_r, cosf(theta), sinf(theta));
+          polar_point(star.basis, cos_r, sin_r, cosf(theta), sinf(theta));
       HS_PLOT_COUNT(normalizations);
       p.normalize();
       return p;
@@ -1313,10 +1235,10 @@ private:
 public:
   /** @brief Computes reusable radius trigonometry for position-only sampling.
    *  @param radius Outer radius (0-2).
-   *  @return Outer and inner radius trig. */
+   *  @return Outer and inner corner radius trig. */
   static RadiusTrig radius_trig(float radius) {
-    const float work_radius = radius > 1.0f ? 2.0f - radius : radius;
-    const float outer_radius = work_radius * (math::PI_F / 2.0f);
+    const float outer_radius =
+        Render::RegularShape::corner_radius_of(radius) * (math::PI_F / 2.0f);
     const float inner_radius = outer_radius * STAR_INNER_RATIO;
     return {{sinf(outer_radius), sinf(inner_radius)},
             {cosf(outer_radius), cosf(inner_radius)}};
@@ -1331,52 +1253,41 @@ public:
   }
 
   /**
-   * @brief Samples a star shape.
-   * @param points Output fragment list; num_sides*2+1 fragments are appended.
-   * @param basis Orientation basis.
-   * @param radius Outer radius.
-   * @param num_sides Number of points.
-   * @param phase Rotation phase (radians).
+   * @brief Samples a star's corners.
+   * @param points Output fragment list; sides*2+1 fragments are appended.
+   * @param star Star to sample; fragment i is corner i.
    */
-  static void sample(Fragments &points, const math::Basis &basis, float radius,
-                     int num_sides, float phase = 0) {
-    sample_impl<true>(points, basis, radius, num_sides, phase);
+  static void sample(Fragments &points, const Render::Star &star) {
+    sample_impl<true>(points, star);
   }
 
   /**
    * @brief Samples only star positions, leaving fragment registers at defaults.
-   * @param points Output fragment list; num_sides*2+1 fragments are appended.
-   * @param basis Orientation basis.
-   * @param radius Outer radius.
-   * @param num_sides Number of points.
-   * @param phase Rotation phase (radians).
+   * @param points Output fragment list; sides*2+1 fragments are appended.
+   * @param star Star to sample; fragment i is corner i.
    * @note Steps the vertex angle by an angle-addition recurrence and skips the
    *   per-vertex normalize sample() does; positions come back off-unit by
    *   ~4e-6, inside what rasterize()'s fast paths plot verbatim.
    */
-  static void sample_positions(Fragments &points, const math::Basis &basis,
-                               float radius, int num_sides, float phase = 0) {
-    sample_impl<false>(points, basis, radius, num_sides, phase);
+  static void sample_positions(Fragments &points, const Render::Star &star) {
+    sample_impl<false>(points, star);
   }
 
   /**
    * @brief Samples positions with caller-cached trigonometric values.
-   * @param points Output fragment list; num_sides*2+1 fragments are appended.
-   * @param basis Orientation basis.
-   * @param radius Outer radius.
-   * @param num_sides Number of points.
-   * @param phase Rotation phase (radians).
-   * @param radius_trig radius_trig() of @p radius.
-   * @param step_trig step_trig() of @p num_sides.
+   * @param points Output fragment list; sides*2+1 fragments are appended.
+   * @param star Star to sample; fragment i is corner i.
+   * @param radius_trig radius_trig() of the star's radius.
+   * @param step_trig step_trig() of the star's point count.
    */
-  static void sample_positions(Fragments &points, const math::Basis &basis,
-                               float radius, int num_sides, float phase,
+  static void sample_positions(Fragments &points, const Render::Star &star,
                                const RadiusTrig &radius_trig,
                                const StepTrig &step_trig) {
+    const int num_sides = star.sides;
     HS_CHECK(num_sides >= 1, "Star::sample_positions: num_sides %d < 1",
              num_sides);
 #if HS_ENABLE_STRUCTURAL_AUDITS
-    const RadiusTrig expected_radius = Star::radius_trig(radius);
+    const RadiusTrig expected_radius = Star::radius_trig(star.radius);
     const StepTrig expected_step = Star::step_trig(num_sides);
     bool cache_matches = true;
     for (int i = 0; i < 2; ++i) {
@@ -1389,8 +1300,7 @@ public:
     cache_matches &= fabsf(step_trig.cosine - expected_step.cosine) < 1e-6f;
     HS_CHECK(cache_matches, "Star: cached trigonometry does not match inputs");
 #endif
-    const math::Basis work_basis = math::get_antipode(basis, radius).first;
-    sample_positions_impl(points, work_basis, num_sides, phase, radius_trig,
+    sample_positions_impl(points, star.corner_basis(), star, radius_trig,
                           step_trig);
   }
 
@@ -1398,53 +1308,46 @@ public:
    * @brief Samples positions with caller-cached trigonometric values, plus
    *        each vertex's coordinates in the chart its planar edges are straight
    *        in.
-   * @param points Output fragment list; num_sides*2+1 fragments are appended.
-   * @param chart_x Receives num_sides * 2 chart x coordinates.
-   * @param chart_y Receives num_sides * 2 chart y coordinates.
-   * @param basis Orientation basis.
-   * @param radius Outer radius.
-   * @param num_sides Number of points.
-   * @param phase Rotation phase (radians).
-   * @param radius_trig Star::radius_trig(radius).
-   * @param step_trig Star::step_trig(num_sides).
-   * @param edge_chart The chart PlanarProjection::edge_basis gives @p radius.
+   * @param points Output fragment list; sides*2+1 fragments are appended.
+   * @param chart_x Receives sides * 2 chart x coordinates.
+   * @param chart_y Receives sides * 2 chart y coordinates.
+   * @param star Star to sample; fragment i is corner i.
+   * @param radius_trig Star::radius_trig(star.radius).
+   * @param step_trig Star::step_trig(star.sides).
+   * @param edge_chart The chart PlanarProjection::edge_basis gives @p star.
    * @details The coordinates follow the vertex angle recurrence, so no vertex
    * needs an azimuthal projection.
    */
-  HS_HOT_FLASH_MEMBER static void
-  sample_chart_positions(Fragments &points, float *chart_x, float *chart_y,
-                         const math::Basis &basis, float radius, int num_sides,
-                         float phase, const RadiusTrig &radius_trig,
-                         const StepTrig &step_trig,
-                         const math::Basis &edge_chart)
+  HS_HOT_FLASH_MEMBER static void sample_chart_positions(
+      Fragments &points, float *chart_x, float *chart_y,
+      const Render::Star &star, const RadiusTrig &radius_trig,
+      const StepTrig &step_trig, const math::Basis &edge_chart)
     requires std::same_as<Projection, PlanarProjection>
   {
 #if HS_ENABLE_STRUCTURAL_AUDITS
     math::Basis chart_storage;
     const math::Basis &expected_chart =
-        *Projection::edge_basis(basis, radius, chart_storage);
+        *Projection::edge_basis(star, chart_storage);
     const bool chart_matches =
         (edge_chart.u - expected_chart.u).magnitude() < 1e-6f &&
         (edge_chart.v - expected_chart.v).magnitude() < 1e-6f &&
         (edge_chart.w - expected_chart.w).magnitude() < 1e-6f;
     HS_CHECK(chart_matches, "Star: edge chart does not match inputs");
 #endif
-    sample_positions(points, basis, radius, num_sides, phase, radius_trig,
-                     step_trig);
+    sample_positions(points, star, radius_trig, step_trig);
     float m00 = 1.0f, m01 = 0.0f, m10 = 0.0f, m11 = 1.0f;
-    if (radius > 1.0f) {
-      const math::Basis work_basis = math::get_antipode(basis, radius).first;
-      m00 = math::dot(work_basis.u, edge_chart.u);
-      m01 = math::dot(work_basis.w, edge_chart.u);
-      m10 = math::dot(work_basis.u, edge_chart.w);
-      m11 = math::dot(work_basis.w, edge_chart.w);
+    if (star.folded()) {
+      const math::Basis corner_basis = star.corner_basis();
+      m00 = math::dot(corner_basis.u, edge_chart.u);
+      m01 = math::dot(corner_basis.w, edge_chart.u);
+      m10 = math::dot(corner_basis.u, edge_chart.w);
+      m11 = math::dot(corner_basis.w, edge_chart.w);
     }
-    const float work_radius = radius > 1.0f ? 2.0f - radius : radius;
-    const float outer = work_radius * (math::PI_F / 2.0f);
+    const float outer = star.corner_polar();
     const float chart_radius[2] = {outer, outer * STAR_INNER_RATIO};
-    float cos_theta = cosf(phase);
-    float sin_theta = sinf(phase);
-    for (int i = 0; i < num_sides * 2; ++i) {
+    float cos_theta = cosf(star.phase_origin);
+    float sin_theta = sinf(star.phase_origin);
+    for (int i = 0; i < star.sides * 2; ++i) {
       const float r = chart_radius[i & 1];
       chart_x[i] = r * (m00 * cos_theta + m01 * sin_theta);
       chart_y[i] = r * (m10 * cos_theta + m11 * sin_theta);
@@ -1457,31 +1360,22 @@ public:
 
   /**
    * @brief Samples Star levels that continue to the opposite pole.
-   * @param points Output fragment list; num_sides*2+1 fragments are appended.
-   * @param basis Orientation basis.
-   * @param radius Outer radius in [0, 2].
-   * @param num_sides Number of points.
-   * @param phase Rotation phase (radians).
+   * @param points Output fragment list; sides*2+1 fragments are appended.
+   * @param star Star level; its supplied basis applies at every radius.
    */
-  static void sample_continuous(Fragments &points, const math::Basis &basis,
-                                float radius, int num_sides, float phase = 0) {
-    sample_continuous_impl<true>(points, basis, radius, num_sides, phase);
+  static void sample_continuous(Fragments &points, const Render::Star &star) {
+    sample_continuous_impl<true>(points, star);
   }
 
   /**
    * @brief Samples only positions of Star levels that continue to the opposite
    * pole. Fragment registers keep their defaults.
-   * @param points Output fragment list; num_sides*2+1 fragments are appended.
-   * @param basis Orientation basis.
-   * @param radius Outer radius in [0, 2].
-   * @param num_sides Number of points.
-   * @param phase Rotation phase (radians).
+   * @param points Output fragment list; sides*2+1 fragments are appended.
+   * @param star Star level; its supplied basis applies at every radius.
    */
   static void sample_continuous_positions(Fragments &points,
-                                          const math::Basis &basis,
-                                          float radius, int num_sides,
-                                          float phase = 0) {
-    sample_continuous_impl<false>(points, basis, radius, num_sides, phase);
+                                          const Render::Star &star) {
+    sample_continuous_impl<false>(points, star);
   }
 
   /**
@@ -1490,30 +1384,25 @@ public:
    * @tparam PipelineT Render pipeline type.
    * @param pipeline Render pipeline.
    * @param canvas Target canvas.
-   * @param basis Orientation basis.
-   * @param radius Outer radius.
-   * @param num_sides Number of points.
+   * @param star Star to draw.
    * @param fragment_shader Shader function.
    * @param vertex_shader Optional vertex shader.
-   * @param phase Rotation phase.
    */
   template <int W, int H, typename PipelineT = PipelineRef>
   static void draw(PipelineT &pipeline, Canvas &canvas,
-                   const math::Basis &basis, float radius, int num_sides,
-                   FragmentShaderRef fragment_shader,
-                   VertexShaderRef vertex_shader, float phase = 0) {
+                   const Render::Star &star, FragmentShaderRef fragment_shader,
+                   VertexShaderRef vertex_shader) {
+    const int num_sides = star.sides;
     HS_CHECK(num_sides >= 1, "Star::draw: num_sides %d < 1", num_sides);
     math::Basis projection_basis;
     const math::Basis *edge_basis =
-        Projection::edge_basis(basis, radius, projection_basis);
+        Projection::edge_basis(star, projection_basis);
 
     draw_fragments<W, H>(pipeline, canvas, vertex_shader, fragment_shader,
                          {.capacity = static_cast<size_t>(num_sides * 2 + 2),
                           .omit_end = true,
                           .planar_basis = edge_basis},
-                         [&](Fragments &points) {
-                           sample(points, basis, radius, num_sides, phase);
-                         });
+                         [&](Fragments &points) { sample(points, star); });
   }
 
   /**
@@ -1524,31 +1413,26 @@ public:
    * @tparam PipelineT Render pipeline type.
    * @param pipeline Render pipeline.
    * @param canvas Target canvas.
-   * @param basis Orientation basis.
-   * @param radius Outer radius in [0, 2].
-   * @param num_sides Number of points.
+   * @param star Star level; its supplied basis applies at every radius.
    * @param fragment_shader Shader function.
-   * @param phase Rotation phase (radians).
    */
   template <int W, int H, typename PipelineT = PipelineRef>
   static void draw_continuous(PipelineT &pipeline, Canvas &canvas,
-                              const math::Basis &basis, float radius,
-                              int num_sides, FragmentShaderRef fragment_shader,
-                              float phase = 0) {
+                              const Render::Star &star,
+                              FragmentShaderRef fragment_shader) {
+    const int num_sides = star.sides;
     HS_CHECK(num_sides >= 1, "Star::draw_continuous: num_sides %d < 1",
              num_sides);
     math::Basis projection_basis;
     const math::Basis *edge_basis =
-        Projection::edge_basis(basis, radius, projection_basis);
+        Projection::edge_basis(star, projection_basis);
 
-    draw_fragments<W, H>(pipeline, canvas, {}, fragment_shader,
-                         {.capacity = static_cast<size_t>(num_sides * 2 + 2),
-                          .omit_end = true,
-                          .planar_basis = edge_basis},
-                         [&](Fragments &points) {
-                           sample_continuous(points, basis, radius, num_sides,
-                                             phase);
-                         });
+    draw_fragments<W, H>(
+        pipeline, canvas, {}, fragment_shader,
+        {.capacity = static_cast<size_t>(num_sides * 2 + 2),
+         .omit_end = true,
+         .planar_basis = edge_basis},
+        [&](Fragments &points) { sample_continuous(points, star); });
   }
 
   /**
@@ -1557,25 +1441,21 @@ public:
    * @tparam PipelineT Render pipeline type.
    * @param pipeline Render pipeline.
    * @param canvas Target canvas.
-   * @param basis Orientation basis.
-   * @param radius Outer radius.
-   * @param num_sides Number of points.
+   * @param star Star to draw.
    * @param fragment_shader Shader function.
-   * @param phase Rotation phase.
    */
   template <int W, int H, typename PipelineT = PipelineRef>
   static void draw(PipelineT &pipeline, Canvas &canvas,
-                   const math::Basis &basis, float radius, int num_sides,
-                   FragmentShaderRef fragment_shader, float phase = 0) {
-    draw<W, H>(pipeline, canvas, basis, radius, num_sides, fragment_shader, {},
-               phase);
+                   const Render::Star &star,
+                   FragmentShaderRef fragment_shader) {
+    draw<W, H>(pipeline, canvas, star, fragment_shader, {});
   }
 };
 
 /**
- * @brief Flower shape.
+ * @brief Flower shape over a Render::Flower.
  * Registers:
- *  v0: Perimeter progress (0.0 -> 1.0)
+ *  v0: Perimeter progress; vertex i carries i / (2 * sides)
  *  v1: Arc Length (radians) — cumulative rendered arc
  *  v2: Vertex index
  * @note Selects PLANAR (azimuthal-equidistant) edges, with a geodesic fallback
@@ -1583,38 +1463,34 @@ public:
  *       rendered path.
  */
 struct Flower {
-  /** @brief Centers the planar petal chart opposite the ring.
-   * @param basis Orientation basis.
-   * @param radius Outer radius.
+  /** @brief Centers the planar petal chart opposite the flower.
+   * @param flower Flower whose edges the chart straightens.
    * @return Chart basis in which straight edges bow outward into petals. */
-  static math::Basis chart_basis(const math::Basis &basis, float radius) {
-    return planar_chart_basis(math::get_antipode(basis, radius).first.v);
+  static math::Basis chart_basis(const Render::Flower &flower) {
+    return planar_chart_basis(flower.corner_basis().v);
   }
 
   /**
-   * @brief Samples a flower shape.
-   * @param points Output fragment list; num_sides*2+1 fragments are appended.
-   * @param basis Orientation basis.
-   * @param radius Outer radius.
-   * @param num_sides Number of petals.
-   * @param phase Rotation phase (radians).
+   * @brief Samples a flower's vertices.
+   * @param points Output fragment list; sides*2+1 fragments are appended.
+   * @param flower Flower to sample; fragment i is vertex i.
    */
-  static void sample(Fragments &points, const math::Basis &basis, float radius,
-                     int num_sides, float phase = 0) {
+  static void sample(Fragments &points, const Render::Flower &flower) {
+    const int num_sides = flower.sides;
     HS_CHECK(num_sides >= 1, "Flower::sample: num_sides %d < 1", num_sides);
-    const RingFrame frame = ring_frame(basis, radius);
+    const math::Basis corner_basis = flower.corner_basis();
 
-    float apothem = math::PI_F - frame.theta_eq;
+    float apothem = math::PI_F - flower.corner_polar();
     float safe_apothem = fminf(apothem, math::PI_F - 1e-4f);
     float angle_step = math::PI_F / num_sides;
     const float sin_r = sinf(safe_apothem);
     const float cos_r = cosf(safe_apothem);
 
     sample_closed_ring(points, num_sides * 2, [&](int i) {
-      float theta = phase + i * angle_step;
+      float theta = flower.phase_origin + i * angle_step;
       float cos_t = cosf(theta);
       float sin_t = sinf(theta);
-      math::Vector p = polar_point(frame.basis, cos_r, sin_r, cos_t, sin_t);
+      math::Vector p = polar_point(corner_basis, cos_r, sin_r, cos_t, sin_t);
       HS_PLOT_COUNT(normalizations);
       p.normalize();
       return p;
@@ -1627,28 +1503,23 @@ struct Flower {
    * @tparam PipelineT Render pipeline type.
    * @param pipeline Render pipeline.
    * @param canvas Target canvas.
-   * @param basis Orientation basis.
-   * @param radius Outer radius.
-   * @param num_sides Number of petals.
+   * @param flower Flower to draw.
    * @param fragment_shader Shader function.
    * @param vertex_shader Optional vertex shader.
-   * @param phase Rotation phase.
    */
   template <int W, int H, typename PipelineT = PipelineRef>
-  static void draw(PipelineT &pipeline, Canvas &canvas,
-                   const math::Basis &basis, float radius, int num_sides,
-                   FragmentShaderRef fragment_shader,
-                   VertexShaderRef vertex_shader, float phase = 0) {
+  static void
+  draw(PipelineT &pipeline, Canvas &canvas, const Render::Flower &flower,
+       FragmentShaderRef fragment_shader, VertexShaderRef vertex_shader) {
+    const int num_sides = flower.sides;
     HS_CHECK(num_sides >= 1, "Flower::draw: num_sides %d < 1", num_sides);
-    math::Basis planar_basis = chart_basis(basis, radius);
+    math::Basis planar_basis = chart_basis(flower);
 
     draw_fragments<W, H>(pipeline, canvas, vertex_shader, fragment_shader,
                          {.capacity = static_cast<size_t>(num_sides * 2 + 2),
                           .omit_end = true,
                           .planar_basis = &planar_basis},
-                         [&](Fragments &points) {
-                           sample(points, basis, radius, num_sides, phase);
-                         });
+                         [&](Fragments &points) { sample(points, flower); });
   }
 
   /**
@@ -1657,18 +1528,14 @@ struct Flower {
    * @tparam PipelineT Render pipeline type.
    * @param pipeline Render pipeline.
    * @param canvas Target canvas.
-   * @param basis Orientation basis.
-   * @param radius Outer radius.
-   * @param num_sides Number of petals.
+   * @param flower Flower to draw.
    * @param fragment_shader Shader function.
-   * @param phase Rotation phase.
    */
   template <int W, int H, typename PipelineT = PipelineRef>
   static void draw(PipelineT &pipeline, Canvas &canvas,
-                   const math::Basis &basis, float radius, int num_sides,
-                   FragmentShaderRef fragment_shader, float phase = 0) {
-    draw<W, H>(pipeline, canvas, basis, radius, num_sides, fragment_shader, {},
-               phase);
+                   const Render::Flower &flower,
+                   FragmentShaderRef fragment_shader) {
+    draw<W, H>(pipeline, canvas, flower, fragment_shader, {});
   }
 };
 } // namespace Plot

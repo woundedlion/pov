@@ -813,8 +813,8 @@ inline void test_displacement_field_ring_pool_abandoned_slot() {
 
   for (int x = 0; x <= LUT_N; ++x)
     first.shift_row[x] = 0.0f;
-  pool.commit(2, 0.5f, LUT_N, basis, 0.5f, 0.03f, first.shift_row, LUT_N, 0.0f,
-              nullptr);
+  pool.commit(2, 0.5f, LUT_N, Render::Ring(basis, 0.5f), 0.03f, first.shift_row,
+              LUT_N, nullptr);
   HS_EXPECT_EQ(pool.size(), 1);
   HS_EXPECT_EQ(pool.slot_of(2), 0);
   HS_EXPECT_EQ(pool.slot_of(0), Pool::CULLED);
@@ -846,8 +846,10 @@ inline void test_displacement_field_ring_pool_capacity_release() {
     pool.begin_frame();
     const int committed = frame == 0 ? slots : 3;
     for (int i = 0; i < committed; ++i)
-      pool.commit(i, 1.0f, 16, basis, 0.5f, 0.03f,
-                  ScalarFn([](float) { return 0.0f; }), 0.0f, 0.0f);
+      pool.commit(i, 1.0f, 16,
+                  Render::DistortedRing(Render::Ring(basis, 0.5f),
+                                        [](float) { return 0.0f; }),
+                  0.03f, 0.0f);
     HS_EXPECT_EQ(pool.size(), committed);
     for (int i = 0; i < committed; ++i)
       HS_EXPECT_EQ(pool.slot_of(i), i);

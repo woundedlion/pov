@@ -32,7 +32,8 @@ inline void test_star_sample_unit_length_closed() {
 
   math::Basis b = math::make_basis(
       math::Quaternion(0.91f, 0.13f, -0.27f, 0.28f).normalized(), math::X_AXIS);
-  Plot::Star<Plot::PlanarProjection>::sample(points, b, 0.5f, SIDES, 0.0f);
+  Plot::Star<Plot::PlanarProjection>::sample(points,
+                                             Render::Star(b, 0.5f, SIDES));
 
   // 2*sides vertices + 1 close fragment.
   HS_EXPECT_SIZE_OR_RETURN(points, (size_t)(SIDES * 2 + 1));
@@ -88,12 +89,12 @@ inline void test_star_sample_radius_trig_parity() {
         actual.bind(plot_arena(), sides * 2 + 2);
         positions.bind(plot_arena(), sides * 2 + 2);
         cached_positions.bind(plot_arena(), sides * 2 + 2);
-        Plot::Star<Plot::PlanarProjection>::sample(actual, b, radius, sides,
-                                                   phase);
+        Plot::Star<Plot::PlanarProjection>::sample(
+            actual, Render::Star(b, radius, sides, phase));
         Plot::Star<Plot::PlanarProjection>::sample_positions(
-            positions, b, radius, sides, phase);
+            positions, Render::Star(b, radius, sides, phase));
         Plot::Star<Plot::PlanarProjection>::sample_positions(
-            cached_positions, b, radius, sides, phase,
+            cached_positions, Render::Star(b, radius, sides, phase),
             Plot::Star<Plot::PlanarProjection>::radius_trig(radius),
             Plot::Star<Plot::PlanarProjection>::step_trig(sides));
 
@@ -176,10 +177,10 @@ inline void test_star_continuous_matches_standard_near_side() {
     Fragments continuous;
     standard.bind(plot_arena(), 16);
     continuous.bind(plot_arena(), 16);
-    Plot::Star<Plot::PlanarProjection>::sample(standard, basis, radius, 7,
-                                               0.37f);
-    Plot::Star<Plot::PlanarProjection>::sample_continuous(continuous, basis,
-                                                          radius, 7, 0.37f);
+    Plot::Star<Plot::PlanarProjection>::sample(
+        standard, Render::Star(basis, radius, 7, 0.37f));
+    Plot::Star<Plot::PlanarProjection>::sample_continuous(
+        continuous, Render::Star(basis, radius, 7, 0.37f));
     HS_EXPECT_SIZE_OR_RETURN(standard, size_t{15});
     HS_EXPECT_SIZE_OR_RETURN(standard, continuous.size());
     for (size_t i = 0; i < standard.size(); ++i) {
@@ -199,11 +200,11 @@ inline void test_star_continuous_crosses_equator() {
   seam.bind(plot_arena(), 16);
   above.bind(plot_arena(), 16);
   Plot::Star<Plot::PlanarProjection>::sample_continuous_positions(
-      below, basis, 0.9999f, 7, 0.37f);
+      below, Render::Star(basis, 0.9999f, 7, 0.37f));
   Plot::Star<Plot::PlanarProjection>::sample_continuous_positions(
-      seam, basis, 1.0f, 7, 0.37f);
+      seam, Render::Star(basis, 1.0f, 7, 0.37f));
   Plot::Star<Plot::PlanarProjection>::sample_continuous_positions(
-      above, basis, 1.0001f, 7, 0.37f);
+      above, Render::Star(basis, 1.0001f, 7, 0.37f));
   HS_EXPECT_SIZE_OR_RETURN(seam, size_t{15});
   HS_EXPECT_SIZE_OR_RETURN(below, seam.size());
   HS_EXPECT_SIZE_OR_RETURN(above, seam.size());
@@ -222,7 +223,7 @@ inline void test_star_continuous_collapses_at_antipode() {
   points.bind(plot_arena(), 16);
   const int SIDES = 7;
   Plot::Star<Plot::PlanarProjection>::sample_continuous_positions(
-      points, basis, 2.0f, SIDES, 0.37f);
+      points, Render::Star(basis, 2.0f, SIDES, 0.37f));
   HS_EXPECT_SIZE_OR_RETURN(points, (size_t)(SIDES * 2 + 1));
   for (const Fragment &point : points)
     HS_EXPECT_LT(math::angle_between(point.pos, -basis.v), 0.001f);
@@ -241,7 +242,7 @@ inline void test_flower_sample_unit_length_closed() {
 
   math::Basis b = math::make_basis(
       math::Quaternion(0.91f, 0.13f, -0.27f, 0.28f).normalized(), math::X_AXIS);
-  Plot::Flower::sample(points, b, 0.5f, SIDES, 0.0f);
+  Plot::Flower::sample(points, Render::Flower(b, 0.5f, SIDES));
 
   HS_EXPECT_SIZE_OR_RETURN(points, (size_t)(SIDES * 2 + 1));
   for (size_t i = 0; i < points.size(); ++i) {
