@@ -98,7 +98,7 @@ class TestMain(unittest.TestCase):
             text = (f"{root.as_posix()}/a.h:12: warning: The following parameter "
                     "of f(int x) is not documented:\n  parameter 'x'\n")
             with mock.patch.object(cov, "source_files", return_value=["a.h"]), \
-                 mock.patch.object(cov, "run_doxygen", return_value=text), \
+                 mock.patch.object(cov, "run_doxygen", return_value=cov.parse(text, root)), \
                  contextlib.redirect_stdout(io.StringIO()) as output, \
                  contextlib.redirect_stderr(io.StringIO()):
                 self.assertEqual(cov.main(["--root", str(root)]), 1)
@@ -109,7 +109,7 @@ class TestMain(unittest.TestCase):
             root = Path(directory)
             (root / "a.h").write_text("/** @file */", encoding="utf-8")
             with mock.patch.object(cov, "source_files", return_value=["a.h"]), \
-                 mock.patch.object(cov, "run_doxygen", return_value=""), \
+                 mock.patch.object(cov, "run_doxygen", return_value=[]), \
                  contextlib.redirect_stdout(io.StringIO()), \
                  contextlib.redirect_stderr(io.StringIO()):
                 self.assertEqual(cov.main(["--root", str(root)]), 0)
@@ -123,7 +123,7 @@ class TestAllowlist(unittest.TestCase):
             "# comment\n" + "".join(f"{path}\n" for path in allowed),
             encoding="utf-8")
         with mock.patch.object(cov, "source_files", return_value=sources), \
-             mock.patch.object(cov, "run_doxygen", return_value=text), \
+             mock.patch.object(cov, "run_doxygen", return_value=cov.parse(text, root)), \
              contextlib.redirect_stdout(io.StringIO()) as output, \
              contextlib.redirect_stderr(io.StringIO()):
             status = cov.main(["--root", str(root), "--allowlist", "allow.txt",
@@ -156,6 +156,47 @@ class TestAllowlist(unittest.TestCase):
             self.assertEqual(
                 self.run_main(root, ["a.h"], text, [], ["a.h"])[0], 0)
             self.assertEqual(self.run_main(root, ["a.h"], text, [])[0], 1)
+
+
+
+class TestUndocumentedConstructors(unittest.TestCase):
+    def test_doxygen_xml_distinguishes_user_written_undocumented_default_ctors(self):
+        def member(scope, args, line, *, name=None, doc="", body=True, access="public"):
+            name = name or scope
+            body_start = f' bodystart="{line}"' if body else ""
+            return f"""
+                <memberdef kind="function" prot="{access}">
+                  <qualifiedname>{scope}::{name}</qualifiedname>
+                  <argsstring>{args}</argsstring>
+                  <briefdescription>{doc}</briefdescription>
+                  <location file="{PREFIX}/core/probe.h" line="{line}"{body_start}/>
+                </memberdef>
+            """
+
+        with tempfile.TemporaryDirectory() as directory:
+            xml_dir = Path(directory)
+            scopes = ["CtorProbe", "Documented", "Defaulted", "Deleted", "Declared"]
+            index = "".join(f'<compound kind="struct" refid="{scope}"/>' for scope in scopes)
+            (xml_dir / "index.xml").write_text(f"<doxygenindex>{index}</doxygenindex>", encoding="utf-8")
+            members = {
+                "CtorProbe": (member("CtorProbe", "() noexcept", 3)
+                              + member("CtorProbe", "(int)", 4)
+                              + member("CtorProbe", "()", 5, name="method")
+                              + member("CtorProbe", "()", 6, name="~CtorProbe")
+                              + member("CtorProbe", "()", 7, access="private")),
+                "Documented": member("Documented", "()", 11, doc="<para>Initialize.</para>"),
+                "Defaulted": member("Defaulted", "()=default", 14, body=False),
+                "Deleted": member("Deleted", "()=delete", 17, body=False),
+                "Declared": member("Declared", "()", 20, body=False),
+            }
+            for scope, declarations in members.items():
+                (xml_dir / f"{scope}.xml").write_text(
+                    f"<doxygen><compounddef><sectiondef>{declarations}"
+                    "</sectiondef></compounddef></doxygen>", encoding="utf-8")
+
+            self.assertEqual(cov.undocumented_constructors(xml_dir, ROOT), [
+                cov.Undocumented("core/probe.h", 3, "CtorProbe() noexcept",
+                                 "function", "CtorProbe")])
 
 
 class TestSilentDeclarations(unittest.TestCase):

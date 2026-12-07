@@ -73,6 +73,7 @@ static uint32_t tooling_generation = 0;
 static bool tooling_op_active = false;
 /// RAII latch on `tooling_op_active`; traps if a MeshOps call is already live.
 struct ToolingOpGuard {
+  /// Claims the module-wide scratch use for one mesh operation.
   ToolingOpGuard() {
     HS_CHECK(!tooling_op_active,
              "re-entrant MeshOps call aliases module-global tooling scratch");

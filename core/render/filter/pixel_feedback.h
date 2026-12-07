@@ -469,6 +469,9 @@ private:
   /**
    * @brief The frame's populated warp field: the cache's when the Style and
    * band allow it, otherwise a scratch field.
+   * @param scratch Arena for the uncached field and sampling workspace.
+   * @param grid Coarse layout of the frame.
+   * @param band Rows and columns the frame renders.
    * @param frame Number of the canvas the field is acquired for.
    * @param reused Set when the frame reuses the cached field unchanged.
    * @param prior Receives the field one noise step before the returned one

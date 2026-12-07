@@ -443,6 +443,7 @@ public:
     return pair_bytes(from, to) <= BYTES;
   }
 
+  /// Uses the inline storage for both tiling endpoints.
   SphereTilingEndpointStore() : SphereTilingEndpoints(storage) {
     static_assert(BYTES >= SphereTilingEdgeStore::BYTES);
   }

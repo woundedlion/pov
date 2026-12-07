@@ -54,6 +54,7 @@ struct StationaryCubicNoise : ImmutableTable {
   std::optional<Key> resident; ///< Recipe of the resident coefficient table.
   std::optional<Key> pending;  ///< Recipe queued for the next bake.
 
+  /// Installs the coefficient and byte-tap samplers for the immutable table.
   StationaryCubicNoise() : ImmutableTable{sample, sample_byte_tap} {}
 
   /** @brief Looks up a direction in the fitted cube.

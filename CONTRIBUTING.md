@@ -281,8 +281,9 @@ protected branch's `CI green` status is the authoritative correctness gate.
   docs-doxygen job) requires doc comments on the symbols it checks, an
   `@file` block for each input file, and `@param` and `@return` where applicable.
   Doxygen leaves private members and enumerators outside its undocumented-symbol
-  warnings. The gate also scans source for undocumented empty structs and
-  concepts. Its symbol exemptions cover defaulted or deleted members,
+  warnings. The gate scans source for undocumented empty structs and concepts
+  and uses Doxygen XML to check public user-written no-argument constructors.
+  Its symbol exemptions cover defaulted or deleted members,
   assignment operators, container aliases, per-model
   `Pullback::Interp::Op` contract members, effect-spec overrides of
   `Pullback::Spec` fields, trait-specialization `Type` results, test-module

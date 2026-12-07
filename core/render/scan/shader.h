@@ -53,6 +53,7 @@ struct Shader {
     float cos_dphi;   /**< cos of the ±0.25 px row rotation. */
     float sin_dphi;   /**< sin of the ±0.25 px row rotation. */
 
+    /// Precomputes the quarter-pixel row and column rotations.
     SsaaGrid() {
       constexpr float D_THETA = 0.5f * math::PI_F / static_cast<float>(W);
       const float d_phi = 0.25f * math::RADIANS_PER_ROW<H>;

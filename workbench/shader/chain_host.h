@@ -105,6 +105,7 @@ public:
   /// Compile status code.
   using ChainStatus = Pullback::Interp::ChainStatus;
 
+  /// Enables POV column strobing.
   ShaderChain() : Effect(W, H, {.strobe = true}) {}
 
   /** @brief Allocates chain storage and color resources, compiles the default

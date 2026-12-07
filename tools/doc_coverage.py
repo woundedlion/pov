@@ -7,9 +7,9 @@ drops the exempt symbol classes below, and reports each remaining source
 location once (a template's member warns once per instantiation). Among
 private members, Doxygen extracts documented virtual methods only. It skips
 global symbols in files with no `@file` block, so the gate checks file blocks.
-Doxygen never warns for an empty struct or a concept, so a source scan checks
-those for a preceding doc comment. Doxygen does not warn for undocumented
-enumerators; their descriptions require source review.
+A source scan checks empty structs and concepts for a preceding doc comment.
+The XML output identifies user-written no-argument constructors omitted from the
+warning log. Enumerator descriptions require source review.
 """
 
 from __future__ import annotations
@@ -22,6 +22,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import xml.etree.ElementTree as ET
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -73,6 +74,12 @@ class Undocumented:
     scope: str  # Enclosing scope; empty for a compound.
 
 
+def relative_source(path: str, prefix: str) -> str:
+    """Strip the repository prefix from a Doxygen source path."""
+    path = path.replace(chr(92), "/")
+    return path[len(prefix):] if path.lower().startswith(prefix.lower()) else path
+
+
 def parse(text: str, root: Path) -> list[Undocumented]:
     """Return the source-file warnings in a doxygen warning log.
 
@@ -93,9 +100,7 @@ def parse(text: str, root: Path) -> list[Undocumented]:
         other = None if match else _ANY_WARNING_RE.match(line)
         if not match and not other:
             continue
-        path = (match or other)["path"]
-        if path.lower().startswith(prefix.lower()):
-            path = path[len(prefix):]
+        path = relative_source((match or other)["path"], prefix)
         if other:
             found.append(Undocumented(path, int(other["line"]), other["text"],
                                       "warning", ""))
@@ -316,10 +321,37 @@ def linker_filter_setting() -> str:
     return f'FILTER_PATTERNS = "*.ld={prefix}\\"{interpreter}\\" tools/doc_coverage.py --linker-source"'
 
 
-def run_doxygen(doxygen: str, root: Path, paths: list[str]) -> str:
-    """Run doxygen over the Doxyfile inputs and return its warning log."""
+def undocumented_constructors(xml_dir: Path, root: Path) -> list[Undocumented]:
+    """Return undocumented public constructors with a user-written no-argument body."""
+    prefix = root.resolve().as_posix().rstrip("/") + "/"
+    found = []
+    for compound in ET.parse(xml_dir / "index.xml").getroot().findall("compound"):
+        if compound.get("kind") not in ("class", "struct", "union"):
+            continue
+        document = ET.parse(xml_dir / f"{compound.attrib['refid']}.xml")
+        definition = document.find("compounddef")
+        if definition is None or definition.get("prot") in ("private", "protected"):
+            continue
+        for member in definition.findall("sectiondef/memberdef[@kind='function']"):
+            scope, _, name = member.findtext("qualifiedname", "").rpartition("::")
+            args = member.findtext("argsstring", "")
+            location = member.find("location")
+            if (member.get("prot") != "public" or not scope or name != scope.rsplit("::", 1)[-1]
+                    or re.match(r"\(\s*(?:void\s*)?\)", args) is None or _DEFAULTED_RE.search(args)
+                    or location is None or "bodystart" not in location.attrib
+                    or member.find("briefdescription/*") is not None
+                    or member.find("detaileddescription/*") is not None):
+                continue
+            found.append(Undocumented(relative_source(location.attrib["file"], prefix),
+                                      int(location.attrib["line"]), name + args, "function", scope))
+    return found
+
+
+def run_doxygen(doxygen: str, root: Path, paths: list[str]) -> list[Undocumented]:
+    """Run Doxygen and collect its warnings and silent constructor findings."""
     with tempfile.TemporaryDirectory() as scratch:
         log = Path(scratch) / "warnings.txt"
+        xml_dir = Path(scratch) / "xml"
         overlay = [
             linker_filter_setting(),
             "EXTRACT_ALL = NO",
@@ -329,7 +361,9 @@ def run_doxygen(doxygen: str, root: Path, paths: list[str]) -> str:
             "WARN_AS_ERROR = NO",
             "GENERATE_HTML = NO",
             "GENERATE_LATEX = NO",
-            "GENERATE_XML = NO",
+            "GENERATE_XML = YES",
+            "XML_OUTPUT = xml",
+            "XML_PROGRAMLISTING = NO",
             "HAVE_DOT = NO",
             f'OUTPUT_DIRECTORY = "{Path(scratch).as_posix()}"',
             f'WARN_LOGFILE = "{log.as_posix()}"',
@@ -340,7 +374,8 @@ def run_doxygen(doxygen: str, root: Path, paths: list[str]) -> str:
         config += "\n" + "\n".join(overlay) + "\n"
         subprocess.run([doxygen, "-"], input=config, text=True, cwd=root,
                        check=True, stdout=subprocess.DEVNULL)
-        return log.read_text(encoding="utf-8", errors="replace")
+        return (parse(log.read_text(encoding="utf-8", errors="replace"), root)
+                + undocumented_constructors(xml_dir, root))
 
 
 def linker_documentation(path: Path) -> str:
@@ -379,7 +414,7 @@ def main(argv: list[str] | None = None) -> int:
             print("[doc-coverage] no source files selected", file=sys.stderr)
             return 2
         files = missing_file_blocks(args.root, sources)
-        found = parse(run_doxygen(args.doxygen, args.root, args.paths), args.root)
+        found = run_doxygen(args.doxygen, args.root, args.paths)
         for path in sources:
             found += silent_declarations(path, read_source(args.root, path))
         items = locations(found, args.root)
@@ -388,7 +423,7 @@ def main(argv: list[str] | None = None) -> int:
             items = [item for item in items if item.path in selected]
         allowed = (read_allowlist(args.root / args.allowlist)
                    if args.allowlist is not None else [])
-    except (OSError, subprocess.CalledProcessError) as exc:
+    except (OSError, subprocess.CalledProcessError, ET.ParseError) as exc:
         print(f"[doc-coverage] tooling error: {exc}", file=sys.stderr)
         return 2
     failing = set(files) | {item.path for item in items}

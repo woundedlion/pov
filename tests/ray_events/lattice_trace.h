@@ -40,6 +40,7 @@ struct TraceFixture : DepthPaletteFixture {
   /// Trace configuration borrowing the palette and crossing storage.
   SDF::LatticeTrace::Settings settings;
 
+  /// Binds the trace settings to the baked palette and crossing storage.
   TraceFixture() {
     settings.palette = &palette.view();
     settings.crossings = &crossings;

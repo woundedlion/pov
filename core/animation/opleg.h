@@ -810,6 +810,10 @@ private:
 
   /**
    * @brief Relaxes a settling leg's endpoint into tr.relaxed.
+   * @param tr State and scratch arenas for the leg.
+   * @param seed Base mesh on the Conway leg.
+   * @param arrival Unrelaxed arrival mesh.
+   * @param arena Leg arena that retains the relaxed positions.
    * @param relaxed_mesh Receives the relaxed mesh (scratch-backed).
    * @return The mesh the arrival classification is taken from: the relaxed
    * form on a forward leg, which lands on it; @p arrival on a reverse leg,
@@ -822,8 +826,11 @@ private:
   /**
    * @brief Face centroids of the mesh a Conway leg's first frame draws, the
    * geometric provenance source.
+   * @param tr State and scratch arenas for the leg.
+   * @param seed Base mesh on the Conway leg.
    * @param relaxed_mesh Relaxed start, drawn first on a reverse settling leg
    * (settle_alpha == 1 there); otherwise the plain op at t_start is.
+   * @param settle Whether the leg includes a settle phase.
    * @param start_mesh Receives the t_start mesh when it is the one drawn.
    * @return Centroids allocated from scratch_arena_a.
    */
@@ -1117,6 +1124,7 @@ private:
 
     /**
      * @brief From-palette of swept face @p f.
+     * @param f Face index in the swept mesh.
      * @param to The face's landed palette, the fallback for a newborn face,
      * which skips the crossfade.
      */

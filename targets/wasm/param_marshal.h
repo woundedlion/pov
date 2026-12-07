@@ -88,6 +88,7 @@ struct ParamStreams {
   std::vector<float> values;              ///< Per-frame values stream.
   std::vector<ParamView> views;           ///< Definitions stream.
 
+  /// Reserves storage for both parameter streams.
   ParamStreams() {
     values.reserve(CAPACITY);
     views.reserve(CAPACITY);

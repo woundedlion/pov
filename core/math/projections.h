@@ -674,6 +674,7 @@ struct AiroceanEdgeNormals {
   /// values[face][i]: normal of the edge opposite vertex i of that face.
   AiroceanVector values[AIROCEAN_FACE_COUNT][3]{};
 
+  /// Computes the edge normals from the icosahedron's oriented faces.
   constexpr AiroceanEdgeNormals() {
     for (size_t face = 0; face < AIROCEAN_FACE_COUNT; ++face) {
       values[face][0] =
