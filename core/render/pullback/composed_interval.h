@@ -483,6 +483,20 @@ private:
   }
 };
 
+/** @brief A frame context held at every frame fraction.
+ * @tparam Frame Composed frame context. */
+template <typename Frame> struct HeldFrameInterval {
+  const Frame &frame; ///< Context every fraction samples.
+
+  /** @brief Samples the held context.
+   * @return A copy of the held context. */
+  Frame at(float) const { return frame; }
+
+  /** @brief Writes the held context into separate storage.
+   * @param out Receives a copy of the held context. */
+  void at_into(Frame &out, float) const { out = frame; }
+};
+
 } // namespace Pullback
 
 namespace Spacetime {

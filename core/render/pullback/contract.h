@@ -2910,13 +2910,32 @@ public:
                                                   float cosine, float sine)
     requires(LINEAR_COLUMNS)
   {
+    return column_basis(frame, math::Vector(cosine, 0.0f, sine),
+                        math::Vector(0.0f, 1.0f, 0.0f));
+  }
+
+  /** @brief Prepares the linear rotation prefix of a meridian given by its
+   *         input directions.
+   * @param frame Prepared pipeline state.
+   * @param equator Unit input direction at the meridian's equator.
+   * @param up Unit input direction of its positive pole, orthogonal to
+   *        @p equator.
+   * @return Projection-local meridian basis. */
+  HS_FLASH_INLINE static ColumnBasis column_basis(const Frame &frame,
+                                                  const math::Vector &equator,
+                                                  const math::Vector &up)
+    requires(LINEAR_COLUMNS)
+  {
     using Projection =
         typename Detail::ColumnPrefix<NodeList>::ProjectionLeaf::Type;
     using Policy = typename Projection::ProjectionPolicy;
-    ColumnBasis rotated;
-    rotation_column_basis(frame, cosine, sine, rotated.equator, rotated.up);
-    return {math::rotate(rotated.equator, Policy::frame_conjugate(frame.ctx)),
-            math::rotate(rotated.up, Policy::frame_conjugate(frame.ctx))};
+    const auto &rotation = std::get<0>(frame.prepared);
+    const math::Vector rotated_equator =
+        NodeAt<0>::run(SphereSample{equator, 0.0f}, frame.ctx, rotation).dir;
+    const math::Vector rotated_up =
+        NodeAt<0>::run(SphereSample{up, 0.0f}, frame.ctx, rotation).dir;
+    return {math::rotate(rotated_equator, Policy::frame_conjugate(frame.ctx)),
+            math::rotate(rotated_up, Policy::frame_conjugate(frame.ctx))};
   }
 
   /** @brief Projects a latitude using the factored rotation prefix.

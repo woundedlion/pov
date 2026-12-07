@@ -80,7 +80,10 @@ add_composed_walk(Timeline &timeline, math::Orientation<> &orientation,
  * `CAMERA_SPIN_RATE`, and `WARP_NOISE_SEED` /
  * `SOURCE_NOISE_SEED` / `SURFACE_NOISE_SEED` shadows. A shade() shadow supplies
  * the per-pixel body. An optional `prepare_column_shader(frame, x)` factory
- * returns a column shader accepting latitude sine and cosine.
+ * returns a column shader accepting latitude sine and cosine. An optional
+ * `draw_composed(canvas, interval)` member replaces the shading draw:
+ * `interval` samples this draw's frame context at a frame fraction through
+ * `at` and `at_into`, and holds the frame end on a flat surface.
  * `DESCRIPTOR_DIGEST` and `PRESET_BANK_DIGEST` pin the pattern document; the
  * runtime never reads them.
  * @tparam W Canvas width in pixels.
@@ -305,17 +308,20 @@ public:
               return palette_cache_controls_eligible(value);
             });
         HS_PROFILE(fx_shader_draw);
-        Scan::Shader::draw_column_times<W, H>(
-            canvas,
-            [&](int c) -> decltype(auto) {
-              HS_PROFILE(fx_prepare_column);
-              const float fraction = Spacetime::SamplingSurface<W>::time(c);
-              if constexpr (SpecT::PERSISTENT_PREPARED_FRAME)
-                return state->prepared.emplace(sampler, fraction);
-              else
-                return Frame(sampler, fraction);
-            },
-            [](const Frame &frame) { return bind_column_shaders(frame); });
+        if constexpr (owns_draws())
+          static_cast<Derived &>(*this).draw_composed(canvas, sampler);
+        else
+          Scan::Shader::draw_column_times<W, H>(
+              canvas,
+              [&](int c) -> decltype(auto) {
+                HS_PROFILE(fx_prepare_column);
+                const float fraction = Spacetime::SamplingSurface<W>::time(c);
+                if constexpr (SpecT::PERSISTENT_PREPARED_FRAME)
+                  return state->prepared.emplace(sampler, fraction);
+                else
+                  return Frame(sampler, fraction);
+              },
+              [](const Frame &frame) { return bind_column_shaders(frame); });
       } else {
         draw_current_columns(canvas, current);
       }
@@ -340,6 +346,15 @@ public:
    */
   static HS_O3_FN Color4 shade(const math::Vector &view, const Frame &frame) {
     return RenderPipeline::shade(view, frame);
+  }
+
+  /** @brief Whether Derived draws each frame from its interval.
+   * @return True when Derived declares draw_composed(). */
+  static constexpr bool owns_draws() {
+    return requires(Derived &effect, Canvas &canvas,
+                    const HeldFrameInterval<FrameState> &held) {
+      effect.draw_composed(canvas, held);
+    };
   }
 
   /** @brief Whether the default shader supports a factored column prefix.
@@ -476,7 +491,11 @@ public:
    * @param current Frame context. */
   HS_FLASH_MEMBER void draw_current_columns(Canvas &canvas,
                                             const FrameState &current) {
-    if constexpr (SpecT::PERSISTENT_PREPARED_FRAME) {
+    if constexpr (owns_draws()) {
+      HS_PROFILE(fx_shader_draw);
+      static_cast<Derived &>(*this).draw_composed(
+          canvas, HeldFrameInterval<FrameState>{current});
+    } else if constexpr (SpecT::PERSISTENT_PREPARED_FRAME) {
       const Frame &frame = prepare_persistent_frame(current);
       HS_PROFILE(fx_shader_draw);
       draw_static_columns(canvas, frame);
