@@ -233,12 +233,13 @@ struct Twist : ApproximationDefaults {
    * @brief Applies the lens to a sphere direction.
    * @tparam FrameState Frame state type; unused.
    * @param input Unit direction on the sphere.
-   * @return `lenses::twist_lens(input)`.
+   * @return Direction rotated by the default twist profile.
    */
   template <typename FrameState>
   __attribute__((always_inline)) static math::Vector
   apply(const math::Vector &input, const FrameState &) {
-    return lenses::twist_lens(input);
+    constexpr auto PROFILE = lenses::prepare_twist_profile();
+    return lenses::twist_lens(input, PROFILE);
   }
 };
 

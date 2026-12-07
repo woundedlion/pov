@@ -19,6 +19,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <span>
+#include <type_traits>
 #include <utility>
 
 #include "core/platform/platform.h"
@@ -92,8 +93,9 @@ inline constexpr auto LOG_MANTISSA HS_PROGMEM_UNIQUE(TWIST_LOG_MANTISSA_LUT) =
 /** @brief Approximates inverse hyperbolic tangent with a polynomial and lookup.
  * @param x Value in [-TWIST_PROFILE_MAX, TWIST_PROFILE_MAX].
  * @return Odd approximation of the inverse hyperbolic tangent. */
-inline float twist_atanh(float x) {
-  const float magnitude = fabsf(x);
+constexpr float twist_atanh(float x) {
+  const float magnitude =
+      std::is_constant_evaluated() ? (x < 0.0f ? -x : x) : fabsf(x);
   if (magnitude < 0.25f) {
     const float x2 = x * x;
     return x *
@@ -109,7 +111,10 @@ inline float twist_atanh(float x) {
   const float high = TwistTable::LOG_MANTISSA[index + 1];
   constexpr float LOG_2 = 0.69314718055994530942f;
   const float logarithm = exponent * LOG_2 + low + fraction * (high - low);
-  return copysignf(0.5f * logarithm, x);
+  const float angle = 0.5f * logarithm;
+  if (std::is_constant_evaluated())
+    return x < 0.0f ? -angle : angle;
+  return copysignf(angle, x);
 }
 
 /** @brief Prepared axial twist profile. */
@@ -122,7 +127,7 @@ struct TwistProfile {
  * @param angle Total signed pole-to-pole rotation, in radians.
  * @param distribution Redistribution in [0, TWIST_DISTRIBUTION_MAX].
  * @return Profile with a linear limit at zero distribution. */
-inline TwistProfile
+constexpr TwistProfile
 prepare_twist_profile(float angle = TWIST_ANGLE,
                       float distribution = TWIST_DISTRIBUTION) {
   distribution = hs::clamp(distribution, 0.0f, TWIST_DISTRIBUTION_MAX);
