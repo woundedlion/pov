@@ -460,6 +460,77 @@ inline void test_forward_edges_reuse_end_maps() {
       });
 }
 
+/** @brief Column plots replayed grouped by column time leave every pixel as
+ *  an ungrouped draw does, through full and small replay storage, while a
+ *  time-dependent shader sees each time in fewer runs. */
+inline void test_forward_edges_group_column_times() {
+  constexpr int W = 288, H = 144;
+  using AA = Filter::Screen::AntiAlias<W, H>;
+  using Mobius = Filter::World::Mobius;
+  using Trails = Filter::World::Trails<4096>;
+  const ScopedTemporalSampling sampling(true);
+  const ColumnPipelineScene<W, H> scene;
+  const math::MobiusGenerator flow{
+      {0.1f, 0.15f}, {0.05f, -0.04f}, {-0.05f, 0.08f}};
+  math::MobiusParams params = math::mobius_exp(flow, 0.1f);
+  Render::MobiusPlacement placement(params);
+  Pipeline<W, H, Mobius, AA> mobius{Mobius(placement), AA()};
+  using Edges = ForwardSceneEdges<W, H>;
+  using Forward = Plot::ForwardEdges<W, H, decltype(mobius), Edges>;
+  static_assert(Forward::TIME_GROUPS);
+  static_assert(!Plot::ForwardEdges<W, H, Pipeline<W, H, Mobius, Trails, AA>,
+                                    Edges>::TIME_GROUPS);
+  forward_second_frame<W, H>(
+      [&](Canvas &) { placement.advance(); },
+      [&] {
+        params = math::mobius_exp(flow, 0.4f);
+        placement.advance();
+      },
+      [&](Canvas &canvas) {
+        for (const bool ring : {true, false}) {
+          HS_CONTEXT("ring", ring);
+          const Edges edges{scene, ring};
+          const auto draw = [&](Arena *arena, int &runs, int &plots) {
+            float last = -1.0f;
+            const auto shader = [&](const math::Vector &p, Fragment &f,
+                                    float t) {
+              ++plots;
+              runs += t != last;
+              last = t;
+              f.color = Color4(Pixel(uint16_t(4000 + 60000 * t),
+                                     uint16_t(30000 + 20000 * p.y),
+                                     uint16_t(1000 + 300 * f.v2)),
+                               0.6f + 0.4f * f.v0);
+            };
+            return forward_frame<W, H>(canvas, [&] {
+              Forward forward(mobius, canvas, edges, nullptr);
+              if (arena)
+                forward.group_by_time(*arena);
+              forward.draw(edges.count(), shader, false, ring, 0.0f);
+            });
+          };
+          int visit_runs = 0, visit_plots = 0;
+          const auto visited = draw(nullptr, visit_runs, visit_plots);
+          HS_EXPECT_GT(count_lit(visited), size_t{50});
+          std::vector<uint8_t> full(64 * 1024), small(4 * 1024);
+          for (auto *buffer : {&full, &small}) {
+            HS_CONTEXT("storage", buffer->size());
+            Arena arena(buffer->data(), buffer->size());
+            int runs = 0, plots = 0;
+            const auto grouped = draw(&arena, runs, plots);
+            HS_EXPECT_GT(arena.get_offset(), size_t{0});
+            HS_EXPECT_EQ(plots, visit_plots);
+            HS_EXPECT_TRUE(grouped == visited);
+            HS_EXPECT_LT(runs, visit_runs);
+            if (buffer == &full)
+              HS_EXPECT_LE(runs,
+                           (W / 2) * ((plots + Forward::GROUP_CAPACITY - 1) /
+                                      Forward::GROUP_CAPACITY));
+          }
+        }
+      });
+}
+
 /** @brief Forward-mapped lattice samples lie at most one pixel apart at the
  *  frame's start, middle and end, so the drawn arc has no gaps. */
 inline void test_forward_lattice_is_gap_free() {

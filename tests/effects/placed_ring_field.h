@@ -455,8 +455,8 @@ inline void test_placed_ring_field_write_operations() {
   }
 }
 
-/** @brief The coaxial ring stack revisits columns once per ring and
- *         re-prepares the material on each visit. */
+/** @brief The coaxial ring stack renders, each ring preparing the material
+ *         across the sweep. */
 inline void test_placed_ring_field_revisit_preset_renders() {
   constexpr int W = DEFAULT_W, H = DEFAULT_H;
   reset_globals();
@@ -476,7 +476,7 @@ inline void test_placed_ring_field_revisit_preset_renders() {
     effect.advance_display();
   }
   HS_EXPECT_EQ(field, static_cast<uint32_t>(W / 2));
-  HS_EXPECT_GT(plot, static_cast<uint32_t>(3 * (W / 2)));
+  HS_EXPECT_GT(plot, static_cast<uint32_t>(W / 2));
   int marker = 0, lit = 0;
   for (int y = 0; y < H; ++y)
     for (int x = 0; x < W; ++x) {

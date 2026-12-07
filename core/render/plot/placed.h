@@ -87,7 +87,8 @@ private:
  * @details Each edge is the local great-circle arc between its endpoints;
  * every lattice sample lands where the placement and the pipeline's world
  * stages send it at the time of each column it reaches, the frame end on a
- * flat surface.
+ * flat surface. Without history stages, column plots are shaded grouped by
+ * column time (ForwardEdges::group_by_time()).
  */
 template <int W, int H, typename PipelineT, typename PlacementT,
           typename Endpoints, typename Shader>
@@ -103,8 +104,8 @@ HS_FLASH_MEMBER void draw_placed_edges(PipelineT &pipeline, Canvas &canvas,
   } else {
     ScratchScope scope(scratch_arena_b);
     const PlacementTimes<W, PlacementT> times(placement, scratch_arena_b);
-    draw_edges_ahead<W, H>(pipeline, canvas, count, endpoints, shader, times,
-                           source_positions, chained);
+    draw_edges_ahead<W, H, true>(pipeline, canvas, count, endpoints, shader,
+                                 times, source_positions, chained);
   }
 }
 

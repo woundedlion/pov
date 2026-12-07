@@ -261,6 +261,53 @@ public:
    * @param storage KNOT_CACHE knots, or null to march twice. */
   void cache_knots(Knot *storage) { knots = storage; }
 
+  /** @brief A column plot held to be shaded and plotted in time order. */
+  struct ColumnPlot {
+    math::Vector pos; ///< Position the shader receives.
+    math::Vector q;   ///< Point entering the world stages.
+    float v0;         ///< Fragment v0.
+    float v1;         ///< Fragment v1.
+    float v2;         ///< Fragment v2.
+    int16_t column;   ///< Plotted column.
+    bool record;      ///< Whether history stages record the sample.
+  };
+
+  /// Whether column plots may replay grouped by time: no stage keeps history.
+  static constexpr bool TIME_GROUPS =
+      !PipelineT::any_2d_history && !PipelineT::any_3d_history;
+  /// Most column plots held between replays.
+  static constexpr int GROUP_CAPACITY = 512;
+  /// Fewest held column plots worth grouping.
+  static constexpr int MIN_GROUP = 32;
+
+  /**
+   * @brief Holds column plots in scratch storage and replays them grouped by
+   *        column time, so a shader that prepares per time prepares less.
+   * @param arena Scratch arena lending up to half its free bytes, reclaimed
+   *        by the caller after the draw.
+   * @details Plots of one time replay in their visit order. A pixel takes
+   * plots only in its own column, so it receives them in the order of an
+   * ungrouped draw. Without room for MIN_GROUP plots, plots are drawn at
+   * their visits.
+   */
+  void group_by_time(Arena &arena)
+    requires TIME_GROUPS
+  {
+    constexpr size_t SLACK = 3 * alignof(std::max_align_t);
+    constexpr size_t FIXED = (TIMES + 1) * sizeof(uint16_t) + SLACK;
+    constexpr size_t PER_PLOT = sizeof(ColumnPlot) + sizeof(uint16_t);
+    const size_t lend = (arena.get_capacity() - arena.get_offset()) / 2;
+    const size_t fit = lend > FIXED ? (lend - FIXED) / PER_PLOT : 0;
+    const int capacity =
+        static_cast<int>(std::min<size_t>(fit, GROUP_CAPACITY));
+    if (capacity < MIN_GROUP)
+      return;
+    plots = arena.allocate_n<ColumnPlot>(static_cast<size_t>(capacity));
+    order = arena.allocate_n<uint16_t>(static_cast<size_t>(capacity));
+    starts = arena.allocate_n<uint16_t>(TIMES + 1);
+    plot_capacity = capacity;
+  }
+
   /** @brief Selects whether an arc end's mapped points at the measured times
    *         are reused for the next arc that measures the same local points.
    * @param reuse Reuse them; on by default. */
@@ -295,11 +342,14 @@ public:
         plot_sample(edge, s, length, shader, source_positions, age);
       });
     }
+    replay(shader, age);
   }
 
 private:
   /// Endpoints are fixed over the frame.
   static constexpr bool STATIC_LOCAL = STATIC_ENDPOINTS<Endpoints>;
+  /// Distinct column times.
+  static constexpr int TIMES = Spacetime::SamplingSurface<W>::TIMES;
 
   /** @brief An edge's local arc at one time. */
   struct HeldEdge {
@@ -555,7 +605,8 @@ private:
         descending);
   }
 
-  /** @brief Shades a sample and plots its world-stage output.
+  /** @brief Shades a sample and plots its world-stage output, or holds a
+   *         column plot for replay.
    * @tparam Shader Sample shader type.
    * @param edge,s,length Edge, arc fraction and frame-end source length.
    * @param shader Sample shader.
@@ -572,15 +623,66 @@ private:
             bool source_positions, float age, const math::Vector &l,
             const math::Vector &q, const math::Vector &world, float t,
             int column, bool record) {
+    const float v0 = length > 0.0f ? s : 0.0f;
+    ColumnPlot plot{source_positions ? l : world,
+                    q,
+                    v0,
+                    v0 * length,
+                    static_cast<float>(edge),
+                    static_cast<int16_t>(column),
+                    record};
+    if constexpr (TIME_GROUPS) {
+      if (column >= 0 && plot_capacity > 0) {
+        plots[held_plots++] = plot;
+        if (held_plots == plot_capacity)
+          replay(shader, age);
+        return;
+      }
+    }
+    shade_plot(plot, shader, age, t);
+  }
+
+  /** @brief Shades and plots the held column plots, grouped by time.
+   * @tparam Shader Sample shader type.
+   * @param shader Sample shader.
+   * @param age Incoming age. */
+  template <typename Shader> void replay(Shader &shader, float age) {
+    if (!TIME_GROUPS || held_plots == 0)
+      return;
+    using Surface = Spacetime::SamplingSurface<W>;
+    std::fill_n(starts, TIMES + 1, uint16_t{0});
+    for (int i = 0; i < held_plots; ++i)
+      ++starts[Surface::index(plots[i].column) + 1];
+    for (int k = 0; k < TIMES; ++k)
+      starts[k + 1] = static_cast<uint16_t>(starts[k + 1] + starts[k]);
+    for (int i = 0; i < held_plots; ++i)
+      order[starts[Surface::index(plots[i].column)]++] =
+          static_cast<uint16_t>(i);
+    for (int i = 0; i < held_plots; ++i) {
+      const ColumnPlot &plot = plots[order[i]];
+      shade_plot(plot, shader, age, Surface::time(plot.column));
+    }
+    held_plots = 0;
+  }
+
+  /** @brief Shades a sample and plots its world-stage output.
+   * @tparam Shader Sample shader type.
+   * @param plot Sample, its registers and its column, or -1 for every tap.
+   * @param shader Sample shader.
+   * @param age Incoming age.
+   * @param t Frame fraction. */
+  template <typename Shader>
+  void shade_plot(const ColumnPlot &plot, Shader &shader, float age, float t) {
+    const int column = plot.column;
     Fragment f;
-    f.v0 = length > 0.0f ? s : 0.0f;
-    f.v1 = f.v0 * length;
-    f.v2 = static_cast<float>(edge);
+    f.v0 = plot.v0;
+    f.v1 = plot.v1;
+    f.v2 = plot.v2;
     f.age = age;
-    f.pos = source_positions ? l : world;
+    f.pos = plot.pos;
     shader(f.pos, f, t);
     pipeline.world_sample_at(
-        canvas, q, f.color.color, f.age, f.color.alpha, t, record,
+        canvas, plot.q, f.color.color, f.age, f.color.alpha, t, plot.record,
         [&](const math::Vector &v, const Pixel &c, float sample_age,
             float alpha) {
           const math::PixelCoords p = math::vector_to_pixel<W, H>(v);
@@ -591,15 +693,20 @@ private:
         });
   }
 
-  PipelineT &pipeline;        ///< Destination pipeline.
-  Canvas &canvas;             ///< Destination canvas.
-  const Endpoints &endpoints; ///< Source endpoint evaluator.
-  Ahead ahead;                ///< Placement ahead of the pipeline.
-  HeldEdge held;              ///< Static edge draw() is walking.
-  Knot *knots = nullptr;      ///< Knot replay storage, or none.
-  MappedEnd ends[2];          ///< Held arc start and end.
-  bool reuse_ends = true;     ///< Arc ends reuse held mapped points.
-  int last_column = -1;       ///< Column of the last column emit, or none.
+  PipelineT &pipeline;         ///< Destination pipeline.
+  Canvas &canvas;              ///< Destination canvas.
+  const Endpoints &endpoints;  ///< Source endpoint evaluator.
+  Ahead ahead;                 ///< Placement ahead of the pipeline.
+  HeldEdge held;               ///< Static edge draw() is walking.
+  Knot *knots = nullptr;       ///< Knot replay storage, or none.
+  MappedEnd ends[2];           ///< Held arc start and end.
+  ColumnPlot *plots = nullptr; ///< Held column plots, or none.
+  uint16_t *order = nullptr;   ///< Replay order of the held plots.
+  uint16_t *starts = nullptr;  ///< First replay slot of each time.
+  int plot_capacity = 0;       ///< Plots storage holds; 0 plots at visits.
+  int held_plots = 0;          ///< Column plots awaiting replay.
+  bool reuse_ends = true;      ///< Arc ends reuse held mapped points.
+  int last_column = -1;        ///< Column of the last column emit, or none.
 };
 
 /** @brief Draws edges placed ahead of a pipeline's world stages, mapped point
@@ -616,9 +723,11 @@ private:
  * @param ahead Placement applied ahead of the pipeline.
  * @param source_positions Shades local rather than world positions.
  * @param chained Each edge leaves its end vertex to the next edge.
- * @param age Incoming age of every sample. */
-template <int W, int H, typename PipelineT, typename Endpoints, typename Shader,
-          typename Ahead>
+ * @param age Incoming age of every sample.
+ * @tparam GROUP_TIMES Replays column plots grouped by column time when no
+ *         stage keeps history (ForwardEdges::group_by_time()). */
+template <int W, int H, bool GROUP_TIMES = false, typename PipelineT,
+          typename Endpoints, typename Shader, typename Ahead>
 HS_FLASH_MEMBER void draw_edges_ahead(PipelineT &pipeline, Canvas &canvas,
                                       size_t count, const Endpoints &endpoints,
                                       Shader &&shader, const Ahead &ahead,
@@ -631,6 +740,9 @@ HS_FLASH_MEMBER void draw_edges_ahead(PipelineT &pipeline, Canvas &canvas,
   ScratchScope scope(scratch_arena_b);
   forward.cache_knots(
       scratch_arena_b.allocate_n<typename Forward::Knot>(Forward::KNOT_CACHE));
+  ScratchScope group_scope(scratch_arena_a);
+  if constexpr (GROUP_TIMES && Forward::TIME_GROUPS)
+    forward.group_by_time(scratch_arena_a);
   const int copies = pipeline.copy_count();
   for (int copy = 0; copy < copies; ++copy) {
     pipeline.select_copy(copy);
