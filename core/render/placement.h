@@ -278,7 +278,7 @@ public:
    *        animation frame, after control updates and before any draw.
    * @details The first call seeds both endpoints from the controls.
    */
-  HS_FLASH_MEMBER void advance() {
+  HS_LATE_FLASH_MEMBER void advance() {
     if (!seeded) {
       reset();
       return;
@@ -291,10 +291,10 @@ public:
 
   /** @brief Seeds both endpoints from the controls, for activation or a
    *         seek. */
-  HS_FLASH_MEMBER void reset() {
+  HS_LATE_FLASH_MEMBER void reset() {
     end_map = controls;
     checked_endpoint(end_map);
-    arc = math::MobiusArc(end_map, end_map);
+    arc = math::MobiusArc(end_map);
     seeded = true;
   }
 
@@ -332,7 +332,8 @@ private:
   /** @brief Projectively scales an endpoint after checking it.
    * @param map Candidate endpoint.
    * @return @p map divided by its largest coefficient component. */
-  static math::MobiusParams checked_endpoint(const math::MobiusParams &map) {
+  HS_FLASH_MEMBER static math::MobiusParams
+  checked_endpoint(const math::MobiusParams &map) {
     const float peak = fmaxf(fmaxf(fmaxf(fabsf(map.a.re), fabsf(map.a.im)),
                                    fmaxf(fabsf(map.b.re), fabsf(map.b.im))),
                              fmaxf(fmaxf(fabsf(map.c.re), fabsf(map.c.im)),
@@ -358,10 +359,44 @@ private:
              "MobiusPlacement: interval generator must be finite");
   }
 
-  const math::MobiusParams &controls; ///< Live coefficients.
-  math::MobiusParams end_map;         ///< Committed frame-end map.
-  math::MobiusArc arc{{}, {}};        ///< Frame interval.
-  bool seeded = false;                ///< An interval exists.
+  const math::MobiusParams &controls;        ///< Live coefficients.
+  math::MobiusParams end_map;                ///< Committed frame-end map.
+  math::MobiusArc arc{math::MobiusParams()}; ///< Frame interval.
+  bool seeded = false;                       ///< An interval exists.
+};
+
+/**
+ * @brief Draw-scoped cache of a value prepared at a frame fraction.
+ * @tparam Prepare Callable taking a frame fraction and returning the prepared
+ *         value.
+ * @details Holds the value of the most recent fraction, so a traversal that
+ * samples many points at a few fractions prepares once per run of equal
+ * fractions. The cache reads what @p Prepare borrows; it is valid until a
+ * borrowed component's next advance().
+ */
+template <typename Prepare> class FractionCache {
+public:
+  /** @brief Prepares the frame-end value.
+   * @param prepare Preparation at a frame fraction. */
+  explicit FractionCache(Prepare prepare)
+      : prepare(std::move(prepare)), value(this->prepare(1.0f)) {}
+
+  /** @brief The value prepared at a frame fraction.
+   * @param t Frame fraction in [0, 1].
+   * @return The cached value when @p t equals the previous fraction, else
+   *         a fresh preparation at @p t. */
+  HS_HOT_INLINE const auto &at(float t) {
+    if (t != fraction) {
+      value = prepare(t);
+      fraction = t;
+    }
+    return value;
+  }
+
+private:
+  Prepare prepare;                              ///< Preparation.
+  std::invoke_result_t<Prepare &, float> value; ///< Cached value.
+  float fraction = 1.0f;                        ///< Fraction of value.
 };
 
 /**

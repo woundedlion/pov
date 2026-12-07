@@ -146,7 +146,7 @@ Visualizes the real spherical harmonics Yˡₘ(θ, φ) as a colored scalar field
 
 ### MobiusRings
 
-A latitude-longitude grid that undergoes live Möbius transformation animation via `MobiusWarpCircularTransformer`. Each column draws the grid with the warp, counter-rotation, pole holes and colour interpolated to that column's time.
+A latitude-longitude grid warped by a circling Möbius translation, placed through a `Render::MobiusPlacement` that holds each frame's warp interval. Each column draws the grid with the warp, counter-rotation, pole holes and colour at that column's time.
 
 **Parameters**: Rings, Lines, Alpha
 

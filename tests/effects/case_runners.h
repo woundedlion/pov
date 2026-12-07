@@ -35,6 +35,9 @@ void run_effect_case_mobius_rings_white_box_check_device_clip_work();
 /** @brief Runs the Mobius first frame hold case. */
 void run_effect_case_mobius_rings_white_box_check_first_frame_hold();
 
+/** @brief Runs the Mobius warp interval case. */
+void run_effect_case_mobius_rings_white_box_check_warp_interval();
+
 /** @brief Runs test_dynamo_column_time_oracle with its case context. */
 void run_effect_case_dynamo_column_time_oracle();
 

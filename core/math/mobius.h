@@ -290,6 +290,17 @@ inline bool mobius_identical(const MobiusParams &p, const MobiusParams &q) {
   return p.a == q.a && p.b == q.b && p.c == q.c && p.d == q.d;
 }
 
+/** @brief Offset of a plane translation `z -> z + b` in any projective
+ *         scale.
+ * @param params Coefficients with c = 0 and a = d nonzero.
+ * @return b / a. */
+inline Complex mobius_translation(const MobiusParams &params) {
+  HS_AUDIT_CHECK(params.c.re == 0.0f && params.c.im == 0.0f &&
+                     params.a == params.d,
+                 "mobius_translation: map must be a plane translation");
+  return params.b / params.a;
+}
+
 /** @brief Geodesic between two Mobius maps, `exp(t log(to from^-1)) from`.
  * @details The principal logarithm takes the shorter of the two elliptic
  * turns, as a slerp does. */
@@ -297,6 +308,10 @@ struct MobiusArc {
   MobiusParams from;      ///< Map at t = 0.
   MobiusGenerator step{}; ///< Generator of `to from^-1`.
   bool still;             ///< `from` and `to` are component-identical.
+
+  /** @brief Holds one map over the whole interval.
+   * @param map Nondegenerate map at every fraction. */
+  explicit MobiusArc(const MobiusParams &map) : from(map), still(true) {}
 
   /** @brief Prepares the geodesic.
    * @param start Nondegenerate map at t = 0.

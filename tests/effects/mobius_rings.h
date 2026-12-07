@@ -26,6 +26,9 @@ struct MobiusRingsWhiteBox {
     return MR::ring_polar(coordinate);
   }
   /** @brief Independent double-precision homogeneous plane translation.
+   * @details The geodesic between two plane translations translates by the
+   * linearly interpolated offset, so this is the warp interval's analytic
+   * reference at every frame fraction.
    * @param v Source unit vector.
    * @param real,imag Translation coefficients.
    * @return Warped direction. */
@@ -66,9 +69,13 @@ struct MobiusRingsWhiteBox {
     fx.params.num_lines = 2.5f;
     fx.params.alpha = 0.45f;
     typename FX::Endpoint start, end;
-    start.warp.b = math::Complex(0.7f, 0.15f);
-    end.warp.b =
-        math::Complex(0.7f + direction * 0.025f, 0.15f - direction * 0.025f);
+    const math::Complex start_offset(0.7f, 0.15f);
+    const math::Complex end_offset(0.7f + direction * 0.025f,
+                                   0.15f - direction * 0.025f);
+    fx.warp_controls.b = start_offset;
+    fx.warp.reset();
+    fx.warp_controls.b = end_offset;
+    fx.warp.advance();
     start.rotation = math::make_rotation(math::Z_AXIS, -0.13f);
     end.rotation =
         math::make_rotation(math::Z_AXIS, -0.13f + direction * 0.025f);
@@ -104,9 +111,9 @@ struct MobiusRingsWhiteBox {
                                              displacement * DIAGONAL) *
           math::slerp(first_pose, last_pose, t));
       const double real =
-          double(start.warp.b.re) + t * double(end.warp.b.re - start.warp.b.re);
+          double(start_offset.re) + t * double(end_offset.re - start_offset.re);
       const double imag =
-          double(start.warp.b.im) + t * double(end.warp.b.im - start.warp.b.im);
+          double(start_offset.im) + t * double(end_offset.im - start_offset.im);
       const auto counter = math::slerp(start.rotation, end.rotation, t);
       const auto north =
           math::rotate(translated(math::Y_AXIS, real, imag), counter)
@@ -285,6 +292,54 @@ struct MobiusRingsWhiteBox {
       lit += first[i] > 0.0f;
     }
     HS_EXPECT_GT(lit, 0u);
+  }
+  /** @brief Each frame's warp interval starts at the previous committed
+   *         endpoint, follows the translation geodesic, and its prepared
+   *         maps round-trip. */
+  static void check_warp_interval() {
+    constexpr int W = 96, H = 20;
+    reset_globals();
+    MobiusRings<W, H> effect;
+    effect.init();
+    math::Complex previous{};
+    bool moved = false;
+    for (int frame = 0; frame < 24; ++frame) {
+      HS_CONTEXT("frame", frame);
+      pin_frame_clock(frame);
+      effect.draw_frame();
+      effect.advance_display();
+      const auto &interval = effect.warp.interval();
+      const math::Complex start = math::mobius_translation(interval.from);
+      const math::Complex end = math::mobius_translation(effect.warp.end());
+      HS_EXPECT_EQ(effect.warp.end().b, effect.warp_controls.b);
+      if (frame == 0) {
+        HS_EXPECT_TRUE(interval.still);
+      } else {
+        HS_EXPECT_NEAR(start.re, previous.re, 1e-6f);
+        HS_EXPECT_NEAR(start.im, previous.im, 1e-6f);
+      }
+      moved = moved || !interval.still;
+      previous = end;
+      for (float t : {0.0f, 0.3f, 0.7f, 1.0f}) {
+        const double real = double(start.re) + t * double(end.re - start.re);
+        const double imag = double(start.im) + t * double(end.im - start.im);
+        const auto placed = effect.warp.at(t);
+        const auto rotation = math::make_rotation(math::X_AXIS, 0.4f);
+        const auto counter =
+            MR::placed_warp(effect.warp.params_at(t), rotation);
+        for (const math::Vector p :
+             {math::Vector(0.3f, -0.5f, 0.81f).normalized(), math::Y_AXIS,
+              math::Vector(-0.9f, 0.2f, -0.1f).normalized()}) {
+          HS_EXPECT_VEC(placed.to_display(p), translated(p, real, imag), 2e-5f);
+          HS_EXPECT_VEC(placed.to_local(placed.to_display(p)), p, 2e-5f);
+          HS_EXPECT_VEC(counter.to_display(p),
+                        math::rotate(translated(p, real, imag), rotation),
+                        2e-5f);
+          HS_EXPECT_VEC(counter.to_local(counter.to_display(p)), p, 2e-5f);
+        }
+      }
+    }
+    HS_EXPECT_TRUE(moved);
   }
   static float conformal_coord(float z, float phase) {
     return MR::conformal_coord(z, phase);

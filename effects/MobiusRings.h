@@ -15,6 +15,7 @@
 #include "core/animation/orientation.h"
 #include "effects/common/palette_recipes.h"
 #include "core/engine/engine.h"
+#include "core/render/placement.h"
 #include <memory>
 
 // Numeric geometry test accessor.
@@ -52,14 +53,12 @@ public:
   static constexpr std::string_view EFFECT_ID = EFFECT_IDENTITY.machine_id;
 
   /**
-   * @brief Builds the palettes, Möbius generator, and the render filter
-   *        pipeline.
+   * @brief Builds the palettes and the render filter pipeline.
    */
   HS_FLASH_MEMBER MobiusRings()
       : Effect(W, H, pipeline_config<decltype(filters)>({.strobe = true})),
         palette(EffectPaletteRecipes::mobius_rings(
             PaletteRecipes::random_base_turns())),
-        mobius_gen(timeline),
         filters(NorthHole(math::Y_AXIS, 1.2f), SouthHole(-math::Y_AXIS, 1.2f),
                 Filter::World::Orient(orientation),
                 Filter::Screen::AntiAlias<W, H>()) {}
@@ -67,14 +66,14 @@ public:
   /**
    * @brief Sizes the arenas, exposes the user params, and arms the timeline
    *        animations.
-   * @details Arms a steady Y-axis spin, a periodic palette wipe, and
-   *          out-of-phase sine mutations driving the ring/line counts.
+   * @details Arms a circling Möbius warp, a steady Y-axis spin, a periodic
+   *          palette wipe, and out-of-phase sine mutations driving the
+   *          ring/line counts.
    */
   HS_FLASH_MEMBER void init() override {
     ArenaSplit{SCRATCH_A_BYTES, SCRATCH_B_BYTES}.configure();
     history.reset();
 
-    mobius_gen.init_storage(persistent_arena);
     filters.init_storage(persistent_arena);
     baked_palette.bake(persistent_arena, palette);
     curve_directions = persistent_arena.allocate_n<CurveDirection>(CURVE_SIDES);
@@ -86,10 +85,7 @@ public:
 
     register_described_params<&MobiusRings::parameter_fields>(params);
 
-    auto *warp = mobius_gen.spawn_pinned(0, 1.0f, 160);
-    HS_CHECK(warp, "MobiusRings: pinned warp spawn must succeed");
-
-    timeline
+    timeline.add(0, Animation::MobiusWarpCircular(warp_controls, 1.0f, 160))
         .add(0,
              Animation::Rotation<W>(orientation, math::Y_AXIS, 2 * math::PI_F,
                                     400, math::ease_linear, {.repeat = true}))
@@ -112,7 +108,8 @@ public:
 
   /**
    * @brief Advances the phase and draws one frame of rings and longitudes.
-   * @details Recomputes the holes' counter-rotation before drawing.
+   * @details Advances the warp interval, then recomputes the holes'
+   *          counter-rotation before drawing.
    */
   void draw_frame() override {
     Canvas canvas(*this);
@@ -120,6 +117,7 @@ public:
       HS_PROFILE(mr_timeline_step);
       timeline.step(canvas);
     }
+    warp.advance();
 
     {
       HS_PROFILE(mr_wipe_rebake);
@@ -131,20 +129,18 @@ public:
     float phase = static_cast<float>(timeline.frame() % SCROLL_PERIOD) /
                   static_cast<float>(SCROLL_PERIOD);
 
-    math::Vector n_trans = mobius_gen.transform(math::Y_AXIS);
-    math::Vector s_trans = mobius_gen.transform(-math::Y_AXIS);
-    math::Quaternion q = counter_rotation(n_trans + s_trans);
+    const math::MobiusParams &end_warp = warp.end();
+    const math::Quaternion q =
+        counter_rotation(math::mobius_transform(math::Y_AXIS, end_warp) +
+                         math::mobius_transform(-math::Y_AXIS, end_warp));
+    const Render::PlacedMobius placed = placed_warp(end_warp, q);
 
     filters.template get<NorthHole>().set_origin(
-        math::normalized_or(math::rotate(n_trans, q), math::Vector(1, 0, 0)));
+        placed.to_display(math::Y_AXIS));
     filters.template get<SouthHole>().set_origin(
-        math::normalized_or(math::rotate(s_trans, q), math::Vector(1, 0, 0)));
+        placed.to_display(-math::Y_AXIS));
 
-    const Endpoint end{mobius_gen.active_params(0),
-                       q,
-                       phase,
-                       params.alpha,
-                       params.num_rings,
+    const Endpoint end{q, phase, params.alpha, params.num_rings,
                        params.num_lines};
     const Endpoint start = history.start(end);
     history.capture(end);
@@ -154,8 +150,8 @@ public:
       return;
     }
 
-    draw_axis_rings(canvas, math::Y_AXIS, params.num_rings, phase, q);
-    draw_longitudes(canvas, params.num_lines, phase, q);
+    draw_axis_rings(canvas, math::Y_AXIS, params.num_rings, phase, placed);
+    draw_longitudes(canvas, params.num_lines, phase, placed);
   }
 
 private:
@@ -177,10 +173,8 @@ private:
                 "rasterize's sub-step cache at once");
   /// Vertex captures and column-time pole origins.
   static constexpr size_t SCRATCH_B_BYTES = 24 * 1024;
-  using MobiusEntity = typename MobiusWarpCircularTransformer<1>::Entity;
   static constexpr size_t FOOTPRINT_BYTES =
-      sizeof(MobiusEntity) + alignof(MobiusEntity) + sizeof(int) +
-      alignof(int) + Filter::World::Orient::storage_bytes(W) +
+      Filter::World::Orient::storage_bytes(W) +
       BakedPalette::required_arena_bytes() +
       CURVE_SIDES * sizeof(CurveDirection) + alignof(CurveDirection);
   static_assert(
@@ -207,6 +201,30 @@ private:
       return math::make_rotation(mid, math::Z_AXIS);
     }
     return math::Quaternion();
+  }
+
+  /**
+   * @brief The warp followed by a counter-rotation, prepared as one map.
+   * @param map Warp coefficients.
+   * @param rotation Counter-rotation applied after the warp.
+   * @return The composed Möbius map with its inverse.
+   */
+  static Render::PlacedMobius placed_warp(const math::MobiusParams &map,
+                                          const math::Quaternion &rotation) {
+    return Render::PlacedMobius(
+        math::mobius_compose(Render::PlacedRotation{rotation}.mobius(), map));
+  }
+
+  /**
+   * @brief The frame's warp and counter-rotation prepared at a frame fraction.
+   * @param rotation Frame counter-rotation interpolation.
+   * @param t Frame fraction in [0, 1].
+   * @return placed_warp() of the warp interval and the counter-rotation at
+   *         @p t.
+   */
+  HS_LATE_FLASH_MEMBER Render::PlacedMobius
+  placed_at(const Spacetime::TemporalRotation &rotation, float t) const {
+    return placed_warp(warp.params_at(t), rotation.sample(t));
   }
 
   /** @brief Maps a conformal ring coordinate to its polar angle.
@@ -280,15 +298,16 @@ private:
    *         (const Vector&, Fragment&).
    * @param canvas Render target for this frame.
    * @param num Fractional curve count; ceil(num) curves are drawn.
-   * @param q Counter-rotation applied after the Möbius warp.
+   * @param placed Warp and counter-rotation at the frame end.
    * @param curve_fn Supplies the {basis, radius} for curve i.
    * @param make_shader Builds curve i's fragment shader, once per curve.
-   * @details Each curve is sampled as a spherical polygon, warped through the
-   *          Möbius transform plus counter-rotation q, then rasterized.
+   * @details Each curve is sampled as a spherical polygon, mapped through
+   *          @p placed, then rasterized.
    */
   template <typename CurveFn, typename ShaderFn>
-  void draw_curves(Canvas &canvas, float num, const math::Quaternion &q,
-                   CurveFn curve_fn, ShaderFn make_shader) {
+  void draw_curves(Canvas &canvas, float num,
+                   const Render::PlacedMobius &placed, CurveFn curve_fn,
+                   ShaderFn make_shader) {
     int count = static_cast<int>(std::ceil(num));
     for (int i = 0; i < count; ++i) {
       ScratchScope frag_guard(scratch_arena_a);
@@ -304,10 +323,8 @@ private:
       // the sampler's arc-length/index registers are unused here.
       size_t n = fragments.size();
       for (size_t k = 0; k < n; ++k) {
-        math::Vector transformed = mobius_gen.transform(fragments[k].pos);
         Fragment &f = fragments[k];
-        f.pos = math::normalized_or(math::rotate(transformed, q),
-                                    math::Vector(1, 0, 0));
+        f.pos = placed.to_display(f.pos);
         f.v1 = 0.0f;
         f.v2 = 0.0f;
       }
@@ -329,17 +346,17 @@ private:
    * @param normal Axis the rings encircle, a unit vector.
    * @param num Fractional ring count; ceil(num) rings are drawn.
    * @param phase Scroll offset in [0, 1) advancing the ring radii.
-   * @param q Counter-rotation applied after the Möbius warp.
+   * @param placed Warp and counter-rotation at the frame end.
    * @details Each ring's radius spans the shared conformal log range and is
    *          scrolled by phase, mapped through an atan so spacing matches the
    *          stereographic projection.
    */
   void draw_axis_rings(Canvas &canvas, const math::Vector &normal, float num,
-                       float phase, const math::Quaternion &q) {
+                       float phase, const Render::PlacedMobius &placed) {
     const math::Basis ring_basis = math::make_basis(math::Quaternion(), normal);
 
     draw_curves(
-        canvas, num, q,
+        canvas, num, placed,
         [&](int i) -> Curve {
           float t = math::wrap((static_cast<float>(i) / num) + phase, 1.0f);
           float radius = ring_polar(t) / (math::PI_F / 2.0f);
@@ -358,15 +375,15 @@ private:
    * @param canvas Render target for this frame.
    * @param num Fractional line count; ceil(num) lines are drawn.
    * @param phase Scroll offset in [0, 1) advancing the hue gradient.
-   * @param q Counter-rotation applied after the Möbius warp.
+   * @param placed Warp and counter-rotation at the frame end.
    * @details The color comes from the conformal radius of the source great
    *          circle's parameter, so the hue gradient is anchored to the pre-warp
    *          curve and scrolls with phase.
    */
   void draw_longitudes(Canvas &canvas, float num, float phase,
-                       const math::Quaternion &q) {
+                       const Render::PlacedMobius &placed) {
     draw_curves(
-        canvas, num, q,
+        canvas, num, placed,
         [&](int i) -> Curve {
           float theta = (static_cast<float>(i) / num) * math::PI_F;
           math::Vector normal(cosf(theta), 0.0f, -sinf(theta));
@@ -387,9 +404,8 @@ private:
         });
   }
 
-  /** @brief Retained warp, counter-rotation and colour endpoint. */
+  /** @brief Retained counter-rotation and colour endpoint. */
   struct Endpoint {
-    math::MobiusParams warp;   ///< Plane transformation coefficients.
     math::Quaternion rotation; ///< Counter-rotation.
     float phase = 0.0f;        ///< Palette scroll in turns.
     float alpha = 0.0f;        ///< Overall opacity.
@@ -398,45 +414,28 @@ private:
   };
   Spacetime::Retained<Endpoint> history; ///< Previous animation endpoint.
 
-  /** @brief Blends the animated translation between frame endpoints.
-   * @param a,b Frame endpoints.
-   * @param t Frame fraction.
-   * @return Coefficients at t. */
-  static math::MobiusParams warp_at(const Endpoint &a, const Endpoint &b,
-                                    float t) {
-    math::MobiusParams warp = b.warp;
-    warp.b = a.warp.b + (b.warp.b - a.warp.b) * math::Complex(t, 0);
-    return warp;
-  }
-
   /** @brief Prepares each column's warped pole-hole filters.
-   * @param start,end Retained animation endpoints.
-   * @param rotation Frame rotation interpolation.
+   * @tparam Maps Warp and counter-rotation cache by frame fraction.
+   * @param maps Placed maps by frame fraction.
    * @param north,south Receives per-column pole-hole filters.
    */
-  HS_O3_FN HS_HOT_INLINE void
-  prepare_grid_holes(const Endpoint &start, const Endpoint &end,
-                     const Spacetime::TemporalRotation &rotation,
-                     NorthHole *north, SouthHole *south) {
+  template <typename Maps>
+  HS_O3_FN HS_HOT_INLINE void prepare_grid_holes(Maps &maps, NorthHole *north,
+                                                 SouthHole *south) {
     for (int c = 0; c <= W / 2; ++c) {
-      const float t = static_cast<float>(c) / (W / 2);
-      const auto warp = warp_at(start, end, t);
-      const auto q = rotation.sample(t);
+      const auto &placed = maps.at(static_cast<float>(c) / (W / 2));
       std::construct_at(&north[c], filters.template get<NorthHole>());
       std::construct_at(&south[c], filters.template get<SouthHole>());
-      north[c].set_origin(math::normalized_or(
-          math::rotate(math::mobius_transform(math::Y_AXIS, warp), q),
-          math::X_AXIS));
-      south[c].set_origin(math::normalized_or(
-          math::rotate(math::mobius_transform(-math::Y_AXIS, warp), q),
-          math::X_AXIS));
+      north[c].set_origin(placed.to_display(math::Y_AXIS));
+      south[c].set_origin(placed.to_display(-math::Y_AXIS));
     }
   }
 
   /** @brief Draws one grid curve, splitting a wrapped phase at its seam.
+   * @tparam Maps Warp and counter-rotation cache by frame fraction.
    * @param canvas Render target.
    * @param start,end Retained animation endpoints.
-   * @param rotation Frame rotation interpolation.
+   * @param maps Placed maps by frame fraction.
    * @param bound Warp and rotation derivative bounds.
    * @param shift Warp translation distance.
    * @param reach Maximum endpoint translation magnitude.
@@ -448,9 +447,9 @@ private:
    * @param i Curve index.
    * @param first_num,num Endpoint curve counts.
    */
+  template <typename Maps>
   HS_O3_FN HS_HOT_INLINE void draw_timed_grid_curve(
-      Canvas &canvas, const Endpoint &start, const Endpoint &end,
-      const Spacetime::TemporalRotation &rotation,
+      Canvas &canvas, const Endpoint &start, const Endpoint &end, Maps &maps,
       const Spacetime::PathBound &bound, float shift, float reach, float turn,
       float motion, float phase_delta, NorthHole *north, SouthHole *south,
       int axis, int i, float first_num, float num) {
@@ -511,11 +510,7 @@ private:
           source = math::cross(normal, math::Y_AXIS) * direction.cosine +
                    math::Y_AXIS * direction.sine;
         }
-        return math::normalized_or(
-            math::rotate(math::mobius_transform(source.normalized(),
-                                                warp_at(start, end, t)),
-                         rotation.sample(t)),
-            math::X_AXIS);
+        return maps.at(t).to_display(source.normalized());
       };
       auto *vertices = scratch_arena_a.allocate_n<math::Vector>(CURVE_SIDES);
       ArenaVector<Plot::Mesh::Edge> edges;
@@ -574,16 +569,23 @@ private:
 
   /** @brief Draws the warped grid through column-time vertex captures.
    * @param canvas Destination frame.
-   * @param start,end Retained animation endpoints. */
+   * @param start,end Retained animation endpoints.
+   * @details The warp follows its placement's interval, whose endpoints are
+   * plane translations, so the interval translates by the linearly
+   * interpolated offset and the translation path bounds hold. */
   HS_HOT_FLASH_MEMBER void
   draw_timed_grid(Canvas &canvas, const Endpoint &start, const Endpoint &end) {
     ScratchScope frame_scope(scratch_arena_b);
     auto *north = scratch_arena_b.allocate_n<NorthHole>(W / 2 + 1);
     auto *south = scratch_arena_b.allocate_n<SouthHole>(W / 2 + 1);
     const Spacetime::TemporalRotation rotation(start.rotation, end.rotation);
-    prepare_grid_holes(start, end, rotation, north, south);
-    const float shift = (end.warp.b - start.warp.b).magnitude();
-    const float reach = fmaxf(start.warp.b.magnitude(), end.warp.b.magnitude());
+    Render::FractionCache maps([&](float t) { return placed_at(rotation, t); });
+    prepare_grid_holes(maps, north, south);
+    const math::Complex start_offset =
+        math::mobius_translation(warp.interval().from);
+    const math::Complex end_offset = math::mobius_translation(warp.end());
+    const float shift = (end_offset - start_offset).magnitude();
+    const float reach = fmaxf(start_offset.magnitude(), end_offset.magnitude());
     const float turn =
         2.0f * acosf(hs::clamp(fabsf(math::dot(start.rotation, end.rotation)),
                                0.0f, 1.0f));
@@ -600,7 +602,7 @@ private:
       const float num = axis == 0 ? end.rings : end.lines;
       const int count = static_cast<int>(ceilf(fmaxf(first_num, num)));
       for (int i = 0; i < count; ++i) {
-        draw_timed_grid_curve(canvas, start, end, rotation, bound, shift, reach,
+        draw_timed_grid_curve(canvas, start, end, maps, bound, shift, reach,
                               turn, motion, phase_delta, north, south, axis, i,
                               first_num, num);
       }
@@ -663,8 +665,11 @@ private:
    * here, which ~Timeline clears on teardown.
    */
   math::Orientation<> orientation;
-  Timeline timeline; /**< Drives spin, palette wipe, and mutations. */
-  MobiusWarpCircularTransformer<1> mobius_gen; /**< Möbius warp generator. */
+  /** @brief Warp coefficients the circling warp animates; declared before
+   *  `timeline` so they outlive the animation that points here. */
+  math::MobiusParams warp_controls;
+  Render::MobiusPlacement warp{warp_controls}; ///< Frame warp interval.
+  Timeline timeline; /**< Drives warp, spin, palette wipe, and mutations. */
 
   /** @brief Render filter pipeline: two hole fades, orientation, anti-alias. */
   Pipeline<W, H, NorthHole, SouthHole, Filter::World::Orient,
