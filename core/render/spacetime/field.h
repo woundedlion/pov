@@ -47,6 +47,16 @@ HS_HOT_INLINE inline void shade_at_time(ShaderT &shader, float t,
 }
 
 /**
+ * @brief Sweep time of a canvas column.
+ * @tparam W Canvas width in columns.
+ * @param x Canvas column.
+ * @return SamplingSurface<W>::time(x); 1 on a flat surface.
+ */
+template <int W> HS_HOT_INLINE inline float column_time(int x) {
+  return flat_surface() ? 1.0f : SamplingSurface<W>::time(x);
+}
+
+/**
  * @brief Runs a scan shader at a column's sweep time when it reads one.
  * @details A flat surface uses the endpoint time, u = 1.
  * @tparam W Canvas width in columns.
@@ -59,8 +69,7 @@ HS_HOT_INLINE inline void shade_at_time(ShaderT &shader, float t,
 template <int W, typename ShaderT, typename... Args>
 HS_HOT_INLINE inline void shade_at_column(ShaderT &shader, int x,
                                           Args &&...args) {
-  shade_at_time(shader, flat_surface() ? 1.0f : SamplingSurface<W>::time(x),
-                std::forward<Args>(args)...);
+  shade_at_time(shader, column_time<W>(x), std::forward<Args>(args)...);
 }
 
 /** @brief Prepared shortest arc of a periodic clock. */

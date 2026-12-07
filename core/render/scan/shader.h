@@ -22,10 +22,10 @@ namespace Scan {
 
 /**
  * @brief Full-screen per-pixel shaders with SAMPLES× SSAA.
- * @details Every entry point assigns the finished premultiplied color to the
- * canvas rather than plotting it: alpha < 1 darkens the pixel instead of
- * blending, and no plot-time filter stage (Filter::World / Filter::Screen /
- * Filter::Pixel) sees it. Entry points take no pipeline and do not read
+ * @details Every entry point but draw_column_times_over() assigns the finished
+ * premultiplied color to the canvas rather than plotting it: alpha < 1
+ * darkens the pixel instead of blending. No plot-time filter stage
+ * (Filter::World / Filter::Screen / Filter::Pixel) sees any of them. Entry points take no pipeline and do not read
  * canvas.debug(). An open TimeWindowScope limits walk_grid, walk_object_grid,
  * draw_grid and the vertex/fragment draw overload to its render-x window.
  * The other entry points draw across the clip.
@@ -157,6 +157,33 @@ private:
     return {round_linear_channel(red * 0.25f),
             round_linear_channel(green * 0.25f),
             round_linear_channel(blue * 0.25f)};
+  }
+
+  /** @brief Premultiplied color and alpha. */
+  struct Premultiplied {
+    float r = 0.0f; ///< Red times alpha.
+    float g = 0.0f; ///< Green times alpha.
+    float b = 0.0f; ///< Blue times alpha.
+    float a = 0.0f; ///< Alpha.
+  };
+
+  /** @brief Premultiplies a straight-alpha color.
+   * @param color Straight-alpha color.
+   * @return Its premultiplied channels. */
+  static Premultiplied premultiply(const Color4 &color) {
+    return {color.color.r * color.alpha, color.color.g * color.alpha,
+            color.color.b * color.alpha, color.alpha};
+  }
+
+  /** @brief Composites a premultiplied color over a pixel.
+   * @param under Destination pixel.
+   * @param over Premultiplied source.
+   * @return over + under · (1 − over.a). */
+  static Pixel composite_over(const Pixel &under, const Premultiplied &over) {
+    const float keep = 1.0f - over.a;
+    return Pixel(round_linear_channel(over.r + under.r * keep),
+                 round_linear_channel(over.g + under.g * keep),
+                 round_linear_channel(over.b + under.b * keep));
   }
 
   // Shared traversal for typed shader entry points.
@@ -300,6 +327,72 @@ public:
         clip.x_clip(), [&](int c, bool near, bool far) HS_HOT_INLINE {
           shade_column_time<W, H>(canvas, c, near, far, prepare_time, prepare);
         });
+  }
+
+  /**
+   * @brief Composites column shaders source-over the canvas, one prepared
+   *        state per sweep time.
+   * @tparam W Canvas width.
+   * @tparam H Canvas height.
+   * @tparam SAMPLES Samples per pixel: 1, or 4 on the 2x2 grid.
+   * @tparam PrepareTime Callable taking a first-arm column and returning the
+   *         state its two columns share.
+   * @tparam Prepare Callable `(state, x)` returning column x's shader.
+   * @param canvas Destination canvas.
+   * @param prepare_time Prepares the state of each admitted sweep time.
+   * @param prepare Binds a column's shader returning straight-alpha Color4;
+   *        with one sample it takes what draw_columns()'s shaders take, with
+   *        four it takes a unit direction.
+   * @details The samples' premultiplied color and alpha resolve over the
+   * pixel's footprint before one composite: out = src + dst · (1 − src.a).
+   */
+  template <int W, int H, int SAMPLES = 1, typename PrepareTime,
+            typename Prepare>
+  HS_FLASH_MEMBER static void draw_column_times_over(Canvas &canvas,
+                                                     PrepareTime &&prepare_time,
+                                                     Prepare &&prepare) {
+    static_assert(SAMPLES == 1 || SAMPLES == 4,
+                  "draw_column_times_over: one sample or the 2x2 grid");
+    const ClipRegion &clip = begin_traversal<W, H>(canvas);
+    const int y_begin = clip.render_y_start();
+    const int y_end = clip.render_y_end();
+    [[maybe_unused]] const SsaaGrid<W, H> grid;
+    walk_clip_column_times<W>(clip.x_clip(), [&](int c, bool near, bool far) {
+      auto &&state = prepare_time(c);
+      for (int arm = 0; arm < 2; ++arm) {
+        if (!(arm ? far : near))
+          continue;
+        const int x = c + arm * (W / 2);
+        auto shader = prepare(state, x);
+        for (int y = y_begin; y < y_end; ++y) {
+          Premultiplied source;
+          if constexpr (SAMPLES == 1) {
+            const float sine = math::TrigLUT<W, H>::sin_phi[y];
+            const float cosine = math::TrigLUT<W, H>::cos_phi[y];
+            if constexpr (std::is_invocable_v<decltype(shader) &, float, float>)
+              source = premultiply(shader(sine, cosine));
+            else
+              source = premultiply(shader(
+                  math::Vector(sine * math::TrigLUT<W, H>::cos_theta(x), cosine,
+                               sine * math::TrigLUT<W, H>::sin_theta[x])));
+          } else {
+            SsaaGrid<W, H> row = grid;
+            row.set_row(y);
+            for (int i = 0; i < SAMPLES; ++i) {
+              const Premultiplied s = premultiply(shader(row.at(x, i)));
+              source.r += s.r;
+              source.g += s.g;
+              source.b += s.b;
+              source.a += s.a;
+            }
+            constexpr float MEAN = 1.0f / SAMPLES;
+            source = {source.r * MEAN, source.g * MEAN, source.b * MEAN,
+                      source.a * MEAN};
+          }
+          canvas(x, y) = composite_over(canvas(x, y), source);
+        }
+      }
+    });
   }
 
   /**
