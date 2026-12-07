@@ -5,12 +5,10 @@
 #pragma once
 
 #include "core/render/filter/pipeline.h"
-#include "core/math/mobius.h"
 #include "core/math/geometry.h"
 #include "core/color/color.h"
 #include "core/render/canvas.h"
 #include "core/render/placement.h"
-#include "core/render/spacetime/surface.h"
 
 /**
  * @file world_mobius.h
@@ -60,23 +58,16 @@ public:
   template <typename PassFnT>
   void plot(const math::Vector &v, const ::Pixel &color, float age, float alpha,
             PassFnT &&pass) {
-    pass(math::mobius_transform(v, interval.end()), color, age, alpha);
+    pass(Render::PlacedMobius(interval.end()).to_display(v), color, age, alpha);
   }
 
   /** @brief Maps a point at an explicit frame fraction.
    * @param v Unit source point.
    * @param t Frame fraction in [0, 1].
-   * @return @p v under Render::MobiusPlacement::params_at(). */
+   * @return @p v under Render::MobiusPlacement::at(). */
   HS_HOT_FLASH_MEMBER math::Vector at_time(const Canvas &,
                                            const math::Vector &v, float t) {
-    return math::mobius_transform(v, interval.params_at(t));
-  }
-
-  /** @brief The parameters at an explicit frame fraction.
-   * @param t Frame fraction in [0, 1].
-   * @return Render::MobiusPlacement::params_at(). */
-  math::MobiusParams params_at(const Canvas &, float t) const {
-    return interval.params_at(t);
+    return interval.at(t).to_display(v);
   }
 
   /** @brief The stage prepared at a frame fraction, for a scan's pullback.
