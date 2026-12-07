@@ -532,33 +532,37 @@ public:
    *  @param params Parameter set to check.
    *  @return True when every family is in range. */
   static bool valid_params(const Params &params) {
-    bool admitted = Pullback::valid(params);
-    if constexpr (!Metadata::PATH_TRACKED)
-      params.visit([&]<typename Resource>(const auto &family) {
-        if constexpr (Resource::KIND == ResourceKind::MODULATION)
-          if constexpr (Resource::Family::DYNAMIC)
-            admitted = admitted &&
-                       modulation_source_available(family.modulation.source);
-      });
-    if constexpr (!Metadata::EDGE_DISTANCE_AVAILABLE ||
-                  (Metadata::PROJECTION_TOPOLOGY &&
-                   (Metadata::PROJECTION == ProjectionKind::BONNE ||
-                    Metadata::PROJECTION == ProjectionKind::AIROCEAN)))
-      params.visit([&]<typename Resource>(const auto &family) {
-        if constexpr (!Metadata::EDGE_DISTANCE_AVAILABLE &&
-                      requires { family.coverage_mode; })
-          admitted = admitted && family.coverage_mode <
-                                     static_cast<uint8_t>(
-                                         ProjectionCoverageMode::EDGE_FADE);
-        if constexpr (Resource::KIND == ResourceKind::PROJECTION &&
-                      Metadata::PROJECTION_TOPOLOGY &&
-                      std::is_base_of_v<AtlasProjectionParams,
-                                        typename Resource::Family>)
-          admitted = admitted &&
-                     valid_projection_topology(Metadata::PROJECTION, family);
-      });
+    bool admitted = true;
+    params.visit([&]<typename Resource>(const auto &family) {
+      admitted = admitted && family_refusal<Resource>(family) == nullptr;
+    });
     return admitted;
   }
+
+private:
+  template <typename Resource>
+  static const char *family_refusal(const typename Resource::Family &family) {
+    if (const char *warning = Pullback::refusal(family))
+      return warning;
+    if constexpr (!Metadata::EDGE_DISTANCE_AVAILABLE &&
+                  requires { family.coverage_mode; })
+      if (family.coverage_mode >=
+          static_cast<uint8_t>(ProjectionCoverageMode::EDGE_FADE))
+        return "edge fade requires projection edge distance";
+    if constexpr (Resource::KIND == ResourceKind::MODULATION)
+      if constexpr (Resource::Family::DYNAMIC && !Metadata::PATH_TRACKED)
+        if (!modulation_source_available(family.modulation.source))
+          return Modulation::INVALID_CONFIGURATION;
+    if constexpr (Resource::KIND == ResourceKind::PROJECTION &&
+                  Metadata::PROJECTION_TOPOLOGY &&
+                  std::is_base_of_v<AtlasProjectionParams,
+                                    typename Resource::Family>)
+      if (!valid_projection_topology(Metadata::PROJECTION, family))
+        return "projection topology selector is out of range";
+    return nullptr;
+  }
+
+public:
 #if HS_ENABLE_PARAM_GUI_BRIDGE
   /** @brief Reads the current tangent-field fold advisory.
    * @param name Registered parameter name.
@@ -631,7 +635,9 @@ protected:
    */
   template <auto DESCRIBE, typename Owner>
   HS_FLASH_MEMBER void register_effect_params(Owner &owner) {
+#if HS_ENABLE_PARAM_GUI_BRIDGE
     const size_t first = this->getParameters().size();
+#endif
     this->template register_described_params<DESCRIBE>(owner);
 #if HS_ENABLE_PARAM_GUI_BRIDGE
     this->set_parameter_group_from(

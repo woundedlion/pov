@@ -89,7 +89,8 @@ protected:
   bool admit_parameter_write(const ParamDef &parameter, float value) {
     bool admitted = true;
     effect().params.visit([&]<typename Resource>(const auto &family) {
-      if constexpr (Resource::KIND == ResourceKind::LENS ||
+      if constexpr (Resource::KIND == ResourceKind::PROJECTION ||
+                    Resource::KIND == ResourceKind::LENS ||
                     Resource::KIND == ResourceKind::SOURCE ||
                     Resource::KIND == ResourceKind::SURFACE ||
                     Resource::KIND == ResourceKind::COLOR ||
@@ -102,18 +103,8 @@ protected:
           proposed.target =
               reinterpret_cast<unsigned char *>(&candidate) + (target - begin);
           Effect::write_parameter_unchecked(proposed, value);
-          refused_warning = Pullback::refusal(candidate);
-          if constexpr (Resource::KIND == ResourceKind::SOURCE &&
-                        !Effect::Metadata::EDGE_DISTANCE_AVAILABLE &&
-                        requires { candidate.coverage_mode; })
-            if (!refused_warning &&
-                candidate.coverage_mode >=
-                    static_cast<uint8_t>(ProjectionCoverageMode::EDGE_FADE))
-              refused_warning = "edge fade requires projection edge distance";
-          if constexpr (Resource::KIND == ResourceKind::MODULATION)
-            if (!refused_warning && !Effect::modulation_source_available(
-                                        candidate.modulation.source))
-              refused_warning = Modulation::INVALID_CONFIGURATION;
+          refused_warning =
+              Effect::template family_refusal<Resource>(candidate);
           admitted = refused_warning == nullptr;
         }
       }
