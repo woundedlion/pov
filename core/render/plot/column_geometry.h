@@ -78,12 +78,14 @@ inline constexpr float COLUMN_SINGLE_TAP_ERROR = 0.02f;
  * @param first First unwrapped column.
  * @param count Run length; none when not positive.
  * @param visit Receives each unwrapped column, its wrapped column and the
- * frame fraction that column is lit at. */
+ * frame fraction that column is lit at.
+ * @param descending Visits the run from its last column back to @p first. */
 template <int W, class F>
 HS_HOT_INLINE inline void
-for_each_render_column(const Canvas &canvas, int first, int count, F &&visit) {
+for_each_render_column(const Canvas &canvas, int first, int count, F &&visit,
+                       bool descending = false) {
   for (int i = 0; i < count; ++i) {
-    const int owner = first + i;
+    const int owner = descending ? first + count - 1 - i : first + i;
     const int column = math::fast_wrap(owner, W);
     if (canvas.render_x_clip().clipped(column))
       continue;

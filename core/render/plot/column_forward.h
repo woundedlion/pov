@@ -10,8 +10,8 @@
 #include <cstdint>
 
 #include "core/math/periodic.h"
+#include "core/memory.h"
 #include "core/render/canvas.h"
-#include "core/render/filter/splat.h"
 #include "core/render/plot/column_geometry.h"
 #include "core/render/plot/cull/region.h"
 #include "core/render/plot/edge_worldsheet.h"
@@ -102,6 +102,15 @@ public:
   static constexpr float MIN_KNOT = 1.0f / 4096.0f;
   /// Largest knot interval, as an arc fraction.
   static constexpr float MAX_KNOT = 0.125f;
+  /// Knot intervals lattice() replays per edge; longer marches repeat.
+  static constexpr int KNOT_CACHE = 64;
+
+  /** @brief A knot interval of an edge's mapped arc. */
+  struct Knot {
+    float from;   ///< Start arc fraction.
+    float to;     ///< End arc fraction.
+    float length; ///< Longest mapped length, screen steps.
+  };
 
   /** @brief Binds a draw's pipeline and geometry.
    * @param pipeline Pipeline with its spatial copy selected.
@@ -185,11 +194,20 @@ public:
    * apart at each measured time, taking each knot interval at its longest.
    * Its length L sets ceil(L) intervals, at most twice
    * rasterize_step_budget(), and fractions follow linearly within a knot
-   * interval. */
+   * interval. The second pass replays knots held by cache_knots() storage
+   * when they fit. */
   template <typename Visit>
   void lattice(size_t edge, bool chained, Visit &&visit) {
     float total = 0.0f;
-    march(edge, [&](float, float, float length) { total += length; });
+    int stored = 0;
+    bool replay = knots != nullptr;
+    march(edge, [&](float from, float to, float length) {
+      total += length;
+      if (stored == KNOT_CACHE)
+        replay = false;
+      else if (replay)
+        knots[stored++] = {from, to, length};
+    });
     if (!(total > 0.0f)) {
       visit(0.0f);
       if (!chained)
@@ -206,7 +224,7 @@ public:
     const float spacing = total / static_cast<float>(count);
     int k = 0;
     float done = 0.0f;
-    march(edge, [&](float from, float to, float length) {
+    const auto walk = [&](float from, float to, float length) {
       for (; k <= last && static_cast<float>(k) * spacing <= done + length;
            ++k) {
         const float u = length > 0.0f
@@ -216,10 +234,20 @@ public:
                          : from + (to - from) * hs::clamp(u, 0.0f, 1.0f));
       }
       done += length;
-    });
+    };
+    if (replay)
+      for (int i = 0; i < stored; ++i)
+        walk(knots[i].from, knots[i].to, knots[i].length);
+    else
+      march(edge, walk);
     for (; k <= last; ++k)
       visit(1.0f);
   }
+
+  /** @brief Lends storage that lets lattice() replay an edge's knot
+   *         intervals instead of marching the edge again.
+   * @param storage KNOT_CACHE knots, or null to march twice. */
+  void cache_knots(Knot *storage) { knots = storage; }
 
   /** @brief Draws edges at their samples' column times.
    * @tparam Shader Callable `(const math::Vector &position, Fragment &f,
@@ -318,7 +346,10 @@ private:
    * @param age Incoming age.
    * @details The candidate columns span the sample's projected path through
    * the frame's start, middle and end, padded by a pixel and by the middle's
-   * departure from their chord. */
+   * departure from their chord. They are visited from the end nearer the
+   * previous sample's last plotted column, so consecutive plots tend to share
+   * a column time; each column is visited once per sample, so every pixel
+   * receives its samples in lattice order. */
   template <typename Shader>
   void plot_sample(size_t edge, float s, float length, Shader &shader,
                    bool source_positions, float age) {
@@ -365,8 +396,15 @@ private:
       first = 0;
       count = W;
     }
+    const bool descending =
+        last_column >= 0 &&
+        fabsf(math::centered_remainder(
+            static_cast<float>(first + count - 1 - last_column), WIDTH)) <
+            fabsf(math::centered_remainder(
+                static_cast<float>(first - last_column), WIDTH));
     for_each_render_column<W>(
-        canvas, first, count, [&](int, int column, float t) {
+        canvas, first, count,
+        [&](int, int column, float t) {
           math::Vector l;
           if constexpr (STATIC_LOCAL)
             l = fixed;
@@ -374,14 +412,14 @@ private:
             l = local(edge, s, t);
           const math::Vector q = ahead(l, t);
           const math::Vector world = pipeline.world_at(canvas, q, t);
-          const math::PixelCoords p = math::vector_to_pixel<W, H>(world);
-          const Filter::Screen::SplatTaps taps =
-              Filter::Screen::splat_taps<W, H>(p.x, p.y);
-          if (column != taps.x0 && column != taps.x1)
+          const int left = static_cast<int>(math::vector_to_column<W>(world));
+          if (column != left && column != math::fast_wrap(left + 1, W))
             return;
           emit(edge, s, length, shader, source_positions, age, l, q, world, t,
-               column, column == taps.x0);
-        });
+               column, column == left);
+          last_column = column;
+        },
+        descending);
   }
 
   /** @brief Shades a sample and plots its world-stage output.
@@ -425,6 +463,8 @@ private:
   const Endpoints &endpoints; ///< Source endpoint evaluator.
   Ahead ahead;                ///< Placement ahead of the pipeline.
   HeldEdge held;              ///< Static edge draw() is walking.
+  Knot *knots = nullptr;      ///< Knot replay storage, or none.
+  int last_column = -1;       ///< Column of the last column emit, or none.
 };
 
 /** @brief Draws edges placed ahead of a pipeline's world stages, mapped point
@@ -451,8 +491,11 @@ HS_FLASH_MEMBER void draw_edges_ahead(PipelineT &pipeline, Canvas &canvas,
                                       float age = 0.0f) {
   static_assert(PipelineT::column_taps_ready,
                 "forward-mapped edges plot column taps");
-  ForwardEdges<W, H, PipelineT, Endpoints, Ahead> forward(pipeline, canvas,
-                                                          endpoints, ahead);
+  using Forward = ForwardEdges<W, H, PipelineT, Endpoints, Ahead>;
+  Forward forward(pipeline, canvas, endpoints, ahead);
+  ScratchScope scope(scratch_arena_b);
+  forward.cache_knots(
+      scratch_arena_b.allocate_n<typename Forward::Knot>(Forward::KNOT_CACHE));
   const int copies = pipeline.copy_count();
   for (int copy = 0; copy < copies; ++copy) {
     pipeline.select_copy(copy);

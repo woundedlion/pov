@@ -332,6 +332,57 @@ inline void test_growing_ring_progress_follows_supplied_basis() {
     }
 }
 
+/** @brief Lattice fractions replayed from cached knot intervals equal a
+ *  second march's, while reading each edge about half as often. */
+inline void test_forward_lattice_replays_cached_knots() {
+  constexpr int W = 288, H = 144;
+  using AA = Filter::Screen::AntiAlias<W, H>;
+  using Mobius = Filter::World::Mobius;
+  const ScopedTemporalSampling sampling(true);
+  const ColumnPipelineScene<W, H> scene;
+  const math::MobiusGenerator flow{{0.6f, 0.4f}, {0.3f, -0.2f}, {-0.3f, 0.35f}};
+  math::MobiusParams params = math::mobius_exp(flow, 0.3f);
+  Render::MobiusPlacement placement(params);
+  Pipeline<W, H, Mobius, AA> mobius{Mobius(placement), AA()};
+  forward_second_frame<W, H>(
+      [&](Canvas &) { placement.advance(); },
+      [&] {
+        params = math::mobius_exp(flow, 0.9f);
+        placement.advance();
+      },
+      [&](Canvas &canvas) {
+        for (const bool ring : {true, false}) {
+          HS_CONTEXT("ring", ring);
+          const ForwardSceneEdges<W, H> edges{scene, ring};
+          int reads = 0;
+          const auto counted = [&](size_t e, float t, math::Vector &a,
+                                   math::Vector &b) {
+            ++reads;
+            edges(e, t, a, b);
+          };
+          using Forward =
+              Plot::ForwardEdges<W, H, decltype(mobius), decltype(counted)>;
+          Forward forward(mobius, canvas, counted, nullptr);
+          const auto fractions = [&] {
+            std::vector<float> out;
+            for (size_t e = 0; e < edges.count(); ++e)
+              forward.lattice(e, ring, [&](float s) { out.push_back(s); });
+            return out;
+          };
+          const std::vector<float> marched = fractions();
+          const int marched_reads = reads;
+          ScratchScope scope(scratch_arena_b);
+          forward.cache_knots(
+              scratch_arena_b.allocate_n<Forward::Knot>(Forward::KNOT_CACHE));
+          reads = 0;
+          const std::vector<float> replayed = fractions();
+          HS_EXPECT_GE(marched.size(), edges.count());
+          HS_EXPECT_TRUE(replayed == marched);
+          HS_EXPECT_LT(reads, marched_reads * 6 / 10);
+        }
+      });
+}
+
 /** @brief Forward-mapped lattice samples lie at most one pixel apart at the
  *  frame's start, middle and end, so the drawn arc has no gaps. */
 inline void test_forward_lattice_is_gap_free() {
