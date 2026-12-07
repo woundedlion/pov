@@ -100,8 +100,13 @@ public:
   static constexpr float KNOT_STEPS = 2.0f;
   /// Smallest knot interval, as an arc fraction.
   static constexpr float MIN_KNOT = 1.0f / 4096.0f;
-  /// Largest knot interval, as an arc fraction.
+  /// Largest knot interval of an edge longer than 4 KNOT_ANGLE, as an arc
+  /// fraction.
   static constexpr float MAX_KNOT = 0.125f;
+  /// Local arc a knot interval may span when that exceeds MAX_KNOT of the
+  /// edge: the rasterizer's base step, with rounding slack, radians.
+  static constexpr float KNOT_ANGLE =
+      math::RADIANS_PER_COLUMN<W> * (1.0f + 1.0f / 64.0f);
   /// Knot intervals lattice() replays per edge; longer marches repeat.
   static constexpr int KNOT_CACHE = 64;
 
@@ -133,6 +138,18 @@ public:
         return held.point(s);
     }
     return local_arc(edge, t).point(s);
+  }
+
+  /** @brief The largest knot interval of an edge.
+   * @param angle The edge's longest local arc over the measured times,
+   *        radians.
+   * @return The largest of 1, 1/2, 1/4 and MAX_KNOT whose share of
+   *         @p angle is at most KNOT_ANGLE, or MAX_KNOT. */
+  static float knot_limit(float angle) {
+    float limit = 1.0f;
+    while (limit > MAX_KNOT && angle * limit > KNOT_ANGLE)
+      limit *= 0.5f;
+    return limit;
   }
 
   /** @brief A point of an edge before the world stages.
@@ -182,7 +199,8 @@ public:
    * @param chained Leaves the end vertex to the next edge.
    * @param visit Receives each sample's arc fraction.
    * @details The mapped arc is measured by knots no more than KNOT_STEPS
-   * apart at each measured time, taking each knot interval at its longest.
+   * apart at each measured time and no longer than knot_limit() of the arc,
+   * taking each knot interval at its longest.
    * Its length L sets ceil(L) intervals, at most twice
    * rasterize_step_budget(), and fractions follow linearly within a knot
    * interval. The second pass replays knots held by cache_knots() storage
@@ -319,11 +337,15 @@ private:
   template <typename Knot> void march(size_t edge, Knot &&knot) {
     const int first = Spacetime::flat_surface() ? 2 : 0;
     HeldEdge arcs[STATIC_LOCAL ? 1 : 3];
+    float angle = 0.0f;
     if constexpr (STATIC_LOCAL) {
       arcs[0] = edge == held.edge ? held : local_arc(edge, 1.0f);
+      angle = arcs[0].arc.total_dist;
     } else {
-      for (int i = first; i < 3; ++i)
+      for (int i = first; i < 3; ++i) {
         arcs[i] = local_arc(edge, 0.5f * static_cast<float>(i));
+        angle = fmaxf(angle, arcs[i].arc.total_dist);
+      }
     }
     const auto measure = [&](float s, ForwardPoint *out) {
       if constexpr (STATIC_LOCAL) {
@@ -337,7 +359,8 @@ private:
     };
     ForwardPoint from[3], to[3];
     measure(0.0f, from);
-    float s = 0.0f, step = MAX_KNOT;
+    const float limit = knot_limit(angle);
+    float s = 0.0f, step = limit;
     while (s < 1.0f) {
       const float next = fminf(1.0f, s + step);
       measure(next, to);
@@ -353,7 +376,7 @@ private:
         from[i] = to[i];
       s = next;
       if (length < 0.5f * KNOT_STEPS)
-        step = fminf(2.0f * step, MAX_KNOT);
+        step = fminf(2.0f * step, limit);
     }
   }
 

@@ -432,6 +432,133 @@ inline void test_forward_lattice_is_gap_free() {
       });
 }
 
+/** @brief Endpoints of short, medium and long edges turning with
+ *  ColumnPipelineScene::moved(). */
+template <int W, int H> struct ForwardLengthEdges {
+  std::vector<std::array<math::Vector, 2>> ends; ///< Frame-end endpoints.
+
+  /** @brief Writes an edge's source endpoints at a frame fraction.
+   * @param edge Edge index.
+   * @param t Frame fraction.
+   * @param a,b Endpoints. */
+  void operator()(size_t edge, float t, math::Vector &a,
+                  math::Vector &b) const {
+    a = ColumnPipelineScene<W, H>::moved(ends[edge][0], t);
+    b = ColumnPipelineScene<W, H>::moved(ends[edge][1], t);
+  }
+};
+
+/** @brief Forward knot intervals span at most the larger of one base step of
+ *  local arc and an eighth of the edge, so edges within a base step march in
+ *  one interval and edges beyond four keep eighths; every edge's lattice still
+ *  leaves no point of its mapped arc more than half a pixel from a sample.
+ * @details The edges run under World::Mobius at the frame's start, middle and
+ * end. Each edge's mapped arc is probed at 64 fractions against the pixels of
+ * its lattice samples. */
+inline void test_forward_knots_follow_local_arc() {
+  constexpr int W = 288, H = 144;
+  using AA = Filter::Screen::AntiAlias<W, H>;
+  using Mobius = Filter::World::Mobius;
+  using Edges = ForwardLengthEdges<W, H>;
+  constexpr float BASE = math::RADIANS_PER_COLUMN<W>;
+  constexpr int PROBES = 64;
+  const ScopedTemporalSampling sampling(true);
+  const ColumnPipelineScene<W, H> scene;
+  Edges edges;
+  // Base-step multiples from a ring's sub-step chords to long arcs.
+  for (const float multiple : {0.3f, 0.6f, 0.95f, 1.5f, 3.0f, 6.0f, 12.0f}) {
+    const float angle = multiple * BASE;
+    for (int k = 0; k < 6; ++k) {
+      const math::Vector a = Plot::ring_vertex<6>(scene.basis, 0.5f, size_t(k));
+      const math::Vector axis = math::cross(a, scene.basis.v).normalized();
+      edges.ends.push_back(
+          {a, math::rotate(a, math::make_rotation(axis, angle))});
+    }
+  }
+  const math::MobiusGenerator flow{{0.6f, 0.4f}, {0.3f, -0.2f}, {-0.3f, 0.35f}};
+  math::MobiusParams params = math::mobius_exp(flow, 0.3f);
+  Render::MobiusPlacement placement(params);
+  Pipeline<W, H, Mobius, AA> mobius{Mobius(placement), AA()};
+  using Forward = Plot::ForwardEdges<W, H, decltype(mobius), Edges>;
+  HS_EXPECT_EQ(Forward::knot_limit(0.5f * Forward::KNOT_ANGLE), 1.0f);
+  HS_EXPECT_EQ(Forward::knot_limit(Forward::KNOT_ANGLE), 1.0f);
+  HS_EXPECT_EQ(Forward::knot_limit(1.5f * Forward::KNOT_ANGLE), 0.5f);
+  HS_EXPECT_EQ(Forward::knot_limit(3.0f * Forward::KNOT_ANGLE), 0.25f);
+  HS_EXPECT_EQ(Forward::knot_limit(5.0f * Forward::KNOT_ANGLE),
+               Forward::MAX_KNOT);
+  HS_EXPECT_EQ(Forward::knot_limit(40.0f * Forward::KNOT_ANGLE),
+               Forward::MAX_KNOT);
+  forward_second_frame<W, H>(
+      [&](Canvas &) { placement.advance(); },
+      [&] {
+        params = math::mobius_exp(flow, 0.9f);
+        placement.advance();
+      },
+      [&](Canvas &canvas) {
+        Forward forward(mobius, canvas, edges, nullptr);
+        ScratchScope scope(scratch_arena_b);
+        auto *knots =
+            scratch_arena_b.allocate_n<Forward::Knot>(Forward::KNOT_CACHE);
+        forward.cache_knots(knots);
+        int short_edges = 0, short_knots = 0, long_edges = 0;
+        float nearest_worst = 0.0f;
+        for (size_t e = 0; e < edges.ends.size(); ++e) {
+          HS_CONTEXT("edge", int(e));
+          float angle = 0.0f;
+          for (const float t : {0.0f, 0.5f, 1.0f}) {
+            math::Vector a, b;
+            edges(e, t, a, b);
+            angle = fmaxf(angle, acosf(fminf(1.0f, math::dot(a, b))));
+          }
+          std::fill_n(knots, Forward::KNOT_CACHE,
+                      Forward::Knot{-1.0f, -1.0f, 0.0f});
+          std::vector<float> fractions;
+          forward.lattice(e, false, [&](float s) { fractions.push_back(s); });
+          int count = 0;
+          while (count < Forward::KNOT_CACHE && knots[count].from >= 0.0f)
+            ++count;
+          HS_EXPECT_LT(count, Forward::KNOT_CACHE);
+          HS_EXPECT_GT(count, 0);
+          float widest = 0.0f;
+          for (int i = 0; i < count; ++i) {
+            HS_EXPECT_EQ(knots[i].from, i ? knots[i - 1].to : 0.0f);
+            widest = fmaxf(widest, knots[i].to - knots[i].from);
+          }
+          HS_EXPECT_EQ(knots[count - 1].to, 1.0f);
+          if (angle <= Forward::KNOT_ANGLE) {
+            ++short_edges;
+            short_knots += count;
+          } else if (angle > 4.0f * Forward::KNOT_ANGLE) {
+            ++long_edges;
+            HS_EXPECT_LE(widest, Forward::MAX_KNOT);
+          } else {
+            HS_EXPECT_LE(widest * angle, Forward::KNOT_ANGLE);
+          }
+          for (const float t : {0.0f, 0.5f, 1.0f}) {
+            std::vector<math::PixelCoords> samples;
+            for (const float s : fractions)
+              samples.push_back(forward.map(e, s, t).pixel);
+            for (int j = 0; j <= PROBES; ++j) {
+              const auto probe = forward.map(e, float(j) / PROBES, t).pixel;
+              float nearest = 1e9f;
+              for (const auto &p : samples) {
+                const float dx =
+                    math::centered_remainder(p.x - probe.x, float(W));
+                const float dy = p.y - probe.y;
+                nearest = fminf(nearest, sqrtf(dx * dx + dy * dy));
+              }
+              nearest_worst = fold_worst(nearest_worst, nearest);
+            }
+          }
+        }
+        HS_EXPECT_EQ(short_edges, 18);
+        HS_EXPECT_EQ(long_edges, 12);
+        HS_EXPECT_LT(short_knots, 2 * short_edges);
+        HS_EXPECT_GT(nearest_worst, 0.2f);
+        HS_EXPECT_LE(nearest_worst, 0.5f);
+      });
+}
+
 /** @brief A ring walk ahead of World::Trails under World::Mobius emits what
  *  the pipeline without Trails emits, records each sample in the column
  *  holding its left taps at that column's time, and the flush re-emits the
