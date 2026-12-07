@@ -177,6 +177,7 @@ inline int run_scan_tests() {
   HS_RUN(test_mesh_seam_face_copies);
   HS_RUN(test_mesh_wide_face_copies);
   HS_RUN(test_mesh_deformation_shared_edges);
+  HS_RUN(test_deformed_face_pads_follow_pullback);
   HS_RUN(test_swept_face_rows_cover_near_pole_fringe);
   HS_RUN(test_mesh_polar_face_sweep);
   HS_RUN(test_mesh_polar_face_windows);

@@ -908,6 +908,103 @@ inline void check_polar_face_sweep(size_t points, float notch, bool north,
       tilt != 0.0f ? W : W * 4);
 }
 
+/** @brief A deformed face covers its interior after a moving rigid pullback. */
+inline void test_deformed_face_pads_follow_pullback() {
+  constexpr int W = 288, H = 144;
+  reset_globals();
+  const ScopedTemporalSampling sampling(true);
+  StubEffect effect(W, H);
+  Canvas canvas(effect);
+  math::Orientation<> orientation;
+  const auto axis = math::Vector(0.3f, 0.8f, 0.5f).normalized();
+  orientation.set(math::make_rotation(axis, 0.78f));
+  orientation.push(math::make_rotation(axis, 0.9f));
+  Pipeline<W, H, Filter::World::Orient> pipeline{orientation};
+  pipeline.init_storage(persistent_arena);
+
+  const std::array previous{
+      math::Vector(1.0f, -0.13f, 0.7f).normalized(),
+      math::Vector(1.0f, 0.18f, 0.7f).normalized(),
+      math::Vector(1.0f, 0.02f, 1.0f).normalized(),
+  };
+  auto current = previous;
+  for (size_t i = 0; i < current.size(); ++i) {
+    current[i].y += i == 0 ? -0.025f : 0.025f;
+    current[i] = current[i].normalized();
+  }
+  constexpr std::array<uint8_t, 1> COUNTS{3};
+  constexpr std::array<uint16_t, 3> INDICES{0, 1, 2};
+  MeshState mesh;
+  build_meshstate(mesh, persistent_arena, current, COUNTS, INDICES);
+
+  Scan::ColumnBasisTable<W, H> table;
+  const math::Quaternion identity;
+  const auto time = table.prepare(identity, identity, true);
+  Scan::ColumnBasisScope installed(canvas, time);
+  const uint16_t columns[2] = {0, W - 1};
+  uint16_t start[3];
+  uint8_t moving[3];
+  for (size_t i = 0; i < previous.size(); ++i) {
+    start[i] = Scan::vertex_column(previous[i], time, 0, W);
+    moving[i] = Scan::vertex_flags(0.04f);
+  }
+  const Scan::VertexCapture capture{true, columns, moving, start, 0.04f};
+  const auto vertex = [&](size_t i, float u) {
+    return (previous[i] * (1.0f - u) + current[i] * u).normalized();
+  };
+  const auto shader = [](const math::Vector &, Fragment &fragment) {
+    fragment.color = Color4(Pixel(60000, 60000, 60000), 1.0f);
+  };
+  std::vector<bool> interior(W * H);
+  Scan::deform_mesh<W, H>(canvas, mesh, capture, scratch_arena_a, vertex, [&] {
+    Scan::Mesh::draw<W, H>(pipeline, canvas, mesh, FragmentShaderRef(shader),
+                           scratch_arena_a);
+    Scan::for_each_pulled_copy<W, H>(
+        pipeline, canvas, [&](Scan::ScanRef &, auto &) {
+          const auto &folded = *canvas.column_basis();
+          HS_EXPECT_TRUE(!folded.mesh.face_copy && !folded.mesh.face_sweep);
+          const auto pass = canvas.time_window().active
+                                ? Scan::detail::FacePass::WINDOWED
+                                : Scan::detail::FacePass::SHARED;
+          if (folded.mesh.selected_faces &&
+              folded.mesh.selected_faces[0] != pass)
+            return;
+          SDF::FaceStorage storage;
+          const SDF::Face face({mesh.vertices.data(), current.size()}, INDICES,
+                               storage, math::LatitudeGeometry(H), H, nullptr,
+                               nullptr, 0.0f);
+          const auto pieces = Scan::window_pieces<W>(canvas.clip().x_clip(),
+                                                     canvas.time_window());
+          for (int piece = 0; piece < pieces.count; ++piece)
+            for (int x = pieces.lo[piece]; x < pieces.hi[piece]; ++x) {
+              const int c = x % (W / 2);
+              for (int y = 0; y < H; ++y) {
+                const float sin_phi = (x < W / 2 ? 1.0f : -1.0f) *
+                                      math::TrigLUT<W, H>::sin_phi[y];
+                const auto local = Scan::basis_direction(
+                    folded.azimuth[c], folded.up[c], sin_phi,
+                    math::TrigLUT<W, H>::cos_phi[y]);
+                SDF::DistanceResult distance;
+                face.prepared().distance<false>(local, distance);
+                if (distance.dist < 0.0f)
+                  interior[y * W + x] = true;
+              }
+            }
+        });
+  });
+
+  int covered = 0;
+  int missed = 0;
+  for (int y = 0; y < H; ++y)
+    for (int x = 0; x < W; ++x)
+      if (interior[y * W + x]) {
+        ++covered;
+        missed += canvas.data()[y * W + x].r <= 1000;
+      }
+  HS_EXPECT_GT(covered, 40);
+  HS_EXPECT_EQ(missed, 0);
+}
+
 /** @brief Swept row bounds include the near-pole fringe of almost-meridian edges. */
 inline void test_swept_face_rows_cover_near_pole_fringe() {
   constexpr int W = 288, H = 144;

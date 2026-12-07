@@ -477,6 +477,12 @@ public:
                          ? largest + ColumnBasisTable<W, H>::SWEEP_PAD
                          : view.sweep_arc + arc;
     view.sweep_rate += rate;
+    if (time && (view.sweep_arc != time->sweep_arc ||
+                 view.sweep_rate != time->sweep_rate)) {
+      view.mesh.face_pads = nullptr;
+      view.mesh.compact_face_pads = nullptr;
+      view.mesh.wide_face_pads = nullptr;
+    }
     axis = endpoint_axis<0>(math::Vector(0.0f, 1.0f, 0.0f));
     return view;
   }
