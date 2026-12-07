@@ -2154,6 +2154,104 @@ inline void test_static_modulation_columns() {
   }
 }
 
+/** @brief A single-layer bound stack matches the unbound shader across an
+ *         interval.
+ * @tparam FX Composed effect with one modulation layer.
+ * @param from Retained endpoint.
+ * @param to Current endpoint. */
+template <typename FX>
+inline void compare_single_layer_stack(const typename FX::FrameState &from,
+                                       const typename FX::FrameState &to) {
+  using Pipeline = typename FX::RenderPipeline;
+  const Pullback::FrameInterval interval(from, to);
+  for (float t : {0.0f, 0.19f, 0.5f, 0.92f, 1.0f}) {
+    const auto frame = Pipeline::prepare(interval.at(t));
+    const auto stack = Pipeline::bind_modulation_stack(frame);
+    const auto scan =
+        Pipeline::scan_evaluator([&]() -> const auto & { return stack; });
+    for (int x = 0; x < SMALL_W; x += 5) {
+      for (int y = 0; y < SMALL_H; y += 3) {
+        const auto view = math::pixel_to_vector<SMALL_W, SMALL_H>(x, y);
+        const auto expected = Pipeline::shade(view, frame);
+        const auto actual = Pipeline::shade(view, frame, scan());
+        HS_EXPECT_EQ(actual.color, expected.color);
+        HS_EXPECT_EQ(actual.alpha, expected.alpha);
+        const auto canonical =
+            Pipeline::evaluate(view, frame.ctx, frame.prepared);
+        HS_EXPECT_EQ(actual.color, canonical.color);
+        HS_EXPECT_EQ(actual.alpha, canonical.alpha);
+      }
+    }
+  }
+}
+
+/** @brief Counts pixels a frame's modulation layer changes.
+ * @tparam FX Composed effect with one modulation layer.
+ * @tparam Key The layer's resource key.
+ * @param state Frame with the layer enabled.
+ * @return Sampled pixels whose color differs with the layer disabled. */
+template <typename FX, Pullback::ResourceKey Key>
+inline int modulated_pixels(const typename FX::FrameState &state) {
+  using Pipeline = typename FX::RenderPipeline;
+  auto bare = state;
+  bare.params.template get<Key>().modulation.enabled = false;
+  const auto frame = Pipeline::prepare(state);
+  const auto unmodulated = Pipeline::prepare(bare);
+  int changed = 0;
+  for (int x = 0; x < SMALL_W; x += 5)
+    for (int y = 0; y < SMALL_H; y += 3) {
+      const auto view = math::pixel_to_vector<SMALL_W, SMALL_H>(x, y);
+      const auto a = Pipeline::shade(view, frame);
+      const auto b = Pipeline::shade(view, unmodulated);
+      changed += a.color != b.color || a.alpha != b.alpha;
+    }
+  return changed;
+}
+
+/** @brief A palette followed by one modulation layer binds the shared stack,
+ *         which shades as the unbound route does under authored and edited
+ *         layers.
+ * @tparam FX Composed effect with one modulation layer.
+ * @tparam Key The layer's resource key. */
+template <typename FX, Pullback::ResourceKey Key>
+inline void check_single_layer_stack() {
+  using namespace Pullback;
+  static_assert(FX::RenderPipeline::MODULATION_STACK &&
+                FX::RenderPipeline::MODULATION_LAYERS == 1);
+  reset_globals();
+  FX effect;
+  effect.init();
+  ComposedHistory<FX> history;
+  history.capture(effect.frame_for_test(), persistent_arena);
+  effect.draw_frame();
+  effect.advance_display();
+  auto from = history.previous;
+  auto to = effect.frame_for_test();
+  HS_EXPECT_GT((modulated_pixels<FX, Key>(to)), 0);
+  compare_single_layer_stack<FX>(from, to);
+  BakedPaletteStorage alternate;
+  alternate.bake(persistent_arena, Palettes::RICH_SUNSET);
+  to.palette = &alternate.view();
+  compare_single_layer_stack<FX>(from, to);
+  for (auto *state : {&from, &to}) {
+    auto &layer = state->params.template get<Key>().modulation;
+    layer.mechanic = {ColorModulation::Mechanic::OPACITY, 0.7f};
+  }
+  HS_EXPECT_GT((modulated_pixels<FX, Key>(to)), 0);
+  compare_single_layer_stack<FX>(from, to);
+  to.params.template get<Key>().modulation.enabled = false;
+  compare_single_layer_stack<FX>(from, to);
+}
+
+/** @brief Single-layer noise, sine, displacement and fused-temporal pipelines
+ *         bind a stack that shades as their unbound routes. */
+inline void test_single_layer_modulation_stack() {
+  check_single_layer_stack<AlienBrain<SMALL_W, SMALL_H>, "modulation">();
+  check_single_layer_stack<GridWorms<SMALL_W, SMALL_H>, "modulation">();
+  check_single_layer_stack<LiquidWindows<SMALL_W, SMALL_H>, "modulate">();
+  check_single_layer_stack<KaleidoscopeMelt<SMALL_W, SMALL_H>, "modulation">();
+}
+
 /** @brief Static direct noise shares a sample across the two color endpoints. */
 inline void test_temporal_direct_noise_endpoint_reuse() {
   using namespace Pullback;

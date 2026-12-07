@@ -2104,11 +2104,11 @@ struct PipelineCore<true, Binding, TypeList<Nodes...>> {
       return false;
   }
 
-  /** @brief Finds a canonical palette followed by multiple modulation nodes.
+  /** @brief Finds a canonical palette followed by modulation nodes.
    * @tparam Index First remaining node.
    * @return Palette index or NODE_COUNT. */
   template <size_t Index> static consteval size_t stack_begin() {
-    if constexpr (Index + 2 >= NODE_COUNT ||
+    if constexpr (Index + 1 >= NODE_COUNT ||
                   !std::same_as<typename Binding::Instrumentation,
                                 NoInstrumentation>)
       return NODE_COUNT;
@@ -2778,6 +2778,9 @@ public:
   using PreparedTuple = typename Core::PreparedTuple;
   /// Whether the final palette and ordered modulation layers can bind per column.
   static constexpr bool MODULATION_STACK = Core::STACK_BEGIN < NODE_COUNT;
+  /// Modulation layers the bound stack applies; zero without a stack.
+  static constexpr size_t MODULATION_LAYERS =
+      MODULATION_STACK ? NODE_COUNT - Core::STACK_BEGIN - 1 : 0;
   /// Whether the bound scan can skip measuring its final planar warp.
   static constexpr bool ELIDES_FINAL_WARP_PATH = Core::ELIDES_FINAL_WARP_PATH;
   /// Whether the first execution node rotates sphere directions.

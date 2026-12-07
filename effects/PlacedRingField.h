@@ -46,7 +46,7 @@ struct PlacedRingFieldSpec : Pullback::Spec {
   static constexpr bool PERSISTENT_PREPARED_FRAME = false;
   /**
    * @brief Stage chain: camera rotation, stereographic projection, twin-wave
-   *  source, generated palette, two noise hue modulations.
+   *  source, generated palette, noise hue modulation.
    * @tparam B The effect's Binding.
    */
   template <typename B>
@@ -68,10 +68,7 @@ struct PlacedRingFieldSpec : Pullback::Spec {
       Pullback::Stage::Modulate<
           Pullback::Color::Modulate<Pullback::ModulationProvider<
               B, "modulation", Pattern::SourceKind::NOISE,
-              Pattern::Evaluation::BAKED_CUBE>>>,
-      Pullback::Stage::Modulate<Pullback::Color::Modulate<
-          Pullback::ModulationProvider<B, "shimmer", Pattern::SourceKind::NOISE,
-                                       Pattern::Evaluation::BAKED_CUBE>>>>;
+              Pattern::Evaluation::BAKED_CUBE>>>>;
 };
 /// Parameter block derived from `PlacedRingFieldSpec`.
 using PlacedRingFieldParams = Pullback::ParamsFor<PlacedRingFieldSpec>;
@@ -396,16 +393,6 @@ public:
         Pattern::SourceKind::NOISE;
     value.template get<"modulation">().modulation.noise.scale = 1.4721563f;
     value.template get<"modulation">().modulation.noise.speed = 0.000138f;
-    value.template get<"shimmer">().modulation.mechanic.amount = 0.12f;
-    value.template get<"shimmer">().modulation.enabled = true;
-    value.template get<"shimmer">().modulation.evaluation =
-        Pattern::Evaluation::BAKED_CUBE;
-    value.template get<"shimmer">().modulation.mechanic.kind =
-        ColorModulation::Mechanic::HUE_ROTATION;
-    value.template get<"shimmer">().modulation.source =
-        Pattern::SourceKind::NOISE;
-    value.template get<"shimmer">().modulation.noise.scale = 3.1f;
-    value.template get<"shimmer">().modulation.noise.speed = 0.00031f;
     value.template get<"source">().angle_rate = 0.027f;
     value.template get<"source">().secondary_rate = 0.8f;
     value.template get<"source">().pattern_freq = 5.0f;

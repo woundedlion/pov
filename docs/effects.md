@@ -638,7 +638,7 @@ Eighteen five-pointed stars stay fixed on a Fibonacci spiral against neutral gra
 
 A ring placed by a slow rotation and an oscillating stretching Möbius map, painted with the stereographic twin wave its full-screen field shows. The field samples the material at each pixel's local direction and the ring at its local sample points, both at the same column sweep time, so the stroke and the field beneath it share one material while a bright marker shows where the ring's progress starts. Its four presets trace the ring with Plot over a dimmed field, place it rigidly so the field keeps its factored column route, stack three coaxial rings that revisit every column, and scan the ring's stroke beneath a half-transparent field drawn last.
 
-**Parameters**: Pattern Freq, Speed, Drift, Source Angle Speed, Singularity Fade, Projection Spin Speed, Projection Wander, Camera Wander, Palette Chroma, Palette Mapping, Mapping Frequency, Mapping Phase, Phase Oscillation Depth, Phase Oscillation Speed, Opacity at Value 0, Opacity at Value 1, Modulation Amount, Pattern Scale, Pattern Speed (for each of the two modulation layers)
+**Parameters**: Pattern Freq, Speed, Drift, Source Angle Speed, Singularity Fade, Projection Spin Speed, Projection Wander, Camera Wander, Palette Chroma, Palette Mapping, Mapping Frequency, Mapping Phase, Phase Oscillation Depth, Phase Oscillation Speed, Opacity at Value 0, Opacity at Value 1, Modulation Amount, Pattern Scale, Pattern Speed
 
 </td></tr></table>
 

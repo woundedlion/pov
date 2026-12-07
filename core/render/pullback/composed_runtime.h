@@ -375,10 +375,12 @@ public:
            &Derived::shade == &ComposedEffect::shade;
   }
 
-  /** @brief Whether the default shader admits a prebound modulation stack.
-   * @return True for an eligible pipeline using the default shade function. */
+  /** @brief Whether the default shader binds the modulation stack, which
+   *         shares field samples and cube lookups across several layers.
+   * @return True for a pipeline binding at least two layers and using the
+   *         default shade function. */
   static constexpr bool stacked_columns() {
-    return RenderPipeline::MODULATION_STACK &&
+    return RenderPipeline::MODULATION_LAYERS >= 2 &&
            &Derived::shade == &ComposedEffect::shade;
   }
 
