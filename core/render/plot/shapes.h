@@ -477,18 +477,21 @@ inline constexpr bool FORWARD_RING_COLUMNS =
  * @param canvas Destination canvas.
  * @param geometry Vertex evaluator at the frame endpoints and at each column
  *        time on the forward route. Only evaluate, path and vertex_path are
- *        read; shaders receive world positions.
+ *        read.
  * @param shader Fragment shader, optionally reading time.
  * @param poses Optional column-time world poses, applied ahead of the
  *        pipeline's world stages.
  * @param spin Bound on the rotation of @p poses over the frame, radians.
  * @param stride Material-grid stride, dividing W/2.
+ * @tparam SOURCE_POSITIONS Shaders receive positions before @p poses rather
+ *         than world positions.
  * @details Vertex indices run from zero through W-1. The endpoint route
  * captures vertices in arena storage and follows constant-rate great-circle
  * arcs between captures. Each spatial copy of the world stages is walked
  * separately. World stages that are not rotations, or that record history,
  * evaluate vertices exactly and map each sample forward at its column times. */
-template <int W, int H, typename PipelineT, typename ShaderT>
+template <int W, int H, bool SOURCE_POSITIONS = false, typename PipelineT,
+          typename ShaderT>
 HS_HOT_FLASH_MEMBER void
 draw_ring_columns(PipelineT &pipeline, Canvas &canvas,
                   const GeometryCallback &geometry, ShaderT shader,
@@ -497,8 +500,8 @@ draw_ring_columns(PipelineT &pipeline, Canvas &canvas,
   if constexpr (FORWARD_RING_COLUMNS<PipelineT>) {
     if constexpr (!PipelineT::column_taps_ready) {
       ColumnSplatSink<W, H, PipelineT> sink(pipeline);
-      draw_ring_columns<W, H>(sink, canvas, geometry, shader, poses, spin,
-                              stride);
+      draw_ring_columns<W, H, SOURCE_POSITIONS>(sink, canvas, geometry, shader,
+                                                poses, spin, stride);
     } else {
       const size_t count = W / stride;
       auto endpoints = [&](size_t edge, float t, math::Vector &a,
@@ -513,7 +516,7 @@ draw_ring_columns(PipelineT &pipeline, Canvas &canvas,
             f.v0 = f.v2 / W;
             Spacetime::shade_at_time(shader, t, p, f);
           },
-          poses, false, true);
+          poses, SOURCE_POSITIONS, true);
     }
   } else if constexpr (PipelineT::has_world_stage ||
                        !PipelineT::column_taps_ready) {
@@ -527,12 +530,12 @@ draw_ring_columns(PipelineT &pipeline, Canvas &canvas,
           column_world_poses<W>(pipeline, canvas, poses, scratch_arena_b);
       const float copy_spin = spin + pipeline.sweep_arc();
       if constexpr (ScreenT::column_taps_ready) {
-        draw_ring_columns<W, H>(screen, canvas, geometry, shader, copy_poses,
-                                copy_spin, stride);
+        draw_ring_columns<W, H, SOURCE_POSITIONS>(
+            screen, canvas, geometry, shader, copy_poses, copy_spin, stride);
       } else {
         ColumnSplatSink<W, H, ScreenT> sink(screen);
-        draw_ring_columns<W, H>(sink, canvas, geometry, shader, copy_poses,
-                                copy_spin, stride);
+        draw_ring_columns<W, H, SOURCE_POSITIONS>(
+            sink, canvas, geometry, shader, copy_poses, copy_spin, stride);
       }
     }
     pipeline.select_copy(0);
@@ -594,7 +597,10 @@ draw_ring_columns(PipelineT &pipeline, Canvas &canvas,
             [&](float t) HS_HOT_INLINE {
               Fragment f;
               const auto local = path.at(t);
-              f.pos = world_position(local, t);
+              if constexpr (SOURCE_POSITIONS)
+                f.pos = local.normalized();
+              else
+                f.pos = world_position(local, t);
               f.v0 = float(i * stride) / W;
               f.v2 = float(i * stride);
               Spacetime::shade_at_time(shader, t, f.pos, f);
@@ -628,7 +634,8 @@ draw_ring_columns(PipelineT &pipeline, Canvas &canvas,
                           .rigid_lattice = true};
     rasterize_column_edges<W, H, {.timed = true, .column_edge_lengths = true}>(
         erased, canvas, points, TimedShaderRef(timed_shader), batch, poses,
-        motion_bound + spin, false, spin, ColumnWalkFrame<W, H>::of(canvas));
+        motion_bound + spin, SOURCE_POSITIONS, spin,
+        ColumnWalkFrame<W, H>::of(canvas));
   }
 }
 

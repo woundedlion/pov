@@ -1561,6 +1561,7 @@ selected `tests/` files, which the exhaustive check exempts.
 │   │   │   ├── column_taps.h           Column walk state and timed sample taps
 │   │   │   ├── column_pipeline.h       Column-walk pipeline views and composed world poses
 │   │   │   ├── column_forward.h        Column-time edges through world stages mapped point by point
+│   │   │   ├── placed.h                Local geometry placed forward ahead of a pipeline at column time
 │   │   │   ├── column_edge_walk.h      Column-time edge lattice walking
 │   │   │   ├── column_edge_batch.h     Column-time mesh edge batch rasterization
 │   │   │   ├── point_route.h           Single points splatted where their arm passes them, with a clip gate

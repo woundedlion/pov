@@ -38,6 +38,7 @@
 #include "tests/plot_scan/column_chunk.h"
 #include "tests/plot_scan/column_pipeline.h"
 #include "tests/plot_scan/column_forward.h"
+#include "tests/plot_scan/placed.h"
 
 namespace hs_test {
 namespace plot_scan_tests {
@@ -97,6 +98,12 @@ inline int run_plot_scan_tests() {
   HS_RUN(test_growing_ring_progress_follows_supplied_basis);
   HS_RUN(test_forward_lattice_is_gap_free);
   HS_RUN(test_column_walks_record_into_world_trails);
+  HS_RUN(test_placed_ring_lands_at_column_time);
+  HS_RUN(test_placed_line_keeps_distinct_ends);
+  HS_RUN(test_placed_ring_matches_world_stage_route);
+  HS_RUN(test_placed_ring_shades_local_positions);
+  HS_RUN(test_placed_ring_respects_clip_band);
+  HS_RUN(test_placed_ring_preserves_mask_order);
   HS_RUN(test_trail_gate_uses_motion_region);
   HS_RUN(test_four_regular_and_medial_edge_extraction);
   HS_RUN(test_sampling_surface_arm_seam_geometry);

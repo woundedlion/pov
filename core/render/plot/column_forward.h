@@ -24,6 +24,23 @@
 
 namespace Plot {
 
+/** @brief Column-time poses applied ahead of a pipeline, or none. */
+struct PoseAhead {
+  const Spacetime::PoseTable *poses; ///< Poses, or null.
+
+  /** @brief Binds optional poses.
+   * @param poses Poses, or null. */
+  PoseAhead(const Spacetime::PoseTable *poses) : poses(poses) {}
+
+  /** @brief A local point after the poses.
+   * @param p Unit local point.
+   * @param t Frame fraction.
+   * @return @p p turned by the pose at @p t, or @p p without poses. */
+  HS_HOT_INLINE math::Vector operator()(const math::Vector &p, float t) const {
+    return poses ? EdgeWorldsheet::normalize(poses->rotate(p, t)) : p;
+  }
+};
+
 /** @brief A source point after the world stages. */
 struct ForwardPoint {
   math::Vector world;      ///< Point after the world stages.
@@ -38,6 +55,8 @@ struct ForwardPoint {
  * @tparam Endpoints Callable `(size_t edge, float t, math::Vector &a,
  *         math::Vector &b)` writing an edge's nonzero source endpoints at
  *         frame fraction t.
+ * @tparam Ahead Callable `(const math::Vector &local, float t)` placing a
+ *         unit local point ahead of the pipeline at frame fraction t.
  * @details At each time an edge is the great-circle arc between its
  * endpoints, carried through the poses ahead of the pipeline and then through
  * the world stages, which need not keep it a great circle. Its samples sit at
@@ -47,7 +66,8 @@ struct ForwardPoint {
  * forward-mapped frozen geometry of that time. The object borrows its
  * arguments.
  */
-template <int W, int H, typename PipelineT, typename Endpoints>
+template <int W, int H, typename PipelineT, typename Endpoints,
+          typename Ahead = PoseAhead>
 class ForwardEdges {
 public:
   /// Largest mapped distance between lattice-measuring knots, screen steps.
@@ -61,28 +81,35 @@ public:
    * @param pipeline Pipeline with its spatial copy selected.
    * @param canvas Destination canvas.
    * @param endpoints Source endpoint evaluator.
-   * @param poses Poses applied ahead of the pipeline, or null. */
+   * @param ahead Placement applied ahead of the pipeline. */
   ForwardEdges(PipelineT &pipeline, Canvas &canvas, const Endpoints &endpoints,
-               const Spacetime::PoseTable *poses)
-      : pipeline(pipeline), canvas(canvas), endpoints(endpoints), poses(poses) {
+               Ahead ahead)
+      : pipeline(pipeline), canvas(canvas), endpoints(endpoints), ahead(ahead) {
+  }
+
+  /** @brief A point of an edge before its placement.
+   * @param edge Edge index.
+   * @param s Arc fraction in [0, 1].
+   * @param t Frame fraction.
+   * @return The unit point at @p s on the arc at @p t. */
+  math::Vector local(size_t edge, float s, float t) const {
+    math::Vector a, b;
+    endpoints(edge, t, a, b);
+    const math::Vector start = EdgeWorldsheet::normalize(a);
+    const math::Vector end = EdgeWorldsheet::normalize(b);
+    return s <= 0.0f   ? start
+           : s >= 1.0f ? end
+                       : EdgeWorldsheet::lattice_point(
+                             EdgeWorldsheet::arc(start, end), s);
   }
 
   /** @brief A point of an edge before the world stages.
    * @param edge Edge index.
    * @param s Arc fraction in [0, 1].
    * @param t Frame fraction.
-   * @return The unit point at @p s on the arc at @p t, after the poses. */
+   * @return local() placed at @p t. */
   math::Vector source(size_t edge, float s, float t) const {
-    math::Vector a, b;
-    endpoints(edge, t, a, b);
-    const math::Vector start = EdgeWorldsheet::normalize(a);
-    const math::Vector end = EdgeWorldsheet::normalize(b);
-    const math::Vector point =
-        s <= 0.0f ? start
-        : s >= 1.0f
-            ? end
-            : EdgeWorldsheet::lattice_point(EdgeWorldsheet::arc(start, end), s);
-    return poses ? EdgeWorldsheet::normalize(poses->rotate(point, t)) : point;
+    return ahead(local(edge, s, t), t);
   }
 
   /** @brief A point of an edge after the world stages.
@@ -159,7 +186,7 @@ public:
    *         float t)` writing the sample's color.
    * @param count Edge count.
    * @param shader Sample shader.
-   * @param source_positions Shades source rather than world positions.
+   * @param source_positions Shades local rather than world positions.
    * @param chained Each edge leaves its end vertex to the next edge.
    * @param age Incoming age of every sample.
    * @details Registers follow the column walk: v0 is the arc fraction, v1
@@ -218,7 +245,7 @@ private:
    * @param s Arc fraction.
    * @param length Frame-end source arc length, radians.
    * @param shader Sample shader.
-   * @param source_positions Shades source rather than world positions.
+   * @param source_positions Shades local rather than world positions.
    * @param age Incoming age.
    * @details The candidate columns span the sample's projected path through
    * the frame's start, middle and end, padded by a pixel and by the middle's
@@ -227,8 +254,9 @@ private:
   void plot_sample(size_t edge, float s, float length, Shader &shader,
                    bool source_positions, float age) {
     if (Spacetime::flat_surface()) {
-      const math::Vector q = source(edge, s, 1.0f);
-      emit(edge, s, length, shader, source_positions, age, q,
+      const math::Vector l = local(edge, s, 1.0f);
+      const math::Vector q = ahead(l, 1.0f);
+      emit(edge, s, length, shader, source_positions, age, l, q,
            pipeline.world_at(canvas, q, 1.0f), 1.0f, -1, true);
       return;
     }
@@ -261,14 +289,15 @@ private:
     }
     for_each_render_column<W>(
         canvas, first, count, [&](int, int column, float t) {
-          const math::Vector q = source(edge, s, t);
+          const math::Vector l = local(edge, s, t);
+          const math::Vector q = ahead(l, t);
           const math::Vector world = pipeline.world_at(canvas, q, t);
           const math::PixelCoords p = math::vector_to_pixel<W, H>(world);
           const Filter::Screen::SplatTaps taps =
               Filter::Screen::splat_taps<W, H>(p.x, p.y);
           if (column != taps.x0 && column != taps.x1)
             return;
-          emit(edge, s, length, shader, source_positions, age, q, world, t,
+          emit(edge, s, length, shader, source_positions, age, l, q, world, t,
                column, column == taps.x0);
         });
   }
@@ -277,23 +306,25 @@ private:
    * @tparam Shader Sample shader type.
    * @param edge,s,length Edge, arc fraction and frame-end source length.
    * @param shader Sample shader.
-   * @param source_positions Shades @p q rather than @p world.
+   * @param source_positions Shades @p l rather than @p world.
    * @param age Incoming age.
-   * @param q Source point.
+   * @param l Local point.
+   * @param q Source point, @p l placed.
    * @param world Its world position.
    * @param t Frame fraction.
    * @param column Column whose taps are plotted, or -1 for every tap.
    * @param record Whether history stages record the sample. */
   template <typename Shader>
   void emit(size_t edge, float s, float length, Shader &shader,
-            bool source_positions, float age, const math::Vector &q,
-            const math::Vector &world, float t, int column, bool record) {
+            bool source_positions, float age, const math::Vector &l,
+            const math::Vector &q, const math::Vector &world, float t,
+            int column, bool record) {
     Fragment f;
     f.v0 = length > 0.0f ? s : 0.0f;
     f.v1 = f.v0 * length;
     f.v2 = static_cast<float>(edge);
     f.age = age;
-    f.pos = source_positions ? q : world;
+    f.pos = source_positions ? l : world;
     shader(f.pos, f, t);
     pipeline.world_sample_at(
         canvas, q, f.color.color, f.age, f.color.alpha, t, record,
@@ -307,11 +338,45 @@ private:
         });
   }
 
-  PipelineT &pipeline;               ///< Destination pipeline.
-  Canvas &canvas;                    ///< Destination canvas.
-  const Endpoints &endpoints;        ///< Source endpoint evaluator.
-  const Spacetime::PoseTable *poses; ///< Poses ahead of the pipeline, or null.
+  PipelineT &pipeline;        ///< Destination pipeline.
+  Canvas &canvas;             ///< Destination canvas.
+  const Endpoints &endpoints; ///< Source endpoint evaluator.
+  Ahead ahead;                ///< Placement ahead of the pipeline.
 };
+
+/** @brief Draws edges placed ahead of a pipeline's world stages, mapped point
+ *         by point at column time, once per spatial copy.
+ * @tparam W,H Canvas dimensions.
+ * @tparam PipelineT Pipeline whose first screen stage anti-aliases.
+ * @tparam Endpoints,Shader,Ahead ForwardEdges endpoint, sample and placement
+ *         callables.
+ * @param pipeline Pipeline.
+ * @param canvas Destination canvas.
+ * @param count Edge count.
+ * @param endpoints Local endpoint evaluator.
+ * @param shader Sample shader.
+ * @param ahead Placement applied ahead of the pipeline.
+ * @param source_positions Shades local rather than world positions.
+ * @param chained Each edge leaves its end vertex to the next edge.
+ * @param age Incoming age of every sample. */
+template <int W, int H, typename PipelineT, typename Endpoints, typename Shader,
+          typename Ahead>
+HS_FLASH_MEMBER void draw_edges_ahead(PipelineT &pipeline, Canvas &canvas,
+                                      size_t count, const Endpoints &endpoints,
+                                      Shader &&shader, const Ahead &ahead,
+                                      bool source_positions, bool chained,
+                                      float age = 0.0f) {
+  static_assert(PipelineT::column_taps_ready,
+                "forward-mapped edges plot column taps");
+  ForwardEdges<W, H, PipelineT, Endpoints, Ahead> forward(pipeline, canvas,
+                                                          endpoints, ahead);
+  const int copies = pipeline.copy_count();
+  for (int copy = 0; copy < copies; ++copy) {
+    pipeline.select_copy(copy);
+    forward.draw(count, shader, source_positions, chained, age);
+  }
+  pipeline.select_copy(0);
+}
 
 /** @brief Draws edges through a pipeline's world stages, mapped point by point
  *         at column time, once per spatial copy.
@@ -324,25 +389,18 @@ private:
  * @param endpoints Source endpoint evaluator.
  * @param shader Sample shader.
  * @param poses Poses applied ahead of the pipeline, or null.
- * @param source_positions Shades source rather than world positions.
+ * @param source_positions Shades positions before the poses rather than world
+ *        positions.
  * @param chained Each edge leaves its end vertex to the next edge.
  * @param age Incoming age of every sample. */
 template <int W, int H, typename PipelineT, typename Endpoints, typename Shader>
-HS_FLASH_MEMBER void
+HS_HOT_INLINE void
 draw_forward_edges(PipelineT &pipeline, Canvas &canvas, size_t count,
                    const Endpoints &endpoints, Shader &&shader,
                    const Spacetime::PoseTable *poses, bool source_positions,
                    bool chained, float age = 0.0f) {
-  static_assert(PipelineT::column_taps_ready,
-                "forward-mapped edges plot column taps");
-  ForwardEdges<W, H, PipelineT, Endpoints> forward(pipeline, canvas, endpoints,
-                                                   poses);
-  const int copies = pipeline.copy_count();
-  for (int copy = 0; copy < copies; ++copy) {
-    pipeline.select_copy(copy);
-    forward.draw(count, shader, source_positions, chained, age);
-  }
-  pipeline.select_copy(0);
+  draw_edges_ahead<W, H>(pipeline, canvas, count, endpoints, shader,
+                         PoseAhead(poses), source_positions, chained, age);
 }
 
 } // namespace Plot
