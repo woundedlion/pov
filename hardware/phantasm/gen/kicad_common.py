@@ -119,6 +119,22 @@ def F(n, k):
     return [c for c in n if isinstance(c, list) and c and c[0] == k]
 
 
+def iter_netlist_nets(root):
+    """Yield each named net and its (reference, pin) pairs in file order."""
+    for block in F(root, "nets"):
+        for net in F(block, "net"):
+            name = sexp.val(net, "name")
+            if not name:
+                continue
+            nodes = []
+            for node in F(net, "node"):
+                ref = sexp.val(node, "ref")
+                pin = sexp.val(node, "pin")
+                if ref and pin:
+                    nodes.append((ref[0], pin[0]))
+            yield name[0], nodes
+
+
 def property_value(node, name, default=None):
     """Text value of a named KiCad property, or the supplied default."""
     return next((str(prop[2]) for prop in F(node, "property")

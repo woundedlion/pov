@@ -6,8 +6,7 @@ from revision_policy import DEFAULT_OUT, DEFAULT_SCH, RevisionLayout
 import sexp
 from constraints import GROUND_NET as GROUND_NET
 from constraints import MAX_BOARD_WIDTH_MM
-from kicad_common import property_value
-from kicad_common import (fmt, F)
+from kicad_common import F, fmt, iter_netlist_nets, property_value
 
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -143,25 +142,12 @@ def copper_layer_names():
 
 
 def build_nets(nlroot):
-    pad_net = {}            # (ref, pad) -> netname
-    names = []
-    for nb in F(nlroot, "nets"):
-        for net in F(nb, "net"):
-            name = sexp.val(net, "name")
-            if not name:
-                continue
-            names.append(name[0])
-            for nd in F(net, "node"):
-                ref = sexp.val(nd, "ref")
-                pin = sexp.val(nd, "pin")
-                if not ref or not pin:
-                    continue
-                pad_net[(ref[0], pin[0])] = name[0]
-    # stable net ids: 0 = "", then unique names in first-seen order
+    pad_net = {}
     netid = {"": 0}
-    for n in names:
-        if n not in netid:
-            netid[n] = len(netid)
+    for name, nodes in iter_netlist_nets(nlroot):
+        netid.setdefault(name, len(netid))
+        for node in nodes:
+            pad_net[node] = name
     return pad_net, netid
 
 

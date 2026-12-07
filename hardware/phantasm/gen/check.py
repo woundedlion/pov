@@ -9,7 +9,7 @@ import sys
 from revision_policy import DEFAULT_REVISION
 import constraints
 import sexp
-from kicad_common import F, export_netlist, kicad_cli
+from kicad_common import F, export_netlist, iter_netlist_nets, kicad_cli
 
 # Refs whose terminals are electrically interchangeable: plain resistors,
 # non-polarized caps, the fuse, the bead, solder jumpers. Their pin numbers
@@ -116,21 +116,10 @@ def netlist_revision(root):
 
 def netlist_nets(root):
     """Parsed netlist -> {net name: set of node keys}."""
-    got = {}
-    for nb in F(root, "nets"):
-        for net in F(nb, "net"):
-            name = sexp.val(net, "name")
-            if not name:
-                continue
-            keys = set()
-            for nd in F(net, "node"):
-                ref = sexp.val(nd, "ref")
-                pin = sexp.val(nd, "pin")
-                if not ref or not pin:
-                    continue
-                keys.add(node_key(ref[0], pin[0]))
-            got[name[0].lstrip("/")] = keys
-    return got
+    return {
+        name.lstrip("/"): {node_key(ref, pin) for ref, pin in nodes}
+        for name, nodes in iter_netlist_nets(root)
+    }
 
 
 def check(got, revision=DEFAULT_REVISION):
