@@ -109,7 +109,7 @@ def extract_warnings(build_log: str, repo_root: str | Path | None = None) -> set
     out: set[str] = set()
     origin = None
     for line in build_log.splitlines():
-        if line.startswith("In file included from") or _PIO_STEP_RE.match(line):
+        if line.startswith("In file included from") or compiled_paths(line):
             origin = None
         if "inlined from" in line:
             location = re.search(r" at (.*?):\d+(?::\d+)?[, :]?$", line)

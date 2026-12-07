@@ -64,7 +64,8 @@ class TestWarningGate(unittest.TestCase):
         warning = "/x/.platformio/packages/toolchain-gccarmnoneeabi-teensy/include/a.h:4:5: warning: stale origin"
         self.assertEqual(tw.extract_warnings(context + warning), {"core/a.h: warning: stale origin"})
         for boundary in ("In file included from /system/b.h:1:",
-                         "Compiling .pio/build/phantasm/src/core/b.cpp.o"):
+                         "Compiling .pio/build/phantasm/src/core/b.cpp.o",
+                         "arm-none-eabi-g++ -o x.o -c core/b.cpp"):
             with self.subTest(boundary=boundary):
                 self.assertEqual(tw.extract_warnings(context + boundary + "\n" + warning), set())
 
