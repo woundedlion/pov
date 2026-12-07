@@ -29,6 +29,12 @@ inline constexpr Vector Z_AXIS{0, 0, 1};
  */
 inline constexpr Vector UP = Y_AXIS;
 
+/** @brief The unit vectors v with dot(v, axis) >= cosine. */
+struct SphericalCap {
+  Vector axis;  ///< Unit axis.
+  float cosine; ///< Cosine of the angular radius; at most -1 for the sphere.
+};
+
 /**
  * @brief Calculates a point on the Fibonacci spiral on the unit sphere.
  * @param n The total number of points in the spiral (must be positive).

@@ -132,6 +132,79 @@ inline void test_placement_folds_rotations_into_mobius() {
   static_assert(!Render::Placement<Render::OrientPlacement>::FOLDS_TO_MOBIUS);
 }
 
+/** @brief A prepared Mobius map sends a cap's boundary onto its image cap's
+ *         boundary and its inside and outside to the image's, under any
+ *         projective scale, and its stretch bound holds for the map and its
+ *         inverse over the sphere. */
+inline void test_placed_mobius_maps_caps_and_bounds_stretch() {
+  const math::MobiusParams maps[] = {
+      PLACEMENT_STRETCH,
+      math::mobius_exp({{0.55f, 0.15f}, {0.18f, -0.06f}, {-0.12f, 0.1f}}, 0.9f),
+      math::mobius_compose(
+          Render::PlacedRotation{
+              math::make_rotation(math::Vector(0.3f, 1.0f, 0.2f).normalized(),
+                                  1.1f)}
+              .mobius(),
+          PLACEMENT_STRETCH),
+      {math::Complex(2.6f, -0.8f), math::Complex(0.4f, 1.0f),
+       math::Complex(-0.6f, 0.2f), math::Complex(0.3f, 0.5f)}};
+  const math::SphericalCap caps[] = {
+      {math::Vector(0.4f, -0.2f, 0.9f).normalized(), cosf(0.35f)},
+      {math::Y_AXIS, cosf(1.2f)},
+      {math::Vector(-0.3f, 0.9f, 0.1f).normalized(), cosf(2.4f)},
+      {math::Vector(0.1f, -0.98f, 0.2f).normalized(), cosf(0.05f)}};
+  int checked = 0;
+  for (const math::MobiusParams &map : maps) {
+    const Render::PlacedMobius placed(map);
+    for (const math::Complex scale :
+         {math::Complex(1.0f, 0.0f), math::Complex(-0.4f, 1.7f)}) {
+      const math::MobiusParams scaled{map.a * scale, map.b * scale,
+                                      map.c * scale, map.d * scale};
+      const Render::PlacedMobius projective(scaled);
+      HS_EXPECT_NEAR(projective.stretch_bound(), placed.stretch_bound(),
+                     1e-4f * placed.stretch_bound());
+      for (const math::SphericalCap &cap : caps) {
+        const math::SphericalCap image = projective.to_display(cap);
+        HS_EXPECT_NEAR(image.axis.length(), 1.0f, 1e-5f);
+        const math::Basis basis =
+            math::make_basis(math::Quaternion(), cap.axis);
+        const float radius = acosf(cap.cosine);
+        for (int k = 0; k < 12; ++k) {
+          const float a = 2.0f * math::PI_F * k / 12.0f;
+          const math::Vector tangent = basis.u * cosf(a) + basis.w * sinf(a);
+          const auto at = [&](float r) {
+            return reference_mobius(cap.axis * cosf(r) + tangent * sinf(r),
+                                    map);
+          };
+          HS_EXPECT_NEAR(math::dot(at(radius), image.axis), image.cosine,
+                         2e-5f);
+          HS_EXPECT_GT(math::dot(at(0.5f * radius), image.axis), image.cosine);
+          HS_EXPECT_LT(
+              math::dot(at(fminf(1.5f * radius, 0.5f * (radius + math::PI_F))),
+                        image.axis),
+              image.cosine);
+          ++checked;
+        }
+      }
+    }
+    float largest = 0.0f;
+    for (int i = 0; i < 400; ++i) {
+      const math::Vector p = math::fib_spiral(400, 0.5f, i);
+      const math::Vector tangent =
+          math::cross(p, math::Vector(0.3f, 0.5f, 0.8f)).normalized();
+      largest = fmaxf(largest, placed.stretch_at_local(p));
+      largest =
+          fmaxf(largest,
+                measured_stretch(
+                    [&](const math::Vector &v) { return placed.to_local(v); },
+                    p, tangent));
+    }
+    HS_EXPECT_GT(largest, 1.2f);
+    HS_EXPECT_LE(largest, placed.stretch_bound());
+  }
+  HS_EXPECT_EQ(checked, 4 * 2 * 4 * 12);
+}
+
 /** @brief A marked ring and an open line, placed, keep their marker and both
  *         distinct ends where the analytic placement sends them, and points
  *         beyond each end recover their finite-arc distance and end progress

@@ -106,6 +106,7 @@ inline int run_filter_tests() {
   HS_RUN(test_world_mobius_forces_full_frame);
   HS_RUN(test_placement_maps_match_analytic_composition);
   HS_RUN(test_placement_folds_rotations_into_mobius);
+  HS_RUN(test_placed_mobius_maps_caps_and_bounds_stretch);
   HS_RUN(test_placement_carries_ring_marker_and_line_ends);
   HS_RUN(test_mobius_placement_interval_lifecycle);
   HS_RUN(test_mobius_placement_half_turn_step);

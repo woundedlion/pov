@@ -9,6 +9,7 @@
  */
 
 #include <cmath>
+#include "core/math/spherical.h"
 #include "core/math/stereographic.h"
 
 namespace math {
@@ -127,6 +128,41 @@ struct MobiusParams {
                          float ci, float dr, float di)
       : a(ar, ai), b(br, bi), c(cr, ci), d(dr, di) {}
 };
+
+/**
+ * @brief The cap a Mobius map sends a cap onto.
+ * @param cap Cap whose cosine lies in (-1, 1).
+ * @param inverse Nondegenerate coefficients of the map's inverse, in
+ *        mobius_transform()'s stereographic chart.
+ * @return The image cap.
+ * @details In the chart z = (x + iz) / (1 - y), the cap is the region where
+ * the Hermitian form [z 1]^H C [z 1] with C = [[y - k, x + iz], [x - iz,
+ * -y - k]] is nonnegative. The image's form is N^H C N for the inverse's
+ * matrix N, rescaled to a unit axis.
+ */
+HS_FLASH_MEMBER inline SphericalCap mobius_cap(const SphericalCap &cap,
+                                               const MobiusParams &inverse) {
+  const float top = cap.axis.y - cap.cosine;
+  const float bottom = -cap.axis.y - cap.cosine;
+  const Complex off(cap.axis.x, cap.axis.z);
+  const Complex a_bar = inverse.a.conjugate();
+  const Complex c_bar = inverse.c.conjugate();
+  const float image_top = top * inverse.a.squared_magnitude() +
+                          bottom * inverse.c.squared_magnitude() +
+                          2.0f * (a_bar * off * inverse.c).re;
+  const float image_bottom =
+      top * inverse.b.squared_magnitude() +
+      bottom * inverse.d.squared_magnitude() +
+      2.0f * (inverse.b.conjugate() * off * inverse.d).re;
+  const Complex image_off = a_bar * inverse.b * Complex(top, 0.0f) +
+                            off * a_bar * inverse.d +
+                            off.conjugate() * c_bar * inverse.b +
+                            c_bar * inverse.d * Complex(bottom, 0.0f);
+  const float half = 0.5f * (image_top - image_bottom);
+  const float scale = 1.0f / sqrtf(image_off.squared_magnitude() + half * half);
+  return {Vector(image_off.re * scale, half * scale, image_off.im * scale),
+          -0.5f * (image_top + image_bottom) * scale};
+}
 
 /** @brief Projective inverse of a Mobius map.
  * @param params Nondegenerate transform coefficients.

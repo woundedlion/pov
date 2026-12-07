@@ -116,6 +116,23 @@ struct PlacedMobius {
     return math::mobius_stretch(local, forward);
   }
 
+  /** @brief Bound on the map's stretch and its inverse's.
+   * @return Squared Frobenius norm over determinant magnitude, at least the
+   *         largest stretch of either map anywhere on the sphere. */
+  float stretch_bound() const {
+    const math::Complex det = forward.a * forward.d - forward.b * forward.c;
+    return (forward.a.squared_magnitude() + forward.b.squared_magnitude() +
+            forward.c.squared_magnitude() + forward.d.squared_magnitude()) /
+           det.magnitude();
+  }
+
+  /** @brief The display cap a local cap lands on.
+   * @param local Cap whose cosine lies in (-1, 1).
+   * @return math::mobius_cap() of @p local under the forward map. */
+  math::SphericalCap to_display(const math::SphericalCap &local) const {
+    return math::mobius_cap(local, inverse);
+  }
+
   /** @brief The map's coefficients.
    * @return The forward map. */
   const math::MobiusParams &mobius() const { return forward; }
