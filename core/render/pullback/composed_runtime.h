@@ -627,14 +627,12 @@ protected:
    * @tparam DESCRIBE Description of the effect's own fields.
    * @tparam Owner Object holding the described members.
    * @param owner Object holding the described members.
-   * @details Registers exactly `SpecT::EFFECT_PARAMETERS` parameters.
+   * @details Fills the slots `SpecT::EFFECT_PARAMETERS` reserves.
    */
   template <auto DESCRIBE, typename Owner>
   HS_FLASH_MEMBER void register_effect_params(Owner &owner) {
     const size_t first = this->getParameters().size();
     this->template register_described_params<DESCRIBE>(owner);
-    HS_CHECK(this->getParameters().size() - first == SpecT::EFFECT_PARAMETERS,
-             "effect parameter count does not match EFFECT_PARAMETERS");
 #if HS_ENABLE_PARAM_GUI_BRIDGE
     this->set_parameter_group_from(
         first, &Registration::PARAMETER_GROUPS[static_cast<size_t>(

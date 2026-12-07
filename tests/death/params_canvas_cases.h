@@ -176,6 +176,7 @@ inline void case_wasm_document_enum_out_of_range() {
 struct ParameterGroupHost : ParamHost {
   using ParamHost::register_param;
   using ParamHost::set_last_parameter_group;
+  using ParamHost::set_parameter_group_from;
 };
 
 /** @brief Rejects grouping an empty parameter registry. */
@@ -183,6 +184,13 @@ inline void case_parameter_group_empty_registry() {
   ParameterGroupHost host;
   const ParameterGroup GROUP{"test", "Test", 0};
   host.set_last_parameter_group(&GROUP);
+}
+
+/** @brief Rejects grouping from past the registered parameters. */
+inline void case_parameter_group_start_past_registry() {
+  ParameterGroupHost host;
+  const ParameterGroup GROUP{"test", "Test", 0};
+  host.set_parameter_group_from(opaque(size_t{1}), &GROUP);
 }
 
 /** @brief Rejects duplicate parameter registration. */

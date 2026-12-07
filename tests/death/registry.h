@@ -1494,6 +1494,11 @@ inline const Case *all_cases(int &n) {
               {"parameter_group_empty_registry",
                case_parameter_group_empty_registry, "core/control/param_host.h",
                "(parameters.count > 0) parameter group requires a registered parameter"},
+              {"parameter_group_start_past_registry",
+               case_parameter_group_start_past_registry,
+               "core/control/param_host.h",
+               "(first <= parameters.count) parameter group start past the "
+               "registered parameters"},
               {"register_param_duplicate", case_register_param_duplicate,
                "core/control/param_host.h",
                "(parameters.find(name) == nullptr) register_param: duplicate parameter name name=duplicate"},
