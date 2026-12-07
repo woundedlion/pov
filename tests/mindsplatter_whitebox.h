@@ -36,20 +36,16 @@ struct MindSplatterWhiteBox {
   }
   template <int W, int H>
   static bool warp_ready(const MindSplatter<W, H> &effect) {
-    return effect.warp_history.initialized;
+    return effect.warp.active();
   }
   template <int W, int H>
   static math::Complex warp(const MindSplatter<W, H> &effect) {
     return effect.mobius.b;
   }
   template <int W, int H>
-  static math::Complex drawn_warp(const MindSplatter<W, H> &effect) {
-    return effect.warp_history.previous;
-  }
-  template <int W, int H>
-  static math::Complex warp_start(const MindSplatter<W, H> &effect,
-                                  const math::Complex &end) {
-    return effect.warp_history.start(end);
+  static const Render::MobiusPlacement &
+  warp_placement(const MindSplatter<W, H> &effect) {
+    return effect.warp;
   }
 
   /** @brief Controls a frozen or column-timed trail render. */
@@ -80,8 +76,10 @@ struct MindSplatterWhiteBox {
     fx.orientation.set(start_pose);
     fx.orientation.push(math::make_rotation(axis, 0.012f) * start_pose);
     const math::Complex PREVIOUS_WARP(0.15f, 0.06f);
-    fx.warp_history.capture(PREVIOUS_WARP);
+    fx.mobius.b = PREVIOUS_WARP;
+    fx.warp.reset();
     fx.mobius.b = math::Complex(0.15f + shift, 0.06f + 0.4f * shift);
+    fx.warp.advance();
     constexpr uint16_t LIFE = 148;
     for (float x : {1.0f, 60.0f, 143.0f, 222.0f}) {
       const math::Vector head = math::pixel_to_vector<288, 144>(x, 70.0f);
@@ -103,6 +101,8 @@ struct MindSplatterWhiteBox {
         if (setups)
           *setups = Spacetime::geometry_counters.column_draw_setups;
       } else {
+        // The geodesic between plane translations translates by the
+        // linearly interpolated offset.
         const math::Complex warp_step(fx.mobius.b.re - PREVIOUS_WARP.re,
                                       fx.mobius.b.im - PREVIOUS_WARP.im);
         math::MobiusParams warp = fx.mobius;
@@ -342,6 +342,7 @@ struct MindSplatterWhiteBox {
     restore_object(ms.transition, snapshot.transition);
     restore_object(ms.orientation, snapshot.orientation);
     restore_object(ms.mobius, snapshot.mobius);
+    ms.warp.reset();
     ms.emit_phases = snapshot.emit_phases;
     ms.palette_sequence = snapshot.palette_sequence;
     ms.set_clip(snapshot.clip.y_start, snapshot.clip.y_end,
@@ -392,6 +393,7 @@ struct MindSplatterWhiteBox {
     ms.configure_particle_geometry(active_base_mesh);
     restore_object(ms.orientation, reader.read_object<math::Orientation<>>());
     restore_object(ms.mobius, reader.read_object<math::MobiusParams>());
+    ms.warp.reset();
     ms.particle_system.max_life = max_life;
     for (uint16_t i = 0; i < particle_count; ++i) {
       ms.particle_system.spawn(math::Vector(), math::Vector(), 0);

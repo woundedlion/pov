@@ -17,6 +17,7 @@
 #include "core/math/mobius.h"
 #include "core/control/choreography.h"
 #include "core/engine/engine.h"
+#include "core/render/placement.h"
 #include "effects/generated/mind_splatter_palette_bank.h"
 
 namespace hs_test {
@@ -155,7 +156,6 @@ public:
     ++next_display_frame;
     step_state(canvas);
     draw_particles(canvas);
-    warp_history.capture(mobius.b);
   }
 
   /** @brief Shared registration, validation and interpolation descriptions.
@@ -221,22 +221,24 @@ private:
   /** @brief State-only steps remaining before the first profile render. */
   unsigned profile_warmup = HS_PROFILE_MSP_WARMUP;
 #endif
-  /** @brief Advances simulation and warp history without drawing.
+  /** @brief Advances simulation and warp interval without drawing.
    * @param canvas Current frame context.
    * @param frames Number of simulation steps to advance. */
   HS_FLASH_MEMBER void advance_undrawn_frames(Canvas &canvas, uint32_t frames) {
-    for (uint32_t frame = 0; frame < frames; ++frame) {
+    for (uint32_t frame = 0; frame < frames; ++frame)
       step_state(canvas);
-      warp_history.capture(mobius.b);
-    }
   }
 
+  /** @brief Advances one logical frame: animations, choreography, the warp
+   *         interval and the particle simulation.
+   * @param canvas Current frame context. */
   HS_HOT_INLINE void step_state(Canvas &canvas) {
     {
       HS_PROFILE(msp_timeline_step);
       timeline.step(canvas);
     }
     step_choreography();
+    warp.advance();
 
     if (params.base_mesh != active_base_mesh)
       configure_particle_geometry(params.base_mesh);
@@ -477,14 +479,13 @@ private:
   // orientation/noise/mobius are borrowed by timeline-resident animations.
   math::Orientation<> orientation;
   FastNoiseLite noise;
-  math::MobiusParams mobius; /**< Current Mobius warp parameters. */
+  math::MobiusParams mobius;            /**< Mobius warp controls. */
+  Render::MobiusPlacement warp{mobius}; ///< Frame warp interval.
   Filter::Screen::DirectAntiAliasSink<W, H> filters;
   /** @brief Timed trails: orientation at column times, then anti-aliasing. */
   Pipeline<W, H, Filter::World::Orient, Filter::Screen::AntiAlias<W, H>>
       timed_filters{Filter::World::Orient(orientation),
                     Filter::Screen::AntiAlias<W, H>()};
-  Spacetime::Retained<math::Complex>
-      warp_history; ///< Previous simulation frame's warp endpoint.
   ParticleSystem particle_system;
   /**
    * @brief Per-emitter accumulated emission angle (radians, wrapped to
@@ -630,55 +631,32 @@ private:
    */
   void draw_particles(Canvas &canvas) {
     HS_PROFILE(msp_draw_particles);
-    if (warp_history.initialized && !Spacetime::flat_surface())
+    if (!Spacetime::flat_surface())
       draw_column_trails(canvas);
     else
       draw_particles_with(filters, canvas);
   }
 
-  /** @brief The warp over one frame: its translation b moves, its other
-   *         coefficients stay the identity's. */
-  struct FrameWarp {
-    math::Complex start; /**< Translation at the frame's start. */
-    math::Complex step;  /**< Translation change over the frame. */
-    bool active;         /**< Whether b is nonzero at either end. */
-
-    /** @brief Turns the head back by the remaining fraction of its step.
-     * @param vertex The source vertex.
-     * @param remaining Fraction of the step still ahead.
-     * @return The vertex's unwarped position. */
-    HS_HOT_INLINE static math::Vector source_at(const TrailVertex &vertex,
-                                                float remaining) {
-      if (vertex.turn == 0.0f)
-        return vertex.origin;
-      float sine, cosine;
-      math::poly_sincosf_0_pi(vertex.turn * remaining, sine, cosine);
-      return vertex.origin * cosine - vertex.back * sine;
-    }
-
-    /** @brief A trail vertex's warped source position at a frame fraction.
-     * @param vertex The vertex.
-     * @param t Frame fraction.
-     * @return Its position turned back by the rest of its step, under the
-     *         translation at @p t. */
-    HS_HOT_FLASH_MEMBER math::Vector at(const TrailVertex &vertex,
-                                        float t) const {
-      const math::Vector source = source_at(vertex, 1.0f - t);
-      if (!active)
-        return source;
-      math::MobiusParams warp;
-      warp.b = math::Complex(start.re + step.re * t, start.im + step.im * t);
-      return math::mobius_transform(source, warp);
-    }
-  };
+  /** @brief Turns a head back by the remaining fraction of its step.
+   * @param vertex The source vertex.
+   * @param remaining Fraction of the step still ahead.
+   * @return The vertex's unwarped position. */
+  HS_HOT_INLINE static math::Vector source_at(const TrailVertex &vertex,
+                                              float remaining) {
+    if (vertex.turn == 0.0f)
+      return vertex.origin;
+    float sine, cosine;
+    math::poly_sincosf_0_pi(vertex.turn * remaining, sine, cosine);
+    return vertex.origin * cosine - vertex.back * sine;
+  }
 
   /** @brief Places a trail's source and warped endpoint samples.
    * @tparam Particle Particle carrying the trail history.
    * @param p Trail particle.
    * @param trail_len Recorded history length.
    * @param points History plus live-tip sample count.
-   * @param warp Retained warp endpoints.
-   * @param translation Frame-end warp.
+   * @param warped_frame Whether either warp endpoint moves points.
+   * @param end_warp Frame-end warp.
    * @param end_pose Frame-end orientation.
    * @param trail Receives source positions.
    * @param warped Receives warped positions.
@@ -686,15 +664,14 @@ private:
    */
   template <typename Particle>
   HS_O3_FN HS_HOT_INLINE void prepare_trail_sources(
-      const Particle &p, int trail_len, int points, const FrameWarp &warp,
-      const math::MobiusParams &translation,
-      const math::RotationMatrix &end_pose, TrailVertex *trail,
-      math::Vector *warped, math::Vector *world) {
+      const Particle &p, int trail_len, int points, bool warped_frame,
+      const math::MobiusParams &end_warp, const math::RotationMatrix &end_pose,
+      TrailVertex *trail, math::Vector *warped, math::Vector *world) {
     for (int j = 0; j < points; ++j) {
       trail[j].origin =
           j < trail_len ? p.history.get(static_cast<size_t>(j)) : p.position;
-      warped[j] = warp.active
-                      ? math::mobius_transform(trail[j].origin, translation)
+      warped[j] = warped_frame
+                      ? math::mobius_transform(trail[j].origin, end_warp)
                       : trail[j].origin;
       world[j] = Plot::EdgeWorldsheet::normalize(end_pose.apply(warped[j]));
     }
@@ -731,8 +708,9 @@ private:
    * @param turn Head turn over the frame, radians.
    * @param speed Particle angular speed.
    * @param palette Trail palette samples.
-   * @param warp Retained warp endpoints.
-   * @param start_warp Fixed frame-start warp.
+   * @param warped_frame Whether either warp endpoint moves points.
+   * @param moving_warp Whether the warp changes over the frame.
+   * @param start_warp Frame-start warp.
    * @param start_pose Frame-start orientation.
    * @param warped Frame-end warped positions.
    * @param trail Receives shading and motion attributes.
@@ -742,11 +720,10 @@ private:
   HS_O3_FN HS_HOT_INLINE void prepare_trail_attributes(
       const Particle &p, int points, uint32_t visible, float life,
       float cos_event_horizon, float turn, float speed, const Pixel *palette,
-      const FrameWarp &warp, const math::MobiusParams &start_warp,
+      bool warped_frame, bool moving_warp, const math::MobiusParams &start_warp,
       const math::RotationMatrix &start_pose, const math::Vector *warped,
       TrailVertex *trail, math::Vector *starts) {
     const float denominator = static_cast<float>(points - 1);
-    const bool moving_warp = warp.step.re != 0.0f || warp.step.im != 0.0f;
     for (int j = 0; j < points; ++j) {
       if (!(visible & ((1u << j) | (2u << j))))
         continue;
@@ -762,9 +739,9 @@ private:
       trail[j].palette = palette;
       math::Vector position = warped[j];
       if (moving_warp || trail[j].turn != 0.0f) {
-        const auto source = FrameWarp::source_at(trail[j], 1.0f);
+        const auto source = source_at(trail[j], 1.0f);
         position =
-            warp.active ? math::mobius_transform(source, start_warp) : source;
+            warped_frame ? math::mobius_transform(source, start_warp) : source;
       }
       starts[j] = Plot::EdgeWorldsheet::normalize(start_pose.apply(position));
     }
@@ -774,7 +751,8 @@ private:
    * @brief Draws every trail at its columns' times.
    * @param canvas Target canvas.
    * @details Anchors hold still in the source and move only with the warp,
-   * whose translation moves linearly over the frame; a head also turns back
+   * whose interval runs between two plane translations and so translates by
+   * the linearly interpolated offset; a head also turns back
    * along its great circle by its last step, except in its first frame. Each
    * trail is a chain from its head to its tail, whose fully faded tail vertex
    * is not plotted. The walk's swept bounds cull each trail whole, then edge
@@ -786,18 +764,16 @@ private:
    */
   HS_HOT_FLASH_MEMBER void draw_column_trails(Canvas &canvas) {
     const float cos_event_horizon = math::fast_cosf(EVENT_HORIZON);
-    const math::Complex previous_warp = warp_history.start(mobius.b);
-    const FrameWarp warp{previous_warp,
-                         math::Complex(mobius.b.re - previous_warp.re,
-                                       mobius.b.im - previous_warp.im),
-                         previous_warp.re != 0.0f || previous_warp.im != 0.0f ||
-                             mobius.b.re != 0.0f || mobius.b.im != 0.0f};
-    math::MobiusParams translation;
-    translation.b = mobius.b;
-    math::MobiusParams start_translation;
-    start_translation.b = previous_warp;
-    const float shift = warp.step.magnitude();
-    const float reach = fmaxf(warp.start.magnitude(), mobius.b.magnitude());
+    const math::MobiusParams &start_warp = warp.interval().from;
+    const math::MobiusParams &end_warp = warp.end();
+    const bool moving_warp = !warp.interval().still;
+    const bool warped_frame =
+        !math::mobius_identical(start_warp, math::MobiusParams()) ||
+        !math::mobius_identical(end_warp, math::MobiusParams());
+    const math::Complex start_offset = math::mobius_translation(start_warp);
+    const math::Complex end_offset = math::mobius_translation(end_warp);
+    const float shift = (end_offset - start_offset).magnitude();
+    const float reach = fmaxf(start_offset.magnitude(), end_offset.magnitude());
     const float cosh_d = 1.0f + 0.5f * reach * reach;
     const float stretch = cosh_d + sqrtf(cosh_d * cosh_d - 1.0f);
     const float inv_max_life =
@@ -824,8 +800,11 @@ private:
     auto *world = scratch_arena_a.allocate_n<math::Vector>(TRAIL_POINTS);
     float chunk_motion = 0.0f;
 
+    Render::FractionCache maps([this](float t) { return warp.params_at(t); });
     auto path = [&](size_t i, float t) HS_HOT_FLASH_MEMBER {
-      return warp.at(chunk.template attribute<0>(i), t);
+      const math::Vector source =
+          source_at(chunk.template attribute<0>(i), 1.0f - t);
+      return warped_frame ? math::mobius_transform(source, maps.at(t)) : source;
     };
     auto vertex_path = [&](size_t i) HS_HOT_FLASH_MEMBER {
       const float turn = chunk.template attribute<0>(i).turn;
@@ -873,8 +852,8 @@ private:
                              : 0.0f;
       const float motion = stretch * turn + 2.0f * shift;
       const float pad = motion + spin;
-      prepare_trail_sources(p, trail_len, points, warp, translation, end_pose,
-                            trail, warped, world);
+      prepare_trail_sources(p, trail_len, points, warped_frame, end_warp,
+                            end_pose, trail, warped, world);
       if (cull.rejects_chain(world, points, pad))
         continue;
       const uint32_t visible = visible_trail_edges(cull, world, points, pad);
@@ -883,8 +862,8 @@ private:
       const float life = fminf(static_cast<float>(p.life) * inv_max_life, 1.0f);
       const Pixel *palette = MINDSPLATTER_PALETTES[p.color_seed >> 8];
       prepare_trail_attributes(p, points, visible, life, cos_event_horizon,
-                               turn, speed, palette, warp, start_translation,
-                               start_pose, warped, trail, starts);
+                               turn, speed, palette, warped_frame, moving_warp,
+                               start_warp, start_pose, warped, trail, starts);
       chunk.begin_chain(static_cast<size_t>(points), flush);
       chunk_motion = fmaxf(chunk_motion, motion);
       auto flush_edge = [&]() HS_HOT_INLINE {
@@ -913,10 +892,11 @@ private:
     const float cos_event_horizon = math::fast_cosf(EVENT_HORIZON);
     const math::RotationMatrix rotation(orientation.get());
     const Pixel *trail_palette = nullptr;
+    const math::MobiusParams &end_warp = warp.end();
 
     // Position pass: Mobius warp + orientation (decides cullability).
     auto vertex_shader = [&](Fragment &f) {
-      f.pos = math::mobius_transform(f.pos, mobius);
+      f.pos = math::mobius_transform(f.pos, end_warp);
 #if HS_ENABLE_TEST_ORACLES
       if (reference_orientation) {
         f.pos = orientation.orient(f.pos);

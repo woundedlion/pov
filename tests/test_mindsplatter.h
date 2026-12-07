@@ -32,8 +32,17 @@ namespace mindsplatter_tests {
 
 using namespace hs_test::effects_tests;
 
-/** @brief Warp history records the drawn endpoint in both sampling modes and starts fresh in a replacement effect. */
-inline void test_mindsplatter_warp_history() {
+/** @brief Offset of a plane translation in any projective scale. */
+inline math::Complex warp_offset(const math::MobiusParams &map) {
+  return math::mobius_translation(map);
+}
+
+/**
+ * @brief Each frame's warp interval runs from the previous committed endpoint
+ * to the frame's controls in both sampling modes, follows the translation
+ * geodesic, and starts unset in a replacement effect.
+ */
+inline void test_mindsplatter_warp_interval() {
   using WB = MindSplatterWhiteBox;
   const ScopedTemporalSampling timed(true);
   for (int instance = 0; instance < 2; ++instance) {
@@ -43,26 +52,86 @@ inline void test_mindsplatter_warp_history() {
     HS_EXPECT_FALSE(WB::warp_ready(effect));
     WB::start_warp(effect);
     bool moved = false;
+    math::Complex previous{};
     for (int frame = 0; frame < 6; ++frame) {
+      HS_CONTEXT("frame", frame);
       Spacetime::set_flat_surface(frame == 2 || frame == 3);
-      const auto before = WB::warp(effect);
       pin_frame_clock(frame);
       effect.draw_frame();
       effect.advance_display();
-      const auto end = WB::warp(effect);
-      moved = moved || before.re != end.re || before.im != end.im;
+      const auto &placement = WB::warp_placement(effect);
       HS_EXPECT_TRUE(WB::warp_ready(effect));
-      HS_EXPECT_EQ(WB::drawn_warp(effect).re, end.re);
-      HS_EXPECT_EQ(WB::drawn_warp(effect).im, end.im);
-      const math::Complex NEXT(0.7f, -0.3f);
-      const auto start = WB::warp_start(effect, NEXT);
-      const auto expected = Spacetime::flat_surface() ? NEXT : end;
-      HS_EXPECT_EQ(start.re, expected.re);
-      HS_EXPECT_EQ(start.im, expected.im);
+      HS_EXPECT_EQ(placement.end().b, WB::warp(effect));
+      const math::Complex start = warp_offset(placement.interval().from);
+      const math::Complex end = warp_offset(placement.end());
+      if (frame == 0) {
+        HS_EXPECT_TRUE(placement.interval().still);
+      } else {
+        HS_EXPECT_NEAR(start.re, previous.re, 1e-6f);
+        HS_EXPECT_NEAR(start.im, previous.im, 1e-6f);
+      }
+      moved = moved || !placement.interval().still;
+      for (float t : {0.0f, 0.25f, 0.5f, 1.0f}) {
+        const math::Complex expected(start.re + (end.re - start.re) * t,
+                                     start.im + (end.im - start.im) * t);
+        const math::Complex offset =
+            warp_offset(placement.interval().sample(t));
+        HS_EXPECT_NEAR(offset.re, expected.re, 2e-6f);
+        HS_EXPECT_NEAR(offset.im, expected.im, 2e-6f);
+        if (Spacetime::flat_surface())
+          HS_EXPECT_TRUE(
+              math::mobius_identical(placement.params_at(t), placement.end()));
+        const auto placed = placement.at(t);
+        const math::Vector p = math::Vector(0.4f, -0.3f, 0.87f).normalized();
+        HS_EXPECT_VEC(placed.to_local(placed.to_display(p)), p, 2e-5f);
+      }
+      previous = end;
     }
     HS_EXPECT_TRUE(moved);
     hs::clear_mock_time();
   }
+}
+
+/**
+ * @brief A warp episode leaves the identity and returns to it through
+ * contiguous intervals, after which the interval holds still.
+ */
+inline void test_mindsplatter_warp_episode_interval() {
+  using WB = MindSplatterWhiteBox;
+  constexpr int EPISODE_FRAMES = 160;
+  const ScopedTemporalSampling timed(true);
+  reset_globals();
+  MindSplatter<SMALL_W, SMALL_H> effect;
+  effect.init();
+  pin_frame_clock(0);
+  effect.draw_frame();
+  effect.advance_display();
+  const auto &placement = WB::warp_placement(effect);
+  HS_EXPECT_TRUE(placement.interval().still);
+  HS_EXPECT_TRUE(math::mobius_identical(placement.end(), math::MobiusParams()));
+  WB::start_warp(effect);
+  math::Complex previous{};
+  float peak = 0.0f;
+  int moving = 0;
+  for (int frame = 1; frame <= EPISODE_FRAMES + 4; ++frame) {
+    HS_CONTEXT("frame", frame);
+    pin_frame_clock(frame);
+    effect.draw_frame();
+    effect.advance_display();
+    const math::Complex start = warp_offset(placement.interval().from);
+    HS_EXPECT_NEAR(start.re, previous.re, 1e-6f);
+    HS_EXPECT_NEAR(start.im, previous.im, 1e-6f);
+    previous = warp_offset(placement.end());
+    peak = fmaxf(peak, previous.magnitude());
+    moving += placement.interval().still ? 0 : 1;
+    if (frame > EPISODE_FRAMES + 1) {
+      HS_EXPECT_TRUE(placement.interval().still);
+      HS_EXPECT_LT(previous.magnitude(), 1e-5f);
+    }
+  }
+  HS_EXPECT_GT(peak, 0.1f);
+  HS_EXPECT_GE(moving, EPISODE_FRAMES - 1);
+  hs::clear_mock_time();
 }
 
 /** @brief A skipped draw reaches the same timed image as consecutive draws. */
@@ -86,13 +155,19 @@ inline void test_mindsplatter_skipped_draws_match() {
     }
     HS_EXPECT_EQ(Timeline::frame(), DUE_FRAME);
     hs::clear_mock_time();
-    return std::vector<Pixel>(effect.display_buffer(),
-                              effect.display_buffer() + SMALL_W * SMALL_H);
+    const auto &placement = WB::warp_placement(effect);
+    return std::tuple(
+        std::vector<Pixel>(effect.display_buffer(),
+                           effect.display_buffer() + SMALL_W * SMALL_H),
+        placement.interval().from, placement.end());
   };
-  const auto expected = render(false);
-  const auto recovered = render(true);
+  const auto [expected, expected_start, expected_end] = render(false);
+  const auto [recovered, recovered_start, recovered_end] = render(true);
   HS_EXPECT_GT(count_lit(expected), 0u);
   HS_EXPECT_TRUE(expected == recovered);
+  HS_EXPECT_TRUE(math::mobius_identical(expected_start, recovered_start));
+  HS_EXPECT_TRUE(math::mobius_identical(expected_end, recovered_end));
+  HS_EXPECT_FALSE(math::mobius_identical(expected_start, expected_end));
 }
 
 /**
@@ -336,6 +411,7 @@ inline void test_mindsplatter_saturated_quadrant_sink_parity() {
 
   for (const Quadrant &quadrant : QUADRANTS) {
     reset_globals();
+    const ScopedTemporalSampling still(false);
     MS effect;
     effect.init();
     WB::restore(effect, source);
@@ -905,7 +981,8 @@ inline void test_mindsplatter_temporal_trail_oracle() {
 inline int run_mindsplatter_tests() {
   ModuleFixture fixture("mindsplatter");
 
-  HS_RUN(test_mindsplatter_warp_history);
+  HS_RUN(test_mindsplatter_warp_interval);
+  HS_RUN(test_mindsplatter_warp_episode_interval);
   HS_RUN(test_mindsplatter_skipped_draws_match);
   HS_RUN(test_mindsplatter_profile_selects_initialized_preset);
   HS_RUN(test_mindsplatter_base_mesh_selector);
