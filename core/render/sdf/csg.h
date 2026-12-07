@@ -987,11 +987,10 @@ template <typename Shape> struct AngularRepeat {
    *         folded into [-sector/2, sector/2].
    */
   math::Vector fold(const math::Vector &p) const {
-    float local_u = p.x * u.x + p.y * u.y + p.z * u.z;
-    float local_v = p.x * axis.x + p.y * axis.y + p.z * axis.z;
-    float local_w = p.x * w.x + p.y * w.y + p.z * w.z;
-
-    const float theta = basis_azimuth(p, u, w, 0.0f);
+    const float local_u = math::dot(p, u);
+    const float local_v = math::dot(p, axis);
+    const float local_w = math::dot(p, w);
+    const float theta = basis_azimuth(local_u, local_w, 0.0f);
 
     float folded_theta =
         centered_sector_angle(theta, sector, reciprocal_sector);

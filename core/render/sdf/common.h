@@ -108,6 +108,21 @@ inline float centered_sector_angle(float angle, float sector,
 }
 
 /**
+ * @brief Azimuth from a point's projections onto a basis' u and w axes.
+ * @param local_u Projection onto the u axis.
+ * @param local_w Projection onto the w axis.
+ * @param phase Azimuth phase offset in radians.
+ * @return Azimuth in [0, 2*PI] before applying the phase offset.
+ */
+__attribute__((always_inline)) inline float
+basis_azimuth(float local_u, float local_w, float phase) {
+  float azimuth = math::fast_atan2(local_w, local_u);
+  if (azimuth < 0.0f)
+    azimuth += math::TWO_PI_F;
+  return azimuth + phase;
+}
+
+/**
  * @brief Azimuth of a point in a basis' u-w plane, plus a phase offset.
  * @param p Point on sphere (normalized).
  * @param u Basis u axis.
@@ -120,10 +135,7 @@ __attribute__((always_inline)) inline float basis_azimuth(const math::Vector &p,
                                                           const math::Vector &u,
                                                           const math::Vector &w,
                                                           float phase) {
-  float azimuth = math::fast_atan2(math::dot(p, w), math::dot(p, u));
-  if (azimuth < 0)
-    azimuth += math::TWO_PI_F;
-  return azimuth + phase;
+  return basis_azimuth(math::dot(p, u), math::dot(p, w), phase);
 }
 
 /** Twice-signed-area (shoelace sum) to circumradius-squared ratio below which a Face is culled as
