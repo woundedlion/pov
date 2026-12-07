@@ -52,6 +52,7 @@ All screenshots below were captured from the [live WebAssembly simulator](https:
   - [Dynamo](#dynamo)
   - [Thrusters](#thrusters)
   - [FourStrokeStars](#fourstrokestars)
+  - [PlacedRingField](#placedringfield)
   - [GnomonicStars](#gnomonicstars)
   - [Raymarch](#raymarch)
   - [DisplacementField](#displacementfield)
@@ -626,6 +627,18 @@ A central distorted ring (`Plot::DistortedRing`) warps and spins; periodic rando
 Eighteen five-pointed stars stay fixed on a Fibonacci spiral against neutral gray, or against black with Black Background. A spherical random walk supplies one direction to all eighteen stars. Their colors step through eight beats every half second over two hue pairs: each hue in turn fills the stars between dark and light edges, and between those beats the pair colors the leading and trailing edges around a neutral fill. Reverse Direction flips the cue on every star. Reference Polarity, on by default, paints full-contrast strips one edge width deep on the sides of each star that face toward and away from the direction. With it off, edge contrast scales with the edge's alignment to the local direction.
 
 **Parameters**: Strength, Edge Width, Reference Polarity, Reverse Direction, Black Background
+
+</td></tr></table>
+
+<table border="0"><tr>
+<td width="300"><a href="https://woundedlion.github.io/daydream/?effect=PlacedRingField" target="_blank"><img src="screenshots/PlacedRingField.png" alt="PlacedRingField" width="280"></a></td>
+<td valign="top">
+
+### PlacedRingField
+
+A ring placed by a slow rotation and an oscillating stretching Möbius map, painted with the stereographic twin wave its full-screen field shows. The field samples the material at each pixel's local direction and the ring at its local sample points, both at the same column sweep time, so the stroke and the field beneath it share one material while a bright marker shows where the ring's progress starts. Its four presets trace the ring with Plot over a dimmed field, place it rigidly so the field keeps its factored column route, stack three coaxial rings that revisit every column, and scan the ring's stroke beneath a half-transparent field drawn last.
+
+**Parameters**: Pattern Freq, Speed, Drift, Source Angle Speed, Singularity Fade, Projection Spin Speed, Projection Wander, Camera Wander, Palette Chroma, Palette Mapping, Mapping Frequency, Mapping Phase, Phase Oscillation Depth, Phase Oscillation Speed, Opacity at Value 0, Opacity at Value 1, Modulation Amount, Pattern Scale, Pattern Speed (for each of the two modulation layers)
 
 </td></tr></table>
 

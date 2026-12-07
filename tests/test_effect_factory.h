@@ -112,6 +112,8 @@ constexpr std::array IDENTITY_GOLDENS{
                    0xB7C98BEE3FB3F04EULL},
     IdentityGolden{"PetalFlow", "petal-flow", "PetalFlow",
                    0xC3F812CFF88DFE2AULL},
+    IdentityGolden{"PlacedRingField", "placed-ring-field", "placed-ring-field",
+                   0xB548B1D47D90BB31ULL},
     IdentityGolden{"Raymarch", "raymarch", "Raymarch", 0x64165ACC0D1BEA95ULL},
     IdentityGolden{"RingShower", "ring-shower", "RingShower",
                    0x8A0968F09B972CE9ULL},

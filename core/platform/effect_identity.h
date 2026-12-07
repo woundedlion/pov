@@ -131,6 +131,7 @@ namespace effect_identities {
   X(MobiusGrid, "mobius-grid", "mobius-grid")                                  \
   X(MobiusRings, "mobius-rings", "MobiusRings")                                \
   X(PetalFlow, "petal-flow", "PetalFlow")                                      \
+  X(PlacedRingField, "placed-ring-field", "placed-ring-field")                 \
   X(Raymarch, "raymarch", "Raymarch")                                          \
   X(RingShower, "ring-shower", "RingShower")                                   \
   X(RingSpin, "ring-spin", "RingSpin")                                         \

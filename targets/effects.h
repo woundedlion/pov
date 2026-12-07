@@ -35,6 +35,7 @@
 #include "effects/MindSplatter.h"
 #include "effects/MobiusRings.h"
 #include "effects/PetalFlow.h"
+#include "effects/PlacedRingField.h"
 /**
  * @def HS_CHAIN_INTERPRETER_EFFECT(X)
  * @brief Applies @p X to ShaderChain when the chain interpreter is built;
@@ -110,7 +111,8 @@
   X(Thrusters)                                                                 \
   X(KaleidoscopeStainedGlass)                                                  \
   X(Galaxies)                                                                  \
-  X(FourStrokeStars)
+  X(FourStrokeStars)                                                           \
+  X(PlacedRingField)
 
 /// Phantasm renders one frame per half-revolution, so 480 RPM is 16 fps.
 constexpr int HS_SHOW_FRAMES_PER_SECOND = 16;
