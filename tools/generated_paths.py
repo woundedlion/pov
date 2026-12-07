@@ -7,6 +7,7 @@ GENERATED_PATHS = (
     "core/color/color_luts.h",
     "core/color/gamut_lut.h",
     "core/color/srgb_decode_lut.h",
+    "core/math/dodecahedral_group_tables.h",
     "effects/generated/",
     "core/mesh/relax_bakes_generated.h",
     "core/spatial/reaction_graph.cpp",

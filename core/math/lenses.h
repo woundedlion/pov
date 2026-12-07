@@ -25,6 +25,7 @@
 #include "core/platform/platform.h"
 #include "core/math/3dmath.h"
 #include "core/math/cube_projection.h"
+#include "core/math/dodecahedral_group_tables.h"
 #include "core/math/reflection_group.h"
 
 /**
@@ -314,55 +315,7 @@ inline constexpr int FACE_STEPS = 64; ///< Classifier cells per cube-face axis.
 inline constexpr float WALL_MARGIN = 1e-5f; ///< Strict chamber-interior margin.
 static_assert(WALL_MARGIN > POLYHEDRAL_MIRROR_EPS);
 using ReflectionGroup::Matrix;
-using ReflectionGroup::Group;
-using ReflectionGroup::same;
-using ReflectionGroup::reflect;
-using ReflectionGroup::make_group;
-
-/** @brief Reflects each transform column through one chamber mirror.
- * @param matrix Transform to reflect.
- * @param mirror Chamber-mirror index.
- * @return Reflected transform. */
-constexpr Matrix reflect(Matrix matrix, int mirror) {
-  return reflect(matrix, DODECAHEDRAL_MIRRORS[mirror]);
-}
-
-/** @brief Closes the canonical dodecahedral mirrors.
- * @return Canonical reflection group. */
-constexpr Group make_group() { return make_group(DODECAHEDRAL_MIRRORS); }
-/** @brief Canonical finite reflection group. */
-inline constexpr auto
-    GROUP HS_PROGMEM_UNIQUE(dodecahedral_fold_group) = make_group();
-static_assert(GROUP.count == 120);
-/** @brief Resolves each mirror transition from one group transform.
- * @param index Source group index.
- * @return Destination index for each chamber mirror. */
-constexpr auto make_transition_row(size_t index) {
-  std::array<uint8_t, 3> result{255, 255, 255};
-  for (int mirror = 0; mirror < 3; ++mirror) {
-    const auto candidate = reflect(GROUP.values[index], mirror);
-    for (int next = 0; next < GROUP.count; ++next)
-      if (same(candidate, GROUP.values[next])) {
-        result[mirror] = static_cast<uint8_t>(next);
-        break;
-      }
-  }
-  return result;
-}
-/** @brief Cached mirror transitions for one group transform.
- * @tparam Index Source group index. */
-template <size_t Index>
-inline constexpr auto TRANSITION_ROW = make_transition_row(Index);
-/** @brief Assembles the cached transition rows.
- * @tparam Indices Source group indices.
- * @return Group-index by mirror-index transitions. */
-template <size_t... Indices>
-constexpr auto make_transitions(std::index_sequence<Indices...>) {
-  return std::array{TRANSITION_ROW<Indices>...};
-}
-/** @brief Mirror transitions between canonical group transforms. */
-inline constexpr auto TRANSITIONS =
-    make_transitions(std::make_index_sequence<GROUP.count>{});
+static_assert(GROUP.count == GROUP.values.size());
 static_assert([] {
   for (const auto &row : TRANSITIONS)
     for (uint8_t index : row)

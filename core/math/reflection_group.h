@@ -123,6 +123,28 @@ constexpr Group make_group(const std::array<math::Vector, N> &mirrors) {
     }
   return result;
 }
+/** @brief Finds each mirror's destination from a group transform.
+ * @tparam N Mirror count.
+ * @param group Finite group closed under the mirrors.
+ * @param mirrors Unit chamber mirror normals.
+ * @param source Source transform index.
+ * @return Destination indices, with 255 for a missing transition. */
+template <size_t N>
+constexpr auto mirror_transitions(const Group &group,
+                                  const std::array<math::Vector, N> &mirrors,
+                                  size_t source) {
+  std::array<uint8_t, N> result;
+  result.fill(255);
+  for (size_t mirror = 0; mirror < N; ++mirror) {
+    const auto candidate = reflect(group.values[source], mirrors[mirror]);
+    for (uint8_t next = 0; next < group.count; ++next)
+      if (same(candidate, group.values[next])) {
+        result[mirror] = next;
+        break;
+      }
+  }
+  return result;
+}
 } // namespace ReflectionGroup
 
 } // namespace lenses

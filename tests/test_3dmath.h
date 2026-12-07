@@ -2096,13 +2096,14 @@ dodecahedral_apply(const lenses::DodecahedralTable::Matrix &matrix,
 /** @brief Generated group transforms preserve lengths and mirror transitions. */
 inline void test_dodecahedral_group_generation() {
   namespace table = lenses::DodecahedralTable;
-  const auto GROUP = table::make_group();
+  const auto GROUP =
+      lenses::ReflectionGroup::make_group(lenses::DODECAHEDRAL_MIRRORS);
   HS_EXPECT_EQ(GROUP.count, 120);
 
   for (int index = 0; index < GROUP.count; ++index) {
     HS_CONTEXT("group", index);
     const auto &matrix = GROUP.values[index];
-    const auto transitions = table::make_transition_row(index);
+    const auto &transitions = table::TRANSITIONS[index];
     for (const math::Vector input :
          {math::Vector(1, 0, 0), math::Vector(0, 1, 0), math::Vector(0, 0, 1),
           math::Vector(.3f, -.7f, .2f)}) {
@@ -2122,7 +2123,8 @@ inline void test_dodecahedral_group_generation() {
       }
     }
     for (int previous = 0; previous < index; ++previous)
-      HS_EXPECT_FALSE(table::same(matrix, GROUP.values[previous]));
+      HS_EXPECT_FALSE(
+          lenses::ReflectionGroup::same(matrix, GROUP.values[previous]));
   }
 }
 

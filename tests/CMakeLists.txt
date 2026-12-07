@@ -528,6 +528,13 @@ add_test(NAME unit_tangent_field_constants
     -P ${CMAKE_CURRENT_SOURCE_DIR}/check_tangent_field_constants.cmake)
 set_tests_properties(unit_tangent_field_constants PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
 
+add_executable(dodecahedral_group_gen ${HS_ROOT}/tools/gen_dodecahedral_group.cpp)
+target_include_directories(dodecahedral_group_gen PRIVATE ${HS_ROOT})
+_hs_warnings(dodecahedral_group_gen)
+_hs_sanitize(dodecahedral_group_gen)
+add_test(NAME unit_dodecahedral_group_golden
+    COMMAND dodecahedral_group_gen --check ${HS_ROOT}/core/math/dodecahedral_group_tables.h)
+
 # Pin hardware/pov_segment_map.json against hardware/pov_segment_map.h, emitted
 # from a TU compiled against the header.
 add_executable(pov_segment_map_gen ${HS_ROOT}/tools/pov_segment_map_export.cpp)
