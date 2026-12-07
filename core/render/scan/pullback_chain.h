@@ -56,6 +56,14 @@ concept MapStage =
       { stage.pullback_at(cv, t).stretch_at_local(v) } -> std::same_as<float>;
     };
 
+/// Largest product of map stages' stretch bounds under which a scan bounds
+/// pulled-back pixels by the images of a shape's caps.
+inline constexpr float MAPPED_CAP_STRETCH_LIMIT = 8.0f;
+
+/// Slack in a cap image's cosine covering the float rounding of the image and
+/// of each pixel's pullback within MAPPED_CAP_STRETCH_LIMIT.
+inline constexpr float MAPPED_CAP_SLACK = 1e-3f;
+
 namespace detail {
 /** @brief The leading stage of a typed pipeline, when it runs in world space.
  * @tparam P Pipeline type. */
@@ -474,6 +482,24 @@ public:
   }
 
   /**
+   * @brief The cap the selected copy's stages send a cap onto at a column's
+   *        sweep time.
+   * @param c First-arm column.
+   * @param cap Cap at the first stage's input, its cosine in (-1, 1);
+   *        receives its image at the last stage's output.
+   * @return False when a stage cannot map caps, the image is not finite, or
+   *         the map stages' stretch bounds multiply past
+   *         MAPPED_CAP_STRETCH_LIMIT.
+   */
+  HS_HOT_INLINE bool display_cap(int c, math::SphericalCap &cap) const {
+    float stretch = 1.0f;
+    return cap_from<0>(c, cap, stretch) &&
+           stretch <= MAPPED_CAP_STRETCH_LIMIT && std::isfinite(cap.cosine) &&
+           std::isfinite(cap.axis.x) && std::isfinite(cap.axis.y) &&
+           std::isfinite(cap.axis.z);
+  }
+
+  /**
    * @brief The rigid stages' composed inverse at a column.
    * @param c First-arm column.
    * @return The rotation carrying a screen direction back to the first
@@ -589,6 +615,39 @@ private:
     in.at[S] = p;
     if constexpr (S > 0)
       pull_from<S - 1>(p, c, in);
+  }
+
+  /** @brief Carries a cap forward through stage @p S and those after it.
+   * @tparam S Stage index.
+   * @param c First-arm column.
+   * @param cap Cap at stage @p S's input, updated to the last output.
+   * @param stretch Product of the map stages' stretch bounds, updated.
+   * @return False when a stage cannot map caps. */
+  template <int S>
+  HS_HOT_INLINE bool cap_from(int c, math::SphericalCap &cap,
+                              float &stretch) const {
+    if constexpr (KIND<S> == detail::STAGE_RIGID) {
+      cap.axis = math::rotate(
+          cap.axis,
+          static_cast<const math::Quaternion *>(columns[S])[c].conjugate());
+    } else if constexpr (KIND<S> == detail::STAGE_MAP) {
+      const auto &inverse = static_cast<const MapInverse<S> *>(columns[S])[c];
+      if constexpr (requires {
+                      {
+                        inverse.to_display(cap)
+                      } -> std::same_as<math::SphericalCap>;
+                      { inverse.stretch_bound() } -> std::same_as<float>;
+                    }) {
+        stretch *= inverse.stretch_bound();
+        cap = inverse.to_display(cap);
+      } else {
+        return false;
+      }
+    }
+    if constexpr (S + 1 < L)
+      return cap_from<S + 1>(c, cap, stretch);
+    else
+      return true;
   }
 
   /** @brief Joint verdict of stage @p S and those after it.
@@ -1032,6 +1091,19 @@ public:
   /** @brief Screen arc per shape-space arc at the last pulled direction.
    * @return The stages' stretch there. */
   float stretch() const { return in.stretch; }
+
+  /**
+   * @brief The screen cap whose pixels pull back into a shape-space cap at a
+   *        column's sweep time.
+   * @param c First-arm column.
+   * @param cap Shape-space cap, its cosine in (-1, 1); receives the screen
+   *        cap.
+   * @return False under a rotated column-time state or drift, or where
+   *         Scan::PullbackChain::display_cap() fails.
+   */
+  HS_HOT_INLINE bool display_cap(int c, math::SphericalCap &cap) const {
+    return !time && !drifting && chain.display_cap(c, cap);
+  }
 
   /**
    * @brief A sink plotting the last pulled pixel through the stages after the

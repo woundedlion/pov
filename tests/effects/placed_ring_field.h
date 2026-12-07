@@ -9,6 +9,7 @@
  *        placed ring over its field.
  */
 
+#include <algorithm>
 #include <cmath>
 #include <vector>
 #include "effects/PlacedRingField.h"
@@ -231,6 +232,64 @@ struct PlacedRingFieldWhiteBox {
       HS_EXPECT_GT(changes, W / 4);
       HS_EXPECT_EQ(counts.plot - before, static_cast<uint32_t>(changes));
       HS_EXPECT_GT(calls, changes);
+    });
+  }
+
+  /** @brief The scanned stroke prepares its material once per sweep time it
+   *         shades, its colors equal the material prepared afresh for each
+   *         pixel, and no frame prepares it more often than its sweep times. */
+  static void check_scanned_stroke_prepares_once_per_time() {
+    reset_globals();
+    const ScopedTemporalSampling sampling(true);
+    FX effect;
+    drive(effect, 3);
+    HS_EXPECT_TRUE(effect.layout().stroke == FX::Stroke::SCAN);
+    for (int frame = 6; frame < 9; ++frame) {
+      pin_frame_clock(frame);
+      const auto before = effect.preparation_counts();
+      effect.draw_frame();
+      const auto after = effect.preparation_counts();
+      HS_EXPECT_GT(after.scan, before.scan);
+      HS_EXPECT_LE(after.scan - before.scan, static_cast<uint32_t>(W / 2));
+      effect.advance_display();
+    }
+    with_interval(effect, [&](const Interval &interval) {
+      ScratchScope scope(scratch_arena_a);
+      FX::Preparations counts;
+      Slot slot(interval, scratch_arena_a, counts);
+      std::vector<float> times;
+      int changes = 0;
+      float worst = 0.0f;
+      const auto stroke = [&](const math::Vector &local, Fragment &f, float t) {
+        changes += times.empty() || times.back() != t;
+        times.push_back(t);
+        const float progress = f.v0;
+        FX::stroke_color<Traversal::SCAN>(slot, local, f, t);
+        ScratchScope fresh_scope(scratch_arena_a);
+        FX::Preparations fresh_counts;
+        Slot fresh(interval, scratch_arena_a, fresh_counts);
+        Fragment expected;
+        expected.v0 = progress;
+        FX::stroke_color<Traversal::SCAN>(fresh, local, expected, t);
+        worst = fmaxf(worst, color_difference(f.color, expected.color));
+      };
+      {
+        Canvas canvas(effect);
+        Scan::rasterize<W, H>(
+            effect.stages, canvas,
+            SDF::Ring(effect.local_ring(0), FX::SCAN_HALF_WIDTH),
+            TimedShaderRef(stroke));
+      }
+      effect.advance_display();
+      std::vector<float> distinct = times;
+      std::sort(distinct.begin(), distinct.end());
+      distinct.erase(std::unique(distinct.begin(), distinct.end()),
+                     distinct.end());
+      HS_EXPECT_GT(times.size(), distinct.size());
+      HS_EXPECT_GT(distinct.size(), size_t{W / 8});
+      HS_EXPECT_EQ(changes, static_cast<int>(distinct.size()));
+      HS_EXPECT_EQ(counts.scan, static_cast<uint32_t>(distinct.size()));
+      HS_EXPECT_EQ(worst, 0.0f);
     });
   }
 };

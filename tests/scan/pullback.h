@@ -1487,4 +1487,200 @@ inline void test_scan_matches_leading_placement_inverse() {
   check("mobius then rotation", mobius_first);
 }
 
+/** @brief A ring stroke that counts its distance queries. */
+struct CountedRing : SDF::Ring {
+  int *queries; ///< Incremented per distance() call.
+
+  /** @brief Wraps a ring.
+   * @param ring Ring stroke.
+   * @param counter Query counter. */
+  CountedRing(const SDF::Ring &ring, int &counter)
+      : SDF::Ring(ring), queries(&counter) {}
+
+  /** @brief Counts and forwards a query.
+   * @tparam ComputeUVs Whether to compute shader registers.
+   * @param p Unit query direction.
+   * @param res Receives the ring's report. */
+  template <bool ComputeUVs = true>
+  void distance(const math::Vector &p, SDF::DistanceResult &res) const {
+    ++*queries;
+    SDF::Ring::distance<ComputeUVs>(p, res);
+  }
+};
+
+/** @brief Sweep times a time-aware shader received, in call order. */
+struct ShadedTimes {
+  std::vector<float> calls; ///< Time of each call.
+
+  /** @brief Calls whose time differs from the previous call's.
+   * @return The count, as a material re-prepared on each change counts. */
+  int changes() const {
+    int count = 0;
+    for (size_t i = 0; i < calls.size(); ++i)
+      count += i == 0 || calls[i] != calls[i - 1];
+    return count;
+  }
+
+  /** @brief Distinct times received.
+   * @return The count. */
+  int distinct() const {
+    std::vector<float> sorted = calls;
+    std::sort(sorted.begin(), sorted.end());
+    return static_cast<int>(std::unique(sorted.begin(), sorted.end()) -
+                            sorted.begin());
+  }
+};
+
+/**
+ * @brief Scans a shape through a per-pixel pullback row by row over every
+ *        clip pixel.
+ * @tparam W,H Canvas dimensions.
+ * @param pipeline Pipeline whose leading stages include a Scan::MapStage.
+ * @param canvas Destination canvas.
+ * @param shape Shape in the first stage's input space.
+ * @param shader Time-aware fragment shader.
+ */
+template <int W, int H, typename P, typename ShapeT>
+inline void scan_mapped_rows(P &pipeline, Canvas &canvas, const ShapeT &shape,
+                             TimedShaderRef shader) {
+  const Scan::ColumnBasis *time =
+      Scan::column_basis(Scan::unmoved_tail(pipeline), canvas);
+  Scan::for_each_mapped_copy<W, H>(
+      pipeline, canvas, time, [&](auto &pixels, auto &tail) {
+        Scan::StretchedShape<ShapeT> stretched{shape, 1.0f};
+        auto emit = pixels.sink(tail);
+        SDF::DistanceResult result;
+        Fragment fragment;
+        Scan::scan_mapped<W, H>(pixels, canvas,
+                                Scan::window_pieces<W>(canvas.clip().x_clip(),
+                                                       Spacetime::TimeWindow{}),
+                                [&](int x, int y, const math::Vector &p) {
+                                  stretched.stretch = pixels.stretch();
+                                  Scan::process_pixel<W, H, true>(
+                                      x, y, p, emit, canvas, stretched,
+                                      Scan::ColumnShader(shader), false, result,
+                                      fragment);
+                                });
+      });
+}
+
+/**
+ * @brief A mapped stroke visits each sweep time in one run and only the rows
+ *        its band can reach, and lights the pixels the row-by-row walk over
+ *        every clip pixel lights; past the stretch limit it scans whole
+ *        columns.
+ */
+inline void test_mapped_stroke_scans_by_column_time_within_its_band() {
+  constexpr int W = 96, H = 48;
+  const ScopedPoleLod lod(0.0f);
+  const ScopedTemporalSampling sampling(true);
+  const BasisMotion motion = tilted_motion();
+  math::Orientation<> orientation(motion.previous);
+  orientation.push(motion.current);
+  const math::MobiusGenerator flow{
+      {0.55f, 0.15f}, {0.18f, -0.06f}, {-0.12f, 0.1f}};
+  math::MobiusParams controls = math::mobius_exp(flow, 0.2f);
+  Render::MobiusPlacement mobius(controls);
+  mobius.reset();
+  controls = math::mobius_exp(flow, 0.9f);
+  mobius.advance();
+  const auto shader = [](ShadedTimes &log) {
+    return [&log](const math::Vector &p, Fragment &f, float t) {
+      log.calls.push_back(t);
+      f.color = Color4(Pixel(static_cast<uint16_t>(30000.0f + 29000.0f * p.x),
+                             static_cast<uint16_t>(1000.0f + 60000.0f * t),
+                             static_cast<uint16_t>(30000.0f + 29000.0f * p.z)),
+                       0.4f + 0.5f * f.v0);
+    };
+  };
+  struct Run {
+    std::vector<Pixel> pixels;
+    ShadedTimes times;
+    int queries = 0;
+  };
+  const auto check = [&](const char *label, auto &pipeline,
+                         const Render::Ring &centre, bool partial, bool bounded,
+                         bool both_arms) {
+    HS_CONTEXT(label);
+    const auto setup = [&](StubEffect &fx) {
+      if (partial) {
+        fx.set_clip(5, 40, 2, 60);
+        fx.set_margin(6);
+      }
+    };
+    const auto run = [&](bool grouped) {
+      Run out;
+      const CountedRing ring(SDF::Ring(centre, 0.06f), out.queries);
+      const auto shade = shader(out.times);
+      out.pixels = render_through<W, H>(
+          pipeline,
+          [&](auto &p, Canvas &canvas) {
+            if (grouped)
+              Scan::rasterize<W, H>(p, canvas, ring, TimedShaderRef(shade));
+            else
+              scan_mapped_rows<W, H>(p, canvas, ring, TimedShaderRef(shade));
+          },
+          nullptr, setup);
+      return out;
+    };
+    const Run grouped = run(true);
+    const Run rows = run(false);
+    int lit = 0, near = 0, far = 0, seam = 0, differ = 0;
+    for (int y = 0; y < H; ++y)
+      for (int x = 0; x < W; ++x) {
+        const size_t i = static_cast<size_t>(y) * W + x;
+        differ += !(grouped.pixels[i] == rows.pixels[i]);
+        if (is_black(grouped.pixels[i]))
+          continue;
+        ++lit;
+        (x < W / 2 ? near : far) += 1;
+        seam += x < 2 || x >= W - 2;
+      }
+    HS_EXPECT_EQ(differ, 0);
+    HS_EXPECT_EQ(grouped.times.calls.size(), rows.times.calls.size());
+    HS_EXPECT_GT(lit, 60);
+    HS_EXPECT_EQ(grouped.times.changes(), grouped.times.distinct());
+    HS_EXPECT_GT(rows.times.changes(), 2 * grouped.times.changes());
+    if (both_arms) {
+      HS_EXPECT_GT(near, 20);
+      HS_EXPECT_GT(far, 20);
+    }
+    if (bounded)
+      HS_EXPECT_LT(2 * grouped.queries, rows.queries);
+    else
+      HS_EXPECT_EQ(grouped.queries, rows.queries);
+    return seam;
+  };
+  const Render::Ring great(
+      math::make_basis(math::Quaternion(),
+                       math::Vector(0.2f, 0.3f, 0.93f).normalized()),
+      1.0f, 0.4f);
+  const Render::Ring small(math::make_basis(math::Quaternion(), PULLED_NORMAL),
+                           0.45f);
+  Pipeline<W, H, Filter::World::Orient, Filter::World::Mobius> rotation_first(
+      orientation, mobius);
+  HS_EXPECT_GT(check("great ring", rotation_first, great, false, true, true),
+               0);
+  check("small ring", rotation_first, small, false, true, false);
+  HS_EXPECT_GT(check("wrapping clip", rotation_first, great, true, true, false),
+               0);
+  Pipeline<W, H, Filter::World::Mobius, Filter::World::Orient> mobius_first(
+      mobius, orientation);
+  check("mobius then rotation", mobius_first, great, false, true, true);
+
+  for (const float scale : {2.5f, 3.0f}) {
+    math::MobiusParams zoom(scale, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f / scale,
+                            0.0f);
+    Render::MobiusPlacement still(zoom);
+    still.reset();
+    HS_EXPECT_EQ(Render::PlacedMobius(zoom).stretch_bound() <=
+                     Scan::MAPPED_CAP_STRETCH_LIMIT,
+                 scale < 2.8f);
+    Pipeline<W, H, Filter::World::Orient, Filter::World::Mobius> zoomed(
+        orientation, still);
+    check(scale < 2.8f ? "near the stretch limit" : "past the stretch limit",
+          zoomed, great, false, scale < 2.8f, true);
+  }
+}
+
 } // namespace hs_test::scan_tests

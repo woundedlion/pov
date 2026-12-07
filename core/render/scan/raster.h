@@ -1522,9 +1522,168 @@ HS_HOT_INLINE void scan_mapped(Pixels &pixels, const Canvas &canvas,
   }
 }
 
+/** @brief A stroke's coverage band in its shape's space. */
+struct SourceBand {
+  math::SphericalCap outer; ///< Cap holding every covered direction.
+  math::SphericalCap hole;  ///< Cap whose interior no covered direction enters.
+};
+
+/**
+ * @brief The band a shape's stroke covers, when the shape reports one.
+ * @tparam ShapeT Shape type.
+ * @param shape Shape whose `band_caps(outer, hole)` bounds the directions its
+ *        distance() reports inside the stroke.
+ * @return The band, or none for a solid, a shape of mixed solidity, or one
+ *         without `band_caps`.
+ * @details A stroke covers a pixel only where its distance is negative, which
+ * a positive stretch does not change, so the band bounds its pulled-back
+ * pixels at any stretch.
+ */
+template <typename ShapeT>
+std::optional<SourceBand> source_band(const ShapeT &shape) {
+  if constexpr (!ShapeT::is_solid && !SDF::mixed_solidity<ShapeT> &&
+                requires(math::SphericalCap &cap) {
+                  shape.band_caps(cap, cap);
+                }) {
+    SourceBand band;
+    shape.band_caps(band.outer, band.hole);
+    return band;
+  } else {
+    return std::nullopt;
+  }
+}
+
+/**
+ * @brief The rows of one screen column a cap and a hole can reach.
+ * @details Built from screen caps whose pixels pull back into a shape's band;
+ * each test keeps MAPPED_CAP_SLACK on the inclusive side.
+ */
+struct MappedColumnBand {
+  float outer_side = 0.0f;   ///< Outer axis along the column's azimuth.
+  float outer_up = 0.0f;     ///< Outer axis Y component.
+  float outer_floor = -2.0f; ///< Least cosine kept; below -1 keeps every row.
+  float hole_side = 0.0f;    ///< Hole axis along the column's azimuth.
+  float hole_up = 0.0f;      ///< Hole axis Y component.
+  float hole_ceiling = 2.0f; ///< Greatest cosine kept; above 1 keeps every row.
+
+  /**
+   * @brief Whether a row of the column can reach the band.
+   * @param sp,cp Sine and cosine of the row's colatitude.
+   * @return False only where the pixel lies outside the outer cap or inside
+   *         the hole by more than the slack.
+   */
+  HS_HOT_INLINE bool admits(float sp, float cp) const {
+    return sp * outer_side + cp * outer_up >= outer_floor &&
+           sp * hole_side + cp * hole_up <= hole_ceiling;
+  }
+
+  /**
+   * @brief Narrows a row range to the rows the outer cap can reach.
+   * @tparam H Canvas height in rows.
+   * @param y_lo First row, inclusive; raised.
+   * @param y_hi Last row, inclusive; lowered.
+   * @details Takes the colatitudes where the column's great semicircle meets
+   * the cap widened by a second slack, joined into one range, then rounds
+   * outward to whole rows; admits() decides each row within it.
+   */
+  template <int H> void narrow_rows(int &y_lo, int &y_hi) const {
+    const float radius = sqrtf(outer_side * outer_side + outer_up * outer_up);
+    const float floor_cosine = outer_floor - MAPPED_CAP_SLACK;
+    if (floor_cosine <= -radius)
+      return;
+    if (floor_cosine >= radius) {
+      y_hi = y_lo - 1;
+      return;
+    }
+    const float centre = atan2f(outer_side, outer_up);
+    const float half = acosf(floor_cosine / radius);
+    float north = math::PI_F, south = 0.0f;
+    for (const float turn : {-2.0f * math::PI_F, 0.0f, 2.0f * math::PI_F}) {
+      const float lo = fmaxf(centre - half + turn, 0.0f);
+      const float hi = fminf(centre + half + turn, math::PI_F);
+      if (lo <= hi) {
+        north = fminf(north, lo);
+        south = fmaxf(south, hi);
+      }
+    }
+    if (north > south) {
+      y_hi = y_lo - 1;
+      return;
+    }
+    y_lo = std::max(y_lo, static_cast<int>(floorf(math::phi_to_y<H>(north))));
+    y_hi = std::min(y_hi, static_cast<int>(ceilf(math::phi_to_y<H>(south))));
+  }
+};
+
+/**
+ * @brief The screen caps of one sweep time whose pixels pull back into a
+ *        shape's band.
+ */
+struct MappedBandCaps {
+  math::SphericalCap outer{}; ///< Screen image of the band's outer cap.
+  math::SphericalCap hole{};  ///< Screen image of the band's hole.
+  bool outer_mapped = false;  ///< Whether `outer` bounds the band.
+  bool hole_mapped = false;   ///< Whether `hole` bounds the band.
+
+  /**
+   * @brief Maps a band through one sweep time's stages.
+   * @tparam Pixels Scan::MappedPixels type.
+   * @param pixels Per-pixel pullback of the selected copy.
+   * @param band Shape-space band.
+   * @param c First-arm column of the sweep time.
+   * @details A cap covering the sphere, an empty one, or one the stages do
+   * not map bounds nothing.
+   */
+  template <typename Pixels>
+  HS_HOT_INLINE MappedBandCaps(const Pixels &pixels, const SourceBand &band,
+                               int c)
+      : outer(band.outer), hole(band.hole) {
+    outer_mapped = outer.cosine > -1.0f && outer.cosine < 1.0f &&
+                   pixels.display_cap(c, outer);
+    hole_mapped = hole.cosine > -1.0f && hole.cosine < 1.0f &&
+                  pixels.display_cap(c, hole);
+  }
+
+  /**
+   * @brief The caps along one column of the sweep time.
+   * @tparam W,H Canvas dimensions.
+   * @param x Column on either arm.
+   * @return The column's band.
+   */
+  template <int W, int H> HS_HOT_INLINE MappedColumnBand column(int x) const {
+    MappedColumnBand out;
+    const float cos_theta = math::TrigLUT<W, H>::cos_theta_data()[x];
+    const float sin_theta = math::TrigLUT<W, H>::sin_theta[x];
+    if (outer_mapped) {
+      out.outer_side = outer.axis.x * cos_theta + outer.axis.z * sin_theta;
+      out.outer_up = outer.axis.y;
+      out.outer_floor = outer.cosine - MAPPED_CAP_SLACK;
+    }
+    if (hole_mapped) {
+      out.hole_side = hole.axis.x * cos_theta + hole.axis.z * sin_theta;
+      out.hole_up = hole.axis.y;
+      out.hole_ceiling = hole.cosine + MAPPED_CAP_SLACK;
+    }
+    return out;
+  }
+};
+
+/**
+ * @brief Whether a column lies in one of a set of runs.
+ * @param pieces Column runs.
+ * @param x Column.
+ * @return True when some run holds @p x.
+ */
+HS_HOT_INLINE inline bool pieces_hold(const WindowPieces &pieces, int x) {
+  for (int i = 0; i < pieces.count; ++i)
+    if (x >= pieces.lo[i] && x < pieces.hi[i])
+      return true;
+  return false;
+}
+
 /**
  * @brief Scans one copy of a pipeline's pulled-back world stages, one of them
- *        with a per-pixel inverse, over column runs of every clip row.
+ *        with a per-pixel inverse, column by column in sweep-time order.
  * @tparam W,H Canvas dimensions.
  * @tparam ComputeUVs Whether to compute UV coordinates during distance eval.
  * @tparam Pixels Scan::MappedPixels type.
@@ -1539,7 +1698,11 @@ HS_HOT_INLINE void scan_mapped(Pixels &pixels, const Canvas &canvas,
  * @param debug Whether to render the scanned area.
  * @param pieces Column runs scanned.
  * @details The shape's distance is scaled by the stages' stretch at each
- * pixel, so its anti-aliased edge keeps its width on screen.
+ * pixel, so its anti-aliased edge keeps its width on screen. Each sweep time
+ * visits its first-arm column and then its second-arm column, each top to
+ * bottom, so a time-aware shader sees each time in one run. A stroke with a
+ * source_band() visits only the rows of each column whose pixels can pull
+ * back into the band (MappedBandCaps); other shapes visit every clip row.
  */
 template <int W, int H, bool ComputeUVs, typename Pixels, typename Tail,
           typename ShapeT>
@@ -1547,17 +1710,52 @@ HS_FLASH_MEMBER void rasterize_mapped(Pixels &pixels, Tail &tail,
                                       Canvas &canvas, const ShapeT &shape,
                                       ColumnShader fragment_shader, bool debug,
                                       const WindowPieces &pieces) {
+  int y_lo, y_hi;
+  if (!clamp_rows_to_clip(SDF::Bounds{0, H - 1}, canvas.clip(), y_lo, y_hi))
+    return;
+  if (!math::TrigLUT<W, H>::initialized)
+    math::TrigLUT<W, H>::init();
   StretchedShape<ShapeT> stretched{shape, 1.0f};
   auto emit = pixels.sink(tail);
   SDF::DistanceResult result_scratch;
   Fragment frag_scratch;
-  scan_mapped<W, H>(
-      pixels, canvas, pieces, [&](int x, int y, const math::Vector &p) {
+  const std::optional<SourceBand> band = source_band(shape);
+  const float *cos_theta = math::TrigLUT<W, H>::cos_theta_data();
+  const float *sin_theta = math::TrigLUT<W, H>::sin_theta.data();
+  for (int c = 0; c < W / 2; ++c) {
+    const bool near = pieces_hold(pieces, c);
+    const bool far = pieces_hold(pieces, c + W / 2);
+    if (!near && !far)
+      continue;
+    std::optional<MappedBandCaps> caps;
+    if (band)
+      caps.emplace(pixels, *band, c);
+    for (int arm = 0; arm < 2; ++arm) {
+      if (!(arm ? far : near))
+        continue;
+      const int x = c + arm * (W / 2);
+      MappedColumnBand rows;
+      int first = y_lo, last = y_hi;
+      if (caps) {
+        rows = caps->template column<W, H>(x);
+        rows.template narrow_rows<H>(first, last);
+      }
+      for (int y = first; y <= last; ++y) {
+        const float sp = math::TrigLUT<W, H>::sin_phi[y];
+        const float cp = math::TrigLUT<W, H>::cos_phi[y];
+        if (!rows.admits(sp, cp))
+          continue;
+        const math::Vector q(sp * cos_theta[x], cp, sp * sin_theta[x]);
+        math::Vector p;
+        if (!pixels.pull(c, q, p))
+          continue;
         stretched.stretch = pixels.stretch();
         process_pixel<W, H, ComputeUVs>(x, y, p, emit, canvas, stretched,
                                         fragment_shader, debug, result_scratch,
                                         frag_scratch);
-      });
+      }
+    }
+  }
 }
 
 /** @brief Angular latitude band in a shape's source frame. */

@@ -162,6 +162,18 @@ struct Ring {
   }
 
   /**
+   * @brief Caps bounding the band distance() reports a stroke in.
+   * @param outer Receives the cap holding the band; its cosine is below -1
+   *        when the band reaches the antipode.
+   * @param hole Receives the cap whose interior the band never enters; its
+   *        cosine exceeds 1 when the band reaches the axis.
+   */
+  void band_caps(math::SphericalCap &outer, math::SphericalCap &hole) const {
+    outer = {normal, cos_min};
+    hole = {normal, cos_max};
+  }
+
+  /**
    * @brief Bounds proxy covering the ring turned onto another axis and swept
    *        by an arc.
    * @param axis Axis the ring is turned onto (unit).
