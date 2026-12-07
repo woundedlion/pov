@@ -353,6 +353,67 @@ template <typename FX> void check_bound_draws_prepare_per_time() {
   }
 }
 
+/** @brief A placed Plot ring shades every sample at the frame end with the
+ *         field's material on a flat surface, and at column times on a swept
+ *         one, under rigid and Mobius placements. */
+inline void test_placed_ring_shades_at_surface_time() {
+  constexpr int W = MATERIAL_W, H = MATERIAL_H;
+  using FX = PlacedRingField<W, H>;
+  using P = FX::RenderPipeline;
+  using Sink = Pipeline<W, H, Filter::Screen::AntiAlias<W, H>>;
+  for (const bool temporal : {true, false}) {
+    HS_CONTEXT("temporal", temporal);
+    with_material_interval<FX>(temporal, [&](FX &effect, const auto &interval,
+                                             auto &stages) {
+      const Render::Ring ring(
+          math::make_basis(math::Quaternion(),
+                           math::Vector(0.35f, 0.25f, 0.9f).normalized()),
+          0.8f, 0.0f);
+      const auto plot_ring = [&](const char *label, const auto &placement) {
+        HS_CONTEXT(label);
+        ScratchScope scope(scratch_arena_a);
+        Render::MaterialPreparations counts, field_counts;
+        auto material =
+            Render::material<P, FX>(interval, scratch_arena_a, counts);
+        auto field =
+            Render::material<P, FX>(interval, scratch_arena_a, field_counts);
+        field.template at<Render::MaterialTraversal::FIELD>(
+            Spacetime::column_time<W>(0));
+        const auto surface =
+            Render::on_surface<Render::MaterialTraversal::PLOT>(
+                material,
+                [](const Color4 &color, const Fragment &) { return color; });
+        std::vector<float> visits;
+        float worst = 0.0f;
+        const auto shader = [&](const math::Vector &local, Fragment &f,
+                                float t) {
+          visits.push_back(t);
+          surface(local, f, t);
+          worst = fmaxf(worst,
+                        material_color_difference(f.color, field.shade(local)));
+        };
+        Sink sink;
+        {
+          Canvas canvas(effect);
+          Plot::draw_placed_ring<W, H>(sink, canvas, placement, ring, shader);
+        }
+        effect.advance_display();
+        const auto distinct = distinct_times(visits);
+        HS_EXPECT_GT(visits.size(), size_t{0});
+        if (temporal) {
+          HS_EXPECT_GT(distinct.size(), size_t{W / 8});
+        } else {
+          HS_EXPECT_EQ(distinct.size(), size_t{1});
+          HS_EXPECT_EQ(distinct.front(), 1.0f);
+          HS_EXPECT_EQ(worst, 0.0f);
+        }
+      };
+      plot_ring("rotation", stages.rigid_placement());
+      plot_ring("rotation then mobius", stages.mobius_placement());
+    });
+  }
+}
+
 /** @brief The binding matches fresh preparations and prepares per time on a
  *         linear-column pipeline and on a second composed pipeline. */
 inline void test_placed_material_binding() {

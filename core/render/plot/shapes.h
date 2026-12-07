@@ -481,7 +481,8 @@ inline constexpr bool FORWARD_RING_COLUMNS =
  * captures vertices in arena storage and follows constant-rate great-circle
  * arcs between captures. Each spatial copy of the world stages is walked
  * separately. World stages that are not rotations, or that record history,
- * evaluate vertices exactly and map each sample forward at its column times. */
+ * evaluate vertices exactly and map each sample forward at its column times.
+ * A flat surface draws every route at the frame end and shades it at t = 1. */
 template <int W, int H, bool SOURCE_POSITIONS = false, typename PipelineT,
           typename ShaderT>
 HS_HOT_FLASH_MEMBER void
@@ -531,6 +532,26 @@ draw_ring_columns(PipelineT &pipeline, Canvas &canvas,
       }
     }
     pipeline.select_copy(0);
+  } else if (Spacetime::flat_surface()) {
+    const math::RotationMatrix end =
+        poses ? poses->at(poses->times()) : math::RotationMatrix();
+    auto still = [&](const math::Vector &p, Fragment &f) HS_HOT_INLINE {
+      f.v2 *= stride;
+      if (SOURCE_POSITIONS && poses)
+        Spacetime::shade_at_time(shader, 1.0f,
+                                 end.r0 * p.x + end.r1 * p.y + end.r2 * p.z, f);
+      else
+        Spacetime::shade_at_time(shader, 1.0f, p, f);
+    };
+    draw_fragments<W, H>(
+        pipeline, canvas, {}, still,
+        {.capacity = size_t(W / stride) + 1, .omit_end = true},
+        [&](Fragments &points) {
+          sample_closed_ring(points, W / stride, [&](int i) {
+            const math::Vector local = geometry.evaluate(i * stride, 1.0f);
+            return (poses ? end.apply(local) : local).normalized();
+          });
+        });
   } else {
     ScratchScope storage(scratch_arena_b);
     const size_t count = W / stride;
