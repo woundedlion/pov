@@ -105,6 +105,7 @@ inline int run_plot_scan_tests() {
   HS_RUN(test_placed_ring_shades_local_positions);
   HS_RUN(test_placed_ring_respects_clip_band);
   HS_RUN(test_placed_ring_preserves_mask_order);
+  HS_RUN(test_placed_static_edges_read_once_per_edge);
   HS_RUN(test_trail_gate_uses_motion_region);
   HS_RUN(test_four_regular_and_medial_edge_extraction);
   HS_RUN(test_sampling_surface_arm_seam_geometry);

@@ -108,6 +108,39 @@ HS_FLASH_MEMBER void draw_placed_edges(PipelineT &pipeline, Canvas &canvas,
   }
 }
 
+namespace detail {
+/**
+ * @brief Draws a closed polyline on the W-angle material grid through a
+ *        non-rigid placement.
+ * @tparam W,H Canvas dimensions.
+ * @tparam PipelineT,PlacementT,Endpoints,ShaderT Pipeline, placement,
+ *         endpoint and shader types.
+ * @param pipeline Destination pipeline.
+ * @param canvas Destination canvas.
+ * @param placement Placement taking local points to the pipeline's input.
+ * @param endpoints Local endpoints of the W / @p stride grid edges.
+ * @param shader Fragment shader, optionally reading time; v0 is progress and
+ *        v2 the material vertex index.
+ * @param stride Material-grid stride, dividing W/2.
+ * @param source_positions Shaders receive local rather than world positions.
+ */
+template <int W, int H, typename PipelineT, typename PlacementT,
+          typename Endpoints, typename ShaderT>
+HS_FLASH_MEMBER void
+draw_placed_grid_edges(PipelineT &pipeline, Canvas &canvas,
+                       const PlacementT &placement, const Endpoints &endpoints,
+                       ShaderT &shader, int stride, bool source_positions) {
+  draw_placed_edges<W, H>(
+      pipeline, canvas, placement, W / stride, endpoints,
+      [&](const math::Vector &p, Fragment &f, float t) {
+        f.v2 = (f.v2 + f.v0) * stride;
+        f.v0 = f.v2 / W;
+        Spacetime::shade_at_time(shader, t, p, f);
+      },
+      source_positions, true);
+}
+} // namespace detail
+
 /**
  * @brief Draws a closed polyline of local geometry placed forward at column
  *        time.
@@ -152,14 +185,9 @@ HS_FLASH_MEMBER void draw_placed_ring_columns(PipelineT &pipeline,
       a = geometry.evaluate(edge * stride, t);
       b = geometry.evaluate(((edge + 1) % count) * stride, t);
     };
-    draw_placed_edges<W, H>(
-        pipeline, canvas, placement, count, endpoints,
-        [&](const math::Vector &p, Fragment &f, float t) {
-          f.v2 = (f.v2 + f.v0) * stride;
-          f.v0 = f.v2 / W;
-          Spacetime::shade_at_time(shader, t, p, f);
-        },
-        geometry.source_positions, true);
+    detail::draw_placed_grid_edges<W, H>(pipeline, canvas, placement, endpoints,
+                                         shader, stride,
+                                         geometry.source_positions);
   }
 }
 
@@ -174,6 +202,10 @@ HS_FLASH_MEMBER void draw_placed_ring_columns(PipelineT &pipeline,
  * @param shader Fragment shader `(position, fragment, t)`; v0 is the ring's
  *        progress and v2 the material vertex index.
  * @param source_positions Shaders receive local rather than world positions.
+ * @details Under a non-rigid placement the ring's local vertices are
+ * evaluated once into scratch storage and each sample's local point once per
+ * draw; only the placement and the pipeline's world stages are evaluated at
+ * each column time.
  */
 template <int W, int H, typename PipelineT, typename PlacementT,
           typename ShaderT>
@@ -184,14 +216,25 @@ HS_FLASH_MEMBER void draw_placed_ring(PipelineT &pipeline, Canvas &canvas,
   const math::Basis basis = ring.progress_basis();
   const float cos_polar = cosf(ring.polar());
   const float sin_polar = sinf(ring.polar());
-  const auto vertex = [&](size_t i, float) {
-    return ring_vertex<W>(basis, cos_polar, sin_polar, i);
-  };
-  GeometryCallback geometry{vertex};
-  geometry.source_positions = source_positions;
-  draw_placed_ring_columns<W, H>(
-      pipeline, canvas, placement, geometry, shader,
-      Ring::timed_stride<W>(ring.radius, ring.radius));
+  const int stride = Ring::timed_stride<W>(ring.radius, ring.radius);
+  if constexpr (PlacementT::RIGID) {
+    const auto vertex = [&](size_t i, float) {
+      return ring_vertex<W>(basis, cos_polar, sin_polar, i);
+    };
+    GeometryCallback geometry{vertex};
+    geometry.source_positions = source_positions;
+    draw_placed_ring_columns<W, H>(pipeline, canvas, placement, geometry,
+                                   shader, stride);
+  } else {
+    ScratchScope scope(scratch_arena_b);
+    const size_t count = W / stride;
+    math::Vector *vertices = scratch_arena_b.allocate_n<math::Vector>(count);
+    for (size_t i = 0; i < count; ++i)
+      vertices[i] = ring_vertex<W>(basis, cos_polar, sin_polar, i * stride);
+    detail::draw_placed_grid_edges<W, H>(pipeline, canvas, placement,
+                                         StaticPolyline{vertices, count},
+                                         shader, stride, source_positions);
+  }
 }
 
 } // namespace Plot

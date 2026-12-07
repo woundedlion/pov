@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
 
 #include "core/math/periodic.h"
 #include "core/render/canvas.h"
@@ -41,6 +42,29 @@ struct PoseAhead {
   }
 };
 
+/** @brief Whether an endpoint evaluator's edges stay fixed over the frame.
+ * @tparam Endpoints ForwardEdges endpoint evaluator type. */
+template <typename Endpoints>
+inline constexpr bool STATIC_ENDPOINTS =
+    requires { requires Endpoints::STATIC; };
+
+/** @brief Polyline vertices fixed over the frame, as edge endpoints. */
+struct StaticPolyline {
+  static constexpr bool STATIC = true; ///< Endpoints ignore frame time.
+  const math::Vector *vertices;        ///< Nonzero vertices in edge order.
+  size_t count;                        ///< Vertex count.
+
+  /** @brief Writes an edge's endpoints.
+   * @param edge Edge index; edge i joins vertex i to vertex i + 1, and the
+   *        edge from the last vertex closes onto vertex 0.
+   * @param a,b Receive the endpoints. */
+  HS_HOT_INLINE void operator()(size_t edge, float, math::Vector &a,
+                                math::Vector &b) const {
+    a = vertices[edge];
+    b = vertices[edge + 1 == count ? 0 : edge + 1];
+  }
+};
+
 /** @brief A source point after the world stages. */
 struct ForwardPoint {
   math::Vector world;      ///< Point after the world stages.
@@ -63,8 +87,10 @@ struct ForwardPoint {
  * fixed arc fractions, spaced evenly in screen steps along the mapped arc at
  * the frame's start, middle and end. A column shows the anti-alias taps it
  * holds of each sample evaluated at that column's time, so it shows the
- * forward-mapped frozen geometry of that time. The object borrows its
- * arguments.
+ * forward-mapped frozen geometry of that time. Static endpoints
+ * (STATIC_ENDPOINTS) evaluate each edge's local arc and each sample's local
+ * point once and map only the placement and world stages per time. The
+ * object borrows its arguments.
  */
 template <int W, int H, typename PipelineT, typename Endpoints,
           typename Ahead = PoseAhead>
@@ -93,6 +119,12 @@ public:
    * @param t Frame fraction.
    * @return The unit point at @p s on the arc at @p t. */
   math::Vector local(size_t edge, float s, float t) const {
+    if constexpr (STATIC_LOCAL) {
+      if (edge == held.edge)
+        return s <= 0.0f   ? held.start
+               : s >= 1.0f ? held.end
+                           : EdgeWorldsheet::lattice_point(held.arc, s);
+    }
     math::Vector a, b;
     endpoints(edge, t, a, b);
     const math::Vector start = EdgeWorldsheet::normalize(a);
@@ -118,7 +150,15 @@ public:
    * @param t Frame fraction.
    * @return Its world position and projection at @p t. */
   ForwardPoint map(size_t edge, float s, float t) {
-    const math::Vector world = pipeline.world_at(canvas, source(edge, s, t), t);
+    return place(local(edge, s, t), t);
+  }
+
+  /** @brief A local point after the placement and the world stages.
+   * @param l Unit local point.
+   * @param t Frame fraction.
+   * @return Its world position and projection at @p t. */
+  ForwardPoint place(const math::Vector &l, float t) {
+    const math::Vector world = pipeline.world_at(canvas, ahead(l, t), t);
     return {world, math::vector_to_pixel<W, H>(world)};
   }
 
@@ -198,9 +238,12 @@ public:
     for (size_t edge = 0; edge < count; ++edge) {
       math::Vector a, b;
       endpoints(edge, 1.0f, a, b);
-      const float length = EdgeWorldsheet::arc(EdgeWorldsheet::normalize(a),
-                                               EdgeWorldsheet::normalize(b))
-                               .total_dist;
+      const math::Vector start = EdgeWorldsheet::normalize(a);
+      const math::Vector end = EdgeWorldsheet::normalize(b);
+      const auto arc = EdgeWorldsheet::arc(start, end);
+      if constexpr (STATIC_LOCAL)
+        held = {edge, start, end, arc};
+      const float length = arc.total_dist;
       lattice(edge, chained, [&](float s) {
         plot_sample(edge, s, length, shader, source_positions, age);
       });
@@ -208,6 +251,34 @@ public:
   }
 
 private:
+  /// Endpoints are fixed over the frame.
+  static constexpr bool STATIC_LOCAL = STATIC_ENDPOINTS<Endpoints>;
+
+  /** @brief Local arc of the edge draw() is walking, for static endpoints. */
+  struct HeldEdge {
+    size_t edge = SIZE_MAX;    ///< Edge index, or none.
+    math::Vector start;        ///< Unit start.
+    math::Vector end;          ///< Unit end.
+    GeodesicEdgeSampler arc{}; ///< Arc from start to end.
+  };
+
+  /** @brief An edge sample after the world stages at the frame's start,
+   *         middle and end.
+   * @param edge Edge index.
+   * @param s Arc fraction.
+   * @param first First time index mapped: 0, or 2 for the end alone.
+   * @param out Receives entry i at frame fraction i / 2. */
+  void map_times(size_t edge, float s, int first, ForwardPoint *out) {
+    if constexpr (STATIC_LOCAL) {
+      const math::Vector l = local(edge, s, 1.0f);
+      for (int i = first; i < 3; ++i)
+        out[i] = place(l, 0.5f * static_cast<float>(i));
+    } else {
+      for (int i = first; i < 3; ++i)
+        out[i] = map(edge, s, 0.5f * static_cast<float>(i));
+    }
+  }
+
   /** @brief Visits knot intervals of an edge's mapped arc.
    * @tparam Knot Callable `(float from, float to, float length)` taking arc
    *         fractions and the interval's longest mapped length, screen steps.
@@ -216,16 +287,14 @@ private:
   template <typename Knot> void march(size_t edge, Knot &&knot) {
     const int first = Spacetime::flat_surface() ? 2 : 0;
     ForwardPoint from[3], to[3];
-    for (int i = first; i < 3; ++i)
-      from[i] = map(edge, 0.0f, 0.5f * static_cast<float>(i));
+    map_times(edge, 0.0f, first, from);
     float s = 0.0f, step = MAX_KNOT;
     while (s < 1.0f) {
       const float next = fminf(1.0f, s + step);
+      map_times(edge, next, first, to);
       float length = 0.0f;
-      for (int i = first; i < 3; ++i) {
-        to[i] = map(edge, next, 0.5f * static_cast<float>(i));
+      for (int i = first; i < 3; ++i)
         length = fmaxf(length, steps(from[i], to[i]));
-      }
       if (length > KNOT_STEPS && step > MIN_KNOT) {
         step *= 0.5f;
         continue;
@@ -260,9 +329,18 @@ private:
            pipeline.world_at(canvas, q, 1.0f), 1.0f, -1, true);
       return;
     }
-    const ForwardPoint start = map(edge, s, 0.0f);
-    const ForwardPoint middle = map(edge, s, 0.5f);
-    const ForwardPoint end = map(edge, s, 1.0f);
+    ForwardPoint frame[3];
+    [[maybe_unused]] math::Vector fixed;
+    if constexpr (STATIC_LOCAL) {
+      fixed = local(edge, s, 1.0f);
+      for (int i = 0; i < 3; ++i)
+        frame[i] = place(fixed, 0.5f * static_cast<float>(i));
+    } else {
+      map_times(edge, s, 0, frame);
+    }
+    const ForwardPoint &start = frame[0];
+    const ForwardPoint &middle = frame[1];
+    const ForwardPoint &end = frame[2];
     constexpr float WIDTH = static_cast<float>(W);
     const float x2 = end.pixel.x;
     const float x0 = x2 + math::centered_remainder(start.pixel.x - x2, WIDTH);
@@ -289,7 +367,11 @@ private:
     }
     for_each_render_column<W>(
         canvas, first, count, [&](int, int column, float t) {
-          const math::Vector l = local(edge, s, t);
+          math::Vector l;
+          if constexpr (STATIC_LOCAL)
+            l = fixed;
+          else
+            l = local(edge, s, t);
           const math::Vector q = ahead(l, t);
           const math::Vector world = pipeline.world_at(canvas, q, t);
           const math::PixelCoords p = math::vector_to_pixel<W, H>(world);
@@ -342,6 +424,7 @@ private:
   Canvas &canvas;             ///< Destination canvas.
   const Endpoints &endpoints; ///< Source endpoint evaluator.
   Ahead ahead;                ///< Placement ahead of the pipeline.
+  HeldEdge held;              ///< Static edge draw() is walking.
 };
 
 /** @brief Draws edges placed ahead of a pipeline's world stages, mapped point

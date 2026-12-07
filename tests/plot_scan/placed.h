@@ -467,5 +467,76 @@ inline void test_placed_ring_preserves_mask_order() {
   HS_EXPECT_GT(compare_buffers(direct, reordered).different_pixels, size_t{50});
 }
 
+/** @brief Closed polyline endpoints fixed over the frame, counting reads. */
+struct CountedStaticPolyline {
+  static constexpr bool STATIC = true; ///< Endpoints ignore frame time.
+  const math::Vector *vertices;        ///< Vertices in edge order.
+  size_t count;                        ///< Vertex count.
+  int *reads;                          ///< Incremented per endpoint read.
+
+  /** @brief Writes an edge's endpoints and counts the read.
+   * @param edge Edge index; the last edge closes onto vertex 0.
+   * @param a,b Receive the endpoints. */
+  void operator()(size_t edge, float, math::Vector &a, math::Vector &b) const {
+    ++*reads;
+    a = vertices[edge];
+    b = vertices[(edge + 1) % count];
+  }
+};
+
+/** @brief Static endpoints are read once per edge per draw and plot the
+ *         same pixels and shader inputs, in the same order, as a per-time
+ *         evaluator of the same edges under a moving Mobius placement. */
+inline void test_placed_static_edges_read_once_per_edge() {
+  constexpr int W = 288, H = 144;
+  using AA = Filter::Screen::AntiAlias<W, H>;
+  const ScopedTemporalSampling sampling(true);
+  PlacedScene<W, H> scene;
+  const auto placement = Render::Placement(scene.rotation, scene.mobius);
+  const size_t count = W / scene.stride();
+  std::vector<math::Vector> vertices(count);
+  for (size_t i = 0; i < count; ++i)
+    vertices[i] = scene.vertex(i * scene.stride(), 1.0f);
+  struct Sample {
+    math::Vector pos;
+    float t, v0;
+  };
+  const auto draw = [&](const auto &endpoints, std::vector<Sample> &samples) {
+    Pipeline<W, H, AA> pipeline;
+    return placed_frame<W, H>([&](Canvas &canvas) {
+      Plot::draw_placed_edges<W, H>(
+          pipeline, canvas, placement, count, endpoints,
+          [&](const math::Vector &p, Fragment &f, float t) {
+            samples.push_back({p, t, f.v0});
+            f.color = f.v0 < 0.1f ? Color4(Pixel(60000, 0, 0), 1.0f)
+                                  : Color4(Pixel(0, 40000, 0), 1.0f);
+          },
+          true, true);
+    });
+  };
+  int static_reads = 0, dynamic_reads = 0;
+  std::vector<Sample> static_samples, dynamic_samples;
+  const auto fixed =
+      draw(CountedStaticPolyline{vertices.data(), count, &static_reads},
+           static_samples);
+  const auto evaluated = draw(
+      [&](size_t edge, float, math::Vector &a, math::Vector &b) {
+        ++dynamic_reads;
+        a = vertices[edge];
+        b = vertices[(edge + 1) % count];
+      },
+      dynamic_samples);
+  HS_EXPECT_GT(count_lit(fixed), size_t{250});
+  HS_EXPECT_EQ(compare_buffers(evaluated, fixed).different_channels, size_t{0});
+  HS_EXPECT_EQ(static_reads, static_cast<int>(count));
+  HS_EXPECT_GT(dynamic_reads, 10 * static_reads);
+  HS_EXPECT_SIZE_OR_RETURN(static_samples, dynamic_samples.size());
+  for (size_t i = 0; i < static_samples.size(); ++i) {
+    const Sample &a = static_samples[i], &b = dynamic_samples[i];
+    HS_EXPECT_TRUE(a.pos.x == b.pos.x && a.pos.y == b.pos.y &&
+                   a.pos.z == b.pos.z && a.t == b.t && a.v0 == b.v0);
+  }
+}
+
 } // namespace plot_scan_tests
 } // namespace hs_test
