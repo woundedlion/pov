@@ -661,12 +661,20 @@ private:
   HS_FLASH_MEMBER void draw_layers(Canvas &canvas, Slot &slot,
                                    const PlacementT &placement,
                                    const Layout &current) {
+    const auto field = [&] {
+      HS_PROFILE(prf_field_draw);
+      draw_field(canvas, slot, placement, current.field, current.field_opacity);
+    };
+    const auto rings = [&] {
+      HS_PROFILE(prf_ring_draw);
+      draw_rings(canvas, slot, placement, current);
+    };
     if (current.field == FieldWrite::REPLACE_BEHIND) {
-      draw_field(canvas, slot, placement, current.field, current.field_opacity);
-      draw_rings(canvas, slot, placement, current);
+      field();
+      rings();
     } else {
-      draw_rings(canvas, slot, placement, current);
-      draw_field(canvas, slot, placement, current.field, current.field_opacity);
+      rings();
+      field();
     }
   }
 
