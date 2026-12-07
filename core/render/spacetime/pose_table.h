@@ -144,22 +144,51 @@ struct HistoryTurn {
   float rate;
 };
 
+/** @brief Padded dot-product angle used by Plot's rotational culls.
+ * @param previous Previous unit pose.
+ * @param current Current unit pose.
+ * @return Angle in radians, with the fast acos error pad for moving intervals. */
+HS_HOT_INLINE inline float padded_dot_turn(const math::Quaternion &previous,
+                                           const math::Quaternion &current) {
+  constexpr float ACOS_ERROR_PAD = 1.02e-4f;
+  const float cosine = fabsf(math::dot(previous, current));
+  return cosine < 1.0f ? 2.0f * math::fast_acos(cosine) + ACOS_ERROR_PAD : 0.0f;
+}
+
 /**
- * @brief Rotation bounds of a pose history's path.
+ * @brief Accumulates a pose history's per-interval rotation bounds.
+ * @tparam IntervalAngle Callable bound for one pair of poses.
+ * @param history Unit poses evenly spaced over the frame, oldest first.
+ * @param count History length, at least 1.
+ * @param interval_angle Angle bound for consecutive poses, in radians.
+ * @return The path's total and per-fraction rotation bounds.
+ */
+template <typename IntervalAngle>
+HS_HOT_INLINE inline HistoryTurn history_turn(const math::Quaternion *history,
+                                              int count,
+                                              IntervalAngle interval_angle) {
+  float arc = 0.0f, fastest = 0.0f;
+  for (int i = 1; i < count; ++i) {
+    const float angle = interval_angle(history[i - 1], history[i]);
+    arc += angle;
+    fastest = fmaxf(fastest, angle);
+  }
+  return {arc, fastest * static_cast<float>(count - 1)};
+}
+
+/**
+ * @brief Rotation bounds from the relative quaternion of each interval.
  * @param history Unit poses evenly spaced over the frame, oldest first.
  * @param count History length, at least 1.
  * @return The path's total and per-fraction rotation bounds.
  */
 HS_FLASH_INLINE inline HistoryTurn history_turn(const math::Quaternion *history,
                                                 int count) {
-  float arc = 0.0f, fastest = 0.0f;
-  for (int i = 1; i < count; ++i) {
-    const math::Quaternion step = history[i] * history[i - 1].conjugate();
-    const float angle = rotation_angle(step);
-    arc += angle;
-    fastest = fmaxf(fastest, angle);
-  }
-  return {arc, fastest * static_cast<float>(count - 1)};
+  return history_turn(
+      history, count,
+      [](const math::Quaternion &previous, const math::Quaternion &current) {
+        return rotation_angle(current * previous.conjugate());
+      });
 }
 
 /// Poses a world stage reports per copy for a scan's pullback, at most.
