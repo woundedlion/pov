@@ -15,6 +15,7 @@
 #include <cmath>
 #include <optional>
 #include <string_view>
+#include <tuple>
 #include "core/animation/animation.h"
 #include "core/platform/effect_identity.h"
 #include "core/render/filter/screen_anti_alias.h"
@@ -44,6 +45,8 @@ struct PlacedRingFieldSpec : Pullback::Spec {
   static constexpr bool FACTORED_COLUMNS = true;
   /// Prepares material frames in the effect's scratch slot.
   static constexpr bool PERSISTENT_PREPARED_FRAME = false;
+  /// Registers Show Origin after the stage parameters.
+  static constexpr size_t EFFECT_PARAMETERS = 1;
   /**
    * @brief Stage chain: camera rotation, stereographic projection, twin-wave
    *  source, generated palette, noise hue modulation.
@@ -79,7 +82,7 @@ using PlacedRingFieldParams = Pullback::ParamsFor<PlacedRingFieldSpec>;
  * @tparam W Canvas width in pixels.
  * @tparam H Canvas height in pixels.
  * @details The field and the ring sample one material at the same local
- * direction and sweep time. A bright marker shows the ring's progress origin.
+ * direction and sweep time. Show Origin marks each ring's progress origin.
  */
 template <int W, int H>
 class PlacedRingField
@@ -166,6 +169,21 @@ public:
     PLOT,  ///< Plot edge-column visits.
     SCAN,  ///< Scanned stroke pixels.
   };
+
+  /** @brief Display options outside the preset parameters. */
+  struct Display {
+    bool show_origin = false; ///< Marks each ring's progress origin.
+  };
+
+  /** @brief GUI descriptions of the display options.
+   * @return Tuple of `Control::Field` descriptors. */
+  static constexpr auto display_fields() {
+    return std::tuple{
+        Control::Field<Display, bool>{.id = "show_origin",
+                                      .member = &Display::show_origin,
+                                      .name = "Show Origin",
+                                      .spec = {.min = 0, .max = 1}}};
+  }
 
   /** @brief Material preparations per traversal since construction. */
   struct Preparations {
@@ -420,8 +438,11 @@ public:
     return {value, Segue::Preset::Lerp{240, math::ease_in_out_sin}};
   }
 
-  /** @brief Starts the placement rotation. */
+  /** @brief Registers the display options and starts the placement
+   *         rotation. */
   HS_FLASH_MEMBER void after_composed_init() {
+    this->template register_described_params<&PlacedRingField::display_fields>(
+        display);
     this->timeline.add(
         0, Animation::Rotation<W>(orientation, ROTATION_AXIS.normalized(),
                                   math::TWO_PI_F, ROTATION_FRAMES,
@@ -503,16 +524,31 @@ private:
     return progress < ORIGIN_MARK ? Color4(ORIGIN_COLOR, 1.0f) : material;
   }
 
-  /** @brief The marked material of a ring sample.
+  /** @brief The material of a ring sample.
+   * @tparam T Traversal the sample's preparation counts against.
+   * @param slot Material slot.
+   * @param local Unit local direction of the sample.
+   * @param f Fragment receiving the color.
+   * @param t The sample's sweep time. */
+  template <Traversal T, typename Slot>
+  HS_HOT_INLINE static void stroke_color(Slot &slot, const math::Vector &local,
+                                         Fragment &f, float t) {
+    f.color = slot.template at<T>(t).shade(local);
+  }
+
+  /** @brief The color of a ring sample, marked at its progress origin when
+   *         Display::show_origin is on.
    * @tparam T Traversal the sample's preparation counts against.
    * @param slot Material slot.
    * @param local Unit local direction of the sample.
    * @param f Fragment whose v0 holds ring progress; receives the color.
    * @param t The sample's sweep time. */
   template <Traversal T, typename Slot>
-  HS_HOT_INLINE static void stroke_color(Slot &slot, const math::Vector &local,
-                                         Fragment &f, float t) {
-    f.color = mark_origin(slot.template at<T>(t).shade(local), f.v0);
+  HS_HOT_INLINE void ring_color(Slot &slot, const math::Vector &local,
+                                Fragment &f, float t) const {
+    stroke_color<T>(slot, local, f, t);
+    if (display.show_origin)
+      f.color = mark_origin(f.color, f.v0);
   }
 
   /** @brief A column's sweep time.
@@ -622,14 +658,14 @@ private:
       if (current.stroke == Stroke::PLOT) {
         const auto stroke = [&](const math::Vector &local, Fragment &f,
                                 float t) {
-          stroke_color<Traversal::PLOT>(slot, local, f, t);
+          ring_color<Traversal::PLOT>(slot, local, f, t);
         };
         Plot::draw_placed_ring<W, H>(plot_sink, canvas, placement, ring,
                                      stroke);
       } else if constexpr (!PlacementT::RIGID) {
         const auto stroke = [&](const math::Vector &local, Fragment &f,
                                 float t) {
-          stroke_color<Traversal::SCAN>(slot, local, f, t);
+          ring_color<Traversal::SCAN>(slot, local, f, t);
         };
         Scan::rasterize<W, H>(stages, canvas, SDF::Ring(ring, SCAN_HALF_WIDTH),
                               TimedShaderRef(stroke));
@@ -687,4 +723,5 @@ private:
   /// Screen stages the traced ring plots into.
   Pipeline<W, H, Filter::Screen::AntiAlias<W, H>> plot_sink;
   Preparations preparations; ///< Material preparations by traversal.
+  Display display;           ///< Display options.
 };

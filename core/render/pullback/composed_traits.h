@@ -249,7 +249,8 @@ template <int W, typename SpecT> struct ComposedTraits {
   /** Descriptors the arena-backed parameter array holds; every slider an effect
       registers has to fit. */
   static constexpr size_t PARAM_CAPACITY =
-      ComposedDetail::parameter_count<SpecT>(typename Params::ResourceTypes{});
+      ComposedDetail::parameter_count<SpecT>(typename Params::ResourceTypes{}) +
+      SpecT::EFFECT_PARAMETERS;
 
   /**
    * @brief Persistent-arena bytes one effect instance claims.

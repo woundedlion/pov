@@ -135,6 +135,8 @@ struct Detail::CoordinateOnlyWarp<
  * title for a parameter group, with nullptr preserving the default. Optional `authored_instance(std::string_view)`
  * supplies the authored node label for a resource key. */
 struct Spec {
+  /// Parameters the effect registers after its stages' parameters.
+  static constexpr size_t EFFECT_PARAMETERS = 0;
   static constexpr bool AUTHORED_TOPOLOGY =
       false; ///< Uses canonical authored node identities.
   /// Blends endpoint fields across a preset edge. A stored source keeps

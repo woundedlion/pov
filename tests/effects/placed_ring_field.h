@@ -178,6 +178,58 @@ struct PlacedRingFieldWhiteBox {
     }
   }
 
+  /** @brief Turns the progress origin marker on or off.
+   * @param effect Effect to configure.
+   * @param on Whether rings mark their progress origin. */
+  template <typename E> static void show_origin(E &effect, bool on) {
+    effect.display.show_origin = on;
+  }
+
+  /** @brief Show Origin is registered and off by default, and ring samples
+   *         then equal the material; with it on, samples within ORIGIN_MARK
+   *         of progress 0 take the marker color and later samples keep the
+   *         material. */
+  static void check_origin_marker_is_optional() {
+    reset_globals();
+    const ScopedTemporalSampling sampling(true);
+    FX effect;
+    drive(effect, 0);
+    HS_EXPECT_FALSE(effect.display.show_origin);
+    HS_EXPECT_TRUE(effect.getParameters().find("Show Origin") != nullptr);
+    HS_EXPECT_EQ(effect.getParameters().size(), FX::PARAM_CAPACITY);
+    with_interval(effect, [&](const Interval &interval) {
+      ScratchScope scope(scratch_arena_a);
+      FX::Preparations counts;
+      Slot slot(interval, scratch_arena_a, counts);
+      const float t = FX::column_time(W / 8);
+      int compared = 0;
+      for (const float progress : {0.0f, 0.5f * FX::ORIGIN_MARK, 0.5f}) {
+        for (int k = 0; k < 6; ++k) {
+          const math::Vector local =
+              math::Vector(0.3f + 0.2f * k, 0.5f - 0.15f * k, -0.8f)
+                  .normalized();
+          Fragment material;
+          FX::stroke_color<Traversal::PLOT>(slot, local, material, t);
+          for (const bool on : {false, true}) {
+            show_origin(effect, on);
+            Fragment f;
+            f.v0 = progress;
+            effect.ring_color<Traversal::PLOT>(slot, local, f, t);
+            const bool marked = on && progress < FX::ORIGIN_MARK;
+            const Color4 expected =
+                marked ? Color4(FX::ORIGIN_COLOR, 1.0f) : material.color;
+            HS_EXPECT_TRUE(f.color.color == expected.color);
+            HS_EXPECT_EQ(f.color.alpha, expected.alpha);
+            ++compared;
+          }
+          HS_EXPECT_FALSE(material.color.color == FX::ORIGIN_COLOR);
+        }
+      }
+      HS_EXPECT_EQ(compared, 36);
+    });
+    show_origin(effect, false);
+  }
+
   /** @brief Re-prepares the material only on a new sweep time, in place, and
    *         counts field and Plot preparations separately. */
   static void check_per_visit_preparation() {
@@ -456,7 +508,7 @@ inline void test_placed_ring_field_write_operations() {
 }
 
 /** @brief The coaxial ring stack renders, each ring preparing the material
- *         across the sweep. */
+ *         across the sweep, and marks each ring's origin when asked. */
 inline void test_placed_ring_field_revisit_preset_renders() {
   constexpr int W = DEFAULT_W, H = DEFAULT_H;
   reset_globals();
@@ -464,6 +516,7 @@ inline void test_placed_ring_field_revisit_preset_renders() {
   PlacedRingField<W, H> effect;
   effect.init();
   effect.profile_select_preset(2);
+  PlacedRingFieldWhiteBox::show_origin(effect, true);
   HS_EXPECT_EQ(effect.layout().rings, 3);
   std::vector<Pixel> pixels;
   uint32_t plot = 0, field = 0;

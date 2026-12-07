@@ -789,7 +789,8 @@ inline const Case *all_cases(int &n) {
               {"composed_registration_parameter_count",
                case_composed_registration_parameter_count,
                "core/render/pullback/composed_registration.h",
-               "(effect().getParameters().size() == Traits::PARAM_CAPACITY) "
+               "(effect().getParameters().size() == Traits::PARAM_CAPACITY - "
+               "SpecT::EFFECT_PARAMETERS) "
                "composed parameter count does not match registration",
                false, ADMITTED_MARKER},
               {"shader_chain_missing_colorize",

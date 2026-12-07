@@ -14,6 +14,7 @@ namespace hs_test::effects_tests {
 void run_effect_case_placed_ring_field() {
   HS_RUN(PlacedRingFieldWhiteBox::check_ring_and_field_share_material);
   HS_RUN(PlacedRingFieldWhiteBox::check_per_visit_preparation);
+  HS_RUN(PlacedRingFieldWhiteBox::check_origin_marker_is_optional);
   HS_RUN(PlacedRingFieldWhiteBox::check_scanned_stroke_prepares_once_per_time);
   HS_RUN(run_case, test_placed_ring_field_write_operations);
   HS_RUN(run_case, test_placed_ring_field_revisit_preset_renders);

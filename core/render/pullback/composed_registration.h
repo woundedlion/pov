@@ -395,7 +395,8 @@ protected:
         typename Params::ResourceTypes{});
     HS_CHECK(persistent_arena.get_offset() - name_start == NAME_BYTES,
              "composed parameter name byte count does not match registration");
-    HS_CHECK(effect().getParameters().size() == Traits::PARAM_CAPACITY,
+    HS_CHECK(effect().getParameters().size() ==
+                 Traits::PARAM_CAPACITY - SpecT::EFFECT_PARAMETERS,
              "composed parameter count does not match registration");
   }
 
