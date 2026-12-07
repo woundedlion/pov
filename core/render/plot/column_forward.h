@@ -130,18 +130,9 @@ public:
   math::Vector local(size_t edge, float s, float t) const {
     if constexpr (STATIC_LOCAL) {
       if (edge == held.edge)
-        return s <= 0.0f   ? held.start
-               : s >= 1.0f ? held.end
-                           : EdgeWorldsheet::lattice_point(held.arc, s);
+        return held.point(s);
     }
-    math::Vector a, b;
-    endpoints(edge, t, a, b);
-    const math::Vector start = EdgeWorldsheet::normalize(a);
-    const math::Vector end = EdgeWorldsheet::normalize(b);
-    return s <= 0.0f   ? start
-           : s >= 1.0f ? end
-                       : EdgeWorldsheet::lattice_point(
-                             EdgeWorldsheet::arc(start, end), s);
+    return local_arc(edge, t).point(s);
   }
 
   /** @brief A point of an edge before the world stages.
@@ -266,12 +257,10 @@ public:
     for (size_t edge = 0; edge < count; ++edge) {
       math::Vector a, b;
       endpoints(edge, 1.0f, a, b);
-      const math::Vector start = EdgeWorldsheet::normalize(a);
-      const math::Vector end = EdgeWorldsheet::normalize(b);
-      const auto arc = EdgeWorldsheet::arc(start, end);
+      const HeldEdge arc = HeldEdge::of(edge, a, b);
       if constexpr (STATIC_LOCAL)
-        held = {edge, start, end, arc};
-      const float length = arc.total_dist;
+        held = arc;
+      const float length = arc.arc.total_dist;
       lattice(edge, chained, [&](float s) {
         plot_sample(edge, s, length, shader, source_positions, age);
       });
@@ -282,44 +271,76 @@ private:
   /// Endpoints are fixed over the frame.
   static constexpr bool STATIC_LOCAL = STATIC_ENDPOINTS<Endpoints>;
 
-  /** @brief Local arc of the edge draw() is walking, for static endpoints. */
+  /** @brief An edge's local arc at one time. */
   struct HeldEdge {
     size_t edge = SIZE_MAX;    ///< Edge index, or none.
     math::Vector start;        ///< Unit start.
     math::Vector end;          ///< Unit end.
     GeodesicEdgeSampler arc{}; ///< Arc from start to end.
+
+    /** @brief The arc between two endpoints.
+     * @param edge Edge index.
+     * @param a,b Nonzero endpoints.
+     * @return The arc from @p a to @p b, normalized. */
+    static HeldEdge of(size_t edge, const math::Vector &a,
+                       const math::Vector &b) {
+      const math::Vector start = EdgeWorldsheet::normalize(a);
+      const math::Vector end = EdgeWorldsheet::normalize(b);
+      return {edge, start, end, EdgeWorldsheet::arc(start, end)};
+    }
+
+    /** @brief A point of the arc.
+     * @param s Arc fraction in [0, 1].
+     * @return The unit point at @p s; the endpoints exactly at 0 and 1. */
+    math::Vector point(float s) const {
+      return s <= 0.0f   ? start
+             : s >= 1.0f ? end
+                         : EdgeWorldsheet::lattice_point(arc, s);
+    }
   };
 
-  /** @brief An edge sample after the world stages at the frame's start,
-   *         middle and end.
+  /** @brief An edge's local arc from its endpoints.
    * @param edge Edge index.
-   * @param s Arc fraction.
-   * @param first First time index mapped: 0, or 2 for the end alone.
-   * @param out Receives entry i at frame fraction i / 2. */
-  void map_times(size_t edge, float s, int first, ForwardPoint *out) {
-    if constexpr (STATIC_LOCAL) {
-      const math::Vector l = local(edge, s, 1.0f);
-      for (int i = first; i < 3; ++i)
-        out[i] = place(l, 0.5f * static_cast<float>(i));
-    } else {
-      for (int i = first; i < 3; ++i)
-        out[i] = map(edge, s, 0.5f * static_cast<float>(i));
-    }
+   * @param t Frame fraction.
+   * @return The arc at @p t. */
+  HeldEdge local_arc(size_t edge, float t) const {
+    math::Vector a, b;
+    endpoints(edge, t, a, b);
+    return HeldEdge::of(edge, a, b);
   }
 
   /** @brief Visits knot intervals of an edge's mapped arc.
    * @tparam Knot Callable `(float from, float to, float length)` taking arc
    *         fractions and the interval's longest mapped length, screen steps.
    * @param edge Edge index.
-   * @param knot Receives each interval in order. */
+   * @param knot Receives each interval in order.
+   * @details The edge's local arcs at the frame's start, middle and end
+   * (its end alone on a flat surface) are evaluated once for the march. */
   template <typename Knot> void march(size_t edge, Knot &&knot) {
     const int first = Spacetime::flat_surface() ? 2 : 0;
+    HeldEdge arcs[STATIC_LOCAL ? 1 : 3];
+    if constexpr (STATIC_LOCAL) {
+      arcs[0] = edge == held.edge ? held : local_arc(edge, 1.0f);
+    } else {
+      for (int i = first; i < 3; ++i)
+        arcs[i] = local_arc(edge, 0.5f * static_cast<float>(i));
+    }
+    const auto measure = [&](float s, ForwardPoint *out) {
+      if constexpr (STATIC_LOCAL) {
+        const math::Vector l = arcs[0].point(s);
+        for (int i = first; i < 3; ++i)
+          out[i] = place(l, 0.5f * static_cast<float>(i));
+      } else {
+        for (int i = first; i < 3; ++i)
+          out[i] = place(arcs[i].point(s), 0.5f * static_cast<float>(i));
+      }
+    };
     ForwardPoint from[3], to[3];
-    map_times(edge, 0.0f, first, from);
+    measure(0.0f, from);
     float s = 0.0f, step = MAX_KNOT;
     while (s < 1.0f) {
       const float next = fminf(1.0f, s + step);
-      map_times(edge, next, first, to);
+      measure(next, to);
       float length = 0.0f;
       for (int i = first; i < 3; ++i)
         length = fmaxf(length, steps(from[i], to[i]));
@@ -367,7 +388,8 @@ private:
       for (int i = 0; i < 3; ++i)
         frame[i] = place(fixed, 0.5f * static_cast<float>(i));
     } else {
-      map_times(edge, s, 0, frame);
+      for (int i = 0; i < 3; ++i)
+        frame[i] = map(edge, s, 0.5f * static_cast<float>(i));
     }
     const ForwardPoint &start = frame[0];
     const ForwardPoint &middle = frame[1];
