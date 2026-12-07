@@ -384,8 +384,7 @@ inline void test_timed_boundary_tap_ownership() {
 /** @brief Largest overestimate of one history step's sweep arc: the pad plus
  *  twice the fast_acos error. */
 inline constexpr float ORIENT_ARC_STEP_SLACK =
-    Render::ORIENTATION_ARC_ERROR_PAD +
-    2.0f * static_cast<float>(math::FAST_ACOS_MAX_ERROR);
+    1.02e-4f + 2.0f * static_cast<float>(math::FAST_ACOS_MAX_ERROR);
 
 /** @brief Motion padding admits an entering edge while preserving the clip. */
 inline void test_timed_cull_region() {

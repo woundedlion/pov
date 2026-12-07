@@ -1421,6 +1421,7 @@ selected `tests/` files, which the exhaustive check exempts.
 │   │   ├── stereographic.h         Stereographic / gnomonic forward and inverse projection kernels
 │   │   ├── mobius.h                Fractional-linear complex transforms and sphere mappings
 │   │   ├── projection_patterns.h   Pole attenuation and bounded pattern coordinates
+│   │   ├── dodecahedral_group_tables.h  Generated dodecahedral matrices and mirror transitions
 │   │   ├── lenses.h                Glitch fold, twist, kaleidoscope, reflection-group folds and table-driven dodecahedral fold
 │   │   ├── reflection_group.h       Finite reflection-group closure and canonical chamber mirror normals
 │   │   ├── easing.h                Easing functions (cubic, sine, elastic, expo, etc.)
@@ -1966,6 +1967,7 @@ selected `tests/` files, which the exhaustive check exempts.
 │   ├── noise_golden_export.cpp    Native noise golden grid capture tool
 │   ├── pov_segment_map_export.cpp  Generator for the committed segment-map golden
 │   ├── relax_bakes.py / relax_bake_harness.cpp  Relaxed-mesh bake generator of record
+│   ├── gen_dodecahedral_group.cpp  Emits and checks the dodecahedral reflection tables
 │   ├── gen_gamut_lut.py        sRGB gamut-boundary generator of record (emits core/color/gamut_lut.h)
 │   ├── gen_tangent_field_constants.py  Tangent-field peak-speed and derivative constant generator
 │   ├── mindsplatter_palette_gen.cpp  MindSplatter palette-LUT bank generator of record

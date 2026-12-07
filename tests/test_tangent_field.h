@@ -12,6 +12,7 @@
 
 #include "core/math/tangent_field.h"
 #include "core/math/lenses.h"
+#include "core/math/reflection_group.h"
 #include "core/math/spherical.h"
 #include "tests/test_fixture.h"
 #include "tests/test_harness.h"
@@ -281,7 +282,7 @@ inline void test_invariants_and_vector_fields_follow_fold_groups() {
                                 TF::TermType::DODECAHEDRAL, TF::TermType::MODE};
   const int DEGREES[] = {0, 0, 0, 3, 4, 5, 6, 8};
   for (size_t symmetry = 0; symmetry < MIRRORS.size(); ++symmetry) {
-    const auto group = lenses::DodecahedralTable::make_group(MIRRORS[symmetry]);
+    const auto group = lenses::ReflectionGroup::make_group(MIRRORS[symmetry]);
     TF::PotentialTerm term;
     term.type = TYPES[std::min<size_t>(symmetry, 3)];
     term.l = term.m = DEGREES[symmetry];

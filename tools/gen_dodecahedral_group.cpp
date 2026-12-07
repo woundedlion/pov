@@ -3,6 +3,9 @@
  * Licensed under the PolyForm Noncommercial License 1.0.0
  */
 
+/** @file
+ * @brief Generator for the dodecahedral group and mirror transition tables. */
+
 #include <bit>
 #include <fstream>
 #include <iomanip>
@@ -84,6 +87,12 @@ inline constexpr ReflectionGroup::Group
 
 } // namespace
 
+/**
+ * @brief Writes the generated tables or checks an existing header.
+ * @param argc Argument count.
+ * @param argv Optional --check followed by the header path.
+ * @return 0 on success, 1 for a file error or mismatch, 2 for invalid usage.
+ */
 int main(int argc, char **argv) {
   const bool check = argc == 3 && std::string_view(argv[1]) == "--check";
   if (!check && argc != 2) {
