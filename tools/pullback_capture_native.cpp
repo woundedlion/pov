@@ -14,6 +14,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -352,9 +353,10 @@ exact_modulate(Pullback::ColorSample input,
 }
 
 template <int W, int H>
-Color4 exact_shade(const ShaderChain<W, H> &effect, const math::Vector &view,
-                   const Pullback::Interp::FrameContext &ctx,
-                   const std::string &oracle, size_t &substitutions) {
+std::optional<Color4>
+exact_shade(const ShaderChain<W, H> &effect, const math::Vector &view,
+            const Pullback::Interp::FrameContext &ctx,
+            const std::string &oracle, size_t &substitutions) {
   using namespace Pullback;
   using namespace Pullback::Interp;
   using WB = hs_test::shader_chain_tests::ShaderChainWhiteBox;
@@ -392,9 +394,17 @@ Color4 exact_shade(const ShaderChain<W, H> &effect, const math::Vector &view,
     } else if (oracle == HUE_LUT_ORACLE &&
                std::string_view(op.operator_id) == Op::ModulateColorV1::ID) {
       ++substitutions;
-      ::new (output) ColorSample{exact_modulate(
-          *static_cast<const ColorSample *>(input),
-          *reinterpret_cast<const Color::ModulationState *>(prepared))};
+      const auto &state =
+          *reinterpret_cast<const Op::ModulateColorV1::Prepared *>(prepared);
+      if (state.morph != nullptr) {
+        std::fputs("exact hue oracle requires a single modulation endpoint\n",
+                   stderr);
+        return std::nullopt;
+      }
+      ::new (output) ColorSample{
+          exact_modulate(*static_cast<const ColorSample *>(input),
+                         {state.current, state.current, state.source,
+                          state.mechanic, state.enabled})};
     } else {
       op.runtime.run(input, output, ctx, params, prepared);
     }
@@ -433,10 +443,10 @@ bool measure_oracle(ShaderChain<W, H> &effect,
       size_t substitutions = 0;
       const auto exact =
           exact_shade(effect, view, ctx, instruction.oracle, substitutions);
-      if (substitutions == 0)
+      if (!exact || substitutions == 0)
         return false;
       const auto actual = optimized.color * optimized.alpha;
-      const auto expected = exact.color * exact.alpha;
+      const auto expected = exact->color * exact->alpha;
       const auto error = [](uint16_t a, uint16_t b) {
         return static_cast<uint16_t>(a > b ? a - b : b - a);
       };
