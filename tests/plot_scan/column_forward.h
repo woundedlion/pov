@@ -251,12 +251,83 @@ inline void test_growing_ring_forward_column_radii() {
           f.color = Color4(Pixel(65535, 65535, 65535), 1.0f);
         };
         Plot::Ring::draw_growing<W, H>(
-            pipeline, canvas, scene.basis, 1, 0, 3, true, growth(1.0f),
-            fade(1.0f), growth, fade, shade,
+            pipeline, canvas, Render::Ring(scene.basis, growth(1.0f)), 1, 0, 3,
+            true, fade(1.0f), growth, fade, shade,
             [](float, float) { return Spacetime::PathBound{}; });
       });
   HS_EXPECT_GT(tested, size_t{0});
   HS_EXPECT_LE(max_error, 1e-5f);
+}
+
+/** @brief Growing rings follow the supplied-basis progress rule, phase origin
+ *  included, on flat and swept surfaces below, across and above radius 1. */
+inline void test_growing_ring_progress_follows_supplied_basis() {
+  constexpr int W = 288, H = 144;
+  using AA = Filter::Screen::AntiAlias<W, H>;
+  using Hole = Filter::World::Hole;
+  constexpr float ORIGIN = 2.3f;
+  const math::Basis basis = math::make_basis(
+      math::make_rotation(math::Vector(0.3f, -0.5f, 0.8f).normalized(), 0.9f),
+      math::Vector(0.4f, 0.7f, -0.6f).normalized());
+  struct Span {
+    float start; ///< Frame-start radius.
+    float end;   ///< Frame-end radius.
+  };
+  for (const bool swept : {false, true})
+    for (const Span span : {Span{0.4f, 0.6f}, Span{0.8f, 1.0f},
+                            Span{0.9f, 1.3f}, Span{1.4f, 1.7f}}) {
+      HS_CONTEXT("swept / end radius (x100)", swept, int(span.end * 100));
+      const ScopedTemporalSampling sampling(swept);
+      const auto growth = [&](float age) {
+        return span.start + (span.end - span.start) * age;
+      };
+      const auto fade = [](float age) { return age; };
+      size_t vertices = 0, fragments = 0;
+      double worst_vertex = 0.0, worst_fragment = 0.0;
+      float worst_radius = 0.0f;
+      bool exact_vertices = true;
+      const auto shade = [&](const math::Vector &v, Fragment &f, float age) {
+        const double gap = std::fabs(
+            progress_gap(ring_reference_progress(basis, ORIGIN, v), f.v0));
+        worst_fragment = std::max(worst_fragment, gap);
+        ++fragments;
+        if (f.v2 == floorf(f.v2)) {
+          worst_vertex = std::max(worst_vertex, gap);
+          if (exact_vertices) {
+            const float expected = cosf(growth(age) * (math::PI_F * 0.5f));
+            worst_radius = fold_worst(worst_radius,
+                                      fabsf(math::dot(v, basis.v) - expected));
+          }
+          ++vertices;
+        }
+        f.color = Color4(Pixel(65535, 65535, 65535), 1.0f);
+      };
+      const auto bound = [&](float, float) {
+        return Spacetime::PathBound::rotation(fabsf(span.end - span.start) *
+                                              (math::PI_F * 0.5f));
+      };
+      const auto draw = [&](auto &pipeline) {
+        forward_second_frame<W, H>(
+            [](Canvas &) {}, [] {},
+            [&](Canvas &canvas) {
+              Plot::Ring::draw_growing<W, H>(
+                  pipeline, canvas, Render::Ring(basis, span.end, ORIGIN), 1, 0,
+                  3, true, fade(1.0f), growth, fade, shade, bound);
+            });
+      };
+      Pipeline<W, H, Hole, AA> forward{Hole(basis.v, 0.0f), AA()};
+      draw(forward);
+      // Without a world stage, swept vertices follow worldlines between the
+      // frame-end captures rather than the radius at their sample time.
+      exact_vertices = !swept;
+      Pipeline<W, H> plain;
+      draw(plain);
+      HS_EXPECT_GT(vertices, size_t{0});
+      HS_EXPECT_GT(fragments, vertices);
+      HS_EXPECT_LE(worst_vertex, 1e-4);
+      HS_EXPECT_LE(worst_fragment, 2e-3);
+      HS_EXPECT_LE(worst_radius, 1e-5f);
+    }
 }
 
 /** @brief Forward-mapped lattice samples lie at most one pixel apart at the

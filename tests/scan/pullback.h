@@ -69,7 +69,8 @@ template <int W, int H> struct PulledDraws {
    * @param q Pose turning the ring from its identity placement. */
   template <typename P>
   static void stroke(P &pipeline, Canvas &canvas, const math::Quaternion &q) {
-    const SDF::Ring ring(math::make_basis(q, PULLED_NORMAL), 0.5f, 0.05f);
+    const SDF::Ring ring(Render::Ring(math::make_basis(q, PULLED_NORMAL), 0.5f),
+                         0.05f);
     Scan::rasterize<W, H, false>(pipeline, canvas, ring, basis_flat_shader);
   }
 };
@@ -716,8 +717,10 @@ inline void test_scan_pulls_back_through_prepared_frame() {
   const auto draw = [](auto &pipeline, Canvas &canvas,
                        const math::Quaternion &q) {
     Draws::solid(pipeline, canvas, q);
-    Scan::Ring::draw<W, H>(pipeline, canvas, math::make_basis(q, PULLED_NORMAL),
-                           0.3f, 0.04f, basis_flat_shader);
+    Scan::Ring::draw<W, H>(
+        pipeline, canvas,
+        Render::Ring(math::make_basis(q, PULLED_NORMAL), 0.3f), 0.04f,
+        basis_flat_shader);
   };
   HS_EXPECT_GT(
       expect_factored_tolerance<W>(
@@ -747,7 +750,7 @@ inline void draw_mixed_union(P &pipeline, Canvas &canvas, const Map &map) {
   const math::Basis ring_basis = mapped(math::make_basis(
       math::Quaternion(), math::Vector(-0.3f, 0.5f, 0.8f).normalized()));
   const SDF::Star star(star_basis, 0.2f, 5, 0.0f);
-  const SDF::Ring ring(ring_basis, 0.3f, 0.05f);
+  const SDF::Ring ring(Render::Ring(ring_basis, 0.3f), 0.05f);
   const SDF::Union<SDF::Star, SDF::Ring> both(star, ring);
   static_assert(SDF::mixed_solidity<SDF::Union<SDF::Star, SDF::Ring>>);
   Scan::rasterize<W, H, false>(pipeline, canvas, both, basis_flat_shader);
@@ -1097,11 +1100,12 @@ inline void test_scan_walkers_pull_back_through_stretching_mobius() {
   check(
       "ring",
       [&](auto &pipeline, Canvas &canvas) {
-        Scan::Ring::draw<W, H, false>(pipeline, canvas, ring_basis, 0.6f, 0.04f,
+        Scan::Ring::draw<W, H, false>(pipeline, canvas,
+                                      Render::Ring(ring_basis, 0.6f), 0.04f,
                                       basis_flat_shader);
       },
       [&](auto &pipeline, Canvas &canvas, auto pull) {
-        const SDF::Ring ring(ring_basis, 0.6f, 0.04f);
+        const SDF::Ring ring(Render::Ring(ring_basis, 0.6f), 0.04f);
         Scan::rasterize<W, H, false>(pipeline, canvas, preimage(ring, pull),
                                      basis_flat_shader);
       },
@@ -1156,9 +1160,11 @@ inline void test_scan_walkers_pull_back_through_stretching_mobius() {
   SDF::Ring group[N];
   for (int s = 0; s < N; ++s)
     group[s] = SDF::Ring(
-        math::make_basis(math::make_rotation(math::X_AXIS, 0.15f * s),
-                         math::Vector(0.77f, 0.0f, -0.6f).normalized()),
-        0.35f, 0.05f);
+        Render::Ring(
+            math::make_basis(math::make_rotation(math::X_AXIS, 0.15f * s),
+                             math::Vector(0.77f, 0.0f, -0.6f).normalized()),
+            0.35f),
+        0.05f);
   check(
       "ring group",
       [&](auto &pipeline, Canvas &canvas) {
@@ -1337,9 +1343,11 @@ inline void test_scan_walkers_compose_mobius_with_rigid_stages() {
   SDF::Ring group[N];
   for (int s = 0; s < N; ++s)
     group[s] = SDF::Ring(
-        math::make_basis(math::make_rotation(math::X_AXIS, 0.2f * s),
-                         math::Vector(0.77f, 0.3f, -0.6f).normalized()),
-        0.3f, 0.05f);
+        Render::Ring(
+            math::make_basis(math::make_rotation(math::X_AXIS, 0.2f * s),
+                             math::Vector(0.77f, 0.3f, -0.6f).normalized()),
+            0.3f),
+        0.05f);
   const math::Basis star_basis = math::make_basis(
       math::Quaternion(), math::Vector(-0.3f, 0.5f, 0.8f).normalized());
   const auto res = math::get_antipode(star_basis, 0.2f);

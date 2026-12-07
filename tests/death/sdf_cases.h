@@ -70,7 +70,8 @@ inline void case_sdf_flower_side_count() {
  * @brief Death case: an angular repeat around a non-unit axis must trap.
  */
 inline void case_sdf_angular_repeat_nonunit_axis() {
-  SDF::Ring ring(DEATH_IDENTITY_BASIS, opaque(1.0f), opaque(0.1f));
+  SDF::Ring ring(Render::Ring(DEATH_IDENTITY_BASIS, opaque(1.0f)),
+                 opaque(0.1f));
   math::Vector axis{opaque(0.0f), opaque(2.0f), opaque(0.0f)};
   SDF::AngularRepeat<SDF::Ring> rep(ring, opaque(4), axis); // non-unit -> trap
   (void)rep;
@@ -205,7 +206,8 @@ inline void case_sdf_bind_class_lut_offset_out_of_range() {
  * @brief Death case: a ring wider than the antipode must trap.
  */
 inline void case_sdf_ring_radius_past_antipode() {
-  SDF::Ring ring(DEATH_IDENTITY_BASIS, opaque(2.5f), opaque(0.05f));
+  SDF::Ring ring(Render::Ring(DEATH_IDENTITY_BASIS, opaque(2.5f)),
+                 opaque(0.05f));
   (void)ring;
 }
 
@@ -213,7 +215,8 @@ inline void case_sdf_ring_radius_past_antipode() {
  * @brief Death case: a ring with a negative stroke half-width must trap.
  */
 inline void case_sdf_ring_negative_thickness() {
-  SDF::Ring ring(DEATH_IDENTITY_BASIS, opaque(1.0f), opaque(-0.05f));
+  SDF::Ring ring(Render::Ring(DEATH_IDENTITY_BASIS, opaque(1.0f)),
+                 opaque(-0.05f));
   (void)ring;
 }
 
@@ -273,7 +276,7 @@ inline void case_sdf_smooth_union_zero_radius() {
 
 /** @brief Rejects an angular repeat with no copies. */
 inline void case_sdf_angular_repeat_zero_copies() {
-  const SDF::Ring ring(DEATH_IDENTITY_BASIS, 1.f, .1f);
+  const SDF::Ring ring(Render::Ring(DEATH_IDENTITY_BASIS, 1.f), .1f);
   SDF::AngularRepeat<SDF::Ring> shape(ring, opaque(0), math::Y_AXIS);
   (void)shape;
 }

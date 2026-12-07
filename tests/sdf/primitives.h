@@ -146,7 +146,7 @@ inline void test_ring_roundoff_at_exact_center() {
   basis.v = math::Vector(0.0f, std::nextafter(1.0f, 2.0f), 0.0f);
   for (float radius : {0.0f, 2.0f}) {
     const float direction = radius == 0.0f ? 1.0f : -1.0f;
-    SDF::Ring dot(basis, radius, 0.1f);
+    SDF::Ring dot(Render::Ring(basis, radius), 0.1f);
     const auto p = math::Vector(0.0f, direction, 0.0f);
     const auto result = SDF::distance_of(dot, p);
     HS_EXPECT_NEAR(result.dist, -0.1f, 1e-6f);
@@ -155,10 +155,41 @@ inline void test_ring_roundoff_at_exact_center() {
   }
 }
 
+/** @brief Ring progress is the supplied-basis azimuth measured from the phase
+ *         origin, at radii on both sides of the equator and across the seam. */
+inline void test_ring_progress_measured_from_phase_origin() {
+  constexpr float THICKNESS = 0.1f;
+  constexpr double PROGRESS_TOL_RAD = 0.005;
+  const math::Basis b = math::make_basis(
+      math::make_rotation(math::Vector(0.3f, -0.5f, 0.8f).normalized(), 0.9f),
+      math::Vector(0.4f, 0.7f, -0.6f).normalized());
+  for (float radius : {0.5f, 1.0f, 1.5f})
+    for (float origin : {0.0f, 2.3f, -1.1f}) {
+      const SDF::Ring ring(Render::Ring(b, radius, origin), THICKNESS);
+      for (double progress : {0.0005, 0.25, 0.3141, 0.5, 0.75, 0.9995})
+        for (float offset : {-0.5f, 0.0f, 0.5f}) {
+          HS_CONTEXT("radius / origin (x100)", int(radius * 100),
+                     int(origin * 100));
+          HS_CONTEXT("progress (x1e4) / offset (x10)", int(progress * 1e4),
+                     int(offset * 10));
+          const math::Vector p = ring_reference_point(
+              b, radius + offset * THICKNESS / (math::PI_F / 2.0f), origin,
+              progress);
+          const auto r = SDF::distance_of(ring, p);
+          HS_EXPECT_LT(r.dist, 0.0f);
+          HS_EXPECT_GE(r.t, 0.0f);
+          HS_EXPECT_LT(r.t, 1.0f);
+          HS_EXPECT_LE(std::fabs(progress_gap(r.t, progress)) * 2.0 *
+                           std::acos(-1.0),
+                       PROGRESS_TOL_RAD);
+        }
+    }
+}
+
 /** @brief Verifies a point on the ring centerline reads raw_dist 0 and dist = -thickness. */
 inline void test_ring_on_centerline() {
   math::Basis b = equator_basis();
-  SDF::Ring ring(b, 1.0f, 0.1f);
+  SDF::Ring ring(Render::Ring(b, 1.0f), 0.1f);
 
   auto r = SDF::distance_of(ring, math::Vector(1, 0, 0));
   HS_EXPECT_NEAR(r.dist, -0.1f, 1e-3f);
@@ -168,7 +199,7 @@ inline void test_ring_on_centerline() {
 /** @brief Verifies a point within the ring band reads negative dist. */
 inline void test_ring_inside_band() {
   math::Basis b = equator_basis();
-  SDF::Ring ring(b, 1.0f, 0.1f);
+  SDF::Ring ring(Render::Ring(b, 1.0f), 0.1f);
 
   float off = 0.05f;
   math::Vector p(std::cos(off), std::sin(off), 0.0f);
@@ -176,7 +207,7 @@ inline void test_ring_inside_band() {
   HS_EXPECT_TRUE(r.dist < 0.0f);
   HS_EXPECT_NEAR(r.raw_dist, 0.05f, 1e-3f);
 
-  SDF::Ring thin_ring(b, 0.5f, 0.05f);
+  SDF::Ring thin_ring(Render::Ring(b, 0.5f), 0.05f);
   for (float offset : {-0.03f, 0.03f}) {
     const float angle = math::PI_F / 4.0f + offset;
     const auto sample = SDF::distance_of(
@@ -188,7 +219,7 @@ inline void test_ring_inside_band() {
 /** @brief Verifies a point far outside the band reads the cull sentinel rather than a real dist. */
 inline void test_ring_outside_band_returns_sentinel() {
   math::Basis b = equator_basis();
-  SDF::Ring ring(b, 1.0f, 0.1f);
+  SDF::Ring ring(Render::Ring(b, 1.0f), 0.1f);
 
   auto r = SDF::distance_of(ring, math::Vector(0, 1, 0));
   HS_EXPECT_EQ(r.dist, SDF::FAR_SENTINEL);
@@ -197,7 +228,7 @@ inline void test_ring_outside_band_returns_sentinel() {
 /** @brief Verifies a point just past the band edge trips the sentinel. */
 inline void test_ring_just_outside_band() {
   math::Basis b = equator_basis();
-  SDF::Ring ring(b, 1.0f, 0.05f);
+  SDF::Ring ring(Render::Ring(b, 1.0f), 0.05f);
 
   // off (0.07) > thickness (0.05): point is 0.02 past the band edge.
   float off = 0.07f;
@@ -215,7 +246,7 @@ inline void test_ring_small_radius_distance_symmetric() {
   const float RADIUS = 0.04f;
   const float THICKNESS = 0.05f;
   math::Basis b = equator_basis();
-  SDF::Ring ring(b, RADIUS, THICKNESS);
+  SDF::Ring ring(Render::Ring(b, RADIUS), THICKNESS);
   float target = RADIUS * (math::PI_F / 2.0f);
 
   // Ring axis is +Y, so a point at polar angle a off the axis is

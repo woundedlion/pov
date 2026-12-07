@@ -10,6 +10,7 @@
 #include "core/math/geometry.h"
 #include "core/platform/constants.h"
 #include "core/engine/concepts.h"
+#include "core/render/ring.h"
 #include "core/render/sdf/common.h"
 
 /**
@@ -55,9 +56,9 @@ inline void widen_band_cosines(float arc, float &cos_inner, float &cos_outer) {
  * @details Register semantics: the DistanceResult table (stroke row: Ring).
  */
 struct Ring {
-  float radius;    /**< Ring radius as a fraction of the hemisphere. */
-  float thickness; /**< Half-width of the stroke (radians). */
-  float phase;     /**< Azimuth phase offset (radians). */
+  float radius;       /**< Ring radius as a fraction of the hemisphere. */
+  float thickness;    /**< Half-width of the stroke (radians). */
+  float phase_origin; /**< Azimuth of progress 0, from u toward w (radians). */
 
   math::Vector normal; ///< Ring axis (unit vector).
   math::Vector u;      ///< First in-plane basis vector.
@@ -83,20 +84,17 @@ struct Ring {
   Ring() = default;
 
   /**
-   * @brief Builds a ring from its basis, radius, thickness, and phase.
-   * @param b Orientation frame (v = ring axis).
-   * @param r Ring radius as a fraction of the hemisphere.
+   * @brief Prepares a ring stroke.
+   * @param ring Ring centerline; distance() reports its progress in t.
    * @param th Half-width of the stroke (radians).
-   * @param ph Azimuth phase offset (radians).
    */
-  Ring(const math::Basis &b, float r, float th, float ph = 0)
-      : radius(r), thickness(th), phase(ph) {
-    HS_CHECK(radius >= 0.0f && radius <= 2.0f, "Ring: radius outside [0, 2]");
+  Ring(const Render::Ring &ring, float th)
+      : radius(ring.radius), thickness(th), phase_origin(ring.phase_origin) {
     // A negative half-width inverts the band, culling every probe.
     HS_CHECK(thickness >= 0.0f, "Ring: negative stroke half-width");
-    normal = b.v;
-    u = b.u;
-    w = b.w;
+    normal = ring.basis.v;
+    u = ring.basis.u;
+    w = ring.basis.w;
     AxisProjection ap = project_axis(normal);
     ny = ap.ny;
 
@@ -235,7 +233,8 @@ struct Ring {
    * @tparam ComputeUVs When true, also computes the azimuthal t parameter.
    * @param p Point on sphere (normalized).
    * @param res Output result; dist = signed distance, raw_dist = unsigned
-   *        centerline distance, t = azimuth in [0,1) when ComputeUVs.
+   *        centerline distance, t = Render::Ring progress in [0,1) when
+   *        ComputeUVs.
    */
   template <bool ComputeUVs = true>
   void distance(const math::Vector &p, DistanceResult &res) const {
@@ -249,7 +248,7 @@ struct Ring {
 
     float t = 0.0f;
     if constexpr (ComputeUVs) {
-      t = math::wrap_t(basis_azimuth(p, u, w, phase) / math::TWO_PI_F);
+      t = math::wrap_t(basis_azimuth(p, u, w, -phase_origin) / math::TWO_PI_F);
     }
 
     res = DistanceResult(dist - thickness, t, dist, 0.0f, thickness);

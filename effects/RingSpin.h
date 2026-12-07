@@ -122,8 +122,8 @@ public:
           // SDF::Ring takes a half-width; the band thickens at the trail
           // head and tail.
           const float th = trail_half_width(t, PIXEL_WIDTH);
-          trail_slots.shapes[slots] =
-              SDF::Ring(math::make_basis(qs[j], math::Y_AXIS), 1.0f, th);
+          trail_slots.shapes[slots] = SDF::Ring(
+              Render::Ring(math::make_basis(qs[j], math::Y_AXIS), 1.0f), th);
           trail_slots.colors[slots] = c;
           if (temporal)
             trail_slots.previous[slots] =

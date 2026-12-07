@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cmath>
 #include <type_traits>
+#include "core/render/ring.h"
 #include "core/render/sdf.h"
 #include "core/render/shading.h"
 #include "core/color/color.h"
@@ -397,7 +398,7 @@ struct Ring : detail::PulledBackDraws<Ring> {
   using detail::PulledBackDraws<Ring>::draw;
 
   /**
-   * @brief Draws a ring stroke from an orientation basis.
+   * @brief Draws a ring stroke.
    * @tparam W Canvas width in pixels.
    * @tparam H Canvas height in pixels.
    * @tparam ComputeUVs Whether to compute UV coordinates during distance eval.
@@ -405,48 +406,18 @@ struct Ring : detail::PulledBackDraws<Ring> {
    *         Scan::pulls_back_per_pixel admits.
    * @param pipeline Plotting pipeline receiving the final colors.
    * @param canvas Destination canvas.
-   * @param basis Orientation basis of the ring plane.
-   * @param radius Ring radius as a fraction of the hemisphere, in [0, 2].
+   * @param ring Ring centerline; v0 carries its progress.
    * @param thickness Ring stroke half-width (radians).
    * @param fragment_shader Shader invoked per covered pixel.
-   * @param phase Angular phase offset in radians.
    * @param debug_bb When true, renders the bounding box for debugging.
-   * @details A radius past 1 keeps the caller's azimuth origin and handedness.
    */
   template <int W, int H, bool ComputeUVs = true, typename PipelineT = ScanRef>
   static void draw(std::type_identity_t<PipelineT> pipeline, Canvas &canvas,
-                   const math::Basis &basis, float radius, float thickness,
-                   FragmentShaderRef fragment_shader, float phase = 0,
-                   bool debug_bb = false) {
-    SDF::Ring shape(basis, radius, thickness, phase);
+                   const Render::Ring &ring, float thickness,
+                   FragmentShaderRef fragment_shader, bool debug_bb = false) {
+    SDF::Ring shape(ring, thickness);
     Scan::rasterize<W, H, ComputeUVs>(pipeline, canvas, shape, fragment_shader,
                                       debug_bb);
-  }
-
-  /**
-   * @brief Draws a ring stroke from a plane-normal vector.
-   * @tparam W Canvas width in pixels.
-   * @tparam H Canvas height in pixels.
-   * @tparam ComputeUVs Whether to compute UV coordinates during distance eval.
-   * @tparam PipelineT Scan::ScanRef, or a reference to a typed pipeline
-   *         Scan::pulls_back_per_pixel admits.
-   * @param pipeline Plotting pipeline receiving the final colors.
-   * @param canvas Destination canvas.
-   * @param normal Plane normal as a world-space vector.
-   * @param radius Ring radius as a fraction of the hemisphere.
-   * @param thickness Ring stroke half-width (radians).
-   * @param fragment_shader Shader invoked per covered pixel.
-   * @param phase Angular phase offset in radians.
-   * @param debug_bb When true, renders the bounding box for debugging.
-   */
-  template <int W, int H, bool ComputeUVs = true, typename PipelineT = ScanRef>
-  static void draw(std::type_identity_t<PipelineT> pipeline, Canvas &canvas,
-                   const math::Vector &normal, float radius, float thickness,
-                   FragmentShaderRef fragment_shader, float phase = 0,
-                   bool debug_bb = false) {
-    math::Basis basis = math::make_basis(math::Quaternion(), normal);
-    draw<W, H, ComputeUVs>(pipeline, canvas, basis, radius, thickness,
-                           fragment_shader, phase, debug_bb);
   }
 };
 
@@ -996,9 +967,10 @@ struct RingGroup {
       pad_th = std::max(pad_th,
                         member_reach(shapes[mid].normal, shapes[s].normal, s));
     }
-    SDF::Ring cover(
-        math::Basis{shapes[mid].u, shapes[mid].normal, shapes[mid].w},
-        shapes[mid].radius, pad_th);
+    SDF::Ring cover(Render::Ring(math::Basis{shapes[mid].u, shapes[mid].normal,
+                                             shapes[mid].w},
+                                 shapes[mid].radius),
+                    pad_th);
     // The covering band is centered on the middle slot's column-time axis.
     [[maybe_unused]] float cover_cos_min = -2.0f, cover_cos_max = 2.0f;
     if constexpr (COLUMN_TIME) {
@@ -1203,8 +1175,8 @@ struct Circle : detail::PulledBackDraws<Circle> {
                    const math::Basis &basis, float radius,
                    FragmentShaderRef fragment_shader, bool debug_bb = false) {
     float th = radius * (math::PI_F / 2.0f);
-    Ring::draw<W, H, ComputeUVs>(pipeline, canvas, basis, 0.0f, th,
-                                 fragment_shader, 0, debug_bb);
+    Ring::draw<W, H, ComputeUVs>(pipeline, canvas, Render::Ring(basis, 0.0f),
+                                 th, fragment_shader, debug_bb);
   }
 
   /**
@@ -1257,9 +1229,9 @@ struct Point : detail::PulledBackDraws<Point> {
   static void draw(std::type_identity_t<PipelineT> pipeline, Canvas &canvas,
                    const math::Vector &p, float thickness,
                    FragmentShaderRef fragment_shader, bool debug_bb = false) {
-    math::Basis basis = math::make_basis(math::Quaternion(), p);
-    Ring::draw<W, H>(pipeline, canvas, basis, 0.0f, thickness, fragment_shader,
-                     0.0f, debug_bb);
+    const Render::Ring ring(math::make_basis(math::Quaternion(), p), 0.0f);
+    Ring::draw<W, H>(pipeline, canvas, ring, thickness, fragment_shader,
+                     debug_bb);
   }
 
   /**
@@ -1280,8 +1252,8 @@ struct Point : detail::PulledBackDraws<Point> {
   static void draw(std::type_identity_t<PipelineT> pipeline, Canvas &canvas,
                    const math::Vector &p, float thickness,
                    TimedShaderRef fragment_shader, bool debug_bb = false) {
-    const SDF::Ring shape(math::make_basis(math::Quaternion(), p), 0.0f,
-                          thickness, 0.0f);
+    const SDF::Ring shape(
+        Render::Ring(math::make_basis(math::Quaternion(), p), 0.0f), thickness);
     Scan::rasterize<W, H>(pipeline, canvas, shape, fragment_shader, debug_bb);
   }
 };

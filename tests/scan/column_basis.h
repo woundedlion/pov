@@ -237,9 +237,10 @@ inline void build_basis_octahedron(MeshState &mesh, Arena &arena) {
 template <int W, int H> inline void with_basis_shapes(auto check) {
   const auto ring = [](auto &pipeline, Canvas &canvas,
                        const math::Quaternion &q) {
-    Scan::Ring::draw<W, H, false>(pipeline, canvas,
-                                  math::make_basis(q, math::Vector(0, 0, 1)),
-                                  0.6f, 0.04f, basis_flat_shader);
+    Scan::Ring::draw<W, H, false>(
+        pipeline, canvas,
+        Render::Ring(math::make_basis(q, math::Vector(0, 0, 1)), 0.6f), 0.04f,
+        basis_flat_shader);
   };
   check("ring", ring, 40);
 
@@ -270,9 +271,11 @@ template <int W, int H> inline void with_basis_shapes(auto check) {
     SDF::Ring shapes[N];
     for (int s = 0; s < N; ++s)
       shapes[s] = SDF::Ring(
-          math::make_basis(q * math::make_rotation(math::X_AXIS, 0.15f * s),
-                           math::Vector(0.77f, 0.0f, -0.6f).normalized()),
-          0.35f, 0.05f);
+          Render::Ring(
+              math::make_basis(q * math::make_rotation(math::X_AXIS, 0.15f * s),
+                               math::Vector(0.77f, 0.0f, -0.6f).normalized()),
+              0.35f),
+          0.05f);
     Scan::RingGroup::draw<W, H>(pipeline, canvas, shapes, N,
                                 basis_group_shader);
   };
@@ -420,8 +423,9 @@ inline void test_column_basis_segments_and_endpoints() {
   const auto ring = [](Pipeline<W, H> &pipeline, Canvas &canvas,
                        const math::Quaternion &q) {
     Scan::Ring::draw<W, H, false>(
-        pipeline, canvas, math::make_basis(q, math::Vector(0.2f, 0.1f, 1)),
-        0.9f, 0.05f, basis_flat_shader);
+        pipeline, canvas,
+        Render::Ring(math::make_basis(q, math::Vector(0.2f, 0.1f, 1)), 0.9f),
+        0.05f, basis_flat_shader);
   };
   const std::vector<Pixel> whole = render_column_basis<W, H>(motion, ring);
   int compared = 0;
@@ -703,7 +707,8 @@ inline void draw_lit_cap_shapes(Pipeline<W, H> &pipeline, Canvas &canvas,
   for (size_t i = 0; i < bases.size(); ++i) {
     const auto star_basis = math::get_antipode(place(bases[i]), 0.04f);
     const SDF::Star star(star_basis.first, star_basis.second, 5, 0.0f);
-    const SDF::Ring disc(place(bases[(i * 7) % bases.size()]), 0.0f, 0.03f);
+    const SDF::Ring disc(
+        Render::Ring(place(bases[(i * 7) % bases.size()]), 0.0f), 0.03f);
     if (lit) {
       Scan::rasterize<W, H, false>(pipeline, canvas, star, basis_flat_shader);
       Scan::rasterize<W, H, false>(pipeline, canvas, disc, basis_flat_shader);
@@ -859,7 +864,7 @@ inline void check_swept_proxies(const BasisMotion &motion) {
                        math::Vector(0.1f, 0.4f, 0.9f).normalized(), 0.05f);
   check_swept_proxy_covers<W, H>("line", line, time);
 
-  const SDF::Ring ring(tilted, 0.4f, 0.03f);
+  const SDF::Ring ring(Render::Ring(tilted, 0.4f), 0.03f);
   const math::Basis star_basis = math::make_basis(
       math::Quaternion(), math::Vector(0.9f, 0.25f, 0.3f).normalized());
   const SDF::Star star(star_basis, 0.25f, 5, 0.0f);
@@ -953,7 +958,7 @@ template <int W, int H> inline void check_swept_cap_clip() {
         math::make_basis(math::Quaternion(), math::fib_spiral(SHAPES, 0.5f, i));
     const auto star_basis = math::get_antipode(b, 0.06f);
     const SDF::Star star(star_basis.first, star_basis.second, 5, 0.0f);
-    const SDF::Ring disc(b, 0.0f, 0.05f);
+    const SDF::Ring disc(Render::Ring(b, 0.0f), 0.05f);
     const auto check = [&](const auto &shape) {
       math::Vector axis;
       float radius = 0.0f;
@@ -1007,7 +1012,7 @@ inline void test_moved_proxy_intervals_follow_centre() {
     HS_EXPECT_TRUE(covered);
   };
   const auto basis = math::make_basis(math::Quaternion(), math::Y_AXIS);
-  check(SDF::Ring(basis, 0.2f, 0.03f));
+  check(SDF::Ring(Render::Ring(basis, 0.2f), 0.03f));
   const auto star_basis = math::get_antipode(basis, 0.2f);
   check(SDF::Star(star_basis.first, star_basis.second, 5, 0.0f));
 }
@@ -1150,8 +1155,9 @@ inline void check_ring_group_previous_axes(std::initializer_list<float> turns,
     return render_stub_frame<W, H>([&](auto &pipeline, Canvas &canvas) {
       SDF::Ring shapes[N];
       for (int s = 0; s < N; ++s)
-        shapes[s] = SDF::Ring(math::make_basis(math::Quaternion(), axes[s]),
-                              0.4f, 0.05f);
+        shapes[s] = SDF::Ring(
+            Render::Ring(math::make_basis(math::Quaternion(), axes[s]), 0.4f),
+            0.05f);
       Scan::RingGroup::draw<W, H>(pipeline, canvas, shapes, N,
                                   basis_group_shader, false, before);
     });

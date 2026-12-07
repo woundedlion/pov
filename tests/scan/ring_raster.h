@@ -61,11 +61,11 @@ inline void test_ring_rasterize_produces_bounded_output() {
   {
     Canvas c(fx);
     math::Basis basis = math::make_basis(math::Quaternion(), math::Y_AXIS);
-    Scan::Ring::draw<W, H, false>(pipe, c, basis, RADIUS, THICKNESS,
-                                  [](const math::Vector &, Fragment &f) {
-                                    f.color = Color4(Pixel(60000, 60000, 60000),
-                                                     1.0f);
-                                  });
+    Scan::Ring::draw<W, H, false>(
+        pipe, c, Render::Ring(basis, RADIUS), THICKNESS,
+        [](const math::Vector &, Fragment &f) {
+          f.color = Color4(Pixel(60000, 60000, 60000), 1.0f);
+        });
   }
   fx.advance_display();
 
@@ -104,39 +104,58 @@ inline void test_ring_rasterize_produces_bounded_output() {
 }
 
 /**
- * @brief Verifies a radius past 1 shades the azimuth of the caller's own frame.
- * @details SDF::Ring covers the whole [0, 2] radius range directly.
+ * @brief Scan progress follows the supplied-basis rule, phase origin
+ *        included, below, at and above radius 1, and shaded pixels stay
+ *        within the half-width; collapsed rings shade around their axis point.
  */
-inline void test_ring_long_radius_azimuth_unflipped() {
+inline void test_ring_progress_follows_supplied_basis() {
   constexpr int W = 96, H = 64;
-  constexpr float RADIUS = 1.4f, THICKNESS = 0.15f;
+  constexpr float THICKNESS = 0.15f;
+  constexpr double PROGRESS_TOL_RAD = 0.005;
   const math::Basis basis = math::make_basis(
-      math::Quaternion(), math::Vector(0.3f, 0.8f, -0.5f).normalized());
-
-  size_t lit = 0;
-  hs_test::StubEffect fx(W, H);
-  Pipeline<W, H> pipe;
-  {
-    Canvas c(fx);
-    Scan::Ring::draw<W, H>(
-        pipe, c, basis, RADIUS, THICKNESS,
-        [&](const math::Vector &p, Fragment &f) {
-          const double u = static_cast<double>(p.x) * basis.u.x +
-                           static_cast<double>(p.y) * basis.u.y +
-                           static_cast<double>(p.z) * basis.u.z;
-          const double w = static_cast<double>(p.x) * basis.w.x +
-                           static_cast<double>(p.y) * basis.w.y +
-                           static_cast<double>(p.z) * basis.w.z;
-          const double turn = std::atan2(w, u) / (2.0 * std::numbers::pi);
-          HS_EXPECT_GE(f.v0, 0.0f);
-          HS_EXPECT_LT(f.v0, 1.0f);
-          const double delta = std::fabs(std::remainder(f.v0 - turn, 1.0));
-          HS_EXPECT_LT(delta, 0.00061);
-          ++lit;
-          f.color = Color4(Pixel(60000, 60000, 60000), f.v2);
-        });
-  }
-  HS_EXPECT_GT(lit, (size_t)0);
+      math::make_rotation(math::Vector(0.3f, -0.5f, 0.8f).normalized(), 0.9f),
+      math::Vector(0.3f, 0.8f, -0.5f).normalized());
+  for (float radius : {0.0f, 0.45f, 1.0f, 1.4f, 2.0f})
+    for (float origin : {0.0f, 2.3f, -1.1f}) {
+      HS_CONTEXT("radius / origin (x100)", int(radius * 100),
+                 int(origin * 100));
+      const bool collapsed = radius == 0.0f || radius == 2.0f;
+      const double theta = radius * (std::numbers::pi / 2.0);
+      size_t lit = 0, seam = 0;
+      double worst_progress = 0.0;
+      hs_test::StubEffect fx(W, H);
+      Pipeline<W, H> pipe;
+      {
+        Canvas c(fx);
+        Scan::Ring::draw<W, H>(
+            pipe, c, Render::Ring(basis, radius, origin), THICKNESS,
+            [&](const math::Vector &p, Fragment &f) {
+              const double polar = std::acos(
+                  std::clamp(double(p.x) * basis.v.x + double(p.y) * basis.v.y +
+                                 double(p.z) * basis.v.z,
+                             -1.0, 1.0));
+              HS_EXPECT_LT(std::fabs(polar - theta), THICKNESS + 2e-3);
+              if (!collapsed) {
+                const double expected =
+                    ring_reference_progress(basis, origin, p);
+                HS_EXPECT_GE(f.v0, 0.0f);
+                HS_EXPECT_LT(f.v0, 1.0f);
+                worst_progress = std::max(
+                    worst_progress, std::fabs(progress_gap(f.v0, expected)) *
+                                        2.0 * std::numbers::pi);
+                if (std::fabs(progress_gap(expected, 0.0)) < 0.02)
+                  ++seam;
+              }
+              ++lit;
+              f.color = Color4(Pixel(60000, 60000, 60000), f.v2);
+            });
+      }
+      HS_EXPECT_GT(lit, (size_t)0);
+      if (!collapsed) {
+        HS_EXPECT_GT(seam, (size_t)0);
+        HS_EXPECT_LE(worst_progress, PROGRESS_TOL_RAD);
+      }
+    }
 }
 
 /**
@@ -155,11 +174,11 @@ inline void test_ring_rasterize_lights_expected_row() {
       Canvas c(fx);
       math::Basis basis = math::make_basis(
           math::Quaternion(), math::Y_AXIS); // axis = north pole (+Y)
-      Scan::Ring::draw<W, H, false>(pipe, c, basis, radius, /*thickness=*/0.05f,
-                                    [](const math::Vector &, Fragment &f) {
-                                      f.color = Color4(
-                                          Pixel(60000, 60000, 60000), 1.0f);
-                                    });
+      Scan::Ring::draw<W, H, false>(
+          pipe, c, Render::Ring(basis, radius), /*thickness=*/0.05f,
+          [](const math::Vector &, Fragment &f) {
+            f.color = Color4(Pixel(60000, 60000, 60000), 1.0f);
+          });
     }
     fx.advance_display();
 
@@ -218,11 +237,12 @@ inline void test_ring_rasterize_empty_clip_draws_nothing() {
   {
     Canvas c(fx);
     math::Basis basis = math::make_basis(math::Quaternion(), math::Y_AXIS);
-    Scan::Ring::draw<W, H, false>(
-        pipe, c, basis, 0.5f, 0.4f, [&](const math::Vector &, Fragment &f) {
-          ++shader_calls;
-          f.color = Color4(Pixel(60000, 60000, 60000), 1.0f);
-        });
+    Scan::Ring::draw<W, H, false>(pipe, c, Render::Ring(basis, 0.5f), 0.4f,
+                                  [&](const math::Vector &, Fragment &f) {
+                                    ++shader_calls;
+                                    f.color = Color4(Pixel(60000, 60000, 60000),
+                                                     1.0f);
+                                  });
   }
   HS_EXPECT_EQ(shader_calls, size_t{0});
   fx.advance_display();
@@ -291,7 +311,8 @@ inline void test_ring_group_matches_sequential() {
     for (int s = 0; s < N; ++s) {
       math::Quaternion q = math::make_rotation(
           math::Vector(0.2f, 0.5f, 0.8f).normalized(), spin * s);
-      shapes[s] = SDF::Ring(math::make_basis(q, normal), 1.0f, ths[s]);
+      shapes[s] =
+          SDF::Ring(Render::Ring(math::make_basis(q, normal), 1.0f), ths[s]);
     }
     if (spin < 0.01f)
       HS_EXPECT_LT(shapes[N / 2].r_val, SDF::MIN_HORIZONTAL_PROJ);
@@ -531,11 +552,13 @@ inline void test_fused_walks_ignore_pole_lod() {
     SDF::Ring shapes[N];
     for (int s = 0; s < N; ++s) {
       shapes[s] = SDF::Ring(
-          math::make_basis(
-              math::make_rotation(math::Vector(0.2f, 0.5f, 0.8f).normalized(),
-                                  0.02f * s),
-              normal),
-          1.0f, THS[s]);
+          Render::Ring(
+              math::make_basis(
+                  math::make_rotation(
+                      math::Vector(0.2f, 0.5f, 0.8f).normalized(), 0.02f * s),
+                  normal),
+              1.0f),
+          THS[s]);
     }
     out = render_stub_frame<W, H>([&](auto &pipeline, Canvas &canvas) {
       Scan::RingGroup::draw<W, H>(pipeline, canvas, shapes, N, shader);

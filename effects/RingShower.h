@@ -224,10 +224,10 @@ private:
     const auto bound = [&](float age_span, float) {
       return Spacetime::PathBound::rotation(age_span * math::PI_F / ring.life);
     };
-    Plot::Ring::draw_growing<W, H>(filters, canvas, basis, ring.age,
-                                   ring.previous_age, ring.life,
-                                   ring.has_history, ring.radius_at(), opacity,
-                                   growth, fade, shader, bound);
+    Plot::Ring::draw_growing<W, H>(
+        filters, canvas, Render::Ring(basis, ring.radius_at()), ring.age,
+        ring.previous_age, ring.life, ring.has_history, opacity, growth, fade,
+        shader, bound);
   }
 
   static constexpr size_t MAX_RINGS = 16; /**< Fixed pool of ring slots. */

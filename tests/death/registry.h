@@ -2667,7 +2667,7 @@ inline const Case *all_cases(int &n) {
                case_sdf_distorted_ring_null_shift, "core/render/sdf/rings.h",
                "(sf) DistortedRing: shift_fn must be non-null"},
               {"sdf_ring_radius_past_antipode",
-               case_sdf_ring_radius_past_antipode, "core/render/sdf/rings.h",
+               case_sdf_ring_radius_past_antipode, "core/render/ring.h",
                "(radius >= 0.0f && radius <= 2.0f) Ring: radius outside [0, 2]"},
               {"sdf_ring_negative_thickness", case_sdf_ring_negative_thickness,
                "core/render/sdf/rings.h",

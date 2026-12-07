@@ -6,6 +6,7 @@
 
 #include "core/render/plot/column_walk.h"
 #include "core/render/render_policy.h"
+#include "core/render/ring.h"
 #include <algorithm>
 #include <concepts>
 #include <cmath>
@@ -436,7 +437,7 @@ struct RingFrame {
 
 /** @brief Evaluates a circular vertex with exact half-turn tangent symmetry.
  * @tparam W Material angle grid size.
- * @param basis Ring basis.
+ * @param basis Ring basis with u at progress 0.
  * @param cos_polar,sin_polar Cosine and sine of the colatitude.
  * @param index Material vertex index in [0, W).
  * @return Unit ring direction. */
@@ -453,7 +454,7 @@ HS_HOT_INLINE math::Vector ring_vertex(const math::Basis &basis,
 
 /** @brief Evaluates a circular vertex from its colatitude.
  * @tparam W Material angle grid size.
- * @param basis Ring basis.
+ * @param basis Ring basis with u at progress 0.
  * @param polar Colatitude in radians.
  * @param index Material vertex index in [0, W).
  * @return Unit ring direction. */
@@ -646,9 +647,9 @@ inline RingFrame ring_frame(const math::Basis &basis, float radius) {
 }
 
 /**
- * @brief Ring primitives.
+ * @brief Ring primitives over a Render::Ring.
  * Registers:
- *  v0: Angular progress (0.0 -> 1.0)
+ *  v0: Progress (0.0 -> 1.0) under the Render::Ring rule
  *  v1: Cumulative arc length (radians), still route only
  *  v2: Index
  */
@@ -677,26 +678,26 @@ struct Ring {
    * @tparam PipelineT,ShaderT Pipeline and shader types.
    * @param pipeline Rendering pipeline.
    * @param canvas Destination canvas.
-   * @param basis Frame-end ring basis.
-   * @param radius Frame-end radius.
+   * @param ring Frame-end ring; a flat surface draws it still.
    * @param shader Fragment shader, optionally reading time.
-   * @param geometry Vertex paths on the W-angle grid. Only evaluate, path and
-   *        vertex_path are read; shaders receive world positions.
+   * @param geometry Vertex paths on the W-angle grid, vertex i at progress
+   *        i / W of @p ring's rule. Only evaluate, path and vertex_path are
+   *        read; shaders receive world positions.
    * @param start_radius Frame-start radius. */
   template <int W, int H, typename PipelineT, typename ShaderT>
   HS_HOT_FLASH_MEMBER static void
-  draw_timed(PipelineT &pipeline, Canvas &canvas, const math::Basis &basis,
-             float radius, ShaderT shader, const GeometryCallback &geometry,
+  draw_timed(PipelineT &pipeline, Canvas &canvas, const Render::Ring &ring,
+             ShaderT shader, const GeometryCallback &geometry,
              float start_radius) {
     if (Spacetime::flat_surface()) {
       auto still = [&](const math::Vector &p, Fragment &f) HS_HOT_INLINE {
         Spacetime::shade_at_time(shader, 1.0f, p, f);
       };
-      draw<W, H>(pipeline, canvas, basis, radius, still);
+      draw<W, H>(pipeline, canvas, ring, still);
       return;
     }
     draw_ring_columns<W, H>(pipeline, canvas, geometry, shader, nullptr, 0.0f,
-                            timed_stride<W>(start_radius, radius));
+                            timed_stride<W>(start_radius, ring.radius));
   }
 
   /** @brief Draws a growing ring across its retained and current ages.
@@ -704,25 +705,25 @@ struct Ring {
    * @tparam PipelineT,GrowthT,FadeT,ShaderT,BoundT Drawing callables.
    * @param pipeline Rendering pipeline.
    * @param canvas Destination canvas.
-   * @param basis Fixed ring basis.
+   * @param ring Frame-end ring; its basis and phase origin hold at every age.
    * @param age Current age.
    * @param previous_age Retained age.
    * @param life Slot lifetime; on the final frame (`age + 1 == life`), holds
    *        the current age instead of sweeping from the retained age.
    * @param has_history Whether a retained age exists.
-   * @param radius Current radius in hemisphere units.
    * @param opacity Current fade.
-   * @param growth Radius at an age.
+   * @param growth Radius at an age, in hemisphere units.
    * @param fade Fade at an intermediate age.
    * @param shader Shades a fragment with its resolved fade.
    * @param bound Motion bound from age span and frame-start radius. */
   template <int W, int H, typename PipelineT, typename GrowthT, typename FadeT,
             typename ShaderT, typename BoundT>
   HS_HOT_INLINE static void
-  draw_growing(PipelineT &pipeline, Canvas &canvas, const math::Basis &basis,
+  draw_growing(PipelineT &pipeline, Canvas &canvas, const Render::Ring &ring,
                int age, int previous_age, int life, bool has_history,
-               float radius, float opacity, GrowthT growth, FadeT fade,
-               ShaderT shader, BoundT bound) {
+               float opacity, GrowthT growth, FadeT fade, ShaderT shader,
+               BoundT bound) {
+    const math::Basis basis = ring.progress_basis();
     const float start_age =
         has_history && age + 1 < life ? float(previous_age) : float(age);
     const auto age_at = [&](float time) {
@@ -748,30 +749,28 @@ struct Ring {
     const float start_radius = growth(start_age);
     GeometryCallback geometry{vertex,
                               bound(float(age) - start_age, start_radius)};
-    draw_timed<W, H>(pipeline, canvas, basis, radius, fragment, geometry,
-                     start_radius);
+    draw_timed<W, H>(pipeline, canvas, ring, fragment, geometry, start_radius);
   }
 
   /**
    * @brief Samples a closed ring at `num_samples` evenly-spaced angles.
    * @param points Output fragment list; num_samples+1 fragments are appended.
-   * @param basis Orientation basis.
-   * @param radius Ring radius as a fraction of the hemisphere.
+   * @param ring Ring to sample; sample i sits at progress i / num_samples.
    * @param num_samples Number of evenly-spaced samples around the ring.
-   * @param phase Rotation phase (radians).
    * @details Runtime sample count; appends an overlap-close vertex. v1 is the
    * analytic arc length (theta·sin(theta_eq), theta_eq being the ring's
    * colatitude).
    */
-  static void sample(Fragments &points, const math::Basis &basis, float radius,
-                     int num_samples, float phase = 0) {
+  static void sample(Fragments &points, const Render::Ring &ring,
+                     int num_samples) {
     HS_CHECK(num_samples >= 1, "Ring::sample: num_samples %d < 1", num_samples);
-    const RingFrame frame = ring_frame(basis, radius);
-    const math::Vector &v = frame.basis.v;
-    const math::Vector &u = frame.basis.u;
-    const math::Vector &w = frame.basis.w;
-    const float r_val = frame.sin_theta;
-    const float d_val = frame.cos_theta;
+    const math::Vector &v = ring.basis.v;
+    const math::Vector &u = ring.basis.u;
+    const math::Vector &w = ring.basis.w;
+    const float theta_eq = ring.polar();
+    const float r_val = fmaxf(0.0f, sinf(theta_eq));
+    const float d_val = cosf(theta_eq);
+    const float phase = ring.phase_origin;
 
     const float step = 2.0f * math::PI_F / num_samples;
 
@@ -812,22 +811,21 @@ struct Ring {
    * @tparam W,H Rasterization resolution; W is the LUT grid.
    * @param points Output fragment list; ceil(W/stride)+1 fragments are appended,
    *               at most W+1.
-   * @param basis Orientation basis.
-   * @param radius Ring radius as a fraction of the hemisphere.
-   * @param phase Rotation phase (radians).
+   * @param ring Ring to sample; grid index i sits at progress i / W.
    * @details Samples the TrigLUT<W,H> θ grid (i*2π/W) with one angle addition
-   * against cos/sin(φ). ring_lut_stride skips grid indices a ring narrower than
-   * the equator cannot resolve; v0/v1/v2 stay keyed to the grid index.
+   * against the phase origin. ring_lut_stride skips grid indices a ring
+   * narrower than the equator cannot resolve; v0/v1/v2 stay keyed to the grid
+   * index.
    */
   template <int W, int H>
-  static void sample(Fragments &points, const math::Basis &basis, float radius,
-                     float phase = 0) {
-    const RingFrame frame = ring_frame(basis, radius);
-    const math::Vector &v = frame.basis.v;
-    const math::Vector &u = frame.basis.u;
-    const math::Vector &w = frame.basis.w;
-    const float r_val = frame.sin_theta;
-    const float d_val = frame.cos_theta;
+  static void sample(Fragments &points, const Render::Ring &ring) {
+    const math::Vector &v = ring.basis.v;
+    const math::Vector &u = ring.basis.u;
+    const math::Vector &w = ring.basis.w;
+    const float theta_eq = ring.polar();
+    const float r_val = fmaxf(0.0f, sinf(theta_eq));
+    const float d_val = cosf(theta_eq);
+    const float phase = ring.phase_origin;
 
     const float STEP = 2.0f * math::PI_F / W;
     const int stride = ring_lut_stride<W>(r_val);
@@ -869,21 +867,18 @@ struct Ring {
    * @tparam PipelineT Render pipeline type.
    * @param pipeline Render pipeline.
    * @param canvas Target canvas.
-   * @param basis Orientation basis.
-   * @param radius Ring radius as a fraction of the hemisphere.
+   * @param ring Ring to draw.
    * @param fragment_shader Shader function.
    * @param vertex_shader Optional vertex shader.
-   * @param phase Rotation phase.
    */
   template <int W, int H, typename PipelineT = PipelineRef>
   static void draw(PipelineT &pipeline, Canvas &canvas,
-                   const math::Basis &basis, float radius,
-                   FragmentShaderRef fragment_shader,
-                   VertexShaderRef vertex_shader, float phase = 0) {
+                   const Render::Ring &ring, FragmentShaderRef fragment_shader,
+                   VertexShaderRef vertex_shader) {
     draw_fragments<W, H>(
         pipeline, canvas, vertex_shader, fragment_shader,
         {.capacity = W + 2, .omit_end = true},
-        [&](Fragments &points) { sample<W, H>(points, basis, radius, phase); });
+        [&](Fragments &points) { sample<W, H>(points, ring); });
   }
 
   /**
@@ -892,16 +887,14 @@ struct Ring {
    * @tparam PipelineT Render pipeline type.
    * @param pipeline Render pipeline.
    * @param canvas Target canvas.
-   * @param basis Orientation basis.
-   * @param radius Ring radius as a fraction of the hemisphere.
+   * @param ring Ring to draw.
    * @param fragment_shader Shader function.
-   * @param phase Rotation phase.
    */
   template <int W, int H, typename PipelineT = PipelineRef>
   static void draw(PipelineT &pipeline, Canvas &canvas,
-                   const math::Basis &basis, float radius,
-                   FragmentShaderRef fragment_shader, float phase = 0) {
-    draw<W, H>(pipeline, canvas, basis, radius, fragment_shader, {}, phase);
+                   const Render::Ring &ring,
+                   FragmentShaderRef fragment_shader) {
+    draw<W, H>(pipeline, canvas, ring, fragment_shader, {});
   }
 };
 
@@ -963,13 +956,18 @@ template <typename Projection> struct Polygon {
    * @param radius Polygon radius.
    * @param num_sides Number of sides.
    * @param phase Rotation phase (radians).
+   * @details Past radius 1 the corners sit on the antipodal basis
+   * (math::get_antipode) at radius 2 − r.
    */
   static void sample(Fragments &points, const math::Basis &basis, float radius,
                      int num_sides, float phase = 0) {
     HS_CHECK(num_sides >= 1, "Polygon::sample: num_sides %d < 1", num_sides);
     const size_t start_idx = points.size();
-    Ring::sample(points, basis, radius, num_sides,
-                 phase + math::PI_F / num_sides);
+    const auto corners = math::get_antipode(basis, radius);
+    Ring::sample(points,
+                 Render::Ring(corners.first, corners.second,
+                              phase + math::PI_F / num_sides),
+                 num_sides);
     Projection::finish_polygon_sample(points, start_idx);
   }
 

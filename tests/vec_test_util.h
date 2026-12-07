@@ -13,6 +13,7 @@
 
 #include "core/math/3dmath.h"
 #include "core/math/lenses.h"
+#include "core/math/spherical.h"
 #include "tests/test_harness.h"
 
 namespace hs_test {
@@ -156,6 +157,48 @@ inline bool approx_quat(const math::Quaternion &a, const math::Quaternion &b,
 inline bool approx_complex(const math::Complex &a, const math::Complex &b,
                            float tol) {
   return approx(a.re, b.re, tol) && approx(a.im, b.im, tol);
+}
+
+/** @brief Point of a supplied-basis ring at a progress, in double precision.
+ * @param b Ring frame; v is the axis.
+ * @param radius Angular radius in hemisphere units.
+ * @param origin Azimuth of progress 0 from u toward w, radians.
+ * @param progress Progress in turns.
+ * @return v cos θ + (u cos a + w sin a) sin θ, θ = radius·π/2,
+ *         a = origin + 2π·progress. */
+inline math::Vector ring_reference_point(const math::Basis &b, double radius,
+                                         double origin, double progress) {
+  const double theta = radius * (std::acos(-1.0) / 2.0);
+  const double a = origin + 2.0 * std::acos(-1.0) * progress;
+  const double ct = std::cos(theta), st = std::sin(theta);
+  const double ca = std::cos(a), sa = std::sin(a);
+  const auto axis = [&](float v, float u, float w) {
+    return float(double(v) * ct + (double(u) * ca + double(w) * sa) * st);
+  };
+  return math::Vector(axis(b.v.x, b.u.x, b.w.x), axis(b.v.y, b.u.y, b.w.y),
+                      axis(b.v.z, b.u.z, b.w.z));
+}
+
+/** @brief Progress of a direction about a supplied-basis ring.
+ * @param b Ring frame; v is the axis.
+ * @param origin Azimuth of progress 0 from u toward w, radians.
+ * @param p Direction off the axis.
+ * @return wrap01((atan2(p·w, p·u) − origin) / 2π). */
+inline double ring_reference_progress(const math::Basis &b, double origin,
+                                      const math::Vector &p) {
+  const auto dot = [&](const math::Vector &a) {
+    return double(a.x) * p.x + double(a.y) * p.y + double(a.z) * p.z;
+  };
+  const double turn =
+      (std::atan2(dot(b.w), dot(b.u)) - origin) / (2.0 * std::acos(-1.0));
+  return turn - std::floor(turn);
+}
+
+/** @brief Shortest signed gap between two progresses.
+ * @param a,b Progress in turns.
+ * @return a − b wrapped to [−0.5, 0.5] turns. */
+inline double progress_gap(double a, double b) {
+  return std::remainder(a - b, 1.0);
 }
 
 } // namespace hs_test

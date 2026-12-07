@@ -294,9 +294,10 @@ private:
       return Spacetime::PathBound::rotation(fabsf(radius - start_radius) *
                                             (math::PI_F * 0.5f));
     };
-    Plot::Ring::draw_growing<W, H>(filters, c, basis, ctx.age, ctx.age - 1,
-                                   ThrusterContext::LIFE, ctx.age > 0, radius,
-                                   opacity, growth, fade, shader, bound);
+    Plot::Ring::draw_growing<W, H>(filters, c, Render::Ring(basis, radius),
+                                   ctx.age, ctx.age - 1, ThrusterContext::LIFE,
+                                   ctx.age > 0, opacity, growth, fade, shader,
+                                   bound);
   }
 
   /**

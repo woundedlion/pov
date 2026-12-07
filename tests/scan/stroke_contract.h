@@ -77,7 +77,7 @@ inline void test_scan_shader_v2_contract() {
   constexpr float THICKNESS = 0.1f;
   const float PHI = RADIUS * (math::PI_F / 2.0f) + THICKNESS * 0.5f;
   const math::Vector p(sinf(PHI), cosf(PHI), 0.0f);
-  SDF::Ring ring(basis, RADIUS, THICKNESS);
+  SDF::Ring ring(Render::Ring(basis, RADIUS), THICKNESS);
 
   SDF::DistanceResult expected_result;
   ring.distance<false>(p, expected_result);
@@ -461,7 +461,8 @@ inline void test_csg_wide_union_matches_leaf_composite() {
   std::vector<SDF::Ring> rings;
   rings.reserve(RINGS);
   for (int i = 0; i < RINGS; ++i)
-    rings.emplace_back(basis, 0.05f + 0.047f * static_cast<float>(i), 0.02f);
+    rings.emplace_back(
+        Render::Ring(basis, 0.05f + 0.047f * static_cast<float>(i)), 0.02f);
   std::vector<U2> u2;
   u2.reserve(RINGS / 2);
   for (int i = 0; i < RINGS / 2; ++i)
@@ -524,7 +525,7 @@ inline void test_stroke_aa_is_monotone_ramp() {
   const float THICKNESS = 0.10f; // band half-width in radians
   const float TARGET = RADIUS * (math::PI_F / 2.0f);
   math::Basis basis = math::make_basis(math::Quaternion(), math::Y_AXIS);
-  SDF::Ring ring(basis, RADIUS, THICKNESS);
+  SDF::Ring ring(Render::Ring(basis, RADIUS), THICKNESS);
 
   // March outward from the centerline along the az=0 meridian.
   const int N = 12;

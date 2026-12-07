@@ -105,7 +105,7 @@ inline void test_pole_centred_cap_takes_the_full_row_scan() {
   constexpr int W = 96, H = 64;
   math::TrigLUT<W, H>::init();
   const math::Basis pole = math::make_basis(math::Quaternion(), math::Y_AXIS);
-  const SDF::Ring degenerate(pole, 0.0f, 0.35f);
+  const SDF::Ring degenerate(Render::Ring(pole, 0.0f), 0.35f);
 
   const auto rows = degenerate.get_vertical_bounds<H>();
   HS_EXPECT_EQ(rows.y_min, 0);
@@ -119,7 +119,7 @@ inline void test_pole_centred_cap_takes_the_full_row_scan() {
   // An equatorial cap of the same size answers with intervals on every row.
   const math::Basis equator =
       math::make_basis(math::Quaternion(), math::Vector(1.0f, 0.0f, 0.0f));
-  const SDF::Ring ordinary(equator, 0.0f, 0.35f);
+  const SDF::Ring ordinary(Render::Ring(equator, 0.0f), 0.35f);
   const auto eq_rows = ordinary.get_vertical_bounds<H>();
   int interval_rows = 0;
   for (int y = eq_rows.y_min; y <= eq_rows.y_max; ++y)
@@ -179,8 +179,8 @@ inline void test_circle_and_point_match_their_rings() {
       });
   const auto ring_frame =
       render_stub_frame<W, H>([&](auto &pipe, Canvas &canvas) {
-        Scan::Ring::draw<W, H>(pipe, canvas, basis, 0.0f, 0.4f * math::PI_F / 2,
-                               shader);
+        Scan::Ring::draw<W, H>(pipe, canvas, Render::Ring(basis, 0.0f),
+                               0.4f * math::PI_F / 2, shader);
       });
   HS_EXPECT_GT(expect_frames_within("circle", circle_frame, ring_frame, 0), 0);
   const math::Vector CENTER(-0.4f, 0.5f, 0.766f);
@@ -191,7 +191,8 @@ inline void test_circle_and_point_match_their_rings() {
   const auto point_ring_frame =
       render_stub_frame<W, H>([&](auto &pipe, Canvas &canvas) {
         const auto point_basis = math::make_basis(math::Quaternion(), CENTER);
-        Scan::Ring::draw<W, H>(pipe, canvas, point_basis, 0.0f, 0.3f, shader);
+        Scan::Ring::draw<W, H>(pipe, canvas, Render::Ring(point_basis, 0.0f),
+                               0.3f, shader);
       });
   HS_EXPECT_GT(expect_frames_within("point", point_frame, point_ring_frame, 0),
                0);
@@ -270,7 +271,7 @@ inline void test_scan_epilogue_contract() {
   const Pixel COLOR(45000, 17000, 32000);
   constexpr float OPACITY = 0.37f;
   const auto basis = math::make_basis(math::Quaternion(), math::X_AXIS);
-  SDF::Ring ring(basis, 1.0f, 0.18f);
+  SDF::Ring ring(Render::Ring(basis, 1.0f), 0.18f);
   float knots[9]{};
   SDF::DistortedRing distorted(basis, 1.0f, 0.18f, knots, 8, 0.0f, nullptr);
   const int8_t SLOTS[1] = {0};

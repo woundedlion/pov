@@ -321,7 +321,7 @@ inline void test_pole_lod_shading_matches_undecimated() {
     return render_stub_frame<W, H>([&](auto &pipe, Canvas &c) {
       math::Basis basis = math::make_basis(math::Quaternion(), axis);
       Scan::Ring::draw<W, H, false>(
-          pipe, c, basis, radius, /*thickness=*/0.05f,
+          pipe, c, Render::Ring(basis, radius), /*thickness=*/0.05f,
           [&](const math::Vector &, Fragment &f) { f.color = color; });
     });
   };
@@ -369,8 +369,9 @@ inline void test_pole_lod_shading_matches_undecimated() {
                               /*radius=*/0.35f / (math::PI_F / 2.0f),
                               /*sides=*/5, 0.0f);
       // Centerline through the canvas pole, inside the polygon's interior.
-      SDF::Ring ring(ring_basis, /*radius=*/0.12f / (math::PI_F / 2.0f),
-                     /*thickness=*/0.05f);
+      SDF::Ring ring(
+          Render::Ring(ring_basis, /*radius=*/0.12f / (math::PI_F / 2.0f)),
+          /*thickness=*/0.05f);
       SDF::Subtract<SDF::PlanarPolygon, SDF::Ring> carved(poly, ring);
       if (typed)
         Scan::rasterize_solid<W, H>(pipe, c, carved, color);

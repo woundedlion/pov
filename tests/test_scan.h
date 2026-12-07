@@ -64,7 +64,7 @@ inline int run_scan_tests() {
   HS_RUN(test_simulate_in_slabs_orders_substeps_and_columns);
   HS_RUN(test_coalesced_spans_preserve_exclusive_end_point);
   HS_RUN(test_ring_rasterize_produces_bounded_output);
-  HS_RUN(test_ring_long_radius_azimuth_unflipped);
+  HS_RUN(test_ring_progress_follows_supplied_basis);
   HS_RUN(test_ring_rasterize_lights_expected_row);
   HS_RUN(test_stroke_aa_is_monotone_ramp);
   HS_RUN(test_ring_rasterize_empty_clip_draws_nothing);

@@ -849,7 +849,8 @@ inline void case_plot_line_density() {
 /** @brief Ring sampling requires a positive sample count. */
 inline void case_plot_ring_samples() {
   reject_plot_sample_input([](Fragments &points, int samples) {
-    Plot::Ring::sample(points, DEATH_IDENTITY_BASIS, 0.5f, samples);
+    Plot::Ring::sample(points, Render::Ring(DEATH_IDENTITY_BASIS, 0.5f),
+                       samples);
   });
 }
 

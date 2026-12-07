@@ -753,7 +753,7 @@ inline constexpr Bounds BOUNDS_CULLED{1, 0};
  *
  * | Producer          | dist (negative inside)     | t                | raw_dist         | size |
  * |-------------------|----------------------------|------------------|------------------|------|
- * | Ring              | centerline dist - thickness | azimuth turns in [0,1), phase applied | unsigned centerline distance | thickness |
+ * | Ring              | centerline dist - thickness | Render::Ring progress in [0,1), measured from the phase origin | unsigned centerline distance | thickness |
  * | DistortedRing / FlatDistortedRing | displaced-centerline dist - thickness | azimuth turns in [0,1), phase applied | unsigned distance to the displaced centerline | thickness |
  * | Line              | segment dist - thickness   | 0                | unsigned angular distance to the arc segment | thickness |
  * | Face              | signed edge distance; gnomonic plane units on a small face, radians on a large one (see Face::distance) | 0 | = dist | max(inradius, 0.25 × circumradius), in dist's metric |

@@ -677,8 +677,8 @@ inline void test_nested_union_emits_every_child_arc() {
   // projection (a +Y axis full-row scans instead).
   const math::Basis B{math::Vector(0, 1, 0), math::Vector(1, 0, 0),
                       math::Vector(0, 0, 1)};
-  SDF::Ring r1(B, 0.4f, 0.05f), r2(B, 0.6f, 0.05f);
-  SDF::Ring r3(B, 0.8f, 0.05f), r4(B, 1.0f, 0.05f);
+  SDF::Ring r1(Render::Ring(B, 0.4f), 0.05f), r2(Render::Ring(B, 0.6f), 0.05f);
+  SDF::Ring r3(Render::Ring(B, 0.8f), 0.05f), r4(Render::Ring(B, 1.0f), 0.05f);
 
   using U2 = SDF::Union<SDF::Ring, SDF::Ring>;
   using U3 = SDF::Union<U2, SDF::Ring>;
@@ -826,7 +826,7 @@ inline void test_angular_repeat_creates_copies() {
  */
 inline void test_angular_repeat_t_is_sector_local() {
   math::Basis b = equator_basis();
-  SDF::Ring ring(b, 1.0f, 0.1f);
+  SDF::Ring ring(Render::Ring(b, 1.0f), 0.1f);
   const int REPS = 4;
   SDF::AngularRepeat<SDF::Ring> rep(ring, REPS, math::Vector(0, 1, 0));
 

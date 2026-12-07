@@ -241,7 +241,7 @@ inline void test_cull_covers_interior_over_orientation_grid() {
   for (const math::Vector &axis : AXES) {
     math::Basis basis = math::make_basis(math::Quaternion(), axis);
     for (float radius : {0.3f, 0.6f, 0.9f}) {
-      SDF::Ring ring(basis, radius, /*thickness=*/0.25f);
+      SDF::Ring ring(Render::Ring(basis, radius), /*thickness=*/0.25f);
       expect_cull_covers_interior<W, H>(ring, "ring");
       expect_cull_covers_painted<W, H>(ring, "ring");
       SDF::FlatDistortedRing flat_ring(basis, radius, 0.25f);
@@ -278,7 +278,7 @@ inline void test_cull_covers_interior_over_orientation_grid() {
 inline void test_pole_axis_ring_bounds_skip_pole_rows() {
   constexpr int W = 96, H = 48;
   math::Basis basis = equator_basis();
-  SDF::Ring ring(basis, /*radius=*/0.6f, /*thickness=*/0.25f);
+  SDF::Ring ring(Render::Ring(basis, /*radius=*/0.6f), /*thickness=*/0.25f);
 
   auto bounds = ring.get_vertical_bounds<H>();
   HS_EXPECT_GT(bounds.y_min, 0);
@@ -294,7 +294,8 @@ inline void test_linearized_ring_bounds_cover_visible_rows() {
   int linearized = 0;
   for (int radius_index = 1; radius_index < 100; ++radius_index) {
     for (float thickness : {0.445f, 0.7f, 1.1f, 1.5f}) {
-      const SDF::Ring ring(basis, radius_index * 0.02f, thickness);
+      const SDF::Ring ring(Render::Ring(basis, radius_index * 0.02f),
+                           thickness);
       if (ring.inv_sin_target == 0.0f)
         continue;
       ++linearized;
@@ -656,13 +657,13 @@ inline void test_ring_pole_wrap_cull_covers_interior() {
   for (const Cfg &c : CFGS) {
     math::Basis basis_n =
         math::make_basis(math::Quaternion(), math::Vector(c.tilt, 1.0f, 0.0f));
-    SDF::Ring ring_n(basis_n, c.radius, c.thickness);
+    SDF::Ring ring_n(Render::Ring(basis_n, c.radius), c.thickness);
     expect_cull_covers_interior<W, H>(ring_n, "ring north pole");
     expect_cull_covers_painted<W, H>(ring_n, "ring north pole");
 
     math::Basis basis_s =
         math::make_basis(math::Quaternion(), math::Vector(c.tilt, -1.0f, 0.0f));
-    SDF::Ring ring_s(basis_s, c.radius, c.thickness);
+    SDF::Ring ring_s(Render::Ring(basis_s, c.radius), c.thickness);
     expect_cull_covers_interior<W, H>(ring_s, "ring south pole");
     expect_cull_covers_painted<W, H>(ring_s, "ring south pole");
   }

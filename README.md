@@ -355,7 +355,8 @@ auto shader = [&](const math::Vector &p, Fragment &f) {
     float t = f.v0;           // read: normalized progress from the rasterizer
     f.color = palette.get(t); // write: color from a palette lookup
 };
-Scan::Ring::draw<W, H>(pipeline, canvas, basis, radius, thickness, shader);
+Scan::Ring::draw<W, H>(pipeline, canvas, Render::Ring(basis, radius), thickness,
+                       shader);
 ```
 
 A `FragmentShaderRef` runs per pixel or per sample; an optional `VertexShaderRef` runs once per control point or pixel center to set up expensive shared state. Both are zero-allocation `FunctionRef` callables, safe on Teensy. Each rasterizer family fills the registers with its own documented convention ([Shader Interface](https://github.com/woundedlion/pov/blob/master/docs/subsystems.md#the-shader-interface)).
@@ -1604,6 +1605,7 @@ selected `tests/` files, which the exhaustive check exempts.
 │   │   ├── ray.h                   Spherical ray rendering umbrella
 │   │   ├── ray/                    Ray contracts, camera embeddings, query adapters, shared marching, ordered event tracing and depth/layer shading
 │   │   ├── render_policy.h         Shape ratios and pole shading policy
+│   │   ├── ring.h                  Render::Ring, the ring definition Plot, Scan and SDF share
 │   │   ├── pipeline_ref.h          Borrowed PipelineRef, Plottable, and plot-provider dispatch
 │   │   ├── spacetime.h             Space-time umbrella (surface, worldlines, poses, fields); TemporalRotation, the Timed tag and geometry-callback work counters
 │   │   ├── spacetime/              Space-time geometry and surface-time shading

@@ -105,7 +105,8 @@ auto shader = [&](const math::Vector &p, Fragment &f) {
     float t = f.v0;           // read: normalized progress from rasterizer
     f.color = palette.get(t); // write: color from palette lookup
 };
-Scan::Ring::draw<W, H>(pipeline, canvas, basis, radius, thickness, shader);
+Scan::Ring::draw<W, H>(pipeline, canvas, Render::Ring(basis, radius), thickness,
+                       shader);
 ```
 
 A `Scan::ScanRef` or a typed pipeline satisfying `Scan::leaves_world_unmoved`
@@ -126,7 +127,7 @@ Each rasterizer family populates the Fragment registers with a consistent conven
 
 | Register | Source | Meaning |
 |---|---|---|
-| `v0` | `DistanceResult.t` | Normalized azimuth (0–1) for `Scan::Ring` and `Scan::Star`; normalized radial position for `Scan::PlanarPolygon`, `Scan::SphericalPolygon` and `Scan::Flower` (polar angle over the shape radius, so it passes 1 outside the body); unused (0) for `Scan::Line` and `Scan::Mesh` faces |
+| `v0` | `DistanceResult.t` | `Render::Ring` progress (0–1) for `Scan::Ring`; normalized azimuth (0–1) for `Scan::Star`; normalized radial position for `Scan::PlanarPolygon`, `Scan::SphericalPolygon` and `Scan::Flower` (polar angle over the shape radius, so it passes 1 outside the body); unused (0) for `Scan::Line` and `Scan::Mesh` faces |
 | `v1` | `DistanceResult.raw_dist` | Producer-specific: unsigned centerline/arc distance for rings and lines, polar angle for polygons and stars, or antipode scan distance for flowers; `Scan::Mesh` faces carry the signed edge distance instead — negative inside the face, in gnomonic plane units on a small (`linear_dist`) face and in radians on a large one — which `fragment_edge_dist()` turns into normalized inward depth as `-v1 / size` |
 | `v2` | Set by rasterizer | Stroke AA coverage (0–1, also applied by Scan at plot time), 0 for solid shapes, or face index for `Scan::Mesh` (but see the per-face setup note below) |
 | `v3` | `DistanceResult.aux` | Auxiliary pass-through register; every current producer writes 0 |
@@ -156,6 +157,8 @@ struct DistanceResult {
 | `v3` | Inherited from control-point Fragment (user-defined) |
 
 Plot primitives interpolate registers between control-point Fragments via `Fragment::lerp_registers()`. The vertex shader, if provided, runs once per control point before rasterization. For `Plot::Polygon<Plot::PlanarProjection>`, `Plot::Star<Plot::PlanarProjection>`, and `Plot::Flower`, the rasterizer re-derives `v0`/`v1` from the rendered arc: azimuthal-equidistant edges, with a geodesic fallback near the basis antipode. Both registers stay consistent with the drawn position.
+
+`Render::Ring` defines a ring once for `Plot::Ring`, `Scan::Ring` and `SDF::Ring`: an orthonormal basis, a radius in [0, 2] hemisphere units and a phase origin. Plot `v0` and Scan `v0` follow the supplied basis on both sides of the equator: progress s sits at azimuth phase_origin + 2πs from u toward w.
 
 **Full-Screen Shader Path** (`Scan::Shader`):
 

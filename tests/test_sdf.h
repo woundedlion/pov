@@ -101,6 +101,7 @@ inline int run_sdf_tests() {
 
   HS_RUN(test_ring_roundoff_at_exact_center);
   HS_RUN(test_ring_on_centerline);
+  HS_RUN(test_ring_progress_measured_from_phase_origin);
   HS_RUN(test_ring_inside_band);
   HS_RUN(test_ring_outside_band_returns_sentinel);
   HS_RUN(test_ring_just_outside_band);

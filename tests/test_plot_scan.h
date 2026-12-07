@@ -94,6 +94,7 @@ inline int run_plot_scan_tests() {
   HS_RUN(test_mesh_column_walk_draws_every_copy);
   HS_RUN(test_column_walks_map_non_rigid_stages_forward);
   HS_RUN(test_growing_ring_forward_column_radii);
+  HS_RUN(test_growing_ring_progress_follows_supplied_basis);
   HS_RUN(test_forward_lattice_is_gap_free);
   HS_RUN(test_column_walks_record_into_world_trails);
   HS_RUN(test_trail_gate_uses_motion_region);
@@ -189,6 +190,10 @@ inline int run_plot_scan_tests() {
   HS_RUN(test_ring_sample_lut_matches_direct);
   HS_RUN(test_ring_draw_stride_tracks_full_grid);
   HS_RUN(test_ring_draw_accepts_direct_sink);
+  HS_RUN(test_ring_samplers_follow_supplied_basis);
+  HS_RUN(test_ring_quarter_turns_start_at_phase_origin);
+  HS_RUN(test_ring_collapsed_endpoints_sample_axis_point);
+  HS_RUN(test_polygon_corners_keep_folded_positions);
   HS_RUN(test_planar_chords_match_rasterize_brightness);
   HS_RUN(test_planar_chords_pole_split_matches_whole_star);
   HS_RUN(test_planar_band_split_matches_whole_polyline);
