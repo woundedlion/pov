@@ -8,10 +8,13 @@
  * @brief Column-time interpolation and retained-resource tests.
  */
 
+#include "core/render/placement.h"
 #include "tests/composed_effect/context.h"
 #include "tests/pixel_test_util.h"
 #include <algorithm>
+#include <memory>
 #include <numbers>
+#include <optional>
 
 namespace hs_test::composed_effect_tests {
 
@@ -297,6 +300,103 @@ public:
 };
 
 static_assert(FactoredColumnProbe::factored_columns());
+
+/** @brief GridSpace joined to itself by a Fade departure, advancing a Mobius
+ *         placement once per logical frame and counting its draws. */
+class FadeAdvanceProbe
+    : public Pullback::ComposedEffect<SMALL_W, SMALL_H, FadeAdvanceProbe,
+                                      GridSpaceSpec> {
+  using Base = Pullback::ComposedEffect<SMALL_W, SMALL_H, FadeAdvanceProbe,
+                                        GridSpaceSpec>;
+
+public:
+  /** @brief Stable effect identity of the probe. */
+  static constexpr std::string_view EFFECT_ID = "fade-advance-probe";
+  /** @brief Stable identifiers exported for the probe presets. */
+  static constexpr std::array<std::string_view, 2> PRESET_IDS{"first",
+                                                              "second"};
+  /** @brief Version of the serialized parameter schema. */
+  static constexpr uint32_t PARAMETER_SCHEMA_VERSION = 1;
+  /** @brief Frames spent on each preset before automatic selection. */
+  static constexpr uint16_t PRESET_DWELL_FRAMES = 600;
+  /** @brief Frames of each Fade departure. */
+  static constexpr uint16_t FADE_FRAMES = 8;
+  /** @brief Flow the placement controls follow, one step per frame. */
+  static constexpr math::MobiusGenerator FLOW{
+      {0.3f, 0.5f}, {0.2f, -0.1f}, {-0.15f, 0.25f}};
+
+  /** @brief Builds the initial controls of the probe.
+   * @return Initial parameter block. */
+  static constexpr Params initial_params() {
+    return GridSpace<SMALL_W, SMALL_H>::initial_params();
+  }
+  /** @brief Returns a preset departing by Fade.
+   * @return The initial parameters and a FADE_FRAMES Fade. */
+  static constexpr PresetEntry<Params> preset(size_t) {
+    return {initial_params(), Segue::Preset::Fade{FADE_FRAMES}};
+  }
+  /** @brief Binds the probe choreography customizations.
+   * @return Type-only list of choreography bindings. */
+  static consteval auto choreography_hooks() {
+    return Base::choreography_hooks()
+        .template extend<
+            FadeAdvanceProbe,
+            Control::HookBinding<Control::ChoreographyHook::INITIAL_PARAMS,
+                                 &FadeAdvanceProbe::initial_params>,
+            Control::HookBinding<Control::ChoreographyHook::PRESET_ROW,
+                                 &FadeAdvanceProbe::preset>>();
+  }
+
+  /** @brief Steps the controls along FLOW and advances the placement. */
+  void advance_composed() {
+    controls = math::mobius_exp(FLOW, 0.05f * static_cast<float>(++advances));
+    placement.advance();
+  }
+
+  /** @brief Counts a draw.
+   * @tparam Interval Frame-interval sampler. */
+  template <typename Interval> void draw_composed(Canvas &, const Interval &) {
+    ++draws;
+  }
+
+  math::MobiusParams controls;                 ///< Live placement controls.
+  Render::MobiusPlacement placement{controls}; ///< Advanced placement.
+  int advances = 0;                            ///< advance_composed() calls.
+  int draws = 0;                               ///< draw_composed() calls.
+};
+
+static_assert(FadeAdvanceProbe::advances_frames());
+
+/** @brief A composed placement advances on every logical frame of a Fade,
+ *         including its dark frame that draws nothing, so each interval
+ *         starts at the previous frame's committed endpoint. */
+inline void test_composed_advance_runs_on_dark_fade_frames() {
+  reset_globals();
+  pin_frame_clock(0);
+  const ScopedTemporalSampling sampling(true);
+  auto effect = std::make_unique<FadeAdvanceProbe>();
+  effect->init();
+  HS_EXPECT_TRUE(effect->start_document_transition(0, 1));
+  const math::Vector p = math::Vector(0.4f, -0.3f, 0.86f).normalized();
+  std::optional<math::MobiusParams> committed;
+  int dark = 0;
+  for (int tick = 1; tick <= FadeAdvanceProbe::FADE_FRAMES; ++tick) {
+    HS_CONTEXT("tick", tick);
+    pin_frame_clock(tick);
+    const int advances = effect->advances, draws = effect->draws;
+    effect->draw_frame();
+    effect->advance_display();
+    HS_EXPECT_EQ(effect->advances, advances + 1);
+    dark += effect->draws == draws;
+    HS_EXPECT_VEC(effect->placement.at(1.0f).to_display(p),
+                  math::mobius_transform(p, effect->controls), 1e-5f);
+    if (committed)
+      HS_EXPECT_VEC(effect->placement.at(0.0f).to_display(p),
+                    math::mobius_transform(p, *committed), 1e-5f);
+    committed = effect->controls;
+  }
+  HS_EXPECT_EQ(dark, 1);
+}
 
 /** @brief Factored columns match the ordinary GridSpace renderer. */
 inline void test_composed_factored_columns_match_pixels() {

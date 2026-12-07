@@ -177,6 +177,7 @@ inline int run_composed_effect_tests() {
   HS_RUN(test_temporal_topology_interval_selects_current_endpoint);
   HS_RUN(test_modulation_interpolate_retains_target_topology);
   HS_RUN(test_composed_factored_columns_match_pixels);
+  HS_RUN(test_composed_advance_runs_on_dark_fade_frames);
   HS_RUN(test_temporal_modulation_admission);
   HS_RUN(test_temporal_modulation_bake_generation);
   HS_RUN(test_temporal_stacked_modulation_resources);

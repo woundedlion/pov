@@ -83,7 +83,10 @@ add_composed_walk(Timeline &timeline, math::Orientation<> &orientation,
  * returns a column shader accepting latitude sine and cosine. An optional
  * `draw_composed(canvas, interval)` member replaces the shading draw:
  * `interval` samples this draw's frame context at a frame fraction through
- * `at` and `at_into`, and holds the frame end on a flat surface.
+ * `at` and `at_into`, and holds the frame end on a flat surface. An optional
+ * `advance_composed()` member runs once per logical frame after the runtime
+ * advances its controls and before any draw, including frames that draw
+ * nothing.
  * `DESCRIPTOR_DIGEST` and `PRESET_BANK_DIGEST` pin the pattern document; the
  * runtime never reads them.
  * @tparam W Canvas width in pixels.
@@ -288,6 +291,8 @@ public:
       advance_runtime();
       update_spatial_frames();
       palette.step();
+      if constexpr (advances_frames())
+        static_cast<Derived &>(*this).advance_composed();
     }
     prepare_frame(state->current);
     const FrameState &current = state->current;
@@ -346,6 +351,12 @@ public:
    */
   static HS_O3_FN Color4 shade(const math::Vector &view, const Frame &frame) {
     return RenderPipeline::shade(view, frame);
+  }
+
+  /** @brief Whether Derived advances its own state every logical frame.
+   * @return True when Derived declares advance_composed(). */
+  static constexpr bool advances_frames() {
+    return requires(Derived &effect) { effect.advance_composed(); };
   }
 
   /** @brief Whether Derived draws each frame from its interval.

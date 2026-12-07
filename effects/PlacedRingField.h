@@ -465,16 +465,26 @@ public:
     return LAYOUTS[this->displayed_preset_index() % LAYOUTS.size()];
   }
 
+  /** @brief Commits the stretch controls and advances the Mobius interval,
+   *         once per logical frame before any draw. */
+  HS_FLASH_MEMBER void advance_composed() {
+    const float phase =
+        math::TWO_PI_F *
+        static_cast<float>(this->timeline.frame() % STRETCH_FRAMES) /
+        STRETCH_FRAMES;
+    mobius_controls =
+        math::mobius_exp(STRETCH, STRETCH_AMPLITUDE * sinf(phase));
+    mobius.advance();
+  }
+
   /**
-   * @brief Advances the placement, then draws the field and the ring in the
-   *        layout's order.
+   * @brief Draws the field and the ring in the layout's order.
    * @tparam Interval Frame-interval sampler.
    * @param canvas Destination canvas.
    * @param interval This draw's material interval.
    */
   template <typename Interval>
   HS_FLASH_MEMBER void draw_composed(Canvas &canvas, const Interval &interval) {
-    advance_placement();
     ScratchScope scope(scratch_arena_a);
     MaterialSlot<Interval> slot(interval, scratch_arena_a, preparations);
     const Layout &current = layout();
@@ -542,17 +552,6 @@ private:
       return shader(math::Vector(sine * math::TrigLUT<W, H>::cos_theta(x),
                                  cosine,
                                  sine * math::TrigLUT<W, H>::sin_theta[x]));
-  }
-
-  /** @brief Commits the stretch controls and advances the Mobius interval. */
-  HS_FLASH_MEMBER void advance_placement() {
-    const float phase =
-        math::TWO_PI_F *
-        static_cast<float>(this->timeline.frame() % STRETCH_FRAMES) /
-        STRETCH_FRAMES;
-    mobius_controls =
-        math::mobius_exp(STRETCH, STRETCH_AMPLITUDE * sinf(phase));
-    mobius.advance();
   }
 
   /**
