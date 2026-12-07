@@ -13,7 +13,6 @@
 
 #include <array>
 #include <cmath>
-#include <optional>
 #include <string_view>
 #include <tuple>
 #include "core/animation/animation.h"
@@ -21,6 +20,7 @@
 #include "core/render/filter/screen_anti_alias.h"
 #include "core/render/filter/world_mobius.h"
 #include "core/render/filter/world_orient.h"
+#include "core/render/placed_material.h"
 #include "core/render/placement_binding.h"
 #include "core/render/plot/placed.h"
 #include "core/render/pullback/composed_effect.h"
@@ -43,7 +43,7 @@ struct PlacedRingFieldSpec : Pullback::Spec {
   static constexpr auto TEMPORAL = Pullback::TemporalPolicy::phase();
   /// Shades rigidly placed fields from factored meridian bases.
   static constexpr bool FACTORED_COLUMNS = true;
-  /// Prepares material frames in the effect's scratch slot.
+  /// Prepares material frames in scratch storage per draw.
   static constexpr bool PERSISTENT_PREPARED_FRAME = false;
   /// Registers Show Origin after the stage parameters.
   static constexpr size_t EFFECT_PARAMETERS = 1;
@@ -96,7 +96,6 @@ class PlacedRingField
 
 public:
   using Params = PlacedRingFieldParams; ///< Live parameter struct.
-  using typename Base::Frame;           ///< Prepared material frame.
   using typename Base::FrameState;      ///< Material frame context.
   using GridPipeline = typename Base::RenderPipeline; ///< Material pipeline.
 
@@ -119,27 +118,21 @@ public:
     SCAN, ///< Scanned by its local distance and half-width.
   };
 
-  /** @brief How the field writes the canvas. */
-  enum class FieldWrite : uint8_t {
-    REPLACE_BEHIND, ///< Replaces every pixel before the ring draws.
-    OVER_IN_FRONT,  ///< Composites source-over after the ring draws.
-  };
-
   /** @brief Geometry, placement and draw order of one preset. */
   struct Layout {
-    bool mobius;         ///< The placement stretches through the Mobius map.
-    Stroke stroke;       ///< Ring stroke route.
-    FieldWrite field;    ///< Field write operation and order.
-    float field_opacity; ///< Field coverage, multiplying material alpha.
-    int rings;           ///< Coaxial rings sharing the placement.
+    bool mobius;   ///< The placement stretches through the Mobius map.
+    Stroke stroke; ///< Ring stroke route.
+    Render::FieldWrite field; ///< REPLACE draws behind the rings, OVER after.
+    float field_opacity;      ///< Field coverage, multiplying material alpha.
+    int rings;                ///< Coaxial rings sharing the placement.
   };
 
   /// Preset layouts, indexed by preset number.
   static constexpr std::array<Layout, 4> LAYOUTS{{
-      {true, Stroke::PLOT, FieldWrite::REPLACE_BEHIND, 0.35f, 1},
-      {false, Stroke::PLOT, FieldWrite::REPLACE_BEHIND, 0.35f, 1},
-      {true, Stroke::PLOT, FieldWrite::REPLACE_BEHIND, 0.25f, 3},
-      {true, Stroke::SCAN, FieldWrite::OVER_IN_FRONT, 0.5f, 1},
+      {true, Stroke::PLOT, Render::FieldWrite::REPLACE, 0.35f, 1},
+      {false, Stroke::PLOT, Render::FieldWrite::REPLACE, 0.35f, 1},
+      {true, Stroke::PLOT, Render::FieldWrite::REPLACE, 0.25f, 3},
+      {true, Stroke::SCAN, Render::FieldWrite::OVER, 0.5f, 1},
   }};
   static_assert(LAYOUTS.size() == PRESET_IDS.size());
 
@@ -163,13 +156,6 @@ public:
   static constexpr math::MobiusGenerator STRETCH{
       {0.55f, 0.15f}, {0.18f, -0.06f}, {-0.12f, 0.1f}};
 
-  /** @brief Draw traversal a material preparation serves. */
-  enum class Traversal : uint8_t {
-    FIELD, ///< Full-screen field columns.
-    PLOT,  ///< Plot edge-column visits.
-    SCAN,  ///< Scanned stroke pixels.
-  };
-
   /** @brief Display options outside the preset parameters. */
   struct Display {
     bool show_origin = false; ///< Marks each ring's progress origin.
@@ -183,205 +169,6 @@ public:
                                       .member = &Display::show_origin,
                                       .name = "Show Origin",
                                       .spec = {.min = 0, .max = 1}}};
-  }
-
-  /** @brief Material preparations per traversal since construction. */
-  struct Preparations {
-    uint32_t field = 0; ///< Field traversal preparations.
-    uint32_t plot = 0;  ///< Plot traversal preparations.
-    uint32_t scan = 0;  ///< Scan traversal preparations.
-  };
-
-  /**
-   * @brief One prepared material frame in scratch storage, re-prepared in
-   *        place when the sweep time it serves changes.
-   * @tparam Interval Frame-interval sampler offering `at_into`.
-   * @details Holds at most one live prepared frame and its bound modulation
-   * stack. A request at the held time reuses both.
-   */
-  template <typename Interval> class MaterialSlot {
-  public:
-    /// Modulation stack bound to the held frame.
-    using Bound =
-        decltype(GridPipeline::template bind_modulation_stack<PlacedRingField>(
-            std::declval<const Frame &>()));
-
-    /**
-     * @brief Reserves the frame storage.
-     * @param interval Frame interval; must outlive the slot.
-     * @param arena Scratch arena; the storage lives until its scope closes.
-     * @param counts Receives one count per preparation.
-     */
-    MaterialSlot(const Interval &interval, Arena &arena, Preparations &counts)
-        : interval(interval), frame(arena.allocate_n<Frame>(1)),
-          counts(counts) {}
-    ~MaterialSlot() {
-      if (held)
-        frame->~Frame();
-    }
-    MaterialSlot(const MaterialSlot &) = delete;
-    MaterialSlot &operator=(const MaterialSlot &) = delete;
-
-    /**
-     * @brief The material at a sweep time, prepared only when the slot holds
-     *        another time.
-     * @tparam T Traversal the preparation is counted against.
-     * @param t Frame fraction in [0, 1].
-     * @return This slot, holding @p t.
-     */
-    template <Traversal T> HS_HOT_INLINE const MaterialSlot &at(float t) {
-      if (!held || t != time)
-        prepare<T>(t);
-      return *this;
-    }
-
-    /** @brief The held prepared frame.
-     * @return The frame at time(). */
-    const Frame &prepared() const { return *frame; }
-
-    /** @brief The held frame's bound evaluator, for one scan column.
-     * @return GridPipeline::scan_evaluator() over the bound stack. */
-    auto evaluator() const {
-      return GridPipeline::scan_evaluator(
-          [this]() -> const Bound & { return *bound; });
-    }
-
-    /** @brief Straight-alpha material at a local direction.
-     * @param local Unit local direction.
-     * @return The material at the held time. */
-    HS_HOT_INLINE Color4 shade(const math::Vector &local) const {
-      return GridPipeline::shade(local, *frame, evaluator()());
-    }
-
-    /** @brief The held sweep time.
-     * @return Frame fraction of the held frame. */
-    float held_time() const { return time; }
-
-  private:
-    template <Traversal T> HS_FLASH_MEMBER void prepare(float t) {
-      if constexpr (T == Traversal::FIELD) {
-        HS_PROFILE(prf_field_prepare);
-        prepare_at(t);
-        ++counts.field;
-      } else if constexpr (T == Traversal::PLOT) {
-        HS_PROFILE(prf_plot_prepare);
-        prepare_at(t);
-        ++counts.plot;
-      } else {
-        HS_PROFILE(prf_scan_prepare);
-        prepare_at(t);
-        ++counts.scan;
-      }
-    }
-
-    HS_FLASH_MEMBER void prepare_at(float t) {
-      if (held) {
-        interval.at_into(frame->ctx, t);
-        GridPipeline::prepare_into(frame->ctx, &frame->prepared);
-      } else {
-        ::new (static_cast<void *>(frame)) Frame(interval, t);
-        held = true;
-      }
-      bound.emplace(
-          GridPipeline::template bind_modulation_stack<PlacedRingField>(
-              *frame));
-      time = t;
-    }
-
-    const Interval &interval;   ///< Frame interval sampled.
-    Frame *frame;               ///< Scratch storage of the held frame.
-    std::optional<Bound> bound; ///< Stack bound to the held frame.
-    Preparations &counts;       ///< Preparation counters.
-    float time = 0.0f;          ///< Held frame fraction.
-    bool held = false;          ///< The storage holds a prepared frame.
-  };
-
-  /** @brief Premultiplied color and coverage. */
-  struct Premultiplied {
-    float r = 0.0f; ///< Red times alpha.
-    float g = 0.0f; ///< Green times alpha.
-    float b = 0.0f; ///< Blue times alpha.
-    float a = 0.0f; ///< Alpha.
-  };
-
-  /** @brief Premultiplies a straight-alpha color.
-   * @param color Straight-alpha color.
-   * @return Its premultiplied channels. */
-  static Premultiplied premultiply(const Color4 &color) {
-    return {color.color.r * color.alpha, color.color.g * color.alpha,
-            color.color.b * color.alpha, color.alpha};
-  }
-
-  /** @brief Composites a premultiplied color over a pixel.
-   * @param under Destination pixel.
-   * @param over Premultiplied source.
-   * @return over + under · (1 − over.a). */
-  static Pixel composite_over(const Pixel &under, const Premultiplied &over) {
-    const float keep = 1.0f - over.a;
-    return Pixel(round_linear_channel(over.r + under.r * keep),
-                 round_linear_channel(over.g + under.g * keep),
-                 round_linear_channel(over.b + under.b * keep));
-  }
-
-  /**
-   * @brief Composites column shaders source-over the canvas, one prepared
-   *        state per sweep time.
-   * @tparam SAMPLES Samples per pixel: 1, or 4 on the 2x2 grid.
-   * @tparam PrepareTime Callable taking a first-arm column and returning the
-   *         state its two columns share.
-   * @tparam Prepare Callable `(state, x)` returning column x's shader.
-   * @param canvas Destination canvas.
-   * @param prepare_time Prepares the state of each admitted sweep time.
-   * @param prepare Binds a column's shader; with one sample it takes what
-   *        Scan::Shader::draw_columns()'s shaders take, with four it takes a
-   *        unit direction.
-   * @details The samples' premultiplied color and alpha resolve over the
-   * pixel's footprint before one composite.
-   */
-  template <int SAMPLES = 1, typename PrepareTime, typename Prepare>
-  HS_FLASH_MEMBER static void draw_columns_over(Canvas &canvas,
-                                                PrepareTime &&prepare_time,
-                                                Prepare &&prepare) {
-    static_assert(SAMPLES == 1 || SAMPLES == 4,
-                  "draw_columns_over: one sample or the 2x2 grid");
-    Scan::check_canvas_dims<W, H>(canvas);
-    if (!math::TrigLUT<W, H>::initialized)
-      math::TrigLUT<W, H>::init();
-    const ClipRegion &clip = canvas.clip();
-    Scan::Shader::check_lut_domain<W, H>(clip);
-    const int y_begin = clip.render_y_start();
-    const int y_end = clip.render_y_end();
-    [[maybe_unused]] const Scan::Shader::SsaaGrid<W, H> grid;
-    Scan::walk_clip_column_times<W>(
-        clip.x_clip(), [&](int c, bool near, bool far) {
-          auto &&state = prepare_time(c);
-          for (int arm = 0; arm < 2; ++arm) {
-            if (!(arm ? far : near))
-              continue;
-            const int x = c + arm * (W / 2);
-            auto shader = prepare(state, x);
-            for (int y = y_begin; y < y_end; ++y) {
-              Premultiplied source;
-              if constexpr (SAMPLES == 1) {
-                source = premultiply(column_sample(shader, x, y));
-              } else {
-                Scan::Shader::SsaaGrid<W, H> row = grid;
-                row.set_row(y);
-                for (int i = 0; i < SAMPLES; ++i) {
-                  const Premultiplied s = premultiply(shader(row.at(x, i)));
-                  source.r += s.r;
-                  source.g += s.g;
-                  source.b += s.b;
-                  source.a += s.a;
-                }
-                constexpr float MEAN = 1.0f / SAMPLES;
-                source = {source.r * MEAN, source.g * MEAN, source.b * MEAN,
-                          source.a * MEAN};
-              }
-              canvas(x, y) = composite_over(canvas(x, y), source);
-            }
-          }
-        });
   }
 
   /** @brief Parameters of the first preset; every preset varies from them.
@@ -465,7 +252,9 @@ public:
 
   /** @brief Material preparations since construction.
    * @return Counts by traversal. */
-  const Preparations &preparation_counts() const { return preparations; }
+  const Render::MaterialPreparations &preparation_counts() const {
+    return preparations;
+  }
 
   /** @brief The layout of the displayed preset.
    * @return LAYOUTS at the displayed preset index. */
@@ -494,12 +283,13 @@ public:
   template <typename Interval>
   HS_FLASH_MEMBER void draw_composed(Canvas &canvas, const Interval &interval) {
     ScratchScope scope(scratch_arena_a);
-    MaterialSlot<Interval> slot(interval, scratch_arena_a, preparations);
+    auto material = Render::material<GridPipeline, PlacedRingField>(
+        interval, scratch_arena_a, preparations);
     const Layout &current = layout();
     if (current.mobius)
-      draw_layers(canvas, slot, Render::leading_placement(stages), current);
+      draw_layers(canvas, material, Render::leading_placement(stages), current);
     else
-      draw_layers(canvas, slot,
+      draw_layers(canvas, material,
                   Render::bind_single_valued(Scan::stage_at<0>(stages)),
                   current);
   }
@@ -524,149 +314,39 @@ private:
     return progress < ORIGIN_MARK ? Color4(ORIGIN_COLOR, 1.0f) : material;
   }
 
-  /** @brief The material of a ring sample.
-   * @tparam T Traversal the sample's preparation counts against.
-   * @param slot Material slot.
-   * @param local Unit local direction of the sample.
-   * @param f Fragment receiving the color.
-   * @param t The sample's sweep time. */
-  template <Traversal T, typename Slot>
-  HS_HOT_INLINE static void stroke_color(Slot &slot, const math::Vector &local,
-                                         Fragment &f, float t) {
-    f.color = slot.template at<T>(t).shade(local);
-  }
-
   /** @brief The color of a ring sample, marked at its progress origin when
    *         Display::show_origin is on.
-   * @tparam T Traversal the sample's preparation counts against.
-   * @param slot Material slot.
-   * @param local Unit local direction of the sample.
-   * @param f Fragment whose v0 holds ring progress; receives the color.
-   * @param t The sample's sweep time. */
-  template <Traversal T, typename Slot>
-  HS_HOT_INLINE void ring_color(Slot &slot, const math::Vector &local,
-                                Fragment &f, float t) const {
-    stroke_color<T>(slot, local, f, t);
-    if (display.show_origin)
-      f.color = mark_origin(f.color, f.v0);
-  }
-
-  /** @brief A column's sweep time.
-   * @param c First-arm column.
-   * @return Its frame fraction; the frame end on a flat surface. */
-  static float column_time(int c) {
-    return Spacetime::flat_surface() ? 1.0f
-                                     : Spacetime::SamplingSurface<W>::time(c);
-  }
-
-  /** @brief Shades one pixel with a column shader.
-   * @param shader Column shader taking latitude sine and cosine or a unit
-   *        direction.
-   * @param x Column.
-   * @param y Row.
-   * @return The shader's color. */
-  template <typename Shader>
-  HS_HOT_INLINE static Color4 column_sample(Shader &shader, int x, int y) {
-    const float sine = math::TrigLUT<W, H>::sin_phi[y];
-    const float cosine = math::TrigLUT<W, H>::cos_phi[y];
-    if constexpr (std::is_invocable_v<Shader &, float, float>)
-      return shader(sine, cosine);
-    else
-      return shader(math::Vector(sine * math::TrigLUT<W, H>::cos_theta(x),
-                                 cosine,
-                                 sine * math::TrigLUT<W, H>::sin_theta[x]));
-  }
-
-  /**
-   * @brief A field column shader at one sweep time.
-   * @param slot Slot holding the time's material.
-   * @param at Placement prepared at that time.
-   * @param x Canvas column.
-   * @param opacity Field coverage.
-   * @return Shader of the column's pixels: a factored meridian under a rigid
-   *         placement, else each pixel pulled back to its local direction.
-   */
-  template <typename Slot, typename AtTime>
-  HS_HOT_INLINE static auto field_column(const Slot &slot, const AtTime &at,
-                                         int x, float opacity) {
-    if constexpr (AtTime::RIGID) {
-      const math::Quaternion inverse = at.pose().conjugate();
-      const math::Vector equator(math::TrigLUT<W, H>::cos_theta(x), 0.0f,
-                                 math::TrigLUT<W, H>::sin_theta[x]);
-      const auto basis = GridPipeline::column_basis(
-          slot.prepared(), math::rotate(equator, inverse),
-          math::rotate(math::Y_AXIS, inverse));
-      return [&slot, basis, evaluator = slot.evaluator(),
-              opacity](float sine, float cosine) {
-        Color4 color = GridPipeline::shade_column(sine, cosine, slot.prepared(),
-                                                  basis, evaluator());
-        color.alpha *= opacity;
-        return color;
-      };
-    } else {
-      return [&slot, &at, evaluator = slot.evaluator(),
-              opacity](const math::Vector &display) {
-        Color4 color = GridPipeline::shade(at.to_local(display),
-                                           slot.prepared(), evaluator());
-        color.alpha *= opacity;
-        return color;
-      };
-    }
-  }
-
-  /**
-   * @brief Draws the full-screen field at each admitted sweep time.
-   * @param canvas Destination canvas.
-   * @param slot Material slot.
-   * @param placement Object placement.
-   * @param write Write operation.
-   * @param opacity Field coverage.
-   */
-  template <typename Slot, typename PlacementT>
-  HS_FLASH_MEMBER void draw_field(Canvas &canvas, Slot &slot,
-                                  const PlacementT &placement, FieldWrite write,
-                                  float opacity) {
-    using AtTime = typename PlacementT::AtTime;
-    std::optional<AtTime> at;
-    const auto prepare_time = [&](int c) -> const AtTime & {
-      const float t = column_time(c);
-      slot.template at<Traversal::FIELD>(t);
-      return at.emplace(placement.at(t));
-    };
-    const auto prepare = [&](const AtTime &time, int x) {
-      return field_column(slot, time, x, opacity);
-    };
-    if (write == FieldWrite::REPLACE_BEHIND)
-      Scan::Shader::draw_column_times<W, H>(canvas, prepare_time, prepare);
-    else
-      draw_columns_over(canvas, prepare_time, prepare);
+   * @param material Material at the sample.
+   * @param progress Ring progress in [0, 1).
+   * @return The finished sample color. */
+  Color4 ring_color(const Color4 &material, float progress) const {
+    return display.show_origin ? mark_origin(material, progress) : material;
   }
 
   /**
    * @brief Strokes each layout ring with the material at its local points.
    * @param canvas Destination canvas.
-   * @param slot Material slot.
+   * @param material Bound material.
    * @param placement Object placement.
    * @param current Displayed layout.
    */
-  template <typename Slot, typename PlacementT>
-  HS_FLASH_MEMBER void draw_rings(Canvas &canvas, Slot &slot,
+  template <typename MaterialT, typename PlacementT>
+  HS_FLASH_MEMBER void draw_rings(Canvas &canvas, MaterialT &material,
                                   const PlacementT &placement,
                                   const Layout &current) {
+    const auto finish = [this](const Color4 &color, const Fragment &f) {
+      return ring_color(color, f.v0);
+    };
     for (int i = 0; i < current.rings; ++i) {
       const Render::Ring ring = local_ring(i);
       if (current.stroke == Stroke::PLOT) {
-        const auto stroke = [&](const math::Vector &local, Fragment &f,
-                                float t) {
-          ring_color<Traversal::PLOT>(slot, local, f, t);
-        };
-        Plot::draw_placed_ring<W, H>(plot_sink, canvas, placement, ring,
-                                     stroke);
+        Plot::draw_placed_ring<W, H>(
+            plot_sink, canvas, placement, ring,
+            Render::on_surface<Render::MaterialTraversal::PLOT>(material,
+                                                                finish));
       } else if constexpr (!PlacementT::RIGID) {
-        const auto stroke = [&](const math::Vector &local, Fragment &f,
-                                float t) {
-          ring_color<Traversal::SCAN>(slot, local, f, t);
-        };
+        const auto stroke = Render::on_surface<Render::MaterialTraversal::SCAN>(
+            material, finish);
         Scan::rasterize<W, H>(stages, canvas, SDF::Ring(ring, SCAN_HALF_WIDTH),
                               TimedShaderRef(stroke));
       }
@@ -676,23 +356,24 @@ private:
   /**
    * @brief Draws one frame's layers in the layout's order.
    * @param canvas Destination canvas.
-   * @param slot Material slot.
+   * @param material Bound material.
    * @param placement Object placement shared by the field and the rings.
    * @param current Displayed layout.
    */
-  template <typename Slot, typename PlacementT>
-  HS_FLASH_MEMBER void draw_layers(Canvas &canvas, Slot &slot,
+  template <typename MaterialT, typename PlacementT>
+  HS_FLASH_MEMBER void draw_layers(Canvas &canvas, MaterialT &material,
                                    const PlacementT &placement,
                                    const Layout &current) {
     const auto field = [&] {
       HS_PROFILE(prf_field_draw);
-      draw_field(canvas, slot, placement, current.field, current.field_opacity);
+      Render::on_field<W, H>(canvas, material, placement, current.field_opacity,
+                             current.field);
     };
     const auto rings = [&] {
       HS_PROFILE(prf_ring_draw);
-      draw_rings(canvas, slot, placement, current);
+      draw_rings(canvas, material, placement, current);
     };
-    if (current.field == FieldWrite::REPLACE_BEHIND) {
+    if (current.field == Render::FieldWrite::REPLACE) {
       field();
       rings();
     } else {
@@ -722,6 +403,6 @@ private:
       orientation, mobius};
   /// Screen stages the traced ring plots into.
   Pipeline<W, H, Filter::Screen::AntiAlias<W, H>> plot_sink;
-  Preparations preparations; ///< Material preparations by traversal.
-  Display display;           ///< Display options.
+  Render::MaterialPreparations preparations; ///< Preparations by traversal.
+  Display display;                           ///< Display options.
 };

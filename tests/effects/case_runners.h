@@ -11,7 +11,7 @@ namespace hs_test::effects_tests {
 /** @brief Runs FourStrokeStars shading and presentation cases. */
 void run_effect_case_four_stroke_stars();
 
-/** @brief Runs PlacedRingField material, write and preparation cases. */
+/** @brief Runs PlacedRingField material, origin marker and preset cases. */
 void run_effect_case_placed_ring_field();
 
 /** @brief Runs negative and healthy parameter lint companions. */
