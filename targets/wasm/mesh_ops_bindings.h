@@ -691,8 +691,8 @@ public:
    *         UNKNOWN_NAME) or for a known entry without a recipe (OK).
    * @details Pure table read: no arenas, no wrapper. Params cross in
    *          engine-native units (radians for hankin, raw t, relax iteration
-   *          count). A relax step that replays a bake reports param 0; its
-   *          iteration count is not part of the recipe. A recipe-less known
+   *          count). A relax step that replays a bake reports param 0 and the
+   *          bake's iteration limit in bakeIterations. A recipe-less known
    *          entry returns null without logging.
    */
   static SolidRecipeValue getRecipe(const std::string &name) {
@@ -716,6 +716,7 @@ public:
       item.set("op", emscripten::val(op_name(step.op)));
       item.set("param", step.param);
       item.set("twist", step.twist);
+      item.set("bakeIterations", step.bake ? step.bake->iterations : 0);
       ops.set(i, item);
     }
     out.set("ops", ops);

@@ -166,6 +166,8 @@ export interface SolidRecipeStep {
    */
   param: number;
   twist: number;
+  /** Authored iteration limit of the relax bake, or 0 when there is no bake. */
+  bakeIterations: number;
 }
 
 export interface SolidRecipe {

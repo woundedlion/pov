@@ -1519,6 +1519,16 @@ async function main(probe) {
           }
         }
 
+        for (const entryName of [
+          'truncated_icosidodecahedron_bevel50_relax100',
+          'icosahedron_truncate25_hankin60_ambo_relax100',
+        ]) {
+          const step = MeshOps.getRecipe(entryName)?.ops.find(s => s.op === 'relax');
+          if (step?.param !== 0 || step.bakeIterations !== 100) {
+            fail(`${entryName}: expected a bake-backed relax step with a 100-iteration limit`);
+          }
+        }
+
         // Applies one recipe step through the wrapper's op bindings; params are
         // engine-native (radians for hankin, raw t, relax iteration count), so
         // they pass through verbatim.
@@ -1556,7 +1566,7 @@ async function main(probe) {
           let shapeOk = true;
           for (let i = 0; i < recipe.ops.length; i++) {
             const s = recipe.ops[i];
-            if (typeof s.op !== 'string' || !Number.isFinite(s.param) || !Number.isFinite(s.twist)) {
+            if (typeof s.op !== 'string' || !Number.isFinite(s.param) || !Number.isFinite(s.twist) || s.bakeIterations !== 0) {
               fail(`${entryName}: ops[${i}] malformed: ${JSON.stringify(s)}`);
               shapeOk = false;
             }
