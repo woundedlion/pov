@@ -11,6 +11,7 @@
  *        effects share.
  */
 
+#include <algorithm>
 #include "core/animation/orientation.h"
 #include "core/engine/engine.h"
 #include <type_traits>
@@ -399,16 +400,6 @@ private:
   }
 
   /**
-   * @brief Builds the cached lattice node positions (RD_N entries) into `nodes`.
-   * @param nodes Output array of at least RD_N positions to fill.
-   * @details Called once at init; the Fibonacci lattice is static, not per-frame.
-   */
-  static void build_nodes(math::Vector *nodes) {
-    for (int i = 0; i < RD_N; ++i)
-      nodes[i] = ReactionGraph::node(i);
-  }
-
-  /**
    * @brief Rotates the lattice nodes into world space by one quaternion.
    * @param nodes Lattice-space node positions, count entries.
    * @param world Output world-space positions, count entries.
@@ -522,11 +513,9 @@ protected:
 
   /**
    * @brief Builds the shared lattice and cubemap LUT, then arms view animation.
-   * @details Reserves the RD_N nodes, fills the static Fibonacci lattice, builds
-   * the cubemap lookup, and installs the orientation random walk. Call after
-   * configure_rd_arenas() and the derived class's persistent allocations.
-   * Derived::FLASH_NODES binds the generated flash positions instead of an
-   * arena copy.
+   * @details Call after configure_rd_arenas() and the derived class's persistent
+   * allocations. Binds the generated node positions in flash when
+   * Derived::FLASH_NODES is true and copies them into the arena otherwise.
    */
   HS_FLASH_MEMBER void init_lattice() {
     HS_CHECK(
@@ -541,7 +530,7 @@ protected:
       nodes = ReactionGraph::node_positions;
     } else {
       auto *storage = persistent_arena.allocate_n<math::Vector>(RD_N);
-      build_nodes(storage);
+      std::copy_n(ReactionGraph::node_positions, RD_N, storage);
       nodes = storage;
     }
     cube_lut.build(persistent_arena, nodes);
