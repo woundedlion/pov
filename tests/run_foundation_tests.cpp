@@ -23,6 +23,7 @@
 #include "tests/test_noise_field.h"
 #include "tests/test_projections.h"
 #include "tests/test_animation.h"
+#include "tests/test_branch_growth.h"
 #include "tests/test_wasm_predicates.h"
 #include "tests/test_led.h"
 #include "tests/test_presets.h"
@@ -49,6 +50,7 @@ HS_FORWARD_MODULE(animation_tests, run_animation_tests)
 HS_FORWARD_MODULE(wasm_predicates_tests, run_wasm_predicates_tests)
 HS_FORWARD_MODULE(led_tests, run_led_tests)
 HS_FORWARD_MODULE(presets_tests, run_presets_tests)
+HS_FORWARD_MODULE(branch_growth_tests, run_branch_growth_tests)
 HS_FORWARD_MODULE(styles_tests, run_styles_tests)
 HS_FORWARD_MODULE(shading_tests, run_shading_tests)
 

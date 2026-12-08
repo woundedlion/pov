@@ -59,6 +59,7 @@
   X("noise_field", run_noise_field_tests, false)                               \
   X("projections", run_projections_tests, false)                               \
   X("animation", run_animation_tests, false)                                   \
+  X("branch_growth", run_branch_growth_tests, false)                           \
   X("effects", run_effects_tests, true)                                        \
   X("mindsplatter", run_mindsplatter_tests, true)                              \
   X("effects_smoke", run_effects_smoke_tests, true)                            \

@@ -1634,6 +1634,7 @@ selected `tests/` files, which the exhaustive check exempts.
 │   │   ├── motion.h                Path/ProceduralPath + the Orientation drivers (Motion, Rotation, RandomWalk)
 │   │   ├── trails.h                OrientationTrail/VectorTrail/QuantizedVectorTrail history + tween/deep_tween traversal
 │   │   ├── sprites.h               Sprite draw envelope, Particle/ParticleSystem
+│   │   ├── branch_growth.h         Fixed-capacity spherical branching growth simulation and compact pool
 │   │   ├── timeline.h              TimelineEvent inline storage + the Timeline scheduler
 │   │   ├── opleg.h                 OpLeg umbrella: morph leg interface and state
 │   │   ├── opleg/                  Morph leg implementation parts

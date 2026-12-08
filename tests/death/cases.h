@@ -9,6 +9,7 @@
 
 #include "tests/death/fixtures.h"
 #include "tests/death/animation_cases.h"
+#include "tests/death/branch_growth_cases.h"
 #include "tests/death/authored_cases.h"
 #include "tests/death/callables_cases.h"
 #include "tests/death/color_cases.h"
