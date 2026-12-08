@@ -133,6 +133,7 @@ inline int run_scan_tests() {
   HS_RUN(test_scan_walkers_pull_back_through_stretching_mobius);
   HS_RUN(test_volume_pulls_back_through_stretching_mobius);
   HS_RUN(test_volume_columns_fit_through_replicate_and_orient);
+  HS_RUN(test_moving_ring_group_fits_through_orient_and_mobius);
   HS_RUN(test_scan_walkers_compose_mobius_with_rigid_stages);
   HS_RUN(test_scan_matches_leading_placement_inverse);
   HS_RUN(test_mapped_stroke_scans_by_column_time_within_its_band);

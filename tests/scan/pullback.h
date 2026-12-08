@@ -1366,6 +1366,46 @@ inline void test_volume_columns_fit_through_replicate_and_orient() {
       frame, [](const Pixel &pixel) { return !is_black(pixel); }));
 }
 
+/** @brief Eight moving rings fit alongside a column-time Mobius chain. */
+inline void test_moving_ring_group_fits_through_orient_and_mobius() {
+  constexpr int W = 288, H = 144, N = Scan::RingGroup::MAX_RINGS;
+  const ScopedTemporalSampling frame_time(true);
+  const ScopedArenaSplit split(GLOBAL_ARENA_SIZE - DEFAULT_SCRATCH_A_SIZE -
+                                   DEFAULT_SCRATCH_B_SIZE,
+                               DEFAULT_SCRATCH_A_SIZE, DEFAULT_SCRATCH_B_SIZE);
+  const BasisMotion motion = tilted_motion();
+  math::Orientation<> orientation(motion.previous);
+  orientation.push(motion.current);
+  Render::MobiusPlacement placement(MOBIUS_STRETCH);
+  placement.reset();
+  Pipeline<W, H, Filter::World::Orient, Filter::World::Mobius> pipeline(
+      orientation, placement);
+  SDF::Ring group[N];
+  math::Vector before[N];
+  for (int s = 0; s < N; ++s) {
+    const auto turn = math::make_rotation(math::X_AXIS, 0.3f * s);
+    group[s] = SDF::Ring(
+        Render::Ring(math::make_basis(turn, math::Z_AXIS), 0.35f), 0.05f);
+    before[s] = math::rotate(
+        math::Z_AXIS, math::make_rotation(math::X_AXIS, 0.3f * s - 0.9f));
+  }
+  bool shaded[N]{};
+  const auto draw = [&](const math::Vector *previous_normals) {
+    return render_through<W, H>(pipeline, [&](auto &pipe, Canvas &canvas) {
+      const auto shade = [&](int s, const math::Vector &p, Fragment &f) {
+        shaded[s] = true;
+        basis_group_shader(s, p, f);
+      };
+      Scan::RingGroup::draw<W, H>(pipe, canvas, group, N, shade, false,
+                                  previous_normals);
+    });
+  };
+  const auto moving = draw(before);
+  HS_EXPECT_TRUE(std::ranges::all_of(shaded, [](bool slot) { return slot; }));
+  const auto still = draw(nullptr);
+  HS_EXPECT_TRUE(moving != still);
+}
+
 /**
  * @brief Scans through World::Orient or World::Replicate before a stretching
  *        World::Mobius pull each pixel back through the Mobius inverse, then

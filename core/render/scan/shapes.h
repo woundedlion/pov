@@ -689,51 +689,62 @@ struct RingGroup {
     const ColumnBasis *time =
         detail::rotation_only(canvas.column_basis(), rotation);
     const bool moving = previous_normals && !Spacetime::flat_surface();
+    AxisTurn turns[MAX_RINGS];
+    if (moving)
+      for (int s = 0; s < n; ++s)
+        turns[s] = axis_turn(previous_normals[s], shapes[s].normal);
+    const auto clip = canvas.clip().x_clip();
     for_each_mapped_copy<W, H>(
         pipeline, canvas, time, [&](auto &pixels, auto &tail) {
-          ScratchScope scope(scratch_arena_b);
-          math::Vector *axes = nullptr;
-          if (moving) {
-            axes = scratch_arena_b.allocate_n<math::Vector>(n * (W / 2));
-            for (int s = 0; s < n; ++s) {
-              const AxisTurn frame =
-                  axis_turn(previous_normals[s], shapes[s].normal);
-              for (int c = 0; c < W / 2; ++c) {
-                const float turn =
-                    frame.angle * Spacetime::SamplingSurface<W>::time(c);
-                axes[n * c + s] =
-                    frame.start * cosf(turn) + frame.tangent * sinf(turn);
-              }
-            }
-          }
           auto emit = pixels.sink(tail);
           Fragment frag;
-          scan_mapped<W, H>(
-              pixels, canvas,
-              window_pieces<W>(canvas.clip().x_clip(), Spacetime::TimeWindow{}),
-              [&](int x, int y, const math::Vector &p) {
-                const math::Vector *slot_axes =
-                    axes ? axes + n * Spacetime::SamplingSurface<W>::index(x)
-                         : nullptr;
-                for (int s = 0; s < n; ++s) {
-                  const float alpha = shapes[s].stroke_alpha(math::dot(
-                      p, slot_axes ? slot_axes[s] : shapes[s].normal));
-                  if (alpha <= MIN_ALPHA)
-                    continue;
+          const auto draw = [&](const WindowPieces &pieces,
+                                const math::Vector *axes) {
+            scan_mapped<W, H>(
+                pixels, canvas, pieces,
+                [&](int x, int y, const math::Vector &p) {
+                  for (int s = 0; s < n; ++s) {
+                    const float alpha = shapes[s].stroke_alpha(
+                        math::dot(p, axes ? axes[s] : shapes[s].normal));
+                    if (alpha <= MIN_ALPHA)
+                      continue;
 #ifndef NDEBUG
-                  frag.poison_inputs();
+                    frag.poison_inputs();
 #endif
-                  frag.color = Color4(0, 0, 0, 0);
-                  frag.pos = p;
-                  frag.v2 = alpha;
-                  frag.size = shapes[s].thickness * pixels.stretch();
-                  frag.age = 0;
-                  shader(s, p, frag);
-                  if (frag.color.alpha > MIN_ALPHA)
-                    emit.plot(canvas, x, y, frag.color.color, frag.age,
-                              frag.color.alpha * alpha);
-                }
-              });
+                    frag.color = Color4(0, 0, 0, 0);
+                    frag.pos = p;
+                    frag.v2 = alpha;
+                    frag.size = shapes[s].thickness * pixels.stretch();
+                    frag.age = 0;
+                    shader(s, p, frag);
+                    if (frag.color.alpha > MIN_ALPHA)
+                      emit.plot(canvas, x, y, frag.color.color, frag.age,
+                                frag.color.alpha * alpha);
+                  }
+                });
+          };
+          if (!moving) {
+            draw(window_pieces<W>(clip, Spacetime::TimeWindow{}), nullptr);
+            return;
+          }
+          walk_clip_column_times<W>(clip, [&](int c, bool near, bool far) {
+            math::Vector axes[MAX_RINGS];
+            const float fraction = Spacetime::SamplingSurface<W>::time(c);
+            for (int s = 0; s < n; ++s) {
+              const auto &turn = turns[s];
+              const float angle = turn.angle * fraction;
+              axes[s] = turn.start * cosf(angle) + turn.tangent * sinf(angle);
+            }
+            WindowPieces pieces;
+            for (int arm = 0; arm < 2; ++arm) {
+              if (!(arm ? far : near))
+                continue;
+              const int x = c + arm * (W / 2);
+              pieces.lo[pieces.count] = x;
+              pieces.hi[pieces.count++] = x + 1;
+            }
+            draw(pieces, axes);
+          });
         });
   }
 
