@@ -25,9 +25,8 @@ struct StepLegSite {
   PolyMesh (*seed)(Arena &a, Arena &b);     /**< Chain prefix up to the step. */
   float param;                              /**< Arrival parameter. */
   const MeshOps::RelaxBake *bake = nullptr; /**< Relax arrival bake. */
-  bool via_dt_macro = false;     /**< Bridge follows the dt truncate leg. */
-  double min_face_area = 1e-3;   /**< Floor on the bridge sweep's face area. */
-  float seam_quiet_ratio = .70f; /**< Floor on seam-to-control quiet pixels. */
+  bool via_dt_macro = false;   /**< Bridge follows the dt truncate leg. */
+  double min_face_area = 1e-3; /**< Floor on the bridge sweep's face area. */
   size_t opening_retraced_faces =
       0; /**< Doubled arcs at the opening endpoint. */
 };

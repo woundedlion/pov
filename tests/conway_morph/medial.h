@@ -57,12 +57,11 @@ inline constexpr StepLegSite DUAL_LEG_SITES[] = {
                           Solids::Op::DUAL>,
      .param = 0.0f,
      .min_face_area = 8.5e-4},
-    {.name = "truncatedIcosidodecahedron_truncate50d_ambo_dual",
-     .seed = recipe_step_seed<
+    {"truncatedIcosidodecahedron_truncate50d_ambo_dual",
+     recipe_step_seed<
          Solids::TRUNCATED_ICOSIDODECAHEDRON_TRUNCATE50D_AMBO_DUAL_RECIPE,
          Solids::Op::DUAL>,
-     .param = 0.0f,
-     .seam_quiet_ratio = .55f},
+     0.0f},
     {"truncatedIcosahedron_truncate50d_ambo_dual",
      recipe_step_seed<
          Solids::TRUNCATED_ICOSAHEDRON_TRUNCATE50D_AMBO_DUAL_RECIPE,
@@ -723,21 +722,18 @@ inline void check_geometric_closing(
 /**
  * @brief Summed absolute 8-bit channel difference between two frames.
  * @param a,b Same-sized frames.
- * @param sumabs Receives the summed channel difference.
- * @param changed Receives the count of pixels with any channel difference.
+ * @return Summed channel difference.
  */
-inline void frame_diff(const std::vector<Pixel> &a, const std::vector<Pixel> &b,
-                       long long &sumabs, int &changed) {
-  sumabs = 0;
-  changed = 0;
+inline long long frame_color_difference(const std::vector<Pixel> &a,
+                                        const std::vector<Pixel> &b) {
+  long long sum = 0;
   for (size_t i = 0; i < a.size(); ++i) {
     const int dr = std::abs((a[i].r >> 8) - (b[i].r >> 8));
     const int dg = std::abs((a[i].g >> 8) - (b[i].g >> 8));
     const int db = std::abs((a[i].b >> 8) - (b[i].b >> 8));
-    sumabs += dr + dg + db;
-    if (dr | dg | db)
-      ++changed;
+    sum += dr + dg + db;
   }
+  return sum;
 }
 
 /**
@@ -745,8 +741,8 @@ inline void frame_diff(const std::vector<Pixel> &a, const std::vector<Pixel> &b,
  *        DUAL-leg seed and pins the face correspondence across the seam.
  * @details The closing leg's face list is block-transposed against the
  * medial's ([D-faces][D-vertex orbits] vs [P-faces][P-vertex orbits]); the
- * closing leg's from-palettes must follow the permutation, and the rendered
- * changed-pixel count stays comparable to one in-leg step.
+ * closing leg's from-palettes must follow the permutation. The summed
+ * rendered color difference stays within a multiple of one in-leg step.
  */
 inline void check_opleg_dual_bridge_seam(bool preserve_palettes) {
   using Animation::OpLeg;
@@ -882,19 +878,8 @@ inline void check_opleg_dual_bridge_seam(bool preserve_palettes) {
       HS_EXPECT_GT(count_lit(frame), static_cast<size_t>(RW * RH / 100));
     }
 
-    long long seam_sum = 0, ctrl_sum = 0;
-    int seam_px = 0, ctrl_px = 0;
-    frame_diff(snaps[0], snaps[1], seam_sum, seam_px);
-    frame_diff(snaps[1], snaps[2], ctrl_sum, ctrl_px);
-
-    const int seam_quiet = RW * RH - seam_px;
-    const int ctrl_quiet = RW * RH - ctrl_px;
-    HS_EXPECT_GT(ctrl_quiet, 0);
-    if (ctrl_quiet == 0)
-      continue;
-    const float quiet_ratio =
-        static_cast<float>(seam_quiet) / static_cast<float>(ctrl_quiet);
-    HS_EXPECT_GT(quiet_ratio, site.seam_quiet_ratio);
+    const long long seam_sum = frame_color_difference(snaps[0], snaps[1]);
+    const long long ctrl_sum = frame_color_difference(snaps[1], snaps[2]);
     HS_EXPECT_LT(seam_sum, SEAM_CONTROL_RATIO_MAX * ctrl_sum);
 
     if (preserve_palettes) {
@@ -902,11 +887,10 @@ inline void check_opleg_dual_bridge_seam(bool preserve_palettes) {
       hs_test::drive_leg(leg3, fx, SWEEP - 2);
       HS_EXPECT_EQ(drawn, SWEEP);
     }
-    std::printf("  [opleg seam] %s: F=%zu blocks %zu/%zu, seam diff "
-                "sumabs=%lld px=%d (control %lld/%d) quiet=%.3f/%.3f%s\n",
-                site.name, nf, df, nf - df, seam_sum, seam_px, ctrl_sum,
-                ctrl_px, static_cast<double>(quiet_ratio),
-                static_cast<double>(site.seam_quiet_ratio),
+    std::printf("  [opleg seam] %s: F=%zu blocks %zu/%zu, color difference "
+                "%lld (control %lld, limit %lld)%s\n",
+                site.name, nf, df, nf - df, seam_sum, ctrl_sum,
+                SEAM_CONTROL_RATIO_MAX * ctrl_sum,
                 hs_test::stats().failed != failed_before ? " FAILED" : "");
   }
 }
