@@ -386,7 +386,7 @@ inline void test_face_palette_shader_defaults() {
 
   // Half the depth at twice the scale samples the same entry.
   shader.scale = 2.0f;
-  shader.alpha = 0.25f;
+  shader.set_alpha(0.25f);
   fragment.v1 = -0.25f;
   shader(math::Vector(), fragment);
   HS_EXPECT_EQ(fragment.color.color.r, mid.r);
@@ -456,8 +456,8 @@ inline void test_face_palette_shader_counterpart() {
   HS_EXPECT_EQ(fragment.color.color.b, plain.b);
 }
 
-/** @brief Each face shader motion term acts independently and palette replacement clears blending. */
-inline void test_face_palette_shader_motion_and_palette_reset() {
+/** @brief Face shader motion terms act independently and can be cleared. */
+inline void test_face_palette_shader_motion_and_resets() {
   FacePaletteTestFixture fixture;
   FacePaletteShader plain;
   plain.set_palette(&fixture.own.view());
@@ -466,6 +466,12 @@ inline void test_face_palette_shader_motion_and_palette_reset() {
   FacePaletteShader alpha = plain;
   alpha.set_alpha(.5f, .75f);
   HS_EXPECT_TRUE(alpha.moves());
+  alpha.set_alpha(.25f);
+  HS_EXPECT_FALSE(alpha.moves());
+  Fragment held_alpha;
+  held_alpha.v1 = -.4f;
+  alpha(math::Vector(), held_alpha, 0.0f);
+  HS_EXPECT_NEAR(held_alpha.color.alpha, .25f, 1e-6f);
   FacePaletteShader counterpart = plain;
   counterpart.set_counterpart(&fixture.other.view(), .25f, .75f);
   HS_EXPECT_TRUE(counterpart.moves());
@@ -505,7 +511,7 @@ inline int run_shading_tests() {
   HS_RUN(test_shade_mesh_topology_direct);
   HS_RUN(test_face_palette_shader_defaults);
   HS_RUN(test_face_palette_shader_counterpart);
-  HS_RUN(test_face_palette_shader_motion_and_palette_reset);
+  HS_RUN(test_face_palette_shader_motion_and_resets);
 
   return fixture.result();
 }

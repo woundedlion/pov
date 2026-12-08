@@ -735,7 +735,7 @@ public:
                                  float gain, float alpha,
                                  Arena &scratch_arena) {
     FacePaletteShader fragment_shader;
-    fragment_shader.alpha = alpha;
+    fragment_shader.set_alpha(alpha);
     auto select_face = [&](size_t fi, float size) {
       fragment_shader.set_palette(&shading.ramp_for(fi));
       if constexpr (requires { shading.blend_face(fragment_shader, fi); }) {

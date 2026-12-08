@@ -215,8 +215,11 @@ inline Color4 shade_mesh_topology(const Fragment &f, const Palette &palette,
  */
 struct FacePaletteShader {
   float scale = 1.0f; ///< Multiplier mapping edge depth `-v1` to palette t.
-  float alpha = 1.0f; ///< Alpha written to every fragment.
 
+private:
+  float alpha = 1.0f;
+
+public:
   /**
    * @brief Sets the face's palette; the only way to populate it.
    * @param value Baked palette, which must be non-null.
@@ -254,6 +257,13 @@ struct FacePaletteShader {
     counterpart_weight = frac_to_q16(current);
     counterpart_current = current;
     counterpart_change = current - hs::clamp(previous_weight, 0.0f, 1.0f);
+  }
+
+  /** @brief Holds alpha constant across the frame.
+   * @param value Alpha at both endpoints. */
+  void set_alpha(float value) {
+    alpha = value;
+    alpha_change = 0.0f;
   }
 
   /**
