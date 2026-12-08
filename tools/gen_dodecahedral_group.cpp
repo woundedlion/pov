@@ -95,7 +95,7 @@ inline constexpr ReflectionGroup::Group
  */
 int main(int argc, char **argv) {
   const bool check = argc == 3 && std::string_view(argv[1]) == "--check";
-  if (!check && argc != 2) {
+  if (!check && (argc != 2 || std::string_view(argv[1]).starts_with("--"))) {
     std::cerr << "usage: dodecahedral_group_gen [--check] <header>\n";
     return 2;
   }
