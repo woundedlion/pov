@@ -369,7 +369,12 @@ static_assert(HANKIN_PARALLEL_GATE_HI_SQ > HANKIN_PARALLEL_GATE_LO_SQ);
 static_assert(HANKIN_HEMISPHERE_LIMIT_SQ > HANKIN_HEMISPHERE_BLEND_START_SQ);
 
 /** Branch used to position one dynamic Hankin vertex. */
-enum class HankinBranch : uint8_t { INTERSECT, COLLAPSED, FALLBACK, BLENDED };
+enum class HankinBranch : uint8_t {
+  INTERSECT, ///< Contact-plane intersection.
+  COLLAPSED, ///< Corner direction.
+  FALLBACK,  ///< Edge-midpoint mean.
+  BLENDED    ///< Intersection blended toward the edge-midpoint mean.
+};
 
 /** Position and conditioning diagnostics for one dynamic Hankin vertex. */
 struct HankinSolve {

@@ -19,7 +19,7 @@ inline void death_opleg_draw(Canvas &, MeshState &,
 
 /**
  * @brief Constructs an OpLeg over an empty seed for death probes.
- * @tparam CAPACITY Scratch arena capacity in bytes.
+ * @tparam CAPACITY Leg arena capacity in bytes.
  * @param spec Constructor specification.
  * @param handoff Palette handoff supplied to the constructor.
  */

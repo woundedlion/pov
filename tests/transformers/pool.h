@@ -82,7 +82,8 @@ inline void test_noise_transformer_spawn_synchronizes_frequency() {
                  expected.noise.GetNoise(coordinate, .7f, 1.2f));
 }
 
-/** @brief Pins transformer live edit preserves instance phase and seed. */
+/** @brief Template edits refresh live controls and preserve instance clock,
+ * seed, ripple amplitude and center. */
 inline void test_transformer_live_edit_preserves_instance_phase_and_seed() {
   Timeline timeline;
   NoiseTransformer<4> transformer(timeline);

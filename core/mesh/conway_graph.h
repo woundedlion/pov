@@ -89,14 +89,22 @@ inline constexpr int NUM_NODES =
  * @brief Parameterized Conway operator a leg sweeps.
  * @details CHAMFER is a recipe-step leg kind; no graph edge uses it.
  */
-enum class MorphOp : uint8_t { TRUNCATE, EXPAND, SNUB, CHAMFER };
+enum class MorphOp : uint8_t {
+  TRUNCATE, ///< Cuts off vertices to form faces.
+  EXPAND,   ///< Separates faces and bridges the gaps.
+  SNUB,     ///< Rotates separated faces and triangulates the gaps.
+  CHAMFER   ///< Bevels edges to form faces.
+};
 
 /**
  * @brief Reseed primitive tabled on an edge.
  * @details ADOPT replaces the held family seed with the arrived solid at leg
  * completion (see adopts_seed).
  */
-enum class Reseed : uint8_t { NONE, ADOPT };
+enum class Reseed : uint8_t {
+  NONE, ///< Retains the held family seed.
+  ADOPT ///< Uses the arrived solid as the held family seed.
+};
 
 /** Graph-edge sweep floor. */
 inline constexpr float T_EPS = 0.02f;
@@ -402,7 +410,11 @@ static_assert(node_degree(RHOMBICUBOCTAHEDRON) == 1 &&
               node_degree(SNUB_DODECAHEDRON) == 1);
 
 /** Symmetry families a node belongs to. */
-enum class Family : uint8_t { TETRAHEDRAL, OCTAHEDRAL, ICOSAHEDRAL };
+enum class Family : uint8_t {
+  TETRAHEDRAL, ///< Tetrahedron rotation group.
+  OCTAHEDRAL,  ///< Cube and octahedron rotation group.
+  ICOSAHEDRAL  ///< Dodecahedron and icosahedron rotation group.
+};
 
 /**
  * @brief Symmetry family of a node.

@@ -25,20 +25,20 @@ namespace Solids {
  * it.
  */
 enum class Op : uint8_t {
-  TRUNCATE,
-  EXPAND,
-  SNUB,
-  CHAMFER,
-  HANKIN,
-  RELAX,
-  KIS,
-  DUAL,
-  AMBO,
-  BEVEL,
-  GYRO,
-  META,
-  NEEDLE,
-  ZIP
+  TRUNCATE, ///< Cuts off vertices to form faces.
+  EXPAND,   ///< Separates faces and bridges the gaps.
+  SNUB,     ///< Rotates separated faces and triangulates the gaps.
+  CHAMFER,  ///< Bevels edges to form faces.
+  HANKIN,   ///< Divides faces into Hankin star and filler polygons.
+  RELAX,    ///< Smooths vertex positions while preserving connectivity.
+  KIS,      ///< Raises a pyramid over each face.
+  DUAL,     ///< Exchanges faces and vertices.
+  AMBO,     ///< Rectifies to the edge midpoints.
+  BEVEL,    ///< Rectifies, then truncates or rectifies again at the midpoint.
+  GYRO,     ///< Dual of a snub.
+  META,     ///< Rectifies, dualizes, then raises face pyramids.
+  NEEDLE,   ///< Raises face pyramids on the dual.
+  ZIP       ///< Dual of the face-pyramid mesh.
 };
 
 /**
