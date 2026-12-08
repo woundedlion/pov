@@ -450,6 +450,15 @@ def cmd_windows(windows, scope):
     return 0
 
 
+def marker_group_key(marker, initial=None):
+    """Canonical preset identity, with choreography's one-based numbering."""
+    if marker is None:
+        return initial
+    if marker["key"] == "profile_preset":
+        return ("preset", str(marker["idx"] + 1))
+    return (marker["key"], marker.get("name"))
+
+
 def initial_preset_key(windows):
     """Infer the preset preceding the capture's first indexed advance."""
     markers = [m for w in windows for m in w.marker_events if "idx" in m]
@@ -458,6 +467,8 @@ def initial_preset_key(windows):
     if not markers:
         return ("start", "0")
     first = markers[0]
+    if first["key"] == "profile_preset":
+        return marker_group_key(first)
     total = first.get("total")
     if not total:
         return (first["key"], str(first["idx"] - 1))
@@ -471,21 +482,17 @@ def straddles_advance(w):
     The modal draw-call gate cannot see this when both presets draw alike,
     as a fade does: only the per-frame owners tell the halves apart.
     """
-    return len({None if f[3] is None else (f[3]["key"], f[3].get("name"))
-                for f in w.frame_rows}) > 1
+    return len({marker_group_key(f[3]) for f in w.frame_rows}) > 1
 
 
 def clean_hold_rows(windows, scope, gate):
-    """Per-preset clean-hold rows: (name, holds, clean, ms, calls/f, meta)."""
+    """Per-preset clean-hold rows: (key, holds, clean, ms, calls/f, meta)."""
     gate = gate or scope
     initial_key = initial_preset_key(windows)
     first = min((w.f_start for w in windows), default=None)
     groups = {}
     for w in windows:
-        if w.marker is None:
-            key = initial_key
-        else:
-            key = (w.marker["key"], w.marker.get("name"))
+        key = marker_group_key(w.marker, initial_key)
         groups.setdefault(key, []).append(w)
 
     rows = []
@@ -512,7 +519,7 @@ def clean_hold_rows(windows, scope, gate):
         mk = best_w.marker
         if mk and mk["key"] == "islamic":
             meta = f"V={mk['V']} E={mk['E']} F={mk['F']} I={mk['I']}"
-        rows.append((key[1], len(ws), len(selected) if clean else 0,
+        rows.append((key, len(ws), len(selected) if clean else 0,
                      best_ms, cf, meta))
     return rows
 
@@ -534,7 +541,7 @@ def cmd_presets(windows, scope, gate):
     if not gate_available(windows, gate):
         return 2
     print(f"# preset   holds  clean  {scope} ms/f  calls/f  meta")
-    for name, holds, clean, ms, cf, meta in sorted(
+    for (_, name), holds, clean, ms, cf, meta in sorted(
             clean_hold_rows(windows, scope, gate), key=lambda r: -r[3]):
         print(f"{name:>8}  {holds:5d}  {clean:5d}  {ms:8.2f}  {cf:7.1f}  {meta}")
     return 0
@@ -557,11 +564,6 @@ def cmd_buckets(windows, scope, gate):
         return 2
     initial_key = initial_preset_key(windows)
 
-    def group_key(mk):
-        if mk is None:
-            return initial_key
-        return (mk["key"], mk.get("name"))
-
     exact_run = all(w.render and not w.render_is_wall() for w in windows)
     short_windows = sum(not frame_rows_complete(w) for w in windows) if exact_run else 0
     have_frames = exact_run and not short_windows
@@ -570,10 +572,10 @@ def cmd_buckets(windows, scope, gate):
     if have_frames:
         for w in windows:
             for f in w.frame_rows:
-                groups.setdefault(group_key(f[3]), []).append(f)
+                groups.setdefault(marker_group_key(f[3], initial_key), []).append(f)
     else:
         for w in windows:
-            groups.setdefault(group_key(w.marker), []).append(w)
+            groups.setdefault(marker_group_key(w.marker, initial_key), []).append(w)
 
     rows = []
     for key, items in groups.items():
@@ -590,16 +592,17 @@ def cmd_buckets(windows, scope, gate):
             spill = sum(spilled_frames(w) for w in items)
             frames = sum(w.frames for w in items)
         colour = "green" if spill == 0 else "red"
-        rows.append((key[1], colour, peak, spill, frames))
+        rows.append((key, colour, peak, spill, frames))
 
-    holds = {name: (count, ms) for name, _, count, ms, _, _ in
+    holds = {key: (count, ms) for key, _, count, ms, _, _ in
              clean_hold_rows(windows, scope, gate)}
     mark = "" if exact_run else "~"
     print(f"# preset  cadence  peak_render_ms{mark}  spilled/frames  "
           f"clean {scope} ms/f")
-    for name, colour, peak, spill, frames in sorted(
+    for key, colour, peak, spill, frames in sorted(
             rows, key=lambda r: (-r[3], -r[2])):
-        count, held = holds.get(name, (0, None))
+        name = key[1]
+        count, held = holds.get(key, (0, None))
         held_s = ("    n/a" if held is None else
                   f"{held:7.2f}" if count else f"{held:7.2f}~")
         print(f"{name:>8}  {colour:>7}  {peak:11.2f}{mark}  "
@@ -625,10 +628,10 @@ def cmd_buckets(windows, scope, gate):
         print("#   ~ after a scope time = window shared by multiple presets.")
     # 0.01 ms absorbs the printed rounding, nothing more.
     render_scope = scope != "frame" and not scope.endswith("buffer_wait")
-    inverted = [(name, peak, holds[name][1]) for name, _, peak, _, _ in rows
+    inverted = [(key[1], peak, holds[key][1]) for key, _, peak, _, _ in rows
                 if render_scope
-                if name in holds and holds[name][0] and
-                holds[name][1] > peak + 0.01]
+                if key in holds and holds[key][0] and
+                holds[key][1] > peak + 0.01]
     for name, peak, held in inverted:
         print(f"preset {name}: clean-hold {scope} {held:.2f} ms/f exceeds peak "
               f"render {peak:.2f} ms, which its own frames are a subset of",

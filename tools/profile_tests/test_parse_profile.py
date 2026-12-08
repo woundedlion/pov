@@ -101,7 +101,7 @@ class PresetAttribution(unittest.TestCase):
             self.assertEqual(pp.initial_preset_key(windows), ("preset", expected))
             rows = pp.clean_hold_rows(windows, "fx_buffer_wait", None)
             self.assertEqual(len(rows), 2)
-            self.assertEqual(next(row[1] for row in rows if row[0] == expected), 2)
+            self.assertEqual(next(row[1] for row in rows if row[0] == ("preset", expected)), 2)
 
     def test_epoch_reset_clears_streamed_frame_owners(self):
         lines = []
@@ -391,7 +391,7 @@ class StraddleWindowAttribution(unittest.TestCase):
         # frames of "cheap" and two of "expensive" at an equal draw-call count.
         windows, _ = parse_log(_synth_log(
             [("cheap", 182, [10_000] * 6), ("expensive", 1082, [90_000] * 6)]))
-        rows = {row[0]: row for row in pp.clean_hold_rows(windows, "frame", None)}
+        rows = {row[0][1]: row for row in pp.clean_hold_rows(windows, "frame", None)}
         self.assertEqual(rows["cheap"][1], 2)
         self.assertEqual(rows["cheap"][2], 1)
 
@@ -1060,6 +1060,36 @@ class BucketOrdering(unittest.TestCase):
         self.assertIn("49.52", row)
         self.assertIn("43.47", row)
 
+    def test_fixed_selection_and_choreography_use_the_same_preset(self):
+        lines = []
+        holds = [
+            ("Profile preset: 3/6", 20_000, 15_000),
+            ("Preset: 3/6", 40_000, 35_000),
+            ("Preset: 4/6", 25_000, 19_000),
+        ]
+        for frame, (marker, render, shader) in enumerate(holds, 1):
+            lines.extend([
+                marker,
+                f"f {frame} w={render + 1_000} r={render}",
+                f"=== profile Fx [288x144] frames {frame}-{frame} window=62500 us ===",
+                f"frame render us: avg={render} max={render}",
+                f"  shader {shader} us (50%)  1 calls  1 cyc",
+                "  fx_buffer_wait 1000 us (10%)  1 calls  1 cyc",
+            ])
+        windows, _ = parse_log("\n".join(lines))
+        rows = pp.clean_hold_rows(windows, "shader", None)
+        self.assertEqual(rows, [(("preset", "4"), 2, 1, 19.0, 1.0, ""),
+                                (("preset", "3"), 1, 1, 35.0, 1.0, "")])
+
+        with contextlib.redirect_stderr(io.StringIO()) as err, \
+                contextlib.redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(pp.cmd_buckets(windows, "shader", None), 0)
+        self.assertEqual(err.getvalue(), "")
+        rows = [line.split() for line in out.getvalue().splitlines()
+                if not line.startswith("#")]
+        self.assertEqual(rows, [["3", "green", "40.00", "0/1", "35.00"],
+                                ["4", "green", "25.00", "0/2", "19.00"]])
+
     def test_a_scope_no_window_carries_is_not_a_pass(self):
         # A misspelled --scope leaves the guard nothing to compare.
         status, _, err = self._run(34_940, 39_650, scope="shadre")
@@ -1142,9 +1172,9 @@ class CleanHoldSelection(unittest.TestCase):
 
         rows = pp.clean_hold_rows([startup, steady], "shader", None)
 
-        self.assertEqual(rows, [("0", 2, 1, 20.0, 1.0, "")])
+        self.assertEqual(rows, [(("start", "0"), 2, 1, 20.0, 1.0, "")])
         self.assertEqual(pp.clean_hold_rows([startup], "shader", None),
-                         [("0", 1, 1, 100.0, 1.0, "")])
+                         [(("start", "0"), 1, 1, 100.0, 1.0, "")])
 
     def test_transition_window_with_one_missing_call_is_excluded(self):
         marker = {"key": "preset", "idx": 12, "total": 17, "name": "12"}
@@ -1159,7 +1189,7 @@ class CleanHoldSelection(unittest.TestCase):
 
         rows = pp.clean_hold_rows([held, transition], "shader", None)
 
-        self.assertEqual(rows, [("12", 2, 1, 50.0, 1.0, "")])
+        self.assertEqual(rows, [(("preset", "12"), 2, 1, 50.0, 1.0, "")])
 
 
 class FirmwareConstants(unittest.TestCase):
