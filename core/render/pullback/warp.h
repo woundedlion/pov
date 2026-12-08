@@ -69,6 +69,13 @@ inline constexpr const char *ENVELOPE_IDS[] = {"flat", "projection-weight",
 static_assert(std::size(ENVELOPE_IDS) ==
               static_cast<size_t>(Envelope::EDGE_FADE) + 1);
 
+/** @brief Checks the serialized envelope value.
+ * @param value Raw envelope selector.
+ * @return Whether the value identifies a supported envelope. */
+constexpr bool valid_envelope(uint8_t value) {
+  return value < std::size(ENVELOPE_IDS);
+}
+
 /** @brief Activation relation of the fade band width, which only the edge-fade
     envelope reads. */
 inline constexpr TopologyGate ENVELOPE_EDGE_FADE_GATE{

@@ -34,8 +34,7 @@ inline constexpr auto &WARP_ENVELOPE_IDS = Warp::ENVELOPE_IDS;
  * @param envelope Raw `WarpEnvelope` value.
  */
 inline void check_warp_envelope(uint8_t envelope) {
-  HS_CHECK(envelope <= static_cast<uint8_t>(WarpEnvelope::EDGE_FADE),
-           "warp operator: invalid envelope");
+  HS_CHECK(Warp::valid_envelope(envelope), "warp operator: invalid envelope");
 }
 
 /** @brief Whether a warp envelope consumes projection edge distance.

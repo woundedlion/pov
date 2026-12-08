@@ -54,6 +54,12 @@ inline void case_authored_vector_noise_invalid_basis() {
       [](auto &params) { params.basis = opaque<uint8_t>(0xff); });
 }
 
+/** @brief Death case: authored vector noise rejects an unknown envelope. */
+inline void case_authored_vector_noise_invalid_envelope() {
+  authored_warp_prepare<Pullback::Warp::AuthoredVectorNoiseParams>(
+      [](auto &params) { params.envelope = opaque<uint8_t>(0xff); });
+}
+
 /** @brief Death case: an authored polar chart rejects an unknown mode. */
 inline void case_authored_polar_chart_invalid_mode() {
   authored_warp_prepare<Pullback::Warp::AuthoredPolarParams>(

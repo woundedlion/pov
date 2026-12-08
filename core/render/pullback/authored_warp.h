@@ -161,8 +161,7 @@ template <typename State> struct ConfiguredWaveShear : WaveShear<State> {
    * @param frame Current frame.
    * @return Vector rotation. */
   static Prepared prepare(const FrameState &frame) {
-    HS_CHECK(State::params(frame).envelope <=
-                 static_cast<uint8_t>(Envelope::EDGE_FADE),
+    HS_CHECK(valid_envelope(State::params(frame).envelope),
              "invalid warp envelope");
     return State::prepare(frame);
   }
@@ -200,7 +199,7 @@ struct ConfiguredVectorNoise
   static Prepared prepare(const FrameState &frame) {
     const auto &params = State::params(frame);
     HS_CHECK(params.basis <= static_cast<uint8_t>(math::NoiseBasis::RIDGED3) &&
-                 params.envelope <= static_cast<uint8_t>(Envelope::EDGE_FADE),
+                 valid_envelope(params.envelope),
              "invalid vector-noise topology");
     return State::prepare(frame);
   }
