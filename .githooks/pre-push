@@ -3,6 +3,10 @@
 # commit; see tools/local_ci.sh.
 set -eu
 
+for name in $(git rev-parse --local-env-vars); do
+  unset "$name"
+done
+
 local_ci="$(git rev-parse --show-toplevel)/tools/local_ci.sh"
 shas=
 while read -r _local_ref local_sha _remote_ref remote_sha; do

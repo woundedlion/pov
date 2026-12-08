@@ -309,6 +309,27 @@ class PrePushHook(unittest.TestCase):
             with self.subTest(mode=mode):
                 self.assertNotEqual(self.push(refs, FAIL_MODE=mode).returncode, 0)
 
+    def test_linked_worktree_hook_clears_local_git_environment(self):
+        git_run(self.repo, "add", "pre-push", "tools/local_ci.sh", env=self.env)
+        git_run(self.repo, "commit", "-qm", "hook fixture", env=self.env)
+        worktree = self.repo / "linked"
+        git_run(self.repo, "worktree", "add", "--detach", str(worktree), env=self.env)
+        linked_git_dir = git_run(worktree, "rev-parse", "--absolute-git-dir",
+                                 env=self.env).stdout.strip()
+        expected_git_dir = git_run(self.repo, "rev-parse", "--absolute-git-dir",
+                                   env=self.env).stdout.strip()
+        self.assertNotEqual(linked_git_dir, expected_git_dir)
+        (worktree / "tools/local_ci.sh").write_text(
+            'git -C "$CI_CHECKOUT" rev-parse --absolute-git-dir\n',
+            encoding="utf-8", newline="\n")
+        refs = f"refs/heads/x {'a' * 40} refs/heads/x {'0' * 40}\n"
+        done = subprocess.run(
+            [self.shell, "pre-push", "origin", "url"], cwd=worktree, input=refs,
+            env=dict(self.env, GIT_DIR=linked_git_dir, CI_CHECKOUT=str(self.repo)),
+            capture_output=True, text=True, check=False)
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertEqual(done.stdout.splitlines(), [expected_git_dir, expected_git_dir])
+
 
 if __name__ == "__main__":
     unittest.main()
