@@ -1337,7 +1337,7 @@ inline void test_volume_pulls_back_through_stretching_mobius() {
 /** @brief Eight moving rings fit alongside a column-time Mobius chain. */
 inline void test_moving_ring_group_fits_through_orient_and_mobius() {
   constexpr int W = 288, H = 144, N = Scan::RingGroup::MAX_RINGS;
-  const ScopedTemporalSampling frame_time(true);
+  const ScopedTemporalSampling column_time(true);
   const ScopedArenaSplit split(GLOBAL_ARENA_SIZE - DEFAULT_SCRATCH_A_SIZE -
                                    DEFAULT_SCRATCH_B_SIZE,
                                DEFAULT_SCRATCH_A_SIZE, DEFAULT_SCRATCH_B_SIZE);
