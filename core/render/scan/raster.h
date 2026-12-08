@@ -565,8 +565,7 @@ inline int process_pixel(int x, int y, const math::Vector &p,
           return 0.0f;
         else
           return pole_lod_block_slack<W>(
-                     max_run, block_y > 1.0f ? p.y : block_y, shape) +
-                 block_slack_scale(shape)(block_turn);
+              max_run, block_y > 1.0f ? p.y : block_y, shape, block_turn);
       }();
       const BlockSettle settle = pole_lod_settle_with_slack<SOLID>(
           d, threshold, block_slack, shape, probe);
@@ -646,10 +645,8 @@ int process_mixed_pixel(int x, int y, const math::Vector &p,
   if constexpr (pole_lod_blocks<ShapeT>) {
     if (max_run > 1 && !debug_bb) {
       constexpr float PIXEL_WIDTH = 2.0f * math::PI_F / W;
-      const float block_slack =
-          pole_lod_block_slack<W>(max_run, block_y > 1.0f ? p.y : block_y,
-                                  shape) +
-          block_slack_scale(shape)(block_turn);
+      const float block_slack = pole_lod_block_slack<W>(
+          max_run, block_y > 1.0f ? p.y : block_y, shape, block_turn);
       if (pole_lod_settle_with_slack<false>(result_scratch.dist, PIXEL_WIDTH,
                                             block_slack,
                                             shape) == BlockSettle::CLEAR)

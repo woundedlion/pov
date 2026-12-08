@@ -325,13 +325,15 @@ probe_bounds_block(float threshold, float block_slack) {
  * @param run Columns in the block; 1 yields no slack.
  * @param p_y Probe's y coordinate on the unit sphere (cos of the colatitude).
  * @param shape Shape the probe reads distance() from.
+ * @param turn Extra arc the evaluated directions turn across the block.
  * @return Slack in the shape's report units.
  */
 template <int W, typename ShapeT>
 __attribute__((always_inline)) inline float
-pole_lod_block_slack(int run, float p_y, const ShapeT &shape) {
+pole_lod_block_slack(int run, float p_y, const ShapeT &shape,
+                     float turn = 0.0f) {
   const float sin_phi = sqrtf(fmaxf(0.0f, 1.0f - p_y * p_y));
-  return block_slack_scale(shape)(pole_lod_arc<W>(run, sin_phi));
+  return block_slack_scale(shape)(pole_lod_arc<W>(run, sin_phi), turn);
 }
 
 /**
