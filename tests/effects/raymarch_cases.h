@@ -9,6 +9,8 @@
 #include "core/math/scalar_kernels.h"
 #include "effects/Raymarch.h"
 #include "tests/effects/fixture.h"
+#include "tests/scan/context.h"
+#include <algorithm>
 #include <numbers>
 
 namespace hs_test::effects_tests {
@@ -149,6 +151,14 @@ struct RaymarchWhiteBox {
     });
   }
 
+  template <int W, int H>
+  static Scan::VolumeColumns<W> &allocate_column_tables(Raymarch<W, H> &fx) {
+    Scan::VolumeColumns<W> *columns = nullptr;
+    typename Raymarch<W, H>::ColumnShading *shading = nullptr;
+    fx.prepare_column_cameras(columns, shading, 0.0f);
+    return *columns;
+  }
+
   template <int W, int H> static float palette_phase(const Raymarch<W, H> &fx) {
     return fx.palette_phase;
   }
@@ -175,6 +185,39 @@ struct RaymarchWhiteBox {
     fx.refresh_hue_noise();
   }
 };
+
+/** @brief Volume scan scratch fits beside Raymarch's live column tables. */
+inline void test_raymarch_volume_columns_fit_through_replicate_and_orient() {
+  using scan_tests::ScopedPoleLod;
+  constexpr int W = DEFAULT_W, H = DEFAULT_H;
+  const ScopedPoleLod lod(0.0f);
+  const ScopedArenaSplit split(GLOBAL_ARENA_SIZE - DEFAULT_SCRATCH_A_SIZE -
+                                   DEFAULT_SCRATCH_B_SIZE,
+                               DEFAULT_SCRATCH_A_SIZE, DEFAULT_SCRATCH_B_SIZE);
+  Raymarch<W, H> effect;
+  math::Orientation<> orientation;
+  orientation.push(math::make_rotation(math::Y_AXIS, 0.35f));
+  Pipeline<W, H, Filter::World::Replicate<W>, Filter::World::Orient> pipeline(
+      3, orientation);
+  const math::Vector anchor = math::Vector(0.3f, 0.4f, 0.85f).normalized();
+  const math::Quaternion spin;
+  const SDF::Torus torus{0.35f, 0.16f};
+  const Scan::TransformedVolume volume(torus, anchor, spin);
+  ScratchScope scope(scratch_arena_a);
+  auto &columns = RaymarchWhiteBox::allocate_column_tables(effect);
+  for (int c = 0; c < W / 2; ++c)
+    columns.set(c, anchor, spin);
+
+  const auto shade = [](const math::Vector &, Fragment &frag) {
+    frag.color = Color4(Pixel(52000, 21000, 9000), 1.0f);
+  };
+  const auto frame = draw_captured<W, H>(effect, [&](Canvas &canvas) {
+    Scan::Volume::draw<W, H>(pipeline, canvas, anchor, 0.55f, volume, shade, 32,
+                             0.02f, columns);
+  });
+  HS_EXPECT_TRUE(std::ranges::any_of(
+      frame, [](const Pixel &pixel) { return !is_black(pixel); }));
+}
 
 /** @brief Channel bound of a Raymarch column against its oracle frame. */
 inline constexpr int RAYMARCH_COLUMN_BOUND = 2;

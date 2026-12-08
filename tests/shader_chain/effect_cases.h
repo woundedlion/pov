@@ -453,6 +453,172 @@ inline void test_shader_chain_plane_growth_admission() {
   effect.advance_display();
 }
 
+/** @brief Refuses invalid source previews without changing params or history. */
+inline void test_shader_chain_source_preview_refusals() {
+  using WB = ShaderChainWhiteBox;
+  reset_globals();
+  WB::FX effect;
+  effect.init();
+  const AffineWarpChain fixture;
+  if (!expect_compiled(effect.set_chain(fixture.chain)))
+    return;
+  std::vector<ShaderChainParameterWrite> scales{
+      {"warp0.translation-x", 8.0f},
+      {"warp0.repeat-cells", 16.0f},
+      {fixture.scale_x[AffineWarpChain::ADMITTED + 1].c_str(), 4.7f},
+  };
+  for (int index = 1; index <= AffineWarpChain::ADMITTED; ++index)
+    scales.push_back(
+        {fixture.scale_x[index].c_str(), AffineWarpChain::MIN_SCALE});
+  const auto admission = effect.update_parameters(scales);
+  HS_EXPECT_EQ(admission, ParamSetResult::APPLIED);
+  if (admission != ParamSetResult::APPLIED)
+    return;
+
+  auto &program = WB::program(effect);
+  program.capture_history();
+  HS_EXPECT_TRUE(program.history_continuous());
+  const auto param_bytes = [&] {
+    std::vector<uint8_t> bytes;
+    for (size_t index = 0; index < program.ops().size(); ++index) {
+      const auto *params = program.param_block(index);
+      const size_t size = program.ops()[index].op->runtime.param.size;
+      bytes.insert(bytes.end(), params, params + size);
+    }
+    return bytes;
+  };
+  const auto baseline = param_bytes();
+  const ShaderChainParameterWrite WRITES[] = {
+      {"colorize.palette-chroma", .73f}};
+  const auto refuse = [&](const ShaderChainSourceMorphWrite &morph,
+                          bool preview, ParamSetResult result) {
+    HS_EXPECT_EQ(effect.update_parameters(WRITES, preview, &morph), result);
+    HS_EXPECT_TRUE(param_bytes() == baseline);
+    HS_EXPECT_TRUE(program.history_continuous());
+  };
+  constexpr In::SourceMorphTime TIME{
+      .evaluation = 1, .duration = 4, .sine = false, .snap = false};
+  {
+    HS_CONTEXT("committed write");
+    refuse({"sample", {}, {}, TIME}, false, ParamSetResult::INADMISSIBLE);
+  }
+  {
+    HS_CONTEXT("empty duration");
+    refuse({"sample", {}, {}, {}}, true, ParamSetResult::INADMISSIBLE);
+  }
+  {
+    HS_CONTEXT("evaluation past end");
+    refuse({"sample",
+            {},
+            {},
+            {.evaluation = 5, .duration = 4, .sine = false, .snap = false}},
+           true, ParamSetResult::INADMISSIBLE);
+  }
+  {
+    HS_CONTEXT("missing instance");
+    refuse({"missing", {}, {}, TIME}, true, ParamSetResult::UNKNOWN_PARAM);
+  }
+  {
+    HS_CONTEXT("projection instance");
+    refuse({"project", {}, {}, TIME}, true, ParamSetResult::INADMISSIBLE);
+  }
+
+  const ShaderChainParameterWrite LARGE_LATTICE[] = {
+      {"sample.pattern-freq", Pattern::SOURCE_FREQUENCY.min}};
+  for (bool incoming : {false, true}) {
+    HS_CONTEXT("incoming endpoint", incoming);
+    const std::span<const ShaderChainParameterWrite> large = LARGE_LATTICE;
+    const std::span<const ShaderChainParameterWrite> live;
+    refuse({"sample", incoming ? live : large, incoming ? large : live, TIME},
+           true, ParamSetResult::INADMISSIBLE);
+    HS_EXPECT_TRUE(effect.parameter_warning("sample.pattern-freq") ==
+                   In::PLANE_GROWTH_WARNING);
+  }
+}
+
+/** @brief A manual slider write clears preview state and temporal history. */
+inline void test_shader_chain_manual_write_ends_preview() {
+  using WB = ShaderChainWhiteBox;
+  using Kind = PB::Source::PlanarKind;
+  reset_globals();
+  WB::FX effect;
+  effect.init();
+  const In::ChainEntryRequest CHAIN[] = {
+      {"project", In::Op::ProjectStereographic::ID},
+      {"sample", In::Op::SamplePlanar::ID},
+      {"colorize", In::Op::ColorizeGeneratedPaletteV4::ID},
+      {"modulation", In::Op::ModulateColorV1::ID},
+  };
+  if (!expect_compiled(effect.set_chain(CHAIN)))
+    return;
+
+  const ShaderChainParameterWrite COLOR[] = {
+      {"colorize.palette-type",
+       static_cast<float>(In::Op::PaletteType::GENERATED)},
+      {"colorize.palette-chroma", .05f},
+  };
+  HS_EXPECT_EQ(effect.update_parameters(COLOR), ParamSetResult::APPLIED);
+  auto &program = WB::program(effect);
+  const PB::FieldSample SAMPLE{.37f, 1.0f, math::X_AXIS, 0};
+  const auto palette_color = [&] {
+    const auto ctx = WB::frame_context(effect);
+    program.prepare(ctx);
+    return run_entry<Color4>(program, ctx, 2, SAMPLE).color;
+  };
+  const Pixel unblended = palette_color();
+
+  const ShaderChainParameterWrite PALETTE_TO[] = {
+      {"colorize.palette-chroma", .6f}};
+  const ShaderChainPaletteMorphWrite palette{"colorize", COLOR, PALETTE_TO, .5f,
+                                             false};
+  constexpr float DIRECT = static_cast<float>(Pattern::Evaluation::DIRECT);
+  const ShaderChainParameterWrite MODULATION_FROM[] = {
+      {"modulation.modulation-source",
+       static_cast<float>(Pattern::SourceKind::NOISE)},
+      {"modulation.modulation-evaluation", DIRECT},
+      {"modulation.modulation-amount", .7f},
+  };
+  const ShaderChainParameterWrite MODULATION_TO[] = {
+      {"modulation.modulation-source",
+       static_cast<float>(Pattern::SourceKind::DISPLACEMENT)},
+      {"modulation.modulation-evaluation", DIRECT},
+      {"modulation.modulation-amount", .2f},
+  };
+  const ShaderChainModulationMorphWrite modulation{
+      "modulation", MODULATION_FROM, MODULATION_TO, .5f, false};
+  constexpr auto GRID = static_cast<uint8_t>(Kind::GRID);
+  constexpr auto SPIRAL = static_cast<uint8_t>(Kind::SPIRAL);
+  const ShaderChainParameterWrite SOURCE_TO[] = {{"sample.source", SPIRAL}};
+  const ShaderChainSourceMorphWrite source_morph{
+      "sample",
+      {},
+      SOURCE_TO,
+      {.evaluation = 4, .duration = 4, .sine = false, .snap = false}};
+  const ShaderChainParameterWrite PREVIEW[] = {
+      {"sample.source", GRID, In::EnumBlend{GRID, SPIRAL, .5f}},
+      {"colorize.palette-chroma", .2f},
+  };
+  const auto preview = effect.update_parameters(
+      PREVIEW, true, &source_morph, std::span(&modulation, 1), &palette);
+  HS_EXPECT_EQ(preview, ParamSetResult::APPLIED);
+  if (preview != ParamSetResult::APPLIED)
+    return;
+  const auto &source = param_as<In::Op::PlanarSampleParams>(program, 1);
+  HS_EXPECT_TRUE(source.source_blend.active);
+  HS_EXPECT_EQ(WB::frame_context(effect).modulation_morphs.size(), 1u);
+  HS_EXPECT_NE(palette_color(), unblended);
+  program.capture_history();
+  HS_EXPECT_TRUE(program.history_continuous());
+
+  HS_EXPECT_EQ(effect.updateParameter("colorize.palette-chroma", .05f),
+               ParamSetResult::APPLIED);
+  HS_EXPECT_FALSE(program.history_continuous());
+  HS_EXPECT_EQ(palette_color(), unblended);
+  HS_EXPECT_TRUE(WB::frame_context(effect).modulation_morphs.empty());
+  HS_EXPECT_FALSE(source.source_blend.active);
+  HS_EXPECT_FALSE(program.clear_source_morph());
+}
+
 inline void test_shader_chain_effect_rebind_generation() {
   reset_globals();
   ShaderChain<96, 20> effect;

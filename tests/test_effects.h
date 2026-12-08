@@ -157,6 +157,7 @@ inline int run_effects_tests() {
   run_effect_case_raymarch_volume_random_walks_are_independent();
   run_effect_case_raymarch_preset_and_placement_solids();
   run_effect_case_raymarch_surface_frame_uv();
+  run_effect_case_raymarch_volume_columns_fit_through_replicate_and_orient();
   run_effect_case_raymarch_lighting_and_palette_at_column_time();
   run_effect_case_raymarch_hue_noise_at_column_time();
   run_effect_case_gs_hot_flags_match_directed_graph();

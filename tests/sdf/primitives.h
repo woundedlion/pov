@@ -286,17 +286,15 @@ inline void test_ring_small_radius_distance_symmetric() {
 inline void test_distorted_ring_copies_basis() {
   const float KNOTS[] = {0.0f, 0.0f, 0.0f, 0.0f};
   SDF::KnotPrefilter prefilter;
-  math::Basis basis = equator_basis();
-  SDF::DistortedRing shifted(Render::DistortedRing(Render::Ring(basis, 1.0f),
-                                                   [](float) { return 0.0f; }),
-                             0.05f, 0.0f);
-  SDF::DistortedRing pointer_knots(Render::Ring(basis, 1.0f), 0.05f, KNOTS, 4,
-                                   nullptr);
-  SDF::DistortedRing prefetched_knots(Render::Ring(basis, 1.0f), 0.05f, KNOTS,
-                                      4, prefilter);
-  SDF::FlatDistortedRing flat(Render::Ring(basis, 1.0f), 0.05f);
+  Render::Ring ring(equator_basis(), 1.0f);
+  Render::DistortedRing shape(ring, [](float) { return 0.0f; });
+  SDF::DistortedRing shifted(shape, 0.05f, 0.0f);
+  SDF::DistortedRing pointer_knots(ring, 0.05f, KNOTS, 4, nullptr);
+  SDF::DistortedRing prefetched_knots(ring, 0.05f, KNOTS, 4, prefilter);
+  SDF::FlatDistortedRing flat(ring, 0.05f);
 
-  basis.v = math::X_AXIS;
+  ring.basis = shape.centerline.basis =
+      math::make_basis(math::Quaternion{}, math::X_AXIS);
   HS_EXPECT_NEAR(SDF::distance_of(shifted, math::X_AXIS).dist, -0.05f, 1e-5f);
   HS_EXPECT_NEAR(SDF::distance_of(pointer_knots, math::X_AXIS).dist, -0.05f,
                  1e-5f);

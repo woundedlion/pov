@@ -23,6 +23,11 @@ void run_effect_case_raymarch_surface_frame_uv() {
   HS_RUN(run_case, test_raymarch_surface_frame_uv);
 }
 
+void run_effect_case_raymarch_volume_columns_fit_through_replicate_and_orient() {
+  HS_RUN(run_case,
+         test_raymarch_volume_columns_fit_through_replicate_and_orient);
+}
+
 void run_effect_case_raymarch_lighting_and_palette_at_column_time() {
   HS_RUN(run_case, test_raymarch_lighting_and_palette_at_column_time);
 }
@@ -51,6 +56,7 @@ int run_raymarch_tests() {
   run_effect_case_raymarch_volume_random_walks_are_independent();
   run_effect_case_raymarch_preset_and_placement_solids();
   run_effect_case_raymarch_surface_frame_uv();
+  run_effect_case_raymarch_volume_columns_fit_through_replicate_and_orient();
   run_effect_case_raymarch_lighting_and_palette_at_column_time();
   run_effect_case_raymarch_hue_noise_at_column_time();
   run_effect_case_raymarch_unit_bound_square_root_matches_libm();

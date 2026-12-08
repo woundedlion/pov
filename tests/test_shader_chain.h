@@ -1092,6 +1092,8 @@ inline int run_shader_chain_tests() {
   HS_RUN(test_shader_chain_projection_plane_bound);
   HS_RUN(test_shader_chain_warp_plane_bound);
   HS_RUN(test_shader_chain_plane_growth_admission);
+  HS_RUN(test_shader_chain_source_preview_refusals);
+  HS_RUN(test_shader_chain_manual_write_ends_preview);
   HS_RUN(test_shader_chain_effect_rebind_generation);
   HS_RUN(test_shader_chain_effect_refusal_keeps_schema);
   HS_RUN(test_shader_chain_pause_semantics);

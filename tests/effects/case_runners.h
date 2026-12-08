@@ -236,6 +236,9 @@ void run_effect_case_raymarch_preset_and_placement_solids();
 /** @brief Runs test_raymarch_surface_frame_uv with its case context. */
 void run_effect_case_raymarch_surface_frame_uv();
 
+/** @brief Runs the Raymarch column-table scratch case with its case context. */
+void run_effect_case_raymarch_volume_columns_fit_through_replicate_and_orient();
+
 /** @brief Runs test_raymarch_lighting_and_palette_at_column_time with its case context. */
 void run_effect_case_raymarch_lighting_and_palette_at_column_time();
 

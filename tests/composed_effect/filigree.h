@@ -327,6 +327,9 @@ inline void test_compact_tiling_draws_every_solid() {
       draw();
       const auto *store =
           static_cast<const Store *>(effect->frame_for_test().sphere_tiling);
+      HS_EXPECT_TRUE(store != nullptr);
+      if (!store)
+        return;
       HS_EXPECT_EQ(store->built_solid(), solid);
       const EdgeEncoding records = Store::encoding(solid);
       if (records == EdgeEncoding::STORED)

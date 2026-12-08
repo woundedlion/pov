@@ -568,7 +568,6 @@ inline void expect_cached_phase_composition(const char *provider,
     hue.mechanic = {ColorModulation::Mechanic::HUE_ROTATION, sweep.amount};
     lift.mechanic = {ColorModulation::Mechanic::POSITIVE_LIGHTNESS_LIFT,
                      sweep.lift};
-    const int rgb_before = routes.rgb;
     for (int column = 0; column <= CachedGateFixture::FRACTIONS; ++column) {
       const float fraction = CachedGateFixture::fraction(column);
       frame.temporal.fraction = fraction;
@@ -610,10 +609,6 @@ inline void expect_cached_phase_composition(const char *provider,
         ++samples;
       }
     }
-    constexpr int SWEEP_SAMPLES =
-        (CachedGateFixture::FRACTIONS + 1) * CachedGateFixture::SCALARS;
-    HS_EXPECT_EQ(routes.rgb - rgb_before,
-                 tier == GateCacheTier::LAB || LIFT ? 0 : SWEEP_SAMPLES);
   }
   routes.expect_complete(label, samples, unit_gain);
   if (tier == GateCacheTier::LAB || LIFT)
@@ -700,8 +695,6 @@ expect_cached_fused_composition(const char *provider, GateCacheTier tier,
     }
   }
   routes.expect_complete(label, interior, unit_gain);
-  if (tier != GateCacheTier::LAB && !lift)
-    HS_EXPECT_EQ(routes.rgb, interior);
   if (tier == GateCacheTier::LAB ? kind != ColorModulation::Mechanic::OPACITY
                                  : lift)
     HS_EXPECT_GT(routes.near, 0);

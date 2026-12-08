@@ -228,38 +228,42 @@ inline void test_ordering_trait_folds() {
   HS_EXPECT_FALSE(TraitMeshStack::world_transform_is_identity);
 }
 /**
- * @brief Verifies the `any_2d_history` / `any_3d_history` folds that gate the
- *        flush() overloads against a wrong-domain (silently empty) call.
- * @details The rejection is a static_assert in the overload body, so this
- *          pins the fold each assert reads.
+ * @brief Pins the `any_2d_trails` and `any_3d_history` folds that gate
+ *        the screen- and world-trail flush overloads.
  */
 inline void test_history_domain_folds() {
   constexpr int W = 32, H = 16;
 
   HS_EXPECT_FALSE((Pipeline<W, H>::any_2d_history));
+  HS_EXPECT_FALSE((Pipeline<W, H>::any_2d_trails));
   HS_EXPECT_FALSE((Pipeline<W, H>::any_3d_history));
 
   using ScreenStack =
       Pipeline<W, H, Filter::World::Orient, Filter::Screen::Trails<>>;
   HS_EXPECT_TRUE(ScreenStack::any_2d_history);
+  HS_EXPECT_TRUE(ScreenStack::any_2d_trails);
   HS_EXPECT_FALSE(ScreenStack::any_3d_history);
 
   using WorldStack = Pipeline<W, H, Filter::World::Trails<16>,
                               Filter::Screen::AntiAlias<W, H>>;
   HS_EXPECT_FALSE(WorldStack::any_2d_history);
+  HS_EXPECT_FALSE(WorldStack::any_2d_trails);
   HS_EXPECT_TRUE(WorldStack::any_3d_history);
 
   using MixedStack =
       Pipeline<W, H, Filter::World::Trails<16>, Filter::Screen::Trails<>>;
   HS_EXPECT_TRUE(MixedStack::any_2d_history);
+  HS_EXPECT_TRUE(MixedStack::any_2d_trails);
   HS_EXPECT_TRUE(MixedStack::any_3d_history);
 
   // A history-free stack answers neither, so either overload is a hard error.
   HS_EXPECT_FALSE(TraitPlainStack::any_2d_history);
+  HS_EXPECT_FALSE(TraitPlainStack::any_2d_trails);
   HS_EXPECT_FALSE(TraitPlainStack::any_3d_history);
 
   // Feedback is a 2D-history terminal.
   HS_EXPECT_TRUE((TraitMeshStack::any_2d_history));
+  HS_EXPECT_FALSE((TraitMeshStack::any_2d_trails));
 
   // The direct sink publishes the same folds as a Pipeline.
   using Direct = Filter::Screen::DirectAntiAliasSink<W, H>;
