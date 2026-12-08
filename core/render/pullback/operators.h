@@ -56,8 +56,8 @@ struct Rotate : ValueStateModel<SpatialWalkState> {
   }
   static Prepared prepare(const FrameContext &, const Params &,
                           const State &state) {
-    return {(math::make_rotation(math::Y_AXIS, state.spin_phase) * state.wander)
-                .conjugate()};
+    return {
+        SphereAnimation::spin_wander_conjugate(state.spin_phase, state.wander)};
   }
   static SphereSample run(const SphereSample &input, const FrameContext &,
                           const Params &, const Prepared &prepared) {

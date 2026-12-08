@@ -200,9 +200,8 @@ public:
                                       family.spin_speed);
         clock.wander = clock.rotation_walk.wander;
         clock.spin_phase = clock.rotation_walk.spin_phase;
-        clock.conjugate =
-            (math::make_rotation(math::Y_AXIS, clock.spin_phase) * clock.wander)
-                .conjugate();
+        clock.conjugate = SphereAnimation::spin_wander_conjugate(
+            clock.spin_phase, clock.wander);
       } else if constexpr (Resource::KIND == ResourceKind::SOURCE) {
         Pattern::advance_clocks(family, clock.primary, clock.secondary,
                                 clock.angle);

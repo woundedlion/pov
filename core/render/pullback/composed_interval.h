@@ -34,8 +34,7 @@ HS_HOT_FLASH_MEMBER inline void sample_keyed_rotation(
   clock.spin_phase = Spacetime::sample_clock(start.spin_phase, end.spin_phase,
                                              fraction, math::TWO_PI_F);
   clock.conjugate =
-      (math::make_rotation(math::Y_AXIS, clock.spin_phase) * clock.wander)
-          .conjugate();
+      SphereAnimation::spin_wander_conjugate(clock.spin_phase, clock.wander);
 }
 
 /** @brief Tests palette entries, hue rotation pixels and gamut masks across endpoints.

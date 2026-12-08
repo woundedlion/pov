@@ -5,6 +5,7 @@
 #pragma once
 
 #include "core/render/pullback/composed_providers.h"
+#include "core/render/pullback/spatial_walk.h"
 
 /** @file composed_parameters.h
  * @brief Parameter-kind enums, uses_* predicates, interpolation, range
@@ -356,8 +357,7 @@ template <> struct OuterCameraState<true> {
                                       wander, outer_wander);
     if constexpr (Spin)
       outer_conjugate =
-          (math::make_rotation(math::Y_AXIS, camera_spin) * outer_wander)
-              .conjugate();
+          SphereAnimation::spin_wander_conjugate(camera_spin, outer_wander);
     else
       outer_conjugate = outer_wander.conjugate();
   }

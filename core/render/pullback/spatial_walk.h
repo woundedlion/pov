@@ -82,6 +82,15 @@ HS_FLASH_MEMBER inline void advance_walk(SpatialWalkState &state, float wander,
   state.spin_phase = fmodf(state.spin_phase + spin_rate, math::TWO_PI_F);
 }
 
+/** @brief Returns the conjugate of spin composed with wander.
+ * @param spin Rotation about Y, in radians.
+ * @param wander Accumulated wander orientation.
+ * @return Inverse of the composed orientation. */
+HS_HOT_INLINE inline math::Quaternion
+spin_wander_conjugate(float spin, const math::Quaternion &wander) {
+  return (math::make_rotation(math::Y_AXIS, spin) * wander).conjugate();
+}
+
 /** @brief Prepared frame clocks of SpatialWalkState. */
 struct SpatialWalkInterval {
   Spacetime::TemporalRotation wander; ///< Prepared wander interval.
