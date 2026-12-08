@@ -206,7 +206,6 @@ inline int run_plot_scan_tests() {
   HS_RUN(test_ring_samplers_follow_supplied_basis);
   HS_RUN(test_ring_quarter_turns_start_at_phase_origin);
   HS_RUN(test_ring_collapsed_endpoints_sample_axis_point);
-  HS_RUN(test_polygon_corners_keep_folded_positions);
   HS_RUN(test_regular_shape_corner_frame_folds_past_equator);
   HS_RUN(test_polygon_corners_follow_definition);
   HS_RUN(test_star_corners_follow_definition);

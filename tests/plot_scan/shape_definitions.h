@@ -57,9 +57,7 @@ inline void test_regular_shape_corner_frame_folds_past_equator() {
   }
 }
 
-/** @brief Polygon corner k sits at corner-frame azimuth origin + (2k + 1)π/n
- *         with progress k/n on both projections, below and above radius 1,
- *         and both filled SDF polygons pass through every corner. */
+/** @brief Polygon samples, fills and the planar chart follow the folded frame. */
 inline void test_polygon_corners_follow_definition() {
   const math::Basis b = oblique_shape_basis();
   for (int sides : {3, 5})
@@ -70,6 +68,10 @@ inline void test_polygon_corners_follow_definition() {
         math::Basis frame;
         const float folded = expected_corner_frame(b, radius, frame);
         const Render::Polygon polygon(b, radius, sides, origin);
+        math::Basis storage;
+        const auto *chart =
+            Plot::PlanarProjection::edge_basis(polygon, storage);
+        HS_EXPECT_VEC(chart->v, frame.v, 1e-6f);
         ScratchScope scope(plot_arena());
         Fragments geodesic, planar;
         geodesic.bind(plot_arena(), sides + 2);

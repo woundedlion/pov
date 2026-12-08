@@ -161,6 +161,8 @@ inline void test_composed_authored_palette_harmony_clock() {
   using Mode = Pullback::Interp::Op::PaletteMode;
   for (int step = 0; step < 237; ++step)
     reference.step(Mode::TRIADIC);
+  // Bakes every cycle's display at the shared clock.
+  reference.restore_snapshot(reference.snapshot());
   ComposedFrameWhiteBox::advance_palette(effect, 237);
   AuthoredPaletteProbe::Params params{};
   for (uint8_t mode : {uint8_t(0), uint8_t(1), uint8_t(2), uint8_t(0)}) {
@@ -168,8 +170,6 @@ inline void test_composed_authored_palette_harmony_clock() {
     ComposedFrameWhiteBox::set_params(effect, params);
     ComposedFrameWhiteBox::advance(effect);
     const auto frame = effect.frame_for_test();
-    const auto snapshot = reference.snapshot();
-    reference.restore_snapshot(snapshot);
     for (float t : {.07f, .31f, .83f}) {
       const auto actual = frame.palette->get(t).color;
       const auto expected =

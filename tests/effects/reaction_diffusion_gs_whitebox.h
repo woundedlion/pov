@@ -325,36 +325,27 @@ struct GSWhiteBox {
    */
   static int check_render_kernel(GS &gs) {
     int weighted = 0;
-    ScratchScope guard(scratch_arena_a);
-    auto lattice = gs.orient_lattice();
     using Grid = Scan::Shader::SsaaGrid<DEFAULT_W, DEFAULT_H>;
-    if (!math::TrigLUT<DEFAULT_W, DEFAULT_H>::initialized)
-      math::TrigLUT<DEFAULT_W, DEFAULT_H>::init();
-    Grid grid;
-    for (int y = 0; y < DEFAULT_H; ++y) {
-      grid.set_row(y);
-      for (int x = 0; x < DEFAULT_W; ++x) {
-        Fragment frag;
-        frag.pos = math::pixel_to_vector<DEFAULT_W, DEFAULT_H>(x, y);
-        gs.seed_face_lut(frag);
-        const int center = gs.refine_render_center(frag.pos, lattice.get(),
-                                                   static_cast<int>(frag.v0));
-        float expected[GS::RD_K + 1][Grid::SAMPLES] = {};
-        float actual[GS::RD_K + 1][Grid::SAMPLES] = {};
-        gs.accumulate_stencil_ssaa2x2(grid, x, center, lattice.get(),
-                                      recorder(expected));
-        gs.accumulate_render_stencil(grid, x, center, lattice.get(),
-                                     recorder(actual));
-        for (int slot = 0; slot < GS::RD_K + 1; ++slot)
-          for (int sample = 0; sample < Grid::SAMPLES; ++sample) {
-            weighted += expected[slot][sample] != 0.0f;
-            HS_CONTEXT("px", x, y);
-            HS_CONTEXT("slot, sample", slot, sample);
-            HS_EXPECT_LE(fabsf(actual[slot][sample] - expected[slot][sample]),
-                         0.001f);
-          }
-      }
-    }
+    for_each_seeded_pixel<DEFAULT_W, DEFAULT_H>(
+        gs, [&](Grid &grid, int x, int y, const math::Vector &position,
+                int seed, const math::Vector *world_nodes) {
+          const int center =
+              gs.refine_render_center(position, world_nodes, seed);
+          float expected[GS::RD_K + 1][Grid::SAMPLES] = {};
+          float actual[GS::RD_K + 1][Grid::SAMPLES] = {};
+          gs.accumulate_stencil_ssaa2x2(grid, x, center, world_nodes,
+                                        recorder(expected));
+          gs.accumulate_render_stencil(grid, x, center, world_nodes,
+                                       recorder(actual));
+          for (int slot = 0; slot < GS::RD_K + 1; ++slot)
+            for (int sample = 0; sample < Grid::SAMPLES; ++sample) {
+              weighted += expected[slot][sample] != 0.0f;
+              HS_CONTEXT("px", x, y);
+              HS_CONTEXT("slot, sample", slot, sample);
+              HS_EXPECT_LE(fabsf(actual[slot][sample] - expected[slot][sample]),
+                           0.001f);
+            }
+        });
     return weighted;
   }
   /**
@@ -689,39 +680,38 @@ struct GSWhiteBox {
     int center_mismatches = 0;
     int max_channel = 0;
     uint64_t total_channel = 0;
+
+    /** @brief Accumulates coverage and channel errors for one pixel.
+     * @param got Rendered pixel.
+     * @param expected Reference pixel. */
+    void add(const Pixel &got, const Pixel &expected) {
+      const int dr = channel_gap(got.r, expected.r);
+      const int dg = channel_gap(got.g, expected.g);
+      const int db = channel_gap(got.b, expected.b);
+      const int pixel_max = std::max(dr, std::max(dg, db));
+      const bool got_lit = !is_black(got);
+      const bool expected_lit = !is_black(expected);
+      different += got != expected;
+      above_rounding += pixel_max > 2;
+      lit += got_lit || expected_lit;
+      coverage += got_lit != expected_lit;
+      hard += pixel_max > 4096;
+      max_channel = std::max(max_channel, pixel_max);
+      total_channel += dr + dg + db;
+    }
   };
 
   template <int W, int H>
   static ShaderError concentration_shader_error(GS &gs) {
-    ScratchScope guard(scratch_arena_a);
-    auto lattice = gs.orient_lattice();
-    if (!math::TrigLUT<W, H>::initialized)
-      math::TrigLUT<W, H>::init();
-    Scan::Shader::SsaaGrid<W, H> grid;
     ShaderError error;
-    for (int y = 0; y < H; ++y) {
-      grid.set_row(y);
-      for (int x = 0; x < W; ++x) {
-        Fragment frag;
-        frag.pos = math::pixel_to_vector<W, H>(x, y);
-        gs.seed_face_lut(frag);
-        const int seed = static_cast<int>(frag.v0);
-        const Pixel got =
-            gs.shade_pixel(seed, frag.pos, lattice.get(), grid, x);
-        const Pixel expected =
-            gs.shade_pixel_full(seed, frag.pos, lattice.get(), grid, x);
-        const int dr = channel_gap(got.r, expected.r);
-        const int dg = channel_gap(got.g, expected.g);
-        const int db = channel_gap(got.b, expected.b);
-        const bool got_lit = !is_black(got);
-        const bool expected_lit = !is_black(expected);
-        error.coverage += got_lit != expected_lit;
-        error.lit += got_lit || expected_lit;
-        error.max_channel =
-            std::max(error.max_channel, std::max(dr, std::max(dg, db)));
-        error.total_channel += dr + dg + db;
-      }
-    }
+    for_each_seeded_pixel<W, H>(gs, [&](auto &grid, int x, int,
+                                        const math::Vector &position, int seed,
+                                        const math::Vector *world_nodes) {
+      const Pixel got = gs.shade_pixel(seed, position, world_nodes, grid, x);
+      const Pixel expected =
+          gs.shade_pixel_full(seed, position, world_nodes, grid, x);
+      error.add(got, expected);
+    });
     return error;
   }
 
@@ -737,8 +727,8 @@ struct GSWhiteBox {
   template <typename Grid>
   static Pixel
   per_sample_reference(GS &gs, Grid &grid, int x, int seed, int shared_center,
-                       math::Vector *world_nodes, float noise, float shift,
-                       float lightness, ShaderError &error,
+                       const math::Vector *world_nodes, float noise,
+                       float shift, float lightness, ShaderError &error,
                        SharedShaderOptions options) {
     Pixel expected(0, 0, 0);
     for (int i = 0; i < Grid::SAMPLES; ++i) {
@@ -788,11 +778,11 @@ struct GSWhiteBox {
   }
 
   template <typename Grid>
-  static Pixel aggregate_reference(GS &gs, Grid &grid, int x, int seed,
-                                   int shared_center, math::Vector *world_nodes,
-                                   float noise, float shift, float lightness,
-                                   ShaderError &error,
-                                   SharedShaderOptions options) {
+  static Pixel
+  aggregate_reference(GS &gs, Grid &grid, int x, int seed, int shared_center,
+                      const math::Vector *world_nodes, float noise, float shift,
+                      float lightness, ShaderError &error,
+                      SharedShaderOptions options) {
     Pixel expected(0, 0, 0);
     double palette_mass[1 << Pigment::ID_BITS] = {};
     double total_mass = 0.0, concentration = 0.0;
@@ -854,67 +844,63 @@ struct GSWhiteBox {
 
   template <int W, int H>
   static ShaderError shared_shader_error(GS &gs, SharedShaderOptions options) {
-    ScratchScope guard(scratch_arena_a);
-    auto lattice = gs.orient_lattice();
-    math::Vector *world_nodes = lattice.get();
-    using Grid = Scan::Shader::SsaaGrid<W, H>;
-    if (!math::TrigLUT<W, H>::initialized)
-      math::TrigLUT<W, H>::init();
-    Grid grid;
     ShaderError error;
     std::vector<uint8_t> hot1(N), hot2(N);
     gs.fill_hot_flags(gs.state.B, hot1.data(), hot2.data(), N,
                       GS::to_q16(GS::B_CULL_THRESHOLD));
+    for_each_seeded_pixel<W, H>(gs, [&](auto &grid, int x, int,
+                                        const math::Vector &position, int seed,
+                                        const math::Vector *world_nodes) {
+      int shared_center = gs.refine_render_center(position, world_nodes, seed);
+      if (shared_center != gs.refine_center(position, world_nodes, seed))
+        ++error.center_mismatches;
+      Pixel got = options.full_kernel
+                      ? gs.shade_pixel_full(seed, position, world_nodes, grid,
+                                            x, hot1.data())
+                      : gs.shade_pixel(seed, position, world_nodes, grid, x,
+                                       hot1.data());
+      float noise =
+          gs.sample_color_noise(gs.inverse_orientation.apply(position));
+      float shift = noise * gs.params.hue_shift;
+      float lightness = std::max(0.0f, noise) * gs.params.shimmer;
+
+      const Pixel expected =
+          options.aggregate_color
+              ? aggregate_reference(gs, grid, x, seed, shared_center,
+                                    world_nodes, noise, shift, lightness, error,
+                                    options)
+              : per_sample_reference(gs, grid, x, seed, shared_center,
+                                     world_nodes, noise, shift, lightness,
+                                     error, options);
+      error.add(got, expected);
+    });
+    return error;
+  }
+
+private:
+  /** @brief Visits each SSAA grid pixel with its position and lattice seed.
+   * @tparam W Frame width.
+   * @tparam H Frame height.
+   * @tparam Visit Pixel callback type.
+   * @param gs Effect whose lattice is sampled.
+   * @param visit Receives the grid, pixel coordinates, direction, seed and
+   *              oriented lattice. */
+  template <int W, int H, typename Visit>
+  static void for_each_seeded_pixel(GS &gs, Visit &&visit) {
+    ScratchScope guard(scratch_arena_a);
+    auto lattice = gs.orient_lattice();
+    if (!math::TrigLUT<W, H>::initialized)
+      math::TrigLUT<W, H>::init();
+    Scan::Shader::SsaaGrid<W, H> grid;
     for (int y = 0; y < H; ++y) {
       grid.set_row(y);
       for (int x = 0; x < W; ++x) {
         Fragment frag;
         frag.pos = math::pixel_to_vector<W, H>(x, y);
         gs.seed_face_lut(frag);
-        int seed = static_cast<int>(frag.v0);
-        int shared_center =
-            gs.refine_render_center(frag.pos, world_nodes, seed);
-        if (shared_center != gs.refine_center(frag.pos, world_nodes, seed))
-          ++error.center_mismatches;
-        Pixel got = options.full_kernel
-                        ? gs.shade_pixel_full(seed, frag.pos, world_nodes, grid,
-                                              x, hot1.data())
-                        : gs.shade_pixel(seed, frag.pos, world_nodes, grid, x,
-                                         hot1.data());
-        float noise =
-            gs.sample_color_noise(gs.inverse_orientation.apply(frag.pos));
-        float shift = noise * gs.params.hue_shift;
-        float lightness = std::max(0.0f, noise) * gs.params.shimmer;
-
-        const Pixel expected =
-            options.aggregate_color
-                ? aggregate_reference(gs, grid, x, seed, shared_center,
-                                      world_nodes, noise, shift, lightness,
-                                      error, options)
-                : per_sample_reference(gs, grid, x, seed, shared_center,
-                                       world_nodes, noise, shift, lightness,
-                                       error, options);
-        const int dr = channel_gap(got.r, expected.r);
-        const int dg = channel_gap(got.g, expected.g);
-        const int db = channel_gap(got.b, expected.b);
-        const int pixel_max = std::max(dr, std::max(dg, db));
-        const bool got_lit = !is_black(got);
-        const bool expected_lit = !is_black(expected);
-        if (got != expected)
-          ++error.different;
-        if (pixel_max > 2)
-          ++error.above_rounding;
-        if (got_lit || expected_lit)
-          ++error.lit;
-        if (got_lit != expected_lit)
-          ++error.coverage;
-        if (pixel_max > 4096)
-          ++error.hard;
-        error.max_channel = std::max(error.max_channel, pixel_max);
-        error.total_channel += dr + dg + db;
+        visit(grid, x, y, frag.pos, static_cast<int>(frag.v0), lattice.get());
       }
     }
-    return error;
   }
 };
 

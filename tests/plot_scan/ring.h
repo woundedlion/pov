@@ -338,41 +338,5 @@ inline void test_ring_collapsed_endpoints_sample_axis_point() {
   }
 }
 
-/** @brief Polygon corners keep their antipode-folded positions and order at
- *         radii on both sides of the equator, with the planar chart centred
- *         on the far pole past radius 1. */
-inline void test_polygon_corners_keep_folded_positions() {
-  const math::Basis b = oblique_ring_basis();
-  const math::Basis antipodal{-b.u, -b.v, b.w};
-  constexpr float PHASE = 0.4f;
-  for (int sides : {3, 5})
-    for (float radius : {0.3f, 0.95f, 1.05f, 1.7f}) {
-      HS_CONTEXT("sides / radius (x100)", sides, int(radius * 100));
-      const bool far = radius > 1.0f;
-      const math::Basis &frame = far ? antipodal : b;
-      const float folded = far ? 2.0f - radius : radius;
-      const float origin = PHASE + math::PI_F / sides;
-      ScratchScope scope(plot_arena());
-      Fragments geodesic, planar;
-      geodesic.bind(plot_arena(), sides + 2);
-      planar.bind(plot_arena(), sides + 2);
-      const Render::Polygon polygon(b, radius, sides, PHASE);
-      Plot::Polygon<Plot::GeodesicProjection>::sample(geodesic, polygon);
-      Plot::Polygon<Plot::PlanarProjection>::sample(planar, polygon);
-      HS_EXPECT_SIZE_OR_RETURN(geodesic, size_t(sides + 1));
-      HS_EXPECT_SIZE_OR_RETURN(planar, size_t(sides + 1));
-      for (int k = 0; k <= sides; ++k) {
-        const math::Vector corner = ring_reference_point(
-            frame, folded, origin, double(k % sides) / sides);
-        HS_EXPECT_VEC(geodesic[k].pos, corner, 2e-6f);
-        HS_EXPECT_VEC(planar[k].pos, corner, 2e-6f);
-      }
-      math::Basis storage;
-      const math::Basis *chart =
-          Plot::PlanarProjection::edge_basis(polygon, storage);
-      HS_EXPECT_VEC(chart->v, far ? -b.v : b.v, 1e-6f);
-    }
-}
-
 } // namespace plot_scan_tests
 } // namespace hs_test

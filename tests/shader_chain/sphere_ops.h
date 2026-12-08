@@ -456,8 +456,7 @@ inline void test_shader_chain_lens_controls() {
 /** @brief Twist-axis presets cross the signed seam along the shorter arc. */
 inline void test_shader_chain_twist_axis_short_arc() {
   using Twist = In::Op::LensTwist;
-  const auto *op = In::find_operator(Twist::ID);
-  HS_EXPECT_TRUE(op != nullptr);
+  const auto *op = require_operator(Twist::ID);
   if (op == nullptr)
     return;
   for (const float direction : {-1.0f, 1.0f}) {

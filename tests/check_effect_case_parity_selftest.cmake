@@ -45,6 +45,9 @@ string(REPLACE "  if (effects_full_suite()) {\n    run_effect_case_beta();\n  }\
 check_fixture("${demoted}" FALSE "membership/tier mismatch")
 string(REPLACE "if (effects_full_suite())" "if (!effects_full_suite())" inverted "${focused}")
 check_fixture("${inverted}" FALSE "unsupported full-suite predicate")
+string(REPLACE "  run_effect_case_alpha();\n"
+  "  if (effects_full_suite()) run_effect_case_alpha();\n" braceless "${focused}")
+check_fixture("${braceless}" FALSE "unsupported full-suite predicate")
 string(REPLACE "effects_full_suite()" "hs_test::effects_full_suite()" qualified "${focused}")
 check_fixture("${qualified}" TRUE "")
 string(REPLACE "hs_test::effects_full_suite()" "!hs_test::effects_full_suite()" inverted_qualified "${qualified}")

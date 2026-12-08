@@ -11,7 +11,7 @@ function(effect_runner_cases path output only_output)
   string(FIND "${text}" "${signature}" start)
   string(SUBSTRING "${text}" ${start} -1 text)
   string(REGEX MATCHALL
-    "if[ \t\r\n]*\\([^{};]*\\)[ \t\r\n]*\\{|[{}]|run_effect_case_[A-Za-z0-9_]+[ \t\r\n]*\\([ \t\r\n]*\\)[ \t\r\n]*;"
+    "if[ \t\r\n]*\\([^{};]*\\)[ \t\r\n]*\\{|[{}]|run_effect_case_[A-Za-z0-9_]+[ \t\r\n]*\\([ \t\r\n]*\\)[ \t\r\n]*;|effects_full_suite[ \t\r\n]*\\("
     tokens "${text}")
   set(depth 0)
   set(skip_depth 0)
@@ -43,6 +43,8 @@ function(effect_runner_cases path output only_output)
       if(depth EQUAL 0)
         break()
       endif()
+    elseif(token MATCHES "^effects_full_suite")
+      message(FATAL_ERROR "${path}: unsupported full-suite predicate: ${token}")
     elseif(token MATCHES "^(run_effect_case_[A-Za-z0-9_]+)")
       set(name "${CMAKE_MATCH_1}")
       if(skip_depth)

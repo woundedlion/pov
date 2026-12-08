@@ -12,6 +12,7 @@
 #include <algorithm>
 #include <cmath>
 #include <vector>
+#include "core/math/pixel_mapping.h"
 #include "core/render/filter/screen_anti_alias.h"
 #include "core/render/filter/world_mobius.h"
 #include "core/render/filter/world_orient.h"
@@ -21,6 +22,7 @@
 #include "core/render/scan/raster.h"
 #include "core/render/sdf/rings.h"
 #include "tests/composed_effect/context.h"
+#include "tests/pixel_test_util.h"
 
 namespace hs_test::composed_effect_tests {
 
@@ -62,18 +64,6 @@ template <int W, int H> struct PlacedMaterialStages {
     return Render::bind_single_valued(Scan::stage_at<0>(stages));
   }
 };
-
-/** @brief Unit display direction of a pixel center.
- * @tparam W,H Canvas dimensions.
- * @param x Column.
- * @param y Row.
- * @return The direction a field column shades at that pixel. */
-template <int W, int H> math::Vector material_pixel_direction(int x, int y) {
-  const float s = math::TrigLUT<W, H>::sin_phi[y];
-  return {s * math::TrigLUT<W, H>::cos_theta(x),
-          math::TrigLUT<W, H>::cos_phi[y],
-          s * math::TrigLUT<W, H>::sin_theta[x]};
-}
 
 /** @brief Largest channel or scaled alpha difference of two colors.
  * @param a First color.
@@ -153,14 +143,13 @@ void compare_bound_material(const char *label, const Interval &interval,
     const auto at = placement.at(t);
     auto column = material.template column<W, H>(at, x, 0.5f);
     for (int y = 1; y < H - 1; y += 3) {
-      const math::Vector local =
-          at.to_local(material_pixel_direction<W, H>(x, y));
+      const math::Vector local = at.to_local(math::pixel_to_vector<W, H>(x, y));
       Color4 field;
       if constexpr (std::is_invocable_v<decltype(column) &, float, float>)
         field = column(math::TrigLUT<W, H>::sin_phi[y],
                        math::TrigLUT<W, H>::cos_phi[y]);
       else
-        field = column(material_pixel_direction<W, H>(x, y));
+        field = column(math::pixel_to_vector<W, H>(x, y));
       Color4 expected = fresh_material_shade<P>(interval, local, t);
       const float other = t < 0.5f ? t + 0.5f : t - 0.5f;
       time_differs += material_color_difference(
@@ -483,9 +472,7 @@ inline void test_field_write_operations() {
     }
     effect.advance_display();
     std::vector<Pixel> pixels;
-    for (int y = 0; y < H; ++y)
-      for (int x = 0; x < W; ++x)
-        pixels.push_back(effect.get_pixel(x, y));
+    capture_frame<W, H>(effect, pixels);
     return pixels;
   };
   const auto over = [](const Pixel &under, const Pixel &color, float alpha) {

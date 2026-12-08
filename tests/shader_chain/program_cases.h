@@ -262,7 +262,6 @@ inline void test_shader_chain_schema_color() {
   HS_EXPECT_STREQ(colorize.schema[COLOR_FIELDS + 2].id, "brightness-envelope");
   HS_EXPECT_EQ(colorize.schema[COLOR_FIELDS + 2].enum_count, 5);
   const auto *modulate = require_operator("color.modulate.v1");
-  HS_EXPECT_TRUE(modulate != nullptr);
   if (modulate) {
     HS_EXPECT_EQ(modulate->input, In::CarrierId::COLOR);
     HS_EXPECT_EQ(modulate->output, In::CarrierId::COLOR);

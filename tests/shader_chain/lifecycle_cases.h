@@ -800,7 +800,7 @@ inline void test_shader_chain_operator_states_sample_clocks() {
       color, In::Op::temporal_interval(color_from, color_to), 0, 0.5f);
   HS_EXPECT_NEAR(std::remainder(color.oscillation_phase, 1.0f), 0.0f, 1e-6f);
   const auto *modulate = require_operator(In::Op::ModulateColorV1::ID);
-  HS_EXPECT_TRUE(modulate != nullptr &&
+  HS_EXPECT_TRUE(modulate == nullptr ||
                  modulate->runtime.sample_state == nullptr);
 }
 
