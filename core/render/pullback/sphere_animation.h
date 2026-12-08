@@ -36,6 +36,8 @@ constexpr size_t wave_slot(uint32_t burst, size_t wave) {
 
 /** @brief Four-wave ripple burst controls. */
 struct BurstRippleParams : Surface::PeriodicRippleParams {
+  constexpr bool operator==(const BurstRippleParams &) const = default;
+
   static constexpr char OPERATOR_ID[] =
       "sphere.displace.ripple.v2";  ///< Catalog identity.
   float burst_rate = 1.0f / 128.0f; ///< Bursts per frame.

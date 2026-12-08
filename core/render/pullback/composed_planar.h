@@ -156,6 +156,8 @@ template <typename Resource> consteval uint16_t family_mask() {
  * @tparam Kinds Planar kernels included in the effect.
  */
 template <PlanarKind... Kinds> struct PlanarSelectorParams {
+  constexpr bool operator==(const PlanarSelectorParams &) const = default;
+
   /// Authored source kinds, in weight-vector order.
   static constexpr std::array<PlanarKind, sizeof...(Kinds)> COMPILED_KINDS{
       Kinds...};

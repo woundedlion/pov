@@ -142,6 +142,26 @@ struct IntervalDelta<Resource> {
   const Modulation::Prepared *previous_modulation;
 };
 
+/** @brief Compares a parameter family's controls.
+ * @tparam Family Parameter family.
+ * @param a Outgoing controls.
+ * @param b Incoming controls.
+ * @return Whether both endpoints have equal controls. */
+template <typename Family>
+HS_SIZE_FLASH_MEMBER inline bool same_interval_family(const Family &a,
+                                                      const Family &b) {
+  if constexpr (std::is_empty_v<Family>)
+    return true;
+  else {
+    static_assert(
+        requires {
+          static_cast<bool (Family::*)(const Family &) const>(
+              &Family::operator==);
+        }, "interval parameter family must define its own equality");
+    return a == b;
+  }
+}
+
 /** @brief Shared preparation for column samples of one frame interval. */
 template <typename Frame> class FrameInterval {
   using Params = decltype(Frame::params);
@@ -158,23 +178,11 @@ template <typename Frame> class FrameInterval {
   ComposedDetail::ResourceStorage<ComposedDetail::ResourceMobiusInterval,
                                   typename Params::ResourceTypes>
       mobius_intervals;
-  bool constant_params;
-  uint32_t constant_families = 0;
+  uint32_t varying_families = 0;
   float oscillation_delta;
+  bool same_projection_controls = true;
   bool same_palette;
   bool phase_compatible = true;
-
-  /** @brief Matches projection controls when that family exists.
-   * @param a Previous endpoint.
-   * @param b Current endpoint.
-   * @return Whether both endpoints share projection controls. */
-  static bool same_projection_controls(const Frame &a, const Frame &b) {
-    if constexpr (Params::template HAS<"projection">)
-      return std::memcmp(&a.params.template get<"projection">(),
-                         &b.params.template get<"projection">(),
-                         sizeof(b.params.template get<"projection">())) == 0;
-    return true;
-  }
 
   /** @brief Borrows shared Mobius exponentials for this sampled context.
    * @param frame Sampled context. */
@@ -197,7 +205,6 @@ public:
       : from(a), to(b),
         projection(a.projection_conjugate, b.projection_conjugate),
         outer(a.outer_conjugate, b.outer_conjugate),
-        constant_params(std::memcmp(&a.params, &b.params, sizeof(Params)) == 0),
         oscillation_delta(Spacetime::ClockInterval::prepare_delta(
             a.palette_oscillation_phase, b.palette_oscillation_phase, 1.0f)),
         same_palette(same_interval_palette(
@@ -209,18 +216,16 @@ public:
             ComposedDetail::ResourceList<Resources...> *) {
           return sizeof...(Resources);
         }(static_cast<typename Params::ResourceTypes *>(nullptr)) <= 32,
-        "constant_families holds one bit per parameter family");
+        "varying_families holds one bit per parameter family");
     int family = 0;
-    if (!constant_params)
-      b.params.visit(
-          [&]<typename Resource>(const auto &) __attribute__((always_inline)) {
-            const auto &start = a.params.template get<Resource::KEY>();
-            const auto &end = b.params.template get<Resource::KEY>();
-            if (std::memcmp(&start, &end, sizeof(end)) == 0)
-              constant_families |= 1u << family;
-            ++family;
-          });
-    b.params.visit([&]<typename Resource>(const auto &) HS_HOT_INLINE {
+    b.params.visit([&]<typename Resource>(const auto &params) HS_HOT_INLINE {
+      const bool same_controls =
+          same_interval_family(a.params.template get<Resource::KEY>(), params);
+      if (!same_controls)
+        varying_families |= 1u << family;
+      ++family;
+      if constexpr (Resource::KEY.view() == "projection")
+        same_projection_controls = same_controls;
       auto &delta = deltas.template get<Resource::KEY>();
       const auto &start = a.resources.template get<Resource::KEY>();
       const auto &end = b.resources.template get<Resource::KEY>();
@@ -254,12 +259,9 @@ public:
             start.angle, end.angle, math::TWO_PI_F);
         delta.magnitude = end.magnitude - start.magnitude;
         auto &cache = mobius_intervals.template get<Resource::KEY>();
-        const auto &a_params = a.params.template get<Resource::KEY>();
-        const auto &b_params = b.params.template get<Resource::KEY>();
-        cache.active = start.magnitude == end.magnitude &&
-                       std::memcmp(&a_params, &b_params, sizeof(b_params)) == 0;
+        cache.active = same_controls && start.magnitude == end.magnitude;
         if (cache.active)
-          cache.base = Lens::prepare_mobius(b_params, 0.0f, end.magnitude);
+          cache.base = Lens::prepare_mobius(params, 0.0f, end.magnitude);
       } else if constexpr (Resource::KIND == ResourceKind::MODULATION) {
         const auto &previous =
             a.params.template get<Resource::KEY>().modulation;
@@ -374,11 +376,11 @@ private:
     }
     frame.projection_conjugate = projection.sample(fraction);
     frame.outer_conjugate = outer.sample(fraction);
-    if (!constant_params) {
+    if (varying_families) {
       int family = 0;
       frame.params.visit(
           [&]<typename Resource>(auto &value) __attribute__((always_inline)) {
-            if (!(constant_families & (1u << family))) {
+            if (varying_families & (1u << family)) {
               const auto &a = from.params.template get<Resource::KEY>();
               const auto &b = to.params.template get<Resource::KEY>();
               if constexpr (HAS_PLANAR)
@@ -401,7 +403,9 @@ private:
         from.palette_mapping, to.palette_mapping, fraction);
     frame.palette_oscillation_phase = Spacetime::ClockInterval::apply(
         from.palette_oscillation_phase, oscillation_delta, fraction);
+    int family_index = 0;
     frame.params.visit([&]<typename Resource>(const auto &family) {
+      const uint32_t family_bit = 1u << family_index++;
       auto &clock = frame.resources.template get<Resource::KEY>();
       const auto &start = from.resources.template get<Resource::KEY>();
       const auto &delta = deltas.template get<Resource::KEY>();
@@ -425,10 +429,7 @@ private:
           SphereAnimation::rewind_wave_ages(clock.waves, delta_value, fraction);
           clock.radial_fraction = delta_value == 1 ? fraction : 1.0f;
           if (clock.radial_tables &&
-              (delta_value > 1 ||
-               std::memcmp(&from.params.template get<Resource::KEY>(),
-                           &to.params.template get<Resource::KEY>(),
-                           sizeof(family)) != 0))
+              (delta_value > 1 || (varying_families & family_bit)))
             clock.radial_tables = nullptr;
         } else if constexpr (std::is_same_v<typename Resource::Family,
                                             PeriodicRippleParams>)
@@ -461,7 +462,7 @@ private:
           resource.phase_noise_previous =
               from.resources.template get<Resource::KEY>().phase_noise_current;
           resource.phase_noise_fraction = fraction;
-          if (!same_projection_controls(from, to)) {
+          if (!same_projection_controls) {
             resource.phase_noise_previous = {};
             resource.phase_noise_current = {};
           }

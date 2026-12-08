@@ -85,6 +85,9 @@ inline constexpr auto TILING_SOLID_IDS = [] {
 
 /** @brief Registry solid and scalar controls for Tiling. */
 struct SphericalTilingSourceParams {
+  constexpr bool
+  operator==(const SphericalTilingSourceParams &) const = default;
+
   static constexpr const char *OPERATOR_ID =
       "sample.spherical-tiling.v1"; ///< Catalog identity.
   static constexpr uint8_t DEFAULT_SOLID =

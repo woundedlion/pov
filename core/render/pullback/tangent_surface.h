@@ -31,6 +31,8 @@ inline constexpr const char *AUTHORED_ROSSBY_ORDER_IDS[] = {
 
 /** @brief Curl-noise controls with authored numerical topology. */
 struct AuthoredSurfaceNoiseParams : SurfaceNoiseParams {
+  constexpr bool operator==(const AuthoredSurfaceNoiseParams &) const = default;
+
   uint8_t basis =
       static_cast<uint8_t>(math::NoiseBasis::SIMPLEX); ///< Noise basis.
   uint8_t integrator = 0;                              ///< Integration scheme.
@@ -49,6 +51,9 @@ struct AuthoredSurfaceNoiseParams : SurfaceNoiseParams {
 
 /** @brief Directed-noise controls with an authored noise basis. */
 struct AuthoredDirectSurfaceParams : DirectSurfaceParams {
+  constexpr bool
+  operator==(const AuthoredDirectSurfaceParams &) const = default;
+
   uint8_t basis =
       static_cast<uint8_t>(math::NoiseBasis::SIMPLEX); ///< Noise basis.
   /// Noise basis selector.
@@ -186,6 +191,8 @@ inline constexpr float POTENTIAL_AMPLITUDE_LIMIT = 4.0f;
 
 /** @brief One authored scalar-potential term. */
 struct PotentialTermParams {
+  constexpr bool operator==(const PotentialTermParams &) const = default;
+
   uint8_t type = 0;       ///< Scalar potential topology.
   uint8_t kind = 0;       ///< Toroidal or poloidal component.
   uint8_t l = 1;          ///< Harmonic degree.
@@ -196,6 +203,8 @@ struct PotentialTermParams {
 
 /** @brief Four-term polynomial field controls. */
 struct PotentialParams {
+  constexpr bool operator==(const PotentialParams &) const = default;
+
   static constexpr float PHASE_PERIOD = math::TWO_PI_F; ///< Azimuthal period.
   float strength = 0.05f;           ///< Signed fixed-step scale.
   float orientation_azimuth = 0.0f; ///< Polar-axis azimuth.
@@ -333,6 +342,8 @@ struct PotentialParams {
 
 /** @brief Rossby-Haurwitz field controls. */
 struct RossbyHaurwitzParams {
+  constexpr bool operator==(const RossbyHaurwitzParams &) const = default;
+
   static constexpr float PHASE_PERIOD = math::TWO_PI_F; ///< Azimuthal period.
   float strength = 0.05f; ///< Signed fixed-step scale.
   float omega = 0.0f;     ///< Zonal peak-speed amplitude.
@@ -365,6 +376,8 @@ struct RossbyHaurwitzParams {
 
 /** @brief Rotating invariant field controls. */
 struct SymmetricParams {
+  constexpr bool operator==(const SymmetricParams &) const = default;
+
   static constexpr float PHASE_PERIOD = math::TWO_PI_F; ///< Rotation period.
   float strength = 0.05f; ///< Signed fixed-step scale.
   float speed = 0.0f;     ///< Field rotation per frame, radians.

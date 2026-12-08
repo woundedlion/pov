@@ -210,6 +210,8 @@ struct NoiseParams {
 
 /** @brief Passive parameters for `PlaneCoupledGrid`. */
 struct GridSourceParams {
+  constexpr bool operator==(const GridSourceParams &) const = default;
+
   float pattern_freq = 1.0f; /**< Scale applied to the warped plane
                                    coordinates before the grid is sampled. */
   float speed = 0.0f;        /**< Per-frame advance of the coupling phase. */
@@ -221,6 +223,8 @@ struct GridSourceParams {
 
 /** @brief Passive parameters for `PlaneInterference`. */
 struct TwinWaveSourceParams {
+  constexpr bool operator==(const TwinWaveSourceParams &) const = default;
+
   float pattern_freq = 1.0f;   /**< Plane-coordinate scale before sampling. */
   float speed = 0.0f;          /**< Per-frame advance of the primary phase. */
   float secondary_rate = 0.0f; /**< Secondary phase rate, as a multiple of
@@ -231,6 +235,8 @@ struct TwinWaveSourceParams {
 
 /** @brief Passive parameters for `PlaneBands`. */
 struct BandsSourceParams {
+  constexpr bool operator==(const BandsSourceParams &) const = default;
+
   float pattern_freq = 1.0f; ///< Radians per plane-coordinate unit.
   float angle = 0.0f; ///< Band angle counterclockwise from horizontal, radians.
 };
@@ -240,6 +246,8 @@ enum class SpiralCoordinateSystem : uint8_t { PLANE, EQUIRECTANGULAR };
 
 /** @brief Passive parameters for `PlaneSpiral`. */
 struct SpiralSourceParams {
+  constexpr bool operator==(const SpiralSourceParams &) const = default;
+
   float pattern_freq = 1.0f; /**< Plane-coordinate scale before sampling. */
   float arms = 3.0f; /**< Spiral arms, rounded to whole; 0 draws concentric
                           rings. */
@@ -252,6 +260,8 @@ struct SpiralSourceParams {
 
 /** @brief Passive parameters for `PlaneNoise`. */
 struct NoiseSourceParams {
+  constexpr bool operator==(const NoiseSourceParams &) const = default;
+
   float noise_scale = 1.0f;    /**< Spatial scale of the sampled field. */
   float noise_contrast = 0.0f; /**< Contour sharpening applied to the sample. */
   float noise_time_rate = 0.0f; /**< Per-frame advance of the noise time
@@ -276,6 +286,8 @@ enum class TessellationFill : uint8_t {
  * one lattice period for squares and hexagons and period / sqrt(3) for
  * triangles. */
 struct TessellationCellParams {
+  constexpr bool operator==(const TessellationCellParams &) const = default;
+
   float cell_scale = 1.0f;     /**< Lattice periods per plane unit. */
   float cell_shape = 0.0f;     /**< Primitive, from a circle at 0 to the cell
                                     polygon at 1. */
@@ -286,6 +298,8 @@ struct TessellationCellParams {
 
 /** @brief Edge-band controls of a tessellation, in cell units. */
 struct TessellationEdgeParams {
+  constexpr bool operator==(const TessellationEdgeParams &) const = default;
+
   float cell_scale = 1.0f;      /**< Lattice periods per plane unit. */
   float line_thickness = 0.04f; /**< Edge half-width. */
   float line_softness = 0.02f;  /**< Width of the antialiased edge. */
@@ -294,6 +308,8 @@ struct TessellationEdgeParams {
 /** @brief Passive parameters for `PlaneTessellation`: the controls of both
     fills. */
 struct TessellationSourceParams : TessellationCellParams {
+  constexpr bool operator==(const TessellationSourceParams &) const = default;
+
   float line_thickness = 0.04f; /**< Edge half-width in cell units. */
   float line_softness = 0.02f;  /**< Width of the antialiased edge. */
 };

@@ -1636,6 +1636,22 @@ inline void test_millefiori_radial_table_interval() {
   using Provider = Pullback::SurfaceProvider<FX::Binding, BurstRippleParams,
                                              true, "displace">;
   HS_EXPECT_TRUE(Provider::radial_tables(current) == nullptr);
+
+  auto &previous_params = previous.params.template get<"displace">();
+  const auto &current_params = current.params.template get<"displace">();
+  auto *bytes = reinterpret_cast<unsigned char *>(&previous_params);
+  const auto *current_bytes =
+      reinterpret_cast<const unsigned char *>(&current_params);
+  const size_t end =
+      reinterpret_cast<const unsigned char *>(&previous_params.random_center) -
+      bytes + sizeof(previous_params.random_center);
+  HS_EXPECT_LT(end, sizeof(previous_params));
+  for (size_t byte = end; byte < sizeof(previous_params); ++byte)
+    bytes[byte] = current_bytes[byte] ^ 0xff;
+  HS_EXPECT_NE(
+      std::memcmp(&previous_params, &current_params, sizeof(previous_params)),
+      0);
+
   const Pullback::FrameInterval interval(previous, current);
   for (float fraction : {0.0f, 0.25f, 0.75f, 1.0f}) {
     const auto frame = interval.at(fraction);
@@ -1660,6 +1676,11 @@ inline void test_millefiori_radial_table_interval() {
   const auto changed = Pullback::FrameInterval(previous, current).at(0.5f);
   HS_EXPECT_TRUE(changed.resources.template get<"displace">().radial_tables ==
                  nullptr);
+  previous_params = current_params;
+  previous_params.random_center ^= 1;
+  const auto changed_topology =
+      Pullback::FrameInterval(previous, current).at(0.5f);
+  HS_EXPECT_TRUE(Provider::radial_tables(changed_topology) == nullptr);
 }
 
 /** @brief Constant logarithmic parameter families retain their endpoint bits. */

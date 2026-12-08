@@ -467,6 +467,8 @@ enum class FieldCoverageKind : uint8_t {
 
 /** @brief Extended controls for atlas and selectable-hemisphere projections. */
 struct AtlasProjectionParams : ProjectionParams {
+  constexpr bool operator==(const AtlasProjectionParams &) const = default;
+
   float coordinate_scale = 1.0f;               ///< Plane coordinate scale.
   float layout_scroll = 0.0f;                  ///< Peirce strip translation.
   float standard_parallel = math::PI_F / 4.0f; ///< Bonne reference latitude.

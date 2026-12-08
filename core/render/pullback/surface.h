@@ -32,6 +32,8 @@ inline constexpr const char *FIELD_RANGE_WARNING =
  *        (Pullback::Surface::CurlNoise).
  */
 struct SurfaceNoiseParams {
+  constexpr bool operator==(const SurfaceNoiseParams &) const = default;
+
   static constexpr char OPERATOR_ID[] =
       "sphere.displace.curl.v2"; ///< Catalog identity.
   float scale = 1.0f;    /**< Spatial scale of the displacement field. */
@@ -59,6 +61,8 @@ static_assert(field_defaults_in_range<SurfaceNoiseParams>());
  *        (Pullback::Surface::DirectNoise).
  */
 struct DirectSurfaceParams {
+  constexpr bool operator==(const DirectSurfaceParams &) const = default;
+
   static constexpr char OPERATOR_ID[] =
       "sphere.displace.direct.v2"; ///< Catalog identity.
   float scale = 1.0f;     /**< Spatial scale of the displacement field. */
@@ -87,6 +91,8 @@ static_assert(field_defaults_in_range<DirectSurfaceParams>());
 
 /** @brief Parameters for a periodically expanding spherical ripple. */
 struct PeriodicRippleParams {
+  constexpr bool operator==(const PeriodicRippleParams &) const = default;
+
   float period = 80.0f;        /**< Frames per ripple cycle. */
   float strength = 0.15f;      /**< Peak angular displacement. */
   float decay = 0.1f;          /**< Attenuation with distance from center. */

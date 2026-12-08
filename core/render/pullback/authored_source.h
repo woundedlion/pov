@@ -13,6 +13,9 @@ namespace Pullback::Source {
 
 /** @brief Projected noise controls with an authored octave basis. */
 struct AuthoredProjectedNoiseSourceParams : ProjectedNoiseSourceParams {
+  constexpr bool
+  operator==(const AuthoredProjectedNoiseSourceParams &) const = default;
+
   uint8_t basis = 0; ///< Noise-basis catalog index.
   /// Catalog values of the basis selector.
   static constexpr auto &BASIS_IDS = math::NOISE_BASIS_IDS;

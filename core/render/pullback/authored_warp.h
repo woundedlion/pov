@@ -31,6 +31,8 @@ consteval auto warp_edge_width_fields() {
 
 /** @brief Affine controls with a per-preset path-length selector. */
 struct AuthoredAffineParams : AffineParams {
+  constexpr bool operator==(const AuthoredAffineParams &) const = default;
+
   uint8_t path_length = 1; ///< Whether the step contributes path length.
 
   /// Catalog values of the path-length selector.
@@ -45,6 +47,8 @@ struct AuthoredAffineParams : AffineParams {
 
 /** @brief Wave-shear controls with a runtime envelope. */
 struct AuthoredWaveShearParams : WaveShearParams {
+  constexpr bool operator==(const AuthoredWaveShearParams &) const = default;
+
   uint8_t envelope = 0; ///< Envelope catalog index.
   /// Numeric controls, including runtime envelope width.
   static constexpr auto FIELDS =
@@ -60,6 +64,8 @@ struct AuthoredWaveShearParams : WaveShearParams {
 };
 /** @brief Vector-noise controls with runtime basis and envelope. */
 struct AuthoredVectorNoiseParams : VectorNoiseParams {
+  constexpr bool operator==(const AuthoredVectorNoiseParams &) const = default;
+
   uint8_t basis = 0;    ///< Noise-basis catalog index.
   uint8_t envelope = 0; ///< Envelope catalog index.
   /// Numeric controls, including runtime envelope width.
@@ -80,6 +86,8 @@ struct AuthoredVectorNoiseParams : VectorNoiseParams {
 };
 /** @brief Polar chart controls with runtime mode and harmonic. */
 struct AuthoredPolarParams : PolarParams {
+  constexpr bool operator==(const AuthoredPolarParams &) const = default;
+
   uint8_t mode = 0;     ///< Linear or logarithmic catalog index.
   uint8_t harmonic = 0; ///< Harmonic minus one.
   /// Catalog values of the mode selector.
@@ -98,6 +106,8 @@ struct AuthoredPolarParams : PolarParams {
 };
 /** @brief Curl-flow controls with runtime basis and integrator. */
 struct AuthoredCurlFlowParams : CurlFlowParams {
+  constexpr bool operator==(const AuthoredCurlFlowParams &) const = default;
+
   uint8_t basis = 0;      ///< Noise-basis catalog index.
   uint8_t integrator = 0; ///< Integration substeps are two to this power.
   /// Catalog values of the basis selector.

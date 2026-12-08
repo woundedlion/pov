@@ -34,6 +34,8 @@ enum class SphereCellOutput : uint8_t { BORDERS, CENTERS, CELL_VALUE };
 
 /** @brief Passive spherical cell controls. */
 struct SphereCellsParams {
+  constexpr bool operator==(const SphereCellsParams &) const = default;
+
   float count = 42.0f; ///< Rounded seed count for generated layouts.
   float seed = 0.0f; ///< Rounded seed for scattered positions and cell values.
   float line_thickness = 0.06f; ///< Border half-width in mean cell spacings.

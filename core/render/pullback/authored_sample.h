@@ -17,6 +17,8 @@ namespace Pullback {
 /** @brief The parameters every plane-to-field Sample crossing family carries:
     the edge-fade width and the weight and coverage enum8s. */
 struct SampleCrossingParams {
+  constexpr bool operator==(const SampleCrossingParams &) const = default;
+
   /** Edge-fade band width; read only under edge-fade coverage. */
   float edge_width = 0.1f;
   /** WeightMode topology value. */
@@ -82,6 +84,9 @@ inline constexpr float EXTENDED_DRIFT_MAX = 2.0f;
 /** @brief Twin-wave source controls with the catalog's extended drift range.
  */
 struct AuthoredTwinWaveSourceParams : TwinWaveSourceParams {
+  constexpr bool
+  operator==(const AuthoredTwinWaveSourceParams &) const = default;
+
   /// Numeric controls with drift through two radians per frame.
   static constexpr auto FIELDS = [] {
     auto fields = concat_fields<AuthoredTwinWaveSourceParams>(
@@ -97,6 +102,8 @@ struct AuthoredTwinWaveSourceParams : TwinWaveSourceParams {
 /** @brief A planar source's numeric and runtime crossing controls.
  * @tparam Family Source-specific controls. */
 template <typename Family> struct AuthoredSampleParams : Family {
+  constexpr bool operator==(const AuthoredSampleParams &) const = default;
+
   /// Fade band in projection-edge units.
   float edge_width = 0.1f;
   /// Raw signal weighting catalog index.

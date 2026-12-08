@@ -27,6 +27,8 @@ namespace Warp {
 
 /** @brief Continuous parameters of the planar curl flow. */
 struct CurlFlowParams {
+  constexpr bool operator==(const CurlFlowParams &) const = default;
+
   static constexpr char OPERATOR_ID[] =
       "warp.curl-flow.v2"; ///< Catalog identity.
   float speed = 0.0f;      /**< Loop phase advance per frame. */
@@ -102,6 +104,8 @@ struct LogarithmicPolar {};
  *        (Pullback::Warp::MirrorTile).
  */
 struct MirrorParams {
+  constexpr bool operator==(const MirrorParams &) const = default;
+
   float speed = 0.0f;    /**< Per-frame advance of the slot's phase. */
   float rotation = 0.0f; /**< Rotation of the fold lattice, in radians. */
   float cell_x =
@@ -134,6 +138,8 @@ static_assert(field_defaults_in_range<MirrorParams>());
 
 /** @brief Warp parameters for the sine shear (Pullback::Warp::WaveShear). */
 struct WaveShearParams {
+  constexpr bool operator==(const WaveShearParams &) const = default;
+
   float speed = 0.0f;       /**< Per-frame advance of the slot's phase. */
   float strength = 0.0f;    /**< Shear amplitude; 0 skips the stage. */
   float frequency = 1.0f;   /**< Spatial frequency along the field axis. */
@@ -165,6 +171,8 @@ static_assert(field_defaults_in_range<WaveShearParams>());
  *        (Pullback::Warp::VectorNoise).
  */
 struct VectorNoiseParams {
+  constexpr bool operator==(const VectorNoiseParams &) const = default;
+
   static constexpr char OPERATOR_ID[] =
       "warp.vector-noise.v2"; ///< Catalog identity.
   float speed = 0.0f;         /**< Per-frame advance of the slot's phase, which
@@ -204,6 +212,8 @@ static_assert(field_defaults_in_range<VectorNoiseParams>());
  * reports none, times the whole repeat; the phase wrap is then seamless.
  */
 struct AffineParams {
+  constexpr bool operator==(const AffineParams &) const = default;
+
   float speed = 0.0f;         /**< Per-frame advance of the slot's phase. */
   float rotation_rate = 0.0f; /**< Frame rotation per frame, scaled by speed
                                and accumulated per affine warp instance. */
@@ -295,6 +305,8 @@ advance_affine_rotation(float &rotation, const AffineParams &params) {
 
 /** @brief Warp parameters for the polar chart (Pullback::Warp::PolarChart). */
 struct PolarParams {
+  constexpr bool operator==(const PolarParams &) const = default;
+
   float speed = 0.0f;         /**< Per-frame advance of the slot's phase, which
                                    offsets the angular coordinate. */
   float radial_scale = 1.0f;  /**< Scale applied to the radial coordinate. */
@@ -321,6 +333,8 @@ static_assert(field_defaults_in_range<PolarParams>());
 
 /** @brief Warp parameters for the orbiting vortex (Pullback::Warp::Vortex). */
 struct VortexParams {
+  constexpr bool operator==(const VortexParams &) const = default;
+
   float speed = 0.0f;    /**< Per-frame advance of the slot's phase, which walks
                               the center around its orbit. */
   float center_x = 0.0f; /**< Orbit center along x, in plane units. */

@@ -458,7 +458,9 @@ private:
 /** @brief Tiling controls whose compiled source admits every registry solid,
  *         keeping compact edge encodings for solids that overflow the edge
  *         store. */
-struct CompactTilingSourceParams : SphericalTilingSourceParams {};
+struct CompactTilingSourceParams : SphericalTilingSourceParams {
+  constexpr bool operator==(const CompactTilingSourceParams &) const = default;
+};
 
 /** @brief Checks parameters for the compiled compact edge-only source.
  * @param params Candidate tiling parameters.

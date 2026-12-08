@@ -453,6 +453,8 @@ inline const Prepared *find_endpoint(std::span<const Endpoint> endpoints,
 template <Pattern::SourceKind SourceV, Pattern::Evaluation EvaluationV,
           bool DynamicV = false, bool AllowDisplacement = false>
 struct Params {
+  constexpr bool operator==(const Params &) const = default;
+
   static constexpr auto SOURCE = SourceV;         ///< Source capability.
   static constexpr auto EVALUATION = EvaluationV; ///< Storage strategy.
   /// Whether the family can switch between its spatial source and displacement.

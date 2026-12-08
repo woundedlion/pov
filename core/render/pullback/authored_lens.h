@@ -14,6 +14,8 @@ namespace Pullback::Lens {
 
 /** @brief Angular multiplication controls. */
 struct GlitchParams {
+  constexpr bool operator==(const GlitchParams &) const = default;
+
   float polar_multiplier = 2.0f;   ///< Polar-angle multiplier.
   float azimuth_multiplier = 3.0f; ///< Azimuth-angle multiplier.
   /// Refusal message for multipliers outside their authored range.
@@ -68,6 +70,8 @@ struct FixedKaleidoscopeParams {
 
 /** @brief Authored kaleidoscope symmetry. */
 struct KaleidoscopeParams {
+  constexpr bool operator==(const KaleidoscopeParams &) const = default;
+
   uint8_t symmetry = 0; ///< Shared kaleidoscope symmetry index.
   /// Refusal message for an undeclared symmetry.
   static constexpr char RANGE_WARNING[] =

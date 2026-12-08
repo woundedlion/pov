@@ -117,6 +117,8 @@ static_assert(field_defaults_in_range<NoValueParams>());
  *        (Pullback::Transfer::IsoContour).
  */
 struct IsoValueParams {
+  constexpr bool operator==(const IsoValueParams &) const = default;
+
   float iso_level = 0.5f;  /**< Field value the band is centered on. */
   float iso_width = 0.05f; /**< Half-width of the band's plateau. */
 
@@ -134,6 +136,8 @@ static_assert(field_defaults_in_range<IsoValueParams>());
 
 /** @brief Cosine-band transfer controls. */
 struct SmoothBandsParams {
+  constexpr bool operator==(const SmoothBandsParams &) const = default;
+
   float band_count = 4.0f; ///< Bands across the unit value.
   float band_phase = 0.0f; ///< Band offset in radians.
   /// Numeric controls and interpolation curves.
@@ -395,6 +399,8 @@ template <typename State> struct EdgeFadeSquared : EdgeFade<State> {
 
 /** @brief Parameters for projection edge-fade coverage. */
 struct EdgeValueParams {
+  constexpr bool operator==(const EdgeValueParams &) const = default;
+
   /** Fade band width in the projection's edge-distance units; 0 makes the edge
       a hard cut. */
   float edge_width = 0.1f;
@@ -413,6 +419,8 @@ namespace ValueCoverage {
 
 /** @brief Parameters for a value-dependent coverage cut. */
 struct CutoutValueParams {
+  constexpr bool operator==(const CutoutValueParams &) const = default;
+
   float cutout_threshold = 0.5f; /**< Value the cut steps through. */
   float cutout_softness = 0.05f; /**< Half-width of the step's ramp. */
 

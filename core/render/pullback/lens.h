@@ -29,6 +29,8 @@ static_assert(field_ids_unique<NoLensParams>());
 static_assert(field_defaults_in_range<NoLensParams>());
 /** @brief Authored rotation and boost of a Mobius lens. */
 struct MobiusGeneratorParams {
+  constexpr bool operator==(const MobiusGeneratorParams &) const = default;
+
   float spin_x = 0.0f; ///< Rotation about x, radians.
   float spin_y = 0.0f; ///< Rotation about y, radians.
   float spin_z = 0.0f; ///< Rotation about z, radians.
@@ -117,6 +119,8 @@ struct Glitch : ApproximationDefaults {
 
 /** @brief Parameters of an animated axial twist lens. */
 struct TwistLensParams {
+  constexpr bool operator==(const TwistLensParams &) const = default;
+
   float twist_angle = lenses::TWIST_ANGLE; ///< Total pole-to-pole radians.
   float distribution = lenses::TWIST_DISTRIBUTION; ///< Polar redistribution.
   float axis_phi = 0.0f;    ///< Axis polar offset, in radians.

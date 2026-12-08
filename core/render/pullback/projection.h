@@ -66,6 +66,8 @@ static_assert(std::size(PEIRCE_LAYOUT_IDS) ==
 
 /** @brief Projection and camera parameters. */
 struct ProjectionParams {
+  constexpr bool operator==(const ProjectionParams &) const = default;
+
   float singularity_fade = 1.0f; /**< Sharpness of the singularity attenuation:
                                       1 fades to the regular locus; 20 confines
                                       the fade to a narrow cap. */

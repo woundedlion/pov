@@ -51,6 +51,8 @@ HS_HOT_INLINE const auto &source_kernel_params(const Params &params) {
  *        (Pullback::Source::Grid).
  */
 struct GridSourceParams : Pattern::GridSourceParams {
+  constexpr bool operator==(const GridSourceParams &) const = default;
+
   /// translation_lattice() is axis-aligned for every parameter value.
   static constexpr bool RECTANGULAR_TRANSLATION_LATTICE = true;
   /** @brief Per-parameter id, member, label, range and curve. */
@@ -86,6 +88,8 @@ translation_lattice(const GridSourceParams &params) {
  *        (Pullback::Source::TwinWave).
  */
 struct TwinWaveSourceParams : Pattern::TwinWaveSourceParams {
+  constexpr bool operator==(const TwinWaveSourceParams &) const = default;
+
   /** @brief Per-parameter id, member, label, range and curve. */
   static constexpr auto FIELDS = std::array{
       Field<TwinWaveSourceParams>{
@@ -108,6 +112,8 @@ static_assert(field_defaults_in_range<TwinWaveSourceParams>());
 
 /** @brief Source parameters for parallel plane bands. */
 struct BandsSourceParams : Pattern::BandsSourceParams {
+  constexpr bool operator==(const BandsSourceParams &) const = default;
+
   /** @brief Numeric source controls. */
   static constexpr auto FIELDS = std::array{
       Field<BandsSourceParams>{"pattern-freq", &BandsSourceParams::pattern_freq,
@@ -135,6 +141,8 @@ inline TranslationLattice translation_lattice(const BandsSourceParams &params) {
  *        (Pullback::Source::Spiral).
  */
 struct SpiralSourceParams : Pattern::SpiralSourceParams {
+  constexpr bool operator==(const SpiralSourceParams &) const = default;
+
   /// Input coordinate conventions.
   static constexpr const char *COORDINATE_SYSTEM_IDS[] = {"plane",
                                                           "equirectangular"};
@@ -179,6 +187,8 @@ static_assert(field_defaults_in_range<SpiralSourceParams>());
  *        (Pullback::Source::ProjectedNoise).
  */
 struct NoiseSourceParams : Pattern::NoiseSourceParams {
+  constexpr bool operator==(const NoiseSourceParams &) const = default;
+
   /** @brief Per-parameter id, member, label, range and curve. */
   static constexpr auto FIELDS = std::array{
       Field<NoiseSourceParams>{"noise-scale", &NoiseSourceParams::noise_scale,
@@ -204,12 +214,16 @@ static_assert(field_defaults_in_range<NoiseSourceParams>());
  *        projected chart, so it carries the projection's distortion.
  */
 struct ProjectedNoiseSourceParams : NoiseSourceParams {
+  constexpr bool operator==(const ProjectedNoiseSourceParams &) const = default;
+
   static constexpr char OPERATOR_ID[] =
       "sample.projected-noise.v2"; ///< Catalog identity.
 };
 
 /** @brief Sphere-domain octave noise controls. */
 struct SphericalNoiseSourceParams : NoiseSourceParams {
+  constexpr bool operator==(const SphericalNoiseSourceParams &) const = default;
+
   uint8_t basis =
       static_cast<uint8_t>(math::NoiseBasis::SIMPLEX); ///< Octave basis.
   static constexpr char OPERATOR_ID[] =
@@ -235,6 +249,8 @@ sphere_noise_recipe(const SphericalNoiseSourceParams &params) {
 
 /** @brief Spherical cell layout and scalar controls. */
 struct SphericalCellsSourceParams : Pattern::SphereCellsParams {
+  constexpr bool operator==(const SphericalCellsSourceParams &) const = default;
+
   static constexpr const char *OPERATOR_ID =
       "sample.spherical-cells.v1"; ///< Catalog identity.
   /// Canonical seed layouts.
@@ -377,6 +393,8 @@ tessellation_lattice(Pattern::TessellationKind kind, float cell_scale) {
 /** @brief Source parameters for the static tessellation with both fills'
     controls, gated on a `fill` topology the deriving family declares. */
 struct TessellationSourceParams : Pattern::TessellationSourceParams {
+  constexpr bool operator==(const TessellationSourceParams &) const = default;
+
   /** @brief Per-parameter id, member, label, range and curve. */
   static constexpr auto FIELDS =
       tessellation_fields<TessellationSourceParams,
@@ -401,6 +419,8 @@ using TessellationControls =
  */
 template <Pattern::TessellationKind Kind, Pattern::TessellationFill Fill>
 struct FixedTessellationParams : TessellationControls<Fill> {
+  constexpr bool operator==(const FixedTessellationParams &) const = default;
+
   static constexpr Pattern::TessellationKind KIND = Kind; ///< Cell shape.
   static constexpr Pattern::TessellationFill FILL = Fill; ///< Fill.
   /// translation_lattice() is axis-aligned for every parameter value.
