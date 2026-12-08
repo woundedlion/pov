@@ -222,7 +222,7 @@ public:
       value.template get<"source">().pattern_freq = 4.0f;
       value.template get<"color">().palette_chroma = 1.0f;
     }
-    return {value, Segue::Preset::Lerp{240, math::ease_in_out_sin}};
+    return {value, Segue::Preset::Fade{240}};
   }
 
   /** @brief Registers the display options and starts the placement

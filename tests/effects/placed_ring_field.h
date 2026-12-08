@@ -260,6 +260,29 @@ struct PlacedRingFieldWhiteBox {
       effect.advance_display();
     }
   }
+
+  /// The ring count changes during the black frame of an automatic departure.
+  static void check_fade_switches_layout_at_midpoint() {
+    reset_globals();
+    const ScopedTemporalSampling sampling(true);
+    FX effect;
+    drive(effect, 1);
+    HS_EXPECT_EQ(effect.layout().rings, 1);
+    effect.setAnimationsPaused(false);
+    HS_EXPECT_TRUE(effect.advance_preset());
+    for (int tick = 1; tick <= 121; ++tick) {
+      draw_pinned_frame(effect, 5 + tick);
+      HS_CONTEXT("fade frame", tick);
+      HS_EXPECT_EQ(effect.layout().rings, tick < 120 ? 1 : 3);
+      if (tick >= 119) {
+        int lit = 0;
+        for (int y = 0; y < H; ++y)
+          for (int x = 0; x < W; ++x)
+            lit += !is_black(effect.get_pixel(x, y));
+        HS_EXPECT_EQ(lit == 0, tick == 120);
+      }
+    }
+  }
 };
 
 /** @brief The coaxial ring stack renders, each ring preparing the material

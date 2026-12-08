@@ -15,6 +15,7 @@ void run_effect_case_placed_ring_field() {
   HS_RUN(PlacedRingFieldWhiteBox::check_ring_and_field_share_material);
   HS_RUN(PlacedRingFieldWhiteBox::check_origin_marker_is_optional);
   HS_RUN(PlacedRingFieldWhiteBox::check_scanned_stroke_preparations_bounded);
+  HS_RUN(PlacedRingFieldWhiteBox::check_fade_switches_layout_at_midpoint);
   HS_RUN(run_case, test_placed_ring_field_revisit_preset_renders);
   HS_RUN(run_case, test_placed_ring_field_presets_render);
 }
