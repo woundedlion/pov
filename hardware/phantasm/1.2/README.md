@@ -104,6 +104,17 @@ J1 remains pin 1 = +5 V, pin 2 = GND; the terminal block is not polarized.
 Every master and follower uses the same PCB, populated parts, and pin map.
 The ID straps select the role; `MASTER_EN` still gates both U1 channels C/D.
 
+The back silkscreen uses these legends for the LED and sync pins.
+
+| Connector | Pin | Legend | Signal |
+|---|---|---|---|
+| J2 LED OUT | 1 | `D` | DATA |
+| J2 LED OUT | 2 | `G` | GND |
+| J2 LED OUT | 3 | `C` | CLK |
+| J3A SYNC IN and J3B SYNC OUT | 1 | `S` | SYNC_BUS |
+| J3A SYNC IN and J3B SYNC OUT | 2 | `G` | GND |
+| J3A SYNC IN and J3B SYNC OUT | 3 | `H` | SHIELD |
+
 | Signal | Connections | Master | Follower |
 |---|---|---|---|
 | `FRAME_SYNC` | Teensy D3, R1/R2 divider, C_SYNC 220 pF | Receive-only, echo ignored | Receive with pad hysteresis |

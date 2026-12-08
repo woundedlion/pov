@@ -212,7 +212,8 @@ inline void test_effect_transition_fenced_commit() {
   HS_EXPECT_EQ(adapter.envelopes[second_start + 3], 0.0f);
 }
 
-/** @brief Hidden and restored frames remain fenced and receive the latest handoff. */
+/** @brief Hidden and restored frames wait at the presentation fence. The
+ * incoming effect imports the latest handoff. */
 inline void test_effect_transition_fences_hold() {
   for (bool restoring : {false, true}) {
     for (bool replacement : {false, true}) {

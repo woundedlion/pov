@@ -208,7 +208,7 @@ Templating on `<W, H>` lets the compiler fold resolution-dependent constants in 
 
 The Teensy heap fragments under heavy mesh subdivision, so the engine avoids it: it carves a single fixed block (`GLOBAL_ARENA_SIZE`) into a persistent arena and two scratch arenas, which gives deterministic memory behavior: persistent data is allocated once and kept, and scratch data is RAII-scoped to the function that needs it.
 
-- `configure_arenas()` lets an effect repartition the block — mesh-heavy effects claim more persistent space, subdivision-heavy effects expand their scratch pools.
+- `configure_arenas()` repartitions the block during effect initialization and discards existing arena allocations. `resplit_arenas()` repartitions mid-run with empty scratch arenas and preserves persistent allocations.
 - Geometry functions take explicit arenas — Conway operators take `(Arena& target, Arena& temp)`, generators take `(Arena& a, Arena& b)` — so the memory layout of heavy geometric operations is visible at every call site.
 - Scratch lifetimes are LIFO: a callback allocates only under its own `ScratchScope` and never calls `reset()`, which would invalidate its caller's live buffers.
 

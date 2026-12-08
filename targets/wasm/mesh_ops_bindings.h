@@ -687,9 +687,9 @@ public:
   /**
    * @brief Returns a solid's authored recipe chain for the editor.
    * @param name Registry name to look up.
-   * @return JS object {seed: string, ops: [{op: string, param, twist}]}, or
-   *         null for an unknown name (getLastResult() then reports
-   *         UNKNOWN_NAME) or for a known entry without a recipe (OK).
+   * @return JS object {seed: string, ops: [{op: string, param, twist,
+   *         bakeIterations}]}, or null. getLastResult() reports UNKNOWN_NAME
+   *         for an unknown name and OK for a known entry without a recipe.
    * @details Pure table read: no arenas, no wrapper. Params cross in
    *          engine-native units (radians for hankin, raw t, relax iteration
    *          count). A relax step that replays a bake reports param 0 and the

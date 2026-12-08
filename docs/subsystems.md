@@ -1124,7 +1124,7 @@ Both classes derive from `TransformerPool`, which fixes the call order:
 
 ## Memory Architecture (`memory.h`, `memory.cpp`)
 
-A single contiguous memory block (`GLOBAL_ARENA_SIZE`) is partitioned into three arena allocators. It is 298 KiB on Teensy. The WASM module uses the 512 KiB `HS_WASM_ARENA_BYTES` set in [cmake/engine_sources.cmake](../cmake/engine_sources.cmake) and passed as `HS_GLOBAL_ARENA_BYTES`. The chain interpreter's two arenas, `ShaderChain`'s two column-time blocks of the same size and its shared color resources outgrow the device-mirrored default. Individual effects can call `configure_arenas()` to repartition the block at runtime.
+A single contiguous memory block (`GLOBAL_ARENA_SIZE`) is partitioned into three arena allocators. It is 298 KiB on Teensy. The WASM module uses the 512 KiB `HS_WASM_ARENA_BYTES` set in [cmake/engine_sources.cmake](../cmake/engine_sources.cmake) and passed as `HS_GLOBAL_ARENA_BYTES`. The chain interpreter's two arenas, `ShaderChain`'s two column-time blocks of the same size and its shared color resources outgrow the device-mirrored default.
 
 | Arena | Default Size (Teensy) | Purpose |
 |---|---|---|
@@ -1134,7 +1134,7 @@ A single contiguous memory block (`GLOBAL_ARENA_SIZE`) is partitioned into three
 
 The native effect harnesses use `HS_GLOBAL_ARENA_BYTES=8388608` — and with it the persistent default, which is whatever the two 16 KiB scratch arenas leave — so they can render every effect without OOMing. The device budget stays reachable as `DEVICE_GLOBAL_ARENA_SIZE` / `DEVICE_PERSISTENT_BUDGET`, which the per-effect footprint `static_assert`s check against instead, so an effect that outgrows the device still fails in the host suite.
 
-Effects that need more scratch memory can repartition at init time:
+`configure_arenas()` discards all three arenas' allocations. Effects call it in `init()`, typically through `ArenaSplit::configure()`, before allocating from the new split.
 
 ```cpp
 // The three sizes must not exceed GLOBAL_ARENA_SIZE (298 KiB on device); an
@@ -1144,6 +1144,8 @@ Effects that need more scratch memory can repartition at init time:
 // expense of persistent space:
 configure_arenas(234 * 1024, 32 * 1024, 32 * 1024);  // 234 + 32 + 32 = 298 KiB
 ```
+
+`resplit_arenas()` changes capacities mid-run while preserving persistent allocations. Both scratch arenas must be empty, and the new persistent capacity must cover the live offset. The persistent arena's windowed high-water mark restarts at that offset.
 
 A global that caches a pointer into arena storage registers an `ArenaResetHook` beside itself, and drops the pointer from the callback. `configure_arenas()` and `reset_persistent_arena()` (used by the mesh carousel's compaction) run the whole list before handing the storage out again, so the owner never has to be named by the allocator:
 

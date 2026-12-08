@@ -33,7 +33,7 @@ namespace Scan {
 struct SurfaceFrame {
   float phase;      ///< Waveform phase at the frame's end, turns.
   float twist_step; ///< Waveform phase advance over the frame, turns.
-  float amplitude;  ///< Peak contour rotation, radians.
+  float amplitude;  ///< Peak rotation (rad), magnitude <= `MAX_INTERVALS` / 24.
   bool opposite;    ///< Toggles the rotation sense past the equator.
   float opacity;    ///< Frame opacity.
   const BakedPalette &palette;            ///< Palette sampled by radius.
