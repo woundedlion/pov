@@ -326,16 +326,13 @@ private:
   static constexpr int WALK_DELAY_FRAMES = 9;
   static constexpr int SPRITE_LIFE = 320; /**< Visible frames per sprite. */
   static constexpr int FADE_WINDOW = 32;  /**< Fade-in/out length in frames. */
-  /** Frames consecutive sprites coexist; 0 keeps every frame at a single mesh
-      render. */
+  /** Only zero overlap is supported by the shared draw history. */
   static constexpr int CROSSFADE_OVERLAP = 0;
+  static_assert(CROSSFADE_OVERLAP == 0,
+                "DreamBalls draw_scene retains one sprite's draw endpoints");
   /** Frames between sprite hand-offs, which also paces the preset advance. */
   static constexpr int SPRITE_PERIOD = SPRITE_LIFE - CROSSFADE_OVERLAP;
   static_assert(PRESET_DWELL_FRAMES == SPRITE_PERIOD);
-  // The two-slot ping-pong is safe only while at most two sprites overlap, i.e.
-  // a sprite finishes before the spawn two periods later reuses its slot.
-  static_assert(SPRITE_LIFE < 2 * (SPRITE_LIFE - CROSSFADE_OVERLAP),
-                "DreamBalls ping-pong needs at most two overlapping sprites");
 
   /**
    * @brief Two baked LUTs, ping-ponged per spawn.
