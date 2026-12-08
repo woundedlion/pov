@@ -54,6 +54,7 @@ from typing import NamedTuple
 
 from cpp_roster import (PHANTASM_PLAYLIST_SOURCE, macro_body, named_rows,
                         playlist_shows)
+from elf32 import ElfFormatError, SHT_PROGBITS, read_sections
 from teensy_gate import parse_readelf_symbols, region_for_address, sibling_tool
 from teensy_memory import MEMORY_MAP
 
@@ -343,22 +344,21 @@ def parse_objects(text: str) -> list[tuple[int, int]]:
 
 def read_words(elf: bytes, ranges: list[tuple[int, int]]) -> dict[int, list[int]]:
     """Aligned 32-bit words of each (address, size) range of a little-endian ELF32."""
-    shoff, = struct.unpack_from("<I", elf, 0x20)
-    shentsize, shnum = struct.unpack_from("<HH", elf, 0x2E)
     loaded = []
-    for index in range(shnum):
-        _, kind, _, address, offset, size = struct.unpack_from(
-            "<IIIIII", elf, shoff + index * shentsize)
-        if kind == 1 and address:
-            loaded.append((address, offset, size))
+    for section in read_sections(elf):
+        if section.kind != SHT_PROGBITS or not section.address:
+            continue
+        if section.offset + section.size > len(elf):
+            raise ElfFormatError(f"{section.name} section runs past end of file")
+        loaded.append(section)
     words: dict[int, list[int]] = {}
     for start, size in ranges:
-        for address, offset, length in loaded:
-            if address <= start and start + size <= address + length:
+        for section in loaded:
+            if section.address <= start and start + size <= section.address + section.size:
                 first = (start + 3) & ~3
-                count = (start + size - first) // 4
-                base = offset + first - address
-                words[start] = list(struct.unpack_from(f"<{count}I", elf, base))
+                count = max(0, (start + size - first) // 4)
+                base = section.offset + first - section.address
+                words[start] = list(struct.unpack_from(f"<{count}I", elf, base)) if count else []
                 break
     return words
 
@@ -1127,7 +1127,10 @@ def load_program(tools: Toolchain, elf: str, map_path: str) -> tuple[Program, di
         [tools.objdump, "-d", "--no-show-raw-insn", "-j", FLASH_OUTPUT,
          "-j", ITCM_OUTPUT, elf]), {f.address for f in functions})
     objects = parse_objects(symbol_table)
-    words = read_words(Path(elf).read_bytes(), objects)
+    try:
+        words = read_words(Path(elf).read_bytes(), objects)
+    except ElfFormatError as exc:
+        raise LayoutError(f"{elf}: {exc}") from exc
     contents = {start: (size, words[start]) for start, size in objects if start in words}
     return Program(functions, sections, references, data, contents, startup_ranges(symbols)), symbols
 

@@ -22,6 +22,7 @@ sys.path.insert(0, str(TOOLS))
 
 from git_test_env import isolated_env  # noqa: E402
 
+import elf32  # noqa: E402
 import teensy_size_trail as tst   # noqa: E402
 
 
@@ -88,8 +89,8 @@ _EHDR_SIZE = 52
 _SHDR_SIZE = 40
 
 
-def make_elf(sections, *, ei_class=tst._ELFCLASS32, ei_data=tst._ELFDATA2LSB,
-             magic=tst._ELF_MAGIC, shstrndx=None, shnum=None, shoff=None,
+def make_elf(sections, *, ei_class=elf32._ELFCLASS32, ei_data=elf32._ELFDATA2LSB,
+             magic=elf32._ELF_MAGIC, shstrndx=None, shnum=None, shoff=None,
              shentsize=_SHDR_SIZE, strtab_offset=None, name_offset=None,
              terminate_names=True):
     """Assemble a minimal ELF32 image carrying `sections` = {name: sh_size}.
@@ -113,15 +114,15 @@ def make_elf(sections, *, ei_class=tst._ELFCLASS32, ei_data=tst._ELFDATA2LSB,
 
     headers = [b"\0" * _SHDR_SIZE]                       # SHN_UNDEF
     for name, size in items:
-        headers.append(struct.pack(tst._SHDR32, offsets[name] if name_offset is None else name_offset,
+        headers.append(struct.pack(elf32._SHDR32, offsets[name] if name_offset is None else name_offset,
                                    1, 0x3, 0, 0,
                                    size, 0, 0, 4, 0))
-    headers.append(struct.pack(tst._SHDR32, offsets[".shstrtab"], 3, 0, 0,
+    headers.append(struct.pack(elf32._SHDR32, offsets[".shstrtab"], 3, 0, 0,
                                str_off if strtab_offset is None else strtab_offset,
                                len(strtab), 0, 0, 1, 0))
 
     out = bytearray(magic + bytes([ei_class, ei_data, 1, 0]) + b"\0" * 8)
-    out += struct.pack(tst._EHDR32, 2, 40, 1, 0, 0,
+    out += struct.pack(elf32._EHDR32, 2, 40, 1, 0, 0,
                        table_offset if shoff is None else shoff, 0, _EHDR_SIZE, 0, 0,
                        shentsize,
                        len(headers) if shnum is None else shnum,

@@ -503,7 +503,7 @@ class TestHotLayoutLink(unittest.TestCase):
         self.assertNotIn("PROBE", final)
         depends = {Path(d).name for _, deps in env.dependencies for d in deps}
         self.assertLessEqual(
-            {"cpp_roster.py", "hot_layout.py", "teensy_gate.py",
+            {"cpp_roster.py", "elf32.py", "hot_layout.py", "teensy_gate.py",
              "teensy_budget_schema.py", "teensy_memory.py",
              "teensy_hot_layout.py", "phantasm.ld"}, depends)
         for target, _ in env.dependencies:

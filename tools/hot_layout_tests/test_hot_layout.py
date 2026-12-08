@@ -19,6 +19,7 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import hot_layout as hl
+from elf32 import ElfFormatError
 import docs_check as dc
 from cpp_roster import PHANTASM_PLAYLIST_SOURCE
 
@@ -142,15 +143,39 @@ class ParseReferences(unittest.TestCase):
         self.assertEqual(data, [(0x6000801c, 0x20000ec0)])
 
 
+def _elf_with_data_section(size=16):
+    elf = bytearray(0xDC)
+    elf[:7] = b"\x7fELF\x01\x01\x01"
+    struct.pack_into("<I", elf, 0x20, 0x64)
+    struct.pack_into("<HHH", elf, 0x2E, 40, 3, 2)
+    struct.pack_into("<4I", elf, 0x40, 1, 2, 3, 4)
+    names = b"\0.data\0.shstrtab\0"
+    elf[0x50:0x50 + len(names)] = names
+    struct.pack_into("<IIIIII", elf, 0x64 + 40, 1, 1, 2, 0x60001000, 0x40, size)
+    struct.pack_into("<IIIIII", elf, 0x64 + 80, 7, 3, 0, 0, 0x50, len(names))
+    return bytes(elf)
+
+
 class DataObjects(unittest.TestCase):
     def test_read_words_takes_aligned_words_from_the_loaded_section(self):
-        elf = bytearray(0xB0)
-        struct.pack_into("<I", elf, 0x20, 0x60)
-        struct.pack_into("<HH", elf, 0x2E, 40, 2)
-        struct.pack_into("<4I", elf, 0x40, 1, 2, 3, 4)
-        struct.pack_into("<IIIIII", elf, 0x60 + 40, 0, 1, 2, 0x60001000, 0x40, 16)
-        self.assertEqual(hl.read_words(bytes(elf), [(0x60001004, 8), (0x60002000, 4)]),
+        self.assertEqual(hl.read_words(_elf_with_data_section(),
+                                       [(0x60001004, 8), (0x60002000, 4)]),
                          {0x60001004: [2, 3]})
+
+    def test_read_words_rejects_out_of_file_section_data(self):
+        with self.assertRaisesRegex(ElfFormatError, r"\.data section runs past end"):
+            hl.read_words(_elf_with_data_section(size=512), [(0x60001004, 8)])
+
+    def test_check_reports_truncated_section_table_as_an_input_error(self):
+        tools = mock.Mock(run=mock.Mock(return_value=""))
+        with tempfile.TemporaryDirectory() as directory:
+            elf, link_map = Path(directory, "image.elf"), Path(directory, "image.map")
+            elf.write_bytes(_elf_with_data_section()[:-1])
+            link_map.write_text("Linker script and memory map\n", encoding="utf-8")
+            with mock.patch.object(hl.Toolchain, "beside", return_value=tools), \
+                    contextlib.redirect_stderr(io.StringIO()) as diagnostics:
+                self.assertEqual(hl.main(["check", "--elf", str(elf), "--map", str(link_map)]), 2)
+        self.assertIn("section header table runs past end", diagnostics.getvalue())
 
     def _callees(self, words):
         program = _program([
@@ -260,7 +285,7 @@ class StartupRoots(unittest.TestCase):
         tools = mock.Mock(run=mock.Mock(side_effect=[symbols, ""]))
         with tempfile.TemporaryDirectory() as directory:
             elf, link_map = Path(directory, "image.elf"), Path(directory, "image.map")
-            elf.write_bytes(bytes(64))
+            elf.write_bytes(_elf_with_data_section())
             link_map.write_text(text, encoding="utf-8")
             program, _ = hl.load_program(tools, str(elf), str(link_map))
         self.assertEqual(program.kind[0x60010000], hl.STARTUP)

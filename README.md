@@ -1937,7 +1937,7 @@ selected `tests/` files, which the exhaustive check exempts.
 │   ├── teensy_budgets.json     Per-env FLASH/RAM1/RAM2 budgets the gate enforces
 │   ├── teensy_size_table.py    `just teensy-size` wrapper: builds every env + prints the region table
 │   ├── showlength.cpp         Nominal Phantasm show runtime for `just showlength`
-│   ├── teensy_size_trail.py    Per-commit firmware size trail: ELF section parser, recorder, regression report
+│   ├── teensy_size_trail.py    Per-commit firmware size trail: section totals, recorder, regression report
 │   ├── teensy_cold_build.sh    Cold `pio run -v` over every environment, teed for the warning gate
 │   ├── profile_variants.sh     Shared profile variant names and build flags for size and cold-build gates
 │   ├── teensy_warnings.py      Cold-build first-party warning gate
@@ -1946,6 +1946,7 @@ selected `tests/` files, which the exhaustive check exempts.
 │   ├── pio_ccache.py           PlatformIO hook that compiles firmware through ccache when it is on PATH
 │   ├── phantasm.ld             Phantasm linker script (memory-region layout)
 │   ├── cpp_roster.py           Shared comment-free X-macro body extraction for roster consumers
+│   ├── elf32.py                Shared little-endian ELF32 section-table reader
 │   ├── hot_layout.py           Instruction-cache layout planner and per-effect set-occupancy gate for hot flash code
 │   ├── hot_layout_tests/       Hot-code layout planner and gate tests
 │   ├── teensy_hot_layout.py    PlatformIO hook: probe link, layout plan, final link, hot-layout gate
