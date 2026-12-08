@@ -231,9 +231,20 @@ public:
     return ParamSetResult::APPLIED;
   }
 };
+
+/// Size in bytes of a ParamDef without GUI metadata on the device.
+inline constexpr size_t DEVICE_PARAM_DEF_BYTES = 32;
+/// Alignment in bytes of a ParamDef on the device.
+inline constexpr size_t DEVICE_PARAM_DEF_ALIGN = 4;
+
 static_assert(sizeof(void *) != 4 ||
-                  sizeof(ParamDef) == (HS_ENABLE_PARAM_GUI_BRIDGE ? 44 : 32),
+                  sizeof(ParamDef) == (HS_ENABLE_PARAM_GUI_BRIDGE
+                                           ? 44
+                                           : DEVICE_PARAM_DEF_BYTES),
               "ParamDef must keep its 32-bit device footprint");
+static_assert(sizeof(void *) != 4 ||
+                  alignof(ParamDef) == DEVICE_PARAM_DEF_ALIGN,
+              "ParamDef must keep its 32-bit device alignment");
 
 /**
  * @brief Fixed-capacity registry of an effect's runtime parameters.

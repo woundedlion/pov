@@ -265,8 +265,6 @@ template <int W, typename SpecT> struct ComposedTraits {
    */
   template <typename State, bool Device = false>
   static consteval size_t footprint_bytes() {
-    constexpr size_t DEVICE_PARAM_BYTES = 32;
-    constexpr size_t DEVICE_PARAM_ALIGNMENT = 4;
     return (SpecT::CACHE_FULL_GAMUT_LUT
                 ? gamut_lut_bytes(GAMUT_LUT_ANGLE_STEPS, GAMUT_LUT_L_STEPS)
                 : 0) +
@@ -275,10 +273,11 @@ template <int W, typename SpecT> struct ComposedTraits {
                 ? 0
                 : ComposedPalette<ComposedTraits>::source_fade_arena_bytes()) +
            (AUTHORED_PALETTE ? BakedPalette::required_arena_bytes() : 0) +
-           PARAM_CAPACITY * (Device ? DEVICE_PARAM_BYTES : sizeof(ParamDef)) +
+           PARAM_CAPACITY *
+               (Device ? DEVICE_PARAM_DEF_BYTES : sizeof(ParamDef)) +
            sizeof(State) + alignof(State) +
            (TEMPORAL_SAMPLING ? BakedPalette::required_arena_bytes() : 0) +
-           (Device ? DEVICE_PARAM_ALIGNMENT : alignof(ParamDef)) +
+           (Device ? DEVICE_PARAM_DEF_ALIGN : alignof(ParamDef)) +
            ComposedDetail::parameter_name_bytes<SpecT>(
                typename Params::ResourceTypes{});
   }
