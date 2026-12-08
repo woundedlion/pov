@@ -237,6 +237,16 @@ inline void test_ring_just_outside_band() {
   HS_EXPECT_EQ(r.dist, SDF::FAR_SENTINEL);
 }
 
+/** @brief A thick equatorial stroke fades at both band edges. */
+inline void test_thick_ring_fades_at_band_edges() {
+  for (float thickness : {0.5f, 0.75f, 1.0f, 1.25f, 1.5f}) {
+    const SDF::Ring ring(Render::Ring(equator_basis(), 1.0f), thickness);
+    HS_EXPECT_NEAR(ring.stroke_alpha(ring.cos_min), 0.0f, 0.001f);
+    HS_EXPECT_NEAR(ring.stroke_alpha(ring.cos_max), 0.0f, 0.001f);
+    HS_EXPECT_NEAR(ring.stroke_alpha(0.0f), 1.0f, 0.001f);
+  }
+}
+
 /**
  * @brief Verifies a small-radius ring thick enough to break the linearized
  *        centerline distance still reports the geodesic distance,

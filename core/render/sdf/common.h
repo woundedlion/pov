@@ -40,8 +40,10 @@ static_assert(ANNULAR_ANGLE_PAD >= math::FAST_ACOS_PEAK_ERROR);
 inline constexpr float POLE_SAFE_MARGIN = 0.05f;
 /** Ring thickness ceiling as a fraction of tan(target_angle) for the
  *  linearized centerline distance; bounds the curvature term of its relative
- *  error at half this. The sin(delta) approximation adds about thickness^2/6. */
+ *  error at half this. The absolute thickness limit bounds the sine error. */
 inline constexpr float RING_LINEARIZE_TAN_FRAC = 0.1f;
+/** Ring half-width ceiling in radians for the linearized centerline distance. */
+inline constexpr float RING_LINEARIZE_MAX_THICKNESS = 0.5f;
 /** Pole-on-boundary tolerance, as a fraction of a face's 2D circumradius. */
 inline constexpr float POLE_BOUNDARY_TOL = 1e-3f;
 /** Inner/outer radius ratio for star shapes. */

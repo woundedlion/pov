@@ -106,6 +106,7 @@ inline int run_sdf_tests() {
   HS_RUN(test_ring_outside_band_returns_sentinel);
   HS_RUN(test_ring_just_outside_band);
   HS_RUN(test_ring_small_radius_distance_symmetric);
+  HS_RUN(test_thick_ring_fades_at_band_edges);
 
   HS_RUN(test_distorted_ring_copies_basis);
   HS_RUN(test_distorted_ring_constant_shift_moves_centerline);

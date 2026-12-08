@@ -108,6 +108,7 @@ struct Ring {
     bool safe_approx =
         (target_angle > POLE_SAFE_MARGIN &&
          target_angle < math::PI_F - POLE_SAFE_MARGIN &&
+         thickness <= RING_LINEARIZE_MAX_THICKNESS &&
          thickness < RING_LINEARIZE_TAN_FRAC * std::abs(tanf(target_angle)));
     inv_sin_target = safe_approx ? (1.0f / sinf(target_angle)) : 0.0f;
 
