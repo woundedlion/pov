@@ -19,6 +19,7 @@
 #include "core/render/scan/column_basis.h"
 #include "core/render/scan/pullback_chain.h"
 #include "core/render/spacetime.h"
+#include "core/render/scan/raster_support.h"
 
 /**
  * @file raster.h
@@ -31,8 +32,6 @@
  * ScanRef or PipelineRef parameters erase the sink. Column-time scans use
  * ScanRef when erasing the sink.
  */
-#include "core/render/scan/raster_support.h"
-
 namespace Scan {
 
 /**

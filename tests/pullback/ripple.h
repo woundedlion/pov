@@ -773,16 +773,16 @@ inline void test_pullback_radial_ripple_endpoint_reuse() {
     if (change_shape)
       params.strength = 0.125f;
     prepare_radial_tables(params, reordered, cached, true);
-    const auto offset = static_cast<size_t>(cached.phase_step_cells);
+    const auto shift_cells = static_cast<size_t>(cached.phase_step_cells);
     if (change_shape)
-      HS_EXPECT_NE(cached.groups[0].previous[offset].angle, SENTINEL);
+      HS_EXPECT_NE(cached.groups[0].previous[shift_cells].angle, SENTINEL);
     else {
-      for (size_t i = 0; i < offset; ++i)
+      for (size_t i = 0; i < shift_cells; ++i)
         HS_EXPECT_LT(cached.groups[0].previous[i].path, 0.0f);
       HS_EXPECT_EQ(
-          std::memcmp(cached.groups[0].previous.data() + offset,
+          std::memcmp(cached.groups[0].previous.data() + shift_cells,
                       expected.data(),
-                      (expected.size() - offset) * sizeof(RadialTransfer)),
+                      (expected.size() - shift_cells) * sizeof(RadialTransfer)),
           0);
     }
   }

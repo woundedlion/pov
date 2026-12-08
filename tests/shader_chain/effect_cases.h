@@ -759,11 +759,11 @@ inline void test_shader_chain_fidelity_toggle_keeps_history() {
  * @return Row-major endpoint pixels. */
 inline std::vector<Pixel> capture_endpoint(ShaderChainWhiteBox::FX &chain,
                                            const In::FrameContext &ctx) {
-  std::vector<Pixel> previous(96 * 20);
+  std::vector<Pixel> pixels(96 * 20);
   for (int x = 0; x < 96; ++x)
     for (int y = 0; y < 20; ++y)
-      previous[y * 96 + x] = endpoint_pixel(chain, ctx, x, y);
-  return previous;
+      pixels[y * 96 + x] = endpoint_pixel(chain, ctx, x, y);
+  return pixels;
 }
 
 /** @brief Measures the frame's column-time blend against its endpoints.

@@ -9,16 +9,16 @@
  * @brief KDTree and its nearest-point query structures.
  */
 
+#include "core/math/3dmath.h"
+#include "core/memory.h"
+
+#include <algorithm>
+#include <array>
+#include <cfloat>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
-#include "core/math/3dmath.h"
-#include <algorithm>
 #include <span>
-
-#include <cfloat>
-#include <array>
-#include "core/memory.h"
 
 /**
  * @brief A single node of the KDTree.

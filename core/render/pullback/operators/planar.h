@@ -59,22 +59,22 @@ inline constexpr const char SPIRAL_COORDINATE_SYSTEM[] =
     "spiral-coordinate-system";
 
 /// Selectors that control planar field liveness.
-enum class FieldGate { UNGATED, SOURCE, COVERAGE_MODE, SPIRAL, UNKNOWN };
+enum class GateSelector { UNGATED, SOURCE, COVERAGE_MODE, SPIRAL, UNKNOWN };
 
 /** @brief Resolves a planar gate id.
  * @param id Gate name, or null for an ungated field.
  * @return Matching selector, or UNKNOWN for an unrecognized name. */
-constexpr FieldGate field_gate(const char *id) {
+constexpr GateSelector gate_selector(const char *id) {
   if (id == nullptr)
-    return FieldGate::UNGATED;
+    return GateSelector::UNGATED;
   const std::string_view name = id;
   if (name == "source")
-    return FieldGate::SOURCE;
+    return GateSelector::SOURCE;
   if (name == COVERAGE_EDGE_FADE_GATE.field)
-    return FieldGate::COVERAGE_MODE;
+    return GateSelector::COVERAGE_MODE;
   if (name == SPIRAL_COORDINATE_SYSTEM)
-    return FieldGate::SPIRAL;
-  return FieldGate::UNKNOWN;
+    return GateSelector::SPIRAL;
+  return GateSelector::UNKNOWN;
 }
 
 /** @brief Exports one parameter family into the unified schema.
@@ -242,15 +242,15 @@ struct PlanarSampleParams : SampleCrossingParams {
     const uint16_t family = field_sources(id);
     if (family != 0 && (family & live_kinds) == 0)
       return false;
-    using PlanarDetail::FieldGate;
-    const auto kind = PlanarDetail::field_gate(gate.field);
-    if (kind == FieldGate::UNGATED)
+    using PlanarDetail::GateSelector;
+    const auto kind = PlanarDetail::gate_selector(gate.field);
+    if (kind == GateSelector::UNGATED)
       return true;
-    if (kind == FieldGate::SOURCE)
+    if (kind == GateSelector::SOURCE)
       return (live_kinds & gate.values) != 0;
-    if (kind == FieldGate::UNKNOWN)
+    if (kind == GateSelector::UNKNOWN)
       return false;
-    const uint8_t selector = kind == FieldGate::COVERAGE_MODE
+    const uint8_t selector = kind == GateSelector::COVERAGE_MODE
                                  ? coverage_mode
                                  : spiral.coordinate_system;
     return selector < 16 && (gate.values & (uint16_t{1} << selector)) != 0;
@@ -553,8 +553,8 @@ private:
 static_assert(
     []() consteval {
       for (const auto &field : SCHEMA<SamplePlanar>)
-        if (PlanarDetail::field_gate(field.gated_by) ==
-            PlanarDetail::FieldGate::UNKNOWN)
+        if (PlanarDetail::gate_selector(field.gated_by) ==
+            PlanarDetail::GateSelector::UNKNOWN)
           return false;
       return true;
     }(),
