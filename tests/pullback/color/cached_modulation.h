@@ -470,13 +470,13 @@ struct CachedRoutes {
 
   /** @brief Classifies a carrier after its layers and gamut-gate restore.
    * @param carrier Deferred carrier.
-   * @param rgb Whether the carrier stays over RGB hue tables.
+   * @param over_rgb_tables Whether the carrier stays over RGB hue tables.
    * @param unit Whether its brightness gain is one.
    * @param base Cached interval rows. */
-  void add(const Pullback::ColorSample &carrier, bool rgb, bool unit,
-           const PaletteLabTimeView &base) {
-    if (rgb) {
-      ++this->rgb;
+  void add(const Pullback::ColorSample &carrier, bool over_rgb_tables,
+           bool unit, const PaletteLabTimeView &base) {
+    if (over_rgb_tables) {
+      ++rgb;
       if (unit)
         table += carrier.has_cached_lab && carrier.cached_rgb;
       else
