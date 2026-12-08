@@ -16,8 +16,9 @@
 #                configured with the tests preset when it has no cache yet
 #   [cmake configure args...]  extra arguments for those configures
 # Without --report: exits 0 when every hash matches, 1 when any differs,
-# 2 when the base prints no render hashes, and 3 on tool setup, checkout,
-# build, module listing, or hash-run failure.
+# 2 when the base prints no render hashes, and 3 on a usage error,
+# unresolvable base, tool setup, checkout, build, module listing, or hash-run
+# failure.
 # Modules the base lacks are skipped.
 set -euo pipefail
 
@@ -27,8 +28,16 @@ if [ "${1:-}" = --report ]; then
   report=1
   shift
 fi
-base="${1:?$usage}"
+if [ $# -eq 0 ]; then
+  echo "$usage" >&2
+  exit 3
+fi
+base=$1
 shift
+sha="$(git rev-parse --verify --quiet --end-of-options "$base^{commit}")" || {
+  echo "render_diff: unknown base $base" >&2
+  exit 3
+}
 build_arg=build/tests
 if [ $# -gt 0 ] && [ "${1#-}" = "$1" ]; then
   build_arg="$1"
@@ -49,7 +58,6 @@ else
   modules=(plot_parity hyper_lattice composed_effect shader_chain effects)
 fi
 
-sha="$(git rev-parse --verify "$base^{commit}")"
 if [ "$report" = 1 ] && ! git cat-file -e "$sha:tests/test_render_hashes.h" 2>/dev/null; then
   echo "render_diff: base has no render hashes ($base predates the render_hashes module)."
   exit 0

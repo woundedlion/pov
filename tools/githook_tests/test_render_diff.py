@@ -66,11 +66,20 @@ fi
         stub.chmod(0o755)
         self.env["HS_RENDER_DIFF_DIR"] = str(self.root / "base")
 
-    def compare(self, *args):
+    def compare(self, *args, base="HEAD"):
+        base_args = [] if base is None else [base]
         return subprocess.run(
             ["bash", "-c", 'export PATH="$PWD/stubs:$PATH"; exec bash "$@"',
-             "fixture", str(REPO / "tools" / "render_diff.sh"), *args, "HEAD"],
+             "fixture", str(REPO / "tools" / "render_diff.sh"), *args, *base_args],
             cwd=self.root, env=self.env, capture_output=True, text=True, timeout=120)
+
+    def test_missing_and_unknown_bases_are_setup_failures(self):
+        for mode in ((), ("--report",)):
+            for base, diagnostic in ((None, "usage:"), ("unknown-ref", "unknown base unknown-ref")):
+                with self.subTest(mode=mode, base=base):
+                    result = self.compare(*mode, base=base)
+                    self.assertEqual(result.returncode, 3, result.stdout + result.stderr)
+                    self.assertIn(diagnostic, result.stderr)
 
     def test_matching_renders_succeed(self):
         for args in ((), ("--report",)):
