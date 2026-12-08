@@ -225,6 +225,18 @@ class ManifestValidation(unittest.TestCase):
         ):
             generator._validate_schema(broken, schema, schema, "programs")
 
+    def test_schema_applies_bounds_beside_applicators(self):
+        root = {"$defs": {"array": {"type": "array"}}}
+        for applicator in (
+            {"$ref": "#/$defs/array"},
+            {"oneOf": [{"type": "array"}, {"type": "string"}]},
+        ):
+            with self.subTest(applicator=applicator):
+                rule = dict(applicator, maxItems=1)
+                generator._validate_schema([1], rule, root, "example")
+                with self.assertRaisesRegex(generator.ManifestError, "array is too long"):
+                    generator._validate_schema([1, 2], rule, root, "example")
+
     def test_schema_shape_rejects_missing_definitions(self):
         schema_path = MANIFEST_DIR / "schema.json"
         schema = generator._load(schema_path)

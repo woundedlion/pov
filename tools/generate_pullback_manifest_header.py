@@ -132,7 +132,6 @@ def _validate_schema(value, schema: dict, root: dict, location: str) -> None:
     if "$ref" in schema:
         _validate_schema(value, _resolve_ref(root, schema["$ref"]), root,
                          location)
-        return
     if "oneOf" in schema:
         matches = 0
         errors = []
@@ -145,7 +144,6 @@ def _validate_schema(value, schema: dict, root: dict, location: str) -> None:
         _require(matches == 1,
                  f"{location}: expected exactly one schema alternative; "
                  f"matched {matches}: {'; '.join(errors)}")
-        return
     if "const" in schema:
         _require(_json_equal(value, schema["const"]),
                  f"{location}: expected {schema['const']!r}")
