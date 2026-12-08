@@ -103,6 +103,13 @@ HS_HOT_INLINE inline float face_cap(const math::Vector *vertices,
 }
 } // namespace detail
 
+#if HS_ENABLE_TEST_HOOKS
+/// Total faces, selected faces, total vertices and selected vertices, in order.
+inline size_t visibility_counts[4] = {};
+/// Deformation reach used by the last visibility pre-pass.
+inline float visibility_audit_reach = 0.0f;
+#endif
+
 /**
  * @brief Selects the model-space faces and vertices a board can see this frame.
  * @tparam W Canvas width.

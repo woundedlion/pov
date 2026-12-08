@@ -33,10 +33,6 @@ namespace Scan {
 inline void (*face_audit_candidate)(size_t, int, int, float, bool) = nullptr;
 /** @brief Face currently visited by the candidate observer. */
 inline size_t face_audit_index = 0;
-/** @brief Total faces, selected faces, total vertices and selected vertices, in order. */
-inline size_t visibility_counts[4] = {};
-/** @brief Deformation reach used by the last visibility pre-pass. */
-inline float visibility_audit_reach = 0.0f;
 /** @brief Disables structural culling for a replay reference. */
 inline bool face_audit_reference = false;
 

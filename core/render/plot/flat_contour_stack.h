@@ -260,7 +260,7 @@ private:
                 ContourShape shape, const F &fragment_shader,
                 const Color4 &shape_color, int contour_index,
                 bool dense_contours) {
-    HS_PROFILE(ss_plot_dispatch);
+    HS_PROFILE(contour_plot_dispatch);
     const int sides = outline.sides;
     switch (shape) {
     case ContourShape::PLANAR_POLYGON: {

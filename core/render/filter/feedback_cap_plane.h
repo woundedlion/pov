@@ -157,17 +157,19 @@ private:
    */
   static __attribute__((always_inline)) CapPoint cap_lane(
       const CapCell &cell, int x, float cap_angle, bool midpoint, float fx) {
-    constexpr float HALF = math::PI_F / W;
-    constexpr float HALF_COS =
-        1.0f - HALF * HALF * 0.5f + HALF * HALF * HALF * HALF * (1.0f / 24.0f);
-    constexpr float HALF_SIN =
-        HALF - HALF * HALF * HALF * (1.0f / 6.0f) +
-        HALF * HALF * HALF * HALF * HALF * (1.0f / 120.0f);
+    constexpr float HALF_COLUMN = math::PI_F / W;
+    constexpr float HALF_COLUMN_COS =
+        1.0f - HALF_COLUMN * HALF_COLUMN * 0.5f +
+        HALF_COLUMN * HALF_COLUMN * HALF_COLUMN * HALF_COLUMN * (1.0f / 24.0f);
+    constexpr float HALF_COLUMN_SIN =
+        HALF_COLUMN - HALF_COLUMN * HALF_COLUMN * HALF_COLUMN * (1.0f / 6.0f) +
+        HALF_COLUMN * HALF_COLUMN * HALF_COLUMN * HALF_COLUMN * HALF_COLUMN *
+            (1.0f / 120.0f);
     float cosine = math::TrigLUT<W, H>::cos_theta(x);
     float sine = math::TrigLUT<W, H>::sin_theta[x];
     if (midpoint) {
-      const float turned = cosine * HALF_COS - sine * HALF_SIN;
-      sine = cosine * HALF_SIN + sine * HALF_COS;
+      const float turned = cosine * HALF_COLUMN_COS - sine * HALF_COLUMN_SIN;
+      sine = cosine * HALF_COLUMN_SIN + sine * HALF_COLUMN_COS;
       cosine = turned;
     }
     return {cap_angle * cosine + cell.left.u + cell.slope.u * fx,

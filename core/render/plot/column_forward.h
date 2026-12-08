@@ -453,13 +453,13 @@ private:
   }
 
   /** @brief Visits knot intervals of an edge's mapped arc.
-   * @tparam Knot Callable `(float from, float to, float length)` taking arc
+   * @tparam OnKnot Callable `(float from, float to, float length)` taking arc
    *         fractions and the interval's longest mapped length, screen steps.
    * @param edge Edge index.
    * @param knot Receives each interval in order.
    * @details The edge's local arcs at the frame's start, middle and end
    * (its end alone on a flat surface) are evaluated once for the march. */
-  template <typename Knot> void march(size_t edge, Knot &&knot) {
+  template <typename OnKnot> void march(size_t edge, OnKnot &&knot) {
     const int first = Spacetime::flat_surface() ? 2 : 0;
     HeldEdge arcs[STATIC_LOCAL ? 1 : 3];
     float angle = 0.0f;
