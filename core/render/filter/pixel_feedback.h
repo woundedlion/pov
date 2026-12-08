@@ -1267,9 +1267,10 @@ private:
   /** @brief Coverage slots per arm of a row: every column of a row under
    *  POLAR_TARGET_SINE, where a cap-plane lane may turn any distance;
    *  otherwise the columns a quarter-turn forward offset, the elapsed
-   *  scale's cap, carries past the arm's last column, and the pair column
-   *  before them. */
-  static constexpr int COVER_CARTESIAN = HALF / 2 + 1 + ((HALF / 2) & 1);
+   *  scale's cap, carries past the arm's last column, plus one neighbor for
+   *  pairs or infill. Non-wide rows have latitude sine >= 0.5, so infill's
+   *  odd longitude footprint is at most three columns. */
+  static constexpr int COVER_CARTESIAN = std::min(HALF, HALF / 2 + 2);
   /** @brief A row's coverage slots per arm. */
   static HS_HOT_INLINE int cover_columns(const RowGeometry &g) {
     return g.wide ? HALF : COVER_CARTESIAN;

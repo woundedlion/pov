@@ -131,6 +131,46 @@ struct FeedbackWhiteBox {
       HS_EXPECT_EQ(x, FORWARD);
   }
 
+  /** @brief A saturated forward offset holds its infill neighbors on physical-cap rows. */
+  static void test_saturated_offset_holds_infill() {
+    constexpr int W = 96, H = 20, HALF = W / 2;
+    using Feedback = Filter::Pixel::Feedback<W, H>;
+    math::init_geometry_luts<W, H>();
+    ::Feedback::Style style{};
+    Feedback feedback(style);
+    StubEffect effect(W, H);
+    Canvas canvas(effect);
+    const auto grid = feedback.make_coarse_grid(canvas);
+    const auto band = feedback.make_render_band(canvas.clip(), grid);
+    Feedback::FlushContext ctx{{grid, band}};
+    std::array<Feedback::RowGeometry, H> rows{};
+    std::array<Feedback::AheadSpan, H> spans;
+    spans.fill({HALF, -1});
+    std::array<uint16_t, Feedback::COVER_SLOTS> cover{};
+    std::array<Pixel, W> output{};
+    feedback.describe_rows(ctx, rows.data());
+    ctx.geometry.rows = rows.data();
+    ctx.coverage.ahead_span = spans.data();
+    ctx.coverage.cover = cover.data();
+    ctx.color.alpha = 1.0f;
+    const Feedback::CellOffsets offsets{W * 0.25f, 0.0f, 0.0f, 0.0f};
+    for (int y : {3, H - 4}) {
+      HS_EXPECT_TRUE(rows[y].infill);
+      HS_EXPECT_FALSE(rows[y].wide);
+      HS_EXPECT_EQ(rows[y].reach, 1);
+      for (int arm : {0, HALF}) {
+        const int x = arm + HALF / 2 - 1;
+        feedback.composite_resolved_cell(ctx, nullptr, output.data(), x, x + 1,
+                                         y, x % grid.downsample, 1, 0.0f,
+                                         offsets, true);
+        const int neighbor = feedback.cover_slot(rows[y], arm, x - 1);
+        HS_EXPECT_GE(neighbor, 0);
+        if (neighbor >= 0)
+          HS_EXPECT_EQ(cover[neighbor], Feedback::TRANSMITTANCE_BITS);
+      }
+    }
+  }
+
   /** @brief A cached warp field acquired after frames without a cached
    *  acquisition is not blended with the field from before the gap. */
   static void test_warp_blend_skips_after_gap() {

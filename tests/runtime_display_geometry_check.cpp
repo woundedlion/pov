@@ -11,6 +11,7 @@
 #include "effects/MeshFeedback.h"
 #include "tests/composed_effect/ashcloud_shared_color.h"
 #include "tests/composed_frame_fixture.h"
+#include "tests/filter/feedback_white_box.h"
 #include "tests/test_fixture.h"
 #include "tests/test_harness.h"
 #include "tests/pole_geometry_test_util.h"
@@ -136,6 +137,9 @@ int run_runtime_display_geometry() {
     check_geometry<96, 48>(north, south);
     check_geometry<288, 144>(north, south);
   }
+  HS_EXPECT_TRUE(
+      math::set_display_geometry(0.02f * math::PI_F, 0.98f * math::PI_F));
+  HS_RUN(hs_test::FeedbackWhiteBox::test_saturated_offset_holds_infill);
   constexpr float NORTH = 0.2f;
   constexpr float SOUTH = 2.8f;
   HS_EXPECT_TRUE(math::set_display_geometry(NORTH, SOUTH));
