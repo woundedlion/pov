@@ -26,7 +26,7 @@ inline void test_timed_edge_endpoint_registers() {
   points.bind(scratch_arena_a, 2);
   const math::Vector NEAR(1.0f, 1e-8f, 0.0f);
   Plot::prepare_timed_edge(points, math::X_AXIS, NEAR, 7, 0.0f);
-  HS_EXPECT_EQ(points.size(), 2u);
+  HS_EXPECT_SIZE_OR_RETURN(points, 2);
   HS_EXPECT_EQ(points[0].pos, math::X_AXIS);
   HS_EXPECT_EQ(points[1].pos, math::X_AXIS);
   HS_EXPECT_EQ(points[0].v0, 0.0f);
@@ -37,7 +37,7 @@ inline void test_timed_edge_endpoint_registers() {
 
   Plot::prepare_timed_edge(points, math::X_AXIS, math::Z_AXIS, 3,
                            math::PI_F / 2.0f);
-  HS_EXPECT_EQ(points.size(), 2u);
+  HS_EXPECT_SIZE_OR_RETURN(points, 2);
   HS_EXPECT_EQ(points[0].pos, math::X_AXIS);
   HS_EXPECT_EQ(points[1].pos, math::Z_AXIS);
   HS_EXPECT_EQ(points[0].v0, 0.0f);

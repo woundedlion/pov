@@ -23,14 +23,10 @@ struct HopfWhiteBox {
   using HF = HopfFibration<DEFAULT_W, DEFAULT_H>;
 
   /** @brief Renders a growing production trail or its frozen column reference.
-   * @details The reference holds the pose of @p fraction, turned
-   * @p displacement columns about the vertical and @p displacement rows along
-   * the meridian of @p fraction's columns, and draws through the same timed
-   * route with no motion: its trail nodes are steady single samples, at the
-   * point route's tolerance.
+   * @details The frozen pose uses equal column and row displacement.
    * @param timed Selects the production temporal draw.
    * @param fraction Frozen frame fraction.
-   * @param displacement Reference displacement in rows and columns.
+   * @param displacement Diagonal reference displacement in pixels.
    * @param start_column Start of the retained trail.
    * @return Linear framebuffer luminance. */
   static std::vector<float> render_temporal_trail(bool timed, float fraction,
@@ -56,9 +52,11 @@ struct HopfWhiteBox {
       fx.orientation.set(math::Quaternion());
       fx.orientation.push(end_pose);
     } else {
-      fx.orientation.set(displaced_reference_rotation<DEFAULT_W, DEFAULT_H>(
-                             fraction, displacement, displacement) *
-                         math::slerp(math::Quaternion(), end_pose, fraction));
+      constexpr float DIAGONAL = 0.70710678f;
+      fx.orientation.set(
+          displaced_reference_rotation<DEFAULT_W, DEFAULT_H>(
+              fraction, displacement * DIAGONAL, displacement * DIAGONAL) *
+          math::slerp(math::Quaternion(), end_pose, fraction));
     }
     {
       Canvas canvas(fx);

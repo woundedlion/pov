@@ -46,7 +46,7 @@
   X("interpolate", run_interpolate_tests, false)                               \
   X("platform", run_platform_tests, false)                                     \
   X("profiling", run_profiling_tests, false)                                   \
-  X("pullback", run_pullback_tests, false)                                     \
+  X("pullback", run_pullback_tests, true)                                      \
   X("shader_chain", run_shader_chain_tests, false)                             \
   X("filter", run_filter_tests, false)                                         \
   X("plot_parity", run_plot_parity_tests, false)                               \
@@ -65,7 +65,7 @@
   X("effect_factory", run_effect_factory_tests, true)                          \
   X("kaleidoscope_melt", run_kaleidoscope_melt_tests, false)                   \
   X("kaleidoscope_smooth", run_kaleidoscope_smooth_tests, false)               \
-  X("composed_effect", run_composed_effect_tests, false)                       \
+  X("composed_effect", run_composed_effect_tests, true)                        \
   X("shapeshifter_oracle", run_shapeshifter_oracle_tests, false)               \
   X("shapeshifter_tiles", run_shapeshifter_tiles_tests, false)                 \
   X("dma_core", run_dma_core_tests, false)                                     \

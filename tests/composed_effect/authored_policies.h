@@ -488,8 +488,10 @@ inline void test_authored_projection_bindings_match_operators() {
   verify_authored_projection<ProjectionKind::ICOSAHEDRAL, ProjectIcosahedral>();
 }
 
-/** @brief Composed fixture with a flexible modulation recipe. */
-struct DynamicModulationControlsSpec : Pullback::Spec {
+/** @brief Composed fixture with a flexible modulation recipe.
+ * @tparam PathTracked Whether surface displacement tracks the sampled path. */
+template <bool PathTracked> struct FlexibleModulationSpec : Pullback::Spec {
+  /// Fixed projection pose.
   static constexpr auto PROJECTION_MOTION = Pullback::ProjectionMotion::STATIC;
   /** @brief Typed stage sequence evaluated by the probe.
    * @tparam B Pipeline binding.
@@ -497,8 +499,9 @@ struct DynamicModulationControlsSpec : Pullback::Spec {
   template <typename B>
   using Pipeline = Pullback::Pipeline<
       B, Pullback::Stage::Rotate<Pullback::OuterCameraProvider<B>>,
-      Pullback::Stage::Displace<Pullback::Surface::PeriodicRipple<
-          Pullback::SurfaceProvider<B, Pullback::PeriodicRippleParams, true>>>,
+      Pullback::Stage::Displace<
+          Pullback::Surface::PeriodicRipple<Pullback::SurfaceProvider<
+              B, Pullback::PeriodicRippleParams, PathTracked>>>,
       Pullback::Stage::Project<typename Pullback::ProjectionPolicyFor<
           Pullback::ProjectionKind::STEREOGRAPHIC, B>::Type>,
       Pullback::Stage::Sample<typename Pullback::SourcePolicyFor<
@@ -511,6 +514,9 @@ struct DynamicModulationControlsSpec : Pullback::Spec {
               B, "modulation", Pattern::SourceKind::NOISE,
               Pattern::Evaluation::BAKED_CUBE, true, false>>>>;
 };
+
+/** @brief Flexible modulation in a path-tracked pipeline. */
+using DynamicModulationControlsSpec = FlexibleModulationSpec<true>;
 
 /** @brief Native controls and snapshot adoption for flexible modulation. */
 struct DynamicModulationControlsProbe
@@ -666,28 +672,7 @@ inline void test_authored_dynamic_modulation_controls() {
 }
 
 /** @brief Flexible modulation in a pipeline without path tracking. */
-struct UntrackedDynamicModulationSpec : Pullback::Spec {
-  static constexpr auto PROJECTION_MOTION = Pullback::ProjectionMotion::STATIC;
-  /** @brief Typed stage sequence evaluated by the probe.
-   * @tparam B Pipeline binding.
-   */
-  template <typename B>
-  using Pipeline = Pullback::Pipeline<
-      B, Pullback::Stage::Rotate<Pullback::OuterCameraProvider<B>>,
-      Pullback::Stage::Displace<Pullback::Surface::PeriodicRipple<
-          Pullback::SurfaceProvider<B, Pullback::PeriodicRippleParams, false>>>,
-      Pullback::Stage::Project<typename Pullback::ProjectionPolicyFor<
-          Pullback::ProjectionKind::STEREOGRAPHIC, B>::Type>,
-      Pullback::Stage::Sample<typename Pullback::SourcePolicyFor<
-          Pullback::GridSourceParams, B>::Type>,
-      Pullback::Stage::Colorize<
-          Pullback::Color::GeneratedPalette<Pullback::ColorProvider<
-              B, Pullback::Color::BrightnessEnvelope::NONE>>>,
-      Pullback::Stage::Modulate<
-          Pullback::Color::Modulate<Pullback::ModulationProvider<
-              B, "modulation", Pattern::SourceKind::NOISE,
-              Pattern::Evaluation::BAKED_CUBE, true, false>>>>;
-};
+using UntrackedDynamicModulationSpec = FlexibleModulationSpec<false>;
 static_assert(
     !Pullback::MetadataFor<UntrackedDynamicModulationSpec>::PATH_TRACKED);
 

@@ -150,16 +150,6 @@ template <typename FX> struct TraitsOf {
       FX::Metadata::SURFACE_PLACEMENT;
 };
 
-/** @brief Color sliders the base registers for every specialization. */
-constexpr const char *UNGATED_COLOR_SLIDERS[] = {
-    "Palette Chroma",     "Palette Mapping",         "Mapping Frequency",
-    "Mapping Phase",      "Phase Oscillation Depth", "Phase Oscillation Speed",
-    "Opacity at Value 0", "Opacity at Value 1"};
-
-/** @brief Lens sliders a Mobius parameter family adds. */
-constexpr const char *MOBIUS_SLIDERS[] = {"Spin X", "Spin Y", "Spin Z",
-                                          "Push X", "Push Y", "Push Z"};
-
 /** @brief A hand-registered color slider and the field descriptor it writes. */
 struct ColorSliderBinding {
   /** @brief Registered display label of the color control. */
@@ -337,87 +327,6 @@ inline const Pullback::Field<Family> *find_field(const char *id) {
 template <typename FX, Pullback::ResourceKey Key, typename Field>
 constexpr bool field_open(const Field &field) {
   return gate_open<FX>(field.gate) && affine_field_read<FX, Key>(field.id);
-}
-
-/** @brief Sliders a family contributes through register_fields().
- * @tparam Key Authored resource key.
- * @tparam Family Authored parameter family.
- * @tparam FX Composed-effect specialization.
- * @return Number of registered sliders contributed by the family.
- */
-template <typename FX, typename Family, Pullback::ResourceKey Key = "">
-constexpr size_t named_field_count() {
-  size_t count = 0;
-  if constexpr (Pullback::HasFields<Family>)
-    for (const auto &field : Family::FIELDS)
-      if (field.name != nullptr && field_open<FX, Key>(field))
-        ++count;
-  return count;
-}
-
-/** @brief Sliders a warp slot contributes: the slot speed plus its own.
- * @tparam Key Authored resource key.
- * @tparam FX Composed-effect specialization.
- * @return Number of sliders contributed by the warp slot.
- */
-template <typename FX, Pullback::ResourceKey Key>
-constexpr size_t warp_slot_count() {
-  using Family = typename FX::Params::template Family<Key>;
-  if constexpr (std::is_void_v<Family>)
-    return 0;
-  else
-    return (affine_field_read<FX, Key>("speed") ? 1 : 0) +
-           named_field_count<FX, Family, Key>();
-}
-
-/**
- * @brief Checks one family's tabled fields against the registered sliders.
- * @param params The effect's registered parameter list.
- * @param registered Whether the base runs register_fields() on this family.
- * @details A named field must own exactly one slider, present on the gate its
- * descriptor names and carrying the descriptor's bounds.
- * @tparam FX Composed-effect specialization.
- * @tparam Family Authored parameter family.
- * @tparam Key Authored resource key.
- */
-template <typename FX, typename Family, Pullback::ResourceKey Key = "">
-inline void verify_family_sliders(const ParamList &params, bool registered) {
-  if constexpr (Pullback::HasFields<Family>)
-    for (const auto &field : Family::FIELDS) {
-      if (field.name == nullptr)
-        continue;
-      HS_CONTEXT(field.id);
-      const bool expected = registered && field_open<FX, Key>(field);
-      const ParamDef *def = params.find(field.name);
-      HS_EXPECT_EQ(def != nullptr, expected);
-      if (def == nullptr)
-        continue;
-      HS_EXPECT_EQ(bits(def->min), bits(field.min));
-      HS_EXPECT_EQ(bits(def->max), bits(field.max));
-      HS_EXPECT_TRUE(def->animated);
-    }
-}
-
-/** @brief Checks a warp slot's speed slider against the slot's descriptor.
- * @tparam Key Authored resource key.
- * @tparam FX Composed-effect specialization.
- * @param params Registered control list.
- * @param slot_name Registered name of the warp slot.
- */
-template <typename FX, Pullback::ResourceKey Key>
-inline void verify_warp_slot(const ParamList &params, const char *slot_name) {
-  using Family = typename FX::Params::template Family<Key>;
-  HS_CONTEXT(slot_name);
-  constexpr bool PRESENT = !std::is_void_v<Family>;
-  const ParamDef *def = params.find(slot_name);
-  constexpr bool SPEED = PRESENT && affine_field_read<FX, Key>("speed");
-  HS_EXPECT_EQ(def != nullptr, SPEED);
-  if constexpr (PRESENT)
-    if (def != nullptr) {
-      HS_EXPECT_EQ(bits(def->min), bits(Family::FIELDS[0].min));
-      HS_EXPECT_EQ(bits(def->max), bits(Family::FIELDS[0].max));
-    }
-  verify_family_sliders<FX, Family, Key>(params, PRESENT);
 }
 
 /** @brief Visits named members outside a family's numeric field table.
@@ -598,6 +507,7 @@ inline void check_resource_slider_registration(const FX &effect) {
       HS_EXPECT_EQ(found->readonly, readonly);
     }
     ++expected;
+    return found;
   };
   ComposedFrameWhiteBox::params(effect).visit([&]<typename Resource>(
                                                   const auto &family) {
@@ -636,11 +546,14 @@ inline void check_resource_slider_registration(const FX &effect) {
                        static_cast<float>(options - 1), true);
       }
     if constexpr (Resource::KIND == Pullback::ResourceKind::COLOR) {
-      require_target(
-          &family.palette_mapping, 0.0f,
-          static_cast<float>(
-              std::size(Pullback::Interp::Op::PALETTE_MAPPING_IDS) - 1),
-          true);
+      constexpr int MAPPING_COUNT = static_cast<int>(
+          std::size(Pullback::Interp::Op::PALETTE_MAPPING_IDS));
+      const auto *mapping = require_target(&family.palette_mapping, 0.0f,
+                                           float(MAPPING_COUNT - 1), true);
+      if (mapping) {
+        HS_EXPECT_EQ(mapping->option_count, MAPPING_COUNT);
+        HS_EXPECT_TRUE(mapping->export_options != nullptr);
+      }
       if constexpr (std::is_same_v<Family,
                                    Pullback::Color::AuthoredColorParams>) {
         require_target(&family.palette_mode, 0.0f,
@@ -748,8 +661,6 @@ inline void check_resource_slider_registration(const FX &effect) {
 template <template <int, int> class E>
 inline void check_slider_registration(const char *name) {
   using FX = E<SMALL_W, SMALL_H>;
-  using Params = typename FX::Params;
-  using Traits = TraitsOf<FX>;
   HS_CONTEXT(name);
 
   reset_globals();
@@ -767,162 +678,7 @@ inline void check_slider_registration(const char *name) {
       HS_EXPECT_TRUE(slider->target != earlier->target);
   }
 
-  if constexpr (FX::AUTHORED_TOPOLOGY ||
-                std::is_same_v<FX, Iridescence<SMALL_W, SMALL_H>> ||
-                std::is_same_v<FX, RiverStones<SMALL_W, SMALL_H>> ||
-                std::is_same_v<FX, GridWarp<SMALL_W, SMALL_H>> ||
-                std::is_same_v<FX, LiquidWindows<SMALL_W, SMALL_H>> ||
-                std::is_same_v<FX, Millefiori<SMALL_W, SMALL_H>> ||
-                std::is_same_v<FX, AshCloud<SMALL_W, SMALL_H>>) {
-    check_resource_slider_registration(effect);
-    return;
-  }
-
-  verify_family_sliders<FX, typename Params::template Family<"source">>(params,
-                                                                        true);
-  verify_family_sliders<FX, Pullback::ProjectionParams>(params, true);
-  verify_family_sliders<FX, typename Params::template Family<"surface">>(params,
-                                                                         true);
-  verify_family_sliders<FX, typename Params::template Family<"value">>(params,
-                                                                       true);
-  verify_warp_slot<FX, "outer_warp">(params, "Planar Warp 1 Speed");
-  verify_warp_slot<FX, "inner_warp">(params, "Planar Warp 2 Speed");
-  verify_warp_slot<FX, "affine">(params, "Planar Warp Speed");
-
-  size_t twist_sliders = 0;
-  typename FX::Params{}.visit([&]<typename Resource>(const auto &) {
-    if constexpr (Resource::KIND == Pullback::ResourceKind::TWIST) {
-      for (const auto &field : Resource::Family::FIELDS) {
-        const std::string prefix =
-            Pullback::ComposedDetail::qualified<
-                Resource, typename Params::ResourceTypes>()
-                ? std::string(Resource::KEY.view()) + "."
-                : "";
-        const auto *slider = params.find((prefix + field.name).c_str());
-        HS_EXPECT_TRUE(slider != nullptr);
-        if (slider) {
-          HS_EXPECT_EQ(slider->min, field.min);
-          HS_EXPECT_EQ(slider->max, field.max);
-        }
-        ++twist_sliders;
-      }
-    }
-  });
-
-  for (const char *slider : UNGATED_COLOR_SLIDERS)
-    HS_EXPECT_TRUE(params.find(slider) != nullptr);
-  constexpr bool MOBIUS =
-      std::is_same_v<typename Params::template Family<"lens">,
-                     Pullback::MobiusGeneratorParams>;
-  for (const char *slider : MOBIUS_SLIDERS)
-    HS_EXPECT_EQ(params.find(slider) != nullptr, MOBIUS);
-  constexpr bool BRIGHTNESS =
-      Traits::BRIGHTNESS != Pullback::Color::BrightnessEnvelope::NONE;
-  constexpr bool DISPLACEMENT = Params::template HAS<"displacement">;
-  constexpr bool SPATIAL_MODULATION = Params::template HAS<"modulation">;
-  HS_EXPECT_EQ(params.find("Modulation Amount") != nullptr,
-               DISPLACEMENT || SPATIAL_MODULATION);
-  HS_EXPECT_EQ(params.find("Brightness Bottom") != nullptr, BRIGHTNESS);
-  HS_EXPECT_EQ(params.find("Brightness Top") != nullptr, BRIGHTNESS);
-  constexpr bool NOISE_MODULATION = [] {
-    if constexpr (Params::template HAS<"modulation">)
-      return Params::template Family<"modulation">::SOURCE ==
-             Pattern::SourceKind::NOISE;
-    return false;
-  }();
-  HS_EXPECT_EQ(params.find("Pattern Scale") != nullptr, NOISE_MODULATION);
-  HS_EXPECT_EQ(params.find("Pattern Frequency") != nullptr,
-               SPATIAL_MODULATION && !NOISE_MODULATION);
-  HS_EXPECT_EQ(params.find("Pattern Speed") != nullptr, SPATIAL_MODULATION);
-  if constexpr (Params::template HAS<"modulation">) {
-    const auto initial = preset_params<FX>(0);
-    const auto &config = initial.template get<"modulation">().modulation;
-    using Fields = Pullback::Interp::Op::ModulationParams;
-    const char *speed_id = nullptr;
-    switch (config.source) {
-    case Pattern::SourceKind::DISPLACEMENT:
-      break;
-    case Pattern::SourceKind::NOISE:
-      speed_id = "pattern-speed";
-      break;
-    case Pattern::SourceKind::DIRECTIONAL_SINE:
-      speed_id = "sine-speed";
-      break;
-    case Pattern::SourceKind::SPHERE_INTERFERENCE:
-      speed_id = "interference-speed";
-      break;
-    case Pattern::SourceKind::SPHERE_SMOOTH_GRID:
-      speed_id = "grid-speed";
-      break;
-    }
-    const ParamDef *speed = params.find("Pattern Speed");
-    HS_EXPECT_TRUE(speed != nullptr);
-    if (speed != nullptr) {
-      const float maximum = config.source == Pattern::SourceKind::NOISE
-                                ? Pattern::MAX_NOISE_SPEED
-                                : Pattern::MAX_ANALYTIC_SPEED;
-      HS_EXPECT_EQ(speed->min, -maximum);
-      HS_EXPECT_EQ(speed->max, maximum);
-      for (const auto &field : Fields::EXTRA_SCHEMA)
-        if (speed_id != nullptr && std::strcmp(field.id, speed_id) == 0) {
-          HS_EXPECT_EQ(speed->min, field.min);
-          HS_EXPECT_EQ(speed->max, field.max);
-        }
-    }
-    const ParamDef *amount = params.find("Modulation Amount");
-    HS_EXPECT_TRUE(amount != nullptr);
-    if (amount != nullptr) {
-      const bool unit = ColorModulation::unit_mechanic(config.mechanic.kind);
-      HS_EXPECT_EQ(amount->min, unit ? 0.0f : -4.0f);
-      HS_EXPECT_EQ(amount->max, unit ? 1.0f : 4.0f);
-    }
-  }
-
-  // Hand-registered sliders use the same ranges as snapshot validation.
-  for (const ColorSliderBinding &binding : COLOR_SLIDER_BINDINGS) {
-    HS_CONTEXT(binding.slider);
-    const ParamDef *def = params.find(binding.slider);
-    if (def == nullptr)
-      continue;
-    const Pullback::Field<Pullback::ColorParams> *field =
-        find_field<Pullback::ColorParams>(binding.field_id);
-    HS_EXPECT_TRUE(field != nullptr);
-    if (field == nullptr)
-      continue;
-    HS_EXPECT_EQ(bits(def->min), bits(field->min));
-    HS_EXPECT_EQ(bits(def->max), bits(field->max));
-  }
-
-  const ParamDef *mapping = params.find("Palette Mapping");
-  HS_EXPECT_TRUE(mapping != nullptr);
-  if (mapping != nullptr) {
-    HS_EXPECT_EQ(
-        mapping->option_count,
-        static_cast<int>(std::size(Pullback::Interp::Op::PALETTE_MAPPING_IDS)));
-    HS_EXPECT_TRUE(mapping->options != nullptr);
-    HS_EXPECT_TRUE(mapping->export_options != nullptr);
-  }
-
-  const size_t source_topology = [] {
-    using Family = typename Params::template Family<"source">;
-    if constexpr (requires { Family::TOPOLOGY; })
-      return std::size(Family::TOPOLOGY);
-    return size_t{0};
-  }();
-  const size_t expected =
-      source_topology + twist_sliders +
-      named_field_count<FX, typename Params::template Family<"source">>() +
-      named_field_count<FX, Pullback::ProjectionParams>() +
-      named_field_count<FX, typename Params::template Family<"surface">>() +
-      named_field_count<FX, typename Params::template Family<"value">>() +
-      warp_slot_count<FX, "outer_warp">() +
-      warp_slot_count<FX, "inner_warp">() + warp_slot_count<FX, "affine">() +
-      (MOBIUS ? std::size(MOBIUS_SLIDERS) : size_t{0}) +
-      std::size(UNGATED_COLOR_SLIDERS) + (BRIGHTNESS ? size_t{2} : size_t{0}) +
-      (SPATIAL_MODULATION ? size_t{3} : size_t{0}) +
-      (DISPLACEMENT ? size_t{1} : size_t{0});
-  HS_EXPECT_EQ(params.size(), expected);
-  HS_EXPECT_EQ(params.size(), params.capacity());
+  check_resource_slider_registration(effect);
 }
 
 /**
@@ -931,9 +687,8 @@ inline void check_slider_registration(const char *name) {
  * @param name Effect name, for the failure context.
  * @details Covers the round trip, adoption of a whole moved parameter set, and
  * the rejections: a schema version the effect did not author, a non-finite
- * field, a field outside the range its descriptor declares, and a palette
- * mapping outside the enum. Every rejection is followed by a read-back, which
- * must still be the captured set.
+ * field, an out-of-range numeric field, and invalid topology or palette
+ * selectors. Every rejection preserves the captured parameters.
  */
 template <template <int, int> class E>
 inline void check_snapshot_contract(const char *name) {
@@ -994,8 +749,21 @@ inline void check_snapshot_contract(const char *name) {
   verify_params_equal(effect.serialize_parameters().params, captured.params);
 
   captured.params.visit([&]<typename Resource>(const auto &) {
-    if constexpr (Pullback::HasFields<typename Resource::Family>)
+    using Family = typename Resource::Family;
+    if constexpr (Pullback::HasFields<Family>)
       verify_family_rejection<FX, Resource>(effect, captured);
+    if constexpr (requires { Family::TOPOLOGY; }) {
+      HS_CONTEXT(Resource::KEY.text);
+      for (const auto &field : Family::TOPOLOGY) {
+        HS_CONTEXT(field.id);
+        typename FX::ParameterSnapshot invalid = captured;
+        invalid.params.template get<Resource::KEY>().*(field.member) =
+            field.value_count;
+        HS_EXPECT_FALSE(effect.restore_parameters(invalid));
+        verify_params_equal(effect.serialize_parameters().params,
+                            captured.params);
+      }
+    }
     if constexpr (Resource::KIND == Pullback::ResourceKind::MODULATION) {
       typename FX::ParameterSnapshot invalid = captured;
       invalid.params.template get<Resource::KEY>().modulation.mechanic.amount =

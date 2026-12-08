@@ -240,7 +240,7 @@ inline void test_shader_chain_ripple_bursts() {
   params.burst_size = 3;
   const int next_burst = static_cast<int>(1.0f / params.burst_rate);
   const auto launch_age = [&](int frames, int burst) {
-    return burst == 0 ? float(frames) : float(frames - burst * next_burst);
+    return float(frames - burst * next_burst);
   };
   const auto active_waves = [&](int frames) {
     int count = 0;

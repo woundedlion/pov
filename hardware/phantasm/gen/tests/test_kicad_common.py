@@ -113,7 +113,7 @@ class FindKicadCliTests(unittest.TestCase):
 
     def test_major_only_release_is_rejected(self):
         with self.assertRaises(SystemExit):
-            self.resolve("10.0")
+            self.resolve(f"{MAJOR}.{MINOR}")
 
 
 class KicadCliTests(unittest.TestCase):

@@ -9,6 +9,8 @@
 
 #include "tests/death/registry.h"
 #include <charconv>
+#include <fstream>
+#include <iterator>
 
 namespace hs_test::death_tests {
 
@@ -69,6 +71,14 @@ inline void load_child_output() {
     }
   }
   std::fclose(f);
+}
+
+/** @brief Reads the entire determinism child capture.
+ * @return Captured output, empty if unreadable. */
+inline std::string read_child_capture() {
+  std::ifstream capture(child_capture_path(), std::ios::binary);
+  return {std::istreambuf_iterator<char>(capture),
+          std::istreambuf_iterator<char>()};
 }
 
 /**
@@ -615,16 +625,15 @@ inline void merge_shard_records(const ShardSpec &shard, const Case *cs, int n,
 /**
  * @brief Compares per-effect frame folds from two fresh child processes.
  * @details Each child folds every effect cold and then warm; both folds must
- *          match within a child and across the two children. Their complete
- *          records must fit in CHILD_OUTPUT_CAP. Each child renders the whole
- *          effect roster, so it gets a longer timeout than a trap case.
+ *          match within a child and across the two children. Each child renders
+ *          the whole effect roster, so it gets a longer timeout than a trap case.
  */
 inline void compare_determinism_folds() {
   constexpr unsigned TIMEOUT_MS = 60000;
   const int determinism_a = spawn_child(DETERMINISM_PROBE_CASE, TIMEOUT_MS);
-  const std::string fold_a = child_output();
+  const std::string fold_a = read_child_capture();
   const int determinism_b = spawn_child(DETERMINISM_PROBE_CASE, TIMEOUT_MS);
-  const std::string fold_b = child_output();
+  const std::string fold_b = read_child_capture();
   if (!child_exited_clean(determinism_a))
     std::printf("  determinism child A logged: %s\n", fold_a.c_str());
   if (!child_exited_clean(determinism_b))

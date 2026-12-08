@@ -33,10 +33,10 @@ def inline_conflicts(source: str) -> list[int]:
     conflicts = []
     for offset, declaration in declarations:
         tokens = list(re.finditer(
-            r"\b(?:HS_FLASH_INLINE|HS_HOT_INLINE|(?:__)?always_inline(?:__)?)\b",
+            r"\b(?:(?P<cold>HS_FLASH_INLINE|HS_FLASH_MEMBER|HS_SIZE_FLASH_MEMBER)"
+            r"|(?P<inline>HS_HOT_INLINE|(?:__)?always_inline(?:__)?))\b",
             declaration))
-        kinds = {"cold" if token.group() == "HS_FLASH_INLINE" else "inline"
-                 for token in tokens}
+        kinds = {token.lastgroup for token in tokens}
         if kinds == {"cold", "inline"}:
             position = offset + tokens[0].start()
             conflicts.append(source.count("\n", 0, position) + 1 +
@@ -54,6 +54,10 @@ class InlineAttributeTests(unittest.TestCase):
             "HS_FLASH_INLINE __attribute__((always_inline)) void f();",
             "[[gnu::always_inline]] HS_FLASH_INLINE void f() {}",
             "HS_FLASH_INLINE __attribute__((__always_inline__)) void f();",
+            "HS_FLASH_MEMBER HS_HOT_INLINE void f();",
+            "HS_SIZE_FLASH_MEMBER HS_HOT_INLINE void f();",
+            "HS_FLASH_MEMBER [[gnu::always_inline]] void f();",
+            "HS_SIZE_FLASH_MEMBER __attribute__((always_inline)) void f();",
         ):
             with self.subTest(source=source):
                 self.assertTrue(inline_conflicts(source))
@@ -68,7 +72,8 @@ class InlineAttributeTests(unittest.TestCase):
 
     def test_accepts_distinct_declarations(self):
         self.assertEqual(inline_conflicts(
-            "HS_FLASH_INLINE void setup(); HS_O3_FN HS_HOT_INLINE void shade() {}"), [])
+            "HS_FLASH_INLINE void setup(); HS_FLASH_MEMBER void init(); "
+            "HS_SIZE_FLASH_MEMBER void start(); HS_O3_FN HS_HOT_INLINE void shade() {}"), [])
 
     def test_ignores_comments_strings_and_preprocessor_conditions(self):
         self.assertEqual(inline_conflicts(

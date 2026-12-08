@@ -561,6 +561,9 @@ inline void test_forward_lattice_is_gap_free() {
             std::vector<float> fractions;
             forward.lattice(e, false, [&](float s) { fractions.push_back(s); });
             samples += int(fractions.size());
+            HS_EXPECT_GE(fractions.size(), size_t{2});
+            if (fractions.size() < 2)
+              continue;
             HS_EXPECT_EQ(fractions.front(), 0.0f);
             HS_EXPECT_EQ(fractions.back(), 1.0f);
             for (const float t : {0.0f, 0.5f, 1.0f})
@@ -667,6 +670,8 @@ inline void test_forward_knots_follow_local_arc() {
             ++count;
           HS_EXPECT_LT(count, Forward::KNOT_CACHE);
           HS_EXPECT_GT(count, 0);
+          if (count == 0)
+            continue;
           float widest = 0.0f;
           for (int i = 0; i < count; ++i) {
             HS_EXPECT_EQ(knots[i].from, i ? knots[i - 1].to : 0.0f);

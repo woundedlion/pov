@@ -117,8 +117,10 @@ void check_composed_frame_parity(typename FX::Params params) {
       {"colorize", "colorize.generated-palette.v4"},
   };
   if (!expect_compiled(
-          chain.set_chain(AffineFirst ? AFFINE_FIRST : WARP_FIRST)))
+          chain.set_chain(AffineFirst ? AFFINE_FIRST : WARP_FIRST))) {
+    hs::clear_mock_time();
     return;
+  }
   auto &program = ShaderChainWhiteBox::program(chain);
   param_as<In::Op::RotateChainParams>(program, 0).wander =
       params.template get<"projection">().camera_wander;
@@ -161,6 +163,7 @@ void check_composed_frame_parity(typename FX::Params params) {
     }
   }
   HS_EXPECT_GT(visible, 0u);
+  hs::clear_mock_time();
 }
 
 /** @brief Interpreter shading matches compiled AlienCore with its initial
@@ -1043,6 +1046,7 @@ inline void test_shader_chain_column_params_interpolate() {
   const auto &prepared =
       prepared_as<PB::Color::GeneratedPaletteState>(program, 3);
   HS_EXPECT_NEAR(prepared.mapping_offset, 0.5f, 1e-6f);
+  hs::clear_mock_time();
 }
 
 } // namespace hs_test::shader_chain_tests
