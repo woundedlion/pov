@@ -401,9 +401,7 @@ inline void test_hankin_one_shot_produces_valid_mesh() {
  *        but differ geometrically in at least one vertex.
  */
 inline void test_hankin_flat_and_twisted_differ() {
-  Arena target_a(hankin_target_buf, sizeof(hankin_target_buf) / 2);
-  Arena target_b(hankin_target_buf + sizeof(hankin_target_buf) / 2,
-                 sizeof(hankin_target_buf) / 2);
+  auto [target_a, target_b] = HalvedArena(hankin_target_buf);
   Arena temp(hankin_temp_buf, sizeof(hankin_temp_buf));
 
   PolyMesh cube;
@@ -820,9 +818,7 @@ inline void test_solve_hankin_vertex_ramps_are_continuous() {
  *        backing storage (distinct data pointers) and matching element values.
  */
 inline void test_compiled_hankin_clone_deep_copies() {
-  Arena src_arena(hankin_target_buf, sizeof(hankin_target_buf) / 2);
-  Arena dst_arena(hankin_target_buf + sizeof(hankin_target_buf) / 2,
-                  sizeof(hankin_target_buf) / 2);
+  auto [src_arena, dst_arena] = HalvedArena(hankin_target_buf);
   Arena temp(hankin_temp_buf, sizeof(hankin_temp_buf));
 
   PolyMesh cube;

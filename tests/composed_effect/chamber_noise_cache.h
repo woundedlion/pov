@@ -45,12 +45,10 @@ inline void test_chamber_noise_cache_bake_lifetime() {
                       (Patch::U_MAX - Patch::U_MIN) * x / (Patch::U_STEPS - 1);
       const float v = Patch::V_MIN +
                       (Patch::V_MAX - Patch::V_MIN) * y / (Patch::V_STEPS - 1);
-      const auto direction =
-          Pattern::SphereDirection::admit(math::Vector(u, 1, v));
       const auto &noise = std::get<0>(source.prepared.source);
-      const auto q = direction.value() * config.noise.scale + noise.loop_offset;
       const float expected =
-          hs::clamp(noise.noise.GetNoiseSingle(q.x, q.y, q.z), -1.0f, 1.0f);
+          direct_noise_scalar(noise.noise, math::Vector(u, 1, v),
+                              config.noise.scale, noise.loop_offset);
       HS_EXPECT_NEAR(patch_of(a)->values[y * Patch::U_STEPS + x], expected,
                      1e-5f);
     }
@@ -351,12 +349,10 @@ inline void test_chamber_noise_cache_phase_and_fallback() {
       HS_EXPECT_NEAR(fallback.pending_hue, direct.pending_hue, 1e-7f);
       const float ADVANCE = (.0001f - .9999f) + 1.0f;
       const float phase = math::wrap_t(.9999f + ADVANCE * fraction);
-      const auto q =
-          Pattern::SphereDirection::admit(local).value() * config.noise.scale +
-          math::noise_sphere_loop_offset(phase);
       const auto &noise = std::get<0>(current.prepared.source).noise;
       const float value =
-          hs::clamp(noise.GetNoiseSingle(q.x, q.y, q.z), -1.0f, 1.0f);
+          direct_noise_scalar(noise, local, config.noise.scale,
+                              math::noise_sphere_loop_offset(phase));
       HS_EXPECT_NEAR(fallback.pending_hue, math::wrap_t(.25f * value), 1e-6f);
     }
   }
@@ -602,10 +598,8 @@ float chamber_noise_error(Fold fold, float scale) {
               *static_cast<const Patch *>(b.patch), fraction, cached))
         return -1.0f;
       const float phase = .9999f + phase_step * fraction;
-      const auto q = Pattern::SphereDirection::admit(sphere).value() * scale +
-                     math::noise_sphere_loop_offset(phase);
-      const float direct =
-          hs::clamp(noise.GetNoiseSingle(q.x, q.y, q.z), -1.0f, 1.0f);
+      const float direct = direct_noise_scalar(
+          noise, sphere, scale, math::noise_sphere_loop_offset(phase));
       worst = fmaxf(worst, fabsf(cached - direct));
     }
   }

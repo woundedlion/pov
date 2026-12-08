@@ -221,6 +221,7 @@ inline void test_timed_dense_star_stroke_stays_within_visual_budget() {
   HS_EXPECT_LT(comparison.error.root_mean_squared_error(),
                MAX_ROOT_MEAN_SQUARED_ERROR);
   HS_EXPECT_LT(drift, MAX_HIGH_COUNT_STAR_ENERGY_DRIFT);
+  expect_coverage_without_backstops(comparison);
   const auto pole_reference = row_energy(comparison.reference, 0);
   const auto pole_candidate = row_energy(comparison.candidate, 0);
   HS_EXPECT_GT(pole_reference, uint64_t{0});
@@ -681,6 +682,7 @@ inline void test_timed_presets_match_frozen_columns() {
     HS_EXPECT_LT(frozen_style.error.root_mean_squared_error(),
                  MAX_ROOT_MEAN_SQUARED_ERROR);
     HS_EXPECT_LT(frozen_style.error.max_absolute_error, MAX_CHANNEL_ERROR);
+    expect_coverage_without_backstops(frozen_style);
   }
   HS_EXPECT_GT(contour_presets, 0u);
 }

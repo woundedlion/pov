@@ -58,14 +58,21 @@ struct FiligreeProbe : PinnedGlobals {
     return sum;
   }
 
-  /** @brief Whether the runtime's edge store holds a solid.
-   * @param solid Registry solid ordinal.
-   * @return True when the solid's edges are built. */
-  bool stored(uint8_t solid) {
+  /** @brief Checks and retrieves the runtime edge store.
+   * @return Stored edges, or null when the expectation fails. */
+  const Pullback::Source::SphereTilingEdgeStore *edge_store() {
     const auto *store =
         static_cast<const Pullback::Source::SphereTilingEdgeStore *>(
             effect.frame_for_test().sphere_tiling);
     HS_EXPECT_TRUE(store != nullptr);
+    return store;
+  }
+
+  /** @brief Whether the runtime's edge store holds a solid.
+   * @param solid Registry solid ordinal.
+   * @return True when the solid's edges are built. */
+  bool stored(uint8_t solid) {
+    const auto *store = edge_store();
     if (!store)
       return false;
     return store->built_solid() == solid && !store->edges().edges.empty();
@@ -166,10 +173,10 @@ inline void test_filigree_band_crossing_rebuilds_the_index() {
     const auto params = source();
     const SphereTilingEdgeBand band(params.line_thickness,
                                     params.line_softness);
-    const auto stored =
-        static_cast<const Pullback::Source::SphereTilingEdgeStore *>(
-            probe->effect.frame_for_test().sphere_tiling)
-            ->edges();
+    const auto *store = probe->edge_store();
+    if (!store)
+      return;
+    const auto stored = store->edges();
     const auto fresh = SphereTilingGeometry::build(params.solid, build.block,
                                                    *build.a, *build.b)
                            .edge_view();

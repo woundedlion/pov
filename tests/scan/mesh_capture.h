@@ -307,21 +307,37 @@ inline void build_single_face(MeshState &mesh, size_t count,
   build_meshstate(mesh, scratch_arena_a, vertices, COUNTS, indices);
 }
 
-/** @brief A ripple crossing between disjoint endpoint bands stays moving. */
-inline void test_ripple_interior_motion_plan() {
-  constexpr int W = 288, H = 144;
-  struct Pool {
-    Animation::RippleParams wave;
-    int active_count() const { return 1; }
-    const Animation::RippleParams &active_params(int) const { return wave; }
-  } pool;
+/** @brief A one-wave pool for motion planning. */
+struct SingleRipplePool {
+  Animation::RippleParams wave; ///< Active ripple and its previous state.
+
+  /** @brief Number of active waves. */
+  int active_count() const { return 1; }
+
+  /** @brief Accesses the pool's sole active wave. */
+  const Animation::RippleParams &active_params(int) const { return wave; }
+};
+
+/** @brief Builds a ripple crossing the test latitude window.
+ * @param amplitude Ripple displacement.
+ * @param thickness Ripple band width.
+ * @return Pool with the wave synchronized. */
+inline SingleRipplePool make_ripple_pool(float amplitude, float thickness) {
+  SingleRipplePool pool;
   pool.wave.center = math::Y_AXIS;
   pool.wave.previous_phase = 0.895f;
   pool.wave.phase = 1.105f;
-  pool.wave.previous_amplitude = pool.wave.amplitude = 0.014f;
-  pool.wave.thickness = 0.1f;
+  pool.wave.previous_amplitude = pool.wave.amplitude = amplitude;
+  pool.wave.thickness = thickness;
   pool.wave.decay = 0.0f;
   pool.wave.sync();
+  return pool;
+}
+
+/** @brief A ripple crossing between disjoint endpoint bands stays moving. */
+inline void test_ripple_interior_motion_plan() {
+  constexpr int W = 288, H = 144;
+  const auto pool = make_ripple_pool(0.014f, 0.1f);
   const math::Vector source[] = {
       {sinf(1.0f) * cosf(0.6f), cosf(1.0f), sinf(1.0f) * sinf(0.6f)},
       {sinf(1.02f) * cosf(0.65f), cosf(1.02f), sinf(1.02f) * sinf(0.65f)},
@@ -359,18 +375,7 @@ inline void test_ripple_interior_motion_plan() {
 /** @brief Equal endpoint captures can hide a crest inside overlapping bands. */
 inline void test_ripple_overlapping_motion_plan() {
   constexpr int W = 288, H = 144;
-  struct Pool {
-    Animation::RippleParams wave;
-    int active_count() const { return 1; }
-    const Animation::RippleParams &active_params(int) const { return wave; }
-  } pool;
-  pool.wave.center = math::Y_AXIS;
-  pool.wave.previous_phase = 0.895f;
-  pool.wave.phase = 1.105f;
-  pool.wave.previous_amplitude = pool.wave.amplitude = 0.024f;
-  pool.wave.thickness = 0.35f;
-  pool.wave.decay = 0.0f;
-  pool.wave.sync();
+  const auto pool = make_ripple_pool(0.024f, 0.35f);
   const math::Vector source[] = {
       {sinf(1.0f) * cosf(0.6f), cosf(1.0f), sinf(1.0f) * sinf(0.6f)},
       {sinf(1.001f) * cosf(0.65f), cosf(1.001f), sinf(1.001f) * sinf(0.65f)},

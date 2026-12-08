@@ -16,6 +16,20 @@ import fab   # noqa: E402
 from committed_boards import committed_board, committed_project  # noqa: E402
 
 
+def minimal_board(body="", *, width=10, height=10,
+                  layers='(0 "F.Cu" signal) (2 "B.Cu" signal)'):
+    return f'''(kicad_pcb
+      (gr_rect (start 0 0) (end {width} {height}) (layer "Edge.Cuts"))
+      (general (thickness 1.6))
+      (layers {layers})
+      (setup (stackup
+        (layer "F.Cu" (type "copper") (thickness 0.035))
+        (layer "B.Cu" (type "copper") (thickness 0.035))
+        (copper_finish "ENIG")))
+      {body}
+    )'''
+
+
 class BoardMetadataTests(unittest.TestCase):
     def cli_fixture(self):
         root = Path(self.enterContext(tempfile.TemporaryDirectory()))
@@ -66,14 +80,7 @@ class BoardMetadataTests(unittest.TestCase):
                 self.assertIn(f"ERROR: cannot read {path}:", errors.getvalue())
 
     def test_copper_layer_names_use_the_shared_stack_reader(self):
-        source = '''(kicad_pcb
-            (gr_rect (start 0 0) (end 10 10) (layer "Edge.Cuts"))
-            (general (thickness 1.6))
-            (layers (0 "F.Cu") (2 "B.Cu"))
-            (setup (stackup
-                (layer "F.Cu" (type "copper") (thickness 0.035))
-                (layer "B.Cu" (type "copper") (thickness 0.035))
-                (copper_finish "ENIG"))))'''
+        source = minimal_board(layers='(0 "F.Cu") (2 "B.Cu")')
         self.assertEqual(board_metadata.parse_board(source).copper_layers, ("F.Cu", "B.Cu"))
         without_copper = source.replace('(layers (0 "F.Cu") (2 "B.Cu"))',
                                         '(layers (25 "Dwgs.User" user))')
@@ -108,16 +115,7 @@ class BoardMetadataTests(unittest.TestCase):
             ("58.28", "32", "58.28 × 32"),
         ):
             with self.subTest(width=width, height=height):
-                metadata = board_metadata.parse_board(f"""
-                    (kicad_pcb
-                      (gr_rect (start 0 0) (end {width} {height}) (layer "Edge.Cuts"))
-                      (general (thickness 1.6))
-                      (layers (0 "F.Cu" signal) (2 "B.Cu" signal))
-                      (setup (stackup
-                        (layer "F.Cu" (type "copper") (thickness 0.035))
-                        (layer "B.Cu" (type "copper") (thickness 0.035))
-                        (copper_finish "ENIG"))))
-                """)
+                metadata = board_metadata.parse_board(minimal_board(width=width, height=height))
                 self.assertIn(f"| Board dimensions | {expected} mm |",
                               board_metadata.render_facts(metadata))
 
@@ -161,19 +159,11 @@ class BoardMetadataTests(unittest.TestCase):
                          fab.validate_zone_geometry(board))
 
     def test_counts_a_keepout_rule_area_separately_from_a_pour(self):
-        metadata = board_metadata.parse_board("""
-            (kicad_pcb
-              (gr_rect (start 0 0) (end 10 10) (layer "Edge.Cuts"))
-              (general (thickness 1.6))
-              (layers (0 "F.Cu" signal) (2 "B.Cu" signal))
-              (setup (stackup
-                (layer "F.Cu" (type "copper") (thickness 0.035))
-                (layer "B.Cu" (type "copper") (thickness 0.035))
-                (copper_finish "ENIG")))
+        metadata = board_metadata.parse_board(minimal_board("""
               (zone (net 1) (layer "F.Cu") (min_thickness 0.25))
               (zone (net 0) (layers "F.Cu" "B.Cu")
-                (keepout (tracks not_allowed) (copperpour not_allowed))))
-        """)
+                (keepout (tracks not_allowed) (copperpour not_allowed)))
+        """))
 
         self.assertEqual(metadata.copper_pours, 1)
         self.assertEqual(metadata.pour_layers, (("F.Cu", 1),))
@@ -181,19 +171,11 @@ class BoardMetadataTests(unittest.TestCase):
         self.assertEqual(metadata.rule_area_layers, (("F.Cu", 1), ("B.Cu", 1)))
 
     def test_counts_a_curved_track_as_a_track_segment(self):
-        metadata = board_metadata.parse_board("""
-            (kicad_pcb
-              (gr_rect (start 0 0) (end 10 10) (layer "Edge.Cuts"))
-              (general (thickness 1.6))
-              (layers (0 "F.Cu" signal) (2 "B.Cu" signal))
-              (setup (stackup
-                (layer "F.Cu" (type "copper") (thickness 0.035))
-                (layer "B.Cu" (type "copper") (thickness 0.035))
-                (copper_finish "ENIG")))
+        metadata = board_metadata.parse_board(minimal_board("""
               (segment (start 0 0) (end 1 0) (width 0.2) (layer "F.Cu") (net 1))
               (arc (start 1 0) (mid 2 1) (end 3 0) (width 0.2)
-                (layer "F.Cu") (net 1)))
-        """)
+                (layer "F.Cu") (net 1))
+        """))
 
         self.assertEqual(metadata.track_segments, 2)
 

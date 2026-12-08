@@ -461,9 +461,7 @@ inline void test_relax_reduces_edge_variance() {
 
   // `target` still holds `uneven`, so relax writes its output and scratch into
   // the two halves of the now-free `temp` buffer.
-  Arena relax_out(conway_temp_buf, sizeof(conway_temp_buf) / 2);
-  Arena relax_scratch(conway_temp_buf + sizeof(conway_temp_buf) / 2,
-                      sizeof(conway_temp_buf) / 2);
+  auto [relax_out, relax_scratch] = HalvedArena(conway_temp_buf);
   PolyMesh relaxed = MeshOps::relax(uneven, relax_out, relax_scratch,
                                     /*iterations*/ 12);
 
@@ -813,9 +811,7 @@ inline void test_snub_twist_rotates_primary_faces() {
  *          the source topology via the unified accessors.
  */
 inline void test_transform_applies_translation_chain() {
-  Arena src_arena(conway_target_buf, sizeof(conway_target_buf) / 2);
-  Arena dst_arena(conway_target_buf + sizeof(conway_target_buf) / 2,
-                  sizeof(conway_target_buf) / 2);
+  auto [src_arena, dst_arena] = HalvedArena(conway_target_buf);
 
   MeshState src;
   src.vertices.bind(src_arena, 4);
@@ -895,9 +891,7 @@ inline void test_transform_in_place_preserves_topology() {
  *          owned sizes (2 / 9).
  */
 inline void test_transform_unbinds_stale_owned_topology_on_reuse() {
-  Arena src_arena(conway_target_buf, sizeof(conway_target_buf) / 2);
-  Arena dst_arena(conway_target_buf + sizeof(conway_target_buf) / 2,
-                  sizeof(conway_target_buf) / 2);
+  auto [src_arena, dst_arena] = HalvedArena(conway_target_buf);
 
   MeshState src;
   src.vertices.bind(src_arena, 3);

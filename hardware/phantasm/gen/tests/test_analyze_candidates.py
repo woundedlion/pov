@@ -287,6 +287,9 @@ class ScoreTests(unittest.TestCase):
 
 
 class MainTests(unittest.TestCase):
+    CLEAN_DRC = {"status": analyze_candidates.DRC_OK,
+                 "errors": 0, "real": 0, "unconnected": 0}
+
     @staticmethod
     def emitted(emit):
         return "\n".join(" ".join(map(str, call.args)) for call in emit.call_args_list)
@@ -296,10 +299,8 @@ class MainTests(unittest.TestCase):
             folder = Path(directory) / "Candidate_runs" / "Quilter_Candidate_7"
             folder.mkdir(parents=True)
             (folder / "board.kicad_pcb").write_text(SYNTHETIC_BOARD, encoding="utf-8")
-            clean = {"status": analyze_candidates.DRC_OK,
-                     "errors": 0, "real": 0, "unconnected": 0}
             with mock.patch("builtins.print") as emit, mock.patch.object(
-                    analyze_candidates, "run_drc", return_value=clean):
+                    analyze_candidates, "run_drc", return_value=self.CLEAN_DRC):
                 result = analyze_candidates.main([str(folder)])
         output = self.emitted(emit)
         self.assertEqual(result, 0)
@@ -326,55 +327,45 @@ class MainTests(unittest.TestCase):
         self.assertNotIn("best by signal integrity", output)
 
     def test_clean_candidates_recommend_shorter_copper(self):
-        clean = {"status": analyze_candidates.DRC_OK,
-                 "errors": 0, "real": 0, "unconnected": 0}
         shorter = SYNTHETIC_BOARD.replace("(end 10 0)", "(end 2 0)")
-        result, output = self.rank_sources([SYNTHETIC_BOARD, shorter], [clean, clean])
+        result, output = self.rank_sources([SYNTHETIC_BOARD, shorter], [self.CLEAN_DRC, self.CLEAN_DRC])
         self.assertEqual(result, 0)
         self.assertIn(">> best by signal integrity: Candidate 2", output)
         self.assertNotIn("top geometric scorer", output)
 
     def test_below_zero_candidates_recommend_shorter_copper_over_label_order(self):
-        clean = {"status": analyze_candidates.DRC_OK,
-                 "errors": 0, "real": 0, "unconnected": 0}
         shorter = SYNTHETIC_BOARD.replace("(end 10 0)", "(end 1000 0)")
         longer = SYNTHETIC_BOARD.replace("(end 10 0)", "(end 1200 0)")
-        result, output = self.rank_sources([shorter, longer], [clean, clean])
+        result, output = self.rank_sources([shorter, longer], [self.CLEAN_DRC, self.CLEAN_DRC])
         self.assertEqual(result, 0)
         self.assertIn(">> best by signal integrity: Candidate 1", output)
 
     def test_clean_drc_does_not_admit_undersized_vias(self):
-        clean = {"status": analyze_candidates.DRC_OK,
-                 "errors": 0, "real": 0, "unconnected": 0}
         small = SYNTHETIC_BOARD.replace("(end 10 0)", "(end 2 0)").replace(
             "(size 0.6) (drill 0.3)", "(size 0.4) (drill 0.15)")
-        result, output = self.rank_sources([SYNTHETIC_BOARD, small], [clean, clean])
+        result, output = self.rank_sources([SYNTHETIC_BOARD, small], [self.CLEAN_DRC, self.CLEAN_DRC])
         self.assertEqual(result, 0)
         self.assertIn("SMALL VIAS", output)
         self.assertIn(">> best by signal integrity: Candidate 1", output)
         self.assertIn("top geometric scorer Candidate 2 was ineligible: VIA -- skipped", output)
 
     def test_clean_drc_does_not_recommend_back_side_parts(self):
-        clean = {"status": analyze_candidates.DRC_OK,
-                 "errors": 0, "real": 0, "unconnected": 0}
         for footprint in ('Resistor_SMD:R_0402', 'TerminalBlock_GCT_TBC05'):
             with self.subTest(footprint=footprint):
                 back = SYNTHETIC_BOARD.replace("(end 10 0)", "(end 2 0)").replace(
                     '(footprint "Resistor_SMD:R_0402"\n    (layer "F.Cu")',
                     f'(footprint "{footprint}"\n    (layer "B.Cu")')
-                result, output = self.rank_sources([SYNTHETIC_BOARD, back], [clean, clean])
+                result, output = self.rank_sources([SYNTHETIC_BOARD, back], [self.CLEAN_DRC, self.CLEAN_DRC])
                 self.assertEqual(result, 0)
                 self.assertIn("BACK-SIDE FOOTPRINTS", output)
                 self.assertIn(">> best by signal integrity: Candidate 1", output)
                 self.assertIn("Candidate 2 was ineligible: BACK -- skipped", output)
 
     def test_project_rules_refusal_names_the_rules_gate(self):
-        clean = {"status": analyze_candidates.DRC_OK,
-                 "errors": 0, "real": 0, "unconnected": 0}
         shorter = SYNTHETIC_BOARD.replace("(end 10 0)", "(end 2 0)")
         result, output = self.rank_sources(
             [SYNTHETIC_BOARD, shorter],
-            [clean, analyze_candidates.no_drc(analyze_candidates.DRC_RULES)])
+            [self.CLEAN_DRC, analyze_candidates.no_drc(analyze_candidates.DRC_RULES)])
         self.assertEqual(result, 0)
         self.assertIn("top geometric scorer Candidate 2 was ineligible: RULES -- skipped", output)
 
@@ -389,28 +380,23 @@ class MainTests(unittest.TestCase):
         self.assertNotIn("RULES (project/zone floor refusal)", output)
 
     def test_refill_only_candidate_remains_eligible(self):
-        refill = {"status": analyze_candidates.DRC_OK,
-                  "errors": 2, "real": 0, "unconnected": 0}
+        refill = {**self.CLEAN_DRC, "errors": 2}
         result, output = self.rank_sources([SYNTHETIC_BOARD], [refill])
         self.assertEqual(result, 0)
         self.assertIn("refill-fixable (zone)", output)
         self.assertIn(">> best by signal integrity: Candidate 1", output)
 
     def test_candidate_with_real_drc_fault_is_ineligible(self):
-        clean = {"status": analyze_candidates.DRC_OK,
-                 "errors": 0, "real": 0, "unconnected": 0}
-        fault = {"status": analyze_candidates.DRC_OK,
-                 "errors": 1, "real": 1, "unconnected": 0}
+        fault = {**self.CLEAN_DRC, "errors": 1, "real": 1}
         shorter = SYNTHETIC_BOARD.replace("(end 10 0)", "(end 2 0)")
-        result, output = self.rank_sources([SYNTHETIC_BOARD, shorter], [clean, fault])
+        result, output = self.rank_sources([SYNTHETIC_BOARD, shorter], [self.CLEAN_DRC, fault])
         self.assertEqual(result, 0)
         self.assertRegex(output, r"(?m)^ +2 +[0-9. ]+  REAL FAULTS$")
         self.assertIn(">> best by signal integrity: Candidate 1", output)
         self.assertIn("top geometric scorer Candidate 2 was ineligible: REAL -- skipped", output)
 
     def test_unconnected_candidate_is_ineligible(self):
-        open_net = {"status": analyze_candidates.DRC_OK,
-                    "errors": 0, "real": 0, "unconnected": 1}
+        open_net = {**self.CLEAN_DRC, "unconnected": 1}
         result, output = self.rank_sources([SYNTHETIC_BOARD], [open_net])
         self.assertEqual(result, 1)
         self.assertIn("REAL FAULTS", output)

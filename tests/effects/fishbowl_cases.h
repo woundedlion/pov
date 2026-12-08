@@ -202,7 +202,7 @@ inline void test_fishbowl_preset_restores_params() {
   auto value = [&](const char *name) { return required_param_value(fx, name); };
 
   hs_test::expect_params_in_range(fx, "Fishbowl preset");
-  HS_EXPECT_EQ(fx.getPresetCount(), 1u);
+  HS_EXPECT_GE(fx.getPresetCount(), 1u);
   HS_EXPECT_EQ(fx.getPresetIndex(), 0u);
 
   HS_EXPECT_EQ(fx.updateParameter("Cycle Dur", 111.0f),

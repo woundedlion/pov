@@ -83,21 +83,18 @@ inline void test_field_transformer_slot_reclaimed() {
   HS_EXPECT_NEAR(ft.field(math::Vector(1, 0, 0)), 6.0f, 1e-5f);
 }
 
-/**
- * @brief Verifies reclaim_storage() carries a live entity across an arena
- *        rewind: the re-claimed slots keep their addresses and contents.
- * @details Rewinds via set_offset to the pre-init_storage mark, then replays
- *          the pool allocation.
- */
+/** @brief Reclaiming field storage restores its arena footprint and live entity. */
 inline void test_field_transformer_storage_survives_arena_rewind() {
   Timeline tl;
   const size_t mark = persistent_arena.get_offset();
   TestFieldTransformer ft(tl);
   ft.init_storage(persistent_arena);
+  const size_t claimed = persistent_arena.get_offset();
   HS_EXPECT_TRUE(ft.spawn(0, 2.0f, 100) != nullptr);
 
   persistent_arena.set_offset(mark);
   ft.reclaim_storage(persistent_arena);
+  HS_EXPECT_EQ(persistent_arena.get_offset(), claimed);
   HS_EXPECT_EQ(ft.active_count(), 1);
   HS_EXPECT_NEAR(ft.field(math::Vector(1, 0, 0)), 2.0f, 1e-5f);
 }

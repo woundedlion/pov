@@ -339,7 +339,7 @@ int main(int argc, char **argv) {
     }
     return dump(argv[2], frames);
   }
-  if (argc >= 4 && std::strcmp(argv[1], "--check-comparator") == 0) {
+  if (argc == 4 && std::strcmp(argv[1], "--check-comparator") == 0) {
     std::error_code error;
     if (std::filesystem::equivalent(argv[2], argv[3], error) || error) {
       std::fprintf(
@@ -358,7 +358,7 @@ int main(int argc, char **argv) {
       return 1;
     return compare(argv[2], argv[3]) == 1 ? 0 : 1;
   }
-  if (argc >= 4 && std::strcmp(argv[1], "--compare") == 0)
+  if (argc == 4 && std::strcmp(argv[1], "--compare") == 0)
     return compare(argv[2], argv[3]);
   usage();
   return 1;

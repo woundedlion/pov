@@ -239,7 +239,9 @@ inline void test_meshfeedback_base_mesh_selector() {
     HS_EXPECT_EQ(WB::active_base_mesh(effect), MF::PRESETS[i].params.base_mesh);
   }
 
-  const auto selected = MF::PRESETS.front().params.base_mesh;
+  const auto selected = static_cast<MF::BaseMesh>(
+      (static_cast<size_t>(WB::active_base_mesh(effect)) + 1) %
+      Solids::BASE_MESH_COUNT);
   HS_EXPECT_NE(WB::active_base_mesh(effect), selected);
   HS_EXPECT_EQ(
       effect.updateParameter("Base Mesh", static_cast<float>(selected)),

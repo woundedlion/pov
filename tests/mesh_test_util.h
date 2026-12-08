@@ -8,16 +8,32 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
+#include <cstdint>
 #include <cstring>
 #include <map>
 #include <span>
 #include <vector>
 #include "core/mesh/mesh.h"
 #include "core/mesh/solids.h"
+#include "core/memory.h"
 #include "tests/test_harness.h"
 #include "tests/vec_test_util.h"
 
 namespace hs_test {
+
+/** @brief Two disjoint arenas backed by equal halves of one buffer. */
+struct HalvedArena {
+  Arena first;  ///< Arena at the start of the buffer.
+  Arena second; ///< Arena at the midpoint of the buffer.
+
+  /** @brief Splits the backing buffer.
+   * @tparam N Buffer length in bytes.
+   * @param buffer Backing storage for both arenas. */
+  template <size_t N>
+  explicit HalvedArena(uint8_t (&buffer)[N])
+      : first(buffer, N / 2), second(buffer + N / 2, N / 2) {}
+};
 
 /** The identity truncate depth the smooth path sweeps to (the "uniform" Conway
  * depth). */

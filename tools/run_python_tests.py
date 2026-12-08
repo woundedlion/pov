@@ -102,17 +102,20 @@ def main():
     except ValueError:
         parser.error("HS_PYTHON_TEST_WORKERS must be a positive integer")
 
+    child_env = {**os.environ, "PYTHONIOENCODING": "utf-8"}
+
     def run_file(entry):
         directory, name = entry
         file_timeout = timeout or (900 if Path(directory) == PCB_SUITE else 300)
         command = [sys.executable, "-u", str(Path(__file__).resolve()), "--root",
                    str(root), "--suite", directory, "--only", name]
         # Descendants can inherit output handles when a timed-out worker exits.
-        with (TemporaryFile(mode="w+t", errors="replace") as stdout,
-              TemporaryFile(mode="w+t", errors="replace") as stderr):
+        with (TemporaryFile(mode="w+t", encoding="utf-8", errors="replace") as stdout,
+              TemporaryFile(mode="w+t", encoding="utf-8", errors="replace") as stderr):
             try:
                 result = subprocess.run(command, cwd=root, check=False,
-                                        stdout=stdout, stderr=stderr, timeout=file_timeout)
+                                        stdout=stdout, stderr=stderr, timeout=file_timeout,
+                                        env=child_env)
                 status, diagnostic = result.returncode, ""
             except subprocess.TimeoutExpired:
                 status = 1
@@ -123,6 +126,9 @@ def main():
 
     failed = False
     unskipped = {directory: False for directory, _ in files}
+    for stream in (sys.stdout, sys.stderr):
+        if not stream.isatty():
+            stream.reconfigure(encoding="utf-8")
     # One process per file; more workers than this oversubscribe the
     # subprocess-heavy suites until their timeouts trip.
     with ThreadPoolExecutor(max_workers=workers) as pool:

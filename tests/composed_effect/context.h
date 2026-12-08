@@ -9,6 +9,8 @@
 
 #include "core/math/scalar_kernels.h"
 #include "core/math/mobius.h"
+#include "core/pattern/types.h"
+#include "core/vendor/FastNoiseLite.h"
 #include <algorithm>
 #include <array>
 #include <bit>
@@ -67,6 +69,20 @@ void verify_export(size_t preset, int channel_tolerance = 1,
 } // namespace hs_test::composed_chain_tests
 
 namespace hs_test::composed_effect_tests {
+
+/** @brief Samples the direct noise reference at a sphere direction.
+ * @param noise Seeded noise generator.
+ * @param direction Direction before unit-sphere admission.
+ * @param scale Spatial frequency.
+ * @param offset Noise-space translation.
+ * @return Scalar in [-1, 1]. */
+inline float direct_noise_scalar(const FastNoiseLite &noise,
+                                 const math::Vector &direction, float scale,
+                                 const math::Vector &offset) {
+  const auto q =
+      Pattern::SphereDirection::admit(direction).value() * scale + offset;
+  return hs::clamp(noise.GetNoiseSingle(q.x, q.y, q.z), -1.0f, 1.0f);
+}
 
 /** @brief Resets globals before a derived fixture constructs its members. */
 struct FreshGlobals {

@@ -32,8 +32,8 @@ inline void test_truncate_near_half_merges_onto_ambo() {
     Arena aux(morph_aux_buf, sizeof(morph_aux_buf));
 
     PolyMesh seed = build_morph_seed(s, aux, temp);
-    PolyMesh tr =
-        MeshOps::truncate(seed, target, temp, 0.5f - ConwayGraph::T_EPS_AMBO);
+    PolyMesh tr = MeshOps::truncate(seed, target, temp,
+                                    ConwayGraph::T_TRUNCATE_PINCH_LOWER);
     PolyMesh am = MeshOps::ambo(seed, temp, target);
 
     check_pairwise_vertex_cover(tr, am, MERGE_TOL);

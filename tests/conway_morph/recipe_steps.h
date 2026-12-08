@@ -615,13 +615,14 @@ inline void test_recipe_step_morphable_boundaries() {
   using Solids::IslamicStarPatterns::D2R;
   using ConwayGraph::T_TRUNCATE_ARRIVAL_MIN;
   using ConwayGraph::T_TRUNCATE_FAR_MAX;
+  using ConwayGraph::T_TRUNCATE_PINCH_LOWER;
 
   HS_EXPECT_TRUE(Solids::is_morphable_step({Op::TRUNCATE, 0.33f}));
   HS_EXPECT_TRUE(Solids::is_morphable_step({Op::TRUNCATE, 0.49f}));
-  constexpr float NEAR_PINCH = 0.5f - ConwayGraph::T_EPS_AMBO;
-  HS_EXPECT_TRUE(Solids::is_morphable_step({Op::TRUNCATE, NEAR_PINCH}));
+  HS_EXPECT_TRUE(
+      Solids::is_morphable_step({Op::TRUNCATE, T_TRUNCATE_PINCH_LOWER}));
   HS_EXPECT_FALSE(Solids::is_morphable_step(
-      {Op::TRUNCATE, std::nextafter(NEAR_PINCH, 0.5f)}));
+      {Op::TRUNCATE, std::nextafter(T_TRUNCATE_PINCH_LOWER, 0.5f)}));
   HS_EXPECT_FALSE(Solids::is_morphable_step({Op::TRUNCATE, 0.5f}));
   HS_EXPECT_TRUE(
       Solids::is_morphable_step({Op::TRUNCATE, std::nextafter(0.5f, 1.0f)}));

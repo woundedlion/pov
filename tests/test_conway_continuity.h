@@ -825,8 +825,7 @@ inline void test_collapsing_faces_land_on_host_palette() {
     math::Vector arrival_cen[MAX_FACES];
     size_t arrival_faces = 0;
     {
-      Arena a(cc_scan_buf, sizeof(cc_scan_buf) / 2);
-      Arena b(cc_scan_buf + sizeof(cc_scan_buf) / 2, sizeof(cc_scan_buf) / 2);
+      auto [a, b] = HalvedArena(cc_scan_buf);
       PolyMesh arrival = conway_morph_tests::run_edge_op(
           e, seed, a, b, ConwayGraph::T_EPS, e.twist_from);
       arrival_faces = arrival.face_counts.size();
@@ -841,8 +840,7 @@ inline void test_collapsing_faces_land_on_host_palette() {
     // start_morph_cycle builds it.
     uint16_t arrival_topo[MAX_FACES];
     {
-      Arena ha(cc_scan_buf, sizeof(cc_scan_buf) / 2);
-      Arena hb(cc_scan_buf + sizeof(cc_scan_buf) / 2, sizeof(cc_scan_buf) / 2);
+      auto [ha, hb] = HalvedArena(cc_scan_buf);
       CompiledHankin ch;
       MeshOps::compile_hankin(seed, ch, hb, ha);
       MeshState hk;

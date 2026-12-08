@@ -15,7 +15,7 @@ case "${LLVM_PROFILE_FILE:-}" in
 esac
 
 # The slowest modules start first so the last ones to finish are short.
-heavy=(effects effects_smoke shapeshifter_oracle conway_soak plot_scan composed_effect pullback)
+heavy=(effects effects_smoke death shapeshifter_oracle conway_soak plot_scan composed_effect pullback)
 "$runner" --list | sed -n 's/^  //p' > "$logs/all"
 {
   for module in "${heavy[@]}"; do grep -qx "$module" "$logs/all" && echo "$module"; done

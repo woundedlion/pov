@@ -414,9 +414,7 @@ inline void test_clone_polymesh_deep_copies() {
  */
 inline void test_classify_faces_cube_uniform_topology() {
   Arena geom(mesh_arena_a, sizeof(mesh_arena_a));
-  Arena scratch_a(mesh_arena_b, sizeof(mesh_arena_b) / 2);
-  Arena scratch_b(mesh_arena_b + sizeof(mesh_arena_b) / 2,
-                  sizeof(mesh_arena_b) / 2);
+  auto [scratch_a, scratch_b] = HalvedArena(mesh_arena_b);
 
   PolyMesh cube;
   build_solid<Solids::Cube>(cube, geom);
@@ -430,9 +428,7 @@ inline void test_classify_faces_cube_uniform_topology() {
 /** @brief An empty mesh clears the prior topology key and emits no classes. */
 inline void test_classify_faces_empty_mesh_clears_topology_key() {
   Arena geom(mesh_arena_a, sizeof(mesh_arena_a));
-  Arena scratch_a(mesh_arena_b, sizeof(mesh_arena_b) / 2);
-  Arena scratch_b(mesh_arena_b + sizeof(mesh_arena_b) / 2,
-                  sizeof(mesh_arena_b) / 2);
+  auto [scratch_a, scratch_b] = HalvedArena(mesh_arena_b);
   PolyMesh mesh;
   mesh.topology_key = 0x12345678u;
 
@@ -447,9 +443,7 @@ inline void test_classify_faces_empty_mesh_clears_topology_key() {
  */
 inline void test_classify_faces_zero_sided_faces_share_class() {
   Arena geom(mesh_arena_a, sizeof(mesh_arena_a));
-  Arena scratch_a(mesh_arena_b, sizeof(mesh_arena_b) / 2);
-  Arena scratch_b(mesh_arena_b + sizeof(mesh_arena_b) / 2,
-                  sizeof(mesh_arena_b) / 2);
+  auto [scratch_a, scratch_b] = HalvedArena(mesh_arena_b);
   PolyMesh mesh;
   mesh.face_counts.bind(geom, 3);
   mesh.face_counts.push_back(0);
@@ -472,9 +466,7 @@ inline void test_classify_faces_zero_sided_faces_share_class() {
  */
 inline void test_classify_faces_uncompiled_degenerate() {
   Arena geom(mesh_arena_a, sizeof(mesh_arena_a));
-  Arena scratch_a(mesh_arena_b, sizeof(mesh_arena_b) / 2);
-  Arena scratch_b(mesh_arena_b + sizeof(mesh_arena_b) / 2,
-                  sizeof(mesh_arena_b) / 2);
+  auto [scratch_a, scratch_b] = HalvedArena(mesh_arena_b);
 
   PolyMesh m;
   m.vertices.bind(geom, 3);
@@ -518,9 +510,7 @@ inline void test_degenerate_edge_records_never_pair() {
  */
 inline void test_classify_faces_tetrahedron_uniform_topology() {
   Arena geom(mesh_arena_a, sizeof(mesh_arena_a));
-  Arena scratch_a(mesh_arena_b, sizeof(mesh_arena_b) / 2);
-  Arena scratch_b(mesh_arena_b + sizeof(mesh_arena_b) / 2,
-                  sizeof(mesh_arena_b) / 2);
+  auto [scratch_a, scratch_b] = HalvedArena(mesh_arena_b);
 
   PolyMesh tet;
   build_solid<Solids::Tetrahedron>(tet, geom);
@@ -535,9 +525,7 @@ inline void test_classify_faces_tetrahedron_uniform_topology() {
 inline void test_mesh_like_storage_parity() {
   Arena owned_arena(mesh_arena_a, sizeof(mesh_arena_a));
   Arena borrowed_arena(mesh_arena_b, sizeof(mesh_arena_b));
-  Arena scratch_a(mesh_arena_c, sizeof(mesh_arena_c) / 2);
-  Arena scratch_b(mesh_arena_c + sizeof(mesh_arena_c) / 2,
-                  sizeof(mesh_arena_c) / 2);
+  auto [scratch_a, scratch_b] = HalvedArena(mesh_arena_c);
   PolyMesh cube;
   build_solid<Solids::Cube>(cube, borrowed_arena);
   PolyMesh owned = MeshOps::truncate(cube, owned_arena, scratch_a, 0.25f);
@@ -601,9 +589,7 @@ inline void test_classify_faces_aliased_arenas() {
     tr_aliased = MeshOps::truncate(cube, one, temp, 0.25f);
   }
 
-  Arena scratch_a(mesh_arena_b, sizeof(mesh_arena_b) / 2);
-  Arena scratch_b(mesh_arena_b + sizeof(mesh_arena_b) / 2,
-                  sizeof(mesh_arena_b) / 2);
+  auto [scratch_a, scratch_b] = HalvedArena(mesh_arena_b);
   MeshOps::classify_faces_by_topology(tr, scratch_a, scratch_b, target);
   MeshOps::classify_faces_by_topology(tr_aliased, one, one, one);
 
@@ -633,9 +619,7 @@ inline void test_classify_faces_truncated_cube_distinct_topology() {
   HS_EXPECT_EQ(tr.face_counts.size(), (size_t)14); // 6 octagons + 8 triangles
 
   // truncate's temp is dead; reuse mesh_arena_b as classifier scratch.
-  Arena scratch_a(mesh_arena_b, sizeof(mesh_arena_b) / 2);
-  Arena scratch_b(mesh_arena_b + sizeof(mesh_arena_b) / 2,
-                  sizeof(mesh_arena_b) / 2);
+  auto [scratch_a, scratch_b] = HalvedArena(mesh_arena_b);
   MeshOps::classify_faces_by_topology(tr, scratch_a, scratch_b, target);
 
   HS_EXPECT_EQ(tr.topology.size(), tr.face_counts.size());
@@ -847,9 +831,7 @@ inline void test_classify_faces_roster_hash_collision_free() {
 
       // `c` held only the now-dead half-edge mesh; reuse it as classifier
       // scratch.
-      Arena scratch_a(mesh_arena_c, sizeof(mesh_arena_c) / 2);
-      Arena scratch_b(mesh_arena_c + sizeof(mesh_arena_c) / 2,
-                      sizeof(mesh_arena_c) / 2);
+      auto [scratch_a, scratch_b] = HalvedArena(mesh_arena_c);
       MeshOps::classify_faces_by_topology(mesh, scratch_a, scratch_b, a);
       HS_EXPECT_EQ(mesh.topology.size(), f_value);
       if (mesh.topology.size() != f_value)

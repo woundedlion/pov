@@ -560,6 +560,24 @@ inline void report_visual_budget(const OracleState &state,
       high_error_pixels, max_high_error_pixels);
 }
 
+/** @brief Requires bright reference coverage without plot backstops.
+ * @param comparison Reference and candidate render pair. */
+inline void
+expect_coverage_without_backstops(const RenderComparison &comparison) {
+  size_t uncovered_bright_pixels = 0;
+  for (size_t pixel = 0; pixel < comparison.reference.pixels.size(); ++pixel) {
+    if (pixel_is_bright(comparison.reference.pixels[pixel])) {
+      const int x = static_cast<int>(pixel % ORACLE_W);
+      const int y = static_cast<int>(pixel / ORACLE_W);
+      if (!candidate_covers_neighborhood(comparison.candidate, x, y))
+        ++uncovered_bright_pixels;
+    }
+  }
+  HS_EXPECT_EQ(uncovered_bright_pixels, size_t{0});
+  HS_EXPECT_EQ(comparison.reference.backstop_hits, uint32_t{0});
+  HS_EXPECT_EQ(comparison.candidate.backstop_hits, uint32_t{0});
+}
+
 /** @brief Asserts the candidate image stays within the visual budget. */
 inline void expect_candidate_within_visual_budget(const OracleState &state,
                                                   double max_energy_drift,
@@ -577,17 +595,10 @@ inline void expect_candidate_within_visual_budget(const OracleState &state,
       reference_energy == 0
           ? 0.0
           : std::fabs(static_cast<double>(energy_delta)) / reference_energy;
-  size_t uncovered_bright_pixels = 0;
   size_t high_error_pixels = 0;
   for (size_t pixel = 0; pixel < comparison.reference.pixels.size(); ++pixel) {
     const Pixel &a = comparison.reference.pixels[pixel];
     const Pixel &b = comparison.candidate.pixels[pixel];
-    if (pixel_is_bright(a)) {
-      const int x = static_cast<int>(pixel % ORACLE_W);
-      const int y = static_cast<int>(pixel / ORACLE_W);
-      if (!candidate_covers_neighborhood(comparison.candidate, x, y))
-        ++uncovered_bright_pixels;
-    }
     if (max_channel_gap(a, b) > HIGH_CHANNEL_ERROR)
       ++high_error_pixels;
   }
@@ -600,9 +611,7 @@ inline void expect_candidate_within_visual_budget(const OracleState &state,
   HS_EXPECT_LT(comparison.error.max_absolute_error, max_channel);
   HS_EXPECT_LT(energy_ratio, max_energy_drift);
   HS_EXPECT_LT(high_error_pixels, max_high_error_pixels);
-  HS_EXPECT_EQ(uncovered_bright_pixels, size_t{0});
-  HS_EXPECT_EQ(comparison.reference.backstop_hits, uint32_t{0});
-  HS_EXPECT_EQ(comparison.candidate.backstop_hits, uint32_t{0});
+  expect_coverage_without_backstops(comparison);
 }
 
 /** @brief Lowest RGB sum within a pixel radius of a direction.

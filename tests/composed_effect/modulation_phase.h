@@ -8,6 +8,7 @@
  * @brief Modulation stacks and column-phase equivalence tests.
  */
 
+#include "tests/composed_effect/context.h"
 #include "tests/composed_effect/temporal_sampling.h"
 
 namespace hs_test::composed_effect_tests {
@@ -1108,11 +1109,9 @@ inline void test_ash_cloud_noise_column_phase() {
     for (const auto &direction :
          {math::X_AXIS, math::Y_AXIS, math::Z_AXIS,
           math::Vector(0.3f, 0.4f, 0.5f).normalized()}) {
-      const auto unit = Pattern::SphereDirection::admit(direction).value();
-      const auto q = unit * config.noise.scale + offset;
-      const float scalar = hs::clamp(std::get<0>(current.prepared.source)
-                                         .noise.GetNoiseSingle(q.x, q.y, q.z),
-                                     -1.0f, 1.0f);
+      const float scalar =
+          direct_noise_scalar(std::get<0>(current.prepared.source).noise,
+                              direction, config.noise.scale, offset);
       ColorSample sample{Color4(Pixel(2000, 4000, 6000), 0.37f),
                          {0.5f, 0.7f, direction, 2.0f}};
       Color::Modulate<Provider>::apply_phase_in_place(sample, column, prepared);

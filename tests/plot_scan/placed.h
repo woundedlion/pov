@@ -435,13 +435,8 @@ inline void test_placed_ring_preserves_mask_order() {
   const auto diff = compare_buffers(direct, placed);
   HS_EXPECT_LE(diff.coverage_mismatches, size_t{4});
   HS_EXPECT_LE(diff.max_absolute_error, 64u);
-  const auto energy = [](const std::vector<Pixel> &pixels) {
-    double sum = 0.0;
-    for (const Pixel &p : pixels)
-      sum += double(p.r) + p.g + p.b;
-    return sum;
-  };
-  HS_EXPECT_LT(energy(placed), 0.9 * energy(unmasked));
+  HS_EXPECT_LT(double(frame_energy(placed)),
+               0.9 * double(frame_energy(unmasked)));
   HS_EXPECT_GT(compare_buffers(direct, reordered).different_pixels, size_t{50});
 }
 

@@ -18,7 +18,7 @@ RUNNER = Path(__file__).resolve().parents[1] / "run_python_tests.py"
 
 class PythonRunner(unittest.TestCase):
     def run_fixture(self, source=None, extra=None, excluded=None, args=(), deleted=False,
-                    timeout=None, workers=None):
+                    timeout=None, workers=None, io_encoding=None):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             git_run(root, "init", "--quiet")
@@ -41,9 +41,23 @@ class PythonRunner(unittest.TestCase):
                 env["HS_PYTHON_TEST_TIMEOUT"] = str(timeout)
             if workers is not None:
                 env["HS_PYTHON_TEST_WORKERS"] = workers
+            if io_encoding is not None:
+                env["PYTHONIOENCODING"] = io_encoding
+                env["PYTHONUTF8"] = "0"
             return subprocess.run([sys.executable, str(RUNNER), "--root", str(root), *args],
-                                  capture_output=True, text=True, check=False, env=env,
+                                  capture_output=True, encoding="utf-8", check=False, env=env,
                                   timeout=60 if timeout is not None else None)
+
+    def test_worker_output_survives_a_legacy_stdio_encoding(self):
+        source = ("import sys, unittest\n"
+                  "class UnicodeOutput(unittest.TestCase):\n"
+                  "    def test_output(self):\n"
+                  "        print('\\u6f22')\n"
+                  "        print('\\u5b57', file=sys.stderr)\n")
+        result = self.run_fixture(source, io_encoding="cp1252")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("\u6f22", result.stdout)
+        self.assertIn("\u5b57", result.stderr)
 
     def test_timeout_identifies_the_worker_and_keeps_partial_output(self):
         hung = ("import sys, time, unittest\n"
