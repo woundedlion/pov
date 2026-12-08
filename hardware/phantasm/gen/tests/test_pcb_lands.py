@@ -9,12 +9,11 @@ GEN_DIR = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(GEN_DIR))
 
 import fab  # noqa: E402
-import connectivity  # noqa: E402
 import pcb_footprints  # noqa: E402
 import pcb_model  # noqa: E402
 import pcb  # noqa: E402
 import sexp  # noqa: E402
-from kicad_env import read  # noqa: E402
+from kicad_env import footprints_by_ref, read  # noqa: E402
 from kicad_common import F  # noqa: E402
 from committed_boards import committed_board  # noqa: E402
 
@@ -100,18 +99,14 @@ def is_chip_passive(node):
 
 def board_lands(path, ref):
     """Pad lands the named footprint carries on a committed board."""
-    root = read(path)
-    for node in F(root, "footprint"):
-        if connectivity.footprint_reference(node) == ref:
-            return pad_lands(node)
-    return None
+    node = footprints_by_ref(read(path)).get(ref)
+    return pad_lands(node) if node is not None else None
 
 
 def routed_chip_lands():
-    root = read(ROUTED)
     return {
-        connectivity.footprint_reference(node): (str(node[1]), pad_lands(node))
-        for node in F(root, "footprint")
+        ref: (str(node[1]), pad_lands(node))
+        for ref, node in footprints_by_ref(read(ROUTED)).items()
         if is_chip_passive(node)
     }
 
@@ -150,11 +145,8 @@ class UnplacedBoardLandTests(unittest.TestCase):
     def test_one_land_per_footprint_library_id(self):
         for path in (UNPLACED, PROTOTYPE):
             with self.subTest(project=path.parent.name):
-                root = read(path)
                 families = {}
-                for node in F(root, "footprint"):
-                    ref = connectivity.footprint_reference(node)
-                    self.assertNotEqual(ref, "?")
+                for ref, node in footprints_by_ref(read(path)).items():
                     families.setdefault(str(node[1]), {})[ref] = pad_lands(node)
                 self.assertTrue(families)
                 for libid, lands in sorted(families.items()):
@@ -183,10 +175,8 @@ class PowerInletTests(unittest.TestCase):
         self.assertEqual(footprints["J1"], self.SHIPPED)
 
     def test_routed_board_ships_the_unkeyed_header(self):
-        root = read(ROUTED)
-        footprints = {connectivity.footprint_reference(node): str(node[1])
-                      for node in F(root, "footprint")}
-        self.assertEqual(footprints["J1"], self.SHIPPED)
+        footprints = footprints_by_ref(read(ROUTED))
+        self.assertEqual(str(footprints["J1"][1]), self.SHIPPED)
 
     def test_the_assembly_gate_excludes_headers_and_terminals(self):
         for footprint in (self.SHIPPED, *self.TERMINALS):

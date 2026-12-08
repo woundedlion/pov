@@ -1143,8 +1143,12 @@ Following the `pov_segment_map.h` precedent (pure, host-tested index math):
 - **Flywheel sim:** drive a mock time source (cycle-counter advances with
   injected masked-IRQ windows and a ppm frequency offset) plus a boundary-symbol
   stream with injected drops/dups/jitter; assert (a) position is time-correct on resume after a
-  masked window, (b) phase error bounded to
-  the §4.5 budget between snaps, (c) phase re-acquired after a burst of glitches.
+  masked window, (b) phase error returns to the simulator's 0.13-column locked
+  budget following recovery, and (c) phase is re-acquired after a burst of
+  glitches. In the masked-window scenario, a narrow mask may delay a valid
+  boundary edge by a quarter column. Before the next clean boundary snap, the
+  phase test allows that extra 0.25 column and requires all narrow-mask symbols
+  to be accepted. The DMA path has negligible IRQ masking.
   (The shipped tests exercise the trim *hook* at ±40 ppm; estimator
   convergence tests come with §4.3 if it ever ships.)
 - **Layer-2 invariants:** accepted display-window count == 2/rev/board under

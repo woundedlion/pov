@@ -65,6 +65,9 @@ struct FiligreeProbe : PinnedGlobals {
     const auto *store =
         static_cast<const Pullback::Source::SphereTilingEdgeStore *>(
             effect.frame_for_test().sphere_tiling);
+    HS_EXPECT_TRUE(store != nullptr);
+    if (!store)
+      return false;
     return store->built_solid() == solid && !store->edges().edges.empty();
   }
 

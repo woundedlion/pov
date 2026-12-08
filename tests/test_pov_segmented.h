@@ -982,6 +982,11 @@ inline void test_segment_half_survives_missed_boundaries() {
       for (int id = 0; id < count; ++id) {
         for (bool target_left : {false, true}) {
           for (int missed = 0; missed <= 5; ++missed) {
+            HS_CONTEXT("segments", count);
+            HS_CONTEXT("segment", id);
+            HS_CONTEXT("missed windows", missed);
+            HS_CONTEXT("clipped clear", clipped_clear);
+            HS_CONTEXT("target left", target_left);
             PhaseEffect effect(clipped_clear);
             const SegmentMap map = segment_map(id, 8, count);
             const SegmentClip clip =
@@ -1040,6 +1045,11 @@ inline void test_late_segment_publication() {
       for (int id = 0; id < count; ++id) {
         for (int missed = 0; missed <= 5; ++missed) {
           for (bool initial_left : {false, true}) {
+            HS_CONTEXT("segments", count);
+            HS_CONTEXT("segment", id);
+            HS_CONTEXT("missed windows", missed);
+            HS_CONTEXT("clipped clear", clipped_clear);
+            HS_CONTEXT("initial left", initial_left);
             EffectHandoff<Effect> handoff;
             phase_handoff = &handoff;
             phase_segment_id = id;

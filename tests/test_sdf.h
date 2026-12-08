@@ -170,12 +170,8 @@ inline int run_sdf_tests() {
   HS_RUN(test_subtract_inside_a_outside_b_remains_inside);
   HS_RUN(test_subtract_inside_both_becomes_outside);
   HS_RUN(test_subtract_keeps_minuend_size_when_b_wins);
-  HS_RUN(test_subtract_solid_b_leaves_the_minuend_uncarved);
+  HS_RUN(test_subtract_forwards_minuend_spans);
   HS_RUN(test_subtract_star_notch_columns_survive_the_carve);
-  HS_RUN(test_subtract_empty_b_emits_every_a_span);
-  HS_RUN(test_subtract_full_width_b_still_emits_the_minuend);
-  HS_RUN(test_subtract_seam_straddle_forwards_minuend);
-  HS_RUN(test_subtract_many_arc_preserves_minuend);
 
   HS_RUN(test_intersection_requires_both_inside);
   HS_RUN(test_intersection_unsorted_child_yields_every_overlap);

@@ -251,15 +251,8 @@ inline void test_composed_strobe_roster() {
 #undef HS_COMPOSED_STROBE
 }
 
-/** @brief Millefiori pixels match its document-built operator chain. */
-inline void test_millefiori_document_pipeline() {
-  composed_chain_tests::verify_export<Millefiori<SMALL_W, SMALL_H>>(
-      0, DOCUMENT_CHANNEL_TOLERANCE);
-}
-
-/** @brief AshCloud pixels match its document-built operator chain. */
-inline void test_ash_cloud_document_pipeline() {
-  using FX = AshCloud<SMALL_W, SMALL_H>;
+/** @brief The typed AshCloud lens matches the dodecahedral lens. */
+inline void test_ash_cloud_dodecahedral_lens() {
   struct Frame {
     struct Temporal {
       float fraction;
@@ -276,51 +269,85 @@ inline void test_ash_cloud_document_pipeline() {
       HS_EXPECT_EQ(actual.z, expected.z);
     }
   }
+}
+
+/** @brief Compares a product's typed and document-built rendering.
+ * @tparam FX Effect type under test.
+ */
+template <typename FX> inline void document_render_parity() {
   composed_chain_tests::verify_export<FX>(0, DOCUMENT_CHANNEL_TOLERANCE);
 }
 
-/** @brief Promoted pixels match the authored document-built chains. */
-inline void test_promoted_document_pipelines() {
-  static_assert(Involution<SMALL_W, SMALL_H>::authored_instance("source") ==
-                "sample");
-  composed_chain_tests::verify_export<
-      KaleidoscopeStainedGlass<SMALL_W, SMALL_H>>(0,
-                                                  DOCUMENT_CHANNEL_TOLERANCE);
-  composed_chain_tests::verify_export<KaleidoscopeHexBright<SMALL_W, SMALL_H>>(
-      0, DOCUMENT_CHANNEL_TOLERANCE);
-  composed_chain_tests::verify_export<MobiusGrid<SMALL_W, SMALL_H>>(
-      0, DOCUMENT_CHANNEL_TOLERANCE);
-  composed_chain_tests::verify_export<AlienCore<SMALL_W, SMALL_H>>(
-      0, DOCUMENT_CHANNEL_TOLERANCE);
-  composed_chain_tests::verify_export<Involution<SMALL_W, SMALL_H>>(0);
-  for (size_t index = 0;
-       index < GridWarp<SMALL_W, SMALL_H>::authored_preset_count(); ++index)
-    composed_chain_tests::verify_export<GridWarp<SMALL_W, SMALL_H>>(
-        index, DOCUMENT_CHANNEL_TOLERANCE);
+/** @brief Checks Involution render parity and its authored source binding. */
+template <> inline void document_render_parity<Involution<SMALL_W, SMALL_H>>() {
+  using FX = Involution<SMALL_W, SMALL_H>;
+  static_assert(FX::authored_instance("source") == "sample");
+  composed_chain_tests::verify_export<FX>(0);
+}
+
+/** @brief Checks LiquidWindows parity within one channel value. */
+template <>
+inline void document_render_parity<LiquidWindows<SMALL_W, SMALL_H>>() {
   composed_chain_tests::verify_export<LiquidWindows<SMALL_W, SMALL_H>>(0);
+}
+
+/** @brief Checks Iridescence parity within one channel value. */
+template <>
+inline void document_render_parity<Iridescence<SMALL_W, SMALL_H>>() {
   composed_chain_tests::verify_export<Iridescence<SMALL_W, SMALL_H>>(0);
-  for (size_t i = 0; i < RiverStones<SMALL_W, SMALL_H>::PRESET_IDS.size(); ++i)
-    composed_chain_tests::verify_export<RiverStones<SMALL_W, SMALL_H>>(i);
-  for (size_t i = 0; i < Filigree<SMALL_W, SMALL_H>::PRESET_IDS.size(); ++i)
-    composed_chain_tests::verify_export<Filigree<SMALL_W, SMALL_H>>(
-        i, DOCUMENT_CHANNEL_TOLERANCE);
+}
+
+/** @brief Checks CosmicEyeball parity within one channel value. */
+template <>
+inline void document_render_parity<CosmicEyeball<SMALL_W, SMALL_H>>() {
   composed_chain_tests::verify_export<CosmicEyeball<SMALL_W, SMALL_H>>(0);
+}
+
+/** @brief Checks KaleidoscopeHexOil parity within one channel value. */
+template <>
+inline void document_render_parity<KaleidoscopeHexOil<SMALL_W, SMALL_H>>() {
   composed_chain_tests::verify_export<KaleidoscopeHexOil<SMALL_W, SMALL_H>>(0);
-  composed_chain_tests::verify_export<AlienBrain<SMALL_W, SMALL_H>>(
-      0, DOCUMENT_CHANNEL_TOLERANCE);
-  composed_chain_tests::verify_export<AlienOcean<SMALL_W, SMALL_H>>(
-      0, DOCUMENT_CHANNEL_TOLERANCE);
-  composed_chain_tests::verify_export<KaleidoscopeMandala<SMALL_W, SMALL_H>>(
-      0, DOCUMENT_CHANNEL_TOLERANCE);
-  composed_chain_tests::verify_export<GridSpace<SMALL_W, SMALL_H>>(
-      0, DOCUMENT_CHANNEL_TOLERANCE);
-  composed_chain_tests::verify_export<ChromaticLichen<SMALL_W, SMALL_H>>(
-      0, DOCUMENT_CHANNEL_TOLERANCE);
-  composed_chain_tests::verify_export<MermaidSkin<SMALL_W, SMALL_H>>(
-      0, DOCUMENT_CHANNEL_TOLERANCE);
-  composed_chain_tests::verify_export<JewelMelt<SMALL_W, SMALL_H>>(
-      0, DOCUMENT_CHANNEL_TOLERANCE);
-  composed_chain_tests::verify_export<KaleidoscopeFlowers<SMALL_W, SMALL_H>>(
-      0, DOCUMENT_CHANNEL_TOLERANCE);
+}
+
+/** @brief Checks all authored GridWarp presets. */
+template <> inline void document_render_parity<GridWarp<SMALL_W, SMALL_H>>() {
+  using FX = GridWarp<SMALL_W, SMALL_H>;
+  for (size_t index = 0; index < FX::authored_preset_count(); ++index)
+    composed_chain_tests::verify_export<FX>(index, DOCUMENT_CHANNEL_TOLERANCE);
+}
+
+/** @brief Checks all RiverStones presets within one channel value. */
+template <>
+inline void document_render_parity<RiverStones<SMALL_W, SMALL_H>>() {
+  using FX = RiverStones<SMALL_W, SMALL_H>;
+  for (size_t index = 0; index < FX::PRESET_IDS.size(); ++index)
+    composed_chain_tests::verify_export<FX>(index);
+}
+
+/** @brief Checks all Filigree presets. */
+template <> inline void document_render_parity<Filigree<SMALL_W, SMALL_H>>() {
+  using FX = Filigree<SMALL_W, SMALL_H>;
+  for (size_t index = 0; index < FX::PRESET_IDS.size(); ++index)
+    composed_chain_tests::verify_export<FX>(index, DOCUMENT_CHANNEL_TOLERANCE);
+}
+
+/** @brief GridWorms parity uses a fixture that aligns its twist clocks. */
+template <> inline void document_render_parity<GridWorms<SMALL_W, SMALL_H>>() {}
+/** @brief KaleidoscopeMelt parity uses effect-specific alpha tolerances. */
+template <>
+inline void document_render_parity<KaleidoscopeMelt<SMALL_W, SMALL_H>>() {}
+/** @brief KaleidoscopeSmooth parity runs with its effect-local preset sweep. */
+template <>
+inline void document_render_parity<KaleidoscopeSmooth<SMALL_W, SMALL_H>>() {}
+
+/** @brief Product pixels match the authored document-built chains. */
+inline void test_product_document_pipelines() {
+#define HS_DOCUMENT_RENDER_PARITY(name)                                        \
+  {                                                                            \
+    HS_CONTEXT(#name);                                                         \
+    document_render_parity<name<SMALL_W, SMALL_H>>();                          \
+  }
+  HS_SHADER_PRODUCT_GROUP(HS_DOCUMENT_RENDER_PARITY)
+#undef HS_DOCUMENT_RENDER_PARITY
 }
 } // namespace hs_test::composed_effect_tests

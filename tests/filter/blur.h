@@ -52,26 +52,28 @@ inline void test_blur_folds_boundary_and_drops_virtual_rows() {
   Filter::Screen::Blur<W, H> blur(0.0f);
   for (float factor : {0.0f, 1e-6f, 1.0f}) {
     blur.update(factor);
-    float total = 0.0f;
-    blur.plot(8.0f, H - 0.25f, Pixel(4, 5, 6), 2.0f, 0.75f,
-              [&](float, float y, const Pixel &, float, float alpha) {
-                HS_EXPECT_EQ(y, static_cast<float>(H - 1));
-                total += alpha;
-              });
-    HS_EXPECT_NEAR(total, 0.75f, 1e-5f);
-
-    float north_total = 0.0f;
-    blur.plot(8.0f, -0.75f, Pixel(4, 5, 6), 2.0f, 0.75f,
-              [&](float, float y, const Pixel &, float, float alpha) {
-                HS_EXPECT_EQ(y, 0.0f);
-                north_total += alpha;
-              });
-    HS_EXPECT_NEAR(north_total, 0.75f, 1e-5f);
+    const auto expect_fold = [&](float sample, float pole) {
+      float total = 0.0f;
+      blur.plot(8.0f, sample, Pixel(4, 5, 6), 2.0f, 0.75f,
+                [&](float, float y, const Pixel &, float, float alpha) {
+                  HS_EXPECT_EQ(y, pole);
+                  total += alpha;
+                });
+      HS_EXPECT_NEAR(total, 0.75f, 1e-5f);
+    };
+    if (math::DisplayGeometry<H>::HAS_SOUTH_POLE)
+      expect_fold(H - 0.25f, static_cast<float>(H - 1));
+    if (math::DisplayGeometry<H>::HAS_NORTH_POLE)
+      expect_fold(-0.75f, 0.0f);
   }
   int outside_taps = 0;
   for (float factor : {0.0f, 1e-6f, 1.0f}) {
     blur.update(factor);
-    for (float y : {-3.0f, -1.2f, H + 0.2f})
+    const float north_outside =
+        math::DisplayGeometry<H>::HAS_NORTH_POLE ? -1.2f : -2.0f;
+    const float south_outside =
+        math::DisplayGeometry<H>::HAS_SOUTH_POLE ? H + 0.2f : H + 1.0f;
+    for (float y : {north_outside, south_outside})
       blur.plot(
           8.0f, y, Pixel(4, 5, 6), 2.0f, 1.0f,
           [&](float, float, const Pixel &, float, float) { ++outside_taps; });
@@ -227,9 +229,8 @@ inline void test_blur_kernel_weights_by_offset() {
 }
 
 /**
- * @brief Verifies the pole-clip renormalization: a full-blur tap on a pole row
- *        drops the off-pole neighbor row (poles don't wrap) yet still deposits
- *        the full input alpha, with no tap landing outside [0, H).
+ * @brief Verifies the blur clips the kernel to physical rows and preserves full
+ *        alpha at poles.
  */
 inline void test_blur_pole_row_renormalizes() {
   constexpr int W = 32, H = 32;
@@ -250,7 +251,10 @@ inline void test_blur_pole_row_renormalizes() {
     // The off-pole virtual row is dropped, leaving two rows and six taps.
     HS_EXPECT_EQ(count, 6);
     HS_EXPECT_TRUE(all_in_bounds);
-    HS_EXPECT_NEAR(sum, IN_ALPHA, 1e-4f);
+    const bool at_pole = py == 0.0f ? math::DisplayGeometry<H>::HAS_NORTH_POLE
+                                    : math::DisplayGeometry<H>::HAS_SOUTH_POLE;
+    if (at_pole)
+      HS_EXPECT_NEAR(sum, IN_ALPHA, 1e-4f);
   }
 }
 

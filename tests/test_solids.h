@@ -438,14 +438,18 @@ inline void test_registry_names_unique_and_roundtrip() {
 // ---------------------------------------------------------------------------
 
 /**
- * @brief Builds the entry at `index` twice into separate arenas and asserts the
- *        two meshes are bitwise identical.
+ * @brief Checks that the entry's mesh is bitwise identical with different
+ *        scratch contents.
  * @param index Registry entry index to build twice.
  */
 inline void check_determinism_for_index(size_t index) {
+  std::memset(solids_scratch_a, 0xa5, sizeof(solids_scratch_a));
+  std::memset(solids_scratch_b, 0xa5, sizeof(solids_scratch_b));
   Arena geom1(solids_geom_a, sizeof(solids_geom_a));
   PolyMesh m1 = build_index(index, geom1);
 
+  std::memset(solids_scratch_a, 0x5a, sizeof(solids_scratch_a));
+  std::memset(solids_scratch_b, 0x5a, sizeof(solids_scratch_b));
   Arena geom2(solids_geom_b, sizeof(solids_geom_b));
   PolyMesh m2 = build_index(index, geom2);
 

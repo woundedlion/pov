@@ -713,10 +713,10 @@ inline void check_geometric_closing(
   const OpLeg::Landing &geometric_landing = geometric_closing.landing();
   HS_EXPECT_EQ(geometric_landing.faces, nf);
   HS_EXPECT_TRUE(geometric_landing.from_palette != nullptr);
-  if (geometric_landing.from_palette)
-    for (size_t f = 0; f < nf; ++f)
-      HS_EXPECT_EQ(geometric_landing.from_palette[f],
-                   geometric_palette[perm[f]]);
+  if (geometric_landing.faces != nf || !geometric_landing.from_palette)
+    return;
+  for (size_t f = 0; f < nf; ++f)
+    HS_EXPECT_EQ(geometric_landing.from_palette[f], geometric_palette[perm[f]]);
 }
 
 /**
@@ -849,7 +849,7 @@ inline void check_opleg_dual_bridge_seam(bool preserve_palettes) {
     const OpLeg::Landing &landing3 = leg3.landing();
     HS_EXPECT_EQ(landing3.faces, nf);
     HS_EXPECT_TRUE(landing3.from_palette != nullptr);
-    if (!landing3.from_palette)
+    if (landing3.faces != nf || !landing3.from_palette)
       continue;
 
     std::vector<int> perm(nf, -1);

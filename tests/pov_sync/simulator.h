@@ -902,41 +902,54 @@ inline void test_sim_commit_pickup_budget() {
 // ── Scenario: masked-IRQ windows (§4.1, §5.2) ───────────────────────────────
 
 /**
- * @brief Verifies masked-IRQ windows (§4.1, §5.2): boundary masks degrade a
- *        symbol to missed, never misclassified, mid-rev masks coalesce wakes,
- *        and a master masked across its own boundary self-censors; phase and
- *        content stay coherent.
+ * @brief Checks symbol acceptance, phase and content under masked IRQs.
  */
 inline void test_sim_masked_windows() {
   const Config cfg = test_config();
   const int32_t PPM[4] = {0, 25, -25, 15};
   Sim sim(cfg, 4, PPM);
+  constexpr int MASK_START_REV = 8, MASK_END_REV = 28;
+  constexpr int SAMPLE_COLUMN = 72;
+  constexpr double MASKED_PHASE_ERROR = LOCKED_PHASE_ERROR + 0.25;
 
   // Recurring masks over the ZERO boundary, starting after boot join so
   // acquisition is clean. Board 1's narrow masks delay burst edges without
   // truncating the count; board 2's wide masks swallow wakes and merge burst
   // edges, so its decoder sees truncated counts.
-  for (int k = 8; k < 28; ++k) {
-    const uint64_t b0 = k * REV; // master ZERO crossings ≈ k·rev (ppm 0)
+  for (int k = MASK_START_REV; k < MASK_END_REV; ++k) {
+    const uint64_t b0 = k * REV;
     sim.boards[1].masks.push_back({b0 - COL / 4, b0 + COL / 4});
     sim.boards[2].masks.push_back({b0 - COL / 2, b0 + 2 * COL + COL / 2});
   }
   // Board 3: mid-revolution masks only coalesce wakes.
-  for (int k = 8; k < 28; ++k) {
+  for (int k = MASK_START_REV; k < MASK_END_REV; ++k) {
     const uint64_t m0 = k * REV + 40 * COL;
     sim.boards[3].masks.push_back({m0, m0 + 5 * COL});
   }
 
-  sim.run_revs(30.0);
-  HS_EXPECT_TRUE(run_to_master_column(sim, 72));
-
-  // Truncated bursts were discarded (count telemetry), never accepted as
-  // the wrong boundary: phase stays sub-column-ish and content equal.
+  sim.run_revs(MASK_START_REV);
+  const uint32_t accepted_before =
+      sim.boards[1].board.telemetry_snapshot().symbols_accepted;
+  for (int rev = MASK_START_REV; rev < MASK_END_REV; ++rev) {
+    HS_CONTEXT("masked revolution", rev);
+    HS_EXPECT_TRUE(sim.run_until(
+        [rev](Sim &s) {
+          return s.g >= rev * REV && s.board_pos(0) == SAMPLE_COLUMN;
+        },
+        1.1));
+    HS_EXPECT_LE(sim.max_phase_err(), MASKED_PHASE_ERROR);
+  }
+  HS_EXPECT_TRUE(run_to_master_column(sim, SAMPLE_COLUMN + cfg.W / 2));
   const Telemetry &tm2 = sim.boards[2].board.telemetry_snapshot();
   const Telemetry &tm1 = sim.boards[1].board.telemetry_snapshot();
-  HS_EXPECT_GT(tm1.symbols_accepted, 20u);
+  HS_EXPECT_EQ(tm1.symbols_accepted - accepted_before,
+               2u * (MASK_END_REV - MASK_START_REV));
+  HS_EXPECT_EQ(tm1.symbols_rejected_gate, 0u);
   HS_EXPECT_EQ(tm1.symbols_discarded_invalid, 0u);
   HS_EXPECT_GT(tm2.symbols_discarded_invalid, 5u);
+
+  sim.run_revs(2.0);
+  HS_EXPECT_TRUE(run_to_master_column(sim, SAMPLE_COLUMN));
   HS_EXPECT_LE(sim.max_phase_err(), LOCKED_PHASE_ERROR);
   for (int i = 1; i < 4; ++i) {
     HS_EXPECT_EQ(lock(sim.boards[i].board), LockState::LOCKED);

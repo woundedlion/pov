@@ -60,8 +60,7 @@ inline int run_composed_effect_tests() {
   HS_RUN(test_authored_noise_seed_identity);
   HS_RUN(test_authored_identity_projection_frame);
   HS_RUN(test_millefiori_radial_table_interval);
-  HS_RUN(test_millefiori_document_pipeline);
-  HS_RUN(test_promoted_document_pipelines);
+  HS_RUN(test_product_document_pipelines);
   HS_RUN(test_cross_kind_source_morph);
   HS_RUN(test_same_kind_source_morph);
   HS_RUN(test_fixed_hex_source_morph);
@@ -73,7 +72,7 @@ inline int run_composed_effect_tests() {
   HS_RUN(test_planar_morph_across_lattices_through_warp);
   HS_RUN(test_grid_worms_twist_clocks);
   HS_RUN(test_grid_worms_document_pipeline);
-  HS_RUN(test_ash_cloud_document_pipeline);
+  HS_RUN(test_ash_cloud_dodecahedral_lens);
   HS_RUN(test_ash_cloud_shared_color_identity);
   HS_RUN(test_ash_cloud_shared_column_qualification);
   HS_RUN(test_ash_cloud_shared_column_fallbacks);

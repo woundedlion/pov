@@ -151,9 +151,12 @@ inline void test_dissolve_segue_masks_partition_keys() {
         HS_EXPECT_NE(a, b);
         owned_in += a ? 1 : 0;
       }
-    // Hash spread is not perfectly uniform, so allow a few percent of slack.
-    float share = static_cast<float>(owned_in) / (KA * KB);
-    HS_EXPECT_NEAR(share, phase, 0.05f);
+    if (phase == 0.0f)
+      HS_EXPECT_EQ(owned_in, 0);
+    else if (phase == 1.0f)
+      HS_EXPECT_EQ(owned_in, KA * KB);
+    else
+      HS_EXPECT_NEAR(static_cast<float>(owned_in) / (KA * KB), phase, 0.05f);
   }
 }
 

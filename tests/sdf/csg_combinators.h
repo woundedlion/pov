@@ -224,22 +224,35 @@ inline void expect_spans(const char *label, const Shape &shape, int row,
 
 } // namespace sdf_interval_detail
 
-/**
- * @brief Verifies a solid B's spans never carve the minuend's scanline emission.
- * @details A child's spans bound its coverage, so every subtrahend is carved
- *   per pixel by max(A, -B), leaving A's spans intact whatever B emits.
- */
-inline void test_subtract_solid_b_leaves_the_minuend_uncarved() {
+/** @brief Subtract forwards the minuend's spans and full-row fallback. */
+inline void test_subtract_forwards_minuend_spans() {
   using P = std::pair<float, float>;
   using Mock = sdf_interval_detail::MockIntervalShape;
-  std::vector<P> a_ivs = {{0.0f, 40.0f}, {60.0f, 100.0f}};
-  std::vector<P> b_ivs = {{60.0f, 70.0f}, {20.0f, 30.0f}}; // unsorted, multi
-  Mock a{&a_ivs}, b{&b_ivs};
-  SDF::Subtract<Mock, Mock> s(a, b);
-
-  const std::pair<float, float> EXPECTED[] = {{0.0f, 40.0f}, {60.0f, 100.0f}};
-  sdf_interval_detail::expect_spans<256, 128>("solid B leaves minuend", s, 0,
-                                              EXPECTED, 1e-4f);
+  using Full = sdf_interval_detail::MockFullWidthShape;
+  std::vector<P> many_arcs{
+      {-6.0f, 4.0f},    {250.0f, 262.0f}, {20.0f, 30.0f},   {40.0f, 50.0f},
+      {60.0f, 70.0f},   {80.0f, 90.0f},   {100.0f, 110.0f}, {120.0f, 130.0f},
+      {140.0f, 150.0f}, {160.0f, 170.0f}, {180.0f, 190.0f}, {200.0f, 210.0f}};
+  while (many_arcs.size() < SDF::INTERVAL_SPAN_CAP) {
+    const float start = static_cast<float>(many_arcs.size()) * 0.25f;
+    many_arcs.emplace_back(start, start + 0.125f);
+  }
+  const std::pair<const char *, std::vector<P>> cases[] = {
+      {"sorted spans", {{0.0f, 40.0f}, {60.0f, 100.0f}}},
+      {"unsorted spans", {{50.0f, 60.0f}, {0.0f, 10.0f}}},
+      {"single span", {{0.0f, 100.0f}}},
+      {"unwrapped seam span", {{-10.0f, 10.0f}}},
+      {"span cap", std::move(many_arcs)},
+  };
+  const std::vector<P> subtrahend{{60.0f, 70.0f}, {20.0f, 30.0f}};
+  const Mock b{&subtrahend};
+  for (const auto &[label, spans] : cases) {
+    const Mock a{&spans};
+    sdf_interval_detail::expect_spans<256, 128>(label, SDF::Subtract(a, b), 0,
+                                                spans, 1e-4f);
+  }
+  const Full full;
+  expect_full_row_request<256, 128>(SDF::Subtract(full, b), 0);
 }
 
 /**
@@ -282,76 +295,6 @@ inline void test_subtract_star_notch_columns_survive_the_carve() {
   for (const auto &iv : out)
     covered = covered || (col >= iv.first && col <= iv.second);
   HS_EXPECT_TRUE(covered);
-}
-
-/**
- * @brief Verifies Subtract emits every A interval, including with empty B.
- * @details Subtract never consults B's intervals. No A span is dropped or
- *   merged.
- */
-inline void test_subtract_empty_b_emits_every_a_span() {
-  using P = std::pair<float, float>;
-  using Mock = sdf_interval_detail::MockIntervalShape;
-  std::vector<P> a_ivs = {{50.0f, 60.0f}, {0.0f, 10.0f}}; // unsorted
-  std::vector<P> b_ivs = {};
-  Mock a{&a_ivs}, b{&b_ivs};
-  SDF::Subtract<Mock, Mock> s(a, b);
-
-  const std::pair<float, float> EXPECTED[] = {{50.0f, 60.0f}, {0.0f, 10.0f}};
-  sdf_interval_detail::expect_spans<256, 128>("empty B", s, 0, EXPECTED, 1e-4f);
-}
-
-/**
- * @brief Verifies a subtrahend that cannot produce intervals costs the minuend nothing.
- * @details B's fallback neither widens the row to a full scan nor erases A.
- */
-inline void test_subtract_full_width_b_still_emits_the_minuend() {
-  using P = std::pair<float, float>;
-  using MockA = sdf_interval_detail::MockIntervalShape;
-  using MockB = sdf_interval_detail::MockFullWidthShape;
-  std::vector<P> a_ivs = {{0.0f, 100.0f}};
-  MockA a{&a_ivs};
-  MockB b;
-  SDF::Subtract<MockA, MockB> s(a, b);
-
-  const std::pair<float, float> EXPECTED[] = {{0.0f, 100.0f}};
-  sdf_interval_detail::expect_spans<256, 128>("full-width B", s, 0, EXPECTED,
-                                              1e-4f);
-}
-
-/** @brief Verifies Subtract forwards an unwrapped minuend band. */
-inline void test_subtract_seam_straddle_forwards_minuend() {
-  using P = std::pair<float, float>;
-  using Mock = sdf_interval_detail::MockIntervalShape;
-  std::vector<P> a_ivs = {{-10.0f, 10.0f}};  // seam band, negative frame
-  std::vector<P> b_ivs = {{246.0f, 266.0f}}; // same band, [W,2W) frame (W=256)
-  Mock a{&a_ivs}, b{&b_ivs};
-  SDF::Subtract<Mock, Mock> s(a, b);
-
-  const std::pair<float, float> EXPECTED[] = {{-10.0f, 10.0f}};
-  sdf_interval_detail::expect_spans<256, 128>("seam straddle minuend", s, 0,
-                                              EXPECTED, 1e-4f);
-}
-
-/** @brief Verifies Subtract preserves all minuend spans. */
-inline void test_subtract_many_arc_preserves_minuend() {
-  using P = std::pair<float, float>;
-  using Mock = sdf_interval_detail::MockIntervalShape;
-  std::vector<P> a_ivs = {{-6.0f, 4.0f},    {250.0f, 262.0f}, // seam straddlers
-                          {20.0f, 30.0f},   {40.0f, 50.0f},   {60.0f, 70.0f},
-                          {80.0f, 90.0f},   {100.0f, 110.0f}, {120.0f, 130.0f},
-                          {140.0f, 150.0f}, {160.0f, 170.0f}, {180.0f, 190.0f},
-                          {200.0f, 210.0f}};
-  while (a_ivs.size() < SDF::INTERVAL_SPAN_CAP) {
-    const float start = static_cast<float>(a_ivs.size()) * 0.25f;
-    a_ivs.push_back({start, start + 0.125f});
-  }
-  std::vector<P> b_ivs = {{45.0f, 55.0f}, {125.0f, 135.0f}};
-  Mock a{&a_ivs}, b{&b_ivs};
-  SDF::Subtract<Mock, Mock> s(a, b);
-
-  sdf_interval_detail::expect_spans<256, 128>("many minuend spans", s, 0, a_ivs,
-                                              1e-4f);
 }
 
 // ============================================================================

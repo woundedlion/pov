@@ -598,6 +598,7 @@ inline void test_class_bake_borrowed_mode() {
  * @details 100% of faces in shared classes and at least one LUT built.
  */
 inline void check_class_bake_census(size_t islamic_idx) {
+  HS_CONTEXT("islamic", static_cast<long long>(islamic_idx));
   configure_arenas_default();
   Arena seed_a(mr_seed_a, sizeof(mr_seed_a));
   Arena seed_b(mr_seed_b, sizeof(mr_seed_b));
@@ -680,6 +681,7 @@ inline void test_class_bake_registry_capacity() {
   size_t worst_classes = 0;
   const char *worst_name = "";
   for (size_t i = 0; i < islamic.size(); ++i) {
+    HS_CONTEXT(islamic[i].name);
     Arena seed_a(mr_seed_a, sizeof(mr_seed_a));
     Arena seed_b(mr_seed_b, sizeof(mr_seed_b));
     Arena geom(mr_geom, sizeof(mr_geom));
@@ -1052,6 +1054,7 @@ inline void test_polygon_is_concave() {
  *          matching projected vertices.
  */
 inline void check_face_concavity_agrees(size_t islamic_idx) {
+  HS_CONTEXT("islamic", static_cast<long long>(islamic_idx));
   configure_arenas_default();
   Arena seed_a(mr_seed_a, sizeof(mr_seed_a));
   Arena seed_b(mr_seed_b, sizeof(mr_seed_b));

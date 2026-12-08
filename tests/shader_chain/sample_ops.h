@@ -780,8 +780,7 @@ inline void test_shader_chain_parity_colorize_variants() {
       return;
     run_colorize_envelopes(
         program, shared_resources().context(),
-        std::make_index_sequence<
-            static_cast<size_t>(In::Op::EnvelopeMode::DESCENDING) + 1>{});
+        std::make_index_sequence<std::size(In::Op::BRIGHTNESS_ENVELOPE_IDS)>{});
   });
 }
 

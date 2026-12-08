@@ -130,8 +130,7 @@ inline void test_antialias_far_seam_wraps_both_taps() {
 
 /**
  * @brief Verifies AntiAlias drops fully virtual sub-pole samples (y >= H).
- * @details Boundary samples (H-1 <= y < H) fold the off-edge neighbor's weight
- *          onto the last physical row, preserving their full input alpha.
+ * @details A south pole preserves the full alpha of boundary samples.
  */
 inline void test_antialias_clips_virtual_subpole_row() {
   constexpr int W = 32, H = 16;
@@ -155,12 +154,12 @@ inline void test_antialias_clips_virtual_subpole_row() {
           });
   HS_EXPECT_TRUE(row_taps > 0);
   HS_EXPECT_EQ(max_row, H - 1);
-  HS_EXPECT_NEAR(sum, 1.0f, 1e-4f);
+  if (math::DisplayGeometry<H>::HAS_SOUTH_POLE)
+    HS_EXPECT_NEAR(sum, 1.0f, 1e-4f);
 }
 
 /**
- * @brief Verifies AntiAlias folds a north boundary sample (-1 < y < 0) onto
- *        row 0 at full alpha and drops a fully virtual one (y < -1).
+ * @brief Verifies AntiAlias deposits north boundary samples on row zero.
  */
 inline void test_antialias_folds_north_boundary_row() {
   constexpr int W = 32, H = 16;
@@ -177,7 +176,8 @@ inline void test_antialias_folds_north_boundary_row() {
           });
   HS_EXPECT_EQ(row_taps, 2);
   HS_EXPECT_TRUE(all_row0);
-  HS_EXPECT_NEAR(sum, 1.0f, 1e-5f);
+  if (math::DisplayGeometry<H>::HAS_NORTH_POLE)
+    HS_EXPECT_NEAR(sum, 1.0f, 1e-5f);
 
   int virtual_taps = 0;
   aa.plot(10.5f, -1.3f, Pixel(40000, 0, 0), 0.0f, 1.0f,

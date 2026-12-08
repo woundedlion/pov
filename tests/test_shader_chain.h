@@ -630,6 +630,21 @@ inline void test_shader_chain_snapshot_refusals() {
   for (int frame = 0; frame < 64; ++frame)
     WB::advance_without_render(effect);
   const auto saved = effect.snapshot();
+  HS_EXPECT_SIZE_OR_RETURN(saved.modulation, 1u);
+  HS_EXPECT_SIZE_OR_RETURN(live.modulation, 1u);
+  HS_EXPECT_TRUE(!saved.parameters.empty() && !live.parameters.empty());
+  HS_EXPECT_TRUE(!saved.chain.empty());
+  HS_EXPECT_TRUE(saved.palette_bank && live.palette_bank);
+  HS_EXPECT_TRUE(saved.runtime && !saved.runtime->empty());
+  if (saved.parameters.empty() || live.parameters.empty() ||
+      saved.chain.empty() || !saved.palette_bank || !live.palette_bank ||
+      !saved.runtime || saved.runtime->empty())
+    return;
+  const bool has_walk = std::holds_alternative<In::SpatialWalkSnapshot>(
+      saved.runtime->front().state);
+  HS_EXPECT_TRUE(has_walk);
+  if (!has_walk)
+    return;
   HS_EXPECT_EQ(effect.restore_snapshot(live),
                ChainSnapshotRestoreResult::APPLIED);
   const auto walk_time = [](const ChainSnapshot &snapshot) {
@@ -648,7 +663,9 @@ inline void test_shader_chain_snapshot_refusals() {
   companion.modulation[0].recipe.mechanic.amount = 3.0f;
   HS_EXPECT_EQ(effect.restore_snapshot(companion),
                ChainSnapshotRestoreResult::APPLIED);
-  HS_EXPECT_EQ(effect.snapshot().modulation[0].recipe.mechanic.amount, 3.0f);
+  const auto restored = effect.snapshot();
+  HS_EXPECT_SIZE_OR_RETURN(restored.modulation, 1u);
+  HS_EXPECT_EQ(restored.modulation[0].recipe.mechanic.amount, 3.0f);
   HS_EXPECT_EQ(effect.restore_snapshot(live),
                ChainSnapshotRestoreResult::APPLIED);
   const auto same_modulation = [](const ChainSnapshot &a,
@@ -687,11 +704,12 @@ inline void test_shader_chain_snapshot_refusals() {
       HS_EXPECT_TRUE(float_identical(after.parameters[index].value,
                                      live.parameters[index].value));
     }
-    HS_EXPECT_EQ(after.palette_bank->cycles[0].frame,
-                 live.palette_bank->cycles[0].frame);
+    HS_EXPECT_TRUE(after.palette_bank.has_value());
+    if (after.palette_bank)
+      HS_EXPECT_EQ(after.palette_bank->cycles[0].frame,
+                   live.palette_bank->cycles[0].frame);
     HS_EXPECT_TRUE(float_identical(walk_time(after), walk_time(live)));
   };
-  HS_EXPECT_SIZE_OR_RETURN(saved.modulation, 1u);
   HS_EXPECT_NE(saved.modulation[0].recipe.mechanic.amount,
                live.modulation[0].recipe.mechanic.amount);
   auto candidate = saved;

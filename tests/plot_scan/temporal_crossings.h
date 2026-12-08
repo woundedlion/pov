@@ -240,7 +240,8 @@ inline void test_piecewise_arm_passes_match_brute_force() {
   HS_EXPECT_SIZE_OR_RETURN(later.passes, 1);
   HS_EXPECT_SIZE_OR_RETURN(later_truth, 1);
   HS_EXPECT_NEAR(later.passes[0].time, float(later_truth[0].time), 2e-6f);
-  HS_EXPECT_NEAR(later.passes[0].along, 0.730769f, 2e-6f);
+  HS_EXPECT_NEAR(later.passes[0].along,
+                 static_cast<float>((later_truth[0].time - 0.5) / 0.5), 2e-6f);
   HS_EXPECT_EQ(later.passes[0].arm, 0);
 }
 
