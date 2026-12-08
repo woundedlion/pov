@@ -374,12 +374,10 @@ HS_HOT_INLINE void deform_planned(Canvas &canvas, MeshState &mesh,
  *         holds.
  * @details The faces the clip can see with a moving vertex are picked; the
  * largest vertex motion activates deformation. A picked face whose vertices
- * all move at most HELD_VERTEX_ARC draws once. A ripple crossing disjoint
- * endpoint supports retains the full frame motion bound. A placed vertex strays from
- * the current endpoint by at most its motion plus the bend of its path
- * between the endpoints, which a column of arc covers. Each candidate vertex
- * is evaluated once, at the frame's start; the scan captures it from its
- * column there.
+ * all move at most HELD_VERTEX_ARC draws once. For coincident endpoints,
+ * the swept ripple bands bound any excursion between the endpoints. Each
+ * candidate vertex is evaluated at the frame's start; the scan captures it
+ * from its column there.
  */
 template <int W, typename Pool, typename Camera>
 HS_FLASH_MEMBER MotionPlan plan_motion(const Canvas &canvas,
@@ -411,13 +409,10 @@ HS_FLASH_MEMBER MotionPlan plan_motion(const Canvas &canvas,
     return plan;
   HS_CHECK(canvas.column_basis() && canvas.column_basis()->azimuth,
            "mesh motion planning needs the frame's column-time azimuth state");
-  bool interior_crossing = false;
   for (int k = 0; k < ripples.active_count(); ++k) {
     const auto &p = ripples.active_params(k);
-    interior_crossing |= fabsf(p.phase - p.previous_phase) >
-                         4.0f * p.half_width() + 2.0f * leg_arc;
-    plan.during[k].prepare(ripples.active_params(k));
-    plan.during[k].widen(ripples.active_params(k));
+    plan.during[k].prepare(p);
+    plan.during[k].widen(p);
   }
   // The stepping ripples' bands, turned with the camera to the scanned
   // mesh.
@@ -428,6 +423,8 @@ HS_FLASH_MEMBER MotionPlan plan_motion(const Canvas &canvas,
     bands[b].center = camera(bands[b].center);
   const float held_cos = cosf(HELD_VERTEX_ARC<W>);
   float min_cos = 1.0f;
+  float interior_arc = 0.0f;
+  const auto end_moment = path.moment(1.0f);
   for (size_t i = 0; i < count; ++i) {
     if (!plan.moving[i])
       continue;
@@ -438,20 +435,28 @@ HS_FLASH_MEMBER MotionPlan plan_motion(const Canvas &canvas,
     const math::Vector &end = mesh.vertices[i];
     const float c = math::dot(start, end);
     min_cos = fminf(min_cos, c);
-    if (!(c < held_cos) && !interior_crossing) {
-      plan.moving[i] = 0;
-      continue;
-    }
-    // Its model motion over the frame, with the steps of the ripples whose
-    // bands it stands in.
     float reach = model_arc;
-    for (int b = 0; b < band_count; ++b)
-      if (bands[b].holds(end))
-        reach += bands[b].step;
+    if (c < held_cos) {
+      for (int b = 0; b < band_count; ++b)
+        if (bands[b].holds(end))
+          reach += bands[b].step;
+    } else {
+      // A deformed endpoint can sit outside the band crossed by its model path.
+      if (band_count != 0) {
+        const math::Vector model = camera(path.at(i, end_moment));
+        for (int b = 0; b < band_count; ++b)
+          if (bands[b].holds(model) || bands[b].holds(end))
+            reach += bands[b].step;
+      }
+      if (reach == model_arc || reach <= HELD_VERTEX_ARC<W>) {
+        plan.moving[i] = 0;
+        continue;
+      }
+      interior_arc = fmaxf(interior_arc, fminf(reach, bound));
+    }
     plan.moving[i] = vertex_flags(reach);
   }
-  const float arc =
-      interior_crossing ? bound : acosf(hs::clamp(min_cos, -1.0f, 1.0f));
+  const float arc = fmaxf(interior_arc, acosf(hs::clamp(min_cos, -1.0f, 1.0f)));
   if (drop_held_faces(mesh, plan.moving, plan.columns) == 0)
     return plan;
   plan.active = mesh_motion_active<W>(arc);
