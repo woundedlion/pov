@@ -74,7 +74,8 @@
       "arena":          { "name": "_ZL18global_arena_block",        "region": "DTCM", "min_bytes": 294912, "max_bytes": 327680 },
       "framebuffer_a":  { "name": "_ZN6Effect8buffer_aE",          "region": "OCRAM" },
       "framebuffer_b":  { "name": "_ZN6Effect8buffer_bE",          "region": "OCRAM" },
-      // Compact ordered K-NN adjacency stays in flash.
+      // Reaction graph geometry and adjacency stay in flash.
+      "reaction_graph_positions": { "name": "_ZN13ReactionGraph14node_positionsE", "region": "FLASH" },
       "reaction_graph": { "name": "_ZN13ReactionGraph13neighbor_runsE", "region": "FLASH" },
       "reaction_graph_index": { "name": "_ZN13ReactionGraph18neighbor_run_indexE", "region": "FLASH" },
       "reaction_graph_count": { "name": "_ZN13ReactionGraph18NEIGHBOR_RUN_COUNTE", "region": "FLASH" },

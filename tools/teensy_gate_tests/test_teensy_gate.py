@@ -360,13 +360,14 @@ class TestLayoutInvariantsFail(unittest.TestCase):
         self.assertEqual(_codes(result), ["symbol-wrong-region"])
         self.assertTrue(any("reaction_graph" in v.message for v in result.violations))
 
-    def test_compact_graph_arrays_require_flash_and_presence(self):
+    def test_reaction_graph_symbols_require_flash_and_presence(self):
         sizes = tg.parse_teensy_size(_read("good_teensy_size.txt"))
         sections = tg.parse_readelf_sections(_read("good_readelf_secs.txt"))
         symbols = tg.parse_readelf_symbols(_read("good_readelf_syms.txt"))
         budget = BUDGETS["phantasm"]
         self.assertTrue(tg.evaluate("phantasm", budget, sizes, symbols, sections).passed)
-        for key in ("reaction_graph", "reaction_graph_index", "reaction_graph_count"):
+        for key in ("reaction_graph", "reaction_graph_index", "reaction_graph_count",
+                    "reaction_graph_positions"):
             name = budget["symbols"][key]["name"]
             with self.subTest(symbol=key, corruption="region"):
                 corrupt = [dataclasses.replace(s, value=0x20010000)
