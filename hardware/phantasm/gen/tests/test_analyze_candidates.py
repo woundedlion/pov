@@ -4,6 +4,7 @@ import json
 import math
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -16,6 +17,9 @@ sys.path.insert(0, str(GEN))
 
 import analyze_candidates  # noqa: E402
 import kicad_common  # noqa: E402
+from committed_boards import committed_project  # noqa: E402
+from heal_clearance import heal_project  # noqa: E402
+from heal_zones import heal_zones  # noqa: E402
 
 
 class CandidateBoardTests(unittest.TestCase):
@@ -653,6 +657,27 @@ class RunDrcReportTests(unittest.TestCase):
     def test_report_without_sections_fails_rather_than_reading_clean(self):
         self.assertEqual(self.run_drc(json.dumps({"violations": []}))["status"],
                          analyze_candidates.DRC_FAILED)
+
+    def test_drc_refills_empty_pours_without_saving_the_board(self):
+        if analyze_candidates.resolve_kicad_cli() is None:
+            self.skipTest(f"requires KiCad {kicad_common.KICAD_VERSION}")
+
+        archived = committed_project("1.2") / "routed"
+        unfilled, _ = heal_zones((archived / "phantasm.kicad_pcb").read_text(encoding="utf-8"))
+        self.assertNotIn("(filled_polygon", unfilled)
+        with tempfile.TemporaryDirectory() as directory:
+            board = Path(directory) / "phantasm.kicad_pcb"
+            source = unfilled.encode("utf-8")
+            board.write_bytes(source)
+            project = board.with_suffix(".kicad_pro")
+            shutil.copyfile(archived / project.name, project)
+            with contextlib.redirect_stdout(io.StringIO()):
+                heal_project(project)
+
+            result = analyze_candidates.run_drc(str(board))
+
+            self.assertEqual(result, analyze_candidates.no_drc(analyze_candidates.DRC_OK))
+            self.assertEqual(board.read_bytes(), source)
 
 
 if __name__ == "__main__":

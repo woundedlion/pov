@@ -12,7 +12,8 @@ With no args it globs `<DEFAULT_REVISION>/candidates/*Candidate[ _-]*` using the
 default revision. Extract Quilter archives into that directory. Pass explicit
 folders or .kicad_pcb files for other revisions.
 
-A DRC gate runs kicad-cli on each candidate. KICAD_CLI overrides discovery
+A DRC gate runs kicad-cli with an in-memory zone refill on each candidate.
+KICAD_CLI overrides discovery
 and must name an existing kicad-cli of the pinned KiCad release; a mismatched
 override is fatal. With no pinned KiCad installed the ranking still runs, ungated.
 
@@ -132,7 +133,7 @@ def resolve_kicad_cli():
 
 
 def run_drc(pcb_path):
-    """Run kicad-cli DRC; return dict(status, errors, unconnected, real).
+    """Run kicad-cli DRC with an in-memory zone refill.
 
     status is DRC_OK (counts are real), DRC_MISSING (no usable kicad-cli) or DRC_FAILED
     (the run errored out), or DRC_RULES (project/zone floor refusal). The counts
@@ -158,7 +159,7 @@ def run_drc(pcb_path):
     fd, rpt = tempfile.mkstemp(suffix=".json", prefix="cand_drc_")
     os.close(fd)
     try:
-        r = subprocess.run([cli, "pcb", "drc", "--severity-error",
+        r = subprocess.run([cli, "pcb", "drc", "--severity-error", "--refill-zones",
                             "--format", "json", pcb_path, "-o", rpt],
                            capture_output=True, timeout=120, check=False)
         if r.returncode != 0:
