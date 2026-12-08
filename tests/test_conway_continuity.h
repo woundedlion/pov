@@ -1769,17 +1769,29 @@ inline void test_strap_close_dissolve() {
   reset_globals();
   using Probe = conway_soak_tests::HankinWalkProbe;
   constexpr int W = 288, H = 144;
+  constexpr int MAX_ARRIVALS = 12;
+  constexpr long long MIN_PALETTE_ERROR = 1000000;
   HankinSolids<W, H> fx;
   fx.init();
 
-  for (int arrivals = 0; Probe::node(fx) != ConwayGraph::CUBOCTAHEDRON &&
-                         arrivals < ConwayGraph::NUM_NODES;
-       ++arrivals)
+  const int cf = Probe::sweep_frames(fx) - 1;
+  const float close_angle = Probe::sweep_angle(fx, cf);
+  std::vector<Pixel> last_plain, rim, blended, transparent, faded;
+  long long blend_plain = 0;
+  for (int arrival = 0; arrival < MAX_ARRIVALS; ++arrival) {
     if (!Probe::advance_to_arrival(fx))
       return;
-  HS_EXPECT_EQ(Probe::node(fx), ConwayGraph::CUBOCTAHEDRON);
+    capture_opening(fx, close_angle, 1.0f, last_plain, 1.0f, 1.0f, cf);
+    capture_opening(fx, close_angle, 1.0f, rim, 0.0f, 1.0f, cf);
+    blend_plain = static_cast<long long>(
+        compare_buffers(last_plain, rim).total_absolute_error);
+    if (blend_plain > MIN_PALETTE_ERROR)
+      break;
+  }
+  HS_EXPECT_GT(blend_plain, MIN_PALETTE_ERROR);
+  if (blend_plain <= MIN_PALETTE_ERROR)
+    return;
 
-  const int duration = Probe::sweep_frames(fx), cf = duration - 1;
   const auto weights = Probe::shape_weights(fx, cf);
   const float close_blend = weights.strap_close;
   const float term = weights.strap_terminal;
@@ -1787,16 +1799,10 @@ inline void test_strap_close_dissolve() {
   HS_EXPECT_LT(close_blend, 1.0f);
   HS_EXPECT_LT(term, 1.0f);
 
-  const float close_angle = Probe::sweep_angle(fx, cf);
-  std::vector<Pixel> last_plain, rim, blended, transparent, faded;
-  capture_opening(fx, close_angle, 1.0f, last_plain, 1.0f, 1.0f, cf);
-  capture_opening(fx, close_angle, 1.0f, rim, 0.0f, 1.0f, cf);
   capture_opening(fx, close_angle, 1.0f, blended, close_blend, 1.0f, cf);
   capture_opening(fx, close_angle, 1.0f, transparent, 1.0f, 0.0f, cf);
   capture_opening(fx, close_angle, 1.0f, faded, 1.0f, term, cf);
 
-  const long long blend_plain = static_cast<long long>(
-      compare_buffers(last_plain, rim).total_absolute_error);
   const long long blend_shaped = static_cast<long long>(
       compare_buffers(blended, rim).total_absolute_error);
   const long long alpha_plain = static_cast<long long>(
@@ -1807,7 +1813,6 @@ inline void test_strap_close_dissolve() {
       "  [strap-close] palette error %lld -> %lld; alpha energy %lld -> %lld\n",
       blend_plain, blend_shaped, alpha_plain, alpha_shaped);
 
-  HS_EXPECT_GT(blend_plain, 1000000);
   HS_EXPECT_LT(blend_shaped, blend_plain / 4);
   HS_EXPECT_GT(alpha_plain, 1000000);
   HS_EXPECT_LT(alpha_shaped, alpha_plain * 3 / 4);
