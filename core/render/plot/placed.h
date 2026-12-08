@@ -134,9 +134,7 @@ draw_placed_grid_edges(PipelineT &pipeline, Canvas &canvas,
   draw_placed_edges<W, H>(
       pipeline, canvas, placement, W / stride, endpoints,
       [&](const math::Vector &p, Fragment &f, float t) {
-        f.v2 = (f.v2 + f.v0) * stride;
-        f.v0 = f.v2 / W;
-        Spacetime::shade_at_time(shader, t, p, f);
+        shade_grid_edge<W>(shader, f.v2, stride, p, f, t);
       },
       source_positions, true);
 }
@@ -181,11 +179,7 @@ HS_FLASH_MEMBER void draw_placed_ring_columns(PipelineT &pipeline,
                               placement.sweep_arc(), stride);
   } else {
     const size_t count = W / stride;
-    const auto endpoints = [&](size_t edge, float t, math::Vector &a,
-                               math::Vector &b) {
-      a = geometry.evaluate(edge * stride, t);
-      b = geometry.evaluate(((edge + 1) % count) * stride, t);
-    };
+    const auto endpoints = detail::grid_edge_endpoints(geometry, stride, count);
     detail::draw_placed_grid_edges<W, H>(pipeline, canvas, placement, endpoints,
                                          shader, stride,
                                          geometry.source_positions);

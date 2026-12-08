@@ -456,6 +456,40 @@ HS_HOT_INLINE math::Vector ring_vertex(const math::Basis &basis, float polar,
   return ring_vertex<W>(basis, cosf(polar), sinf(polar), index);
 }
 
+namespace detail {
+/** @brief Makes the endpoint evaluator for a ring's material-grid edges.
+ * @param geometry Evaluates vertices at material-grid indices.
+ * @param stride Grid vertices per edge.
+ * @param count Number of edges in the closed ring.
+ * @return Callable taking an edge, frame time and two output endpoints. */
+inline auto grid_edge_endpoints(const GeometryCallback &geometry, int stride,
+                                size_t count) {
+  return [&geometry, stride, count](size_t edge, float t, math::Vector &a,
+                                    math::Vector &b) {
+    a = geometry.evaluate(edge * stride, t);
+    b = geometry.evaluate(((edge + 1) % count) * stride, t);
+  };
+}
+
+/** @brief Shades a ring edge with material-grid progress and vertex index.
+ * @tparam W Material angle grid size.
+ * @tparam ShaderT Fragment shader type.
+ * @param shader Shader receiving the material registers.
+ * @param edge Index of the edge in the closed ring.
+ * @param stride Grid vertices per edge.
+ * @param p Shading position.
+ * @param f Fragment with edge progress in v0.
+ * @param t Frame time. */
+template <int W, typename ShaderT>
+HS_HOT_INLINE void shade_grid_edge(ShaderT &shader, float edge, int stride,
+                                   const math::Vector &p, Fragment &f,
+                                   float t) {
+  f.v2 = (edge + f.v0) * stride;
+  f.v0 = f.v2 / W;
+  Spacetime::shade_at_time(shader, t, p, f);
+}
+} // namespace detail
+
 /// Whether ring columns evaluate each vertex at the sample time.
 template <typename PipelineT>
 inline constexpr bool FORWARD_RING_COLUMNS =
@@ -497,17 +531,12 @@ draw_ring_columns(PipelineT &pipeline, Canvas &canvas,
                                                 poses, spin, stride);
     } else {
       const size_t count = W / stride;
-      auto endpoints = [&](size_t edge, float t, math::Vector &a,
-                           math::Vector &b) {
-        a = geometry.evaluate(edge * stride, t);
-        b = geometry.evaluate(((edge + 1) % count) * stride, t);
-      };
+      const auto endpoints =
+          detail::grid_edge_endpoints(geometry, stride, count);
       draw_forward_edges<W, H>(
           pipeline, canvas, count, endpoints,
           [&](const math::Vector &p, Fragment &f, float t) {
-            f.v2 = (f.v2 + f.v0) * stride;
-            f.v0 = f.v2 / W;
-            Spacetime::shade_at_time(shader, t, p, f);
+            detail::shade_grid_edge<W>(shader, f.v2, stride, p, f, t);
           },
           poses, SOURCE_POSITIONS, true);
     }
@@ -634,9 +663,7 @@ draw_ring_columns(PipelineT &pipeline, Canvas &canvas,
     auto timed_shader = [&](const math::Vector &p, Fragment &f,
                             float t) HS_HOT_INLINE {
       const auto &edge = edges[static_cast<size_t>(f.v2)];
-      f.v2 = (float(edge.u) + f.v0) * stride;
-      f.v0 = f.v2 / W;
-      Spacetime::shade_at_time(shader, t, p, f);
+      detail::shade_grid_edge<W>(shader, float(edge.u), stride, p, f, t);
     };
     const EdgeBatch batch{.count = edge_count,
                           .prepare = &prepare_timed_edge,
