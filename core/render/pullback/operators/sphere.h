@@ -55,7 +55,7 @@ struct PreparedDisplace {
 
 /** @brief SPHERE endomorphism: the length-limited curl-noise displacement. */
 struct DisplaceCurl : PhaseClockModel<NoisePhaseState> {
-  static constexpr const char *ID = "sphere.displace.curl.v2";
+  static constexpr const char *ID = Surface::SurfaceNoiseParams::OPERATOR_ID;
   static constexpr const char *NAME = "Curl Lens";
   using Input = SphereSample;
   using Output = SphereSample;
@@ -101,7 +101,7 @@ struct PreparedDirectDisplace {
 
 /** @brief SPHERE endomorphism: the direction-steered noise displacement. */
 struct DisplaceDirect : PhaseClockModel<NoisePhaseState> {
-  static constexpr const char *ID = "sphere.displace.direct.v2";
+  static constexpr const char *ID = Surface::DirectSurfaceParams::OPERATOR_ID;
   static constexpr const char *NAME = "Direct Lens";
   using Input = SphereSample;
   using Output = SphereSample;
@@ -185,7 +185,8 @@ inline void temporal_sample(RipplePhaseState &out,
 
 /** @brief SPHERE endomorphism: staggered bursts of spherical ripples. */
 struct DisplaceRipple : ValueStateModel<RipplePhaseState> {
-  static constexpr const char *ID = "sphere.displace.ripple.v2";
+  static constexpr const char *ID =
+      SphereAnimation::BurstRippleParams::OPERATOR_ID;
   static constexpr const char *NAME = "Ripple Lens";
   using Input = SphereSample;
   using Output = SphereSample;

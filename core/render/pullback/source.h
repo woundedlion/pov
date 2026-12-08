@@ -203,7 +203,10 @@ static_assert(field_defaults_in_range<NoiseSourceParams>());
  *        (Pullback::Source::ProjectedNoise): the field is sampled in the
  *        projected chart, so it carries the projection's distortion.
  */
-struct ProjectedNoiseSourceParams : NoiseSourceParams {};
+struct ProjectedNoiseSourceParams : NoiseSourceParams {
+  static constexpr char OPERATOR_ID[] =
+      "sample.projected-noise.v2"; ///< Catalog identity.
+};
 
 /** @brief Sphere-domain octave noise controls. */
 struct SphericalNoiseSourceParams : NoiseSourceParams {

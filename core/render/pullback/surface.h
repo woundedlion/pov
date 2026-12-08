@@ -32,6 +32,8 @@ inline constexpr const char *FIELD_RANGE_WARNING =
  *        (Pullback::Surface::CurlNoise).
  */
 struct SurfaceNoiseParams {
+  static constexpr char OPERATOR_ID[] =
+      "sphere.displace.curl.v2"; ///< Catalog identity.
   float scale = 1.0f;    /**< Spatial scale of the displacement field. */
   float strength = 0.0f; /**< Displacement distance; 0 skips the stage. */
   float speed = 0.0f;    /**< Per-frame advance of the field's loop phase. */
@@ -57,6 +59,8 @@ static_assert(field_defaults_in_range<SurfaceNoiseParams>());
  *        (Pullback::Surface::DirectNoise).
  */
 struct DirectSurfaceParams {
+  static constexpr char OPERATOR_ID[] =
+      "sphere.displace.direct.v2"; ///< Catalog identity.
   float scale = 1.0f;     /**< Spatial scale of the displacement field. */
   float strength = 0.0f;  /**< Displacement distance; 0 skips the stage. */
   float speed = 0.0f;     /**< Per-frame advance of the field's loop phase. */

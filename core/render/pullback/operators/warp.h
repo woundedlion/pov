@@ -244,7 +244,7 @@ struct PreparedVectorNoiseWarp {
 /** @brief PLANE endomorphism: the noise-vector displacement. */
 struct WarpVectorNoise : PhaseClockModel<NoisePhaseState>,
                          WarpEnvelopeEdgeDistance {
-  static constexpr const char *ID = "warp.vector-noise.v2";
+  static constexpr const char *ID = Warp::VectorNoiseParams::OPERATOR_ID;
   static constexpr const char *NAME = "Vector Noise";
   using Input = PlaneSample;
   using Output = PlaneSample;
@@ -394,7 +394,7 @@ struct WarpCurlFlow : PhaseClockModel<NoisePhaseState> {
     }
     return max_scale * max_strength * Warp::CURL_VECTOR_COMPONENT_MAX <= 0.5f;
   }());
-  static constexpr const char *ID = "warp.curl-flow.v2";
+  static constexpr const char *ID = Warp::CurlFlowParams::OPERATOR_ID;
   static constexpr const char *NAME = "Curl Flow";
   using Input = PlaneSample;
   using Output = PlaneSample;

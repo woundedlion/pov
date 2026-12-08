@@ -27,9 +27,11 @@ namespace Warp {
 
 /** @brief Continuous parameters of the planar curl flow. */
 struct CurlFlowParams {
-  float speed = 0.0f;    /**< Loop phase advance per frame. */
-  float strength = 0.0f; /**< Signed curl displacement strength. */
-  float scale = 1.0f;    /**< Spatial frequency of the curl field. */
+  static constexpr char OPERATOR_ID[] =
+      "warp.curl-flow.v2"; ///< Catalog identity.
+  float speed = 0.0f;      /**< Loop phase advance per frame. */
+  float strength = 0.0f;   /**< Signed curl displacement strength. */
+  float scale = 1.0f;      /**< Spatial frequency of the curl field. */
   /** @brief Per-parameter id, member, label, range, curve and gate. */
   static constexpr auto FIELDS = std::array{
       Field<CurlFlowParams>{"speed", &CurlFlowParams::speed, nullptr, -0.02f,
@@ -156,13 +158,15 @@ static_assert(field_defaults_in_range<WaveShearParams>());
  *        (Pullback::Warp::VectorNoise).
  */
 struct VectorNoiseParams {
-  float speed = 0.0f;        /**< Per-frame advance of the slot's phase, which
+  static constexpr char OPERATOR_ID[] =
+      "warp.vector-noise.v2"; ///< Catalog identity.
+  float speed = 0.0f;         /**< Per-frame advance of the slot's phase, which
                                   walks the noise loop. */
-  float strength = 0.0f;     /**< Displacement amplitude; 0 skips the stage. */
-  float scale = 1.0f;        /**< Spatial scale of the sampled field. */
-  float vector_angle = 0.0f; /**< Rotation applied to the sampled vector, in
+  float strength = 0.0f;      /**< Displacement amplitude; 0 skips the stage. */
+  float scale = 1.0f;         /**< Spatial scale of the sampled field. */
+  float vector_angle = 0.0f;  /**< Rotation applied to the sampled vector, in
                                   radians. */
-  float edge_width = 0.1f;   /**< Fade band width, read only under an
+  float edge_width = 0.1f;    /**< Fade band width, read only under an
                                   EdgeFadeEnvelope; 0 is a hard cut. */
 
   /** @brief Per-parameter id, member, label, range, curve and gate. */

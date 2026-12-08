@@ -501,7 +501,8 @@ inline float projected_noise_field(const PlaneSample &input,
 struct SampleProjectedNoise : PhaseClockModel<NoisePhaseState>,
                               PlanarFieldFinish<SampleProjectedNoise>,
                               SampleCoverageEdgeDistance {
-  static constexpr const char *ID = "sample.projected-noise.v2";
+  static constexpr const char *ID =
+      Source::ProjectedNoiseSourceParams::OPERATOR_ID;
   static constexpr const char *NAME = "Projected Noise";
   using Input = PlaneSample;
   using Output = FieldSample;

@@ -449,14 +449,16 @@ template <typename Base, ResourceKey Id> struct NoiseFamily {
 
 /// Families that sample a FastNoiseLite field, in match order.
 using NoiseFamilies = Detail::TypeList<
-    NoiseFamily<Warp::VectorNoiseParams, "warp.vector-noise.v2">,
-    NoiseFamily<Warp::CurlFlowParams, "warp.curl-flow.v2">,
+    NoiseFamily<Warp::VectorNoiseParams, Warp::VectorNoiseParams::OPERATOR_ID>,
+    NoiseFamily<Warp::CurlFlowParams, Warp::CurlFlowParams::OPERATOR_ID>,
     NoiseFamily<Source::ProjectedNoiseSourceParams,
-                "sample.projected-noise.v2">,
+                Source::ProjectedNoiseSourceParams::OPERATOR_ID>,
     NoiseFamily<Source::SphericalNoiseSourceParams,
                 Source::SphericalNoiseSourceParams::OPERATOR_ID>,
-    NoiseFamily<Surface::SurfaceNoiseParams, "sphere.displace.curl.v2">,
-    NoiseFamily<Surface::DirectSurfaceParams, "sphere.displace.direct.v2">>;
+    NoiseFamily<Surface::SurfaceNoiseParams,
+                Surface::SurfaceNoiseParams::OPERATOR_ID>,
+    NoiseFamily<Surface::DirectSurfaceParams,
+                Surface::DirectSurfaceParams::OPERATOR_ID>>;
 
 /** @brief Identity of the first `NoiseFamilies` row `Family` derives from.
  * @tparam Family Parameter family.

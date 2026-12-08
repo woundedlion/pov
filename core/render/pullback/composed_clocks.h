@@ -145,8 +145,8 @@ public:
             AUTHORED_TOPOLOGY
                 ? Effect::authored_instance_label(Resource::KEY.view())
                 : Resource::KEY.view();
-        owned->template get<Resource::KEY>().ripples.seed =
-            instance_hash(INSTANCE, "sphere.displace.ripple.v2");
+        owned->template get<Resource::KEY>().ripples.seed = instance_hash(
+            INSTANCE, SphereAnimation::BurstRippleParams::OPERATOR_ID);
       }
       if constexpr (ComposedDetail::RESOURCE_NOISE<Resource>) {
         constexpr int32_t SEED = Resource::KIND == ResourceKind::WARP
