@@ -1345,8 +1345,12 @@ def _export_fabrication_plots(staged, board, refill_zones, context=None):
                          "--excellon-units", "mm", "--excellon-separate-th",
                          "-o", staged + os.sep, context.pcb])
 
-    # Before the package is assembled: every staged artifact must carry a
-    # creation stamp, and a failure has to leave jlc/ untouched.
+    try:
+        zip_members(os.listdir(staged), board_zip_members(board))
+    except UploadPackageError as exc:
+        sys.exit(str(exc))
+
+    # Every staged artifact must carry a creation stamp.
     try:
         stamped = normalize_fab_timestamps(staged)
     except TimestampNormalizationError as exc:
@@ -1356,10 +1360,6 @@ def _export_fabrication_plots(staged, board, refill_zones, context=None):
     except FabContentError as exc:
         sys.exit(str(exc))
 
-    try:
-        zip_members(os.listdir(staged), board_zip_members(board))
-    except UploadPackageError as exc:
-        sys.exit(str(exc))
     return stamped, holes
 
 

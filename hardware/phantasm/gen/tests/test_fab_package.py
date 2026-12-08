@@ -436,6 +436,9 @@ class PackagePromotionTests(unittest.TestCase):
                 with self.assertRaisesRegex((SystemExit, OSError),
                                             "phantasm-In1_Cu.g1|unexpected-In1_Cu.g1|injected archive failure|recover previous package"):
                     fab.main()
+                if replacement in (None, "unexpected-In1_Cu.g1"):
+                    fab.normalize_fab_timestamps.assert_not_called()
+                    fab.validate_fab_content.assert_not_called()
                 self.assertEqual({p.name: p.read_bytes() for p in jlc.iterdir()}, previous)
                 self.assertFalse((out / fab.LOCK_FILE).exists())
 
