@@ -22,8 +22,7 @@ HS_O3_BEGIN
  * @tparam Cfg Register interpolation and column edge-length configuration.
  * @tparam SPLIT Walk the arc as its two sides of its closest approach to a
  * pole, each with its own column tests.
- * @tparam LOCAL_LATTICE Resolve the lattice interval count from each column's
- * arc.
+ * @tparam LOCAL_LATTICE Resolve the lattice from each column's arc.
  * @tparam UNIFORM_COLOR Reuse the prepared edge color.
  * @tparam RECORD_WORLD Record samples in source history.
  * @param state The edge's walk.
@@ -37,6 +36,7 @@ HS_HOT_INLINE void walk_edge_columns(const ColumnWalk<W> &state) {
     const int edge = state.direction > 0 ? math::fast_wrap(from + 1, W) : from;
     return edge % (W / 2) == 0;
   };
+  const bool fractional_lattice = LOCAL_LATTICE && !state.chained;
   size_t sample_count = 0;
   int lattice_count = 0;
   float lattice_step = 1.0f;
@@ -245,11 +245,12 @@ HS_HOT_INLINE void walk_edge_columns(const ColumnWalk<W> &state) {
         }
         const int count = LOCAL_LATTICE ? std::max(1, int(ceilf(pieces)))
                                         : EdgeWorldsheet::lattice(pieces);
+        const float lattice_scale =
+            fractional_lattice ? fmaxf(pieces, 1.0f) : float(count);
         if (LOCAL_LATTICE || count != lattice_count) {
           lattice_count = count;
-          lattice_step = 1.0f / float(count);
+          lattice_step = 1.0f / lattice_scale;
         }
-        const float lattice_scale = float(count);
         const int first = edge_start ? 0 : int(ceilf(s_in * lattice_scale));
         const int last = edge_end ? count - int(state.chained)
                                   : int(ceilf(s_out * lattice_scale)) - 1;
