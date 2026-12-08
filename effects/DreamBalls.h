@@ -692,6 +692,17 @@ private:
            math::cross(base, u) * math::fast_sinf(phase);
   }
 
+  /** @brief Projects a vertex with its tangent orbit offset to the sphere.
+   * @param base Unit vertex direction.
+   * @param offset Unit tangent offset at the orbit phase.
+   * @param radius Orbit radius.
+   * @return Displaced unit vertex. */
+  HS_HOT_INLINE static math::Vector orbit_vertex(const math::Vector &base,
+                                                 const math::Vector &offset,
+                                                 float radius) {
+    return math::normalized_or(base + offset * radius, base);
+  }
+
   /**
    * @brief Orbits each vertex in a small circle within its own tangent plane,
    *        then re-projects onto the unit sphere.
@@ -720,9 +731,8 @@ private:
       const float angle =
           orbit_angle(orbit_phase, i * VERTEX_PHASE_STAGGER, angle_offset);
 
-      const math::Vector disp =
-          v + tangent_orbit_offset(v, tangent_u[i], angle) * r;
-      target.vertices[i] = math::normalized_or(disp, v);
+      target.vertices[i] =
+          orbit_vertex(v, tangent_orbit_offset(v, tangent_u[i], angle), r);
     }
   }
 
@@ -822,8 +832,8 @@ private:
               orbit_angle(orbit_phase, copy_offset,
                           static_cast<float>(vertex) * VERTEX_PHASE_STAGGER);
           offsets[vertex] = tangent_orbit_offset(base, frame_u[vertex], phase);
-          framed_mesh.vertices[vertex] = math::normalized_or(
-              base + offsets[vertex] * p.offset_radius, base);
+          framed_mesh.vertices[vertex] =
+              orbit_vertex(base, offsets[vertex], p.offset_radius);
         }
 
         for (size_t edge_index = 0; edge_index < edge_count; ++edge_index) {
@@ -833,7 +843,7 @@ private:
           const math::Vector head_offset =
               math::parallel_transport(from, to, offsets[edge.u]);
           framed_mesh.vertices[vertex_count + edge_index] =
-              math::normalized_or(to + head_offset * p.offset_radius, to);
+              orbit_vertex(to, head_offset, p.offset_radius);
         }
       }
 
@@ -851,7 +861,7 @@ private:
         auto offset = tangent_orbit_offset(from, frame_u[source], phase);
         if (head)
           offset = math::parallel_transport(from, to, offset);
-        return math::normalized_or(to + offset * p.offset_radius, to);
+        return orbit_vertex(to, offset, p.offset_radius);
       };
 
       plot_scene(canvas, framed_mesh, framed_edges, woven_shader, at);
@@ -905,10 +915,9 @@ private:
         const float angle =
             orbit_angle(phase_start + (orbit_phase - phase_start) * t,
                         vertex * VERTEX_PHASE_STAGGER, offset);
-        return math::normalized_or(
-            base + tangent_orbit_offset(base, solid.tangent_u[vertex], angle) *
-                       p.offset_radius,
-            base);
+        return orbit_vertex(
+            base, tangent_orbit_offset(base, solid.tangent_u[vertex], angle),
+            p.offset_radius);
       };
 
       plot_scene(canvas, target, solid.original_edges, fragment_shader, at);
