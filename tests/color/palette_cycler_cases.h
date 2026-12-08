@@ -370,8 +370,8 @@ inline void test_palette_cycler_generated_chroma_keeps_morph() {
                                 .dwell_frames = 0,
                                 .fade_frames = 2});
   cycler.set_generated_chroma(0.4f);
-  // Each finish_fade re-checks the retired slot against a fresh provider
-  // palette still carrying the recipe's curve.
+  // Each finish_fade checks the rechromed endpoint against a fresh provider
+  // palette that still carries the recipe's curve.
   for (int frame = 0; frame < 12; ++frame)
     cycler.step();
   HS_EXPECT_GT(provider_calls, 4);

@@ -208,8 +208,8 @@ inline void test_kdtree_matches_brute_force() {
 /**
  * @brief Verifies nearest() handles coincident (duplicate) points and a full
  *        k == MAX_K request.
- * @details nearest() ranks by (squared distance, source index), so ties at the
- *          k boundary are pinned index by index against a brute-force scan.
+ * @details Ties at the k boundary resolve to the lower source index.
+ *          Distances are checked against a brute-force scan.
  */
 inline void test_kdtree_duplicates_and_max_k() {
   Arena arena(spatial_buf, sizeof(spatial_buf));

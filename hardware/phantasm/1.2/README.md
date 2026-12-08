@@ -27,6 +27,9 @@ jumpers are also locked. The remaining parts, including the R_S/R_PD
 hand-solder lands, are staged below the board outline. Read the terminal pin
 and ID-jumper legends on the back.
 
+C_DEC1's VIN trace and the D3 receive-filter traces (R1, R2, C_SYNC) are
+pre-routed as locked F.Cu tracks with three ground vias.
+
 Rev 1.2 omits the J4 debug header and SERIAL1_TX connection; Teensy pin 1 is
 unconnected. R_MEN and MASTER_EN remain part of the sync control circuit.
 Probe power directly at the Teensy; diagnostics use its USB connector.
@@ -37,7 +40,8 @@ before connecting a harnessed board. A reversed J1 ground can short through
 the sync, strip or USB ground independently of Q_REV.
 
 Start a fresh Quilter job with this complete revision pair. Confirm all four
-connectors appear as pre-placed parts and their wire approaches are preserved.
+connectors appear as pre-placed parts and the job preserves their wire
+approaches, the pre-routed tracks and the ground vias.
 [Quilter preserves the positions and rotations of pre-placed components](https://docs.quilter.ai/design-parameters/pre-placed-components).
 The [archived routed candidate](routed/README.md) predates this layout.
 

@@ -250,7 +250,8 @@ private:
    * @param contour_index Index of this contour in the stack.
    * @param dense_contours Whether the stack is at or above DENSE_CONTOUR_COUNT
    * contours, selecting the screen-step-balanced star paths.
-   * @details Cold (flash); the hot work is inside Plot::rasterize.
+   * @details Dispatch runs from flash. Dense planar stars use
+   *          PlanarChords::draw_closed for the chord walk.
    */
   template <int MAX, typename F>
   HS_FLASH_MEMBER void
