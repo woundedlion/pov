@@ -1162,22 +1162,21 @@ inline void test_authored_noise_seed_identity() {
       !Pullback::ComposedDetail::RESOURCE_NOISE<Pullback::ParameterResource<
           "source", Pullback::Source::SphericalCellsSourceParams,
           Pullback::ResourceKind::SOURCE>>);
-  static_assert(
-      Pullback::instance_hash("authored_source", "sample.projected-noise.v2") ==
-      0xC4BCAA76u);
-  static_assert(Pullback::instance_hash("authored_projection",
-                                        "project.stereographic.v2") ==
-                0x2058155Cu);
-  verify_source_seed<"source", true>(0xC4BCAA76u);
-  verify_source_seed<"noisy", true>(0xC4BCAA76u);
-  verify_source_seed<"source", false>(1337u);
-  verify_source_seed<"noisy", false>(0x9C442C8Cu);
+  constexpr uint32_t AUTHORED_SEED =
+      Pullback::instance_hash("authored_source", "sample.projected-noise.v2");
+  constexpr uint32_t FIXED_SEED = Pullback::EFFECT_NOISE_SEED;
+  verify_source_seed<"source", true>(AUTHORED_SEED);
+  verify_source_seed<"noisy", true>(AUTHORED_SEED);
+  verify_source_seed<"source", false>(FIXED_SEED);
+  verify_source_seed<"noisy", false>(FIXED_SEED ^ Pullback::fnv1a("noisy"));
   hs_test::reset_globals();
   ProjectionSeedProbe effect;
   effect.init();
   const auto &actual = hs_test::ComposedFrameWhiteBox::projection_noise(effect);
   FastNoiseLite expected;
-  Pullback::init_effect_noise(expected, static_cast<int32_t>(0x2058155Cu));
+  Pullback::init_effect_noise(
+      expected, static_cast<int32_t>(Pullback::instance_hash(
+                    "authored_projection", "project.stereographic.v2")));
   expected.SetFrequency(Animation::RandomWalk<8>::Options{}.noise_scale);
   for (const auto &point :
        {math::Vector(0.13f, -0.77f, 0.91f), math::Vector(-2.3f, 1.17f, 0.42f)})

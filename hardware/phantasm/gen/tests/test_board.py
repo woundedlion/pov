@@ -24,7 +24,7 @@ import shorts   # noqa: E402
 from constraints import (DEFAULT_CLASS_MINIMUMS, NEW_LAYOUT_RULES,  # noqa: E402
                          RULE_MINIMUMS)
 from kicad_common import F  # noqa: E402
-from kicad_env import STOCK_SYMBOLS, generate_schematic  # noqa: E402
+from kicad_env import STOCK_SYMBOLS, generate_schematic, read  # noqa: E402
 from pin_landing import dangling_pins, pin_positions  # noqa: E402
 
 
@@ -226,7 +226,7 @@ class CommittedSchematicTests(SchematicWiringChecks, unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls.root = sexp.parse(Path(board.SCH).read_text(encoding="utf-8"))[0]
+        cls.root = read(board.SCH)
 
     def test_teensy_control_pins_match_the_firmware(self):
         firmware = (GEN.parents[1] / "pov_segmented.h").read_text(encoding="utf-8")
@@ -263,7 +263,7 @@ class GeneratedSchematicTests(SchematicWiringChecks, unittest.TestCase):
         cls.out = tempfile.TemporaryDirectory()
         cls.addClassCleanup(cls.out.cleanup)
         cls.sch = generate_schematic(cls.out.name)
-        cls.root = sexp.parse(Path(cls.sch).read_text(encoding="utf-8"))[0]
+        cls.root = read(cls.sch)
 
     def test_writes_every_project_file(self):
         for name in PROJECT_FILES:
@@ -279,7 +279,7 @@ class GeneratedSchematicTests(SchematicWiringChecks, unittest.TestCase):
 
     def test_teensy_pins_match_footprint_and_unused_pins_are_no_connect(self):
         footprint = GEN.parent / "1.2" / "phantasm.pretty" / "Teensy4.0.kicad_mod"
-        pads = F(sexp.parse(footprint.read_text(encoding="utf-8"))[0], "pad")
+        pads = F(read(footprint), "pad")
         pad_numbers = {pad[1] for pad in pads if pad[1]}
         lib = next(node for node in sexp.val(self.root, "lib_symbols")
                    if node[0:2] == ["symbol", "phantasm:Teensy4.0"])

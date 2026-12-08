@@ -11,7 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import pcb
 import pcb_footprints
 import sexp
-from kicad_env import footprints_by_ref
+from kicad_env import footprints_by_ref, read
 from kicad_common import F
 from committed_boards import committed_board
 
@@ -93,7 +93,7 @@ class RotatedBoundsTests(unittest.TestCase):
 class RoutedTraceTests(unittest.TestCase):
     def test_master_enable_bottom_route_uses_an_obtuse_corner(self):
         board_path = ROUTED
-        board = sexp.parse(board_path.read_text(encoding="utf-8"))[0]
+        board = read(board_path)
         expected_corner = (23.544, 23.506)
         segments = [
             node
@@ -131,7 +131,7 @@ class CathodeMarkTests(unittest.TestCase):
 
     def test_d_bus_carries_a_silk_bar_beside_its_cathode(self):
         board_path = ROUTED
-        board = sexp.parse(board_path.read_text(encoding="utf-8"))[0]
+        board = read(board_path)
         footprint = footprints_by_ref(board)["D_BUS"]
         cathode_x, = [
             float(sexp.val(pad, "at")[0])
@@ -152,7 +152,7 @@ class IdStrapSilkscreenTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.boards = {
-            path: sexp.parse(path.read_text(encoding="utf-8"))[0]
+            path: read(path)
             for path in (ROUTED, UNPLACED)
         }
 

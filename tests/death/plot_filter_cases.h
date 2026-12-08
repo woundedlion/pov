@@ -1136,12 +1136,15 @@ inline void case_placement_binds_replicate() {
   (void)Render::bind_single_valued(replicate);
 }
 
-/** @brief Binding OrientSlice as a single-valued placement fails. */
+/** @brief Binding OrientSlice as a single-valued placement fails after Orient succeeds. */
 inline void case_placement_binds_orient_slice() {
+  math::Orientation<> orientation;
+  Filter::World::Orient orient(orientation);
+  (void)Render::bind_single_valued(orient).at(1.0f);
+  death_admitted();
   math::Orientation<> slices[2];
   Filter::World::OrientSlice slice(std::span<const math::Orientation<>>(slices),
                                    math::Y_AXIS);
-  death_admitted();
   (void)Render::bind_single_valued(slice);
 }
 

@@ -14,6 +14,7 @@ import pcb_footprints  # noqa: E402
 import pcb_model  # noqa: E402
 import pcb  # noqa: E402
 import sexp  # noqa: E402
+from kicad_env import read  # noqa: E402
 from kicad_common import F  # noqa: E402
 from committed_boards import committed_board  # noqa: E402
 
@@ -99,7 +100,7 @@ def is_chip_passive(node):
 
 def board_lands(path, ref):
     """Pad lands the named footprint carries on a committed board."""
-    root = sexp.parse(path.read_text(encoding="utf-8"))[0]
+    root = read(path)
     for node in F(root, "footprint"):
         if connectivity.footprint_reference(node) == ref:
             return pad_lands(node)
@@ -107,7 +108,7 @@ def board_lands(path, ref):
 
 
 def routed_chip_lands():
-    root = sexp.parse(ROUTED.read_text(encoding="utf-8"))[0]
+    root = read(ROUTED)
     return {
         connectivity.footprint_reference(node): (str(node[1]), pad_lands(node))
         for node in F(root, "footprint")
@@ -149,7 +150,7 @@ class UnplacedBoardLandTests(unittest.TestCase):
     def test_one_land_per_footprint_library_id(self):
         for path in (UNPLACED, PROTOTYPE):
             with self.subTest(project=path.parent.name):
-                root = sexp.parse(path.read_text(encoding="utf-8"))[0]
+                root = read(path)
                 families = {}
                 for node in F(root, "footprint"):
                     ref = connectivity.footprint_reference(node)
@@ -182,7 +183,7 @@ class PowerInletTests(unittest.TestCase):
         self.assertEqual(footprints["J1"], self.SHIPPED)
 
     def test_routed_board_ships_the_unkeyed_header(self):
-        root = sexp.parse(ROUTED.read_text(encoding="utf-8"))[0]
+        root = read(ROUTED)
         footprints = {connectivity.footprint_reference(node): str(node[1])
                       for node in F(root, "footprint")}
         self.assertEqual(footprints["J1"], self.SHIPPED)
@@ -199,11 +200,10 @@ class TeensyLibraryTests(unittest.TestCase):
     library and every committed board each pin the Teensy footprint."""
 
     def library_lands(self):
-        return pad_lands(
-            sexp.parse(TEENSY_LIBRARY.read_text(encoding="utf-8"))[0])
+        return pad_lands(read(TEENSY_LIBRARY))
 
     def test_generator_matches_the_committed_library(self):
-        committed = sexp.parse(TEENSY_LIBRARY.read_text(encoding="utf-8"))[0]
+        committed = read(TEENSY_LIBRARY)
         zone_uuid = str(F(F(committed, "zone")[0], "uuid")[0][1])
         with unittest.mock.patch.object(pcb_footprints, "uid", return_value=zone_uuid):
             generated = pcb.teensy_footprint()

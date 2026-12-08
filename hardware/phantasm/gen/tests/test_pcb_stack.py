@@ -8,6 +8,7 @@ sys.path.insert(0, str(GEN))
 import fab  # noqa: E402
 import pcb  # noqa: E402
 import sexp  # noqa: E402
+from kicad_env import read  # noqa: E402
 from kicad_common import F  # noqa: E402
 from committed_boards import committed_board  # noqa: E402
 
@@ -21,7 +22,7 @@ BOARDS = {
 
 def declared_layer_names(path):
     """Every name a board's `(layers ...)` block declares -- canonical and alias."""
-    root = sexp.parse(path.read_text(encoding="utf-8"))[0]
+    root = read(path)
     names = []
     for entry in F(root, "layers")[0][1:]:
         names.extend(str(value) for value in entry[1:]
@@ -32,7 +33,7 @@ def declared_layer_names(path):
 
 def declared_layer_types(path):
     """Canonical layer name -> KiCad layer type from a committed board."""
-    root = sexp.parse(path.read_text(encoding="utf-8"))[0]
+    root = read(path)
     return {str(entry[1]): str(entry[2])
             for entry in F(root, "layers")[0][1:]}
 

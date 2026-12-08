@@ -526,7 +526,7 @@ class CommittedTerminalEdgeTests(TerminalEdgePlacementChecks, unittest.TestCase)
     def test_silk_text_anchors_clear_mounting_reservations(self):
         for revision in ('1.2', '1.3'):
             board_path = committed_board(revision)
-            root = sexp.parse(board_path.read_text(encoding='utf-8'))[0]
+            root = read(board_path)
             checked = 0
             for node in F(root, 'gr_text'):
                 if str(sexp.val(node, 'layer')[0]) not in {'F.SilkS', 'B.SilkS'}:

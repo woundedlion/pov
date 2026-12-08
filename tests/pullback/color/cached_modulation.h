@@ -1114,20 +1114,31 @@ inline void test_direct_modulation_sample_identity() {
   std::get<0>(second.source).noise.SetSeed(config.seed + 1);
   HS_EXPECT_FALSE(same_direct_sample(first, second));
   HS_EXPECT_FALSE(same_endpoint_sample(first, second));
-  first.evaluate = [](const Prepared &source,
-                      const Pattern::SphereDirection &) {
+  const auto evaluate = [](const Prepared &source,
+                           const Pattern::SphereDirection &) {
     return source.cube.data[0] * (1.0f / 127.0f);
   };
   const int8_t low = -96, high = 96;
+  first.evaluate = evaluate;
   first.cube.data = &low;
   second = first;
   HS_EXPECT_TRUE(same_direct_sample(first, first));
   HS_EXPECT_FALSE(same_direct_sample(first, second));
-  second.cube.data = &high;
+
+  config.source = Pattern::SourceKind::DIRECTIONAL_SINE;
+  Prepared opaque = resources.prepare(config, init(config));
+  opaque.evaluate = evaluate;
+  opaque.cube.data = &low;
+  auto copy = opaque;
+  HS_EXPECT_TRUE(same_direct_sample(opaque, copy));
+  copy.cube.data = &high;
   const auto direction = Pattern::SphereDirection::from_unit(math::Y_AXIS);
-  HS_EXPECT_TRUE(sample(first, direction) < sample(second, direction));
-  HS_EXPECT_FALSE(same_direct_sample(first, second));
-  HS_EXPECT_FALSE(same_endpoint_sample(first, second));
+  HS_EXPECT_TRUE(sample(opaque, direction) < sample(copy, direction));
+  HS_EXPECT_FALSE(same_direct_sample(opaque, copy));
+  HS_EXPECT_FALSE(same_endpoint_sample(opaque, copy));
+  copy = opaque;
+  copy.config.mechanic.amount += 0.125f;
+  HS_EXPECT_FALSE(same_direct_sample(opaque, copy));
   CubeModulationPair cubes;
   HS_EXPECT_FALSE(same_endpoint_sample(cubes.previous, cubes.current));
   cubes.previous_cube = cubes.current_cube;

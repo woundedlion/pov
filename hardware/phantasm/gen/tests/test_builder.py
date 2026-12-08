@@ -8,6 +8,7 @@ sys.path.insert(0, str(GEN))
 
 import builder  # noqa: E402
 import sexp  # noqa: E402
+from kicad_env import read  # noqa: E402
 from kicad_common import F  # noqa: E402
 from pin_landing import dangling_pins, pin_positions, placed_pins  # noqa: E402
 
@@ -207,7 +208,7 @@ class SchematicPinnedTests(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls.root = sexp.parse(SCHEMATIC.read_text(encoding="utf-8"))[0]
+        cls.root = read(SCHEMATIC)
         cls.pins = pin_positions(cls.root)
         cls.rotations = {float(sexp.val(node, "at")[2])
                          for node in F(cls.root, "symbol")}

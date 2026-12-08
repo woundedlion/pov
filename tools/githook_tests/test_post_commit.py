@@ -83,3 +83,7 @@ class PostCommitHook(unittest.TestCase):
         self.assertFalse(self.trail.exists())
         self.assertEqual(self.run_hook().returncode, 0)
         self.assertTrue(self.trail.exists())
+
+
+if __name__ == "__main__":
+    unittest.main()

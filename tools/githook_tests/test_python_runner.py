@@ -116,3 +116,7 @@ class PythonRunner(unittest.TestCase):
         result = self.run_fixture(source.replace("VALUE", "1"))
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertNotEqual(self.run_fixture(source.replace("VALUE", "2")).returncode, 0)
+
+
+if __name__ == "__main__":
+    unittest.main()

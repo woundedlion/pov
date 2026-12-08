@@ -7,6 +7,7 @@ GEN = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(GEN))
 
 import sexp  # noqa: E402
+from kicad_env import read  # noqa: E402
 from committed_boards import committed_project  # noqa: E402
 from constraints import SCHEMATIC_REVISIONS  # noqa: E402
 from kicad_common import F  # noqa: E402
@@ -15,7 +16,7 @@ SILK = re.compile(r"^Phantasm Rev (\S+)$")
 
 
 def title_block_rev(path):
-    root = sexp.parse(path.read_text(encoding="utf-8"))[0]
+    root = read(path)
     for block in F(root, "title_block"):
         rev = sexp.val(block, "rev")
         if rev:
@@ -24,7 +25,7 @@ def title_block_rev(path):
 
 
 def silk_revisions(board):
-    root = sexp.parse(board.read_text(encoding="utf-8"))[0]
+    root = read(board)
     found = []
     for node in root:
         if not isinstance(node, list) or not node or node[0] != "gr_text":

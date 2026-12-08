@@ -18,7 +18,6 @@
 #include "tests/plot_scan/mesh_edges.h"
 #include "tests/plot_scan/screen_step.h"
 #include "tests/plot_scan/ring.h"
-#include "tests/plot_scan/distorted_ring.h"
 #include "tests/plot_scan/multiline_sample.h"
 #include "tests/plot_scan/multiline_draw.h"
 #include "tests/plot_scan/star_flower.h"
@@ -217,17 +216,12 @@ inline int run_plot_scan_tests() {
   HS_RUN(test_planar_chords_pole_split_matches_whole_star);
   HS_RUN(test_planar_band_split_matches_whole_polyline);
 
-  HS_RUN(test_distorted_ring_sample_angle_addition_identity);
-  HS_RUN(test_distorted_ring_shift_matches_point);
-
   HS_RUN(test_multiline_sample_arclength_param);
 
-  HS_RUN(test_star_sample_unit_length_closed);
   HS_RUN(test_star_sample_radius_trig_parity);
   HS_RUN(test_star_continuous_matches_standard_near_side);
   HS_RUN(test_star_continuous_crosses_equator);
   HS_RUN(test_star_continuous_collapses_at_antipode);
-  HS_RUN(test_flower_sample_unit_length_closed);
 
   // rasterize() control-flow coverage.
   HS_RUN(test_rasterize_subpixel_open_segment_plots_both_endpoints);

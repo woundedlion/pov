@@ -16,6 +16,7 @@ sys.path.insert(0, str(GEN_DIR))
 
 import sexp        # noqa: E402
 import shorts      # noqa: E402
+from kicad_env import read  # noqa: E402
 from committed_boards import committed_project  # noqa: E402
 
 
@@ -291,7 +292,7 @@ class UnscannedConnectivityTests(unittest.TestCase):
 class CommittedSchematicTests(unittest.TestCase):
     def setUp(self):
         path = committed_project() / "phantasm.kicad_sch"
-        self.root = sexp.parse(path.read_text(encoding="utf-8"))[0]
+        self.root = read(path)
 
     def test_committed_schematic_scan_is_non_trivial(self):
         """Pins the geometry a passing run must have seen, so a scan that finds

@@ -7,8 +7,7 @@ sys.path.insert(0, str(GEN_DIR))
 
 import pcb  # noqa: E402
 from rev11_placements import QUILTER_FIXED  # noqa: E402
-import sexp  # noqa: E402
-from kicad_env import footprint_pose, footprints_by_ref  # noqa: E402
+from kicad_env import footprint_pose, footprints_by_ref, read  # noqa: E402
 from committed_boards import committed_board  # noqa: E402
 
 ROUTED = committed_board()
@@ -16,7 +15,7 @@ ROUTED = committed_board()
 
 def placements(path):
     """ref -> (x, y, rotation) for every referenced footprint on a board."""
-    root = sexp.parse(path.read_text(encoding="utf-8"))[0]
+    root = read(path)
     out = {}
     for ref, node in footprints_by_ref(root).items():
         out[ref] = footprint_pose(node)

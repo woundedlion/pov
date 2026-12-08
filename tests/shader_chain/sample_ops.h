@@ -272,7 +272,8 @@ inline void test_shader_chain_bands_column_angle() {
   auto blocks = std::make_unique<TemporalBlocks>();
   program.bind_temporal_storage(blocks->history, blocks->column);
   auto &params = param_as<In::Op::BandsSampleParams>(program, 2);
-  for (const auto angles : {std::pair{5.5f, 5.6f}, std::pair{3.0f, 3.3f}}) {
+  for (const auto angles :
+       {std::pair{5.5f, 5.6f}, std::pair{3.0f, 3.3f}, std::pair{6.2f, 0.1f}}) {
     params.angle = angles.first;
     HS_EXPECT_TRUE(PB::Fields::valid(params));
     program.prepare(ctx);
@@ -284,7 +285,8 @@ inline void test_shader_chain_bands_column_angle() {
     std::vector<Color4> actual;
     for (const auto &view : views)
       actual.push_back(program.evaluate_column(view, ctx, ctx, 0.5f));
-    params.angle = (angles.first + angles.second) * 0.5f;
+    params.angle = Control::apply_curve(Control::FieldCurve::SHORTEST_PERIODIC,
+                                        angles.first, angles.second, 0.5f);
     program.prepare(ctx);
     for (size_t index = 0; index < views.size(); ++index) {
       const auto expected = program.evaluate(views[index], ctx);

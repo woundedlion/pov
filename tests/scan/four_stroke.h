@@ -222,10 +222,12 @@ inline void test_four_stroke_prepared_star() {
     calls = 0;
     const auto cached = draw(*shape, true);
     const int cached_calls = calls;
-    HS_EXPECT_TRUE(cached_calls > 0 && cached_calls < W * H * 16 / 4);
+    HS_EXPECT_TRUE(cached_calls > 0 &&
+                   cached_calls < W * H * FourStroke::TAPS / 4);
     if (expected)
       HS_EXPECT_TRUE(cached_calls <
-                     16 * (outline.end_column() - outline.begin_column()) *
+                     FourStroke::TAPS *
+                         (outline.end_column() - outline.begin_column()) *
                          (outline.end_row() - outline.begin_row()));
     calls = 0;
     const auto fresh = draw(*shape, false);
