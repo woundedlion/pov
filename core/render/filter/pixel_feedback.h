@@ -1325,6 +1325,15 @@ private:
     return g.infill ? std::min(2 * g.reach + 1, HALF) : g.pairs ? 2 : 0;
   }
 
+  /** @brief Tests whether a display row lies between a pole and its lattice.
+   * @param y Display row.
+   * @param downsample Lattice spacing in rows.
+   * @return Whether the row belongs to the infill band. */
+  static constexpr bool infill_band(int y, int downsample) {
+    return (y < downsample && (!SphereField::HAS_NORTH_POLE || y > 0)) ||
+           (y >= H - downsample && (!SphereField::HAS_SOUTH_POLE || y < H - 1));
+  }
+
   /** @brief Finish window samples a frame may keep: two pair samples per arm on
    *  every row, and the infill rows' filter widths. */
   static constexpr int WINDOW_SLOTS = [] {
@@ -1333,10 +1342,7 @@ private:
 #if HS_RUNTIME_DISPLAY_GEOMETRY
       const bool infill = y < CACHE_DOWNSAMPLE || y >= H - CACHE_DOWNSAMPLE;
 #else
-      const bool infill =
-          (y < CACHE_DOWNSAMPLE && (!SphereField::HAS_NORTH_POLE || y > 0)) ||
-          (y >= H - CACHE_DOWNSAMPLE &&
-           (!SphereField::HAS_SOUTH_POLE || y < H - 1));
+      const bool infill = infill_band(y, CACHE_DOWNSAMPLE);
 #endif
       slots += 2 * (infill ? std::min(filter_window_bound(y), HALF) : 2);
     }

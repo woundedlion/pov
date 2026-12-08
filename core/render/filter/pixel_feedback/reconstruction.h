@@ -147,11 +147,8 @@ Feedback<W, H>::measure_reach(const CoarseGrid &grid, const WarpField &warp,
 template <int W, int H>
 inline __attribute__((always_inline)) bool
 Feedback<W, H>::filtered_infill(const CoarseGrid &grid, int y) {
-  const int downsample = grid.downsample;
-  const bool infill_band =
-      (y < downsample && (!SphereField::HAS_NORTH_POLE || y > 0)) ||
-      (y >= H - downsample && (!SphereField::HAS_SOUTH_POLE || y < H - 1));
-  return infill_band && grid.field.longitude_filter_width(y) > 1;
+  return infill_band(y, grid.downsample) &&
+         grid.field.longitude_filter_width(y) > 1;
 }
 
 template <int W, int H>
