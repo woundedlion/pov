@@ -1385,7 +1385,7 @@ def _promote_fabrication_package(staged, board, context=None):
 
 
 
-def fabricate(revision=ROUTED_REVISION, validate_only=False, refill_zones=True, context=None):
+def fabricate(revision=ROUTED_REVISION, *, validate_only=False, refill_zones=True, context=None):
     context = context or default_context()
     board = _validate_fabrication_board(revision, context=context)
     _validate_fabrication_reports(refill_zones, context=context)
