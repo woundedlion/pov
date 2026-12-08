@@ -1334,6 +1334,41 @@ inline void test_volume_pulls_back_through_stretching_mobius() {
   HS_EXPECT_EQ(outside_lit, 0);
 }
 
+/** @brief Minified volume coverage extends beyond its unwarped AA bounds. */
+inline void test_volume_mobius_reaches_widened_halo() {
+  constexpr int W = 96, H = 144;
+  constexpr float AA = 0.05f;
+  const ScopedPoleLod lod(0.0f);
+  const math::MobiusParams shrink(3, 0, 0, 0, 0, 0, 1, 0);
+  const auto pull = mobius_pull(shrink);
+  const SDF::Torus torus{0.35f, 0.16f};
+  const Scan::TransformedVolume volume(torus, math::Y_AXIS, math::Quaternion());
+  const auto columns = held_volume_columns<W>(math::Y_AXIS, math::Quaternion());
+  const auto shade = [](const math::Vector &, Fragment &f) {
+    f.color = Color4(Pixel(41000, 23000, 7000), 1.0f);
+  };
+  const auto frame = render_mobius_frames<W, H>(
+      shrink, shrink, [&](auto &pipeline, Canvas &canvas) {
+        Scan::Volume::draw<W, H>(pipeline, canvas, math::Y_AXIS,
+                                 torus.R + torus.r + AA, volume, shade, 32, AA,
+                                 *columns);
+      });
+  constexpr int X = W / 4;
+  int halo_pixels = 0;
+  for (int y = 0; y < H / 2; ++y) {
+    const auto p = pull(math::pixel_to_vector<W, H>(X, y));
+    const float clearance = sqrtf(p.x * p.x + p.z * p.z) - torus.R - torus.r;
+    const float stretch = 6.0f / (10.0f + 8.0f * p.y);
+    if (clearance <= AA + 0.005f || clearance >= 0.75f * AA / stretch)
+      continue;
+    ++halo_pixels;
+    const Pixel &pixel = frame[size_t(y) * W + X];
+    HS_EXPECT_GT(pixel.r, 0);
+    HS_EXPECT_LT(pixel.r, 41000);
+  }
+  HS_EXPECT_GT(halo_pixels, 0);
+}
+
 /** @brief Eight moving rings fit alongside a column-time Mobius chain. */
 inline void test_moving_ring_group_fits_through_orient_and_mobius() {
   constexpr int W = 288, H = 144, N = Scan::RingGroup::MAX_RINGS;

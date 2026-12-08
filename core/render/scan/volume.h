@@ -567,7 +567,7 @@ struct Volume {
    * @param pipeline Pipeline whose leading world stages move the volume.
    * @param canvas Destination canvas.
    * @param bounds_center Bounds centre at the current endpoint, unit length.
-   * @param bounds_radius Bounds radius.
+   * @param bounds_radius Bounds radius including the unscaled AA halo.
    * @param shape Volume shape.
    * @param frag_fn Shader invoked per covered pixel.
    * @param max_steps Sphere-tracing step limit.
@@ -584,8 +584,6 @@ struct Volume {
               float bounds_radius, const Shape &shape, ShaderFn frag_fn,
               int max_steps, float aa_width, const VolumeColumns<W> &columns) {
     check_draw_arguments<W, H>(canvas, frag_fn, shape, bounds_center, aa_width);
-    const float start_offset = 1.0f + bounds_radius;
-    const float bounds_r2 = bounds_radius * bounds_radius;
     const auto shade = [&](int px, const math::Vector &local,
                            Fragment &frag) HS_HOT_INLINE {
       Spacetime::shade_at_column<W>(frag_fn, px, local, frag);
@@ -597,22 +595,23 @@ struct Volume {
               pixels, canvas,
               window_pieces<W>(canvas.clip().x_clip(), Spacetime::TimeWindow{}),
               [&](int px, int py, const math::Vector &p) {
+                const float aa = aa_width / pixels.stretch();
+                const float reach = bounds_radius + fmaxf(0.0f, aa - aa_width);
                 math::Vector local_ro, local_vd;
                 if (!prepare_volume_ray<W, true>(
                         p, shape, -bounds_center, -bounds_center,
-                        &columns.at(px), bounds_r2, start_offset, local_ro,
+                        &columns.at(px), reach * reach, 1.0f + reach, local_ro,
                         local_vd))
                   return;
-                const float aa = aa_width / pixels.stretch();
                 math::Vector closest_local;
                 const float closest_d =
-                    trace_closest(shape, local_ro, local_vd, bounds_radius,
-                                  max_steps, aa, closest_local);
+                    trace_closest(shape, local_ro, local_vd, reach, max_steps,
+                                  aa, closest_local);
                 if (closest_d >= aa)
                   return;
                 composite_volume_sample(emit, canvas, px, py, shape, shade,
-                                        closest_local, local_vd, bounds_radius,
-                                        aa, closest_d);
+                                        closest_local, local_vd, reach, aa,
+                                        closest_d);
               });
         });
   }
