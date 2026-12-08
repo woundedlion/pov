@@ -671,7 +671,7 @@ inline constexpr int MAX_TOPO_SIDES = 64;
  */
 struct FaceTopoRecord {
   int count;                  /**< Side count. */
-  int angles[MAX_TOPO_SIDES]; /**< Sorted whole-degree interior angles. */
+  int angles[MAX_TOPO_SIDES]; /**< Sorted corner angle class ids. */
   uint32_t hash;              /**< MeshOps base topology hash for this key. */
 };
 
@@ -680,7 +680,8 @@ struct FaceTopoRecord {
  *        topology hash.
  */
 inline FaceTopoRecord face_topo_record(const PolyMesh &mesh,
-                                       const uint16_t *idx, int count) {
+                                       const uint16_t *idx, int count,
+                                       const std::vector<float> &class_starts) {
   FaceTopoRecord rec;
   rec.count = count;
   for (int k = 0; k < MAX_TOPO_SIDES; ++k)
@@ -690,7 +691,9 @@ inline FaceTopoRecord face_topo_record(const PolyMesh &mesh,
   if (count >= 3) {
     for (int k = 0; k < count; ++k) {
       const float degrees = classifier_angle_deg(mesh, idx, count, k);
-      rec.angles[k] = static_cast<int>(std::round(degrees));
+      rec.angles[k] = static_cast<int>(
+          std::upper_bound(class_starts.begin(), class_starts.end(), degrees) -
+          class_starts.begin() - 1);
     }
     std::sort(rec.angles, rec.angles + count);
   }
@@ -787,10 +790,26 @@ inline void test_classify_faces_roster_hash_collision_free() {
       if (f_value > MAX_SWEEP_FACES)
         continue;
 
+      std::vector<float> angles;
       size_t off = 0;
       for (size_t f = 0; f < f_value; ++f) {
         const int count = fc[f];
-        const FaceTopoRecord rec = face_topo_record(mesh, faces + off, count);
+        if (count >= 3)
+          for (int k = 0; k < count; ++k)
+            angles.push_back(classifier_angle_deg(mesh, faces + off, count, k));
+        off += count;
+      }
+      std::sort(angles.begin(), angles.end());
+      std::vector<float> class_starts;
+      for (size_t i = 0; i < angles.size(); ++i)
+        if (i == 0 || angles[i] - angles[i - 1] > MeshOps::FACE_ANGLE_GAP_DEG)
+          class_starts.push_back(angles[i]);
+
+      off = 0;
+      for (size_t f = 0; f < f_value; ++f) {
+        const int count = fc[f];
+        const FaceTopoRecord rec =
+            face_topo_record(mesh, faces + off, count, class_starts);
         off += count;
         face_hashes[f] = rec.hash;
         face_keys[f] = topo_key_id(rec);

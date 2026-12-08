@@ -1483,7 +1483,7 @@ The mesh system uses these headers in `core/mesh/` and `core/render/sdf/`:
 |---|---|
 | `MeshOps::compile` | Convert a `PolyMesh` to the flat-array `MeshState` format used by the renderer |
 | `MeshOps::clone` | Arena-safe deep copy |
-| `MeshOps::classify_faces_by_topology` | Group faces by vertex count, sorted whole-degree-rounded interior angles, and neighbor topology for palette assignment. The angle vector is the discriminator that separates faces of equal side count, so a solid whose interior angles straddle a rounding boundary classifies differently either side of it |
+| `MeshOps::classify_faces_by_topology` | Group faces by vertex count, sorted interior angle classes, and neighbor topology for palette assignment. Adjacent angles in the mesh's sorted corner list share a class when their gap is within the angular tolerance |
 
 ### Conway Operators (`conway.h`)
 

@@ -1008,6 +1008,20 @@ inline void test_hankin_dual_seeds_share_census_not_key() {
   HS_EXPECT_EQ(cube_mesh.topology.size(), cube_pattern.face_counts.size());
 }
 
+/// The cube's congruent base faces share a class across the half-degree boundary.
+inline void test_hankin_cube_symmetric_corner_classes() {
+  Arena target(hankin_target_buf, sizeof(hankin_target_buf));
+  Arena temp(hankin_temp_buf, sizeof(hankin_temp_buf));
+  const auto cube =
+      Solids::finalize_solid(Solids::Platonic::cube(temp, target), target);
+  constexpr float ANGLE = 0.1037112474f;
+  auto mesh = MeshOps::hankin(cube, target, temp, ANGLE);
+  MeshOps::classify_faces_by_topology(mesh, temp, temp, target);
+  HS_EXPECT_EQ(cube.get_face_counts_size(), 6u);
+  for (size_t face = 1; face < cube.get_face_counts_size(); ++face)
+    HS_EXPECT_EQ(mesh.topology[face], mesh.topology[0]);
+}
+
 /**
  * @brief Verifies a borrowed-mode re-solve against the matching pattern is
  *        accepted and leaves the output unclassified rather than keyed.
@@ -1084,6 +1098,7 @@ inline int run_hankin_tests() {
   HS_RUN(test_compiled_hankin_clear);
   HS_RUN(test_compile_hankin_recompiles_after_arena_reset);
   HS_RUN(test_hankin_dual_seeds_share_census_not_key);
+  HS_RUN(test_hankin_cube_symmetric_corner_classes);
   HS_RUN(test_update_hankin_borrowed_reuse_drops_topology_key);
 
   return fixture.result();

@@ -24,12 +24,12 @@ namespace hs_test {
 inline constexpr float RECONCILE_TRUNCATE_T = 1.0f / 3.0f;
 
 /**
- * @brief Interior angle at corner `k` of a face, in degrees, before rounding.
+ * @brief Interior angle at corner `k` of a face, in degrees.
  * @param m Mesh owning the vertices.
  * @param idx Start of the face's index run.
  * @param count Sides in the face.
  * @param k Corner to measure.
- * @return The value classify_faces_impl rounds to a whole degree.
+ * @return The classifier's corner angle.
  */
 inline float classifier_angle_deg(const PolyMesh &m, const uint16_t *idx,
                                   int count, int k) {

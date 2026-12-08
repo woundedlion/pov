@@ -189,15 +189,6 @@ inline void test_islamic_solids_have_no_sliver_edges() {
   }
 }
 
-// ---------------------------------------------------------------------------
-// Topology-hash rounding margin. hash_face_geometry quantises interior angles
-// to whole degrees under -ffast-math on device, so an angle near X.5 can round
-// differently on host and device.
-// ---------------------------------------------------------------------------
-
-// Minimum clearance from a half-degree rounding boundary.
-inline constexpr float TOPOLOGY_ANGLE_MARGIN_DEG = 5e-4f;
-
 /**
  * @brief classifier_angle_deg evaluated in double from the same float vertices.
  * @param m Mesh owning the vertices.
@@ -205,7 +196,7 @@ inline constexpr float TOPOLOGY_ANGLE_MARGIN_DEG = 5e-4f;
  * @param count Sides in the face.
  * @param k Corner to measure.
  * @return The same expression in double.
- * @details Rounding-uncertainty oracle for the margin floor.
+ * @details Reference angle for the float classifier.
  */
 inline double classifier_angle_deg_ref(const PolyMesh &m, const uint16_t *idx,
                                        int count, int k) {
@@ -230,13 +221,13 @@ inline double classifier_angle_deg_ref(const PolyMesh &m, const uint16_t *idx,
 }
 
 /**
- * @brief Checks that both angle evaluations clear the edges of the same bin.
+ * @brief Checks corner angle agreement to within the clustering tolerance.
  * @param m Mesh whose faces are measured.
  * @param mesh Mesh label printed on failure.
  * @param measured Running count of corners measured.
  */
-inline void expect_angle_margins(const PolyMesh &m, const char *mesh,
-                                 size_t &measured) {
+inline void expect_accurate_angles(const PolyMesh &m, const char *mesh,
+                                   size_t &measured) {
   const uint8_t *fc = m.get_face_counts_data();
   const uint16_t *faces = m.get_faces_data();
   const size_t f_value = m.get_face_counts_size();
@@ -250,16 +241,13 @@ inline void expect_angle_margins(const PolyMesh &m, const char *mesh,
     for (int k = 0; k < count; ++k) {
       const double deg = classifier_angle_deg(m, faces + off, count, k);
       const double ref_deg = classifier_angle_deg_ref(m, faces + off, count, k);
-      const double rounded_deg = std::round(deg);
-      const double margin = 0.5 - std::fabs(deg - rounded_deg);
-      const double ref_margin = 0.5 - std::fabs(ref_deg - rounded_deg);
-      const bool clears_boundary = margin >= TOPOLOGY_ANGLE_MARGIN_DEG &&
-                                   ref_margin >= TOPOLOGY_ANGLE_MARGIN_DEG;
-      if (!clears_boundary)
-        std::printf("  [angle margin] %s: face %zu corner %d angles %.9f and "
-                    "%.9f deg lack clearance within the %.0f deg bin\n",
-                    mesh, f, k, deg, ref_deg, rounded_deg);
-      HS_EXPECT_TRUE(clears_boundary);
+      const bool agrees =
+          std::fabs(deg - ref_deg) <= MeshOps::FACE_ANGLE_GAP_DEG;
+      if (!agrees)
+        std::printf("  [corner angle] %s: face %zu corner %d angles %.9f and "
+                    "%.9f deg exceed the cluster tolerance\n",
+                    mesh, f, k, deg, ref_deg);
+      HS_EXPECT_TRUE(agrees);
       ++measured;
     }
     off += count;
@@ -267,9 +255,9 @@ inline void expect_angle_margins(const PolyMesh &m, const char *mesh,
 }
 
 /**
- * @brief Checks corner rounding for registered solids and recipe prefixes.
+ * @brief Checks corner angle accuracy for registered solids and recipe prefixes.
  */
-inline void test_registry_angles_clear_rounding_boundary() {
+inline void test_registry_corner_angles_match_reference() {
   size_t measured = 0;
   size_t prefixes = 0;
   char label[160];
@@ -277,7 +265,7 @@ inline void test_registry_angles_clear_rounding_boundary() {
     const Solids::Entry &entry = Solids::get_entry(i);
     {
       Arena geom(solids_geom_a, sizeof(solids_geom_a));
-      expect_angle_margins(build_index(i, geom), entry.name, measured);
+      expect_accurate_angles(build_index(i, geom), entry.name, measured);
     }
     if (entry.recipe == nullptr)
       continue;
@@ -289,7 +277,7 @@ inline void test_registry_angles_clear_rounding_boundary() {
           recipe.seed, recipe.steps, k, Solids::StepSet::ALLOW_COMPOSITE, a, b);
       std::snprintf(label, sizeof(label), "%s/authored-prefix-%zu", entry.name,
                     k);
-      expect_angle_margins(prefix, label, measured);
+      expect_accurate_angles(prefix, label, measured);
       ++prefixes;
     }
     std::vector<Solids::OpStep> lowered(Solids::lowered_step_count(recipe));
@@ -302,7 +290,7 @@ inline void test_registry_angles_clear_rounding_boundary() {
           Solids::build_steps(recipe.seed, lowered.data(), k, a, b);
       std::snprintf(label, sizeof(label), "%s/lowered-prefix-%zu", entry.name,
                     k);
-      expect_angle_margins(prefix, label, measured);
+      expect_accurate_angles(prefix, label, measured);
       ++prefixes;
     }
   }
@@ -714,7 +702,7 @@ inline int run_solids_tests() {
   HS_RUN(test_catalan_registry_solids_are_spherical_and_valid);
   HS_RUN(test_islamic_registry_solids_are_valid);
   HS_RUN(test_islamic_solids_have_no_sliver_edges);
-  HS_RUN(test_registry_angles_clear_rounding_boundary);
+  HS_RUN(test_registry_corner_angles_match_reference);
 
   HS_RUN(test_euler_platonic_solids);
   HS_RUN(test_euler_archimedean_catalan_solids);

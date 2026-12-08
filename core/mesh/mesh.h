@@ -825,7 +825,7 @@ static inline void hash_combine(uint32_t &seed, uint32_t v) {
 /**
  * @brief Derives the classifier's base hash from a canonical face key.
  * @param count Face vertex count.
- * @param sorted_angles Interior corner angles in whole degrees, ascending;
+ * @param sorted_angles Interior corner angle class ids in ascending order;
  * read only when @p count >= 3.
  * @return Base face hash.
  */
@@ -884,7 +884,7 @@ static inline uint32_t fold_face_topology_hash(uint32_t face_hash,
 }
 
 /**
- * @brief Returns a face corner's interior angle in degrees before rounding.
+ * @brief Returns a face corner's interior angle in degrees.
  * @param prev Previous vertex.
  * @param curr Corner vertex.
  * @param next Next vertex.
@@ -899,65 +899,92 @@ face_corner_angle_deg(const math::Vector &prev, const math::Vector &curr,
   const float m2 = math::dot(e2, e2);
   float ang = 0.0f;
   if (m1 > math::EPS_LEN_SQ && m2 > math::EPS_LEN_SQ) {
-    const float d = hs::clamp(math::dot(e1, e2) / sqrtf(m1 * m2), -1.0f, 1.0f);
-    ang = acosf(d);
+    const math::Vector cross = math::cross(e1, e2);
+    ang = atan2f(sqrtf(math::dot(cross, cross)), math::dot(e1, e2));
   }
   return ang * 180.0f / math::PI_F;
 }
 
-/** @brief Hashes vertex counts and sorted corner angles.
+/// Maximum gap between adjacent angles in the same corner class, in degrees.
+inline constexpr float FACE_ANGLE_GAP_DEG = 0.001f;
+
+/** @brief Hashes vertex counts and sorted corner angle classes.
  * @param face_counts Per-face vertex counts.
  * @param face_count Number of faces.
  * @param faces Flat vertex-index stream.
+ * @param index_count Length of the vertex-index stream.
  * @param vertices Source positions.
- * @param scratch_a Angle scratch storage.
+ * @param scratch_a Corner class scratch storage.
+ * @param scratch_b Angle and sorting scratch storage.
  * @param face_hashes Receives base hashes.
  * @param final_hashes Receives initial hashes. */
-HS_HOT_INLINE static inline void hash_face_geometry(
-    const uint8_t *face_counts, size_t face_count, const uint16_t *faces,
-    const ArenaVector<math::Vector> &vertices, Arena &scratch_a,
-    ArenaVector<uint32_t> &face_hashes, ArenaVector<uint32_t> &final_hashes) {
+HS_HOT_INLINE static inline void
+hash_face_geometry(const uint8_t *face_counts, size_t face_count,
+                   const uint16_t *faces, size_t index_count,
+                   const ArenaVector<math::Vector> &vertices, Arena &scratch_a,
+                   Arena &scratch_b, ArenaVector<uint32_t> &face_hashes,
+                   ArenaVector<uint32_t> &final_hashes) {
+  ScratchScope class_scope(scratch_a);
+  uint16_t *classes = scratch_a.allocate_n<uint16_t>(index_count);
   int max_count = 0;
-  for (size_t i = 0; i < face_count; ++i) {
-    int c = face_counts[i];
-    if (c > max_count)
-      max_count = c;
+  {
+    ScratchScope angle_scope(scratch_b);
+    float *angles = scratch_b.allocate_n<float>(index_count);
+    uint16_t *order = scratch_b.allocate_n<uint16_t>(index_count);
+    const size_t vertex_count = vertices.size();
+    size_t offset = 0;
+    size_t measured = 0;
+    for (size_t i = 0; i < face_count; ++i) {
+      const int count = face_counts[i];
+      max_count = std::max(max_count, count);
+      if (count >= 3) {
+        for (int k = 0; k < count; ++k) {
+          HS_CHECK(faces[offset + k] < vertex_count,
+                   "mesh face index out of range");
+        }
+        for (int k = 0; k < count; ++k) {
+          const int prev_k = k == 0 ? count - 1 : k - 1;
+          const int next_k = k + 1 == count ? 0 : k + 1;
+          const size_t corner = offset + k;
+          angles[corner] = face_corner_angle_deg(
+              vertices[faces[offset + prev_k]], vertices[faces[corner]],
+              vertices[faces[offset + next_k]]);
+          order[measured++] = static_cast<uint16_t>(corner);
+        }
+      }
+      offset += count;
+    }
+    std::sort(order, order + measured,
+              [&](uint16_t a, uint16_t b) { return angles[a] < angles[b]; });
+    uint16_t angle_class = 0;
+    float previous = measured ? angles[order[0]] : 0.0f;
+    for (size_t i = 0; i < measured; ++i) {
+      const uint16_t corner = order[i];
+      const float angle = angles[corner];
+      if (angle - previous > FACE_ANGLE_GAP_DEG)
+        ++angle_class;
+      classes[corner] = angle_class;
+      previous = angle;
+    }
   }
 
-  int *angles = scratch_a.allocate_n<int>(max_count);
-
-  const size_t vertex_count = vertices.size();
+  int *sorted = scratch_a.allocate_n<int>(max_count);
   size_t offset = 0;
   for (size_t i = 0; i < face_count; ++i) {
-    int count = face_counts[i];
-
-    // Pre-fold hash: count + sorted whole-degree interior angles. Degenerate
-    // faces hash on count alone.
+    const int count = face_counts[i];
     if (count >= 3) {
-      for (int k = 0; k < count; ++k) {
-        HS_CHECK(faces[offset + k] < vertex_count,
-                 "mesh face index out of range");
-      }
-      for (int k = 0; k < count; ++k) {
-        const int prev_k = k == 0 ? count - 1 : k - 1;
-        const int next_k = k + 1 == count ? 0 : k + 1;
-        const math::Vector &prev = vertices[faces[offset + prev_k]];
-        const math::Vector &curr = vertices[faces[offset + k]];
-        const math::Vector &next = vertices[faces[offset + next_k]];
-        angles[k] = static_cast<int>(
-            std::round(face_corner_angle_deg(prev, curr, next)));
-      }
+      std::copy_n(classes + offset, count, sorted);
       for (int k = 1; k < count; ++k) {
-        const int x = angles[k];
+        const int value = sorted[k];
         int j = k;
-        for (; j > 0 && x < angles[j - 1]; --j)
-          angles[j] = angles[j - 1];
-        angles[j] = x;
+        for (; j > 0 && value < sorted[j - 1]; --j)
+          sorted[j] = sorted[j - 1];
+        sorted[j] = value;
       }
     }
-    const uint32_t h = face_topology_base_hash(count, angles);
-    face_hashes.push_back(h);
-    final_hashes.push_back(h);
+    const uint32_t hash = face_topology_base_hash(count, sorted);
+    face_hashes.push_back(hash);
+    final_hashes.push_back(hash);
     offset += count;
   }
 }
@@ -967,7 +994,6 @@ HS_HOT_INLINE static inline void hash_face_geometry(
  * @param face_count Number of faces.
  * @param faces Flat vertex-index stream.
  * @param index_count Number of indices.
- * @param vertices Source positions.
  * @param scratch_a Half-edge scratch storage.
  * @param scratch_b Pairing-record scratch storage.
  * @param face_hashes Base hashes.
@@ -975,16 +1001,10 @@ HS_HOT_INLINE static inline void hash_face_geometry(
 HS_HOT_INLINE static inline void
 fold_neighbor_hashes(const uint8_t *face_counts, size_t face_count,
                      const uint16_t *faces, size_t index_count,
-                     const ArenaVector<math::Vector> &vertices,
                      Arena &scratch_a, Arena &scratch_b,
                      const ArenaVector<uint32_t> &face_hashes,
                      ArenaVector<uint32_t> &final_hashes) {
   ScratchScope temp_topo(scratch_a);
-
-  HS_CHECK(vertices.size() <= MeshLimits::MAX_VERTICES &&
-               index_count <= MeshLimits::MAX_HALF_EDGES &&
-               face_count <= MeshLimits::MAX_FACES,
-           "classify_faces_by_topology exceeds 16-bit index range");
 
   uint16_t *he_to_face = scratch_a.allocate_n<uint16_t>(index_count);
   uint16_t *pair_array = scratch_a.allocate_n<uint16_t>(index_count);
@@ -1068,6 +1088,11 @@ classify_faces_impl(const uint8_t *face_counts, size_t face_count,
   // Validate before publishing topology_key.
   require_flat_face_length(face_counts, face_count, index_count);
 
+  HS_CHECK(vertices.size() <= MeshLimits::MAX_VERTICES &&
+               index_count <= MeshLimits::MAX_HALF_EDGES &&
+               face_count <= MeshLimits::MAX_FACES,
+           "classify_faces_by_topology exceeds 16-bit index range");
+
   // Bound before the scratch guard: persistent may alias scratch_a.
   topology.bind(persistent, face_count);
   // A face-less mesh has nothing to classify, and the half-edge and node
@@ -1094,11 +1119,11 @@ classify_faces_impl(const uint8_t *face_counts, size_t face_count,
   ArenaVector<uint32_t> final_hashes;
   final_hashes.bind(scratch_a, face_count);
 
-  hash_face_geometry(face_counts, face_count, faces, vertices, scratch_a,
-                     face_hashes, final_hashes);
+  hash_face_geometry(face_counts, face_count, faces, index_count, vertices,
+                     scratch_a, scratch_b, face_hashes, final_hashes);
 
-  fold_neighbor_hashes(face_counts, face_count, faces, index_count, vertices,
-                       scratch_a, scratch_b, face_hashes, final_hashes);
+  fold_neighbor_hashes(face_counts, face_count, faces, index_count, scratch_a,
+                       scratch_b, face_hashes, final_hashes);
 
   /**
    * @brief Sortable pairing of a face's final topology hash with its index.
