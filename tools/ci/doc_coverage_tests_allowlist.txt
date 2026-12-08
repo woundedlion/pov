@@ -4,8 +4,6 @@
 # the gate fails on a listed path with no findings. Keep new sources out of this list.
 
 tests/arena_measure.cpp
-tests/canvas/effect_transition.h
-tests/canvas/sparse_parameter_specs.h
 tests/case_context_check.cpp
 tests/choreography_hooks_check.cpp
 tests/composed_edge_fade_check.cpp
@@ -125,7 +123,6 @@ tests/shader_chain_fixture.h
 tests/stack_measure.cpp
 tests/temporal_oracle.h
 tests/test_3dmath.h
-tests/canvas/context.h
 tests/test_concepts.h
 tests/test_conway.h
 tests/test_conway_continuity.h

@@ -15,32 +15,58 @@ namespace hs_test::canvas_tests {
 
 /** @brief Controllable adapter for effect-transition state-machine cases. */
 struct TransitionAdapter : hs::EffectTransitionAdapter {
+  /// Result of preflight validation.
   hs::EffectTransitionStatus preflight_status = hs::EffectTransitionStatus::OK;
+  /// Result of constructing the incoming effect.
   hs::EffectTransitionStatus construct_status = hs::EffectTransitionStatus::OK;
+  /// Result of importing the handoff state.
   hs::EffectTransitionStatus handoff_status = hs::EffectTransitionStatus::OK;
+  /// Result of preparing the incoming frame.
   hs::EffectTransitionStatus prepare_status = hs::EffectTransitionStatus::OK;
+  /// Result of restoring the outgoing effect.
   hs::EffectTransitionStatus restore_status = hs::EffectTransitionStatus::OK;
+  /// Result of preparing the restored frame.
   hs::EffectTransitionStatus restore_prepare_status =
       hs::EffectTransitionStatus::OK;
+  /// Restore capability advertised at preflight.
   hs::EffectRestoreCapability capability =
       hs::EffectRestoreCapability::EXACT_STATE;
+  /// Output envelope values in order of receipt.
   std::vector<float> envelopes;
+  /// Whether the presentation fence has completed.
   bool fenced = false;
+  /// Whether the outgoing effect was destroyed.
   bool destroyed = false;
+  /// Whether the outgoing frame was published.
   bool outgoing_published = false;
+  /// Whether the incoming frame was published.
   bool incoming_published = false;
+  /// Whether the restored frame was published.
   bool restored_published = false;
+  /// Whether the new effect identity was committed.
   bool committed = false;
+  /// Identity supplied at commit.
   std::string_view committed_effect_id;
+  /// Identity supplied at construction.
   std::string_view constructed_effect_id;
+  /// Visit position supplied in the last restore token.
   uint32_t restored_visit_position = 0;
+  /// Whether the clear failsafe was entered.
   bool failsafe = false;
+  /// Status supplied on entry to the failsafe.
   hs::EffectTransitionStatus failsafe_reason = hs::EffectTransitionStatus::OK;
+  /// Number of preflight calls.
   int preflights = 0;
+  /// Number of restore calls.
   int restores = 0;
+  /// Number of calls to destroy an incoming effect.
   int discards = 0;
+  /// State received during the handoff.
   hs::EffectHandoffState imported_handoff;
 
+  /** @brief Records preflight and fills the outgoing restore token.
+   * @param outgoing Token describing the outgoing effect.
+   * @return Configured preflight status. */
   hs::EffectTransitionStatus
   preflight(const hs::EffectTransitionRequest &,
             hs::EffectRestoreToken &outgoing) override {
@@ -50,46 +76,72 @@ struct TransitionAdapter : hs::EffectTransitionAdapter {
     outgoing.capability = capability;
     return preflight_status;
   }
+  /** @brief Records an output envelope value.
+   * @param value Envelope multiplier. */
   void set_output_envelope(float value) override { envelopes.push_back(value); }
+  /** @brief Reports the presentation fence state.
+   * @return Whether the fence has completed. */
   bool presentation_complete() const override { return fenced; }
+  /// Records publication after the output envelope reaches zero.
   void publish_outgoing_frame() override {
     HS_EXPECT_MIN_SIZE_OR_RETURN(envelopes, 1);
     HS_EXPECT_EQ(envelopes.back(), 0.0f);
     outgoing_published = true;
   }
+  /// Verifies publication preceded teardown and records destruction.
   void destroy_outgoing() override {
     HS_EXPECT_TRUE(outgoing_published);
     destroyed = true;
   }
+  /** @brief Records the requested incoming effect identity.
+   * @param request Incoming effect request.
+   * @return Configured construction status. */
   hs::EffectTransitionStatus
   construct_incoming(const hs::EffectTransitionRequest &request) override {
     constructed_effect_id = request.effect_id;
     return construct_status;
   }
+  /** @brief Records the imported handoff state.
+   * @param state State passed to the incoming effect.
+   * @return Configured handoff status. */
   hs::EffectTransitionStatus
   import_handoff(const hs::EffectHandoffState &state) override {
     imported_handoff = state;
     return handoff_status;
   }
+  /** @brief Simulates preparation of the incoming frame.
+   * @return Configured preparation status. */
   hs::EffectTransitionStatus prepare_incoming_frame() override {
     return prepare_status;
   }
+  /// Records publication of the incoming frame.
   void publish_incoming_frame() override { incoming_published = true; }
+  /** @brief Records the committed effect identity.
+   * @param request Committed effect request. */
   void commit_identity(const hs::EffectTransitionRequest &request) override {
     committed = true;
     committed_effect_id = request.effect_id;
   }
+  /// Counts an incoming effect discard.
   void destroy_incoming() override { ++discards; }
+  /** @brief Records a restore attempt and the restored visit position.
+   * @param token Restore state for the outgoing effect.
+   * @return Configured restore status. */
   hs::EffectTransitionStatus
   restore_outgoing(const hs::EffectRestoreToken &token) override {
     ++restores;
     restored_visit_position = token.visit_position;
     return restore_status;
   }
+  /** @brief Simulates preparation of the restored frame.
+   * @return Configured restore-frame preparation status. */
   hs::EffectTransitionStatus prepare_restore_frame() override {
     return restore_prepare_status;
   }
+  /// Records publication of the restored frame.
   void publish_restore_frame() override { restored_published = true; }
+  /** @brief Records entry to the clear failsafe.
+   * @param reason Status that triggered the failsafe. */
   void enter_clear_failsafe(hs::EffectTransitionStatus reason) override {
     failsafe_reason = reason;
     failsafe = true;

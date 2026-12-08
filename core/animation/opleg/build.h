@@ -279,9 +279,7 @@ OpLeg::OpLeg(const PolyMesh &seed, const MedialSpec &spec, Arena &arena,
       tr.medial_b.push_back(math::Snorm3::encode(med_b[i]));
     }
 
-    // The opening frame is ambo(P) verbatim (the packed a_e), so med's s=0
-    // vertices are the geometric provenance source; snapshot their centroids
-    // before the in-place overwrite below.
+    // Use the original ambo(P) positions for `medial_a` provenance centroids.
     const math::Vector *start_centroid = nullptr;
     if (handoff.prev_face_centroid)
       start_centroid = face_centroids(med, scratch_arena_a);
@@ -344,8 +342,7 @@ OpLeg::OpLeg(const PolyMesh &from_mesh, const ReconcileSpec &spec, Arena &arena,
     tr.topo_is_bookend =
         hoist_arrival_topology(arrival, bookend, arena, tr.topo);
 
-    // The opening frame is the identity mesh verbatim (the packed a_e), so its
-    // face centroids are the geometric provenance source.
+    // Use the original identity positions for `medial_a` provenance centroids.
     const math::Vector *start_centroid = nullptr;
     if (handoff.prev_face_centroid)
       start_centroid = face_centroids(from_mesh, scratch_arena_a);

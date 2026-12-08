@@ -18,8 +18,8 @@
 
 /**
  * @file region.h
- * @brief Cull tolerances, the arc-length helper, and CullRegion, the
- * motion-padded clip the edge samplers and span tests cull against.
+ * @brief Cull tolerances, arc length, render-column bands, and the
+ * motion-padded CullRegion used by span and visibility tests.
  */
 
 namespace Plot {

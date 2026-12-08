@@ -1054,10 +1054,11 @@ Switching presets does a full WASM reset: `setResolution(w, h)` updates the acti
 
 ### 7.11 Standalone Design Tools (`daydream/tools/`)
 
-Each tool is a standalone HTML page. All but `palettes.html`, which draws on 2D canvas contexts, render with Three.js. The tools that model engine facilities — `shader.html` through the authoring-only `ShaderChain` effect, `solids.html` through `MeshOps`, and `palettes.html` through `PaletteOps` — load the engine's WASM build so their math stays identical to the C++, and they hard-require it: a failed module load raises a fatal banner instead of falling back. `lissajous.html` and `mobius.html` implement their geometry math directly in JavaScript:
+Each tool is a standalone HTML page. All but `palettes.html`, which draws on 2D canvas contexts, render with Three.js. The tools that model engine facilities — `shader.html` through the authoring-only `ShaderChain` effect, `solids.html` through `MeshOps`, and `palettes.html` through `PaletteOps` — load the engine's WASM build so their math stays identical to the C++, and they hard-require it: a failed module load raises a fatal banner instead of falling back. `lissajous.html`, `mobius.html`, and `branching.html` implement their geometry math directly in JavaScript.
 
 | Tool | What it does |
 |---|---|
+| `branching.html` | Simulates seeded fractal and lightning branching on the sphere, with 4D noise-field comparison, curated presets, and parameter-record export. |
 | `lissajous.html` | Designs spherical Lissajous curves with live frequency / phase sliders; outputs a C++ `LissajousParams` initializer for the engine's Lissajous effects (`Fishbowl`, `Comets`). |
 | `mobius.html` | Visualizes Möbius transformations on the sphere through a stereographic projection that follows the engine's convention; lets you sweep the four complex coefficients, see the warp on a latitude-longitude grid, and copy a C++ `MobiusParams` initializer. |
 | `palettes.html` | Tunes `ProceduralPalette` cosine coefficients and versioned `GenerativePalette` recipes, exports complete canonical C++ recipes, renders engine-returned LUTs on 2D canvas contexts, and reports compile status and normalization adjustments inline. |
@@ -1121,7 +1122,7 @@ cmake --build  --preset wasm-release-install    # build + install into ../daydre
 Use `wasm-debug` for an unoptimized build with assertions (`-sASSERTIONS=1`). Build outputs go to `build/<preset>/`. The `justfile` provides cross-platform shortcuts that forward to these presets: `just build` (release), `just build-debug`, and `just install` (smoke + install into `../daydream`). `just smoke` rebuilds and then drives the shipped module through [`scripts/wasm_smoke.mjs`](https://github.com/woundedlion/pov/blob/master/scripts/wasm_smoke.mjs) under Node — the release runtime gate in CI's `wasm` job; `just smoke-debug` runs its debug/dev-bindings gate with the shared stack ceiling. The `just` recipe graph is `install → smoke → build`, so `just install` writes the module and provenance markers for the build the runtime gate exercised.
 
 The WASM target (`CMakeLists.txt`, `EMSCRIPTEN` branch) configures:
-- Source paths: `targets/wasm/wasm.cpp`, `core/memory.cpp`, `core/engine/static_storage.cpp`, `core/spatial/reaction_graph.cpp`, `core/render/scan/mesh_capture.cpp`
+- Source paths: `targets/wasm/wasm.cpp` plus the translation units listed in `cmake/engine_sources.ini`
 - Include paths: repository root only (root-qualified includes)
 - `-sALLOW_MEMORY_GROWTH=1` — WASM heap can grow for large meshes
 - `-sMODULARIZE=1 -sEXPORT_ES6=1` — ES6 module output
@@ -2170,7 +2171,7 @@ for module ownership and local validation commands.
 │       │   ├── palette_controls.js Public palette control helpers and re-exports
 │       │   ├── palette_controls/ Palette control math, V4 model, recipe state, and tab view
 │       │   │   ├── math.js     Hue arithmetic, wrapping, and normalized control values
-│       │   │   ├── model.js    V4 palette control constants and ranges
+│       │   │   ├── model.js    V4 recipe typedefs and PaletteV4 enumerants
 │       │   │   ├── recipe.js   Recipe-derived hue key state and custom sweep controls
 │       │   │   └── view.js     Palette tabs, viewport, and URL state
 │       │   ├── palette_math.js ProceduralPalette and GenerativePalette previews, recipe compile, and C++ export

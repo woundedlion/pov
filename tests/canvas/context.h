@@ -28,11 +28,17 @@
 
 namespace hs_test::canvas_tests {
 
+/// Mode options with the default underlying type.
 enum class TestMode { NONE, WARP, SPARKLE };
+/// Mode options with signed byte storage.
 enum class TestModeI8 : int8_t { NONE, WARP, SPARKLE };
+/// Mode options with unsigned byte storage.
 enum class TestModeU8 : uint8_t { NONE, WARP, SPARKLE };
+/// Mode options with signed 16-bit storage.
 enum class TestModeI16 : int16_t { NONE, WARP, SPARKLE };
+/// Mode options with unsigned 16-bit storage.
 enum class TestModeU16 : uint16_t { NONE, WARP, SPARKLE };
+/// Mode options with unsigned 32-bit storage.
 enum class TestModeU32 : uint32_t { NONE, WARP, SPARKLE };
 
 /**
@@ -97,18 +103,31 @@ struct TestEffect : public Effect {
                 int count) {
     register_param(n, p, options, count);
   }
+  /** @brief Registers a typed enum parameter.
+   * @tparam Enum Target enum type.
+   * @param n Parameter name.
+   * @param p Enum backing store.
+   * @param options Display labels in static storage.
+   * @param export_options Export labels in static storage.
+   * @param count Number of labels. */
   template <typename Enum>
   void add_typed_enum(const char *n, Enum *p, const char *const *options,
                       const char *const *export_options, int count) {
     register_param(n, p, options, export_options, count);
   }
+  /** @brief Mirrors the displayed values of registered state parameters.
+   * @tparam State Type shared by both parameter states.
+   * @param requested State containing the registered targets.
+   * @param displayed State supplying their displayed values. */
   template <typename State>
   void mirror_display(const State &requested, const State &displayed) {
     mirror_parameter_display_state(requested, displayed);
   }
+  /// Clears all registered parameters.
   void clear_params() { reset_parameters(); }
 };
 
+/// Whether the host accepts named parameter registration policies.
 template <typename Host>
 concept named_registration_policies =
     requires(Host &host, float *f, bool *b, int *i, TestMode *mode) {
@@ -117,37 +136,53 @@ concept named_registration_policies =
       host.register_param("integer", i, ParamSpec<int>{.preset = false});
       host.register_param("enum", mode, ParamSpec<TestMode>{.animated = true});
     };
+/// Whether float registration accepts a positional policy flag.
 template <typename Host>
 concept positional_float_policy = requires(Host &host, float *value) {
   host.register_param("float", value, 0.0f, 1.0f, true);
 };
+/// Whether boolean registration accepts a positional policy flag.
 template <typename Host>
 concept positional_bool_policy = requires(Host &host, bool *value) {
   host.register_param("bool", value, true);
 };
+/// Whether integer registration accepts a positional policy flag.
 template <typename Host>
 concept positional_integer_policy = requires(Host &host, int *value) {
   host.register_int_param("integer", value, 0, 1, true);
 };
+/// Whether enum registration accepts a positional policy flag.
 template <typename Host>
 concept positional_enum_policy =
     requires(Host &host, TestMode *value, const char *const *labels) {
       host.register_param("enum", value, labels, labels, 3, true);
     };
 
+/// Effect fixture that records preset attempts and commits.
 struct PresetTestEffect : public Effect {
+  /// Constructs an 8×8 effect with three presets.
   PresetTestEffect() : Effect(8, 8) { configure_presets(3); }
 
+  /// Leaves the frame untouched.
   void draw_frame() override {}
 
+  /** @brief Attempts the next automatic preset change.
+   * @return Whether the change succeeded. */
   bool advance() { return advance_preset(); }
 
+  /// Whether to accept the requested change.
   bool accept = true;
+  /// Source preset of the last attempted change.
   size_t applied_from = 0;
+  /// Target preset of the last attempted change.
   size_t applied_to = 0;
+  /// Whether the last attempt came from manual selection.
   bool applied_manually = false;
+  /// Whether the last attempt came from synchronized selection.
   bool applied_synchronized = false;
+  /// Index of the last committed preset.
   size_t committed_index = 0;
+  /// Number of committed changes.
   int commit_count = 0;
 
 private:
@@ -165,6 +200,10 @@ private:
   }
 };
 
+/** @brief Initializes the two display buffers with solid colors.
+ * @param fx Effect owning the buffers.
+ * @param a First displayed color.
+ * @param b Second displayed color. */
 inline void prime_buffers(TestEffect &fx, Pixel a, Pixel b) {
   for (Pixel color : {a, b}) {
     {
@@ -176,24 +215,38 @@ inline void prime_buffers(TestEffect &fx, Pixel a, Pixel b) {
   }
 }
 
+/// Plot sink that records coordinate overload usage.
 struct StubPipe {
+  /// Count of integer-coordinate calls.
   int integer_hits = 0;
+  /// Count of floating-coordinate calls.
   int float_hits = 0;
+  /// Last integer x coordinate.
   int integer_x = 0;
+  /// Last integer y coordinate.
   int integer_y = 0;
+  /// Last floating x coordinate.
   float float_x = 0.0f;
+  /// Last floating y coordinate.
   float float_y = 0.0f;
 
+  /** @brief Records an integer-coordinate call.
+   * @param x Horizontal pixel coordinate.
+   * @param y Vertical pixel coordinate. */
   void plot(Canvas &, int x, int y, const Pixel &, float, float) {
     ++integer_hits;
     integer_x = x;
     integer_y = y;
   }
+  /** @brief Records a floating-coordinate call.
+   * @param x Horizontal pixel coordinate.
+   * @param y Vertical pixel coordinate. */
   void plot(Canvas &, float x, float y, const Pixel &, float, float) {
     ++float_hits;
     float_x = x;
     float_y = y;
   }
+  /// Discards a world-position sample.
   void plot(Canvas &, const math::Vector &, const Pixel &, float, float) {}
 };
 } // namespace hs_test::canvas_tests

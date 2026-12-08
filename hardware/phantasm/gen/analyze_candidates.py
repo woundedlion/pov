@@ -16,12 +16,11 @@ A DRC gate runs kicad-cli on each candidate. KICAD_CLI overrides discovery
 and must name an existing kicad-cli of the pinned KiCad release; a mismatched
 override is fatal. With no pinned KiCad installed the ranking still runs, ungated.
 
-Errors are split: 'refill-fixable' clearance/hole errors against a zone (they
-clear on a KiCad zone refill) vs 'REAL FAULTS' (shorts/crossings/opens, and
-track-to-track clearance), which disqualify a candidate from the recommended
-pick. A candidate whose DRC did not produce a result reports as NOT GATED and is
-likewise ineligible, as is one with vias below the fabrication floor or any
-footprint off F.Cu. Project-rule and zone floors run independently of KiCad
+Zone clearance and hole clearance errors marked 'refill-fixable' clear on a
+KiCad zone refill. All remaining DRC errors are 'REAL FAULTS' and disqualify
+the candidate. A candidate whose DRC did not produce a result reports as
+NOT GATED and is ineligible, as is one with vias below the fabrication floor or
+a footprint off F.Cu. Project-rule and zone floors run independently of KiCad
 availability; refusals report as RULES.
 
 Scoring favors fewer fast-net vias and shorter fast nets. Placement distances
@@ -109,8 +108,7 @@ def refill_fixable(violation):
 
 
 def real_faults(violations):
-    """Count DRC violations that are NOT refill-fixable zone artifacts -- real
-    shorts/crossings/opens that disqualify a candidate."""
+    """Count DRC errors remaining after excluding refill-fixable zone clearance."""
     return sum(1 for v in violations if not refill_fixable(v))
 
 
@@ -451,7 +449,7 @@ def _print_candidate_ranking(results):
           f"{MIN_STANDARD_VIA_DRILL_MM:.2f} mm; '?' and 'FAILED' = NOT GATED, no DRC"
           " result; 'BACK' = BACK-SIDE FOOTPRINTS, a footprint not on F.Cu;"
           " 'RULES' = project/zone floor refusal; 'REAL' = REAL FAULTS,"
-          " shorts/crossings/opens and track-to-track clearance.")
+          " all DRC errors except refill-fixable zone clearance.")
     if ranked:
         # A candidate must pass the placement, via and DRC gates.
         eligible = [t for t in ranked if drc_tag(t[1]) in ("ok", "refill")]

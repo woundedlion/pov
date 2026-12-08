@@ -533,7 +533,7 @@ private:
 
   /**
    * @brief Resolves each row's ring pair, weights and reconstruction.
-   * @param ctx Frame context with its grid, band and alpha set.
+   * @param ctx Frame context with grid, band, color.alpha, and poles.half_res set.
    * @param rows Receives H entries; rows outside the band stay zero.
    */
   HS_FLASH_MEMBER static void describe_rows(const FlushContext &ctx,

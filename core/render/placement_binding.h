@@ -13,10 +13,9 @@
  * @file placement_binding.h
  * @brief Binds a pipeline's leading world stages as a single-valued object
  * placement.
- * @details A stage exposing `placement()` maps each point to one point. A
- * stage that enumerates copies has no single-valued placement. Extraction
- * stops at the first stage of neither kind, so a mask, trail recorder or copy
- * stage keeps running at its own stage input.
+ * @details Extraction stops at the first stage without a single-valued
+ * `placement()` component. Masks, trail recorders, and copy stages run at
+ * their own stage inputs.
  */
 
 namespace Render {

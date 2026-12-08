@@ -423,9 +423,9 @@ inline void test_smooth_union_cull_covers_fringe_over_leaf_pairs() {
 /**
  * @brief Verifies the SmoothUnion cull scans the rows past both children's
  *        spans.
- * @details Welding a polygon to itself dilates the surface by k/6, past the
- *   last row either child emits a span for; those rows must request a full
- *   scan. A row past the blend reach stays culled.
+ * @details Welding a polygon to itself dilates the surface by k/6, beyond
+ *   both child spans. The k-swept child spans cover those rows. A row past
+ *   the blend reach stays culled.
  */
 inline void test_smooth_union_scans_rows_past_both_children() {
   constexpr int W = 96, H = 48;

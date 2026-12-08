@@ -1053,8 +1053,8 @@ using BallDropTransformer =
 /**
  * @brief A two-octave product noise displacement field.
  * @tparam CAPACITY Maximum number of concurrent noise fields.
- * @note Spawn through spawn_pinned(): Animation::NoiseProduct is perpetual,
- * which spawn()/spawn_pausable() reject.
+ * @note Animation::NoiseProduct defaults to an indefinite duration. Use a finite
+ * duration with spawn()/spawn_pausable(), or use spawn_pinned().
  */
 template <int CAPACITY>
 using NoiseProductTransformer =

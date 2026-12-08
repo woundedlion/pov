@@ -13,9 +13,13 @@ namespace hs_test::canvas_tests {
 
 /** @brief Sparse enum values and their parameter specification. */
 namespace sparse_parameter_tests {
+/// Display labels ordered by option ID.
 inline constexpr const char *LABELS[] = {"Zero", "One", "Six"};
+/// Explicit IDs corresponding to the option labels.
 inline constexpr const int64_t IDS[] = {0, 1, 6};
+/// Mode values with a gap between ONE and SIX.
 enum class SparseMode : uint8_t { ZERO = 0, ONE = 1, SIX = 6 };
+/// Enum parameter spec carrying the explicit IDs and display labels.
 inline constexpr ParamSpec<SparseMode> SPARSE_SPEC{.min = 0,
                                                    .max = 6,
                                                    .options = LABELS,

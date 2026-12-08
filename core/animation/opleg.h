@@ -1048,7 +1048,7 @@ private:
   /**
    * @brief Builds a medial leg's swept mesh at one slerp fraction, decoding the
    * snorm16-packed endpoints per vertex.
-   * @param tr Leg transients holding the packed a_e/b_e sets and connectivity.
+   * @param tr Leg transients holding packed medial_a/medial_b and connectivity.
    * @param out Output mesh, allocated from @p arena.
    * @param arena Arena backing the output vectors.
    * @param k Slerp fraction in [0, 1]; slerp() renormalizes the near-unit
