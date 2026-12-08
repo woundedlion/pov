@@ -24,8 +24,9 @@ jobs:
   sanitizers:
     name: Native unit tests (Clang, ASan + UBSan)
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 120
     env:
+      CMAKE_BUILD_PARALLEL_LEVEL: '2'
       CCACHE_DIR: ${{ github.workspace }}/.ccache
       CCACHE_MAXSIZE: &ccache_maxsize 1G
     steps:
