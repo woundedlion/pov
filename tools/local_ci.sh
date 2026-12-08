@@ -67,47 +67,12 @@ PYTHON_INPUTS='[.]py$|^tools/|^hardware/|^[.]githooks/|^[.]github/|^requirements
 job_lint() { just lint; }
 job_clang_format() { just clang-format; }
 job_license_headers() { python tools/license_check.py; }
-checkout_path() {
-  local path=$1
-  [ -n "$path" ] || return 1
-  if command -v cygpath >/dev/null 2>&1; then
-    path="$(cygpath -au -- "$path")" || return 1
-  fi
-  realpath -m -- "$path"
-}
-prepare_checkout() {
-  local repo=$1 target revision=$3 owner=$4 admin common root entry registered=0
-  target="$(checkout_path "$2")" || return 1
-  common="$(checkout_path "$(git -C "$repo" rev-parse --path-format=absolute --git-common-dir)")" || return 1
-  root="$(checkout_path "$(git -C "$repo" rev-parse --show-toplevel)")" || return 1
-  if [ ! -e "$target" ] && [ ! -L "$target" ]; then
-    git -C "$repo" worktree add --quiet --detach "$target" "$revision" || return 1
-    admin="$(git -C "$target" rev-parse --absolute-git-dir)" || return 1
-    printf '%s\n' "$target" > "$admin/$owner"
-    return
-  fi
-  while IFS= read -r -d '' entry; do
-    if [[ "$entry" == 'worktree '* ]] && [ "$(checkout_path "${entry#worktree }")" = "$target" ]; then
-      registered=1
-    fi
-  done < <(git -C "$repo" worktree list --porcelain -z)
-  if [ "$registered" != 1 ] || [[ "$root/" == "$target/"* ]] ||
-     [ "$target" = "$(dirname "$common")" ] ||
-     ! admin="$(git -C "$target" rev-parse --absolute-git-dir)" ||
-     [ "$(checkout_path "$(dirname "$admin")")" != "$common/worktrees" ] ||
-     [ ! -f "$admin/gitdir" ] || [ "$(checkout_path "$(cat "$admin/gitdir")")" != "$target/.git" ] ||
-     [ ! -f "$admin/$owner" ] || [ "$(checkout_path "$(cat "$admin/$owner")")" != "$target" ]; then
-    echo "local_ci: refusing to reuse unowned checkout $target" >&2
-    return 1
-  fi
-  git -C "$target" checkout --quiet --detach --force "$revision"
-}
 
 # CI checks the docs against daydream at the revision build_pins.py pins.
 job_docs_markdown() {
   local daydream="${DAYDREAM_DIR:-../daydream}" target="$PWD/build/local-ci/daydream" pin
   pin="$(python tools/build_pins.py daydream)"
-  prepare_checkout "$daydream" "$target" "$pin" hs-local-ci-docs-owner
+  prepare_owned_worktree "$daydream" "$target" "$pin" hs-local-ci-docs-owner local_ci
   bash tools/ci/docs_markdown.sh "$target"
 }
 job_docs_images() { python tools/docs_images.py; }
@@ -314,7 +279,7 @@ run_commits() {
       echo "local_ci: $sha already passed local CI."
       continue
     fi
-    prepare_checkout "$main" "$dir" "$sha" hs-local-ci-owner
+    prepare_owned_worktree "$main" "$dir" "$sha" hs-local-ci-owner local_ci
     git -C "$dir" clean -ffdq
     for env_dir in "$main/.pio/libdeps/"*/; do
       [ -d "$env_dir" ] || continue
@@ -350,6 +315,8 @@ check_new_guards() {
 }
 
 self="$(cd "$(dirname "$0")" && pwd)/$(basename "$0")"
+# shellcheck source=tools/owned_worktree.sh
+. "$(dirname "$self")/owned_worktree.sh"
 scratch="$(mktemp -d)"
 trap 'rm -rf "$scratch"' EXIT
 cd "$(git rev-parse --show-toplevel)"

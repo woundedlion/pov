@@ -64,33 +64,12 @@ if [ "$report" = 1 ] && ! git cat-file -e "$sha:tests/test_render_hashes.h" 2>/d
 fi
 
 checkout_base() {
-  local admin registered path
-  if [ ! -e "$dir" ]; then
-    git worktree add --quiet --detach "$dir" "$sha" || return 1
-    admin=$(git -C "$dir" rev-parse --absolute-git-dir) || return 1
-    printf '%s\n' "$dir" > "$admin/render-diff-owner"
-    return
+  local reuse=
+  if [ -e "$dir" ] || [ -L "$dir" ]; then
+    reuse=1
   fi
-
-  registered=0
-  while IFS= read -r -d '' path; do
-    case "$path" in
-      "worktree "*)
-        if [ "$(realpath -m "${path#worktree }")" = "$dir" ]; then registered=1; fi;;
-    esac
-  done < <(git worktree list --porcelain -z)
-  if [ "$registered" = 1 ] && [ "$dir" != "$(realpath "$main")" ] &&
-      [[ "$(realpath "$root")/" != "$dir/"* ]] &&
-      admin=$(git -C "$dir" rev-parse --absolute-git-dir) &&
-      [ "$(realpath "$(dirname "$admin")")" = "$(realpath "$common/worktrees")" ] &&
-      [ -f "$admin/gitdir" ] && [ "$(realpath "$(cat "$admin/gitdir")")" = "$dir/.git" ] &&
-      [ -f "$admin/render-diff-owner" ] && [ "$(cat "$admin/render-diff-owner")" = "$dir" ]; then
-    git -C "$dir" checkout --quiet --detach --force "$sha" &&
-      git -C "$dir" clean -ffdq
-    return
-  fi
-  echo "render_diff: refusing to reuse unowned checkout $dir" >&2
-  return 1
+  prepare_owned_worktree "$root" "$dir" "$sha" render-diff-owner render_diff || return 1
+  [ -z "$reuse" ] || git -C "$dir" clean -ffdq
 }
 
 # Configures (once) and builds the hash target of the tree at $1 in $2.
@@ -158,6 +137,8 @@ claim_base() {
   locked=1
 }
 
+# shellcheck source=tools/owned_worktree.sh
+. "$tools_dir/owned_worktree.sh"
 # shellcheck source=tools/find_python.sh
 . "$tools_dir/find_python.sh"
 python="$(hs_find_python)" || { echo "render_diff: Python is required" >&2; exit 3; }

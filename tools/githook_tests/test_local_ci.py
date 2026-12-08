@@ -105,6 +105,7 @@ class CommitJobs(unittest.TestCase):
         git_run(self.repo, "init", "--quiet", env=self.env)
         (self.repo / "tools").mkdir()
         shutil.copyfile(LOCAL_CI, self.repo / "tools/local_ci.sh")
+        shutil.copyfile(REPO / "tools/owned_worktree.sh", self.repo / "tools/owned_worktree.sh")
         shutil.copyfile(REPO / "tools/device_lock_guard.py", self.repo / "tools/device_lock_guard.py")
         (self.repo / "tools/ci").mkdir()
         shutil.copyfile(REPO / "tools/ci/common.sh", self.repo / "tools/ci/common.sh")
@@ -113,7 +114,8 @@ class CommitJobs(unittest.TestCase):
         shutil.copyfile(REPO / ".github/workflows/ci.yml", workflow / "ci.yml")
         (self.repo / ".gitignore").write_text(".pio/\nbuild/\n", encoding="utf-8")
         (self.repo / "package-lock.json").write_text("{}\n", encoding="utf-8")
-        git_run(self.repo, "add", "tools/device_lock_guard.py", "tools/local_ci.sh", "tools/ci/common.sh", ".github/workflows/ci.yml",
+        git_run(self.repo, "add", "tools/device_lock_guard.py", "tools/local_ci.sh",
+                "tools/owned_worktree.sh", "tools/ci/common.sh", ".github/workflows/ci.yml",
                 ".gitignore", "package-lock.json", env=self.env)
         git_run(self.repo, "commit", "--quiet", "-m", "fixture", env=self.env)
         self.sha = git_run(self.repo, "rev-parse", "HEAD", env=self.env).stdout.strip()
