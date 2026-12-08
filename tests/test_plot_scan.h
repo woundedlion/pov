@@ -231,6 +231,7 @@ inline int run_plot_scan_tests() {
 
   // rasterize() control-flow coverage.
   HS_RUN(test_rasterize_subpixel_open_segment_plots_both_endpoints);
+  HS_RUN(test_rasterize_empty_edge_flags);
   HS_RUN(test_rasterize_open_segment_gap_free);
   HS_RUN(test_rasterize_closed_loop_gap_free_no_dup);
   HS_RUN(test_rasterize_antipodal_seam_planar_falls_back_geodesic);

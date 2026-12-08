@@ -233,7 +233,8 @@ private:
   std::span<const uint8_t> edge_flags;
   constexpr RasterProjection(const math::Basis *basis,
                              std::span<const uint8_t> flags)
-      : planar_basis(basis), edge_flags(flags) {}
+      : planar_basis(basis),
+        edge_flags(flags.empty() ? std::span<const uint8_t>{} : flags) {}
 };
 
 /**

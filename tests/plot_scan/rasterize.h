@@ -49,6 +49,37 @@ inline void test_rasterize_subpixel_open_segment_plots_both_endpoints() {
     HS_EXPECT_NEAR(p.length(), 1.0f, 1e-3f);
 }
 
+/// @brief Empty edge flag spans preserve geodesic and planar sampling.
+inline void test_rasterize_empty_edge_flags() {
+  constexpr int W = 128, H = 64;
+  hs_test::StubEffect fx(W, H);
+  ScratchScope scope(plot_arena());
+  Fragments points;
+  const math::Vector ends[] = {math::X_AXIS, math::Y_AXIS};
+  bind_trail(points, ends);
+  const auto basis = math::make_basis(math::Quaternion(), math::Z_AXIS);
+  uint8_t storage = 0;
+  const std::span<const uint8_t> empty_flags(&storage, 0);
+
+  for (bool planar : {false, true}) {
+    auto draw = [&](std::span<const uint8_t> flags) {
+      CapturePipeline pipe;
+      {
+        Canvas canvas(fx);
+        Plot::rasterize<W, H>(
+            pipe, canvas, points, noop_shader,
+            {.projection = planar ? Plot::RasterProjection::planar(basis, flags)
+                                  : Plot::RasterProjection::geodesic(flags)});
+      }
+      fx.advance_display();
+      return pipe.plotted;
+    };
+    const auto expected = draw({});
+    HS_EXPECT_GT(expected.size(), size_t{0});
+    HS_EXPECT_TRUE(draw(empty_flags) == expected);
+  }
+}
+
 /**
  * @brief A normal-length open segment is sampled densely enough to be gap-free
  *        (no inter-sample gap exceeds 1.5 pixel columns) and lands on both
