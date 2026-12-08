@@ -708,18 +708,9 @@ struct RingGroup {
                         math::dot(p, axes ? axes[s] : shapes[s].normal));
                     if (alpha <= MIN_ALPHA)
                       continue;
-#ifndef NDEBUG
-                    frag.poison_inputs();
-#endif
-                    frag.color = Color4(0, 0, 0, 0);
-                    frag.pos = p;
-                    frag.v2 = alpha;
-                    frag.size = shapes[s].thickness * pixels.stretch();
-                    frag.age = 0;
-                    shader(s, p, frag);
-                    if (frag.color.alpha > MIN_ALPHA)
-                      emit.plot(canvas, x, y, frag.color.color, frag.age,
-                                frag.color.alpha * alpha);
+                    shade_slot<false>(emit, canvas, x, y, p, s, alpha,
+                                      shapes[s].thickness * pixels.stretch(),
+                                      frag, shader);
                   }
                 });
           };
@@ -1036,18 +1027,8 @@ struct RingGroup {
           if constexpr (COLUMN_TIME)
             p = column_direction<W>(azimuth, up, x, sp, cp, cos_theta,
                                     sin_theta);
-#ifndef NDEBUG
-          frag.poison_inputs();
-#endif
-          frag.color = Color4(0, 0, 0, 0);
-          frag.pos = p;
-          frag.v2 = alpha;
-          frag.size = shapes[s].thickness;
-          frag.age = 0;
-          shader(s, p, frag);
-          if (frag.color.alpha > MIN_ALPHA)
-            plot_admitted(pipeline, canvas, x, y, frag.color.color, frag.age,
-                          frag.color.alpha * alpha);
+          shade_slot<true>(pipeline, canvas, x, y, p, s, alpha,
+                           shapes[s].thickness, frag, shader);
         }
       }
     };
@@ -1107,6 +1088,29 @@ struct RingGroup {
   }
 
 private:
+  template <bool ADMITTED, typename SinkT, typename RingShaderT>
+  HS_HOT_INLINE static void shade_slot(SinkT &sink, Canvas &canvas, int x,
+                                       int y, const math::Vector &p, int slot,
+                                       float alpha, float size, Fragment &frag,
+                                       RingShaderT &shader) {
+#ifndef NDEBUG
+    frag.poison_inputs();
+#endif
+    frag.color = Color4(0, 0, 0, 0);
+    frag.pos = p;
+    frag.v2 = alpha;
+    frag.size = size;
+    frag.age = 0;
+    shader(slot, p, frag);
+    if (frag.color.alpha > MIN_ALPHA) {
+      const float coverage = frag.color.alpha * alpha;
+      if constexpr (ADMITTED)
+        plot_admitted(sink, canvas, x, y, frag.color.color, frag.age, coverage);
+      else
+        sink.plot(canvas, x, y, frag.color.color, frag.age, coverage);
+    }
+  }
+
   /** @brief Great-circle frame between two slot axes. */
   struct AxisTurn {
     math::Vector start;   ///< Axis at the turn's start.
