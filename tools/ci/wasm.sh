@@ -83,6 +83,22 @@ while IFS= read -r f; do
     exit 1
   fi
 done < <(engine_bundle_files)
+{
+  engine_bundle_files
+  if git -C "$dd" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+    git -C "$dd" -c core.quotePath=false ls-files -- generated/ | sed 's|^generated/||'
+  fi
+} | LC_ALL=C sort -u > "$scratch/engine-expected.txt"
+(
+  cd "$dd/generated"
+  find . -type f ! -path './shader/patterns/*' | sed 's|^./||'
+) | LC_ALL=C sort > "$scratch/engine-installed.txt"
+unbundled="$(LC_ALL=C comm -13 "$scratch/engine-expected.txt" "$scratch/engine-installed.txt")"
+if [ -n "$unbundled" ]; then
+  echo "::error::installed engine files missing from the deployment bundle list"
+  printf '%s\n' "$unbundled"
+  exit 1
+fi
 if [ ! -f "$dd/README.md" ]; then
   echo "::error::install did not produce README.md"
   exit 1
