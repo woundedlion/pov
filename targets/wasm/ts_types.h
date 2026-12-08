@@ -54,6 +54,9 @@ HS_TS_PAYLOAD(RGBValue)
 HS_TS_PAYLOAD(LabValue)
 HS_TS_PAYLOAD(ProceduralPalettesValue)
 HS_TS_PAYLOAD(EffectIdentitiesValue)
+HS_TS_PAYLOAD(BranchGrowthStatsValue)
+HS_TS_PAYLOAD(Float32ViewValue)
+HS_TS_PAYLOAD(BranchTangentSampleValue)
 
 #undef HS_TS_PAYLOAD
 
@@ -143,4 +146,12 @@ inline void bind_ts_types() {
       R"({name: string; a: [number,number,number]; b: [number,number,number]; c: [number,number,number]; d: [number,number,number]}[])");
   emscripten::register_type<EffectIdentitiesValue>(
       "EffectIdentitiesValue", R"({id: string; display_name: string}[])");
+  emscripten::register_type<BranchGrowthStatsValue>(
+      "BranchGrowthStatsValue",
+      R"({activeTips: number; growingChains: number; scheduledChains: number; liveBlocks: number; liveRuns: number; liveNodes: number; poolBytes: number; peakPoolBytes: number; droppedSpawns: number; droppedForks: number; compactions: number; noiseEvals: number; maxGeneration: number; simTimeSec: number; noisePhase: number})");
+  emscripten::register_type<Float32ViewValue>("Float32ViewValue",
+                                              R"(Float32Array)");
+  emscripten::register_type<BranchTangentSampleValue>(
+      "BranchTangentSampleValue",
+      R"({scalar: number; flowH: number; flowB: number})");
 }

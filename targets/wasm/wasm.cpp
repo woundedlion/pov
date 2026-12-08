@@ -11,6 +11,7 @@
 #ifdef __EMSCRIPTEN__
 
 #include "targets/wasm/engine_bindings.h"
+#include "targets/wasm/branch_growth_bindings.h"
 #include "targets/wasm/mesh_ops_bindings.h"
 #include "targets/wasm/palette_bindings.h"
 #include "targets/wasm/math_exports.h"
@@ -23,6 +24,7 @@ EMSCRIPTEN_BINDINGS(holosphere_engine) {
   bind_ts_types();
   emscripten::constant("SHOW_FRAMES_PER_SECOND", HS_SHOW_FRAMES_PER_SECOND);
   bind_engine();
+  bind_branch_growth();
   bind_mesh_ops();
   bind_palette_ops();
   bind_math_exports();
