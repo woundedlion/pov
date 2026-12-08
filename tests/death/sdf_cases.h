@@ -149,6 +149,28 @@ inline void case_transformed_torus_invalid_minor_radius() {
   volume.check_trace_preconditions();
 }
 
+/** @brief Torus and Twist must agree on the major radius. */
+inline void case_twisted_torus_mismatched_major_radius() {
+  const SDF::Torus base{1.0f, 0.3f};
+  SDF::WarpedVolume<SDF::Torus, SDF::Warp::Twist> shape{base,
+                                                        {1, 0.1f, base.R}};
+  shape.check_trace_preconditions();
+  death_admitted();
+  shape.warp = SDF::Warp::Twist(1, 0.1f, opaque(1.5f));
+  shape.check_trace_preconditions();
+}
+
+/** @brief A single-twist cap must match the base torus's inner radius. */
+inline void case_twisted_torus_mismatched_minor_radius() {
+  const SDF::Torus base{1.0f, 0.3f};
+  SDF::WarpedVolume<SDF::Torus, SDF::Warp::TorusTwist> shape{base,
+                                                             {1, 0.1f, base}};
+  shape.check_trace_preconditions();
+  death_admitted();
+  shape.warp = SDF::Warp::TorusTwist(1, 0.1f, SDF::Torus{1.0f, opaque(0.2f)});
+  shape.check_trace_preconditions();
+}
+
 /**
  * @brief Death case: a zero-radius flower must trap.
  */

@@ -455,12 +455,18 @@ template <typename Shape, typename WarpT> struct WarpedVolume {
           return std::monostate{};
       }();
 
-  /** @brief Checks the radius ratio required by the Torus/Twist trace bound. */
+  /** @brief Checks the radii required by the Torus/Twist trace bound. */
   void check_trace_preconditions() const {
-    if constexpr (TORUS_TWIST)
+    if constexpr (TORUS_TWIST) {
       HS_CHECK(base.r <= base.R * 0.5f,
                "WarpedVolume Torus minor radius must not exceed half its "
                "major radius");
+      HS_CHECK(warp.R == base.R,
+               "WarpedVolume Torus major radius must match its warp");
+      if constexpr (std::is_same_v<WarpT, ::SDF::Warp::TorusTwist>)
+        HS_CHECK(warp.twist != 1 || warp.two_over_r == 2.0f / (base.R - base.r),
+                 "WarpedVolume Torus minor radius must match its warp");
+    }
   }
 
   /**

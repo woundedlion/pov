@@ -2739,6 +2739,17 @@ inline const Case *all_cases(int &n) {
                case_transformed_torus_invalid_minor_radius,
                "core/render/sdf/volume.h",
                "(base.r <= base.R * 0.5f) WarpedVolume Torus minor radius must not exceed half its major radius"},
+              {"twisted_torus_mismatched_major_radius",
+               case_twisted_torus_mismatched_major_radius,
+               "core/render/sdf/volume.h",
+               "(warp.R == base.R) WarpedVolume Torus major radius must match its warp",
+               false, ADMITTED_MARKER},
+              {"twisted_torus_mismatched_minor_radius",
+               case_twisted_torus_mismatched_minor_radius,
+               "core/render/sdf/volume.h",
+               "(warp.twist != 1 || warp.two_over_r == 2.0f / (base.R - base.r)) "
+               "WarpedVolume Torus minor radius must match its warp",
+               false, ADMITTED_MARKER},
               // transformers
               {"transformer_pool_init_storage_twice",
                case_transformer_pool_init_storage_twice,
