@@ -164,6 +164,18 @@ class ReleaseTests(unittest.TestCase):
         self.assertNotIn(".history/old.kicad_pcb", hashes)
         self.assertEqual(release.sources(self.root / "snapshot"), hashes)
 
+    def test_snapshot_excludes_kicad_autosaves(self):
+        original = release.sources(self.project)
+        autosaves = ("_autosave-phantasm.kicad_pcb", "_autosave-phantasm.kicad_sch")
+        for name in autosaves:
+            (self.project / name).write_text("unsaved edit", encoding="utf-8")
+
+        destination = self.root / "snapshot"
+        self.assertEqual(release.sources(self.project), original)
+        self.assertEqual(release.snapshot(self.project, destination), original)
+        for name in autosaves:
+            self.assertFalse((destination / name).exists())
+
     def test_real_candidate_reports_finish_and_zone_failures_without_mutation(self):
         before = release.sources(release.CANDIDATE)
         release.check_candidate(release.CANDIDATE)

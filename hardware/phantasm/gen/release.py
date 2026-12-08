@@ -41,6 +41,8 @@ def sources(project):
                if not TRANSIENT_DIRS.intersection(path.relative_to(project).parts))
     paths = []
     for path in entries:
+        if path.name.startswith("_autosave-") and not path.is_dir():
+            continue
         if path.is_symlink():
             raise ValueError("project sources must not be symbolic links")
         if path.is_file() and (path.suffix in SOURCE_SUFFIXES or path.name in TABLES):
