@@ -32,10 +32,10 @@ public:
     float finish_angle = 0;    ///< Optional unwrapped second argument.
     bool angles_known = false; ///< Whether endpoint arguments are supplied.
     bool knot = false;         ///< Whether this is a knot-edge minimum.
-    float center_angle =
-        0; ///< Angular representative within half an edge sector.
-    int origin_interval =
-        0; ///< Source interval, or knot index for knot boundaries.
+    /// Angular representative within half an edge sector.
+    float center_angle = 0;
+    /// Source interval, or knot index for knot boundaries.
+    int origin_interval = 0;
   };
 
   /** @brief Intersects an interval with a linear nonpositive half-line.

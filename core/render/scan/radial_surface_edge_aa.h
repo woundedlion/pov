@@ -20,8 +20,8 @@ template <class Surface> class RadialSurfaceEdgeAA {
 public:
   /** @brief Planar chart point. */
   using Point = typename Surface::Point;
-  using Prepared =
-      SurfaceEdgePrepared; ///< Optional chart and candidate bounds.
+  /// Optional chart and candidate bounds.
+  using Prepared = SurfaceEdgePrepared;
 #if HS_ENABLE_TEST_HOOKS
   static constexpr int TIP_PATH = 1;      ///< Increasing-radius tip path.
   static constexpr int CORNER_PATH = 2;   ///< Paired corner path.

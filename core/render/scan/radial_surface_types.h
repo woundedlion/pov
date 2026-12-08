@@ -20,13 +20,13 @@ struct SurfaceColor {
 /** @brief Optional prepared bounds and candidate groups for one edge-AA query. */
 struct SurfaceEdgePrepared {
   float radius = -1; ///< Chart radius; negative computes it from the point.
-  float extent =
-      -1; ///< Footprint extent; negative computes it from derivatives.
-  uint32_t candidate_bits =
-      UINT32_MAX;          ///< All bits disables candidate masking.
+  /// Footprint extent; negative computes it from derivatives.
+  float extent = -1;
+  /// All bits disables candidate masking.
+  uint32_t candidate_bits = UINT32_MAX;
   int candidate_shift = 0; ///< Source-interval shift for candidate bit indices.
-  int point_first =
-      -1; ///< Center-query lower bound; negative uses the footprint's.
+  /// Center-query lower bound; negative uses the footprint's.
+  int point_first = -1;
 };
 
 /** @brief Work counts for a radial surface area pass. */

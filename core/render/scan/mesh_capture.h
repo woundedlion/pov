@@ -747,10 +747,10 @@ HS_HOT_INLINE math::Vector capture_vertex(uint16_t start, uint16_t end,
 
 /** @brief Contiguous arm-time interval of a face. */
 struct FaceCaptureInterval {
-  float
-      lo; ///< Least unwrapped vertex fraction in [0, 1), or a negative polar sentinel.
-  float
-      hi; ///< Greatest fraction on the same unwrapping, or a polar span bound.
+  /// Least unwrapped vertex fraction in [0, 1), or a negative polar sentinel.
+  float lo;
+  /// Greatest fraction on the same unwrapping, or a polar span bound.
+  float hi;
 };
 
 /**
