@@ -102,24 +102,23 @@ HS_COLD static float project_bake_face(const MeshState &mesh,
   return zz;
 }
 
-/** @brief Finds the least-residual alignment among matching topology classes.
+/** @brief Finds the least-residual alignment among equal-vertex-count classes.
  * @param out Founded congruence classes.
- * @param topo Face topology id.
  * @param count Face vertex count.
  * @param zx Centered x coordinates.
  * @param zy Centered y coordinates.
  * @param zz Squared coordinate sum.
  * @return Class index, cyclic offset, reflection, residual and correlation. */
 HS_COLD static std::tuple<int, int, bool, float, SDF::AlignCorr>
-align_bake_face(const MeshClassBake &out, uint16_t topo, int count,
-                const float *zx, const float *zy, float zz) {
+align_bake_face(const MeshClassBake &out, int count, const float *zx,
+                const float *zy, float zz) {
   int best_class = -1, best_off = 0;
   bool best_refl = false;
   float best_res_sq = FLT_MAX;
   SDF::AlignCorr best_alignment{};
   for (size_t c = 0; c < out.classes.size(); ++c) {
     const CongruenceClass &cls = out.classes[c];
-    if (cls.topo_id != topo || cls.n_verts != count)
+    if (cls.n_verts != count)
       continue;
     for (int refl = 0; refl < 2; ++refl) {
       for (int off = 0; off < count; ++off) {
@@ -192,11 +191,10 @@ HS_COLD static bool bake_face_bindable(const MeshClassBake &out, int best_class,
  * @param zx Centered x coordinates.
  * @param zy Centered y coordinates.
  * @param zz Squared coordinate sum.
- * @param topo Face topology id.
  * @param rec Receives the new class binding. */
 HS_COLD static void found_bake_class(MeshClassBake &out, Arena &persistent,
                                      int count, const float *zx,
-                                     const float *zy, float zz, uint16_t topo,
+                                     const float *zy, float zz,
                                      FaceClassRec &rec) {
   float *canon = persistent.allocate_n<float>(2 * count);
   for (int k = 0; k < count; ++k) {
@@ -207,7 +205,6 @@ HS_COLD static void found_bake_class(MeshClassBake &out, Arena &persistent,
   cls.canon_xy = canon;
   cls.canon_sq = zz;
   cls.n_verts = count;
-  cls.topo_id = topo;
   cls.members = 1;
   cls.concave = polygon_is_concave(canon, count);
   rec = {static_cast<uint8_t>(out.classes.size()), 0, 0};
@@ -312,8 +309,7 @@ HS_COLD static float predict_bake_hit_share(const CongruenceClass &cls,
 /**
  * @brief Clusters a mesh's faces into congruence classes and bakes the
  *        per-class canonical distance LUTs.
- * @param mesh Compiled mesh, owned or borrowed mode; topology must already be
- *        populated (classify_faces_by_topology).
+ * @param mesh Compiled mesh, owned or borrowed mode.
  * @param scratch Scratch arena (rewound before return).
  * @param persistent Arena receiving the bake (records, canonical polygons,
  *        LUTs); same lifetime as the mesh's slot.
@@ -326,10 +322,10 @@ HS_COLD static float predict_bake_hit_share(const CongruenceClass &cls,
  *        and every founded class's canonical polygon are claimed outside it and
  *        reported as MeshClassBake::aux_bytes, so a caller sizing its
  *        persistent arena must provision lut_bytes + aux_bytes.
- * @details Greedy clustering seeded per topology class: a face joins the
- * best-matching class when its canonical polygon aligns (over cyclic offset x
- * reflection x optimal rotation) within CONGRUENCE_EPS_PX RMS and the runtime
- * bind deviation cap at the finest allowed LUT grid, else founds a new class.
+ * @details A face joins the best-matching class with the same vertex count
+ * when its canonical polygon aligns (over cyclic offset x reflection x optimal
+ * rotation) within CONGRUENCE_EPS_PX RMS and the runtime bind deviation cap at
+ * the finest allowed LUT grid, else founds a new class.
  * LUTs are built for concave classes with >= 2 members, largest first, until
  * budget_bytes is spent.
  */
@@ -347,10 +343,7 @@ build_mesh_class_bake(const MeshState &mesh, Arena &scratch, Arena &persistent,
   const uint8_t *fc = mesh.get_face_counts_data();
   const uint16_t *fi = mesh.get_faces_data();
   const uint16_t *fo = mesh.get_face_offsets_data();
-  const uint16_t *topology = mesh.get_topology_data();
   const size_t fi_size = mesh.get_faces_size();
-  HS_CHECK(mesh.get_topology_size() == f_value,
-           "build_mesh_class_bake requires classify_faces_by_topology first");
   HS_CHECK(mesh.get_face_offsets_size() == f_value,
            "build_mesh_class_bake requires one face offset per face");
 
@@ -384,10 +377,8 @@ build_mesh_class_bake(const MeshState &mesh, Arena &scratch, Arena &persistent,
     const uint16_t *idx = fi + fo[f];
     const float zz = project_bake_face(mesh, idx, count, v_value, zx, zy);
 
-    // Best alignment against every same-topology class rep.
-    const uint16_t topo = topology[f];
     const auto [best_class, best_off, best_refl, best_res_sq, best_alignment] =
-        align_bake_face(out, topo, count, zx, zy, zz);
+        align_bake_face(out, count, zx, zy, zz);
 
     const bool bindable =
         bake_face_bindable(out, best_class, best_off, best_refl, best_res_sq,
@@ -407,7 +398,7 @@ build_mesh_class_bake(const MeshState &mesh, Arena &scratch, Arena &persistent,
       continue; // degrade to NO_CLASS (exact path)
     }
 
-    found_bake_class(out, persistent, count, zx, zy, zz, topo, rec);
+    found_bake_class(out, persistent, count, zx, zy, zz, rec);
   }
   out.worst_residual_px = worst_res_px;
 

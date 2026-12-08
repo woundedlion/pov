@@ -636,11 +636,9 @@ inline void test_class_bake_rejects_unbindable_faces() {
   mesh.face_counts.bind(geometry, 2);
   mesh.face_offsets.bind(geometry, 2);
   mesh.faces.bind(geometry, 8);
-  mesh.topology.bind(geometry, 2);
   for (int face = 0; face < 2; ++face) {
     mesh.face_counts.push_back(4);
     mesh.face_offsets.push_back(4 * face);
-    mesh.topology.push_back(0);
     for (int i = 0; i < 4; ++i) {
       float y = (i == 0 || i == 3) ? -0.2f : 0.2f;
       const float z = i < 2 ? -0.2f : 0.2f;
@@ -938,7 +936,6 @@ inline void test_class_bake_budget_accounting() {
   star.face_counts.bind(geometry, 2);
   star.face_offsets.bind(geometry, 2);
   star.faces.bind(geometry, 2 * POINTS);
-  star.topology.bind(geometry, 2);
   for (int i = 0; i < POINTS; ++i) {
     const float angle = math::TWO_PI_F * i / POINTS;
     const float radius = (i % 2 == 0) ? 0.5f : 0.1f;
@@ -949,7 +946,6 @@ inline void test_class_bake_budget_accounting() {
   for (int face = 0; face < 2; ++face) {
     star.face_counts.push_back(POINTS);
     star.face_offsets.push_back(face * POINTS);
-    star.topology.push_back(0);
     for (int i = 0; i < POINTS; ++i)
       star.faces.push_back(i);
   }

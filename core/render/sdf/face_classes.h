@@ -47,7 +47,6 @@ struct CongruenceClass {
       nullptr;           /**< Canonical centered 2D polygon, x/y pairs. */
   float canon_sq = 0.0f; /**< Sum of squared canonical vertex magnitudes. */
   int n_verts = 0;       /**< Vertex count. */
-  int topo_id = -1;      /**< Seeding topology class. */
   uint16_t members = 0;  /**< Faces assigned to this class. */
   bool concave = false;  /**< Canonical shape is concave (LUT-eligible). */
 };
