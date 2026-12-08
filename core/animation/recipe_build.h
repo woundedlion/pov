@@ -10,6 +10,7 @@
 
 #include "core/animation/animation.h"
 #include "core/mesh/recipe.h"
+#include <optional>
 
 namespace Animation {
 
@@ -244,6 +245,21 @@ protected:
     return timing;
   }
 
+  /** @brief Lowers a recipe and checks that each primitive supports a morph.
+   * @param recipe Authored recipe.
+   * @param chain Storage for the lowered steps.
+   * @return Lowered step count, or no value if a step cannot be swept. */
+  static constexpr std::optional<size_t>
+  admitted_steps(const Solids::Recipe &recipe,
+                 std::span<Solids::OpStep> chain) {
+    const size_t count =
+        Solids::expand_to_primitives(recipe, chain.data(), chain.size());
+    for (size_t k = 0; k < count; ++k)
+      if (!Solids::is_morphable_step(chain[k]))
+        return std::nullopt;
+    return count;
+  }
+
   /** @brief Build frames for a recipe, or zero for whole-shape fallback.
    * @param recipe Authored recipe, or null for a generated shape.
    * @param sp Transition speed divisor.
@@ -253,12 +269,8 @@ protected:
     if (!recipe)
       return 0;
     std::array<Solids::OpStep, MAX_BUILD_STEPS> chain{};
-    const size_t count =
-        Solids::expand_to_primitives(*recipe, chain.data(), chain.size());
-    for (size_t k = 0; k < count; ++k)
-      if (!Solids::is_morphable_step(chain[k]))
-        return 0;
-    return build_timing({chain.data(), count}, sp).total;
+    const auto count = admitted_steps(*recipe, chain);
+    return count ? build_timing({chain.data(), *count}, sp).total : 0;
   }
 
   /**

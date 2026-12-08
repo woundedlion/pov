@@ -768,24 +768,18 @@ private:
    */
   HS_FLASH_MEMBER const Solids::Recipe *
   prepare_spawn_recipe(const Solids::Entry &entry) {
-    // A recipe with a lowered step outside admitted recipe-morph coverage
-    // falls back to the whole-generate path, seed solid and all.
     const Solids::Recipe *recipe = entry.recipe;
     build_step_count = 0;
-    if (recipe) {
-      build_step_count = Solids::expand_to_primitives(*recipe, build_step_chain,
-                                                      MAX_BUILD_STEPS);
-      for (size_t k = 0; k < build_step_count; ++k) {
-        if (!Solids::is_morphable_step(build_step_chain[k])) {
-          hs::log("IslamicStars: %s has an unsweepable step, generating whole",
-                  entry.name);
-          recipe = nullptr;
-          build_step_count = 0;
-          break;
-        }
-      }
+    if (!recipe)
+      return nullptr;
+    const auto count =
+        Builder::admitted_steps(*recipe, {build_step_chain, MAX_BUILD_STEPS});
+    if (!count) {
+      hs::log("IslamicStars: %s has an unsweepable step, generating whole",
+              entry.name);
+      return nullptr;
     }
-
+    build_step_count = *count;
     return recipe;
   }
 
