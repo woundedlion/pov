@@ -561,9 +561,10 @@ inline void test_smooth_union_solidity_follows_children() {
 }
 
 /**
- * @brief Verifies the blendability trait tracks which shapes clamp to the far
- *   sentinel, and that every combinator blends only when each child does --
- *   including Subtract, whose is_solid tracks the minuend alone.
+ * @brief Verifies shape sentinel and combinator blendability traits.
+ *   Union, SmoothUnion, Intersection and AngularRepeat require blendable
+ *   children. Subtract requires a blendable minuend and a subtrahend that
+ *   reports an interior distance.
  * @details A shape that reports the far sentinel outside its reject band reads
  *   it on both sides of a weld, collapsing SmoothUnion to Union.
  */

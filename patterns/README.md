@@ -84,9 +84,9 @@ every document backing an effect appears in `source_documents`.
 For control resolution, generated documents use the chain labels `camera`,
 `lens`, `project`, `affine`, `warp1`/`warp2`, `sample`, `transfer`,
 `colorize`, and `modulation` or `displacement` for the color-modulation stage.
-The workbench resolves hand-authored labels by operator. Chromatic Lichen and
-Ash Cloud use `surface` for surface curl, and Ash Cloud uses `cutout` for a
-value cutout.
+The workbench resolves hand-authored labels by operator. Hand-authored documents
+choose their own labels, such as `surface`, `cutout`, `displace`, and
+`modulate1`.
 
 A promoted document applies most writable parameters to registered controls by
 name. `color.modulate.v1` fields bind by typed document resource and member ID.

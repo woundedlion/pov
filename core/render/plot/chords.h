@@ -83,11 +83,12 @@ public:
   static constexpr int MAX_ANCHOR_INTERVALS = 6;
   /** @brief Most intervals in a moving radial edge profile. */
   static constexpr int MAX_RADIAL_INTERVALS = 48;
-  /** @brief Target chart arc between moving radial anchors, radians. */
+  /** @brief Target chart arc for non-alternating timed edges, radians. */
   static constexpr float RADIAL_ANCHOR_ARC = math::PI_F / 24.0f;
-  /** @brief Target still-path chart arc between anchors, in radians.
-   * @details Edges longer than MAX_ANCHOR_INTERVALS * MAX_ANCHOR_ARC use
-   * edge_arc / MAX_ANCHOR_INTERVALS spacing. */
+  /** @brief Target chart arc for still and timed alternating-radii edges,
+   * in radians.
+   * @details Still edges longer than MAX_ANCHOR_INTERVALS * MAX_ANCHOR_ARC
+   * use edge_arc / MAX_ANCHOR_INTERVALS spacing. */
   static constexpr float MAX_ANCHOR_ARC = math::PI_F / 36.0f;
   /** @brief Rows from a pole, past the anchor gap, that send an edge to the
    *  pole split. */

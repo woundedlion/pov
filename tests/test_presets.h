@@ -1000,7 +1000,7 @@ inline void test_choreography_lerp_transition_hooks() {
     HS_EXPECT_EQ(effect.armed_count, 0);
     HS_EXPECT_EQ(effect.level(), 0.0f);
 
-    // Retire the dwell; the next frame arms the crossfade to PRESETS[1].
+    // The dwell's last frame arms the crossfade to PRESETS[1].
     hs_test::run_frames(effect, FX::PRESET_DWELL_FRAMES);
     HS_EXPECT_EQ(effect.armed_count, 1);
     HS_EXPECT_EQ(effect.armed_target, 1.0f);

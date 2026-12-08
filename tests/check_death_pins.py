@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 # Required Notice: Copyright 2025 Gabriel Levy. All rights reserved.
 # Licensed under the PolyForm Noncommercial License 1.0.0
-"""Check literal death-pin uniqueness and cross-directory breadcrumb aliases,
-and reject raw assert() in guard sources.
+"""Check death-case registration, literal death-pin uniqueness and
+cross-directory breadcrumb aliases, and reject raw assert() in guard sources.
 
 With --new-guards BASE TIP, instead fail when TIP adds an always-on guard whose
 text BASE contains nowhere and no death case pins.

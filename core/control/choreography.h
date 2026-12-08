@@ -388,8 +388,9 @@ protected:
                     "preset row is outside its parameter fields");
     static_assert(departures_are_supported(),
                   "a preset's departure outlasts PRESET_DWELL_FRAMES, or its "
-                  "effect lacks the departure's hook (blend_params for Lerp, "
-                  "set_preset_opacity for Fade)");
+                  "effect lacks the departure's hook (a BLEND_PARAMS binding "
+                  "or parameter fields for Lerp, a PRESET_OPACITY binding for "
+                  "Fade)");
     const Params target = preset_target(change.to);
     if constexpr (has_timed_departures()) {
       const Segue::Preset::Departure departure = preset_departure(change.from);
