@@ -178,6 +178,8 @@ public:
 
 private:
   friend class BakedPaletteStorage;
+  friend BakedPalette bake_palette_blend(Arena &, const BakedPalette &,
+                                         const BakedPalette &, float);
   // The final word records whether all 256 alpha samples match.
   static constexpr size_t ALPHA_WORDS = LUT_SIZE + 1;
 
@@ -485,7 +487,8 @@ inline float dot_key(float d) {
  * @param from The w = 0 endpoint.
  * @param to The w = 1 endpoint.
  * @param w Blend weight; endpoint weights share the endpoint table.
- * @return View of the blended (or endpoint) table.
+ * @return View that borrows endpoint storage at endpoint weights and shares
+ *         the source alpha table when both endpoints have the same constant alpha.
  */
 inline BakedPalette bake_palette_blend(Arena &arena, const BakedPalette &from,
                                        const BakedPalette &to, float w) {
@@ -493,6 +496,17 @@ inline BakedPalette bake_palette_blend(Arena &arena, const BakedPalette &from,
     return from;
   if (w >= 1.0f)
     return to;
+  if (from.colors && to.colors && from.alpha_q16 && to.alpha_q16 &&
+      from.alpha_q16[BakedPalette::LUT_SIZE] &&
+      to.alpha_q16[BakedPalette::LUT_SIZE] &&
+      from.alpha_q16[0] == to.alpha_q16[0]) {
+    BakedPalette blended = from;
+    blended.colors = arena.allocate_n<Pixel>(BakedPalette::LUT_SIZE);
+    const uint16_t weight = frac_to_q16(w);
+    for (int i = 0; i < BakedPalette::LUT_SIZE; ++i)
+      blended.colors[i] = from.colors[i].lerp16(to.colors[i], weight);
+    return blended;
+  }
   BakedPaletteStorage blended;
   blended.bake_blend(arena, from, to, w);
   return blended.view();

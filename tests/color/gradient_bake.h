@@ -591,9 +591,26 @@ inline void test_dot_keyed_bake_round_trips_through_dot_key() {
   }
 }
 
-/**
- * @brief Verifies a NaN blend weight selects the destination LUT.
- */
+/** @brief Equal constant alphas share storage during a palette crossfade. */
+inline void test_bake_palette_blend_shares_constant_alpha() {
+  const SolidColorPalette black(Color4(Pixel(0, 0, 0), 0.25f));
+  const SolidColorPalette white(Color4(Pixel(65535, 65535, 65535), 0.25f));
+  alignas(std::max_align_t) static uint8_t
+      buf[3 * BakedPalette::required_arena_bytes()];
+  Arena arena(buf, sizeof(buf));
+  BakedPaletteStorage from, to, reference;
+  from.bake(arena, black);
+  to.bake(arena, white);
+  reference.bake_blend(arena, from, to, 0.4f);
+
+  alignas(Pixel) uint8_t blend_buf[BakedPalette::LUT_SIZE * sizeof(Pixel)];
+  Arena blend_arena(blend_buf, sizeof(blend_buf));
+  const BakedPalette blend = bake_palette_blend(blend_arena, from, to, 0.4f);
+  HS_EXPECT_EQ(blend_arena.get_offset(), sizeof(blend_buf));
+  HS_EXPECT_TRUE(blend.same_entries(reference));
+}
+
+/** @brief A NaN blend weight selects the destination LUT. */
 inline void test_bake_palette_blend_nan_weight_stays_finite() {
   SolidColorPalette black(Color4(Pixel(0, 0, 0), 0.25f));
   SolidColorPalette white(Color4(Pixel(65535, 65535, 65535), 1.0f));
