@@ -288,9 +288,7 @@ template <bool MidpointOnly> struct PaletteRgbHueLutImpl {
       if (!base.rgb_midpoint)
         return;
     std::array<float, HueRotationLutView::HUE_STEPS> cosines, sines;
-    for (int hue = 0; hue < HueRotationLutView::HUE_STEPS; ++hue)
-      hue_cos_sin(float(hue) / HueRotationLutView::HUE_STEPS, cosines[hue],
-                  sines[hue]);
+    hue_rotation_steps(cosines, sines);
     if (base.rgb_midpoint && previous_base && previous && previous != this &&
         previous->midpoint_active &&
         previous_base->rgb_nodes == previous->nodes.data()) {
@@ -324,15 +322,11 @@ template <bool MidpointOnly> struct PaletteRgbHueLutImpl {
       masks[row].clear();
       HueRotationGamutBuilder builder(&masks[row]);
       for (int value = 0; value < PaletteLabLut::VALUES; ++value)
-        for (int hue = 0; hue < HueRotationLutView::HUE_STEPS; ++hue) {
-          const auto &lab =
-              base.nodes[base_row * PaletteLabLut::VALUES + value];
-          LinRGB raw;
-          const auto node = rotate_hue_node(lab, cosines[hue], sines[hue], raw);
-          nodes[row * HueRotationLutView::SIZE +
-                value * HueRotationLutView::HUE_STEPS + hue] = node;
-          builder.append(value, hue, raw, node);
-        }
+        bake_hue_rotation_row(
+            nodes.data() + row * HueRotationLutView::SIZE +
+                value * HueRotationLutView::HUE_STEPS,
+            base.nodes[base_row * PaletteLabLut::VALUES + value], value,
+            cosines, sines, builder);
     };
     if constexpr (MidpointOnly) {
       bake_row(0, 1);

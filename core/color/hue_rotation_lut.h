@@ -153,6 +153,36 @@ HS_FLASH_INLINE inline Pixel rotate_hue_node(const OKLab &lab, float cosine,
   return linrgb_to_pixel(gamut_map_lut(raw, rotated));
 }
 
+/** @brief Prepares trigonometry for the hue axis of a rotation table.
+ * @param cosines,sines Destination values in hue node order. */
+inline void
+hue_rotation_steps(std::array<float, HueRotationLutView::HUE_STEPS> &cosines,
+                   std::array<float, HueRotationLutView::HUE_STEPS> &sines) {
+  for (int hue = 0; hue < HueRotationLutView::HUE_STEPS; ++hue)
+    hue_cos_sin(float(hue) / HueRotationLutView::HUE_STEPS, cosines[hue],
+                sines[hue]);
+}
+
+/** @brief Bakes and classifies one palette coordinate across the hue axis.
+ * @param row Destination of the hue nodes for this coordinate.
+ * @param lab Unrotated perceptual color.
+ * @param value_index Palette-coordinate node index.
+ * @param cosines,sines Prepared hue steps.
+ * @param builder Classifier receiving the raw and mapped nodes. */
+HS_FLASH_INLINE inline void bake_hue_rotation_row(
+    Pixel *row, const OKLab &lab, int value_index,
+    const std::array<float, HueRotationLutView::HUE_STEPS> &cosines,
+    const std::array<float, HueRotationLutView::HUE_STEPS> &sines,
+    HueRotationGamutBuilder &builder) {
+  for (int hue = 0; hue < HueRotationLutView::HUE_STEPS; ++hue) {
+    LinRGB raw;
+    const Pixel node = rotate_hue_node(lab, cosines[hue], sines[hue], raw);
+    row[hue] = node;
+    if (builder.mask)
+      builder.append(value_index, hue, raw, node);
+  }
+}
+
 /**
  * @brief Bakes all palette-coordinate and hue-rotation combinations.
  * @tparam Source Palette source exposing Color4 get(float) const.
@@ -168,23 +198,16 @@ prepare_hue_rotation_lut(std::span<Pixel, HueRotationLutView::SIZE> output,
   if (gamut_mask)
     gamut_mask->clear();
   HueRotationGamutBuilder builder(gamut_mask);
+  std::array<float, HueRotationLutView::HUE_STEPS> cosines, sines;
+  hue_rotation_steps(cosines, sines);
   for (int value_index = 0; value_index < HueRotationLutView::VALUE_STEPS;
        ++value_index) {
     const float value =
         UNIT_OPEN_MAX * value_index / (HueRotationLutView::VALUE_STEPS - 1);
     const HueRotateBase base = make_hue_rotate_base(palette.get(value));
-    for (int hue_index = 0; hue_index < HueRotationLutView::HUE_STEPS;
-         ++hue_index) {
-      const float amount =
-          static_cast<float>(hue_index) / HueRotationLutView::HUE_STEPS;
-      float cosine, sine;
-      hue_cos_sin(amount, cosine, sine);
-      LinRGB raw;
-      const Pixel node = rotate_hue_node(base.lab, cosine, sine, raw);
-      if (gamut_mask)
-        builder.append(value_index, hue_index, raw, node);
-      output[value_index * HueRotationLutView::HUE_STEPS + hue_index] = node;
-    }
+    bake_hue_rotation_row(output.data() +
+                              value_index * HueRotationLutView::HUE_STEPS,
+                          base.lab, value_index, cosines, sines, builder);
   }
 }
 
