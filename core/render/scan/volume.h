@@ -538,23 +538,21 @@ struct Volume {
       draw_mapped<W, H>(pipeline, canvas, bounds_center, bounds_radius, shape,
                         frag_fn, max_steps, aa_width, columns);
     } else {
-      ScratchScope scope(scratch_arena_a);
-      auto &pulled = *scratch_arena_a.make<VolumeColumns<W>>();
       for_each_pulled_copy<W, H>(
           pipeline, canvas, [&](ScanRef &ref, auto &chain) {
-            for (int c = 0; c < VolumeColumns<W>::HALF; ++c) {
+            const auto pull_column = [&](int c) {
               const math::Quaternion forward = chain.inverse_at(c).conjugate();
               const auto &from = columns.columns[c];
-              auto &to = pulled.columns[c];
+              auto to = from;
               to.center = math::rotate(from.center, forward);
               to.to_local.r0 = math::rotate(from.to_local.r0, forward);
               to.to_local.r1 = math::rotate(from.to_local.r1, forward);
               to.to_local.r2 = math::rotate(from.to_local.r2, forward);
-              to.local_vd = from.local_vd;
-            }
-            draw_columns<W, H, Shape, ShaderFn, true>(
-                ref, canvas, bounds_center, bounds_radius, shape, frag_fn,
-                max_steps, aa_width, pulled);
+              return to;
+            };
+            march<W, H, true>(ref, canvas, bounds_center, bounds_radius, shape,
+                              frag_fn, max_steps, aa_width, &columns,
+                              pull_column);
           });
     }
   }
@@ -601,8 +599,9 @@ struct Volume {
               [&](int px, int py, const math::Vector &p) {
                 math::Vector local_ro, local_vd;
                 if (!prepare_volume_ray<W, true>(
-                        px, p, shape, -bounds_center, -bounds_center, &columns,
-                        bounds_r2, start_offset, local_ro, local_vd))
+                        p, shape, -bounds_center, -bounds_center,
+                        &columns.at(px), bounds_r2, start_offset, local_ro,
+                        local_vd))
                   return;
                 const float aa = aa_width / pixels.stretch();
                 math::Vector closest_local;
@@ -622,7 +621,6 @@ struct Volume {
    * @brief Volume::draw from per-column placements.
    * @tparam W Canvas width in pixels.
    * @tparam H Canvas height in pixels.
-   * @tparam COPIED Whether the placements are for a pulled-back copy.
    * @tparam Shape Volume shape.
    * @tparam ShaderFn FragmentShaderRef, or TimedShaderRef, which also
    *         receives the hit's column sweep fraction.
@@ -636,16 +634,14 @@ struct Volume {
    * @param aa_width Anti-aliasing band half-width.
    * @param columns Per-column placement.
    */
-  template <int W, int H, typename Shape, typename ShaderFn,
-            bool COPIED = false>
+  template <int W, int H, typename Shape, typename ShaderFn>
   HS_NOINLINE_NOCLONE static void
   draw_columns(ScanRef pipeline, Canvas &canvas,
                const math::Vector &bounds_center, float bounds_radius,
                const Shape &shape, ShaderFn frag_fn, int max_steps,
                float aa_width, const VolumeColumns<W> &columns) {
-    march<W, H, true, Shape, ShaderFn, COPIED>(pipeline, canvas, bounds_center,
-                                               bounds_radius, shape, frag_fn,
-                                               max_steps, aa_width, &columns);
+    march<W, H, true>(pipeline, canvas, bounds_center, bounds_radius, shape,
+                      frag_fn, max_steps, aa_width, &columns);
   }
 
   /** @brief Shades the nearest volume sample and its occluded AA background.
@@ -709,12 +705,11 @@ struct Volume {
   }
 
   /** @brief Culls the world-space ray and transforms its origin into the volume.
-   * @param px Pixel column.
    * @param p World pixel position.
    * @param shape Local-space volume shape.
    * @param ray Fixed world ray direction.
    * @param ray_local Fixed local ray direction.
-   * @param columns Per-column placements.
+   * @param column Placement of this pixel's column, read only with COLUMNS.
    * @param bounds_r2 Squared bounding radius.
    * @param start_offset Ray start offset.
    * @param local_ro Receives the local ray origin.
@@ -722,16 +717,14 @@ struct Volume {
    * @return Whether the ray can reach the volume. */
   template <int W, bool COLUMNS, typename Shape>
   HS_HOT_INLINE static bool
-  prepare_volume_ray(int px, const math::Vector &p, const Shape &shape,
+  prepare_volume_ray(const math::Vector &p, const Shape &shape,
                      const math::Vector &ray, const math::Vector &ray_local,
-                     const VolumeColumns<W> *columns, float bounds_r2,
-                     float start_offset, math::Vector &local_ro,
-                     math::Vector &local_vd) {
-    [[maybe_unused]] const typename VolumeColumns<W>::Column *column = nullptr;
+                     const typename VolumeColumns<W>::Column *column,
+                     float bounds_r2, float start_offset,
+                     math::Vector &local_ro, math::Vector &local_vd) {
     math::Vector vd = ray;
     local_vd = ray_local;
     if constexpr (COLUMNS) {
-      column = &columns->at(px);
       vd = -column->center;
       local_vd = column->local_vd;
     }
@@ -762,6 +755,8 @@ struct Volume {
   /** @brief Validates arguments shared by the volume draw paths.
    * @tparam W Canvas width in pixels.
    * @tparam H Canvas height in pixels.
+   * @tparam PlaceFn Callable mapping a sweep index to a pulled placement, or
+   *         std::nullptr_t for the fixed and untransformed paths.
    * @tparam Shape Volume shape.
    * @tparam ShaderFn Fragment shader type.
    * @param canvas Destination canvas.
@@ -789,7 +784,6 @@ struct Volume {
    * @tparam W Canvas width in pixels.
    * @tparam H Canvas height in pixels.
    * @tparam COLUMNS Whether @p columns places each column.
-   * @tparam COPIED Whether the placements are for a pulled-back copy.
    * @tparam Shape Volume shape.
    * @tparam ShaderFn Erased shader form; a TimedShaderRef runs only with
    *         COLUMNS.
@@ -801,16 +795,16 @@ struct Volume {
    * @param frag_fn Fragment shader invoked once per hit.
    * @param max_steps Maximum sphere-tracing steps per ray.
    * @param aa_width Anti-aliasing band half-width.
-   * @param columns Per-column placement; read only with COLUMNS.
+   * @param columns Installed placements when COLUMNS and no pull is needed.
+   * @param pull_column Transforms one placement for a pulled-back copy.
    */
   template <int W, int H, bool COLUMNS, typename Shape, typename ShaderFn,
-            bool COPIED = false>
+            typename PlaceFn = std::nullptr_t>
   HS_HOT_INLINE static void
   march(std::conditional_t<COLUMNS, ScanRef, PipelineRef> pipeline,
         Canvas &canvas, const math::Vector &bounds_center, float bounds_radius,
         const Shape &shape, ShaderFn frag_fn, int max_steps, float aa_width,
-        const VolumeColumns<W> *columns) {
-    static_assert(!COPIED || COLUMNS);
+        const VolumeColumns<W> *columns, PlaceFn pull_column = nullptr) {
     check_draw_arguments<W, H>(canvas, frag_fn, shape, bounds_center, aa_width);
 
     const math::Vector ray = -bounds_center;
@@ -831,24 +825,7 @@ struct Volume {
                  math::TOLERANCE,
              "Scan::Volume: bounds_center must map to the shape's origin");
 
-    const auto &cap_center =
-        COPIED ? columns->columns.back().center : bounds_center;
-    float cap_radius = bounds_radius;
-    if constexpr (COLUMNS)
-      cap_radius = columns->cap_radius(cap_center, bounds_radius);
-    BoundingSphere<W, H> bounds(cap_center, cap_radius);
-    const bool full_sweep = COLUMNS && cap_radius == 1.0f;
-    if (full_sweep) {
-      bounds.y_min = 0;
-      bounds.y_max = H - 1;
-    }
-
-    // Clamp volume bounds to clip region
     const auto &cr = source_clip<W, H>(pipeline, canvas);
-    const auto vol_xc = cr.x_clip();
-    int vol_y_lo, vol_y_hi;
-    if (!clamp_rows_to_clip(bounds, cr, vol_y_lo, vol_y_hi))
-      return;
 
     const auto shade = [&](int px, const math::Vector &local,
                            Fragment &frag) HS_HOT_INLINE {
@@ -858,51 +835,93 @@ struct Volume {
       else
         frag_fn(local, frag);
     };
-    auto march_pixel = [&](int px, int py,
-                           const math::Vector &p) HS_HOT_INLINE {
-      math::Vector local_ro, local_vd;
-      if (!prepare_volume_ray<W, COLUMNS>(px, p, shape, ray, ray_local, columns,
-                                          bounds_r2, start_offset, local_ro,
-                                          local_vd))
-        return 1;
-      math::Vector closest_local;
+    const auto march_pixel =
+        [&](int px, int py, const math::Vector &p,
+            const typename VolumeColumns<W>::Column *column) HS_HOT_INLINE {
+          math::Vector local_ro, local_vd;
+          if (!prepare_volume_ray<W, COLUMNS>(p, shape, ray, ray_local, column,
+                                              bounds_r2, start_offset, local_ro,
+                                              local_vd))
+            return 1;
+          math::Vector closest_local;
 
-      // --- Sphere tracing in local space ---
-      float closest_d = trace_closest(shape, local_ro, local_vd, bounds_radius,
-                                      max_steps, aa_width, closest_local);
+          // --- Sphere tracing in local space ---
+          float closest_d =
+              trace_closest(shape, local_ro, local_vd, bounds_radius, max_steps,
+                            aa_width, closest_local);
 
-      // trace_closest's report upper-bounds the ray's clearance, so it
-      // cannot vouch for a pole-LOD block.
-      if (closest_d >= aa_width)
-        return 1;
+          // trace_closest's report upper-bounds the ray's clearance, so it
+          // cannot vouch for a pole-LOD block.
+          if (closest_d >= aa_width)
+            return 1;
 
-      composite_volume_sample(pipeline, canvas, px, py, shape, shade,
-                              closest_local, local_vd, bounds_radius, aa_width,
-                              closest_d);
-      return 1;
-    };
-    if constexpr (COLUMNS)
-      scan_region<W, H>(
-          vol_y_lo, vol_y_hi,
-          [&](int y, auto &&out) {
-            if (full_sweep) {
-              out(0.0f, float(W));
-              return true;
-            }
-            return bounds.get_intervals(y, out);
-          },
-          [&](int px, int py, const math::Vector &p, int) {
-            return march_pixel(px, py, p);
-          },
-          vol_xc);
-    else
-      scan_region_flash<W, H, false>(
-          vol_y_lo, vol_y_hi,
-          [&](int y, auto &&out)
-              HS_HOT_INLINE { return bounds.get_intervals(y, out); },
-          [&](int px, int py, const math::Vector &p, int)
-              HS_HOT_INLINE { return march_pixel(px, py, p); },
-          vol_xc, nullptr);
+          composite_volume_sample(pipeline, canvas, px, py, shape, shade,
+                                  closest_local, local_vd, bounds_radius,
+                                  aa_width, closest_d);
+          return 1;
+        };
+    if constexpr (!std::is_same_v<PlaceFn, std::nullptr_t>) {
+      static_assert(COLUMNS);
+      if (!math::TrigLUT<W, H>::initialized)
+        math::TrigLUT<W, H>::init();
+      const float arc = asinf(fminf(bounds_radius, 1.0f));
+      const float *ct = math::TrigLUT<W, H>::cos_theta_data();
+      const float *st = math::TrigLUT<W, H>::sin_theta.data();
+      walk_clip_column_times<W>(cr.x_clip(), [&](int c, bool near, bool far) {
+        const auto column = pull_column(c);
+        const float phi = acosf(hs::clamp(column.center.y, -1.0f, 1.0f));
+        const auto bounds = SDF::phi_bounds_to_rows<H>(phi - arc, phi + arc);
+        int y_lo, y_hi;
+        if (!clamp_rows_to_clip(bounds, cr, y_lo, y_hi))
+          return;
+        for (int arm = 0; arm < 2; ++arm) {
+          if (!(arm ? far : near))
+            continue;
+          const int x = c + arm * (W / 2);
+          for (int y = y_lo; y <= y_hi; ++y) {
+            const float sp = math::TrigLUT<W, H>::sin_phi[y];
+            const float cp = math::TrigLUT<W, H>::cos_phi[y];
+            march_pixel(x, y, {sp * ct[x], cp, sp * st[x]}, &column);
+          }
+        }
+      });
+    } else {
+      float cap_radius = bounds_radius;
+      if constexpr (COLUMNS)
+        cap_radius = columns->cap_radius(bounds_center, bounds_radius);
+      BoundingSphere<W, H> bounds(bounds_center, cap_radius);
+      const bool full_sweep = COLUMNS && cap_radius == 1.0f;
+      if (full_sweep) {
+        bounds.y_min = 0;
+        bounds.y_max = H - 1;
+      }
+      int vol_y_lo, vol_y_hi;
+      if (!clamp_rows_to_clip(bounds, cr, vol_y_lo, vol_y_hi))
+        return;
+
+      if constexpr (COLUMNS)
+        scan_region<W, H>(
+            vol_y_lo, vol_y_hi,
+            [&](int y, auto &&out) {
+              if (full_sweep) {
+                out(0.0f, float(W));
+                return true;
+              }
+              return bounds.get_intervals(y, out);
+            },
+            [&](int px, int py, const math::Vector &p, int) {
+              return march_pixel(px, py, p, &columns->at(px));
+            },
+            cr.x_clip());
+      else
+        scan_region_flash<W, H, false>(
+            vol_y_lo, vol_y_hi,
+            [&](int y, auto &&out)
+                HS_HOT_INLINE { return bounds.get_intervals(y, out); },
+            [&](int px, int py, const math::Vector &p, int)
+                HS_HOT_INLINE { return march_pixel(px, py, p, nullptr); },
+            cr.x_clip(), nullptr);
+    }
   }
 };
 HS_O3_END

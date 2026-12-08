@@ -1334,10 +1334,14 @@ inline void test_volume_pulls_back_through_stretching_mobius() {
   HS_EXPECT_EQ(outside_lit, 0);
 }
 
-/** @brief Column-placed volumes fit the scratch arenas through two stages. */
+/** @brief A scratch-backed volume fits beside Raymarch-sized column state. */
 inline void test_volume_columns_fit_through_replicate_and_orient() {
   constexpr int W = 288, H = 144;
+  constexpr size_t COLUMN_STATE_BYTES = 15552;
   const ScopedPoleLod lod(0.0f);
+  const ScopedArenaSplit split(GLOBAL_ARENA_SIZE - DEFAULT_SCRATCH_A_SIZE -
+                                   DEFAULT_SCRATCH_B_SIZE,
+                               DEFAULT_SCRATCH_A_SIZE, DEFAULT_SCRATCH_B_SIZE);
   const BasisMotion motion = tilted_motion();
   math::Orientation<> orientation(motion.previous);
   orientation.push(motion.current);
@@ -1347,12 +1351,16 @@ inline void test_volume_columns_fit_through_replicate_and_orient() {
   const math::Quaternion spin;
   const SDF::Torus torus{0.35f, 0.16f};
   const Scan::TransformedVolume volume(torus, anchor, spin);
-  auto columns = held_volume_columns<W>(anchor, spin);
+  ScratchScope scope(scratch_arena_a);
+  auto &columns = *scratch_arena_a.make<Scan::VolumeColumns<W>>();
+  scratch_arena_a.allocate_n<std::byte>(COLUMN_STATE_BYTES - sizeof(columns));
+  for (int c = 0; c < W / 2; ++c)
+    columns.set(c, anchor, spin);
 
   const auto frame =
       render_through<W, H>(pipeline, [&](auto &pipe, Canvas &canvas) {
         Scan::Volume::draw<W, H>(pipe, canvas, anchor, 0.55f, volume,
-                                 basis_flat_shader, 32, 0.02f, *columns);
+                                 basis_flat_shader, 32, 0.02f, columns);
       });
   HS_EXPECT_TRUE(std::ranges::any_of(
       frame, [](const Pixel &pixel) { return !is_black(pixel); }));
