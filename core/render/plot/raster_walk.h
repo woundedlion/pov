@@ -5,6 +5,7 @@
 #pragma once
 
 #include "core/render/plot/raster_config.h"
+#include <optional>
 
 /**
  * @file raster_walk.h
