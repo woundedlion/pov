@@ -72,6 +72,13 @@ struct FieldDisplaceModel : ValueStateModel<FieldPhaseState> {
              "tangent displacement: invalid integrator");
     return Derived::field(params, state.phase);
   }
+  /** @brief Prepares the normalized field at its drift phase.
+   * @param params Authored field controls.
+   * @param phase Accumulated azimuthal drift in radians.
+   * @return Prepared polynomial tangent field. */
+  static Prepared field(const Params &params, float phase) {
+    return Surface::tangent_field(params, phase);
+  }
   /** @brief Reads the conservative fold threshold.
    * @param params Authored field controls.
    * @return Advisory absolute strength, or infinity for a zero field. */
@@ -118,13 +125,6 @@ struct DisplacePotential
   static bool valid_terms(const Params &params) {
     return Surface::valid_terms(params);
   }
-  /** @brief Prepares the normalized field at its drift phase.
-   * @param params Authored field controls.
-   * @param phase Accumulated azimuthal drift, radians.
-   * @return Prepared polynomial tangent field. */
-  static Prepared field(const Params &params, float phase) {
-    return Surface::potential_field(params, phase);
-  }
 };
 
 /** @brief Rossby-Haurwitz zonal and travelling wave displacement. */
@@ -132,14 +132,6 @@ struct DisplaceRossbyHaurwitz
     : FieldDisplaceModel<DisplaceRossbyHaurwitz, RossbyHaurwitzParams> {
   static constexpr const char *ID = "sphere.displace.rossby-haurwitz.v1";
   static constexpr const char *NAME = "Rossby-Haurwitz Lens";
-  /** @brief Prepares the normalized field at its drift phase.
-   * @param params Authored field controls.
-   * @param phase Accumulated azimuthal drift, radians.
-   * @return Prepared polynomial tangent field. */
-  static Prepared field(const Params &params, float phase) {
-    return Surface::rossby_haurwitz_field(params.omega, params.wave,
-                                          params.order, phase);
-  }
 };
 
 /** @brief Rotating toroidal or poloidal invariant displacement. */
@@ -159,7 +151,7 @@ struct DisplaceSymmetric
              "sphere.displace.symmetric: invalid symmetry");
     HS_CHECK(params.kind < std::size(Surface::AUTHORED_FIELD_KIND_IDS),
              "sphere.displace.symmetric: invalid field kind");
-    return Surface::symmetric_field(params.symmetry, params.kind, phase);
+    return Surface::tangent_field(params, phase);
   }
 };
 

@@ -575,22 +575,10 @@ public:
       return false;
     bool available = false;
     params.visit([&]<typename Resource>(const auto &family) {
-      using Family = std::remove_cvref_t<decltype(family)>;
-      if constexpr (std::is_same_v<Family, Surface::PotentialParams> ||
-                    std::is_same_v<Family, Surface::RossbyHaurwitzParams> ||
-                    std::is_same_v<Family, Surface::SymmetricParams>) {
+      if constexpr (requires { Surface::tangent_field(family, 0.0f); }) {
         if (def->target != &family.strength || !Pullback::valid(family))
           return;
-        const auto field = [&] {
-          if constexpr (std::is_same_v<Family, Surface::PotentialParams>)
-            return Surface::potential_field(family, 0.0f);
-          else if constexpr (std::is_same_v<Family,
-                                            Surface::RossbyHaurwitzParams>)
-            return Surface::rossby_haurwitz_field(family.omega, family.wave,
-                                                  family.order, 0.0f);
-          else
-            return Surface::symmetric_field(family.symmetry, family.kind, 0.0f);
-        }();
+        const auto field = Surface::tangent_field(family, 0.0f);
         strength = math::tangent_field::fold_strength(field.speed_bound(),
                                                       field.lipschitz_bound());
         available = std::isfinite(strength);

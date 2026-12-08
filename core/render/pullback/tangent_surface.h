@@ -503,6 +503,33 @@ symmetric_field(uint8_t symmetry, uint8_t kind, float phase) {
   return PotentialField(terms, 0.0f, math::make_rotation(math::Y_AXIS, phase));
 }
 
+/** @brief Prepares the authored scalar-potential field.
+ * @param params Authored field controls.
+ * @param phase Azimuthal drift in radians.
+ * @return Normalized field. */
+HS_HOT_INLINE inline math::tangent_field::PotentialField
+tangent_field(const PotentialParams &params, float phase) {
+  return potential_field(params, phase);
+}
+
+/** @brief Prepares the authored Rossby-Haurwitz field.
+ * @param params Authored zonal and wave controls.
+ * @param phase Azimuthal drift in radians.
+ * @return Normalized field. */
+HS_HOT_INLINE inline math::tangent_field::PotentialField
+tangent_field(const RossbyHaurwitzParams &params, float phase) {
+  return rossby_haurwitz_field(params.omega, params.wave, params.order, phase);
+}
+
+/** @brief Prepares the authored symmetry-invariant field.
+ * @param params Authored symmetry and component controls.
+ * @param phase Field rotation in radians.
+ * @return Normalized field. */
+HS_HOT_INLINE inline math::tangent_field::PotentialField
+tangent_field(const SymmetricParams &params, float phase) {
+  return symmetric_field(params.symmetry, params.kind, phase);
+}
+
 /** @brief Dispatches an authored fixed-step integration scheme.
  * @param input Unit direction.
  * @param field Prepared velocity field.
@@ -533,6 +560,11 @@ struct TangentField : ApproximationDefaults {
   using Binding = typename State::Binding;              ///< Pipeline binding.
   using FrameState = typename State::FrameState;        ///< Bound frame.
   using Prepared = math::tangent_field::PotentialField; ///< Velocity field.
+  /// Controls admitted by this field policy.
+  using Params = std::conditional_t<
+      KindV == TangentFieldKind::SYMMETRIC, SymmetricParams,
+      std::conditional_t<KindV == TangentFieldKind::ROSSBY_HAURWITZ,
+                         RossbyHaurwitzParams, PotentialParams>>;
   /** @brief Whether the provider supplies the bound field controls.
    * @tparam CandidateBinding Pipeline binding to check. */
   template <typename CandidateBinding>
@@ -542,22 +574,17 @@ struct TangentField : ApproximationDefaults {
         { State::phase(frame) } -> std::same_as<float>;
         { State::params(frame).strength } -> std::convertible_to<float>;
         { State::params(frame).integrator } -> std::convertible_to<uint8_t>;
+        { State::params(frame) } -> std::convertible_to<const Params &>;
         { State::path_length_required(frame) } -> std::same_as<bool>;
       };
   /** @brief Prepares this frame's velocity field.
    * @param frame Bound frame.
    * @return Normalized field. */
   static Prepared prepare(const FrameState &frame) {
-    const auto &params = State::params(frame);
+    const Params &params = State::params(frame);
     HS_CHECK(params.integrator < std::size(AUTHORED_INTEGRATOR_IDS),
              "invalid tangent field integrator");
-    if constexpr (KindV == TangentFieldKind::SYMMETRIC)
-      return symmetric_field(params.symmetry, params.kind, State::phase(frame));
-    else if constexpr (KindV == TangentFieldKind::ROSSBY_HAURWITZ)
-      return rossby_haurwitz_field(params.omega, params.wave, params.order,
-                                   State::phase(frame));
-    else
-      return potential_field(params, State::phase(frame));
+    return tangent_field(params, State::phase(frame));
   }
   /** @brief Applies the authored integrator to a direction.
    * @param input Unit direction.
