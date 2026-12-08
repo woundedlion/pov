@@ -1054,7 +1054,7 @@ Switching presets does a full WASM reset: `setResolution(w, h)` updates the acti
 
 ### 7.11 Standalone Design Tools (`daydream/tools/`)
 
-Each tool is a standalone HTML page. All but `palettes.html`, which draws on 2D canvas contexts, render with Three.js. The tools that model engine facilities — `shader.html` through the authoring-only `ShaderChain` effect, `solids.html` through `MeshOps`, and `palettes.html` through `PaletteOps` — load the engine's WASM build so their math stays identical to the C++, and they hard-require it: a failed module load raises a fatal banner instead of falling back. `lissajous.html`, `mobius.html`, and `branching.html` implement their geometry math directly in JavaScript.
+Each tool is a standalone HTML page. All but `palettes.html`, which draws on 2D canvas contexts, render with Three.js. The tools that model engine facilities — `shader.html` through the authoring-only `ShaderChain` effect, `solids.html` through `MeshOps`, `palettes.html` through `PaletteOps`, and `branching.html` through `BranchGrowthSession` — load the engine's WASM build so their math stays identical to the C++, and they hard-require it: a failed module load raises a fatal banner instead of falling back. `lissajous.html` and `mobius.html` implement their geometry math directly in JavaScript.
 
 | Tool | What it does |
 |---|---|

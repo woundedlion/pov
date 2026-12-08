@@ -296,6 +296,12 @@ public:
   /** @brief Advances simulation time by @p frames frames. */
   void advance(float frames) { sim->advance(frames); }
 
+  /** @brief Returns current wrapped noise loop phase in [0, 1). */
+  float noisePhase() const { return sim->noise_phase(); }
+
+  /** @brief Sets wrapped noise loop phase in [0, 1). */
+  void setNoisePhase(float phase) { sim->set_noise_phase(phase); }
+
   /** @brief Returns current simulation statistics and occupancy metrics. */
   BranchGrowthStatsValue stats() const {
     const auto &st = sim->stats();
@@ -328,18 +334,24 @@ public:
       seg_start_buf.resize(static_cast<size_t>(max_segments) * 3u);
       seg_end_buf.resize(static_cast<size_t>(max_segments) * 3u);
       seg_meta_buf.resize(static_cast<size_t>(max_segments) * 4u);
+      seg_timing_buf.resize(static_cast<size_t>(max_segments) * 4u);
       seg_extra_buf.resize(static_cast<size_t>(max_segments) * 2u);
     }
 
-    const auto &active_p = sim->active_params();
     const float sim_sec = sim->stats().sim_time_sec;
+    const float q8_per_sec = sim->frames_per_second() *
+                             static_cast<float>(Animation::BRANCH_TIME_SCALE);
+    const float inv_q8_per_sec = 1.0f / q8_per_sec;
     const uint32_t now_q8 = sim->frame_end_q8();
     std::array<uint32_t, 64> births{};
+    std::array<uint32_t, 64> parent_births{};
 
     uint32_t count = 0u;
     const auto *b = sim->first_block();
     while (b && count < max_segments) {
       if (b->slot != 0xFFFFu && b->retired_count < b->run_count) {
+        const float fade_curve_id =
+            static_cast<float>(static_cast<uint8_t>(b->fade_curve()));
         for (uint8_t r = b->retired_count;
              r < b->run_count && count < max_segments; ++r) {
           const auto &rh = sim->run_header(*b, r);
@@ -351,9 +363,7 @@ public:
           sim->decode_run_births(*b, r, births.data());
           const uint8_t gen = rh.generation();
           const uint32_t life_q8 = sim->run_life_q8(*b, gen);
-          const float active_life_sec = fmaxf(
-              0.05f, active_p.fade_seconds *
-                         powf(active_p.fork_ttl, static_cast<float>(gen)));
+          const float life_sec = static_cast<float>(life_q8) * inv_q8_per_sec;
           const float depth_norm =
               std::min(1.0f, static_cast<float>(gen) /
                                  static_cast<float>(std::max<uint8_t>(
@@ -361,60 +371,91 @@ public:
           const float energy = rh.energy();
           const float root_hue = b->root_hue();
 
-          bool has_join_parent = false;
-          math::Vector join_pos{};
+          bool have_prev = false;
+          math::Vector prev_pos{};
+          uint32_t prev_birth_q8 = 0u;
+          float prev_noise = 0.0f;
           if (!rh.owns_first() && rh.parent_run >= b->dropped_count &&
               rh.parent_run < b->run_count) {
             const auto &prh = sim->run_header(*b, rh.parent_run);
             if (!prh.is_dead() && rh.parent_node < prh.node_count) {
-              join_pos =
-                  sim->read_plot_node(*b, rh.parent_run, rh.parent_node).pos();
-              has_join_parent = true;
+              sim->decode_run_births(*b, rh.parent_run, parent_births.data());
+              const auto ppn =
+                  sim->read_plot_node(*b, rh.parent_run, rh.parent_node);
+              prev_pos = ppn.pos();
+              prev_birth_q8 = parent_births[rh.parent_node];
+              prev_noise = ppn.noise_unit();
+              have_prev = true;
             }
           }
 
-          math::Vector prev_pos{};
           for (uint8_t k = 0u; k < rh.node_count && count < max_segments; ++k) {
             const auto pn = sim->read_plot_node(*b, r, k);
             const math::Vector cur_pos = pn.pos();
-            if (k == 0u) {
-              if (rh.owns_first()) {
-                prev_pos = cur_pos;
-                continue;
-              }
-              if (!has_join_parent) {
-                prev_pos = cur_pos;
-                continue;
-              }
-              prev_pos = join_pos;
+            const uint32_t cur_birth_q8 = births[k];
+            const float cur_noise = pn.noise_unit();
+            if (k == 0u && !have_prev) {
+              prev_pos = cur_pos;
+              prev_birth_q8 = cur_birth_q8;
+              prev_noise = cur_noise;
+              have_prev = true;
+              continue;
             }
 
-            const uint32_t b_q8 = births[k];
-            if (b_q8 > now_q8)
+            if (prev_birth_q8 > now_q8)
               break;
-            const uint32_t age_q8 = now_q8 - b_q8;
+
+            math::Vector end_pos = cur_pos;
+            uint32_t end_birth_q8 = cur_birth_q8;
+            float end_noise = cur_noise;
+            bool clipped_growing = false;
+            if (cur_birth_q8 > now_q8) {
+              const uint32_t span_q8 = cur_birth_q8 - prev_birth_q8;
+              const float u = span_q8 > 0u
+                                  ? static_cast<float>(now_q8 - prev_birth_q8) /
+                                        static_cast<float>(span_q8)
+                                  : 0.0f;
+              if (u <= 0.0f)
+                break;
+              end_pos = (prev_pos * (1.0f - u) + cur_pos * u).normalized();
+              end_birth_q8 = now_q8;
+              end_noise = prev_noise + (cur_noise - prev_noise) * u;
+              clipped_growing = true;
+            }
+
+            const uint32_t age_q8 = now_q8 - end_birth_q8;
             if (age_q8 < life_q8) {
-              const float age_norm =
-                  static_cast<float>(age_q8) / static_cast<float>(life_q8);
-              const float birth_sec = sim_sec - age_norm * active_life_sec;
+              const float birth_start_sec =
+                  sim_sec -
+                  static_cast<float>(now_q8 - prev_birth_q8) * inv_q8_per_sec;
+              const float birth_end_sec =
+                  sim_sec - static_cast<float>(age_q8) * inv_q8_per_sec;
               const size_t i2 = static_cast<size_t>(count) * 2u;
               const size_t i3 = static_cast<size_t>(count) * 3u;
               const size_t i4 = static_cast<size_t>(count) * 4u;
               seg_start_buf[i3] = prev_pos.x;
               seg_start_buf[i3 + 1u] = prev_pos.y;
               seg_start_buf[i3 + 2u] = prev_pos.z;
-              seg_end_buf[i3] = cur_pos.x;
-              seg_end_buf[i3 + 1u] = cur_pos.y;
-              seg_end_buf[i3 + 2u] = cur_pos.z;
-              seg_meta_buf[i4] = birth_sec;
+              seg_end_buf[i3] = end_pos.x;
+              seg_end_buf[i3 + 1u] = end_pos.y;
+              seg_end_buf[i3 + 2u] = end_pos.z;
+              seg_meta_buf[i4] = birth_end_sec;
               seg_meta_buf[i4 + 1u] = static_cast<float>(gen);
               seg_meta_buf[i4 + 2u] = energy;
-              seg_meta_buf[i4 + 3u] = pn.noise_unit();
+              seg_meta_buf[i4 + 3u] = end_noise;
+              seg_timing_buf[i4] = birth_start_sec;
+              seg_timing_buf[i4 + 1u] = birth_end_sec;
+              seg_timing_buf[i4 + 2u] = life_sec;
+              seg_timing_buf[i4 + 3u] = fade_curve_id;
               seg_extra_buf[i2] = depth_norm;
               seg_extra_buf[i2 + 1u] = root_hue;
               ++count;
             }
+            if (clipped_growing)
+              break;
             prev_pos = cur_pos;
+            prev_birth_q8 = cur_birth_q8;
+            prev_noise = cur_noise;
           }
         }
       }
@@ -454,10 +495,15 @@ public:
     return Float32ViewValue(emscripten::val(emscripten::typed_memory_view(
         static_cast<size_t>(packed_segments) * 3u, seg_end_buf.data())));
   }
-  /** @brief Returns a temporary view over segment metadata `[birthSec, gen, energy, noise]`. */
+  /** @brief Returns a temporary view over segment metadata `[birthEndSec, gen, energy, noise]`. */
   Float32ViewValue segMetaView() const {
     return Float32ViewValue(emscripten::val(emscripten::typed_memory_view(
         static_cast<size_t>(packed_segments) * 4u, seg_meta_buf.data())));
+  }
+  /** @brief Returns a temporary view over segment timing `[birthStartSec, birthEndSec, lifeSec, fadeCurve]`. */
+  Float32ViewValue segTimingView() const {
+    return Float32ViewValue(emscripten::val(emscripten::typed_memory_view(
+        static_cast<size_t>(packed_segments) * 4u, seg_timing_buf.data())));
   }
   /** @brief Returns a temporary view over segment extra `[depthNorm, rootHue]`. */
   Float32ViewValue segExtraView() const {
@@ -495,6 +541,54 @@ public:
     return BranchTangentSampleValue(out);
   }
 
+  /** @brief Fills an RGBA equirectangular backdrop texture from the active noise field. */
+  void fillBackdropField(uint32_t width, uint32_t height, float phase) {
+    if (width == 0u || height == 0u) {
+      backdrop_bytes = 0u;
+      return;
+    }
+    const size_t total =
+        static_cast<size_t>(width) * static_cast<size_t>(height) * 4u;
+    if (backdrop_buf.size() < total)
+      backdrop_buf.resize(total);
+    backdrop_bytes = total;
+    const math::Vector loop = math::noise_sphere_loop_offset(phase);
+    const float scale = sim->active_params().noise_scale;
+    const auto &field = sim->noise_field();
+    const float inv_w = 1.0f / static_cast<float>(width);
+    const float inv_h = 1.0f / static_cast<float>(height);
+    for (uint32_t y = 0u; y < height; ++y) {
+      const float lat =
+          math::PI_F * (0.5f - (static_cast<float>(y) + 0.5f) * inv_h);
+      const float cos_lat = cosf(lat);
+      const float sin_lat = sinf(lat);
+      for (uint32_t x = 0u; x < width; ++x) {
+        const float lon =
+            (2.0f * math::PI_F) * ((static_cast<float>(x) + 0.5f) * inv_w) -
+            math::PI_F;
+        const math::Vector dir(cos_lat * cosf(lon), sin_lat,
+                               cos_lat * sinf(lon));
+        const float unit = hs::clamp(
+            0.5f + 0.5f * field.sample_scalar(dir, scale, loop), 0.0f, 1.0f);
+        const uint8_t v = static_cast<uint8_t>(lroundf(unit * 255.0f));
+        const size_t idx =
+            (static_cast<size_t>(y) * static_cast<size_t>(width) +
+             static_cast<size_t>(x)) *
+            4u;
+        backdrop_buf[idx] = v;
+        backdrop_buf[idx + 1u] = v;
+        backdrop_buf[idx + 2u] = v;
+        backdrop_buf[idx + 3u] = 255u;
+      }
+    }
+  }
+
+  /** @brief Returns a temporary view over the packed RGBA equirectangular backdrop texture. */
+  Uint8ViewValue backdropView() const {
+    return Uint8ViewValue(emscripten::val(
+        emscripten::typed_memory_view(backdrop_bytes, backdrop_buf.data())));
+  }
+
 private:
   static constexpr size_t ARENA_BYTES = 262144u;
   std::vector<uint8_t> arena_backing;
@@ -503,10 +597,13 @@ private:
   std::vector<float> seg_start_buf;
   std::vector<float> seg_end_buf;
   std::vector<float> seg_meta_buf;
+  std::vector<float> seg_timing_buf;
   std::vector<float> seg_extra_buf;
   std::vector<float> tip_pos_buf;
+  std::vector<uint8_t> backdrop_buf;
   uint32_t packed_segments = 0u;
   uint32_t packed_tips = 0u;
+  size_t backdrop_bytes = 0u;
 };
 
 /** @brief Registers BranchGrowthSession with Embind. */
@@ -517,14 +614,19 @@ inline void bind_branch_growth() {
       .function("setParams", &BranchGrowthSession::setParams)
       .function("commitStructural", &BranchGrowthSession::commitStructural)
       .function("advance", &BranchGrowthSession::advance)
+      .function("noisePhase", &BranchGrowthSession::noisePhase)
+      .function("setNoisePhase", &BranchGrowthSession::setNoisePhase)
       .function("stats", &BranchGrowthSession::stats)
       .function("packSegments", &BranchGrowthSession::packSegments)
       .function("packTips", &BranchGrowthSession::packTips)
       .function("segStartView", &BranchGrowthSession::segStartView)
       .function("segEndView", &BranchGrowthSession::segEndView)
       .function("segMetaView", &BranchGrowthSession::segMetaView)
+      .function("segTimingView", &BranchGrowthSession::segTimingView)
       .function("segExtraView", &BranchGrowthSession::segExtraView)
       .function("tipPosView", &BranchGrowthSession::tipPosView)
+      .function("fillBackdropField", &BranchGrowthSession::fillBackdropField)
+      .function("backdropView", &BranchGrowthSession::backdropView)
       .function("sampleNoiseScalar", &BranchGrowthSession::sampleNoiseScalar)
       .function("sampleTangentField", &BranchGrowthSession::sampleTangentField);
 }
