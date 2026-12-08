@@ -18,13 +18,13 @@ import argparse
 import glob
 import json
 import os
-from pathlib import Path
-from kicad_common import atomic_write_text, is_manifested
 import sys
+from pathlib import Path
 
 from constraints import (DEFAULT_CLASS_MINIMUMS, RULE_MINIMUMS,
                          UNPLACED_DEFAULT_CLASS, UNPLACED_RULES,
                          apply_project_floors, rule_shortfalls)
+from kicad_common import atomic_write_text, is_manifested
 
 OUT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 

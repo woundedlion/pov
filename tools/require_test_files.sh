@@ -29,9 +29,6 @@ root=$(dirname "$pattern")
 case "$pattern" in
   *.js|*.mjs|*.cjs|*.ts)
     javascript=1
-    if git rev-parse --show-toplevel >/dev/null 2>&1; then
-      root=.
-    fi
     ;;
   *) javascript=0 ;;
 esac

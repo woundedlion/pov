@@ -3,27 +3,24 @@ import copy
 import math
 import os
 import sys
-from pcb_emit import zone_sexpr
-from constraints import KEEPOUT_FLOORS
+
 import connectivity
 import sexp
-from constraints import (NEW_LAYOUT_RULES)
-from kicad_common import (uid, fmt, F, arc_points, footprint_pose,
-                          rotate_point)
-from pcb_model import COURTYARD_LAYERS
-from pcb_model import HERE
-from pcb_model import OUT
-from pcb_model import PCB_W
-from pcb_model import TEENSY_LIBID
-from pcb_model import TEENSY_MODEL_PATH
-from pcb_model import TERMINAL_LIBIDS
+from constraints import KEEPOUT_FLOORS, NEW_LAYOUT_RULES, is_hand_assembled
+from kicad_common import F, arc_points, fmt, footprint_pose, rotate_point, uid
+from pcb_emit import zone_sexpr
 from pcb_layouts import generation_context, terminal_edge_distances
-from pcb_pack import _boxes_overlap
-from pcb_pack import _rot_bb
-from pcb_pack import mounting_reserve_rects
-from pcb_pack import mounting_holes
-from pcb_model import MOUNTING_HOLE_FOOTPRINT
-from constraints import is_hand_assembled
+from pcb_model import (
+    COURTYARD_LAYERS,
+    HERE,
+    MOUNTING_HOLE_FOOTPRINT,
+    OUT,
+    PCB_W,
+    TEENSY_LIBID,
+    TEENSY_MODEL_PATH,
+    TERMINAL_LIBIDS,
+)
+from pcb_pack import _boxes_overlap, _rot_bb, mounting_holes, mounting_reserve_rects
 from revision_policy import circuit_policy
 
 
@@ -313,13 +310,13 @@ def embed(libid, ref, value, x, y, rot, pad_net, netid, path=None, locked=False,
             elif c[1] == "Value":
                 c[2] = value
     properties = circuit_policy(ctx.revision).part_properties
-    for name, value in properties.get(ref, {}).items():
+    for name, text in properties.get(ref, {}).items():
         existing = next((p for p in F(node, "property") if p[1] == name), None)
         if existing is not None:
-            existing[2] = value
+            existing[2] = text
         else:
             node.append(sexp.parse_one(
-                f'(property {sexp.quote(name)} {sexp.quote(value)} (at 0 0 0) '
+                f'(property {sexp.quote(name)} {sexp.quote(text)} (at 0 0 0) '
                 '(layer "F.Fab") (hide yes) (effects (font (size 1 1) (thickness 0.15))))'))
     rotate_text(node, rot)
     # assign pad nets by name; `consumed` collects the (ref, pad) keys that matched

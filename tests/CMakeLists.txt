@@ -126,7 +126,7 @@ _hs_header_isolation_checks(color
 _hs_header_isolation_checks(math
   DIR core/math
   GUARDED math_constants
-  GUARD "#if defined(HS_MATH_SCALAR_NOISE_H) || defined(FASTNOISELITE_H)\n#error math constants header imports noise\n#endif")
+  GUARD "#ifdef FASTNOISELITE_H\n#error math constants header imports noise\n#endif\nnamespace math { inline constexpr int value_noise_1d = 0; }")
 
 _hs_header_isolation_checks(pattern
   DIR core/pattern

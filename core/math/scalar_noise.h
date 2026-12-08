@@ -2,8 +2,7 @@
  * Required Notice: Copyright 2025 Gabriel Levy. All rights reserved.
  * Licensed under the PolyForm Noncommercial License 1.0.0
  */
-#ifndef HS_MATH_SCALAR_NOISE_H
-#define HS_MATH_SCALAR_NOISE_H
+#pragma once
 
 /** @file scalar_noise.h @brief Scalar hash and value noise. */
 
@@ -78,5 +77,3 @@ inline float value_noise_2d(float x, float y, uint32_t seed = 0) {
 }
 
 } // namespace math
-
-#endif
