@@ -3553,7 +3553,7 @@
 	)
 	(footprint "Resistor_SMD:R_0805_2012Metric"
 		(locked yes)
-		(at 52.27 24.2 0)
+		(at 48.3 24.2 0)
 		(uuid "17acbd1b-6e54-58ec-9e71-82b721ee9ddf")
 		(path "/0861a938-a9a7-5906-af4d-3d48d7ad861a")
 		(layer "F.Cu")
@@ -3670,7 +3670,7 @@
 	)
 	(footprint "Resistor_SMD:R_0805_2012Metric"
 		(locked yes)
-		(at 48.3 24.2 0)
+		(at 52.27 24.2 0)
 		(uuid "c97872a0-143f-5614-9234-c1855f6aeca9")
 		(path "/1029b670-2823-5746-aeec-7e5d344a83fe")
 		(layer "F.Cu")

@@ -175,17 +175,17 @@ class PrototypeContractTests(unittest.TestCase):
         self.assertTrue(check.check(committed_board_nets("1.3"), "1.3"))
 
     def test_led_resistors_follow_their_output_channels(self):
-        footprints = footprints_by_ref(self.board)
-        data_x = float(sexp.val(footprints["R_D1"], "at")[0])
-        clock_x = float(sexp.val(footprints["R_D2"], "at")[0])
-        self.assertGreater(data_x, clock_x)
-        nets = committed_board_nets("1.3")
-        for ref, pin, net in (("R_D1", "6", "DATA_SRC"), ("R_D2", "3", "CLK_SRC")):
-            self.assertIn(f"U1.{pin}", nets[net])
-            source_pad = next(p for p in F(footprints[ref], "pad") if str(p[1]) == "2")
-            self.assertEqual(sexp.val(source_pad, "net")[-1], f"/{net}")
-            self.assertLess(math.dist(pad_position(footprints[ref], "2"),
-                                      pad_position(footprints["U1"], pin)), 3)
+        for revision, data_pin, clock_pin in (("1.2", "3", "6"), ("1.3", "6", "3")):
+            footprints = footprints_by_ref(sexp.parse_one(
+                committed_board(revision).read_text(encoding="utf-8")))
+            nets = committed_board_nets(revision)
+            for ref, pin, net in (("R_D1", data_pin, "DATA_SRC"), ("R_D2", clock_pin, "CLK_SRC")):
+                with self.subTest(revision=revision, net=net):
+                    self.assertIn(f"U1.{pin}", nets[net])
+                    source_pad = next(p for p in F(footprints[ref], "pad") if str(p[1]) == "2")
+                    self.assertEqual(sexp.val(source_pad, "net")[-1], f"/{net}")
+                    self.assertLess(math.dist(pad_position(footprints[ref], "2"),
+                                              pad_position(footprints["U1"], pin)), 3)
 
     def test_front_layout_preserves_full_terminal_approaches(self):
         footprints = footprints_by_ref(self.board)
