@@ -90,6 +90,7 @@ inline int run_plot_scan_tests() {
   HS_RUN(test_stationary_column_mesh_skips_geometry_cache);
   HS_RUN(test_column_walk_chained_ring_plots_vertices_once);
   HS_RUN(test_column_walk_seam_taps_shade_at_their_times);
+  HS_RUN(test_column_walk_keeps_moving_edge_row_taps);
   HS_RUN(test_column_walks_splat_without_anti_aliasing_stage);
   HS_RUN(test_ring_column_walk_through_rigid_world_stages);
   HS_RUN(test_mesh_column_walk_draws_every_copy);

@@ -47,11 +47,14 @@ template <int W> struct SweptEdgeCull {
   /** @brief Highest unit-sphere y a canvas's column walk emits.
    * @tparam H Display height.
    * @param canvas Frame whose clip rows bound the walk.
-   * @return The height one row above the clip's render margin. */
-  template <int H> HS_HOT_INLINE static float top_of(const Canvas &canvas) {
+   * @param polar_pad Extra angular reach above the clip, radians.
+   * @return Height above the filter margin and angular pad. */
+  template <int H>
+  HS_HOT_INLINE static float top_of(const Canvas &canvas,
+                                    float polar_pad = 0.0f) {
+    const float row = float(canvas.clip().y_start - canvas.clip().margin - 1);
     return cosf(
-        fmaxf(0.0f, math::DisplayGeometry<H>::row_to_phi(float(
-                        canvas.clip().y_start - canvas.clip().margin - 1))));
+        fmaxf(0.0f, math::DisplayGeometry<H>::row_to_phi(row) - polar_pad));
   }
 
   /** @brief Highest direction that can light a physical row without tap motion.
@@ -175,8 +178,18 @@ template <int W, int H> struct ColumnWalkFrame {
    * @param canvas Frame whose clip bounds the walk.
    * @return The constants. */
   HS_HOT_FLASH_MEMBER static ColumnWalkFrame of(const Canvas &canvas) {
-    const float top = SweptEdgeCull<W>::template top_of<H>(canvas);
-    const float bottom = SweptEdgeCull<W>::template bottom_of<H>(canvas);
+    using Geometry = math::DisplayGeometry<H>;
+    constexpr float PROJECTION_ERROR =
+        2.0f * static_cast<float>(math::FAST_ACOS_MAX_ERROR);
+    // One column of sweep can shift a tap by this much even pole to pole.
+    constexpr float TAP_MOTION_ARC =
+        math::RADIANS_PER_COLUMN<W> + PROJECTION_ERROR * (1.0f + 2.0f / W);
+    const float top =
+        SweptEdgeCull<W>::template top_of<H>(canvas, TAP_MOTION_ARC);
+    const float row = float(canvas.clip().y_end + canvas.clip().margin);
+    const float pad = fmaxf(Geometry::RADIANS_PER_ROW, TAP_MOTION_ARC);
+    const float bottom =
+        cosf(fminf(math::PI_F, Geometry::row_to_phi(row) + pad));
     return {sinf(0.5f * math::RADIANS_PER_COLUMN<W>),
             cosf(0.5f * math::RADIANS_PER_COLUMN<W>),
             sinf(math::RADIANS_PER_COLUMN<W>),

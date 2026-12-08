@@ -577,6 +577,80 @@ inline void test_column_walk_seam_taps_shade_at_their_times() {
   }
 }
 
+/** @brief Row cutoffs retain a fast edge's taps shifted into the clip. */
+inline void test_column_walk_keeps_moving_edge_row_taps() {
+  constexpr int W = 288, H = 144, OWNER = 4;
+  constexpr float SPEED = 40.0f;
+  using Geometry = math::DisplayGeometry<H>;
+  const ScopedTemporalSampling sampling(true);
+  for (bool south : {false, true}) {
+    const float pole_phi = south ? math::PI_F : 0.0f;
+    const int inset =
+        fabsf(Geometry::phi_to_row(pole_phi) - float(south ? H - 1 : 0)) >= 2.5f
+            ? 0
+            : 4;
+    const int row = south ? H - 1 - inset : inset;
+    const float outward = south ? 1.0f : -1.0f;
+    for (float offset : {0.05f, 0.15f, 0.25f}) {
+      HS_CONTEXT("edge row", row);
+      auto render = [&](bool reference) {
+        StubEffect effect(W, H);
+        effect.set_clip(south ? 0 : row, south ? row + 1 : H, 0, W);
+        effect.set_margin(0);
+        std::array<Pixel, W> pixels;
+        {
+          Canvas canvas(effect);
+          ScratchScope a(scratch_arena_a), b(scratch_arena_b);
+          Spacetime::Worldlines<> motion;
+          motion.bind(scratch_arena_b, 2);
+          math::Vector vertices[2];
+          motion.begin_frame(2, false);
+          const float at = Spacetime::SamplingSurface<W>::time(OWNER);
+          const float start = row + outward * (1.0f + offset + SPEED * at);
+          for (int i = 0; i < 2; ++i)
+            motion.capture_end(i, math::pixel_to_vector<W, H>(
+                                      OWNER + 0.35f, start - outward * 2 * i));
+          motion.begin_frame(2, true);
+          for (int i = 0; i < 2; ++i) {
+            vertices[i] = math::pixel_to_vector<W, H>(
+                OWNER + 0.35f, start - outward * (SPEED + 2 * i));
+            motion.capture_end(i, vertices[i]);
+          }
+          const Plot::MeshEdge pair{0, 1};
+          const Plot::EdgeBatch batch{.count = 1,
+                                      .prepare = &Plot::prepare_timed_edge,
+                                      .vertices = vertices,
+                                      .motion = motion,
+                                      .pairs = &pair};
+          Fragments points;
+          points.bind(scratch_arena_a, 2);
+          const auto shade = [](const math::Vector &, Fragment &f, float) {
+            f.color = Color4(Pixel(65535, 32768, 16384), 0.5f);
+          };
+          Pipeline<W, H, Filter::Screen::AntiAlias<W, H>> pipeline;
+          PipelineRef erased(pipeline, Spacetime::Timed{});
+          auto setup = Plot::ColumnWalkFrame<W, H>::of(canvas);
+          if (reference) {
+            setup.top_y = 1.0f;
+            setup.bottom_y = -1.0f;
+            setup.cull =
+                Plot::SweptEdgeCull<W>(canvas.render_x_clip(), 1.0f, -1.0f);
+          }
+          Plot::rasterize_column_edges<W, H, {.timed = true}>(
+              erased, canvas, points, TimedShaderRef(shade), batch, nullptr,
+              SPEED * Geometry::RADIANS_PER_ROW, false, 0.0f, setup);
+          for (int x = 0; x < W; ++x)
+            pixels[x] = canvas(x, row);
+        }
+        return pixels;
+      };
+      const auto reference = render(true);
+      HS_EXPECT_GT(reference[OWNER + 1].r, 0);
+      HS_EXPECT_TRUE(render(false) == reference);
+    }
+  }
+}
+
 /** @brief Refined basis normalization stays unit across its input range. */
 inline void test_column_basis_normalization() {
   for (int i = 0; i <= 1024; ++i) {
