@@ -519,9 +519,10 @@ protected:
     finish_sources();
   }
 
-  /** @brief Tests whether each declared source can be sampled at its own layer.
+  /** @brief Rebinds sources into pairs for independent layer sampling.
    * @param layout Compiled source and mechanic declarations in layer order.
-   * @return Whether independent per-layer sampling is compatible. */
+   * @return True when sources were rebound, false when left unchanged.
+   * @details After rebinding, sample through shade_independent(). */
   HS_SIZE_FLASH_MEMBER bool
   bind_independent_sources(std::span<const LayerLayout> layout) {
     if (!simple_palette || !source_count || layout.size() != op_count)

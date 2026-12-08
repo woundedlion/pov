@@ -17,9 +17,8 @@
 
 /**
  * @file placed_material.h
- * @brief A prepared pullback pipeline bound as a material that draws sample
- * at local unit directions, with adapters for full-screen fields and surface
- * strokes drawn through a placement.
+ * @brief A prepared pullback pipeline bound as a material sampled at local
+ * unit directions, with adapters for full-screen fields and placed strokes.
  * @details A material holds one live prepared frame and re-prepares it in
  * place when a draw asks for another sweep time.
  */

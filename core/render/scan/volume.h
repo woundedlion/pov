@@ -755,8 +755,6 @@ struct Volume {
   /** @brief Validates arguments shared by the volume draw paths.
    * @tparam W Canvas width in pixels.
    * @tparam H Canvas height in pixels.
-   * @tparam PlaceFn Callable mapping a sweep index to a pulled placement, or
-   *         std::nullptr_t for the fixed and untransformed paths.
    * @tparam Shape Volume shape.
    * @tparam ShaderFn Fragment shader type.
    * @param canvas Destination canvas.
@@ -787,6 +785,8 @@ struct Volume {
    * @tparam Shape Volume shape.
    * @tparam ShaderFn Erased shader form; a TimedShaderRef runs only with
    *         COLUMNS.
+   * @tparam PlaceFn Callable mapping a sweep index to a pulled placement, or
+   *         std::nullptr_t for the fixed and untransformed paths.
    * @param pipeline Plotting pipeline receiving the final colors.
    * @param canvas Destination canvas.
    * @param bounds_center Bounding sphere centre.

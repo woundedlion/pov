@@ -4,6 +4,9 @@
  */
 #pragma once
 
+/** @file
+ * @brief Tests sphere tracing of domain-warped volumes. */
+
 #include "tests/sdf/common.h"
 #include <limits>
 #include <numbers>
@@ -228,9 +231,11 @@ inline double twisted_torus_distance(const math::Vector &p, double R, double r,
 
 /** @brief Twisted-torus dimensions and warp controls for the oracle cases. */
 struct TwistedTorusCase {
-  const char *label;
-  double R, r, A;
-  int n;
+  const char *label; ///< Context shown for a failing case.
+  double R,          ///< Torus major radius.
+      r,             ///< Torus tube radius.
+      A;             ///< Vertical warp amplitude.
+  int n;             ///< Warp cycles per revolution.
 };
 
 /** @brief Thin-tube fixture with a narrow minimum in the distance search. */

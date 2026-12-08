@@ -101,10 +101,6 @@ tests/scan/mesh_capture.h
 tests/scan/ring_raster.h
 tests/scan/stroke_contract.h
 tests/scan/volume_march.h
-tests/sdf/csg_combinators.h
-tests/sdf/face_oracles.h
-tests/sdf/interval_cull.h
-tests/sdf/warped_volume.h
 tests/shader_chain/default_chain_mirror.h
 tests/shader_chain/effect_cases.h
 tests/shader_chain/field_ops.h

@@ -4,6 +4,9 @@
  */
 #pragma once
 
+/** @file
+ * @brief Checks that SDF interval culling retains required pixels. */
+
 #include "tests/sdf/common.h"
 #include <numbers>
 
@@ -14,7 +17,14 @@ namespace hs_test::sdf_tests {
 // a pixel belonging to the shape.
 // ============================================================================
 
-/// Checks that a full-row request emitted no explicit spans.
+/**
+ * @brief Checks that a full-row request emits no explicit spans.
+ * @tparam W Canvas width in pixels.
+ * @tparam H Canvas height in pixels.
+ * @tparam Shape Shape exposing horizontal intervals.
+ * @param shape Shape requesting the full row.
+ * @param row Canvas row index.
+ */
 template <int W, int H, typename Shape>
 inline void expect_full_row_request(const Shape &shape, int row) {
   int spans = 0;
@@ -56,7 +66,14 @@ inline void scan_visited(SDF::Bounds bounds, Intervals &&intervals,
                           });
 }
 
-/** @brief Records the culled pixels visited for a shape. */
+/**
+ * @brief Records the pixels visited by a shape's cull walk.
+ * @tparam W Canvas width in pixels.
+ * @tparam H Canvas height in pixels.
+ * @tparam Shape Shape exposing vertical bounds and horizontal intervals.
+ * @param shape Shape under test.
+ * @param visited Output flags in row-major order.
+ */
 template <int W, int H, typename Shape>
 inline void cull_visited(const Shape &shape, std::vector<uint8_t> &visited) {
   scan_visited<W, H>(
@@ -73,7 +90,19 @@ struct CullCoverage {
   int visited;  ///< Pixels visited by the cull walk.
 };
 
-/** @brief Checks culled visits for every pixel selected by a distance predicate. */
+/**
+ * @brief Checks that the cull visits every pixel selected by a distance predicate.
+ * @tparam W Canvas width in pixels.
+ * @tparam H Canvas height in pixels.
+ * @tparam Shape Shape exposing cull bounds and distance.
+ * @tparam Predicate Callable selecting pixels by distance and pixel width.
+ * @param shape Shape under test.
+ * @param label Context shown for a failing case.
+ * @param kind Context shown for a failing pixel.
+ * @param predicate Selects the pixels that must be visited.
+ * @param require_cull Require fewer visits than a full canvas.
+ * @return Counts of pixels selected by the predicate and visited by the cull.
+ */
 template <int W, int H, typename Shape, typename Predicate>
 inline CullCoverage expect_cull_covers(const Shape &shape, const char *label,
                                        const char *kind, Predicate predicate,
@@ -735,10 +764,13 @@ inline void test_distorted_ring_cull_covers_interior_high_freq() {
 }
 
 /**
- * @brief Verifies the Face azimuth-interval cull covers every paintable pixel
- *        (including the outer AA fringe column at a silhouette edge).
- * @return The paintable-pixel count, so the caller confirms the case is non-trivial.
- * @details A pixel is paintable when its exact distance < pixel_width.
+ * @brief Checks a regular face's interval cull against its antialiasing fringe.
+ * @tparam W Canvas width in pixels.
+ * @tparam H Canvas height in pixels.
+ * @param sides Number of polygon sides.
+ * @param rho Angular radius in radians.
+ * @param axis Face center direction.
+ * @return Number of paintable pixels.
  */
 template <int W, int H>
 inline int expect_face_cull_covers_fringe(int sides, float rho,
@@ -954,7 +986,13 @@ inline void test_face_vertical_margin_tracks_pixel_width() {
   HS_EXPECT_EQ(shipping_bounds.y_max, original_bounds.y_max);
 }
 
-/** @brief Records the columns emitted by Face's fixed equatorial pad. */
+/**
+ * @brief Records the columns emitted by the fixed equatorial azimuth pad.
+ * @tparam W Canvas width in pixels.
+ * @tparam H Canvas height in pixels.
+ * @param face Prepared face supplying the scan intervals.
+ * @param visited Output flags in row-major order.
+ */
 template <int W, int H>
 inline void face_fixed_pad_visited(const SDF::PreparedFace &face,
                                    std::vector<uint8_t> &visited) {
@@ -973,7 +1011,13 @@ inline void face_fixed_pad_visited(const SDF::PreparedFace &face,
       visited);
 }
 
-/** @brief Counts paintable pixels missed by fixed and per-row azimuth pads. */
+/**
+ * @brief Counts paintable pixels missed by fixed and per-row azimuth pads.
+ * @tparam W Canvas width in pixels.
+ * @tparam H Canvas height in pixels.
+ * @param face Prepared face supplying the scan intervals.
+ * @return Miss counts for the fixed pad and per-row pad, in order.
+ */
 template <int W, int H>
 inline std::pair<int, int> face_fringe_misses(const SDF::PreparedFace &face) {
   if (!math::TrigLUT<W, H>::initialized)

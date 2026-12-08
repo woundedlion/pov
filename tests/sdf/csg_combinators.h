@@ -4,6 +4,9 @@
  */
 #pragma once
 
+/** @file
+ * @brief Tests distance and span composition for SDF combinators. */
+
 #include "tests/sdf/common.h"
 #include "tests/sdf/interval_cull.h"
 
@@ -154,8 +157,10 @@ struct MockSweptIntervalShape {
  *   the whole row with distance()", NOT that the shape covers the row.
  */
 struct MockFullWidthShape {
-  static constexpr bool BLENDS_SMOOTHLY = true;
-  /** @brief Claims all rows for full-scan fallback. */
+  static constexpr bool BLENDS_SMOOTHLY = true; ///< Enables smooth CSG bounds.
+  /** @brief Claims all rows for full-scan fallback.
+   * @tparam H Canvas height in pixels.
+   * @return Row bounds spanning the canvas. */
   template <int H> SDF::Bounds get_vertical_bounds() const {
     return {0, H - 1};
   }
@@ -179,8 +184,10 @@ struct MockFullWidthShape {
  * @details The protocol requires a false return to emit nothing.
  */
 struct MockEmitThenFullWidthShape {
-  static constexpr bool BLENDS_SMOOTHLY = true;
-  /** @brief Claims all rows for full-scan fallback. */
+  static constexpr bool BLENDS_SMOOTHLY = true; ///< Enables smooth CSG bounds.
+  /** @brief Claims all rows for full-scan fallback.
+   * @tparam H Canvas height in pixels.
+   * @return Row bounds spanning the canvas. */
   template <int H> SDF::Bounds get_vertical_bounds() const {
     return {0, H - 1};
   }
@@ -200,8 +207,17 @@ struct MockEmitThenFullWidthShape {
     return false;
   }
 };
-/** @brief Checks a row's spans as a set, in any emission order, under a
- *  caller label. */
+/**
+ * @brief Checks a row's spans as a set, in any emission order.
+ * @tparam W Canvas width in pixels.
+ * @tparam H Canvas height in pixels.
+ * @tparam Shape Shape exposing horizontal intervals.
+ * @param label Context shown for a failing span.
+ * @param shape Shape under test.
+ * @param row Canvas row index.
+ * @param expected Expected pairs of span endpoints.
+ * @param tolerance Absolute tolerance for each endpoint.
+ */
 template <int W, int H, typename Shape>
 inline void expect_spans(const char *label, const Shape &shape, int row,
                          std::span<const std::pair<float, float>> expected,

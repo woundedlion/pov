@@ -4,6 +4,9 @@
  */
 #pragma once
 
+/** @file
+ * @brief Compares face rasterization and distance with independent oracles. */
+
 #include "tests/sdf/common.h"
 
 namespace hs_test::sdf_tests {
@@ -157,7 +160,13 @@ inline void test_face_sector_backtrack_sign() {
   HS_EXPECT_EQ(admitted, 3);
 }
 
-/** @brief Double-precision all-segment distance and ray parity. */
+/**
+ * @brief Computes polygon distance and ray parity in double precision.
+ * @param face Face supplying the planar polygon.
+ * @param px Probe x in the face plane.
+ * @param py Probe y in the face plane.
+ * @return Signed point-to-polygon distance, negative inside.
+ */
 inline double double_polygon_distance(const SDF::PreparedFace &face, float px,
                                       float py) {
   std::array<OraclePoint2D, SDF::FaceScratchBuffer::MAX_VERTS> polygon;
@@ -492,9 +501,17 @@ inline void test_face_tied_rows_match_oracle() {
   HS_EXPECT_LT(stats.max_error, 1e-5);
 }
 
-/** @brief Records covered face pixels and checks each offered coordinate. */
+/**
+ * @brief Records covered face pixels and checks each offered coordinate.
+ * @tparam W Canvas width in pixels.
+ * @tparam H Canvas height in pixels.
+ */
 template <int W, int H> struct FaceOraclePipeline {
+  /// Covered pixels in row-major order.
   std::vector<bool> covered = std::vector<bool>(W * H);
+  /** @brief Validates and records a pixel coordinate.
+   * @param x Column index.
+   * @param y Row index. */
   void plot_in_bounds(Canvas &, int x, int y, const Pixel &, uint16_t, float) {
     HS_EXPECT_GE(x, 0);
     HS_EXPECT_LT(x, W);
@@ -506,7 +523,12 @@ template <int W, int H> struct FaceOraclePipeline {
   }
 };
 
-/** @brief Shipping recipe probes preserve distance, sign and palette depth. */
+/**
+ * @brief Checks distance, sign and palette depth for a shipping recipe mesh.
+ * @tparam W Canvas width in pixels.
+ * @tparam H Canvas height in pixels.
+ * @param mesh Baked recipe mesh under test.
+ */
 template <int W, int H>
 inline void check_face_shipping_recipes_match_oracle(const PolyMesh &mesh) {
   HS_CONTEXT("grid", W, H);
