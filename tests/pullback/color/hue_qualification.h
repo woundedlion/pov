@@ -12,6 +12,23 @@
 
 namespace hs_test::pullback_tests {
 
+/** @brief Snapshot clocks need sequence headroom and matching hues. */
+inline void test_generated_palette_snapshot_sequence() {
+  using Bank = GeneratedPaletteBank;
+  Bank::Snapshot snapshot{};
+  const auto set_sequence = [&](uint32_t sequence) {
+    snapshot.hues.fill((sequence - 1) * Bank::HUE_STEP);
+    for (auto &clock : snapshot.cycles)
+      clock.next_sequence = sequence;
+  };
+  set_sequence(Bank::MAX_SNAPSHOT_SEQUENCE);
+  HS_EXPECT_TRUE(Bank::valid_snapshot(snapshot));
+  ++snapshot.hues.front();
+  HS_EXPECT_FALSE(Bank::valid_snapshot(snapshot));
+  set_sequence(Bank::MAX_SNAPSHOT_SEQUENCE + 1);
+  HS_EXPECT_FALSE(Bank::valid_snapshot(snapshot));
+}
+
 /**
  * @brief Cached hue modulation meets channel bounds across reachable palette intervals.
  * @details The QUICK tier runs a pairwise-covering subset of the offset,

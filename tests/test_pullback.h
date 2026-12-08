@@ -2026,6 +2026,7 @@ inline int run_pullback_tests() {
   HS_RUN(test_pullback_palette_lab_qualification);
   HS_RUN(test_pullback_modulation_lut_qualification);
   HS_RUN(test_pullback_cached_hue_qualification);
+  HS_RUN(test_generated_palette_snapshot_sequence);
   HS_RUN(test_pullback_shared_lab_dispatch);
   HS_RUN(test_pullback_paired_color_dispatch);
   HS_RUN(test_pullback_paired_palette_controls);
