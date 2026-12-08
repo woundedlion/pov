@@ -369,16 +369,16 @@ sort_shell_layers(ShellLayerStorage &storage, int count) {
  * @tparam DIMENSIONS Ambient dimension count.
  */
 template <int DIMENSIONS> struct ShellMarchRay {
-  const Raycast::PreparedCamera &camera; ///< Prepared view embedding.
-  const float (&d_value)[DIMENSIONS];    ///< Ambient ray direction.
-  const int (&other)[DIMENSIONS - 1];    ///< Transverse axis indices.
-  const float (&d)[DIMENSIONS - 1];      ///< Transverse ray direction.
-  int k;                                 ///< Dominant axis.
-  float cell;                            ///< World cell size.
-  float a;                               ///< Squared ray length.
-  float inverse_a;                       ///< Reciprocal of a.
-  float near;                            ///< Near ray bound.
-  float far;                             ///< Far ray bound.
+  const Raycast::PreparedCamera &camera;     ///< Prepared view embedding.
+  const float (&ambient)[DIMENSIONS];        ///< Ambient ray direction.
+  const int (&other)[DIMENSIONS - 1];        ///< Transverse axis indices.
+  const float (&transverse)[DIMENSIONS - 1]; ///< Transverse ray direction.
+  int k;                                     ///< Dominant axis.
+  float cell;                                ///< World cell size.
+  float a;                                   ///< Squared ray length.
+  float inverse_a;                           ///< Reciprocal of a.
+  float near;                                ///< Near ray bound.
+  float far;                                 ///< Far ray bound.
   float inverse_radius; ///< Reciprocal sphere radius for incidence.
   float radius;         ///< Sphere radius in world units.
   bool filtered;        ///< Whether the footprint is filtered.
@@ -409,7 +409,7 @@ retain_shell_candidate(const PreparedPeriodicShells &prepared,
   float offset2 = 0, along = 0;
   for (int n = 0; n < OTHERS; ++n) {
     offset2 += e[n] * e[n];
-    along += e[n] * ray.d[n];
+    along += e[n] * ray.transverse[n];
   }
   if (!(offset2 - along * along < reach2))
     return;
@@ -424,7 +424,7 @@ retain_shell_candidate(const PreparedPeriodicShells &prepared,
   const auto at = [&](float u, float (&point)[DIMENSIONS])
                       __attribute__((always_inline)) {
                         for (int axis = 0; axis < DIMENSIONS; ++axis)
-                          point[axis] = gradient[axis] + u * ray.d_value[axis];
+                          point[axis] = gradient[axis] + u * ray.ambient[axis];
                       };
   if (discriminant >= 0) {
     const float root_value = sqrtf(discriminant);
@@ -623,37 +623,41 @@ __attribute__((always_inline)) inline ShellSample trace_periodic_shells_3d(
     const PreparedPeriodicShells &prepared,
     const Raycast::PreparedCamera &camera, const math::Vector &direction,
     const Raycast::TraceLimits &limits, const Raycast::Appearance &appearance) {
-  const auto &e = camera.embedding.m;
-  const float d[3] = {
-      e[0][0] * direction.x + e[0][1] * direction.y + e[0][2] * direction.z,
-      e[1][0] * direction.x + e[1][1] * direction.y + e[1][2] * direction.z,
-      e[2][0] * direction.x + e[2][1] * direction.y + e[2][2] * direction.z};
+  const auto &embedding = camera.embedding.m;
+  const float ambient[3] = {
+      embedding[0][0] * direction.x + embedding[0][1] * direction.y +
+          embedding[0][2] * direction.z,
+      embedding[1][0] * direction.x + embedding[1][1] * direction.y +
+          embedding[1][2] * direction.z,
+      embedding[2][0] * direction.x + embedding[2][1] * direction.y +
+          embedding[2][2] * direction.z};
   const float cell = prepared.geometry.cell_size;
   const float inverse_cell = prepared.inverse_cell;
   const float radial_start = camera.radial_start;
-  int k = fabsf(d[1]) > fabsf(d[0]) ? 1 : 0;
-  if (fabsf(d[2]) > fabsf(d[k]))
+  int k = fabsf(ambient[1]) > fabsf(ambient[0]) ? 1 : 0;
+  if (fabsf(ambient[2]) > fabsf(ambient[k]))
     k = 2;
   const int i = k == 0 ? 1 : 0;
   const int j = k == 2 ? 1 : 2;
-  const float a = d[0] * d[0] + d[1] * d[1] + d[2] * d[2];
+  const float a = ambient[0] * ambient[0] + ambient[1] * ambient[1] +
+                  ambient[2] * ambient[2];
   // a is 1 to rounding, so one Newton step from 1 is its reciprocal.
   const float inverse_a = 2 - a;
   const float origin_k =
-      (camera.center[k] + d[k] * radial_start) * inverse_cell;
-  const float inverse_dk = 1 / d[k];
+      (camera.center[k] + ambient[k] * radial_start) * inverse_cell;
+  const float inverse_dk = 1 / ambient[k];
   const float step_value = fabsf(inverse_dk);
   const float near = camera.interval.near;
   const float far = camera.interval.far;
   const float last = far * inverse_cell + .5f * step_value;
-  float tau =
-      (rintf(origin_k + near * inverse_cell * d[k]) - origin_k) * inverse_dk;
-  float y =
-      (camera.center[i] + d[i] * radial_start) * inverse_cell + tau * d[i];
-  float z =
-      (camera.center[j] + d[j] * radial_start) * inverse_cell + tau * d[j];
-  const float dy = d[i] * step_value;
-  const float dz = d[j] * step_value;
+  float tau = (rintf(origin_k + near * inverse_cell * ambient[k]) - origin_k) *
+              inverse_dk;
+  float y = (camera.center[i] + ambient[i] * radial_start) * inverse_cell +
+            tau * ambient[i];
+  float z = (camera.center[j] + ambient[j] * radial_start) * inverse_cell +
+            tau * ambient[j];
+  const float dy = ambient[i] * step_value;
+  const float dz = ambient[j] * step_value;
   // Clearance bound in cells at the layer, padded by the farthest a closest
   // approach can sit from its layer crossing.
   const float half_rate = .5f * prepared.footprint.angular_radius;
@@ -674,7 +678,8 @@ __attribute__((always_inline)) inline ShellSample trace_periodic_shells_3d(
                                  layers, result, composite);
   };
   // a layer within rounding of last holds nothing nearer than far.
-  const float additional = tau <= last ? (last - tau) * fabsf(d[k]) : -1.0f;
+  const float additional =
+      tau <= last ? (last - tau) * fabsf(ambient[k]) : -1.0f;
   const bool truncated = additional >= static_cast<float>(limits.max_steps);
   const int layer_limit =
       truncated ? limits.max_steps : static_cast<int>(additional) + 1;
@@ -682,7 +687,7 @@ __attribute__((always_inline)) inline ShellSample trace_periodic_shells_3d(
     const float ey = y - rintf(y);
     const float ez = z - rintf(z);
     const float offset2 = ey * ey + ez * ez;
-    const float along = ey * d[i] + ez * d[j];
+    const float along = ey * ambient[i] + ez * ambient[j];
     if (offset2 - along * along < reach * reach) {
       if (!emit_single_owner_shell<SHADED>(prepared, tau, cell, along, offset2,
                                            a, inverse_a, half_inverse_radius,
@@ -737,18 +742,18 @@ __attribute__((always_inline)) inline ShellSample trace_periodic_shells_march(
   static_assert(DIMENSIONS == 3 || DIMENSIONS == 4);
   constexpr int OTHERS = DIMENSIONS - 1;
   static_assert((2 << OTHERS) <= ShellLayerStorage::CAPACITY);
-  const auto &e_value = camera.embedding.m;
-  float d_value[DIMENSIONS];
+  const auto &embedding = camera.embedding.m;
+  float ambient[DIMENSIONS];
   for (int axis = 0; axis < DIMENSIONS; ++axis)
-    d_value[axis] = e_value[axis][0] * direction.x +
-                    e_value[axis][1] * direction.y +
-                    e_value[axis][2] * direction.z;
+    ambient[axis] = embedding[axis][0] * direction.x +
+                    embedding[axis][1] * direction.y +
+                    embedding[axis][2] * direction.z;
   const float cell = prepared.geometry.cell_size;
   const float inverse_cell = prepared.inverse_cell;
   const float radial_start = camera.radial_start;
   int k = 0;
   for (int axis = 1; axis < DIMENSIONS; ++axis)
-    if (fabsf(d_value[axis]) > fabsf(d_value[k]))
+    if (fabsf(ambient[axis]) > fabsf(ambient[k]))
       k = axis;
   int other[OTHERS];
   for (int axis = 0, n = 0; axis < DIMENSIONS; ++axis)
@@ -756,10 +761,10 @@ __attribute__((always_inline)) inline ShellSample trace_periodic_shells_march(
       other[n++] = axis;
   float a = 0;
   for (int axis = 0; axis < DIMENSIONS; ++axis)
-    a += d_value[axis] * d_value[axis];
+    a += ambient[axis] * ambient[axis];
   // a is 1 to rounding, so one Newton step from 1 is its reciprocal.
   const float inverse_a = 2 - a;
-  const float inverse_dk = 1 / d_value[k];
+  const float inverse_dk = 1 / ambient[k];
   const float step_value = fabsf(inverse_dk);
   const float near = camera.interval.near;
   const float far = camera.interval.far;
@@ -772,19 +777,19 @@ __attribute__((always_inline)) inline ShellSample trace_periodic_shells_march(
   const float last =
       far * inverse_cell + (WIDE ? fmaxf(.5f, widest) : .5f) * step_value;
   const float origin_k =
-      (camera.center[k] + d_value[k] * radial_start) * inverse_cell;
-  float tau = (rintf(origin_k + near * inverse_cell * d_value[k]) - origin_k) *
+      (camera.center[k] + ambient[k] * radial_start) * inverse_cell;
+  float tau = (rintf(origin_k + near * inverse_cell * ambient[k]) - origin_k) *
               inverse_dk;
   if constexpr (WIDE)
     tau -= fmaxf(0.0f, ceilf(widest - .5f)) * step_value;
-  float position[OTHERS], rate[OTHERS], d[OTHERS];
+  float position[OTHERS], rate[OTHERS], transverse[OTHERS];
   for (int n = 0; n < OTHERS; ++n) {
     const int axis = other[n];
-    d[n] = d_value[axis];
-    rate[n] = d_value[axis] * step_value;
+    transverse[n] = ambient[axis];
+    rate[n] = ambient[axis] * step_value;
     position[n] =
-        (camera.center[axis] + d_value[axis] * radial_start) * inverse_cell +
-        tau * d_value[axis];
+        (camera.center[axis] + ambient[axis] * radial_start) * inverse_cell +
+        tau * ambient[axis];
   }
   // Clearance bound in cells at the layer, padded by the farthest a closest
   // approach can sit from its layer crossing; over |D_k| it bounds the
@@ -799,8 +804,8 @@ __attribute__((always_inline)) inline ShellSample trace_periodic_shells_march(
   const float inverse_radius = SHADED ? 1 / radius : 0.0f;
 
   const ShellMarchRay<DIMENSIONS> ray{
-      camera, d_value, other,          d,      k,       cell, a, inverse_a,
-      near,   far,     inverse_radius, radius, filtered};
+      camera,    ambient, other, transverse,     k,      cell,    a,
+      inverse_a, near,    far,   inverse_radius, radius, filtered};
 
   ShellSample result;
   LayerComposite composite;
@@ -810,7 +815,7 @@ __attribute__((always_inline)) inline ShellSample trace_periodic_shells_march(
   float cutoff = INFINITY;
   // a layer within rounding of last holds nothing nearer than far.
   const float additional =
-      tau <= last ? (last - tau) * fabsf(d_value[k]) : -1.0f;
+      tau <= last ? (last - tau) * fabsf(ambient[k]) : -1.0f;
   const bool truncated = additional >= static_cast<float>(limits.max_steps);
   const int layer_limit =
       truncated ? limits.max_steps : static_cast<int>(additional) + 1;
