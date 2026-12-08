@@ -21,7 +21,8 @@ inline void expect_arm_symmetric(std::span<const float> pixels) {
     for (int x = 0; x < DEFAULT_W / 2; ++x) {
       energy += pixels[y * DEFAULT_W + x];
       HS_EXPECT_NEAR(pixels[y * DEFAULT_W + x],
-                     pixels[y * DEFAULT_W + x + DEFAULT_W / 2], 3e-5f);
+                     pixels[y * DEFAULT_W + x + DEFAULT_W / 2],
+                     2.0f / 65535.0f);
     }
   HS_EXPECT_GT(energy, 0.01f);
 }

@@ -212,12 +212,12 @@ struct MobiusRingsWhiteBox {
           [&](bool timed, float t, float shift) {
             return render<96, 20>(timed, t, shift, direction, {.wrap = true});
           },
-          "MobiusRings wrap 96x20");
+          "MobiusRings wrap 96x20", {.bidirectional = true});
       seam_compare_render<288, 144>(
           [&](bool timed, float t, float shift) {
             return render<288, 144>(timed, t, shift, direction, {.wrap = true});
           },
-          "MobiusRings wrap 288x144");
+          "MobiusRings wrap 288x144", {.bidirectional = true});
     }
     for (int count_change : {-1, 1}) {
       HS_CONTEXT("count_change", count_change);

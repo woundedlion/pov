@@ -533,6 +533,45 @@ inline void test_column_walk_chained_ring_plots_vertices_once() {
   }
 }
 
+/** @brief Chained local-lattice edges keep joint brightness near mid-edge brightness. */
+inline void test_column_local_lattice_joint_brightness() {
+  constexpr int W = 288, H = 144, COLUMN = 60, JOINT = 60;
+  const ScopedTemporalSampling sampling(true);
+  // Meridian lengths whose local pitches give 10.02 and 10.5 intervals.
+  for (float length : {9.01333f, 9.44479f}) {
+    HS_CONTEXT("meridian length x1000", std::lround(length * 1000.0f));
+    hs_test::StubEffect effect(W, H);
+    Pipeline<W, H, Filter::Screen::AntiAlias<W, H>> pipeline;
+    {
+      Canvas canvas(effect);
+      ScratchScope a(scratch_arena_a), b(scratch_arena_b);
+      const auto edges = chain_edges(scratch_arena_b);
+      const TimedMeshFixture mesh{
+          {math::pixel_to_vector<W, H>(float(COLUMN), JOINT - length),
+           math::pixel_to_vector<W, H>(float(COLUMN), float(JOINT)),
+           math::pixel_to_vector<W, H>(float(COLUMN), JOINT + length)}};
+      const auto shader = [](const math::Vector &, Fragment &f, float) {
+        f.color = Color4(Pixel(65535, 65535, 65535), 0.1f);
+      };
+      Plot::GeometryCallback geometry;
+      geometry.chained = true;
+      geometry.rigid_lattice = true;
+      Plot::Mesh::draw_timed<W, H>(pipeline, canvas, mesh, edges, shader,
+                                   geometry);
+    }
+    effect.advance_display();
+    uint16_t middle_peak = 0;
+    for (int row = JOINT - 6; row <= JOINT - 4; ++row)
+      middle_peak = std::max(middle_peak, effect.get_pixel(COLUMN, row).r);
+    uint16_t joint_peak = 0;
+    for (int row = JOINT - 1; row <= JOINT + 1; ++row)
+      joint_peak = std::max(joint_peak, effect.get_pixel(COLUMN, row).r);
+    HS_EXPECT_GT(middle_peak, 0u);
+    HS_EXPECT_GT(joint_peak, 0u);
+    HS_EXPECT_LE(float(joint_peak), 1.2f * float(middle_peak));
+  }
+}
+
 /** @brief A still edge across an arm seam splats each tap column in the
  *         color shaded at that column's time, on both sides of the seam. */
 inline void test_column_walk_seam_taps_shade_at_their_times() {
