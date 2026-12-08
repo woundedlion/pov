@@ -6,6 +6,7 @@
 
 #include <array>
 #include <type_traits>
+#include <utility>
 #include "core/memory.h"
 #include "core/render/shading.h"
 #include "core/color/color.h"
@@ -242,6 +243,22 @@ private:
     }
   }
 
+  template <int W, int H, bool TEMPORARY = false, typename ShaderFn>
+  HS_HOT_INLINE static decltype(auto)
+  sample_column(ShaderFn &shader, float cos_theta, float sin_theta, int y) {
+    const float sin_phi = math::TrigLUT<W, H>::sin_phi[y];
+    const float cos_phi = math::TrigLUT<W, H>::cos_phi[y];
+    if constexpr (std::is_invocable_v<ShaderFn &, float, float>)
+      return shader(sin_phi, cos_phi);
+    else {
+      math::Vector view(sin_phi * cos_theta, cos_phi, sin_phi * sin_theta);
+      if constexpr (TEMPORARY)
+        return shader(std::move(view));
+      else
+        return shader(std::as_const(view));
+    }
+  }
+
   // Shades one column's clipped rows with its prepared shader.
   template <int W, int H, typename ShaderFn>
   __attribute__((always_inline)) static void shade_column(Canvas &canvas, int x,
@@ -252,17 +269,7 @@ private:
     const float cos_theta = math::TrigLUT<W, H>::cos_theta(x);
     const float sin_theta = math::TrigLUT<W, H>::sin_theta[x];
     for (int y = clip.render_y_start(); y < end; ++y) {
-      const float sin_phi = math::TrigLUT<W, H>::sin_phi[y];
-      const auto color = [&]() HS_HOT_INLINE {
-        if constexpr (std::is_invocable_v<ShaderFn &, float, float>)
-          return shader(sin_phi, math::TrigLUT<W, H>::cos_phi[y]);
-        else {
-          const math::Vector view(sin_phi * cos_theta,
-                                  math::TrigLUT<W, H>::cos_phi[y],
-                                  sin_phi * sin_theta);
-          return shader(view);
-        }
-      }();
+      const auto color = sample_column<W, H>(shader, cos_theta, sin_theta, y);
       if constexpr (std::is_same_v<std::decay_t<decltype(color)>, Pixel>)
         pixels[y * W + x] = color;
       else
@@ -365,17 +372,15 @@ public:
           continue;
         const int x = c + arm * (W / 2);
         auto shader = prepare(state, x);
+        const float cos_theta =
+            SAMPLES == 1 ? math::TrigLUT<W, H>::cos_theta(x) : 0.0f;
+        const float sin_theta =
+            SAMPLES == 1 ? math::TrigLUT<W, H>::sin_theta[x] : 0.0f;
         for (int y = y_begin; y < y_end; ++y) {
           Premultiplied source;
           if constexpr (SAMPLES == 1) {
-            const float sine = math::TrigLUT<W, H>::sin_phi[y];
-            const float cosine = math::TrigLUT<W, H>::cos_phi[y];
-            if constexpr (std::is_invocable_v<decltype(shader) &, float, float>)
-              source = premultiply(shader(sine, cosine));
-            else
-              source = premultiply(shader(
-                  math::Vector(sine * math::TrigLUT<W, H>::cos_theta(x), cosine,
-                               sine * math::TrigLUT<W, H>::sin_theta[x])));
+            source = premultiply(
+                sample_column<W, H, true>(shader, cos_theta, sin_theta, y));
           } else {
             SsaaGrid<W, H> row = grid;
             row.set_row(y);
