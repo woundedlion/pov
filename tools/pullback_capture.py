@@ -9,6 +9,7 @@ import sys
 from pathlib import Path
 
 from generate_pullback_manifest_header import (
+    CONFIGURATIONS,
     ManifestError,
     protocol_definition,
     load_and_validate,
@@ -271,7 +272,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "--configuration",
-        choices=("native-debug", "wasm-release", "wasm-strict-fp"),
+        choices=CONFIGURATIONS,
     )
     parser.add_argument("--manifest-dir", type=Path, required=True)
     parser.add_argument("--operations-output", type=Path)

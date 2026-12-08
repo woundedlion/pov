@@ -23,6 +23,9 @@ TOPOLOGY_FIELDS = (
     "inner_curl_integrator", "inner_polar_harmonic",
 )
 CASE_IDS = {"default", "endpoint_min", "endpoint_max", "interior"}
+CONFIGURATIONS = ("native-debug", "wasm-release", "wasm-strict-fp")
+RESOLUTIONS = ((96, 20), (288, 144))
+RESOLUTION_KEYS = {f"{width}x{height}" for width, height in RESOLUTIONS}
 PROTOCOL_DEFINITION = Path(__file__).with_name("pullback_operations.def")
 SCHEMA_DRAFT = "https://json-schema.org/draft/2020-12/schema"
 SCHEMA_ROOT_REFS = {"#/$defs/programManifest", "#/$defs/oracleManifest"}
@@ -218,7 +221,7 @@ def _validate_programs(document: dict, path: Path) -> None:
              f"{path}: unknown corpus generator")
     _require(type(corpus.get("version")) is int and corpus["version"] == 1,
              f"{path}: corpus.version must be 1")
-    _require(corpus.get("resolutions") == [[96, 20], [288, 144]],
+    _require(corpus.get("resolutions") == [list(size) for size in RESOLUTIONS],
              f"{path}: both roster resolutions are required")
     probe_operations = corpus.get("probe_operations")
     _require(isinstance(probe_operations, dict) and probe_operations,
@@ -339,8 +342,7 @@ def _validate_oracle(document: dict, path: Path) -> None:
         resolutions = metric.get("resolution_baselines")
         if metric.get("domain") == "FRAMEBUFFER":
             _require(isinstance(configurations, dict) and
-                     set(configurations) == {"native-debug", "wasm-release",
-                                             "wasm-strict-fp"} and
+                     set(configurations) == set(CONFIGURATIONS) and
                      all(_is_number(value) and value >= 0
                          for value in configurations.values()),
                      f"{path}: framebuffer configuration baselines are required")
@@ -349,7 +351,7 @@ def _validate_oracle(document: dict, path: Path) -> None:
             _require(isinstance(resolutions, dict) and
                      set(resolutions) == set(configurations) and
                      all(isinstance(values, dict) and
-                         set(values) == {"96x20", "288x144"} and
+                         set(values) == RESOLUTION_KEYS and
                          all(_is_number(value) and value >= 0
                              for value in values.values())
                          for values in resolutions.values()),
