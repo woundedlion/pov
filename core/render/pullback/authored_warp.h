@@ -208,7 +208,7 @@ struct ConfiguredVectorNoise
    * @return Noise-loop and vector frame. */
   static Prepared prepare(const FrameState &frame) {
     const auto &params = State::params(frame);
-    HS_CHECK(params.basis <= static_cast<uint8_t>(math::NoiseBasis::RIDGED3) &&
+    HS_CHECK(params.basis < std::size(AuthoredVectorNoiseParams::BASIS_IDS) &&
                  valid_envelope(params.envelope),
              "invalid vector-noise topology");
     return State::prepare(frame);
@@ -279,7 +279,7 @@ struct ConfiguredCurlFlow : CurlFlow<State, math::NoiseBasis::SIMPLEX, Euler1> {
    * @return Noise-loop offset. */
   static Prepared prepare(const FrameState &frame) {
     const auto &params = State::params(frame);
-    HS_CHECK(params.basis <= static_cast<uint8_t>(math::NoiseBasis::RIDGED3) &&
+    HS_CHECK(params.basis < std::size(AuthoredCurlFlowParams::BASIS_IDS) &&
                  params.integrator <
                      std::size(AuthoredCurlFlowParams::INTEGRATOR_IDS),
              "invalid curl-flow topology");

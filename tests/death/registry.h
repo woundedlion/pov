@@ -385,12 +385,12 @@ inline const Case *all_cases(int &n) {
               {"authored_vector_noise_invalid_basis",
                case_authored_vector_noise_invalid_basis,
                "core/render/pullback/authored_warp.h",
-               "(params.basis <= static_cast<uint8_t>(math::NoiseBasis::RIDGED3) && "
+               "(params.basis < std::size(AuthoredVectorNoiseParams::BASIS_IDS) && "
                "valid_envelope(params.envelope)) invalid vector-noise topology"},
               {"authored_vector_noise_invalid_envelope",
                case_authored_vector_noise_invalid_envelope,
                "core/render/pullback/authored_warp.h",
-               "(params.basis <= static_cast<uint8_t>(math::NoiseBasis::RIDGED3) && "
+               "(params.basis < std::size(AuthoredVectorNoiseParams::BASIS_IDS) && "
                "valid_envelope(params.envelope)) invalid vector-noise topology"},
               {"authored_polar_chart_invalid_mode",
                case_authored_polar_chart_invalid_mode,
@@ -399,11 +399,11 @@ inline const Case *all_cases(int &n) {
               {"authored_curl_flow_invalid_integrator",
                case_authored_curl_flow_invalid_integrator,
                "core/render/pullback/authored_warp.h",
-               "(params.basis <= static_cast<uint8_t>(math::NoiseBasis::RIDGED3) && params.integrator < std::size(AuthoredCurlFlowParams::INTEGRATOR_IDS)) invalid curl-flow topology"},
+               "(params.basis < std::size(AuthoredCurlFlowParams::BASIS_IDS) && params.integrator < std::size(AuthoredCurlFlowParams::INTEGRATOR_IDS)) invalid curl-flow topology"},
               {"authored_projected_noise_invalid_basis",
                case_authored_projected_noise_invalid_basis,
                "core/render/pullback/authored_source.h",
-               "(State::params(frame).basis <= static_cast<uint8_t>(math::NoiseBasis::RIDGED3)) invalid projected-noise basis"},
+               "(State::params(frame).basis < std::size(AuthoredProjectedNoiseSourceParams::BASIS_IDS)) invalid projected-noise basis"},
               {"authored_sample_invalid_weight_mode",
                case_authored_sample_invalid_weight_mode,
                "core/render/pullback/authored_sample.h",

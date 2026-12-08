@@ -39,8 +39,8 @@ struct ConfiguredProjectedNoise
    * @param frame Current frame.
    * @return Noise-loop offset. */
   static Prepared prepare(const FrameState &frame) {
-    HS_CHECK(State::params(frame).basis <=
-                 static_cast<uint8_t>(math::NoiseBasis::RIDGED3),
+    HS_CHECK(State::params(frame).basis <
+                 std::size(AuthoredProjectedNoiseSourceParams::BASIS_IDS),
              "invalid projected-noise basis");
     return Base::prepare(frame);
   }
