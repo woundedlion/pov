@@ -160,10 +160,12 @@ protected branch's `CI green` status is the authoritative correctness gate.
   (the fast-math optimized flavour stays in CI: its bit patterns differ here),
   plus the local-only Windows suite. The optimized, WASM and firmware-warning
   jobs are manual (`bash tools/local_ci.sh --commit <sha> -- <job>...` runs
-  named jobs in the dedicated worktree); the PCB and
-  Python suites run only when the commit changes one of their inputs; and the
-  native, Python and PCB jobs run as lanes beside the others, their build and
-  worker fan-out capped. `bash tools/local_ci.sh
+  named jobs in the dedicated worktree). The PCB and Python suites run only
+  when the commit changes one of their inputs. The PCB job runs before the
+  concurrent lanes to isolate KiCad from native compilation. The native and
+  Python jobs run alongside the remaining checks.
+  `CMAKE_BUILD_PARALLEL_LEVEL` and `HS_PYTHON_TEST_WORKERS` cap their fan-out.
+  `bash tools/local_ci.sh
   --list` prints each job's local runner or the reason it cannot run locally,
   and `--check` fails when a `ci.yml` job has neither.
   It runs in a dedicated worktree beside the checkout

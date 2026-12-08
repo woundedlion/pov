@@ -54,11 +54,12 @@ MANUAL=(optimized-tests wasm teensy-warnings)
 
 # Lanes that run beside the other jobs, each one's jobs in order; jobs that
 # share a build tree share a lane.
-LANES=('windows-tests srgb-decode-provenance thread-sanitizer' 'python-tests' 'pcb-tests')
+LANES=('windows-tests srgb-decode-provenance thread-sanitizer' 'python-tests')
 
 # Live processes, not cores or memory, exhaust the Windows desktop heap, after
 # which new processes fail with 0xc0000142; the lanes cap their fan-out.
-export CMAKE_BUILD_PARALLEL_LEVEL=8 HS_PYTHON_TEST_WORKERS=4
+export CMAKE_BUILD_PARALLEL_LEVEL="${CMAKE_BUILD_PARALLEL_LEVEL:-8}"
+export HS_PYTHON_TEST_WORKERS="${HS_PYTHON_TEST_WORKERS:-4}"
 
 # Paths whose change runs the local Python suites; ci.yml runs them always.
 PYTHON_INPUTS='[.]py$|^tools/|^hardware/|^[.]githooks/|^[.]github/|^requirements/|^core/|^targets/|^effects/|^workbench/|^tests/|^scripts/(check_profiles|effect_roster|exit)[.]mjs$|^ruff[.]toml$|^justfile$|^platformio[.]ini$|^CMakeLists[.]txt$|^README[.]md$|^CONTRIBUTING[.]md$|^LICENSE$|^[.]gitignore$|^cmake/|^Doxyfile$|^[.]clang-format$'
@@ -215,6 +216,12 @@ run_jobs() {
   mkdir -p "$logs"
   table | grep '|skip:' | sed 's/|skip: */ skipped: /' || true
   local lane laned=" " jobs pids=() pid rest=() status=0
+  case " $* " in
+    *" pcb-tests "*)
+      run_lane "$logs" pcb-tests || status=1
+      laned+="pcb-tests "
+      ;;
+  esac
   for lane in "${LANES[@]}"; do
     jobs=()
     for job in $lane; do
