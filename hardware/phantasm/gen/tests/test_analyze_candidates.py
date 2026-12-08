@@ -292,7 +292,7 @@ class ScoreTests(unittest.TestCase):
 
 class MainTests(unittest.TestCase):
     CLEAN_DRC = {"status": analyze_candidates.DRC_OK,
-                 "errors": 0, "real": 0, "unconnected": 0}
+                 "errors": 0, "unconnected": 0}
 
     @staticmethod
     def emitted(emit):
@@ -383,15 +383,8 @@ class MainTests(unittest.TestCase):
         self.assertIn("Candidate 1: VIA", output)
         self.assertNotIn("RULES (project/zone floor refusal)", output)
 
-    def test_refill_only_candidate_remains_eligible(self):
-        refill = {**self.CLEAN_DRC, "errors": 2}
-        result, output = self.rank_sources([SYNTHETIC_BOARD], [refill])
-        self.assertEqual(result, 0)
-        self.assertIn("refill-fixable (zone)", output)
-        self.assertIn(">> best by signal integrity: Candidate 1", output)
-
-    def test_candidate_with_real_drc_fault_is_ineligible(self):
-        fault = {**self.CLEAN_DRC, "errors": 1, "real": 1}
+    def test_candidate_with_drc_fault_is_ineligible(self):
+        fault = {**self.CLEAN_DRC, "errors": 1}
         shorter = SYNTHETIC_BOARD.replace("(end 10 0)", "(end 2 0)")
         result, output = self.rank_sources([SYNTHETIC_BOARD, shorter], [self.CLEAN_DRC, fault])
         self.assertEqual(result, 0)
@@ -420,7 +413,7 @@ class MainTests(unittest.TestCase):
             [analyze_candidates.no_drc(analyze_candidates.DRC_MISSING)])
         self.assertEqual(result, 1)
         self.assertIn("DRC skipped", output)
-        self.assertRegex(output, r"eligible: 'ok' = clean; 'refill' = ")
+        self.assertIn("eligible: 'ok' = clean after zone refill.", output)
         for tag in ("'VIA' = SMALL VIAS", "'?' and 'FAILED' = NOT GATED",
                     "'BACK' = BACK-SIDE FOOTPRINTS", "'RULES' = ",
                     "'REAL' = REAL FAULTS"):
@@ -527,17 +520,10 @@ class ResolveKicadCliTests(unittest.TestCase):
 
 
 def zone_clearance():
-    """A missing-antipad clearance error: a via against a pour."""
+    """A clearance violation between a via and a copper pour."""
     return {"type": "clearance",
             "items": [{"description": "Via [/DATA] on F.Cu - B.Cu"},
                       {"description": "Zone [GND] on In1.Cu"}]}
-
-
-def track_clearance():
-    """A clearance error between two different-net tracks -- no refill clears it."""
-    return {"type": "clearance",
-            "items": [{"description": "Track [/DATA] on F.Cu, length 3.4 mm"},
-                      {"description": "Track [/Zone] on F.Cu, length 2.1 mm"}]}
 
 
 class RunDrcReportTests(unittest.TestCase):
@@ -569,6 +555,7 @@ class RunDrcReportTests(unittest.TestCase):
                                   side_effect=write_report) as run:
             result = analyze_candidates.run_drc("board.kicad_pcb")
         self.assertIn("json", run.call_args.args[0])
+        self.assertIn("--refill-zones", run.call_args.args[0])
         return result
 
     def test_relaxed_project_floors_prevent_drc(self):
@@ -619,33 +606,12 @@ class RunDrcReportTests(unittest.TestCase):
         self.assertEqual(report["status"], analyze_candidates.DRC_OK)
         self.assertEqual(report["errors"], 3)
         self.assertEqual(report["unconnected"], 1)
-        self.assertEqual(report["real"], 1)
 
-    def test_track_to_track_clearance_counts_as_a_real_fault(self):
-        report = self.run_drc(json.dumps({
-            "violations": [zone_clearance(), track_clearance()],
-            "unconnected_items": [],
-        }))
-
-        self.assertEqual(report["errors"], 2)
-        self.assertEqual(report["real"], 1)
-
-    def test_zone_clearance_is_refill_fixable(self):
-        self.assertTrue(analyze_candidates.refill_fixable(zone_clearance()))
-        named = zone_clearance()
-        named["items"][1] = {
-            "description": "Zone 'GND.LAYER_1' [GND] on In1.Cu, priority 0"}
-        self.assertTrue(analyze_candidates.refill_fixable(named))
-
-    def test_shorting_zone_is_not_refill_fixable(self):
-        self.assertFalse(analyze_candidates.refill_fixable(
-            {"type": "shorting_items",
-             "items": [{"description": "Zone [GND] on In1.Cu"},
-                       {"description": "Track [/DATA] on F.Cu"}]}))
-
-    def test_clearance_without_items_is_a_real_fault(self):
-        self.assertFalse(analyze_candidates.refill_fixable({"type": "clearance"}))
-        self.assertFalse(analyze_candidates.refill_fixable("clearance"))
+    def test_zone_clearance_after_refill_is_ineligible(self):
+        report = self.run_drc(json.dumps({"violations": [zone_clearance()],
+                                          "unconnected_items": []}))
+        candidate = {"back_footprints": [], "small_vias": 0, "drc": report}
+        self.assertEqual(analyze_candidates.gate_tag(candidate), "REAL")
 
     def test_clean_report_reports_no_faults(self):
         report = self.run_drc(json.dumps({"violations": [],

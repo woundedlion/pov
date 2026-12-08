@@ -17,9 +17,8 @@ KICAD_CLI overrides discovery
 and must name an existing kicad-cli of the pinned KiCad release; a mismatched
 override is fatal. With no pinned KiCad installed the ranking still runs, ungated.
 
-Zone clearance and hole clearance errors marked 'refill-fixable' clear on a
-KiCad zone refill. All remaining DRC errors are 'REAL FAULTS' and disqualify
-the candidate. A candidate whose DRC did not produce a result reports as
+Any DRC errors or unconnected items after refill disqualify the candidate.
+A candidate whose DRC did not produce a result reports as
 NOT GATED and is ineligible, as is one with vias below the fabrication floor or
 a footprint off F.Cu. Project-rule and zone floors run independently of KiCad
 availability; refusals report as RULES.
@@ -45,13 +44,6 @@ from kicad_common import F, circle_arc, kicad_cli, net_name_resolver, property_v
 HERE = os.path.dirname(os.path.abspath(__file__))
 CANDIDATES = os.path.join(os.path.dirname(HERE), DEFAULT_REVISION, "candidates")
 
-# clearance/hole errors against a pour usually clear on a KiCad zone refill. The
-# same rule types also fire track-to-track, so the bucket is decided by the
-# violation's items, not by its rule.
-REFILL_FIXABLE = {"clearance", "hole_clearance"}
-# kicad-cli describes a violating pour as `Zone [NET] on <layers>` or, when named,
-# `Zone 'NAME' [NET] on <layers>`.
-ZONE_ITEM = re.compile(r"Zone\s+(?:'[^']*'\s+)?\[", re.I)
 # run_drc outcomes; counts are meaningful only for DRC_OK
 DRC_OK = "ok"
 DRC_MISSING = "tool-missing"
@@ -94,27 +86,8 @@ def arc_length(start, mid, end):
     return radius * (((last - first) * direction) % math.tau)
 
 
-def refill_fixable(violation):
-    """True for a clearance/hole violation whose items name a zone -- the missing
-    antipad a KiCad zone refill clears."""
-    if not isinstance(violation, dict):
-        return False
-    if str(violation.get("type", "")) not in REFILL_FIXABLE:
-        return False
-    items = violation.get("items")
-    if not isinstance(items, list):
-        return False
-    return any(ZONE_ITEM.match(str(item.get("description", "")))
-               for item in items if isinstance(item, dict))
-
-
-def real_faults(violations):
-    """Count DRC errors remaining after excluding refill-fixable zone clearance."""
-    return sum(1 for v in violations if not refill_fixable(v))
-
-
 def no_drc(status):
-    return dict(status=status, errors=0, unconnected=0, real=0)
+    return dict(status=status, errors=0, unconnected=0)
 
 
 def resolve_kicad_cli():
@@ -135,11 +108,9 @@ def resolve_kicad_cli():
 def run_drc(pcb_path):
     """Run kicad-cli DRC with an in-memory zone refill.
 
-    status is DRC_OK (counts are real), DRC_MISSING (no usable kicad-cli) or DRC_FAILED
-    (the run errored out), or DRC_RULES (project/zone floor refusal). The counts
-    are zero for anything but DRC_OK. `real` counts the errors that are not
-    refill-fixable zone artifacts. A report whose shape changed reports as
-    DRC_FAILED."""
+    Counts are populated for DRC_OK. Other statuses are DRC_MISSING (no usable
+    kicad-cli), DRC_FAILED (failed run or invalid report), and DRC_RULES
+    (project/zone floor refusal)."""
     refused = False
     for validate, path in (
             (fab_gates.validate_project_rules, os.path.splitext(pcb_path)[0] + ".kicad_pro"),
@@ -174,8 +145,7 @@ def run_drc(pcb_path):
         except OSError:
             pass
     return dict(status=DRC_OK, errors=len(violations),
-                unconnected=len(unconnected_items),
-                real=real_faults(violations))
+                unconnected=len(unconnected_items))
 
 
 def analyze(path):
@@ -303,7 +273,6 @@ GATE_TEXT = {
     "FAILED": "NOT GATED (DRC run failed)",
     "RULES": "RULES (project/zone floor refusal)",
     "ok": "clean",
-    "refill": "refill-fixable (zone)",
     "REAL": "REAL FAULTS",
 }
 
@@ -321,9 +290,7 @@ def gate_tag(result):
         return "FAILED"
     if dc["status"] == DRC_RULES:
         return "RULES"
-    if dc["errors"] == 0 and dc["unconnected"] == 0:
-        return "ok"
-    return "REAL" if (dc["real"] or dc["unconnected"]) else "refill"
+    return "REAL" if dc["errors"] or dc["unconnected"] else "ok"
 
 
 def candidate_board(path):
@@ -443,17 +410,15 @@ def _print_candidate_ranking(results):
 
     for si, k in sorted(ranked, reverse=True):
         print(f"{k:>6} {si:>12.1f}  {drc_tag(k)}")
-    print("  eligible: 'ok' = clean; 'refill' = refill-fixable, clearance/hole errors"
-          " against a zone, which clear on a KiCad zone refill (Quilter omits via"
-          " antipads).")
+    print("  eligible: 'ok' = clean after zone refill.")
     print(f"  ineligible: 'VIA' = SMALL VIAS, below {MIN_STANDARD_VIA_DIAMETER_MM:g}/"
           f"{MIN_STANDARD_VIA_DRILL_MM:.2f} mm; '?' and 'FAILED' = NOT GATED, no DRC"
           " result; 'BACK' = BACK-SIDE FOOTPRINTS, a footprint not on F.Cu;"
           " 'RULES' = project/zone floor refusal; 'REAL' = REAL FAULTS,"
-          " all DRC errors except refill-fixable zone clearance.")
+          " DRC errors or unconnected items after zone refill.")
     if ranked:
         # A candidate must pass the placement, via and DRC gates.
-        eligible = [t for t in ranked if drc_tag(t[1]) in ("ok", "refill")]
+        eligible = [t for t in ranked if drc_tag(t[1]) == "ok"]
         if eligible:
             best = max(eligible)[1]
             note = "" if max(eligible) == max(ranked) else \
