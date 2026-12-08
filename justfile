@@ -4,7 +4,7 @@
 #
 # WASM recipes load the SDK from EMSDK or the sibling ../emsdk checkout.
 
-# The [windows] recipes use cmd.exe syntax.
+# On Windows every recipe runs under cmd.exe.
 set windows-shell := ["cmd", "/c"]
 daydream_dir := env_var_or_default("DAYDREAM_DIR", "../daydream")
 

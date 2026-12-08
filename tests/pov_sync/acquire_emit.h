@@ -5,7 +5,7 @@
 #pragma once
 
 /** @file
- * @brief POV sync acceptance gate and acquisition states.
+ * @brief POV sync acceptance, acquisition, and master emission.
  */
 
 #include "tests/pov_sync/context.h"

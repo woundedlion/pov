@@ -599,7 +599,8 @@ if(NOT HS_NATIVE_DISPLAY_PROFILE MATCHES "^[01]$")
   message(FATAL_ERROR "HS_NATIVE_DISPLAY_PROFILE must be 0 or 1")
 endif()
 get_property(_hs_profile_targets DIRECTORY PROPERTY BUILDSYSTEM_TARGETS)
-# Budget gates inherit the firmware's default from display_geometry.h.
+# Budget gates inherit the firmware default. display_geometry_check defines
+# its own profile.
 list(REMOVE_ITEM _hs_profile_targets display_geometry_check arena_measure stack_measure)
 foreach(_hs_target IN LISTS _hs_profile_targets)
   get_target_property(_hs_target_type ${_hs_target} TYPE)

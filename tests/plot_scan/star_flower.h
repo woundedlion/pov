@@ -4,7 +4,7 @@
  */
 #pragma once
 /** @file
- * @brief Star and flower sample geometry and continuous star levels.
+ * @brief Star sample geometry and continuous star levels.
  */
 
 #include "tests/plot_scan/fixture.h"

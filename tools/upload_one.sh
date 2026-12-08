@@ -1,4 +1,8 @@
 #!/bin/bash
+# Builds or reuses the environment's firmware under the checkout lock and
+# flashes it to a claimed Teensy.
+# usage: upload_one.sh <PlatformIO environment>
+# HS_TEENSY_PORT, HS_DEVICE_WAIT, HS_UPLOAD_BACKEND, and HS_TYCMD apply.
 set -euo pipefail
 # shellcheck source-path=SCRIPTDIR source=device_lock.sh
 . "$(dirname "$0")/device_lock.sh"

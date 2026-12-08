@@ -172,8 +172,8 @@ public:
   virtual void set_output_envelope(float value) = 0;
   /**
    * @brief Whether the last published frame has actually reached the display.
-   * @return True once the frame is out. The controller waits on this before
-   *         destroying the outgoing effect and before committing.
+   * @return True once the frame is out. The controller waits at the fences
+   *         for outgoing destruction, commit, and fade-in after rollback.
    */
   virtual bool presentation_complete() const = 0;
   /** @brief Publishes the outgoing frame with the current output envelope. */

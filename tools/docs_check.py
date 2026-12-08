@@ -108,8 +108,8 @@ PHANTASM_PLAYLIST_SOURCE = PurePosixPath(_PLAYLIST_PATH)
 _PLAYLIST = PHANTASM_PLAYLIST_SOURCE.name
 # The shader promotion product group lives beside HS_EFFECT_LIST.
 _PRODUCT_GROUP_MACRO = "HS_SHADER_PRODUCT_GROUP"
-# The effects reference spells the product group's cardinality in words and
-# tables every composed effect with its preset count.
+# The effects reference states the product group count and lists each
+# composed effect with its preset count.
 _EFFECTS_REFERENCE = "docs/effects.md"
 _COMPOSED_ROSTER_ROW_RE = re.compile(
     r"^\|\s*`[^`|]+`\s*\|\s*`(?P<effect>\w+)`\s*\|\s*(?P<presets>\d+)\s*\|")

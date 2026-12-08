@@ -87,8 +87,8 @@ add_composed_walk(Timeline &timeline, math::Orientation<> &orientation,
  * `advance_composed()` member runs once per logical frame after the runtime
  * advances its controls and before any draw, including frames that draw
  * nothing.
- * `DESCRIPTOR_DIGEST` and `PRESET_BANK_DIGEST` pin the pattern document; the
- * runtime never reads them.
+ * `DESCRIPTOR_DIGEST` pins the pattern document for tooling. The registry
+ * exposes `PRESET_BANK_DIGEST` to the simulator.
  * @tparam W Canvas width in pixels.
  * @tparam H Canvas height in pixels.
  * @tparam Derived The effect class deriving from this base.

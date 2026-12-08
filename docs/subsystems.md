@@ -631,7 +631,7 @@ The 3D family marched by `Scan::Volume` lives in its own header. It shares the `
 | Shape | Description |
 |---|---|
 | `SDF::Torus` | 3D volumetric torus SDF with configurable major/minor radii (Cartesian ray-space, not a 2D sphere-surface shape) |
-| `SDF::Warp::Twist` | Oscillates Y around the azimuth. Generic warped volumes use its analytic Lipschitz bound. The specialized torus path scales exterior distances by `lipschitz_inv`. |
+| `SDF::Warp::Twist` | Oscillates Y around the azimuth. Generic warped volumes use its analytic Lipschitz bound. The specialized torus path scales exterior distances by `lipschitz_inv`, or by a secant bound on the inverse shear norm near the axis for a single oscillation. |
 | `SDF::Warp::TorusTwist` | Torus warp used by Raymarch. The specialized torus path uses the calibrated reciprocal cap near the polar axis for a single oscillation. |
 
 ### CSG Operations (`sdf.h`)
