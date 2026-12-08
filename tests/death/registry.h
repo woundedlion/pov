@@ -1841,6 +1841,12 @@ inline const Case *all_cases(int &n) {
               {"plot_mesh_vertex_over_capacity",
                case_plot_mesh_vertex_over_capacity, "core/render/plot/mesh.h",
                "(large < DEDUP_CAPACITY) Mesh edge dedup: vertex index "},
+              {"column_chain_missing_composed_poses",
+               case_column_chain_missing_composed_poses,
+               "core/render/plot/column_chain.h",
+               "(prepared_poses || PipelineT::table_world_stages || "
+               "PipelineT::world_transform_is_identity) "
+               "ColumnChainDraw: world stages need prepared poses"},
               {"plot_column_edge_start_out_of_range",
                case_plot_column_edge_start_out_of_range,
                "core/render/plot/column_edge_batch.h",

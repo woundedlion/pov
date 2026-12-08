@@ -10,8 +10,24 @@
 #include "tests/death/context.h"
 #include "tests/death/fixtures.h"
 #include "core/render/placement_binding.h"
+#include "core/render/plot/column_chain.h"
 
 namespace hs_test::death_tests {
+
+/// A column chain requires composed poses for multiple world transforms.
+inline void case_column_chain_missing_composed_poses() {
+  constexpr int W = 32, H = 16;
+  DeathEffect effect(W, H);
+  Canvas canvas(effect);
+  uint8_t storage[1024];
+  Arena arena(storage, sizeof(storage));
+  math::Orientation<> orientation;
+  using Filter::World::Orient;
+  Pipeline<W, H, Orient, Orient> pipeline{Orient(orientation),
+                                          Orient(orientation)};
+  Plot::ColumnChainDraw<W, H, 2, decltype(pipeline)> draw(arena, pipeline,
+                                                          canvas, 0.0f);
+}
 
 /** @brief Topology shading rejects a face outside its declared table.
  * @param face_index Invalid face index within the fixture's backing storage. */

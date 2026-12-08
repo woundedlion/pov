@@ -47,7 +47,8 @@ public:
    * @param canvas Destination canvas.
    * @param reach Bound on a point-routed sample's displacement from its frame
    * end, radians.
-   * @param prepared_poses Shared column-time poses for a screen sink.
+   * @param prepared_poses Composed column-time poses, required for world
+   * transforms beyond a single pipeline pose table.
    * @param prepared_sweep Rotation bound of the shared poses, radians.
    */
   HS_HOT_INLINE
@@ -55,8 +56,13 @@ public:
                   float reach,
                   const Spacetime::PoseTable *prepared_poses = nullptr,
                   float prepared_sweep = 0.0f)
-      : chunk(arena), setup(Mesh::column_draw_setup<W, H>(
-                          pipeline, canvas, prepared_poses, prepared_sweep)),
+      : chunk(arena), setup([&] {
+          HS_CHECK(prepared_poses || PipelineT::table_world_stages ||
+                       PipelineT::world_transform_is_identity,
+                   "ColumnChainDraw: world stages need prepared poses");
+          return Mesh::column_draw_setup<W, H>(pipeline, canvas, prepared_poses,
+                                               prepared_sweep);
+        }()),
         pipeline(pipeline), canvas(canvas) {
     geometry.source_positions = false;
     geometry.chained = true;
