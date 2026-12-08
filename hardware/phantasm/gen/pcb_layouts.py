@@ -98,6 +98,17 @@ ROLE_LEGEND = (
 )
 
 
+JUMPER_MARKS = (
+    ("ID0", "JP_ID0", 8.93, 0, "B.SilkS"),
+    ("ID1", "JP_ID1", 8.93, 0, "B.SilkS"),
+    ("ID2", "JP_ID2", 8.93, 0, "B.SilkS"),
+    ("SHLD", "JP_SHLD", 8.93, 0, "B.SilkS"),
+)
+
+
+ID_JUMPER_LEGEND = ("N8 ID2 OPEN=0-3 GND=4-7; M=OPEN; SHLD=M", 29.5, 0.8)
+
+
 REVISION_LAYOUTS = {
     "1.2": RevisionLayout(
         front_fixed_layout=False,
@@ -113,13 +124,10 @@ REVISION_LAYOUTS = {
         ground_routes=((("C_DEC1", "2"), (12.275, 10.95)),
                           (("C_SYNC", "2"), (22.65, 30.6)),
                           (("R2", "2"), (26.95, 30.6))),
-        jumper_marks=(("ID0", "JP_ID0", 8.93, 0, "B.SilkS"),
-                         ("ID1", "JP_ID1", 8.93, 0, "B.SilkS"),
-                         ("ID2", "JP_ID2", 8.93, 0, "B.SilkS"),
-                         ("SHLD", "JP_SHLD", 8.93, 0, "B.SilkS")),
+        jumper_marks=JUMPER_MARKS,
         back_silk=[
             *ROLE_LEGEND,
-            ("N8 ID2 OPEN=0-3 GND=4-7; M=OPEN; SHLD=M", 29.5, 0.8),
+            ID_JUMPER_LEGEND,
             TEENSY_CUT_MARK,
             (BOARD_ID_LABEL, 14.8, 2.0),
             (silk_revision("1.2"), 31.0, 0.8),
@@ -138,14 +146,11 @@ REVISION_LAYOUTS = {
         fixed=TERMINAL_FIXED_1_3,
         local_routes=((("C_DEC1", "1"), ("U_MCU", "VIN"), ()),),
         ground_routes=((("C_DEC1", "2"), (12.275, 10.95)),),
-        jumper_marks=(("ID0", "JP_ID0", 8.93, 0, "B.SilkS"),
-                         ("ID1", "JP_ID1", 8.93, 0, "B.SilkS"),
-                         ("ID2", "JP_ID2", 8.93, 0, "B.SilkS"),
-                         ("SHLD", "JP_SHLD", 8.93, 0, "B.SilkS")),
+        jumper_marks=JUMPER_MARKS,
         back_silk=[
             ("TERM=CABLE ENDS", 7.0, 0.8),
             *ROLE_LEGEND,
-            ("N8 ID2 OPEN=0-3 GND=4-7; M=OPEN; SHLD=M", 29.5, 0.8),
+            ID_JUMPER_LEGEND,
             TEENSY_CUT_MARK,
             (BOARD_ID_LABEL, 14.8, 2.0),
             (silk_revision("1.3"), 31.0, 0.8),
