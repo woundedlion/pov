@@ -244,6 +244,38 @@ inline HS_FLASH_MEMBER OpLeg::OpLeg(const PolyMesh &seed, const RelaxSpec &spec,
   seal_transients();
 }
 
+inline HS_FLASH_MEMBER void
+OpLeg::init_fixed_slerp(Transients &tr, PolyMesh &mesh, const math::Vector *to,
+                        const PaletteHandoff &handoff,
+                        const BookendClasses &bookend, Arena &arena) {
+  tr.t_start = 0.0f;
+  tr.t_end = 1.0f;
+  tr.seed_faces = mesh.face_counts.size();
+  copy_topology(tr.seed, arena, mesh.face_counts, mesh.faces);
+
+  const size_t n = mesh.vertices.size();
+  tr.medial_a.bind(arena, n);
+  tr.medial_b.bind(arena, n);
+  for (size_t i = 0; i < n; ++i) {
+    tr.medial_a.push_back(math::Snorm3::encode(mesh.vertices[i]));
+    tr.medial_b.push_back(math::Snorm3::encode(to[i]));
+  }
+
+  const math::Vector *start_centroid = nullptr;
+  if (handoff.prev_face_centroid)
+    start_centroid = face_centroids(mesh, scratch_arena_a);
+
+  for (size_t i = 0; i < n; ++i)
+    mesh.vertices[i] = to[i];
+  tr.topo_is_bookend = hoist_arrival_topology(mesh, bookend, arena, tr.topo);
+  tr.landing.arrival_topology = &tr.seed;
+  tr.landing.arrival_point = tr.medial_b.data();
+  tr.landing.arrival_points = tr.medial_b.size();
+
+  build_palette_mapping(tr, mesh, handoff, bookend, arena, start_centroid,
+                        tr.seed_faces);
+}
+
 inline HS_FLASH_MEMBER
 OpLeg::OpLeg(const PolyMesh &seed, const MedialSpec &spec, Arena &arena,
              MorphDrawFn draw, const PaletteHandoff &handoff,
@@ -254,49 +286,16 @@ OpLeg::OpLeg(const PolyMesh &seed, const MedialSpec &spec, Arena &arena,
   Transients &tr = init_transients(LegKind::MEDIAL_SLERP, spec.sweep_frames,
                                    arena, handoff, blend_fn);
 
-  tr.t_start = 0.0f;
-  tr.t_end = 1.0f;
-
   {
     ScratchScope sa(scratch_arena_a);
     ScratchScope sb(scratch_arena_b);
 
-    // Classify full-precision scratch points before packing persistent endpoints;
-    // snorm16 quantization can split symmetry orbits.
     PolyMesh med;
     ArenaVector<math::Vector> med_b;
     MeshOps::medial(seed, med, med_b, scratch_arena_a, scratch_arena_b);
-    tr.seed_faces = med.face_counts.size();
     HS_CHECK(med_b.size() == med.vertices.size(),
              "OpLeg: medial vertex sets differ in size");
-
-    const size_t medial_verts = med.vertices.size();
-    copy_topology(tr.seed, arena, med.face_counts, med.faces);
-    tr.medial_a.bind(arena, medial_verts);
-    tr.medial_b.bind(arena, medial_verts);
-    for (size_t i = 0; i < medial_verts; ++i) {
-      tr.medial_a.push_back(math::Snorm3::encode(med.vertices[i]));
-      tr.medial_b.push_back(math::Snorm3::encode(med_b[i]));
-    }
-
-    // Use the original ambo(P) positions for `medial_a` provenance centroids.
-    const math::Vector *start_centroid = nullptr;
-    if (handoff.prev_face_centroid)
-      start_centroid = face_centroids(med, scratch_arena_a);
-
-    // Prepare the s=1 arrival (ambo(dual(P))) in place. The exact bookend can
-    // supply its classes; otherwise the full-precision mesh is classified.
-    for (size_t i = 0; i < medial_verts; ++i)
-      med.vertices[i] = med_b[i];
-
-    tr.topo_is_bookend = hoist_arrival_topology(med, bookend, arena, tr.topo);
-    tr.landing.arrival_topology = &tr.seed;
-    tr.landing.arrival_point = tr.medial_b.data();
-    tr.landing.arrival_points = tr.medial_b.size();
-
-    // Every medial face survives the whole bridge.
-    build_palette_mapping(tr, med, handoff, bookend, arena, start_centroid,
-                          tr.seed_faces);
+    init_fixed_slerp(tr, med, med_b.data(), handoff, bookend, arena);
   }
   seal_transients();
 }
@@ -314,41 +313,13 @@ OpLeg::OpLeg(const PolyMesh &from_mesh, const ReconcileSpec &spec, Arena &arena,
   Transients &tr = init_transients(LegKind::MEDIAL_SLERP, spec.sweep_frames,
                                    arena, handoff, blend_fn);
 
-  tr.t_start = 0.0f;
-  tr.t_end = 1.0f;
-
   {
     ScratchScope sa(scratch_arena_a);
     ScratchScope sb(scratch_arena_b);
 
-    const size_t n = from_mesh.vertices.size();
-    tr.seed_faces = from_mesh.face_counts.size();
-    copy_topology(tr.seed, arena, from_mesh.face_counts, from_mesh.faces);
-    // Both endpoint sets are unit-sphere directions, snorm16-packed.
-    tr.medial_a.bind(arena, n);
-    tr.medial_b.bind(arena, n);
-    for (size_t i = 0; i < n; ++i) {
-      tr.medial_a.push_back(math::Snorm3::encode(from_mesh.vertices[i]));
-      tr.medial_b.push_back(math::Snorm3::encode(spec.to_positions[i]));
-    }
-
-    // Arrival: the identity connectivity carrying the authored positions.
-    PolyMesh arrival;
-    arrival.vertices.bind(scratch_arena_a, n);
-    arrival.vertices.append_bulk(spec.to_positions, n);
-    copy_topology(arrival, scratch_arena_a, from_mesh.face_counts,
-                  from_mesh.faces);
-
-    tr.topo_is_bookend =
-        hoist_arrival_topology(arrival, bookend, arena, tr.topo);
-
-    // Use the original identity positions for `medial_a` provenance centroids.
-    const math::Vector *start_centroid = nullptr;
-    if (handoff.prev_face_centroid)
-      start_centroid = face_centroids(from_mesh, scratch_arena_a);
-
-    build_palette_mapping(tr, arrival, handoff, bookend, arena, start_centroid,
-                          tr.seed_faces);
+    PolyMesh mesh;
+    clone_geometry(from_mesh, mesh, scratch_arena_a);
+    init_fixed_slerp(tr, mesh, spec.to_positions, handoff, bookend, arena);
   }
   seal_transients();
 }

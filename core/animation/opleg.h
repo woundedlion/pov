@@ -763,6 +763,21 @@ private:
   init_transients(LegKind kind, int sweep_frames, Arena &arena,
                   const PaletteHandoff &handoff, BlendWeightFn blend_fn);
 
+  /**
+   * @brief Packs the endpoints and classifies the full-precision arrival.
+   * @param tr Leg storage.
+   * @param mesh Scratch mesh carrying the departure positions and connectivity.
+   * @param to Arrival positions in mesh vertex order.
+   * @param handoff Departed face palettes and centroids.
+   * @param bookend Preclassified arrival faces.
+   * @param arena Leg arena.
+   */
+  inline HS_FLASH_MEMBER void init_fixed_slerp(Transients &tr, PolyMesh &mesh,
+                                               const math::Vector *to,
+                                               const PaletteHandoff &handoff,
+                                               const BookendClasses &bookend,
+                                               Arena &arena);
+
   inline HS_FLASH_MEMBER static void
   bind_sweep_seed(Transients &tr, SweepSeed source, Arena &arena);
 

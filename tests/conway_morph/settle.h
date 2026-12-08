@@ -10,6 +10,7 @@
 #include "tests/conway_morph/fixture.h"
 #include "tests/conway_morph/oracles.h"
 
+#include <algorithm>
 #include <vector>
 
 namespace hs_test::conway_morph_tests {
@@ -93,11 +94,26 @@ inline void test_position_legs_preserve_face_palettes() {
   };
   run(OpLeg(seed, OpLeg::RelaxSpec{.iterations = 50, .sweep_frames = FRAMES},
             target, draw, handoff));
-  run(OpLeg(seed,
-            OpLeg::ReconcileSpec{.to_positions = relaxed.vertices.data(),
-                                 .to_count = relaxed.vertices.size(),
-                                 .sweep_frames = FRAMES},
-            target, draw, handoff));
+  OpLeg reconcile(seed,
+                  OpLeg::ReconcileSpec{.to_positions = relaxed.vertices.data(),
+                                       .to_count = relaxed.vertices.size(),
+                                       .sweep_frames = FRAMES},
+                  target, draw, handoff);
+  const auto &landing = reconcile.landing();
+  HS_EXPECT_TRUE(landing.arrival_topology != nullptr);
+  HS_EXPECT_TRUE(landing.arrival_point != nullptr);
+  HS_EXPECT_EQ(landing.arrival_points, relaxed.vertices.size());
+  if (const auto *topology = landing.arrival_topology) {
+    HS_EXPECT_TRUE(
+        std::ranges::equal(topology->face_counts, relaxed.face_counts));
+    HS_EXPECT_TRUE(std::ranges::equal(topology->faces, relaxed.faces));
+  }
+  if (landing.arrival_point &&
+      landing.arrival_points == relaxed.vertices.size())
+    for (size_t i = 0; i < landing.arrival_points; ++i)
+      HS_EXPECT_EQ(landing.arrival_point[i].decode(),
+                   math::Snorm3::encode(relaxed.vertices[i]).decode());
+  run(std::move(reconcile));
 }
 
 } // namespace hs_test::conway_morph_tests
