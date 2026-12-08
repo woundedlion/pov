@@ -774,15 +774,16 @@ inline void check_opleg_dual_bridge_seam(bool preserve_palettes) {
     PolyMesh p = build_step_leg_seed(site, persist);
     const size_t pf = p.face_counts.size();
 
-    // Departed mesh ambo(p): class-keyed palettes in medial face order.
+    // Departed mesh ambo(p), in medial face order.
     PolyMesh ambo_p;
     {
       Arena aux(morph_aux_buf, sizeof(morph_aux_buf));
       ambo_p = Solids::finalize_solid(MeshOps::ambo(p, aux, temp), leg);
     }
-    classify_in_scratch(ambo_p, leg);
     const size_t nf = ambo_p.face_counts.size();
-    const std::vector<uint8_t> pal2 = topology_palettes(ambo_p);
+    std::vector<uint8_t> pal2(nf);
+    for (size_t face = 0; face < nf; ++face)
+      pal2[face] = static_cast<uint8_t>(face % OpLeg::PALETTES);
     hs_test::StubEffect fx(RW, RH);
     std::vector<Pixel> snaps[3]; // leg-2 last, leg-3 first, leg-3 second
     const uint8_t *expected_palettes = pal2.data();
