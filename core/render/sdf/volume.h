@@ -161,7 +161,7 @@ struct Twist {
    * @details The degenerate axis uses the radial reciprocal cap.
    */
   SinInv sin_ntheta_inv(const math::Vector &p, Ctx s) const {
-    if (twist == 0 || s <= math::TOLERANCE)
+    if (twist == 0 || s == 0.0f)
       return {0.0f, two_over_r};
     const float inv_s = 1.0f / s;
     const float two_cos = 2.0f * p.x * inv_s;
@@ -200,7 +200,7 @@ struct Twist {
    * @return Both harmonics, matching sin_ntheta/cos_ntheta bit for bit.
    */
   SinCos sincos_ntheta(const math::Vector &p, Ctx s) const {
-    return sincos_ntheta_inv(p, (s > math::TOLERANCE) ? 1.0f / s : 0.0f);
+    return sincos_ntheta_inv(p, s > 0.0f ? 1.0f / s : 0.0f);
   }
 
   /**
@@ -301,8 +301,7 @@ struct Twist {
    */
   math::Vector correct_normal(const math::Vector &p, const math::Vector &base_n,
                               Ctx s, float cos_n) const {
-    return correct_normal_inv(p, base_n,
-                              (s > math::TOLERANCE) ? 1.0f / s : 0.0f, cos_n);
+    return correct_normal_inv(p, base_n, s > 0.0f ? 1.0f / s : 0.0f, cos_n);
   }
 
   /**
@@ -564,7 +563,7 @@ template <typename Shape, typename WarpT> struct WarpedVolume {
     auto ctx = warp.make_ctx(p);
     if constexpr (TORUS_TWIST) {
       // Prepare the twist gradient and unnormalized torus normal.
-      const float inv_s = (ctx > math::TOLERANCE) ? 1.0f / ctx : 0.0f;
+      const float inv_s = ctx > 0.0f ? 1.0f / ctx : 0.0f;
       if (warp.amplitude < math::TOLERANCE)
         return base.normal_raw(p, inv_s).normalized();
       auto h = warp.sincos_ntheta_inv(p, inv_s);

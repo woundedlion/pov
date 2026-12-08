@@ -159,7 +159,8 @@ inline int run_sdf_tests() {
   HS_RUN(test_torus_twist_lipschitz_uses_calibrated_cap);
   HS_RUN(test_twist_bounding_inflation);
   HS_RUN(test_twisted_torus_matches_recurrence);
-  HS_RUN(test_twist_axis_threshold_siblings_agree);
+  HS_RUN(test_twist_axis_siblings_agree);
+  HS_RUN(test_tiny_twisted_torus_conservative_step);
   HS_RUN(test_warped_volume_distance_is_sphere_trace_safe);
   HS_RUN(test_warped_volume_distance_matches_lipschitz_correction);
   HS_RUN(test_twist_correct_normal_matches_field_gradient);

@@ -97,7 +97,7 @@ inline void test_twisted_torus_matches_recurrence() {
                                    base.r * sinf(tube_angle),
                                radius * sinf(theta));
           const float s = sqrtf(p.x * p.x + p.z * p.z);
-          const float inv_s = s > math::TOLERANCE ? 1.0f / s : 0.0f;
+          const float inv_s = s > 0.0f ? 1.0f / s : 0.0f;
           float sin_prev = 0.0f, sin_n = p.z * inv_s;
           float cos_prev = 1.0f, cos_n = p.x * inv_s;
           const float two_cos = 2.0f * p.x * inv_s;
@@ -109,7 +109,7 @@ inline void test_twisted_torus_matches_recurrence() {
             cos_prev = cos_n;
             cos_n = cos_next;
           }
-          if (twist == 0 || s <= math::TOLERANCE) {
+          if (twist == 0 || s == 0.0f) {
             sin_n = 0.0f;
             cos_n = 1.0f;
           }
@@ -125,7 +125,7 @@ inline void test_twisted_torus_matches_recurrence() {
             worst_distance =
                 fold_worst(worst_distance, fabsf(distance - expected) / scale);
           }
-          if (s > math::TOLERANCE) {
+          if (s > 0.0f) {
             const math::Vector expected_normal = warp.correct_normal_inv(
                 p, base.normal_raw(warped, inv_s), inv_s, cos_n);
             const math::Vector difference = torus.normal(p) - expected_normal;
@@ -141,17 +141,11 @@ inline void test_twisted_torus_matches_recurrence() {
   HS_EXPECT_LT(worst_normal, 2e-6f);
 }
 
-/**
- * @brief Verifies the recurrence siblings agree at the degenerate-axis
- *        threshold itself: an XZ radius of exactly TOLERANCE is the axis for
- *        sin_ntheta/cos_ntheta and sincos_ntheta alike, and one ulp above it
- *        is not.
- */
-inline void test_twist_axis_threshold_siblings_agree() {
-  const float above = std::nextafter(math::TOLERANCE, 1.0f);
+/// The twist harmonics agree on and near the axis.
+inline void test_twist_axis_siblings_agree() {
   for (int twist = 0; twist <= 8; ++twist) {
     const SDF::Warp::Twist warp{twist, 0.35f, 0.45f};
-    for (float s : {math::TOLERANCE, above}) {
+    for (float s : {0.0f, 0.5f * math::TOLERANCE, math::TOLERANCE}) {
       for (const math::Vector &p :
            {math::Vector(s, 0.1f, 0.0f), math::Vector(0.0f, 0.1f, s),
             math::Vector(-0.6f * s, -0.1f, 0.8f * s)}) {
@@ -160,13 +154,26 @@ inline void test_twist_axis_threshold_siblings_agree() {
         HS_EXPECT_EQ(warp.sin_ntheta(p, s), both.sin_n);
         HS_EXPECT_EQ(warp.cos_ntheta(p, s), both.cos_n);
         HS_EXPECT_EQ(sin_inv.sin_n, both.sin_n);
-        if (twist > 0 && s > math::TOLERANCE)
+        if (twist > 0 && s > 0.0f)
           HS_EXPECT_EQ(sin_inv.lipschitz_arg, 1.0f / s);
         else
           HS_EXPECT_EQ(sin_inv.lipschitz_arg, warp.two_over_r);
       }
     }
   }
+}
+
+/// A step near a tiny twisted torus does not reach a known interior point.
+inline void test_tiny_twisted_torus_conservative_step() {
+  constexpr float MAJOR = 0.0002f, MINOR = 0.0001f, AMPLITUDE = 0.001f;
+  const SDF::WarpedVolume volume{SDF::Torus{MAJOR, MINOR},
+                                 SDF::Warp::Twist{1, AMPLITUDE, MAJOR}};
+  const math::Vector exterior(0.0f, AMPLITUDE, 0.00009999f);
+  const math::Vector interior(0.0f, AMPLITUDE, 0.00010001f);
+  HS_EXPECT_LT(volume.distance(interior), 0.0f);
+  const float step = volume.distance(exterior);
+  HS_EXPECT_GT(step, 0.0f);
+  HS_EXPECT_LE(step, (interior - exterior).length());
 }
 
 /**
