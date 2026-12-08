@@ -274,18 +274,15 @@ class AtomicWriteTests(unittest.TestCase):
 
     @unittest.skipUnless(os.name == "posix", "POSIX permission bits")
     def test_rewrite_keeps_permission_bits(self):
+        self.addCleanup(os.umask, os.umask(0o022))
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "board.kicad_sch"
             path.write_text("original", encoding="utf-8")
-            path.chmod(0o644)
+            path.chmod(0o640)
             kicad_common.atomic_write_text(path, "replacement")
-            self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o644)
+            self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o640)
             fresh = Path(directory) / "fresh.kicad_sch"
-            umask = os.umask(0o022)
-            try:
-                kicad_common.atomic_write_text(fresh, "new")
-            finally:
-                os.umask(umask)
+            kicad_common.atomic_write_text(fresh, "new")
             self.assertEqual(stat.S_IMODE(fresh.stat().st_mode), 0o644)
 
     def test_replacement_mode_reads_the_existing_target(self):

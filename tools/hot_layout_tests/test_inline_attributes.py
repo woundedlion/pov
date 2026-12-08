@@ -17,7 +17,7 @@ from doc_coverage import CPP_LEXEMES  # noqa: E402
 
 
 def inline_conflicts(source: str) -> list[int]:
-    """Return lines combining cold placement and forced hot inlining."""
+    """Return lines combining placement or noinline attributes with forced inlining."""
     continuations = []
     removed = 0
     for match in re.finditer(r"\\\r?\n", source):
@@ -33,11 +33,13 @@ def inline_conflicts(source: str) -> list[int]:
     conflicts = []
     for offset, declaration in declarations:
         tokens = list(re.finditer(
-            r"\b(?:(?P<cold>HS_FLASH_INLINE|HS_FLASH_MEMBER|HS_SIZE_FLASH_MEMBER)"
+            r"\b(?:(?P<placement>HS_FLASH_INLINE|HS_FLASH_MEMBER|HS_SIZE_FLASH_MEMBER"
+            r"|HS_COLD|HS_HOT_FLASH_MEMBER|HS_LATE_FLASH_MEMBER|HS_HOT_ITCM_MEMBER"
+            r"|HS_ITCM_MEMBER|HS_NOINLINE_NOCLONE)"
             r"|(?P<inline>HS_HOT_INLINE|(?:__)?always_inline(?:__)?))\b",
             declaration))
         kinds = {token.lastgroup for token in tokens}
-        if kinds == {"cold", "inline"}:
+        if kinds == {"placement", "inline"}:
             position = offset + tokens[0].start()
             conflicts.append(source.count("\n", 0, position) + 1 +
                              bisect_right(continuations, position))
@@ -58,6 +60,12 @@ class InlineAttributeTests(unittest.TestCase):
             "HS_SIZE_FLASH_MEMBER HS_HOT_INLINE void f();",
             "HS_FLASH_MEMBER [[gnu::always_inline]] void f();",
             "HS_SIZE_FLASH_MEMBER __attribute__((always_inline)) void f();",
+            "HS_COLD HS_HOT_INLINE void f();",
+            "HS_HOT_FLASH_MEMBER HS_HOT_INLINE void f();",
+            "HS_LATE_FLASH_MEMBER HS_HOT_INLINE void f();",
+            "HS_HOT_ITCM_MEMBER HS_HOT_INLINE void f();",
+            "HS_ITCM_MEMBER HS_HOT_INLINE void f();",
+            "HS_NOINLINE_NOCLONE HS_HOT_INLINE void f();",
         ):
             with self.subTest(source=source):
                 self.assertTrue(inline_conflicts(source))

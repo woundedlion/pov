@@ -234,11 +234,6 @@ inline float plane_bound_with_lattice(const typename Model::Params &params,
     return Model::plane_bound(params, input_bound);
 }
 
-/** @brief Hexagonal lattice of the given side. */
-inline PB::TranslationLattice hex_lattice(float side) {
-  return {{side, 0.0f}, {0.5f * side, 0.5f * std::sqrt(3.0f) * side}};
-}
-
 /** @brief Winding resets over each tessellation kind preserve the sampled
     field and displacement hue. */
 inline void test_shader_chain_affine_lattice_wrap() {
@@ -388,7 +383,7 @@ inline void test_shader_chain_affine_fallback_period() {
 inline void test_shader_chain_affine_hex_lattice() {
   using Model = In::Op::WarpAffineV4;
   const In::FrameContext ctx = shared_resources().context();
-  const PB::TranslationLattice lattice = hex_lattice(0.3f);
+  const PB::TranslationLattice lattice = PB::hexagonal_lattice(0.3f);
   Model::Params params;
   params.translation_x = 1.0f;
   params.translation_y = 2.0f;
@@ -402,7 +397,7 @@ inline void test_shader_chain_affine_hex_lattice() {
                  0.5f * 2.0f * 2.0f * 0.15f * std::sqrt(3.0f), 1e-6f);
   HS_EXPECT_EQ(turn.affine.repeat.reduction,
                PB::Warp::RepeatReduction::GENERAL);
-  const PB::TranslationLattice repeat = hex_lattice(0.6f);
+  const PB::TranslationLattice repeat = PB::hexagonal_lattice(0.6f);
   for (const float rotation : {0.0f, 0.7f, 2.9f}) {
     for (const float phase : {0.0f, 0.13f, 0.5f, 0.77f, 0.999f}) {
       const auto prepared =
@@ -452,7 +447,7 @@ inline void test_shader_chain_affine_repeat_reduction() {
       HS_EXPECT_NEAR(std::hypot(general.re, general.im), shortest, 2e-5);
     }
   }
-  const auto hex_basis = hex_lattice(0.6f);
+  const auto hex_basis = PB::hexagonal_lattice(0.6f);
   const auto hex = PB::Warp::prepare_repeat(hex_basis.a, hex_basis.b);
   for (const float offset : {-1e30f, -1e7f, 1e7f, 1e30f}) {
     const auto result = PB::Warp::closest_repeat_offset({offset, offset}, hex);
@@ -976,7 +971,7 @@ template <typename Model> inline void expect_warp_plane_bound() {
         }
     } else if constexpr (std::is_same_v<Model, In::Op::WarpAffineV4>) {
       for (const PB::TranslationLattice candidate :
-           {PB::TranslationLattice{}, hex_lattice(0.3f)}) {
+           {PB::TranslationLattice{}, PB::hexagonal_lattice(0.3f)}) {
         lattice = candidate;
         probe(params);
       }

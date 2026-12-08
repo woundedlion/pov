@@ -279,9 +279,17 @@ class ZoneRefillTests(unittest.TestCase):
         for refill in (False, True):
             with self.subTest(refill=refill), tempfile.TemporaryDirectory() as directory, \
                     contextlib.ExitStack() as stack:
-                patch_fab_run(stack, Path(directory), mock.Mock(side_effect=RuntimeError("export")))
-                with self.assertRaisesRegex(RuntimeError, "export"):
+                def export(stage, args):
+                    if stage == "gerber":
+                        raise RuntimeError("gerber export")
+                    fixture_export(stage, args)
+
+                patch_fab_run(stack, Path(directory), export)
+                with self.assertRaisesRegex(RuntimeError, "gerber export"):
                     fab.fabricate(refill_zones=refill)
+                stage, args = fab.run_export.call_args.args
+                self.assertEqual(stage, "gerber")
+                self.assertEqual(args.count("--check-zones"), int(refill))
                 fab.run_drc.assert_called_once_with(
                     str(Path(directory) / "phantasm-drc.json"), refill=refill, context=fab.default_context())
                 fab.run_parity.assert_called_once_with(

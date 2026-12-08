@@ -275,6 +275,7 @@ inline void test_antialiased_dot_gate_matches_antialias_taps() {
  * @brief The per-stroke up-axis table reproduces the per-sample stage walk.
  */
 inline void test_screen_step_axes_match_stage_walk() {
+  ScratchScope storage(persistent_arena);
   hs::random().seed(0x571A);
   constexpr int W = 288, H = 144;
   math::Orientation<> tweened(math::make_rotation(math::X_AXIS, 0.7f));

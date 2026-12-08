@@ -13,6 +13,7 @@ import unittest
 from unittest import mock
 from pathlib import Path
 
+from test_device_lock import clean_device_env
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from git_test_env import isolated_env
@@ -485,9 +486,7 @@ def capture_connect_budget(**lock_env):
         "PROFILE_DIR=.pio/build/profile\n"
         'capture >/dev/null\nprintf "%s\\n" "$STALE_FRAME"\n'
     )
-    env = {key: value for key, value in os.environ.items()
-           if not key.startswith(("HS_DEVICE_", "HS_TEENSY_"))}
-    env.update(lock_env)
+    env = {**clean_device_env(), **lock_env}
     result = subprocess.run(["bash", "-c", script], capture_output=True,
                             text=True, encoding="utf-8", env=env)
     if result.returncode != 0:

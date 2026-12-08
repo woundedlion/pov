@@ -158,11 +158,7 @@ struct ColorSliderBinding {
   const char *field_id;
 };
 
-/**
- * @brief Ranged color sliders paired with the field descriptor each writes.
- * @details Lets a slider's authored range be compared against the range the
- * snapshot validator enforces.
- */
+/** @brief Hand-registered color slider labels and the fields they write. */
 constexpr ColorSliderBinding COLOR_SLIDER_BINDINGS[] = {
     {"Palette Chroma", "palette-chroma"},
     {"Mapping Frequency", "mapping-frequency"},
@@ -527,7 +523,14 @@ inline void check_resource_slider_registration(const FX &effect) {
                               std::string_view(field.id) == "speed")) ||
             !field_open<FX, Resource::KEY>(field))
           continue;
-      require_target(&(family.*field.member), field.min, field.max);
+      const auto *found =
+          require_target(&(family.*field.member), field.min, field.max);
+      if constexpr (Resource::KIND == Pullback::ResourceKind::COLOR)
+        for (const auto &binding : COLOR_SLIDER_BINDINGS)
+          if (std::string_view(field.id) == binding.field_id) {
+            HS_CONTEXT(binding.slider);
+            HS_EXPECT_TRUE(params.find(binding.slider) == found);
+          }
     }
     if constexpr (Resource::KIND != Pullback::ResourceKind::COLOR &&
                   requires { Family::TOPOLOGY; })

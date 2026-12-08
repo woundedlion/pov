@@ -134,6 +134,41 @@ void forward_second_frame(Seed &&seed, Advance &&advance, Check &&check) {
   check(canvas);
 }
 
+/** @brief Generator and endpoint durations for a Mobius test interval. */
+struct ForwardMobiusMotion {
+  math::MobiusGenerator flow; ///< Mobius generator.
+  float from;                 ///< Starting flow duration.
+  float to;                   ///< Ending flow duration.
+};
+
+/** @brief Mobius motion for forward walk parity checks. */
+inline constexpr ForwardMobiusMotion SLOW_MOBIUS_MOTION{
+    {{0.1f, 0.15f}, {0.05f, -0.04f}, {-0.05f, 0.08f}}, 0.1f, 0.4f};
+
+/** @brief Mobius motion for lattice spacing and knot checks. */
+inline constexpr ForwardMobiusMotion FAST_MOBIUS_MOTION{
+    {{0.6f, 0.4f}, {0.3f, -0.2f}, {-0.3f, 0.35f}}, 0.3f, 0.9f};
+
+/** @brief Runs a check with a prepared Mobius interval in the second frame.
+ * @tparam W Canvas width.
+ * @tparam H Canvas height.
+ * @tparam Check Callback type.
+ * @param motion Generator and flow durations.
+ * @param check Callable taking the placement and second frame canvas. */
+template <int W, int H, typename Check>
+void forward_mobius_second_frame(const ForwardMobiusMotion &motion,
+                                 Check &&check) {
+  math::MobiusParams params = math::mobius_exp(motion.flow, motion.from);
+  Render::MobiusPlacement placement(params);
+  forward_second_frame<W, H>([&](Canvas &) { placement.advance(); },
+                             [&] {
+                               params =
+                                   math::mobius_exp(motion.flow, motion.to);
+                               placement.advance();
+                             },
+                             [&](Canvas &canvas) { check(placement, canvas); });
+}
+
 /** @brief Ring and mesh column walks through World::Mobius, World::Hole and
  *  World::OrientSlice show in each column the frozen geometry of that
  *  column's time mapped forward through the stage, sample by sample.
@@ -178,21 +213,13 @@ inline void test_column_walks_map_non_rigid_stages_forward() {
   {
     HS_CONTEXT("Mobius");
     using Mobius = Filter::World::Mobius;
-    const math::MobiusGenerator flow{
-        {0.1f, 0.15f}, {0.05f, -0.04f}, {-0.05f, 0.08f}};
-    math::MobiusParams params = math::mobius_exp(flow, 0.1f);
-    Render::MobiusPlacement placement(params);
-    Pipeline<W, H, Mobius, AA> mobius{Mobius(placement), AA()};
-    forward_second_frame<W, H>([&](Canvas &) { placement.advance(); },
-                               [&] {
-                                 params = math::mobius_exp(flow, 0.4f);
-                                 placement.advance();
-                               },
-                               [&](Canvas &canvas) {
-                                 for (const bool ring : {true, false})
-                                   expect_forward(mobius, canvas, ring,
-                                                  unmapped(canvas, ring));
-                               });
+    forward_mobius_second_frame<W, H>(
+        SLOW_MOBIUS_MOTION,
+        [&](const Render::MobiusPlacement &placement, Canvas &canvas) {
+          Pipeline<W, H, Mobius, AA> mobius{Mobius(placement), AA()};
+          for (const bool ring : {true, false})
+            expect_forward(mobius, canvas, ring, unmapped(canvas, ring));
+        });
   }
   {
     HS_CONTEXT("Hole");
@@ -340,17 +367,10 @@ inline void test_forward_lattice_replays_cached_knots() {
   using Mobius = Filter::World::Mobius;
   const ScopedTemporalSampling sampling(true);
   const ColumnPipelineScene<W, H> scene;
-  const math::MobiusGenerator flow{{0.6f, 0.4f}, {0.3f, -0.2f}, {-0.3f, 0.35f}};
-  math::MobiusParams params = math::mobius_exp(flow, 0.3f);
-  Render::MobiusPlacement placement(params);
-  Pipeline<W, H, Mobius, AA> mobius{Mobius(placement), AA()};
-  forward_second_frame<W, H>(
-      [&](Canvas &) { placement.advance(); },
-      [&] {
-        params = math::mobius_exp(flow, 0.9f);
-        placement.advance();
-      },
-      [&](Canvas &canvas) {
+  forward_mobius_second_frame<W, H>(
+      FAST_MOBIUS_MOTION,
+      [&](const Render::MobiusPlacement &placement, Canvas &canvas) {
+        Pipeline<W, H, Mobius, AA> mobius{Mobius(placement), AA()};
         for (const bool ring : {true, false}) {
           HS_CONTEXT("ring", ring);
           const ForwardSceneEdges<W, H> edges{scene, ring};
@@ -405,16 +425,12 @@ inline void test_forward_edges_reuse_end_maps() {
   using Mobius = Filter::World::Mobius;
   const ScopedTemporalSampling sampling(true);
   const ColumnPipelineScene<W, H> scene;
-  const math::MobiusGenerator flow{
-      {0.1f, 0.15f}, {0.05f, -0.04f}, {-0.05f, 0.08f}};
-  math::MobiusParams params = math::mobius_exp(flow, 0.1f);
-  Render::MobiusPlacement placement(params);
-  Pipeline<W, H, Mobius, AA> mobius{Mobius(placement), AA()};
-  const auto check = [&](Canvas &canvas, const auto &edges, size_t count,
-                         bool chained) {
+  using MobiusPipeline = Pipeline<W, H, Mobius, AA>;
+  const auto check = [&](MobiusPipeline &mobius, Canvas &canvas,
+                         const auto &edges, size_t count, bool chained) {
     using Edges = std::remove_cvref_t<decltype(edges)>;
     using Forward =
-        Plot::ForwardEdges<W, H, decltype(mobius), Edges, CountingAhead>;
+        Plot::ForwardEdges<W, H, MobiusPipeline, Edges, CountingAhead>;
     ScratchScope scope(scratch_arena_b);
     auto *knots =
         scratch_arena_b.allocate_n<typename Forward::Knot>(Forward::KNOT_CACHE);
@@ -435,17 +451,14 @@ inline void test_forward_edges_reuse_end_maps() {
     const int ends = chained ? 2 * int(count) - 1 : 3 * int(count) - 1;
     HS_EXPECT_EQ(mapped - reused, 3 * ends);
   };
-  forward_second_frame<W, H>(
-      [&](Canvas &) { placement.advance(); },
-      [&] {
-        params = math::mobius_exp(flow, 0.4f);
-        placement.advance();
-      },
-      [&](Canvas &canvas) {
+  forward_mobius_second_frame<W, H>(
+      SLOW_MOBIUS_MOTION,
+      [&](const Render::MobiusPlacement &placement, Canvas &canvas) {
+        MobiusPipeline mobius{Mobius(placement), AA()};
         for (const bool ring : {true, false}) {
           HS_CONTEXT("moving, ring", ring);
           const ForwardSceneEdges<W, H> edges{scene, ring};
-          check(canvas, edges, edges.count(), ring);
+          check(mobius, canvas, edges, edges.count(), ring);
         }
         constexpr size_t COUNT = W / ColumnPipelineScene<W, H>::STRIDE;
         std::vector<math::Vector> vertices;
@@ -455,7 +468,7 @@ inline void test_forward_edges_reuse_end_maps() {
         const Plot::StaticPolyline polyline{vertices.data(), COUNT};
         for (const bool chained : {true, false}) {
           HS_CONTEXT("static, chained", chained);
-          check(canvas, polyline, COUNT, chained);
+          check(mobius, canvas, polyline, COUNT, chained);
         }
       });
 }
@@ -470,23 +483,16 @@ inline void test_forward_edges_group_column_times() {
   using Trails = Filter::World::Trails<4096>;
   const ScopedTemporalSampling sampling(true);
   const ColumnPipelineScene<W, H> scene;
-  const math::MobiusGenerator flow{
-      {0.1f, 0.15f}, {0.05f, -0.04f}, {-0.05f, 0.08f}};
-  math::MobiusParams params = math::mobius_exp(flow, 0.1f);
-  Render::MobiusPlacement placement(params);
-  Pipeline<W, H, Mobius, AA> mobius{Mobius(placement), AA()};
   using Edges = ForwardSceneEdges<W, H>;
-  using Forward = Plot::ForwardEdges<W, H, decltype(mobius), Edges>;
+  using MobiusPipeline = Pipeline<W, H, Mobius, AA>;
+  using Forward = Plot::ForwardEdges<W, H, MobiusPipeline, Edges>;
   static_assert(Forward::TIME_GROUPS);
   static_assert(!Plot::ForwardEdges<W, H, Pipeline<W, H, Mobius, Trails, AA>,
                                     Edges>::TIME_GROUPS);
-  forward_second_frame<W, H>(
-      [&](Canvas &) { placement.advance(); },
-      [&] {
-        params = math::mobius_exp(flow, 0.4f);
-        placement.advance();
-      },
-      [&](Canvas &canvas) {
+  forward_mobius_second_frame<W, H>(
+      SLOW_MOBIUS_MOTION,
+      [&](const Render::MobiusPlacement &placement, Canvas &canvas) {
+        MobiusPipeline mobius{Mobius(placement), AA()};
         for (const bool ring : {true, false}) {
           HS_CONTEXT("ring", ring);
           const Edges edges{scene, ring};
@@ -539,17 +545,10 @@ inline void test_forward_lattice_is_gap_free() {
   using Mobius = Filter::World::Mobius;
   const ScopedTemporalSampling sampling(true);
   const ColumnPipelineScene<W, H> scene;
-  const math::MobiusGenerator flow{{0.6f, 0.4f}, {0.3f, -0.2f}, {-0.3f, 0.35f}};
-  math::MobiusParams params = math::mobius_exp(flow, 0.3f);
-  Render::MobiusPlacement placement(params);
-  Pipeline<W, H, Mobius, AA> mobius{Mobius(placement), AA()};
-  forward_second_frame<W, H>(
-      [&](Canvas &) { placement.advance(); },
-      [&] {
-        params = math::mobius_exp(flow, 0.9f);
-        placement.advance();
-      },
-      [&](Canvas &canvas) {
+  forward_mobius_second_frame<W, H>(
+      FAST_MOBIUS_MOTION,
+      [&](const Render::MobiusPlacement &placement, Canvas &canvas) {
+        Pipeline<W, H, Mobius, AA> mobius{Mobius(placement), AA()};
         for (const bool ring : {true, false}) {
           HS_CONTEXT("ring", ring);
           const ForwardSceneEdges<W, H> edges{scene, ring};
@@ -626,11 +625,8 @@ inline void test_forward_knots_follow_local_arc() {
           {a, math::rotate(a, math::make_rotation(axis, angle))});
     }
   }
-  const math::MobiusGenerator flow{{0.6f, 0.4f}, {0.3f, -0.2f}, {-0.3f, 0.35f}};
-  math::MobiusParams params = math::mobius_exp(flow, 0.3f);
-  Render::MobiusPlacement placement(params);
-  Pipeline<W, H, Mobius, AA> mobius{Mobius(placement), AA()};
-  using Forward = Plot::ForwardEdges<W, H, decltype(mobius), Edges>;
+  using MobiusPipeline = Pipeline<W, H, Mobius, AA>;
+  using Forward = Plot::ForwardEdges<W, H, MobiusPipeline, Edges>;
   HS_EXPECT_EQ(Forward::knot_limit(0.5f * Forward::KNOT_ANGLE), 1.0f);
   HS_EXPECT_EQ(Forward::knot_limit(Forward::KNOT_ANGLE), 1.0f);
   HS_EXPECT_EQ(Forward::knot_limit(1.5f * Forward::KNOT_ANGLE), 0.5f);
@@ -639,13 +635,10 @@ inline void test_forward_knots_follow_local_arc() {
                Forward::MAX_KNOT);
   HS_EXPECT_EQ(Forward::knot_limit(40.0f * Forward::KNOT_ANGLE),
                Forward::MAX_KNOT);
-  forward_second_frame<W, H>(
-      [&](Canvas &) { placement.advance(); },
-      [&] {
-        params = math::mobius_exp(flow, 0.9f);
-        placement.advance();
-      },
-      [&](Canvas &canvas) {
+  forward_mobius_second_frame<W, H>(
+      FAST_MOBIUS_MOTION,
+      [&](const Render::MobiusPlacement &placement, Canvas &canvas) {
+        MobiusPipeline mobius{Mobius(placement), AA()};
         Forward forward(mobius, canvas, edges, nullptr);
         ScratchScope scope(scratch_arena_b);
         auto *knots =
@@ -739,21 +732,13 @@ inline void test_column_walks_record_into_world_trails() {
   };
   {
     HS_CONTEXT("Mobius ring");
-    const math::MobiusGenerator flow{
-        {0.1f, 0.15f}, {0.05f, -0.04f}, {-0.05f, 0.08f}};
-    math::MobiusParams params = math::mobius_exp(flow, 0.1f);
-    Render::MobiusPlacement placement(params);
-    Pipeline<W, H, Mobius, Trails, AA> trailed{Mobius(placement), Trails(8),
-                                               AA()};
-    trailed.init_storage(plot_arena());
-    Pipeline<W, H, Mobius, AA> plain{Mobius(placement), AA()};
-    forward_second_frame<W, H>(
-        [&](Canvas &) { placement.advance(); },
-        [&] {
-          params = math::mobius_exp(flow, 0.4f);
-          placement.advance();
-        },
-        [&](Canvas &canvas) {
+    forward_mobius_second_frame<W, H>(
+        SLOW_MOBIUS_MOTION,
+        [&](const Render::MobiusPlacement &placement, Canvas &canvas) {
+          Pipeline<W, H, Mobius, Trails, AA> trailed{Mobius(placement),
+                                                     Trails(8), AA()};
+          trailed.init_storage(plot_arena());
+          Pipeline<W, H, Mobius, AA> plain{Mobius(placement), AA()};
           const auto walked = forward_frame<W, H>(
               canvas, [&] { scene.draw_ring(trailed, canvas); });
           const auto without = forward_frame<W, H>(

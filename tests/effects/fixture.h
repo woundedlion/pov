@@ -231,6 +231,13 @@ inline float parameter_probe_target(const ParamDef &def, float current) {
              : def.min + 0.75f * (def.max - def.min);
 }
 
+/** @brief Readback tolerance for a written parameter.
+ * @param def Parameter descriptor.
+ * @return Absolute tolerance, zero for booleans. */
+inline float persistence_tolerance(const ParamDef &def) {
+  return def.is_bool() ? 0.0f : fmaxf(1e-3f, 1e-3f * (def.max - def.min));
+}
+
 /**
  * @brief Runtime "registered-but-unread" lint for the live-art param system.
  * @param effect Effect instance whose editable params are probed.
@@ -265,7 +272,7 @@ inline void lint_dead_sliders(Effect &effect, const char *name) {
     // Require the value near `target` AND strictly closer to it than to the
     // pre-write `cur`, catching a slow per-frame revert. A bool must read back
     // exactly.
-    const float eps = def.is_bool() ? 0.0f : fmaxf(1e-3f, 1e-3f * range);
+    const float eps = persistence_tolerance(def);
     const float now = def.get();
     const bool persisted =
         fabsf(now - target) <= eps && fabsf(now - target) < fabsf(now - cur);
@@ -380,10 +387,7 @@ inline void lint_animated_pause(FX &effect, const char *name) {
                  ParamSetResult::APPLIED);
     HS_EXPECT(written_def->get_requested() == written_value,
               "animated control must apply the requested write");
-    const float eps =
-        written_def->is_bool()
-            ? 0.0f
-            : fmaxf(1e-3f, 1e-3f * (written_def->max - written_def->min));
+    const float eps = persistence_tolerance(*written_def);
     effect.draw_frame();
     effect.advance_display();
     const auto *after_write = effect.getParameters().find(names[index]);

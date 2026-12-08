@@ -732,6 +732,7 @@ inline void test_rasterize_sampling_follows_world_transforms() {
                                           : std::span<const uint8_t>{})});
     return samples;
   };
+  ScratchScope storage(persistent_arena);
   std::vector<math::Vector> rendered;
   Pipeline<W, H, WorldSampleCapture> direct{WorldSampleCapture(rendered)};
   const int equator = draw(direct);
@@ -814,6 +815,7 @@ inline void test_rasterize_cull_follows_filter_orientation() {
   auto band_lit = [&](int cy0, int cy1) -> int {
     hs_test::StubEffect fx(W, H);
     fx.set_clip(cy0, cy1, 0, W);
+    ScratchScope storage(persistent_arena);
     Pipeline<W, H, Filter::World::Orient> filters{
         Filter::World::Orient(orientation)};
     filters.init_storage(persistent_arena);
