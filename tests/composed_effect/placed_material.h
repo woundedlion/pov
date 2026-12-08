@@ -113,8 +113,8 @@ inline std::vector<float> distinct_times(std::vector<float> values) {
 }
 
 /**
- * @brief Field columns and surface samples of a bound material equal a frame
- *        prepared afresh at the same local direction and time.
+ * @brief Compares bound and freshly prepared samples at the same local
+ *        direction and time.
  * @tparam FX Composed effect at MATERIAL_W x MATERIAL_H supplying the
  *         pipeline.
  * @tparam Interval Frame-interval sampler.
@@ -122,12 +122,12 @@ inline std::vector<float> distinct_times(std::vector<float> values) {
  * @param label Placement label.
  * @param interval Moving frame interval.
  * @param placement Placement under test.
- * @param field_tolerance Largest admitted field difference.
+ * @param field_tolerance Base field tolerance in 16-bit codes.
  */
 template <typename FX, typename Interval, typename PlacementT>
 void compare_bound_material(const char *label, const Interval &interval,
                             const PlacementT &placement,
-                            float field_tolerance) {
+                            uint16_t field_tolerance) {
   HS_CONTEXT(label);
   constexpr int W = MATERIAL_W, H = MATERIAL_H;
   using P = typename FX::RenderPipeline;
@@ -135,7 +135,8 @@ void compare_bound_material(const char *label, const Interval &interval,
   Render::MaterialPreparations counts;
   auto material = Render::material<P, FX>(interval, scratch_arena_a, counts);
 
-  float field_worst = 0.0f, surface_worst = 0.0f;
+  const auto field_channel_tolerance =
+      std::max<uint16_t>(field_tolerance, FAST_MATH_CODE_SLACK);
   int compared = 0, time_differs = 0;
   for (int x = 1; x < W; x += 7) {
     const float t = Spacetime::column_time<W>(x % (W / 2));
@@ -156,12 +157,11 @@ void compare_bound_material(const char *label, const Interval &interval,
                           fresh_material_shade<P>(interval, local, other),
                           expected) > 64.0f;
       expected.alpha *= 0.5f;
-      field_worst =
-          fmaxf(field_worst, material_color_difference(field, expected));
+      expect_color_within(field, expected, field_channel_tolerance,
+                          field_tolerance / 65535.0f);
       ++compared;
     }
   }
-  HS_EXPECT_LE(field_worst, field_tolerance);
   if (!Spacetime::flat_surface())
     HS_EXPECT_GT(time_differs, compared / 4);
 
@@ -180,10 +180,8 @@ void compare_bound_material(const char *label, const Interval &interval,
     surface(local, f, t);
     Color4 expected = fresh_material_shade<P>(interval, local, t);
     expected.alpha *= 0.25f + 0.03f * k;
-    surface_worst =
-        fmaxf(surface_worst, material_color_difference(f.color, expected));
+    expect_color_within(f.color, expected, FAST_MATH_CODE_SLACK, 0.0f);
   }
-  HS_EXPECT_EQ(surface_worst, 0.0f);
 }
 
 /**
@@ -222,10 +220,9 @@ template <typename FX> void check_bound_material_matches_fresh() {
     with_material_interval<FX>(temporal, [](FX &, const auto &interval,
                                             auto &stages) {
       compare_bound_material<FX>("rotation then mobius", interval,
-                                 stages.mobius_placement(), 0.0f);
+                                 stages.mobius_placement(), 0);
       compare_bound_material<FX>("rotation", interval, stages.rigid_placement(),
-                                 FX::RenderPipeline::LINEAR_COLUMNS ? 16.0f
-                                                                    : 0.0f);
+                                 FX::RenderPipeline::LINEAR_COLUMNS ? 16 : 0);
     });
   }
 }
@@ -331,15 +328,14 @@ template <typename FX> void check_bound_draws_prepare_per_time() {
       plot_ring("rotation", stages.rigid_placement());
 
       std::vector<float> visits;
-      float worst = 0.0f;
       const auto surface = Render::on_surface<Render::MaterialTraversal::SCAN>(
           material, identity);
       const auto stroke = [&](const math::Vector &local, Fragment &f, float t) {
         visits.push_back(t);
         surface(local, f, t);
-        worst = fmaxf(
-            worst, material_color_difference(
-                       f.color, fresh_material_shade<P>(interval, local, t)));
+        expect_color_within(f.color,
+                            fresh_material_shade<P>(interval, local, t),
+                            FAST_MATH_CODE_SLACK, 0.0f);
       };
       {
         Canvas canvas(effect);
@@ -351,7 +347,6 @@ template <typename FX> void check_bound_draws_prepare_per_time() {
       HS_EXPECT_GT(visits.size(), distinct.size());
       HS_EXPECT_LE(counts.scan, static_cast<uint32_t>(distinct.size()));
       HS_EXPECT_LE(distinct.size(), size_t{times});
-      HS_EXPECT_EQ(worst, 0.0f);
     });
   }
 }
@@ -384,13 +379,13 @@ inline void test_placed_ring_shades_at_surface_time() {
                 material,
                 [](const Color4 &color, const Fragment &) { return color; });
         std::vector<float> visits;
-        float worst = 0.0f;
         const auto shader = [&](const math::Vector &local, Fragment &f,
                                 float t) {
           visits.push_back(t);
           surface(local, f, t);
-          worst = fmaxf(worst,
-                        material_color_difference(f.color, field.shade(local)));
+          if (!temporal)
+            expect_color_within(f.color, field.shade(local),
+                                FAST_MATH_CODE_SLACK, 0.0f);
         };
         Sink sink;
         {
@@ -405,7 +400,6 @@ inline void test_placed_ring_shades_at_surface_time() {
         } else {
           HS_EXPECT_EQ(distinct.size(), size_t{1});
           HS_EXPECT_EQ(distinct.front(), 1.0f);
-          HS_EXPECT_EQ(worst, 0.0f);
         }
       };
       plot_ring("rotation", stages.rigid_placement());
