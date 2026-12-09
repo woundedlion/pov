@@ -423,6 +423,7 @@ public:
     out.set("peakPoolBytes", st.peak_pool_bytes);
     out.set("droppedSpawns", st.dropped_spawns);
     out.set("droppedForks", st.dropped_forks);
+    out.set("droppedEvents", st.dropped_events);
     out.set("compactions", st.compactions);
     out.set("noiseEvals", st.noise_evals);
     out.set("maxGeneration", st.max_generation);

@@ -520,12 +520,13 @@ struct BranchGrowthStats {
   uint32_t pool_bytes = 0;       ///< Bytes currently used at pool tail.
   uint32_t peak_pool_bytes = 0;  ///< High-water mark of pool bytes.
   uint32_t dropped_spawns = 0;   ///< Spawns dropped due to full tables/pool.
-  uint32_t dropped_forks = 0; ///< Forks dropped due to scratch/run/pool limits.
-  uint32_t compactions = 0;   ///< Number of pool compactions run.
-  uint32_t noise_evals = 0;   ///< Cumulative scalar noise evaluations.
-  uint32_t max_generation = 0; ///< Highest generation reached since regrow.
-  float sim_time_sec = 0.0f;   ///< Elapsed simulation seconds (non-wrapped).
-  float noise_phase = 0.0f;    ///< Wrapped noise loop phase in [0, 1).
+  uint32_t dropped_forks = 0;    ///< Forks dropped due to capacity limits.
+  uint32_t dropped_events = 0;   ///< Event pushes rejected by the heap.
+  uint32_t compactions = 0;      ///< Number of pool compactions run.
+  uint32_t noise_evals = 0;      ///< Cumulative scalar noise evaluations.
+  uint32_t max_generation = 0;   ///< Highest generation reached since regrow.
+  float sim_time_sec = 0.0f;     ///< Elapsed simulation seconds (non-wrapped).
+  float noise_phase = 0.0f;      ///< Wrapped noise loop phase in [0, 1).
 };
 
 /**
@@ -988,7 +989,7 @@ class BranchGrowth
                 "BLOCK_CAP must fit 15-bit joined block slots");
   static_assert(TIP_CAP > 0 && TIP_CAP <= BRANCH_MAX_TIP_CAP,
                 "TIP_CAP must be in [1, 512]");
-  static_assert(EVENT_CAP >= TIP_CAP + 4);
+  static_assert(EVENT_CAP >= TIP_CAP + 4); // Chain ends and lifecycle events.
 
 public:
   static constexpr int POOL_CAPACITY = POOL_BYTES; ///< Pool capacity in bytes.
@@ -1830,8 +1831,10 @@ private:
   }
 
   bool push_event(const BranchEvent &ev) {
-    if (event_count >= static_cast<uint32_t>(EVENT_CAP))
+    if (event_count >= static_cast<uint32_t>(EVENT_CAP)) {
+      ++stats_data.dropped_events;
       return false;
+    }
     uint32_t i = event_count++;
     while (i > 0u) {
       const uint32_t p = (i - 1u) >> 1u;
@@ -1909,12 +1912,10 @@ private:
                       static_cast<uint8_t>(BranchEventKind::BURST_RESPAWN),
                       0u});
         } else {
-          burst_pending = true;
-
           const uint32_t wait_q8 = seconds_to_q8(0.92f * params.fade_seconds);
-          push_event({frame_start + wait_q8, next_serial++, 0xFFFFu,
-                      static_cast<uint8_t>(BranchEventKind::BURST_RESPAWN),
-                      0u});
+          burst_pending = push_event(
+              {frame_start + wait_q8, next_serial++, 0xFFFFu,
+               static_cast<uint8_t>(BranchEventKind::BURST_RESPAWN), 0u});
         }
       }
     }
@@ -3241,14 +3242,10 @@ private:
     if (pool_used > stats_data.peak_pool_bytes)
       stats_data.peak_pool_bytes = static_cast<uint32_t>(pool_used);
 
-    // Post earliest fork start/end event if block has forks.
-    if (final_runs > 1u) {
-      post_next_block_event(*blk, base_q8, 0u, 0u, true);
-    }
     return slot;
   }
 
-  void post_next_block_event(const BranchBlockHeader &blk, uint32_t cursor_q8,
+  void post_next_block_event(BranchBlockHeader &blk, uint32_t cursor_q8,
                              uint8_t cursor_kind, uint8_t cursor_ordinal,
                              bool inclusive) {
     uint32_t best_time = UINT32_MAX;
@@ -3321,8 +3318,17 @@ private:
         found = true;
       }
     }
-    if (found) {
-      push_event({best_time, blk.serial, blk.slot, best_kind, best_run});
+    if (found &&
+        !push_event({best_time, blk.serial, blk.slot, best_kind, best_run})) {
+      // A successor always fits in the slot freed by its predecessor.
+      HS_AUDIT_CHECK(inclusive, "Block fork successor has no event slot");
+      for (uint8_t r = blk.retired_count; r < blk.run_count; ++r) {
+        const BranchRunHeader &rh = run_header(blk, r);
+        if (!rh.is_dead() && !rh.is_continuation() && rh.parent_run != 0xFFu) {
+          mark_fork_subtree_dead(blk, r);
+          ++stats_data.dropped_forks;
+        }
+      }
     }
   }
 
@@ -3697,8 +3703,14 @@ private:
           (is_relay_leader ? BranchTip::FLAG_IS_RELAY_LEADER : 0u));
       ++growing_chain_count;
 
-      push_event({end_q8, serial, tip_idx,
-                  static_cast<uint8_t>(BranchEventKind::CHAIN_END), 0u});
+      if (!push_event({end_q8, serial, tip_idx,
+                       static_cast<uint8_t>(BranchEventKind::CHAIN_END), 0u})) {
+        free_tip(tip_idx);
+        ++stats_data.dropped_spawns;
+      }
+      auto *blk = block_at(slot);
+      if (blk->run_count > 1u)
+        post_next_block_event(*blk, start_q8, 0u, 0u, true);
       return;
     }
 
@@ -4060,8 +4072,10 @@ private:
                 static_cast<uint8_t>(fblk->flags & ~BRANCH_BLOCK_GROWING);
             serial = fblk->serial;
           }
-          push_event({tip.path_time_q8, serial, static_cast<uint16_t>(i),
-                      static_cast<uint8_t>(BranchEventKind::CHAIN_END), 0u});
+          if (!push_event({tip.path_time_q8, serial, static_cast<uint16_t>(i),
+                           static_cast<uint8_t>(BranchEventKind::CHAIN_END),
+                           0u}))
+            free_tip(static_cast<uint16_t>(i));
           break;
         }
       }

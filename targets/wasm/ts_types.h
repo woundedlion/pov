@@ -149,7 +149,7 @@ inline void bind_ts_types() {
       "EffectIdentitiesValue", R"({id: string; display_name: string}[])");
   emscripten::register_type<BranchGrowthStatsValue>(
       "BranchGrowthStatsValue",
-      R"({activeTips: number; growingChains: number; scheduledChains: number; liveBlocks: number; liveRuns: number; liveNodes: number; poolBytes: number; peakPoolBytes: number; droppedSpawns: number; droppedForks: number; compactions: number; noiseEvals: number; maxGeneration: number; simTimeSec: number; noisePhase: number})");
+      R"({activeTips: number; growingChains: number; scheduledChains: number; liveBlocks: number; liveRuns: number; liveNodes: number; poolBytes: number; peakPoolBytes: number; droppedSpawns: number; droppedForks: number; droppedEvents: number; compactions: number; noiseEvals: number; maxGeneration: number; simTimeSec: number; noisePhase: number})");
   emscripten::register_type<Float32ViewValue>("Float32ViewValue",
                                               R"(Float32Array)");
   emscripten::register_type<Uint8ViewValue>("Uint8ViewValue", R"(Uint8Array)");
