@@ -15,6 +15,7 @@
 
 #include "core/animation/branch_growth.h"
 #include "core/render/plot/branch_forest.h"
+#include "core/render/scan/branch_forest.h"
 #include "tests/plot_scan/fixture.h"
 
 namespace hs_test {
@@ -555,6 +556,226 @@ inline void test_branch_forest_column_time_spin_growth_and_mobius() {
         *forest, mobius_pipe, sink, canvas, col_shade);
     const std::vector<Pixel> mframe(canvas.data(), canvas.data() + W * H);
     HS_EXPECT_GT(frame_energy(mframe), uint64_t{0});
+  }
+}
+
+/** @brief Scan::BranchForest: zero double-shading per group, clip cull skips outside groups, stale joins ignored, and dual-stroke transition draws both cleanly. */
+inline void test_scan_branch_forest_part_c_invariants() {
+  constexpr int W = 96, H = 48;
+  const ScopedTemporalSampling sampling(true);
+  ScratchScope persist_scope(persistent_arena);
+  auto *forest = persistent_arena.make<branch_forest_detail::TestForest<W>>();
+  forest->init(persistent_arena, 16.0f);
+
+  auto p = branch_forest_detail::make_test_params(
+      Animation::BranchGrowthMode::CONTINUOUS,
+      Animation::BranchRootLayout::EQUATOR);
+  p.stroke = Animation::BranchStroke::SCAN;
+  p.seeds = 2u;
+  p.subdivisions = 3u;
+  p.fork_depth = 2u;
+  p.fade_seconds = 10.0f;
+  forest->regrow(p);
+  for (int f = 0; f < 10; ++f)
+    forest->advance(1.0f);
+
+  const uint32_t pool_before = forest->stats().pool_bytes;
+
+  // 1a) Single isolated Scan group: no pixel is shaded twice.
+  {
+    auto p1 = branch_forest_detail::make_test_params(
+        Animation::BranchGrowthMode::BURST,
+        Animation::BranchRootLayout::EQUATOR);
+    p1.stroke = Animation::BranchStroke::SCAN;
+    p1.seeds = 1u;
+    p1.max_depth = 1u;
+    p1.branches = 1u;
+    p1.max_active_tips = 1u;
+    p1.subdivisions = 2u;
+    p1.fork_depth = 0u;
+    p1.span_arc = 0.28f;
+    p1.fade_seconds = 10.0f;
+    p1.spawn_rate = 0.0f;
+    forest->regrow(p1);
+    for (int f = 0; f < 16; ++f)
+      forest->advance(1.0f);
+
+    StubEffect effect(W, H);
+    Canvas canvas(effect);
+    branch_forest_detail::HitRecorder<W, H> rec;
+    Scan::BranchScanDrawStats stats{};
+    Scan::BranchScanStyle style{2.4f, 0.78f, 1.0f};
+    auto color_fn = [](Animation::BranchFadeCurve, float, float, float, float,
+                       uint8_t, float) {
+      return Color4(Pixel(60000, 40000, 20000), 1.0f);
+    };
+    Scan::BranchForest::draw<W, H, Scan::BranchForest::DEFAULT_MAX_LINES>(
+        *forest, rec, canvas, style, color_fn,
+        static_cast<const math::Orientation<1> *>(nullptr), &stats);
+    HS_EXPECT_EQ(stats.groups_drawn, 1u);
+    int max_hits = 0;
+    for (int c : rec.counts)
+      max_hits = std::max(max_hits, c);
+    HS_EXPECT_LE(max_hits, 1);
+  }
+
+  // 1b) Sequential 2-run chain across its turn bisector: no pixel shaded twice.
+  {
+    auto p2 = branch_forest_detail::make_test_params(
+        Animation::BranchGrowthMode::BURST,
+        Animation::BranchRootLayout::EQUATOR);
+    p2.stroke = Animation::BranchStroke::SCAN;
+    p2.seeds = 1u;
+    p2.max_depth = 1u;
+    p2.branches = 1u;
+    p2.max_active_tips = 1u;
+    p2.subdivisions = 3u;
+    p2.fork_depth = 0u;
+    p2.noise_type = Animation::BranchNoiseType::NONE;
+    p2.jaggedness = 0.0f;
+    p2.span_arc = 0.75f;
+    p2.growth_speed = 4.0f;
+    p2.fade_seconds = 10.0f;
+    p2.spawn_rate = 0.0f;
+    forest->set_scan_limits(5u, 2u, 0u);
+    forest->regrow(p2);
+    for (int f = 0; f < 16; ++f)
+      forest->advance(1.0f);
+
+    StubEffect effect(W, H);
+    Canvas canvas(effect);
+    branch_forest_detail::HitRecorder<W, H> rec;
+    Scan::BranchScanDrawStats stats{};
+    Scan::BranchScanStyle style{2.2f, 0.85f, 1.0f};
+    auto color_fn = [](Animation::BranchFadeCurve, float, float, float, float,
+                       uint8_t, float) {
+      return Color4(Pixel(60000, 40000, 20000), 1.0f);
+    };
+    Scan::BranchForest::draw<W, H, Scan::BranchForest::DEFAULT_MAX_LINES>(
+        *forest, rec, canvas, style, color_fn,
+        static_cast<const math::Orientation<1> *>(nullptr), &stats);
+    HS_EXPECT_GE(stats.groups_drawn, 2u);
+    int max_hits = 0;
+    for (int c : rec.counts)
+      max_hits = std::max(max_hits, c);
+    HS_EXPECT_LE(max_hits, 1);
+    forest->set_scan_limits(Animation::BRANCH_DEFAULT_SCAN_RUN,
+                            Animation::BRANCH_DEFAULT_SCAN_JOIN_LIMIT, 0u);
+  }
+
+  // 1c) Stale joined relay child dies before parent without corrupting draw.
+  {
+    auto pr = branch_forest_detail::make_test_params(
+        Animation::BranchGrowthMode::RELAY,
+        Animation::BranchRootLayout::EQUATOR);
+    pr.stroke = Animation::BranchStroke::SCAN;
+    pr.seeds = 1u;
+    pr.branches = 1u;
+    pr.max_active_tips = 2u;
+    pr.max_depth = 2u;
+    pr.subdivisions = 1u;
+    pr.fork_depth = 0u;
+    pr.fork_ttl = 0.15f;
+    pr.fade_seconds = 6.0f;
+    pr.growth_speed = 4.0f;
+    forest->regrow(pr);
+    for (int f = 0; f < 45; ++f)
+      forest->advance(1.0f);
+    StubEffect effect(W, H);
+    Canvas canvas(effect);
+    Pipeline<W, H> sink{};
+    Scan::BranchScanDrawStats stats{};
+    Scan::BranchScanStyle style{2.0f, 0.78f, 1.0f};
+    auto color_fn = [](Animation::BranchFadeCurve, float, float, float, float,
+                       uint8_t, float) {
+      return Color4(Pixel(50000, 50000, 50000), 1.0f);
+    };
+    Scan::BranchForest::draw<W, H, Scan::BranchForest::DEFAULT_MAX_LINES>(
+        *forest, sink, canvas, style, color_fn,
+        static_cast<const math::Orientation<1> *>(nullptr), &stats);
+    HS_EXPECT_GT(stats.groups_drawn, 0u);
+    HS_EXPECT_GT(stats.stale_joins_skipped, 0u);
+  }
+
+  // Rebuild multi-branch Scan forest for style, clip-cull, and transition checks.
+  forest->regrow(p);
+  for (int f = 0; f < 10; ++f)
+    forest->advance(1.0f);
+  const uint32_t pool_after_regrow = forest->stats().pool_bytes;
+
+  // 1d) Group bounds and style change invariance (line_width leaves pool unchanged).
+  {
+    StubEffect effect(W, H);
+    Canvas canvas(effect);
+    Pipeline<W, H> sink{};
+    Scan::BranchScanDrawStats stats{};
+    Scan::BranchScanStyle style{3.6f, 0.78f, 1.0f};
+    auto color_fn = [](Animation::BranchFadeCurve, float, float, float, float,
+                       uint8_t, float) {
+      return Color4(Pixel(60000, 40000, 20000), 1.0f);
+    };
+    Scan::BranchForest::draw<W, H, Scan::BranchForest::DEFAULT_MAX_LINES>(
+        *forest, sink, canvas, style, color_fn,
+        static_cast<const math::Orientation<1> *>(nullptr), &stats);
+    HS_EXPECT_GT(stats.groups_drawn, 0u);
+    HS_EXPECT_LE(stats.max_group_members,
+                 static_cast<uint32_t>(Scan::BranchForest::DEFAULT_MAX_LINES));
+    HS_EXPECT_EQ(forest->stats().pool_bytes, pool_after_regrow);
+    (void)pool_before;
+  }
+
+  // 2) Clip region near poles culls equatorial groups without expanding members.
+  {
+    StubEffect effect(W, H);
+    effect.set_clip(0, 3, 0, W);
+    Canvas canvas(effect);
+    branch_forest_detail::HitRecorder<W, H> rec;
+    Scan::BranchScanDrawStats stats{};
+    Scan::BranchScanStyle style{2.0f, 0.7f, 1.0f};
+    auto color_fn = [](Animation::BranchFadeCurve, float, float, float, float,
+                       uint8_t, float) {
+      return Color4(Pixel(60000, 40000, 20000), 1.0f);
+    };
+    Scan::BranchForest::draw<W, H>(
+        *forest, rec, canvas, style, color_fn,
+        static_cast<const math::Orientation<1> *>(nullptr), &stats);
+    HS_EXPECT_EQ(rec.total_plots, 0);
+    HS_EXPECT_EQ(stats.expanded_members, 0u);
+    HS_EXPECT_GT(stats.groups_culled, 0u);
+  }
+
+  // 3) Birth gate + growing-draw separation + dual-stroke transition (SCAN -> PLOT).
+  {
+    auto p_plot = p;
+    p_plot.stroke = Animation::BranchStroke::PLOT;
+    p_plot.subdivisions = 0u;
+    forest->commit_structural(p_plot);
+    forest->advance(1.0f);
+
+    using AA = Filter::Screen::AntiAlias<W, H>;
+    StubEffect effect(W, H);
+    Canvas canvas(effect);
+    Pipeline<W, H, AA> sink{AA()};
+    Scan::BranchScanDrawStats stats{};
+    Scan::BranchScanStyle style{2.3f, 0.75f, 1.0f};
+    auto color_fn = [](Animation::BranchFadeCurve, float, float, float, float,
+                       uint8_t, float) {
+      return Color4(Pixel(20000, 60000, 30000), 1.0f);
+    };
+    Scan::BranchForest::draw<W, H>(
+        *forest, sink, canvas, style, color_fn,
+        static_cast<const math::Orientation<1> *>(nullptr), &stats);
+    Plot::BranchForest::draw_column_time<W, H, 128, 32, 4, false>(
+        *forest, sink, sink, canvas,
+        [&](const Plot::BranchChainAttr &attr, float age_start, float,
+            float time) {
+          const float age = age_start + time;
+          if (age < 0.0f || age >= attr.life_frames)
+            return Color4(Pixel(), 0.0f);
+          return Color4(Pixel(60000, 20000, 40000), 1.0f);
+        });
+    const std::vector<Pixel> dual_px(canvas.data(), canvas.data() + W * H);
+    HS_EXPECT_GT(frame_energy(dual_px), uint64_t{0});
   }
 }
 

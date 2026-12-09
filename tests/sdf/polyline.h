@@ -1,0 +1,288 @@
+/*
+ * Required Notice: Copyright 2025 Gabriel Levy. All rights reserved.
+ * Licensed under the PolyForm Noncommercial License 1.0.0
+ */
+#pragma once
+/** @file
+ * @brief Spec Part C property tests for SDF::Polyline and SDF::Line::from_scan_stored.
+ */
+
+#include <cmath>
+
+#include "core/animation/branch_growth.h"
+#include "core/math/geometry.h"
+#include "core/render/scan/raster.h"
+#include "core/render/sdf/common.h"
+#include "core/render/sdf/csg.h"
+#include "core/render/sdf/shapes.h"
+#include "tests/sdf/common.h"
+
+namespace hs_test {
+namespace sdf_tests {
+
+/** @brief 1-member Polyline of positive weight with no clips matches SDF::Line in bounds and distance. */
+inline void test_polyline_single_member_matches_line() {
+  constexpr int W = 96, H = 48;
+  const math::Vector a = math::Vector(1.0f, 0.3f, -0.2f).normalized();
+  const math::Vector b = math::Vector(0.6f, -0.4f, 0.7f).normalized();
+  const float th = 0.08f;
+
+  const SDF::Line line(a, b, th);
+  SDF::PolylineMember mem{};
+  mem.line = line;
+  mem.weight = 1.0f;
+  SDF::Polyline<16> poly;
+  poly.finalize(&mem, 1u);
+
+  const SDF::Bounds lb = line.template get_vertical_bounds<H>();
+  const SDF::Bounds pb = poly.template get_vertical_bounds<H>();
+  HS_EXPECT_EQ(pb.y_min, lb.y_min);
+  HS_EXPECT_EQ(pb.y_max, lb.y_max);
+
+  for (int y = 0; y < H; ++y) {
+    SDF::IntervalBuffer ls, ps;
+    const bool lh = line.template get_horizontal_intervals<W, H>(
+        y, [&](float s, float e) { SDF::push_interval(ls, s, e); });
+    const bool ph = poly.template get_horizontal_intervals<W, H>(
+        y, [&](float s, float e) { SDF::push_interval(ps, s, e); });
+    HS_EXPECT_EQ(ph, lh);
+    HS_EXPECT_EQ(ps.size(), ls.size());
+    for (size_t i = 0; i < ls.size(); ++i) {
+      HS_EXPECT_EQ(ps[i].start, ls[i].start);
+      HS_EXPECT_EQ(ps[i].end, ls[i].end);
+    }
+  }
+
+  for (int iy = 1; iy < 16; ++iy) {
+    const float phi = (static_cast<float>(iy) / 16.0f) * math::PI_F;
+    for (int ix = 0; ix < 24; ++ix) {
+      const float theta = (static_cast<float>(ix) / 24.0f) * math::TWO_PI_F;
+      const math::Vector p(sinf(phi) * cosf(theta), cosf(phi),
+                           sinf(phi) * sinf(theta));
+      SDF::DistanceResult lr{}, pr{};
+      line.distance(p, lr);
+      poly.distance(p, pr);
+      HS_EXPECT_EQ(pr.dist, lr.dist);
+      HS_EXPECT_EQ(pr.raw_dist, lr.raw_dist);
+      HS_EXPECT_EQ(pr.size, lr.size);
+    }
+  }
+}
+
+/** @brief 2-member Polyline with equal thickness/weight agrees with SDF::Union on covered probes. */
+inline void test_polyline_two_members_agree_with_union() {
+  const math::Vector a0 = math::Vector(1.0f, 0.2f, 0.0f).normalized();
+  const math::Vector b0 = math::Vector(0.8f, 0.5f, 0.3f).normalized();
+  const math::Vector a1 = b0;
+  const math::Vector b1 = math::Vector(0.5f, -0.3f, 0.8f).normalized();
+  const float th = 0.09f;
+
+  const SDF::Line l0(a0, b0, th);
+  const SDF::Line l1(a1, b1, th);
+  const SDF::Union<SDF::Line, SDF::Line> uni(l0, l1);
+
+  SDF::PolylineMember mems[2]{};
+  mems[0].line = l0;
+  mems[0].weight = 1.0f;
+  mems[1].line = l1;
+  mems[1].weight = 1.0f;
+  SDF::Polyline<16> poly;
+  poly.finalize(mems, 2u);
+
+  int covered_checked = 0;
+  for (int iy = 1; iy < 24; ++iy) {
+    const float phi = (static_cast<float>(iy) / 24.0f) * math::PI_F;
+    for (int ix = 0; ix < 48; ++ix) {
+      const float theta = (static_cast<float>(ix) / 48.0f) * math::TWO_PI_F;
+      const math::Vector p(sinf(phi) * cosf(theta), cosf(phi),
+                           sinf(phi) * sinf(theta));
+      SDF::DistanceResult ur{}, pr{};
+      uni.distance<false>(p, ur);
+      poly.distance<false>(p, pr);
+      if (ur.dist < 0.0f) {
+        ++covered_checked;
+        HS_EXPECT_NEAR(pr.dist, ur.dist, 1e-6f);
+        HS_EXPECT_NEAR(pr.raw_dist, ur.raw_dist, 1e-6f);
+        HS_EXPECT_TRUE(pr.aux >= 0.0f);
+      }
+    }
+  }
+  HS_EXPECT_GT(covered_checked, 10);
+}
+
+/** @brief Polyline vertical bounds contain every positive-weight member and zero weight never wins. */
+inline void test_polyline_bounds_and_zero_weight() {
+  constexpr int W = 96, H = 48;
+  const SDF::Line l0(math::Vector(1.0f, 0.4f, 0.0f).normalized(),
+                     math::Vector(0.9f, -0.5f, 0.2f).normalized(), 0.07f);
+  const SDF::Line l1(math::Vector(0.2f, 0.85f, 0.45f).normalized(),
+                     math::Vector(-0.3f, 0.75f, 0.6f).normalized(), 0.07f);
+
+  SDF::PolylineMember mems[2]{};
+  mems[0].line = l0;
+  mems[0].weight = 0.0f;
+  mems[1].line = l1;
+  mems[1].weight = 1.0f;
+  SDF::Polyline<16> poly;
+  poly.finalize(mems, 2u);
+
+  // Member 0 midpoint must NOT be won by weight-0 member 0.
+  SDF::DistanceResult res{};
+  poly.distance(l0.mid, res);
+  HS_EXPECT_TRUE(res.aux < 0.0f || res.aux >= 0.5f);
+
+  // Now enable both and check vertical + horizontal containment.
+  mems[0].weight = 0.8f;
+  poly.finalize(mems, 2u);
+  const SDF::Bounds pb = poly.template get_vertical_bounds<H>();
+  const SDF::Bounds b0 = l0.template get_vertical_bounds<H>();
+  const SDF::Bounds b1 = l1.template get_vertical_bounds<H>();
+  HS_EXPECT_LE(pb.y_min, std::min(b0.y_min, b1.y_min));
+  HS_EXPECT_GE(pb.y_max, std::max(b0.y_max, b1.y_max));
+
+  for (int y = pb.y_min; y <= pb.y_max; ++y) {
+    SDF::SpanBuffer<16> pspans;
+    const bool ph = poly.template get_horizontal_intervals<W, H>(
+        y, [&](float s, float e) { SDF::push_interval(pspans, s, e); });
+    if (!ph)
+      continue;
+    for (int m = 0; m < 2; ++m) {
+      const SDF::Bounds mb = mems[m].line.template get_vertical_bounds<H>();
+      if (y < mb.y_min || y > mb.y_max)
+        continue;
+      SDF::IntervalBuffer ms;
+      const bool mh = mems[m].line.template get_horizontal_intervals<W, H>(
+          y, [&](float s, float e) { SDF::push_interval(ms, s, e); });
+      HS_EXPECT_TRUE(mh);
+      for (size_t i = 0; i < ms.size(); ++i) {
+        bool covered = false;
+        for (size_t j = 0; j < pspans.size(); ++j) {
+          if (pspans[j].start <= ms[i].start + 1e-4f &&
+              pspans[j].end >= ms[i].end - 1e-4f)
+            covered = true;
+        }
+        HS_EXPECT_TRUE(covered);
+      }
+    }
+  }
+}
+
+/** @brief Clip planes exclude beyond-plane probes and miss clearance is a valid lower bound. */
+inline void test_polyline_clip_planes_and_miss_lower_bound() {
+  const math::Vector a = math::Vector(1.0f, 0.0f, 0.0f);
+  const math::Vector b = math::Vector(0.8f, 0.0f, 0.6f).normalized();
+  const SDF::Line arc(a, b, 0.10f);
+  const math::Vector clip_n = math::Vector(0.0f, 0.0f, 1.0f); // keeps z >= 0
+
+  SDF::PolylineMember mem_inc{};
+  mem_inc.line = arc;
+  mem_inc.weight = 1.0f;
+  mem_inc.clip_n[0] = clip_n;
+  mem_inc.clip_count = 1u;
+  mem_inc.clip_inclusive = 1u;
+  SDF::Polyline<8> poly_inc;
+  poly_inc.finalize(&mem_inc, 1u);
+
+  SDF::PolylineMember mem_exc = mem_inc;
+  mem_exc.clip_inclusive = 0u;
+  SDF::Polyline<8> poly_exc;
+  poly_exc.finalize(&mem_exc, 1u);
+
+  // On the plane (p = a, z = 0): inclusive covers it, exclusive does not.
+  SDF::DistanceResult r_inc{}, r_exc{};
+  poly_inc.distance(a, r_inc);
+  poly_exc.distance(a, r_exc);
+  HS_EXPECT_TRUE(r_inc.dist < 0.0f && r_inc.aux >= 0.0f);
+  HS_EXPECT_TRUE(r_exc.dist >= 0.0f && r_exc.aux < 0.0f);
+
+  // Check miss clearance never exceeds true distance to covered point p = b.
+  const math::Vector probe = math::Vector(1.0f, 0.1f, -0.25f).normalized();
+  SDF::DistanceResult r_miss{};
+  poly_inc.distance(probe, r_miss);
+  HS_EXPECT_TRUE(r_miss.aux < 0.0f);
+  HS_EXPECT_TRUE(r_miss.dist >= 0.0f);
+  const float d_to_covered_edge =
+      fmaxf(0.0f, math::angle_between(probe, arc.mid) - arc.thickness);
+  HS_EXPECT_LE(r_miss.dist, d_to_covered_edge + 1e-4f);
+}
+
+/** @brief Line::from_scan_stored matches fresh Line distance and bounds within spec tolerances. */
+inline void test_from_scan_stored_matches_fresh_line_bounds() {
+  constexpr int SAMPLES = 24;
+  constexpr float LAT_QUANTUM = (0.5f * math::PI_F) / 32767.0f;
+  constexpr float AZ_QUANTUM = math::PI_F / 32767.0f;
+  const float th = 0.05f;
+  const uint8_t arc_code = Animation::detail::choose_arc_unit_code(0.40f);
+  const float arc_unit = Animation::detail::decode_arc_unit(arc_code);
+  const float cos_pad = cosf(th + 3.0f * SDF::ANNULAR_ANGLE_PAD + AZ_QUANTUM);
+  const float sin_pad = sinf(th + 3.0f * SDF::ANNULAR_ANGLE_PAD + AZ_QUANTUM);
+
+  for (int i = 0; i < SAMPLES; ++i) {
+    const float t = static_cast<float>(i) * 0.43f;
+    // Include pole-turning cases (near y = +/-0.95) and oblique equatorial arcs.
+    const math::Vector a =
+        math::Vector(cosf(t), 0.72f * sinf(t * 1.7f), sinf(t)).normalized();
+    const math::Vector delta =
+        math::Vector(-sinf(t) * 0.15f, 0.08f * cosf(t * 2.1f), cosf(t) * 0.15f);
+    const math::Vector b = (a + delta).normalized();
+    const float arc = math::angle_between(a, b);
+    const float lat_a = Animation::detail::decode_lat_i16(
+        Animation::detail::encode_lat_i16(asinf(a.y)));
+    const float lat_b = Animation::detail::decode_lat_i16(
+        Animation::detail::encode_lat_i16(asinf(b.y)));
+    const math::Vector mid = (a + b).normalized();
+    const float cap_az = Animation::detail::decode_az_i16(
+        Animation::detail::encode_az_i16(atan2f(mid.z, mid.x)));
+    const uint8_t arc_u = static_cast<uint8_t>(
+        std::min<long>(255l, lroundf(ceilf(arc / arc_unit))));
+    const float stored_arc = static_cast<float>(arc_u) * arc_unit;
+    float dummy_lo = 1e9f, dummy_hi = -1e9f;
+    const bool turned = Animation::detail::expand_scan_turn_bounds(
+                            a, b, dummy_lo, dummy_hi) != 0u;
+
+    const SDF::Line fresh(a, b, th);
+    const SDF::Line restored =
+        SDF::Line::from_scan_stored(a, b, th, cos_pad, sin_pad, lat_a, lat_b,
+                                    LAT_QUANTUM, cap_az, stored_arc, turned);
+
+    HS_EXPECT_LE(restored.cap.phi_min, fresh.cap.phi_min + 1e-6f);
+    HS_EXPECT_GE(restored.cap.phi_max, fresh.cap.phi_max - 1e-6f);
+    HS_EXPECT_GE(restored.cap.radius, fresh.cap.radius - 1e-6f);
+    const float phi_tol =
+        (turned ? 0.5f * stored_arc : 0.0f) + 2.0f * LAT_QUANTUM + 1e-5f;
+    HS_EXPECT_GE(restored.cap.phi_min, fresh.cap.phi_min - phi_tol);
+    HS_EXPECT_LE(restored.cap.phi_max, fresh.cap.phi_max + phi_tol);
+    HS_EXPECT_LE(restored.cap.radius,
+                 fresh.cap.radius + 0.5f * arc_unit + AZ_QUANTUM + 1e-5f);
+
+    SDF::DistanceResult rf{}, rr{};
+    fresh.distance(mid, rf);
+    restored.distance(mid, rr);
+    HS_EXPECT_NEAR(rr.dist, rf.dist, 1e-6f);
+  }
+}
+
+/** @brief 1 px flat-profile horizontal stroke keeps constant row-summed coverage across fractional shifts. */
+inline void test_flat_one_pixel_row_sum_invariance() {
+  constexpr int H = 144;
+  constexpr float PIXEL_RAD = math::PI_F / static_cast<float>(H);
+  float baseline_sum = -1.0f;
+  for (int step = 0; step < 10; ++step) {
+    const float shift = (static_cast<float>(step) / 10.0f) * PIXEL_RAD;
+    const float y_center = 0.5f * math::PI_F + shift;
+    float sum = 0.0f;
+    for (int row = H / 2 - 3; row <= H / 2 + 3; ++row) {
+      const float phi = math::LatitudeGeometry(H).row_to_phi(row);
+      const float raw_d = fabsf(phi - y_center);
+      const float signed_d = raw_d - PIXEL_RAD;
+      sum += SDF::stroke_coverage(signed_d, PIXEL_RAD);
+    }
+    if (baseline_sum < 0.0f)
+      baseline_sum = sum;
+    else
+      HS_EXPECT_NEAR(sum, baseline_sum, 0.05f);
+  }
+}
+
+} // namespace sdf_tests
+} // namespace hs_test

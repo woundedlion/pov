@@ -172,6 +172,11 @@ inline constexpr uint8_t BRANCH_DEFAULT_SCAN_RUN = 16u;
 inline constexpr uint8_t BRANCH_DEFAULT_SCAN_JOIN_LIMIT = 8u;
 /// Default side-shoot join slots reserved on a steered Scan run.
 inline constexpr uint8_t BRANCH_DEFAULT_SCAN_SIDESHOOT_RESERVE = 1u;
+/// Maximum spatial deviation (radians, ~0.25 px at 144 rows) allowed when merging Scan hops.
+inline constexpr float BRANCH_SCAN_SIMPLIFY_ARC_TOL =
+    0.25f * (math::PI_F / 144.0f);
+/// Maximum arc length (radians) for a single simplified Scan member.
+inline constexpr float BRANCH_SCAN_SIMPLIFY_MAX_ARC = 0.40f;
 /// Maximum runs in a single block.
 inline constexpr uint16_t BRANCH_MAX_BLOCK_RUNS = 255u;
 /// Maximum tip capacity accepted by the simulation.
@@ -442,7 +447,9 @@ struct BranchTip {
   uint8_t fork_order = 0u; ///< Side-shoot order (0 for main/apical).
   uint8_t flags = 0u;      ///< Active/apical/relay flags.
   uint8_t step_mod4 = 0u;  ///< Steered side-shoot step counter mod 4.
-  uint8_t pad[3]{};        ///< Alignment padding.
+  uint8_t scan_member_start =
+      0xFFu; ///< Run node index starting current open Scan member (0xFF = parent join).
+  uint8_t pad[2]{}; ///< Alignment padding.
 
   /// Occupied tip slot.
   static constexpr uint8_t FLAG_ACTIVE = 0x01u;
@@ -794,6 +801,26 @@ inline float decode_lat_i16(int16_t lat_i16) {
 }
 
 /**
+ * @param lat_rad Latitude in radians.
+ * @return Signed 16-bit encoding over [-pi/2, pi/2] rounded down (conservative floor).
+ */
+inline int16_t encode_lat_min_i16(float lat_rad) {
+  constexpr float INV_HALF_PI = 2.0f / math::PI_F;
+  return static_cast<int16_t>(
+      floorf(hs::clamp(lat_rad * INV_HALF_PI, -1.0f, 1.0f) * 32767.0f));
+}
+
+/**
+ * @param lat_rad Latitude in radians.
+ * @return Signed 16-bit encoding over [-pi/2, pi/2] rounded up (conservative ceil).
+ */
+inline int16_t encode_lat_max_i16(float lat_rad) {
+  constexpr float INV_HALF_PI = 2.0f / math::PI_F;
+  return static_cast<int16_t>(
+      ceilf(hs::clamp(lat_rad * INV_HALF_PI, -1.0f, 1.0f) * 32767.0f));
+}
+
+/**
  * @param az_rad Azimuth in radians.
  * @return Signed 16-bit encoding over [-pi, pi].
  */
@@ -1038,8 +1065,10 @@ public:
   void commit_structural(const BranchingParams &new_params) {
     HS_CHECK(pool_bound(), "BranchGrowth::commit_structural before init");
 
-    // Cancel every growing tip and rebuild the tip free list at frame_start.
+    // Cancel every growing tip, seal any open Scan member, and rebuild free list.
     for (int i = 0; i < TIP_CAP; ++i) {
+      if (tips[i].active())
+        seal_steered_tip_last_node(tips[i]);
       tips[i] = BranchTip{};
       tips[i].block_slot = static_cast<uint16_t>(i + 1);
     }
@@ -1137,15 +1166,80 @@ public:
             for (uint8_t r = base_drop; r < hdr->run_count; ++r) {
               const uint8_t lr = r - base_drop;
               BranchRunHeader &rh = runs[lr];
+              const uint8_t old_count = rh.node_count;
               const size_t trimmed_nodes =
-                  static_cast<size_t>(rh.node_count - keep_counts[lr]) *
-                  node_bytes;
+                  static_cast<size_t>(old_count - keep_counts[lr]) * node_bytes;
               const size_t new_r_sz = run_bytes[lr] - trimmed_nodes;
               if (dst_pay != run_starts[lr]) {
                 std::memmove(pool_buf + off + dst_pay,
                              pool_buf + off + run_starts[lr], new_r_sz);
               }
               rh.node_count = keep_counts[lr];
+              if (hdr->is_scan() && rh.node_count > 0u &&
+                  keep_counts[lr] < old_count) {
+                const auto *grp =
+                    reinterpret_cast<const BranchScanGroupRecord *>(
+                        pool_buf + off + dst_pay);
+                const size_t n_base = dst_pay + sizeof(BranchScanGroupRecord) +
+                                      static_cast<size_t>(grp->joined_cap) *
+                                          sizeof(BranchJoinedEntry);
+                const uint8_t last_idx =
+                    static_cast<uint8_t>(rh.node_count - 1u);
+                BranchScanNode last_sn{};
+                std::memcpy(&last_sn,
+                            pool_buf + off + n_base +
+                                static_cast<size_t>(last_idx) *
+                                    sizeof(BranchScanNode),
+                            sizeof(BranchScanNode));
+                if (!last_sn.base.member_end()) {
+                  math::Vector start_p{};
+                  bool have_start = false;
+                  for (int p = static_cast<int>(last_idx) - 1; p >= 0; --p) {
+                    BranchScanNode psn{};
+                    std::memcpy(&psn,
+                                pool_buf + off + n_base +
+                                    static_cast<size_t>(p) *
+                                        sizeof(BranchScanNode),
+                                sizeof(BranchScanNode));
+                    if (psn.base.member_end()) {
+                      start_p = psn.base.pos();
+                      have_start = true;
+                      break;
+                    }
+                  }
+                  if (!have_start && !rh.owns_first() &&
+                      rh.parent_run != 0xFFu &&
+                      rh.parent_run >= hdr->dropped_count) {
+                    start_p =
+                        read_plot_node(*hdr, rh.parent_run, rh.parent_node)
+                            .pos();
+                    have_start = true;
+                  }
+                  if (have_start) {
+                    const math::Vector end_p = last_sn.base.pos();
+                    const float arc = acosf(
+                        hs::clamp(math::dot(start_p, end_p), -1.0f, 1.0f));
+                    const math::Vector mid =
+                        (start_p + end_p).length() > 1e-6f
+                            ? (start_p + end_p).normalized()
+                            : end_p;
+                    const float arc_unit =
+                        detail::decode_arc_unit(grp->arc_unit_code);
+                    float dummy_lo = 1e9f, dummy_hi = -1e9f;
+                    last_sn.cap_az_i16 =
+                        detail::encode_az_i16(atan2f(mid.z, mid.x));
+                    last_sn.arc_units = static_cast<uint8_t>(
+                        std::min<long>(255l, lroundf(ceilf(arc / arc_unit))));
+                    last_sn.turn_flag = detail::expand_scan_turn_bounds(
+                        start_p, end_p, dummy_lo, dummy_hi);
+                  }
+                  last_sn.base.set_member_end(true);
+                  std::memcpy(pool_buf + off + n_base +
+                                  static_cast<size_t>(last_idx) *
+                                      sizeof(BranchScanNode),
+                              &last_sn, sizeof(BranchScanNode));
+                }
+              }
               dst_pay += new_r_sz;
             }
           }
@@ -1344,6 +1438,17 @@ public:
     if (off + sizeof(BranchBlockHeader) > pool_used)
       return nullptr;
     return reinterpret_cast<const BranchBlockHeader *>(pool_buf + off);
+  }
+
+  /** @return Current maximum members per Scan run. */
+  uint8_t scan_run_limit_value() const { return scan_run_limit; }
+
+  /** @return Current maximum joined children per Scan group. */
+  uint8_t scan_join_limit_value() const { return scan_join_limit; }
+
+  /** @return Current side-shoot join slots reserved per steered Scan run. */
+  uint8_t scan_sideshoot_reserve_value() const {
+    return scan_sideshoot_reserve;
   }
 
   /**
@@ -1576,11 +1681,16 @@ public:
    * @param join_limit Maximum joined children per run.
    * @param sideshoot_reserve Join slots reserved for side shoots.
    */
-  void set_scan_limits(uint8_t run_limit, uint8_t join_limit,
-                       uint8_t sideshoot_reserve) {
-    scan_run_limit = std::clamp<uint8_t>(run_limit, 2u, 64u);
+  void set_scan_limits(
+      uint8_t run_limit, uint8_t join_limit,
+      uint8_t sideshoot_reserve = BRANCH_DEFAULT_SCAN_SIDESHOOT_RESERVE) {
+    HS_CHECK(run_limit >= 2u && run_limit <= BRANCH_PLOT_RUN_NODES,
+             "BranchGrowth::set_scan_limits run_limit out of [2, 64]");
+    HS_CHECK(join_limit <= 32u,
+             "BranchGrowth::set_scan_limits join_limit out of [0, 32]");
+    scan_run_limit = run_limit;
     scan_join_limit = join_limit;
-    scan_sideshoot_reserve = sideshoot_reserve;
+    scan_sideshoot_reserve = std::min(join_limit, sideshoot_reserve);
   }
 
 private:
@@ -2528,21 +2638,18 @@ private:
   }
 
   // Writes a planned build (main run + BFS forks) in one call using scratch_arena_a.
-  uint16_t write_planned_block(
-      const math::Vector &start_p, const math::Vector &end_p, uint32_t base_q8,
-      uint32_t serial, uint8_t generation, float energy, float speed_scale,
-      float root_hue, int8_t chirality, uint32_t node_seed,
-      uint32_t max_total_edges, uint16_t parent_slot, uint8_t parent_gen,
-      uint8_t parent_run, uint8_t parent_node, math::Vector &out_end_pos,
-      math::Vector &out_end_heading, uint32_t &out_main_end_q8,
-      uint8_t &out_main_last_run) {
+  uint16_t
+  write_planned_block(const math::Vector &start_p, const math::Vector &end_p,
+                      uint32_t base_q8, uint32_t serial, uint8_t generation,
+                      float energy, float speed_scale, float root_hue,
+                      int8_t chirality, uint32_t node_seed,
+                      uint32_t max_total_edges, uint8_t main_end_extra_joins,
+                      uint16_t parent_slot, uint8_t parent_gen,
+                      uint8_t parent_run, uint8_t parent_node,
+                      math::Vector &out_end_pos, math::Vector &out_end_heading,
+                      uint32_t &out_main_end_q8, uint8_t &out_main_last_run) {
     ScratchScope guard(scratch_arena_a);
     auto *scratch = scratch_arena_a.allocate_n<detail::PlanBuildScratch>(1);
-    ScratchScope guard_b(scratch_arena_b);
-    static constexpr size_t TASK_STACK_CAP = 64u;
-    auto *task_stack =
-        scratch_arena_b.allocate_n<detail::MidpointTask>(TASK_STACK_CAP);
-
     PlanBuildContext ctx{};
     ctx.self = this;
     ctx.scratch = scratch;
@@ -2592,107 +2699,118 @@ private:
     ctx.cur_birth_q8 = base_q8;
     ctx.cur_pos = start_p;
 
-    build_midpoint_span(ctx, start_p, end_p, 0u, params.subdivisions, 0u,
-                        generation, energy, speed_scale, chirality, node_seed,
-                        task_stack, TASK_STACK_CAP);
-    ctx.aborted = false; // Main run truncation stops only extra forks.
-
-    // Record main run completion state before building BFS forks.
-    out_main_end_q8 = ctx.cur_birth_q8;
-    out_end_pos = ctx.cur_pos;
-    if (ctx.node_count >= 2u) {
-      const math::Vector prev_p = branch_decode_octahedral(
-          scratch->node_oct[(ctx.node_count - 2u) * 2u],
-          scratch->node_oct[(ctx.node_count - 2u) * 2u + 1u]);
-      const math::Vector d = out_end_pos - prev_p;
-      out_end_heading =
-          detail::sphere_tangent_toward(out_end_pos, out_end_pos + d);
-    } else {
-      out_end_heading = detail::sphere_tangent_toward(start_p, end_p);
-    }
-
-    // Seal final run of main chain.
-    const uint16_t main_last_old = ctx.cur_run_idx;
+    uint16_t main_last_old = 0u;
     {
-      auto &last_main = scratch->runs[main_last_old];
-      last_main.death_q8 = ctx.cur_birth_q8 + life0_q8;
-    }
+      ScratchScope task_guard(scratch_arena_b);
+      static constexpr size_t TASK_STACK_CAP = 64u;
+      auto *task_stack =
+          scratch_arena_b.allocate_n<detail::MidpointTask>(TASK_STACK_CAP);
 
-    // Process queued forks breadth-first.
-    while (ctx.fork_head < ctx.fork_tail) {
-      const auto qf = scratch->forks[ctx.fork_head++];
-      if (ctx.run_count >= detail::PlanBuildScratch::MAX_RUNS ||
-          ctx.node_count + 2u > detail::PlanBuildScratch::MAX_NODES) {
-        ++ctx.dropped_forks;
-        continue;
+      build_midpoint_span(ctx, start_p, end_p, 0u, params.subdivisions, 0u,
+                          generation, energy, speed_scale, chirality, node_seed,
+                          task_stack, TASK_STACK_CAP);
+      ctx.aborted = false; // Main run truncation stops only extra forks.
+
+      // Record main run completion state before building BFS forks.
+      out_main_end_q8 = ctx.cur_birth_q8;
+      out_end_pos = ctx.cur_pos;
+      if (ctx.node_count >= 2u) {
+        const math::Vector prev_p = branch_decode_octahedral(
+            scratch->node_oct[(ctx.node_count - 2u) * 2u],
+            scratch->node_oct[(ctx.node_count - 2u) * 2u + 1u]);
+        const math::Vector d = out_end_pos - prev_p;
+        out_end_heading =
+            detail::sphere_tangent_toward(out_end_pos, out_end_pos + d);
+      } else {
+        out_end_heading = detail::sphere_tangent_toward(start_p, end_p);
       }
 
-      const uint16_t run_before = ctx.run_count;
-      const uint16_t node_before = ctx.node_count;
-      const uint16_t saved_tail = ctx.fork_tail;
-
-      const auto &prun = scratch->runs[qf.parent_run];
-      const uint16_t p_abs_node = prun.first_node + qf.parent_node;
-      const math::Vector pivot =
-          branch_decode_octahedral(scratch->node_oct[p_abs_node * 2u],
-                                   scratch->node_oct[p_abs_node * 2u + 1u]);
-      const math::Vector fend = branch_decode_octahedral(qf.oct_qx, qf.oct_qy);
-
-      // Fork start uses parent node's decoded birth (approx exact in build).
-      const uint32_t fork_start_q8 = scratch->node_birth_q8[p_abs_node];
-      const uint32_t fork_life_q8 = compute_gen_life_q8(qf.tree_depth);
-
-      // Copy pivot node temporarily at node_before; decide owns_first after building.
-      const uint16_t f_run = ctx.run_count++;
-      scratch->node_birth_q8[node_before] = fork_start_q8;
-      scratch->node_oct[node_before * 2u] = scratch->node_oct[p_abs_node * 2u];
-      scratch->node_oct[node_before * 2u + 1u] =
-          scratch->node_oct[p_abs_node * 2u + 1u];
-      scratch->node_noise_and_end[node_before] =
-          scratch->node_noise_and_end[p_abs_node];
-      ctx.node_count = node_before + 1u;
-
-      scratch->runs[f_run] = {
-          fork_start_q8,
-          fork_start_q8 + fork_life_q8,
-          node_before,
-          1u,
-          static_cast<uint8_t>(qf.parent_run),
-          qf.parent_node,
-          static_cast<uint8_t>(
-              lroundf(hs::clamp(qf.energy, 0.0f, 1.0f) * 255.0f)),
-          static_cast<uint8_t>((qf.tree_depth & 0x0Fu) | BRANCH_RUN_OWNS_FIRST),
-          0u};
-      scratch->chain_fork_order[f_run] = qf.fork_order;
-      ctx.cur_run_idx = f_run;
-      ctx.cur_birth_q8 = fork_start_q8;
-      ctx.cur_pos = pivot;
-
-      build_midpoint_span(ctx, pivot, fend, 0u, qf.fork_subs, qf.fork_order,
-                          qf.tree_depth, qf.energy, qf.speed_scale,
-                          qf.chirality_pos ? int8_t(1) : int8_t(-1),
-                          qf.fork_seed, task_stack, TASK_STACK_CAP);
-
-      if (ctx.aborted || scratch->runs[f_run].node_count < 2u) {
-        ctx.run_count = run_before;
-        ctx.node_count = node_before;
-        ctx.fork_tail = saved_tail;
-        ctx.aborted = false;
-        ++ctx.dropped_forks;
-        continue;
+      // Seal final run of main chain.
+      main_last_old = ctx.cur_run_idx;
+      {
+        auto &last_main = scratch->runs[main_last_old];
+        last_main.death_q8 = ctx.cur_birth_q8 + life0_q8;
       }
 
-      scratch->runs[ctx.cur_run_idx].death_q8 = ctx.cur_birth_q8 + fork_life_q8;
+      // Process queued forks breadth-first.
+      while (ctx.fork_head < ctx.fork_tail) {
+        const auto qf = scratch->forks[ctx.fork_head++];
+        if (ctx.run_count >= detail::PlanBuildScratch::MAX_RUNS ||
+            ctx.node_count + 2u > detail::PlanBuildScratch::MAX_NODES) {
+          ++ctx.dropped_forks;
+          continue;
+        }
 
-      // Decide shared vs owned first node: share when parent dies >= first edge death.
-      const uint32_t first_edge_death =
-          scratch->node_birth_q8[node_before + 1u] + fork_life_q8;
-      if (prun.death_q8 >= first_edge_death) {
-        auto &r0 = scratch->runs[f_run];
-        r0.first_node = static_cast<uint16_t>(node_before + 1u);
-        r0.node_count = static_cast<uint8_t>(r0.node_count - 1u);
-        r0.gen_flags =
-            static_cast<uint8_t>(r0.gen_flags & ~BRANCH_RUN_OWNS_FIRST);
+        const uint16_t run_before = ctx.run_count;
+        const uint16_t node_before = ctx.node_count;
+        const uint16_t saved_tail = ctx.fork_tail;
+
+        const auto &prun = scratch->runs[qf.parent_run];
+        const uint16_t p_abs_node = prun.first_node + qf.parent_node;
+        const math::Vector pivot =
+            branch_decode_octahedral(scratch->node_oct[p_abs_node * 2u],
+                                     scratch->node_oct[p_abs_node * 2u + 1u]);
+        const math::Vector fend =
+            branch_decode_octahedral(qf.oct_qx, qf.oct_qy);
+
+        // Fork start uses parent node's decoded birth (approx exact in build).
+        const uint32_t fork_start_q8 = scratch->node_birth_q8[p_abs_node];
+        const uint32_t fork_life_q8 = compute_gen_life_q8(qf.tree_depth);
+
+        // Copy pivot node temporarily at node_before; decide owns_first after building.
+        const uint16_t f_run = ctx.run_count++;
+        scratch->node_birth_q8[node_before] = fork_start_q8;
+        scratch->node_oct[node_before * 2u] =
+            scratch->node_oct[p_abs_node * 2u];
+        scratch->node_oct[node_before * 2u + 1u] =
+            scratch->node_oct[p_abs_node * 2u + 1u];
+        scratch->node_noise_and_end[node_before] =
+            scratch->node_noise_and_end[p_abs_node];
+        ctx.node_count = node_before + 1u;
+
+        scratch->runs[f_run] = {fork_start_q8,
+                                fork_start_q8 + fork_life_q8,
+                                node_before,
+                                1u,
+                                static_cast<uint8_t>(qf.parent_run),
+                                qf.parent_node,
+                                static_cast<uint8_t>(lroundf(
+                                    hs::clamp(qf.energy, 0.0f, 1.0f) * 255.0f)),
+                                static_cast<uint8_t>((qf.tree_depth & 0x0Fu) |
+                                                     BRANCH_RUN_OWNS_FIRST),
+                                0u};
+        scratch->chain_fork_order[f_run] = qf.fork_order;
+        ctx.cur_run_idx = f_run;
+        ctx.cur_birth_q8 = fork_start_q8;
+        ctx.cur_pos = pivot;
+
+        build_midpoint_span(ctx, pivot, fend, 0u, qf.fork_subs, qf.fork_order,
+                            qf.tree_depth, qf.energy, qf.speed_scale,
+                            qf.chirality_pos ? int8_t(1) : int8_t(-1),
+                            qf.fork_seed, task_stack, TASK_STACK_CAP);
+
+        if (ctx.aborted || scratch->runs[f_run].node_count < 2u) {
+          ctx.run_count = run_before;
+          ctx.node_count = node_before;
+          ctx.fork_tail = saved_tail;
+          ctx.aborted = false;
+          ++ctx.dropped_forks;
+          continue;
+        }
+
+        scratch->runs[ctx.cur_run_idx].death_q8 =
+            ctx.cur_birth_q8 + fork_life_q8;
+
+        // Decide shared vs owned first node: share when parent dies >= first edge death.
+        const uint32_t first_edge_death =
+            scratch->node_birth_q8[node_before + 1u] + fork_life_q8;
+        if (prun.death_q8 >= first_edge_death) {
+          auto &r0 = scratch->runs[f_run];
+          r0.first_node = static_cast<uint16_t>(node_before + 1u);
+          r0.node_count = static_cast<uint8_t>(r0.node_count - 1u);
+          r0.gen_flags =
+              static_cast<uint8_t>(r0.gen_flags & ~BRANCH_RUN_OWNS_FIRST);
+        }
       }
     }
 
@@ -2713,6 +2831,25 @@ private:
     const size_t node_bytes =
         is_scan ? sizeof(BranchScanNode) : sizeof(BranchPlotNode);
 
+    auto scan_joins_for_run = [&](uint16_t r_idx, uint16_t active_runs,
+                                  uint8_t max_fork_allowed) -> uint8_t {
+      uint8_t cnt = 0u;
+      for (uint16_t c = 0u; c < active_runs; ++c) {
+        if (scratch->chain_fork_order[c] <= max_fork_allowed &&
+            scratch->runs[c].parent_run == r_idx &&
+            !(scratch->runs[c].gen_flags & BRANCH_RUN_CONTINUATION) &&
+            cnt < scan_join_limit) {
+          ++cnt;
+        }
+      }
+      if (r_idx == main_last_old) {
+        const uint16_t total =
+            static_cast<uint16_t>(cnt) + main_end_extra_joins;
+        cnt = static_cast<uint8_t>(std::min<uint16_t>(total, scan_join_limit));
+      }
+      return cnt;
+    };
+
     auto measure_block_bytes = [&](uint16_t active_runs,
                                    uint8_t max_fork_allowed) -> size_t {
       uint16_t kept = 0u;
@@ -2722,16 +2859,8 @@ private:
           continue;
         ++kept;
         if (is_scan) {
-          uint8_t join_cnt = 0u;
-          for (uint16_t c = 0u; c < active_runs; ++c) {
-            if (scratch->chain_fork_order[c] <= max_fork_allowed &&
-                scratch->runs[c].parent_run == r &&
-                !(scratch->runs[c].gen_flags & BRANCH_RUN_CONTINUATION)) {
-              ++join_cnt;
-            }
-          }
-          if (join_cnt > scan_join_limit)
-            join_cnt = scan_join_limit;
+          const uint8_t join_cnt =
+              scan_joins_for_run(r, active_runs, max_fork_allowed);
           payload += sizeof(BranchScanGroupRecord) +
                      static_cast<size_t>(join_cnt) * sizeof(BranchJoinedEntry);
         }
@@ -2831,6 +2960,7 @@ private:
         sizeof(BranchBlockHeader) +
         static_cast<size_t>(final_runs) * sizeof(BranchRunHeader);
 
+    ScratchScope pack_guard(scratch_arena_b);
     uint8_t *hops = scratch_arena_b.allocate_n<uint8_t>(64u);
     uint8_t *join_indices = is_scan ? scratch_arena_b.allocate_n<uint8_t>(
                                           std::max<size_t>(scan_join_limit, 1u))
@@ -2843,6 +2973,14 @@ private:
         is_scan ? scratch_arena_b.allocate_n<uint8_t>(64u) : nullptr;
     int16_t *node_lat =
         is_scan ? scratch_arena_b.allocate_n<int16_t>(64u) : nullptr;
+    uint8_t *mandatory =
+        is_scan ? scratch_arena_b.allocate_n<uint8_t>(64u) : nullptr;
+    math::Vector *p_arr =
+        is_scan ? scratch_arena_b.allocate_n<math::Vector>(64u) : nullptr;
+    uint32_t *birth_arr =
+        is_scan ? scratch_arena_b.allocate_n<uint32_t>(64u) : nullptr;
+    uint8_t *member_end_arr =
+        is_scan ? scratch_arena_b.allocate_n<uint8_t>(64u) : nullptr;
 
     for (uint16_t i = 0u; i < final_runs; ++i) {
       const uint8_t old_r = scratch->run_order[i];
@@ -2867,48 +3005,61 @@ private:
 
       if (is_scan) {
         // Count and populate joined children in this block.
-        std::memset(join_indices, 0, std::max<size_t>(scan_join_limit, 1u));
-        uint8_t join_cnt = 0u;
+        std::memset(join_indices, 0xFFu, std::max<size_t>(scan_join_limit, 1u));
+        uint8_t sorted_join_cnt = 0u;
         for (uint16_t c = 0u; c < final_runs; ++c) {
           const uint8_t old_c = scratch->run_order[c];
           const auto &cr = scratch->runs[old_c];
           if (cr.parent_run == old_r &&
               !(cr.gen_flags & BRANCH_RUN_CONTINUATION) &&
-              join_cnt < scan_join_limit) {
-            join_indices[join_cnt++] = static_cast<uint8_t>(c);
+              sorted_join_cnt < scan_join_limit) {
+            join_indices[sorted_join_cnt++] = static_cast<uint8_t>(c);
           }
         }
+        const uint8_t join_reserved =
+            scan_joins_for_run(old_r, keep_runs, max_allowed_fork);
         auto *grp =
             reinterpret_cast<BranchScanGroupRecord *>(blk_ptr + write_off);
         write_off += sizeof(BranchScanGroupRecord);
         auto *jents =
             reinterpret_cast<BranchJoinedEntry *>(blk_ptr + write_off);
-        for (uint8_t j = 0u; j < join_cnt; ++j)
-          jents[j].raw = join_indices[j];
-        write_off += static_cast<size_t>(join_cnt) * sizeof(BranchJoinedEntry);
+        for (uint8_t j = 0u; j < join_reserved; ++j) {
+          jents[j].raw = (j < sorted_join_cnt)
+                             ? static_cast<uint16_t>(join_indices[j])
+                             : uint16_t{0xFFFFu};
+        }
+        write_off +=
+            static_cast<size_t>(join_reserved) * sizeof(BranchJoinedEntry);
 
-        // Compute Scan node bounds and group bounding cap.
+        // Identify mandatory member-end nodes and simplify collinear/linear spans.
+        std::memset(mandatory, 0, 64u);
+        mandatory[0] = 1u;
+        if (sr.node_count > 0u)
+          mandatory[sr.node_count - 1u] = 1u;
+        for (uint16_t c = 0u; c < final_runs; ++c) {
+          const uint8_t old_c = scratch->run_order[c];
+          const auto &cr = scratch->runs[old_c];
+          if (cr.parent_run == old_r &&
+              !(cr.gen_flags & BRANCH_RUN_CONTINUATION) &&
+              cr.parent_node < sr.node_count) {
+            mandatory[cr.parent_node] = 1u;
+          }
+        }
+
+        std::memset(member_end_arr, 0, 64u);
+        uint32_t run_cum_units = 0u;
+        const uint32_t r_unit = dr.time_unit_q8();
         float lat_min = 1e9f, lat_max = -1e9f;
         float max_arc = 0.0f;
         math::Vector centroid(0.0f, 0.0f, 0.0f);
-        math::Vector prev_p =
-            dr.owns_first()
-                ? branch_decode_octahedral(
-                      scratch->node_oct[sr.first_node * 2u],
-                      scratch->node_oct[sr.first_node * 2u + 1u])
-                : branch_decode_octahedral(
-                      scratch
-                          ->node_oct[(scratch->runs[sr.parent_run].first_node +
-                                      sr.parent_node) *
-                                     2u],
-                      scratch
-                          ->node_oct[(scratch->runs[sr.parent_run].first_node +
-                                      sr.parent_node) *
-                                         2u +
-                                     1u]);
+        math::Vector join_p{};
         if (!dr.owns_first()) {
-          centroid += prev_p;
-          const float plat = asinf(hs::clamp(prev_p.y, -1.0f, 1.0f));
+          const uint16_t p_abs =
+              scratch->runs[sr.parent_run].first_node + sr.parent_node;
+          join_p = branch_decode_octahedral(scratch->node_oct[p_abs * 2u],
+                                            scratch->node_oct[p_abs * 2u + 1u]);
+          centroid += join_p;
+          const float plat = asinf(hs::clamp(join_p.y, -1.0f, 1.0f));
           lat_min = plat;
           lat_max = plat;
         }
@@ -2920,62 +3071,121 @@ private:
 
         for (uint8_t k = 0u; k < sr.node_count; ++k) {
           const uint16_t ni = sr.first_node + k;
-          const math::Vector p = branch_decode_octahedral(
-              scratch->node_oct[ni * 2u], scratch->node_oct[ni * 2u + 1u]);
-          centroid += p;
-          const float lat = asinf(hs::clamp(p.y, -1.0f, 1.0f));
+          p_arr[k] = branch_decode_octahedral(scratch->node_oct[ni * 2u],
+                                              scratch->node_oct[ni * 2u + 1u]);
+          run_cum_units += hops[k];
+          birth_arr[k] = sr.start_q8 + run_cum_units * r_unit;
+          centroid += p_arr[k];
+          const float lat = asinf(hs::clamp(p_arr[k].y, -1.0f, 1.0f));
           node_lat[k] = detail::encode_lat_i16(lat);
           if (lat < lat_min)
             lat_min = lat;
           if (lat > lat_max)
             lat_max = lat;
-
-          if (k > 0u || !dr.owns_first()) {
-            const float arc =
-                acosf(hs::clamp(math::dot(prev_p, p), -1.0f, 1.0f));
-            seg_arcs[k] = arc;
-            if (arc > max_arc)
-              max_arc = arc;
-            const math::Vector mid =
-                (prev_p + p).length() > 1e-6f ? (prev_p + p).normalized() : p;
-            const float az = atan2f(mid.z, mid.x);
-            seg_az[k] = detail::encode_az_i16(az);
-            seg_turn[k] =
-                detail::expand_scan_turn_bounds(prev_p, p, lat_min, lat_max);
-          }
-          prev_p = p;
         }
+
+        const uint32_t time_tol_q8 =
+            std::max<uint32_t>(1u, BRANCH_TIME_SCALE / (W / 2));
+
+        auto assign_member_fields = [&](uint8_t k_end, const math::Vector &p0,
+                                        const math::Vector &p1) {
+          member_end_arr[k_end] = 1u;
+          const float arc = math::angle_between(p0, p1);
+          seg_arcs[k_end] = arc;
+          if (arc > max_arc)
+            max_arc = arc;
+          const math::Vector mid =
+              (p0 + p1).length() > 1e-6f ? (p0 + p1).normalized() : p1;
+          seg_az[k_end] = detail::encode_az_i16(atan2f(mid.z, mid.x));
+          seg_turn[k_end] =
+              detail::expand_scan_turn_bounds(p0, p1, lat_min, lat_max);
+        };
+
+        auto span_within_tol = [&](uint8_t k_start, uint8_t k_end) -> bool {
+          const math::Vector &pa = p_arr[k_start];
+          const math::Vector &pb = p_arr[k_end];
+          const float full_arc =
+              acosf(hs::clamp(math::dot(pa, pb), -1.0f, 1.0f));
+          if (full_arc > BRANCH_SCAN_SIMPLIFY_MAX_ARC || full_arc < 1e-5f)
+            return false;
+          const math::Vector cr = math::cross(pa, pb);
+          const float cr2 = math::dot(cr, cr);
+          if (cr2 < math::EPS_CROSS_SQ)
+            return false;
+          const math::Vector nu = cr * (1.0f / sqrtf(cr2));
+          const math::Vector ea = math::cross(nu, pa);
+          const math::Vector eb = math::cross(pb, nu);
+          const int64_t dt_full = static_cast<int64_t>(birth_arr[k_end]) -
+                                  static_cast<int64_t>(birth_arr[k_start]);
+          for (uint8_t m = static_cast<uint8_t>(k_start + 1u); m < k_end; ++m) {
+            const math::Vector &pm = p_arr[m];
+            if (math::dot(pm, ea) < 0.0f || math::dot(pm, eb) < 0.0f)
+              return false;
+            const float dev =
+                asinf(hs::clamp(fabsf(math::dot(pm, nu)), 0.0f, 1.0f));
+            if (dev > BRANCH_SCAN_SIMPLIFY_ARC_TOL)
+              return false;
+            const float am = acosf(hs::clamp(math::dot(pa, pm), -1.0f, 1.0f));
+            const float u = hs::clamp(am / full_arc, 0.0f, 1.0f);
+            const int64_t pred =
+                static_cast<int64_t>(birth_arr[k_start]) +
+                llround(static_cast<double>(dt_full) * static_cast<double>(u));
+            const int64_t err =
+                std::llabs(static_cast<int64_t>(birth_arr[m]) - pred);
+            if (static_cast<uint64_t>(err) > time_tol_q8)
+              return false;
+          }
+          return true;
+        };
+
+        if (!dr.owns_first() && sr.node_count > 0u) {
+          assign_member_fields(0u, join_p, p_arr[0]);
+        } else if (sr.node_count > 0u) {
+          member_end_arr[0] = 1u;
+        }
+        uint8_t cur_start = 0u;
+        while (cur_start + 1u < sr.node_count) {
+          uint8_t best_end = static_cast<uint8_t>(cur_start + 1u);
+          if (mandatory[best_end] == 0u) {
+            for (uint8_t cand = static_cast<uint8_t>(cur_start + 2u);
+                 cand < sr.node_count; ++cand) {
+              if (!span_within_tol(cur_start, cand))
+                break;
+              best_end = cand;
+              if (mandatory[cand] != 0u)
+                break;
+            }
+          }
+          assign_member_fields(best_end, p_arr[cur_start], p_arr[best_end]);
+          cur_start = best_end;
+        }
+
         const uint8_t arc_code = detail::choose_arc_unit_code(max_arc);
         const float arc_unit = detail::decode_arc_unit(arc_code);
-        const math::Vector cap_axis =
-            centroid.length() > 1e-6f ? centroid.normalized() : prev_p;
+        const math::Vector cap_axis = centroid.length() > 1e-6f
+                                          ? centroid.normalized()
+                                          : p_arr[sr.node_count - 1u];
         float max_rad = 0.0f;
-        if (!dr.owns_first()) {
-          const math::Vector join_p = branch_decode_octahedral(
-              scratch->node_oct[(scratch->runs[sr.parent_run].first_node +
-                                 sr.parent_node) *
-                                2u],
-              scratch->node_oct[(scratch->runs[sr.parent_run].first_node +
-                                 sr.parent_node) *
-                                    2u +
-                                1u]);
+        if (!dr.owns_first())
           max_rad = acosf(hs::clamp(math::dot(cap_axis, join_p), -1.0f, 1.0f));
-        }
         for (uint8_t k = 0u; k < sr.node_count; ++k) {
-          const uint16_t ni = sr.first_node + k;
-          const math::Vector p = branch_decode_octahedral(
-              scratch->node_oct[ni * 2u], scratch->node_oct[ni * 2u + 1u]);
-          const float r = acosf(hs::clamp(math::dot(cap_axis, p), -1.0f, 1.0f));
+          const float r =
+              acosf(hs::clamp(math::dot(cap_axis, p_arr[k]), -1.0f, 1.0f));
           if (r > max_rad)
             max_rad = r;
         }
-        grp->phi_min_i16 = detail::encode_lat_i16(lat_min);
-        grp->phi_max_i16 = detail::encode_lat_i16(lat_max);
+        if (max_rad > 0.5f * math::PI_F)
+          max_rad = fminf(math::PI_F, max_rad + 0.5f * max_arc);
+        max_rad = fminf(math::PI_F, max_rad + 5e-4f);
+        constexpr float LAT_QUANTUM = (0.5f * math::PI_F) / 32767.0f;
+        grp->phi_min_i16 = detail::encode_lat_min_i16(lat_min - LAT_QUANTUM);
+        grp->phi_max_i16 = detail::encode_lat_max_i16(lat_max + LAT_QUANTUM);
         branch_encode_octahedral(cap_axis, grp->cap_oct_x, grp->cap_oct_y);
-        grp->cap_radius_u16 = static_cast<uint16_t>(
-            lroundf(hs::clamp(max_rad / math::PI_F, 0.0f, 1.0f) * 65535.0f));
+        grp->cap_radius_u16 = static_cast<uint16_t>(std::min<long>(
+            65535l, lroundf(ceilf(hs::clamp(max_rad / math::PI_F, 0.0f, 1.0f) *
+                                  65535.0f))));
         grp->arc_unit_code = arc_code;
-        grp->joined_cap = join_cnt;
+        grp->joined_cap = join_reserved;
 
         for (uint8_t k = 0u; k < sr.node_count; ++k) {
           const uint16_t ni = sr.first_node + k;
@@ -2984,6 +3194,7 @@ private:
           sn.base.oct_y = scratch->node_oct[ni * 2u + 1u];
           sn.base.hop_units = hops[k];
           sn.base.noise_and_end = scratch->node_noise_and_end[ni];
+          sn.base.set_member_end(member_end_arr[k] != 0u);
           sn.lat_i16 = node_lat[k];
           sn.cap_az_i16 = seg_az[k];
           sn.arc_units = static_cast<uint8_t>(
@@ -3479,10 +3690,13 @@ private:
       math::Vector end_pos, end_heading;
       uint32_t end_q8 = start_q8;
       uint8_t main_last_run = 0u;
+      const uint8_t main_end_joins =
+          can_apical_split ? params.branches : (is_relay_leader ? 1u : 0u);
       const uint16_t slot = write_planned_block(
           p, end_p, start_q8, serial, generation, energy, speed_scale, root_hue,
-          chirality, node_seed, budget_edges, parent_slot, parent_gen,
-          parent_run, parent_node, end_pos, end_heading, end_q8, main_last_run);
+          chirality, node_seed, budget_edges, main_end_joins, parent_slot,
+          parent_gen, parent_run, parent_node, end_pos, end_heading, end_q8,
+          main_last_run);
       if (slot == 0xFFFFu) {
         free_tip(tip_idx);
         return;
@@ -3558,6 +3772,7 @@ private:
     tip.run_index = 0u;
     tip.generation = generation;
     tip.fork_order = fork_order;
+    tip.scan_member_start = 0u;
     tip.flags = static_cast<uint8_t>(
         BranchTip::FLAG_ACTIVE | BranchTip::FLAG_GROWING |
         (can_apical_split ? BranchTip::FLAG_CAN_APICAL_SPLIT : 0u) |
@@ -3605,20 +3820,27 @@ private:
     const bool is_scan = params.stroke == BranchStroke::SCAN;
     const size_t node_bytes =
         is_scan ? sizeof(BranchScanNode) : sizeof(BranchPlotNode);
-    const uint8_t join_res =
+    const uint8_t side_join_res =
+        is_scan ? std::min(scan_join_limit, scan_sideshoot_reserve) : 0u;
+    const uint8_t end_join_res =
         is_scan ? static_cast<uint8_t>(std::min<int>(
                       scan_join_limit,
                       scan_sideshoot_reserve +
                           (can_apical ? params.branches : (is_relay ? 1 : 0))))
                 : 0u;
-    const size_t scan_grp_bytes =
-        is_scan ? (sizeof(BranchScanGroupRecord) +
-                   static_cast<size_t>(join_res) * sizeof(BranchJoinedEntry))
-                : 0u;
-    const size_t raw_bytes = sizeof(BranchBlockHeader) +
-                             static_cast<size_t>(num_runs) *
-                                 (sizeof(BranchRunHeader) + scan_grp_bytes) +
-                             static_cast<size_t>(total_nodes) * node_bytes;
+    const uint8_t per_run_join_res =
+        num_runs <= 1u ? end_join_res : side_join_res;
+    const size_t scan_hdr_total =
+        is_scan
+            ? (static_cast<size_t>(num_runs) * sizeof(BranchScanGroupRecord) +
+               (static_cast<size_t>(num_runs - 1u) * per_run_join_res +
+                static_cast<size_t>(end_join_res)) *
+                   sizeof(BranchJoinedEntry))
+            : 0u;
+    const size_t raw_bytes =
+        sizeof(BranchBlockHeader) +
+        static_cast<size_t>(num_runs) * sizeof(BranchRunHeader) +
+        scan_hdr_total + static_cast<size_t>(total_nodes) * node_bytes;
     const size_t aligned_bytes = (raw_bytes + 3u) & ~size_t(3u);
 
     if (!ensure_pool_room(aligned_bytes))
@@ -3692,27 +3914,55 @@ private:
     size_t write_off = sizeof(BranchBlockHeader) +
                        static_cast<size_t>(num_runs) * sizeof(BranchRunHeader);
     if (is_scan) {
-      auto *grp =
-          reinterpret_cast<BranchScanGroupRecord *>(blk_ptr + write_off);
+      // Pre-initialize all reserved continuation group records so run_payload_offset
+      // always observes the exact joined_cap layout across every run.
       const float lat = asinf(hs::clamp(start_p.y, -1.0f, 1.0f));
-      grp->phi_min_i16 = detail::encode_lat_i16(lat);
-      grp->phi_max_i16 = grp->phi_min_i16;
-      branch_encode_octahedral(start_p, grp->cap_oct_x, grp->cap_oct_y);
-      grp->cap_radius_u16 = 0u;
-      grp->arc_unit_code = detail::choose_arc_unit_code(BRANCH_MAX_ARC_STEP);
-      grp->joined_cap = join_res;
-      write_off += sizeof(BranchScanGroupRecord);
-      auto *jents = reinterpret_cast<BranchJoinedEntry *>(blk_ptr + write_off);
-      for (uint8_t j = 0u; j < join_res; ++j)
-        jents[j].raw = 0xFFFFu;
-      write_off += static_cast<size_t>(join_res) * sizeof(BranchJoinedEntry);
-
-      BranchScanNode sn{};
-      branch_encode_octahedral(start_p, sn.base.oct_x, sn.base.oct_y);
-      sn.base.hop_units = 0u;
-      sn.base.noise_and_end = static_cast<uint8_t>(n0_u7 | 0x80u);
-      sn.lat_i16 = grp->phi_min_i16;
-      std::memcpy(blk_ptr + write_off, &sn, sizeof(BranchScanNode));
+      const uint8_t max_arc_code =
+          detail::choose_arc_unit_code(BRANCH_SCAN_SIMPLIFY_MAX_ARC);
+      constexpr float LAT_QUANTUM = (0.5f * math::PI_F) / 32767.0f;
+      for (uint8_t r = 0u; r < num_runs; ++r) {
+        const uint8_t jcap =
+            (r + 1u == num_runs) ? end_join_res : per_run_join_res;
+        const size_t grp_off =
+            sizeof(BranchBlockHeader) +
+            static_cast<size_t>(num_runs) * sizeof(BranchRunHeader) +
+            static_cast<size_t>(r) *
+                (sizeof(BranchScanGroupRecord) +
+                 static_cast<size_t>(per_run_join_res) *
+                     sizeof(BranchJoinedEntry) +
+                 static_cast<size_t>(run_cap) * sizeof(BranchScanNode));
+        if (r == 0u) {
+          auto *grp =
+              reinterpret_cast<BranchScanGroupRecord *>(blk_ptr + write_off);
+          grp->phi_min_i16 = detail::encode_lat_min_i16(lat - LAT_QUANTUM);
+          grp->phi_max_i16 = detail::encode_lat_max_i16(lat + LAT_QUANTUM);
+          branch_encode_octahedral(start_p, grp->cap_oct_x, grp->cap_oct_y);
+          grp->cap_radius_u16 = 0u;
+          grp->arc_unit_code = max_arc_code;
+          grp->joined_cap = jcap;
+          auto *jents = reinterpret_cast<BranchJoinedEntry *>(
+              blk_ptr + write_off + sizeof(BranchScanGroupRecord));
+          for (uint8_t j = 0u; j < jcap; ++j)
+            jents[j].raw = 0xFFFFu;
+          write_off += sizeof(BranchScanGroupRecord) +
+                       static_cast<size_t>(jcap) * sizeof(BranchJoinedEntry);
+          BranchScanNode sn{};
+          branch_encode_octahedral(start_p, sn.base.oct_x, sn.base.oct_y);
+          sn.base.hop_units = 0u;
+          sn.base.noise_and_end = static_cast<uint8_t>(n0_u7 | 0x80u);
+          sn.lat_i16 = detail::encode_lat_i16(lat);
+          std::memcpy(blk_ptr + write_off, &sn, sizeof(BranchScanNode));
+        } else {
+          auto *grp =
+              reinterpret_cast<BranchScanGroupRecord *>(blk_ptr + grp_off);
+          grp->arc_unit_code = max_arc_code;
+          grp->joined_cap = jcap;
+          auto *jents = reinterpret_cast<BranchJoinedEntry *>(
+              blk_ptr + grp_off + sizeof(BranchScanGroupRecord));
+          for (uint8_t j = 0u; j < jcap; ++j)
+            jents[j].raw = 0xFFFFu;
+        }
+      }
     } else {
       BranchPlotNode pn{};
       branch_encode_octahedral(start_p, pn.oct_x, pn.oct_y);
@@ -3815,6 +4065,7 @@ private:
                     .normalized();
             const float shoot_arc = fmaxf(BRANCH_MAX_ARC_STEP * 3.0f,
                                           rem_after * params.fork_scale);
+            seal_steered_tip_last_node(tip);
             const uint8_t p_gen = handles[tip.block_slot].generation;
             const auto *blk = reinterpret_cast<const BranchBlockHeader *>(
                 pool_buf +
@@ -3834,6 +4085,7 @@ private:
 
         if (tip.arc_since_split + 1e-5f >= tip.target_split_arc ||
             tip.reserved_nodes == 0u) {
+          seal_steered_tip_last_node(tip);
           tip.reserved_nodes = 0u;
           uint32_t serial = next_serial++;
           if (tip.block_slot < static_cast<uint16_t>(BLOCK_CAP) &&
@@ -3853,7 +4105,37 @@ private:
     }
   }
 
+  void seal_steered_tip_last_node(const BranchTip &tip) {
+    if (tip.block_slot >= static_cast<uint16_t>(BLOCK_CAP) ||
+        handles[tip.block_slot].state == 0u)
+      return;
+    uint8_t *blk_ptr =
+        pool_buf +
+        static_cast<size_t>(handles[tip.block_slot].offset_words) * 4u;
+    const auto *blk = reinterpret_cast<const BranchBlockHeader *>(blk_ptr);
+    if (!blk->is_scan() || tip.run_index < blk->dropped_count ||
+        tip.run_index >= blk->run_count)
+      return;
+    const BranchRunHeader &rh = run_header(*blk, tip.run_index);
+    if (rh.node_count == 0u)
+      return;
+    const size_t base_off = run_payload_offset(*blk, tip.run_index);
+    const auto *grp =
+        reinterpret_cast<const BranchScanGroupRecord *>(blk_ptr + base_off);
+    const size_t node_off =
+        base_off + sizeof(BranchScanGroupRecord) +
+        static_cast<size_t>(grp->joined_cap) * sizeof(BranchJoinedEntry) +
+        static_cast<size_t>(rh.node_count - 1u) * sizeof(BranchScanNode);
+    BranchScanNode sn{};
+    std::memcpy(&sn, blk_ptr + node_off, sizeof(BranchScanNode));
+    if (!sn.base.member_end()) {
+      sn.base.set_member_end(true);
+      std::memcpy(blk_ptr + node_off, &sn, sizeof(BranchScanNode));
+    }
+  }
+
   void append_steered_node(BranchTip &tip, float arc, uint8_t noise_u7) {
+    (void)arc;
     if (tip.block_slot >= static_cast<uint16_t>(BLOCK_CAP) ||
         handles[tip.block_slot].state == 0u) {
       tip.reserved_nodes = 0u;
@@ -3869,12 +4151,15 @@ private:
         blk->is_scan() ? scan_run_limit : BRANCH_PLOT_RUN_NODES;
     const bool is_scan = blk->is_scan();
     math::Vector prev_join_p{};
+    uint32_t prev_join_birth_q8 = 0u;
     if (runs[tip.run_index - blk->dropped_count].node_count >= run_cap) {
       // Advance into the next pre-reserved continuation run in the same block.
       if (tip.run_index + 1u >= blk->run_count) {
+        seal_steered_tip_last_node(tip);
         tip.reserved_nodes = 0u;
         return;
       }
+      seal_steered_tip_last_node(tip);
       const BranchRunHeader &prev_rh = runs[tip.run_index - blk->dropped_count];
       const uint32_t p_unit = prev_rh.time_unit_q8();
       uint32_t prev_end_q8 = blk->base_time + prev_rh.start_offset;
@@ -3887,10 +4172,10 @@ private:
           read_plot_node(*blk, tip.run_index,
                          static_cast<uint8_t>(prev_rh.node_count - 1u))
               .pos();
+      prev_join_birth_q8 = prev_end_q8;
 
-      const uint8_t join_cap_for_new =
-          is_scan ? scan_group_record(*blk, tip.run_index).joined_cap : 0u;
       ++tip.run_index;
+      tip.scan_member_start = 0xFFu;
       BranchRunHeader &nrh = runs[tip.run_index - blk->dropped_count];
       nrh.gen_and_flags =
           static_cast<uint8_t>(nrh.gen_and_flags & ~BRANCH_RUN_DEAD);
@@ -3902,16 +4187,13 @@ private:
         const size_t nbase = run_payload_offset(*blk, tip.run_index);
         auto *ngrp = reinterpret_cast<BranchScanGroupRecord *>(blk_ptr + nbase);
         const float jlat = asinf(hs::clamp(prev_join_p.y, -1.0f, 1.0f));
-        ngrp->phi_min_i16 = detail::encode_lat_i16(jlat);
-        ngrp->phi_max_i16 = ngrp->phi_min_i16;
+        constexpr float LAT_QUANTUM = (0.5f * math::PI_F) / 32767.0f;
+        ngrp->phi_min_i16 = detail::encode_lat_min_i16(jlat - LAT_QUANTUM);
+        ngrp->phi_max_i16 = detail::encode_lat_max_i16(jlat + LAT_QUANTUM);
         branch_encode_octahedral(prev_join_p, ngrp->cap_oct_x, ngrp->cap_oct_y);
         ngrp->cap_radius_u16 = 0u;
-        ngrp->arc_unit_code = detail::choose_arc_unit_code(BRANCH_MAX_ARC_STEP);
-        ngrp->joined_cap = join_cap_for_new;
-        auto *nj = reinterpret_cast<BranchJoinedEntry *>(
-            blk_ptr + nbase + sizeof(BranchScanGroupRecord));
-        for (uint8_t j = 0u; j < join_cap_for_new; ++j)
-          nj[j].raw = 0xFFFFu;
+        ngrp->arc_unit_code =
+            detail::choose_arc_unit_code(BRANCH_SCAN_SIMPLIFY_MAX_ARC);
       }
     }
 
@@ -3955,45 +4237,158 @@ private:
     const uint8_t idx = rh.node_count++;
     if (is_scan) {
       auto *grp = reinterpret_cast<BranchScanGroupRecord *>(blk_ptr + base_off);
+      constexpr float LAT_QUANTUM = (0.5f * math::PI_F) / 32767.0f;
       float lat_min = detail::decode_lat_i16(grp->phi_min_i16);
       float lat_max = detail::decode_lat_i16(grp->phi_max_i16);
       const float lat = asinf(hs::clamp(tip.pos.y, -1.0f, 1.0f));
       const int16_t lat_i16 = detail::encode_lat_i16(lat);
-      if (lat < lat_min)
-        lat_min = lat;
-      if (lat > lat_max)
-        lat_max = lat;
-      math::Vector prev_p = prev_join_p;
+      if (lat - LAT_QUANTUM < lat_min)
+        lat_min = lat - LAT_QUANTUM;
+      if (lat + LAT_QUANTUM > lat_max)
+        lat_max = lat + LAT_QUANTUM;
+
+      auto load_run_pos_birth = [&](uint8_t n_idx, math::Vector &out_p,
+                                    uint32_t &out_b) {
+        if (n_idx == 0xFFu) {
+          out_p = prev_join_p;
+          if (prev_join_p.x == 0.0f && prev_join_p.y == 0.0f &&
+              prev_join_p.z == 0.0f && rh.parent_run != 0xFFu) {
+            const BranchRunHeader &prh = run_header(*blk, rh.parent_run);
+            out_p = read_plot_node(*blk, rh.parent_run,
+                                   static_cast<uint8_t>(prh.node_count - 1u))
+                        .pos();
+          }
+          out_b = start_q8;
+          (void)prev_join_birth_q8;
+          return;
+        }
+        uint32_t u_acc = 0u;
+        BranchScanNode tmp{};
+        for (uint8_t k = 0u; k <= n_idx; ++k) {
+          std::memcpy(&tmp, blk_ptr + node_off + k * node_sz,
+                      sizeof(BranchScanNode));
+          u_acc += tmp.base.hop_units;
+        }
+        out_p = tmp.base.pos();
+        out_b = start_q8 + u_acc * unit;
+      };
+
+      math::Vector start_p{};
+      uint32_t start_birth = start_q8;
+      load_run_pos_birth(tip.scan_member_start, start_p, start_birth);
+      bool merged = false;
+
       if (idx > 0u) {
         BranchScanNode prev_sn{};
         std::memcpy(&prev_sn, blk_ptr + node_off + (idx - 1u) * node_sz,
                     sizeof(BranchScanNode));
-        prev_p = prev_sn.base.pos();
+        if (!prev_sn.base.member_end()) {
+          const float full_arc =
+              acosf(hs::clamp(math::dot(start_p, tip.pos), -1.0f, 1.0f));
+          if (full_arc <= BRANCH_SCAN_SIMPLIFY_MAX_ARC && full_arc >= 1e-5f) {
+            const math::Vector cr = math::cross(start_p, tip.pos);
+            const float cr2 = math::dot(cr, cr);
+            if (cr2 >= math::EPS_CROSS_SQ) {
+              const math::Vector nu = cr * (1.0f / sqrtf(cr2));
+              const math::Vector ea = math::cross(nu, start_p);
+              const math::Vector eb = math::cross(tip.pos, nu);
+              const uint32_t time_tol_q8 =
+                  std::max<uint32_t>(1u, BRANCH_TIME_SCALE / (W / 2));
+              const int64_t dt_full = static_cast<int64_t>(decoded_birth) -
+                                      static_cast<int64_t>(start_birth);
+              bool ok = true;
+              const uint8_t m0 =
+                  tip.scan_member_start == 0xFFu
+                      ? 0u
+                      : static_cast<uint8_t>(tip.scan_member_start + 1u);
+              uint32_t m_u = 0u;
+              for (uint8_t k = 0u; k < m0; ++k) {
+                BranchPlotNode tmp{};
+                std::memcpy(&tmp, blk_ptr + node_off + k * node_sz,
+                            sizeof(BranchPlotNode));
+                m_u += tmp.hop_units;
+              }
+              for (uint8_t m = m0; m < idx; ++m) {
+                BranchScanNode msn{};
+                std::memcpy(&msn, blk_ptr + node_off + m * node_sz,
+                            sizeof(BranchScanNode));
+                m_u += msn.base.hop_units;
+                const uint32_t mbirth = start_q8 + m_u * unit;
+                const math::Vector mp = msn.base.pos();
+                if (math::dot(mp, ea) < 0.0f || math::dot(mp, eb) < 0.0f) {
+                  ok = false;
+                  break;
+                }
+                const float dev =
+                    asinf(hs::clamp(fabsf(math::dot(mp, nu)), 0.0f, 1.0f));
+                if (dev > BRANCH_SCAN_SIMPLIFY_ARC_TOL) {
+                  ok = false;
+                  break;
+                }
+                const float am =
+                    acosf(hs::clamp(math::dot(start_p, mp), -1.0f, 1.0f));
+                const float u = hs::clamp(am / full_arc, 0.0f, 1.0f);
+                const int64_t pred = static_cast<int64_t>(start_birth) +
+                                     llround(static_cast<double>(dt_full) *
+                                             static_cast<double>(u));
+                const int64_t err =
+                    std::llabs(static_cast<int64_t>(mbirth) - pred);
+                if (static_cast<uint64_t>(err) > time_tol_q8) {
+                  ok = false;
+                  break;
+                }
+              }
+              merged = ok;
+            }
+          }
+          if (!merged) {
+            prev_sn.base.set_member_end(true);
+            std::memcpy(blk_ptr + node_off + (idx - 1u) * node_sz, &prev_sn,
+                        sizeof(BranchScanNode));
+            tip.scan_member_start = static_cast<uint8_t>(idx - 1u);
+            start_p = prev_sn.base.pos();
+          }
+        } else {
+          tip.scan_member_start = static_cast<uint8_t>(idx - 1u);
+          start_p = prev_sn.base.pos();
+        }
       }
+
+      const float seg_arc =
+          acosf(hs::clamp(math::dot(start_p, tip.pos), -1.0f, 1.0f));
       const uint8_t turned =
-          detail::expand_scan_turn_bounds(prev_p, tip.pos, lat_min, lat_max);
-      grp->phi_min_i16 = detail::encode_lat_i16(lat_min);
-      grp->phi_max_i16 = detail::encode_lat_i16(lat_max);
+          detail::expand_scan_turn_bounds(start_p, tip.pos, lat_min, lat_max);
+      if (turned) {
+        lat_min -= LAT_QUANTUM;
+        lat_max += LAT_QUANTUM;
+      }
+      grp->phi_min_i16 = detail::encode_lat_min_i16(lat_min);
+      grp->phi_max_i16 = detail::encode_lat_max_i16(lat_max);
       const math::Vector cap_axis =
           branch_decode_octahedral(grp->cap_oct_x, grp->cap_oct_y);
-      const float dist =
-          acosf(hs::clamp(math::dot(cap_axis, tip.pos), -1.0f, 1.0f));
-      const uint16_t dist_u16 = static_cast<uint16_t>(
-          lroundf(hs::clamp(dist / math::PI_F, 0.0f, 1.0f) * 65535.0f));
+      float dist = acosf(hs::clamp(math::dot(cap_axis, tip.pos), -1.0f, 1.0f));
+      if (dist > 0.5f * math::PI_F)
+        dist = fminf(math::PI_F, dist + 0.5f * seg_arc);
+      dist = fminf(math::PI_F, dist + 5e-4f);
+      const uint16_t dist_u16 = static_cast<uint16_t>(std::min<long>(
+          65535l,
+          lroundf(ceilf(hs::clamp(dist / math::PI_F, 0.0f, 1.0f) * 65535.0f))));
       if (dist_u16 > grp->cap_radius_u16)
         grp->cap_radius_u16 = dist_u16;
-      const math::Vector mid = (prev_p + tip.pos).length() > 1e-6f
-                                   ? (prev_p + tip.pos).normalized()
+      const math::Vector mid = (start_p + tip.pos).length() > 1e-6f
+                                   ? (start_p + tip.pos).normalized()
                                    : tip.pos;
       const float arc_unit = detail::decode_arc_unit(grp->arc_unit_code);
+      const bool seal_now = (idx + 1u >= run_cap) || (tip.reserved_nodes <= 1u);
       BranchScanNode sn{};
       branch_encode_octahedral(tip.pos, sn.base.oct_x, sn.base.oct_y);
       sn.base.hop_units = static_cast<uint8_t>(hop_units);
-      sn.base.noise_and_end = static_cast<uint8_t>(noise_u7 | 0x80u);
+      sn.base.noise_and_end =
+          static_cast<uint8_t>(noise_u7 | (seal_now ? 0x80u : 0x00u));
       sn.lat_i16 = lat_i16;
       sn.cap_az_i16 = detail::encode_az_i16(atan2f(mid.z, mid.x));
       sn.arc_units = static_cast<uint8_t>(
-          std::min<long>(255l, lroundf(ceilf(arc / arc_unit))));
+          std::min<long>(255l, lroundf(ceilf(seg_arc / arc_unit))));
       sn.turn_flag = turned;
       std::memcpy(blk_ptr + node_off + idx * node_sz, &sn,
                   sizeof(BranchScanNode));

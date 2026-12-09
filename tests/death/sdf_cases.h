@@ -257,6 +257,25 @@ inline void case_sdf_line_negative_thickness() {
 }
 
 /**
+ * @brief Death case: from_scan_stored rejects a negative stroke half-width.
+ */
+inline void case_sdf_line_from_scan_stored_negative_thickness() {
+  const math::Vector a(1, 0, 0), b = math::Vector(1, 0, 0.1f).normalized();
+  SDF::Line line = SDF::Line::from_scan_stored(
+      a, b, opaque(-0.05f), 1.0f, 0.0f, 0.0f, 0.0f, 1e-4f, 0.05f, 0.1f, false);
+  (void)line;
+}
+
+/**
+ * @brief Death case: Polyline::finalize rejects member count past MAX_LINES.
+ */
+inline void case_sdf_polyline_too_many_members() {
+  SDF::PolylineMember mem{};
+  SDF::Polyline<4> poly;
+  poly.finalize(&mem, static_cast<uint8_t>(opaque(5)));
+}
+
+/**
  * @brief Death case: a distorted ring built with a null shift callback must
  *        trap.
  * @details The callback is invoked per azimuth on every probe.

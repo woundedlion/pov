@@ -308,6 +308,8 @@ struct SphericalPolygon;
 struct Star;
 struct Flower;
 struct Line;
+template <size_t MAX_LINES> struct Polyline;
+template <size_t MAX_LINES> struct PolylineSweptProxy;
 template <typename Shape> struct AngularRepeat;
 
 /** Compile-time upper bound on the scanline spans a shape may emit to its
@@ -351,6 +353,15 @@ template <> struct sdf_max_spans<Star> {
 /// Line emits one bounding-cap arc per row.
 template <> struct sdf_max_spans<Line> {
   static constexpr size_t value = 1; ///< Max spans per row.
+};
+/// Polyline merges up to one bounding-cap span per member per row.
+template <size_t MAX_LINES> struct sdf_max_spans<Polyline<MAX_LINES>> {
+  static constexpr size_t value = MAX_LINES; ///< Max spans per row.
+};
+/// PolylineSweptProxy merges up to one swept span per member per row.
+template <size_t MAX_LINES>
+struct sdf_max_spans<PolylineSweptProxy<MAX_LINES>> {
+  static constexpr size_t value = MAX_LINES; ///< Max spans per row.
 };
 /// Face replays up to two azimuth-coverage spans per row.
 template <> struct sdf_max_spans<Face> {
@@ -497,6 +508,9 @@ template <> inline constexpr float reject_margin<Star> = FLT_MAX;
 template <> inline constexpr float reject_margin<Flower> = FLT_MAX;
 /// Line never substitutes FAR_SENTINEL.
 template <> inline constexpr float reject_margin<Line> = FLT_MAX;
+/// Polyline never substitutes FAR_SENTINEL.
+template <size_t MAX_LINES>
+inline constexpr float reject_margin<Polyline<MAX_LINES>> = FLT_MAX;
 // The bounding annulus is the stroke band itself, so every probe outside the
 // stroke is a candidate for the sentinel.
 /// Ring may substitute FAR_SENTINEL anywhere off its stroke.
@@ -566,6 +580,9 @@ template <>
 inline constexpr float arc_stretch<SphericalPolygon> = ARC_STRETCH_PLANE;
 /// Line is bounded by the shared ARC_STRETCH_PLANE factor.
 template <> inline constexpr float arc_stretch<Line> = ARC_STRETCH_PLANE;
+/// Polyline is bounded by the shared ARC_STRETCH_PLANE factor.
+template <size_t MAX_LINES>
+inline constexpr float arc_stretch<Polyline<MAX_LINES>> = ARC_STRETCH_PLANE;
 // Sector fold in the azimuthal-equidistant chart: the azimuth term carries
 // polar/sin(polar), which the band's circumscribed-disc clamp keeps under 2.
 /// PlanarPolygon's sector fold keeps the factor under 2.
@@ -770,6 +787,7 @@ inline constexpr Bounds BOUNDS_CULLED{1, 0};
  * | Ring              | centerline dist - thickness | Render::Ring progress in [0,1), measured from the phase origin | unsigned centerline distance | thickness |
  * | DistortedRing / FlatDistortedRing | displaced-centerline dist - thickness | Render::Ring progress in [0,1), measured from the phase origin | unsigned distance to the displaced centerline | thickness |
  * | Line              | segment dist - thickness   | 0                | unsigned angular distance to the arc segment | thickness |
+ * | Polyline          | winning member's clipped dist (or non-negative miss clearance) | 0 | winning member's raw segment dist (or miss clearance) | winning thickness (or 1 on miss) |
  * | Face              | signed edge distance; gnomonic plane units on a small face, radians on a large one (see Face::distance) | 0 | = dist | max(inradius, 0.25 × circumradius), in dist's metric |
  * | PlanarPolygon     | sign * max(polar*cos(local) - apothem, polar - circumradius) | polar / circumradius | polar angle from center | apothem |
  * | SphericalPolygon  | sign * max(angular distance to the nearest great-circle edge, polar - circumradius) | polar / circumradius | polar angle from center | circumradius |

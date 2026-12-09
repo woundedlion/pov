@@ -116,44 +116,53 @@ inline void test_fork_fest_capacities_zero_drops() {
     HS_EXPECT_EQ(st.dropped_forks, 0u);
   }
 
-  // Sizing load from spec section 9: Relay Cascade at 16 seeds.
-  Animation::BranchingParams relay16 = DeviceForkFest::RELAY_PARAMS;
-  relay16.seeds = 16u;
-  sim->regrow(relay16);
-  uint32_t peak_live_bytes = 0u, peak_blocks = 0u, peak_runs = 0u;
-  uint32_t peak_nodes = 0u, peak_tips = 0u;
-  for (int f = 0; f < 960; ++f) {
-    sim->advance(1.0f);
-    const auto &st = sim->stats();
-    if (st.live_blocks > peak_blocks)
-      peak_blocks = st.live_blocks;
-    if (st.live_runs > peak_runs)
-      peak_runs = st.live_runs;
-    if (st.live_nodes > peak_nodes)
-      peak_nodes = st.live_nodes;
-    if (st.active_tips > peak_tips)
-      peak_tips = st.active_tips;
-    if ((f % 16) == 15) {
-      uint32_t live_b = 0u;
-      const Animation::BranchBlockHeader *b = sim->first_block();
-      while (b) {
-        if (b->slot != 0xFFFFu && b->retired_count < b->run_count)
-          live_b += static_cast<uint32_t>(b->byte_size());
-        b = sim->next_block(b);
+  // Sizing load from Spec §9: Relay Cascade at 16 seeds (PLOT) and Lichtenberg at 8 seeds (SCAN).
+  for (int pass = 0; pass < 2; ++pass) {
+    const bool test_scan = (pass == 1);
+    Animation::BranchingParams load = test_scan
+                                          ? DeviceForkFest::LICHTENBERG_PARAMS
+                                          : DeviceForkFest::RELAY_PARAMS;
+    load.seeds = test_scan ? 8u : 16u;
+    load.stroke = test_scan ? Animation::BranchStroke::SCAN
+                            : Animation::BranchStroke::PLOT;
+    sim->regrow(load);
+    uint32_t peak_live_bytes = 0u, peak_blocks = 0u, peak_runs = 0u;
+    uint32_t peak_nodes = 0u, peak_tips = 0u;
+    for (int f = 0; f < 960; ++f) {
+      sim->advance(1.0f);
+      const auto &st = sim->stats();
+      if (st.live_blocks > peak_blocks)
+        peak_blocks = st.live_blocks;
+      if (st.live_runs > peak_runs)
+        peak_runs = st.live_runs;
+      if (st.live_nodes > peak_nodes)
+        peak_nodes = st.live_nodes;
+      if (st.active_tips > peak_tips)
+        peak_tips = st.active_tips;
+      if ((f % 16) == 15) {
+        uint32_t live_b = 0u;
+        const Animation::BranchBlockHeader *b = sim->first_block();
+        while (b) {
+          if (b->slot != 0xFFFFu && b->retired_count < b->run_count)
+            live_b += static_cast<uint32_t>(b->byte_size());
+          b = sim->next_block(b);
+        }
+        if (live_b > peak_live_bytes)
+          peak_live_bytes = live_b;
       }
-      if (live_b > peak_live_bytes)
-        peak_live_bytes = live_b;
     }
+    const auto &load_stats = sim->stats();
+    std::printf("\n[ForkFest %s %s] liveB=%u/%d blks=%u/%d runs=%u "
+                "nodes=%u tips=%u/%d drops=%u\n",
+                test_scan ? "Lichtenberg-8s" : "Relay-16s",
+                test_scan ? "SCAN" : "PLOT", peak_live_bytes,
+                DeviceForkFest::POOL_BYTES, peak_blocks,
+                DeviceForkFest::BLOCK_CAP, peak_runs, peak_nodes, peak_tips,
+                DeviceForkFest::TIP_CAP,
+                load_stats.dropped_spawns + load_stats.dropped_forks);
+    HS_EXPECT_EQ(load_stats.dropped_spawns, 0u);
+    HS_EXPECT_EQ(load_stats.dropped_forks, 0u);
   }
-  const auto &relay_stats = sim->stats();
-  std::printf("\n[ForkFest Relay-16s] liveB=%u/%d blks=%u/%d runs=%u nodes=%u "
-              "tips=%u/%d drops=%u\n",
-              peak_live_bytes, DeviceForkFest::POOL_BYTES, peak_blocks,
-              DeviceForkFest::BLOCK_CAP, peak_runs, peak_nodes, peak_tips,
-              DeviceForkFest::TIP_CAP,
-              relay_stats.dropped_spawns + relay_stats.dropped_forks);
-  HS_EXPECT_EQ(relay_stats.dropped_spawns, 0u);
-  HS_EXPECT_EQ(relay_stats.dropped_forks, 0u);
 
   // Structural switch to a burst preset must keep respawning bursts cleanly.
   sim->regrow(DeviceForkFest::STORM_PARAMS);

@@ -723,6 +723,19 @@ inline void test_scan_metadata_invariants() {
         const float cap_rad =
             (static_cast<float>(grp.cap_radius_u16) / 65535.0f) * math::PI_F +
             1e-3f;
+        math::Vector join_p{};
+        bool have_join = false;
+        if (!rh.owns_first() && rh.parent_run != 0xFFu &&
+            rh.parent_run >= b->dropped_count) {
+          join_p =
+              o.sim->read_plot_node(*b, rh.parent_run, rh.parent_node).pos();
+          have_join = true;
+        }
+        if (have_join) {
+          const float jd =
+              acosf(hs::clamp(math::dot(cap_axis, join_p), -1.0f, 1.0f));
+          HS_EXPECT_TRUE(jd <= cap_rad);
+        }
         for (uint8_t k = 0u; k < rh.node_count; ++k) {
           const BranchScanNode sn = o.sim->read_scan_node(*b, r, k);
           HS_EXPECT_TRUE(sn.lat_i16 >= grp.phi_min_i16 - 2);
@@ -733,6 +746,7 @@ inline void test_scan_metadata_invariants() {
           checked_group = true;
         }
         const BranchJoinedEntry *je = o.sim->scan_joined_entries(*b, r);
+        HS_EXPECT_LE(grp.joined_cap, o.sim->scan_join_limit_value());
         for (uint8_t j = 0u; j < grp.joined_cap; ++j) {
           if (!je[j].is_empty() && !je[j].is_block_slot()) {
             HS_EXPECT_TRUE(je[j].index() < b->run_count);
@@ -743,6 +757,64 @@ inline void test_scan_metadata_invariants() {
     b = o.sim->next_block(b);
   }
   HS_EXPECT_TRUE(checked_group);
+}
+
+/** @brief Scan simplification keeps member_end monotonic, merges flat spans, and preserves fork ends. */
+inline void test_scan_simplification_and_join_limits() {
+  OwnedSim<TestSim> o(sizeof(TestSim) + 262144u, 16.0f);
+  BranchingParams p =
+      make_sweep_preset(0); // storm (steered, straight when noise off)
+  p.stroke = BranchStroke::SCAN;
+  p.noise_type = BranchNoiseType::NONE;
+  p.noise_strength = 0.0f;
+  p.seeds = 1u;
+  p.span_arc = 0.55f;
+  o.sim->regrow(p);
+  o.sim->advance(1.0f);
+
+  // Track member_end flags along run 0 across growing steered frames: once true, stays true.
+  bool sealed_flags[64]{};
+  bool saw_simplified_interior = false;
+  for (int f = 0; f < 30; ++f) {
+    o.sim->advance(1.0f);
+    const BranchBlockHeader *b = o.sim->first_block();
+    if (!b || b->slot == 0xFFFFu || !b->is_scan())
+      continue;
+    const BranchRunHeader &rh = o.sim->run_header(*b, 0u);
+    for (uint8_t k = 0u; k < rh.node_count; ++k) {
+      const BranchScanNode sn = o.sim->read_scan_node(*b, 0u, k);
+      if (sealed_flags[k]) {
+        HS_EXPECT_TRUE(sn.base.member_end());
+      }
+      if (sn.base.member_end())
+        sealed_flags[k] = true;
+      if (k > 0u && k + 1u < rh.node_count && !sn.base.member_end())
+        saw_simplified_interior = true;
+    }
+  }
+  HS_EXPECT_TRUE(saw_simplified_interior);
+
+  // Idle frame leaves Scan pool bytes unchanged.
+  p.growth_mode = BranchGrowthMode::BURST;
+  p.subdivisions = 3u;
+  p.max_depth = 1u;
+  p.fade_seconds = 10.0f;
+  o.sim->regrow(p);
+  for (int f = 0; f < 32; ++f)
+    o.sim->advance(1.0f);
+  std::vector<uint8_t> snap_before, snap_after;
+  const auto snap_first_block = [&](std::vector<uint8_t> &out) {
+    const BranchBlockHeader *b = o.sim->first_block();
+    HS_EXPECT_TRUE(b != nullptr);
+    const auto *ptr = reinterpret_cast<const uint8_t *>(b);
+    out.assign(ptr, ptr + b->byte_size());
+  };
+  snap_first_block(snap_before);
+  // Advance once cleanly when no new hops or ends happen in mid-dwell.
+  o.sim->advance(0.05f);
+  snap_first_block(snap_after);
+  HS_EXPECT_EQ(snap_after.size(), snap_before.size());
+  HS_EXPECT_TRUE(snap_before == snap_after);
 }
 
 /**
@@ -829,6 +901,7 @@ inline int run_branch_growth_tests() {
   HS_RUN(test_structural_commit_and_steered_reclaim);
   HS_RUN(test_overflow_drop_and_recovery);
   HS_RUN(test_scan_metadata_invariants);
+  HS_RUN(test_scan_simplification_and_join_limits);
   HS_RUN(test_unknown1_preset_sweep);
   return fixture.result();
 }

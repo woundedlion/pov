@@ -1549,6 +1549,7 @@ selected `tests/` files, which the exhaustive check exempts.
 │   │   │   ├── radial_surface_renderer.h  Column-time hemisphere surface shader
 │   │   │   ├── radial_surface_types.h  Surface colors and optional work counters
 │   │   │   ├── pullback_chain.h  Scans pulled back through moving world stages
+│   │   │   ├── branch_forest.h   Scan::BranchForest polyline rasterizer for BranchGrowth Scan blocks
 │   │   │   └── raster_support.h  Scan admission, shader dispatch and shape support
 │   │   ├── plot.h                  Curve rasterizer: umbrella over plot/
 │   │   ├── plot/                   Per-family plot headers (cull, raster, shapes,

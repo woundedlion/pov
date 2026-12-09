@@ -25,6 +25,7 @@
 #include "core/math/geometry.h"
 #include "core/render/filter/screen_direct_aa_sink.h"
 #include "core/render/plot/branch_forest.h"
+#include "core/render/scan/branch_forest.h"
 
 namespace ForkFestDetail {
 
@@ -106,7 +107,7 @@ public:
 
   using Params = Animation::BranchingParams;
 
-  static constexpr int POOL_BYTES = 196608;
+  static constexpr int POOL_BYTES = 200704;
   static constexpr int BLOCK_CAP = 768;
   static constexpr int TIP_CAP = 512;
   static constexpr int EVENT_CAP = 768;
@@ -477,7 +478,7 @@ public:
       .seed = 1337u,
       .color_mode = Animation::BranchColorMode::AGE,
       .palette = Animation::BranchPalette::LICHEN,
-      .stroke = Animation::BranchStroke::PLOT,
+      .stroke = Animation::BranchStroke::SCAN,
       .line_width = 2.4f,
       .width_taper = 0.78f,
       .glow_intensity = 0.75f,
@@ -527,7 +528,7 @@ public:
       .seed = 1337u,
       .color_mode = Animation::BranchColorMode::AGE,
       .palette = Animation::BranchPalette::EMBER,
-      .stroke = Animation::BranchStroke::PLOT,
+      .stroke = Animation::BranchStroke::SCAN,
       .line_width = 2.3f,
       .width_taper = 0.84f,
       .glow_intensity = 1.05f,
@@ -577,7 +578,7 @@ public:
       .seed = 1337u,
       .color_mode = Animation::BranchColorMode::AGE,
       .palette = Animation::BranchPalette::BIOLUMINESCENT,
-      .stroke = Animation::BranchStroke::PLOT,
+      .stroke = Animation::BranchStroke::SCAN,
       .line_width = 2.2f,
       .width_taper = 0.72f,
       .glow_intensity = 0.75f,
@@ -725,7 +726,8 @@ public:
             .id = "span_arc",
             .member = &Params::span_arc,
             .name = "Span Arc",
-            .spec = {.min = 0.05f, .max = 2.4f, .animated = true}},
+            .spec = {.min = 0.05f, .max = 2.4f, .animated = true},
+            .curve = Control::FieldCurve::SNAP},
         Control::Field<Params, float>{
             .id = "fork_scale",
             .member = &Params::fork_scale,
@@ -1001,30 +1003,61 @@ public:
 
     {
       HS_PROFILE(ff_render);
-      if (Spacetime::flat_surface()) {
-        const math::RotationMatrix rot(orientation.get());
-        auto to_world = [&](const math::Vector &p)
-                            HS_HOT_INLINE { return rot.apply(p); };
-        Plot::BranchChainMeta bound_meta{};
-        auto bind_chain = [&](const Plot::BranchChainMeta &meta)
-                              HS_HOT_INLINE { bound_meta = meta; };
-        auto frag_shader = [&](const math::Vector &,
-                               Fragment &f) HS_HOT_INLINE {
-          f.color = shade_sample(bound_meta, f.v1, f.v3, 1.0f);
+      bool has_scan = false;
+      bool has_plot = false;
+      for (const Animation::BranchBlockHeader *b = forest->first_block(); b;
+           b = forest->next_block(b)) {
+        if (b->slot == 0xFFFFu || b->retired_count >= b->run_count)
+          continue;
+        if (b->is_scan())
+          has_scan = true;
+        else
+          has_plot = true;
+        if (has_scan && has_plot)
+          break;
+      }
+
+      if (has_scan) {
+        const Scan::BranchScanStyle style{params.line_width, params.width_taper,
+                                          params.glow_intensity};
+        auto scan_color = [&](Animation::BranchFadeCurve, float age_norm,
+                              float noise_unit, float depth_norm,
+                              float root_hue, uint8_t generation,
+                              float) HS_HOT_INLINE {
+          return sample_palette_color(age_norm, noise_unit, depth_norm,
+                                      root_hue, generation);
         };
-        Plot::BranchForest::draw_frame_time<W, H, PIECE_MAX_NODES, true>(
-            *forest, flat_pipeline, canvas, bind_chain, frag_shader,
-            std::nullopt, to_world);
-      } else {
-        auto col_shade = [&](const Plot::BranchChainAttr &attr,
-                             float age_start_frames, float noise_unit,
-                             float time) HS_HOT_INLINE {
-          const Plot::BranchChainMeta meta = attr.meta(0u, 0u, frame_span);
-          return shade_sample(meta, age_start_frames, noise_unit, time);
-        };
-        Plot::BranchForest::draw_column_time<
-            W, H, COLUMN_CHUNK_VERTICES, PIECE_MAX_NODES, STEADY_POINTS, true>(
-            *forest, timed_pipeline, flat_pipeline, canvas, col_shade);
+        Scan::BranchForest::draw<W, H>(*forest, flat_pipeline, canvas, style,
+                                       scan_color, &orientation);
+      }
+
+      if (has_plot) {
+        if (Spacetime::flat_surface()) {
+          const math::RotationMatrix rot(orientation.get());
+          auto to_world = [&](const math::Vector &p)
+                              HS_HOT_INLINE { return rot.apply(p); };
+          Plot::BranchChainMeta bound_meta{};
+          auto bind_chain = [&](const Plot::BranchChainMeta &meta)
+                                HS_HOT_INLINE { bound_meta = meta; };
+          auto frag_shader = [&](const math::Vector &,
+                                 Fragment &f) HS_HOT_INLINE {
+            f.color = shade_sample(bound_meta, f.v1, f.v3, 1.0f);
+          };
+          Plot::BranchForest::draw_frame_time<W, H, PIECE_MAX_NODES, false>(
+              *forest, flat_pipeline, canvas, bind_chain, frag_shader,
+              std::nullopt, to_world);
+        } else {
+          auto col_shade = [&](const Plot::BranchChainAttr &attr,
+                               float age_start_frames, float noise_unit,
+                               float time) HS_HOT_INLINE {
+            const Plot::BranchChainMeta meta = attr.meta(0u, 0u, frame_span);
+            return shade_sample(meta, age_start_frames, noise_unit, time);
+          };
+          Plot::BranchForest::draw_column_time<W, H, COLUMN_CHUNK_VERTICES,
+                                               PIECE_MAX_NODES, STEADY_POINTS,
+                                               false>(
+              *forest, timed_pipeline, flat_pipeline, canvas, col_shade);
+        }
       }
     }
   }
@@ -1113,6 +1146,31 @@ private:
     applied_params = params;
   }
 
+  HS_HOT_INLINE Color4 sample_palette_color(float age_norm, float noise_unit,
+                                            float depth_norm, float root_hue,
+                                            uint8_t generation) const {
+    float pal_t = 0.0f;
+    switch (params.color_mode) {
+    case Animation::BranchColorMode::DEPTH:
+      pal_t = depth_norm;
+      break;
+    case Animation::BranchColorMode::AGE:
+      pal_t = age_norm;
+      break;
+    case Animation::BranchColorMode::NOISE:
+      pal_t = noise_unit;
+      break;
+    case Animation::BranchColorMode::LINEAGE:
+      pal_t = math::wrap_t(root_hue + static_cast<float>(generation) * 0.08f);
+      break;
+    }
+
+    const size_t pal_idx = static_cast<size_t>(std::min<uint8_t>(
+        static_cast<uint8_t>(params.palette),
+        static_cast<uint8_t>(ForkFestDetail::PALETTE_SOURCES.size() - 1u)));
+    return palettes[pal_idx].get(pal_t);
+  }
+
   HS_HOT_INLINE Color4 shade_sample(const Plot::BranchChainMeta &meta,
                                     float age_start_frames, float noise_unit,
                                     float time) const {
@@ -1128,27 +1186,8 @@ private:
     if (alpha <= 0.0f)
       return Color4(Pixel(), 0.0f);
 
-    float pal_t = 0.0f;
-    switch (params.color_mode) {
-    case Animation::BranchColorMode::DEPTH:
-      pal_t = meta.depth_norm;
-      break;
-    case Animation::BranchColorMode::AGE:
-      pal_t = age_norm;
-      break;
-    case Animation::BranchColorMode::NOISE:
-      pal_t = noise_unit;
-      break;
-    case Animation::BranchColorMode::LINEAGE:
-      pal_t = math::wrap_t(meta.root_hue +
-                           static_cast<float>(meta.generation) * 0.08f);
-      break;
-    }
-
-    const size_t pal_idx = static_cast<size_t>(std::min<uint8_t>(
-        static_cast<uint8_t>(params.palette),
-        static_cast<uint8_t>(ForkFestDetail::PALETTE_SOURCES.size() - 1u)));
-    Color4 c = palettes[pal_idx].get(pal_t);
+    Color4 c = sample_palette_color(age_norm, noise_unit, meta.depth_norm,
+                                    meta.root_hue, meta.generation);
     c.alpha *= alpha;
     return c;
   }

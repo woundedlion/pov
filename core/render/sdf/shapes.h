@@ -471,6 +471,8 @@ struct Line : CapBoundedLeaf<Line> {
                 bounds). */
   static constexpr bool is_solid = false; /**< Line renders as a stroke. */
 
+  Line() = default;
+
   /**
    * @brief Builds a great-circle arc segment from two endpoints.
    * @param start First endpoint (unit vector).
@@ -559,6 +561,91 @@ struct Line : CapBoundedLeaf<Line> {
   }
 
   /**
+   * @brief Builds a great-circle arc segment from precomputed Scan pool fields
+   *        without inverse-trigonometric calls on non-antipodal arcs.
+   * @param start First endpoint (unit vector).
+   * @param end Second endpoint (unit vector).
+   * @param th Half-width of the stroke (radians).
+   * @param cos_th_pad Cosine of @p th plus annular/azimuth-quantum padding.
+   * @param sin_th_pad Sine of @p th plus annular/azimuth-quantum padding.
+   * @param lat_a_rad Quantized latitude of @p start (radians).
+   * @param lat_b_rad Quantized latitude of @p end (radians).
+   * @param lat_quantum Latitude quantization step (radians).
+   * @param cap_az_rad Quantized azimuth of the arc midpoint axis (radians).
+   * @param arc_len Rounded-up arc length from pool storage (radians).
+   * @param turned Whether latitude turns strictly inside the arc.
+   * @return Constructed SDF::Line with bounds containing Line(start, end, th).
+   */
+  static Line from_scan_stored(const math::Vector &start,
+                               const math::Vector &end, float th,
+                               float cos_th_pad, float sin_th_pad,
+                               float lat_a_rad, float lat_b_rad,
+                               float lat_quantum, float cap_az_rad,
+                               float arc_len, bool turned) {
+    HS_CHECK(th >= 0.0f, "Line: negative stroke half-width");
+    const math::Vector cr = math::cross(start, end);
+    const float cr2 = cr.x * cr.x + cr.y * cr.y + cr.z * cr.z;
+    const float dot_ab = hs::clamp(math::dot(start, end), -1.0f, 1.0f);
+    if (dot_ab < 0.0f || (cr2 >= math::EPS_CROSS_SQ && arc_len > math::PI_F))
+      return Line(start, end, th);
+
+    Line out;
+    out.a = start;
+    out.b = end;
+    out.thickness = th;
+    if (cr2 < math::EPS_CROSS_SQ) {
+      out.len = 0.0f;
+      out.n = math::Vector(0, 0, 0);
+      out.edge_a = math::Vector(0, 0, 0);
+      out.edge_b = math::Vector(0, 0, 0);
+    } else {
+      out.n = cr * (1.0f / sqrtf(cr2));
+      out.edge_a = math::cross(out.n, start);
+      out.edge_b = math::cross(end, out.n);
+      out.len = fminf(arc_len, math::PI_F);
+    }
+
+    const float phi_a = 0.5f * math::PI_F - lat_a_rad;
+    const float phi_b = 0.5f * math::PI_F - lat_b_rad;
+    float phi_lo = fminf(phi_a, phi_b) - lat_quantum;
+    float phi_hi = fmaxf(phi_a, phi_b) + lat_quantum;
+    if (turned && cr2 >= math::EPS_CROSS_SQ) {
+      const bool north_turn = (out.edge_a.y > 0.0f) ||
+                              (out.edge_a.y == 0.0f && out.edge_b.y >= 0.0f);
+      if (north_turn)
+        phi_lo -= 0.5f * out.len;
+      else
+        phi_hi += 0.5f * out.len;
+    }
+    const float margin = th + BOUNDS_MARGIN;
+
+    out.mid = math::normalized_or(start + end, math::X_AXIS);
+    const float r_val = sqrtf(out.mid.x * out.mid.x + out.mid.z * out.mid.z);
+    const float cos_half = sqrtf(fmaxf(0.0f, 0.5f * (1.0f + dot_ab)));
+    const float sin_half = sqrtf(fmaxf(0.0f, 0.5f * (1.0f - dot_ab)));
+    constexpr float AZ_QUANTUM = math::PI_F / 32767.0f;
+    const float cap_radius =
+        fminf(out.len * 0.5f + th + 3.0f * ANNULAR_ANGLE_PAD + AZ_QUANTUM,
+              math::PI_F);
+    float cos_rad = cos_half * cos_th_pad - sin_half * sin_th_pad;
+    float sin_rad = sin_half * cos_th_pad + cos_half * sin_th_pad;
+    if (cap_radius >= math::PI_F) {
+      cos_rad = -1.0f;
+      sin_rad = 0.0f;
+    }
+    out.cap = {out.mid.y,
+               r_val,
+               cap_az_rad,
+               fmaxf(0.0f, phi_lo - margin),
+               fminf(math::PI_F, phi_hi + margin),
+               cap_radius,
+               cos_rad,
+               sin_rad};
+    out.cap_horiz_valid = r_val >= MIN_HORIZONTAL_PROJ;
+    return out;
+  }
+
+  /**
    * @brief Signed distance to the arc segment, writing into res.
    * @tparam ComputeUVs Accepted for interface parity; the arc stores no UVs.
    * @param p Point on sphere (normalized).
@@ -612,11 +699,342 @@ struct Line : CapBoundedLeaf<Line> {
   }
 };
 
+/** @brief One arc member inside an SDF::Polyline group. */
+struct PolylineMember {
+  Line line{};                 ///< Underlying great-circle arc SDF.
+  float weight = 1.0f;         ///< Member ownership weight in [0, 1].
+  math::Vector clip_n[2]{};    ///< Inward great-circle clip plane normals.
+  uint8_t clip_count = 0u;     ///< Active clip plane count in [0, 2].
+  uint8_t clip_inclusive = 0u; ///< Bit c set => dot(p, clip_n[c]) == 0 is kept.
+};
+
+/**
+ * @brief Lightweight swept/moved bounds proxy referencing an SDF::Polyline's
+ *        member array in scratch memory.
+ * @tparam MAX_LINES Maximum members in the owning polyline.
+ */
+template <size_t MAX_LINES> struct PolylineSweptProxy {
+  const PolylineMember *members = nullptr; ///< Non-owning member slice.
+  uint8_t count = 0u;                      ///< Number of members.
+  bool single_cap = false;     ///< Use moved enclosing cap directly.
+  CapBounds moved_group_cap{}; ///< Moved/swept single group cap.
+  float sweep_arc = 0.0f;      ///< Angular sweep padding (radians).
+  float phi_min = math::PI_F;  ///< Static lower colatitude bound.
+  float phi_max = 0.0f;        ///< Static upper colatitude bound.
+
+  /** @brief Inclusive swept row bounds.
+   * @tparam H Canvas height in rows.
+   * @return Padded row bounds, or BOUNDS_CULLED if empty. */
+  template <int H> Bounds get_vertical_bounds() const {
+    if (count == 0u)
+      return BOUNDS_CULLED;
+    if (single_cap)
+      return phi_bounds_to_rows<H>(moved_group_cap.phi_min,
+                                   moved_group_cap.phi_max);
+    if (phi_min > phi_max)
+      return BOUNDS_CULLED;
+    return phi_bounds_to_rows<H>(fmaxf(0.0f, phi_min - sweep_arc),
+                                 fminf(math::PI_F, phi_max + sweep_arc));
+  }
+
+  /** @brief Emits swept scanline spans for row @p y.
+   * @tparam W Canvas width in columns.
+   * @tparam H Canvas height in rows.
+   * @tparam OutputIt Sink invoked as out(float start, float end).
+   * @param y Row index.
+   * @param out Interval sink.
+   * @return True when handled; false requests a full-row scan. */
+  template <int W, int H, typename OutputIt>
+  bool get_horizontal_intervals(int y, OutputIt out) const {
+    if (count == 0u)
+      return true;
+    if (!math::TrigLUT<W, H>::initialized)
+      math::TrigLUT<W, H>::init();
+    const float cos_phi = math::TrigLUT<W, H>::cos_phi[y];
+    const float sin_phi = math::TrigLUT<W, H>::sin_phi[y];
+    if (single_cap) {
+      return emit_cap_interval<W>(
+          moved_group_cap.cos_radius, moved_group_cap.ny, moved_group_cap.r_val,
+          moved_group_cap.alpha_angle, cos_phi, sin_phi, out);
+    }
+
+    ScratchScope scope(scratch_arena_b);
+    auto &buf = scratch_spans<SpanBuffer<MAX_LINES>>(scope);
+    const float cos_a = cosf(sweep_arc);
+    const float sin_a = sinf(sweep_arc);
+    for (uint8_t i = 0u; i < count; ++i) {
+      const PolylineMember &m = members[i];
+      if (m.weight <= 0.0f)
+        continue;
+      const float lo = fmaxf(0.0f, m.line.cap.phi_min - sweep_arc);
+      const float hi = fminf(math::PI_F, m.line.cap.phi_max + sweep_arc);
+      const Bounds mb = phi_bounds_to_rows<H>(lo, hi);
+      if (y < mb.y_min || y > mb.y_max)
+        continue;
+      if (!m.line.cap_horiz_valid)
+        return false;
+      const float r_sw = fminf(m.line.cap.radius + sweep_arc, math::PI_F);
+      const float cos_sw =
+          r_sw >= math::PI_F
+              ? -1.0f
+              : m.line.cap.cos_radius * cos_a - m.line.cap.sin_radius * sin_a;
+      const bool ok = emit_cap_interval<W>(
+          cos_sw, m.line.cap.ny, m.line.cap.r_val, m.line.cap.alpha_angle,
+          cos_phi, sin_phi,
+          [&](float s, float e) { push_interval(buf, s, e); });
+      if (!ok)
+        return false;
+    }
+    if (buf.is_empty())
+      return true;
+    merge_intervals(buf, out);
+    return true;
+  }
+};
+
+/**
+ * @brief Weighted union of up to @p MAX_LINES clipped SDF::Line members.
+ * @tparam MAX_LINES Compile-time member ceiling sizing scanline span buffers.
+ * @details Register semantics: the DistanceResult table (row: Polyline);
+ * `aux` carries the winning member index as float (or -1 on miss).
+ */
+template <size_t MAX_LINES> struct Polyline {
+  static constexpr bool is_solid = false;
+  static constexpr float REJECT_MARGIN = FLT_MAX;
+  static constexpr size_t CAPACITY = MAX_LINES;
+
+  const PolylineMember *members = nullptr;   ///< Non-owning member slice.
+  uint8_t count = 0u;                        ///< Active member count.
+  CapBounds group_cap{};                     ///< Enclosing group cap.
+  math::Vector group_axis{1.0f, 0.0f, 0.0f}; ///< Enclosing cap axis.
+  float phi_min = math::PI_F;                ///< Group minimum colatitude.
+  float phi_max = 0.0f;                      ///< Group maximum colatitude.
+  bool has_bounding_cap = false; ///< True when <pi/2 cap bounds group.
+
+  /** @brief Binds a member array and computes enclosing vertical/cap bounds.
+   * @param mems Pointer to @p n members in scratch or persistent storage.
+   * @param n Number of members in [0, MAX_LINES].
+   * @param hint_axis Optional enclosing cap axis (normalized internally). */
+  void finalize(const PolylineMember *mems, uint8_t n,
+                const math::Vector *hint_axis = nullptr) {
+    HS_CHECK(n <= MAX_LINES, "Polyline: member count exceeds MAX_LINES");
+    members = mems;
+    count = n;
+    phi_min = math::PI_F;
+    phi_max = 0.0f;
+    has_bounding_cap = false;
+    group_cap = {};
+
+    math::Vector axis_sum(0.0f, 0.0f, 0.0f);
+    uint8_t pos_count = 0u;
+    bool antipodal_or_polar = false;
+    for (uint8_t i = 0u; i < count; ++i) {
+      const PolylineMember &m = members[i];
+      if (m.weight <= 0.0f)
+        continue;
+      ++pos_count;
+      phi_min = fminf(phi_min, m.line.cap.phi_min);
+      phi_max = fmaxf(phi_max, m.line.cap.phi_max);
+      axis_sum += m.line.mid;
+      if (m.line.len > math::PI_F)
+        antipodal_or_polar = true;
+    }
+    if (pos_count == 0u)
+      return;
+
+    if (hint_axis) {
+      group_axis = math::normalized_or(*hint_axis, math::X_AXIS);
+    } else {
+      group_axis = math::normalized_or(axis_sum, members[0].line.mid);
+    }
+
+    float max_rad = 0.0f;
+    for (uint8_t i = 0u; i < count; ++i) {
+      const PolylineMember &m = members[i];
+      if (m.weight <= 0.0f)
+        continue;
+      const float dist_mid =
+          math::fast_acos(
+              hs::clamp(math::dot(group_axis, m.line.mid), -1.0f, 1.0f)) +
+          MOVED_AXIS_SLACK;
+      max_rad = fmaxf(max_rad, dist_mid + m.line.cap.radius);
+    }
+    if (!antipodal_or_polar && max_rad < 0.5f * math::PI_F) {
+      has_bounding_cap = true;
+      const AxisProjection ap = project_axis(group_axis);
+      group_cap = {ap.ny,   ap.r_val, ap.alpha_angle, phi_min,
+                   phi_max, max_rad,  cosf(max_rad),  sinf(max_rad)};
+    }
+  }
+
+  /** @brief Inclusive vertical row bounds spanning every active member.
+   * @tparam H Canvas height in rows.
+   * @return Padded row bounds, or BOUNDS_CULLED when empty. */
+  template <int H> Bounds get_vertical_bounds() const {
+    if (count == 0u || phi_min > phi_max)
+      return BOUNDS_CULLED;
+    return phi_bounds_to_rows<H>(phi_min, phi_max);
+  }
+
+  /** @brief Reports whether one hemisphere-strict bounding cap encloses the group.
+   * @param axis Receives unit cap axis.
+   * @param radius Receives angular cap radius (radians).
+   * @return True when @p axis and @p radius bound all positive-weight members. */
+  bool bounding_cap(math::Vector &axis, float &radius) const {
+    if (!has_bounding_cap)
+      return false;
+    axis = group_axis;
+    radius = group_cap.radius;
+    return true;
+  }
+
+  /** @brief Returns a lightweight bounds proxy swept by @p arc radians.
+   * @param arc Angular sweep magnitude (radians).
+   * @return Proxy referencing this polyline's members. */
+  PolylineSweptProxy<MAX_LINES> swept(float arc) const {
+    PolylineSweptProxy<MAX_LINES> proxy;
+    proxy.members = members;
+    proxy.count = count;
+    proxy.single_cap = false;
+    proxy.sweep_arc = arc;
+    proxy.phi_min = phi_min;
+    proxy.phi_max = phi_max;
+    return proxy;
+  }
+
+  /** @brief Returns a bounds proxy re-centred onto @p axis and widened by @p arc.
+   * @param axis Destination cap axis (unit).
+   * @param arc Angular sweep margin (radians).
+   * @return Moved single-cap bounds proxy. */
+  PolylineSweptProxy<MAX_LINES> moved(const math::Vector &axis,
+                                      float arc) const {
+    PolylineSweptProxy<MAX_LINES> proxy;
+    proxy.members = members;
+    proxy.count = count;
+    proxy.single_cap = true;
+    proxy.moved_group_cap =
+        moved_cap(group_cap, group_axis, axis, arc + MOVED_AXIS_SLACK);
+    return proxy;
+  }
+
+  /** @brief Emits merged horizontal scanline spans for row @p y.
+   * @tparam W Canvas width in columns.
+   * @tparam H Canvas height in rows.
+   * @tparam OutputIt Interval sink.
+   * @param y Row index.
+   * @param out Interval sink accepting (float start, float end).
+   * @return True when spans were handled; false requests a full-row scan. */
+  template <int W, int H, typename OutputIt>
+  bool get_horizontal_intervals(int y, OutputIt out) const {
+    if (count == 0u)
+      return true;
+    if (count == 1u && members[0].weight > 0.0f)
+      return members[0].line.template get_horizontal_intervals<W, H>(y, out);
+
+    ScratchScope scope(scratch_arena_b);
+    auto &buf = scratch_spans<SpanBuffer<MAX_LINES>>(scope);
+    for (uint8_t i = 0u; i < count; ++i) {
+      const PolylineMember &m = members[i];
+      if (m.weight <= 0.0f)
+        continue;
+      const Bounds mb =
+          phi_bounds_to_rows<H>(m.line.cap.phi_min, m.line.cap.phi_max);
+      if (y < mb.y_min || y > mb.y_max)
+        continue;
+      if (!m.line.template get_horizontal_intervals<W, H>(
+              y, [&](float s, float e) { push_interval(buf, s, e); })) {
+        return false;
+      }
+    }
+    if (buf.is_empty())
+      return true;
+    merge_intervals(buf, out);
+    return true;
+  }
+
+  /**
+   * @brief Evaluates the member with largest contribution, or a safe miss clearance.
+   * @tparam ComputeUVs Forwarded on single-member fast path; otherwise 0.
+   * @param p Unit query direction on the sphere.
+   * @param res Output distance result; `aux` holds winning member index or -1.
+   */
+  template <bool ComputeUVs = true>
+  void distance(const math::Vector &p, DistanceResult &res) const {
+    if (count == 1u && members[0].weight > 0.0f &&
+        members[0].clip_count == 0u) {
+      members[0].line.template distance<ComputeUVs>(p, res);
+      res.aux = res.dist < 0.0f ? 0.0f : -1.0f;
+      return;
+    }
+
+    float best_contrib = 0.0f;
+    DistanceResult best_res{};
+    float min_miss = FAR_SENTINEL;
+    DistanceResult mr;
+
+    for (uint8_t i = 0u; i < count; ++i) {
+      const PolylineMember &m = members[i];
+      if (m.weight <= 0.0f)
+        continue;
+
+      if (count > 1u && m.line.len <= math::PI_F) {
+        const float dot_mid = math::dot(p, m.line.mid);
+        if (dot_mid < m.line.cap.cos_radius) {
+          if (best_contrib <= 0.0f) {
+            const float cap_clear = math::fast_acos(fmaxf(dot_mid, -1.0f)) -
+                                    m.line.cap.radius - MOVED_AXIS_SLACK;
+            if (cap_clear > 0.0f && cap_clear < min_miss)
+              min_miss = cap_clear;
+            else if (cap_clear <= 0.0f)
+              min_miss = 0.0f;
+          }
+          continue;
+        }
+      }
+
+      m.line.template distance<false>(p, mr);
+      for (uint8_t c = 0u; c < m.clip_count; ++c) {
+        const float dp = math::dot(p, m.clip_n[c]);
+        const bool inclusive = (m.clip_inclusive & (1u << c)) != 0u;
+        const bool beyond = inclusive ? (dp < 0.0f) : (dp <= 0.0f);
+        if (beyond) {
+          const float d_clip = dp < 0.0f ? asinf(fminf(-dp, 1.0f)) : 0.0f;
+          if (d_clip > mr.dist)
+            mr.dist = d_clip;
+        }
+      }
+
+      const float non_neg = mr.dist > 0.0f ? mr.dist : 0.0f;
+      if (non_neg < min_miss)
+        min_miss = non_neg;
+
+      // Exact boundary (dp == 0 on exclusive plane): beyond is true so
+      // non-inclusive side still has mr.dist >= 0, giving contrib == 0.
+      const float contrib = stroke_coverage(mr.dist, mr.size) * m.weight;
+      if (contrib > 0.0f &&
+          (contrib > best_contrib ||
+           (contrib == best_contrib && mr.dist < best_res.dist))) {
+        best_contrib = contrib;
+        best_res = mr;
+        best_res.aux = static_cast<float>(i);
+      }
+    }
+
+    if (best_contrib > 0.0f) {
+      res = best_res;
+    } else {
+      res = DistanceResult(min_miss, 0.0f, min_miss, -1.0f, 1.0f);
+    }
+  }
+};
+
 // Leaf roster for the CSG composition contract.
 static_assert(SDFShape<PlanarPolygon>);
 static_assert(SDFShape<SphericalPolygon>);
 static_assert(SDFShape<Star>);
 static_assert(SDFShape<Flower>);
 static_assert(SDFShape<Line>);
+static_assert(SDFShape<Polyline<16>>);
+static_assert(SweptBounded<Polyline<16>>);
 
 } // namespace SDF

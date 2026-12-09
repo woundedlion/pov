@@ -12,6 +12,7 @@
 #include "tests/sdf/csg_combinators.h"
 #include "tests/sdf/interval_cull.h"
 #include "tests/sdf/face_oracles.h"
+#include "tests/sdf/polyline.h"
 
 namespace hs_test {
 namespace sdf_tests {
@@ -238,6 +239,12 @@ inline int run_sdf_tests() {
   HS_RUN(test_face_convex_rejection_cutoff);
   HS_RUN(test_face_plane_box_rejection);
   HS_RUN(test_face_class_lut_matches_oracle);
+  HS_RUN(test_polyline_single_member_matches_line);
+  HS_RUN(test_polyline_two_members_agree_with_union);
+  HS_RUN(test_polyline_bounds_and_zero_weight);
+  HS_RUN(test_polyline_clip_planes_and_miss_lower_bound);
+  HS_RUN(test_from_scan_stored_matches_fresh_line_bounds);
+  HS_RUN(test_flat_one_pixel_row_sum_invariance);
 
   return fixture.result();
 }

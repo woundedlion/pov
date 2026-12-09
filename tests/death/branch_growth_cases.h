@@ -126,4 +126,16 @@ inline void case_branch_growth_read_scan_node_oob() {
   (void)sim.read_scan_node(*blk, 0u, rh.node_count);
 }
 
+/** @brief set_scan_limits rejects run_limit outside [2, 64]. */
+inline void case_branch_growth_scan_limits_bad_run() {
+  DeathBranchSim sim;
+  sim.set_scan_limits(static_cast<uint8_t>(opaque(1)), 8u, 1u);
+}
+
+/** @brief set_scan_limits rejects join_limit > 32. */
+inline void case_branch_growth_scan_limits_bad_join() {
+  DeathBranchSim sim;
+  sim.set_scan_limits(16u, static_cast<uint8_t>(opaque(33)), 1u);
+}
+
 } // namespace hs_test::death_tests

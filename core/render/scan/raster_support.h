@@ -176,6 +176,16 @@ report_stretch(const SDF::Flower &) {
 __attribute__((always_inline)) inline float report_stretch(const SDF::Line &) {
   return 1.0f;
 }
+/**
+ * @brief Report stretch of an SDF::Polyline.
+ * @tparam MAX_LINES Maximum polyline members.
+ * @return 1 (angular distance matches SDF::Line).
+ */
+template <size_t MAX_LINES>
+__attribute__((always_inline)) inline float
+report_stretch(const SDF::Polyline<MAX_LINES> &) {
+  return 1.0f;
+}
 /** @brief SDF::PreparedFace reports gnomonic-plane distance, whose angular-step stretch
  *         grows as 1 + r^2 out to the farthest probe it reports.
  *  @param shape Face whose report radius bounds the stretch.
