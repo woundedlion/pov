@@ -593,28 +593,47 @@ inline void test_structural_commit_and_steered_reclaim() {
   HS_EXPECT_TRUE(new_root);
 }
 
-/** @brief Overflow drops spawns/forks deterministically and recovers after fade/compaction. */
+/** @brief A smaller burst spawns after a full pool reclaims fading runs. */
 inline void test_overflow_drop_and_recovery() {
   using TinySim = BranchGrowth<144, 4096, 16, 16, 64>;
   OwnedSim<TinySim> tiny(sizeof(TinySim) + 65536u, 16.0f);
-  BranchingParams p = ForkFestFixture::STORM_PARAMS;
-  p.growth_mode = BranchGrowthMode::BURST;
-  p.seeds = 12;
-  p.fade_seconds = 0.35f;
-  p.subdivisions = 5;
-  p.fork_depth = 3;
-  tiny.sim->regrow(p);
-  HS_EXPECT_GT(
-      tiny.sim->stats().dropped_spawns + tiny.sim->stats().dropped_forks, 0u);
+  auto &sim = *tiny.sim;
+  BranchingParams p{.growth_mode = BranchGrowthMode::BURST,
+                    .root_layout = BranchRootLayout::SINGLE,
+                    .seeds = 16u,
+                    .max_depth = 1u,
+                    .span_arc = 1.6f,
+                    .interval_jitter = 0.0f,
+                    .subdivisions = 5u,
+                    .fork_depth = 0u,
+                    .jaggedness = 0.0f,
+                    .midpoint_fork = 0.0f,
+                    .growth_speed = 4.0f,
+                    .fade_seconds = 0.35f,
+                    .noise_type = BranchNoiseType::NONE,
+                    .stroke = BranchStroke::SCAN};
+  sim.regrow(p);
+  const uint32_t drops = sim.stats().dropped_spawns;
+  const uint32_t compactions = sim.stats().compactions;
+  HS_EXPECT_GT(sim.stats().live_blocks, 0u);
+  HS_EXPECT_GT(drops, 0u);
 
-  // Advance past old fadeout; compaction frees room for new waves.
-  p.seeds = 2;
-  p.subdivisions = 2;
-  p.fork_depth = 1;
-  tiny.sim->set_params(p);
-  for (int f = 0; f < 40; ++f)
-    tiny.sim->advance(1.0f);
-  HS_EXPECT_GT(tiny.sim->stats().live_blocks, 0u);
+  p.seeds = 2u;
+  p.subdivisions = 2u;
+  sim.set_params(p);
+  uint32_t new_roots = 0u;
+  for (int frame = 0; frame < 40 && new_roots < p.seeds; ++frame) {
+    sim.advance(1.0f);
+    new_roots = 0u;
+    for (const auto *block = sim.first_block(); block;
+         block = sim.next_block(block)) {
+      if (block->is_live() && block->base_time > 0u)
+        ++new_roots;
+    }
+  }
+  HS_EXPECT_EQ(new_roots, p.seeds);
+  HS_EXPECT_GT(sim.stats().compactions, compactions);
+  HS_EXPECT_EQ(sim.stats().dropped_spawns, drops);
 }
 
 /** @brief Scan stroke metadata maintains lat bands, cap radius, turn flags, and joined slots. */
