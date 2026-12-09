@@ -173,7 +173,7 @@ inline constexpr uint8_t BRANCH_PLOT_RUN_NODES = 64u;
 inline constexpr uint8_t BRANCH_DEFAULT_SCAN_RUN = 16u;
 /// Default maximum joined children per Scan group.
 inline constexpr uint8_t BRANCH_DEFAULT_SCAN_JOIN_LIMIT = 8u;
-/// Default side-shoot join slots reserved on a steered Scan run.
+/// Default side-shoot join slots added to a steered Scan chain's apical reserve.
 inline constexpr uint8_t BRANCH_DEFAULT_SCAN_SIDESHOOT_RESERVE = 1u;
 /// Maximum spatial deviation (radians, ~0.25 px at 144 rows) allowed when merging Scan hops.
 inline constexpr float BRANCH_SCAN_SIMPLIFY_ARC_TOL =
@@ -186,6 +186,8 @@ inline constexpr uint16_t BRANCH_MAX_BLOCK_RUNS = 255u;
 inline constexpr uint16_t BRANCH_MAX_TIP_CAP = 512u;
 /// Maximum steered hop arc in radians.
 inline constexpr float BRANCH_MAX_ARC_STEP = 0.024f;
+/// Steered hops per side-shoot opportunity.
+inline constexpr uint8_t BRANCH_SIDE_SHOOT_HOP_PERIOD = 4u;
 /// Maximum planned leaf chord arc in radians.
 inline constexpr float BRANCH_MAX_PLAN_ARC = 0.1f;
 /// Minimum target leaf arc in radians (~2.3 px at W=288) for adaptive subdivision.
@@ -1546,7 +1548,7 @@ public:
   /** @return Current maximum joined children per Scan group. */
   uint8_t scan_join_limit_value() const { return scan_join_limit; }
 
-  /** @return Current side-shoot join slots reserved per steered Scan run. */
+  /** @return Side-shoot join slots added to the steered Scan apical reserve. */
   uint8_t scan_sideshoot_reserve_value() const {
     return scan_sideshoot_reserve;
   }
@@ -1778,7 +1780,7 @@ public:
    * @brief Sets the Scan run and join reservation limits.
    * @param run_limit Maximum nodes per run, clamped to [2, 64].
    * @param join_limit Maximum joined children per run.
-   * @param sideshoot_reserve Join slots reserved for side shoots.
+   * @param sideshoot_reserve Side-shoot join slots added to the apical reserve.
    */
   void set_scan_limits(
       uint8_t run_limit, uint8_t join_limit,
@@ -4029,7 +4031,12 @@ private:
     const size_t node_bytes =
         is_scan ? sizeof(BranchScanNode) : sizeof(BranchPlotNode);
     const uint8_t side_join_res =
-        is_scan ? std::min(scan_join_limit, scan_sideshoot_reserve) : 0u;
+        is_scan ? std::min<uint8_t>(
+                      scan_join_limit,
+                      static_cast<uint8_t>(
+                          (run_cap + BRANCH_SIDE_SHOOT_HOP_PERIOD - 1u) /
+                          BRANCH_SIDE_SHOOT_HOP_PERIOD))
+                : 0u;
     const uint8_t end_join_res =
         is_scan ? static_cast<uint8_t>(std::min<int>(
                       scan_join_limit,
@@ -4227,11 +4234,13 @@ private:
         const uint8_t n_u7 = quantize_noise_u7(scalar);
         append_steered_node(tip, n_u7);
 
-        // Lateral side-shoot on every 4th hop.
+        // Lateral side-shoot once per BRANCH_SIDE_SHOOT_HOP_PERIOD hops.
         const float rem_after = tip.target_split_arc - tip.arc_since_split;
         if (params.fork_depth > 0u && params.midpoint_fork > 0.0f &&
-            tip.fork_order < params.fork_depth && tip.hop_count >= 3u &&
-            (tip.hop_count % 4u) == 3u &&
+            tip.fork_order < params.fork_depth &&
+            tip.hop_count >= BRANCH_SIDE_SHOOT_HOP_PERIOD - 1u &&
+            (tip.hop_count % BRANCH_SIDE_SHOOT_HOP_PERIOD) ==
+                BRANCH_SIDE_SHOOT_HOP_PERIOD - 1u &&
             rem_after > BRANCH_MAX_ARC_STEP * 4.0f) {
           const uint32_t step_key =
               branch_mix_seed(tip.node_seed, tip.hop_count);

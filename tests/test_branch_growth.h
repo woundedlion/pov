@@ -1005,6 +1005,61 @@ inline void test_steered_scan_limit_change_keeps_layout() {
   }
 }
 
+/** @brief Every side shoot of a steered Scan run is joined to its parent run. */
+inline void test_steered_scan_side_shoots_all_joined() {
+  OwnedSim<TestSim> o;
+  auto &sim = *o.sim;
+  BranchingParams p{};
+  p.growth_mode = BranchGrowthMode::BURST;
+  p.root_layout = BranchRootLayout::SINGLE;
+  p.seeds = 1u;
+  p.max_depth = 1u;
+  p.interval_jitter = 0.0f;
+  p.subdivisions = 0u;
+  p.fork_depth = 1u;
+  p.midpoint_fork = 1.0f;
+  p.noise_type = BranchNoiseType::NONE;
+  p.stroke = BranchStroke::SCAN;
+  p.fade_seconds = 30.0f;
+  p.fork_ttl = 1.0f;
+  p.span_arc = 96.0f * Animation::BRANCH_MAX_ARC_STEP;
+  sim.regrow(p);
+
+  const BranchBlockHeader *root = sim.first_block();
+  HS_EXPECT_TRUE(root && root->is_scan() && root->is_steered());
+  if (!root || !root->is_scan() || !root->is_steered())
+    return;
+  const uint16_t slot = root->slot;
+  const uint8_t generation = sim.handle(slot).generation;
+  for (int f = 0; f < 480 && root && root->is_growing(); ++f) {
+    sim.advance(1.0f);
+    root = sim.block_by_slot(slot, generation);
+  }
+  HS_EXPECT_TRUE(root && !root->is_growing());
+  if (!root || root->is_growing())
+    return;
+
+  std::array<uint8_t, 256> shoots_per_run{};
+  uint32_t shoots = 0u;
+  for (const auto *b = sim.first_block(); b; b = sim.next_block(b)) {
+    if (!b->is_live() || b->parent_slot != slot)
+      continue;
+    ++shoots;
+    ++shoots_per_run[b->parent_run];
+    const BranchScanGroupRecord &grp =
+        sim.scan_group_record(*root, b->parent_run);
+    const BranchJoinedEntry *je = sim.scan_joined_entries(*root, b->parent_run);
+    bool joined = false;
+    for (uint8_t j = 0u; j < grp.joined_cap; ++j)
+      joined |= je[j].is_block_slot() && je[j].index() == b->slot;
+    HS_CONTEXT("parent_run", b->parent_run);
+    HS_EXPECT_TRUE(joined);
+  }
+  HS_EXPECT_GT(shoots, 0u);
+  HS_EXPECT_GE(*std::max_element(shoots_per_run.begin(), shoots_per_run.end()),
+               uint8_t{2});
+}
+
 inline int run_branch_growth_tests() {
   hs_test::ModuleFixture fixture("branch_growth");
   HS_RUN(test_storage_sizes);
@@ -1024,6 +1079,7 @@ inline int run_branch_growth_tests() {
   HS_RUN(test_scan_simplification_and_join_limits);
   HS_RUN(test_steered_scan_early_stop_joins_apical_children);
   HS_RUN(test_steered_scan_limit_change_keeps_layout);
+  HS_RUN(test_steered_scan_side_shoots_all_joined);
   HS_RUN(test_relay_stagger_and_adaptive_subdivisions);
   HS_RUN(test_shipping_preset_sweep);
   return fixture.result();
