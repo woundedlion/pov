@@ -140,7 +140,7 @@ struct StationaryCubicNoise : ImmutableTable {
     constexpr int intervals = 3 * (N - 1);
     ScratchScope scratch(scratch_arena_a);
     auto &edges = *scratch_arena_a.make_default_initialized<Edges>();
-    for (int face = 0; face < 6; ++face) {
+    for (int face = 0; face < Pattern::SphereLutView::FACE_COUNT; ++face) {
       for (int y = 0; y < N - 1; ++y) {
         for (int row = y == 0 ? 0 : 1; row < 4; ++row) {
           const float v = float(2 * (3 * y + row) - intervals) / intervals;
