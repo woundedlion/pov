@@ -1084,19 +1084,10 @@ public:
       const size_t blk_bytes = hdr->byte_size();
       hdr->flags = static_cast<uint8_t>(hdr->flags & ~BRANCH_BLOCK_GROWING);
       if (hdr->slot != 0xFFFFu && hdr->run_count > hdr->retired_count) {
+        trim_trailing_empty_runs(*hdr);
         const uint8_t base_drop = hdr->dropped_count;
         auto *runs = reinterpret_cast<BranchRunHeader *>(
             pool_buf + off + sizeof(BranchBlockHeader));
-
-        // Drop trailing unstarted continuation runs of steered reservations.
-        while (hdr->run_count > hdr->retired_count) {
-          const BranchRunHeader &tail = runs[hdr->run_count - 1u - base_drop];
-          if (tail.is_dead() && tail.node_count == 0u) {
-            --hdr->run_count;
-          } else {
-            break;
-          }
-        }
 
         // Truncate started planned runs past frame_start_ticks while packing payload offsets.
         if (!hdr->is_steered()) {
@@ -1958,6 +1949,27 @@ private:
     }
   }
 
+  void trim_trailing_empty_runs(BranchBlockHeader &block) {
+    uint8_t keep_count = block.run_count;
+    while (keep_count > block.retired_count) {
+      const BranchRunHeader &tail = run_header(block, keep_count - 1u);
+      if (!tail.is_dead() || tail.node_count != 0u)
+        break;
+      --keep_count;
+    }
+    if (keep_count == block.run_count)
+      return;
+
+    const size_t payload_start = run_payload_offset(block, block.dropped_count);
+    const size_t payload_end = run_payload_offset(block, keep_count);
+    const size_t shift = static_cast<size_t>(block.run_count - keep_count) *
+                         sizeof(BranchRunHeader);
+    auto *bytes = reinterpret_cast<uint8_t *>(&block);
+    std::memmove(bytes + payload_start - shift, bytes + payload_start,
+                 payload_end - payload_start);
+    block.run_count = keep_count;
+  }
+
   void compact_pool() {
     ++stats_data.compactions;
     size_t read_off = 0;
@@ -1972,18 +1984,8 @@ private:
         continue;
       }
 
-      // Trim trailing empty dead runs on finished blocks so slack reclaims.
       if (!src->is_growing()) {
-        auto *runs = reinterpret_cast<BranchRunHeader *>(
-            pool_buf + read_off + sizeof(BranchBlockHeader));
-        while (src->run_count > src->retired_count) {
-          const BranchRunHeader &tail =
-              runs[src->run_count - 1u - src->dropped_count];
-          if (tail.is_dead() && tail.node_count == 0u)
-            --src->run_count;
-          else
-            break;
-        }
+        trim_trailing_empty_runs(*src);
         if (src->retired_count >= src->run_count) {
           free_handle(src->slot);
           src->slot = 0xFFFFu;
