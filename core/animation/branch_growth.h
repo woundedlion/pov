@@ -267,7 +267,10 @@ struct BranchPlotNode {
   }
   /** @return Whether this node closes a Scan member. */
   bool member_end() const { return (noise_and_end & 0x80u) != 0u; }
-  /** @brief Sets the Scan member-end flag without altering noise bits. */
+  /**
+   * @brief Sets the Scan member-end flag without altering noise bits.
+   * @param end Whether this node closes a Scan member.
+   */
   void set_member_end(bool end) {
     noise_and_end = end ? static_cast<uint8_t>(noise_and_end | 0x80u)
                         : static_cast<uint8_t>(noise_and_end & 0x7Fu);
@@ -441,9 +444,13 @@ struct BranchTip {
   uint8_t step_mod4 = 0u;  ///< Steered side-shoot step counter mod 4.
   uint8_t pad[3]{};        ///< Alignment padding.
 
+  /// Occupied tip slot.
   static constexpr uint8_t FLAG_ACTIVE = 0x01u;
+  /// Apical split at chain end.
   static constexpr uint8_t FLAG_CAN_APICAL_SPLIT = 0x02u;
+  /// Tip carries the relay lineage.
   static constexpr uint8_t FLAG_IS_RELAY_LEADER = 0x04u;
+  /// Tip growth has started.
   static constexpr uint8_t FLAG_GROWING = 0x08u;
 
   /** @return True when slot is occupied. */
@@ -477,7 +484,10 @@ struct BranchEvent {
   uint8_t kind = 0u;             ///< BranchEventKind.
   uint8_t ordinal = 0u;          ///< Disambiguating child/run ordinal.
 
-  /** @return Strict total-order comparison (earlier returns true). */
+  /**
+   * @param other Event to compare against.
+   * @return True if this event precedes the other in heap order.
+   */
   bool precedes(const BranchEvent &other) const {
     if (time_q8 != other.time_q8)
       return time_q8 < other.time_q8;
@@ -516,7 +526,10 @@ struct BranchGrowthStats {
  */
 class BranchNoiseField {
 public:
-  /** @brief Configures generators from the active parameters. */
+  /**
+   * @brief Configures the scalar and domain-warp generators.
+   * @param params Active branching parameters.
+   */
   void configure(const BranchingParams &params) {
     type = params.noise_type;
     steering = params.steering_mode;
@@ -655,6 +668,10 @@ private:
 
 namespace detail {
 
+/**
+ * @param v Nonzero reference vector.
+ * @return Unit normal to the reference vector.
+ */
 inline math::Vector perpendicular_unit(const math::Vector &v) {
   const float ax = std::fabs(v.x);
   const float ay = std::fabs(v.y);
@@ -669,6 +686,13 @@ inline math::Vector perpendicular_unit(const math::Vector &v) {
   return math::cross(v, ref).normalized();
 }
 
+/**
+ * @brief Rotates a vector around a unit axis.
+ * @param v Vector to rotate.
+ * @param axis Unit rotation axis.
+ * @param angle Signed rotation in radians.
+ * @return Rotated vector.
+ */
 inline math::Vector rotate_around_axis(const math::Vector &v,
                                        const math::Vector &axis, float angle) {
   const float c = cosf(angle);
@@ -678,6 +702,14 @@ inline math::Vector rotate_around_axis(const math::Vector &v,
   return v * c + cr * s + axis * (d * (1.0f - c));
 }
 
+/**
+ * @brief Interpolates along a great-circle arc between unit vectors.
+ * @param p Arc start.
+ * @param q Arc end.
+ * @param u Fraction of the arc in [0, 1].
+ * @param out_theta Optional destination for the arc angle in radians.
+ * @return Interpolated unit vector.
+ */
 inline math::Vector slerp_unit(const math::Vector &p, const math::Vector &q,
                                float u, float *out_theta = nullptr) {
   const float d = hs::clamp(math::dot(p, q), -1.0f, 1.0f);
@@ -697,6 +729,11 @@ inline math::Vector slerp_unit(const math::Vector &p, const math::Vector &q,
   return (p * w0 + q * w1).normalized();
 }
 
+/**
+ * @param p Unit position at the tangent origin.
+ * @param q Unit position toward which the tangent points.
+ * @return Unit tangent toward q, or an arbitrary unit tangent if degenerate.
+ */
 inline math::Vector sphere_tangent_toward(const math::Vector &p,
                                           const math::Vector &q) {
   const math::Vector t = q - p * math::dot(q, p);
@@ -706,6 +743,14 @@ inline math::Vector sphere_tangent_toward(const math::Vector &p,
   return perpendicular_unit(p);
 }
 
+/**
+ * @brief Includes an interior great-circle latitude extremum in Scan bounds.
+ * @param prev_p Previous unit position.
+ * @param p Current unit position.
+ * @param io_lat_min Current minimum latitude in radians.
+ * @param io_lat_max Current maximum latitude in radians.
+ * @return 1 if the arc has an interior latitude extremum, otherwise 0.
+ */
 inline uint8_t expand_scan_turn_bounds(const math::Vector &prev_p,
                                        const math::Vector &p, float &io_lat_min,
                                        float &io_lat_max) {
@@ -729,27 +774,48 @@ inline uint8_t expand_scan_turn_bounds(const math::Vector &prev_p,
   return 1u;
 }
 
+/**
+ * @param lat_rad Latitude in radians.
+ * @return Signed 16-bit encoding over [-pi/2, pi/2].
+ */
 inline int16_t encode_lat_i16(float lat_rad) {
   constexpr float INV_HALF_PI = 2.0f / math::PI_F;
   return static_cast<int16_t>(
       lroundf(hs::clamp(lat_rad * INV_HALF_PI, -1.0f, 1.0f) * 32767.0f));
 }
 
+/**
+ * @param lat_i16 Encoded latitude.
+ * @return Latitude in radians.
+ */
 inline float decode_lat_i16(int16_t lat_i16) {
   return (static_cast<float>(lat_i16) * (1.0f / 32767.0f)) *
          (0.5f * math::PI_F);
 }
 
+/**
+ * @param az_rad Azimuth in radians.
+ * @return Signed 16-bit encoding over [-pi, pi].
+ */
 inline int16_t encode_az_i16(float az_rad) {
   constexpr float INV_PI = 1.0f / math::PI_F;
   return static_cast<int16_t>(
       lroundf(hs::clamp(az_rad * INV_PI, -1.0f, 1.0f) * 32767.0f));
 }
 
+/**
+ * @param az_i16 Encoded azimuth.
+ * @return Azimuth in radians.
+ */
 inline float decode_az_i16(int16_t az_i16) {
   return (static_cast<float>(az_i16) * (1.0f / 32767.0f)) * math::PI_F;
 }
 
+/**
+ * @param max_hop_q8 Largest hop duration in Q8 ticks.
+ * @return Smallest power-of-two time-unit exponent that fits 254 units,
+ * capped at 15.
+ */
 inline uint8_t choose_time_unit_code(uint32_t max_hop_q8) {
   if (max_hop_q8 <= 254u)
     return 0u;
@@ -763,6 +829,10 @@ inline uint8_t choose_time_unit_code(uint32_t max_hop_q8) {
   return code;
 }
 
+/**
+ * @param max_arc Largest arc length in radians.
+ * @return Smallest arc-unit code that fits 255 units, capped at 16.
+ */
 inline uint8_t choose_arc_unit_code(float max_arc) {
   constexpr int MIN_EXP = -16;
   uint8_t code = 0u;
@@ -775,10 +845,21 @@ inline uint8_t choose_arc_unit_code(float max_arc) {
   return 16u;
 }
 
+/**
+ * @param code Arc-unit exponent biased by 16.
+ * @return Arc length per encoded unit in radians.
+ */
 inline float decode_arc_unit(uint8_t code) {
   return ldexpf(1.0f, static_cast<int>(code) - 16);
 }
 
+/**
+ * @brief Resolves subdivision depth and branching factor for a motif.
+ * @param mode Midpoint motif.
+ * @param requested Requested subdivision depth.
+ * @param out_max Effective maximum depth.
+ * @param out_base Number of subspans per subdivision.
+ */
 inline void motif_subdivision_info(BranchMidpointMode mode, uint8_t requested,
                                    uint8_t &out_max, uint32_t &out_base) {
   if (mode == BranchMidpointMode::KOCH) {
@@ -795,52 +876,55 @@ inline void motif_subdivision_info(BranchMidpointMode mode, uint8_t requested,
 
 /// Scratch layout used during one single-call plan build inside 16 KB.
 struct PlanBuildScratch {
-  static constexpr size_t MAX_NODES = 960u;
-  static constexpr size_t MAX_RUNS = 255u;
-  static constexpr size_t MAX_FORKS = 80u;
+  static constexpr size_t MAX_NODES = 960u; ///< Node scratch capacity.
+  static constexpr size_t MAX_RUNS = 255u;  ///< Run scratch capacity.
+  static constexpr size_t MAX_FORKS = 80u;  ///< Fork queue capacity.
 
+  /// Temporary run record before pruning, sorting, and packing.
   struct RunDesc {
-    uint32_t start_q8;
-    uint32_t death_q8;
-    uint16_t first_node;
-    uint8_t node_count;
-    uint8_t parent_run;
-    uint8_t parent_node;
-    uint8_t energy_u8;
-    uint8_t gen_flags;
-    uint8_t sort_order;
+    uint32_t start_q8;   ///< Run start time in Q8 ticks.
+    uint32_t death_q8;   ///< Last node's expiry time in Q8 ticks.
+    uint16_t first_node; ///< Index into the scratch node arrays.
+    uint8_t node_count;  ///< Number of nodes held in scratch for this run.
+    uint8_t parent_run;  ///< Scratch parent run index, or 0xFF for no parent.
+    uint8_t parent_node; ///< Node index within the parent run.
+    uint8_t energy_u8;   ///< Energy in [0, 1] encoded as [0, 255].
+    uint8_t gen_flags;   ///< Generation in the low nibble, run flags above.
+    uint8_t sort_order;  ///< Reserved sort-order byte.
   };
   static_assert(sizeof(RunDesc) == 16);
 
+  /// Deferred midpoint fork with its attachment and growth parameters.
   struct QueuedFork {
-    uint32_t birth_q8;
-    uint32_t fork_seed;
-    float energy;
-    float speed_scale;
-    int16_t oct_qx;
-    int16_t oct_qy;
-    uint16_t parent_run;
-    uint8_t parent_node;
-    uint8_t fork_subs;
-    uint8_t fork_order;
-    uint8_t tree_depth;
-    uint8_t chirality_pos;
-    uint8_t pad;
+    uint32_t birth_q8;     ///< Fork scheduling time in Q8 ticks.
+    uint32_t fork_seed;    ///< Deterministic seed for fork geometry.
+    float energy;          ///< Fork energy after parental falloff.
+    float speed_scale;     ///< Fork speed multiplier.
+    int16_t oct_qx;        ///< Octahedral x coordinate of the fork endpoint.
+    int16_t oct_qy;        ///< Octahedral y coordinate of the fork endpoint.
+    uint16_t parent_run;   ///< Scratch index of the attachment run.
+    uint8_t parent_node;   ///< Attachment node index in the parent run.
+    uint8_t fork_subs;     ///< Subdivision depth for the fork.
+    uint8_t fork_order;    ///< Midpoint fork nesting level.
+    uint8_t tree_depth;    ///< Fork generation for lifetime and render data.
+    uint8_t chirality_pos; ///< 1 for positive chirality, 0 for negative.
+    uint8_t pad;           ///< Alignment padding.
   };
   static_assert(sizeof(QueuedFork) == 28);
 
   // SOA node storage (9 bytes/node).
-  uint32_t node_birth_q8[MAX_NODES];
-  int16_t node_oct[MAX_NODES * 2];
-  uint8_t node_noise_and_end[MAX_NODES];
-  uint8_t pad_nodes[3];
+  uint32_t node_birth_q8[MAX_NODES]; ///< Absolute node birth times in Q8 ticks.
+  int16_t node_oct[MAX_NODES * 2];   ///< Interleaved octahedral x and y.
+  uint8_t
+      node_noise_and_end[MAX_NODES]; ///< Seven-bit noise and member-end flag.
+  uint8_t pad_nodes[3];              ///< Padding before run storage.
 
-  RunDesc runs[MAX_RUNS];
-  QueuedFork forks[MAX_FORKS];
-  uint8_t run_order[MAX_RUNS];
-  uint8_t old_to_new[MAX_RUNS];
-  uint8_t chain_fork_order[MAX_RUNS];
-  uint8_t run_chain_idx[MAX_RUNS];
+  RunDesc runs[MAX_RUNS];       ///< Run records in build order.
+  QueuedFork forks[MAX_FORKS];  ///< Pending forks in queue order.
+  uint8_t run_order[MAX_RUNS];  ///< Kept run indices in expiry order.
+  uint8_t old_to_new[MAX_RUNS]; ///< Build-to-packed index map, 0xFF if absent.
+  uint8_t chain_fork_order[MAX_RUNS]; ///< Nesting level used for run pruning.
+  uint8_t run_chain_idx[MAX_RUNS];    ///< Reserved run-to-chain index storage.
 };
 
 static_assert(sizeof(PlanBuildScratch) <= DEFAULT_SCRATCH_A_SIZE,
@@ -1132,7 +1216,10 @@ public:
     refresh_counts();
   }
 
-  /** @brief Steps the simulation by one frame for AnimationBase compatibility. */
+  /**
+   * @brief Advances the simulation by one animation frame.
+   * @param canvas Current animation canvas.
+   */
   void step(Canvas &canvas) override {
     (void)canvas;
     AnimationBase<BranchGrowth<W, POOL_BYTES, BLOCK_CAP, TIP_CAP,
@@ -1196,7 +1283,10 @@ public:
   float frames_per_second() const { return fps_value; }
   /** @return Current noise loop phase in [0, 1). */
   float noise_phase() const { return noise_phase_value; }
-  /** @brief Sets the noise loop phase (wrapped to [0, 1)). */
+  /**
+   * @brief Sets the noise loop phase.
+   * @param phase Cycle fraction, wrapped to [0, 1).
+   */
   void set_noise_phase(float phase) {
     noise_phase_value = math::wrap_t(phase);
     stats_data.noise_phase = noise_phase_value;
@@ -1237,7 +1327,10 @@ public:
     return reinterpret_cast<const BranchBlockHeader *>(pool_buf + off);
   }
 
-  /** @return Handle table entry for @p slot. */
+  /**
+   * @param slot Handle table index.
+   * @return Handle table entry at that index.
+   */
   const BranchHandle &handle(uint16_t slot) const {
     HS_CHECK(slot < static_cast<uint16_t>(BLOCK_CAP),
              "BranchGrowth::handle slot out of range");
@@ -1283,8 +1376,9 @@ public:
   }
 
   /**
-   * @brief Returns a pointer to run @p run_idx (absolute index) in @p block.
-   * @pre `run_idx >= block.dropped_count && run_idx < block.run_count`.
+   * @param block Owning block.
+   * @param run_idx Absolute run index in [block.dropped_count, block.run_count).
+   * @return Run header in pool storage.
    */
   const BranchRunHeader &run_header(const BranchBlockHeader &block,
                                     uint8_t run_idx) const {
@@ -1322,7 +1416,11 @@ public:
     return off;
   }
 
-  /** @brief Returns the Scan group record for a Scan block's run. */
+  /**
+   * @param block Owning Scan block.
+   * @param run_idx Absolute run index.
+   * @return Scan group record stored before the run's nodes.
+   */
   const BranchScanGroupRecord &scan_group_record(const BranchBlockHeader &block,
                                                  uint8_t run_idx) const {
     HS_CHECK(block.is_scan(), "scan_group_record requires Scan block");
@@ -1331,7 +1429,11 @@ public:
         reinterpret_cast<const uint8_t *>(&block) + off);
   }
 
-  /** @brief Returns pointer to the joined-child array for a Scan run. */
+  /**
+   * @param block Owning Scan block.
+   * @param run_idx Absolute run index.
+   * @return Pointer to the run's joined-child array.
+   */
   const BranchJoinedEntry *scan_joined_entries(const BranchBlockHeader &block,
                                                uint8_t run_idx) const {
     HS_CHECK(block.is_scan(), "scan_joined_entries requires Scan block");
@@ -1341,7 +1443,12 @@ public:
         sizeof(BranchScanGroupRecord));
   }
 
-  /** @brief Returns a Plot node for @p block, @p run_idx, @p node_idx. */
+  /**
+   * @param block Owning block.
+   * @param run_idx Absolute run index.
+   * @param node_idx Zero-based node index within the run.
+   * @return Plot fields copied from the stored Plot or Scan node.
+   */
   BranchPlotNode read_plot_node(const BranchBlockHeader &block, uint8_t run_idx,
                                 uint8_t node_idx) const {
     const BranchRunHeader &rh = run_header(block, run_idx);
@@ -1367,7 +1474,12 @@ public:
     return pn;
   }
 
-  /** @brief Returns a Scan node for a Scan block's run. */
+  /**
+   * @param block Owning Scan block.
+   * @param run_idx Absolute run index.
+   * @param node_idx Zero-based node index within the run.
+   * @return Copy of the stored Scan node.
+   */
   BranchScanNode read_scan_node(const BranchBlockHeader &block, uint8_t run_idx,
                                 uint8_t node_idx) const {
     HS_CHECK(block.is_scan(), "read_scan_node requires Scan block");
@@ -1405,13 +1517,22 @@ public:
                              static_cast<float>(BRANCH_TIME_SCALE))));
   }
 
-  /** @brief Computes a run's start time in Q8 ticks. */
+  /**
+   * @param block Owning block.
+   * @param rh Run header.
+   * @return Absolute run start time in Q8 ticks.
+   */
   static uint32_t run_start_q8(const BranchBlockHeader &block,
                                const BranchRunHeader &rh) {
     return block.base_time + rh.start_offset;
   }
 
-  /** @brief Decodes all stored node births in Q8 ticks into @p out_births_q8. */
+  /**
+   * @brief Decodes absolute node birth times in Q8 ticks.
+   * @param block Owning block.
+   * @param run_idx Absolute run index.
+   * @param out_births_q8 Destination with room for every stored node in the run.
+   */
   void decode_run_births(const BranchBlockHeader &block, uint8_t run_idx,
                          uint32_t *out_births_q8) const {
     const BranchRunHeader &rh = run_header(block, run_idx);
@@ -1424,13 +1545,18 @@ public:
     }
   }
 
-  /** @brief Returns active tip span for read-only diagnostics/tests. */
+  /** @return Read-only tip arena, including inactive slots. */
   const ArenaVector<BranchTip> &tip_pool() const { return tips; }
 
   /** @brief Compacts the pool directly (exposed for testing compaction cost). */
   void compact_now() { compact_pool(); }
 
-  /** @brief Sets Scan run node limit and join limit (used in Part C). */
+  /**
+   * @brief Sets the Scan run and join reservation limits.
+   * @param run_limit Maximum nodes per run, clamped to [2, 64].
+   * @param join_limit Maximum joined children per run.
+   * @param sideshoot_reserve Join slots reserved for side shoots.
+   */
   void set_scan_limits(uint8_t run_limit, uint8_t join_limit,
                        uint8_t sideshoot_reserve) {
     scan_run_limit = std::clamp<uint8_t>(run_limit, 2u, 64u);

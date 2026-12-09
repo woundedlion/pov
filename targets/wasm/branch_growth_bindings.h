@@ -29,6 +29,13 @@ namespace wasm_branch {
 /// Fixed-capacity branching simulation sized for all nine presets in Plot and Scan.
 using WorkbenchBranchSim = Animation::BranchGrowth<144, 147456, 768, 512, 768>;
 
+/**
+ * @brief Reads a floating-point parameter from JavaScript.
+ * @param obj JavaScript parameter object.
+ * @param key Property name.
+ * @param fallback Value when the property is absent or nonfinite.
+ * @return Finite property value or the fallback.
+ */
 inline float read_float_field(const emscripten::val &obj, const char *key,
                               float fallback) {
   const emscripten::val v = obj[key];
@@ -38,6 +45,13 @@ inline float read_float_field(const emscripten::val &obj, const char *key,
   return std::isfinite(f) ? f : fallback;
 }
 
+/**
+ * @brief Reads a integer parameter from JavaScript.
+ * @param obj JavaScript parameter object.
+ * @param key Property name.
+ * @param fallback Value when the property is undefined or null.
+ * @return Property converted to an integer or the fallback.
+ */
 inline int read_int_field(const emscripten::val &obj, const char *key,
                           int fallback) {
   const emscripten::val v = obj[key];
@@ -46,6 +60,14 @@ inline int read_int_field(const emscripten::val &obj, const char *key,
   return v.as<int>();
 }
 
+/**
+ * @brief Reads a unsigned 32-bit parameter from JavaScript.
+ * @param obj JavaScript parameter object.
+ * @param key Property name.
+ * @param fallback Value when the property is absent, nonfinite, or negative.
+ * @return Truncated property value capped at the unsigned 32-bit maximum,
+ * or the fallback.
+ */
 inline uint32_t read_u32_field(const emscripten::val &obj, const char *key,
                                uint32_t fallback) {
   const emscripten::val v = obj[key];
@@ -57,6 +79,13 @@ inline uint32_t read_u32_field(const emscripten::val &obj, const char *key,
   return static_cast<uint32_t>(std::fmin(d, 4294967295.0));
 }
 
+/**
+ * @brief Reads a boolean parameter from JavaScript.
+ * @param obj JavaScript parameter object.
+ * @param key Property name.
+ * @param fallback Value when the property is undefined or null.
+ * @return Property converted to a boolean or the fallback.
+ */
 inline bool read_bool_field(const emscripten::val &obj, const char *key,
                             bool fallback) {
   const emscripten::val v = obj[key];
@@ -65,6 +94,13 @@ inline bool read_bool_field(const emscripten::val &obj, const char *key,
   return v.as<bool>();
 }
 
+/**
+ * @brief Reads a string parameter from JavaScript.
+ * @param obj JavaScript parameter object.
+ * @param key Property name.
+ * @param fallback Value when the property is not a string.
+ * @return String property or the fallback.
+ */
 inline std::string read_str_field(const emscripten::val &obj, const char *key,
                                   const char *fallback) {
   const emscripten::val v = obj[key];
@@ -73,6 +109,12 @@ inline std::string read_str_field(const emscripten::val &obj, const char *key,
   return v.as<std::string>();
 }
 
+/**
+ * @brief Maps a workbench growth mode name to the engine enum.
+ * @param s Case-sensitive growth mode name.
+ * @param fb Value for an unrecognized name.
+ * @return Matching enum value or the fallback.
+ */
 inline Animation::BranchGrowthMode
 parse_growth_mode(const std::string &s, Animation::BranchGrowthMode fb) {
   if (s == "continuous")
@@ -84,6 +126,12 @@ parse_growth_mode(const std::string &s, Animation::BranchGrowthMode fb) {
   return fb;
 }
 
+/**
+ * @brief Maps a workbench root layout name to the engine enum.
+ * @param s Case-sensitive root layout name.
+ * @param fb Value for an unrecognized name.
+ * @return Matching enum value or the fallback.
+ */
 inline Animation::BranchRootLayout
 parse_root_layout(const std::string &s, Animation::BranchRootLayout fb) {
   if (s == "scatter")
@@ -103,6 +151,12 @@ parse_root_layout(const std::string &s, Animation::BranchRootLayout fb) {
   return fb;
 }
 
+/**
+ * @brief Maps a workbench midpoint mode name to the engine enum.
+ * @param s Case-sensitive midpoint mode name.
+ * @param fb Value for an unrecognized name.
+ * @return Matching enum value or the fallback.
+ */
 inline Animation::BranchMidpointMode
 parse_midpoint_mode(const std::string &s, Animation::BranchMidpointMode fb) {
   if (s == "lightning")
@@ -118,6 +172,12 @@ parse_midpoint_mode(const std::string &s, Animation::BranchMidpointMode fb) {
   return fb;
 }
 
+/**
+ * @brief Maps a workbench fade curve name to the engine enum.
+ * @param s Case-sensitive fade curve name.
+ * @param fb Value for an unrecognized name.
+ * @return Matching enum value or the fallback.
+ */
 inline Animation::BranchFadeCurve
 parse_fade_curve(const std::string &s, Animation::BranchFadeCurve fb) {
   if (s == "smooth")
@@ -131,6 +191,12 @@ parse_fade_curve(const std::string &s, Animation::BranchFadeCurve fb) {
   return fb;
 }
 
+/**
+ * @brief Maps a workbench noise type name to the engine enum.
+ * @param s Case-sensitive noise type name.
+ * @param fb Value for an unrecognized name.
+ * @return Matching enum value or the fallback.
+ */
 inline Animation::BranchNoiseType
 parse_noise_type(const std::string &s, Animation::BranchNoiseType fb) {
   if (s == "none")
@@ -146,6 +212,12 @@ parse_noise_type(const std::string &s, Animation::BranchNoiseType fb) {
   return fb;
 }
 
+/**
+ * @brief Maps a workbench steering mode name to the engine enum.
+ * @param s Case-sensitive steering mode name.
+ * @param fb Value for an unrecognized name.
+ * @return Matching enum value or the fallback.
+ */
 inline Animation::BranchSteeringMode
 parse_steering_mode(const std::string &s, Animation::BranchSteeringMode fb) {
   if (s == "deflect")
@@ -157,6 +229,12 @@ parse_steering_mode(const std::string &s, Animation::BranchSteeringMode fb) {
   return fb;
 }
 
+/**
+ * @brief Maps a workbench color mode name to the engine enum.
+ * @param s Case-sensitive color mode name.
+ * @param fb Value for an unrecognized name.
+ * @return Matching enum value or the fallback.
+ */
 inline Animation::BranchColorMode
 parse_color_mode(const std::string &s, Animation::BranchColorMode fb) {
   if (s == "depth")
@@ -170,6 +248,12 @@ parse_color_mode(const std::string &s, Animation::BranchColorMode fb) {
   return fb;
 }
 
+/**
+ * @brief Maps a workbench palette name to the engine enum.
+ * @param s Case-sensitive palette name.
+ * @param fb Value for an unrecognized name.
+ * @return Matching enum value or the fallback.
+ */
 inline Animation::BranchPalette parse_palette(const std::string &s,
                                               Animation::BranchPalette fb) {
   if (s == "bioluminescent")
@@ -187,6 +271,11 @@ inline Animation::BranchPalette parse_palette(const std::string &s,
   return fb;
 }
 
+/**
+ * @brief Decodes workbench parameters into engine units and ranges.
+ * @param js JavaScript parameters, or undefined or null for engine defaults.
+ * @return Decoded engine parameters.
+ */
 inline Animation::BranchingParams decode_params(const ObjectValue &js) {
   Animation::BranchingParams p{};
   if (js.isUndefined() || js.isNull())
@@ -269,7 +358,10 @@ inline Animation::BranchingParams decode_params(const ObjectValue &js) {
  */
 class BranchGrowthSession {
 public:
-  /** @brief Allocates backing arena storage and initializes simulation state. */
+  /**
+   * @brief Initializes the simulation and its backing arena.
+   * @param fps Frames per second. Nonpositive or nonfinite values use 16 FPS.
+   */
   explicit BranchGrowthSession(float fps)
       : arena_backing(ARENA_BYTES, 0u),
         arena(arena_backing.data(), arena_backing.size()),
@@ -278,31 +370,46 @@ public:
     sim->init(arena, clamped_fps);
   }
 
-  /** @brief Clears all pool geometry and reseeds initial roots from @p params. */
+  /**
+   * @brief Clears pool geometry and reseeds initial roots.
+   * @param params Workbench parameters for the new growth.
+   */
   void regrow(const ObjectValue &params) {
     sim->regrow(wasm_branch::decode_params(params));
   }
 
-  /** @brief Updates non-structural simulation parameters cleanly in place. */
+  /**
+   * @brief Updates parameters while preserving existing geometry.
+   * @param params Workbench parameters for subsequent hops, spawns, and plans.
+   */
   void setParams(const ObjectValue &params) {
     sim->set_params(wasm_branch::decode_params(params));
   }
 
-  /** @brief Stops growing chains cleanly at current hop and starts new roots. */
+  /**
+   * @brief Stops growing chains at their current hop and starts new roots.
+   * @param params Workbench parameters for the structural update.
+   */
   void commitStructural(const ObjectValue &params) {
     sim->commit_structural(wasm_branch::decode_params(params));
   }
 
-  /** @brief Advances simulation time by @p frames frames. */
+  /**
+   * @brief Advances simulation time.
+   * @param frames Positive frame delta, which may be fractional.
+   */
   void advance(float frames) { sim->advance(frames); }
 
-  /** @brief Returns current wrapped noise loop phase in [0, 1). */
+  /** @return Current noise loop phase in [0, 1). */
   float noisePhase() const { return sim->noise_phase(); }
 
-  /** @brief Sets wrapped noise loop phase in [0, 1). */
+  /**
+   * @brief Sets the noise loop phase.
+   * @param phase Phase in turns, wrapped to [0, 1).
+   */
   void setNoisePhase(float phase) { sim->set_noise_phase(phase); }
 
-  /** @brief Returns current simulation statistics and occupancy metrics. */
+  /** @return Snapshot of simulation statistics and pool occupancy. */
   BranchGrowthStatsValue stats() const {
     const auto &st = sim->stats();
     emscripten::val out = emscripten::val::object();
@@ -324,7 +431,11 @@ public:
     return BranchGrowthStatsValue(out);
   }
 
-  /** @brief Packs currently visible segments into typed attribute buffers. */
+  /**
+   * @brief Packs visible segments into typed attribute buffers.
+   * @param max_segments Maximum segments to pack.
+   * @return Number of segments packed.
+   */
   uint32_t packSegments(uint32_t max_segments) {
     if (max_segments == 0u) {
       packed_segments = 0u;
@@ -465,7 +576,11 @@ public:
     return count;
   }
 
-  /** @brief Packs active growing tip positions into the tip buffer. */
+  /**
+   * @brief Packs active growing tips into the position buffer.
+   * @param max_tips Maximum tips to pack.
+   * @return Number of tips packed.
+   */
   uint32_t packTips(uint32_t max_tips) {
     if (tip_pos_buf.size() < static_cast<size_t>(max_tips) * 3u)
       tip_pos_buf.resize(static_cast<size_t>(max_tips) * 3u);
@@ -485,38 +600,51 @@ public:
     return count;
   }
 
-  /** @brief Returns a temporary view over the packed segment start XYZ coordinates. */
+  /** @return Temporary Float32Array view of packed segment start XYZ coordinates. */
   Float32ViewValue segStartView() const {
     return Float32ViewValue(emscripten::val(emscripten::typed_memory_view(
         static_cast<size_t>(packed_segments) * 3u, seg_start_buf.data())));
   }
-  /** @brief Returns a temporary view over the packed segment end XYZ coordinates. */
+  /** @return Temporary Float32Array view of packed segment end XYZ coordinates. */
   Float32ViewValue segEndView() const {
     return Float32ViewValue(emscripten::val(emscripten::typed_memory_view(
         static_cast<size_t>(packed_segments) * 3u, seg_end_buf.data())));
   }
-  /** @brief Returns a temporary view over segment metadata `[birthEndSec, gen, energy, noise]`. */
+  /**
+   * @return Temporary Float32Array view with each segment's end birth time in
+   * seconds, generation, energy, and noise.
+   */
   Float32ViewValue segMetaView() const {
     return Float32ViewValue(emscripten::val(emscripten::typed_memory_view(
         static_cast<size_t>(packed_segments) * 4u, seg_meta_buf.data())));
   }
-  /** @brief Returns a temporary view over segment timing `[birthStartSec, birthEndSec, lifeSec, fadeCurve]`. */
+  /**
+   * @return Temporary Float32Array view with each segment's start birth time,
+   * end birth time, and lifetime in seconds, then its fade curve ID.
+   */
   Float32ViewValue segTimingView() const {
     return Float32ViewValue(emscripten::val(emscripten::typed_memory_view(
         static_cast<size_t>(packed_segments) * 4u, seg_timing_buf.data())));
   }
-  /** @brief Returns a temporary view over segment extra `[depthNorm, rootHue]`. */
+  /** @return Temporary Float32Array view with normalized depth and root hue per segment. */
   Float32ViewValue segExtraView() const {
     return Float32ViewValue(emscripten::val(emscripten::typed_memory_view(
         static_cast<size_t>(packed_segments) * 2u, seg_extra_buf.data())));
   }
-  /** @brief Returns a temporary view over packed active tip XYZ unit positions. */
+  /** @return Temporary Float32Array view of packed tip XYZ unit positions. */
   Float32ViewValue tipPosView() const {
     return Float32ViewValue(emscripten::val(emscripten::typed_memory_view(
         static_cast<size_t>(packed_tips) * 3u, tip_pos_buf.data())));
   }
 
-  /** @brief Evaluates the active OpenSimplex2 scalar field at unit vector `(x,y,z)` and @p phase. */
+  /**
+   * @brief Samples the active scalar noise field on the unit sphere.
+   * @param x X component of the sample direction.
+   * @param y Y component of the sample direction.
+   * @param z Z component of the sample direction.
+   * @param phase Noise loop phase in turns.
+   * @return Scalar noise in [-1, 1].
+   */
   float sampleNoiseScalar(float x, float y, float z, float phase) const {
     const math::Vector loop = math::noise_sphere_loop_offset(phase);
     return sim->noise_field().sample_scalar(math::Vector(x, y, z).normalized(),
@@ -524,7 +652,18 @@ public:
                                             loop);
   }
 
-  /** @brief Evaluates scalar and projected tangent flow components at `(p, h)`. */
+  /**
+   * @brief Samples scalar noise and tangent flow at a sphere point.
+   * @param px X component of the sample direction.
+   * @param py Y component of the sample direction.
+   * @param pz Z component of the sample direction.
+   * @param hx X component of the tangent heading.
+   * @param hy Y component of the tangent heading.
+   * @param hz Z component of the tangent heading.
+   * @param phase Noise loop phase in turns.
+   * @param need_grad Whether to compute flow components.
+   * @return Scalar sample and flow along the heading and its lateral direction.
+   */
   BranchTangentSampleValue sampleTangentField(float px, float py, float pz,
                                               float hx, float hy, float hz,
                                               float phase,
@@ -541,7 +680,12 @@ public:
     return BranchTangentSampleValue(out);
   }
 
-  /** @brief Fills an RGBA equirectangular backdrop texture from the active noise field. */
+  /**
+   * @brief Fills a grayscale RGBA equirectangular noise texture.
+   * @param width Texture width in pixels.
+   * @param height Texture height in pixels.
+   * @param phase Noise loop phase in turns.
+   */
   void fillBackdropField(uint32_t width, uint32_t height, float phase) {
     if (width == 0u || height == 0u) {
       backdrop_bytes = 0u;
@@ -583,7 +727,7 @@ public:
     }
   }
 
-  /** @brief Returns a temporary view over the packed RGBA equirectangular backdrop texture. */
+  /** @return Temporary Uint8Array view of the packed RGBA backdrop texture. */
   Uint8ViewValue backdropView() const {
     return Uint8ViewValue(emscripten::val(
         emscripten::typed_memory_view(backdrop_bytes, backdrop_buf.data())));
