@@ -825,6 +825,99 @@ inline int16_t encode_az_i16(float az_rad) {
       lroundf(hs::clamp(az_rad * INV_PI, -1.0f, 1.0f) * 32767.0f));
 }
 
+/// Encoded midpoint azimuth and turn flag for a Scan member.
+struct ScanMemberFields {
+  int16_t cap_az_i16; ///< Encoded member midpoint azimuth.
+  uint8_t turn_flag;  ///< Whether the arc turns in latitude.
+};
+
+/**
+ * @param start Unit position at the start of the member.
+ * @param end Unit position at the end of the member.
+ * @param lat_min Minimum latitude, widened for a turn.
+ * @param lat_max Maximum latitude, widened for a turn.
+ * @return Midpoint azimuth and turn flag.
+ */
+HS_HOT_INLINE inline ScanMemberFields
+scan_member_fields(const math::Vector &start, const math::Vector &end,
+                   float &lat_min, float &lat_max) {
+  const math::Vector sum = start + end;
+  const math::Vector mid = sum.length() > 1e-6f ? sum.normalized() : end;
+  return {encode_az_i16(atan2f(mid.z, mid.x)),
+          expand_scan_turn_bounds(start, end, lat_min, lat_max)};
+}
+
+/**
+ * @param node Member-end node.
+ * @param fields Member midpoint azimuth and turn flag.
+ * @param arc Member arc length in radians.
+ * @param arc_unit Radians per quantized arc unit.
+ */
+HS_HOT_INLINE inline void store_scan_member_fields(BranchScanNode &node,
+                                                   ScanMemberFields fields,
+                                                   float arc, float arc_unit) {
+  node.cap_az_i16 = fields.cap_az_i16;
+  node.arc_units = static_cast<uint8_t>(
+      std::min<long>(255l, lroundf(ceilf(arc / arc_unit))));
+  node.turn_flag = fields.turn_flag;
+}
+
+/// Position and absolute Q8 birth time of an interior Scan node.
+struct ScanSpanPoint {
+  math::Vector pos;  ///< Unit direction.
+  uint32_t birth_q8; ///< Absolute birth time in Q8 ticks.
+};
+
+/**
+ * @tparam W Canvas width in columns.
+ * @tparam PointAt Callable returning a ScanSpanPoint at a node index.
+ * @param start Span start.
+ * @param end Span end.
+ * @param first First interior node index.
+ * @param past_end One past the last interior node index.
+ * @param point_at Reads interior nodes in ascending index order.
+ * @return Whether the points fit the span's spatial and birth-time tolerances.
+ */
+template <int W, typename PointAt>
+HS_HOT_INLINE inline bool
+scan_span_within_tol(ScanSpanPoint start, ScanSpanPoint end, uint8_t first,
+                     uint8_t past_end, PointAt point_at) {
+  const float full_arc =
+      acosf(hs::clamp(math::dot(start.pos, end.pos), -1.0f, 1.0f));
+  if (full_arc > BRANCH_SCAN_SIMPLIFY_MAX_ARC || full_arc < 1e-5f)
+    return false;
+  const math::Vector cr = math::cross(start.pos, end.pos);
+  const float cr2 = math::dot(cr, cr);
+  if (cr2 < math::EPS_CROSS_SQ)
+    return false;
+  const math::Vector nu = cr * (1.0f / sqrtf(cr2));
+  const math::Vector ea = math::cross(nu, start.pos);
+  const math::Vector eb = math::cross(end.pos, nu);
+  constexpr uint32_t TIME_TOL_Q8 =
+      std::max<uint32_t>(1u, BRANCH_TIME_SCALE / (W / 2));
+  const int64_t dt_full = static_cast<int64_t>(end.birth_q8) - start.birth_q8;
+  for (uint8_t i = first; i < past_end; ++i) {
+    const ScanSpanPoint point = point_at(i);
+    if (math::dot(point.pos, ea) < 0.0f || math::dot(point.pos, eb) < 0.0f)
+      return false;
+    const float dev =
+        asinf(hs::clamp(fabsf(math::dot(point.pos, nu)), 0.0f, 1.0f));
+    if (dev > BRANCH_SCAN_SIMPLIFY_ARC_TOL)
+      return false;
+    const float arc =
+        acosf(hs::clamp(math::dot(start.pos, point.pos), -1.0f, 1.0f));
+    const float u = hs::clamp(arc / full_arc, 0.0f, 1.0f);
+    const int64_t predicted =
+        static_cast<int64_t>(start.birth_q8) +
+        llround(static_cast<double>(dt_full) * static_cast<double>(u));
+    const auto error =
+        std::llabs(static_cast<int64_t>(point.birth_q8) - predicted);
+    if (static_cast<uint64_t>(error) > TIME_TOL_Q8)
+      return false;
+  }
+  return true;
+}
+
 /**
  * @param az_i16 Encoded azimuth.
  * @return Azimuth in radians.
@@ -1203,19 +1296,14 @@ public:
                     const math::Vector end_p = last_sn.base.pos();
                     const float arc = acosf(
                         hs::clamp(math::dot(start_p, end_p), -1.0f, 1.0f));
-                    const math::Vector mid =
-                        (start_p + end_p).length() > 1e-6f
-                            ? (start_p + end_p).normalized()
-                            : end_p;
                     const float arc_unit =
                         detail::decode_arc_unit(grp->arc_unit_code);
                     float dummy_lo = 1e9f, dummy_hi = -1e9f;
-                    last_sn.cap_az_i16 =
-                        detail::encode_az_i16(atan2f(mid.z, mid.x));
-                    last_sn.arc_units = static_cast<uint8_t>(
-                        std::min<long>(255l, lroundf(ceilf(arc / arc_unit))));
-                    last_sn.turn_flag = detail::expand_scan_turn_bounds(
-                        start_p, end_p, dummy_lo, dummy_hi);
+                    detail::store_scan_member_fields(
+                        last_sn,
+                        detail::scan_member_fields(start_p, end_p, dummy_lo,
+                                                   dummy_hi),
+                        arc, arc_unit);
                   }
                   last_sn.base.set_member_end(true);
                   std::memcpy(pool_buf + off + n_base +
@@ -3157,9 +3245,6 @@ private:
             lat_max = lat;
         }
 
-        const uint32_t time_tol_q8 =
-            std::max<uint32_t>(1u, BRANCH_TIME_SCALE / (W / 2));
-
         auto assign_member_fields = [&](uint8_t k_end, const math::Vector &p0,
                                         const math::Vector &p1) {
           member_end_arr[k_end] = 1u;
@@ -3167,48 +3252,14 @@ private:
           seg_arcs[k_end] = arc;
           if (arc > max_arc)
             max_arc = arc;
-          const math::Vector mid =
-              (p0 + p1).length() > 1e-6f ? (p0 + p1).normalized() : p1;
-          seg_az[k_end] = detail::encode_az_i16(atan2f(mid.z, mid.x));
-          seg_turn[k_end] =
-              detail::expand_scan_turn_bounds(p0, p1, lat_min, lat_max);
+          const detail::ScanMemberFields fields =
+              detail::scan_member_fields(p0, p1, lat_min, lat_max);
+          seg_az[k_end] = fields.cap_az_i16;
+          seg_turn[k_end] = fields.turn_flag;
         };
 
-        auto span_within_tol = [&](uint8_t k_start, uint8_t k_end) -> bool {
-          const math::Vector &pa = p_arr[k_start];
-          const math::Vector &pb = p_arr[k_end];
-          const float full_arc =
-              acosf(hs::clamp(math::dot(pa, pb), -1.0f, 1.0f));
-          if (full_arc > BRANCH_SCAN_SIMPLIFY_MAX_ARC || full_arc < 1e-5f)
-            return false;
-          const math::Vector cr = math::cross(pa, pb);
-          const float cr2 = math::dot(cr, cr);
-          if (cr2 < math::EPS_CROSS_SQ)
-            return false;
-          const math::Vector nu = cr * (1.0f / sqrtf(cr2));
-          const math::Vector ea = math::cross(nu, pa);
-          const math::Vector eb = math::cross(pb, nu);
-          const int64_t dt_full = static_cast<int64_t>(birth_arr[k_end]) -
-                                  static_cast<int64_t>(birth_arr[k_start]);
-          for (uint8_t m = static_cast<uint8_t>(k_start + 1u); m < k_end; ++m) {
-            const math::Vector &pm = p_arr[m];
-            if (math::dot(pm, ea) < 0.0f || math::dot(pm, eb) < 0.0f)
-              return false;
-            const float dev =
-                asinf(hs::clamp(fabsf(math::dot(pm, nu)), 0.0f, 1.0f));
-            if (dev > BRANCH_SCAN_SIMPLIFY_ARC_TOL)
-              return false;
-            const float am = acosf(hs::clamp(math::dot(pa, pm), -1.0f, 1.0f));
-            const float u = hs::clamp(am / full_arc, 0.0f, 1.0f);
-            const int64_t pred =
-                static_cast<int64_t>(birth_arr[k_start]) +
-                llround(static_cast<double>(dt_full) * static_cast<double>(u));
-            const int64_t err =
-                std::llabs(static_cast<int64_t>(birth_arr[m]) - pred);
-            if (static_cast<uint64_t>(err) > time_tol_q8)
-              return false;
-          }
-          return true;
+        auto point_at = [&](uint8_t index) {
+          return detail::ScanSpanPoint{p_arr[index], birth_arr[index]};
         };
 
         if (!dr.owns_first() && sr.node_count > 0u) {
@@ -3222,7 +3273,9 @@ private:
           if (mandatory[best_end] == 0u) {
             for (uint8_t cand = static_cast<uint8_t>(cur_start + 2u);
                  cand < sr.node_count; ++cand) {
-              if (!span_within_tol(cur_start, cand))
+              if (!detail::scan_span_within_tol<W>(
+                      point_at(cur_start), point_at(cand),
+                      static_cast<uint8_t>(cur_start + 1u), cand, point_at))
                 break;
               best_end = cand;
               if (mandatory[cand] != 0u)
@@ -3270,10 +3323,8 @@ private:
           sn.base.noise_and_end = scratch->node_noise_and_end[ni];
           sn.base.set_member_end(member_end_arr[k] != 0u);
           sn.lat_i16 = node_lat[k];
-          sn.cap_az_i16 = seg_az[k];
-          sn.arc_units = static_cast<uint8_t>(
-              std::min<long>(255l, lroundf(ceilf(seg_arcs[k] / arc_unit))));
-          sn.turn_flag = seg_turn[k];
+          detail::store_scan_member_fields(sn, {seg_az[k], seg_turn[k]},
+                                           seg_arcs[k], arc_unit);
           std::memcpy(blk_ptr + write_off, &sn, sizeof(BranchScanNode));
           write_off += sizeof(BranchScanNode);
         }
@@ -4271,71 +4322,25 @@ private:
       math::Vector start_p{};
       uint32_t start_birth = start_q8;
       load_run_pos_birth(tip.scan_member_start, start_p, start_birth);
-      bool merged = false;
-
       if (idx > 0u) {
         BranchScanNode prev_sn{};
         std::memcpy(&prev_sn, blk_ptr + node_off + (idx - 1u) * node_sz,
                     sizeof(BranchScanNode));
         if (!prev_sn.base.member_end()) {
-          const float full_arc =
-              acosf(hs::clamp(math::dot(start_p, tip.pos), -1.0f, 1.0f));
-          if (full_arc <= BRANCH_SCAN_SIMPLIFY_MAX_ARC && full_arc >= 1e-5f) {
-            const math::Vector cr = math::cross(start_p, tip.pos);
-            const float cr2 = math::dot(cr, cr);
-            if (cr2 >= math::EPS_CROSS_SQ) {
-              const math::Vector nu = cr * (1.0f / sqrtf(cr2));
-              const math::Vector ea = math::cross(nu, start_p);
-              const math::Vector eb = math::cross(tip.pos, nu);
-              const uint32_t time_tol_q8 =
-                  std::max<uint32_t>(1u, BRANCH_TIME_SCALE / (W / 2));
-              const int64_t dt_full = static_cast<int64_t>(decoded_birth) -
-                                      static_cast<int64_t>(start_birth);
-              bool ok = true;
-              const uint8_t m0 =
-                  tip.scan_member_start == 0xFFu
-                      ? 0u
-                      : static_cast<uint8_t>(tip.scan_member_start + 1u);
-              uint32_t m_u = 0u;
-              for (uint8_t k = 0u; k < m0; ++k) {
-                BranchPlotNode tmp{};
-                std::memcpy(&tmp, blk_ptr + node_off + k * node_sz,
-                            sizeof(BranchPlotNode));
-                m_u += tmp.hop_units;
-              }
-              for (uint8_t m = m0; m < idx; ++m) {
-                BranchScanNode msn{};
-                std::memcpy(&msn, blk_ptr + node_off + m * node_sz,
-                            sizeof(BranchScanNode));
-                m_u += msn.base.hop_units;
-                const uint32_t mbirth = start_q8 + m_u * unit;
-                const math::Vector mp = msn.base.pos();
-                if (math::dot(mp, ea) < 0.0f || math::dot(mp, eb) < 0.0f) {
-                  ok = false;
-                  break;
-                }
-                const float dev =
-                    asinf(hs::clamp(fabsf(math::dot(mp, nu)), 0.0f, 1.0f));
-                if (dev > BRANCH_SCAN_SIMPLIFY_ARC_TOL) {
-                  ok = false;
-                  break;
-                }
-                const float am =
-                    acosf(hs::clamp(math::dot(start_p, mp), -1.0f, 1.0f));
-                const float u = hs::clamp(am / full_arc, 0.0f, 1.0f);
-                const int64_t pred = static_cast<int64_t>(start_birth) +
-                                     llround(static_cast<double>(dt_full) *
-                                             static_cast<double>(u));
-                const int64_t err =
-                    std::llabs(static_cast<int64_t>(mbirth) - pred);
-                if (static_cast<uint64_t>(err) > time_tol_q8) {
-                  ok = false;
-                  break;
-                }
-              }
-              merged = ok;
-            }
-          }
+          const uint8_t first =
+              tip.scan_member_start == 0xFFu
+                  ? 0u
+                  : static_cast<uint8_t>(tip.scan_member_start + 1u);
+          uint32_t units = (start_birth - start_q8) / unit;
+          const RunNodes nodes{blk_ptr + node_off, node_sz};
+          const bool merged = detail::scan_span_within_tol<W>(
+              {start_p, start_birth}, {tip.pos, decoded_birth}, first, idx,
+              [&](uint8_t index) {
+                const BranchPlotNode node = nodes.read(index);
+                units += node.hop_units;
+                return detail::ScanSpanPoint{node.pos(),
+                                             start_q8 + units * unit};
+              });
           if (!merged) {
             prev_sn.base.set_member_end(true);
             std::memcpy(blk_ptr + node_off + (idx - 1u) * node_sz, &prev_sn,
@@ -4351,9 +4356,9 @@ private:
 
       const float seg_arc =
           acosf(hs::clamp(math::dot(start_p, tip.pos), -1.0f, 1.0f));
-      const uint8_t turned =
-          detail::expand_scan_turn_bounds(start_p, tip.pos, lat_min, lat_max);
-      if (turned) {
+      const detail::ScanMemberFields fields =
+          detail::scan_member_fields(start_p, tip.pos, lat_min, lat_max);
+      if (fields.turn_flag) {
         lat_min -= detail::LAT_QUANTUM;
         lat_max += detail::LAT_QUANTUM;
       }
@@ -4370,9 +4375,6 @@ private:
           lroundf(ceilf(hs::clamp(dist / math::PI_F, 0.0f, 1.0f) * 65535.0f))));
       if (dist_u16 > grp->cap_radius_u16)
         grp->cap_radius_u16 = dist_u16;
-      const math::Vector mid = (start_p + tip.pos).length() > 1e-6f
-                                   ? (start_p + tip.pos).normalized()
-                                   : tip.pos;
       const float arc_unit = detail::decode_arc_unit(grp->arc_unit_code);
       const bool seal_now = (idx + 1u >= run_cap) || (tip.reserved_nodes <= 1u);
       BranchScanNode sn{};
@@ -4381,10 +4383,7 @@ private:
       sn.base.noise_and_end =
           static_cast<uint8_t>(noise_u7 | (seal_now ? 0x80u : 0x00u));
       sn.lat_i16 = lat_i16;
-      sn.cap_az_i16 = detail::encode_az_i16(atan2f(mid.z, mid.x));
-      sn.arc_units = static_cast<uint8_t>(
-          std::min<long>(255l, lroundf(ceilf(seg_arc / arc_unit))));
-      sn.turn_flag = turned;
+      detail::store_scan_member_fields(sn, fields, seg_arc, arc_unit);
       std::memcpy(blk_ptr + node_off + idx * node_sz, &sn,
                   sizeof(BranchScanNode));
     } else {
