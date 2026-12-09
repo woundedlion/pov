@@ -36,7 +36,8 @@ enum class ParamSetResult {
    * and morph bounds.
    */
   INADMISSIBLE,
-  MALFORMED_PAYLOAD, /**< Batch is not an array of named numeric writes. */
+  MALFORMED_PAYLOAD, /**< Uncloneable payload, or a batch that is not an array
+                        of named numeric writes. */
   TOO_LONG,          /**< Batch exceeds the chain parameter capacity. */
 };
 

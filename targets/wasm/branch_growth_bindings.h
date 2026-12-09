@@ -23,6 +23,7 @@
 #include <vector>
 
 #include "core/animation/branch_growth.h"
+#include "core/control/params.h"
 #include "core/memory.h"
 #include "targets/wasm/payload_clone.h"
 #include "targets/wasm/payload_decode_guard.h"
@@ -386,26 +387,34 @@ public:
   /**
    * @brief Clears pool geometry and reseeds initial roots.
    * @param params Workbench parameters for the new growth.
+   * @return APPLIED, or MALFORMED_PAYLOAD with nothing changed when @p params
+   *         cannot be cloned.
    */
-  void regrow(const ObjectValue &params) {
-    with_decoded_params(params, [this](const auto &p) { sim->regrow(p); });
+  ParamSetResult regrow(const ObjectValue &params) {
+    return with_decoded_params(params,
+                               [this](const auto &p) { sim->regrow(p); });
   }
 
   /**
    * @brief Updates parameters while preserving existing geometry.
    * @param params Workbench parameters for subsequent hops, spawns, and plans.
+   * @return APPLIED, or MALFORMED_PAYLOAD with nothing changed when @p params
+   *         cannot be cloned.
    */
-  void setParams(const ObjectValue &params) {
-    with_decoded_params(params, [this](const auto &p) { sim->set_params(p); });
+  ParamSetResult setParams(const ObjectValue &params) {
+    return with_decoded_params(params,
+                               [this](const auto &p) { sim->set_params(p); });
   }
 
   /**
    * @brief Stops growing chains at their current hop and starts new roots.
    * @param params Workbench parameters for the structural update.
+   * @return APPLIED, or MALFORMED_PAYLOAD with nothing changed when @p params
+   *         cannot be cloned.
    */
-  void commitStructural(const ObjectValue &params) {
-    with_decoded_params(params,
-                        [this](const auto &p) { sim->commit_structural(p); });
+  ParamSetResult commitStructural(const ObjectValue &params) {
+    return with_decoded_params(
+        params, [this](const auto &p) { sim->commit_structural(p); });
   }
 
   /**
@@ -755,12 +764,13 @@ public:
 
 private:
   template <typename Apply>
-  void with_decoded_params(const ObjectValue &params, Apply &&apply) {
+  ParamSetResult with_decoded_params(const ObjectValue &params, Apply &&apply) {
     const PayloadDecodeGuard guard(&decoding);
     const emscripten::val input = clone_payload(params);
     if (input.isNull() && !params.isNull())
-      return;
+      return ParamSetResult::MALFORMED_PAYLOAD;
     apply(wasm_branch::decode_params(input));
+    return ParamSetResult::APPLIED;
   }
 
   static constexpr size_t ARENA_BYTES = 262144u;

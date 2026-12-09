@@ -290,6 +290,21 @@ async function main(probe) {
         const snapshot = chainCall(engine, 'getSnapshot');
         chainCall(engine, 'restoreSnapshot', snapshot);
       }
+      {
+        const branch = new Module.BranchGrowthSession(16);
+        try {
+          for (const method of ['regrow', 'setParams', 'commitStructural']) {
+            for (const input of [throwing, revoked.proxy, { seed: 7, invalid() {} }]) {
+              if (branch[method](input) !== Module.ParamSetResult.MALFORMED_PAYLOAD)
+                fail(`payload clone: branch ${method} accepted an uncloneable payload`);
+            }
+            if (branch[method]({ seed: 7 }) !== Module.ParamSetResult.APPLIED)
+              fail(`payload clone: branch ${method} refused a plain payload`);
+          }
+        } finally {
+          branch.delete();
+        }
+      }
       if (!palette.effectPresetsV4().length) fail('payload clone: palette became unusable');
     } finally {
       palette.delete();
