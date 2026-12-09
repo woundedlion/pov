@@ -3139,12 +3139,12 @@ private:
     }
     stats_data.dropped_forks += dropped_here;
 
-    // Sort kept runs earliest-death first (stable order).
-    std::stable_sort(scratch->run_order, scratch->run_order + final_runs,
-                     [&](uint8_t a, uint8_t b) {
-                       return scratch->runs[a].death_q8 <
-                              scratch->runs[b].death_q8;
-                     });
+    std::sort(scratch->run_order, scratch->run_order + final_runs,
+              [&](uint8_t a, uint8_t b) {
+                const uint32_t a_death = scratch->runs[a].death_q8;
+                const uint32_t b_death = scratch->runs[b].death_q8;
+                return a_death == b_death ? a < b : a_death < b_death;
+              });
     std::fill_n(scratch->old_to_new, keep_runs, uint8_t(0xFFu));
     for (uint16_t i = 0u; i < final_runs; ++i)
       scratch->old_to_new[scratch->run_order[i]] = static_cast<uint8_t>(i);
