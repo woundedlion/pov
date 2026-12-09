@@ -291,71 +291,69 @@ struct Polyline {
   draw_forward_polyline_piece(PipelineT &pipeline, Canvas &canvas,
                               std::span<const math::Vector> vertices,
                               EdgeShadeFn &&edge_shade, bool omit_end) {
-    if (vertices.empty())
-      return;
-    if (vertices.size() == 1) {
-      if (!omit_end) {
-        const math::Vector &v = vertices[0];
-        using Surface = Spacetime::SamplingSurface<W>;
-        for (int col = 0; col < Surface::TIMES; ++col) {
-          const float t = Surface::time(col);
-          const Color4 c = edge_shade(size_t{0}, size_t{0}, 0.0f, t);
-          if (!(c.alpha > 0.0f))
-            continue;
-          pipeline.world_sample_at(
-              canvas, v, c.color, 0.0f, c.alpha, t, true,
-              [&](const math::Vector &world_pos, const Pixel &px, float age,
-                  float alpha) {
-                const math::PixelCoords coords =
-                    math::vector_to_pixel<W, H>(world_pos);
-                const int left =
-                    static_cast<int>(math::vector_to_column<W>(world_pos));
-                if (left == col || math::fast_wrap(left + 1, W) == col) {
-                  pipeline.plot_projected_at(canvas, coords, px, age, alpha, t);
-                }
-              });
-        }
-      }
-      return;
-    }
+    if constexpr (!PipelineT::column_taps_ready) {
+      ColumnSplatSink<W, H, PipelineT> sink(pipeline);
+      draw_forward_polyline_piece<W, H>(sink, canvas, vertices, edge_shade,
+                                        omit_end);
+    } else {
+      if (vertices.empty())
+        return;
 
-    const size_t edge_count = vertices.size() - 1;
-    ScratchScope fw_scope(scratch_arena_a);
-    ArenaVector<Mesh::Edge> edges(scratch_arena_a, edge_count);
-    for (size_t e = 0; e < edge_count; ++e)
-      edges.push_back({static_cast<uint16_t>(e), static_cast<uint16_t>(e + 1)});
-    Mesh::VertexSpan mesh{vertices};
-    auto forward_shader = [&](const math::Vector &, Fragment &frag, float t) {
-      const size_t edge_idx = static_cast<size_t>(frag.v2);
-      frag.color = edge_shade(edge_idx, edge_idx + 1, frag.v0, t);
-    };
-    GeometryCallback forward_cb{};
-    forward_cb.source_positions = false;
-    forward_cb.chained = true;
-    Mesh::draw_forward_columns<W, H>(pipeline, canvas, mesh, edges,
-                                     forward_shader, forward_cb);
-    if (!omit_end) {
       const size_t last = vertices.size() - 1;
-      const math::Vector &v = vertices[last];
-      using Surface = Spacetime::SamplingSurface<W>;
-      for (int col = 0; col < Surface::TIMES; ++col) {
-        const float t = Surface::time(col);
-        const Color4 c = edge_shade(last, last, 0.0f, t);
-        if (!(c.alpha > 0.0f))
-          continue;
-        pipeline.world_sample_at(
-            canvas, v, c.color, 0.0f, c.alpha, t, true,
-            [&](const math::Vector &world_pos, const Pixel &px, float age,
-                float alpha) {
-              const math::PixelCoords coords =
-                  math::vector_to_pixel<W, H>(world_pos);
-              const int left =
-                  static_cast<int>(math::vector_to_column<W>(world_pos));
-              if (left == col || math::fast_wrap(left + 1, W) == col) {
-                pipeline.plot_projected_at(canvas, coords, px, age, alpha, t);
-              }
-            });
+      if (last != 0u) {
+        ScratchScope fw_scope(scratch_arena_a);
+        ArenaVector<Mesh::Edge> edges(scratch_arena_a, last);
+        for (size_t e = 0; e < last; ++e)
+          edges.push_back(
+              {static_cast<uint16_t>(e), static_cast<uint16_t>(e + 1)});
+        Mesh::VertexSpan mesh{vertices};
+        auto forward_shader = [&](const math::Vector &, Fragment &frag,
+                                  float t) {
+          const size_t edge_idx = static_cast<size_t>(frag.v2);
+          frag.color = edge_shade(edge_idx, edge_idx + 1, frag.v0, t);
+        };
+        GeometryCallback forward_cb{};
+        forward_cb.source_positions = false;
+        forward_cb.chained = true;
+        Mesh::draw_forward_columns<W, H>(pipeline, canvas, mesh, edges,
+                                         forward_shader, forward_cb);
       }
+
+      if (!omit_end)
+        draw_forward_vertex<W, H>(pipeline, canvas, vertices[last], last,
+                                  edge_shade);
+    }
+  }
+
+private:
+  template <int W, int H, typename PipelineT, typename EdgeShadeFn>
+  static void draw_forward_vertex(PipelineT &pipeline, Canvas &canvas,
+                                  const math::Vector &vertex, size_t index,
+                                  EdgeShadeFn &edge_shade) {
+    using Surface = Spacetime::SamplingSurface<W>;
+    for (int k = 0; k < Surface::TIMES; ++k) {
+      const float t = Surface::time(k);
+      const Color4 color = edge_shade(index, index, 0.0f, t);
+      if (!(color.alpha > 0.0f))
+        continue;
+      bool record = false;
+      pipeline.world_sample_at(
+          canvas, vertex, color.color, 0.0f, color.alpha, t, false,
+          [&](const math::Vector &world_pos, const Pixel &px, float age,
+              float alpha) {
+            const math::PixelCoords coords =
+                math::vector_to_pixel<W, H>(world_pos);
+            const int left = static_cast<int>(coords.x);
+            const int right = math::fast_wrap(left + 1, W);
+            if (Surface::index(left) == k) {
+              record = true;
+              pipeline.plot_column_at(canvas, coords, left, px, age, alpha, t);
+            }
+            if (Surface::index(right) == k)
+              pipeline.plot_column_at(canvas, coords, right, px, age, alpha, t);
+          });
+      if (record)
+        pipeline.record_world_sample(canvas, vertex, 0.0f, t);
     }
   }
 };

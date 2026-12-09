@@ -779,5 +779,55 @@ inline void test_scan_branch_forest_part_c_invariants() {
   }
 }
 
+/** @brief Each endpoint dot contributes one anti-aliased splat on either arm. */
+inline void test_forward_polyline_vertex_taps_cover_both_arms() {
+  constexpr int W = 144;
+  constexpr int H = 30;
+  const math::MobiusGenerator flow{{0.3f, 0.2f}, {0.1f, -0.1f}, {-0.1f, 0.2f}};
+  const math::MobiusParams map = math::mobius_exp(flow, 0.1f);
+  Render::MobiusPlacement placement(map);
+  placement.reset();
+
+  using AA = Filter::Screen::AntiAlias<W, H>;
+  using MobiusPipe = Pipeline<W, H, Filter::World::Mobius, AA>;
+  MobiusPipe timed{Filter::World::Mobius(placement), AA()};
+  const Pixel color(62000, 32000, 16000);
+  constexpr float ALPHA = 0.72f;
+  auto shade = [&](size_t head, size_t tail, float, float) {
+    return Color4(color, head == tail ? ALPHA : 0.0f);
+  };
+
+  for (int arm = 0; arm < 2; ++arm) {
+    const float x = 18.4f + static_cast<float>(arm * W / 2);
+    const math::Vector end = math::pixel_to_vector<W, H>(x, 14.6f);
+    const math::Vector start = math::pixel_to_vector<W, H>(x - 3.0f, 14.6f);
+    const math::Vector vertices[] = {start, end};
+
+    std::vector<Pixel> pixels;
+    {
+      StubEffect ref_effect(W, H);
+      Canvas ref(ref_effect);
+      const math::Vector mapped = placement.at(0.0f).to_display(end);
+      const math::PixelCoords coords = math::vector_to_pixel<W, H>(mapped);
+      HS_EXPECT_EQ(static_cast<int>(coords.x) / (W / 2), arm);
+      Pipeline<W, H, AA> screen{AA()};
+      screen.plot(ref, mapped, color, 0.0f, ALPHA);
+      pixels.assign(ref.data(), ref.data() + W * H);
+    }
+    HS_EXPECT_GT(frame_energy(pixels), uint64_t{0});
+
+    for (size_t size : {size_t{1}, size_t{2}}) {
+      StubEffect effect(W, H);
+      Canvas canvas(effect);
+      Plot::Polyline::draw_forward_polyline_piece<W, H>(
+          timed, canvas, std::span(vertices + 2u - size, size), shade, false);
+      for (int row = 0; row < H; ++row) {
+        for (int col = 0; col < W; ++col)
+          HS_EXPECT_TRUE(canvas(col, row) == pixels[size_t(row) * W + col]);
+      }
+    }
+  }
+}
+
 } // namespace plot_scan_tests
 } // namespace hs_test
