@@ -397,6 +397,8 @@ struct BranchBlockHeader {
   uint8_t parent_node;         ///< Parent node index within parent run.
   uint16_t reserved;           ///< Padding to 32 bytes.
 
+  /** @return Whether the block has a live pool slot and unretired runs. */
+  bool is_live() const { return slot != 0xFFFFu && retired_count < run_count; }
   /** @return Block's fade curve. */
   BranchFadeCurve fade_curve() const {
     return static_cast<BranchFadeCurve>(flags & BRANCH_BLOCK_CURVE_MASK);
@@ -1165,7 +1167,7 @@ public:
       auto *hdr = reinterpret_cast<BranchBlockHeader *>(pool_buf + off);
       const size_t blk_bytes = hdr->byte_size();
       hdr->flags = static_cast<uint8_t>(hdr->flags & ~BRANCH_BLOCK_GROWING);
-      if (hdr->slot != 0xFFFFu && hdr->run_count > hdr->retired_count) {
+      if (hdr->is_live()) {
         trim_trailing_empty_runs(*hdr);
         const uint8_t base_drop = hdr->dropped_count;
         auto *runs = reinterpret_cast<BranchRunHeader *>(
@@ -2058,7 +2060,7 @@ private:
     size_t off = 0;
     while (off < pool_used) {
       auto *hdr = reinterpret_cast<BranchBlockHeader *>(pool_buf + off);
-      if (hdr->slot != 0xFFFFu && hdr->run_count > hdr->retired_count) {
+      if (hdr->is_live()) {
         auto *runs = reinterpret_cast<BranchRunHeader *>(
             pool_buf + off + sizeof(BranchBlockHeader));
         while (hdr->retired_count < hdr->run_count) {
@@ -2115,7 +2117,7 @@ private:
     while (read_off < pool_used) {
       auto *src = reinterpret_cast<BranchBlockHeader *>(pool_buf + read_off);
       const size_t src_bytes = src->byte_size();
-      if (src->slot == 0xFFFFu || src->retired_count >= src->run_count) {
+      if (!src->is_live()) {
         if (src->slot != 0xFFFFu)
           free_handle(src->slot);
         read_off += src_bytes;
@@ -4387,7 +4389,7 @@ private:
     uint32_t blks = 0u, runs = 0u, nodes = 0u, scheduled = 0u;
     const BranchBlockHeader *b = first_block();
     while (b) {
-      if (b->slot != 0xFFFFu && b->retired_count < b->run_count) {
+      if (b->is_live()) {
         ++blks;
         for (uint8_t r = b->retired_count; r < b->run_count; ++r) {
           const BranchRunHeader &rh = run_header(*b, r);

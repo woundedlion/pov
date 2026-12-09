@@ -606,7 +606,7 @@ private:
   for_each_chain(const ForestT &forest, uint32_t eval_start, uint32_t eval_end,
                  BlockWork &work, Visit &&visit) {
     for (const auto *b = forest.first_block(); b; b = forest.next_block(b)) {
-      if (b->slot == 0xFFFFu || b->retired_count >= b->run_count)
+      if (!b->is_live())
         continue;
       if constexpr (!IncludeScan) {
         if (b->is_scan())

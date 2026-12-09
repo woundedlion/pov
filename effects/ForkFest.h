@@ -1061,7 +1061,7 @@ public:
       bool has_plot = false;
       for (const Animation::BranchBlockHeader *b = forest->first_block(); b;
            b = forest->next_block(b)) {
-        if (b->slot == 0xFFFFu || b->retired_count >= b->run_count)
+        if (!b->is_live())
           continue;
         if (b->is_scan())
           has_scan = true;

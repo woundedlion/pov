@@ -555,8 +555,7 @@ struct BranchForest {
 
     for (const Animation::BranchBlockHeader *b = forest.first_block(); b;
          b = forest.next_block(b)) {
-      if (b->slot == 0xFFFFu || !b->is_scan() ||
-          b->retired_count >= b->run_count)
+      if (!b->is_live() || !b->is_scan())
         continue;
 
       const uint8_t dnorm_div =

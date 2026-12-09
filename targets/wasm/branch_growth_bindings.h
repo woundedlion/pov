@@ -462,7 +462,7 @@ public:
     uint32_t count = 0u;
     const auto *b = sim->first_block();
     while (b && count < max_segments) {
-      if (b->slot != 0xFFFFu && b->retired_count < b->run_count) {
+      if (b->is_live()) {
         const float fade_curve_id =
             static_cast<float>(static_cast<uint8_t>(b->fade_curve()));
         for (uint8_t r = b->retired_count;
