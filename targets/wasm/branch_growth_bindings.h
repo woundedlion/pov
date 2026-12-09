@@ -433,10 +433,11 @@ public:
 
   /**
    * @brief Packs visible segments into typed attribute buffers.
-   * @param max_segments Maximum segments to pack.
+   * @param max_segments Maximum segments to pack, bounded by pool capacity.
    * @return Number of segments packed.
    */
   uint32_t packSegments(uint32_t max_segments) {
+    max_segments = std::min(max_segments, MAX_PACKED_SEGMENTS);
     if (max_segments == 0u) {
       packed_segments = 0u;
       return 0u;
@@ -578,10 +579,12 @@ public:
 
   /**
    * @brief Packs active growing tips into the position buffer.
-   * @param max_tips Maximum tips to pack.
+   * @param max_tips Maximum tips to pack, bounded by tip capacity.
    * @return Number of tips packed.
    */
   uint32_t packTips(uint32_t max_tips) {
+    max_tips =
+        std::min(max_tips, static_cast<uint32_t>(sim->tip_pool().size()));
     if (tip_pos_buf.size() < static_cast<size_t>(max_tips) * 3u)
       tip_pos_buf.resize(static_cast<size_t>(max_tips) * 3u);
     uint32_t count = 0u;
@@ -682,12 +685,14 @@ public:
 
   /**
    * @brief Fills a grayscale RGBA equirectangular noise texture.
+   * @details The view is empty when either dimension is outside [1, 4096].
    * @param width Texture width in pixels.
    * @param height Texture height in pixels.
    * @param phase Noise loop phase in turns.
    */
   void fillBackdropField(uint32_t width, uint32_t height, float phase) {
-    if (width == 0u || height == 0u) {
+    if (width == 0u || height == 0u || width > MAX_BACKDROP_DIMENSION ||
+        height > MAX_BACKDROP_DIMENSION) {
       backdrop_bytes = 0u;
       return;
     }
@@ -735,6 +740,10 @@ public:
 
 private:
   static constexpr size_t ARENA_BYTES = 262144u;
+  static constexpr uint32_t MAX_PACKED_SEGMENTS =
+      wasm_branch::WorkbenchBranchSim::POOL_CAPACITY /
+      sizeof(Animation::BranchPlotNode);
+  static constexpr uint32_t MAX_BACKDROP_DIMENSION = 4096u;
   std::vector<uint8_t> arena_backing;
   Arena arena;
   std::unique_ptr<wasm_branch::WorkbenchBranchSim> sim;
