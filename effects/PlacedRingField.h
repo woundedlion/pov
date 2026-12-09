@@ -24,6 +24,7 @@
 #include "core/render/filter/world_orient.h"
 #include "core/render/placed_material.h"
 #include "core/render/placement_binding.h"
+#include "core/render/plot/mesh.h"
 #include "core/render/plot/placed.h"
 #include "core/render/pullback/composed_effect.h"
 #include "core/render/shading.h"
