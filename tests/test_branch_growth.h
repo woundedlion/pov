@@ -621,6 +621,54 @@ inline void test_lifecycle_retirement_and_rebase() {
   HS_EXPECT_GT(rb.sim->stats().live_blocks, 0u);
 }
 
+/** @brief Growing steered tips retain their run while every node is past its fade. */
+inline void test_growing_tip_keeps_run_during_fade_gap() {
+  OwnedSim<TestSim> owned;
+  auto &sim = *owned.sim;
+  BranchingParams p{};
+  p.growth_mode = BranchGrowthMode::BURST;
+  p.root_layout = BranchRootLayout::SCATTER;
+  p.seeds = 1u;
+  p.subdivisions = 0u;
+  p.fork_depth = 0u;
+  p.stroke = BranchStroke::SCAN;
+  p.growth_speed = 0.055f;
+  p.fade_seconds = 0.05f;
+  sim.regrow(p);
+
+  const auto *initial = sim.first_block();
+  HS_EXPECT_TRUE(initial);
+  if (!initial)
+    return;
+  const uint16_t slot = initial->slot;
+  const uint8_t generation = sim.handle(slot).generation;
+  HS_EXPECT_GT(initial->run_count, 1u);
+
+  bool observed_gap = false;
+  for (int frame = 0; frame < 128; ++frame) {
+    sim.advance(1.0f / 16.0f);
+    const auto *block = sim.block_by_slot(slot, generation);
+    HS_EXPECT_TRUE(block && block->is_growing());
+    if (!block || !block->is_growing())
+      return;
+    bool found_tip = false;
+    for (const BranchTip &tip : sim.tip_pool()) {
+      if (!tip.active() || !tip.growing() || tip.block_slot != slot)
+        continue;
+      found_tip = true;
+      const BranchRunHeader &run = sim.run_header(*block, tip.run_index);
+      uint32_t births[BRANCH_DEFAULT_SCAN_RUN]{};
+      sim.decode_run_births(*block, tip.run_index, births);
+      const uint32_t death = births[run.node_count - 1u] +
+                             sim.run_life_q8(*block, run.generation());
+      observed_gap |=
+          death < sim.frame_start_q8() && sim.frame_end_q8() < tip.path_time_q8;
+    }
+    HS_EXPECT_TRUE(found_tip);
+  }
+  HS_EXPECT_TRUE(observed_gap);
+}
+
 /** @brief Structural commit truncates active chains, preserves fading prefix, and reclaims slack. */
 inline void test_structural_commit_and_steered_reclaim() {
   // Steered early stop via commit_structural reclaims unused reservation on compact_now().
@@ -898,6 +946,7 @@ inline int run_branch_growth_tests() {
   HS_RUN(test_steered_frame_rate_invariance);
   HS_RUN(test_motifs_and_root_layouts);
   HS_RUN(test_lifecycle_retirement_and_rebase);
+  HS_RUN(test_growing_tip_keeps_run_during_fade_gap);
   HS_RUN(test_structural_commit_and_steered_reclaim);
   HS_RUN(test_overflow_drop_and_recovery);
   HS_RUN(test_scan_metadata_invariants);

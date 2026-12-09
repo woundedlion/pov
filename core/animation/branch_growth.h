@@ -1928,8 +1928,12 @@ private:
         auto *runs = reinterpret_cast<BranchRunHeader *>(
             pool_buf + off + sizeof(BranchBlockHeader));
         while (hdr->retired_count < hdr->run_count) {
-          const BranchRunHeader &rh =
-              runs[hdr->retired_count - hdr->dropped_count];
+          const uint8_t run = hdr->retired_count;
+          if (hdr->is_growing() &&
+              (run + 1u == hdr->run_count ||
+               runs[run + 1u - hdr->dropped_count].node_count == 0u))
+            break;
+          const BranchRunHeader &rh = runs[run - hdr->dropped_count];
           if (rh.is_dead()) {
             ++hdr->retired_count;
             continue;
