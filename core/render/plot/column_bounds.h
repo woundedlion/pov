@@ -20,10 +20,14 @@ HS_O3_BEGIN
  * @details Rows use the column walk's own sample cut; columns use the render
  * band's conservative cull span. */
 template <int W> struct SweptEdgeCull {
-  float top;                   /**< Highest unit-sphere y the walk emits. */
-  float bottom;                /**< Lowest unit-sphere y the walk emits. */
-  math::Vector outside_first;  /**< Outward start-meridian normal. */
-  math::Vector outside_second; /**< Outward end-meridian normal. */
+  float top;                       /**< Highest unit-sphere y the walk emits. */
+  float bottom;                    /**< Lowest unit-sphere y the walk emits. */
+  float outside_first_x = 0.0f;    /**< Outward start-meridian normal x. */
+  float outside_first_z = 0.0f;    /**< Outward start-meridian normal z. */
+  float outside_first_len = 0.0f;  /**< Norm of the start-meridian normal. */
+  float outside_second_x = 0.0f;   /**< Outward end-meridian normal x. */
+  float outside_second_z = 0.0f;   /**< Outward end-meridian normal z. */
+  float outside_second_len = 0.0f; /**< Norm of the end-meridian normal. */
   MeridianTest test = MeridianTest::NONE; /**< Meridian combination rule. */
 
   /** @brief Prepares the bounds for one draw.
@@ -39,8 +43,14 @@ template <int W> struct SweptEdgeCull {
         band.half_planes<W>(band.swept_half(W), ColumnBand::SWEPT_ROUNDING);
     test = planes.test();
     if (test != MeridianTest::NONE) {
-      outside_first = -planes.first();
-      outside_second = -planes.second();
+      const math::Vector first = -planes.first();
+      const math::Vector second = -planes.second();
+      outside_first_x = first.x;
+      outside_first_z = first.z;
+      outside_first_len = sqrtf(first.x * first.x + first.z * first.z);
+      outside_second_x = second.x;
+      outside_second_z = second.z;
+      outside_second_len = sqrtf(second.x * second.x + second.z * second.z);
     }
   }
 
@@ -135,6 +145,23 @@ private:
     return rejects_hull(points, count, pad);
   }
 
+  /** @brief Tests whether every capture lies strictly past a meridian plane.
+   * @param points Unit captures.
+   * @param count Number of captures.
+   * @param pad Distance from the normalized hull.
+   * @param nx,nz Horizontal plane normal components (y is zero).
+   * @param length Precomputed norm of (nx, 0, nz).
+   * @return True when every capture clears the padded meridian. */
+  HS_HOT_INLINE static bool beyond_meridian(const math::Vector *points,
+                                            int count, float pad, float nx,
+                                            float nz, float length) {
+    const float margin = pad * length;
+    for (int i = 0; i < count; ++i)
+      if (!(points[i].x * nx + points[i].z * nz > margin))
+        return false;
+    return true;
+  }
+
   /** @brief rejects() for any count, inlined so a fixed count unrolls.
    * @param points Positions whose padded hull holds every drawn sample.
    * @param count Number of points.
@@ -143,12 +170,16 @@ private:
   HS_HOT_INLINE bool rejects_hull(const math::Vector *points, int count,
                                   float pad) const {
     if (test == MeridianTest::BOTH &&
-        (Spacetime::swept_beyond(points, count, pad, outside_first) ||
-         Spacetime::swept_beyond(points, count, pad, outside_second)))
+        (beyond_meridian(points, count, pad, outside_first_x, outside_first_z,
+                         outside_first_len) ||
+         beyond_meridian(points, count, pad, outside_second_x, outside_second_z,
+                         outside_second_len)))
       return true;
     if (test == MeridianTest::EITHER &&
-        Spacetime::swept_beyond(points, count, pad, outside_first) &&
-        Spacetime::swept_beyond(points, count, pad, outside_second))
+        beyond_meridian(points, count, pad, outside_first_x, outside_first_z,
+                        outside_first_len) &&
+        beyond_meridian(points, count, pad, outside_second_x, outside_second_z,
+                        outside_second_len))
       return true;
     for (int i = 0; i < count; ++i)
       if (points[i].y >= bottom && points[i].y <= top)

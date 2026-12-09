@@ -799,7 +799,7 @@ private:
               std::remove_cvref_t<decltype(ENTRY.fields)>>>{});
     } else if constexpr (ENTRY.name != nullptr) {
       using Value = std::remove_cvref_t<decltype(owner.*ENTRY.member)>;
-      constexpr ParamSpec<Value> SPEC = ENTRY.spec;
+      static constexpr ParamSpec<Value> SPEC = ENTRY.spec;
       Value *target = &(owner.*ENTRY.member);
       if constexpr (!compact_spec(SPEC))
         register_param(ENTRY.name, target, SPEC);

@@ -641,4 +641,10 @@ void run_effect_case_islamicstars_dual_bridge_fits_budget();
 /** @brief Runs test_islamicstars_motion_fits_scratch with its case context. */
 void run_effect_case_islamicstars_motion_fits_scratch();
 
+/** @brief Runs test_fork_fest_renders_lit_frames with its case context. */
+void run_effect_case_fork_fest_renders_lit_frames();
+
+/** @brief Runs test_fork_fest_param_edits_and_color_modes with its case context. */
+void run_effect_case_fork_fest_param_edits_and_color_modes();
+
 } // namespace hs_test::effects_tests

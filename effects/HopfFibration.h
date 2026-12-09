@@ -14,6 +14,7 @@
 #include "core/platform/effect_identity.h"
 #include "core/animation/orientation.h"
 #include "core/engine/engine.h"
+#include "core/render/filter/screen_direct_aa_sink.h"
 #include <span>
 
 namespace hs_test {
@@ -46,8 +47,7 @@ public:
    */
   HS_FLASH_MEMBER HopfFibration()
       : Effect(W, H,
-               pipeline_config<decltype(trail_pipeline)>({.strobe = true})),
-        trail_pipeline(Filter::Screen::AntiAlias<W, H>()) {}
+               pipeline_config<decltype(trail_pipeline)>({.strobe = true})) {}
 
   /**
    * @brief Initializes params, buffers, fibers, and timeline animations.
@@ -214,7 +214,7 @@ private:
   BakedPaletteStorage baked_sunset;
 
   // AA only; render_trails orients the points itself.
-  Pipeline<W, H, Filter::Screen::AntiAlias<W, H>> trail_pipeline;
+  Filter::Screen::DirectAntiAliasSink<W, H> trail_pipeline;
 
   /**
    * @brief Seeds the base fibers as a spherical lattice.
@@ -314,6 +314,7 @@ private:
     if (params.alpha < MIN_VISIBLE_ALPHA)
       return;
     HS_PROFILE(hf_render_trails);
+    trail_pipeline.prepare(canvas);
     if (!Spacetime::flat_surface()) {
       render_timed_trails(canvas);
       return;
@@ -434,82 +435,86 @@ private:
    * chunks.
    */
   HS_HOT_FLASH_MEMBER void render_timed_trails(Canvas &canvas) {
-    const auto cull = Plot::SweptEdgeCull<W>::template of<H>(canvas);
-    const float spin = timed_pipeline.sweep_arc();
-    const Spacetime::PoseTable &poses = *timed_pipeline.pose_table(canvas);
-    const math::RotationMatrix start_pose = poses.at(0);
-    const math::RotationMatrix end_pose = poses.at(poses.times());
-    const math::RotationMatrix end_to_start =
-        math::rotation_between(end_pose, start_pose);
+    Plot::Polyline::run_column_chains<W, H, COLUMN_CHUNK_VERTICES, float,
+                                      uint8_t>(
+        timed_pipeline, canvas, nullptr, 0.0f,
+        [&](const auto &cull, float spin,
+            const math::RotationMatrix &start_pose,
+            const math::RotationMatrix &end_pose,
+            const math::RotationMatrix &end_to_start,
+            auto &draw) HS_HOT_INLINE {
+          auto &chunk = draw.chunk;
+          constexpr int TRAIL_POINTS = TRAIL_LEN + 1;
+          static_assert(TRAIL_POINTS <= COLUMN_CHUNK_VERTICES,
+                        "a whole trail must fit one begin_chain");
+          auto *sources =
+              scratch_arena_a.allocate_n<math::Vector>(TRAIL_POINTS);
+          auto *starts = scratch_arena_a.allocate_n<math::Vector>(TRAIL_POINTS);
+          auto *world = scratch_arena_a.allocate_n<math::Vector>(TRAIL_POINTS);
+          auto coordinate = [&](size_t slot) HS_HOT_INLINE {
+            return chunk.template attribute<0>(slot);
+          };
+          auto color = [&](size_t head, float progress,
+                           float time) HS_HOT_INLINE {
+            return trail_color(progress, time,
+                               chunk.template attribute<1>(head));
+          };
+          auto flush = [&]() HS_HOT_INLINE {
+            draw.flush(coordinate, color, 0.0f);
+          };
 
-    ScratchScope chunk_scope(scratch_arena_a);
-    Plot::ColumnChainDraw<W, H, COLUMN_CHUNK_VERTICES, decltype(timed_pipeline),
-                          float, uint8_t>
-        draw(scratch_arena_a, timed_pipeline, canvas,
-             spin + 2.0f * math::PI_F / W);
-    auto &chunk = draw.chunk;
-    constexpr int TRAIL_POINTS = TRAIL_LEN + 1;
-    static_assert(TRAIL_POINTS <= COLUMN_CHUNK_VERTICES,
-                  "a whole trail must fit one begin_chain");
-    auto *sources = scratch_arena_a.allocate_n<math::Vector>(TRAIL_POINTS);
-    auto *starts = scratch_arena_a.allocate_n<math::Vector>(TRAIL_POINTS);
-    auto *world = scratch_arena_a.allocate_n<math::Vector>(TRAIL_POINTS);
-    auto coordinate = [&](size_t slot) HS_HOT_INLINE {
-      return chunk.template attribute<0>(slot);
-    };
-    auto color = [&](size_t head, float progress, float time) HS_HOT_INLINE {
-      return trail_color(progress, time, chunk.template attribute<1>(head));
-    };
-    auto flush = [&]() HS_HOT_INLINE { draw.flush(coordinate, color, 0.0f); };
-
-    for (size_t i = 0; i < ACTUAL_FIBERS; ++i) {
-      const auto &trail = trails[i];
-      const size_t len = trail.length();
-      if (len < 2)
-        continue;
-      const size_t first = trail_trim_start(len, params.alpha);
-      const bool keep_tail = trail_was_full && first == 0;
-      const int points = static_cast<int>(len - first) + (keep_tail ? 1 : 0);
-      for (int j = 0; j < points; ++j) {
-        sources[j] = keep_tail && j == 0
-                         ? retired[i]
-                         : trail.get(first + static_cast<size_t>(j) -
-                                     (keep_tail ? 1 : 0));
-        world[j] = Plot::EdgeWorldsheet::normalize(end_pose.apply(sources[j]));
-      }
-      if (cull.rejects_chain(world, points, spin))
-        continue;
-      auto node_progress = [&](int j) HS_HOT_INLINE {
-        return static_cast<float>(static_cast<int>(first) + j -
-                                  (keep_tail ? 1 : 0)) /
-               static_cast<float>(len - 1);
-      };
-      for (int j = 0; j < points; ++j) {
-        starts[j] =
-            Plot::EdgeWorldsheet::normalize(start_pose.apply(sources[j]));
-      }
-      chunk.begin_chain(static_cast<size_t>(points), flush);
-      auto store = [&](size_t slot, size_t source) HS_HOT_INLINE {
-        chunk.position(slot) = sources[source];
-        chunk.template attribute<0>(slot) =
-            node_progress(static_cast<int>(source));
-        chunk.template attribute<1>(slot) = static_cast<uint8_t>(len);
-      };
-      for (int j = points - 1; j > 0; --j) {
-        const math::Vector pair[2] = {world[j], world[j - 1]};
-        if (cull.rejects(pair, 2, spin))
-          continue;
-        const float head = node_progress(j), tail = node_progress(j - 1);
-        draw.plot_edge(
-            trail_pipeline,
-            {static_cast<uint16_t>(j), static_cast<uint16_t>(j - 1)},
-            {starts[j], starts[j - 1]}, {world[j], world[j - 1]}, STEADY_POINTS,
-            [&](float s, float time) HS_HOT_INLINE {
-              return trail_color(head + (tail - head) * s, time, len);
-            },
-            store, flush, &end_to_start);
-      }
-    }
-    flush();
+          for (size_t i = 0; i < ACTUAL_FIBERS; ++i) {
+            const auto &trail = trails[i];
+            const size_t len = trail.length();
+            if (len < 2)
+              continue;
+            const size_t first = trail_trim_start(len, params.alpha);
+            const bool keep_tail = trail_was_full && first == 0;
+            const int points =
+                static_cast<int>(len - first) + (keep_tail ? 1 : 0);
+            for (int j = 0; j < points; ++j) {
+              sources[j] = keep_tail && j == 0
+                               ? retired[i]
+                               : trail.get(first + static_cast<size_t>(j) -
+                                           (keep_tail ? 1 : 0));
+              world[j] =
+                  Plot::EdgeWorldsheet::normalize(end_pose.apply(sources[j]));
+            }
+            if (cull.rejects_chain(world, points, spin))
+              continue;
+            auto node_progress = [&](int j) HS_HOT_INLINE {
+              return static_cast<float>(static_cast<int>(first) + j -
+                                        (keep_tail ? 1 : 0)) /
+                     static_cast<float>(len - 1);
+            };
+            for (int j = 0; j < points; ++j) {
+              starts[j] =
+                  Plot::EdgeWorldsheet::normalize(start_pose.apply(sources[j]));
+            }
+            chunk.begin_chain(static_cast<size_t>(points), flush);
+            auto store = [&](size_t slot, size_t source) HS_HOT_INLINE {
+              chunk.position(slot) = sources[source];
+              chunk.template attribute<0>(slot) =
+                  node_progress(static_cast<int>(source));
+              chunk.template attribute<1>(slot) = static_cast<uint8_t>(len);
+            };
+            for (int j = points - 1; j > 0; --j) {
+              const math::Vector pair[2] = {world[j], world[j - 1]};
+              if (cull.rejects(pair, 2, spin))
+                continue;
+              const float head = node_progress(j), tail = node_progress(j - 1);
+              draw.plot_edge(
+                  trail_pipeline,
+                  {static_cast<uint16_t>(j), static_cast<uint16_t>(j - 1)},
+                  {starts[j], starts[j - 1]}, {world[j], world[j - 1]},
+                  STEADY_POINTS,
+                  [&](float s, float time) HS_HOT_INLINE {
+                    return trail_color(head + (tail - head) * s, time, len);
+                  },
+                  store, flush, &end_to_start);
+            }
+          }
+          flush();
+        });
   }
 };

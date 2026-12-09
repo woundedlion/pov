@@ -127,6 +127,11 @@ public:
     chunk.template flush<W, H>(pipeline, canvas, setup, shade, geometry, bound);
   }
 
+  /** @return Prepared point route for single-point steady plots. */
+  PointRoute<W, H> &point_route() { return route; }
+  /** @return Prepared point route (const overload). */
+  const PointRoute<W, H> &point_route() const { return route; }
+
 private:
   const Mesh::ColumnDrawSetup<W, H>
       setup;              /**< Frame-fixed column-walk inputs. */

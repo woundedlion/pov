@@ -312,8 +312,16 @@ protected:
    * @param progress Transition progress in [0, 1].
    */
   HS_FLASH_MEMBER void blend_params(float progress) {
-    Control::interpolate_fields(params, transition.from, transition.to,
-                                progress, parameter_fields_of());
+    if constexpr (requires {
+                    typename std::bool_constant<(parameter_fields_of(), true)>;
+                  }) {
+      static constexpr auto FIELDS = parameter_fields_of();
+      Control::interpolate_fields(params, transition.from, transition.to,
+                                  progress, FIELDS);
+    } else {
+      Control::interpolate_fields(params, transition.from, transition.to,
+                                  progress, parameter_fields_of());
+    }
   }
 
   /** @brief Constructs an inactive transition endpoint.

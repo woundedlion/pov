@@ -272,6 +272,8 @@ inline int run_effects_tests() {
   run_effect_case_mobius_rings_white_box_check_warp_interval();
   run_effect_case_islamicstars_cases();
   run_effect_case_ash_cloud_value_cutout_gates_the_frame();
+  run_effect_case_fork_fest_renders_lit_frames();
+  run_effect_case_fork_fest_param_edits_and_color_modes();
 
   // FULL tier only (HS_EFFECTS_FULL=1).
   if (effects_full_suite()) {

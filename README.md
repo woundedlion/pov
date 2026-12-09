@@ -117,7 +117,7 @@ Firmware, WebAssembly and native test targets share one engine:
 
 ```text
 C++ codebase
-  effects/ (50 visual algorithms) + workbench/
+  effects/ (51 visual algorithms) + workbench/
               |
   core/                       Rendering engine
     scan / plot -> filter pipeline -> Canvas pixel buffer
@@ -327,7 +327,7 @@ The paths fall into two families:
 | Path | Family | Input | Entry points | Output | Example effects |
 |---|---|---|---|---|---|
 | [Scan](#53-forward-rendering-scan) | Forward | Analytic shapes and mesh faces with a signed distance | `Scan::Ring`, `Scan::Star`, `Scan::Mesh`, … (`scan.h`, `sdf.h`) | Filter pipeline | IslamicStars, HankinSolids, RingSpin |
-| [Plot](#54-forward-rendering-plot) | Forward | Lines, curves, wireframes and particle trails | `Plot::Line`, `Plot::Multiline`, `Plot::Mesh`, `Plot::ParticleSystem`, … (`plot.h`) | Filter pipeline | HopfFibration, Fishbowl, MeshFeedback |
+| [Plot](#54-forward-rendering-plot) | Forward | Lines, curves, wireframes and particle trails | `Plot::Line`, `Plot::Multiline`, `Plot::Mesh`, `Plot::ParticleSystem`, `Plot::BranchForest`, … (`plot.h`) | Filter pipeline | HopfFibration, Fishbowl, ForkFest, MeshFeedback |
 | [Full-screen shading](#55-full-screen-shading) | Inverse | A shader evaluated at every pixel's direction | `Scan::Shader::draw*` (`scan.h`) | Replaces canvas pixels | SphericalHarmonics, BZReactionDiffusion |
 | [Pullback](#56-pullback-shading) | Inverse | A typed chain of stages that maps a view direction to a color | `Pullback::Pipeline` (`core/render/pullback.h`), `Pullback::ComposedEffect` (`pullback/composed_effect.h`) | Full-screen shading | AlienOcean, the Kaleidoscope family, MobiusGrid |
 | [Raycasting](#57-raycasting-and-raymarching) | Inverse | Rays cast from the display into a 3D scene or 4D slice | `Scan::Volume`, `Raycast::` (`render/ray.h`), `Pullback::RayStage` | Filter pipeline (`Scan::Volume`) or full-screen shading (`Raycast`) | Raymarch, HyperLattice |
@@ -729,7 +729,7 @@ With `{.persist = true}`, `Canvas` copies the previous frame's buffer into the n
 
 The effect gallery, parameter guides, shader authoring workbench and legacy roster are documented in [`docs/effects.md`](https://github.com/woundedlion/pov/blob/master/docs/effects.md).
 
-The compile-time roster and tests carry 50 firmware-capable effects. Native and WASM builds add the simulator-only `ShaderChain` interpreter, which opens through its standalone tool rather than the effect sidebar ([§7.5](#75-the-effect-sidebar-sidebarjs)). The Phantasm firmware playlist (`targets/Phantasm/phantasm_playlist.def`) contains 43 effects, including the promoted composed effects; it excludes Dynamo, MobiusRings and Thrusters for their 96×20 display profile, FourStrokeStars, KaleidoscopeStainedGlass and RingShower by product curation, and the PlacedRingField mixed-route fixture, as recorded by its `exclude` rows. Each entry carries its own on-air duration alongside its name in the 43-entry roster. Current shipping-segment Teensy measurements for all 43 effects are indexed in the [on-device effect profiles](https://github.com/woundedlion/pov/blob/master/docs/profiles/README.md).
+The compile-time roster and tests carry 51 firmware-capable effects. Native and WASM builds add the simulator-only `ShaderChain` interpreter, which opens through its standalone tool rather than the effect sidebar ([§7.5](#75-the-effect-sidebar-sidebarjs)). The Phantasm firmware playlist (`targets/Phantasm/phantasm_playlist.def`) contains 43 effects, including the promoted composed effects; it excludes Dynamo, MobiusRings and Thrusters for their 96×20 display profile, FourStrokeStars, KaleidoscopeStainedGlass and RingShower by product curation, ForkFest pending branching qualification, and the PlacedRingField mixed-route fixture, as recorded by its `exclude` rows. Each entry carries its own on-air duration alongside its name in the 43-entry roster. Current shipping-segment Teensy measurements for all 43 effects are indexed in the [on-device effect profiles](https://github.com/woundedlion/pov/blob/master/docs/profiles/README.md).
 
 ### 6.7 Fenced Effect Transitions (`control/transition.h`)
 
@@ -1567,6 +1567,8 @@ selected `tests/` files, which the exhaustive check exempts.
 │   │   │   ├── column_edge_walk.h      Column-time edge lattice walking
 │   │   │   ├── column_edge_batch.h     Column-time mesh edge batch rasterization
 │   │   │   ├── point_route.h           Single points splatted where their arm passes them, with a clip gate
+│   │   │   ├── polyline.h              Shared frame-time and column-time polyline strokes
+│   │   │   ├── branch_forest.h         BranchGrowth frame-time and column-time forest drawer
 │   │   │   ├── column_chain.h          Chained edges drawn at column times through a point route and column-walk chunks
 │   │   │   ├── contour_layout.h        Concentric contour radii, waveform and draw-order tables
 │   │   │   ├── band_split.h            Conservative clip bands and chart-straight polyline splitting
@@ -1653,7 +1655,7 @@ selected `tests/` files, which the exhaustive check exempts.
 │       ├── FastNoiseLite.h         Single-header noise library
 │       └── FastNoiseLite_config.h  FastNoiseLite build configuration
 │
-├── effects/                    50 headers covering 50 effects, all firmware — BZReactionDiffusion.h,
+├── effects/                    51 headers covering 51 effects, all firmware — BZReactionDiffusion.h,
 │                                HopfFibration.h, IslamicStars.h, Raymarch.h, … — plus
 │                                common/ for code two or more effects share (the
 │                                reaction-diffusion base reaction_diffusion.h and the

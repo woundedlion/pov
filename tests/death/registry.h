@@ -1902,6 +1902,18 @@ inline const Case *all_cases(int &n) {
                "(prepared_poses || PipelineT::table_world_stages || "
                "PipelineT::world_transform_is_identity) "
                "ColumnChainDraw: world stages need prepared poses"},
+              {"polyline_column_chains_missing_poses",
+               case_polyline_column_chains_missing_poses,
+               "core/render/plot/polyline.h",
+               "(poses_ptr != nullptr || PipelineT::world_transform_is_identity) "
+               "Polyline::run_column_chains requires a PoseTable"},
+              {"open_geodesic_rejects_omit_end",
+               case_open_geodesic_rejects_omit_end,
+               "core/render/plot/raster.h",
+               "(!opts.loop.is_closed() && opts.projection.basis() == nullptr && "
+               "(ALLOW_OMIT_END || !opts.omit_end) && opts.loop.seam() == nullptr) "
+               "open_geodesic rasterize takes no loop, planar or omit-end options",
+               false, ADMITTED_MARKER},
               {"plot_column_edge_start_out_of_range",
                case_plot_column_edge_start_out_of_range,
                "core/render/plot/column_edge_batch.h",

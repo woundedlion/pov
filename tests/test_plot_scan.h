@@ -39,6 +39,7 @@
 #include "tests/plot_scan/column_pipeline.h"
 #include "tests/plot_scan/column_forward.h"
 #include "tests/plot_scan/placed.h"
+#include "tests/plot_scan/branch_forest.h"
 
 namespace hs_test {
 namespace plot_scan_tests {
@@ -290,6 +291,13 @@ inline int run_plot_scan_tests() {
   HS_RUN(test_rasterize_single_pass_geodesic_endpoints_and_omit_end);
   HS_RUN(test_rasterize_single_pass_geodesic_stress_arcs_are_gap_free);
   HS_RUN(test_rasterize_single_pass_geodesic_quadrant_clip_parity);
+
+  HS_RUN(test_branch_forest_frame_time_clip_band_parity);
+  HS_RUN(test_branch_forest_frame_time_piece_split_parity);
+  HS_RUN(test_branch_forest_every_visible_node_plotted_once);
+  HS_RUN(test_branch_forest_growing_length_increases_with_time);
+  HS_RUN(test_branch_forest_column_time_zero_spin_matches_frame_time);
+  HS_RUN(test_branch_forest_column_time_spin_growth_and_mobius);
 
   return fixture.result();
 }

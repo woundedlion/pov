@@ -585,12 +585,8 @@ struct Mesh {
           EdgeWorldsheet::single_lattice_sample<W, H>(ends[0], ends[1]) &&
           EdgeWorldsheet::single_lattice_sample<W, H>(starts[0], starts[1]))
         return 1;
-      if constexpr (RESIDENT)
-        return EdgeWorldsheet::steady_lattice_resident<W, H>(
-            starts, ends, most, arcs, end_to_start, frame_constant);
-      else
-        return EdgeWorldsheet::steady_lattice<W, H>(
-            starts, ends, most, arcs, end_to_start, frame_constant);
+      return EdgeWorldsheet::steady_lattice_resident<W, H>(
+          starts, ends, most, arcs, end_to_start, frame_constant);
     }();
     if (steady == 0)
       return false;

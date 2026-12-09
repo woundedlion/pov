@@ -930,6 +930,20 @@ struct PlanBuildScratch {
 static_assert(sizeof(PlanBuildScratch) <= DEFAULT_SCRATCH_A_SIZE,
               "PlanBuildScratch must fit inside 16 KB scratch arena A");
 
+/// Iterative span/fork task frame kept in scratch_arena_b instead of recursion.
+struct MidpointTask {
+  static constexpr uint8_t KIND_SUBDIVIDE = 0u;
+  static constexpr uint8_t KIND_QUEUE_FORK = 1u;
+  math::Vector a;
+  math::Vector b;
+  uint32_t seed = 0u;
+  float delta = 0.0f;
+  float local_mag = 0.0f;
+  uint8_t kind = KIND_SUBDIVIDE;
+  uint8_t level = 0u;
+  int8_t chirality = 1;
+};
+
 } // namespace detail
 
 /**
@@ -1056,10 +1070,13 @@ public:
 
         // Truncate started planned runs past frame_start_ticks while packing payload offsets.
         if (!hdr->is_steered()) {
-          bool any_truncated = false;
-          size_t run_starts[BRANCH_MAX_BLOCK_RUNS]{};
-          size_t run_bytes[BRANCH_MAX_BLOCK_RUNS]{};
+          ScratchScope sc(scratch_arena_a);
           const uint8_t live_cnt = hdr->run_count - base_drop;
+          bool any_truncated = false;
+          auto *run_starts =
+              scratch_arena_a.allocate_n<size_t>(live_cnt > 0u ? live_cnt : 1u);
+          auto *run_bytes =
+              scratch_arena_a.allocate_n<size_t>(live_cnt > 0u ? live_cnt : 1u);
           const size_t node_bytes =
               hdr->is_scan() ? sizeof(BranchScanNode) : sizeof(BranchPlotNode);
           size_t cur_pay =
@@ -1081,7 +1098,8 @@ public:
             cur_pay += r_sz;
           }
 
-          uint8_t keep_counts[BRANCH_MAX_BLOCK_RUNS]{};
+          auto *keep_counts = scratch_arena_a.allocate_n<uint8_t>(
+              live_cnt > 0u ? live_cnt : 1u);
           for (uint8_t r = base_drop; r < hdr->run_count; ++r) {
             BranchRunHeader &rh = runs[r - base_drop];
             keep_counts[r - base_drop] = rh.node_count;
@@ -2177,87 +2195,22 @@ private:
     return seconds_to_q8(sec);
   }
 
-  void build_midpoint_span(PlanBuildContext &ctx, const math::Vector &p,
-                           const math::Vector &q, uint8_t level,
+  void build_midpoint_span(PlanBuildContext &ctx, const math::Vector &start_p,
+                           const math::Vector &end_p, uint8_t init_level,
                            uint8_t max_levels, uint8_t fork_order,
                            uint8_t tree_depth, float energy, float speed_scale,
-                           int8_t chirality, uint32_t span_seed) {
+                           int8_t init_chi, uint32_t init_seed,
+                           detail::MidpointTask *task_stack, size_t task_cap) {
     if (ctx.aborted)
       return;
     uint8_t eff_max = 0u;
     uint32_t m_base = 2u;
     detail::motif_subdivision_info(params.midpoint_mode, max_levels, eff_max,
                                    m_base);
-    if (level >= eff_max) {
-      build_emit_leaf(ctx, q, speed_scale, tree_depth, fork_order, energy);
-      return;
-    }
 
-    const float span_extent = acosf(hs::clamp(math::dot(p, q), -1.0f, 1.0f));
-    if (span_extent < 0.0035f) {
-      build_emit_leaf(ctx, q, speed_scale, tree_depth, fork_order, energy);
-      return;
-    }
-
-    const float level_scale =
-        params.noise_scale *
-        powf(params.lacunarity, static_cast<float>(level) * 0.32f);
-    const float jit = (branch_seeded_unit(span_seed, 1u) * 2.0f - 1.0f) *
-                      params.interval_jitter * 0.22f;
-    const float u_mid =
-        hs::clamp(0.5f +
-                      (params.midpoint_mode == BranchMidpointMode::KOCH
-                           ? 0.0f
-                           : params.midpoint_bias) +
-                      jit,
-                  0.2f, 0.8f);
-
-    auto displaced_point_at = [&](float frac, int8_t sign_rule, uint32_t salt,
-                                  float &out_delta, float &out_local_mag) {
-      const math::Vector m0 = detail::slerp_unit(p, q, frac);
-      const math::Vector t = detail::sphere_tangent_toward(m0, q);
-      const math::Vector b = math::cross(m0, t);
-      const bool need_grad =
-          params.steering_mode == BranchSteeringMode::ALIGN ||
-          params.noise_type == BranchNoiseType::CURL;
-      float scalar = 0.0f, fh = 0.0f, fb = 0.0f;
-      noise.sample_tangent_field(m0, t, level_scale, ctx.loop_off, need_grad,
-                                 scalar, fh, fb, &stats_data.noise_evals);
-      out_local_mag = fminf(1.0f, std::fabs(scalar));
-      const float driver = params.steering_mode == BranchSteeringMode::ALIGN
-                               ? hs::clamp(fb * 0.6f, -1.4f, 1.4f)
-                               : (params.noise_type == BranchNoiseType::CURL
-                                      ? hs::clamp(fb * 0.5f, -1.4f, 1.4f)
-                                      : scalar);
-      const float mod_amp =
-          params.steering_mode == BranchSteeringMode::MODULATED
-              ? (0.55f + 0.9f * out_local_mag)
-              : 1.0f;
-      const float amp = params.jaggedness * span_extent *
-                        powf(params.roughness, static_cast<float>(level)) *
-                        mod_amp;
-
-      float delta = 0.0f;
-      if (params.midpoint_mode == BranchMidpointMode::LIGHTNING) {
-        const float crackle =
-            (branch_seeded_unit(span_seed, salt) * 2.0f - 1.0f) *
-            (1.0f - params.smoothing * 0.85f);
-        delta = amp * (crackle + driver * params.noise_strength * 0.55f);
-      } else {
-        const float micro =
-            (branch_seeded_unit(span_seed, salt) * 2.0f - 1.0f) *
-            (1.0f - params.smoothing) * 0.25f;
-        delta = amp * (static_cast<float>(sign_rule) *
-                           (1.0f + driver * params.noise_strength * 0.45f) +
-                       micro);
-      }
-      delta = hs::clamp(delta, -0.85f * span_extent, 0.85f * span_extent);
-      out_delta = delta;
-      return (m0 * cosf(delta) + b * sinf(delta)).normalized();
-    };
-
-    auto maybe_queue_forks = [&](const math::Vector &pivot, float delta,
-                                 float local_mag) {
+    auto queue_forks_at = [&](const math::Vector &pivot, const math::Vector &q,
+                              uint8_t level, uint32_t span_seed, float delta,
+                              float local_mag) {
       if (params.fork_depth == 0u || !(params.midpoint_fork > 0.0f) ||
           fork_order >= params.fork_depth)
         return;
@@ -2361,68 +2314,177 @@ private:
       }
     };
 
-    if (params.midpoint_mode == BranchMidpointMode::KOCH) {
-      const float half_gap =
-          hs::clamp(1.0f / 6.0f + params.midpoint_bias * 0.36f, 0.03f, 0.38f);
-      const float u_a = fmaxf(0.08f, 0.5f - half_gap);
-      const float u_b = fminf(0.92f, 0.5f + half_gap);
-      const math::Vector a = detail::slerp_unit(p, q, u_a);
-      const math::Vector b = detail::slerp_unit(p, q, u_b);
+    size_t sp = 0u;
+    task_stack[sp++] = {start_p,    end_p,
+                        init_seed,  0.0f,
+                        0.0f,       detail::MidpointTask::KIND_SUBDIVIDE,
+                        init_level, init_chi};
+
+    while (sp > 0u && !ctx.aborted) {
+      const detail::MidpointTask t = task_stack[--sp];
+      if (t.kind == detail::MidpointTask::KIND_QUEUE_FORK) {
+        queue_forks_at(t.a, t.b, t.level, t.seed, t.delta, t.local_mag);
+        continue;
+      }
+
+      const math::Vector p = t.a;
+      const math::Vector q = t.b;
+      const uint8_t level = t.level;
+      const int8_t chirality = t.chirality;
+      const uint32_t span_seed = t.seed;
+
+      if (level >= eff_max) {
+        build_emit_leaf(ctx, q, speed_scale, tree_depth, fork_order, energy);
+        continue;
+      }
+
+      const float span_extent = acosf(hs::clamp(math::dot(p, q), -1.0f, 1.0f));
+      if (span_extent < 0.0035f) {
+        build_emit_leaf(ctx, q, speed_scale, tree_depth, fork_order, energy);
+        continue;
+      }
+
+      const float level_scale =
+          params.noise_scale *
+          powf(params.lacunarity, static_cast<float>(level) * 0.32f);
+      const float jit = (branch_seeded_unit(span_seed, 1u) * 2.0f - 1.0f) *
+                        params.interval_jitter * 0.22f;
+      const float u_mid =
+          hs::clamp(0.5f +
+                        (params.midpoint_mode == BranchMidpointMode::KOCH
+                             ? 0.0f
+                             : params.midpoint_bias) +
+                        jit,
+                    0.2f, 0.8f);
+
+      auto displaced_point_at = [&](float frac, int8_t sign_rule, uint32_t salt,
+                                    float &out_delta, float &out_local_mag) {
+        const math::Vector m0 = detail::slerp_unit(p, q, frac);
+        const math::Vector tan_v = detail::sphere_tangent_toward(m0, q);
+        const math::Vector binorm = math::cross(m0, tan_v);
+        const bool need_grad =
+            params.steering_mode == BranchSteeringMode::ALIGN ||
+            params.noise_type == BranchNoiseType::CURL;
+        float scalar = 0.0f, fh = 0.0f, fb = 0.0f;
+        noise.sample_tangent_field(m0, tan_v, level_scale, ctx.loop_off,
+                                   need_grad, scalar, fh, fb,
+                                   &stats_data.noise_evals);
+        out_local_mag = fminf(1.0f, std::fabs(scalar));
+        const float driver = params.steering_mode == BranchSteeringMode::ALIGN
+                                 ? hs::clamp(fb * 0.6f, -1.4f, 1.4f)
+                                 : (params.noise_type == BranchNoiseType::CURL
+                                        ? hs::clamp(fb * 0.5f, -1.4f, 1.4f)
+                                        : scalar);
+        const float mod_amp =
+            params.steering_mode == BranchSteeringMode::MODULATED
+                ? (0.55f + 0.9f * out_local_mag)
+                : 1.0f;
+        const float amp = params.jaggedness * span_extent *
+                          powf(params.roughness, static_cast<float>(level)) *
+                          mod_amp;
+
+        float delta = 0.0f;
+        if (params.midpoint_mode == BranchMidpointMode::LIGHTNING) {
+          const float crackle =
+              (branch_seeded_unit(span_seed, salt) * 2.0f - 1.0f) *
+              (1.0f - params.smoothing * 0.85f);
+          delta = amp * (crackle + driver * params.noise_strength * 0.55f);
+        } else {
+          const float micro =
+              (branch_seeded_unit(span_seed, salt) * 2.0f - 1.0f) *
+              (1.0f - params.smoothing) * 0.25f;
+          delta = amp * (static_cast<float>(sign_rule) *
+                             (1.0f + driver * params.noise_strength * 0.45f) +
+                         micro);
+        }
+        delta = hs::clamp(delta, -0.85f * span_extent, 0.85f * span_extent);
+        out_delta = delta;
+        return (m0 * cosf(delta) + binorm * sinf(delta)).normalized();
+      };
+
+      // no death case: motif_subdivision_info caps depth so task stack <= 21
+      HS_CHECK(sp + 5u <= task_cap, "midpoint task stack overflow");
+
+      if (params.midpoint_mode == BranchMidpointMode::KOCH) {
+        const float half_gap =
+            hs::clamp(1.0f / 6.0f + params.midpoint_bias * 0.36f, 0.03f, 0.38f);
+        const float u_a = fmaxf(0.08f, 0.5f - half_gap);
+        const float u_b = fminf(0.92f, 0.5f + half_gap);
+        const math::Vector a = detail::slerp_unit(p, q, u_a);
+        const math::Vector b = detail::slerp_unit(p, q, u_b);
+        float delta = 0.0f, mag = 0.0f;
+        const math::Vector peak =
+            displaced_point_at(0.5f, chirality, 2u, delta, mag);
+
+        const uint8_t nl = static_cast<uint8_t>(level + 1u);
+        task_stack[sp++] = {
+            b,    q,        branch_mix_seed(span_seed, 53u),
+            0.0f, 0.0f,     detail::MidpointTask::KIND_SUBDIVIDE,
+            nl,   chirality};
+        task_stack[sp++] = {
+            peak, b,        branch_mix_seed(span_seed, 37u),
+            0.0f, 0.0f,     detail::MidpointTask::KIND_SUBDIVIDE,
+            nl,   chirality};
+        task_stack[sp++] = {peak,      q,
+                            span_seed, delta,
+                            mag,       detail::MidpointTask::KIND_QUEUE_FORK,
+                            level,     chirality};
+        task_stack[sp++] = {
+            a,    peak,     branch_mix_seed(span_seed, 23u),
+            0.0f, 0.0f,     detail::MidpointTask::KIND_SUBDIVIDE,
+            nl,   chirality};
+        task_stack[sp++] = {
+            p,    a,        branch_mix_seed(span_seed, 11u),
+            0.0f, 0.0f,     detail::MidpointTask::KIND_SUBDIVIDE,
+            nl,   chirality};
+        continue;
+      }
+
+      if (params.midpoint_mode == BranchMidpointMode::FLOWSNAKE) {
+        float d1 = 0.0f, m1_mag = 0.0f, d2 = 0.0f, m2_mag = 0.0f;
+        const math::Vector m1 =
+            displaced_point_at(0.35f, chirality, 2u, d1, m1_mag);
+        const math::Vector m2 = displaced_point_at(
+            0.65f, static_cast<int8_t>(-chirality), 4u, d2, m2_mag);
+        const uint8_t nl = static_cast<uint8_t>(level + 1u);
+        const int8_t neg_chi = static_cast<int8_t>(-chirality);
+        task_stack[sp++] = {
+            m2,   q,        branch_mix_seed(span_seed, 47u),
+            0.0f, 0.0f,     detail::MidpointTask::KIND_SUBDIVIDE,
+            nl,   chirality};
+        task_stack[sp++] = {m1,   m2,     branch_mix_seed(span_seed, 31u),
+                            0.0f, 0.0f,   detail::MidpointTask::KIND_SUBDIVIDE,
+                            nl,   neg_chi};
+        task_stack[sp++] = {m1,        q,
+                            span_seed, d1,
+                            m1_mag,    detail::MidpointTask::KIND_QUEUE_FORK,
+                            level,     chirality};
+        task_stack[sp++] = {
+            p,    m1,       branch_mix_seed(span_seed, 17u),
+            0.0f, 0.0f,     detail::MidpointTask::KIND_SUBDIVIDE,
+            nl,   chirality};
+        continue;
+      }
+
       float delta = 0.0f, mag = 0.0f;
-      const math::Vector peak =
-          displaced_point_at(0.5f, chirality, 2u, delta, mag);
-
-      build_midpoint_span(ctx, p, a, level + 1u, max_levels, fork_order,
-                          tree_depth, energy, speed_scale, chirality,
-                          branch_mix_seed(span_seed, 11u));
-      build_midpoint_span(ctx, a, peak, level + 1u, max_levels, fork_order,
-                          tree_depth, energy, speed_scale, chirality,
-                          branch_mix_seed(span_seed, 23u));
-      maybe_queue_forks(peak, delta, mag);
-      build_midpoint_span(ctx, peak, b, level + 1u, max_levels, fork_order,
-                          tree_depth, energy, speed_scale, chirality,
-                          branch_mix_seed(span_seed, 37u));
-      build_midpoint_span(ctx, b, q, level + 1u, max_levels, fork_order,
-                          tree_depth, energy, speed_scale, chirality,
-                          branch_mix_seed(span_seed, 53u));
-      return;
+      const math::Vector mid =
+          displaced_point_at(u_mid, chirality, 2u, delta, mag);
+      const int8_t left_chi =
+          params.midpoint_mode == BranchMidpointMode::DRAGON ? 1 : chirality;
+      const int8_t right_chi =
+          params.midpoint_mode == BranchMidpointMode::DRAGON ? -1 : chirality;
+      const uint8_t nl = static_cast<uint8_t>(level + 1u);
+      task_stack[sp++] = {mid,  q,        branch_mix_seed(span_seed, 41u),
+                          0.0f, 0.0f,     detail::MidpointTask::KIND_SUBDIVIDE,
+                          nl,   right_chi};
+      task_stack[sp++] = {mid,       q,
+                          span_seed, delta,
+                          mag,       detail::MidpointTask::KIND_QUEUE_FORK,
+                          level,     chirality};
+      task_stack[sp++] = {p,    mid,     branch_mix_seed(span_seed, 19u),
+                          0.0f, 0.0f,    detail::MidpointTask::KIND_SUBDIVIDE,
+                          nl,   left_chi};
     }
-
-    if (params.midpoint_mode == BranchMidpointMode::FLOWSNAKE) {
-      float d1 = 0.0f, m1_mag = 0.0f, d2 = 0.0f, m2_mag = 0.0f;
-      const math::Vector m1 =
-          displaced_point_at(0.35f, chirality, 2u, d1, m1_mag);
-      const math::Vector m2 = displaced_point_at(
-          0.65f, static_cast<int8_t>(-chirality), 4u, d2, m2_mag);
-      build_midpoint_span(ctx, p, m1, level + 1u, max_levels, fork_order,
-                          tree_depth, energy, speed_scale, chirality,
-                          branch_mix_seed(span_seed, 17u));
-      maybe_queue_forks(m1, d1, m1_mag);
-      build_midpoint_span(ctx, m1, m2, level + 1u, max_levels, fork_order,
-                          tree_depth, energy, speed_scale,
-                          static_cast<int8_t>(-chirality),
-                          branch_mix_seed(span_seed, 31u));
-      build_midpoint_span(ctx, m2, q, level + 1u, max_levels, fork_order,
-                          tree_depth, energy, speed_scale, chirality,
-                          branch_mix_seed(span_seed, 47u));
-      return;
-    }
-
-    float delta = 0.0f, mag = 0.0f;
-    const math::Vector mid =
-        displaced_point_at(u_mid, chirality, 2u, delta, mag);
-    const int8_t left_chi =
-        params.midpoint_mode == BranchMidpointMode::DRAGON ? 1 : chirality;
-    const int8_t right_chi =
-        params.midpoint_mode == BranchMidpointMode::DRAGON ? -1 : chirality;
-
-    build_midpoint_span(ctx, p, mid, level + 1u, max_levels, fork_order,
-                        tree_depth, energy, speed_scale, left_chi,
-                        branch_mix_seed(span_seed, 19u));
-    maybe_queue_forks(mid, delta, mag);
-    build_midpoint_span(ctx, mid, q, level + 1u, max_levels, fork_order,
-                        tree_depth, energy, speed_scale, right_chi,
-                        branch_mix_seed(span_seed, 41u));
   }
 
   // Computes encoded hop units and run time_unit_code for one run, returning
@@ -2475,6 +2537,10 @@ private:
       uint8_t &out_main_last_run) {
     ScratchScope guard(scratch_arena_a);
     auto *scratch = scratch_arena_a.allocate_n<detail::PlanBuildScratch>(1);
+    ScratchScope guard_b(scratch_arena_b);
+    static constexpr size_t TASK_STACK_CAP = 64u;
+    auto *task_stack =
+        scratch_arena_b.allocate_n<detail::MidpointTask>(TASK_STACK_CAP);
 
     PlanBuildContext ctx{};
     ctx.self = this;
@@ -2526,7 +2592,8 @@ private:
     ctx.cur_pos = start_p;
 
     build_midpoint_span(ctx, start_p, end_p, 0u, params.subdivisions, 0u,
-                        generation, energy, speed_scale, chirality, node_seed);
+                        generation, energy, speed_scale, chirality, node_seed,
+                        task_stack, TASK_STACK_CAP);
     ctx.aborted = false; // Main run truncation stops only extra forks.
 
     // Record main run completion state before building BFS forks.
@@ -2603,7 +2670,7 @@ private:
       build_midpoint_span(ctx, pivot, fend, 0u, qf.fork_subs, qf.fork_order,
                           qf.tree_depth, qf.energy, qf.speed_scale,
                           qf.chirality_pos ? int8_t(1) : int8_t(-1),
-                          qf.fork_seed);
+                          qf.fork_seed, task_stack, TASK_STACK_CAP);
 
       if (ctx.aborted || scratch->runs[f_run].node_count < 2u) {
         ctx.run_count = run_before;
@@ -2737,7 +2804,7 @@ private:
     blk->dropped_count = 0u;
     blk->flags = static_cast<uint8_t>(
         (static_cast<uint8_t>(params.fade_curve) & BRANCH_BLOCK_CURVE_MASK) |
-        (is_scan ? BRANCH_BLOCK_SCAN : 0u));
+        (is_scan ? static_cast<uint8_t>(BRANCH_BLOCK_SCAN) : uint8_t{0u}));
     blk->serial = serial;
     blk->base_time = base_q8;
     blk->end_time = base_q8;
@@ -2763,6 +2830,19 @@ private:
         sizeof(BranchBlockHeader) +
         static_cast<size_t>(final_runs) * sizeof(BranchRunHeader);
 
+    uint8_t *hops = scratch_arena_b.allocate_n<uint8_t>(64u);
+    uint8_t *join_indices = is_scan ? scratch_arena_b.allocate_n<uint8_t>(
+                                          std::max<size_t>(scan_join_limit, 1u))
+                                    : nullptr;
+    float *seg_arcs =
+        is_scan ? scratch_arena_b.allocate_n<float>(64u) : nullptr;
+    int16_t *seg_az =
+        is_scan ? scratch_arena_b.allocate_n<int16_t>(64u) : nullptr;
+    uint8_t *seg_turn =
+        is_scan ? scratch_arena_b.allocate_n<uint8_t>(64u) : nullptr;
+    int16_t *node_lat =
+        is_scan ? scratch_arena_b.allocate_n<int16_t>(64u) : nullptr;
+
     for (uint16_t i = 0u; i < final_runs; ++i) {
       const uint8_t old_r = scratch->run_order[i];
       const auto &sr = scratch->runs[old_r];
@@ -2776,7 +2856,7 @@ private:
       dr.energy_u8 = sr.energy_u8;
       dr.gen_and_flags = sr.gen_flags;
 
-      uint8_t hops[64]{};
+      std::memset(hops, 0, 64u);
       const uint32_t life_q8 = compute_gen_life_q8(dr.generation());
       const uint32_t death_q8 = encode_run_hops(
           scratch->node_birth_q8, sr.first_node, sr.node_count, sr.start_q8,
@@ -2786,7 +2866,7 @@ private:
 
       if (is_scan) {
         // Count and populate joined children in this block.
-        uint8_t join_indices[BRANCH_DEFAULT_SCAN_JOIN_LIMIT * 4]{};
+        std::memset(join_indices, 0, std::max<size_t>(scan_join_limit, 1u));
         uint8_t join_cnt = 0u;
         for (uint16_t c = 0u; c < final_runs; ++c) {
           const uint8_t old_c = scratch->run_order[c];
@@ -2832,10 +2912,10 @@ private:
           lat_max = plat;
         }
 
-        float seg_arcs[64]{};
-        int16_t seg_az[64]{};
-        uint8_t seg_turn[64]{};
-        int16_t node_lat[64]{};
+        std::memset(seg_arcs, 0, 64u * sizeof(float));
+        std::memset(seg_az, 0, 64u * sizeof(int16_t));
+        std::memset(seg_turn, 0, 64u);
+        std::memset(node_lat, 0, 64u * sizeof(int16_t));
 
         for (uint8_t k = 0u; k < sr.node_count; ++k) {
           const uint16_t ni = sr.first_node + k;
@@ -3129,6 +3209,8 @@ private:
             ++stats_data.dropped_forks;
           } else {
             ++growing_chain_count;
+            if (rh.generation() > stats_data.max_generation)
+              stats_data.max_generation = rh.generation();
           }
         }
       }
@@ -3558,7 +3640,7 @@ private:
     blk->flags = static_cast<uint8_t>(
         (static_cast<uint8_t>(params.fade_curve) & BRANCH_BLOCK_CURVE_MASK) |
         BRANCH_BLOCK_STEERED | BRANCH_BLOCK_GROWING |
-        (is_scan ? BRANCH_BLOCK_SCAN : 0u));
+        (is_scan ? static_cast<uint8_t>(BRANCH_BLOCK_SCAN) : uint8_t{0u}));
     blk->serial = serial;
     blk->base_time = base_q8;
     const uint32_t life_q8 = compute_gen_life_q8(generation);

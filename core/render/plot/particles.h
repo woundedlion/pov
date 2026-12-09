@@ -13,6 +13,7 @@
 #include "core/render/canvas.h"
 #include "core/engine/concepts.h"
 #include "core/memory.h"
+#include "core/render/plot/polyline.h"
 #include "core/render/plot/raster.h"
 
 /**
@@ -21,32 +22,6 @@
  */
 
 namespace Plot {
-
-/** @brief Tallies a Cartesian trail-gate outcome in the plot profile.
- *  @param result Gate outcome. */
-static inline void
-count_cartesian_trail_gate_result(CartesianTrailGateResult result) {
-  if (result == CartesianTrailGateResult::LATITUDE_REJECT)
-    HS_PLOT_RENDER_COUNT(cartesian_latitude_rejects);
-  else if (result == CartesianTrailGateResult::MERIDIAN_REJECT)
-    HS_PLOT_RENDER_COUNT(cartesian_meridian_rejects);
-  else
-    HS_PLOT_RENDER_COUNT(cartesian_fallbacks);
-}
-
-/** @brief Tallies a trail edge as one-dot or long in the plot profile.
- *  @param one_dot Whether the edge fits one dot. */
-static inline void count_particle_edge_class(bool one_dot) {
-  if (one_dot)
-    HS_PLOT_RENDER_COUNT(one_dot_edges);
-  else
-    HS_PLOT_RENDER_COUNT(long_edges);
-}
-
-/** @brief Tallies an exact-gate fallback in the plot profile. */
-static inline void count_particle_exact_gate_fallback() {
-  HS_PLOT_RENDER_COUNT(exact_gate_fallbacks);
-}
 
 /**
  * @brief Particle System trails.
@@ -126,92 +101,8 @@ struct ParticleSystem {
                            const CartesianQuadrantClip &cartesian_clip,
                            Fragments &trail, std::span<const uint8_t> &vis,
                            PointProjections &projections) {
-    const auto &cr = canvas.clip();
-    const auto xc = cr.x_clip();
-
-    HS_PROFILE(plot_ps_gate);
-    const size_t edges = trail.size() - 1;
-    auto *bits = scratch_arena_a.allocate_n<uint8_t>(edges);
-    bool any = false;
-    if constexpr (HoistableCull) {
-      CartesianTrailGateResult cartesian_result;
-      {
-        HS_PROFILE(plot_ps_cartesian_gate);
-        cartesian_result = cartesian_quadrant_trail_gate(cartesian_clip, trail);
-      }
-      count_cartesian_trail_gate_result(cartesian_result);
-      if (cartesian_result != CartesianTrailGateResult::EXACT_FALLBACK)
-        return false;
-
-      // Per-point rows/columns are shared by every edge; a conservative
-      // whole-trail bound rejects fully-invisible trails first.
-      const TrailGatePrologue pro = trail_gate_prologue<W, H>(cr, xc, trail);
-      if (pro.rejected)
-        return false;
-      const float *rows = pro.rows;
-      const float *cols = pro.cols;
-      // rasterize's single-dot shortcut takes both projections or neither.
-      if (cols != nullptr) {
-        projections = PointProjections::paired({rows, trail.size()},
-                                               {cols, trail.size()});
-      }
-
-      for (size_t e = 0; e < edges; ++e) {
-        HS_PLOT_STALL_START(edge_gate_start);
-        const math::Vector &ea = trail[e].pos;
-        const math::Vector &eb = trail[e + 1].pos;
-        const bool one_dot = edge_fits_one_dot<W, H>(ea, eb);
-        count_particle_edge_class(one_dot);
-        if (one_dot) {
-          bool v = antialiased_dot_visible_in_clip<W, H>(
-              cr, xc, rows[e], cols != nullptr ? cols[e] : 0.0f);
-          if (e + 1 == edges)
-            v = v ||
-                antialiased_dot_visible_in_clip<W, H>(
-                    cr, xc, rows[e + 1], cols != nullptr ? cols[e + 1] : 0.0f);
-          bits[e] = RasterOptions::EDGE_CLASSIFIED |
-                    RasterOptions::EDGE_ONE_DOT |
-                    (v ? RasterOptions::EDGE_VISIBLE : uint8_t{0});
-          if (!v)
-            HS_PLOT_RENDER_COUNT(edge_rejects);
-          any = any || v;
-          HS_PLOT_STALL_STOP(trail_gate, edge_gate_start);
-          continue;
-        }
-        bool v;
-        const RawGeodesicGateResult raw = raw_geodesic_edge_gate<W, H>(
-            cr, xc, rows[e], rows[e + 1], cols != nullptr ? cols[e] : 0.0f,
-            cols != nullptr ? cols[e + 1] : 0.0f, ea, eb);
-        if (raw != RawGeodesicGateResult::EXACT_FALLBACK) {
-          v = raw == RawGeodesicGateResult::VISIBLE;
-        } else {
-          count_particle_exact_gate_fallback();
-          const GeodesicEdgeSpan es = make_geodesic_edge_span(ea, eb);
-          v = exact_geodesic_edge_visible_hoisted<W, H>(cr, xc, rows, cols, e,
-                                                        ea, eb, es);
-        }
-        bits[e] = RasterOptions::EDGE_CLASSIFIED |
-                  (v ? RasterOptions::EDGE_VISIBLE : uint8_t{0});
-        if (!v)
-          HS_PLOT_RENDER_COUNT(edge_rejects);
-        any = any || v;
-        HS_PLOT_STALL_STOP(trail_gate, edge_gate_start);
-      }
-    } else {
-      for (size_t e = 0; e < edges; ++e) {
-        bits[e] = edge_visible_in_clip<W, H>(pipeline, cr, xc, trail[e].pos,
-                                             trail[e + 1].pos, nullptr)
-                      ? RasterOptions::EDGE_VISIBLE
-                      : uint8_t{0};
-        any = any || bits[e] != 0;
-      }
-    }
-    if (!any)
-      return false;
-    HS_PLOT_RENDER_COUNT(visible_trails);
-    vis = {bits, edges};
-
-    return true;
+    return Polyline::prepare_trail_visibility<W, H, HoistableCull>(
+        pipeline, canvas, cartesian_clip, trail, vis, projections);
   }
 
   /** @brief Sampling stride declared by the particle system, or 1.
@@ -336,36 +227,10 @@ struct ParticleSystem {
         apply_vertex_shader(vertex_shader, trail);
       }
 
-      // Trail-level gate: per-edge cull verdicts from the position-shaded
-      // points; a trail with no visible edge skips the deferred pass and
-      // rasterize.
-      std::span<const uint8_t> vis;
-      PointProjections projections;
-      if (clip_active &&
-          !prepare_trail_visibility<W, H, HoistableCull>(
-              pipeline, canvas, cartesian_clip, trail, vis, projections))
-        continue;
-      if (!clip_active)
-        HS_PLOT_RENDER_COUNT(visible_trails);
-
-      if constexpr (!std::is_same_v<std::remove_cvref_t<DeferredShaderT>,
-                                    std::nullptr_t>) {
-        if (has_deferred_shader) {
-          HS_PROFILE(plot_ps_deferred);
-          for (size_t k = 0; k < trail.size(); ++k)
-            deferred_shader(FragmentRegisters(trail[k]), orig[k]);
-        }
-      }
-      {
-        HS_PROFILE(plot_ps_raster);
-        rasterize<W, H,
-                  RasterConfig{.single_pass =
-                                   SinglePassRaster && SAMPLE_STRIDE == 1,
-                               .open_geodesic = true}>(
-            pipeline, canvas, trail, fragment_shader,
-            {.projection = RasterProjection::geodesic(vis),
-             .point_projections = projections});
-      }
+      Polyline::draw_prepared<W, H, HoistableCull,
+                              SinglePassRaster && SAMPLE_STRIDE == 1, false>(
+          pipeline, canvas, cartesian_clip, clip_active, trail, orig,
+          has_deferred_shader, fragment_shader, deferred_shader);
     }
   }
 

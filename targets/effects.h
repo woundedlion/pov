@@ -19,6 +19,7 @@
 #include "targets/composed_effect_includes.h"
 #include "effects/BZReactionDiffusion.h"
 #include "effects/Fishbowl.h"
+#include "effects/ForkFest.h"
 #include "effects/Galaxies.h"
 #include "effects/Comets.h"
 #include "effects/DisplacementField.h"
@@ -64,6 +65,7 @@
 #define HS_EFFECT_LIST(X)                                                      \
   X(BZReactionDiffusion)                                                       \
   X(Fishbowl)                                                                  \
+  X(ForkFest)                                                                  \
   X(Comets)                                                                    \
   X(Millefiori)                                                                \
   X(GridSpace)                                                                 \

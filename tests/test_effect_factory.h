@@ -58,6 +58,7 @@ constexpr std::array IDENTITY_GOLDENS{
     IdentityGolden{"Filigree", "filigree", "ember-tracery",
                    0x93A1CED5CC691796ULL},
     IdentityGolden{"Fishbowl", "fishbowl", "Fishbowl", 0x3F899529C749D7A0ULL},
+    IdentityGolden{"ForkFest", "fork-fest", "fork-fest", 0xDC34BA6408245856ULL},
     IdentityGolden{"FourStrokeStars", "four-stroke-stars", "four-stroke-stars",
                    0x7296F0362C36E782ULL},
     IdentityGolden{"Galaxies", "galaxies", "Galaxies", 0x9874FB9E47360D77ULL},
@@ -376,6 +377,7 @@ inline void test_fixed_preset_ids() {
                     {"noise", "balls"});
   expect_preset_ids(hs_wasm::find_factory_entry<96, 20>("Fishbowl"),
                     {"fire-trail"});
+  expect_preset_ids(hs_wasm::find_factory_entry<96, 20>("ForkFest"), {"storm"});
 }
 
 /**

@@ -14,6 +14,8 @@
 #include "core/render/plot/raster.h"
 #include "core/render/plot/shapes.h"
 #include "core/render/plot/mesh.h"
+#include "core/render/plot/polyline.h"
+#include "core/render/plot/branch_forest.h"
 #include "core/render/plot/particles.h"
 #include "core/render/plot/chords.h"
 #include "core/render/plot/point_route.h"

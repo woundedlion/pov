@@ -262,19 +262,7 @@ private:
       if constexpr (TIMED_SHADE) {
         const int left = static_cast<int>(floorf(b.x));
         if (b.x != float(left) && (left + 1) % (W / 2) == 0) {
-          using Splat = Filter::Screen::AntiAlias<W, H>;
-          auto pass = [&](float x, float y, const Pixel &color, float age,
-                          float alpha) HS_HOT_INLINE {
-            sink.plot(canvas, static_cast<int>(x), static_cast<int>(y), color,
-                      age, alpha);
-          };
-          for (int tap = left; tap <= left + 1; ++tap) {
-            const int column = math::fast_wrap(tap, W);
-            const Color4 own =
-                shade(Spacetime::SamplingSurface<W>::time(column));
-            Splat::column_taps(b.x, b.y, own.color, 0.0f, own.alpha, column,
-                               pass);
-          }
+          plot_stationary_seam(sink, canvas, b, left, shade);
           return;
         }
         c = shade(Spacetime::SamplingSurface<W>::time(b.x));
@@ -528,6 +516,29 @@ private:
     const float high_bound = fmaxf(high, start.x * high_z - start.z * high_x) +
                              fmaxf(0.0f, offset.x * high_z - offset.z * high_x);
     return inside_columns(low_bound, high_bound, 0.0f);
+  }
+
+  /** @brief Emits a stationary point straddling an arm seam.
+   * @tparam Sink,Shade Destination and timed color callable.
+   * @param sink,canvas Destination.
+   * @param b Projected pixel position.
+   * @param left Left tap column index before wrapping.
+   * @param shade Sample color evaluator. */
+  template <typename Sink, typename Shade>
+  HS_FLASH_MEMBER void plot_stationary_seam(Sink &sink, Canvas &canvas,
+                                            const math::PixelCoords &b,
+                                            int left, Shade &shade) const {
+    using Splat = Filter::Screen::AntiAlias<W, H>;
+    auto pass = [&](float x, float y, const Pixel &color, float age,
+                    float alpha) HS_HOT_INLINE {
+      sink.plot(canvas, static_cast<int>(x), static_cast<int>(y), color, age,
+                alpha);
+    };
+    for (int tap = left; tap <= left + 1; ++tap) {
+      const int column = math::fast_wrap(tap, W);
+      const Color4 own = shade(Spacetime::SamplingSurface<W>::time(column));
+      Splat::column_taps(b.x, b.y, own.color, 0.0f, own.alpha, column, pass);
+    }
   }
 
   /**

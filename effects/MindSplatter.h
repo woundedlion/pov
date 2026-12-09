@@ -784,6 +784,8 @@ private:
     const Spacetime::PoseTable &poses = *timed_filters.pose_table(canvas);
     const math::RotationMatrix start_pose = poses.at(0);
     const math::RotationMatrix end_pose = poses.at(poses.times());
+    const math::RotationMatrix end_to_start =
+        math::rotation_between(end_pose, start_pose);
     filters.prepare(canvas);
 
     ScratchScope chunk_scope(scratch_arena_a);
@@ -878,7 +880,9 @@ private:
             {starts[j], starts[j - 1]}, {world[j], world[j - 1]}, STEADY_POINTS,
             [&](float s)
                 HS_HOT_INLINE { return shade(trail[j], trail[j - 1], s); },
-            store, flush_edge, nullptr, true);
+            store, flush_edge,
+            (!moving_warp && trail[j].turn == 0.0f) ? &end_to_start : nullptr,
+            true);
       }
     }
     flush();

@@ -11,6 +11,8 @@
 #include "tests/death/fixtures.h"
 #include "core/render/placement_binding.h"
 #include "core/render/plot/column_chain.h"
+#include "core/render/plot/polyline.h"
+#include "core/render/plot/raster.h"
 
 namespace hs_test::death_tests {
 
@@ -1146,6 +1148,46 @@ inline void case_placement_binds_orient_slice() {
   Filter::World::OrientSlice slice(std::span<const math::Orientation<>>(slices),
                                    math::Y_AXIS);
   (void)Render::bind_single_valued(slice);
+}
+
+/** @brief Polyline column chains require composed poses when transform is not identity. */
+inline void case_polyline_column_chains_missing_poses() {
+  constexpr int W = 32, H = 16;
+  DeathEffect effect(W, H);
+  Canvas canvas(effect);
+  const math::MobiusParams identity;
+  Render::MobiusPlacement placement(identity);
+  placement.advance();
+  Pipeline<W, H, Filter::World::Mobius> pipeline{
+      Filter::World::Mobius(placement)};
+  auto dummy = [](const auto &, float, const math::RotationMatrix &,
+                  const math::RotationMatrix &, const math::RotationMatrix &,
+                  auto &) {};
+  Plot::Polyline::run_column_chains<W, H, 2>(pipeline, canvas, nullptr, 0.0f,
+                                             dummy);
+}
+
+/** @brief open_geodesic rasterize rejects omit_end unless allow_omit_end is set. */
+inline void case_open_geodesic_rejects_omit_end() {
+  constexpr int W = 32, H = 16;
+  DeathEffect effect(W, H);
+  Canvas canvas(effect);
+  Pipeline<W, H> pipeline;
+  uint8_t storage[512];
+  Arena arena(storage, sizeof(storage));
+  Fragments pts(arena, 2);
+  pts.push_back(Fragment{math::Vector(1, 0, 0)});
+  pts.push_back(Fragment{math::Vector(0, 1, 0)});
+  auto shader = [](const math::Vector &, Fragment &f) {
+    f.color = Color4(Pixel(1, 0, 0), 1.0f);
+  };
+  constexpr Plot::RasterConfig CFG{.open_geodesic = true,
+                                   .allow_omit_end = false};
+  Plot::RasterOptions opts{};
+  Plot::rasterize<W, H, CFG>(pipeline, canvas, pts, shader, opts);
+  death_admitted();
+  opts.omit_end = opaque(true);
+  Plot::rasterize<W, H, CFG>(pipeline, canvas, pts, shader, opts);
 }
 
 } // namespace hs_test::death_tests

@@ -124,6 +124,8 @@ struct RasterConfig {
    * geodesic polyline.
    */
   bool open_geodesic = false;
+  /** Honor opts.omit_end even when open_geodesic compiles out loops and planar charts. */
+  bool allow_omit_end = false;
   /** Recompute v0/v1 from the rendered planar perimeter. */
   bool derive_planar_arc_registers = true;
   /** Interpolate source fragment registers at each adaptive sample. */

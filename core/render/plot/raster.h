@@ -498,6 +498,7 @@ static void rasterize(PipelineT &pipeline, Canvas &canvas,
                       RasterOptions opts = {}) {
   constexpr bool SINGLE_PASS = Cfg.single_pass;
   constexpr bool OPEN_GEODESIC = Cfg.open_geodesic;
+  constexpr bool ALLOW_OMIT_END = Cfg.allow_omit_end;
   constexpr bool DERIVE_PLANAR_ARC_REGISTERS = Cfg.derive_planar_arc_registers;
   constexpr bool INTERPOLATE_REGISTERS = Cfg.interpolate_registers;
   constexpr RasterSamplingPolicy SAMPLING_POLICY = Cfg.sampling_policy;
@@ -505,7 +506,8 @@ static void rasterize(PipelineT &pipeline, Canvas &canvas,
       !SINGLE_PASS && SAMPLING_POLICY != RasterSamplingPolicy::DEFAULT;
   if constexpr (OPEN_GEODESIC)
     HS_CHECK(!opts.loop.is_closed() && opts.projection.basis() == nullptr &&
-                 !opts.omit_end && opts.loop.seam() == nullptr,
+                 (ALLOW_OMIT_END || !opts.omit_end) &&
+                 opts.loop.seam() == nullptr,
              "open_geodesic rasterize takes no loop, planar or omit-end "
              "options");
   if constexpr (SAMPLING_POLICY == RasterSamplingPolicy::DEFAULT)
@@ -541,7 +543,8 @@ static void rasterize(PipelineT &pipeline, Canvas &canvas,
   const bool close_loop = OPEN_GEODESIC ? false : opts.loop.is_closed();
   const math::Basis *planar_basis =
       OPEN_GEODESIC ? nullptr : opts.projection.basis();
-  const bool omit_end = OPEN_GEODESIC ? false : opts.omit_end;
+  const bool omit_end =
+      (OPEN_GEODESIC && !ALLOW_OMIT_END) ? false : opts.omit_end;
   const uint8_t *edge_flags = opts.projection.flags().data();
   const float *point_rows = opts.point_projections.rows();
   const float *point_cols = opts.point_projections.cols();
