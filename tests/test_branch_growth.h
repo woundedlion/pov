@@ -748,6 +748,76 @@ inline void test_scan_simplification_and_join_limits() {
   HS_EXPECT_TRUE(snap_before == snap_after);
 }
 
+/** @brief Relay root spawns stagger across frames and adaptive subdivisions cap short arcs. */
+inline void test_relay_stagger_and_adaptive_subdivisions() {
+  // Relay roots stagger over [0, stagger_sec) while BURST spawns all roots at once.
+  OwnedSim<TestSim> relay_sim(sizeof(TestSim) + 262144u, 16.0f);
+  BranchingParams rp{};
+  rp.growth_mode = BranchGrowthMode::RELAY;
+  rp.root_layout = BranchRootLayout::BIPOLAR;
+  rp.seeds = 8u;
+  rp.max_depth = 1u;
+  rp.span_arc = 1.55f;
+  rp.growth_speed = 2.6f;
+  rp.fade_seconds = 1.9f;
+  rp.subdivisions = 2u;
+  rp.fork_depth = 0u;
+  rp.noise_type = BranchNoiseType::NONE;
+  relay_sim.sim->regrow(rp);
+  HS_EXPECT_EQ(relay_sim.sim->stats().live_blocks, 1u);
+
+  for (int f = 0; f < 16; ++f)
+    relay_sim.sim->advance(1.0f);
+  HS_EXPECT_GE(relay_sim.sim->stats().live_blocks, 8u);
+  uint32_t prev_base = 0u;
+  uint32_t distinct_bases = 0u;
+  for (const BranchBlockHeader *b = relay_sim.sim->first_block(); b;
+       b = relay_sim.sim->next_block(b)) {
+    if (b->slot == 0xFFFFu)
+      continue;
+    if (distinct_bases == 0u || b->base_time != prev_base) {
+      ++distinct_bases;
+      prev_base = b->base_time;
+    }
+  }
+  HS_EXPECT_GT(distinct_bases, 1u);
+
+  BranchingParams bp = rp;
+  bp.growth_mode = BranchGrowthMode::BURST;
+  bp.seeds = 4u;
+  relay_sim.sim->regrow(bp);
+  HS_EXPECT_EQ(relay_sim.sim->stats().live_blocks, 4u);
+
+  // Adaptive subdivisions keep long arcs at full depth and cap short arcs near 0.05 rad.
+  auto count_nodes_for_arc = [&](BranchMidpointMode motif, uint8_t subdivs,
+                                 float span_arc) -> uint32_t {
+    OwnedSim<TestSim> sim(sizeof(TestSim) + 262144u, 16.0f);
+    BranchingParams ap{};
+    ap.growth_mode = BranchGrowthMode::BURST;
+    ap.root_layout = BranchRootLayout::SINGLE;
+    ap.seeds = 1u;
+    ap.max_depth = 1u;
+    ap.span_arc = span_arc;
+    ap.midpoint_mode = motif;
+    ap.subdivisions = subdivs;
+    ap.fork_depth = 0u;
+    ap.jaggedness = 0.0f;
+    ap.noise_type = BranchNoiseType::NONE;
+    ap.interval_jitter = 0.0f;
+    ap.angle_jitter = 0.0f;
+    sim.sim->regrow(ap);
+    return sim.sim->stats().live_nodes;
+  };
+
+  HS_EXPECT_EQ(count_nodes_for_arc(BranchMidpointMode::LIGHTNING, 5u, 1.55f),
+               33u);
+  HS_EXPECT_EQ(count_nodes_for_arc(BranchMidpointMode::LIGHTNING, 5u, 0.14f),
+               5u);
+  HS_EXPECT_EQ(count_nodes_for_arc(BranchMidpointMode::LIGHTNING, 5u, 0.03f),
+               2u);
+  HS_EXPECT_GT(count_nodes_for_arc(BranchMidpointMode::KOCH, 4u, 1.57f), 200u);
+}
+
 /**
  * @brief ForkFest presets fit the shipping forest capacities in Plot and Scan modes.
  * @details Reports live storage, counts, drops, and noise evaluations over two
@@ -835,6 +905,7 @@ inline int run_branch_growth_tests() {
   HS_RUN(test_overflow_drop_and_recovery);
   HS_RUN(test_scan_metadata_invariants);
   HS_RUN(test_scan_simplification_and_join_limits);
+  HS_RUN(test_relay_stagger_and_adaptive_subdivisions);
   HS_RUN(test_shipping_preset_sweep);
   return fixture.result();
 }

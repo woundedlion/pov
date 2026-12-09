@@ -188,6 +188,8 @@ inline constexpr uint16_t BRANCH_MAX_TIP_CAP = 512u;
 inline constexpr float BRANCH_MAX_ARC_STEP = 0.024f;
 /// Maximum planned leaf chord arc in radians.
 inline constexpr float BRANCH_MAX_PLAN_ARC = 0.1f;
+/// Minimum target leaf arc in radians (~2.3 px at W=288) for adaptive subdivision.
+inline constexpr float BRANCH_MIN_SUBDIV_ARC = 0.05f;
 /// Maximum duration of a single hop in seconds.
 inline constexpr float BRANCH_MAX_HOP_SECONDS = 16.0f;
 /// Maximum pool capacity addressable by 16-bit 4-byte word offsets.
@@ -985,6 +987,34 @@ inline void motif_subdivision_info(BranchMidpointMode mode, uint8_t requested,
     out_max = requested;
     out_base = 2u;
   }
+}
+
+/**
+ * @brief Caps requested subdivision depth so leaf segments stay near or above
+ *        BRANCH_MIN_SUBDIV_ARC.
+ * @param mode Midpoint motif.
+ * @param requested Requested subdivision depth.
+ * @param span_arc Great-circle arc of the span in radians.
+ * @param out_max Receives effective maximum subdivision depth.
+ * @param out_base Receives number of subspans per subdivision.
+ */
+inline void adaptive_subdivision_info(BranchMidpointMode mode,
+                                      uint8_t requested, float span_arc,
+                                      uint8_t &out_max, uint32_t &out_base) {
+  motif_subdivision_info(mode, requested, out_max, out_base);
+  if (out_max == 0u)
+    return;
+  const float shrink =
+      mode == BranchMidpointMode::KOCH
+          ? 3.0f
+          : (mode == BranchMidpointMode::FLOWSNAKE ? 2.65f : 2.0f);
+  float leaf_arc = span_arc;
+  uint8_t levels = 0u;
+  while (levels < out_max && leaf_arc > BRANCH_MIN_SUBDIV_ARC) {
+    leaf_arc /= shrink;
+    ++levels;
+  }
+  out_max = levels;
 }
 
 /// Scratch layout used during one single-call plan build inside 16 KB.
@@ -2459,10 +2489,12 @@ private:
                            detail::MidpointTask *task_stack, size_t task_cap) {
     if (ctx.aborted)
       return;
+    const float total_arc =
+        acosf(hs::clamp(math::dot(start_p, end_p), -1.0f, 1.0f));
     uint8_t eff_max = 0u;
     uint32_t m_base = 2u;
-    detail::motif_subdivision_info(params.midpoint_mode, max_levels, eff_max,
-                                   m_base);
+    detail::adaptive_subdivision_info(params.midpoint_mode, max_levels,
+                                      total_arc, eff_max, m_base);
 
     auto queue_forks_at = [&](const math::Vector &pivot, const math::Vector &q,
                               uint8_t level, uint32_t span_seed, float delta,
@@ -2865,9 +2897,11 @@ private:
                             ? scan_run_limit
                             : BRANCH_PLOT_RUN_NODES;
 
+    const float main_arc =
+        acosf(hs::clamp(math::dot(start_p, end_p), -1.0f, 1.0f));
     uint32_t m_base = 2u;
-    detail::motif_subdivision_info(params.midpoint_mode, params.subdivisions,
-                                   ctx.effective_max, m_base);
+    detail::adaptive_subdivision_info(params.midpoint_mode, params.subdivisions,
+                                      main_arc, ctx.effective_max, m_base);
     uint32_t main_bound = 1u;
     for (uint8_t k = 0; k < ctx.effective_max; ++k)
       main_bound *= m_base;
@@ -3486,6 +3520,55 @@ private:
       const uint8_t n = root_count_for(params.seeds);
       const uint8_t max_relay =
           params.root_layout == BranchRootLayout::CAGE ? 4u : n;
+      if (ev.ordinal > 0u) {
+        const uint8_t total = ev.block_slot != 0xFFFFu && ev.block_slot > 0u
+                                  ? static_cast<uint8_t>(ev.block_slot)
+                                  : n;
+        const uint8_t idx = static_cast<uint8_t>(ev.ordinal - 1u);
+        const uint32_t seq = spawn_counter++;
+        const uint32_t n_seed = branch_mix_seed(params.seed, seq * 7919u + 17u);
+        if (growing_chain_count < params.max_active_tips) {
+          spawn_root_tip(idx, total, n_seed, ev.time_q8, idx < max_relay);
+        } else {
+          ++stats_data.dropped_spawns;
+        }
+        break;
+      }
+
+      if (params.growth_mode == BranchGrowthMode::RELAY && n > 1u) {
+        const float span_sec =
+            fmaxf(0.03f, params.span_arc) / fmaxf(0.01f, params.growth_speed);
+        float cycle_sec = span_sec;
+        const float step_ratio =
+            fmaxf(0.05f, params.fork_scale) / fmaxf(0.05f, params.speed_scale);
+        float gen_sec = span_sec;
+        for (uint8_t d = 1u; d < params.max_depth; ++d) {
+          gen_sec *= step_ratio;
+          cycle_sec += gen_sec;
+          if (cycle_sec >= params.fade_seconds)
+            break;
+        }
+        const float stagger_sec = fminf(cycle_sec, params.fade_seconds);
+        const uint32_t stagger_q8 = seconds_to_q8(stagger_sec);
+
+        const uint32_t seq0 = spawn_counter++;
+        const uint32_t seed0 = branch_mix_seed(params.seed, seq0 * 7919u + 17u);
+        if (growing_chain_count < params.max_active_tips) {
+          spawn_root_tip(0u, n, seed0, ev.time_q8, 0u < max_relay);
+        } else {
+          ++stats_data.dropped_spawns;
+        }
+        for (uint8_t i = 1u; i < n; ++i) {
+          const uint32_t delay_q8 = static_cast<uint32_t>(
+              (static_cast<uint64_t>(stagger_q8) * i) / n);
+          push_event({ev.time_q8 + delay_q8, next_serial++,
+                      static_cast<uint16_t>(n),
+                      static_cast<uint8_t>(BranchEventKind::BURST_RESPAWN),
+                      static_cast<uint8_t>(i + 1u)});
+        }
+        break;
+      }
+
       const uint32_t base_serial = spawn_counter;
       spawn_counter += n;
       for (uint8_t i = 0; i < n; ++i) {
