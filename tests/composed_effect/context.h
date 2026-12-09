@@ -108,6 +108,10 @@ using effects_tests::preset_params;
 using effects_tests::SMALL_H;
 using effects_tests::SMALL_W;
 
+/** @brief Prepared-tuple index of RiverStones' colorize node. */
+inline constexpr size_t RIVER_STONES_PALETTE =
+    RiverStones<SMALL_W, SMALL_H>::RenderPipeline::NODE_COUNT - 4;
+
 /** @brief Renders a probe and inspects its last retained frame.
  * @tparam FX Probe effect type.
  * @tparam Inspect Frame inspection callback type.

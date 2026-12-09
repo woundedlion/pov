@@ -18,10 +18,6 @@
 
 namespace hs_test::composed_effect_tests {
 
-/** @brief Prepared-tuple index of RiverStones' colorize node. */
-inline constexpr size_t RIVER_STONES_PALETTE =
-    RiverStones<SMALL_W, SMALL_H>::RenderPipeline::NODE_COUNT - 4;
-
 /** @brief A modulation layer with editable sources observes the affine distance. */
 inline void test_modulation_stack_observes_warp_distance() {
   using namespace Pullback;
@@ -157,8 +153,7 @@ inline void test_modulation_stack_near_unit_directions() {
   const auto compare = [&](const math::Vector &v, uint32_t norm_bits) {
     HS_CONTEXT("squared length bits", norm_bits);
 #if !HS_TEST_FAST_MATH
-    HS_EXPECT_EQ(std::bit_cast<uint32_t>(v.x * v.x + v.y * v.y + v.z * v.z),
-                 norm_bits);
+    HS_EXPECT_EQ(bits(v.x * v.x + v.y * v.y + v.z * v.z), norm_bits);
 #endif
     const FieldSample field{0.47f, 0.61f, v, 0.0f};
     auto expected = Color::apply_generated_palette(field, palette);
@@ -180,12 +175,9 @@ inline void test_modulation_stack_near_unit_directions() {
     compare_component(sampled.z, normalized.z);
     HS_EXPECT_NEAR(actual.alpha, reference.alpha, 1e-6f);
 #else
-    HS_EXPECT_EQ(std::bit_cast<uint32_t>(sampled.x),
-                 std::bit_cast<uint32_t>(normalized.x));
-    HS_EXPECT_EQ(std::bit_cast<uint32_t>(sampled.y),
-                 std::bit_cast<uint32_t>(normalized.y));
-    HS_EXPECT_EQ(std::bit_cast<uint32_t>(sampled.z),
-                 std::bit_cast<uint32_t>(normalized.z));
+    HS_EXPECT_EQ(bits(sampled.x), bits(normalized.x));
+    HS_EXPECT_EQ(bits(sampled.y), bits(normalized.y));
+    HS_EXPECT_EQ(bits(sampled.z), bits(normalized.z));
     HS_EXPECT_EQ(actual.alpha, reference.alpha);
 #endif
     HS_EXPECT_EQ(actual.color, reference.color);

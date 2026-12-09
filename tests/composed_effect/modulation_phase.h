@@ -550,24 +550,24 @@ inline void test_river_stones_modulation_morph() {
       HS_CONTEXT("transition tick", static_cast<int>(tick));
       const auto &state = ComposedFrameWhiteBox::current_frame(effect);
       const auto prepared = Pipeline::prepare_stages(state);
-      const auto &layer = std::get<6>(prepared);
+      const auto &layer = std::get<RIVER_STONES_PALETTE + 1>(prepared);
       HS_EXPECT_EQ(std::get<1>(prepared).track_path,
                    Color::modulation_active(layer) &&
                        (layer.source == Pattern::SourceKind::DISPLACEMENT ||
                         (layer.path_mix.active() &&
                          layer.path_mix.path_amount != 0.0f)));
-      const auto &palette = std::get<5>(prepared);
+      const auto &palette = std::get<RIVER_STONES_PALETTE>(prepared);
+      const auto &lift = std::get<RIVER_STONES_PALETTE + 2>(prepared);
+      const auto &mask = std::get<RIVER_STONES_PALETTE + 3>(prepared);
       const Color::ModulationStack<3, HUE, LIFT, OPACITY> stack(
-          palette, true,
-          {&layer, &std::get<7>(prepared), &std::get<8>(prepared)});
+          palette, true, {&layer, &lift, &mask});
       const Color::ModulationState unit_hue{nullptr,
                                             nullptr,
                                             Pattern::SourceKind::DISPLACEMENT,
                                             {M::HUE_ROTATION, 1.0f},
                                             true};
-      const Color::ModulationStack<3> reference(
-          palette, true,
-          {&unit_hue, &std::get<7>(prepared), &std::get<8>(prepared)});
+      const Color::ModulationStack<3> reference(palette, true,
+                                                {&unit_hue, &lift, &mask});
       const float progress =
           edge.easing(static_cast<float>(tick) / edge.frames);
       for (float path : {0.0f, 0.09f, 0.42f, 0.97f}) {

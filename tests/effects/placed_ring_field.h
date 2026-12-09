@@ -17,15 +17,6 @@
 
 namespace hs_test::effects_tests {
 
-template <int W, int H>
-int placed_weave_lit_pixels(const PlacedRingField<W, H> &effect) {
-  int lit = 0;
-  for (int y = 0; y < H; ++y)
-    for (int x = 0; x < W; ++x)
-      lit += !is_black(effect.get_pixel(x, y));
-  return lit;
-}
-
 struct PlacedRingFieldWhiteBox {
   static void check_medial_crossings() {
     reset_globals();
@@ -183,9 +174,10 @@ struct PlacedRingFieldWhiteBox {
   }
 
   static void check_registry_solids() {
+    constexpr int W = 96, H = 20;
     reset_globals();
     const ScopedTemporalSampling sampling(false);
-    PlacedRingField<96, 20> effect;
+    PlacedRingField<W, H> effect;
     effect.init();
 
     HS_REQUIRED_PARAM(base_mesh, effect, "Base Mesh");
@@ -209,7 +201,7 @@ struct PlacedRingFieldWhiteBox {
     draw_pinned_frame(effect, static_cast<int>(Solids::BASE_MESH_COUNT));
     HS_EXPECT_EQ(effect.prepared_solid,
                  Solids::BaseMesh::PENTAGONAL_HEXECONTAHEDRON);
-    HS_EXPECT_GT(placed_weave_lit_pixels(effect), 0);
+    HS_EXPECT_GT((count_lit_region<W, H>(effect)), size_t{0});
 
     HS_EXPECT_EQ(effect.updateParameter(
                      "Base Mesh", static_cast<float>(Solids::BaseMesh::CUBE)),
@@ -217,7 +209,7 @@ struct PlacedRingFieldWhiteBox {
     draw_pinned_frame(effect, static_cast<int>(Solids::BASE_MESH_COUNT) + 1);
     HS_EXPECT_EQ(effect.prepared_solid, Solids::BaseMesh::CUBE);
     HS_EXPECT_EQ(effect.weave_edges.size(), size_t{24});
-    HS_EXPECT_GT(placed_weave_lit_pixels(effect), 0);
+    HS_EXPECT_GT((count_lit_region<W, H>(effect)), size_t{0});
   }
 
   static void expect_face_winding(const PlacedRingField<96, 20> &effect,
@@ -311,7 +303,7 @@ inline void test_placed_ring_field_static_material() {
     };
 
     draw_pinned_frame(effect, 0);
-    HS_EXPECT_GT(placed_weave_lit_pixels(effect), 0);
+    HS_EXPECT_GT((count_lit_region<W, H>(effect)), size_t{0});
     const auto initial_hash = frame_hash<W, H>(effect);
     const auto initial_material = material_at_probes();
     for (int tick = 1; tick <= 8; ++tick) {
@@ -329,19 +321,20 @@ inline void test_placed_ring_field_static_material() {
 }
 
 inline void test_placed_ring_field_material_opacity() {
+  constexpr int W = 96, H = 20;
   reset_globals();
   const ScopedTemporalSampling sampling(false);
-  PlacedRingField<96, 20> effect;
+  PlacedRingField<W, H> effect;
   effect.init();
   effect.profile_select_preset(0);
   draw_pinned_frame(effect, 0);
-  HS_EXPECT_GT(placed_weave_lit_pixels(effect), 0);
+  HS_EXPECT_GT((count_lit_region<W, H>(effect)), size_t{0});
   HS_EXPECT_EQ(effect.updateParameter("Opacity at Value 0", 0.0f),
                ParamSetResult::APPLIED);
   HS_EXPECT_EQ(effect.updateParameter("Opacity at Value 1", 0.0f),
                ParamSetResult::APPLIED);
   draw_pinned_frame(effect, 1);
-  HS_EXPECT_EQ(placed_weave_lit_pixels(effect), 0);
+  HS_EXPECT_EQ((count_lit_region<W, H>(effect)), size_t{0});
 }
 
 inline void test_placed_ring_field_full_size() {
@@ -360,9 +353,9 @@ inline void test_placed_ring_field_full_size() {
       HS_EXPECT_EQ(after.plot - before.plot, 1u);
       HS_EXPECT_EQ(after.field, before.field);
       HS_EXPECT_EQ(after.scan, before.scan);
-      const int lit = placed_weave_lit_pixels(effect);
-      HS_EXPECT_GT(lit, W / 4);
-      HS_EXPECT_LT(lit, W * H / 4);
+      const size_t lit = count_lit_region<W, H>(effect);
+      HS_EXPECT_GT(lit, size_t{W / 4});
+      HS_EXPECT_LT(lit, size_t{W * H / 4});
     }
   }
 }
@@ -413,7 +406,7 @@ inline void test_placed_ring_field_material_renders() {
     }
   }
   HS_EXPECT_GT(colored, 10);
-  HS_EXPECT_LT(placed_weave_lit_pixels(effect), W * H / 2);
+  HS_EXPECT_LT((count_lit_region<W, H>(effect)), size_t{W * H / 2});
 }
 
 } // namespace hs_test::effects_tests

@@ -35,7 +35,7 @@ def inline_conflicts(source: str) -> list[int]:
         tokens = list(re.finditer(
             r"\b(?:(?P<placement>HS_FLASH_INLINE|HS_FLASH_MEMBER|HS_SIZE_FLASH_MEMBER"
             r"|HS_COLD|HS_HOT_FLASH_MEMBER|HS_LATE_FLASH_MEMBER|HS_HOT_ITCM_MEMBER"
-            r"|HS_ITCM_MEMBER|HS_NOINLINE_NOCLONE)"
+            r"|HS_ITCM_MEMBER|HS_NOINLINE_NOCLONE|FASTRUN|FLASHMEM)"
             r"|(?P<inline>HS_HOT_INLINE|(?:__)?always_inline(?:__)?))\b",
             declaration))
         kinds = {token.lastgroup for token in tokens}
@@ -66,6 +66,8 @@ class InlineAttributeTests(unittest.TestCase):
             "HS_HOT_ITCM_MEMBER HS_HOT_INLINE void f();",
             "HS_ITCM_MEMBER HS_HOT_INLINE void f();",
             "HS_NOINLINE_NOCLONE HS_HOT_INLINE void f();",
+            "FASTRUN HS_HOT_INLINE void f();",
+            "FLASHMEM __attribute__((always_inline)) void f();",
         ):
             with self.subTest(source=source):
                 self.assertTrue(inline_conflicts(source))
@@ -81,7 +83,8 @@ class InlineAttributeTests(unittest.TestCase):
     def test_accepts_distinct_declarations(self):
         self.assertEqual(inline_conflicts(
             "HS_FLASH_INLINE void setup(); HS_FLASH_MEMBER void init(); "
-            "HS_SIZE_FLASH_MEMBER void start(); HS_O3_FN HS_HOT_INLINE void shade() {}"), [])
+            "HS_SIZE_FLASH_MEMBER void start(); HS_O3_FN HS_HOT_INLINE void shade() {} "
+            "FASTRUN void hot(); FLASHMEM void cold();"), [])
 
     def test_ignores_comments_strings_and_preprocessor_conditions(self):
         self.assertEqual(inline_conflicts(

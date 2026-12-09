@@ -175,11 +175,12 @@ inline void test_octet_preparation_matches_world_events() {
   TraceFixture fixture;
   Trace::Settings &settings = fixture.settings;
   settings.pixel_half_angle = .018f;
-  int lit = 0;
   for (const auto domain : {Raycast::SamplingDomain::SPATIAL_3D,
                             Raycast::SamplingDomain::SLICE_4D}) {
+    int lit = 0;
     settings.domain = domain;
     const bool slice = domain == Raycast::SamplingDomain::SLICE_4D;
+    HS_CONTEXT(slice ? "SLICE_4D" : "SPATIAL_3D");
     settings.center = {{.231f, -.437f, .719f, slice ? .383f : 0.0f}};
     settings.embedding = math::Mat4::identity();
     math::rotate_plane(settings.embedding, 0, 1, .31f);
@@ -205,8 +206,8 @@ inline void test_octet_preparation_matches_world_events() {
         }
       }
     }
+    HS_EXPECT_GT(lit, 10);
   }
-  HS_EXPECT_GT(lit, 10);
 }
 
 /** @brief Distant octet centres match a metric-aware periodic oracle. */

@@ -50,20 +50,13 @@ template <typename M> inline void classify_in_scratch(M &mesh, Arena &target) {
 }
 
 /**
- * @brief Whether two ramps agree bit-exactly in RGB at t = 0, 0.5 and 1.
+ * @brief Compares both ramps' full color and opacity tables.
  * @param got Ramp under test.
  * @param want Expected ramp.
- * @return True when every probed sample matches.
+ * @return True when every entry matches exactly.
  */
 inline bool ramp_matches(const BakedPalette &got, const BakedPalette &want) {
-  for (float t : {0.0f, 0.5f, 1.0f}) {
-    const Color4 g = got.get(t);
-    const Color4 w = want.get(t);
-    if (g.color.r != w.color.r || g.color.g != w.color.g ||
-        g.color.b != w.color.b)
-      return false;
-  }
-  return true;
+  return got.same_entries(want);
 }
 
 } // namespace hs_test::conway_morph_tests

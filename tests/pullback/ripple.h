@@ -109,6 +109,23 @@ inline void test_pullback_ripple_burst_centers() {
   }
 }
 
+/** @brief Builds one explicitly phased ripple wave.
+ * @param center Unit ripple center.
+ * @param phase Wave crest distance in radians.
+ * @param amplitude Peak displacement in radians.
+ * @return Prepared ripple with refreshed rejection bounds. */
+inline Pullback::Surface::PreparedRipple
+ripple_test_wave(const math::Vector &center, float phase, float amplitude) {
+  Animation::RippleWave wave;
+  wave.center = center;
+  wave.phase = phase;
+  wave.amplitude = amplitude;
+  wave.decay = 0.0f;
+  wave.thickness = 0.7f;
+  wave.sync();
+  return {wave};
+}
+
 /** @brief Cached group support preserves angular composition at support edges. */
 inline void test_pullback_single_center_ripple_support() {
   using namespace Pullback::SphereAnimation;
@@ -178,13 +195,8 @@ inline void test_pullback_single_center_ripple_support() {
   HS_EXPECT_VEC(a.sphere, b.sphere, 0.0f);
   PreparedRipples polar;
   polar.count = 1;
+  polar.waves[0] = ripple_test_wave(math::Y_AXIS, 0.25f, 0.15f);
   auto &front = polar.waves[0].ripple;
-  front.center = math::Y_AXIS;
-  front.phase = 0.25f;
-  front.amplitude = 0.15f;
-  front.thickness = 0.7f;
-  front.decay = 0.0f;
-  front.sync();
   const SupportedRipples guarded{polar};
   const math::Vector pole_view{0.01f, sqrtf(1.0f - 0.0001f), 0.0f};
   const auto safe = supported_ripples(pole_view, guarded);
@@ -243,23 +255,6 @@ inline void test_pullback_periodic_ripple() {
       midpoint, Pullback::Surface::prepare_ripple(params, 1.0f), true);
   HS_EXPECT_VEC(wrapped.sphere, start.sphere, 0.0f);
   HS_EXPECT_EQ(wrapped.path_length, start.path_length);
-}
-
-/** @brief Builds one explicitly phased ripple wave.
- * @param center Unit ripple center.
- * @param phase Wave crest distance in radians.
- * @param amplitude Peak displacement in radians.
- * @return Prepared ripple with refreshed rejection bounds. */
-inline Pullback::Surface::PreparedRipple
-ripple_test_wave(const math::Vector &center, float phase, float amplitude) {
-  Animation::RippleWave wave;
-  wave.center = center;
-  wave.phase = phase;
-  wave.amplitude = amplitude;
-  wave.decay = 0.0f;
-  wave.thickness = 0.7f;
-  wave.sync();
-  return {wave};
 }
 
 /** @brief Applies the individual ripple kernels in their supplied order.

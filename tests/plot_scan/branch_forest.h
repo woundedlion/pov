@@ -26,6 +26,21 @@ namespace branch_forest_detail {
 template <int W>
 using TestForest = Animation::BranchGrowth<W, 65536, 128, 128, 256>;
 
+/** @brief Applies the chain's lifetime gate and optional fade.
+ * @tparam ForestT Branch simulation type.
+ * @param age Node age in frames.
+ * @param life Node lifetime in frames.
+ * @param curve Stored fade curve.
+ * @param faded Whether to evaluate the fade inside the lifetime gate.
+ * @return Opacity for the node age. */
+template <typename ForestT>
+float chain_alpha(float age, float life, Animation::BranchFadeCurve curve,
+                  bool faded = true) {
+  if (age < 0.0f || age >= life)
+    return 0.0f;
+  return faded ? ForestT::fade_alpha(curve, age / life) : 1.0f;
+}
+
 inline Animation::BranchingParams make_test_params(
     Animation::BranchGrowthMode mode = Animation::BranchGrowthMode::CONTINUOUS,
     Animation::BranchRootLayout layout = Animation::BranchRootLayout::SINGLE) {
@@ -95,12 +110,8 @@ inline std::vector<Pixel> render_frame_time_pixels(
   auto bind = [&](const Plot::BranchChainMeta &m) { bound = m; };
   auto shader = [&](const math::Vector &, Fragment &f) {
     const float age = f.v1 + bound.frame_span_frames;
-    if (age < 0.0f || age >= bound.life_frames) {
-      f.color = Color4(Pixel(), 0.0f);
-      return;
-    }
     const float a =
-        ForestT::fade_alpha(bound.fade_curve, age / bound.life_frames) *
+        chain_alpha<ForestT>(age, bound.life_frames, bound.fade_curve) *
         alpha_scale;
     f.color = Color4(Pixel(60000, 32000, 12000), a);
   };
@@ -209,11 +220,10 @@ inline void test_branch_forest_every_visible_node_plotted_once() {
     auto bind = [&](const Plot::BranchChainMeta &m) { bound = m; };
     auto shader = [&](const math::Vector &, Fragment &f) {
       const float age = f.v1 + bound.frame_span_frames;
-      if (age < 0.0f || age >= bound.life_frames) {
-        f.color = Color4(Pixel(), 0.0f);
-        return;
-      }
-      f.color = Color4(Pixel(65535, 65535, 65535), 1.0f);
+      const float a = branch_forest_detail::chain_alpha<
+          branch_forest_detail::TestForest<W>>(age, bound.life_frames,
+                                               bound.fade_curve, false);
+      f.color = Color4(Pixel(65535, 65535, 65535), a);
     };
     if (split_pieces)
       Plot::BranchForest::draw_frame_time<W, H, 3, false>(*forest, rec, canvas,
@@ -360,11 +370,9 @@ inline void test_branch_forest_column_time_zero_spin_matches_frame_time() {
     Pipeline<W, H, AA> pipeline{AA()};
     auto col_shade = [&](const Plot::BranchChainAttr &attr, float age_start,
                          float, float time) {
-      const float age = age_start + time;
-      if (age < 0.0f || age >= attr.life_frames)
-        return Color4(Pixel(), 0.0f);
-      const float a = branch_forest_detail::TestForest<W>::fade_alpha(
-          attr.fade_curve(), age / attr.life_frames);
+      const float a = branch_forest_detail::chain_alpha<
+          branch_forest_detail::TestForest<W>>(
+          age_start + time, attr.life_frames, attr.fade_curve());
       return Color4(Pixel(60000, 32000, 12000), a);
     };
     Plot::BranchForest::draw_column_time<W, H, 128, 32, 4, false>(
@@ -419,11 +427,9 @@ inline void test_branch_forest_column_time_spin_growth_and_mobius() {
 
     auto col_shade = [&](const Plot::BranchChainAttr &attr, float age_start,
                          float, float time) {
-      const float age = age_start + time;
-      if (age < 0.0f || age >= attr.life_frames)
-        return Color4(Pixel(), 0.0f);
-      const float a = branch_forest_detail::TestForest<W>::fade_alpha(
-          attr.fade_curve(), age / attr.life_frames);
+      const float a = branch_forest_detail::chain_alpha<
+          branch_forest_detail::TestForest<W>>(
+          age_start + time, attr.life_frames, attr.fade_curve());
       return Color4(Pixel(60000, 45000, 20000), a);
     };
     std::vector<Pixel> frame1;
@@ -438,17 +444,10 @@ inline void test_branch_forest_column_time_spin_growth_and_mobius() {
     HS_EXPECT_GT(energy, uint64_t{0});
 
     // Frozen column reference: each column col sees rigid pose at t(col).
-    int matched_cols = 0;
-    int col_lit = 0;
+    int mismatched_cols = 0;
+    int reference_lit = 0;
     for (int col = 0; col < W; ++col) {
       const float col_t = Spacetime::SamplingSurface<W>::time(col);
-      bool has_ct = false;
-      for (int y = 0; y < H; ++y)
-        if (!is_black(frame1[size_t(y) * W + col]))
-          has_ct = true;
-      if (!has_ct)
-        continue;
-      ++col_lit;
       StubEffect ref_fx(W, H);
       ref_fx.set_clip(0, H, col, col + 1);
       Canvas ref_cv(ref_fx);
@@ -463,33 +462,33 @@ inline void test_branch_forest_column_time_spin_growth_and_mobius() {
       auto bind = [&](const Plot::BranchChainMeta &m) { bmeta = m; };
       auto fsh = [&](const math::Vector &, Fragment &f) {
         const float age = f.v1 + bmeta.frame_span_frames;
-        if (age < 0.0f || age >= bmeta.life_frames) {
-          f.color = Color4(Pixel(), 0.0f);
-          return;
-        }
-        const float a = branch_forest_detail::TestForest<W>::fade_alpha(
-            bmeta.fade_curve, age / bmeta.life_frames);
+        const float a = branch_forest_detail::chain_alpha<
+            branch_forest_detail::TestForest<W>>(age, bmeta.life_frames,
+                                                 bmeta.fade_curve);
         f.color = Color4(Pixel(60000, 45000, 20000), a);
       };
       Plot::BranchForest::draw_frame_time<W, H, 32, false>(
           *forest, ref_pipe, ref_cv, bind, fsh, eval_q8,
           [&](const math::Vector &v) { return col_rot.apply(v); });
-      bool ref_or_neighbor = false;
-      for (int dc : {-1, 0, 1}) {
-        const int c2 = (col + dc + W) % W;
-        for (int y = 0; y < H; ++y) {
-          if (!is_black(ref_cv(c2, y)) ||
-              !is_black(frame1[size_t(y) * W + col])) {
-            if (!is_black(ref_cv(col, y)))
-              ref_or_neighbor = true;
-          }
+      const auto timed_lit = [&](int y) {
+        return !is_black(frame1[size_t(y) * W + col]);
+      };
+      const auto ref_lit = [&](int y) { return !is_black(ref_cv(col, y)); };
+      bool mismatch = false;
+      for (int y = 0; y < H; ++y) {
+        reference_lit += ref_lit(y);
+        bool timed_near = false, ref_near = false;
+        for (int row = std::max(0, y - 1); row < std::min(H, y + 2); ++row) {
+          timed_near |= timed_lit(row);
+          ref_near |= ref_lit(row);
         }
+        mismatch |= (timed_lit(y) && !ref_near) || (ref_lit(y) && !timed_near);
       }
-      if (ref_or_neighbor)
-        ++matched_cols;
+      mismatched_cols += mismatch;
     }
-    HS_EXPECT_GT(col_lit, 0);
-    HS_EXPECT_GT(matched_cols, 0);
+    HS_EXPECT_GT(reference_lit, 0);
+    // Allow isolated differences at the two arm seams and the growth front.
+    HS_EXPECT_LE(mismatched_cols, 4);
 
     // Growth gate bound (§6.3): no sample lights a column ahead of birth by
     // more than 1 / (W/2 - dx) frames.
@@ -547,10 +546,10 @@ inline void test_branch_forest_column_time_spin_growth_and_mobius() {
 
     auto col_shade = [&](const Plot::BranchChainAttr &attr, float age_start,
                          float, float time) {
-      const float age = age_start + time;
-      if (age < 0.0f || age >= attr.life_frames)
-        return Color4(Pixel(), 0.0f);
-      return Color4(Pixel(65535, 30000, 45000), 1.0f);
+      const float a = branch_forest_detail::chain_alpha<
+          branch_forest_detail::TestForest<W>>(
+          age_start + time, attr.life_frames, attr.fade_curve(), false);
+      return Color4(Pixel(65535, 30000, 45000), a);
     };
     Plot::BranchForest::draw_column_time<W, H, 128, 32, 4, false>(
         *forest, mobius_pipe, sink, canvas, col_shade);

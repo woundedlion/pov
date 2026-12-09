@@ -18,6 +18,7 @@
 #include <vector>
 
 #include "core/animation/branch_growth.h"
+#include "effects/ForkFest.h"
 #include "tests/test_fixture.h"
 #include "tests/test_harness.h"
 
@@ -27,11 +28,9 @@ namespace branch_growth_tests {
 using Animation::BRANCH_DEFAULT_SCAN_JOIN_LIMIT;
 using Animation::BRANCH_DEFAULT_SCAN_RUN;
 using Animation::BRANCH_DEFAULT_SCAN_SIDESHOOT_RESERVE;
-using Animation::BRANCH_MAX_ARC_STEP;
 using Animation::BRANCH_REBASE_THRESHOLD;
 using Animation::BRANCH_TIME_SCALE;
 using Animation::BranchBlockHeader;
-using Animation::BranchColorMode;
 using Animation::BranchEvent;
 using Animation::BranchEventKind;
 using Animation::BranchFadeCurve;
@@ -42,20 +41,18 @@ using Animation::BranchJoinedEntry;
 using Animation::BranchMidpointMode;
 using Animation::BranchNoiseField;
 using Animation::BranchNoiseType;
-using Animation::BranchPalette;
 using Animation::BranchPlotNode;
 using Animation::BranchRootLayout;
 using Animation::BranchRunHeader;
 using Animation::BranchScanGroupRecord;
 using Animation::BranchScanNode;
-using Animation::BranchSteeringMode;
 using Animation::BranchStroke;
 using Animation::BranchTip;
 
 /// Simulation with reduced pool and table capacities.
 using TestSim = BranchGrowth<144, 65536, 128, 128, 256>;
-/// Simulation with expanded capacities for preset sweeps.
-using LargeSim = BranchGrowth<144, 147456, 768, 512, 768>;
+/// Shipping presets and simulation capacities for the Phantasm.
+using ForkFestFixture = ForkFest<288, 144>;
 
 /**
  * @brief Heap-backed simulation fixture.
@@ -77,291 +74,6 @@ template <typename SimT> struct OwnedSim {
     sim->init(arena, fps);
   }
 };
-
-/**
- * @param idx Preset index. Unlisted indices select mycelium.
- * @return Active settings for the selected sweep preset.
- */
-inline BranchingParams make_sweep_preset(int idx) {
-  BranchingParams p{};
-  constexpr float DEG = math::PI_F / 180.0f;
-  switch (idx) {
-  case 0: // storm
-    return p;
-  case 1: // relay
-    p.growth_mode = BranchGrowthMode::RELAY;
-    p.root_layout = BranchRootLayout::SINGLE;
-    p.seeds = 2;
-    p.branch_angle_rad = 38.0f * DEG;
-    p.asymmetry = 0.06f;
-    p.span_arc = 1.15f;
-    p.fork_scale = 0.66f;
-    p.speed_scale = 0.86f;
-    p.angle_jitter = 0.30f;
-    p.interval_jitter = 0.22f;
-    p.leader_bias = 0.76f;
-    p.termination_chance = 0.08f;
-    p.spiral = 0.12f;
-    p.jaggedness = 0.30f;
-    p.roughness = 0.88f;
-    p.midpoint_fork = 0.62f;
-    p.growth_speed = 2.2f;
-    p.spawn_rate = 2.5f;
-    p.max_active_tips = 384;
-    p.fade_seconds = 3.4f;
-    p.fork_ttl = 0.62f;
-    p.noise_type = BranchNoiseType::SIMPLEX;
-    p.steering_mode = BranchSteeringMode::DEFLECT;
-    p.noise_speed = 0.95f;
-    p.noise_drift = 0.24f;
-    p.noise_scale = 2.8f;
-    p.noise_strength = 1.25f;
-    p.smoothing = 0.35f;
-    return p;
-  case 2: // tendrils
-    p.growth_mode = BranchGrowthMode::RELAY;
-    p.root_layout = BranchRootLayout::EQUATOR;
-    p.seeds = 3;
-    p.branch_angle_rad = 34.0f * DEG;
-    p.asymmetry = 0.0f;
-    p.span_arc = 1.35f;
-    p.fork_scale = 0.68f;
-    p.speed_scale = 0.90f;
-    p.angle_jitter = 0.22f;
-    p.interval_jitter = 0.18f;
-    p.leader_bias = 0.65f;
-    p.termination_chance = 0.06f;
-    p.spiral = 0.14f;
-    p.subdivisions = 0;
-    p.fork_depth = 2;
-    p.jaggedness = 0.24f;
-    p.roughness = 0.90f;
-    p.midpoint_fork = 0.56f;
-    p.growth_speed = 1.2f;
-    p.spawn_rate = 2.0f;
-    p.max_active_tips = 320;
-    p.fade_seconds = 5.2f;
-    p.fade_curve = BranchFadeCurve::SMOOTH;
-    p.fork_ttl = 0.74f;
-    p.noise_type = BranchNoiseType::CURL;
-    p.steering_mode = BranchSteeringMode::DEFLECT;
-    p.noise_speed = 0.65f;
-    p.noise_drift = 0.22f;
-    p.noise_scale = 2.3f;
-    p.noise_strength = 1.55f;
-    p.smoothing = 0.72f;
-    p.palette = BranchPalette::BIOLUMINESCENT;
-    return p;
-  case 3: // cesaro
-    p.growth_mode = BranchGrowthMode::BURST;
-    p.root_layout = BranchRootLayout::LOOP;
-    p.seeds = 4;
-    p.branch_angle_rad = 82.0f * DEG;
-    p.asymmetry = 0.0f;
-    p.span_arc = 1.57f;
-    p.fork_scale = 0.42f;
-    p.speed_scale = 0.88f;
-    p.angle_jitter = 0.0f;
-    p.interval_jitter = 0.0f;
-    p.leader_bias = 0.90f;
-    p.termination_chance = 0.0f;
-    p.midpoint_mode = BranchMidpointMode::KOCH;
-    p.subdivisions = 4;
-    p.fork_depth = 2;
-    p.jaggedness = 0.44f;
-    p.roughness = 0.98f;
-    p.midpoint_fork = 0.14f;
-    p.midpoint_bias = -0.25f;
-    p.growth_speed = 1.35f;
-    p.max_active_tips = 384;
-    p.fade_seconds = 5.5f;
-    p.fade_curve = BranchFadeCurve::CRISP;
-    p.fork_ttl = 0.78f;
-    p.noise_type = BranchNoiseType::RIDGED;
-    p.steering_mode = BranchSteeringMode::DEFLECT;
-    p.noise_speed = 0.40f;
-    p.noise_drift = 0.10f;
-    p.noise_scale = 2.4f;
-    p.noise_strength = 0.25f;
-    p.octaves = 2;
-    p.smoothing = 0.92f;
-    p.palette = BranchPalette::LICHEN;
-    return p;
-  case 4: // meander
-    p.growth_mode = BranchGrowthMode::CONTINUOUS;
-    p.root_layout = BranchRootLayout::CAGE;
-    p.seeds = 8;
-    p.branch_angle_rad = 60.0f * DEG;
-    p.asymmetry = 0.0f;
-    p.span_arc = 1.57f;
-    p.fork_scale = 0.50f;
-    p.speed_scale = 0.86f;
-    p.angle_jitter = 0.08f;
-    p.interval_jitter = 0.06f;
-    p.leader_bias = 0.80f;
-    p.termination_chance = 0.0f;
-    p.midpoint_mode = BranchMidpointMode::FLOWSNAKE;
-    p.subdivisions = 4;
-    p.fork_depth = 2;
-    p.jaggedness = 0.34f;
-    p.roughness = 0.96f;
-    p.midpoint_fork = 0.24f;
-    p.growth_speed = 1.15f;
-    p.spawn_rate = 2.2f;
-    p.max_active_tips = 384;
-    p.fade_seconds = 6.2f;
-    p.fade_curve = BranchFadeCurve::SMOOTH;
-    p.fork_ttl = 0.72f;
-    p.noise_type = BranchNoiseType::CURL;
-    p.steering_mode = BranchSteeringMode::ALIGN;
-    p.noise_speed = 0.48f;
-    p.noise_drift = 0.15f;
-    p.noise_scale = 2.2f;
-    p.noise_strength = 0.65f;
-    p.smoothing = 0.85f;
-    return p;
-  case 5: // vicsek
-    p.growth_mode = BranchGrowthMode::BURST;
-    p.root_layout = BranchRootLayout::SINGLE;
-    p.seeds = 6;
-    p.max_depth = 4;
-    p.branches = 3;
-    p.branch_angle_rad = 60.0f * DEG;
-    p.asymmetry = 0.0f;
-    p.span_arc = 0.34f;
-    p.fork_scale = 0.66f;
-    p.speed_scale = 0.86f;
-    p.angle_jitter = 0.02f;
-    p.interval_jitter = 0.02f;
-    p.leader_bias = 0.82f;
-    p.termination_chance = 0.0f;
-    p.midpoint_mode = BranchMidpointMode::KOCH;
-    p.subdivisions = 2;
-    p.fork_depth = 2;
-    p.jaggedness = 0.20f;
-    p.roughness = 0.95f;
-    p.midpoint_fork = 0.28f;
-    p.growth_speed = 0.85f;
-    p.spawn_rate = 1.5f;
-    p.max_active_tips = 512;
-    p.fade_seconds = 6.8f;
-    p.fade_curve = BranchFadeCurve::CRISP;
-    p.fork_ttl = 0.80f;
-    p.noise_type = BranchNoiseType::RIDGED;
-    p.steering_mode = BranchSteeringMode::MODULATED;
-    p.noise_speed = 0.30f;
-    p.noise_drift = 0.06f;
-    p.noise_scale = 3.4f;
-    p.noise_strength = 0.45f;
-    p.octaves = 2;
-    p.smoothing = 0.85f;
-    return p;
-  case 6: // romanesco
-    p.growth_mode = BranchGrowthMode::CONTINUOUS;
-    p.root_layout = BranchRootLayout::SYMMETRIC;
-    p.seeds = 5;
-    p.max_depth = 7;
-    p.branches = 2;
-    p.branch_angle_rad = 54.0f * DEG;
-    p.asymmetry = 0.58f;
-    p.span_arc = 0.28f;
-    p.fork_scale = 0.78f;
-    p.speed_scale = 0.92f;
-    p.angle_jitter = 0.06f;
-    p.interval_jitter = 0.08f;
-    p.leader_bias = 0.88f;
-    p.termination_chance = 0.04f;
-    p.spiral = 1.05f;
-    p.subdivisions = 0;
-    p.fork_depth = 0;
-    p.midpoint_fork = 0.0f;
-    p.growth_speed = 1.05f;
-    p.spawn_rate = 2.0f;
-    p.max_active_tips = 320;
-    p.fade_seconds = 6.4f;
-    p.fade_curve = BranchFadeCurve::SMOOTH;
-    p.fork_ttl = 0.68f;
-    p.noise_type = BranchNoiseType::CURL;
-    p.steering_mode = BranchSteeringMode::DEFLECT;
-    p.noise_speed = 0.45f;
-    p.noise_drift = 0.15f;
-    p.noise_scale = 1.9f;
-    p.noise_strength = 0.65f;
-    p.smoothing = 0.80f;
-    return p;
-  case 7: // lichtenberg
-    p.growth_mode = BranchGrowthMode::CONTINUOUS;
-    p.root_layout = BranchRootLayout::SCATTER;
-    p.seeds = 3;
-    p.max_depth = 4;
-    p.branches = 2;
-    p.branch_angle_rad = 40.0f * DEG;
-    p.asymmetry = 0.12f;
-    p.span_arc = 0.42f;
-    p.fork_scale = 0.70f;
-    p.speed_scale = 0.88f;
-    p.angle_jitter = 0.32f;
-    p.interval_jitter = 0.28f;
-    p.leader_bias = 0.55f;
-    p.termination_chance = 0.12f;
-    p.midpoint_mode = BranchMidpointMode::LIGHTNING;
-    p.subdivisions = 4;
-    p.fork_depth = 4;
-    p.jaggedness = 0.24f;
-    p.roughness = 0.90f;
-    p.midpoint_fork = 0.48f;
-    p.midpoint_bias = 0.08f;
-    p.growth_speed = 1.25f;
-    p.spawn_rate = 2.4f;
-    p.max_active_tips = 384;
-    p.fade_seconds = 4.8f;
-    p.fade_curve = BranchFadeCurve::AFTERGLOW;
-    p.fork_ttl = 0.52f;
-    p.noise_type = BranchNoiseType::RIDGED;
-    p.steering_mode = BranchSteeringMode::MODULATED;
-    p.noise_speed = 0.70f;
-    p.noise_drift = 0.20f;
-    p.noise_scale = 3.6f;
-    p.noise_strength = 1.6f;
-    p.octaves = 4;
-    p.smoothing = 0.30f;
-    return p;
-  default: // mycelium
-    p.growth_mode = BranchGrowthMode::CONTINUOUS;
-    p.root_layout = BranchRootLayout::SCATTER;
-    p.seeds = 4;
-    p.max_depth = 6;
-    p.branches = 2;
-    p.branch_angle_rad = 32.0f * DEG;
-    p.asymmetry = 0.0f;
-    p.span_arc = 0.24f;
-    p.fork_scale = 0.78f;
-    p.speed_scale = 0.90f;
-    p.angle_jitter = 0.22f;
-    p.interval_jitter = 0.24f;
-    p.leader_bias = 0.28f;
-    p.termination_chance = 0.08f;
-    p.subdivisions = 0;
-    p.fork_depth = 1;
-    p.jaggedness = 0.25f;
-    p.roughness = 0.88f;
-    p.midpoint_fork = 0.25f;
-    p.growth_speed = 0.92f;
-    p.spawn_rate = 2.2f;
-    p.max_active_tips = 256;
-    p.fade_seconds = 5.5f;
-    p.fade_curve = BranchFadeCurve::SMOOTH;
-    p.fork_ttl = 0.76f;
-    p.noise_type = BranchNoiseType::CURL;
-    p.steering_mode = BranchSteeringMode::DEFLECT;
-    p.noise_speed = 0.55f;
-    p.noise_drift = 0.22f;
-    p.noise_scale = 2.4f;
-    p.noise_strength = 1.45f;
-    p.smoothing = 0.68f;
-    return p;
-  }
-}
 
 /** @brief Storage struct sizes satisfy fixed-budget binary layout constraints. */
 inline void test_storage_sizes_and_alignment() {
@@ -436,7 +148,7 @@ inline void test_event_total_order() {
 inline void test_hop_cumulative_and_unit_promotion() {
   // Verify fast hops (unit=1 Q8) and slow multi-second hops (unit promotion).
   OwnedSim<TestSim> fast(sizeof(TestSim) + 262144u, 16.0f);
-  BranchingParams fp = make_sweep_preset(0);
+  BranchingParams fp = ForkFestFixture::STORM_PARAMS;
   fp.subdivisions = 5;
   fp.growth_speed = 3.0f;
   fast.sim->regrow(fp);
@@ -453,7 +165,7 @@ inline void test_hop_cumulative_and_unit_promotion() {
 
   // Very slow steered speed forces hop durations > 254 Q8 ticks -> time_unit_code > 0.
   OwnedSim<TestSim> slow(sizeof(TestSim) + 262144u, 16.0f);
-  BranchingParams sp = make_sweep_preset(2);
+  BranchingParams sp = ForkFestFixture::TENDRILS_PARAMS;
   sp.subdivisions = 0;
   sp.growth_speed = 0.05f;
   slow.sim->regrow(sp);
@@ -469,7 +181,7 @@ inline void test_noise_field_contracts() {
   HS_EXPECT_NEAR(math::noise_sphere_loop_offset(0.25f).length(),
                  math::NOISE_LOOP_RADIUS, 1e-4f);
 
-  BranchingParams p = make_sweep_preset(0);
+  BranchingParams p = ForkFestFixture::STORM_PARAMS;
   p.noise_type = BranchNoiseType::NONE;
   BranchNoiseField nf;
   nf.configure(p);
@@ -545,7 +257,7 @@ inline void test_regrow_resets_noise_phase_mapping() {
 
 /** @brief Steered chains agree closely between 16 fps and 32 fps simulation cadences. */
 inline void test_steered_frame_rate_invariance() {
-  BranchingParams p = make_sweep_preset(2); // tendrils (subdivisions = 0)
+  BranchingParams p = ForkFestFixture::TENDRILS_PARAMS;
   p.animate_noise = false;
 
   OwnedSim<TestSim> sim16(sizeof(TestSim) + 262144u, 16.0f);
@@ -585,7 +297,7 @@ inline void test_motifs_and_root_layouts() {
        {BranchMidpointMode::LIGHTNING, BranchMidpointMode::DRAGON,
         BranchMidpointMode::LEVY, BranchMidpointMode::KOCH,
         BranchMidpointMode::FLOWSNAKE}) {
-    BranchingParams p = make_sweep_preset(3);
+    BranchingParams p = ForkFestFixture::CESARO_PARAMS;
     p.midpoint_mode = motif;
     p.subdivisions = 3;
     OwnedSim<TestSim> o(sizeof(TestSim) + 262144u, 16.0f);
@@ -610,7 +322,7 @@ inline void test_motifs_and_root_layouts() {
         BranchRootLayout::BIPOLAR, BranchRootLayout::EQUATOR,
         BranchRootLayout::SYMMETRIC, BranchRootLayout::LOOP,
         BranchRootLayout::CAGE}) {
-    BranchingParams p = make_sweep_preset(3); // BURST spawns full wave at t=0.
+    BranchingParams p = ForkFestFixture::CESARO_PARAMS;
     p.root_layout = layout;
     p.seeds = 4;
     p.subdivisions = 1;
@@ -626,7 +338,7 @@ inline void test_motifs_and_root_layouts() {
 inline void test_lifecycle_retirement_and_rebase() {
   // Burst mode waits cleanly then respawns a second wave.
   OwnedSim<TestSim> burst(sizeof(TestSim) + 262144u, 16.0f);
-  BranchingParams bp = make_sweep_preset(3);
+  BranchingParams bp = ForkFestFixture::CESARO_PARAMS;
   bp.growth_mode = BranchGrowthMode::BURST;
   bp.fade_seconds = 0.6f;
   bp.growth_speed = 3.0f;
@@ -646,7 +358,7 @@ inline void test_lifecycle_retirement_and_rebase() {
 
   // Relay mode maintains continuous active tips without dropping to zero forever.
   OwnedSim<TestSim> relay(sizeof(TestSim) + 262144u, 16.0f);
-  BranchingParams rp = make_sweep_preset(1);
+  BranchingParams rp = ForkFestFixture::RELAY_PARAMS;
   rp.growth_mode = BranchGrowthMode::RELAY;
   rp.fade_seconds = 1.0f;
   relay.sim->regrow(rp);
@@ -656,7 +368,7 @@ inline void test_lifecycle_retirement_and_rebase() {
 
   // Clock rebase keeps differences and ages invariant after passing BRANCH_REBASE_THRESHOLD.
   OwnedSim<TestSim> rb(sizeof(TestSim) + 262144u, 16.0f);
-  BranchingParams qp = make_sweep_preset(0);
+  BranchingParams qp = ForkFestFixture::STORM_PARAMS;
   rb.sim->regrow(qp);
   const float large_frames =
       static_cast<float>(BRANCH_REBASE_THRESHOLD / BRANCH_TIME_SCALE) + 8.0f;
@@ -716,57 +428,96 @@ inline void test_growing_tip_keeps_run_during_fade_gap() {
 
 /** @brief Structural commit truncates active chains, preserves fading prefix, and reclaims slack. */
 inline void test_structural_commit_and_steered_reclaim() {
-  // Steered early stop via commit_structural reclaims unused reservation on compact_now().
-  OwnedSim<TestSim> steered(sizeof(TestSim) + 262144u, 16.0f);
-  BranchingParams sp =
-      make_sweep_preset(2); // steered, span_arc=1.35 (~57 hops)
-  sp.seeds = 2;
-  sp.root_layout = BranchRootLayout::SINGLE;
+  OwnedSim<TestSim> fixture;
+  TestSim &sim = *fixture.sim;
+  BranchingParams sp = ForkFestFixture::TENDRILS_PARAMS;
+  sp.seeds = 4;
+  sp.span_arc = 2.4f;
+  sp.stroke = BranchStroke::SCAN;
+  sp.fade_curve = BranchFadeCurve::SMOOTH;
   sp.fade_seconds = 2.0f;
-  steered.sim->regrow(sp);
-  steered.sim->advance(
-      2.0f); // only a few hops written so reservation has slack
-  const uint32_t reserved_bytes = steered.sim->stats().pool_bytes;
+  sim.regrow(sp);
+  sim.advance(2.0f);
 
-  BranchingParams next_p = make_sweep_preset(0);
-  next_p.seeds = 1;
-  next_p.root_layout = BranchRootLayout::SINGLE;
-  steered.sim->commit_structural(next_p);
-  steered.sim->compact_now();
-  // Wait: adding new root takes some bytes, so test with commit to 1 tiny root vs reserved_bytes:
-  // Even simpler: compare pool_used before compact vs after compact on a steered block commit!
-  OwnedSim<TestSim> s2(sizeof(TestSim) + 262144u, 16.0f);
-  BranchingParams sp2 = make_sweep_preset(2);
-  sp2.seeds = 4;
-  sp2.span_arc = 2.4f;
-  sp2.stroke = BranchStroke::SCAN; // forces multi-run steered reservation
-  s2.sim->regrow(sp2);
-  s2.sim->advance(2.0f);
-  const size_t before_commit = s2.sim->pool_bytes_used();
-  BranchingParams tiny = sp2;
+  const BranchBlockHeader *first = sim.first_block();
+  const bool has_reservation =
+      first && first->is_scan() && first->is_steered() && first->is_growing() &&
+      first->retired_count == 0u && first->run_count > 1u;
+  HS_EXPECT_TRUE(has_reservation);
+  if (!has_reservation)
+    return;
+  const auto &tail = sim.run_header(*first, first->run_count - 1u);
+  HS_EXPECT_TRUE(tail.is_dead() && tail.node_count == 0u);
+  const uint8_t count = sim.run_header(*first, 0u).node_count;
+  HS_EXPECT_GT(count, uint8_t{1});
+  const uint16_t slot = first->slot;
+  const uint8_t generation = sim.handle(slot).generation;
+  const uint8_t cap = sim.scan_group_record(*first, 0u).joined_cap;
+  std::vector<uint32_t> before_births(count);
+  std::vector<BranchPlotNode> before_nodes;
+  sim.decode_run_births(*first, 0u, before_births.data());
+  for (uint8_t i = 0; i < count; ++i)
+    before_nodes.push_back(sim.read_plot_node(*first, 0u, i));
+  const auto check_survivor = [&]() {
+    const auto *block = sim.block_by_slot(slot, generation);
+    HS_EXPECT_TRUE(block && block->is_scan());
+    if (!block || !block->is_scan())
+      return;
+    HS_EXPECT_EQ(block->fade_curve(), BranchFadeCurve::SMOOTH);
+    HS_EXPECT_FALSE(block->is_growing());
+    const bool has_run = block->retired_count == 0u && block->run_count > 0u;
+    HS_EXPECT_TRUE(has_run);
+    if (!has_run)
+      return;
+    const uint8_t after_count = sim.run_header(*block, 0u).node_count;
+    const uint8_t after_cap = sim.scan_group_record(*block, 0u).joined_cap;
+    HS_EXPECT_EQ(after_count, count);
+    HS_EXPECT_EQ(after_cap, cap);
+    if (after_count != count || after_cap != cap)
+      return;
+    std::vector<uint32_t> after_births(count);
+    sim.decode_run_births(*block, 0u, after_births.data());
+    for (uint8_t i = 0; i < count; ++i) {
+      const auto node = sim.read_plot_node(*block, 0u, i);
+      HS_EXPECT_EQ(node.oct_x, before_nodes[i].oct_x);
+      HS_EXPECT_EQ(node.oct_y, before_nodes[i].oct_y);
+      HS_EXPECT_EQ(after_births[i], before_births[i]);
+    }
+  };
+
+  BranchingParams tiny = sp;
   tiny.seeds = 1;
   tiny.span_arc = 0.05f;
   tiny.subdivisions = 1;
   tiny.fork_depth = 0;
-  s2.sim->commit_structural(tiny);
-  const size_t before_compact = s2.sim->pool_bytes_used();
-  s2.sim->compact_now();
-  const size_t after_compact = s2.sim->pool_bytes_used();
-  HS_EXPECT_TRUE(before_commit > 0u);
-  HS_EXPECT_TRUE(after_compact < before_compact);
-  HS_EXPECT_TRUE(reserved_bytes > 0u);
-
-  // Verify old blocks keep their stroke + fade curve after structural commit changing stroke.
-  const BranchBlockHeader *first = s2.sim->first_block();
-  HS_EXPECT_TRUE(first != nullptr);
-  HS_EXPECT_TRUE(first->is_scan());
+  tiny.stroke = BranchStroke::PLOT;
+  tiny.fade_curve = BranchFadeCurve::CRISP;
+  sim.commit_structural(tiny);
+  {
+    HS_CONTEXT("after structural commit");
+    check_survivor();
+  }
+  const size_t before_compact = sim.pool_bytes_used();
+  sim.compact_now();
+  HS_EXPECT_LT(sim.pool_bytes_used(), before_compact);
+  {
+    HS_CONTEXT("after compaction");
+    check_survivor();
+  }
+  bool new_root = false;
+  for (const auto *block = sim.first_block(); block;
+       block = sim.next_block(block))
+    new_root |= block->slot != 0xFFFFu &&
+                block->retired_count < block->run_count && !block->is_scan() &&
+                block->fade_curve() == BranchFadeCurve::CRISP;
+  HS_EXPECT_TRUE(new_root);
 }
 
 /** @brief Overflow drops spawns/forks deterministically and recovers after fade/compaction. */
 inline void test_overflow_drop_and_recovery() {
   using TinySim = BranchGrowth<144, 4096, 16, 16, 64>;
   OwnedSim<TinySim> tiny(sizeof(TinySim) + 65536u, 16.0f);
-  BranchingParams p = make_sweep_preset(0);
+  BranchingParams p = ForkFestFixture::STORM_PARAMS;
   p.growth_mode = BranchGrowthMode::BURST;
   p.seeds = 12;
   p.fade_seconds = 0.35f;
@@ -792,7 +543,7 @@ inline void test_scan_metadata_invariants() {
   o.sim->set_scan_limits(BRANCH_DEFAULT_SCAN_RUN,
                          BRANCH_DEFAULT_SCAN_JOIN_LIMIT,
                          BRANCH_DEFAULT_SCAN_SIDESHOOT_RESERVE);
-  BranchingParams p = make_sweep_preset(7); // lichtenberg (planned + forks)
+  BranchingParams p = ForkFestFixture::LICHTENBERG_PARAMS;
   p.stroke = BranchStroke::SCAN;
   p.seeds = 2;
   o.sim->regrow(p);
@@ -855,8 +606,7 @@ inline void test_scan_metadata_invariants() {
 /** @brief Scan simplification keeps member_end monotonic, merges flat spans, and preserves fork ends. */
 inline void test_scan_simplification_and_join_limits() {
   OwnedSim<TestSim> o(sizeof(TestSim) + 262144u, 16.0f);
-  BranchingParams p =
-      make_sweep_preset(0); // storm (steered, straight when noise off)
+  BranchingParams p = ForkFestFixture::STORM_PARAMS;
   p.stroke = BranchStroke::SCAN;
   p.noise_type = BranchNoiseType::NONE;
   p.noise_strength = 0.0f;
@@ -911,28 +661,28 @@ inline void test_scan_simplification_and_join_limits() {
 }
 
 /**
- * @brief Host Unknown 1 & Unknown 2 measurement sweep across all 9 presets.
- * @details Prints peak pool bytes, live counts, drops, and noise evals over 16
- * seeds for 120s @ 16 fps in Plot and Scan modes.
+ * @brief ForkFest presets fit the shipping forest capacities in Plot and Scan modes.
+ * @details Reports live storage, counts, drops, and noise evaluations over two
+ * seeds for 60 seconds each at 16 frames per second.
  */
-inline void test_unknown1_preset_sweep() {
-  static constexpr const char *NAMES[9] = {
-      "storm",  "relay",     "tendrils",    "cesaro",  "meander",
-      "vicsek", "romanesco", "lichtenberg", "mycelium"};
-  OwnedSim<LargeSim> o(sizeof(LargeSim) + 262144u, 16.0f);
+inline void test_shipping_preset_sweep() {
+  OwnedSim<ForkFestFixture::Forest> o;
 
   std::printf(
-      "\n[Unknown 1/2 Host Sweep: 9 presets x 2 seeds x 60s @ 16fps]\n");
+      "\n[ForkFest preset sweep: %zu presets x 2 seeds x 60s @ 16 fps]\n",
+      ForkFestFixture::PRESETS.size());
   for (BranchStroke stroke : {BranchStroke::PLOT, BranchStroke::SCAN}) {
     std::printf("  Stroke=%s\n",
                 stroke == BranchStroke::PLOT ? "PLOT" : "SCAN");
-    for (int p_idx = 0; p_idx < 9; ++p_idx) {
+    for (size_t p_idx = 0; p_idx < ForkFestFixture::PRESETS.size(); ++p_idx) {
+      const char *name = ForkFestFixture::PRESET_IDS[p_idx].data();
+      HS_CONTEXT(name);
       uint32_t worst_live_bytes = 0u, worst_blocks = 0u, worst_runs = 0u;
       uint32_t worst_nodes = 0u, worst_tips = 0u, total_drops = 0u;
       uint32_t worst_frame_evals = 0u;
       uint64_t total_evals = 0u;
       for (uint32_t s = 0u; s < 2u; ++s) {
-        BranchingParams p = make_sweep_preset(p_idx);
+        BranchingParams p = ForkFestFixture::PRESETS[p_idx].params;
         p.stroke = stroke;
         p.seed = 1337u + s * 9973u;
         o.sim->regrow(p);
@@ -972,10 +722,9 @@ inline void test_unknown1_preset_sweep() {
       }
       std::printf("    %-11s liveB=%6u blks=%3u runs=%4u nodes=%5u tips=%3u "
                   "maxFrameEvals=%4u drops=%u avgEvals=%llu\n",
-                  NAMES[p_idx], worst_live_bytes, worst_blocks, worst_runs,
-                  worst_nodes, worst_tips, worst_frame_evals, total_drops,
+                  name, worst_live_bytes, worst_blocks, worst_runs, worst_nodes,
+                  worst_tips, worst_frame_evals, total_drops,
                   static_cast<unsigned long long>(total_evals / 2u));
-      HS_EXPECT_TRUE(worst_live_bytes <= LargeSim::POOL_CAPACITY);
       HS_EXPECT_EQ(total_drops, 0u);
     }
   }
@@ -997,7 +746,7 @@ inline int run_branch_growth_tests() {
   HS_RUN(test_overflow_drop_and_recovery);
   HS_RUN(test_scan_metadata_invariants);
   HS_RUN(test_scan_simplification_and_join_limits);
-  HS_RUN(test_unknown1_preset_sweep);
+  HS_RUN(test_shipping_preset_sweep);
   return fixture.result();
 }
 

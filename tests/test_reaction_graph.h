@@ -308,17 +308,47 @@ inline bool is_adjacent(int from, int to) {
 /** @brief Match class against the exact nearest node. */
 enum class LookupClass { EXACT, NEIGHBOR, MISS };
 
-/** @brief Compares a cubemap hit with the brute-force node and its neighbors. */
-inline LookupClass classify_lookup(const ReactionGraph::CubemapLUT &lut,
-                                   const math::Vector &q) {
-  const int best = nearest_node(q);
-  const int found = lut.lookup(q);
+/** @brief Classifies a cubemap hit against an oracle node and its neighbors.
+ * @param best Oracle node.
+ * @param found Node returned by the lookup.
+ * @return The relationship to the oracle node. */
+inline LookupClass classify_lookup(int best, int found) {
   if (found == best)
     return LookupClass::EXACT;
   if (is_adjacent(best, found))
     return LookupClass::NEIGHBOR;
   return LookupClass::MISS;
 }
+
+/** @brief Counts lookup matches by class. */
+struct LookupTally {
+  int exact = 0; ///< Matches to the oracle node.
+  int near = 0;  ///< Matches to a direct neighbor.
+  int miss = 0;  ///< Matches outside the oracle node and its neighbors.
+
+  /** @brief Counts one classified lookup.
+   * @param classification Relationship to the oracle node. */
+  void add(LookupClass classification) {
+    switch (classification) {
+    case LookupClass::EXACT:
+      ++exact;
+      break;
+    case LookupClass::NEIGHBOR:
+      ++near;
+      break;
+    case LookupClass::MISS:
+      ++miss;
+      break;
+    }
+  }
+
+  /** @brief Reports counts for a lookup fixture.
+   * @param label Name of the fixture. */
+  void print(const char *label) const {
+    std::printf("  [info] cubemap %s: %d exact, %d neighbor, %d miss / %d\n",
+                label, exact, near, miss, exact + near + miss);
+  }
+};
 
 /**
  * @brief Every 23rd lattice node's direction maps back to that node or a
@@ -328,23 +358,12 @@ inline LookupClass classify_lookup(const ReactionGraph::CubemapLUT &lut,
 inline void test_cubemap_lut_roundtrip() {
   const auto &lut = built_cubemap_lut();
 
-  int exact = 0, near = 0, miss = 0;
-  for (int i = 0; i < RD_N; i += 23) {
-    int found = lut.lookup(node(i));
-    if (found == i) {
-      ++exact;
-      continue;
-    }
-    const bool adjacent = is_adjacent(i, found);
-    if (adjacent)
-      ++near;
-    else
-      ++miss;
-  }
-  std::printf("  [info] cubemap roundtrip: %d exact, %d neighbor, %d miss\n",
-              exact, near, miss);
-  HS_EXPECT_GT(exact, near);
-  HS_EXPECT_EQ(miss, 0);
+  LookupTally tally;
+  for (int i = 0; i < RD_N; i += 23)
+    tally.add(classify_lookup(i, lut.lookup(node(i))));
+  tally.print("roundtrip");
+  HS_EXPECT_GT(tally.exact, tally.near);
+  HS_EXPECT_EQ(tally.miss, 0);
 }
 
 /**
@@ -357,7 +376,7 @@ inline void test_cubemap_lut_offlattice() {
 
   hs::Pcg32 rng(20240607u);
   const int SAMPLES = 400;
-  int exact = 0, near = 0, miss = 0;
+  LookupTally tally;
   for (int s = 0; s < SAMPLES; ++s) {
     // Reject near-origin draws that normalize unstably.
     math::Vector q;
@@ -371,19 +390,11 @@ inline void test_cubemap_lut_offlattice() {
     } while (len2 < 0.01f);
     q = q.normalized();
 
-    const LookupClass classification = classify_lookup(lut, q);
-    if (classification == LookupClass::EXACT)
-      ++exact;
-    else if (classification == LookupClass::NEIGHBOR)
-      ++near;
-    else
-      ++miss;
+    tally.add(classify_lookup(nearest_node(q), lut.lookup(q)));
   }
-  std::printf(
-      "  [info] cubemap off-lattice: %d exact, %d neighbor, %d miss / %d\n",
-      exact, near, miss, SAMPLES);
-  HS_EXPECT_GT(exact, near);
-  HS_EXPECT_EQ(miss, 0);
+  tally.print("off-lattice");
+  HS_EXPECT_GT(tally.exact, tally.near);
+  HS_EXPECT_EQ(tally.miss, 0);
 }
 
 /**
@@ -395,26 +406,18 @@ inline void test_cubemap_lut_equatorial() {
   const auto &lut = built_cubemap_lut();
 
   const int LONGITUDES = 720;
-  int exact = 0, near = 0, miss = 0;
+  LookupTally tally;
   for (int j = 0; j < LONGITUDES; ++j) {
     float lon = (j + 0.5f) / LONGITUDES * 2.0f * static_cast<float>(PI);
     float y = (j & 1) ? 1e-4f : -1e-4f;
     float r = std::sqrt(1.0f - y * y);
     math::Vector q(std::cos(lon) * r, y, std::sin(lon) * r);
 
-    const LookupClass classification = classify_lookup(lut, q);
-    if (classification == LookupClass::EXACT)
-      ++exact;
-    else if (classification == LookupClass::NEIGHBOR)
-      ++near;
-    else
-      ++miss;
+    tally.add(classify_lookup(nearest_node(q), lut.lookup(q)));
   }
-  std::printf(
-      "  [info] cubemap equatorial: %d exact, %d neighbor, %d miss / %d\n",
-      exact, near, miss, LONGITUDES);
-  HS_EXPECT_GT(exact, near);
-  HS_EXPECT_LE(miss, 12);
+  tally.print("equatorial");
+  HS_EXPECT_GT(tally.exact, tally.near);
+  HS_EXPECT_LE(tally.miss, 12);
 }
 
 /** @brief Row-coherent seeding matches an independent per-texel hill climb and

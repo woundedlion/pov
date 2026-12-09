@@ -78,6 +78,7 @@ struct FeedbackWhiteBox {
   /** @brief Cartesian composite and finish agree at the arm cut. */
   static void test_cartesian_cut_roundoff() {
     constexpr int W = 288, H = 16, X = 143, Y = 8, DOWNSAMPLE = 4;
+    static_assert((X % DOWNSAMPLE) * 4 == DOWNSAMPLE * 3);
     using Feedback = Filter::Pixel::Feedback<W, H>;
     ::Feedback::Style style{};
     Feedback feedback(style);
@@ -96,6 +97,7 @@ struct FeedbackWhiteBox {
     ctx.coverage.ahead_span = spans.data();
     ctx.coverage.cover = cover.data();
     ctx.color.alpha = 1.0f;
+    // dx = 0.2 + slope * 0.75 lands about 5e-6 left of the arm cut.
     const typename Feedback::CellOffsets offsets{0.2f, -0.200005f / 0.75f, 0.0f,
                                                  0.0f};
     feedback.composite_resolved_cell(ctx, nullptr, output.data(), X, X + 1, Y,

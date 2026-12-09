@@ -221,8 +221,8 @@ inline FastNoiseLite make_oracle_noise(std::string_view instance,
 }
 
 template <typename T> T &param_as(In::ChainProgram &program, size_t index) {
-  const auto &layout = program.ops()[index].op->runtime.param;
   void *block = program.param_block(index);
+  const auto &layout = program.ops()[index].op->runtime.param;
   const bool matches = layout.size >= sizeof(T) && layout.align >= alignof(T) &&
                        reinterpret_cast<uintptr_t>(block) % alignof(T) == 0;
   HS_EXPECT_TRUE(matches);
@@ -634,8 +634,8 @@ struct ShaderChainWhiteBox {
 
   /** The committed colorize instance's parameter block. */
   static In::Op::GeneratedPaletteParams &color_params(FX &effect) {
-    return *reinterpret_cast<In::Op::GeneratedPaletteParams *>(
-        effect.program.param_block(static_cast<size_t>(effect.colorize.index)));
+    return param_as<In::Op::GeneratedPaletteParams>(
+        effect.program, static_cast<size_t>(effect.colorize.index));
   }
   static size_t modulation_index(const FX &effect,
                                  std::string_view label = "modulation") {
@@ -659,13 +659,13 @@ struct ShaderChainWhiteBox {
   /** @brief Existing node's parameter block; traps when absent. */
   static In::Op::ModulationParams &
   modulation_params(FX &effect, const char *label = "modulation") {
-    return *reinterpret_cast<In::Op::ModulationParams *>(
-        effect.program.param_block(modulation_index(effect, label)));
+    return param_as<In::Op::ModulationParams>(effect.program,
+                                              modulation_index(effect, label));
   }
   static const In::Op::ModulationClockState &
   modulation_clocks(const FX &effect, std::string_view label = "modulation") {
-    return *static_cast<const In::Op::ModulationClockState *>(
-        effect.program.state_block(modulation_index(effect, label)));
+    return state_as<In::Op::ModulationClockState>(
+        effect.program, modulation_index(effect, label));
   }
   static auto &layer_resources(FX &effect, std::string_view key) {
     return effect.modulation_resources(key);

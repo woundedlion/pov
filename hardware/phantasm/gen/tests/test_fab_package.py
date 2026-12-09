@@ -27,30 +27,25 @@ class ZipMemberTests(unittest.TestCase):
 
     MEMBER = "phantasm-F_Cu.gtl"
     PAYLOAD = b"X000123Y004567D02*\n" * 4000
-    def build_export_zip(self, mtime):
-        with tempfile.TemporaryDirectory() as directory:
-            source = Path(directory) / "phantasm-F_Cu.gtl"
-            source.write_text("G04 gerber*\n", encoding="utf-8")
-            os.utime(source, (mtime, mtime))
-            archive = Path(directory) / fab.ARCHIVE
-            fab.write_upload_zip(directory, [source.name], archive)
-            return archive.read_bytes()
 
-    def test_archive_is_independent_of_source_mtime(self):
-        self.assertEqual(self.build_export_zip(946684800), self.build_export_zip(1700000000))
-
-    def test_member_carries_no_host_metadata(self):
-        info = fab.zip_member("phantasm-F_Cu.gtl")
-        self.assertEqual(info.date_time, (1980, 1, 1, 0, 0, 0))
-        self.assertEqual(info.create_system, 3)
-        self.assertEqual(info.compress_type, zipfile.ZIP_STORED)
-
-    def build_upload_zip(self):
+    def build_upload_zip(self, mtime=None):
         directory = Path(self.enterContext(tempfile.TemporaryDirectory()))
-        (directory / self.MEMBER).write_bytes(self.PAYLOAD)
+        source = directory / self.MEMBER
+        source.write_bytes(self.PAYLOAD)
+        if mtime is not None:
+            os.utime(source, (mtime, mtime))
         path = directory / fab.ARCHIVE
         fab.write_upload_zip(str(directory), [self.MEMBER], str(path))
         return path.read_bytes()
+
+    def test_archive_is_independent_of_source_mtime(self):
+        self.assertEqual(self.build_upload_zip(946684800), self.build_upload_zip(1700000000))
+
+    def test_member_carries_no_host_metadata(self):
+        info = fab.zip_member(self.MEMBER)
+        self.assertEqual(info.date_time, (1980, 1, 1, 0, 0, 0))
+        self.assertEqual(info.create_system, 3)
+        self.assertEqual(info.compress_type, zipfile.ZIP_STORED)
 
     def test_members_are_stored(self):
         with zipfile.ZipFile(io.BytesIO(self.build_upload_zip())) as archive:

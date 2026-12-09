@@ -335,10 +335,15 @@ inline void test_symmetric_snapshot_clock() {
   for (int frame = 0; frame < 7; ++frame)
     WB::advance_without_render(effect);
   const auto saved = effect.snapshot();
+  HS_EXPECT_TRUE(saved.runtime.has_value());
+  if (!saved.runtime)
+    return;
   const auto phase_of = [](const ChainSnapshot &snapshot) {
-    for (const auto &entry : *snapshot.runtime)
-      if (entry.instance == "symmetric")
-        return std::get<In::SourceClockSnapshot>(entry.state).primary;
+    if (snapshot.runtime) {
+      for (const auto &entry : *snapshot.runtime)
+        if (entry.instance == "symmetric")
+          return std::get<In::SourceClockSnapshot>(entry.state).primary;
+    }
     return std::numeric_limits<float>::quiet_NaN();
   };
   HS_EXPECT_NEAR(phase_of(saved), -0.28f, 1e-6f);

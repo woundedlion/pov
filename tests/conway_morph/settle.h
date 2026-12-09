@@ -64,7 +64,7 @@ inline void test_position_legs_preserve_face_palettes() {
   auto draw = [&](Canvas &, const MeshState &, const OpLeg::Shading &sh) {
     ++drawn;
     HS_EXPECT_EQ(sh.faces, faces);
-    for (size_t f = 0; f < faces; ++f)
+    for (size_t f = 0; f < std::min(sh.faces, faces); ++f)
       HS_EXPECT_TRUE(ramp_matches(sh.ramps[sh.face_ramp[f]],
                                   bank.bank.entries[palettes[f]].view()));
   };
@@ -76,6 +76,8 @@ inline void test_position_legs_preserve_face_palettes() {
     drawn = 0;
     const auto &landing = leg.landing();
     HS_EXPECT_EQ(landing.faces, faces);
+    if (landing.faces != faces)
+      return;
     bool same_class_different_palette = false;
     for (size_t f = 0; f < faces; ++f) {
       HS_EXPECT_EQ(landing.from_palette[f], palettes[f]);
