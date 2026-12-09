@@ -173,12 +173,14 @@ build_rotated_scan_line(const math::Vector &a, const math::Vector &b, float th,
 
   out.mid = math::normalized_or(a + b, math::X_AXIS);
   const float r_val = sqrtf(out.mid.x * out.mid.x + out.mid.z * out.mid.z);
-  const float alpha_angle = atan2f(out.mid.z, out.mid.x);
+  const float alpha_angle = math::fast_atan2(out.mid.z, out.mid.x);
   const float cos_half = sqrtf(fmaxf(0.0f, 0.5f * (1.0f + dot_ab)));
   const float sin_half = sqrtf(fmaxf(0.0f, 0.5f * (1.0f - dot_ab)));
   constexpr float AZ_QUANTUM = math::PI_F / 32767.0f;
+  constexpr float FAST_ATAN2_PAD = 0.004f;
   const float cap_radius =
-      fminf(out.len * 0.5f + th + 3.0f * SDF::ANNULAR_ANGLE_PAD + AZ_QUANTUM,
+      fminf(out.len * 0.5f + th + 3.0f * SDF::ANNULAR_ANGLE_PAD + AZ_QUANTUM +
+                FAST_ATAN2_PAD,
             math::PI_F);
   float cos_rad = cos_half * cos_th_pad - sin_half * sin_th_pad;
   float sin_rad = sin_half * cos_th_pad + cos_half * sin_th_pad;
@@ -271,6 +273,8 @@ struct BranchForest {
     if (orientation && !Spacetime::flat_surface()) {
       col_basis =
           Scan::prepare_column_basis<W, H>(scratch_arena_a, *orientation);
+    } else if (canvas.column_basis()) {
+      col_basis = *canvas.column_basis();
     }
     const Scan::ColumnBasis *active_cb =
         (col_basis.azimuth || col_basis.birth > 0.0f) ? &col_basis
@@ -296,8 +300,9 @@ struct BranchForest {
       authored_half[g] = style.line_width * taper * PIXEL_RAD;
       glow_radius[g] = fmaxf(
           PIXEL_RAD, authored_half[g] * (1.0f + 0.35f * style.glow_intensity));
-      const float th_pad =
-          glow_radius[g] + 3.0f * SDF::ANNULAR_ANGLE_PAD + AZ_QUANTUM;
+      constexpr float FAST_ATAN2_PAD = 0.004f;
+      const float th_pad = glow_radius[g] + 3.0f * SDF::ANNULAR_ANGLE_PAD +
+                           AZ_QUANTUM + FAST_ATAN2_PAD;
       cos_th_pad[g] = cosf(th_pad);
       sin_th_pad[g] = sinf(th_pad);
     }
@@ -313,8 +318,8 @@ struct BranchForest {
 
     auto decode_parent_join = [&](const Animation::BranchBlockHeader &blk,
                                   const Animation::BranchRunHeader &rh,
-                                  uint32_t &out_birth_q8,
-                                  uint8_t &out_noise_u7) -> math::Vector {
+                                  uint32_t &out_birth_q8, uint8_t &out_noise_u7)
+                                  HS_HOT_INLINE -> math::Vector {
       if (rh.parent_run != 0xFFu && rh.parent_run >= blk.dropped_count &&
           rh.parent_run < blk.run_count) {
         const auto pn =
@@ -352,8 +357,8 @@ struct BranchForest {
     };
 
     auto decode_first_member = [&](const Animation::BranchBlockHeader &cblk,
-                                   uint8_t crun_idx,
-                                   DecodedMemberEnd &out) -> bool {
+                                   uint8_t crun_idx, DecodedMemberEnd &out)
+                                   HS_HOT_FLASH_MEMBER -> bool {
       const auto &crh = forest.run_header(cblk, crun_idx);
       if (crh.is_dead() || crh.node_count == 0u)
         return false;
@@ -415,7 +420,8 @@ struct BranchForest {
 
     auto child_first_member_eligible =
         [&](const Animation::BranchBlockHeader &cblk, uint8_t crun_idx,
-            DecodedMemberEnd &dm, float &out_weight) -> bool {
+            DecodedMemberEnd &dm, float &out_weight)
+            HS_HOT_FLASH_MEMBER -> bool {
       const auto &crh = forest.run_header(cblk, crun_idx);
       if (crh.is_dead() || crh.is_continuation())
         return false;
@@ -432,10 +438,10 @@ struct BranchForest {
       return out_weight > 0.0f;
     };
 
-    auto is_joined_to_parent = [&](const Animation::BranchBlockHeader &cblk,
-                                   uint8_t crun_idx,
-                                   math::Vector &out_split_plane_world,
-                                   bool &out_has_split_plane) -> bool {
+    auto is_joined_to_parent =
+        [&](const Animation::BranchBlockHeader &cblk, uint8_t crun_idx,
+            math::Vector &out_split_plane_world, bool &out_has_split_plane)
+            HS_HOT_FLASH_MEMBER -> bool {
       const auto &crh = forest.run_header(cblk, crun_idx);
       if (crh.is_continuation() || crh.is_dead())
         return false;
@@ -499,59 +505,66 @@ struct BranchForest {
       return true;
     };
 
-    std::optional<ColumnBasisScope> cb_scope;
-    if (orientation && !Spacetime::flat_surface())
-      cb_scope.emplace(canvas, col_basis);
-
-    auto run_raster = [&](const SDF::Polyline<MAX_LINES> &shape) {
-      const float glow = style.glow_intensity;
-      auto shader = [&](const math::Vector &, Fragment &f,
-                        float time) HS_HOT_INLINE {
-        const int idx = hs::clamp(static_cast<int>(f.v3 + 0.5f), 0,
-                                  static_cast<int>(MAX_LINES) - 1);
-        const detail::BranchScanMemberMeta &mm = metas[idx];
-        const float dot_a = math::dot(f.pos, mm.world_a);
-        float u = 0.0f;
-        if (mm.arc_len > 1e-5f) {
-          float arc = math::fast_atan2(math::dot(f.pos, mm.edge_a), dot_a);
-          if (arc < 0.0f || arc > mm.arc_len)
-            arc = math::dot(f.pos, mm.world_b) > dot_a ? mm.arc_len : 0.0f;
-          u = hs::clamp(arc / mm.arc_len, 0.0f, 1.0f);
-        }
-        const float age_start =
-            mm.start_age_a + (mm.start_age_b - mm.start_age_a) * u;
-        const float age_frames = age_start + time * frame_span;
-        if (age_frames < 0.0f || age_frames >= mm.life_frames) {
-          f.color = Color4(Pixel(), 0.0f);
-          return;
-        }
-        const float age_norm = age_frames / mm.life_frames;
-        const float fade = ForestT::fade_alpha(mm.fade_curve, age_norm);
-        if (fade <= 0.0f) {
-          f.color = Color4(Pixel(), 0.0f);
-          return;
-        }
-        const float nval = mm.noise_a + (mm.noise_b - mm.noise_a) * u;
-        Color4 c = shade_color(mm.fade_curve, age_norm, nval, mm.depth_norm,
-                               mm.root_hue, mm.generation, mm.energy);
-        const float energy_boost = hs::clamp(
-            0.45f + 0.55f * glow * (0.65f + 0.35f * mm.energy), 0.0f, 1.0f);
-        float profile_scale = 1.0f;
-        if (f.size <= PIXEL_RAD * 1.001f) {
-          profile_scale = fminf(1.0f, mm.authored_half / PIXEL_RAD);
-        } else {
-          const float shrink = 1.0f - 0.55f * (age_norm * age_norm);
-          const float core_half = fmaxf(PIXEL_RAD, mm.authored_half * shrink);
-          const float t_core = hs::clamp(1.0f - f.v1 / core_half, 0.0f, 1.0f);
-          const float core_boost = 0.72f + 0.28f * glow * (t_core * t_core);
-          profile_scale = fminf(1.0f, core_boost);
-        }
-        c.alpha *= fade * energy_boost * profile_scale;
-        f.color = c;
-      };
-      Scan::rasterize<W, H, false>(pipeline, canvas, shape,
-                                   ::TimedShaderRef(shader), false);
-    };
+    auto run_raster =
+        [&](const SDF::Polyline<MAX_LINES> &shape) HS_HOT_FLASH_MEMBER {
+          const float glow = style.glow_intensity;
+          auto shader = [&](const math::Vector &, Fragment &f,
+                            float time) HS_HOT_FLASH_MEMBER {
+            const int idx = hs::clamp(static_cast<int>(f.v3 + 0.5f), 0,
+                                      static_cast<int>(MAX_LINES) - 1);
+            const detail::BranchScanMemberMeta &mm = metas[idx];
+            const float dot_a = math::dot(f.pos, mm.world_a);
+            float u = 0.0f;
+            if (mm.arc_len > 1e-5f) {
+              float arc = math::fast_atan2(math::dot(f.pos, mm.edge_a), dot_a);
+              if (arc < 0.0f || arc > mm.arc_len)
+                arc = math::dot(f.pos, mm.world_b) > dot_a ? mm.arc_len : 0.0f;
+              u = hs::clamp(arc / mm.arc_len, 0.0f, 1.0f);
+            }
+            const float age_start =
+                mm.start_age_a + (mm.start_age_b - mm.start_age_a) * u;
+            const float age_frames = age_start + time * frame_span;
+            if (age_frames < 0.0f || age_frames >= mm.life_frames) {
+              f.color = Color4(Pixel(), 0.0f);
+              return;
+            }
+            const float age_norm = age_frames / mm.life_frames;
+            const float fade = ForestT::fade_alpha(mm.fade_curve, age_norm);
+            if (fade <= 0.0f) {
+              f.color = Color4(Pixel(), 0.0f);
+              return;
+            }
+            const float nval = mm.noise_a + (mm.noise_b - mm.noise_a) * u;
+            Color4 c = shade_color(mm.fade_curve, age_norm, nval, mm.depth_norm,
+                                   mm.root_hue, mm.generation, mm.energy);
+            const float energy_boost = hs::clamp(
+                0.45f + 0.55f * glow * (0.65f + 0.35f * mm.energy), 0.0f, 1.0f);
+            float profile_scale = 1.0f;
+            if (f.size <= PIXEL_RAD * 1.001f) {
+              profile_scale = fminf(1.0f, mm.authored_half / PIXEL_RAD);
+            } else {
+              const float shrink = 1.0f - 0.55f * (age_norm * age_norm);
+              const float core_half =
+                  fmaxf(PIXEL_RAD, mm.authored_half * shrink);
+              const float t_core =
+                  hs::clamp(1.0f - f.v1 / core_half, 0.0f, 1.0f);
+              const float core_boost = 0.72f + 0.28f * glow * (t_core * t_core);
+              profile_scale = fminf(1.0f, core_boost);
+            }
+            c.alpha *= fade * energy_boost * profile_scale;
+            f.color = c;
+          };
+          if constexpr (!pulls_back_world<PipelineT>) {
+            const Scan::ColumnBasis meridian{};
+            Scan::rasterize_column_time_flash<W, H, false>(
+                pipeline, canvas, shape, shader, canvas.debug(),
+                active_cb ? *active_cb : meridian);
+          } else {
+            Scan::ColumnBasisScope cb_scope(canvas, col_basis);
+            Scan::rasterize<W, H, false>(pipeline, canvas, shape,
+                                         ::TimedShaderRef(shader), false);
+          }
+        };
 
     for (const Animation::BranchBlockHeader *b = forest.first_block(); b;
          b = forest.next_block(b)) {

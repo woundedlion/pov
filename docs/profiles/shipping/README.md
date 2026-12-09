@@ -1,7 +1,7 @@
 # Shipping selective-O3 profiles
 
 Ranked on-device results for the shipping `profile` image, covering the
-43 effects in `targets/Phantasm/phantasm_playlist.def`. All 43 have canonical reports. Steady peak is worst-frame render within the scheduled show slot, excluding setup frame 1; setup render is listed separately. Steady spilled counts frames whose render exceeded
+44 effects in `targets/Phantasm/phantasm_playlist.def`. All 44 have canonical reports. Steady peak is worst-frame render within the scheduled show slot, excluding setup frame 1; setup render is listed separately. Steady spilled counts frames whose render exceeded
 the 62.5 ms display window. Rows rank by spill fraction, then steady peak render.
 🟢 zero spill; 🔴 any spill.
 
@@ -16,6 +16,7 @@ The earlier [bidirectional Filigree capture](profile_filigree_bidirectional_teen
 | [AshCloud](profile_ashcloud_teensy_2026-11-20.md) ● | `fx_shader_draw` | 🟢 55.513 | 83.423 | 🟢 0/950 (0.00%) | COM3 | 60 | 2026-11-20 14:53 |
 | [HopfFibration](profile_hopffibration_teensy_2026-11-20.md) ● | `hf_render_trails` | 🟢 55.490 | 0.672 | 🟢 0/945 (0.00%) | COM4 | 60 | 2026-11-20 16:15 |
 | [Filigree](profile_filigree_teensy_2026-11-20.md) § ● | `fx_shader_draw`<br>worst: jade-weave → ember-lattice, 55.155 ms / 16 fps | 🟢 55.155 (2) | 78.329 | 🟢 0/1666 (0.00%) | COM4 | 105 | 2026-11-20 15:45 |
+| [ForkFest](profile_forkfest_teensy_2026-12-09.md) § | `ff_render`<br>worst: 2 (`relay`), 54.025 ms / 16 fps | 🟢 54.025 (9) | 1.491 | 🟢 0/6024 (0.00%) | COM3 | 378 | 2026-12-09 14:04 |
 | [Millefiori](profile_millefiori_teensy_2026-11-20.md) ● | `fx_shader_draw` | 🟢 53.861 | 82.441 | 🟢 0/950 (0.00%) | COM4 | 60 | 2026-11-20 16:04 |
 | [JewelMelt](profile_jewelmelt_teensy_2026-11-20.md) ● | `fx_shader_draw` | 🟢 53.778 | 83.605 | 🟢 0/949 (0.00%) | COM4 | 60 | 2026-11-20 16:01 |
 | [HyperLattice](profile_hyperlattice_teensy_2026-11-20.md) § ● | `hl_shader_draw`<br>worst: octet-4d-flight, 53.279 ms / 16 fps | 🟢 53.279 (9) | 45.645 | 🟢 0/4786 (0.00%) | COM4 | 300 | 2026-11-20 15:27 |

@@ -653,8 +653,8 @@ inline constexpr float arc_stretch<Subtract<A, B>> =
  * @param end Interval end column (float).
  */
 template <size_t N>
-inline void push_interval(StaticCircularBuffer<Interval, N> &buf, float start,
-                          float end) {
+HS_HOT_INLINE inline void push_interval(StaticCircularBuffer<Interval, N> &buf,
+                                        float start, float end) {
   HS_CHECK(buf.try_push_back({start, end}),
            "SDF scanline interval buffer overflow in one row");
 }
@@ -1081,8 +1081,10 @@ inline float moved_azimuth(float alpha, const math::Vector &from,
  * @details sin(a) <= a and cos(a) >= 1 - a * a / 2 give the bounds without a
  * transcendental call.
  */
-inline CapBounds moved_cap(const CapBounds &cap, const math::Vector &from,
-                           const math::Vector &axis, float arc) {
+HS_HOT_FLASH_MEMBER inline CapBounds moved_cap(const CapBounds &cap,
+                                               const math::Vector &from,
+                                               const math::Vector &axis,
+                                               float arc) {
   CapBounds out;
   out.ny = axis.y;
   out.r_val = sqrtf(axis.x * axis.x + axis.z * axis.z);

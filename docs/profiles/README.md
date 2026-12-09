@@ -1,12 +1,12 @@
 # On-device effect profiles — Teensy 4.0, segmented mode
 
-On-device timing for the **43 effects in the Phantasm image**, captured on
+On-device timing for the **44 effects in the Phantasm image**, captured on
 bench-attached Teensy 4.0 boards with the real segmented POV driver
 (`POVSegmented<288, 4, 480>`), DMA LEDs, and live flywheel/DMA ISRs. Each display window uses one 288×144 image quadrant (about 10,368 pixels).
 MeshFeedback renders the full 41,472-pixel canvas for feedback. The 62.5 ms
 display window makes cadence quantize to 16, 8, 5.3 fps, and below.
 
-Shipping reports cover all 43 effects with 43 completed captures.
+Shipping reports cover all 44 effects with 44 completed captures.
 
 Recorded capture revisions retain their original IDs. The
 [source revision crosswalk](source_revisions.json) preserves each one-to-one
@@ -79,6 +79,7 @@ The earlier [bidirectional Filigree capture](shipping/profile_filigree_bidirecti
 | [AshCloud](shipping/profile_ashcloud_teensy_2026-11-20.md) / [O3](O3/profile_ashcloud_teensy_2026-08-26.md) ● | `fx_shader_draw` | 🟢 55.513 | 83.423 | 🔴 79.81 | 🟢 0/950 (0.00%) | 🔴 544/544 (100%) | +16,608 B | +12,112 B | COM3 | 60 | ship 2026-11-20 14:53<br>O3 2026-08-26 02:45 |
 | [HopfFibration](shipping/profile_hopffibration_teensy_2026-11-20.md) / [O3](O3/profile_hopffibration_teensy_2026-08-26.md) ● | `hf_render_trails` | 🟢 55.490 | 0.672 | 🟢 46.52 | 🟢 0/945 (0.00%) | 🟢 0/1088 (0%) | +19,616 B | +18,272 B | COM4 | 60 | ship 2026-11-20 16:15<br>O3 2026-08-26 01:27 |
 | [Filigree](shipping/profile_filigree_teensy_2026-11-20.md) § ● | `fx_shader_draw`<br>worst: jade-weave → ember-lattice, 55.155 ms / 16 fps | 🟢 55.155 (2) | 78.329 | — | 🟢 0/1666 (0.00%) | — | — | — | COM4 | 105 | ship 2026-11-20 15:45 |
+| [ForkFest](shipping/profile_forkfest_teensy_2026-12-09.md) § | `ff_render`<br>worst: 2 (`relay`), 54.025 ms / 16 fps | 🟢 54.025 (9) | 1.491 | — | 🟢 0/6024 (0.00%) | — | — | — | COM3 | 378 | ship 2026-12-09 14:04 |
 | [Millefiori](shipping/profile_millefiori_teensy_2026-11-20.md) ● | `fx_shader_draw` | 🟢 53.861 | 82.441 | — | 🟢 0/950 (0.00%) | — | — | — | COM4 | 60 | ship 2026-11-20 16:04 |
 | [JewelMelt](shipping/profile_jewelmelt_teensy_2026-11-20.md) ● | `fx_shader_draw` | 🟢 53.778 | 83.605 | — | 🟢 0/949 (0.00%) | — | — | — | COM4 | 60 | ship 2026-11-20 16:01 |
 | [HyperLattice](shipping/profile_hyperlattice_teensy_2026-11-20.md) / [O3](O3/profile_hyperlattice_architecture_teensy_2026-10-01.md) § ● | `hl_shader_draw`<br>worst: octet-4d-flight, 53.279 ms / 16 fps | 🟢 53.279 (9) | 45.645 | 🟢 36.975 (3) | 🟢 0/4786 (0.00%) | 🟢 0/2696 (0.00%) | +9,616 B | +4,912 B | COM4 | 300 | ship 2026-11-20 15:27<br>O3 2026-10-01 09:26 |

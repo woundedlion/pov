@@ -111,7 +111,8 @@ struct PlanarPolygon : CapBoundedLeaf<PlanarPolygon> {
    * @note The circumscribed cap includes the disc-clamped AA fringe.
    */
   template <bool ComputeUVs = true>
-  void distance(const math::Vector &p, DistanceResult &res) const {
+  HS_HOT_INLINE void distance(const math::Vector &p,
+                              DistanceResult &res) const {
     float polar =
         math::fast_acos(hs::clamp(math::dot(p, basis.v), -1.0f, 1.0f));
 
@@ -214,7 +215,8 @@ struct SphericalPolygon : CapBoundedLeaf<SphericalPolygon> {
    * @note The circumscribed cap includes the disc-clamped AA fringe.
    */
   template <bool ComputeUVs = true>
-  void distance(const math::Vector &p, DistanceResult &res) const {
+  HS_HOT_INLINE void distance(const math::Vector &p,
+                              DistanceResult &res) const {
     float cos_p = hs::clamp(math::dot(p, basis.v), -1.0f, 1.0f);
     float polar = math::fast_acos(cos_p);
 
@@ -353,7 +355,8 @@ struct Star : CapBoundedLeaf<Star> {
    * @note The circumscribed cap includes the disc-clamped AA fringe.
    */
   template <bool ComputeUVs = true>
-  void distance(const math::Vector &p, DistanceResult &res) const {
+  HS_HOT_INLINE void distance(const math::Vector &p,
+                              DistanceResult &res) const {
     float scan_dist =
         math::fast_acos(hs::clamp(math::dot(p, basis.v), -1.0f, 1.0f));
     float azimuth = basis_azimuth(p, basis.u, basis.w, -phase_origin);
@@ -426,7 +429,8 @@ struct Flower : CapBoundedLeaf<Flower> {
    * @note The antipodal cap includes the unit-gradient petal-tip AA fringe.
    */
   template <bool ComputeUVs = true>
-  void distance(const math::Vector &p, DistanceResult &res) const {
+  HS_HOT_INLINE void distance(const math::Vector &p,
+                              DistanceResult &res) const {
     float scan_dist =
         math::fast_acos(hs::clamp(math::dot(p, antipode), -1.0f, 1.0f));
     float polar = math::PI_F - scan_dist;
@@ -479,7 +483,8 @@ struct Line : CapBoundedLeaf<Line> {
    * @param end Second endpoint (unit vector).
    * @param th Half-width of the stroke (radians).
    */
-  Line(const math::Vector &start, const math::Vector &end, float th)
+  HS_FLASH_MEMBER Line(const math::Vector &start, const math::Vector &end,
+                       float th)
       : a(start), b(end), thickness(th) {
     // A negative half-width inverts the band, culling every probe.
     HS_CHECK(thickness >= 0.0f, "Line: negative stroke half-width");
@@ -563,12 +568,11 @@ struct Line : CapBoundedLeaf<Line> {
    * @param turned Whether latitude turns strictly inside the arc.
    * @return Constructed SDF::Line with bounds containing Line(start, end, th).
    */
-  static Line from_scan_stored(const math::Vector &start,
-                               const math::Vector &end, float th,
-                               float cos_th_pad, float sin_th_pad,
-                               float lat_a_rad, float lat_b_rad,
-                               float lat_quantum, float cap_az_rad,
-                               float arc_len, bool turned) {
+  HS_HOT_FLASH_MEMBER static Line
+  from_scan_stored(const math::Vector &start, const math::Vector &end, float th,
+                   float cos_th_pad, float sin_th_pad, float lat_a_rad,
+                   float lat_b_rad, float lat_quantum, float cap_az_rad,
+                   float arc_len, bool turned) {
     HS_CHECK(th >= 0.0f, "Line: negative stroke half-width");
     const math::Vector cr = math::cross(start, end);
     const float cr2 = cr.x * cr.x + cr.y * cr.y + cr.z * cr.z;
@@ -640,9 +644,10 @@ struct Line : CapBoundedLeaf<Line> {
    *        raw_dist = unsigned angular distance to the segment.
    */
   template <bool ComputeUVs = true>
-  void distance(const math::Vector &p, DistanceResult &res) const {
+  HS_HOT_INLINE void distance(const math::Vector &p,
+                              DistanceResult &res) const {
     if (len < 1e-6f) {
-      float dist = math::angle_between(p, a);
+      float dist = math::fast_acos(hs::clamp(math::dot(p, a), -1.0f, 1.0f));
       res = DistanceResult(dist - thickness, 0.0f, dist, 0.0f, thickness);
       return;
     }
@@ -651,14 +656,24 @@ struct Line : CapBoundedLeaf<Line> {
     if (len > math::PI_F ||
         (math::dot(p, edge_a) >= 0.0f && math::dot(p, edge_b) >= 0.0f)) {
       const float d_plane = math::dot(p, n);
-      dist_seg = asinf(fminf(fabsf(d_plane), 1.0f));
+      dist_seg =
+          0.5f * math::PI_F - math::fast_acos(fminf(fabsf(d_plane), 1.0f));
     } else {
-      float d_a = math::angle_between(p, a);
-      float d_b = math::angle_between(p, b);
-      dist_seg = fminf(d_a, d_b);
+      dist_seg = math::fast_acos(
+          hs::clamp(fmaxf(math::dot(p, a), math::dot(p, b)), -1.0f, 1.0f));
     }
 
     res = DistanceResult(dist_seg - thickness, 0.0f, dist_seg, 0.0f, thickness);
+  }
+
+  /**
+   * @brief Out-of-line distance for degenerate or >pi arcs.
+   * @param p Point on sphere (normalized).
+   * @param res Output distance result.
+   */
+  HS_FLASH_MEMBER void distance_fallback(const math::Vector &p,
+                                         DistanceResult &res) const {
+    distance<false>(p, res);
   }
 
   /**
@@ -706,6 +721,8 @@ template <size_t MAX_LINES> struct PolylineSweptProxy {
   bool single_cap = false;     ///< Use moved enclosing cap directly.
   CapBounds moved_group_cap{}; ///< Moved/swept single group cap.
   float sweep_arc = 0.0f;      ///< Angular sweep padding (radians).
+  float cos_sweep = 1.0f;      ///< cos(sweep_arc).
+  float sin_sweep = 0.0f;      ///< sin(sweep_arc).
   float phi_min = math::PI_F;  ///< Static lower colatitude bound.
   float phi_max = 0.0f;        ///< Static upper colatitude bound.
 
@@ -732,7 +749,7 @@ template <size_t MAX_LINES> struct PolylineSweptProxy {
    * @param out Interval sink.
    * @return True when handled; false requests a full-row scan. */
   template <int W, int H, typename OutputIt>
-  bool get_horizontal_intervals(int y, OutputIt out) const {
+  HS_HOT_FLASH_MEMBER bool get_horizontal_intervals(int y, OutputIt out) const {
     if (count == 0u)
       return true;
     if (!math::TrigLUT<W, H>::initialized)
@@ -747,8 +764,8 @@ template <size_t MAX_LINES> struct PolylineSweptProxy {
 
     ScratchScope scope(scratch_arena_b);
     auto &buf = scratch_spans<SpanBuffer<MAX_LINES>>(scope);
-    const float cos_a = cosf(sweep_arc);
-    const float sin_a = sinf(sweep_arc);
+    const float cos_a = cos_sweep;
+    const float sin_a = sin_sweep;
     for (uint8_t i = 0u; i < count; ++i) {
       const PolylineMember &m = members[i];
       if (m.weight <= 0.0f)
@@ -768,7 +785,7 @@ template <size_t MAX_LINES> struct PolylineSweptProxy {
       const bool ok = emit_cap_interval<W>(
           cos_sw, m.line.cap.ny, m.line.cap.r_val, m.line.cap.alpha_angle,
           cos_phi, sin_phi,
-          [&](float s, float e) { push_interval(buf, s, e); });
+          [&](float s, float e) HS_HOT_INLINE { push_interval(buf, s, e); });
       if (!ok)
         return false;
     }
@@ -801,8 +818,8 @@ template <size_t MAX_LINES> struct Polyline {
    * @param mems Pointer to @p n members in scratch or persistent storage.
    * @param n Number of members in [0, MAX_LINES].
    * @param hint_axis Optional enclosing cap axis (normalized internally). */
-  void finalize(const PolylineMember *mems, uint8_t n,
-                const math::Vector *hint_axis = nullptr) {
+  HS_HOT_FLASH_MEMBER void finalize(const PolylineMember *mems, uint8_t n,
+                                    const math::Vector *hint_axis = nullptr) {
     HS_CHECK(n <= MAX_LINES, "Polyline: member count exceeds MAX_LINES");
     members = mems;
     count = n;
@@ -883,6 +900,8 @@ template <size_t MAX_LINES> struct Polyline {
     proxy.count = count;
     proxy.single_cap = false;
     proxy.sweep_arc = arc;
+    proxy.cos_sweep = cosf(arc);
+    proxy.sin_sweep = sinf(arc);
     proxy.phi_min = phi_min;
     proxy.phi_max = phi_max;
     return proxy;
@@ -911,7 +930,7 @@ template <size_t MAX_LINES> struct Polyline {
    * @param out Interval sink accepting (float start, float end).
    * @return True when spans were handled; false requests a full-row scan. */
   template <int W, int H, typename OutputIt>
-  bool get_horizontal_intervals(int y, OutputIt out) const {
+  HS_HOT_FLASH_MEMBER bool get_horizontal_intervals(int y, OutputIt out) const {
     if (count == 0u)
       return true;
     if (count == 1u && members[0].weight > 0.0f)
@@ -928,7 +947,8 @@ template <size_t MAX_LINES> struct Polyline {
       if (y < mb.y_min || y > mb.y_max)
         continue;
       if (!m.line.template get_horizontal_intervals<W, H>(
-              y, [&](float s, float e) { push_interval(buf, s, e); })) {
+              y, [&](float s, float e)
+                     HS_HOT_INLINE { push_interval(buf, s, e); })) {
         return false;
       }
     }
@@ -945,12 +965,15 @@ template <size_t MAX_LINES> struct Polyline {
    * @param res Output distance result; `aux` holds winning member index or -1.
    */
   template <bool ComputeUVs = true>
-  void distance(const math::Vector &p, DistanceResult &res) const {
-    if (count == 1u && members[0].weight > 0.0f &&
-        members[0].clip_count == 0u) {
-      members[0].line.template distance<ComputeUVs>(p, res);
-      res.aux = res.dist < 0.0f ? 0.0f : -1.0f;
-      return;
+  HS_HOT_INLINE void distance(const math::Vector &p,
+                              DistanceResult &res) const {
+    if constexpr (ComputeUVs) {
+      if (count == 1u && members[0].weight > 0.0f &&
+          members[0].clip_count == 0u) {
+        members[0].line.template distance<true>(p, res);
+        res.aux = res.dist < 0.0f ? 0.0f : -1.0f;
+        return;
+      }
     }
 
     float best_contrib = 0.0f;
@@ -963,28 +986,64 @@ template <size_t MAX_LINES> struct Polyline {
       if (m.weight <= 0.0f)
         continue;
 
-      if (count > 1u && m.line.len <= math::PI_F) {
-        const float dot_mid = math::dot(p, m.line.mid);
-        if (dot_mid < m.line.cap.cos_radius) {
-          if (best_contrib <= 0.0f) {
-            const float cap_clear = math::fast_acos(fmaxf(dot_mid, -1.0f)) -
-                                    m.line.cap.radius - MOVED_AXIS_SLACK;
-            if (cap_clear > 0.0f && cap_clear < min_miss)
-              min_miss = cap_clear;
-            else if (cap_clear <= 0.0f)
-              min_miss = 0.0f;
+      if (m.line.len >= 1e-6f && m.line.len <= math::PI_F) {
+        if (count > 1u) {
+          const float dot_mid = math::dot(p, m.line.mid);
+          if (dot_mid < m.line.cap.cos_radius) {
+            if (best_contrib <= 0.0f) {
+              const float cap_clear =
+                  (m.line.cap.cos_radius - dot_mid) - MOVED_AXIS_SLACK;
+              if (cap_clear > 0.0f && cap_clear < min_miss)
+                min_miss = cap_clear;
+              else if (cap_clear <= 0.0f)
+                min_miss = 0.0f;
+            }
+            continue;
           }
-          continue;
         }
+        const float th = m.line.thickness;
+        if (math::dot(p, m.line.edge_a) >= 0.0f &&
+            math::dot(p, m.line.edge_b) >= 0.0f) {
+          const float dn = fabsf(math::dot(p, m.line.n));
+          if (dn >= th) {
+            if (best_contrib <= 0.0f) {
+              const float d_lb = dn - th;
+              if (d_lb < min_miss)
+                min_miss = d_lb;
+            }
+            continue;
+          }
+          const float dist_seg =
+              0.5f * math::PI_F - math::fast_acos(fminf(dn, 1.0f));
+          mr = DistanceResult(dist_seg - th, 0.0f, dist_seg, 0.0f, th);
+        } else {
+          const float dot_end =
+              fmaxf(math::dot(p, m.line.a), math::dot(p, m.line.b));
+          const float cos_th_lb = 1.0f - 0.5f * th * th;
+          if (dot_end < cos_th_lb) {
+            if (best_contrib <= 0.0f) {
+              const float d_lb = cos_th_lb - dot_end;
+              if (d_lb < min_miss)
+                min_miss = d_lb;
+            }
+            continue;
+          }
+          const float dist_seg =
+              math::fast_acos(hs::clamp(dot_end, -1.0f, 1.0f));
+          mr = DistanceResult(dist_seg - th, 0.0f, dist_seg, 0.0f, th);
+        }
+      } else {
+        m.line.distance_fallback(p, mr);
       }
-
-      m.line.template distance<false>(p, mr);
       for (uint8_t c = 0u; c < m.clip_count; ++c) {
         const float dp = math::dot(p, m.clip_n[c]);
         const bool inclusive = (m.clip_inclusive & (1u << c)) != 0u;
         const bool beyond = inclusive ? (dp < 0.0f) : (dp <= 0.0f);
         if (beyond) {
-          const float d_clip = dp < 0.0f ? asinf(fminf(-dp, 1.0f)) : 0.0f;
+          const float d_clip =
+              dp < 0.0f
+                  ? (0.5f * math::PI_F - math::fast_acos(fminf(-dp, 1.0f)))
+                  : 0.0f;
           if (d_clip > mr.dist)
             mr.dist = d_clip;
         }

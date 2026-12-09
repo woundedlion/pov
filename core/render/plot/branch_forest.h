@@ -86,8 +86,8 @@ struct BranchChainAttr {
    * @param head_run Index of the first run in the chain.
    * @param frame_span_frames Sweep duration in simulation frames.
    * @return Metadata for the chain shader. */
-  BranchChainMeta meta(uint16_t block_slot, uint8_t head_run,
-                       float frame_span_frames) const {
+  HS_HOT_INLINE BranchChainMeta meta(uint16_t block_slot, uint8_t head_run,
+                                     float frame_span_frames) const {
     return {.block_slot = block_slot,
             .head_run = head_run,
             .generation = generation(),
@@ -356,7 +356,8 @@ struct BranchForest {
           [&](const auto &cull, float spin,
               const math::RotationMatrix &start_pose,
               const math::RotationMatrix &end_pose,
-              const math::RotationMatrix &end_to_start, auto &draw) {
+              const math::RotationMatrix &end_to_start,
+              auto &draw) HS_HOT_FLASH_MEMBER {
             auto &chunk = draw.chunk;
             auto *sources =
                 scratch_arena_a.allocate_n<math::Vector>(PIECE_MAX_NODES);
@@ -502,7 +503,8 @@ struct BranchForest {
           load_node(forest, *b, slice, slice.vis_start, only);
           sources[0] = only.pos;
           attrs[0] = node_attr(base_attr, frame_start_q8, only);
-          auto edge_shade = [&](size_t, size_t, float, float time) {
+          auto edge_shade = [&](size_t, size_t, float,
+                                float time) HS_HOT_INLINE {
             return shade_sample(attrs[0], attrs[0].age_start_frames,
                                 attrs[0].noise_unit, time);
           };
@@ -524,7 +526,8 @@ struct BranchForest {
             attrs[k] = node_attr(base_attr, frame_start_q8, dn);
           }
 
-          auto edge_shade = [&](size_t head, size_t tail, float s, float time) {
+          auto edge_shade = [&](size_t head, size_t tail, float s,
+                                float time) HS_HOT_INLINE {
             const BranchChainAttr &ha = attrs[head];
             const BranchChainAttr &ta = attrs[tail];
             const float age_start =

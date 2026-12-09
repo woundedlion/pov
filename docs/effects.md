@@ -649,7 +649,7 @@ A forward-plotted weave follows the edge midpoints of a selectable Platonic, Arc
 
 ### ForkFest
 
-A spherical forest grows from seeded roots. Branches fork into new generations, bend through a noise field, and fade as they age. Plot draws individual anti-aliased paths. Scan rasterizes signed-distance strokes and joins neighboring branch segments. ForkFest is available in the simulator and firmware builds and is excluded from the Phantasm playlist.
+A spherical forest grows from seeded roots. Branches fork into new generations, bend through a noise field, and fade as they age. Plot draws individual anti-aliased paths. Scan rasterizes signed-distance strokes and joins neighboring branch segments. ForkFest is available in the simulator and firmware builds.
 
 **Presets**: Storm, Relay, Tendrils, Cesaro, Meander, Vicsek, Romanesco, Lichtenberg, Mycelium
 

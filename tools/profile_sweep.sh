@@ -103,6 +103,7 @@ g2_ship)
   run PetalFlow profile 30 32
   run Raymarch profile 30 32
   run RingSpin profile 60 32
+  run ForkFest profile 378 16 -D HS_PROFILE_EPOCH_REVS=3200
   ;;
 g3_ship)
   run ShapeShifter profile 269 16

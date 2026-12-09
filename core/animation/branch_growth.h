@@ -156,7 +156,7 @@ struct BranchingParams {
   float width_taper = 0.78f;                     ///< Generation width taper.
   float glow_intensity = 1.15f;                  ///< Core glow intensity.
 
-  bool operator==(const BranchingParams &) const = default;
+  HS_SIZE_FLASH_MEMBER bool operator==(const BranchingParams &) const = default;
 };
 
 /// Fixed-point time shift: 1/256 frame resolution.
@@ -274,7 +274,9 @@ struct BranchPlotNode {
       noise_and_end; ///< Bits 0..6: 7-bit noise; bit 7: Scan member-end flag.
 
   /** @return Decoded unit position on the sphere. */
-  math::Vector pos() const { return branch_decode_octahedral(oct_x, oct_y); }
+  HS_HOT_INLINE math::Vector pos() const {
+    return branch_decode_octahedral(oct_x, oct_y);
+  }
   /** @return Noise value normalized to [0, 1]. */
   float noise_unit() const {
     return static_cast<float>(noise_and_end & 0x7Fu) * (1.0f / 127.0f);
@@ -506,7 +508,7 @@ struct BranchEvent {
    * @param other Event to compare against.
    * @return True if this event precedes the other in heap order.
    */
-  bool precedes(const BranchEvent &other) const {
+  HS_HOT_INLINE bool precedes(const BranchEvent &other) const {
     if (time_q8 != other.time_q8)
       return time_q8 < other.time_q8;
     if (kind != other.kind)
@@ -549,7 +551,7 @@ public:
    * @brief Configures the scalar and domain-warp generators.
    * @param params Active branching parameters.
    */
-  void configure(const BranchingParams &params) {
+  HS_SIZE_FLASH_MEMBER void configure(const BranchingParams &params) {
     type = params.noise_type;
     const int octaves = std::clamp<int>(params.octaves, 1, 5);
     const uint32_t seed = params.seed;
@@ -628,11 +630,11 @@ public:
     }
 
     const math::Vector grad =
-        math::tetrahedral_gradient(q,
-                                   [&](const math::Vector &probe) {
-                                     return sample_scalar_at_lattice(
-                                         probe, eval_counter);
-                                   }) *
+        math::tetrahedral_gradient(
+            q,
+            [&](const math::Vector &probe) HS_HOT_INLINE {
+              return sample_scalar_at_lattice(probe, eval_counter);
+            }) *
         sample_scale;
 
     const math::Vector b = math::cross(p, h);
@@ -674,7 +676,8 @@ namespace detail {
  * @param v Nonzero reference vector.
  * @return Unit normal to the reference vector.
  */
-inline math::Vector perpendicular_unit(const math::Vector &v) {
+HS_HOT_FLASH_MEMBER inline math::Vector
+perpendicular_unit(const math::Vector &v) {
   const float ax = std::fabs(v.x);
   const float ay = std::fabs(v.y);
   const float az = std::fabs(v.z);
@@ -695,8 +698,9 @@ inline math::Vector perpendicular_unit(const math::Vector &v) {
  * @param angle Signed rotation in radians.
  * @return Rotated vector.
  */
-inline math::Vector rotate_around_axis(const math::Vector &v,
-                                       const math::Vector &axis, float angle) {
+HS_HOT_FLASH_MEMBER inline math::Vector
+rotate_around_axis(const math::Vector &v, const math::Vector &axis,
+                   float angle) {
   const float c = cosf(angle);
   const float s = sinf(angle);
   const float d = math::dot(axis, v);
@@ -712,8 +716,10 @@ inline math::Vector rotate_around_axis(const math::Vector &v,
  * @param out_theta Optional destination for the arc angle in radians.
  * @return Interpolated unit vector.
  */
-inline math::Vector slerp_unit(const math::Vector &p, const math::Vector &q,
-                               float u, float *out_theta = nullptr) {
+HS_HOT_FLASH_MEMBER inline math::Vector slerp_unit(const math::Vector &p,
+                                                   const math::Vector &q,
+                                                   float u,
+                                                   float *out_theta = nullptr) {
   const float d = hs::clamp(math::dot(p, q), -1.0f, 1.0f);
   const float theta = acosf(d);
   if (out_theta)
@@ -736,8 +742,8 @@ inline math::Vector slerp_unit(const math::Vector &p, const math::Vector &q,
  * @param q Unit position toward which the tangent points.
  * @return Unit tangent toward q, or an arbitrary unit tangent if degenerate.
  */
-inline math::Vector sphere_tangent_toward(const math::Vector &p,
-                                          const math::Vector &q) {
+HS_HOT_FLASH_MEMBER inline math::Vector
+sphere_tangent_toward(const math::Vector &p, const math::Vector &q) {
   const math::Vector t = q - p * math::dot(q, p);
   const float len2 = math::dot(t, t);
   if (len2 > 1e-12f)
@@ -753,9 +759,9 @@ inline math::Vector sphere_tangent_toward(const math::Vector &p,
  * @param io_lat_max Current maximum latitude in radians.
  * @return 1 if the arc has an interior latitude extremum, otherwise 0.
  */
-inline uint8_t expand_scan_turn_bounds(const math::Vector &prev_p,
-                                       const math::Vector &p, float &io_lat_min,
-                                       float &io_lat_max) {
+HS_FLASH_MEMBER inline uint8_t
+expand_scan_turn_bounds(const math::Vector &prev_p, const math::Vector &p,
+                        float &io_lat_min, float &io_lat_max) {
   const math::Vector n = math::cross(prev_p, p);
   const float n2 = math::dot(n, n);
   if (n2 <= 1e-14f)
@@ -783,7 +789,7 @@ inline constexpr float LAT_QUANTUM = (0.5f * math::PI_F) / 32767.0f;
  * @param lat_rad Latitude in radians.
  * @return Signed 16-bit encoding over [-pi/2, pi/2].
  */
-inline int16_t encode_lat_i16(float lat_rad) {
+HS_HOT_INLINE inline int16_t encode_lat_i16(float lat_rad) {
   constexpr float INV_HALF_PI = 2.0f / math::PI_F;
   return static_cast<int16_t>(
       lroundf(hs::clamp(lat_rad * INV_HALF_PI, -1.0f, 1.0f) * 32767.0f));
@@ -802,7 +808,7 @@ inline float decode_lat_i16(int16_t lat_i16) {
  * @param lat_rad Latitude in radians.
  * @return Signed 16-bit encoding over [-pi/2, pi/2] rounded down (conservative floor).
  */
-inline int16_t encode_lat_min_i16(float lat_rad) {
+HS_HOT_INLINE inline int16_t encode_lat_min_i16(float lat_rad) {
   constexpr float INV_HALF_PI = 2.0f / math::PI_F;
   return static_cast<int16_t>(
       floorf(hs::clamp(lat_rad * INV_HALF_PI, -1.0f, 1.0f) * 32767.0f));
@@ -812,7 +818,7 @@ inline int16_t encode_lat_min_i16(float lat_rad) {
  * @param lat_rad Latitude in radians.
  * @return Signed 16-bit encoding over [-pi/2, pi/2] rounded up (conservative ceil).
  */
-inline int16_t encode_lat_max_i16(float lat_rad) {
+HS_HOT_INLINE inline int16_t encode_lat_max_i16(float lat_rad) {
   constexpr float INV_HALF_PI = 2.0f / math::PI_F;
   return static_cast<int16_t>(
       ceilf(hs::clamp(lat_rad * INV_HALF_PI, -1.0f, 1.0f) * 32767.0f));
@@ -822,7 +828,7 @@ inline int16_t encode_lat_max_i16(float lat_rad) {
  * @param az_rad Azimuth in radians.
  * @return Signed 16-bit encoding over [-pi, pi].
  */
-inline int16_t encode_az_i16(float az_rad) {
+HS_HOT_INLINE inline int16_t encode_az_i16(float az_rad) {
   constexpr float INV_PI = 1.0f / math::PI_F;
   return static_cast<int16_t>(
       lroundf(hs::clamp(az_rad * INV_PI, -1.0f, 1.0f) * 32767.0f));
@@ -951,7 +957,7 @@ inline uint8_t choose_time_unit_code(uint32_t max_hop_q8) {
  * @param max_arc Largest arc length in radians.
  * @return Smallest arc-unit code that fits 255 units, capped at 16.
  */
-inline uint8_t choose_arc_unit_code(float max_arc) {
+HS_HOT_INLINE inline uint8_t choose_arc_unit_code(float max_arc) {
   constexpr int MIN_EXP = -16;
   uint8_t code = 0u;
   while (code < 16u) {
@@ -1001,9 +1007,11 @@ inline void motif_subdivision_info(BranchMidpointMode mode, uint8_t requested,
  * @param out_max Receives effective maximum subdivision depth.
  * @param out_base Receives number of subspans per subdivision.
  */
-inline void adaptive_subdivision_info(BranchMidpointMode mode,
-                                      uint8_t requested, float span_arc,
-                                      uint8_t &out_max, uint32_t &out_base) {
+HS_FLASH_MEMBER inline void adaptive_subdivision_info(BranchMidpointMode mode,
+                                                      uint8_t requested,
+                                                      float span_arc,
+                                                      uint8_t &out_max,
+                                                      uint32_t &out_base) {
   motif_subdivision_info(mode, requested, out_max, out_base);
   if (out_max == 0u)
     return;
@@ -1122,7 +1130,7 @@ public:
    * @param arena Persistent arena providing all storage.
    * @param frames_per_second Simulation frame rate used for second-to-frame conversion.
    */
-  void init(Arena &arena, float frames_per_second) {
+  HS_SIZE_FLASH_MEMBER void init(Arena &arena, float frames_per_second) {
     HS_CHECK(!pool_bound(), "BranchGrowth::init called twice");
     HS_CHECK(frames_per_second > 0.0f && std::isfinite(frames_per_second),
              "BranchGrowth::init requires positive finite frame rate");
@@ -1147,7 +1155,7 @@ public:
    * @brief Clears all stored geometry and reseeds initial roots.
    * @param new_params Initial parameters.
    */
-  void regrow(const BranchingParams &new_params) {
+  HS_SIZE_FLASH_MEMBER void regrow(const BranchingParams &new_params) {
     HS_CHECK(pool_bound(), "BranchGrowth::regrow before init");
     clear_storage();
     params = clamp_params(new_params);
@@ -1168,7 +1176,7 @@ public:
    * and stroke.
    * @param new_params Updated parameters.
    */
-  void set_params(const BranchingParams &new_params) {
+  HS_SIZE_FLASH_MEMBER void set_params(const BranchingParams &new_params) {
     params = clamp_params(new_params);
     noise.configure(params);
   }
@@ -1179,7 +1187,7 @@ public:
    * branches. Unstarted scheduled chains and later nodes are marked dead.
    * @param new_params Committed new structural parameters.
    */
-  void commit_structural(const BranchingParams &new_params) {
+  HS_FLASH_MEMBER void commit_structural(const BranchingParams &new_params) {
     HS_CHECK(pool_bound(), "BranchGrowth::commit_structural before init");
 
     // Cancel every growing tip, seal any open Scan member, and rebuild free list.
@@ -1377,7 +1385,7 @@ public:
    * @brief Advances simulation state by @p frames frames without needing a Canvas.
    * @param frames Frame delta (1.0f for normal step).
    */
-  void advance(float frames) {
+  HS_FLASH_MEMBER void advance(float frames) {
     HS_CHECK(pool_bound(), "BranchGrowth::advance before init");
     if (!(frames > 0.0f) || !std::isfinite(frames))
       return;
@@ -1436,7 +1444,7 @@ public:
    * @brief Advances the simulation by one animation frame.
    * @param canvas Current animation canvas.
    */
-  void step(Canvas &canvas) override {
+  HS_FLASH_MEMBER void step(Canvas &canvas) override {
     AnimationBase<BranchGrowth<W, POOL_BYTES, BLOCK_CAP, TIP_CAP,
                                EVENT_CAP>>::step(canvas);
     advance(1.0f);
@@ -1569,8 +1577,8 @@ public:
    * @param expected_gen Expected handle generation.
    * @return Block header pointer if live and matching, else nullptr.
    */
-  const BranchBlockHeader *block_by_slot(uint16_t slot,
-                                         uint8_t expected_gen) const {
+  HS_FLASH_MEMBER const BranchBlockHeader *
+  block_by_slot(uint16_t slot, uint8_t expected_gen) const {
     if (slot >= static_cast<uint16_t>(BLOCK_CAP))
       return nullptr;
     const BranchHandle &h = handles[slot];
@@ -1587,8 +1595,9 @@ public:
    * @param out_parent Receives resolved parent block pointer.
    * @return True when parent block exists, generation matches, and parent_run is live.
    */
-  bool resolve_block_parent(const BranchBlockHeader &child,
-                            const BranchBlockHeader *&out_parent) const {
+  HS_FLASH_MEMBER bool
+  resolve_block_parent(const BranchBlockHeader &child,
+                       const BranchBlockHeader *&out_parent) const {
     if (child.parent_slot == 0xFFFFu)
       return false;
     const BranchBlockHeader *p =
@@ -1605,8 +1614,8 @@ public:
    * @param run_idx Absolute run index in [block.dropped_count, block.run_count).
    * @return Run header in pool storage.
    */
-  const BranchRunHeader &run_header(const BranchBlockHeader &block,
-                                    uint8_t run_idx) const {
+  HS_HOT_INLINE const BranchRunHeader &
+  run_header(const BranchBlockHeader &block, uint8_t run_idx) const {
     HS_CHECK(run_idx >= block.dropped_count && run_idx < block.run_count,
              "BranchGrowth::run_header index out of range");
     const uint8_t *base = reinterpret_cast<const uint8_t *>(&block);
@@ -1621,8 +1630,8 @@ public:
    * @param run_idx Absolute run index in `[block.dropped_count, block.run_count)`.
    * @return Byte offset from `&block`.
    */
-  size_t run_payload_offset(const BranchBlockHeader &block,
-                            uint8_t run_idx) const {
+  HS_FLASH_MEMBER size_t run_payload_offset(const BranchBlockHeader &block,
+                                            uint8_t run_idx) const {
     const uint8_t live_headers = block.run_count - block.dropped_count;
     size_t off = sizeof(BranchBlockHeader) +
                  static_cast<size_t>(live_headers) * sizeof(BranchRunHeader);
@@ -1727,8 +1736,8 @@ public:
    * @param generation Generation index (0..15).
    * @return Lifetime in Q8 ticks, floored at 0.05 s.
    */
-  uint32_t run_life_q8(const BranchBlockHeader &block,
-                       uint8_t generation) const {
+  HS_HOT_INLINE uint32_t run_life_q8(const BranchBlockHeader &block,
+                                     uint8_t generation) const {
     const float life0_frames =
         static_cast<float>(block.life0_16) * (1.0f / 16.0f);
     const float life0_sec = life0_frames / fps_value;
@@ -1797,7 +1806,7 @@ public:
 private:
   bool pool_bound() const { return pool_buf != nullptr; }
 
-  static BranchingParams clamp_params(BranchingParams p) {
+  HS_SIZE_FLASH_MEMBER static BranchingParams clamp_params(BranchingParams p) {
     p.seeds = std::clamp<uint8_t>(p.seeds, 1u, 16u);
     p.max_depth = std::clamp<uint8_t>(p.max_depth, 1u, 9u);
     p.branches = std::clamp<uint8_t>(p.branches, 1u, 6u);
@@ -1816,7 +1825,7 @@ private:
     return static_cast<size_t>(handle.offset_words) * 4u;
   }
 
-  const BranchBlockHeader *block_at(uint16_t slot) const {
+  HS_HOT_INLINE const BranchBlockHeader *block_at(uint16_t slot) const {
     HS_AUDIT_CHECK(slot < static_cast<uint16_t>(BLOCK_CAP) &&
                    handles[slot].state != 0u);
     return reinterpret_cast<const BranchBlockHeader *>(
@@ -1832,7 +1841,7 @@ private:
     return const_cast<BranchRunHeader &>(run_header(block, run));
   }
 
-  void clear_storage() {
+  HS_SIZE_FLASH_MEMBER void clear_storage() {
     pool_used = 0;
     event_count = 0;
     now_q8 = 0;
@@ -1864,19 +1873,19 @@ private:
     free_tip_head = 0u;
   }
 
-  uint32_t seconds_to_q8(float sec) const {
+  HS_HOT_INLINE uint32_t seconds_to_q8(float sec) const {
     const double ticks =
         static_cast<double>(sec) * fps_value * BRANCH_TIME_SCALE;
     return static_cast<uint32_t>(std::max(1.0, std::round(ticks)));
   }
 
-  uint32_t hop_arc_to_q8(float arc, float speed_scale) const {
+  HS_HOT_INLINE uint32_t hop_arc_to_q8(float arc, float speed_scale) const {
     const float spd = fmaxf(0.01f, params.growth_speed * speed_scale);
     const float sec = fminf(BRANCH_MAX_HOP_SECONDS, arc / spd);
     return seconds_to_q8(sec);
   }
 
-  math::Vector loop_offset_at(uint32_t time_q8) const {
+  HS_HOT_INLINE math::Vector loop_offset_at(uint32_t time_q8) const {
     const float dt =
         static_cast<float>(static_cast<int32_t>(time_q8 - phase_base_q8));
     return math::noise_sphere_loop_offset(phase_at_base + dt * phase_per_q8);
@@ -1907,8 +1916,8 @@ private:
     }
   };
 
-  static RunNodes run_nodes(const BranchBlockHeader &block,
-                            size_t payload_off) {
+  HS_HOT_INLINE static RunNodes run_nodes(const BranchBlockHeader &block,
+                                          size_t payload_off) {
     const auto *payload =
         reinterpret_cast<const uint8_t *>(&block) + payload_off;
     if (!block.is_scan())
@@ -1921,15 +1930,17 @@ private:
             sizeof(BranchScanNode)};
   }
 
-  static uint32_t hop_units_sum(const RunNodes &nodes, uint8_t count) {
+  HS_FLASH_MEMBER static uint32_t hop_units_sum(const RunNodes &nodes,
+                                                uint8_t count) {
     uint32_t units = 0u;
     for (uint8_t i = 0; i < count; ++i)
       units += nodes.hop(i);
     return units;
   }
 
-  uint32_t run_end_q8(const BranchBlockHeader &block, uint8_t run_idx,
-                      const BranchRunHeader &rh) const {
+  HS_FLASH_MEMBER uint32_t run_end_q8(const BranchBlockHeader &block,
+                                      uint8_t run_idx,
+                                      const BranchRunHeader &rh) const {
     const uint32_t start = run_start_q8(block, rh);
     if (rh.node_count == 0u)
       return start;
@@ -1937,8 +1948,9 @@ private:
     return start + hop_units_sum(nodes, rh.node_count) * rh.time_unit_q8();
   }
 
-  uint32_t compute_run_death(const BranchBlockHeader &block, uint8_t run_idx,
-                             const BranchRunHeader &rh) const {
+  HS_FLASH_MEMBER uint32_t compute_run_death(const BranchBlockHeader &block,
+                                             uint8_t run_idx,
+                                             const BranchRunHeader &rh) const {
     const uint32_t end = run_end_q8(block, run_idx, rh);
     return rh.node_count == 0u ? end
                                : end + run_life_q8(block, rh.generation());
@@ -1974,7 +1986,7 @@ private:
     return idx;
   }
 
-  void free_tip(uint16_t idx) {
+  HS_FLASH_MEMBER void free_tip(uint16_t idx) {
     if (idx >= static_cast<uint16_t>(TIP_CAP) || !tips[idx].active())
       return;
     if (tips[idx].growing() && growing_chain_count > 0u)
@@ -1986,7 +1998,7 @@ private:
       --active_tip_count;
   }
 
-  bool push_event(const BranchEvent &ev) {
+  HS_FLASH_MEMBER bool push_event(const BranchEvent &ev) {
     if (event_count >= static_cast<uint32_t>(EVENT_CAP)) {
       ++stats_data.dropped_events;
       return false;
@@ -2003,7 +2015,7 @@ private:
     return true;
   }
 
-  BranchEvent pop_event() {
+  HS_FLASH_MEMBER BranchEvent pop_event() {
     const BranchEvent top = events[0];
     events[0] = events[--event_count];
     uint32_t i = 0u;
@@ -2023,7 +2035,7 @@ private:
     return top;
   }
 
-  void spawn_wave_event(uint32_t time_q8, uint32_t serial) {
+  HS_FLASH_MEMBER void spawn_wave_event(uint32_t time_q8, uint32_t serial) {
     if (params.growth_mode == BranchGrowthMode::CONTINUOUS) {
       push_event({time_q8, serial, 0xFFFFu,
                   static_cast<uint8_t>(BranchEventKind::SIM_SPAWN), 0u});
@@ -2033,7 +2045,7 @@ private:
     }
   }
 
-  void ensure_lifecycle_event(uint32_t frame_start) {
+  HS_FLASH_MEMBER void ensure_lifecycle_event(uint32_t frame_start) {
     if (params.growth_mode == BranchGrowthMode::CONTINUOUS) {
       bool has_spawn = false;
       for (uint32_t i = 0; i < event_count; ++i) {
@@ -2095,7 +2107,7 @@ private:
     return requested < 1u ? 1u : requested;
   }
 
-  void retire_before(uint32_t cutoff_q8) {
+  HS_FLASH_MEMBER void retire_before(uint32_t cutoff_q8) {
     size_t off = 0;
     while (off < pool_used) {
       auto *hdr = reinterpret_cast<BranchBlockHeader *>(pool_buf + off);
@@ -2128,7 +2140,7 @@ private:
     }
   }
 
-  void trim_trailing_empty_runs(BranchBlockHeader &block) {
+  HS_FLASH_MEMBER void trim_trailing_empty_runs(BranchBlockHeader &block) {
     uint8_t keep_count = block.run_count;
     while (keep_count > block.retired_count) {
       const BranchRunHeader &tail = run_header(block, keep_count - 1u);
@@ -2149,7 +2161,7 @@ private:
     block.run_count = keep_count;
   }
 
-  void compact_pool() {
+  HS_FLASH_MEMBER void compact_pool() {
     ++stats_data.compactions;
     size_t read_off = 0;
     size_t write_off = 0;
@@ -2227,8 +2239,8 @@ private:
     return pool_used + needed_bytes <= static_cast<size_t>(POOL_BYTES);
   }
 
-  void rebase_clocks() {
-    auto sub = [](uint32_t &t) {
+  HS_FLASH_MEMBER void rebase_clocks() {
+    auto sub = [](uint32_t &t) HS_HOT_INLINE {
       t = t >= BRANCH_REBASE_STEP ? t - BRANCH_REBASE_STEP : 0u;
     };
     sub(now_q8);
@@ -2360,9 +2372,9 @@ private:
     }
   }
 
-  math::Vector project_span_endpoint(const math::Vector &p,
-                                     const math::Vector &h, float arc,
-                                     const math::Vector &loop_off) {
+  HS_FLASH_MEMBER math::Vector
+  project_span_endpoint(const math::Vector &p, const math::Vector &h, float arc,
+                        const math::Vector &loop_off) {
     const float macro_n = noise.sample_scalar(p, params.noise_scale, loop_off,
                                               &stats_data.noise_evals);
     const float clamped_arc = hs::clamp(arc, 0.02f, 2.75f);
@@ -2398,9 +2410,10 @@ private:
     bool aborted = false;
   };
 
-  void build_emit_leaf(PlanBuildContext &ctx, const math::Vector &q,
-                       float speed_scale, uint8_t generation,
-                       uint8_t fork_order, float energy) {
+  HS_FLASH_MEMBER void build_emit_leaf(PlanBuildContext &ctx,
+                                       const math::Vector &q, float speed_scale,
+                                       uint8_t generation, uint8_t fork_order,
+                                       float energy) {
     if (ctx.aborted)
       return;
     const float d = hs::clamp(math::dot(ctx.cur_pos, q), -1.0f, 1.0f);
@@ -2477,19 +2490,20 @@ private:
     }
   }
 
-  uint32_t compute_gen_life_q8(uint8_t generation) const {
+  HS_FLASH_MEMBER uint32_t compute_gen_life_q8(uint8_t generation) const {
     const float sec =
         fmaxf(0.05f, params.fade_seconds *
                          powf(params.fork_ttl, static_cast<float>(generation)));
     return seconds_to_q8(sec);
   }
 
-  void build_midpoint_span(PlanBuildContext &ctx, const math::Vector &start_p,
-                           const math::Vector &end_p, uint8_t init_level,
-                           uint8_t max_levels, uint8_t fork_order,
-                           uint8_t tree_depth, float energy, float speed_scale,
-                           int8_t init_chi, uint32_t init_seed,
-                           detail::MidpointTask *task_stack, size_t task_cap) {
+  HS_FLASH_MEMBER void
+  build_midpoint_span(PlanBuildContext &ctx, const math::Vector &start_p,
+                      const math::Vector &end_p, uint8_t init_level,
+                      uint8_t max_levels, uint8_t fork_order,
+                      uint8_t tree_depth, float energy, float speed_scale,
+                      int8_t init_chi, uint32_t init_seed,
+                      detail::MidpointTask *task_stack, size_t task_cap) {
     if (ctx.aborted)
       return;
     const float total_arc =
@@ -2501,7 +2515,7 @@ private:
 
     auto queue_forks_at = [&](const math::Vector &pivot, const math::Vector &q,
                               uint8_t level, uint32_t span_seed, float delta,
-                              float local_mag) {
+                              float local_mag) HS_FLASH_MEMBER {
       if (params.fork_depth == 0u || !(params.midpoint_fork > 0.0f) ||
           fork_order >= params.fork_depth)
         return;
@@ -2649,7 +2663,8 @@ private:
                     0.2f, 0.8f);
 
       auto displaced_point_at = [&](float frac, int8_t sign_rule, uint32_t salt,
-                                    float &out_delta, float &out_local_mag) {
+                                    float &out_delta,
+                                    float &out_local_mag) HS_FLASH_MEMBER {
         const math::Vector m0 = detail::slerp_unit(p, q, frac);
         const math::Vector tan_v = detail::sphere_tangent_toward(m0, q);
         const math::Vector binorm = math::cross(m0, tan_v);
@@ -2833,10 +2848,12 @@ private:
     return static_cast<uint8_t>(lroundf(hs::clamp(value, 0.0f, 1.0f) * 255.0f));
   }
 
-  void init_block_header(BranchBlockHeader &block, uint16_t slot,
-                         size_t aligned_bytes, uint8_t run_count,
-                         uint32_t base_q8, uint32_t serial, float root_hue,
-                         uint8_t flags, ParentLink parent) const {
+  HS_FLASH_MEMBER void init_block_header(BranchBlockHeader &block,
+                                         uint16_t slot, size_t aligned_bytes,
+                                         uint8_t run_count, uint32_t base_q8,
+                                         uint32_t serial, float root_hue,
+                                         uint8_t flags,
+                                         ParentLink parent) const {
     block.slot = slot;
     block.size_words = static_cast<uint16_t>(aligned_bytes / 4u);
     block.run_count = run_count;
@@ -2884,7 +2901,7 @@ private:
   };
 
   // Writes a planned build (main run + BFS forks) in one call using scratch_arena_a.
-  uint16_t write_planned_block(
+  HS_FLASH_MEMBER uint16_t write_planned_block(
       const math::Vector &start_p, const math::Vector &end_p, uint32_t base_q8,
       uint32_t serial, uint8_t generation, float energy, float speed_scale,
       float root_hue, int8_t chirality, uint32_t node_seed,
@@ -3071,8 +3088,9 @@ private:
     const size_t node_bytes =
         is_scan ? sizeof(BranchScanNode) : sizeof(BranchPlotNode);
 
-    auto scan_joins_for_run = [&](uint16_t r_idx, uint16_t active_runs,
-                                  uint8_t max_fork_allowed) -> uint8_t {
+    auto scan_joins_for_run =
+        [&](uint16_t r_idx, uint16_t active_runs, uint8_t max_fork_allowed)
+            HS_FLASH_MEMBER -> uint8_t {
       uint8_t cnt = 0u;
       for (uint16_t c = 0u; c < active_runs; ++c) {
         if (scratch->chain_fork_order[c] <= max_fork_allowed &&
@@ -3090,8 +3108,9 @@ private:
       return cnt;
     };
 
-    auto measure_block_bytes = [&](uint16_t active_runs,
-                                   uint8_t max_fork_allowed) -> size_t {
+    auto measure_block_bytes =
+        [&](uint16_t active_runs, uint8_t max_fork_allowed)
+            HS_FLASH_MEMBER -> size_t {
       uint16_t kept = 0u;
       size_t payload = 0u;
       for (uint16_t r = 0u; r < active_runs; ++r) {
@@ -3142,12 +3161,20 @@ private:
     }
     stats_data.dropped_forks += dropped_here;
 
-    std::sort(scratch->run_order, scratch->run_order + final_runs,
-              [&](uint8_t a, uint8_t b) {
-                const uint32_t a_death = scratch->runs[a].death_q8;
-                const uint32_t b_death = scratch->runs[b].death_q8;
-                return a_death == b_death ? a < b : a_death < b_death;
-              });
+    // Sort kept runs earliest-death first (stable order).
+    for (uint16_t i = 1u; i < final_runs; ++i) {
+      const uint8_t key = scratch->run_order[i];
+      const uint32_t key_death = scratch->runs[key].death_q8;
+      uint16_t j = i;
+      while (j > 0u) {
+        const uint8_t prev = scratch->run_order[j - 1u];
+        if (scratch->runs[prev].death_q8 <= key_death)
+          break;
+        scratch->run_order[j] = prev;
+        --j;
+      }
+      scratch->run_order[j] = key;
+    }
     std::fill_n(scratch->old_to_new, keep_runs, uint8_t(0xFFu));
     for (uint16_t i = 0u; i < final_runs; ++i)
       scratch->old_to_new[scratch->run_order[i]] = static_cast<uint8_t>(i);
@@ -3301,20 +3328,21 @@ private:
             lat_max = lat;
         }
 
-        auto assign_member_fields = [&](uint8_t k_end, const math::Vector &p0,
-                                        const math::Vector &p1) {
-          member_end_arr[k_end] = 1u;
-          const float arc = math::angle_between(p0, p1);
-          seg_arcs[k_end] = arc;
-          if (arc > max_arc)
-            max_arc = arc;
-          const detail::ScanMemberFields fields =
-              detail::scan_member_fields(p0, p1, lat_min, lat_max);
-          seg_az[k_end] = fields.cap_az_i16;
-          seg_turn[k_end] = fields.turn_flag;
-        };
+        auto assign_member_fields =
+            [&](uint8_t k_end, const math::Vector &p0, const math::Vector &p1)
+                HS_FLASH_MEMBER {
+                  member_end_arr[k_end] = 1u;
+                  const float arc = math::angle_between(p0, p1);
+                  seg_arcs[k_end] = arc;
+                  if (arc > max_arc)
+                    max_arc = arc;
+                  const detail::ScanMemberFields fields =
+                      detail::scan_member_fields(p0, p1, lat_min, lat_max);
+                  seg_az[k_end] = fields.cap_az_i16;
+                  seg_turn[k_end] = fields.turn_flag;
+                };
 
-        auto point_at = [&](uint8_t index) {
+        auto point_at = [&](uint8_t index) HS_HOT_INLINE {
           return detail::ScanSpanPoint{p_arr[index], birth_arr[index]};
         };
 
@@ -3405,30 +3433,33 @@ private:
     return slot;
   }
 
-  void post_next_block_event(BranchBlockHeader &blk, uint32_t cursor_q8,
-                             uint8_t cursor_kind, uint8_t cursor_ordinal,
-                             bool inclusive) {
+  HS_FLASH_MEMBER void post_next_block_event(BranchBlockHeader &blk,
+                                             uint32_t cursor_q8,
+                                             uint8_t cursor_kind,
+                                             uint8_t cursor_ordinal,
+                                             bool inclusive) {
     uint32_t best_time = UINT32_MAX;
     uint8_t best_kind = 255u;
     uint8_t best_run = 255u;
     bool found = false;
 
-    auto after_cursor = [&](uint32_t t, uint8_t k, uint8_t ord) {
+    auto after_cursor = [&](uint32_t t, uint8_t k, uint8_t ord) HS_HOT_INLINE {
       if (t != cursor_q8)
         return t > cursor_q8;
       if (k != cursor_kind)
         return k > cursor_kind;
       return inclusive ? (ord >= cursor_ordinal) : (ord > cursor_ordinal);
     };
-    auto better_than_best = [&](uint32_t t, uint8_t k, uint8_t ord) {
-      if (!found)
-        return true;
-      if (t != best_time)
-        return t < best_time;
-      if (k != best_kind)
-        return k < best_kind;
-      return ord < best_run;
-    };
+    auto better_than_best = [&](uint32_t t, uint8_t k, uint8_t ord)
+                                HS_HOT_INLINE {
+                                  if (!found)
+                                    return true;
+                                  if (t != best_time)
+                                    return t < best_time;
+                                  if (k != best_kind)
+                                    return k < best_kind;
+                                  return ord < best_run;
+                                };
 
     for (uint8_t r = blk.retired_count; r < blk.run_count; ++r) {
       const BranchRunHeader &rh = run_header(blk, r);
@@ -3486,7 +3517,7 @@ private:
     }
   }
 
-  void run_until(uint32_t target_q8) {
+  HS_FLASH_MEMBER void run_until(uint32_t target_q8) {
     while (event_count > 0u && events[0].time_q8 <= target_q8) {
       const BranchEvent ev = pop_event();
       process_event(ev);
@@ -3494,7 +3525,7 @@ private:
     }
   }
 
-  void process_event(const BranchEvent &ev) {
+  HS_FLASH_MEMBER void process_event(const BranchEvent &ev) {
     const auto kind = static_cast<BranchEventKind>(ev.kind);
     switch (kind) {
     case BranchEventKind::SIM_SPAWN: {
@@ -3700,7 +3731,8 @@ private:
                   .is_relay_leader = is_relay_leader});
   }
 
-  void split_tip(const BranchTip &parent, uint16_t room, uint32_t split_q8) {
+  HS_FLASH_MEMBER void split_tip(const BranchTip &parent, uint16_t room,
+                                 uint32_t split_q8) {
     const uint8_t count = static_cast<uint8_t>(
         room < params.branches ? room
                                : (params.branches < 1u ? 1u : params.branches));
@@ -3873,8 +3905,9 @@ private:
          .initial_ang_vel = leaf.ang_vel * 0.35f});
   }
 
-  void launch_chain(const math::Vector &p, const math::Vector &h,
-                    const ChainLaunch &launch) {
+  HS_FLASH_MEMBER void launch_chain(const math::Vector &p,
+                                    const math::Vector &h,
+                                    const ChainLaunch &launch) {
     if (launch.generation > stats_data.max_generation)
       stats_data.max_generation = launch.generation;
 
@@ -3994,7 +4027,8 @@ private:
     ++growing_chain_count;
   }
 
-  void attach_scan_joined_block(ParentLink parent, uint16_t child_slot) {
+  HS_FLASH_MEMBER void attach_scan_joined_block(ParentLink parent,
+                                                uint16_t child_slot) {
     if (params.stroke != BranchStroke::SCAN || parent.slot == 0xFFFFu ||
         child_slot == 0xFFFFu)
       return;
@@ -4016,11 +4050,10 @@ private:
     }
   }
 
-  uint16_t reserve_steered_block(const math::Vector &start_p, uint32_t base_q8,
-                                 uint32_t serial, uint8_t generation,
-                                 float energy, float root_hue,
-                                 uint16_t total_nodes, bool can_apical,
-                                 bool is_relay, ParentLink parent) {
+  HS_FLASH_MEMBER uint16_t reserve_steered_block(
+      const math::Vector &start_p, uint32_t base_q8, uint32_t serial,
+      uint8_t generation, float energy, float root_hue, uint16_t total_nodes,
+      bool can_apical, bool is_relay, ParentLink parent) {
     const uint8_t run_cap = params.stroke == BranchStroke::SCAN
                                 ? scan_run_limit
                                 : BRANCH_PLOT_RUN_NODES;
@@ -4050,7 +4083,7 @@ private:
          total_nodes == static_cast<uint16_t>((num_runs - 1u) * run_cap + 1u))
             ? 2u
             : 1u;
-    const auto run_join_res = [&](uint8_t r) {
+    const auto run_join_res = [&](uint8_t r) HS_HOT_INLINE {
       return r + apical_runs >= num_runs ? end_join_res : side_join_res;
     };
     const size_t scan_hdr_total =
@@ -4168,7 +4201,7 @@ private:
     return slot;
   }
 
-  void advance_steered_tips(uint32_t target_q8) {
+  HS_FLASH_MEMBER void advance_steered_tips(uint32_t target_q8) {
     for (int i = 0; i < TIP_CAP; ++i) {
       BranchTip &tip = tips[i];
       if (!tip.active() || !tip.growing() || tip.reserved_nodes == 0u)
@@ -4307,7 +4340,7 @@ private:
     }
   }
 
-  void seal_steered_tip_last_node(const BranchTip &tip) {
+  HS_FLASH_MEMBER void seal_steered_tip_last_node(const BranchTip &tip) {
     if (tip.block_slot >= static_cast<uint16_t>(BLOCK_CAP) ||
         handles[tip.block_slot].state == 0u)
       return;
@@ -4334,7 +4367,7 @@ private:
     }
   }
 
-  void append_steered_node(BranchTip &tip, uint8_t noise_u7) {
+  HS_FLASH_MEMBER void append_steered_node(BranchTip &tip, uint8_t noise_u7) {
     if (tip.block_slot >= static_cast<uint16_t>(BLOCK_CAP) ||
         handles[tip.block_slot].state == 0u) {
       tip.reserved_nodes = 0u;
@@ -4433,7 +4466,7 @@ private:
         lat_max = lat + detail::LAT_QUANTUM;
 
       auto load_run_pos_birth = [&](uint8_t n_idx, math::Vector &out_p,
-                                    uint32_t &out_b) {
+                                    uint32_t &out_b) HS_FLASH_MEMBER {
         if (n_idx == 0xFFu) {
           out_p = prev_join_p;
           if (prev_join_p.x == 0.0f && prev_join_p.y == 0.0f &&
@@ -4473,7 +4506,7 @@ private:
           const RunNodes nodes{blk_ptr + node_off, node_sz};
           const bool merged = detail::scan_span_within_tol<W>(
               {start_p, start_birth}, {tip.pos, decoded_birth}, first, idx,
-              [&](uint8_t index) {
+              [&](uint8_t index) HS_HOT_INLINE {
                 const BranchPlotNode node = nodes.read(index);
                 units += node.hop_units;
                 return detail::ScanSpanPoint{node.pos(),
@@ -4536,7 +4569,7 @@ private:
       --tip.reserved_nodes;
   }
 
-  void refresh_counts() {
+  HS_FLASH_MEMBER void refresh_counts() {
     uint32_t blks = 0u, runs = 0u, nodes = 0u, scheduled = 0u;
     const BranchBlockHeader *b = first_block();
     while (b) {

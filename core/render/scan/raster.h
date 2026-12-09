@@ -500,48 +500,39 @@ int process_mixed_pixel(int x, int y, const math::Vector &p,
                         float block_turn);
 
 /**
- * @brief Processes a single pixel for rasterization: evaluates the shape SDF,
- *        computes anti-aliased coverage, runs the fragment shader, and plots.
+ * @brief Shared per-pixel evaluation body inlined into process_pixel callers.
  * @tparam W Canvas width in pixels.
  * @tparam H Canvas height in pixels.
  * @tparam ComputeUVs Whether to compute UV coordinates during distance eval.
- * @tparam PipelineT Plotting pipeline type. Pass Scan::ScanRef to erase the sink.
- * @tparam Probe Prepared distance evaluator.
- * @tparam ShaderFn Erased shader form: FragmentShaderRef, or ColumnShader,
- *         whose time-aware form runs once per offered column at that
- *         column's sweep time.
- * @param x Column index in [0, W).
- * @param y Row index in [0, H).
- * @param p World-space unit vector for the pixel center.
- * @param pipeline Plotting pipeline receiving the final color.
+ * @tparam PipelineT Plotting pipeline type.
+ * @tparam Probe Distance evaluator type (SDF::DirectDistance or prepared probe).
+ * @tparam ShaderFn Fragment shader callable type.
+ * @param x Column index.
+ * @param y Row index.
+ * @param p Normalized direction vector for (x, y).
+ * @param pipeline Plotting pipeline receiving final colors.
  * @param canvas Destination canvas.
- * @param shape SDF shape providing distance<ComputeUVs>().
- * @param fragment_shader Shader invoked to color the fragment.
- * @param debug_bb When true, forces plotting and tints the bounding box.
- * @param result_scratch Reused DistanceResult scratch (avoids per-pixel alloc).
- * @param frag_scratch Reused Fragment scratch (avoids per-pixel alloc).
- * @param max_run Columns [x, x+max_run) offered by the scan; see scan_region.
- * @param probe Optional prepared distance evaluator and row certificate.
- * @param block_y Cosine of the row's colatitude, sizing a block's slack; above
- *        1, @p p's y stands in, which is that cosine at the fixed meridian.
- * @param block_turn Arc the evaluated directions turn across the block, beyond
- *        the row's own arc, as under a per-column rotated basis.
- * @return Columns consumed: max_run when the probe at x decided the whole
- *         offer (all clear, or a solid interior shaded once and splatted, or
- *         once per column for a time-aware shader), else 1.
- * @details The shader is type-erased; the pipeline type
- * is deduced from the caller and specializes the pixel body.
+ * @param shape SDF shape.
+ * @param fragment_shader Shader invoked per covered pixel.
+ * @param debug_bb When true, draws diagnostic debug tint across bounds.
+ * @param result_scratch Scratch distance result reused across pixels.
+ * @param frag_scratch Scratch fragment reused across pixels.
+ * @param max_run Columns offered by the scanline walker.
+ * @param probe Prepared distance probe.
+ * @param block_y Cosine of the row's colatitude, or > 1 to use @p p.y.
+ * @param block_turn Angular turn across @p max_run columns.
+ * @return Columns consumed (1 or @p max_run).
  */
 template <int W, int H, bool ComputeUVs = true, typename PipelineT,
           typename Probe = SDF::DirectDistance,
           typename ShaderFn = FragmentShaderRef>
-inline int process_pixel(int x, int y, const math::Vector &p,
-                         PipelineT &pipeline, Canvas &canvas, const auto &shape,
-                         const ShaderFn &fragment_shader, bool debug_bb,
-                         SDF::DistanceResult &result_scratch,
-                         Fragment &frag_scratch, int max_run = 1,
-                         const Probe &probe = {}, float block_y = 2.0f,
-                         float block_turn = 0.0f) {
+HS_HOT_INLINE inline int
+process_pixel_body(int x, int y, const math::Vector &p, PipelineT &pipeline,
+                   Canvas &canvas, const auto &shape,
+                   const ShaderFn &fragment_shader, bool debug_bb,
+                   SDF::DistanceResult &result_scratch, Fragment &frag_scratch,
+                   int max_run = 1, const Probe &probe = {},
+                   float block_y = 2.0f, float block_turn = 0.0f) {
   if constexpr (SDF::mixed_solidity<std::remove_cvref_t<decltype(shape)>>) {
     static_assert(std::is_same_v<Probe, SDF::DirectDistance>);
     return process_mixed_pixel<W, H, ComputeUVs>(
@@ -599,6 +590,10 @@ inline int process_pixel(int x, int y, const math::Vector &p,
                         Spacetime::SamplingSurface<W>::time(x));
       else
         fragment_shader(p, frag_scratch);
+    } else if constexpr (requires(const ShaderFn &fn, const math::Vector &pt,
+                                  Fragment &frag,
+                                  float t) { fn(pt, frag, t); }) {
+      fragment_shader(p, frag_scratch, Spacetime::SamplingSurface<W>::time(x));
     } else {
       fragment_shader(p, frag_scratch);
     }
@@ -612,6 +607,93 @@ inline int process_pixel(int x, int y, const math::Vector &p,
                     frag_scratch.color.alpha * alpha);
   }
   return span;
+}
+
+/**
+ * @brief Processes a single pixel for rasterization: evaluates the shape SDF,
+ *        computes anti-aliased coverage, runs the fragment shader, and plots.
+ * @tparam W Canvas width in pixels.
+ * @tparam H Canvas height in pixels.
+ * @tparam ComputeUVs Whether to compute UV coordinates during distance eval.
+ * @tparam PipelineT Plotting pipeline type. Pass Scan::ScanRef to erase the sink.
+ * @tparam Probe Prepared distance evaluator.
+ * @tparam ShaderFn Erased shader form: FragmentShaderRef, or ColumnShader,
+ *         whose time-aware form runs once per offered column at that
+ *         column's sweep time.
+ * @param x Column index in [0, W).
+ * @param y Row index in [0, H).
+ * @param p World-space unit vector for the pixel center.
+ * @param pipeline Plotting pipeline receiving the final color.
+ * @param canvas Destination canvas.
+ * @param shape SDF shape providing distance<ComputeUVs>().
+ * @param fragment_shader Shader invoked to color the fragment.
+ * @param debug_bb When true, forces plotting and tints the bounding box.
+ * @param result_scratch Reused DistanceResult scratch (avoids per-pixel alloc).
+ * @param frag_scratch Reused Fragment scratch (avoids per-pixel alloc).
+ * @param max_run Columns [x, x+max_run) offered by the scan; see scan_region.
+ * @param probe Optional prepared distance evaluator and row certificate.
+ * @param block_y Cosine of the row's colatitude, sizing a block's slack; above
+ *        1, @p p's y stands in, which is that cosine at the fixed meridian.
+ * @param block_turn Arc the evaluated directions turn across the block, beyond
+ *        the row's own arc, as under a per-column rotated basis.
+ * @return Columns consumed: max_run when the probe at x decided the whole
+ *         offer (all clear, or a solid interior shaded once and splatted, or
+ *         once per column for a time-aware shader), else 1.
+ * @details The shader is type-erased; the pipeline type
+ * is deduced from the caller and specializes the pixel body.
+ */
+template <int W, int H, bool ComputeUVs = true, typename PipelineT,
+          typename Probe = SDF::DirectDistance,
+          typename ShaderFn = FragmentShaderRef>
+inline int process_pixel(int x, int y, const math::Vector &p,
+                         PipelineT &pipeline, Canvas &canvas, const auto &shape,
+                         const ShaderFn &fragment_shader, bool debug_bb,
+                         SDF::DistanceResult &result_scratch,
+                         Fragment &frag_scratch, int max_run = 1,
+                         const Probe &probe = {}, float block_y = 2.0f,
+                         float block_turn = 0.0f) {
+  return process_pixel_body<W, H, ComputeUVs>(
+      x, y, p, pipeline, canvas, shape, fragment_shader, debug_bb,
+      result_scratch, frag_scratch, max_run, probe, block_y, block_turn);
+}
+
+/**
+ * @brief Cached-FLASH pixel kernel sibling of process_pixel.
+ * @tparam W Canvas width in pixels.
+ * @tparam H Canvas height in pixels.
+ * @tparam ComputeUVs Whether to compute UV coordinates during distance eval.
+ * @tparam PipelineT Plotting pipeline type.
+ * @tparam Probe Distance evaluator type (SDF::DirectDistance or prepared probe).
+ * @tparam ShaderFn Fragment shader callable type.
+ * @param x Column index.
+ * @param y Row index.
+ * @param p Normalized direction vector for (x, y).
+ * @param pipeline Plotting pipeline receiving final colors.
+ * @param canvas Destination canvas.
+ * @param shape SDF shape.
+ * @param fragment_shader Shader invoked per covered pixel.
+ * @param debug_bb When true, draws diagnostic debug tint across bounds.
+ * @param result_scratch Scratch distance result reused across pixels.
+ * @param frag_scratch Scratch fragment reused across pixels.
+ * @param max_run Columns offered by the scanline walker.
+ * @param probe Prepared distance probe.
+ * @param block_y Cosine of the row's colatitude, or > 1 to use @p p.y.
+ * @param block_turn Angular turn across @p max_run columns.
+ * @return Columns consumed (1 or @p max_run).
+ */
+template <int W, int H, bool ComputeUVs = true, typename PipelineT,
+          typename Probe = SDF::DirectDistance,
+          typename ShaderFn = FragmentShaderRef>
+HS_HOT_FLASH_MEMBER int
+process_pixel_flash(int x, int y, const math::Vector &p, PipelineT &pipeline,
+                    Canvas &canvas, const auto &shape,
+                    const ShaderFn &fragment_shader, bool debug_bb,
+                    SDF::DistanceResult &result_scratch, Fragment &frag_scratch,
+                    int max_run = 1, const Probe &probe = {},
+                    float block_y = 2.0f, float block_turn = 0.0f) {
+  return process_pixel_body<W, H, ComputeUVs>(
+      x, y, p, pipeline, canvas, shape, fragment_shader, debug_bb,
+      result_scratch, frag_scratch, max_run, probe, block_y, block_turn);
 }
 
 /**
@@ -721,14 +803,23 @@ HS_NOINLINE_NOCLONE inline void coalesce_spans(const IntervalBufT &intervals,
 template <typename EmitFn>
 __attribute__((always_inline)) inline void
 clip_run(int x1, int x2, ClipRegion::XClip xc, EmitFn &&emit) {
+  int lo[2], hi[2];
+  int count = 1;
   if (!xc.active) {
-    emit(x1, x2);
+    lo[0] = x1;
+    hi[0] = x2;
   } else if (xc.wrap) {
-    emit(x1, std::min(x2, xc.re));
-    emit(std::max(x1, xc.rs), x2);
+    lo[0] = x1;
+    hi[0] = std::min(x2, xc.re);
+    lo[1] = std::max(x1, xc.rs);
+    hi[1] = x2;
+    count = 2;
   } else {
-    emit(std::max(x1, xc.rs), std::min(x2, xc.re));
+    lo[0] = std::max(x1, xc.rs);
+    hi[0] = std::min(x2, xc.re);
   }
+  for (int i = 0; i < count; ++i)
+    emit(lo[i], hi[i]);
 }
 
 /** @brief Up to two non-empty column runs admitted by a clip arc. */
@@ -901,21 +992,28 @@ __attribute__((always_inline)) inline void
 emit_row_runs(bool handled, const IntervalBufT &intervals, NormBufT &norm,
               ClipRegion::XClip xc, EmitFn &&emit) {
   if (!handled) {
-    clip_run(0, W, xc, emit);
-    return;
-  }
-  if (intervals.is_empty())
-    return;
-
-  // A single span of length >= W paints every column.
-  for (const auto &iv : intervals) {
-    if (iv.end - iv.start >= static_cast<float>(W)) {
-      clip_run(0, W, xc, emit);
+    norm.clear();
+    norm.push_back({0.0f, static_cast<float>(W)});
+  } else {
+    if (intervals.is_empty())
       return;
+
+    // A single span of length >= W paints every column.
+    bool full_row = false;
+    for (const auto &iv : intervals) {
+      if (iv.end - iv.start >= static_cast<float>(W)) {
+        full_row = true;
+        break;
+      }
+    }
+    if (full_row) {
+      norm.clear();
+      norm.push_back({0.0f, static_cast<float>(W)});
+    } else {
+      coalesce_spans<W>(intervals, norm);
     }
   }
 
-  coalesce_spans<W>(intervals, norm);
   for (const auto &run : norm)
     clip_run(static_cast<int>(run.start), static_cast<int>(run.end), xc, emit);
 }
@@ -976,6 +1074,7 @@ template <size_t SPANS, typename Fn> HS_HOT_INLINE auto spans_for(Fn fn) {
  *         per run, placed with its caller's default section.
  * @tparam IntervalFn Callable producing per-row longitude intervals.
  * @tparam PixelFn Callable invoked per visited pixel.
+ * @tparam ReachFn Optional callable invoked before reading a column basis.
  * @param y_min First row to scan (inclusive).
  * @param y_max Last row to scan (inclusive).
  * @param get_intervals See scan_region.
@@ -1033,25 +1132,24 @@ scan_region_body(int y_min, int y_max, IntervalFn &get_intervals,
 
   // A full block is offered as one call probed at its first column; a block
   // the run truncates is walked per column.
-  auto walk_body = [&](int x1, int x2, int y, float sp, float cp,
-                       int stride) HS_HOT_INLINE {
-    [[maybe_unused]] int next_block = x1;
-    if constexpr (Render::POLE_LOD_ENABLED)
-      if (stride > 1)
-        next_block = pole_lod_block_anchor(x1, stride);
-    for (int x = x1; x < x2; ++x) {
-      if constexpr (Render::POLE_LOD_ENABLED) {
-        if (stride > 1 && x == next_block) {
-          next_block += stride;
-          if (x + stride <= x2) {
-            x += pixel_fn(x, y, direction(x, sp, cp), stride) - 1;
-            continue;
-          }
-        }
-      }
-      pixel_fn(x, y, direction(x, sp, cp), 1);
-    }
-  };
+  auto walk_body = [&](int x1, int x2, int y, float sp, float cp, int stride)
+                       HS_HOT_INLINE {
+                         [[maybe_unused]] int next_block = x1;
+                         if constexpr (Render::POLE_LOD_ENABLED)
+                           if (stride > 1)
+                             next_block = pole_lod_block_anchor(x1, stride);
+                         for (int x = x1; x < x2; ++x) {
+                           int offer = 1;
+                           if constexpr (Render::POLE_LOD_ENABLED) {
+                             if (stride > 1 && x == next_block) {
+                               next_block += stride;
+                               if (x + stride <= x2)
+                                 offer = stride;
+                             }
+                           }
+                           x += pixel_fn(x, y, direction(x, sp, cp), offer) - 1;
+                         }
+                       };
   [[maybe_unused]] auto walk = [&](int x1, int x2, int y, float sp, float cp,
                                    int stride) {
     walk_body(x1, x2, y, sp, cp, stride);
@@ -1073,17 +1171,20 @@ scan_region_body(int y_min, int y_max, IntervalFn &get_intervals,
     // Clear before the producer runs: a producer that emits and then returns
     // false must not leak spans into the next row.
     intervals.clear();
-    bool handled = get_intervals(
-        y, [&](float t1, float t2) { SDF::push_interval(intervals, t1, t2); });
+    bool handled = get_intervals(y, [&](float t1, float t2) HS_HOT_INLINE {
+      SDF::push_interval(intervals, t1, t2);
+    });
 
     emit_row_runs<W>(
         handled, intervals, norm, xc, [&](int x1, int x2) HS_HOT_INLINE {
           if constexpr (COLUMN_TIME) {
             // Each arm walks alone, so no block spans the jump in sweep
             // fraction at the arm boundary.
-            run(std::max(x1, birth_column), std::min(x2, W / 2), y, sp, cp,
-                stride);
-            run(std::max(x1, W / 2 + birth_column), x2, y, sp, cp, stride);
+            const int ax1[2] = {std::max(x1, birth_column),
+                                std::max(x1, W / 2 + birth_column)};
+            const int ax2[2] = {std::min(x2, W / 2), x2};
+            for (int arm = 0; arm < 2; ++arm)
+              run(ax1[arm], ax2[arm], y, sp, cp, stride);
             return;
           }
           run(x1, x2, y, sp, cp, stride);
@@ -1165,6 +1266,7 @@ scan_region_column_time(int y_min, int y_max, IntervalFn &&get_intervals,
  * @tparam COLUMN_TIME Whether the walk reads @p time.
  * @tparam IntervalFn Callable producing per-row longitude intervals.
  * @tparam PixelFn Callable invoked per visited pixel.
+ * @tparam ReachFn Optional callable invoked before reading a column basis.
  * @param y_min First row to scan (inclusive).
  * @param y_max Last row to scan (inclusive).
  * @param get_intervals See scan_region.
@@ -1172,15 +1274,17 @@ scan_region_column_time(int y_min, int y_max, IntervalFn &&get_intervals,
  * @param xc Column-arc clip.
  * @param time Column-time state, read only with COLUMN_TIME.
  * @param scratch Arena holding the per-row interval buffers for the scan.
+ * @param reach Optional callable (int x) invoked before column x's basis read.
  */
-template <int W, int H, bool COLUMN_TIME, typename IntervalFn, typename PixelFn>
+template <int W, int H, bool COLUMN_TIME, typename IntervalFn, typename PixelFn,
+          typename ReachFn = std::nullptr_t>
 HS_HOT_FLASH_MEMBER void
 scan_region_flash(int y_min, int y_max, IntervalFn &&get_intervals,
                   PixelFn &&pixel_fn, ClipRegion::XClip xc,
                   const Scan::ColumnBasis *time,
-                  Arena &scratch = scratch_arena_b) {
-  scan_region_body<W, H, COLUMN_TIME, true>(y_min, y_max, get_intervals,
-                                            pixel_fn, xc, time, scratch);
+                  Arena &scratch = scratch_arena_b, ReachFn reach = {}) {
+  scan_region_body<W, H, COLUMN_TIME, !COLUMN_TIME>(
+      y_min, y_max, get_intervals, pixel_fn, xc, time, scratch, reach);
 }
 
 /**
@@ -1472,6 +1576,105 @@ rasterize_fixed(PipelineT &pipeline, Canvas &canvas, const ShapeT &shape,
               result_scratch, frag_scratch, max_run, probe);
       },
       xc, nullptr);
+}
+
+/**
+ * @brief Column-time rasterizer placed in cached FLASH with a typed shader.
+ * @tparam W Canvas width in pixels.
+ * @tparam H Canvas height in pixels.
+ * @tparam ComputeUVs Whether to compute UV coordinates during distance eval.
+ * @tparam PipelineT Plotting pipeline type.
+ * @tparam ShapeT SDF shape type.
+ * @tparam ShaderFn Typed fragment shader callable.
+ * @param pipeline Plotting pipeline receiving the final colors.
+ * @param canvas Destination canvas.
+ * @param shape SDF shape.
+ * @param fragment_shader Shader invoked per covered pixel (plain or timed).
+ * @param debug Whether to render the bounding box.
+ * @param time Column-time basis installed for the raster pass.
+ */
+template <int W, int H, bool ComputeUVs, typename PipelineT, typename ShapeT,
+          typename ShaderFn>
+HS_HOT_FLASH_MEMBER void
+rasterize_column_time_flash(PipelineT &pipeline, Canvas &canvas,
+                            const ShapeT &shape, ShaderFn &&fragment_shader,
+                            bool debug, const Scan::ColumnBasis &time) {
+  int y_lo, y_hi;
+  const auto &cr = source_clip<W, H>(pipeline, canvas);
+  const auto xc = cr.x_clip();
+  std::optional<ScratchScope> drift_scratch;
+  std::optional<DriftColumns<W>> drifted;
+  if (time.azimuth && math::dot(time.drift, time.drift) > 0.0f) {
+    drift_scratch.emplace(scratch_arena_b);
+    drifted.emplace(scratch_arena_b, time);
+  }
+  const Scan::ColumnBasis &view = drifted ? drifted->view : time;
+  const float sweep = view.azimuth ? view.sweep_arc : 0.0f;
+  using Proxy = typename SweptBoundsOf<ShapeT>::type;
+  constexpr bool SAME_TYPE = std::is_same_v<Proxy, ShapeT>;
+  [[maybe_unused]] const ShapeT *bounds_shape = &shape;
+  std::optional<Proxy> swept;
+  bool full_rows = false;
+  auto bounds = shape.template get_vertical_bounds<H>();
+  if (sweep > 0.0f) {
+    if constexpr (SDF::SweptBounded<ShapeT>) {
+      if constexpr (has_moved_bounds<ShapeT>) {
+        LitCap lit;
+        math::Vector cap_axis;
+        float cap_radius;
+        if (shape.bounding_cap(cap_axis, cap_radius) &&
+            lit_cap<W, H>(cap_axis, cap_radius, time, lit))
+          swept.emplace(shape.moved(lit.axis, lit.arc));
+      }
+      if (!swept)
+        swept.emplace(shape.swept(sweep));
+      if constexpr (SAME_TYPE)
+        bounds_shape = &*swept;
+      bounds = swept->template get_vertical_bounds<H>();
+    } else {
+      full_rows = true;
+      bounds = swept_rows<H>(bounds, sweep);
+    }
+  }
+  if (!clamp_rows_to_clip(bounds, cr, y_lo, y_hi))
+    return;
+
+  SDF::DistanceResult result_scratch;
+  Fragment frag_scratch;
+  auto probe = prepare_distance(shape);
+  const float turn_per_column = view.sweep_rate / (W / 2);
+
+  constexpr size_t SPANS = std::max(SDF::sdf_max_spans<ShapeT>::value,
+                                    SDF::sdf_max_spans<Proxy>::value);
+  scan_region_flash<W, H, true>(
+      y_lo, y_hi, spans_for<SPANS>([&](int y, auto &&out) HS_HOT_INLINE {
+        if (full_rows)
+          return false;
+        if constexpr (SAME_TYPE) {
+          return bounds_shape->template get_horizontal_intervals<W, H>(y, out);
+        } else {
+          if (swept)
+            return swept->template get_horizontal_intervals<W, H>(y, out);
+          return shape.template get_horizontal_intervals<W, H>(y, out);
+        }
+      }),
+      [&](int wx, int y, const math::Vector &p, int max_run) HS_HOT_INLINE {
+        if constexpr (std::is_same_v<decltype(probe), SDF::DirectDistance>)
+          return process_pixel_body<W, H, ComputeUVs>(
+              wx, y, p, pipeline, canvas, shape, fragment_shader, debug,
+              result_scratch, frag_scratch, max_run, probe,
+              math::TrigLUT<W, H>::cos_phi[y],
+              turn_per_column * static_cast<float>(max_run - 1));
+        else
+          return process_pixel_body<W, H, ComputeUVs>(
+              wx, y, p, pipeline, canvas, shape, fragment_shader, debug,
+              result_scratch, frag_scratch, 1, probe);
+      },
+      xc, &view, scratch_arena_b,
+      [&](int x) HS_HOT_INLINE {
+        if (drifted)
+          drifted->reach(x);
+      });
 }
 
 /** @brief Checks the scan shape interface.

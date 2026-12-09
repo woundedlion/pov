@@ -37,7 +37,7 @@ struct StopPaletteSource {
   /** @brief Samples the four-stop ramp and decodes the result to linear RGB.
    * @param t Ramp position, clamped to [0, 1].
    * @return Opaque linear color. */
-  Color4 get(float t) const {
+  HS_SIZE_FLASH_MEMBER Color4 get(float t) const {
     const float clamped = hs::clamp(t, 0.0f, 1.0f);
     const float scaled = clamped * 3.0f;
     const size_t i0 = std::min<size_t>(2u, static_cast<size_t>(scaled));
@@ -1152,12 +1152,12 @@ private:
            a.fork_depth != b.fork_depth || a.seed != b.seed;
   }
 
-  void adopt_params(const Params &target) {
+  HS_FLASH_MEMBER void adopt_params(const Params &target) {
     params = target;
     sync_params_to_forest();
   }
 
-  void sync_params_to_forest() {
+  HS_FLASH_MEMBER void sync_params_to_forest() {
     if (!forest_ready || params == applied_params)
       return;
     if (is_structural_change(applied_params, params))
