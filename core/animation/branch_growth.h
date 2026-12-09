@@ -773,6 +773,9 @@ inline uint8_t expand_scan_turn_bounds(const math::Vector &prev_p,
   return 1u;
 }
 
+/// One step of the signed 16-bit latitude encoding, in radians.
+inline constexpr float LAT_QUANTUM = (0.5f * math::PI_F) / 32767.0f;
+
 /**
  * @param lat_rad Latitude in radians.
  * @return Signed 16-bit encoding over [-pi/2, pi/2].
@@ -2284,8 +2287,7 @@ private:
             : 1u;
     const float n_scalar = noise.sample_scalar(
         q, params.noise_scale, ctx.loop_off, &stats_data.noise_evals);
-    const uint8_t n_u7 = static_cast<uint8_t>(
-        lroundf(hs::clamp(0.5f + 0.5f * n_scalar, 0.0f, 1.0f) * 127.0f));
+    const uint8_t n_u7 = quantize_noise_u7(n_scalar);
     const math::Vector start_p = ctx.cur_pos;
 
     for (uint32_t i = 1u; i <= pieces; ++i) {
@@ -2341,8 +2343,7 @@ private:
         nr.node_count = 1u;
         nr.parent_run = static_cast<uint8_t>(prev_run);
         nr.parent_node = prev_last;
-        nr.energy_u8 = static_cast<uint8_t>(
-            lroundf(hs::clamp(energy, 0.0f, 1.0f) * 255.0f));
+        nr.energy_u8 = quantize_unit_u8(energy);
         nr.gen_flags =
             static_cast<uint8_t>((generation & 0x0Fu) | BRANCH_RUN_OWNS_FIRST |
                                  BRANCH_RUN_CONTINUATION);
@@ -2690,6 +2691,52 @@ private:
     return start_q8 + stored_units * unit + life_q8;
   }
 
+  struct ParentLink {
+    uint16_t slot = 0xFFFFu;
+    uint8_t generation = 0u;
+    uint8_t run = 0u;
+    uint8_t node = 0u;
+  };
+
+  HS_HOT_INLINE static uint8_t quantize_noise_u7(float noise_sample) {
+    return static_cast<uint8_t>(
+        lroundf(hs::clamp(0.5f + 0.5f * noise_sample, 0.0f, 1.0f) * 127.0f));
+  }
+
+  HS_HOT_INLINE static uint8_t quantize_unit_u8(float value) {
+    return static_cast<uint8_t>(lroundf(hs::clamp(value, 0.0f, 1.0f) * 255.0f));
+  }
+
+  void init_block_header(BranchBlockHeader &block, uint16_t slot,
+                         size_t aligned_bytes, uint8_t run_count,
+                         uint32_t base_q8, uint32_t serial, float root_hue,
+                         uint8_t flags, ParentLink parent) const {
+    block.slot = slot;
+    block.size_words = static_cast<uint16_t>(aligned_bytes / 4u);
+    block.run_count = run_count;
+    const uint8_t scan_flag = params.stroke == BranchStroke::SCAN
+                                  ? static_cast<uint8_t>(BRANCH_BLOCK_SCAN)
+                                  : uint8_t{0u};
+    block.flags = static_cast<uint8_t>(
+        flags | scan_flag |
+        (static_cast<uint8_t>(params.fade_curve) & BRANCH_BLOCK_CURVE_MASK));
+    block.serial = serial;
+    block.base_time = base_q8;
+    block.end_time = base_q8;
+    const float life0_frames =
+        hs::clamp(params.fade_seconds * fps_value, 0.05f, 4095.9f);
+    block.life0_16 = static_cast<uint16_t>(lroundf(life0_frames * 16.0f));
+    block.fork_ttl_u8 = quantize_unit_u8(params.fork_ttl);
+    block.root_hue_u8 = quantize_unit_u8(root_hue);
+    block.depth_norm_scale_u8 = static_cast<uint8_t>(std::max<int>(
+        1, static_cast<int>(params.max_depth) - 1 +
+               (params.midpoint_fork > 0.0f ? params.fork_depth : 0)));
+    block.parent_slot = parent.slot;
+    block.parent_gen = parent.generation;
+    block.parent_run = parent.run;
+    block.parent_node = parent.node;
+  }
+
   // Writes a planned build (main run + BFS forks) in one call using scratch_arena_a.
   uint16_t
   write_planned_block(const math::Vector &start_p, const math::Vector &end_p,
@@ -2726,8 +2773,7 @@ private:
     branch_encode_octahedral(start_p, ox0, oy0);
     const float n0 = noise.sample_scalar(start_p, params.noise_scale,
                                          ctx.loop_off, &stats_data.noise_evals);
-    const uint8_t n0_u7 = static_cast<uint8_t>(
-        lroundf(hs::clamp(0.5f + 0.5f * n0, 0.0f, 1.0f) * 127.0f));
+    const uint8_t n0_u7 = quantize_noise_u7(n0);
     scratch->node_birth_q8[0] = base_q8;
     scratch->node_oct[0] = ox0;
     scratch->node_oct[1] = oy0;
@@ -2742,7 +2788,7 @@ private:
         1u,
         0xFFu,
         0u,
-        static_cast<uint8_t>(lroundf(hs::clamp(energy, 0.0f, 1.0f) * 255.0f)),
+        quantize_unit_u8(energy),
         static_cast<uint8_t>((generation & 0x0Fu) | BRANCH_RUN_OWNS_FIRST)};
     scratch->chain_fork_order[0] = 0u;
     ctx.run_count = 1u;
@@ -2825,8 +2871,7 @@ private:
                                 1u,
                                 static_cast<uint8_t>(qf.parent_run),
                                 qf.parent_node,
-                                static_cast<uint8_t>(lroundf(
-                                    hs::clamp(qf.energy, 0.0f, 1.0f) * 255.0f)),
+                                quantize_unit_u8(qf.energy),
                                 static_cast<uint8_t>((qf.tree_depth & 0x0Fu) |
                                                      BRANCH_RUN_OWNS_FIRST)};
         scratch->chain_fork_order[f_run] = qf.fork_order;
@@ -2977,32 +3022,10 @@ private:
     std::memset(blk_ptr, 0, needed_bytes);
 
     auto *blk = reinterpret_cast<BranchBlockHeader *>(blk_ptr);
-    blk->slot = slot;
-    blk->size_words = static_cast<uint16_t>(needed_bytes / 4u);
-    blk->run_count = static_cast<uint8_t>(final_runs);
-    blk->retired_count = 0u;
-    blk->dropped_count = 0u;
-    blk->flags = static_cast<uint8_t>(
-        (static_cast<uint8_t>(params.fade_curve) & BRANCH_BLOCK_CURVE_MASK) |
-        (is_scan ? static_cast<uint8_t>(BRANCH_BLOCK_SCAN) : uint8_t{0u}));
-    blk->serial = serial;
-    blk->base_time = base_q8;
-    blk->end_time = base_q8;
-    const float life0_frames =
-        hs::clamp(params.fade_seconds * fps_value, 0.05f, 4095.9f);
-    blk->life0_16 = static_cast<uint16_t>(lroundf(life0_frames * 16.0f));
-    blk->fork_ttl_u8 = static_cast<uint8_t>(
-        lroundf(hs::clamp(params.fork_ttl, 0.0f, 1.0f) * 255.0f));
-    blk->root_hue_u8 =
-        static_cast<uint8_t>(lroundf(hs::clamp(root_hue, 0.0f, 1.0f) * 255.0f));
-    const uint8_t tot_h = static_cast<uint8_t>(std::max<int>(
-        1, static_cast<int>(params.max_depth) - 1 +
-               (params.midpoint_fork > 0.0f ? params.fork_depth : 0)));
-    blk->depth_norm_scale_u8 = tot_h;
-    blk->parent_slot = parent_slot;
-    blk->parent_gen = parent_gen;
-    blk->parent_run = parent_run;
-    blk->parent_node = parent_node;
+    init_block_header(*blk, slot, needed_bytes,
+                      static_cast<uint8_t>(final_runs), base_q8, serial,
+                      root_hue, 0u,
+                      {parent_slot, parent_gen, parent_run, parent_node});
 
     auto *out_runs = reinterpret_cast<BranchRunHeader *>(
         blk_ptr + sizeof(BranchBlockHeader));
@@ -3227,9 +3250,10 @@ private:
         if (max_rad > 0.5f * math::PI_F)
           max_rad = fminf(math::PI_F, max_rad + 0.5f * max_arc);
         max_rad = fminf(math::PI_F, max_rad + 5e-4f);
-        constexpr float LAT_QUANTUM = (0.5f * math::PI_F) / 32767.0f;
-        grp->phi_min_i16 = detail::encode_lat_min_i16(lat_min - LAT_QUANTUM);
-        grp->phi_max_i16 = detail::encode_lat_max_i16(lat_max + LAT_QUANTUM);
+        grp->phi_min_i16 =
+            detail::encode_lat_min_i16(lat_min - detail::LAT_QUANTUM);
+        grp->phi_max_i16 =
+            detail::encode_lat_max_i16(lat_max + detail::LAT_QUANTUM);
         branch_encode_octahedral(cap_axis, grp->cap_oct_x, grp->cap_oct_y);
         grp->cap_radius_u16 = static_cast<uint16_t>(std::min<long>(
             65535l, lroundf(ceilf(hs::clamp(max_rad / math::PI_F, 0.0f, 1.0f) *
@@ -3859,38 +3883,14 @@ private:
     std::memset(blk_ptr, 0, aligned_bytes);
 
     auto *blk = reinterpret_cast<BranchBlockHeader *>(blk_ptr);
-    blk->slot = slot;
-    blk->size_words = static_cast<uint16_t>(aligned_bytes / 4u);
-    blk->run_count = num_runs;
-    blk->retired_count = 0u;
-    blk->dropped_count = 0u;
-    blk->flags = static_cast<uint8_t>(
-        (static_cast<uint8_t>(params.fade_curve) & BRANCH_BLOCK_CURVE_MASK) |
-        BRANCH_BLOCK_STEERED | BRANCH_BLOCK_GROWING |
-        (is_scan ? static_cast<uint8_t>(BRANCH_BLOCK_SCAN) : uint8_t{0u}));
-    blk->serial = serial;
-    blk->base_time = base_q8;
-    const float life0_frames =
-        hs::clamp(params.fade_seconds * fps_value, 0.05f, 4095.9f);
-    blk->life0_16 = static_cast<uint16_t>(lroundf(life0_frames * 16.0f));
-    blk->fork_ttl_u8 = static_cast<uint8_t>(
-        lroundf(hs::clamp(params.fork_ttl, 0.0f, 1.0f) * 255.0f));
+    init_block_header(*blk, slot, aligned_bytes, num_runs, base_q8, serial,
+                      root_hue, BRANCH_BLOCK_STEERED | BRANCH_BLOCK_GROWING,
+                      {parent_slot, parent_gen, parent_run, parent_node});
     blk->end_time = base_q8 + run_life_q8(*blk, generation);
-    blk->root_hue_u8 =
-        static_cast<uint8_t>(lroundf(hs::clamp(root_hue, 0.0f, 1.0f) * 255.0f));
-    const uint8_t tot_h = static_cast<uint8_t>(std::max<int>(
-        1, static_cast<int>(params.max_depth) - 1 +
-               (params.midpoint_fork > 0.0f ? params.fork_depth : 0)));
-    blk->depth_norm_scale_u8 = tot_h;
-    blk->parent_slot = parent_slot;
-    blk->parent_gen = parent_gen;
-    blk->parent_run = parent_run;
-    blk->parent_node = parent_node;
 
     const uint32_t max_hop_q8 = seconds_to_q8(BRANCH_MAX_HOP_SECONDS);
     const uint8_t t_code = detail::choose_time_unit_code(max_hop_q8);
-    const uint8_t e_u8 =
-        static_cast<uint8_t>(lroundf(hs::clamp(energy, 0.0f, 1.0f) * 255.0f));
+    const uint8_t e_u8 = quantize_unit_u8(energy);
     auto *runs = reinterpret_cast<BranchRunHeader *>(blk_ptr +
                                                      sizeof(BranchBlockHeader));
     for (uint8_t r = 0u; r < num_runs; ++r) {
@@ -3910,8 +3910,7 @@ private:
     const float n0 =
         noise.sample_scalar(start_p, params.noise_scale,
                             loop_offset_at(base_q8), &stats_data.noise_evals);
-    const uint8_t n0_u7 = static_cast<uint8_t>(
-        lroundf(hs::clamp(0.5f + 0.5f * n0, 0.0f, 1.0f) * 127.0f));
+    const uint8_t n0_u7 = quantize_noise_u7(n0);
     size_t write_off = sizeof(BranchBlockHeader) +
                        static_cast<size_t>(num_runs) * sizeof(BranchRunHeader);
     if (is_scan) {
@@ -3920,7 +3919,6 @@ private:
       const float lat = asinf(hs::clamp(start_p.y, -1.0f, 1.0f));
       const uint8_t max_arc_code =
           detail::choose_arc_unit_code(BRANCH_SCAN_SIMPLIFY_MAX_ARC);
-      constexpr float LAT_QUANTUM = (0.5f * math::PI_F) / 32767.0f;
       for (uint8_t r = 0u; r < num_runs; ++r) {
         const uint8_t jcap =
             (r + 1u == num_runs) ? end_join_res : per_run_join_res;
@@ -3935,8 +3933,10 @@ private:
         if (r == 0u) {
           auto *grp =
               reinterpret_cast<BranchScanGroupRecord *>(blk_ptr + write_off);
-          grp->phi_min_i16 = detail::encode_lat_min_i16(lat - LAT_QUANTUM);
-          grp->phi_max_i16 = detail::encode_lat_max_i16(lat + LAT_QUANTUM);
+          grp->phi_min_i16 =
+              detail::encode_lat_min_i16(lat - detail::LAT_QUANTUM);
+          grp->phi_max_i16 =
+              detail::encode_lat_max_i16(lat + detail::LAT_QUANTUM);
           branch_encode_octahedral(start_p, grp->cap_oct_x, grp->cap_oct_y);
           grp->cap_radius_u16 = 0u;
           grp->arc_unit_code = max_arc_code;
@@ -4041,8 +4041,7 @@ private:
         ++tip.hop_count;
         tip.path_time_q8 = next_q8;
 
-        const uint8_t n_u7 = static_cast<uint8_t>(
-            lroundf(hs::clamp(0.5f + 0.5f * scalar, 0.0f, 1.0f) * 127.0f));
+        const uint8_t n_u7 = quantize_noise_u7(scalar);
         append_steered_node(tip, arc, n_u7);
 
         // Lateral side-shoot on every 4th hop.
@@ -4184,9 +4183,10 @@ private:
         const size_t nbase = run_payload_offset(*blk, tip.run_index);
         auto *ngrp = reinterpret_cast<BranchScanGroupRecord *>(blk_ptr + nbase);
         const float jlat = asinf(hs::clamp(prev_join_p.y, -1.0f, 1.0f));
-        constexpr float LAT_QUANTUM = (0.5f * math::PI_F) / 32767.0f;
-        ngrp->phi_min_i16 = detail::encode_lat_min_i16(jlat - LAT_QUANTUM);
-        ngrp->phi_max_i16 = detail::encode_lat_max_i16(jlat + LAT_QUANTUM);
+        ngrp->phi_min_i16 =
+            detail::encode_lat_min_i16(jlat - detail::LAT_QUANTUM);
+        ngrp->phi_max_i16 =
+            detail::encode_lat_max_i16(jlat + detail::LAT_QUANTUM);
         branch_encode_octahedral(prev_join_p, ngrp->cap_oct_x, ngrp->cap_oct_y);
         ngrp->cap_radius_u16 = 0u;
         ngrp->arc_unit_code =
@@ -4233,15 +4233,14 @@ private:
     const uint8_t idx = rh.node_count++;
     if (is_scan) {
       auto *grp = reinterpret_cast<BranchScanGroupRecord *>(blk_ptr + base_off);
-      constexpr float LAT_QUANTUM = (0.5f * math::PI_F) / 32767.0f;
       float lat_min = detail::decode_lat_i16(grp->phi_min_i16);
       float lat_max = detail::decode_lat_i16(grp->phi_max_i16);
       const float lat = asinf(hs::clamp(tip.pos.y, -1.0f, 1.0f));
       const int16_t lat_i16 = detail::encode_lat_i16(lat);
-      if (lat - LAT_QUANTUM < lat_min)
-        lat_min = lat - LAT_QUANTUM;
-      if (lat + LAT_QUANTUM > lat_max)
-        lat_max = lat + LAT_QUANTUM;
+      if (lat - detail::LAT_QUANTUM < lat_min)
+        lat_min = lat - detail::LAT_QUANTUM;
+      if (lat + detail::LAT_QUANTUM > lat_max)
+        lat_max = lat + detail::LAT_QUANTUM;
 
       auto load_run_pos_birth = [&](uint8_t n_idx, math::Vector &out_p,
                                     uint32_t &out_b) {
@@ -4355,8 +4354,8 @@ private:
       const uint8_t turned =
           detail::expand_scan_turn_bounds(start_p, tip.pos, lat_min, lat_max);
       if (turned) {
-        lat_min -= LAT_QUANTUM;
-        lat_max += LAT_QUANTUM;
+        lat_min -= detail::LAT_QUANTUM;
+        lat_max += detail::LAT_QUANTUM;
       }
       grp->phi_min_i16 = detail::encode_lat_min_i16(lat_min);
       grp->phi_max_i16 = detail::encode_lat_max_i16(lat_max);
