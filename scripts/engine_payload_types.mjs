@@ -494,6 +494,24 @@ export function checkEngine(module, bindingsSource, typesSource) {
     engine.delete();
   }
 
+  if (payloadFunctions.some(({ owner }) => owner === 'BranchGrowthSession')) {
+    const branch = new module.BranchGrowthSession(16);
+    try {
+      branch.regrow({ growthMode: 'continuous', rootLayout: 'single', noiseType: 'ridged' });
+      branch.advance(8);
+      const segments = branch.packSegments(64);
+      const tips = branch.packTips(16);
+      if (!segments || !tips) problems.push('BranchGrowthSession did not populate the segment and tip samples');
+
+      const phase = branch.noisePhase();
+      branch.fillBackdropField(4, 2, phase);
+      sampleSimple(branch, 'BranchGrowthSession');
+      call(branch, 'BranchGrowthSession', 'sampleTangentField', 1, 0, 0, 0, 1, 0, phase, true);
+    } finally {
+      branch.delete();
+    }
+  }
+
   const meshOps = module.MeshOps;
   sampleSimple(meshOps, 'MeshOps.static');
   for (const { name } of meshOps.getRegistry()) {
