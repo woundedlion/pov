@@ -908,6 +908,54 @@ inline void test_shipping_preset_sweep() {
   }
 }
 
+/** @brief A steered Scan chain that stops one hop early joins every apical child. */
+inline void test_steered_scan_early_stop_joins_apical_children() {
+  OwnedSim<TestSim> o;
+  auto &sim = *o.sim;
+  BranchingParams p{};
+  p.growth_mode = BranchGrowthMode::BURST;
+  p.root_layout = BranchRootLayout::SINGLE;
+  p.seeds = 1u;
+  p.max_depth = 2u;
+  p.branches = 2u;
+  p.termination_chance = 0.0f;
+  p.interval_jitter = 0.0f;
+  p.subdivisions = 0u;
+  p.fork_depth = 0u;
+  p.midpoint_fork = 0.0f;
+  p.noise_type = BranchNoiseType::NONE;
+  p.stroke = BranchStroke::SCAN;
+  p.fade_seconds = 30.0f;
+  // Reserves one node past a full run; the stop test fires a hop earlier.
+  p.span_arc = static_cast<float>(BRANCH_DEFAULT_SCAN_RUN - 1u) *
+                   Animation::BRANCH_MAX_ARC_STEP +
+               4e-6f;
+  sim.regrow(p);
+
+  const BranchBlockHeader *root = sim.first_block();
+  HS_EXPECT_TRUE(root && root->is_scan() && root->is_steered());
+  if (!root || !root->is_scan() || !root->is_steered())
+    return;
+  HS_EXPECT_EQ(root->run_count, 2u);
+  const uint16_t slot = root->slot;
+  const uint8_t generation = sim.handle(slot).generation;
+  for (int f = 0; f < 240 && root && root->is_growing(); ++f) {
+    sim.advance(1.0f);
+    root = sim.block_by_slot(slot, generation);
+  }
+  HS_EXPECT_TRUE(root && !root->is_growing());
+  if (!root || root->is_growing())
+    return;
+  HS_EXPECT_EQ(sim.run_header(*root, 0u).node_count, BRANCH_DEFAULT_SCAN_RUN);
+  HS_EXPECT_EQ(sim.run_header(*root, 1u).node_count, 0u);
+  const BranchScanGroupRecord &grp = sim.scan_group_record(*root, 0u);
+  const BranchJoinedEntry *je = sim.scan_joined_entries(*root, 0u);
+  uint8_t joined = 0u;
+  for (uint8_t j = 0u; j < grp.joined_cap; ++j)
+    joined += je[j].is_block_slot() ? 1u : 0u;
+  HS_EXPECT_EQ(joined, p.branches);
+}
+
 inline int run_branch_growth_tests() {
   hs_test::ModuleFixture fixture("branch_growth");
   HS_RUN(test_storage_sizes);
@@ -925,6 +973,7 @@ inline int run_branch_growth_tests() {
   HS_RUN(test_overflow_drop_and_recovery);
   HS_RUN(test_scan_metadata_invariants);
   HS_RUN(test_scan_simplification_and_join_limits);
+  HS_RUN(test_steered_scan_early_stop_joins_apical_children);
   HS_RUN(test_relay_stagger_and_adaptive_subdivisions);
   HS_RUN(test_shipping_preset_sweep);
   return fixture.result();

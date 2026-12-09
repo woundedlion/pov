@@ -4034,13 +4034,21 @@ private:
                       scan_sideshoot_reserve +
                           (can_apical ? params.branches : (is_relay ? 1 : 0))))
                 : 0u;
-    const uint8_t per_run_join_res =
-        num_runs <= 1u ? end_join_res : side_join_res;
+    // The stop test can end a chain one hop short of its reservation; when the
+    // last run holds one node, the tip then ends in the run before it.
+    const uint8_t apical_runs =
+        (num_runs > 1u &&
+         total_nodes == static_cast<uint16_t>((num_runs - 1u) * run_cap + 1u))
+            ? 2u
+            : 1u;
+    const auto run_join_res = [&](uint8_t r) {
+      return r + apical_runs >= num_runs ? end_join_res : side_join_res;
+    };
     const size_t scan_hdr_total =
         is_scan
             ? (static_cast<size_t>(num_runs) * sizeof(BranchScanGroupRecord) +
-               (static_cast<size_t>(num_runs - 1u) * per_run_join_res +
-                static_cast<size_t>(end_join_res)) *
+               (static_cast<size_t>(num_runs - apical_runs) * side_join_res +
+                static_cast<size_t>(apical_runs) * end_join_res) *
                    sizeof(BranchJoinedEntry))
             : 0u;
     const size_t raw_bytes =
@@ -4097,17 +4105,9 @@ private:
       const float lat = asinf(hs::clamp(start_p.y, -1.0f, 1.0f));
       const uint8_t max_arc_code =
           detail::choose_arc_unit_code(BRANCH_SCAN_SIMPLIFY_MAX_ARC);
+      size_t grp_off = write_off;
       for (uint8_t r = 0u; r < num_runs; ++r) {
-        const uint8_t jcap =
-            (r + 1u == num_runs) ? end_join_res : per_run_join_res;
-        const size_t grp_off =
-            sizeof(BranchBlockHeader) +
-            static_cast<size_t>(num_runs) * sizeof(BranchRunHeader) +
-            static_cast<size_t>(r) *
-                (sizeof(BranchScanGroupRecord) +
-                 static_cast<size_t>(per_run_join_res) *
-                     sizeof(BranchJoinedEntry) +
-                 static_cast<size_t>(run_cap) * sizeof(BranchScanNode));
+        const uint8_t jcap = run_join_res(r);
         if (r == 0u) {
           auto *grp =
               reinterpret_cast<BranchScanGroupRecord *>(blk_ptr + write_off);
@@ -4141,6 +4141,9 @@ private:
           for (uint8_t j = 0u; j < jcap; ++j)
             jents[j].raw = 0xFFFFu;
         }
+        grp_off += sizeof(BranchScanGroupRecord) +
+                   static_cast<size_t>(jcap) * sizeof(BranchJoinedEntry) +
+                   static_cast<size_t>(run_cap) * sizeof(BranchScanNode);
       }
     } else {
       BranchPlotNode pn{};
