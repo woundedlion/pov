@@ -956,6 +956,55 @@ inline void test_steered_scan_early_stop_joins_apical_children() {
   HS_EXPECT_EQ(joined, p.branches);
 }
 
+/** @brief Changing Scan limits mid-growth keeps the steered block's reserved run layout. */
+inline void test_steered_scan_limit_change_keeps_layout() {
+  OwnedSim<TestSim> o;
+  auto &sim = *o.sim;
+  BranchingParams p{};
+  p.growth_mode = BranchGrowthMode::BURST;
+  p.root_layout = BranchRootLayout::SINGLE;
+  p.seeds = 1u;
+  p.max_depth = 1u;
+  p.interval_jitter = 0.0f;
+  p.subdivisions = 0u;
+  p.fork_depth = 0u;
+  p.midpoint_fork = 0.0f;
+  p.noise_type = BranchNoiseType::NONE;
+  p.stroke = BranchStroke::SCAN;
+  p.growth_speed = 0.3f;
+  p.fade_seconds = 30.0f;
+  p.span_arc = 60.0f * Animation::BRANCH_MAX_ARC_STEP;
+  sim.regrow(p);
+  sim.advance(1.0f);
+
+  const BranchBlockHeader *root = sim.first_block();
+  HS_EXPECT_TRUE(root && root->is_scan() && root->is_steered());
+  if (!root || !root->is_scan() || !root->is_steered())
+    return;
+  HS_EXPECT_GT(root->run_count, 2u);
+  HS_EXPECT_LT(sim.run_header(*root, 0u).node_count, 8u);
+  const uint16_t slot = root->slot;
+  const uint8_t generation = sim.handle(slot).generation;
+  sim.set_scan_limits(8u, BRANCH_DEFAULT_SCAN_JOIN_LIMIT,
+                      BRANCH_DEFAULT_SCAN_SIDESHOOT_RESERVE);
+  for (int f = 0; f < 480 && root && root->is_growing(); ++f) {
+    sim.advance(1.0f);
+    root = sim.block_by_slot(slot, generation);
+  }
+  HS_EXPECT_TRUE(root && !root->is_growing());
+  if (!root || root->is_growing())
+    return;
+  HS_EXPECT_LE(sim.run_payload_offset(*root, root->run_count),
+               root->byte_size());
+  for (uint8_t r = 0u; r + 1u < root->run_count; ++r) {
+    HS_CONTEXT("run", r);
+    if (sim.run_header(*root, r + 1u).node_count == 0u)
+      break;
+    HS_EXPECT_EQ(sim.run_header(*root, r).node_count, BRANCH_DEFAULT_SCAN_RUN);
+    HS_EXPECT_GT(sim.scan_group_record(*root, r + 1u).joined_cap, 0u);
+  }
+}
+
 inline int run_branch_growth_tests() {
   hs_test::ModuleFixture fixture("branch_growth");
   HS_RUN(test_storage_sizes);
@@ -974,6 +1023,7 @@ inline int run_branch_growth_tests() {
   HS_RUN(test_scan_metadata_invariants);
   HS_RUN(test_scan_simplification_and_join_limits);
   HS_RUN(test_steered_scan_early_stop_joins_apical_children);
+  HS_RUN(test_steered_scan_limit_change_keeps_layout);
   HS_RUN(test_relay_stagger_and_adaptive_subdivisions);
   HS_RUN(test_shipping_preset_sweep);
   return fixture.result();

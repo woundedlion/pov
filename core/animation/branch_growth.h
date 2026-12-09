@@ -458,7 +458,8 @@ struct BranchTip {
 
   uint8_t scan_member_start =
       0xFFu; ///< Run node index starting current open Scan member (0xFF = parent join).
-  uint8_t pad[2]{}; ///< Alignment padding.
+  uint8_t run_cap = 0u; ///< Nodes per run in the steered block reservation.
+  uint8_t pad[1]{};     ///< Alignment padding.
 
   /// Occupied tip slot.
   static constexpr uint8_t FLAG_ACTIVE = 0x01u;
@@ -3983,6 +3984,7 @@ private:
     tip.generation = launch.generation;
     tip.fork_order = launch.fork_order;
     tip.scan_member_start = 0u;
+    tip.run_cap = run_cap;
     tip.flags = static_cast<uint8_t>(
         BranchTip::FLAG_ACTIVE | BranchTip::FLAG_GROWING |
         (launch.can_apical_split ? BranchTip::FLAG_CAN_APICAL_SPLIT : 0u) |
@@ -4331,8 +4333,7 @@ private:
     }
     auto *blk = block_at(tip.block_slot);
     auto *blk_ptr = reinterpret_cast<uint8_t *>(blk);
-    const uint8_t run_cap =
-        blk->is_scan() ? scan_run_limit : BRANCH_PLOT_RUN_NODES;
+    const uint8_t run_cap = tip.run_cap;
     const bool is_scan = blk->is_scan();
     math::Vector prev_join_p{};
     if (run_header(*blk, tip.run_index).node_count >= run_cap) {
