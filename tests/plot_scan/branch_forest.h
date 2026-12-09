@@ -117,6 +117,21 @@ template <int W, int H> struct HitRecorder {
   }
 };
 
+/// Records each plotted pixel's red channel, or -1 where nothing plotted.
+template <int W, int H> struct RedRecorder {
+  /// Input points are already in world coordinates.
+  static constexpr bool world_transform_is_identity = true;
+  /// Red channel per pixel in row-major order.
+  std::vector<int> red = std::vector<int>(size_t(W) * H, -1);
+  /** @brief Records an integer pixel hit.
+   * @param x Sample column.
+   * @param y Sample row.
+   * @param color Shaded color. */
+  void plot(Canvas &, int x, int y, const Pixel &color, float, float) {
+    red[size_t(y) * W + math::fast_wrap(x, W)] = color.r;
+  }
+};
+
 /** @brief Renders a frame-time forest reference.
  * @tparam W,H Canvas dimensions.
  * @tparam PIECE_MAX Vertex capacity per piece.
@@ -955,6 +970,73 @@ inline void test_scan_branch_forest_group_invariants() {
     const std::vector<Pixel> dual_px(canvas.data(), canvas.data() + W * H);
     HS_EXPECT_GT(frame_energy(dual_px), frame_energy(scan_pixels));
   }
+}
+
+/** @brief On a flat surface, Scan strokes shade at the frame end in every
+ *         column: turning the forest by a quarter canvas shifts each pixel's
+ *         age with it. */
+inline void test_scan_branch_forest_flat_surface_ages_column_invariant() {
+  constexpr int W = 96, H = 48;
+  constexpr int SHIFT = W / 4;
+  using FX = ForkFest<W, H>;
+  const ScopedTemporalSampling sampling(false);
+  ScratchScope persist_scope(persistent_arena);
+  auto *forest = persistent_arena.make<FX::Forest>();
+  forest->init(persistent_arena, 16.0f);
+  auto params = FX::RELAY_PARAMS;
+  params.stroke = Animation::BranchStroke::SCAN;
+  forest->regrow(params);
+  for (int frame = 0; frame < 24; ++frame)
+    forest->advance(1.0f);
+
+  const math::Vector probe = math::pixel_to_vector<W, H>(10, H / 2);
+  const auto turned_column = [&](float angle) {
+    const math::RotationMatrix m(math::make_rotation(math::Y_AXIS, angle));
+    return math::vector_to_pixel<W, H>(m.apply(probe)).x;
+  };
+  float angle = 2.0f * math::PI_F * SHIFT / W;
+  if (std::fabs(turned_column(angle) - (10 + SHIFT)) > 0.5f)
+    angle = -angle;
+  HS_EXPECT_NEAR(turned_column(angle), 10.0f + SHIFT, 0.1f);
+
+  const Scan::BranchScanStyle style{params.line_width, params.width_taper,
+                                    params.glow_intensity};
+  const auto age_red = [](Animation::BranchFadeCurve, float age_norm, float,
+                          float, float, uint8_t, float) {
+    return Color4(
+        Pixel(static_cast<uint16_t>(hs::clamp(age_norm, 0.0f, 1.0f) * 65535.0f),
+              0, 0),
+        1.0f);
+  };
+  const auto render = [&](float turn) {
+    StubEffect effect(W, H);
+    Canvas canvas(effect);
+    branch_forest_detail::RedRecorder<W, H> sink;
+    const math::Orientation<1> orientation(
+        math::make_rotation(math::Y_AXIS, turn));
+    Scan::BranchForest::draw<W, H>(*forest, sink, canvas, style, age_red,
+                                   &orientation);
+    return sink.red;
+  };
+  const std::vector<int> still = render(0.0f);
+  const std::vector<int> turned = render(angle);
+
+  // Half a frame over the shortest lifetime is several hundred red steps.
+  constexpr int MAX_RED_DIFF = 64;
+  int compared = 0;
+  int mismatched = 0;
+  for (int y = 0; y < H; ++y) {
+    for (int x = 0; x < W; ++x) {
+      const int a = still[size_t(y) * W + x];
+      const int b = turned[size_t(y) * W + (x + SHIFT) % W];
+      if (a < 0 || b < 0)
+        continue;
+      ++compared;
+      mismatched += std::abs(a - b) > MAX_RED_DIFF;
+    }
+  }
+  HS_EXPECT_GT(compared, 50);
+  HS_EXPECT_EQ(mismatched, 0);
 }
 
 /** @brief Each endpoint dot contributes one anti-aliased splat on either arm. */

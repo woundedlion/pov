@@ -555,15 +555,17 @@ struct BranchForest {
             f.color = c;
           };
           if constexpr (!pulls_back_world<PipelineT>) {
-            const Scan::ColumnBasis meridian{};
-            Scan::rasterize_column_time_flash<W, H, false>(
-                pipeline, canvas, shape, shader, canvas.debug(),
-                active_cb ? *active_cb : meridian);
-          } else {
-            Scan::ColumnBasisScope cb_scope(canvas, col_basis);
-            Scan::rasterize<W, H, false>(pipeline, canvas, shape,
-                                         ::TimedShaderRef(shader), false);
+            if (!Spacetime::flat_surface()) {
+              const Scan::ColumnBasis meridian{};
+              Scan::rasterize_column_time_flash<W, H, false>(
+                  pipeline, canvas, shape, shader, canvas.debug(),
+                  active_cb ? *active_cb : meridian);
+              return;
+            }
           }
+          Scan::ColumnBasisScope cb_scope(canvas, col_basis);
+          Scan::rasterize<W, H, false>(pipeline, canvas, shape,
+                                       ::TimedShaderRef(shader), false);
         };
 
     for (const Animation::BranchBlockHeader *b = forest.first_block(); b;
