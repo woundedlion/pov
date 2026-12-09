@@ -7,15 +7,14 @@
 
 /**
  * @file PlacedRingField.h
- * @brief A placed ring traced over a projected twin wave that shares its
- *        motion and material.
+ * @brief A forward-plotted cube medial weave with a traveling material.
  */
 
 #include <array>
 #include <cmath>
 #include <string_view>
-#include <tuple>
 #include "core/animation/animation.h"
+#include "core/math/scalar_kernels.h"
 #include "core/platform/effect_identity.h"
 #include "core/render/filter/screen_anti_alias.h"
 #include "core/render/filter/world_mobius.h"
@@ -24,9 +23,6 @@
 #include "core/render/placement_binding.h"
 #include "core/render/plot/placed.h"
 #include "core/render/pullback/composed_effect.h"
-#include "core/render/ring.h"
-#include "core/render/scan/raster.h"
-#include "core/render/sdf/rings.h"
 
 #if HS_ENABLE_TEST_HOOKS
 namespace hs_test::effects_tests {
@@ -36,17 +32,15 @@ struct PlacedRingFieldWhiteBox;
 
 /** @brief Stage spec for `PlacedRingField`. */
 struct PlacedRingFieldSpec : Pullback::Spec {
-  static constexpr PaletteHarmony HARMONY = PaletteHarmony::ANALOGOUS;
+  static constexpr PaletteHarmony HARMONY = PaletteHarmony::TRIADIC;
   static constexpr auto PROJECTION_MOTION =
       Pullback::ProjectionMotion::ANIMATED;
   /// Samples animation continuously across each two-arm half-turn.
   static constexpr auto TEMPORAL = Pullback::TemporalPolicy::phase();
-  /// Shades rigidly placed fields from factored meridian bases.
+  /// Supports the factored meridian material evaluator.
   static constexpr bool FACTORED_COLUMNS = true;
   /// Prepares material frames in scratch storage per draw.
   static constexpr bool PERSISTENT_PREPARED_FRAME = false;
-  /// Registers Show Origin after the stage parameters.
-  static constexpr size_t EFFECT_PARAMETERS = 1;
   /**
    * @brief Stage chain: camera rotation, stereographic projection, twin-wave
    *  source, generated palette, noise hue modulation.
@@ -64,7 +58,7 @@ struct PlacedRingFieldSpec : Pullback::Spec {
                                              B>::Type,
           Pullback::Weight::Projection,
           typename Pullback::CoveragePolicyFor<
-              Pullback::ProjectionCoverageMode::WEIGHT_SQUARED, B, void>::Type>,
+              Pullback::ProjectionCoverageMode::NONE, B, void>::Type>,
       Pullback::Stage::Colorize<
           Pullback::Color::GeneratedPalette<Pullback::ColorProvider<
               B, Pullback::Color::BrightnessEnvelope::NONE>>>,
@@ -77,12 +71,9 @@ struct PlacedRingFieldSpec : Pullback::Spec {
 using PlacedRingFieldParams = Pullback::ParamsFor<PlacedRingFieldSpec>;
 
 /**
- * @brief A ring placed by a rotation and a stretching Mobius map, painted with
- *        the projected twin wave its full-screen field shows.
+ * @brief An interlaced cube medial graph painted with a projected twin wave.
  * @tparam W Canvas width in pixels.
  * @tparam H Canvas height in pixels.
- * @details The field and the ring sample one material at the same local
- * direction and sweep time. Show Origin marks each ring's progress origin.
  */
 template <int W, int H>
 class PlacedRingField
@@ -104,91 +95,32 @@ public:
       hs::effect_identities::PlacedRingField::VALUE;
   /// Canonical machine ID.
   static constexpr std::string_view EFFECT_ID = EFFECT_IDENTITY.machine_id;
-  /// Preset identities, indexed by preset number.
+  /// Preset IDs retained for existing simulator links.
   static constexpr std::array<std::string_view, 4> PRESET_IDS{
       "placed-ring", "rigid-ring", "ring-stack", "scanned-stroke"};
   /// Frames each preset holds before advancing.
   static constexpr uint16_t PRESET_DWELL_FRAMES = 480;
   /// Params layout version; snapshots tagged with another are rejected.
-  static constexpr uint32_t PARAMETER_SCHEMA_VERSION = 1;
-
-  /** @brief How the ring is stroked. */
-  enum class Stroke : uint8_t {
-    PLOT, ///< Traced by Plot through the placement.
-    SCAN, ///< Scanned by its local distance and half-width.
-  };
-
-  /** @brief Geometry, placement and draw order of one preset. */
-  struct Layout {
-    bool mobius;   ///< The placement stretches through the Mobius map.
-    Stroke stroke; ///< Ring stroke route.
-    Render::FieldWrite field; ///< REPLACE draws behind the rings, OVER after.
-    float field_opacity;      ///< Field coverage, multiplying material alpha.
-    int rings;                ///< Coaxial rings sharing the placement.
-  };
-
-  /// Preset layouts, indexed by preset number.
-  static constexpr std::array<Layout, 4> LAYOUTS{{
-      {true, Stroke::PLOT, Render::FieldWrite::REPLACE, 0.35f, 1},
-      {false, Stroke::PLOT, Render::FieldWrite::REPLACE, 0.35f, 1},
-      {true, Stroke::PLOT, Render::FieldWrite::REPLACE, 0.25f, 3},
-      {true, Stroke::SCAN, Render::FieldWrite::OVER, 0.5f, 1},
-  }};
-  static_assert(LAYOUTS.size() == PRESET_IDS.size());
-
-  /// Largest coaxial ring count of any layout.
-  static constexpr int MAX_RINGS = 3;
-  /// Local ring radii, in hemisphere units, by ring index.
-  static constexpr std::array<float, MAX_RINGS> RING_RADII{0.6f, 1.0f, 1.4f};
-  /// Progress span the origin marker covers.
-  static constexpr float ORIGIN_MARK = 0.04f;
-  /// Origin marker color.
-  static constexpr Pixel ORIGIN_COLOR{65535, 65535, 52000};
-  /// Scanned stroke half-width, radians.
-  static constexpr float SCAN_HALF_WIDTH = 0.035f;
-  /// Frames per placement rotation turn.
-  static constexpr int ROTATION_FRAMES = 640;
-  /// Frames per Mobius stretch oscillation.
-  static constexpr int STRETCH_FRAMES = 288;
-  /// Mobius flow duration at the oscillation's peak.
-  static constexpr float STRETCH_AMPLITUDE = 0.9f;
-  /// Generator of the Mobius stretch.
-  static constexpr math::MobiusGenerator STRETCH{
-      {0.55f, 0.15f}, {0.18f, -0.06f}, {-0.12f, 0.1f}};
-
-  /** @brief Display options outside the preset parameters. */
-  struct Display {
-    bool show_origin = false; ///< Marks each ring's progress origin.
-  };
-
-  /** @brief GUI descriptions of the display options.
-   * @return Tuple of `Control::Field` descriptors. */
-  static constexpr auto display_fields() {
-    return std::tuple{
-        Control::Field<Display, bool>{.id = "show_origin",
-                                      .member = &Display::show_origin,
-                                      .name = "Show Origin",
-                                      .spec = {.preset = false}}};
-  }
+  static constexpr uint32_t PARAMETER_SCHEMA_VERSION = 2;
 
   /** @brief Parameters of the first preset; every preset varies from them.
    * @return The preset-0 `Params`. */
   static constexpr Params initial_params() {
     Params value;
-    value.template get<"projection">().camera_wander = 1.0f;
+    value.template get<"projection">().camera_wander = 0.25f;
     value.template get<"projection">().spin_rate = 0.0f;
-    value.template get<"projection">().wander = 1.0f;
-    value.template get<"projection">().singularity_fade = 3.0f;
-    value.template get<"color">().mapping_frequency = 1.0f;
+    value.template get<"projection">().wander = 0.35f;
+    value.template get<"projection">().singularity_fade = 1.6f;
+    value.template get<"color">().mapping_frequency = 2.3f;
     value.template get<"color">().mapping_phase = 0.0f;
-    value.template get<"color">().palette_chroma = 0.8f;
+    value.template get<"color">().palette_chroma = 1.0f;
     value.template get<"color">().palette_mapping =
         Pullback::Color::PaletteMapping::LINEAR;
     value.template get<"color">().phase_oscillation_depth = 0.0f;
     value.template get<"color">().phase_oscillation_speed = 0.0f;
     value.template get<"color">().opacity_high = 1.0f;
-    value.template get<"color">().opacity_low = 1.0f;
-    value.template get<"modulation">().modulation.mechanic.amount = 0.226f;
+    value.template get<"color">().opacity_low = 0.0f;
+    value.template get<"modulation">().modulation.mechanic.amount = 0.14f;
     value.template get<"modulation">().modulation.enabled = true;
     value.template get<"modulation">().modulation.evaluation =
         Pattern::Evaluation::BAKED_CUBE;
@@ -198,10 +130,10 @@ public:
         Pattern::SourceKind::NOISE;
     value.template get<"modulation">().modulation.noise.scale = 1.4721563f;
     value.template get<"modulation">().modulation.noise.speed = 0.000138f;
-    value.template get<"source">().angle_rate = 0.027f;
-    value.template get<"source">().secondary_rate = 0.8f;
-    value.template get<"source">().pattern_freq = 5.0f;
-    value.template get<"source">().speed = 0.12859823f;
+    value.template get<"source">().angle_rate = 0.043f;
+    value.template get<"source">().secondary_rate = 0.63f;
+    value.template get<"source">().pattern_freq = 3.0f;
+    value.template get<"source">().speed = 0.095f;
     return value;
   }
 
@@ -213,23 +145,23 @@ public:
   HS_FLASH_MEMBER static constexpr PresetEntry<Params> preset(size_t index) {
     Params value = initial_params();
     if (index == 1) {
-      value.template get<"source">().pattern_freq = 3.5f;
-      value.template get<"color">().palette_chroma = 0.6f;
+      value.template get<"source">().pattern_freq = 2.0f;
+      value.template get<"source">().speed = 0.065f;
+      value.template get<"color">().mapping_frequency = 1.35f;
     } else if (index == 2) {
-      value.template get<"source">().pattern_freq = 7.0f;
-      value.template get<"color">().mapping_frequency = 1.5f;
+      value.template get<"source">().pattern_freq = 5.0f;
+      value.template get<"source">().speed = 0.15f;
+      value.template get<"color">().mapping_phase = 0.35f;
     } else if (index == 3) {
-      value.template get<"source">().pattern_freq = 4.0f;
-      value.template get<"color">().palette_chroma = 1.0f;
+      value.template get<"source">().pattern_freq = 3.7f;
+      value.template get<"source">().secondary_rate = 1.12f;
+      value.template get<"color">().mapping_frequency = 3.6f;
     }
     return {value, Segue::Preset::Fade{240}};
   }
 
-  /** @brief Registers the display options and starts the placement
-   *         rotation. */
+  /** @brief Starts the placement rotation. */
   HS_FLASH_MEMBER void after_composed_init() {
-    this->template register_effect_params<&PlacedRingField::display_fields>(
-        display);
     this->timeline.add(
         0, Animation::Rotation<W>(orientation, ROTATION_AXIS.normalized(),
                                   math::TWO_PI_F, ROTATION_FRAMES,
@@ -256,14 +188,7 @@ public:
     return preparations;
   }
 
-  /** @brief The layout of the displayed preset.
-   * @return LAYOUTS at the displayed preset index. */
-  const Layout &layout() const {
-    return LAYOUTS[this->displayed_preset_index() % LAYOUTS.size()];
-  }
-
-  /** @brief Commits the stretch controls and advances the Mobius interval,
-   *         once per logical frame before any draw. */
+  /** @brief Advances the Mobius placement interval once per frame. */
   HS_FLASH_MEMBER void advance_composed() {
     const float phase =
         math::TWO_PI_F *
@@ -275,137 +200,86 @@ public:
   }
 
   /**
-   * @brief Draws the field and the ring in the layout's order.
-   * @tparam Interval Frame-interval sampler.
+   * @brief Draws the weave at each destination column's sweep time.
+   * @tparam Interval Material frame interval sampler.
    * @param canvas Destination canvas.
-   * @param interval This draw's material interval.
+   * @param interval Material interval.
    */
   template <typename Interval>
   HS_FLASH_MEMBER void draw_composed(Canvas &canvas, const Interval &interval) {
-    const Layout &current = layout();
-    Arena &material_arena = !current.mobius && Spacetime::flat_surface()
-                                ? scratch_arena_b
-                                : scratch_arena_a;
-    ScratchScope scope(material_arena);
+    ScratchScope scope(scratch_arena_a);
     auto material = Render::material<GridPipeline, PlacedRingField>(
-        interval, material_arena, preparations);
-    if (current.mobius)
-      draw_layers(canvas, material, Render::leading_placement(stages), current);
+        interval, scratch_arena_a, preparations);
+    const auto shader = Render::on_surface<Render::MaterialTraversal::PLOT>(
+        material, shape_pulse);
+    if (this->displayed_preset_index() == 1)
+      Plot::draw_placed_edges<W, H>(
+          plot_sink, canvas,
+          Render::bind_single_valued(Scan::stage_at<0>(stages)), WEAVE_EDGES,
+          WeaveEndpoints{}, shader, true, false);
     else
-      draw_layers(canvas, material,
-                  Render::bind_single_valued(Scan::stage_at<0>(stages)),
-                  current);
+      Plot::draw_placed_edges<W, H>(
+          plot_sink, canvas, Render::leading_placement(stages), WEAVE_EDGES,
+          WeaveEndpoints{}, shader, true, false);
   }
 
 private:
-  /// Axis of the placement rotation.
   static constexpr math::Vector ROTATION_AXIS{0.28f, 0.92f, 0.27f};
+  static constexpr int ROTATION_FRAMES = 640;
+  static constexpr int STRETCH_FRAMES = 288;
+  static constexpr float STRETCH_AMPLITUDE = 0.9f;
+  static constexpr math::MobiusGenerator STRETCH{
+      {0.55f, 0.15f}, {0.18f, -0.06f}, {-0.12f, 0.1f}};
 
-  /** @brief Rings of the layout in local coordinates.
-   * @param index Ring index.
-   * @return The index-th coaxial local ring. */
-  Render::Ring local_ring(int index) const {
-    return Render::Ring(ring_basis, RING_RADII[index], 0.0f);
+  struct CubeFace {
+    math::Vector normal, u, v;
+  };
+  static constexpr std::array<CubeFace, 6> FACES{{
+      {math::X_AXIS, math::Y_AXIS, math::Z_AXIS},
+      {-math::X_AXIS, math::Y_AXIS, -math::Z_AXIS},
+      {math::Y_AXIS, math::Z_AXIS, math::X_AXIS},
+      {-math::Y_AXIS, math::Z_AXIS, -math::X_AXIS},
+      {math::Z_AXIS, math::X_AXIS, math::Y_AXIS},
+      {-math::Z_AXIS, math::X_AXIS, -math::Y_AXIS},
+  }};
+  static constexpr size_t WEAVE_EDGES = 4 * FACES.size();
+
+  static void weave_endpoints(size_t edge, float, math::Vector &a,
+                              math::Vector &b) {
+    constexpr float UNIT_MIDPOINT = 0.70710678f;
+    const CubeFace &face = FACES[edge / 4];
+    const std::array arms{face.u, face.v, -face.u, -face.v};
+    a = (face.normal + arms[edge % 4]) * UNIT_MIDPOINT;
+    const math::Vector crossing =
+        (face.normal + arms[(edge + 1) % 4]) * UNIT_MIDPOINT;
+    // The two incoming arms are the underpass. Trim 10 degrees of a 60-degree arc.
+    constexpr float START_WEIGHT =
+        0.20051164f; // sin(10 degrees) / sin(60 degrees)
+    constexpr float END_WEIGHT =
+        0.88455193f; // sin(50 degrees) / sin(60 degrees)
+    b = START_WEIGHT * a + END_WEIGHT * crossing;
   }
 
-  /** @brief Marks the ring's progress origin.
-   * @param material Material color.
-   * @param progress Ring progress in [0, 1).
-   * @return The origin color within ORIGIN_MARK of progress 0, else
-   *         @p material. */
-  static Color4 mark_origin(const Color4 &material, float progress) {
-    return progress < ORIGIN_MARK ? Color4(ORIGIN_COLOR, 1.0f) : material;
-  }
+  struct WeaveEndpoints {
+    static constexpr bool STATIC = true;
 
-  /** @brief The color of a ring sample, marked at its progress origin when
-   *         Display::show_origin is on.
-   * @param material Material at the sample.
-   * @param progress Ring progress in [0, 1).
-   * @return The finished sample color. */
-  Color4 ring_color(const Color4 &material, float progress) const {
-    return display.show_origin ? mark_origin(material, progress) : material;
-  }
-
-  /**
-   * @brief Strokes each layout ring with the material at its local points.
-   * @param canvas Destination canvas.
-   * @param material Bound material.
-   * @param placement Object placement.
-   * @param current Displayed layout.
-   */
-  template <typename MaterialT, typename PlacementT>
-  HS_FLASH_MEMBER void draw_rings(Canvas &canvas, MaterialT &material,
-                                  const PlacementT &placement,
-                                  const Layout &current) {
-    const auto finish = [this](const Color4 &color, const Fragment &f) {
-      return ring_color(color, f.v0);
-    };
-    for (int i = 0; i < current.rings; ++i) {
-      const Render::Ring ring = local_ring(i);
-      if (current.stroke == Stroke::PLOT) {
-        Plot::draw_placed_ring<W, H>(
-            plot_sink, canvas, placement, ring,
-            Render::on_surface<Render::MaterialTraversal::PLOT>(material,
-                                                                finish));
-      } else if constexpr (!PlacementT::RIGID) {
-        const auto stroke = Render::on_surface<Render::MaterialTraversal::SCAN>(
-            material, finish);
-        Scan::rasterize<W, H>(stages, canvas, SDF::Ring(ring, SCAN_HALF_WIDTH),
-                              TimedShaderRef(stroke));
-      }
+    void operator()(size_t edge, float t, math::Vector &a,
+                    math::Vector &b) const {
+      weave_endpoints(edge, t, a, b);
     }
+  };
+
+  static Color4 shape_pulse(const Color4 &color, const Fragment &) {
+    const float thread = math::smooth_ramp(0.12f, 0.33f, color.alpha);
+    const float crest = math::smooth_ramp(0.42f, 0.76f, color.alpha);
+    return Color4(color.color, color.alpha * (0.36f * thread + 0.64f * crest));
   }
 
-  /**
-   * @brief Draws one frame's layers in the layout's order.
-   * @param canvas Destination canvas.
-   * @param material Bound material.
-   * @param placement Object placement shared by the field and the rings.
-   * @param current Displayed layout.
-   */
-  template <typename MaterialT, typename PlacementT>
-  HS_FLASH_MEMBER void draw_layers(Canvas &canvas, MaterialT &material,
-                                   const PlacementT &placement,
-                                   const Layout &current) {
-    const auto field = [&] {
-      HS_PROFILE(prf_field_draw);
-      Render::on_field<W, H>(canvas, material, placement, current.field_opacity,
-                             current.field);
-    };
-    const auto rings = [&] {
-      HS_PROFILE(prf_ring_draw);
-      draw_rings(canvas, material, placement, current);
-    };
-    if (current.field == Render::FieldWrite::REPLACE) {
-      field();
-      rings();
-    } else {
-      rings();
-      field();
-    }
-  }
-
-  static_assert(
-      [] {
-        for (const Layout &entry : LAYOUTS)
-          if ((entry.stroke == Stroke::SCAN && !entry.mobius) ||
-              entry.rings < 1 || entry.rings > MAX_RINGS)
-            return false;
-        return true;
-      }(),
-      "a scanned stroke needs the Mobius placement; rings fit RING_RADII");
-
-  /// Local frame of the coaxial rings.
-  math::Basis ring_basis = math::make_basis(
-      math::Quaternion(), math::Vector(0.35f, 0.25f, 0.9f).normalized());
-  math::Orientation<> orientation;    ///< Placement rotation.
-  math::MobiusParams mobius_controls; ///< Live stretch coefficients.
-  Render::MobiusPlacement mobius{mobius_controls}; ///< Stretch interval.
-  /// Placement stages the scanned stroke pulls pixels back through.
+  math::Orientation<> orientation;
+  math::MobiusParams mobius_controls;
+  Render::MobiusPlacement mobius{mobius_controls};
   Pipeline<W, H, Filter::World::Orient, Filter::World::Mobius> stages{
       orientation, mobius};
-  /// Screen stages the traced ring plots into.
   Pipeline<W, H, Filter::Screen::AntiAlias<W, H>> plot_sink;
-  Render::MaterialPreparations preparations; ///< Preparations by traversal.
-  Display display;                           ///< Display options.
+  Render::MaterialPreparations preparations;
 };
