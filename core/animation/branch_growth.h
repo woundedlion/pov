@@ -1643,8 +1643,7 @@ public:
    */
   BranchPlotNode read_plot_node(const BranchBlockHeader &block, uint8_t run_idx,
                                 uint8_t node_idx) const {
-    const BranchRunHeader &rh = run_header(block, run_idx);
-    HS_CHECK(node_idx < rh.node_count, "read_plot_node index out of range");
+    (void)checked_plot_run(block, run_idx, node_idx);
     return run_nodes(block, run_payload_offset(block, run_idx)).read(node_idx);
   }
 
@@ -1658,8 +1657,7 @@ public:
   BranchPlotNode read_plot_node(const BranchBlockHeader &block, uint8_t run_idx,
                                 uint8_t node_idx,
                                 uint32_t &out_birth_q8) const {
-    const BranchRunHeader &rh = run_header(block, run_idx);
-    HS_CHECK(node_idx < rh.node_count, "read_plot_node index out of range");
+    const auto &rh = checked_plot_run(block, run_idx, node_idx);
     const RunNodes nodes = run_nodes(block, run_payload_offset(block, run_idx));
     out_birth_q8 = run_start_q8(block, rh) +
                    hop_units_sum(nodes, node_idx + 1u) * rh.time_unit_q8();
@@ -1849,6 +1847,14 @@ private:
     const float dt =
         static_cast<float>(static_cast<int32_t>(time_q8 - phase_base_q8));
     return math::noise_sphere_loop_offset(phase_at_base + dt * phase_per_q8);
+  }
+
+  HS_HOT_INLINE const BranchRunHeader &
+  checked_plot_run(const BranchBlockHeader &block, uint8_t run_idx,
+                   uint8_t node_idx) const {
+    const auto &rh = run_header(block, run_idx);
+    HS_CHECK(node_idx < rh.node_count, "read_plot_node index out of range");
+    return rh;
   }
 
   struct RunNodes {
