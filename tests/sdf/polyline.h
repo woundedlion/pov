@@ -4,7 +4,7 @@
  */
 #pragma once
 /** @file
- * @brief Spec Part C property tests for SDF::Polyline and SDF::Line::from_scan_stored.
+ * @brief Property tests for SDF::Polyline and SDF::Line::from_scan_stored.
  */
 
 #include <cmath>
@@ -195,7 +195,7 @@ inline void test_polyline_clip_planes_and_miss_lower_bound() {
   HS_EXPECT_TRUE(r_inc.dist < 0.0f && r_inc.aux >= 0.0f);
   HS_EXPECT_TRUE(r_exc.dist >= 0.0f && r_exc.aux < 0.0f);
 
-  // Check miss clearance never exceeds true distance to covered point p = b.
+  // Miss clearance is bounded by the distance to the covered midpoint’s stroke disk.
   const math::Vector probe = math::Vector(1.0f, 0.1f, -0.25f).normalized();
   SDF::DistanceResult r_miss{};
   poly_inc.distance(probe, r_miss);
@@ -206,7 +206,7 @@ inline void test_polyline_clip_planes_and_miss_lower_bound() {
   HS_EXPECT_LE(r_miss.dist, d_to_covered_edge + 1e-4f);
 }
 
-/** @brief Line::from_scan_stored matches fresh Line distance and bounds within spec tolerances. */
+/** @brief Line::from_scan_stored matches fresh Line distance and bounds within stored quantization bounds. */
 inline void test_from_scan_stored_matches_fresh_line_bounds() {
   constexpr int SAMPLES = 24;
   constexpr float LAT_QUANTUM = (0.5f * math::PI_F) / 32767.0f;

@@ -7,8 +7,8 @@
 
 /**
  * @file ForkFest.h
- * @brief ForkFest: branching growth forest effect driven by 4D curl/simplex
- *        steering and procedural motif rules.
+ * @brief ForkFest: branching growth forest effect with procedural motif rules and
+ *        curl steering from a time-looped 3D OpenSimplex2 field.
  */
 
 #include <algorithm>

@@ -668,6 +668,7 @@ Convenience structs that construct an SDF shape and rasterize in a single `draw(
 | `Scan::Circle` | Disc (ring with radius-wide thickness) — stroke coverage ramps quintically from center to rim, and the shader styles it from register 2 |
 | `Scan::Point` | Dot at a sphere-surface position, with the same center-to-rim coverage ramp |
 | `Scan::Line` | Geodesic line segment between two points |
+| `Scan::BranchForest` | Polyline SDF strokes over `Animation::BranchGrowth` forests, with joins between neighboring branch segments |
 | `Scan::Star` | N-pointed star shape |
 | `Scan::Flower` | N-petal flower shape |
 | `Scan::DistortedRing` | Ring with per-azimuth radius perturbation |
@@ -861,7 +862,7 @@ parity.
 
 ## The Curve Rasterizer (`plot.h`)
 
-`plot.h` is an umbrella over `core/render/plot/` (`core/render/plot/cull.h` and its helpers in `core/render/plot/cull/`, `core/render/plot/raster.h` with its configuration and step helpers in `core/render/plot/raster_config.h` and its sample and planar-arc helpers in `core/render/plot/raster_walk.h` and the column-time edge walk umbrella `core/render/plot/column_walk.h` (geometry callbacks in `core/render/plot/column_geometry.h`, bounds in `core/render/plot/column_bounds.h`, paths in `core/render/plot/edge_worldsheet.h`, taps in `core/render/plot/column_taps.h`, pipeline views and composed world poses in `core/render/plot/column_pipeline.h`, edges through world stages mapped point by point in `core/render/plot/column_forward.h`, the walker in `core/render/plot/column_edge_walk.h`, and batch rasterization in `core/render/plot/column_edge_batch.h`), `core/render/plot/polar_walk.h`, `core/render/plot/shapes.h`, `core/render/plot/mesh.h`, `core/render/plot/particles.h`, `core/render/plot/chords.h` with clip-band splitting in `core/render/plot/band_split.h`, `core/render/plot/point_route.h`, and `core/render/plot/column_chain.h`, `core/render/plot/polyline.h`, and `core/render/plot/branch_forest.h`). For drawing lines, curves, and paths, the `Plot` namespace provides a geodesic/planar rasterizer with adaptive step size. Each sub-step is sized from the curve's full 2-D screen-space speed (`sqrt(vx² + vy²)`, combining longitudinal and latitudinal motion), so samples land roughly one pixel apart everywhere on the curve regardless of latitude. The step is clamped to keep the equator near one sample per column and floored near the poles — where screen speed diverges — so pole oversampling stays bounded.
+`plot.h` is an umbrella over `core/render/plot/` (`core/render/plot/cull.h` and its helpers in `core/render/plot/cull/`, `core/render/plot/raster.h` with its configuration and step helpers in `core/render/plot/raster_config.h` and its sample and planar-arc helpers in `core/render/plot/raster_walk.h` and the column-time edge walk umbrella `core/render/plot/column_walk.h` (geometry callbacks in `core/render/plot/column_geometry.h`, bounds in `core/render/plot/column_bounds.h`, paths in `core/render/plot/edge_worldsheet.h`, taps in `core/render/plot/column_taps.h`, pipeline views and composed world poses in `core/render/plot/column_pipeline.h`, edges through world stages mapped point by point in `core/render/plot/column_forward.h`, the walker in `core/render/plot/column_edge_walk.h`, and batch rasterization in `core/render/plot/column_edge_batch.h`), `core/render/plot/polar_walk.h`, `core/render/plot/shapes.h`, `core/render/plot/mesh.h`, `core/render/plot/particles.h`, `core/render/plot/chords.h` with clip-band splitting in `core/render/plot/band_split.h`, `core/render/plot/point_route.h`, and `core/render/plot/column_chain.h`, `core/render/plot/polyline.h`, and `core/render/plot/branch_forest.h`). For drawing lines, curves, and paths, the `Plot` namespace provides a geodesic/planar rasterizer with adaptive step size. Each sub-step is sized from the curve's full 2-D screen-space speed (`sqrt(vx² + vy²)`, combining longitudinal and latitudinal motion), so samples land roughly one pixel apart everywhere on the curve regardless of latitude. The step is clamped to keep the equator near one sample per column and floored near the poles — where screen speed diverges — so pole oversampling stays bounded. Consumers include `core/render/plot/contour_layout.h`, `core/render/plot/flat_contour_stack.h`, `core/render/plot/timed_contour_stack.h` and `core/render/plot/placed.h` directly.
 
 ```cpp
 Plot::Line::draw<W, H>(pipeline, canvas, start, end, fragment_shader);
@@ -931,6 +932,8 @@ Preset pause holds automatic preset and phase progression while rendering and am
 
 The fragments compile only inside `animation.h` (a direct include fails with an `#error`); consumers include `animation.h` alone. Their types span three scopes rather than one: the animations themselves are in `namespace Animation`; the transition policies are in `namespace Segue`; and `TimelineEvent`/`Timeline`, `MeshCarousel`, `Path`/`ProceduralPath`, and the `tween`/`deep_tween` traversals sit at global scope.
 
+Consumers of `Animation::BranchGrowth` include `core/animation/branch_growth.h` directly.
+
 ### Animation Types
 
 | Type | Description |
@@ -938,6 +941,7 @@ The fragments compile only inside `animation.h` (a direct include fails with an 
 | `Rotation<W>` | Quaternion rotation of an `Orientation` around an axis, with optional repeat. Supports World and Local coordinate spaces. |
 | `RandomWalk<W>` | Continuously perturbs an `Orientation` with smoothly changing random angular velocity driven by OpenSimplex2 noise. Configurable via `Options` presets (Languid, Energetic). |
 | `Motion<W, CAP>` | Moves an `Orientation` along a `Path` or `ProceduralPath` (the path is a constructor argument; `CAP` is the orientation sub-frame capacity, default 4) |
+| `Animation::BranchGrowth` | Fixed-capacity spherical branching simulation with scheduled growth, joins and retirement |
 | `Sprite` | Calls a draw function over a duration with fade-in and fade-out envelopes |
 | `PeriodicTimer` | Fires a callback at regular intervals (once or repeatedly) |
 | `RandomTimer` | Fires a callback after a random delay within a min/max range |

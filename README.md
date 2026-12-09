@@ -729,7 +729,7 @@ With `{.persist = true}`, `Canvas` copies the previous frame's buffer into the n
 
 The effect gallery, parameter guides, shader authoring workbench and legacy roster are documented in [`docs/effects.md`](https://github.com/woundedlion/pov/blob/master/docs/effects.md).
 
-The compile-time roster and tests carry 51 firmware-capable effects. Native and WASM builds add the simulator-only `ShaderChain` interpreter, which opens through its standalone tool rather than the effect sidebar ([§7.5](#75-the-effect-sidebar-sidebarjs)). The Phantasm firmware playlist (`targets/Phantasm/phantasm_playlist.def`) contains 43 effects, including the promoted composed effects; it excludes Dynamo, MobiusRings and Thrusters for their 96×20 display profile, FourStrokeStars, KaleidoscopeStainedGlass and RingShower by product curation, ForkFest pending branching qualification, and the PlacedRingField weave, as recorded by its `exclude` rows. Each entry carries its own on-air duration alongside its name in the 43-entry roster. Current shipping-segment Teensy measurements for all 43 effects are indexed in the [on-device effect profiles](https://github.com/woundedlion/pov/blob/master/docs/profiles/README.md).
+The compile-time roster and tests carry 51 firmware-capable effects. Native and WASM builds add the simulator-only `ShaderChain` interpreter, which opens through its standalone tool rather than the effect sidebar ([§7.5](#75-the-effect-sidebar-sidebarjs)). The Phantasm firmware playlist (`targets/Phantasm/phantasm_playlist.def`) contains 43 effects, including the promoted composed effects; it excludes Dynamo, MobiusRings and Thrusters for their 96×20 display profile, FourStrokeStars, KaleidoscopeStainedGlass and RingShower by product curation, ForkFest pending branching qualification, and the PlacedRingField weave, as recorded by its `exclude` rows. The 43-entry roster gives each `show` row either a fixed duration in seconds or one effect cycle. Current shipping-segment Teensy measurements for all 43 effects are indexed in the [on-device effect profiles](https://github.com/woundedlion/pov/blob/master/docs/profiles/README.md).
 
 ### 6.7 Fenced Effect Transitions (`control/transition.h`)
 
@@ -1697,7 +1697,7 @@ selected `tests/` files, which the exhaustive check exempts.
 │       ├── 1.2/                    Rev 1.2 Quilter input and unvalidated routed candidate
 │       ├── 1.3/                    Experimental differential-sync schematic and unrouted PCB with locked placement
 │       └── gen/                    Python design/fabrication tools (`just pcb` runs `fab.py` only)
-│           ├── analyze_candidates.py       Routed-candidate assembly and topology analysis
+│           ├── analyze_candidates.py       Quilter candidate signal-integrity ranking behind DRC and rule gates
 │           ├── board.py                    Revisioned schematic generation
 │           ├── board_metadata.py           Committed PCB metadata validation
 │           ├── builder.py                  Schematic construction primitives
@@ -1706,8 +1706,8 @@ selected `tests/` files, which the exhaustive check exempts.
 │           ├── constraints.py              Fabrication floors and assembly policy
 │           ├── fab.py                      Fabrication and assembly export
 │           ├── fab_gates.py                Fabrication geometry validation
-│           ├── footprints/                 Hand-maintained terminal footprints
-│           ├── heal_clearance.py           Separate-copy clearance repair
+│           ├── footprints/                 Hand-maintained terminal footprints and Teensy 3D model
+│           ├── heal_clearance.py           In-place project rule-floor repair before Quilter upload
 │           ├── heal_zones.py               Separate-copy zone-feature repair
 │           ├── kicad_common.py             KiCad discovery and shared geometry helpers
 │           ├── kicad_environment.py        Production generation prerequisites for CLI setup and tests
@@ -2096,6 +2096,7 @@ for module ownership and local validation commands.
 │   │   ├── frame_constants.js  Simulation FPS and the slow-frame threshold
 │   │   ├── geometry.js         Pixel-to-spherical mapping matching the engine's pixel_to_vector
 │   │   ├── label_pool.js       Pooled axis label textures and sprites
+│   │   ├── led_dots.js         Shared instanced LED dot geometry and material
 │   │   ├── pixel_view.js       Liveness test and re-fetch for the zero-copy WASM pixel view
 │   │   ├── pole_lod.js         Pole LOD control binding, replayed once the engine loads
 │   │   ├── pov_sweep.js        Swept two-arm POV emission and visual response model
@@ -2164,8 +2165,16 @@ for module ownership and local validation commands.
 │   │   └── url.js              Browser history URL replacement with refused-write reporting
 │   ├── types/                  Browser API declarations
 │   │   └── file_system_access.d.ts showSaveFilePicker declaration missing from lib.dom
-│   └── workbench/              Shader, palettes, solids, Möbius, and Lissajous tools
+│   └── workbench/              Shader, palettes, solids, Möbius, Lissajous, and branching tools
 │       ├── shared.js           Three.js scene setup for tool pages and re-exported page helpers
+│       ├── branching/          Spherical branch-growth tool
+│       │   ├── branching_controller.js Controls, presets, and persisted settings
+│       │   ├── branching_noise.js Noise mode metadata and seeded sampling helpers
+│       │   ├── branching_page.js Page module for tools/branching.html
+│       │   ├── branching_params.js Parameter ranges, defaults, and authored presets
+│       │   ├── branching_phantasm.js Offscreen Phantasm preview and display
+│       │   ├── branching_scene.js Branch and tip rendering with scene controls
+│       │   └── branching_sim.js WASM simulation adapter and branch geometry views
 │       ├── lissajous/          Lissajous curve tool
 │       │   ├── lissajous_math.js Lissajous curves, rational-ratio matching, closing domain, and C++ export
 │       │   └── lissajous_page.js Page module for tools/lissajous.html

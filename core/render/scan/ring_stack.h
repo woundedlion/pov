@@ -668,6 +668,7 @@ public:
     return true;
   }
   /** @brief Retains a differing late-window value and installs the early value.
+   * @pre Within a ring, call at most once per knot, in ascending `k`.
    * @param k Knot index.
    * @param primary Value in the knot's window.
    * @param alternate Value in the opposite window.

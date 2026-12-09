@@ -35,6 +35,8 @@
  * - `PARAMETER_SCHEMA_VERSION` and `PRESET_DWELL_FRAMES`.
  * - Parameter descriptions through the `PARAMETER_FIELDS` hook binding or
  *   `Params::FIELDS`, or validation through the `VALID_PARAMS` hook binding.
+ * - `static consteval auto choreography_hooks()` returning a `Control::HookSet`
+ *   owned by `HookOwner`. An empty binding list selects the base defaults.
  * - Its presets as `PresetEntry` rows in a `PRESETS` array, or through the
  *   `PRESET_ROW` hook binding with `PRESET_IDS` naming its rows. `PRESETS` may
  *   also supply `PRESET_IDS`. With none of these the effect has a single preset.
@@ -42,9 +44,8 @@
  * `Derived` calls `begin_choreography()` once from init() and
  * `step_choreography()` every frame.
  *
- * `choreography_hooks()` returns a `Control::HookSet` owned by `HookOwner`.
  * `Control::HookBinding` registers hooks with signature and declaration
- * ownership checks at construction. An empty hook list uses the base defaults.
+ * ownership checks at construction.
  * A callable static Derived::transition_admitted(from, to) is detected by name.
  * Returning false refuses an automatic timed departure.
  *

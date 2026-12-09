@@ -19,6 +19,8 @@
 /** @brief Stage spec for `RiverStones`. */
 struct RiverStonesSpec : Pullback::Spec {
   /// Samples the authored tessellation endpoints during a preset edge.
+  /// Host and WASM evaluate the analytic field. Teensy uses quantized
+  /// endpoint tables to bound live morph time.
   static constexpr bool SOURCE_MORPH = true;
 #if defined(ARDUINO_TEENSY40) || defined(ARDUINO_TEENSY41)
   /// Samples the prewarmed endpoint hex-cell tables on device.

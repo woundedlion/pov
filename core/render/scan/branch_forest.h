@@ -336,7 +336,7 @@ struct BranchForest {
       return math::X_AXIS;
     };
 
-    // Inspect whether run (blk, r)'s first member is already drawn inside its parent group.
+    // Decoded endpoints, births and end node of a run's first member.
     struct DecodedMemberEnd {
       math::Vector local_a;
       math::Vector local_b;

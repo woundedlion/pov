@@ -33,7 +33,7 @@ void run_effect_case_fork_fest_capacities_zero_drops() {
 namespace hs_test::module_runners {
 
 /** @brief Runs ForkFest effect cases.
- * @return The test module's exit status. */
+ * @return Module failure count. */
 int run_fork_fest_tests() {
   using namespace effects_tests;
   ModuleFixture fixture("effects");

@@ -13,7 +13,7 @@
 namespace hs_test {
 namespace plot_scan_tests {
 
-// Absolute drift of sample_positions()' unnormalized angle-addition recurrence.
+/** @brief Absolute drift of sample_positions()' unnormalized angle-addition recurrence. */
 constexpr float STAR_RECURRENCE_DRIFT =
     32.0f * std::numeric_limits<float>::epsilon();
 

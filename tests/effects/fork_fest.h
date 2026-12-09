@@ -97,7 +97,7 @@ inline void test_fork_fest_all_presets_render_lit() {
   hs::clear_mock_time();
 }
 
-/** @brief Device ForkFest capacities fit all 9 presets and Relay at 16 seeds with zero drops. */
+/** @brief Device capacities avoid drops across presets, sizing loads and a burst switch. */
 inline void test_fork_fest_capacities_zero_drops() {
   using DeviceForkFest = ForkFest<288, 144>;
   using DeviceForest = typename DeviceForkFest::Forest;
@@ -116,7 +116,7 @@ inline void test_fork_fest_capacities_zero_drops() {
     HS_EXPECT_EQ(st.dropped_forks, 0u);
   }
 
-  // Sizing load from Spec §9: Relay Cascade at 16 seeds (PLOT) and Lichtenberg at 8 seeds (SCAN).
+  // Sizing loads cover Relay in PLOT and Lichtenberg in SCAN.
   for (int pass = 0; pass < 2; ++pass) {
     const bool test_scan = (pass == 1);
     Animation::BranchingParams load = test_scan

@@ -85,7 +85,7 @@ protected:
   }
 
   /**
-   * @brief Q16 full-scale factor: maps the [0, 65535] state to [0.0, 1.0].
+   * @brief Q16 full-scale factor: maps a [0.0, 1.0] concentration to the [0, 65535] state.
    */
   static constexpr float Q16_SCALE = 65535.0f;
   static constexpr float Q16_INV = Q16_TO_UNIT; /**< Reciprocal of Q16_SCALE. */

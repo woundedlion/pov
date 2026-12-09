@@ -79,7 +79,6 @@ tests/plot_scan/rasterize.h
 tests/plot_scan/ring.h
 tests/plot_scan/row_spans.h
 tests/plot_scan/sampling_fixture.h
-tests/plot_scan/star_flower.h
 tests/plot_scan/temporal_seam.h
 tests/plot_scan/timed_mesh.h
 tests/pole_geometry_test_util.h
