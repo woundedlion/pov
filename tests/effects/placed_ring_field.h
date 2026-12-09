@@ -78,7 +78,9 @@ struct PlacedRingFieldWhiteBox {
     Fragment fragment;
     fragment.v0 = 0.5f;
     HS_EXPECT_NEAR(effect.shade_weave(material, fragment).alpha, 0.95f, 1e-6f);
-    fragment.v0 = 1.0f - (23.0f / 2.0f) / 60.0f;
+    const float fade_degrees = required_param_value(effect, "Weave Fade (deg)");
+    const float cube_medial_arc = acosf(0.5f) * (180.0f / math::PI_F);
+    fragment.v0 = 1.0f - 0.5f * fade_degrees / cube_medial_arc;
     const auto faded = effect.shade_weave(material, fragment);
     HS_EXPECT_NEAR(faded.alpha, 0.475f, 5e-5f);
     HS_EXPECT_EQ(faded.color.b, pigment.b);
@@ -373,29 +375,43 @@ inline void test_placed_ring_field_full_size() {
 
 /// The periodic material joins across the longitude seam.
 inline void test_placed_ring_field_material_wraps() {
-  using FX = PlacedRingField<96, 20>;
-  reset_globals();
-  FX effect;
-  effect.init();
-  draw_pinned_frame(effect, 0);
-  const FX::GridPipeline::Frame frame(
-      ComposedFrameWhiteBox::current_frame(effect));
+  constexpr int W = 96, H = 20;
+  using FX = PlacedRingField<W, H>;
+  constexpr float WHOLE_PERIODS = 42.0f;
+  const auto render = [](float periods) {
+    reset_globals();
+    FX effect;
+    effect.init();
+    HS_EXPECT_EQ(effect.updateParameter("Cell Scale", periods / math::TWO_PI_F),
+                 ParamSetResult::APPLIED);
+    draw_pinned_frame(effect, 0);
+    std::vector<Pixel> pixels;
+    capture_frame<W, H>(effect, pixels);
 
-  const auto &source = frame.ctx.params.template get<"source">();
-  HS_EXPECT_NEAR(source.cell_scale * math::TWO_PI_F, 43.0f, 1e-5f);
-  for (int i = -6; i <= 6; ++i) {
-    HS_CONTEXT("seam latitude", i);
-    const float y = 0.12f * static_cast<float>(i);
-    const float x = -sqrtf(1.0f - y * y);
-    const auto left =
-        FX::GridPipeline::shade(math::Vector{x, y, -1e-6f}, frame);
-    const auto right =
-        FX::GridPipeline::shade(math::Vector{x, y, 1e-6f}, frame);
-    HS_EXPECT_NEAR(left.alpha, right.alpha, 1e-6f);
-    HS_EXPECT_LE(std::abs(int(left.color.r) - int(right.color.r)), 64);
-    HS_EXPECT_LE(std::abs(int(left.color.g) - int(right.color.g)), 64);
-    HS_EXPECT_LE(std::abs(int(left.color.b) - int(right.color.b)), 64);
-  }
+    const auto &ctx = ComposedFrameWhiteBox::current_frame(effect);
+    const auto &source = ctx.params.template get<"source">();
+    HS_EXPECT_NEAR(source.cell_scale * math::TWO_PI_F, periods, 1e-5f);
+    const FX::GridPipeline::Frame raw_frame(ctx);
+    unsigned gaps = 0;
+    for (int i = -6; i <= 6; ++i) {
+      const float y = 0.12f * static_cast<float>(i);
+      const float x = -sqrtf(1.0f - y * y);
+      const auto left =
+          FX::GridPipeline::shade(math::Vector{x, y, -1e-6f}, raw_frame);
+      const auto right =
+          FX::GridPipeline::shade(math::Vector{x, y, 1e-6f}, raw_frame);
+      gaps += std::abs(left.alpha - right.alpha) > 1e-6f ||
+              max_channel_gap(left.color, right.color) > 64;
+    }
+    return std::pair{std::move(pixels), gaps};
+  };
+  const auto [whole_frame, whole_gaps] = render(WHOLE_PERIODS);
+  const auto next_frame = render(WHOLE_PERIODS + 1.0f).first;
+  HS_EXPECT_EQ(whole_gaps, 0u);
+  HS_EXPECT_GT(frame_energy(whole_frame), uint64_t{0});
+  HS_EXPECT_TRUE(render(WHOLE_PERIODS + 0.4f).first == whole_frame);
+  HS_EXPECT_TRUE(render(WHOLE_PERIODS + 0.6f).first == next_frame);
+  HS_EXPECT_TRUE(next_frame != whole_frame);
 }
 
 /// The catalog preset renders colored strands at simulator resolution.

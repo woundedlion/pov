@@ -1121,6 +1121,9 @@ inline void test_gridspace_canonical_columns() {
   HS_CONTEXT(location);
   HS_EXPECT_EQ(maximum_error, 0);
 }
+/** @brief Temporal pixel tolerance in 16-bit channel codes. */
+inline constexpr uint16_t TEMPORAL_PIXEL_TOLERANCE = 2;
+
 /** @brief GridSpace shades each clipped column at its own sweep time. */
 inline void test_gridspace_temporal_pixels() {
   HS_CONTEXT("GridSpace column-time pixels");
@@ -1141,9 +1144,7 @@ inline void test_gridspace_temporal_pixels() {
   const auto frozen = FX::RenderPipeline::prepare(current);
   int changed = 0;
   const auto expect_pixel = [](const Pixel &actual, const Pixel &expected) {
-    HS_EXPECT_NEAR(actual.r, expected.r, 2);
-    HS_EXPECT_NEAR(actual.g, expected.g, 2);
-    HS_EXPECT_NEAR(actual.b, expected.b, 2);
+    HS_EXPECT_LE(max_channel_gap(actual, expected), TEMPORAL_PIXEL_TOLERANCE);
   };
   for (int x = 39; x < 83; ++x) {
     const float time = Spacetime::SamplingSurface<W>::time(x);
@@ -1208,15 +1209,12 @@ inline void check_temporal_roster_pixels(const char *name) {
   reset_globals();
   constexpr int W = 96;
   constexpr int H = 20;
-  constexpr int TOLERANCE = 2;
   FX effect;
   effect.init();
   ComposedHistory<FX> history;
   const auto expect_pixel = [](const Pixel &actual, const Color4 &expected) {
     const Pixel pixel = expected.color * expected.alpha;
-    HS_EXPECT_NEAR(actual.r, pixel.r, TOLERANCE);
-    HS_EXPECT_NEAR(actual.g, pixel.g, TOLERANCE);
-    HS_EXPECT_NEAR(actual.b, pixel.b, TOLERANCE);
+    HS_EXPECT_LE(max_channel_gap(actual, pixel), TEMPORAL_PIXEL_TOLERANCE);
   };
 
   effect.draw_frame();

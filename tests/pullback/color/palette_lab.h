@@ -197,9 +197,6 @@ inline void test_pullback_restored_hue_table_requires_shared_mask() {
 inline void test_pullback_fused_rgb_carrier_finish() {
   using namespace Pullback;
   using Policy = Color::GeneratedPalette<LabPaletteProvider>;
-  using Pipeline = Pullback::Pipeline<
-      PaletteBinding, PaletteSampleStage, Stage::Colorize<Policy>,
-      Stage::Modulate<Color::Modulate<PaletteLayerProvider>>>;
   TemporalPalettes<> palettes;
   palettes.bake(ConstantPalette{Color4(Pixel(12000, 13000, 14000), 1.0f)},
                 ConstantPalette{Color4(Pixel(22000, 23000, 24000), 1.0f)});
@@ -213,11 +210,7 @@ inline void test_pullback_fused_rgb_carrier_finish() {
   palettes.bind(frame);
   frame.lab = &cache;
   Modulation::Prepared previous{}, current{};
-  const auto source = [](const Modulation::Prepared &p,
-                         const Pattern::SphereDirection &) {
-    return p.state.phase.phase_turns;
-  };
-  previous.evaluate = current.evaluate = source;
+  previous.evaluate = current.evaluate = PhaseTurnsSource::evaluate;
   previous.state.phase.phase_turns = 0.13f;
   current.state.phase.phase_turns = 0.67f;
   frame.previous_modulation = &previous;
@@ -257,8 +250,8 @@ inline void test_pullback_fused_rgb_carrier_finish() {
                                                          modulation, fraction);
       HS_EXPECT_EQ(direct.color, expected.color);
       HS_EXPECT_EQ(direct.alpha, expected.alpha);
-      const auto pixel =
-          Pipeline::shade(math::Y_AXIS, Pipeline::prepare(frame));
+      const auto pixel = LabPalettePipeline::shade(
+          math::Y_AXIS, LabPalettePipeline::prepare(frame));
       HS_EXPECT_EQ(pixel.color, expected.color);
       HS_EXPECT_EQ(pixel.alpha, expected.alpha);
     }

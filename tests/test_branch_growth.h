@@ -75,8 +75,29 @@ template <typename SimT> struct OwnedSim {
   }
 };
 
+/** @brief Steered side-shoots honor the live tip limit. */
+inline void test_steered_side_shoots_honor_tip_limit() {
+  OwnedSim<TestSim> owned;
+  auto &sim = *owned.sim;
+  BranchingParams params{};
+  params.subdivisions = 0;
+  params.midpoint_fork = 1.0f;
+  params.fork_depth = 2;
+  params.span_arc = 1.0f;
+  params.growth_speed = 0.3f;
+  params.seeds = 1;
+  params.max_active_tips = 1;
+  params.noise_type = BranchNoiseType::NONE;
+  sim.regrow(params);
+  for (int frame = 0; frame < 120; ++frame) {
+    sim.advance(1.0f);
+    HS_EXPECT_LE(sim.stats().growing_chains, params.max_active_tips);
+  }
+  HS_EXPECT_GT(sim.stats().dropped_forks, 0u);
+}
+
 /** @brief Storage struct sizes satisfy fixed-budget binary layout constraints. */
-inline void test_storage_sizes_and_alignment() {
+inline void test_storage_sizes() {
   static_assert(sizeof(BranchPlotNode) == 6);
   static_assert(sizeof(BranchScanNode) == 12);
   static_assert(sizeof(BranchRunHeader) == 8);
@@ -86,10 +107,6 @@ inline void test_storage_sizes_and_alignment() {
   static_assert(sizeof(Animation::BranchHandle) == 4);
   static_assert(sizeof(BranchTip) <= 80);
   static_assert(sizeof(BranchEvent) == 12);
-  HS_EXPECT_TRUE(sizeof(BranchPlotNode) == 6u);
-  HS_EXPECT_TRUE(sizeof(BranchScanNode) == 12u);
-  HS_EXPECT_TRUE(sizeof(BranchBlockHeader) == 32u);
-  HS_EXPECT_TRUE(sizeof(BranchEvent) == 12u);
 }
 
 /** @brief Octahedral unit sphere encoding round-trips tightly across directions. */
@@ -156,7 +173,11 @@ inline void test_hop_cumulative_and_unit_promotion() {
 
   const BranchBlockHeader *blk = fast.sim->first_block();
   HS_EXPECT_TRUE(blk != nullptr);
+  if (!blk)
+    return;
   HS_EXPECT_GT(blk->run_count, uint8_t(0u));
+  if (blk->run_count == 0u)
+    return;
   std::array<uint32_t, 64> births{};
   fast.sim->decode_run_births(*blk, 0u, births.data());
   const BranchRunHeader &rh0 = fast.sim->run_header(*blk, 0u);
@@ -172,11 +193,16 @@ inline void test_hop_cumulative_and_unit_promotion() {
   slow.sim->advance(24.0f);
   const BranchBlockHeader *sblk = slow.sim->first_block();
   HS_EXPECT_TRUE(sblk != nullptr);
+  if (!sblk)
+    return;
   HS_EXPECT_GT(slow.sim->run_header(*sblk, 0u).time_unit_code, uint8_t(0u));
 }
 
 /** @brief Noise loop uses shared math::NOISE_LOOP_RADIUS and deterministic curl/basis behavior. */
 inline void test_noise_field_contracts() {
+  constexpr uint32_t MAX_HASH_SEED = 0x331da083u;
+  HS_EXPECT_EQ(Animation::branch_mix_seed(MAX_HASH_SEED, 0u), UINT32_MAX);
+  HS_EXPECT_LT(Animation::branch_seeded_unit(MAX_HASH_SEED, 0u), 1.0f);
   HS_EXPECT_GT(math::NOISE_LOOP_RADIUS, 0.0f);
   HS_EXPECT_NEAR(math::noise_sphere_loop_offset(0.25f).length(),
                  math::NOISE_LOOP_RADIUS, 1e-4f);
@@ -285,6 +311,8 @@ inline void test_steered_frame_rate_invariance() {
     }
   }
   HS_EXPECT_TRUE(tip16 != nullptr && tip32 != nullptr);
+  if (!tip16 || !tip32)
+    return;
   const float arc_err =
       acosf(hs::clamp(math::dot(tip16->pos, tip32->pos), -1.0f, 1.0f));
   HS_EXPECT_TRUE(arc_err < 0.05f);
@@ -308,6 +336,8 @@ inline void test_motifs_and_root_layouts() {
     HS_EXPECT_GT(o.sim->stats().live_nodes, 4u);
     const BranchBlockHeader *b = o.sim->first_block();
     HS_EXPECT_TRUE(b != nullptr);
+    if (!b)
+      continue;
     for (uint8_t r = b->retired_count; r < b->run_count; ++r) {
       const BranchRunHeader &rh = o.sim->run_header(*b, r);
       for (uint8_t k = 0u; k < rh.node_count; ++k) {
@@ -353,6 +383,8 @@ inline void test_lifecycle_retirement_and_rebase() {
   burst.sim->compact_now();
   const BranchBlockHeader *first = burst.sim->first_block();
   HS_EXPECT_TRUE(first != nullptr);
+  if (!first)
+    return;
   HS_EXPECT_GT(first->base_time, 0u);
   HS_EXPECT_GT(burst.sim->stats().live_blocks, 0u);
 
@@ -366,16 +398,64 @@ inline void test_lifecycle_retirement_and_rebase() {
     relay.sim->advance(1.0f);
   HS_EXPECT_GT(relay.sim->stats().live_runs, 0u);
 
-  // Clock rebase keeps differences and ages invariant after passing BRANCH_REBASE_THRESHOLD.
   OwnedSim<TestSim> rb(sizeof(TestSim) + 262144u, 16.0f);
-  BranchingParams qp = ForkFestFixture::STORM_PARAMS;
-  rb.sim->regrow(qp);
-  const float large_frames =
-      static_cast<float>(BRANCH_REBASE_THRESHOLD / BRANCH_TIME_SCALE) + 8.0f;
-  rb.sim->advance(large_frames);
-  HS_EXPECT_TRUE(rb.sim->frame_end_q8() < BRANCH_REBASE_THRESHOLD);
-  rb.sim->advance(4.0f);
-  HS_EXPECT_GT(rb.sim->stats().live_blocks, 0u);
+  auto &sim = *rb.sim;
+  BranchingParams rebase_params{};
+  rebase_params.growth_mode = BranchGrowthMode::BURST;
+  rebase_params.seeds = 1;
+  rebase_params.max_depth = 1;
+  rebase_params.subdivisions = 0;
+  rebase_params.fork_depth = 0;
+  rebase_params.noise_type = BranchNoiseType::NONE;
+  rebase_params.span_arc = 1.0f;
+  rebase_params.growth_speed = 0.3f;
+  rebase_params.fade_seconds = 1.5f;
+  sim.regrow(rebase_params);
+  constexpr float CROSSING_FRAMES = 8.0f;
+  const float near_threshold =
+      static_cast<float>(BRANCH_REBASE_THRESHOLD / BRANCH_TIME_SCALE) - 4.0f;
+  sim.advance(near_threshold);
+  sim.advance(1.0f);
+  sim.commit_structural(rebase_params);
+  const uint32_t before = sim.frame_end_q8();
+  HS_EXPECT_LT(before, BRANCH_REBASE_THRESHOLD);
+  struct BlockClock {
+    uint16_t slot;
+    uint8_t generation;
+    uint32_t age;
+  };
+  std::vector<BlockClock> clocks;
+  for (const auto *block = sim.first_block(); block;
+       block = sim.next_block(block)) {
+    if (block->retired_count < block->run_count)
+      clocks.push_back({block->slot, sim.handle(block->slot).generation,
+                        before - block->base_time});
+  }
+  sim.advance(CROSSING_FRAMES);
+  const uint32_t after = sim.frame_end_q8();
+  const uint32_t delta = CROSSING_FRAMES * BRANCH_TIME_SCALE;
+  HS_EXPECT_EQ(after, before + delta - Animation::BRANCH_REBASE_STEP);
+  int survivors = 0;
+  for (const auto &clock : clocks) {
+    const auto *block = sim.block_by_slot(clock.slot, clock.generation);
+    if (!block || block->retired_count == block->run_count)
+      continue;
+    ++survivors;
+    HS_EXPECT_LE(block->base_time, after);
+    HS_EXPECT_EQ(after - block->base_time, clock.age + delta);
+  }
+  HS_EXPECT_GT(survivors, 0);
+  int growing_tips = 0;
+  for (const auto &tip : sim.tip_pool()) {
+    if (!tip.active() || !tip.growing())
+      continue;
+    ++growing_tips;
+    HS_EXPECT_LT(std::abs(int64_t(tip.path_time_q8) - after),
+                 int64_t{1024} * BRANCH_TIME_SCALE);
+  }
+  HS_EXPECT_GT(growing_tips, 0);
+  std::printf("before=%u after=%u snapshots=%zu survivors=%d tips=%d\n", before,
+              after, clocks.size(), survivors, growing_tips);
 }
 
 /** @brief Growing steered tips retain their run while every node is past its fade. */
@@ -552,6 +632,8 @@ inline void test_scan_metadata_invariants() {
 
   const BranchBlockHeader *b = o.sim->first_block();
   HS_EXPECT_TRUE(b != nullptr);
+  if (!b)
+    return;
   HS_EXPECT_TRUE(b->is_scan());
   bool checked_group = false;
   while (b) {
@@ -649,13 +731,19 @@ inline void test_scan_simplification_and_join_limits() {
   const auto snap_first_block = [&](std::vector<uint8_t> &out) {
     const BranchBlockHeader *b = o.sim->first_block();
     HS_EXPECT_TRUE(b != nullptr);
+    if (!b)
+      return;
     const auto *ptr = reinterpret_cast<const uint8_t *>(b);
     out.assign(ptr, ptr + b->byte_size());
   };
   snap_first_block(snap_before);
+  if (snap_before.empty())
+    return;
   // Advance once cleanly when no new hops or ends happen in mid-dwell.
   o.sim->advance(0.05f);
   snap_first_block(snap_after);
+  if (snap_after.empty())
+    return;
   HS_EXPECT_EQ(snap_after.size(), snap_before.size());
   HS_EXPECT_TRUE(snap_before == snap_after);
 }
@@ -732,7 +820,8 @@ inline void test_shipping_preset_sweep() {
 
 inline int run_branch_growth_tests() {
   hs_test::ModuleFixture fixture("branch_growth");
-  HS_RUN(test_storage_sizes_and_alignment);
+  HS_RUN(test_storage_sizes);
+  HS_RUN(test_steered_side_shoots_honor_tip_limit);
   HS_RUN(test_octahedral_round_trip);
   HS_RUN(test_event_total_order);
   HS_RUN(test_hop_cumulative_and_unit_promotion);

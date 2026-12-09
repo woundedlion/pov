@@ -146,9 +146,6 @@ inline void test_pullback_fused_lab_direct_fallback() {
 inline void test_pullback_fused_lab_current_endpoint() {
   using namespace Pullback;
   using Policy = Color::GeneratedPalette<LabPaletteProvider>;
-  using Pipeline = Pullback::Pipeline<
-      PaletteBinding, PaletteSampleStage, Stage::Colorize<Policy>,
-      Stage::Modulate<Color::Modulate<PaletteLayerProvider>>>;
   TemporalPalettes<> palettes;
   palettes.bake(ConstantPalette{Color4(Pixel(10000, 40000, 20000), 1.0f)},
                 ConstantPalette{Color4(Pixel(1451, 1516, 42130), 1.0f)});
@@ -160,14 +157,8 @@ inline void test_pullback_fused_lab_current_endpoint() {
   frame.temporal.fraction = 1.0f;
   frame.lab = &cache;
   frame.mechanic = {ColorModulation::Mechanic::HUE_ROTATION, 1.0f};
-  static int calls;
-  const auto source = [](const Modulation::Prepared &prepared,
-                         const Pattern::SphereDirection &) {
-    ++calls;
-    return prepared.state.phase.phase_turns;
-  };
   Modulation::Prepared current{};
-  current.evaluate = source;
+  current.evaluate = PhaseTurnsSource::evaluate;
   frame.modulation = &current;
   for (bool guard : {false, true}) {
     cache.bake(a.view(), b.view());
@@ -190,22 +181,22 @@ inline void test_pullback_fused_lab_current_endpoint() {
         if (guard && scalar == 0.9814453125f)
           HS_EXPECT_FALSE(cached.has_cached_lab);
         const auto cached_value = finish_color_sample(cached);
-        calls = 0;
+        PhaseTurnsSource::calls = 0;
         const auto actual = Policy::shade_fused_modulation(
             field, frame, prepared, modulation, 1.0f);
         HS_EXPECT_EQ(actual.color, cached_value.color);
         HS_EXPECT_EQ(actual.alpha, expected.alpha);
-        HS_EXPECT_EQ(calls, 1);
+        HS_EXPECT_EQ(PhaseTurnsSource::calls, 1);
         if (!guard) {
           HS_EXPECT_NEAR(actual.color.r, expected.color.r, 2);
           HS_EXPECT_NEAR(actual.color.g, expected.color.g, 2);
           HS_EXPECT_NEAR(actual.color.b, expected.color.b, 2);
         }
       }
-      calls = 0;
-      const auto pixel =
-          Pipeline::shade(math::Y_AXIS, Pipeline::prepare(frame));
-      HS_EXPECT_EQ(calls, 1);
+      PhaseTurnsSource::calls = 0;
+      const auto pixel = LabPalettePipeline::shade(
+          math::Y_AXIS, LabPalettePipeline::prepare(frame));
+      HS_EXPECT_EQ(PhaseTurnsSource::calls, 1);
       const auto direct = Policy::shade_fused_modulation(
           FieldSample{0.5f, 0.5f, math::Y_AXIS, 0.0f}, frame, prepared,
           modulation, 1.0f);
@@ -220,12 +211,12 @@ inline void test_pullback_fused_lab_current_endpoint() {
   const FieldSample FIELD{0.5f, 0.5f, math::Y_AXIS, 0.0f};
   const auto expected = finish_color_sample(Policy::apply_fused_modulation(
       FIELD, frame, prepared_value, modulation, 0.0f));
-  calls = 0;
+  PhaseTurnsSource::calls = 0;
   const auto actual = Policy::shade_fused_modulation(
       FIELD, frame, prepared_value, modulation, 0.0f);
   HS_EXPECT_EQ(actual.color, expected.color);
   HS_EXPECT_EQ(actual.alpha, expected.alpha);
-  HS_EXPECT_EQ(calls, 1);
+  HS_EXPECT_EQ(PhaseTurnsSource::calls, 1);
 }
 
 /** @brief Gamut-gate crossings restore RGB-first color without normal cache fetches. */
@@ -818,25 +809,21 @@ inline void test_pullback_prepared_cube_pair() {
   const auto actual = Color::sample_fused_scalars(field, prepared);
   HS_EXPECT_NEAR(actual.first, expected_scalar(a), 1e-6f);
   HS_EXPECT_NEAR(actual.second, expected_scalar(b), 1e-6f);
-  static int calls;
-  const auto custom_value = [](const Modulation::Prepared &prepared,
-                               const Pattern::SphereDirection &) {
-    ++calls;
-    return prepared.state.phase.phase_turns;
-  };
   a.state.phase.phase_turns = -0.3f;
   b.state.phase.phase_turns = 0.7f;
   for (int custom = 1; custom <= 3; ++custom) {
-    a.evaluate = custom & 1 ? custom_value : Modulation::sample_cube;
-    b.evaluate = custom & 2 ? custom_value : Modulation::sample_cube;
+    a.evaluate =
+        custom & 1 ? PhaseTurnsSource::evaluate : Modulation::sample_cube;
+    b.evaluate =
+        custom & 2 ? PhaseTurnsSource::evaluate : Modulation::sample_cube;
     const auto prepared = Layer::prepare(frame);
     HS_EXPECT_FALSE(prepared.paired_cube_ready);
-    calls = 0;
+    PhaseTurnsSource::calls = 0;
     const auto palette = Policy::prepare(frame);
     (void)Policy::shade_fused_modulation(
         FieldSample{0.5f, 0.5f, math::Y_AXIS, 0.0f}, frame, palette, prepared,
         frame.temporal.fraction);
-    HS_EXPECT_EQ(calls, custom == 3 ? 2 : 1);
+    HS_EXPECT_EQ(PhaseTurnsSource::calls, custom == 3 ? 2 : 1);
   }
   a.evaluate = b.evaluate = Modulation::sample_cube;
   for (int inactive = 1; inactive <= 3; ++inactive) {
@@ -1162,19 +1149,13 @@ inline void test_pullback_modulation_paired_samples() {
           HS_EXPECT_EQ(pair.second, Modulation::sample(current, direction));
         }
   }
-  static int calls;
-  calls = 0;
-  const auto custom = [](const Modulation::Prepared &prepared,
-                         const Pattern::SphereDirection &) {
-    ++calls;
-    return prepared.state.phase.phase_turns;
-  };
-  previous.evaluate = current.evaluate = custom;
+  PhaseTurnsSource::calls = 0;
+  previous.evaluate = current.evaluate = PhaseTurnsSource::evaluate;
   previous.state.phase.phase_turns = -2.0f;
   current.state.phase.phase_turns = 3.0f;
   const auto pair = Modulation::sample_pair(
       previous, current, Pattern::SphereDirection::from_unit(math::Y_AXIS));
-  HS_EXPECT_EQ(calls, 2);
+  HS_EXPECT_EQ(PhaseTurnsSource::calls, 2);
   HS_EXPECT_EQ(pair.first, -1.0f);
   HS_EXPECT_EQ(pair.second, 1.0f);
 }

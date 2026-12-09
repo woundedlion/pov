@@ -223,14 +223,14 @@ struct AASinkSample {
   float alpha;
 };
 
-template <typename Sink>
+template <int W, int H, typename Sink>
 inline std::vector<Pixel>
-render_aa_sink_case(int w, int h, int y0, int y1, int x0, int x1, int margin,
+render_aa_sink_case(int y0, int y1, int x0, int x1, int margin,
                     const std::vector<AASinkSample> &samples,
                     bool integer_coordinates = false) {
   std::vector<Pixel> frame;
   {
-    hs_test::StubEffect fx(w, h);
+    hs_test::StubEffect fx(W, H);
     fx.set_clip(y0, y1, x0, x1);
     fx.set_margin(margin);
     Sink sink;
@@ -238,9 +238,9 @@ render_aa_sink_case(int w, int h, int y0, int y1, int x0, int x1, int margin,
       Canvas cv(fx);
       if constexpr (requires { sink.prepare(cv); })
         sink.prepare(cv);
-      for (int y = 0; y < h; ++y)
-        for (int x = 0; x < w; ++x) {
-          const uint32_t n = static_cast<uint32_t>(y * w + x);
+      for (int y = 0; y < H; ++y)
+        for (int x = 0; x < W; ++x) {
+          const uint32_t n = static_cast<uint32_t>(y * W + x);
           cv(x, y) = Pixel(static_cast<uint16_t>(n * 977u + 13u),
                            static_cast<uint16_t>(n * 313u + 101u),
                            static_cast<uint16_t>(n * 701u + 7u));
@@ -254,10 +254,7 @@ render_aa_sink_case(int w, int h, int y0, int y1, int x0, int x1, int margin,
       }
     }
     fx.advance_display();
-    frame.reserve(static_cast<size_t>(w * h));
-    for (int y = 0; y < h; ++y)
-      for (int x = 0; x < w; ++x)
-        frame.push_back(fx.get_pixel(x, y));
+    capture_frame<W, H>(fx, frame);
   }
   return frame;
 }
@@ -375,12 +372,12 @@ inline void test_direct_antialias_sink_framebuffer_parity() {
     }
 
   for (const ClipCase &clip : CLIPS) {
-    const auto background = render_aa_sink_case<Reference>(
-        W, H, clip.y0, clip.y1, clip.x0, clip.x1, clip.margin, {});
-    const auto expected = render_aa_sink_case<Reference>(
-        W, H, clip.y0, clip.y1, clip.x0, clip.x1, clip.margin, samples);
-    const auto actual = render_aa_sink_case<Direct>(
-        W, H, clip.y0, clip.y1, clip.x0, clip.x1, clip.margin, samples);
+    const auto background = render_aa_sink_case<W, H, Reference>(
+        clip.y0, clip.y1, clip.x0, clip.x1, clip.margin, {});
+    const auto expected = render_aa_sink_case<W, H, Reference>(
+        clip.y0, clip.y1, clip.x0, clip.x1, clip.margin, samples);
+    const auto actual = render_aa_sink_case<W, H, Direct>(
+        clip.y0, clip.y1, clip.x0, clip.x1, clip.margin, samples);
     HS_EXPECT_EQ(actual.size(), expected.size());
     HS_EXPECT_EQ(background.size(), expected.size());
     int changed = 0;
@@ -390,11 +387,10 @@ inline void test_direct_antialias_sink_framebuffer_parity() {
         ++changed;
     }
     HS_EXPECT_GT(changed, 0);
-    const auto integer_expected = render_aa_sink_case<Reference>(
-        W, H, clip.y0, clip.y1, clip.x0, clip.x1, clip.margin, integer_samples);
-    const auto integer_actual =
-        render_aa_sink_case<Direct>(W, H, clip.y0, clip.y1, clip.x0, clip.x1,
-                                    clip.margin, integer_samples, true);
+    const auto integer_expected = render_aa_sink_case<W, H, Reference>(
+        clip.y0, clip.y1, clip.x0, clip.x1, clip.margin, integer_samples);
+    const auto integer_actual = render_aa_sink_case<W, H, Direct>(
+        clip.y0, clip.y1, clip.x0, clip.x1, clip.margin, integer_samples, true);
     HS_EXPECT_EQ(integer_actual.size(), integer_expected.size());
     int integer_changed = 0;
     for (size_t i = 0; i < integer_expected.size(); ++i) {

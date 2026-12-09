@@ -291,6 +291,33 @@ inline void test_distorted_ring_flat_matches_zero_knot_raster() {
 constexpr int GROUP_MAX_CHANNEL_DELTA = 512;
 constexpr int GROUP_MAX_DIFF_PIXELS = 16;
 
+/** @brief Ring colors for fused and sequential fixtures. */
+inline const Color4 RING_GROUP_COLORS[] = {
+    Color4(Pixel(60000, 10000, 5000), 0.9f),
+    Color4(Pixel(5000, 60000, 10000), 0.6f),
+    Color4(Pixel(10000, 5000, 60000), 0.4f),
+    Color4(Pixel(30000, 30000, 30000), 0.7f)};
+
+/**
+ * @brief Builds a set of rings with successively rotated normals.
+ * @tparam N Ring count.
+ * @param shapes Destination rings.
+ * @param normal Starting ring normal.
+ * @param spin Rotation in radians per ring.
+ * @param thickness Per-ring thickness.
+ */
+template <size_t N>
+inline void fill_spun_ring_group(SDF::Ring (&shapes)[N],
+                                 const math::Vector &normal, float spin,
+                                 const float (&thickness)[N]) {
+  const auto axis = math::Vector(0.2f, 0.5f, 0.8f).normalized();
+  for (size_t i = 0; i < N; ++i) {
+    const auto rotation = math::make_rotation(axis, spin * i);
+    shapes[i] = SDF::Ring(
+        Render::Ring(math::make_basis(rotation, normal), 1.0f), thickness[i]);
+  }
+}
+
 /**
  * @brief Compares fused and sequential ring rendering, bit-identical under IEEE.
  * @details Under -ffast-math, per-loop reassociation differences are bounded by
@@ -298,23 +325,14 @@ constexpr int GROUP_MAX_DIFF_PIXELS = 16;
  */
 inline void test_ring_group_matches_sequential() {
   constexpr int W = 96, H = 64;
-  constexpr int N = 4;
+  constexpr int N = std::size(RING_GROUP_COLORS);
   const ScopedPoleLod lod(0.0f);
 
   auto run_case = [&](const math::Vector &normal, bool partial_clip,
                       float spin = 0.02f, bool reaches_pole = false) {
     const float ths[N] = {reaches_pole ? 1.6f : 0.08f, 0.04f, 0.04f, 0.08f};
-    const Color4 colors[N] = {Color4(Pixel(60000, 10000, 5000), 0.9f),
-                              Color4(Pixel(5000, 60000, 10000), 0.6f),
-                              Color4(Pixel(10000, 5000, 60000), 0.4f),
-                              Color4(Pixel(30000, 30000, 30000), 0.7f)};
     SDF::Ring shapes[N];
-    for (int s = 0; s < N; ++s) {
-      math::Quaternion q = math::make_rotation(
-          math::Vector(0.2f, 0.5f, 0.8f).normalized(), spin * s);
-      shapes[s] =
-          SDF::Ring(Render::Ring(math::make_basis(q, normal), 1.0f), ths[s]);
-    }
+    fill_spun_ring_group(shapes, normal, spin, ths);
     if (spin < 0.01f)
       HS_EXPECT_LT(shapes[N / 2].r_val, SDF::MIN_HORIZONTAL_PROJ);
     if (reaches_pole)
@@ -328,17 +346,19 @@ inline void test_ring_group_matches_sequential() {
         render_stub_frame<W, H>(setup, [&](auto &pipeline, Canvas &canvas) {
           for (int s = 0; s < N; ++s) {
             auto shader = [&](const math::Vector &, Fragment &f) {
-              f.color = colors[s];
+              f.color = RING_GROUP_COLORS[s];
             };
             Scan::rasterize<W, H, false>(pipeline, canvas, shapes[s], shader);
           }
         });
-    const auto actual = render_stub_frame<W, H>(setup, [&](auto &pipeline,
-                                                           Canvas &canvas) {
-      Scan::RingGroup::draw<W, H>(pipeline, canvas, shapes, N,
-                                  [&](int s, const math::Vector &,
-                                      Fragment &f) { f.color = colors[s]; });
-    });
+    const auto actual =
+        render_stub_frame<W, H>(setup, [&](auto &pipeline, Canvas &canvas) {
+          Scan::RingGroup::draw<W, H>(
+              pipeline, canvas, shapes, N,
+              [&](int s, const math::Vector &, Fragment &f) {
+                f.color = RING_GROUP_COLORS[s];
+              });
+        });
 
     int diff_px = 0;
     int worst_delta = 0;
@@ -534,33 +554,20 @@ inline void test_distorted_ring_stack_empty_clip_skips_table() {
  */
 inline void test_fused_walks_ignore_pole_lod() {
   constexpr int W = 96, H = 64;
-  constexpr int N = 4, LUT_N = 32;
+  constexpr int N = std::size(RING_GROUP_COLORS), LUT_N = 32;
   const ScopedPoleLod scoped_lod(0.0f);
   const math::Vector normal = math::Vector(0.3f, 0.8f, -0.5f).normalized();
   const math::Basis basis = math::make_basis(
       math::make_rotation(math::Vector(0.2f, 0.5f, 0.8f).normalized(), 0.3f),
       normal);
   const float THS[N] = {0.08f, 0.04f, 0.06f, 0.05f};
-  const Color4 colors[N] = {Color4(Pixel(60000, 10000, 5000), 0.9f),
-                            Color4(Pixel(5000, 60000, 10000), 0.6f),
-                            Color4(Pixel(10000, 5000, 60000), 0.4f),
-                            Color4(Pixel(30000, 30000, 30000), 0.7f)};
   auto shader = [&](int s, const math::Vector &, Fragment &f) {
-    f.color = colors[s];
+    f.color = RING_GROUP_COLORS[s];
   };
 
   auto draw_group = [&](std::vector<Pixel> &out) {
     SDF::Ring shapes[N];
-    for (int s = 0; s < N; ++s) {
-      shapes[s] = SDF::Ring(
-          Render::Ring(
-              math::make_basis(
-                  math::make_rotation(
-                      math::Vector(0.2f, 0.5f, 0.8f).normalized(), 0.02f * s),
-                  normal),
-              1.0f),
-          THS[s]);
-    }
+    fill_spun_ring_group(shapes, normal, 0.02f, THS);
     out = render_stub_frame<W, H>([&](auto &pipeline, Canvas &canvas) {
       Scan::RingGroup::draw<W, H>(pipeline, canvas, shapes, N, shader);
     });

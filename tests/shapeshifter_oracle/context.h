@@ -454,6 +454,14 @@ inline auto candidate_renderer() {
   };
 }
 
+/** @brief Renders the candidate path with temporal sampling. */
+inline auto timed_candidate_renderer() {
+  return [](OracleEffect &effect, Canvas &canvas) {
+    const ScopedTemporalSampling sampling(true);
+    ShapeShifterWhiteBox::render_candidate(effect, canvas);
+  };
+}
+
 /** @brief Sums linear RGB channels across the frame.
  * @param frame Rendered oracle frame.
  * @return Total linear RGB energy. */
@@ -578,6 +586,18 @@ expect_coverage_without_backstops(const RenderComparison &comparison) {
   HS_EXPECT_EQ(comparison.candidate.backstop_hits, uint32_t{0});
 }
 
+/**
+ * @brief Measures absolute energy drift relative to a lit reference.
+ * @param reference Reference channel sum.
+ * @param candidate Candidate channel sum.
+ * @return Relative drift, or zero for a dark reference.
+ */
+inline double energy_drift(uint64_t reference, uint64_t candidate) {
+  return reference == 0
+             ? 0.0
+             : std::fabs(double(candidate) - double(reference)) / reference;
+}
+
 /** @brief Asserts the candidate image stays within the visual budget. */
 inline void expect_candidate_within_visual_budget(const OracleState &state,
                                                   double max_energy_drift,
@@ -588,13 +608,8 @@ inline void expect_candidate_within_visual_budget(const OracleState &state,
   RenderComparison comparison =
       compare_renders(state, reference_renderer(), candidate_renderer());
   const uint64_t reference_energy = frame_energy(comparison.reference);
-  const int64_t energy_delta =
-      static_cast<int64_t>(frame_energy(comparison.candidate)) -
-      static_cast<int64_t>(reference_energy);
   const double energy_ratio =
-      reference_energy == 0
-          ? 0.0
-          : std::fabs(static_cast<double>(energy_delta)) / reference_energy;
+      energy_drift(reference_energy, frame_energy(comparison.candidate));
   size_t high_error_pixels = 0;
   for (size_t pixel = 0; pixel < comparison.reference.pixels.size(); ++pixel) {
     const Pixel &a = comparison.reference.pixels[pixel];

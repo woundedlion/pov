@@ -266,21 +266,18 @@ inline void test_from_scan_stored_matches_fresh_line_bounds() {
 inline void test_flat_one_pixel_row_sum_invariance() {
   constexpr int H = 144;
   constexpr float PIXEL_RAD = math::PI_F / static_cast<float>(H);
-  float baseline_sum = -1.0f;
+  const math::LatitudeGeometry geometry(H);
   for (int step = 0; step < 10; ++step) {
     const float shift = (static_cast<float>(step) / 10.0f) * PIXEL_RAD;
     const float y_center = 0.5f * math::PI_F + shift;
     float sum = 0.0f;
     for (int row = H / 2 - 3; row <= H / 2 + 3; ++row) {
-      const float phi = math::LatitudeGeometry(H).row_to_phi(row);
+      const float phi = geometry.row_to_phi(row);
       const float raw_d = fabsf(phi - y_center);
       const float signed_d = raw_d - PIXEL_RAD;
       sum += SDF::stroke_coverage(signed_d, PIXEL_RAD);
     }
-    if (baseline_sum < 0.0f)
-      baseline_sum = sum;
-    else
-      HS_EXPECT_NEAR(sum, baseline_sum, 0.05f);
+    HS_EXPECT_NEAR(sum, PIXEL_RAD / geometry.radians_per_row(), 0.05f);
   }
 }
 

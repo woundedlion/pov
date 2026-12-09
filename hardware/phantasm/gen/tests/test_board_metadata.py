@@ -48,11 +48,12 @@ class BoardMetadataTests(unittest.TestCase):
         self.assertEqual(readme.read_text(encoding="utf-8"), stale)
 
     def test_write_readme_updates_only_the_facts_block(self):
-        _, readme, _, args = self.cli_fixture()
+        board, readme, _, args = self.cli_fixture()
         self.assertEqual(board_metadata.main([*args, "--write-readme"]), 0)
         updated = readme.read_text(encoding="utf-8")
         self.assertNotIn("stale", updated)
-        self.assertIn("| Track segments | 339 |", updated)
+        facts = board_metadata.render_facts(board_metadata.load_board(board))
+        self.assertIn(facts, updated)
         self.assertTrue(updated.startswith("before\n"))
         self.assertTrue(updated.endswith("\nafter\n"))
 

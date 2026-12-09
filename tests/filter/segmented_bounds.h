@@ -87,7 +87,7 @@ inline void test_screen_trails_banded_matches_full() {
 
   // Effect instances alias the same static double buffer (single-live guard),
   // so each run is scoped closed before the next.
-  auto run = [&](int cy0, int cy1, Pixel out[H][W]) {
+  auto run = [&](int cy0, int cy1) {
     ScreenTrailRig rig;
     hs_test::StubEffect fx(W, H);
     fx.set_clip(cy0, cy1, 0, W);
@@ -95,31 +95,17 @@ inline void test_screen_trails_banded_matches_full() {
       rig.frame(fx, f);
       fx.advance_display();
     }
-    for (int y = 0; y < H; ++y)
-      for (int x = 0; x < W; ++x)
-        out[y][x] = fx.get_pixel(x, y);
+    std::vector<Pixel> frame;
+    capture_frame<W, H>(fx, frame);
+    return frame;
   };
 
-  static Pixel full[H][W], band_top[H][W], band_bot[H][W];
-  run(0, H, full);       // single full-canvas instance
-  run(0, MID, band_top); // worker A: top band
-  run(MID, H, band_bot); // worker B: bottom band
-
-  // Stitch each worker's DISPLAY band and require byte-identity with the full
-  // instance: reach 0 => band clipping drops nothing.
-  bool identical = true;
-  int lit = 0;
-  for (int y = 0; y < H; ++y)
-    for (int x = 0; x < W; ++x) {
-      const Pixel &want = full[y][x];
-      const Pixel &got = (y < MID) ? band_top[y][x] : band_bot[y][x];
-      if (!(got.r == want.r && got.g == want.g && got.b == want.b))
-        identical = false;
-      if (want.r | want.g | want.b)
-        ++lit;
-    }
-  HS_EXPECT_TRUE(identical);
-  HS_EXPECT_GT(lit, 0);
+  const auto full = run(0, H);
+  const auto top = run(0, MID);
+  const auto bottom = run(MID, H);
+  for (size_t i = 0; i < full.size(); ++i)
+    HS_EXPECT_EQ((i < MID * W ? top : bottom)[i], full[i]);
+  HS_EXPECT_GT(frame_energy(full), 0u);
 }
 
 /**
@@ -137,43 +123,35 @@ inline void test_screen_trails_alternating_clip_matches_full() {
   // flip alternates the x clip per frame; the reference run leaves the effect
   // at full canvas. Effect instances alias the same static double buffer, so
   // each run is scoped closed before the next.
-  auto run = [&](bool flip, Pixel out[K][H][W]) {
+  auto run = [&](bool flip) {
     ScreenTrailRig rig;
     hs_test::StubEffect fx(W, H);
+    std::array<std::vector<Pixel>, K> frames;
     for (int f = 0; f < K; ++f) {
       // Ahead of the Canvas: its stale-pixel clear honours the clip set here.
       if (flip)
         fx.set_clip(0, H, (f % 2) ? MID : 0, (f % 2) ? W : MID);
       rig.frame(fx, f);
       fx.advance_display();
-      for (int y = 0; y < H; ++y)
-        for (int x = 0; x < W; ++x)
-          out[f][y][x] = fx.get_pixel(x, y);
+      capture_frame<W, H>(fx, frames[f]);
     }
+    return frames;
   };
 
-  static Pixel full[K][H][W], flipped[K][H][W];
-  run(false, full);
-  run(true, flipped);
-
-  // Per frame, the half the alternating instance owned must match the full
-  // instance byte-for-byte.
-  bool identical = true;
+  const auto full = run(false);
+  const auto flipped = run(true);
   int lit = 0;
   for (int f = 0; f < K; ++f) {
     const int x0 = (f % 2) ? MID : 0;
     const int x1 = (f % 2) ? W : MID;
-    for (int y = 0; y < H; ++y)
+    for (int y = 0; y < H; ++y) {
       for (int x = x0; x < x1; ++x) {
-        const Pixel &want = full[f][y][x];
-        const Pixel &got = flipped[f][y][x];
-        if (!(got.r == want.r && got.g == want.g && got.b == want.b))
-          identical = false;
-        if (want.r | want.g | want.b)
-          ++lit;
+        const int i = y * W + x;
+        HS_EXPECT_EQ(flipped[f][i], full[f][i]);
+        lit += full[f][i] != Pixel{};
       }
+    }
   }
-  HS_EXPECT_TRUE(identical);
   HS_EXPECT_GT(lit, 0);
 }
 
@@ -191,7 +169,7 @@ inline void test_feedback_banded_diverges_from_full() {
   constexpr int K = 3;
   constexpr int MID = H / 2;
 
-  auto run = [&](int cy0, int cy1, Pixel out[H][W]) {
+  auto run = [&](int cy0, int cy1) {
     // melt_warp with noise disabled drips deterministically south.
     ::Feedback::Style style{};
     style.space_fn = &::Feedback::melt_warp;
@@ -222,29 +200,21 @@ inline void test_feedback_banded_diverges_from_full() {
       }
       fx.advance_display();
     }
-    for (int y = 0; y < H; ++y)
-      for (int x = 0; x < W; ++x)
-        out[y][x] = fx.get_pixel(x, y);
+    std::vector<Pixel> frame;
+    capture_frame<W, H>(fx, frame);
+    return frame;
   };
 
-  static Pixel full[H][W], band_bot[H][W];
-  run(0, H, full); // full-frame: what needs_full_frame() yields per worker
-  run(MID, H, band_bot); // a band-clipped worker (the un-gated path)
-
-  // The bottom band must differ, and the full frame must have lit it.
-  bool differs = false;
-  int full_bot_lit = 0;
-  for (int y = MID; y < H; ++y)
-    for (int x = 0; x < W; ++x) {
-      const Pixel &a = full[y][x];
-      const Pixel &b = band_bot[y][x];
-      if (a.r != b.r || a.g != b.g || a.b != b.b)
-        differs = true;
-      if (a.r | a.g | a.b)
-        ++full_bot_lit;
-    }
-  HS_EXPECT_TRUE(differs);
-  HS_EXPECT_GT(full_bot_lit, 0);
+  const auto full = run(0, H);
+  const auto bottom = run(MID, H);
+  int mismatches = 0;
+  int full_bottom_lit = 0;
+  for (size_t i = MID * W; i < full.size(); ++i) {
+    mismatches += full[i] != bottom[i];
+    full_bottom_lit += full[i] != Pixel{};
+  }
+  HS_EXPECT_GT(mismatches, 0);
+  HS_EXPECT_GT(full_bottom_lit, 0);
 }
 
 } // namespace hs_test::filter_tests

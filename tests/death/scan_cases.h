@@ -109,73 +109,64 @@ scan_selector_index_fixture(const ScanSelectorIndexOptions &options) {
 /** @brief Radial surface family shared by the radial surface death cases. */
 using DeathRadialSurface = Scan::RadialSurface<4, 8>;
 
-/** @brief Death case: scan ring stack too many slots. */
-inline void case_scan_ring_stack_too_many_slots() {
+/**
+ * @brief Draws the ring stack used by the admission death cases.
+ * @param ring Ring under test.
+ * @param n_rings Number of rings passed to draw.
+ * @param slot_by_ring State slot mapping.
+ * @param n_slots Number of slots passed to draw.
+ */
+inline void draw_death_ring_stack(const SDF::DistortedRing &ring, int n_rings,
+                                  const int8_t *slot_by_ring, int n_slots) {
   constexpr int W = 32, H = 16;
-  const float KNOTS[4] = {0.0f, 0.01f, 0.0f, -0.01f};
-  SDF::DistortedRing ring(Render::Ring(DEATH_IDENTITY_BASIS, 1.0f), 0.05f,
-                          KNOTS, 4, nullptr);
-  const int8_t SLOT_BY_RING[1] = {0};
   hs_test::StubEffect fx(W, H);
   Pipeline<W, H> pipeline;
   Canvas canvas(fx);
   static Scan::DistortedRingStack::CandidateTable<W, H> table;
   Scan::DistortedRingStack::draw<W, H>(
-      pipeline, canvas, 1, &ring, SLOT_BY_RING, opaque(INT8_MAX + 1), table,
+      pipeline, canvas, n_rings, &ring, slot_by_ring, n_slots, table,
       [](int, const math::Vector &, Fragment &) {});
+}
+
+/** @brief Distortion samples for the ring stack admission cases. */
+inline constexpr float DEATH_RING_STACK_KNOTS[] = {0.0f, 0.01f, 0.0f, -0.01f};
+
+/** @brief Death case: scan ring stack too many slots. */
+inline void case_scan_ring_stack_too_many_slots() {
+  const SDF::DistortedRing ring(Render::Ring(DEATH_IDENTITY_BASIS, 1.0f), 0.05f,
+                                DEATH_RING_STACK_KNOTS, 4, nullptr);
+  const int8_t SLOT_BY_RING[1] = {0};
+  draw_death_ring_stack(ring, 1, SLOT_BY_RING, opaque(INT8_MAX + 1));
 }
 
 /** @brief Death case: scan ring stack too many rings. */
 inline void case_scan_ring_stack_too_many_rings() {
-  constexpr int W = 32, H = 16;
-  const float KNOTS[4] = {0.0f, 0.01f, 0.0f, -0.01f};
-  SDF::DistortedRing ring(Render::Ring(DEATH_IDENTITY_BASIS, 1.0f), 0.05f,
-                          KNOTS, 4, nullptr);
+  const SDF::DistortedRing ring(Render::Ring(DEATH_IDENTITY_BASIS, 1.0f), 0.05f,
+                                DEATH_RING_STACK_KNOTS, 4, nullptr);
   int8_t slot_by_ring[256];
   for (int8_t &s : slot_by_ring)
     s = -1;
   slot_by_ring[0] = 0;
-  hs_test::StubEffect fx(W, H);
-  Pipeline<W, H> pipeline;
-  Canvas canvas(fx);
-  static Scan::DistortedRingStack::CandidateTable<W, H> table;
-  Scan::DistortedRingStack::draw<W, H>(
-      pipeline, canvas, opaque(256), &ring, slot_by_ring, 1, table,
-      [](int, const math::Vector &, Fragment &) {}); // 256 > 255 -> trap
+  draw_death_ring_stack(ring, opaque(256), slot_by_ring, 1);
 }
 
 /** @brief Death case: the scan ring stack rejects a ring with a phase origin. */
 inline void case_scan_ring_stack_phased_ring() {
-  constexpr int W = 32, H = 16;
-  const float KNOTS[4] = {0.0f, 0.01f, 0.0f, -0.01f};
-  SDF::DistortedRing ring(
-      Render::Ring(DEATH_IDENTITY_BASIS, 1.0f, opaque(0.5f)), 0.05f, KNOTS, 4,
-      nullptr);
+  const SDF::DistortedRing ring(
+      Render::Ring(DEATH_IDENTITY_BASIS, 1.0f, opaque(0.5f)), 0.05f,
+      DEATH_RING_STACK_KNOTS, 4, nullptr);
   const int8_t SLOT_BY_RING[1] = {0};
-  hs_test::StubEffect fx(W, H);
-  Pipeline<W, H> pipeline;
-  Canvas canvas(fx);
-  static Scan::DistortedRingStack::CandidateTable<W, H> table;
-  Scan::DistortedRingStack::draw<W, H>(
-      pipeline, canvas, 1, &ring, SLOT_BY_RING, 1, table,
-      [](int, const math::Vector &, Fragment &) {});
+  draw_death_ring_stack(ring, 1, SLOT_BY_RING, 1);
 }
 
 /** @brief Death case: scan ring stack callback ring. */
 inline void case_scan_ring_stack_callback_ring() {
-  constexpr int W = 32, H = 16;
-  SDF::DistortedRing ring(
+  const SDF::DistortedRing ring(
       Render::DistortedRing(Render::Ring(DEATH_IDENTITY_BASIS, 1.0f),
                             [](float) { return 0.0f; }),
       0.05f, opaque(0.01f));
   const int8_t SLOT_BY_RING[1] = {0};
-  hs_test::StubEffect fx(W, H);
-  Pipeline<W, H> pipeline;
-  Canvas canvas(fx);
-  static Scan::DistortedRingStack::CandidateTable<W, H> table;
-  Scan::DistortedRingStack::draw<W, H>(
-      pipeline, canvas, 1, &ring, SLOT_BY_RING, 1, table,
-      [](int, const math::Vector &, Fragment &) {}); // no knots -> trap
+  draw_death_ring_stack(ring, 1, SLOT_BY_RING, 1);
 }
 
 /**

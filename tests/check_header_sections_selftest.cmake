@@ -62,4 +62,41 @@ file(MAKE_DIRECTORY "${WORK}/core/alpha")
 file(WRITE "${WORK}/core/alpha/guards.h" "${_part}")
 check_gate("${INCLUDE_GATE}" FALSE "section header shadows an engine include")
 check_gate("${CALL_GATE}" FALSE "section header shadows an engine include")
+file(REMOVE "${WORK}/core/alpha/guards.h")
+file(MAKE_DIRECTORY "${WORK}/tests/effects")
+file(WRITE "${WORK}/tests/effects/sample.h" [=[inline void test_effect_sample() {
+  HS_EXPECT_TRUE(true);
+}
+]=])
+set(_effect_entry [=[inline int run_effects_tests() {
+  run_effect_case_sample();
+  return 0;
+}
+]=])
+file(WRITE "${WORK}/tests/test_effects.h" "${_effect_entry}")
+file(WRITE "${WORK}/tests/run_effect_cases_sample.cpp" [=[#include "tests/effects/sample.h"
+void run_effect_case_sample() {
+  test_effect_sample();
+}
+namespace hs_test::module_runners {
+int run_sample_tests() {
+  run_effect_case_sample();
+  return 0;
+}
+}
+]=])
+file(WRITE "${WORK}/run_tests.cpp" [=[#include "tests/test_alpha.h"
+#include "tests/test_effects.h"
+#define HS_TEST_MODULE_LIST(X)
+X("alpha", hs_test::alpha::run_alpha_tests, false)
+X("effects", hs_test::effects_tests::run_effects_tests, true)
+#define HS_TEST_MODULE_ENTRY
+]=])
+check_gate("${INCLUDE_GATE}" TRUE "includes match the roster")
+check_gate("${CALL_GATE}" TRUE "all 2 case definitions")
+string(REPLACE "  run_effect_case_sample();
+" "" _missing_effect_call "${_effect_entry}")
+file(WRITE "${WORK}/tests/test_effects.h" "${_missing_effect_call}")
+check_gate("${CALL_GATE}" FALSE "test_effects.h:test_effect_sample")
+
 message(STATUS "test section controls passed")

@@ -405,25 +405,44 @@ inline void test_chamber_noise_cache_endpoint_admission() {
       Provider::prepare(FrameInterval(from, changed).at(.5f)).ready);
 }
 
+/**
+ * @brief Noise endpoints with an alternate prepared current patch.
+ */
+struct ChamberNoiseRebindFixture : ChamberNoiseEndpointFixture {
+  /** @brief Alternate modulation resources. */
+  Pullback::Modulation::Resources<false> alternate;
+  /** @brief Alternate chart-patch cache. */
+  Pullback::Modulation::ChamberNoiseCache<
+      Pullback::Modulation::DodecahedralChamberChart>
+      alternate_cache;
+
+  /**
+   * @brief Prepares the alternate current endpoint.
+   * @param phase Noise phase in turns.
+   * @param projection Conjugate projection.
+   * @return Frame referring to the fixture's alternate resources.
+   */
+  FX::FrameState rebound(float phase, const math::Quaternion &projection) {
+    auto clock = Pullback::Modulation::init(config);
+    clock.phase.phase_turns = phase;
+    auto frame = to;
+    frame.projection_conjugate = projection;
+    auto &modulation = frame.resources.template get<"modulation">();
+    modulation.modulation = &alternate.prepare(config, clock);
+    modulation.phase_noise_current =
+        alternate_cache.prepare(alternate.prepared, projection);
+    return frame;
+  }
+};
+
 /** @brief Equal-clock frames retain the independent noise interval fraction. */
 inline void test_chamber_noise_cache_equal_clock_fraction() {
   using namespace Pullback;
   using Provider = ChamberNoiseEndpointFixture::Provider;
-  ChamberNoiseEndpointFixture fixture;
+  ChamberNoiseRebindFixture fixture;
   auto &from = fixture.from;
-  auto &to = fixture.to;
-  auto &config = fixture.config;
-  Modulation::Resources<false> equal_clock_source;
-  Modulation::ChamberNoiseCache<Modulation::DodecahedralChamberChart>
-      equal_clock_cache;
-  auto equal_clock = Modulation::init(config);
-  equal_clock.phase.phase_turns = 0.9999f;
-  auto equal_frame = to;
-  equal_frame.resources.template get<"modulation">().modulation =
-      &equal_clock_source.prepare(config, equal_clock);
-  equal_frame.resources.template get<"modulation">().phase_noise_current =
-      equal_clock_cache.prepare(equal_clock_source.prepared,
-                                equal_frame.projection_conjugate);
+  const auto equal_frame =
+      fixture.rebound(0.9999f, fixture.to.projection_conjugate);
   const auto equal_column = FrameInterval(from, equal_frame).at(0.5f);
   HS_EXPECT_EQ(equal_column.temporal.fraction, 1.0f);
   const auto equal_prepared = Provider::prepare(equal_column);
@@ -435,19 +454,9 @@ inline void test_chamber_noise_cache_equal_clock_fraction() {
 inline void test_chamber_noise_cache_far_endpoint_falls_back() {
   using namespace Pullback;
   using Provider = ChamberNoiseEndpointFixture::Provider;
-  ChamberNoiseEndpointFixture fixture;
+  ChamberNoiseRebindFixture fixture;
   auto &from = fixture.from;
-  auto &to = fixture.to;
-  auto &config = fixture.config;
-  Modulation::Resources<false> far_source;
-  auto far_clock = Modulation::init(config);
-  far_clock.phase.phase_turns = 0.1f;
-  Modulation::ChamberNoiseCache<Modulation::DodecahedralChamberChart> far_cache;
-  auto far_frame = to;
-  far_frame.resources.template get<"modulation">().modulation =
-      &far_source.prepare(config, far_clock);
-  far_frame.resources.template get<"modulation">().phase_noise_current =
-      far_cache.prepare(far_source.prepared, far_frame.projection_conjugate);
+  const auto far_frame = fixture.rebound(0.1f, fixture.to.projection_conjugate);
   HS_EXPECT_TRUE(far_frame.resources.template get<"modulation">()
                      .phase_noise_current.patch != nullptr);
   auto far_column = FrameInterval(from, far_frame).at(0.5f);
@@ -459,26 +468,13 @@ inline void test_chamber_noise_cache_far_endpoint_falls_back() {
 inline void test_chamber_noise_cache_rotated_endpoint_falls_back() {
   using namespace Pullback;
   using Provider = ChamberNoiseEndpointFixture::Provider;
-  ChamberNoiseEndpointFixture fixture;
+  ChamberNoiseRebindFixture fixture;
   auto &from = fixture.from;
-  auto &to = fixture.to;
-  auto &config = fixture.config;
-  Modulation::Resources<false> far_source;
-  auto far_clock = Modulation::init(config);
-  auto far_frame = to;
-  far_clock.phase.phase_turns = 0.0001f;
-  Modulation::ChamberNoiseCache<Modulation::DodecahedralChamberChart>
-      rotated_cache;
-  far_frame.projection_conjugate =
-      math::Quaternion(cosf(0.05f), 0, sinf(0.05f), 0);
-  far_frame.resources.template get<"modulation">().modulation =
-      &far_source.prepare(config, far_clock);
-  far_frame.resources.template get<"modulation">().phase_noise_current =
-      rotated_cache.prepare(far_source.prepared,
-                            far_frame.projection_conjugate);
-  HS_EXPECT_TRUE(far_frame.resources.template get<"modulation">()
+  const auto rotated_frame = fixture.rebound(
+      0.0001f, math::Quaternion(cosf(0.05f), 0, sinf(0.05f), 0));
+  HS_EXPECT_TRUE(rotated_frame.resources.template get<"modulation">()
                      .phase_noise_current.patch != nullptr);
-  HS_EXPECT_TRUE(Provider::prepare(FrameInterval(from, far_frame).at(0.5f))
+  HS_EXPECT_TRUE(Provider::prepare(FrameInterval(from, rotated_frame).at(0.5f))
                      .noise_current == nullptr);
 }
 

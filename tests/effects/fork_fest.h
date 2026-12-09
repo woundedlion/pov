@@ -7,6 +7,7 @@
  * @brief ForkFest effect tests.
  */
 
+#include <array>
 #include <cstdio>
 #include <memory>
 #include <vector>
@@ -37,39 +38,41 @@ inline void test_fork_fest_renders_lit_frames() {
   }
 }
 
-/** @brief Structural and non-structural edits apply and remain renderable. */
+/** @brief Color modes reach the frame and a structural edit keeps growth visible. */
 inline void test_fork_fest_param_edits_and_color_modes() {
-  reset_globals();
+  using Mode = Animation::BranchColorMode;
   const ScopedTemporalSampling sampling(true);
-  pin_frame_clock(0);
-  ForkFest<SMALL_W, SMALL_H> fx;
-  fx.init();
-
-  for (int f = 0; f < 6; ++f) {
-    pin_frame_clock(f);
-    fx.draw_frame();
-    fx.advance_display();
-  }
-
-  for (int cm = 0; cm < 4; ++cm) {
-    HS_EXPECT_EQ(fx.updateParameter("Color Mode", static_cast<float>(cm)),
+  std::array<std::vector<Pixel>, 4> frames;
+  for (const auto mode : {Mode::DEPTH, Mode::AGE, Mode::NOISE, Mode::LINEAGE}) {
+    HS_CONTEXT("color mode", static_cast<int>(mode));
+    reset_globals();
+    pin_frame_clock(0);
+    ForkFest<SMALL_W, SMALL_H> fx;
+    fx.init();
+    HS_EXPECT_EQ(fx.updateParameter("Color Mode", static_cast<float>(mode)),
                  ParamSetResult::APPLIED);
-    pin_frame_clock(6 + cm);
-    fx.draw_frame();
-    fx.advance_display();
-  }
+    for (int f = 0; f < 10; ++f)
+      draw_pinned_frame(fx, f);
+    auto &pixels = frames[static_cast<size_t>(mode)];
+    capture_frame<SMALL_W, SMALL_H>(fx, pixels);
+    HS_EXPECT_GT(frame_energy(pixels), uint64_t{0});
 
-  // Structural parameter update triggers commit_structural cleanly.
-  HS_EXPECT_EQ(fx.updateParameter("Growth Mode", 2.0f),
-               ParamSetResult::APPLIED);
-  uint64_t burst_energy = 0;
-  for (int f = 10; f < 18; ++f) {
-    pin_frame_clock(f);
-    fx.draw_frame();
-    fx.advance_display();
-    burst_energy += frame_energy<SMALL_W, SMALL_H>(fx);
+    if (mode == Mode::LINEAGE) {
+      HS_EXPECT_EQ(fx.updateParameter(
+                       "Growth Mode",
+                       static_cast<float>(Animation::BranchGrowthMode::BURST)),
+                   ParamSetResult::APPLIED);
+      uint64_t burst_energy = 0;
+      for (int f = 10; f < 18; ++f) {
+        draw_pinned_frame(fx, f);
+        burst_energy += frame_energy<SMALL_W, SMALL_H>(fx);
+      }
+      HS_EXPECT_GT(burst_energy, uint64_t{0});
+    }
   }
-  HS_EXPECT_GT(burst_energy, uint64_t{0});
+  const auto &age = frames[static_cast<size_t>(Mode::AGE)];
+  HS_EXPECT_TRUE(frames[static_cast<size_t>(Mode::NOISE)] != age);
+  HS_EXPECT_TRUE(frames[static_cast<size_t>(Mode::LINEAGE)] != age);
   hs::clear_mock_time();
 }
 

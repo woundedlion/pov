@@ -138,10 +138,26 @@ def _read(name):
     return (FIX / name).read_text(encoding="utf-8")
 
 
-def _eval(env, teensy_size_file, syms_file, secs_file="good_readelf_secs.txt"):
-    sizes = tg.parse_teensy_size(_read(teensy_size_file))
-    symbols = tg.parse_readelf_symbols(_read(syms_file))
-    sections = tg.parse_readelf_sections(_read(secs_file))
+def _good_sizes():
+    return tg.parse_teensy_size(_read("good_teensy_size.txt"))
+
+
+def _good_symbols():
+    return tg.parse_readelf_symbols(_read("good_readelf_syms.txt"))
+
+
+def _good_sections():
+    return tg.parse_readelf_sections(_read("good_readelf_secs.txt"))
+
+
+def _good_inputs():
+    return _good_sizes(), _good_symbols(), _good_sections()
+
+
+def _eval(env, teensy_size_file=None, syms_file=None, secs_file=None):
+    sizes = _good_sizes() if teensy_size_file is None else tg.parse_teensy_size(_read(teensy_size_file))
+    symbols = _good_symbols() if syms_file is None else tg.parse_readelf_symbols(_read(syms_file))
+    sections = _good_sections() if secs_file is None else tg.parse_readelf_sections(_read(secs_file))
     return tg.evaluate(env, BUDGETS[env], sizes, symbols, sections)
 
 
@@ -236,7 +252,7 @@ class TestAddressClassifier(unittest.TestCase):
 
 class TestParsers(unittest.TestCase):
     def test_parse_teensy_size(self):
-        sizes = tg.parse_teensy_size(_read("good_teensy_size.txt"))
+        sizes = _good_sizes()
         self.assertEqual(sizes["flash"]["used"], 158788 + 13684 + 8460)
         self.assertEqual(sizes["flash"]["free"], 1883136)
         self.assertEqual(sizes["ram1"]["used"], 351280 + 62240 + 30496)
@@ -289,7 +305,7 @@ class TestParsers(unittest.TestCase):
         self.assertIn("more than once", str(caught.exception))
 
     def test_parse_readelf_symbols_uses_real_mangled_names(self):
-        syms = {s.name: s for s in tg.parse_readelf_symbols(_read("good_readelf_syms.txt"))}
+        syms = {s.name: s for s in _good_symbols()}
         self.assertIn("_ZN6Effect8buffer_aE", syms)              # class static, mangled
         self.assertIn("_ZL18global_arena_block", syms)           # file-scope static -> _ZL mangled LOCAL
         self.assertEqual(syms["_ZL18global_arena_block"].bind, "LOCAL")
@@ -302,11 +318,11 @@ class TestParsers(unittest.TestCase):
 
 class TestGoodBuildPasses(unittest.TestCase):
     def test_holosphere_good_build_clean(self):
-        result = _eval("holosphere", "good_teensy_size.txt", "good_readelf_syms.txt")
+        result = _eval("holosphere")
         self.assertTrue(result.passed, msg=_codes(result))
 
     def test_phantasm_shares_layout_and_passes(self):
-        result = _eval("phantasm", "good_teensy_size.txt", "good_readelf_syms.txt")
+        result = _eval("phantasm")
         self.assertTrue(result.passed, msg=_codes(result))
 
 
@@ -323,9 +339,7 @@ class TestLayoutInvariantsFail(unittest.TestCase):
                 self.assertEqual(_codes(tg.evaluate("fixture", budget, {}, [symbol], {})), codes)
 
     def test_arena_below_its_minimum_fails(self):
-        sizes = tg.parse_teensy_size(_read("good_teensy_size.txt"))
-        sections = tg.parse_readelf_sections(_read("good_readelf_secs.txt"))
-        symbols = tg.parse_readelf_symbols(_read("good_readelf_syms.txt"))
+        sizes, symbols, sections = _good_inputs()
         self.assertTrue(tg.evaluate("holosphere", BUDGETS["holosphere"], sizes,
                                     symbols, sections).passed)
         symbols = [dataclasses.replace(s, size=200000)
@@ -334,9 +348,7 @@ class TestLayoutInvariantsFail(unittest.TestCase):
         self.assertEqual(_codes(result), ["symbol-too-small"])
 
     def test_distinct_symbol_definitions_fail_but_identical_rows_pass(self):
-        sizes = tg.parse_teensy_size(_read("good_teensy_size.txt"))
-        sections = tg.parse_readelf_sections(_read("good_readelf_secs.txt"))
-        symbols = tg.parse_readelf_symbols(_read("good_readelf_syms.txt"))
+        sizes, symbols, sections = _good_inputs()
         arena = next(s for s in symbols if s.name == "_ZL18global_arena_block")
         self.assertTrue(tg.evaluate("holosphere", BUDGETS["holosphere"], sizes,
                                     symbols + [arena], sections).passed)
@@ -346,24 +358,20 @@ class TestLayoutInvariantsFail(unittest.TestCase):
         self.assertEqual(_codes(result), ["symbol-duplicate"])
 
     def test_framebuffer_dropped_dmamem_lands_in_dtcm(self):
-        result = _eval("holosphere", "good_teensy_size.txt",
-                       "broken_framebuffer_dtcm_syms.txt")
+        result = _eval("holosphere", syms_file="broken_framebuffer_dtcm_syms.txt")
         self.assertFalse(result.passed)
         self.assertIn("symbol-wrong-region", _codes(result))
         self.assertTrue(any("framebuffer" in v.message for v in result.violations))
         self.assertTrue(any("section .bss" in v.message for v in result.violations))
 
     def test_reaction_graph_dropped_const_lands_in_ram(self):
-        result = _eval("phantasm", "good_teensy_size.txt",
-                       "broken_reaction_graph_ram_syms.txt")
+        result = _eval("phantasm", syms_file="broken_reaction_graph_ram_syms.txt")
         self.assertFalse(result.passed)
         self.assertEqual(_codes(result), ["symbol-wrong-region"])
         self.assertTrue(any("reaction_graph" in v.message for v in result.violations))
 
     def test_reaction_graph_symbols_require_flash_and_presence(self):
-        sizes = tg.parse_teensy_size(_read("good_teensy_size.txt"))
-        sections = tg.parse_readelf_sections(_read("good_readelf_secs.txt"))
-        symbols = tg.parse_readelf_symbols(_read("good_readelf_syms.txt"))
+        sizes, symbols, sections = _good_inputs()
         budget = BUDGETS["phantasm"]
         self.assertTrue(tg.evaluate("phantasm", budget, sizes, symbols, sections).passed)
         for key in ("reaction_graph", "reaction_graph_index", "reaction_graph_count",
@@ -384,28 +392,23 @@ class TestLayoutInvariantsFail(unittest.TestCase):
     def test_dma_tx_buffer_dropped_dmamem_lands_in_dtcm(self):
         # phantasm env: the segment LED controller's eDMA TX buffers must stay in
         # OCRAM; a vague-linkage DMAMEM drop strands them in DTCM.
-        result = _eval("phantasm", "good_teensy_size.txt",
-                       "broken_dma_tx_dtcm_syms.txt")
+        result = _eval("phantasm", syms_file="broken_dma_tx_dtcm_syms.txt")
         self.assertFalse(result.passed)
         self.assertIn("symbol-wrong-region", _codes(result))
         self.assertTrue(any("dma_tx_buffer" in v.message for v in result.violations))
 
     def test_arena_8mb_test_build_leak_trips_magnitude(self):
-        result = _eval("holosphere", "good_teensy_size.txt",
-                       "broken_arena_8mb_syms.txt")
+        result = _eval("holosphere", syms_file="broken_arena_8mb_syms.txt")
         self.assertFalse(result.passed)
         self.assertIn("symbol-too-large", _codes(result))
 
     def test_renamed_symbol_fails_loud_not_silent(self):
-        result = _eval("holosphere", "good_teensy_size.txt",
-                       "broken_missing_symbol_syms.txt")
+        result = _eval("holosphere", syms_file="broken_missing_symbol_syms.txt")
         self.assertFalse(result.passed)
         self.assertIn("symbol-not-found", _codes(result))
 
     def test_und_reference_row_does_not_trip_magnitude_or_region(self):
-        sizes = tg.parse_teensy_size(_read("good_teensy_size.txt"))
-        sections = tg.parse_readelf_sections(_read("good_readelf_secs.txt"))
-        symbols = tg.parse_readelf_symbols(_read("good_readelf_syms.txt"))
+        sizes, symbols, sections = _good_inputs()
         symbols.append(tg.Symbol(
             num=9999, value=0, size=1, type="NOTYPE", bind="GLOBAL",
             ndx="UND", name="_ZL18global_arena_block"))
@@ -418,9 +421,7 @@ class TestLayoutInvariantsFail(unittest.TestCase):
 
 class TestRegionCeilingsFail(unittest.TestCase):
     def test_missing_ram2_region_fails(self):
-        symbols = tg.parse_readelf_symbols(_read("good_readelf_syms.txt"))
-        sections = tg.parse_readelf_sections(_read("good_readelf_secs.txt"))
-        sizes = tg.parse_teensy_size(_read("good_teensy_size.txt"))
+        sizes, symbols, sections = _good_inputs()
         self.assertTrue(tg.evaluate("holosphere", BUDGETS["holosphere"], sizes,
                                     symbols, sections).passed)
         sizes = tg.parse_teensy_size("\n".join(
@@ -429,11 +430,11 @@ class TestRegionCeilingsFail(unittest.TestCase):
         self.assertEqual(_codes(result), ["region-missing"])
 
     def test_ram2_floor_identifies_heap(self):
-        sizes = tg.parse_teensy_size(_read("good_teensy_size.txt"))
+        sizes = _good_sizes()
         sizes["ram2"]["free"] = 0
         result = tg.evaluate("holosphere", BUDGETS["holosphere"], sizes,
-                             tg.parse_readelf_symbols(_read("good_readelf_syms.txt")),
-                             tg.parse_readelf_sections(_read("good_readelf_secs.txt")))
+                             _good_symbols(),
+                             _good_sections())
         message = next(v.message for v in result.violations
                        if v.code == "headroom-below-floor")
         self.assertIn("RAM2 free for malloc/new (heap)", message)
@@ -443,8 +444,8 @@ class TestRegionCeilingsFail(unittest.TestCase):
         sizes = tg.parse_teensy_size(_read("broken_negative_free_teensy_size.txt"))
         self.assertEqual(sizes["ram1"]["free"], -1024)
 
-        symbols = tg.parse_readelf_symbols(_read("good_readelf_syms.txt"))
-        sections = tg.parse_readelf_sections(_read("good_readelf_secs.txt"))
+        symbols = _good_symbols()
+        sections = _good_sections()
         budget = copy.deepcopy(BUDGETS["holosphere"])
         budget["regions"]["ram1"]["free_min_bytes"] = 32768
         result = tg.evaluate("holosphere", budget, sizes,
@@ -456,8 +457,7 @@ class TestRegionCeilingsFail(unittest.TestCase):
 
     def test_over_cap_trips_flash_and_ram2(self):
         # Good symbols (layout fine) + over-cap totals: only region checks fire.
-        result = _eval("holosphere", "broken_over_cap_teensy_size.txt",
-                       "good_readelf_syms.txt")
+        result = _eval("holosphere", "broken_over_cap_teensy_size.txt")
         self.assertFalse(result.passed)
         codes = _codes(result)
         self.assertEqual(codes.count("region-over-budget"), 2)   # FLASH + RAM2
@@ -629,10 +629,10 @@ class TestBudgetSchema(unittest.TestCase):
         self._assert_typo_disables(
             "phantasm", ("regions", "ram1"), "components", "component",
             "component-over-derived-ceiling", tg.parse_teensy_size(text),
-            tg.parse_readelf_symbols(_read("good_readelf_syms.txt")))
+            _good_symbols())
 
     def _overbudget_flash_sizes(self):
-        sizes = tg.parse_teensy_size(_read("good_teensy_size.txt"))
+        sizes = _good_sizes()
         flash = sizes["flash"]
         cap = BUDGETS["phantasm"]["regions"]["flash"]["max_bytes"]
         extra = cap + 1 - flash["used"]
@@ -645,17 +645,17 @@ class TestBudgetSchema(unittest.TestCase):
         self._assert_typo_disables(
             "phantasm", ("regions", "flash"), "max_bytes", "max_byte",
             "region-over-budget", self._overbudget_flash_sizes(),
-            tg.parse_readelf_symbols(_read("good_readelf_syms.txt")))
+            _good_symbols())
 
     def test_region_typo_drops_the_ocram_placement_invariant(self):
         # Only framebuffer_a loses DMAMEM, so exactly one invariant is in play.
         symbols = [dataclasses.replace(s, value=0x20060000)
                    if s.name == "_ZN6Effect8buffer_aE" else s
-                   for s in tg.parse_readelf_symbols(_read("good_readelf_syms.txt"))]
+                   for s in _good_symbols()]
         self._assert_typo_disables(
             "holosphere", ("symbols", "framebuffer_a"), "region", "regoin",
             "symbol-wrong-region",
-            tg.parse_teensy_size(_read("good_teensy_size.txt")), symbols)
+            _good_sizes(), symbols)
 
     def _assert_deletion_disables(self, env, path, key, code, sizes, symbols):
         """The intact budget rejects this build; the one with `key` deleted
@@ -677,17 +677,17 @@ class TestBudgetSchema(unittest.TestCase):
         self._assert_deletion_disables(
             "phantasm", ("regions", "flash"), "max_bytes",
             "region-over-budget", self._overbudget_flash_sizes(),
-            tg.parse_readelf_symbols(_read("good_readelf_syms.txt")))
+            _good_symbols())
 
     def test_deleting_region_drops_the_ocram_placement_invariant(self):
         # Only framebuffer_a loses DMAMEM, so exactly one invariant is in play.
         symbols = [dataclasses.replace(s, value=0x20060000)
                    if s.name == "_ZN6Effect8buffer_aE" else s
-                   for s in tg.parse_readelf_symbols(_read("good_readelf_syms.txt"))]
+                   for s in _good_symbols()]
         self._assert_deletion_disables(
             "holosphere", ("symbols", "framebuffer_a"), "region",
             "symbol-wrong-region",
-            tg.parse_teensy_size(_read("good_teensy_size.txt")), symbols)
+            _good_sizes(), symbols)
 
     def test_gutted_region_and_symbol_objects_are_rejected(self):
         for path in (("phantasm", "regions", "flash"),
@@ -719,7 +719,7 @@ class TestBudgetSchema(unittest.TestCase):
             "RAM1: variables:300000, code:200000, padding:1000"
             "   free for local variables: 40288")
         sizes = tg.parse_teensy_size(text)
-        symbols = tg.parse_readelf_symbols(_read("good_readelf_syms.txt"))
+        symbols = _good_symbols()
         intact = copy.deepcopy(BUDGETS)
         self.assertEqual(
             _codes(tg.evaluate("phantasm", intact["phantasm"], sizes, symbols)),
@@ -831,9 +831,8 @@ class TestBudgetSchema(unittest.TestCase):
                     # the schema notices that the ceiling is gone.
                     self.assertTrue(tg.evaluate(
                         env, dropped[env],
-                        tg.parse_teensy_size(_read("good_teensy_size.txt")),
-                        tg.parse_readelf_symbols(
-                            _read("good_readelf_syms.txt"))).passed)
+                        _good_sizes(),
+                        _good_symbols()).passed)
                     with self.assertRaises(tg.BudgetSchemaError) as ctx:
                         self._load(dropped)
                     self.assertIn(region, str(ctx.exception))
@@ -902,7 +901,7 @@ class TestComponentCeilings(unittest.TestCase):
         cap = self._STATIC_BUDGET["regions"]["ram1"]["components"]["code"]["max_bytes"]
         for value, codes in ((cap, []), (cap + 1, ["component-over-budget"])):
             with self.subTest(value=value):
-                sizes = tg.parse_teensy_size(_read("good_teensy_size.txt"))
+                sizes = _good_sizes()
                 sizes["ram1"]["components"]["code"] = value
                 self.assertEqual(_codes(tg.evaluate("fixture", self._STATIC_BUDGET, sizes, [], {})), codes)
 
@@ -915,21 +914,19 @@ class TestComponentCeilings(unittest.TestCase):
         self.assertTrue(any("'code'" in v.message for v in result.violations))
 
     def test_code_component_under_static_ceiling_passes(self):
-        sizes = tg.parse_teensy_size(_read("good_teensy_size.txt"))
+        sizes = _good_sizes()
         result = tg.evaluate("phantasm", self._STATIC_BUDGET, sizes, [], {})
         self.assertTrue(result.passed, msg=_codes(result))
 
     def test_missing_code_component_fails_loud_not_silent(self):
-        result = _eval("phantasm", "broken_component_missing_teensy_size.txt",
-                       "good_readelf_syms.txt")
+        result = _eval("phantasm", "broken_component_missing_teensy_size.txt")
         self.assertFalse(result.passed)
         self.assertIn("component-missing", _codes(result))
 
     def test_component_ceiling_is_opt_in_per_target(self):
         # Holosphere configures no components key; the same over-component
         # figures pass its (region-only) budget untouched.
-        result = _eval("holosphere", "broken_component_over_teensy_size.txt",
-                       "good_readelf_syms.txt")
+        result = _eval("holosphere", "broken_component_over_teensy_size.txt")
         self.assertTrue(result.passed, msg=_codes(result))
 
     def test_declares_components_is_per_target(self):
@@ -941,14 +938,14 @@ class TestComponentCeilings(unittest.TestCase):
         # so a component-ceiling target must fail loud there, not false-green.
         sizes = tg.fallback_sizes_from_size_a(_size_a(0x10000, 0x40000, 0x70000,
                                                       0x20000))
-        symbols = tg.parse_readelf_symbols(_read("good_readelf_syms.txt"))
+        symbols = _good_symbols()
         result = tg.evaluate("phantasm", BUDGETS["phantasm"], sizes, symbols, {})
         self.assertIn("component-missing", _codes(result))
 
     def test_only_teensy_size_reports_region_components(self):
         # The one shape difference between the two size producers, which every
         # per-component ceiling and the uncalibrated-pass exit code turn on.
-        parsed = tg.parse_teensy_size(_read("good_teensy_size.txt"))
+        parsed = _good_sizes()
         fallback = tg.fallback_sizes_from_size_a(_read("good_size_a.txt"))
         self.assertTrue(parsed and fallback)
         self.assertTrue(all("components" in r for r in parsed.values()))
@@ -1449,8 +1446,8 @@ class TestSharedRendering(unittest.TestCase):
 
     def test_the_verdict_exit_code_tracks_the_calibration(self):
         args = ("holosphere", BUDGETS["holosphere"],
-                tg.parse_teensy_size(_read("good_teensy_size.txt")),
-                tg.parse_readelf_symbols(_read("good_readelf_syms.txt")), {})
+                _good_sizes(),
+                _good_symbols(), {})
         report, code = tg.verdict(*args, uncalibrated=False, github=True)
         self.assertEqual(code, 0, report)
         self.assertNotIn("ADVISORY", report)

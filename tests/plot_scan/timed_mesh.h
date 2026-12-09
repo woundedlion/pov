@@ -1276,12 +1276,6 @@ inline void test_column_capture_reads_vertex_paths() {
 inline void test_column_plan_covers_lit_columns() {
   constexpr int W = 288, PASS = W / 2;
   hs::random().seed(20261022u);
-  const auto basis = [](const math::Vector &a, const math::Vector &b) {
-    const auto span = Plot::make_geodesic_edge_span(a, b);
-    return Plot::GeodesicEdgeSampler{
-        a, span.have_axis ? math::cross(span.axis, a) : math::Vector{},
-        span.total};
-  };
   uint32_t lit_passes = 0, empty_passes = 0, skipped = 0, slack_count = 0;
   uint32_t trimmed = 0;
   float slack = 0.0f;
@@ -1300,8 +1294,8 @@ inline void test_column_plan_covers_lit_columns() {
     const auto b1 = math::rotate(
         b0, math::make_rotation(axis, motion * hs::rand_f(0.5f, 1.5f)));
     Plot::EdgeWorldsheet frame;
-    frame.bases[0] = basis(a0, b0);
-    frame.bases[1] = basis(a1, b1);
+    frame.bases[0] = Plot::EdgeWorldsheet::arc(a0, b0);
+    frame.bases[1] = Plot::EdgeWorldsheet::arc(a1, b1);
     frame.ends[0] = b0;
     frame.ends[1] = b1;
     frame.deviation = 0.0f;

@@ -203,20 +203,16 @@ inline void test_screen_balanced_star_stroke_stays_within_visual_budget() {
 /** @brief Frozen temporal star strokes preserve the still stroke. */
 inline void test_timed_dense_star_stroke_stays_within_visual_budget() {
   const OracleState state = dense_star_state();
-  const auto comparison = compare_renders(
-      state, candidate_renderer(), [](OracleEffect &effect, Canvas &canvas) {
-        const ScopedTemporalSampling sampling(true);
-        ShapeShifterWhiteBox::render_candidate(effect, canvas);
-      });
+  const auto comparison =
+      compare_renders(state, candidate_renderer(), timed_candidate_renderer());
   const auto energy = frame_energy(comparison.reference);
-  const double drift =
-      std::fabs(double(frame_energy(comparison.candidate)) - double(energy)) /
-      double(energy);
+  const auto candidate_energy = frame_energy(comparison.candidate);
+  const double drift = energy_drift(energy, candidate_energy);
   std::printf(
       "  frozen temporal star stroke: MAE=%.3f RMSE=%.3f energy_drift=%.6f reference=%f candidate=%f\n",
       comparison.error.mean_absolute_error(),
       comparison.error.root_mean_squared_error(), drift, double(energy),
-      double(frame_energy(comparison.candidate)));
+      double(candidate_energy));
   HS_EXPECT_LT(comparison.error.mean_absolute_error(), MAX_MEAN_ABSOLUTE_ERROR);
   HS_EXPECT_LT(comparison.error.root_mean_squared_error(),
                MAX_ROOT_MEAN_SQUARED_ERROR);
@@ -652,18 +648,13 @@ inline void test_timed_presets_match_frozen_columns() {
         name.c_str());
     state.orientation =
         math::Quaternion(0.72f, -0.41f, 0.18f, 0.53f).normalized();
-    const auto frozen_style = compare_renders(
-        state, candidate_renderer(), [](OracleEffect &effect, Canvas &canvas) {
-          const ScopedTemporalSampling sampling(true);
-          ShapeShifterWhiteBox::render_candidate(effect, canvas);
-        });
-    const double reference_energy =
-        double(frame_energy(frozen_style.reference));
-    const double candidate_energy =
-        double(frame_energy(frozen_style.candidate));
-    const double drift =
-        (candidate_energy - reference_energy) / reference_energy;
-    const double mean_energy = (reference_energy + candidate_energy) * 0.5;
+    const auto frozen_style = compare_renders(state, candidate_renderer(),
+                                              timed_candidate_renderer());
+    const auto reference_energy = frame_energy(frozen_style.reference);
+    const auto candidate_energy = frame_energy(frozen_style.candidate);
+    const double drift = energy_drift(reference_energy, candidate_energy);
+    const double mean_energy =
+        (double(reference_energy) + candidate_energy) * 0.5;
     const double relative_error =
         static_cast<double>(frozen_style.error.total_absolute_error) /
         mean_energy;
@@ -672,7 +663,8 @@ inline void test_timed_presets_match_frozen_columns() {
         i + 1, frozen_style.error.mean_absolute_error(),
         frozen_style.error.root_mean_squared_error(),
         frozen_style.error.max_absolute_error, drift, relative_error);
-    HS_EXPECT_LT(std::fabs(drift), MAX_PRESET_ENERGY_DRIFT);
+    HS_EXPECT_GT(reference_energy, 0u);
+    HS_EXPECT_LT(drift, MAX_PRESET_ENERGY_DRIFT);
     if (state.shape == OracleEffect::ShapeType::FLOWER) {
       HS_EXPECT_LT(relative_error, MAX_FLOWER_RELATIVE_ERROR);
     } else {

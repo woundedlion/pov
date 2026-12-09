@@ -213,6 +213,34 @@ struct LabPaletteProvider : TemporalPaletteProvider {
     return frame.lab;
   }
 };
+/**
+ * @brief Lab palette sampling and fused modulation.
+ */
+using LabPalettePipeline = Pullback::Pipeline<
+    PaletteBinding, PaletteSampleStage,
+    Pullback::Stage::Colorize<
+        Pullback::Color::GeneratedPalette<LabPaletteProvider>>,
+    Pullback::Stage::Modulate<Pullback::Color::Modulate<PaletteLayerProvider>>>;
+
+/** @brief Test source that samples the prepared phase and counts evaluations. */
+struct PhaseTurnsSource {
+  /** @brief Number of evaluations. */
+  inline static int calls = 0;
+
+  /**
+   * @brief Samples the phase in the prepared source.
+   * @param prepared Prepared modulation state.
+   * @param direction Unused sample direction.
+   * @return Prepared phase in turns.
+   */
+  static float evaluate(const Pullback::Modulation::Prepared &prepared,
+                        const Pattern::SphereDirection &direction) {
+    (void)direction;
+    ++calls;
+    return prepared.state.phase.phase_turns;
+  }
+};
+
 struct CountingLabPalette
     : Pullback::Color::GeneratedPalette<LabPaletteProvider> {
   using Base = Pullback::Color::GeneratedPalette<LabPaletteProvider>;

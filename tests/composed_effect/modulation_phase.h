@@ -579,7 +579,8 @@ inline void test_river_stones_modulation_morph() {
                               : hs::lerp(direct, displaced, progress));
         ColorSample carrier{};
         carrier.field = field;
-        using Layer = typename Pipeline::NodeAt<6>::Descriptor::ColorPolicy;
+        using Layer = typename Pipeline::NodeAt<RIVER_STONES_PALETTE +
+                                                1>::Descriptor::ColorPolicy;
         Layer::apply_endpoint_in_place(carrier, state, layer, false);
         HS_EXPECT_NEAR(carrier.pending_hue, expected, 1e-5f);
         auto ref_field = field;
