@@ -2822,17 +2822,34 @@ private:
     block.parent_node = parent.node;
   }
 
+  struct ChainLaunch {
+    const math::Vector *fixed_end = nullptr;
+    float target_arc;
+    float base_arc;
+    uint8_t generation = 0u;
+    uint8_t fork_order = 0u;
+    float energy = 1.0f;
+    float speed_scale = 1.0f;
+    float root_hue;
+    int8_t chirality = 1;
+    uint32_t node_seed;
+    uint32_t start_q8;
+    uint32_t budget_edges = 0u;
+    bool can_apical_split = false;
+    bool is_relay_leader = false;
+    uint16_t relay_gen = 0u;
+    ParentLink parent{};
+    float initial_ang_vel = 0.0f;
+  };
+
   // Writes a planned build (main run + BFS forks) in one call using scratch_arena_a.
-  uint16_t
-  write_planned_block(const math::Vector &start_p, const math::Vector &end_p,
-                      uint32_t base_q8, uint32_t serial, uint8_t generation,
-                      float energy, float speed_scale, float root_hue,
-                      int8_t chirality, uint32_t node_seed,
-                      uint32_t max_total_edges, uint8_t main_end_extra_joins,
-                      uint16_t parent_slot, uint8_t parent_gen,
-                      uint8_t parent_run, uint8_t parent_node,
-                      math::Vector &out_end_pos, math::Vector &out_end_heading,
-                      uint32_t &out_main_end_q8, uint8_t &out_main_last_run) {
+  uint16_t write_planned_block(
+      const math::Vector &start_p, const math::Vector &end_p, uint32_t base_q8,
+      uint32_t serial, uint8_t generation, float energy, float speed_scale,
+      float root_hue, int8_t chirality, uint32_t node_seed,
+      uint32_t max_total_edges, uint8_t main_end_extra_joins, ParentLink parent,
+      math::Vector &out_end_pos, math::Vector &out_end_heading,
+      uint32_t &out_main_end_q8, uint8_t &out_main_last_run) {
     ScratchScope guard(scratch_arena_a);
     auto *scratch = scratch_arena_a.allocate_n<detail::PlanBuildScratch>(1);
     PlanBuildContext ctx{};
@@ -3109,8 +3126,7 @@ private:
     auto *blk = reinterpret_cast<BranchBlockHeader *>(blk_ptr);
     init_block_header(*blk, slot, needed_bytes,
                       static_cast<uint8_t>(final_runs), base_q8, serial,
-                      root_hue, 0u,
-                      {parent_slot, parent_gen, parent_run, parent_node});
+                      root_hue, 0u, parent);
 
     auto *out_runs = reinterpret_cast<BranchRunHeader *>(
         blk_ptr + sizeof(BranchBlockHeader));
@@ -3580,9 +3596,16 @@ private:
                   branch_seeded_unit(node_seed, 5u) * 0.08f,
               1.0f);
 
-    launch_chain(p, h, fixed_end, has_fixed, target_arc, base_arc, 0u, 0u, 1.0f,
-                 1.0f, root_hue, 1, node_seed, start_q8, 2048u, !has_fixed,
-                 is_relay_leader, 0u, 0xFFFFu, 0u, 0u, 0u, 0.0f);
+    launch_chain(p, h,
+                 {.fixed_end = has_fixed ? &fixed_end : nullptr,
+                  .target_arc = target_arc,
+                  .base_arc = base_arc,
+                  .root_hue = root_hue,
+                  .node_seed = node_seed,
+                  .start_q8 = start_q8,
+                  .budget_edges = 2048u,
+                  .can_apical_split = !has_fixed,
+                  .is_relay_leader = is_relay_leader});
   }
 
   void split_tip(const BranchTip &parent, uint16_t room, uint32_t split_q8) {
@@ -3682,12 +3705,25 @@ private:
 
       const bool child_leader = parent.is_relay_leader() && !spawned_leader;
       spawned_leader = true;
-      launch_chain(parent.pos, ch, math::Vector{}, false, target_arc,
-                   next_base_arc * len_scale, next_depth, 0u, next_energy,
-                   next_speed, parent.root_hue, (k % 2u == 0u) ? 1 : -1, c_seed,
-                   split_q8, 768u, true, child_leader, parent.relay_gen,
-                   parent.block_slot, p_gen, parent.run_index, p_last_node,
-                   parent.ang_vel * 0.45f);
+      launch_chain(parent.pos, ch,
+                   {.target_arc = target_arc,
+                    .base_arc = next_base_arc * len_scale,
+                    .generation = next_depth,
+                    .energy = next_energy,
+                    .speed_scale = next_speed,
+                    .root_hue = parent.root_hue,
+                    .chirality = static_cast<int8_t>(k % 2u == 0u ? 1 : -1),
+                    .node_seed = c_seed,
+                    .start_q8 = split_q8,
+                    .budget_edges = 768u,
+                    .can_apical_split = true,
+                    .is_relay_leader = child_leader,
+                    .relay_gen = parent.relay_gen,
+                    .parent = {.slot = parent.block_slot,
+                               .generation = p_gen,
+                               .run = parent.run_index,
+                               .node = p_last_node},
+                    .initial_ang_vel = parent.ang_vel * 0.45f});
     }
   }
 
@@ -3725,25 +3761,30 @@ private:
                   1u)
             : 0u;
 
-    launch_chain(p, h, math::Vector{}, false, base_arc, base_arc, 0u, 0u,
-                 energy, 1.0f, leaf.root_hue, (relay_gen % 2u == 0u) ? 1 : -1,
-                 graft_seed, graft_q8, 1024u, can_split, true, relay_gen,
-                 leaf.block_slot, p_gen, leaf.run_index, p_last_node,
-                 leaf.ang_vel * 0.35f);
+    launch_chain(
+        p, h,
+        {.target_arc = base_arc,
+         .base_arc = base_arc,
+         .energy = energy,
+         .root_hue = leaf.root_hue,
+         .chirality = static_cast<int8_t>(relay_gen % 2u == 0u ? 1 : -1),
+         .node_seed = graft_seed,
+         .start_q8 = graft_q8,
+         .budget_edges = 1024u,
+         .can_apical_split = can_split,
+         .is_relay_leader = true,
+         .relay_gen = relay_gen,
+         .parent = {.slot = leaf.block_slot,
+                    .generation = p_gen,
+                    .run = leaf.run_index,
+                    .node = p_last_node},
+         .initial_ang_vel = leaf.ang_vel * 0.35f});
   }
 
   void launch_chain(const math::Vector &p, const math::Vector &h,
-                    const math::Vector &fixed_end, bool has_fixed,
-                    float target_arc, float base_arc, uint8_t generation,
-                    uint8_t fork_order, float energy, float speed_scale,
-                    float root_hue, int8_t chirality, uint32_t node_seed,
-                    uint32_t start_q8, uint32_t budget_edges,
-                    bool can_apical_split, bool is_relay_leader,
-                    uint16_t relay_gen, uint16_t parent_slot,
-                    uint8_t parent_gen, uint8_t parent_run, uint8_t parent_node,
-                    float initial_ang_vel) {
-    if (generation > stats_data.max_generation)
-      stats_data.max_generation = generation;
+                    const ChainLaunch &launch) {
+    if (launch.generation > stats_data.max_generation)
+      stats_data.max_generation = launch.generation;
 
     const uint16_t tip_idx = alloc_tip();
     if (tip_idx == 0xFFFFu) {
@@ -3752,50 +3793,52 @@ private:
     }
 
     const uint32_t serial = next_serial++;
-    const bool is_planned = (params.subdivisions > 0u) || has_fixed;
+    const bool is_planned = (params.subdivisions > 0u) || launch.fixed_end;
 
     if (is_planned) {
       const math::Vector end_p =
-          has_fixed ? fixed_end
-                    : project_span_endpoint(p, h, target_arc,
-                                            loop_offset_at(start_q8));
+          launch.fixed_end
+              ? *launch.fixed_end
+              : project_span_endpoint(p, h, launch.target_arc,
+                                      loop_offset_at(launch.start_q8));
       math::Vector end_pos, end_heading;
-      uint32_t end_q8 = start_q8;
+      uint32_t end_q8 = launch.start_q8;
       uint8_t main_last_run = 0u;
-      const uint8_t main_end_joins =
-          can_apical_split ? params.branches : (is_relay_leader ? 1u : 0u);
+      const uint8_t main_end_joins = launch.can_apical_split
+                                         ? params.branches
+                                         : (launch.is_relay_leader ? 1u : 0u);
       const uint16_t slot = write_planned_block(
-          p, end_p, start_q8, serial, generation, energy, speed_scale, root_hue,
-          chirality, node_seed, budget_edges, main_end_joins, parent_slot,
-          parent_gen, parent_run, parent_node, end_pos, end_heading, end_q8,
-          main_last_run);
+          p, end_p, launch.start_q8, serial, launch.generation, launch.energy,
+          launch.speed_scale, launch.root_hue, launch.chirality,
+          launch.node_seed, launch.budget_edges, main_end_joins, launch.parent,
+          end_pos, end_heading, end_q8, main_last_run);
       if (slot == 0xFFFFu) {
         free_tip(tip_idx);
         return;
       }
-      attach_scan_joined_block(parent_slot, parent_gen, parent_run, slot);
+      attach_scan_joined_block(launch.parent, slot);
 
       BranchTip &tip = tips[tip_idx];
       tip.pos = end_pos;
       tip.heading = end_heading;
-      tip.ang_vel = initial_ang_vel;
-      tip.energy = energy;
-      tip.target_split_arc = target_arc;
-      tip.base_split_arc = base_arc;
-      tip.speed_scale = speed_scale;
-      tip.root_hue = root_hue;
-      tip.node_seed = node_seed;
+      tip.ang_vel = launch.initial_ang_vel;
+      tip.energy = launch.energy;
+      tip.target_split_arc = launch.target_arc;
+      tip.base_split_arc = launch.base_arc;
+      tip.speed_scale = launch.speed_scale;
+      tip.root_hue = launch.root_hue;
+      tip.node_seed = launch.node_seed;
       tip.path_time_q8 = end_q8;
       tip.block_slot = slot;
       tip.reserved_nodes = 0u;
-      tip.relay_gen = relay_gen;
+      tip.relay_gen = launch.relay_gen;
       tip.run_index = main_last_run;
-      tip.generation = generation;
-      tip.fork_order = fork_order;
+      tip.generation = launch.generation;
+      tip.fork_order = launch.fork_order;
       tip.flags = static_cast<uint8_t>(
           BranchTip::FLAG_ACTIVE | BranchTip::FLAG_GROWING |
-          (can_apical_split ? BranchTip::FLAG_CAN_APICAL_SPLIT : 0u) |
-          (is_relay_leader ? BranchTip::FLAG_IS_RELAY_LEADER : 0u));
+          (launch.can_apical_split ? BranchTip::FLAG_CAN_APICAL_SPLIT : 0u) |
+          (launch.is_relay_leader ? BranchTip::FLAG_IS_RELAY_LEADER : 0u));
       ++growing_chain_count;
 
       if (!push_event({end_q8, serial, tip_idx,
@@ -3805,7 +3848,7 @@ private:
       }
       auto *blk = block_at(slot);
       if (blk->run_count > 1u)
-        post_next_block_event(*blk, start_q8, 0u, 0u, true);
+        post_next_block_event(*blk, launch.start_q8, 0u, 0u, true);
       return;
     }
 
@@ -3817,58 +3860,58 @@ private:
         65535u, static_cast<uint32_t>(BRANCH_MAX_BLOCK_RUNS) * run_cap));
     const uint16_t total_hops = static_cast<uint16_t>(std::min<int>(
         static_cast<int>(max_block_nodes) - 1,
-        std::max<int>(
-            1, static_cast<int>(ceilf(target_arc / BRANCH_MAX_ARC_STEP)))));
+        std::max<int>(1, static_cast<int>(
+                             ceilf(launch.target_arc / BRANCH_MAX_ARC_STEP)))));
     const uint16_t total_nodes = static_cast<uint16_t>(total_hops + 1u);
-    const uint16_t slot =
-        reserve_steered_block(p, start_q8, serial, generation, energy, root_hue,
-                              total_nodes, can_apical_split, is_relay_leader,
-                              parent_slot, parent_gen, parent_run, parent_node);
+    const uint16_t slot = reserve_steered_block(
+        p, launch.start_q8, serial, launch.generation, launch.energy,
+        launch.root_hue, total_nodes, launch.can_apical_split,
+        launch.is_relay_leader, launch.parent);
     if (slot == 0xFFFFu) {
       free_tip(tip_idx);
       ++stats_data.dropped_spawns;
       return;
     }
-    attach_scan_joined_block(parent_slot, parent_gen, parent_run, slot);
+    attach_scan_joined_block(launch.parent, slot);
 
     BranchTip &tip = tips[tip_idx];
     tip.pos = p;
     tip.heading = h;
-    tip.ang_vel = initial_ang_vel;
-    tip.energy = energy;
+    tip.ang_vel = launch.initial_ang_vel;
+    tip.energy = launch.energy;
     tip.arc_since_split = 0.0f;
-    tip.target_split_arc = target_arc;
-    tip.base_split_arc = base_arc;
-    tip.speed_scale = speed_scale;
-    tip.root_hue = root_hue;
-    tip.node_seed = node_seed;
-    tip.path_time_q8 = start_q8;
+    tip.target_split_arc = launch.target_arc;
+    tip.base_split_arc = launch.base_arc;
+    tip.speed_scale = launch.speed_scale;
+    tip.root_hue = launch.root_hue;
+    tip.node_seed = launch.node_seed;
+    tip.path_time_q8 = launch.start_q8;
     tip.block_slot = slot;
     tip.reserved_nodes = static_cast<uint16_t>(total_nodes - 1u);
     tip.hop_count = 0u;
-    tip.relay_gen = relay_gen;
+    tip.relay_gen = launch.relay_gen;
     tip.run_index = 0u;
-    tip.generation = generation;
-    tip.fork_order = fork_order;
+    tip.generation = launch.generation;
+    tip.fork_order = launch.fork_order;
     tip.scan_member_start = 0u;
     tip.flags = static_cast<uint8_t>(
         BranchTip::FLAG_ACTIVE | BranchTip::FLAG_GROWING |
-        (can_apical_split ? BranchTip::FLAG_CAN_APICAL_SPLIT : 0u) |
-        (is_relay_leader ? BranchTip::FLAG_IS_RELAY_LEADER : 0u));
+        (launch.can_apical_split ? BranchTip::FLAG_CAN_APICAL_SPLIT : 0u) |
+        (launch.is_relay_leader ? BranchTip::FLAG_IS_RELAY_LEADER : 0u));
     ++growing_chain_count;
   }
 
-  void attach_scan_joined_block(uint16_t parent_slot, uint8_t parent_gen,
-                                uint8_t parent_run, uint16_t child_slot) {
-    if (params.stroke != BranchStroke::SCAN || parent_slot == 0xFFFFu ||
+  void attach_scan_joined_block(ParentLink parent, uint16_t child_slot) {
+    if (params.stroke != BranchStroke::SCAN || parent.slot == 0xFFFFu ||
         child_slot == 0xFFFFu)
       return;
-    const BranchBlockHeader *pblk = block_by_slot(parent_slot, parent_gen);
-    if (!pblk || !pblk->is_scan() || parent_run < pblk->dropped_count ||
-        parent_run >= pblk->run_count)
+    const BranchBlockHeader *pblk =
+        block_by_slot(parent.slot, parent.generation);
+    if (!pblk || !pblk->is_scan() || parent.run < pblk->dropped_count ||
+        parent.run >= pblk->run_count)
       return;
-    const size_t off = run_payload_offset(*pblk, parent_run);
-    uint8_t *base = reinterpret_cast<uint8_t *>(block_at(parent_slot)) + off;
+    const size_t off = run_payload_offset(*pblk, parent.run);
+    uint8_t *base = reinterpret_cast<uint8_t *>(block_at(parent.slot)) + off;
     const auto *grp = reinterpret_cast<const BranchScanGroupRecord *>(base);
     auto *jents = reinterpret_cast<BranchJoinedEntry *>(
         base + sizeof(BranchScanGroupRecord));
@@ -3884,9 +3927,7 @@ private:
                                  uint32_t serial, uint8_t generation,
                                  float energy, float root_hue,
                                  uint16_t total_nodes, bool can_apical,
-                                 bool is_relay, uint16_t parent_slot,
-                                 uint8_t parent_gen, uint8_t parent_run,
-                                 uint8_t parent_node) {
+                                 bool is_relay, ParentLink parent) {
     const uint8_t run_cap = params.stroke == BranchStroke::SCAN
                                 ? scan_run_limit
                                 : BRANCH_PLOT_RUN_NODES;
@@ -3933,7 +3974,7 @@ private:
     auto *blk = reinterpret_cast<BranchBlockHeader *>(blk_ptr);
     init_block_header(*blk, slot, aligned_bytes, num_runs, base_q8, serial,
                       root_hue, BRANCH_BLOCK_STEERED | BRANCH_BLOCK_GROWING,
-                      {parent_slot, parent_gen, parent_run, parent_node});
+                      parent);
     blk->end_time = base_q8 + run_life_q8(*blk, generation);
 
     const uint32_t max_hop_q8 = seconds_to_q8(BRANCH_MAX_HOP_SECONDS);
@@ -4121,14 +4162,22 @@ private:
               const auto *blk = block_at(tip.block_slot);
               const uint8_t p_node = static_cast<uint8_t>(
                   run_header(*blk, tip.run_index).node_count - 1u);
-              launch_chain(tip.pos, sh, math::Vector{}, false, shoot_arc,
-                           shoot_arc, static_cast<uint8_t>(tip.generation + 1u),
-                           static_cast<uint8_t>(tip.fork_order + 1u),
-                           tip.energy * 0.68f,
-                           tip.speed_scale * params.speed_scale, tip.root_hue,
-                           1, branch_mix_seed(step_key, 16u), next_q8, 0u,
-                           false, false, 0u, tip.block_slot, p_gen,
-                           tip.run_index, p_node, tip.ang_vel * 0.5f);
+              launch_chain(
+                  tip.pos, sh,
+                  {.target_arc = shoot_arc,
+                   .base_arc = shoot_arc,
+                   .generation = static_cast<uint8_t>(tip.generation + 1u),
+                   .fork_order = static_cast<uint8_t>(tip.fork_order + 1u),
+                   .energy = tip.energy * 0.68f,
+                   .speed_scale = tip.speed_scale * params.speed_scale,
+                   .root_hue = tip.root_hue,
+                   .node_seed = branch_mix_seed(step_key, 16u),
+                   .start_q8 = next_q8,
+                   .parent = {.slot = tip.block_slot,
+                              .generation = p_gen,
+                              .run = tip.run_index,
+                              .node = p_node},
+                   .initial_ang_vel = tip.ang_vel * 0.5f});
             }
           }
         }
