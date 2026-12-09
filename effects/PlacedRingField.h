@@ -282,10 +282,13 @@ public:
    */
   template <typename Interval>
   HS_FLASH_MEMBER void draw_composed(Canvas &canvas, const Interval &interval) {
-    ScratchScope scope(scratch_arena_a);
-    auto material = Render::material<GridPipeline, PlacedRingField>(
-        interval, scratch_arena_a, preparations);
     const Layout &current = layout();
+    Arena &material_arena = !current.mobius && Spacetime::flat_surface()
+                                ? scratch_arena_b
+                                : scratch_arena_a;
+    ScratchScope scope(material_arena);
+    auto material = Render::material<GridPipeline, PlacedRingField>(
+        interval, material_arena, preparations);
     if (current.mobius)
       draw_layers(canvas, material, Render::leading_placement(stages), current);
     else

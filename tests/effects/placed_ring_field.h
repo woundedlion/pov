@@ -319,6 +319,26 @@ inline void test_placed_ring_field_revisit_preset_renders() {
   HS_EXPECT_GT(marker, 3);
 }
 
+/** @brief The full-resolution rigid ring renders at frame-end sampling. */
+inline void test_placed_ring_field_rigid_flat_renders() {
+  constexpr int W = DEFAULT_W, H = DEFAULT_H;
+  reset_globals();
+  const ScopedTemporalSampling sampling(false);
+  PlacedRingField<W, H> effect;
+  effect.init();
+  effect.profile_select_preset(1);
+  PlacedRingFieldWhiteBox::show_origin(effect, true);
+  draw_pinned_frame(effect, 0);
+
+  int marker = 0;
+  for (int y = 0; y < H; ++y)
+    for (int x = 0; x < W; ++x) {
+      const Pixel p = effect.get_pixel(x, y);
+      marker += p.r > 50000 && p.g > 50000 && p.b > 40000;
+    }
+  HS_EXPECT_GT(marker, 3);
+}
+
 /** @brief Every preset renders, including the scanned stroke under a
  *         translucent field drawn last. */
 inline void test_placed_ring_field_presets_render() {
