@@ -1071,7 +1071,8 @@ template <size_t SPANS, typename Fn> HS_HOT_INLINE auto spans_for(Fn fn) {
  * @tparam COLUMN_TIME Whether the walk reads @p time.
  * @tparam INLINE_WALK Whether the column walk inlines into the row loop, so a
  *         FLASH variant takes it along; otherwise it is one out-of-line call
- *         per run, placed with its caller's default section.
+ *         per run in the default section (ITCM on Teensy), even under a FLASH
+ *         variant.
  * @tparam IntervalFn Callable producing per-row longitude intervals.
  * @tparam PixelFn Callable invoked per visited pixel.
  * @tparam ReachFn Optional callable invoked before reading a column basis.
@@ -1259,8 +1260,8 @@ scan_region_column_time(int y_min, int y_max, IntervalFn &&get_intervals,
 }
 
 /**
- * @brief scan_region placed in FLASH with its walk and pixel body inlined, for
- *        the scan variants the device seldom runs.
+ * @brief scan_region placed in FLASH, for the scan variants the device seldom
+ *        runs.
  * @tparam W Canvas width in pixels.
  * @tparam H Canvas height in pixels.
  * @tparam COLUMN_TIME Whether the walk reads @p time.
@@ -1275,6 +1276,9 @@ scan_region_column_time(int y_min, int y_max, IntervalFn &&get_intervals,
  * @param time Column-time state, read only with COLUMN_TIME.
  * @param scratch Arena holding the per-row interval buffers for the scan.
  * @param reach Optional callable (int x) invoked before column x's basis read.
+ * @details The fixed-meridian walk and its pixel body inline into the FLASH
+ * row loop. A column-time walk stays one out-of-line call per run, in ITCM on
+ * Teensy.
  */
 template <int W, int H, bool COLUMN_TIME, typename IntervalFn, typename PixelFn,
           typename ReachFn = std::nullptr_t>
@@ -1604,7 +1608,8 @@ template <int W, int H, typename ShapeT> consteval void require_scan_shape() {
  * @param debug Whether to render the bounding box.
  * @param time Column-time basis installed for the raster pass.
  * @details Runs Scan::rasterize's shape, canvas and pipeline checks, then
- * scans as rasterize_column_time does.
+ * scans as rasterize_column_time does. The column walk, with the pixel body
+ * inlined into it, is placed in ITCM on Teensy; see scan_region_flash.
  */
 template <int W, int H, bool ComputeUVs, typename PipelineT, typename ShapeT,
           typename ShaderFn>
