@@ -658,45 +658,6 @@ inline int process_pixel(int x, int y, const math::Vector &p,
 }
 
 /**
- * @brief Cached-FLASH pixel kernel sibling of process_pixel.
- * @tparam W Canvas width in pixels.
- * @tparam H Canvas height in pixels.
- * @tparam ComputeUVs Whether to compute UV coordinates during distance eval.
- * @tparam PipelineT Plotting pipeline type.
- * @tparam Probe Distance evaluator type (SDF::DirectDistance or prepared probe).
- * @tparam ShaderFn Fragment shader callable type.
- * @param x Column index.
- * @param y Row index.
- * @param p Normalized direction vector for (x, y).
- * @param pipeline Plotting pipeline receiving final colors.
- * @param canvas Destination canvas.
- * @param shape SDF shape.
- * @param fragment_shader Shader invoked per covered pixel.
- * @param debug_bb When true, draws diagnostic debug tint across bounds.
- * @param result_scratch Scratch distance result reused across pixels.
- * @param frag_scratch Scratch fragment reused across pixels.
- * @param max_run Columns offered by the scanline walker.
- * @param probe Prepared distance probe.
- * @param block_y Cosine of the row's colatitude, or > 1 to use @p p.y.
- * @param block_turn Angular turn across @p max_run columns.
- * @return Columns consumed (1 or @p max_run).
- */
-template <int W, int H, bool ComputeUVs = true, typename PipelineT,
-          typename Probe = SDF::DirectDistance,
-          typename ShaderFn = FragmentShaderRef>
-HS_HOT_FLASH_MEMBER int
-process_pixel_flash(int x, int y, const math::Vector &p, PipelineT &pipeline,
-                    Canvas &canvas, const auto &shape,
-                    const ShaderFn &fragment_shader, bool debug_bb,
-                    SDF::DistanceResult &result_scratch, Fragment &frag_scratch,
-                    int max_run = 1, const Probe &probe = {},
-                    float block_y = 2.0f, float block_turn = 0.0f) {
-  return process_pixel_body<W, H, ComputeUVs>(
-      x, y, p, pipeline, canvas, shape, fragment_shader, debug_bb,
-      result_scratch, frag_scratch, max_run, probe, block_y, block_turn);
-}
-
-/**
  * @brief process_pixel for a shape of mixed solidity.
  * @tparam W Canvas width in pixels.
  * @tparam H Canvas height in pixels.
