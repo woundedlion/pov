@@ -119,9 +119,9 @@ public:
   using Params = Animation::BranchingParams;
 
   /// Byte capacity of the packed branch pool.
-  static constexpr int POOL_BYTES = 200704;
+  static constexpr int POOL_BYTES = 197632;
   /// Maximum number of block handles.
-  static constexpr int BLOCK_CAP = 768;
+  static constexpr int BLOCK_CAP = 1536;
   /// Maximum number of tip slots.
   static constexpr int TIP_CAP = 512;
   /// Maximum number of pending growth events.
@@ -158,10 +158,10 @@ public:
 
   /// Controls for the Storm preset.
   static constexpr Params STORM_PARAMS{
-      .growth_mode = Animation::BranchGrowthMode::CONTINUOUS,
+      .growth_mode = Animation::BranchGrowthMode::RELAY,
       .root_layout = Animation::BranchRootLayout::BIPOLAR,
-      .seeds = 4u,
-      .max_depth = 1u,
+      .seeds = 16u,
+      .max_depth = 9u,
       .branches = 2u,
       .branch_angle_rad = 34.0f * ForkFestDetail::DEG_TO_RAD_FACTOR,
       .asymmetry = 0.08f,

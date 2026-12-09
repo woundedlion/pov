@@ -690,6 +690,7 @@ inline void test_scan_simplification_and_join_limits() {
   OwnedSim<TestSim> o(sizeof(TestSim) + 262144u, 16.0f);
   BranchingParams p = ForkFestFixture::STORM_PARAMS;
   p.stroke = BranchStroke::SCAN;
+  p.subdivisions = 0u;
   p.noise_type = BranchNoiseType::NONE;
   p.noise_strength = 0.0f;
   p.seeds = 1u;

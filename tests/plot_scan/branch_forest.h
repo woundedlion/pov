@@ -649,11 +649,14 @@ inline void test_scan_branch_forest_owns_joined_members() {
   forest->init(persistent_arena, 16.0f);
   auto params = FX::RELAY_PARAMS;
   params.stroke = Animation::BranchStroke::SCAN;
+  params.span_arc = 1.6f;
+  params.growth_speed = 0.6f;
+  params.speed_scale = 3.0f;
   forest->regrow(params);
 
   bool saw_nested_join = false;
   bool saw_growing_parent = false;
-  for (int frame = 0; frame < 36; ++frame) {
+  for (int frame = 0; frame < 48; ++frame) {
     HS_CONTEXT("frame", frame);
     forest->advance(1.0f);
     const auto start = forest->frame_start_q8();
