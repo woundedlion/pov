@@ -1706,6 +1706,9 @@ private:
     pool_used = 0;
     event_count = 0;
     now_q8 = 0;
+    phase_base_q8 = 0u;
+    phase_at_base = 0.0f;
+    phase_per_q8 = 0.0f;
     frame_start_ticks = 0;
     frame_end_ticks = 0;
     next_serial = 1u;

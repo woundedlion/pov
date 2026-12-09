@@ -498,6 +498,54 @@ inline void test_noise_field_contracts() {
   HS_EXPECT_GT(evals, 0u);
 }
 
+/** @brief Regrowing after animated noise yields the same first chain as a fresh simulation. */
+inline void test_regrow_resets_noise_phase_mapping() {
+  OwnedSim<TestSim> previous;
+  OwnedSim<TestSim> fresh;
+
+  BranchingParams p{};
+  p.growth_mode = BranchGrowthMode::BURST;
+  p.root_layout = BranchRootLayout::SINGLE;
+  p.seeds = 1u;
+  p.fork_depth = 0u;
+  p.noise_speed = 15.0f;
+  previous.sim->regrow(p);
+  previous.sim->advance(24.0f);
+  BranchingParams paused = p;
+  paused.animate_noise = false;
+  previous.sim->set_params(paused);
+  previous.sim->advance(1.0f);
+  HS_EXPECT_GT(previous.sim->noise_phase(), 0.0f);
+
+  previous.sim->regrow(p);
+  fresh.sim->regrow(p);
+  const auto *actual = previous.sim->first_block();
+  const auto *expected = fresh.sim->first_block();
+  HS_EXPECT_TRUE(actual && expected);
+  if (!actual || !expected)
+    return;
+  HS_EXPECT_EQ(actual->run_count, expected->run_count);
+  if (actual->run_count != expected->run_count)
+    return;
+
+  uint32_t nodes_compared = 0u;
+  for (uint8_t r = 0; r < expected->run_count; ++r) {
+    const auto &er = fresh.sim->run_header(*expected, r);
+    const auto &ar = previous.sim->run_header(*actual, r);
+    HS_EXPECT_EQ(ar.node_count, er.node_count);
+    for (uint8_t n = 0; n < std::min(ar.node_count, er.node_count); ++n) {
+      const auto wanted = fresh.sim->read_plot_node(*expected, r, n);
+      const auto got = previous.sim->read_plot_node(*actual, r, n);
+      HS_EXPECT_EQ(got.oct_x, wanted.oct_x);
+      HS_EXPECT_EQ(got.oct_y, wanted.oct_y);
+      HS_EXPECT_EQ(got.hop_units, wanted.hop_units);
+      HS_EXPECT_EQ(got.noise_and_end, wanted.noise_and_end);
+      ++nodes_compared;
+    }
+  }
+  HS_EXPECT_GT(nodes_compared, 1u);
+}
+
 /** @brief Steered chains agree closely between 16 fps and 32 fps simulation cadences. */
 inline void test_steered_frame_rate_invariance() {
   BranchingParams p = make_sweep_preset(2); // tendrils (subdivisions = 0)
@@ -943,6 +991,7 @@ inline int run_branch_growth_tests() {
   HS_RUN(test_event_total_order);
   HS_RUN(test_hop_cumulative_and_unit_promotion);
   HS_RUN(test_noise_field_contracts);
+  HS_RUN(test_regrow_resets_noise_phase_mapping);
   HS_RUN(test_steered_frame_rate_invariance);
   HS_RUN(test_motifs_and_root_layouts);
   HS_RUN(test_lifecycle_retirement_and_rebase);
