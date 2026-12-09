@@ -1758,6 +1758,7 @@ selected `tests/` files, which the exhaustive check exempts.
 │       ├── ts_types.h          Embind JavaScript payload type registrations
 │       ├── segment_geometry.cpp  Pure segment coordinates compiled to standalone JavaScript
 │       ├── payload_clone.h     Exception-contained snapshots of caller-owned JS payloads
+│       ├── payload_decode_guard.h Shared decode latch and per-session lifetime guard
 │       ├── module_halt.js      Emscripten abort observer marking the module unrecoverable
 │       └── wasm_predicates.h   Pure embind boundary validation/clamping predicates (host-testable)
 │

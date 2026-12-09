@@ -17,12 +17,15 @@
 #include <cstdint>
 #include <emscripten/bind.h>
 #include <emscripten/val.h>
+#include <limits>
 #include <memory>
 #include <string>
 #include <vector>
 
 #include "core/animation/branch_growth.h"
 #include "core/memory.h"
+#include "targets/wasm/payload_clone.h"
+#include "targets/wasm/payload_decode_guard.h"
 
 namespace wasm_branch {
 
@@ -33,45 +36,49 @@ using WorkbenchBranchSim = Animation::BranchGrowth<144, 147456, 768, 512, 768>;
  * @brief Reads a floating-point parameter from JavaScript.
  * @param obj JavaScript parameter object.
  * @param key Property name.
- * @param fallback Value when the property is absent or nonfinite.
+ * @param fallback Value when the property is not a finite number.
  * @return Finite property value or the fallback.
  */
 inline float read_float_field(const emscripten::val &obj, const char *key,
                               float fallback) {
   const emscripten::val v = obj[key];
-  if (v.isUndefined() || v.isNull())
+  if (!v.isNumber())
     return fallback;
   const float f = v.as<float>();
   return std::isfinite(f) ? f : fallback;
 }
 
 /**
- * @brief Reads a integer parameter from JavaScript.
+ * @brief Reads an integer parameter from JavaScript.
  * @param obj JavaScript parameter object.
  * @param key Property name.
- * @param fallback Value when the property is undefined or null.
- * @return Property converted to an integer or the fallback.
+ * @param fallback Value when the property cannot be represented as an int.
+ * @return Numeric property truncated toward zero, or the fallback.
  */
 inline int read_int_field(const emscripten::val &obj, const char *key,
                           int fallback) {
   const emscripten::val v = obj[key];
-  if (v.isUndefined() || v.isNull())
+  if (!v.isNumber())
     return fallback;
-  return v.as<int>();
+  const double d = std::trunc(v.as<double>());
+  if (!std::isfinite(d) || d < std::numeric_limits<int>::min() ||
+      d > std::numeric_limits<int>::max())
+    return fallback;
+  return static_cast<int>(d);
 }
 
 /**
- * @brief Reads a unsigned 32-bit parameter from JavaScript.
+ * @brief Reads an unsigned 32-bit parameter from JavaScript.
  * @param obj JavaScript parameter object.
  * @param key Property name.
- * @param fallback Value when the property is absent, nonfinite, or negative.
+ * @param fallback Value when the property is not a finite nonnegative number.
  * @return Truncated property value capped at the unsigned 32-bit maximum,
  * or the fallback.
  */
 inline uint32_t read_u32_field(const emscripten::val &obj, const char *key,
                                uint32_t fallback) {
   const emscripten::val v = obj[key];
-  if (v.isUndefined() || v.isNull())
+  if (!v.isNumber())
     return fallback;
   const double d = v.as<double>();
   if (!std::isfinite(d) || d < 0.0)
@@ -83,13 +90,13 @@ inline uint32_t read_u32_field(const emscripten::val &obj, const char *key,
  * @brief Reads a boolean parameter from JavaScript.
  * @param obj JavaScript parameter object.
  * @param key Property name.
- * @param fallback Value when the property is undefined or null.
- * @return Property converted to a boolean or the fallback.
+ * @param fallback Value when the property is not a boolean.
+ * @return Boolean property or the fallback.
  */
 inline bool read_bool_field(const emscripten::val &obj, const char *key,
                             bool fallback) {
   const emscripten::val v = obj[key];
-  if (v.isUndefined() || v.isNull())
+  if (v.typeOf().as<std::string>() != "boolean")
     return fallback;
   return v.as<bool>();
 }
@@ -276,7 +283,7 @@ inline Animation::BranchPalette parse_palette(const std::string &s,
  * @param js JavaScript parameters, or undefined or null for engine defaults.
  * @return Decoded engine parameters.
  */
-inline Animation::BranchingParams decode_params(const ObjectValue &js) {
+inline Animation::BranchingParams decode_params(const emscripten::val &js) {
   Animation::BranchingParams p{};
   if (js.isUndefined() || js.isNull())
     return p;
@@ -369,13 +376,19 @@ public:
     const float clamped_fps = (std::isfinite(fps) && fps > 0.0f) ? fps : 16.0f;
     sim->init(arena, clamped_fps);
   }
+  ~BranchGrowthSession() {
+    // no death case: Embind-only callback
+    HS_CHECK(
+        !decoding,
+        "delete() of a BranchGrowthSession from a caller accessor during decode");
+  }
 
   /**
    * @brief Clears pool geometry and reseeds initial roots.
    * @param params Workbench parameters for the new growth.
    */
   void regrow(const ObjectValue &params) {
-    sim->regrow(wasm_branch::decode_params(params));
+    with_decoded_params(params, [this](const auto &p) { sim->regrow(p); });
   }
 
   /**
@@ -383,7 +396,7 @@ public:
    * @param params Workbench parameters for subsequent hops, spawns, and plans.
    */
   void setParams(const ObjectValue &params) {
-    sim->set_params(wasm_branch::decode_params(params));
+    with_decoded_params(params, [this](const auto &p) { sim->set_params(p); });
   }
 
   /**
@@ -391,7 +404,8 @@ public:
    * @param params Workbench parameters for the structural update.
    */
   void commitStructural(const ObjectValue &params) {
-    sim->commit_structural(wasm_branch::decode_params(params));
+    with_decoded_params(params,
+                        [this](const auto &p) { sim->commit_structural(p); });
   }
 
   /**
@@ -740,6 +754,15 @@ public:
   }
 
 private:
+  template <typename Apply>
+  void with_decoded_params(const ObjectValue &params, Apply &&apply) {
+    const PayloadDecodeGuard guard(&decoding);
+    const emscripten::val input = clone_payload(params);
+    if (input.isNull() && !params.isNull())
+      return;
+    apply(wasm_branch::decode_params(input));
+  }
+
   static constexpr size_t ARENA_BYTES = 262144u;
   static constexpr uint32_t MAX_PACKED_SEGMENTS =
       wasm_branch::WorkbenchBranchSim::POOL_CAPACITY /
@@ -758,6 +781,7 @@ private:
   uint32_t packed_segments = 0u;
   uint32_t packed_tips = 0u;
   size_t backdrop_bytes = 0u;
+  bool decoding = false;
 };
 
 /** @brief Registers BranchGrowthSession with Embind. */

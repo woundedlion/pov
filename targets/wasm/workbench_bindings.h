@@ -12,6 +12,7 @@
 #include <emscripten/bind.h>
 #include "targets/wasm/effect_factory.h"
 #include "targets/wasm/payload_clone.h"
+#include "targets/wasm/payload_decode_guard.h"
 #include "targets/wasm/param_marshal.h"
 static_assert(HS_ENABLE_CHAIN_INTERPRETER);
 #include "core/render/pullback/catalog_export.h"
@@ -20,30 +21,6 @@ static_assert(HS_ENABLE_CHAIN_INTERPRETER);
 #include <memory>
 #include <span>
 #include <vector>
-
-// Caller property access can re-enter embind, including delete().
-/// True while any caller payload is being decoded.
-static bool payload_decode_active = false;
-/// RAII latch on `payload_decode_active`; traps on a re-entrant decode.
-struct PayloadDecodeGuard {
-  bool *decoding; ///< Optional per-handle flag mirrored for the guard's life.
-  /**
-   * @brief Enters a decode; traps if one is already active.
-   * @param decoding Per-handle flag set for the guard's life, or null.
-   */
-  explicit PayloadDecodeGuard(bool *decoding = nullptr) : decoding(decoding) {
-    HS_CHECK(!payload_decode_active,
-             "re-entrant engine decode from a caller accessor");
-    payload_decode_active = true;
-    if (decoding)
-      *decoding = true;
-  }
-  ~PayloadDecodeGuard() {
-    if (decoding)
-      *decoding = false;
-    payload_decode_active = false;
-  }
-};
 
 /** @brief False once the module aborted or was marked dead. */
 // clang-format off
