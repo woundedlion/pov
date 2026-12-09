@@ -95,21 +95,14 @@ template <typename P> auto &placement_suffix(P &pipeline) {
 
 /**
  * @brief Binds one world stage as a single-valued placement.
- * @tparam Stage A stage exposing `placement()` or enumerating copies.
+ * @tparam Stage A stage exposing a single-valued `placement()` component.
  * @param stage The stage.
  * @return A placement borrowing its component.
- * @details A copy-producing stage fails here: its copies need a copy-aware
- * route.
  */
-template <typename Stage> auto bind_single_valued(Stage &stage) {
-  if constexpr (SINGLE_VALUED_PLACEMENT<Stage>) {
-    return Placement(stage.placement());
-  } else {
-    static_assert(COPY_PRODUCING<Stage>, "stage has no placement component");
-    HS_CHECK(!COPY_PRODUCING<Stage>,
-             "single-valued placement: stage enumerates copies");
-    return Placement<>();
-  }
+template <typename Stage>
+  requires SINGLE_VALUED_PLACEMENT<Stage>
+auto bind_single_valued(Stage &stage) {
+  return Placement(stage.placement());
 }
 
 } // namespace Render

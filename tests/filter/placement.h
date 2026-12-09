@@ -395,6 +395,11 @@ inline void test_placement_advances_only_owned_components() {
                 reference_mobius(p, moved), 4e-6f);
 }
 
+/** @brief Whether a stage can bind as a single-valued placement. */
+template <typename Stage>
+concept BindablePlacement =
+    requires(Stage &stage) { Render::bind_single_valued(stage); };
+
 /** @brief A placement bound from a pipeline takes its contiguous leading
  *         rigid and Mobius stages, stopping at a mask, and a single stage
  *         binds alone. */
@@ -423,6 +428,9 @@ inline void test_placement_binding_takes_leading_stages() {
   static_assert(Render::COPY_PRODUCING<Filter::World::Replicate<W>>);
   static_assert(Render::COPY_PRODUCING<Filter::World::OrientSlice>);
   static_assert(!Render::COPY_PRODUCING<Orient>);
+  static_assert(BindablePlacement<Orient>);
+  static_assert(!BindablePlacement<Filter::World::Replicate<W>>);
+  static_assert(!BindablePlacement<Filter::World::OrientSlice>);
   Pipeline<W, H, Orient, Mobius, AA> both(orientation, mobius, AA());
   Pipeline<W, H, Orient, Hole, Mobius, AA> masked(
       orientation, Hole(math::Y_AXIS, 0.2f), mobius, AA());

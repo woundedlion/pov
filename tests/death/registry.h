@@ -1882,16 +1882,6 @@ inline const Case *all_cases(int &n) {
                "MOBIUS_SINGULAR_EPS) MobiusPlacement: endpoint must be finite "
                "and nonsingular",
                false, ADMITTED_MARKER},
-              {"placement_binds_replicate", case_placement_binds_replicate,
-               "core/render/placement_binding.h",
-               "(!COPY_PRODUCING<Stage>) single-valued placement: stage "
-               "enumerates copies",
-               false, ADMITTED_MARKER},
-              {"placement_binds_orient_slice", case_placement_binds_orient_slice,
-               "core/render/placement_binding.h",
-               "(!COPY_PRODUCING<Stage>) single-valued placement: stage "
-               "enumerates copies",
-               false, ADMITTED_MARKER},
               {"worldline_frame_capacity", case_worldline_frame_capacity,
                "core/render/spacetime/worldlines.h",
                "(vertices <= slots) worldline frame exceeds bound capacity",

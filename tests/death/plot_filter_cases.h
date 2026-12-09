@@ -1126,30 +1126,6 @@ inline void case_mobius_placement_nonfinite_endpoint() {
   placement.reset();
 }
 
-/** @brief Binding Replicate as a single-valued placement fails after an
- *         Orient binding succeeds. */
-inline void case_placement_binds_replicate() {
-  constexpr int W = 32;
-  math::Orientation<> orientation;
-  Filter::World::Orient orient(orientation);
-  (void)Render::bind_single_valued(orient).at(1.0f);
-  death_admitted();
-  Filter::World::Replicate<W> replicate(opaque(3));
-  (void)Render::bind_single_valued(replicate);
-}
-
-/** @brief Binding OrientSlice as a single-valued placement fails after Orient succeeds. */
-inline void case_placement_binds_orient_slice() {
-  math::Orientation<> orientation;
-  Filter::World::Orient orient(orientation);
-  (void)Render::bind_single_valued(orient).at(1.0f);
-  death_admitted();
-  math::Orientation<> slices[2];
-  Filter::World::OrientSlice slice(std::span<const math::Orientation<>>(slices),
-                                   math::Y_AXIS);
-  (void)Render::bind_single_valued(slice);
-}
-
 /** @brief Polyline column chains require composed poses when transform is not identity. */
 inline void case_polyline_column_chains_missing_poses() {
   constexpr int W = 32, H = 16;
