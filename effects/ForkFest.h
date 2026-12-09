@@ -16,6 +16,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <iterator>
 #include <string_view>
 #include <tuple>
 
@@ -702,6 +703,8 @@ public:
       "Animation::BranchPalette::CORAL",
       "Animation::BranchPalette::GLACIER",
       "Animation::BranchPalette::LICHEN"};
+  static_assert(ForkFestDetail::PALETTE_SOURCES.size() ==
+                std::size(PALETTE_OPTIONS));
   /// Stroke labels in enum order.
   static constexpr const char *STROKE_OPTIONS[] = {"Plot", "Scan"};
   /// Stroke constants used by C++ export.
@@ -711,10 +714,11 @@ public:
   /** @brief Parameter metadata for registration, validation, and transitions.
    * @return Field descriptors in registration order. */
   static constexpr auto parameter_fields() {
-    auto make_enum_spec = []<typename EnumT>(const char *const *labels,
-                                             int count,
-                                             const char *const *exports) {
-      ParamSpec<EnumT> s = ParamSpec<EnumT>::enumerated(labels, count, exports);
+    auto make_enum_spec = []<typename EnumT, size_t N>(
+                              const char *const(&labels)[N],
+                              const char *const(&exports)[N]) {
+      ParamSpec<EnumT> s =
+          ParamSpec<EnumT>::enumerated(labels, static_cast<int>(N), exports);
       s.animated = true;
       return s;
     };
@@ -726,7 +730,7 @@ public:
             .name = "Growth Mode",
             .spec =
                 make_enum_spec.template operator()<Animation::BranchGrowthMode>(
-                    GROWTH_MODE_OPTIONS, 3, GROWTH_MODE_EXPORTS),
+                    GROWTH_MODE_OPTIONS, GROWTH_MODE_EXPORTS),
             .curve = Control::FieldCurve::SNAP},
         Control::Field<Params, Animation::BranchRootLayout>{
             .id = "root_layout",
@@ -734,7 +738,7 @@ public:
             .name = "Root Layout",
             .spec =
                 make_enum_spec.template operator()<Animation::BranchRootLayout>(
-                    ROOT_LAYOUT_OPTIONS, 7, ROOT_LAYOUT_EXPORTS),
+                    ROOT_LAYOUT_OPTIONS, ROOT_LAYOUT_EXPORTS),
             .curve = Control::FieldCurve::SNAP},
         Control::Field<Params, uint8_t>{
             .id = "seeds",
@@ -808,7 +812,7 @@ public:
             .name = "Mid Mode",
             .spec = make_enum_spec
                         .template operator()<Animation::BranchMidpointMode>(
-                            MIDPOINT_MODE_OPTIONS, 5, MIDPOINT_MODE_EXPORTS),
+                            MIDPOINT_MODE_OPTIONS, MIDPOINT_MODE_EXPORTS),
             .curve = Control::FieldCurve::SNAP},
         Control::Field<Params, uint8_t>{
             .id = "subdivisions",
@@ -876,7 +880,7 @@ public:
             .name = "Fade Curve",
             .spec =
                 make_enum_spec.template operator()<Animation::BranchFadeCurve>(
-                    FADE_CURVE_OPTIONS, 4, FADE_CURVE_EXPORTS),
+                    FADE_CURVE_OPTIONS, FADE_CURVE_EXPORTS),
             .curve = Control::FieldCurve::SNAP},
         Control::Field<Params, float>{
             .id = "fade_seconds",
@@ -894,7 +898,7 @@ public:
             .name = "Noise Type",
             .spec =
                 make_enum_spec.template operator()<Animation::BranchNoiseType>(
-                    NOISE_TYPE_OPTIONS, 5, NOISE_TYPE_EXPORTS),
+                    NOISE_TYPE_OPTIONS, NOISE_TYPE_EXPORTS),
             .curve = Control::FieldCurve::SNAP},
         Control::Field<Params, Animation::BranchSteeringMode>{
             .id = "steering_mode",
@@ -902,7 +906,7 @@ public:
             .name = "Steer Mode",
             .spec = make_enum_spec
                         .template operator()<Animation::BranchSteeringMode>(
-                            STEERING_MODE_OPTIONS, 3, STEERING_MODE_EXPORTS),
+                            STEERING_MODE_OPTIONS, STEERING_MODE_EXPORTS),
             .curve = Control::FieldCurve::SNAP},
         Control::Field<Params, bool>{
             .id = "animate_noise",
@@ -962,7 +966,7 @@ public:
             .name = "Color Mode",
             .spec =
                 make_enum_spec.template operator()<Animation::BranchColorMode>(
-                    COLOR_MODE_OPTIONS, 4, COLOR_MODE_EXPORTS),
+                    COLOR_MODE_OPTIONS, COLOR_MODE_EXPORTS),
             .curve = Control::FieldCurve::SNAP},
         Control::Field<Params, Animation::BranchPalette>{
             .id = "palette",
@@ -970,14 +974,14 @@ public:
             .name = "Palette",
             .spec =
                 make_enum_spec.template operator()<Animation::BranchPalette>(
-                    PALETTE_OPTIONS, 6, PALETTE_EXPORTS),
+                    PALETTE_OPTIONS, PALETTE_EXPORTS),
             .curve = Control::FieldCurve::SNAP},
         Control::Field<Params, Animation::BranchStroke>{
             .id = "stroke",
             .member = &Params::stroke,
             .name = "Stroke",
             .spec = make_enum_spec.template operator()<Animation::BranchStroke>(
-                STROKE_OPTIONS, 2, STROKE_EXPORTS),
+                STROKE_OPTIONS, STROKE_EXPORTS),
             .curve = Control::FieldCurve::SNAP},
         Control::Field<Params, float>{
             .id = "line_width",
