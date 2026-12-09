@@ -1578,12 +1578,23 @@ rasterize_fixed(PipelineT &pipeline, Canvas &canvas, const ShapeT &shape,
       xc, nullptr);
 }
 
+/** @brief Checks the scan shape interface.
+ * @tparam W,H Canvas dimensions.
+ * @tparam ShapeT SDF shape type. */
+template <int W, int H, typename ShapeT> consteval void require_scan_shape() {
+  using Shape = std::remove_cvref_t<ShapeT>;
+  static_assert(SDF::ScanShape<Shape, W, H>,
+                "Scan shape must expose is_solid, get_vertical_bounds<H>(), "
+                "get_horizontal_intervals<W, H>() and distance<ComputeUVs>()");
+}
+
 /**
  * @brief Column-time rasterizer placed in cached FLASH with a typed shader.
  * @tparam W Canvas width in pixels.
  * @tparam H Canvas height in pixels.
  * @tparam ComputeUVs Whether to compute UV coordinates during distance eval.
- * @tparam PipelineT Plotting pipeline type.
+ * @tparam PipelineT Plotting pipeline type whose world stages leave points
+ *         unmoved.
  * @tparam ShapeT SDF shape type.
  * @tparam ShaderFn Typed fragment shader callable.
  * @param pipeline Plotting pipeline receiving the final colors.
@@ -1592,6 +1603,8 @@ rasterize_fixed(PipelineT &pipeline, Canvas &canvas, const ShapeT &shape,
  * @param fragment_shader Shader invoked per covered pixel (plain or timed).
  * @param debug Whether to render the bounding box.
  * @param time Column-time basis installed for the raster pass.
+ * @details Runs Scan::rasterize's shape, canvas and pipeline checks, then
+ * scans as rasterize_column_time does.
  */
 template <int W, int H, bool ComputeUVs, typename PipelineT, typename ShapeT,
           typename ShaderFn>
@@ -1599,6 +1612,14 @@ HS_HOT_FLASH_MEMBER void
 rasterize_column_time_flash(PipelineT &pipeline, Canvas &canvas,
                             const ShapeT &shape, ShaderFn &&fragment_shader,
                             bool debug, const Scan::ColumnBasis &time) {
+  static_assert(
+      leaves_world_unmoved<PipelineT>,
+      "a scan plots through world stages that move points only "
+      "from a typed pipeline whose world stages Scan::pulls_back_world "
+      "admits; pass the typed pipeline or a Scan::ScanRef");
+  require_scan_shape<W, H, ShapeT>();
+  check_canvas_dims<W, H>(canvas);
+  check_pipeline_prepared(pipeline, canvas);
   int y_lo, y_hi;
   const auto &cr = source_clip<W, H>(pipeline, canvas);
   const auto xc = cr.x_clip();
@@ -1675,16 +1696,6 @@ rasterize_column_time_flash(PipelineT &pipeline, Canvas &canvas,
         if (drifted)
           drifted->reach(x);
       });
-}
-
-/** @brief Checks the scan shape interface.
- * @tparam W,H Canvas dimensions.
- * @tparam ShapeT SDF shape type. */
-template <int W, int H, typename ShapeT> consteval void require_scan_shape() {
-  using Shape = std::remove_cvref_t<ShapeT>;
-  static_assert(SDF::ScanShape<Shape, W, H>,
-                "Scan shape must expose is_solid, get_vertical_bounds<H>(), "
-                "get_horizontal_intervals<W, H>() and distance<ComputeUVs>()");
 }
 
 /**
