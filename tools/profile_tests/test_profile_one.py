@@ -893,7 +893,7 @@ def cyclers():
 
 
 class CyclerRoster(unittest.TestCase):
-    """Every multi-preset effect is in CYCLERS, so its marker is verified."""
+    """The profiling roster matches the effects that emit cycling markers."""
 
     def test_unrecognised_preset_declarations_fail(self):
         declarations = (
@@ -915,13 +915,14 @@ class CyclerRoster(unittest.TestCase):
                                 AssertionError, "Fixture.h: unrecognised preset declaration"):
                             multi_preset_effects()
 
-    def test_every_multi_preset_effect_is_a_cycler(self):
+    def test_cyclers_match_marker_emitters(self):
         presets = multi_preset_effects()
         self.assertTrue(presets, "no multi-preset effect parsed from effects/")
         self.assertIn("HyperLattice", presets)
         self.assertTrue({"Comets", "DreamBalls", "MeshFeedback", "MindSplatter",
                          "ShapeShifter", "IslamicStars"}.issubset(presets))
-        self.assertEqual(presets - cyclers(), set())
+        # HankinSolids cycles shapes under its own marker.
+        self.assertEqual(cyclers(), presets | {"HankinSolids"})
 
 
 if __name__ == "__main__":
