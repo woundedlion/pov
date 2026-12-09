@@ -84,7 +84,7 @@ struct PlacedRingFieldWhiteBox {
     Fragment fragment;
     fragment.v0 = 0.5f;
     HS_EXPECT_NEAR(effect.shade_weave(material, fragment).alpha, 0.95f, 1e-6f);
-    fragment.v0 = 0.875f;
+    fragment.v0 = 1.0f - (23.0f / 2.0f) / 60.0f;
     const auto faded = effect.shade_weave(material, fragment);
     HS_EXPECT_NEAR(faded.alpha, 0.475f, 5e-5f);
     HS_EXPECT_EQ(faded.color.b, pigment.b);

@@ -210,7 +210,7 @@ private:
 
   struct Controls {
     Solids::BaseMesh solid = Solids::BaseMesh::CUBE;
-    float fade_degrees = 15.0f;
+    float fade_degrees = 23.0f;
   };
 
   static constexpr auto control_fields() {
