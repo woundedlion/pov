@@ -2897,6 +2897,7 @@ private:
     bool is_relay_leader = false;
     uint16_t relay_gen = 0u;
     ParentLink parent{};
+    uint8_t parent_join_keep = 0u; ///< Parent-run join slots left free.
     float initial_ang_vel = 0.0f;
   };
 
@@ -3941,7 +3942,7 @@ private:
         free_tip(tip_idx);
         return;
       }
-      attach_scan_joined_block(launch.parent, slot);
+      attach_scan_joined_block(launch.parent, slot, launch.parent_join_keep);
 
       BranchTip &tip = tips[tip_idx];
       tip.pos = end_pos;
@@ -3997,7 +3998,7 @@ private:
       ++stats_data.dropped_spawns;
       return;
     }
-    attach_scan_joined_block(launch.parent, slot);
+    attach_scan_joined_block(launch.parent, slot, launch.parent_join_keep);
 
     BranchTip &tip = tips[tip_idx];
     tip.pos = p;
@@ -4027,8 +4028,15 @@ private:
     ++growing_chain_count;
   }
 
+  // Joined children an apical split or relay graft adds at the chain end.
+  uint8_t apical_join_need(bool can_apical, bool is_relay) const {
+    return can_apical ? params.branches : (is_relay ? 1u : 0u);
+  }
+
+  // Joins child_slot only while more than keep_free parent-run slots are empty.
   HS_FLASH_MEMBER void attach_scan_joined_block(ParentLink parent,
-                                                uint16_t child_slot) {
+                                                uint16_t child_slot,
+                                                uint8_t keep_free = 0u) {
     if (params.stroke != BranchStroke::SCAN || parent.slot == 0xFFFFu ||
         child_slot == 0xFFFFu)
       return;
@@ -4042,12 +4050,17 @@ private:
     const auto *grp = reinterpret_cast<const BranchScanGroupRecord *>(base);
     auto *jents = reinterpret_cast<BranchJoinedEntry *>(
         base + sizeof(BranchScanGroupRecord));
+    uint8_t first_empty = 0xFFu;
+    uint8_t empty = 0u;
     for (uint8_t j = 0u; j < grp->joined_cap; ++j) {
       if (jents[j].is_empty()) {
-        jents[j].raw = static_cast<uint16_t>(0x8000u | (child_slot & 0x7FFFu));
-        break;
+        if (empty++ == 0u)
+          first_empty = j;
       }
     }
+    if (empty > keep_free)
+      jents[first_empty].raw =
+          static_cast<uint16_t>(0x8000u | (child_slot & 0x7FFFu));
   }
 
   HS_FLASH_MEMBER uint16_t reserve_steered_block(
@@ -4073,8 +4086,8 @@ private:
     const uint8_t end_join_res =
         is_scan ? static_cast<uint8_t>(std::min<int>(
                       scan_join_limit,
-                      scan_sideshoot_reserve +
-                          (can_apical ? params.branches : (is_relay ? 1 : 0))))
+                      std::max(side_join_res, scan_sideshoot_reserve) +
+                          apical_join_need(can_apical, is_relay)))
                 : 0u;
     // The stop test can end a chain one hop short of its reservation; when the
     // last run holds one node, the tip then ends in the run before it.
@@ -4296,8 +4309,14 @@ private:
               seal_steered_tip_last_node(tip);
               const uint8_t p_gen = handles[tip.block_slot].generation;
               const auto *blk = block_at(tip.block_slot);
-              const uint8_t p_node = static_cast<uint8_t>(
-                  run_header(*blk, tip.run_index).node_count - 1u);
+              const BranchRunHeader &prh = run_header(*blk, tip.run_index);
+              const uint8_t p_node = static_cast<uint8_t>(prh.node_count - 1u);
+              // The chain can still end in this run: keep its end joins free.
+              const uint8_t join_keep =
+                  tip.reserved_nodes + prh.node_count <= tip.run_cap + 1
+                      ? apical_join_need(tip.can_apical_split(),
+                                         tip.is_relay_leader())
+                      : 0u;
               launch_chain(
                   tip.pos, sh,
                   {.target_arc = shoot_arc,
@@ -4313,6 +4332,7 @@ private:
                               .generation = p_gen,
                               .run = tip.run_index,
                               .node = p_node},
+                   .parent_join_keep = join_keep,
                    .initial_ang_vel = tip.ang_vel * 0.5f});
             }
           }

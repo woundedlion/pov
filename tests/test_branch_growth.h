@@ -1005,30 +1005,37 @@ inline void test_steered_scan_limit_change_keeps_layout() {
   }
 }
 
-/** @brief Every side shoot of a steered Scan run is joined to its parent run. */
-inline void test_steered_scan_side_shoots_all_joined() {
-  OwnedSim<TestSim> o;
-  auto &sim = *o.sim;
+/** @brief Steered Scan root whose last run takes two forced side shoots. */
+inline BranchingParams forced_side_shoot_scan_params() {
   BranchingParams p{};
   p.growth_mode = BranchGrowthMode::BURST;
   p.root_layout = BranchRootLayout::SINGLE;
   p.seeds = 1u;
-  p.max_depth = 1u;
+  p.max_depth = 2u;
+  p.branches = 2u;
+  p.termination_chance = 0.0f;
   p.interval_jitter = 0.0f;
   p.subdivisions = 0u;
   p.fork_depth = 1u;
-  p.midpoint_fork = 1.0f;
+  // Chance 0.44 * midpoint_fork >= 1: every eligible hop side-shoots.
+  p.midpoint_fork = 3.0f;
+  p.fork_scale = 0.2f;
   p.noise_type = BranchNoiseType::NONE;
   p.stroke = BranchStroke::SCAN;
   p.fade_seconds = 30.0f;
   p.fork_ttl = 1.0f;
-  p.span_arc = 96.0f * Animation::BRANCH_MAX_ARC_STEP;
-  sim.regrow(p);
+  // Six full runs; the apical split ends the last one.
+  p.span_arc = static_cast<float>(6u * BRANCH_DEFAULT_SCAN_RUN - 1u) *
+               Animation::BRANCH_MAX_ARC_STEP;
+  return p;
+}
 
+/** @brief Grows the root to its end; returns it, or null on failure. */
+inline const BranchBlockHeader *grow_forced_side_shoot_root(TestSim &sim) {
   const BranchBlockHeader *root = sim.first_block();
   HS_EXPECT_TRUE(root && root->is_scan() && root->is_steered());
   if (!root || !root->is_scan() || !root->is_steered())
-    return;
+    return nullptr;
   const uint16_t slot = root->slot;
   const uint8_t generation = sim.handle(slot).generation;
   for (int f = 0; f < 480 && root && root->is_growing(); ++f) {
@@ -1037,27 +1044,87 @@ inline void test_steered_scan_side_shoots_all_joined() {
   }
   HS_EXPECT_TRUE(root && !root->is_growing());
   if (!root || root->is_growing())
+    return nullptr;
+  // The chain-end event that splits the root can land on a later frame.
+  for (int f = 0; f < 4; ++f)
+    sim.advance(1.0f);
+  root = sim.block_by_slot(slot, generation);
+  HS_EXPECT_TRUE(root != nullptr);
+  return root;
+}
+
+/** @return True when child_slot appears in run's joined entries. */
+inline bool scan_run_joins(TestSim &sim, const BranchBlockHeader &blk,
+                           uint8_t run, uint16_t child_slot) {
+  const BranchScanGroupRecord &grp = sim.scan_group_record(blk, run);
+  const BranchJoinedEntry *je = sim.scan_joined_entries(blk, run);
+  bool joined = false;
+  for (uint8_t j = 0u; j < grp.joined_cap; ++j)
+    joined |= je[j].is_block_slot() && je[j].index() == child_slot;
+  return joined;
+}
+
+/** @brief Every side shoot and apical child of a steered Scan run is joined. */
+inline void test_steered_scan_side_shoots_all_joined() {
+  OwnedSim<TestSim> o;
+  auto &sim = *o.sim;
+  const BranchingParams p = forced_side_shoot_scan_params();
+  sim.regrow(p);
+  const BranchBlockHeader *root = grow_forced_side_shoot_root(sim);
+  if (!root)
     return;
+  HS_EXPECT_EQ(root->run_count, 6u);
+  const uint8_t last_run = static_cast<uint8_t>(root->run_count - 1u);
+  const uint8_t end_node =
+      static_cast<uint8_t>(sim.run_header(*root, last_run).node_count - 1u);
 
   std::array<uint8_t, 256> shoots_per_run{};
-  uint32_t shoots = 0u;
+  uint32_t apical = 0u;
   for (const auto *b = sim.first_block(); b; b = sim.next_block(b)) {
-    if (!b->is_live() || b->parent_slot != slot)
+    if (!b->is_live() || b->parent_slot != root->slot)
       continue;
-    ++shoots;
-    ++shoots_per_run[b->parent_run];
-    const BranchScanGroupRecord &grp =
-        sim.scan_group_record(*root, b->parent_run);
-    const BranchJoinedEntry *je = sim.scan_joined_entries(*root, b->parent_run);
-    bool joined = false;
-    for (uint8_t j = 0u; j < grp.joined_cap; ++j)
-      joined |= je[j].is_block_slot() && je[j].index() == b->slot;
+    if (b->parent_run == last_run && b->parent_node == end_node)
+      ++apical;
+    else
+      ++shoots_per_run[b->parent_run];
     HS_CONTEXT("parent_run", b->parent_run);
-    HS_EXPECT_TRUE(joined);
+    HS_CONTEXT("parent_node", b->parent_node);
+    HS_EXPECT_TRUE(scan_run_joins(sim, *root, b->parent_run, b->slot));
   }
-  HS_EXPECT_GT(shoots, 0u);
-  HS_EXPECT_GE(*std::max_element(shoots_per_run.begin(), shoots_per_run.end()),
-               uint8_t{2});
+  HS_EXPECT_EQ(apical, uint32_t{p.branches});
+  HS_EXPECT_GE(shoots_per_run[last_run], uint8_t{2});
+  HS_EXPECT_EQ(sim.stats().dropped_forks, 0u);
+}
+
+/** @brief A capped join limit keeps the apical children's slots in the end run. */
+inline void test_steered_scan_capped_joins_keep_apical_slots() {
+  OwnedSim<TestSim> o;
+  auto &sim = *o.sim;
+  const BranchingParams p = forced_side_shoot_scan_params();
+  sim.set_scan_limits(BRANCH_DEFAULT_SCAN_RUN, 3u, 1u);
+  sim.regrow(p);
+  const BranchBlockHeader *root = grow_forced_side_shoot_root(sim);
+  if (!root)
+    return;
+  const uint8_t last_run = static_cast<uint8_t>(root->run_count - 1u);
+  const uint8_t end_node =
+      static_cast<uint8_t>(sim.run_header(*root, last_run).node_count - 1u);
+
+  uint32_t apical = 0u;
+  uint32_t end_run_shoots = 0u;
+  for (const auto *b = sim.first_block(); b; b = sim.next_block(b)) {
+    if (!b->is_live() || b->parent_slot != root->slot ||
+        b->parent_run != last_run)
+      continue;
+    if (b->parent_node != end_node) {
+      ++end_run_shoots;
+      continue;
+    }
+    ++apical;
+    HS_EXPECT_TRUE(scan_run_joins(sim, *root, last_run, b->slot));
+  }
+  HS_EXPECT_EQ(apical, uint32_t{p.branches});
+  HS_EXPECT_GE(end_run_shoots, 2u);
 }
 
 inline int run_branch_growth_tests() {
@@ -1080,6 +1147,7 @@ inline int run_branch_growth_tests() {
   HS_RUN(test_steered_scan_early_stop_joins_apical_children);
   HS_RUN(test_steered_scan_limit_change_keeps_layout);
   HS_RUN(test_steered_scan_side_shoots_all_joined);
+  HS_RUN(test_steered_scan_capped_joins_keep_apical_slots);
   HS_RUN(test_relay_stagger_and_adaptive_subdivisions);
   HS_RUN(test_shipping_preset_sweep);
   return fixture.result();
