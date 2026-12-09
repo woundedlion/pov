@@ -3620,6 +3620,7 @@ private:
         if (!rh.is_dead()) {
           if (growing_chain_count >= params.max_active_tips) {
             mark_fork_subtree_dead(*blk, ev.ordinal);
+            ++stats_data.dropped_forks;
           } else {
             ++growing_chain_count;
             if (rh.generation() > stats_data.max_generation)

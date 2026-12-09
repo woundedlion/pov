@@ -183,7 +183,7 @@ public:
       .tropism = 0.0f,
       .growth_speed = 2.6f,
       .spawn_rate = 3.4f,
-      .max_active_tips = 320u,
+      .max_active_tips = 512u,
       .fade_curve = Animation::BranchFadeCurve::AFTERGLOW,
       .fade_seconds = 1.9f,
       .fork_ttl = 0.56f,
