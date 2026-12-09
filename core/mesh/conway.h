@@ -824,7 +824,7 @@ truncate(const PolyMesh &mesh, const HalfEdgeMesh &he_mesh, Arena &target,
 
 /** Default expand/cantellation factor 2-sqrt(2) ~= 0.5857: places new square
  * faces at the canonical gap. */
-inline constexpr float EXPAND_DEFAULT_T = 2.0f - 1.414213562373095f;
+inline constexpr float EXPAND_DEFAULT_T = 2.0f - math::SQRT_2;
 
 /**
  * @brief Expand's body over connectivity the caller already holds.

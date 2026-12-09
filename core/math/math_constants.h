@@ -21,6 +21,8 @@ inline constexpr float PHI = 1.6180339887498948482045868343656f;
  * @brief The inverse of the Golden Ratio (1/Phi).
  */
 inline constexpr float INV_PHI = 1 / PHI;
+/// Square root of two.
+inline constexpr float SQRT_2 = 1.4142135623730951f;
 /// Square root of three.
 inline constexpr float SQRT_3 = 1.7320508075688772f;
 /// Reciprocal of the square root of three.
