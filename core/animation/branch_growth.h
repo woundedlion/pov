@@ -4034,29 +4034,33 @@ private:
           const float chance =
               params.midpoint_fork * (tip.fork_order > 0u ? 0.22f : 0.44f);
           if (branch_seeded_unit(step_key, 12u) < chance) {
-            const float side =
-                branch_seeded_unit(step_key, 13u) < 0.5f ? -1.0f : 1.0f;
-            const float spread =
-                side * params.branch_angle_rad *
-                (0.75f + 0.5f * branch_seeded_unit(step_key, 14u));
-            const math::Vector sh =
-                detail::rotate_around_axis(tip.heading, tip.pos, spread)
-                    .normalized();
-            const float shoot_arc = fmaxf(BRANCH_MAX_ARC_STEP * 3.0f,
-                                          rem_after * params.fork_scale);
-            seal_steered_tip_last_node(tip);
-            const uint8_t p_gen = handles[tip.block_slot].generation;
-            const auto *blk = block_at(tip.block_slot);
-            const uint8_t p_node = static_cast<uint8_t>(
-                run_header(*blk, tip.run_index).node_count - 1u);
-            launch_chain(tip.pos, sh, math::Vector{}, false, shoot_arc,
-                         shoot_arc, static_cast<uint8_t>(tip.generation + 1u),
-                         static_cast<uint8_t>(tip.fork_order + 1u),
-                         tip.energy * 0.68f,
-                         tip.speed_scale * params.speed_scale, tip.root_hue, 1,
-                         branch_mix_seed(step_key, 16u), next_q8, 0u, false,
-                         false, 0u, tip.block_slot, p_gen, tip.run_index,
-                         p_node, tip.ang_vel * 0.5f);
+            if (growing_chain_count >= params.max_active_tips) {
+              ++stats_data.dropped_forks;
+            } else {
+              const float side =
+                  branch_seeded_unit(step_key, 13u) < 0.5f ? -1.0f : 1.0f;
+              const float spread =
+                  side * params.branch_angle_rad *
+                  (0.75f + 0.5f * branch_seeded_unit(step_key, 14u));
+              const math::Vector sh =
+                  detail::rotate_around_axis(tip.heading, tip.pos, spread)
+                      .normalized();
+              const float shoot_arc = fmaxf(BRANCH_MAX_ARC_STEP * 3.0f,
+                                            rem_after * params.fork_scale);
+              seal_steered_tip_last_node(tip);
+              const uint8_t p_gen = handles[tip.block_slot].generation;
+              const auto *blk = block_at(tip.block_slot);
+              const uint8_t p_node = static_cast<uint8_t>(
+                  run_header(*blk, tip.run_index).node_count - 1u);
+              launch_chain(tip.pos, sh, math::Vector{}, false, shoot_arc,
+                           shoot_arc, static_cast<uint8_t>(tip.generation + 1u),
+                           static_cast<uint8_t>(tip.fork_order + 1u),
+                           tip.energy * 0.68f,
+                           tip.speed_scale * params.speed_scale, tip.root_hue,
+                           1, branch_mix_seed(step_key, 16u), next_q8, 0u,
+                           false, false, 0u, tip.block_slot, p_gen,
+                           tip.run_index, p_node, tip.ang_vel * 0.5f);
+            }
           }
         }
 
