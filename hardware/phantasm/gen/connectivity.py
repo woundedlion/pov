@@ -15,7 +15,7 @@ import sys
 
 import sexp
 from constraints import ROUTED_REVISION
-from kicad_common import (F, circle_arc, is_copper_pour, net_name, net_name_resolver,
+from kicad_common import (F, circle_arc, footprint_pose, is_copper_pour, net_name, net_name_resolver,
                           property_value, rotate_point)
 
 # Copper that lands this close counts as touching. KiCad snaps track ends to
@@ -398,9 +398,8 @@ def board_copper(root):
             raise ValueError(
                 f"footprint {reference} layer is {side or 'missing'}, not F.Cu; "
                 "pads are placed by rotation alone, never mirrored")
-        placement = sexp.val(footprint, "at")
-        origin = _xy(placement)
-        rotation = float(placement[2]) if len(placement) > 2 else 0.0
+        x, y, rotation = footprint_pose(footprint)
+        origin = (x, y)
         for pad in F(footprint, "pad"):
             net = resolve_net(pad)
             if net is None:
