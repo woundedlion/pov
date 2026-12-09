@@ -213,7 +213,9 @@ HS_FLASH_INLINE inline uint32_t branch_mix_seed(uint32_t seed, uint32_t salt) {
  * @return Uniform value in [0, 1).
  */
 HS_FLASH_INLINE inline float branch_seeded_unit(uint32_t seed, uint32_t salt) {
-  return static_cast<float>(branch_mix_seed(seed, salt)) *
+  // Largest binary32 integer below 2^32.
+  constexpr uint32_t MAX_HASH = 0xFFFFFF00u;
+  return static_cast<float>(std::min(branch_mix_seed(seed, salt), MAX_HASH)) *
          (1.0f / 4294967296.0f);
 }
 
