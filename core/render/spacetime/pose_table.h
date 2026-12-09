@@ -144,15 +144,18 @@ struct HistoryTurn {
   float rate;
 };
 
+/// Fast acos error allowance for the doubled quaternion turn angle.
+inline constexpr float PADDED_TURN_ACOS_PAD = 2.0f * math::FAST_ACOS_PEAK_ERROR;
+
 /** @brief Padded dot-product angle used by Plot's rotational culls.
  * @param previous Previous unit pose.
  * @param current Current unit pose.
  * @return Angle in radians, with the fast acos error pad for moving intervals. */
 HS_HOT_INLINE inline float padded_dot_turn(const math::Quaternion &previous,
                                            const math::Quaternion &current) {
-  constexpr float ACOS_ERROR_PAD = 1.02e-4f;
   const float cosine = fabsf(math::dot(previous, current));
-  return cosine < 1.0f ? 2.0f * math::fast_acos(cosine) + ACOS_ERROR_PAD : 0.0f;
+  return cosine < 1.0f ? 2.0f * math::fast_acos(cosine) + PADDED_TURN_ACOS_PAD
+                       : 0.0f;
 }
 
 /**
