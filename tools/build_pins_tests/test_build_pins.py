@@ -60,7 +60,7 @@ class AuthorityPresence(unittest.TestCase):
 
             with self.subTest(path=relative), unittest.mock.patch.object(
                     bp, "read_scanned", side_effect=changed):
-                errors = [error.replace("\\", "/") for error in bp.check_shared_literals()]
+                errors = bp.check_shared_literals()
                 self.assertTrue(any(error.startswith(f"{relative}:")
                                     and "differs from build_pins.py" in error
                                     for error in errors), errors)
@@ -138,7 +138,7 @@ class RequirementPins(unittest.TestCase):
         self.lock.write_text("ruff==98.0.0\n", encoding="utf-8")
         errors = self._check_pair()
         self.assertEqual(len(errors), 1)
-        self.assertIn("requirements/ruff.txt", errors[0].replace("\\", "/"))
+        self.assertIn("requirements/ruff.txt", errors[0])
         self.assertIn("99.0.0", errors[0])
         self.assertIn("98.0.0", errors[0])
 

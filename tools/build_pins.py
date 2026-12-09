@@ -35,6 +35,11 @@ from teensy_budget_schema import load_budgets
 ROOT = Path(__file__).resolve().parents[1]
 
 
+def repo_path(path: Path) -> str:
+    """Return a repository-relative path with forward slashes."""
+    return path.relative_to(ROOT).as_posix()
+
+
 def requirement_pin(name: str, package: str | None = None) -> str:
     """Read the single exact requirement from a tool's source manifest."""
     path = ROOT / "requirements" / f"{name}.in"
@@ -42,13 +47,13 @@ def requirement_pin(name: str, package: str | None = None) -> str:
     try:
         text = path.read_text(encoding="utf-8")
     except (OSError, UnicodeError) as error:
-        raise SystemExit(f"{path.relative_to(ROOT)}: cannot be read ({error})")
+        raise SystemExit(f"{repo_path(path)}: cannot be read ({error})")
     lines = [line.split("#", 1)[0].strip() for line in text.splitlines()]
     requirement = "\n".join(line for line in lines if line)
     found = re.fullmatch(rf"{re.escape(package)}==([0-9][\w.!+-]*)", requirement)
     if found is None:
         raise SystemExit(
-            f"{path.relative_to(ROOT)}: expected one exact {package}==VERSION pin")
+            f"{repo_path(path)}: expected one exact {package}==VERSION pin")
     return found.group(1)
 
 
@@ -330,7 +335,7 @@ def read_scanned(path: Path, errors: list[str]) -> str | None:
     try:
         return path.read_text(encoding="utf-8")
     except (OSError, UnicodeError) as error:
-        errors.append(f"{path.relative_to(ROOT)}: cannot be read ({error})")
+        errors.append(f"{repo_path(path)}: cannot be read ({error})")
         return None
 
 
@@ -435,7 +440,7 @@ LITERAL_AUTHORITIES = {
 
 def check_authorities(path, text, uses, authorities, errors):
     """Require each authority file to spell its named pin."""
-    relative = path.relative_to(ROOT).as_posix()
+    relative = repo_path(path)
     for name in {row[1] for row in uses}:
         if relative in authorities.get(name, ()) and not any(
                 re.search(row[0], text) for row in uses if row[1] == name):
@@ -459,7 +464,7 @@ def check_inline_pins() -> list[str]:
                     seen[pattern] += 1
                     if found != want:
                         errors.append(
-                            f"{path.relative_to(ROOT)}:{index}: {name} pinned to "
+                            f"{repo_path(path)}:{index}: {name} pinned to "
                             f"{want!r} but written {found!r}"
                         )
     for pattern, name, _ in INLINE_USES:
@@ -489,7 +494,7 @@ def check_shared_literals() -> list[str]:
                     occurrences += 1
                     if found != want:
                         errors.append(
-                            f"{path.relative_to(ROOT)}:{index}: {name} differs "
+                            f"{repo_path(path)}:{index}: {name} differs "
                             f"from build_pins.py: {found!r}"
                         )
         if not occurrences:
@@ -536,7 +541,7 @@ def check_engine_ranges() -> list[str]:
     """Return one error per manifest whose declared range excludes the pin."""
     errors: list[str] = []
     for path, keys, name in ENGINE_RANGES:
-        where = path.relative_to(ROOT)
+        where = repo_path(path)
         text = read_scanned(path, errors)
         if text is None:
             continue
@@ -648,7 +653,7 @@ def installed_sources() -> list[str]:
                 if (path.is_file()
                         and (not inclusions or any(matches(path, rule) for rule in inclusions))
                         and not any(matches(path, rule) for rule in exclusions)):
-                    sources.add(path.relative_to(ROOT).as_posix())
+                    sources.add(repo_path(path))
     return sorted(sources)
 
 
@@ -700,7 +705,7 @@ def check_consumers() -> int:
             continue
         for reference in references:
             if reference not in text:
-                errors.append(f"{path.relative_to(ROOT)}: missing {reference!r}")
+                errors.append(f"{repo_path(path)}: missing {reference!r}")
     duplicate_paths = set(workflow_files()) | set(CONSUMERS)
     for path in sorted(duplicate_paths):
         text = read_scanned(path, errors)
@@ -709,7 +714,7 @@ def check_consumers() -> int:
         for name, value in PINS.items():
             if duplicates_pin(text, name, value):
                 errors.append(
-                    f"{path.relative_to(ROOT)}: duplicates {name} pin {value}"
+                    f"{repo_path(path)}: duplicates {name} pin {value}"
                 )
     if errors:
         for error in errors:
