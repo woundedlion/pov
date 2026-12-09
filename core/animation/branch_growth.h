@@ -542,17 +542,15 @@ public:
    */
   void configure(const BranchingParams &params) {
     type = params.noise_type;
-    octaves = std::clamp<int>(params.octaves, 1, 5);
-    lacunarity = params.lacunarity;
-    gain = params.gain;
-    seed = params.seed;
+    const int octaves = std::clamp<int>(params.octaves, 1, 5);
+    const uint32_t seed = params.seed;
 
     scalar_fnl.SetNoiseType(FastNoiseLite::NoiseType_OpenSimplex2);
     scalar_fnl.SetFrequency(1.0f);
     scalar_fnl.SetSeed(static_cast<int>(seed));
     scalar_fnl.SetFractalOctaves(octaves);
-    scalar_fnl.SetFractalLacunarity(lacunarity);
-    scalar_fnl.SetFractalGain(gain);
+    scalar_fnl.SetFractalLacunarity(params.lacunarity);
+    scalar_fnl.SetFractalGain(params.gain);
     scalar_fnl.SetFractalType(type == BranchNoiseType::RIDGED
                                   ? FastNoiseLite::FractalType_Ridged
                                   : FastNoiseLite::FractalType_FBm);
@@ -659,10 +657,6 @@ private:
   FastNoiseLite scalar_fnl;
   FastNoiseLite warp_fnl;
   BranchNoiseType type = BranchNoiseType::NONE;
-  int octaves = 3;
-  float lacunarity = 2.0f;
-  float gain = 0.5f;
-  uint32_t seed = 1337u;
 };
 
 namespace detail {
@@ -1406,7 +1400,6 @@ public:
    * @param canvas Current animation canvas.
    */
   void step(Canvas &canvas) override {
-    (void)canvas;
     AnimationBase<BranchGrowth<W, POOL_BYTES, BLOCK_CAP, TIP_CAP,
                                EVENT_CAP>>::step(canvas);
     advance(1.0f);
@@ -4093,7 +4086,7 @@ private:
         tip.path_time_q8 = next_q8;
 
         const uint8_t n_u7 = quantize_noise_u7(scalar);
-        append_steered_node(tip, arc, n_u7);
+        append_steered_node(tip, n_u7);
 
         // Lateral side-shoot on every 4th hop.
         const float rem_after = tip.target_split_arc - tip.arc_since_split;
@@ -4185,8 +4178,7 @@ private:
     }
   }
 
-  void append_steered_node(BranchTip &tip, float arc, uint8_t noise_u7) {
-    (void)arc;
+  void append_steered_node(BranchTip &tip, uint8_t noise_u7) {
     if (tip.block_slot >= static_cast<uint16_t>(BLOCK_CAP) ||
         handles[tip.block_slot].state == 0u) {
       tip.reserved_nodes = 0u;
@@ -4198,7 +4190,6 @@ private:
         blk->is_scan() ? scan_run_limit : BRANCH_PLOT_RUN_NODES;
     const bool is_scan = blk->is_scan();
     math::Vector prev_join_p{};
-    uint32_t prev_join_birth_q8 = 0u;
     if (run_header(*blk, tip.run_index).node_count >= run_cap) {
       // Advance into the next pre-reserved continuation run in the same block.
       if (tip.run_index + 1u >= blk->run_count) {
@@ -4208,18 +4199,11 @@ private:
       }
       seal_steered_tip_last_node(tip);
       const BranchRunHeader &prev_rh = run_header(*blk, tip.run_index);
-      const uint32_t p_unit = prev_rh.time_unit_q8();
-      uint32_t prev_end_q8 = blk->base_time + prev_rh.start_offset;
-      for (uint8_t k = 0u; k < prev_rh.node_count; ++k) {
-        prev_end_q8 += static_cast<uint32_t>(
-                           read_plot_node(*blk, tip.run_index, k).hop_units) *
-                       p_unit;
-      }
+      const uint32_t prev_end_q8 = run_end_q8(*blk, tip.run_index, prev_rh);
       prev_join_p =
           read_plot_node(*blk, tip.run_index,
                          static_cast<uint8_t>(prev_rh.node_count - 1u))
               .pos();
-      prev_join_birth_q8 = prev_end_q8;
 
       ++tip.run_index;
       tip.scan_member_start = 0xFFu;
@@ -4305,7 +4289,6 @@ private:
                         .pos();
           }
           out_b = start_q8;
-          (void)prev_join_birth_q8;
           return;
         }
         uint32_t u_acc = 0u;
