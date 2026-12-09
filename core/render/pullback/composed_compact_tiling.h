@@ -282,11 +282,17 @@ public:
                         (slot.previous_thin || slot.solid == NO_SOLID) &&
                         records == EdgeEncoding::STORED;
     slot.previous_thin = thin;
-    if (slot.solid == live.solid &&
-        ((!settled && (thin || !slot.narrow)) ||
-         (slot.records == records && slot.narrow == narrow)))
+    Slot &outgoing = slots[1 - current];
+    if (!settled && slot.solid == live.solid) {
+      if (thin || !slot.narrow)
+        return false;
+      if (outgoing.solid == morph_from.solid && outgoing.solid != live.solid)
+        return refresh_pair(morph_from, live);
+    }
+    outgoing.solid = NO_SOLID;
+    if (slot.solid == live.solid && slot.records == records &&
+        slot.narrow == narrow)
       return false;
-    slots[1 - current].solid = NO_SOLID;
     build(slot, live, narrow, records, 0);
     return true;
   }
@@ -297,6 +303,36 @@ public:
    * @return True when this call rebuilt geometry. */
   HS_FLASH_MEMBER bool refresh(const Params &from, const Params &to) {
     morphed = true;
+    morph_from = from;
+    return refresh_pair(from, to);
+  }
+
+  /** @brief Kept edges whose solid and index serve a band.
+   * @param solid Registry solid ordinal.
+   * @param band Band a column draws.
+   * @return Indexed edges, or an empty view when no kept geometry serves. */
+  SphereTilingAnyEdgeView edges_for(uint8_t solid,
+                                    const SphereTilingEdgeBand &band) const {
+    for (const Slot &slot : slots)
+      if (slot.solid == solid && serves(slot, band))
+        return SphereTilingAnyEdgeView::of(slot.geometry, slot.records);
+    return {};
+  }
+
+  /** @brief Points a frame at this store.
+   * @tparam Frame Composed frame state.
+   * @param frame Frame to bind. */
+  template <typename Frame> void bind(Frame &frame) const {
+    frame.sphere_tiling = this;
+  }
+
+protected:
+  /** @brief Binds the store to its block.
+   * @param storage Block owned by the derived store. */
+  explicit SphereTilingEndpoints(std::span<uint8_t> storage) : block(storage) {}
+
+private:
+  HS_FLASH_MEMBER bool refresh_pair(const Params &from, const Params &to) {
     int source = serving(from, -1);
     int target = serving(to, source);
     if (target < 0 && source >= 0 && serves(slots[source], to))
@@ -327,31 +363,6 @@ public:
     return rebuilt;
   }
 
-  /** @brief Kept edges whose solid and index serve a band.
-   * @param solid Registry solid ordinal.
-   * @param band Band a column draws.
-   * @return Indexed edges, or an empty view when no kept geometry serves. */
-  SphereTilingAnyEdgeView edges_for(uint8_t solid,
-                                    const SphereTilingEdgeBand &band) const {
-    for (const Slot &slot : slots)
-      if (slot.solid == solid && serves(slot, band))
-        return SphereTilingAnyEdgeView::of(slot.geometry, slot.records);
-    return {};
-  }
-
-  /** @brief Points a frame at this store.
-   * @tparam Frame Composed frame state.
-   * @param frame Frame to bind. */
-  template <typename Frame> void bind(Frame &frame) const {
-    frame.sphere_tiling = this;
-  }
-
-protected:
-  /** @brief Binds the store to its block.
-   * @param storage Block owned by the derived store. */
-  explicit SphereTilingEndpoints(std::span<uint8_t> storage) : block(storage) {}
-
-private:
   static constexpr uint8_t NO_SOLID = UINT8_MAX;
 
   struct Slot {
@@ -422,6 +433,7 @@ private:
 
   std::span<uint8_t> block;
   std::array<Slot, 2> slots{};
+  Params morph_from{};
   uint8_t current = 0;
   bool morphed = false;
 };

@@ -459,6 +459,21 @@ inline void test_tiling_morph_retains_wide_index() {
   HS_EXPECT_FALSE(store->refresh(thin, thinner));
   HS_EXPECT_TRUE(store->refresh(wide));
   HS_EXPECT_FALSE(store->edges_for(wide.solid, wide_band).stored.edges.empty());
+
+  auto from = thin;
+  from.solid = 0;
+  auto to = thin;
+  to.solid = 31;
+  HS_EXPECT_TRUE(store->refresh(from, to));
+  HS_EXPECT_FALSE(store->edges_for(from.solid, thin_band).stored.edges.empty());
+  const auto incoming = store->edges_for(to.solid, thin_band).stored;
+  HS_EXPECT_FALSE(incoming.narrow.cells.empty());
+  to.line_thickness = wide.line_thickness;
+  HS_EXPECT_TRUE(store->refresh(to));
+  HS_EXPECT_FALSE(store->edges_for(from.solid, thin_band).stored.edges.empty());
+  HS_EXPECT_FALSE(store->edges_for(to.solid, wide_band).stored.edges.empty());
+  store->refresh(to);
+  HS_EXPECT_TRUE(store->edges_for(from.solid, thin_band).stored.edges.empty());
 }
 
 /** @brief Tiling Lerps between two solids, both ways, blend fresh
