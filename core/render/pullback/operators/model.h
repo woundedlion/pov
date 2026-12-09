@@ -1132,72 +1132,77 @@ constexpr OperatorDescriptor make_operator_descriptor() {
         Model::finish_source(input, 0.0f, params, ctx);
       };
   return OperatorDescriptor{
-      Model::ID,
-      Model::NAME,
-      carrier_id_of<typename Model::Input>(),
-      carrier_id_of<typename Model::Output>(),
-      SCHEMA<Model>.data(),
-      static_cast<uint16_t>(SCHEMA<Model>.size()),
-      OperatorRuntime{
-          {sizeof(Params), alignof(Params)},
-          {sizeof(Prepared), alignof(Prepared)},
-          {sizeof(State), alignof(State)},
-          &Adapter::construct_params,
-          &Adapter::init,
-          &Adapter::migrate,
-          &Adapter::destroy,
-          &Adapter::advance,
-          &Adapter::prepare,
-          &Adapter::run,
-          &Adapter::param_address,
-          &Adapter::validate,
-          &Adapter::capture_state,
-          &Adapter::restore_state,
-          Detail::model_plane_bound<Model>(),
-          &Adapter::sample_params,
-          Detail::model_sample_state<Model>(),
-          Detail::model_prepare_interval<Model>(),
-          Detail::model_interval_layout<Model>(),
-          Detail::model_modulation_key<Model>(),
-          Detail::model_temporal_hold_field<Model>(),
-          Detail::model_history_continuous<Model>(),
-          Detail::model_set_enum_blend<Model>(),
-          &Adapter::fold_strength,
-          Detail::model_translation_lattice<Model>(),
-          Detail::model_requires_edge_distance<Model>(),
-          [] {
-            if constexpr (HAS_SOURCE_SAMPLING)
-              return &Adapter::sample_source;
-            else
-              return nullptr;
-          }(),
-          [] {
-            if constexpr (HAS_SOURCE_SAMPLING)
-              return &Adapter::finish_source;
-            else
-              return nullptr;
-          }(),
-          [] {
-            if constexpr (requires { Model::blend_source_fields; }) {
-              static_assert(
-                  std::is_same_v<typename Model::Output, FieldSample>);
-              return &Model::blend_source_fields;
-            } else {
-              return nullptr;
-            }
-          }(),
-          Detail::model_prepare_reads_lattice<Model>(),
+      .operator_id = Model::ID,
+      .display_name = Model::NAME,
+      .input = carrier_id_of<typename Model::Input>(),
+      .output = carrier_id_of<typename Model::Output>(),
+      .schema = SCHEMA<Model>.data(),
+      .schema_count = static_cast<uint16_t>(SCHEMA<Model>.size()),
+      .runtime = OperatorRuntime{
+          .param = {sizeof(Params), alignof(Params)},
+          .prepared = {sizeof(Prepared), alignof(Prepared)},
+          .state = {sizeof(State), alignof(State)},
+          .construct_params = &Adapter::construct_params,
+          .init = &Adapter::init,
+          .migrate = &Adapter::migrate,
+          .destroy = &Adapter::destroy,
+          .advance = &Adapter::advance,
+          .prepare = &Adapter::prepare,
+          .run = &Adapter::run,
+          .param_address = &Adapter::param_address,
+          .validate = &Adapter::validate,
+          .capture_state = &Adapter::capture_state,
+          .restore_state = &Adapter::restore_state,
+          .plane_bound = Detail::model_plane_bound<Model>(),
+          .sample_params = &Adapter::sample_params,
+          .sample_state = Detail::model_sample_state<Model>(),
+          .prepare_interval = Detail::model_prepare_interval<Model>(),
+          .interval = Detail::model_interval_layout<Model>(),
+          .modulation_key = Detail::model_modulation_key<Model>(),
+          .temporal_hold_field = Detail::model_temporal_hold_field<Model>(),
+          .history_continuous = Detail::model_history_continuous<Model>(),
+          .set_enum_blend = Detail::model_set_enum_blend<Model>(),
+          .fold_strength = &Adapter::fold_strength,
+          .translation_lattice = Detail::model_translation_lattice<Model>(),
+          .requires_edge_distance =
+              Detail::model_requires_edge_distance<Model>(),
+          .sample_source =
+              [] {
+                if constexpr (HAS_SOURCE_SAMPLING)
+                  return &Adapter::sample_source;
+                else
+                  return nullptr;
+              }(),
+          .finish_source =
+              [] {
+                if constexpr (HAS_SOURCE_SAMPLING)
+                  return &Adapter::finish_source;
+                else
+                  return nullptr;
+              }(),
+          .blend_source_fields =
+              [] {
+                if constexpr (requires { Model::blend_source_fields; }) {
+                  static_assert(
+                      std::is_same_v<typename Model::Output, FieldSample>);
+                  return &Model::blend_source_fields;
+                } else {
+                  return nullptr;
+                }
+              }(),
+          .prepare_reads_lattice = Detail::model_prepare_reads_lattice<Model>(),
       },
-      Detail::model_approximate<Model>(),
-      Detail::model_oracle<Model>(),
-      Detail::model_metrics<Model>(),
-      Detail::model_metric_count<Model>(),
-      [] {
-        if constexpr (requires { Model::EDGE_DISTANCE_AVAILABLE; })
-          return Model::EDGE_DISTANCE_AVAILABLE;
-        else
-          return false;
-      }(),
+      .approximate = Detail::model_approximate<Model>(),
+      .oracle = Detail::model_oracle<Model>(),
+      .metrics = Detail::model_metrics<Model>(),
+      .metric_count = Detail::model_metric_count<Model>(),
+      .edge_distance_available =
+          [] {
+            if constexpr (requires { Model::EDGE_DISTANCE_AVAILABLE; })
+              return Model::EDGE_DISTANCE_AVAILABLE;
+            else
+              return false;
+          }(),
   };
 }
 

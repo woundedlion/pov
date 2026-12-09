@@ -11,6 +11,7 @@
  *        expanding rings.
  */
 
+#include "core/render/spacetime/field.h"
 #include "core/platform/effect_identity.h"
 #include "core/animation/orientation.h"
 #include "core/engine/engine.h"
@@ -310,14 +311,13 @@ private:
   void draw_ring(Canvas &c, float opacity) {
     const RingEndpoint current{orientation.get(), amplitude, warp_phase,
                                t_global};
-    RingEndpoint start = has_ring_history ? previous_ring : current;
+    RingEndpoint start = ring_history.start(current);
     if (warp_reset) {
       start.amplitude = current.amplitude;
       start.phase = current.phase;
       start.frame = current.frame;
     }
-    previous_ring = current;
-    has_ring_history = true;
+    ring_history.capture(current);
     warp_reset = false;
     // Master alpha below one slider LSB: skip rasterizing. The warp and spin still
     // advance in draw_frame(), so the ring reappears in place when alpha rises.
@@ -382,8 +382,7 @@ private:
     float phase = 0.0f;     /**< Drawn spatial phase, radians. */
     int frame = 0;          /**< Drawn modulation frame. */
   };
-  RingEndpoint previous_ring;    /**< Last sprite draw's endpoint. */
-  bool has_ring_history = false; /**< The sprite has drawn an endpoint. */
+  Spacetime::Retained<RingEndpoint> ring_history;
   bool warp_reset = false; /**< A fire changed the warp since the last draw. */
 
   BakedPaletteStorage palette; /**< Ring-shading LUT, keyed by dot(X, v). */

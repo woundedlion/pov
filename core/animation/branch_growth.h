@@ -16,6 +16,7 @@
 #include <cstdint>
 #include <cstring>
 #include <limits>
+#include <utility>
 
 #include "core/animation/animation.h"
 #include "core/math/3dmath.h"
@@ -154,6 +155,8 @@ struct BranchingParams {
   float line_width = 2.4f;                       ///< Half-width in pixels.
   float width_taper = 0.78f;                     ///< Generation width taper.
   float glow_intensity = 1.15f;                  ///< Core glow intensity.
+
+  bool operator==(const BranchingParams &) const = default;
 };
 
 /// Fixed-point time shift: 1/256 frame resolution.
@@ -446,7 +449,7 @@ struct BranchTip {
   uint8_t generation = 0u; ///< Chain generation depth.
   uint8_t fork_order = 0u; ///< Side-shoot order (0 for main/apical).
   uint8_t flags = 0u;      ///< Active/apical/relay flags.
-  uint8_t step_mod4 = 0u;  ///< Steered side-shoot step counter mod 4.
+
   uint8_t scan_member_start =
       0xFFu; ///< Run node index starting current open Scan member (0xFF = parent join).
   uint8_t pad[2]{}; ///< Alignment padding.
@@ -478,7 +481,6 @@ enum class BranchEventKind : uint8_t {
   CHAIN_END = 0,     ///< A chain finishes growing.
   FORK_START = 1,    ///< A scheduled midpoint fork starts growing.
   FORK_END = 2,      ///< A midpoint fork finishes growing.
-  CHAIN_START = 3,   ///< A chain (steered/side-shoot) starts growing.
   SIM_SPAWN = 4,     ///< Continuous periodic root spawn.
   BURST_RESPAWN = 5, ///< Burst wave respawn after cooldown.
 };
@@ -539,8 +541,6 @@ public:
    */
   void configure(const BranchingParams &params) {
     type = params.noise_type;
-    steering = params.steering_mode;
-    scale = params.noise_scale;
     octaves = std::clamp<int>(params.octaves, 1, 5);
     lacunarity = params.lacunarity;
     gain = params.gain;
@@ -665,8 +665,6 @@ private:
   FastNoiseLite scalar_fnl;
   FastNoiseLite warp_fnl;
   BranchNoiseType type = BranchNoiseType::NONE;
-  BranchSteeringMode steering = BranchSteeringMode::DEFLECT;
-  float scale = 1.0f;
   int octaves = 3;
   float lacunarity = 2.0f;
   float gain = 0.5f;
@@ -917,7 +915,6 @@ struct PlanBuildScratch {
     uint8_t parent_node; ///< Node index within the parent run.
     uint8_t energy_u8;   ///< Energy in [0, 1] encoded as [0, 255].
     uint8_t gen_flags;   ///< Generation in the low nibble, run flags above.
-    uint8_t sort_order;  ///< Reserved sort-order byte.
   };
   static_assert(sizeof(RunDesc) == 16);
 
@@ -951,7 +948,6 @@ struct PlanBuildScratch {
   uint8_t run_order[MAX_RUNS];  ///< Kept run indices in expiry order.
   uint8_t old_to_new[MAX_RUNS]; ///< Build-to-packed index map, 0xFF if absent.
   uint8_t chain_fork_order[MAX_RUNS]; ///< Nesting level used for run pruning.
-  uint8_t run_chain_idx[MAX_RUNS];    ///< Reserved run-to-chain index storage.
 };
 
 static_assert(sizeof(PlanBuildScratch) <= DEFAULT_SCRATCH_A_SIZE,
@@ -1252,7 +1248,7 @@ public:
 
     // Clear pending events so old scheduled forks/spawns never fire.
     event_count = 0;
-    last_all_idle_q8 = 0;
+
     burst_pending = false;
 
     set_params(new_params);
@@ -1465,10 +1461,9 @@ public:
     const BranchHandle &h = handles[slot];
     if (h.state == 0u || h.generation != expected_gen)
       return nullptr;
-    const size_t off = static_cast<size_t>(h.offset_words) * 4u;
-    if (off + sizeof(BranchBlockHeader) > pool_used)
+    if (block_offset(h) + sizeof(BranchBlockHeader) > pool_used)
       return nullptr;
-    return reinterpret_cast<const BranchBlockHeader *>(pool_buf + off);
+    return block_at(slot);
   }
 
   /**
@@ -1702,6 +1697,26 @@ private:
     return p;
   }
 
+  static size_t block_offset(const BranchHandle &handle) {
+    return static_cast<size_t>(handle.offset_words) * 4u;
+  }
+
+  const BranchBlockHeader *block_at(uint16_t slot) const {
+    HS_AUDIT_CHECK(slot < static_cast<uint16_t>(BLOCK_CAP) &&
+                   handles[slot].state != 0u);
+    return reinterpret_cast<const BranchBlockHeader *>(
+        pool_buf + block_offset(handles[slot]));
+  }
+
+  BranchBlockHeader *block_at(uint16_t slot) {
+    return const_cast<BranchBlockHeader *>(std::as_const(*this).block_at(slot));
+  }
+
+  BranchRunHeader &mutable_run_header(BranchBlockHeader &block,
+                                      uint8_t run) const {
+    return const_cast<BranchRunHeader &>(run_header(block, run));
+  }
+
   void clear_storage() {
     pool_used = 0;
     event_count = 0;
@@ -1715,7 +1730,7 @@ private:
     spawn_counter = 0u;
     growing_chain_count = 0u;
     active_tip_count = 0u;
-    last_all_idle_q8 = 0u;
+
     burst_pending = false;
 
     for (int i = 0; i < BLOCK_CAP; ++i) {
@@ -1895,7 +1910,7 @@ private:
                       0u});
         } else {
           burst_pending = true;
-          last_all_idle_q8 = frame_start;
+
           const uint32_t wait_q8 = seconds_to_q8(0.92f * params.fade_seconds);
           push_event({frame_start + wait_q8, next_serial++, 0xFFFFu,
                       static_cast<uint8_t>(BranchEventKind::BURST_RESPAWN),
@@ -2063,7 +2078,7 @@ private:
     sub(frame_start_ticks);
     sub(frame_end_ticks);
     sub(phase_base_q8);
-    sub(last_all_idle_q8);
+
     for (int i = 0; i < TIP_CAP; ++i) {
       if (tips[i].active())
         sub(tips[i].path_time_q8);
@@ -2208,7 +2223,6 @@ private:
   }
 
   struct PlanBuildContext {
-    BranchGrowth *self = nullptr;
     detail::PlanBuildScratch *scratch = nullptr;
     math::Vector loop_off{};
     uint16_t node_count = 0u;
@@ -2222,7 +2236,7 @@ private:
     uint8_t cur_run_nodes = 0u;
     uint8_t max_run_nodes = 64u;
     uint8_t effective_max = 0u;
-    uint32_t motif_base = 2u;
+
     uint32_t dropped_forks = 0u;
     bool aborted = false;
   };
@@ -2660,7 +2674,6 @@ private:
     ScratchScope guard(scratch_arena_a);
     auto *scratch = scratch_arena_a.allocate_n<detail::PlanBuildScratch>(1);
     PlanBuildContext ctx{};
-    ctx.self = this;
     ctx.scratch = scratch;
     ctx.loop_off = loop_offset_at(base_q8);
     ctx.max_run_nodes = params.stroke == BranchStroke::SCAN
@@ -2700,8 +2713,7 @@ private:
         0xFFu,
         0u,
         static_cast<uint8_t>(lroundf(hs::clamp(energy, 0.0f, 1.0f) * 255.0f)),
-        static_cast<uint8_t>((generation & 0x0Fu) | BRANCH_RUN_OWNS_FIRST),
-        0u};
+        static_cast<uint8_t>((generation & 0x0Fu) | BRANCH_RUN_OWNS_FIRST)};
     scratch->chain_fork_order[0] = 0u;
     ctx.run_count = 1u;
     ctx.cur_run_idx = 0u;
@@ -2786,8 +2798,7 @@ private:
                                 static_cast<uint8_t>(lroundf(
                                     hs::clamp(qf.energy, 0.0f, 1.0f) * 255.0f)),
                                 static_cast<uint8_t>((qf.tree_depth & 0x0Fu) |
-                                                     BRANCH_RUN_OWNS_FIRST),
-                                0u};
+                                                     BRANCH_RUN_OWNS_FIRST)};
         scratch->chain_fork_order[f_run] = qf.fork_order;
         ctx.cur_run_idx = f_run;
         ctx.cur_birth_q8 = fork_start_q8;
@@ -3365,24 +3376,6 @@ private:
       }
       break;
     }
-    case BranchEventKind::CHAIN_START: {
-      const uint16_t tip_idx = ev.block_slot;
-      if (tip_idx >= static_cast<uint16_t>(TIP_CAP) || !tips[tip_idx].active())
-        break;
-      BranchTip &t = tips[tip_idx];
-      if (t.growing())
-        break;
-      if (growing_chain_count >= params.max_active_tips) {
-        // Refused side-shoot: mark its reserved run dead and release tip.
-        mark_tip_run_dead(t);
-        free_tip(tip_idx);
-        ++stats_data.dropped_forks;
-        break;
-      }
-      t.flags |= BranchTip::FLAG_GROWING;
-      ++growing_chain_count;
-      break;
-    }
     case BranchEventKind::CHAIN_END: {
       const uint16_t tip_idx = ev.block_slot;
       if (tip_idx >= static_cast<uint16_t>(TIP_CAP) || !tips[tip_idx].active())
@@ -3391,10 +3384,7 @@ private:
       free_tip(tip_idx);
       if (finished.block_slot < static_cast<uint16_t>(BLOCK_CAP) &&
           handles[finished.block_slot].state != 0u) {
-        auto *fblk = reinterpret_cast<BranchBlockHeader *>(
-            pool_buf +
-            static_cast<size_t>(handles[finished.block_slot].offset_words) *
-                4u);
+        auto *fblk = block_at(finished.block_slot);
         fblk->flags = static_cast<uint8_t>(fblk->flags & ~BRANCH_BLOCK_GROWING);
       }
 
@@ -3418,12 +3408,9 @@ private:
       const uint16_t slot = ev.block_slot;
       if (slot >= static_cast<uint16_t>(BLOCK_CAP) || handles[slot].state == 0u)
         break;
-      auto *blk = reinterpret_cast<BranchBlockHeader *>(
-          pool_buf + static_cast<size_t>(handles[slot].offset_words) * 4u);
+      auto *blk = block_at(slot);
       if (ev.ordinal >= blk->retired_count && ev.ordinal < blk->run_count) {
-        auto *runs = reinterpret_cast<BranchRunHeader *>(
-            reinterpret_cast<uint8_t *>(blk) + sizeof(BranchBlockHeader));
-        BranchRunHeader &rh = runs[ev.ordinal - blk->dropped_count];
+        const BranchRunHeader &rh = run_header(*blk, ev.ordinal);
         if (!rh.is_dead()) {
           if (growing_chain_count >= params.max_active_tips) {
             mark_fork_subtree_dead(*blk, ev.ordinal);
@@ -3442,8 +3429,7 @@ private:
       const uint16_t slot = ev.block_slot;
       if (slot >= static_cast<uint16_t>(BLOCK_CAP) || handles[slot].state == 0u)
         break;
-      auto *blk = reinterpret_cast<BranchBlockHeader *>(
-          pool_buf + static_cast<size_t>(handles[slot].offset_words) * 4u);
+      auto *blk = block_at(slot);
       if (ev.ordinal >= blk->retired_count && ev.ordinal < blk->run_count) {
         const BranchRunHeader &rh = run_header(*blk, ev.ordinal);
         if (!rh.is_dead() && growing_chain_count > 0u)
@@ -3452,20 +3438,6 @@ private:
       post_next_block_event(*blk, ev.time_q8, ev.kind, ev.ordinal, false);
       break;
     }
-    }
-  }
-
-  void mark_tip_run_dead(const BranchTip &t) {
-    if (t.block_slot >= static_cast<uint16_t>(BLOCK_CAP) ||
-        handles[t.block_slot].state == 0u)
-      return;
-    auto *blk = reinterpret_cast<BranchBlockHeader *>(
-        pool_buf +
-        static_cast<size_t>(handles[t.block_slot].offset_words) * 4u);
-    if (t.run_index >= blk->dropped_count && t.run_index < blk->run_count) {
-      auto *runs = reinterpret_cast<BranchRunHeader *>(
-          reinterpret_cast<uint8_t *>(blk) + sizeof(BranchBlockHeader));
-      runs[t.run_index - blk->dropped_count].gen_and_flags |= BRANCH_RUN_DEAD;
     }
   }
 
@@ -3541,12 +3513,7 @@ private:
         parent.block_slot < static_cast<uint16_t>(BLOCK_CAP) &&
                 handles[parent.block_slot].state != 0u
             ? static_cast<uint8_t>(
-                  run_header(*reinterpret_cast<const BranchBlockHeader *>(
-                                 pool_buf +
-                                 static_cast<size_t>(
-                                     handles[parent.block_slot].offset_words) *
-                                     4u),
-                             parent.run_index)
+                  run_header(*block_at(parent.block_slot), parent.run_index)
                       .node_count -
                   1u)
             : 0u;
@@ -3652,12 +3619,7 @@ private:
         leaf.block_slot < static_cast<uint16_t>(BLOCK_CAP) &&
                 handles[leaf.block_slot].state != 0u
             ? static_cast<uint8_t>(
-                  run_header(*reinterpret_cast<const BranchBlockHeader *>(
-                                 pool_buf +
-                                 static_cast<size_t>(
-                                     handles[leaf.block_slot].offset_words) *
-                                     4u),
-                             leaf.run_index)
+                  run_header(*block_at(leaf.block_slot), leaf.run_index)
                       .node_count -
                   1u)
             : 0u;
@@ -3799,9 +3761,7 @@ private:
         parent_run >= pblk->run_count)
       return;
     const size_t off = run_payload_offset(*pblk, parent_run);
-    uint8_t *base =
-        pool_buf + static_cast<size_t>(handles[parent_slot].offset_words) * 4u +
-        off;
+    uint8_t *base = reinterpret_cast<uint8_t *>(block_at(parent_slot)) + off;
     const auto *grp = reinterpret_cast<const BranchScanGroupRecord *>(base);
     auto *jents = reinterpret_cast<BranchJoinedEntry *>(
         base + sizeof(BranchScanGroupRecord));
@@ -3912,8 +3872,6 @@ private:
           (r == 0u ? BRANCH_RUN_OWNS_FIRST
                    : (BRANCH_RUN_CONTINUATION | BRANCH_RUN_DEAD)));
     }
-    BranchRunHeader *const rh = &runs[0];
-    (void)rh;
 
     const float n0 =
         noise.sample_scalar(start_p, params.noise_scale,
@@ -4076,9 +4034,7 @@ private:
                                           rem_after * params.fork_scale);
             seal_steered_tip_last_node(tip);
             const uint8_t p_gen = handles[tip.block_slot].generation;
-            const auto *blk = reinterpret_cast<const BranchBlockHeader *>(
-                pool_buf +
-                static_cast<size_t>(handles[tip.block_slot].offset_words) * 4u);
+            const auto *blk = block_at(tip.block_slot);
             const uint8_t p_node = static_cast<uint8_t>(
                 run_header(*blk, tip.run_index).node_count - 1u);
             launch_chain(tip.pos, sh, math::Vector{}, false, shoot_arc,
@@ -4099,9 +4055,7 @@ private:
           uint32_t serial = next_serial++;
           if (tip.block_slot < static_cast<uint16_t>(BLOCK_CAP) &&
               handles[tip.block_slot].state != 0u) {
-            auto *fblk = reinterpret_cast<BranchBlockHeader *>(
-                pool_buf +
-                static_cast<size_t>(handles[tip.block_slot].offset_words) * 4u);
+            auto *fblk = block_at(tip.block_slot);
             fblk->flags =
                 static_cast<uint8_t>(fblk->flags & ~BRANCH_BLOCK_GROWING);
             serial = fblk->serial;
@@ -4118,10 +4072,8 @@ private:
     if (tip.block_slot >= static_cast<uint16_t>(BLOCK_CAP) ||
         handles[tip.block_slot].state == 0u)
       return;
-    uint8_t *blk_ptr =
-        pool_buf +
-        static_cast<size_t>(handles[tip.block_slot].offset_words) * 4u;
-    const auto *blk = reinterpret_cast<const BranchBlockHeader *>(blk_ptr);
+    auto *blk = block_at(tip.block_slot);
+    auto *blk_ptr = reinterpret_cast<uint8_t *>(blk);
     if (!blk->is_scan() || tip.run_index < blk->dropped_count ||
         tip.run_index >= blk->run_count)
       return;
@@ -4150,18 +4102,14 @@ private:
       tip.reserved_nodes = 0u;
       return;
     }
-    uint8_t *blk_ptr =
-        pool_buf +
-        static_cast<size_t>(handles[tip.block_slot].offset_words) * 4u;
-    auto *blk = reinterpret_cast<BranchBlockHeader *>(blk_ptr);
-    auto *runs = reinterpret_cast<BranchRunHeader *>(blk_ptr +
-                                                     sizeof(BranchBlockHeader));
+    auto *blk = block_at(tip.block_slot);
+    auto *blk_ptr = reinterpret_cast<uint8_t *>(blk);
     const uint8_t run_cap =
         blk->is_scan() ? scan_run_limit : BRANCH_PLOT_RUN_NODES;
     const bool is_scan = blk->is_scan();
     math::Vector prev_join_p{};
     uint32_t prev_join_birth_q8 = 0u;
-    if (runs[tip.run_index - blk->dropped_count].node_count >= run_cap) {
+    if (run_header(*blk, tip.run_index).node_count >= run_cap) {
       // Advance into the next pre-reserved continuation run in the same block.
       if (tip.run_index + 1u >= blk->run_count) {
         seal_steered_tip_last_node(tip);
@@ -4169,7 +4117,7 @@ private:
         return;
       }
       seal_steered_tip_last_node(tip);
-      const BranchRunHeader &prev_rh = runs[tip.run_index - blk->dropped_count];
+      const BranchRunHeader &prev_rh = run_header(*blk, tip.run_index);
       const uint32_t p_unit = prev_rh.time_unit_q8();
       uint32_t prev_end_q8 = blk->base_time + prev_rh.start_offset;
       for (uint8_t k = 0u; k < prev_rh.node_count; ++k) {
@@ -4185,7 +4133,7 @@ private:
 
       ++tip.run_index;
       tip.scan_member_start = 0xFFu;
-      BranchRunHeader &nrh = runs[tip.run_index - blk->dropped_count];
+      BranchRunHeader &nrh = mutable_run_header(*blk, tip.run_index);
       nrh.gen_and_flags =
           static_cast<uint8_t>(nrh.gen_and_flags & ~BRANCH_RUN_DEAD);
       const uint32_t rel_off =
@@ -4206,7 +4154,7 @@ private:
       }
     }
 
-    BranchRunHeader &rh = runs[tip.run_index - blk->dropped_count];
+    BranchRunHeader &rh = mutable_run_header(*blk, tip.run_index);
     const uint32_t unit = rh.time_unit_q8();
     const uint32_t start_q8 = blk->base_time + rh.start_offset;
     const uint32_t cum = tip.path_time_q8 - start_q8;
@@ -4465,7 +4413,7 @@ private:
   uint32_t spawn_counter = 0u;
   uint32_t growing_chain_count = 0u;
   uint32_t active_tip_count = 0u;
-  uint32_t last_all_idle_q8 = 0u;
+
   bool burst_pending = false;
 
   uint32_t phase_base_q8 = 0u;

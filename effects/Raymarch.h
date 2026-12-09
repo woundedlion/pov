@@ -20,6 +20,7 @@
 #include "core/pattern/sphere_lut.h"
 #include "core/control/choreography.h"
 #include "core/engine/engine.h"
+#include "core/render/spacetime/field.h"
 #include "core/render/pullback/runtime_seeds.h"
 #include "core/render/sdf/volume.h"
 #include "core/render/spacetime/pose_table.h"
@@ -549,17 +550,15 @@ private:
     float spin_angle = spin_phase * math::TWO_PI_F;
     math::Quaternion spin_q = math::make_rotation(math::X_AXIS, spin_angle);
 
-    // Each object's placement and palette scroll at the previous draw,
-    // interpolated per column.
-    const float previous_spin = spin_drawn ? drawn_spin_phase : spin_phase;
+    const SpinEndpoint spin_end{spin_phase, palette_phase};
+    const SpinEndpoint spin_start = spin_history.start(spin_end);
     const float palette_step =
-        spin_drawn ? std::remainder(palette_phase - drawn_palette_phase, 1.0f)
-                   : 0.0f;
-    drawn_spin_phase = spin_phase;
-    drawn_palette_phase = palette_phase;
-    spin_drawn = true;
+        spin_history.initialized
+            ? std::remainder(spin_end.palette - spin_start.palette, 1.0f)
+            : 0.0f;
+    spin_history.capture(spin_end);
     const math::Quaternion previous_spin_q =
-        math::make_rotation(math::X_AXIS, previous_spin * math::TWO_PI_F);
+        math::make_rotation(math::X_AXIS, spin_start.spin * math::TWO_PI_F);
     ScratchScope column_guard(scratch_arena_a);
     Scan::VolumeColumns<W> *columns = nullptr;
     ColumnShading *shading = nullptr;
@@ -719,11 +718,13 @@ private:
   math::Orientation<> camera;
   VolumeSpin *volume_spins = nullptr;
   PaletteState *palette_state = nullptr;
-  float spin_phase = 0.0f;       // torus tumble phase, [0,1) -> [0,2pi) radians
-  float drawn_spin_phase = 0.0f; // spin_phase of the last draw
-  bool spin_drawn = false;       // whether a draw has happened
-  float palette_phase = 0.0f;    // baked-palette scroll offset, [0,1) cycles
-  float drawn_palette_phase = 0.0f; // palette_phase of the last draw
+  struct SpinEndpoint {
+    float spin = 0.0f;
+    float palette = 0.0f;
+  };
+  Spacetime::Retained<SpinEndpoint> spin_history;
+  float spin_phase = 0.0f;    // torus tumble phase, [0,1) -> [0,2pi) radians
+  float palette_phase = 0.0f; // baked-palette scroll offset, [0,1) cycles
   float hue_noise_phase = 0.0f;
   bool hue_noise_moved = false; // the latest rebake replaced a drawn table
   int active_count = 0;

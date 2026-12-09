@@ -30,12 +30,10 @@ struct LayerComposite {
    *        in [0, 1].
    */
   void add(const Pixel &color, float coverage) {
-    HS_AUDIT_CHECK(coverage >= 0.0f && coverage <= 1.0f);
-    const float weight = remaining * coverage;
-    red += static_cast<float>(color.r) * weight;
-    green += static_cast<float>(color.g) * weight;
-    blue += static_cast<float>(color.b) * weight;
-    remaining *= 1.0f - coverage;
+    const float rgb[3] = {static_cast<float>(color.r),
+                          static_cast<float>(color.g),
+                          static_cast<float>(color.b)};
+    add(rgb, coverage);
   }
 
   /**

@@ -381,10 +381,11 @@ inline void ThrustersWhiteBox::check_temporal_rings() {
       const float phase = effect.warp_phase;
       effect.draw_frame();
       effect.advance_display();
-      HS_EXPECT_EQ(effect.previous_ring.pose, pose);
-      HS_EXPECT_EQ(effect.previous_ring.amplitude, amplitude);
-      HS_EXPECT_EQ(effect.previous_ring.phase, phase);
-      HS_EXPECT_EQ(effect.previous_ring.frame, frame + 1);
+      const auto &previous = effect.ring_history.previous;
+      HS_EXPECT_EQ(previous.pose, pose);
+      HS_EXPECT_EQ(previous.amplitude, amplitude);
+      HS_EXPECT_EQ(previous.phase, phase);
+      HS_EXPECT_EQ(previous.frame, frame + 1);
     }
   }
   for (const auto &[scenario, label] : {
@@ -417,14 +418,17 @@ inline void ThrustersWhiteBox::check_temporal_rings() {
         effect.amplitude = 0.45f;
         effect.warp_phase = 0.27f;
         effect.t_global = scenario == Scenario::MAIN_FRAME_WRAP ? 0 : 5;
-        effect.previous_ring = {first, 0.48f, 0.27f,
-                                scenario == Scenario::MAIN_FRAME_WRAP ? 31 : 4};
-        effect.has_ring_history = scenario != Scenario::MAIN_NO_HISTORY;
+        const auto previous = typename FX::RingEndpoint{
+            first, 0.48f, 0.27f,
+            scenario == Scenario::MAIN_FRAME_WRAP ? 31 : 4};
+        const bool has_history = scenario != Scenario::MAIN_NO_HISTORY;
+        if (has_history)
+          effect.ring_history.capture(previous);
         if (scenario == Scenario::MAIN_FIRE_HOLD)
           effect.on_fire_thruster();
         const auto current = typename FX::RingEndpoint{
             last, effect.amplitude, effect.warp_phase, effect.t_global};
-        auto start = effect.has_ring_history ? effect.previous_ring : current;
+        auto start = has_history ? previous : current;
         if (scenario == Scenario::MAIN_FIRE_HOLD) {
           start.amplitude = current.amplitude;
           start.phase = current.phase;

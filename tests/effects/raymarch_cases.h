@@ -88,9 +88,7 @@ struct RaymarchWhiteBox {
   template <int W, int H>
   static std::vector<Pixel> draw_from(Raymarch<W, H> &fx, float previous_spin,
                                       float previous_palette) {
-    fx.drawn_spin_phase = previous_spin;
-    fx.drawn_palette_phase = previous_palette;
-    fx.spin_drawn = true;
+    fx.spin_history.capture({previous_spin, previous_palette});
     fx.hue_noise_moved = false;
     return draw_captured<W, H>(fx, [&](Canvas &canvas) { fx.draw_fn(canvas); });
   }
@@ -163,8 +161,8 @@ struct RaymarchWhiteBox {
     return fx.palette_phase;
   }
   template <int W, int H>
-  static float drawn_palette_phase(const Raymarch<W, H> &fx) {
-    return fx.drawn_palette_phase;
+  static float retained_palette_phase(const Raymarch<W, H> &fx) {
+    return fx.spin_history.previous.palette;
   }
   template <int W, int H> static float spin_phase(const Raymarch<W, H> &fx) {
     return fx.spin_phase;
@@ -235,7 +233,7 @@ inline void test_raymarch_lighting_and_palette_at_column_time() {
   Raymarch<W, H> fx;
   fx.init();
   hs_test::run_frames(fx, 6);
-  HS_EXPECT_EQ(WB::drawn_palette_phase(fx), WB::palette_phase(fx));
+  HS_EXPECT_EQ(WB::retained_palette_phase(fx), WB::palette_phase(fx));
 
   constexpr float PALETTE_STEP = 0.04f;
   WB::set_palette_phase(fx, 0.02f);

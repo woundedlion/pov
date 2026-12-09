@@ -217,7 +217,7 @@ inline Vector slerp(const Vector &v1, const Vector &v2, float t) {
   if (d < -1.0f + math::TOLERANCE &&
       (d <= -1.0f || distance_squared(v1, -v2) < math::EPS_BLEND_LEN_SQ)) {
     // The endpoint sum detects cancellation without acos amplifying unit error.
-    Vector axis = cross(least_parallel_axis(v1), v1).normalized();
+    const Vector axis = -perpendicular_axis(v1);
     return rotate(v1, make_rotation(axis, t * PI_F));
   }
   float theta = fast_acos(d);

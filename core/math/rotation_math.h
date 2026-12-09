@@ -226,11 +226,8 @@ inline Quaternion make_rotation(const Vector &from, const Vector &to) {
   // axis we normalize through stays well-conditioned. Keyed on |cross|², not d:
   // d's ~1e-7 absolute error near -1 exceeds the crossover, so a raw-dot gate
   // misses exact antipodes whose float dot rounds above -1.
-  if (d < 0.0f && dot(axis, axis) < math::EPS_ANTIPARALLEL_SQ) {
-    Vector perp = cross(least_parallel_axis(from), from);
-    perp.normalize();
-    return make_rotation(perp, PI_F);
-  }
+  if (d < 0.0f && dot(axis, axis) < math::EPS_ANTIPARALLEL_SQ)
+    return make_rotation(-perpendicular_axis(from), PI_F);
 
   // |q|² = (1 + d)² + |cross|² >= EPS_ANTIPARALLEL_SQ, so normalized() is safe.
   return Quaternion(1.0f + d, axis).normalized();

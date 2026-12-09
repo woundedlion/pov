@@ -187,116 +187,93 @@ struct BranchForest {
     ScratchScope scratch_scope(scratch_arena_a);
     BlockWork work = alloc_block_work();
 
-    for (const Animation::BranchBlockHeader *b = forest.first_block(); b;
-         b = forest.next_block(b)) {
-      if (b->slot == 0xFFFFu || b->retired_count >= b->run_count)
-        continue;
-      if constexpr (!IncludeScan) {
-        if (b->is_scan())
-          continue;
+    auto visit_chain = [&](const Animation::BranchBlockHeader *b,
+                           uint8_t head_r,
+                           const ChainSlice &slice) HS_HOT_INLINE {
+      const float slot_run_id =
+          static_cast<float>((static_cast<uint32_t>(b->slot) << 8) | head_r);
+      const BranchChainMeta meta{
+          .block_slot = b->slot,
+          .head_run = head_r,
+          .generation = slice.generation,
+          .depth_norm_scale = b->depth_norm_scale_u8,
+          .fade_curve = b->fade_curve(),
+          .life_frames = static_cast<float>(slice.life_q8) * INV_TIME_SCALE,
+          .frame_span_frames = frame_span_frames,
+          .energy = slice.energy,
+          .root_hue = b->root_hue(),
+          .depth_norm = slice.depth_norm};
+      bind_chain(meta);
+      if (slice.vis_start == slice.vis_end) {
+        if (!slice.keep_root)
+          return;
+        DecodedNode only{};
+        load_node(forest, *b, slice, slice.vis_start, work.births_tmp, only);
+        Fragment frag;
+        frag.pos = to_world(only.pos);
+        frag.v0 = 1.0f;
+        frag.v1 = static_cast<float>(
+                      static_cast<int32_t>(frame_start_q8 - only.birth_q8)) *
+                  INV_TIME_SCALE;
+        frag.v2 = slot_run_id;
+        frag.v3 = only.noise_unit;
+        frag.age = 0.0f;
+        if constexpr (HOIST_CULL) {
+          if (clip_active) {
+            const math::PixelCoords pc = math::vector_to_pixel<W, H>(frag.pos);
+            if (!antialiased_dot_visible_in_clip<W, H>(cr, xc, pc.y, pc.x))
+              return;
+          }
+        }
+        Polyline::plot_point(pipeline, canvas, frag, fragment_shader);
+        return;
       }
 
-      build_next_cont(forest, *b, work.next_cont);
+      const float prog_denom =
+          slice.has_cut_tip
+              ? (static_cast<float>(slice.last_born_global) + slice.cut_u)
+              : static_cast<float>(
+                    slice.last_born_global > 0u ? slice.last_born_global : 1u);
+      const float inv_prog_denom =
+          prog_denom > 0.0f ? (1.0f / prog_denom) : 1.0f;
 
-      for (uint8_t head_r = b->retired_count; head_r < b->run_count; ++head_r) {
-        ChainSlice slice;
-        if (!assemble_chain(forest, *b, head_r, eval_q8, eval_q8, work, slice))
-          continue;
+      auto visit_piece = [&](uint16_t lo, uint16_t hi, size_t piece_len,
+                             bool is_last_piece) HS_HOT_INLINE {
+        const bool omit_end = !is_last_piece || !slice.keep_root;
 
-        const float slot_run_id =
-            static_cast<float>((static_cast<uint32_t>(b->slot) << 8) | head_r);
-        const BranchChainMeta meta{
-            .block_slot = b->slot,
-            .head_run = head_r,
-            .generation = slice.generation,
-            .depth_norm_scale = b->depth_norm_scale_u8,
-            .fade_curve = b->fade_curve(),
-            .life_frames = static_cast<float>(slice.life_q8) * INV_TIME_SCALE,
-            .frame_span_frames = frame_span_frames,
-            .energy = slice.energy,
-            .root_hue = b->root_hue(),
-            .depth_norm = slice.depth_norm};
-        bind_chain(meta);
+        ScratchScope piece_scope(scratch_arena_a);
+        auto *decoded = scratch_arena_a.allocate_n<DecodedNode>(piece_len);
+        unpack_piece_tip_to_root(forest, *b, slice, lo, hi, work.births_tmp,
+                                 decoded);
 
-        const uint16_t total_vis = slice.vis_end - slice.vis_start + 1u;
-        if (total_vis == 1u) {
-          if (!slice.keep_root)
-            continue;
-          DecodedNode only{};
-          load_node(forest, *b, slice, slice.vis_start, work.births_tmp, only);
-          Fragment frag;
-          frag.pos = to_world(only.pos);
-          frag.v0 = 1.0f;
-          frag.v1 = static_cast<float>(
-                        static_cast<int32_t>(frame_start_q8 - only.birth_q8)) *
-                    INV_TIME_SCALE;
-          frag.v2 = slot_run_id;
-          frag.v3 = only.noise_unit;
-          frag.age = 0.0f;
-          if constexpr (HOIST_CULL) {
-            if (clip_active) {
-              const math::PixelCoords pc =
-                  math::vector_to_pixel<W, H>(frag.pos);
-              if (!antialiased_dot_visible_in_clip<W, H>(cr, xc, pc.y, pc.x))
-                continue;
-            }
+        Fragments trail(scratch_arena_a, piece_len);
+        for (size_t k = 0; k < piece_len; ++k) {
+          const uint16_t g = static_cast<uint16_t>(hi - k);
+          const DecodedNode &dn = decoded[k];
+          Fragment f;
+          f.pos = to_world(dn.pos);
+          if (slice.has_cut_tip && g == slice.vis_end) {
+            f.v0 = 1.0f;
+          } else {
+            f.v0 = static_cast<float>(g) * inv_prog_denom;
           }
-          Polyline::plot_point(pipeline, canvas, frag, fragment_shader);
-          continue;
+          f.v1 = static_cast<float>(
+                     static_cast<int32_t>(frame_start_q8 - dn.birth_q8)) *
+                 INV_TIME_SCALE;
+          f.v2 = slot_run_id;
+          f.v3 = dn.noise_unit;
+          f.age = 0.0f;
+          trail.push_back(f);
         }
 
-        const float prog_denom =
-            slice.has_cut_tip
-                ? (static_cast<float>(slice.last_born_global) + slice.cut_u)
-                : static_cast<float>(slice.last_born_global > 0u
-                                         ? slice.last_born_global
-                                         : 1u);
-        const float inv_prog_denom =
-            prog_denom > 0.0f ? (1.0f / prog_denom) : 1.0f;
-
-        uint16_t hi = slice.vis_end;
-        while (hi > slice.vis_start) {
-          const uint16_t max_step = static_cast<uint16_t>(PIECE_MAX_NODES - 1);
-          const uint16_t lo = (hi - slice.vis_start > max_step)
-                                  ? static_cast<uint16_t>(hi - max_step)
-                                  : slice.vis_start;
-          const size_t piece_len = static_cast<size_t>(hi - lo + 1u);
-          const bool is_last_piece = (lo == slice.vis_start);
-          const bool omit_end = !is_last_piece || !slice.keep_root;
-
-          ScratchScope piece_scope(scratch_arena_a);
-          auto *decoded = scratch_arena_a.allocate_n<DecodedNode>(piece_len);
-          unpack_piece_tip_to_root(forest, *b, slice, lo, hi, work.births_tmp,
-                                   decoded);
-
-          Fragments trail(scratch_arena_a, piece_len);
-          for (size_t k = 0; k < piece_len; ++k) {
-            const uint16_t g = static_cast<uint16_t>(hi - k);
-            const DecodedNode &dn = decoded[k];
-            Fragment f;
-            f.pos = to_world(dn.pos);
-            if (slice.has_cut_tip && g == slice.vis_end) {
-              f.v0 = 1.0f;
-            } else {
-              f.v0 = static_cast<float>(g) * inv_prog_denom;
-            }
-            f.v1 = static_cast<float>(
-                       static_cast<int32_t>(frame_start_q8 - dn.birth_q8)) *
-                   INV_TIME_SCALE;
-            f.v2 = slot_run_id;
-            f.v3 = dn.noise_unit;
-            f.age = 0.0f;
-            trail.push_back(f);
-          }
-
-          std::nullptr_t no_deferred = nullptr;
-          Polyline::draw_prepared<W, H, HOIST_CULL, true, true>(
-              pipeline, canvas, cartesian_clip, clip_active, trail, empty_orig,
-              false, fragment_shader, no_deferred, omit_end);
-          hi = lo;
-        }
-      }
-    }
+        std::nullptr_t no_deferred = nullptr;
+        Polyline::draw_prepared<W, H, HOIST_CULL, true, true>(
+            pipeline, canvas, cartesian_clip, clip_active, trail, empty_orig,
+            false, fragment_shader, no_deferred, omit_end);
+      };
+      for_each_piece<PIECE_MAX_NODES>(slice, visit_piece);
+    };
+    for_each_chain<IncludeScan>(forest, eval_q8, eval_q8, work, visit_chain);
   }
 
   /**
@@ -384,139 +361,95 @@ struct BranchForest {
             };
             auto flush = [&]() HS_HOT_INLINE { draw.flush(flush_color, 0.0f); };
 
-            for (const Animation::BranchBlockHeader *b = forest.first_block();
-                 b; b = forest.next_block(b)) {
-              if (b->slot == 0xFFFFu || b->retired_count >= b->run_count)
-                continue;
-              if constexpr (!IncludeScan) {
-                if (b->is_scan())
-                  continue;
+            auto visit_chain = [&](const Animation::BranchBlockHeader *b,
+                                   uint8_t,
+                                   const ChainSlice &slice) HS_HOT_INLINE {
+              const BranchChainAttr base_attr = chain_attr(*b, slice);
+              if (slice.vis_start == slice.vis_end) {
+                if (!slice.keep_root)
+                  return;
+                DecodedNode only{};
+                load_node(forest, *b, slice, slice.vis_start, work.births_tmp,
+                          only);
+                const math::Vector w_end =
+                    EdgeWorldsheet::normalize(end_pose.apply(only.pos));
+                const math::Vector w_start =
+                    EdgeWorldsheet::normalize(start_pose.apply(only.pos));
+                const float age_start = static_cast<float>(static_cast<int32_t>(
+                                            frame_start_q8 - only.birth_q8)) *
+                                        INV_TIME_SCALE;
+                auto start_fn = [&]() HS_HOT_INLINE { return w_start; };
+                auto root_shade = [&](float time) HS_HOT_INLINE {
+                  return shade_sample(base_attr, age_start, only.noise_unit,
+                                      time);
+                };
+                draw.point_route().plot(point_sink, canvas, w_end, start_fn,
+                                        root_shade);
+                return;
               }
 
-              build_next_cont(forest, *b, work.next_cont);
+              auto visit_piece = [&](uint16_t lo, uint16_t hi, size_t piece_len,
+                                     bool is_last_piece) HS_HOT_INLINE {
+                unpack_piece_tip_to_root(forest, *b, slice, lo, hi,
+                                         work.births_tmp, decoded);
 
-              for (uint8_t head_r = b->retired_count; head_r < b->run_count;
-                   ++head_r) {
-                ChainSlice slice;
-                if (!assemble_chain(forest, *b, head_r, frame_start_q8,
-                                    frame_end_q8, work, slice))
-                  continue;
+                for (size_t k = 0; k < piece_len; ++k) {
+                  const DecodedNode &dn = decoded[k];
+                  sources[k] = dn.pos;
+                  starts[k] =
+                      EdgeWorldsheet::normalize(start_pose.apply(dn.pos));
+                  world[k] = EdgeWorldsheet::normalize(end_pose.apply(dn.pos));
+                  attrs[k] = node_attr(base_attr, frame_start_q8, dn);
+                }
 
-                const float life_frames =
-                    static_cast<float>(slice.life_q8) * INV_TIME_SCALE;
-                const BranchChainAttr base_attr = BranchChainAttr::make(
-                    0.0f, 0.0f, life_frames, slice.generation, b->fade_curve(),
-                    b->depth_norm_scale_u8, slice.energy_u8, b->root_hue_u8);
+                chunk.begin_chain(hi == slice.vis_end ? piece_len : 0u, flush);
 
-                const uint16_t total_vis = slice.vis_end - slice.vis_start + 1u;
-                if (total_vis == 1u) {
-                  if (!slice.keep_root)
+                auto store = [&](size_t slot, size_t source) HS_HOT_INLINE {
+                  chunk.position(slot) = sources[source];
+                  chunk.template attribute<0>(slot) = attrs[source];
+                };
+
+                for (size_t e = 0; e + 1 < piece_len; ++e) {
+                  const size_t head = e;
+                  const size_t tail = e + 1;
+                  const math::Vector pair[2] = {world[head], world[tail]};
+                  if (cull.rejects(pair, 2, spin))
                     continue;
-                  DecodedNode only{};
-                  load_node(forest, *b, slice, slice.vis_start, work.births_tmp,
-                            only);
-                  const math::Vector w_end =
-                      EdgeWorldsheet::normalize(end_pose.apply(only.pos));
-                  const math::Vector w_start =
-                      EdgeWorldsheet::normalize(start_pose.apply(only.pos));
-                  const float age_start =
-                      static_cast<float>(static_cast<int32_t>(frame_start_q8 -
-                                                              only.birth_q8)) *
-                      INV_TIME_SCALE;
-                  auto start_fn = [&]() HS_HOT_INLINE { return w_start; };
+                  const BranchChainAttr &ha = attrs[head];
+                  const BranchChainAttr &ta = attrs[tail];
+                  draw.plot_edge(
+                      point_sink,
+                      {static_cast<uint16_t>(head),
+                       static_cast<uint16_t>(tail)},
+                      {starts[head], starts[tail]}, {world[head], world[tail]},
+                      STEADY_POINTS,
+                      [&](float s, float time) HS_HOT_INLINE {
+                        const float age_start =
+                            ha.age_start_frames +
+                            (ta.age_start_frames - ha.age_start_frames) * s;
+                        const float noise =
+                            ha.noise_unit + (ta.noise_unit - ha.noise_unit) * s;
+                        return shade_sample(ha, age_start, noise, time);
+                      },
+                      store, flush, &end_to_start);
+                }
+
+                if (is_last_piece && slice.keep_root) {
+                  const size_t r = piece_len - 1u;
+                  const BranchChainAttr &ra = attrs[r];
+                  auto start_fn = [&]() HS_HOT_INLINE { return starts[r]; };
                   auto root_shade = [&](float time) HS_HOT_INLINE {
-                    return shade_sample(base_attr, age_start, only.noise_unit,
+                    return shade_sample(ra, ra.age_start_frames, ra.noise_unit,
                                         time);
                   };
-                  draw.point_route().plot(point_sink, canvas, w_end, start_fn,
-                                          root_shade);
-                  continue;
+                  draw.point_route().plot(point_sink, canvas, world[r],
+                                          start_fn, root_shade);
                 }
-
-                uint16_t hi = slice.vis_end;
-                bool first_piece = true;
-                while (hi > slice.vis_start) {
-                  const uint16_t max_step =
-                      static_cast<uint16_t>(PIECE_MAX_NODES - 1);
-                  const uint16_t lo = (hi - slice.vis_start > max_step)
-                                          ? static_cast<uint16_t>(hi - max_step)
-                                          : slice.vis_start;
-                  const size_t piece_len = static_cast<size_t>(hi - lo + 1u);
-                  const bool is_last_piece = (lo == slice.vis_start);
-
-                  unpack_piece_tip_to_root(forest, *b, slice, lo, hi,
-                                           work.births_tmp, decoded);
-
-                  for (size_t k = 0; k < piece_len; ++k) {
-                    const DecodedNode &dn = decoded[k];
-                    sources[k] = dn.pos;
-                    starts[k] =
-                        EdgeWorldsheet::normalize(start_pose.apply(dn.pos));
-                    world[k] =
-                        EdgeWorldsheet::normalize(end_pose.apply(dn.pos));
-                    BranchChainAttr va = base_attr;
-                    va.age_start_frames =
-                        static_cast<float>(static_cast<int32_t>(frame_start_q8 -
-                                                                dn.birth_q8)) *
-                        INV_TIME_SCALE;
-                    va.noise_unit = dn.noise_unit;
-                    attrs[k] = va;
-                  }
-
-                  if (first_piece) {
-                    chunk.begin_chain(piece_len, flush);
-                    first_piece = false;
-                  } else {
-                    chunk.begin_chain(0u, flush);
-                  }
-
-                  auto store = [&](size_t slot, size_t source) HS_HOT_INLINE {
-                    chunk.position(slot) = sources[source];
-                    chunk.template attribute<0>(slot) = attrs[source];
-                  };
-
-                  for (size_t e = 0; e + 1 < piece_len; ++e) {
-                    const size_t head = e;
-                    const size_t tail = e + 1;
-                    const math::Vector pair[2] = {world[head], world[tail]};
-                    if (cull.rejects(pair, 2, spin))
-                      continue;
-                    const BranchChainAttr &ha = attrs[head];
-                    const BranchChainAttr &ta = attrs[tail];
-                    draw.plot_edge(
-                        point_sink,
-                        {static_cast<uint16_t>(head),
-                         static_cast<uint16_t>(tail)},
-                        {starts[head], starts[tail]},
-                        {world[head], world[tail]}, STEADY_POINTS,
-                        [&](float s, float time) HS_HOT_INLINE {
-                          const float age_start =
-                              ha.age_start_frames +
-                              (ta.age_start_frames - ha.age_start_frames) * s;
-                          const float noise =
-                              ha.noise_unit +
-                              (ta.noise_unit - ha.noise_unit) * s;
-                          return shade_sample(ha, age_start, noise, time);
-                        },
-                        store, flush, &end_to_start);
-                  }
-
-                  if (is_last_piece && slice.keep_root) {
-                    const size_t r = piece_len - 1u;
-                    const BranchChainAttr &ra = attrs[r];
-                    auto start_fn = [&]() HS_HOT_INLINE { return starts[r]; };
-                    auto root_shade = [&](float time) HS_HOT_INLINE {
-                      return shade_sample(ra, ra.age_start_frames,
-                                          ra.noise_unit, time);
-                    };
-                    draw.point_route().plot(point_sink, canvas, world[r],
-                                            start_fn, root_shade);
-                  }
-
-                  hi = lo;
-                }
-              }
-            }
+              };
+              for_each_piece<PIECE_MAX_NODES>(slice, visit_piece);
+            };
+            for_each_chain<IncludeScan>(forest, frame_start_q8, frame_end_q8,
+                                        work, visit_chain);
             flush();
           });
     };
@@ -537,96 +470,56 @@ struct BranchForest {
           scratch_arena_a.allocate_n<BranchChainAttr>(PIECE_MAX_NODES);
       auto *decoded = scratch_arena_a.allocate_n<DecodedNode>(PIECE_MAX_NODES);
 
-      for (const Animation::BranchBlockHeader *b = forest.first_block(); b;
-           b = forest.next_block(b)) {
-        if (b->slot == 0xFFFFu || b->retired_count >= b->run_count)
-          continue;
-        if constexpr (!IncludeScan) {
-          if (b->is_scan())
-            continue;
+      auto visit_chain = [&](const Animation::BranchBlockHeader *b, uint8_t,
+                             const ChainSlice &slice) HS_HOT_INLINE {
+        const BranchChainAttr base_attr = chain_attr(*b, slice);
+        if (slice.vis_start == slice.vis_end) {
+          if (!slice.keep_root)
+            return;
+          DecodedNode only{};
+          load_node(forest, *b, slice, slice.vis_start, work.births_tmp, only);
+          sources[0] = only.pos;
+          attrs[0] = node_attr(base_attr, frame_start_q8, only);
+          auto edge_shade = [&](size_t, size_t, float, float time) {
+            return shade_sample(attrs[0], attrs[0].age_start_frames,
+                                attrs[0].noise_unit, time);
+          };
+          Polyline::draw_forward_polyline_piece<W, H>(
+              timed_pipeline, canvas, {sources, size_t{1}}, edge_shade, false);
+          return;
         }
 
-        build_next_cont(forest, *b, work.next_cont);
+        auto visit_piece = [&](uint16_t lo, uint16_t hi, size_t piece_len,
+                               bool is_last_piece) HS_HOT_INLINE {
+          const bool omit_end = !is_last_piece || !slice.keep_root;
 
-        for (uint8_t head_r = b->retired_count; head_r < b->run_count;
-             ++head_r) {
-          ChainSlice slice;
-          if (!assemble_chain(forest, *b, head_r, frame_start_q8, frame_end_q8,
-                              work, slice))
-            continue;
+          unpack_piece_tip_to_root(forest, *b, slice, lo, hi, work.births_tmp,
+                                   decoded);
 
-          const float life_frames =
-              static_cast<float>(slice.life_q8) * INV_TIME_SCALE;
-          const BranchChainAttr base_attr = BranchChainAttr::make(
-              0.0f, 0.0f, life_frames, slice.generation, b->fade_curve(),
-              b->depth_norm_scale_u8, slice.energy_u8, b->root_hue_u8);
-
-          const uint16_t total_vis = slice.vis_end - slice.vis_start + 1u;
-          if (total_vis == 1u) {
-            if (!slice.keep_root)
-              continue;
-            DecodedNode only{};
-            load_node(forest, *b, slice, slice.vis_start, work.births_tmp,
-                      only);
-            sources[0] = only.pos;
-            attrs[0] = base_attr;
-            attrs[0].age_start_frames = static_cast<float>(static_cast<int32_t>(
-                                            frame_start_q8 - only.birth_q8)) *
-                                        INV_TIME_SCALE;
-            attrs[0].noise_unit = only.noise_unit;
-            auto edge_shade = [&](size_t, size_t, float, float time) {
-              return shade_sample(attrs[0], attrs[0].age_start_frames,
-                                  attrs[0].noise_unit, time);
-            };
-            Polyline::draw_forward_polyline_piece<W, H>(timed_pipeline, canvas,
-                                                        {sources, size_t{1}},
-                                                        edge_shade, false);
-            continue;
+          for (size_t k = 0; k < piece_len; ++k) {
+            const DecodedNode &dn = decoded[k];
+            sources[k] = dn.pos;
+            attrs[k] = node_attr(base_attr, frame_start_q8, dn);
           }
 
-          uint16_t hi = slice.vis_end;
-          while (hi > slice.vis_start) {
-            const uint16_t max_step =
-                static_cast<uint16_t>(PIECE_MAX_NODES - 1);
-            const uint16_t lo = (hi - slice.vis_start > max_step)
-                                    ? static_cast<uint16_t>(hi - max_step)
-                                    : slice.vis_start;
-            const size_t piece_len = static_cast<size_t>(hi - lo + 1u);
-            const bool is_last_piece = (lo == slice.vis_start);
-            const bool omit_end = !is_last_piece || !slice.keep_root;
-
-            unpack_piece_tip_to_root(forest, *b, slice, lo, hi, work.births_tmp,
-                                     decoded);
-
-            for (size_t k = 0; k < piece_len; ++k) {
-              const DecodedNode &dn = decoded[k];
-              sources[k] = dn.pos;
-              BranchChainAttr va = base_attr;
-              va.age_start_frames = static_cast<float>(static_cast<int32_t>(
-                                        frame_start_q8 - dn.birth_q8)) *
-                                    INV_TIME_SCALE;
-              va.noise_unit = dn.noise_unit;
-              attrs[k] = va;
-            }
-
-            auto edge_shade = [&](size_t head, size_t tail, float s,
-                                  float time) {
-              const BranchChainAttr &ha = attrs[head];
-              const BranchChainAttr &ta = attrs[tail];
-              const float age_start =
-                  ha.age_start_frames +
-                  (ta.age_start_frames - ha.age_start_frames) * s;
-              const float noise =
-                  ha.noise_unit + (ta.noise_unit - ha.noise_unit) * s;
-              return shade_sample(ha, age_start, noise, time);
-            };
-            Polyline::draw_forward_polyline_piece<W, H>(timed_pipeline, canvas,
-                                                        {sources, piece_len},
-                                                        edge_shade, omit_end);
-            hi = lo;
-          }
-        }
-      }
+          auto edge_shade = [&](size_t head, size_t tail, float s, float time) {
+            const BranchChainAttr &ha = attrs[head];
+            const BranchChainAttr &ta = attrs[tail];
+            const float age_start =
+                ha.age_start_frames +
+                (ta.age_start_frames - ha.age_start_frames) * s;
+            const float noise =
+                ha.noise_unit + (ta.noise_unit - ha.noise_unit) * s;
+            return shade_sample(ha, age_start, noise, time);
+          };
+          Polyline::draw_forward_polyline_piece<W, H>(timed_pipeline, canvas,
+                                                      {sources, piece_len},
+                                                      edge_shade, omit_end);
+        };
+        for_each_piece<PIECE_MAX_NODES>(slice, visit_piece);
+      };
+      for_each_chain<IncludeScan>(forest, frame_start_q8, frame_end_q8, work,
+                                  visit_chain);
     }
   }
 
@@ -685,6 +578,59 @@ private:
     float depth_norm = 0.0f;
     uint32_t life_q8 = 1u;
   };
+
+  template <bool IncludeScan, typename ForestT, typename Visit>
+  static HS_HOT_INLINE void
+  for_each_chain(const ForestT &forest, uint32_t eval_start, uint32_t eval_end,
+                 BlockWork &work, Visit &&visit) {
+    for (const auto *b = forest.first_block(); b; b = forest.next_block(b)) {
+      if (b->slot == 0xFFFFu || b->retired_count >= b->run_count)
+        continue;
+      if constexpr (!IncludeScan) {
+        if (b->is_scan())
+          continue;
+      }
+
+      build_next_cont(forest, *b, work.next_cont);
+      for (uint8_t head = b->retired_count; head < b->run_count; ++head) {
+        ChainSlice slice;
+        if (assemble_chain(forest, *b, head, eval_start, eval_end, work, slice))
+          visit(b, head, slice);
+      }
+    }
+  }
+
+  template <size_t PieceMax, typename Visit>
+  static HS_HOT_INLINE void for_each_piece(const ChainSlice &slice,
+                                           Visit &&visit) {
+    constexpr uint16_t MAX_STEP = static_cast<uint16_t>(PieceMax - 1);
+    uint16_t hi = slice.vis_end;
+    while (hi > slice.vis_start) {
+      const uint16_t lo = hi - slice.vis_start > MAX_STEP
+                              ? static_cast<uint16_t>(hi - MAX_STEP)
+                              : slice.vis_start;
+      visit(lo, hi, static_cast<size_t>(hi - lo + 1u), lo == slice.vis_start);
+      hi = lo;
+    }
+  }
+
+  static HS_HOT_INLINE BranchChainAttr chain_attr(
+      const Animation::BranchBlockHeader &block, const ChainSlice &slice) {
+    return BranchChainAttr::make(
+        0.0f, 0.0f, static_cast<float>(slice.life_q8) * INV_TIME_SCALE,
+        slice.generation, block.fade_curve(), block.depth_norm_scale_u8,
+        slice.energy_u8, block.root_hue_u8);
+  }
+
+  static HS_HOT_INLINE BranchChainAttr node_attr(BranchChainAttr attr,
+                                                 uint32_t frame_start_q8,
+                                                 const DecodedNode &node) {
+    attr.age_start_frames = static_cast<float>(static_cast<int32_t>(
+                                frame_start_q8 - node.birth_q8)) *
+                            INV_TIME_SCALE;
+    attr.noise_unit = node.noise_unit;
+    return attr;
+  }
 
   template <typename ForestT>
   static HS_HOT_INLINE void

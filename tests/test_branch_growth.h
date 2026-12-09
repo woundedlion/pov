@@ -411,8 +411,6 @@ inline void test_event_total_order() {
       100u, 1u, 1u, static_cast<uint8_t>(BranchEventKind::FORK_START), 0u};
   const BranchEvent fe_ev{100u, 1u, 1u,
                           static_cast<uint8_t>(BranchEventKind::FORK_END), 0u};
-  const BranchEvent cs_ev{
-      100u, 2u, 1u, static_cast<uint8_t>(BranchEventKind::CHAIN_START), 0u};
   const BranchEvent sp_ev{100u, 3u, 1u,
                           static_cast<uint8_t>(BranchEventKind::SIM_SPAWN), 0u};
   const BranchEvent br_ev{
@@ -420,8 +418,7 @@ inline void test_event_total_order() {
 
   HS_EXPECT_TRUE(end_ev.precedes(fs_ev));
   HS_EXPECT_TRUE(fs_ev.precedes(fe_ev));
-  HS_EXPECT_TRUE(fe_ev.precedes(cs_ev));
-  HS_EXPECT_TRUE(cs_ev.precedes(sp_ev));
+  HS_EXPECT_TRUE(fe_ev.precedes(sp_ev));
   HS_EXPECT_TRUE(sp_ev.precedes(br_ev));
 
   const BranchEvent s1{100u, 1u, 0u,

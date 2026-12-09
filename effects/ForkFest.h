@@ -1098,46 +1098,13 @@ private:
            a.fork_depth != b.fork_depth || a.seed != b.seed;
   }
 
-  static constexpr bool params_equal(const Params &a, const Params &b) {
-    return a.growth_mode == b.growth_mode && a.root_layout == b.root_layout &&
-           a.seeds == b.seeds && a.max_depth == b.max_depth &&
-           a.branches == b.branches &&
-           a.branch_angle_rad == b.branch_angle_rad &&
-           a.asymmetry == b.asymmetry && a.spiral == b.spiral &&
-           a.span_arc == b.span_arc && a.fork_scale == b.fork_scale &&
-           a.speed_scale == b.speed_scale && a.angle_jitter == b.angle_jitter &&
-           a.interval_jitter == b.interval_jitter &&
-           a.termination_chance == b.termination_chance &&
-           a.midpoint_mode == b.midpoint_mode &&
-           a.subdivisions == b.subdivisions && a.fork_depth == b.fork_depth &&
-           a.jaggedness == b.jaggedness && a.roughness == b.roughness &&
-           a.midpoint_fork == b.midpoint_fork &&
-           a.midpoint_bias == b.midpoint_bias &&
-           a.leader_bias == b.leader_bias && a.tropism == b.tropism &&
-           a.growth_speed == b.growth_speed && a.spawn_rate == b.spawn_rate &&
-           a.max_active_tips == b.max_active_tips &&
-           a.fade_curve == b.fade_curve && a.fade_seconds == b.fade_seconds &&
-           a.fork_ttl == b.fork_ttl && a.noise_type == b.noise_type &&
-           a.steering_mode == b.steering_mode &&
-           a.animate_noise == b.animate_noise &&
-           a.noise_drift == b.noise_drift && a.noise_scale == b.noise_scale &&
-           a.noise_strength == b.noise_strength &&
-           a.noise_speed == b.noise_speed && a.octaves == b.octaves &&
-           a.lacunarity == b.lacunarity && a.gain == b.gain &&
-           a.smoothing == b.smoothing && a.seed == b.seed &&
-           a.color_mode == b.color_mode && a.palette == b.palette &&
-           a.stroke == b.stroke && a.line_width == b.line_width &&
-           a.width_taper == b.width_taper &&
-           a.glow_intensity == b.glow_intensity;
-  }
-
   void adopt_params(const Params &target) {
     params = target;
     sync_params_to_forest();
   }
 
   void sync_params_to_forest() {
-    if (!forest_ready || params_equal(params, applied_params))
+    if (!forest_ready || params == applied_params)
       return;
     if (is_structural_change(applied_params, params))
       forest->commit_structural(params);

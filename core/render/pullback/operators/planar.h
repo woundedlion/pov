@@ -191,7 +191,15 @@ struct PlanarSampleParams : SampleCrossingParams {
           .enum_ids = Source::SpiralSourceParams::COORDINATE_SYSTEM_IDS,
           .gated_by = nullptr,
           .gate_values = 0}});
-  static_assert(FIELDS.size() + TOPOLOGY.size() + EXTRA_SCHEMA.size() == 28);
+  static_assert(EXTRA_SCHEMA.size() ==
+                    Source::GridSourceParams::FIELDS.size() +
+                        Source::AuthoredTwinWaveSourceParams::FIELDS.size() +
+                        Source::BandsSourceParams::FIELDS.size() +
+                        Source::SpiralSourceParams::FIELDS.size() +
+                        Source::TessellationSourceParams::FIELDS.size() +
+                        Source::NoiseSourceParams::FIELDS.size() + 1 &&
+                std::string_view(EXTRA_SCHEMA.back().id) ==
+                    PlanarDetail::SPIRAL_COORDINATE_SYSTEM);
 
   /** @brief Finds a namespaced field's storage.
    * @param index Index within the extra schema.
