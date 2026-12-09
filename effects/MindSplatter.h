@@ -778,113 +778,116 @@ private:
     const float inv_max_life =
         1.0f / static_cast<float>(particle_system.max_life);
     const float cap = particle_system.motion_cap;
-    const auto cull = Plot::SweptEdgeCull<W>::template of<H>(canvas);
-    const float spin = timed_filters.sweep_arc();
-    const Spacetime::PoseTable &poses = *timed_filters.pose_table(canvas);
-    const math::RotationMatrix start_pose = poses.at(0);
-    const math::RotationMatrix end_pose = poses.at(poses.times());
-    const math::RotationMatrix end_to_start =
-        math::rotation_between(end_pose, start_pose);
+    const float prepared_sweep = timed_filters.sweep_arc();
+    const Spacetime::PoseTable *poses = timed_filters.pose_table(canvas);
     filters.prepare(canvas);
 
-    ScratchScope chunk_scope(scratch_arena_a);
-    Plot::ColumnChainDraw<W, H, COLUMN_CHUNK_VERTICES, decltype(timed_filters),
-                          TrailVertex>
-        draw(scratch_arena_a, timed_filters, canvas,
-             stretch * cap + 2.0f * shift + spin, &poses, spin);
-    auto &chunk = draw.chunk;
-    static_assert(TRAIL_POINTS <= COLUMN_CHUNK_VERTICES,
-                  "a whole trail must fit one begin_chain");
-    auto *trail = scratch_arena_a.allocate_n<TrailVertex>(TRAIL_POINTS);
-    auto *starts = scratch_arena_a.allocate_n<math::Vector>(TRAIL_POINTS);
-    auto *warped = scratch_arena_a.allocate_n<math::Vector>(TRAIL_POINTS);
-    auto *world = scratch_arena_a.allocate_n<math::Vector>(TRAIL_POINTS);
-    float chunk_motion = 0.0f;
+    auto emit = [&](const auto &cull, float spin,
+                    const math::RotationMatrix &start_pose,
+                    const math::RotationMatrix &end_pose,
+                    const math::RotationMatrix &end_to_start,
+                    auto &draw) HS_HOT_INLINE {
+      auto &chunk = draw.chunk;
+      static_assert(TRAIL_POINTS <= COLUMN_CHUNK_VERTICES,
+                    "a whole trail must fit one begin_chain");
+      auto *trail = scratch_arena_a.allocate_n<TrailVertex>(TRAIL_POINTS);
+      auto *starts = scratch_arena_a.allocate_n<math::Vector>(TRAIL_POINTS);
+      auto *warped = scratch_arena_a.allocate_n<math::Vector>(TRAIL_POINTS);
+      auto *world = scratch_arena_a.allocate_n<math::Vector>(TRAIL_POINTS);
+      float chunk_motion = 0.0f;
 
-    Render::FractionCache maps([this](float t) { return warp.params_at(t); });
-    auto path = [&](size_t i, float t) HS_HOT_FLASH_MEMBER {
-      const math::Vector source =
-          source_at(chunk.template attribute<0>(i), 1.0f - t);
-      return warped_frame ? math::mobius_transform(source, maps.at(t)) : source;
-    };
-    auto vertex_path = [&](size_t i) HS_HOT_FLASH_MEMBER {
-      const float turn = chunk.template attribute<0>(i).turn;
-      return turn == 0.0f
-                 ? Spacetime::PathBound::translated_point(shift,
-                                                          chunk.position(i).y)
-                 : Spacetime::PathBound::warped_great_circle(turn, shift,
-                                                             reach);
-    };
-    auto shade = [](const TrailVertex &head, const TrailVertex &tail,
-                    float s) HS_HOT_INLINE {
-      const float progress =
-          head.progress + (tail.progress - head.progress) * s;
-      const float fade = head.fade + (tail.fade - head.fade) * s;
-      return trail_color(head.palette, progress, fade);
-    };
-    auto color = [&](size_t head, size_t tail, float s, float) HS_HOT_INLINE {
-      return shade(chunk.template attribute<0>(head),
-                   chunk.template attribute<0>(tail), s);
-    };
-    auto store = [&](size_t slot, size_t source) HS_HOT_INLINE {
-      chunk.position(slot) = warped[source];
-      chunk.template attribute<0>(slot) = trail[source];
-    };
-    draw.geometry.evaluate = path;
-    draw.geometry.vertex_path = vertex_path;
-    auto flush = [&]() HS_HOT_INLINE {
-      draw.flush(color, chunk_motion);
-      chunk_motion = 0.0f;
-    };
-
-    const int active = particle_system.active();
-    for (int i = 0; i < active; ++i) {
-      const auto &p = particle_system.pool[i];
-      if (p.life == 0)
-        continue;
-      const int trail_len = static_cast<int>(p.history.length());
-      const bool live_tip = particle_system.appends_live_tip(p);
-      const int points = trail_len + (live_tip ? 1 : 0);
-      if (points < 2)
-        continue;
-      const float speed = p.velocity.magnitude();
-      const float turn = p.life + 1 < particle_system.max_life && speed > 0.0f
-                             ? fminf(speed, cap)
-                             : 0.0f;
-      const float motion = stretch * turn + 2.0f * shift;
-      const float pad = motion + spin;
-      prepare_trail_sources(p, trail_len, points, warped_frame, end_warp,
-                            end_pose, trail, warped, world);
-      if (cull.rejects_chain(world, points, pad))
-        continue;
-      const uint32_t visible = visible_trail_edges(cull, world, points, pad);
-      if (visible == 0)
-        continue;
-      const float life = fminf(static_cast<float>(p.life) * inv_max_life, 1.0f);
-      const Pixel *palette = MINDSPLATTER_PALETTES[p.color_seed >> 8];
-      prepare_trail_attributes(p, points, visible, life, cos_event_horizon,
-                               turn, speed, palette, warped_frame, moving_warp,
-                               start_warp, start_pose, warped, trail, starts);
-      chunk.begin_chain(static_cast<size_t>(points), flush);
-      chunk_motion = fmaxf(chunk_motion, motion);
-      auto flush_edge = [&]() HS_HOT_INLINE {
-        flush();
-        chunk_motion = motion;
+      Render::FractionCache maps([this](float t) { return warp.params_at(t); });
+      auto path = [&](size_t i, float t) HS_HOT_FLASH_MEMBER {
+        const math::Vector source =
+            source_at(chunk.template attribute<0>(i), 1.0f - t);
+        return warped_frame ? math::mobius_transform(source, maps.at(t))
+                            : source;
       };
-      for (int j = points - 1; j > 0; --j) {
-        if (!(visible & (1u << j)))
+      auto vertex_path = [&](size_t i) HS_HOT_FLASH_MEMBER {
+        const float turn = chunk.template attribute<0>(i).turn;
+        return turn == 0.0f
+                   ? Spacetime::PathBound::translated_point(shift,
+                                                            chunk.position(i).y)
+                   : Spacetime::PathBound::warped_great_circle(turn, shift,
+                                                               reach);
+      };
+      auto shade = [](const TrailVertex &head, const TrailVertex &tail,
+                      float s) HS_HOT_INLINE {
+        const float progress =
+            head.progress + (tail.progress - head.progress) * s;
+        const float fade = head.fade + (tail.fade - head.fade) * s;
+        return trail_color(head.palette, progress, fade);
+      };
+      auto color = [&](size_t head, size_t tail, float s, float) HS_HOT_INLINE {
+        return shade(chunk.template attribute<0>(head),
+                     chunk.template attribute<0>(tail), s);
+      };
+      auto store = [&](size_t slot, size_t source) HS_HOT_INLINE {
+        chunk.position(slot) = warped[source];
+        chunk.template attribute<0>(slot) = trail[source];
+      };
+      draw.geometry.evaluate = path;
+      draw.geometry.vertex_path = vertex_path;
+      auto flush = [&]() HS_HOT_INLINE {
+        draw.flush(color, chunk_motion);
+        chunk_motion = 0.0f;
+      };
+
+      const int active = particle_system.active();
+      for (int i = 0; i < active; ++i) {
+        const auto &p = particle_system.pool[i];
+        if (p.life == 0)
           continue;
-        draw.template plot_edge<true>(
-            filters, {static_cast<uint16_t>(j), static_cast<uint16_t>(j - 1)},
-            {starts[j], starts[j - 1]}, {world[j], world[j - 1]}, STEADY_POINTS,
-            [&](float s)
-                HS_HOT_INLINE { return shade(trail[j], trail[j - 1], s); },
-            store, flush_edge,
-            (!moving_warp && trail[j].turn == 0.0f) ? &end_to_start : nullptr,
-            true);
+        const int trail_len = static_cast<int>(p.history.length());
+        const bool live_tip = particle_system.appends_live_tip(p);
+        const int points = trail_len + (live_tip ? 1 : 0);
+        if (points < 2)
+          continue;
+        const float speed = p.velocity.magnitude();
+        const float turn = p.life + 1 < particle_system.max_life && speed > 0.0f
+                               ? fminf(speed, cap)
+                               : 0.0f;
+        const float motion = stretch * turn + 2.0f * shift;
+        const float pad = motion + spin;
+        prepare_trail_sources(p, trail_len, points, warped_frame, end_warp,
+                              end_pose, trail, warped, world);
+        if (cull.rejects_chain(world, points, pad))
+          continue;
+        const uint32_t visible = visible_trail_edges(cull, world, points, pad);
+        if (visible == 0)
+          continue;
+        const float life =
+            fminf(static_cast<float>(p.life) * inv_max_life, 1.0f);
+        const Pixel *palette = MINDSPLATTER_PALETTES[p.color_seed >> 8];
+        prepare_trail_attributes(p, points, visible, life, cos_event_horizon,
+                                 turn, speed, palette, warped_frame,
+                                 moving_warp, start_warp, start_pose, warped,
+                                 trail, starts);
+        chunk.begin_chain(static_cast<size_t>(points), flush);
+        chunk_motion = fmaxf(chunk_motion, motion);
+        auto flush_edge = [&]() HS_HOT_INLINE {
+          flush();
+          chunk_motion = motion;
+        };
+        for (int j = points - 1; j > 0; --j) {
+          if (!(visible & (1u << j)))
+            continue;
+          draw.template plot_edge<true>(
+              filters, {static_cast<uint16_t>(j), static_cast<uint16_t>(j - 1)},
+              {starts[j], starts[j - 1]}, {world[j], world[j - 1]},
+              STEADY_POINTS,
+              [&](float s)
+                  HS_HOT_INLINE { return shade(trail[j], trail[j - 1], s); },
+              store, flush_edge,
+              (!moving_warp && trail[j].turn == 0.0f) ? &end_to_start : nullptr,
+              true);
+        }
       }
-    }
-    flush();
+      flush();
+    };
+    Plot::Polyline::run_column_chains<W, H, COLUMN_CHUNK_VERTICES, TrailVertex>(
+        timed_filters, canvas, poses, prepared_sweep, emit,
+        stretch * cap + 2.0f * shift);
   }
 
   template <typename Sink>

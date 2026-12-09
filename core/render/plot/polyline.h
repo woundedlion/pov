@@ -260,13 +260,17 @@ struct Polyline {
    *        multiple rigid transforms.
    * @param prepared_sweep Rotation bound of @p prepared_poses, radians.
    * @param emit_chains Loop body submitting chains into `draw`.
+   * @param nonrigid_reach Extra displacement bound beyond the rigid sweep,
+   *        radians.
    */
   template <int W, int H, size_t ChunkCapacity, typename... Attributes,
             typename PipelineT, typename EmitChainsFn>
   static HS_HOT_INLINE void
   run_column_chains(PipelineT &timed_pipeline, Canvas &canvas,
                     const Spacetime::PoseTable *prepared_poses,
-                    float prepared_sweep, EmitChainsFn &&emit_chains) {
+                    float prepared_sweep, EmitChainsFn &&emit_chains,
+                    float nonrigid_reach = 2.0f * math::PI_F /
+                                           static_cast<float>(W)) {
     const auto cull = Plot::SweptEdgeCull<W>::template of<H>(canvas);
     const float spin =
         prepared_poses ? prepared_sweep : timed_pipeline.sweep_arc();
@@ -287,9 +291,8 @@ struct Polyline {
 
     ScratchScope chunk_scope(scratch_arena_a);
     Plot::ColumnChainDraw<W, H, ChunkCapacity, PipelineT, Attributes...> draw(
-        scratch_arena_a, timed_pipeline, canvas,
-        spin + 2.0f * math::PI_F / static_cast<float>(W), prepared_poses,
-        prepared_sweep);
+        scratch_arena_a, timed_pipeline, canvas, nonrigid_reach + spin,
+        prepared_poses, prepared_sweep);
     emit_chains(cull, spin, start_pose, end_pose, end_to_start, draw);
   }
 
