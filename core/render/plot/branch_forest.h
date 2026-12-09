@@ -223,7 +223,7 @@ struct BranchForest {
         if (!slice.keep_root)
           return;
         DecodedNode only{};
-        load_node(forest, *b, slice, slice.vis_start, work.births_tmp, only);
+        load_node(forest, *b, slice, slice.vis_start, only);
         Fragment frag;
         frag.pos = to_world(only.pos);
         frag.v0 = 1.0f;
@@ -392,8 +392,7 @@ struct BranchForest {
                 if (!slice.keep_root)
                   return;
                 DecodedNode only{};
-                load_node(forest, *b, slice, slice.vis_start, work.births_tmp,
-                          only);
+                load_node(forest, *b, slice, slice.vis_start, only);
                 const math::Vector w_end =
                     EdgeWorldsheet::normalize(end_pose.apply(only.pos));
                 const math::Vector w_start =
@@ -500,7 +499,7 @@ struct BranchForest {
           if (!slice.keep_root)
             return;
           DecodedNode only{};
-          load_node(forest, *b, slice, slice.vis_start, work.births_tmp, only);
+          load_node(forest, *b, slice, slice.vis_start, only);
           sources[0] = only.pos;
           attrs[0] = node_attr(base_attr, frame_start_q8, only);
           auto edge_shade = [&](size_t, size_t, float, float time) {
@@ -703,10 +702,9 @@ private:
         const Animation::BranchRunHeader &prh =
             forest.run_header(b, head_rh.parent_run);
         if (!prh.is_dead() && head_rh.parent_node < prh.node_count) {
-          forest.decode_run_births(b, head_rh.parent_run, work.births_tmp);
-          const uint32_t p_birth = work.births_tmp[head_rh.parent_node];
-          const Animation::BranchPlotNode ppn =
-              forest.read_plot_node(b, head_rh.parent_run, head_rh.parent_node);
+          uint32_t p_birth = 0u;
+          const Animation::BranchPlotNode ppn = forest.read_plot_node(
+              b, head_rh.parent_run, head_rh.parent_node, p_birth);
           out.prepended_parent = {ppn.pos(), p_birth, ppn.noise_unit()};
           out.has_prepended_parent = true;
           const uint32_t p_life = forest.run_life_q8(b, prh.generation());
@@ -724,8 +722,8 @@ private:
         const Animation::BranchRunHeader &prh =
             forest.run_header(*pblk, b.parent_run);
         if (!prh.is_dead() && b.parent_node < prh.node_count) {
-          forest.decode_run_births(*pblk, b.parent_run, work.births_tmp);
-          const uint32_t p_birth = work.births_tmp[b.parent_node];
+          uint32_t p_birth = 0u;
+          forest.read_plot_node(*pblk, b.parent_run, b.parent_node, p_birth);
           const uint32_t p_life = forest.run_life_q8(*pblk, prh.generation());
           parent_drawn =
               (p_birth <= eval_end_q8) &&
@@ -843,8 +841,7 @@ private:
   template <typename ForestT>
   static HS_HOT_INLINE void
   load_node(const ForestT &forest, const Animation::BranchBlockHeader &b,
-            const ChainSlice &slice, uint16_t global_idx, uint32_t *births_tmp,
-            DecodedNode &out) {
+            const ChainSlice &slice, uint16_t global_idx, DecodedNode &out) {
     if (slice.has_cut_tip && global_idx == slice.vis_end) {
       out = slice.cut_tip;
       return;
@@ -859,9 +856,10 @@ private:
         const uint8_t r = slice.chain_runs[j];
         const uint8_t local =
             static_cast<uint8_t>(global_idx - slice.run_prefix[j]);
-        forest.decode_run_births(b, r, births_tmp);
-        const Animation::BranchPlotNode pn = forest.read_plot_node(b, r, local);
-        out = {pn.pos(), births_tmp[local], pn.noise_unit()};
+        uint32_t birth = 0u;
+        const Animation::BranchPlotNode pn =
+            forest.read_plot_node(b, r, local, birth);
+        out = {pn.pos(), birth, pn.noise_unit()};
         return;
       }
     }

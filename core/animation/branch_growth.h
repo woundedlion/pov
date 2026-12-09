@@ -1131,9 +1131,9 @@ public:
             if (rh.node_count > 1u) {
               const uint32_t unit = rh.time_unit_q8();
               uint32_t cur_birth = r_start;
+              const RunNodes nodes = run_nodes(*hdr, run_starts[r - base_drop]);
               for (uint8_t k = 0u; k < rh.node_count; ++k) {
-                const BranchPlotNode pn = read_plot_node(*hdr, r, k);
-                cur_birth += static_cast<uint32_t>(pn.hop_units) * unit;
+                cur_birth += static_cast<uint32_t>(nodes.hop(k)) * unit;
                 if (cur_birth > frame_start_ticks) {
                   // Keep in-progress hop k; cancel subsequent nodes.
                   const uint8_t keep_n = static_cast<uint8_t>(k + 1u);
@@ -1238,7 +1238,7 @@ public:
           BranchRunHeader &rh = runs[r - base_drop];
           if (rh.is_dead())
             continue;
-          const uint32_t d = compute_run_death(*hdr, rh);
+          const uint32_t d = compute_run_death(*hdr, r, rh);
           if (d > new_end)
             new_end = d;
         }
@@ -1564,25 +1564,25 @@ public:
                                 uint8_t node_idx) const {
     const BranchRunHeader &rh = run_header(block, run_idx);
     HS_CHECK(node_idx < rh.node_count, "read_plot_node index out of range");
-    size_t off = run_payload_offset(block, run_idx);
-    if (block.is_scan()) {
-      const auto *grp = reinterpret_cast<const BranchScanGroupRecord *>(
-          reinterpret_cast<const uint8_t *>(&block) + off);
-      off += sizeof(BranchScanGroupRecord) +
-             static_cast<size_t>(grp->joined_cap) * sizeof(BranchJoinedEntry);
-      BranchScanNode sn{};
-      std::memcpy(&sn,
-                  reinterpret_cast<const uint8_t *>(&block) + off +
-                      static_cast<size_t>(node_idx) * sizeof(BranchScanNode),
-                  sizeof(BranchScanNode));
-      return sn.base;
-    }
-    BranchPlotNode pn{};
-    std::memcpy(&pn,
-                reinterpret_cast<const uint8_t *>(&block) + off +
-                    static_cast<size_t>(node_idx) * sizeof(BranchPlotNode),
-                sizeof(BranchPlotNode));
-    return pn;
+    return run_nodes(block, run_payload_offset(block, run_idx)).read(node_idx);
+  }
+
+  /**
+   * @param block Owning block.
+   * @param run_idx Absolute run index.
+   * @param node_idx Zero-based node index within the run.
+   * @param out_birth_q8 Receives the node's absolute Q8 birth time.
+   * @return Plot fields copied from the stored Plot or Scan node.
+   */
+  BranchPlotNode read_plot_node(const BranchBlockHeader &block, uint8_t run_idx,
+                                uint8_t node_idx,
+                                uint32_t &out_birth_q8) const {
+    const BranchRunHeader &rh = run_header(block, run_idx);
+    HS_CHECK(node_idx < rh.node_count, "read_plot_node index out of range");
+    const RunNodes nodes = run_nodes(block, run_payload_offset(block, run_idx));
+    out_birth_q8 = run_start_q8(block, rh) +
+                   hop_units_sum(nodes, node_idx + 1u) * rh.time_unit_q8();
+    return nodes.read(node_idx);
   }
 
   /**
@@ -1647,11 +1647,13 @@ public:
   void decode_run_births(const BranchBlockHeader &block, uint8_t run_idx,
                          uint32_t *out_births_q8) const {
     const BranchRunHeader &rh = run_header(block, run_idx);
+    if (rh.node_count == 0u)
+      return;
+    const RunNodes nodes = run_nodes(block, run_payload_offset(block, run_idx));
     const uint32_t unit = rh.time_unit_q8();
-    uint32_t cur = block.base_time + rh.start_offset;
+    uint32_t cur = run_start_q8(block, rh);
     for (uint8_t i = 0; i < rh.node_count; ++i) {
-      const BranchPlotNode pn = read_plot_node(block, run_idx, i);
-      cur += static_cast<uint32_t>(pn.hop_units) * unit;
+      cur += static_cast<uint32_t>(nodes.hop(i)) * unit;
       out_births_q8[i] = cur;
     }
   }
@@ -1768,24 +1770,58 @@ private:
     return math::noise_sphere_loop_offset(phase_at_base + dt * phase_per_q8);
   }
 
-  uint32_t compute_run_death(const BranchBlockHeader &block,
-                             const BranchRunHeader &rh) const {
-    if (rh.node_count == 0u)
-      return block.base_time + rh.start_offset;
-    const uint32_t unit = rh.time_unit_q8();
-    uint32_t last_birth = block.base_time + rh.start_offset;
-    for (uint8_t i = 0; i < rh.node_count; ++i) {
-      const BranchPlotNode pn =
-          read_plot_node(block,
-                         &rh -
-                             reinterpret_cast<const BranchRunHeader *>(
-                                 reinterpret_cast<const uint8_t *>(&block) +
-                                 sizeof(BranchBlockHeader)) +
-                             block.dropped_count,
-                         i);
-      last_birth += static_cast<uint32_t>(pn.hop_units) * unit;
+  struct RunNodes {
+    const uint8_t *base;
+    size_t stride;
+
+    BranchPlotNode read(uint8_t idx) const {
+      BranchPlotNode node{};
+      std::memcpy(&node, base + static_cast<size_t>(idx) * stride,
+                  sizeof(node));
+      return node;
     }
-    return last_birth + run_life_q8(block, rh.generation());
+
+    uint8_t hop(uint8_t idx) const {
+      return base[static_cast<size_t>(idx) * stride +
+                  offsetof(BranchPlotNode, hop_units)];
+    }
+  };
+
+  static RunNodes run_nodes(const BranchBlockHeader &block,
+                            size_t payload_off) {
+    const auto *payload =
+        reinterpret_cast<const uint8_t *>(&block) + payload_off;
+    if (!block.is_scan())
+      return {payload, sizeof(BranchPlotNode)};
+
+    const auto *grp = reinterpret_cast<const BranchScanGroupRecord *>(payload);
+    return {payload + sizeof(BranchScanGroupRecord) +
+                static_cast<size_t>(grp->joined_cap) *
+                    sizeof(BranchJoinedEntry),
+            sizeof(BranchScanNode)};
+  }
+
+  static uint32_t hop_units_sum(const RunNodes &nodes, uint8_t count) {
+    uint32_t units = 0u;
+    for (uint8_t i = 0; i < count; ++i)
+      units += nodes.hop(i);
+    return units;
+  }
+
+  uint32_t run_end_q8(const BranchBlockHeader &block, uint8_t run_idx,
+                      const BranchRunHeader &rh) const {
+    const uint32_t start = run_start_q8(block, rh);
+    if (rh.node_count == 0u)
+      return start;
+    const RunNodes nodes = run_nodes(block, run_payload_offset(block, run_idx));
+    return start + hop_units_sum(nodes, rh.node_count) * rh.time_unit_q8();
+  }
+
+  uint32_t compute_run_death(const BranchBlockHeader &block, uint8_t run_idx,
+                             const BranchRunHeader &rh) const {
+    const uint32_t end = run_end_q8(block, run_idx, rh);
+    return rh.node_count == 0u ? end
+                               : end + run_life_q8(block, rh.generation());
   }
 
   uint16_t alloc_handle() {
@@ -1957,7 +1993,7 @@ private:
             ++hdr->retired_count;
             continue;
           }
-          const uint32_t death_q8 = compute_run_death(*hdr, rh);
+          const uint32_t death_q8 = compute_run_death(*hdr, run, rh);
           if (death_q8 < cutoff_q8)
             ++hdr->retired_count;
           else
@@ -3293,13 +3329,7 @@ private:
       bool advancing = true;
       while (advancing) {
         const BranchRunHeader &cur_rh = run_header(blk, tail_r);
-        const uint32_t cur_unit = cur_rh.time_unit_q8();
-        uint32_t cur_t = run_start_q8(blk, cur_rh);
-        for (uint8_t i = 0; i < cur_rh.node_count; ++i)
-          cur_t +=
-              static_cast<uint32_t>(read_plot_node(blk, tail_r, i).hop_units) *
-              cur_unit;
-        r_end = cur_t;
+        r_end = run_end_q8(blk, tail_r, cur_rh);
         advancing = false;
         for (uint8_t c = blk.retired_count; c < blk.run_count; ++c) {
           const BranchRunHeader &crh = run_header(blk, c);
