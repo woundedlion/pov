@@ -274,6 +274,8 @@ inline int run_effects_tests() {
   run_effect_case_ash_cloud_value_cutout_gates_the_frame();
   run_effect_case_fork_fest_renders_lit_frames();
   run_effect_case_fork_fest_param_edits_and_color_modes();
+  run_effect_case_fork_fest_all_presets_render_lit();
+  run_effect_case_fork_fest_capacities_zero_drops();
 
   // FULL tier only (HS_EFFECTS_FULL=1).
   if (effects_full_suite()) {

@@ -23,6 +23,7 @@
 #include "core/color/color_space.h"
 #include "core/engine/engine.h"
 #include "core/math/geometry.h"
+#include "core/render/filter/screen_direct_aa_sink.h"
 #include "core/render/plot/branch_forest.h"
 
 namespace ForkFestDetail {
@@ -116,10 +117,21 @@ public:
   static constexpr size_t SCRATCH_B_BYTES = DEFAULT_SCRATCH_B_SIZE;
   static constexpr size_t DEVICE_PERSISTENT_BYTES =
       ArenaSplit{SCRATCH_A_BYTES, SCRATCH_B_BYTES}.device_persistent();
+  static constexpr size_t FOREST_ALLOC_BYTES =
+      sizeof(Forest) + alignof(Forest) + static_cast<size_t>(POOL_BYTES) +
+      alignof(uint32_t) +
+      static_cast<size_t>(BLOCK_CAP) * sizeof(Animation::BranchHandle) +
+      alignof(Animation::BranchHandle) +
+      static_cast<size_t>(TIP_CAP) * sizeof(Animation::BranchTip) +
+      alignof(Animation::BranchTip) +
+      static_cast<size_t>(EVENT_CAP) * sizeof(Animation::BranchEvent) +
+      alignof(Animation::BranchEvent);
 
   static constexpr Segue::Preset::Lerp DEPARTURE{192};
 
-  static constexpr std::array<std::string_view, 1> PRESET_IDS{{"storm"}};
+  static constexpr std::array<std::string_view, 9> PRESET_IDS{
+      {"storm", "relay", "tendrils", "cesaro", "meander", "vicsek", "romanesco",
+       "lichtenberg", "mycelium"}};
 
   static constexpr Params STORM_PARAMS{
       .growth_mode = Animation::BranchGrowthMode::CONTINUOUS,
@@ -171,8 +183,416 @@ public:
       .glow_intensity = 1.15f,
   };
 
-  static constexpr std::array<PresetEntry<Params>, 1> PRESETS{{
+  static constexpr Params RELAY_PARAMS{
+      .growth_mode = Animation::BranchGrowthMode::RELAY,
+      .root_layout = Animation::BranchRootLayout::SINGLE,
+      .seeds = 2u,
+      .max_depth = 1u,
+      .branches = 2u,
+      .branch_angle_rad = 38.0f * ForkFestDetail::DEG_TO_RAD_FACTOR,
+      .asymmetry = 0.06f,
+      .spiral = 0.12f,
+      .span_arc = 1.15f,
+      .fork_scale = 0.66f,
+      .speed_scale = 0.86f,
+      .angle_jitter = 0.3f,
+      .interval_jitter = 0.22f,
+      .termination_chance = 0.08f,
+      .midpoint_mode = Animation::BranchMidpointMode::LIGHTNING,
+      .subdivisions = 5u,
+      .fork_depth = 3u,
+      .jaggedness = 0.3f,
+      .roughness = 0.88f,
+      .midpoint_fork = 0.62f,
+      .midpoint_bias = 0.0f,
+      .leader_bias = 0.76f,
+      .tropism = 0.0f,
+      .growth_speed = 2.2f,
+      .spawn_rate = 2.5f,
+      .max_active_tips = 384u,
+      .fade_curve = Animation::BranchFadeCurve::AFTERGLOW,
+      .fade_seconds = 3.4f,
+      .fork_ttl = 0.62f,
+      .noise_type = Animation::BranchNoiseType::SIMPLEX,
+      .steering_mode = Animation::BranchSteeringMode::DEFLECT,
+      .animate_noise = true,
+      .noise_drift = 0.24f,
+      .noise_scale = 2.8f,
+      .noise_strength = 1.25f,
+      .noise_speed = 0.95f,
+      .octaves = 3u,
+      .lacunarity = 2.0f,
+      .gain = 0.52f,
+      .smoothing = 0.35f,
+      .seed = 1337u,
+      .color_mode = Animation::BranchColorMode::AGE,
+      .palette = Animation::BranchPalette::PLASMA,
+      .stroke = Animation::BranchStroke::PLOT,
+      .line_width = 2.3f,
+      .width_taper = 0.76f,
+      .glow_intensity = 1.1f,
+  };
+
+  static constexpr Params TENDRILS_PARAMS{
+      .growth_mode = Animation::BranchGrowthMode::RELAY,
+      .root_layout = Animation::BranchRootLayout::EQUATOR,
+      .seeds = 3u,
+      .max_depth = 1u,
+      .branches = 2u,
+      .branch_angle_rad = 34.0f * ForkFestDetail::DEG_TO_RAD_FACTOR,
+      .asymmetry = 0.0f,
+      .spiral = 0.14f,
+      .span_arc = 1.35f,
+      .fork_scale = 0.68f,
+      .speed_scale = 0.9f,
+      .angle_jitter = 0.22f,
+      .interval_jitter = 0.18f,
+      .termination_chance = 0.06f,
+      .midpoint_mode = Animation::BranchMidpointMode::LIGHTNING,
+      .subdivisions = 0u,
+      .fork_depth = 2u,
+      .jaggedness = 0.24f,
+      .roughness = 0.9f,
+      .midpoint_fork = 0.56f,
+      .midpoint_bias = 0.0f,
+      .leader_bias = 0.65f,
+      .tropism = 0.0f,
+      .growth_speed = 1.2f,
+      .spawn_rate = 2.0f,
+      .max_active_tips = 320u,
+      .fade_curve = Animation::BranchFadeCurve::SMOOTH,
+      .fade_seconds = 5.2f,
+      .fork_ttl = 0.74f,
+      .noise_type = Animation::BranchNoiseType::CURL,
+      .steering_mode = Animation::BranchSteeringMode::DEFLECT,
+      .animate_noise = true,
+      .noise_drift = 0.22f,
+      .noise_scale = 2.3f,
+      .noise_strength = 1.55f,
+      .noise_speed = 0.65f,
+      .octaves = 3u,
+      .lacunarity = 2.0f,
+      .gain = 0.5f,
+      .smoothing = 0.72f,
+      .seed = 1337u,
+      .color_mode = Animation::BranchColorMode::AGE,
+      .palette = Animation::BranchPalette::BIOLUMINESCENT,
+      .stroke = Animation::BranchStroke::PLOT,
+      .line_width = 2.3f,
+      .width_taper = 0.72f,
+      .glow_intensity = 0.85f,
+  };
+
+  static constexpr Params CESARO_PARAMS{
+      .growth_mode = Animation::BranchGrowthMode::BURST,
+      .root_layout = Animation::BranchRootLayout::LOOP,
+      .seeds = 4u,
+      .max_depth = 1u,
+      .branches = 2u,
+      .branch_angle_rad = 82.0f * ForkFestDetail::DEG_TO_RAD_FACTOR,
+      .asymmetry = 0.0f,
+      .spiral = 0.0f,
+      .span_arc = 1.57f,
+      .fork_scale = 0.42f,
+      .speed_scale = 0.88f,
+      .angle_jitter = 0.0f,
+      .interval_jitter = 0.0f,
+      .termination_chance = 0.0f,
+      .midpoint_mode = Animation::BranchMidpointMode::KOCH,
+      .subdivisions = 4u,
+      .fork_depth = 2u,
+      .jaggedness = 0.44f,
+      .roughness = 0.98f,
+      .midpoint_fork = 0.14f,
+      .midpoint_bias = -0.25f,
+      .leader_bias = 0.9f,
+      .tropism = 0.0f,
+      .growth_speed = 1.35f,
+      .spawn_rate = 1.2f,
+      .max_active_tips = 384u,
+      .fade_curve = Animation::BranchFadeCurve::CRISP,
+      .fade_seconds = 5.5f,
+      .fork_ttl = 0.78f,
+      .noise_type = Animation::BranchNoiseType::RIDGED,
+      .steering_mode = Animation::BranchSteeringMode::DEFLECT,
+      .animate_noise = true,
+      .noise_drift = 0.1f,
+      .noise_scale = 2.4f,
+      .noise_strength = 0.25f,
+      .noise_speed = 0.4f,
+      .octaves = 2u,
+      .lacunarity = 2.0f,
+      .gain = 0.5f,
+      .smoothing = 0.92f,
+      .seed = 1337u,
+      .color_mode = Animation::BranchColorMode::AGE,
+      .palette = Animation::BranchPalette::LICHEN,
+      .stroke = Animation::BranchStroke::PLOT,
+      .line_width = 2.0f,
+      .width_taper = 0.65f,
+      .glow_intensity = 0.9f,
+  };
+
+  static constexpr Params MEANDER_PARAMS{
+      .growth_mode = Animation::BranchGrowthMode::CONTINUOUS,
+      .root_layout = Animation::BranchRootLayout::CAGE,
+      .seeds = 8u,
+      .max_depth = 1u,
+      .branches = 2u,
+      .branch_angle_rad = 60.0f * ForkFestDetail::DEG_TO_RAD_FACTOR,
+      .asymmetry = 0.0f,
+      .spiral = 0.0f,
+      .span_arc = 1.57f,
+      .fork_scale = 0.5f,
+      .speed_scale = 0.86f,
+      .angle_jitter = 0.08f,
+      .interval_jitter = 0.06f,
+      .termination_chance = 0.0f,
+      .midpoint_mode = Animation::BranchMidpointMode::FLOWSNAKE,
+      .subdivisions = 4u,
+      .fork_depth = 2u,
+      .jaggedness = 0.34f,
+      .roughness = 0.96f,
+      .midpoint_fork = 0.24f,
+      .midpoint_bias = 0.0f,
+      .leader_bias = 0.8f,
+      .tropism = 0.0f,
+      .growth_speed = 1.15f,
+      .spawn_rate = 2.2f,
+      .max_active_tips = 384u,
+      .fade_curve = Animation::BranchFadeCurve::SMOOTH,
+      .fade_seconds = 6.2f,
+      .fork_ttl = 0.72f,
+      .noise_type = Animation::BranchNoiseType::CURL,
+      .steering_mode = Animation::BranchSteeringMode::ALIGN,
+      .animate_noise = true,
+      .noise_drift = 0.15f,
+      .noise_scale = 2.2f,
+      .noise_strength = 0.65f,
+      .noise_speed = 0.48f,
+      .octaves = 3u,
+      .lacunarity = 2.0f,
+      .gain = 0.5f,
+      .smoothing = 0.85f,
+      .seed = 1337u,
+      .color_mode = Animation::BranchColorMode::AGE,
+      .palette = Animation::BranchPalette::BIOLUMINESCENT,
+      .stroke = Animation::BranchStroke::PLOT,
+      .line_width = 2.1f,
+      .width_taper = 0.6f,
+      .glow_intensity = 0.8f,
+  };
+
+  static constexpr Params VICSEK_PARAMS{
+      .growth_mode = Animation::BranchGrowthMode::BURST,
+      .root_layout = Animation::BranchRootLayout::SINGLE,
+      .seeds = 6u,
+      .max_depth = 4u,
+      .branches = 3u,
+      .branch_angle_rad = 60.0f * ForkFestDetail::DEG_TO_RAD_FACTOR,
+      .asymmetry = 0.0f,
+      .spiral = 0.0f,
+      .span_arc = 0.34f,
+      .fork_scale = 0.66f,
+      .speed_scale = 0.86f,
+      .angle_jitter = 0.02f,
+      .interval_jitter = 0.02f,
+      .termination_chance = 0.0f,
+      .midpoint_mode = Animation::BranchMidpointMode::KOCH,
+      .subdivisions = 2u,
+      .fork_depth = 2u,
+      .jaggedness = 0.2f,
+      .roughness = 0.95f,
+      .midpoint_fork = 0.28f,
+      .midpoint_bias = 0.0f,
+      .leader_bias = 0.82f,
+      .tropism = 0.0f,
+      .growth_speed = 0.85f,
+      .spawn_rate = 1.5f,
+      .max_active_tips = 512u,
+      .fade_curve = Animation::BranchFadeCurve::CRISP,
+      .fade_seconds = 6.8f,
+      .fork_ttl = 0.8f,
+      .noise_type = Animation::BranchNoiseType::RIDGED,
+      .steering_mode = Animation::BranchSteeringMode::MODULATED,
+      .animate_noise = true,
+      .noise_drift = 0.06f,
+      .noise_scale = 3.4f,
+      .noise_strength = 0.45f,
+      .noise_speed = 0.3f,
+      .octaves = 2u,
+      .lacunarity = 2.0f,
+      .gain = 0.45f,
+      .smoothing = 0.85f,
+      .seed = 1337u,
+      .color_mode = Animation::BranchColorMode::DEPTH,
+      .palette = Animation::BranchPalette::GLACIER,
+      .stroke = Animation::BranchStroke::PLOT,
+      .line_width = 2.0f,
+      .width_taper = 0.78f,
+      .glow_intensity = 0.9f,
+  };
+
+  static constexpr Params ROMANESCO_PARAMS{
+      .growth_mode = Animation::BranchGrowthMode::CONTINUOUS,
+      .root_layout = Animation::BranchRootLayout::SYMMETRIC,
+      .seeds = 5u,
+      .max_depth = 7u,
+      .branches = 2u,
+      .branch_angle_rad = 54.0f * ForkFestDetail::DEG_TO_RAD_FACTOR,
+      .asymmetry = 0.58f,
+      .spiral = 1.05f,
+      .span_arc = 0.28f,
+      .fork_scale = 0.78f,
+      .speed_scale = 0.92f,
+      .angle_jitter = 0.06f,
+      .interval_jitter = 0.08f,
+      .termination_chance = 0.04f,
+      .midpoint_mode = Animation::BranchMidpointMode::LIGHTNING,
+      .subdivisions = 0u,
+      .fork_depth = 0u,
+      .jaggedness = 0.24f,
+      .roughness = 0.9f,
+      .midpoint_fork = 0.0f,
+      .midpoint_bias = 0.0f,
+      .leader_bias = 0.88f,
+      .tropism = 0.0f,
+      .growth_speed = 1.05f,
+      .spawn_rate = 2.0f,
+      .max_active_tips = 320u,
+      .fade_curve = Animation::BranchFadeCurve::SMOOTH,
+      .fade_seconds = 6.4f,
+      .fork_ttl = 0.68f,
+      .noise_type = Animation::BranchNoiseType::CURL,
+      .steering_mode = Animation::BranchSteeringMode::DEFLECT,
+      .animate_noise = true,
+      .noise_drift = 0.15f,
+      .noise_scale = 1.9f,
+      .noise_strength = 0.65f,
+      .noise_speed = 0.45f,
+      .octaves = 3u,
+      .lacunarity = 2.0f,
+      .gain = 0.5f,
+      .smoothing = 0.8f,
+      .seed = 1337u,
+      .color_mode = Animation::BranchColorMode::AGE,
+      .palette = Animation::BranchPalette::LICHEN,
+      .stroke = Animation::BranchStroke::PLOT,
+      .line_width = 2.4f,
+      .width_taper = 0.78f,
+      .glow_intensity = 0.75f,
+  };
+
+  static constexpr Params LICHTENBERG_PARAMS{
+      .growth_mode = Animation::BranchGrowthMode::CONTINUOUS,
+      .root_layout = Animation::BranchRootLayout::SCATTER,
+      .seeds = 3u,
+      .max_depth = 4u,
+      .branches = 2u,
+      .branch_angle_rad = 40.0f * ForkFestDetail::DEG_TO_RAD_FACTOR,
+      .asymmetry = 0.12f,
+      .spiral = 0.0f,
+      .span_arc = 0.42f,
+      .fork_scale = 0.7f,
+      .speed_scale = 0.88f,
+      .angle_jitter = 0.32f,
+      .interval_jitter = 0.28f,
+      .termination_chance = 0.12f,
+      .midpoint_mode = Animation::BranchMidpointMode::LIGHTNING,
+      .subdivisions = 4u,
+      .fork_depth = 4u,
+      .jaggedness = 0.24f,
+      .roughness = 0.9f,
+      .midpoint_fork = 0.48f,
+      .midpoint_bias = 0.08f,
+      .leader_bias = 0.55f,
+      .tropism = 0.0f,
+      .growth_speed = 1.25f,
+      .spawn_rate = 2.4f,
+      .max_active_tips = 384u,
+      .fade_curve = Animation::BranchFadeCurve::AFTERGLOW,
+      .fade_seconds = 4.8f,
+      .fork_ttl = 0.52f,
+      .noise_type = Animation::BranchNoiseType::RIDGED,
+      .steering_mode = Animation::BranchSteeringMode::MODULATED,
+      .animate_noise = true,
+      .noise_drift = 0.2f,
+      .noise_scale = 3.6f,
+      .noise_strength = 1.6f,
+      .noise_speed = 0.7f,
+      .octaves = 4u,
+      .lacunarity = 2.15f,
+      .gain = 0.55f,
+      .smoothing = 0.3f,
+      .seed = 1337u,
+      .color_mode = Animation::BranchColorMode::AGE,
+      .palette = Animation::BranchPalette::EMBER,
+      .stroke = Animation::BranchStroke::PLOT,
+      .line_width = 2.3f,
+      .width_taper = 0.84f,
+      .glow_intensity = 1.05f,
+  };
+
+  static constexpr Params MYCELIUM_PARAMS{
+      .growth_mode = Animation::BranchGrowthMode::CONTINUOUS,
+      .root_layout = Animation::BranchRootLayout::SCATTER,
+      .seeds = 4u,
+      .max_depth = 6u,
+      .branches = 2u,
+      .branch_angle_rad = 32.0f * ForkFestDetail::DEG_TO_RAD_FACTOR,
+      .asymmetry = 0.0f,
+      .spiral = 0.0f,
+      .span_arc = 0.24f,
+      .fork_scale = 0.78f,
+      .speed_scale = 0.9f,
+      .angle_jitter = 0.22f,
+      .interval_jitter = 0.24f,
+      .termination_chance = 0.08f,
+      .midpoint_mode = Animation::BranchMidpointMode::LIGHTNING,
+      .subdivisions = 0u,
+      .fork_depth = 1u,
+      .jaggedness = 0.25f,
+      .roughness = 0.88f,
+      .midpoint_fork = 0.25f,
+      .midpoint_bias = 0.0f,
+      .leader_bias = 0.28f,
+      .tropism = 0.0f,
+      .growth_speed = 0.92f,
+      .spawn_rate = 2.2f,
+      .max_active_tips = 256u,
+      .fade_curve = Animation::BranchFadeCurve::SMOOTH,
+      .fade_seconds = 5.5f,
+      .fork_ttl = 0.76f,
+      .noise_type = Animation::BranchNoiseType::CURL,
+      .steering_mode = Animation::BranchSteeringMode::DEFLECT,
+      .animate_noise = true,
+      .noise_drift = 0.22f,
+      .noise_scale = 2.4f,
+      .noise_strength = 1.45f,
+      .noise_speed = 0.55f,
+      .octaves = 3u,
+      .lacunarity = 2.05f,
+      .gain = 0.52f,
+      .smoothing = 0.68f,
+      .seed = 1337u,
+      .color_mode = Animation::BranchColorMode::AGE,
+      .palette = Animation::BranchPalette::BIOLUMINESCENT,
+      .stroke = Animation::BranchStroke::PLOT,
+      .line_width = 2.2f,
+      .width_taper = 0.72f,
+      .glow_intensity = 0.75f,
+  };
+
+  static constexpr std::array<PresetEntry<Params>, 9> PRESETS{{
       {STORM_PARAMS, DEPARTURE},
+      {RELAY_PARAMS, DEPARTURE},
+      {TENDRILS_PARAMS, DEPARTURE},
+      {CESARO_PARAMS, DEPARTURE},
+      {MEANDER_PARAMS, DEPARTURE},
+      {VICSEK_PARAMS, DEPARTURE},
+      {ROMANESCO_PARAMS, DEPARTURE},
+      {LICHTENBERG_PARAMS, DEPARTURE},
+      {MYCELIUM_PARAMS, DEPARTURE},
   }};
   static_assert(PRESET_IDS.size() == PRESETS.size());
 
@@ -529,8 +949,8 @@ public:
   /** @brief Constructs ForkFest at resolution W x H with anti-aliased pipelines. */
   HS_FLASH_MEMBER ForkFest()
       : Choreography(
-            W, H, pipeline_config<decltype(timed_pipeline)>({.strobe = true})),
-        flat_pipeline(Filter::Screen::AntiAlias<W, H>()) {}
+            W, H, pipeline_config<decltype(timed_pipeline)>({.strobe = true})) {
+  }
 
   static constexpr size_t PARAM_CAPACITY =
       std::tuple_size_v<decltype(parameter_fields())>;
@@ -566,6 +986,7 @@ public:
   /** @brief Advances preset choreography, simulation, and renders the forest. */
   HS_HOT_FLASH_MEMBER void draw_frame() override {
     Canvas canvas(*this);
+    flat_pipeline.prepare(canvas);
     {
       HS_PROFILE(ff_advance);
       this->timeline.step(canvas);
@@ -613,15 +1034,6 @@ private:
   static constexpr size_t COLUMN_CHUNK_VERTICES = 256u;
   static constexpr int STEADY_POINTS = 4;
 
-  static constexpr size_t FOREST_ALLOC_BYTES =
-      sizeof(Forest) + alignof(Forest) + static_cast<size_t>(POOL_BYTES) +
-      alignof(uint32_t) +
-      static_cast<size_t>(BLOCK_CAP) * sizeof(Animation::BranchHandle) +
-      alignof(Animation::BranchHandle) +
-      static_cast<size_t>(TIP_CAP) * sizeof(Animation::BranchTip) +
-      alignof(Animation::BranchTip) +
-      static_cast<size_t>(EVENT_CAP) * sizeof(Animation::BranchEvent) +
-      alignof(Animation::BranchEvent);
   static constexpr size_t FOOTPRINT_BYTES =
       Filter::World::Orient::storage_bytes(W) +
       (PARAM_CAPACITY > ParamList::FIXED_CAPACITY
@@ -750,7 +1162,7 @@ private:
   Pipeline<W, H, Filter::World::Orient, Filter::Screen::AntiAlias<W, H>>
       timed_pipeline{Filter::World::Orient(orientation),
                      Filter::Screen::AntiAlias<W, H>()};
-  Pipeline<W, H, Filter::Screen::AntiAlias<W, H>> flat_pipeline;
+  Filter::Screen::DirectAntiAliasSink<W, H> flat_pipeline;
   Forest *forest = nullptr;
   bool forest_ready = false;
   Params applied_params{};

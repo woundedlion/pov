@@ -647,4 +647,10 @@ void run_effect_case_fork_fest_renders_lit_frames();
 /** @brief Runs test_fork_fest_param_edits_and_color_modes with its case context. */
 void run_effect_case_fork_fest_param_edits_and_color_modes();
 
+/** @brief Runs test_fork_fest_all_presets_render_lit with its case context. */
+void run_effect_case_fork_fest_all_presets_render_lit();
+
+/** @brief Runs test_fork_fest_capacities_zero_drops with its case context. */
+void run_effect_case_fork_fest_capacities_zero_drops();
+
 } // namespace hs_test::effects_tests

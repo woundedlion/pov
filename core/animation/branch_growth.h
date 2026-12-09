@@ -1038,14 +1038,15 @@ public:
   void commit_structural(const BranchingParams &new_params) {
     HS_CHECK(pool_bound(), "BranchGrowth::commit_structural before init");
 
-    // Cancel every growing tip and scheduled future chain at frame_start.
+    // Cancel every growing tip and rebuild the tip free list at frame_start.
     for (int i = 0; i < TIP_CAP; ++i) {
-      if (tips[i].active())
-        tips[i].flags = 0u;
+      tips[i] = BranchTip{};
+      tips[i].block_slot = static_cast<uint16_t>(i + 1);
     }
-    free_tip_head = 0;
-    active_tip_count = 0;
-    growing_chain_count = 0;
+    tips[TIP_CAP - 1].block_slot = 0xFFFFu;
+    free_tip_head = 0u;
+    active_tip_count = 0u;
+    growing_chain_count = 0u;
 
     // Stop unstarted runs/suffixes at frame_start and reclaim unused slack on compaction.
     size_t off = 0;

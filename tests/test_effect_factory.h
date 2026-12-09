@@ -377,7 +377,9 @@ inline void test_fixed_preset_ids() {
                     {"noise", "balls"});
   expect_preset_ids(hs_wasm::find_factory_entry<96, 20>("Fishbowl"),
                     {"fire-trail"});
-  expect_preset_ids(hs_wasm::find_factory_entry<96, 20>("ForkFest"), {"storm"});
+  expect_preset_ids(hs_wasm::find_factory_entry<96, 20>("ForkFest"),
+                    {"storm", "relay", "tendrils", "cesaro", "meander",
+                     "vicsek", "romanesco", "lichtenberg", "mycelium"});
 }
 
 /**
