@@ -90,7 +90,7 @@ job_python_tests() {
   bash tools/ci/python_tests.sh --exclude hardware/phantasm/gen/tests
 }
 job_scripts_unit_tests() { bash tools/ci/scripts_tests.sh; }
-job_windows_tests() { bash tools/ci/native_suite.sh --exclude-generated; }
+job_windows_tests() { bash tools/ci/native_suite.sh; }
 # TSan is Linux-only here; windows-tests compiles the excluded targets, so the
 # physical display plot/scan run is the job's remaining step.
 job_thread_sanitizer() { bash tools/ci/p1_plot_scan.sh; }
