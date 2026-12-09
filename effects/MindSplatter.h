@@ -99,19 +99,18 @@ public:
    * @brief Registers params, builds the particle system, and starts the warp scheduler.
    */
   HS_FLASH_MEMBER void init() override {
-    ArenaSplit{SCRATCH_BYTES, COLUMN_SCRATCH_B_BYTES}.configure();
+    static constexpr ArenaSplit SPLIT{SCRATCH_BYTES, COLUMN_SCRATCH_B_BYTES};
+    SPLIT.configure();
     begin_choreography();
     timed_filters.init_storage(persistent_arena);
 
-    // GLOBAL_ARENA_SIZE is inflated on host; check the device arena.
-    static constexpr size_t DEVICE_ARENA_BYTES = DEVICE_GLOBAL_ARENA_SIZE;
     static constexpr size_t POOL_BYTES =
         sizeof(Animation::Particle<TRAIL_LEN>) * NUM_PARTICLES;
     static constexpr size_t AUX_RESERVE_BYTES = 6 * 1024;
     static_assert(
         POOL_BYTES + AUX_RESERVE_BYTES +
                 Filter::World::Orient::storage_bytes(W) <=
-            DEVICE_ARENA_BYTES - SCRATCH_BYTES - COLUMN_SCRATCH_B_BYTES,
+            SPLIT.device_persistent(),
         "MindSplatter particle pool + attractor/emitter storage overflow the device "
         "persistent arena");
 
