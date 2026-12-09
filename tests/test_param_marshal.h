@@ -414,7 +414,6 @@ public:
     blend_params(progress);
   }
 
-public:
   /** @brief Explicit choreography customization bindings.
    * @return Type-only hook list. */
   static consteval auto choreography_hooks() {

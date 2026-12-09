@@ -147,7 +147,6 @@ struct PresetZeroBootEffect
 
   float boot_value() const { return params.value; }
 
-public:
   /** @brief Explicit choreography customization bindings.
    * @return Type-only hook list. */
   static consteval auto choreography_hooks() {
@@ -201,7 +200,6 @@ struct HoldEffect : public ChoreographedEffect<HoldEffect, HoldParams> {
   void tick() { step_choreography(); }
   float value() const { return params.value; }
 
-public:
   /** @brief Explicit choreography customization bindings.
    * @return Type-only hook list. */
   static consteval auto choreography_hooks() {
@@ -279,7 +277,6 @@ struct SaturatedPresetEffect
   void progress(float value) { run_transition(value); }
   uint16_t elapsed() const { return transition.elapsed_frames; }
 
-public:
   /** @brief Explicit choreography customization bindings.
    * @return Type-only hook list. */
   static consteval auto choreography_hooks() {
@@ -347,7 +344,6 @@ struct AdmissionPresetEffect
                    (transition.to.value - transition.from.value) * t;
   }
 
-public:
   /** @brief Explicit choreography customization bindings.
    * @return Type-only hook list. */
   static consteval auto choreography_hooks() {
@@ -422,7 +418,6 @@ struct FadePresetEffect : ChoreographedEffect<FadePresetEffect, HoldParams> {
   bool cancel_from_notification = false;
   std::vector<Notification> notifications;
 
-public:
   /** @brief Explicit choreography customization bindings.
    * @return Type-only hook list. */
   static consteval auto choreography_hooks() {

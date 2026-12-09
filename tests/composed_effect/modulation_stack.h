@@ -185,8 +185,9 @@ inline void test_modulation_stack_near_unit_directions() {
 
   constexpr uint32_t ONE = std::bit_cast<uint32_t>(1.0f);
   constexpr float X = -std::bit_cast<float>(ONE - 32);
-  for (uint32_t bits = ONE - 32; bits < ONE + 32; ++bits)
-    compare({X, sqrtf(std::bit_cast<float>(bits) - X * X), 0x1p-25f}, bits);
+  for (uint32_t norm_bits = ONE - 32; norm_bits < ONE + 32; ++norm_bits)
+    compare({X, sqrtf(std::bit_cast<float>(norm_bits) - X * X), 0x1p-25f},
+            norm_bits);
   compare({-std::bit_cast<float>(ONE - 1), -0.0f,
            std::numeric_limits<float>::denorm_min()},
           ONE - 2);

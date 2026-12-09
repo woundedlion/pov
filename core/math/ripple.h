@@ -24,8 +24,8 @@ struct Wave {
   math::Vector center;    ///< Unit source direction.
   float amplitude = 0.0f; ///< Peak angular amplitude in radians; non-negative.
   float phase = 0.0f;     ///< Wavefront distance in radians.
-  float decay{5.0};       ///< Spatial decay rate.
-  float thickness{1.0f};  ///< Wavelet thickness in radians.
+  float decay = 5.0f;     ///< Spatial decay rate.
+  float thickness = 1.0f; ///< Wavelet thickness in radians.
   float cos_near = 1.0f;  ///< Upper cosine support bound.
   float cos_far = -1.0f;  ///< Lower cosine support bound.
 

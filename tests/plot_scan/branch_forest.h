@@ -588,7 +588,7 @@ inline void test_branch_forest_column_time_spin_growth_and_mobius() {
 }
 
 /** @brief Scan::BranchForest: zero double-shading per group, clip cull skips outside groups, stale joins ignored, and dual-stroke transition draws both cleanly. */
-inline void test_scan_branch_forest_part_c_invariants() {
+inline void test_scan_branch_forest_group_invariants() {
   constexpr int W = 96, H = 48;
   const ScopedTemporalSampling sampling(true);
   ScratchScope persist_scope(persistent_arena);
@@ -606,8 +606,6 @@ inline void test_scan_branch_forest_part_c_invariants() {
   forest->regrow(p);
   for (int f = 0; f < 10; ++f)
     forest->advance(1.0f);
-
-  const uint32_t pool_before = forest->stats().pool_bytes;
 
   // 1a) Single isolated Scan group: no pixel is shaded twice.
   {
@@ -731,7 +729,7 @@ inline void test_scan_branch_forest_part_c_invariants() {
     forest->advance(1.0f);
   const uint32_t pool_after_regrow = forest->stats().pool_bytes;
 
-  // 1d) Group bounds and style change invariance (line_width leaves pool unchanged).
+  // Group member bound and pool stability during drawing.
   {
     StubEffect effect(W, H);
     Canvas canvas(effect);
@@ -749,7 +747,6 @@ inline void test_scan_branch_forest_part_c_invariants() {
     HS_EXPECT_LE(stats.max_group_members,
                  static_cast<uint32_t>(Scan::BranchForest::DEFAULT_MAX_LINES));
     HS_EXPECT_EQ(forest->stats().pool_bytes, pool_after_regrow);
-    (void)pool_before;
   }
 
   // 2) Clip region near poles culls equatorial groups without expanding members.

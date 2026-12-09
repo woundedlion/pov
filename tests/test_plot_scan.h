@@ -20,7 +20,7 @@
 #include "tests/plot_scan/ring.h"
 #include "tests/plot_scan/multiline_sample.h"
 #include "tests/plot_scan/multiline_draw.h"
-#include "tests/plot_scan/star_flower.h"
+#include "tests/plot_scan/star_sampling.h"
 #include "tests/plot_scan/shape_definitions.h"
 #include "tests/plot_scan/rasterize.h"
 #include "tests/plot_scan/particles.h"
@@ -299,7 +299,7 @@ inline int run_plot_scan_tests() {
   HS_RUN(test_branch_forest_column_time_zero_spin_matches_frame_time);
   HS_RUN(test_branch_forest_column_time_spin_growth_and_mobius);
   HS_RUN(test_forward_polyline_vertex_taps_cover_both_arms);
-  HS_RUN(test_scan_branch_forest_part_c_invariants);
+  HS_RUN(test_scan_branch_forest_group_invariants);
 
   return fixture.result();
 }

@@ -1643,6 +1643,12 @@ inline const Case *all_cases(int &n) {
                "core/animation/sprites.h",
                "(std::isfinite(max_life) && max_life >= 1.0f && max_life <= "
                "65535.0f) ParticleSystem max_life must be finite and in [1, 65535]"},
+              {"particle_render_zero_lifetime",
+               case_particle_render_zero_lifetime,
+               "core/render/plot/particles.h",
+               "(std::isfinite(max_life) && max_life >= 1.0f && max_life <= "
+               "65535.0f) ParticleSystem render max_life must be finite and in [1, "
+               "65535]"},
               // branch_growth
               {"branch_growth_double_init", case_branch_growth_double_init,
                "core/animation/branch_growth.h",
@@ -1700,12 +1706,6 @@ inline const Case *all_cases(int &n) {
                case_branch_growth_scan_limits_bad_join,
                "core/animation/branch_growth.h",
                "(join_limit <= 32u) BranchGrowth::set_scan_limits join_limit out of [0, 32]"},
-              {"particle_render_zero_lifetime",
-               case_particle_render_zero_lifetime,
-               "core/render/plot/particles.h",
-               "(std::isfinite(max_life) && max_life >= 1.0f && max_life <= "
-               "65535.0f) ParticleSystem render max_life must be finite and in [1, "
-               "65535]"},
               // plot filter
               {"direct_sink_wrong_dimensions",
                case_direct_sink_wrong_dimensions,
@@ -2029,11 +2029,11 @@ inline const Case *all_cases(int &n) {
               {"star_mismatched_chart", case_star_mismatched_chart,
                "core/render/plot/shapes.h",
                "(chart_matches) Star: edge chart does not match inputs"},
+              // scan
               {"covered_crossings_overflow", case_covered_crossings_overflow,
                "core/render/ray/shade.h",
                "(count < CAPACITY) CoveredCrossings overflow", false,
                ADMITTED_MARKER},
-              // scan
               {"scan_swept_ring_pool_capacity",
                case_scan_swept_ring_pool_capacity,
                "core/render/scan/ring_stack.h",
