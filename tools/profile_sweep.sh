@@ -94,8 +94,8 @@ g1_ship)
   run BZReactionDiffusion profile 60 32
   run Fishbowl profile 60 32
   run DisplacementField profile 121 32
-  run GnomonicStars profile 30 32
-  run GSReactionDiffusion profile 30 32
+  run GnomonicStars profile 60 32
+  run GSReactionDiffusion profile 60 32
   ;;
 g2_ship)
   run HopfFibration profile 60 32
@@ -119,20 +119,20 @@ g4_ship)
 g5_ship)
   run AlienBrain profile 240 16
   run AlienOcean profile 30 32
-  run AlienCore profile 30 32
+  run AlienCore profile 60 32
   run KaleidoscopeMandala profile 105 32
-  run GridSpace profile 30 32
-  run GridWorms profile 30 32
+  run GridSpace profile 60 32
+  run GridWorms profile 60 32
   run Millefiori profile 60 32
   run HyperLattice profile 340 16
-  run ChromaticLichen profile 30 32
-  run MermaidSkin profile 30 32
+  run ChromaticLichen profile 60 32
+  run MermaidSkin profile 60 32
   run AshCloud profile 60 32
-  run Involution profile 30 32
-  run LiquidWindows profile 30 32
-  run GridWarp profile 30 32
-  run Iridescence profile 30 32
-  run RiverStones profile 34 32
+  run Involution profile 60 32
+  run LiquidWindows profile 60 32
+  run GridWarp profile 60 32
+  run Iridescence profile 60 32
+  run RiverStones profile 105 32
   run Filigree profile 105 16
   ;;
 g6_ship)
