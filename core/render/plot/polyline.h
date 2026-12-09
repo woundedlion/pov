@@ -338,41 +338,13 @@ struct Polyline {
                                          forward_shader, forward_cb);
       }
 
-      if (!omit_end)
-        draw_forward_vertex<W, H>(pipeline, canvas, vertices[last], last,
-                                  edge_shade);
-    }
-  }
-
-private:
-  template <int W, int H, typename PipelineT, typename EdgeShadeFn>
-  static void draw_forward_vertex(PipelineT &pipeline, Canvas &canvas,
-                                  const math::Vector &vertex, size_t index,
-                                  EdgeShadeFn &edge_shade) {
-    using Surface = Spacetime::SamplingSurface<W>;
-    for (int k = 0; k < Surface::TIMES; ++k) {
-      const float t = Surface::time(k);
-      const Color4 color = edge_shade(index, index, 0.0f, t);
-      if (!(color.alpha > 0.0f))
-        continue;
-      bool record = false;
-      pipeline.world_sample_at(
-          canvas, vertex, color.color, 0.0f, color.alpha, t, false,
-          [&](const math::Vector &world_pos, const Pixel &px, float age,
-              float alpha) {
-            const math::PixelCoords coords =
-                math::vector_to_pixel<W, H>(world_pos);
-            const int left = static_cast<int>(coords.x);
-            const int right = math::fast_wrap(left + 1, W);
-            if (Surface::index(left) == k) {
-              record = true;
-              pipeline.plot_column_at(canvas, coords, left, px, age, alpha, t);
-            }
-            if (Surface::index(right) == k)
-              pipeline.plot_column_at(canvas, coords, right, px, age, alpha, t);
-          });
-      if (record)
-        pipeline.record_world_sample(canvas, vertex, 0.0f, t);
+      if (!omit_end) {
+        auto shade_vertex = [&](const math::Vector &, Fragment &frag, float t) {
+          frag.color = edge_shade(last, last, 0.0f, t);
+        };
+        Plot::draw_forward_vertex<W, H>(pipeline, canvas, vertices[last],
+                                        shade_vertex);
+      }
     }
   }
 };

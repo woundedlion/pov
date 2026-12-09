@@ -339,10 +339,23 @@ public:
         held = arc;
       const float length = arc.arc.total_dist;
       lattice(edge, chained, [&](float s) {
-        plot_sample(edge, s, length, shader, source_positions, age);
+        const auto sample_at = [&](float t) { return local(edge, s, t); };
+        plot_sample<STATIC_LOCAL>(edge, s, length, shader, source_positions,
+                                  age, sample_at);
       });
     }
     replay(shader, age);
+  }
+
+  /** @brief Draws one fixed source vertex at column time.
+   * @tparam Shader Sample shader.
+   * @param vertex Source point.
+   * @param shader Sample shader. */
+  template <typename Shader>
+  void draw_vertex(const math::Vector &vertex, Shader &shader) {
+    forget_ends();
+    const auto sample_at = [&](float) { return vertex; };
+    plot_sample<true, true>(0, 0.0f, 0.0f, shader, false, 0.0f, sample_at);
   }
 
 private:
@@ -513,39 +526,43 @@ private:
   }
 
   /** @brief Plots one sample in each column whose time puts taps there.
-   * @tparam Shader Sample shader type.
+   * @tparam Fixed Whether the source sample is independent of frame time.
+   * @tparam Vertex Standalone vertex with tap-gated history.
+   * @tparam Shader,SampleAt Sample shader and source-point evaluator.
    * @param edge Edge index.
    * @param s Arc fraction.
    * @param length Frame-end source arc length, radians.
    * @param shader Sample shader.
    * @param source_positions Shades local rather than world positions.
    * @param age Incoming age.
+   * @param sample_at Source position at a frame fraction.
    * @details The candidate columns span the sample's projected path through
    * the frame's start, middle and end, padded by a pixel and by the middle's
    * departure from their chord. They are visited from the end nearer the
    * previous sample's last plotted column, so consecutive plots tend to share
    * a column time; each column is visited once per sample, so every pixel
    * receives its samples in lattice order. */
-  template <typename Shader>
+  template <bool Fixed, bool Vertex = false, typename Shader, typename SampleAt>
   void plot_sample(size_t edge, float s, float length, Shader &shader,
-                   bool source_positions, float age) {
+                   bool source_positions, float age,
+                   const SampleAt &sample_at) {
     if (Spacetime::flat_surface()) {
-      const math::Vector l = local(edge, s, 1.0f);
+      const math::Vector l = sample_at(1.0f);
       const math::Vector q = ahead(l, 1.0f);
-      emit(edge, s, length, shader, source_positions, age, l, q,
-           pipeline.world_at(canvas, q, 1.0f), 1.0f, -1, true);
+      emit<Vertex>(edge, s, length, shader, source_positions, age, l, q,
+                   pipeline.world_at(canvas, q, 1.0f), 1.0f, -1, true);
       return;
     }
     ForwardPoint frame[3];
     math::Vector locals[3];
     [[maybe_unused]] math::Vector fixed;
-    if constexpr (STATIC_LOCAL) {
-      fixed = local(edge, s, 1.0f);
+    if constexpr (Fixed) {
+      fixed = sample_at(1.0f);
       for (int i = 0; i < 3; ++i)
         locals[i] = fixed;
     } else {
       for (int i = 0; i < 3; ++i)
-        locals[i] = local(edge, s, 0.5f * static_cast<float>(i));
+        locals[i] = sample_at(0.5f * static_cast<float>(i));
     }
     if (s == 0.0f || s == 1.0f)
       place_end(locals, 0, s == 0.0f ? 0 : 1, frame);
@@ -589,17 +606,17 @@ private:
         canvas, first, count,
         [&](int, int column, float t) {
           math::Vector l;
-          if constexpr (STATIC_LOCAL)
+          if constexpr (Fixed)
             l = fixed;
           else
-            l = local(edge, s, t);
+            l = sample_at(t);
           const math::Vector q = ahead(l, t);
           const math::Vector world = pipeline.world_at(canvas, q, t);
           const int left = static_cast<int>(math::vector_to_column<W>(world));
           if (column != left && column != math::fast_wrap(left + 1, W))
             return;
-          emit(edge, s, length, shader, source_positions, age, l, q, world, t,
-               column, column == left);
+          emit<Vertex>(edge, s, length, shader, source_positions, age, l, q,
+                       world, t, column, column == left);
           last_column = column;
         },
         descending);
@@ -607,6 +624,7 @@ private:
 
   /** @brief Shades a sample and plots its world-stage output, or holds a
    *         column plot for replay.
+   * @tparam Vertex Standalone vertex with tap-gated history.
    * @tparam Shader Sample shader type.
    * @param edge,s,length Edge, arc fraction and frame-end source length.
    * @param shader Sample shader.
@@ -618,7 +636,7 @@ private:
    * @param t Frame fraction.
    * @param column Column whose taps are plotted, or -1 for every tap.
    * @param record Whether history stages record the sample. */
-  template <typename Shader>
+  template <bool Vertex, typename Shader>
   void emit(size_t edge, float s, float length, Shader &shader,
             bool source_positions, float age, const math::Vector &l,
             const math::Vector &q, const math::Vector &world, float t,
@@ -631,7 +649,7 @@ private:
                     static_cast<float>(edge),
                     static_cast<int16_t>(column),
                     record};
-    if constexpr (TIME_GROUPS) {
+    if constexpr (TIME_GROUPS && !Vertex) {
       if (column >= 0 && plot_capacity > 0) {
         plots[held_plots++] = plot;
         if (held_plots == plot_capacity)
@@ -639,7 +657,7 @@ private:
         return;
       }
     }
-    shade_plot(plot, shader, age, t);
+    shade_plot<Vertex>(plot, shader, age, t);
   }
 
   /** @brief Shades and plots the held column plots, grouped by time.
@@ -666,12 +684,13 @@ private:
   }
 
   /** @brief Shades a sample and plots its world-stage output.
+   * @tparam Vertex Standalone vertex with tap-gated history.
    * @tparam Shader Sample shader type.
    * @param plot Sample, its registers and its column, or -1 for every tap.
    * @param shader Sample shader.
    * @param age Incoming age.
    * @param t Frame fraction. */
-  template <typename Shader>
+  template <bool Vertex = false, typename Shader>
   void shade_plot(const ColumnPlot &plot, Shader &shader, float age, float t) {
     const int column = plot.column;
     Fragment f;
@@ -681,16 +700,27 @@ private:
     f.age = age;
     f.pos = plot.pos;
     shader(f.pos, f, t);
+    if constexpr (Vertex) {
+      if (!(f.color.alpha > 0.0f))
+        return;
+    }
+    [[maybe_unused]] bool emitted = false;
     pipeline.world_sample_at(
-        canvas, plot.q, f.color.color, f.age, f.color.alpha, t, plot.record,
+        canvas, plot.q, f.color.color, f.age, f.color.alpha, t,
+        plot.record && !Vertex,
         [&](const math::Vector &v, const Pixel &c, float sample_age,
             float alpha) {
+          if constexpr (Vertex)
+            emitted = true;
           const math::PixelCoords p = math::vector_to_pixel<W, H>(v);
           if (column < 0)
             pipeline.plot_projected_at(canvas, p, c, sample_age, alpha, t);
           else
             pipeline.plot_column_at(canvas, p, column, c, sample_age, alpha, t);
         });
+    if constexpr (Vertex)
+      if (emitted && plot.record)
+        pipeline.record_world_sample(canvas, plot.q, f.age, t);
   }
 
   PipelineT &pipeline;         ///< Destination pipeline.
@@ -774,6 +804,30 @@ draw_forward_edges(PipelineT &pipeline, Canvas &canvas, size_t count,
                    bool chained, float age = 0.0f) {
   draw_edges_ahead<W, H>(pipeline, canvas, count, endpoints, shader,
                          PoseAhead(poses), source_positions, chained, age);
+}
+
+/** @brief Plots a fixed vertex at column time for each spatial copy.
+ * @tparam W,H Canvas dimensions.
+ * @tparam PipelineT Pipeline that can plot column taps.
+ * @tparam Shader Sample shader.
+ * @param pipeline Pipeline.
+ * @param canvas Destination canvas.
+ * @param vertex Source point.
+ * @param shader Sample shader. */
+template <int W, int H, typename PipelineT, typename Shader>
+void draw_forward_vertex(PipelineT &pipeline, Canvas &canvas,
+                         const math::Vector &vertex, Shader &&shader) {
+  static_assert(PipelineT::column_taps_ready,
+                "forward-mapped vertices plot column taps");
+  const StaticPolyline endpoints{&vertex, 1};
+  ForwardEdges<W, H, PipelineT, StaticPolyline, PoseAhead> forward(
+      pipeline, canvas, endpoints, PoseAhead(nullptr));
+  const int copies = pipeline.copy_count();
+  for (int copy = 0; copy < copies; ++copy) {
+    pipeline.select_copy(copy);
+    forward.draw_vertex(vertex, shader);
+  }
+  pipeline.select_copy(0);
 }
 
 } // namespace Plot
