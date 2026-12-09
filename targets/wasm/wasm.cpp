@@ -17,8 +17,8 @@
 #include "targets/wasm/math_exports.h"
 
 /**
- * @brief Registers HolosphereEngine, ShaderChainBindings, MeshOps, PaletteOps
- *        and the free math exports with Embind.
+ * @brief Registers HolosphereEngine, ShaderChainBindings, MeshOps, PaletteOps,
+ *        BranchGrowthSession, and the free math exports with Embind.
  */
 EMSCRIPTEN_BINDINGS(holosphere_engine) {
   bind_ts_types();

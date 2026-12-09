@@ -57,7 +57,7 @@ enum class BranchMidpointMode : uint8_t {
 enum class BranchFadeCurve : uint8_t {
   SMOOTH,    ///< Smoothstep decay from 1 to 0.
   LINEAR,    ///< Linear decay from 1 to 0.
-  AFTERGLOW, ///< Power decay with initial return-stroke flash.
+  AFTERGLOW, ///< Power decay (1 - age)^2.1.
   CRISP,     ///< Holds full brightness then drops cleanly at the tail.
 };
 
@@ -955,16 +955,16 @@ static_assert(sizeof(PlanBuildScratch) <= DEFAULT_SCRATCH_A_SIZE,
 
 /// Iterative span/fork task frame kept in scratch_arena_b instead of recursion.
 struct MidpointTask {
-  static constexpr uint8_t KIND_SUBDIVIDE = 0u;
-  static constexpr uint8_t KIND_QUEUE_FORK = 1u;
-  math::Vector a;
-  math::Vector b;
-  uint32_t seed = 0u;
-  float delta = 0.0f;
-  float local_mag = 0.0f;
-  uint8_t kind = KIND_SUBDIVIDE;
-  uint8_t level = 0u;
-  int8_t chirality = 1;
+  static constexpr uint8_t KIND_SUBDIVIDE = 0u;  ///< Subdivide this span.
+  static constexpr uint8_t KIND_QUEUE_FORK = 1u; ///< Queue an endpoint fork.
+  math::Vector a;                                ///< First endpoint.
+  math::Vector b;                                ///< Second endpoint.
+  uint32_t seed = 0u;            ///< Deterministic subdivision seed.
+  float delta = 0.0f;            ///< Displacement amplitude.
+  float local_mag = 0.0f;        ///< Local displacement magnitude.
+  uint8_t kind = KIND_SUBDIVIDE; ///< Pending span operation.
+  uint8_t level = 0u;            ///< Remaining subdivision depth.
+  int8_t chirality = 1;          ///< Signed turn direction.
 };
 
 } // namespace detail

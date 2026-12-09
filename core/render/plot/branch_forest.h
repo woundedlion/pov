@@ -81,7 +81,11 @@ struct BranchChainAttr {
     return static_cast<float>(root_hue_u8) * (1.0f / 255.0f);
   }
 
-  /** @brief Unpacks per-chain metadata from a vertex attribute. */
+  /** @brief Unpacks per-chain metadata from a vertex attribute.
+   * @param block_slot Pool handle slot for the chain.
+   * @param head_run Index of the first run in the chain.
+   * @param frame_span_frames Sweep duration in simulation frames.
+   * @return Metadata for the chain shader. */
   BranchChainMeta meta(uint16_t block_slot, uint8_t head_run,
                        float frame_span_frames) const {
     return {.block_slot = block_slot,
@@ -96,7 +100,16 @@ struct BranchChainAttr {
             .depth_norm = depth_norm()};
   }
 
-  /** @brief Packs one vertex attribute from block/run scalars. */
+  /** @brief Packs one vertex attribute from block and run scalars.
+   * @param age_start_frames Node age at the start of the sweep.
+   * @param noise_unit Node noise in [0, 1].
+   * @param life_frames Node lifetime in simulation frames.
+   * @param generation Chain generation, in [0, 15].
+   * @param curve Fade curve applied over the node lifetime.
+   * @param depth_norm_scale Denominator for normalized generation.
+   * @param energy_u8 Quantized chain energy.
+   * @param root_hue_u8 Quantized lineage hue.
+   * @return Packed vertex attributes. */
   static BranchChainAttr make(float age_start_frames, float noise_unit,
                               float life_frames, uint8_t generation,
                               Animation::BranchFadeCurve curve,
@@ -119,7 +132,9 @@ static_assert(sizeof(BranchChainAttr) == 16);
 
 /** @brief Identity source-to-world functor used when no world transform runs. */
 struct BranchIdentityTransform {
-  /** @brief Returns @p p unchanged. */
+  /** @brief Applies the identity world transform.
+   * @param p Source point.
+   * @return The same point in world space. */
   HS_HOT_INLINE math::Vector operator()(const math::Vector &p) const {
     return p;
   }
@@ -289,6 +304,14 @@ struct BranchForest {
    * @tparam PointSinkT Screen sink used by steady-edge PointRoute plotting.
    * @tparam ShadeSampleFn Callable `(const BranchChainAttr &, float age_start,
    *         float noise_unit, float time) -> Color4`.
+   * @param forest Growth simulation to draw.
+   * @param timed_pipeline Column-time world and screen pipeline.
+   * @param point_sink Screen sink for steady-lattice points.
+   * @param canvas Destination canvas.
+   * @param shade_sample Shading callback for a vertex at a column time.
+   * @param prepared_poses Pose table selecting the rigid column-chain path.
+   *        Required when the pipeline composes multiple pose tables.
+   * @param prepared_sweep Bound on the prepared rotation in radians.
    */
   template <int W, int H, size_t CHUNK_CAP = 256, size_t PIECE_MAX_NODES = 64,
             int STEADY_POINTS = 4, bool IncludeScan = false, typename ForestT,

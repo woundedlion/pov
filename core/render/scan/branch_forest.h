@@ -50,7 +50,7 @@ struct BranchScanDrawStats {
 
 namespace detail {
 
-/** @brief Per-member shading metadata paired with SDF::PolylineMember::aux. */
+/** @brief Shading metadata indexed by the winning polyline member. */
 struct BranchScanMemberMeta {
   math::Vector world_a{};     ///< Start endpoint in raster space (unit).
   math::Vector edge_a{};      ///< Start tangent plane normal cross(n, a).
@@ -70,7 +70,12 @@ struct BranchScanMemberMeta {
       Animation::BranchFadeCurve::SMOOTH; ///< Block fade curve.
 };
 
-/** @brief Unit normal bisecting the path turn at @p mid from @p prev to @p next, pointing toward @p next. */
+/** @brief Finds the unit turn bisector pointing toward the next point.
+ * @param prev Previous path point.
+ * @param mid Vertex of the turn.
+ * @param next Next path point.
+ * @param valid Set when the turn defines a bisector.
+ * @return Bisector, or zero for a degenerate turn. */
 HS_HOT_INLINE inline math::Vector branch_turn_bisector(const math::Vector &prev,
                                                        const math::Vector &mid,
                                                        const math::Vector &next,
@@ -93,7 +98,10 @@ HS_HOT_INLINE inline math::Vector branch_turn_bisector(const math::Vector &prev,
   return diff * (1.0f / sqrtf(d2));
 }
 
-/** @brief Attaches @p clip_n to @p member when its bounding cap can cross the plane. */
+/** @brief Attaches a clip plane when the member cap can cross it.
+ * @param member Polyline member being prepared.
+ * @param clip_n Inward unit normal of the clip plane.
+ * @param inclusive Whether points on the plane are kept. */
 HS_HOT_INLINE inline void maybe_attach_clip_plane(SDF::PolylineMember &member,
                                                   const math::Vector &clip_n,
                                                   bool inclusive) {
@@ -115,7 +123,14 @@ HS_HOT_INLINE inline void maybe_attach_clip_plane(SDF::PolylineMember &member,
         static_cast<uint8_t>(member.clip_inclusive & ~(1u << idx));
 }
 
-/** @brief Builds a great-circle SDF::Line in rotated world space without trig on endpoints. */
+/** @brief Prepares the SDF line for a rotated branch arc.
+ * @param a Rotated first endpoint.
+ * @param b Rotated second endpoint.
+ * @param th Stroke half-width in radians.
+ * @param cos_th_pad Cosine of the padded stroke half-width.
+ * @param sin_th_pad Sine of the padded stroke half-width.
+ * @param arc_len Arc length in radians.
+ * @return Line prepared in raster space. */
 HS_HOT_INLINE inline SDF::Line
 build_rotated_scan_line(const math::Vector &a, const math::Vector &b, float th,
                         float cos_th_pad, float sin_th_pad, float arc_len) {

@@ -53,6 +53,7 @@ All screenshots below were captured from the [live WebAssembly simulator](https:
   - [Thrusters](#thrusters)
   - [FourStrokeStars](#fourstrokestars)
   - [PlacedRingField](#placedringfield)
+  - [ForkFest](#forkfest)
   - [GnomonicStars](#gnomonicstars)
   - [Raymarch](#raymarch)
   - [DisplacementField](#displacementfield)
@@ -639,6 +640,20 @@ Eighteen five-pointed stars stay fixed on a Fibonacci spiral against neutral gra
 A forward-plotted weave follows the edge midpoints of a selectable Platonic, Archimedean, or Catalan solid. The cube is the default. Underpassing strands fade out and back in at each crossing. Weave Fade sets the angular fade length on either side of the crossing, up to the length of the shorter incoming arc. Rotation and a stretching Möbius placement move the weave through stationary Fire Glow hex cells. The equirectangular pattern rounds Cell Scale to a whole number of horizontal lattice repeats so it wraps at the longitude seam.
 
 **Parameters**: Base Mesh, Weave Fade (deg), Cell Scale, Cell Shape, Cell Softness, Cell Radius, Central Meridian, Singularity Fade, Palette Type, Palette Name, Palette Mapping, Mapping Frequency, Mapping Phase, Brightness Envelope, Brightness Bottom, Brightness Top, Opacity at Value 0, Opacity at Value 1
+
+</td></tr></table>
+
+<table border="0"><tr>
+<td width="300"><a href="https://woundedlion.github.io/daydream/?effect=ForkFest" target="_blank"><img src="screenshots/ForkFest.png" alt="ForkFest" width="280"></a></td>
+<td valign="top">
+
+### ForkFest
+
+A spherical forest grows from seeded roots. Branches fork into new generations, bend through a noise field, and fade as they age. Plot draws individual anti-aliased paths. Scan rasterizes signed-distance strokes and joins neighboring branch segments. ForkFest is available in the simulator and firmware builds and is excluded from the Phantasm playlist.
+
+**Presets**: Storm, Relay, Tendrils, Cesaro, Meander, Vicsek, Romanesco, Lichtenberg, Mycelium
+
+**Parameters**: Growth Mode, Root Layout, Seeds, Depth, Branches, Angle, Skew, Spiral, Span Arc, Fork Scale, Vel Scale, Ang Jitter, Span Jitter, Prune, Mid Mode, Mid Lvls, Fork Depth, Mid Disp, Roughness, Mid Fork, Mid Bias, Leader, Tropism, Speed, Spawn Rate, Max Tips, Fade Curve, Fade Dur, Fork TTL, Noise Type, Steer Mode, Anim Noise, Flow Wind, Noise Freq, Warp, Evolution, Octaves, Lacunar, Gain, Inertia, Color Mode, Palette, Stroke, Width, Taper, Glow
 
 </td></tr></table>
 

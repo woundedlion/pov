@@ -37,13 +37,17 @@ struct PlacedRingFieldWhiteBox;
 /** @brief Stage spec for `PlacedRingField`. */
 struct PlacedRingFieldSpec : Pullback::Spec {
   static constexpr auto PROJECTION_MOTION = Pullback::ProjectionMotion::STATIC;
-  static constexpr bool PERSISTENT_PREPARED_FRAME = false;
+  static constexpr bool PERSISTENT_PREPARED_FRAME = false; ///< Uses scratch.
+  /// Effect-local fields exposed alongside the material pipeline.
   static constexpr size_t EFFECT_PARAMETERS = 2;
 
+  /// Stationary hexagonal cell source.
   using HexCells =
       Pullback::FixedTessellationParams<Pattern::TessellationKind::HEXAGONAL,
                                         Pattern::TessellationFill::CELLS>;
 
+  /** @brief Fixed display-space material pipeline.
+   * @tparam B The effect's binding. */
   template <typename B>
   using Pipeline = Pullback::Pipeline<
       B,
@@ -84,12 +88,16 @@ public:
       hs::effect_identities::PlacedRingField::VALUE;
   /// Canonical machine ID.
   static constexpr std::string_view EFFECT_ID = EFFECT_IDENTITY.machine_id;
+  /// Preset identities, indexed by preset number.
   static constexpr std::array<std::string_view, 1> PRESET_IDS{
       "catalog-defaults"};
+  /// Frames in the catalog-default preset slot.
   static constexpr uint16_t PRESET_DWELL_FRAMES = 600;
   /// Params layout version; snapshots tagged with another are rejected.
   static constexpr uint32_t PARAMETER_SCHEMA_VERSION = 3;
 
+  /** @brief Builds the catalog-default parameters.
+   * @return Hexagonal cell and palette settings. */
   static constexpr Params initial_params() {
     Params value;
     auto &source = value.template get<"source">();
@@ -106,6 +114,8 @@ public:
     return value;
   }
 
+  /** @brief Returns the single material preset.
+   * @return Catalog defaults with a snap departure. */
   HS_FLASH_MEMBER static constexpr PresetEntry<Params> preset(size_t) {
     return {initial_params(), Segue::Preset::Snap{}};
   }

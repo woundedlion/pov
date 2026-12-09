@@ -17,7 +17,9 @@
 
 namespace hs_test::effects_tests {
 
+/// Access to the weave's preset, geometry and shading internals.
 struct PlacedRingFieldWhiteBox {
+  /// Checks the cube weave's medial crossings and edge midpoints.
   static void check_medial_crossings() {
     reset_globals();
     const ScopedTemporalSampling sampling(false);
@@ -63,6 +65,7 @@ struct PlacedRingFieldWhiteBox {
     }
   }
 
+  /// Checks that crossing envelopes fade each underpass.
   static void check_underpass_shading() {
     reset_globals();
     const ScopedTemporalSampling sampling(false);
@@ -100,6 +103,7 @@ struct PlacedRingFieldWhiteBox {
     }
   }
 
+  /// Checks angular underpass width and shared crossing limits.
   static void check_angular_fade_width() {
     reset_globals();
     const ScopedTemporalSampling sampling(false);
@@ -173,6 +177,7 @@ struct PlacedRingFieldWhiteBox {
     HS_EXPECT_TRUE(has_shorter_partner);
   }
 
+  /// Checks topology and visibility for the selectable solids.
   static void check_registry_solids() {
     constexpr int W = 96, H = 20;
     reset_globals();
@@ -212,6 +217,9 @@ struct PlacedRingFieldWhiteBox {
     HS_EXPECT_GT((count_lit_region<W, H>(effect)), size_t{0});
   }
 
+  /** @brief Compares each medial face winding against its source face.
+   * @param effect Prepared weave.
+   * @param index Source solid's registry index. */
   static void expect_face_winding(const PlacedRingField<96, 20> &effect,
                                   size_t index) {
     ScratchScope scope_a(scratch_arena_a);
@@ -278,6 +286,7 @@ struct PlacedRingFieldWhiteBox {
   }
 };
 
+/// The weave moves through a stationary display-space material.
 inline void test_placed_ring_field_static_material() {
   constexpr int W = 96, H = 20;
   using FX = PlacedRingField<W, H>;
@@ -320,6 +329,7 @@ inline void test_placed_ring_field_static_material() {
   }
 }
 
+/// Zero material opacity suppresses all weave pixels.
 inline void test_placed_ring_field_material_opacity() {
   constexpr int W = 96, H = 20;
   reset_globals();
@@ -337,6 +347,7 @@ inline void test_placed_ring_field_material_opacity() {
   HS_EXPECT_EQ((count_lit_region<W, H>(effect)), size_t{0});
 }
 
+/// The physical-size weave fits its arenas and lights pixels.
 inline void test_placed_ring_field_full_size() {
   constexpr int W = DEFAULT_W, H = DEFAULT_H;
   for (const bool temporal : {false, true}) {
@@ -360,6 +371,7 @@ inline void test_placed_ring_field_full_size() {
   }
 }
 
+/// The periodic material joins across the longitude seam.
 inline void test_placed_ring_field_material_wraps() {
   using FX = PlacedRingField<96, 20>;
   reset_globals();
@@ -386,6 +398,7 @@ inline void test_placed_ring_field_material_wraps() {
   }
 }
 
+/// The catalog preset renders colored strands at simulator resolution.
 inline void test_placed_ring_field_material_renders() {
   constexpr int W = 96, H = 20;
   using FX = PlacedRingField<W, H>;

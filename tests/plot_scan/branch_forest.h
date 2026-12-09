@@ -23,6 +23,7 @@ namespace plot_scan_tests {
 
 namespace branch_forest_detail {
 
+/// Small forest capacity for raster tests.
 template <int W>
 using TestForest = Animation::BranchGrowth<W, 65536, 128, 128, 256>;
 
@@ -41,6 +42,10 @@ float chain_alpha(float age, float life, Animation::BranchFadeCurve curve,
   return faded ? ForestT::fade_alpha(curve, age / life) : 1.0f;
 }
 
+/** @brief Builds deterministic branching parameters for the test forest.
+ * @param mode Growth mode.
+ * @param layout Root distribution.
+ * @return Branching parameters with a fixed seed. */
 inline Animation::BranchingParams make_test_params(
     Animation::BranchGrowthMode mode = Animation::BranchGrowthMode::CONTINUOUS,
     Animation::BranchRootLayout layout = Animation::BranchRootLayout::SINGLE) {
@@ -74,28 +79,52 @@ inline Animation::BranchingParams make_test_params(
   return p;
 }
 
+/// Records plotted samples by wrapped column and clamped row.
 template <int W, int H> struct HitRecorder {
+  /// Input points are already in world coordinates.
   static constexpr bool world_transform_is_identity = true;
+  /// Number of hits per pixel in row-major order.
   std::vector<int> counts = std::vector<int>(size_t(W) * H, 0);
+  /// Number of hits across the entire frame.
   int total_plots = 0;
+  /** @brief Records one hit in the nearest pixel.
+   * @param x Sample column before wrapping.
+   * @param y Sample row before clamping. */
   void record(float x, float y) {
     const int ix = math::fast_wrap(static_cast<int>(std::lroundf(x)), W);
     const int iy = std::clamp(static_cast<int>(std::lroundf(y)), 0, H - 1);
     ++counts[size_t(iy) * W + ix];
     ++total_plots;
   }
+  /** @brief Records a projected world-space hit.
+   * @param v World-space sample. */
   void plot(Canvas &, const math::Vector &v, const Pixel &, float, float) {
     const math::PixelCoords pc = math::vector_to_pixel<W, H>(v);
     record(pc.x, pc.y);
   }
+  /** @brief Records a subpixel hit.
+   * @param x Sample column.
+   * @param y Sample row. */
   void plot(Canvas &, float x, float y, const Pixel &, float, float) {
     record(x, y);
   }
+  /** @brief Records an integer pixel hit.
+   * @param x Sample column.
+   * @param y Sample row. */
   void plot(Canvas &, int x, int y, const Pixel &, float, float) {
     record(static_cast<float>(x), static_cast<float>(y));
   }
 };
 
+/** @brief Renders a frame-time forest reference.
+ * @tparam W,H Canvas dimensions.
+ * @tparam PIECE_MAX Vertex capacity per piece.
+ * @tparam ForestT Branch simulation type.
+ * @param forest Forest to draw.
+ * @param eval_q8 Sample time in Q8 frames, or empty to use the current time.
+ * @param alpha_scale Multiplier on visible alpha.
+ * @param clip Optional clip region.
+ * @return Pixels in row-major order. */
 template <int W, int H, size_t PIECE_MAX = 64, typename ForestT>
 inline std::vector<Pixel> render_frame_time_pixels(
     const ForestT &forest, std::optional<uint32_t> eval_q8 = std::nullopt,
@@ -415,7 +444,7 @@ inline void test_branch_forest_column_time_spin_growth_and_mobius() {
   for (int f = 0; f < 5; ++f)
     forest->advance(1.0f);
 
-  // 2) Spin + settled match against frozen per-column orientation oracle and gate bound.
+  // Spin + settled match against a frozen per-column orientation oracle.
   {
     math::Orientation<> orient(math::Quaternion{});
     orient.push(math::make_rotation(math::Y_AXIS, 0.25f));
@@ -490,7 +519,7 @@ inline void test_branch_forest_column_time_spin_growth_and_mobius() {
     // Allow isolated differences at the two arm seams and the growth front.
     HS_EXPECT_LE(mismatched_cols, 4);
 
-    // Growth gate bound (§6.3): no sample lights a column ahead of birth by
+    // Growth gate bound: no sample lights a column ahead of birth by
     // more than 1 / (W/2 - dx) frames.
     bool gate_violated = false;
     uint32_t first_birth_q8 = forest->frame_end_q8();
@@ -527,7 +556,7 @@ inline void test_branch_forest_column_time_spin_growth_and_mobius() {
     HS_EXPECT_GT(energy2, energy);
   }
 
-  // 3) Non-rotation world-stage Mobius fallback runs draw_forward_polyline_piece.
+  // Mobius exercises the non-rigid world-stage fallback.
   {
     const math::MobiusGenerator flow{
         {0.3f, 0.2f}, {0.1f, -0.1f}, {-0.1f, 0.2f}};

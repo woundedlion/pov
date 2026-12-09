@@ -31,9 +31,11 @@ namespace ForkFestDetail {
 
 /** @brief 4-stop sRGB ramp matching the daydream workbench palette bank. */
 struct StopPaletteSource {
-  std::array<std::array<float, 3>, 4> srgb_stops;
+  std::array<std::array<float, 3>, 4> srgb_stops; ///< Evenly spaced sRGB stops.
 
-  /** @brief Evaluates the 4-stop linear-RGB gradient at @p t in [0, 1]. */
+  /** @brief Samples the four-stop ramp and decodes the result to linear RGB.
+   * @param t Ramp position, clamped to [0, 1].
+   * @return Opaque linear color. */
   Color4 get(float t) const {
     const float clamped = hs::clamp(t, 0.0f, 1.0f);
     const float scaled = clamped * 3.0f;
@@ -53,6 +55,7 @@ struct StopPaletteSource {
   }
 };
 
+/// Authored ramps indexed by branch palette.
 inline constexpr std::array<StopPaletteSource, 6> PALETTE_SOURCES{{
     {{{{0.92f, 1.00f, 0.98f},
        {0.18f, 0.94f, 0.78f},
@@ -80,6 +83,7 @@ inline constexpr std::array<StopPaletteSource, 6> PALETTE_SOURCES{{
        {0.44f, 0.24f, 0.12f}}}},
 }};
 
+/// Radians per degree.
 inline constexpr float DEG_TO_RAD_FACTOR = math::PI_F / 180.0f;
 
 } // namespace ForkFestDetail
@@ -98,26 +102,41 @@ class ForkFest
   friend Choreography;
 
 public:
+  /// Simulator identity and compatibility keys.
   static constexpr hs::EffectIdentity EFFECT_IDENTITY =
       hs::effect_identities::ForkFest::VALUE;
+  /// Canonical machine ID.
   static constexpr std::string_view EFFECT_ID = EFFECT_IDENTITY.machine_id;
+  /// Version of the saved parameter layout.
   static constexpr uint32_t PARAMETER_SCHEMA_VERSION = 1u;
+  /// Frames each preset holds before its departure.
   static constexpr uint16_t PRESET_DWELL_FRAMES = 480u;
+  /// Simulation frames per second.
   static constexpr float SIM_FPS = 16.0f;
 
+  /// Live branching controls.
   using Params = Animation::BranchingParams;
 
+  /// Byte capacity of the packed branch pool.
   static constexpr int POOL_BYTES = 200704;
+  /// Maximum number of block handles.
   static constexpr int BLOCK_CAP = 768;
+  /// Maximum number of tip slots.
   static constexpr int TIP_CAP = 512;
+  /// Maximum number of pending growth events.
   static constexpr int EVENT_CAP = 768;
+  /// Branch simulation configured for this effect's capacity.
   using Forest =
       Animation::BranchGrowth<W, POOL_BYTES, BLOCK_CAP, TIP_CAP, EVENT_CAP>;
 
+  /// Bytes reserved for scratch arena A.
   static constexpr size_t SCRATCH_A_BYTES = DEFAULT_SCRATCH_A_SIZE;
+  /// Bytes reserved for scratch arena B.
   static constexpr size_t SCRATCH_B_BYTES = DEFAULT_SCRATCH_B_SIZE;
+  /// Persistent arena budget for the device.
   static constexpr size_t DEVICE_PERSISTENT_BYTES =
       ArenaSplit{SCRATCH_A_BYTES, SCRATCH_B_BYTES}.device_persistent();
+  /// Persistent forest allocation bound, including alignment padding.
   static constexpr size_t FOREST_ALLOC_BYTES =
       sizeof(Forest) + alignof(Forest) + static_cast<size_t>(POOL_BYTES) +
       alignof(uint32_t) +
@@ -128,12 +147,15 @@ public:
       static_cast<size_t>(EVENT_CAP) * sizeof(Animation::BranchEvent) +
       alignof(Animation::BranchEvent);
 
+  /// Interpolation used when a preset departs.
   static constexpr Segue::Preset::Lerp DEPARTURE{192};
 
+  /// Preset identities, indexed by preset number.
   static constexpr std::array<std::string_view, 9> PRESET_IDS{
       {"storm", "relay", "tendrils", "cesaro", "meander", "vicsek", "romanesco",
        "lichtenberg", "mycelium"}};
 
+  /// Controls for the Storm preset.
   static constexpr Params STORM_PARAMS{
       .growth_mode = Animation::BranchGrowthMode::CONTINUOUS,
       .root_layout = Animation::BranchRootLayout::BIPOLAR,
@@ -184,6 +206,7 @@ public:
       .glow_intensity = 1.15f,
   };
 
+  /// Controls for the Relay preset.
   static constexpr Params RELAY_PARAMS{
       .growth_mode = Animation::BranchGrowthMode::RELAY,
       .root_layout = Animation::BranchRootLayout::SINGLE,
@@ -234,6 +257,7 @@ public:
       .glow_intensity = 1.1f,
   };
 
+  /// Controls for the Tendrils preset.
   static constexpr Params TENDRILS_PARAMS{
       .growth_mode = Animation::BranchGrowthMode::RELAY,
       .root_layout = Animation::BranchRootLayout::EQUATOR,
@@ -284,6 +308,7 @@ public:
       .glow_intensity = 0.85f,
   };
 
+  /// Controls for the Cesaro preset.
   static constexpr Params CESARO_PARAMS{
       .growth_mode = Animation::BranchGrowthMode::BURST,
       .root_layout = Animation::BranchRootLayout::LOOP,
@@ -334,6 +359,7 @@ public:
       .glow_intensity = 0.9f,
   };
 
+  /// Controls for the Meander preset.
   static constexpr Params MEANDER_PARAMS{
       .growth_mode = Animation::BranchGrowthMode::CONTINUOUS,
       .root_layout = Animation::BranchRootLayout::CAGE,
@@ -384,6 +410,7 @@ public:
       .glow_intensity = 0.8f,
   };
 
+  /// Controls for the Vicsek preset.
   static constexpr Params VICSEK_PARAMS{
       .growth_mode = Animation::BranchGrowthMode::BURST,
       .root_layout = Animation::BranchRootLayout::SINGLE,
@@ -434,6 +461,7 @@ public:
       .glow_intensity = 0.9f,
   };
 
+  /// Controls for the Romanesco preset.
   static constexpr Params ROMANESCO_PARAMS{
       .growth_mode = Animation::BranchGrowthMode::CONTINUOUS,
       .root_layout = Animation::BranchRootLayout::SYMMETRIC,
@@ -484,6 +512,7 @@ public:
       .glow_intensity = 0.75f,
   };
 
+  /// Controls for the Lichtenberg preset.
   static constexpr Params LICHTENBERG_PARAMS{
       .growth_mode = Animation::BranchGrowthMode::CONTINUOUS,
       .root_layout = Animation::BranchRootLayout::SCATTER,
@@ -534,6 +563,7 @@ public:
       .glow_intensity = 1.05f,
   };
 
+  /// Controls for the Mycelium preset.
   static constexpr Params MYCELIUM_PARAMS{
       .growth_mode = Animation::BranchGrowthMode::CONTINUOUS,
       .root_layout = Animation::BranchRootLayout::SCATTER,
@@ -584,6 +614,7 @@ public:
       .glow_intensity = 0.75f,
   };
 
+  /// Authored parameter rows and their departures.
   static constexpr std::array<PresetEntry<Params>, 9> PRESETS{{
       {STORM_PARAMS, DEPARTURE},
       {RELAY_PARAMS, DEPARTURE},
@@ -597,15 +628,18 @@ public:
   }};
   static_assert(PRESET_IDS.size() == PRESETS.size());
 
-  /** @brief Dropdown labels and C++ exports matching Animation::BranchingParams. */
+  /// Growth mode labels in enum order.
   static constexpr const char *GROWTH_MODE_OPTIONS[] = {"Continuous", "Relay",
                                                         "Burst"};
+  /// Growth mode constants used by C++ export.
   static constexpr const char *GROWTH_MODE_EXPORTS[] = {
       "Animation::BranchGrowthMode::CONTINUOUS",
       "Animation::BranchGrowthMode::RELAY",
       "Animation::BranchGrowthMode::BURST"};
+  /// Root layout labels in enum order.
   static constexpr const char *ROOT_LAYOUT_OPTIONS[] = {
       "Scatter", "Single", "Bipolar", "Equator", "Symmetric", "Loop", "Cage"};
+  /// Root layout constants used by C++ export.
   static constexpr const char *ROOT_LAYOUT_EXPORTS[] = {
       "Animation::BranchRootLayout::SCATTER",
       "Animation::BranchRootLayout::SINGLE",
@@ -614,41 +648,53 @@ public:
       "Animation::BranchRootLayout::SYMMETRIC",
       "Animation::BranchRootLayout::LOOP",
       "Animation::BranchRootLayout::CAGE"};
+  /// Midpoint mode labels in enum order.
   static constexpr const char *MIDPOINT_MODE_OPTIONS[] = {
       "Lightning", "Dragon", "Levy", "Koch", "Flowsnake"};
+  /// Midpoint mode constants used by C++ export.
   static constexpr const char *MIDPOINT_MODE_EXPORTS[] = {
       "Animation::BranchMidpointMode::LIGHTNING",
       "Animation::BranchMidpointMode::DRAGON",
       "Animation::BranchMidpointMode::LEVY",
       "Animation::BranchMidpointMode::KOCH",
       "Animation::BranchMidpointMode::FLOWSNAKE"};
+  /// Fade curve labels in enum order.
   static constexpr const char *FADE_CURVE_OPTIONS[] = {"Smooth", "Linear",
                                                        "Afterglow", "Crisp"};
+  /// Fade curve constants used by C++ export.
   static constexpr const char *FADE_CURVE_EXPORTS[] = {
       "Animation::BranchFadeCurve::SMOOTH",
       "Animation::BranchFadeCurve::LINEAR",
       "Animation::BranchFadeCurve::AFTERGLOW",
       "Animation::BranchFadeCurve::CRISP"};
+  /// Noise type labels in enum order.
   static constexpr const char *NOISE_TYPE_OPTIONS[] = {
       "None", "Simplex", "Curl", "Ridged", "Warped"};
+  /// Noise type constants used by C++ export.
   static constexpr const char *NOISE_TYPE_EXPORTS[] = {
       "Animation::BranchNoiseType::NONE", "Animation::BranchNoiseType::SIMPLEX",
       "Animation::BranchNoiseType::CURL", "Animation::BranchNoiseType::RIDGED",
       "Animation::BranchNoiseType::WARPED"};
+  /// Steering mode labels in enum order.
   static constexpr const char *STEERING_MODE_OPTIONS[] = {"Deflect", "Align",
                                                           "Modulated"};
+  /// Steering mode constants used by C++ export.
   static constexpr const char *STEERING_MODE_EXPORTS[] = {
       "Animation::BranchSteeringMode::DEFLECT",
       "Animation::BranchSteeringMode::ALIGN",
       "Animation::BranchSteeringMode::MODULATED"};
+  /// Color mode labels in enum order.
   static constexpr const char *COLOR_MODE_OPTIONS[] = {"Depth", "Age", "Noise",
                                                        "Lineage"};
+  /// Color mode constants used by C++ export.
   static constexpr const char *COLOR_MODE_EXPORTS[] = {
       "Animation::BranchColorMode::DEPTH", "Animation::BranchColorMode::AGE",
       "Animation::BranchColorMode::NOISE",
       "Animation::BranchColorMode::LINEAGE"};
+  /// Palette labels in enum order.
   static constexpr const char *PALETTE_OPTIONS[] = {
       "Bioluminescent", "Plasma", "Ember", "Coral", "Glacier", "Lichen"};
+  /// Palette constants used by C++ export.
   static constexpr const char *PALETTE_EXPORTS[] = {
       "Animation::BranchPalette::BIOLUMINESCENT",
       "Animation::BranchPalette::PLASMA",
@@ -656,11 +702,14 @@ public:
       "Animation::BranchPalette::CORAL",
       "Animation::BranchPalette::GLACIER",
       "Animation::BranchPalette::LICHEN"};
+  /// Stroke labels in enum order.
   static constexpr const char *STROKE_OPTIONS[] = {"Plot", "Scan"};
+  /// Stroke constants used by C++ export.
   static constexpr const char *STROKE_EXPORTS[] = {
       "Animation::BranchStroke::PLOT", "Animation::BranchStroke::SCAN"};
 
-  /** @brief Parameter metadata shared between registration, validation, and transitions. */
+  /** @brief Parameter metadata for registration, validation, and transitions.
+   * @return Field descriptors in registration order. */
   static constexpr auto parameter_fields() {
     auto make_enum_spec = []<typename EnumT>(const char *const *labels,
                                              int count,
@@ -954,6 +1003,7 @@ public:
             W, H, pipeline_config<decltype(timed_pipeline)>({.strobe = true})) {
   }
 
+  /// Number of registered parameter descriptors.
   static constexpr size_t PARAM_CAPACITY =
       std::tuple_size_v<decltype(parameter_fields())>;
 

@@ -99,8 +99,7 @@ inline void case_normalize_nan() {
 
 /**
  * @brief Death case: requesting more KDTree neighbors than MAX_K must trap.
- * @details Spatial surface — k beyond the MAX_K-sized result/heap buffers makes
- *          nearest() trap.
+ * @details A request beyond the MAX_K-slot result buffer makes nearest() trap.
  */
 inline void case_spatial_knn_over_max() {
   static uint8_t buf[512];

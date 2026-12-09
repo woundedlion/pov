@@ -176,6 +176,16 @@ struct Polyline {
    * @tparam PipelineT Render pipeline type.
    * @tparam FragmentShaderT Fragment shader type.
    * @tparam DeferredShaderT Deferred shader type.
+   * @param pipeline Frame-time rendering pipeline.
+   * @param canvas Destination canvas.
+   * @param cartesian_clip Active clip region in Cartesian coordinates.
+   * @param clip_active Whether clipping is enabled.
+   * @param trail Prepared fragments to draw.
+   * @param orig Source points before preparation.
+   * @param has_deferred_shader Whether to run deferred shading.
+   * @param fragment_shader Shades raster samples.
+   * @param deferred_shader Shades surviving vertices before rasterization.
+   * @param omit_end Whether to omit the last vertex splat.
    */
   template <int W, int H, bool HoistableCull, bool SinglePassRaster,
             bool AllowOmitEnd = false, typename PipelineT,
@@ -220,6 +230,10 @@ struct Polyline {
    * @brief Shades and plots a single isolated node on a frame-time pipeline.
    * @tparam PipelineT Frame-time pipeline type.
    * @tparam FragmentShaderT Fragment shader type.
+   * @param pipeline Frame-time rendering pipeline.
+   * @param canvas Destination canvas.
+   * @param frag Fragment to shade and draw.
+   * @param fragment_shader Shades the fragment in place.
    */
   template <typename PipelineT, typename FragmentShaderT>
   static HS_HOT_INLINE void plot_point(PipelineT &pipeline, Canvas &canvas,
@@ -285,6 +299,11 @@ struct Polyline {
    * @tparam W,H Canvas dimensions.
    * @tparam PipelineT Timed world pipeline.
    * @tparam EdgeShadeFn Callable `(size_t head, size_t tail, float s, float t) -> Color4`.
+   * @param pipeline Column-time rendering pipeline.
+   * @param canvas Destination canvas.
+   * @param vertices Source points in chain order.
+   * @param edge_shade Shades a sample between two indexed vertices.
+   * @param omit_end Whether to omit the last vertex splat.
    */
   template <int W, int H, typename PipelineT, typename EdgeShadeFn>
   static void
