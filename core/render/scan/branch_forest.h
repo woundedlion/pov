@@ -435,6 +435,7 @@ struct BranchForest {
 
       const Animation::BranchBlockHeader *pblk = nullptr;
       uint8_t prun_idx = 0xFFu;
+      uint8_t pnode_idx = 0xFFu;
       bool in_same_block = false;
       if (crh.parent_run != 0xFFu) {
         if (crh.parent_run < cblk.retired_count ||
@@ -442,16 +443,20 @@ struct BranchForest {
           return false;
         pblk = &cblk;
         prun_idx = crh.parent_run;
+        pnode_idx = crh.parent_node;
         in_same_block = true;
       } else {
-        if (!forest.resolve_block_parent(cblk, pblk))
+        if (crun_idx != 0u || !forest.resolve_block_parent(cblk, pblk))
           return false;
         prun_idx = cblk.parent_run;
+        pnode_idx = cblk.parent_node;
       }
       if (!pblk->is_scan() || prun_idx < pblk->retired_count ||
           prun_idx >= pblk->run_count)
         return false;
-      if (forest.run_header(*pblk, prun_idx).is_dead())
+      const auto &prh = forest.run_header(*pblk, prun_idx);
+      if (prh.is_dead() || pnode_idx >= prh.node_count ||
+          forest.run_start_q8(*pblk, prh) >= frame_end_q8)
         return false;
 
       const auto &pgrp = forest.scan_group_record(*pblk, prun_idx);
@@ -893,7 +898,7 @@ struct BranchForest {
 
         // Attach first member of each active joined child into this group.
         uint8_t joined_added = 0u;
-        if (settled_count > 0u && grp.joined_cap > 0u) {
+        if (grp.joined_cap > 0u) {
           const auto *jents = forest.scan_joined_entries(*b, r);
           const uint16_t this_slot_gen = forest.handle(b->slot).generation;
           for (uint8_t j = 0u; j < grp.joined_cap; ++j) {
@@ -926,7 +931,8 @@ struct BranchForest {
                     cand->run_count == 0u || cand->parent_slot != b->slot ||
                     cand->parent_gen != this_slot_gen ||
                     cand->parent_run != r ||
-                    cand->parent_node >= rh.node_count) {
+                    cand->parent_node >= rh.node_count ||
+                    forest.run_header(*cand, 0u).parent_run != 0xFFu) {
                   stale = true;
                 } else {
                   cblk = cand;
