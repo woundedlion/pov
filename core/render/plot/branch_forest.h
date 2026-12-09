@@ -193,7 +193,7 @@ struct BranchForest {
     const ClipRegion &cr = canvas.clip();
     const bool clip_active = !cr.is_full();
     const ClipRegion::XClip xc = cr.x_clip();
-    static constexpr bool HOIST_CULL = PipelineT::world_transform_is_identity;
+    static constexpr bool HOIST_CULL = pipeline_hoistable_cull<PipelineT>();
     CartesianQuadrantClip cartesian_clip;
     if constexpr (HOIST_CULL)
       cartesian_clip = make_cartesian_quadrant_clip<W, H>(cr);
