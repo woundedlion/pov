@@ -272,7 +272,7 @@ inline void test_branch_forest_every_visible_node_plotted_once() {
 
   // Isolated 1-node chain: single root at its exact birth tick plots once.
   auto single_p = branch_forest_detail::make_test_params(
-      Animation::BranchGrowthMode::BURST, Animation::BranchRootLayout::SINGLE);
+      Animation::BranchGrowthMode::BURST, Animation::BranchRootLayout::EQUATOR);
   single_p.seeds = 1u;
   single_p.subdivisions = 0u;
   single_p.branches = 1u;
@@ -788,23 +788,31 @@ inline void test_scan_branch_forest_group_invariants() {
     for (int f = 0; f < 16; ++f)
       forest->advance(1.0f);
 
-    StubEffect effect(W, H);
-    Canvas canvas(effect);
-    branch_forest_detail::HitRecorder<W, H> rec;
-    Scan::BranchScanDrawStats stats{};
-    Scan::BranchScanStyle style{2.4f, 0.78f, 1.0f};
-    auto color_fn = [](Animation::BranchFadeCurve, float, float, float, float,
-                       uint8_t, float) {
+    const Scan::BranchScanStyle style{2.4f, 0.78f, 1.0f};
+    const auto color_fn = [](Animation::BranchFadeCurve, float, float, float,
+                             float, uint8_t, float) {
       return Color4(Pixel(60000, 40000, 20000), 1.0f);
     };
-    Scan::BranchForest::draw<W, H, Scan::BranchForest::DEFAULT_MAX_LINES>(
-        *forest, rec, canvas, style, color_fn,
-        static_cast<const math::Orientation<1> *>(nullptr), &stats);
-    HS_EXPECT_EQ(stats.groups_drawn, 1u);
-    int max_hits = 0;
-    for (int c : rec.counts)
-      max_hits = std::max(max_hits, c);
-    HS_EXPECT_LE(max_hits, 1);
+    const auto record = [&](int rows, auto &hits) {
+      StubEffect effect(W, H);
+      effect.set_clip(0, rows, 0, W);
+      Canvas canvas(effect);
+      Scan::BranchScanDrawStats stats{};
+      Scan::BranchForest::draw<W, H, Scan::BranchForest::DEFAULT_MAX_LINES>(
+          *forest, hits, canvas, style, color_fn,
+          static_cast<const math::Orientation<1> *>(nullptr), &stats);
+      return stats;
+    };
+    branch_forest_detail::HitRecorder<W, H> full;
+    HS_EXPECT_EQ(record(H, full).groups_drawn, 1u);
+    HS_EXPECT_GT(full.total_plots, 0);
+    HS_EXPECT_LE(*std::max_element(full.counts.begin(), full.counts.end()), 1);
+
+    branch_forest_detail::HitRecorder<W, H> polar;
+    const auto clipped = record(3, polar);
+    HS_EXPECT_EQ(polar.total_plots, 0);
+    HS_EXPECT_EQ(clipped.expanded_members, 0u);
+    HS_EXPECT_GT(clipped.groups_culled, 0u);
   }
 
   // 1b) Sequential 2-run chain across its turn bisector: no pixel shaded twice.
@@ -909,26 +917,6 @@ inline void test_scan_branch_forest_group_invariants() {
     HS_EXPECT_LE(stats.max_group_members,
                  static_cast<uint32_t>(Scan::BranchForest::DEFAULT_MAX_LINES));
     HS_EXPECT_EQ(forest->stats().pool_bytes, pool_after_regrow);
-  }
-
-  // 2) Clip region near poles culls equatorial groups without expanding members.
-  {
-    StubEffect effect(W, H);
-    effect.set_clip(0, 3, 0, W);
-    Canvas canvas(effect);
-    branch_forest_detail::HitRecorder<W, H> rec;
-    Scan::BranchScanDrawStats stats{};
-    Scan::BranchScanStyle style{2.0f, 0.7f, 1.0f};
-    auto color_fn = [](Animation::BranchFadeCurve, float, float, float, float,
-                       uint8_t, float) {
-      return Color4(Pixel(60000, 40000, 20000), 1.0f);
-    };
-    Scan::BranchForest::draw<W, H>(
-        *forest, rec, canvas, style, color_fn,
-        static_cast<const math::Orientation<1> *>(nullptr), &stats);
-    HS_EXPECT_EQ(rec.total_plots, 0);
-    HS_EXPECT_EQ(stats.expanded_members, 0u);
-    HS_EXPECT_GT(stats.groups_culled, 0u);
   }
 
   // Retained Scan strokes and new Plot strokes render during the transition.
