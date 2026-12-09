@@ -8,6 +8,7 @@
  * @brief Death cases for BranchGrowth simulation guards. */
 
 #include "core/animation/branch_growth.h"
+#include "core/render/scan/branch_forest.h"
 #include "tests/death/context.h"
 #include "tests/death/fixtures.h"
 
@@ -136,6 +137,24 @@ inline void case_branch_growth_scan_limits_bad_run() {
 inline void case_branch_growth_scan_limits_bad_join() {
   DeathBranchSim sim;
   sim.set_scan_limits(16u, static_cast<uint8_t>(opaque(33)), 1u);
+}
+
+/** @brief BranchForest rejects Scan limits above the draw capacity. */
+inline void case_scan_branch_forest_capacity() {
+  constexpr int W = 32, H = 16;
+  DeathBranchSim sim;
+  make_death_branch_sim(sim, Animation::BranchStroke::SCAN);
+  DeathEffect effect(W, H);
+  Canvas canvas(effect);
+  Pipeline<W, H, Filter::Screen::AntiAlias<W, H>> pipeline;
+  auto shade = [](Animation::BranchFadeCurve, float, float, float, float,
+                  uint8_t, float) { return Color4{}; };
+  Scan::BranchForest::draw<W, H>(sim, pipeline, canvas, {}, shade);
+  death_admitted();
+  sim.set_scan_limits(
+      Animation::BRANCH_DEFAULT_SCAN_RUN,
+      opaque<uint8_t>(Animation::BRANCH_DEFAULT_SCAN_JOIN_LIMIT + 1u));
+  Scan::BranchForest::draw<W, H>(sim, pipeline, canvas, {}, shade);
 }
 
 } // namespace hs_test::death_tests

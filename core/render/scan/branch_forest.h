@@ -245,6 +245,13 @@ struct BranchForest {
         4u * sizeof(SDF::SpanBuffer<MAX_LINES>) <= DEFAULT_SCRATCH_B_SIZE,
         "Scan::BranchForest span buffers exceed DEFAULT_SCRATCH_B_SIZE");
 
+    auto require_capacity = [](size_t nodes, size_t joins) {
+      HS_CHECK(nodes + joins <= MAX_LINES,
+               "Scan::BranchForest: forest scan limits exceed MAX_LINES");
+    };
+    require_capacity(forest.scan_run_limit_value(),
+                     forest.scan_join_limit_value());
+
     constexpr float INV_TIME =
         1.0f / static_cast<float>(Animation::BRANCH_TIME_SCALE);
     const uint32_t frame_start_q8 = forest.frame_start_q8();
@@ -577,6 +584,8 @@ struct BranchForest {
         const uint8_t gen = rh.generation();
         const float gen_glow = glow_radius[gen];
         const auto &grp = forest.scan_group_record(*b, r);
+        require_capacity(rh.node_count - static_cast<size_t>(rh.owns_first()),
+                         grp.joined_cap);
 
         // Coarse group clip-band cull before expanding any members.
         if (clip_active) {
@@ -821,18 +830,16 @@ struct BranchForest {
               break;
             }
 
-            if (settled_count < MAX_LINES) {
-              if (!have_first_settled) {
-                have_first_settled = true;
-                first_settled_clip_prev = has_prev_draw_plane;
-                first_settled_next_end = wb;
-              }
-              prev_settled_start = wa;
-              prev_settled_end = wb;
-              members[settled_count] = pm;
-              metas[settled_count] = meta;
-              ++settled_count;
+            if (!have_first_settled) {
+              have_first_settled = true;
+              first_settled_clip_prev = has_prev_draw_plane;
+              first_settled_next_end = wb;
             }
+            prev_settled_start = wa;
+            prev_settled_end = wb;
+            members[settled_count] = pm;
+            metas[settled_count] = meta;
+            ++settled_count;
           }
 
           prev_local_p = cur_local_p;
@@ -945,9 +952,6 @@ struct BranchForest {
                 ++out_stats->stale_joins_skipped;
               continue;
             }
-            if (settled_count >= MAX_LINES)
-              break;
-
             DecodedMemberEnd dm{};
             float cw = 0.0f;
             if (!child_first_member_eligible(*cblk, crun_idx, dm, cw))
