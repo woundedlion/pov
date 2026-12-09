@@ -581,17 +581,10 @@ public:
                 uint32_t *eval_counter = nullptr) const {
     if (type == BranchNoiseType::NONE)
       return 0.0f;
-    float qx = p.x * sample_scale + loop_offset.x;
-    float qy = p.y * sample_scale + loop_offset.y;
-    float qz = p.z * sample_scale + loop_offset.z;
-    if (type == BranchNoiseType::WARPED) {
-      warp_fnl.DomainWarp(qx, qy, qz);
-      if (eval_counter)
-        ++(*eval_counter);
-    }
-    if (eval_counter)
-      ++(*eval_counter);
-    return hs::clamp(scalar_fnl.GetNoise(qx, qy, qz), -1.0f, 1.0f);
+    const math::Vector q(p.x * sample_scale + loop_offset.x,
+                         p.y * sample_scale + loop_offset.y,
+                         p.z * sample_scale + loop_offset.z);
+    return sample_scalar_at_lattice(q, eval_counter);
   }
 
   /**
