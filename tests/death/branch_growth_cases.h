@@ -13,8 +13,14 @@
 
 namespace hs_test::death_tests {
 
+/// Small simulation for exercising BranchGrowth guards.
 using DeathBranchSim = Animation::BranchGrowth<144, 4096, 16, 16, 64>;
 
+/**
+ * @brief Initializes a simulation with a fresh block for guard checks.
+ * @param sim Uninitialized simulation.
+ * @param stroke Stroke mode for the initial block.
+ */
 inline void make_death_branch_sim(DeathBranchSim &sim,
                                   Animation::BranchStroke stroke) {
   static uint8_t buf[32768];

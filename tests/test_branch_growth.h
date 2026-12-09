@@ -6,6 +6,9 @@
  */
 #pragma once
 
+/** @file
+ * @brief Fixed-capacity spherical branching growth tests. */
+
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -49,14 +52,25 @@ using Animation::BranchSteeringMode;
 using Animation::BranchStroke;
 using Animation::BranchTip;
 
+/// Simulation with reduced pool and table capacities.
 using TestSim = BranchGrowth<144, 65536, 128, 128, 256>;
+/// Simulation with expanded capacities for preset sweeps.
 using LargeSim = BranchGrowth<144, 147456, 768, 512, 768>;
 
+/**
+ * @brief Heap-backed simulation fixture.
+ * @tparam SimT BranchGrowth specialization under test.
+ */
 template <typename SimT> struct OwnedSim {
-  std::vector<uint8_t> backing;
-  Arena arena;
-  std::unique_ptr<SimT> sim;
+  std::vector<uint8_t> backing; ///< Owned arena storage.
+  Arena arena;                  ///< Allocator over the backing storage.
+  std::unique_ptr<SimT> sim;    ///< Simulation initialized with the arena.
 
+  /**
+   * @brief Initializes a simulation with dedicated arena storage.
+   * @param arena_bytes Size of the backing storage.
+   * @param fps Simulation frames per second.
+   */
   OwnedSim(size_t arena_bytes = sizeof(SimT) + 262144u, float fps = 16.0f)
       : backing(arena_bytes), arena(backing.data(), backing.size()),
         sim(std::make_unique<SimT>()) {
@@ -64,6 +78,10 @@ template <typename SimT> struct OwnedSim {
   }
 };
 
+/**
+ * @param idx Preset index. Unlisted indices select mycelium.
+ * @return Active settings for the selected sweep preset.
+ */
 inline BranchingParams make_sweep_preset(int idx) {
   BranchingParams p{};
   constexpr float DEG = math::PI_F / 180.0f;
