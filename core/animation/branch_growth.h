@@ -3017,7 +3017,7 @@ private:
       dr.gen_and_flags = sr.gen_flags;
 
       std::memset(hops, 0, 64u);
-      const uint32_t life_q8 = compute_gen_life_q8(dr.generation());
+      const uint32_t life_q8 = run_life_q8(*blk, dr.generation());
       const uint32_t death_q8 = encode_run_hops(
           scratch->node_birth_q8, sr.first_node, sr.node_count, sr.start_q8,
           dr.owns_first(), life_q8, hops, dr.time_unit_code);
@@ -3847,13 +3847,12 @@ private:
         (is_scan ? static_cast<uint8_t>(BRANCH_BLOCK_SCAN) : uint8_t{0u}));
     blk->serial = serial;
     blk->base_time = base_q8;
-    const uint32_t life_q8 = compute_gen_life_q8(generation);
-    blk->end_time = base_q8 + life_q8;
     const float life0_frames =
         hs::clamp(params.fade_seconds * fps_value, 0.05f, 4095.9f);
     blk->life0_16 = static_cast<uint16_t>(lroundf(life0_frames * 16.0f));
     blk->fork_ttl_u8 = static_cast<uint8_t>(
         lroundf(hs::clamp(params.fork_ttl, 0.0f, 1.0f) * 255.0f));
+    blk->end_time = base_q8 + run_life_q8(*blk, generation);
     blk->root_hue_u8 =
         static_cast<uint8_t>(lroundf(hs::clamp(root_hue, 0.0f, 1.0f) * 255.0f));
     const uint8_t tot_h = static_cast<uint8_t>(std::max<int>(
@@ -4204,8 +4203,7 @@ private:
       target_units = prev_units + 255u;
     }
     const uint32_t decoded_birth = start_q8 + target_units * unit;
-    const uint32_t death_q8 =
-        decoded_birth + compute_gen_life_q8(tip.generation);
+    const uint32_t death_q8 = decoded_birth + run_life_q8(*blk, tip.generation);
     if (death_q8 > blk->end_time)
       blk->end_time = death_q8;
 
