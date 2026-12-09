@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include "core/mesh/solids.h"
 #include "effects/PlacedRingField.h"
 #include "tests/composed_frame_fixture.h"
@@ -26,28 +27,6 @@ int placed_weave_lit_pixels(const PlacedRingField<W, H> &effect) {
 }
 
 struct PlacedRingFieldWhiteBox {
-  template <int W, int H> static bool advance(PlacedRingField<W, H> &effect) {
-    return effect.advance_preset();
-  }
-
-  template <int W, int H>
-  static size_t displayed_preset(const PlacedRingField<W, H> &effect) {
-    return effect.displayed_preset_index();
-  }
-
-  static void check_pulse_opacity() {
-    using FX = PlacedRingField<96, 20>;
-    constexpr Pixel pigment{1200, 24000, 38000};
-    const auto shade = [&](float alpha) {
-      return FX::shape_pulse(Color4(pigment, alpha), Fragment{});
-    };
-    HS_EXPECT_EQ(shade(0.1f).alpha, 0.0f);
-    HS_EXPECT_GT(shade(0.4f).alpha, 0.05f);
-    HS_EXPECT_LT(shade(0.4f).alpha, 0.25f);
-    HS_EXPECT_NEAR(shade(0.95f).alpha, 0.95f, 1e-6f);
-    HS_EXPECT_EQ(shade(0.95f).color.b, pigment.b);
-  }
-
   static void check_medial_crossings() {
     reset_globals();
     const ScopedTemporalSampling sampling(false);
@@ -105,9 +84,9 @@ struct PlacedRingFieldWhiteBox {
     Fragment fragment;
     fragment.v0 = 0.5f;
     HS_EXPECT_NEAR(effect.shade_weave(material, fragment).alpha, 0.95f, 1e-6f);
-    fragment.v0 = 0.91f;
+    fragment.v0 = 0.875f;
     const auto faded = effect.shade_weave(material, fragment);
-    HS_EXPECT_NEAR(faded.alpha, 0.475f, 1e-5f);
+    HS_EXPECT_NEAR(faded.alpha, 0.475f, 5e-5f);
     HS_EXPECT_EQ(faded.color.b, pigment.b);
     fragment.v0 = 1.0f;
     HS_EXPECT_EQ(effect.shade_weave(material, fragment).alpha, 0.0f);
@@ -128,6 +107,79 @@ struct PlacedRingFieldWhiteBox {
                      i == effect.weave_start_owners[start] ? 0.95f : 0.0f,
                      1e-6f);
     }
+  }
+
+  static void check_angular_fade_width() {
+    reset_globals();
+    const ScopedTemporalSampling sampling(false);
+    using FX = PlacedRingField<96, 20>;
+    FX effect;
+    effect.init();
+
+    constexpr Pixel pigment{1200, 24000, 38000};
+    const Color4 material(pigment, 0.95f);
+    HS_EXPECT_EQ(effect.updateParameter("Weave Fade (deg)", 6.0f),
+                 ParamSetResult::APPLIED);
+#if !HS_ENABLE_PARAM_GUI_BRIDGE
+    draw_pinned_frame(effect, 0);
+#endif
+    Fragment fragment;
+    fragment.v0 = 0.95f;
+    HS_EXPECT_NEAR(effect.shade_weave(material, fragment).alpha, 0.475f, 5e-5f);
+    fragment.v0 = 0.875f;
+    HS_EXPECT_NEAR(effect.shade_weave(material, fragment).alpha, 0.95f, 1e-6f);
+
+    constexpr auto dense = Solids::BaseMesh::PENTAGONAL_HEXECONTAHEDRON;
+    HS_EXPECT_EQ(effect.updateParameter("Base Mesh", static_cast<float>(dense)),
+                 ParamSetResult::APPLIED);
+    draw_pinned_frame(effect, 1);
+    HS_EXPECT_EQ(effect.prepared_solid, dense);
+
+    const auto &vertices = effect.weave_vertices;
+    const auto &edges = effect.weave_edges;
+    HS_EXPECT_LE(vertices.size(), Solids::MAX_SOLID_EDGES);
+    HS_EXPECT_LE(edges.size(), Solids::MAX_SOLID_FACE_SLOTS);
+    if (vertices.size() > Solids::MAX_SOLID_EDGES ||
+        edges.size() > Solids::MAX_SOLID_FACE_SLOTS)
+      return;
+    std::array<float, Solids::MAX_SOLID_FACE_SLOTS> arc_degrees{};
+    for (size_t i = 0; i < edges.size(); ++i) {
+      const auto &start = vertices[edges[i].u];
+      const auto &end = vertices[edges[i].v];
+      arc_degrees[i] = std::atan2(math::cross(start, end).magnitude(),
+                                  math::dot(start, end)) *
+                       (180.0f / math::PI_F);
+    }
+
+    bool has_unclamped_fade = false;
+    bool has_shorter_partner = false;
+    for (const int requested : {6, 45}) {
+      HS_CONTEXT("fade degrees", requested);
+      const float width = static_cast<float>(requested);
+      HS_EXPECT_EQ(effect.updateParameter("Weave Fade (deg)", width),
+                   ParamSetResult::APPLIED);
+#if !HS_ENABLE_PARAM_GUI_BRIDGE
+      draw_pinned_frame(effect, requested);
+#endif
+      HS_EXPECT_EQ(effect.prepared_solid, dense);
+      std::array<float, Solids::MAX_SOLID_EDGES> fade_degrees;
+      fade_degrees.fill(width);
+      for (size_t i = 0; i < edges.size(); ++i)
+        fade_degrees[edges[i].v] =
+            std::min(fade_degrees[edges[i].v], arc_degrees[i]);
+      for (size_t i = 0; i < edges.size(); ++i) {
+        HS_CONTEXT("arc", i);
+        const float fade = fade_degrees[edges[i].v];
+        has_unclamped_fade |= requested == 6 && fade == width;
+        has_shorter_partner |= fade < std::min(width, arc_degrees[i]) - 0.01f;
+        fragment.v0 = 1.0f - fade / (2.0f * arc_degrees[i]);
+        fragment.v2 = static_cast<float>(i);
+        const auto shaded = effect.shade_weave(material, fragment);
+        HS_EXPECT_NEAR(shaded.alpha, 0.475f, 7e-4f);
+      }
+    }
+    HS_EXPECT_TRUE(has_unclamped_fade);
+    HS_EXPECT_TRUE(has_shorter_partner);
   }
 
   static void check_registry_solids() {
@@ -153,7 +205,7 @@ struct PlacedRingFieldWhiteBox {
       expect_face_winding(effect, index);
     }
 
-    effect.profile_select_preset(2);
+    effect.profile_select_preset(0);
     draw_pinned_frame(effect, static_cast<int>(Solids::BASE_MESH_COUNT));
     HS_EXPECT_EQ(effect.prepared_solid,
                  Solids::BaseMesh::PENTAGONAL_HEXECONTAHEDRON);
@@ -234,23 +286,45 @@ struct PlacedRingFieldWhiteBox {
   }
 };
 
-inline void test_placed_ring_field_fade() {
+inline void test_placed_ring_field_static_material() {
   constexpr int W = 96, H = 20;
-  reset_globals();
-  const ScopedTemporalSampling sampling(true);
-  PlacedRingField<W, H> effect;
-  effect.init();
-  effect.profile_select_preset(1);
-  draw_pinned_frame(effect, 0);
-  effect.setAnimationsPaused(false);
-  HS_EXPECT_TRUE(PlacedRingFieldWhiteBox::advance(effect));
-  for (int tick = 1; tick <= 121; ++tick) {
-    draw_pinned_frame(effect, tick);
-    HS_CONTEXT("fade frame", tick);
-    HS_EXPECT_EQ(PlacedRingFieldWhiteBox::displayed_preset(effect),
-                 tick < 120 ? 1u : 2u);
-    if (tick >= 119)
-      HS_EXPECT_EQ(placed_weave_lit_pixels(effect) == 0, tick == 120);
+  using FX = PlacedRingField<W, H>;
+  const std::array directions{
+      math::Vector{0.36f, 0.58f, 0.73f}.normalized(),
+      math::Vector{-0.61f, -0.12f, 0.68f}.normalized(),
+      math::Vector{0.18f, -0.79f, 0.58f}.normalized(),
+  };
+  for (const bool temporal : {false, true}) {
+    HS_CONTEXT("temporal", temporal);
+    reset_globals();
+    const ScopedTemporalSampling sampling(temporal);
+    FX effect;
+    effect.init();
+    effect.setAnimationsPaused(false);
+    const auto material_at_probes = [&] {
+      const FX::GridPipeline::Frame frame(
+          ComposedFrameWhiteBox::current_frame(effect));
+      std::array<Color4, 3> samples;
+      for (size_t i = 0; i < directions.size(); ++i)
+        samples[i] = FX::GridPipeline::shade(directions[i], frame);
+      return samples;
+    };
+
+    draw_pinned_frame(effect, 0);
+    HS_EXPECT_GT(placed_weave_lit_pixels(effect), 0);
+    const auto initial_hash = frame_hash<W, H>(effect);
+    const auto initial_material = material_at_probes();
+    for (int tick = 1; tick <= 8; ++tick) {
+      HS_CONTEXT("frame", tick);
+      draw_pinned_frame(effect, tick);
+      const auto samples = material_at_probes();
+      for (size_t i = 0; i < samples.size(); ++i) {
+        HS_CONTEXT("direction", i);
+        HS_EXPECT_TRUE(samples[i].color == initial_material[i].color);
+        HS_EXPECT_EQ(samples[i].alpha, initial_material[i].alpha);
+      }
+    }
+    HS_EXPECT_NE((frame_hash<W, H>(effect)), initial_hash);
   }
 }
 
@@ -278,15 +352,12 @@ inline void test_placed_ring_field_full_size() {
     const ScopedTemporalSampling sampling(temporal);
     PlacedRingField<W, H> effect;
     effect.init();
-    for (const size_t preset : {size_t{0}, size_t{1}}) {
-      HS_CONTEXT("preset", preset);
-      effect.profile_select_preset(preset);
+    for (int tick = 0; tick < 2; ++tick) {
+      HS_CONTEXT("frame", tick);
       const auto before = effect.preparation_counts();
-      draw_pinned_frame(effect, static_cast<int>(preset));
+      draw_pinned_frame(effect, tick);
       const auto after = effect.preparation_counts();
-      HS_EXPECT_GT(after.plot, before.plot);
-      if (!temporal)
-        HS_EXPECT_EQ(after.plot - before.plot, 1u);
+      HS_EXPECT_EQ(after.plot - before.plot, 1u);
       HS_EXPECT_EQ(after.field, before.field);
       HS_EXPECT_EQ(after.scan, before.scan);
       const int lit = placed_weave_lit_pixels(effect);
@@ -296,27 +367,53 @@ inline void test_placed_ring_field_full_size() {
   }
 }
 
-inline void test_placed_ring_field_presets_render() {
+inline void test_placed_ring_field_material_wraps() {
+  using FX = PlacedRingField<96, 20>;
+  reset_globals();
+  FX effect;
+  effect.init();
+  draw_pinned_frame(effect, 0);
+  const FX::GridPipeline::Frame frame(
+      ComposedFrameWhiteBox::current_frame(effect));
+
+  const auto &source = frame.ctx.params.template get<"source">();
+  HS_EXPECT_NEAR(source.cell_scale * math::TWO_PI_F, 43.0f, 1e-5f);
+  for (int i = -6; i <= 6; ++i) {
+    HS_CONTEXT("seam latitude", i);
+    const float y = 0.12f * static_cast<float>(i);
+    const float x = -sqrtf(1.0f - y * y);
+    const auto left =
+        FX::GridPipeline::shade(math::Vector{x, y, -1e-6f}, frame);
+    const auto right =
+        FX::GridPipeline::shade(math::Vector{x, y, 1e-6f}, frame);
+    HS_EXPECT_NEAR(left.alpha, right.alpha, 1e-6f);
+    HS_EXPECT_LE(std::abs(int(left.color.r) - int(right.color.r)), 64);
+    HS_EXPECT_LE(std::abs(int(left.color.g) - int(right.color.g)), 64);
+    HS_EXPECT_LE(std::abs(int(left.color.b) - int(right.color.b)), 64);
+  }
+}
+
+inline void test_placed_ring_field_material_renders() {
   constexpr int W = 96, H = 20;
   using FX = PlacedRingField<W, H>;
-  for (size_t preset = 0; preset < FX::PRESET_IDS.size(); ++preset) {
-    HS_CONTEXT("preset", preset);
-    reset_globals();
-    const ScopedTemporalSampling sampling(true);
-    FX effect;
-    effect.init();
-    effect.profile_select_preset(preset);
-    draw_pinned_frame(effect, 0);
-    int colored = 0;
-    for (int y = 0; y < H; ++y)
-      for (int x = 0; x < W; ++x) {
-        const Pixel p = effect.get_pixel(x, y);
-        const auto [lo, hi] = std::minmax({p.r, p.g, p.b});
-        colored += hi - lo > 512;
-      }
-    HS_EXPECT_GT(colored, 10);
-    HS_EXPECT_LT(placed_weave_lit_pixels(effect), W * H / 2);
+  HS_EXPECT_EQ(FX::PRESET_IDS.size(), size_t{1});
+  HS_EXPECT_TRUE(FX::PRESET_IDS.front() == "catalog-defaults");
+  reset_globals();
+  const ScopedTemporalSampling sampling(true);
+  FX effect;
+  effect.init();
+  draw_pinned_frame(effect, 0);
+
+  int colored = 0;
+  for (int y = 0; y < H; ++y) {
+    for (int x = 0; x < W; ++x) {
+      const Pixel p = effect.get_pixel(x, y);
+      const auto [lo, hi] = std::minmax({p.r, p.g, p.b});
+      colored += hi - lo > 512;
+    }
   }
+  HS_EXPECT_GT(colored, 10);
+  HS_EXPECT_LT(placed_weave_lit_pixels(effect), W * H / 2);
 }
 
 } // namespace hs_test::effects_tests

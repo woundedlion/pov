@@ -230,11 +230,11 @@ template <typename FX> void check_bound_material_matches_fresh() {
 /** @brief A bound material is prepared once per time it holds, in place,
  *         and returns a revisited time's colors exactly. */
 inline void test_material_prepares_on_new_time() {
-  using FX = PlacedRingField<MATERIAL_W, MATERIAL_H>;
+  using FX = GridWorms<MATERIAL_W, MATERIAL_H>;
   with_material_interval<FX>(true, [](FX &, const auto &interval, auto &) {
     ScratchScope scope(scratch_arena_a);
     Render::MaterialPreparations counts;
-    auto material = Render::material<FX::GridPipeline, FX>(
+    auto material = Render::material<FX::RenderPipeline, FX>(
         interval, scratch_arena_a, counts);
     const math::Vector p = math::Vector(0.3f, 0.5f, -0.8f).normalized();
     const float early = Spacetime::column_time<MATERIAL_W>(MATERIAL_W / 8);
@@ -356,7 +356,7 @@ template <typename FX> void check_bound_draws_prepare_per_time() {
  *         one, under rigid and Mobius placements. */
 inline void test_placed_ring_shades_at_surface_time() {
   constexpr int W = MATERIAL_W, H = MATERIAL_H;
-  using FX = PlacedRingField<W, H>;
+  using FX = GridSpace<W, H>;
   using P = FX::RenderPipeline;
   using Sink = Pipeline<W, H, Filter::Screen::AntiAlias<W, H>>;
   for (const bool temporal : {true, false}) {
@@ -411,11 +411,11 @@ inline void test_placed_ring_shades_at_surface_time() {
 /** @brief The binding matches fresh preparations and prepares per time on a
  *         linear-column pipeline and on a second composed pipeline. */
 inline void test_placed_material_binding() {
-  using Placed = PlacedRingField<MATERIAL_W, MATERIAL_H>;
+  using Factored = GridSpace<MATERIAL_W, MATERIAL_H>;
   using Worms = GridWorms<MATERIAL_W, MATERIAL_H>;
-  check_bound_material_matches_fresh<Placed>();
+  check_bound_material_matches_fresh<Factored>();
   check_bound_material_matches_fresh<Worms>();
-  check_bound_draws_prepare_per_time<Placed>();
+  check_bound_draws_prepare_per_time<Factored>();
   check_bound_draws_prepare_per_time<Worms>();
 }
 

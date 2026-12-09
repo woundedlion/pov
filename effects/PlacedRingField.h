@@ -7,9 +7,10 @@
 
 /**
  * @file PlacedRingField.h
- * @brief A forward-plotted medial weave with a traveling material.
+ * @brief A moving medial weave shaded by a stationary hexagonal field.
  */
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <string_view>
@@ -35,47 +36,31 @@ struct PlacedRingFieldWhiteBox;
 
 /** @brief Stage spec for `PlacedRingField`. */
 struct PlacedRingFieldSpec : Pullback::Spec {
-  static constexpr PaletteHarmony HARMONY = PaletteHarmony::TRIADIC;
-  static constexpr auto PROJECTION_MOTION =
-      Pullback::ProjectionMotion::ANIMATED;
-  /// Samples animation continuously across each two-arm half-turn.
-  static constexpr auto TEMPORAL = Pullback::TemporalPolicy::phase();
-  /// Supports the factored meridian material evaluator.
-  static constexpr bool FACTORED_COLUMNS = true;
-  /// Prepares material frames in scratch storage per draw.
+  static constexpr auto PROJECTION_MOTION = Pullback::ProjectionMotion::STATIC;
   static constexpr bool PERSISTENT_PREPARED_FRAME = false;
-  static constexpr size_t EFFECT_PARAMETERS = 1;
-  /**
-   * @brief Stage chain: camera rotation, stereographic projection, twin-wave
-   *  source, generated palette, noise hue modulation.
-   * @tparam B The effect's Binding.
-   */
+  static constexpr size_t EFFECT_PARAMETERS = 2;
+
+  using HexCells =
+      Pullback::FixedTessellationParams<Pattern::TessellationKind::HEXAGONAL,
+                                        Pattern::TessellationFill::CELLS>;
+
   template <typename B>
   using Pipeline = Pullback::Pipeline<
-      B, Pullback::Stage::Rotate<Pullback::OuterCameraProvider<B>>,
-      Pullback::Stage::Placed<
-          Pullback::CodeEmission::INLINE_ONLY,
-          Pullback::Stage::Project<typename Pullback::ProjectionPolicyFor<
-              Pullback::ProjectionKind::STEREOGRAPHIC, B>::Type>>,
+      B,
+      Pullback::Stage::Project<typename Pullback::ProjectionPolicyFor<
+          Pullback::ProjectionKind::EQUIRECTANGULAR, B>::Type>,
       Pullback::Stage::Sample<
-          typename Pullback::SourcePolicyFor<Pullback::TwinWaveSourceParams,
-                                             B>::Type,
-          Pullback::Weight::Projection,
-          typename Pullback::CoveragePolicyFor<
-              Pullback::ProjectionCoverageMode::NONE, B, void>::Type>,
+          typename Pullback::SourcePolicyFor<HexCells, B>::Type,
+          Pullback::Weight::Projection, Pullback::ProjectionCoverage::Weight>,
       Pullback::Stage::Colorize<
-          Pullback::Color::GeneratedPalette<Pullback::ColorProvider<
-              B, Pullback::Color::BrightnessEnvelope::NONE>>>,
-      Pullback::Stage::Modulate<
-          Pullback::Color::Modulate<Pullback::ModulationProvider<
-              B, "modulation", Pattern::SourceKind::NOISE,
-              Pattern::Evaluation::BAKED_CUBE>>>>;
+          Pullback::Color::GeneratedPalette<Pullback::AuthoredColorProvider<
+              B, Pullback::Color::BrightnessEnvelope::ASCENDING>>>>;
 };
 /// Parameter block derived from `PlacedRingFieldSpec`.
 using PlacedRingFieldParams = Pullback::ParamsFor<PlacedRingFieldSpec>;
 
 /**
- * @brief An interlaced medial graph painted with a projected twin wave.
+ * @brief An interlaced medial graph painted with a stationary hexagonal tiling.
  * @tparam W Canvas width in pixels.
  * @tparam H Canvas height in pixels.
  */
@@ -99,69 +84,30 @@ public:
       hs::effect_identities::PlacedRingField::VALUE;
   /// Canonical machine ID.
   static constexpr std::string_view EFFECT_ID = EFFECT_IDENTITY.machine_id;
-  /// Preset IDs retained for existing simulator links.
-  static constexpr std::array<std::string_view, 4> PRESET_IDS{
-      "placed-ring", "rigid-ring", "ring-stack", "scanned-stroke"};
-  /// Frames each preset holds before advancing.
-  static constexpr uint16_t PRESET_DWELL_FRAMES = 480;
+  static constexpr std::array<std::string_view, 1> PRESET_IDS{
+      "catalog-defaults"};
+  static constexpr uint16_t PRESET_DWELL_FRAMES = 600;
   /// Params layout version; snapshots tagged with another are rejected.
-  static constexpr uint32_t PARAMETER_SCHEMA_VERSION = 2;
+  static constexpr uint32_t PARAMETER_SCHEMA_VERSION = 3;
 
-  /** @brief Parameters of the first preset; every preset varies from them.
-   * @return The preset-0 `Params`. */
   static constexpr Params initial_params() {
     Params value;
-    value.template get<"projection">().camera_wander = 0.25f;
-    value.template get<"projection">().spin_rate = 0.0f;
-    value.template get<"projection">().wander = 0.35f;
-    value.template get<"projection">().singularity_fade = 1.6f;
-    value.template get<"color">().mapping_frequency = 2.3f;
-    value.template get<"color">().mapping_phase = 0.0f;
-    value.template get<"color">().palette_chroma = 1.0f;
-    value.template get<"color">().palette_mapping =
-        Pullback::Color::PaletteMapping::LINEAR;
-    value.template get<"color">().phase_oscillation_depth = 0.0f;
-    value.template get<"color">().phase_oscillation_speed = 0.0f;
-    value.template get<"color">().opacity_high = 1.0f;
-    value.template get<"color">().opacity_low = 0.0f;
-    value.template get<"modulation">().modulation.mechanic.amount = 0.14f;
-    value.template get<"modulation">().modulation.enabled = true;
-    value.template get<"modulation">().modulation.evaluation =
-        Pattern::Evaluation::BAKED_CUBE;
-    value.template get<"modulation">().modulation.mechanic.kind =
-        ColorModulation::Mechanic::HUE_ROTATION;
-    value.template get<"modulation">().modulation.source =
-        Pattern::SourceKind::NOISE;
-    value.template get<"modulation">().modulation.noise.scale = 1.4721563f;
-    value.template get<"modulation">().modulation.noise.speed = 0.000138f;
-    value.template get<"source">().angle_rate = 0.043f;
-    value.template get<"source">().secondary_rate = 0.63f;
-    value.template get<"source">().pattern_freq = 3.0f;
-    value.template get<"source">().speed = 0.095f;
+    auto &source = value.template get<"source">();
+    source.cell_scale = 43.0f / math::TWO_PI_F;
+    source.cell_shape = 1.0f;
+    source.cell_softness = 0.2277459204f;
+    source.cell_radius = 0.4275822341f;
+
+    auto &color = value.template get<"color">();
+    color.palette_type = static_cast<uint8_t>(AuthoredPaletteType::PROCEDURAL);
+    color.palette_name = 11; // Fire Glow
+    color.palette_chroma = 1.0f;
+    color.brightness_envelope = Pullback::Color::BrightnessEnvelope::ASCENDING;
     return value;
   }
 
-  /**
-   * @brief The preset at index in PRESET_IDS and how it departs.
-   * @param index Preset number; an index past the last yields preset 0.
-   * @return The preset's parameters and departure segue.
-   */
-  HS_FLASH_MEMBER static constexpr PresetEntry<Params> preset(size_t index) {
-    Params value = initial_params();
-    if (index == 1) {
-      value.template get<"source">().pattern_freq = 2.0f;
-      value.template get<"source">().speed = 0.065f;
-      value.template get<"color">().mapping_frequency = 1.35f;
-    } else if (index == 2) {
-      value.template get<"source">().pattern_freq = 5.0f;
-      value.template get<"source">().speed = 0.15f;
-      value.template get<"color">().mapping_phase = 0.35f;
-    } else if (index == 3) {
-      value.template get<"source">().pattern_freq = 3.7f;
-      value.template get<"source">().secondary_rate = 1.12f;
-      value.template get<"color">().mapping_frequency = 3.6f;
-    }
-    return {value, Segue::Preset::Fade{240}};
+  HS_FLASH_MEMBER static constexpr PresetEntry<Params> preset(size_t) {
+    return {initial_params(), Segue::Preset::Snap{}};
   }
 
   /** @brief Registers the solid selector and starts the placement rotation. */
@@ -171,12 +117,17 @@ public:
     weave_vertices.bind(persistent_arena, Solids::MAX_SOLID_EDGES);
     weave_edges.bind(persistent_arena, Solids::MAX_SOLID_FACE_SLOTS);
     weave_start_owners.bind(persistent_arena, Solids::MAX_SOLID_EDGES);
+    weave_arc_lengths.bind(persistent_arena, Solids::MAX_SOLID_FACE_SLOTS);
+    weave_fade_fractions.bind(persistent_arena, Solids::MAX_SOLID_FACE_SLOTS);
     prepare_weave();
+    prepare_fades();
 #if HS_ENABLE_PARAM_GUI_BRIDGE
     this->set_parameter_updated_hook(
         [](ParamHost *host, const char *, bool is_enum) {
+          auto &effect = *static_cast<PlacedRingField *>(host);
           if (is_enum)
-            static_cast<PlacedRingField *>(host)->prepare_weave();
+            effect.prepare_weave();
+          effect.prepare_fades();
         });
 #endif
     this->timeline.add(
@@ -209,6 +160,7 @@ public:
   HS_FLASH_MEMBER void advance_composed() {
 #if !HS_ENABLE_PARAM_GUI_BRIDGE
     prepare_weave();
+    prepare_fades();
 #endif
     const float phase =
         math::TWO_PI_F *
@@ -220,30 +172,30 @@ public:
   }
 
   /**
-   * @brief Draws the weave at each destination column's sweep time.
-   * @tparam Interval Material frame interval sampler.
+   * @brief Draws moving arcs through a material fixed in display space.
    * @param canvas Destination canvas.
-   * @param interval Material interval.
+   * @param interval Held material frame.
    */
-  template <typename Interval>
-  HS_FLASH_MEMBER void draw_composed(Canvas &canvas, const Interval &interval) {
+  HS_FLASH_MEMBER void
+  draw_composed(Canvas &canvas,
+                const Pullback::HeldFrameInterval<FrameState> &interval) {
     ScratchScope scope(scratch_arena_a);
-    auto material = Render::material<GridPipeline, PlacedRingField>(
-        interval, scratch_arena_a, preparations);
-    const auto shader = Render::on_surface<Render::MaterialTraversal::PLOT>(
-        material, [this](const Color4 &color, const Fragment &f) {
-          return shade_weave(color, f);
-        });
+    auto *context = scratch_arena_a.make<FrameState>(interval.frame);
+    auto &source = context->params.template get<"source">();
+    // Longitude wraps after a whole number of horizontal lattice periods.
+    source.cell_scale =
+        std::max(1.0f, roundf(source.cell_scale * math::TWO_PI_F)) /
+        math::TWO_PI_F;
+    auto *frame = scratch_arena_a.make<typename GridPipeline::Frame>(*context);
+    ++preparations.plot;
+    const auto shader = [this, frame](const math::Vector &display, Fragment &f,
+                                      float) {
+      f.color = shade_weave(GridPipeline::shade(display, *frame), f);
+    };
     const WeaveEndpoints endpoints{weave_vertices, weave_edges};
-    if (this->displayed_preset_index() == 1)
-      Plot::draw_placed_edges<W, H>(
-          plot_sink, canvas,
-          Render::bind_single_valued(Scan::stage_at<0>(stages)),
-          weave_edges.size(), endpoints, shader, true, false);
-    else
-      Plot::draw_placed_edges<W, H>(
-          plot_sink, canvas, Render::leading_placement(stages),
-          weave_edges.size(), endpoints, shader, true, false);
+    Plot::draw_placed_edges<W, H>(
+        plot_sink, canvas, Render::leading_placement(stages),
+        weave_edges.size(), endpoints, shader, false, false);
   }
 
 private:
@@ -254,24 +206,30 @@ private:
   static constexpr math::MobiusGenerator STRETCH{
       {0.55f, 0.15f}, {0.18f, -0.06f}, {-0.12f, 0.1f}};
 
-  static constexpr float WEAVE_GAP = 0.18f;
   static constexpr uint16_t NO_OWNER = UINT16_MAX;
 
   struct Controls {
     Solids::BaseMesh solid = Solids::BaseMesh::CUBE;
+    float fade_degrees = 15.0f;
   };
 
   static constexpr auto control_fields() {
-    return std::tuple{Control::Field<Controls, Solids::BaseMesh>{
-        .id = "base_mesh",
-        .member = &Controls::solid,
-        .name = "Base Mesh",
-        .spec = {.min = 0,
-                 .max = static_cast<int64_t>(Solids::BASE_MESH_COUNT) - 1,
-                 .preset = false,
-                 .options = Solids::BASE_MESH_OPTIONS,
-                 .export_options = Solids::BASE_MESH_EXPORT_OPTIONS,
-                 .option_count = Solids::BASE_MESH_COUNT}}};
+    return std::tuple{
+        Control::Field<Controls, Solids::BaseMesh>{
+            .id = "base_mesh",
+            .member = &Controls::solid,
+            .name = "Base Mesh",
+            .spec = {.min = 0,
+                     .max = static_cast<int64_t>(Solids::BASE_MESH_COUNT) - 1,
+                     .preset = false,
+                     .options = Solids::BASE_MESH_OPTIONS,
+                     .export_options = Solids::BASE_MESH_EXPORT_OPTIONS,
+                     .option_count = Solids::BASE_MESH_COUNT}},
+        Control::Field<Controls, float>{
+            .id = "weave_fade_degrees",
+            .member = &Controls::fade_degrees,
+            .name = "Weave Fade (deg)",
+            .spec = {.min = 1.0f, .max = 45.0f, .preset = false}}};
   }
 
   HS_FLASH_MEMBER void prepare_weave() {
@@ -290,6 +248,8 @@ private:
                                rectified.vertices.size());
     weave_edges.clear();
     weave_start_owners.clear();
+    weave_arc_lengths.clear();
+    weave_fade_fractions.clear();
     for (size_t i = 0; i < weave_vertices.size(); ++i)
       weave_start_owners.push_back(NO_OWNER);
 
@@ -303,10 +263,34 @@ private:
         if (weave_start_owners[from] == NO_OWNER)
           weave_start_owners[from] = static_cast<uint16_t>(weave_edges.size());
         weave_edges.push_back({from, to});
+        weave_arc_lengths.push_back(
+            math::angle_between(weave_vertices[from], weave_vertices[to]));
       }
       offset += count;
     }
     prepared_solid = controls.solid;
+  }
+
+  HS_FLASH_MEMBER void prepare_fades() {
+    if (!weave_fade_fractions.empty() &&
+        prepared_fade_degrees == controls.fade_degrees)
+      return;
+
+    ScratchScope scope(scratch_arena_a);
+    float *crossing_fades =
+        scratch_arena_a.allocate_n<float>(weave_vertices.size());
+    const float requested = controls.fade_degrees * (math::PI_F / 180.0f);
+    std::fill_n(crossing_fades, weave_vertices.size(), requested);
+    for (size_t i = 0; i < weave_edges.size(); ++i) {
+      float &fade = crossing_fades[weave_edges[i].v];
+      fade = std::min(fade, weave_arc_lengths[i]);
+    }
+
+    weave_fade_fractions.clear();
+    for (size_t i = 0; i < weave_edges.size(); ++i)
+      weave_fade_fractions.push_back(crossing_fades[weave_edges[i].v] /
+                                     weave_arc_lengths[i]);
+    prepared_fade_degrees = controls.fade_degrees;
   }
 
   struct WeaveEndpoints {
@@ -321,21 +305,12 @@ private:
     }
   };
 
-  Color4 shade_weave(const Color4 &color, const Fragment &f) const {
-    if (f.v0 == 0.0f) {
-      const auto edge = static_cast<size_t>(f.v2);
-      if (weave_start_owners[weave_edges[edge].u] != edge)
-        return Color4(color.color, 0.0f);
-    }
-    Color4 pulse = shape_pulse(color, f);
-    pulse.alpha *= Render::underpass_alpha(f.v0, WEAVE_GAP);
-    return pulse;
-  }
-
-  static Color4 shape_pulse(const Color4 &color, const Fragment &) {
-    const float thread = math::smooth_ramp(0.12f, 0.33f, color.alpha);
-    const float crest = math::smooth_ramp(0.42f, 0.76f, color.alpha);
-    return Color4(color.color, color.alpha * (0.36f * thread + 0.64f * crest));
+  Color4 shade_weave(Color4 color, const Fragment &f) const {
+    const auto edge = static_cast<size_t>(f.v2);
+    if (f.v0 == 0.0f && weave_start_owners[weave_edges[edge].u] != edge)
+      return Color4(color.color, 0.0f);
+    color.alpha *= Render::underpass_alpha(f.v0, weave_fade_fractions[edge]);
+    return color;
   }
 
   math::Orientation<> orientation;
@@ -350,4 +325,7 @@ private:
   ArenaVector<math::Vector> weave_vertices;
   ArenaVector<Plot::Mesh::Edge> weave_edges;
   ArenaVector<uint16_t> weave_start_owners;
+  ArenaVector<float> weave_arc_lengths;
+  ArenaVector<float> weave_fade_fractions;
+  float prepared_fade_degrees = 0.0f;
 };
