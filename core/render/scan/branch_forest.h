@@ -503,9 +503,7 @@ struct BranchForest {
     if (orientation && !Spacetime::flat_surface())
       cb_scope.emplace(canvas, col_basis);
 
-    auto run_raster = [&](const SDF::Polyline<MAX_LINES> &shape,
-                          const Animation::BranchBlockHeader &blk,
-                          uint8_t head_run, float slot_pad) {
+    auto run_raster = [&](const SDF::Polyline<MAX_LINES> &shape) {
       const float glow = style.glow_intensity;
       auto shader = [&](const math::Vector &, Fragment &f,
                         float time) HS_HOT_INLINE {
@@ -551,9 +549,6 @@ struct BranchForest {
         c.alpha *= fade * energy_boost * profile_scale;
         f.color = c;
       };
-      (void)blk;
-      (void)head_run;
-      (void)slot_pad;
       Scan::rasterize<W, H, false>(pipeline, canvas, shape,
                                    ::TimedShaderRef(shader), false);
     };
@@ -1039,7 +1034,7 @@ struct BranchForest {
             if (settled_count > out_stats->max_group_members)
               out_stats->max_group_members = settled_count;
           }
-          run_raster(poly, *b, r, 0.0f);
+          run_raster(poly);
         }
 
         if (has_growing) {
@@ -1052,7 +1047,7 @@ struct BranchForest {
             ++out_stats->growing_draws;
             ++out_stats->expanded_members;
           }
-          run_raster(gpoly, *b, r, 0.0f);
+          run_raster(gpoly);
         }
       }
     }
