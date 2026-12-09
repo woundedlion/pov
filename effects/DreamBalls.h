@@ -11,11 +11,11 @@
  *        presets.
  */
 
-#include "core/math/scalar_kernels.h"
 #include "core/platform/effect_identity.h"
 #include "core/animation/orientation.h"
 #include "core/control/choreography.h"
 #include "core/engine/engine.h"
+#include "core/render/shading.h"
 
 #include <algorithm>
 #include <array>
@@ -458,10 +458,6 @@ private:
     return true;
   }
 
-  static float under_gap_alpha(float edge_t, float gap) {
-    return math::cubic_kernel((1.0f - edge_t) / gap);
-  }
-
   /** @brief Edge array the woven scene draws for @p solid. */
   HS_HOT_INLINE static const ArenaVector<Plot::Mesh::Edge> &
   woven_edges(const SolidData &solid, bool medial) {
@@ -759,7 +755,7 @@ private:
                                  float t) const {
     const float fade =
         t == 1.0f ? opacity : opacity_start + (opacity - opacity_start) * t;
-    return p.alpha * fade * under_gap_alpha(progress, p.weave_gap);
+    return p.alpha * fade * Render::underpass_alpha(progress, p.weave_gap);
   }
 
   /** @brief Orients and plots one scene mesh at its sweep times.

@@ -7,14 +7,16 @@
 
 /**
  * @file PlacedRingField.h
- * @brief A forward-plotted cube medial weave with a traveling material.
+ * @brief A forward-plotted medial weave with a traveling material.
  */
 
 #include <array>
 #include <cmath>
 #include <string_view>
+#include <tuple>
 #include "core/animation/animation.h"
 #include "core/math/scalar_kernels.h"
+#include "core/mesh/solids.h"
 #include "core/platform/effect_identity.h"
 #include "core/render/filter/screen_anti_alias.h"
 #include "core/render/filter/world_mobius.h"
@@ -23,6 +25,7 @@
 #include "core/render/placement_binding.h"
 #include "core/render/plot/placed.h"
 #include "core/render/pullback/composed_effect.h"
+#include "core/render/shading.h"
 
 #if HS_ENABLE_TEST_HOOKS
 namespace hs_test::effects_tests {
@@ -41,6 +44,7 @@ struct PlacedRingFieldSpec : Pullback::Spec {
   static constexpr bool FACTORED_COLUMNS = true;
   /// Prepares material frames in scratch storage per draw.
   static constexpr bool PERSISTENT_PREPARED_FRAME = false;
+  static constexpr size_t EFFECT_PARAMETERS = 1;
   /**
    * @brief Stage chain: camera rotation, stereographic projection, twin-wave
    *  source, generated palette, noise hue modulation.
@@ -71,7 +75,7 @@ struct PlacedRingFieldSpec : Pullback::Spec {
 using PlacedRingFieldParams = Pullback::ParamsFor<PlacedRingFieldSpec>;
 
 /**
- * @brief An interlaced cube medial graph painted with a projected twin wave.
+ * @brief An interlaced medial graph painted with a projected twin wave.
  * @tparam W Canvas width in pixels.
  * @tparam H Canvas height in pixels.
  */
@@ -160,8 +164,21 @@ public:
     return {value, Segue::Preset::Fade{240}};
   }
 
-  /** @brief Starts the placement rotation. */
+  /** @brief Registers the solid selector and starts the placement rotation. */
   HS_FLASH_MEMBER void after_composed_init() {
+    this->template register_effect_params<&PlacedRingField::control_fields>(
+        controls);
+    weave_vertices.bind(persistent_arena, Solids::MAX_SOLID_EDGES);
+    weave_edges.bind(persistent_arena, Solids::MAX_SOLID_FACE_SLOTS);
+    weave_start_owners.bind(persistent_arena, Solids::MAX_SOLID_EDGES);
+    prepare_weave();
+#if HS_ENABLE_PARAM_GUI_BRIDGE
+    this->set_parameter_updated_hook(
+        [](ParamHost *host, const char *, bool is_enum) {
+          if (is_enum)
+            static_cast<PlacedRingField *>(host)->prepare_weave();
+        });
+#endif
     this->timeline.add(
         0, Animation::Rotation<W>(orientation, ROTATION_AXIS.normalized(),
                                   math::TWO_PI_F, ROTATION_FRAMES,
@@ -190,6 +207,9 @@ public:
 
   /** @brief Advances the Mobius placement interval once per frame. */
   HS_FLASH_MEMBER void advance_composed() {
+#if !HS_ENABLE_PARAM_GUI_BRIDGE
+    prepare_weave();
+#endif
     const float phase =
         math::TWO_PI_F *
         static_cast<float>(this->timeline.frame() % STRETCH_FRAMES) /
@@ -211,16 +231,19 @@ public:
     auto material = Render::material<GridPipeline, PlacedRingField>(
         interval, scratch_arena_a, preparations);
     const auto shader = Render::on_surface<Render::MaterialTraversal::PLOT>(
-        material, shape_pulse);
+        material, [this](const Color4 &color, const Fragment &f) {
+          return shade_weave(color, f);
+        });
+    const WeaveEndpoints endpoints{weave_vertices, weave_edges};
     if (this->displayed_preset_index() == 1)
       Plot::draw_placed_edges<W, H>(
           plot_sink, canvas,
-          Render::bind_single_valued(Scan::stage_at<0>(stages)), WEAVE_EDGES,
-          WeaveEndpoints{}, shader, true, false);
+          Render::bind_single_valued(Scan::stage_at<0>(stages)),
+          weave_edges.size(), endpoints, shader, true, false);
     else
       Plot::draw_placed_edges<W, H>(
-          plot_sink, canvas, Render::leading_placement(stages), WEAVE_EDGES,
-          WeaveEndpoints{}, shader, true, false);
+          plot_sink, canvas, Render::leading_placement(stages),
+          weave_edges.size(), endpoints, shader, true, false);
   }
 
 private:
@@ -231,43 +254,83 @@ private:
   static constexpr math::MobiusGenerator STRETCH{
       {0.55f, 0.15f}, {0.18f, -0.06f}, {-0.12f, 0.1f}};
 
-  struct CubeFace {
-    math::Vector normal, u, v;
-  };
-  static constexpr std::array<CubeFace, 6> FACES{{
-      {math::X_AXIS, math::Y_AXIS, math::Z_AXIS},
-      {-math::X_AXIS, math::Y_AXIS, -math::Z_AXIS},
-      {math::Y_AXIS, math::Z_AXIS, math::X_AXIS},
-      {-math::Y_AXIS, math::Z_AXIS, -math::X_AXIS},
-      {math::Z_AXIS, math::X_AXIS, math::Y_AXIS},
-      {-math::Z_AXIS, math::X_AXIS, -math::Y_AXIS},
-  }};
-  static constexpr size_t WEAVE_EDGES = 4 * FACES.size();
+  static constexpr float WEAVE_GAP = 0.18f;
+  static constexpr uint16_t NO_OWNER = UINT16_MAX;
 
-  static void weave_endpoints(size_t edge, float, math::Vector &a,
-                              math::Vector &b) {
-    constexpr float UNIT_MIDPOINT = 0.70710678f;
-    const CubeFace &face = FACES[edge / 4];
-    const std::array arms{face.u, face.v, -face.u, -face.v};
-    a = (face.normal + arms[edge % 4]) * UNIT_MIDPOINT;
-    const math::Vector crossing =
-        (face.normal + arms[(edge + 1) % 4]) * UNIT_MIDPOINT;
-    // The two incoming arms are the underpass. Trim 10 degrees of a 60-degree arc.
-    constexpr float START_WEIGHT =
-        0.20051164f; // sin(10 degrees) / sin(60 degrees)
-    constexpr float END_WEIGHT =
-        0.88455193f; // sin(50 degrees) / sin(60 degrees)
-    b = START_WEIGHT * a + END_WEIGHT * crossing;
+  struct Controls {
+    Solids::BaseMesh solid = Solids::BaseMesh::CUBE;
+  };
+
+  static constexpr auto control_fields() {
+    return std::tuple{Control::Field<Controls, Solids::BaseMesh>{
+        .id = "base_mesh",
+        .member = &Controls::solid,
+        .name = "Base Mesh",
+        .spec = {.min = 0,
+                 .max = static_cast<int64_t>(Solids::BASE_MESH_COUNT) - 1,
+                 .preset = false,
+                 .options = Solids::BASE_MESH_OPTIONS,
+                 .export_options = Solids::BASE_MESH_EXPORT_OPTIONS,
+                 .option_count = Solids::BASE_MESH_COUNT}}};
+  }
+
+  HS_FLASH_MEMBER void prepare_weave() {
+    if (!weave_edges.empty() && prepared_solid == controls.solid)
+      return;
+
+    ScratchScope source_scope(scratch_arena_a);
+    ScratchScope temporary_scope(scratch_arena_b);
+    const auto &entry = Solids::get_entry(static_cast<size_t>(controls.solid));
+    const PolyMesh source = entry.generate(scratch_arena_a, scratch_arena_b);
+    const PolyMesh rectified =
+        MeshOps::ambo(source, scratch_arena_a, scratch_arena_b);
+
+    weave_vertices.clear();
+    weave_vertices.append_bulk(rectified.vertices.data(),
+                               rectified.vertices.size());
+    weave_edges.clear();
+    weave_start_owners.clear();
+    for (size_t i = 0; i < weave_vertices.size(); ++i)
+      weave_start_owners.push_back(NO_OWNER);
+
+    // Ambo emits the descendants of the input faces before the vertex figures.
+    size_t offset = 0;
+    for (size_t face = 0; face < source.face_counts.size(); ++face) {
+      const size_t count = rectified.face_counts[face];
+      for (size_t corner = 0; corner < count; ++corner) {
+        const uint16_t from = rectified.faces[offset + corner];
+        const uint16_t to = rectified.faces[offset + (corner + 1) % count];
+        if (weave_start_owners[from] == NO_OWNER)
+          weave_start_owners[from] = static_cast<uint16_t>(weave_edges.size());
+        weave_edges.push_back({from, to});
+      }
+      offset += count;
+    }
+    prepared_solid = controls.solid;
   }
 
   struct WeaveEndpoints {
     static constexpr bool STATIC = true;
+    const ArenaVector<math::Vector> &vertices;
+    const ArenaVector<Plot::Mesh::Edge> &edges;
 
-    void operator()(size_t edge, float t, math::Vector &a,
+    void operator()(size_t edge, float, math::Vector &a,
                     math::Vector &b) const {
-      weave_endpoints(edge, t, a, b);
+      a = vertices[edges[edge].u];
+      b = vertices[edges[edge].v];
     }
   };
+
+  Color4 shade_weave(const Color4 &color, const Fragment &f) const {
+    if (f.v0 == 0.0f) {
+      const auto edge = static_cast<size_t>(f.v2);
+      if (weave_start_owners[weave_edges[edge].u] != edge)
+        return Color4(color.color, 0.0f);
+    }
+    Color4 pulse = shape_pulse(color, f);
+    pulse.alpha *= Render::underpass_alpha(f.v0, WEAVE_GAP);
+    return pulse;
+  }
 
   static Color4 shape_pulse(const Color4 &color, const Fragment &) {
     const float thread = math::smooth_ramp(0.12f, 0.33f, color.alpha);
@@ -282,4 +345,9 @@ private:
       orientation, mobius};
   Pipeline<W, H, Filter::Screen::AntiAlias<W, H>> plot_sink;
   Render::MaterialPreparations preparations;
+  Controls controls;
+  Solids::BaseMesh prepared_solid = Solids::BaseMesh::CUBE;
+  ArenaVector<math::Vector> weave_vertices;
+  ArenaVector<Plot::Mesh::Edge> weave_edges;
+  ArenaVector<uint16_t> weave_start_owners;
 };

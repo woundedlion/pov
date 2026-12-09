@@ -4,6 +4,7 @@
  */
 #pragma once
 
+#include "core/render/shading.h"
 #include "effects/DreamBalls.h"
 #include "tests/effects/fixture.h"
 
@@ -132,7 +133,7 @@ struct DreamBallsWhiteBox {
                          (frozen_geometry ? FADED_OPACITY
                                           : ((newborn ? 0.0f : DRAWN_OPACITY) +
                                              fraction / FX::FADE_WINDOW)) *
-                         FX::under_gap_alpha(f.v0, p.weave_gap);
+                         Render::underpass_alpha(f.v0, p.weave_gap);
           if (woven && f.v0 == 0.0f &&
               !FX::owns_woven_start_sample(edges, owners,
                                            static_cast<size_t>(f.v2)))
@@ -290,9 +291,6 @@ struct DreamBallsWhiteBox {
   }
   static size_t source_vertex_count(const DB &db, size_t idx) {
     return db.loaded_solids[idx].mesh_state.vertices.size();
-  }
-  static float under_gap_alpha(float edge_t, float gap) {
-    return DB::under_gap_alpha(edge_t, gap);
   }
   static math::Vector woven_vertex(const DB &db, size_t solid, bool medial,
                                    size_t vertex) {
@@ -612,11 +610,10 @@ inline void test_dreamballs_weave_topology_schema() {
 
 /** @brief Under-gap alpha fades the woven edge tail. */
 inline void test_dreamballs_under_gap_alpha_fades_edge_tail() {
-  using WB = DreamBallsWhiteBox;
-  HS_EXPECT_NEAR(WB::under_gap_alpha(0.0f, 0.2f), 1.0f, 1e-6f);
-  HS_EXPECT_NEAR(WB::under_gap_alpha(0.8f, 0.2f), 1.0f, 1e-6f);
-  HS_EXPECT_NEAR(WB::under_gap_alpha(0.9f, 0.2f), 0.5f, 1e-6f);
-  HS_EXPECT_NEAR(WB::under_gap_alpha(1.0f, 0.2f), 0.0f, 1e-6f);
+  HS_EXPECT_NEAR(Render::underpass_alpha(0.0f, 0.2f), 1.0f, 1e-6f);
+  HS_EXPECT_NEAR(Render::underpass_alpha(0.8f, 0.2f), 1.0f, 1e-6f);
+  HS_EXPECT_NEAR(Render::underpass_alpha(0.9f, 0.2f), 0.5f, 1e-6f);
+  HS_EXPECT_NEAR(Render::underpass_alpha(1.0f, 0.2f), 0.0f, 1e-6f);
 }
 
 /** @brief Renders the defect weave topology and its gap fade. */

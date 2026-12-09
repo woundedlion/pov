@@ -14,6 +14,8 @@ namespace hs_test::effects_tests {
 void run_effect_case_placed_ring_field() {
   HS_RUN(PlacedRingFieldWhiteBox::check_medial_crossings);
   HS_RUN(PlacedRingFieldWhiteBox::check_pulse_opacity);
+  HS_RUN(PlacedRingFieldWhiteBox::check_underpass_shading);
+  HS_RUN(PlacedRingFieldWhiteBox::check_registry_solids);
   HS_RUN(run_case, test_placed_ring_field_fade);
   HS_RUN(run_case, test_placed_ring_field_material_opacity);
   HS_RUN(run_case, test_placed_ring_field_full_size);
