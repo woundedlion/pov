@@ -786,9 +786,8 @@ template <size_t MAX_LINES> struct PolylineSweptProxy {
  * `aux` carries the winning member index as float (or -1 on miss).
  */
 template <size_t MAX_LINES> struct Polyline {
-  static constexpr bool is_solid = false;         ///< Surface coverage.
-  static constexpr float REJECT_MARGIN = FLT_MAX; ///< Unbounded reject margin.
-  static constexpr size_t CAPACITY = MAX_LINES;   ///< Member arc capacity.
+  static constexpr bool is_solid = false;       ///< Surface coverage.
+  static constexpr size_t CAPACITY = MAX_LINES; ///< Member arc capacity.
 
   const PolylineMember *members = nullptr;   ///< Non-owning member slice.
   uint8_t count = 0u;                        ///< Active member count.
