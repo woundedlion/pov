@@ -57,6 +57,36 @@ inline constexpr float LINEAR_FACE_SIZE = 0.2f;
  *  enough that no AA reach or CSG blend reads it as near-surface. */
 inline constexpr float FAR_SENTINEL = 100.0f;
 
+/** @brief Extends colatitude bounds at an interior great-circle extremum.
+ * @param n Unit arc-plane normal.
+ * @param v1 First endpoint.
+ * @param v2 Second endpoint.
+ * @param min_phi Lower colatitude bound, in radians.
+ * @param max_phi Upper colatitude bound, in radians. */
+inline __attribute__((always_inline)) void
+refine_phi_from_arc_extremum(const math::Vector &n, const math::Vector &v1,
+                             const math::Vector &v2, float &min_phi,
+                             float &max_phi) {
+  float ny = n.y;
+  if (std::abs(ny) < 0.99999f) {
+    float nx = n.x;
+    float nz = n.z;
+    const float cx1 = nz * v1.x - nx * v1.z;
+    const float cx2 = nx * v2.z - nz * v2.x;
+    const bool north = cx1 > 0.0f && cx2 > 0.0f;
+    const bool south = cx1 < 0.0f && cx2 < 0.0f;
+    if (!north && !south)
+      return;
+    const float pty = sqrtf(nx * nx + nz * nz);
+    if (north)
+      min_phi = __builtin_fminf(math::fast_acos(hs::clamp(pty, -1.0f, 1.0f)),
+                                min_phi);
+    if (south)
+      max_phi = __builtin_fmaxf(math::fast_acos(hs::clamp(-pty, -1.0f, 1.0f)),
+                                max_phi);
+  }
+}
+
 /**
  * @brief Computes inward stroke coverage.
  * @param distance Signed distance from the stroke edge.

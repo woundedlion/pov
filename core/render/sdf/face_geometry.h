@@ -458,31 +458,6 @@ PreparedFace::apply_pole_containment(int height, float pole_cos, float pole_u,
 }
 
 inline __attribute__((always_inline)) void
-PreparedFace::refine_phi_from_arc_extremum(const math::Vector &n,
-                                           const math::Vector &v1,
-                                           const math::Vector &v2,
-                                           float &min_phi, float &max_phi) {
-  float ny = n.y;
-  if (std::abs(ny) < 0.99999f) {
-    float nx = n.x;
-    float nz = n.z;
-    const float cx1 = nz * v1.x - nx * v1.z;
-    const float cx2 = nx * v2.z - nz * v2.x;
-    const bool north = cx1 > 0.0f && cx2 > 0.0f;
-    const bool south = cx1 < 0.0f && cx2 < 0.0f;
-    if (!north && !south)
-      return;
-    const float pty = sqrtf(nx * nx + nz * nz);
-    if (north)
-      min_phi = __builtin_fminf(math::fast_acos(hs::clamp(pty, -1.0f, 1.0f)),
-                                min_phi);
-    if (south)
-      max_phi = __builtin_fmaxf(math::fast_acos(hs::clamp(-pty, -1.0f, 1.0f)),
-                                max_phi);
-  }
-}
-
-inline __attribute__((always_inline)) void
 PreparedFace::snap_phi_for_pole_planes(const FaceScratchBuffer &scratch,
                                        int planes_count,
                                        const math::Vector &center,

@@ -612,8 +612,7 @@ inline void test_face_arc_extrema_bounds() {
           const math::Vector n = math::cross(a, b).normalized();
           float min_phi = math::fast_acos(std::max(a.y, b.y));
           float max_phi = math::fast_acos(std::min(a.y, b.y));
-          SDF::PreparedFace::refine_phi_from_arc_extremum(n, a, b, min_phi,
-                                                          max_phi);
+          SDF::refine_phi_from_arc_extremum(n, a, b, min_phi, max_phi);
           HS_EXPECT_NEAR(min_phi, std::acos(max_y), 2e-4);
           HS_EXPECT_NEAR(max_phi, std::acos(min_y), 2e-4);
         }

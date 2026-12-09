@@ -450,22 +450,6 @@ public:
   PoleHit pole_hit(float ppx, float ppy) const;
 
   /**
-   * @brief Refines phi bounds with an edge's great-circle arc extremum.
-   * @param n Normalized great-circle plane normal of the edge.
-   * @param v1 First edge endpoint (on the unit sphere).
-   * @param v2 Second edge endpoint (on the unit sphere).
-   * @param min_phi In/out running minimum phi.
-   * @param max_phi In/out running maximum phi.
-   * @details The extremum of an edge's arc may lie between its endpoints;
-   * project the pole-tangent onto the plane and, if it falls inside the arc,
-   * fold its phi into the bounds.
-   */
-  static __attribute__((always_inline)) void
-  refine_phi_from_arc_extremum(const math::Vector &n, const math::Vector &v1,
-                               const math::Vector &v2, float &min_phi,
-                               float &max_phi);
-
-  /**
    * @brief Returns the face's precomputed inclusive row bounds.
    * @tparam H Canvas height in rows; must match the construction height the
    * bounds were computed for.
