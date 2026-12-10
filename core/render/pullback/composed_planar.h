@@ -117,9 +117,13 @@ template <PlanarKind Kind> consteval bool has_lattice() {
 
 /// @return Whether the kind's repeat lattice is rectangular.
 template <PlanarKind Kind> consteval bool rectangular_lattice() {
-  if constexpr (requires { KindBinding<Kind>::SHAPE; })
-    return KindBinding<Kind>::SHAPE == Pattern::TessellationKind::SQUARE;
-  return Kind == PlanarKind::GRID;
+  using Row = KindBinding<Kind>;
+  using Params = Row::Params;
+  if constexpr (requires { Row::SHAPE; })
+    return Row::SHAPE == Pattern::TessellationKind::SQUARE;
+  if constexpr (requires { Params::RECTANGULAR_TRANSLATION_LATTICE; })
+    return Params::RECTANGULAR_TRANSLATION_LATTICE;
+  return false;
 }
 
 /** @brief Resolves the kind's lattice from an authored parameter set.
