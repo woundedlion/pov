@@ -212,11 +212,11 @@ struct BranchForest {
 
     constexpr float PIXEL_RAD = math::PI_F / static_cast<float>(H);
     constexpr float LAT_QUANTUM = Animation::detail::LAT_QUANTUM;
-    float glow_radius[16]{};
-    float authored_half[16]{};
-    float cos_th_pad[16]{};
-    float sin_th_pad[16]{};
-    for (int g = 0; g < 16; ++g) {
+    float glow_radius[Animation::BRANCH_GENERATION_COUNT]{};
+    float authored_half[Animation::BRANCH_GENERATION_COUNT]{};
+    float cos_th_pad[Animation::BRANCH_GENERATION_COUNT]{};
+    float sin_th_pad[Animation::BRANCH_GENERATION_COUNT]{};
+    for (int g = 0; g < Animation::BRANCH_GENERATION_COUNT; ++g) {
       const float taper = powf(fmaxf(0.12f, 1.0f - style.width_taper * 0.45f),
                                static_cast<float>(g));
       authored_half[g] = style.line_width * taper * PIXEL_RAD;

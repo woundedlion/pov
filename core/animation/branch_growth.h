@@ -304,6 +304,10 @@ struct BranchScanNode {
 };
 static_assert(sizeof(BranchScanNode) == 12);
 
+/** @brief Number of generation values in a packed run header. */
+inline constexpr int BRANCH_GENERATION_COUNT = 16;
+static_assert((BRANCH_GENERATION_COUNT & (BRANCH_GENERATION_COUNT - 1)) == 0);
+
 /** @brief Run header flags packed into BranchRunHeader::gen_and_flags. */
 enum BranchRunFlags : uint8_t {
   BRANCH_RUN_OWNS_FIRST = 0x10u, ///< Run stores its own starting node.
@@ -312,6 +316,9 @@ enum BranchRunFlags : uint8_t {
   BRANCH_RUN_DEAD = 0x40u, ///< Run is refused or cancelled and draws nothing.
   BRANCH_RUN_COUNTED = 0x80u, ///< Fork head contributes to the growing count.
 };
+
+static_assert(BRANCH_GENERATION_COUNT == BRANCH_RUN_OWNS_FIRST,
+              "Branch generation values must fit below the run flag bits");
 
 /** @brief 8-byte header for one consecutive run of up to 64 nodes. */
 struct BranchRunHeader {
@@ -326,7 +333,9 @@ struct BranchRunHeader {
       gen_and_flags; ///< Low 4 bits: generation; high 4 bits: BranchRunFlags.
 
   /** @return Generation depth (0..15). */
-  uint8_t generation() const { return gen_and_flags & 0x0Fu; }
+  uint8_t generation() const {
+    return gen_and_flags & (BRANCH_GENERATION_COUNT - 1);
+  }
   /** @return Energy normalized to [0, 1]. */
   float energy() const {
     return static_cast<float>(energy_u8) * (1.0f / 255.0f);
@@ -2480,9 +2489,9 @@ private:
         nr.parent_run = static_cast<uint8_t>(prev_run);
         nr.parent_node = prev_last;
         nr.energy_u8 = quantize_unit_u8(energy);
-        nr.gen_flags =
-            static_cast<uint8_t>((generation & 0x0Fu) | BRANCH_RUN_OWNS_FIRST |
-                                 BRANCH_RUN_CONTINUATION);
+        nr.gen_flags = static_cast<uint8_t>(
+            (generation & (BRANCH_GENERATION_COUNT - 1)) |
+            BRANCH_RUN_OWNS_FIRST | BRANCH_RUN_CONTINUATION);
         ctx.scratch->chain_fork_order[next_r] = fork_order;
         ctx.cur_run_idx = next_r;
       }
@@ -2951,7 +2960,8 @@ private:
         0xFFu,
         0u,
         quantize_unit_u8(energy),
-        static_cast<uint8_t>((generation & 0x0Fu) | BRANCH_RUN_OWNS_FIRST)};
+        static_cast<uint8_t>((generation & (BRANCH_GENERATION_COUNT - 1)) |
+                             BRANCH_RUN_OWNS_FIRST)};
     scratch->chain_fork_order[0] = 0u;
     ctx.run_count = 1u;
     ctx.cur_run_idx = 0u;
@@ -4152,7 +4162,7 @@ private:
       rh.start_offset = 0u;
       rh.energy_u8 = e_u8;
       rh.gen_and_flags = static_cast<uint8_t>(
-          (generation & 0x0Fu) |
+          (generation & (BRANCH_GENERATION_COUNT - 1)) |
           (r == 0u ? BRANCH_RUN_OWNS_FIRST
                    : (BRANCH_RUN_CONTINUATION | BRANCH_RUN_DEAD)));
     }
