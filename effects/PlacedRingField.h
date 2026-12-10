@@ -22,7 +22,6 @@
 #include "core/render/filter/screen_anti_alias.h"
 #include "core/render/filter/world_mobius.h"
 #include "core/render/filter/world_orient.h"
-#include "core/render/placed_material.h"
 #include "core/render/plot/column_forward.h"
 #include "core/render/plot/mesh.h"
 #include "core/render/pullback/composed_effect.h"
@@ -161,12 +160,6 @@ public:
                                  &PlacedRingField::after_composed_init>>();
   }
 
-  /** @brief Material preparations since construction.
-   * @return Counts by traversal. */
-  const Render::MaterialPreparations &preparation_counts() const {
-    return preparations;
-  }
-
   /** @brief Advances the Mobius placement interval once per frame. */
   HS_FLASH_MEMBER void advance_composed() {
 #if !HS_ENABLE_PARAM_GUI_BRIDGE
@@ -198,7 +191,6 @@ public:
         std::max(1.0f, roundf(source.cell_scale * math::TWO_PI_F)) /
         math::TWO_PI_F;
     auto *frame = scratch_arena_a.make<typename GridPipeline::Frame>(*context);
-    ++preparations.plot;
     const auto shader = [this, frame](const math::Vector &display, Fragment &f,
                                       float) {
       f.color = shade_weave(GridPipeline::shade(display, *frame), f);
@@ -331,7 +323,6 @@ private:
            Filter::Screen::AntiAlias<W, H>>
       filters{Filter::World::Orient(orientation), Filter::World::Mobius(mobius),
               Filter::Screen::AntiAlias<W, H>()};
-  Render::MaterialPreparations preparations;
   Controls controls;
   Solids::BaseMesh prepared_solid = Solids::BaseMesh::CUBE;
   ArenaVector<math::Vector> weave_vertices;

@@ -1564,7 +1564,6 @@ selected `tests/` files, which the exhaustive check exempts.
 │   │   │   ├── column_taps.h           Column walk state and timed sample taps
 │   │   │   ├── column_pipeline.h       Column-walk pipeline views and composed world poses
 │   │   │   ├── column_forward.h        Column-time edges through world stages mapped point by point
-│   │   │   ├── placed.h                Local geometry placed forward ahead of a pipeline at column time
 │   │   │   ├── column_edge_walk.h      Column-time edge lattice walking
 │   │   │   ├── column_edge_batch.h     Column-time mesh edge batch rasterization
 │   │   │   ├── point_route.h           Single points splatted where their arm passes them, with a clip gate
@@ -1615,7 +1614,6 @@ selected `tests/` files, which the exhaustive check exempts.
 │   │   ├── shapes.h                Render::Polygon, Star, Flower and DistortedRing, the shape definitions Plot, Scan and SDF share
 │   │   ├── placement.h             Rigid and Mobius placement components, prepared maps and their composition
 │   │   ├── placement_binding.h     Single-valued placements bound from a pipeline's leading world stages
-│   │   ├── placed_material.h       Render::material, a prepared pullback pipeline sampled at local directions, and its on_field and on_surface draw adapters
 │   │   ├── pipeline_ref.h          Borrowed PipelineRef, Plottable, and plot-provider dispatch
 │   │   ├── spacetime.h             Space-time umbrella (surface, worldlines, poses, fields); TemporalRotation, the Timed tag and geometry-callback work counters
 │   │   ├── spacetime/              Space-time geometry and surface-time shading

@@ -16,7 +16,6 @@
 #include "tests/composed_effect/parameter_schema.h"
 #include "tests/composed_effect/temporal_sampling.h"
 #include "tests/composed_effect/modulation_phase.h"
-#include "tests/composed_effect/placed_material.h"
 #include "tests/composed_effect/modulation_stack.h"
 #include "tests/composed_effect/filigree.h"
 #include "tests/composed_effect/retained_hue.h"
@@ -110,10 +109,6 @@ inline int run_composed_effect_tests() {
   HS_RUN(test_iridescence_repeated_cube_phase);
   HS_RUN(test_static_modulation_columns);
   HS_RUN(test_single_layer_modulation_stack);
-  HS_RUN(test_material_prepares_on_new_time);
-  HS_RUN(test_placed_material_binding);
-  HS_RUN(test_placed_ring_shades_at_surface_time);
-  HS_RUN(test_field_write_operations);
   HS_RUN(test_modulation_stack_direct_sample_counts);
   HS_RUN(test_modulation_stack_near_unit_directions);
   HS_RUN(test_modulation_stack_cube_corners);

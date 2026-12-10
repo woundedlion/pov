@@ -108,7 +108,6 @@ inline int run_plot_scan_tests() {
   HS_RUN(test_placed_ring_lands_at_column_time);
   HS_RUN(test_placed_line_keeps_distinct_ends);
   HS_RUN(test_forward_edges_hoist_leading_placement);
-  HS_RUN(test_placed_ring_matches_world_stage_route);
   HS_RUN(test_placed_ring_shades_local_positions);
   HS_RUN(test_placed_ring_respects_clip_band);
   HS_RUN(test_placed_ring_preserves_mask_order);

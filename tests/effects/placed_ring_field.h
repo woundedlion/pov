@@ -360,12 +360,7 @@ inline void test_placed_ring_field_full_size() {
     effect.init();
     for (int tick = 0; tick < 2; ++tick) {
       HS_CONTEXT("frame", tick);
-      const auto before = effect.preparation_counts();
       draw_pinned_frame(effect, tick);
-      const auto after = effect.preparation_counts();
-      HS_EXPECT_EQ(after.plot - before.plot, 1u);
-      HS_EXPECT_EQ(after.field, before.field);
-      HS_EXPECT_EQ(after.scan, before.scan);
       const size_t lit = count_lit_region<W, H>(effect);
       HS_EXPECT_GT(lit, size_t{W / 4});
       HS_EXPECT_LT(lit, size_t{W * H / 4});

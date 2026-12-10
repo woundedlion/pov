@@ -8,7 +8,8 @@
 
 #include <utility>
 #include "core/render/placement_binding.h"
-#include "core/render/plot/placed.h"
+#include "core/render/plot/column_forward.h"
+#include "core/render/plot/shapes.h"
 #include "tests/plot_scan/column_forward.h"
 #include "tests/plot_scan/column_pipeline.h"
 
@@ -160,26 +161,30 @@ PlacedFootprint placed_footprint(const std::vector<Pixel> &pixels, At &&at,
   return out;
 }
 
-/** @brief A placed marked ring lands where the placement sends it at each
- *         column's time, on both arms and across the seam, under rotation,
- *         a moving Mobius interval and both orders of the two, and on a flat
- *         surface under the committed end map. */
+/** @brief A marked ring drawn through a pipeline lands where the leading
+ *         stages send it at each column's time, on both arms and across the
+ *         seam, under rotation, a moving Mobius interval and both orders of
+ *         the two, and on a flat surface under the committed end map. */
 inline void test_placed_ring_lands_at_column_time() {
   constexpr int W = 288, H = 144;
   using AA = Filter::Screen::AntiAlias<W, H>;
+  using Orient = Filter::World::Orient;
+  using Mobius = Filter::World::Mobius;
+  ScratchScope storage(persistent_arena);
   PlacedScene<W, H> scene;
   const auto marked = [](float s) {
     return s <= PlacedScene<W, H>::MARKER + 0.01f || s >= 0.99f;
   };
-  const auto check = [&](const char *label, const auto &placement) {
+  const auto check = [&](const char *label, auto &pipeline) {
     HS_CONTEXT(label);
+    const auto placement = Render::leading_placement(pipeline);
     for (const bool temporal : {true, false}) {
       HS_CONTEXT("temporal", temporal);
       const ScopedTemporalSampling sampling(temporal);
-      Pipeline<W, H, AA> pipeline;
       const auto pixels = column_pipeline_frame<W, H>([&](Canvas &canvas) {
-        Plot::draw_placed_ring<W, H>(pipeline, canvas, placement, scene.ring,
-                                     PlacedScene<W, H>::marker_shader());
+        Plot::draw_ring_columns<W, H>(
+            pipeline, canvas, scene.ring_geometry(false),
+            PlacedScene<W, H>::marker_shader(), nullptr, 0.0f, scene.stride());
       });
       const PlacedFootprint footprint = placed_footprint<W, H>(
           pixels, [&](float t) { return placement.at(t); },
@@ -192,22 +197,31 @@ inline void test_placed_ring_lands_at_column_time() {
       HS_EXPECT_TRUE(footprint.seam);
     }
   };
-  check("rotation", Render::Placement(scene.rotation));
-  check("mobius", Render::Placement(scene.mobius));
-  check("rotation then mobius",
-        Render::Placement(scene.rotation, scene.mobius));
-  check("mobius then rotation",
-        Render::Placement(scene.mobius, scene.rotation));
+  Pipeline<W, H, Orient, AA> rot{Orient(scene.orientation), AA()};
+  rot.init_storage(persistent_arena);
+  Pipeline<W, H, Mobius, AA> mob{Mobius(scene.mobius), AA()};
+  Pipeline<W, H, Orient, Mobius, AA> rot_mob{Orient(scene.orientation),
+                                             Mobius(scene.mobius), AA()};
+  rot_mob.init_storage(persistent_arena);
+  Pipeline<W, H, Mobius, Orient, AA> mob_rot{Mobius(scene.mobius),
+                                             Orient(scene.orientation), AA()};
+  mob_rot.init_storage(persistent_arena);
+  check("rotation", rot);
+  check("mobius", mob);
+  check("rotation then mobius", rot_mob);
+  check("mobius then rotation", mob_rot);
 }
 
-/** @brief A placed open line lights only the finite arc between its placed
- *         ends at each column's time, each end in its own color. */
+/** @brief An open line drawn through a rotation-and-Mobius pipeline lights
+ *         only the finite arc between its ends at each column's time, each
+ *         end in its own color. */
 inline void test_placed_line_keeps_distinct_ends() {
   constexpr int W = 288, H = 144;
   using AA = Filter::Screen::AntiAlias<W, H>;
+  using Orient = Filter::World::Orient;
+  using Mobius = Filter::World::Mobius;
   const ScopedTemporalSampling sampling(true);
   PlacedScene<W, H> scene;
-  const auto placement = Render::Placement(scene.rotation, scene.mobius);
   const auto endpoints = [&](size_t, float, math::Vector &a, math::Vector &b) {
     a = scene.line[0];
     b = scene.line[1];
@@ -217,10 +231,12 @@ inline void test_placed_line_keeps_distinct_ends() {
               : f.v0 > 0.95f ? Color4(Pixel(0, 0, 60000), 1.0f)
                              : Color4(Pixel(0, 40000, 0), 1.0f);
   };
-  Pipeline<W, H, AA> pipeline;
+  Pipeline<W, H, Orient, Mobius, AA> pipeline{Orient(scene.orientation),
+                                              Mobius(scene.mobius), AA()};
+  const auto placement = Render::leading_placement(pipeline);
   const auto pixels = column_pipeline_frame<W, H>([&](Canvas &canvas) {
-    Plot::draw_placed_edges<W, H>(pipeline, canvas, placement, 1, endpoints,
-                                  shader, false, false);
+    Plot::draw_forward_edges<W, H>(pipeline, canvas, 1, endpoints, shader,
+                                   nullptr, false, false);
   });
   const PlacedFootprint footprint = placed_footprint<W, H>(
       pixels, [&](float t) { return placement.at(t); },
@@ -247,58 +263,8 @@ inline void test_placed_line_keeps_distinct_ends() {
   HS_EXPECT_EQ(stray_blue, 0);
 }
 
-/** @brief A placed ring under a Mobius placement matches the same ring drawn
- *         through World::Mobius over the same component, pixel for pixel; a
- *         rigid placement matches World::Orient within blend rounding. */
-inline void test_placed_ring_matches_world_stage_route() {
-  constexpr int W = 288, H = 144;
-  using AA = Filter::Screen::AntiAlias<W, H>;
-  const ScopedTemporalSampling sampling(true);
-  ScratchScope storage(persistent_arena);
-  PlacedScene<W, H> scene;
-  const auto shader = PlacedScene<W, H>::marker_shader();
-  {
-    HS_CONTEXT("mobius");
-    Pipeline<W, H, AA> plain;
-    Pipeline<W, H, Filter::World::Mobius, AA> staged{
-        Filter::World::Mobius(scene.mobius), AA()};
-    const auto placed = column_pipeline_frame<W, H>([&](Canvas &canvas) {
-      Plot::draw_placed_ring<W, H>(plain, canvas,
-                                   Render::Placement(scene.mobius), scene.ring,
-                                   shader, false);
-    });
-    const auto reference = column_pipeline_frame<W, H>([&](Canvas &canvas) {
-      Plot::draw_ring_columns<W, H>(staged, canvas, scene.ring_geometry(false),
-                                    shader, nullptr, 0.0f, scene.stride());
-    });
-    HS_EXPECT_GT(count_lit(placed), size_t{250});
-    HS_EXPECT_EQ(compare_buffers(reference, placed).different_channels,
-                 size_t{0});
-  }
-  {
-    HS_CONTEXT("rotation");
-    Pipeline<W, H, AA> plain;
-    Pipeline<W, H, Filter::World::Orient, AA> staged{
-        Filter::World::Orient(scene.orientation), AA()};
-    staged.init_storage(persistent_arena);
-    const auto placed = column_pipeline_frame<W, H>([&](Canvas &canvas) {
-      Plot::draw_placed_ring<W, H>(plain, canvas,
-                                   Render::Placement(scene.rotation),
-                                   scene.ring, shader, false);
-    });
-    const auto reference = column_pipeline_frame<W, H>([&](Canvas &canvas) {
-      Plot::draw_ring_columns<W, H>(staged, canvas, scene.ring_geometry(false),
-                                    shader, nullptr, 0.0f, scene.stride());
-    });
-    HS_EXPECT_GT(count_lit(placed), size_t{250});
-    const auto diff = compare_buffers(reference, placed);
-    HS_EXPECT_EQ(diff.coverage_mismatches, size_t{0});
-    HS_EXPECT_LE(diff.max_absolute_error, 64u);
-  }
-}
-
 /** @brief Forward edges through a pipeline led by rotation then Mobius match
- *         the same edges under the explicit placement, pixel for pixel. */
+ *         the unhoisted stage-by-stage draw. */
 inline void test_forward_edges_hoist_leading_placement() {
   constexpr int W = 288, H = 144;
   using AA = Filter::Screen::AntiAlias<W, H>;
@@ -311,6 +277,7 @@ inline void test_forward_edges_hoist_leading_placement() {
       !Plot::HOISTS_PLACEMENT<
           Pipeline<W, H, Filter::World::Hole, Filter::World::Mobius, AA>>);
   const ScopedTemporalSampling sampling(true);
+  ScratchScope storage(persistent_arena);
   PlacedScene<W, H> scene;
   const auto endpoints = [&](size_t, float, math::Vector &a, math::Vector &b) {
     a = scene.line[0];
@@ -319,32 +286,37 @@ inline void test_forward_edges_hoist_leading_placement() {
   const auto shader = [](const math::Vector &, Fragment &f, float) {
     f.color = Color4(Pixel(0, 40000, 0), 1.0f);
   };
-  Pipeline<W, H, AA> plain;
   Staged staged{Filter::World::Orient(scene.orientation),
                 Filter::World::Mobius(scene.mobius), AA()};
-  const auto placed = column_pipeline_frame<W, H>([&](Canvas &canvas) {
-    Plot::draw_placed_edges<W, H>(
-        plain, canvas, Render::Placement(scene.rotation, scene.mobius), 1,
-        endpoints, shader, false, false);
-  });
+  staged.init_storage(persistent_arena);
   const auto hoisted = column_pipeline_frame<W, H>([&](Canvas &canvas) {
     Plot::draw_forward_edges<W, H>(staged, canvas, 1, endpoints, shader,
                                    nullptr, false, false);
   });
+  const auto direct = column_pipeline_frame<W, H>([&](Canvas &canvas) {
+    Plot::ForwardEdges<W, H, Staged, decltype(endpoints)> forward(
+        staged, canvas, endpoints, Plot::PoseAhead(nullptr));
+    forward.draw(1, shader, false, false, 0.0f);
+  });
   HS_EXPECT_GT(count_lit(hoisted), size_t{40});
-  HS_EXPECT_EQ(compare_buffers(placed, hoisted).different_channels, size_t{0});
+  const auto diff = compare_buffers(direct, hoisted);
+  HS_EXPECT_EQ(diff.coverage_mismatches, size_t{0});
+  HS_EXPECT_LE(diff.max_absolute_error, 64u);
 }
 
-/** @brief Every branch of a placed ring, a small ring's point route among
+/** @brief Every branch of a ring column draw, a small ring's point route among
  *         them, hands shaders local positions on the unplaced ring when
- *         source positions are requested, and placed ones otherwise. */
+ *         source positions are requested, and world ones otherwise. */
 inline void test_placed_ring_shades_local_positions() {
   constexpr int W = 288, H = 144;
   using AA = Filter::Screen::AntiAlias<W, H>;
+  using Orient = Filter::World::Orient;
+  using Hole = Filter::World::Hole;
+  using Mobius = Filter::World::Mobius;
   const ScopedTemporalSampling sampling(true);
   ScratchScope storage(persistent_arena);
   PlacedScene<W, H> scene;
-  const auto draw = [&](auto &pipeline, const auto &placement, bool local) {
+  const auto draw = [&](auto &pipeline, bool local) {
     int shaded = 0, off_ring = 0;
     const float height = cosf(scene.ring.polar());
     const auto shader = [&](const math::Vector &p, Fragment &f, float) {
@@ -353,48 +325,54 @@ inline void test_placed_ring_shades_local_positions() {
       f.color = Color4(Pixel(40000, 40000, 40000), 1.0f);
     };
     column_pipeline_frame<W, H>([&](Canvas &canvas) {
-      Plot::draw_placed_ring_columns<W, H>(
-          pipeline, canvas, placement, scene.ring_geometry(local), shader, 2);
+      if (local)
+        Plot::draw_ring_columns<W, H, true>(pipeline, canvas,
+                                            scene.ring_geometry(true), shader,
+                                            nullptr, 0.0f, 2);
+      else
+        Plot::draw_ring_columns<W, H, false>(pipeline, canvas,
+                                             scene.ring_geometry(false), shader,
+                                             nullptr, 0.0f, 2);
     });
     HS_EXPECT_GT(shaded, 100);
     return off_ring;
   };
-  const auto check = [&](const char *label, auto &pipeline,
-                         const auto &placement) {
+  const auto check = [&](const char *label, auto &pipeline) {
     HS_CONTEXT(label);
-    HS_EXPECT_EQ(draw(pipeline, placement, true), 0);
-    HS_EXPECT_GT(draw(pipeline, placement, false), 100);
+    HS_EXPECT_EQ(draw(pipeline, true), 0);
+    HS_EXPECT_GT(draw(pipeline, false), 100);
   };
-  const auto rigid = Render::Placement(scene.rotation);
-  Pipeline<W, H, AA> plain;
-  check("rigid, no world stage", plain, rigid);
-  math::Orientation<> tilt(
-      math::make_rotation(math::Vector(1.0f, 0.2f, 0.0f).normalized(), 0.3f));
-  Pipeline<W, H, Filter::World::Orient, AA> oriented{
-      Filter::World::Orient(tilt), AA()};
-  oriented.init_storage(persistent_arena);
-  check("rigid, pose world stage", oriented, rigid);
-  Pipeline<W, H, Filter::World::Hole, AA> holed{
-      Filter::World::Hole(-scene.basis.v, 0.01f), AA()};
-  check("rigid, forward world stage", holed, rigid);
-  check("mobius", plain, Render::Placement(scene.rotation, scene.mobius));
+  Pipeline<W, H, Orient, AA> rigid{Orient(scene.orientation), AA()};
+  rigid.init_storage(persistent_arena);
+  check("rigid, orient stage", rigid);
+  Pipeline<W, H, Orient, Hole, AA> holed{Orient(scene.orientation),
+                                         Hole(-scene.basis.v, 0.01f), AA()};
+  holed.init_storage(persistent_arena);
+  check("rigid, hole stage", holed);
+  Pipeline<W, H, Orient, Mobius, AA> mobius{Orient(scene.orientation),
+                                            Mobius(scene.mobius), AA()};
+  mobius.init_storage(persistent_arena);
+  check("mobius", mobius);
   scene.ring = Render::Ring(scene.basis, 0.02f, 1.1f);
-  check("rigid, point route", plain, rigid);
+  check("rigid, point route", rigid);
 }
 
-/** @brief A clipped placed draw lights only its render band and the seam
- *         column beside it, and matches the unclipped draw inside it. */
+/** @brief A clipped draw through a Mobius-and-rotation pipeline lights only
+ *         its render band and the seam column beside it, and matches the
+ *         unclipped draw inside it. */
 inline void test_placed_ring_respects_clip_band() {
   constexpr int W = 288, H = 144;
   using AA = Filter::Screen::AntiAlias<W, H>;
+  using Orient = Filter::World::Orient;
+  using Mobius = Filter::World::Mobius;
   const ScopedTemporalSampling sampling(true);
   PlacedScene<W, H> scene;
-  const auto placement = Render::Placement(scene.mobius, scene.rotation);
   const auto shader = PlacedScene<W, H>::marker_shader();
-  Pipeline<W, H, AA> pipeline;
+  Pipeline<W, H, Mobius, Orient, AA> pipeline{Mobius(scene.mobius),
+                                              Orient(scene.orientation), AA()};
   const auto draw = [&](Canvas &canvas) {
-    Plot::draw_placed_ring<W, H>(pipeline, canvas, placement, scene.ring,
-                                 shader);
+    Plot::draw_ring_columns<W, H>(pipeline, canvas, scene.ring_geometry(false),
+                                  shader, nullptr, 0.0f, scene.stride());
   };
   const auto full = column_pipeline_frame<W, H>(draw);
   const auto lit = forward_lit_columns<W, H>(full);
@@ -426,9 +404,9 @@ inline void test_placed_ring_respects_clip_band() {
   HS_EXPECT_TRUE(lit[0] || lit[W - 1]);
 }
 
-/** @brief A placement taken from a pipeline's leading stages and drawn into
- *         the rest reproduces the pipeline's own draw with a mask between
- *         its transforms, and moving the mask ahead of them changes it. */
+/** @brief A mask between rotation and Mobius runs at its stage input rather
+ *         than being hoisted past, and moving the mask ahead changes the
+ *         output. */
 inline void test_placed_ring_preserves_mask_order() {
   constexpr int W = 288, H = 144;
   using AA = Filter::Screen::AntiAlias<W, H>;
@@ -449,31 +427,24 @@ inline void test_placed_ring_preserves_mask_order() {
                                                  Orient(scene.orientation),
                                                  Mobius(scene.mobius), AA()};
   moved.init_storage(persistent_arena);
+  Pipeline<W, H, Orient, Mobius, AA> plain{Orient(scene.orientation),
+                                           Mobius(scene.mobius), AA()};
   static_assert(Render::leading_placement_count<decltype(masked)> == 1);
+  static_assert(!Plot::HOISTS_PLACEMENT<decltype(masked)>);
+  static_assert(!Plot::HOISTS_PLACEMENT<decltype(moved)>);
+  static_assert(Plot::HOISTS_PLACEMENT<decltype(plain)>);
   const auto ring = [&](auto &pipeline, Canvas &canvas) {
     Plot::draw_ring_columns<W, H>(pipeline, canvas, scene.ring_geometry(false),
                                   shader, nullptr, 0.0f, scene.stride());
   };
   const auto direct = column_pipeline_frame<W, H>(
       [&](Canvas &canvas) { ring(masked, canvas); });
-  const auto placed = column_pipeline_frame<W, H>([&](Canvas &canvas) {
-    Plot::draw_placed_ring<W, H>(Render::placement_suffix(masked), canvas,
-                                 Render::leading_placement(masked), scene.ring,
-                                 shader, false);
-  });
   const auto reordered =
       column_pipeline_frame<W, H>([&](Canvas &canvas) { ring(moved, canvas); });
-  const auto unmasked = column_pipeline_frame<W, H>([&](Canvas &canvas) {
-    Pipeline<W, H, AA> plain;
-    Plot::draw_placed_ring<W, H>(
-        plain, canvas, Render::Placement(scene.rotation, scene.mobius),
-        scene.ring, shader);
-  });
-  HS_EXPECT_GT(count_lit(placed), size_t{200});
-  const auto diff = compare_buffers(direct, placed);
-  HS_EXPECT_LE(diff.coverage_mismatches, size_t{4});
-  HS_EXPECT_LE(diff.max_absolute_error, 64u);
-  HS_EXPECT_LT(double(frame_energy(placed)),
+  const auto unmasked =
+      column_pipeline_frame<W, H>([&](Canvas &canvas) { ring(plain, canvas); });
+  HS_EXPECT_GT(count_lit(direct), size_t{200});
+  HS_EXPECT_LT(double(frame_energy(direct)),
                0.9 * double(frame_energy(unmasked)));
   HS_EXPECT_GT(compare_buffers(direct, reordered).different_pixels, size_t{50});
 }
@@ -497,13 +468,14 @@ struct CountedStaticPolyline {
 
 /** @brief Static endpoints are read once per edge per draw and plot the
  *         same pixels and shader inputs, in the same order, as a per-time
- *         evaluator of the same edges under a moving Mobius placement. */
+ *         evaluator of the same edges under a moving Mobius pipeline. */
 inline void test_placed_static_edges_read_once_per_edge() {
   constexpr int W = 288, H = 144;
   using AA = Filter::Screen::AntiAlias<W, H>;
+  using Orient = Filter::World::Orient;
+  using Mobius = Filter::World::Mobius;
   const ScopedTemporalSampling sampling(true);
   PlacedScene<W, H> scene;
-  const auto placement = Render::Placement(scene.rotation, scene.mobius);
   const size_t count = W / scene.stride();
   std::vector<math::Vector> vertices(count);
   for (size_t i = 0; i < count; ++i)
@@ -513,16 +485,17 @@ inline void test_placed_static_edges_read_once_per_edge() {
     float t, v0;
   };
   const auto draw = [&](const auto &endpoints, std::vector<Sample> &samples) {
-    Pipeline<W, H, AA> pipeline;
+    Pipeline<W, H, Orient, Mobius, AA> pipeline{Orient(scene.orientation),
+                                                Mobius(scene.mobius), AA()};
     return column_pipeline_frame<W, H>([&](Canvas &canvas) {
-      Plot::draw_placed_edges<W, H>(
-          pipeline, canvas, placement, count, endpoints,
+      Plot::draw_forward_edges<W, H>(
+          pipeline, canvas, count, endpoints,
           [&](const math::Vector &p, Fragment &f, float t) {
             samples.push_back({p, t, f.v0});
             f.color = f.v0 < 0.1f ? Color4(Pixel(60000, 0, 0), 1.0f)
                                   : Color4(Pixel(0, 40000, 0), 1.0f);
           },
-          true, true);
+          nullptr, true, true);
     });
   };
   int static_reads = 0, dynamic_reads = 0;
