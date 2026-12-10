@@ -376,12 +376,7 @@ struct BranchForest {
                   chunk.template attribute<0>(head_slot);
               const BranchChainAttr &ta =
                   chunk.template attribute<0>(tail_slot);
-              const float age_start =
-                  ha.age_start_frames +
-                  (ta.age_start_frames - ha.age_start_frames) * s;
-              const float noise =
-                  ha.noise_unit + (ta.noise_unit - ha.noise_unit) * s;
-              return shade_sample(ha, age_start, noise, time);
+              return shade_between(shade_sample, ha, ta, s, time);
             };
             auto flush = [&]() HS_HOT_INLINE { draw.flush(flush_color, 0.0f); };
 
@@ -447,12 +442,7 @@ struct BranchForest {
                       {starts[head], starts[tail]}, {world[head], world[tail]},
                       STEADY_POINTS,
                       [&](float s, float time) HS_HOT_INLINE {
-                        const float age_start =
-                            ha.age_start_frames +
-                            (ta.age_start_frames - ha.age_start_frames) * s;
-                        const float noise =
-                            ha.noise_unit + (ta.noise_unit - ha.noise_unit) * s;
-                        return shade_sample(ha, age_start, noise, time);
+                        return shade_between(shade_sample, ha, ta, s, time);
                       },
                       store, flush, &end_to_start);
                 }
@@ -530,12 +520,7 @@ struct BranchForest {
                                 float time) HS_HOT_INLINE {
             const BranchChainAttr &ha = attrs[head];
             const BranchChainAttr &ta = attrs[tail];
-            const float age_start =
-                ha.age_start_frames +
-                (ta.age_start_frames - ha.age_start_frames) * s;
-            const float noise =
-                ha.noise_unit + (ta.noise_unit - ha.noise_unit) * s;
-            return shade_sample(ha, age_start, noise, time);
+            return shade_between(shade_sample, ha, ta, s, time);
           };
           Polyline::draw_forward_polyline_piece<W, H>(timed_pipeline, canvas,
                                                       {sources, piece_len},
@@ -645,6 +630,18 @@ private:
         0.0f, 0.0f, static_cast<float>(slice.life_q8) * INV_TIME_SCALE,
         slice.generation, block.fade_curve(), block.depth_norm_scale_u8,
         slice.energy_u8, block.root_hue_u8);
+  }
+
+  template <typename ShadeSampleFn>
+  static HS_HOT_INLINE Color4 shade_between(ShadeSampleFn &shade_sample,
+                                            const BranchChainAttr &head,
+                                            const BranchChainAttr &tail,
+                                            float s, float time) {
+    const float age_start = head.age_start_frames +
+                            (tail.age_start_frames - head.age_start_frames) * s;
+    const float noise =
+        head.noise_unit + (tail.noise_unit - head.noise_unit) * s;
+    return shade_sample(head, age_start, noise, time);
   }
 
   static HS_HOT_INLINE BranchChainAttr node_attr(BranchChainAttr attr,
