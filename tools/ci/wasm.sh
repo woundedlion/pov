@@ -19,7 +19,7 @@ touch "$dd/src/app/daydream.js" "$dd/docs/screenshots/stale.png" \
 mkdir -p build
 
 cmake --preset wasm-release -DDAYDREAM_DIR="$dd"
-cmake --build --preset wasm-release 2>&1 | tee build/wasm-release-build.log
+cmake --build --preset wasm-release --clean-first 2>&1 | tee build/wasm-release-build.log
 cmake --build --preset wasm-release --target pullback_capture_wasm 2>&1 \
   | tee -a build/wasm-release-build.log
 
@@ -34,11 +34,11 @@ python tools/pullback_capture.py --manifest-dir tests/data/pullback \
 
 # Compile coverage for debug-only code and developer bindings.
 cmake --preset wasm-debug -DDAYDREAM_DIR="$dd" -DHS_WASM_DEV_BINDINGS=ON
-cmake --build --preset wasm-debug 2>&1 | tee build/wasm-debug-build.log
+cmake --build --preset wasm-debug --clean-first 2>&1 | tee build/wasm-debug-build.log
 
 # Build the strict-FP configuration and audit its pullback capture.
 cmake --preset wasm-strict-fp -DDAYDREAM_DIR="$dd"
-cmake --build --preset wasm-strict-fp 2>&1 | tee build/wasm-strict-fp-build.log
+cmake --build --preset wasm-strict-fp --clean-first 2>&1 | tee build/wasm-strict-fp-build.log
 cmake --build --preset wasm-strict-fp --target pullback_capture_wasm 2>&1 \
   | tee -a build/wasm-strict-fp-build.log
 for resolution in 96x20 288x144; do
