@@ -82,7 +82,6 @@ struct SampleSphericalTiling : ValueStateModel<SphericalTilingState> {
   struct Prepared {
     const Source::SphereTilingGeometry *geometry; ///< Selected solid geometry.
     Source::SphereTilingEdgeBand edge;            ///< Edge coverage controls.
-    float half_width;                             ///< Face inset in radians.
     float fringe;                                 ///< Face depth fraction.
   };
 
@@ -93,9 +92,7 @@ struct SampleSphericalTiling : ValueStateModel<SphericalTilingState> {
     const auto &geometry = geometry_for(state, params.solid);
     const Source::SphereTilingEdgeBand edge{params.line_thickness,
                                             params.line_softness};
-    constexpr float DEGREES_TO_RADIANS = math::PI_F / 180.0f;
-    return {&geometry, edge, 0.5f * params.line_thickness * DEGREES_TO_RADIANS,
-            params.line_softness / Params::MAX_SOFTNESS};
+    return {&geometry, edge, params.line_softness / Params::MAX_SOFTNESS};
   }
 
   static FieldSample run(const SphereSample &input, const FrameContext &ctx,
@@ -113,16 +110,16 @@ struct SampleSphericalTiling : ValueStateModel<SphericalTilingState> {
       return {0.0f, 0.0f, input.dir, input.path_length};
     const float radius = ctx.angular_sample_radius;
     const auto depth = geometry.face_depth(face, direction.value(), radius);
-    const float span = depth.center - prepared.half_width;
-    const float position = hs::clamp((depth.sample - prepared.half_width) /
-                                         std::max(math::TOLERANCE, span),
-                                     0.0f, 1.0f);
+    const float half_width = prepared.edge.outer;
+    const float span = depth.center - half_width;
+    const float position =
+        hs::clamp((depth.sample - half_width) / std::max(math::TOLERANCE, span),
+                  0.0f, 1.0f);
     const float softness = std::max(0.0f, span) * prepared.fringe;
     const float across =
-        std::max(0.0f, depth.across_seam - prepared.half_width) *
-        prepared.fringe;
-    const float alpha = face_coverage(depth.sample, radius, prepared.half_width,
-                                      softness, across);
+        std::max(0.0f, depth.across_seam - half_width) * prepared.fringe;
+    const float alpha =
+        face_coverage(depth.sample, radius, half_width, softness, across);
     return {position, alpha, input.dir, input.path_length};
   }
 
