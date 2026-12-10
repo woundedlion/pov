@@ -110,38 +110,6 @@ consteval auto family_schema() {
   return out;
 }
 
-/** @brief Maps a tessellation source to its zero-based kind index.
- * @param kind Tessellation source kind.
- * @return Index encoding shape and fill. */
-constexpr auto tessellation_index(Source::PlanarKind kind) {
-  return static_cast<uint8_t>(kind) -
-         static_cast<uint8_t>(
-             Source::PlanarKind::TESSELLATION_TRIANGULAR_CELLS);
-}
-
-/** @brief Decodes a tessellation source's shape.
- * @param kind Tessellation source kind.
- * @return Cell shape. */
-constexpr Pattern::TessellationKind tessellation_kind(Source::PlanarKind kind) {
-  return static_cast<Pattern::TessellationKind>(tessellation_index(kind) / 2);
-}
-
-/** @brief Decodes a tessellation source's fill.
- * @param kind Tessellation source kind.
- * @return Cell or edge fill. */
-constexpr Pattern::TessellationFill tessellation_fill(Source::PlanarKind kind) {
-  return static_cast<Pattern::TessellationFill>(tessellation_index(kind) % 2);
-}
-
-/** @brief Decodes a projected-noise source's basis.
- * @param kind Projected-noise source kind.
- * @return Noise generator basis. */
-constexpr math::NoiseBasis noise_basis(Source::PlanarKind kind) {
-  return static_cast<math::NoiseBasis>(
-      static_cast<uint8_t>(kind) -
-      static_cast<uint8_t>(Source::PlanarKind::PROJECTED_NOISE_SIMPLEX));
-}
-
 } // namespace PlanarDetail
 
 /** @brief All authorable parameter families of the planar selector. */
@@ -424,7 +392,7 @@ struct SamplePlanar : ValueStateModel<PlanarSourceState>,
     case Family::BANDS:
       return Source::translation_lattice(params.bands);
     case Family::TESSELLATION:
-      return Source::tessellation_lattice(PlanarDetail::tessellation_kind(kind),
+      return Source::tessellation_lattice(Source::tessellation_kind(kind),
                                           params.tessellation.cell_scale);
     default:
       return {};
@@ -547,11 +515,11 @@ private:
           {input.coords}, std::get<Pattern::PlaneSpiral::Prepared>(arm.kernel));
     case Family::TESSELLATION:
       return tessellation_field(input, params.tessellation,
-                                PlanarDetail::tessellation_kind(arm.kind),
-                                PlanarDetail::tessellation_fill(arm.kind));
+                                Source::tessellation_kind(arm.kind),
+                                Source::tessellation_fill(arm.kind));
     case Family::PROJECTED_NOISE:
       return projected_noise_field(input, params.noise,
-                                   PlanarDetail::noise_basis(arm.kind),
+                                   Source::noise_basis(arm.kind),
                                    std::get<PreparedNoiseSource>(arm.kernel));
     }
     return 0.0f;

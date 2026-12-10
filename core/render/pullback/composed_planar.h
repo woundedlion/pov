@@ -78,16 +78,10 @@ struct KindBinding : FamilyBinding<planar_family(Kind)> {};
 template <PlanarKind Kind>
   requires(planar_family(Kind) == PlanarFamily::TESSELLATION)
 struct KindBinding<Kind> : FamilyBinding<PlanarFamily::TESSELLATION> {
-  /// Index in the contiguous tessellation kinds.
-  static constexpr auto INDEX =
-      static_cast<unsigned>(Kind) -
-      static_cast<unsigned>(PlanarKind::TESSELLATION_TRIANGULAR_CELLS);
   /// Cell shape of this kind.
-  static constexpr auto SHAPE =
-      static_cast<Pattern::TessellationKind>(INDEX / 2);
+  static constexpr auto SHAPE = tessellation_kind(Kind);
   /// Cell primitive or edge fill of this kind.
-  static constexpr auto FILL =
-      static_cast<Pattern::TessellationFill>(INDEX % 2);
+  static constexpr auto FILL = tessellation_fill(Kind);
 
   /// Tessellation sampling policy for the fixed shape and fill.
   template <typename Provider>
@@ -99,9 +93,7 @@ template <PlanarKind Kind>
   requires(planar_family(Kind) == PlanarFamily::PROJECTED_NOISE)
 struct KindBinding<Kind> : FamilyBinding<PlanarFamily::PROJECTED_NOISE> {
   /// Noise basis of this kind.
-  static constexpr auto BASIS = static_cast<math::NoiseBasis>(
-      static_cast<unsigned>(Kind) -
-      static_cast<unsigned>(PlanarKind::PROJECTED_NOISE_SIMPLEX));
+  static constexpr auto BASIS = noise_basis(Kind);
   /// Projected-noise sampling policy for the fixed basis.
   template <typename Provider> using Policy = ProjectedNoise<Provider, BASIS>;
 };
