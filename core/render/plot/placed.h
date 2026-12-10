@@ -20,53 +20,6 @@
 namespace Plot {
 
 /**
- * @brief A placement prepared at each column time of one sweep and at the
- *        frame end, in arena storage.
- * @tparam W Canvas width.
- * @tparam PlacementT Render::Placement type.
- * @details Entry `i` holds the placement at fraction `i / (W / 2)`, the time
- * first-arm column `i` and its opposite column share; entry `W / 2` holds the
- * frame end. Other fractions prepare the placement on demand.
- */
-template <int W, typename PlacementT> class PlacementTimes {
-public:
-  using AtTime = typename PlacementT::AtTime; ///< Prepared placement.
-  static constexpr int TIMES = W / 2;         ///< Distinct column times.
-
-  /**
-   * @brief Prepares every column time.
-   * @param placement Placement to prepare; must outlive this.
-   * @param arena Arena receiving the entries, reclaimed by the caller.
-   */
-  PlacementTimes(const PlacementT &placement, Arena &arena)
-      : placement(&placement), entries(arena.allocate_n<AtTime>(TIMES + 1)) {
-    for (int i = 0; i <= TIMES; ++i)
-      ::new (static_cast<void *>(entries + i))
-          AtTime(placement.at(static_cast<float>(i) / TIMES));
-  }
-
-  /**
-   * @brief Places a local point at a frame fraction.
-   * @param local Unit local point.
-   * @param t Frame fraction in [0, 1].
-   * @return @p local placed by the entry at @p t, or by the placement
-   *         prepared at @p t off the column-time grid.
-   */
-  HS_HOT_INLINE math::Vector operator()(const math::Vector &local,
-                                        float t) const {
-    const float s = t * static_cast<float>(TIMES);
-    const int i = static_cast<int>(lroundf(s));
-    if (i >= 0 && i <= TIMES && static_cast<float>(i) / TIMES == t)
-      return entries[i].to_display(local);
-    return placement->at(t).to_display(local);
-  }
-
-private:
-  const PlacementT *placement; ///< Placement prepared off the grid.
-  AtTime *entries;             ///< Placement at each time index.
-};
-
-/**
  * @brief Draws edges of local geometry placed forward at column time.
  * @tparam W,H Canvas dimensions.
  * @tparam PipelineT Pipeline drawn into after the placement.

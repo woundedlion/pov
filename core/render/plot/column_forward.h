@@ -9,10 +9,14 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <new>
+#include <type_traits>
+#include <utility>
 
 #include "core/math/periodic.h"
 #include "core/memory.h"
 #include "core/render/canvas.h"
+#include "core/render/placement_binding.h"
 #include "core/render/plot/column_geometry.h"
 #include "core/render/plot/cull/region.h"
 #include "core/render/plot/edge_worldsheet.h"
@@ -42,6 +46,60 @@ struct PoseAhead {
     return poses ? EdgeWorldsheet::normalize(poses->rotate(p, t)) : p;
   }
 };
+
+/**
+ * @brief A placement prepared at each column time of one sweep and at the
+ *        frame end, in arena storage.
+ * @tparam W Canvas width.
+ * @tparam PlacementT Render::Placement type.
+ * @details Entry `i` holds the placement at fraction `i / (W / 2)`, the time
+ * first-arm column `i` and its opposite column share; entry `W / 2` holds the
+ * frame end. Other fractions prepare the placement on demand.
+ */
+template <int W, typename PlacementT> class PlacementTimes {
+public:
+  using AtTime = typename PlacementT::AtTime; ///< Prepared placement.
+  static constexpr int TIMES = W / 2;         ///< Distinct column times.
+
+  /**
+   * @brief Prepares every column time.
+   * @param placement Placement to prepare; must outlive this.
+   * @param arena Arena receiving the entries, reclaimed by the caller.
+   */
+  PlacementTimes(const PlacementT &placement, Arena &arena)
+      : placement(&placement), entries(arena.allocate_n<AtTime>(TIMES + 1)) {
+    for (int i = 0; i <= TIMES; ++i)
+      ::new (static_cast<void *>(entries + i))
+          AtTime(placement.at(static_cast<float>(i) / TIMES));
+  }
+
+  /**
+   * @brief Places a local point at a frame fraction.
+   * @param local Unit local point.
+   * @param t Frame fraction in [0, 1].
+   * @return @p local placed by the entry at @p t, or by the placement
+   *         prepared at @p t off the column-time grid.
+   */
+  HS_HOT_INLINE math::Vector operator()(const math::Vector &local,
+                                        float t) const {
+    const float s = t * static_cast<float>(TIMES);
+    const int i = static_cast<int>(lroundf(s));
+    if (i >= 0 && i <= TIMES && static_cast<float>(i) / TIMES == t)
+      return entries[i].to_display(local);
+    return placement->at(t).to_display(local);
+  }
+
+private:
+  const PlacementT *placement; ///< Placement prepared off the grid.
+  AtTime *entries;             ///< Placement at each time index.
+};
+
+/// Whether a pipeline's leading single-valued stages stretch arcs, so a
+/// forward draw prepares them once per column time ahead of the rest.
+template <typename PipelineT>
+inline constexpr bool HOISTS_PLACEMENT =
+    Render::leading_placement_count<PipelineT> > 0 &&
+    !decltype(Render::leading_placement(std::declval<PipelineT &>()))::RIGID;
 
 /** @brief Whether an endpoint evaluator's edges stay fixed over the frame.
  * @tparam Endpoints ForwardEdges endpoint evaluator type. */
@@ -755,7 +813,10 @@ private:
  * @param chained Each edge leaves its end vertex to the next edge.
  * @param age Incoming age of every sample.
  * @tparam GROUP_TIMES Replays column plots grouped by column time when no
- *         stage keeps history (ForwardEdges::group_by_time()). */
+ *         stage keeps history (ForwardEdges::group_by_time()).
+ * @details Under HOISTS_PLACEMENT the pipeline's leading placement is
+ * prepared once per column time, composed after @p ahead, and the draw plots
+ * into the stages after it. */
 template <int W, int H, bool GROUP_TIMES = false, typename PipelineT,
           typename Endpoints, typename Shader, typename Ahead>
 HS_FLASH_MEMBER void draw_edges_ahead(PipelineT &pipeline, Canvas &canvas,
@@ -765,20 +826,33 @@ HS_FLASH_MEMBER void draw_edges_ahead(PipelineT &pipeline, Canvas &canvas,
                                       float age = 0.0f) {
   static_assert(PipelineT::column_taps_ready,
                 "forward-mapped edges plot column taps");
-  using Forward = ForwardEdges<W, H, PipelineT, Endpoints, Ahead>;
-  Forward forward(pipeline, canvas, endpoints, ahead);
-  ScratchScope scope(scratch_arena_b);
-  forward.cache_knots(
-      scratch_arena_b.allocate_n<typename Forward::Knot>(Forward::KNOT_CACHE));
-  ScratchScope group_scope(scratch_arena_a);
-  if constexpr (GROUP_TIMES && Forward::TIME_GROUPS)
-    forward.group_by_time(scratch_arena_a);
-  const int copies = pipeline.copy_count();
-  for (int copy = 0; copy < copies; ++copy) {
-    pipeline.select_copy(copy);
-    forward.draw(count, shader, source_positions, chained, age);
+  if constexpr (HOISTS_PLACEMENT<PipelineT>) {
+    const auto placement = Render::leading_placement(pipeline);
+    ScratchScope scope(scratch_arena_b);
+    const PlacementTimes<W, std::remove_const_t<decltype(placement)>> times(
+        placement, scratch_arena_b);
+    const auto placed = [&ahead, &times](const math::Vector &local, float t) {
+      return times(ahead(local, t), t);
+    };
+    draw_edges_ahead<W, H, GROUP_TIMES>(Render::placement_suffix(pipeline),
+                                        canvas, count, endpoints, shader,
+                                        placed, source_positions, chained, age);
+  } else {
+    using Forward = ForwardEdges<W, H, PipelineT, Endpoints, Ahead>;
+    Forward forward(pipeline, canvas, endpoints, ahead);
+    ScratchScope scope(scratch_arena_b);
+    forward.cache_knots(scratch_arena_b.allocate_n<typename Forward::Knot>(
+        Forward::KNOT_CACHE));
+    ScratchScope group_scope(scratch_arena_a);
+    if constexpr (GROUP_TIMES && Forward::TIME_GROUPS)
+      forward.group_by_time(scratch_arena_a);
+    const int copies = pipeline.copy_count();
+    for (int copy = 0; copy < copies; ++copy) {
+      pipeline.select_copy(copy);
+      forward.draw(count, shader, source_positions, chained, age);
+    }
+    pipeline.select_copy(0);
   }
-  pipeline.select_copy(0);
 }
 
 /** @brief Draws edges through a pipeline's world stages, mapped point by point

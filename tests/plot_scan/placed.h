@@ -297,6 +297,44 @@ inline void test_placed_ring_matches_world_stage_route() {
   }
 }
 
+/** @brief Forward edges through a pipeline led by rotation then Mobius match
+ *         the same edges under the explicit placement, pixel for pixel. */
+inline void test_forward_edges_hoist_leading_placement() {
+  constexpr int W = 288, H = 144;
+  using AA = Filter::Screen::AntiAlias<W, H>;
+  using Staged =
+      Pipeline<W, H, Filter::World::Orient, Filter::World::Mobius, AA>;
+  static_assert(Plot::HOISTS_PLACEMENT<Staged>);
+  static_assert(
+      !Plot::HOISTS_PLACEMENT<Pipeline<W, H, Filter::World::Orient, AA>>);
+  static_assert(
+      !Plot::HOISTS_PLACEMENT<
+          Pipeline<W, H, Filter::World::Hole, Filter::World::Mobius, AA>>);
+  const ScopedTemporalSampling sampling(true);
+  PlacedScene<W, H> scene;
+  const auto endpoints = [&](size_t, float, math::Vector &a, math::Vector &b) {
+    a = scene.line[0];
+    b = scene.line[1];
+  };
+  const auto shader = [](const math::Vector &, Fragment &f, float) {
+    f.color = Color4(Pixel(0, 40000, 0), 1.0f);
+  };
+  Pipeline<W, H, AA> plain;
+  Staged staged{Filter::World::Orient(scene.orientation),
+                Filter::World::Mobius(scene.mobius), AA()};
+  const auto placed = column_pipeline_frame<W, H>([&](Canvas &canvas) {
+    Plot::draw_placed_edges<W, H>(
+        plain, canvas, Render::Placement(scene.rotation, scene.mobius), 1,
+        endpoints, shader, false, false);
+  });
+  const auto hoisted = column_pipeline_frame<W, H>([&](Canvas &canvas) {
+    Plot::draw_forward_edges<W, H>(staged, canvas, 1, endpoints, shader,
+                                   nullptr, false, false);
+  });
+  HS_EXPECT_GT(count_lit(hoisted), size_t{40});
+  HS_EXPECT_EQ(compare_buffers(placed, hoisted).different_channels, size_t{0});
+}
+
 /** @brief Every branch of a placed ring, a small ring's point route among
  *         them, hands shaders local positions on the unplaced ring when
  *         source positions are requested, and placed ones otherwise. */
