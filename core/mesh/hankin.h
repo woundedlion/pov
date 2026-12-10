@@ -393,11 +393,12 @@ struct HankinSolve {
  * @param is_flat Collapse the vertex to its corner direction.
  * @param cos_ha Cosine of half the contact angle.
  * @param sin_ha Sine of half the contact angle.
+ * @param bound_forward_rays Enforce the convex sector on the inward sweep.
  * @return Position and conditioning diagnostics. */
 HS_HOT_INLINE inline HankinSolve
 solve_hankin_vertex(const CompiledHankin &compiled,
                     const HankinInstruction &instr, bool is_flat, float cos_ha,
-                    float sin_ha) {
+                    float sin_ha, bool bound_forward_rays = true) {
   const auto blend_above = [](float value, float start, float end) {
     const float t = hs::clamp((value - start) / (end - start), 0.0f, 1.0f);
     return math::quintic_kernel(t);
@@ -474,6 +475,23 @@ solve_hankin_vertex(const CompiledHankin &compiled,
               blend_above(corner_chord_sq, HANKIN_HEMISPHERE_BLEND_START_SQ,
                           HANKIN_HEMISPHERE_LIMIT_SQ));
   }
+  // Preserve an interior margin when a contact ray runs backward.
+  if (bound_forward_rays) {
+    const float outside1 = -math::dot(intersect, n_edge1);
+    const float outside2 = -math::dot(intersect, n_edge2);
+    if (outside1 > 0.0f || outside2 > 0.0f) {
+      const float inside1 = math::dot(fallback, n_edge1);
+      const float inside2 = math::dot(fallback, n_edge2);
+      if (inside1 > 0.0f && inside2 > 0.0f) {
+        if (outside1 > 0.0f)
+          fallback_blend =
+              fmaxf(fallback_blend, outside1 / (outside1 + 0.5f * inside1));
+        if (outside2 > 0.0f)
+          fallback_blend =
+              fmaxf(fallback_blend, outside2 / (outside2 + 0.5f * inside2));
+      }
+    }
+  }
   if (fallback_blend > 0.0f) {
     return {fallback_blend >= 1.0f
                 ? fallback
@@ -507,13 +525,15 @@ HS_COLD static void solve_hankin_vertices(const CompiledHankin &compiled,
 
   float cos_ha = cosf(angle * 0.5f);
   float sin_ha = sinf(angle * 0.5f);
+  const bool bound_forward_rays = angle >= 0.0f && angle <= math::PI_F * 0.5f;
   HS_CHECK(compiled.corner_src.data() != nullptr,
            "update_hankin needs a compiled topology (corner_src is null after "
            "CompiledHankin::clear)");
   for (size_t i = 0; i < compiled.dynamic_instructions.size(); ++i) {
     const auto &instr = compiled.dynamic_instructions[i];
-    vertices.push_back(
-        solve_hankin_vertex(compiled, instr, is_flat, cos_ha, sin_ha).pos);
+    vertices.push_back(solve_hankin_vertex(compiled, instr, is_flat, cos_ha,
+                                           sin_ha, bound_forward_rays)
+                           .pos);
   }
 }
 
@@ -532,9 +552,9 @@ HS_COLD static void solve_hankin_vertices(const CompiledHankin &compiled,
  *   tilt the contact planes away from the corner and place star points outside
  *   their face.
  * @details Far intersections of near-parallel contact planes blend toward
- *   the edge-midpoint mean. Intersections approaching the corner's equator
- *   also fade to that mean, with zero intersection weight at the antipodal
- *   choice boundary.
+ *   the edge-midpoint mean. The same blend keeps backward intersections
+ *   inside convex corners on the inward sweep. Intersections approaching
+ *   the corner's equator fade to the mean at the antipodal choice boundary.
  */
 template <MeshLike MeshT>
 HS_FLASH_MEMBER inline void update_hankin(const CompiledHankin &compiled,

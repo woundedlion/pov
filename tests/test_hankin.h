@@ -742,7 +742,7 @@ inline void test_solve_hankin_vertex_branches() {
   const math::Vector corner(0.0f, 0.0f, 1.0f);
   {
     CraftedHankinCorner skewed(0.3f, 0.9f, 90.0f * D2R);
-    const MeshOps::HankinSolve intersect = skewed.solve(20.0f * D2R);
+    const MeshOps::HankinSolve intersect = skewed.solve(5.0f * D2R);
     HS_EXPECT_EQ(int(intersect.branch), int(MeshOps::HankinBranch::INTERSECT));
     HS_EXPECT_LT(intersect.far_ratio, MeshOps::STAR_FAR_BLEND_START_RATIO_SQ);
 

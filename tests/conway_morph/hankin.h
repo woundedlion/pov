@@ -40,18 +40,25 @@ inline constexpr StepLegSite HANKIN_SWEEP_SITES[] = {
         "octahedron_hk17_ambo"),
 };
 
-/**
- * @brief Checks topology over the sampled dodecahedron, dodecahedron_hk62_ambo,
- *        octahedron and octahedron_hk17_ambo prefixes.
- * @details Asserts constant raw and compiled face counts, two-face edge incidence
- *        and Euler characteristic 2 from THETA_EPS to each arrival angle.
- */
+/** @brief Hankin sweeps preserve connectivity and outward face winding. */
 inline void test_hankin_sweep_on_islamic_seeds_holds_topology() {
-  constexpr int SAMPLES = 17;
+  constexpr int SAMPLES = 257;
   check_step_leg_sweep(
       "hankin-sweep", HANKIN_SWEEP_SITES, SAMPLES, Animation::OpLeg::THETA_EPS,
       [](const PolyMesh &seed, Arena &a, Arena &b, float angle) {
-        return MeshOps::hankin(seed, a, b, angle);
+        PolyMesh out = MeshOps::hankin(seed, a, b, angle);
+        int inward_or_flat = 0;
+        size_t offset = 0;
+        for (uint8_t count : out.face_counts) {
+          const auto normal = face_newell_normal(out, offset, count);
+          const auto centroid = face_centroid_pos(out, offset, count);
+          const float signed_area = math::dot(normal, centroid);
+          if (!(signed_area > 1e-6f))
+            ++inward_or_flat;
+          offset += count;
+        }
+        HS_EXPECT_EQ(inward_or_flat, 0);
+        return out;
       },
       hankin_op_counts);
 }
