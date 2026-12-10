@@ -600,10 +600,16 @@ inline void test_branch_forest_column_time_spin_growth_and_mobius() {
     HS_EXPECT_GT(energy2, energy);
   }
 
-  // Mobius exercises the non-rigid world-stage fallback.
+  // Equatorial roots keep the Mobius chord oracle away from the poles.
   {
-    const math::MobiusGenerator flow{
-        {0.3f, 0.2f}, {0.1f, -0.1f}, {-0.1f, 0.2f}};
+    p.root_layout = Animation::BranchRootLayout::EQUATOR;
+    p.growth_mode = Animation::BranchGrowthMode::BURST;
+    forest->regrow(p);
+    for (int f = 0; f < 12; ++f)
+      forest->advance(1.0f);
+    HS_EXPECT_EQ(forest->stats().growing_chains, 0u);
+
+    const math::MobiusGenerator flow{{0.28f, 2.0f}, {}, {}};
     math::MobiusParams mp = math::mobius_exp(flow, 0.1f);
     Render::MobiusPlacement placement(mp);
     placement.advance();
