@@ -479,8 +479,8 @@ public:
                              static_cast<float>(Animation::BRANCH_TIME_SCALE);
     const float inv_q8_per_sec = 1.0f / q8_per_sec;
     const uint32_t now_q8 = sim->frame_end_q8();
-    std::array<uint32_t, 64> births{};
-    std::array<uint32_t, 64> parent_births{};
+    std::array<uint32_t, Animation::BRANCH_PLOT_RUN_NODES> births{};
+    std::array<uint32_t, Animation::BRANCH_PLOT_RUN_NODES> parent_births{};
 
     uint32_t count = 0u;
     const auto *b = sim->first_block();
