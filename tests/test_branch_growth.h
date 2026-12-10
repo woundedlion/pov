@@ -1005,7 +1005,10 @@ inline void test_steered_scan_limit_change_keeps_layout() {
   }
 }
 
-/** @brief Steered Scan root whose last run takes two forced side shoots. */
+/**
+ * @brief Steered Scan root whose last run takes two forced side shoots.
+ * @return Branching parameters for the forced side-shoot fixtures.
+ */
 inline BranchingParams forced_side_shoot_scan_params() {
   BranchingParams p{};
   p.growth_mode = BranchGrowthMode::BURST;
@@ -1030,7 +1033,11 @@ inline BranchingParams forced_side_shoot_scan_params() {
   return p;
 }
 
-/** @brief Grows the root to its end; returns it, or null on failure. */
+/**
+ * @brief Grows the root to its end.
+ * @param sim Simulator seeded with forced_side_shoot_scan_params().
+ * @return The finished root block, or null on failure.
+ */
 inline const BranchBlockHeader *grow_forced_side_shoot_root(TestSim &sim) {
   const BranchBlockHeader *root = sim.first_block();
   HS_EXPECT_TRUE(root && root->is_scan() && root->is_steered());
@@ -1053,7 +1060,14 @@ inline const BranchBlockHeader *grow_forced_side_shoot_root(TestSim &sim) {
   return root;
 }
 
-/** @return True when child_slot appears in run's joined entries. */
+/**
+ * @brief Tests whether a run's joined entries name a child block.
+ * @param sim Simulator that owns the block.
+ * @param blk Block holding the run.
+ * @param run Run index within the block.
+ * @param child_slot Block slot of the child.
+ * @return True when child_slot appears in the run's joined entries.
+ */
 inline bool scan_run_joins(TestSim &sim, const BranchBlockHeader &blk,
                            uint8_t run, uint16_t child_slot) {
   const BranchScanGroupRecord &grp = sim.scan_group_record(blk, run);
