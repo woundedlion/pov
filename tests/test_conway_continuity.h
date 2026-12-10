@@ -1416,8 +1416,8 @@ inline void test_leg_start_seed_frame_continuity() {
 // ---------------------------------------------------------------------------
 
 /**
- * @brief Pins palette_idx constant from each arrival to the next, including
- * across the leg-construction frame.
+ * @brief Each arrival assigns distinct palette slots that stay fixed until
+ * the next arrival.
  */
 inline void test_palette_slots_stable_within_cycle() {
   reset_globals();
@@ -1441,6 +1441,10 @@ inline void test_palette_slots_stable_within_cycle() {
       // Leg completion ran this frame: the assignment may legitimately move.
       prev_node = node;
       snapshot = Probe::palette_idx(fx);
+      auto sorted = snapshot;
+      std::sort(sorted.begin(), sorted.end());
+      for (size_t slot = 0; slot < sorted.size(); ++slot)
+        HS_EXPECT_EQ(sorted[slot], static_cast<int>(slot));
       ++arrivals;
       continue;
     }

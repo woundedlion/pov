@@ -911,23 +911,14 @@ private:
     });
     classify_mesh_topology(hankin_mesh);
 
-    // Forward palette mapping: base faces fill hankin star faces 1:1
-    // (emission identity), so each populated slot carries the leg's landed
-    // palette verbatim; only newborn (rosette-only) slots take fresh shuffles.
     HS_CHECK(node_faces <= landing.faces,
              "HankinSolids: landed face count is short of the node base mesh");
-    MeshPaletteBank::shuffle_indices(palette_idx);
-    bool slot_mapped[NUM_PALETTES] = {};
     for (size_t f = 0; f < node_faces; ++f) {
       HS_CHECK(landing.topology[f] == hankin_mesh.topology[f],
                "HankinSolids: arrival classification drifted across the leg");
-      int slot = MeshPaletteBank::slot_of(hankin_mesh.topology[f]);
-      if (!slot_mapped[slot]) {
-        slot_mapped[slot] = true;
-        palette_idx[slot] =
-            landing.to_palette[MeshPaletteBank::slot_of(landing.topology[f])];
-      }
     }
+    std::copy(landing.to_palette.begin(), landing.to_palette.end(),
+              palette_idx.begin());
     land_palettes(swept_idx, swept_used);
     pending_landing = nullptr;
 
