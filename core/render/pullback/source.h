@@ -8,6 +8,7 @@
 
 #include "core/pattern/noise.h"
 #include "core/pattern/sphere_cells.h"
+#include "core/pattern/sphere_knotwork.h"
 #include "core/pattern/sphere_truchet.h"
 #include "core/pattern/sources.h"
 
@@ -360,6 +361,57 @@ struct SphericalTruchetSourceParams : Pattern::SphereTruchetParams {
 };
 static_assert(field_ids_unique<SphericalTruchetSourceParams>());
 static_assert(field_defaults_in_range<SphericalTruchetSourceParams>());
+
+/** @brief Spherical 2-port polygon knotwork controls. */
+struct SphericalKnotworkSourceParams : Pattern::SphereKnotworkParams {
+  constexpr bool
+  operator==(const SphericalKnotworkSourceParams &) const = default;
+
+  static constexpr const char *OPERATOR_ID =
+      "sample.spherical-knotwork.v1"; ///< Catalog identity.
+  /// Eligible Platonic and Archimedean solids.
+  static constexpr auto &SOLID_IDS = Pattern::KNOTWORK_SOLID_IDS;
+  /// Strand pairing motif choices.
+  static constexpr const char *MOTIF_IDS[] = {"star", "mix", "petals"};
+  static_assert(std::size(MOTIF_IDS) ==
+                static_cast<size_t>(Pattern::KnotworkMotif::PETALS) + 1);
+  /// Scalar output choices.
+  static constexpr const char *OUTPUT_IDS[] = {"ribbons", "phase"};
+  static_assert(std::size(OUTPUT_IDS) ==
+                static_cast<size_t>(Pattern::KnotworkOutput::PHASE) + 1);
+  /// Activation of per-face mix seed.
+  static constexpr TopologyGate MIX_GATE{
+      "motif", live_values(Pattern::KnotworkMotif::MIX)};
+  /// Numeric source controls.
+  static constexpr auto FIELDS = std::array{
+      Field<SphericalKnotworkSourceParams>{
+          "seed", &SphericalKnotworkSourceParams::seed, "Seed",
+          Pattern::SPHERE_CELL_SEED.min, Pattern::SPHERE_CELL_SEED.max,
+          FieldCurve::SNAP, FieldGate::ALWAYS, MIX_GATE},
+      Field<SphericalKnotworkSourceParams>{
+          "line-thickness", &SphericalKnotworkSourceParams::line_thickness,
+          "Line Thickness", Pattern::SPHERE_KNOTWORK_LINE_THICKNESS.min,
+          Pattern::SPHERE_KNOTWORK_LINE_THICKNESS.max, FieldCurve::LERP},
+      Field<SphericalKnotworkSourceParams>{
+          "line-softness", &SphericalKnotworkSourceParams::line_softness,
+          "Line Softness", Pattern::SPHERE_KNOTWORK_LINE_SOFTNESS.min,
+          Pattern::SPHERE_KNOTWORK_LINE_SOFTNESS.max, FieldCurve::LOG_POSITIVE},
+  };
+  /// Solid, motif and scalar output selectors.
+  static constexpr auto TOPOLOGY = std::array{
+      TopologyField<SphericalKnotworkSourceParams>{
+          "solid", &SphericalKnotworkSourceParams::solid, SOLID_IDS,
+          static_cast<uint8_t>(Pattern::KnotworkSolid::DODECAHEDRON)},
+      TopologyField<SphericalKnotworkSourceParams>{
+          "motif", &SphericalKnotworkSourceParams::motif, MOTIF_IDS,
+          static_cast<uint8_t>(Pattern::KnotworkMotif::STAR)},
+      TopologyField<SphericalKnotworkSourceParams>{
+          "output", &SphericalKnotworkSourceParams::output, OUTPUT_IDS,
+          static_cast<uint8_t>(Pattern::KnotworkOutput::RIBBONS)},
+  };
+};
+static_assert(field_ids_unique<SphericalKnotworkSourceParams>());
+static_assert(field_defaults_in_range<SphericalKnotworkSourceParams>());
 
 /** @brief Fill topology gate of the cell-primitive controls. */
 inline constexpr TopologyGate TESSELLATION_CELLS_GATE{
@@ -956,6 +1008,44 @@ template <typename State> struct SphericalTruchet : ApproximationDefaults {
                             const Prepared &prepared) {
     (void)frame;
     const auto sampled = Pattern::SphereTruchet::sample(
+        Pattern::SphereDirection::admit(input.dir), prepared);
+    return {sampled.value, sampled.coverage, input.dir, input.path_length};
+  }
+};
+
+/** @brief Spherical 2-port polygon knotwork over Platonic/Archimedean solids.
+ * @tparam State Provider of spherical knotwork parameters. */
+template <typename State> struct SphericalKnotwork : ApproximationDefaults {
+  using Binding = typename State::Binding;            ///< Bound pipeline.
+  using FrameState = typename State::FrameState;      ///< Current frame.
+  using Prepared = Pattern::SphereKnotwork::Prepared; ///< Immutable controls.
+
+  /** @brief Whether the provider supplies the canonical knotwork recipe.
+   * @tparam CandidateBinding Binding being checked. */
+  template <typename CandidateBinding>
+  static constexpr bool PROVIDER_VALID =
+      Detail::ParamsProvider<State, CandidateBinding> &&
+      requires(const typename CandidateBinding::FrameState &frame) {
+        static_cast<const Pattern::SphereKnotworkParams &>(
+            State::params(frame));
+      };
+
+  /** @brief Prepares the source's immutable controls.
+   * @param frame Current frame.
+   * @return Immutable knotwork pattern. */
+  static Prepared prepare(const FrameState &frame) {
+    return Pattern::SphereKnotwork::prepare(State::params(frame));
+  }
+
+  /** @brief Samples the knotwork field value and alpha coverage.
+   * @param input Sphere direction and carried path length.
+   * @param frame Current frame.
+   * @param prepared Immutable knotwork pattern.
+   * @return Field sample with inward-faded coverage. */
+  static FieldSample sample(const SphereSample &input, const FrameState &frame,
+                            const Prepared &prepared) {
+    (void)frame;
+    const auto sampled = Pattern::SphereKnotwork::sample(
         Pattern::SphereDirection::admit(input.dir), prepared);
     return {sampled.value, sampled.coverage, input.dir, input.path_length};
   }

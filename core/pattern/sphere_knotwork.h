@@ -1,0 +1,536 @@
+/*
+ * Required Notice: Copyright 2025 Gabriel Levy. All rights reserved.
+ * Licensed under the PolyForm Noncommercial License 1.0.0
+ */
+#pragma once
+
+/** @file sphere_knotwork.h
+ * @brief Seam-free 2-port-per-edge polygon knotwork over Platonic and
+ *        Archimedean solids. */
+
+#include <array>
+#include <cmath>
+#include <cstdint>
+
+#include "core/math/scalar_kernels.h"
+#include "core/math/scalar_noise.h"
+#include "core/memory.h"
+#include "core/mesh/solids.h"
+#include "core/pattern/field.h"
+
+namespace Pattern {
+
+/** @brief Platonic and Archimedean solids equipped with equal-edge regular
+ *        faces for 2-port polygon knotwork (matches Solids::simple_registry). */
+enum class KnotworkSolid : uint8_t {
+  TETRAHEDRON,
+  CUBE,
+  OCTAHEDRON,
+  DODECAHEDRON,
+  ICOSAHEDRON,
+  TRUNCATED_TETRAHEDRON,
+  CUBOCTAHEDRON,
+  TRUNCATED_CUBE,
+  TRUNCATED_OCTAHEDRON,
+  RHOMBICUBOCTAHEDRON,
+  TRUNCATED_CUBOCTAHEDRON,
+  SNUB_CUBE,
+  ICOSIDODECAHEDRON,
+  TRUNCATED_DODECAHEDRON,
+  TRUNCATED_ICOSAHEDRON,
+  RHOMBICOSIDODECAHEDRON,
+  TRUNCATED_ICOSIDODECAHEDRON,
+  SNUB_DODECAHEDRON
+};
+
+/** @brief Catalog ids in KnotworkSolid order. */
+inline constexpr const char *KNOTWORK_SOLID_IDS[] = {
+    "tetrahedron",
+    "cube",
+    "octahedron",
+    "dodecahedron",
+    "icosahedron",
+    "truncated-tetrahedron",
+    "cuboctahedron",
+    "truncated-cube",
+    "truncated-octahedron",
+    "rhombicuboctahedron",
+    "truncated-cuboctahedron",
+    "snub-cube",
+    "icosidodecahedron",
+    "truncated-dodecahedron",
+    "truncated-icosahedron",
+    "rhombicosidodecahedron",
+    "truncated-icosidodecahedron",
+    "snub-dodecahedron"};
+static_assert(std::size(KNOTWORK_SOLID_IDS) ==
+              static_cast<size_t>(KnotworkSolid::SNUB_DODECAHEDRON) + 1);
+static_assert(std::size(KNOTWORK_SOLID_IDS) ==
+              std::size(Solids::simple_registry));
+
+/** @brief Strand pairing motif inside each polygon face. */
+enum class KnotworkMotif : uint8_t { STAR, MIX, PETALS };
+
+/** @brief Scalar output of spherical polygon knotwork. */
+enum class KnotworkOutput : uint8_t { RIBBONS, PHASE };
+
+/** @brief Passive spherical polygon knotwork controls. */
+struct SphereKnotworkParams {
+  constexpr bool operator==(const SphereKnotworkParams &) const = default;
+
+  float seed = 0.0f; ///< Rounded seed for per-face MIX motif selection.
+  float line_thickness = 0.11f; ///< Ribbon half-width in edge-length units.
+  float line_softness = 0.05f;  ///< Inward alpha fade width in edge units.
+  uint8_t solid =
+      static_cast<uint8_t>(KnotworkSolid::DODECAHEDRON); ///< Registry solid.
+  uint8_t motif =
+      static_cast<uint8_t>(KnotworkMotif::STAR); ///< Strand pairing motif.
+  uint8_t output =
+      static_cast<uint8_t>(KnotworkOutput::RIBBONS); ///< Scalar output.
+};
+
+/** @brief Face plane selector and unit-edge tangent basis for one K-gon. */
+struct PolygonFaceFrame {
+  math::Vector selector{}; ///< Outward normal divided by plane height.
+  math::Vector ex{};       ///< Tangent x-axis scaled by 1 / edge_length.
+  math::Vector ey{};       ///< Tangent y-axis scaled by 1 / edge_length.
+  uint8_t sides = 3;       ///< Polygon side count K in [3, 10].
+};
+
+/** @brief Cached regular-face table for one Platonic or Archimedean solid. */
+struct PolygonSolidTable {
+  static constexpr size_t MAX_FACES = 92; ///< Snub dodecahedron face count.
+  static constexpr size_t MAX_PAIRS = 46; ///< Max antipodal face pairs.
+
+  std::array<PolygonFaceFrame, MAX_FACES> faces{};           ///< Face frames.
+  std::array<std::array<uint8_t, 2>, MAX_PAIRS> antipodes{}; ///< Pairs.
+  uint8_t face_count = 0; ///< Active face count.
+  uint8_t pair_count = 0; ///< Active antipodal pairs (0 if non-symmetric).
+  bool ready = false;     ///< Whether this table has been built.
+};
+
+namespace knotwork_detail {
+
+/** @brief Populates a PolygonSolidTable from Solids::simple_registry.
+ * @param solid Selected Platonic or Archimedean solid.
+ * @param table Destination table populated in place. */
+inline HS_FLASH_MEMBER void
+build_polygon_solid_table(KnotworkSolid solid, PolygonSolidTable &table) {
+  ScratchScope keep_a(scratch_arena_a);
+  ScratchScope keep_b(scratch_arena_b);
+  const auto index = static_cast<size_t>(solid);
+  const PolyMesh mesh =
+      Solids::simple_registry[index].generate(scratch_arena_a, scratch_arena_b);
+  const size_t num_faces = mesh.num_faces();
+  HS_CHECK(num_faces <= PolygonSolidTable::MAX_FACES,
+           "sphere knotwork: solid exceeds face budget");
+
+  table.face_count = static_cast<uint8_t>(num_faces);
+  size_t face_start = 0;
+  for (size_t f = 0; f < num_faces; ++f) {
+    const uint8_t sides = mesh.face_counts[f];
+    math::Vector center(0.0f, 0.0f, 0.0f);
+    for (uint8_t k = 0; k < sides; ++k)
+      center = center + mesh.vertices[mesh.faces[face_start + k]];
+    center = center * (1.0f / static_cast<float>(sides));
+
+    math::Vector normal(0.0f, 0.0f, 0.0f);
+    for (uint8_t k = 0; k < sides; ++k) {
+      const math::Vector &a = mesh.vertices[mesh.faces[face_start + k]];
+      const math::Vector &b =
+          mesh.vertices[mesh.faces[face_start + ((k + 1) % sides)]];
+      normal = normal + math::cross(a - center, b - center);
+    }
+    if (math::dot(normal, center) < 0.0f)
+      normal = normal * -1.0f;
+    normal = normal.normalized();
+
+    const float height = math::dot(normal, center);
+    const math::Vector selector = normal * (1.0f / height);
+    const auto on_plane = [&](const math::Vector &v) {
+      return v + normal * (height - math::dot(normal, v));
+    };
+    const math::Vector pc = on_plane(center);
+    const math::Vector v0 = on_plane(mesh.vertices[mesh.faces[face_start]]);
+    const math::Vector v1 = on_plane(mesh.vertices[mesh.faces[face_start + 1]]);
+    const float edge_len = (v1 - v0).length();
+    const float inv_edge = edge_len > 1.0e-6f ? 1.0f / edge_len : 1.0f;
+
+    const math::Vector e1 = (v0 - pc).normalized();
+    math::Vector e2 = math::cross(normal, e1).normalized();
+    if (math::dot(v1 - pc, e2) < 0.0f)
+      e2 = e2 * -1.0f;
+
+    const math::Vector ex = (e1 - selector * math::dot(pc, e1)) * inv_edge;
+    const math::Vector ey = (e2 - selector * math::dot(pc, e2)) * inv_edge;
+    table.faces[f] = {selector, ex, ey, sides};
+    face_start += sides;
+  }
+
+  // Detect antipodal face pairs to halve selector dot products.
+  table.pair_count = 0;
+  bool all_paired = (num_faces & 1u) == 0u;
+  for (size_t f = 0; f < num_faces && all_paired; ++f) {
+    bool found = false;
+    const math::Vector nf = table.faces[f].selector.normalized();
+    for (size_t g = 0; g < num_faces; ++g) {
+      if (math::dot(nf, table.faces[g].selector.normalized()) < -0.9999f) {
+        found = true;
+        if (f < g)
+          table.antipodes[table.pair_count++] = {static_cast<uint8_t>(f),
+                                                 static_cast<uint8_t>(g)};
+        break;
+      }
+    }
+    if (!found)
+      all_paired = false;
+  }
+  if (!all_paired || table.pair_count * 2u != num_faces)
+    table.pair_count = 0;
+  table.ready = true;
+}
+
+/** @brief Lazily builds and returns the cached table for a solid.
+ * @tparam Solid Selected Platonic or Archimedean solid.
+ * @return Immutable cached polygon table. */
+template <KnotworkSolid Solid>
+inline const PolygonSolidTable &cached_polygon_table() {
+  static PolygonSolidTable table{};
+  if (!table.ready)
+    build_polygon_solid_table(Solid, table);
+  return table;
+}
+
+/** @brief 2D point in edge-normalized face coordinates. */
+struct FacePoint2D {
+  float x; ///< Horizontal coordinate.
+  float y; ///< Vertical coordinate.
+};
+
+/** @brief Distance and segment parameter from point q to segment ab. */
+struct SegDist {
+  float dist; ///< Euclidean distance to segment.
+  float t;    ///< Parameter along segment in [0, 1].
+};
+
+/** @brief Computes point-to-segment distance and parameter.
+ * @param q Query point.
+ * @param a Segment start.
+ * @param b Segment end.
+ * @return Distance and clamped parameter in [0, 1]. */
+HS_HOT_INLINE inline SegDist dist_segment(FacePoint2D q, FacePoint2D a,
+                                          FacePoint2D b) {
+  const float pax = q.x - a.x;
+  const float pay = q.y - a.y;
+  const float bax = b.x - a.x;
+  const float bay = b.y - a.y;
+  const float denom = bax * bax + bay * bay;
+  const float h = denom > 1.0e-7f
+                      ? hs::clamp((pax * bax + pay * bay) / denom, 0.0f, 1.0f)
+                      : 0.0f;
+  const float dx = pax - bax * h;
+  const float dy = pay - bay * h;
+  return {sqrtf(dx * dx + dy * dy), h};
+}
+
+/** @brief Evaluates quadratic Bezier distance via a 5-segment polyline.
+ * @param q Query point.
+ * @param p0 Start port.
+ * @param pc Control point.
+ * @param p2 End port.
+ * @return Minimum distance and curve parameter in [0, 1]. */
+HS_HOT_INLINE inline SegDist dist_bezier(FacePoint2D q, FacePoint2D p0,
+                                         FacePoint2D pc, FacePoint2D p2) {
+  float best_d = 1.0e9f;
+  float best_t = 0.0f;
+  FacePoint2D prev = p0;
+  for (int i = 1; i <= 5; ++i) {
+    const float t1 = static_cast<float>(i) * 0.2f;
+    const float u = 1.0f - t1;
+    const FacePoint2D cur{u * u * p0.x + 2.0f * u * t1 * pc.x + t1 * t1 * p2.x,
+                          u * u * p0.y + 2.0f * u * t1 * pc.y + t1 * t1 * p2.y};
+    const SegDist seg = dist_segment(q, prev, cur);
+    if (seg.dist < best_d) {
+      best_d = seg.dist;
+      best_t = (static_cast<float>(i - 1) + seg.t) * 0.2f;
+    }
+    prev = cur;
+  }
+  return {best_d, best_t};
+}
+
+/** @brief Resolves port position and inward unit normal on a unit-edge K-gon.
+ * @param port_idx Port index in [0, 2K).
+ * @param sides Polygon side count K.
+ * @param radius Circumradius `1 / (2 sin(pi / K))`.
+ * @param pos Output 2D port position.
+ * @param n_in Output inward unit normal perpendicular to the edge. */
+HS_HOT_INLINE inline void polygon_port(int port_idx, int sides, float radius,
+                                       FacePoint2D &pos, FacePoint2D &n_in) {
+  const int edge = port_idx >> 1;
+  const float step = math::TWO_PI_F / static_cast<float>(sides);
+  const float a0 = step * static_cast<float>(edge);
+  const float a1 = step * static_cast<float>(edge + 1);
+  const float v0x = cosf(a0) * radius;
+  const float v0y = sinf(a0) * radius;
+  const float v1x = cosf(a1) * radius;
+  const float v1y = sinf(a1) * radius;
+  const float frac = (port_idx & 1) == 0 ? (1.0f / 3.0f) : (2.0f / 3.0f);
+  pos = {v0x + (v1x - v0x) * frac, v0y + (v1y - v0y) * frac};
+  const float mid_angle = a0 + 0.5f * step;
+  n_in = {-cosf(mid_angle), -sinf(mid_angle)};
+}
+
+} // namespace knotwork_detail
+
+/** @brief Resolves the cached PolygonSolidTable for a Platonic/Archimedean solid.
+ * @param solid Selected knotwork solid.
+ * @return Pointer to the immutable cached table. */
+inline const PolygonSolidTable *polygon_solid_table(KnotworkSolid solid) {
+  switch (solid) {
+  case KnotworkSolid::TETRAHEDRON:
+    return &knotwork_detail::cached_polygon_table<KnotworkSolid::TETRAHEDRON>();
+  case KnotworkSolid::CUBE:
+    return &knotwork_detail::cached_polygon_table<KnotworkSolid::CUBE>();
+  case KnotworkSolid::OCTAHEDRON:
+    return &knotwork_detail::cached_polygon_table<KnotworkSolid::OCTAHEDRON>();
+  case KnotworkSolid::DODECAHEDRON:
+    return &knotwork_detail::cached_polygon_table<
+        KnotworkSolid::DODECAHEDRON>();
+  case KnotworkSolid::ICOSAHEDRON:
+    return &knotwork_detail::cached_polygon_table<KnotworkSolid::ICOSAHEDRON>();
+  case KnotworkSolid::TRUNCATED_TETRAHEDRON:
+    return &knotwork_detail::cached_polygon_table<
+        KnotworkSolid::TRUNCATED_TETRAHEDRON>();
+  case KnotworkSolid::CUBOCTAHEDRON:
+    return &knotwork_detail::cached_polygon_table<
+        KnotworkSolid::CUBOCTAHEDRON>();
+  case KnotworkSolid::TRUNCATED_CUBE:
+    return &knotwork_detail::cached_polygon_table<
+        KnotworkSolid::TRUNCATED_CUBE>();
+  case KnotworkSolid::TRUNCATED_OCTAHEDRON:
+    return &knotwork_detail::cached_polygon_table<
+        KnotworkSolid::TRUNCATED_OCTAHEDRON>();
+  case KnotworkSolid::RHOMBICUBOCTAHEDRON:
+    return &knotwork_detail::cached_polygon_table<
+        KnotworkSolid::RHOMBICUBOCTAHEDRON>();
+  case KnotworkSolid::TRUNCATED_CUBOCTAHEDRON:
+    return &knotwork_detail::cached_polygon_table<
+        KnotworkSolid::TRUNCATED_CUBOCTAHEDRON>();
+  case KnotworkSolid::SNUB_CUBE:
+    return &knotwork_detail::cached_polygon_table<KnotworkSolid::SNUB_CUBE>();
+  case KnotworkSolid::ICOSIDODECAHEDRON:
+    return &knotwork_detail::cached_polygon_table<
+        KnotworkSolid::ICOSIDODECAHEDRON>();
+  case KnotworkSolid::TRUNCATED_DODECAHEDRON:
+    return &knotwork_detail::cached_polygon_table<
+        KnotworkSolid::TRUNCATED_DODECAHEDRON>();
+  case KnotworkSolid::TRUNCATED_ICOSAHEDRON:
+    return &knotwork_detail::cached_polygon_table<
+        KnotworkSolid::TRUNCATED_ICOSAHEDRON>();
+  case KnotworkSolid::RHOMBICOSIDODECAHEDRON:
+    return &knotwork_detail::cached_polygon_table<
+        KnotworkSolid::RHOMBICOSIDODECAHEDRON>();
+  case KnotworkSolid::TRUNCATED_ICOSIDODECAHEDRON:
+    return &knotwork_detail::cached_polygon_table<
+        KnotworkSolid::TRUNCATED_ICOSIDODECAHEDRON>();
+  case KnotworkSolid::SNUB_DODECAHEDRON:
+    return &knotwork_detail::cached_polygon_table<
+        KnotworkSolid::SNUB_DODECAHEDRON>();
+  }
+  return &knotwork_detail::cached_polygon_table<KnotworkSolid::DODECAHEDRON>();
+}
+
+/** @brief Analytic 2-port-per-edge polygon knotwork on Platonic and Archimedean
+ *        solids. */
+struct SphereKnotwork {
+  using Coordinate = SphereDirection;  ///< Admitted unit direction.
+  using Params = SphereKnotworkParams; ///< Solid, motif and stroke controls.
+
+  /** @brief Field value and alpha coverage sampled from a polygon face. */
+  struct Sample {
+    float value;    ///< Field value in [0, 1].
+    float coverage; ///< Alpha coverage in [0, 1].
+  };
+
+  /** @brief Immutable prepared knotwork controls. */
+  struct Prepared {
+    const PolygonSolidTable *table = nullptr;  ///< Cached solid face frames.
+    uint32_t seed = 0;                         ///< Mix motif hash stream.
+    float inner = 0.06f;                       ///< Inward alpha fade start.
+    float outer = 0.11f;                       ///< Ribbon half-width.
+    KnotworkMotif motif = KnotworkMotif::STAR; ///< Pairing motif.
+    KnotworkOutput output = KnotworkOutput::RIBBONS; ///< Scalar output.
+
+    /** @brief Constructs default prepared controls. */
+    Prepared() = default;
+    /** @brief Validates and prepares knotwork controls.
+     * @param params Passive knotwork controls. */
+    explicit Prepared(const Params &params) {
+      HS_CHECK(valid(params), "sphere knotwork: invalid parameters");
+      table = polygon_solid_table(static_cast<KnotworkSolid>(params.solid));
+      seed = static_cast<uint32_t>(lroundf(params.seed));
+      outer = params.line_thickness;
+      inner = fmaxf(0.0f, outer - params.line_softness);
+      motif = static_cast<KnotworkMotif>(params.motif);
+      output = static_cast<KnotworkOutput>(params.output);
+    }
+  };
+
+  /** @brief Checks the finite bounded knotwork recipe.
+   * @param params Knotwork controls.
+   * @return Whether preparation admits the recipe. */
+  static bool valid(const Params &params) {
+    return parameter_in_range(params.seed, SPHERE_CELL_SEED) &&
+           parameter_in_range(params.line_thickness,
+                              SPHERE_KNOTWORK_LINE_THICKNESS) &&
+           parameter_in_range(params.line_softness,
+                              SPHERE_KNOTWORK_LINE_SOFTNESS) &&
+           params.solid <=
+               static_cast<uint8_t>(KnotworkSolid::SNUB_DODECAHEDRON) &&
+           params.motif <= static_cast<uint8_t>(KnotworkMotif::PETALS) &&
+           params.output <= static_cast<uint8_t>(KnotworkOutput::PHASE);
+  }
+
+  /** @brief Resolves immutable knotwork controls.
+   * @param params Knotwork controls.
+   * @return Prepared knotwork pattern. */
+  static Prepared prepare(const Params &params) { return Prepared(params); }
+
+  /** @brief Samples braided 2-port strands and alpha coverage on the sphere.
+   * @param coordinate Admitted unit direction.
+   * @param prepared Immutable knotwork controls.
+   * @return Field value and alpha coverage, each in [0, 1]. */
+  HS_HOT_INLINE static Sample sample(const Coordinate &coordinate,
+                                     const Prepared &prepared) {
+    using namespace knotwork_detail;
+    const PolygonSolidTable &table = *prepared.table;
+    const math::Vector &dir = coordinate.value();
+
+    uint8_t face_idx = 0;
+    float nearest;
+    if (table.pair_count != 0) {
+      const float first =
+          math::dot(dir, table.faces[table.antipodes[0][0]].selector);
+      nearest = fabsf(first);
+      face_idx = table.antipodes[0][first < 0.0f];
+      for (uint8_t pair = 1; pair < table.pair_count; ++pair) {
+        const float d =
+            math::dot(dir, table.faces[table.antipodes[pair][0]].selector);
+        const float ad = fabsf(d);
+        if (ad > nearest) {
+          nearest = ad;
+          face_idx = table.antipodes[pair][d < 0.0f];
+        }
+      }
+    } else {
+      nearest = math::dot(dir, table.faces[0].selector);
+      for (uint8_t f = 1; f < table.face_count; ++f) {
+        const float d = math::dot(dir, table.faces[f].selector);
+        if (d > nearest) {
+          nearest = d;
+          face_idx = f;
+        }
+      }
+    }
+
+    const PolygonFaceFrame &face = table.faces[face_idx];
+    const float inv_dot = 1.0f / fmaxf(1.0e-5f, nearest);
+    const FacePoint2D q{math::dot(dir, face.ex) * inv_dot,
+                        math::dot(dir, face.ey) * inv_dot};
+
+    const int sides = static_cast<int>(face.sides);
+    const int num_ports = sides * 2;
+    const float radius = 0.5f / sinf(math::PI_F / static_cast<float>(sides));
+
+    KnotworkMotif active_motif = prepared.motif;
+    if (active_motif == KnotworkMotif::MIX) {
+      const float h =
+          math::hash01(static_cast<uint32_t>(face_idx), prepared.seed);
+      active_motif = h < 0.62f ? KnotworkMotif::STAR : KnotworkMotif::PETALS;
+    }
+
+    float d1 = 1.0e9f;
+    float d2 = 1.0e9f;
+    float t1 = 0.0f;
+    float t2 = 0.0f;
+    int id1 = 0;
+    int id2 = 0;
+
+    const float pull_factor =
+        active_motif == KnotworkMotif::STAR ? 0.36f : 0.44f;
+    for (int s = 0; s < sides; ++s) {
+      int port_a;
+      int port_b;
+      if (active_motif == KnotworkMotif::STAR) {
+        port_a = 2 * s;
+        port_b = port_a + 3;
+        if (port_b >= num_ports)
+          port_b -= num_ports;
+      } else {
+        port_a = 2 * s + 1;
+        port_b = port_a + 1;
+        if (port_b >= num_ports)
+          port_b -= num_ports;
+      }
+      FacePoint2D pos_a{}, n_a{}, pos_b{}, n_b{};
+      polygon_port(port_a, sides, radius, pos_a, n_a);
+      polygon_port(port_b, sides, radius, pos_b, n_b);
+
+      const float dx = pos_b.x - pos_a.x;
+      const float dy = pos_b.y - pos_a.y;
+      const float pull = sqrtf(dx * dx + dy * dy) * pull_factor;
+      const FacePoint2D pc{
+          0.5f * (pos_a.x + n_a.x * pull + pos_b.x + n_b.x * pull),
+          0.5f * (pos_a.y + n_a.y * pull + pos_b.y + n_b.y * pull)};
+
+      const SegDist seg = dist_bezier(q, pos_a, pc, pos_b);
+      if (seg.dist < d1) {
+        d2 = d1;
+        t2 = t1;
+        id2 = id1;
+        d1 = seg.dist;
+        t1 = seg.t;
+        id1 = s;
+      } else if (seg.dist < d2) {
+        d2 = seg.dist;
+        t2 = seg.t;
+        id2 = s;
+      }
+    }
+
+    const float inner = prepared.inner;
+    const float outer = prepared.outer;
+    const float a1 = 1.0f - math::smooth_ramp(inner, outer, d1);
+    const float a2 = 1.0f - math::smooth_ramp(inner, outer, d2);
+
+    float coverage = a1;
+    float phase = t1;
+    float d_active = d1;
+    if (d2 < outer * 2.2f && id1 != id2) {
+      const int delta = (id1 - id2 + sides) % sides;
+      const bool s1_over = delta * 2 < sides;
+      const float d_over = s1_over ? d1 : d2;
+      const float a_over = s1_over ? a1 : a2;
+      const float a_under = s1_over ? a2 : a1;
+      const float span = fmaxf(0.03f, outer * 1.15f);
+      const float under_progress =
+          1.0f - hs::clamp((d_over - outer * 0.85f) / span, 0.0f, 1.0f);
+      const float u_fade =
+          a_under * math::underpass_alpha(under_progress, 0.72f);
+      coverage = fmaxf(a_over, u_fade);
+      const bool pick_over = a_over >= u_fade;
+      phase = pick_over ? (s1_over ? t1 : t2) : (s1_over ? t2 : t1);
+      d_active = pick_over ? d_over : (s1_over ? d2 : d1);
+    }
+
+    if (prepared.output == KnotworkOutput::PHASE)
+      return {hs::clamp(phase, 0.0f, 1.0f), coverage};
+    const float inv_outer = outer > 1.0e-4f ? 1.0f / outer : 0.0f;
+    const float core =
+        1.0f - 0.25f * hs::clamp(d_active * inv_outer, 0.0f, 1.0f);
+    return {core, coverage};
+  }
+};
+
+} // namespace Pattern

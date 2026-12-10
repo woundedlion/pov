@@ -1167,4 +1167,61 @@ inline void test_shader_chain_spherical_truchet_policy() {
   }
 }
 
+/** @brief 2-port polygon knotwork matches between typed and runtime crossings
+ *         across all 18 eligible Platonic and Archimedean solids. */
+inline void test_shader_chain_spherical_knotwork_policy() {
+  using Model = In::Op::SampleSphericalKnotwork;
+  using Fixture = SphericalSourceFrame<Model::Params>;
+  using Binding = Fixture::Binding;
+  typename Fixture::Frame frame{};
+  auto &params = frame.params.template get<"source">();
+  params.seed = 11.0f;
+  params.line_thickness = 0.11f;
+  params.line_softness = 0.04f;
+  for (uint8_t motif = 0;
+       motif <= static_cast<uint8_t>(Pattern::KnotworkMotif::PETALS); ++motif) {
+    params.motif = motif;
+    for (uint8_t output = 0;
+         output <= static_cast<uint8_t>(Pattern::KnotworkOutput::PHASE);
+         ++output) {
+      params.output = output;
+      const auto prepared = Model::prepare({}, params, {});
+      const auto typed = Fixture::Stage::template prepare<Binding>(frame);
+      for (const auto &view : sweep_views()) {
+        const PB::SphereSample input{view, 0.25f};
+        const auto actual = Model::run(input, {}, params, prepared);
+        const auto composed =
+            Fixture::Stage::template run<Binding>(input, frame, typed);
+        HS_EXPECT_TRUE(field_identical(actual, composed));
+        HS_EXPECT_TRUE(actual.value >= 0.0f && actual.value <= 1.0f);
+        HS_EXPECT_TRUE(actual.coverage >= 0.0f && actual.coverage <= 1.0f);
+        HS_EXPECT_EQ(actual.path_length, 0.25f);
+      }
+    }
+  }
+  // Every eligible Platonic and Archimedean solid builds cleanly and covers
+  // both lit strands and open gaps.
+  params.motif = static_cast<uint8_t>(Pattern::KnotworkMotif::STAR);
+  params.output = static_cast<uint8_t>(Pattern::KnotworkOutput::RIBBONS);
+  for (uint8_t solid = 0;
+       solid <= static_cast<uint8_t>(Pattern::KnotworkSolid::SNUB_DODECAHEDRON);
+       ++solid) {
+    HS_CONTEXT("knotwork_solid", static_cast<int>(solid));
+    params.solid = solid;
+    const auto solid_prep = Model::prepare({}, params, {});
+    bool saw_covered = false;
+    bool saw_empty = false;
+    for (int i = 0; i < 256; ++i) {
+      const auto dir = math::fib_spiral(256, 0.37f, i);
+      const auto sample = Model::run({dir, 0.0f}, {}, params, solid_prep);
+      HS_EXPECT_TRUE(sample.value >= 0.0f && sample.value <= 1.0f);
+      HS_EXPECT_TRUE(sample.coverage >= 0.0f && sample.coverage <= 1.0f);
+      saw_covered |= sample.coverage > 0.5f;
+      saw_empty |= sample.coverage == 0.0f;
+    }
+    HS_EXPECT_TRUE(saw_covered);
+    HS_EXPECT_TRUE(saw_empty);
+  }
+}
+
 } // namespace hs_test::shader_chain_tests

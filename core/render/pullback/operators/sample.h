@@ -596,6 +596,28 @@ struct SampleSphericalTruchet : StatelessModel {
   }
 };
 
+/** @brief SPHERE→FIELD crossing using the 2-port polygon knotwork kernel. */
+struct SampleSphericalKnotwork : StatelessModel {
+  static constexpr const char *ID =
+      Source::SphericalKnotworkSourceParams::OPERATOR_ID;
+  static constexpr const char *NAME = "Spherical Knotwork";
+  using Input = SphereSample;
+  using Output = FieldSample;
+  using Params = Source::SphericalKnotworkSourceParams;
+  using Prepared = Pattern::SphereKnotwork::Prepared;
+
+  static Prepared prepare(const FrameContext &, const Params &params,
+                          const State &) {
+    return Pattern::SphereKnotwork::prepare(params);
+  }
+  static FieldSample run(const SphereSample &input, const FrameContext &,
+                         const Params &, const Prepared &prepared) {
+    const auto sampled = Pattern::SphereKnotwork::sample(
+        Pattern::SphereDirection::admit(input.dir), prepared);
+    return {sampled.value, sampled.coverage, input.dir, input.path_length};
+  }
+};
+
 } // namespace Op
 
 } // namespace Interp

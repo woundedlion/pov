@@ -300,6 +300,13 @@ struct SourcePolicyFor<Source::SphericalTruchetSourceParams, B> {
       SourceProvider<B, Source::SphericalTruchetSourceParams>>;
 };
 
+/** @brief Spherical 2-port polygon knotwork source. @tparam B Frame binding. */
+template <typename B>
+struct SourcePolicyFor<Source::SphericalKnotworkSourceParams, B> {
+  using Type = Source::SphericalKnotwork<
+      SourceProvider<B, Source::SphericalKnotworkSourceParams>>;
+};
+
 /** @brief Authored source topology. @tparam B Frame binding. */
 template <typename B>
 struct SourcePolicyFor<Source::AuthoredProjectedNoiseSourceParams, B> {

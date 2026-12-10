@@ -19,13 +19,10 @@
 
 namespace Pattern {
 
-/** @brief Registry solids equipped with a seam-free quad/kite spherical grid. */
+/** @brief Registry solids equipped with a distinct seam-free quad/kite grid. */
 enum class QuadGridSolid : uint8_t {
   CUBE,
   TETRAHEDRON,
-  OCTAHEDRON,
-  DODECAHEDRON,
-  ICOSAHEDRON,
   RHOMBIC_DODECAHEDRON,
   DELTOIDAL_ICOSITETRAHEDRON,
   RHOMBIC_TRIACONTAHEDRON,
@@ -36,9 +33,6 @@ enum class QuadGridSolid : uint8_t {
 inline constexpr const char *QUAD_GRID_SOLID_IDS[] = {
     "cube",
     "tetrahedron",
-    "octahedron",
-    "dodecahedron",
-    "icosahedron",
     "rhombic-dodecahedron",
     "deltoidal-icositetrahedron",
     "rhombic-triacontahedron",
@@ -152,12 +146,6 @@ inline const Solids::Entry &registry_entry(QuadGridSolid solid) {
   switch (solid) {
   case QuadGridSolid::TETRAHEDRON:
     return Solids::simple_registry[0];
-  case QuadGridSolid::OCTAHEDRON:
-    return Solids::simple_registry[2];
-  case QuadGridSolid::DODECAHEDRON:
-    return Solids::simple_registry[3];
-  case QuadGridSolid::ICOSAHEDRON:
-    return Solids::simple_registry[4];
   case QuadGridSolid::RHOMBIC_DODECAHEDRON:
     return Solids::catalan_registry[1];
   case QuadGridSolid::DELTOIDAL_ICOSITETRAHEDRON:
@@ -385,12 +373,6 @@ inline const QuadSolidTable *quad_solid_table(QuadGridSolid solid) {
     return nullptr;
   case QuadGridSolid::TETRAHEDRON:
     return &quad_grid_detail::cached_quad_table<QuadGridSolid::TETRAHEDRON>();
-  case QuadGridSolid::OCTAHEDRON:
-    return &quad_grid_detail::cached_quad_table<QuadGridSolid::OCTAHEDRON>();
-  case QuadGridSolid::DODECAHEDRON:
-    return &quad_grid_detail::cached_quad_table<QuadGridSolid::DODECAHEDRON>();
-  case QuadGridSolid::ICOSAHEDRON:
-    return &quad_grid_detail::cached_quad_table<QuadGridSolid::ICOSAHEDRON>();
   case QuadGridSolid::RHOMBIC_DODECAHEDRON:
     return &quad_grid_detail::cached_quad_table<
         QuadGridSolid::RHOMBIC_DODECAHEDRON>();
