@@ -74,8 +74,7 @@ template <typename Counters = void> struct MotionRipple {
   /** @brief Includes the final endpoint in the capture rejection band.
    * @param p Final wave endpoint. */
   HS_HOT_INLINE void widen(const Animation::RippleParams &p) {
-    params.cos_near = fmaxf(params.cos_near, p.cos_near);
-    params.cos_far = fminf(params.cos_far, p.cos_far);
+    RippleKernel::include_support(params.cos_near, params.cos_far, p);
   }
 
   /** @brief Applies the wave at a frame fraction after its band test.
@@ -88,7 +87,7 @@ template <typename Counters = void> struct MotionRipple {
       Counters::candidate();
 #endif
     const float cosine = math::dot(v, params.center);
-    if (cosine > params.cos_near || cosine < params.cos_far)
+    if (!RippleKernel::contains(params, cosine))
       return v;
 #if HS_ENABLE_TEST_HOOKS
     if constexpr (!std::is_void_v<Counters>)
