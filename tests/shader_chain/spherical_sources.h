@@ -1165,6 +1165,20 @@ inline void test_shader_chain_spherical_truchet_policy() {
     HS_EXPECT_TRUE(saw_covered);
     HS_EXPECT_TRUE(saw_empty);
   }
+  // Symmetric mode matches across opposite faces at mirrored face coordinates.
+  params.solid = static_cast<uint8_t>(Pattern::QuadGridSolid::CUBE);
+  params.symmetry =
+      static_cast<uint8_t>(Pattern::SphereTruchetSymmetry::SYMMETRIC);
+  params.weave = 0.5f;
+  params.density = 4.0f;
+  const auto sym_prep = Model::prepare({}, params, {});
+  const auto pos_x =
+      Model::run({math::Vector(1.0f, 0.3f, 0.2f).normalized(), 0.0f}, {},
+                 params, sym_prep);
+  const auto neg_x =
+      Model::run({math::Vector(-1.0f, 0.3f, -0.2f).normalized(), 0.0f}, {},
+                 params, sym_prep);
+  HS_EXPECT_NEAR(pos_x.coverage, neg_x.coverage, 1.0e-5f);
 }
 
 /** @brief 2-port polygon knotwork matches between typed and runtime crossings
@@ -1178,9 +1192,8 @@ inline void test_shader_chain_spherical_knotwork_policy() {
   params.seed = 11.0f;
   params.line_thickness = 0.11f;
   params.line_softness = 0.04f;
-  for (uint8_t motif = 0;
-       motif <= static_cast<uint8_t>(Pattern::KnotworkMotif::PETALS); ++motif) {
-    params.motif = motif;
+  for (float weave : {0.0f, 0.5f, 1.0f}) {
+    params.weave = weave;
     for (uint8_t output = 0;
          output <= static_cast<uint8_t>(Pattern::KnotworkOutput::PHASE);
          ++output) {
@@ -1201,7 +1214,7 @@ inline void test_shader_chain_spherical_knotwork_policy() {
   }
   // Every eligible Platonic and Archimedean solid builds cleanly and covers
   // both lit strands and open gaps.
-  params.motif = static_cast<uint8_t>(Pattern::KnotworkMotif::STAR);
+  params.weave = 1.0f;
   params.output = static_cast<uint8_t>(Pattern::KnotworkOutput::RIBBONS);
   for (uint8_t solid = 0;
        solid <= static_cast<uint8_t>(Pattern::KnotworkSolid::SNUB_DODECAHEDRON);

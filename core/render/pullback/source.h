@@ -317,6 +317,11 @@ struct SphericalTruchetSourceParams : Pattern::SphereTruchetParams {
       "sample.spherical-truchet.v1"; ///< Catalog identity.
   /// Base polyhedron choices.
   static constexpr auto &SOLID_IDS = Pattern::QUAD_GRID_SOLID_IDS;
+  /// Face symmetry choices.
+  static constexpr const char *SYMMETRY_IDS[] = {"symmetric", "random"};
+  static_assert(std::size(SYMMETRY_IDS) ==
+                static_cast<size_t>(Pattern::SphereTruchetSymmetry::RANDOM) +
+                    1);
   /// Scalar output choices.
   static constexpr const char *OUTPUT_IDS[] = {"ribbons", "regions", "phase"};
   static_assert(std::size(OUTPUT_IDS) ==
@@ -349,11 +354,14 @@ struct SphericalTruchetSourceParams : Pattern::SphereTruchetParams {
           "Line Softness", Pattern::SPHERE_TRUCHET_LINE_SOFTNESS.min,
           Pattern::SPHERE_TRUCHET_LINE_SOFTNESS.max, FieldCurve::LOG_POSITIVE},
   };
-  /// Solid and scalar output selectors.
+  /// Solid, symmetry and scalar output selectors.
   static constexpr auto TOPOLOGY = std::array{
       TopologyField<SphericalTruchetSourceParams>{
           "solid", &SphericalTruchetSourceParams::solid, SOLID_IDS,
           static_cast<uint8_t>(Pattern::QuadGridSolid::CUBE)},
+      TopologyField<SphericalTruchetSourceParams>{
+          "symmetry", &SphericalTruchetSourceParams::symmetry, SYMMETRY_IDS,
+          static_cast<uint8_t>(Pattern::SphereTruchetSymmetry::SYMMETRIC)},
       TopologyField<SphericalTruchetSourceParams>{
           "output", &SphericalTruchetSourceParams::output, OUTPUT_IDS,
           static_cast<uint8_t>(Pattern::SphereTruchetOutput::RIBBONS)},
@@ -371,23 +379,24 @@ struct SphericalKnotworkSourceParams : Pattern::SphereKnotworkParams {
       "sample.spherical-knotwork.v1"; ///< Catalog identity.
   /// Eligible Platonic and Archimedean solids.
   static constexpr auto &SOLID_IDS = Pattern::KNOTWORK_SOLID_IDS;
-  /// Strand pairing motif choices.
-  static constexpr const char *MOTIF_IDS[] = {"star", "mix", "petals"};
-  static_assert(std::size(MOTIF_IDS) ==
-                static_cast<size_t>(Pattern::KnotworkMotif::PETALS) + 1);
+  /// Face symmetry choices.
+  static constexpr const char *SYMMETRY_IDS[] = {"symmetric", "random"};
+  static_assert(std::size(SYMMETRY_IDS) ==
+                static_cast<size_t>(Pattern::KnotworkSymmetry::RANDOM) + 1);
   /// Scalar output choices.
   static constexpr const char *OUTPUT_IDS[] = {"ribbons", "phase"};
   static_assert(std::size(OUTPUT_IDS) ==
                 static_cast<size_t>(Pattern::KnotworkOutput::PHASE) + 1);
-  /// Activation of per-face mix seed.
-  static constexpr TopologyGate MIX_GATE{
-      "motif", live_values(Pattern::KnotworkMotif::MIX)};
   /// Numeric source controls.
   static constexpr auto FIELDS = std::array{
       Field<SphericalKnotworkSourceParams>{
+          "weave", &SphericalKnotworkSourceParams::weave, "Weave Crossings",
+          Pattern::SPHERE_TRUCHET_WEAVE.min, Pattern::SPHERE_TRUCHET_WEAVE.max,
+          FieldCurve::LERP},
+      Field<SphericalKnotworkSourceParams>{
           "seed", &SphericalKnotworkSourceParams::seed, "Seed",
           Pattern::SPHERE_CELL_SEED.min, Pattern::SPHERE_CELL_SEED.max,
-          FieldCurve::SNAP, FieldGate::ALWAYS, MIX_GATE},
+          FieldCurve::SNAP},
       Field<SphericalKnotworkSourceParams>{
           "line-thickness", &SphericalKnotworkSourceParams::line_thickness,
           "Line Thickness", Pattern::SPHERE_KNOTWORK_LINE_THICKNESS.min,
@@ -397,14 +406,14 @@ struct SphericalKnotworkSourceParams : Pattern::SphereKnotworkParams {
           "Line Softness", Pattern::SPHERE_KNOTWORK_LINE_SOFTNESS.min,
           Pattern::SPHERE_KNOTWORK_LINE_SOFTNESS.max, FieldCurve::LOG_POSITIVE},
   };
-  /// Solid, motif and scalar output selectors.
+  /// Solid, symmetry and scalar output selectors.
   static constexpr auto TOPOLOGY = std::array{
       TopologyField<SphericalKnotworkSourceParams>{
           "solid", &SphericalKnotworkSourceParams::solid, SOLID_IDS,
           static_cast<uint8_t>(Pattern::KnotworkSolid::DODECAHEDRON)},
       TopologyField<SphericalKnotworkSourceParams>{
-          "motif", &SphericalKnotworkSourceParams::motif, MOTIF_IDS,
-          static_cast<uint8_t>(Pattern::KnotworkMotif::STAR)},
+          "symmetry", &SphericalKnotworkSourceParams::symmetry, SYMMETRY_IDS,
+          static_cast<uint8_t>(Pattern::KnotworkSymmetry::SYMMETRIC)},
       TopologyField<SphericalKnotworkSourceParams>{
           "output", &SphericalKnotworkSourceParams::output, OUTPUT_IDS,
           static_cast<uint8_t>(Pattern::KnotworkOutput::RIBBONS)},

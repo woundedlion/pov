@@ -68,8 +68,8 @@ static_assert(std::size(KNOTWORK_SOLID_IDS) ==
 static_assert(std::size(KNOTWORK_SOLID_IDS) ==
               std::size(Solids::simple_registry));
 
-/** @brief Strand pairing motif inside each polygon face. */
-enum class KnotworkMotif : uint8_t { STAR, MIX, PETALS };
+/** @brief Per-face symmetry mode of spherical polygon knotwork. */
+enum class KnotworkSymmetry : uint8_t { SYMMETRIC, RANDOM };
 
 /** @brief Scalar output of spherical polygon knotwork. */
 enum class KnotworkOutput : uint8_t { RIBBONS, PHASE };
@@ -78,13 +78,14 @@ enum class KnotworkOutput : uint8_t { RIBBONS, PHASE };
 struct SphereKnotworkParams {
   constexpr bool operator==(const SphereKnotworkParams &) const = default;
 
-  float seed = 0.0f; ///< Rounded seed for per-face MIX motif selection.
+  float weave = 1.0f; ///< Fraction of faces using interlaced star weaves.
+  float seed = 0.0f;  ///< Rounded seed for face selection.
   float line_thickness = 0.11f; ///< Ribbon half-width in edge-length units.
   float line_softness = 0.05f;  ///< Inward alpha fade width in edge units.
   uint8_t solid =
       static_cast<uint8_t>(KnotworkSolid::DODECAHEDRON); ///< Registry solid.
-  uint8_t motif =
-      static_cast<uint8_t>(KnotworkMotif::STAR); ///< Strand pairing motif.
+  uint8_t symmetry = static_cast<uint8_t>(
+      KnotworkSymmetry::SYMMETRIC); ///< Face symmetry mode.
   uint8_t output =
       static_cast<uint8_t>(KnotworkOutput::RIBBONS); ///< Scalar output.
 };
@@ -355,11 +356,13 @@ struct SphereKnotwork {
 
   /** @brief Immutable prepared knotwork controls. */
   struct Prepared {
-    const PolygonSolidTable *table = nullptr;  ///< Cached solid face frames.
-    uint32_t seed = 0;                         ///< Mix motif hash stream.
-    float inner = 0.06f;                       ///< Inward alpha fade start.
-    float outer = 0.11f;                       ///< Ribbon half-width.
-    KnotworkMotif motif = KnotworkMotif::STAR; ///< Pairing motif.
+    const PolygonSolidTable *table = nullptr; ///< Cached solid face frames.
+    float weave = 1.0f;                       ///< Interlaced star fraction.
+    uint32_t seed = 0;                        ///< Face hash stream.
+    float inner = 0.06f;                      ///< Inward alpha fade start.
+    float outer = 0.11f;                      ///< Ribbon half-width.
+    KnotworkSymmetry symmetry =
+        KnotworkSymmetry::SYMMETRIC;                 ///< Face symmetry mode.
     KnotworkOutput output = KnotworkOutput::RIBBONS; ///< Scalar output.
 
     /** @brief Constructs default prepared controls. */
@@ -369,10 +372,11 @@ struct SphereKnotwork {
     explicit Prepared(const Params &params) {
       HS_CHECK(valid(params), "sphere knotwork: invalid parameters");
       table = polygon_solid_table(static_cast<KnotworkSolid>(params.solid));
+      weave = params.weave;
       seed = static_cast<uint32_t>(lroundf(params.seed));
       outer = params.line_thickness;
       inner = fmaxf(0.0f, outer - params.line_softness);
-      motif = static_cast<KnotworkMotif>(params.motif);
+      symmetry = static_cast<KnotworkSymmetry>(params.symmetry);
       output = static_cast<KnotworkOutput>(params.output);
     }
   };
@@ -381,14 +385,15 @@ struct SphereKnotwork {
    * @param params Knotwork controls.
    * @return Whether preparation admits the recipe. */
   static bool valid(const Params &params) {
-    return parameter_in_range(params.seed, SPHERE_CELL_SEED) &&
+    return parameter_in_range(params.weave, SPHERE_TRUCHET_WEAVE) &&
+           parameter_in_range(params.seed, SPHERE_CELL_SEED) &&
            parameter_in_range(params.line_thickness,
                               SPHERE_KNOTWORK_LINE_THICKNESS) &&
            parameter_in_range(params.line_softness,
                               SPHERE_KNOTWORK_LINE_SOFTNESS) &&
            params.solid <=
                static_cast<uint8_t>(KnotworkSolid::SNUB_DODECAHEDRON) &&
-           params.motif <= static_cast<uint8_t>(KnotworkMotif::PETALS) &&
+           params.symmetry <= static_cast<uint8_t>(KnotworkSymmetry::RANDOM) &&
            params.output <= static_cast<uint8_t>(KnotworkOutput::PHASE);
   }
 
@@ -443,11 +448,18 @@ struct SphereKnotwork {
     const int num_ports = sides * 2;
     const float radius = 0.5f / sinf(math::PI_F / static_cast<float>(sides));
 
-    KnotworkMotif active_motif = prepared.motif;
-    if (active_motif == KnotworkMotif::MIX) {
-      const float h =
-          math::hash01(static_cast<uint32_t>(face_idx), prepared.seed);
-      active_motif = h < 0.62f ? KnotworkMotif::STAR : KnotworkMotif::PETALS;
+    bool star_weave = false;
+    if (prepared.weave >= 1.0f) {
+      star_weave = true;
+    } else if (prepared.weave > 0.0f) {
+      if (prepared.symmetry == KnotworkSymmetry::SYMMETRIC) {
+        const float rank =
+            math::hash01(static_cast<uint32_t>(sides), prepared.seed);
+        star_weave = rank < prepared.weave;
+      } else {
+        star_weave = math::hash01(static_cast<uint32_t>(face_idx),
+                                  prepared.seed) < prepared.weave;
+      }
     }
 
     float d1 = 1.0e9f;
@@ -457,12 +469,11 @@ struct SphereKnotwork {
     int id1 = 0;
     int id2 = 0;
 
-    const float pull_factor =
-        active_motif == KnotworkMotif::STAR ? 0.36f : 0.44f;
+    const float pull_factor = star_weave ? 0.36f : 0.44f;
     for (int s = 0; s < sides; ++s) {
       int port_a;
       int port_b;
-      if (active_motif == KnotworkMotif::STAR) {
+      if (star_weave) {
         port_a = 2 * s;
         port_b = port_a + 3;
         if (port_b >= num_ports)

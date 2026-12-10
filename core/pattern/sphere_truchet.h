@@ -20,6 +20,9 @@ namespace Pattern {
 /** @brief Scalar output of a spherical Truchet weave. */
 enum class SphereTruchetOutput : uint8_t { RIBBONS, REGIONS, PHASE };
 
+/** @brief Per-face symmetry mode of a spherical Truchet weave. */
+enum class SphereTruchetSymmetry : uint8_t { SYMMETRIC, RANDOM };
+
 /** @brief Passive spherical Truchet controls. */
 struct SphereTruchetParams {
   constexpr bool operator==(const SphereTruchetParams &) const = default;
@@ -31,6 +34,8 @@ struct SphereTruchetParams {
   float line_softness = 0.03f;  ///< Ribbon fade width in cell units.
   uint8_t solid =
       static_cast<uint8_t>(QuadGridSolid::CUBE); ///< Base polyhedron solid.
+  uint8_t symmetry = static_cast<uint8_t>(
+      SphereTruchetSymmetry::SYMMETRIC); ///< Face symmetry mode.
   uint8_t output =
       static_cast<uint8_t>(SphereTruchetOutput::RIBBONS); ///< Scalar output.
 };
@@ -54,6 +59,8 @@ struct SphereTruchet {
     uint32_t seed = 0;      ///< Orientation hash stream.
     float inner = 0.07f;    ///< Distance where inward fade starts.
     float outer = 0.10f;    ///< Ribbon half-width where coverage hits zero.
+    SphereTruchetSymmetry symmetry =
+        SphereTruchetSymmetry::SYMMETRIC; ///< Face symmetry mode.
     SphereTruchetOutput output =
         SphereTruchetOutput::RIBBONS; ///< Scalar output.
 
@@ -69,6 +76,7 @@ struct SphereTruchet {
       seed = static_cast<uint32_t>(lroundf(params.seed));
       outer = params.line_thickness;
       inner = fmaxf(0.0f, outer - params.line_softness);
+      symmetry = static_cast<SphereTruchetSymmetry>(params.symmetry);
       output = static_cast<SphereTruchetOutput>(params.output);
     }
   };
@@ -86,6 +94,8 @@ struct SphereTruchet {
                               SPHERE_TRUCHET_LINE_SOFTNESS) &&
            params.solid <=
                static_cast<uint8_t>(QuadGridSolid::DELTOIDAL_HEXECONTAHEDRON) &&
+           params.symmetry <=
+               static_cast<uint8_t>(SphereTruchetSymmetry::RANDOM) &&
            params.output <= static_cast<uint8_t>(SphereTruchetOutput::PHASE);
   }
 
@@ -102,15 +112,32 @@ struct SphereTruchet {
                                      const Prepared &prepared) {
     const QuadGridSample cell = project_quad_solid_grid(
         coordinate.value(), prepared.table, prepared.cells_per_face);
-    const uint32_t cell_key = (static_cast<uint32_t>(cell.face) << 16u) |
-                              (static_cast<uint32_t>(cell.cell_y) << 8u) |
-                              static_cast<uint32_t>(cell.cell_x);
+    uint32_t cell_key;
+    bool mirror_flip = false;
+    if (prepared.symmetry == SphereTruchetSymmetry::SYMMETRIC) {
+      const int n = prepared.cells_per_face;
+      const int ix = static_cast<int>(cell.cell_x);
+      const int iy = static_cast<int>(cell.cell_y);
+      const int rx = n - 1 - ix;
+      const int ry = n - 1 - iy;
+      const int sx = ix < rx ? ix : rx;
+      const int sy = iy < ry ? iy : ry;
+      const int a = sx < sy ? sx : sy;
+      const int b = sx < sy ? sy : sx;
+      cell_key = (static_cast<uint32_t>(b) << 8u) | static_cast<uint32_t>(a);
+      mirror_flip = (ix > rx) != (iy > ry);
+    } else {
+      cell_key = (static_cast<uint32_t>(cell.face) << 16u) |
+                 (static_cast<uint32_t>(cell.cell_y) << 8u) |
+                 static_cast<uint32_t>(cell.cell_x);
+    }
     const float orient_hash = math::hash01(cell_key, prepared.seed);
     const float weave_hash =
         math::hash01(cell_key ^ 0x9e3779b9u, prepared.seed ^ 0x517cc1b7u);
     const bool crossing = weave_hash < prepared.weave;
 
-    const float fx = orient_hash > 0.5f ? 1.0f - cell.fx : cell.fx;
+    const bool flip = (orient_hash > 0.5f) != mirror_flip;
+    const float fx = flip ? 1.0f - cell.fx : cell.fx;
     const float fy = cell.fy;
     const float inner = prepared.inner;
     const float outer = prepared.outer;
