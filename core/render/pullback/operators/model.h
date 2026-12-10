@@ -380,19 +380,20 @@ template <typename Model> consteval auto make_schema() {
   }
   for (size_t index = 0; index < TOPOLOGY.size(); ++index) {
     const auto &topo = TOPOLOGY[index];
-    out[FIELD_COUNT + index] = ParamFieldInfo{.id = topo.id,
-                                              .display_name = nullptr,
-                                              .min = 0.0f,
-                                              .max = 0.0f,
-                                              .def = 0.0f,
-                                              .curve = FieldCurve::SNAP,
-                                              .topology = true,
-                                              .enum_count = topo.value_count,
-                                              .enum_def = topo.def,
-                                              .enum_ids = topo.value_ids,
-                                              .gated_by = nullptr,
-                                              .gate_values = 0,
-                                              .blend = topo.blend};
+    out[FIELD_COUNT + index] =
+        ParamFieldInfo{.id = topo.id,
+                       .display_name = nullptr,
+                       .min = 0.0f,
+                       .max = 0.0f,
+                       .def = 0.0f,
+                       .curve = FieldCurve::SNAP,
+                       .topology = true,
+                       .enum_count = topo.value_count,
+                       .enum_def = topo.def,
+                       .enum_ids = topo.value_ids,
+                       .gated_by = topo.topology_gate.field,
+                       .gate_values = topo.topology_gate.values,
+                       .blend = topo.blend};
   }
   if constexpr (EXTRA_COUNT > 0)
     for (size_t index = 0; index < EXTRA_COUNT; ++index)

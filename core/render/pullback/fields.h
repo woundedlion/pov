@@ -22,6 +22,35 @@
 namespace Pullback {
 
 /**
+ * @brief Which topology enum8 of the same family decides whether a field is
+ *        read, and the value indices that keep it live.
+ * @details A null `field` marks a field every variant reads.
+ */
+struct TopologyGate {
+  const char *field = nullptr; /**< Topology field id, or null. */
+  uint16_t values = 0;         /**< Bit per live topology value index. */
+};
+
+/** Declared only: a call makes the enclosing constant evaluation ill-formed. */
+void live_values_index_exceeds_gate_width();
+
+/** @brief TopologyGate::values over the enumerators in @p values.
+ *  @tparam Values Enumerator types.
+ *  @param values Live topology values; each index must fit the gate width.
+ *  @return Mask with one bit per value index. */
+template <typename... Values> consteval uint16_t live_values(Values... values) {
+  constexpr unsigned GATE_BITS =
+      std::numeric_limits<decltype(TopologyGate::values)>::digits;
+  uint16_t mask = 0;
+  for (const unsigned index : {static_cast<unsigned>(values)...}) {
+    if (index >= GATE_BITS)
+      live_values_index_exceeds_gate_width();
+    mask = static_cast<uint16_t>(mask | (1U << index));
+  }
+  return mask;
+}
+
+/**
  * @brief One topology enum8 of a parameter family: a structural switch that
  *        selects among eagerly constructed variants at run time.
  * @tparam Owner The family struct the enum8 lives in.
@@ -33,6 +62,7 @@ template <typename Owner> struct TopologyField {
   uint8_t value_count;          /**< Entries in `value_ids`. */
   uint8_t def;                  /**< Default value index. */
   bool blend;                   /**< Whether this selector blends at preview. */
+  TopologyGate topology_gate{}; /**< Topology value(s) that read it. */
 
   /**
    * @brief Binds an enum8 member to its value spellings.
@@ -42,13 +72,14 @@ template <typename Owner> struct TopologyField {
    * @param value_ids Kebab-case value spellings, one per value.
    * @param def Default value index.
    * @param blend Whether this selector blends at preview.
+   * @param topology_gate Optional gate selecting when this dropdown is live.
    */
   template <size_t N>
   constexpr TopologyField(const char *id, uint8_t Owner::*member,
                           const char *const (&value_ids)[N], uint8_t def,
-                          bool blend = false)
+                          bool blend = false, TopologyGate topology_gate = {})
       : id(id), member(member), value_ids(value_ids), value_count(N), def(def),
-        blend(blend) {
+        blend(blend), topology_gate(topology_gate) {
     static_assert(N > 0 && N <= UINT8_MAX);
   }
 
@@ -59,7 +90,8 @@ template <typename Owner> struct TopologyField {
     requires std::is_convertible_v<uint8_t Base::*, uint8_t Owner::*>
   constexpr explicit TopologyField(const TopologyField<Base> &field)
       : id(field.id), member(field.member), value_ids(field.value_ids),
-        value_count(field.value_count), def(field.def), blend(field.blend) {}
+        value_count(field.value_count), def(field.def), blend(field.blend),
+        topology_gate(field.topology_gate) {}
 };
 
 /** @brief Interpolation curves shared with described controls. */
@@ -142,35 +174,6 @@ enum class FieldGate : uint8_t {
   AFFINE_FALLBACK_LATTICE /**< Composed affine stages that translate where
                                the source reports no lattice. */
 };
-
-/**
- * @brief Which topology enum8 of the same family decides whether a field is
- *        read, and the value indices that keep it live.
- * @details A null `field` marks a field every variant reads.
- */
-struct TopologyGate {
-  const char *field = nullptr; /**< Topology field id, or null. */
-  uint16_t values = 0;         /**< Bit per live topology value index. */
-};
-
-/** Declared only: a call makes the enclosing constant evaluation ill-formed. */
-void live_values_index_exceeds_gate_width();
-
-/** @brief TopologyGate::values over the enumerators in @p values.
- *  @tparam Values Enumerator types.
- *  @param values Live topology values; each index must fit the gate width.
- *  @return Mask with one bit per value index. */
-template <typename... Values> consteval uint16_t live_values(Values... values) {
-  constexpr unsigned GATE_BITS =
-      std::numeric_limits<decltype(TopologyGate::values)>::digits;
-  uint16_t mask = 0;
-  for (const unsigned index : {static_cast<unsigned>(values)...}) {
-    if (index >= GATE_BITS)
-      live_values_index_exceeds_gate_width();
-    mask = static_cast<uint16_t>(mask | (1U << index));
-  }
-  return mask;
-}
 
 /**
  * @brief One scalar field of a parameter family.

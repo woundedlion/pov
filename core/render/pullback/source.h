@@ -335,6 +335,9 @@ struct SphericalTruchetSourceParams : Pattern::SphereTruchetParams {
   static constexpr TopologyGate RIBBON_GATE{
       "output", live_values(Pattern::SphereTruchetOutput::RIBBONS,
                             Pattern::SphereTruchetOutput::PHASE)};
+  /// Activation of the symmetric breakwall style dropdown.
+  static constexpr TopologyGate SYMMETRIC_GATE{
+      "symmetry", live_values(Pattern::SphereTruchetSymmetry::SYMMETRIC)};
   /// Numeric source controls.
   static constexpr auto FIELDS = std::array{
       Field<SphericalTruchetSourceParams>{
@@ -369,7 +372,8 @@ struct SphericalTruchetSourceParams : Pattern::SphereTruchetParams {
           static_cast<uint8_t>(Pattern::SphereTruchetSymmetry::SYMMETRIC)},
       TopologyField<SphericalTruchetSourceParams>{
           "style", &SphericalTruchetSourceParams::style, STYLE_IDS,
-          static_cast<uint8_t>(Pattern::SphereTruchetStyle::FRAMED_MEDALLIONS)},
+          static_cast<uint8_t>(Pattern::SphereTruchetStyle::FRAMED_MEDALLIONS),
+          false, SYMMETRIC_GATE},
       TopologyField<SphericalTruchetSourceParams>{
           "output", &SphericalTruchetSourceParams::output, OUTPUT_IDS,
           static_cast<uint8_t>(Pattern::SphereTruchetOutput::RIBBONS)},
@@ -411,6 +415,10 @@ struct SphericalKnotworkSourceParams : Pattern::SphereKnotworkParams {
   /// Activation of the random-face seed slider.
   static constexpr TopologyGate RANDOM_GATE{
       "symmetry", live_values(Pattern::KnotworkSymmetry::RANDOM)};
+  /// Activation of the multi-band motif dropdown (four or six ports).
+  static constexpr TopologyGate MULTI_BAND_GATE{
+      "ports",
+      live_values(Pattern::KnotworkPorts::FOUR, Pattern::KnotworkPorts::SIX)};
   /// Numeric source controls.
   static constexpr auto FIELDS = std::array{
       Field<SphericalKnotworkSourceParams>{
@@ -446,7 +454,8 @@ struct SphericalKnotworkSourceParams : Pattern::SphereKnotworkParams {
           static_cast<uint8_t>(Pattern::KnotworkCurve::CELTIC)},
       TopologyField<SphericalKnotworkSourceParams>{
           "motif", &SphericalKnotworkSourceParams::motif, MOTIF_IDS,
-          static_cast<uint8_t>(Pattern::KnotworkMotif::PARALLEL)},
+          static_cast<uint8_t>(Pattern::KnotworkMotif::PARALLEL), false,
+          MULTI_BAND_GATE},
       TopologyField<SphericalKnotworkSourceParams>{
           "output", &SphericalKnotworkSourceParams::output, OUTPUT_IDS,
           static_cast<uint8_t>(Pattern::KnotworkOutput::RIBBONS)},
