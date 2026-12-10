@@ -217,9 +217,8 @@ inline HS_FLASH_MEMBER void build_quad_solid_table(QuadGridSolid solid,
     table.selectors[f] = selector;
     table.quad_offsets[f] = table.quad_count;
 
-    // Project corners onto the exact face plane so dot(v, selector) == 1.
     const auto on_plane = [&](const math::Vector &v) {
-      return v + normal * (height - math::dot(normal, v));
+      return v * (1.0f / math::dot(v, selector));
     };
 
     if (sides == 4) {
@@ -257,7 +256,8 @@ inline HS_FLASH_MEMBER void build_quad_solid_table(QuadGridSolid solid,
       const math::Vector &v3 = verts[(best + 3) & 3];
       const uint8_t q = table.quad_count++;
       table.quads[q] = make_quad_homography(v0, v1, v2, v3, selector);
-      quad_corners[q].corners = {v0, v1, v2, v3};
+      quad_corners[q].corners = {v0.normalized(), v1.normalized(),
+                                 v2.normalized(), v3.normalized()};
       table.quad_counts[f] = 1;
     } else {
       // Ortho barycentric kite split: K congruent kites per K-gon face.
@@ -280,7 +280,9 @@ inline HS_FLASH_MEMBER void build_quad_solid_table(QuadGridSolid solid,
         const uint8_t q = table.quad_count++;
         table.quads[q] =
             make_quad_homography(plane_center, m_prev, curr, m_next, selector);
-        quad_corners[q].corners = {plane_center, m_prev, curr, m_next};
+        quad_corners[q].corners = {plane_center.normalized(),
+                                   m_prev.normalized(), curr.normalized(),
+                                   m_next.normalized()};
       }
     }
     face_start += sides;

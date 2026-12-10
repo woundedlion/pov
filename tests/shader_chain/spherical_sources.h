@@ -1346,7 +1346,48 @@ inline void test_shader_chain_spherical_knotwork_policy() {
   }
 }
 
-/** @brief Strands alternate over and under across every cube edge at odd and even densities. */
+/** @brief Checks that matching quad-edge strand centers share a sphere ray.
+ * @param table Quad geometry and projective maps.
+ * @param density Cells per quad edge. */
+inline void
+check_truchet_quad_edge_centers(const Pattern::QuadSolidTable &table,
+                                int density) {
+  const auto direction = [&](uint8_t face, int edge, float t) {
+    const math::UnitSquarePoint uv[] = {
+        {t, 0.0f}, {1.0f, t}, {1.0f - t, 1.0f}, {0.0f, 1.0f - t}};
+    const auto &q = table.quads[face];
+    const auto ray =
+        math::cross(q.hu - q.hw * uv[edge].u, q.hv - q.hw * uv[edge].v);
+    return (math::dot(ray, q.hw) < 0.0f ? ray * -1.0f : ray).normalized();
+  };
+
+  int matching_edges = 0;
+  for (uint8_t a = 0; a < table.quad_count; ++a) {
+    for (int edge_a = 0; edge_a < 4; ++edge_a) {
+      const auto start = direction(a, edge_a, 0.0f);
+      const auto end = direction(a, edge_a, 1.0f);
+      for (uint8_t b = a + 1u; b < table.quad_count; ++b) {
+        for (int edge_b = 0; edge_b < 4; ++edge_b) {
+          if ((start - direction(b, edge_b, 1.0f)).length() > 0.01f ||
+              (end - direction(b, edge_b, 0.0f)).length() > 0.01f)
+            continue;
+          ++matching_edges;
+          for (int cell = 0; cell < density; ++cell) {
+            const float t =
+                (static_cast<float>(cell) + 0.5f) / static_cast<float>(density);
+            HS_EXPECT_LT(
+                (direction(a, edge_a, t) - direction(b, edge_b, 1.0f - t))
+                    .length(),
+                1.0e-5f);
+          }
+        }
+      }
+    }
+  }
+  HS_EXPECT_EQ(matching_edges, 2 * table.quad_count);
+}
+
+/** @brief Strands align and alternate across shared quad edges at odd and even densities. */
 inline void test_shader_chain_truchet_weave_across_cube_edges() {
   using Model = In::Op::SampleSphericalTruchet;
   Model::Params params{};
@@ -1393,6 +1434,7 @@ inline void test_shader_chain_truchet_weave_across_cube_edges() {
         Pattern::quad_solid_table(static_cast<Pattern::QuadGridSolid>(solid));
     for (int density : {3, 4}) {
       HS_CONTEXT("quad_weave_density", density);
+      check_truchet_quad_edge_centers(*tbl, density);
       int straddles = 0;
       for (int i = 0; i < 8192; ++i) {
         const math::Vector d = math::fib_spiral(8192, 0.41f, i);
