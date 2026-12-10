@@ -50,14 +50,16 @@ inline float read_float_field(const emscripten::val &obj, const char *key,
 }
 
 /**
- * @brief Reads an integer parameter from JavaScript.
+ * @brief Reads an unsigned parameter without narrowing overflow.
+ * @tparam UInt Destination integer type.
  * @param obj JavaScript parameter object.
  * @param key Property name.
  * @param fallback Value when the property cannot be represented as an int.
- * @return Numeric property truncated toward zero, or the fallback.
+ * @return Truncated property value clamped to the destination range, or the fallback.
  */
-inline int read_int_field(const emscripten::val &obj, const char *key,
-                          int fallback) {
+template <typename UInt>
+inline UInt read_bounded_uint_field(const emscripten::val &obj, const char *key,
+                                    UInt fallback) {
   const emscripten::val v = obj[key];
   if (!v.isNumber())
     return fallback;
@@ -65,7 +67,8 @@ inline int read_int_field(const emscripten::val &obj, const char *key,
   if (!std::isfinite(d) || d < std::numeric_limits<int>::min() ||
       d > std::numeric_limits<int>::max())
     return fallback;
-  return static_cast<int>(d);
+  return static_cast<UInt>(std::clamp(
+      d, 0.0, static_cast<double>(std::numeric_limits<UInt>::max())));
 }
 
 /**
@@ -293,12 +296,9 @@ inline Animation::BranchingParams decode_params(const emscripten::val &js) {
       read_str_field(js, "growthMode", "continuous"), p.growth_mode);
   p.root_layout = parse_root_layout(read_str_field(js, "rootLayout", "bipolar"),
                                     p.root_layout);
-  p.seeds = static_cast<uint8_t>(
-      std::clamp(read_int_field(js, "rootCount", p.seeds), 1, 16));
-  p.max_depth = static_cast<uint8_t>(
-      std::clamp(read_int_field(js, "maxDepth", p.max_depth), 1, 9));
-  p.branches = static_cast<uint8_t>(
-      std::clamp(read_int_field(js, "childCount", p.branches), 1, 6));
+  p.seeds = read_bounded_uint_field(js, "rootCount", p.seeds);
+  p.max_depth = read_bounded_uint_field(js, "maxDepth", p.max_depth);
+  p.branches = read_bounded_uint_field(js, "childCount", p.branches);
   p.branch_angle_rad =
       read_float_field(js, "branchAngle",
                        p.branch_angle_rad * (180.0f / math::PI_F)) *
@@ -314,10 +314,8 @@ inline Animation::BranchingParams decode_params(const emscripten::val &js) {
       read_float_field(js, "terminationChance", p.termination_chance);
   p.midpoint_mode = parse_midpoint_mode(
       read_str_field(js, "midpointMode", "lightning"), p.midpoint_mode);
-  p.subdivisions = static_cast<uint8_t>(
-      std::clamp(read_int_field(js, "subdivisions", p.subdivisions), 0, 8));
-  p.fork_depth = static_cast<uint8_t>(
-      std::clamp(read_int_field(js, "forkDepth", p.fork_depth), 0, 5));
+  p.subdivisions = read_bounded_uint_field(js, "subdivisions", p.subdivisions);
+  p.fork_depth = read_bounded_uint_field(js, "forkDepth", p.fork_depth);
   p.jaggedness = read_float_field(js, "jaggedness", p.jaggedness);
   p.roughness = read_float_field(js, "roughness", p.roughness);
   p.midpoint_fork = read_float_field(js, "midpointForkChance", p.midpoint_fork);
@@ -326,8 +324,8 @@ inline Animation::BranchingParams decode_params(const emscripten::val &js) {
   p.tropism = read_float_field(js, "tropism", p.tropism);
   p.growth_speed = read_float_field(js, "growthSpeed", p.growth_speed);
   p.spawn_rate = read_float_field(js, "spawnRate", p.spawn_rate);
-  p.max_active_tips = static_cast<uint16_t>(std::clamp(
-      read_int_field(js, "maxActiveTips", p.max_active_tips), 1, 512));
+  p.max_active_tips =
+      read_bounded_uint_field(js, "maxActiveTips", p.max_active_tips);
   p.fade_curve = parse_fade_curve(read_str_field(js, "fadeCurve", "afterglow"),
                                   p.fade_curve);
   p.fade_seconds = read_float_field(js, "fadeDuration", p.fade_seconds);
@@ -341,8 +339,7 @@ inline Animation::BranchingParams decode_params(const emscripten::val &js) {
   p.noise_scale = read_float_field(js, "noiseScale", p.noise_scale);
   p.noise_strength = read_float_field(js, "noiseStrength", p.noise_strength);
   p.noise_speed = read_float_field(js, "noiseSpeed", p.noise_speed);
-  p.octaves = static_cast<uint8_t>(
-      std::clamp(read_int_field(js, "octaves", p.octaves), 1, 5));
+  p.octaves = read_bounded_uint_field(js, "octaves", p.octaves);
   p.lacunarity = read_float_field(js, "lacunarity", p.lacunarity);
   p.gain = read_float_field(js, "gain", p.gain);
   p.smoothing = read_float_field(js, "smoothing", p.smoothing);
