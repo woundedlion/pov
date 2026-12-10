@@ -506,7 +506,6 @@ export function checkEngine(module, bindingsSource, typesSource) {
       const phase = branch.noisePhase();
       branch.fillBackdropField(4, 2, phase);
       sampleSimple(branch, 'BranchGrowthSession');
-      call(branch, 'BranchGrowthSession', 'sampleTangentField', 1, 0, 0, 0, 1, 0, phase, true);
     } finally {
       branch.delete();
     }

@@ -404,17 +404,6 @@ public:
   }
 
   /**
-   * @brief Stops growing chains at their current hop and starts new roots.
-   * @param params Workbench parameters for the structural update.
-   * @return APPLIED, or MALFORMED_PAYLOAD with nothing changed when @p params
-   *         cannot be cloned.
-   */
-  ParamSetResult commitStructural(const ObjectValue &params) {
-    return with_decoded_params(
-        params, [this](const auto &p) { sim->commit_structural(p); });
-  }
-
-  /**
    * @brief Advances simulation time.
    * @param frames Positive frame delta, which may be fractional.
    */
@@ -662,49 +651,6 @@ public:
   }
 
   /**
-   * @brief Samples the active scalar noise field on the unit sphere.
-   * @param x X component of the sample direction.
-   * @param y Y component of the sample direction.
-   * @param z Z component of the sample direction.
-   * @param phase Noise loop phase in turns.
-   * @return Scalar noise in [-1, 1].
-   */
-  float sampleNoiseScalar(float x, float y, float z, float phase) const {
-    const math::Vector loop = math::noise_sphere_loop_offset(phase);
-    return sim->noise_field().sample_scalar(math::Vector(x, y, z).normalized(),
-                                            sim->active_params().noise_scale,
-                                            loop);
-  }
-
-  /**
-   * @brief Samples scalar noise and tangent flow at a sphere point.
-   * @param px X component of the sample direction.
-   * @param py Y component of the sample direction.
-   * @param pz Z component of the sample direction.
-   * @param hx X component of the tangent heading.
-   * @param hy Y component of the tangent heading.
-   * @param hz Z component of the tangent heading.
-   * @param phase Noise loop phase in turns.
-   * @param need_grad Whether to compute flow components.
-   * @return Scalar sample and flow along the heading and its lateral direction.
-   */
-  BranchTangentSampleValue sampleTangentField(float px, float py, float pz,
-                                              float hx, float hy, float hz,
-                                              float phase,
-                                              bool need_grad) const {
-    float scalar = 0.0f, fh = 0.0f, fb = 0.0f;
-    sim->noise_field().sample_tangent_field(
-        math::Vector(px, py, pz).normalized(),
-        math::Vector(hx, hy, hz).normalized(), sim->active_params().noise_scale,
-        math::noise_sphere_loop_offset(phase), need_grad, scalar, fh, fb);
-    emscripten::val out = emscripten::val::object();
-    out.set("scalar", scalar);
-    out.set("flowH", fh);
-    out.set("flowB", fb);
-    return BranchTangentSampleValue(out);
-  }
-
-  /**
    * @brief Fills a grayscale RGBA equirectangular noise texture.
    * @details The view is empty when either dimension is outside [1, 4096].
    * @param width Texture width in pixels.
@@ -797,7 +743,6 @@ inline void bind_branch_growth() {
       .constructor<float>()
       .function("regrow", &BranchGrowthSession::regrow)
       .function("setParams", &BranchGrowthSession::setParams)
-      .function("commitStructural", &BranchGrowthSession::commitStructural)
       .function("advance", &BranchGrowthSession::advance)
       .function("noisePhase", &BranchGrowthSession::noisePhase)
       .function("setNoisePhase", &BranchGrowthSession::setNoisePhase)
@@ -811,7 +756,5 @@ inline void bind_branch_growth() {
       .function("segExtraView", &BranchGrowthSession::segExtraView)
       .function("tipPosView", &BranchGrowthSession::tipPosView)
       .function("fillBackdropField", &BranchGrowthSession::fillBackdropField)
-      .function("backdropView", &BranchGrowthSession::backdropView)
-      .function("sampleNoiseScalar", &BranchGrowthSession::sampleNoiseScalar)
-      .function("sampleTangentField", &BranchGrowthSession::sampleTangentField);
+      .function("backdropView", &BranchGrowthSession::backdropView);
 }

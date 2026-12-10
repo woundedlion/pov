@@ -57,7 +57,6 @@ HS_TS_PAYLOAD(EffectIdentitiesValue)
 HS_TS_PAYLOAD(BranchGrowthStatsValue)
 HS_TS_PAYLOAD(Float32ViewValue)
 HS_TS_PAYLOAD(Uint8ViewValue)
-HS_TS_PAYLOAD(BranchTangentSampleValue)
 
 #undef HS_TS_PAYLOAD
 
@@ -153,7 +152,4 @@ inline void bind_ts_types() {
   emscripten::register_type<Float32ViewValue>("Float32ViewValue",
                                               R"(Float32Array)");
   emscripten::register_type<Uint8ViewValue>("Uint8ViewValue", R"(Uint8Array)");
-  emscripten::register_type<BranchTangentSampleValue>(
-      "BranchTangentSampleValue",
-      R"({scalar: number; flowH: number; flowB: number})");
 }

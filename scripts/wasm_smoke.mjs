@@ -293,7 +293,7 @@ async function main(probe) {
       {
         const branch = new Module.BranchGrowthSession(16);
         try {
-          for (const method of ['regrow', 'setParams', 'commitStructural']) {
+          for (const method of ['regrow', 'setParams']) {
             for (const input of [throwing, revoked.proxy, { seed: 7, invalid() {} }]) {
               if (branch[method](input) !== Module.ParamSetResult.MALFORMED_PAYLOAD)
                 fail(`payload clone: branch ${method} accepted an uncloneable payload`);
