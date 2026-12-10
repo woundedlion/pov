@@ -527,26 +527,30 @@ using Projection::CUBED_SPHERE_LAYOUT_IDS;
 
 /** @brief Parameter family of project.cubed-sphere.v1. */
 struct CubedSphereChainParams : RegularProjectChainParams {
+  uint8_t solid = 0;  /**< Pattern::QuadGridSolid selector. */
   uint8_t layout = 0; /**< 0 unfolded, 1 D4-folded. */
 
   static constexpr auto TOPOLOGY =
       projection_frame_topology<CubedSphereChainParams>(
+          TopologyField<CubedSphereChainParams>{
+              "solid", &CubedSphereChainParams::solid,
+              Pattern::QUAD_GRID_SOLID_IDS, 0},
           TopologyField<CubedSphereChainParams>{"layout",
                                                 &CubedSphereChainParams::layout,
                                                 CUBED_SPHERE_LAYOUT_IDS, 0});
 };
 static_assert(appended_block_size_matches<CubedSphereChainParams,
-                                          RegularProjectChainParams, 1>(),
+                                          RegularProjectChainParams, 2>(),
               "appended parameter block must have the expected rounded size");
 
-/** @brief SPHERE→PLANE crossing: equiangular cubed-sphere unit square. */
+/** @brief SPHERE→PLANE crossing: seam-free polyhedral quad/kite unit square. */
 struct ProjectCubedSphere
     : ProjectOpModel<ProjectCubedSphere,
                      ScaledProjectParams<CubedSphereChainParams>, true> {
   static constexpr const char *ID = "project.cubed-sphere.v1";
   static constexpr const char *NAME = "Cubed Sphere";
 
-  /** @brief Bounds the scaled cubed-sphere coordinates.
+  /** @brief Bounds the scaled polyhedral-grid coordinates.
    * @param params Projection controls.
    * @return Maximum plane radius. */
   static float plane_bound(const Params &params, float) {
@@ -556,17 +560,23 @@ struct ProjectCubedSphere
 
   static Prepared prepare(const FrameContext &ctx, const Params &params,
                           const State &state) {
+    HS_CHECK(params.solid < std::size(Pattern::QUAD_GRID_SOLID_IDS),
+             "project.cubed-sphere: invalid solid");
     HS_CHECK(params.layout < std::size(CUBED_SPHERE_LAYOUT_IDS),
              "project.cubed-sphere: invalid layout");
+    (void)Pattern::quad_solid_table(
+        static_cast<Pattern::QuadGridSolid>(params.solid));
     return ProjectOpModel::prepare(ctx, params, state);
   }
 
   static ProjectionResult project(const math::Vector &local,
                                   const Params &params,
                                   const Prepared &prepared) {
-    return Projection::cubed_sphere(local, prepared.meridian_cos,
-                                    prepared.meridian_sin, params.layout == 1,
-                                    params.coordinate_scale);
+    return Projection::cubed_sphere(
+        local, prepared.meridian_cos, prepared.meridian_sin, params.layout == 1,
+        params.coordinate_scale,
+        Pattern::quad_solid_table(
+            static_cast<Pattern::QuadGridSolid>(params.solid)));
   }
 };
 

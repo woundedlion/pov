@@ -10,10 +10,10 @@
 #include <cmath>
 #include <cstdint>
 
-#include "core/math/cube_projection.h"
 #include "core/math/scalar_kernels.h"
 #include "core/math/scalar_noise.h"
 #include "core/pattern/field.h"
+#include "core/pattern/polyhedron_quad_grid.h"
 
 namespace Pattern {
 
@@ -29,6 +29,8 @@ struct SphereTruchetParams {
   float seed = 0.0f;    ///< Rounded seed for deterministic tile orientation.
   float line_thickness = 0.10f; ///< Ribbon half-width in cell units.
   float line_softness = 0.03f;  ///< Ribbon fade width in cell units.
+  uint8_t solid =
+      static_cast<uint8_t>(QuadGridSolid::CUBE); ///< Base polyhedron solid.
   uint8_t output =
       static_cast<uint8_t>(SphereTruchetOutput::RIBBONS); ///< Scalar output.
 };
@@ -46,7 +48,8 @@ struct SphereTruchet {
 
   /** @brief Immutable prepared spherical Truchet controls. */
   struct Prepared {
-    int cells_per_face = 4; ///< Integer subdivisions per cube face edge.
+    const QuadSolidTable *table = nullptr; ///< Cached solid table, null = cube.
+    int cells_per_face = 4; ///< Integer subdivisions per quad face edge.
     float weave = 0.5f;     ///< Crossing-tile probability in [0, 1].
     uint32_t seed = 0;      ///< Orientation hash stream.
     float inner = 0.07f;    ///< Distance where inward fade starts.
@@ -60,6 +63,7 @@ struct SphereTruchet {
      * @param params Passive Truchet controls. */
     explicit Prepared(const Params &params) {
       HS_CHECK(valid(params), "sphere truchet: invalid parameters");
+      table = quad_solid_table(static_cast<QuadGridSolid>(params.solid));
       cells_per_face = static_cast<int>(lroundf(params.density));
       weave = params.weave;
       seed = static_cast<uint32_t>(lroundf(params.seed));
@@ -80,6 +84,8 @@ struct SphereTruchet {
                               SPHERE_TRUCHET_LINE_THICKNESS) &&
            parameter_in_range(params.line_softness,
                               SPHERE_TRUCHET_LINE_SOFTNESS) &&
+           params.solid <=
+               static_cast<uint8_t>(QuadGridSolid::DELTOIDAL_HEXECONTAHEDRON) &&
            params.output <= static_cast<uint8_t>(SphereTruchetOutput::PHASE);
   }
 
@@ -94,8 +100,8 @@ struct SphereTruchet {
    * @return Field value and alpha coverage, each in [0, 1]. */
   HS_HOT_INLINE static Sample sample(const Coordinate &coordinate,
                                      const Prepared &prepared) {
-    const math::CubeGridSample cell = math::project_equiangular_cube_grid(
-        coordinate.value(), prepared.cells_per_face);
+    const QuadGridSample cell = project_quad_solid_grid(
+        coordinate.value(), prepared.table, prepared.cells_per_face);
     const uint32_t cell_key = (static_cast<uint32_t>(cell.face) << 16u) |
                               (static_cast<uint32_t>(cell.cell_y) << 8u) |
                               static_cast<uint32_t>(cell.cell_x);
@@ -111,11 +117,8 @@ struct SphereTruchet {
     const float inv_outer = outer > 1.0e-4f ? 1.0f / outer : 0.0f;
 
     if (crossing) {
-      // Face parity offsets make H/V over-under alternate across all 12 cube
-      // edges for even densities, accounting for u/v swaps on +-Y boundaries.
-      static constexpr uint8_t FACE_PARITY[6] = {0, 0, 0, 0, 1, 1};
       const bool horizontal_over =
-          ((cell.cell_x + cell.cell_y + FACE_PARITY[cell.face]) & 1u) == 0u;
+          ((cell.cell_x + cell.cell_y + cell.parity) & 1u) == 0u;
       const float d_over = fabsf((horizontal_over ? fy : fx) - 0.5f);
       const float d_under = fabsf((horizontal_over ? fx : fy) - 0.5f);
       if (prepared.output == SphereTruchetOutput::REGIONS) {

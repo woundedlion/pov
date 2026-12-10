@@ -314,6 +314,8 @@ struct SphericalTruchetSourceParams : Pattern::SphereTruchetParams {
 
   static constexpr const char *OPERATOR_ID =
       "sample.spherical-truchet.v1"; ///< Catalog identity.
+  /// Base polyhedron choices.
+  static constexpr auto &SOLID_IDS = Pattern::QUAD_GRID_SOLID_IDS;
   /// Scalar output choices.
   static constexpr const char *OUTPUT_IDS[] = {"ribbons", "regions", "phase"};
   static_assert(std::size(OUTPUT_IDS) ==
@@ -346,8 +348,11 @@ struct SphericalTruchetSourceParams : Pattern::SphereTruchetParams {
           "Line Softness", Pattern::SPHERE_TRUCHET_LINE_SOFTNESS.min,
           Pattern::SPHERE_TRUCHET_LINE_SOFTNESS.max, FieldCurve::LOG_POSITIVE},
   };
-  /// Scalar output selector.
+  /// Solid and scalar output selectors.
   static constexpr auto TOPOLOGY = std::array{
+      TopologyField<SphericalTruchetSourceParams>{
+          "solid", &SphericalTruchetSourceParams::solid, SOLID_IDS,
+          static_cast<uint8_t>(Pattern::QuadGridSolid::CUBE)},
       TopologyField<SphericalTruchetSourceParams>{
           "output", &SphericalTruchetSourceParams::output, OUTPUT_IDS,
           static_cast<uint8_t>(Pattern::SphereTruchetOutput::RIBBONS)},

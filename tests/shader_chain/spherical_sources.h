@@ -1140,6 +1140,31 @@ inline void test_shader_chain_spherical_truchet_policy() {
       Model::run({math::Vector(1.0f, 0.02f, 0.02f).normalized(), 0.0f}, {},
                  params, soft_prepared);
   HS_EXPECT_EQ(soft_corner.coverage, 0.0f);
+
+  // Every equipped registry solid builds cleanly and produces bounded samples.
+  params.weave = 0.5f;
+  params.density = 2.0f;
+  params.line_thickness = 0.12f;
+  params.line_softness = 0.04f;
+  for (uint8_t solid = 0;
+       solid <=
+       static_cast<uint8_t>(Pattern::QuadGridSolid::DELTOIDAL_HEXECONTAHEDRON);
+       ++solid) {
+    HS_CONTEXT("quad_solid", static_cast<int>(solid));
+    params.solid = solid;
+    const auto solid_prep = Model::prepare({}, params, {});
+    bool saw_covered = false;
+    bool saw_empty = false;
+    for (const auto &view : sweep_views()) {
+      const auto sample = Model::run({view, 0.0f}, {}, params, solid_prep);
+      HS_EXPECT_TRUE(sample.value >= 0.0f && sample.value <= 1.0f);
+      HS_EXPECT_TRUE(sample.coverage >= 0.0f && sample.coverage <= 1.0f);
+      saw_covered |= sample.coverage > 0.5f;
+      saw_empty |= sample.coverage == 0.0f;
+    }
+    HS_EXPECT_TRUE(saw_covered);
+    HS_EXPECT_TRUE(saw_empty);
+  }
 }
 
 } // namespace hs_test::shader_chain_tests

@@ -7,6 +7,7 @@
 #include "core/math/cube_projection.h"
 #include "core/math/polyhedral_atlas.h"
 #include "core/mesh/solid_tables.h"
+#include "core/pattern/polyhedron_quad_grid.h"
 #include "core/render/pullback/contract.h"
 #include "core/render/pullback/fields.h"
 
@@ -509,21 +510,24 @@ polyhedral_atlas(const math::Vector &input, float meridian_cos,
                      coordinate_scale);
 }
 
-/** @brief Equiangular cubed-sphere projection onto the unit square [0, 1]^2.
+/** @brief Equiangular quad-solid projection onto the unit square [0, 1]^2.
  * @param input Unit direction in the projection frame.
  * @param meridian_cos Cosine of the central meridian.
  * @param meridian_sin Sine of the central meridian.
  * @param folded Fold each face into the D4 eighth-triangle for seam-free cuts.
  * @param coordinate_scale Factor applied to the plane coordinates.
+ * @param table Cached quad table from Pattern::quad_solid_table(), or null for
+ *              the cube fast path.
  * @return Plane coordinates and face provenance. */
 __attribute__((always_inline)) inline ProjectionResult
 cubed_sphere(const math::Vector &input, float meridian_cos, float meridian_sin,
-             bool folded, float coordinate_scale) {
+             bool folded, float coordinate_scale,
+             const Pattern::QuadSolidTable *table = nullptr) {
   const math::Vector rotated(input.x * meridian_cos + input.z * meridian_sin,
                              input.y,
                              input.z * meridian_cos - input.x * meridian_sin);
-  const math::EquiangularCubeFace face =
-      math::project_equiangular_cube_face(rotated);
+  const Pattern::QuadFaceSample face =
+      Pattern::project_quad_solid_face(rotated, table);
   if (folded) {
     const math::UnitSquarePoint pt = math::fold_unit_square_d4(face.u, face.v);
     return {math::Complex(pt.u * coordinate_scale, pt.v * coordinate_scale),
