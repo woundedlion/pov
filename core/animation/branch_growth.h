@@ -3751,6 +3751,23 @@ private:
                   .is_relay_leader = is_relay_leader});
   }
 
+  /// @brief Captures the tip's current block generation and last owned node.
+  /// @param tip Parent tip.
+  /// @return Parent block, run and node link.
+  HS_HOT_INLINE ParentLink parent_link(const BranchTip &tip) const {
+    ParentLink link{.slot = tip.block_slot, .run = tip.run_index};
+    if (tip.block_slot < static_cast<uint16_t>(BLOCK_CAP)) {
+      const auto &handle = handles[tip.block_slot];
+      link.generation = handle.generation;
+      if (handle.state != 0u) {
+        link.node = static_cast<uint8_t>(
+            run_header(*block_at(tip.block_slot), tip.run_index).node_count -
+            1u);
+      }
+    }
+    return link;
+  }
+
   HS_FLASH_MEMBER void split_tip(const BranchTip &parent, uint16_t room,
                                  uint32_t split_q8) {
     const uint8_t count = static_cast<uint8_t>(
@@ -3774,17 +3791,7 @@ private:
     const bool is_lateral =
         count > 1u &&
         branch_seeded_unit(parent.node_seed, 11u) < params.leader_bias;
-    const uint8_t p_gen = parent.block_slot < static_cast<uint16_t>(BLOCK_CAP)
-                              ? handles[parent.block_slot].generation
-                              : 0u;
-    const uint8_t p_last_node =
-        parent.block_slot < static_cast<uint16_t>(BLOCK_CAP) &&
-                handles[parent.block_slot].state != 0u
-            ? static_cast<uint8_t>(
-                  run_header(*block_at(parent.block_slot), parent.run_index)
-                      .node_count -
-                  1u)
-            : 0u;
+    const ParentLink link = parent_link(parent);
 
     bool spawned_leader = false;
     for (uint8_t k = 0u; k < count; ++k) {
@@ -3863,10 +3870,7 @@ private:
                     .can_apical_split = true,
                     .is_relay_leader = child_leader,
                     .relay_gen = parent.relay_gen,
-                    .parent = {.slot = parent.block_slot,
-                               .generation = p_gen,
-                               .run = parent.run_index,
-                               .node = p_last_node},
+                    .parent = link,
                     .initial_ang_vel = parent.ang_vel * 0.45f});
     }
   }
@@ -3893,17 +3897,7 @@ private:
                              : powf(0.92f, static_cast<float>(relay_gen % 4u)));
     const bool can_split = params.root_layout != BranchRootLayout::LOOP &&
                            params.root_layout != BranchRootLayout::CAGE;
-    const uint8_t p_gen = leaf.block_slot < static_cast<uint16_t>(BLOCK_CAP)
-                              ? handles[leaf.block_slot].generation
-                              : 0u;
-    const uint8_t p_last_node =
-        leaf.block_slot < static_cast<uint16_t>(BLOCK_CAP) &&
-                handles[leaf.block_slot].state != 0u
-            ? static_cast<uint8_t>(
-                  run_header(*block_at(leaf.block_slot), leaf.run_index)
-                      .node_count -
-                  1u)
-            : 0u;
+    const ParentLink link = parent_link(leaf);
 
     launch_chain(
         p, h,
@@ -3918,10 +3912,7 @@ private:
          .can_apical_split = can_split,
          .is_relay_leader = true,
          .relay_gen = relay_gen,
-         .parent = {.slot = leaf.block_slot,
-                    .generation = p_gen,
-                    .run = leaf.run_index,
-                    .node = p_last_node},
+         .parent = link,
          .initial_ang_vel = leaf.ang_vel * 0.35f});
   }
 
