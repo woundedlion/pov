@@ -654,22 +654,29 @@ struct SphereKnotwork {
       return (near[j].tx * near[i].ty - near[j].ty * near[i].tx) > 0.05f;
     };
 
+    // A strand only casts an underpass shadow if it is not itself covered at
+    // this pixel by a strand passing over it (prevents cyclic black blotches
+    // when thick ribbons overlap while preserving all basketweave gaps).
+    uint16_t occluded_mask = 0u;
+    for (int j = 0; j < near_count; ++j) {
+      for (int k = 0; k < near_count; ++k) {
+        if (k != j && near[k].dist < outer && strand_over(k, j)) {
+          occluded_mask = static_cast<uint16_t>(occluded_mask | (1u << j));
+          break;
+        }
+      }
+    }
+
     float coverage = 0.0f;
     float phase = 0.0f;
     float d_active = outer;
-    float best_raw = 0.0f;
-    int best_raw_idx = -1;
     for (int i = 0; i < near_count; ++i) {
       const float a_i = 1.0f - math::smooth_ramp(inner, outer, near[i].dist);
       if (a_i <= 0.0f)
         continue;
-      if (a_i > best_raw) {
-        best_raw = a_i;
-        best_raw_idx = i;
-      }
       float vis = a_i;
       for (int j = 0; j < near_count; ++j) {
-        if (j == i || !strand_over(j, i))
+        if (j == i || (occluded_mask & (1u << j)) != 0u || !strand_over(j, i))
           continue;
         const float under_progress =
             1.0f - hs::clamp((near[j].dist - outer * 0.85f) / span, 0.0f, 1.0f);
@@ -679,38 +686,6 @@ struct SphereKnotwork {
         coverage = vis;
         phase = near[i].t;
         d_active = near[i].dist;
-      }
-    }
-
-    // Break 3-way cyclic occlusion (e.g. triangle centers) only when every
-    // occluder of the closest strand sits inside core_limit and is itself
-    // erased inside core_limit — never in an underpass gap next to a strand.
-    if (best_raw_idx >= 0 && coverage < 0.05f * best_raw && near_count >= 3) {
-      const float core_limit = outer * 0.85f;
-      bool all_occluders_erased = true;
-      for (int j = 0; j < near_count; ++j) {
-        if (j == best_raw_idx || !strand_over(j, best_raw_idx))
-          continue;
-        if (near[j].dist >= core_limit) {
-          all_occluders_erased = false;
-          break;
-        }
-        bool j_erased = false;
-        for (int k = 0; k < near_count; ++k) {
-          if (k != j && near[k].dist < core_limit && strand_over(k, j)) {
-            j_erased = true;
-            break;
-          }
-        }
-        if (!j_erased) {
-          all_occluders_erased = false;
-          break;
-        }
-      }
-      if (all_occluders_erased) {
-        coverage = best_raw;
-        phase = near[best_raw_idx].t;
-        d_active = near[best_raw_idx].dist;
       }
     }
 
