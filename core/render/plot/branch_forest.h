@@ -186,9 +186,7 @@ struct BranchForest {
     const uint32_t frame_start_q8 = forest.frame_start_q8();
     const uint32_t eval_q8 =
         eval_time_q8.has_value() ? *eval_time_q8 : forest.frame_end_q8();
-    const float frame_span_frames =
-        static_cast<float>(static_cast<int32_t>(eval_q8 - frame_start_q8)) *
-        INV_TIME_SCALE;
+    const float frame_span_frames = frames_between(eval_q8, frame_start_q8);
 
     const ClipRegion &cr = canvas.clip();
     const bool clip_active = !cr.is_full();
@@ -207,17 +205,16 @@ struct BranchForest {
                            const ChainSlice &slice) HS_HOT_INLINE {
       const float slot_run_id =
           static_cast<float>((static_cast<uint32_t>(b->slot) << 8) | head_r);
-      const BranchChainMeta meta{
-          .block_slot = b->slot,
-          .head_run = head_r,
-          .generation = slice.generation,
-          .depth_norm_scale = b->depth_norm_scale_u8,
-          .fade_curve = b->fade_curve(),
-          .life_frames = static_cast<float>(slice.life_q8) * INV_TIME_SCALE,
-          .frame_span_frames = frame_span_frames,
-          .energy = slice.energy,
-          .root_hue = b->root_hue(),
-          .depth_norm = slice.depth_norm};
+      const BranchChainMeta meta{.block_slot = b->slot,
+                                 .head_run = head_r,
+                                 .generation = slice.generation,
+                                 .depth_norm_scale = b->depth_norm_scale_u8,
+                                 .fade_curve = b->fade_curve(),
+                                 .life_frames = life_frames(slice.life_q8),
+                                 .frame_span_frames = frame_span_frames,
+                                 .energy = slice.energy,
+                                 .root_hue = b->root_hue(),
+                                 .depth_norm = slice.depth_norm};
       bind_chain(meta);
       if (slice.vis_start == slice.vis_end) {
         if (!slice.keep_root)
@@ -227,9 +224,7 @@ struct BranchForest {
         Fragment frag;
         frag.pos = to_world(only.pos);
         frag.v0 = 1.0f;
-        frag.v1 = static_cast<float>(
-                      static_cast<int32_t>(frame_start_q8 - only.birth_q8)) *
-                  INV_TIME_SCALE;
+        frag.v1 = frames_between(frame_start_q8, only.birth_q8);
         frag.v2 = slot_run_id;
         frag.v3 = only.noise_unit;
         frag.age = 0.0f;
@@ -272,9 +267,7 @@ struct BranchForest {
           } else {
             f.v0 = static_cast<float>(g) * inv_prog_denom;
           }
-          f.v1 = static_cast<float>(
-                     static_cast<int32_t>(frame_start_q8 - dn.birth_q8)) *
-                 INV_TIME_SCALE;
+          f.v1 = frames_between(frame_start_q8, dn.birth_q8);
           f.v2 = slot_run_id;
           f.v3 = dn.noise_unit;
           f.age = 0.0f;
@@ -393,13 +386,12 @@ struct BranchForest {
                     EdgeWorldsheet::normalize(end_pose.apply(only.pos));
                 const math::Vector w_start =
                     EdgeWorldsheet::normalize(start_pose.apply(only.pos));
-                const float age_start = static_cast<float>(static_cast<int32_t>(
-                                            frame_start_q8 - only.birth_q8)) *
-                                        INV_TIME_SCALE;
+                const BranchChainAttr attr =
+                    node_attr(base_attr, frame_start_q8, only);
                 auto start_fn = [&]() HS_HOT_INLINE { return w_start; };
                 auto root_shade = [&](float time) HS_HOT_INLINE {
-                  return shade_sample(base_attr, age_start, only.noise_unit,
-                                      time);
+                  return shade_sample(attr, attr.age_start_frames,
+                                      attr.noise_unit, time);
                 };
                 draw.point_route().plot(point_sink, canvas, w_end, start_fn,
                                         root_shade);
@@ -537,6 +529,16 @@ private:
   static constexpr float INV_TIME_SCALE =
       1.0f / static_cast<float>(Animation::BRANCH_TIME_SCALE);
 
+  static HS_HOT_INLINE float frames_between(uint32_t later_q8,
+                                            uint32_t earlier_q8) {
+    return static_cast<float>(static_cast<int32_t>(later_q8 - earlier_q8)) *
+           INV_TIME_SCALE;
+  }
+
+  static HS_HOT_INLINE float life_frames(uint32_t life_q8) {
+    return static_cast<float>(life_q8) * INV_TIME_SCALE;
+  }
+
   struct DecodedNode {
     math::Vector pos;
     uint32_t birth_q8 = 0u;
@@ -626,10 +628,10 @@ private:
 
   static HS_HOT_INLINE BranchChainAttr chain_attr(
       const Animation::BranchBlockHeader &block, const ChainSlice &slice) {
-    return BranchChainAttr::make(
-        0.0f, 0.0f, static_cast<float>(slice.life_q8) * INV_TIME_SCALE,
-        slice.generation, block.fade_curve(), block.depth_norm_scale_u8,
-        slice.energy_u8, block.root_hue_u8);
+    return BranchChainAttr::make(0.0f, 0.0f, life_frames(slice.life_q8),
+                                 slice.generation, block.fade_curve(),
+                                 block.depth_norm_scale_u8, slice.energy_u8,
+                                 block.root_hue_u8);
   }
 
   template <typename ShadeSampleFn>
@@ -647,9 +649,7 @@ private:
   static HS_HOT_INLINE BranchChainAttr node_attr(BranchChainAttr attr,
                                                  uint32_t frame_start_q8,
                                                  const DecodedNode &node) {
-    attr.age_start_frames = static_cast<float>(static_cast<int32_t>(
-                                frame_start_q8 - node.birth_q8)) *
-                            INV_TIME_SCALE;
+    attr.age_start_frames = frames_between(frame_start_q8, node.birth_q8);
     attr.noise_unit = node.noise_unit;
     return attr;
   }
