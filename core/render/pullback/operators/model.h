@@ -499,7 +499,7 @@ template <typename Model> consteval bool admissibility_curves_valid() {
                 }) {
     if constexpr (requires { Model::ADMISSIBILITY_CONVEXITY; })
       return std::string_view(Model::ADMISSIBILITY_CONVEXITY).size() > 0;
-    for (const auto &field : Model::Params::FIELDS)
+    for (const ParamFieldInfo &field : SCHEMA<Model>)
       if (field.curve != FieldCurve::SNAP)
         return false;
   }
