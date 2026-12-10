@@ -373,6 +373,17 @@ struct BranchJoinedEntry {
 };
 static_assert(sizeof(BranchJoinedEntry) == 2);
 
+namespace detail {
+
+/** @brief Total bytes preceding a Scan run's nodes.
+ * @param joined_cap Reserved joined-child slots.
+ * @return Bytes occupied by the group record and joined-child slots. */
+constexpr size_t scan_group_bytes(size_t joined_cap) {
+  return sizeof(BranchScanGroupRecord) + joined_cap * sizeof(BranchJoinedEntry);
+}
+
+} // namespace detail
+
 /** @brief Block header flags packed into BranchBlockHeader::flags. */
 enum BranchBlockFlags : uint8_t {
   BRANCH_BLOCK_CURVE_MASK = 0x03u, ///< Low 2 bits store BranchFadeCurve.
@@ -1236,9 +1247,7 @@ public:
             if (hdr->is_scan()) {
               const auto *grp = reinterpret_cast<const BranchScanGroupRecord *>(
                   pool_buf + off + cur_pay);
-              r_sz += sizeof(BranchScanGroupRecord) +
-                      static_cast<size_t>(grp->joined_cap) *
-                          sizeof(BranchJoinedEntry);
+              r_sz += detail::scan_group_bytes(grp->joined_cap);
             }
             r_sz += static_cast<size_t>(rh.node_count) * node_bytes;
             run_bytes[r - base_drop] = r_sz;
@@ -1299,9 +1308,8 @@ public:
                 const auto *grp =
                     reinterpret_cast<const BranchScanGroupRecord *>(
                         pool_buf + off + dst_pay);
-                const size_t n_base = dst_pay + sizeof(BranchScanGroupRecord) +
-                                      static_cast<size_t>(grp->joined_cap) *
-                                          sizeof(BranchJoinedEntry);
+                const size_t n_base =
+                    dst_pay + detail::scan_group_bytes(grp->joined_cap);
                 const uint8_t last_idx =
                     static_cast<uint8_t>(rh.node_count - 1u);
                 BranchScanNode last_sn{};
@@ -1645,8 +1653,7 @@ public:
       if (block.is_scan()) {
         const auto *grp = reinterpret_cast<const BranchScanGroupRecord *>(
             reinterpret_cast<const uint8_t *>(&block) + off);
-        off += sizeof(BranchScanGroupRecord) +
-               static_cast<size_t>(grp->joined_cap) * sizeof(BranchJoinedEntry);
+        off += detail::scan_group_bytes(grp->joined_cap);
       }
       off += static_cast<size_t>(rh.node_count) * node_bytes;
     }
@@ -1720,15 +1727,9 @@ public:
     HS_CHECK(block.is_scan(), "read_scan_node requires Scan block");
     const BranchRunHeader &rh = run_header(block, run_idx);
     HS_CHECK(node_idx < rh.node_count, "read_scan_node index out of range");
-    size_t off = run_payload_offset(block, run_idx);
-    const auto *grp = reinterpret_cast<const BranchScanGroupRecord *>(
-        reinterpret_cast<const uint8_t *>(&block) + off);
-    off += sizeof(BranchScanGroupRecord) +
-           static_cast<size_t>(grp->joined_cap) * sizeof(BranchJoinedEntry);
+    const RunNodes nodes = run_nodes(block, run_payload_offset(block, run_idx));
     BranchScanNode sn{};
-    std::memcpy(&sn,
-                reinterpret_cast<const uint8_t *>(&block) + off +
-                    static_cast<size_t>(node_idx) * sizeof(BranchScanNode),
+    std::memcpy(&sn, nodes.base + static_cast<size_t>(node_idx) * nodes.stride,
                 sizeof(BranchScanNode));
     return sn;
   }
@@ -1927,9 +1928,7 @@ private:
       return {payload, sizeof(BranchPlotNode)};
 
     const auto *grp = reinterpret_cast<const BranchScanGroupRecord *>(payload);
-    return {payload + sizeof(BranchScanGroupRecord) +
-                static_cast<size_t>(grp->joined_cap) *
-                    sizeof(BranchJoinedEntry),
+    return {payload + detail::scan_group_bytes(grp->joined_cap),
             sizeof(BranchScanNode)};
   }
 
@@ -3120,8 +3119,7 @@ private:
         if (is_scan) {
           const uint8_t join_cnt =
               scan_joins_for_run(r, active_runs, max_fork_allowed);
-          payload += sizeof(BranchScanGroupRecord) +
-                     static_cast<size_t>(join_cnt) * sizeof(BranchJoinedEntry);
+          payload += detail::scan_group_bytes(join_cnt);
         }
         payload +=
             static_cast<size_t>(scratch->runs[r].node_count) * node_bytes;
@@ -3264,16 +3262,14 @@ private:
             scan_joins_for_run(old_r, keep_runs, max_allowed_fork);
         auto *grp =
             reinterpret_cast<BranchScanGroupRecord *>(blk_ptr + write_off);
-        write_off += sizeof(BranchScanGroupRecord);
-        auto *jents =
-            reinterpret_cast<BranchJoinedEntry *>(blk_ptr + write_off);
+        auto *jents = reinterpret_cast<BranchJoinedEntry *>(
+            blk_ptr + write_off + sizeof(BranchScanGroupRecord));
         for (uint8_t j = 0u; j < join_reserved; ++j) {
           jents[j].raw = (j < sorted_join_cnt)
                              ? static_cast<uint16_t>(join_indices[j])
                              : uint16_t{0xFFFFu};
         }
-        write_off +=
-            static_cast<size_t>(join_reserved) * sizeof(BranchJoinedEntry);
+        write_off += detail::scan_group_bytes(join_reserved);
 
         // Identify mandatory member-end nodes and simplify collinear/linear spans.
         std::memset(mandatory, 0, 64u);
@@ -4112,12 +4108,11 @@ private:
       return r + apical_runs >= num_runs ? end_join_res : side_join_res;
     };
     const size_t scan_hdr_total =
-        is_scan
-            ? (static_cast<size_t>(num_runs) * sizeof(BranchScanGroupRecord) +
-               (static_cast<size_t>(num_runs - apical_runs) * side_join_res +
-                static_cast<size_t>(apical_runs) * end_join_res) *
-                   sizeof(BranchJoinedEntry))
-            : 0u;
+        is_scan ? (static_cast<size_t>(num_runs - apical_runs) *
+                       detail::scan_group_bytes(side_join_res) +
+                   static_cast<size_t>(apical_runs) *
+                       detail::scan_group_bytes(end_join_res))
+                : 0u;
     const size_t raw_bytes =
         sizeof(BranchBlockHeader) +
         static_cast<size_t>(num_runs) * sizeof(BranchRunHeader) +
@@ -4190,8 +4185,7 @@ private:
               blk_ptr + write_off + sizeof(BranchScanGroupRecord));
           for (uint8_t j = 0u; j < jcap; ++j)
             jents[j].raw = 0xFFFFu;
-          write_off += sizeof(BranchScanGroupRecord) +
-                       static_cast<size_t>(jcap) * sizeof(BranchJoinedEntry);
+          write_off += detail::scan_group_bytes(jcap);
           BranchScanNode sn{};
           branch_encode_octahedral(start_p, sn.base.oct_x, sn.base.oct_y);
           sn.base.hop_units = 0u;
@@ -4208,8 +4202,7 @@ private:
           for (uint8_t j = 0u; j < jcap; ++j)
             jents[j].raw = 0xFFFFu;
         }
-        grp_off += sizeof(BranchScanGroupRecord) +
-                   static_cast<size_t>(jcap) * sizeof(BranchJoinedEntry) +
+        grp_off += detail::scan_group_bytes(jcap) +
                    static_cast<size_t>(run_cap) * sizeof(BranchScanNode);
       }
     } else {
@@ -4388,8 +4381,7 @@ private:
     const auto *grp =
         reinterpret_cast<const BranchScanGroupRecord *>(blk_ptr + base_off);
     const size_t node_off =
-        base_off + sizeof(BranchScanGroupRecord) +
-        static_cast<size_t>(grp->joined_cap) * sizeof(BranchJoinedEntry) +
+        base_off + detail::scan_group_bytes(grp->joined_cap) +
         static_cast<size_t>(rh.node_count - 1u) * sizeof(BranchScanNode);
     BranchScanNode sn{};
     std::memcpy(&sn, blk_ptr + node_off, sizeof(BranchScanNode));
@@ -4455,16 +4447,9 @@ private:
     const uint32_t cum = tip.path_time_q8 - start_q8;
     uint32_t prev_units = 0u;
     const size_t base_off = run_payload_offset(*blk, tip.run_index);
-    size_t node_off = base_off;
-    if (is_scan) {
-      const auto *grp =
-          reinterpret_cast<const BranchScanGroupRecord *>(blk_ptr + base_off);
-      node_off +=
-          sizeof(BranchScanGroupRecord) +
-          static_cast<size_t>(grp->joined_cap) * sizeof(BranchJoinedEntry);
-    }
-    const size_t node_sz =
-        is_scan ? sizeof(BranchScanNode) : sizeof(BranchPlotNode);
+    const RunNodes nodes = run_nodes(*blk, base_off);
+    const size_t node_off = static_cast<size_t>(nodes.base - blk_ptr);
+    const size_t node_sz = nodes.stride;
     for (uint8_t k = 0u; k < rh.node_count; ++k) {
       BranchPlotNode tmp{};
       std::memcpy(&tmp, blk_ptr + node_off + k * node_sz,
@@ -4535,7 +4520,6 @@ private:
                   ? 0u
                   : static_cast<uint8_t>(tip.scan_member_start + 1u);
           uint32_t units = (start_birth - start_q8) / unit;
-          const RunNodes nodes{blk_ptr + node_off, node_sz};
           const bool merged = detail::scan_span_within_tol<W>(
               {start_p, start_birth}, {tip.pos, decoded_birth}, first, idx,
               [&](uint8_t index) HS_HOT_INLINE {
