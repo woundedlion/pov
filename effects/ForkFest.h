@@ -1142,8 +1142,6 @@ private:
                              &ForkFest::adopt_params>>{};
   }
 
-  static constexpr Params initial_params() { return STORM_PARAMS; }
-
   static constexpr bool is_structural_change(const Params &a, const Params &b) {
     return a.growth_mode != b.growth_mode || a.root_layout != b.root_layout ||
            a.midpoint_mode != b.midpoint_mode || a.stroke != b.stroke ||
