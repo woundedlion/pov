@@ -150,8 +150,6 @@ template <typename State> struct ConfiguredGlitch : ApproximationDefaults {
  * @tparam State Keyed lens provider. */
 template <typename State>
 struct ConfiguredKaleidoscope : ApproximationDefaults {
-  static constexpr bool STROBE_COLUMNS =
-      true; ///< Black column strobes enabled.
   /** @brief Folds the direction into the selected chamber.
    * @param input Unit direction.
    * @param frame Bound frame.

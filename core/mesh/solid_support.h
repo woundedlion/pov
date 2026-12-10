@@ -22,6 +22,8 @@ namespace Solids {
 inline constexpr float TRIBONACCI_CONST = 1.839286755214161f;
 /** Snub-cube inset parameter. */
 inline constexpr float T_SNUB_CUBE = 1.0f / (1.0f + TRIBONACCI_CONST);
+/** Snub-dodecahedron inset parameter. */
+inline constexpr float T_SNUB_DODECAHEDRON = 0.5f;
 /** Snub-cube twist. */
 inline constexpr float SNUB_CUBE_TWIST = 0.28f;
 /** Truncated-dodecahedron / truncated-icosidodecahedron (bevel) truncation parameter. */

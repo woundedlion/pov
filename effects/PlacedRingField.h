@@ -13,9 +13,11 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <iterator>
 #include <string_view>
 #include <tuple>
 #include "core/animation/animation.h"
+#include "core/color/palette_selection.h"
 #include "core/math/scalar_kernels.h"
 #include "core/mesh/solids.h"
 #include "core/platform/effect_identity.h"
@@ -107,7 +109,12 @@ public:
 
     auto &color = value.template get<"color">();
     color.palette_type = static_cast<uint8_t>(AuthoredPaletteType::PROCEDURAL);
-    color.palette_name = 11; // Fire Glow
+    constexpr auto FIRE_GLOW = std::find(std::begin(AUTHORED_PALETTE_NAME_IDS),
+                                         std::end(AUTHORED_PALETTE_NAME_IDS),
+                                         std::string_view{"fire-glow"});
+    static_assert(FIRE_GLOW != std::end(AUTHORED_PALETTE_NAME_IDS));
+    color.palette_name =
+        static_cast<uint8_t>(FIRE_GLOW - std::begin(AUTHORED_PALETTE_NAME_IDS));
     color.palette_chroma = 1.0f;
     color.brightness_envelope = Pullback::Color::BrightnessEnvelope::ASCENDING;
     return value;

@@ -191,7 +191,7 @@ HS_FLASH_INLINE inline PolyMesh truncated_icosidodecahedron(Arena &a,
  */
 HS_FLASH_INLINE inline PolyMesh snub_dodecahedron(Arena &a, Arena &b) {
   return SolidBuilder(dodecahedron(a, b), a, b)
-      .snub(0.5f)
+      .snub(T_SNUB_DODECAHEDRON)
       .relax_baked(RelaxBakes::snub_dodecahedron_converged)
       .build();
 }
