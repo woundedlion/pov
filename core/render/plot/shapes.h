@@ -1205,30 +1205,49 @@ private:
   }
 
   template <bool EmitRegisters>
+  static void sample_exact(Fragments &points, const math::Basis &basis,
+                           const float (&sin_radius)[2],
+                           const float (&cos_radius)[2], float phase,
+                           int num_sides) {
+    const float angle_step = math::PI_F / num_sides;
+    auto position = [&](int i) {
+      const float theta = phase + i * angle_step;
+      const float sin_r = sin_radius[i & 1];
+      const float cos_r = cos_radius[i & 1];
+      math::Vector p =
+          polar_point(basis, cos_r, sin_r, cosf(theta), sinf(theta));
+      HS_PLOT_COUNT(normalizations);
+      p.normalize();
+      return p;
+    };
+    if constexpr (EmitRegisters) {
+      sample_closed_ring(points, num_sides * 2, position);
+    } else {
+      const size_t start_idx = points.size();
+      for (int i = 0; i < num_sides * 2; ++i) {
+        Fragment f;
+        f.pos = position(i);
+        points.push_back(f);
+      }
+      points.push_back(points[start_idx]);
+    }
+  }
+
+  template <bool EmitRegisters>
   static void sample_impl(Fragments &points, const Render::Star &star) {
     const int num_sides = star.sides;
     HS_CHECK(num_sides >= 1, "Star::sample: num_sides %d < 1", num_sides);
     const math::Basis corner_basis = star.corner_basis();
     const float outer_radius = star.corner_polar();
     const float inner_radius = star.inner_polar();
-    const float angle_step = math::PI_F / num_sides;
     const float sin_radius[2] = {sinf(outer_radius), sinf(inner_radius)};
     const float cos_radius[2] = {cosf(outer_radius), cosf(inner_radius)};
 
     if constexpr (EmitRegisters) {
-      auto position = [&](int i) {
-        float theta = star.phase_origin + i * angle_step;
-        float sin_r = sin_radius[i & 1];
-        float cos_r = cos_radius[i & 1];
-        float cos_t = cosf(theta);
-        float sin_t = sinf(theta);
-        math::Vector p = polar_point(corner_basis, cos_r, sin_r, cos_t, sin_t);
-        HS_PLOT_COUNT(normalizations);
-        p.normalize();
-        return p;
-      };
-      sample_closed_ring(points, num_sides * 2, position);
+      sample_exact<true>(points, corner_basis, sin_radius, cos_radius,
+                         star.phase_origin, num_sides);
     } else {
+      const float angle_step = math::PI_F / num_sides;
       const RadiusTrig radius_trig = {
           {sin_radius[0], sin_radius[1]},
           {cos_radius[0], cos_radius[1]},
@@ -1252,32 +1271,10 @@ private:
             : STAR_INNER_RATIO * (math::PI_F / 2.0f) +
                   (radius - 1.0f) *
                       (math::PI_F - STAR_INNER_RATIO * (math::PI_F / 2.0f));
-    const float angle_step = math::PI_F / num_sides;
     const float sin_radius[2] = {sinf(outer_radius), sinf(inner_radius)};
     const float cos_radius[2] = {cosf(outer_radius), cosf(inner_radius)};
-
-    auto position = [&](int i) {
-      const float theta = star.phase_origin + i * angle_step;
-      const float sin_r = sin_radius[i & 1];
-      const float cos_r = cos_radius[i & 1];
-      math::Vector p =
-          polar_point(star.basis, cos_r, sin_r, cosf(theta), sinf(theta));
-      HS_PLOT_COUNT(normalizations);
-      p.normalize();
-      return p;
-    };
-
-    if constexpr (EmitRegisters) {
-      sample_closed_ring(points, num_sides * 2, position);
-    } else {
-      const size_t start_idx = points.size();
-      for (int i = 0; i < num_sides * 2; ++i) {
-        Fragment f;
-        f.pos = position(i);
-        points.push_back(f);
-      }
-      points.push_back(points[start_idx]);
-    }
+    sample_exact<EmitRegisters>(points, star.basis, sin_radius, cos_radius,
+                                star.phase_origin, num_sides);
   }
 
 public:
