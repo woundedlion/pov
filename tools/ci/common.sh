@@ -41,6 +41,7 @@ require_regenerated() {
   local committed=$1 generated=$2 generator=$3 regenerate=$4
   local name=${committed##*/}
   local report="build/provenance/${name%.*}.diff"
+  mkdir -p "${report%/*}"
   if ! diff -u "$committed" "$generated" > "$report"; then
     head -40 "$report"
     echo "::error::$committed is out of sync with $generator"
