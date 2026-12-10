@@ -115,15 +115,7 @@ struct FragmentRegisters {
 
 namespace Render {
 
-/**
- * @brief Opacity at a directed edge's underpass end.
- * @param edge_t Edge progress from 0 at the overpass to 1 at the underpass.
- * @param gap Positive fraction of the edge occupied by the fade.
- * @return Opacity multiplier in [0, 1].
- */
-inline float underpass_alpha(float edge_t, float gap) {
-  return math::cubic_kernel((1.0f - edge_t) / gap);
-}
+using math::underpass_alpha;
 
 } // namespace Render
 

@@ -104,8 +104,11 @@ struct SphereTruchet {
     const float edge1 = prepared.line_thickness + prepared.line_softness;
 
     if (crossing) {
+      // Face parity offsets make H/V over-under alternate across all 12 cube
+      // edges for even densities, accounting for u/v swaps on +-Y boundaries.
+      static constexpr uint8_t FACE_PARITY[6] = {0, 0, 0, 0, 1, 1};
       const bool horizontal_over =
-          ((cell.cell_x + cell.cell_y + cell.face) & 1u) == 0u;
+          ((cell.cell_x + cell.cell_y + FACE_PARITY[cell.face]) & 1u) == 0u;
       const float d_over = fabsf((horizontal_over ? fy : fx) - 0.5f);
       const float d_under = fabsf((horizontal_over ? fx : fy) - 0.5f);
       if (prepared.output == SphereTruchetOutput::REGIONS) {
@@ -113,14 +116,12 @@ struct SphereTruchet {
         return bounded_scalar(signed_dist * 2.0f);
       }
       const float over_mask = 1.0f - math::smooth_ramp(edge0, edge1, d_over);
-      const float shadow_edge0 = edge1;
-      const float shadow_edge1 =
-          edge1 + prepared.line_thickness * 0.85f + prepared.line_softness;
-      const float over_shadow =
-          1.0f - math::smooth_ramp(shadow_edge0, shadow_edge1, d_over);
+      const float clear_span = fmaxf(0.05f, 0.5f - edge1);
+      const float under_progress =
+          1.0f - fmaxf(0.0f, d_over - edge1) / clear_span;
       const float under_mask =
           (1.0f - math::smooth_ramp(edge0, edge1, d_under)) *
-          (1.0f - 0.88f * over_shadow);
+          math::underpass_alpha(under_progress, 0.35f);
       const float ribbon = fmaxf(over_mask, under_mask);
       if (prepared.output == SphereTruchetOutput::PHASE) {
         const float strand_t = horizontal_over ? fx : fy;

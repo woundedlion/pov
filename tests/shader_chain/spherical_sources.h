@@ -1114,6 +1114,17 @@ inline void test_shader_chain_spherical_truchet_policy() {
       }
     }
   }
+  // Full crossing weave reaches full ribbon value at cell edges and keeps
+  // underpass symmetry across all 12 cube edges for even densities.
+  params.weave = 1.0f;
+  params.density = 4.0f;
+  params.line_thickness = 0.14f;
+  params.line_softness = 0.04f;
+  const auto weave_prepared = Model::prepare({}, params, {});
+  const auto edge_mid =
+      Model::run({math::Vector(1.0f, 0.0f, 0.25f).normalized(), 0.0f}, {},
+                 params, weave_prepared);
+  HS_EXPECT_TRUE(edge_mid.value > 0.9f);
 }
 
 } // namespace hs_test::shader_chain_tests

@@ -67,6 +67,16 @@ HS_O3_FN HS_HOT_INLINE inline float smooth_ramp(float edge0, float edge1,
 }
 
 /**
+ * @brief Opacity at a directed edge's underpass end.
+ * @param edge_t Edge progress from 0 at the overpass to 1 at the underpass.
+ * @param gap Positive fraction of the edge occupied by the fade.
+ * @return Opacity multiplier in [0, 1].
+ */
+HS_HOT_INLINE inline float underpass_alpha(float edge_t, float gap) {
+  return cubic_kernel((1.0f - edge_t) / gap);
+}
+
+/**
  * @brief Taylor sine through degree nine, folded about pi/2.
  * @param x Angle in [0, pi], in radians.
  * @return Approximate sine of x.
