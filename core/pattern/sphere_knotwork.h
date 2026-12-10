@@ -508,14 +508,21 @@ struct SphereKnotwork {
     const uint32_t band_motif = (prepared.seed / 3u) & 3u;
     const bool twisted = bands > 1 && band_motif == 3u;
 
-    float d1 = 1.0e9f;
-    float d2 = 1.0e9f;
-    float t1 = 0.0f;
-    float t2 = 0.0f;
-    int id1 = 0;
-    int id2 = 0;
-    int band1 = 0;
-    int band2 = 0;
+    const float inner = prepared.inner;
+    const float outer = prepared.outer;
+    const float span = fmaxf(0.01f, outer * 1.15f);
+    const float shadow_limit = outer * 0.85f + span;
+
+    struct NearStrand {
+      float dist;
+      float t;
+      uint8_t edge;
+      uint8_t band;
+      uint8_t skip;
+    };
+    constexpr int MAX_NEAR = 6;
+    NearStrand near[MAX_NEAR];
+    int near_count = 0;
 
     for (int s = 0; s < sides; ++s) {
       for (int b = 0; b < bands; ++b) {
@@ -548,59 +555,69 @@ struct SphereKnotwork {
             0.5f * (pos_a.y + n_a.y * pull + pos_b.y + n_b.y * pull)};
 
         const SegDist seg = dist_bezier(q, pos_a, pc, pos_b);
-        if (seg.dist < d1) {
-          d2 = d1;
-          t2 = t1;
-          id2 = id1;
-          band2 = band1;
-          d1 = seg.dist;
-          t1 = seg.t;
-          id1 = s;
-          band1 = b;
-        } else if (seg.dist < d2) {
-          d2 = seg.dist;
-          t2 = seg.t;
-          id2 = s;
-          band2 = b;
+        if (seg.dist >= shadow_limit)
+          continue;
+        const NearStrand entry{seg.dist, seg.t, static_cast<uint8_t>(s),
+                               static_cast<uint8_t>(b),
+                               static_cast<uint8_t>(skip)};
+        if (near_count < MAX_NEAR) {
+          near[near_count++] = entry;
+        } else {
+          int far_idx = 0;
+          for (int k = 1; k < MAX_NEAR; ++k) {
+            if (near[k].dist > near[far_idx].dist)
+              far_idx = k;
+          }
+          if (seg.dist < near[far_idx].dist)
+            near[far_idx] = entry;
         }
       }
     }
 
-    const float inner = prepared.inner;
-    const float outer = prepared.outer;
-    const float a1 = 1.0f - math::smooth_ramp(inner, outer, d1);
-    const float a2 = 1.0f - math::smooth_ramp(inner, outer, d2);
+    if (near_count == 0)
+      return {0.0f, 0.0f};
 
-    float coverage = a1;
-    float phase = t1;
-    float d_active = d1;
-    if (d2 < outer * 2.2f && (id1 != id2 || band1 != band2)) {
-      bool s1_over;
-      if (id1 == id2) {
-        s1_over = band1 < band2;
-      } else {
-        const int delta = (id1 - id2 + sides) % sides;
-        if (delta * 2 == sides)
-          s1_over = (id1 & 1) == 0;
-        else if (delta * 2 < sides)
-          s1_over = (delta & 1) != 0;
-        else
-          s1_over = ((sides - delta) & 1) == 0;
-        if (((band1 ^ band2) & 1) != 0)
-          s1_over = !s1_over;
+    float coverage = 0.0f;
+    float phase = 0.0f;
+    float d_active = outer;
+    for (int i = 0; i < near_count; ++i) {
+      const float a_i = 1.0f - math::smooth_ramp(inner, outer, near[i].dist);
+      if (a_i <= 0.0f)
+        continue;
+      float vis = a_i;
+      for (int j = 0; j < near_count; ++j) {
+        if (j == i)
+          continue;
+        if (near[j].edge == near[i].edge && !twisted &&
+            near[j].skip == near[i].skip)
+          continue;
+        bool j_over;
+        if (near[j].edge == near[i].edge) {
+          j_over = near[j].band < near[i].band;
+        } else {
+          const int delta = (static_cast<int>(near[j].edge) -
+                             static_cast<int>(near[i].edge) + sides) %
+                            sides;
+          if (delta * 2 == sides)
+            j_over = (near[j].edge & 1u) == 0u;
+          else if (delta * 2 < sides)
+            j_over = (delta & 1) != 0;
+          else
+            j_over = ((sides - delta) & 1) == 0;
+          if (((near[j].band ^ near[i].band) & 1u) != 0u)
+            j_over = !j_over;
+        }
+        if (!j_over)
+          continue;
+        const float under_progress =
+            1.0f - hs::clamp((near[j].dist - outer * 0.85f) / span, 0.0f, 1.0f);
+        vis *= math::underpass_alpha(under_progress, 0.72f);
       }
-      const float d_over = s1_over ? d1 : d2;
-      const float a_over = s1_over ? a1 : a2;
-      const float a_under = s1_over ? a2 : a1;
-      const float span = fmaxf(0.03f, outer * 1.15f);
-      const float under_progress =
-          1.0f - hs::clamp((d_over - outer * 0.85f) / span, 0.0f, 1.0f);
-      const float u_fade =
-          a_under * math::underpass_alpha(under_progress, 0.72f);
-      coverage = fmaxf(a_over, u_fade);
-      const bool pick_over = a_over >= u_fade;
-      phase = pick_over ? (s1_over ? t1 : t2) : (s1_over ? t2 : t1);
-      d_active = pick_over ? d_over : (s1_over ? d2 : d1);
+      if (vis > coverage) {
+        coverage = vis;
+        phase = near[i].t;
+        d_active = near[i].dist;
+      }
     }
 
     if (prepared.output == KnotworkOutput::PHASE)
