@@ -301,11 +301,16 @@ private:
   /** @brief Half a turn per frame: the waveform's per-frame Nyquist limit. */
   static constexpr float NYQUIST_PHASE_STEP = 0.5f;
 
+  /** @brief Amplitude-normalized phase step with a Nyquist cap.
+   * @param speed Contour sweep speed.
+   * @param amplitude Contour phase amplitude.
+   * @return Signed phase step in turns. */
+  static float phase_step(float speed, float amplitude) {
+    return fminf(speed / amplitude, NYQUIST_PHASE_STEP);
+  }
+
   void advance_phase() {
-    // Dividing by amplitude holds the contour's sweep velocity constant across
-    // the Amplitude slider.
-    const float step =
-        fminf(params.speed / params.amplitude, NYQUIST_PHASE_STEP);
+    const float step = phase_step(params.speed, params.amplitude);
     phase = math::wrap_t(phase + step);
     twist_step = twist_ready ? step : 0.0f;
     twist_ready = true;

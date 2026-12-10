@@ -110,7 +110,6 @@ struct ShapeShifterWhiteBox {
   /** @brief Contour tables of the oracle effect. */
   using Layout = Plot::ContourLayout<OracleEffect::MAX_SHAPES>;
   static constexpr size_t PRESET_COUNT = OracleEffect::PRESETS.size();
-  static constexpr float NYQUIST_PHASE_STEP = OracleEffect::NYQUIST_PHASE_STEP;
   static constexpr float AMPLITUDE_MAX = OracleEffect::AMPLITUDE_MAX;
   static constexpr size_t SURFACE_SCRATCH_A_BYTES =
       OracleEffect::SURFACE_SCRATCH_A_BYTES;
@@ -231,6 +230,10 @@ struct ShapeShifterWhiteBox {
   static void render_candidate(OracleEffect &effect, Canvas &canvas) {
     effect.plot_filters.prepare(canvas);
     effect.draw_all(canvas);
+  }
+
+  static float phase_step(float speed, float amplitude) {
+    return OracleEffect::phase_step(speed, amplitude);
   }
 
   static float advance_phase(OracleEffect &effect, float speed,
@@ -369,8 +372,7 @@ inline OracleState preset_state(size_t i) {
 
 inline float preset_phase_step(size_t i) {
   const auto &preset = ShapeShifterWhiteBox::preset_params(i);
-  return fminf(preset.speed / preset.amplitude,
-               ShapeShifterWhiteBox::NYQUIST_PHASE_STEP);
+  return ShapeShifterWhiteBox::phase_step(preset.speed, preset.amplitude);
 }
 
 inline OracleState dense_star_state() {
