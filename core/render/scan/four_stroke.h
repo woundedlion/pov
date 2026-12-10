@@ -192,13 +192,14 @@ void rasterize_four_stroke_sdf(
   if constexpr (std::is_same_v<Shape, SDF::Star>) {
     if (!column_basis(pipeline, canvas)) {
       ScratchScope storage(scratch_arena_b);
-      if (!prepared) {
+      const ProjectedStar<W, H> *contour_source = prepared;
+      if (!contour_source) {
         auto *local = scratch_arena_b.make<ProjectedStar<W, H>>();
         local->prepare(shape);
-        prepared = local;
+        contour_source = local;
       }
-      if (prepared->ready()) {
-        const auto &contour = *prepared;
+      if (contour_source->ready()) {
+        const auto &contour = *contour_source;
         const auto &clip = source_clip<W, H>(pipeline, canvas);
         const int y0 = std::max(clip.render_y_start(), contour.begin_row());
         const int y1 = std::min(clip.render_y_end(), contour.end_row());
