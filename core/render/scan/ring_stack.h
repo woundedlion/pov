@@ -607,7 +607,7 @@ public:
     slot_count = slots;
     value_capacity = capacity;
     values = values_arena.allocate_n<float>(capacity);
-    masks = table_arena.allocate_n<uint32_t>(slots * WORDS);
+    masks = table_arena.make_n<uint32_t>(slots * WORDS);
     starts = table_arena.make_n<uint16_t>(slots * WORDS);
     storage(table_arena);
     boundary = table_arena.allocate_n<uint8_t>(KNOTS + 1);
@@ -1045,6 +1045,8 @@ struct SweptRingStack {
   }
 
   /** @brief Scans early and late knot windows, then releases frame storage.
+   * @pre Every committed ring has completed begin_ring() and finish_ring()
+   *      on its alternates in this frame.
    * @tparam W Canvas width.
    * @tparam H Canvas height.
    * @tparam PipelineT Scan pipeline.
@@ -1086,8 +1088,12 @@ struct SweptRingStack {
             int index = alternates.starts[ring * Alternates::WORDS];
             reshade.begin(ring, slot);
             for (int k = 0; k < n; ++k) {
-              if (mask[k / 32] & (uint32_t{1} << (k % 32)))
+              if (mask[k / 32] & (uint32_t{1} << (k % 32))) {
+                HS_AUDIT_CHECK(
+                    index < alternates.count,
+                    "knot alternate outside the frame's retained values");
                 row[k] = alternates.values[index++];
+              }
               reshade(k, row[k]);
             }
             row[n] = row[0];
