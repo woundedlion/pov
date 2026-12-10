@@ -86,8 +86,7 @@ public:
    */
   __attribute__((always_inline)) Pixel get_color(float t) const {
     HS_AUDIT_CHECK(colors != nullptr, "BakedPalette::get_color before bake()");
-    float idx =
-        hs::clamp(t * (LUT_SIZE - 1), 0.0f, static_cast<float>(LUT_SIZE - 1));
+    const float idx = clamped_index(t);
     return sample_color_index(idx);
   }
 
@@ -99,8 +98,7 @@ public:
   __attribute__((always_inline)) float get_alpha(float t) const {
     HS_AUDIT_CHECK(alpha_q16 != nullptr,
                    "BakedPalette::get_alpha before bake()");
-    float idx =
-        hs::clamp(t * (LUT_SIZE - 1), 0.0f, static_cast<float>(LUT_SIZE - 1));
+    const float idx = clamped_index(t);
     const int lo = lut_index_lo(idx);
     if (lo >= LUT_SIZE - 1)
       return alpha_q16[LUT_SIZE - 1] * Q16_TO_UNIT;
@@ -183,6 +181,12 @@ private:
   // The final word records whether all 256 alpha samples match.
   static constexpr size_t ALPHA_WORDS = LUT_SIZE + 1;
 
+  __attribute__((always_inline)) static float clamped_index(float t) {
+    // Clamp NaN to the last entry before the integer conversion.
+    return hs::clamp(t * (LUT_SIZE - 1), 0.0f,
+                     static_cast<float>(LUT_SIZE - 1));
+  }
+
   __attribute__((always_inline)) Pixel sample_color_index(float idx) const {
     if (idx <= 0.0f)
       return colors[0];
@@ -192,10 +196,7 @@ private:
   __attribute__((always_inline)) void sample_into(float t, Color4 &out) const {
     HS_AUDIT_CHECK(colors != nullptr && alpha_q16 != nullptr,
                    "BakedPalette::get before bake()");
-    // Clamp before the int cast: static_cast<int>(NaN) is UB. hs::clamp maps NaN
-    // to the hi bound (last entry) and guarantees idx >= 0.
-    float idx =
-        hs::clamp(t * (LUT_SIZE - 1), 0.0f, static_cast<float>(LUT_SIZE - 1));
+    const float idx = clamped_index(t);
     const int lo = lut_index_lo(idx);
     if (lo >= LUT_SIZE - 1) {
       out = Color4(colors[LUT_SIZE - 1], alpha_q16[LUT_SIZE - 1] * Q16_TO_UNIT);
