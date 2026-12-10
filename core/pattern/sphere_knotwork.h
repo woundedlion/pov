@@ -104,6 +104,53 @@ struct PolygonFaceFrame {
   uint8_t sides = 3;       ///< Polygon side count K in [3, 10].
 };
 
+namespace knotwork_detail {
+
+/** @brief 2D point in edge-normalized face coordinates. */
+struct FacePoint2D {
+  float x; ///< Horizontal coordinate.
+  float y; ///< Vertical coordinate.
+};
+
+inline constexpr int MIN_POLYGON_SIDES = 3;  ///< Smallest regular face.
+inline constexpr int MAX_POLYGON_SIDES = 10; ///< Largest regular face.
+
+/** @brief Geometry shared by regular faces with the same side count. */
+struct PolygonGeometry {
+  std::array<FacePoint2D, MAX_POLYGON_SIDES + 1>
+      vertices{}; ///< Closed perimeter.
+  std::array<FacePoint2D, MAX_POLYGON_SIDES>
+      normals{}; ///< Inward edge normals.
+};
+
+/// Regular face geometry indexed by side count.
+using PolygonGeometries =
+    std::array<PolygonGeometry, MAX_POLYGON_SIDES - MIN_POLYGON_SIDES + 1>;
+
+/** @return Geometry indexed by side count minus `MIN_POLYGON_SIDES`. */
+inline HS_FLASH_MEMBER const PolygonGeometries &polygon_geometries() {
+  static const PolygonGeometries geometries = [] {
+    PolygonGeometries result{};
+    for (int sides = MIN_POLYGON_SIDES; sides <= MAX_POLYGON_SIDES; ++sides) {
+      auto &polygon = result[sides - MIN_POLYGON_SIDES];
+      const float step = math::TWO_PI_F / static_cast<float>(sides);
+      const float radius = 0.5f / sinf(math::PI_F / static_cast<float>(sides));
+      for (int edge = 0; edge <= sides; ++edge) {
+        const float angle = step * static_cast<float>(edge);
+        polygon.vertices[edge] = {cosf(angle) * radius, sinf(angle) * radius};
+        if (edge < sides) {
+          const float mid_angle = angle + 0.5f * step;
+          polygon.normals[edge] = {-cosf(mid_angle), -sinf(mid_angle)};
+        }
+      }
+    }
+    return result;
+  }();
+  return geometries;
+}
+
+} // namespace knotwork_detail
+
 /** @brief Cached regular-face table for one Platonic or Archimedean solid. */
 struct PolygonSolidTable {
   static constexpr size_t MAX_FACES = 92; ///< Snub dodecahedron face count.
@@ -111,6 +158,8 @@ struct PolygonSolidTable {
 
   std::array<PolygonFaceFrame, MAX_FACES> faces{};           ///< Face frames.
   std::array<std::array<uint8_t, 2>, MAX_PAIRS> antipodes{}; ///< Pairs.
+  const knotwork_detail::PolygonGeometries *polygons =
+      nullptr;            ///< Regular face geometry.
   uint8_t face_count = 0; ///< Active face count.
   uint8_t pair_count = 0; ///< Active antipodal pairs (0 if non-symmetric).
   bool ready = false;     ///< Whether this table has been built.
@@ -132,6 +181,7 @@ build_polygon_solid_table(KnotworkSolid solid, PolygonSolidTable &table) {
   HS_CHECK(num_faces <= PolygonSolidTable::MAX_FACES,
            "sphere knotwork: solid exceeds face budget");
 
+  table.polygons = &polygon_geometries();
   table.face_count = static_cast<uint8_t>(num_faces);
   size_t face_start = 0;
   for (size_t f = 0; f < num_faces; ++f) {
@@ -211,12 +261,6 @@ inline const PolygonSolidTable &cached_polygon_table() {
   return table;
 }
 
-/** @brief 2D point in edge-normalized face coordinates. */
-struct FacePoint2D {
-  float x; ///< Horizontal coordinate.
-  float y; ///< Vertical coordinate.
-};
-
 /** @brief Distance and segment parameter from point q to segment ab. */
 struct SegDist {
   float dist; ///< Euclidean distance to segment.
@@ -269,30 +313,19 @@ HS_HOT_INLINE inline SegDist dist_bezier(FacePoint2D q, FacePoint2D p0,
   return {best_d, best_t};
 }
 
-/** @brief Resolves port position and inward unit normal on a unit-edge K-gon.
- * @param port_idx Port index in [0, ports * K).
- * @param ports Even ports per edge (2, 4, or 6).
- * @param sides Polygon side count K.
- * @param radius Circumradius `1 / (2 sin(pi / K))`.
- * @param pos Output 2D port position.
- * @param n_in Output inward unit normal perpendicular to the edge. */
-HS_HOT_INLINE inline void polygon_port(int port_idx, int ports, int sides,
-                                       float radius, FacePoint2D &pos,
-                                       FacePoint2D &n_in) {
-  const int edge = port_idx / ports;
-  const int slot = port_idx % ports;
-  const float step = math::TWO_PI_F / static_cast<float>(sides);
-  const float a0 = step * static_cast<float>(edge);
-  const float a1 = step * static_cast<float>(edge + 1);
-  const float v0x = cosf(a0) * radius;
-  const float v0y = sinf(a0) * radius;
-  const float v1x = cosf(a1) * radius;
-  const float v1y = sinf(a1) * radius;
+/** @brief Interpolates the position of one port on a polygon edge.
+ * @param polygon Cached regular face geometry.
+ * @param edge Polygon edge index.
+ * @param slot Port index on the edge.
+ * @param ports Ports per edge.
+ * @return Port position in edge-normalized coordinates. */
+HS_HOT_INLINE inline FacePoint2D polygon_port(const PolygonGeometry &polygon,
+                                              int edge, int slot, int ports) {
+  const auto &a = polygon.vertices[edge];
+  const auto &b = polygon.vertices[edge + 1];
   const float frac =
       static_cast<float>(slot + 1) / static_cast<float>(ports + 1);
-  pos = {v0x + (v1x - v0x) * frac, v0y + (v1y - v0y) * frac};
-  const float mid_angle = a0 + 0.5f * step;
-  n_in = {-cosf(mid_angle), -sinf(mid_angle)};
+  return {a.x + (b.x - a.x) * frac, a.y + (b.y - a.y) * frac};
 }
 
 } // namespace knotwork_detail
@@ -464,8 +497,8 @@ struct SphereKnotwork {
     const int sides = static_cast<int>(face.sides);
     const int ports = static_cast<int>(prepared.ports);
     const int bands = ports >> 1;
-    const int num_ports = sides * ports;
-    const float radius = 0.5f / sinf(math::PI_F / static_cast<float>(sides));
+    const PolygonGeometry &polygon =
+        (*table.polygons)[sides - MIN_POLYGON_SIDES];
 
     const int max_idx = sides - 1;
     const float scaled = prepared.weave * static_cast<float>(max_idx);
@@ -535,13 +568,13 @@ struct SphereKnotwork {
           else if (band_motif == 2u)
             skip = 0;
         }
-        const int port_a = ports * s + b;
         const int target_slot = twisted ? (bands + b) : (ports - 1 - b);
-        const int port_b = (ports * (s + skip) + target_slot) % num_ports;
-
-        FacePoint2D pos_a{}, n_a{}, pos_b{}, n_b{};
-        polygon_port(port_a, ports, sides, radius, pos_a, n_a);
-        polygon_port(port_b, ports, sides, radius, pos_b, n_b);
+        const int target_edge = (s + skip) % sides;
+        const FacePoint2D pos_a = polygon_port(polygon, s, b, ports);
+        const FacePoint2D pos_b =
+            polygon_port(polygon, target_edge, target_slot, ports);
+        const auto &n_a = polygon.normals[s];
+        const auto &n_b = polygon.normals[target_edge];
 
         const float dx = pos_b.x - pos_a.x;
         const float dy = pos_b.y - pos_a.y;
@@ -568,7 +601,7 @@ struct SphereKnotwork {
         const float ry = u * (pc.y - pos_a.y) + seg.t * (pos_b.y - pc.y);
         const float t_len = sqrtf(rx * rx + ry * ry);
         const float inv_t =
-            t_len > 1.0e-5f ? ((port_a & 1) == 0 ? 1.0f : -1.0f) / t_len : 0.0f;
+            t_len > 1.0e-5f ? ((b & 1) == 0 ? 1.0f : -1.0f) / t_len : 0.0f;
         const NearStrand entry{seg.dist, seg.t, rx * inv_t, ry * inv_t};
         if (near_count < MAX_NEAR) {
           near[near_count++] = entry;
