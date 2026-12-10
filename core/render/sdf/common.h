@@ -36,6 +36,9 @@ inline constexpr float INTERVAL_DENOM_EPS = 1e-6f;
 /** Annular angle slack covering `math::FAST_ACOS_PEAK_ERROR`. */
 inline constexpr float ANNULAR_ANGLE_PAD = 6e-5f;
 static_assert(ANNULAR_ANGLE_PAD >= math::FAST_ACOS_PEAK_ERROR);
+
+/// One step of the signed 16-bit Scan cap azimuth, in radians.
+inline constexpr float SCAN_AZIMUTH_QUANTUM = math::PI_F / 32767.0f;
 /** Threshold for near-pole ring approximation safety. */
 inline constexpr float POLE_SAFE_MARGIN = 0.05f;
 /** Ring thickness ceiling as a fraction of tan(target_angle) for the

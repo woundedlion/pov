@@ -123,84 +123,6 @@ HS_HOT_INLINE inline void maybe_attach_clip_plane(SDF::PolylineMember &member,
         static_cast<uint8_t>(member.clip_inclusive & ~(1u << idx));
 }
 
-/** @brief Prepares the SDF line for a rotated branch arc.
- * @param a Rotated first endpoint.
- * @param b Rotated second endpoint.
- * @param th Stroke half-width in radians.
- * @param cos_th_pad Cosine of the padded stroke half-width.
- * @param sin_th_pad Sine of the padded stroke half-width.
- * @param arc_len Arc length in radians.
- * @return Line prepared in raster space. */
-HS_HOT_INLINE inline SDF::Line
-build_rotated_scan_line(const math::Vector &a, const math::Vector &b, float th,
-                        float cos_th_pad, float sin_th_pad, float arc_len) {
-  const math::Vector cr = math::cross(a, b);
-  const float cr2 = cr.x * cr.x + cr.y * cr.y + cr.z * cr.z;
-  const float dot_ab = hs::clamp(math::dot(a, b), -1.0f, 1.0f);
-  if (dot_ab < 0.0f || (cr2 >= math::EPS_CROSS_SQ && arc_len > math::PI_F))
-    return SDF::Line(a, b, th);
-
-  SDF::Line out;
-  out.a = a;
-  out.b = b;
-  out.thickness = th;
-  if (cr2 < math::EPS_CROSS_SQ) {
-    out.len = 0.0f;
-    out.n = math::Vector(0, 0, 0);
-    out.edge_a = math::Vector(0, 0, 0);
-    out.edge_b = math::Vector(0, 0, 0);
-  } else {
-    out.n = cr * (1.0f / sqrtf(cr2));
-    out.edge_a = math::cross(out.n, a);
-    out.edge_b = math::cross(b, out.n);
-    out.len = fminf(arc_len, math::PI_F);
-  }
-
-  const float phi_a = math::fast_acos(hs::clamp(a.y, -1.0f, 1.0f));
-  const float phi_b = math::fast_acos(hs::clamp(b.y, -1.0f, 1.0f));
-  float phi_lo = fminf(phi_a, phi_b) - SDF::MOVED_AXIS_SLACK;
-  float phi_hi = fmaxf(phi_a, phi_b) + SDF::MOVED_AXIS_SLACK;
-  if (cr2 >= math::EPS_CROSS_SQ &&
-      ((out.edge_a.y > 0.0f) != (-out.edge_b.y > 0.0f))) {
-    const float peak = sqrtf(fmaxf(0.0f, 1.0f - out.n.y * out.n.y));
-    const bool north_turn =
-        (out.edge_a.y > 0.0f) || (out.edge_a.y == 0.0f && out.edge_b.y >= 0.0f);
-    const float phi_ext = math::fast_acos(north_turn ? peak : -peak);
-    phi_lo = fminf(phi_lo, phi_ext - SDF::MOVED_AXIS_SLACK);
-    phi_hi = fmaxf(phi_hi, phi_ext + SDF::MOVED_AXIS_SLACK);
-  }
-  const float margin = th + SDF::BOUNDS_MARGIN;
-
-  out.mid = math::normalized_or(a + b, math::X_AXIS);
-  const float r_val = sqrtf(out.mid.x * out.mid.x + out.mid.z * out.mid.z);
-  const float alpha_angle = math::fast_atan2(out.mid.z, out.mid.x);
-  const float cos_half = sqrtf(fmaxf(0.0f, 0.5f * (1.0f + dot_ab)));
-  const float sin_half = sqrtf(fmaxf(0.0f, 0.5f * (1.0f - dot_ab)));
-  constexpr float AZ_QUANTUM = math::PI_F / 32767.0f;
-  constexpr float FAST_ATAN2_PAD =
-      static_cast<float>(math::FAST_ATAN2_MAX_ERROR);
-  const float cap_radius =
-      fminf(out.len * 0.5f + th + 3.0f * SDF::ANNULAR_ANGLE_PAD + AZ_QUANTUM +
-                FAST_ATAN2_PAD,
-            math::PI_F);
-  float cos_rad = cos_half * cos_th_pad - sin_half * sin_th_pad;
-  float sin_rad = sin_half * cos_th_pad + cos_half * sin_th_pad;
-  if (cap_radius >= math::PI_F) {
-    cos_rad = -1.0f;
-    sin_rad = 0.0f;
-  }
-  out.cap = {out.mid.y,
-             r_val,
-             alpha_angle,
-             fmaxf(0.0f, phi_lo - margin),
-             fminf(math::PI_F, phi_hi + margin),
-             cap_radius,
-             cos_rad,
-             sin_rad};
-  out.cap_horiz_valid = r_val >= SDF::MIN_HORIZONTAL_PROJ;
-  return out;
-}
-
 } // namespace detail
 
 /**
@@ -289,8 +211,7 @@ struct BranchForest {
             MAX_LINES);
 
     constexpr float PIXEL_RAD = math::PI_F / static_cast<float>(H);
-    constexpr float LAT_QUANTUM = (0.5f * math::PI_F) / 32767.0f;
-    constexpr float AZ_QUANTUM = math::PI_F / 32767.0f;
+    constexpr float LAT_QUANTUM = Animation::detail::LAT_QUANTUM;
     float glow_radius[16]{};
     float authored_half[16]{};
     float cos_th_pad[16]{};
@@ -304,7 +225,7 @@ struct BranchForest {
       constexpr float FAST_ATAN2_PAD =
           static_cast<float>(math::FAST_ATAN2_MAX_ERROR);
       const float th_pad = glow_radius[g] + 3.0f * SDF::ANNULAR_ANGLE_PAD +
-                           AZ_QUANTUM + FAST_ATAN2_PAD;
+                           SDF::SCAN_AZIMUTH_QUANTUM + FAST_ATAN2_PAD;
       cos_th_pad[g] = cosf(th_pad);
       sin_th_pad[g] = sinf(th_pad);
     }
@@ -323,8 +244,8 @@ struct BranchForest {
                          const Animation::BranchScanNode &node, float arc_len)
                          HS_HOT_INLINE -> SDF::Line {
       if (rot_active)
-        return detail::build_rotated_scan_line(a, b, glow, cos_th_pad[gen],
-                                               sin_th_pad[gen], arc_len);
+        return SDF::Line::from_scan_rotated(a, b, glow, cos_th_pad[gen],
+                                            sin_th_pad[gen], arc_len);
       return SDF::Line::from_scan_stored(
           a, b, glow, cos_th_pad[gen], sin_th_pad[gen], lat_a, lat_b,
           LAT_QUANTUM, Animation::detail::decode_az_i16(node.cap_az_i16),

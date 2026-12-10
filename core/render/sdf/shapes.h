@@ -574,6 +574,34 @@ struct Line : CapBoundedLeaf<Line> {
                    float lat_b_rad, float lat_quantum, float cap_az_rad,
                    float arc_len, bool turned) {
     HS_CHECK(th >= 0.0f, "Line: negative stroke half-width");
+    return from_scan<false>(start, end, th, cos_th_pad, sin_th_pad, arc_len,
+                            lat_a_rad, lat_b_rad, lat_quantum, cap_az_rad,
+                            turned);
+  }
+
+  /** @brief Builds an arc and its bounds from rotated Scan endpoints.
+   * @param start Rotated first endpoint.
+   * @param end Rotated second endpoint.
+   * @param th Stroke half-width in radians.
+   * @param cos_th_pad Cosine of the padded stroke half-width.
+   * @param sin_th_pad Sine of the padded stroke half-width.
+   * @param arc_len Rounded-up arc length in radians.
+   * @return Line prepared in raster space. */
+  HS_HOT_INLINE static Line from_scan_rotated(const math::Vector &start,
+                                              const math::Vector &end, float th,
+                                              float cos_th_pad,
+                                              float sin_th_pad, float arc_len) {
+    return from_scan<true>(start, end, th, cos_th_pad, sin_th_pad, arc_len);
+  }
+
+private:
+  template <bool Rotated>
+  HS_HOT_INLINE static Line
+  from_scan(const math::Vector &start, const math::Vector &end, float th,
+            float cos_th_pad, float sin_th_pad, float arc_len,
+            float lat_a_rad = 0.0f, float lat_b_rad = 0.0f,
+            float lat_quantum = 0.0f, float cap_az_rad = 0.0f,
+            bool turned = false) {
     const math::Vector cr = math::cross(start, end);
     const float cr2 = cr.x * cr.x + cr.y * cr.y + cr.z * cr.z;
     const float dot_ab = hs::clamp(math::dot(start, end), -1.0f, 1.0f);
@@ -596,27 +624,49 @@ struct Line : CapBoundedLeaf<Line> {
       out.len = fminf(arc_len, math::PI_F);
     }
 
-    const float phi_a = 0.5f * math::PI_F - lat_a_rad;
-    const float phi_b = 0.5f * math::PI_F - lat_b_rad;
-    float phi_lo = fminf(phi_a, phi_b) - lat_quantum;
-    float phi_hi = fmaxf(phi_a, phi_b) + lat_quantum;
+    float phi_a;
+    float phi_b;
+    float phi_pad;
+    if constexpr (Rotated) {
+      phi_a = math::fast_acos(hs::clamp(start.y, -1.0f, 1.0f));
+      phi_b = math::fast_acos(hs::clamp(end.y, -1.0f, 1.0f));
+      phi_pad = MOVED_AXIS_SLACK;
+      turned = (out.edge_a.y > 0.0f) != (-out.edge_b.y > 0.0f);
+    } else {
+      phi_a = 0.5f * math::PI_F - lat_a_rad;
+      phi_b = 0.5f * math::PI_F - lat_b_rad;
+      phi_pad = lat_quantum;
+    }
+    float phi_lo = fminf(phi_a, phi_b) - phi_pad;
+    float phi_hi = fmaxf(phi_a, phi_b) + phi_pad;
     if (turned && cr2 >= math::EPS_CROSS_SQ) {
       const bool north_turn = (out.edge_a.y > 0.0f) ||
                               (out.edge_a.y == 0.0f && out.edge_b.y >= 0.0f);
-      if (north_turn)
-        phi_lo -= 0.5f * out.len;
-      else
-        phi_hi += 0.5f * out.len;
+      if constexpr (Rotated) {
+        const float peak = sqrtf(fmaxf(0.0f, 1.0f - out.n.y * out.n.y));
+        const float phi_ext = math::fast_acos(north_turn ? peak : -peak);
+        phi_lo = fminf(phi_lo, phi_ext - phi_pad);
+        phi_hi = fmaxf(phi_hi, phi_ext + phi_pad);
+      } else {
+        if (north_turn)
+          phi_lo -= 0.5f * out.len;
+        else
+          phi_hi += 0.5f * out.len;
+      }
     }
     const float margin = th + BOUNDS_MARGIN;
 
     out.mid = math::normalized_or(start + end, math::X_AXIS);
     const float r_val = sqrtf(out.mid.x * out.mid.x + out.mid.z * out.mid.z);
+    if constexpr (Rotated)
+      cap_az_rad = math::fast_atan2(out.mid.z, out.mid.x);
     const float cos_half = sqrtf(fmaxf(0.0f, 0.5f * (1.0f + dot_ab)));
     const float sin_half = sqrtf(fmaxf(0.0f, 0.5f * (1.0f - dot_ab)));
-    constexpr float AZ_QUANTUM = math::PI_F / 32767.0f;
+    const float radius =
+        out.len * 0.5f + th + 3.0f * ANNULAR_ANGLE_PAD + SCAN_AZIMUTH_QUANTUM;
     const float cap_radius =
-        fminf(out.len * 0.5f + th + 3.0f * ANNULAR_ANGLE_PAD + AZ_QUANTUM,
+        fminf(Rotated ? radius + static_cast<float>(math::FAST_ATAN2_MAX_ERROR)
+                      : radius,
               math::PI_F);
     float cos_rad = cos_half * cos_th_pad - sin_half * sin_th_pad;
     float sin_rad = sin_half * cos_th_pad + cos_half * sin_th_pad;
@@ -636,6 +686,7 @@ struct Line : CapBoundedLeaf<Line> {
     return out;
   }
 
+public:
   /**
    * @brief Signed distance to the arc segment, writing into res.
    * @tparam ComputeUVs Accepted for interface parity; the arc stores no UVs.
