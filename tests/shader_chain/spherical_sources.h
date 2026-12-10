@@ -418,7 +418,7 @@ inline void test_shader_chain_tiling_indices_match_exhaustive_scan() {
   using namespace PB::Source;
   using Indices = SphereTilingGeometry::Indices;
   auto arenas = std::make_unique<TilingBuildArenas>();
-  const SphereTilingEdgeBand thin{0.0f, 1.398054f};
+  const SphereTilingEdgeBand thin{2.8f, 1.4f};
   const SphereTilingEdgeBand wide{6.0f, 4.0f};
   for (unsigned solid = 0; solid < Solids::NUM_ENTRIES; ++solid) {
     HS_CONTEXT("solid", static_cast<int>(solid));
@@ -612,8 +612,8 @@ inline void test_shader_chain_spherical_tiling() {
         std::cos(arc) * seam.dir + std::sin(arc) * math::Z_AXIS;
     const auto inside = Model::run({quarter, 0.0f}, {}, params, prepared);
     HS_EXPECT_NEAR(inside.value, position, 2.0e-6f);
-    // Softness fades across the half-width without moving it.
-    for (float softness : {0.5f, 2.0f, 6.0f}) {
+    // Softness fades alpha inward within the half-width without widening it.
+    for (float softness : {0.5f, 1.0f, 2.0f, 6.0f}) {
       HS_CONTEXT("softness_x2", static_cast<int>(2.0f * softness));
       auto soft = params;
       soft.line_softness = softness;
@@ -624,13 +624,15 @@ inline void test_shader_chain_spherical_tiling() {
                            std::sin(degrees * DEG) * across;
         return Model::run({point, 0.0f}, {}, soft, soft_prepared);
       };
+      const float inner_deg = std::max(0.0f, 1.0f - 0.5f * softness);
+      const float mid_deg = 0.5f * (inner_deg + 1.0f);
       for (float side : {-1.0f, 1.0f}) {
-        const auto fringe = at(side, 1.0f);
+        const auto fringe = at(side, mid_deg);
         HS_EXPECT_NEAR(fringe.value, position, 2.0e-6f);
         HS_EXPECT_NEAR(fringe.coverage, 0.5f, 2.0e-5f);
-        HS_EXPECT_EQ(at(side, 1.0f + 0.5f * softness + 0.01f).coverage, 0.0f);
-        if (softness < 2.0f)
-          HS_EXPECT_EQ(at(side, 1.0f - 0.5f * softness - 0.01f).coverage, 1.0f);
+        HS_EXPECT_EQ(at(side, 1.01f).coverage, 0.0f);
+        if (inner_deg > 0.02f)
+          HS_EXPECT_EQ(at(side, inner_deg - 0.01f).coverage, 1.0f);
       }
     }
   }
@@ -801,9 +803,9 @@ inline void test_shader_chain_spherical_tiling_morph() {
   Model::Params from, to;
   from.solid = static_cast<uint8_t>(Seed::CUBE);
   to.solid = static_cast<uint8_t>(Seed::OCTAHEDRON);
-  from.line_thickness = 7.0f;
+  from.line_thickness = 10.0f;
   from.line_softness = 6.0f;
-  to.line_thickness = 9.0f;
+  to.line_thickness = 10.0f;
   to.line_softness = 8.0f;
   const ShaderChainParameterWrite from_writes[] = {
       {"source.solid", static_cast<float>(from.solid)},
@@ -824,7 +826,7 @@ inline void test_shader_chain_spherical_tiling_morph() {
   HS_EXPECT_NE(prepared_a.geometry, prepared_b.geometry);
   HS_EXPECT_EQ(Model::prepare(ctx, from, state).geometry, prepared_a.geometry);
   const math::Vector views[] = {
-      math::Vector(1.0f, 1.0f, .19f).normalized(),
+      math::Vector(0.92f, 1.08f, -0.10f).normalized(),
       math::Vector(1.0f, 1.0f, .5f).normalized(),
       math::Vector(1.0f, .5f, 0.0f).normalized(),
       math::Vector(1.0f, .5f, .5f).normalized(),
@@ -1079,7 +1081,9 @@ inline void test_shader_chain_spherical_truchet_policy() {
           Fixture::Stage::template run<Binding>(input, frame, typed);
       HS_EXPECT_TRUE(field_identical(actual, composed));
       HS_EXPECT_TRUE(actual.value >= 0.0f && actual.value <= 1.0f);
-      HS_EXPECT_EQ(actual.coverage, 1.0f);
+      HS_EXPECT_TRUE(actual.coverage >= 0.0f && actual.coverage <= 1.0f);
+      if (output == static_cast<uint8_t>(Pattern::SphereTruchetOutput::REGIONS))
+        HS_EXPECT_EQ(actual.coverage, 1.0f);
       HS_EXPECT_EQ(actual.path_length, 0.25f);
     }
   }
@@ -1108,23 +1112,34 @@ inline void test_shader_chain_spherical_truchet_policy() {
             const auto rb = Model::run(
                 {math::Vector(vb[0], vb[1], vb[2]).normalized(), 0.0f}, {},
                 params, prepared);
-            HS_EXPECT_NEAR(ra.value, rb.value, 0.06f);
+            HS_EXPECT_NEAR(ra.coverage, rb.coverage, 0.06f);
           }
         }
       }
     }
   }
-  // Full crossing weave reaches full ribbon value at cell edges and keeps
-  // underpass symmetry across all 12 cube edges for even densities.
+  // Full crossing weave reaches full coverage at cell edges and fades alpha
+  // inward within line_thickness without widening past it.
   params.weave = 1.0f;
   params.density = 4.0f;
   params.line_thickness = 0.14f;
   params.line_softness = 0.04f;
   const auto weave_prepared = Model::prepare({}, params, {});
   const auto edge_mid =
-      Model::run({math::Vector(1.0f, 0.0f, 0.25f).normalized(), 0.0f}, {},
+      Model::run({math::Vector(1.0f, 0.199f, 0.0f).normalized(), 0.0f}, {},
                  params, weave_prepared);
-  HS_EXPECT_TRUE(edge_mid.value > 0.9f);
+  HS_EXPECT_TRUE(edge_mid.coverage > 0.9f);
+  const auto corner_gap =
+      Model::run({math::Vector(1.0f, 0.02f, 0.02f).normalized(), 0.0f}, {},
+                 params, weave_prepared);
+  HS_EXPECT_EQ(corner_gap.coverage, 0.0f);
+  // Raising softness past line_thickness never widens coverage past outer.
+  params.line_softness = 0.25f;
+  const auto soft_prepared = Model::prepare({}, params, {});
+  const auto soft_corner =
+      Model::run({math::Vector(1.0f, 0.02f, 0.02f).normalized(), 0.0f}, {},
+                 params, soft_prepared);
+  HS_EXPECT_EQ(soft_corner.coverage, 0.0f);
 }
 
 } // namespace hs_test::shader_chain_tests

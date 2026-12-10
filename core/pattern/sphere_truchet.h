@@ -38,13 +38,19 @@ struct SphereTruchet {
   using Coordinate = SphereDirection; ///< Admitted unit direction.
   using Params = SphereTruchetParams; ///< Grid, weave and stroke controls.
 
+  /** @brief Field value and alpha coverage sampled from a Truchet cell. */
+  struct Sample {
+    float value;    ///< Field value in [0, 1].
+    float coverage; ///< Alpha coverage in [0, 1].
+  };
+
   /** @brief Immutable prepared spherical Truchet controls. */
   struct Prepared {
-    int cells_per_face = 4;      ///< Integer subdivisions per cube face edge.
-    float weave = 0.5f;          ///< Crossing-tile probability in [0, 1].
-    uint32_t seed = 0;           ///< Orientation hash stream.
-    float line_thickness = 0.1f; ///< Ribbon half-width in cell units.
-    float line_softness = 0.03f; ///< Ribbon fade width in cell units.
+    int cells_per_face = 4; ///< Integer subdivisions per cube face edge.
+    float weave = 0.5f;     ///< Crossing-tile probability in [0, 1].
+    uint32_t seed = 0;      ///< Orientation hash stream.
+    float inner = 0.07f;    ///< Distance where inward fade starts.
+    float outer = 0.10f;    ///< Ribbon half-width where coverage hits zero.
     SphereTruchetOutput output =
         SphereTruchetOutput::RIBBONS; ///< Scalar output.
 
@@ -57,8 +63,8 @@ struct SphereTruchet {
       cells_per_face = static_cast<int>(lroundf(params.density));
       weave = params.weave;
       seed = static_cast<uint32_t>(lroundf(params.seed));
-      line_thickness = params.line_thickness;
-      line_softness = params.line_softness;
+      outer = params.line_thickness;
+      inner = fmaxf(0.0f, outer - params.line_softness);
       output = static_cast<SphereTruchetOutput>(params.output);
     }
   };
@@ -82,12 +88,12 @@ struct SphereTruchet {
    * @return Prepared Truchet pattern. */
   static Prepared prepare(const Params &params) { return Prepared(params); }
 
-  /** @brief Samples ribbons, regions or strand phase on the unit sphere.
+  /** @brief Samples ribbons, regions or strand phase and coverage on the sphere.
    * @param coordinate Admitted unit direction.
    * @param prepared Immutable Truchet controls.
-   * @return Scalar in [-1, 1]. */
-  HS_HOT_INLINE static float sample(const Coordinate &coordinate,
-                                    const Prepared &prepared) {
+   * @return Field value and alpha coverage, each in [0, 1]. */
+  HS_HOT_INLINE static Sample sample(const Coordinate &coordinate,
+                                     const Prepared &prepared) {
     const math::CubeGridSample cell = math::project_equiangular_cube_grid(
         coordinate.value(), prepared.cells_per_face);
     const uint32_t cell_key = (static_cast<uint32_t>(cell.face) << 16u) |
@@ -98,10 +104,11 @@ struct SphereTruchet {
         math::hash01(cell_key ^ 0x9e3779b9u, prepared.seed ^ 0x517cc1b7u);
     const bool crossing = weave_hash < prepared.weave;
 
-    float fx = orient_hash > 0.5f ? 1.0f - cell.fx : cell.fx;
+    const float fx = orient_hash > 0.5f ? 1.0f - cell.fx : cell.fx;
     const float fy = cell.fy;
-    const float edge0 = prepared.line_thickness;
-    const float edge1 = prepared.line_thickness + prepared.line_softness;
+    const float inner = prepared.inner;
+    const float outer = prepared.outer;
+    const float inv_outer = outer > 1.0e-4f ? 1.0f / outer : 0.0f;
 
     if (crossing) {
       // Face parity offsets make H/V over-under alternate across all 12 cube
@@ -112,24 +119,28 @@ struct SphereTruchet {
       const float d_over = fabsf((horizontal_over ? fy : fx) - 0.5f);
       const float d_under = fabsf((horizontal_over ? fx : fy) - 0.5f);
       if (prepared.output == SphereTruchetOutput::REGIONS) {
-        const float signed_dist = fminf(d_over, d_under) * 2.0f - 0.5f;
-        return bounded_scalar(signed_dist * 2.0f);
+        const float signed_dist = fminf(d_over, d_under) * 2.0f;
+        return {hs::clamp(signed_dist, 0.0f, 1.0f), 1.0f};
       }
-      const float over_mask = 1.0f - math::smooth_ramp(edge0, edge1, d_over);
-      const float clear_span = fmaxf(0.05f, 0.5f - edge1);
+      const float over_alpha = 1.0f - math::smooth_ramp(inner, outer, d_over);
+      const float rim = fminf(outer, 0.45f);
+      const float clear_span = fmaxf(0.05f, 0.5f - rim);
       const float under_progress =
-          1.0f - fmaxf(0.0f, d_over - edge1) / clear_span;
-      const float under_mask =
-          (1.0f - math::smooth_ramp(edge0, edge1, d_under)) *
+          1.0f - fmaxf(0.0f, d_over - rim) / clear_span;
+      const float under_alpha =
+          (1.0f - math::smooth_ramp(inner, outer, d_under)) *
           math::underpass_alpha(under_progress, 0.35f);
-      const float ribbon = fmaxf(over_mask, under_mask);
+      const float coverage = fmaxf(over_alpha, under_alpha);
       if (prepared.output == SphereTruchetOutput::PHASE) {
         const float strand_t = horizontal_over ? fx : fy;
         const float under_t = horizontal_over ? fy : fx;
-        const float phase = over_mask >= under_mask ? strand_t : under_t;
-        return bounded_scalar((2.0f * phase - 1.0f) * ribbon);
+        const float phase = over_alpha >= under_alpha ? strand_t : under_t;
+        return {hs::clamp(phase, 0.0f, 1.0f), coverage};
       }
-      return bounded_scalar(2.0f * ribbon - 1.0f);
+      const float d_active = over_alpha >= under_alpha ? d_over : d_under;
+      const float core =
+          1.0f - 0.25f * hs::clamp(d_active * inv_outer, 0.0f, 1.0f);
+      return {core, coverage};
     }
 
     const float r0 = sqrtf(fx * fx + fy * fy);
@@ -142,18 +153,20 @@ struct SphereTruchet {
 
     if (prepared.output == SphereTruchetOutput::REGIONS) {
       const bool inside = r0 < 0.5f || r1 < 0.5f;
-      const float sign = inside ? 1.0f : -1.0f;
-      const float fade = math::smooth_ramp(0.0f, edge1, d);
-      return bounded_scalar(sign * fade);
+      const float softness = fmaxf(outer - inner, 1.0f / 1024.0f);
+      const float fade = math::smooth_ramp(0.0f, softness, d);
+      const float value = inside ? 0.5f + 0.5f * fade : 0.5f - 0.5f * fade;
+      return {hs::clamp(value, 0.0f, 1.0f), 1.0f};
     }
 
-    const float ribbon = 1.0f - math::smooth_ramp(edge0, edge1, d);
+    const float coverage = 1.0f - math::smooth_ramp(inner, outer, d);
     if (prepared.output == SphereTruchetOutput::PHASE) {
       const float angle = d0 <= d1 ? atan2f(fy, fx) : atan2f(dy1, dx1);
       const float phase = angle * (2.0f / math::PI_F);
-      return bounded_scalar((2.0f * phase - 1.0f) * ribbon);
+      return {hs::clamp(phase, 0.0f, 1.0f), coverage};
     }
-    return bounded_scalar(2.0f * ribbon - 1.0f);
+    const float core = 1.0f - 0.25f * hs::clamp(d * inv_outer, 0.0f, 1.0f);
+    return {core, coverage};
   }
 };
 

@@ -942,16 +942,17 @@ template <typename State> struct SphericalTruchet : ApproximationDefaults {
     return Pattern::SphereTruchet::prepare(State::params(frame));
   }
 
-  /** @brief Samples the signed Truchet field.
-   * @param input Sphere direction.
+  /** @brief Samples the Truchet field value and alpha coverage.
+   * @param input Sphere direction and carried path length.
    * @param frame Current frame.
    * @param prepared Immutable Truchet pattern.
-   * @return Scalar in [-1, 1]. */
-  static float sample(const SphereSample &input, const FrameState &frame,
-                      const Prepared &prepared) {
+   * @return Field sample with coverage fading across softness and underpasses. */
+  static FieldSample sample(const SphereSample &input, const FrameState &frame,
+                            const Prepared &prepared) {
     (void)frame;
-    return Pattern::SphereTruchet::sample(
+    const auto sampled = Pattern::SphereTruchet::sample(
         Pattern::SphereDirection::admit(input.dir), prepared);
+    return {sampled.value, sampled.coverage, input.dir, input.path_length};
   }
 };
 

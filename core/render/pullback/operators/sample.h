@@ -590,9 +590,9 @@ struct SampleSphericalTruchet : StatelessModel {
   }
   static FieldSample run(const SphereSample &input, const FrameContext &,
                          const Params &, const Prepared &prepared) {
-    return Kernel::sample(
-        input, Pattern::SphereTruchet::sample(
-                   Pattern::SphereDirection::admit(input.dir), prepared));
+    const auto sampled = Pattern::SphereTruchet::sample(
+        Pattern::SphereDirection::admit(input.dir), prepared);
+    return {sampled.value, sampled.coverage, input.dir, input.path_length};
   }
 };
 
