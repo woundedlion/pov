@@ -309,7 +309,7 @@ struct BranchForest {
       sin_th_pad[g] = sinf(th_pad);
     }
 
-    const ClipRegion &cr = canvas.clip();
+    const ClipRegion &cr = source_clip<W, H>(pipeline, canvas);
     const bool clip_active = !cr.is_full();
     const int clip_y_lo = cr.render_y_start();
     const int clip_y_hi = cr.render_y_end() - 1;
