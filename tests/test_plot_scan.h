@@ -297,6 +297,7 @@ inline int run_plot_scan_tests() {
   HS_RUN(test_branch_forest_every_visible_node_plotted_once);
   HS_RUN(test_branch_forest_growing_length_increases_with_time);
   HS_RUN(test_branch_forest_column_time_zero_spin_matches_frame_time);
+  HS_RUN(test_branch_forest_column_time_continuation_matches_single_run);
   HS_RUN(test_branch_forest_column_time_spin_growth_and_mobius);
   HS_RUN(test_branch_forest_column_time_gates_midframe_birth);
   HS_RUN(test_forward_polyline_vertex_taps_cover_both_arms);

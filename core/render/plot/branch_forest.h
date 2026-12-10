@@ -413,8 +413,8 @@ struct BranchForest {
 
               auto visit_piece = [&](uint16_t lo, uint16_t hi, size_t piece_len,
                                      bool is_last_piece) HS_HOT_INLINE {
-                unpack_piece_tip_to_root(forest, *b, slice, lo, hi,
-                                         work.births_tmp, decoded);
+                piece_len = unpack_piece_tip_to_root<true>(
+                    forest, *b, slice, lo, hi, work.births_tmp, decoded);
 
                 for (size_t k = 0; k < piece_len; ++k) {
                   const DecodedNode &dn = decoded[k];
@@ -517,8 +517,8 @@ struct BranchForest {
                                bool is_last_piece) HS_HOT_INLINE {
           const bool omit_end = !is_last_piece || !slice.keep_root;
 
-          unpack_piece_tip_to_root(forest, *b, slice, lo, hi, work.births_tmp,
-                                   decoded);
+          piece_len = unpack_piece_tip_to_root<true>(forest, *b, slice, lo, hi,
+                                                     work.births_tmp, decoded);
 
           for (size_t k = 0; k < piece_len; ++k) {
             const DecodedNode &dn = decoded[k];
@@ -868,18 +868,17 @@ private:
     }
   }
 
-  template <typename ForestT>
-  static HS_HOT_INLINE void
-  unpack_piece_tip_to_root(const ForestT &forest,
-                           const Animation::BranchBlockHeader &b,
-                           const ChainSlice &slice, uint16_t lo, uint16_t hi,
-                           uint32_t *births_tmp, DecodedNode *out_tip_to_root) {
+  template <bool SkipCopiedJoin = false, typename ForestT>
+  static HS_HOT_INLINE size_t unpack_piece_tip_to_root(
+      const ForestT &forest, const Animation::BranchBlockHeader &b,
+      const ChainSlice &slice, uint16_t lo, uint16_t hi, uint32_t *births_tmp,
+      DecodedNode *out_tip_to_root) {
     size_t write_k = 0u;
     uint16_t cur = hi;
     if (slice.has_cut_tip && cur == slice.vis_end) {
       out_tip_to_root[write_k++] = slice.cut_tip;
       if (cur == lo)
-        return;
+        return write_k;
       --cur;
     }
 
@@ -895,25 +894,40 @@ private:
         const uint8_t r = slice.chain_runs[j];
         forest.decode_run_births(b, r, births_tmp);
         const uint16_t seg_lo = lo > r_start ? lo : r_start;
+        Animation::BranchPlotNode current{};
         while (true) {
           const uint8_t local = static_cast<uint8_t>(cur - r_start);
-          const Animation::BranchPlotNode pn =
-              forest.read_plot_node(b, r, local);
-          out_tip_to_root[write_k++] = {pn.pos(), births_tmp[local],
-                                        pn.noise_unit()};
+          current = forest.read_plot_node(b, r, local);
+          out_tip_to_root[write_k++] = {current.pos(), births_tmp[local],
+                                        current.noise_unit()};
           if (cur == seg_lo)
             break;
           --cur;
         }
         if (cur == lo)
-          return;
+          return write_k;
         --cur;
+        if constexpr (SkipCopiedJoin) {
+          if (j > 0 && forest.run_header(b, r).owns_first()) {
+            const uint8_t parent = slice.chain_runs[j - 1];
+            const uint8_t node =
+                static_cast<uint8_t>(cur - slice.run_prefix[j - 1]);
+            const auto previous = forest.read_plot_node(b, parent, node);
+            if (current.oct_x == previous.oct_x &&
+                current.oct_y == previous.oct_y) {
+              if (cur == lo)
+                return write_k;
+              --cur;
+            }
+          }
+        }
       }
       --j;
     }
 
     if (slice.has_prepended_parent && cur == 0u && lo == 0u)
-      out_tip_to_root[write_k] = slice.prepended_parent;
+      out_tip_to_root[write_k++] = slice.prepended_parent;
+    return write_k;
   }
 };
 

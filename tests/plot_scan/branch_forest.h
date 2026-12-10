@@ -438,6 +438,56 @@ inline void test_branch_forest_column_time_zero_spin_matches_frame_time() {
   HS_EXPECT_LE(exceeded, 4);
 }
 
+/** @brief Column-time continuation runs preserve one splat per junction. */
+inline void test_branch_forest_column_time_continuation_matches_single_run() {
+  constexpr int W = 96, H = 48;
+  const ScopedTemporalSampling sampling(true);
+  ScratchScope persist_scope(persistent_arena);
+  auto p = branch_forest_detail::make_test_params(
+      Animation::BranchGrowthMode::BURST, Animation::BranchRootLayout::SINGLE);
+  p.stroke = Animation::BranchStroke::SCAN;
+  p.fork_depth = 0u;
+  p.max_depth = 1u;
+  p.growth_speed = 2.0f;
+
+  using AA = Filter::Screen::AntiAlias<W, H>;
+  Pipeline<W, H, AA> rigid{AA()};
+  const math::MobiusGenerator flow{{0.3f, 0.2f}, {0.1f, -0.1f}, {-0.1f, 0.2f}};
+  const auto params = math::mobius_exp(flow, 0.1f);
+  Render::MobiusPlacement placement(params);
+  placement.advance();
+  Pipeline<W, H, Filter::World::Mobius, AA> forward{
+      Filter::World::Mobius(placement), AA()};
+
+  auto render = [&](uint8_t run_limit, auto &pipeline, bool split) {
+    ScratchScope forest_scope(persistent_arena);
+    auto *forest = persistent_arena.make<branch_forest_detail::TestForest<W>>();
+    forest->init(persistent_arena, 16.0f);
+    forest->set_scan_limits(run_limit, 0u);
+    forest->regrow(p);
+    for (int i = 0; i < 32; ++i)
+      forest->advance(1.0f);
+    HS_EXPECT_EQ(forest->stats().growing_chains, 0u);
+    HS_EXPECT_EQ(forest->stats().live_runs > 1u, split);
+    StubEffect effect(W, H);
+    Canvas canvas(effect);
+    auto shade = [](const Plot::BranchChainAttr &, float, float, float) {
+      return Color4(Pixel(32000, 12000, 12000), 0.5f);
+    };
+    Plot::BranchForest::draw_column_time<W, H, 128, 2, 4, true>(
+        *forest, pipeline, rigid, canvas, shade);
+    return std::vector<Pixel>(canvas.data(), canvas.data() + W * H);
+  };
+  const auto matches = [&](auto &pipeline) {
+    const auto single = render(64u, pipeline, false);
+    const auto split = render(4u, pipeline, true);
+    HS_EXPECT_GT(frame_energy(single), uint64_t{0});
+    HS_EXPECT_TRUE(single == split);
+  };
+  matches(rigid);
+  matches(forward);
+}
+
 /** @brief Spinning columns match the frozen reference, show continued growth and exercise the Mobius fallback. */
 inline void test_branch_forest_column_time_spin_growth_and_mobius() {
   constexpr int W = 144, H = 72;
