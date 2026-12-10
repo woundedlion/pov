@@ -572,7 +572,7 @@ struct SphereKnotwork {
       float tx;
       float ty;
     };
-    constexpr int MAX_NEAR = 6;
+    constexpr int MAX_NEAR = 12;
     NearStrand near[MAX_NEAR];
     int near_count = 0;
 
@@ -604,9 +604,18 @@ struct SphereKnotwork {
           pull_factor *= 0.45f;
         const float pull =
             (skip == 0 ? fmaxf(chord, 0.45f) : chord) * pull_factor;
-        const FacePoint2D pc{
-            0.5f * (pos_a.x + n_a.x * pull + pos_b.x + n_b.x * pull),
-            0.5f * (pos_a.y + n_a.y * pull + pos_b.y + n_b.y * pull)};
+        FacePoint2D pc{0.5f * (pos_a.x + n_a.x * pull + pos_b.x + n_b.x * pull),
+                       0.5f *
+                           (pos_a.y + n_a.y * pull + pos_b.y + n_b.y * pull)};
+        if (twisted && chord > 1.0e-4f) {
+          // Bow twisted bands laterally along a C_K-symmetric chord normal so
+          // deep stars open around the face center instead of piling at (0,0).
+          const float band_spread =
+              static_cast<float>(b) - 0.5f * static_cast<float>(bands - 1);
+          const float bow = 0.16f + 0.14f * band_spread;
+          pc.x -= dy * bow;
+          pc.y += dx * bow;
+        }
 
         const SegDist seg = dist_bezier(q, pos_a, pc, pos_b);
         if (seg.dist >= shadow_limit)
