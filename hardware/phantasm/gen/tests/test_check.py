@@ -181,6 +181,17 @@ class CheckCliRevisionTests(unittest.TestCase):
             self.assertEqual(check.main(["board.kicad_sch"]), 0)
             check.check.assert_called_once_with(mock.ANY, "1.3")
 
+    def test_mismatched_requested_revision_reports_path_and_returns_two(self):
+        with mock.patch.object(check, "kicad_cli", return_value="cli"), \
+                mock.patch.object(check, "export_netlist", return_value=[]), \
+                mock.patch.object(check, "netlist_revision", return_value="1.3"), \
+                mock.patch.object(check, "check") as check_spec, \
+                contextlib.redirect_stderr(io.StringIO()) as error:
+            self.assertEqual(check.main(["--revision", "1.2", "board.kicad_sch"]), 2)
+            self.assertEqual(error.getvalue(),
+                             "board.kicad_sch: schematic revision 1.3 does not match requested 1.2\n")
+            check_spec.assert_not_called()
+
     def test_invalid_revision_reports_path_and_returns_two(self):
         for root, message in (([], "netlist has no root-sheet board revision"),
                               (sexp.parse('(export (design (sheet (name "/") '

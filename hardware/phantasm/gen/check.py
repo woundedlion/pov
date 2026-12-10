@@ -160,7 +160,9 @@ def main(argv=None):
         print(f"{path}: {error}", file=sys.stderr)
         return 2
     if args.revision and revision != args.revision:
-        sys.exit(f"ERROR schematic revision {revision} does not match requested {args.revision}")
+        print(f"{path}: schematic revision {revision} does not match requested {args.revision}",
+              file=sys.stderr)
+        return 2
     ok = check(netlist_nets(root), revision)
     print("NETLIST OK" if ok else "NETLIST MISMATCH")
     return 0 if ok else 1
