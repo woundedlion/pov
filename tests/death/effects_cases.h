@@ -222,6 +222,15 @@ inline void case_shapeshifter_count_over_capacity() {
                                       opaque(OracleEffect::MAX_SHAPES + 1));
 }
 
+/** @brief Death case: planar-star lookup requires a matching preparation. */
+inline void case_contour_star_step_count_mismatch() {
+  Plot::ContourLayout<1> layout;
+  layout.prepare_star_sides(5);
+  (void)layout.star_step_trig(opaque(5));
+  hs::log("%s", ADMITTED_MARKER);
+  (void)layout.star_step_trig(opaque(6));
+}
+
 /** @brief Death case: profiling rejects an out-of-range displacement preset. */
 inline void case_displacement_field_profile_preset_oob() {
   DisplacementField<96, 20> effect;

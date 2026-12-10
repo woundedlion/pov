@@ -306,8 +306,13 @@ public:
   const RadiusTrig &radius_trig(int i) const { return trig[i]; }
 
   /** @brief Planar-star step trig of the prepared side count.
+   *  @param sides Prepared star point count.
    *  @return Cached trig. */
-  const StepTrig &star_step_trig() const { return star_step; }
+  const StepTrig &star_step_trig(int sides) const {
+    HS_CHECK(sides > 0 && sides == prepared_star_sides,
+             "ContourLayout: star step trig was not prepared for this count");
+    return star_step;
+  }
 
 private:
   float *spaced = nullptr;

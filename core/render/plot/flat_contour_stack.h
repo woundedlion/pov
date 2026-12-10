@@ -194,7 +194,7 @@ private:
         *PlanarProjection::edge_basis(star, projection_basis);
     Star<PlanarProjection>::sample_chart_positions(
         points, chords.chart_x(), chords.chart_y(), star,
-        layout.radius_trig(contour_index), layout.star_step_trig(),
+        layout.radius_trig(contour_index), layout.star_step_trig(star.sides),
         planar_basis);
     chords.draw_closed(sink, canvas, points, star.sides * 2, planar_basis,
                        color, fragment_shader);

@@ -290,7 +290,7 @@ public:
           chart = PlanarProjection::edge_basis(star, projection_basis);
           Star<PlanarProjection>::sample_chart_positions(
               ring, chords.chart_x(), chords.chart_y(), star,
-              layout.radius_trig(i), layout.star_step_trig(), *chart);
+              layout.radius_trig(i), layout.star_step_trig(star.sides), *chart);
         } else {
           if (shape == ContourShape::FLOWER) {
             const Render::Flower flower(world_outline);
