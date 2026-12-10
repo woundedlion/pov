@@ -3071,6 +3071,13 @@ private:
           r0.node_count = static_cast<uint8_t>(r0.node_count - 1u);
           r0.gen_flags =
               static_cast<uint8_t>(r0.gen_flags & ~BRANCH_RUN_OWNS_FIRST);
+          for (uint16_t i = saved_tail; i < ctx.fork_tail; ++i) {
+            auto &fork = scratch->forks[i];
+            if (fork.parent_run == f_run)
+              --fork.parent_node;
+          }
+          if (f_run != ctx.cur_run_idx)
+            --scratch->runs[f_run + 1u].parent_node;
         }
       }
     }
