@@ -68,6 +68,10 @@ static_assert(std::size(KNOTWORK_SOLID_IDS) ==
 static_assert(std::size(KNOTWORK_SOLID_IDS) ==
               std::size(Solids::simple_registry));
 
+/** @brief Even port counts per polygon edge (keeps total ports even on every
+ *        K-gon so every port pairs cleanly without dangling ends). */
+enum class KnotworkPorts : uint8_t { TWO, FOUR, SIX };
+
 /** @brief Per-face symmetry mode of spherical polygon knotwork. */
 enum class KnotworkSymmetry : uint8_t { SYMMETRIC, RANDOM };
 
@@ -78,12 +82,14 @@ enum class KnotworkOutput : uint8_t { RIBBONS, PHASE };
 struct SphereKnotworkParams {
   constexpr bool operator==(const SphereKnotworkParams &) const = default;
 
-  float weave = 1.0f; ///< Fraction of faces using interlaced star weaves.
+  float weave = 1.0f; ///< Star weave order / crossing density in [0, 1].
   float seed = 0.0f;  ///< Rounded seed for face selection.
   float line_thickness = 0.11f; ///< Ribbon half-width in edge-length units.
   float line_softness = 0.05f;  ///< Inward alpha fade width in edge units.
   uint8_t solid =
       static_cast<uint8_t>(KnotworkSolid::DODECAHEDRON); ///< Registry solid.
+  uint8_t ports =
+      static_cast<uint8_t>(KnotworkPorts::TWO); ///< Ports per polygon edge.
   uint8_t symmetry = static_cast<uint8_t>(
       KnotworkSymmetry::SYMMETRIC); ///< Face symmetry mode.
   uint8_t output =
@@ -261,14 +267,17 @@ HS_HOT_INLINE inline SegDist dist_bezier(FacePoint2D q, FacePoint2D p0,
 }
 
 /** @brief Resolves port position and inward unit normal on a unit-edge K-gon.
- * @param port_idx Port index in [0, 2K).
+ * @param port_idx Port index in [0, ports * K).
+ * @param ports Even ports per edge (2, 4, or 6).
  * @param sides Polygon side count K.
  * @param radius Circumradius `1 / (2 sin(pi / K))`.
  * @param pos Output 2D port position.
  * @param n_in Output inward unit normal perpendicular to the edge. */
-HS_HOT_INLINE inline void polygon_port(int port_idx, int sides, float radius,
-                                       FacePoint2D &pos, FacePoint2D &n_in) {
-  const int edge = port_idx >> 1;
+HS_HOT_INLINE inline void polygon_port(int port_idx, int ports, int sides,
+                                       float radius, FacePoint2D &pos,
+                                       FacePoint2D &n_in) {
+  const int edge = port_idx / ports;
+  const int slot = port_idx % ports;
   const float step = math::TWO_PI_F / static_cast<float>(sides);
   const float a0 = step * static_cast<float>(edge);
   const float a1 = step * static_cast<float>(edge + 1);
@@ -276,7 +285,8 @@ HS_HOT_INLINE inline void polygon_port(int port_idx, int sides, float radius,
   const float v0y = sinf(a0) * radius;
   const float v1x = cosf(a1) * radius;
   const float v1y = sinf(a1) * radius;
-  const float frac = (port_idx & 1) == 0 ? (1.0f / 3.0f) : (2.0f / 3.0f);
+  const float frac =
+      static_cast<float>(slot + 1) / static_cast<float>(ports + 1);
   pos = {v0x + (v1x - v0x) * frac, v0y + (v1y - v0y) * frac};
   const float mid_angle = a0 + 0.5f * step;
   n_in = {-cosf(mid_angle), -sinf(mid_angle)};
@@ -361,6 +371,7 @@ struct SphereKnotwork {
     uint32_t seed = 0;                        ///< Face hash stream.
     float inner = 0.06f;                      ///< Inward alpha fade start.
     float outer = 0.11f;                      ///< Ribbon half-width.
+    uint8_t ports = 2;                        ///< Ports per edge (2, 4, or 6).
     KnotworkSymmetry symmetry =
         KnotworkSymmetry::SYMMETRIC;                 ///< Face symmetry mode.
     KnotworkOutput output = KnotworkOutput::RIBBONS; ///< Scalar output.
@@ -374,8 +385,10 @@ struct SphereKnotwork {
       table = polygon_solid_table(static_cast<KnotworkSolid>(params.solid));
       weave = params.weave;
       seed = static_cast<uint32_t>(lroundf(params.seed));
-      outer = params.line_thickness;
-      inner = fmaxf(0.0f, outer - params.line_softness);
+      ports = static_cast<uint8_t>((static_cast<int>(params.ports) + 1) * 2);
+      const float width_scale = 3.0f / static_cast<float>(ports + 1);
+      outer = params.line_thickness * width_scale;
+      inner = fmaxf(0.0f, outer - params.line_softness * width_scale);
       symmetry = static_cast<KnotworkSymmetry>(params.symmetry);
       output = static_cast<KnotworkOutput>(params.output);
     }
@@ -393,6 +406,7 @@ struct SphereKnotwork {
                               SPHERE_KNOTWORK_LINE_SOFTNESS) &&
            params.solid <=
                static_cast<uint8_t>(KnotworkSolid::SNUB_DODECAHEDRON) &&
+           params.ports <= static_cast<uint8_t>(KnotworkPorts::SIX) &&
            params.symmetry <= static_cast<uint8_t>(KnotworkSymmetry::RANDOM) &&
            params.output <= static_cast<uint8_t>(KnotworkOutput::PHASE);
   }
@@ -445,20 +459,27 @@ struct SphereKnotwork {
                         math::dot(dir, face.ey) * inv_dot};
 
     const int sides = static_cast<int>(face.sides);
-    const int num_ports = sides * 2;
+    const int ports = static_cast<int>(prepared.ports);
+    const int bands = ports >> 1;
+    const int num_ports = sides * ports;
     const float radius = 0.5f / sinf(math::PI_F / static_cast<float>(sides));
 
-    bool star_weave = false;
-    if (prepared.weave >= 1.0f) {
-      star_weave = true;
-    } else if (prepared.weave > 0.0f) {
-      if (prepared.symmetry == KnotworkSymmetry::SYMMETRIC) {
-        const float rank =
-            math::hash01(static_cast<uint32_t>(sides), prepared.seed);
-        star_weave = rank < prepared.weave;
-      } else {
-        star_weave = math::hash01(static_cast<uint32_t>(face_idx),
-                                  prepared.seed) < prepared.weave;
+    const int max_order = sides / 2;
+    const float scaled = prepared.weave * static_cast<float>(max_order);
+    int order = 0;
+    float order_frac = 0.0f;
+    if (prepared.symmetry == KnotworkSymmetry::SYMMETRIC) {
+      order = hs::clamp(static_cast<int>(lroundf(scaled)), 0, max_order);
+      order_frac = scaled - static_cast<float>(order);
+    } else {
+      const int cap = static_cast<int>(ceilf(scaled));
+      if (cap > 0) {
+        const int limit = cap < max_order ? cap : max_order;
+        order = static_cast<int>(
+            math::hash01(static_cast<uint32_t>(face_idx), prepared.seed) *
+            static_cast<float>(limit + 1));
+        if (order > limit)
+          order = limit;
       }
     }
 
@@ -468,45 +489,50 @@ struct SphereKnotwork {
     float t2 = 0.0f;
     int id1 = 0;
     int id2 = 0;
+    int band1 = 0;
+    int band2 = 0;
 
-    const float pull_factor = star_weave ? 0.36f : 0.44f;
+    const float pull_factor =
+        order == 0 ? 0.44f
+                   : hs::clamp(0.36f - 0.04f * order_frac, 0.24f, 0.50f);
     for (int s = 0; s < sides; ++s) {
-      int port_a;
-      int port_b;
-      if (star_weave) {
-        port_a = 2 * s;
-        port_b = port_a + 3;
-        if (port_b >= num_ports)
-          port_b -= num_ports;
-      } else {
-        port_a = 2 * s + 1;
-        port_b = port_a + 1;
-        if (port_b >= num_ports)
-          port_b -= num_ports;
-      }
-      FacePoint2D pos_a{}, n_a{}, pos_b{}, n_b{};
-      polygon_port(port_a, sides, radius, pos_a, n_a);
-      polygon_port(port_b, sides, radius, pos_b, n_b);
+      for (int b = 0; b < bands; ++b) {
+        int port_a;
+        int port_b;
+        if (order > 0) {
+          port_a = ports * s + b;
+          port_b = (ports * (s + order) + (ports - 1 - b)) % num_ports;
+        } else {
+          port_a = ports * s + (ports - 1 - b);
+          port_b = (ports * (s + 1) + b) % num_ports;
+        }
+        FacePoint2D pos_a{}, n_a{}, pos_b{}, n_b{};
+        polygon_port(port_a, ports, sides, radius, pos_a, n_a);
+        polygon_port(port_b, ports, sides, radius, pos_b, n_b);
 
-      const float dx = pos_b.x - pos_a.x;
-      const float dy = pos_b.y - pos_a.y;
-      const float pull = sqrtf(dx * dx + dy * dy) * pull_factor;
-      const FacePoint2D pc{
-          0.5f * (pos_a.x + n_a.x * pull + pos_b.x + n_b.x * pull),
-          0.5f * (pos_a.y + n_a.y * pull + pos_b.y + n_b.y * pull)};
+        const float dx = pos_b.x - pos_a.x;
+        const float dy = pos_b.y - pos_a.y;
+        const float pull = sqrtf(dx * dx + dy * dy) * pull_factor;
+        const FacePoint2D pc{
+            0.5f * (pos_a.x + n_a.x * pull + pos_b.x + n_b.x * pull),
+            0.5f * (pos_a.y + n_a.y * pull + pos_b.y + n_b.y * pull)};
 
-      const SegDist seg = dist_bezier(q, pos_a, pc, pos_b);
-      if (seg.dist < d1) {
-        d2 = d1;
-        t2 = t1;
-        id2 = id1;
-        d1 = seg.dist;
-        t1 = seg.t;
-        id1 = s;
-      } else if (seg.dist < d2) {
-        d2 = seg.dist;
-        t2 = seg.t;
-        id2 = s;
+        const SegDist seg = dist_bezier(q, pos_a, pc, pos_b);
+        if (seg.dist < d1) {
+          d2 = d1;
+          t2 = t1;
+          id2 = id1;
+          band2 = band1;
+          d1 = seg.dist;
+          t1 = seg.t;
+          id1 = s;
+          band1 = b;
+        } else if (seg.dist < d2) {
+          d2 = seg.dist;
+          t2 = seg.t;
+          id2 = s;
+          band2 = b;
+        }
       }
     }
 
@@ -518,9 +544,21 @@ struct SphereKnotwork {
     float coverage = a1;
     float phase = t1;
     float d_active = d1;
-    if (d2 < outer * 2.2f && id1 != id2) {
-      const int delta = (id1 - id2 + sides) % sides;
-      const bool s1_over = delta * 2 < sides;
+    if (d2 < outer * 2.2f && (id1 != id2 || band1 != band2)) {
+      bool s1_over;
+      if (id1 == id2) {
+        s1_over = band1 < band2;
+      } else {
+        const int delta = (id1 - id2 + sides) % sides;
+        if (delta * 2 == sides)
+          s1_over = (id1 & 1) == 0;
+        else if (delta * 2 < sides)
+          s1_over = (delta & 1) != 0;
+        else
+          s1_over = ((sides - delta) & 1) == 0;
+        if (((band1 ^ band2) & 1) != 0)
+          s1_over = !s1_over;
+      }
       const float d_over = s1_over ? d1 : d2;
       const float a_over = s1_over ? a1 : a2;
       const float a_under = s1_over ? a2 : a1;

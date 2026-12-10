@@ -379,6 +379,10 @@ struct SphericalKnotworkSourceParams : Pattern::SphereKnotworkParams {
       "sample.spherical-knotwork.v1"; ///< Catalog identity.
   /// Eligible Platonic and Archimedean solids.
   static constexpr auto &SOLID_IDS = Pattern::KNOTWORK_SOLID_IDS;
+  /// Ports per polygon edge choices.
+  static constexpr const char *PORTS_IDS[] = {"2", "4", "6"};
+  static_assert(std::size(PORTS_IDS) ==
+                static_cast<size_t>(Pattern::KnotworkPorts::SIX) + 1);
   /// Face symmetry choices.
   static constexpr const char *SYMMETRY_IDS[] = {"symmetric", "random"};
   static_assert(std::size(SYMMETRY_IDS) ==
@@ -406,11 +410,14 @@ struct SphericalKnotworkSourceParams : Pattern::SphereKnotworkParams {
           "Line Softness", Pattern::SPHERE_KNOTWORK_LINE_SOFTNESS.min,
           Pattern::SPHERE_KNOTWORK_LINE_SOFTNESS.max, FieldCurve::LOG_POSITIVE},
   };
-  /// Solid, symmetry and scalar output selectors.
+  /// Solid, ports-per-edge, symmetry and scalar output selectors.
   static constexpr auto TOPOLOGY = std::array{
       TopologyField<SphericalKnotworkSourceParams>{
           "solid", &SphericalKnotworkSourceParams::solid, SOLID_IDS,
           static_cast<uint8_t>(Pattern::KnotworkSolid::DODECAHEDRON)},
+      TopologyField<SphericalKnotworkSourceParams>{
+          "ports", &SphericalKnotworkSourceParams::ports, PORTS_IDS,
+          static_cast<uint8_t>(Pattern::KnotworkPorts::TWO)},
       TopologyField<SphericalKnotworkSourceParams>{
           "symmetry", &SphericalKnotworkSourceParams::symmetry, SYMMETRY_IDS,
           static_cast<uint8_t>(Pattern::KnotworkSymmetry::SYMMETRIC)},

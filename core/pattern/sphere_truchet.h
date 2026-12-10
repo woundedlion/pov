@@ -114,31 +114,86 @@ struct SphereTruchet {
                                      const Prepared &prepared) {
     const QuadGridSample cell = project_quad_solid_grid(
         coordinate.value(), prepared.table, prepared.cells_per_face);
-    uint32_t cell_key;
-    bool mirror_flip = false;
+    bool crossing = false;
+    bool flip = false;
     if (prepared.symmetry == SphereTruchetSymmetry::SYMMETRIC) {
+      // C4 rotational symmetry around each face center plus structural Celtic
+      // breakwall ordering selected by seed % 4.
       const int n = prepared.cells_per_face;
-      const int ix = static_cast<int>(cell.cell_x);
-      const int iy = static_cast<int>(cell.cell_y);
-      const int rx = n - 1 - ix;
-      const int ry = n - 1 - iy;
-      const int sx = ix < rx ? ix : rx;
-      const int sy = iy < ry ? iy : ry;
-      const int a = sx < sy ? sx : sy;
-      const int b = sx < sy ? sy : sx;
-      cell_key = (static_cast<uint32_t>(b) << 8u) | static_cast<uint32_t>(a);
-      mirror_flip = (ix > rx) != (iy > ry);
-    } else {
-      cell_key = (static_cast<uint32_t>(cell.face) << 16u) |
-                 (static_cast<uint32_t>(cell.cell_y) << 8u) |
-                 static_cast<uint32_t>(cell.cell_x);
-    }
-    const float orient_hash = math::hash01(cell_key, prepared.seed);
-    const float weave_hash =
-        math::hash01(cell_key ^ 0x9e3779b9u, prepared.seed ^ 0x517cc1b7u);
-    const bool crossing = weave_hash < prepared.weave;
+      int qx = static_cast<int>(cell.cell_x);
+      int qy = static_cast<int>(cell.cell_y);
+      int rot = 0;
+      if (n > 1) {
+        const float cx =
+            static_cast<float>(qx) - 0.5f * static_cast<float>(n - 1);
+        const float cy =
+            static_cast<float>(qy) - 0.5f * static_cast<float>(n - 1);
+        if (cx >= 0.0f && cy < 0.0f) {
+          rot = 1;
+          const int tx = qx;
+          qx = qy;
+          qy = n - 1 - tx;
+        } else if (cx >= 0.0f && cy >= 0.0f) {
+          rot = 2;
+          qx = n - 1 - qx;
+          qy = n - 1 - qy;
+        } else if (cx < 0.0f && cy >= 0.0f) {
+          rot = 3;
+          const int tx = qx;
+          qx = n - 1 - qy;
+          qy = tx;
+        }
+      }
+      const int rx = n - 1 - static_cast<int>(cell.cell_x);
+      const int ry = n - 1 - static_cast<int>(cell.cell_y);
+      const int sx = static_cast<int>(cell.cell_x) < rx
+                         ? static_cast<int>(cell.cell_x)
+                         : rx;
+      const int sy = static_cast<int>(cell.cell_y) < ry
+                         ? static_cast<int>(cell.cell_y)
+                         : ry;
+      const float max_ring = fmaxf(1.0f, 0.5f * static_cast<float>(n - 1));
+      const float border_dist = static_cast<float>(sx < sy ? sx : sy);
+      const float diag_dist = static_cast<float>(sx > sy ? sx - sy : sy - sx);
 
-    const bool flip = (orient_hash > 0.5f) != mirror_flip;
+      const uint32_t cell_key =
+          (static_cast<uint32_t>(qy) << 8u) | static_cast<uint32_t>(qx);
+      const uint32_t style = prepared.seed & 3u;
+      const uint32_t sub_seed = prepared.seed >> 2u;
+      const float orient_hash = math::hash01(cell_key, sub_seed);
+      flip = (orient_hash > 0.5f) != ((rot & 1) != 0);
+
+      if (prepared.weave >= 1.0f) {
+        crossing = true;
+      } else if (prepared.weave > 0.0f) {
+        float wall_rank = 0.0f;
+        if (style == 0u) {
+          // Framed medallions: border crossings enclose curved C4 centers.
+          wall_rank = (border_dist + 0.5f) / (max_ring + 0.5f);
+        } else if (style == 1u) {
+          // Woven core: center crossings with curved vertex petals.
+          wall_rank = (max_ring - border_dist + 0.5f) / (max_ring + 0.5f);
+        } else if (style == 2u) {
+          // Diagonal braids: crossings confined to diagonal bands.
+          wall_rank = (diag_dist + 0.5f) / (max_ring + 0.5f);
+        } else {
+          // Seeded C4-symmetric knotwork variation.
+          wall_rank =
+              math::hash01(cell_key ^ 0x9e3779b9u, sub_seed ^ 0x517cc1b7u);
+        }
+        crossing = wall_rank <= prepared.weave;
+      }
+    } else {
+      const uint32_t cell_key = (static_cast<uint32_t>(cell.face) << 16u) |
+                                (static_cast<uint32_t>(cell.cell_y) << 8u) |
+                                static_cast<uint32_t>(cell.cell_x);
+      const float orient_hash = math::hash01(cell_key, prepared.seed);
+      const float weave_hash =
+          math::hash01(cell_key ^ 0x9e3779b9u, prepared.seed ^ 0x517cc1b7u);
+      crossing = weave_hash < prepared.weave;
+      flip = orient_hash > 0.5f;
+    }
+
     const float fx = flip ? 1.0f - cell.fx : cell.fx;
     const float fy = cell.fy;
     const float inner = prepared.inner;

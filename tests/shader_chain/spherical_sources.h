@@ -1198,8 +1198,9 @@ inline void test_shader_chain_spherical_truchet_policy() {
     const auto solid_prep = Model::prepare({}, params, {});
     bool saw_covered = false;
     bool saw_empty = false;
-    for (const auto &view : sweep_views()) {
-      const auto sample = Model::run({view, 0.0f}, {}, params, solid_prep);
+    for (int i = 0; i < 256; ++i) {
+      const auto dir = math::fib_spiral(256, 0.37f, i);
+      const auto sample = Model::run({dir, 0.0f}, {}, params, solid_prep);
       HS_EXPECT_TRUE(sample.value >= 0.0f && sample.value <= 1.0f);
       HS_EXPECT_TRUE(sample.coverage >= 0.0f && sample.coverage <= 1.0f);
       saw_covered |= sample.coverage > 0.5f;
@@ -1208,20 +1209,29 @@ inline void test_shader_chain_spherical_truchet_policy() {
     HS_EXPECT_TRUE(saw_covered);
     HS_EXPECT_TRUE(saw_empty);
   }
-  // Symmetric mode matches across opposite faces at mirrored face coordinates.
+  // Symmetric mode preserves C4 90-degree face symmetry across all 4 styles
+  // and matches across opposite faces.
   params.solid = static_cast<uint8_t>(Pattern::QuadGridSolid::CUBE);
   params.symmetry =
       static_cast<uint8_t>(Pattern::SphereTruchetSymmetry::SYMMETRIC);
   params.weave = 0.5f;
   params.density = 4.0f;
-  const auto sym_prep = Model::prepare({}, params, {});
-  const auto pos_x =
-      Model::run({math::Vector(1.0f, 0.3f, 0.2f).normalized(), 0.0f}, {},
-                 params, sym_prep);
-  const auto neg_x =
-      Model::run({math::Vector(-1.0f, 0.3f, -0.2f).normalized(), 0.0f}, {},
-                 params, sym_prep);
-  HS_EXPECT_NEAR(pos_x.coverage, neg_x.coverage, 1.0e-5f);
+  for (int style = 0; style < 4; ++style) {
+    HS_CONTEXT("truchet_style", style);
+    params.seed = static_cast<float>(style);
+    const auto sym_prep = Model::prepare({}, params, {});
+    const auto pos_x =
+        Model::run({math::Vector(1.0f, 0.3f, 0.2f).normalized(), 0.0f}, {},
+                   params, sym_prep);
+    const auto rot_x =
+        Model::run({math::Vector(1.0f, -0.2f, 0.3f).normalized(), 0.0f}, {},
+                   params, sym_prep);
+    const auto neg_x =
+        Model::run({math::Vector(-1.0f, 0.3f, -0.2f).normalized(), 0.0f}, {},
+                   params, sym_prep);
+    HS_EXPECT_NEAR(pos_x.coverage, rot_x.coverage, 1.0e-5f);
+    HS_EXPECT_NEAR(pos_x.coverage, neg_x.coverage, 1.0e-5f);
+  }
 }
 
 /** @brief 2-port polygon knotwork matches between typed and runtime crossings
@@ -1270,6 +1280,49 @@ inline void test_shader_chain_spherical_knotwork_policy() {
     for (int i = 0; i < 256; ++i) {
       const auto dir = math::fib_spiral(256, 0.37f, i);
       const auto sample = Model::run({dir, 0.0f}, {}, params, solid_prep);
+      HS_EXPECT_TRUE(sample.value >= 0.0f && sample.value <= 1.0f);
+      HS_EXPECT_TRUE(sample.coverage >= 0.0f && sample.coverage <= 1.0f);
+      saw_covered |= sample.coverage > 0.5f;
+      saw_empty |= sample.coverage == 0.0f;
+    }
+    HS_EXPECT_TRUE(saw_covered);
+    HS_EXPECT_TRUE(saw_empty);
+  }
+  // Symmetric dodecahedron produces distinct orders at weave 0, 0.5, and 1.
+  params.solid = static_cast<uint8_t>(Pattern::KnotworkSolid::DODECAHEDRON);
+  params.symmetry = static_cast<uint8_t>(Pattern::KnotworkSymmetry::SYMMETRIC);
+  params.output = static_cast<uint8_t>(Pattern::KnotworkOutput::RIBBONS);
+  float order_diffs[3] = {0.0f, 0.0f, 0.0f};
+  params.weave = 0.0f;
+  const auto prep0 = Model::prepare({}, params, {});
+  params.weave = 0.5f;
+  const auto prep1 = Model::prepare({}, params, {});
+  params.weave = 1.0f;
+  const auto prep2 = Model::prepare({}, params, {});
+  for (int i = 0; i < 128; ++i) {
+    const auto dir = math::fib_spiral(128, 0.23f, i);
+    const float c0 = Model::run({dir, 0.0f}, {}, params, prep0).coverage;
+    const float c1 = Model::run({dir, 0.0f}, {}, params, prep1).coverage;
+    const float c2 = Model::run({dir, 0.0f}, {}, params, prep2).coverage;
+    order_diffs[0] += fabsf(c0 - c1);
+    order_diffs[1] += fabsf(c1 - c2);
+    order_diffs[2] += fabsf(c0 - c2);
+  }
+  HS_EXPECT_GT(order_diffs[0], 1.0f);
+  HS_EXPECT_GT(order_diffs[1], 1.0f);
+  HS_EXPECT_GT(order_diffs[2], 1.0f);
+  // Higher-order port counts (2, 4, 6) each cover both strands and gaps.
+  params.weave = 1.0f;
+  for (uint8_t ports = 0;
+       ports <= static_cast<uint8_t>(Pattern::KnotworkPorts::SIX); ++ports) {
+    HS_CONTEXT("knotwork_ports", static_cast<int>(ports));
+    params.ports = ports;
+    const auto port_prep = Model::prepare({}, params, {});
+    bool saw_covered = false;
+    bool saw_empty = false;
+    for (int i = 0; i < 256; ++i) {
+      const auto dir = math::fib_spiral(256, 0.37f, i);
+      const auto sample = Model::run({dir, 0.0f}, {}, params, port_prep);
       HS_EXPECT_TRUE(sample.value >= 0.0f && sample.value <= 1.0f);
       HS_EXPECT_TRUE(sample.coverage >= 0.0f && sample.coverage <= 1.0f);
       saw_covered |= sample.coverage > 0.5f;
