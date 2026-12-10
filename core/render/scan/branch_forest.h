@@ -369,6 +369,7 @@ struct BranchForest {
       const uint32_t start_q8 = forest.run_start_q8(cblk, crh);
       const uint32_t unit_q8 = crh.time_unit_q8();
       uint32_t cur_birth = start_q8;
+      uint8_t first_end_candidate = 0u;
 
       if (crh.owns_first()) {
         if (crh.node_count < 2u)
@@ -379,31 +380,21 @@ struct BranchForest {
         out.birth_a = cur_birth;
         out.noise_a_u7 = static_cast<uint8_t>(sn0.base.noise_and_end & 0x7Fu);
         out.lat_a_rad = Animation::detail::decode_lat_i16(sn0.lat_i16);
-        for (uint8_t k = 1u; k < crh.node_count; ++k) {
-          const auto snk = forest.read_scan_node(cblk, crun_idx, k);
-          cur_birth += static_cast<uint32_t>(snk.base.hop_units) * unit_q8;
-          if (snk.base.member_end() || k + 1u == crh.node_count) {
-            out.end_sn = snk;
-            out.local_b = snk.base.pos();
-            out.birth_b = cur_birth;
-            out.end_node_idx = k;
-            break;
-          }
-        }
+        first_end_candidate = 1u;
       } else {
         out.local_a =
             decode_parent_join(cblk, crh, out.birth_a, out.noise_a_u7);
         out.lat_a_rad = asinf(hs::clamp(out.local_a.y, -1.0f, 1.0f));
-        for (uint8_t k = 0u; k < crh.node_count; ++k) {
-          const auto snk = forest.read_scan_node(cblk, crun_idx, k);
-          cur_birth += static_cast<uint32_t>(snk.base.hop_units) * unit_q8;
-          if (snk.base.member_end() || k + 1u == crh.node_count) {
-            out.end_sn = snk;
-            out.local_b = snk.base.pos();
-            out.birth_b = cur_birth;
-            out.end_node_idx = k;
-            break;
-          }
+      }
+      for (uint8_t k = first_end_candidate; k < crh.node_count; ++k) {
+        const auto snk = forest.read_scan_node(cblk, crun_idx, k);
+        cur_birth += static_cast<uint32_t>(snk.base.hop_units) * unit_q8;
+        if (snk.base.member_end() || k + 1u == crh.node_count) {
+          out.end_sn = snk;
+          out.local_b = snk.base.pos();
+          out.birth_b = cur_birth;
+          out.end_node_idx = k;
+          break;
         }
       }
 
