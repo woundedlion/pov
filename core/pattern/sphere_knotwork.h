@@ -193,6 +193,7 @@ build_polygon_solid_table(KnotworkSolid solid, PolygonSolidTable &table) {
   const PolyMesh mesh =
       Solids::simple_registry[index].generate(scratch_arena_a, scratch_arena_b);
   const size_t num_faces = mesh.num_faces();
+  // no death case: the Platonic and Archimedean roster fits the face table.
   HS_CHECK(num_faces <= PolygonSolidTable::MAX_FACES,
            "sphere knotwork: solid exceeds face budget");
 

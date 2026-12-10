@@ -10,6 +10,8 @@
 #include "tests/death/context.h"
 #include "core/render/pullback/composed_planar.h"
 #include "core/render/pullback/modulation_stack.h"
+#include "core/pattern/polyhedron_quad_grid.h"
+#include "core/render/pullback/operators/project.h"
 
 namespace hs_test::death_tests {
 
@@ -400,6 +402,20 @@ inline void case_pullback_operator_invalid_peirce_layout() {
   prepare_operator_with<Pullback::Interp::Op::ProjectPeirceV3,
                         &Pullback::Interp::Op::ProjectPeirceV3::Params::layout>(
       std::size(Pullback::Interp::Op::PEIRCE_LAYOUT_IDS));
+}
+
+/** @brief The cubed-sphere projection rejects an unknown solid. */
+inline void case_pullback_operator_invalid_cubed_sphere_solid() {
+  using Project = Pullback::Interp::Op::ProjectCubedSphere;
+  prepare_operator_with<Project, &Project::Params::solid>(
+      std::size(Pattern::QUAD_GRID_SOLID_IDS));
+}
+
+/** @brief The cubed-sphere projection rejects an unknown layout. */
+inline void case_pullback_operator_invalid_cubed_sphere_layout() {
+  using Project = Pullback::Interp::Op::ProjectCubedSphere;
+  prepare_operator_with<Project, &Project::Params::layout>(
+      std::size(Pullback::Interp::Op::CUBED_SPHERE_LAYOUT_IDS));
 }
 
 /** @brief Death case: a noise-driven operator rejects an unknown basis. */

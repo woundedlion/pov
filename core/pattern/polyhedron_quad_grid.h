@@ -174,6 +174,7 @@ inline HS_FLASH_MEMBER void build_quad_solid_table(QuadGridSolid solid,
       registry_entry(solid).generate(scratch_arena_a, scratch_arena_b);
   const size_t num_faces = mesh.num_faces();
   const size_t num_verts = mesh.num_vertices();
+  // no death case: the quad-grid registry solids fit the parent table.
   HS_CHECK(num_faces <= QuadSolidTable::MAX_PARENTS,
            "quad grid: solid exceeds parent face budget");
 

@@ -8,6 +8,8 @@
  * @brief Death cases for pattern parameter and state guards. */
 
 #include "tests/death/context.h"
+#include "core/pattern/sphere_knotwork.h"
+#include "core/pattern/sphere_truchet.h"
 
 namespace hs_test::death_tests {
 
@@ -18,6 +20,22 @@ inline void case_pattern_sphere_cells_invalid_prepare() {
   death_admitted();
   params.layout = 255;
   (void)Pattern::SphereCells::prepare(params);
+}
+
+/** @brief Spherical knotwork rejects an unknown motif. */
+inline void case_pattern_sphere_knotwork_invalid_motif() {
+  Pattern::SphereKnotwork::Params params;
+  params.motif = opaque<uint8_t>(
+      static_cast<uint8_t>(Pattern::KnotworkMotif::TWISTED_ROPE) + 1);
+  (void)Pattern::SphereKnotwork::prepare(params);
+}
+
+/** @brief Spherical Truchet rejects an unknown style. */
+inline void case_pattern_sphere_truchet_invalid_style() {
+  Pattern::SphereTruchet::Params params;
+  params.style = opaque<uint8_t>(
+      static_cast<uint8_t>(Pattern::SphereTruchetStyle::SEEDED) + 1);
+  (void)Pattern::SphereTruchet::prepare(params);
 }
 
 /** @brief Directional sine preparation rejects a zero-length axis. */
