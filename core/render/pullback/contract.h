@@ -1994,11 +1994,22 @@ struct PipelineCore<true, Binding, TypeList<Nodes...>> {
   using PreparedTuple =
       std::tuple<typename BindNode<Nodes, Binding>::Type::Prepared...>;
 
+private:
+  template <typename BoundNode> struct DeferredPreparation {
+    const FrameState &ctx;
+
+    operator typename BoundNode::Prepared() const {
+      return BoundNode::prepare(ctx);
+    }
+  };
+
+public:
   /** @brief Prepares every node.
    * @param ctx Per-frame state.
    * @return Per-node prepared state. */
   HS_FLASH_MEMBER static PreparedTuple prepare_stages(const FrameState &ctx) {
-    PreparedTuple prepared{BindNode<Nodes, Binding>::Type::prepare(ctx)...};
+    PreparedTuple prepared{
+        DeferredPreparation<typename BindNode<Nodes, Binding>::Type>{ctx}...};
     prepare_neighbors<Nodes...>(ctx, prepared);
     return prepared;
   }
