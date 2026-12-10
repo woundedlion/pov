@@ -519,9 +519,8 @@ struct SphereKnotwork {
     struct NearStrand {
       float dist;
       float t;
-      uint8_t edge;
-      uint8_t band;
-      uint8_t skip;
+      float tx;
+      float ty;
     };
     constexpr int MAX_NEAR = 6;
     NearStrand near[MAX_NEAR];
@@ -562,9 +561,15 @@ struct SphereKnotwork {
         const SegDist seg = dist_bezier(q, pos_a, pc, pos_b);
         if (seg.dist >= shadow_limit)
           continue;
-        const NearStrand entry{seg.dist, seg.t, static_cast<uint8_t>(s),
-                               static_cast<uint8_t>(b),
-                               static_cast<uint8_t>(skip)};
+        // Unit Bezier tangent oriented from the even port to the odd port so
+        // 2D cross(t_j, t_i) > 0 strictly alternates over/under everywhere.
+        const float u = 1.0f - seg.t;
+        const float rx = u * (pc.x - pos_a.x) + seg.t * (pos_b.x - pc.x);
+        const float ry = u * (pc.y - pos_a.y) + seg.t * (pos_b.y - pc.y);
+        const float t_len = sqrtf(rx * rx + ry * ry);
+        const float inv_t =
+            t_len > 1.0e-5f ? ((port_a & 1) == 0 ? 1.0f : -1.0f) / t_len : 0.0f;
+        const NearStrand entry{seg.dist, seg.t, rx * inv_t, ry * inv_t};
         if (near_count < MAX_NEAR) {
           near[near_count++] = entry;
         } else {
@@ -583,24 +588,7 @@ struct SphereKnotwork {
       return {0.0f, 0.0f};
 
     const auto strand_over = [&](int j, int i) -> bool {
-      if (near[j].edge == near[i].edge && !twisted &&
-          near[j].skip == near[i].skip)
-        return false;
-      if (near[j].edge == near[i].edge)
-        return near[j].band < near[i].band;
-      const int delta = (static_cast<int>(near[j].edge) -
-                         static_cast<int>(near[i].edge) + sides) %
-                        sides;
-      bool over;
-      if (delta * 2 == sides)
-        over = (near[j].edge & 1u) == 0u;
-      else if (delta * 2 < sides)
-        over = (delta & 1) != 0;
-      else
-        over = ((sides - delta) & 1) == 0;
-      if (((near[j].band ^ near[i].band) & 1u) != 0u)
-        over = !over;
-      return over;
+      return (near[j].tx * near[i].ty - near[j].ty * near[i].tx) > 0.05f;
     };
 
     float coverage = 0.0f;
