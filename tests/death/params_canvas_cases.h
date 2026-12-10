@@ -99,14 +99,14 @@ inline void case_correction_guard_cross_type() {
   (void)correction_guard_live();
 }
 
-/** @brief Death case: float options missing labels. */
+/** @brief Registering a float dropdown with a positive count requires labels. */
 inline void case_float_options_missing_labels() {
   DeathEffect effect;
   float value = 0;
   effect.reg_float_options(&value, nullptr, 2);
 }
 
-/** @brief Death case: float options missing count. */
+/** @brief Registering a float dropdown with labels requires a positive count. */
 inline void case_float_options_missing_count() {
   DeathEffect effect;
   float value = 0;
@@ -114,7 +114,7 @@ inline void case_float_options_missing_count() {
   effect.reg_float_options(&value, options, 0);
 }
 
-/** @brief Death case: float options wrong range. */
+/** @brief A float dropdown requires a range spanning all option indices. */
 inline void case_float_options_wrong_range() {
   DeathEffect effect;
   float value = 0;
@@ -257,7 +257,7 @@ inline void case_register_int_param_range() {
   fx.reg_int("count", &slot, 0, opaque(256));
 }
 
-/** @brief Death case: register enum param range. */
+/** @brief Enum registration rejects an option index outside the underlying type. */
 inline void case_register_enum_param_range() {
   enum class Mode : uint8_t { ZERO };
   DeathEffect fx;
@@ -265,7 +265,7 @@ inline void case_register_enum_param_range() {
   fx.reg_enum(&slot, opaque(257));
 }
 
-/** @brief Death case: register enum param bound inexact. */
+/** @brief Enum registration rejects a maximum that the float bridge cannot represent exactly. */
 inline void case_register_enum_param_bound_inexact() {
   enum class Mode : uint32_t { ZERO };
   DeathEffect fx;
@@ -273,21 +273,21 @@ inline void case_register_enum_param_bound_inexact() {
   fx.reg_enum(&slot, opaque(16777218));
 }
 
-/** @brief Death case: register int param max inexact. */
+/** @brief Integer registration rejects a maximum that the float bridge cannot represent exactly. */
 inline void case_register_int_param_max_inexact() {
   DeathEffect fx;
   static int32_t slot = 0;
   fx.reg_int("count", &slot, 0, opaque(std::numeric_limits<int32_t>::max()));
 }
 
-/** @brief Death case: register int param min inexact. */
+/** @brief Integer registration rejects a minimum that the float bridge cannot represent exactly. */
 inline void case_register_int_param_min_inexact() {
   DeathEffect fx;
   static int32_t slot = 0;
   fx.reg_int("count", &slot, opaque(-std::numeric_limits<int32_t>::max()), 0);
 }
 
-/** @brief Death case: param spec invalid option values. */
+/** @brief A sparse dropdown rejects an initial value absent from its listed IDs. */
 inline void case_param_spec_invalid_option_values() {
   DeathEffect fx;
   static constexpr const char *LABELS[] = {"Zero", "One", "Six"};
@@ -304,7 +304,7 @@ inline void case_param_spec_invalid_option_values() {
   fx.register_param("gap", &gap, spec);
 }
 
-/** @brief Death case: param spec uint32 bound outside storage. */
+/** @brief Parameter registration rejects a maximum above the unsigned storage range. */
 inline void case_param_spec_uint32_bound_outside_storage() {
   DeathEffect fx;
   uint32_t value = 0;
@@ -312,7 +312,7 @@ inline void case_param_spec_uint32_bound_outside_storage() {
                     ParamSpec<uint32_t>{.min = 0, .max = 4294967296LL});
 }
 
-/** @brief Death case: param spec uint32 bound inexact. */
+/** @brief Parameter registration rejects an unsigned maximum that rounds in the float bridge. */
 inline void case_param_spec_uint32_bound_inexact() {
   DeathEffect fx;
   uint32_t value = 0;
@@ -320,7 +320,7 @@ inline void case_param_spec_uint32_bound_inexact() {
                     ParamSpec<uint32_t>{.min = 0, .max = 4294967295LL});
 }
 
-/** @brief Death case: param spec integer preserve policy. */
+/** @brief An integer parameter cannot request preservation of an incoming float. */
 inline void case_param_spec_integer_preserve_policy() {
   DeathEffect fx;
   uint8_t value = 0;
@@ -330,7 +330,7 @@ inline void case_param_spec_integer_preserve_policy() {
                              ParamInitialValue::PRESERVE_REQUESTED_FLOAT});
 }
 
-/** @brief Death case: param spec float bound nonfinite. */
+/** @brief Parameter registration rejects an infinite float maximum. */
 inline void case_param_spec_float_bound_nonfinite() {
   DeathEffect fx;
   float value = 0.0f;
@@ -356,7 +356,7 @@ inline void case_param_spec_requested_nonfinite() {
                            ParamInitialValue::PRESERVE_REQUESTED_FLOAT});
 }
 
-/** @brief Death case: param spec option label null. */
+/** @brief Parameter registration requires a display label for each enum option. */
 inline void case_param_spec_option_label_null() {
   DeathEffect fx;
   uint8_t value = 0;
@@ -365,7 +365,7 @@ inline void case_param_spec_option_label_null() {
                     ParamSpec<uint8_t>::enumerated(options, 2));
 }
 
-/** @brief Death case: param spec export label null. */
+/** @brief Parameter registration requires a provided export label for each enum option. */
 inline void case_param_spec_export_label_null() {
   DeathEffect fx;
   enum class Mode : uint8_t { ZERO };

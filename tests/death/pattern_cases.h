@@ -11,7 +11,7 @@
 
 namespace hs_test::death_tests {
 
-/** @brief Death case: pattern sphere cells invalid prepare. */
+/** @brief Spherical cells reject an unknown layout ID. */
 inline void case_pattern_sphere_cells_invalid_prepare() {
   Pattern::SphereCells::Params params;
   (void)Pattern::SphereCells::prepare(params);
@@ -20,7 +20,7 @@ inline void case_pattern_sphere_cells_invalid_prepare() {
   (void)Pattern::SphereCells::prepare(params);
 }
 
-/** @brief Death case: pattern sine invalid axis. */
+/** @brief Directional sine preparation rejects a zero-length axis. */
 inline void case_pattern_sine_invalid_axis() {
   Pattern::SineParams params;
   (void)Pattern::DirectionalSine::prepare(params, {});
@@ -28,7 +28,7 @@ inline void case_pattern_sine_invalid_axis() {
   params.axis = math::Vector(0.0f, 0.0f, 0.0f);
   (void)Pattern::DirectionalSine::prepare(params, {});
 }
-/** @brief Death case: pattern sine invalid state. */
+/** @brief Directional sine advance rejects an infinite phase. */
 inline void case_pattern_sine_invalid_state() {
   const Pattern::SineParams params;
   (void)Pattern::DirectionalSine::advance({}, params);
@@ -36,7 +36,7 @@ inline void case_pattern_sine_invalid_state() {
   (void)Pattern::DirectionalSine::advance(
       {std::numeric_limits<float>::infinity()}, params);
 }
-/** @brief Death case: pattern interference invalid advance. */
+/** @brief Spherical interference advance rejects a zero-length secondary axis. */
 inline void case_pattern_interference_invalid_advance() {
   Pattern::InterferenceParams params;
   (void)Pattern::SphereInterference::advance({}, params);
@@ -44,7 +44,7 @@ inline void case_pattern_interference_invalid_advance() {
   params.axis_b = math::Vector(0.0f, 0.0f, 0.0f);
   (void)Pattern::SphereInterference::advance({}, params);
 }
-/** @brief Death case: pattern interference invalid prepare. */
+/** @brief Spherical interference preparation rejects a negative secondary frequency. */
 inline void case_pattern_interference_invalid_prepare() {
   Pattern::InterferenceParams params;
   (void)Pattern::SphereInterference::prepare(params, {});
@@ -52,7 +52,7 @@ inline void case_pattern_interference_invalid_prepare() {
   params.frequency_b = -1.0f;
   (void)Pattern::SphereInterference::prepare(params, {});
 }
-/** @brief Death case: pattern grid invalid advance. */
+/** @brief Spherical grid advance rejects a zero-length secondary axis. */
 inline void case_pattern_grid_invalid_advance() {
   Pattern::GridParams params;
   (void)Pattern::SphereSmoothGrid::advance({}, params);
@@ -60,7 +60,7 @@ inline void case_pattern_grid_invalid_advance() {
   params.axis_b = math::Vector(0.0f, 0.0f, 0.0f);
   (void)Pattern::SphereSmoothGrid::advance({}, params);
 }
-/** @brief Death case: pattern grid invalid prepare. */
+/** @brief Spherical grid preparation rejects a zero-length secondary axis. */
 inline void case_pattern_grid_invalid_prepare() {
   Pattern::GridParams params;
   (void)Pattern::SphereSmoothGrid::prepare(params, {});
@@ -68,7 +68,7 @@ inline void case_pattern_grid_invalid_prepare() {
   params.axis_b = math::Vector(0.0f, 0.0f, 0.0f);
   (void)Pattern::SphereSmoothGrid::prepare(params, {});
 }
-/** @brief Death case: pattern noise invalid advance. */
+/** @brief Spherical noise advance rejects NaN speed. */
 inline void case_pattern_noise_invalid_advance() {
   Pattern::NoiseParams params;
   (void)Pattern::SphereNoise::advance({}, params);
@@ -76,7 +76,7 @@ inline void case_pattern_noise_invalid_advance() {
   params.speed = std::numeric_limits<float>::quiet_NaN();
   (void)Pattern::SphereNoise::advance({}, params);
 }
-/** @brief Death case: pattern noise invalid prepare. */
+/** @brief Spherical noise preparation requires a positive scale. */
 inline void case_pattern_noise_invalid_prepare() {
   Pattern::NoiseParams params;
   const FastNoiseLite generator;
@@ -85,7 +85,7 @@ inline void case_pattern_noise_invalid_prepare() {
   params.scale = 0.0f;
   (void)Pattern::SphereNoise::prepare(params, {}, generator);
 }
-/** @brief Death case: pattern radian invalid advance. */
+/** @brief Planar interference advance rejects an infinite speed. */
 inline void case_pattern_radian_invalid_advance() {
   Pattern::PlaneInterference::Params params;
   (void)Pattern::PlaneInterference::advance({}, params);
@@ -93,14 +93,14 @@ inline void case_pattern_radian_invalid_advance() {
   params.speed = std::numeric_limits<float>::infinity();
   (void)Pattern::PlaneInterference::advance({}, params);
 }
-/** @brief Death case: pattern radian invalid prepare. */
+/** @brief Planar interference preparation rejects phase beyond the wrapped interval. */
 inline void case_pattern_radian_invalid_prepare() {
   Pattern::PlaneInterference::Params params;
   (void)Pattern::PlaneInterference::prepare(params, {});
   death_admitted();
   (void)Pattern::PlaneInterference::prepare(params, {0.0f, 0.0f, 100.0f});
 }
-/** @brief Death case: pattern bands invalid prepare. */
+/** @brief Planar bands reject an infinite angle. */
 inline void case_pattern_bands_invalid_prepare() {
   Pattern::PlaneBands::Params params;
   (void)Pattern::PlaneBands::prepare(params, {});
@@ -108,7 +108,7 @@ inline void case_pattern_bands_invalid_prepare() {
   params.angle = std::numeric_limits<float>::infinity();
   (void)Pattern::PlaneBands::prepare(params, {});
 }
-/** @brief Death case: pattern spiral invalid prepare. */
+/** @brief A planar spiral rejects a negative arm count. */
 inline void case_pattern_spiral_invalid_prepare() {
   Pattern::PlaneSpiral::Params params;
   (void)Pattern::PlaneSpiral::prepare(params, {});
@@ -116,7 +116,7 @@ inline void case_pattern_spiral_invalid_prepare() {
   params.arms = -1.0f;
   (void)Pattern::PlaneSpiral::prepare(params, {});
 }
-/** @brief Death case: pattern tessellation invalid prepare. */
+/** @brief Tessellation preparation rejects a negative cell radius. */
 inline void case_pattern_tessellation_invalid_prepare() {
   using Cells = Pattern::PlaneTessellation<Pattern::TessellationKind::SQUARE,
                                            Pattern::TessellationFill::CELLS>;
@@ -126,7 +126,7 @@ inline void case_pattern_tessellation_invalid_prepare() {
   params.cell_radius = -1.0f;
   (void)Cells::prepare(params, {});
 }
-/** @brief Death case: pattern plane noise invalid advance. */
+/** @brief Planar noise advance rejects an infinite clock value. */
 inline void case_pattern_plane_noise_invalid_advance() {
   Pattern::PlaneNoise::Params params;
   (void)Pattern::PlaneNoise::advance({}, params);
@@ -134,7 +134,7 @@ inline void case_pattern_plane_noise_invalid_advance() {
   (void)Pattern::PlaneNoise::advance({std::numeric_limits<float>::infinity()},
                                      params);
 }
-/** @brief Death case: pattern plane noise invalid prepare. */
+/** @brief Planar noise preparation rejects an unknown basis. */
 inline void case_pattern_plane_noise_invalid_prepare() {
   Pattern::PlaneNoise::Params params;
   const FastNoiseLite generator;
@@ -150,12 +150,12 @@ inline void case_pattern_direction_infinite() {
   (void)Pattern::SphereDirection::from(math::Vector(opaque(INFINITY), 0, 0));
 }
 
-/** @brief Death case: pattern direction invalid. */
+/** @brief A spherical sample direction cannot be the zero vector. */
 inline void case_pattern_direction_invalid() {
   (void)Pattern::SphereDirection::from(math::Vector(opaque(0.0f), 0.0f, 0.0f));
 }
 
-/** @brief Death case: pattern cube invalid direction. */
+/** @brief A cube LUT cannot project the zero vector. */
 inline void case_pattern_cube_invalid_direction() {
   (void)Pattern::prepare_sphere_lut_sample(
       math::Vector(opaque(0.0f), 0.0f, 0.0f));

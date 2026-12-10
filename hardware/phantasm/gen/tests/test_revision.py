@@ -42,7 +42,7 @@ class RevisionTests(unittest.TestCase):
     """One board revision, spelled in three places a reader or a fab reads.
 
     The silkscreen is what a built board carries; the schematic title block
-    labels the sheet; the routed board's title block is what KiCad writes into
+    labels the sheet; the board's title block is what KiCad writes into
     the Gerber X2 ProjectId attribute, which reads `rev?` when it is absent.
     """
 

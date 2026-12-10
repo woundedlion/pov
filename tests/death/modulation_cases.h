@@ -11,20 +11,20 @@
 
 namespace hs_test::death_tests {
 
-/** @brief Death case: modulation hue nonfinite. */
+/** @brief Hue rotation rejects an infinite amount. */
 inline void case_modulation_hue_nonfinite() {
   (void)ColorModulation::HueRotation::prepare({0.5f});
   death_admitted();
   (void)ColorModulation::HueRotation::prepare(
       {opaque(std::numeric_limits<float>::infinity())});
 }
-/** @brief Death case: modulation unit amount invalid. */
+/** @brief Opacity modulation rejects an amount above one. */
 inline void case_modulation_unit_amount_invalid() {
   (void)ColorModulation::Opacity::prepare({0.5f});
   death_admitted();
   (void)ColorModulation::Opacity::prepare({opaque(2.0f)});
 }
-/** @brief Death case: modulation unknown prepare. */
+/** @brief Modulation validation rejects an unknown mechanic. */
 inline void case_modulation_unknown_prepare() {
   ColorModulation::Params params;
   ColorModulation::validate(params);
@@ -32,7 +32,7 @@ inline void case_modulation_unknown_prepare() {
   params.kind = static_cast<ColorModulation::Mechanic>(opaque(uint8_t{255}));
   ColorModulation::validate(params);
 }
-/** @brief Death case: modulation invalid initialization. */
+/** @brief Modulation initialization rejects an unsupported version even when disabled. */
 inline void case_modulation_invalid_initialization() {
   ColorModulation::Config config;
   (void)Pullback::Modulation::init(config);
@@ -41,7 +41,7 @@ inline void case_modulation_invalid_initialization() {
   config.version = opaque(uint16_t{0});
   (void)Pullback::Modulation::init(config);
 }
-/** @brief Death case: modulation invalid synchronization. */
+/** @brief Modulation synchronization rejects an unsupported config version. */
 inline void case_modulation_invalid_synchronization() {
   ColorModulation::Config config;
   auto state = Pullback::Modulation::init(config);
@@ -50,7 +50,7 @@ inline void case_modulation_invalid_synchronization() {
   config.version = opaque(uint16_t{0});
   Pullback::Modulation::synchronize(state, config);
 }
-/** @brief Death case: modulation invalid preparation. */
+/** @brief Modulation preparation rejects an unsupported config version. */
 inline void case_modulation_invalid_preparation() {
   ColorModulation::Config config;
   const auto state = Pullback::Modulation::init(config);
@@ -60,7 +60,7 @@ inline void case_modulation_invalid_preparation() {
   config.version = opaque(uint16_t{0});
   (void)resources.prepare(config, state);
 }
-/** @brief Death case: modulation missing cube capacity. */
+/** @brief Preparing axial modulation requires a cube table. */
 inline void case_modulation_missing_cube_capacity() {
   ColorModulation::Config config;
   config.mechanic.amount = 0.5f;
@@ -69,7 +69,7 @@ inline void case_modulation_missing_cube_capacity() {
   (void)resources.prepare(config, state);
 }
 
-/** @brief Death case: modulation axial cube without baked owner. */
+/** @brief Directional sine modulation requires an owner for its baked cube. */
 inline void case_modulation_axial_cube_without_baked_owner() {
   ColorModulation::Config config;
   config.mechanic.amount = 0.5f;
@@ -81,7 +81,7 @@ inline void case_modulation_axial_cube_without_baked_owner() {
   (void)resources.prepare(config, state);
 }
 
-/** @brief Death case: modulation retain table size. */
+/** @brief Retaining a cube table requires storage for all samples. */
 inline void case_modulation_retain_table_size() {
   static int8_t cube[Pattern::SphereLutView::SIZE] = {};
   static int8_t table[Pattern::SphereLutView::SIZE] = {};
@@ -93,7 +93,7 @@ inline void case_modulation_retain_table_size() {
   (void)Pullback::Modulation::retain(
       &source, destination, std::span<int8_t>(table, opaque(size_t{1})));
 }
-/** @brief Death case: modulation retain linear cube. */
+/** @brief Retaining a cube table rejects linear float samples. */
 inline void case_modulation_retain_linear_cube() {
   static int8_t cube[Pattern::SphereLutView::SIZE] = {};
   static int8_t table[Pattern::SphereLutView::SIZE] = {};
@@ -107,12 +107,12 @@ inline void case_modulation_retain_linear_cube() {
   (void)Pullback::Modulation::retain(&source, destination, table);
 }
 
-/** @brief Death case: modulation unknown kernel. */
+/** @brief Modulation kernel lookup rejects an unknown mechanic. */
 inline void case_modulation_unknown_kernel() {
   (void)ColorModulation::kernel(
       static_cast<ColorModulation::Mechanic>(opaque(uint8_t{255})));
 }
-/** @brief Death case: modulation control index invalid. */
+/** @brief Modulation rejects a control index past its extra-field schema. */
 inline void case_modulation_control_index_invalid() {
   Pullback::Interp::Op::ModulationParams params;
   (void)params.extra_address(

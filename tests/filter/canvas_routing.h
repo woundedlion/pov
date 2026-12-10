@@ -177,7 +177,7 @@ inline void test_pipeline_world_replicate_fans_out() {
 inline void test_pipeline_2d_into_3d_head_roundtrips() {
   constexpr int W = 32, H = 16;
   hs_test::StubEffect fx(W, H);
-  // Replicate(1) clamps to a single emission -> identity pass-through.
+  // Replicate(1) emits each point once.
   Pipeline<W, H, Filter::World::Replicate<W>> pipe(
       Filter::World::Replicate<W>(1));
   const int PX = 16, PY = 8; // interior, away from poles/seam

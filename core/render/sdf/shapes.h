@@ -910,6 +910,7 @@ template <size_t MAX_LINES> struct Polyline {
   /** @brief Returns a bounds proxy re-centred onto @p axis and widened by @p arc.
    * @param axis Destination cap axis (unit).
    * @param arc Angular sweep margin (radians).
+   * @pre bounding_cap() returns true.
    * @return Moved single-cap bounds proxy. */
   PolylineSweptProxy<MAX_LINES> moved(const math::Vector &axis,
                                       float arc) const {

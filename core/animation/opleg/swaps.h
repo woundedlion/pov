@@ -52,8 +52,7 @@ inline HS_FLASH_MEMBER void OpLeg::init_gated(SwapOp op,
                         /*start_centroid=*/nullptr, tr.seed.face_counts.size(),
                         from);
 
-  // Seed-side table: the closing half draws at blend weight 0, so only each
-  // pair's from palette is ever sampled and an identity pair suffices.
+  // Pre-swap frames sample only the from palette at blend weight 0.
   const size_t seed_faces = tr.seed.face_counts.size();
   tr.seed_face_ramp.bind(arena, seed_faces);
   for (size_t f = 0; f < seed_faces; ++f) {

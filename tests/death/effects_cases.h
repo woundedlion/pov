@@ -202,13 +202,13 @@ inline void case_hyperlattice_invalid_trace_settings() {
   (void)WB::prepare_traced(effect, frame);
 }
 
-/** @brief Death case: mindsplatter profile preset oob. */
+/** @brief MindSplatter profiling rejects an index outside the preset roster. */
 inline void case_mindsplatter_profile_preset_oob() {
   MindSplatter<96, 20> effect;
   effect.profile_select_preset(opaque<size_t>(SIZE_MAX));
 }
 
-/** @brief Death case: mindsplatter profile preset uninitialized. */
+/** @brief MindSplatter profiling requires preset initialization. */
 inline void case_mindsplatter_profile_preset_uninitialized() {
   MindSplatter<96, 20> effect;
   effect.profile_select_preset(opaque<size_t>(0));
@@ -303,7 +303,7 @@ inline void case_spherical_harmonics_invalid_morph_mode() {
     WB::step_timeline(effect, canvas);
 }
 
-/** @brief Death case: hankinsolids missing topology. */
+/** @brief HankinSolids requires a topology class for every face. */
 inline void case_hankinsolids_missing_topology() {
   using WB = effects_tests::HankinSolidsWhiteBox;
   hs_test::reset_globals();
@@ -312,7 +312,7 @@ inline void case_hankinsolids_missing_topology() {
   WB::draw_without_topology(effect);
 }
 
-/** @brief Death case: islamicstars build budget. */
+/** @brief IslamicStars rejects a build that exceeds the device persistent budget. */
 inline void case_islamicstars_build_budget() {
   configure_arenas_default();
   persistent_arena.allocate_n<uint8_t>(1);
@@ -320,7 +320,7 @@ inline void case_islamicstars_build_budget() {
   effects_tests::IslamicBuildProbe::check_build_budget(effect, 0);
 }
 
-/** @brief Death case: islamicstars bridge continuation. */
+/** @brief An IslamicStars dual bridge rejects an unsupported continuation. */
 inline void case_islamicstars_bridge_continuation() {
   effects_tests::IslamicBuildProbe::IS effect;
   effects_tests::IslamicBuildProbe::invalid_bridge_continuation(effect);
@@ -403,7 +403,7 @@ inline void case_reaction_lattice_arena_missing() {
   effect.init_lattice();
 }
 
-/** @brief Death case: reaction lattice uninitialized. */
+/** @brief Reaction lattice orientation requires initialized lattice storage. */
 inline void case_reaction_lattice_uninitialized() {
   UninitializedReactionLattice effect;
   auto lattice = effect.orient_lattice();

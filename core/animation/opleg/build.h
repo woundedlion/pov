@@ -82,8 +82,6 @@ OpLeg::OpLeg(SweepSeed source, const ParamSweepSpec &spec, Arena &arena,
   bind_sweep_seed(tr, source, arena);
   tr.op = spec.op;
 
-  // Truncate births below T_EPS when the larger endpoint is below
-  // T_EPS / TRUNCATE_BIRTH_FRAC.
   const bool truncate = spec.op == ConwayGraph::MorphOp::TRUNCATE;
   // A far-side truncate leg (an endpoint > 0.5) sweeps through the ambo
   // pinch on the constant-topology truncate branch; a near-side leg is
@@ -91,6 +89,8 @@ OpLeg::OpLeg(SweepSeed source, const ParamSweepSpec &spec, Arena &arena,
   const bool far_side = truncate && std::max(spec.t_start, spec.t_end) > 0.5f;
   HS_CHECK(!truncate || std::max(spec.t_start, spec.t_end) > 0.0f,
            "OpLeg: truncate sweep needs a positive endpoint");
+  // Truncate births below T_EPS when the larger endpoint is below
+  // T_EPS / TRUNCATE_BIRTH_FRAC.
   const float trunc_floor =
       ConwayGraph::truncate_birth_floor(std::max(spec.t_start, spec.t_end));
   tr.t_start = clamp_sweep_param(spec.t_start, truncate, far_side, trunc_floor);

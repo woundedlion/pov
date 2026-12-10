@@ -1020,12 +1020,12 @@ Parameter and motion animations mutate external state that the rendering pipelin
 | Animation | Target State | What It Mutates |
 |---|---|---|
 | `Rotation`, `RandomWalk`, `Motion` | `Orientation<CAP>` | Quaternion orientation — upsamples the history to the frame's sub-step count (capped at CAP) and writes each sub-step's rotation, which `Filter::World::Orient` samples at capture time |
-| `Transition` | `float*` | Smoothly interpolates any float parameter (e.g. `speed`, `alpha`, `twist`) from current value to target with easing |
-| `Mutation` | `float*` | Applies an arbitrary scalar function `f(t)` to a float over time (more general than `Transition`) |
+| `Transition` | `float&` | Smoothly interpolates any float parameter (e.g. `speed`, `alpha`, `twist`) from current value to target with easing |
+| `Mutation` | `float&` | Applies an arbitrary scalar function `f(t)` to a float over time (more general than `Transition`) |
 | `Progress` | `void(float)` callback | Hands the caller eased progress each frame and writes nothing itself; every composed preset transition uses it to blend the authored parameter states |
-| `Driver` | `float*` | Continuously increments a float each frame, optionally wrapping at 0..1 — used for phase accumulators |
-| `Lerp` | `T*` (type-erased) | Interpolates any type with a `lerp()` member — params structs, styles, etc. The caller owns start, subject, and target; Lerp holds pointers |
-| `ColorWipe` | `GenerativePalette*` | Interpolates palette keys between caller-owned start and target snapshots in OKLCH; both snapshots must remain unchanged and outlive the animation |
+| `Driver` | `float&` | Continuously increments a float each frame, optionally wrapping at 0..1 — used for phase accumulators |
+| `Lerp` | `T&` (type-erased) | Interpolates any type with a `lerp()` member — params structs, styles, etc. The caller owns start, subject, and target; Lerp holds pointers |
+| `ColorWipe` | `GenerativePalette&` | Interpolates palette keys between caller-owned start and target snapshots in OKLCH; both snapshots must remain unchanged and outlive the animation |
 | `Ripple`, `MobiusWarp`, `Noise` | `RippleParams`, `MobiusParams`, `NoiseParams` | Animate transformer parameters (expansion radius, warp strength, noise time axis) which the transformer pool reads during `MeshOps::transform()` |
 | `BallDrop` | `BumpParams` | Walks the bump center down a meridian and re-derives the push axis from the stack's orientation, ramping the footprint envelope; the field pool sums the caps during `field()` |
 | `NoiseProduct` | `NoiseProductParams` | Advances the bounded field time loop under live speed edits; the field pool reads it during `field()` |

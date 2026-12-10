@@ -4,7 +4,8 @@
  */
 #pragma once
 
-/** @file cube_projection.h @brief Dominant-axis cube-face coordinates. */
+/** @file cube_projection.h
+ * @brief Raw and equiangular cube-face coordinates, cell grids, and D4 folding. */
 
 #include <cstdint>
 

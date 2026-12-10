@@ -278,7 +278,7 @@ inline void case_raster_default_policy_balanced_sampling() {
                           {.balanced_sampling = opaque(true)});
 }
 
-/** @brief Death case: raster empty path null shader. */
+/** @brief Rasterization requires a shader even for an empty path. */
 inline void case_raster_empty_path_null_shader() {
   ArenaVector<Fragment> points;
   points.bind(scratch_arena_a, 1);
@@ -288,7 +288,7 @@ inline void case_raster_empty_path_null_shader() {
   Plot::rasterize<32, 16>(pipe, canvas, points, FragmentShaderRef{});
 }
 
-/** @brief Death case: raster single nonfinite point. */
+/** @brief Rasterization rejects a one-point path with a NaN coordinate. */
 inline void case_raster_single_nonfinite_point() {
   ArenaVector<Fragment> points;
   points.bind(scratch_arena_a, 1);
@@ -347,7 +347,7 @@ inline void case_feedback_downsample_indivisible() {
   pipe.begin_frame(c, 1.0f);
 }
 
-/** @brief Death case: feedback uncached scratch budget. */
+/** @brief Uncached feedback rejects a scratch arena smaller than its working set. */
 inline void case_feedback_uncached_scratch_budget() {
   DeathEffect fx;
   {
@@ -463,7 +463,7 @@ inline void case_world_trails_plot_without_storage() {
               [](const math::Vector &, const Pixel &, float, float) {});
 }
 
-/** @brief Death case: plot open loop seam. */
+/** @brief An open path cannot supply a loop seam fragment. */
 inline void case_plot_open_loop_seam() {
   constexpr int W = 32, H = 16;
   Fragment seam;
@@ -475,7 +475,7 @@ inline void case_plot_open_loop_seam() {
       {.capacity = 2, .loop_seam = &seam}, [](Fragments &) {});
 }
 
-/** @brief Death case: raster point projection pair mismatch. */
+/** @brief Paired point projections require equal row and column counts. */
 inline void case_raster_point_projection_pair_mismatch() {
   float rows[3] = {};
   float cols[3] = {};
@@ -483,7 +483,7 @@ inline void case_raster_point_projection_pair_mismatch() {
                                        {cols, opaque<size_t>(2)});
 }
 
-/** @brief Death case: raster nonfinite point. */
+/** @brief Rasterization rejects a NaN endpoint in a segment. */
 inline void case_raster_nonfinite_point() {
   constexpr int W = 32, H = 16;
   configure_arenas_default();
@@ -502,7 +502,7 @@ inline void case_raster_nonfinite_point() {
                         [](const math::Vector &, Fragment &) {});
 }
 
-/** @brief Death case: raster edge flags short. */
+/** @brief Rasterization requires a flag for each segment when edge flags are supplied. */
 inline void case_raster_edge_flags_short() {
   constexpr int W = 32, H = 16;
   configure_arenas_default();
@@ -964,7 +964,7 @@ inline void case_plot_flower_draw_sides() {
       });
 }
 
-/** @brief Death case: star mismatched chart. */
+/** @brief Plotting a star rejects a chart basis with a different normal. */
 inline void case_star_mismatched_chart() {
   using Star = Plot::Star<Plot::PlanarProjection>;
   Fragments points;
@@ -976,7 +976,7 @@ inline void case_star_mismatched_chart() {
                                wrong);
 }
 
-/** @brief Death case: star mismatched radius cache. */
+/** @brief Plotting a star rejects cached trigonometry for a different radius. */
 inline void case_star_mismatched_radius_cache() {
   using Star = Plot::Star<Plot::PlanarProjection>;
   Fragments points;
@@ -985,7 +985,7 @@ inline void case_star_mismatched_radius_cache() {
                          Star::radius_trig(0.75f), Star::step_trig(5));
 }
 
-/** @brief Death case: star mismatched step cache. */
+/** @brief Plotting a star rejects cached trigonometry for a different point count. */
 inline void case_star_mismatched_step_cache() {
   using Star = Plot::Star<Plot::PlanarProjection>;
   Fragments points;
@@ -994,7 +994,7 @@ inline void case_star_mismatched_step_cache() {
                          Star::radius_trig(0.5f), Star::step_trig(6));
 }
 
-/** @brief Death case: screen storage twice. */
+/** @brief Screen trails reject a second storage initialization. */
 inline void case_screen_storage_twice() {
   static uint8_t storage[8192];
   Arena arena(storage, sizeof(storage));
@@ -1003,7 +1003,7 @@ inline void case_screen_storage_twice() {
   stage.init_storage(arena);
 }
 
-/** @brief Death case: world storage twice. */
+/** @brief World trails reject a second storage initialization. */
 inline void case_world_storage_twice() {
   static uint8_t storage[8192];
   Arena arena(storage, sizeof(storage));
@@ -1012,7 +1012,7 @@ inline void case_world_storage_twice() {
   stage.init_storage(arena);
 }
 
-/** @brief Death case: feedback storage twice. */
+/** @brief Pixel feedback rejects a second storage initialization. */
 inline void case_feedback_storage_twice() {
   static uint8_t storage[8192];
   Arena arena(storage, sizeof(storage));
@@ -1022,7 +1022,7 @@ inline void case_feedback_storage_twice() {
   stage.init_storage(arena);
 }
 
-/** @brief Death case: direct sink wrong dimensions. */
+/** @brief Direct anti-aliasing requires a canvas matching the sink dimensions. */
 inline void case_direct_sink_wrong_dimensions() {
   hs_test::StubEffect effect(16, 8);
   Canvas canvas(effect);
@@ -1030,7 +1030,7 @@ inline void case_direct_sink_wrong_dimensions() {
   sink.prepare(canvas);
 }
 
-/** @brief Death case: direct sink unprepared plot. */
+/** @brief Floating-point plotting requires a prepared direct sink. */
 inline void case_direct_sink_unprepared_plot() {
   hs_test::StubEffect effect(16, 8);
   Canvas canvas(effect);
@@ -1038,7 +1038,7 @@ inline void case_direct_sink_unprepared_plot() {
   sink.plot(canvas, 2.0f, 2.0f, Pixel(65535, 0, 0), 0, 1);
 }
 
-/** @brief Death case: direct sink unprepared integer plot. */
+/** @brief Integer plotting requires a prepared direct sink. */
 inline void case_direct_sink_unprepared_integer_plot() {
   hs_test::StubEffect effect(16, 8);
   Canvas canvas(effect);
@@ -1046,7 +1046,7 @@ inline void case_direct_sink_unprepared_integer_plot() {
   sink.plot(canvas, 2, 2, Pixel(65535, 0, 0), 0, 1);
 }
 
-/** @brief Death case: vertex replicate short input. */
+/** @brief Vertex replication requires vertices for every output copy. */
 inline void case_vertex_replicate_short_input() {
   std::array<math::Vector, 2> vertices{};
   Filter::World::VertexReplicate<3> replicate(vertices);

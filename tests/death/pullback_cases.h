@@ -176,39 +176,39 @@ inline void case_chain_table_rank_decreases() {
       std::span<const Pullback::Interp::OperatorDescriptor>(&descriptor, 1));
 }
 
-/** @brief Death case: chain overlapping storage. */
+/** @brief Chain binding rejects partially overlapping parameter blocks. */
 inline void case_chain_overlapping_storage() {
   Pullback::Interp::ChainProgram program;
   alignas(std::max_align_t) uint8_t block[128];
   program.bind_storage(block, block + alignof(std::max_align_t), 64);
 }
 
-/** @brief Death case: chain identical storage. */
+/** @brief Chain binding rejects aliased parameter blocks. */
 inline void case_chain_identical_storage() {
   Pullback::Interp::ChainProgram program;
   alignas(std::max_align_t) uint8_t block[64];
   program.bind_storage(block, block, sizeof(block));
 }
 
-/** @brief Death case: chain zero alignment. */
+/** @brief Chain binding rejects a parameter block with zero alignment. */
 inline void case_chain_zero_alignment() { chain_invalid_layout(0); }
 
-/** @brief Death case: chain non power alignment. */
+/** @brief Chain binding requires a power-of-two alignment. */
 inline void case_chain_non_power_alignment() { chain_invalid_layout(1); }
 
-/** @brief Death case: chain overaligned block. */
+/** @brief Chain binding rejects alignment above the parameter storage guarantee. */
 inline void case_chain_overaligned_block() { chain_invalid_layout(2); }
 
-/** @brief Death case: chain zero size. */
+/** @brief Chain binding rejects a zero-size parameter block. */
 inline void case_chain_zero_size() { chain_invalid_layout(3); }
 
-/** @brief Death case: chain misaligned size. */
+/** @brief Chain binding requires the parameter size to be a multiple of its alignment. */
 inline void case_chain_misaligned_size() { chain_invalid_layout(4); }
 
-/** @brief Death case: chain capacity overflow. */
+/** @brief Chain binding rejects a parameter block larger than the bound storage. */
 inline void case_chain_capacity_overflow() { chain_invalid_layout(5); }
 
-/** @brief Death case: pullback project nonunit direction. */
+/** @brief A pullback projection requires a unit direction. */
 inline void case_pullback_project_nonunit_direction() {
   using namespace hs_test::pullback_tests;
   using Project =
@@ -387,7 +387,7 @@ inline void case_pullback_operator_invalid_gnomonic_hemisphere() {
       &Pullback::Interp::Op::GnomonicChainParams::hemisphere>();
 }
 
-/** @brief Death case: pullback operator invalid airocean layout. */
+/** @brief The Airocean operator rejects an unknown layout ID. */
 inline void case_pullback_operator_invalid_airocean_layout() {
   prepare_operator_with<
       Pullback::Interp::Op::ProjectAiroceanV3,
@@ -395,7 +395,7 @@ inline void case_pullback_operator_invalid_airocean_layout() {
       std::size(Pullback::Interp::Op::AIROCEAN_LAYOUT_IDS));
 }
 
-/** @brief Death case: pullback operator invalid peirce layout. */
+/** @brief The Peirce operator rejects an unknown layout ID. */
 inline void case_pullback_operator_invalid_peirce_layout() {
   prepare_operator_with<Pullback::Interp::Op::ProjectPeirceV3,
                         &Pullback::Interp::Op::ProjectPeirceV3::Params::layout>(
@@ -507,7 +507,7 @@ inline void case_field_sample_coverage_outside_range() {
   Pullback::Kernel::sample(Pullback::PlaneSample{}, 0.0f, opaque(1.1f));
 }
 
-/** @brief Death case: projection invalid frame advance. */
+/** @brief Stereographic frame advancement rejects an unknown frame mode. */
 inline void case_projection_invalid_frame_advance() {
   using Op = Pullback::Interp::Op::ProjectStereographic;
   Op::Params params;
@@ -516,7 +516,7 @@ inline void case_projection_invalid_frame_advance() {
   Op::advance(state, params);
 }
 
-/** @brief Death case: projection invalid frame prepare. */
+/** @brief Stereographic frame preparation rejects an unknown frame mode. */
 inline void case_projection_invalid_frame_prepare() {
   using Op = Pullback::Interp::Op::ProjectStereographic;
   Op::Params params;
@@ -525,13 +525,13 @@ inline void case_projection_invalid_frame_prepare() {
   (void)Op::prepare(Pullback::Interp::FrameContext{}, params, state);
 }
 
-/** @brief Death case: sample plane nan. */
+/** @brief Planar sampling rejects a NaN scalar field value. */
 inline void case_sample_plane_nan() {
   const float nan_value = opaque(std::numeric_limits<float>::quiet_NaN());
   (void)Pullback::Kernel::sample(Pullback::PlaneSample{}, nan_value, 1.0f);
 }
 
-/** @brief Death case: sample sphere nan. */
+/** @brief Spherical sampling rejects a NaN scalar field value. */
 inline void case_sample_sphere_nan() {
   const float nan_value = opaque(std::numeric_limits<float>::quiet_NaN());
   (void)Pullback::Kernel::sample(Pullback::SphereSample{}, nan_value);
@@ -682,17 +682,17 @@ template <ColumnReset Reset> inline void chain_column_rechecks_history() {
   program.prepare_column(ctx, ctx, 0.75f);
 }
 
-/** @brief Death case: chain column after advance. */
+/** @brief Column execution after frame advancement requires prepared history. */
 inline void case_chain_column_after_advance() {
   chain_column_rechecks_history<ColumnReset::ADVANCE>();
 }
 
-/** @brief Death case: chain column after prepare. */
+/** @brief Column execution after frame preparation requires resampling history. */
 inline void case_chain_column_after_prepare() {
   chain_column_rechecks_history<ColumnReset::PREPARE>();
 }
 
-/** @brief Death case: chain column after clear history. */
+/** @brief Column execution after clearing history requires resampling it. */
 inline void case_chain_column_after_clear_history() {
   chain_column_rechecks_history<ColumnReset::CLEAR_HISTORY>();
 }

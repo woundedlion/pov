@@ -833,8 +833,9 @@ source without a lattice. Nonperiodic sources can still shift at an affine
 phase wrap.
 
 A spherical source consumes Sphere directly. Selecting Spherical Noise,
-Spherical Cells or Tiling in the workbench replaces projection, planar warps and the planar
-source; the skipped planar section is hidden. Sphere transforms remain before
+Spherical Cells, Spherical Truchet, Spherical Knotwork or Tiling in the
+workbench replaces projection, planar warps and the planar source. The skipped planar section is
+hidden. Sphere transforms remain before
 the source, and field transfers, cutouts, palettes and modulation remain after
 it. Undo restores the previous chain, including its planar controls. Selecting a
 planar source again inserts a projection and planar source with catalog defaults.
@@ -850,15 +851,24 @@ planes. Seed changes scattered positions and cell values without consuming the
 engine's global random stream. Fibonacci is a near-uniform layout, not a
 geodesic subdivision.
 
+Spherical Truchet lays arcs and over/under crossings on a polyhedral grid.
+Solid selects the base polyhedron. The cube uses an equiangular grid, and the
+tetrahedron and four Catalan solids use quadrilateral or kite charts. Grid
+Density snaps to 1–16 cells per chart edge. Symmetry selects mirrored face
+layouts or independent tiles. Weave Crossings sets the fraction of crossing
+tiles, and Seed changes their placement and orientation. Thickness and
+softness are in cell units. Output selects Ribbons, Regions or Phase. Regions
+softens the two-colour boundaries using Line Softness.
+
 | Operator family | Options | Input → output and controls |
 |---|---|---|
 | **Rotation** | Rotate | Sphere → Sphere; the instance's wander and spin speed |
 | **Displacement** | Direct Lens, Curl Lens, Ripple Lens, Potential Lens, Rossby-Haurwitz Lens, Symmetric Lens | Sphere → Sphere; noise scale/strength/speed/basis, direct direction or curl integrator; ripple controls; potential terms (type, kind, l, m, amplitude, phase), drift and integrator; Rossby-Haurwitz omega, wave, drift, integrator and order; Symmetric speed, integrator, symmetry and kind |
 | **Lens** | Glitch, Twist, Mobius, Kaleidoscope | Sphere → Sphere; lens-specific controls; kaleidoscope selects azimuthal, polyhedral or prism symmetry |
-| **Projection** | Folded Sinusoidal, Stereographic, Gnomonic, Bonne Scaled, Peirce Layout, Peirce Scaled Fast Square, Airocean Scaled, Equirectangular, Tetrahedral Atlas, Cubic Atlas, Octahedral Atlas, Dodecahedral Atlas, Icosahedral Atlas | Sphere → Plane; coordinates, projection provenance, weight and available edge distance; instance-specific frame/layout controls |
+| **Projection** | Folded Sinusoidal, Stereographic, Gnomonic, Bonne Scaled, Peirce Layout, Peirce Scaled Fast Square, Airocean Scaled, Equirectangular, Tetrahedral Atlas, Cubic Atlas, Octahedral Atlas, Dodecahedral Atlas, Icosahedral Atlas, Cubed Sphere | Sphere → Plane; coordinates, projection provenance, weight and available edge distance; instance-specific frame/layout controls |
 | **Planar warp** | Affine Warp, Wave Shear, Vortex, Vector Noise, Curl Flow, Mirror Tile, Polar Chart | Plane → Plane; independent parameters and clocks for each ordered instance |
 | **Planar source** | Bands, Twin Wave, Spiral, Grid, Projected Noise, Tessellation | Plane → Field; source parameters, signal weighting and coverage choices |
-| **Spherical source** | Spherical Noise, Spherical Cells, Tiling | Sphere → Field; noise scale, speed, contrast and basis; cell layout, count, seed, output and border controls; tiling solid, edge or face output, line thickness and softness |
+| **Spherical source** | Spherical Noise, Spherical Cells, Spherical Truchet, Spherical Knotwork, Tiling | Sphere → Field; noise scale, speed, contrast and basis; cell layout, count, seed, output and border controls; Truchet solid, symmetry, density, weave, seed, output and line controls; knotwork solid, symmetry, weave, seed, output and ribbon controls; tiling solid, edge or face output, line thickness and softness |
 | **Value transfer** | Ridge, Iso Contour, Smooth Bands | Field → Field; reshapes the normalized value; iso and band controls belong to their operator |
 | **Coverage** | Value Cutout, Probability Coverage | Field → Field; deterministic cutout or per-frame stochastic coverage; projection-based coverage belongs to planar sources |
 | **Colorize** | Cycling-generated, generated, procedural, gradient, mutating | Field → Color; palette-source selection, family-gated palette controls, mapping, phase oscillation, brightness envelope and opacity |

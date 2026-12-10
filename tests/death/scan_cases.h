@@ -131,7 +131,7 @@ inline void draw_death_ring_stack(const SDF::DistortedRing &ring, int n_rings,
 /** @brief Distortion samples for the ring stack admission cases. */
 inline constexpr float DEATH_RING_STACK_KNOTS[] = {0.0f, 0.01f, 0.0f, -0.01f};
 
-/** @brief Death case: scan ring stack too many slots. */
+/** @brief A ring stack cannot expose more slots than its signed index can address. */
 inline void case_scan_ring_stack_too_many_slots() {
   const SDF::DistortedRing ring(Render::Ring(DEATH_IDENTITY_BASIS, 1.0f), 0.05f,
                                 DEATH_RING_STACK_KNOTS, 4, nullptr);
@@ -139,7 +139,7 @@ inline void case_scan_ring_stack_too_many_slots() {
   draw_death_ring_stack(ring, 1, SLOT_BY_RING, opaque(INT8_MAX + 1));
 }
 
-/** @brief Death case: scan ring stack too many rings. */
+/** @brief A ring stack cannot exceed the candidate table's ring index range. */
 inline void case_scan_ring_stack_too_many_rings() {
   const SDF::DistortedRing ring(Render::Ring(DEATH_IDENTITY_BASIS, 1.0f), 0.05f,
                                 DEATH_RING_STACK_KNOTS, 4, nullptr);
@@ -159,7 +159,7 @@ inline void case_scan_ring_stack_phased_ring() {
   draw_death_ring_stack(ring, 1, SLOT_BY_RING, 1);
 }
 
-/** @brief Death case: scan ring stack callback ring. */
+/** @brief A ring stack requires baked distortion knots in place of a callback. */
 inline void case_scan_ring_stack_callback_ring() {
   const SDF::DistortedRing ring(
       Render::DistortedRing(Render::Ring(DEATH_IDENTITY_BASIS, 1.0f),

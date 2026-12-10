@@ -132,8 +132,11 @@ struct Detail::CoordinateOnlyWarp<
  * `MetadataFor` exposes the stage topology. Optimizations restricted to
  * specific pipeline shapes and `RIPPLE_RADIAL_TABLE` are opt-in.
  * Optional `parameter_group_title(std::string_view)` supplies a display
- * title for a parameter group, with nullptr preserving the default. Optional `authored_instance(std::string_view)`
- * supplies the authored node label for a resource key. */
+ * title for a parameter group, with nullptr preserving the default. Optional
+ * `authored_instance(std::string_view)` supplies the authored node label for a
+ * resource key. Optional `RIPPLE_PATH_MODULATION` names the modulation resource
+ * whose displacement source gates burst-ripple path tracking. It requires
+ * source-morph frames. */
 struct Spec {
   /// Parameters the effect registers after its stages' parameters.
   static constexpr size_t EFFECT_PARAMETERS = 0;

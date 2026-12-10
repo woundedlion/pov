@@ -53,7 +53,7 @@ inline void case_particle_lifetime_zero() {
   init_particle_system_with_lifetime(opaque(0.0f));
 }
 
-/** @brief Death case: particle friction nan. */
+/** @brief Particle initialization rejects NaN friction. */
 inline void case_particle_friction_nan() {
   static uint8_t buf[4096];
   Arena arena(buf, sizeof(buf));
@@ -61,7 +61,7 @@ inline void case_particle_friction_nan() {
   ps.init(arena, opaque(std::numeric_limits<float>::quiet_NaN()));
 }
 
-/** @brief Death case: particle gravity nan. */
+/** @brief Particle initialization rejects NaN gravity. */
 inline void case_particle_gravity_nan() {
   static uint8_t buf[4096];
   Arena arena(buf, sizeof(buf));

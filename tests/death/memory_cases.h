@@ -190,7 +190,7 @@ inline void case_scratch_scope_non_lifo() {
   inner.reset();    // offset 0 < saved 8 -> HS_CHECK
 }
 
-/** @brief Death case: scratch scope reset. */
+/** @brief An arena reset invalidates its active ScratchScope. */
 inline void case_scratch_scope_reset() {
   static uint8_t storage[64];
   Arena arena(storage, sizeof(storage));
@@ -280,7 +280,7 @@ inline void case_circular_buffer_front_empty() {
   (void)v;
 }
 
-/** @brief Death case: circular buffer back empty. */
+/** @brief Mutable back() rejects an empty circular buffer. */
 inline void case_circular_buffer_back_empty() {
   StaticCircularBuffer<int, 4> cb;
   if (opaque(false))
@@ -288,7 +288,7 @@ inline void case_circular_buffer_back_empty() {
   (void)cb.back();
 }
 
-/** @brief Death case: circular buffer const back empty. */
+/** @brief Const back() rejects an empty circular buffer. */
 inline void case_circular_buffer_const_back_empty() {
   StaticCircularBuffer<int, 4> cb;
   if (opaque(false))

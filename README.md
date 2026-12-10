@@ -1409,7 +1409,7 @@ selected `tests/` files, which the exhaustive check exempts.
 │   │   ├── display_geometry.h      Display latitude profiles and pole-row mappings
 │   │   ├── pixel_mapping.h         PhiLUT/TrigLUT, pixel ↔ vector mapping, pole_wrap
 │   │   ├── spherical.h             Sphere generators, axes, Basis, and parallel transport
-│   │   ├── cube_projection.h       Dominant-axis cube-face projection with raw coordinates
+│   │   ├── cube_projection.h       Raw and equiangular cube-face coordinates, cell grids, and D4 folding
 │   │   ├── spherical_field.h       Latitude-ring field layout + bilinear sphere sampling
 │   │   ├── ripple.h                Shared spherical wavelet, ordered group, and radial-transfer kernels
 │   │   ├── spherical_harmonics.h   Real spherical harmonics in Cartesian form on the unit sphere
@@ -1828,6 +1828,7 @@ selected `tests/` files, which the exhaustive check exempts.
 │   ├── run_effect_cases_dreamballs.cpp Dreamballs case wrappers and focused runner
 │   ├── run_effect_cases_dynamo.cpp Dynamo case wrappers and focused runner
 │   ├── run_effect_cases_fishbowl.cpp Fishbowl case wrappers and focused runner
+│   ├── run_effect_cases_fork_fest.cpp ForkFest case wrappers and focused runner
 │   ├── run_effect_cases_galaxies.cpp Galaxies case wrappers and focused runner
 │   ├── run_effect_cases_gnomonic_stars.cpp Gnomonic stars case wrappers and focused runner
 │   ├── run_effect_cases_hopf.cpp Hopf case wrappers and focused runner
@@ -1835,6 +1836,7 @@ selected `tests/` files, which the exhaustive check exempts.
 │   ├── run_effect_cases_mesh_feedback.cpp Mesh feedback case wrappers and focused runner
 │   ├── run_effect_cases_mobiusrings.cpp Mobiusrings case wrappers and focused runner
 │   ├── run_effect_cases_petal_flow.cpp Petal flow case wrappers and focused runner
+│   ├── run_effect_cases_placed_ring_field.cpp PlacedRingField case wrappers and focused runner
 │   ├── run_effect_cases_raymarch.cpp Raymarch case wrappers and focused runner
 │   ├── run_effect_cases_reaction_diffusion_bz.cpp Reaction diffusion bz case wrappers and focused runner
 │   ├── run_effect_cases_reaction_diffusion_gs.cpp Reaction diffusion gs case wrappers and focused runner

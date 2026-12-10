@@ -65,8 +65,7 @@ HS_HOT_INLINE inline bool can_reuse_step(const SamplePT &sample, float step,
 /**
  * @brief Arc-fraction window inside which rasterize shades and plots samples.
  * @details A window that does not narrow [0, 1] admits every sample. A window
- * ending at or past t = 1 has no upper bound: replay can overshoot t = 1 by an
- * ULP.
+ * ending at or past t = 1 admits every sample through the segment end.
  */
 class PlotWindow {
 public:

@@ -218,9 +218,10 @@ inline double progress_gap(double a, double b) {
   } while (0)
 
 /**
- * @brief Tolerant equality assertions for vectors, quaternions, and complex
- *        values; the failure message stringizes the two compared expressions
- *        and prints both operands componentwise.
+ * @brief Asserts vector equality and prints both operands componentwise on failure.
+ * @param a First vector.
+ * @param b Second vector.
+ * @param tol Per-component tolerance.
  */
 #define HS_EXPECT_VEC(a, b, tol) HS_EXPECT_APPROX(approx_vec, a, b, tol)
 /** @brief Asserts quaternion equality within a tolerance.

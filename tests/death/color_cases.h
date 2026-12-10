@@ -63,13 +63,13 @@ inline void case_shader_palette_invalid_type() {
   (void)resources.prepare(persistent_arena, params, params.palette_chroma);
 }
 
-/** @brief Death case: gamut lut scratch a. */
+/** @brief Gamut LUT initialization rejects scratch_arena_a as storage. */
 inline void case_gamut_lut_scratch_a() {
   init_gamut_lut(scratch_arena_a, GAMUT_LUT_MIN_ANGLE_STEPS,
                  GAMUT_LUT_MIN_L_STEPS);
 }
 
-/** @brief Death case: gamut lut scratch b. */
+/** @brief Gamut LUT initialization rejects scratch_arena_b as storage. */
 inline void case_gamut_lut_scratch_b() {
   init_gamut_lut(scratch_arena_b, GAMUT_LUT_MIN_ANGLE_STEPS,
                  GAMUT_LUT_MIN_L_STEPS);
@@ -151,7 +151,7 @@ inline void case_palette_cadence_past_storage() {
   reject_palette_display_interval(256, 600);
 }
 
-/** @brief Death case: palette cycler mutated policy. */
+/** @brief The palette cycler rejects a change to a live entry's gamut policy. */
 inline void case_palette_cycler_mutated_policy() {
   static uint8_t storage[8192];
   Arena arena(storage, sizeof(storage));
@@ -166,7 +166,7 @@ inline void case_palette_cycler_mutated_policy() {
   cycler.step();
 }
 
-/** @brief Death case: palette cycler restore without generated init. */
+/** @brief The palette cycler rejects restoring generated state before generated initialization. */
 inline void case_palette_cycler_restore_without_generated_init() {
   PaletteCycler cycler;
   GenerativePalette palette;

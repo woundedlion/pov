@@ -40,13 +40,13 @@ inline void case_recipe_seed_oob() {
   (void)Solids::build_steps(seed, nullptr, 0, scratch_arena_a, scratch_arena_b);
 }
 
-/** @brief Death case: recipe bake wrong op. */
+/** @brief A relax bake cannot be attached to an ambo step. */
 inline void case_recipe_bake_wrong_op() {
   const MeshOps::RelaxBake BAKE{};
   run_invalid_recipe_step({Solids::Op::AMBO, 0.0f, 0.0f, &BAKE});
 }
 
-/** @brief Death case: recipe twist wrong op. */
+/** @brief An ambo step cannot carry a sweep twist. */
 inline void case_recipe_twist_wrong_op() {
   run_invalid_recipe_step({Solids::Op::AMBO, 0.0f, opaque(0.1f)});
 }
@@ -56,7 +56,7 @@ inline void case_recipe_composite_in_primitive_steps() {
   run_invalid_recipe_step({Solids::Op::GYRO});
 }
 
-/** @brief Death case: recipe bake live iterations. */
+/** @brief A relax step cannot specify both a bake and live iterations. */
 inline void case_recipe_bake_live_iterations() {
   const MeshOps::RelaxBake BAKE{};
   run_invalid_recipe_step({Solids::Op::RELAX, opaque(1.0f), 0.0f, &BAKE});

@@ -22,9 +22,10 @@
 /**
  * @file operators.h
  * @brief Concrete chain-interpreter operator models: erased adapters over the
- *        shared carrier kernels, with param-block-backed policy math. The
- *        per-family headers carry the family batches; this header aggregates
- *        them and keeps the camera rotation, colorize and modulation operators.
+ *        shared carrier kernels, with param-block-backed policy math. This
+ *        header collects the family models and defines camera rotation,
+ *        colorize and modulation. The operator table includes spherical tiling
+ *        separately.
  */
 
 namespace Pullback {

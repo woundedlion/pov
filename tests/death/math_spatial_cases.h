@@ -439,19 +439,19 @@ inline void case_spherical_field_infill_over_domain() {
   (void)layout.sample_count();
 }
 
-/** @brief Death case: latitude geometry degenerate height. */
+/** @brief LatitudeGeometry requires at least two rows. */
 inline void case_latitude_geometry_degenerate_height() {
   math::LatitudeGeometry geometry(opaque(1), 0.1f, 3.0f);
   (void)geometry.row_to_phi(0);
 }
 
-/** @brief Death case: latitude geometry reversed span. */
+/** @brief LatitudeGeometry rejects a polar maximum below the minimum. */
 inline void case_latitude_geometry_reversed_span() {
   math::LatitudeGeometry geometry(16, opaque(2.0f), 1.0f);
   (void)geometry.row_to_phi(0);
 }
 
-/** @brief Death case: peirce invalid layout. */
+/** @brief The Peirce projection rejects an unknown layout ID. */
 inline void case_peirce_invalid_layout() {
   (void)projections::peirce_projection(
       math::Vector(0, 1, 0), 0,
