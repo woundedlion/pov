@@ -10,6 +10,7 @@ export const OPERATOR_CATALOG_VERSION = 2;
 export const PLANAR_SOURCE_OPERATOR = 'sample.planar.v1';
 export const FIXED_TESSELLATION_OPERATOR = 'sample.tessellation.v3';
 export const TILING_OPERATOR = 'sample.spherical-tiling.v1';
+const CUBED_SPHERE_OPERATOR = 'project.cubed-sphere.v1';
 
 export function supportsExplicitSourceMorph(operator) {
   return operator === FIXED_TESSELLATION_OPERATOR || operator === TILING_OPERATOR;
@@ -1584,7 +1585,9 @@ export function hasLiveComposedTopology(slot, field, catalog, { authoredTopology
     .some(parameter => parameter.id === field && parameter.topology)) return true;
   if (authoredPalette && slot.operator.startsWith('colorize.')) return true;
   if (!authoredTopology) return false;
-  if (['sample.spherical-noise.v1', 'sample.spherical-cells.v1', TILING_OPERATOR].includes(slot.operator)) return true;
+  if (slot.operator === CUBED_SPHERE_OPERATOR && field === 'solid') return false;
+  if (['sample.spherical-noise.v1', 'sample.spherical-cells.v1', 'sample.spherical-truchet.v1',
+    'sample.spherical-knotwork.v1', TILING_OPERATOR].includes(slot.operator)) return true;
   if (slot.operator.startsWith('sample.')) return ['basis', 'weight-mode', 'coverage-mode'].includes(field);
   if (slot.operator === 'warp.affine.v4') return field !== 'path-length';
   return slot.operator !== 'sphere.rotate.v2';
@@ -1635,6 +1638,14 @@ export function promotionDiagnostics(document, { catalog, authoredTopology = fal
         diagnostics.push({ code, parameter_id: parameterId,
           message: `Composed Tiling does not support ${field} ${unsupported}` });
     }
+  }
+  for (const slot of descriptor.chain.filter(slot => slot.operator === CUBED_SPHERE_OPERATOR)) {
+    const parameterId = `${slot.label}.solid`;
+    const defaultValue = descriptor.parameters.find(parameter => parameter.id === parameterId)?.default;
+    const selections = [defaultValue, ...bank.presets.map(preset => preset.values[parameterId])];
+    if (selections.some(value => value !== undefined && value !== 'cube'))
+      diagnostics.push({ code: 'UNSUPPORTED_CUBED_SPHERE_SOLID', parameter_id: parameterId,
+        message: 'Composed cubed-sphere projection requires the cube solid' });
   }
   const dwell = Object.values(bank.choreography.dwell ?? {});
   if (dwell.length === 0) {

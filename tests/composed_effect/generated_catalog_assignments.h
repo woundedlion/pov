@@ -509,6 +509,23 @@ inline void catalog_assignments_project_icosahedral_v1() {
   (void)params;
 }
 
+/** @brief Compiles catalog assignments for project.cubed-sphere.v1. */
+inline void catalog_assignments_project_cubed_sphere_v1() {
+  Pullback::AtlasProjectionParams params;
+  params.spin_rate = 0.0f;
+  params.wander = 0.0f;
+  params.central_meridian = 0.0f;
+  params.coordinate_scale = 1.0f;
+  params.frame = 1;
+  params.layout = 0;
+  params.frame = 0;
+  params.frame = 1;
+  params.frame = 2;
+  params.layout = 0;
+  params.layout = 1;
+  (void)params;
+}
+
 /** @brief Compiles catalog assignments for warp.affine.v4. */
 inline void catalog_assignments_warp_affine_v4() {
   Pullback::Warp::AffineParams params;
@@ -787,6 +804,84 @@ inline void catalog_assignments_sample_spherical_cells_v1() {
   params.output = 0;
   params.output = 1;
   params.output = 2;
+  (void)params;
+}
+
+/** @brief Compiles catalog assignments for sample.spherical-truchet.v1. */
+inline void catalog_assignments_sample_spherical_truchet_v1() {
+  Pullback::Source::SphericalTruchetSourceParams params;
+  params.density = 4.0f;
+  params.weave = 0.5f;
+  params.seed = 0.0f;
+  params.line_thickness = 0.1f;
+  params.line_softness = 0.03f;
+  params.solid = 0;
+  params.symmetry = 0;
+  params.style = 0;
+  params.output = 0;
+  params.solid = 0;
+  params.solid = 1;
+  params.solid = 2;
+  params.solid = 3;
+  params.solid = 4;
+  params.solid = 5;
+  params.symmetry = 0;
+  params.symmetry = 1;
+  params.style = 0;
+  params.style = 1;
+  params.style = 2;
+  params.style = 3;
+  params.output = 0;
+  params.output = 1;
+  params.output = 2;
+  (void)params;
+}
+
+/** @brief Compiles catalog assignments for sample.spherical-knotwork.v1. */
+inline void catalog_assignments_sample_spherical_knotwork_v1() {
+  Pullback::Source::SphericalKnotworkSourceParams params;
+  params.weave = 1.0f;
+  params.seed = 0.0f;
+  params.line_thickness = 0.11f;
+  params.line_softness = 0.05f;
+  params.solid = 3;
+  params.ports = 0;
+  params.symmetry = 0;
+  params.curve = 0;
+  params.motif = 0;
+  params.output = 0;
+  params.solid = 0;
+  params.solid = 1;
+  params.solid = 2;
+  params.solid = 3;
+  params.solid = 4;
+  params.solid = 5;
+  params.solid = 6;
+  params.solid = 7;
+  params.solid = 8;
+  params.solid = 9;
+  params.solid = 10;
+  params.solid = 11;
+  params.solid = 12;
+  params.solid = 13;
+  params.solid = 14;
+  params.solid = 15;
+  params.solid = 16;
+  params.solid = 17;
+  params.ports = 0;
+  params.ports = 1;
+  params.ports = 2;
+  params.symmetry = 0;
+  params.symmetry = 1;
+  params.curve = 0;
+  params.curve = 1;
+  params.curve = 2;
+  params.motif = 0;
+  params.motif = 1;
+  params.motif = 2;
+  params.motif = 3;
+  params.output = 0;
+  params.output = 1;
   (void)params;
 }
 

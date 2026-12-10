@@ -21,7 +21,8 @@ const selector = (operatorId, fieldId, choice) => {
 };
 
 test('authored spherical source selectors remain live in generated presets', () => {
-  for (const id of ['sample.spherical-noise.v1', 'sample.spherical-cells.v1', 'sample.spherical-tiling.v1']) {
+  for (const id of ['sample.spherical-noise.v1', 'sample.spherical-cells.v1', 'sample.spherical-truchet.v1',
+    'sample.spherical-knotwork.v1', 'sample.spherical-tiling.v1']) {
     const source = { descriptor: { chain: [{ label: 'sample', operator: id }] } };
     const operator = catalog.operators.find((entry) => entry.id === id);
     assert.ok(operator);
@@ -378,6 +379,10 @@ test('authored topology emits each composed catalog choice as its stored selecto
           assert.equal(result.length, 0, `${operator.id}/${field.id}/${choice} is pinned by the source family`);
           continue;
         }
+        if (operator.id === 'project.cubed-sphere.v1' && field.id === 'solid') {
+          assert.equal(result.length, 0, 'the composed cubed-sphere projection uses cube geometry');
+          continue;
+        }
         if (operator.id === 'warp.affine.v4' && field.id === 'path-length') {
           assert.equal(result.length, 0, `${operator.id}/${field.id}/${choice} is pinned by the stage's TrackPath`);
           continue;
@@ -392,6 +397,34 @@ test('authored topology emits each composed catalog choice as its stored selecto
     }
   }
   assert.ok(checked > 100);
+});
+
+test('cubed-sphere promotion accepts cube geometry and rejects other solids', () => {
+  const authored = structuredClone(document);
+  const slot = authored.descriptor.chain.find(slot => slot.operator.startsWith('project.'));
+  slot.operator = 'project.cubed-sphere.v1';
+  const operator = catalog.operators.find(operator => operator.id === slot.operator);
+  const prefix = `${slot.label}.`;
+  authored.descriptor.parameters = [
+    ...authored.descriptor.parameters.filter(field => !field.id.startsWith(prefix)),
+    ...operator.params.map(field => declarationFromCatalogField(slot.label, field, operator.id)),
+  ];
+  authored.descriptor.serialization.fields = authored.descriptor.parameters.map(field => field.id);
+  for (const preset of authored.preset_bank.presets) {
+    preset.values = {
+      ...Object.fromEntries(Object.entries(preset.values).filter(([id]) => !id.startsWith(prefix))),
+      ...Object.fromEntries(operator.params.map(field => [prefix + field.id, field.default])),
+    };
+  }
+  const settings = { authoredTopology: true };
+  const compiled = compileShaderDocument(authored, { catalog });
+  assert.equal(compiled.status, 'VALID', JSON.stringify(compiled.diagnostics));
+  assert.doesNotMatch(generatedSections(compiled, undefined, settings).params, /\.solid = /);
+  authored.preset_bank.presets[0].values[prefix + 'solid'] = 'tetrahedron';
+  const nonCube = compileShaderDocument(authored, { catalog });
+  assert.equal(nonCube.status, 'VALID', JSON.stringify(nonCube.diagnostics));
+  assert.throws(() => generatedSections(nonCube, undefined, settings),
+    /cubed-sphere projection requires the cube solid/);
 });
 
 test('camera spin binding follows its authored label', async () => {
