@@ -1141,6 +1141,63 @@ inline void test_steered_scan_capped_joins_keep_apical_slots() {
   HS_EXPECT_GE(end_run_shoots, 2u);
 }
 
+/** @brief A planned chain splits at its last stored node across the time window. */
+inline void test_planned_scan_split_keeps_visible_endpoint() {
+  OwnedSim<TestSim> owned;
+  auto &sim = *owned.sim;
+  BranchingParams p = ForkFestFixture::STORM_PARAMS;
+  p.growth_mode = BranchGrowthMode::BURST;
+  p.root_layout = BranchRootLayout::SINGLE;
+  p.stroke = BranchStroke::SCAN;
+  p.seeds = 1;
+  p.seed = 1337;
+  p.subdivisions = 6;
+  p.max_depth = 2;
+  p.fork_depth = 0;
+  p.branches = 2;
+  p.growth_speed = 0.1f;
+  p.span_arc = 2.0f;
+  p.interval_jitter = 0.0f;
+  p.jaggedness = 0.1f;
+  p.fade_seconds = 0.4f;
+  p.noise_type = BranchNoiseType::NONE;
+  p.steering_mode = Animation::BranchSteeringMode::DEFLECT;
+  sim.regrow(p);
+  const BranchBlockHeader *root = sim.first_block();
+  HS_EXPECT_TRUE(root != nullptr);
+  if (!root)
+    return;
+  HS_EXPECT_GT(root->run_count, 1u);
+  for (uint8_t run = 0; run < root->run_count; ++run)
+    HS_EXPECT_FALSE(sim.run_header(*root, run).is_dead());
+  const uint16_t root_slot = root->slot;
+  const uint8_t last_run = root->run_count - 1u;
+  const uint8_t last_node = sim.run_header(*root, last_run).node_count - 1u;
+  const auto endpoint = sim.read_plot_node(*root, last_run, last_node).pos();
+
+  size_t children = 0;
+  for (int frame = 0; frame < 512 && children == 0; ++frame) {
+    sim.advance(1.0f);
+    sim.compact_now();
+    for (auto *block = sim.first_block(); block;
+         block = sim.next_block(block)) {
+      if (!block->is_live() || block->parent_slot != root_slot)
+        continue;
+      ++children;
+      HS_EXPECT_EQ(block->parent_run, last_run);
+      HS_EXPECT_EQ(block->parent_node, last_node);
+      for (uint8_t run = block->dropped_count; run < block->run_count; ++run) {
+        const auto &header = sim.run_header(*block, run);
+        if (header.parent_run == 0xFFu) {
+          const auto start = sim.read_plot_node(*block, run, 0).pos();
+          HS_EXPECT_LT((start - endpoint).length(), 1e-4f);
+        }
+      }
+    }
+  }
+  HS_EXPECT_EQ(children, 2u);
+}
+
 inline int run_branch_growth_tests() {
   hs_test::ModuleFixture fixture("branch_growth");
   HS_RUN(test_storage_sizes);
@@ -1163,6 +1220,7 @@ inline int run_branch_growth_tests() {
   HS_RUN(test_steered_scan_side_shoots_all_joined);
   HS_RUN(test_steered_scan_capped_joins_keep_apical_slots);
   HS_RUN(test_relay_stagger_and_adaptive_subdivisions);
+  HS_RUN(test_planned_scan_split_keeps_visible_endpoint);
   HS_RUN(test_shipping_preset_sweep);
   return fixture.result();
 }

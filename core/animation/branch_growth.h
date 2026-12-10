@@ -2458,7 +2458,9 @@ private:
         // Seal current run and open a continuation run owning a copy of this node.
         const uint32_t life_q8 = compute_gen_life_q8(generation);
         run.death_q8 = ctx.cur_birth_q8 + life_q8;
-        if (ctx.run_count >= detail::PlanBuildScratch::MAX_RUNS ||
+        if ((fork_order == 0u &&
+             ctx.cur_birth_q8 - ctx.scratch->runs[0].start_q8 > UINT16_MAX) ||
+            ctx.run_count >= detail::PlanBuildScratch::MAX_RUNS ||
             ctx.node_count >= detail::PlanBuildScratch::MAX_NODES) {
           ctx.aborted = true;
           return;
@@ -3077,10 +3079,9 @@ private:
       return 0xFFFFu;
     }
 
-    // Clamp block window: drop runs whose start_q8 exceeds base_q8 + 65535.
-    uint16_t keep_runs = ctx.run_count;
-    for (uint16_t r = 0; r < keep_runs; ++r) {
-      if (scratch->runs[r].start_q8 - base_q8 > 65535u) {
+    const uint16_t keep_runs = ctx.run_count;
+    for (uint16_t r = main_last_old + 1u; r < keep_runs; ++r) {
+      if (scratch->runs[r].start_q8 - base_q8 > UINT16_MAX) {
         scratch->runs[r].gen_flags |= BRANCH_RUN_DEAD;
       }
     }
