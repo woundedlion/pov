@@ -231,7 +231,7 @@ inline void test_branch_forest_frame_time_piece_split_parity() {
   HS_EXPECT_EQ(whole, split);
 }
 
-/** @brief Every visible root, single-node chain, and unresolved fork plots once. */
+/** @brief Piece splits preserve the forest plot count, and an isolated single-node chain plots once. */
 inline void test_branch_forest_every_visible_node_plotted_once() {
   constexpr int W = 144, H = 72;
   const ScopedTemporalSampling sampling(false);

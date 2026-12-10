@@ -1034,7 +1034,7 @@ struct BranchForest {
           }
         }
 
-        // Spec §7.2a: without joined children all members share one radius and
+        // Without joined children all members share one radius and
         // chain, so equal weight lets distance alone decide ownership.
         if (joined_added == 0u) {
           for (uint8_t m = 0u; m < settled_count; ++m)

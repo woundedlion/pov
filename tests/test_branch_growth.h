@@ -364,7 +364,7 @@ inline void test_motifs_and_root_layouts() {
   }
 }
 
-/** @brief Lifecycle modes (CONTINUOUS, RELAY, BURST), retirement, and clock rebase work. */
+/** @brief BURST and RELAY lifecycle, retirement, and clock rebasing. */
 inline void test_lifecycle_retirement_and_rebase() {
   // Burst mode waits cleanly then respawns a second wave.
   OwnedSim<TestSim> burst(sizeof(TestSim) + 262144u, 16.0f);

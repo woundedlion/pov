@@ -327,8 +327,8 @@ the strip, the heavy 5 V/GND LED harness, and the Belden 8451 STP for each inter
   **0.450 mm** (0603) / **0.425 mm** (0805) — the pad inner edge sits 0.225 mm /
   0.2125 mm off the centre-line and copper does reach under the bare ceramic body.
   Three chip lands are live at once: these four, the stock land on every other chip
-  passive (`R_MEN`, `R_D1/R_D2`, `R_LF`, the `C_0603`s, `C_LF`), and the Bourns land
-  pattern on `D_BUS`.
+  passive (`F1`, `FB`, `R_MEN`, `R_D1/R_D2`, `R_LF`, the `C_0603`s, `C_LF`), and the Bourns
+  land pattern on `D_BUS`.
 - **The `_HandSolder` land belongs to rev 1.2.** `../gen/board.py` names
   `R_0603_1608Metric_Pad0.98x0.95mm_HandSolder` /
   `R_0805_2012Metric_Pad1.20x1.40mm_HandSolder` — the §11.1 lands, gap 0.85 / 0.80 mm —

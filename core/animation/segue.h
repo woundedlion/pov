@@ -194,7 +194,7 @@ struct Base {
    */
   static constexpr bool OVERLAPS = false;
   /** @brief Default scheduling: one sequential sprite (see
-   * schedule_sequential). @p paused is the optional event-level pause gate.
+   * schedule_sequential).
    * @param timeline Timeline receiving the sprite.
    * @param draw_fn Draws the mesh at the envelope phase.
    * @param duration Total frames the mesh is on screen.

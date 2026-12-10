@@ -990,7 +990,7 @@ struct Pipeline<W, H, Head, Tail...>
     else
       return requires { requires Next::column_taps_ready; };
   }();
-  /// Every world stage preserves geodesics without recording history.
+  /// Every world stage preserves geodesics without per-sample color or alpha changes.
   static constexpr bool rigid_world_stages =
       Head::rigid_world_transform && Next::rigid_world_stages;
   /// World stages consist of one pose-table rotation at most.

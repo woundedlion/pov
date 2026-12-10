@@ -49,7 +49,7 @@ SECTIONS
 		*(.text._ZN8TimelineD*Ev*)
 		*(.text._ZN8Timeline14destroy_eventsEv*)
 		/* Hot flash code and the library code it calls, in the instruction-cache
-		 * order tools/teensy_hot_layout.py plans from a probe link. */
+		 * order tools/hot_layout.py plans from a probe link. */
 		. = ALIGN(32);
 		hs_hot_layout_start = .;
 		INCLUDE phantasm_hot_layout.ld
