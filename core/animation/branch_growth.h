@@ -2716,7 +2716,7 @@ private:
         return (m0 * cosf(delta) + binorm * sinf(delta)).normalized();
       };
 
-      // no death case: motif_subdivision_info caps depth so task stack <= 21
+      // no death case: clamp_params and motif_subdivision_info bound task depth
       HS_CHECK(sp + 5u <= task_cap, "midpoint task stack overflow");
 
       if (params.midpoint_mode == BranchMidpointMode::KOCH) {

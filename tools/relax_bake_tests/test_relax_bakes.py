@@ -204,7 +204,7 @@ class EmitHeader(unittest.TestCase):
 
 
 class Check(unittest.TestCase):
-    """The `check` subcommand: re-emit from a dump, diff against the asset."""
+    """The `emit` and `check` subcommands against an on-disk asset."""
 
     def setUp(self):
         self.dump, _ = make_dump("foo", 100, [(1, 2, 3), (4, 5, 6)], 0xABCD1234)

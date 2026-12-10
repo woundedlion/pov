@@ -867,12 +867,21 @@ inline void case_scan_null_fragment_shader() {
 struct DeathTraceSphere {
   float ray_scale = 1.0f;      ///< Multiplier on the local ray direction.
   math::Vector local_center{}; ///< Transformed bounding center.
+  /** @brief Maps a ray to the fixture's configured center and scale.
+   * @param ray World-space ray direction.
+   * @return Local origin and direction. */
   auto ray_to_local(const math::Vector &, const math::Vector &ray) const {
     return std::pair{local_center, ray_scale * ray};
   }
+  /** @brief Places the local origin one unit along the negative x axis.
+   * @param origin World-space origin.
+   * @return Local origin. */
   math::Vector origin_to_local(const math::Vector &origin) const {
     return origin - math::X_AXIS;
   }
+  /** @brief Evaluates the fixture's centered sphere.
+   * @param point Local query position.
+   * @return Signed distance to the surface. */
   float distance(const math::Vector &point) const {
     return point.length() - 0.25f;
   }

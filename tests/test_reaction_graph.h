@@ -26,8 +26,6 @@ using ReactionGraph::node;
 
 /**
  * @brief Upper bound on chord^2 from a node to any listed neighbor.
- * @details About 2x the shipped table's worst edge; a row shifted three rings
- *          exceeds it.
  */
 constexpr float MAX_NEIGHBOR_CHORD2 = 0.008f;
 

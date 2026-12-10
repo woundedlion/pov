@@ -115,7 +115,7 @@ static_assert(field_ids_unique<ProjectionParams>());
 static_assert(field_defaults_in_range<ProjectionParams>());
 
 /** @brief `ProjectionProvenance::flags` bit set on folded sinusoidal and
- * cubed-sphere samples.
+ * folded cubed-sphere samples. Other kernels assign their own per-point flags.
  * @details `projections::ProjectionTrait::FOLDED` identifies folded projections. */
 inline constexpr uint8_t FOLDED_FLAG = 1U << 0;
 /** Render-space divisor floor that caps gnomonic coordinates near 1000. */

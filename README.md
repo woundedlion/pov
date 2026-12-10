@@ -1322,7 +1322,7 @@ Target-specific constants live with their target rather than in a global header:
 ### 8.5 Documentation
 
 ```bash
-just docs-check   # validate tracked Markdown (the ci.yml docs-markdown job)
+just docs-check   # validate tracked Markdown, image references and build pins
 just docs         # docs-check, then build the Doxygen reference into build/docs/html/
 ```
 

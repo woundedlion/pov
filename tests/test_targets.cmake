@@ -1,6 +1,6 @@
 include("${CMAKE_CURRENT_LIST_DIR}/header_sections.cmake")
 
-# Native module objects are shared by the umbrella and dependency-local runners.
+# Process startup for native test executables.
 add_library(hs_test_process OBJECT process_setup.cpp)
 _hs_warnings(hs_test_process)
 
@@ -16,6 +16,7 @@ set(_hs_effect_groups color conway_effect hyper_lattice shader_chain mindsplatte
 set(_hs_case_targets)
 set(_hs_test_group_sources)
 get_target_property(_hs_module_definitions run_tests COMPILE_DEFINITIONS)
+# Native module objects are shared by the umbrella and dependency-local runners.
 function(_hs_case_object group source)
   add_library(hs_cases_${group} OBJECT "${source}")
   target_link_libraries(hs_cases_${group} PRIVATE hs_test_support)

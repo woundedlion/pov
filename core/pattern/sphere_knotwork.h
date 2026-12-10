@@ -5,7 +5,7 @@
 #pragma once
 
 /** @file sphere_knotwork.h
- * @brief Seam-free 2-port-per-edge polygon knotwork over Platonic and
+ * @brief Seam-free polygon knotwork with 2, 4 or 6 ports per edge over Platonic and
  *        Archimedean solids. */
 
 #include <array>
@@ -21,7 +21,7 @@
 namespace Pattern {
 
 /** @brief Platonic and Archimedean solids equipped with equal-edge regular
- *        faces for 2-port polygon knotwork (matches Solids::simple_registry). */
+ *        faces for polygon knotwork (matches Solids::simple_registry). */
 enum class KnotworkSolid : uint8_t {
   TETRAHEDRON,
   CUBE,
@@ -388,8 +388,8 @@ inline const PolygonSolidTable *polygon_solid_table(KnotworkSolid solid) {
   return &knotwork_detail::cached_polygon_table<KnotworkSolid::DODECAHEDRON>();
 }
 
-/** @brief Analytic 2-port-per-edge polygon knotwork on Platonic and Archimedean
- *        solids. */
+/** @brief Analytic polygon knotwork with 2, 4 or 6 ports per edge on
+ *        Platonic and Archimedean solids. */
 struct SphereKnotwork {
   using Coordinate = SphereDirection;  ///< Admitted unit direction.
   using Params = SphereKnotworkParams; ///< Solid, motif and stroke controls.
@@ -452,7 +452,7 @@ struct SphereKnotwork {
    * @return Prepared knotwork pattern. */
   static Prepared prepare(const Params &params) { return Prepared(params); }
 
-  /** @brief Samples braided 2-port strands and alpha coverage on the sphere.
+  /** @brief Samples braided strands and alpha coverage on the sphere.
    * @param coordinate Admitted unit direction.
    * @param prepared Immutable knotwork controls.
    * @return Field value and alpha coverage, each in [0, 1]. */

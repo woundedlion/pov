@@ -55,7 +55,8 @@ namespace effects_tests {
  * fast-math axis. HS_MESH_CAPTURE_ONLY selects profile replay at 3, handoff
  * history, strap LUT allocation and work measurement at 2, and seam cases at
  * any other nonzero value. A nonzero HS_ISLAMICSTARS_ONLY selects the
- * IslamicStars cases when HS_MESH_CAPTURE_ONLY is unset or zero.
+ * IslamicStars cases when HS_MESH_CAPTURE_ONLY is unset or zero. Every
+ * narrowed mode first runs the mesh-seam dark-sample guards.
  */
 inline int run_effects_tests() {
   hs_test::ModuleFixture fixture("effects");

@@ -554,7 +554,7 @@ struct Line : CapBoundedLeaf<Line> {
 
   /**
    * @brief Builds a great-circle arc segment from precomputed Scan pool fields
-   *        without inverse-trigonometric calls on non-antipodal arcs.
+   *        without inverse-trigonometric calls on arcs up to a quarter turn.
    * @param start First endpoint (unit vector).
    * @param end Second endpoint (unit vector).
    * @param th Half-width of the stroke (radians).
@@ -583,8 +583,10 @@ struct Line : CapBoundedLeaf<Line> {
    * @param start Rotated first endpoint.
    * @param end Rotated second endpoint.
    * @param th Stroke half-width in radians.
-   * @param cos_th_pad Cosine of the padded stroke half-width.
-   * @param sin_th_pad Sine of the padded stroke half-width.
+   * @param cos_th_pad Cosine of the padded stroke half-width, including
+   *        `math::FAST_ATAN2_MAX_ERROR`.
+   * @param sin_th_pad Sine of the padded stroke half-width, including
+   *        `math::FAST_ATAN2_MAX_ERROR`.
    * @param arc_len Rounded-up arc length in radians.
    * @return Line prepared in raster space. */
   HS_HOT_INLINE static Line from_scan_rotated(const math::Vector &start,

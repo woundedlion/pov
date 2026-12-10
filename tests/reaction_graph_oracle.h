@@ -1,8 +1,9 @@
 /*
  * Required Notice: Copyright 2025 Gabriel Levy. All rights reserved.
  * Licensed under the PolyForm Noncommercial License 1.0.0
- *
- * Integrity tests for core/spatial/reaction_graph.{h,cpp}.
+ */
+/** @file
+ * @brief Brute-force nearest-node oracle for reaction-graph lookups.
  */
 #pragma once
 
