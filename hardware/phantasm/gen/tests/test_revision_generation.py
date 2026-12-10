@@ -164,9 +164,12 @@ class PrototypeContractTests(unittest.TestCase):
     def test_positional_schematic_revision_mismatch_is_rejected(self):
         root = sexp.parse_one('(export (design (sheet (name "/") (title_block (rev "1.2")))))')
         with mock.patch.object(check, "export_netlist", return_value=root), \
-                mock.patch.object(check, "kicad_cli", return_value="unused"):
-            with self.assertRaisesRegex(SystemExit, "does not match requested 1.3"):
-                check.main(["--revision", "1.3", "rev_12.kicad_sch"])
+                mock.patch.object(check, "kicad_cli", return_value="unused"), \
+                contextlib.redirect_stderr(io.StringIO()) as error:
+            result = check.main(["--revision", "1.3", "rev_12.kicad_sch"])
+        self.assertEqual(result, 2)
+        self.assertIn("rev_12.kicad_sch: schematic revision 1.2 does not match requested 1.3",
+                      error.getvalue())
         with contextlib.redirect_stderr(io.StringIO()):
             result = shorts.main(["--revision", "1.3", str(committed_project("1.2") / "phantasm.kicad_sch")])
         self.assertEqual(result, 2)
