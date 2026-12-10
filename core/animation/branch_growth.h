@@ -4138,7 +4138,7 @@ private:
                       parent);
     blk->end_time = base_q8 + run_life_q8(*blk, generation);
 
-    const uint32_t max_hop_q8 = seconds_to_q8(BRANCH_MAX_HOP_SECONDS);
+    const uint32_t max_hop_q8 = hop_arc_to_q8(BRANCH_MAX_ARC_STEP, 0.0f);
     const uint8_t t_code = detail::choose_time_unit_code(max_hop_q8);
     const uint8_t e_u8 = quantize_unit_u8(energy);
     auto *runs = reinterpret_cast<BranchRunHeader *>(blk_ptr +

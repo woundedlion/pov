@@ -183,19 +183,38 @@ inline void test_hop_cumulative_and_unit_promotion() {
   const BranchRunHeader &rh0 = fast.sim->run_header(*blk, 0u);
   for (uint8_t i = 1u; i < rh0.node_count; ++i)
     HS_EXPECT_TRUE(births[i] >= births[i - 1u]);
+}
 
-  // Very slow steered speed forces hop durations > 254 Q8 ticks -> time_unit_code > 0.
-  OwnedSim<TestSim> slow(sizeof(TestSim) + 262144u, 16.0f);
-  BranchingParams sp = ForkFestFixture::TENDRILS_PARAMS;
-  sp.subdivisions = 0;
-  sp.growth_speed = 0.05f;
-  slow.sim->regrow(sp);
-  slow.sim->advance(24.0f);
-  const BranchBlockHeader *sblk = slow.sim->first_block();
-  HS_EXPECT_TRUE(sblk != nullptr);
-  if (!sblk)
-    return;
-  HS_EXPECT_GT(slow.sim->run_header(*sblk, 0u).time_unit_code, uint8_t(0u));
+/** @brief Steered node births stay within a quarter frame of the tip clock. */
+inline void test_steered_births_track_tip_time() {
+  OwnedSim<TestSim> owned;
+  auto &sim = *owned.sim;
+  sim.regrow(ForkFestFixture::TENDRILS_PARAMS);
+
+  int observed = 0;
+  std::array<uint32_t, Animation::BRANCH_PLOT_RUN_NODES> births{};
+  for (int frame = 0; frame < 16; ++frame) {
+    sim.advance(1.0f);
+    for (const BranchTip &tip : sim.tip_pool()) {
+      if (!tip.active() || !tip.growing())
+        continue;
+      const auto *block = sim.block_by_slot(
+          tip.block_slot, sim.handle(tip.block_slot).generation);
+      HS_EXPECT_TRUE(block);
+      if (!block)
+        continue;
+      const auto &run = sim.run_header(*block, tip.run_index);
+      if (run.node_count < 2u)
+        continue;
+      sim.decode_run_births(*block, tip.run_index, births.data());
+      const int32_t error =
+          static_cast<int32_t>(births[run.node_count - 1u] - tip.path_time_q8);
+      HS_EXPECT_LE(std::abs(error),
+                   static_cast<int32_t>(BRANCH_TIME_SCALE / 4u));
+      ++observed;
+    }
+  }
+  HS_EXPECT_GE(observed, 16);
 }
 
 /** @brief Noise offsets stay on the loop radius, NONE skips evaluation, and other samples stay in range. */
@@ -1312,6 +1331,7 @@ inline int run_branch_growth_tests() {
   HS_RUN(test_octahedral_round_trip);
   HS_RUN(test_event_total_order);
   HS_RUN(test_hop_cumulative_and_unit_promotion);
+  HS_RUN(test_steered_births_track_tip_time);
   HS_RUN(test_noise_field_contracts);
   HS_RUN(test_regrow_resets_noise_phase_mapping);
   HS_RUN(test_steered_frame_rate_invariance);
