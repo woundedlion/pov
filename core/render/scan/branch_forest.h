@@ -177,7 +177,8 @@ build_rotated_scan_line(const math::Vector &a, const math::Vector &b, float th,
   const float cos_half = sqrtf(fmaxf(0.0f, 0.5f * (1.0f + dot_ab)));
   const float sin_half = sqrtf(fmaxf(0.0f, 0.5f * (1.0f - dot_ab)));
   constexpr float AZ_QUANTUM = math::PI_F / 32767.0f;
-  constexpr float FAST_ATAN2_PAD = 0.004f;
+  constexpr float FAST_ATAN2_PAD =
+      static_cast<float>(math::FAST_ATAN2_MAX_ERROR);
   const float cap_radius =
       fminf(out.len * 0.5f + th + 3.0f * SDF::ANNULAR_ANGLE_PAD + AZ_QUANTUM +
                 FAST_ATAN2_PAD,
@@ -300,7 +301,8 @@ struct BranchForest {
       authored_half[g] = style.line_width * taper * PIXEL_RAD;
       glow_radius[g] = fmaxf(
           PIXEL_RAD, authored_half[g] * (1.0f + 0.35f * style.glow_intensity));
-      constexpr float FAST_ATAN2_PAD = 0.004f;
+      constexpr float FAST_ATAN2_PAD =
+          static_cast<float>(math::FAST_ATAN2_MAX_ERROR);
       const float th_pad = glow_radius[g] + 3.0f * SDF::ANNULAR_ANGLE_PAD +
                            AZ_QUANTUM + FAST_ATAN2_PAD;
       cos_th_pad[g] = cosf(th_pad);
