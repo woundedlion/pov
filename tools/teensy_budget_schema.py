@@ -209,26 +209,13 @@ def validate_budgets(budgets: object) -> dict:
                 _check_byte_limits(cspec, ("max_bytes",), cwhere)
                 derived = cspec.get("max_banks_from_stack_floor")
                 if derived is not None:
-                    _check_keys(derived, _DERIVED_KEYS,
-                                f"{cwhere} max_banks_from_stack_floor",
+                    dwhere = f"{cwhere} max_banks_from_stack_floor"
+                    _check_keys(derived, _DERIVED_KEYS, dwhere,
                                 required=_DERIVED_KEYS)
-                    min_headroom = derived["min_headroom_bytes"]
-                    if (not isinstance(min_headroom, int) or
-                            isinstance(min_headroom, bool) or
-                            min_headroom < 0):
-                        raise BudgetSchemaError(
-                            f"{cwhere} max_banks_from_stack_floor: "
-                            f"'min_headroom_bytes' must be a non-negative "
-                            f"integer.")
-                    # The bank geometry divides the derivation; a bad value
-                    # would raise out of evaluate() with the violation code.
-                    for key in ("bank_bytes", "total_banks"):
-                        count = derived[key]
-                        if (not isinstance(count, int) or
-                                isinstance(count, bool) or count <= 0):
-                            raise BudgetSchemaError(
-                                f"{cwhere} max_banks_from_stack_floor: "
-                                f"'{key}' must be a positive integer.")
+                    # Bank size is the divisor in the DTCM bank count.
+                    _check_byte_limits(
+                        derived, ("min_headroom_bytes", "bank_bytes", "total_banks"),
+                        dwhere, frozenset({"bank_bytes", "total_banks"}))
         syms = _child_map(budget, "symbols", f"env '{env}'")
         _require_present(
             syms,
