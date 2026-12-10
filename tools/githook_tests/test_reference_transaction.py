@@ -155,6 +155,17 @@ class ReferenceTransactionHook(unittest.TestCase):
         self.assertTrue(self.token.exists(), "an unused token must survive")
         self.assertIn("REFUSED master", self.log_text())
 
+    def test_master_requires_canonical_spelling(self):
+        self.token.write_text("ANY", encoding="utf-8")
+        for ref in ("refs/heads/MASTER", "Refs/Heads/Master"):
+            with self.subTest(ref=ref):
+                done = self.hook(f"{self.one} {self.two} {ref}")
+                self.assertEqual(done.returncode, 1)
+                self.assertIn(f"REFUSED non-canonical master ref {ref}", done.stderr)
+                self.assertIn(f"REFUSED non-canonical master ref {ref}", self.log_text())
+        self.assertTrue(self.token.exists())
+        self.assertEqual(self.hook(f"{self.one} {self.two} {MASTER}").returncode, 0)
+
     def test_the_stdin_old_field_is_not_trusted(self):
         # git reports a zero old OID to this hook, and a caller could report any
         # value; the fast-forward check reads the ref itself.
