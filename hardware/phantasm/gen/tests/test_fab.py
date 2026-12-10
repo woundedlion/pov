@@ -510,7 +510,7 @@ class AssemblyMetadataTests(unittest.TestCase):
         metadata = fab.validate_assembly_metadata(self.posrows, [self.ref], revision="1.2")
         self.assertEqual(metadata[self.ref]["lcsc"], "C2675655")
         self.assertEqual(fab.PART_BY_LCSC["C2675655"]["mpn"], "SN74LV125ATPWR")
-        self.assertEqual(fab.cpl_rotation(self.ref, 90, "C2675655"), 90)
+        self.assertEqual(fab.cpl_rotation(90, "C2675655"), 90)
 
     def test_rev12_buffer_must_match_its_land(self):
         shifter = {"value": "SN74LV125AT", "footprint": "Package_SO:TSSOP-14_4.4x5mm_P0.65mm"}
@@ -710,26 +710,22 @@ class AssemblyPolicyTests(unittest.TestCase):
                 "assigned parts missing from assembly: U1"):
             fab.validate_assembled_refs(assembled, "1.2")
 
-    def test_rejects_rotation_correction_missing_from_assembly(self):
-        assembled = set(fab.LCSC_BY_REF) - {"U1"}
-
-        with self.assertRaisesRegex(
-                fab.AssemblyMetadataError,
-                "rotation corrections missing from assembly: U1"):
-            fab.validate_rotation_refs(assembled)
+    def test_catalog_parts_with_orientation_offsets(self):
+        self.assertEqual(fab.cpl_rotation(0, "C15127"), 180)
+        self.assertEqual(fab.cpl_rotation(180, "C155176"), 90)
 
     def test_d_bus_exports_committed_rotation_and_cathode_net(self):
         footprint = footprints_by_ref(fab.read_board(fab.PCB))["D_BUS"]
         rotation = float(sexp.val(footprint, "at")[2])
         self.assertEqual(rotation, 90)
-        self.assertEqual(fab.cpl_rotation("D_BUS", rotation), 90)
+        self.assertEqual(fab.cpl_rotation(rotation, fab.LCSC_BY_REF["D_BUS"]), 90)
         self.assertEqual(
             {str(pad[1]): sexp.val(pad, "net")[-1]
              for pad in F(footprint, "pad")},
             {"1": "/SYNC_BUS", "2": "GND"})
 
     def test_nonpolarized_resistor_rotation_is_unchanged(self):
-        self.assertEqual(fab.cpl_rotation("R_D1", 180), 180)
+        self.assertEqual(fab.cpl_rotation(180, fab.LCSC_BY_REF["R_D1"]), 180)
 
 
 class SchematicParityTests(unittest.TestCase):

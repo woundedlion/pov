@@ -543,14 +543,6 @@ LCSC_BY_REF = {
 }
 REV12_LCSC_BY_REF = {"U1": "C2675655"}
 
-# CPL rotation correction (degrees added to KiCad's angle) for parts whose
-# JLCPCB library zero-reference differs from KiCad's. U1 (SOIC-14): the raw
-# KiCad angle of 180 reads wrong in JLC's viewer; a +270 correction (180 -> 90)
-# lands pin 1 on the silk mark. Verify each against the assembly preview.
-ROT_CORRECTION = {
-    "Q_REV": 180,  # SOT-23: JLC single-lead side aligned to pad 3
-    "U1": 270,    # SOIC-14: KiCad 180 -> 90, pin 1 on silk mark
-}
 # Exact JLCPCB catalog identity keyed by LCSC #. The LCSC number drives
 # automatic matching; manufacturer and MPN make every match independently
 # auditable in the uploaded BOM.
@@ -589,6 +581,7 @@ PART_BY_LCSC = {
         "manufacturer": "Alpha & Omega Semiconductor",
         "mpn": "AO3401A",
         "description": "-30V P-channel MOSFET 60mohm @ -4.5V SOT-23",
+        "rotation_offset": 180,
     },
     "C25804": {
         "manufacturer": "UNI-ROYAL",
@@ -619,6 +612,7 @@ PART_BY_LCSC = {
         "manufacturer": "Texas Instruments",
         "mpn": "SN74AHCT125DR",
         "description": "4.5V to 5.5V quad 3-state buffer SOIC-14",
+        "rotation_offset": 270,
     },
     "C2675655": {
         "manufacturer": "Texas Instruments",
@@ -961,20 +955,9 @@ def validate_assembled_refs(assembled, revision):
         raise AssemblyMetadataError(diagnostics)
 
 
-def validate_rotation_refs(assembled):
-    unknown = sorted(set(ROT_CORRECTION) - set(assembled))
-    if unknown:
-        raise AssemblyMetadataError([
-            "rotation corrections missing from assembly: " +
-            ", ".join(unknown)
-        ])
-
-
-def cpl_rotation(ref, rotation, lcsc=None):
-    offset = ROT_CORRECTION.get(ref, 0)
-    if lcsc and lcsc == REV12_LCSC_BY_REF.get(ref):
-        offset = 0
-    return (rotation + offset) % 360
+def cpl_rotation(rotation, lcsc):
+    """Convert a KiCad angle to the catalog part's JLCPCB orientation."""
+    return (rotation + PART_BY_LCSC[lcsc].get("rotation_offset", 0)) % 360
 
 
 class PartCatalogError(ValueError):
@@ -1284,7 +1267,6 @@ def _prepare_fabrication_assembly(board, revision, context=None):
         if schematic_revision != revision:
             raise AssemblyMetadataError(["schematic revision does not match requested revision"])
         validate_assembled_refs(assembled, revision)
-        validate_rotation_refs(assembled)
         if revision == "1.2":
             validate_rev12_buffer(comps)
         assembly_metadata = validate_assembly_metadata(posrows, assembled, revision=revision)
@@ -1327,7 +1309,7 @@ def _write_assembly_files(staged, comps, assembled, assembly_metadata):
         w.writerow(["Designator", "Mid X", "Mid Y", "Layer", "Rotation"])
         for r in assembled:
             p = assembly_metadata[r]
-            rot = f"{cpl_rotation(r, p['rotation'], p['lcsc']):.6f}"
+            rot = f"{cpl_rotation(p['rotation'], p['lcsc']):.6f}"
             w.writerow([r, p["pos_x"], p["pos_y"], p["side"], rot])
     return groups
 

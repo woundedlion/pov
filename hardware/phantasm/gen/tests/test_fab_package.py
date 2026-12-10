@@ -216,7 +216,7 @@ FAB_GATES = {
     "validate_project_rules": 0, "run_drc": (0, 0),
     "run_erc": 0, "run_parity": 0, "validate_netlist_spec": 0,
     "parse_components": {}, "validate_assembled_refs": None,
-    "validate_rotation_refs": None, "validate_assembly_metadata": {},
+    "validate_assembly_metadata": {},
     "validate_part_catalog": None, "normalize_fab_timestamps": [],
     "validate_fab_content": {"plated": 0, "unplated": 0},
 }
