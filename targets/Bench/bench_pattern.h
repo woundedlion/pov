@@ -73,11 +73,7 @@ public:
   void draw_frame() override {
     Canvas canvas(*this);
     const Pixel colour = colour_at(frame++);
-    const ClipRegion &band = canvas.clip();
-    Pixel *const buffer = canvas.data();
-    for (int y = band.y_start; y < band.y_end; ++y)
-      std::fill_n(buffer + y * W + band.x_start, band.x_end - band.x_start,
-                  colour);
+    canvas.fill_display_clip(colour);
   }
 
   /**
