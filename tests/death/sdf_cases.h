@@ -540,20 +540,12 @@ inline void case_sdf_mesh_bake_aliased_arena() {
 inline void build_death_mesh_bake(bool with_offset, uint16_t offset,
                                   uint16_t vertex) {
   MeshState mesh;
-  mesh.vertices.bind(persistent_arena, 3);
-  mesh.vertices.push_back(math::X_AXIS);
-  mesh.vertices.push_back(math::Y_AXIS);
-  mesh.vertices.push_back(math::Z_AXIS);
-  mesh.face_counts.bind(persistent_arena, 1);
-  mesh.face_counts.push_back(3);
-  if (with_offset) {
-    mesh.face_offsets.bind(persistent_arena, 1);
-    mesh.face_offsets.push_back(opaque(offset));
-  }
-  mesh.faces.bind(persistent_arena, 3);
-  mesh.faces.push_back(0);
-  mesh.faces.push_back(1);
-  mesh.faces.push_back(opaque(vertex));
+  build_death_triangle(mesh, persistent_arena);
+  if (with_offset)
+    mesh.face_offsets[0] = opaque(offset);
+  else
+    mesh.face_offsets.clear();
+  mesh.faces[2] = opaque(vertex);
   MeshOps::MeshClassBake bake;
   MeshOps::build_mesh_class_bake(mesh, scratch_arena_a, persistent_arena, 0.05f,
                                  bake);

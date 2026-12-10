@@ -161,28 +161,40 @@ inline void test_event_total_order() {
   HS_EXPECT_FALSE(s1b.precedes(s1));
 }
 
-/** @brief Cumulative-rounded run hops stay bounded and promote time_unit_code cleanly. */
-inline void test_hop_cumulative_and_unit_promotion() {
-  // Verify fast hops (unit=1 Q8) and slow multi-second hops (unit promotion).
-  OwnedSim<TestSim> fast(sizeof(TestSim) + 262144u, 16.0f);
-  BranchingParams fp = ForkFestFixture::STORM_PARAMS;
-  fp.subdivisions = 5;
-  fp.growth_speed = 3.0f;
-  fast.sim->regrow(fp);
+/** @brief Fast rigid runs preserve cumulative hop times at one-Q8 precision. */
+inline void test_fast_hops_accumulate_at_unit_precision() {
+  OwnedSim<TestSim> fast;
+  BranchingParams params = ForkFestFixture::STORM_PARAMS;
+  params.subdivisions = 5;
+  params.growth_speed = 3.0f;
+  fast.sim->regrow(params);
   fast.sim->advance(4.0f);
 
-  const BranchBlockHeader *blk = fast.sim->first_block();
-  HS_EXPECT_TRUE(blk != nullptr);
-  if (!blk)
+  const BranchBlockHeader *block = fast.sim->first_block();
+  HS_EXPECT_TRUE(block);
+  if (!block)
     return;
-  HS_EXPECT_GT(blk->run_count, uint8_t(0u));
-  if (blk->run_count == 0u)
+
+  uint8_t run_idx = 0;
+  for (; run_idx < block->run_count; ++run_idx) {
+    if (fast.sim->run_header(*block, run_idx).node_count > 1u)
+      break;
+  }
+  HS_EXPECT_LT(run_idx, block->run_count);
+  if (run_idx == block->run_count)
     return;
-  std::array<uint32_t, 64> births{};
-  fast.sim->decode_run_births(*blk, 0u, births.data());
-  const BranchRunHeader &rh0 = fast.sim->run_header(*blk, 0u);
-  for (uint8_t i = 1u; i < rh0.node_count; ++i)
-    HS_EXPECT_TRUE(births[i] >= births[i - 1u]);
+
+  const BranchRunHeader &run = fast.sim->run_header(*block, run_idx);
+  HS_EXPECT_EQ(run.time_unit_code, uint8_t{0});
+  std::array<uint32_t, Animation::BRANCH_PLOT_RUN_NODES> births{};
+  fast.sim->decode_run_births(*block, run_idx, births.data());
+  const uint32_t start = fast.sim->run_start_q8(*block, run);
+  uint32_t cumulative = start;
+  for (uint8_t node = 0; node < run.node_count; ++node) {
+    cumulative += fast.sim->read_plot_node(*block, run_idx, node).hop_units;
+    HS_EXPECT_EQ(births[node], cumulative);
+  }
+  HS_EXPECT_GT(cumulative, start);
 }
 
 /** @brief Steered node births stay within a quarter frame of the tip clock. */
@@ -1330,7 +1342,7 @@ inline int run_branch_growth_tests() {
   HS_RUN(test_steered_side_shoots_honor_tip_limit);
   HS_RUN(test_octahedral_round_trip);
   HS_RUN(test_event_total_order);
-  HS_RUN(test_hop_cumulative_and_unit_promotion);
+  HS_RUN(test_fast_hops_accumulate_at_unit_precision);
   HS_RUN(test_steered_births_track_tip_time);
   HS_RUN(test_noise_field_contracts);
   HS_RUN(test_regrow_resets_noise_phase_mapping);

@@ -1234,8 +1234,7 @@ inline void test_shader_chain_spherical_truchet_policy() {
   }
 }
 
-/** @brief 2-port polygon knotwork matches between typed and runtime crossings
- *         across all 18 eligible Platonic and Archimedean solids. */
+/** @brief Typed and runtime polygon knotwork agree across eligible solids. */
 inline void test_shader_chain_spherical_knotwork_policy() {
   using Model = In::Op::SampleSphericalKnotwork;
   using Fixture = SphericalSourceFrame<Model::Params>;
@@ -1265,8 +1264,6 @@ inline void test_shader_chain_spherical_knotwork_policy() {
       }
     }
   }
-  // Every eligible Platonic and Archimedean solid builds cleanly and covers
-  // both lit strands and open gaps.
   params.weave = 1.0f;
   params.output = static_cast<uint8_t>(Pattern::KnotworkOutput::RIBBONS);
   for (uint8_t solid = 0;
@@ -1275,11 +1272,16 @@ inline void test_shader_chain_spherical_knotwork_policy() {
     HS_CONTEXT("knotwork_solid", static_cast<int>(solid));
     params.solid = solid;
     const auto solid_prep = Model::prepare({}, params, {});
+    const auto typed = Fixture::Stage::template prepare<Binding>(frame);
     bool saw_covered = false;
     bool saw_empty = false;
     for (int i = 0; i < 256; ++i) {
       const auto dir = math::fib_spiral(256, 0.37f, i);
-      const auto sample = Model::run({dir, 0.0f}, {}, params, solid_prep);
+      const PB::SphereSample input{dir, 0.0f};
+      const auto sample = Model::run(input, {}, params, solid_prep);
+      const auto composed =
+          Fixture::Stage::template run<Binding>(input, frame, typed);
+      HS_EXPECT_TRUE(field_identical(sample, composed));
       HS_EXPECT_TRUE(sample.value >= 0.0f && sample.value <= 1.0f);
       HS_EXPECT_TRUE(sample.coverage >= 0.0f && sample.coverage <= 1.0f);
       saw_covered |= sample.coverage > 0.5f;

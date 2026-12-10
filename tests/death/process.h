@@ -544,9 +544,8 @@ inline bool parse_record_row(const char *row, int *out, int count) {
  * @param n Number of cases in it.
  * @param lines Set to the matched source line for each case, or zero.
  * @details Fails unless every shard's record is present and well formed and
- *          the shards together ran each enabled case exactly once. The records
- *          are deleted after reading, so a stale record never feeds a later
- *          census.
+ *          each enabled case passed in exactly one shard. The records are
+ *          deleted after reading.
  */
 inline void merge_shard_records(const ShardSpec &shard, const Case *cs, int n,
                                 int *lines) {
@@ -580,7 +579,7 @@ inline void merge_shard_records(const ShardSpec &shard, const Case *cs, int n,
         const bool parsed = parse_record_row(row, fields, 2);
         const int i = fields[0];
         const int line = fields[1];
-        if (!parsed || i < 0 || i >= n || i % shard.count != k || line <= 0) {
+        if (!parsed || i < 0 || i >= n || i % shard.count != k || line < 0) {
           std::printf("  [FAIL] shard record %s has a bad row: %s\n",
                       path.c_str(), row);
           ++problems;
@@ -588,6 +587,10 @@ inline void merge_shard_records(const ShardSpec &shard, const Case *cs, int n,
         }
         ++runs[static_cast<size_t>(i)];
         lines[i] = line;
+        if (line == 0) {
+          std::printf("  [FAIL] case %s failed in shard %d\n", cs[i].name, k);
+          ++problems;
+        }
       }
     }
     std::fclose(f);

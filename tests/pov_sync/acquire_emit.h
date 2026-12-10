@@ -448,6 +448,20 @@ inline void test_master_beacon_busy_retry() {
 
 // ── Master beacon late-coast bound (§6.4) ───────────────────────────────────
 
+/** @brief Seeds the master and drains the first revolution's ZERO burst.
+ * @param master Board to seed and advance.
+ * @param cfg Board timing configuration.
+ * @return Cycle at the start of the first revolution after the seed. */
+inline uint32_t start_beacon_rev(SyncBoard &master, const Config &cfg) {
+  constexpr uint32_t START = 1000000u;
+  master.seed(START, true);
+  const uint32_t epoch = START + 2u * cfg.cycles_per_half_rev;
+  master.tick(epoch, nullptr);
+  for (uint32_t pulse = 1; pulse < symbol_pulse_count(Symbol::ZERO); ++pulse)
+    master.tick(epoch + pulse * cfg.pulse_pitch_cycles(), nullptr);
+  return epoch;
+}
+
 /**
  * @brief Verifies a late beacon is censored before its tail can overrun HALF.
  * @details The last admissible start emits fully before HALF; one column later
@@ -467,17 +481,7 @@ inline void test_beacon_late_coast() {
   // beacon and HALF boundary pulses.
   auto run = [&](int32_t resume_col, uint32_t sub_col = 0) -> PulseCounts {
     SyncBoard m(cfg);
-    const uint32_t T0 = 1000000u;
-    m.seed(T0, /*is_master=*/true);
-    // One tick a full revolution ahead folds HALF then ZERO in a single wake,
-    // landing boundary ZERO with rev_in_effect == 1 (a beacon-due rev under
-    // test_config's epoch repeats). epoch1 is that ZERO instant.
-    const uint32_t epoch1 = T0 + 2u * period;
-    m.tick(epoch1, nullptr);
-    // Drain the rev-1 ZERO symbol's remaining pulses (columns 2, 4) so the
-    // emitter is idle before the coast.
-    m.tick(epoch1 + 2u * COL, nullptr);
-    m.tick(epoch1 + 4u * COL, nullptr);
+    const uint32_t epoch1 = start_beacon_rev(m, cfg);
 
     PulseCounts pulses;
     for (int32_t c = resume_col; c <= 150; ++c) {
@@ -624,14 +628,7 @@ inline void test_beacon_tail_quiet() {
   auto run = [&](int32_t resume_col, int32_t index, uint32_t rev,
                  uint32_t *tail_gap) -> int {
     SyncBoard m(cfg);
-    const uint32_t T0 = 1000000u;
-    m.seed(T0, /*is_master=*/true);
-    const uint32_t epoch1 = T0 + 2u * period;
-    m.tick(epoch1, nullptr);
-    // Drain the ZERO symbol's remaining pulses (columns 2, 4) so the emitter is
-    // idle before the coast, then dial in the beacon payload.
-    m.tick(epoch1 + 2u * COL, nullptr);
-    m.tick(epoch1 + 4u * COL, nullptr);
+    const uint32_t epoch1 = start_beacon_rev(m, cfg);
     content_mut(m).effect_index = index;
     content_mut(m).rev_in_effect = rev;
 

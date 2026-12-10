@@ -4,6 +4,8 @@
  */
 #pragma once
 
+#include <string_view>
+
 #include "tests/shader_chain_fixture.h"
 
 namespace hs_test::shader_chain_tests {
@@ -654,14 +656,30 @@ inline void test_shader_chain_projection_plane_bound() {
               op.runtime.param_address(program.param_block(0), index)) =
               corner == Corner::MIN ? field.min : field.max;
       }
-      program.prepare(ctx);
-      const float bound =
-          op.runtime.plane_bound(program.param_block(0), 0.0f, {});
-      for (const math::Vector &view : views) {
-        const PB::PlaneSample plane = run_entry<PB::PlaneSample>(
-            program, ctx, 0, PB::SphereSample{view, 0.0f});
-        HS_EXPECT_LE(std::hypot(plane.coords.re, plane.coords.im), bound);
-      }
+      const auto sweep_topology = [&](auto &sweep, uint16_t index) -> void {
+        for (; index < op.schema_count; ++index) {
+          const In::ParamFieldInfo &field = op.schema[index];
+          if (!field.topology || std::string_view(field.id) == "frame")
+            continue;
+          auto &value = *static_cast<uint8_t *>(
+              op.runtime.param_address(program.param_block(0), index));
+          for (uint8_t variant = 0; variant < field.enum_count; ++variant) {
+            HS_CONTEXT(field.id, static_cast<int>(variant));
+            value = variant;
+            sweep(sweep, index + 1);
+          }
+          return;
+        }
+        program.prepare(ctx);
+        const float bound =
+            op.runtime.plane_bound(program.param_block(0), 0.0f, {});
+        for (const math::Vector &view : views) {
+          const PB::PlaneSample plane = run_entry<PB::PlaneSample>(
+              program, ctx, 0, PB::SphereSample{view, 0.0f});
+          HS_EXPECT_LE(std::hypot(plane.coords.re, plane.coords.im), bound);
+        }
+      };
+      sweep_topology(sweep_topology, 0);
     }
   }
   HS_EXPECT_GT(projections, 0u);

@@ -208,7 +208,7 @@ inline int run_color_tests() {
   HS_RUN(test_hue_rotate_base_matches_direct);
 
   HS_RUN(test_srgb_to_linear_endpoints);
-  HS_RUN(test_linear_to_srgb8_decode_matches_lut);
+  HS_RUN(test_linear_to_srgb8_matches_lut_and_float);
   HS_RUN(test_min_encodable_alpha_is_the_encode_floor);
   HS_RUN(test_srgb_linear_lut_vs_float_reference);
   HS_RUN(test_srgb_linear_roundtrip_lut);

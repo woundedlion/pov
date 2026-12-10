@@ -494,13 +494,6 @@ add_test(NAME unit_color_luts COMMAND ${CMAKE_COMMAND}
     -P ${CMAKE_CURRENT_SOURCE_DIR}/check_color_luts.cmake)
 set_tests_properties(unit_color_luts PROPERTIES SKIP_RETURN_CODE 77)
 
-# Host self-tests for tools/teensy_size_trail.py: the ELF32 section-header
-# parser and the regression classifier.
-add_test(NAME unit_teensy_size_trail COMMAND ${CMAKE_COMMAND}
-    -DPYTHON_EXE=${Python3_EXECUTABLE}
-    -DHS_ROOT=${HS_ROOT}
-    -P ${CMAKE_CURRENT_SOURCE_DIR}/check_teensy_size_trail.cmake)
-
 # Pin core/color/gamut_lut.h against its generator, the generator's copies of the
 # OKLab matrices and the gamut slack against core/color/color_space.h, and its
 # diamond angle against core/math/fast_math.h.

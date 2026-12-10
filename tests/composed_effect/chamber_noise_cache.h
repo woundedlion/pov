@@ -542,17 +542,14 @@ inline void test_chamber_noise_cache_runtime_history() {
 /** @brief Largest cached-versus-direct scalar error over a chart's chamber.
  * @tparam Chart Chamber chart under test.
  * @param fold Lens fold into the chart's chamber.
- * @param scale Noise scale of the recipe.
+ * @param config Noise recipe.
  * @return Worst error over folded sphere directions at interior column times,
  *         or a negative value when a folded direction lies outside the chart. */
 template <typename Chart, typename Fold>
-float chamber_noise_error(Fold fold, float scale) {
+float chamber_noise_error(Fold fold,
+                          const Pullback::Modulation::Config &config) {
   using namespace Pullback;
   using Patch = Modulation::ChamberChartPatch<Chart>;
-  auto config = AshCloud<96, 20>::initial_params()
-                    .template get<"modulation">()
-                    .modulation;
-  config.noise.scale = scale;
   const float phase_step = 0.9f * Chart::MAX_CLOCK_STEP;
   const float half_angle = 0.9f * sqrtf(Chart::MAX_PROJECTION_STEP_SQ);
   const math::Vector tilt = math::Vector(.3f, .8f, -.5f).normalized();
@@ -594,8 +591,9 @@ float chamber_noise_error(Fold fold, float scale) {
               *static_cast<const Patch *>(b.patch), fraction, cached))
         return -1.0f;
       const float phase = .9999f + phase_step * fraction;
-      const float direct = direct_noise_scalar(
-          noise, sphere, scale, math::noise_sphere_loop_offset(phase));
+      const float direct =
+          direct_noise_scalar(noise, sphere, config.noise.scale,
+                              math::noise_sphere_loop_offset(phase));
       worst = fmaxf(worst, fabsf(cached - direct));
     }
   }
@@ -627,10 +625,14 @@ inline void test_chamber_noise_cache_every_group() {
       return lenses::polyhedral_kaleidoscope_lens(v, set);
     };
   };
+  auto config = AshCloud<96, 20>::initial_params()
+                    .template get<"modulation">()
+                    .modulation;
   const auto check = [&]<const ChamberGeometry & G, float SCALE>(auto fold) {
     using Chart = ChamberChart<G, SCALE>;
     expect_frame(Chart{}, G);
-    const float error = chamber_noise_error<Chart>(fold, Chart::MAX_SCALE);
+    config.noise.scale = Chart::MAX_SCALE;
+    const float error = chamber_noise_error<Chart>(fold, config);
     HS_EXPECT_GE(error, 0.0f);
     HS_EXPECT_LE(error, CHAMBER_NOISE_SCALAR_BOUND);
   };
@@ -660,6 +662,7 @@ inline void test_chamber_noise_cache_every_group() {
       mirrors(lenses::OCTAGONAL_PRISM_MIRRORS));
   using Wedge = ChamberChart<AZIMUTHAL_WEDGE_CHAMBER, 0.0f>;
   expect_frame(Wedge{}, AZIMUTHAL_WEDGE_CHAMBER);
+  config.noise.scale = Wedge::MAX_SCALE;
   const float wedge = chamber_noise_error<Wedge>(
       [](const math::Vector &v) {
         const auto folded = lenses::kaleidoscope_lens(v);
@@ -668,7 +671,7 @@ inline void test_chamber_noise_cache_every_group() {
             sqrtf((1.0f - y * y) / (folded.x * folded.x + folded.z * folded.z));
         return math::Vector(folded.x * r, y, folded.z * r);
       },
-      Wedge::MAX_SCALE);
+      config);
   HS_EXPECT_GE(wedge, 0.0f);
   HS_EXPECT_LE(wedge, CHAMBER_NOISE_SCALAR_BOUND);
 }
@@ -767,8 +770,35 @@ inline std::vector<Pixel> render_noise_probe(bool &cached, bool &table) {
   });
 }
 
-/** @brief An octahedral lens with another noise recipe caches its chamber
- *  noise and renders within the scalar bound of direct evaluation. */
+/** @brief Largest sampled channel change for a palette hue interval.
+ * @param palette Prepared fixture palette.
+ * @param hue_bound Maximum hue difference in turns.
+ * @return Maximum RGB16 channel difference over sampled palette positions. */
+inline uint16_t sampled_palette_hue_error(const PaletteLabLutBase &palette,
+                                          float hue_bound) {
+  constexpr int HUE_STEPS = 256;
+  const int span = static_cast<int>(std::ceil(hue_bound * HUE_STEPS)) + 1;
+  uint16_t worst = 0;
+  for (int row = 0; row < PaletteLabLutBase::TIMES; ++row) {
+    const auto view = palette.view(float(row) / (PaletteLabLutBase::TIMES - 1));
+    for (int value = 0; value < view.value_steps; ++value) {
+      const float coordinate = float(value) / (view.value_steps - 1);
+      std::array<Pixel, HUE_STEPS> colors;
+      for (int hue = 0; hue < HUE_STEPS; ++hue)
+        colors[hue] = PaletteLabLutBase::direct_hue_color(
+            view, coordinate, float(hue) / HUE_STEPS);
+      for (int hue = 0; hue < HUE_STEPS; ++hue)
+        for (int step = 1; step <= span; ++step)
+          worst = std::max(
+              worst,
+              max_channel_gap(colors[hue], colors[(hue + step) % HUE_STEPS]));
+    }
+  }
+  return worst;
+}
+
+/** @brief An octahedral chamber cache matches direct noise and rendered color
+ * within the scalar and palette-dependent channel bounds. */
 inline void test_chamber_noise_cache_octahedral_effect() {
   using Cached = OctahedralNoiseProbe<Pullback::PhaseNoise::CHAMBER_CACHE>;
   using Direct = OctahedralNoiseProbe<Pullback::PhaseNoise::DIRECT>;
@@ -777,26 +807,37 @@ inline void test_chamber_noise_cache_octahedral_effect() {
   static_assert(Traits::PHASE_NOISE_CACHE);
   static_assert(Traits::NOISE_CHAMBER ==
                 &Pullback::Modulation::OCTAHEDRAL_CHAMBER);
-  bool cached = false, direct_cached = false, table = false;
-  const auto a = render_noise_probe<Cached>(cached, table);
+  using Chart = Pullback::ComposedDetail::PhaseNoiseChartOf<Cached::Spec>::Type;
+  const auto config =
+      Cached::initial_params().template get<"modulation">().modulation;
+  const float scalar_error = chamber_noise_error<Chart>(
+      [](const math::Vector &v) {
+        return lenses::polyhedral_kaleidoscope_lens(v,
+                                                    lenses::OCTAHEDRAL_MIRRORS);
+      },
+      config);
+  HS_EXPECT_GE(scalar_error, 0.0f);
+  HS_EXPECT_LE(scalar_error, CHAMBER_NOISE_SCALAR_BOUND);
+
+  constexpr float HUE_BOUND = Cached::HUE_AMOUNT * CHAMBER_NOISE_SCALAR_BOUND;
+  uint16_t rgb_bound = 0;
+  const auto a = render_probe<Cached>(4, [&](const auto &frame) {
+    HS_EXPECT_TRUE(frame.resources.template get<"modulation">()
+                       .phase_noise_current.patch != nullptr);
+    const auto *palette = frame.palette_lab_lut;
+    HS_EXPECT_TRUE(palette && palette->active);
+    if (palette && palette->active)
+      rgb_bound = sampled_palette_hue_error(*palette, HUE_BOUND);
+  });
+  bool direct_cached = false, table = false;
   const auto b = render_noise_probe<Direct>(direct_cached, table);
-  HS_EXPECT_TRUE(cached);
   HS_EXPECT_FALSE(direct_cached);
   HS_EXPECT_EQ(a.size(), b.size());
-  constexpr float HUE_BOUND = Cached::HUE_AMOUNT * CHAMBER_NOISE_SCALAR_BOUND;
-  const int bound = static_cast<int>(2.0f * math::PI_F * HUE_BOUND * 65535.0f);
-  int worst = 0;
-  bool differs = false;
-  for (size_t i = 0; i < a.size() && i < b.size(); ++i) {
-    for (const int delta : {std::abs(int(a[i].r) - int(b[i].r)),
-                            std::abs(int(a[i].g) - int(b[i].g)),
-                            std::abs(int(a[i].b) - int(b[i].b))}) {
-      worst = std::max(worst, delta);
-      differs = differs || delta != 0;
-    }
-  }
-  HS_EXPECT_TRUE(differs);
-  HS_EXPECT_LE(worst, bound);
+  uint16_t worst = 0;
+  for (size_t i = 0; i < a.size() && i < b.size(); ++i)
+    worst = std::max(worst, max_channel_gap(a[i], b[i]));
+  HS_EXPECT_GT(worst, 0u);
+  HS_EXPECT_LE(worst, rgb_bound);
 }
 
 /** @brief A stationary preset under the chamber cache binds its cubic table

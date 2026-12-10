@@ -24,42 +24,17 @@ inline void scan_mesh_invalid_fixture(bool omit_offsets) {
   Arena scratch(scratch_buf, sizeof(scratch_buf));
 
   MeshState mesh;
-  mesh.vertices.bind(geom, 3);
-  for (int i = 0; i < 3; ++i)
-    mesh.vertices.push_back(math::Vector(0.0f, 1.0f, 0.0f));
-  mesh.face_counts.bind(geom, 1);
-  mesh.face_counts.push_back(opaque<uint8_t>(3));
-  if (!omit_offsets) {
-    mesh.face_offsets.bind(geom, 1);
-    mesh.face_offsets.push_back(opaque<uint16_t>(0));
-  }
-  mesh.faces.bind(geom, 3);
-  mesh.faces.push_back(opaque<uint16_t>(0));
-  mesh.faces.push_back(opaque<uint16_t>(1));
-  mesh.faces.push_back(opaque<uint16_t>(3));
+  build_death_triangle(mesh, geom);
+  if (omit_offsets)
+    mesh.face_offsets.clear();
+  else
+    mesh.faces[2] = opaque<uint16_t>(3);
 
   DeathEffect fx(W, H);
   Canvas c(fx);
   Pipeline<W, H> pipe;
   Scan::Mesh::draw<W, H>(
       pipe, c, mesh, [](const math::Vector &, Fragment &) {}, scratch);
-}
-
-/** @brief Binds a single axis triangle in the supplied arena.
- * @param mesh Receives the triangle.
- * @param arena Owns its vertex and face storage. */
-inline void build_death_triangle(MeshState &mesh, Arena &arena) {
-  mesh.vertices.bind(arena, 3);
-  mesh.vertices.push_back(math::X_AXIS);
-  mesh.vertices.push_back(math::Y_AXIS);
-  mesh.vertices.push_back(math::Z_AXIS);
-  mesh.face_counts.bind(arena, 1);
-  mesh.face_counts.push_back(3);
-  mesh.face_offsets.bind(arena, 1);
-  mesh.face_offsets.push_back(0);
-  mesh.faces.bind(arena, 3);
-  for (uint16_t index = 0; index < 3; ++index)
-    mesh.faces.push_back(index);
 }
 
 /** @brief Controls the scan selector and malformed face data. */

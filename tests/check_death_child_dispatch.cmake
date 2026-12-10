@@ -92,11 +92,18 @@ file(READ "${shard_dir}/death_shard_1023.txt" record)
 if(NOT record MATCHES "^hs-death-shard 1023 1024 ([0-9]+)")
   message(FATAL_ERROR "missing shard case count: ${record}")
 endif()
-file(WRITE "${shard_dir}/death_shard_0.txt" "hs-death-shard 0 1 ${CMAKE_MATCH_1}\n0 -1\n")
-execute_process(
-  COMMAND "${CMAKE_COMMAND}" -E env ${child_env} HS_DEATH_CHILD= HS_DEATH_CASE=
-    HS_DEATH_SHARD=census/1 "HS_DEATH_SHARD_DIR=${shard_dir}" "${TEST_BIN}" death
-  RESULT_VARIABLE result OUTPUT_VARIABLE output ERROR_VARIABLE error TIMEOUT 15)
-if(result EQUAL 0 OR NOT output MATCHES "has a bad row: 0 -1")
-  message(FATAL_ERROR "census missed the invalid source line: ${output}${error}")
-endif()
+set(case_count "${CMAKE_MATCH_1}")
+
+function(expect_census_failure line diagnostic)
+  file(WRITE "${shard_dir}/death_shard_0.txt" "hs-death-shard 0 1 ${case_count}\n0 ${line}\n")
+  execute_process(
+    COMMAND "${CMAKE_COMMAND}" -E env ${child_env} HS_DEATH_CHILD= HS_DEATH_CASE=
+      HS_DEATH_SHARD=census/1 "HS_DEATH_SHARD_DIR=${shard_dir}" "${TEST_BIN}" death
+    RESULT_VARIABLE result OUTPUT_VARIABLE output ERROR_VARIABLE error TIMEOUT 15)
+  if(result EQUAL 0 OR NOT output MATCHES "${diagnostic}")
+    message(FATAL_ERROR "census missed '${diagnostic}': ${output}${error}")
+  endif()
+endfunction()
+
+expect_census_failure(-1 "has a bad row: 0 -1")
+expect_census_failure(0 "case [^\n]+ failed in shard 0")

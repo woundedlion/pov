@@ -31,6 +31,23 @@ inline void death_cap_ring(math::Vector *verts, int n) {
   }
 }
 
+/** @brief Binds a single axis triangle in the supplied arena.
+ * @param mesh Receives the triangle.
+ * @param arena Owns its vertex and face storage. */
+inline void build_death_triangle(MeshState &mesh, Arena &arena) {
+  mesh.vertices.bind(arena, 3);
+  mesh.vertices.push_back(math::X_AXIS);
+  mesh.vertices.push_back(math::Y_AXIS);
+  mesh.vertices.push_back(math::Z_AXIS);
+  mesh.face_counts.bind(arena, 1);
+  mesh.face_counts.push_back(3);
+  mesh.face_offsets.bind(arena, 1);
+  mesh.face_offsets.push_back(0);
+  mesh.faces.bind(arena, 3);
+  for (uint16_t index = 0; index < 3; ++index)
+    mesh.faces.push_back(index);
+}
+
 /**
  * @brief Concrete Effect for the canvas death cases.
  * @details Defaults to 32x16 and exposes register_param via reg.

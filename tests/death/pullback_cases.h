@@ -703,6 +703,9 @@ inline void case_chain_source_morph_zero_duration() {
   Pullback::Interp::ChainProgram program;
   compile_temporal_chain(program, blocks, false);
   const uint8_t *grid = program.param_block(1);
+  program.set_source_morph(
+      1, grid, grid,
+      {.evaluation = 0, .duration = 1, .sine = false, .snap = true});
   death_admitted();
   program.set_source_morph(
       1, grid, grid,

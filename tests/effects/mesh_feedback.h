@@ -461,6 +461,7 @@ constexpr double MESHFEEDBACK_WORMHOLE_LATITUDE_BOUND = 1.2;
 inline void test_meshfeedback_all_presets_arm_cut_steps() {
   const ScopedTemporalSampling column_basis(true);
   MeshFeedbackCutSteps worst{};
+  int wormhole_runs = 0;
   for (size_t preset = 0; preset < MeshFeedbackWhiteBox::MF::PRESET_COUNT;
        ++preset)
     for (uint32_t seed : {0u, 11u}) {
@@ -473,6 +474,7 @@ inline void test_meshfeedback_all_presets_arm_cut_steps() {
       };
       if (matches_style(Feedback::Style::TightWormhole()) ||
           matches_style(Feedback::Style::WigglingWormhole())) {
+        ++wormhole_runs;
         HS_CONTEXT("preset", preset);
         HS_EXPECT_LT(steps.cap, MESHFEEDBACK_WORMHOLE_CAP_BOUND);
         HS_EXPECT_LT(steps.infill, MESHFEEDBACK_WORMHOLE_INFILL_BOUND);
@@ -486,6 +488,7 @@ inline void test_meshfeedback_all_presets_arm_cut_steps() {
   std::printf("  MeshFeedback worst cut steps: middle=%.3f cap=%.3f "
               "infill=%.3f latitude=%.3f\n",
               worst.middle, worst.cap, worst.infill, worst.latitude);
+  HS_EXPECT_GT(wormhole_runs, 0);
   HS_EXPECT_LT(worst.middle, MESHFEEDBACK_MIDDLE_CUT_BOUND);
   HS_EXPECT_LT(worst.cap, MESHFEEDBACK_CAP_CUT_BOUND);
   HS_EXPECT_LT(worst.infill, MESHFEEDBACK_INFILL_CUT_BOUND);

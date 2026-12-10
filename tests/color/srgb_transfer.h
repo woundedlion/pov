@@ -7,6 +7,8 @@
  */
 #pragma once
 
+#include <cmath>
+
 #include "core/color/color.h"
 #include "tests/color_test_util.h"
 #include "tests/pixel_test_util.h"
@@ -27,13 +29,22 @@ inline void test_srgb_to_linear_endpoints() {
   HS_EXPECT_EQ(srgb_to_linear(255), 65535);
 }
 
-/** @brief Split-table encoding matches the full LUT for every linear input. */
-inline void test_linear_to_srgb8_decode_matches_lut() {
-  long mismatches = 0;
-  for (int v = 0; v <= 65535; ++v)
-    if (linear_to_srgb8((uint16_t)v) != linear_to_srgb_lut[v])
-      ++mismatches;
-  HS_EXPECT_EQ(mismatches, 0);
+/** @brief Split-table and float encoding agree with the full sRGB LUT. */
+inline void test_linear_to_srgb8_matches_lut_and_float() {
+  constexpr float TIE_TOLERANCE = 1e-3f;
+  int split_mismatches = 0;
+  int float_mismatches = 0;
+  for (int v = 0; v <= 65535; ++v) {
+    const uint8_t encoded = linear_to_srgb_lut[v];
+    if (linear_to_srgb8(static_cast<uint16_t>(v)) != encoded)
+      ++split_mismatches;
+    const float level = linear_to_srgb_float(v / 65535.0f) * 255.0f;
+    if (std::fabs(level - std::floor(level) - 0.5f) > TIE_TOLERANCE &&
+        static_cast<uint8_t>(level + 0.5f) != encoded)
+      ++float_mismatches;
+  }
+  HS_EXPECT_EQ(split_mismatches, 0);
+  HS_EXPECT_EQ(float_mismatches, 0);
 }
 
 /**
