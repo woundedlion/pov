@@ -1198,6 +1198,58 @@ inline void test_planned_scan_split_keeps_visible_endpoint() {
   HS_EXPECT_EQ(children, 2u);
 }
 
+/** @brief A split continues forward after a terminal Scan run seal. */
+inline void test_planned_scan_terminal_continuation_heading() {
+  OwnedSim<TestSim> owned;
+  auto &sim = *owned.sim;
+  sim.set_scan_limits(2u, BRANCH_DEFAULT_SCAN_JOIN_LIMIT);
+  BranchingParams p = ForkFestFixture::STORM_PARAMS;
+  p.growth_mode = BranchGrowthMode::BURST;
+  p.root_layout = BranchRootLayout::SINGLE;
+  p.stroke = BranchStroke::SCAN;
+  p.seeds = 1;
+  p.seed = 1337;
+  p.subdivisions = 2;
+  p.max_depth = 2;
+  p.fork_depth = 0;
+  p.branches = 1;
+  p.asymmetry = 0.0f;
+  p.angle_jitter = 0.0f;
+  p.interval_jitter = 0.0f;
+  p.jaggedness = 0.0f;
+  p.noise_type = BranchNoiseType::NONE;
+  p.steering_mode = Animation::BranchSteeringMode::DEFLECT;
+  sim.regrow(p);
+
+  const auto *root = sim.first_block();
+  HS_EXPECT_TRUE(root && root->run_count >= 2);
+  if (!root || root->run_count < 2)
+    return;
+  const uint16_t root_slot = root->slot;
+  const uint8_t last_run = root->run_count - 1u;
+  const auto &terminal = sim.run_header(*root, last_run);
+  HS_EXPECT_TRUE(terminal.is_continuation());
+  HS_EXPECT_EQ(terminal.node_count, 1u);
+  const auto endpoint = sim.read_plot_node(*root, last_run, 0).pos();
+  const auto predecessor = sim.read_plot_node(*root, last_run - 1u, 0).pos();
+  const auto incoming = endpoint - predecessor;
+
+  for (int frame = 0; frame < 512; ++frame) {
+    sim.advance(1.0f);
+    for (const auto *block = sim.first_block(); block;
+         block = sim.next_block(block)) {
+      if (!block->is_live() || block->parent_slot != root_slot)
+        continue;
+      const auto outgoing = sim.read_plot_node(*block, 0, 1).pos() -
+                            sim.read_plot_node(*block, 0, 0).pos();
+      HS_EXPECT_GT(math::dot(incoming.normalized(), outgoing.normalized()),
+                   0.9f);
+      return;
+    }
+  }
+  HS_EXPECT_TRUE(false);
+}
+
 /** @brief Retiring a fork's first run releases its growth count during a tail. */
 inline void test_fork_count_released_when_root_retires() {
   OwnedSim<TestSim> owned;
@@ -1276,6 +1328,7 @@ inline int run_branch_growth_tests() {
   HS_RUN(test_steered_scan_capped_joins_keep_apical_slots);
   HS_RUN(test_relay_stagger_and_adaptive_subdivisions);
   HS_RUN(test_planned_scan_split_keeps_visible_endpoint);
+  HS_RUN(test_planned_scan_terminal_continuation_heading);
   HS_RUN(test_fork_count_released_when_root_retires);
   HS_RUN(test_shipping_preset_sweep);
   return fixture.result();

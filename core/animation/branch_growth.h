@@ -2974,9 +2974,13 @@ private:
       out_main_end_q8 = ctx.cur_birth_q8;
       out_end_pos = ctx.cur_pos;
       if (ctx.node_count >= 2u) {
-        const math::Vector prev_p = branch_decode_octahedral(
-            scratch->node_oct[(ctx.node_count - 2u) * 2u],
-            scratch->node_oct[(ctx.node_count - 2u) * 2u + 1u]);
+        // A terminal continuation owns a duplicate of the last node.
+        const uint16_t prev_node =
+            ctx.node_count - 2u -
+            (scratch->runs[ctx.cur_run_idx].node_count == 1u);
+        const math::Vector prev_p =
+            branch_decode_octahedral(scratch->node_oct[prev_node * 2u],
+                                     scratch->node_oct[prev_node * 2u + 1u]);
         const math::Vector d = out_end_pos - prev_p;
         out_end_heading =
             detail::sphere_tangent_toward(out_end_pos, out_end_pos + d);
