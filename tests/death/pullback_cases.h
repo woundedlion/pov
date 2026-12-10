@@ -697,6 +697,18 @@ inline void case_chain_column_after_clear_history() {
   chain_column_rechecks_history<ColumnReset::CLEAR_HISTORY>();
 }
 
+/** @brief Source morph timing requires a positive duration. */
+inline void case_chain_source_morph_zero_duration() {
+  static ChainTemporalBlocks blocks;
+  Pullback::Interp::ChainProgram program;
+  compile_temporal_chain(program, blocks, false);
+  const uint8_t *grid = program.param_block(1);
+  death_admitted();
+  program.set_source_morph(
+      1, grid, grid,
+      {.evaluation = 0, .duration = 0, .sine = false, .snap = true});
+}
+
 /** @brief Readiness requires a committed chain. */
 inline void case_chain_ready_without_program() {
   Pullback::Interp::ChainProgram program;

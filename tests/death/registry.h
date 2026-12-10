@@ -2425,6 +2425,13 @@ inline const Case *all_cases(int &n) {
                "core/render/pullback/interpreter.h",
                "(intervals_prepared || history_continuous()) "
                "ChainProgram::prepare_column without continuous history", false, ADMITTED_MARKER},
+              {"chain_source_morph_zero_duration",
+               case_chain_source_morph_zero_duration,
+               "core/render/pullback/interpreter.h",
+               "(index < sides[active].count && "
+               "supports_source_morph(*sides[active].ops[index].op) && "
+               "time.duration > 0 && time.evaluation <= time.duration) "
+               "ChainProgram::set_source_morph: invalid source morph", false, ADMITTED_MARKER},
               {"chain_table_rank_decreases", case_chain_table_rank_decreases,
                "core/render/pullback/interpreter.h",
                "(entry.input <= entry.output) ChainProgram::bind_storage: operator "

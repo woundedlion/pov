@@ -814,13 +814,18 @@ public:
         *std::launder(reinterpret_cast<const ColorSample *>(in)));
   }
 
-  /** @brief Stores a validated source preview's endpoint parameters.
-   * @param index Index of the sample operator.
+  /** @brief Stores a source preview's endpoint parameters.
+   * @param index Index of a morph-capable sample operator.
    * @param from Authored outgoing parameter block.
    * @param to Authored incoming parameter block.
-   * @param time Evaluation frame and edge timing. */
+   * @param time Evaluation frame and edge timing.
+   * @details Duration must be positive and evaluation must lie within it. */
   void set_source_morph(size_t index, const void *from, const void *to,
                         SourceMorphTime time) {
+    HS_CHECK(index < sides[active].count &&
+                 supports_source_morph(*sides[active].ops[index].op) &&
+                 time.duration > 0 && time.evaluation <= time.duration,
+             "ChainProgram::set_source_morph: invalid source morph");
     intervals_prepared = false;
     needs_prepare = true;
     source_morph.index = index;
