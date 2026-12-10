@@ -43,29 +43,32 @@ static_assert(std::size(QUAD_GRID_SOLID_IDS) ==
 
 /** @brief Face-local unit-square coordinates and weave parity. */
 struct QuadFaceSample {
-  uint8_t face;   ///< Quad or kite face index.
-  float u;        ///< Horizontal unit-square coordinate in [0, 1].
-  float v;        ///< Vertical unit-square coordinate in [0, 1].
-  float major;    ///< Dominant projection magnitude.
-  uint8_t parity; ///< Face parity bit for global over/under alternation.
+  uint8_t face;          ///< Quad or kite face index.
+  float u;               ///< Horizontal unit-square coordinate in [0, 1].
+  float v;               ///< Vertical unit-square coordinate in [0, 1].
+  float major;           ///< Dominant projection magnitude.
+  uint8_t parity;        ///< Face parity bit for global over/under alternation.
+  uint8_t region_parity; ///< Face checkerboard offset for odd densities.
 };
 
 /** @brief Subdivided quad-grid cell and local coordinates. */
 struct QuadGridSample {
-  uint8_t face;    ///< Quad or kite face index.
-  uint16_t cell_x; ///< Cell column in [0, cells_per_face).
-  uint16_t cell_y; ///< Cell row in [0, cells_per_face).
-  float fx;        ///< Local horizontal cell coordinate in [0, 1].
-  float fy;        ///< Local vertical cell coordinate in [0, 1].
-  uint8_t parity;  ///< Face parity bit for global over/under alternation.
+  uint8_t face;          ///< Quad or kite face index.
+  uint16_t cell_x;       ///< Cell column in [0, cells_per_face).
+  uint16_t cell_y;       ///< Cell row in [0, cells_per_face).
+  float fx;              ///< Local horizontal cell coordinate in [0, 1].
+  float fy;              ///< Local vertical cell coordinate in [0, 1].
+  uint8_t parity;        ///< Face parity bit for global over/under alternation.
+  uint8_t region_parity; ///< Face checkerboard offset for odd densities.
 };
 
 /** @brief Projective map from a unit sphere direction to one quad's [0, 1]^2. */
 struct QuadFaceHomography {
-  math::Vector hu{};  ///< Numerator row for u.
-  math::Vector hv{};  ///< Numerator row for v.
-  math::Vector hw{};  ///< Shared projective denominator row.
-  uint8_t parity = 0; ///< Global weave parity bit.
+  math::Vector hu{};         ///< Numerator row for u.
+  math::Vector hv{};         ///< Numerator row for v.
+  math::Vector hw{};         ///< Shared projective denominator row.
+  uint8_t parity = 0;        ///< Global weave parity bit.
+  uint8_t region_parity = 0; ///< Face checkerboard offset for odd densities.
 };
 
 /** @brief Cached parent-face selectors and quad homographies for one solid. */
@@ -136,7 +139,7 @@ inline QuadFaceHomography make_quad_homography(const math::Vector &v0,
   const math::Vector hv = ey * a - ex * c;
   const math::Vector hw =
       ex * (c * h - d * g) + ey * (b * g - a * h) + selector * (a * d - b * c);
-  return {hu, hv, hw, 0};
+  return {hu, hv, hw};
 }
 
 /** @brief Maps a QuadGridSolid to its generator in the Solids registry.
@@ -304,7 +307,7 @@ inline HS_FLASH_MEMBER void build_quad_solid_table(QuadGridSolid solid,
   if (!all_paired || table.pair_count * 2u != num_faces)
     table.pair_count = 0;
 
-  // Assign global over/under weave parity by BFS across shared quad edges.
+  // Propagate weave and corner checkerboard parity across shared edges.
   std::array<bool, QuadSolidTable::MAX_QUADS> visited{};
   std::array<uint8_t, QuadSolidTable::MAX_QUADS> queue{};
   size_t head = 0;
@@ -341,6 +344,9 @@ inline HS_FLASH_MEMBER void build_quad_solid_table(QuadGridSolid solid,
           const bool flip = (a_high == b_high) ^ rev_dir ^ swap_axes;
           table.quads[qb].parity =
               static_cast<uint8_t>(table.quads[qa].parity ^ (flip ? 1u : 0u));
+          // Match the local checkerboard colours at the shared edge's first corner.
+          table.quads[qb].region_parity = static_cast<uint8_t>(
+              table.quads[qa].region_parity ^ ((ea ^ eb ^ rev_dir) & 1u));
           visited[qb] = true;
           queue[tail++] = qb;
           break;
@@ -400,7 +406,7 @@ project_quad_solid_face(const math::Vector &direction,
     static constexpr uint8_t CUBE_PARITY[6] = {0, 0, 0, 0, 1, 1};
     const math::EquiangularCubeFace f =
         math::project_equiangular_cube_face(direction);
-    return {f.face, f.u, f.v, f.major, CUBE_PARITY[f.face]};
+    return {f.face, f.u, f.v, f.major, CUBE_PARITY[f.face], 0};
   }
   uint8_t parent = 0;
   float nearest;
@@ -460,7 +466,12 @@ project_quad_solid_face(const math::Vector &direction,
     best_u = hs::clamp(best_u, 0.0f, 1.0f);
     best_v = hs::clamp(best_v, 0.0f, 1.0f);
   }
-  return {best_q, best_u, best_v, nearest, table->quads[best_q].parity};
+  return {best_q,
+          best_u,
+          best_v,
+          nearest,
+          table->quads[best_q].parity,
+          table->quads[best_q].region_parity};
 }
 
 /** @brief Samples an integer-subdivided quad-solid grid on the unit sphere.
@@ -490,7 +501,8 @@ project_quad_solid_grid(const math::Vector &direction,
           static_cast<uint16_t>(iy),
           gx - static_cast<float>(ix),
           gy - static_cast<float>(iy),
-          face.parity};
+          face.parity,
+          face.region_parity};
 }
 
 } // namespace Pattern

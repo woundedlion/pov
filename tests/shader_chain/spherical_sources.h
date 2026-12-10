@@ -1056,6 +1056,84 @@ inline void test_shader_chain_equiangular_cube_grid() {
   }
 }
 
+/** @brief Truchet regions match across cell and quad seams. */
+inline void test_spherical_truchet_region_seams() {
+  using Pattern::SphereTruchet;
+  SphereTruchet::Params params;
+  params.output = static_cast<uint8_t>(Pattern::SphereTruchetOutput::REGIONS);
+  params.line_softness = 0.09f;
+
+  for (uint8_t solid = 0; solid < std::size(Pattern::QUAD_GRID_SOLID_IDS);
+       ++solid) {
+    HS_CONTEXT("solid", static_cast<int>(solid));
+    params.solid = solid;
+    for (const int density : {3, 4}) {
+      HS_CONTEXT("density", density);
+      params.density = static_cast<float>(density);
+      for (const float weave : {0.0f, 0.5f, 1.0f}) {
+        HS_CONTEXT("weave", weave);
+        params.weave = weave;
+        const auto prepared = SphereTruchet::prepare(params);
+        const auto point = [&](int face, float u, float v) {
+          if (!prepared.table) {
+            return math::cube_face_point(face,
+                                         tanf((u - 0.5f) * math::PI_F * 0.5f),
+                                         tanf((v - 0.5f) * math::PI_F * 0.5f))
+                .normalized();
+          }
+          const auto &quad = prepared.table->quads[face];
+          auto ray = math::cross(quad.hu - quad.hw * u, quad.hv - quad.hw * v);
+          if (math::dot(ray, quad.hw) < 0.0f)
+            ray = ray * -1.0f;
+          return ray.normalized();
+        };
+        const auto sample = [&](const math::Vector &ray) {
+          return SphereTruchet::sample(Pattern::SphereDirection::from(ray),
+                                       prepared)
+              .value;
+        };
+        const int faces = prepared.table ? prepared.table->quad_count : 6;
+        const float inv_density = 1.0f / params.density;
+        constexpr float EPS = 0.0002f;
+        for (int face = 0; face < faces; ++face) {
+          for (int edge = 0; edge <= density; ++edge) {
+            const float boundary = edge * inv_density;
+            for (int cell = 0; cell < density; ++cell) {
+              for (const float offset : {0.2f, 0.8f}) {
+                const float along = (cell + offset) * inv_density;
+                HS_EXPECT_NEAR(sample(point(face, boundary - EPS, along)),
+                               sample(point(face, boundary + EPS, along)),
+                               0.015f);
+                HS_EXPECT_NEAR(sample(point(face, along, boundary - EPS)),
+                               sample(point(face, along, boundary + EPS)),
+                               0.015f);
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+
+  params.solid = 0;
+  params.weave = 1.0f;
+  params.density = 4.0f;
+  params.line_softness = 0.20f;
+  const auto point = Pattern::SphereDirection::from(
+      math::cube_face_point(0, tanf((0.15f - 0.5f) * math::PI_F * 0.5f),
+                            tanf((0.18f - 0.5f) * math::PI_F * 0.5f))
+          .normalized());
+  params.line_thickness = 0.01f;
+  const float thin =
+      SphereTruchet::sample(point, SphereTruchet::prepare(params)).value;
+  params.line_thickness = 0.35f;
+  const float thick =
+      SphereTruchet::sample(point, SphereTruchet::prepare(params)).value;
+  HS_EXPECT_EQ(thin, thick);
+  HS_EXPECT_GT(thin, 0.0f);
+  HS_EXPECT_LT(thin, 1.0f);
+}
+
 /** @brief Spherical Truchet matches between typed and runtime crossings and stays continuous across cube edges. */
 inline void test_shader_chain_spherical_truchet_policy() {
   using Model = In::Op::SampleSphericalTruchet;

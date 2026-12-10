@@ -27,11 +27,11 @@ enum class SphereTruchetSymmetry : uint8_t { SYMMETRIC, RANDOM };
 struct SphereTruchetParams {
   constexpr bool operator==(const SphereTruchetParams &) const = default;
 
-  float density = 4.0f; ///< Rounded cell count along each cube face edge.
+  float density = 4.0f; ///< Rounded cell count along each quad face edge.
   float weave = 0.5f;   ///< Fraction of tiles using over/under crossings.
   float seed = 0.0f;    ///< Rounded seed for deterministic tile orientation.
   float line_thickness = 0.10f; ///< Ribbon half-width in cell units.
-  float line_softness = 0.03f;  ///< Ribbon fade width in cell units.
+  float line_softness = 0.03f;  ///< Ribbon and region fade width in cell units.
   uint8_t solid =
       static_cast<uint8_t>(QuadGridSolid::CUBE); ///< Base polyhedron solid.
   uint8_t symmetry = static_cast<uint8_t>(
@@ -40,7 +40,7 @@ struct SphereTruchetParams {
       static_cast<uint8_t>(SphereTruchetOutput::RIBBONS); ///< Scalar output.
 };
 
-/** @brief Analytic spherical Truchet arcs and weaves on an equiangular cube. */
+/** @brief Analytic spherical Truchet arcs and weaves on a quad grid. */
 struct SphereTruchet {
   using Coordinate = SphereDirection; ///< Admitted unit direction.
   using Params = SphereTruchetParams; ///< Grid, weave and stroke controls.
@@ -59,6 +59,7 @@ struct SphereTruchet {
     uint32_t seed = 0;      ///< Orientation hash stream.
     float inner = 0.07f;    ///< Distance where inward fade starts.
     float outer = 0.10f;    ///< Ribbon half-width where coverage hits zero.
+    float softness = 0.03f; ///< Region fade width in cell units.
     SphereTruchetSymmetry symmetry =
         SphereTruchetSymmetry::SYMMETRIC; ///< Face symmetry mode.
     SphereTruchetOutput output =
@@ -75,7 +76,8 @@ struct SphereTruchet {
       weave = params.weave;
       seed = static_cast<uint32_t>(lroundf(params.seed));
       outer = params.line_thickness;
-      inner = fmaxf(0.0f, outer - params.line_softness);
+      softness = params.line_softness;
+      inner = fmaxf(0.0f, outer - softness);
       symmetry = static_cast<SphereTruchetSymmetry>(params.symmetry);
       output = static_cast<SphereTruchetOutput>(params.output);
     }
@@ -143,14 +145,22 @@ struct SphereTruchet {
     const float outer = prepared.outer;
     const float inv_outer = outer > 1.0e-4f ? 1.0f / outer : 0.0f;
 
+    const auto region = [&](bool inside, float distance) {
+      const int face_offset = cell.region_parity & prepared.cells_per_face;
+      const bool odd = ((cell.cell_x + cell.cell_y + face_offset) & 1u) != 0u;
+      const float fade = math::smooth_ramp(0.0f, prepared.softness, distance);
+      return Sample{inside != odd ? 0.5f + 0.5f * fade : 0.5f - 0.5f * fade,
+                    1.0f};
+    };
+
     if (crossing) {
       const bool horizontal_over =
           ((cell.cell_x + cell.cell_y + cell.parity) & 1u) == 0u;
       const float d_over = fabsf((horizontal_over ? fy : fx) - 0.5f);
       const float d_under = fabsf((horizontal_over ? fx : fy) - 0.5f);
       if (prepared.output == SphereTruchetOutput::REGIONS) {
-        const float signed_dist = fminf(d_over, d_under) * 2.0f;
-        return {hs::clamp(signed_dist, 0.0f, 1.0f), 1.0f};
+        const bool inside = (cell.fx > 0.5f) == (cell.fy > 0.5f);
+        return region(inside, fminf(d_over, d_under));
       }
       const float over_alpha = 1.0f - math::smooth_ramp(inner, outer, d_over);
       const float rim = fminf(outer, 0.45f);
@@ -183,10 +193,7 @@ struct SphereTruchet {
 
     if (prepared.output == SphereTruchetOutput::REGIONS) {
       const bool inside = r0 < 0.5f || r1 < 0.5f;
-      const float softness = fmaxf(outer - inner, 1.0f / 1024.0f);
-      const float fade = math::smooth_ramp(0.0f, softness, d);
-      const float value = inside ? 0.5f + 0.5f * fade : 0.5f - 0.5f * fade;
-      return {hs::clamp(value, 0.0f, 1.0f), 1.0f};
+      return region(inside != flip, d);
     }
 
     const float coverage = 1.0f - math::smooth_ramp(inner, outer, d);
