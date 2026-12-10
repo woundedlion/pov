@@ -1198,6 +1198,61 @@ inline void test_planned_scan_split_keeps_visible_endpoint() {
   HS_EXPECT_EQ(children, 2u);
 }
 
+/** @brief Retiring a fork's first run releases its growth count during a tail. */
+inline void test_fork_count_released_when_root_retires() {
+  OwnedSim<TestSim> owned;
+  auto &sim = *owned.sim;
+  sim.set_scan_limits(3u, 8u);
+  BranchingParams p = ForkFestFixture::STORM_PARAMS;
+  p.growth_mode = BranchGrowthMode::BURST;
+  p.root_layout = BranchRootLayout::SINGLE;
+  p.stroke = BranchStroke::SCAN;
+  p.seeds = 1u;
+  p.max_depth = 1u;
+  p.fork_depth = 1u;
+  p.midpoint_fork = 1.0f;
+  p.growth_speed = 0.35f;
+  p.fade_seconds = 0.1f;
+  p.interval_jitter = 0.0f;
+  p.animate_noise = false;
+  sim.regrow(p);
+  const auto *root = sim.first_block();
+  HS_EXPECT_TRUE(root != nullptr);
+  if (!root)
+    return;
+
+  bool growing_tail_after_retirement = false;
+  for (int frame = 0; frame < 512 && root->is_live(); ++frame) {
+    sim.advance(1.0f);
+    for (uint8_t run = root->retired_count; run < root->run_count; ++run) {
+      const auto &tail = sim.run_header(*root, run);
+      if (tail.is_dead() || tail.generation() == 0u || !tail.is_continuation())
+        continue;
+      uint8_t parent = tail.parent_run;
+      while (parent >= root->retired_count) {
+        const auto &header = sim.run_header(*root, parent);
+        if (!header.is_continuation())
+          break;
+        parent = header.parent_run;
+      }
+      if (parent >= root->retired_count)
+        continue;
+      std::array<uint32_t, BRANCH_DEFAULT_SCAN_RUN> births{};
+      sim.decode_run_births(*root, run, births.data());
+      growing_tail_after_retirement |=
+          births[tail.node_count - 1u] > sim.frame_end_q8();
+    }
+  }
+  HS_EXPECT_TRUE(growing_tail_after_retirement);
+  HS_EXPECT_FALSE(root->is_live());
+  const auto &tips = sim.tip_pool();
+  const auto live_tips =
+      std::count_if(tips.begin(), tips.end(), [](const BranchTip &tip) {
+        return tip.active() && tip.growing();
+      });
+  HS_EXPECT_EQ(sim.stats().growing_chains, static_cast<uint32_t>(live_tips));
+}
+
 inline int run_branch_growth_tests() {
   hs_test::ModuleFixture fixture("branch_growth");
   HS_RUN(test_storage_sizes);
@@ -1221,6 +1276,7 @@ inline int run_branch_growth_tests() {
   HS_RUN(test_steered_scan_capped_joins_keep_apical_slots);
   HS_RUN(test_relay_stagger_and_adaptive_subdivisions);
   HS_RUN(test_planned_scan_split_keeps_visible_endpoint);
+  HS_RUN(test_fork_count_released_when_root_retires);
   HS_RUN(test_shipping_preset_sweep);
   return fixture.result();
 }

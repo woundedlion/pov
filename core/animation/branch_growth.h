@@ -310,6 +310,7 @@ enum BranchRunFlags : uint8_t {
   BRANCH_RUN_CONTINUATION =
       0x20u,               ///< Run continues the previous run of a chain.
   BRANCH_RUN_DEAD = 0x40u, ///< Run is refused or cancelled and draws nothing.
+  BRANCH_RUN_COUNTED = 0x80u, ///< Fork head contributes to the growing count.
 };
 
 /** @brief 8-byte header for one consecutive run of up to 64 nodes. */
@@ -1249,6 +1250,8 @@ public:
           for (uint8_t r = base_drop; r < hdr->run_count; ++r) {
             BranchRunHeader &rh = runs[r - base_drop];
             keep_counts[r - base_drop] = rh.node_count;
+            rh.gen_and_flags =
+                static_cast<uint8_t>(rh.gen_and_flags & ~BRANCH_RUN_COUNTED);
             if (r < hdr->retired_count || rh.is_dead())
               continue;
             const uint32_t r_start = hdr->base_time + rh.start_offset;
@@ -2120,16 +2123,11 @@ private:
               (run + 1u == hdr->run_count ||
                runs[run + 1u - hdr->dropped_count].node_count == 0u))
             break;
-          const BranchRunHeader &rh = runs[run - hdr->dropped_count];
-          if (rh.is_dead()) {
-            ++hdr->retired_count;
-            continue;
-          }
-          const uint32_t death_q8 = compute_run_death(*hdr, run, rh);
-          if (death_q8 < cutoff_q8)
-            ++hdr->retired_count;
-          else
+          BranchRunHeader &rh = runs[run - hdr->dropped_count];
+          if (!rh.is_dead() && compute_run_death(*hdr, run, rh) >= cutoff_q8)
             break;
+          release_fork_count(rh);
+          ++hdr->retired_count;
         }
         if (hdr->retired_count >= hdr->run_count) {
           free_handle(hdr->slot);
@@ -3651,13 +3649,16 @@ private:
       if (slot >= static_cast<uint16_t>(BLOCK_CAP) || handles[slot].state == 0u)
         break;
       auto *blk = block_at(slot);
+      if (blk->serial != ev.serial)
+        break;
       if (ev.ordinal >= blk->retired_count && ev.ordinal < blk->run_count) {
-        const BranchRunHeader &rh = run_header(*blk, ev.ordinal);
+        BranchRunHeader &rh = mutable_run_header(*blk, ev.ordinal);
         if (!rh.is_dead()) {
           if (growing_chain_count >= params.max_active_tips) {
             mark_fork_subtree_dead(*blk, ev.ordinal);
             ++stats_data.dropped_forks;
           } else {
+            rh.gen_and_flags |= BRANCH_RUN_COUNTED;
             ++growing_chain_count;
             if (rh.generation() > stats_data.max_generation)
               stats_data.max_generation = rh.generation();
@@ -3672,21 +3673,30 @@ private:
       if (slot >= static_cast<uint16_t>(BLOCK_CAP) || handles[slot].state == 0u)
         break;
       auto *blk = block_at(slot);
-      if (ev.ordinal >= blk->retired_count && ev.ordinal < blk->run_count) {
-        const BranchRunHeader &rh = run_header(*blk, ev.ordinal);
-        if (!rh.is_dead() && growing_chain_count > 0u)
-          --growing_chain_count;
-      }
+      if (blk->serial != ev.serial)
+        break;
+      if (ev.ordinal >= blk->retired_count && ev.ordinal < blk->run_count)
+        release_fork_count(mutable_run_header(*blk, ev.ordinal));
       post_next_block_event(*blk, ev.time_q8, ev.kind, ev.ordinal, false);
       break;
     }
     }
   }
 
+  void release_fork_count(BranchRunHeader &run) {
+    if ((run.gen_and_flags & BRANCH_RUN_COUNTED) != 0u) {
+      run.gen_and_flags =
+          static_cast<uint8_t>(run.gen_and_flags & ~BRANCH_RUN_COUNTED);
+      --growing_chain_count;
+    }
+  }
+
   void mark_fork_subtree_dead(BranchBlockHeader &blk, uint8_t root_run) {
     auto *runs = reinterpret_cast<BranchRunHeader *>(
         reinterpret_cast<uint8_t *>(&blk) + sizeof(BranchBlockHeader));
-    runs[root_run - blk.dropped_count].gen_and_flags |= BRANCH_RUN_DEAD;
+    BranchRunHeader &root = runs[root_run - blk.dropped_count];
+    release_fork_count(root);
+    root.gen_and_flags |= BRANCH_RUN_DEAD;
     bool changed = true;
     while (changed) {
       changed = false;
@@ -3696,6 +3706,7 @@ private:
           continue;
         if (rh.parent_run >= blk.dropped_count &&
             runs[rh.parent_run - blk.dropped_count].is_dead()) {
+          release_fork_count(rh);
           rh.gen_and_flags |= BRANCH_RUN_DEAD;
           changed = true;
         }
