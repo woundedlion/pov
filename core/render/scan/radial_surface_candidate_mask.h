@@ -7,6 +7,7 @@
 /** @file radial_surface_candidate_mask.h
  * @brief Conservative periodic candidate-interval masks for radial surfaces. */
 
+#include <bit>
 #include <type_traits>
 #include "core/memory.h"
 #include "core/render/scan/radial_surface_boundary.h"
@@ -246,9 +247,7 @@ private:
       }
       Bits pending = bits;
       while (pending) {
-        const int angle = sizeof(Bits) <= 4
-                              ? __builtin_ctz(uint32_t(pending))
-                              : __builtin_ctzll(uint64_t(pending));
+        const int angle = std::countr_zero(pending);
         rows[row * ANGULAR_BINS + angle] |= source_bit;
         pending &= pending - 1;
         if constexpr (COUNT)

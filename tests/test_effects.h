@@ -117,7 +117,7 @@ inline int run_effects_tests() {
   run_ring_spin_cases();
   run_rings_cases();
   run_roster_cases();
-  run_shapeshifter_cases_cases();
+  run_shapeshifter_cases();
   run_spherical_harmonics_effect_cases();
 
   if (!effects_full_suite())

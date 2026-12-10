@@ -140,13 +140,13 @@ public:
   static constexpr int MAX_POINTS = 32; ///< Torus capacity: max solid vertices.
   /// Number of placement solids.
   static constexpr size_t PLACEMENT_SOLID_COUNT =
-      static_cast<size_t>(PlacementSolid::COUNT);
+      RAYMARCH_PLACEMENT_SOLID_COUNT;
 
   /// X-macro: emits the matching `Solids::BaseMesh` enumerator.
 #define HS_RAYMARCH_PLACEMENT_BASE(name) Solids::BaseMesh::name,
   /// BaseMesh for each `PlacementSolid`, in enum order.
-  static constexpr std::array<Solids::BaseMesh, PLACEMENT_SOLID_COUNT>
-      PLACEMENT_SOLIDS{HS_RAYMARCH_PLACEMENT_LIST(HS_RAYMARCH_PLACEMENT_BASE)};
+  static constexpr RaymarchPlacementTable PLACEMENT_SOLIDS{
+      HS_RAYMARCH_PLACEMENT_LIST(HS_RAYMARCH_PLACEMENT_BASE)};
 #undef HS_RAYMARCH_PLACEMENT_BASE
 
   /** @brief Picker labels, read out of the canonical BaseMesh table. */

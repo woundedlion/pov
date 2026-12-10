@@ -259,9 +259,7 @@ inline void test_bz_min_diffusion_step_survives_quantization() {
   BZWhiteBox::BZ bz;
   const float dt = BZWhiteBox::dt(bz);
   bz.init();
-  const auto *diffusion = required_param(bz, "Diff");
-  if (!diffusion)
-    return;
+  HS_REQUIRED_PARAM(diffusion, bz, "Diff");
   BZWhiteBox::set_params(bz, 3.0f, diffusion->min, dt);
   // Cold node, one saturated neighbour out of RD_K: lap = 1, reaction term 0.
   HS_EXPECT_GT((int)BZWhiteBox::advance_species(bz, 0.0f, 0.0f, /*lap*/ 1.0f),

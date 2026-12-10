@@ -72,7 +72,7 @@ void run_rings_cases();
 void run_roster_cases();
 
 /** @brief Runs the shapeshifter effect cases. */
-void run_shapeshifter_cases_cases();
+void run_shapeshifter_cases();
 
 /** @brief Runs the spherical harmonics effect cases. */
 void run_spherical_harmonics_effect_cases();
