@@ -159,27 +159,36 @@ struct SphereTruchet {
       const uint32_t cell_key =
           (static_cast<uint32_t>(qy) << 8u) | static_cast<uint32_t>(qx);
       const uint32_t style = prepared.seed & 3u;
-      const uint32_t sub_seed = prepared.seed >> 2u;
-      const float orient_hash = math::hash01(cell_key, sub_seed);
+      const float orient_hash = math::hash01(cell_key, prepared.seed);
       flip = (orient_hash > 0.5f) != ((rot & 1) != 0);
 
       if (prepared.weave >= 1.0f) {
         crossing = true;
       } else if (prepared.weave > 0.0f) {
+        const float inv_span = 1.0f / (max_ring + 1.0f);
+        const float orbit_tie =
+            (qx > qy ? 0.35f : (qx < qy ? 0.15f : 0.0f)) +
+            0.08f * math::hash01(cell_key ^ 0x27d4eb2du, prepared.seed);
         float wall_rank = 0.0f;
         if (style == 0u) {
-          // Framed medallions: border crossings enclose curved C4 centers.
-          wall_rank = (border_dist + 0.5f) / (max_ring + 0.5f);
+          // Framed medallions: border crossings step inward one orbit at a time.
+          const float score =
+              border_dist + 0.45f * diag_dist * inv_span + orbit_tie;
+          wall_rank = (score + 0.15f) / (max_ring + 0.85f);
         } else if (style == 1u) {
-          // Woven core: center crossings with curved vertex petals.
-          wall_rank = (max_ring - border_dist + 0.5f) / (max_ring + 0.5f);
+          // Woven core: center crossings radiate outward one orbit at a time.
+          const float score = (max_ring - border_dist) +
+                              0.45f * diag_dist * inv_span + orbit_tie;
+          wall_rank = (score + 0.15f) / (max_ring + 0.85f);
         } else if (style == 2u) {
-          // Diagonal braids: crossings confined to diagonal bands.
-          wall_rank = (diag_dist + 0.5f) / (max_ring + 0.5f);
+          // Diagonal braids: crossings expand from diagonals one orbit at a time.
+          const float score =
+              diag_dist + 0.45f * border_dist * inv_span + orbit_tie;
+          wall_rank = (score + 0.15f) / (max_ring + 0.85f);
         } else {
           // Seeded C4-symmetric knotwork variation.
           wall_rank =
-              math::hash01(cell_key ^ 0x9e3779b9u, sub_seed ^ 0x517cc1b7u);
+              math::hash01(cell_key ^ 0x9e3779b9u, prepared.seed ^ 0x517cc1b7u);
         }
         crossing = wall_rank <= prepared.weave;
       }

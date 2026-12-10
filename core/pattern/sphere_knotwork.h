@@ -464,24 +464,49 @@ struct SphereKnotwork {
     const int num_ports = sides * ports;
     const float radius = 0.5f / sinf(math::PI_F / static_cast<float>(sides));
 
-    const int max_order = sides / 2;
-    const float scaled = prepared.weave * static_cast<float>(max_order);
-    int order = 0;
+    const int max_idx = sides - 1;
+    const float scaled = prepared.weave * static_cast<float>(max_idx);
+    int idx = 0;
     float order_frac = 0.0f;
     if (prepared.symmetry == KnotworkSymmetry::SYMMETRIC) {
-      order = hs::clamp(static_cast<int>(lroundf(scaled)), 0, max_order);
-      order_frac = scaled - static_cast<float>(order);
+      idx = hs::clamp(static_cast<int>(lroundf(scaled)), 0, max_idx);
+      order_frac = scaled - static_cast<float>(idx);
+      const uint32_t class_shift = prepared.seed / 3u;
+      if (bands == 1 && class_shift != 0u) {
+        idx = (idx + static_cast<int>(class_shift *
+                                      static_cast<uint32_t>(sides - 2))) %
+              sides;
+      }
     } else {
       const int cap = static_cast<int>(ceilf(scaled));
       if (cap > 0) {
-        const int limit = cap < max_order ? cap : max_order;
-        order = static_cast<int>(
+        const int limit = cap < max_idx ? cap : max_idx;
+        idx = static_cast<int>(
             math::hash01(static_cast<uint32_t>(face_idx), prepared.seed) *
             static_cast<float>(limit + 1));
-        if (order > limit)
-          order = limit;
+        if (idx > limit)
+          idx = limit;
       }
     }
+
+    const int half = sides / 2;
+    int base_skip;
+    if (idx == 0) {
+      base_skip = sides - 1;
+    } else if (idx == 1) {
+      base_skip = 0;
+    } else if (idx == sides - 1) {
+      base_skip = half;
+    } else {
+      const int raw = idx - 1;
+      base_skip = raw >= half ? raw + 1 : raw;
+    }
+
+    const uint32_t curve_style = prepared.seed % 3u;
+    const float base_pull =
+        curve_style == 1u ? 0.16f : (curve_style == 2u ? 0.56f : 0.36f);
+    const uint32_t band_motif = (prepared.seed / 3u) & 3u;
+    const bool twisted = bands > 1 && band_motif == 3u;
 
     float d1 = 1.0e9f;
     float d2 = 1.0e9f;
@@ -492,27 +517,32 @@ struct SphereKnotwork {
     int band1 = 0;
     int band2 = 0;
 
-    const float pull_factor =
-        order == 0 ? 0.44f
-                   : hs::clamp(0.36f - 0.04f * order_frac, 0.24f, 0.50f);
     for (int s = 0; s < sides; ++s) {
       for (int b = 0; b < bands; ++b) {
-        int port_a;
-        int port_b;
-        if (order > 0) {
-          port_a = ports * s + b;
-          port_b = (ports * (s + order) + (ports - 1 - b)) % num_ports;
-        } else {
-          port_a = ports * s + (ports - 1 - b);
-          port_b = (ports * (s + 1) + b) % num_ports;
+        int skip = base_skip;
+        if (bands > 1 && b == 0) {
+          if (band_motif == 1u)
+            skip = sides - 1;
+          else if (band_motif == 2u)
+            skip = 0;
         }
+        const int port_a = ports * s + b;
+        const int target_slot = twisted ? (bands + b) : (ports - 1 - b);
+        const int port_b = (ports * (s + skip) + target_slot) % num_ports;
+
         FacePoint2D pos_a{}, n_a{}, pos_b{}, n_b{};
         polygon_port(port_a, ports, sides, radius, pos_a, n_a);
         polygon_port(port_b, ports, sides, radius, pos_b, n_b);
 
         const float dx = pos_b.x - pos_a.x;
         const float dy = pos_b.y - pos_a.y;
-        const float pull = sqrtf(dx * dx + dy * dy) * pull_factor;
+        const float chord = sqrtf(dx * dx + dy * dy);
+        const float pull_factor =
+            skip == sides - 1
+                ? hs::clamp(base_pull + 0.08f, 0.16f, 0.62f)
+                : hs::clamp(base_pull - 0.04f * order_frac, 0.12f, 0.62f);
+        const float pull =
+            (skip == 0 ? fmaxf(chord, 0.45f) : chord) * pull_factor;
         const FacePoint2D pc{
             0.5f * (pos_a.x + n_a.x * pull + pos_b.x + n_b.x * pull),
             0.5f * (pos_a.y + n_a.y * pull + pos_b.y + n_b.y * pull)};
