@@ -75,6 +75,17 @@ enum class KnotworkPorts : uint8_t { TWO, FOUR, SIX };
 /** @brief Per-face symmetry mode of spherical polygon knotwork. */
 enum class KnotworkSymmetry : uint8_t { SYMMETRIC, RANDOM };
 
+/** @brief Ribbon curvature style of spherical polygon knotwork. */
+enum class KnotworkCurve : uint8_t { CELTIC, ISLAMIC, BAROQUE };
+
+/** @brief Multi-band ribbon arrangement when ports is four or six. */
+enum class KnotworkMotif : uint8_t {
+  PARALLEL,
+  FRAMED_ROSETTE,
+  SCALLOPED_STAR,
+  TWISTED_ROPE
+};
+
 /** @brief Scalar output of spherical polygon knotwork. */
 enum class KnotworkOutput : uint8_t { RIBBONS, PHASE };
 
@@ -83,7 +94,7 @@ struct SphereKnotworkParams {
   constexpr bool operator==(const SphereKnotworkParams &) const = default;
 
   float weave = 1.0f; ///< Star weave order / crossing density in [0, 1].
-  float seed = 0.0f;  ///< Rounded seed for face selection.
+  float seed = 0.0f;  ///< Rounded seed for random face selection.
   float line_thickness = 0.11f; ///< Ribbon half-width in edge-length units.
   float line_softness = 0.05f;  ///< Inward alpha fade width in edge units.
   uint8_t solid =
@@ -92,6 +103,10 @@ struct SphereKnotworkParams {
       static_cast<uint8_t>(KnotworkPorts::TWO); ///< Ports per polygon edge.
   uint8_t symmetry = static_cast<uint8_t>(
       KnotworkSymmetry::SYMMETRIC); ///< Face symmetry mode.
+  uint8_t curve =
+      static_cast<uint8_t>(KnotworkCurve::CELTIC); ///< Ribbon curvature style.
+  uint8_t motif =
+      static_cast<uint8_t>(KnotworkMotif::PARALLEL); ///< Multi-band motif.
   uint8_t output =
       static_cast<uint8_t>(KnotworkOutput::RIBBONS); ///< Scalar output.
 };
@@ -409,7 +424,9 @@ struct SphereKnotwork {
     float outer = 0.11f;                      ///< Ribbon half-width.
     uint8_t ports = 2;                        ///< Ports per edge (2, 4, or 6).
     KnotworkSymmetry symmetry =
-        KnotworkSymmetry::SYMMETRIC;                 ///< Face symmetry mode.
+        KnotworkSymmetry::SYMMETRIC;               ///< Face symmetry mode.
+    KnotworkCurve curve = KnotworkCurve::CELTIC;   ///< Ribbon curvature style.
+    KnotworkMotif motif = KnotworkMotif::PARALLEL; ///< Multi-band motif.
     KnotworkOutput output = KnotworkOutput::RIBBONS; ///< Scalar output.
 
     /** @brief Constructs default prepared controls. */
@@ -426,6 +443,8 @@ struct SphereKnotwork {
       outer = params.line_thickness * width_scale;
       inner = fmaxf(0.0f, outer - params.line_softness * width_scale);
       symmetry = static_cast<KnotworkSymmetry>(params.symmetry);
+      curve = static_cast<KnotworkCurve>(params.curve);
+      motif = static_cast<KnotworkMotif>(params.motif);
       output = static_cast<KnotworkOutput>(params.output);
     }
   };
@@ -444,6 +463,8 @@ struct SphereKnotwork {
                static_cast<uint8_t>(KnotworkSolid::SNUB_DODECAHEDRON) &&
            params.ports <= static_cast<uint8_t>(KnotworkPorts::SIX) &&
            params.symmetry <= static_cast<uint8_t>(KnotworkSymmetry::RANDOM) &&
+           params.curve <= static_cast<uint8_t>(KnotworkCurve::BAROQUE) &&
+           params.motif <= static_cast<uint8_t>(KnotworkMotif::TWISTED_ROPE) &&
            params.output <= static_cast<uint8_t>(KnotworkOutput::PHASE);
   }
 
@@ -507,12 +528,6 @@ struct SphereKnotwork {
     if (prepared.symmetry == KnotworkSymmetry::SYMMETRIC) {
       idx = hs::clamp(static_cast<int>(lroundf(scaled)), 0, max_idx);
       order_frac = scaled - static_cast<float>(idx);
-      const uint32_t class_shift = prepared.seed / 3u;
-      if (bands == 1 && class_shift != 0u) {
-        idx = (idx + static_cast<int>(class_shift *
-                                      static_cast<uint32_t>(sides - 2))) %
-              sides;
-      }
     } else {
       const int cap = static_cast<int>(ceilf(scaled));
       if (cap > 0) {
@@ -538,11 +553,12 @@ struct SphereKnotwork {
       base_skip = raw >= half ? raw + 1 : raw;
     }
 
-    const uint32_t curve_style = prepared.seed % 3u;
     const float base_pull =
-        curve_style == 1u ? 0.16f : (curve_style == 2u ? 0.56f : 0.36f);
-    const uint32_t band_motif = (prepared.seed / 3u) & 3u;
-    const bool twisted = bands > 1 && band_motif == 3u;
+        prepared.curve == KnotworkCurve::ISLAMIC
+            ? 0.16f
+            : (prepared.curve == KnotworkCurve::BAROQUE ? 0.56f : 0.36f);
+    const bool twisted =
+        bands > 1 && prepared.motif == KnotworkMotif::TWISTED_ROPE;
 
     const float inner = prepared.inner;
     const float outer = prepared.outer;
@@ -563,9 +579,9 @@ struct SphereKnotwork {
       for (int b = 0; b < bands; ++b) {
         int skip = base_skip;
         if (bands > 1 && b == 0) {
-          if (band_motif == 1u)
+          if (prepared.motif == KnotworkMotif::FRAMED_ROSETTE)
             skip = sides - 1;
-          else if (band_motif == 2u)
+          else if (prepared.motif == KnotworkMotif::SCALLOPED_STAR)
             skip = 0;
         }
         const int target_slot = twisted ? (bands + b) : (ports - 1 - b);

@@ -322,6 +322,11 @@ struct SphericalTruchetSourceParams : Pattern::SphereTruchetParams {
   static_assert(std::size(SYMMETRY_IDS) ==
                 static_cast<size_t>(Pattern::SphereTruchetSymmetry::RANDOM) +
                     1);
+  /// Symmetric breakwall ordering choices.
+  static constexpr const char *STYLE_IDS[] = {"framed-medallions", "woven-core",
+                                              "diagonal-braids", "seeded"};
+  static_assert(std::size(STYLE_IDS) ==
+                static_cast<size_t>(Pattern::SphereTruchetStyle::SEEDED) + 1);
   /// Scalar output choices.
   static constexpr const char *OUTPUT_IDS[] = {"ribbons", "regions", "phase"};
   static_assert(std::size(OUTPUT_IDS) ==
@@ -354,7 +359,7 @@ struct SphericalTruchetSourceParams : Pattern::SphereTruchetParams {
           "Line Softness", Pattern::SPHERE_TRUCHET_LINE_SOFTNESS.min,
           Pattern::SPHERE_TRUCHET_LINE_SOFTNESS.max, FieldCurve::LOG_POSITIVE},
   };
-  /// Solid, symmetry and scalar output selectors.
+  /// Solid, symmetry, breakwall style and scalar output selectors.
   static constexpr auto TOPOLOGY = std::array{
       TopologyField<SphericalTruchetSourceParams>{
           "solid", &SphericalTruchetSourceParams::solid, SOLID_IDS,
@@ -362,6 +367,9 @@ struct SphericalTruchetSourceParams : Pattern::SphereTruchetParams {
       TopologyField<SphericalTruchetSourceParams>{
           "symmetry", &SphericalTruchetSourceParams::symmetry, SYMMETRY_IDS,
           static_cast<uint8_t>(Pattern::SphereTruchetSymmetry::SYMMETRIC)},
+      TopologyField<SphericalTruchetSourceParams>{
+          "style", &SphericalTruchetSourceParams::style, STYLE_IDS,
+          static_cast<uint8_t>(Pattern::SphereTruchetStyle::FRAMED_MEDALLIONS)},
       TopologyField<SphericalTruchetSourceParams>{
           "output", &SphericalTruchetSourceParams::output, OUTPUT_IDS,
           static_cast<uint8_t>(Pattern::SphereTruchetOutput::RIBBONS)},
@@ -387,10 +395,22 @@ struct SphericalKnotworkSourceParams : Pattern::SphereKnotworkParams {
   static constexpr const char *SYMMETRY_IDS[] = {"symmetric", "random"};
   static_assert(std::size(SYMMETRY_IDS) ==
                 static_cast<size_t>(Pattern::KnotworkSymmetry::RANDOM) + 1);
+  /// Ribbon curvature style choices.
+  static constexpr const char *CURVE_IDS[] = {"celtic", "islamic", "baroque"};
+  static_assert(std::size(CURVE_IDS) ==
+                static_cast<size_t>(Pattern::KnotworkCurve::BAROQUE) + 1);
+  /// Multi-band motif choices.
+  static constexpr const char *MOTIF_IDS[] = {"parallel", "framed-rosette",
+                                              "scalloped-star", "twisted-rope"};
+  static_assert(std::size(MOTIF_IDS) ==
+                static_cast<size_t>(Pattern::KnotworkMotif::TWISTED_ROPE) + 1);
   /// Scalar output choices.
   static constexpr const char *OUTPUT_IDS[] = {"ribbons", "phase"};
   static_assert(std::size(OUTPUT_IDS) ==
                 static_cast<size_t>(Pattern::KnotworkOutput::PHASE) + 1);
+  /// Activation of the random-face seed slider.
+  static constexpr TopologyGate RANDOM_GATE{
+      "symmetry", live_values(Pattern::KnotworkSymmetry::RANDOM)};
   /// Numeric source controls.
   static constexpr auto FIELDS = std::array{
       Field<SphericalKnotworkSourceParams>{
@@ -400,7 +420,7 @@ struct SphericalKnotworkSourceParams : Pattern::SphereKnotworkParams {
       Field<SphericalKnotworkSourceParams>{
           "seed", &SphericalKnotworkSourceParams::seed, "Seed",
           Pattern::SPHERE_CELL_SEED.min, Pattern::SPHERE_CELL_SEED.max,
-          FieldCurve::SNAP},
+          FieldCurve::SNAP, FieldGate::ALWAYS, RANDOM_GATE},
       Field<SphericalKnotworkSourceParams>{
           "line-thickness", &SphericalKnotworkSourceParams::line_thickness,
           "Line Thickness", Pattern::SPHERE_KNOTWORK_LINE_THICKNESS.min,
@@ -410,7 +430,7 @@ struct SphericalKnotworkSourceParams : Pattern::SphereKnotworkParams {
           "Line Softness", Pattern::SPHERE_KNOTWORK_LINE_SOFTNESS.min,
           Pattern::SPHERE_KNOTWORK_LINE_SOFTNESS.max, FieldCurve::LOG_POSITIVE},
   };
-  /// Solid, ports-per-edge, symmetry and scalar output selectors.
+  /// Solid, ports-per-edge, symmetry, curve, motif and scalar output selectors.
   static constexpr auto TOPOLOGY = std::array{
       TopologyField<SphericalKnotworkSourceParams>{
           "solid", &SphericalKnotworkSourceParams::solid, SOLID_IDS,
@@ -421,6 +441,12 @@ struct SphericalKnotworkSourceParams : Pattern::SphereKnotworkParams {
       TopologyField<SphericalKnotworkSourceParams>{
           "symmetry", &SphericalKnotworkSourceParams::symmetry, SYMMETRY_IDS,
           static_cast<uint8_t>(Pattern::KnotworkSymmetry::SYMMETRIC)},
+      TopologyField<SphericalKnotworkSourceParams>{
+          "curve", &SphericalKnotworkSourceParams::curve, CURVE_IDS,
+          static_cast<uint8_t>(Pattern::KnotworkCurve::CELTIC)},
+      TopologyField<SphericalKnotworkSourceParams>{
+          "motif", &SphericalKnotworkSourceParams::motif, MOTIF_IDS,
+          static_cast<uint8_t>(Pattern::KnotworkMotif::PARALLEL)},
       TopologyField<SphericalKnotworkSourceParams>{
           "output", &SphericalKnotworkSourceParams::output, OUTPUT_IDS,
           static_cast<uint8_t>(Pattern::KnotworkOutput::RIBBONS)},

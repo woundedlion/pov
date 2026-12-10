@@ -23,6 +23,14 @@ enum class SphereTruchetOutput : uint8_t { RIBBONS, REGIONS, PHASE };
 /** @brief Per-face symmetry mode of a spherical Truchet weave. */
 enum class SphereTruchetSymmetry : uint8_t { SYMMETRIC, RANDOM };
 
+/** @brief Structural breakwall ordering for symmetric spherical Truchet. */
+enum class SphereTruchetStyle : uint8_t {
+  FRAMED_MEDALLIONS,
+  WOVEN_CORE,
+  DIAGONAL_BRAIDS,
+  SEEDED
+};
+
 /** @brief Passive spherical Truchet controls. */
 struct SphereTruchetParams {
   constexpr bool operator==(const SphereTruchetParams &) const = default;
@@ -36,6 +44,8 @@ struct SphereTruchetParams {
       static_cast<uint8_t>(QuadGridSolid::CUBE); ///< Base polyhedron solid.
   uint8_t symmetry = static_cast<uint8_t>(
       SphereTruchetSymmetry::SYMMETRIC); ///< Face symmetry mode.
+  uint8_t style = static_cast<uint8_t>(
+      SphereTruchetStyle::FRAMED_MEDALLIONS); ///< Symmetric breakwall style.
   uint8_t output =
       static_cast<uint8_t>(SphereTruchetOutput::RIBBONS); ///< Scalar output.
 };
@@ -62,6 +72,8 @@ struct SphereTruchet {
     float softness = 0.03f; ///< Region fade width in cell units.
     SphereTruchetSymmetry symmetry =
         SphereTruchetSymmetry::SYMMETRIC; ///< Face symmetry mode.
+    SphereTruchetStyle style =
+        SphereTruchetStyle::FRAMED_MEDALLIONS; ///< Symmetric breakwall style.
     SphereTruchetOutput output =
         SphereTruchetOutput::RIBBONS; ///< Scalar output.
 
@@ -79,6 +91,7 @@ struct SphereTruchet {
       softness = params.line_softness;
       inner = fmaxf(0.0f, outer - softness);
       symmetry = static_cast<SphereTruchetSymmetry>(params.symmetry);
+      style = static_cast<SphereTruchetStyle>(params.style);
       output = static_cast<SphereTruchetOutput>(params.output);
     }
   };
@@ -98,6 +111,7 @@ struct SphereTruchet {
                static_cast<uint8_t>(QuadGridSolid::DELTOIDAL_HEXECONTAHEDRON) &&
            params.symmetry <=
                static_cast<uint8_t>(SphereTruchetSymmetry::RANDOM) &&
+           params.style <= static_cast<uint8_t>(SphereTruchetStyle::SEEDED) &&
            params.output <= static_cast<uint8_t>(SphereTruchetOutput::PHASE);
   }
 
@@ -158,7 +172,6 @@ struct SphereTruchet {
 
       const uint32_t cell_key =
           (static_cast<uint32_t>(qy) << 8u) | static_cast<uint32_t>(qx);
-      const uint32_t style = prepared.seed & 3u;
       const float orient_hash = math::hash01(cell_key, prepared.seed);
       flip = (orient_hash > 0.5f) != ((rot & 1) != 0);
 
@@ -170,23 +183,19 @@ struct SphereTruchet {
             (qx > qy ? 0.35f : (qx < qy ? 0.15f : 0.0f)) +
             0.08f * math::hash01(cell_key ^ 0x27d4eb2du, prepared.seed);
         float wall_rank = 0.0f;
-        if (style == 0u) {
-          // Framed medallions: border crossings step inward one orbit at a time.
+        if (prepared.style == SphereTruchetStyle::FRAMED_MEDALLIONS) {
           const float score =
               border_dist + 0.45f * diag_dist * inv_span + orbit_tie;
           wall_rank = (score + 0.15f) / (max_ring + 0.85f);
-        } else if (style == 1u) {
-          // Woven core: center crossings radiate outward one orbit at a time.
+        } else if (prepared.style == SphereTruchetStyle::WOVEN_CORE) {
           const float score = (max_ring - border_dist) +
                               0.45f * diag_dist * inv_span + orbit_tie;
           wall_rank = (score + 0.15f) / (max_ring + 0.85f);
-        } else if (style == 2u) {
-          // Diagonal braids: crossings expand from diagonals one orbit at a time.
+        } else if (prepared.style == SphereTruchetStyle::DIAGONAL_BRAIDS) {
           const float score =
               diag_dist + 0.45f * border_dist * inv_span + orbit_tie;
           wall_rank = (score + 0.15f) / (max_ring + 0.85f);
         } else {
-          // Seeded C4-symmetric knotwork variation.
           wall_rank =
               math::hash01(cell_key ^ 0x9e3779b9u, prepared.seed ^ 0x517cc1b7u);
         }

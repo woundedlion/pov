@@ -1218,7 +1218,7 @@ inline void test_shader_chain_spherical_truchet_policy() {
   params.density = 4.0f;
   for (int style = 0; style < 4; ++style) {
     HS_CONTEXT("truchet_style", style);
-    params.seed = static_cast<float>(style);
+    params.style = static_cast<uint8_t>(style);
     const auto sym_prep = Model::prepare({}, params, {});
     const auto pos_x =
         Model::run({math::Vector(1.0f, 0.3f, 0.2f).normalized(), 0.0f}, {},
