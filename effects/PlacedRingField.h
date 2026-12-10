@@ -23,9 +23,8 @@
 #include "core/render/filter/world_mobius.h"
 #include "core/render/filter/world_orient.h"
 #include "core/render/placed_material.h"
-#include "core/render/placement_binding.h"
+#include "core/render/plot/column_forward.h"
 #include "core/render/plot/mesh.h"
-#include "core/render/plot/placed.h"
 #include "core/render/pullback/composed_effect.h"
 #include "core/render/shading.h"
 
@@ -125,6 +124,7 @@ public:
   HS_FLASH_MEMBER void after_composed_init() {
     this->template register_effect_params<&PlacedRingField::control_fields>(
         controls);
+    filters.init_storage(persistent_arena);
     weave_vertices.bind(persistent_arena, Solids::MAX_SOLID_EDGES);
     weave_edges.bind(persistent_arena, Solids::MAX_SOLID_FACE_SLOTS);
     weave_start_owners.bind(persistent_arena, Solids::MAX_SOLID_EDGES);
@@ -204,9 +204,9 @@ public:
       f.color = shade_weave(GridPipeline::shade(display, *frame), f);
     };
     const WeaveEndpoints endpoints{weave_vertices, weave_edges};
-    Plot::draw_placed_edges<W, H>(
-        plot_sink, canvas, Render::leading_placement(stages),
-        weave_edges.size(), endpoints, shader, false, false);
+    Plot::draw_edges_ahead<W, H, true>(filters, canvas, weave_edges.size(),
+                                       endpoints, shader,
+                                       Plot::PoseAhead(nullptr), false, false);
   }
 
 private:
@@ -327,9 +327,10 @@ private:
   math::Orientation<> orientation;
   math::MobiusParams mobius_controls;
   Render::MobiusPlacement mobius{mobius_controls};
-  Pipeline<W, H, Filter::World::Orient, Filter::World::Mobius> stages{
-      orientation, mobius};
-  Pipeline<W, H, Filter::Screen::AntiAlias<W, H>> plot_sink;
+  Pipeline<W, H, Filter::World::Orient, Filter::World::Mobius,
+           Filter::Screen::AntiAlias<W, H>>
+      filters{Filter::World::Orient(orientation), Filter::World::Mobius(mobius),
+              Filter::Screen::AntiAlias<W, H>()};
   Render::MaterialPreparations preparations;
   Controls controls;
   Solids::BaseMesh prepared_solid = Solids::BaseMesh::CUBE;
