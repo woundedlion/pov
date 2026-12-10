@@ -1287,7 +1287,20 @@ inline void test_shader_chain_spherical_knotwork_policy() {
     }
     HS_EXPECT_TRUE(saw_covered);
     HS_EXPECT_TRUE(saw_empty);
+    // Every antipodal pair must have exact opposite selectors and equal sides.
+    const auto *tbl = Pattern::polygon_solid_table(
+        static_cast<Pattern::KnotworkSolid>(solid));
+    for (uint8_t p = 0; p < tbl->pair_count; ++p) {
+      const auto &fa = tbl->faces[tbl->antipodes[p][0]];
+      const auto &fb = tbl->faces[tbl->antipodes[p][1]];
+      HS_EXPECT_EQ(fa.sides, fb.sides);
+      HS_EXPECT_LT((fa.selector + fb.selector).length(), 1.0e-3f);
+    }
   }
+  HS_EXPECT_EQ(Pattern::polygon_solid_table(
+                   Pattern::KnotworkSolid::TRUNCATED_TETRAHEDRON)
+                   ->pair_count,
+               uint8_t{0});
   // Symmetric dodecahedron produces distinct orders at weave 0, 0.5, and 1.
   params.solid = static_cast<uint8_t>(Pattern::KnotworkSolid::DODECAHEDRON);
   params.symmetry = static_cast<uint8_t>(Pattern::KnotworkSymmetry::SYMMETRIC);

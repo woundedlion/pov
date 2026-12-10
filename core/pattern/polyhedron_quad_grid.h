@@ -286,14 +286,17 @@ inline HS_FLASH_MEMBER void build_quad_solid_table(QuadGridSolid solid,
     face_start += sides;
   }
 
-  // Detect antipodal parent face pairs to halve selector dot products.
+  // Detect true antipodal parent face pairs (opposite normal and equal plane
+  // height) to halve selector dot products.
   table.pair_count = 0;
   bool all_paired = (num_faces & 1u) == 0u;
   for (size_t f = 0; f < num_faces && all_paired; ++f) {
     bool found = false;
-    const math::Vector nf = table.selectors[f].normalized();
+    const math::Vector &sf = table.selectors[f];
+    const float tol_sq = 1.0e-6f * math::dot(sf, sf);
     for (size_t g = 0; g < num_faces; ++g) {
-      if (math::dot(nf, table.selectors[g].normalized()) < -0.9999f) {
+      const math::Vector sum = sf + table.selectors[g];
+      if (math::dot(sum, sum) < tol_sq) {
         found = true;
         if (f < g)
           table.antipodes[table.pair_count++] = {static_cast<uint8_t>(f),

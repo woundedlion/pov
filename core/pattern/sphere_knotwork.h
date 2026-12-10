@@ -174,14 +174,17 @@ build_polygon_solid_table(KnotworkSolid solid, PolygonSolidTable &table) {
     face_start += sides;
   }
 
-  // Detect antipodal face pairs to halve selector dot products.
+  // Detect true antipodal face pairs (opposite normal and equal plane height)
+  // to halve selector dot products.
   table.pair_count = 0;
   bool all_paired = (num_faces & 1u) == 0u;
   for (size_t f = 0; f < num_faces && all_paired; ++f) {
     bool found = false;
-    const math::Vector nf = table.faces[f].selector.normalized();
+    const math::Vector &sf = table.faces[f].selector;
+    const float tol_sq = 1.0e-6f * math::dot(sf, sf);
     for (size_t g = 0; g < num_faces; ++g) {
-      if (math::dot(nf, table.faces[g].selector.normalized()) < -0.9999f) {
+      const math::Vector sum = sf + table.faces[g].selector;
+      if (math::dot(sum, sum) < tol_sq) {
         found = true;
         if (f < g)
           table.antipodes[table.pair_count++] = {static_cast<uint8_t>(f),
@@ -510,7 +513,7 @@ struct SphereKnotwork {
 
     const float inner = prepared.inner;
     const float outer = prepared.outer;
-    const float span = fmaxf(0.01f, outer * 1.15f);
+    const float span = fmaxf(0.01f, outer * 0.65f);
     const float shadow_limit = outer * 0.85f + span;
 
     struct NearStrand {
@@ -544,10 +547,12 @@ struct SphereKnotwork {
         const float dx = pos_b.x - pos_a.x;
         const float dy = pos_b.y - pos_a.y;
         const float chord = sqrtf(dx * dx + dy * dy);
-        const float pull_factor =
+        float pull_factor =
             skip == sides - 1
                 ? hs::clamp(base_pull + 0.08f, 0.16f, 0.62f)
                 : hs::clamp(base_pull - 0.04f * order_frac, 0.12f, 0.62f);
+        if (sides == 3 && bands > 1 && skip == 1 && b > 0)
+          pull_factor *= 0.45f;
         const float pull =
             (skip == 0 ? fmaxf(chord, 0.45f) : chord) * pull_factor;
         const FacePoint2D pc{
@@ -577,46 +582,78 @@ struct SphereKnotwork {
     if (near_count == 0)
       return {0.0f, 0.0f};
 
+    const auto strand_over = [&](int j, int i) -> bool {
+      if (near[j].edge == near[i].edge && !twisted &&
+          near[j].skip == near[i].skip)
+        return false;
+      if (near[j].edge == near[i].edge)
+        return near[j].band < near[i].band;
+      const int delta = (static_cast<int>(near[j].edge) -
+                         static_cast<int>(near[i].edge) + sides) %
+                        sides;
+      bool over;
+      if (delta * 2 == sides)
+        over = (near[j].edge & 1u) == 0u;
+      else if (delta * 2 < sides)
+        over = (delta & 1) != 0;
+      else
+        over = ((sides - delta) & 1) == 0;
+      if (((near[j].band ^ near[i].band) & 1u) != 0u)
+        over = !over;
+      return over;
+    };
+
     float coverage = 0.0f;
     float phase = 0.0f;
     float d_active = outer;
+    float best_raw = 0.0f;
+    int best_raw_idx = -1;
     for (int i = 0; i < near_count; ++i) {
       const float a_i = 1.0f - math::smooth_ramp(inner, outer, near[i].dist);
       if (a_i <= 0.0f)
         continue;
+      if (a_i > best_raw) {
+        best_raw = a_i;
+        best_raw_idx = i;
+      }
       float vis = a_i;
       for (int j = 0; j < near_count; ++j) {
-        if (j == i)
-          continue;
-        if (near[j].edge == near[i].edge && !twisted &&
-            near[j].skip == near[i].skip)
-          continue;
-        bool j_over;
-        if (near[j].edge == near[i].edge) {
-          j_over = near[j].band < near[i].band;
-        } else {
-          const int delta = (static_cast<int>(near[j].edge) -
-                             static_cast<int>(near[i].edge) + sides) %
-                            sides;
-          if (delta * 2 == sides)
-            j_over = (near[j].edge & 1u) == 0u;
-          else if (delta * 2 < sides)
-            j_over = (delta & 1) != 0;
-          else
-            j_over = ((sides - delta) & 1) == 0;
-          if (((near[j].band ^ near[i].band) & 1u) != 0u)
-            j_over = !j_over;
-        }
-        if (!j_over)
+        if (j == i || !strand_over(j, i))
           continue;
         const float under_progress =
             1.0f - hs::clamp((near[j].dist - outer * 0.85f) / span, 0.0f, 1.0f);
-        vis *= math::underpass_alpha(under_progress, 0.72f);
+        vis *= math::underpass_alpha(under_progress, 0.35f);
       }
       if (vis > coverage) {
         coverage = vis;
         phase = near[i].t;
         d_active = near[i].dist;
+      }
+    }
+
+    // Break 3-way cyclic occlusion (e.g. triangle centers) where every
+    // occluder of the closest strand is itself occluded.
+    if (best_raw_idx >= 0 && coverage < 0.05f * best_raw && near_count >= 3) {
+      bool all_occluders_occluded = true;
+      for (int j = 0; j < near_count; ++j) {
+        if (j == best_raw_idx || !strand_over(j, best_raw_idx))
+          continue;
+        bool j_occluded = false;
+        for (int k = 0; k < near_count; ++k) {
+          if (k != j && strand_over(k, j)) {
+            j_occluded = true;
+            break;
+          }
+        }
+        if (!j_occluded) {
+          all_occluders_occluded = false;
+          break;
+        }
+      }
+      if (all_occluders_occluded) {
+        coverage = best_raw;
+        phase = near[best_raw_idx].t;
+        d_active = near[best_raw_idx].dist;
       }
     }
 
