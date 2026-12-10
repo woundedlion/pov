@@ -109,14 +109,12 @@ inline bool read_bool_field(const emscripten::val &obj, const char *key,
  * @brief Reads a string parameter from JavaScript.
  * @param obj JavaScript parameter object.
  * @param key Property name.
- * @param fallback Value when the property is not a string.
- * @return String property or the fallback.
+ * @return String property or an empty string.
  */
-inline std::string read_str_field(const emscripten::val &obj, const char *key,
-                                  const char *fallback) {
+inline std::string read_str_field(const emscripten::val &obj, const char *key) {
   const emscripten::val v = obj[key];
   if (!v.isString())
-    return fallback;
+    return {};
   return v.as<std::string>();
 }
 
@@ -292,10 +290,10 @@ inline Animation::BranchingParams decode_params(const emscripten::val &js) {
   if (js.isUndefined() || js.isNull())
     return p;
 
-  p.growth_mode = parse_growth_mode(
-      read_str_field(js, "growthMode", "continuous"), p.growth_mode);
-  p.root_layout = parse_root_layout(read_str_field(js, "rootLayout", "bipolar"),
-                                    p.root_layout);
+  p.growth_mode =
+      parse_growth_mode(read_str_field(js, "growthMode"), p.growth_mode);
+  p.root_layout =
+      parse_root_layout(read_str_field(js, "rootLayout"), p.root_layout);
   p.seeds = read_bounded_uint_field(js, "rootCount", p.seeds);
   p.max_depth = read_bounded_uint_field(js, "maxDepth", p.max_depth);
   p.branches = read_bounded_uint_field(js, "childCount", p.branches);
@@ -312,8 +310,8 @@ inline Animation::BranchingParams decode_params(const emscripten::val &js) {
   p.interval_jitter = read_float_field(js, "intervalJitter", p.interval_jitter);
   p.termination_chance =
       read_float_field(js, "terminationChance", p.termination_chance);
-  p.midpoint_mode = parse_midpoint_mode(
-      read_str_field(js, "midpointMode", "lightning"), p.midpoint_mode);
+  p.midpoint_mode =
+      parse_midpoint_mode(read_str_field(js, "midpointMode"), p.midpoint_mode);
   p.subdivisions = read_bounded_uint_field(js, "subdivisions", p.subdivisions);
   p.fork_depth = read_bounded_uint_field(js, "forkDepth", p.fork_depth);
   p.jaggedness = read_float_field(js, "jaggedness", p.jaggedness);
@@ -326,14 +324,14 @@ inline Animation::BranchingParams decode_params(const emscripten::val &js) {
   p.spawn_rate = read_float_field(js, "spawnRate", p.spawn_rate);
   p.max_active_tips =
       read_bounded_uint_field(js, "maxActiveTips", p.max_active_tips);
-  p.fade_curve = parse_fade_curve(read_str_field(js, "fadeCurve", "afterglow"),
-                                  p.fade_curve);
+  p.fade_curve =
+      parse_fade_curve(read_str_field(js, "fadeCurve"), p.fade_curve);
   p.fade_seconds = read_float_field(js, "fadeDuration", p.fade_seconds);
   p.fork_ttl = read_float_field(js, "depthFadeScale", p.fork_ttl);
   p.noise_type =
-      parse_noise_type(read_str_field(js, "noiseType", "ridged"), p.noise_type);
-  p.steering_mode = parse_steering_mode(
-      read_str_field(js, "steeringMode", "modulated"), p.steering_mode);
+      parse_noise_type(read_str_field(js, "noiseType"), p.noise_type);
+  p.steering_mode =
+      parse_steering_mode(read_str_field(js, "steeringMode"), p.steering_mode);
   p.animate_noise = read_bool_field(js, "animateNoise", p.animate_noise);
   p.noise_drift = read_float_field(js, "noiseDrift", p.noise_drift);
   p.noise_scale = read_float_field(js, "noiseScale", p.noise_scale);
@@ -345,11 +343,13 @@ inline Animation::BranchingParams decode_params(const emscripten::val &js) {
   p.smoothing = read_float_field(js, "smoothing", p.smoothing);
   p.seed = read_u32_field(js, "seed", p.seed);
   p.color_mode =
-      parse_color_mode(read_str_field(js, "colorMode", "age"), p.color_mode);
-  p.palette = parse_palette(read_str_field(js, "palette", "plasma"), p.palette);
-  const std::string stroke_s = read_str_field(js, "stroke", "plot");
-  p.stroke = stroke_s == "scan" ? Animation::BranchStroke::SCAN
-                                : Animation::BranchStroke::PLOT;
+      parse_color_mode(read_str_field(js, "colorMode"), p.color_mode);
+  p.palette = parse_palette(read_str_field(js, "palette"), p.palette);
+  const std::string stroke_s = read_str_field(js, "stroke");
+  if (stroke_s == "scan")
+    p.stroke = Animation::BranchStroke::SCAN;
+  else if (stroke_s == "plot")
+    p.stroke = Animation::BranchStroke::PLOT;
   p.line_width = read_float_field(js, "lineWidth", p.line_width);
   p.width_taper = read_float_field(js, "widthTaper", p.width_taper);
   p.glow_intensity = read_float_field(js, "glowIntensity", p.glow_intensity);
