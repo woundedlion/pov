@@ -619,26 +619,32 @@ struct SphereKnotwork {
       }
     }
 
-    // Break 3-way cyclic occlusion (e.g. triangle centers) where every
-    // occluder of the closest strand is itself occluded.
+    // Break 3-way cyclic occlusion (e.g. triangle centers) only when every
+    // occluder of the closest strand sits inside core_limit and is itself
+    // erased inside core_limit — never in an underpass gap next to a strand.
     if (best_raw_idx >= 0 && coverage < 0.05f * best_raw && near_count >= 3) {
-      bool all_occluders_occluded = true;
+      const float core_limit = outer * 0.85f;
+      bool all_occluders_erased = true;
       for (int j = 0; j < near_count; ++j) {
         if (j == best_raw_idx || !strand_over(j, best_raw_idx))
           continue;
-        bool j_occluded = false;
+        if (near[j].dist >= core_limit) {
+          all_occluders_erased = false;
+          break;
+        }
+        bool j_erased = false;
         for (int k = 0; k < near_count; ++k) {
-          if (k != j && strand_over(k, j)) {
-            j_occluded = true;
+          if (k != j && near[k].dist < core_limit && strand_over(k, j)) {
+            j_erased = true;
             break;
           }
         }
-        if (!j_occluded) {
-          all_occluders_occluded = false;
+        if (!j_erased) {
+          all_occluders_erased = false;
           break;
         }
       }
-      if (all_occluders_occluded) {
+      if (all_occluders_erased) {
         coverage = best_raw;
         phase = near[best_raw_idx].t;
         d_active = near[best_raw_idx].dist;
