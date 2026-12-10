@@ -318,6 +318,19 @@ struct BranchForest {
       return rot_active ? rot_mat.apply(p) : p;
     };
 
+    auto scan_line = [&](const math::Vector &a, const math::Vector &b,
+                         float glow, uint8_t gen, float lat_a, float lat_b,
+                         const Animation::BranchScanNode &node, float arc_len)
+                         HS_HOT_INLINE -> SDF::Line {
+      if (rot_active)
+        return detail::build_rotated_scan_line(a, b, glow, cos_th_pad[gen],
+                                               sin_th_pad[gen], arc_len);
+      return SDF::Line::from_scan_stored(
+          a, b, glow, cos_th_pad[gen], sin_th_pad[gen], lat_a, lat_b,
+          LAT_QUANTUM, Animation::detail::decode_az_i16(node.cap_az_i16),
+          arc_len, node.turn_flag != 0u);
+    };
+
     auto decode_parent_join = [&](const Animation::BranchBlockHeader &blk,
                                   const Animation::BranchRunHeader &rh,
                                   uint32_t &out_birth_q8, uint8_t &out_noise_u7)
@@ -765,16 +778,8 @@ struct BranchForest {
                 fminf(static_cast<float>(sn.arc_units) * arc_unit, math::PI_F);
             const math::Vector wa = xform(prev_local_p);
             const math::Vector wb = xform(cur_local_p);
-            const SDF::Line line =
-                !rot_active
-                    ? SDF::Line::from_scan_stored(
-                          wa, wb, gen_glow, cos_th_pad[gen], sin_th_pad[gen],
-                          prev_lat_rad, cur_lat_rad, LAT_QUANTUM,
-                          Animation::detail::decode_az_i16(sn.cap_az_i16),
-                          arc_len, sn.turn_flag != 0u)
-                    : detail::build_rotated_scan_line(wa, wb, gen_glow,
-                                                      cos_th_pad[gen],
-                                                      sin_th_pad[gen], arc_len);
+            const SDF::Line line = scan_line(
+                wa, wb, gen_glow, gen, prev_lat_rad, cur_lat_rad, sn, arc_len);
 
             SDF::PolylineMember pm{};
             pm.line = line;
@@ -969,17 +974,8 @@ struct BranchForest {
             const math::Vector wb = xform(dm.local_b);
             const float c_lat_b =
                 Animation::detail::decode_lat_i16(dm.end_sn.lat_i16);
-            const SDF::Line cline =
-                !rot_active
-                    ? SDF::Line::from_scan_stored(
-                          wa, wb, cglow, cos_th_pad[cgen], sin_th_pad[cgen],
-                          dm.lat_a_rad, c_lat_b, LAT_QUANTUM,
-                          Animation::detail::decode_az_i16(
-                              dm.end_sn.cap_az_i16),
-                          arc_len, dm.end_sn.turn_flag != 0u)
-                    : detail::build_rotated_scan_line(
-                          wa, wb, cglow, cos_th_pad[cgen], sin_th_pad[cgen],
-                          arc_len);
+            const SDF::Line cline = scan_line(wa, wb, cglow, cgen, dm.lat_a_rad,
+                                              c_lat_b, dm.end_sn, arc_len);
 
             SDF::PolylineMember cpm{};
             cpm.line = cline;
