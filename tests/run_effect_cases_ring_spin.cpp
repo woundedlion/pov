@@ -19,6 +19,11 @@ void run_effect_case_ringspin_trail_hugs_its_great_circles() {
   HS_RUN(run_case, test_ringspin_trail_hugs_its_great_circles);
 }
 
+void run_ring_spin_cases() {
+  run_effect_case_ringspin_strobe_configuration_preserves_rendering();
+  run_effect_case_ringspin_trail_hugs_its_great_circles();
+}
+
 } // namespace hs_test::effects_tests
 
 namespace hs_test::module_runners {
@@ -26,10 +31,8 @@ namespace hs_test::module_runners {
 /** @brief Runs the ring spin effect cases.
  * @return Module failure count. */
 int run_ring_spin_tests() {
-  using namespace effects_tests;
   ModuleFixture fixture("effects");
-  run_effect_case_ringspin_strobe_configuration_preserves_rendering();
-  run_effect_case_ringspin_trail_hugs_its_great_circles();
+  effects_tests::run_ring_spin_cases();
   return fixture.result();
 }
 

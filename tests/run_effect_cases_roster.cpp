@@ -55,15 +55,7 @@ void run_effect_case_configured_glitch_general_path() {
   HS_RUN(run_case, test_configured_glitch_general_path);
 }
 
-} // namespace hs_test::effects_tests
-
-namespace hs_test::module_runners {
-
-/** @brief Runs the roster effect cases.
- * @return Module failure count. */
-int run_roster_tests() {
-  using namespace effects_tests;
-  ModuleFixture fixture("effects");
+void run_roster_cases() {
   run_effect_case_four_stroke_stars();
   run_effect_case_mesh_seam_dark_sample_guards();
   run_effect_case_parameter_lint_failure_guards();
@@ -74,6 +66,17 @@ int run_roster_tests() {
   run_effect_case_column_time_scans_engage_with_fidelity_on();
   run_effect_case_glitch_lens_doubles_latitude_and_stays_smooth_at_fold();
   run_effect_case_configured_glitch_general_path();
+}
+
+} // namespace hs_test::effects_tests
+
+namespace hs_test::module_runners {
+
+/** @brief Runs the roster effect cases.
+ * @return Module failure count. */
+int run_roster_tests() {
+  ModuleFixture fixture("effects");
+  effects_tests::run_roster_cases();
   return fixture.result();
 }
 

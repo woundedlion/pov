@@ -71,6 +71,7 @@ inline void test_fork_fest_param_edits_and_color_modes() {
     }
   }
   const auto &age = frames[static_cast<size_t>(Mode::AGE)];
+  HS_EXPECT_TRUE(frames[static_cast<size_t>(Mode::DEPTH)] != age);
   HS_EXPECT_TRUE(frames[static_cast<size_t>(Mode::NOISE)] != age);
   HS_EXPECT_TRUE(frames[static_cast<size_t>(Mode::LINEAGE)] != age);
   hs::clear_mock_time();
@@ -78,21 +79,20 @@ inline void test_fork_fest_param_edits_and_color_modes() {
 
 /** @brief Every authored ForkFest preset produces lit output. */
 inline void test_fork_fest_all_presets_render_lit() {
-  reset_globals();
-  const ScopedTemporalSampling sampling(true);
-  pin_frame_clock(0);
-  ForkFest<SMALL_W, SMALL_H> fx;
-  fx.init();
-
-  for (size_t idx = 0; idx < ForkFest<SMALL_W, SMALL_H>::PRESETS.size();
-       ++idx) {
-    HS_EXPECT_TRUE(fx.selectPreset(idx));
+  using FX = ForkFest<SMALL_W, SMALL_H>;
+  for (size_t idx = 0; idx < FX::PRESETS.size(); ++idx) {
+    HS_CONTEXT("preset", idx);
+    reset_globals();
+    const ScopedTemporalSampling sampling(true);
+    pin_frame_clock(0);
+    FX fx;
+    HS_EXPECT_TRUE(fx.restore_parameters(
+        {FX::PARAMETER_SCHEMA_VERSION, FX::PRESETS[idx].params}));
+    fx.init();
+    fx.setAnimationsPaused(true);
     uint64_t energy = 0;
-    const int base = static_cast<int>(idx) * 24;
     for (int f = 0; f < 24; ++f) {
-      pin_frame_clock(base + f);
-      fx.draw_frame();
-      fx.advance_display();
+      draw_pinned_frame(fx, f);
       energy += frame_energy<SMALL_W, SMALL_H>(fx);
     }
     HS_EXPECT_GT(energy, uint64_t{0});

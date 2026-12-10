@@ -369,7 +369,7 @@ inline void test_distorted_ring_sin_shift_varies_by_azimuth() {
  */
 inline void test_distorted_ring_flat_matches_zero_knots() {
   constexpr int LUT_N = 16;
-  float knots[LUT_N + 1] = {};
+  float knots[LUT_N] = {};
 
   auto check = [&](const math::Basis &basis, float radius) {
     constexpr float THICKNESS = 0.08f;
@@ -581,9 +581,8 @@ inline void test_distorted_ring_past_reach_reports_far_sentinel() {
   // One tall spike at azimuth 0, every other cell on the centerline. A pixel in
   // the next chunk shares the spike's prefilter window, so the segment search
   // runs and terminates without a point inside the reach.
-  float knots[LUT_N + 1] = {};
+  float knots[LUT_N] = {};
   knots[0] = SPIKE;
-  knots[LUT_N] = SPIKE;
   math::Basis basis = equator_basis();
   SDF::KnotPrefilter pf;
   SDF::DistortedRing ring(Render::Ring(basis, RADIUS), THICKNESS, knots, LUT_N,
@@ -615,8 +614,8 @@ inline void test_distorted_ring_frame_distance_matches_distance() {
       math::Quaternion(), math::Vector(0.3f, 1.0f, 0.2f).normalized());
   size_t lit = 0;
   for (int lut_n : {16, 97, 288}) {
-    std::vector<float> knots(lut_n + 1);
-    for (int k = 0; k <= lut_n; ++k) {
+    std::vector<float> knots(lut_n);
+    for (int k = 0; k < lut_n; ++k) {
       const float t = static_cast<float>(k % lut_n) / lut_n;
       knots[k] = 0.08f * sinf(2.0f * math::PI_F * 3.0f * t) +
                  0.03f * cosf(2.0f * math::PI_F * 7.0f * t);

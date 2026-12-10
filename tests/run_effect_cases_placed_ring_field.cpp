@@ -23,6 +23,8 @@ void run_effect_case_placed_ring_field() {
   HS_RUN(run_case, test_placed_ring_field_material_renders);
 }
 
+void run_placed_ring_field_cases() { run_effect_case_placed_ring_field(); }
+
 } // namespace hs_test::effects_tests
 
 namespace hs_test::module_runners {
@@ -30,9 +32,8 @@ namespace hs_test::module_runners {
 /** @brief Runs the PlacedRingField effect cases.
  * @return Module failure count. */
 int run_placed_ring_field_tests() {
-  using namespace effects_tests;
   ModuleFixture fixture("effects");
-  run_effect_case_placed_ring_field();
+  effects_tests::run_placed_ring_field_cases();
   return fixture.result();
 }
 

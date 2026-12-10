@@ -99,4 +99,28 @@ string(REPLACE "  run_effect_case_sample();
 file(WRITE "${WORK}/tests/test_effects.h" "${_missing_effect_call}")
 check_gate("${CALL_GATE}" FALSE "test_effects.h:test_effect_sample")
 
+hs_gate_workspace("${CALL_GATE}")
+file(MAKE_DIRECTORY "${WORK}/tests/color")
+set(_modulation_include "#include \"tests/color/modulation.h\"\n")
+set(_color_entry [=[#include "tests/color/guards.h"
+inline int run_color_tests() {
+  test_guard();
+  return 0;
+}
+]=])
+file(WRITE "${WORK}/tests/test_color.h" "${_modulation_include}${_color_entry}")
+file(WRITE "${WORK}/tests/color/guards.h" "\n")
+file(WRITE "${WORK}/tests/color/modulation.h" "${_part}")
+file(WRITE "${WORK}/run_tests.cpp" [=[#include "tests/test_color.h"
+#define HS_TEST_MODULE_LIST(X)
+X("color", hs_test::color::run_color_tests, false)
+#define HS_TEST_MODULE_ENTRY
+]=])
+check_gate("${INCLUDE_GATE}" TRUE "includes match the roster")
+check_gate("${CALL_GATE}" TRUE "all 1 case definitions")
+file(WRITE "${WORK}/tests/test_color.h" "${_color_entry}")
+file(WRITE "${WORK}/tests/color/guards.h" "${_modulation_include}")
+check_gate("${INCLUDE_GATE}" FALSE "color/modulation.h: owner must include its section once")
+check_gate("${CALL_GATE}" FALSE "color/modulation.h: owner must include its section once")
+
 message(STATUS "test section controls passed")

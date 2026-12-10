@@ -8,6 +8,75 @@
 
 namespace hs_test::effects_tests {
 
+/** @brief Runs the ash cloud effect cases. */
+void run_ash_cloud_cases();
+
+/** @brief Runs the comets effect cases. */
+void run_comets_cases();
+
+/** @brief Runs the displacement field effect cases. */
+void run_displacement_field_cases();
+
+/** @brief Runs the dreamballs effect cases. */
+void run_dreamballs_cases();
+
+/** @brief Runs the dynamo effect cases. */
+void run_dynamo_cases();
+
+/** @brief Runs the fishbowl effect cases. */
+void run_fishbowl_cases();
+
+/** @brief Runs ForkFest effect cases. */
+void run_fork_fest_cases();
+
+/** @brief Runs the galaxies effect cases. */
+void run_galaxies_cases();
+
+/** @brief Runs the gnomonic stars effect cases. */
+void run_gnomonic_stars_cases();
+
+/** @brief Runs the hopf effect cases. */
+void run_hopf_cases();
+
+/** @brief Runs the mesh effect cases. */
+void run_mesh_effect_cases();
+
+/** @brief Runs the mesh feedback effect cases. */
+void run_mesh_feedback_cases();
+
+/** @brief Runs the mobiusrings effect cases. */
+void run_mobiusrings_cases();
+
+/** @brief Runs the petal flow effect cases. */
+void run_petal_flow_cases();
+
+/** @brief Runs the PlacedRingField effect cases. */
+void run_placed_ring_field_cases();
+
+/** @brief Runs the raymarch effect cases. */
+void run_raymarch_cases();
+
+/** @brief Runs the reaction diffusion bz effect cases. */
+void run_reaction_diffusion_bz_cases();
+
+/** @brief Runs the reaction diffusion gs effect cases. */
+void run_reaction_diffusion_gs_cases();
+
+/** @brief Runs the ring spin effect cases. */
+void run_ring_spin_cases();
+
+/** @brief Runs the rings effect cases. */
+void run_rings_cases();
+
+/** @brief Runs the roster effect cases. */
+void run_roster_cases();
+
+/** @brief Runs the shapeshifter effect cases. */
+void run_shapeshifter_cases_cases();
+
+/** @brief Runs the spherical harmonics effect cases. */
+void run_spherical_harmonics_effect_cases();
+
 /** @brief Runs FourStrokeStars shading and presentation cases. */
 void run_effect_case_four_stroke_stars();
 

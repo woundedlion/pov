@@ -40,15 +40,7 @@ void run_effect_case_dynamo_white_box_check_wipe_band_colors() {
   HS_RUN(DynamoWhiteBox::check_wipe_band_colors);
 }
 
-} // namespace hs_test::effects_tests
-
-namespace hs_test::module_runners {
-
-/** @brief Runs the dynamo effect cases.
- * @return Module failure count. */
-int run_dynamo_tests() {
-  using namespace effects_tests;
-  ModuleFixture fixture("effects");
+void run_dynamo_cases() {
   run_effect_case_dynamo_column_time_oracle();
   run_effect_case_dynamo_column_time_first_frame_and_reset();
   run_effect_case_dynamo_white_box_check_gap_reduction_uses_shortest_path();
@@ -58,6 +50,17 @@ int run_dynamo_tests() {
   if (effects_full_suite()) {
     run_effect_case_dynamo_trail_ceiling_bounds_the_ring();
   }
+}
+
+} // namespace hs_test::effects_tests
+
+namespace hs_test::module_runners {
+
+/** @brief Runs the dynamo effect cases.
+ * @return Module failure count. */
+int run_dynamo_tests() {
+  ModuleFixture fixture("effects");
+  effects_tests::run_dynamo_cases();
   return fixture.result();
 }
 

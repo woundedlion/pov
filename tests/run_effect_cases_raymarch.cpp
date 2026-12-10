@@ -44,15 +44,7 @@ void run_effect_case_raymarch_unit_bounds_contains_twisted_tube() {
   HS_RUN(run_case, test_raymarch_unit_bounds_contains_twisted_tube);
 }
 
-} // namespace hs_test::effects_tests
-
-namespace hs_test::module_runners {
-
-/** @brief Runs the raymarch effect cases.
- * @return Module failure count. */
-int run_raymarch_tests() {
-  using namespace effects_tests;
-  ModuleFixture fixture("effects");
+void run_raymarch_cases() {
   run_effect_case_raymarch_volume_random_walks_are_independent();
   run_effect_case_raymarch_preset_and_placement_solids();
   run_effect_case_raymarch_surface_frame_uv();
@@ -63,6 +55,17 @@ int run_raymarch_tests() {
   if (effects_full_suite()) {
     run_effect_case_raymarch_unit_bounds_contains_twisted_tube();
   }
+}
+
+} // namespace hs_test::effects_tests
+
+namespace hs_test::module_runners {
+
+/** @brief Runs the raymarch effect cases.
+ * @return Module failure count. */
+int run_raymarch_tests() {
+  ModuleFixture fixture("effects");
+  effects_tests::run_raymarch_cases();
   return fixture.result();
 }
 

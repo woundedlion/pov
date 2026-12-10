@@ -55,15 +55,7 @@ void run_effect_case_galaxies_packed_orbits_match_float() {
   HS_RUN(run_case, test_galaxies_packed_orbits_match_float);
 }
 
-} // namespace hs_test::effects_tests
-
-namespace hs_test::module_runners {
-
-/** @brief Runs the galaxies effect cases.
- * @return Module failure count. */
-int run_galaxies_tests() {
-  using namespace effects_tests;
-  ModuleFixture fixture("effects");
+void run_galaxies_cases() {
   run_effect_case_galaxies_spawn_along_spiral_with_orbital_velocity();
   run_effect_case_galaxies_alternate_orbits_and_arm_spin();
   run_effect_case_galaxies_arm_contrast_and_age_fade();
@@ -75,6 +67,17 @@ int run_galaxies_tests() {
   run_effect_case_galaxies_live_particle_count();
   run_effect_case_galaxies_black_hole_core_toggle();
   run_effect_case_galaxies_packed_orbits_match_float();
+}
+
+} // namespace hs_test::effects_tests
+
+namespace hs_test::module_runners {
+
+/** @brief Runs the galaxies effect cases.
+ * @return Module failure count. */
+int run_galaxies_tests() {
+  ModuleFixture fixture("effects");
+  effects_tests::run_galaxies_cases();
   return fixture.result();
 }
 

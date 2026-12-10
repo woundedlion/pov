@@ -636,14 +636,6 @@ ProjectionWalkFootprint measure_projection_walk_footprint() {
 /** @brief Animated projection frames start at identity and respond to both rates. */
 inline void test_composed_projection_frame_identity() {
   using FX = RippleProbe<SMALL_W, SMALL_H, true>;
-  const auto expect_rotation = [](const math::Quaternion &rotation,
-                                  const math::Vector &axis,
-                                  const math::Vector &expected) {
-    const auto actual = math::rotate(axis, rotation);
-    HS_EXPECT_NEAR(actual.x, expected.x, 1e-6f);
-    HS_EXPECT_NEAR(actual.y, expected.y, 1e-6f);
-    HS_EXPECT_NEAR(actual.z, expected.z, 1e-6f);
-  };
   reset_globals();
   pin_frame_clock(0);
   FX effect;
@@ -654,15 +646,17 @@ inline void test_composed_projection_frame_identity() {
     ComposedFrameWhiteBox::advance(effect);
     const auto current = effect.frame_for_test();
     for (const auto &axis : {math::X_AXIS, math::Y_AXIS, math::Z_AXIS})
-      expect_rotation(current.projection_conjugate, axis, axis);
+      HS_EXPECT_VEC(math::rotate(axis, current.projection_conjugate), axis,
+                    1e-6f);
   }
   params.template get<"projection">().spin_rate = 0.03f;
   ComposedFrameWhiteBox::set_params(effect, params);
   ComposedFrameWhiteBox::advance(effect);
   const auto spinning = effect.frame_for_test();
-  expect_rotation(spinning.projection_conjugate, math::X_AXIS,
-                  math::Vector(std::cos(0.03f), 0.0f, std::sin(0.03f)));
-  expect_rotation(spinning.projection_conjugate, math::Y_AXIS, math::Y_AXIS);
+  HS_EXPECT_VEC(math::rotate(math::X_AXIS, spinning.projection_conjugate),
+                math::Vector(std::cos(0.03f), 0.0f, std::sin(0.03f)), 1e-6f);
+  HS_EXPECT_VEC(math::rotate(math::Y_AXIS, spinning.projection_conjugate),
+                math::Y_AXIS, 1e-6f);
   params.template get<"projection">().spin_rate = 0.0f;
   params.template get<"projection">().wander = 1.0f;
   ComposedFrameWhiteBox::set_params(effect, params);

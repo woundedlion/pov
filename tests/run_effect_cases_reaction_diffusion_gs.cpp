@@ -159,15 +159,7 @@ void run_effect_case_gs_staged_reseed_matches_synchronous() {
   HS_RUN(run_case, test_gs_staged_reseed_matches_synchronous);
 }
 
-} // namespace hs_test::effects_tests
-
-namespace hs_test::module_runners {
-
-/** @brief Runs the reaction diffusion gs effect cases.
- * @return Module failure count. */
-int run_reaction_diffusion_gs_tests() {
-  using namespace effects_tests;
-  ModuleFixture fixture("effects");
+void run_reaction_diffusion_gs_cases() {
   run_effect_case_gs_seed_palettes_and_pigment_transport();
   run_effect_case_gs_sparse_pigment_matches_dense();
   run_effect_case_gs_direct_draw_matches_grid();
@@ -207,6 +199,17 @@ int run_reaction_diffusion_gs_tests() {
     run_effect_case_gs_dissolve_clears_and_reseeds();
     run_effect_case_gs_staged_reseed_matches_synchronous();
   }
+}
+
+} // namespace hs_test::effects_tests
+
+namespace hs_test::module_runners {
+
+/** @brief Runs the reaction diffusion gs effect cases.
+ * @return Module failure count. */
+int run_reaction_diffusion_gs_tests() {
+  ModuleFixture fixture("effects");
+  effects_tests::run_reaction_diffusion_gs_cases();
   return fixture.result();
 }
 

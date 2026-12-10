@@ -75,15 +75,7 @@ void run_effect_case_bz_lattice_basis_matches_rotated_lattice() {
   HS_RUN(run_case, test_bz_lattice_basis_matches_rotated_lattice);
 }
 
-} // namespace hs_test::effects_tests
-
-namespace hs_test::module_runners {
-
-/** @brief Runs the reaction diffusion bz effect cases.
- * @return Module failure count. */
-int run_reaction_diffusion_bz_tests() {
-  using namespace effects_tests;
-  ModuleFixture fixture("effects");
+void run_reaction_diffusion_bz_cases() {
   run_effect_case_bz_q16_roundtrip();
   run_effect_case_bz_ordered_neighbors();
   run_effect_case_bz_advance_species_signs_and_clamp();
@@ -100,6 +92,17 @@ int run_reaction_diffusion_bz_tests() {
   run_effect_case_bz_slabs_shade_the_field_after_their_substep();
   run_effect_case_bz_segmented_slabs_match_full_frame();
   run_effect_case_bz_lattice_basis_matches_rotated_lattice();
+}
+
+} // namespace hs_test::effects_tests
+
+namespace hs_test::module_runners {
+
+/** @brief Runs the reaction diffusion bz effect cases.
+ * @return Module failure count. */
+int run_reaction_diffusion_bz_tests() {
+  ModuleFixture fixture("effects");
+  effects_tests::run_reaction_diffusion_bz_cases();
   return fixture.result();
 }
 

@@ -295,9 +295,7 @@ inline void test_growing_ring_progress_follows_supplied_basis() {
   using AA = Filter::Screen::AntiAlias<W, H>;
   using Hole = Filter::World::Hole;
   constexpr float ORIGIN = 2.3f;
-  const math::Basis basis = math::make_basis(
-      math::make_rotation(math::Vector(0.3f, -0.5f, 0.8f).normalized(), 0.9f),
-      math::Vector(0.4f, 0.7f, -0.6f).normalized());
+  const math::Basis basis = oblique_ring_basis();
   struct Span {
     float start; ///< Frame-start radius.
     float end;   ///< Frame-end radius.

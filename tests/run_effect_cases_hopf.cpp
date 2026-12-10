@@ -23,6 +23,12 @@ void run_effect_case_hopf_trail_trim_keeps_a_segment() {
   HS_RUN(run_case, test_hopf_trail_trim_keeps_a_segment);
 }
 
+void run_hopf_cases() {
+  run_effect_case_hopf_temporal_trail_oracle();
+  run_effect_case_hopf_projection_math();
+  run_effect_case_hopf_trail_trim_keeps_a_segment();
+}
+
 } // namespace hs_test::effects_tests
 
 namespace hs_test::module_runners {
@@ -30,11 +36,8 @@ namespace hs_test::module_runners {
 /** @brief Runs the hopf effect cases.
  * @return Module failure count. */
 int run_hopf_tests() {
-  using namespace effects_tests;
   ModuleFixture fixture("effects");
-  run_effect_case_hopf_temporal_trail_oracle();
-  run_effect_case_hopf_projection_math();
-  run_effect_case_hopf_trail_trim_keeps_a_segment();
+  effects_tests::run_hopf_cases();
   return fixture.result();
 }
 

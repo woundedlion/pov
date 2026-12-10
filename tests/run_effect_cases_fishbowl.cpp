@@ -39,15 +39,7 @@ void run_effect_case_fishbowl_scratch_estimate_covers_peak() {
   HS_RUN(run_case, test_fishbowl_scratch_estimate_covers_peak);
 }
 
-} // namespace hs_test::effects_tests
-
-namespace hs_test::module_runners {
-
-/** @brief Runs the fishbowl effect cases.
- * @return Module failure count. */
-int run_fishbowl_tests() {
-  using namespace effects_tests;
-  ModuleFixture fixture("effects");
+void run_fishbowl_cases() {
   run_effect_case_fishbowl_snapshot_admission();
   run_effect_case_fishbowl_preset_restores_params();
   run_effect_case_fishbowl_fire_duty_cycle();
@@ -55,6 +47,17 @@ int run_fishbowl_tests() {
   run_effect_case_fishbowl_adaptive_midpoint();
   run_effect_case_fishbowl_temporal_trail_oracle();
   run_effect_case_fishbowl_scratch_estimate_covers_peak();
+}
+
+} // namespace hs_test::effects_tests
+
+namespace hs_test::module_runners {
+
+/** @brief Runs the fishbowl effect cases.
+ * @return Module failure count. */
+int run_fishbowl_tests() {
+  ModuleFixture fixture("effects");
+  effects_tests::run_fishbowl_cases();
   return fixture.result();
 }
 

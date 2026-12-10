@@ -199,6 +199,15 @@ inline void test_scan_pulls_back_through_replicas() {
       200);
 }
 
+/** @brief Finds the filled pole of a star.
+ * @param star Shape to probe.
+ * @param normal Candidate pole.
+ * @return The normal or its antipode, whichever is inside the star. */
+inline math::Vector star_interior(const SDF::Star &star,
+                                  const math::Vector &normal) {
+  return SDF::distance_of(star, normal).dist < 0.0f ? normal : -normal;
+}
+
 /**
  * @brief A scan through World::OrientSlice turns each part of a shape by the
  *        pose of the slice it lies in, at frame time and column time.
@@ -228,8 +237,7 @@ inline void test_scan_pulls_back_through_orient_slice() {
   const Filter::World::OrientSlice selector(
       std::span<const math::Orientation<>>(slices), math::Y_AXIS);
   const auto slice_of = [&](const SDF::Star &star, const math::Vector &normal) {
-    const bool at_normal = SDF::distance_of(star, normal).dist < 0.0f;
-    return selector.slice_of(at_normal ? normal : -normal);
+    return selector.slice_of(star_interior(star, normal));
   };
   const size_t south_slice = slice_of(south_star, PULLED_SOUTH);
   HS_EXPECT_NE(south_slice, slice_of(north_star, PULLED_NORTH));
@@ -325,8 +333,7 @@ inline void test_scan_pulls_back_orient_slice_under_column_basis() {
                             const math::Quaternion &q) {
     const math::Basis basis = math::make_basis(q, normal);
     const SDF::Star star(Render::Star(basis, SLICE_STAR_RADIUS, 5));
-    const bool at_normal = SDF::distance_of(star, basis.v).dist < 0.0f;
-    return selector.slice_of(at_normal ? basis.v : -basis.v);
+    return selector.slice_of(star_interior(star, basis.v));
   };
   HS_EXPECT_NE(slice_of(PULLED_SOUTH, motion.current),
                slice_of(PULLED_NORTH, motion.current));
@@ -424,8 +431,7 @@ inline void test_scan_pulls_back_through_later_and_identity_stages() {
   const SDF::Star south_star(Render::Star(sb, SLICE_STAR_RADIUS, 5));
   const SDF::Star north_star(Render::Star(nb, SLICE_STAR_RADIUS, 5));
   const auto slice_of = [&](const SDF::Star &star, const math::Vector &n) {
-    const bool at_normal = SDF::distance_of(star, n).dist < 0.0f;
-    return selector.slice_of(math::rotate(at_normal ? n : -n, turn));
+    return selector.slice_of(math::rotate(star_interior(star, n), turn));
   };
   HS_EXPECT_NE(slice_of(south_star, PULLED_SOUTH),
                slice_of(north_star, PULLED_NORTH));

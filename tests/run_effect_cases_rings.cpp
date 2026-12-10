@@ -44,15 +44,7 @@ void run_effect_case_ring_shower_white_box_check_radius_endpoints() {
   HS_RUN(RingShowerWhiteBox::check_radius_endpoints);
 }
 
-} // namespace hs_test::effects_tests
-
-namespace hs_test::module_runners {
-
-/** @brief Runs the rings effect cases.
- * @return Module failure count. */
-int run_rings_tests() {
-  using namespace effects_tests;
-  ModuleFixture fixture("effects");
+void run_rings_cases() {
   run_effect_case_ring_shower_white_box_check_temporal_rings();
   run_effect_case_thrusters_white_box_check_temporal_rings();
   run_effect_case_thrusters_white_box_check_warp_endpoints();
@@ -61,6 +53,17 @@ int run_rings_tests() {
   run_effect_case_thrusters_white_box_check_fifo_evicts_the_oldest_pair();
   run_effect_case_thrusters_white_box_check_expired_slots_retire_by_pair();
   run_effect_case_ring_shower_white_box_check_radius_endpoints();
+}
+
+} // namespace hs_test::effects_tests
+
+namespace hs_test::module_runners {
+
+/** @brief Runs the rings effect cases.
+ * @return Module failure count. */
+int run_rings_tests() {
+  ModuleFixture fixture("effects");
+  effects_tests::run_rings_cases();
   return fixture.result();
 }
 

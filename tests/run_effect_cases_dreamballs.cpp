@@ -66,15 +66,7 @@ void run_effect_case_dreamballs_select_mid_fade_out_respawns() {
   HS_RUN(run_case, test_dreamballs_select_mid_fade_out_respawns);
 }
 
-} // namespace hs_test::effects_tests
-
-namespace hs_test::module_runners {
-
-/** @brief Runs the dreamballs effect cases.
- * @return Module failure count. */
-int run_dreamballs_tests() {
-  using namespace effects_tests;
-  ModuleFixture fixture("effects");
+void run_dreamballs_cases() {
   run_effect_case_dreamballs_temporal_source_oracle();
   run_effect_case_dreamballs_column_work_is_bounded();
   run_effect_case_dream_balls_white_box_check_orbit_bounds();
@@ -91,6 +83,17 @@ int run_dreamballs_tests() {
     run_effect_case_dreamballs_select_mid_fade_in_finishes_fade();
     run_effect_case_dreamballs_select_mid_fade_out_respawns();
   }
+}
+
+} // namespace hs_test::effects_tests
+
+namespace hs_test::module_runners {
+
+/** @brief Runs the dreamballs effect cases.
+ * @return Module failure count. */
+int run_dreamballs_tests() {
+  ModuleFixture fixture("effects");
+  effects_tests::run_dreamballs_cases();
   return fixture.result();
 }
 

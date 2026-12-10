@@ -737,9 +737,9 @@ inline void test_distorted_ring_cull_covers_interior_high_freq() {
       // The knot overload's exact distance widens the interior toward the
       // band edges.
       constexpr int LUT_N = 256;
-      float knots[LUT_N + 1];
-      for (int k = 0; k <= LUT_N; ++k)
-        knots[k] = shift(static_cast<float>(k % LUT_N) / LUT_N);
+      float knots[LUT_N];
+      for (int k = 0; k < LUT_N; ++k)
+        knots[k] = shift(static_cast<float>(k) / LUT_N);
       SDF::KnotPrefilter poly_pf;
       SDF::DistortedRing poly(Render::Ring(basis, /*radius=*/0.6f),
                               /*thickness=*/0.12f, knots, LUT_N, poly_pf);
@@ -749,8 +749,8 @@ inline void test_distorted_ring_cull_covers_interior_high_freq() {
   }
 
   constexpr int ASYM_LUT_N = 64;
-  float asymmetric[ASYM_LUT_N + 1];
-  for (int k = 0; k <= ASYM_LUT_N; ++k)
+  float asymmetric[ASYM_LUT_N];
+  for (int k = 0; k < ASYM_LUT_N; ++k)
     asymmetric[k] =
         0.075f + 0.1f * sinf(6.0f * math::PI_F * (k % ASYM_LUT_N) / ASYM_LUT_N);
   math::Basis basis =

@@ -224,14 +224,6 @@ inline void test_ring_draw_accepts_direct_sink() {
   HS_EXPECT_GT(count_lit_canvas(fx), size_t{0});
 }
 
-/** @brief Off-axis frame shared by the supplied-basis ring tests.
- * @return A basis whose axes are all oblique to the canvas axes. */
-inline math::Basis oblique_ring_basis() {
-  return math::make_basis(
-      math::make_rotation(math::Vector(0.3f, -0.5f, 0.8f).normalized(), 0.9f),
-      math::Vector(0.4f, 0.7f, -0.6f).normalized());
-}
-
 /**
  * @brief Checks one sampled ring against the supplied-basis rule: v0 is the
  *        sample fraction, the position is the analytic point at that progress,

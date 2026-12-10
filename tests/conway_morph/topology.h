@@ -151,6 +151,30 @@ inline void edge_sweep_interval(const ConwayGraph::EdgeSpec &e, float &t_lo,
   t_hi = ConwayGraph::clamp_edge_endpoint(e, e.t_to);
 }
 
+/// @brief Face connectivity captured at the start of a sweep.
+struct SweepOpening {
+  /// @brief Captures the opening face connectivity.
+  /// @param mesh Opening sample.
+  void record(const PolyMesh &mesh) {
+    counts.assign(mesh.face_counts.begin(), mesh.face_counts.end());
+    indices.assign(mesh.faces.begin(), mesh.faces.end());
+  }
+
+  /// @brief Checks the sample against the opening face connectivity.
+  /// @param mesh Sample to compare.
+  void expect_same(const PolyMesh &mesh) const {
+    HS_EXPECT_TRUE(std::equal(counts.begin(), counts.end(),
+                              mesh.face_counts.begin(),
+                              mesh.face_counts.end()));
+    HS_EXPECT_TRUE(std::equal(indices.begin(), indices.end(),
+                              mesh.faces.begin(), mesh.faces.end()));
+  }
+
+private:
+  std::vector<uint8_t> counts;
+  std::vector<uint16_t> indices;
+};
+
 /**
  * @brief Verifies every edge holds constant topology across its sweep:
  *        fixed V/F/I, two-face edge incidence, Euler characteristic 2,
@@ -171,8 +195,7 @@ inline void test_edge_sweeps_hold_topology() {
     edge_sweep_interval(e, t_lo, t_hi);
 
     size_t v0 = 0;
-    std::vector<uint8_t> opening_counts;
-    std::vector<uint16_t> opening_indices;
+    SweepOpening opening;
     for (int s = 0; s < SWEEP_SAMPLES; ++s) {
       const float u = static_cast<float>(s) / (SWEEP_SAMPLES - 1);
       const float t = t_lo + (t_hi - t_lo) * u;
@@ -184,18 +207,12 @@ inline void test_edge_sweeps_hold_topology() {
 
       if (s == 0) {
         v0 = out.vertices.size();
-        opening_counts.assign(out.face_counts.begin(), out.face_counts.end());
-        opening_indices.assign(out.faces.begin(), out.faces.end());
-        expect_op_counts(v0, opening_counts.size(), opening_indices.size(),
+        opening.record(out);
+        expect_op_counts(v0, out.face_counts.size(), out.faces.size(),
                          morph_op_counts(e.op, seed));
       } else {
         HS_EXPECT_EQ(out.vertices.size(), v0);
-        HS_EXPECT_TRUE(std::equal(opening_counts.begin(), opening_counts.end(),
-                                  out.face_counts.begin(),
-                                  out.face_counts.end()));
-        HS_EXPECT_TRUE(std::equal(opening_indices.begin(),
-                                  opening_indices.end(), out.faces.begin(),
-                                  out.faces.end()));
+        opening.expect_same(out);
       }
       for (size_t fi = 0; fi < out.face_counts.size(); ++fi)
         HS_EXPECT_TRUE(out.face_counts[fi] >= 3);

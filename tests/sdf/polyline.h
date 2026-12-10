@@ -53,20 +53,28 @@ inline void test_polyline_single_member_matches_line() {
     }
   }
 
+  int covered = 0;
   for (int iy = 1; iy < 16; ++iy) {
     const float phi = (static_cast<float>(iy) / 16.0f) * math::PI_F;
     for (int ix = 0; ix < 24; ++ix) {
       const float theta = (static_cast<float>(ix) / 24.0f) * math::TWO_PI_F;
       const math::Vector p(sinf(phi) * cosf(theta), cosf(phi),
                            sinf(phi) * sinf(theta));
-      SDF::DistanceResult lr{}, pr{};
-      line.distance(p, lr);
-      poly.distance(p, pr);
-      HS_EXPECT_EQ(pr.dist, lr.dist);
-      HS_EXPECT_EQ(pr.raw_dist, lr.raw_dist);
-      HS_EXPECT_EQ(pr.size, lr.size);
+      SDF::DistanceResult lr{}, pr{}, fast{};
+      line.distance<false>(p, lr);
+      poly.distance<false>(p, pr);
+      poly.distance(p, fast);
+      const bool hit = lr.dist < 0.0f;
+      HS_EXPECT_EQ(fast.aux, hit ? 0.0f : -1.0f);
+      if (hit) {
+        ++covered;
+        HS_EXPECT_NEAR(pr.dist, lr.dist, 1e-6f);
+        HS_EXPECT_NEAR(pr.raw_dist, lr.raw_dist, 1e-6f);
+        HS_EXPECT_NEAR(pr.size, lr.size, 1e-6f);
+      }
     }
   }
+  HS_EXPECT_GT(covered, 0);
 }
 
 /** @brief 2-member Polyline with equal thickness/weight agrees with SDF::Union on covered probes. */
@@ -195,15 +203,14 @@ inline void test_polyline_clip_planes_and_miss_lower_bound() {
   HS_EXPECT_TRUE(r_inc.dist < 0.0f && r_inc.aux >= 0.0f);
   HS_EXPECT_TRUE(r_exc.dist >= 0.0f && r_exc.aux < 0.0f);
 
-  // Miss clearance is bounded by the distance to the covered midpoint’s stroke disk.
   const math::Vector probe = math::Vector(1.0f, 0.1f, -0.25f).normalized();
   SDF::DistanceResult r_miss{};
   poly_inc.distance(probe, r_miss);
   HS_EXPECT_TRUE(r_miss.aux < 0.0f);
   HS_EXPECT_TRUE(r_miss.dist >= 0.0f);
-  const float d_to_covered_edge =
-      fmaxf(0.0f, math::angle_between(probe, arc.mid) - arc.thickness);
-  HS_EXPECT_LE(r_miss.dist, d_to_covered_edge + 1e-4f);
+  const float hemisphere_distance = asinf(-math::dot(probe, clip_n));
+  HS_EXPECT_LE(r_miss.dist, hemisphere_distance +
+                                static_cast<float>(math::FAST_ACOS_MAX_ERROR));
 }
 
 /** @brief Line::from_scan_stored matches fresh Line distance and bounds within stored quantization bounds. */

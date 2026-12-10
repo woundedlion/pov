@@ -483,6 +483,7 @@ inline void expect_segments_match_single_engine(int draws, auto &&setup) {
   });
   int mismatches = 0;
   int compared = 0;
+  int lit = 0;
   for (const Segment &segment : SEGMENTS)
     render(segment, [&](const FX &engine, int draw) {
       for (int column = segment.x0 - segment.margin;
@@ -490,11 +491,14 @@ inline void expect_segments_match_single_engine(int draws, auto &&setup) {
         const int x = (column + W) % W;
         for (int y = 0; y < H; ++y) {
           ++compared;
-          mismatches += engine.get_pixel(x, y) != single[draw][y * W + x];
+          const Pixel reference = single[draw][y * W + x];
+          lit += !is_black(reference);
+          mismatches += engine.get_pixel(x, y) != reference;
         }
       }
     });
   HS_EXPECT_EQ(compared, draws * (W + 16) * H);
+  HS_EXPECT_GT(lit, 0);
   HS_EXPECT_EQ(mismatches, 0);
 }
 

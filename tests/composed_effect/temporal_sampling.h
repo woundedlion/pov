@@ -501,20 +501,13 @@ inline void test_temporal_clock_sampling() {
         const float fraction = column / 144.0f;
         const auto actual = sampler.at(fraction);
         const auto expected = sample_frame_reference(from, to, fraction);
-        const auto check_rotation = [](const math::Quaternion &a,
-                                       const math::Quaternion &b) {
-          HS_EXPECT_NEAR(a.r, b.r, 1e-7f);
-          HS_EXPECT_NEAR(a.v.x, b.v.x, 1e-7f);
-          HS_EXPECT_NEAR(a.v.y, b.v.y, 1e-7f);
-          HS_EXPECT_NEAR(a.v.z, b.v.z, 1e-7f);
-        };
         HS_EXPECT_EQ(actual.palette_mapping.exact,
                      expected.palette_mapping.exact);
         HS_EXPECT_TRUE(actual.palette_mapping.values ==
                        expected.palette_mapping.values);
-        check_rotation(actual.projection_conjugate,
-                       expected.projection_conjugate);
-        check_rotation(actual.outer_conjugate, expected.outer_conjugate);
+        HS_EXPECT_QUAT(actual.projection_conjugate,
+                       expected.projection_conjugate, 1e-7f);
+        HS_EXPECT_QUAT(actual.outer_conjugate, expected.outer_conjugate, 1e-7f);
         HS_EXPECT_NEAR(actual.palette_oscillation_phase,
                        expected.palette_oscillation_phase, 0.0f);
         actual.params.visit([&]<typename Resource>(const auto &family) {

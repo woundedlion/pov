@@ -36,15 +36,12 @@ struct RecipeLegLengths : Animation::RecipeBuild<RecipeLegLengths, 1, 1> {
 using ConwayGraph::T_EPS;
 
 /**
- * @brief Classifies a mesh's faces by topology in scratch arenas reclaimed on
- *        return.
+ * @brief Classifies a mesh's faces by topology on the global scratch arenas.
  * @tparam M Mesh type accepted by MeshOps::classify_faces_by_topology.
  * @param mesh Mesh to classify.
  * @param target Arena receiving the topology keys.
  */
 template <typename M> inline void classify_in_scratch(M &mesh, Arena &target) {
-  ScratchScope ta(scratch_arena_a);
-  ScratchScope tb(scratch_arena_b);
   MeshOps::classify_faces_by_topology(mesh, scratch_arena_a, scratch_arena_b,
                                       target);
 }

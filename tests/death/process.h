@@ -47,38 +47,21 @@ inline const char *child_capture_path() {
   return path.c_str();
 }
 
-/**
- * @brief Loads the tail of the capture file into child_output().
- * @details Keeps the last CHILD_OUTPUT_CAP-1 bytes, where a trapping child's
- *          breadcrumb lands.
- */
-inline void load_child_output() {
-  char *buf = child_output();
-  buf[0] = '\0';
-#pragma clang diagnostic push
-#pragma clang diagnostic ignored "-Wdeprecated-declarations"
-  std::FILE *f = std::fopen(child_capture_path(), "rb");
-#pragma clang diagnostic pop
-  if (!f)
-    return;
-  if (std::fseek(f, 0, SEEK_END) == 0) {
-    const long size = std::ftell(f);
-    if (size > 0) {
-      const long CAP = static_cast<long>(CHILD_OUTPUT_CAP) - 1;
-      const long keep = size < CAP ? size : CAP;
-      if (std::fseek(f, size - keep, SEEK_SET) == 0)
-        buf[std::fread(buf, 1, static_cast<size_t>(keep), f)] = '\0';
-    }
-  }
-  std::fclose(f);
-}
-
-/** @brief Reads the entire determinism child capture.
+/** @brief Reads the entire child capture.
  * @return Captured output, empty if unreadable. */
 inline std::string read_child_capture() {
   std::ifstream capture(child_capture_path(), std::ios::binary);
   return {std::istreambuf_iterator<char>(capture),
           std::istreambuf_iterator<char>()};
+}
+
+/** @brief Loads the tail of the capture file into child_output(). */
+inline void load_child_output() {
+  const std::string capture = read_child_capture();
+  const size_t keep = std::min(capture.size(), CHILD_OUTPUT_CAP - 1);
+  char *buf = child_output();
+  capture.copy(buf, keep, capture.size() - keep);
+  buf[keep] = '\0';
 }
 
 /**

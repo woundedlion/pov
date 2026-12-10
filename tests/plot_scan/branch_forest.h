@@ -488,7 +488,7 @@ inline void test_branch_forest_column_time_continuation_matches_single_run() {
   matches(forward);
 }
 
-/** @brief Spinning columns match the frozen reference, show continued growth and exercise the Mobius fallback. */
+/** @brief Orient and Mobius columns match frozen references, and spinning columns show growth. */
 inline void test_branch_forest_column_time_spin_growth_and_mobius() {
   constexpr int W = 144, H = 72;
   const ScopedTemporalSampling sampling(true);
@@ -510,11 +510,61 @@ inline void test_branch_forest_column_time_spin_growth_and_mobius() {
   for (int f = 0; f < 5; ++f)
     forest->advance(1.0f);
 
+  using AA = Filter::Screen::AntiAlias<W, H>;
+  const auto expect_frozen_columns = [&](const std::vector<Pixel> &frame,
+                                         Pixel color, bool faded,
+                                         int max_mismatched_cols,
+                                         auto world_at) {
+    int mismatched_cols = 0;
+    int reference_lit = 0;
+    for (int col = 0; col < W; ++col) {
+      const float col_t = Spacetime::SamplingSurface<W>::time(col);
+      StubEffect ref_fx(W, H);
+      ref_fx.set_clip(0, H, col, col + 1);
+      Canvas ref_cv(ref_fx);
+      Pipeline<W, H, AA> ref_pipe{AA()};
+      const uint32_t eval_q8 =
+          forest->frame_start_q8() +
+          static_cast<uint32_t>(std::lroundf(
+              col_t * static_cast<float>(forest->frame_end_q8() -
+                                         forest->frame_start_q8())));
+      const auto world = world_at(col_t);
+      Plot::BranchChainMeta bmeta{};
+      auto bind = [&](const Plot::BranchChainMeta &m) { bmeta = m; };
+      auto fsh = [&](const math::Vector &, Fragment &f) {
+        const float age = f.v1 + bmeta.frame_span_frames;
+        const float a = branch_forest_detail::chain_alpha<
+            branch_forest_detail::TestForest<W>>(age, bmeta.life_frames,
+                                                 bmeta.fade_curve, faded);
+        f.color = Color4(color, a);
+      };
+      Plot::BranchForest::draw_frame_time<W, H, 32, false>(
+          *forest, ref_pipe, ref_cv, bind, fsh, eval_q8, world);
+      const auto timed_lit = [&](int y) {
+        return !is_black(frame[size_t(y) * W + col]);
+      };
+      const auto ref_lit = [&](int y) { return !is_black(ref_cv(col, y)); };
+      bool mismatch = false;
+      for (int y = 0; y < H; ++y) {
+        reference_lit += ref_lit(y);
+        bool timed_near = false, ref_near = false;
+        for (int row = std::max(0, y - 1); row < std::min(H, y + 2); ++row) {
+          timed_near |= timed_lit(row);
+          ref_near |= ref_lit(row);
+        }
+        mismatch |= (timed_lit(y) && !ref_near) || (ref_lit(y) && !timed_near);
+      }
+      mismatched_cols += mismatch;
+    }
+    HS_EXPECT_GT(reference_lit, 0);
+    // Allow isolated differences at the two arm seams and the growth front.
+    HS_EXPECT_LE(mismatched_cols, max_mismatched_cols);
+  };
+
   // Spin + settled match against a frozen per-column orientation oracle.
   {
     math::Orientation<> orient(math::Quaternion{});
     orient.push(math::make_rotation(math::Y_AXIS, 0.25f));
-    using AA = Filter::Screen::AntiAlias<W, H>;
     using TimedPipe = Pipeline<W, H, Filter::World::Orient, AA>;
     TimedPipe timed{Filter::World::Orient(orient), AA()};
     timed.init_storage(persistent_arena);
@@ -538,52 +588,12 @@ inline void test_branch_forest_column_time_spin_growth_and_mobius() {
     const uint64_t energy = frame_energy(frame1);
     HS_EXPECT_GT(energy, uint64_t{0});
 
-    // Frozen column reference: each column col sees rigid pose at t(col).
-    int mismatched_cols = 0;
-    int reference_lit = 0;
-    for (int col = 0; col < W; ++col) {
-      const float col_t = Spacetime::SamplingSurface<W>::time(col);
-      StubEffect ref_fx(W, H);
-      ref_fx.set_clip(0, H, col, col + 1);
-      Canvas ref_cv(ref_fx);
-      Pipeline<W, H, AA> ref_pipe{AA()};
-      const uint32_t eval_q8 =
-          forest->frame_start_q8() +
-          static_cast<uint32_t>(std::lroundf(
-              col_t * static_cast<float>(forest->frame_end_q8() -
-                                         forest->frame_start_q8())));
-      const math::RotationMatrix col_rot(orient.sample(col_t));
-      Plot::BranchChainMeta bmeta{};
-      auto bind = [&](const Plot::BranchChainMeta &m) { bmeta = m; };
-      auto fsh = [&](const math::Vector &, Fragment &f) {
-        const float age = f.v1 + bmeta.frame_span_frames;
-        const float a = branch_forest_detail::chain_alpha<
-            branch_forest_detail::TestForest<W>>(age, bmeta.life_frames,
-                                                 bmeta.fade_curve);
-        f.color = Color4(Pixel(60000, 45000, 20000), a);
-      };
-      Plot::BranchForest::draw_frame_time<W, H, 32, false>(
-          *forest, ref_pipe, ref_cv, bind, fsh, eval_q8,
-          [&](const math::Vector &v) { return col_rot.apply(v); });
-      const auto timed_lit = [&](int y) {
-        return !is_black(frame1[size_t(y) * W + col]);
-      };
-      const auto ref_lit = [&](int y) { return !is_black(ref_cv(col, y)); };
-      bool mismatch = false;
-      for (int y = 0; y < H; ++y) {
-        reference_lit += ref_lit(y);
-        bool timed_near = false, ref_near = false;
-        for (int row = std::max(0, y - 1); row < std::min(H, y + 2); ++row) {
-          timed_near |= timed_lit(row);
-          ref_near |= ref_lit(row);
-        }
-        mismatch |= (timed_lit(y) && !ref_near) || (ref_lit(y) && !timed_near);
-      }
-      mismatched_cols += mismatch;
-    }
-    HS_EXPECT_GT(reference_lit, 0);
-    // Allow isolated differences at the two arm seams and the growth front.
-    HS_EXPECT_LE(mismatched_cols, 4);
+    expect_frozen_columns(
+        frame1, Pixel(60000, 45000, 20000), true, 4, [&](float col_t) {
+          const math::RotationMatrix rotation(orient.sample(col_t));
+          return
+              [rotation](const math::Vector &v) { return rotation.apply(v); };
+        });
 
     forest->advance(1.0f);
     orient.push(math::make_rotation(math::Y_AXIS, 0.50f));
@@ -606,10 +616,7 @@ inline void test_branch_forest_column_time_spin_growth_and_mobius() {
     mp = math::mobius_exp(flow, 0.35f);
     placement.advance();
 
-    using AA = Filter::Screen::AntiAlias<W, H>;
     using MobiusPipe = Pipeline<W, H, Filter::World::Mobius, AA>;
-    StubEffect effect(W, H);
-    Canvas canvas(effect);
     MobiusPipe mobius_pipe{Filter::World::Mobius(placement), AA()};
     Pipeline<W, H, AA> sink{AA()};
 
@@ -620,10 +627,21 @@ inline void test_branch_forest_column_time_spin_growth_and_mobius() {
           age_start + time, attr.life_frames, attr.fade_curve(), false);
       return Color4(Pixel(65535, 30000, 45000), a);
     };
-    Plot::BranchForest::draw_column_time<W, H, 128, 32, 4, false>(
-        *forest, mobius_pipe, sink, canvas, col_shade);
-    const std::vector<Pixel> mframe(canvas.data(), canvas.data() + W * H);
+    std::vector<Pixel> mframe;
+    {
+      StubEffect effect(W, H);
+      Canvas canvas(effect);
+      Plot::BranchForest::draw_column_time<W, H, 128, 32, 4, false>(
+          *forest, mobius_pipe, sink, canvas, col_shade);
+      mframe.assign(canvas.data(), canvas.data() + W * H);
+    }
     HS_EXPECT_GT(frame_energy(mframe), uint64_t{0});
+    // The frozen oracle joins mapped nodes with great-circle chords.
+    expect_frozen_columns(
+        mframe, Pixel(65535, 30000, 45000), false, 8, [&](float col_t) {
+          const auto map = placement.at(col_t);
+          return [map](const math::Vector &v) { return map.to_display(v); };
+        });
   }
 }
 

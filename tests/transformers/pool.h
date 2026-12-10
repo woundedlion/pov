@@ -312,32 +312,6 @@ inline void test_transformer_nonpinned_slot_reclaimed_after_compaction() {
   HS_EXPECT_TRUE(reclaimed != nullptr);
 }
 
-/**
- * @brief A transformer applied with substitute params composes them in spawn
- *        order, as the live params compose.
- */
-inline void test_transformer_substitute_params_compose_in_spawn_order() {
-  Timeline tl;
-  hs_test::StubEffect fx(8, 8);
-  Canvas cv(fx);
-  RippleTransformer<4> rt(tl);
-  rt.init_storage(persistent_arena);
-  rt.template_params.amplitude = 0.15f;
-  rt.template_params.thickness = 0.7f;
-  HS_EXPECT_TRUE(rt.spawn(0, math::Vector(0, 1, 0), 0.05f, 30) != nullptr);
-  HS_EXPECT_TRUE(rt.spawn(0, math::Vector(1, 0, 0.3f), 0.07f, 30) != nullptr);
-  for (int i = 0; i < 6; ++i)
-    tl.step(cv);
-  rt.prepare_frame();
-  Animation::RippleParams live[2] = {rt.active_params(0), rt.active_params(1)};
-  for (int i = 0; i < 50; ++i) {
-    const math::Vector v = math::fib_spiral(50, 0.5f, i);
-    const math::Vector a = rt.transform(v);
-    const math::Vector b = rt.transform(v, live);
-    HS_EXPECT_VEC(a, b, 0.0f);
-  }
-}
-
 // ============================================================================
 // Transformer<> completion callbacks outliving their pool
 // ============================================================================

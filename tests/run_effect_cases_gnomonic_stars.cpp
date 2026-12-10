@@ -23,6 +23,12 @@ void run_effect_case_gnomonicstars_stars_drift_from_last_draw() {
   HS_RUN(run_case, test_gnomonicstars_stars_drift_from_last_draw);
 }
 
+void run_gnomonic_stars_cases() {
+  run_effect_case_gnomonicstars_radius_px_covers_both_axes();
+  run_effect_case_gnomonicstars_spiral_cache_invalidation();
+  run_effect_case_gnomonicstars_stars_drift_from_last_draw();
+}
+
 } // namespace hs_test::effects_tests
 
 namespace hs_test::module_runners {
@@ -30,11 +36,8 @@ namespace hs_test::module_runners {
 /** @brief Runs the gnomonic stars effect cases.
  * @return Module failure count. */
 int run_gnomonic_stars_tests() {
-  using namespace effects_tests;
   ModuleFixture fixture("effects");
-  run_effect_case_gnomonicstars_radius_px_covers_both_axes();
-  run_effect_case_gnomonicstars_spiral_cache_invalidation();
-  run_effect_case_gnomonicstars_stars_drift_from_last_draw();
+  effects_tests::run_gnomonic_stars_cases();
   return fixture.result();
 }
 

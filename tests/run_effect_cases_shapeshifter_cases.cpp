@@ -19,6 +19,11 @@ void run_effect_case_shapeshifter_slider_selections_render() {
   HS_RUN(run_case, test_shapeshifter_slider_selections_render);
 }
 
+void run_shapeshifter_cases_cases() {
+  run_effect_case_shapeshifter_preset_defaults();
+  run_effect_case_shapeshifter_slider_selections_render();
+}
+
 } // namespace hs_test::effects_tests
 
 namespace hs_test::module_runners {
@@ -26,10 +31,8 @@ namespace hs_test::module_runners {
 /** @brief Runs the shapeshifter effect cases.
  * @return Module failure count. */
 int run_shapeshifter_cases_tests() {
-  using namespace effects_tests;
   ModuleFixture fixture("effects");
-  run_effect_case_shapeshifter_preset_defaults();
-  run_effect_case_shapeshifter_slider_selections_render();
+  effects_tests::run_shapeshifter_cases_cases();
   return fixture.result();
 }
 

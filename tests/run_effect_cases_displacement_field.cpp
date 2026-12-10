@@ -125,15 +125,7 @@ void run_effect_case_displacement_field_ball_pool_drains_to_noise() {
 void run_effect_case_displacement_field_ball_spans_match_field() {
   HS_RUN(run_case, test_displacement_field_ball_spans_match_field);
 }
-} // namespace hs_test::effects_tests
-
-namespace hs_test::module_runners {
-
-/** @brief Runs the displacement field effect cases.
- * @return Module failure count. */
-int run_displacement_field_tests() {
-  using namespace effects_tests;
-  ModuleFixture fixture("effects");
+void run_displacement_field_cases() {
   run_effect_case_displacement_field_retained_history_resets();
   run_effect_case_displacement_field_lazy_hue_table_matches_eager();
   run_effect_case_displacement_field_hue_table_bind_clears_knots();
@@ -165,6 +157,17 @@ int run_displacement_field_tests() {
     run_effect_case_displacement_field_ball_pool_drains_to_noise();
     run_effect_case_displacement_field_ball_spans_match_field();
   }
+}
+
+} // namespace hs_test::effects_tests
+
+namespace hs_test::module_runners {
+
+/** @brief Runs the displacement field effect cases.
+ * @return Module failure count. */
+int run_displacement_field_tests() {
+  ModuleFixture fixture("effects");
+  effects_tests::run_displacement_field_cases();
   return fixture.result();
 }
 

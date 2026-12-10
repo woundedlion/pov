@@ -230,14 +230,12 @@ inline void test_ripple_kernel_support_bands() {
 inline void test_ripple_kernel_angle_at_distance() {
   using namespace RippleKernel;
   Wave a;
-  a.cos_near = .2f;
-  a.cos_far = -.3f;
   a.amplitude = 0.13f;
   a.decay = 0.4f;
   HS_EXPECT_NEAR(angle_at_distance(a, 1.25f, 1.25f), 0.13f * std::exp(-0.5f),
                  2e-6f);
-  a.thickness = 1.0f;
-  HS_EXPECT_EQ(angle_at_distance(a, 1.25f, 1.0f), 0.0f);
+  a.thickness = 0.5f;
+  HS_EXPECT_EQ(angle_at_distance(a, 1.125f, 1.0f), 0.0f);
 }
 
 /** @brief Checks whether the ripple sampler accepts a table size.

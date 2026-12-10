@@ -141,8 +141,7 @@ check_step_leg_sweep(const char *tag, std::span<const StepLegSite> sites,
     PolyMesh seed = build_step_leg_seed(site, persist);
 
     SweepFingerprint first;
-    std::vector<uint8_t> opening_counts;
-    std::vector<uint16_t> opening_indices;
+    SweepOpening opening;
     Arena a(morph_target_buf, sizeof(morph_target_buf));
     Arena b(morph_temp_buf, sizeof(morph_temp_buf));
     for (int s = 0; s < samples; ++s) {
@@ -155,17 +154,11 @@ check_step_leg_sweep(const char *tag, std::span<const StepLegSite> sites,
       const SweepFingerprint fp = check_sweep_sample(out, a, b);
       if (s == 0) {
         first = fp;
-        opening_counts.assign(out.face_counts.begin(), out.face_counts.end());
-        opening_indices.assign(out.faces.begin(), out.faces.end());
+        opening.record(out);
         expect_op_counts(fp.v, fp.f, fp.i, counts(seed));
       } else {
         expect_same_fingerprint(fp, first);
-        HS_EXPECT_TRUE(std::equal(opening_counts.begin(), opening_counts.end(),
-                                  out.face_counts.begin(),
-                                  out.face_counts.end()));
-        HS_EXPECT_TRUE(std::equal(opening_indices.begin(),
-                                  opening_indices.end(), out.faces.begin(),
-                                  out.faces.end()));
+        opening.expect_same(out);
       }
     }
 

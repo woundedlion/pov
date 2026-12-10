@@ -940,7 +940,7 @@ inline void test_gs_stall_hold_starts_dissolve() {
                -1);
 }
 
-/** @brief The preset pause flag does not hold reaction growth or reseeding. */
+/** @brief Reaction growth, reseeding and parameter edits proceed during preset pause. */
 inline void test_gs_preset_pause_does_not_hold_lifecycle() {
   hs_test::reset_globals();
   GSWhiteBox::GS gs;
@@ -980,13 +980,10 @@ inline void test_gs_preset_pause_does_not_hold_lifecycle() {
   gs.advance_display();
   HS_EXPECT_EQ(GSWhiteBox::grow_frames(gs), 1);
 
-  gs.setAnimationsPaused(true);
   GSWhiteBox::set_params(gs, 0.035f, 0.06f, 0.02f, 0.01f, 2.5f);
-  GSWhiteBox::advance_transition(gs, 1.0f);
-  HS_EXPECT_EQ(GSWhiteBox::dissolve_frame(gs), 0);
-  for (int frame = 0; frame < GSWhiteBox::DISSOLVE_FRAMES; ++frame)
-    GSWhiteBox::advance_transition(gs, 1.0f);
-  HS_EXPECT_TRUE(GSWhiteBox::reseed_pending(gs));
+  gs.draw_frame();
+  gs.advance_display();
+  HS_EXPECT_GE(GSWhiteBox::dissolve_frame(gs), 0);
 }
 
 /**

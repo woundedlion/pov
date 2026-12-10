@@ -43,15 +43,7 @@ void run_effect_case_meshfeedback_preset_rotation_syncs_noise() {
   HS_RUN(run_case, test_meshfeedback_preset_rotation_syncs_noise);
 }
 
-} // namespace hs_test::effects_tests
-
-namespace hs_test::module_runners {
-
-/** @brief Runs the mesh feedback effect cases.
- * @return Module failure count. */
-int run_mesh_feedback_tests() {
-  using namespace effects_tests;
-  ModuleFixture fixture("effects");
+void run_mesh_feedback_cases() {
   run_effect_case_meshfeedback_temporal_source_oracle();
   run_effect_case_meshfeedback_stationary_timed_source();
   run_effect_case_meshfeedback_base_mesh_selector();
@@ -62,6 +54,17 @@ int run_mesh_feedback_tests() {
     run_effect_case_meshfeedback_preset_rotation_syncs_noise();
     run_effect_case_meshfeedback_all_presets_arm_cut_steps();
   }
+}
+
+} // namespace hs_test::effects_tests
+
+namespace hs_test::module_runners {
+
+/** @brief Runs the mesh feedback effect cases.
+ * @return Module failure count. */
+int run_mesh_feedback_tests() {
+  ModuleFixture fixture("effects");
+  effects_tests::run_mesh_feedback_cases();
   return fixture.result();
 }
 

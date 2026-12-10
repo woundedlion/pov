@@ -153,12 +153,15 @@ inline void test_edge_endpoints_match_registry() {
         check_equal_within_relax_gate(got, want);
         break;
       case EndRegime::VERTEX_MATCH:
+        HS_EXPECT_EQ(conway_tests::count_inward_winding(got), 0);
         check_equal_up_to_vertex_order(got, want, 1e-4f);
         break;
       case EndRegime::REGULAR:
+        HS_EXPECT_EQ(conway_tests::count_inward_winding(got), 0);
         check_regular_form(got, want, 1e-4f);
         break;
       case EndRegime::PAIR_COVER:
+        HS_EXPECT_EQ(conway_tests::count_inward_winding(got), 0);
         check_pairwise_vertex_cover(got, want, 1e-4f);
         break;
       }

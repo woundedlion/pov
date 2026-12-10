@@ -15,6 +15,10 @@ void run_effect_case_ash_cloud_value_cutout_gates_the_frame() {
   HS_RUN(run_case, test_ash_cloud_value_cutout_gates_the_frame);
 }
 
+void run_ash_cloud_cases() {
+  run_effect_case_ash_cloud_value_cutout_gates_the_frame();
+}
+
 } // namespace hs_test::effects_tests
 
 namespace hs_test::module_runners {
@@ -22,9 +26,8 @@ namespace hs_test::module_runners {
 /** @brief Runs the ash cloud effect cases.
  * @return Module failure count. */
 int run_ash_cloud_tests() {
-  using namespace effects_tests;
   ModuleFixture fixture("effects");
-  run_effect_case_ash_cloud_value_cutout_gates_the_frame();
+  effects_tests::run_ash_cloud_cases();
   return fixture.result();
 }
 

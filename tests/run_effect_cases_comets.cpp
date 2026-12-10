@@ -39,15 +39,7 @@ void run_effect_case_comets_manual_preset_restarts_path() {
   HS_RUN(run_case, test_comets_manual_preset_restarts_path);
 }
 
-} // namespace hs_test::effects_tests
-
-namespace hs_test::module_runners {
-
-/** @brief Runs the comets effect cases.
- * @return Module failure count. */
-int run_comets_tests() {
-  using namespace effects_tests;
-  ModuleFixture fixture("effects");
+void run_comets_cases() {
   run_effect_case_comets_white_box_check_paths_close();
   run_effect_case_comets_white_box_check_births_skip_earlier_columns();
   run_effect_case_comets_rollover_skipped_mid_wipe();
@@ -57,6 +49,17 @@ int run_comets_tests() {
   if (effects_full_suite()) {
     run_effect_case_comets_manual_preset_restarts_path();
   }
+}
+
+} // namespace hs_test::effects_tests
+
+namespace hs_test::module_runners {
+
+/** @brief Runs the comets effect cases.
+ * @return Module failure count. */
+int run_comets_tests() {
+  ModuleFixture fixture("effects");
+  effects_tests::run_comets_cases();
   return fixture.result();
 }
 

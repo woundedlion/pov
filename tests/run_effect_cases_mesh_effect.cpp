@@ -82,15 +82,7 @@ void run_effect_case_islamicstars_motion_fits_scratch() {
   HS_RUN(run_case, test_islamicstars_motion_fits_scratch);
 }
 
-} // namespace hs_test::effects_tests
-
-namespace hs_test::module_runners {
-
-/** @brief Runs the mesh effect cases.
- * @return Module failure count. */
-int run_mesh_effect_tests() {
-  using namespace effects_tests;
-  ModuleFixture fixture("effects");
+void run_mesh_effect_cases() {
   run_effect_case_hankinsolids_manual_pause_holds_morph();
   run_effect_case_hankinsolids_handoffs_shade_at_column_time();
   run_effect_case_hankinsolids_handoff_history();
@@ -108,6 +100,17 @@ int run_mesh_effect_tests() {
     run_effect_case_islamicstars_dual_bridge_fits_budget();
     run_effect_case_islamicstars_motion_fits_scratch();
   }
+}
+
+} // namespace hs_test::effects_tests
+
+namespace hs_test::module_runners {
+
+/** @brief Runs the mesh effect cases.
+ * @return Module failure count. */
+int run_mesh_effect_tests() {
+  ModuleFixture fixture("effects");
+  effects_tests::run_mesh_effect_cases();
   return fixture.result();
 }
 

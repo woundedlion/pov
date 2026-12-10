@@ -67,15 +67,7 @@ void run_effect_case_sh_morph_chain_rearms() {
   HS_RUN(run_case, test_sh_morph_chain_rearms);
 }
 
-} // namespace hs_test::effects_tests
-
-namespace hs_test::module_runners {
-
-/** @brief Runs the spherical harmonics effect cases.
- * @return Module failure count. */
-int run_spherical_harmonics_effect_tests() {
-  using namespace effects_tests;
-  ModuleFixture fixture("effects");
+void run_spherical_harmonics_effect_cases() {
   run_effect_case_sh_preset_mode_mapping();
   run_effect_case_sh_manual_preset_replaces_inflight_morph();
   run_effect_case_sh_field_blend_endpoints_and_frame();
@@ -92,6 +84,17 @@ int run_spherical_harmonics_effect_tests() {
     run_effect_case_sh_pullback_matches_direct_colorize();
     run_effect_case_sh_morph_chain_rearms();
   }
+}
+
+} // namespace hs_test::effects_tests
+
+namespace hs_test::module_runners {
+
+/** @brief Runs the spherical harmonics effect cases.
+ * @return Module failure count. */
+int run_spherical_harmonics_effect_tests() {
+  ModuleFixture fixture("effects");
+  effects_tests::run_spherical_harmonics_effect_cases();
   return fixture.result();
 }
 

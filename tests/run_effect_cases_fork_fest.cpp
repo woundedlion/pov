@@ -28,6 +28,13 @@ void run_effect_case_fork_fest_capacities_zero_drops() {
   HS_RUN(run_case, test_fork_fest_capacities_zero_drops);
 }
 
+void run_fork_fest_cases() {
+  run_effect_case_fork_fest_renders_lit_frames();
+  run_effect_case_fork_fest_param_edits_and_color_modes();
+  run_effect_case_fork_fest_all_presets_render_lit();
+  run_effect_case_fork_fest_capacities_zero_drops();
+}
+
 } // namespace hs_test::effects_tests
 
 namespace hs_test::module_runners {
@@ -35,12 +42,8 @@ namespace hs_test::module_runners {
 /** @brief Runs ForkFest effect cases.
  * @return Module failure count. */
 int run_fork_fest_tests() {
-  using namespace effects_tests;
   ModuleFixture fixture("effects");
-  run_effect_case_fork_fest_renders_lit_frames();
-  run_effect_case_fork_fest_param_edits_and_color_modes();
-  run_effect_case_fork_fest_all_presets_render_lit();
-  run_effect_case_fork_fest_capacities_zero_drops();
+  effects_tests::run_fork_fest_cases();
   return fixture.result();
 }
 

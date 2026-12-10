@@ -129,6 +129,7 @@ inline void test_ambo_tetrahedron_is_regular_octahedron() {
   check_indices_in_range(a);
   check_all_unit_vertices(a, 1e-3f);
   HS_EXPECT_LE(max_edge_length_deviation(a), 1e-4f);
+  HS_EXPECT_EQ(conway_tests::count_inward_winding(a), 0);
 
   PolyMesh octahedron;
   build_solid<Solids::Octahedron>(octahedron, temp);
