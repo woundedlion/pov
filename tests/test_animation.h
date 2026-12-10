@@ -114,6 +114,7 @@ inline int run_animation_tests() {
   HS_RUN(test_repeating_timer_canceled_in_callback_fires_then_once);
   HS_RUN(test_timer_then_self_cancellation_completes_once);
   HS_RUN(test_timeline_clear_destroys_events_keeping_frame);
+  HS_RUN(test_timeline_clear_canceled_pin);
   HS_RUN(test_timeline_instance_boundary_reclaims_pinned_event);
   HS_RUN(test_timeline_required_add_active_time_and_last_slot);
   HS_RUN(test_timeline_full_guard_rejects_overflow);

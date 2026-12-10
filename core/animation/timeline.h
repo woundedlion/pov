@@ -156,15 +156,15 @@ public:
   /**
    * @brief Destroys all events, leaving the timeline empty and reusable.
    * @details Traps if called from inside step() (it would free a running
-   * completion callback) or while a pinned event (add_get(Pin::PINNED)) is
-   * live. Runs the clear hooks first. Does not rewind the global frame cursor;
+   * completion callback) or while an uncanceled pinned event is live. Runs the clear hooks first. Does not rewind the global frame cursor;
    * only construction and destruction do.
    */
   HS_FLASH_MEMBER void clear() {
     HS_CHECK(!stepping, "clear() from inside step() would destroy the "
                         "animation whose callback is running");
     for (int i = 0; i < global_timeline_num_events; ++i) {
-      HS_CHECK(!global_timeline_events[i].pinned,
+      auto &event = global_timeline_events[i];
+      HS_CHECK(!event.pinned || event.animation()->is_canceled(),
                "clear() would destroy a pinned animation");
     }
     if (clearing)

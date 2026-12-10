@@ -839,6 +839,18 @@ inline void test_timeline_clear_destroys_events_keeping_frame() {
   HS_EXPECT_EQ(tl.event_count(), 0);
 }
 
+/** @brief Clear destroys a canceled pinned event in the same frame. */
+inline void test_timeline_clear_canceled_pin() {
+  Timeline timeline;
+  auto *event = timeline.add_get(
+      0, Animation::PeriodicTimer(1, [](Canvas &) {}, {.repeat = true}),
+      Timeline::Pin::PINNED);
+  HS_EXPECT_EQ(timeline.event_count(), 1);
+  event->cancel();
+  timeline.clear();
+  HS_EXPECT_EQ(timeline.event_count(), 0);
+}
+
 /**
  * @brief Verifies construction/destruction tears down a pinned event and
  * rewinds the frame cursor, where the public clear() would trap.
