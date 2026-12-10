@@ -1387,12 +1387,15 @@ column_time_active(const Scan::ColumnBasis *time) {
 }
 
 /**
- * @brief Scan::rasterize under active column-time state.
+ * @brief Column-time scan of a shape, inlined into its placed entry point.
  * @tparam W Canvas width in pixels.
  * @tparam H Canvas height in pixels.
  * @tparam ComputeUVs Whether to compute UV coordinates during distance eval.
+ * @tparam IN_FLASH Whether the rows scan through scan_region_flash rather than
+ *         inline with the caller.
  * @tparam PipelineT Plotting pipeline type.
  * @tparam ShapeT Shape type.
+ * @tparam ShaderT Fragment shader type: ColumnShader, or a typed callable.
  * @param pipeline Plotting pipeline receiving the final colors.
  * @param canvas Destination canvas.
  * @param shape SDF shape built at the current endpoint.
@@ -1408,11 +1411,12 @@ column_time_active(const Scan::ColumnBasis *time) {
  * frame's rotated by the drift still to come at each column, filled for each
  * column when the scan first reaches it.
  */
-template <int W, int H, bool ComputeUVs, typename PipelineT, typename ShapeT>
-inline void rasterize_column_time(PipelineT &pipeline, Canvas &canvas,
-                                  const ShapeT &shape,
-                                  ColumnShader fragment_shader, bool debug,
-                                  const Scan::ColumnBasis &time) {
+template <int W, int H, bool ComputeUVs, bool IN_FLASH, typename PipelineT,
+          typename ShapeT, typename ShaderT>
+HS_HOT_INLINE inline void
+rasterize_column_time_body(PipelineT &pipeline, Canvas &canvas,
+                           const ShapeT &shape, const ShaderT &fragment_shader,
+                           bool debug, const Scan::ColumnBasis &time) {
   int y_lo, y_hi;
   const auto &cr = source_clip<W, H>(pipeline, canvas);
   const auto xc = cr.x_clip();
@@ -1462,37 +1466,70 @@ inline void rasterize_column_time(PipelineT &pipeline, Canvas &canvas,
 
   constexpr size_t SPANS = std::max(SDF::sdf_max_spans<ShapeT>::value,
                                     SDF::sdf_max_spans<Proxy>::value);
-  scan_region_column_time<W, H>(
-      y_lo, y_hi, spans_for<SPANS>([&](int y, auto &&out) {
-        if (full_rows)
-          return false;
-        if constexpr (SAME_TYPE) {
-          return bounds_shape->template get_horizontal_intervals<W, H>(y, out);
-        } else {
-          if (swept)
-            return swept->template get_horizontal_intervals<W, H>(y, out);
-          return shape.template get_horizontal_intervals<W, H>(y, out);
-        }
-      }),
-      [&](int wx, int y, const math::Vector &p, int max_run) {
-        // A prepared probe sizes its row's block slack without the turn, so
-        // it walks every column.
-        if constexpr (std::is_same_v<decltype(probe), SDF::DirectDistance>)
-          return process_pixel<W, H, ComputeUVs>(
-              wx, y, p, pipeline, canvas, shape, fragment_shader, debug,
-              result_scratch, frag_scratch, max_run, probe,
-              math::TrigLUT<W, H>::cos_phi[y],
-              turn_per_column * static_cast<float>(max_run - 1));
-        else
-          return process_pixel<W, H, ComputeUVs>(
-              wx, y, p, pipeline, canvas, shape, fragment_shader, debug,
-              result_scratch, frag_scratch, 1, probe);
-      },
-      xc, view,
-      [&](int x) HS_HOT_INLINE {
-        if (drifted)
-          drifted->reach(x);
-      });
+  auto intervals = spans_for<SPANS>([&](int y, auto &&out) HS_HOT_INLINE {
+    if (full_rows)
+      return false;
+    if constexpr (SAME_TYPE) {
+      return bounds_shape->template get_horizontal_intervals<W, H>(y, out);
+    } else {
+      if (swept)
+        return swept->template get_horizontal_intervals<W, H>(y, out);
+      return shape.template get_horizontal_intervals<W, H>(y, out);
+    }
+  });
+  auto pixel = [&](int wx, int y, const math::Vector &p,
+                   int max_run) HS_HOT_INLINE {
+    // A prepared probe sizes its row's block slack without the turn, so it
+    // walks every column.
+    if constexpr (std::is_same_v<decltype(probe), SDF::DirectDistance>)
+      return process_pixel_body<W, H, ComputeUVs>(
+          wx, y, p, pipeline, canvas, shape, fragment_shader, debug,
+          result_scratch, frag_scratch, max_run, probe,
+          math::TrigLUT<W, H>::cos_phi[y],
+          turn_per_column * static_cast<float>(max_run - 1));
+    else
+      return process_pixel_body<W, H, ComputeUVs>(
+          wx, y, p, pipeline, canvas, shape, fragment_shader, debug,
+          result_scratch, frag_scratch, 1, probe);
+  };
+  auto reach = [&](int x) HS_HOT_INLINE {
+    if (drifted)
+      drifted->reach(x);
+  };
+  if constexpr (IN_FLASH)
+    scan_region_flash<W, H, true>(y_lo, y_hi, intervals, pixel, xc, &view,
+                                  scratch_arena_b, reach);
+  else
+    scan_region_column_time<W, H>(y_lo, y_hi, intervals, pixel, xc, view,
+                                  reach);
+}
+
+/**
+ * @brief Scan::rasterize under active column-time state.
+ * @tparam W Canvas width in pixels.
+ * @tparam H Canvas height in pixels.
+ * @tparam ComputeUVs Whether to compute UV coordinates during distance eval.
+ * @tparam PipelineT Plotting pipeline type.
+ * @tparam ShapeT Shape type.
+ * @param pipeline Plotting pipeline receiving the final colors.
+ * @param canvas Destination canvas.
+ * @param shape SDF shape built at the current endpoint.
+ * @param fragment_shader Shader invoked per covered pixel; receives the
+ *        rotated direction, and a time-aware one also its column's sweep
+ *        fraction.
+ * @param debug Whether to render the bounding box.
+ * @param time Column-time state; one without a basis or birth fraction scans
+ *        the fixed meridian.
+ * @details Runs rasterize_column_time_body in the default section, ITCM on
+ * Teensy.
+ */
+template <int W, int H, bool ComputeUVs, typename PipelineT, typename ShapeT>
+inline void rasterize_column_time(PipelineT &pipeline, Canvas &canvas,
+                                  const ShapeT &shape,
+                                  ColumnShader fragment_shader, bool debug,
+                                  const Scan::ColumnBasis &time) {
+  rasterize_column_time_body<W, H, ComputeUVs, false>(
+      pipeline, canvas, shape, fragment_shader, debug, time);
 }
 
 /**
@@ -1569,8 +1606,8 @@ template <int W, int H, typename ShapeT> consteval void require_scan_shape() {
  * @param debug Whether to render the bounding box.
  * @param time Column-time basis installed for the raster pass.
  * @details Runs Scan::rasterize's shape, canvas and pipeline checks, then
- * scans as rasterize_column_time does. The column walk, with the pixel body
- * inlined into it, is placed in ITCM on Teensy; see scan_region_flash.
+ * rasterize_column_time_body in cached FLASH. The column walk, with the pixel
+ * body inlined into it, is placed in ITCM on Teensy; see scan_region_flash.
  */
 template <int W, int H, bool ComputeUVs, typename PipelineT, typename ShapeT,
           typename ShaderFn>
@@ -1586,82 +1623,8 @@ rasterize_column_time_flash(PipelineT &pipeline, Canvas &canvas,
   require_scan_shape<W, H, ShapeT>();
   check_canvas_dims<W, H>(canvas);
   check_pipeline_prepared(pipeline, canvas);
-  int y_lo, y_hi;
-  const auto &cr = source_clip<W, H>(pipeline, canvas);
-  const auto xc = cr.x_clip();
-  std::optional<ScratchScope> drift_scratch;
-  std::optional<DriftColumns<W>> drifted;
-  if (time.azimuth && math::dot(time.drift, time.drift) > 0.0f) {
-    drift_scratch.emplace(scratch_arena_b);
-    drifted.emplace(scratch_arena_b, time);
-  }
-  const Scan::ColumnBasis &view = drifted ? drifted->view : time;
-  const float sweep = view.azimuth ? view.sweep_arc : 0.0f;
-  using Proxy = typename SweptBoundsOf<ShapeT>::type;
-  constexpr bool SAME_TYPE = std::is_same_v<Proxy, ShapeT>;
-  [[maybe_unused]] const ShapeT *bounds_shape = &shape;
-  std::optional<Proxy> swept;
-  bool full_rows = false;
-  auto bounds = shape.template get_vertical_bounds<H>();
-  if (sweep > 0.0f) {
-    if constexpr (SDF::SweptBounded<ShapeT>) {
-      if constexpr (has_moved_bounds<ShapeT>) {
-        LitCap lit;
-        math::Vector cap_axis;
-        float cap_radius;
-        if (shape.bounding_cap(cap_axis, cap_radius) &&
-            lit_cap<W, H>(cap_axis, cap_radius, time, lit))
-          swept.emplace(shape.moved(lit.axis, lit.arc));
-      }
-      if (!swept)
-        swept.emplace(shape.swept(sweep));
-      if constexpr (SAME_TYPE)
-        bounds_shape = &*swept;
-      bounds = swept->template get_vertical_bounds<H>();
-    } else {
-      full_rows = true;
-      bounds = swept_rows<H>(bounds, sweep);
-    }
-  }
-  if (!clamp_rows_to_clip(bounds, cr, y_lo, y_hi))
-    return;
-
-  SDF::DistanceResult result_scratch;
-  Fragment frag_scratch;
-  auto probe = prepare_distance(shape);
-  const float turn_per_column = view.sweep_rate / (W / 2);
-
-  constexpr size_t SPANS = std::max(SDF::sdf_max_spans<ShapeT>::value,
-                                    SDF::sdf_max_spans<Proxy>::value);
-  scan_region_flash<W, H, true>(
-      y_lo, y_hi, spans_for<SPANS>([&](int y, auto &&out) HS_HOT_INLINE {
-        if (full_rows)
-          return false;
-        if constexpr (SAME_TYPE) {
-          return bounds_shape->template get_horizontal_intervals<W, H>(y, out);
-        } else {
-          if (swept)
-            return swept->template get_horizontal_intervals<W, H>(y, out);
-          return shape.template get_horizontal_intervals<W, H>(y, out);
-        }
-      }),
-      [&](int wx, int y, const math::Vector &p, int max_run) HS_HOT_INLINE {
-        if constexpr (std::is_same_v<decltype(probe), SDF::DirectDistance>)
-          return process_pixel_body<W, H, ComputeUVs>(
-              wx, y, p, pipeline, canvas, shape, fragment_shader, debug,
-              result_scratch, frag_scratch, max_run, probe,
-              math::TrigLUT<W, H>::cos_phi[y],
-              turn_per_column * static_cast<float>(max_run - 1));
-        else
-          return process_pixel_body<W, H, ComputeUVs>(
-              wx, y, p, pipeline, canvas, shape, fragment_shader, debug,
-              result_scratch, frag_scratch, 1, probe);
-      },
-      xc, &view, scratch_arena_b,
-      [&](int x) HS_HOT_INLINE {
-        if (drifted)
-          drifted->reach(x);
-      });
+  rasterize_column_time_body<W, H, ComputeUVs, true>(
+      pipeline, canvas, shape, fragment_shader, debug, time);
 }
 
 /**
