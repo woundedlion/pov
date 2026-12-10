@@ -677,6 +677,8 @@ inline void test_branch_forest_column_time_gates_midframe_birth() {
   const float birth_time =
       float(int64_t(births[0]) - start) / float(end - start);
   const math::Vector root = forest->read_plot_node(*newborn, 0u, 0u).pos();
+  const float root_age =
+      -static_cast<float>(births[0] - start) / Animation::BRANCH_TIME_SCALE;
 
   using AA = Filter::Screen::AntiAlias<W, H>;
   using Timed = Pipeline<W, H, Filter::World::Orient, AA>;
@@ -698,6 +700,7 @@ inline void test_branch_forest_column_time_gates_midframe_birth() {
           *forest, timed, sink, canvas,
           [&](const Plot::BranchChainAttr &attr, float age, float, float time) {
             const bool visible = attr.root_hue_u8 == newborn->root_hue_u8 &&
+                                 age == root_age &&
                                  (!gate || age + time >= 0.0f);
             return Color4(Pixel(60000, 45000, 20000), visible ? 1.0f : 0.0f);
           });

@@ -525,12 +525,16 @@ inline void test_growing_tip_keeps_run_during_fade_gap() {
         continue;
       found_tip = true;
       const BranchRunHeader &run = sim.run_header(*block, tip.run_index);
-      uint32_t births[BRANCH_DEFAULT_SCAN_RUN]{};
-      sim.decode_run_births(*block, tip.run_index, births);
-      const uint32_t death = births[run.node_count - 1u] +
-                             sim.run_life_q8(*block, run.generation());
-      observed_gap |=
-          death < sim.frame_start_q8() && sim.frame_end_q8() < tip.path_time_q8;
+      std::array<uint32_t, BRANCH_DEFAULT_SCAN_RUN> births{};
+      sim.decode_run_births(*block, tip.run_index, births.data());
+      const auto first_future = std::upper_bound(
+          births.begin(), births.begin() + run.node_count, sim.frame_end_q8());
+      if (first_future != births.begin()) {
+        const uint32_t death =
+            *(first_future - 1) + sim.run_life_q8(*block, run.generation());
+        observed_gap |= death < sim.frame_start_q8() &&
+                        sim.frame_end_q8() < tip.path_time_q8;
+      }
     }
     HS_EXPECT_TRUE(found_tip);
   }
