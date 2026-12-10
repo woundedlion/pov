@@ -380,7 +380,7 @@ struct SphericalKnotworkSourceParams : Pattern::SphereKnotworkParams {
   /// Eligible Platonic and Archimedean solids.
   static constexpr auto &SOLID_IDS = Pattern::KNOTWORK_SOLID_IDS;
   /// Ports per polygon edge choices.
-  static constexpr const char *PORTS_IDS[] = {"2", "4", "6"};
+  static constexpr const char *PORTS_IDS[] = {"two", "four", "six"};
   static_assert(std::size(PORTS_IDS) ==
                 static_cast<size_t>(Pattern::KnotworkPorts::SIX) + 1);
   /// Face symmetry choices.
