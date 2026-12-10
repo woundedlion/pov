@@ -1382,6 +1382,55 @@ inline void test_shader_chain_truchet_weave_across_cube_edges() {
                                   HS_EXPECT_NE(under(a), under(b));
                                 });
   }
+  // Verify crossing parity alternates across shared quad edges on every
+  // non-cube quad solid at both odd (3) and even (4) densities.
+  for (uint8_t solid = 1;
+       solid <=
+       static_cast<uint8_t>(Pattern::QuadGridSolid::DELTOIDAL_HEXECONTAHEDRON);
+       ++solid) {
+    HS_CONTEXT("quad_weave_solid", static_cast<int>(solid));
+    const auto *tbl =
+        Pattern::quad_solid_table(static_cast<Pattern::QuadGridSolid>(solid));
+    for (int density : {3, 4}) {
+      HS_CONTEXT("quad_weave_density", density);
+      int straddles = 0;
+      for (int i = 0; i < 8192; ++i) {
+        const math::Vector d = math::fib_spiral(8192, 0.41f, i);
+        const math::Vector tangent =
+            math::cross(d, fabsf(d.y) < 0.9f ? math::Vector(0.0f, 1.0f, 0.0f)
+                                             : math::Vector(1.0f, 0.0f, 0.0f))
+                .normalized();
+        const math::Vector a = (d - tangent * 1.0e-3f).normalized();
+        const math::Vector b = (d + tangent * 1.0e-3f).normalized();
+        const auto ca = Pattern::project_quad_solid_grid(a, tbl, density);
+        const auto cb = Pattern::project_quad_solid_grid(b, tbl, density);
+        if (ca.face == cb.face)
+          continue;
+        // Skip near quad corners where both u and v are near 0 or 1.
+        const auto fa = Pattern::project_quad_solid_face(a, tbl);
+        const auto fb = Pattern::project_quad_solid_face(b, tbl);
+        const bool a_on_u = fminf(fa.u, 1.0f - fa.u) < 0.02f;
+        const bool a_on_v = fminf(fa.v, 1.0f - fa.v) < 0.02f;
+        const bool b_on_u = fminf(fb.u, 1.0f - fb.u) < 0.02f;
+        const bool b_on_v = fminf(fb.v, 1.0f - fb.v) < 0.02f;
+        if (a_on_u == a_on_v || b_on_u == b_on_v)
+          continue;
+        // Skip oblique crossings that also straddle an interior cell boundary.
+        const float a_run = a_on_u ? ca.fy : ca.fx;
+        const float b_run = b_on_u ? cb.fy : cb.fx;
+        if (fabsf(a_run - 0.5f) > 0.35f || fabsf(b_run - 0.5f) > 0.35f)
+          continue;
+        // Strand crossing the shared edge is horizontal on A iff a_on_u.
+        const bool a_h_over = ((ca.cell_x + ca.cell_y + ca.parity) & 1u) == 0u;
+        const bool b_h_over = ((cb.cell_x + cb.cell_y + cb.parity) & 1u) == 0u;
+        const bool a_strand_over = a_on_u ? a_h_over : !a_h_over;
+        const bool b_strand_over = b_on_u ? b_h_over : !b_h_over;
+        HS_EXPECT_NE(a_strand_over, b_strand_over);
+        ++straddles;
+      }
+      HS_EXPECT_GT(straddles, 5);
+    }
+  }
 }
 
 } // namespace hs_test::shader_chain_tests

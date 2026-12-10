@@ -339,14 +339,21 @@ inline HS_FLASH_MEMBER void build_quad_solid_table(QuadGridSolid solid,
           if (!same_dir && !rev_dir)
             continue;
           // Edges 0,2 are constant-v (u runs along edge); 1,3 are constant-u.
+          // Edges 2,3 traverse their running coordinate from 1 down to 0.
           const bool swap_axes = ((ea ^ eb) & 1u) != 0u;
-          // For even N, boundary index sum shifts parity when edge indices
-          // agree on the high/low side, and axis swap flips H/V roles.
+          const bool coord_rev = rev_dir ^ (ea >= 2) ^ (eb >= 2);
+          // Bit 0 stores even-N parity; bit 1 stores odd-N parity.
           const bool a_high = ea == 1 || ea == 2;
           const bool b_high = eb == 1 || eb == 2;
-          const bool flip = (a_high == b_high) ^ rev_dir ^ swap_axes;
+          const bool flip_even = (a_high == b_high) ^ coord_rev ^ swap_axes;
+          const bool flip_odd = !swap_axes;
+          const uint8_t pa = table.quads[qa].parity;
+          const uint8_t pb_even =
+              static_cast<uint8_t>((pa & 1u) ^ (flip_even ? 1u : 0u));
+          const uint8_t pb_odd =
+              static_cast<uint8_t>(((pa >> 1u) & 1u) ^ (flip_odd ? 1u : 0u));
           table.quads[qb].parity =
-              static_cast<uint8_t>(table.quads[qa].parity ^ (flip ? 1u : 0u));
+              static_cast<uint8_t>(pb_even | (pb_odd << 1u));
           // Match the local checkerboard colours at the shared edge's first corner.
           table.quads[qb].region_parity = static_cast<uint8_t>(
               table.quads[qa].region_parity ^ ((ea ^ eb ^ rev_dir) & 1u));
@@ -499,12 +506,15 @@ project_quad_solid_grid(const math::Vector &direction,
     iy = cells_per_face - 1;
   if (iy < 0)
     iy = 0;
+  const uint8_t parity =
+      table ? static_cast<uint8_t>((face.parity >> (cells_per_face & 1)) & 1u)
+            : face.parity;
   return {face.face,
           static_cast<uint16_t>(ix),
           static_cast<uint16_t>(iy),
           gx - static_cast<float>(ix),
           gy - static_cast<float>(iy),
-          face.parity,
+          parity,
           face.region_parity};
 }
 
