@@ -608,11 +608,15 @@ struct SphereKnotwork {
                        0.5f *
                            (pos_a.y + n_a.y * pull + pos_b.y + n_b.y * pull)};
         if (twisted && chord > 1.0e-4f) {
-          // Bow twisted bands laterally along a C_K-symmetric chord normal so
-          // deep stars open around the face center instead of piling at (0,0).
+          // Bow twisted bands outward along the chord normal away from (0,0) so
+          // every skip order stays open around the face center.
+          const float mid_x = 0.5f * (pos_a.x + pos_b.x);
+          const float mid_y = 0.5f * (pos_a.y + pos_b.y);
+          const float out_sign =
+              (mid_x * -dy + mid_y * dx) < 0.0f ? -1.0f : 1.0f;
           const float band_spread =
               static_cast<float>(b) - 0.5f * static_cast<float>(bands - 1);
-          const float bow = 0.16f + 0.14f * band_spread;
+          const float bow = (0.16f + 0.14f * band_spread) * out_sign;
           pc.x -= dy * bow;
           pc.y += dx * bow;
         }
