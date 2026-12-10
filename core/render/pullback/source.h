@@ -8,6 +8,7 @@
 
 #include "core/pattern/noise.h"
 #include "core/pattern/sphere_cells.h"
+#include "core/pattern/sphere_truchet.h"
 #include "core/pattern/sources.h"
 
 #include "core/math/projection_patterns.h"
@@ -305,6 +306,55 @@ struct SphericalCellsSourceParams : Pattern::SphereCellsParams {
 };
 static_assert(field_ids_unique<SphericalCellsSourceParams>());
 static_assert(field_defaults_in_range<SphericalCellsSourceParams>());
+
+/** @brief Spherical Truchet weave layout and stroke controls. */
+struct SphericalTruchetSourceParams : Pattern::SphereTruchetParams {
+  constexpr bool
+  operator==(const SphericalTruchetSourceParams &) const = default;
+
+  static constexpr const char *OPERATOR_ID =
+      "sample.spherical-truchet.v1"; ///< Catalog identity.
+  /// Scalar output choices.
+  static constexpr const char *OUTPUT_IDS[] = {"ribbons", "regions", "phase"};
+  static_assert(std::size(OUTPUT_IDS) ==
+                static_cast<size_t>(Pattern::SphereTruchetOutput::PHASE) + 1);
+  /// Activation of ribbon-width controls.
+  static constexpr TopologyGate RIBBON_GATE{
+      "output", live_values(Pattern::SphereTruchetOutput::RIBBONS,
+                            Pattern::SphereTruchetOutput::PHASE)};
+  /// Numeric source controls.
+  static constexpr auto FIELDS = std::array{
+      Field<SphericalTruchetSourceParams>{
+          "density", &SphericalTruchetSourceParams::density, "Grid Density",
+          Pattern::SPHERE_TRUCHET_DENSITY.min,
+          Pattern::SPHERE_TRUCHET_DENSITY.max, FieldCurve::SNAP},
+      Field<SphericalTruchetSourceParams>{
+          "weave", &SphericalTruchetSourceParams::weave, "Weave Crossings",
+          Pattern::SPHERE_TRUCHET_WEAVE.min, Pattern::SPHERE_TRUCHET_WEAVE.max,
+          FieldCurve::LERP},
+      Field<SphericalTruchetSourceParams>{
+          "seed", &SphericalTruchetSourceParams::seed, "Seed",
+          Pattern::SPHERE_CELL_SEED.min, Pattern::SPHERE_CELL_SEED.max,
+          FieldCurve::SNAP},
+      Field<SphericalTruchetSourceParams>{
+          "line-thickness", &SphericalTruchetSourceParams::line_thickness,
+          "Line Thickness", Pattern::SPHERE_TRUCHET_LINE_THICKNESS.min,
+          Pattern::SPHERE_TRUCHET_LINE_THICKNESS.max, FieldCurve::LERP,
+          FieldGate::ALWAYS, RIBBON_GATE},
+      Field<SphericalTruchetSourceParams>{
+          "line-softness", &SphericalTruchetSourceParams::line_softness,
+          "Line Softness", Pattern::SPHERE_TRUCHET_LINE_SOFTNESS.min,
+          Pattern::SPHERE_TRUCHET_LINE_SOFTNESS.max, FieldCurve::LOG_POSITIVE},
+  };
+  /// Scalar output selector.
+  static constexpr auto TOPOLOGY = std::array{
+      TopologyField<SphericalTruchetSourceParams>{
+          "output", &SphericalTruchetSourceParams::output, OUTPUT_IDS,
+          static_cast<uint8_t>(Pattern::SphereTruchetOutput::RIBBONS)},
+  };
+};
+static_assert(field_ids_unique<SphericalTruchetSourceParams>());
+static_assert(field_defaults_in_range<SphericalTruchetSourceParams>());
 
 /** @brief Fill topology gate of the cell-primitive controls. */
 inline constexpr TopologyGate TESSELLATION_CELLS_GATE{
@@ -865,6 +915,42 @@ template <typename State> struct SphericalCells : ApproximationDefaults {
                       const Prepared &prepared) {
     (void)frame;
     return Pattern::SphereCells::sample(
+        Pattern::SphereDirection::admit(input.dir), prepared);
+  }
+};
+
+/** @brief Spherical Truchet weave using the equiangular cube-grid kernel.
+ * @tparam State Provider of spherical Truchet parameters. */
+template <typename State> struct SphericalTruchet : ApproximationDefaults {
+  using Binding = typename State::Binding;           ///< Bound pipeline.
+  using FrameState = typename State::FrameState;     ///< Current frame.
+  using Prepared = Pattern::SphereTruchet::Prepared; ///< Immutable controls.
+
+  /** @brief Whether the provider supplies the canonical Truchet recipe.
+   * @tparam CandidateBinding Binding being checked. */
+  template <typename CandidateBinding>
+  static constexpr bool PROVIDER_VALID =
+      Detail::ParamsProvider<State, CandidateBinding> &&
+      requires(const typename CandidateBinding::FrameState &frame) {
+        static_cast<const Pattern::SphereTruchetParams &>(State::params(frame));
+      };
+
+  /** @brief Prepares the source's immutable controls.
+   * @param frame Current frame.
+   * @return Immutable Truchet pattern. */
+  static Prepared prepare(const FrameState &frame) {
+    return Pattern::SphereTruchet::prepare(State::params(frame));
+  }
+
+  /** @brief Samples the signed Truchet field.
+   * @param input Sphere direction.
+   * @param frame Current frame.
+   * @param prepared Immutable Truchet pattern.
+   * @return Scalar in [-1, 1]. */
+  static float sample(const SphereSample &input, const FrameState &frame,
+                      const Prepared &prepared) {
+    (void)frame;
+    return Pattern::SphereTruchet::sample(
         Pattern::SphereDirection::admit(input.dir), prepared);
   }
 };

@@ -413,6 +413,7 @@ enum class ProjectionKind : uint8_t {
   OCTAHEDRAL,         ///< Octahedron face atlas.
   DODECAHEDRAL,       ///< Dodecahedron face atlas.
   ICOSAHEDRAL,        ///< Icosahedron face atlas.
+  CUBED_SPHERE,       ///< Equiangular cubed-sphere unit square.
   NONE                ///< No projection stage.
 };
 
@@ -436,6 +437,7 @@ constexpr bool uses_central_meridian(ProjectionKind projection) {
          projection == ProjectionKind::PEIRCE ||
          projection == ProjectionKind::BONNE ||
          projection == ProjectionKind::AIROCEAN ||
+         projection == ProjectionKind::CUBED_SPHERE ||
          is_polyhedral_atlas(projection);
 }
 
@@ -524,6 +526,8 @@ projection_topology_options(ProjectionKind kind, std::string_view field,
     return Projection::BONNE_HEMISPHERE_IDS;
   if (kind == ProjectionKind::AIROCEAN && field == "layout")
     return Projection::AIROCEAN_LAYOUT_IDS;
+  if (kind == ProjectionKind::CUBED_SPHERE && field == "layout")
+    return Projection::CUBED_SPHERE_LAYOUT_IDS;
   return options;
 }
 
@@ -536,7 +540,9 @@ constexpr bool valid_projection_topology(ProjectionKind kind,
   return (kind != ProjectionKind::BONNE ||
           params.hemisphere < std::size(Projection::BONNE_HEMISPHERE_IDS)) &&
          (kind != ProjectionKind::AIROCEAN ||
-          params.layout < std::size(Projection::AIROCEAN_LAYOUT_IDS));
+          params.layout < std::size(Projection::AIROCEAN_LAYOUT_IDS)) &&
+         (kind != ProjectionKind::CUBED_SPHERE ||
+          params.layout < std::size(Projection::CUBED_SPHERE_LAYOUT_IDS));
 }
 
 } // namespace Pullback

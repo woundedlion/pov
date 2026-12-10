@@ -1057,6 +1057,9 @@ inline int run_shader_chain_tests() {
   HS_RUN(test_shader_chain_tiling_tables_match_exhaustive_scan);
   HS_RUN(test_shader_chain_spherical_source_pipeline);
   HS_RUN(test_shader_chain_spherical_noise_lifecycle);
+  HS_RUN(test_shader_chain_equiangular_cube_grid);
+  HS_RUN(test_shader_chain_spherical_truchet_policy);
+  HS_RUN(test_shader_chain_cubed_sphere_projection);
   HS_RUN(test_shader_chain_parity_colorize_variants);
   HS_RUN(test_shader_chain_palette_selection);
   HS_RUN(test_shader_chain_palette_preset_morph);

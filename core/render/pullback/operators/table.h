@@ -30,15 +30,16 @@ using OperatorModels = ::Pullback::Detail::TypeList<
     Op::ProjectEquirectangular, Op::ProjectGnomonic, Op::ProjectPeirceV3,
     Op::ProjectPeirceSquareFastV3, Op::ProjectBonneV3, Op::ProjectAiroceanV3,
     Op::ProjectTetrahedral, Op::ProjectCubic, Op::ProjectOctahedral,
-    Op::ProjectDodecahedral, Op::ProjectIcosahedral, Op::WarpAffineV4,
-    Op::WarpWaveShear, Op::WarpVortex, Op::WarpVectorNoise, Op::WarpMirrorTile,
-    Op::WarpPolarChart, Op::WarpCurlFlow, Op::SampleGridV4,
+    Op::ProjectDodecahedral, Op::ProjectIcosahedral, Op::ProjectCubedSphere,
+    Op::WarpAffineV4, Op::WarpWaveShear, Op::WarpVortex, Op::WarpVectorNoise,
+    Op::WarpMirrorTile, Op::WarpPolarChart, Op::WarpCurlFlow, Op::SampleGridV4,
     Op::SampleTwinWaveV3, Op::SampleBands, Op::SampleSpiralV3,
     Op::SampleTessellation, Op::SampleProjectedNoise, Op::SampleSphericalNoise,
-    Op::SampleSphericalCells, Op::SampleSphericalTiling, Op::SamplePlanar,
-    Op::TransferRidge, Op::TransferIsoContour, Op::TransferSmoothBands,
-    Op::CoverageValueCutout, Op::CoverageProbability,
-    Op::ColorizeGeneratedPaletteV4, Op::ModulateColorV1>;
+    Op::SampleSphericalCells, Op::SampleSphericalTruchet,
+    Op::SampleSphericalTiling, Op::SamplePlanar, Op::TransferRidge,
+    Op::TransferIsoContour, Op::TransferSmoothBands, Op::CoverageValueCutout,
+    Op::CoverageProbability, Op::ColorizeGeneratedPaletteV4,
+    Op::ModulateColorV1>;
 
 /** @brief One descriptor per model of @p Models.
  *  @tparam Models Operator models.

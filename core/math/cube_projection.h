@@ -6,6 +6,8 @@
 
 /** @file cube_projection.h @brief Dominant-axis cube-face coordinates. */
 
+#include <cstdint>
+
 #include "core/math/vector.h"
 
 namespace math {
@@ -55,5 +57,97 @@ HS_HOT_INLINE constexpr Vector cube_face_point(int face, float u, float v) {
   default:
     return {-u, v, -1.0f};
   }
+}
+
+/** @brief Point on the unit square [0, 1]^2. */
+struct UnitSquarePoint {
+  float u; ///< Horizontal coordinate in [0, 1].
+  float v; ///< Vertical coordinate in [0, 1].
+};
+
+/** @brief Cube face with equiangular coordinates in [0, 1]^2. */
+struct EquiangularCubeFace {
+  uint8_t face; ///< Face index in +X, -X, +Y, -Y, +Z, -Z order.
+  float u;      ///< Horizontal equiangular coordinate in [0, 1].
+  float v;      ///< Vertical equiangular coordinate in [0, 1].
+  float major;  ///< Dominant component magnitude.
+};
+
+/** @brief Integer cell and local coordinates on an equiangular cubed sphere. */
+struct CubeGridSample {
+  uint8_t face;    ///< Face index in [0, 6).
+  uint16_t cell_x; ///< Cell column in [0, cells_per_face).
+  uint16_t cell_y; ///< Cell row in [0, cells_per_face).
+  float fx;        ///< Local horizontal cell coordinate in [0, 1].
+  float fy;        ///< Local vertical cell coordinate in [0, 1].
+  float major;     ///< Dominant component magnitude.
+};
+
+/** @brief Maps a gnomonic face ratio in [-1, 1] to an equiangular coordinate.
+ * @details Odd polynomial approximation of `(4 / pi) * atan(t)` that is exact
+ *          at -1, 0 and 1, preserving cube-edge alignment without `atanf`.
+ * @param ratio Gnomonic ratio `coord / major`.
+ * @return Equiangular coordinate in [-1, 1]. */
+HS_HOT_INLINE constexpr float equiangular_cube_coord(float ratio) {
+  const float t = ratio < -1.0f ? -1.0f : (ratio > 1.0f ? 1.0f : ratio);
+  const float t2 = t * t;
+  return t * (1.2732395f + t2 * (-0.3982f + 0.1249605f * t2));
+}
+
+/** @brief Projects a direction onto its dominant cube face in equiangular [0, 1]^2.
+ * @param direction Finite direction; zero returns the face-0 center.
+ * @return Face index, equiangular unit-square coordinates and major magnitude. */
+HS_HOT_INLINE inline EquiangularCubeFace
+project_equiangular_cube_face(const Vector &direction) {
+  const CubeFaceProjection proj = project_cube_face(direction);
+  if (proj.major <= 0.0f)
+    return {0, 0.5f, 0.5f, 0.0f};
+  const float inv_major = 1.0f / proj.major;
+  const float eu = equiangular_cube_coord(proj.u * inv_major);
+  const float ev = equiangular_cube_coord(proj.v * inv_major);
+  return {static_cast<uint8_t>(proj.face), 0.5f * (eu + 1.0f),
+          0.5f * (ev + 1.0f), proj.major};
+}
+
+/** @brief Folds a unit-square point into the fundamental D4 eighth-triangle.
+ * @details Maps every cube edge to `(min(s, 1 - s), 0)`, making edge values
+ *          invariant under edge reversal and quarter-turn axis swaps.
+ * @param u Horizontal unit-square coordinate in [0, 1].
+ * @param v Vertical unit-square coordinate in [0, 1].
+ * @return Folded point with `0 <= v <= u <= 0.5`. */
+HS_HOT_INLINE constexpr UnitSquarePoint fold_unit_square_d4(float u, float v) {
+  float fu = u < 1.0f - u ? u : 1.0f - u;
+  float fv = v < 1.0f - v ? v : 1.0f - v;
+  if (fu < fv)
+    return {fv, fu};
+  return {fu, fv};
+}
+
+/** @brief Samples an integer-subdivided equiangular cubed-sphere grid.
+ * @param direction Finite direction.
+ * @param cells_per_face Positive cell count along each face edge.
+ * @return Face index, integer cell indices, local cell coordinates and major. */
+HS_HOT_INLINE inline CubeGridSample
+project_equiangular_cube_grid(const Vector &direction, int cells_per_face) {
+  const EquiangularCubeFace face = project_equiangular_cube_face(direction);
+  const float n = static_cast<float>(cells_per_face);
+  const float gx = face.u * n;
+  const float gy = face.v * n;
+  int ix = static_cast<int>(gx);
+  int iy = static_cast<int>(gy);
+  if (ix >= cells_per_face)
+    ix = cells_per_face - 1;
+  if (ix < 0)
+    ix = 0;
+  if (iy >= cells_per_face)
+    iy = cells_per_face - 1;
+  if (iy < 0)
+    iy = 0;
+  return {face.face,
+          static_cast<uint16_t>(ix),
+          static_cast<uint16_t>(iy),
+          gx - static_cast<float>(ix),
+          gy - static_cast<float>(iy),
+          face.major};
 }
 } // namespace math

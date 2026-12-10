@@ -574,6 +574,28 @@ struct SampleSphericalCells : StatelessModel {
   }
 };
 
+/** @brief SPHERE→FIELD crossing using the canonical spherical Truchet kernel. */
+struct SampleSphericalTruchet : StatelessModel {
+  static constexpr const char *ID =
+      Source::SphericalTruchetSourceParams::OPERATOR_ID;
+  static constexpr const char *NAME = "Spherical Truchet";
+  using Input = SphereSample;
+  using Output = FieldSample;
+  using Params = Source::SphericalTruchetSourceParams;
+  using Prepared = Pattern::SphereTruchet::Prepared;
+
+  static Prepared prepare(const FrameContext &, const Params &params,
+                          const State &) {
+    return Pattern::SphereTruchet::prepare(params);
+  }
+  static FieldSample run(const SphereSample &input, const FrameContext &,
+                         const Params &, const Prepared &prepared) {
+    return Kernel::sample(
+        input, Pattern::SphereTruchet::sample(
+                   Pattern::SphereDirection::admit(input.dir), prepared));
+  }
+};
+
 } // namespace Op
 
 } // namespace Interp

@@ -522,6 +522,54 @@ using ProjectDodecahedral = ProjectPolyhedralAtlas<Solids::Dodecahedron>;
 /// Icosahedral atlas operator.
 using ProjectIcosahedral = ProjectPolyhedralAtlas<Solids::Icosahedron>;
 
+/** @brief Layout topology values of project.cubed-sphere.v1. */
+using Projection::CUBED_SPHERE_LAYOUT_IDS;
+
+/** @brief Parameter family of project.cubed-sphere.v1. */
+struct CubedSphereChainParams : RegularProjectChainParams {
+  uint8_t layout = 0; /**< 0 unfolded, 1 D4-folded. */
+
+  static constexpr auto TOPOLOGY =
+      projection_frame_topology<CubedSphereChainParams>(
+          TopologyField<CubedSphereChainParams>{"layout",
+                                                &CubedSphereChainParams::layout,
+                                                CUBED_SPHERE_LAYOUT_IDS, 0});
+};
+static_assert(appended_block_size_matches<CubedSphereChainParams,
+                                          RegularProjectChainParams, 1>(),
+              "appended parameter block must have the expected rounded size");
+
+/** @brief SPHERE→PLANE crossing: equiangular cubed-sphere unit square. */
+struct ProjectCubedSphere
+    : ProjectOpModel<ProjectCubedSphere,
+                     ScaledProjectParams<CubedSphereChainParams>, true> {
+  static constexpr const char *ID = "project.cubed-sphere.v1";
+  static constexpr const char *NAME = "Cubed Sphere";
+
+  /** @brief Bounds the scaled cubed-sphere coordinates.
+   * @param params Projection controls.
+   * @return Maximum plane radius. */
+  static float plane_bound(const Params &params, float) {
+    const float corner = params.layout == 1 ? 0.708f : 1.415f;
+    return corner * fabsf(params.coordinate_scale);
+  }
+
+  static Prepared prepare(const FrameContext &ctx, const Params &params,
+                          const State &state) {
+    HS_CHECK(params.layout < std::size(CUBED_SPHERE_LAYOUT_IDS),
+             "project.cubed-sphere: invalid layout");
+    return ProjectOpModel::prepare(ctx, params, state);
+  }
+
+  static ProjectionResult project(const math::Vector &local,
+                                  const Params &params,
+                                  const Prepared &prepared) {
+    return Projection::cubed_sphere(local, prepared.meridian_cos,
+                                    prepared.meridian_sin, params.layout == 1,
+                                    params.coordinate_scale);
+  }
+};
+
 } // namespace Op
 
 } // namespace Interp

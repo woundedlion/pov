@@ -290,6 +290,87 @@ inline void test_shader_chain_projection_frame_policy() {
   expect_project_frame_policy<In::Op::ProjectIcosahedral>();
 }
 
+/** @brief Cubed-sphere projection matches its authored policy and stays seam-free. */
+inline void test_shader_chain_cubed_sphere_projection() {
+  using Model = In::Op::ProjectCubedSphere;
+  using OpParams = Model::Params;
+  expect_project_frame_policy<Model>();
+  OpParams params;
+  params.frame = static_cast<uint8_t>(Pullback::ProjectionFrame::IDENTITY);
+  params.coordinate_scale = 2.0f;
+  params.central_meridian = 0.25f;
+  const auto ctx = shared_resources().context();
+
+  // Folded layout is C0 continuous across all 12 cube edges.
+  params.layout =
+      static_cast<uint8_t>(PB::Projection::CubedSphereLayout::FOLDED);
+  const auto folded_prep = Model::prepare(ctx, params, {});
+  const float eps = 2.0e-4f;
+  for (int axis_a = 0; axis_a < 3; ++axis_a) {
+    for (int axis_b = axis_a + 1; axis_b < 3; ++axis_b) {
+      const int axis_c = 3 - axis_a - axis_b;
+      for (float sign_a : {-1.0f, 1.0f}) {
+        for (float sign_b : {-1.0f, 1.0f}) {
+          float va[3] = {};
+          float vb[3] = {};
+          va[axis_a] = sign_a * (1.0f + eps);
+          va[axis_b] = sign_b;
+          va[axis_c] = 0.35f;
+          vb[axis_a] = sign_a;
+          vb[axis_b] = sign_b * (1.0f + eps);
+          vb[axis_c] = 0.35f;
+          const auto pa =
+              Model::project(math::Vector(va[0], va[1], va[2]).normalized(),
+                             params, folded_prep);
+          const auto pb =
+              Model::project(math::Vector(vb[0], vb[1], vb[2]).normalized(),
+                             params, folded_prep);
+          HS_EXPECT_NEAR(pa.coords.re, pb.coords.re, 3.0e-3f);
+          HS_EXPECT_NEAR(pa.coords.im, pb.coords.im, 3.0e-3f);
+          HS_EXPECT_EQ(pa.provenance.boundary_flags, 0u);
+        }
+      }
+    }
+  }
+
+  // Unfolded layout is seam-free for D4-symmetric square tessellations at integer scale.
+  params.layout =
+      static_cast<uint8_t>(PB::Projection::CubedSphereLayout::UNFOLDED);
+  params.coordinate_scale = 1.0f;
+  params.central_meridian = 0.0f;
+  const auto unfolded_prep = Model::prepare(ctx, params, {});
+  Pattern::TessellationEdgeParams sq{};
+  sq.cell_scale = 4.0f;
+  sq.line_thickness = 0.08f;
+  sq.line_softness = 0.04f;
+  for (int axis_a = 0; axis_a < 3; ++axis_a) {
+    for (int axis_b = axis_a + 1; axis_b < 3; ++axis_b) {
+      const int axis_c = 3 - axis_a - axis_b;
+      float va[3] = {};
+      float vb[3] = {};
+      va[axis_a] = 1.0f + eps;
+      va[axis_b] = 1.0f;
+      va[axis_c] = 0.3f;
+      vb[axis_a] = 1.0f;
+      vb[axis_b] = 1.0f + eps;
+      vb[axis_c] = 0.3f;
+      const auto pa =
+          Model::project(math::Vector(va[0], va[1], va[2]).normalized(), params,
+                         unfolded_prep);
+      const auto pb =
+          Model::project(math::Vector(vb[0], vb[1], vb[2]).normalized(), params,
+                         unfolded_prep);
+      const float fa = Pattern::tessellation<Pattern::TessellationKind::SQUARE,
+                                             Pattern::TessellationFill::EDGES>(
+          Pattern::PlanePosition{pa.coords}, sq);
+      const float fb = Pattern::tessellation<Pattern::TessellationKind::SQUARE,
+                                             Pattern::TessellationFill::EDGES>(
+          Pattern::PlanePosition{pb.coords}, sq);
+      HS_EXPECT_NEAR(fa, fb, 0.05f);
+    }
+  }
+}
+
 /** Erased-vs-bound parity of the projection at entry 1. */
 template <typename BoundStage>
 inline void expect_project_op_parity(In::ChainProgram &program,

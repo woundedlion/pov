@@ -211,6 +211,8 @@ constexpr std::string_view projection_operator_id(ProjectionKind projection) {
     return "project.dodecahedral.v1";
   case ProjectionKind::ICOSAHEDRAL:
     return "project.icosahedral.v1";
+  case ProjectionKind::CUBED_SPHERE:
+    return "project.cubed-sphere.v1";
   case ProjectionKind::NONE:
     return {};
   }
@@ -289,6 +291,13 @@ template <typename B>
 struct SourcePolicyFor<Source::SphericalCellsSourceParams, B> {
   using Type = Source::SphericalCells<
       SourceProvider<B, Source::SphericalCellsSourceParams>>;
+};
+
+/** @brief Spherical Truchet weave source. @tparam B Frame binding. */
+template <typename B>
+struct SourcePolicyFor<Source::SphericalTruchetSourceParams, B> {
+  using Type = Source::SphericalTruchet<
+      SourceProvider<B, Source::SphericalTruchetSourceParams>>;
 };
 
 /** @brief Authored source topology. @tparam B Frame binding. */
@@ -834,6 +843,10 @@ struct AuthoredProjection
       return Projection::airocean(input, params.layout == 1, true,
                                   params.coordinate_scale, prepared.cosine,
                                   prepared.sine);
+    else if constexpr (Kind == ProjectionKind::CUBED_SPHERE)
+      return Projection::cubed_sphere(input, prepared.cosine, prepared.sine,
+                                      params.layout == 1,
+                                      params.coordinate_scale);
     else if constexpr (is_polyhedral_atlas(Kind))
       return Projection::polyhedral_atlas<typename AtlasSolidFor<Kind>::Type>(
           input, prepared.cosine, prepared.sine, params.area_correction,
@@ -851,6 +864,7 @@ template <ProjectionKind ProjectionV, typename B>
            ProjectionV == ProjectionKind::PEIRCE_SQUARE_FAST ||
            ProjectionV == ProjectionKind::BONNE ||
            ProjectionV == ProjectionKind::AIROCEAN ||
+           ProjectionV == ProjectionKind::CUBED_SPHERE ||
            is_polyhedral_atlas(ProjectionV) ||
            ProjectionV == ProjectionKind::GNOMONIC)
 struct ProjectionPolicyFor<ProjectionV, B> {

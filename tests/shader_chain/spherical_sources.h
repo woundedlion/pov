@@ -1009,4 +1009,111 @@ inline void test_shader_chain_spherical_noise_lifecycle() {
   HS_EXPECT_TRUE(state_as<Model::State>(program, 0).noise_seed != seed);
 }
 
+/** @brief Equiangular cube grid is exact at edges and continuous under D4 fold. */
+inline void test_shader_chain_equiangular_cube_grid() {
+  HS_EXPECT_NEAR(math::equiangular_cube_coord(-1.0f), -1.0f, 1.0e-6f);
+  HS_EXPECT_NEAR(math::equiangular_cube_coord(0.0f), 0.0f, 1.0e-6f);
+  HS_EXPECT_NEAR(math::equiangular_cube_coord(1.0f), 1.0f, 1.0e-6f);
+  float previous = -2.0f;
+  for (int i = -40; i <= 40; ++i) {
+    const float t = static_cast<float>(i) / 40.0f;
+    const float approx = math::equiangular_cube_coord(t);
+    const float exact = (4.0f / math::PI_F) * atanf(t);
+    HS_EXPECT_TRUE(approx > previous);
+    HS_EXPECT_NEAR(approx, exact, 0.005f);
+    previous = approx;
+  }
+  const float eps = 1.0e-4f;
+  for (int axis_a = 0; axis_a < 3; ++axis_a) {
+    for (int axis_b = axis_a + 1; axis_b < 3; ++axis_b) {
+      const int axis_c = 3 - axis_a - axis_b;
+      for (float sign_a : {-1.0f, 1.0f}) {
+        for (float sign_b : {-1.0f, 1.0f}) {
+          for (float s : {-0.7f, -0.25f, 0.0f, 0.35f, 0.8f}) {
+            float va[3] = {};
+            float vb[3] = {};
+            va[axis_a] = sign_a * (1.0f + eps);
+            va[axis_b] = sign_b;
+            va[axis_c] = s;
+            vb[axis_a] = sign_a;
+            vb[axis_b] = sign_b * (1.0f + eps);
+            vb[axis_c] = s;
+            const auto fa = math::project_equiangular_cube_face(
+                math::Vector(va[0], va[1], va[2]).normalized());
+            const auto fb = math::project_equiangular_cube_face(
+                math::Vector(vb[0], vb[1], vb[2]).normalized());
+            HS_EXPECT_TRUE(fa.face != fb.face);
+            const auto da = math::fold_unit_square_d4(fa.u, fa.v);
+            const auto db = math::fold_unit_square_d4(fb.u, fb.v);
+            HS_EXPECT_NEAR(da.u, db.u, 2.0e-3f);
+            HS_EXPECT_NEAR(da.v, db.v, 2.0e-3f);
+          }
+        }
+      }
+    }
+  }
+}
+
+/** @brief Spherical Truchet matches between typed and runtime crossings and stays continuous across cube edges. */
+inline void test_shader_chain_spherical_truchet_policy() {
+  using Model = In::Op::SampleSphericalTruchet;
+  using Fixture = SphericalSourceFrame<Model::Params>;
+  using Binding = Fixture::Binding;
+  typename Fixture::Frame frame{};
+  auto &params = frame.params.template get<"source">();
+  params.density = 4.0f;
+  params.weave = 0.5f;
+  params.seed = 17.0f;
+  params.line_thickness = 0.12f;
+  params.line_softness = 0.04f;
+  for (uint8_t output = 0;
+       output <= static_cast<uint8_t>(Pattern::SphereTruchetOutput::PHASE);
+       ++output) {
+    params.output = output;
+    const auto prepared = Model::prepare({}, params, {});
+    const auto typed = Fixture::Stage::template prepare<Binding>(frame);
+    for (const auto &view : sweep_views()) {
+      const PB::SphereSample input{view, 0.25f};
+      const auto actual = Model::run(input, {}, params, prepared);
+      const auto composed =
+          Fixture::Stage::template run<Binding>(input, frame, typed);
+      HS_EXPECT_TRUE(field_identical(actual, composed));
+      HS_EXPECT_TRUE(actual.value >= 0.0f && actual.value <= 1.0f);
+      HS_EXPECT_EQ(actual.coverage, 1.0f);
+      HS_EXPECT_EQ(actual.path_length, 0.25f);
+    }
+  }
+  // Ribbons remain continuous across all 12 cube edges (midpoint invariance).
+  params.output = static_cast<uint8_t>(Pattern::SphereTruchetOutput::RIBBONS);
+  const auto prepared = Model::prepare({}, params, {});
+  const float eps = 5.0e-4f;
+  for (int axis_a = 0; axis_a < 3; ++axis_a) {
+    for (int axis_b = axis_a + 1; axis_b < 3; ++axis_b) {
+      const int axis_c = 3 - axis_a - axis_b;
+      for (float sign_a : {-1.0f, 1.0f}) {
+        for (float sign_b : {-1.0f, 1.0f}) {
+          for (int k = -7; k <= 7; ++k) {
+            const float s = static_cast<float>(k) * 0.12f;
+            float va[3] = {};
+            float vb[3] = {};
+            va[axis_a] = sign_a * (1.0f + eps);
+            va[axis_b] = sign_b;
+            va[axis_c] = s;
+            vb[axis_a] = sign_a;
+            vb[axis_b] = sign_b * (1.0f + eps);
+            vb[axis_c] = s;
+            const auto ra = Model::run(
+                {math::Vector(va[0], va[1], va[2]).normalized(), 0.0f}, {},
+                params, prepared);
+            const auto rb = Model::run(
+                {math::Vector(vb[0], vb[1], vb[2]).normalized(), 0.0f}, {},
+                params, prepared);
+            HS_EXPECT_NEAR(ra.value, rb.value, 0.06f);
+          }
+        }
+      }
+    }
+  }
+}
+
 } // namespace hs_test::shader_chain_tests

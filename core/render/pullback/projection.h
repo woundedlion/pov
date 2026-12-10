@@ -4,6 +4,7 @@
  */
 #pragma once
 
+#include "core/math/cube_projection.h"
 #include "core/math/polyhedral_atlas.h"
 #include "core/mesh/solid_tables.h"
 #include "core/render/pullback/contract.h"
@@ -51,6 +52,14 @@ inline constexpr const char *BONNE_HEMISPHERE_IDS[] = {"north", "south"};
 
 /** @brief Airocean layout catalog values. */
 inline constexpr const char *AIROCEAN_LAYOUT_IDS[] = {"vertical", "horizontal"};
+
+/** @brief Equiangular cubed-sphere face layout mode. */
+enum class CubedSphereLayout : uint8_t { UNFOLDED, FOLDED };
+
+/** @brief Cubed-sphere layout catalog values in CubedSphereLayout order. */
+inline constexpr const char *CUBED_SPHERE_LAYOUT_IDS[] = {"unfolded", "folded"};
+static_assert(std::size(CUBED_SPHERE_LAYOUT_IDS) ==
+              static_cast<size_t>(CubedSphereLayout::FOLDED) + 1);
 
 /** @brief Hemisphere catalog values in GnomonicHemisphere order. */
 inline constexpr const char *GNOMONIC_HEMISPHERE_IDS[] = {"folded", "front",
@@ -498,6 +507,47 @@ polyhedral_atlas(const math::Vector &input, float meridian_cos,
                          projections::POLYHEDRAL_ATLAS<Solid>, input,
                          meridian_cos, meridian_sin, area_correction),
                      coordinate_scale);
+}
+
+/** @brief Equiangular cubed-sphere projection onto the unit square [0, 1]^2.
+ * @param input Unit direction in the projection frame.
+ * @param meridian_cos Cosine of the central meridian.
+ * @param meridian_sin Sine of the central meridian.
+ * @param folded Fold each face into the D4 eighth-triangle for seam-free cuts.
+ * @param coordinate_scale Factor applied to the plane coordinates.
+ * @return Plane coordinates and face provenance. */
+__attribute__((always_inline)) inline ProjectionResult
+cubed_sphere(const math::Vector &input, float meridian_cos, float meridian_sin,
+             bool folded, float coordinate_scale) {
+  const math::Vector rotated(input.x * meridian_cos + input.z * meridian_sin,
+                             input.y,
+                             input.z * meridian_cos - input.x * meridian_sin);
+  const math::EquiangularCubeFace face =
+      math::project_equiangular_cube_face(rotated);
+  if (folded) {
+    const math::UnitSquarePoint pt = math::fold_unit_square_d4(face.u, face.v);
+    return {math::Complex(pt.u * coordinate_scale, pt.v * coordinate_scale),
+            {.region_id = face.face,
+             .component_id = 0,
+             .boundary_flags = 0,
+             .fade_edge_distance = projections::NO_EDGE_DISTANCE,
+             .value_weight = 1.0f,
+             .flags = FOLDED_FLAG,
+             .traits = projections::projection_traits(
+                 projections::ProjectionTrait::FOLDED)}};
+  }
+  const float edge_dist =
+      fminf(fminf(face.u, 1.0f - face.u), fminf(face.v, 1.0f - face.v));
+  return {math::Complex(face.u * coordinate_scale, face.v * coordinate_scale),
+          {.region_id = face.face,
+           .component_id = 0,
+           .boundary_flags =
+               projections::projection_boundary(ProjectionBoundary::CUT),
+           .fade_edge_distance = fmaxf(0.0f, edge_dist) * coordinate_scale,
+           .value_weight = 1.0f,
+           .flags = 0,
+           .traits = projections::projection_traits(
+               projections::ProjectionTrait::CUT)}};
 }
 
 /** @brief Bonne pseudoconical equal-area projection; `North` picks the sign of
@@ -979,6 +1029,41 @@ using Dodecahedral = PolyhedralAtlas<State, Solids::Dodecahedron>;
  *  @tparam State Frame-state provider. */
 template <typename State>
 using Icosahedral = PolyhedralAtlas<State, Solids::Icosahedron>;
+
+/** @brief Equiangular cubed-sphere projection onto the unit square.
+ * @tparam State Frame-state provider.
+ * @tparam Folded Fold each face into the D4 eighth-triangle. */
+template <typename State, bool Folded>
+struct CubedSphere : FrameConjugateFromState<State>,
+                     MeridianPrepared<CubedSphere<State, Folded>, State> {
+  using FrameState = typename State::FrameState; ///< Provider frame state.
+  using Prepared = PreparedMeridian;             ///< Cached meridian rotation.
+  using MeridianPrepared<CubedSphere<State, Folded>, State>::project;
+  /// Whether cut distances are measured.
+  static constexpr bool EDGE_DISTANCE_AVAILABLE = !Folded;
+
+  /** @brief Whether the provider supplies frame, meridian and coordinate scale.
+   * @tparam CandidateBinding Binding being checked. */
+  template <typename CandidateBinding>
+  static constexpr bool PROVIDER_VALID =
+      FrameProvider<State, CandidateBinding> &&
+      requires(const typename CandidateBinding::FrameState &frame) {
+        { State::central_meridian(frame) } -> std::same_as<float>;
+        { State::coordinate_scale(frame) } -> std::same_as<float>;
+      };
+
+  /** @brief Projects a direction in the projection frame.
+   * @param input Unit direction.
+   * @param frame Frame state.
+   * @param prepared Cached meridian rotation.
+   * @return Scaled cubed-sphere coordinates and provenance. */
+  static ProjectionResult project(const math::Vector &input,
+                                  const FrameState &frame,
+                                  const Prepared &prepared) {
+    return cubed_sphere(input, prepared.cosine, prepared.sine, Folded,
+                        State::coordinate_scale(frame));
+  }
+};
 
 /** @brief Airocean icosahedral net; `Horizontal` turns the finished net a
     quarter turn and `EdgeDistanceRequired` makes the kernel compute the

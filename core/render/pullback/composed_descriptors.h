@@ -313,6 +313,12 @@ template <typename P, typename Solid>
   requires requires { AtlasKindOf<Solid>::VALUE; }
 struct ProjectionKindOf<Projection::PolyhedralAtlas<P, Solid>>
     : TypedProjectionKind<AtlasKindOf<Solid>::VALUE> {};
+/** @brief Equiangular cubed-sphere projection.
+ * @tparam P Projection provider.
+ * @tparam Folded Whether faces fold into the D4 eighth-triangle. */
+template <typename P, bool Folded>
+struct ProjectionKindOf<Projection::CubedSphere<P, Folded>>
+    : TypedProjectionKind<ProjectionKind::CUBED_SPHERE> {};
 /** @brief Retrieves the projection kind of an authored policy.
  * @tparam Kind Projection algorithm.
  * @tparam P Parameter provider. */
@@ -1107,6 +1113,7 @@ constexpr bool field_gate_open(FieldGate gate) {
                ProjectionKind::PEIRCE_SQUARE_FAST ||
            MetadataFor<Spec>::PROJECTION == ProjectionKind::BONNE ||
            MetadataFor<Spec>::PROJECTION == ProjectionKind::AIROCEAN ||
+           MetadataFor<Spec>::PROJECTION == ProjectionKind::CUBED_SPHERE ||
            is_polyhedral_atlas(MetadataFor<Spec>::PROJECTION);
   case FieldGate::LAYOUT_SCROLL:
     return MetadataFor<Spec>::PROJECTION == ProjectionKind::PEIRCE;
@@ -1144,7 +1151,8 @@ constexpr bool resource_topology_open(std::string_view id) {
       return false;
     if (id == "layout")
       return MetadataFor<Spec>::PROJECTION == ProjectionKind::PEIRCE ||
-             MetadataFor<Spec>::PROJECTION == ProjectionKind::AIROCEAN;
+             MetadataFor<Spec>::PROJECTION == ProjectionKind::AIROCEAN ||
+             MetadataFor<Spec>::PROJECTION == ProjectionKind::CUBED_SPHERE;
     if (id == "hemisphere")
       return MetadataFor<Spec>::PROJECTION == ProjectionKind::GNOMONIC ||
              MetadataFor<Spec>::PROJECTION == ProjectionKind::GNOMONIC_FOLDED ||
