@@ -140,6 +140,7 @@ def validate_fixed_placements(board):
 
 
 def preflight(project, revision, check_copper=True):
+    """Validate board settings and return the names of the completed checks."""
     board_path = project / f"{PROJECT}.kicad_pcb"
     board = fab.read_board(board_path)
     checks = {
@@ -162,11 +163,13 @@ def preflight(project, revision, check_copper=True):
             failures.append(f"{name}: {error}")
     if failures:
         raise ValueError("\n".join(failures))
-    if not check_copper:
-        return
-    broken = connectivity.opens(board)
-    if broken:
-        raise ValueError(connectivity.report(broken))
+    completed = list(checks)
+    if check_copper:
+        broken = connectivity.opens(board)
+        if broken:
+            raise ValueError(connectivity.report(broken))
+        completed.append("connectivity")
+    return completed
 
 
 def snapshot(project, destination):
@@ -224,7 +227,7 @@ def build(project, revision, destination=None):
                         "--format", "json", "-o", str(output / "refill-drc.json"),
                         str(evaluated / f"{PROJECT}.kicad_pcb")], check=True)
         evaluated_hashes = sources(evaluated)
-        preflight(evaluated, revision)
+        preflight_checks = preflight(evaluated, revision)
         fab.fabricate(revision=revision, validate_only=destination is None,
                       refill_zones=False, context=fabrication_context(evaluated, output, revision))
         if sources(evaluated) != evaluated_hashes or sources(source) != hashes or sources(project) != hashes:
@@ -241,9 +244,7 @@ def build(project, revision, destination=None):
             "tools": {"kicad_cli": version, "python": sys.version,
                       "generator_sha256": {path.name: fab.sha256_file(path)
                                            for path in sorted(Path(__file__).parent.glob("*.py"))}},
-            "validation": ["mechanical_width", "project_rules", "zones", "vias", "solder_mask", "plot_origin",
-                           *(["finish_stackup", "fixed_placements"] if revision == "1.2" else []),
-                           "connectivity", "ERC", "DRC", "parity",
+            "validation": [*preflight_checks, "ERC", "DRC", "parity",
                            "netlist", "assembly", "export_content"],
             "files": inventory(stage),
         })

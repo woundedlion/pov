@@ -137,7 +137,9 @@ class ReleaseTests(unittest.TestCase):
     def test_preflight_rejects_real_copper_open(self):
         project = self.root / "copper-open"
         release.snapshot(committed_project(), project)
-        release.preflight(project, "1.1")
+        settings = release.preflight(project, "1.1", check_copper=False)
+        self.assertIn("fabrication_options", settings)
+        self.assertEqual(release.preflight(project, "1.1"), [*settings, "connectivity"])
         path = project / "phantasm.kicad_pcb"
         board = fab.read_board(path)
         net_name = net_name_resolver(board)
@@ -233,7 +235,7 @@ class ReleaseTests(unittest.TestCase):
         (jlc / fab.SUMS_FILE).write_text(
             fab.package_manifest(str(jlc), sorted(fab.ZIP_MEMBERS), fab.ARCHIVE), encoding="utf-8")
 
-    def pipeline(self, stack, fail=None, revision="1.2"):
+    def pipeline(self, stack, fail=None, revision="1.2", evaluated_checks=()):
         events = []
         def preflight(project, revision, check_copper=True):
             events.append("copper" if check_copper else "settings")
@@ -241,6 +243,8 @@ class ReleaseTests(unittest.TestCase):
                 self.assertEqual((project / "phantasm.kicad_pcb").read_text(), "refilled")
                 if fail == "copper":
                     raise ValueError("injected copper failure")
+                return list(evaluated_checks)
+            return ["settings-only-fixture-check"]
         def refill(args, check):
             events.append("refill")
             self.assertIn("--refill-zones", args)
@@ -289,15 +293,16 @@ class ReleaseTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "contents do not match"):
             release.verify(self.destination)
 
-    def test_manifest_records_finish_stackup_only_when_checked(self):
-        for revision in ("1.1", "1.2"):
+    def test_manifest_records_evaluated_preflight_checks(self):
+        for revision, checks in (("1.1", ["fixture-check"]),
+                                 ("1.2", ["fixture-check", "extra-fixture-check"])):
             with self.subTest(revision=revision), contextlib.ExitStack() as stack:
-                self.pipeline(stack, revision=revision)
+                self.pipeline(stack, revision=revision, evaluated_checks=checks)
                 destination = self.root / ("package-" + revision)
                 release.build(self.project, revision, destination)
                 record = json.loads((destination / "release.json").read_text())
-                self.assertEqual("finish_stackup" in record["validation"], revision == "1.2")
-                self.assertEqual("fixed_placements" in record["validation"], revision == "1.2")
+                self.assertEqual(record["validation"],
+                                 [*checks, "ERC", "DRC", "parity", "netlist", "assembly", "export_content"])
 
     def test_failures_never_publish(self):
         for failure in ("copper", "gate", "source_change", "evaluated_change", "snapshot_change"):
