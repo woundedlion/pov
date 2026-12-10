@@ -20,6 +20,7 @@ struct ProjMirrorFrame {
   In::Op::ProjectPeirceSquareFastV3::Params peirce_fast;
   In::Op::ProjectAiroceanV3::Params airocean;
   In::Op::PolyhedralAtlasChainParams atlas;
+  In::Op::ProjectCubedSphere::Params cubed;
 };
 
 struct ProjMirrorBinding {
@@ -97,6 +98,15 @@ struct AiroceanProjMirror : ProjMirrorBase {
   }
   static float coordinate_scale(const ProjMirrorFrame &frame) {
     return frame.airocean.coordinate_scale;
+  }
+};
+
+struct CubedSphereProjMirror : ProjMirrorBase {
+  static float central_meridian(const ProjMirrorFrame &frame) {
+    return frame.cubed.central_meridian;
+  }
+  static float coordinate_scale(const ProjMirrorFrame &frame) {
+    return frame.cubed.coordinate_scale;
   }
 };
 
@@ -194,6 +204,8 @@ inline ProjMirrorFrame project_mirror(In::ChainProgram &program) {
     mirror.peirce = param_as<In::Op::ProjectPeirceV3::Params>(program, 1);
   } else if (id == In::Op::ProjectAiroceanV3::ID) {
     mirror.airocean = param_as<In::Op::ProjectAiroceanV3::Params>(program, 1);
+  } else if (id == In::Op::ProjectCubedSphere::ID) {
+    mirror.cubed = param_as<In::Op::ProjectCubedSphere::Params>(program, 1);
   } else if (is_atlas_operator(id)) {
     mirror.atlas = param_as<In::Op::PolyhedralAtlasChainParams>(program, 1);
   } else {
@@ -290,7 +302,7 @@ inline void test_shader_chain_projection_frame_policy() {
   expect_project_frame_policy<In::Op::ProjectIcosahedral>();
 }
 
-/** @brief Cubed-sphere projection matches its authored policy and stays seam-free. */
+/** @brief Cubed-sphere projection obeys its frame policy and stays seam-free. */
 inline void test_shader_chain_cubed_sphere_projection() {
   using Model = In::Op::ProjectCubedSphere;
   using OpParams = Model::Params;
@@ -306,32 +318,15 @@ inline void test_shader_chain_cubed_sphere_projection() {
       static_cast<uint8_t>(PB::Projection::CubedSphereLayout::FOLDED);
   const auto folded_prep = Model::prepare(ctx, params, {});
   const float eps = 2.0e-4f;
-  for (int axis_a = 0; axis_a < 3; ++axis_a) {
-    for (int axis_b = axis_a + 1; axis_b < 3; ++axis_b) {
-      const int axis_c = 3 - axis_a - axis_b;
-      for (float sign_a : {-1.0f, 1.0f}) {
-        for (float sign_b : {-1.0f, 1.0f}) {
-          float va[3] = {};
-          float vb[3] = {};
-          va[axis_a] = sign_a * (1.0f + eps);
-          va[axis_b] = sign_b;
-          va[axis_c] = 0.35f;
-          vb[axis_a] = sign_a;
-          vb[axis_b] = sign_b * (1.0f + eps);
-          vb[axis_c] = 0.35f;
-          const auto pa =
-              Model::project(math::Vector(va[0], va[1], va[2]).normalized(),
-                             params, folded_prep);
-          const auto pb =
-              Model::project(math::Vector(vb[0], vb[1], vb[2]).normalized(),
-                             params, folded_prep);
-          HS_EXPECT_NEAR(pa.coords.re, pb.coords.re, 3.0e-3f);
-          HS_EXPECT_NEAR(pa.coords.im, pb.coords.im, 3.0e-3f);
-          HS_EXPECT_EQ(pa.provenance.boundary_flags, 0u);
-        }
-      }
-    }
-  }
+  const float folded_samples[] = {0.35f};
+  for_each_cube_edge_straddle(
+      eps, folded_samples, true, [&](const auto &a, const auto &b) {
+        const auto pa = Model::project(a, params, folded_prep);
+        const auto pb = Model::project(b, params, folded_prep);
+        HS_EXPECT_NEAR(pa.coords.re, pb.coords.re, 3.0e-3f);
+        HS_EXPECT_NEAR(pa.coords.im, pb.coords.im, 3.0e-3f);
+        HS_EXPECT_EQ(pa.provenance.boundary_flags, 0u);
+      });
 
   // Unfolded layout is seam-free for D4-symmetric square tessellations at integer scale.
   params.layout =
@@ -343,32 +338,21 @@ inline void test_shader_chain_cubed_sphere_projection() {
   sq.cell_scale = 4.0f;
   sq.line_thickness = 0.08f;
   sq.line_softness = 0.04f;
-  for (int axis_a = 0; axis_a < 3; ++axis_a) {
-    for (int axis_b = axis_a + 1; axis_b < 3; ++axis_b) {
-      const int axis_c = 3 - axis_a - axis_b;
-      float va[3] = {};
-      float vb[3] = {};
-      va[axis_a] = 1.0f + eps;
-      va[axis_b] = 1.0f;
-      va[axis_c] = 0.3f;
-      vb[axis_a] = 1.0f;
-      vb[axis_b] = 1.0f + eps;
-      vb[axis_c] = 0.3f;
-      const auto pa =
-          Model::project(math::Vector(va[0], va[1], va[2]).normalized(), params,
-                         unfolded_prep);
-      const auto pb =
-          Model::project(math::Vector(vb[0], vb[1], vb[2]).normalized(), params,
-                         unfolded_prep);
-      const float fa = Pattern::tessellation<Pattern::TessellationKind::SQUARE,
-                                             Pattern::TessellationFill::EDGES>(
-          Pattern::PlanePosition{pa.coords}, sq);
-      const float fb = Pattern::tessellation<Pattern::TessellationKind::SQUARE,
-                                             Pattern::TessellationFill::EDGES>(
-          Pattern::PlanePosition{pb.coords}, sq);
-      HS_EXPECT_NEAR(fa, fb, 0.05f);
-    }
-  }
+  const float unfolded_samples[] = {0.3f};
+  for_each_cube_edge_straddle(
+      eps, unfolded_samples, false, [&](const auto &a, const auto &b) {
+        const auto pa = Model::project(a, params, unfolded_prep);
+        const auto pb = Model::project(b, params, unfolded_prep);
+        const float fa =
+            Pattern::tessellation<Pattern::TessellationKind::SQUARE,
+                                  Pattern::TessellationFill::EDGES>(
+                Pattern::PlanePosition{pa.coords}, sq);
+        const float fb =
+            Pattern::tessellation<Pattern::TessellationKind::SQUARE,
+                                  Pattern::TessellationFill::EDGES>(
+                Pattern::PlanePosition{pb.coords}, sq);
+        HS_EXPECT_NEAR(fa, fb, 0.05f);
+      });
 }
 
 /** Erased-vs-bound parity of the projection at entry 1. */
@@ -503,6 +487,25 @@ inline void test_shader_chain_peirce_square_dispatch() {
   }
 }
 
+template <bool Folded> inline void run_cubed_sphere_parity(ValueSet set) {
+  using Model = In::Op::ProjectCubedSphere;
+  auto fixture = std::make_unique<ProgramFixture>();
+  auto &program = fixture->program;
+  if (!arm_project_op_chain<Model::Params>(program, Model::ID, 4, set))
+    return;
+  auto &params = param_as<Model::Params>(program, 1);
+  params.solid = 0;
+  params.layout = static_cast<uint8_t>(Folded);
+  using Bound = typename PB::Stage::Project<PB::Projection::CubedSphere<
+      CubedSphereProjMirror, Folded>>::template Bind<ProjMirrorBinding>;
+  const auto ctx = shared_resources().context();
+  expect_project_op_parity<Bound>(program, ctx);
+  params.coordinate_scale = 0.5f;
+  auto changed = project_mirror(program);
+  changed.cubed.coordinate_scale = 1.0f;
+  expect_project_parameter_control<Bound>(program, ctx, changed);
+}
+
 inline void test_shader_chain_parity_project_ops() {
   static_assert(PB::Projection::PeirceFastSquare<
                 PeirceFastProjMirror>::PROVIDER_VALID<ProjMirrorBinding>);
@@ -528,6 +531,8 @@ inline void test_shader_chain_parity_project_ops() {
     run_project_parity<
         PB::Projection::Airocean<AiroceanProjMirror, false, true>,
         In::Op::ProjectAiroceanV3::Params>(In::Op::ProjectAiroceanV3::ID, set);
+    run_cubed_sphere_parity<false>(set);
+    run_cubed_sphere_parity<true>(set);
     run_atlas_parity<Solids::Tetrahedron>(set);
     run_atlas_parity<Solids::Cube>(set);
     run_atlas_parity<Solids::Octahedron>(set);

@@ -645,8 +645,6 @@ void run_effect_case_dreamballs_base_mesh_selector();
 void run_effect_case_dreamballs_weave_topology();
 /** @brief Runs test_dreamballs_weave_topology_schema with its case context. */
 void run_effect_case_dreamballs_weave_topology_schema();
-/** @brief Runs test_dreamballs_under_gap_alpha_fades_edge_tail with its case context. */
-void run_effect_case_dreamballs_under_gap_alpha_fades_edge_tail();
 
 /** @brief Runs test_dreamballs_defect_weave_renders with its case context. */
 void run_effect_case_dreamballs_defect_weave_renders();

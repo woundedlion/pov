@@ -25,20 +25,20 @@ namespace hs_test {
  * @return Normalized mean RGB channel values. */
 template <int W, int H, typename E>
 std::vector<float> capture_mean_channel(const E &effect) {
-  std::vector<float> luminance(static_cast<size_t>(W) * H);
+  std::vector<float> channel_mean(static_cast<size_t>(W) * H);
   for (int y = 0; y < H; ++y)
     for (int x = 0; x < W; ++x) {
       const auto pixel = effect.get_pixel(x, y);
-      luminance[static_cast<size_t>(y) * W + x] =
+      channel_mean[static_cast<size_t>(y) * W + x] =
           (pixel.r + pixel.g + pixel.b) / (3.0f * 65535.0f);
     }
-  return luminance;
+  return channel_mean;
 }
 
 /** @brief Accumulates arm-cut jumps and their neighbouring column steps.
  * @tparam W Display width.
- * @param before Previous-frame row luminance accessor returning double.
- * @param after Current-frame row luminance accessor returning double.
+ * @param before Previous-frame row mean-channel accessor returning double.
+ * @param after Current-frame row mean-channel accessor returning double.
  * @param neighbours Number of steps to average on each side of a cut.
  * @param across Accumulated arm-cut steps.
  * @param beside Accumulated mean neighbouring steps. */

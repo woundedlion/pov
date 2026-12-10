@@ -13,6 +13,7 @@
 #include "tests/vec_test_util.h"
 #include "tests/test_fixture.h"
 #include "tests/test_harness.h"
+#include "tests/reaction_graph_oracle.h"
 
 namespace hs_test {
 namespace reaction_graph_tests {
@@ -282,21 +283,6 @@ inline const ReactionGraph::CubemapLUT &built_cubemap_lut() {
   return fixture.lut;
 }
 
-/** @brief Brute-force nearest reaction node by squared chord distance. */
-inline int nearest_node(const math::Vector &q) {
-  int best = 0;
-  float best_distance =
-      math::distance_squared(q, ReactionGraph::node_positions[0]);
-  for (int i = 1; i < RD_N; ++i) {
-    const float distance =
-        math::distance_squared(q, ReactionGraph::node_positions[i]);
-    if (distance < best_distance) {
-      best_distance = distance;
-      best = i;
-    }
-  }
-  return best;
-}
 /** @brief Checks directed membership in a node's neighbor list. */
 inline bool is_adjacent(int from, int to) {
   for (int k = 0; k < RD_K; ++k)

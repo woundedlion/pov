@@ -1166,4 +1166,57 @@ inline void case_open_geodesic_rejects_omit_end() {
   Plot::rasterize<W, H, CFG>(pipeline, canvas, pts, shader, opts);
 }
 
+/** @brief A world trail lifetime must fit its TTL byte. */
+inline void case_world_trails_set_lifetime_over_max() {
+  Filter::World::Trails<8> trails(4);
+  trails.set_lifetime(opaque(256));
+}
+
+/** @brief A world trail flush requires initialized storage. */
+inline void case_world_trails_flush_without_storage() {
+  Filter::World::Trails<8> trails(4);
+  const auto shader = [](const math::Vector &, float) { return Color4{}; };
+  trails.flush(WorldTrailRef(shader), 1.0f,
+               [](const math::Vector &, const Pixel &, float, float) {});
+}
+
+/** @brief A face edge index must name a vertex in the mesh. */
+inline void case_plot_mesh_face_vertex_out_of_range() {
+  constexpr int W = 32, H = 16;
+  OverCapacityMockMesh mesh;
+  mesh.fi[1] = opaque<uint16_t>(1);
+  DeathEffect effect(W, H);
+  Canvas canvas(effect);
+  Pipeline<W, H> pipeline;
+  Plot::Mesh::draw<W, H>(pipeline, canvas, mesh,
+                         [](const math::Vector &, Fragment &) {});
+}
+
+/** @brief An explicit edge index must name a vertex in the mesh. */
+inline void case_plot_mesh_edge_vertex_out_of_range() {
+  constexpr int W = 32, H = 16;
+  DeathEffect effect(W, H);
+  Canvas canvas(effect);
+  Pipeline<W, H> pipeline;
+  const math::Vector vertices[] = {math::X_AXIS};
+  const Plot::Mesh::VertexSpan mesh{vertices};
+  ArenaVector<Plot::Mesh::Edge> edges(scratch_arena_a, 1);
+  edges.push_back({0, opaque<uint16_t>(1)});
+  Plot::Mesh::draw<W, H>(pipeline, canvas, mesh, edges,
+                         [](const math::Vector &, Fragment &) {});
+}
+
+/** @brief Trail-edge gating requires at least two points. */
+inline void case_plot_gate_single_trail_point() {
+  constexpr int W = 32, H = 16;
+  DeathEffect effect(W, H);
+  Canvas canvas(effect);
+  Pipeline<W, H> pipeline;
+  Fragments trail(scratch_arena_a, 1);
+  trail.push_back(Fragment{});
+  uint8_t flags = 0;
+  Plot::gate_trail_edges<W, H>(pipeline, canvas.clip(), canvas.clip().x_clip(),
+                               trail, &flags);
+}
+
 } // namespace hs_test::death_tests

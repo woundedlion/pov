@@ -11,17 +11,6 @@ from functools import cache
 from pathlib import Path
 
 
-TOPOLOGY_FIELDS = (
-    "function", "projection", "surface_lens",
-    "signal_weight", "value_transfer", "coverage", "peirce_layout",
-    "airocean_layout", "bonne_hemisphere", "gnomonic_hemisphere",
-    "surface_noise", "surface_noise_placement", "surface_noise_basis",
-    "surface_curl_integrator", "source_noise_basis", "outer_warp",
-    "outer_warp_basis", "outer_warp_envelope", "outer_polar_mode",
-    "outer_curl_integrator", "outer_polar_harmonic", "inner_warp",
-    "inner_warp_basis", "inner_warp_envelope", "inner_polar_mode",
-    "inner_curl_integrator", "inner_polar_harmonic",
-)
 CASE_IDS = {"default", "endpoint_min", "endpoint_max", "interior"}
 CONFIGURATIONS = ("native-debug", "wasm-release", "wasm-strict-fp")
 RESOLUTIONS = ((96, 20), (288, 144))
@@ -29,7 +18,7 @@ RESOLUTION_KEYS = {f"{width}x{height}" for width, height in RESOLUTIONS}
 PROTOCOL_DEFINITION = Path(__file__).with_name("pullback_operations.def")
 SCHEMA_DRAFT = "https://json-schema.org/draft/2020-12/schema"
 SCHEMA_ROOT_REFS = {"#/$defs/programManifest", "#/$defs/oracleManifest"}
-SCHEMA_CLOSED_DEFS = ("topologyKey", "parameterCase", "probes",
+SCHEMA_CLOSED_DEFS = ("parameterCase", "probes",
                       "program", "programManifest", "metric",
                       "resolutionBaselines", "oracleManifest")
 SCHEMA_KEYWORDS = {
@@ -243,9 +232,6 @@ def _validate_programs(document: dict, path: Path) -> None:
                      for index in presets),
                  f"{path}: {program_id}.presets contains an invalid index")
         covered_presets.extend(presets)
-        topology = program.get("topology_key")
-        _require(set(topology) == set(TOPOLOGY_FIELDS),
-                 f"{path}: {program_id}.topology_key fields are incomplete")
         cases = program.get("parameter_cases")
         _require(isinstance(cases, list),
                  f"{path}: {program_id}.parameter_cases must be an array")
@@ -411,9 +397,6 @@ def _validate_schema_shape(schema: dict, path: Path) -> None:
                  bool(definition.get("properties")),
                  f"{path}: $defs.{name} must be a closed object with "
                  "required fields")
-    _require(set(definitions["topologyKey"]["required"]) ==
-             set(TOPOLOGY_FIELDS),
-             f"{path}: $defs.topologyKey must require every topology field")
 
 
 def load_and_validate(directory: Path) -> tuple[dict, list[dict], dict]:
@@ -447,14 +430,7 @@ def load_and_validate(directory: Path) -> tuple[dict, list[dict], dict]:
     return programs, oracles, schema
 
 
-def generate_header(programs: dict, oracles: list[dict]) -> str:
-    entries = []
-    for program in programs["programs"]:
-        mask = sum(1 << preset for preset in program["presets"])
-        topology = ", ".join(str(program["topology_key"][field])
-                             for field in TOPOLOGY_FIELDS)
-        entries.append(
-            f'    {{"{program["id"]}", 0x{mask:03x}, {{{{{topology}}}}}}},')
+def generate_header(oracles: list[dict]) -> str:
     metric_entries = []
     for oracle in oracles:
         for metric in oracle["metrics"]:
@@ -469,15 +445,9 @@ def generate_header(programs: dict, oracles: list[dict]) -> str:
         "#pragma once",
         "",
         "#include <array>",
-        "#include <cstdint>",
         "#include <string_view>",
         "",
         "namespace PullbackManifest {",
-        "struct ProgramEntry {",
-        "  std::string_view id;",
-        "  uint32_t preset_mask;",
-        f"  std::array<uint8_t, {len(TOPOLOGY_FIELDS)}> topology_key;",
-        "};",
         "struct OracleMetric {",
         "  std::string_view oracle_id;",
         "  std::string_view domain;",
@@ -486,10 +456,6 @@ def generate_header(programs: dict, oracles: list[dict]) -> str:
         "  std::string_view unit;",
         "};",
         "",
-        f"inline constexpr uint32_t PRESET_COUNT = {protocol_definition()[0]};",
-        f"inline constexpr std::array<ProgramEntry, {len(entries)}> PROGRAMS{{{{",
-        *entries,
-        "}};",
         f"inline constexpr std::array<OracleMetric, {len(metric_entries)}> ORACLE_METRICS{{{{",
         *metric_entries,
         "}};",
@@ -507,13 +473,13 @@ def main(argv=None) -> int:
     parser.add_argument("--validate-only", action="store_true")
     args = parser.parse_args(argv)
     try:
-        programs, oracles, _ = load_and_validate(args.manifest_dir)
+        _, oracles, _ = load_and_validate(args.manifest_dir)
     except ManifestError as error:
         parser.error(str(error))
     header = None
     if args.validate_only or args.output is not None:
         try:
-            header = generate_header(programs, oracles)
+            header = generate_header(oracles)
         except (KeyError, TypeError) as error:
             parser.error(f"header generation failed: {error}")
     if args.validate_only:

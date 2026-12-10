@@ -401,31 +401,39 @@ inline void test_mobiusflow_nonfinite_live_input_holds_last_value() {
   }
 }
 
-/**
- * @brief Verifies MobiusFlow::step keeps the transform's a·d product at unity
- * (a and d are reciprocal: d = 1/a) while actually moving the parameters.
- */
+/** @brief Mobius flow advances by line angle and ring-scaled log zoom while keeping its coefficients reciprocal. */
 inline void test_mobiusflow_step_preserves_unit_product() {
-  math::MobiusParams params;
-  const float RINGS = 2.0f, LINES = 4.0f;
+  math::MobiusParams params, denser;
+  const float RINGS = 2.0f, DENSER_RINGS = 5.0f, LINES = 4.0f;
   const int DURATION = 8;
   Animation::MobiusFlow flow(params, RINGS, LINES, DURATION, {.repeat = false});
+  Animation::MobiusFlow denser_flow(denser, DENSER_RINGS, LINES, DURATION,
+                                    {.repeat = false});
+  double log_zoom = 0.0;
   for (int i = 0; i < DURATION; ++i) {
     flow.step(fake_canvas());
+    denser_flow.step(fake_canvas());
     const double progress = static_cast<double>(i + 1) / DURATION;
-    const double magnitude = std::exp(progress * 2.5 / (RINGS + 1.0));
+    const double magnitude = std::hypot(params.a.re, params.a.im);
+    const double log_magnitude = std::log(magnitude);
+    const double denser_log_magnitude =
+        std::log(std::hypot(denser.a.re, denser.a.im));
     const double angle = progress * 2.0 * std::acos(-1.0) / LINES;
     HS_CONTEXT("flow frame", i);
-    HS_EXPECT_NEAR(params.a.re, magnitude * std::cos(angle), 1e-5);
-    HS_EXPECT_NEAR(params.a.im, magnitude * std::sin(angle), 1e-5);
-    HS_EXPECT_NEAR(params.d.re, std::cos(angle) / magnitude, 1e-5);
-    HS_EXPECT_NEAR(params.d.im, -std::sin(angle) / magnitude, 1e-5);
+    if (i == 0)
+      log_zoom = log_magnitude / progress;
+    HS_EXPECT_GT(log_magnitude, 0.0);
+    HS_EXPECT_NEAR(log_magnitude, progress * log_zoom, 1e-5);
+    HS_EXPECT_NEAR(denser_log_magnitude * (DENSER_RINGS + 1),
+                   log_magnitude * (RINGS + 1), 1e-5);
+    HS_EXPECT_NEAR(std::atan2(params.a.im, params.a.re), angle, 1e-5);
+    HS_EXPECT_NEAR(std::hypot(params.d.re, params.d.im), 1.0 / magnitude, 1e-5);
     const float re = params.a.re * params.d.re - params.a.im * params.d.im;
     const float im = params.a.re * params.d.im + params.a.im * params.d.re;
     HS_EXPECT_NEAR(re, 1.0f, 1e-4f);
     HS_EXPECT_NEAR(im, 0.0f, 1e-4f);
   }
-  HS_EXPECT_GT(std::abs(params.a.im), 1e-3f); // moved off the identity
+  HS_EXPECT_GT(std::abs(params.a.im), 1e-3f);
 }
 
 /** @brief Lens phase publishes a live scale and retains it across non-finite input. */

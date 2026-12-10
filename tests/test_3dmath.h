@@ -2518,6 +2518,14 @@ inline void test_rotate_plane_composition_stays_isometric() {
 // Runner
 // ============================================================================
 
+/** @brief Underpass opacity falls to zero along the gap's outer edge. */
+inline void test_underpass_alpha_fades_edge_tail() {
+  HS_EXPECT_NEAR(math::underpass_alpha(0.0f, 0.2f), 1.0f, 1e-6f);
+  HS_EXPECT_NEAR(math::underpass_alpha(0.8f, 0.2f), 1.0f, 1e-6f);
+  HS_EXPECT_NEAR(math::underpass_alpha(0.9f, 0.2f), 0.5f, 1e-6f);
+  HS_EXPECT_NEAR(math::underpass_alpha(1.0f, 0.2f), 0.0f, 1e-6f);
+}
+
 /**
  * @brief Runs every 3dmath test case.
  * @return Accumulated failure count (0 on success).
@@ -2528,6 +2536,7 @@ inline int run_3dmath_tests() {
   HS_RUN(test_constants);
   HS_RUN(test_projection_pattern_bounds);
   HS_RUN(test_quintic_kernel);
+  HS_RUN(test_underpass_alpha_fades_edge_tail);
   HS_RUN(test_unit_cup_and_bell);
   HS_RUN(test_hash01);
   HS_RUN(test_value_noise);

@@ -6,6 +6,7 @@
 
 #include "effects/BZReactionDiffusion.h"
 #include "tests/effects/fixture.h"
+#include "tests/reaction_graph_oracle.h"
 
 namespace hs_test::effects_tests {
 
@@ -32,10 +33,9 @@ struct BZWhiteBox {
     return result;
   }
 
-  static Pixel palette_color(const BZ &bz, float t) {
-    const auto &color = t == 0.0f   ? bz.color_a
-                        : t == 0.5f ? bz.color_b
-                                    : bz.color_c;
+  static Pixel species_color(const BZ &bz, size_t species) {
+    const std::array colors{bz.color_a, bz.color_b, bz.color_c};
+    const auto &color = colors.at(species);
     return Pixel(static_cast<uint16_t>(color.r), static_cast<uint16_t>(color.g),
                  static_cast<uint16_t>(color.b));
   }
@@ -109,18 +109,6 @@ struct BZWhiteBox {
     bz.state.A = a;
     bz.state.B = b;
     bz.state.C = c;
-  }
-  static int nearest_node(const math::Vector &v, const math::Vector *nodes) {
-    int nearest = 0;
-    float nearest_d2 = BZ::dist2(v, nodes[0]);
-    for (int i = 1; i < N; ++i) {
-      float d2 = BZ::dist2(v, nodes[i]);
-      if (d2 < nearest_d2) {
-        nearest = i;
-        nearest_d2 = d2;
-      }
-    }
-    return nearest;
   }
   struct CenterError {
     int pixels = 0;
@@ -225,17 +213,17 @@ inline void test_bz_authored_palette() {
   reset_globals();
   BZWhiteBox::BZ bz;
   bz.init();
-  const auto expect_color = [&](float position, const Pixel &expected) {
-    const Pixel actual = BZWhiteBox::palette_color(bz, position);
-    HS_EXPECT_LE(max_channel_gap(actual, expected), 4);
-  };
   const GenerativePalette palette{
       EffectPaletteRecipes::bz_reaction_diffusion()};
-  for (float t : {0.0f, 0.5f, 1.0f})
-    expect_color(t, palette.get(t).color);
-  const Pixel a = BZWhiteBox::palette_color(bz, 0.0f);
-  const Pixel b = BZWhiteBox::palette_color(bz, 0.5f);
-  const Pixel c = BZWhiteBox::palette_color(bz, 1.0f);
+  for (size_t species = 0; species < 3; ++species) {
+    const Pixel actual = BZWhiteBox::species_color(bz, species);
+    const Pixel expected =
+        palette.get(static_cast<float>(species) * 0.5f).color;
+    HS_EXPECT_LE(max_channel_gap(actual, expected), 4);
+  }
+  const Pixel a = BZWhiteBox::species_color(bz, 0);
+  const Pixel b = BZWhiteBox::species_color(bz, 1);
+  const Pixel c = BZWhiteBox::species_color(bz, 2);
   HS_EXPECT_GT(max_channel_gap(a, b), 4);
   HS_EXPECT_GT(max_channel_gap(a, c), 4);
   HS_EXPECT_GT(max_channel_gap(b, c), 4);
@@ -559,7 +547,7 @@ inline void test_bz_raster_matches_reference() {
       grid.set_row(y);
       for (int x = 0; x < SMALL_W; x += 3) {
         math::Vector center = math::pixel_to_vector<SMALL_W, SMALL_H>(x, y);
-        int seed = WhiteBox::nearest_node(center, nodes.data());
+        int seed = nearest_node(center);
         Pixel expected = WhiteBox::reference_shade(
             bz, seed, center, nodes.data(), grid, x, ca, cb, cc);
         Pixel actual = WhiteBox::shade(bz, seed, center, nodes.data(), grid, x,

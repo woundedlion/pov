@@ -14,7 +14,6 @@
 #include <type_traits>
 #include <atomic>
 #include <array>
-#include <cstring>
 #include <limits>
 #include <string_view>
 #include <thread>

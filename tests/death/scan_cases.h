@@ -739,4 +739,178 @@ inline void case_covered_crossings_overflow() {
   crossings.insert(opaque(3.0f), 1.0f);
 }
 
+/** @brief A class bake must have one record per mesh face. */
+inline void case_scan_mesh_bake_face_count() {
+  constexpr int W = 32, H = 16;
+  MeshState mesh;
+  build_death_triangle(mesh, persistent_arena);
+  MeshOps::MeshClassBake bake;
+  bake.face_recs.bind(persistent_arena, 2);
+  bake.face_recs.push_back({});
+  bake.face_recs.push_back({});
+  DeathEffect effect(W, H);
+  Canvas canvas(effect);
+  Pipeline<W, H> pipeline;
+  Scan::Mesh::draw<W, H>(
+      pipeline, canvas, mesh, [](const math::Vector &, Fragment &) {},
+      scratch_arena_a, &bake);
+}
+
+/** @brief Specialized mesh shading requires a face-setup callback. */
+inline void case_scan_mesh_null_face_setup() {
+  constexpr int W = 32, H = 16;
+  MeshState mesh;
+  build_death_triangle(mesh, persistent_arena);
+  DeathEffect effect(W, H);
+  Canvas canvas(effect);
+  Pipeline<W, H> pipeline;
+  const auto shader = [](const math::Vector &, Fragment &) {};
+  auto setup = opaque<void (*)(size_t, float)>(nullptr);
+  Scan::Mesh::draw_specialized<W, H>(pipeline, canvas, mesh, shader,
+                                     scratch_arena_a, nullptr, setup);
+}
+
+/** @brief Submits the requested count to ring-group admission.
+ * @param count Number of rings requested. */
+inline void draw_death_ring_group(int count) {
+  constexpr int W = 32, H = 16;
+  const SDF::Ring ring(Render::Ring(DEATH_IDENTITY_BASIS, 1.0f), 0.05f);
+  DeathEffect effect(W, H);
+  Canvas canvas(effect);
+  Pipeline<W, H> pipeline;
+  Scan::RingGroup::draw<W, H>(pipeline, canvas, &ring, opaque(count),
+                              [](int, const math::Vector &, Fragment &) {});
+}
+
+/** @brief A ring group must contain a ring. */
+inline void case_scan_ring_group_empty() { draw_death_ring_group(0); }
+
+/** @brief A ring group must fit the per-slot arrays. */
+inline void case_scan_ring_group_over_capacity() {
+  draw_death_ring_group(Scan::RingGroup::MAX_RINGS + 1);
+}
+
+/** @brief A distorted ring stack must contain a slot. */
+inline void case_scan_ring_stack_empty() {
+  const SDF::DistortedRing ring(Render::Ring(DEATH_IDENTITY_BASIS, 1.0f), 0.05f,
+                                DEATH_RING_STACK_KNOTS, 4, nullptr);
+  const int8_t slot = 0;
+  draw_death_ring_stack(ring, 1, &slot, opaque(0));
+}
+
+/** @brief A distorted ring stack can't name a slot past its end. */
+inline void case_scan_ring_stack_bad_slot() {
+  const SDF::DistortedRing ring(Render::Ring(DEATH_IDENTITY_BASIS, 1.0f), 0.05f,
+                                DEATH_RING_STACK_KNOTS, 4, nullptr);
+  const int8_t slot = opaque<int8_t>(1);
+  draw_death_ring_stack(ring, 1, &slot, 1);
+}
+
+/** @brief Submits two knot rings with one mismatched basis axis.
+ * @tparam Axis Selects the normal, u, or w axis. */
+template <int Axis> inline void draw_death_ring_stack_basis() {
+  SDF::DistortedRing rings[] = {{Render::Ring(DEATH_IDENTITY_BASIS, 1.0f),
+                                 0.05f, DEATH_RING_STACK_KNOTS, 4, nullptr},
+                                {Render::Ring(DEATH_IDENTITY_BASIS, 1.0f),
+                                 0.05f, DEATH_RING_STACK_KNOTS, 4, nullptr}};
+  const float sign = opaque(-1.0f);
+  if constexpr (Axis == 0)
+    rings[1].normal = sign * rings[1].normal;
+  else if constexpr (Axis == 1)
+    rings[1].u = sign * rings[1].u;
+  else
+    rings[1].w = sign * rings[1].w;
+  const int8_t slots[] = {0, 1};
+  draw_death_ring_stack(rings[0], 2, slots, 2);
+}
+
+/** @brief Stacked rings must share a normal. */
+inline void case_scan_ring_stack_normal_mismatch() {
+  draw_death_ring_stack_basis<0>();
+}
+
+/** @brief Stacked rings must share their u axis. */
+inline void case_scan_ring_stack_u_mismatch() {
+  draw_death_ring_stack_basis<1>();
+}
+
+/** @brief Stacked rings must share their w axis. */
+inline void case_scan_ring_stack_w_mismatch() {
+  draw_death_ring_stack_basis<2>();
+}
+
+/** @brief Split scan shading requires a vertex shader. */
+inline void case_scan_shader_null_vertex() {
+  DeathEffect effect;
+  Canvas canvas(effect);
+  Scan::Shader::draw<32, 16>(
+      canvas, [](const math::Vector &, Fragment &) {}, VertexShaderRef{});
+}
+
+/** @brief Split scan shading requires a fragment shader. */
+inline void case_scan_shader_null_fragment() {
+  DeathEffect effect;
+  Canvas canvas(effect);
+  Scan::Shader::draw<32, 16>(canvas, FragmentShaderRef{}, [](Fragment &) {});
+}
+
+/** @brief Scan rasterization requires a fragment shader. */
+inline void case_scan_null_fragment_shader() {
+  DeathEffect effect;
+  Canvas canvas(effect);
+  Pipeline<32, 16> pipeline;
+  const SDF::Ring ring(Render::Ring(DEATH_IDENTITY_BASIS, 1.0f), 0.05f);
+  Scan::rasterize<32, 16>(pipeline, canvas, ring, FragmentShaderRef{});
+}
+
+/** @brief Sphere fixture with configurable world-to-local ray output. */
+struct DeathTraceSphere {
+  float ray_scale = 1.0f;      ///< Multiplier on the local ray direction.
+  math::Vector local_center{}; ///< Transformed bounding center.
+  auto ray_to_local(const math::Vector &, const math::Vector &ray) const {
+    return std::pair{local_center, ray_scale * ray};
+  }
+  math::Vector origin_to_local(const math::Vector &origin) const {
+    return origin - math::X_AXIS;
+  }
+  float distance(const math::Vector &point) const {
+    return point.length() - 0.25f;
+  }
+};
+
+/** @brief Submits a sphere to scan-volume argument validation.
+ * @param center World-space bounds center.
+ * @param aa Positive antialias width.
+ * @param sphere Shape and local ray mapping. */
+inline void draw_death_volume(const math::Vector &center, float aa,
+                              const DeathTraceSphere &sphere = {}) {
+  DeathEffect effect;
+  Canvas canvas(effect);
+  Pipeline<32, 16> pipeline;
+  Scan::Volume::draw<32, 16>(
+      pipeline, canvas, center, 0.25f, sphere,
+      [](const math::Vector &, Fragment &) {}, 15, aa);
+}
+
+/** @brief Volume admission requires a unit bounds center. */
+inline void case_scan_volume_nonunit_center() {
+  draw_death_volume(math::X_AXIS * opaque(0.5f), 0.01f);
+}
+
+/** @brief Volume admission requires a positive antialias width. */
+inline void case_scan_volume_nonpositive_aa() {
+  draw_death_volume(math::X_AXIS, opaque(0.0f));
+}
+
+/** @brief Volume tracing requires a unit local ray. */
+inline void case_scan_volume_nonunit_local_ray() {
+  draw_death_volume(math::X_AXIS, 0.01f, {.ray_scale = opaque(2.0f)});
+}
+
+/** @brief Volume tracing requires origin-centered local bounds. */
+inline void case_scan_volume_wrong_local_origin() {
+  draw_death_volume(math::X_AXIS, 0.01f,
+                    {.local_center = math::X_AXIS * opaque(0.1f)});
+}
+
 } // namespace hs_test::death_tests

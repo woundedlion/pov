@@ -25,6 +25,31 @@ LOCK_GUARD = REPO / "tools" / "device_lock_guard.py"
 GRACE = 120  # HS_DEVICE_STALE_GRACE default
 
 
+TEENSY_COM3 = "usb-a COM3 (Teensy 4.0)"
+TEENSY_COM4 = "usb-b COM4 (Teensy 4.0)"
+
+
+def write_port_enumerator(tools_dir, rows, calls=None, absent_calls=()):
+    """Write a port stub, optionally omitting the final row on selected calls."""
+    body = ["#!/bin/bash"]
+    if calls is not None:
+        counter = shlex.quote(calls.as_posix())
+        body.extend((f'n=$(( $(cat {counter} 2>/dev/null || echo 0) + 1 ))',
+                     f'printf "%s\\n" "$n" > {counter}'))
+    for row in rows[:-1]:
+        body.append(f"printf '%s\\n' {shlex.quote(row)}")
+    if rows and absent_calls != "all":
+        final_row = f"printf '%s\\n' {shlex.quote(rows[-1])}"
+        if absent_calls:
+            absent = " ".join(map(str, absent_calls))
+            body.append(f'case " {absent} " in *" $n "*) ;; *) {final_row};; esac')
+        else:
+            body.append(final_row)
+    loader = tools_dir / "teensy_ports.exe"
+    loader.write_text("\n".join(body) + "\n", encoding="utf-8", newline="\n")
+    loader.chmod(0o755)
+
+
 def write_peer_claim(directory, port, test_case, deadline_in=600, pid=None):
     directory.mkdir(parents=True)
     now = int(time.time())
@@ -527,11 +552,7 @@ class BoardSelection(unittest.TestCase):
         self.hold("COM3")
         tools = self.base.parent / "stub-tools"
         tools.mkdir()
-        enumerator = tools / "teensy_ports.exe"
-        enumerator.write_text(
-            "#!/bin/bash\nprintf '%s\\n' 'usb-a COM3 (Teensy 4.0)' 'usb-b COM4 (Teensy 4.0)'\n",
-            encoding="utf-8", newline="\n")
-        enumerator.chmod(0o755)
+        write_port_enumerator(tools, (TEENSY_COM3, TEENSY_COM4))
         r = run_lock("hs_device_acquire E profile 60", self.base, ports=None,
                      env={"HS_TEENSY_PORT": "COM3", "HS_TEENSY_TOOLS": str(tools)})
         self.assertEqual(r.returncode, 1)
@@ -553,7 +574,7 @@ class BoardSelection(unittest.TestCase):
         self.assertFalse(self.lock_dir("COM3").exists())
         self.assertFalse(self.lock_dir("COM4").exists())
 
-    def test_release_frees_only_our_own_claim(self):
+    def test_release_frees_our_own_claim(self):
         r = run_lock("hs_device_acquire E profile 60; hs_device_release", self.base)
         self.assertEqual(r.returncode, 0)
         self.assertFalse(self.lock_dir("COM3").exists())
@@ -681,9 +702,7 @@ class PinnedPortEnumeration(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.base.parent, ignore_errors=True)
         self.tools = self.base.parent / "tool-teensy"
         self.tools.mkdir(parents=True)
-        loader = self.tools / "teensy_ports.exe"
-        loader.write_text("#!/bin/bash\necho '1 COM7 Teensy'\necho '2 COM9 Teensy'\n")
-        loader.chmod(0o755)
+        write_port_enumerator(self.tools, ("1 COM7 Teensy", "2 COM9 Teensy"))
 
     def run_pinned(self, script, pin):
         return run_lock(script, self.base, ports=None,
@@ -691,7 +710,7 @@ class PinnedPortEnumeration(unittest.TestCase):
                              "HS_TEENSY_PORT": pin})
 
     def test_empty_enumeration_rejects_a_pinned_port(self):
-        (self.tools / "teensy_ports.exe").write_text("#!/bin/bash\nexit 0\n")
+        write_port_enumerator(self.tools, ())
         result = self.run_pinned("hs_device_ports", "COM3")
         self.assertEqual(result.returncode, 1)
         self.assertIn("not attached", result.stderr)
@@ -783,17 +802,8 @@ class PinnedPortReenumeration(unittest.TestCase):
 
     def enumerate_com4_except(self, absent_calls):
         """teensy_ports.exe omits COM4 on the 1-based calls in absent_calls."""
-        calls = (self.root / "calls").as_posix()
-        absent = " ".join(map(str, absent_calls)) if absent_calls != "all" else "*"
-        loader = self.tools / "teensy_ports.exe"
-        loader.write_text(
-            "#!/bin/bash\n"
-            f'n=$(( $(cat "{calls}" 2>/dev/null || echo 0) + 1 )); echo "$n" > "{calls}"\n'
-            "echo 'usb-a COM3 (Teensy 4.0)'\n"
-            + ('' if absent == "*" else
-               f'case " {absent} " in *" $n "*) ;; *) echo "usb-b COM4 (Teensy 4.0)";; esac\n'),
-            encoding="utf-8", newline="\n")
-        loader.chmod(0o755)
+        write_port_enumerator(self.tools, (TEENSY_COM3, TEENSY_COM4),
+                              self.root / "calls", absent_calls)
 
     def hold_com4(self):
         write_peer_claim(self.peer, "COM4", self)

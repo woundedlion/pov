@@ -6,6 +6,8 @@ import subprocess
 import tempfile
 import unittest
 
+from test_device_lock import TEENSY_COM4, write_port_enumerator
+
 
 TOOLS = Path(__file__).resolve().parents[1]
 
@@ -15,13 +17,10 @@ class UploadDispatchTests(unittest.TestCase):
                  token="owned", lock_dir="fixture-claim", resolve_result=None, extra_env=None):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            for name, content in {
-                "teensy_ports.exe": "echo 'usb-b COM4 (Teensy 4.0)'",
-                "teensy_post_compile.exe": "echo VENDOR",
-            }.items():
-                path = root / name
-                path.write_text("#!/bin/bash\n" + content + "\n", encoding="utf-8", newline="\n")
-                path.chmod(0o755)
+            write_port_enumerator(root, (TEENSY_COM4,))
+            loader = root / "teensy_post_compile.exe"
+            loader.write_text("#!/bin/bash\necho VENDOR\n", encoding="utf-8", newline="\n")
+            loader.chmod(0o755)
             environment = {key: value for key, value in os.environ.items() if not key.startswith("HS_")}
             environment.update(HS_TEENSY_TOOLS=root.as_posix(), HS_TEENSY_PORT="COM4",
                                HS_UPLOAD_BACKEND=backend,

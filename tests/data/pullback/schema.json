@@ -7,49 +7,6 @@
     { "$ref": "#/$defs/oracleManifest" }
   ],
   "$defs": {
-    "topologyKey": {
-      "type": "object", "additionalProperties": false,
-      "required": [
-        "function", "projection", "surface_lens",
-        "signal_weight", "value_transfer", "coverage", "peirce_layout",
-        "airocean_layout", "bonne_hemisphere", "gnomonic_hemisphere",
-        "surface_noise", "surface_noise_placement", "surface_noise_basis",
-        "surface_curl_integrator", "source_noise_basis", "outer_warp",
-        "outer_warp_basis", "outer_warp_envelope", "outer_polar_mode",
-        "outer_curl_integrator", "outer_polar_harmonic", "inner_warp",
-        "inner_warp_basis", "inner_warp_envelope", "inner_polar_mode",
-        "inner_curl_integrator", "inner_polar_harmonic"
-      ],
-      "properties": {
-        "function": { "type": "integer", "minimum": 0, "maximum": 255 },
-        "projection": { "type": "integer", "minimum": 0, "maximum": 255 },
-        "surface_lens": { "type": "integer", "minimum": 0, "maximum": 255 },
-        "signal_weight": { "type": "integer", "minimum": 0, "maximum": 255 },
-        "value_transfer": { "type": "integer", "minimum": 0, "maximum": 255 },
-        "coverage": { "type": "integer", "minimum": 0, "maximum": 255 },
-        "peirce_layout": { "type": "integer", "minimum": 0, "maximum": 255 },
-        "airocean_layout": { "type": "integer", "minimum": 0, "maximum": 255 },
-        "bonne_hemisphere": { "type": "integer", "minimum": 0, "maximum": 255 },
-        "gnomonic_hemisphere": { "type": "integer", "minimum": 0, "maximum": 255 },
-        "surface_noise": { "type": "integer", "minimum": 0, "maximum": 255 },
-        "surface_noise_placement": { "type": "integer", "minimum": 0, "maximum": 255 },
-        "surface_noise_basis": { "type": "integer", "minimum": 0, "maximum": 255 },
-        "surface_curl_integrator": { "type": "integer", "minimum": 0, "maximum": 255 },
-        "source_noise_basis": { "type": "integer", "minimum": 0, "maximum": 255 },
-        "outer_warp": { "type": "integer", "minimum": 0, "maximum": 255 },
-        "outer_warp_basis": { "type": "integer", "minimum": 0, "maximum": 255 },
-        "outer_warp_envelope": { "type": "integer", "minimum": 0, "maximum": 255 },
-        "outer_polar_mode": { "type": "integer", "minimum": 0, "maximum": 255 },
-        "outer_curl_integrator": { "type": "integer", "minimum": 0, "maximum": 255 },
-        "outer_polar_harmonic": { "type": "integer", "minimum": 0, "maximum": 255 },
-        "inner_warp": { "type": "integer", "minimum": 0, "maximum": 255 },
-        "inner_warp_basis": { "type": "integer", "minimum": 0, "maximum": 255 },
-        "inner_warp_envelope": { "type": "integer", "minimum": 0, "maximum": 255 },
-        "inner_polar_mode": { "type": "integer", "minimum": 0, "maximum": 255 },
-        "inner_curl_integrator": { "type": "integer", "minimum": 0, "maximum": 255 },
-        "inner_polar_harmonic": { "type": "integer", "minimum": 0, "maximum": 255 }
-      }
-    },
     "parameterCase": {
       "type": "object", "additionalProperties": false,
       "required": ["id", "values"],
@@ -70,11 +27,10 @@
     },
     "program": {
       "type": "object", "additionalProperties": false,
-      "required": ["id", "presets", "topology_key", "parameter_cases", "probes"],
+      "required": ["id", "presets", "parameter_cases", "probes"],
       "properties": {
         "id": { "type": "string", "pattern": "^[A-Z][A-Z0-9_]+$" },
         "presets": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "type": "integer", "minimum": 0 } },
-        "topology_key": { "$ref": "#/$defs/topologyKey" },
         "parameter_cases": { "type": "array", "minItems": 4, "maxItems": 4, "uniqueItems": true, "items": { "$ref": "#/$defs/parameterCase" } },
         "probes": { "$ref": "#/$defs/probes" }
       }

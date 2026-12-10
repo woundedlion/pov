@@ -7,6 +7,7 @@
 /** @file
  * @brief Death cases for signed-distance geometry guards. */
 
+#include "core/render/sdf/face_class_bake.h"
 #include "tests/death/context.h"
 #include "tests/death/fixtures.h"
 
@@ -522,6 +523,124 @@ inline void case_lattice_negative_aa() {
   settings.aa_strength = opaque(-1.0f);
   (void)SDF::Lattice::prepare(settings, {}, math::Mat4::identity(), 4.0f,
                               0.01f);
+}
+
+/** @brief A mesh bake requires separate scratch and persistent storage. */
+inline void case_sdf_mesh_bake_aliased_arena() {
+  MeshState mesh;
+  MeshOps::MeshClassBake bake;
+  MeshOps::build_mesh_class_bake(mesh, scratch_arena_a, scratch_arena_a, 0.05f,
+                                 bake);
+}
+
+/** @brief Submits one face with independently set offset and last index.
+ * @param with_offset Whether to supply a face offset.
+ * @param offset First face index's offset.
+ * @param vertex Last face vertex index. */
+inline void build_death_mesh_bake(bool with_offset, uint16_t offset,
+                                  uint16_t vertex) {
+  MeshState mesh;
+  mesh.vertices.bind(persistent_arena, 3);
+  mesh.vertices.push_back(math::X_AXIS);
+  mesh.vertices.push_back(math::Y_AXIS);
+  mesh.vertices.push_back(math::Z_AXIS);
+  mesh.face_counts.bind(persistent_arena, 1);
+  mesh.face_counts.push_back(3);
+  if (with_offset) {
+    mesh.face_offsets.bind(persistent_arena, 1);
+    mesh.face_offsets.push_back(opaque(offset));
+  }
+  mesh.faces.bind(persistent_arena, 3);
+  mesh.faces.push_back(0);
+  mesh.faces.push_back(1);
+  mesh.faces.push_back(opaque(vertex));
+  MeshOps::MeshClassBake bake;
+  MeshOps::build_mesh_class_bake(mesh, scratch_arena_a, persistent_arena, 0.05f,
+                                 bake);
+}
+
+/** @brief A mesh bake requires an offset for each face. */
+inline void case_sdf_mesh_bake_missing_offsets() {
+  build_death_mesh_bake(false, 0, 2);
+}
+
+/** @brief A mesh bake face span must fit inside the index array. */
+inline void case_sdf_mesh_bake_bad_span() { build_death_mesh_bake(true, 1, 2); }
+
+/** @brief A mesh bake face index must name an existing vertex. */
+inline void case_sdf_mesh_bake_bad_vertex() {
+  build_death_mesh_bake(true, 0, 3);
+}
+
+/** @brief Scanline span insertion requires a free slot. */
+inline void case_sdf_interval_overflow() {
+  StaticCircularBuffer<SDF::Interval, 1> intervals;
+  SDF::push_interval(intervals, 0.0f, 1.0f);
+  SDF::push_interval(intervals, 2.0f, 3.0f);
+}
+
+/** @brief Scanline normalization rejects a reversed span. */
+inline void case_sdf_interval_reversed() {
+  StaticCircularBuffer<SDF::Interval, 1> source;
+  StaticCircularBuffer<SDF::Interval, 2> destination;
+  SDF::push_interval(source, opaque(2.0f), 1.0f);
+  SDF::normalize_intervals_to_range<32>(source, destination);
+}
+
+/** @brief Scanline sorting requires a linear buffer. */
+inline void case_sdf_sort_rolled_intervals() {
+  StaticCircularBuffer<SDF::Interval, 3> intervals;
+  SDF::push_interval(intervals, 0.0f, 1.0f);
+  SDF::push_interval(intervals, 1.0f, 2.0f);
+  SDF::push_interval(intervals, 2.0f, 3.0f);
+  intervals.pop_front();
+  SDF::sort_intervals_by_start(intervals);
+}
+
+/** @brief A merge still requires a linear buffer when sorting skips a singleton. */
+inline void case_sdf_merge_rolled_interval() {
+  StaticCircularBuffer<SDF::Interval, 2> intervals;
+  SDF::push_interval(intervals, 0.0f, 1.0f);
+  SDF::push_interval(intervals, 1.0f, 2.0f);
+  intervals.pop_front();
+  SDF::merge_intervals(intervals, [](float, float) {});
+}
+
+/** @brief Scans a prepared face using a mismatched build dimension.
+ * @tparam CheckWidth Whether to mismatch width, or height otherwise. */
+template <bool CheckWidth> inline void scan_death_face_dimensions() {
+  constexpr int W = 32, H = 16;
+  const ClipRegion clip{0, H, 0, W, 0, W, H};
+  const math::Vector vertices[] = {math::X_AXIS, math::Y_AXIS, math::Z_AXIS};
+  const uint16_t indices[] = {0, 1, 2};
+  static SDF::FaceScratchBuffer scratch;
+  SDF::PreparedFace face(vertices, indices, scratch, math::LatitudeGeometry(H),
+                         H, &clip, nullptr, SDF::BOUNDS_MARGIN);
+  if constexpr (CheckWidth) {
+    const auto bounds = face.get_vertical_bounds<H>();
+    (void)face.get_horizontal_intervals<W * 2, H>(opaque(bounds.y_min),
+                                                  [](float, float) {});
+  } else {
+    (void)face.get_vertical_bounds<H * 2>();
+  }
+}
+
+/** @brief The vertical scan's height must match construction. */
+inline void case_sdf_face_scan_wrong_height() {
+  scan_death_face_dimensions<false>();
+}
+
+/** @brief The horizontal scan's width must match construction. */
+inline void case_sdf_face_scan_wrong_width() {
+  scan_death_face_dimensions<true>();
+}
+
+/** @brief A prepared face requires vertices. */
+inline void case_sdf_face_empty() {
+  constexpr int H = 16;
+  static SDF::FaceScratchBuffer scratch;
+  (void)SDF::PreparedFace({}, {}, scratch, H + hs::H_OFFSET, H, nullptr,
+                          nullptr, SDF::BOUNDS_MARGIN);
 }
 
 } // namespace hs_test::death_tests

@@ -6,6 +6,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from test_device_lock import TEENSY_COM3, TEENSY_COM4, write_port_enumerator
+
 
 FLASH = Path(__file__).resolve().parents[1] / "teensy_flash.sh"
 LOCK_SH = FLASH.parent / "device_lock.sh"
@@ -20,18 +22,12 @@ class TeensyFlashTests(unittest.TestCase):
             claim = root / "claim"
             claim.mkdir()
             (claim / "info").write_text(f"token={token}\nport={port}\n", encoding="utf-8")
-            calls = (root / "calls").as_posix()
-            absent = " ".join(map(str, absent_calls))
-            for name, body in {
-                "teensy_ports.exe": (
-                    f'n=$(( $(cat "{calls}" 2>/dev/null || echo 0) + 1 )); echo "$n" > "{calls}"\n'
-                    "echo 'usb-a COM3 (Teensy 4.0)'\n"
-                    f'case " {absent} " in *" $n "*) ;; *) echo "usb-b COM4 (Teensy 4.0)";; esac'),
-                "teensy_post_compile.exe": "printf '%s\n' \"$@\"",
-            }.items():
-                script = root / name
-                script.write_text("#!/bin/bash\n" + body + "\n", encoding="utf-8", newline="\n")
-                script.chmod(0o755)
+            write_port_enumerator(root, (TEENSY_COM3, TEENSY_COM4),
+                                  root / "calls", absent_calls)
+            script = root / "teensy_post_compile.exe"
+            script.write_text("#!/bin/bash\nprintf '%s\\n' \"$@\"\n",
+                              encoding="utf-8", newline="\n")
+            script.chmod(0o755)
             env = {key: value for key, value in os.environ.items()
                    if not key.startswith(("HS_DEVICE_", "HS_TEENSY_", "HS_TYCMD", "HS_UPLOAD_"))}
             env["HS_UPLOAD_BACKEND"] = "vendor"

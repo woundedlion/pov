@@ -363,6 +363,7 @@ static inline int geodesic_clip_splits(const math::Vector &a,
     else if (ang >= 2.0f * math::PI_F)
       ang -= 2.0f * math::PI_F;
     if (ang > 0.0f && ang < es.total) {
+      // no death case: At most two meridian and four latitude roots.
       HS_CHECK(found < GEODESIC_CLIP_MAX_SPLITS,
                "geodesic clip: more than %d split roots on one edge",
                GEODESIC_CLIP_MAX_SPLITS);

@@ -520,22 +520,12 @@ inline void test_shader_chain_schema_sample() {
 
 /** @brief Pins projection operator schema fields and identities. */
 inline void test_shader_chain_schema_projection() {
-  // Projection batch: the meridian-consuming projections extend the shared
-  // family with central-meridian; stereographic, gnomonic, and the fast square
-  // Peirce do not.
-  for (const char *id :
-       {"project.stereographic.v2", "project.folded-sinusoidal.v2",
-        "project.equirectangular.v2", "project.gnomonic.v2",
-        "project.peirce.v3", "project.peirce-square-fast.v3",
-        "project.bonne.v3", "project.airocean.v3", "project.tetrahedral.v1",
-        "project.cubic.v1", "project.octahedral.v1", "project.dodecahedral.v1",
-        "project.icosahedral.v1"}) {
-    const auto *projection_found = require_operator(id);
-    if (!projection_found)
-      return;
-    const In::OperatorDescriptor &projection = *projection_found;
-    HS_EXPECT_EQ(projection.input, In::CarrierId::SPHERE);
-    HS_EXPECT_EQ(projection.output, In::CarrierId::PLANE);
+  for (const auto &projection : In::OPERATOR_TABLE) {
+    if (projection.input != In::CarrierId::SPHERE ||
+        projection.output != In::CarrierId::PLANE)
+      continue;
+    const char *id = projection.operator_id;
+    HS_CONTEXT(id);
     bool has_meridian = false;
     const auto *frame_policy = schema_field(projection, "frame");
     HS_EXPECT_TRUE(frame_policy != nullptr);

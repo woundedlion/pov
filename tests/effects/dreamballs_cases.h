@@ -608,14 +608,6 @@ inline void test_dreamballs_weave_topology_schema() {
   HS_EXPECT_TRUE(gap->animated);
 }
 
-/** @brief Under-gap alpha fades the woven edge tail. */
-inline void test_dreamballs_under_gap_alpha_fades_edge_tail() {
-  HS_EXPECT_NEAR(Render::underpass_alpha(0.0f, 0.2f), 1.0f, 1e-6f);
-  HS_EXPECT_NEAR(Render::underpass_alpha(0.8f, 0.2f), 1.0f, 1e-6f);
-  HS_EXPECT_NEAR(Render::underpass_alpha(0.9f, 0.2f), 0.5f, 1e-6f);
-  HS_EXPECT_NEAR(Render::underpass_alpha(1.0f, 0.2f), 0.0f, 1e-6f);
-}
-
 /** @brief Renders the defect weave topology and its gap fade. */
 inline void test_dreamballs_defect_weave_renders() {
   using WB = DreamBallsWhiteBox;

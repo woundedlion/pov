@@ -219,6 +219,9 @@ enum class SlotRole : uint8_t {
   UNKNOWN
 };
 
+/** @brief Resource families for warp operators. */
+enum class WarpFamily { OUTER, INNER, AFFINE };
+
 /** @brief One document chain entry, classified by its operator id. */
 struct DocumentSlot {
   /** @brief Authored display label of the chain entry. */
@@ -229,8 +232,8 @@ struct DocumentSlot {
   std::string operator_id;
   /** @brief Parameter-family role of the chain entry. */
   SlotRole role = SlotRole::UNKNOWN;
-  int warp_side = 0; /**< 0 = outer warp family, 1 = inner warp family,
-                          2 = affine source-motion family. */
+  WarpFamily warp_family =
+      WarpFamily::OUTER; /**< Native warp resource family. */
 };
 
 /** @brief Native resource addressed by a document chain entry.
@@ -245,9 +248,15 @@ inline std::string_view document_resource_key(const DocumentSlot &slot) {
   case SlotRole::PROJECT:
     return "projection";
   case SlotRole::WARP:
-    return slot.warp_side == 0   ? "outer_warp"
-           : slot.warp_side == 1 ? "inner_warp"
-                                 : "affine";
+    switch (slot.warp_family) {
+    case WarpFamily::OUTER:
+      return "outer_warp";
+    case WarpFamily::INNER:
+      return "inner_warp";
+    case WarpFamily::AFFINE:
+      return "affine";
+    }
+    return {};
   case SlotRole::SAMPLE:
     return "source";
   case SlotRole::FIELD:
@@ -912,7 +921,7 @@ inline void test_document_numeric_resource_selection() {
   using FX = MobiusGrid<SMALL_W, SMALL_H>;
   FX::Params built;
   DocumentSlot slot{"warp2", "projection", "warp.mirror-tile.v2",
-                    SlotRole::WARP, 1};
+                    SlotRole::WARP, WarpFamily::INNER};
   JsonValue value;
   value.kind = JsonValue::Kind::NUMBER;
   value.number = 4.0;
@@ -968,13 +977,19 @@ inline std::vector<DocumentSlot> document_slots(const JsonValue &chain) {
     if (slot.role == SlotRole::WARP) {
       // Labels warp1 and warp2 retain their slot when the other slot is absent.
       if (slot.label == "warp1")
-        slot.warp_side = 0;
+        slot.warp_family = WarpFamily::OUTER;
       else if (slot.label == "warp2")
-        slot.warp_side = 1;
+        slot.warp_family = WarpFamily::INNER;
       else if (slot.label == "affine")
-        slot.warp_side = 2;
-      else
-        slot.warp_side = warps_seen;
+        slot.warp_family = WarpFamily::AFFINE;
+      else if (slot.resource_key.empty()) {
+        HS_EXPECT(warps_seen < 2,
+                  "unlabeled warp must identify its resource family");
+        if (warps_seen >= 2)
+          return {};
+        slot.warp_family =
+            warps_seen == 0 ? WarpFamily::OUTER : WarpFamily::INNER;
+      }
       ++warps_seen;
     }
     if (slot.role == SlotRole::SURFACE)

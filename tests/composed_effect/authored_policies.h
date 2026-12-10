@@ -407,9 +407,11 @@ inline void verify_authored_projection() {
     params.layout = 2;
     HS_EXPECT_FALSE(valid_projection_topology(Kind, params));
   }
-  const int LAYOUTS = Kind == ProjectionKind::PEIRCE     ? 4
-                      : Kind == ProjectionKind::AIROCEAN ? 2
-                                                         : 1;
+  const int LAYOUTS =
+      Kind == ProjectionKind::PEIRCE ? 4
+      : Kind == ProjectionKind::AIROCEAN || Kind == ProjectionKind::CUBED_SPHERE
+          ? 2
+          : 1;
   const int HEMISPHERES = Kind == ProjectionKind::GNOMONIC ||
                                   Kind == ProjectionKind::GNOMONIC_FOLDED
                               ? 4
@@ -482,6 +484,8 @@ inline void test_authored_projection_bindings_match_operators() {
   verify_authored_projection<ProjectionKind::AIROCEAN, ProjectAiroceanV3>();
   verify_authored_projection<ProjectionKind::TETRAHEDRAL, ProjectTetrahedral>();
   verify_authored_projection<ProjectionKind::CUBIC, ProjectCubic>();
+  verify_authored_projection<ProjectionKind::CUBED_SPHERE,
+                             ProjectCubedSphere>();
   verify_authored_projection<ProjectionKind::OCTAHEDRAL, ProjectOctahedral>();
   verify_authored_projection<ProjectionKind::DODECAHEDRAL,
                              ProjectDodecahedral>();

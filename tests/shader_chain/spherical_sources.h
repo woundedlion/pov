@@ -1026,34 +1026,17 @@ inline void test_shader_chain_equiangular_cube_grid() {
     previous = approx;
   }
   const float eps = 1.0e-4f;
-  for (int axis_a = 0; axis_a < 3; ++axis_a) {
-    for (int axis_b = axis_a + 1; axis_b < 3; ++axis_b) {
-      const int axis_c = 3 - axis_a - axis_b;
-      for (float sign_a : {-1.0f, 1.0f}) {
-        for (float sign_b : {-1.0f, 1.0f}) {
-          for (float s : {-0.7f, -0.25f, 0.0f, 0.35f, 0.8f}) {
-            float va[3] = {};
-            float vb[3] = {};
-            va[axis_a] = sign_a * (1.0f + eps);
-            va[axis_b] = sign_b;
-            va[axis_c] = s;
-            vb[axis_a] = sign_a;
-            vb[axis_b] = sign_b * (1.0f + eps);
-            vb[axis_c] = s;
-            const auto fa = math::project_equiangular_cube_face(
-                math::Vector(va[0], va[1], va[2]).normalized());
-            const auto fb = math::project_equiangular_cube_face(
-                math::Vector(vb[0], vb[1], vb[2]).normalized());
-            HS_EXPECT_TRUE(fa.face != fb.face);
-            const auto da = math::fold_unit_square_d4(fa.u, fa.v);
-            const auto db = math::fold_unit_square_d4(fb.u, fb.v);
-            HS_EXPECT_NEAR(da.u, db.u, 2.0e-3f);
-            HS_EXPECT_NEAR(da.v, db.v, 2.0e-3f);
-          }
-        }
-      }
-    }
-  }
+  const float samples[] = {-0.7f, -0.25f, 0.0f, 0.35f, 0.8f};
+  for_each_cube_edge_straddle(
+      eps, samples, true, [](const auto &a, const auto &b) {
+        const auto fa = math::project_equiangular_cube_face(a);
+        const auto fb = math::project_equiangular_cube_face(b);
+        HS_EXPECT_TRUE(fa.face != fb.face);
+        const auto da = math::fold_unit_square_d4(fa.u, fa.v);
+        const auto db = math::fold_unit_square_d4(fb.u, fb.v);
+        HS_EXPECT_NEAR(da.u, db.u, 2.0e-3f);
+        HS_EXPECT_NEAR(da.v, db.v, 2.0e-3f);
+      });
 }
 
 /** @brief Truchet regions match across cell and quad seams. */
@@ -1071,7 +1054,7 @@ inline void test_spherical_truchet_region_seams() {
       HS_CONTEXT("density", density);
       params.density = static_cast<float>(density);
       for (const float weave : {0.0f, 0.5f, 1.0f}) {
-        HS_CONTEXT("weave", weave);
+        HS_CONTEXT("weave percent", static_cast<int>(weave * 100.0f));
         params.weave = weave;
         const auto prepared = SphereTruchet::prepare(params);
         const auto point = [&](int face, float u, float v) {
@@ -1169,33 +1152,15 @@ inline void test_shader_chain_spherical_truchet_policy() {
   params.output = static_cast<uint8_t>(Pattern::SphereTruchetOutput::RIBBONS);
   const auto prepared = Model::prepare({}, params, {});
   const float eps = 5.0e-4f;
-  for (int axis_a = 0; axis_a < 3; ++axis_a) {
-    for (int axis_b = axis_a + 1; axis_b < 3; ++axis_b) {
-      const int axis_c = 3 - axis_a - axis_b;
-      for (float sign_a : {-1.0f, 1.0f}) {
-        for (float sign_b : {-1.0f, 1.0f}) {
-          for (int k = -7; k <= 7; ++k) {
-            const float s = static_cast<float>(k) * 0.12f;
-            float va[3] = {};
-            float vb[3] = {};
-            va[axis_a] = sign_a * (1.0f + eps);
-            va[axis_b] = sign_b;
-            va[axis_c] = s;
-            vb[axis_a] = sign_a;
-            vb[axis_b] = sign_b * (1.0f + eps);
-            vb[axis_c] = s;
-            const auto ra = Model::run(
-                {math::Vector(va[0], va[1], va[2]).normalized(), 0.0f}, {},
-                params, prepared);
-            const auto rb = Model::run(
-                {math::Vector(vb[0], vb[1], vb[2]).normalized(), 0.0f}, {},
-                params, prepared);
-            HS_EXPECT_NEAR(ra.coverage, rb.coverage, 0.06f);
-          }
-        }
-      }
-    }
-  }
+  std::array<float, 15> samples;
+  for (int k = -7; k <= 7; ++k)
+    samples[k + 7] = static_cast<float>(k) * 0.12f;
+  for_each_cube_edge_straddle(
+      eps, samples, true, [&](const auto &a, const auto &b) {
+        const auto ra = Model::run({a, 0.0f}, {}, params, prepared);
+        const auto rb = Model::run({b, 0.0f}, {}, params, prepared);
+        HS_EXPECT_NEAR(ra.coverage, rb.coverage, 0.06f);
+      });
   // Full crossing weave reaches full coverage at cell edges and fades alpha
   // inward within line_thickness without widening past it.
   params.weave = 1.0f;
@@ -1312,6 +1277,44 @@ inline void test_shader_chain_spherical_knotwork_policy() {
     }
     HS_EXPECT_TRUE(saw_covered);
     HS_EXPECT_TRUE(saw_empty);
+  }
+}
+
+/** @brief Strands alternate over and under across every cube edge at odd and even densities. */
+inline void test_shader_chain_truchet_weave_across_cube_edges() {
+  using Model = In::Op::SampleSphericalTruchet;
+  Model::Params params{};
+  params.output = static_cast<uint8_t>(Pattern::SphereTruchetOutput::PHASE);
+  params.weave = 1.0f;
+  params.line_thickness = 0.14f;
+  params.line_softness = 0.04f;
+  const float samples[] = {0.36f};
+  for (const float density : {3.0f, 4.0f}) {
+    HS_CONTEXT("cube grid density", static_cast<int>(density));
+    params.density = density;
+    const auto prepared = Model::prepare({}, params, {});
+    const auto under = [&](const math::Vector &direction) {
+      const auto face = math::project_equiangular_cube_face(direction);
+      const bool perpendicular_u = fabsf(face.u - 0.5f) > fabsf(face.v - 0.5f);
+      const auto tap = [&](float coordinate, bool perpendicular) {
+        const float offset =
+            perpendicular ? (coordinate < 0.5f ? 0.45f : 0.55f) : 0.5f;
+        const float cell = floorf(coordinate * density);
+        return tanf(((cell + offset) * (2.0f / density) - 1.0f) *
+                    (math::PI_F / 4.0f));
+      };
+      const auto point =
+          math::cube_face_point(face.face, tap(face.u, perpendicular_u),
+                                tap(face.v, !perpendicular_u))
+              .normalized();
+      const auto sampled = Model::run({point, 0.0f}, {}, params, prepared);
+      HS_EXPECT_GT(sampled.coverage, 0.99f);
+      return fabsf(sampled.value - 0.5f) < 0.02f;
+    };
+    for_each_cube_edge_straddle(1.0e-4f, samples, true,
+                                [&](const auto &a, const auto &b) {
+                                  HS_EXPECT_NE(under(a), under(b));
+                                });
   }
 }
 

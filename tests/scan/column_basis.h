@@ -868,6 +868,16 @@ inline void check_swept_proxies(const BasisMotion &motion) {
                        math::Vector(0.1f, 0.4f, 0.9f).normalized(), 0.05f);
   check_swept_proxy_covers<W, H>("line", line, time);
 
+  const SDF::PolylineMember members[] = {
+      {line},
+      {SDF::Line(math::Vector(0.35f, 0.82f, 0.1f).normalized(),
+                 math::Vector(-0.35f, 0.82f, 0.1f).normalized(), 0.07f)},
+      {SDF::Line(math::X_AXIS, math::Z_AXIS, 0.1f), 0.0f},
+  };
+  SDF::Polyline<16> polyline;
+  polyline.finalize(members, std::size(members));
+  check_swept_proxy_covers<W, H>("polyline", polyline, time);
+
   const SDF::Ring ring(Render::Ring(tilted, 0.4f), 0.03f);
   const math::Basis star_basis = math::make_basis(
       math::Quaternion(), math::Vector(0.9f, 0.25f, 0.3f).normalized());
@@ -1019,6 +1029,15 @@ inline void test_moved_proxy_intervals_follow_centre() {
   check(SDF::Ring(Render::Ring(basis, 0.2f), 0.03f));
   const auto star_basis = math::get_antipode(basis, 0.2f);
   check(SDF::Star(Render::Star(star_basis.first, star_basis.second, 5)));
+  const SDF::PolylineMember member{
+      SDF::Line(math::Vector(0.06f, 1.0f, 0.02f).normalized(),
+                math::Vector(-0.06f, 1.0f, 0.02f).normalized(), 0.03f)};
+  SDF::Polyline<16> polyline;
+  polyline.finalize(&member, 1u);
+  math::Vector axis;
+  float radius;
+  HS_EXPECT_TRUE(polyline.bounding_cap(axis, radius));
+  check(polyline);
 }
 
 /** @brief Swept cap culling keeps every clip a swept star or disc lights. */

@@ -198,7 +198,7 @@ inline void test_hop_cumulative_and_unit_promotion() {
   HS_EXPECT_GT(slow.sim->run_header(*sblk, 0u).time_unit_code, uint8_t(0u));
 }
 
-/** @brief Noise loop uses shared math::NOISE_LOOP_RADIUS and deterministic curl/basis behavior. */
+/** @brief Noise offsets stay on the loop radius, NONE skips evaluation, and other samples stay in range. */
 inline void test_noise_field_contracts() {
   constexpr uint32_t MAX_HASH_SEED = 0x331da083u;
   HS_EXPECT_EQ(Animation::branch_mix_seed(MAX_HASH_SEED, 0u), UINT32_MAX);
@@ -704,8 +704,8 @@ inline void test_scan_metadata_invariants() {
   HS_EXPECT_TRUE(checked_group);
 }
 
-/** @brief Scan simplification keeps member_end monotonic, merges flat spans, and preserves fork ends. */
-inline void test_scan_simplification_and_join_limits() {
+/** @brief Scan simplification seals member_end and merges flat spans; idle frames preserve the block bytes. */
+inline void test_scan_simplification_and_idle_frame() {
   OwnedSim<TestSim> o(sizeof(TestSim) + 262144u, 16.0f);
   BranchingParams p = ForkFestFixture::STORM_PARAMS;
   p.stroke = BranchStroke::SCAN;
@@ -1321,7 +1321,7 @@ inline int run_branch_growth_tests() {
   HS_RUN(test_structural_commit_and_steered_reclaim);
   HS_RUN(test_overflow_drop_and_recovery);
   HS_RUN(test_scan_metadata_invariants);
-  HS_RUN(test_scan_simplification_and_join_limits);
+  HS_RUN(test_scan_simplification_and_idle_frame);
   HS_RUN(test_steered_scan_early_stop_joins_apical_children);
   HS_RUN(test_steered_scan_limit_change_keeps_layout);
   HS_RUN(test_steered_scan_side_shoots_all_joined);

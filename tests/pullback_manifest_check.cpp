@@ -108,17 +108,7 @@ void check_oracle_metrics(
 
 int main() {
   const hs_test::ModuleScope scope = hs_test::begin_module("pullback_manifest");
-  static_assert(PullbackManifest::PRESET_COUNT < 32);
-  static_assert(!PullbackManifest::PROGRAMS.empty());
   static_assert(!PullbackManifest::ORACLE_METRICS.empty());
-
-  for (size_t i = 0; i < PullbackManifest::PROGRAMS.size(); ++i)
-    for (size_t j = i + 1; j < PullbackManifest::PROGRAMS.size(); ++j) {
-      HS_CONTEXT(PullbackManifest::PROGRAMS[i].id.data(),
-                 static_cast<long long>(j));
-      HS_EXPECT_TRUE(PullbackManifest::PROGRAMS[i].topology_key !=
-                     PullbackManifest::PROGRAMS[j].topology_key);
-    }
 
   for (size_t i = 0; i < PullbackManifest::ORACLE_METRICS.size(); ++i)
     for (size_t j = i + 1; j < PullbackManifest::ORACLE_METRICS.size(); ++j) {

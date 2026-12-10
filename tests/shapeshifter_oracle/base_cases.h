@@ -605,6 +605,7 @@ inline void test_timed_contours_match_frozen_columns() {
  *         across a small phase shift. */
 inline void test_timed_preset_five_preserves_polar_anchor() {
   constexpr size_t PRESET = 4;
+  static_assert(PRESET < ShapeShifterWhiteBox::PRESET_COUNT);
   constexpr float LIT = 0.025f;
   OracleState state = preset_state(PRESET);
   state.alpha = 1.0f;
