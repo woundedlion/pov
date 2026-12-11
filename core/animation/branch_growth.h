@@ -694,25 +694,6 @@ private:
 namespace detail {
 
 /**
- * @param v Nonzero reference vector.
- * @return Unit normal to the reference vector.
- */
-HS_HOT_FLASH_MEMBER inline math::Vector
-perpendicular_unit(const math::Vector &v) {
-  const float ax = std::fabs(v.x);
-  const float ay = std::fabs(v.y);
-  const float az = std::fabs(v.z);
-  math::Vector ref(0.0f, 0.0f, 0.0f);
-  if (ax <= ay && ax <= az)
-    ref.x = 1.0f;
-  else if (ay <= az)
-    ref.y = 1.0f;
-  else
-    ref.z = 1.0f;
-  return math::cross(v, ref).normalized();
-}
-
-/**
  * @brief Rotates a vector around a unit axis.
  * @param v Vector to rotate.
  * @param axis Unit rotation axis.
@@ -749,7 +730,7 @@ HS_HOT_FLASH_MEMBER inline math::Vector slerp_unit(const math::Vector &p,
     return p;
   const float sin_theta = sinf(theta);
   if (sin_theta < 1e-4f) {
-    const math::Vector b = perpendicular_unit(p);
+    const math::Vector b = math::perpendicular_axis(p);
     const float a = u * theta;
     return (p * cosf(a) + b * sinf(a)).normalized();
   }
@@ -769,7 +750,7 @@ sphere_tangent_toward(const math::Vector &p, const math::Vector &q) {
   const float len2 = math::dot(t, t);
   if (len2 > 1e-12f)
     return t * (1.0f / sqrtf(len2));
-  return perpendicular_unit(p);
+  return math::perpendicular_axis(p);
 }
 
 /**
@@ -2364,7 +2345,7 @@ private:
       constexpr float GOLDEN = math::PI_F * (3.0f - 2.2360679775f);
       const float theta = static_cast<float>(hi) * GOLDEN;
       out_p = math::Vector(r * cosf(theta), y, r * sinf(theta));
-      const math::Vector e1 = detail::perpendicular_unit(out_p);
+      const math::Vector e1 = math::perpendicular_axis(out_p);
       const math::Vector e2 = math::cross(out_p, e1);
       const float az = u0 * math::TWO_PI_F;
       out_h = (e1 * cosf(az) + e2 * sinf(az)).normalized();
@@ -2376,7 +2357,7 @@ private:
       const float r = sqrtf(fmaxf(0.0f, 1.0f - z * z));
       const float phi = u1 * math::TWO_PI_F;
       out_p = math::Vector(r * cosf(phi), z, r * sinf(phi));
-      const math::Vector e1 = detail::perpendicular_unit(out_p);
+      const math::Vector e1 = math::perpendicular_axis(out_p);
       const math::Vector e2 = math::cross(out_p, e1);
       const float az = u2 * math::TWO_PI_F;
       out_h = (e1 * cosf(az) + e2 * sinf(az)).normalized();
@@ -2400,7 +2381,7 @@ private:
         std::fabs(bend) > 1e-6f ? detail::rotate_around_axis(h, p, bend) : h;
     math::Vector w = math::cross(p, sh);
     const float w2 = math::dot(w, w);
-    w = w2 > 1e-14f ? w * (1.0f / sqrtf(w2)) : detail::perpendicular_unit(p);
+    w = w2 > 1e-14f ? w * (1.0f / sqrtf(w2)) : math::perpendicular_axis(p);
     return detail::rotate_around_axis(p, w, clamped_arc).normalized();
   }
 
@@ -3895,8 +3876,7 @@ private:
     const math::Vector p = leaf.pos.normalized();
     const math::Vector rh = detail::rotate_around_axis(leaf.heading, p, swing);
     math::Vector h = rh - p * math::dot(rh, p);
-    h = math::dot(h, h) > 1e-12f ? h.normalized()
-                                 : detail::perpendicular_unit(p);
+    h = math::dot(h, h) > 1e-12f ? h.normalized() : math::perpendicular_axis(p);
 
     const float graft_scale =
         0.72f + 0.28f * branch_seeded_unit(graft_seed, 3u);
@@ -4278,13 +4258,13 @@ private:
 
         math::Vector w = math::cross(tip.pos, tip.heading);
         w = math::dot(w, w) > 1e-14f ? w.normalized()
-                                     : detail::perpendicular_unit(tip.pos);
+                                     : math::perpendicular_axis(tip.pos);
         tip.pos = detail::rotate_around_axis(tip.pos, w, arc).normalized();
         const math::Vector nh = detail::rotate_around_axis(tip.heading, w, arc);
         math::Vector th = nh - tip.pos * math::dot(nh, tip.pos);
         tip.heading = math::dot(th, th) > 1e-14f
                           ? th.normalized()
-                          : detail::perpendicular_unit(tip.pos);
+                          : math::perpendicular_axis(tip.pos);
 
         tip.arc_since_split += arc;
         ++tip.hop_count;
