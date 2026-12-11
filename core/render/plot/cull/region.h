@@ -359,7 +359,7 @@ public:
     const int len = col_len + 2 * widen;
     if (len >= W)
       return true;
-    const int start = ((col_s - widen) % W + W) % W;
+    const int start = math::wrap(col_s - widen, W);
     return ClipRegion::arcs_overlap(columns.rs, columns.length(W), start, len,
                                     W);
   }
