@@ -148,19 +148,24 @@ inline QuadFaceHomography make_quad_homography(const math::Vector &v0,
 inline const Solids::Entry &registry_entry(QuadGridSolid solid) {
   switch (solid) {
   case QuadGridSolid::TETRAHEDRON:
-    return Solids::simple_registry[0];
+    return Solids::get_entry(
+        static_cast<size_t>(Solids::BaseMesh::TETRAHEDRON));
   case QuadGridSolid::RHOMBIC_DODECAHEDRON:
-    return Solids::catalan_registry[1];
+    return Solids::get_entry(
+        static_cast<size_t>(Solids::BaseMesh::RHOMBIC_DODECAHEDRON));
   case QuadGridSolid::DELTOIDAL_ICOSITETRAHEDRON:
-    return Solids::catalan_registry[4];
+    return Solids::get_entry(
+        static_cast<size_t>(Solids::BaseMesh::DELTOIDAL_ICOSITETRAHEDRON));
   case QuadGridSolid::RHOMBIC_TRIACONTAHEDRON:
-    return Solids::catalan_registry[7];
+    return Solids::get_entry(
+        static_cast<size_t>(Solids::BaseMesh::RHOMBIC_TRIACONTAHEDRON));
   case QuadGridSolid::DELTOIDAL_HEXECONTAHEDRON:
-    return Solids::catalan_registry[10];
+    return Solids::get_entry(
+        static_cast<size_t>(Solids::BaseMesh::DELTOIDAL_HEXECONTAHEDRON));
   case QuadGridSolid::CUBE:
     break;
   }
-  return Solids::simple_registry[1];
+  return Solids::get_entry(static_cast<size_t>(Solids::BaseMesh::CUBE));
 }
 
 /** @brief Populates a QuadSolidTable from a registry solid's PolyMesh.

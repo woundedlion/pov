@@ -21,7 +21,7 @@
 namespace Pattern {
 
 /** @brief Platonic and Archimedean solids equipped with equal-edge regular
- *        faces for polygon knotwork (matches Solids::simple_registry). */
+ *        faces for polygon knotwork. */
 enum class KnotworkSolid : uint8_t {
   TETRAHEDRON,
   CUBE,
@@ -65,8 +65,6 @@ inline constexpr const char *KNOTWORK_SOLID_IDS[] = {
     "snub-dodecahedron"};
 static_assert(std::size(KNOTWORK_SOLID_IDS) ==
               static_cast<size_t>(KnotworkSolid::SNUB_DODECAHEDRON) + 1);
-static_assert(std::size(KNOTWORK_SOLID_IDS) ==
-              std::size(Solids::simple_registry));
 
 /** @brief Even port counts per polygon edge (keeps total ports even on every
  *        K-gon so every port pairs cleanly without dangling ends). */
@@ -182,16 +180,38 @@ struct PolygonSolidTable {
 
 namespace knotwork_detail {
 
-/** @brief Populates a PolygonSolidTable from Solids::simple_registry.
+/// Registry identities in serialized KnotworkSolid order.
+inline constexpr Solids::BaseMesh BASE_MESHES[] = {
+    Solids::BaseMesh::TETRAHEDRON,
+    Solids::BaseMesh::CUBE,
+    Solids::BaseMesh::OCTAHEDRON,
+    Solids::BaseMesh::DODECAHEDRON,
+    Solids::BaseMesh::ICOSAHEDRON,
+    Solids::BaseMesh::TRUNCATED_TETRAHEDRON,
+    Solids::BaseMesh::CUBOCTAHEDRON,
+    Solids::BaseMesh::TRUNCATED_CUBE,
+    Solids::BaseMesh::TRUNCATED_OCTAHEDRON,
+    Solids::BaseMesh::RHOMBICUBOCTAHEDRON,
+    Solids::BaseMesh::TRUNCATED_CUBOCTAHEDRON,
+    Solids::BaseMesh::SNUB_CUBE,
+    Solids::BaseMesh::ICOSIDODECAHEDRON,
+    Solids::BaseMesh::TRUNCATED_DODECAHEDRON,
+    Solids::BaseMesh::TRUNCATED_ICOSAHEDRON,
+    Solids::BaseMesh::RHOMBICOSIDODECAHEDRON,
+    Solids::BaseMesh::TRUNCATED_ICOSIDODECAHEDRON,
+    Solids::BaseMesh::SNUB_DODECAHEDRON};
+static_assert(std::size(BASE_MESHES) == std::size(KNOTWORK_SOLID_IDS));
+
+/** @brief Populates a PolygonSolidTable from the Solids registry.
  * @param solid Selected Platonic or Archimedean solid.
  * @param table Destination table populated in place. */
 inline HS_FLASH_MEMBER void
 build_polygon_solid_table(KnotworkSolid solid, PolygonSolidTable &table) {
   ScratchScope keep_a(scratch_arena_a);
   ScratchScope keep_b(scratch_arena_b);
-  const auto index = static_cast<size_t>(solid);
-  const PolyMesh mesh =
-      Solids::simple_registry[index].generate(scratch_arena_a, scratch_arena_b);
+  const auto mesh_id = BASE_MESHES[static_cast<size_t>(solid)];
+  const PolyMesh mesh = Solids::get_entry(static_cast<size_t>(mesh_id))
+                            .generate(scratch_arena_a, scratch_arena_b);
   const size_t num_faces = mesh.num_faces();
   // no death case: the Platonic and Archimedean roster fits the face table.
   HS_CHECK(num_faces <= PolygonSolidTable::MAX_FACES,
