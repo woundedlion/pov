@@ -9,7 +9,10 @@
 
 #include "core/render/pullback/composed_compact_tiling.h"
 #include "tests/shader_chain_fixture.h"
+#include <algorithm>
+#include <array>
 #include <numbers>
+#include <vector>
 
 namespace hs_test::shader_chain_tests {
 
@@ -1292,6 +1295,15 @@ inline void test_shader_chain_spherical_knotwork_policy() {
     // Every antipodal pair must have exact opposite selectors and equal sides.
     const auto *tbl = Pattern::polygon_solid_table(
         static_cast<Pattern::KnotworkSolid>(solid));
+    std::array<bool, Pattern::knotwork_detail::MAX_POLYGON_SIDES + 1> sizes{};
+    size_t all_orders = 0;
+    for (uint8_t f = 0; f < tbl->face_count; ++f) {
+      const uint8_t sides = tbl->faces[f].sides;
+      if (!sizes[sides])
+        all_orders += sides;
+      sizes[sides] = true;
+    }
+    HS_EXPECT_LE(all_orders, Pattern::knotwork_detail::MAX_WEAVES);
     for (uint8_t p = 0; p < tbl->pair_count; ++p) {
       const auto &fa = tbl->faces[tbl->antipodes[p][0]];
       const auto &fb = tbl->faces[tbl->antipodes[p][1]];
@@ -1345,6 +1357,114 @@ inline void test_shader_chain_spherical_knotwork_policy() {
     }
     HS_EXPECT_TRUE(saw_covered);
     HS_EXPECT_TRUE(saw_empty);
+  }
+}
+
+/** @brief Consecutive isolated knotwork crossings alternate their top strand. */
+inline void test_shader_chain_spherical_knotwork_crossings_alternate() {
+  using namespace Pattern;
+  using namespace Pattern::knotwork_detail;
+  SphereKnotwork::Params params;
+  params.output = static_cast<uint8_t>(KnotworkOutput::PHASE);
+  params.line_thickness = SPHERE_KNOTWORK_LINE_THICKNESS.min;
+  params.line_softness = 0.005f;
+  for (uint8_t ports = 0; ports <= static_cast<uint8_t>(KnotworkPorts::SIX);
+       ++ports) {
+    HS_CONTEXT("knotwork_ports", static_cast<int>(ports));
+    params.ports = ports;
+    int consecutive = 0;
+    for (auto solid : {KnotworkSolid::TETRAHEDRON, KnotworkSolid::CUBE,
+                       KnotworkSolid::DODECAHEDRON}) {
+      params.solid = static_cast<uint8_t>(solid);
+      HS_CONTEXT("knotwork_solid", static_cast<int>(solid));
+      for (auto curve : {KnotworkCurve::CELTIC, KnotworkCurve::ISLAMIC,
+                         KnotworkCurve::BAROQUE}) {
+        params.curve = static_cast<uint8_t>(curve);
+        for (auto motif :
+             {KnotworkMotif::PARALLEL, KnotworkMotif::FRAMED_ROSETTE,
+              KnotworkMotif::SCALLOPED_STAR, KnotworkMotif::TWISTED_ROPE}) {
+          params.motif = static_cast<uint8_t>(motif);
+          for (float weave : {0.0f, 1.0f / 3.0f, 2.0f / 3.0f, 1.0f}) {
+            params.weave = weave;
+            const auto prepared = SphereKnotwork::prepare(params);
+            const auto &face = prepared.table->faces[0];
+            const auto &polygon =
+                (*prepared.table->polygons)[face.sides - MIN_POLYGON_SIDES];
+            const auto &face_weave = prepared.weaves[prepared.face_weave[0]];
+            const auto &shape = face_weave.shape;
+            const int strand_count = shape.sides * shape.bands;
+            const auto strands = face_weave.centerlines(polygon);
+
+            for (int i = 0; i < strand_count; ++i) {
+              struct Visit {
+                float t;
+                int winner;
+              };
+              std::vector<Visit> visits;
+              for (int j = 0; j < strand_count; ++j) {
+                if (j == i || shape.nested_returns(i, j))
+                  continue;
+                for (int m = 0; m < STRAND_SEGMENTS; ++m) {
+                  const auto a = strands[i][m];
+                  const auto b = strands[i][m + 1];
+                  for (int n = 0; n < STRAND_SEGMENTS; ++n) {
+                    const float local_t = crossing_parameter(
+                        a, b, strands[j][n], strands[j][n + 1]);
+                    if (local_t < 0.0f)
+                      continue;
+                    const FacePoint2D point{a.x + (b.x - a.x) * local_t,
+                                            a.y + (b.y - a.y) * local_t};
+                    const float t =
+                        (static_cast<float>(m) + local_t) * STRAND_STEP;
+                    const float other_t = dist_bezier(point, strands[j]).t;
+                    bool isolated = fabsf(t - other_t) > 1.0e-3f;
+                    for (int edge = 0; edge < shape.sides; ++edge) {
+                      const auto v = polygon.vertices[edge];
+                      const auto n = polygon.normals[edge];
+                      isolated &=
+                          (point.x - v.x) * n.x + (point.y - v.y) * n.y >
+                          1.0e-5f;
+                    }
+                    for (int k = 0; k < strand_count; ++k) {
+                      if (k != i && k != j)
+                        isolated &= dist_bezier(point, strands[k]).dist >
+                                    prepared.outer * 1.5f + 0.01f;
+                    }
+                    int winner = -1;
+                    if (isolated) {
+                      auto ray = math::cross(face.ex, face.ey) +
+                                 math::cross(face.ey, face.selector) * point.x +
+                                 math::cross(face.selector, face.ex) * point.y;
+                      if (math::dot(ray, face.selector) < 0.0f)
+                        ray = ray * -1.0f;
+                      const auto sample = SphereKnotwork::sample(
+                          SphereDirection::admit(ray.normalized()), prepared);
+                      HS_EXPECT_GT(sample.coverage, 0.95f);
+                      const bool first = fabsf(sample.value - t) < 1.0e-4f;
+                      const bool second =
+                          fabsf(sample.value - other_t) < 1.0e-4f;
+                      HS_EXPECT_TRUE(first != second);
+                      winner = first ? i : j;
+                    }
+                    visits.push_back({t, winner});
+                  }
+                }
+              }
+              std::sort(visits.begin(), visits.end(),
+                        [](Visit a, Visit b) { return a.t < b.t; });
+              for (size_t k = 1; k < visits.size(); ++k) {
+                if (visits[k - 1].winner < 0 || visits[k].winner < 0)
+                  continue;
+                HS_EXPECT_TRUE((visits[k - 1].winner == i) !=
+                               (visits[k].winner == i));
+                ++consecutive;
+              }
+            }
+          }
+        }
+      }
+    }
+    HS_EXPECT_GT(consecutive, 10);
   }
 }
 

@@ -596,8 +596,13 @@ struct SampleSphericalTruchet : StatelessModel {
   }
 };
 
-/** @brief SPHERE→FIELD crossing using the 2-port polygon knotwork kernel. */
-struct SampleSphericalKnotwork : StatelessModel {
+/** @brief Instance-local crossing cache for spherical knotwork. */
+struct SphericalKnotworkState {
+  mutable Pattern::knotwork_detail::FaceWeaveCache crossings; ///< Weave orders.
+};
+
+/** @brief SPHERE→FIELD crossing using the polygon knotwork kernel. */
+struct SampleSphericalKnotwork : ValueStateModel<SphericalKnotworkState> {
   static constexpr const char *ID =
       Source::SphericalKnotworkSourceParams::OPERATOR_ID;
   static constexpr const char *NAME = "Spherical Knotwork";
@@ -606,9 +611,11 @@ struct SampleSphericalKnotwork : StatelessModel {
   using Params = Source::SphericalKnotworkSourceParams;
   using Prepared = Pattern::SphereKnotwork::Prepared;
 
+  static void advance(State &, const Params &) {}
+
   static Prepared prepare(const FrameContext &, const Params &params,
-                          const State &) {
-    return Pattern::SphereKnotwork::prepare(params);
+                          const State &state) {
+    return Prepared(params, &state.crossings);
   }
   static FieldSample run(const SphereSample &input, const FrameContext &,
                          const Params &, const Prepared &prepared) {

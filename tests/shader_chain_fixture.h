@@ -416,8 +416,10 @@ inline std::vector<std::max_align_t> erased_block(size_t bytes) {
  * @param op Operator descriptor.
  * @return Whether a snapshot is required. */
 inline bool expects_clock_state(const In::OperatorDescriptor &op) {
+  const std::string_view id(op.operator_id);
   return op.runtime.state.size != sizeof(In::EmptyState) &&
-         std::string_view(op.operator_id) != In::Op::SampleSphericalTiling::ID;
+         id != In::Op::SampleSphericalTiling::ID &&
+         id != In::Op::SampleSphericalKnotwork::ID;
 }
 
 /** @brief Every field of a runtime snapshot as raw 32-bit words, led by the

@@ -1060,6 +1060,7 @@ inline int run_shader_chain_tests() {
   HS_RUN(test_shader_chain_equiangular_cube_grid);
   HS_RUN(test_shader_chain_spherical_truchet_policy);
   HS_RUN(test_shader_chain_spherical_knotwork_policy);
+  HS_RUN(test_shader_chain_spherical_knotwork_crossings_alternate);
   HS_RUN(test_spherical_truchet_region_seams);
   HS_RUN(test_shader_chain_truchet_weave_across_cube_edges);
   HS_RUN(test_shader_chain_cubed_sphere_projection);
