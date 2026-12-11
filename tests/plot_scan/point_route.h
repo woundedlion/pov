@@ -323,11 +323,13 @@ point_route_missing_passes(const std::vector<TruePass> &passes,
 
 /** @brief The polar pass check rejects an omitted same-arm pass. */
 inline void test_point_route_oracle_rejects_missing_pass() {
-  constexpr int W = 288;
+  constexpr int W = 288, H = 144;
   const float heading = 0.4f * math::PI_F;
+  const auto closest = math::pixel_to_vector<W, H>(0.0f, 2.0f);
+  const float chord_height = closest.y / std::hypot(closest.x, closest.z);
   const auto position = [&](float t) {
     const float offset = 10.0f * (t - 0.5f);
-    return math::Vector{cosf(heading) - sinf(heading) * offset, 100.0f,
+    return math::Vector{cosf(heading) - sinf(heading) * offset, chord_height,
                         sinf(heading) + cosf(heading) * offset}
         .normalized();
   };
