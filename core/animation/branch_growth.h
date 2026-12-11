@@ -1806,6 +1806,11 @@ public:
 private:
   bool pool_bound() const { return pool_buf != nullptr; }
 
+  uint8_t run_node_cap() const {
+    return params.stroke == BranchStroke::SCAN ? scan_run_limit
+                                               : BRANCH_PLOT_RUN_NODES;
+  }
+
   HS_SIZE_FLASH_MEMBER static BranchingParams clamp_params(BranchingParams p) {
     p.seeds = std::clamp<uint8_t>(p.seeds, 1u, 16u);
     p.max_depth = std::clamp<uint8_t>(p.max_depth, 1u, 9u);
@@ -2909,9 +2914,7 @@ private:
     PlanBuildContext ctx{};
     ctx.scratch = scratch;
     ctx.loop_off = loop_offset_at(base_q8);
-    ctx.max_run_nodes = params.stroke == BranchStroke::SCAN
-                            ? scan_run_limit
-                            : BRANCH_PLOT_RUN_NODES;
+    ctx.max_run_nodes = run_node_cap();
 
     const float main_arc =
         acosf(hs::clamp(math::dot(start_p, end_p), -1.0f, 1.0f));
@@ -3986,9 +3989,7 @@ private:
     }
 
     // Steered chain: reserve full multi-run block capacity at admission.
-    const uint8_t run_cap = params.stroke == BranchStroke::SCAN
-                                ? scan_run_limit
-                                : BRANCH_PLOT_RUN_NODES;
+    const uint8_t run_cap = run_node_cap();
     const uint16_t max_block_nodes = static_cast<uint16_t>(std::min<uint32_t>(
         65535u, static_cast<uint32_t>(BRANCH_MAX_BLOCK_RUNS) * run_cap));
     const uint16_t total_hops = static_cast<uint16_t>(std::min<int>(
@@ -4074,9 +4075,7 @@ private:
       const math::Vector &start_p, uint32_t base_q8, uint32_t serial,
       uint8_t generation, float energy, float root_hue, uint16_t total_nodes,
       bool can_apical, bool is_relay, ParentLink parent) {
-    const uint8_t run_cap = params.stroke == BranchStroke::SCAN
-                                ? scan_run_limit
-                                : BRANCH_PLOT_RUN_NODES;
+    const uint8_t run_cap = run_node_cap();
     const uint8_t num_runs = static_cast<uint8_t>(std::min<uint16_t>(
         BRANCH_MAX_BLOCK_RUNS,
         static_cast<uint16_t>((total_nodes + run_cap - 1u) / run_cap)));
