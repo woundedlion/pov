@@ -1209,7 +1209,12 @@ struct PrecomputedGrid {
   bool grid_valid = false;               ///< Whether the segment grid fits.
 };
 
-/** @brief Maps a 2D face point to its proper C_K sector index in [0, sides). */
+/**
+ * @brief Maps a 2D face point to its proper C_K sector index in [0, sides).
+ * @param q 2D face-plane coordinates.
+ * @param sides Number of polygon sides K.
+ * @return Sector index in [0, sides).
+ */
 HS_HOT_INLINE inline int face_sector(FacePoint2D q, int sides) {
   if (sides == 4) {
     if (q.y >= 0.0f)
@@ -1236,7 +1241,13 @@ HS_HOT_INLINE inline int face_sector(FacePoint2D q, int sides) {
   return m < sides ? m : sides - 1;
 }
 
-/** @brief Builds the conservative 8x8 Sector-0 per-segment CSR grid. */
+/**
+ * @brief Builds the conservative 8x8 Sector-0 per-segment CSR grid.
+ * @param grid Output sector grid to populate.
+ * @param shape Canonical ribbon shape for this face valence.
+ * @param polygon Canonical face polygon geometry.
+ * @param shadow_limit Maximum distance from a ribbon segment with nonzero weight.
+ */
 inline HS_FLASH_MEMBER void build_sector_grid(PrecomputedGrid &grid,
                                               const RibbonShape &shape,
                                               const PolygonGeometry &polygon,

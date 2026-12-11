@@ -153,8 +153,23 @@ struct LayeredFieldSample : FieldSample {
   uint16_t under_coverage_q16 =
       0; ///< Optional underlay coverage in [0, 65535].
 
+  /** @brief Default-constructs a zero-underlay sample. */
   constexpr LayeredFieldSample() = default;
+  /**
+   * @brief Wraps a single-layer FieldSample with an empty underlay.
+   * @param base Primary field sample.
+   */
   constexpr LayeredFieldSample(const FieldSample &base) : FieldSample(base) {}
+  /**
+   * @brief Constructs a layered sample from primary fields and optional Q16
+   *        underlay.
+   * @param val Primary field value in [0, 1].
+   * @param cov Primary accumulated coverage in [0, 1].
+   * @param s Sphere direction vector.
+   * @param pl Accumulated path length.
+   * @param uv Optional Q16 underlay value in [0, 65535].
+   * @param uc Optional Q16 underlay coverage in [0, 65535].
+   */
   constexpr LayeredFieldSample(float val, float cov, const math::Vector &s,
                                float pl, uint16_t uv = 0, uint16_t uc = 0)
       : FieldSample{val, cov, s, pl}, under_value_q16(uv),

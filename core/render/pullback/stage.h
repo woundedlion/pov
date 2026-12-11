@@ -836,6 +836,7 @@ template <typename SourcePolicyT>
     Detail::PreparedStage<SampleSphere<SourcePolicyT>> {
   using Policies = std::tuple<SourcePolicyT>; ///< Policies the stage binds.
   using SourcePolicy = SourcePolicyT;         ///< The scalar source policy.
+  /** Carrier type emitted by this stage (`LayeredFieldSample` or `FieldSample`). */
   using OutputCarrier = std::conditional_t<requires {
     requires SourcePolicyT::LAYERED;
   }, LayeredFieldSample, FieldSample>;
