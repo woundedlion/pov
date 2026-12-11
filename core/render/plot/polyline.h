@@ -43,7 +43,7 @@ count_cartesian_trail_gate_result(CartesianTrailGateResult result) {
 
 /** @brief Tallies a trail edge as one-dot or long in the plot profile.
  *  @param one_dot Whether the edge fits one dot. */
-static inline void count_particle_edge_class(bool one_dot) {
+static inline void count_trail_edge_class(bool one_dot) {
   if (one_dot)
     HS_PLOT_RENDER_COUNT(one_dot_edges);
   else
@@ -51,7 +51,7 @@ static inline void count_particle_edge_class(bool one_dot) {
 }
 
 /** @brief Tallies an exact-gate fallback in the plot profile. */
-static inline void count_particle_exact_gate_fallback() {
+static inline void count_trail_exact_gate_fallback() {
   HS_PLOT_RENDER_COUNT(exact_gate_fallbacks);
 }
 
@@ -113,7 +113,7 @@ struct Polyline {
         const math::Vector &ea = trail[e].pos;
         const math::Vector &eb = trail[e + 1].pos;
         const bool one_dot = edge_fits_one_dot<W, H>(ea, eb);
-        count_particle_edge_class(one_dot);
+        count_trail_edge_class(one_dot);
         if (one_dot) {
           bool v = antialiased_dot_visible_in_clip<W, H>(
               cr, xc, rows[e], cols != nullptr ? cols[e] : 0.0f);
@@ -137,7 +137,7 @@ struct Polyline {
         if (raw != RawGeodesicGateResult::EXACT_FALLBACK) {
           v = raw == RawGeodesicGateResult::VISIBLE;
         } else {
-          count_particle_exact_gate_fallback();
+          count_trail_exact_gate_fallback();
           const GeodesicEdgeSpan es = make_geodesic_edge_span(ea, eb);
           v = exact_geodesic_edge_visible_hoisted<W, H>(cr, xc, rows, cols, e,
                                                         ea, eb, es);

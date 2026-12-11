@@ -469,11 +469,7 @@ public:
   /**
    * @brief Constructs an indefinite, non-repeating particle system.
    */
-  ParticleSystem()
-      : AnimationBase<
-            ParticleSystem<W, CAPACITY, TRAIL_LEN, EMITTER_CAP, ATTRACTOR_CAP,
-                           SIGNED_AXIS_ATTRACTORS, STRIDE, ParticleType>>(
-            -1, false) {}
+  ParticleSystem() : AnimationBase<ParticleSystem>(-1, false) {}
 
   /**
    * @brief Selects the paired signed-axis attractor path.
@@ -594,9 +590,7 @@ public:
    * swap-removing any that died (compacting the live prefix of the pool).
    */
   void step(Canvas &canvas) override {
-    AnimationBase<ParticleSystem<W, CAPACITY, TRAIL_LEN, EMITTER_CAP,
-                                 ATTRACTOR_CAP, SIGNED_AXIS_ATTRACTORS, STRIDE,
-                                 ParticleType>>::step(canvas);
+    AnimationBase<ParticleSystem>::step(canvas);
 
     if constexpr (SIGNED_AXIS_ATTRACTORS) {
       HS_CHECK(!signed_axis_attractors || attractors.size() == 6,
