@@ -1486,6 +1486,7 @@ inline void test_shader_chain_spherical_knotwork_crossings_alternate() {
             for (int i = 0; i < strand_count; ++i) {
               struct Visit {
                 float t;
+                int other;
                 int winner;
               };
               std::vector<Visit> visits;
@@ -1504,7 +1505,11 @@ inline void test_shader_chain_spherical_knotwork_crossings_alternate() {
                                             a.y + (b.y - a.y) * local_t};
                     const float t = (static_cast<float>(m) + local_t) /
                                     static_cast<float>(strands[i].segments);
+                    if (t <= 1.0e-5f || t >= 1.0f - 1.0e-5f)
+                      continue;
                     const float other_t = dist_polyline(point, strands[j]).t;
+                    if (other_t <= 1.0e-5f || other_t >= 1.0f - 1.0e-5f)
+                      continue;
                     bool isolated = fabsf(t - other_t) > 1.0e-3f;
                     for (int edge = 0; edge < shape.sides; ++edge) {
                       const auto v = polygon.vertices[edge];
@@ -1534,17 +1539,27 @@ inline void test_shader_chain_spherical_knotwork_crossings_alternate() {
                       HS_EXPECT_TRUE(first != second);
                       winner = first ? i : j;
                     }
-                    visits.push_back({t, winner});
+                    visits.push_back({t, j, winner});
                   }
                 }
               }
-              std::sort(visits.begin(), visits.end(),
-                        [](Visit a, Visit b) { return a.t < b.t; });
-              for (size_t k = 1; k < visits.size(); ++k) {
-                if (visits[k - 1].winner < 0 || visits[k].winner < 0)
+              std::sort(visits.begin(), visits.end(), [](Visit a, Visit b) {
+                return a.other < b.other || (a.other == b.other && a.t < b.t);
+              });
+              std::vector<Visit> unique;
+              for (const Visit &v : visits) {
+                if (!unique.empty() && unique.back().other == v.other &&
+                    fabsf(unique.back().t - v.t) < 1.0e-4f)
                   continue;
-                HS_EXPECT_TRUE((visits[k - 1].winner == i) !=
-                               (visits[k].winner == i));
+                unique.push_back(v);
+              }
+              std::sort(unique.begin(), unique.end(),
+                        [](Visit a, Visit b) { return a.t < b.t; });
+              for (size_t k = 1; k < unique.size(); ++k) {
+                if (unique[k - 1].winner < 0 || unique[k].winner < 0)
+                  continue;
+                HS_EXPECT_TRUE((unique[k - 1].winner == i) !=
+                               (unique[k].winner == i));
                 ++consecutive;
               }
             }
@@ -1793,6 +1808,323 @@ inline void test_shader_chain_knotwork_overlapping_strands_blend_rgb() {
   HS_EXPECT_EQ(finished.color.g, uint16_t{0});
   HS_EXPECT_GT(finished.color.r, uint16_t{0});
   HS_EXPECT_GT(finished.color.b, uint16_t{0});
+}
+
+/** @brief Crossing diamonds keep a consistent top strand across their core and non-crossing bands cast no shadow. */
+inline void test_shader_chain_knotwork_crossing_core_order() {
+  using namespace Pattern;
+  using namespace Pattern::knotwork_detail;
+
+  struct Case {
+    KnotworkSolid solid;
+    KnotworkPorts ports;
+    KnotworkCurve curve;
+    KnotworkMotif motif;
+    float weave;
+    float thickness;
+    float softness;
+  };
+  const Case cases[] = {
+      {KnotworkSolid::TRUNCATED_OCTAHEDRON, KnotworkPorts::FOUR,
+       KnotworkCurve::ISLAMIC, KnotworkMotif::COUNTER_WEAVE, 1.0f, 0.08657895f,
+       0.25f},
+      {KnotworkSolid::TRUNCATED_OCTAHEDRON, KnotworkPorts::FOUR,
+       KnotworkCurve::GOTHIC, KnotworkMotif::COUNTER_WEAVE, 0.8976608f,
+       0.08657895f, 0.25f},
+      {KnotworkSolid::ICOSAHEDRON, KnotworkPorts::FOUR, KnotworkCurve::ISLAMIC,
+       KnotworkMotif::HELIX_BRAID, 0.862573f, 0.071783f, 0.25f},
+  };
+
+  int checked_diamonds = 0;
+  for (const Case &c : cases) {
+    SphereKnotwork::Params params{};
+    params.output = static_cast<uint8_t>(KnotworkOutput::PHASE);
+    params.solid = static_cast<uint8_t>(c.solid);
+    params.ports = static_cast<uint8_t>(c.ports);
+    params.curve = static_cast<uint8_t>(c.curve);
+    params.motif = static_cast<uint8_t>(c.motif);
+    params.weave = c.weave;
+    params.line_thickness = c.thickness;
+    params.line_softness = c.softness;
+    const auto prepared = SphereKnotwork::prepare(params);
+
+    std::array<bool, MAX_POLYGON_SIDES + 1> seen_sides{};
+    for (uint8_t f = 0; f < prepared.table->face_count; ++f) {
+      const auto &face = prepared.table->faces[f];
+      if (seen_sides[face.sides])
+        continue;
+      seen_sides[face.sides] = true;
+
+      const auto &polygon =
+          (*prepared.table->polygons)[face.sides - MIN_POLYGON_SIDES];
+      const auto &face_weave = *prepared.weaves[prepared.face_weave[f]];
+      const int strand_count = face.sides * face_weave.shape.bands;
+      FaceWeave::Lines strands{};
+      face_weave.fill_centerlines(polygon, strands);
+
+      const auto to_dir = [&](FacePoint2D pt) {
+        auto ray = math::cross(face.ex, face.ey) +
+                   math::cross(face.ey, face.selector) * pt.x +
+                   math::cross(face.selector, face.ex) * pt.y;
+        if (math::dot(ray, face.selector) < 0.0f)
+          ray = ray * -1.0f;
+        return SphereDirection::admit(ray.normalized());
+      };
+      const auto inside_face = [&](FacePoint2D pt) {
+        for (int edge = 0; edge < face.sides; ++edge) {
+          const auto v = polygon.vertices[edge];
+          const auto n = polygon.normals[edge];
+          if ((pt.x - v.x) * n.x + (pt.y - v.y) * n.y <= 1.0e-4f)
+            return false;
+        }
+        return true;
+      };
+
+      for (int i = 0; i < strand_count; ++i) {
+        for (int j = i + 1; j < strand_count; ++j) {
+          if (face_weave.shape.nested_returns(i, j))
+            continue;
+          for (int m = 0; m < strands[i].segments; ++m) {
+            const auto a = strands[i].points[m];
+            const auto b = strands[i].points[m + 1];
+            for (int n = 0; n < strands[j].segments; ++n) {
+              const float local_t = crossing_parameter(
+                  a, b, strands[j].points[n], strands[j].points[n + 1]);
+              if (local_t < 0.0f)
+                continue;
+              const FacePoint2D center{a.x + (b.x - a.x) * local_t,
+                                       a.y + (b.y - a.y) * local_t};
+              if (!inside_face(center))
+                continue;
+              const float ti = (static_cast<float>(m) + local_t) /
+                               static_cast<float>(strands[i].segments);
+              const float tj = dist_polyline(center, strands[j]).t;
+              if (fabsf(ti - tj) < 0.02f)
+                continue;
+              bool isolated = true;
+              for (int k = 0; k < strand_count; ++k) {
+                if (k != i && k != j &&
+                    dist_polyline(center, strands[k]).dist <=
+                        prepared.shadow_limit + 0.025f) {
+                  isolated = false;
+                  break;
+                }
+              }
+              if (!isolated)
+                continue;
+
+              const auto center_sample =
+                  SphereKnotwork::sample(to_dir(center), prepared);
+              const bool i_top = fabsf(center_sample.value - ti) < 1.0e-4f;
+              const bool j_top = fabsf(center_sample.value - tj) < 1.0e-4f;
+              HS_EXPECT_TRUE(i_top != j_top);
+              const int winner = i_top ? i : j;
+
+              const float step = prepared.outer * 0.28f;
+              for (int ox = -1; ox <= 1; ++ox) {
+                for (int oy = -1; oy <= 1; ++oy) {
+                  const FacePoint2D pt{center.x + static_cast<float>(ox) * step,
+                                       center.y +
+                                           static_cast<float>(oy) * step};
+                  if (!inside_face(pt))
+                    continue;
+                  if (dist_polyline(pt, strands[i]).dist >=
+                          prepared.outer * 0.7f ||
+                      dist_polyline(pt, strands[j]).dist >=
+                          prepared.outer * 0.7f)
+                    continue;
+                  bool near_third = false;
+                  for (int k = 0; k < strand_count; ++k) {
+                    if (k != i && k != j &&
+                        dist_polyline(pt, strands[k]).dist <=
+                            prepared.shadow_limit) {
+                      near_third = true;
+                      break;
+                    }
+                  }
+                  if (near_third)
+                    continue;
+                  const float expected_t = dist_polyline(pt, strands[winner]).t;
+                  const float other_t =
+                      dist_polyline(pt, strands[i_top ? j : i]).t;
+                  if (fabsf(expected_t - other_t) < 0.02f)
+                    continue;
+                  const auto s = SphereKnotwork::sample(to_dir(pt), prepared);
+                  HS_EXPECT_NEAR(s.value, expected_t, 5.0e-4f);
+                  ++checked_diamonds;
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+  HS_EXPECT_GT(checked_diamonds, 20);
+
+  // Adjacent non-crossing strands must not cast an underpass shadow on each
+  // other.
+  SphereKnotwork::Params parallel_params{};
+  parallel_params.solid = static_cast<uint8_t>(KnotworkSolid::DODECAHEDRON);
+  parallel_params.ports = static_cast<uint8_t>(KnotworkPorts::FOUR);
+  parallel_params.curve = static_cast<uint8_t>(KnotworkCurve::CELTIC);
+  parallel_params.motif = static_cast<uint8_t>(KnotworkMotif::PARALLEL);
+  parallel_params.output = static_cast<uint8_t>(KnotworkOutput::PHASE);
+  parallel_params.weave = 0.25f;
+  parallel_params.line_thickness = 0.25f;
+  parallel_params.line_softness = 0.12f;
+  const auto prepared = SphereKnotwork::prepare(parallel_params);
+  const auto &face = prepared.table->faces[0];
+  const auto &polygon =
+      (*prepared.table->polygons)[face.sides - MIN_POLYGON_SIDES];
+  const auto &face_weave = *prepared.weaves[prepared.face_weave[0]];
+  FaceWeave::Lines strands{};
+  face_weave.fill_centerlines(polygon, strands);
+  const int strand_count = face.sides * face_weave.shape.bands;
+
+  int checked_parallel = 0;
+  for (int i = 1; i < strand_count; ++i) {
+    if ((face_weave.crosses[0] & (uint32_t{1} << i)) != 0u)
+      continue;
+    for (int sample_k = 1; sample_k < 10; ++sample_k) {
+      const float frac = static_cast<float>(sample_k) * 0.1f;
+      const int seg = static_cast<int>(frac * strands[0].segments);
+      const float seg_u = frac * static_cast<float>(strands[0].segments) - seg;
+      const auto p0 = strands[0].points[seg];
+      const auto p1 = strands[0].points[seg + 1];
+      const FacePoint2D pt{p0.x + (p1.x - p0.x) * seg_u,
+                           p0.y + (p1.y - p0.y) * seg_u};
+      if (dist_polyline(pt, strands[i]).dist >= prepared.outer)
+        continue;
+      bool extra_near = false;
+      for (int k = 0; k < strand_count; ++k) {
+        if (k == 0 || k == i)
+          continue;
+        if (dist_polyline(pt, strands[k]).dist <= prepared.shadow_limit) {
+          extra_near = true;
+          break;
+        }
+      }
+      if (extra_near)
+        continue;
+      auto ray = math::cross(face.ex, face.ey) +
+                 math::cross(face.ey, face.selector) * pt.x +
+                 math::cross(face.selector, face.ex) * pt.y;
+      if (math::dot(ray, face.selector) < 0.0f)
+        ray = ray * -1.0f;
+      const auto s = SphereKnotwork::sample(
+          SphereDirection::admit(ray.normalized()), prepared);
+      HS_EXPECT_GT(s.coverage, 0.99f);
+      ++checked_parallel;
+    }
+  }
+  HS_EXPECT_GT(checked_parallel, 0);
+
+  // Vertex crossings (ports == FOUR over 5-segment curves) must alternate
+  // reciprocally without drops or duplicate FIRST_SPLITs.
+  const Case vertex_cases[] = {
+      {KnotworkSolid::CUBE, KnotworkPorts::FOUR, KnotworkCurve::ISLAMIC,
+       KnotworkMotif::PARALLEL, 1.0f, 0.08657895f, 0.25f},
+      {KnotworkSolid::TRUNCATED_OCTAHEDRON, KnotworkPorts::FOUR,
+       KnotworkCurve::ISLAMIC, KnotworkMotif::COUNTER_WEAVE, 1.0f, 0.08657895f,
+       0.25f},
+  };
+  for (const Case &c : vertex_cases) {
+    SphereKnotwork::Params vp{};
+    vp.output = static_cast<uint8_t>(KnotworkOutput::PHASE);
+    vp.solid = static_cast<uint8_t>(c.solid);
+    vp.ports = static_cast<uint8_t>(c.ports);
+    vp.curve = static_cast<uint8_t>(c.curve);
+    vp.motif = static_cast<uint8_t>(c.motif);
+    vp.weave = c.weave;
+    vp.line_thickness = c.thickness;
+    vp.line_softness = c.softness;
+    const auto vprep = SphereKnotwork::prepare(vp);
+    std::array<bool, MAX_POLYGON_SIDES + 1> seen_sides{};
+    for (uint8_t f = 0; f < vprep.table->face_count; ++f) {
+      const auto &face = vprep.table->faces[f];
+      if (seen_sides[face.sides])
+        continue;
+      seen_sides[face.sides] = true;
+      const auto &poly =
+          (*vprep.table->polygons)[face.sides - MIN_POLYGON_SIDES];
+      const auto &fw = *vprep.weaves[vprep.face_weave[f]];
+      const int bands = fw.shape.bands;
+      FaceWeave::Lines fstrands{};
+      fw.fill_centerlines(poly, fstrands);
+      for (int band = 0; band < bands; ++band) {
+        const RibbonPolyline orig = fw.shape.polyline(poly, band);
+        HS_EXPECT_EQ(fw.canonical[band].segments, MAX_STRAND_SEGMENTS);
+        HS_EXPECT_NEAR(fw.canonical[band].points[0].x, orig.points[0].x,
+                       1.0e-5f);
+        HS_EXPECT_NEAR(fw.canonical[band].points[0].y, orig.points[0].y,
+                       1.0e-5f);
+        HS_EXPECT_NEAR(fw.canonical[band].points[MAX_STRAND_SEGMENTS].x,
+                       orig.points[MAX_STRAND_SEGMENTS].x, 1.0e-5f);
+        HS_EXPECT_NEAR(fw.canonical[band].points[MAX_STRAND_SEGMENTS].y,
+                       orig.points[MAX_STRAND_SEGMENTS].y, 1.0e-5f);
+        for (int i = 1; i < MAX_STRAND_SEGMENTS; ++i) {
+          const FacePoint2D p = fw.canonical[band].points[i];
+          for (int e = 0; e < face.sides; ++e) {
+            const float d = p.x * poly.normals[e].x + p.y * poly.normals[e].y;
+            HS_EXPECT_GT(d, -poly.inradius - 1.0e-5f);
+          }
+        }
+
+        uint32_t seen_mask = 0u;
+        bool expected_over = (band & 1) == 0;
+        const auto to_dir = [&](FacePoint2D pt) {
+          auto ray = math::cross(face.ex, face.ey) +
+                     math::cross(face.ey, face.selector) * pt.x +
+                     math::cross(face.selector, face.ex) * pt.y;
+          if (math::dot(ray, face.selector) < 0.0f)
+            ray = ray * -1.0f;
+          return SphereDirection::admit(ray.normalized());
+        };
+        fw.visit_crossings(
+            fstrands, poly, band,
+            [&](float t, float cx, float cy, int other, bool is_over) {
+              HS_EXPECT_EQ(is_over, expected_over);
+              expected_over = !expected_over;
+              seen_mask |= (uint32_t{1} << other);
+              HS_EXPECT_NE(fw.crosses[band] & (uint32_t{1} << other), 0u);
+
+              const FacePoint2D pt{cx, cy};
+              const float z_self = fw.sample_z(band, t);
+              if (is_over)
+                HS_EXPECT_GT(z_self, 0.35f);
+              else
+                HS_EXPECT_LT(z_self, -0.35f);
+
+              const int ob = other % bands;
+              const float t_other = dist_polyline(pt, fstrands[other]).t;
+              const float z_other = fw.sample_z(ob, t_other);
+              if (is_over)
+                HS_EXPECT_GT(z_self, z_other + 0.5f);
+              else
+                HS_EXPECT_GT(z_other, z_self + 0.5f);
+
+              if (c.solid == KnotworkSolid::TRUNCATED_OCTAHEDRON &&
+                  face.sides == 6) {
+                const auto s = SphereKnotwork::sample(to_dir(pt), vprep);
+                HS_EXPECT_GT(s.coverage, 0.5f);
+                bool isolated = true;
+                for (int k = 0; k < face.sides * bands; ++k) {
+                  if (k != band && k != other &&
+                      dist_polyline(pt, fstrands[k]).dist < vprep.outer) {
+                    isolated = false;
+                    break;
+                  }
+                }
+                if (isolated) {
+                  HS_EXPECT_NEAR(s.value, is_over ? t : t_other, 0.02f);
+                }
+              }
+            });
+        HS_EXPECT_EQ(fw.crosses[band], seen_mask);
+      }
+    }
+  }
 }
 
 /** @brief Checks that matching quad-edge strand centers share a sphere ray.
