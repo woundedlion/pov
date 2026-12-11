@@ -13,6 +13,30 @@
 namespace hs_test {
 namespace plot_scan_tests {
 
+/** @brief The column splat view preserves world-stage rejection. */
+inline void test_column_splat_sink_respects_world_hole() {
+  constexpr int W = 96, H = 48;
+  using Hole = Filter::World::Hole;
+  using Pipe = Pipeline<W, H, Hole, Filter::Screen::Blur<W, H>>;
+  const ScopedTemporalSampling sampling(false);
+  StubEffect effect(W, H);
+  Canvas canvas(effect);
+  std::fill_n(canvas.data(), W * H, Pixel{});
+  Pipe pipeline{Hole(math::X_AXIS, 0.3f), Filter::Screen::Blur<W, H>()};
+  Plot::ColumnSplatSink<W, H, Pipe> sink(pipeline);
+  const Pixel white(65535, 65535, 65535);
+  const auto energy = [&] {
+    return frame_energy(
+        std::vector<Pixel>(canvas.data(), canvas.data() + W * H));
+  };
+  HS_EXPECT_TRUE(
+      std::isnan(sink.plot_at(canvas, math::X_AXIS, white, 0, 1, 1)));
+  HS_EXPECT_EQ(energy(), uint64_t{0});
+  HS_EXPECT_TRUE(
+      std::isfinite(sink.plot_at(canvas, math::Z_AXIS, white, 0, 1, 1)));
+  HS_EXPECT_GT(energy(), uint64_t{0});
+}
+
 /** @brief Ring and wireframe endpoints of ColumnPipelineScene, by edge. */
 template <int W, int H> struct ForwardSceneEdges {
   const ColumnPipelineScene<W, H> &scene; ///< Source geometry.

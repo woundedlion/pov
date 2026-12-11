@@ -10,6 +10,7 @@
 #include "core/render/pipeline_ref.h"
 #include "core/render/filter/screen_anti_alias.h"
 #include "core/render/spacetime/pose_table.h"
+#include <limits>
 
 /** @file column_pipeline.h
  * @brief Pipeline views and world poses for the column-time walks. */
@@ -135,10 +136,17 @@ public:
    * @param v Source point.
    * @param c,age,alpha Sample registers.
    * @param t Frame fraction.
-   * @return Projected column. */
+   * @return Projected column, or NaN when a world stage drops the sample. */
   float plot_at(Canvas &cv, const math::Vector &v, const Pixel &c, float age,
                 float alpha, float t) {
-    return plot_transformed_at(cv, world_at(cv, v, t), c, age, alpha, t);
+    float landed = std::numeric_limits<float>::quiet_NaN();
+    world_sample_at(cv, v, c, age, alpha, t, true,
+                    [&](const math::Vector &point, const Pixel &color,
+                        float point_age, float opacity) {
+                      landed = plot_transformed_at(cv, point, color, point_age,
+                                                   opacity, t);
+                    });
+    return landed;
   }
 
   /** @brief Splats a point the world stages have moved.

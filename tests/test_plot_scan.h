@@ -95,6 +95,7 @@ inline int run_plot_scan_tests() {
   HS_RUN(test_column_walk_keeps_moving_edge_row_taps);
   HS_RUN(test_column_walks_splat_without_anti_aliasing_stage);
   HS_RUN(test_ring_column_walk_through_rigid_world_stages);
+  HS_RUN(test_column_splat_sink_respects_world_hole);
   HS_RUN(test_mesh_column_walk_draws_every_copy);
   HS_RUN(test_column_walks_map_non_rigid_stages_forward);
   HS_RUN(test_growing_ring_forward_column_radii);
