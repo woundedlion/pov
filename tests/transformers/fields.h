@@ -431,7 +431,7 @@ inline void test_noise_product_field_is_linear_and_separable() {
  *        to verify |noise_product_field| never exceeds field_bound().
  * @details Outputs within [-1, 1] on both octaves guarantee
  * field_bound() = |amplitude|; the sweep checks both octave ranges and the
- * product bound. Near-zero point draws are skipped.
+ * product bound.
  */
 inline void test_noise_product_field_bound_is_conservative() {
   const hs_test::ScopedRng saved_rng(20260801);

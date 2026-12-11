@@ -91,8 +91,8 @@ struct Twist {
   int twist;       /**< Number of oscillations around the ring. */
   float amplitude; /**< Vertical displacement magnitude. */
   float R;         /**< Major radius (needed for the Lipschitz bound). */
-  float
-      twist_amp; /**< Nonnegative twist * amplitude for gradient and Lipschitz bounds. */
+  /** Nonnegative twist * amplitude for gradient and Lipschitz bounds. */
+  float twist_amp;
   float two_over_r; /**< Upper bound on the radial reciprocal factor. */
 
   /**

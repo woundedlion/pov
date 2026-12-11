@@ -357,7 +357,7 @@ static_assert(sizeof(BranchRunHeader) == 8);
 
 /** @brief 12-byte Scan group bounding record stored ahead of a Scan run's nodes. */
 struct BranchScanGroupRecord {
-  int16_t phi_min_i16; ///< Minimum co-latitude/latitude band bound.
+  int16_t phi_min_i16; ///< Minimum latitude band bound.
   int16_t phi_max_i16; ///< Maximum latitude band bound.
   int16_t cap_oct_x;   ///< Group bounding cap axis octahedral x.
   int16_t cap_oct_y;   ///< Group bounding cap axis octahedral y.
@@ -623,7 +623,7 @@ public:
    * @param h Unit tangent heading at @p p.
    * @param sample_scale Spatial scale.
    * @param loop_offset Precomputed noise_sphere_loop_offset(phase).
-   * @param need_gradient True when steeringMode is ALIGN or noiseType is CURL.
+   * @param need_gradient True when steering_mode is ALIGN or noise_type is CURL.
    * @param out_scalar Receives scalar sample.
    * @param out_flow_h Receives gradient or curl along @p h.
    * @param out_flow_b Receives gradient or curl along `p x h`.
@@ -1787,8 +1787,8 @@ public:
 
   /**
    * @brief Sets the Scan run and join reservation limits.
-   * @param run_limit Maximum nodes per run, clamped to [2, 64].
-   * @param join_limit Maximum joined children per run.
+   * @param run_limit Maximum nodes per run, in [2, 64]. Values outside this range trap.
+   * @param join_limit Maximum joined children per run. Values above 32 trap.
    * @param sideshoot_reserve Side-shoot join slots added to the apical reserve.
    */
   void set_scan_limits(

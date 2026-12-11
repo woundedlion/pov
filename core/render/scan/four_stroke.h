@@ -120,8 +120,8 @@ auto four_stroke_tangent_direction(Arrow &arrow) {
  * and width-scaled strip displacements below 2.625 pixels in either axis. */
 struct FourStrokeMaterial {
   FourStroke::Controls controls; ///< Direction, contrast, width and strength.
-  FragmentShaderRef
-      base; ///< Wrapped shader, invoked on producer-specific inputs.
+  /// Wrapped shader, invoked on producer-specific inputs.
+  FragmentShaderRef base;
   FragmentShaderRef
       boundary{}; ///< Optional replacement for the standard register shader.
   std::optional<math::Vector>

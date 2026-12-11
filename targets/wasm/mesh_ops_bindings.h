@@ -174,8 +174,8 @@ public:
 private:
   /**
    * @brief Opens a MeshOps entry point by clearing the previous call's outcome.
-   * @details Result getters, getRegistry() and getArenaMetrics() preserve the
-   *          previous outcome.
+   * @details Result getters, getRegistry(), getUnsweptOps() and
+   *          getArenaMetrics() preserve the previous outcome.
    */
   static void begin_mesh_op() {
     last_mesh_op_result = MeshOpResult::OK;

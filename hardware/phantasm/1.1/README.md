@@ -425,10 +425,6 @@ strip/sync `J2`/`J3A`/`J3B` at the far end, R-CON-4). `MASTER_EN` and
 - Critical routing uses at least **0.13 mm trace width** with the JLCPCB
   **0.1016 mm (4 mil) clearance** process limit.
 
-> The rev 1.1 routing lives in `phantasm.kicad_pcb`. Current generators write
-> the separate rev 1.2 project in `../1.2/`.
-
-
 ## Status
 
 - [x] Schematic — complete, netlist verified against spec §10. ERC reported zero
@@ -444,8 +440,6 @@ strip/sync `J2`/`J3A`/`J3B` at the far end, R-CON-4). `MASTER_EN` and
 dimension within that width. Narrowing the width lengthens the board (less room to
 pack beside the Teensy). The committed routed dimensions are reported in the generated
 facts block above.
-
-Rev 1.2 hardware and firmware requirements are in the [next-revision notes](../1.2/README.md).
 
 ## Regenerating
 

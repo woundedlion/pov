@@ -475,7 +475,7 @@ struct AtlasProjectionParams : ProjectionParams {
   float layout_scroll = 0.0f;                  ///< Peirce strip translation.
   float standard_parallel = math::PI_F / 4.0f; ///< Bonne reference latitude.
   float area_correction = 0.0f; ///< Polyhedral atlas blend toward equal area.
-  uint8_t layout = 1;           ///< Peirce or Airocean layout.
+  uint8_t layout = 1;           ///< Peirce, Airocean or cubed-sphere layout.
   uint8_t hemisphere = 0;       ///< Gnomonic or Bonne hemisphere.
   uint8_t frame = static_cast<uint8_t>(
       ProjectionFrame::SPIN_WANDER); ///< ProjectionFrame topology value.

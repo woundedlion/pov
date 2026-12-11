@@ -402,8 +402,8 @@ struct PreparedMirror {
 
 /** @brief This frame's point on the noise field's closed loop. */
 struct PreparedNoiseLoop {
-  math::Vector
-      offset; /**< Lattice offset the plane coordinate is taken against. */
+  /** Lattice offset used to evaluate the plane coordinate. */
+  math::Vector offset;
 };
 
 /** @brief Rotation-only slot state, for families with no transform. */

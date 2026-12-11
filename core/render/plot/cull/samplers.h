@@ -438,9 +438,9 @@ struct GeodesicEdgeSpan {
   float total;    /**< Arc length between the endpoints, in radians. */
   bool antipodal; /**< axis came from stable_perpendicular_axis, not cross. */
   bool have_axis; /**< axis holds a unit arc pole. */
-  bool
-      azimuth_bounded; /**< |axis.y| >= AXIS_Y_EPS: the walked axis resolves the longitude sweep direction. */
-  math::Vector axis;   /**< Unit arc pole (valid iff have_axis). */
+  /** The walked axis resolves longitude sweep when |axis.y| >= AXIS_Y_EPS. */
+  bool azimuth_bounded;
+  math::Vector axis; /**< Unit arc pole (valid iff have_axis). */
 };
 
 #if HS_ENABLE_TEST_ORACLES

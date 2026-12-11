@@ -334,8 +334,8 @@ edge_visible_in_clip(PipelineT &pipeline, const ClipRegion &cr,
 struct CapCenter {
   float beta;     /**< Center colatitude, radians. */
   float sin_beta; /**< Sine of beta when columns_active. */
-  float
-      column_distance; /**< Wrapped distance to the clip longitude, radians. */
+  /** Wrapped distance to the clip longitude, radians. */
+  float column_distance;
   float column_half_width; /**< Conservative clip half-width, radians. */
   bool columns_active;     /**< The clip restricts longitude. */
 };
