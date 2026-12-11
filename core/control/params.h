@@ -328,11 +328,7 @@ private:
   size_t count = 0; /**< Number of registered parameters. */
 
   ParamDef *data() {
-#if HS_PARAMS_USE_ARENA_STORAGE
-    return external_elements != nullptr ? external_elements : elements.data();
-#else
-    return elements.data();
-#endif
+    return const_cast<ParamDef *>(std::as_const(*this).data());
   }
   ParamDef *begin() { return data(); }
   ParamDef *end() { return data() + count; }
