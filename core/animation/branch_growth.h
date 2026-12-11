@@ -4291,11 +4291,11 @@ private:
         tip.path_time_q8 = next_q8;
 
         const uint8_t n_u7 = quantize_noise_u7(scalar);
-        append_steered_node(tip, n_u7);
+        const bool appended = append_steered_node(tip, n_u7);
 
         // Lateral side-shoot once per BRANCH_SIDE_SHOOT_HOP_PERIOD hops.
         const float rem_after = tip.target_split_arc - tip.arc_since_split;
-        if (params.fork_depth > 0u && params.midpoint_fork > 0.0f &&
+        if (appended && params.fork_depth > 0u && params.midpoint_fork > 0.0f &&
             tip.fork_order < params.fork_depth &&
             tip.hop_count >= BRANCH_SIDE_SHOOT_HOP_PERIOD - 1u &&
             (tip.hop_count % BRANCH_SIDE_SHOOT_HOP_PERIOD) ==
@@ -4399,11 +4399,11 @@ private:
     }
   }
 
-  HS_FLASH_MEMBER void append_steered_node(BranchTip &tip, uint8_t noise_u7) {
+  HS_FLASH_MEMBER bool append_steered_node(BranchTip &tip, uint8_t noise_u7) {
     if (tip.block_slot >= static_cast<uint16_t>(BLOCK_CAP) ||
         handles[tip.block_slot].state == 0u) {
       tip.reserved_nodes = 0u;
-      return;
+      return false;
     }
     auto *blk = block_at(tip.block_slot);
     auto *blk_ptr = reinterpret_cast<uint8_t *>(blk);
@@ -4415,11 +4415,19 @@ private:
       if (tip.run_index + 1u >= blk->run_count) {
         seal_steered_tip_last_node(tip);
         tip.reserved_nodes = 0u;
-        return;
+        return false;
       }
       seal_steered_tip_last_node(tip);
       const BranchRunHeader &prev_rh = run_header(*blk, tip.run_index);
       const uint32_t prev_end_q8 = run_end_q8(*blk, tip.run_index, prev_rh);
+      const uint32_t rel_off =
+          prev_end_q8 >= blk->base_time ? (prev_end_q8 - blk->base_time) : 0u;
+      if (rel_off > UINT16_MAX) {
+        tip.reserved_nodes = 0u;
+        tip.flags &= ~(BranchTip::FLAG_CAN_APICAL_SPLIT |
+                       BranchTip::FLAG_IS_RELAY_LEADER);
+        return false;
+      }
       prev_join_p =
           read_plot_node(*blk, tip.run_index,
                          static_cast<uint8_t>(prev_rh.node_count - 1u))
@@ -4430,10 +4438,7 @@ private:
       BranchRunHeader &nrh = mutable_run_header(*blk, tip.run_index);
       nrh.gen_and_flags =
           static_cast<uint8_t>(nrh.gen_and_flags & ~BRANCH_RUN_DEAD);
-      const uint32_t rel_off =
-          prev_end_q8 >= blk->base_time ? (prev_end_q8 - blk->base_time) : 0u;
-      nrh.start_offset =
-          static_cast<uint16_t>(std::min<uint32_t>(rel_off, 65535u));
+      nrh.start_offset = static_cast<uint16_t>(rel_off);
       if (is_scan) {
         const size_t nbase = run_payload_offset(*blk, tip.run_index);
         auto *ngrp = reinterpret_cast<BranchScanGroupRecord *>(blk_ptr + nbase);
@@ -4587,6 +4592,7 @@ private:
     }
     if (tip.reserved_nodes > 0u)
       --tip.reserved_nodes;
+    return true;
   }
 
   HS_FLASH_MEMBER void refresh_counts() {

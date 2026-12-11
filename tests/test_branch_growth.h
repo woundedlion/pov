@@ -229,6 +229,48 @@ inline void test_steered_births_track_tip_time() {
   HS_EXPECT_GE(observed, 16);
 }
 
+/** @brief Steered chains seal before opening an unrepresentable continuation. */
+inline void test_steered_continuation_stops_at_time_limit() {
+  for (BranchStroke stroke : {BranchStroke::PLOT, BranchStroke::SCAN}) {
+    OwnedSim<TestSim> owned;
+    auto &sim = *owned.sim;
+    sim.set_scan_limits(Animation::BRANCH_PLOT_RUN_NODES,
+                        BRANCH_DEFAULT_SCAN_JOIN_LIMIT);
+    BranchingParams p{};
+    p.growth_mode = BranchGrowthMode::BURST;
+    p.root_layout = BranchRootLayout::SINGLE;
+    p.stroke = stroke;
+    p.seeds = 1;
+    p.max_depth = 2;
+    p.subdivisions = 0;
+    p.fork_depth = 0;
+    p.interval_jitter = 0.0f;
+    p.span_arc = 2.0f;
+    p.growth_speed = 0.08f;
+    p.fade_seconds = 50.0f;
+    p.noise_type = BranchNoiseType::NONE;
+    sim.regrow(p);
+
+    for (int frame = 0; frame < 480; ++frame)
+      sim.advance(1.0f);
+
+    const auto *root = sim.first_block();
+    HS_EXPECT_TRUE(root && root->is_live());
+    if (!root || !root->is_live())
+      continue;
+    const auto &first_run = sim.run_header(*root, 0u);
+    HS_EXPECT_EQ(first_run.node_count, Animation::BRANCH_PLOT_RUN_NODES);
+    std::array<uint32_t, Animation::BRANCH_PLOT_RUN_NODES> births{};
+    sim.decode_run_births(*root, 0u, births.data());
+    HS_EXPECT_GT(births.back() - root->base_time, UINT16_MAX);
+    HS_EXPECT_TRUE(
+        sim.read_plot_node(*root, 0u, first_run.node_count - 1u).member_end());
+    HS_EXPECT_FALSE(root->is_growing());
+    HS_EXPECT_EQ(sim.stats().live_runs, 1u);
+    HS_EXPECT_EQ(sim.stats().live_blocks, 1u);
+  }
+}
+
 /** @brief Noise offsets stay on the loop radius, NONE skips evaluation, and other samples stay in range. */
 inline void test_noise_field_contracts() {
   constexpr uint32_t MAX_HASH_SEED = 0x331da083u;
@@ -1353,6 +1395,7 @@ inline int run_branch_growth_tests() {
   HS_RUN(test_event_total_order);
   HS_RUN(test_fast_hops_accumulate_at_unit_precision);
   HS_RUN(test_steered_births_track_tip_time);
+  HS_RUN(test_steered_continuation_stops_at_time_limit);
   HS_RUN(test_noise_field_contracts);
   HS_RUN(test_regrow_resets_noise_phase_mapping);
   HS_RUN(test_steered_frame_rate_invariance);
