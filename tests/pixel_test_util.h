@@ -251,19 +251,6 @@ inline void fold_frame(RenderFold &fold, std::span<const Pixel> frame,
   }
 }
 
-/** @brief Extends a render fold with one displayed frame.
- * @tparam W Frame width.
- * @tparam H Frame height.
- * @tparam Fx Effect exposing get_pixel(x, y).
- * @param fold Running sequence fingerprint.
- * @param fx Displayed effect. */
-template <int W, int H, typename Fx>
-inline void fold_displayed_frame(RenderFold &fold, const Fx &fx) {
-  std::vector<Pixel> frame;
-  capture_frame<W, H>(fx, frame);
-  fold_frame(fold, frame, W);
-}
-
 /** @brief Prints one render's hash, for a base-versus-tip render diff, when
  *         HS_PRINT_RENDER_HASHES is set.
  * @param label Render label without spaces.

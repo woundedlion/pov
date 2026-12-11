@@ -173,11 +173,11 @@ inline void expect_sample_op_parity(In::ChainProgram &program,
 inline uint8_t *topology_byte(In::ChainProgram &program, size_t index,
                               const char *field_id) {
   const In::OperatorDescriptor &op = *program.ops()[index].op;
-  for (uint16_t field = 0; field < op.schema_count; ++field)
-    if (std::string_view(op.schema[field].id) == field_id)
-      return static_cast<uint8_t *>(
-          op.runtime.param_address(program.param_block(index), field));
-  return nullptr;
+  const auto *field = schema_field(op, field_id);
+  if (!field)
+    return nullptr;
+  return static_cast<uint8_t *>(op.runtime.param_address(
+      program.param_block(index), static_cast<uint16_t>(field - op.schema)));
 }
 
 /** @brief Dispatches a coverage mode to its typed policy. */

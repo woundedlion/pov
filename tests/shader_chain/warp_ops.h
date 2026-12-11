@@ -347,10 +347,15 @@ inline void test_shader_chain_affine_lattice_distance() {
   const float bound = Model::plane_bound(params, 0.0f, LATTICE);
   HS_EXPECT_NEAR(bound, 0.4 * std::sqrt(13.0), 2e-6f);
   HS_EXPECT_LE(std::hypot(end_output.coords.re, end_output.coords.im), bound);
-  for (const auto &field : Model::Params::FIELDS)
+  int matched = 0;
+  for (const auto &field : Model::Params::FIELDS) {
     if (std::string_view(field.id) == "translation-x" ||
-        std::string_view(field.id) == "translation-y")
+        std::string_view(field.id) == "translation-y") {
       HS_EXPECT_EQ(field.curve, PB::FieldCurve::SNAP);
+      ++matched;
+    }
+  }
+  HS_EXPECT_EQ(matched, 2);
 }
 
 /** @brief Without a downstream lattice, translation winds the fallback period
@@ -497,9 +502,14 @@ inline void test_shader_chain_affine_repeat_cells() {
     longest = std::max(longest, warped_to.path_length);
   }
   HS_EXPECT_GT(longest, std::sqrt(2.0f) * 0.125f);
-  for (const auto &field : Model::Params::FIELDS)
-    if (std::string_view(field.id) == "repeat-cells")
+  int matched = 0;
+  for (const auto &field : Model::Params::FIELDS) {
+    if (std::string_view(field.id) == "repeat-cells") {
       HS_EXPECT_EQ(field.curve, PB::FieldCurve::SNAP);
+      ++matched;
+    }
+  }
+  HS_EXPECT_EQ(matched, 1);
 }
 
 /** @brief Both travel directions retain a continuous affine column interval. */

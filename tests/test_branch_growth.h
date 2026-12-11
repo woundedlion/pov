@@ -1308,9 +1308,14 @@ inline void test_fork_count_released_when_root_retires() {
   if (!root)
     return;
 
+  const uint16_t slot = root->slot;
+  const auto generation = sim.handle(slot).generation;
   bool growing_tail_after_retirement = false;
-  for (int frame = 0; frame < 512 && root->is_live(); ++frame) {
+  for (int frame = 0; frame < 512; ++frame) {
     sim.advance(1.0f);
+    root = sim.block_by_slot(slot, generation);
+    if (!root || !root->is_live())
+      break;
     for (uint8_t run = root->retired_count; run < root->run_count; ++run) {
       const auto &tail = sim.run_header(*root, run);
       if (tail.is_dead() || tail.generation() == 0u || !tail.is_continuation())
@@ -1331,7 +1336,7 @@ inline void test_fork_count_released_when_root_retires() {
     }
   }
   HS_EXPECT_TRUE(growing_tail_after_retirement);
-  HS_EXPECT_FALSE(root->is_live());
+  HS_EXPECT_TRUE(!root || !root->is_live());
   const auto &tips = sim.tip_pool();
   const auto live_tips =
       std::count_if(tips.begin(), tips.end(), [](const BranchTip &tip) {

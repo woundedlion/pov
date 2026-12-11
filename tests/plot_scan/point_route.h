@@ -164,25 +164,14 @@ inline std::vector<float> point_route_oracle(const Position &position,
 /** @brief Arm passes of a path, by exhaustive search of its true column.
  * @tparam Position Callable evaluating a unit world position.
  * @param position Point motion.
- * @return Integer crossings of `column / (W / 2) - t` over the frame. */
+ * @return Integer arm crossings of `column / (W / 2) - t` over the frame. */
 template <typename Position>
-inline int point_route_true_passes(const Position &position) {
+inline std::vector<TruePass> point_route_true_passes(const Position &position) {
   constexpr int W = 288;
   const auto column =
       sampled_column_track<W>(position, 0.0, 1.0, 4000,
                               math::vector_to_pixel<W, 144>(position(0.0f)).x);
-  return static_cast<int>(brute_force_passes<W>(column, 0.0, 1.0).size());
-}
-
-/** @brief The brute-force pass oracle counts both directions on a near-pole chord. */
-inline void test_point_route_oracle_counts_opposite_crossings() {
-  const float heading = 0.4f * math::PI_F;
-  const float x = cosf(heading), z = sinf(heading);
-  const auto position = [&](float t) {
-    const float offset = 10.0f * (t - 0.5f);
-    return math::Vector{x - z * offset, 100.0f, z + x * offset}.normalized();
-  };
-  HS_EXPECT_EQ(point_route_true_passes(position), 2);
+  return brute_force_passes<W>(column, 0.0, 1.0);
 }
 
 /** @brief Plots one path through the route.
@@ -280,11 +269,99 @@ inline PointRouteError point_route_error(const std::vector<Pixel> &got,
   return error;
 }
 
+/** @brief Counts passes missing within one column of their oracle support.
+ * @param passes Continuous crossings of the reference motion.
+ * @param got Route output, white on black.
+ * @param want Independent per-column oracle weights.
+ * @return Number of missing passes and number with measurable support. */
+inline std::pair<size_t, size_t>
+point_route_missing_passes(const std::vector<TruePass> &passes,
+                           const std::vector<Pixel> &got,
+                           const std::vector<float> &want) {
+  constexpr int W = 288, H = 144;
+  std::array<float, W> oracle_mass{};
+  for (int y = 0; y < H; ++y)
+    for (int x = 0; x < W; ++x)
+      oracle_mass[x] += want[y * W + x];
+
+  std::vector<float> expected(passes.size());
+  std::vector<bool> lit(passes.size());
+  for (int x = 0; x < W; ++x) {
+    const float time = Spacetime::SamplingSurface<W>::time(x);
+    size_t nearest = passes.size();
+    double distance = std::numeric_limits<double>::infinity();
+    for (size_t i = 0; i < passes.size(); ++i) {
+      if (math::wrap(passes[i].arm, 2) != x / (W / 2))
+        continue;
+      const double delta = std::abs(passes[i].time - time);
+      if (delta < distance) {
+        distance = delta;
+        nearest = i;
+      }
+    }
+    if (nearest == passes.size())
+      continue;
+    expected[nearest] += oracle_mass[x];
+    const int first = x / (W / 2) * (W / 2);
+    const int last = first + W / 2 - 1;
+    const float nearby = oracle_mass[x] + oracle_mass[std::max(x - 1, first)] +
+                         oracle_mass[std::min(x + 1, last)];
+    if (nearby > 0.0f)
+      for (int y = 0; y < H && !lit[nearest]; ++y)
+        lit[nearest] = got[y * W + x].r != 0;
+  }
+  size_t missing = 0;
+  size_t measurable = 0;
+  for (size_t i = 0; i < passes.size(); ++i) {
+    if (expected[i] > 0.01f) {
+      ++measurable;
+      missing += !lit[i];
+    }
+  }
+  return {missing, measurable};
+}
+
+/** @brief The polar pass check rejects an omitted same-arm pass. */
+inline void test_point_route_oracle_rejects_missing_pass() {
+  constexpr int W = 288;
+  const float heading = 0.4f * math::PI_F;
+  const auto position = [&](float t) {
+    const float offset = 10.0f * (t - 0.5f);
+    return math::Vector{cosf(heading) - sinf(heading) * offset, 100.0f,
+                        sinf(heading) + cosf(heading) * offset}
+        .normalized();
+  };
+  const auto passes = point_route_true_passes(position);
+  HS_EXPECT_EQ(passes.size(), size_t{2});
+  if (passes.size() != 2)
+    return;
+  HS_EXPECT_EQ(passes[0].arm, passes[1].arm);
+  const auto want = point_route_oracle(position, 1.0f);
+  std::vector<Pixel> got(want.size());
+  for (size_t i = 0; i < got.size(); ++i)
+    got[i].r = static_cast<uint16_t>(lroundf(want[i] * 65535.0f));
+  const auto [complete_missing, complete_measurable] =
+      point_route_missing_passes(passes, got, want);
+  HS_EXPECT_EQ(complete_measurable, size_t{2});
+  HS_EXPECT_EQ(complete_missing, size_t{0});
+  const double split = 0.5 * (passes[0].time + passes[1].time);
+  for (size_t i = 0; i < got.size(); ++i) {
+    const int x = static_cast<int>(i % W);
+    if (Spacetime::SamplingSurface<W>::time(x) > split)
+      got[i] = {};
+  }
+  const auto [missing, measurable] =
+      point_route_missing_passes(passes, got, want);
+  HS_EXPECT_EQ(measurable, size_t{2});
+  HS_EXPECT_EQ(missing, size_t{1});
+}
+
 /** @brief Straight and midpoint-captured points match their per-column motion
  *         oracles across the frame, arm cut and poles.
  * @details Away from the poles, per-pixel weight differences are bounded.
  * Near a pole, columns are a small fraction of a pixel of arc, so the
- * comparison is of each arm's weighted centroid, in arc, and total weight;
+ * comparison checks occupied pass support, each arm's weighted centroid
+ * in arc, and total weight;
  * a point moving with or against the sweep at a speed comparable to the arm's
  * is lit by more or fewer than two columns of the oracle there. */
 inline void test_point_route_matches_column_oracle() {
@@ -297,6 +374,7 @@ inline void test_point_route_matches_column_oracle() {
   PointRouteError interior, rapid, cut, polar;
   float polar_min_mass = 65535.0f;
   int polar_passes = 0;
+  size_t polar_measurable = 0;
   auto check = [&](const PointRoutePath &path, PointRouteError &worst,
                    bool measure_mass = false) {
     const math::Vector start = path.at(0.0f), end = path.at(1.0f);
@@ -323,7 +401,14 @@ inline void test_point_route_matches_column_oracle() {
         worst.arc = fmaxf(worst.arc, rotation_error.arc);
         worst.mass = fmaxf(worst.mass, rotation_error.mass);
       }
-      if (measure_mass && point_route_true_passes(position) >= 1) {
+      if (measure_mass) {
+        const auto truth = point_route_true_passes(position);
+        if (truth.empty())
+          continue;
+        const auto [missing, measurable] =
+            point_route_missing_passes(truth, got, want);
+        polar_measurable += measurable;
+        HS_EXPECT_EQ(missing, size_t{0});
         float mass = 0.0f;
         for (const Pixel &pixel : got)
           mass += pixel.r / 65535.0f;
@@ -354,7 +439,8 @@ inline void test_point_route_matches_column_oracle() {
             x, 71.7f, 0.0f, columns * math::RADIANS_PER_COLUMN<W>, 0.0f,
             tilted);
         ++passes[std::min(
-            point_route_true_passes([&](float t) { return path.at(t); }), 2)];
+            point_route_true_passes([&](float t) { return path.at(t); }).size(),
+            size_t{2})];
         check(path, cut);
       }
   for (int i = 0; i < 400; ++i) {
@@ -370,6 +456,7 @@ inline void test_point_route_matches_column_oracle() {
   std::printf("  polar point passes=%d minimum route mass=%.9f\n", polar_passes,
               polar_min_mass);
   HS_EXPECT_GT(polar_passes, 0);
+  HS_EXPECT_GT(polar_measurable, size_t{0});
   std::printf("  point route oracle (weight/arc/mass): interior %.4f/%.4f/%.4f "
               "rapid %.4f/%.4f/%.4f cut %.4f/%.4f/%.4f polar %.4f/%.4f/%.4f "
               "cut passes 0/1/2=%d/%d/%d\n",

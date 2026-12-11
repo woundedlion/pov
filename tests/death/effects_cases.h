@@ -227,7 +227,7 @@ inline void case_contour_star_step_count_mismatch() {
   Plot::ContourLayout<1> layout;
   layout.prepare_star_sides(5);
   (void)layout.star_step_trig(opaque(5));
-  hs::log("%s", ADMITTED_MARKER);
+  death_admitted();
   (void)layout.star_step_trig(opaque(6));
 }
 

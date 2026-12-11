@@ -127,3 +127,7 @@ class EngineSourceState(unittest.TestCase):
         self.assertEqual(engine_source_state.changed_sources(self.root), [])
         self.write("untracked.cpp", "int source;\n")
         self.assertEqual(engine_source_state.changed_sources(self.root), ["untracked.cpp"])
+
+
+if __name__ == "__main__":
+    unittest.main()

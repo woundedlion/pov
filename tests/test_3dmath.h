@@ -141,6 +141,14 @@ inline void test_unit_cup_and_bell() {
   }
 }
 
+/** @brief Underpass opacity falls to zero along the gap's outer edge. */
+inline void test_underpass_alpha_fades_edge_tail() {
+  HS_EXPECT_NEAR(math::underpass_alpha(0.0f, 0.2f), 1.0f, 1e-6f);
+  HS_EXPECT_NEAR(math::underpass_alpha(0.8f, 0.2f), 1.0f, 1e-6f);
+  HS_EXPECT_NEAR(math::underpass_alpha(0.9f, 0.2f), 0.5f, 1e-6f);
+  HS_EXPECT_NEAR(math::underpass_alpha(1.0f, 0.2f), 0.0f, 1e-6f);
+}
+
 // ============================================================================
 // fast_atan2 / fast_acos / fast_sinf / fast_cosf
 // ============================================================================
@@ -2517,14 +2525,6 @@ inline void test_rotate_plane_composition_stays_isometric() {
 // ============================================================================
 // Runner
 // ============================================================================
-
-/** @brief Underpass opacity falls to zero along the gap's outer edge. */
-inline void test_underpass_alpha_fades_edge_tail() {
-  HS_EXPECT_NEAR(math::underpass_alpha(0.0f, 0.2f), 1.0f, 1e-6f);
-  HS_EXPECT_NEAR(math::underpass_alpha(0.8f, 0.2f), 1.0f, 1e-6f);
-  HS_EXPECT_NEAR(math::underpass_alpha(0.9f, 0.2f), 0.5f, 1e-6f);
-  HS_EXPECT_NEAR(math::underpass_alpha(1.0f, 0.2f), 0.0f, 1e-6f);
-}
 
 /**
  * @brief Runs every 3dmath test case.

@@ -225,6 +225,7 @@ inline void test_branch_forest_frame_time_piece_split_parity() {
       branch_forest_detail::render_frame_time_pixels<W, H, 64>(*forest);
   const auto split =
       branch_forest_detail::render_frame_time_pixels<W, H, 4>(*forest);
+  HS_EXPECT_GT(count_lit(whole), size_t{20});
   HS_EXPECT_EQ(whole, split);
 }
 
@@ -399,6 +400,7 @@ inline void test_branch_forest_column_time_zero_spin_matches_frame_time() {
     const ScopedTemporalSampling sampling(false);
     ft = branch_forest_detail::render_frame_time_pixels<W, H>(*forest);
   }
+  HS_EXPECT_GT(count_lit(ft), size_t{20});
 
   std::vector<Pixel> ct;
   {
