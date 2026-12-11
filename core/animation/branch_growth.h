@@ -846,6 +846,21 @@ HS_HOT_INLINE inline int16_t encode_lat_max_i16(float lat_rad) {
 }
 
 /**
+ * @param radius Angular cap radius in radians.
+ * @param pad_arc Member arc in radians for the nonconvex cap margin.
+ * @return Conservative unsigned 16-bit encoding over [0, pi].
+ */
+HS_HOT_INLINE inline uint16_t encode_cap_radius_u16(float radius,
+                                                    float pad_arc) {
+  if (radius > 0.5f * math::PI_F)
+    radius = fminf(math::PI_F, radius + 0.5f * pad_arc);
+  radius = fminf(math::PI_F, radius + 5e-4f);
+  return static_cast<uint16_t>(std::min<long>(
+      65535l,
+      lroundf(ceilf(hs::clamp(radius / math::PI_F, 0.0f, 1.0f) * 65535.0f))));
+}
+
+/**
  * @param az_rad Azimuth in radians.
  * @return Signed 16-bit encoding over [-pi, pi].
  */
@@ -3391,17 +3406,12 @@ private:
           if (r > max_rad)
             max_rad = r;
         }
-        if (max_rad > 0.5f * math::PI_F)
-          max_rad = fminf(math::PI_F, max_rad + 0.5f * max_arc);
-        max_rad = fminf(math::PI_F, max_rad + 5e-4f);
         grp->phi_min_i16 =
             detail::encode_lat_min_i16(lat_min - detail::LAT_QUANTUM);
         grp->phi_max_i16 =
             detail::encode_lat_max_i16(lat_max + detail::LAT_QUANTUM);
         branch_encode_octahedral(cap_axis, grp->cap_oct_x, grp->cap_oct_y);
-        grp->cap_radius_u16 = static_cast<uint16_t>(std::min<long>(
-            65535l, lroundf(ceilf(hs::clamp(max_rad / math::PI_F, 0.0f, 1.0f) *
-                                  65535.0f))));
+        grp->cap_radius_u16 = detail::encode_cap_radius_u16(max_rad, max_arc);
         grp->arc_unit_code = arc_code;
         grp->joined_cap = join_reserved;
 
@@ -4551,13 +4561,9 @@ private:
       grp->phi_max_i16 = detail::encode_lat_max_i16(lat_max);
       const math::Vector cap_axis =
           branch_decode_octahedral(grp->cap_oct_x, grp->cap_oct_y);
-      float dist = acosf(hs::clamp(math::dot(cap_axis, tip.pos), -1.0f, 1.0f));
-      if (dist > 0.5f * math::PI_F)
-        dist = fminf(math::PI_F, dist + 0.5f * seg_arc);
-      dist = fminf(math::PI_F, dist + 5e-4f);
-      const uint16_t dist_u16 = static_cast<uint16_t>(std::min<long>(
-          65535l,
-          lroundf(ceilf(hs::clamp(dist / math::PI_F, 0.0f, 1.0f) * 65535.0f))));
+      const float dist =
+          acosf(hs::clamp(math::dot(cap_axis, tip.pos), -1.0f, 1.0f));
+      const uint16_t dist_u16 = detail::encode_cap_radius_u16(dist, seg_arc);
       if (dist_u16 > grp->cap_radius_u16)
         grp->cap_radius_u16 = dist_u16;
       const float arc_unit = detail::decode_arc_unit(grp->arc_unit_code);
