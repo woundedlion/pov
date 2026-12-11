@@ -1328,42 +1328,29 @@ public:
                                     sizeof(BranchScanNode),
                             sizeof(BranchScanNode));
                 if (!last_sn.base.member_end()) {
-                  math::Vector start_p{};
-                  bool have_start = false;
-                  for (int p = static_cast<int>(last_idx) - 1; p >= 0; --p) {
-                    BranchScanNode psn{};
-                    std::memcpy(&psn,
+                  // Planned Scan runs start with a member end.
+                  BranchScanNode start_sn{};
+                  uint8_t start_idx = last_idx;
+                  do {
+                    --start_idx;
+                    std::memcpy(&start_sn,
                                 pool_buf + off + n_base +
-                                    static_cast<size_t>(p) *
+                                    static_cast<size_t>(start_idx) *
                                         sizeof(BranchScanNode),
                                 sizeof(BranchScanNode));
-                    if (psn.base.member_end()) {
-                      start_p = psn.base.pos();
-                      have_start = true;
-                      break;
-                    }
-                  }
-                  if (!have_start && !rh.owns_first() &&
-                      rh.parent_run != 0xFFu &&
-                      rh.parent_run >= hdr->dropped_count) {
-                    start_p =
-                        read_plot_node(*hdr, rh.parent_run, rh.parent_node)
-                            .pos();
-                    have_start = true;
-                  }
-                  if (have_start) {
-                    const math::Vector end_p = last_sn.base.pos();
-                    const float arc = acosf(
-                        hs::clamp(math::dot(start_p, end_p), -1.0f, 1.0f));
-                    const float arc_unit =
-                        detail::decode_arc_unit(grp->arc_unit_code);
-                    float dummy_lo = 1e9f, dummy_hi = -1e9f;
-                    detail::store_scan_member_fields(
-                        last_sn,
-                        detail::scan_member_fields(start_p, end_p, dummy_lo,
-                                                   dummy_hi),
-                        arc, arc_unit);
-                  }
+                  } while (!start_sn.base.member_end());
+                  const math::Vector start_p = start_sn.base.pos();
+                  const math::Vector end_p = last_sn.base.pos();
+                  const float arc =
+                      acosf(hs::clamp(math::dot(start_p, end_p), -1.0f, 1.0f));
+                  const float arc_unit =
+                      detail::decode_arc_unit(grp->arc_unit_code);
+                  float dummy_lo = 1e9f, dummy_hi = -1e9f;
+                  detail::store_scan_member_fields(
+                      last_sn,
+                      detail::scan_member_fields(start_p, end_p, dummy_lo,
+                                                 dummy_hi),
+                      arc, arc_unit);
                   last_sn.base.set_member_end(true);
                   std::memcpy(pool_buf + off + n_base +
                                   static_cast<size_t>(last_idx) *
