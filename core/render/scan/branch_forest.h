@@ -230,6 +230,34 @@ struct BranchForest {
       sin_th_pad[g] = sinf(th_pad);
     }
 
+    const auto member_meta =
+        [&](const SDF::Line &line, uint32_t birth_a, uint32_t birth_b,
+            uint8_t noise_a, uint8_t noise_b, float life_frames, float energy,
+            float root_hue, float depth_norm, uint8_t gen,
+            Animation::BranchFadeCurve curve) HS_HOT_INLINE {
+          return detail::BranchScanMemberMeta{
+              .world_a = line.a,
+              .edge_a = line.edge_a,
+              .world_b = line.b,
+              .arc_len = line.len,
+              .start_age_a = static_cast<float>(static_cast<int32_t>(
+                                 frame_start_q8 - birth_a)) *
+                             INV_TIME,
+              .start_age_b = static_cast<float>(static_cast<int32_t>(
+                                 frame_start_q8 - birth_b)) *
+                             INV_TIME,
+              .noise_a = static_cast<float>(noise_a) * (1.0f / 127.0f),
+              .noise_b = static_cast<float>(noise_b) * (1.0f / 127.0f),
+              .life_frames = life_frames,
+              .energy = energy,
+              .root_hue = root_hue,
+              .depth_norm = depth_norm,
+              .authored_half = authored_half[gen],
+              .generation = gen,
+              .fade_curve = curve,
+          };
+        };
+
     const ClipRegion &cr = source_clip<W, H>(pipeline, canvas);
     const bool clip_active = !cr.is_full();
     const int clip_y_lo = cr.render_y_start();
@@ -705,27 +733,9 @@ struct BranchForest {
             SDF::PolylineMember pm{};
             pm.line = line;
             pm.weight = w;
-            detail::BranchScanMemberMeta meta{
-                .world_a = line.a,
-                .edge_a = line.edge_a,
-                .world_b = line.b,
-                .arc_len = line.len,
-                .start_age_a = static_cast<float>(static_cast<int32_t>(
-                                   frame_start_q8 - prev_birth_q8)) *
-                               INV_TIME,
-                .start_age_b = static_cast<float>(static_cast<int32_t>(
-                                   frame_start_q8 - cur_birth_q8)) *
-                               INV_TIME,
-                .noise_a = static_cast<float>(prev_noise_u7) * (1.0f / 127.0f),
-                .noise_b = static_cast<float>(cur_noise_u7) * (1.0f / 127.0f),
-                .life_frames = life_frames,
-                .energy = energy,
-                .root_hue = root_hue,
-                .depth_norm = depth_norm,
-                .authored_half = authored_half[gen],
-                .generation = gen,
-                .fade_curve = curve,
-            };
+            const auto meta = member_meta(
+                line, prev_birth_q8, cur_birth_q8, prev_noise_u7, cur_noise_u7,
+                life_frames, energy, root_hue, depth_norm, gen, curve);
 
             if (growing_now) {
               // Growing member renders as its own 1-member draw; stop adding to group.
@@ -913,30 +923,13 @@ struct BranchForest {
             const uint8_t cdiv =
                 cblk->depth_norm_scale_u8 > 0u ? cblk->depth_norm_scale_u8 : 1u;
             members[settled_count] = cpm;
-            metas[settled_count] = {
-                .world_a = cline.a,
-                .edge_a = cline.edge_a,
-                .world_b = cline.b,
-                .arc_len = cline.len,
-                .start_age_a = static_cast<float>(static_cast<int32_t>(
-                                   frame_start_q8 - dm.birth_a)) *
-                               INV_TIME,
-                .start_age_b = static_cast<float>(static_cast<int32_t>(
-                                   frame_start_q8 - dm.birth_b)) *
-                               INV_TIME,
-                .noise_a = static_cast<float>(dm.noise_a_u7) * (1.0f / 127.0f),
-                .noise_b =
-                    static_cast<float>(dm.end_sn.base.noise_and_end & 0x7Fu) *
-                    (1.0f / 127.0f),
-                .life_frames = static_cast<float>(clife_q8) * INV_TIME,
-                .energy = crh.energy(),
-                .root_hue = cblk->root_hue(),
-                .depth_norm = fminf(1.0f, static_cast<float>(cgen) /
-                                              static_cast<float>(cdiv)),
-                .authored_half = authored_half[cgen],
-                .generation = cgen,
-                .fade_curve = cblk->fade_curve(),
-            };
+            const float child_depth = fminf(1.0f, static_cast<float>(cgen) /
+                                                      static_cast<float>(cdiv));
+            metas[settled_count] = member_meta(
+                cline, dm.birth_a, dm.birth_b, dm.noise_a_u7,
+                static_cast<uint8_t>(dm.end_sn.base.noise_and_end & 0x7Fu),
+                static_cast<float>(clife_q8) * INV_TIME, crh.energy(),
+                cblk->root_hue(), child_depth, cgen, cblk->fade_curve());
             ++settled_count;
             ++joined_added;
           }
