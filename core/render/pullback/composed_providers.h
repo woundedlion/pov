@@ -458,6 +458,20 @@ struct WarpProvider {
     };
     return {offset(*morph.from), offset(*morph.to)};
   }
+  /** @brief Reads the prepared affine translation for each source lattice.
+   * @param frame Column frame carrying the morph state.
+   * @param live Prepared affine transform with endpoint offsets.
+   * @return Offsets relative to the live plane, or zero offsets when unmixed. */
+  static Source::EndpointOffsets
+  endpoint_offsets(const FrameState &frame,
+                   const Warp::PreparedEndpointAffineSlot &live)
+    requires(SourceKey.view() == "source" &&
+             Warp::includes(Form, Warp::AffineForm::TRANSLATES) &&
+             requires { frame.source_morph; })
+  {
+    return {live.from_offset, live.to_offset};
+  }
+
   /** @brief Whether a planar source morph translates this affine along, and
    *         measures its path length on, each endpoint's own lattice.
    * @tparam Frame Frame state. */
