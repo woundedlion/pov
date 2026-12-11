@@ -5,8 +5,8 @@
 #pragma once
 
 /** @file sphere_knotwork.h
- * @brief Seam-free polygon knotwork with 2, 4 or 6 ports per edge over Platonic and
- *        Archimedean solids. */
+ * @brief Seam-free polygon knotwork with 2, 4 or 6 ports per edge over Platonic
+ *        and Archimedean solids. */
 
 #include <algorithm>
 #include <array>
@@ -16,6 +16,7 @@
 #include "core/math/scalar_kernels.h"
 #include "core/math/scalar_noise.h"
 #include "core/memory.h"
+#include "core/mesh/mesh.h"
 #include "core/mesh/solids.h"
 #include "core/pattern/field.h"
 #include "core/pattern/solid_face_geometry.h"
@@ -73,21 +74,49 @@ static_assert(std::size(KNOTWORK_SOLID_IDS) ==
 enum class KnotworkPorts : uint8_t { TWO, FOUR, SIX };
 
 /** @brief Per-face symmetry mode of spherical polygon knotwork. */
-enum class KnotworkSymmetry : uint8_t { SYMMETRIC, RANDOM };
+enum class KnotworkSymmetry : uint8_t { SYMMETRIC, RANDOM, DUAL_FACE, ZONAL };
 
 /** @brief Ribbon curvature style of spherical polygon knotwork. */
-enum class KnotworkCurve : uint8_t { CELTIC, ISLAMIC, BAROQUE };
+enum class KnotworkCurve : uint8_t {
+  CELTIC,
+  ISLAMIC,
+  BAROQUE,
+  GIRIH,
+  OGEE,
+  GOTHIC,
+  CLOVER
+};
 
-/** @brief Multi-band ribbon arrangement when ports is four or six. */
+/** @brief Band arrangement and center-ring motif of spherical knotwork. */
 enum class KnotworkMotif : uint8_t {
   PARALLEL,
   FRAMED_ROSETTE,
   SCALLOPED_STAR,
-  TWISTED_ROPE
+  TWISTED_ROPE,
+  RINGED_STAR,
+  COUNTER_WEAVE,
+  NESTED_ROSETTE,
+  VERTEX_RINGS,
+  HELIX_BRAID
+};
+
+/** @brief Ribbon cross-section and stroke profile of spherical knotwork. */
+enum class KnotworkProfile : uint8_t {
+  SOLID,
+  HOLLOW,
+  CARVED,
+  CALLIGRAPHIC,
+  BEADED
 };
 
 /** @brief Scalar output of spherical polygon knotwork. */
-enum class KnotworkOutput : uint8_t { RIBBONS, PHASE };
+enum class KnotworkOutput : uint8_t {
+  RIBBONS,
+  PHASE,
+  STRAND_ID,
+  TOPOLOGY_ID,
+  CELL_GLOW
+};
 
 /** @brief Passive spherical polygon knotwork controls. */
 struct SphereKnotworkParams {
@@ -106,7 +135,9 @@ struct SphereKnotworkParams {
   uint8_t curve =
       static_cast<uint8_t>(KnotworkCurve::CELTIC); ///< Ribbon curvature style.
   uint8_t motif =
-      static_cast<uint8_t>(KnotworkMotif::PARALLEL); ///< Multi-band motif.
+      static_cast<uint8_t>(KnotworkMotif::PARALLEL); ///< Band motif.
+  uint8_t profile =
+      static_cast<uint8_t>(KnotworkProfile::SOLID); ///< Ribbon profile style.
   uint8_t output =
       static_cast<uint8_t>(KnotworkOutput::RIBBONS); ///< Scalar output.
 };
@@ -117,6 +148,13 @@ struct PolygonFaceFrame {
   math::Vector ex{};       ///< Tangent x-axis scaled by 1 / edge_length.
   math::Vector ey{};       ///< Tangent y-axis scaled by 1 / edge_length.
   uint8_t sides = 3;       ///< Polygon side count K in [3, 10].
+  uint8_t polar_q = 0;     ///< Quantized |normal.y| in [0, 255].
+};
+
+/** @brief Adjacent face and local edge paired with a polygon half-edge. */
+struct PolygonEdgeTwin {
+  uint8_t face = 0; ///< Neighbor face index.
+  uint8_t edge = 0; ///< Neighbor local edge index.
 };
 
 namespace knotwork_detail {
@@ -137,7 +175,8 @@ struct PolygonGeometry {
   std::array<FacePoint2D, MAX_POLYGON_SIDES>
       normals{}; ///< Inward edge normals.
   std::array<FacePoint2D, MAX_POLYGON_SIDES>
-      rotations{}; ///< Cosine and sine of each edge's rotation.
+      rotations{};       ///< Cosine and sine of each edge's rotation.
+  float inradius = 0.5f; ///< Apothem in edge-length units.
 };
 
 /// Regular face geometry indexed by side count.
@@ -151,7 +190,9 @@ inline HS_FLASH_MEMBER const PolygonGeometries &polygon_geometries() {
     for (int sides = MIN_POLYGON_SIDES; sides <= MAX_POLYGON_SIDES; ++sides) {
       auto &polygon = result[sides - MIN_POLYGON_SIDES];
       const float step = math::TWO_PI_F / static_cast<float>(sides);
-      const float radius = 0.5f / sinf(math::PI_F / static_cast<float>(sides));
+      const float half_step = math::PI_F / static_cast<float>(sides);
+      const float radius = 0.5f / sinf(half_step);
+      polygon.inradius = radius * cosf(half_step);
       for (int edge = 0; edge <= sides; ++edge) {
         const float angle = step * static_cast<float>(edge);
         const FacePoint2D rotation{cosf(angle), sinf(angle)};
@@ -172,15 +213,22 @@ inline HS_FLASH_MEMBER const PolygonGeometries &polygon_geometries() {
 
 /** @brief Cached regular-face table for one Platonic or Archimedean solid. */
 struct PolygonSolidTable {
-  static constexpr size_t MAX_FACES = 92; ///< Snub dodecahedron face count.
+  static constexpr size_t MAX_FACES = 92; ///< Snub dodecahedron faces.
   static constexpr size_t MAX_PAIRS = 46; ///< Max antipodal face pairs.
+  static constexpr size_t MAX_HALF_EDGES =
+      360; ///< Truncated icosidodecahedron.
 
   std::array<PolygonFaceFrame, MAX_FACES> faces{};           ///< Face frames.
   std::array<std::array<uint8_t, 2>, MAX_PAIRS> antipodes{}; ///< Pairs.
+  std::array<uint16_t, MAX_FACES + 1> face_he_offset{}; ///< Half-edge offsets.
+  std::array<PolygonEdgeTwin, MAX_HALF_EDGES> twins{};  ///< Paired half-edges.
   const knotwork_detail::PolygonGeometries *polygons =
-      nullptr;            ///< Regular face geometry.
-  uint8_t face_count = 0; ///< Active face count.
+      nullptr;                  ///< Regular face geometry.
+  uint16_t half_edge_count = 0; ///< Total directed half-edges.
+  uint8_t face_count = 0;       ///< Active face count.
   uint8_t pair_count = 0; ///< Active antipodal pairs (0 if non-symmetric).
+  uint8_t min_sides = 3;  ///< Smallest face side count on this solid.
+  uint8_t max_sides = 3;  ///< Largest face side count on this solid.
   bool ready = false;     ///< Whether this table has been built.
 };
 
@@ -219,15 +267,33 @@ build_polygon_solid_table(KnotworkSolid solid, PolygonSolidTable &table) {
   const PolyMesh mesh = Solids::get_entry(static_cast<size_t>(mesh_id))
                             .generate(scratch_arena_a, scratch_arena_b);
   const size_t num_faces = mesh.num_faces();
+  const size_t num_half_edges = mesh.get_faces_size();
   // no death case: the Platonic and Archimedean roster fits the face table.
   HS_CHECK(num_faces <= PolygonSolidTable::MAX_FACES,
            "sphere knotwork: solid exceeds face budget");
+  // no death case: the Platonic and Archimedean roster fits the edge table.
+  HS_CHECK(num_half_edges <= PolygonSolidTable::MAX_HALF_EDGES,
+           "sphere knotwork: solid exceeds half-edge budget");
 
   table.polygons = &polygon_geometries();
   table.face_count = static_cast<uint8_t>(num_faces);
+  table.half_edge_count = static_cast<uint16_t>(num_half_edges);
+  table.min_sides = MAX_POLYGON_SIDES;
+  table.max_sides = MIN_POLYGON_SIDES;
+
+  auto *records =
+      scratch_arena_b.allocate_n<HalfEdgePairRecord>(num_half_edges);
+  auto *he_owner = scratch_arena_a.allocate_n<PolygonEdgeTwin>(num_half_edges);
+
   size_t face_start = 0;
   for (size_t f = 0; f < num_faces; ++f) {
     const uint8_t sides = mesh.face_counts[f];
+    table.face_he_offset[f] = static_cast<uint16_t>(face_start);
+    if (sides < table.min_sides)
+      table.min_sides = sides;
+    if (sides > table.max_sides)
+      table.max_sides = sides;
+
     const auto [center, normal, height, selector] =
         solid_face_detail::face_plane(mesh, face_start, sides);
     const auto on_plane = [&](const math::Vector &v) {
@@ -246,9 +312,26 @@ build_polygon_solid_table(KnotworkSolid solid, PolygonSolidTable &table) {
 
     const math::Vector ex = (e1 - selector * math::dot(pc, e1)) * inv_edge;
     const math::Vector ey = (e2 - selector * math::dot(pc, e2)) * inv_edge;
-    table.faces[f] = {selector, ex, ey, sides};
+    const uint8_t polar_q = static_cast<uint8_t>(
+        hs::clamp(static_cast<int>(lroundf(fabsf(normal.y) * 255.0f)), 0, 255));
+    table.faces[f] = {selector, ex, ey, sides, polar_q};
+
+    for (uint8_t k = 0; k < sides; ++k) {
+      const size_t he = face_start + k;
+      const uint16_t u = mesh.faces[he];
+      const uint16_t v =
+          mesh.faces[face_start + ((k + 1 == sides) ? 0 : k + 1)];
+      fill_edge_record(records[he], u, v, static_cast<uint16_t>(he));
+      he_owner[he] = {static_cast<uint8_t>(f), k};
+    }
     face_start += sides;
   }
+  table.face_he_offset[num_faces] = static_cast<uint16_t>(face_start);
+
+  pair_half_edges(records, num_half_edges, [&](uint16_t a, uint16_t b) {
+    table.twins[a] = he_owner[b];
+    table.twins[b] = he_owner[a];
+  });
 
   table.pair_count = solid_face_detail::pair_antipodal_selectors(
       [&](size_t face) -> const math::Vector & {
@@ -310,46 +393,46 @@ HS_HOT_INLINE inline FacePoint2D polygon_port(const PolygonGeometry &polygon,
   return {a.x + (b.x - a.x) * frac, a.y + (b.y - a.y) * frac};
 }
 
-inline constexpr int STRAND_SEGMENTS = 5; ///< Line segments per strand.
-inline constexpr float STRAND_STEP =
-    1.0f / STRAND_SEGMENTS;         ///< Parameter step.
-inline constexpr int MAX_BANDS = 3; ///< Largest number of bands.
+inline constexpr int MAX_STRAND_SEGMENTS = 6; ///< Largest segment count.
+inline constexpr int MAX_BANDS = 3;           ///< Largest number of bands.
 inline constexpr int MAX_STRANDS = MAX_POLYGON_SIDES * MAX_BANDS; ///< Per face.
+inline constexpr int RING_OTHER =
+    MAX_STRANDS; ///< Crossing slot for center ring.
+inline constexpr size_t MAX_GLOBAL_STRANDS =
+    PolygonSolidTable::MAX_HALF_EDGES * MAX_BANDS; ///< Polyhedron edge strands.
 
-/// Vertices on the tessellated ribbon centerline.
-using RibbonPolyline = std::array<FacePoint2D, STRAND_SEGMENTS + 1>;
+/** @brief Tessellated ribbon centerline with cached axis-aligned bounds. */
+struct RibbonPolyline {
+  std::array<FacePoint2D, MAX_STRAND_SEGMENTS + 1>
+      points{};         ///< Polyline vertices.
+  uint8_t segments = 5; ///< Active segment count in [3, MAX_STRAND_SEGMENTS].
+  float min_x = 0.0f;   ///< Minimum vertex x.
+  float max_x = 0.0f;   ///< Maximum vertex x.
+  float min_y = 0.0f;   ///< Minimum vertex y.
+  float max_y = 0.0f;   ///< Maximum vertex y.
 
-/** @brief Quadratic strand in edge-normalized coordinates. */
-struct Ribbon {
-  FacePoint2D start;   ///< Starting port.
-  FacePoint2D control; ///< Control point.
-  FacePoint2D end;     ///< Ending port.
-
-  /** @param i Vertex index along the tessellated ribbon.
-   * @return Vertex position. */
-  HS_HOT_INLINE FacePoint2D vertex(int i) const {
-    const float t = static_cast<float>(i) * STRAND_STEP;
-    const float u = 1.0f - t;
-    return {u * u * start.x + 2.0f * u * t * control.x + t * t * end.x,
-            u * u * start.y + 2.0f * u * t * control.y + t * t * end.y};
-  }
-
-  /** @return Tessellated ribbon centerline. */
-  HS_HOT_INLINE RibbonPolyline polyline() const {
-    RibbonPolyline line;
-    for (int i = 0; i <= STRAND_SEGMENTS; ++i)
-      line[i] = vertex(i);
-    return line;
+  /** @brief Recomputes axis-aligned bounds from active vertices. */
+  HS_HOT_INLINE void compute_bounds() {
+    min_x = max_x = points[0].x;
+    min_y = max_y = points[0].y;
+    for (int i = 1; i <= segments; ++i) {
+      if (points[i].x < min_x)
+        min_x = points[i].x;
+      if (points[i].x > max_x)
+        max_x = points[i].x;
+      if (points[i].y < min_y)
+        min_y = points[i].y;
+      if (points[i].y > max_y)
+        max_y = points[i].y;
+    }
   }
 
   /** @param q Query point.
    * @param margin Maximum relevant distance.
-   * @return Whether the query misses the expanded control-point bounds. */
+   * @return Whether the query misses the expanded polyline bounds. */
   HS_HOT_INLINE bool outside(FacePoint2D q, float margin) const {
-    return q.x < std::min({start.x, control.x, end.x}) - margin ||
-           q.x > std::max({start.x, control.x, end.x}) + margin ||
-           q.y < std::min({start.y, control.y, end.y}) - margin ||
-           q.y > std::max({start.y, control.y, end.y}) + margin;
+    return q.x < min_x - margin || q.x > max_x + margin ||
+           q.y < min_y - margin || q.y > max_y + margin;
   }
 };
 
@@ -360,18 +443,41 @@ struct RibbonShape {
   uint8_t sides;       ///< Polygon side count.
   uint8_t bands;       ///< Strands starting on each edge.
   uint8_t base_skip;   ///< Edge stride of ordinary strands.
+  KnotworkCurve curve; ///< Ribbon curvature style.
   KnotworkMotif motif; ///< Ribbon arrangement.
 
   constexpr bool operator==(const RibbonShape &) const = default;
 
+  /** @return Whether multi-band strands twist across edges. */
+  HS_HOT_INLINE bool is_twisted() const {
+    return bands > 1 && (motif == KnotworkMotif::TWISTED_ROPE ||
+                         motif == KnotworkMotif::HELIX_BRAID);
+  }
+
   /** @param b Starting band.
    * @return Edge stride for that band. */
   HS_HOT_INLINE int skip_for(int b) const {
-    if (bands > 1 && b == 0) {
-      if (motif == KnotworkMotif::FRAMED_ROSETTE)
+    if (bands > 1) {
+      if (motif == KnotworkMotif::FRAMED_ROSETTE && b == 0)
         return sides - 1;
-      if (motif == KnotworkMotif::SCALLOPED_STAR)
+      if (motif == KnotworkMotif::SCALLOPED_STAR && b == 0)
         return 0;
+      if (motif == KnotworkMotif::COUNTER_WEAVE && (b & 1) == 1) {
+        const int alt = sides - 1 - base_skip;
+        return alt != base_skip ? alt : (base_skip + 1) % sides;
+      }
+      if (motif == KnotworkMotif::NESTED_ROSETTE) {
+        if (b == 0)
+          return sides - 1;
+        if (b < bands - 1)
+          return base_skip == 1 ? 0 : 1;
+      }
+      if (motif == KnotworkMotif::VERTEX_RINGS) {
+        if (b == 0)
+          return sides - 1;
+        if (b == 1)
+          return 1;
+      }
     }
     return base_skip;
   }
@@ -380,17 +486,19 @@ struct RibbonShape {
    * @param b Second ribbon index.
    * @return Whether two nested returns may touch without crossing. */
   bool nested_returns(int a, int b) const {
-    if (a / bands != b / bands || motif == KnotworkMotif::TWISTED_ROPE)
+    if (a / bands != b / bands || is_twisted())
       return false;
     return skip_for(a % bands) == 0 && skip_for(b % bands) == 0;
   }
 
   /** @param polygon Polygon geometry.
    * @param b Starting band.
-   * @return Strand from the selected band on edge zero. */
-  HS_HOT_INLINE Ribbon ribbon(const PolygonGeometry &polygon, int b) const {
+   * @return Tessellated centerline from the selected band on edge zero. */
+  HS_HOT_INLINE RibbonPolyline polyline(const PolygonGeometry &polygon,
+                                        int b) const {
     const int skip = skip_for(b);
-    const bool twisted = bands > 1 && motif == KnotworkMotif::TWISTED_ROPE;
+    const bool twisted = is_twisted();
+    const bool helix = bands > 1 && motif == KnotworkMotif::HELIX_BRAID;
     const int ports = bands * 2;
     const int target_slot = twisted ? (bands + b) : (ports - 1 - b);
     const FacePoint2D a = polygon_port(polygon, 0, b, ports);
@@ -404,19 +512,111 @@ struct RibbonShape {
     if (sides == 3 && bands > 1 && skip == 1 && b > 0)
       factor *= 0.45f;
     const float pull = (skip == 0 ? fmaxf(chord, 0.45f) : chord) * factor;
-    FacePoint2D p{0.5f * (a.x + n_a.x * pull + z.x + n_z.x * pull),
-                  0.5f * (a.y + n_a.y * pull + z.y + n_z.y * pull)};
+
+    float bow = 0.0f;
     if (twisted && chord > 1.0e-4f) {
       const float mid_x = 0.5f * (a.x + z.x);
       const float mid_y = 0.5f * (a.y + z.y);
       const float out_sign = (mid_x * -dy + mid_y * dx) < 0.0f ? -1.0f : 1.0f;
-      const float band_spread =
-          static_cast<float>(b) - 0.5f * static_cast<float>(bands - 1);
-      const float bow = (0.16f + 0.14f * band_spread) * out_sign;
-      p.x -= dy * bow;
-      p.y += dx * bow;
+      if (helix) {
+        const float alt_sign = (b & 1) == 0 ? 1.0f : -1.0f;
+        const float amp = 0.22f + 0.06f * static_cast<float>(b >> 1);
+        bow = amp * alt_sign * out_sign;
+      } else {
+        const float band_spread =
+            static_cast<float>(b) - 0.5f * static_cast<float>(bands - 1);
+        bow = (0.16f + 0.14f * band_spread) * out_sign;
+      }
     }
-    return {a, p, z};
+
+    RibbonPolyline line{};
+    if (curve == KnotworkCurve::GIRIH) {
+      const float miter = pull * 0.85f;
+      line.segments = 3;
+      line.points[0] = a;
+      line.points[1] = {a.x + n_a.x * miter - dy * bow * 0.6f,
+                        a.y + n_a.y * miter + dx * bow * 0.6f};
+      line.points[2] = {z.x + n_z.x * miter - dy * bow * 0.6f,
+                        z.y + n_z.y * miter + dx * bow * 0.6f};
+      line.points[3] = z;
+    } else if (curve == KnotworkCurve::OGEE) {
+      const FacePoint2D p1{a.x + n_a.x * pull - dy * bow,
+                           a.y + n_a.y * pull + dx * bow};
+      const FacePoint2D p2{z.x + n_z.x * pull - dy * bow,
+                           z.y + n_z.y * pull + dx * bow};
+      line.segments = 5;
+      line.points[0] = a;
+      for (int i = 1; i < 5; ++i) {
+        const float t = static_cast<float>(i) * 0.2f;
+        const float u = 1.0f - t;
+        const float u2 = u * u;
+        const float t2 = t * t;
+        const float w0 = u2 * u;
+        const float w1 = 3.0f * u2 * t;
+        const float w2 = 3.0f * u * t2;
+        const float w3 = t2 * t;
+        line.points[i] = {w0 * a.x + w1 * p1.x + w2 * p2.x + w3 * z.x,
+                          w0 * a.y + w1 * p1.y + w2 * p2.y + w3 * z.y};
+      }
+      line.points[5] = z;
+    } else if (curve == KnotworkCurve::GOTHIC) {
+      FacePoint2D cusp{
+          0.5f * (a.x + n_a.x * pull + z.x + n_z.x * pull) - dy * bow,
+          0.5f * (a.y + n_a.y * pull + z.y + n_z.y * pull) + dx * bow};
+      if (skip != 0) {
+        cusp.x *= 0.68f;
+        cusp.y *= 0.68f;
+      }
+      const float mid_x = 0.5f * (a.x + z.x);
+      const float mid_y = 0.5f * (a.y + z.y);
+      const float out_sign = (mid_x * -dy + mid_y * dx) < 0.0f ? -1.0f : 1.0f;
+      const float bulge = 0.16f * out_sign;
+      const FacePoint2D m0{0.5f * (a.x + cusp.x) - dy * bulge,
+                           0.5f * (a.y + cusp.y) + dx * bulge};
+      const FacePoint2D m1{0.5f * (z.x + cusp.x) - dy * bulge,
+                           0.5f * (z.y + cusp.y) + dx * bulge};
+      line.segments = 6;
+      line.points[0] = a;
+      for (int i = 1; i <= 2; ++i) {
+        const float t = static_cast<float>(i) * (1.0f / 3.0f);
+        const float u = 1.0f - t;
+        line.points[i] = {u * u * a.x + 2.0f * u * t * m0.x + t * t * cusp.x,
+                          u * u * a.y + 2.0f * u * t * m0.y + t * t * cusp.y};
+      }
+      line.points[3] = cusp;
+      for (int i = 1; i <= 2; ++i) {
+        const float t = static_cast<float>(i) * (1.0f / 3.0f);
+        const float u = 1.0f - t;
+        line.points[3 + i] = {
+            u * u * cusp.x + 2.0f * u * t * m1.x + t * t * z.x,
+            u * u * cusp.y + 2.0f * u * t * m1.y + t * t * z.y};
+      }
+      line.points[6] = z;
+    } else {
+      FacePoint2D pc{
+          0.5f * (a.x + n_a.x * pull + z.x + n_z.x * pull) - dy * bow,
+          0.5f * (a.y + n_a.y * pull + z.y + n_z.y * pull) + dx * bow};
+      if (curve == KnotworkCurve::CLOVER) {
+        if (skip == 0) {
+          pc.x = 0.5f * (a.x + z.x) + n_a.x * fmaxf(chord, 0.5f) * 0.62f;
+          pc.y = 0.5f * (a.y + z.y) + n_a.y * fmaxf(chord, 0.5f) * 0.62f;
+        } else {
+          pc.x *= 0.18f;
+          pc.y *= 0.18f;
+        }
+      }
+      line.segments = 5;
+      line.points[0] = a;
+      for (int i = 1; i < 5; ++i) {
+        const float t = static_cast<float>(i) * 0.2f;
+        const float u = 1.0f - t;
+        line.points[i] = {u * u * a.x + 2.0f * u * t * pc.x + t * t * z.x,
+                          u * u * a.y + 2.0f * u * t * pc.y + t * t * z.y};
+      }
+      line.points[5] = z;
+    }
+    line.compute_bounds();
+    return line;
   }
 };
 
@@ -424,19 +624,20 @@ struct RibbonShape {
  * @param q Query point.
  * @param line Tessellated strand centerline.
  * @return Minimum distance and curve parameter in [0, 1]. */
-HS_HOT_INLINE inline SegDist dist_bezier(FacePoint2D q,
-                                         const RibbonPolyline &line) {
+HS_HOT_INLINE inline SegDist dist_polyline(FacePoint2D q,
+                                           const RibbonPolyline &line) {
   float best_squared = 1.0e18f;
-  float best_t = 0.0f;
-  for (int i = 0; i < STRAND_SEGMENTS; ++i) {
+  float best_seg = 0.0f;
+  for (int i = 0; i < line.segments; ++i) {
     float t;
-    const float squared = dist_segment_squared(q, line[i], line[i + 1], t);
+    const float squared =
+        dist_segment_squared(q, line.points[i], line.points[i + 1], t);
     if (squared < best_squared) {
       best_squared = squared;
-      best_t = (static_cast<float>(i) + t) * STRAND_STEP;
+      best_seg = static_cast<float>(i) + t;
     }
   }
-  return {sqrtf(best_squared), best_t};
+  return {sqrtf(best_squared), best_seg / static_cast<float>(line.segments)};
 }
 
 /** @brief Half-open polyline segment intersection.
@@ -491,8 +692,8 @@ struct FaceWeave {
       std::array<RibbonPolyline, MAX_STRANDS>; ///< Polygon centerlines.
 
   RibbonShape shape{}; ///< Centerline construction.
-  std::array<std::array<CrossingOrder, MAX_STRANDS>, MAX_BANDS>
-      order{}; ///< Rows indexed by starting band and relative strand.
+  std::array<std::array<CrossingOrder, MAX_STRANDS + 1>, MAX_BANDS>
+      order{}; ///< Rows indexed by starting band and relative strand or ring.
   std::array<float, 6>
       splits{}; ///< Positions between successive pair crossings.
 
@@ -501,36 +702,45 @@ struct FaceWeave {
   HS_FLASH_MEMBER Lines centerlines(const PolygonGeometry &polygon) const {
     Lines lines{};
     for (int b = 0; b < shape.bands; ++b) {
-      const auto canonical = shape.ribbon(polygon, b).polyline();
+      const auto canonical = shape.polyline(polygon, b);
       for (int s = 0; s < shape.sides; ++s) {
         const auto rot = polygon.rotations[s];
         auto &line = lines[s * shape.bands + b];
-        for (int i = 0; i <= STRAND_SEGMENTS; ++i) {
-          const auto p = canonical[i];
-          line[i] = {p.x * rot.x - p.y * rot.y, p.x * rot.y + p.y * rot.x};
+        line.segments = canonical.segments;
+        for (int i = 0; i <= canonical.segments; ++i) {
+          const auto p = canonical.points[i];
+          line.points[i] = {p.x * rot.x - p.y * rot.y,
+                            p.x * rot.y + p.y * rot.x};
         }
+        line.compute_bounds();
       }
     }
     return lines;
   }
 
   /** @param lines Tessellated centerlines.
+   * @param polygon Regular polygon geometry.
    * @param band Starting band of a ribbon on edge zero.
    * @param visit Receives the crossings in strand order. */
   template <typename Visit>
-  HS_FLASH_MEMBER void visit_crossings(const Lines &lines, int band,
+  HS_FLASH_MEMBER void visit_crossings(const Lines &lines,
+                                       const PolygonGeometry &polygon, int band,
                                        Visit visit) const {
     struct Hit {
       float t;
       int other;
     };
-    std::array<Hit, (MAX_STRANDS - 1) * STRAND_SEGMENTS> hits;
+    std::array<Hit, (MAX_STRANDS - 1) * MAX_STRAND_SEGMENTS + 2> hits;
     const auto &a = lines[band];
+    const float inv_segs = 1.0f / static_cast<float>(a.segments);
+    const bool has_ring = shape.motif == KnotworkMotif::RINGED_STAR;
+    const double ring_r2 = static_cast<double>(0.55f * polygon.inradius) *
+                           static_cast<double>(0.55f * polygon.inradius);
     bool over = (band & 1) == 0;
-    for (int m = 0; m < STRAND_SEGMENTS; ++m) {
+    for (int m = 0; m < a.segments; ++m) {
       size_t count = 0;
-      const auto a0 = a[m];
-      const auto a1 = a[m + 1];
+      const auto a0 = a.points[m];
+      const auto a1 = a.points[m + 1];
       const float x_min = std::min(a0.x, a1.x);
       const float x_max = std::max(a0.x, a1.x);
       const float y_min = std::min(a0.y, a1.y);
@@ -539,9 +749,9 @@ struct FaceWeave {
         if (other == band || shape.nested_returns(band, other))
           continue;
         const auto &b = lines[other];
-        for (int n = 0; n < STRAND_SEGMENTS; ++n) {
-          const auto b0 = b[n];
-          const auto b1 = b[n + 1];
+        for (int n = 0; n < b.segments; ++n) {
+          const auto b0 = b.points[n];
+          const auto b1 = b.points[n + 1];
           if ((b0.x < x_min && b1.x < x_min) ||
               (b0.x > x_max && b1.x > x_max) ||
               (b0.y < y_min && b1.y < y_min) || (b0.y > y_max && b1.y > y_max))
@@ -551,12 +761,31 @@ struct FaceWeave {
             hits[count++] = {t, other};
         }
       }
-      std::sort(hits.begin(), hits.begin() + count, [](Hit a, Hit b) {
-        return a.t < b.t || (a.t == b.t && a.other < b.other);
+      if (has_ring) {
+        const double dx = static_cast<double>(a1.x) - a0.x;
+        const double dy = static_cast<double>(a1.y) - a0.y;
+        const double qa = dx * dx + dy * dy;
+        const double qb = 2.0 * (a0.x * dx + a0.y * dy);
+        const double qc = static_cast<double>(a0.x) * a0.x +
+                          static_cast<double>(a0.y) * a0.y - ring_r2;
+        const double disc = qb * qb - 4.0 * qa * qc;
+        if (qa > 1.0e-12 && disc >= 0.0) {
+          const double root = sqrt(disc);
+          const double inv_2a = 0.5 / qa;
+          const double t0 = (-qb - root) * inv_2a;
+          const double t1 = (-qb + root) * inv_2a;
+          if (t0 >= 0.0 && t0 < 1.0)
+            hits[count++] = {static_cast<float>(t0), RING_OTHER};
+          if (t1 >= 0.0 && t1 < 1.0 && fabs(t1 - t0) > 1.0e-6)
+            hits[count++] = {static_cast<float>(t1), RING_OTHER};
+        }
+      }
+      std::sort(hits.begin(), hits.begin() + count, [](Hit lhs, Hit rhs) {
+        return lhs.t < rhs.t || (lhs.t == rhs.t && lhs.other < rhs.other);
       });
       // Adjacent boundary ports enter opposite checkerboard regions.
       for (size_t k = 0; k < count; ++k) {
-        visit((static_cast<float>(m) + hits[k].t) * STRAND_STEP, hits[k].other,
+        visit((static_cast<float>(m) + hits[k].t) * inv_segs, hits[k].other,
               over);
         over = !over;
       }
@@ -568,9 +797,9 @@ struct FaceWeave {
     const auto lines = centerlines(polygon);
     uint8_t next_split = 0;
     for (int band = 0; band < shape.bands; ++band) {
-      std::array<float, MAX_STRANDS> first_t;
-      std::array<uint8_t, MAX_STRANDS> count{};
-      visit_crossings(lines, band, [&](float t, int other, bool over) {
+      std::array<float, MAX_STRANDS + 1> first_t;
+      std::array<uint8_t, MAX_STRANDS + 1> count{};
+      visit_crossings(lines, polygon, band, [&](float t, int other, bool over) {
         CrossingOrder &pair = order[band][other];
         const uint8_t index = count[other]++;
         if (index == 0) {
@@ -595,14 +824,14 @@ struct FaceWeave {
 
   /** @param polygon Polygon geometry.
    * @param band Starting band of a ribbon on edge zero.
-   * @param relative Other ribbon's index relative to edge zero.
+   * @param relative Other ribbon's index relative to edge zero, or RING_OTHER.
    * @param t Position along the first ribbon.
    * @return State at the nearest crossing with the other ribbon. */
   HS_FLASH_MEMBER bool nearest_over(const PolygonGeometry &polygon, int band,
                                     int relative, float t) const {
     float distance = 2.0f;
     bool over = false;
-    visit_crossings(centerlines(polygon), band,
+    visit_crossings(centerlines(polygon), polygon, band,
                     [&](float at, int other, bool is_over) {
                       const float delta = fabsf(at - t);
                       if (other == relative && delta < distance) {
@@ -638,6 +867,246 @@ struct FaceWeaveCache {
     return weave;
   }
 };
+
+/** @brief Mixes a 32-bit topology token into a well-distributed hash.
+ * @param x Input word.
+ * @return Mixed 32-bit hash. */
+inline HS_FLASH_MEMBER uint32_t mix_topology_hash(uint32_t x) {
+  x ^= x >> 16;
+  x *= 0x85EBCA6Bu;
+  x ^= x >> 13;
+  x *= 0xC2B2AE35u;
+  x ^= x >> 16;
+  return x;
+}
+
+/** @brief Exact topology key for cached global strand/class id tables. */
+struct StrandIdKey {
+  const PolygonSolidTable *table = nullptr; ///< Solid connectivity table.
+  uint8_t bands = 0;                        ///< Strands per edge.
+  KnotworkSymmetry symmetry = KnotworkSymmetry::SYMMETRIC; ///< Symmetry mode.
+  KnotworkMotif motif = KnotworkMotif::PARALLEL;           ///< Band motif.
+  KnotworkOutput output = KnotworkOutput::STRAND_ID;       ///< Id mode.
+  std::array<uint8_t, PolygonSolidTable::MAX_FACES>
+      face_base_skip{}; ///< Per-face resolved base skip.
+
+  constexpr bool operator==(const StrandIdKey &) const = default;
+};
+
+/** @brief Cached global strand-loop or topology-class ids for one weave. */
+struct StrandIdTable {
+  StrandIdKey key{}; ///< Parameter and per-face skip key.
+  std::array<uint16_t, MAX_GLOBAL_STRANDS>
+      strand_ids{}; ///< Id per (face_he_offset + s) * bands + b.
+  std::array<uint16_t, PolygonSolidTable::MAX_FACES>
+      ring_ids{};         ///< Id per face center ring (RINGED_STAR).
+  float inv_denom = 0.0f; ///< 1 / (id_count - 1), or 0 when single id.
+  uint16_t id_count = 0;  ///< Distinct ids in this table.
+  bool ready = false;     ///< Whether this slot is populated.
+};
+
+/** @brief Traces global closed loops and assigns STRAND_ID or TOPOLOGY_ID.
+ * @param key Exact topology key.
+ * @param weaves Prepared per-weave shapes.
+ * @param face_weave Face-to-weave map.
+ * @param out Destination id table populated in place. */
+inline HS_FLASH_MEMBER void build_strand_id_table(
+    const StrandIdKey &key, const std::array<FaceWeave, MAX_WEAVES> &weaves,
+    const std::array<uint8_t, PolygonSolidTable::MAX_FACES> &face_weave,
+    StrandIdTable &out) {
+  const PolygonSolidTable &table = *key.table;
+  const int bands = static_cast<int>(key.bands);
+  const bool twisted = bands > 1 && (key.motif == KnotworkMotif::TWISTED_ROPE ||
+                                     key.motif == KnotworkMotif::HELIX_BRAID);
+  const bool has_rings = key.motif == KnotworkMotif::RINGED_STAR;
+  const bool zonal = key.symmetry == KnotworkSymmetry::ZONAL;
+  const size_t total_strands =
+      static_cast<size_t>(table.half_edge_count) * static_cast<size_t>(bands);
+  const size_t max_loops =
+      total_strands + (has_rings ? static_cast<size_t>(table.face_count) : 0u);
+
+  ScratchScope keep_a(scratch_arena_a);
+  ScratchScope keep_b(scratch_arena_b);
+
+  constexpr uint16_t UNVISITED = 0xFFFFu;
+  uint16_t *loop_of = scratch_arena_a.allocate_n<uint16_t>(total_strands);
+  std::fill_n(loop_of, total_strands, UNVISITED);
+  uint16_t *ring_loop =
+      has_rings ? scratch_arena_a.allocate_n<uint16_t>(table.face_count)
+                : nullptr;
+  uint8_t *he_face = scratch_arena_a.allocate_n<uint8_t>(table.half_edge_count);
+  uint8_t *he_edge = scratch_arena_a.allocate_n<uint8_t>(table.half_edge_count);
+
+  uint32_t *base_hash = scratch_arena_b.allocate_n<uint32_t>(max_loops);
+  uint32_t *final_hash = scratch_arena_b.allocate_n<uint32_t>(max_loops);
+  uint32_t *neighbor_acc = scratch_arena_b.allocate_n<uint32_t>(max_loops);
+
+  for (uint8_t f = 0; f < table.face_count; ++f) {
+    const uint16_t base = table.face_he_offset[f];
+    const uint8_t sides = table.faces[f].sides;
+    for (uint8_t s = 0; s < sides; ++s) {
+      he_face[base + s] = f;
+      he_edge[base + s] = s;
+    }
+  }
+
+  uint16_t num_loops = 0;
+  for (size_t start = 0; start < total_strands; ++start) {
+    if (loop_of[start] != UNVISITED)
+      continue;
+    size_t cur = start;
+    uint32_t length = 0;
+    uint32_t step_acc = 0;
+    do {
+      loop_of[cur] = num_loops;
+      const size_t he = cur / static_cast<size_t>(bands);
+      const int b = static_cast<int>(cur % static_cast<size_t>(bands));
+      const uint8_t f = he_face[he];
+      const int s = static_cast<int>(he_edge[he]);
+      const RibbonShape &shape = weaves[face_weave[f]].shape;
+      const int sides = shape.sides;
+      const int skip = shape.skip_for(b);
+      const int sym_band = twisted ? std::min(b, bands - 1 - b) : b;
+      const uint32_t polar_tag =
+          zonal ? static_cast<uint32_t>(table.faces[f].polar_q) : 0u;
+      const uint32_t token =
+          static_cast<uint32_t>(sides) | (static_cast<uint32_t>(skip) << 5) |
+          (static_cast<uint32_t>(sym_band) << 10) | (polar_tag << 14);
+      step_acc += mix_topology_hash(token);
+      ++length;
+
+      const int out_edge = (s + skip) % sides;
+      const PolygonEdgeTwin twin =
+          table.twins[table.face_he_offset[f] + out_edge];
+      const int next_b = twisted ? (bands - 1 - b) : b;
+      const size_t next_he =
+          static_cast<size_t>(table.face_he_offset[twin.face]) + twin.edge;
+      cur = next_he * static_cast<size_t>(bands) + static_cast<size_t>(next_b);
+    } while (cur != start);
+
+    base_hash[num_loops] =
+        mix_topology_hash((length << 1) ^ (step_acc * 0x9E3779B1u));
+    ++num_loops;
+  }
+
+  if (has_rings) {
+    for (uint8_t f = 0; f < table.face_count; ++f) {
+      ring_loop[f] = num_loops;
+      const RibbonShape &shape = weaves[face_weave[f]].shape;
+      const uint32_t polar_tag =
+          zonal ? static_cast<uint32_t>(table.faces[f].polar_q) : 0u;
+      const uint32_t token = 1u | (static_cast<uint32_t>(shape.sides) << 1) |
+                             (static_cast<uint32_t>(shape.base_skip) << 6) |
+                             (polar_tag << 12);
+      base_hash[num_loops] = mix_topology_hash(token ^ 0xA5A50001u);
+      ++num_loops;
+    }
+  }
+
+  // 1-hop neighbor fold over shared faces (analogue of fold_neighbor_hashes).
+  std::fill_n(neighbor_acc, num_loops, 0u);
+  for (uint8_t f = 0; f < table.face_count; ++f) {
+    const uint16_t base = table.face_he_offset[f];
+    const uint8_t sides = table.faces[f].sides;
+    uint32_t face_acc = 0;
+    for (uint8_t s = 0; s < sides; ++s) {
+      for (int b = 0; b < bands; ++b) {
+        const uint16_t loop = loop_of[(static_cast<size_t>(base) + s) *
+                                          static_cast<size_t>(bands) +
+                                      static_cast<size_t>(b)];
+        face_acc += mix_topology_hash(base_hash[loop]);
+      }
+    }
+    if (has_rings)
+      face_acc += mix_topology_hash(base_hash[ring_loop[f]]);
+
+    for (uint8_t s = 0; s < sides; ++s) {
+      for (int b = 0; b < bands; ++b) {
+        const uint16_t loop = loop_of[(static_cast<size_t>(base) + s) *
+                                          static_cast<size_t>(bands) +
+                                      static_cast<size_t>(b)];
+        neighbor_acc[loop] += face_acc - mix_topology_hash(base_hash[loop]);
+      }
+    }
+    if (has_rings) {
+      const uint16_t loop = ring_loop[f];
+      neighbor_acc[loop] += face_acc - mix_topology_hash(base_hash[loop]);
+    }
+  }
+
+  for (uint16_t loop = 0; loop < num_loops; ++loop) {
+    final_hash[loop] =
+        mix_topology_hash(base_hash[loop] ^ (neighbor_acc[loop] * 0x85EBCA6Bu));
+  }
+
+  uint16_t *order = scratch_arena_a.allocate_n<uint16_t>(num_loops);
+  uint16_t *loop_value = scratch_arena_a.allocate_n<uint16_t>(num_loops);
+  for (uint16_t loop = 0; loop < num_loops; ++loop)
+    order[loop] = loop;
+  std::sort(order, order + num_loops, [&](uint16_t a, uint16_t b) {
+    return final_hash[a] > final_hash[b] ||
+           (final_hash[a] == final_hash[b] && a < b);
+  });
+  uint16_t id_count = 0;
+  if (key.output == KnotworkOutput::TOPOLOGY_ID) {
+    if (num_loops > 0) {
+      uint16_t current_class = 0;
+      loop_value[order[0]] = 0;
+      for (uint16_t i = 1; i < num_loops; ++i) {
+        if (final_hash[order[i]] != final_hash[order[i - 1]])
+          ++current_class;
+        loop_value[order[i]] = current_class;
+      }
+      id_count = static_cast<uint16_t>(current_class + 1);
+    }
+  } else {
+    for (uint16_t i = 0; i < num_loops; ++i)
+      loop_value[order[i]] = i;
+    id_count = num_loops;
+  }
+
+  out.key = key;
+  for (size_t i = 0; i < total_strands; ++i)
+    out.strand_ids[i] = loop_value[loop_of[i]];
+  if (has_rings) {
+    for (uint8_t f = 0; f < table.face_count; ++f)
+      out.ring_ids[f] = loop_value[ring_loop[f]];
+  }
+  out.id_count = id_count;
+  out.inv_denom = id_count > 1 ? 1.0f / static_cast<float>(id_count - 1) : 0.0f;
+  out.ready = true;
+}
+
+/** @brief Static 4-slot cache of global strand/topology id tables. */
+struct StrandIdCache {
+  static constexpr size_t SLOTS = 4; ///< Concurrent prepared endpoints.
+
+  std::array<StrandIdTable, SLOTS> entries{}; ///< Cached id tables.
+  size_t next = 0;                            ///< Eviction position.
+
+  /** @param key Exact topology key.
+   * @param weaves Prepared per-weave shapes.
+   * @param face_weave Face-to-weave map.
+   * @return Pointer to an immutable cached id table. */
+  HS_FLASH_MEMBER const StrandIdTable *
+  get(const StrandIdKey &key, const std::array<FaceWeave, MAX_WEAVES> &weaves,
+      const std::array<uint8_t, PolygonSolidTable::MAX_FACES> &face_weave) {
+    for (const auto &entry : entries) {
+      if (entry.ready && entry.key == key)
+        return &entry;
+    }
+    StrandIdTable &slot = entries[next];
+    next = (next + 1) % SLOTS;
+    build_strand_id_table(key, weaves, face_weave, slot);
+    return &slot;
+  }
+};
+
+/** @return Shared static cache of strand/topology id tables. */
+inline HS_FLASH_MEMBER StrandIdCache &shared_strand_id_cache() {
+  static StrandIdCache cache{};
+  return cache;
+}
 
 } // namespace knotwork_detail
 
@@ -714,9 +1183,12 @@ struct SphereKnotwork {
   /** @brief Immutable prepared knotwork controls. */
   struct Prepared {
     const PolygonSolidTable *table = nullptr; ///< Cached solid face frames.
-    float inner = 0.06f;                      ///< Inward alpha fade start.
-    float outer = 0.11f;                      ///< Ribbon half-width.
-    KnotworkOutput output = KnotworkOutput::RIBBONS; ///< Scalar output.
+    const knotwork_detail::StrandIdTable *strand_ids =
+        nullptr;         ///< Cached global strand/topology ids when needed.
+    float inner = 0.06f; ///< Inward fade start.
+    float outer = 0.11f; ///< Ribbon half-width.
+    KnotworkProfile profile = KnotworkProfile::SOLID; ///< Ribbon profile style.
+    KnotworkOutput output = KnotworkOutput::RIBBONS;  ///< Scalar output.
     /// Shapes indexed by face weave.
     std::array<knotwork_detail::FaceWeave, knotwork_detail::MAX_WEAVES>
         weaves{};
@@ -740,19 +1212,37 @@ struct SphereKnotwork {
       const float width_scale = 3.0f / static_cast<float>(ports + 1);
       outer = params.line_thickness * width_scale;
       inner = fmaxf(0.0f, outer - params.line_softness * width_scale);
+      profile = static_cast<KnotworkProfile>(params.profile);
       output = static_cast<KnotworkOutput>(params.output);
 
       const auto symmetry = static_cast<KnotworkSymmetry>(params.symmetry);
       const auto curve = static_cast<KnotworkCurve>(params.curve);
       const auto motif = static_cast<KnotworkMotif>(params.motif);
-      const float base_pull =
-          curve == KnotworkCurve::ISLAMIC
-              ? 0.16f
-              : (curve == KnotworkCurve::BAROQUE ? 0.56f : 0.36f);
+      float base_pull = 0.36f;
+      if (curve == KnotworkCurve::ISLAMIC)
+        base_pull = 0.16f;
+      else if (curve == KnotworkCurve::BAROQUE)
+        base_pull = 0.56f;
+      else if (curve == KnotworkCurve::GIRIH)
+        base_pull = 0.24f;
+      else if (curve == KnotworkCurve::OGEE)
+        base_pull = 0.52f;
+      else if (curve == KnotworkCurve::GOTHIC)
+        base_pull = 0.34f;
+      else if (curve == KnotworkCurve::CLOVER)
+        base_pull = 0.44f;
       const float corner_pull = hs::clamp(base_pull + 0.08f, 0.16f, 0.62f);
+
       std::array<std::array<uint8_t, MAX_POLYGON_SIDES>,
                  MAX_POLYGON_SIDES - MIN_POLYGON_SIDES + 1>
           shape_ids{};
+      StrandIdKey id_key{};
+      id_key.table = table;
+      id_key.bands = static_cast<uint8_t>(bands);
+      id_key.symmetry = symmetry;
+      id_key.motif = motif;
+      id_key.output = output;
+
       uint8_t next = 0;
       for (uint8_t f = 0; f < table->face_count; ++f) {
         const int sides = table->faces[f].sides;
@@ -763,12 +1253,30 @@ struct SphereKnotwork {
         if (symmetry == KnotworkSymmetry::SYMMETRIC) {
           idx = hs::clamp(static_cast<int>(lroundf(scaled)), 0, max_idx);
           order_frac = scaled - static_cast<float>(idx);
-        } else {
+        } else if (symmetry == KnotworkSymmetry::RANDOM) {
           const int limit = std::min(static_cast<int>(ceilf(scaled)), max_idx);
           idx = std::min(static_cast<int>(math::hash01(f, seed) *
                                           static_cast<float>(limit + 1)),
                          limit);
+        } else if (symmetry == KnotworkSymmetry::DUAL_FACE) {
+          const int primary =
+              hs::clamp(static_cast<int>(lroundf(scaled)), 0, max_idx);
+          if (table->max_sides > table->min_sides) {
+            if (sides == static_cast<int>(table->max_sides))
+              idx = primary;
+            else if (sides == static_cast<int>(table->min_sides))
+              idx = max_idx - primary;
+            else
+              idx = (primary + (max_idx >> 1)) % (max_idx + 1);
+          } else {
+            idx = (f & 1u) != 0u ? (max_idx - primary) : primary;
+          }
+        } else {
+          const float eq = 1.0f - static_cast<float>(table->faces[f].polar_q) *
+                                      (1.0f / 255.0f);
+          idx = hs::clamp(static_cast<int>(lroundf(scaled * eq)), 0, max_idx);
         }
+
         uint8_t &id = shape_ids[sides - MIN_POLYGON_SIDES][idx];
         if (id == 0) {
           // no death case: the solid registry fits the face weave budget.
@@ -778,6 +1286,8 @@ struct SphereKnotwork {
           int skip = raw >= half ? raw + 1 : raw;
           if (idx == 0)
             skip = sides - 1;
+          else if (idx == 1)
+            skip = 0;
           else if (idx == max_idx)
             skip = half;
           const RibbonShape shape = {
@@ -786,6 +1296,7 @@ struct SphereKnotwork {
               static_cast<uint8_t>(sides),
               static_cast<uint8_t>(bands),
               static_cast<uint8_t>(skip),
+              curve,
               motif};
           const auto &polygon = (*table->polygons)[sides - MIN_POLYGON_SIDES];
           auto &weave = weaves[next];
@@ -798,6 +1309,12 @@ struct SphereKnotwork {
           id = ++next;
         }
         face_weave[f] = id - 1;
+        id_key.face_base_skip[f] = weaves[face_weave[f]].shape.base_skip;
+      }
+
+      if (output == KnotworkOutput::STRAND_ID ||
+          output == KnotworkOutput::TOPOLOGY_ID) {
+        strand_ids = shared_strand_id_cache().get(id_key, weaves, face_weave);
       }
     }
   };
@@ -815,10 +1332,11 @@ struct SphereKnotwork {
            params.solid <=
                static_cast<uint8_t>(KnotworkSolid::SNUB_DODECAHEDRON) &&
            params.ports <= static_cast<uint8_t>(KnotworkPorts::SIX) &&
-           params.symmetry <= static_cast<uint8_t>(KnotworkSymmetry::RANDOM) &&
-           params.curve <= static_cast<uint8_t>(KnotworkCurve::BAROQUE) &&
-           params.motif <= static_cast<uint8_t>(KnotworkMotif::TWISTED_ROPE) &&
-           params.output <= static_cast<uint8_t>(KnotworkOutput::PHASE);
+           params.symmetry <= static_cast<uint8_t>(KnotworkSymmetry::ZONAL) &&
+           params.curve <= static_cast<uint8_t>(KnotworkCurve::CLOVER) &&
+           params.motif <= static_cast<uint8_t>(KnotworkMotif::HELIX_BRAID) &&
+           params.profile <= static_cast<uint8_t>(KnotworkProfile::BEADED) &&
+           params.output <= static_cast<uint8_t>(KnotworkOutput::CELL_GLOW);
   }
 
   /** @brief Resolves immutable knotwork controls.
@@ -876,9 +1394,16 @@ struct SphereKnotwork {
 
     const float inner = prepared.inner;
     const float outer = prepared.outer;
-    const float span = fmaxf(0.01f, outer * 0.65f);
-    const float shadow_limit = outer * 0.85f + span;
+    const float max_outer =
+        (prepared.profile == KnotworkProfile::CALLIGRAPHIC ||
+         prepared.profile == KnotworkProfile::BEADED)
+            ? outer * 1.12f
+            : outer;
+    const float span = fmaxf(0.01f, max_outer * 0.65f);
+    const float shadow_limit = max_outer * 0.85f + span;
+    const bool cell_glow = prepared.output == KnotworkOutput::CELL_GLOW;
 
+    constexpr int RING_STRAND = -1;
     struct NearStrand {
       float dist;
       float t;
@@ -888,59 +1413,109 @@ struct SphereKnotwork {
     constexpr int MAX_NEAR = 12;
     NearStrand near[MAX_NEAR];
     int near_count = 0;
-    std::array<Ribbon, MAX_BANDS> ribbons;
+    float min_strand_dist = 1.0e9f;
+
+    const auto push_near = [&](const NearStrand &entry) {
+      if (near_count < MAX_NEAR) {
+        near[near_count++] = entry;
+      } else {
+        int far_idx = 0;
+        for (int k = 1; k < MAX_NEAR; ++k) {
+          if (near[k].dist > near[far_idx].dist)
+            far_idx = k;
+        }
+        if (entry.dist < near[far_idx].dist)
+          near[far_idx] = entry;
+      }
+    };
+
     std::array<RibbonPolyline, MAX_BANDS> lines;
-    for (int b = 0; b < bands; ++b) {
-      ribbons[b] = shape.ribbon(polygon, b);
-      lines[b] = ribbons[b].polyline();
-    }
+    for (int b = 0; b < bands; ++b)
+      lines[b] = shape.polyline(polygon, b);
 
     for (int s = 0; s < shape.sides; ++s) {
       const auto rot = polygon.rotations[s];
       const FacePoint2D local{q.x * rot.x + q.y * rot.y,
                               q.y * rot.x - q.x * rot.y};
       for (int b = 0; b < bands; ++b) {
-        if (ribbons[b].outside(local, shadow_limit))
+        if (!cell_glow && lines[b].outside(local, shadow_limit))
           continue;
-        const SegDist seg = dist_bezier(local, lines[b]);
+        const SegDist seg = dist_polyline(local, lines[b]);
+        if (seg.dist < min_strand_dist)
+          min_strand_dist = seg.dist;
         if (seg.dist >= shadow_limit)
           continue;
-        const NearStrand entry{seg.dist, seg.t, s * bands + b, b};
-        if (near_count < MAX_NEAR) {
-          near[near_count++] = entry;
-        } else {
-          int far_idx = 0;
-          for (int k = 1; k < MAX_NEAR; ++k) {
-            if (near[k].dist > near[far_idx].dist)
-              far_idx = k;
-          }
-          if (seg.dist < near[far_idx].dist)
-            near[far_idx] = entry;
-        }
+        push_near({seg.dist, seg.t, s * bands + b, b});
       }
     }
 
-    if (near_count == 0)
+    if (shape.motif == KnotworkMotif::RINGED_STAR) {
+      const float r_ring = 0.55f * polygon.inradius;
+      const float r = sqrtf(q.x * q.x + q.y * q.y);
+      const float ring_dist = fabsf(r - r_ring);
+      if (ring_dist < min_strand_dist)
+        min_strand_dist = ring_dist;
+      if (ring_dist < shadow_limit && r > 1.0e-5f) {
+        const float ring_t = 0.5f + atan2f(q.y, q.x) * (0.5f / math::PI_F);
+        push_near({ring_dist, ring_t, RING_STRAND, 0});
+      }
+    }
+
+    if (near_count == 0) {
+      if (cell_glow) {
+        const float cell = hs::clamp((min_strand_dist - outer) /
+                                         fmaxf(0.05f, 0.45f * polygon.inradius),
+                                     0.0f, 1.0f);
+        return {cell, 1.0f};
+      }
       return {0.0f, 0.0f};
+    }
+
+    const auto profile_scale = [&](int idx_s) -> float {
+      if (prepared.profile == KnotworkProfile::CALLIGRAPHIC)
+        return 0.55f + 0.55f * sinf(math::PI_F * near[idx_s].t);
+      if (prepared.profile == KnotworkProfile::BEADED) {
+        const float bead =
+            0.5f + 0.5f * cosf(math::TWO_PI_F * 4.0f * near[idx_s].t);
+        return 0.45f + 0.60f * bead;
+      }
+      return 1.0f;
+    };
 
     uint16_t body_mask = 0u;
     uint16_t under[MAX_NEAR]{};
     for (int i = 0; i < near_count; ++i) {
-      if (near[i].dist < outer)
+      if (near[i].dist < outer * profile_scale(i))
         body_mask = static_cast<uint16_t>(body_mask | (1u << i));
       for (int j = i + 1; j < near_count; ++j) {
-        const bool i_first = near[i].strand < near[j].strand;
-        const auto &a = near[i_first ? i : j];
-        const auto &b = near[i_first ? j : i];
-        const int relative = b.strand - a.strand + a.band;
-        const CrossingOrder &order = weave.order[a.band][relative];
-        if (order.code == CrossingOrder::NONE)
-          continue;
-        const bool first_over =
-            order.code == CrossingOrder::SEARCH
-                ? weave.nearest_over(polygon, a.band, relative, a.t)
-                : order.over(a.t, weave.splits.data());
-        const bool i_over = i_first == first_over;
+        const bool i_ring = near[i].strand == RING_STRAND;
+        const bool j_ring = near[j].strand == RING_STRAND;
+        bool i_over = false;
+        if (i_ring || j_ring) {
+          const int ribbon_idx = i_ring ? j : i;
+          const auto &a = near[ribbon_idx];
+          const CrossingOrder &order = weave.order[a.band][RING_OTHER];
+          if (order.code == CrossingOrder::NONE)
+            continue;
+          const bool ribbon_over =
+              order.code == CrossingOrder::SEARCH
+                  ? weave.nearest_over(polygon, a.band, RING_OTHER, a.t)
+                  : order.over(a.t, weave.splits.data());
+          i_over = i_ring ? !ribbon_over : ribbon_over;
+        } else {
+          const bool i_first = near[i].strand < near[j].strand;
+          const auto &a = near[i_first ? i : j];
+          const auto &b = near[i_first ? j : i];
+          const int relative = b.strand - a.strand + a.band;
+          const CrossingOrder &order = weave.order[a.band][relative];
+          if (order.code == CrossingOrder::NONE)
+            continue;
+          const bool first_over =
+              order.code == CrossingOrder::SEARCH
+                  ? weave.nearest_over(polygon, a.band, relative, a.t)
+                  : order.over(a.t, weave.splits.data());
+          i_over = i_first == first_over;
+        }
         const int top = i_over ? i : j;
         const int bottom = i_over ? j : i;
         under[bottom] = static_cast<uint16_t>(under[bottom] | (1u << top));
@@ -956,32 +1531,75 @@ struct SphereKnotwork {
 
     float coverage = 0.0f;
     float phase = 0.0f;
-    float d_active = outer;
+    float active_core = 0.0f;
+    int active_strand = 0;
     for (int i = 0; i < near_count; ++i) {
-      const float a_i = 1.0f - math::smooth_ramp(inner, outer, near[i].dist);
-      if (a_i <= 0.0f)
+      const float scale_i = profile_scale(i);
+      const float outer_i = outer * scale_i;
+      const float inner_i = inner * scale_i;
+      const float outer_edge =
+          1.0f - math::smooth_ramp(inner_i, outer_i, near[i].dist);
+      if (outer_edge <= 0.0f)
         continue;
+      float a_i = outer_edge;
+      const float inv_outer_i = outer_i > 1.0e-4f ? 1.0f / outer_i : 0.0f;
+      const float norm_d = hs::clamp(near[i].dist * inv_outer_i, 0.0f, 1.0f);
+      float core_i = 1.0f - 0.25f * norm_d;
+      if (prepared.profile == KnotworkProfile::HOLLOW) {
+        const float hole =
+            math::smooth_ramp(outer_i * 0.28f, outer_i * 0.48f, near[i].dist);
+        a_i = outer_edge * hole;
+        if (a_i <= 0.0f)
+          continue;
+        core_i = 0.75f + 0.25f * hole;
+      } else if (prepared.profile == KnotworkProfile::CARVED) {
+        core_i = 1.0f - 0.85f * norm_d;
+      } else if (prepared.profile == KnotworkProfile::BEADED) {
+        const float bead =
+            0.5f + 0.5f * cosf(math::TWO_PI_F * 4.0f * near[i].t);
+        core_i = 0.65f + 0.35f * bead;
+      }
+
       float vis = a_i;
       for (int j = 0; j < near_count; ++j) {
         if ((under[i] & ~occluded_mask & (1u << j)) == 0u)
           continue;
+        const float outer_j = outer * profile_scale(j);
         const float under_progress =
-            1.0f - hs::clamp((near[j].dist - outer * 0.85f) / span, 0.0f, 1.0f);
+            1.0f -
+            hs::clamp((near[j].dist - outer_j * 0.85f) / span, 0.0f, 1.0f);
         vis *= math::underpass_alpha(under_progress, 0.35f);
       }
       if (vis > coverage) {
         coverage = vis;
         phase = near[i].t;
-        d_active = near[i].dist;
+        active_core = core_i;
+        active_strand = near[i].strand;
       }
     }
 
+    if (cell_glow) {
+      const float cell = hs::clamp((min_strand_dist - outer) /
+                                       fmaxf(0.05f, 0.45f * polygon.inradius),
+                                   0.0f, 1.0f);
+      return {cell, 1.0f - coverage};
+    }
     if (prepared.output == KnotworkOutput::PHASE)
       return {hs::clamp(phase, 0.0f, 1.0f), coverage};
-    const float inv_outer = outer > 1.0e-4f ? 1.0f / outer : 0.0f;
-    const float core =
-        1.0f - 0.25f * hs::clamp(d_active * inv_outer, 0.0f, 1.0f);
-    return {core, coverage};
+    if (prepared.output == KnotworkOutput::STRAND_ID ||
+        prepared.output == KnotworkOutput::TOPOLOGY_ID) {
+      const auto &ids = *prepared.strand_ids;
+      const uint16_t raw =
+          active_strand == RING_STRAND
+              ? ids.ring_ids[face_idx]
+              : ids.strand_ids[static_cast<size_t>(
+                                   table.face_he_offset[face_idx]) *
+                                   static_cast<size_t>(bands) +
+                               static_cast<size_t>(active_strand)];
+      return {hs::clamp(static_cast<float>(raw) * ids.inv_denom, 0.0f, 1.0f),
+              coverage};
+    }
+    return {active_core, coverage};
   }
 };
 

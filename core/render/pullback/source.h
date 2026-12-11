@@ -396,29 +396,35 @@ struct SphericalKnotworkSourceParams : Pattern::SphereKnotworkParams {
   static_assert(std::size(PORTS_IDS) ==
                 static_cast<size_t>(Pattern::KnotworkPorts::SIX) + 1);
   /// Face symmetry choices.
-  static constexpr const char *SYMMETRY_IDS[] = {"symmetric", "random"};
+  static constexpr const char *SYMMETRY_IDS[] = {"symmetric", "random",
+                                                 "dual-face", "zonal"};
   static_assert(std::size(SYMMETRY_IDS) ==
-                static_cast<size_t>(Pattern::KnotworkSymmetry::RANDOM) + 1);
+                static_cast<size_t>(Pattern::KnotworkSymmetry::ZONAL) + 1);
   /// Ribbon curvature style choices.
-  static constexpr const char *CURVE_IDS[] = {"celtic", "islamic", "baroque"};
+  static constexpr const char *CURVE_IDS[] = {
+      "celtic", "islamic", "baroque", "girih", "ogee", "gothic", "clover"};
   static_assert(std::size(CURVE_IDS) ==
-                static_cast<size_t>(Pattern::KnotworkCurve::BAROQUE) + 1);
-  /// Multi-band motif choices.
-  static constexpr const char *MOTIF_IDS[] = {"parallel", "framed-rosette",
-                                              "scalloped-star", "twisted-rope"};
+                static_cast<size_t>(Pattern::KnotworkCurve::CLOVER) + 1);
+  /// Band and center-ring motif choices.
+  static constexpr const char *MOTIF_IDS[] = {
+      "parallel",       "framed-rosette", "scalloped-star",
+      "twisted-rope",   "ringed-star",    "counter-weave",
+      "nested-rosette", "vertex-rings",   "helix-braid"};
   static_assert(std::size(MOTIF_IDS) ==
-                static_cast<size_t>(Pattern::KnotworkMotif::TWISTED_ROPE) + 1);
+                static_cast<size_t>(Pattern::KnotworkMotif::HELIX_BRAID) + 1);
+  /// Ribbon cross-section profile choices.
+  static constexpr const char *PROFILE_IDS[] = {"solid", "hollow", "carved",
+                                                "calligraphic", "beaded"};
+  static_assert(std::size(PROFILE_IDS) ==
+                static_cast<size_t>(Pattern::KnotworkProfile::BEADED) + 1);
   /// Scalar output choices.
-  static constexpr const char *OUTPUT_IDS[] = {"ribbons", "phase"};
+  static constexpr const char *OUTPUT_IDS[] = {"ribbons", "phase", "strand-id",
+                                               "topology-id", "cell-glow"};
   static_assert(std::size(OUTPUT_IDS) ==
-                static_cast<size_t>(Pattern::KnotworkOutput::PHASE) + 1);
+                static_cast<size_t>(Pattern::KnotworkOutput::CELL_GLOW) + 1);
   /// Activation of the random-face seed slider.
   static constexpr TopologyGate RANDOM_GATE{
       "symmetry", live_values(Pattern::KnotworkSymmetry::RANDOM)};
-  /// Activation of the multi-band motif dropdown (four or six ports).
-  static constexpr TopologyGate MULTI_BAND_GATE{
-      "ports",
-      live_values(Pattern::KnotworkPorts::FOUR, Pattern::KnotworkPorts::SIX)};
   /// Numeric source controls.
   static constexpr auto FIELDS = std::array{
       Field<SphericalKnotworkSourceParams>{
@@ -438,7 +444,7 @@ struct SphericalKnotworkSourceParams : Pattern::SphereKnotworkParams {
           "Line Softness", Pattern::SPHERE_KNOTWORK_LINE_SOFTNESS.min,
           Pattern::SPHERE_KNOTWORK_LINE_SOFTNESS.max, FieldCurve::LOG_POSITIVE},
   };
-  /// Solid, ports-per-edge, symmetry, curve, motif and scalar output selectors.
+  /// Solid, ports-per-edge, symmetry, curve, motif, profile and output selectors.
   static constexpr auto TOPOLOGY = std::array{
       TopologyField<SphericalKnotworkSourceParams>{
           "solid", &SphericalKnotworkSourceParams::solid, SOLID_IDS,
@@ -454,8 +460,10 @@ struct SphericalKnotworkSourceParams : Pattern::SphereKnotworkParams {
           static_cast<uint8_t>(Pattern::KnotworkCurve::CELTIC)},
       TopologyField<SphericalKnotworkSourceParams>{
           "motif", &SphericalKnotworkSourceParams::motif, MOTIF_IDS,
-          static_cast<uint8_t>(Pattern::KnotworkMotif::PARALLEL), false,
-          MULTI_BAND_GATE},
+          static_cast<uint8_t>(Pattern::KnotworkMotif::PARALLEL)},
+      TopologyField<SphericalKnotworkSourceParams>{
+          "profile", &SphericalKnotworkSourceParams::profile, PROFILE_IDS,
+          static_cast<uint8_t>(Pattern::KnotworkProfile::SOLID)},
       TopologyField<SphericalKnotworkSourceParams>{
           "output", &SphericalKnotworkSourceParams::output, OUTPUT_IDS,
           static_cast<uint8_t>(Pattern::KnotworkOutput::RIBBONS)},

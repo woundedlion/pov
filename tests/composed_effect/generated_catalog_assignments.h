@@ -849,6 +849,7 @@ inline void catalog_assignments_sample_spherical_knotwork_v1() {
   params.symmetry = 0;
   params.curve = 0;
   params.motif = 0;
+  params.profile = 0;
   params.output = 0;
   params.solid = 0;
   params.solid = 1;
@@ -873,15 +874,34 @@ inline void catalog_assignments_sample_spherical_knotwork_v1() {
   params.ports = 2;
   params.symmetry = 0;
   params.symmetry = 1;
+  params.symmetry = 2;
+  params.symmetry = 3;
   params.curve = 0;
   params.curve = 1;
   params.curve = 2;
+  params.curve = 3;
+  params.curve = 4;
+  params.curve = 5;
+  params.curve = 6;
   params.motif = 0;
   params.motif = 1;
   params.motif = 2;
   params.motif = 3;
+  params.motif = 4;
+  params.motif = 5;
+  params.motif = 6;
+  params.motif = 7;
+  params.motif = 8;
+  params.profile = 0;
+  params.profile = 1;
+  params.profile = 2;
+  params.profile = 3;
+  params.profile = 4;
   params.output = 0;
   params.output = 1;
+  params.output = 2;
+  params.output = 3;
+  params.output = 4;
   (void)params;
 }
 

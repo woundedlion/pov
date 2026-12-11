@@ -26,7 +26,7 @@ inline void case_pattern_sphere_cells_invalid_prepare() {
 inline void case_pattern_sphere_knotwork_invalid_motif() {
   Pattern::SphereKnotwork::Params params;
   params.motif = opaque<uint8_t>(
-      static_cast<uint8_t>(Pattern::KnotworkMotif::TWISTED_ROPE) + 1);
+      static_cast<uint8_t>(Pattern::KnotworkMotif::HELIX_BRAID) + 1);
   (void)Pattern::SphereKnotwork::prepare(params);
 }
 

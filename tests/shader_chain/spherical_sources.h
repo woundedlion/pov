@@ -1250,7 +1250,7 @@ inline void test_shader_chain_spherical_knotwork_policy() {
   for (float weave : {0.0f, 0.5f, 1.0f}) {
     params.weave = weave;
     for (uint8_t output = 0;
-         output <= static_cast<uint8_t>(Pattern::KnotworkOutput::PHASE);
+         output <= static_cast<uint8_t>(Pattern::KnotworkOutput::CELL_GLOW);
          ++output) {
       params.output = output;
       const auto prepared = Model::prepare({}, params, {});
@@ -1358,6 +1358,90 @@ inline void test_shader_chain_spherical_knotwork_policy() {
     HS_EXPECT_TRUE(saw_covered);
     HS_EXPECT_TRUE(saw_empty);
   }
+  // Every curve, motif, profile, and symmetry mode stays bounded and covers
+  // both strands and background gaps.
+  params.solid =
+      static_cast<uint8_t>(Pattern::KnotworkSolid::TRUNCATED_ICOSAHEDRON);
+  params.ports = static_cast<uint8_t>(Pattern::KnotworkPorts::SIX);
+  params.weave = 0.75f;
+  params.output = static_cast<uint8_t>(Pattern::KnotworkOutput::RIBBONS);
+  for (uint8_t curve = 0;
+       curve <= static_cast<uint8_t>(Pattern::KnotworkCurve::CLOVER); ++curve) {
+    HS_CONTEXT("knotwork_curve", static_cast<int>(curve));
+    params.curve = curve;
+    const auto prep = Model::prepare({}, params, {});
+    bool saw_covered = false;
+    bool saw_empty = false;
+    for (int i = 0; i < 192; ++i) {
+      const auto dir = math::fib_spiral(192, 0.37f, i);
+      const auto sample = Model::run({dir, 0.0f}, {}, params, prep);
+      HS_EXPECT_TRUE(sample.value >= 0.0f && sample.value <= 1.0f);
+      HS_EXPECT_TRUE(sample.coverage >= 0.0f && sample.coverage <= 1.0f);
+      saw_covered |= sample.coverage > 0.5f;
+      saw_empty |= sample.coverage == 0.0f;
+    }
+    HS_EXPECT_TRUE(saw_covered);
+    HS_EXPECT_TRUE(saw_empty);
+  }
+  params.curve = static_cast<uint8_t>(Pattern::KnotworkCurve::CELTIC);
+  for (uint8_t motif = 0;
+       motif <= static_cast<uint8_t>(Pattern::KnotworkMotif::HELIX_BRAID);
+       ++motif) {
+    HS_CONTEXT("knotwork_motif", static_cast<int>(motif));
+    params.motif = motif;
+    const auto prep = Model::prepare({}, params, {});
+    bool saw_covered = false;
+    bool saw_empty = false;
+    for (int i = 0; i < 192; ++i) {
+      const auto dir = math::fib_spiral(192, 0.37f, i);
+      const auto sample = Model::run({dir, 0.0f}, {}, params, prep);
+      HS_EXPECT_TRUE(sample.value >= 0.0f && sample.value <= 1.0f);
+      HS_EXPECT_TRUE(sample.coverage >= 0.0f && sample.coverage <= 1.0f);
+      saw_covered |= sample.coverage > 0.5f;
+      saw_empty |= sample.coverage == 0.0f;
+    }
+    HS_EXPECT_TRUE(saw_covered);
+    HS_EXPECT_TRUE(saw_empty);
+  }
+  params.motif = static_cast<uint8_t>(Pattern::KnotworkMotif::RINGED_STAR);
+  for (uint8_t profile = 0;
+       profile <= static_cast<uint8_t>(Pattern::KnotworkProfile::BEADED);
+       ++profile) {
+    HS_CONTEXT("knotwork_profile", static_cast<int>(profile));
+    params.profile = profile;
+    const auto prep = Model::prepare({}, params, {});
+    bool saw_covered = false;
+    bool saw_empty = false;
+    for (int i = 0; i < 192; ++i) {
+      const auto dir = math::fib_spiral(192, 0.37f, i);
+      const auto sample = Model::run({dir, 0.0f}, {}, params, prep);
+      HS_EXPECT_TRUE(sample.value >= 0.0f && sample.value <= 1.0f);
+      HS_EXPECT_TRUE(sample.coverage >= 0.0f && sample.coverage <= 1.0f);
+      saw_covered |= sample.coverage > 0.3f;
+      saw_empty |= sample.coverage == 0.0f;
+    }
+    HS_EXPECT_TRUE(saw_covered);
+    HS_EXPECT_TRUE(saw_empty);
+  }
+  params.profile = static_cast<uint8_t>(Pattern::KnotworkProfile::SOLID);
+  for (uint8_t sym = 0;
+       sym <= static_cast<uint8_t>(Pattern::KnotworkSymmetry::ZONAL); ++sym) {
+    HS_CONTEXT("knotwork_symmetry", static_cast<int>(sym));
+    params.symmetry = sym;
+    const auto prep = Model::prepare({}, params, {});
+    bool saw_covered = false;
+    bool saw_empty = false;
+    for (int i = 0; i < 192; ++i) {
+      const auto dir = math::fib_spiral(192, 0.37f, i);
+      const auto sample = Model::run({dir, 0.0f}, {}, params, prep);
+      HS_EXPECT_TRUE(sample.value >= 0.0f && sample.value <= 1.0f);
+      HS_EXPECT_TRUE(sample.coverage >= 0.0f && sample.coverage <= 1.0f);
+      saw_covered |= sample.coverage > 0.5f;
+      saw_empty |= sample.coverage == 0.0f;
+    }
+    HS_EXPECT_TRUE(saw_covered);
+    HS_EXPECT_TRUE(saw_empty);
+  }
 }
 
 /** @brief Consecutive isolated knotwork crossings alternate their top strand. */
@@ -1404,19 +1488,19 @@ inline void test_shader_chain_spherical_knotwork_crossings_alternate() {
               for (int j = 0; j < strand_count; ++j) {
                 if (j == i || shape.nested_returns(i, j))
                   continue;
-                for (int m = 0; m < STRAND_SEGMENTS; ++m) {
-                  const auto a = strands[i][m];
-                  const auto b = strands[i][m + 1];
-                  for (int n = 0; n < STRAND_SEGMENTS; ++n) {
+                for (int m = 0; m < strands[i].segments; ++m) {
+                  const auto a = strands[i].points[m];
+                  const auto b = strands[i].points[m + 1];
+                  for (int n = 0; n < strands[j].segments; ++n) {
                     const float local_t = crossing_parameter(
-                        a, b, strands[j][n], strands[j][n + 1]);
+                        a, b, strands[j].points[n], strands[j].points[n + 1]);
                     if (local_t < 0.0f)
                       continue;
                     const FacePoint2D point{a.x + (b.x - a.x) * local_t,
                                             a.y + (b.y - a.y) * local_t};
-                    const float t =
-                        (static_cast<float>(m) + local_t) * STRAND_STEP;
-                    const float other_t = dist_bezier(point, strands[j]).t;
+                    const float t = (static_cast<float>(m) + local_t) /
+                                    static_cast<float>(strands[i].segments);
+                    const float other_t = dist_polyline(point, strands[j]).t;
                     bool isolated = fabsf(t - other_t) > 1.0e-3f;
                     for (int edge = 0; edge < shape.sides; ++edge) {
                       const auto v = polygon.vertices[edge];
@@ -1427,7 +1511,7 @@ inline void test_shader_chain_spherical_knotwork_crossings_alternate() {
                     }
                     for (int k = 0; k < strand_count; ++k) {
                       if (k != i && k != j)
-                        isolated &= dist_bezier(point, strands[k]).dist >
+                        isolated &= dist_polyline(point, strands[k]).dist >
                                     prepared.outer * 1.5f + 0.01f;
                     }
                     int winner = -1;
@@ -1465,6 +1549,179 @@ inline void test_shader_chain_spherical_knotwork_crossings_alternate() {
       }
     }
     HS_EXPECT_GT(consecutive, 10);
+  }
+}
+
+/** @brief STRAND_ID and TOPOLOGY_ID are seam-free and classify loop symmetry. */
+inline void test_shader_chain_spherical_knotwork_strand_and_topology_ids() {
+  using namespace Pattern;
+  using namespace Pattern::knotwork_detail;
+
+  const auto check_seam_free = [](const SphereKnotwork::Params &params) {
+    const auto prepared = SphereKnotwork::prepare(params);
+    HS_EXPECT_TRUE(prepared.strand_ids != nullptr);
+    const auto &table = *prepared.table;
+    const auto &ids = *prepared.strand_ids;
+    const int bands = static_cast<int>(params.ports) + 1;
+    const bool twisted =
+        bands > 1 &&
+        (params.motif == static_cast<uint8_t>(KnotworkMotif::TWISTED_ROPE) ||
+         params.motif == static_cast<uint8_t>(KnotworkMotif::HELIX_BRAID));
+    for (uint8_t f = 0; f < table.face_count; ++f) {
+      const auto &shape = prepared.weaves[prepared.face_weave[f]].shape;
+      const uint16_t base = table.face_he_offset[f];
+      for (int s = 0; s < shape.sides; ++s) {
+        for (int b = 0; b < bands; ++b) {
+          const int skip = shape.skip_for(b);
+          const int out_edge = (s + skip) % shape.sides;
+          const PolygonEdgeTwin twin = table.twins[base + out_edge];
+          const int next_b = twisted ? (bands - 1 - b) : b;
+          const size_t cur =
+              (static_cast<size_t>(base) + static_cast<size_t>(s)) *
+                  static_cast<size_t>(bands) +
+              static_cast<size_t>(b);
+          const size_t nxt =
+              (static_cast<size_t>(table.face_he_offset[twin.face]) +
+               static_cast<size_t>(twin.edge)) *
+                  static_cast<size_t>(bands) +
+              static_cast<size_t>(next_b);
+          HS_EXPECT_EQ(ids.strand_ids[cur], ids.strand_ids[nxt]);
+        }
+      }
+    }
+    return ids.id_count;
+  };
+
+  SphereKnotwork::Params params;
+  params.weave = 1.0f;
+  params.seed = 7.0f;
+
+  // Every solid, port count, motif, and symmetry mode stays seam-free.
+  for (auto output : {KnotworkOutput::STRAND_ID, KnotworkOutput::TOPOLOGY_ID}) {
+    params.output = static_cast<uint8_t>(output);
+    for (uint8_t solid = 0;
+         solid <= static_cast<uint8_t>(KnotworkSolid::SNUB_DODECAHEDRON);
+         ++solid) {
+      params.solid = solid;
+      params.ports = static_cast<uint8_t>(KnotworkPorts::FOUR);
+      params.motif = static_cast<uint8_t>(KnotworkMotif::TWISTED_ROPE);
+      params.symmetry = static_cast<uint8_t>(KnotworkSymmetry::SYMMETRIC);
+      HS_EXPECT_GT(check_seam_free(params), uint16_t{0});
+    }
+    params.solid = static_cast<uint8_t>(KnotworkSolid::TRUNCATED_ICOSAHEDRON);
+    for (uint8_t ports = 0; ports <= static_cast<uint8_t>(KnotworkPorts::SIX);
+         ++ports) {
+      params.ports = ports;
+      for (uint8_t motif = 0;
+           motif <= static_cast<uint8_t>(KnotworkMotif::HELIX_BRAID); ++motif) {
+        params.motif = motif;
+        for (uint8_t sym = 0;
+             sym <= static_cast<uint8_t>(KnotworkSymmetry::ZONAL); ++sym) {
+          params.symmetry = sym;
+          HS_EXPECT_GT(check_seam_free(params), uint16_t{0});
+        }
+      }
+    }
+  }
+
+  // Cube 2-port parallel has 6 great-circle loops; dodecahedron has 12 5-loops;
+  // both collapse to 1 class under TOPOLOGY_ID.
+  params.ports = static_cast<uint8_t>(KnotworkPorts::TWO);
+  params.symmetry = static_cast<uint8_t>(KnotworkSymmetry::SYMMETRIC);
+  params.motif = static_cast<uint8_t>(KnotworkMotif::PARALLEL);
+  params.weave = 1.0f;
+  for (auto [solid, expected_loops] :
+       std::array{std::pair{KnotworkSolid::CUBE, uint16_t{6}},
+                  std::pair{KnotworkSolid::DODECAHEDRON, uint16_t{12}}}) {
+    params.solid = static_cast<uint8_t>(solid);
+    params.output = static_cast<uint8_t>(KnotworkOutput::STRAND_ID);
+    HS_EXPECT_EQ(check_seam_free(params), expected_loops);
+    params.output = static_cast<uint8_t>(KnotworkOutput::TOPOLOGY_ID);
+    HS_EXPECT_EQ(check_seam_free(params), uint16_t{1});
+    const auto prep = SphereKnotwork::prepare(params);
+    for (int i = 0; i < 64; ++i) {
+      const auto s = SphereKnotwork::sample(
+          SphereDirection::admit(math::fib_spiral(64, 0.37f, i)), prep);
+      if (s.coverage > 0.0f)
+        HS_EXPECT_EQ(s.value, 0.0f);
+    }
+  }
+
+  // Dodecahedron 4-port FRAMED_ROSETTE: 20 vertex loops + 12 star loops (2 classes).
+  params.solid = static_cast<uint8_t>(KnotworkSolid::DODECAHEDRON);
+  params.ports = static_cast<uint8_t>(KnotworkPorts::FOUR);
+  params.motif = static_cast<uint8_t>(KnotworkMotif::FRAMED_ROSETTE);
+  params.output = static_cast<uint8_t>(KnotworkOutput::STRAND_ID);
+  HS_EXPECT_EQ(check_seam_free(params), uint16_t{32});
+  params.output = static_cast<uint8_t>(KnotworkOutput::TOPOLOGY_ID);
+  HS_EXPECT_EQ(check_seam_free(params), uint16_t{2});
+
+  // Dodecahedron 6-port TWISTED_ROPE: center band vs outer braided pair (2 classes).
+  params.ports = static_cast<uint8_t>(KnotworkPorts::SIX);
+  params.motif = static_cast<uint8_t>(KnotworkMotif::TWISTED_ROPE);
+  params.output = static_cast<uint8_t>(KnotworkOutput::TOPOLOGY_ID);
+  HS_EXPECT_EQ(check_seam_free(params), uint16_t{2});
+
+  // Truncated icosahedron RINGED_STAR separates pentagon rings, hexagon rings, and weave.
+  params.solid = static_cast<uint8_t>(KnotworkSolid::TRUNCATED_ICOSAHEDRON);
+  params.ports = static_cast<uint8_t>(KnotworkPorts::TWO);
+  params.motif = static_cast<uint8_t>(KnotworkMotif::RINGED_STAR);
+  params.output = static_cast<uint8_t>(KnotworkOutput::TOPOLOGY_ID);
+  HS_EXPECT_GE(check_seam_free(params), uint16_t{3});
+  {
+    const auto prep = SphereKnotwork::prepare(params);
+    const auto &table = *prep.table;
+    const auto &ids = *prep.strand_ids;
+    uint16_t pent_ring = 0xFFFFu;
+    uint16_t hex_ring = 0xFFFFu;
+    for (uint8_t f = 0; f < table.face_count; ++f) {
+      if (table.faces[f].sides == 5) {
+        if (pent_ring == 0xFFFFu)
+          pent_ring = ids.ring_ids[f];
+        HS_EXPECT_EQ(ids.ring_ids[f], pent_ring);
+      } else if (table.faces[f].sides == 6) {
+        if (hex_ring == 0xFFFFu)
+          hex_ring = ids.ring_ids[f];
+        HS_EXPECT_EQ(ids.ring_ids[f], hex_ring);
+      }
+    }
+    HS_EXPECT_NE(pent_ring, hex_ring);
+  }
+
+  // Geometric seam check on TWISTED_ROPE: samples just either side of an edge port match.
+  params.solid = static_cast<uint8_t>(KnotworkSolid::DODECAHEDRON);
+  params.ports = static_cast<uint8_t>(KnotworkPorts::FOUR);
+  params.motif = static_cast<uint8_t>(KnotworkMotif::TWISTED_ROPE);
+  params.output = static_cast<uint8_t>(KnotworkOutput::STRAND_ID);
+  params.line_thickness = 0.08f;
+  params.line_softness = 0.01f;
+  {
+    const auto prep = SphereKnotwork::prepare(params);
+    const auto &table = *prep.table;
+    const auto face_ray = [&](uint8_t f, FacePoint2D pt) {
+      const auto &fr = table.faces[f];
+      auto ray = math::cross(fr.ex, fr.ey) +
+                 math::cross(fr.ey, fr.selector) * pt.x +
+                 math::cross(fr.selector, fr.ex) * pt.y;
+      if (math::dot(ray, fr.selector) < 0.0f)
+        ray = ray * -1.0f;
+      return SphereDirection::admit(ray.normalized());
+    };
+    const auto &poly = (*table.polygons)[5 - MIN_POLYGON_SIDES];
+    const PolygonEdgeTwin twin = table.twins[table.face_he_offset[0] + 0];
+    for (int slot = 0; slot < 4; ++slot) {
+      const FacePoint2D p_a = polygon_port(poly, 0, slot, 4);
+      const auto &n_a = poly.normals[0];
+      const FacePoint2D q_a{p_a.x + n_a.x * 0.01f, p_a.y + n_a.y * 0.01f};
+      const FacePoint2D p_b = polygon_port(poly, twin.edge, 3 - slot, 4);
+      const auto &n_b = poly.normals[twin.edge];
+      const FacePoint2D q_b{p_b.x + n_b.x * 0.01f, p_b.y + n_b.y * 0.01f};
+      const auto s_a = SphereKnotwork::sample(face_ray(0, q_a), prep);
+      const auto s_b = SphereKnotwork::sample(face_ray(twin.face, q_b), prep);
+      HS_EXPECT_GT(s_a.coverage, 0.9f);
+      HS_EXPECT_GT(s_b.coverage, 0.9f);
+      HS_EXPECT_NEAR(s_a.value, s_b.value, 1.0e-5f);
+    }
   }
 }
 
