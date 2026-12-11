@@ -145,6 +145,61 @@ palette_controls(const FieldSample &sample,
   return {palette_value(sample, state), palette_opacity(sample, state),
           palette_gain(sample, state)};
 }
+/** @brief Composites a foreground color over an underlay in straight alpha.
+ * @param top Foreground color with brightness gain already applied.
+ * @param under Background color with brightness gain already applied.
+ * @return Straight-alpha composite using `blend_alpha`. */
+HS_HOT_INLINE inline Color4 composite_over(const Color4 &top,
+                                           const Color4 &under) {
+  const float out_a = top.alpha + under.alpha * (1.0f - top.alpha);
+  if (out_a <= 1.0e-6f)
+    return Color4(Pixel(0, 0, 0), 0.0f);
+  const float weight = top.alpha / out_a;
+  return Color4(blend_alpha(weight)(under.color, top.color), out_a);
+}
+/** @brief Maps a two-layer field sample into a composited color carrier.
+ * @param sample Layered field sample with positive underlay coverage.
+ * @param state Palette controls and resources.
+ * @return Straight-alpha composite of foreground over underlay. */
+HS_HOT_FLASH_MEMBER inline ColorSample
+apply_generated_palette_layered(const LayeredFieldSample &sample,
+                                const GeneratedPaletteState &state) {
+  if (state.mapping.exact == static_cast<uint8_t>(PaletteMapping::LINEAR) &&
+      state.mapping_frequency == 1.0f && state.mapping_offset == 0.0f &&
+      state.brightness_envelope == BrightnessEnvelope::NONE &&
+      state.opacity_low == 1.0f && state.opacity_high == 1.0f) {
+    Color4 top = state.palette->get(sample.value);
+    top.alpha *= sample.coverage;
+    Color4 under = state.palette->get(sample.under_value());
+    under.alpha *= sample.under_coverage();
+    return ColorSample{
+        composite_over(top, under), sample, nullptr, sample.value, 0.0f, 1.0f};
+  }
+  const float top_v = palette_value(sample, state);
+  const float top_o = palette_opacity(sample, state);
+  const float top_g = palette_gain(sample, state);
+  Color4 top = state.palette->get(top_v);
+  top.alpha *= top_o;
+  if (top_g != 1.0f)
+    top.color = top.color * top_g;
+
+  const float uv = sample.under_value();
+  const float uc = sample.under_coverage();
+  const float under_v = palette_mapping_coordinate(
+      uv, state.mapping, state.mapping_frequency, state.mapping_offset);
+  const float under_o =
+      uc * hs::lerp(state.opacity_low, state.opacity_high, uv);
+  const float under_g =
+      brightness_envelope_gain(uv, state.brightness_envelope,
+                               state.brightness_bottom, state.brightness_top);
+  Color4 under = state.palette->get(under_v);
+  under.alpha *= under_o;
+  if (under_g != 1.0f)
+    under.color = under.color * under_g;
+
+  return ColorSample{
+      composite_over(top, under), sample, nullptr, top_v, 0.0f, 1.0f};
+}
 /** @brief Maps a sampled field into the color carrier.
  * @param sample Sampled field.
  * @param state Palette controls and resources.
@@ -155,6 +210,18 @@ apply_generated_palette(const FieldSample &sample,
   const auto controls = palette_controls(sample, state);
   return apply_palette_endpoint_impl(sample, state, controls.value,
                                      controls.opacity, controls.gain);
+}
+/** @brief Maps a layered field sample into the color carrier.
+ * @param sample Layered field sample.
+ * @param state Palette controls and resources.
+ * @return Straight-alpha composite when underlay is present, else base color. */
+HS_HOT_INLINE inline ColorSample
+apply_generated_palette(const LayeredFieldSample &sample,
+                        const GeneratedPaletteState &state) {
+  if (__builtin_expect(sample.has_underlay(), 0))
+    return apply_generated_palette_layered(sample, state);
+  return apply_generated_palette(static_cast<const FieldSample &>(sample),
+                                 state);
 }
 /** @brief Completes deferred color adjustments.
  * @param sample Color carrier.

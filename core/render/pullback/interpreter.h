@@ -1302,7 +1302,8 @@ private:
       input.path_length =
           hs::lerp(from.path_length, to.path_length, source_progress);
     }
-    ::new (out) FieldSample(runtime.finish_source(input, raw, params, ctx));
+    ::new (out)
+        LayeredFieldSample{runtime.finish_source(input, raw, params, ctx)};
   }
 
   void run_op(size_t index, const void *in, void *out, const FrameContext &ctx,
@@ -1317,13 +1318,13 @@ private:
         runtime.run(in, out, ctx, source_primary_params(), prepared);
         return;
       }
-      FieldSample from;
-      FieldSample to;
+      LayeredFieldSample from;
+      LayeredFieldSample to;
       runtime.run(in, &from, ctx, source_morph.from.data(), prepared);
       runtime.run(in, &to, ctx, source_morph.to.data(),
                   source_prepared_to.data());
-      ::new (out)
-          FieldSample(runtime.blend_source_fields(from, to, source_progress));
+      ::new (out) LayeredFieldSample{
+          runtime.blend_source_fields(from, to, source_progress)};
       return;
     }
     const auto &input = *std::launder(static_cast<const PlaneSample *>(in));

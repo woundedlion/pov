@@ -644,10 +644,17 @@ template <typename Model> struct ErasedAdapter {
    */
   static void run(const void *in, void *out, const FrameContext &ctx,
                   const void *params, const uint8_t *prepared) {
-    ::new (out) Output{Model::run(
-        *std::launder(static_cast<const Input *>(in)), ctx,
-        *std::launder(static_cast<const Params *>(params)),
-        *std::launder(reinterpret_cast<const Prepared *>(prepared)))};
+    if constexpr (std::is_same_v<Output, FieldSample>) {
+      ::new (out) LayeredFieldSample{Model::run(
+          *std::launder(static_cast<const Input *>(in)), ctx,
+          *std::launder(static_cast<const Params *>(params)),
+          *std::launder(reinterpret_cast<const Prepared *>(prepared)))};
+    } else {
+      ::new (out) Output{Model::run(
+          *std::launder(static_cast<const Input *>(in)), ctx,
+          *std::launder(static_cast<const Params *>(params)),
+          *std::launder(reinterpret_cast<const Prepared *>(prepared)))};
+    }
   }
 
   /** @brief Dispatches the model's raw planar sampling hook.

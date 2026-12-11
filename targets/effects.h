@@ -76,6 +76,7 @@
   X(Iridescence)                                                               \
   X(RiverStones)                                                               \
   X(Filigree)                                                                  \
+  X(Knotwork)                                                                  \
   X(HyperLattice)                                                              \
   X(AshCloud)                                                                  \
   X(KaleidoscopeMelt)                                                          \
@@ -167,6 +168,7 @@ template <template <int, int> class EffectT> constexpr int hs_cycle_seconds() {
   X(Iridescence)                                                               \
   X(RiverStones)                                                               \
   X(Filigree)                                                                  \
+  X(Knotwork)                                                                  \
   X(KaleidoscopeMelt)                                                          \
   X(ChromaticLichen)                                                           \
   X(MermaidSkin)                                                               \

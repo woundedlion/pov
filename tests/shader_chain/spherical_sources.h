@@ -1242,7 +1242,10 @@ inline void test_shader_chain_spherical_knotwork_policy() {
   using Model = In::Op::SampleSphericalKnotwork;
   using Fixture = SphericalSourceFrame<Model::Params>;
   using Binding = Fixture::Binding;
+  auto store = std::make_unique<PB::Source::SphereKnotworkStore>();
+  auto model_state = std::make_unique<Model::State>();
   typename Fixture::Frame frame{};
+  store->bind(frame);
   auto &params = frame.params.template get<"source">();
   params.seed = 11.0f;
   params.line_thickness = 0.11f;
@@ -1253,14 +1256,14 @@ inline void test_shader_chain_spherical_knotwork_policy() {
          output <= static_cast<uint8_t>(Pattern::KnotworkOutput::CELL_GLOW);
          ++output) {
       params.output = output;
-      const auto prepared = Model::prepare({}, params, {});
+      const auto prepared = Model::prepare({}, params, *model_state);
       const auto typed = Fixture::Stage::template prepare<Binding>(frame);
       for (const auto &view : sweep_views()) {
         const PB::SphereSample input{view, 0.25f};
         const auto actual = Model::run(input, {}, params, prepared);
         const auto composed =
             Fixture::Stage::template run<Binding>(input, frame, typed);
-        HS_EXPECT_TRUE(field_identical(actual, composed));
+        HS_EXPECT_TRUE(layered_field_identical(actual, composed));
         HS_EXPECT_TRUE(actual.value >= 0.0f && actual.value <= 1.0f);
         HS_EXPECT_TRUE(actual.coverage >= 0.0f && actual.coverage <= 1.0f);
         HS_EXPECT_EQ(actual.path_length, 0.25f);
@@ -1274,7 +1277,7 @@ inline void test_shader_chain_spherical_knotwork_policy() {
        ++solid) {
     HS_CONTEXT("knotwork_solid", static_cast<int>(solid));
     params.solid = solid;
-    const auto solid_prep = Model::prepare({}, params, {});
+    const auto solid_prep = Model::prepare({}, params, *model_state);
     const auto typed = Fixture::Stage::template prepare<Binding>(frame);
     bool saw_covered = false;
     bool saw_empty = false;
@@ -1284,7 +1287,7 @@ inline void test_shader_chain_spherical_knotwork_policy() {
       const auto sample = Model::run(input, {}, params, solid_prep);
       const auto composed =
           Fixture::Stage::template run<Binding>(input, frame, typed);
-      HS_EXPECT_TRUE(field_identical(sample, composed));
+      HS_EXPECT_TRUE(layered_field_identical(sample, composed));
       HS_EXPECT_TRUE(sample.value >= 0.0f && sample.value <= 1.0f);
       HS_EXPECT_TRUE(sample.coverage >= 0.0f && sample.coverage <= 1.0f);
       saw_covered |= sample.coverage > 0.5f;
@@ -1321,11 +1324,11 @@ inline void test_shader_chain_spherical_knotwork_policy() {
   params.output = static_cast<uint8_t>(Pattern::KnotworkOutput::RIBBONS);
   float order_diffs[3] = {0.0f, 0.0f, 0.0f};
   params.weave = 0.0f;
-  const auto prep0 = Model::prepare({}, params, {});
+  const auto prep0 = Model::prepare({}, params, *model_state);
   params.weave = 0.5f;
-  const auto prep1 = Model::prepare({}, params, {});
+  const auto prep1 = Model::prepare({}, params, *model_state);
   params.weave = 1.0f;
-  const auto prep2 = Model::prepare({}, params, {});
+  const auto prep2 = Model::prepare({}, params, *model_state);
   for (int i = 0; i < 128; ++i) {
     const auto dir = math::fib_spiral(128, 0.23f, i);
     const float c0 = Model::run({dir, 0.0f}, {}, params, prep0).coverage;
@@ -1344,7 +1347,7 @@ inline void test_shader_chain_spherical_knotwork_policy() {
        ports <= static_cast<uint8_t>(Pattern::KnotworkPorts::SIX); ++ports) {
     HS_CONTEXT("knotwork_ports", static_cast<int>(ports));
     params.ports = ports;
-    const auto port_prep = Model::prepare({}, params, {});
+    const auto port_prep = Model::prepare({}, params, *model_state);
     bool saw_covered = false;
     bool saw_empty = false;
     for (int i = 0; i < 256; ++i) {
@@ -1369,7 +1372,7 @@ inline void test_shader_chain_spherical_knotwork_policy() {
        curve <= static_cast<uint8_t>(Pattern::KnotworkCurve::CLOVER); ++curve) {
     HS_CONTEXT("knotwork_curve", static_cast<int>(curve));
     params.curve = curve;
-    const auto prep = Model::prepare({}, params, {});
+    const auto prep = Model::prepare({}, params, *model_state);
     bool saw_covered = false;
     bool saw_empty = false;
     for (int i = 0; i < 192; ++i) {
@@ -1389,7 +1392,7 @@ inline void test_shader_chain_spherical_knotwork_policy() {
        ++motif) {
     HS_CONTEXT("knotwork_motif", static_cast<int>(motif));
     params.motif = motif;
-    const auto prep = Model::prepare({}, params, {});
+    const auto prep = Model::prepare({}, params, *model_state);
     bool saw_covered = false;
     bool saw_empty = false;
     for (int i = 0; i < 192; ++i) {
@@ -1409,7 +1412,7 @@ inline void test_shader_chain_spherical_knotwork_policy() {
        ++profile) {
     HS_CONTEXT("knotwork_profile", static_cast<int>(profile));
     params.profile = profile;
-    const auto prep = Model::prepare({}, params, {});
+    const auto prep = Model::prepare({}, params, *model_state);
     bool saw_covered = false;
     bool saw_empty = false;
     for (int i = 0; i < 192; ++i) {
@@ -1428,7 +1431,7 @@ inline void test_shader_chain_spherical_knotwork_policy() {
        sym <= static_cast<uint8_t>(Pattern::KnotworkSymmetry::ZONAL); ++sym) {
     HS_CONTEXT("knotwork_symmetry", static_cast<int>(sym));
     params.symmetry = sym;
-    const auto prep = Model::prepare({}, params, {});
+    const auto prep = Model::prepare({}, params, *model_state);
     bool saw_covered = false;
     bool saw_empty = false;
     for (int i = 0; i < 192; ++i) {
@@ -1474,10 +1477,11 @@ inline void test_shader_chain_spherical_knotwork_crossings_alternate() {
             const auto &face = prepared.table->faces[0];
             const auto &polygon =
                 (*prepared.table->polygons)[face.sides - MIN_POLYGON_SIDES];
-            const auto &face_weave = prepared.weaves[prepared.face_weave[0]];
+            const auto &face_weave = *prepared.weaves[prepared.face_weave[0]];
             const auto &shape = face_weave.shape;
             const int strand_count = shape.sides * shape.bands;
-            const auto strands = face_weave.centerlines(polygon);
+            FaceWeave::Lines strands{};
+            face_weave.fill_centerlines(polygon, strands);
 
             for (int i = 0; i < strand_count; ++i) {
               struct Visit {
@@ -1568,7 +1572,7 @@ inline void test_shader_chain_spherical_knotwork_strand_and_topology_ids() {
         (params.motif == static_cast<uint8_t>(KnotworkMotif::TWISTED_ROPE) ||
          params.motif == static_cast<uint8_t>(KnotworkMotif::HELIX_BRAID));
     for (uint8_t f = 0; f < table.face_count; ++f) {
-      const auto &shape = prepared.weaves[prepared.face_weave[f]].shape;
+      const auto &shape = prepared.weaves[prepared.face_weave[f]]->shape;
       const uint16_t base = table.face_he_offset[f];
       for (int s = 0; s < shape.sides; ++s) {
         for (int b = 0; b < bands; ++b) {
@@ -1723,6 +1727,72 @@ inline void test_shader_chain_spherical_knotwork_strand_and_topology_ids() {
       HS_EXPECT_NEAR(s_a.value, s_b.value, 1.0e-5f);
     }
   }
+}
+
+/** @brief Overlapping knotwork strands composite RGB via blend_alpha rather than scalar midpoint. */
+inline void test_shader_chain_knotwork_overlapping_strands_blend_rgb() {
+  using Model = In::Op::SampleSphericalKnotwork;
+  Model::Params params{};
+  params.solid = static_cast<uint8_t>(Pattern::KnotworkSolid::DODECAHEDRON);
+  params.ports = static_cast<uint8_t>(Pattern::KnotworkPorts::SIX);
+  params.motif = static_cast<uint8_t>(Pattern::KnotworkMotif::TWISTED_ROPE);
+  params.weave = 1.0f;
+  params.line_thickness = 0.08f;
+  params.line_softness = 0.08f;
+  params.output = static_cast<uint8_t>(Pattern::KnotworkOutput::TOPOLOGY_ID);
+  auto model_state = std::make_unique<Model::State>();
+  const auto prepared = Model::prepare({}, params, *model_state);
+
+  // Find a sphere ray on a soft crossing fringe between band 0 and band 1.
+  PB::LayeredFieldSample overlap{};
+  bool found = false;
+  for (int i = 0; i < 4096 && !found; ++i) {
+    const auto dir = math::fib_spiral(4096, 0.41f, i);
+    const auto s = Model::run({dir, 0.0f}, {}, params, prepared);
+    if (s.under_coverage() > 0.05f && s.coverage > 0.05f &&
+        s.coverage < 0.95f &&
+        ((s.value < 0.2f && s.under_value() > 0.8f) ||
+         (s.value > 0.8f && s.under_value() < 0.2f))) {
+      overlap = s;
+      found = true;
+    }
+  }
+  HS_EXPECT_TRUE(found);
+
+  // Palette: 0.0 = pure red, 0.5 = pure green, 1.0 = pure blue.
+  // True RGB over-blending of red and blue must keep green == 0.
+  struct ThreeBandPalette {
+    Color4 get(float t) const {
+      if (t < 0.25f)
+        return Color4(Pixel(65535, 0, 0), 1.0f);
+      if (t < 0.75f)
+        return Color4(Pixel(0, 65535, 0), 1.0f);
+      return Color4(Pixel(0, 0, 65535), 1.0f);
+    }
+  };
+  alignas(std::max_align_t)
+      uint8_t storage[BakedPalette::required_arena_bytes()];
+  Arena arena(storage, sizeof(storage));
+  BakedPaletteStorage baked;
+  baked.bake(arena, ThreeBandPalette{});
+  const BakedPalette view = baked;
+  PB::Color::GeneratedPaletteState state{};
+  state.mapping.exact = static_cast<uint8_t>(PB::Color::PaletteMapping::LINEAR);
+  state.palette = &view;
+  state.mapping_frequency = 1.0f;
+  state.opacity_low = 1.0f;
+  state.opacity_high = 1.0f;
+  state.brightness_bottom = 1.0f;
+  state.brightness_top = 1.0f;
+
+  const auto color_sample = PB::Color::apply_generated_palette(overlap, state);
+  const Color4 finished = PB::Color::finish(color_sample);
+  const float expected_alpha =
+      overlap.coverage + overlap.under_coverage() * (1.0f - overlap.coverage);
+  HS_EXPECT_NEAR(finished.alpha, expected_alpha, 1.0e-5f);
+  HS_EXPECT_EQ(finished.color.g, uint16_t{0});
+  HS_EXPECT_GT(finished.color.r, uint16_t{0});
+  HS_EXPECT_GT(finished.color.b, uint16_t{0});
 }
 
 /** @brief Checks that matching quad-edge strand centers share a sphere ray.

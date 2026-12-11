@@ -254,7 +254,8 @@ struct GeneratedPaletteCore {
    * @param prepared Prepared endpoints.
    * @param previous Selects the retained endpoint.
    * @return Color carrier. */
-  static ColorSample apply_endpoint(const FieldSample &sample,
+  template <typename FieldT = FieldSample>
+  static ColorSample apply_endpoint(const FieldT &sample,
                                     const Prepared &prepared, bool previous) {
     if constexpr (TEMPORAL)
       return apply_generated_palette(sample, previous ? prepared.previous
@@ -268,11 +269,21 @@ struct GeneratedPaletteCore {
    * @param sample Shared field coordinates.
    * @param prepared Prepared endpoints.
    * @return Retained endpoint followed by current endpoint. */
+  template <typename FieldT = FieldSample>
   static std::pair<ColorSample, ColorSample>
-  apply_pair(const FieldSample &sample, const Prepared &prepared)
+  apply_pair(const FieldT &sample, const Prepared &prepared)
     requires TEMPORAL
   {
     const auto &state = prepared.current;
+    if constexpr (std::is_same_v<FieldT, LayeredFieldSample>) {
+      if (__builtin_expect(sample.has_underlay(), 0)) {
+        const auto current = apply_generated_palette_layered(sample, state);
+        if (prepared.previous.palette == state.palette)
+          return {current, current};
+        return {apply_generated_palette_layered(sample, prepared.previous),
+                current};
+      }
+    }
     const auto controls = palette_controls(sample, state);
     if constexpr (LAB_CACHE) {
       const auto endpoint = [&](const GeneratedPaletteState &endpoint_state)
@@ -318,11 +329,15 @@ struct GeneratedPaletteCore {
    * @param prepared Prepared endpoint controls and cache view.
    * @param output Receives the cached color carrier.
    * @return Whether the cache supplied the base. */
-  HS_HOT_INLINE static bool apply_shared_base(const FieldSample &sample,
+  template <typename FieldT = FieldSample>
+  HS_HOT_INLINE static bool apply_shared_base(const FieldT &sample,
                                               const Prepared &prepared,
                                               ColorSample &output)
     requires(TEMPORAL && LAB_CACHE)
   {
+    if constexpr (std::is_same_v<FieldT, LayeredFieldSample>)
+      if (__builtin_expect(sample.has_underlay(), 0))
+        return false;
     if (!shared_base_ready(prepared))
       return false;
     apply_shared_base_ready(sample, prepared, output);
@@ -584,8 +599,8 @@ public:
    * @param sample Field coordinates.
    * @param prepared Prepared endpoints.
    * @return Color carrier. */
-  static ColorSample apply(const FieldSample &sample,
-                           const Prepared &prepared) {
+  template <typename FieldT = FieldSample>
+  static ColorSample apply(const FieldT &sample, const Prepared &prepared) {
     return apply_endpoint(sample, prepared, false);
   }
 };

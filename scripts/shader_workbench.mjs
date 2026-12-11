@@ -10,6 +10,7 @@ export const OPERATOR_CATALOG_VERSION = 2;
 export const PLANAR_SOURCE_OPERATOR = 'sample.planar.v1';
 export const FIXED_TESSELLATION_OPERATOR = 'sample.tessellation.v3';
 export const TILING_OPERATOR = 'sample.spherical-tiling.v1';
+export const KNOTWORK_OPERATOR = 'sample.spherical-knotwork.v1';
 const CUBED_SPHERE_OPERATOR = 'project.cubed-sphere.v1';
 
 export function supportsExplicitSourceMorph(operator) {
@@ -1587,7 +1588,7 @@ export function hasLiveComposedTopology(slot, field, catalog, { authoredTopology
   if (!authoredTopology) return false;
   if (slot.operator === CUBED_SPHERE_OPERATOR && field === 'solid') return false;
   if (['sample.spherical-noise.v1', 'sample.spherical-cells.v1', 'sample.spherical-truchet.v1',
-    'sample.spherical-knotwork.v1', TILING_OPERATOR].includes(slot.operator)) return true;
+    KNOTWORK_OPERATOR, TILING_OPERATOR].includes(slot.operator)) return true;
   if (slot.operator.startsWith('sample.')) return ['basis', 'weight-mode', 'coverage-mode'].includes(field);
   if (slot.operator === 'warp.affine.v4') return field !== 'path-length';
   return slot.operator !== 'sphere.rotate.v2';

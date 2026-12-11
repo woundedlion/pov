@@ -249,9 +249,9 @@ template <typename State> struct GeneratedPalette : ApproximationDefaults {
    * @param prepared Prepared endpoints.
    * @param previous Selects the retained endpoint.
    * @return Color carrier. */
-  template <typename FrameState>
+  template <typename FrameState, typename FieldT = FieldSample>
   HS_HOT_INLINE static ColorSample
-  apply_endpoint(const FieldSample &sample, const FrameState &frame,
+  apply_endpoint(const FieldT &sample, const FrameState &frame,
                  const Prepared &prepared, bool previous) {
     (void)frame;
     return Core::apply_endpoint(sample, prepared, previous);
@@ -262,9 +262,9 @@ template <typename State> struct GeneratedPalette : ApproximationDefaults {
    * @param frame Frame context.
    * @param prepared Prepared endpoints.
    * @return Retained endpoint followed by current endpoint. */
-  template <typename FrameState>
+  template <typename FrameState, typename FieldT = FieldSample>
   HS_HOT_INLINE static std::pair<ColorSample, ColorSample>
-  apply_pair(const FieldSample &sample, const FrameState &frame,
+  apply_pair(const FieldT &sample, const FrameState &frame,
              const Prepared &prepared)
     requires TEMPORAL
   {
@@ -278,9 +278,9 @@ template <typename State> struct GeneratedPalette : ApproximationDefaults {
    * @param prepared Prepared endpoint controls and cache view.
    * @param output Receives the cached color carrier.
    * @return Whether the cache supplied the base. */
-  template <typename FrameState>
+  template <typename FrameState, typename FieldT = FieldSample>
   HS_HOT_INLINE static bool
-  apply_shared_base(const FieldSample &sample, const FrameState &frame,
+  apply_shared_base(const FieldT &sample, const FrameState &frame,
                     const Prepared &prepared, ColorSample &output)
     requires(TEMPORAL && LAB_CACHE)
   {
@@ -358,8 +358,8 @@ template <typename State> struct GeneratedPalette : ApproximationDefaults {
    * @param frame Frame context.
    * @param prepared Prepared endpoints.
    * @return Color carrier. */
-  template <typename FrameState>
-  HS_HOT_INLINE static ColorSample apply(const FieldSample &sample,
+  template <typename FrameState, typename FieldT = FieldSample>
+  HS_HOT_INLINE static ColorSample apply(const FieldT &sample,
                                          const FrameState &frame,
                                          const Prepared &prepared) {
     (void)frame;

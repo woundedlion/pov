@@ -124,6 +124,7 @@ namespace effect_identities {
   X(KaleidoscopeStainedGlass, "kaleidoscope-stained-glass",                    \
     "kaleidoscope-stained-glass")                                              \
   X(KaleidoscopeMelt, "kaleidoscope-melt", "kaleidoscope-melt")                \
+  X(Knotwork, "knotwork", "knotwork")                                          \
   X(LiquidWindows, "liquid-windows", "liquid-windows")                         \
   X(MermaidSkin, "mermaid-skin", "mermaid-skin")                               \
   X(MeshFeedback, "mesh-feedback", "MeshFeedback")                             \

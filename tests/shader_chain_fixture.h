@@ -351,6 +351,16 @@ inline bool field_identical(const PB::FieldSample &a,
          float_identical(a.path_length, b.path_length);
 }
 
+/** @brief Compares layered field carriers exactly. */
+inline bool layered_field_identical(const PB::LayeredFieldSample &a,
+                                    const PB::LayeredFieldSample &b) {
+  static_assert(sizeof(PB::LayeredFieldSample) == 7 * sizeof(float));
+  return field_identical(static_cast<const PB::FieldSample &>(a),
+                         static_cast<const PB::FieldSample &>(b)) &&
+         a.under_value_q16 == b.under_value_q16 &&
+         a.under_coverage_q16 == b.under_coverage_q16;
+}
+
 /** @brief Whether @p s is finite with direction squared length greater than 0.25. */
 inline bool carrier_live(const PB::SphereSample &s) {
   return std::isfinite(s.dir.x) && std::isfinite(s.dir.y) &&
@@ -596,9 +606,16 @@ template <typename OutCarrier, typename InCarrier>
 OutCarrier run_entry(In::ChainProgram &program, const In::FrameContext &ctx,
                      size_t index, const InCarrier &input) {
   alignas(In::SLOT_ALIGN) uint8_t out[In::SLOT_SIZE];
-  program.ops()[index].op->runtime.run(&input, out, ctx,
-                                       program.param_block(index),
-                                       program.prepared_block(index));
+  if constexpr (std::is_same_v<InCarrier, PB::FieldSample>) {
+    const PB::LayeredFieldSample staged{input};
+    program.ops()[index].op->runtime.run(&staged, out, ctx,
+                                         program.param_block(index),
+                                         program.prepared_block(index));
+  } else {
+    program.ops()[index].op->runtime.run(&input, out, ctx,
+                                         program.param_block(index),
+                                         program.prepared_block(index));
+  }
   if constexpr (std::is_same_v<OutCarrier, Color4>)
     return PB::finish_color_sample(
         *std::launder(reinterpret_cast<PB::ColorSample *>(out)));

@@ -25,7 +25,8 @@
     "liquid-windows": "liquid_windows.shader.json",
     "iridescence": "iridescence.shader.json",
     "river-stones": "river_stones.shader.json",
-    "filigree": "filigree.shader.json"
+    "filigree": "filigree.shader.json",
+    "knotwork": "knotwork.shader.json"
   },
   "product_group": {
     "id": "shader-collection",
@@ -130,6 +131,10 @@
       {
         "effect_id": "filigree",
         "display_name": "Filigree"
+      },
+      {
+        "effect_id": "knotwork",
+        "display_name": "Knotwork"
       }
     ]
   }

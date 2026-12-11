@@ -97,6 +97,7 @@ constexpr std::array IDENTITY_GOLDENS{
                    "kaleidoscope-stained-glass", 0x458439924D917BF4ULL},
     IdentityGolden{"KaleidoscopeMelt", "kaleidoscope-melt", "kaleidoscope-melt",
                    0x1F4DF039F490227BULL},
+    IdentityGolden{"Knotwork", "knotwork", "knotwork", 2127565803062002155ULL},
     IdentityGolden{"LiquidWindows", "liquid-windows", "liquid-windows",
                    0xEB260CB9713C6EFFULL},
     IdentityGolden{"MermaidSkin", "mermaid-skin", "mermaid-skin",

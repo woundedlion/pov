@@ -135,6 +135,7 @@ g5_ship)
   run Iridescence profile 60 32
   run RiverStones profile 105 32
   run Filigree profile 105 16
+  run Knotwork profile 210 16
   ;;
 g6_ship)
   run KaleidoscopeHexOil profile 105 16

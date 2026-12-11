@@ -1406,8 +1406,8 @@ void check_planar_morph_across_lattices() {
             input, block,
             *reinterpret_cast<const Source::Prepared *>(prepared));
         crossed = {input, raw, block.weight_mode};
-        ::new (out)
-            PB::FieldSample(Source::finish_source(input, raw, block, ctx));
+        ::new (out) PB::LayeredFieldSample{
+            Source::finish_source(input, raw, block, ctx)};
       };
     }
   const auto blocks = std::make_unique<TemporalBlocks>();

@@ -472,6 +472,85 @@ struct SphericalKnotworkSourceParams : Pattern::SphereKnotworkParams {
 static_assert(field_ids_unique<SphericalKnotworkSourceParams>());
 static_assert(field_defaults_in_range<SphericalKnotworkSourceParams>());
 
+/** @brief Persistent LRU crossing, Sector-0 grid, and prepared-recipe store
+ *         for spherical knotwork. */
+class SphereKnotworkStore {
+public:
+  /** @brief Constructs an empty knotwork store. */
+  HS_FLASH_MEMBER SphereKnotworkStore() {}
+
+  /** @brief Whether two parameter sets share the dynamic cache.
+   * @return Always true so preset crossfades keep using the store. */
+  static constexpr bool same_geometry(const SphericalKnotworkSourceParams &,
+                                      const SphericalKnotworkSourceParams &) {
+    return true;
+  }
+
+  /** @brief Pre-warms the prepared weave and grid cache for @p params.
+   * @param params Live knotwork parameters.
+   * @return True when @p params missed the cache and rebuilt a slot. */
+  HS_FLASH_MEMBER bool refresh(const SphericalKnotworkSourceParams &params) {
+    bool rebuilt = false;
+    (void)prepare_impl(params, rebuilt);
+    return rebuilt;
+  }
+
+  /** @brief Resolves or builds a cached Prepared recipe inside the store.
+   * @param params Live knotwork parameters.
+   * @return Borrowed reference valid until two more distinct recipes prepare. */
+  HS_FLASH_MEMBER const Pattern::SphereKnotwork::Prepared &
+  prepare(const SphericalKnotworkSourceParams &params) const {
+    bool rebuilt = false;
+    return prepare_impl(params, rebuilt);
+  }
+
+  /** @brief Points a frame at this store.
+   * @tparam Frame Composed frame state.
+   * @param frame Frame to bind. */
+  template <typename Frame> void bind(Frame &frame) const {
+    frame.source_store = this;
+  }
+
+private:
+  static constexpr size_t SLOTS = 2; ///< Both endpoints across a crossfade.
+
+  struct Slot {
+    SphericalKnotworkSourceParams params{};
+    Pattern::SphereKnotwork::Prepared prepared{};
+    uint32_t tick = 0;
+    bool valid = false;
+  };
+
+  HS_FLASH_MEMBER const Pattern::SphereKnotwork::Prepared &
+  prepare_impl(const SphericalKnotworkSourceParams &params,
+               bool &rebuilt) const {
+    size_t victim = 0;
+    for (size_t i = 0; i < SLOTS; ++i) {
+      if (slots[i].valid && slots[i].params == params) {
+        slots[i].tick = ++clock;
+        rebuilt = false;
+        return slots[i].prepared;
+      }
+      if (slots[i].tick < slots[victim].tick)
+        victim = i;
+    }
+    Slot &dst = slots[victim];
+    dst.params = params;
+    dst.tick = ++clock;
+    dst.valid = true;
+    dst.prepared.reset(params, crossings, solids, &grids, &strand_ids);
+    rebuilt = true;
+    return dst.prepared;
+  }
+
+  mutable Pattern::knotwork_detail::FaceWeaveCache crossings{};
+  mutable Pattern::knotwork_detail::SectorGridCache grids{};
+  mutable Pattern::knotwork_detail::StrandIdCache strand_ids{};
+  mutable Pattern::knotwork_detail::PolygonSolidCache solids{};
+  mutable std::array<Slot, SLOTS> slots{};
+  mutable uint32_t clock = 0;
+};
+
 /** @brief Fill topology gate of the cell-primitive controls. */
 inline constexpr TopologyGate TESSELLATION_CELLS_GATE{
     "fill", live_values(Pattern::TessellationFill::CELLS)};
@@ -1075,9 +1154,15 @@ template <typename State> struct SphericalTruchet : ApproximationDefaults {
 /** @brief Spherical 2-port polygon knotwork over Platonic/Archimedean solids.
  * @tparam State Provider of spherical knotwork parameters. */
 template <typename State> struct SphericalKnotwork : ApproximationDefaults {
-  using Binding = typename State::Binding;            ///< Bound pipeline.
-  using FrameState = typename State::FrameState;      ///< Current frame.
-  using Prepared = Pattern::SphereKnotwork::Prepared; ///< Immutable controls.
+  static constexpr bool LAYERED = true;          ///< Emits optional underlay.
+  using Binding = typename State::Binding;       ///< Bound pipeline.
+  using FrameState = typename State::FrameState; ///< Current frame.
+
+  /** @brief Lightweight handle to the store-cached prepared knotwork recipe. */
+  struct Prepared {
+    const Pattern::SphereKnotwork::Prepared *view =
+        nullptr; ///< Store-owned prepared recipe.
+  };
 
   /** @brief Whether the provider supplies the canonical knotwork recipe.
    * @tparam CandidateBinding Binding being checked. */
@@ -1089,24 +1174,32 @@ template <typename State> struct SphericalKnotwork : ApproximationDefaults {
             State::params(frame));
       };
 
-  /** @brief Prepares the source's immutable controls.
+  /** @brief Resolves the column's cached knotwork controls from the source store.
    * @param frame Current frame.
-   * @return Immutable knotwork pattern. */
+   * @return Borrowed handle to the store-owned prepared recipe. */
   static Prepared prepare(const FrameState &frame) {
-    return Pattern::SphereKnotwork::prepare(State::params(frame));
+    HS_CHECK(frame.source_store != nullptr,
+             "spherical knotwork: missing source store");
+    return {&static_cast<const SphereKnotworkStore *>(frame.source_store)
+                 ->prepare(State::params(frame))};
   }
 
   /** @brief Samples the knotwork field value and alpha coverage.
    * @param input Sphere direction and carried path length.
    * @param frame Current frame.
-   * @param prepared Immutable knotwork pattern.
+   * @param prepared Borrowed handle to the store-owned knotwork recipe.
    * @return Field sample with inward-faded coverage. */
-  static FieldSample sample(const SphereSample &input, const FrameState &frame,
-                            const Prepared &prepared) {
+  static LayeredFieldSample sample(const SphereSample &input,
+                                   const FrameState &frame,
+                                   const Prepared &prepared) {
     (void)frame;
     const auto sampled = Pattern::SphereKnotwork::sample(
-        Pattern::SphereDirection::admit(input.dir), prepared);
-    return {sampled.value, sampled.coverage, input.dir, input.path_length};
+        Pattern::SphereDirection::from_unit(input.dir), *prepared.view);
+    LayeredFieldSample out{sampled.value, sampled.coverage, input.dir,
+                           input.path_length};
+    if (sampled.under_coverage > 0.0f)
+      out.set_underlay(sampled.under_value, sampled.under_coverage);
+    return out;
   }
 };
 

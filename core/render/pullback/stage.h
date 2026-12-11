@@ -139,17 +139,24 @@ transfer(const FieldSample &input, float value) {
 }
 
 /**
- * @brief Multiplies @p factor into the accumulated coverage.
+ * @brief Multiplies @p factor into the accumulated coverage (and optional
+ *        underlay coverage).
+ * @tparam FieldT Field carrier type (`FieldSample` or `LayeredFieldSample`).
  * @param input Field carrier.
  * @param factor Coverage factor in [0, 1].
  * @return @p input with the scaled coverage.
  */
-__attribute__((always_inline)) inline FieldSample
-coverage(const FieldSample &input, float factor) {
+template <typename FieldT = FieldSample>
+__attribute__((always_inline)) inline FieldT coverage(const FieldT &input,
+                                                      float factor) {
   HS_AUDIT_CHECK(factor >= 0.0f && factor <= 1.0f,
                  "field coverage factor must remain in [0, 1]");
-  FieldSample output = input;
+  FieldT output = input;
   output.coverage = input.coverage * factor;
+  if constexpr (std::is_same_v<FieldT, LayeredFieldSample>) {
+    if (__builtin_expect(input.has_underlay(), 0))
+      output.under_coverage_q16 = frac_to_q16(input.under_coverage() * factor);
+  }
   return output;
 }
 
@@ -822,11 +829,16 @@ private:
  * @tparam SourcePolicyT Source policy over SphereSample.
  */
 template <typename SourcePolicyT>
-struct SampleSphere
-    : Contract<SampleSphere<SourcePolicyT>, SphereSample, FieldSample>,
-      Detail::PreparedStage<SampleSphere<SourcePolicyT>> {
+    struct SampleSphere : Contract < SampleSphere<SourcePolicyT>,
+    SphereSample, std::conditional_t < requires {
+  requires SourcePolicyT::LAYERED;
+}, LayeredFieldSample, FieldSample >>,
+    Detail::PreparedStage<SampleSphere<SourcePolicyT>> {
   using Policies = std::tuple<SourcePolicyT>; ///< Policies the stage binds.
   using SourcePolicy = SourcePolicyT;         ///< The scalar source policy.
+  using OutputCarrier = std::conditional_t<requires {
+    requires SourcePolicyT::LAYERED;
+  }, LayeredFieldSample, FieldSample>;
 
   /**
    * @brief Whether `SourcePolicyT::sample` is callable on a SphereSample under
@@ -839,7 +851,7 @@ struct SampleSphere
                                      typename Binding::FrameState>() ||
       Detail::sample_policy_callable<SourcePolicyT, SphereSample,
                                      typename Binding::FrameState,
-                                     FieldSample>();
+                                     OutputCarrier>();
 
   /**
    * @brief Samples the spherical source and seeds the field carrier.
@@ -850,8 +862,8 @@ struct SampleSphere
    * @return Sampled field and coverage.
    */
   template <typename Binding>
-  __attribute__((always_inline)) static FieldSample
-  run(const SphereSample &input, const typename Binding::FrameState &frame,
+  __attribute__((always_inline)) static OutputCarrier run(
+      const SphereSample &input, const typename Binding::FrameState &frame,
       const Detail::PolicyPrepared<SourcePolicyT, typename Binding::FrameState>
           &prepared) {
     using Instrumentation = typename Binding::Instrumentation;
@@ -863,8 +875,8 @@ struct SampleSphere
       else
         return SourcePolicyT::sample(input, frame);
     }();
-    const FieldSample output = [&] {
-      if constexpr (std::same_as<decltype(raw), const FieldSample>)
+    const OutputCarrier output = [&] {
+      if constexpr (std::same_as<decltype(raw), const OutputCarrier>)
         return raw;
       else
         return Kernel::sample(input, raw);
@@ -903,9 +915,9 @@ struct Transfer : Contract<Transfer<TransferPolicyT>, FieldSample, FieldSample>,
    * @param prepared This frame's `prepare` result.
    * @return The carrier with the new value.
    */
-  template <typename Binding>
-  __attribute__((always_inline)) static FieldSample
-  run(const FieldSample &input, const typename Binding::FrameState &frame,
+  template <typename Binding, typename FieldT = FieldSample>
+  __attribute__((always_inline)) static FieldT
+  run(const FieldT &input, const typename Binding::FrameState &frame,
       const Detail::PolicyPrepared<TransferPolicyT,
                                    typename Binding::FrameState> &prepared) {
     using Instrumentation = typename Binding::Instrumentation;
@@ -916,7 +928,20 @@ struct Transfer : Contract<Transfer<TransferPolicyT>, FieldSample, FieldSample>,
       value = TransferPolicyT::apply(input.value, frame, prepared);
     else
       value = TransferPolicyT::apply(input.value, frame);
-    const FieldSample output = Kernel::transfer(input, value);
+    FieldT output = input;
+    output.value = value;
+    if constexpr (std::is_same_v<FieldT, LayeredFieldSample>) {
+      if (__builtin_expect(input.has_underlay(), 0)) {
+        float under_val;
+        if constexpr (Detail::PolicyPrepares<TransferPolicyT,
+                                             typename Binding::FrameState>)
+          under_val =
+              TransferPolicyT::apply(input.under_value(), frame, prepared);
+        else
+          under_val = TransferPolicyT::apply(input.under_value(), frame);
+        output.under_value_q16 = frac_to_q16(under_val);
+      }
+    }
     Instrumentation::template span<ProfileEvent::MATERIAL>(start);
     return output;
   }
@@ -957,9 +982,9 @@ struct ApplyCoverage
    * @param prepared This frame's `prepare` result.
    * @return The carrier with the scaled coverage.
    */
-  template <typename Binding>
-  __attribute__((always_inline)) static FieldSample
-  run(const FieldSample &input, const typename Binding::FrameState &frame,
+  template <typename Binding, typename FieldT = FieldSample>
+  __attribute__((always_inline)) static FieldT
+  run(const FieldT &input, const typename Binding::FrameState &frame,
       const Detail::PolicyPrepared<CoveragePolicyT,
                                    typename Binding::FrameState> &prepared) {
     using Instrumentation = typename Binding::Instrumentation;
@@ -970,7 +995,7 @@ struct ApplyCoverage
       factor = CoveragePolicyT::apply(input.value, frame, prepared);
     else
       factor = CoveragePolicyT::apply(input.value, frame);
-    const FieldSample output = Kernel::coverage(input, factor);
+    const FieldT output = Kernel::coverage(input, factor);
     Instrumentation::template span<ProfileEvent::MATERIAL>(start);
     return output;
   }
@@ -1000,9 +1025,9 @@ struct Colorize : Contract<Colorize<ColorPolicyT>, FieldSample, ColorSample>,
    * @param prepared Prepared policy state.
    * @param output Receives the cached color carrier.
    * @return Whether the policy supplied a base. */
-  template <typename Binding>
+  template <typename Binding, typename FieldT = FieldSample>
   __attribute__((always_inline)) static bool run_shared_base(
-      const FieldSample &input, const typename Binding::FrameState &frame,
+      const FieldT &input, const typename Binding::FrameState &frame,
       const Detail::PolicyPrepared<ColorPolicyT, typename Binding::FrameState>
           &prepared,
       ColorSample &output)
@@ -1035,9 +1060,9 @@ struct Colorize : Contract<Colorize<ColorPolicyT>, FieldSample, ColorSample>,
    * @param prepared This frame's `prepare` result.
    * @return Straight-alpha color.
    */
-  template <typename Binding>
+  template <typename Binding, typename FieldT = FieldSample>
   __attribute__((always_inline)) static ColorSample
-  run(const FieldSample &input, const typename Binding::FrameState &frame,
+  run(const FieldT &input, const typename Binding::FrameState &frame,
       const Detail::PolicyPrepared<ColorPolicyT, typename Binding::FrameState>
           &prepared) {
     using Instrumentation = typename Binding::Instrumentation;
@@ -1062,9 +1087,9 @@ struct Colorize : Contract<Colorize<ColorPolicyT>, FieldSample, ColorSample>,
    * @param frame Frame state.
    * @param prepared Prepared color policy.
    * @return Final straight-alpha color. */
-  template <typename Binding>
+  template <typename Binding, typename FieldT = FieldSample>
   HS_HOT_INLINE static Color4 run_final(
-      const FieldSample &input, const typename Binding::FrameState &frame,
+      const FieldT &input, const typename Binding::FrameState &frame,
       const Detail::PolicyPrepared<ColorPolicyT, typename Binding::FrameState>
           &prepared)
     requires(Detail::apply_policy_callable<ColorPolicyT, FieldSample, Color4,
@@ -1079,9 +1104,9 @@ struct Colorize : Contract<Colorize<ColorPolicyT>, FieldSample, ColorSample>,
    * @param prepared Prepared policy state.
    * @param previous Selects retained resources.
    * @return Color carrier. */
-  template <typename Binding>
+  template <typename Binding, typename FieldT = FieldSample>
   static ColorSample run_endpoint(
-      const FieldSample &input, const typename Binding::FrameState &frame,
+      const FieldT &input, const typename Binding::FrameState &frame,
       const Detail::PolicyPrepared<ColorPolicyT, typename Binding::FrameState>
           &prepared,
       bool previous) {
@@ -1102,9 +1127,9 @@ struct Colorize : Contract<Colorize<ColorPolicyT>, FieldSample, ColorSample>,
    * @param frame Frame context.
    * @param prepared Prepared policy state.
    * @return Retained endpoint followed by current endpoint. */
-  template <typename Binding>
+  template <typename Binding, typename FieldT = FieldSample>
   __attribute__((always_inline)) static auto
-  run_pair(const FieldSample &input, const typename Binding::FrameState &frame,
+  run_pair(const FieldT &input, const typename Binding::FrameState &frame,
            const Detail::PolicyPrepared<ColorPolicyT,
                                         typename Binding::FrameState> &prepared)
     requires requires { ColorPolicyT::apply_pair(input, frame, prepared); }

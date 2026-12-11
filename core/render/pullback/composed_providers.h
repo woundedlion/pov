@@ -116,9 +116,9 @@ template <typename ParamsT, bool PhaseNoise = false> struct FrameState {
       nullptr; ///< Runtime-owned immutable reflection matrices.
   const uint8_t *dodecahedral_faces =
       nullptr; ///< Runtime-owned face-major classifiers.
-  /// Runtime-owned tiling edge store, or null; its type is the stored
+  /// Runtime-owned source store, or null; its type is the stored
   /// source's SourceStoreFor store.
-  const void *sphere_tiling = nullptr;
+  const void *source_store = nullptr;
 };
 
 /** @brief Column-sampled context with retained color resources.

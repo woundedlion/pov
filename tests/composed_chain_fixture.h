@@ -7,6 +7,7 @@
  */
 #pragma once
 
+#include "core/math/spherical.h"
 #include "core/render/pullback/fields.h"
 #include "tests/composed_effect/document_values.h"
 #include "tests/shader_chain_fixture.h"
@@ -247,12 +248,18 @@ void verify_export(size_t preset, int channel_tolerance, float alpha_tolerance,
   program.prepare(context);
   const auto prepared = FX::RenderPipeline::prepare(own);
   size_t visible = 0;
-  for (const auto &view : sweep_views()) {
+  const auto check_view = [&](const math::Vector &view) {
     const auto expected = FX::shade(view, prepared);
     const auto actual = program.evaluate(view, context);
     expect_color_within(actual, expected, channel_tolerance, alpha_tolerance);
     visible += expected.alpha > 0.0f &&
                (expected.color.r || expected.color.g || expected.color.b);
+  };
+  for (const auto &view : sweep_views())
+    check_view(view);
+  if (visible == 0u) {
+    for (int i = 0; i < 64; ++i)
+      check_view(math::fib_spiral(64, 0.41f, i));
   }
   HS_EXPECT_GT(visible, 0u);
   after_static(program, context, own, effect, channel_tolerance,

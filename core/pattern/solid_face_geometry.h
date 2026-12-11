@@ -12,6 +12,7 @@
 #include <cstdint>
 
 #include "core/mesh/mesh.h"
+#include "core/platform/attributes.h"
 
 namespace Pattern::solid_face_detail {
 
@@ -29,8 +30,8 @@ struct FacePlane {
  * @param sides Number of vertices on the face.
  * @return Outward face plane and its selector.
  */
-inline FacePlane face_plane(const PolyMesh &mesh, size_t face_start,
-                            uint8_t sides) {
+HS_FLASH_MEMBER inline FacePlane face_plane(const PolyMesh &mesh,
+                                            size_t face_start, uint8_t sides) {
   math::Vector center(0.0f, 0.0f, 0.0f);
   for (uint8_t k = 0; k < sides; ++k)
     center = center + mesh.vertices[mesh.faces[face_start + k]];
@@ -60,7 +61,7 @@ inline FacePlane face_plane(const PolyMesh &mesh, size_t face_start,
  * @return Pair count, or zero if the selectors are not fully paired.
  */
 template <typename SelectorAt, size_t PAIR_CAP>
-inline uint8_t pair_antipodal_selectors(
+HS_FLASH_MEMBER inline uint8_t pair_antipodal_selectors(
     SelectorAt selector_at, size_t num_faces,
     std::array<std::array<uint8_t, 2>, PAIR_CAP> &antipodes) {
   if ((num_faces & 1u) != 0u)

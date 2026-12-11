@@ -183,7 +183,7 @@ public:
    * @tparam Frame Composed frame state.
    * @param frame Frame to bind. */
   template <typename Frame> void bind(Frame &frame) const {
-    frame.sphere_tiling = this;
+    frame.source_store = this;
   }
 
   /** @brief Bytes the built geometry occupies.
@@ -323,7 +323,7 @@ public:
    * @tparam Frame Composed frame state.
    * @param frame Frame to bind. */
   template <typename Frame> void bind(Frame &frame) const {
-    frame.sphere_tiling = this;
+    frame.source_store = this;
   }
 
 protected:
@@ -505,10 +505,10 @@ template <typename State> struct CompactTilingEdges : ApproximationDefaults {
    * @return The stored edges, or none without a store. */
   static Prepared prepare(const FrameState &frame) {
     const auto &params = State::params(frame);
-    return {frame.sphere_tiling ? static_cast<const SphereTilingCompactStore *>(
-                                      frame.sphere_tiling)
-                                      ->edges()
-                                : SphereTilingAnyEdgeView{},
+    return {frame.source_store ? static_cast<const SphereTilingCompactStore *>(
+                                     frame.source_store)
+                                     ->edges()
+                               : SphereTilingAnyEdgeView{},
             SphereTilingEdgeBand(params.line_thickness, params.line_softness)};
   }
 
@@ -554,7 +554,7 @@ template <typename State> struct MorphTilingEdges : ApproximationDefaults {
    * @return The column's endpoints. */
   static Prepared prepare(const FrameState &frame) {
     const auto *store =
-        static_cast<const SphereTilingEndpoints *>(frame.sphere_tiling);
+        static_cast<const SphereTilingEndpoints *>(frame.source_store);
     const auto resolve = [&](const SphericalTilingSourceParams &params,
                              SphereTilingAnyEdgeView &edges,
                              SphereTilingEdgeBand &band) {

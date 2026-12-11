@@ -27,9 +27,9 @@ namespace Op {
 
 /** @brief Shared shape of the stateless FIELD endomorphisms. */
 template <typename ParamsT> struct FieldEndoModel : StatelessModel {
-  using Input = FieldSample;  ///< FIELD in.
-  using Output = FieldSample; ///< FIELD out.
-  using Params = ParamsT;     ///< The transfer's param family.
+  using Input = LayeredFieldSample;  ///< FIELD in.
+  using Output = LayeredFieldSample; ///< FIELD out.
+  using Params = ParamsT;            ///< The transfer's param family.
   struct Prepared {};
 
   /** @brief Empty prepared block. @return `{}`. */
@@ -44,9 +44,15 @@ struct TransferRidge : FieldEndoModel<Transfer::NoValueParams> {
   static constexpr const char *ID = "field.transfer.ridge.v2";
   static constexpr const char *NAME = "Ridge Transfer";
 
-  static FieldSample run(const FieldSample &input, const FrameContext &,
-                         const Params &, const Prepared &) {
-    return Kernel::transfer(input, math::unit_bell(input.value));
+  static LayeredFieldSample run(const LayeredFieldSample &input,
+                                const FrameContext &, const Params &,
+                                const Prepared &) {
+    LayeredFieldSample output = input;
+    output.value = math::unit_bell(input.value);
+    if (__builtin_expect(input.has_underlay(), 0))
+      output.under_value_q16 =
+          frac_to_q16(math::unit_bell(input.under_value()));
+    return output;
   }
 };
 
@@ -58,11 +64,16 @@ struct TransferIsoContour : FieldEndoModel<IsoContourChainParams> {
   static constexpr const char *ID = "field.transfer.iso-contour.v2";
   static constexpr const char *NAME = "Iso Contour";
 
-  static FieldSample run(const FieldSample &input, const FrameContext &,
-                         const Params &params, const Prepared &) {
-    return Kernel::transfer(
-        input,
-        Transfer::iso_contour(input.value, params.iso_level, params.iso_width));
+  static LayeredFieldSample run(const LayeredFieldSample &input,
+                                const FrameContext &, const Params &params,
+                                const Prepared &) {
+    LayeredFieldSample output = input;
+    output.value =
+        Transfer::iso_contour(input.value, params.iso_level, params.iso_width);
+    if (__builtin_expect(input.has_underlay(), 0))
+      output.under_value_q16 = frac_to_q16(Transfer::iso_contour(
+          input.under_value(), params.iso_level, params.iso_width));
+    return output;
   }
 };
 
@@ -74,11 +85,16 @@ struct TransferSmoothBands : FieldEndoModel<SmoothBandsChainParams> {
   static constexpr const char *ID = "field.transfer.smooth-bands.v2";
   static constexpr const char *NAME = "Smooth Bands";
 
-  static FieldSample run(const FieldSample &input, const FrameContext &,
-                         const Params &params, const Prepared &) {
-    return Kernel::transfer(input, Transfer::smooth_bands(input.value,
-                                                          params.band_count,
-                                                          params.band_phase));
+  static LayeredFieldSample run(const LayeredFieldSample &input,
+                                const FrameContext &, const Params &params,
+                                const Prepared &) {
+    LayeredFieldSample output = input;
+    output.value = Transfer::smooth_bands(input.value, params.band_count,
+                                          params.band_phase);
+    if (__builtin_expect(input.has_underlay(), 0))
+      output.under_value_q16 = frac_to_q16(Transfer::smooth_bands(
+          input.under_value(), params.band_count, params.band_phase));
+    return output;
   }
 };
 
@@ -90,8 +106,9 @@ struct CoverageValueCutout : FieldEndoModel<ValueCutoutChainParams> {
   static constexpr const char *ID = "field.coverage.value-cutout.v2";
   static constexpr const char *NAME = "Value Cutout";
 
-  static FieldSample run(const FieldSample &input, const FrameContext &,
-                         const Params &params, const Prepared &) {
+  static LayeredFieldSample run(const LayeredFieldSample &input,
+                                const FrameContext &, const Params &params,
+                                const Prepared &) {
     return Kernel::coverage(
         input, ValueCoverage::value_cutout(input.value, params.cutout_threshold,
                                            params.cutout_softness));

@@ -30,6 +30,7 @@
 #include "effects/KaleidoscopeMelt.h"
 #include "effects/KaleidoscopeSmooth.h"
 #include "effects/KaleidoscopeStainedGlass.h"
+#include "effects/Knotwork.h"
 #include "effects/LiquidWindows.h"
 #include "effects/MermaidSkin.h"
 #include "effects/Millefiori.h"

@@ -304,11 +304,17 @@ struct SourcePolicyFor<Source::SphericalTruchetSourceParams, B> {
       SourceProvider<B, Source::SphericalTruchetSourceParams>>;
 };
 
-/** @brief Spherical 2-port polygon knotwork source. @tparam B Frame binding. */
+/** @brief Spherical polygon knotwork source. @tparam B Frame binding. */
 template <typename B>
 struct SourcePolicyFor<Source::SphericalKnotworkSourceParams, B> {
   using Type = Source::SphericalKnotwork<
       SourceProvider<B, Source::SphericalKnotworkSourceParams>>;
+};
+
+/** @brief The runtime keeps the Knotwork source's crossing and grid caches. */
+template <> struct SourceStoreFor<Source::SphericalKnotworkSourceParams> {
+  using Type =
+      Source::SphereKnotworkStore; ///< Persistent crossing and grid store.
 };
 
 /** @brief Authored source topology. @tparam B Frame binding. */

@@ -247,7 +247,7 @@ prepare_generated_palette(const FrameContext &ctx,
 struct ColorizeGeneratedPaletteV4 : ValueStateModel<ColorClockState> {
   static constexpr const char *ID = "colorize.generated-palette.v4";
   static constexpr const char *NAME = "Generated Palette";
-  using Input = FieldSample;
+  using Input = LayeredFieldSample;
   using Output = ColorSample;
   using Params = GeneratedPaletteParams;
   using Prepared = Color::GeneratedPaletteState;
@@ -269,7 +269,7 @@ struct ColorizeGeneratedPaletteV4 : ValueStateModel<ColorClockState> {
                           const State &state) {
     return prepare_generated_palette(ctx, params, state);
   }
-  static ColorSample run(const FieldSample &input, const FrameContext &,
+  static ColorSample run(const LayeredFieldSample &input, const FrameContext &,
                          const Params &, const Prepared &prepared) {
     return Color::apply_generated_palette(input, prepared);
   }

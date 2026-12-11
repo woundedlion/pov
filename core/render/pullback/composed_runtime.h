@@ -434,7 +434,15 @@ public:
           [&frame, basis = column_basis(frame, x)](float sine, float cosine) {
             return RenderPipeline::shade_column(sine, cosine, frame, basis);
           };
-    else
+    else if constexpr (SpecT::FACTORED_SPHERE_COLUMNS) {
+      typename RenderPipeline::ColumnBasis basis;
+      RenderPipeline::rotation_column_basis(
+          frame, math::TrigLUT<W, H>::cos_theta(x),
+          math::TrigLUT<W, H>::sin_theta[x], basis.equator, basis.up);
+      return [&frame, basis](float sine, float cosine) {
+        return RenderPipeline::shade_rotated_column(sine, cosine, frame, basis);
+      };
+    } else
       return [&frame](const math::Vector &view) {
         return Derived::shade(view, frame);
       };

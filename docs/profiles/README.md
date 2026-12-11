@@ -1,12 +1,12 @@
 # On-device effect profiles — Teensy 4.0, segmented mode
 
-On-device timing for the **44 effects in the Phantasm image**, captured on
+On-device timing for the **45 effects in the Phantasm image**, captured on
 bench-attached Teensy 4.0 boards with the real segmented POV driver
 (`POVSegmented<288, 4, 480>`), DMA LEDs, and live flywheel/DMA ISRs. Each display window uses one 288×144 image quadrant (about 10,368 pixels).
 MeshFeedback renders the full 41,472-pixel canvas for feedback. The 62.5 ms
 display window makes cadence quantize to 16, 8, 5.3 fps, and below.
 
-Shipping reports cover all 44 effects with 44 completed captures.
+Shipping reports cover all 45 effects with 45 completed captures.
 
 Recorded capture revisions retain their original IDs. The
 [source revision crosswalk](source_revisions.json) preserves each one-to-one
@@ -75,6 +75,7 @@ The earlier [bidirectional Filigree capture](shipping/profile_filigree_bidirecti
 | [IslamicStars](shipping/profile_islamicstars_teensy_2026-11-20.md) / [O3](O3/profile_islamicstars_teensy_2026-11-17.md) § ● | `is_timeline_step`<br>worst: dodecahedron_hk35_ambo_hk62_ambo_relax_hk42, 58.986 ms / 16 fps | 🟢 58.986 (16) | 16.611 | 🟢 57.095 (16) | 🟢 0/4880 (0.00%) | 🟢 0/4895 (0.00%) | +28,528 B | +9,456 B | COM3 | 306 | ship 2026-11-20 15:00<br>O3 2026-11-17 10:34 |
 | [RiverStones](shipping/profile_riverstones_teensy_2026-11-20.md) § ● | `fx_shader_draw`<br>worst: river-stones → river-stones-2, 58.139 ms / 16 fps | 🟢 58.139 (2) | 69.048 | — | 🟢 0/1670 (0.00%) | — | — | — | COM3 | 105 | ship 2026-11-20 15:27 |
 | [ShapeShifter](shipping/profile_shapeshifter_teensy_2026-11-20.md) / [O3](O3/profile_shapeshifter_teensy_2026-09-25.md) § ● | `ss_draw_all`<br>worst: 8, 56.029 ms / 16 fps | 🟢 56.029 (9) | 76.265 | 🟢 60.05 (9) | 🟢 0/4289 (0.00%) | 🟢 0/2457 (0.00%) | +29,288 B | +24,496 B | COM4 | 269 | ship 2026-11-20 15:33<br>O3 2026-09-25 07:29 |
+| [Knotwork](shipping/profile_knotwork_teensy_2026-12-11.md) § | `fx_shader_draw`<br>worst: `icosidodec-gothic` (5), 44.470 ms/f / 16 fps | 🟢 55.995 (5) | 70.753 | — | 🟢 0/3335 (0.00%) | — | — | — | COM4 | 210 | ship 2026-12-11 07:58 |
 | [MeshFeedback](shipping/profile_meshfeedback_teensy_2026-11-20.md) / [O3](O3/profile_meshfeedback_teensy_2026-08-26.md) § ● | `mf_feedback_flush`<br>worst: WigglingWormhole, 55.879 ms / 16 fps | 🟢 55.879 (12) | 6.551 | 🟢 58.32 (13) | 🟢 0/2886 (0.00%) | 🟢 0/6688 (0%) | +34,144 B | +21,776 B | COM4 | 181 | ship 2026-11-20 15:40<br>O3 2026-08-26 02:10 |
 | [AshCloud](shipping/profile_ashcloud_teensy_2026-11-20.md) / [O3](O3/profile_ashcloud_teensy_2026-08-26.md) ● | `fx_shader_draw` | 🟢 55.513 | 83.423 | 🔴 79.81 | 🟢 0/950 (0.00%) | 🔴 544/544 (100%) | +16,608 B | +12,112 B | COM3 | 60 | ship 2026-11-20 14:53<br>O3 2026-08-26 02:45 |
 | [HopfFibration](shipping/profile_hopffibration_teensy_2026-11-20.md) / [O3](O3/profile_hopffibration_teensy_2026-08-26.md) ● | `hf_render_trails` | 🟢 55.490 | 0.672 | 🟢 46.52 | 🟢 0/945 (0.00%) | 🟢 0/1088 (0%) | +19,616 B | +18,272 B | COM4 | 60 | ship 2026-11-20 16:15<br>O3 2026-08-26 01:27 |

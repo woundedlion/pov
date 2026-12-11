@@ -20,6 +20,7 @@ export const SHADER_DOCUMENT_EFFECTS = Object.freeze([
   'kaleidoscope-melt',
   'kaleidoscope-smooth',
   'kaleidoscope-stained-glass',
+  'knotwork',
   'liquid-windows',
   'mermaid-skin',
   'millefiori',
@@ -31,5 +32,6 @@ export const SHADER_DOCUMENT_PROMOTION_OPTIONS = Object.freeze({
   'filigree': Object.freeze({ authoredTopology: true, authoredPalette: true }),
   'involution': Object.freeze({ authoredTopology: true, authoredPalette: true }),
   'iridescence': Object.freeze({ authoredPalette: true }),
+  'knotwork': Object.freeze({ authoredTopology: true, authoredPalette: true }),
   'river-stones': Object.freeze({ authoredPalette: true }),
 });

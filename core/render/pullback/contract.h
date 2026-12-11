@@ -147,6 +147,45 @@ struct FieldSample {
   float path_length; ///< Accumulated path length.
 };
 
+/** @brief Rank-2 carrier with an optional Q16 underlay layer. */
+struct LayeredFieldSample : FieldSample {
+  uint16_t under_value_q16 = 0; ///< Optional underlay value in [0, 65535].
+  uint16_t under_coverage_q16 =
+      0; ///< Optional underlay coverage in [0, 65535].
+
+  constexpr LayeredFieldSample() = default;
+  constexpr LayeredFieldSample(const FieldSample &base) : FieldSample(base) {}
+  constexpr LayeredFieldSample(float val, float cov, const math::Vector &s,
+                               float pl, uint16_t uv = 0, uint16_t uc = 0)
+      : FieldSample{val, cov, s, pl}, under_value_q16(uv),
+        under_coverage_q16(uc) {}
+
+  /** @return Whether a non-zero underlay layer is carried. */
+  HS_HOT_INLINE constexpr bool has_underlay() const {
+    return under_coverage_q16 != 0u;
+  }
+  /** @return Underlay field value in [0, 1]. */
+  HS_HOT_INLINE float under_value() const {
+    return static_cast<float>(under_value_q16) * (1.0f / 65535.0f);
+  }
+  /** @return Underlay alpha coverage in [0, 1]. */
+  HS_HOT_INLINE float under_coverage() const {
+    return static_cast<float>(under_coverage_q16) * (1.0f / 65535.0f);
+  }
+  /** @brief Encodes an underlay layer into Q16 storage.
+   * @param val Underlay field value in [0, 1].
+   * @param cov Underlay alpha coverage in [0, 1]. */
+  HS_HOT_INLINE void set_underlay(float val, float cov) {
+    if (cov <= 0.0f) {
+      under_value_q16 = 0u;
+      under_coverage_q16 = 0u;
+      return;
+    }
+    under_value_q16 = frac_to_q16(val);
+    under_coverage_q16 = frac_to_q16(cov);
+  }
+};
+
 /** @brief Rank-3 color with sampling coordinates and deferred adjustments. */
 struct ColorSample {
   Color4 color;      ///< Straight-alpha color.
@@ -430,9 +469,11 @@ template <typename T, typename List> struct FamilyRank;
  * @tparam Carriers The ordered carriers. */
 template <typename T, typename... Carriers>
 struct FamilyRank<T, TypeList<Carriers...>> {
-  /// The rank.
+  /// The rank (`LayeredFieldSample` shares `FieldSample`'s rank).
   static constexpr size_t VALUE = [] {
-    constexpr bool MATCHES[] = {std::is_same_v<T, Carriers>...};
+    using Normalized = std::conditional_t<std::is_same_v<T, LayeredFieldSample>,
+                                          FieldSample, T>;
+    constexpr bool MATCHES[] = {std::is_same_v<Normalized, Carriers>...};
     for (size_t index = 0; index < sizeof...(Carriers); ++index)
       if (MATCHES[index])
         return index;
@@ -970,12 +1011,22 @@ template <typename Derived, typename InputT, typename OutputT> struct Contract {
      * @param frame Per-frame state.
      * @param prepared State from `prepare`.
      * @return Output carrier. */
-    HS_HOT_INLINE static Output run(const Input &input, const FrameState &frame,
-                                    const Prepared &prepared)
+    template <typename In = Input>
+      requires(std::is_same_v<In, Input> ||
+               (std::is_same_v<Input, FieldSample> &&
+                std::is_same_v<In, LayeredFieldSample>))
+    HS_HOT_INLINE static std::conditional_t<
+        std::is_same_v<Output, FieldSample> &&
+            std::is_same_v<In, LayeredFieldSample>,
+        LayeredFieldSample, Output>
+    run(const In &input, const FrameState &frame, const Prepared &prepared)
       requires requires {
         {
           Derived::template run<BindingT>(input, frame, prepared)
-        } -> std::same_as<Output>;
+        } -> std::same_as<
+            std::conditional_t<std::is_same_v<Output, FieldSample> &&
+                                   std::is_same_v<In, LayeredFieldSample>,
+                               LayeredFieldSample, Output>>;
       }
     {
       return Derived::template run<BindingT>(input, frame, prepared);
@@ -986,7 +1037,11 @@ template <typename Derived, typename InputT, typename OutputT> struct Contract {
      * @param frame Frame context.
      * @param prepared Prepared descriptor state.
      * @return Final straight-alpha color. */
-    HS_HOT_INLINE static Color4 run_final(const Input &input,
+    template <typename In = Input>
+      requires(std::is_same_v<In, Input> ||
+               (std::is_same_v<Input, FieldSample> &&
+                std::is_same_v<In, LayeredFieldSample>))
+    HS_HOT_INLINE static Color4 run_final(const In &input,
                                           const FrameState &frame,
                                           const Prepared &prepared)
       requires requires {
@@ -1002,10 +1057,16 @@ template <typename Derived, typename InputT, typename OutputT> struct Contract {
      * @param prepared Prepared state.
      * @param previous Selects retained resources.
      * @return Output carrier. */
-    HS_HOT_INLINE static Output run_endpoint(const Input &input,
-                                             const FrameState &frame,
-                                             const Prepared &prepared,
-                                             bool previous) {
+    template <typename In = Input>
+      requires(std::is_same_v<In, Input> ||
+               (std::is_same_v<Input, FieldSample> &&
+                std::is_same_v<In, LayeredFieldSample>))
+    HS_HOT_INLINE static std::conditional_t<
+        std::is_same_v<Output, FieldSample> &&
+            std::is_same_v<In, LayeredFieldSample>,
+        LayeredFieldSample, Output>
+    run_endpoint(const In &input, const FrameState &frame,
+                 const Prepared &prepared, bool previous) {
       if constexpr (requires {
                       Derived::template run_endpoint<BindingT>(
                           input, frame, prepared, previous);
@@ -1057,8 +1118,12 @@ template <typename Derived, typename InputT, typename OutputT> struct Contract {
      * @param prepared Descriptor state.
      * @param output Receives the cached base on success.
      * @return Whether the descriptor supplied a shared base. */
+    template <typename In = Input>
+      requires(std::is_same_v<In, Input> ||
+               (std::is_same_v<Input, FieldSample> &&
+                std::is_same_v<In, LayeredFieldSample>))
     HS_HOT_INLINE static bool
-    run_shared_base(const Input &input, const FrameState &frame,
+    run_shared_base(const In &input, const FrameState &frame,
                     const Prepared &prepared, ColorSample &output)
       requires requires {
         Derived::template run_shared_base<BindingT>(input, frame, prepared,
@@ -1074,8 +1139,11 @@ template <typename Derived, typename InputT, typename OutputT> struct Contract {
      * @param frame Frame context.
      * @param prepared Prepared descriptor state.
      * @return Retained endpoint followed by current endpoint. */
-    HS_HOT_INLINE static auto run_pair(const Input &input,
-                                       const FrameState &frame,
+    template <typename In = Input>
+      requires(std::is_same_v<In, Input> ||
+               (std::is_same_v<Input, FieldSample> &&
+                std::is_same_v<In, LayeredFieldSample>))
+    HS_HOT_INLINE static auto run_pair(const In &input, const FrameState &frame,
                                        const Prepared &prepared)
       requires requires {
         Derived::template run_pair<BindingT>(input, frame, prepared);
@@ -1391,7 +1459,9 @@ protected:
   run_children(const In &input, const FrameState &frame,
                const Prepared &prepared, bool previous = false) {
     using Current = ChildAt<Index>;
-    static_assert(std::is_same_v<In, typename Current::Input>,
+    static_assert(std::is_same_v<In, typename Current::Input> ||
+                      (std::is_same_v<In, LayeredFieldSample> &&
+                       std::is_same_v<typename Current::Input, FieldSample>),
                   "pullback pipeline: stage input mismatch");
     const auto output =
         run_node_endpoint<Current, Index>(input, frame, prepared, previous);
@@ -1641,8 +1711,12 @@ private:
   template <size_t... Is>
   static consteval bool adjacent(std::index_sequence<Is...>) {
     return (
-        std::is_same_v<typename std::tuple_element_t<Is, Tuple>::Output,
-                       typename std::tuple_element_t<Is + 1, Tuple>::Input> &&
+        (std::is_same_v<typename std::tuple_element_t<Is, Tuple>::Output,
+                        typename std::tuple_element_t<Is + 1, Tuple>::Input> ||
+         (std::is_same_v<typename std::tuple_element_t<Is, Tuple>::Output,
+                         LayeredFieldSample> &&
+          std::is_same_v<typename std::tuple_element_t<Is + 1, Tuple>::Input,
+                         FieldSample>)) &&
         ...);
   }
 
@@ -2686,8 +2760,11 @@ public:
                                              const FrameState &ctx,
                                              const PreparedTuple &prepared) {
     using CurrentNode = NodeAt<Index>;
-    static_assert(std::is_same_v<Input, typename CurrentNode::Input>,
-                  "pullback pipeline: stage input mismatch");
+    static_assert(
+        std::is_same_v<Input, typename CurrentNode::Input> ||
+            (std::is_same_v<Input, LayeredFieldSample> &&
+             std::is_same_v<typename CurrentNode::Input, FieldSample>),
+        "pullback pipeline: stage input mismatch");
     if constexpr (std::is_same_v<typename CurrentNode::Output, ColorSample> &&
                   !std::is_same_v<Input, ColorSample> &&
                   requires { ctx.temporal.fraction; })
@@ -2913,6 +2990,26 @@ public:
     return Core::template shade_stack<1, true>(
         SphereSample{sine * basis.equator + cosine * basis.up, 0.0f}, frame.ctx,
         frame.prepared, column);
+  }
+
+  /** @brief Shades one row of a camera-rotated meridian without a modulation
+   *         stack.
+   * @param sine Sine of the polar angle.
+   * @param cosine Cosine of the polar angle.
+   * @param frame Prepared column.
+   * @param basis Camera-rotated meridian.
+   * @return Color for the premultiplying raster. */
+  HS_HOT_FLASH_MEMBER static Color4
+  shade_rotated_column(float sine, float cosine, const Frame &frame,
+                       const ColumnBasis &basis)
+    requires(ROTATION_COLUMNS && !LINEAR_COLUMNS)
+  {
+    const SphereSample rotated{sine * basis.equator + cosine * basis.up, 0.0f};
+    if constexpr (Core::has_fused_final_color() ||
+                  Core::has_direct_final_color())
+      return Core::template shade_stage<1>(rotated, frame.ctx, frame.prepared);
+    else
+      return Core::template finish_stage<1>(rotated, frame.ctx, frame.prepared);
   }
 
   /** @brief Prepares a meridian's linear rotation prefix.

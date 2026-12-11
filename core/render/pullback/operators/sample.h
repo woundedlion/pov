@@ -596,9 +596,15 @@ struct SampleSphericalTruchet : StatelessModel {
   }
 };
 
-/** @brief Instance-local crossing cache for spherical knotwork. */
+/** @brief Instance-local crossing and segment-grid cache for spherical knotwork. */
 struct SphericalKnotworkState {
-  mutable Pattern::knotwork_detail::FaceWeaveCache crossings; ///< Weave orders.
+  mutable Pattern::knotwork_detail::FaceWeaveCache
+      crossings{}; ///< Weave orders.
+  mutable Pattern::knotwork_detail::SectorGridCache
+      grids{}; ///< Sector-0 grids.
+  mutable Pattern::knotwork_detail::StrandIdCache strand_ids{}; ///< Strand ids.
+  mutable Pattern::knotwork_detail::PolygonSolidCache
+      solids{}; ///< Solid tables.
 };
 
 /** @brief SPHERE→FIELD crossing using the polygon knotwork kernel. */
@@ -607,21 +613,32 @@ struct SampleSphericalKnotwork : ValueStateModel<SphericalKnotworkState> {
       Source::SphericalKnotworkSourceParams::OPERATOR_ID;
   static constexpr const char *NAME = "Spherical Knotwork";
   using Input = SphereSample;
-  using Output = FieldSample;
+  using Output = LayeredFieldSample;
   using Params = Source::SphericalKnotworkSourceParams;
   using Prepared = Pattern::SphereKnotwork::Prepared;
+
+  /** @brief Preserves cached crossing orders and grids across workbench edits.
+   * @return Status::OK. */
+  static Status migrate(State &, const State &, InstanceId) {
+    return Status::OK;
+  }
 
   static void advance(State &, const Params &) {}
 
   static Prepared prepare(const FrameContext &, const Params &params,
                           const State &state) {
-    return Prepared(params, &state.crossings);
+    return Prepared(params, state.crossings, state.solids, &state.grids,
+                    &state.strand_ids);
   }
-  static FieldSample run(const SphereSample &input, const FrameContext &,
-                         const Params &, const Prepared &prepared) {
+  static LayeredFieldSample run(const SphereSample &input, const FrameContext &,
+                                const Params &, const Prepared &prepared) {
     const auto sampled = Pattern::SphereKnotwork::sample(
-        Pattern::SphereDirection::admit(input.dir), prepared);
-    return {sampled.value, sampled.coverage, input.dir, input.path_length};
+        Pattern::SphereDirection::from_unit(input.dir), prepared);
+    LayeredFieldSample out{sampled.value, sampled.coverage, input.dir,
+                           input.path_length};
+    if (sampled.under_coverage > 0.0f)
+      out.set_underlay(sampled.under_value, sampled.under_coverage);
+    return out;
   }
 };
 

@@ -166,10 +166,14 @@ test('departure policy kinds must be parallel', () => {
   assert.throws(() => departureLiteral(bank, bank.edges[0].from, policies), /policy kind/);
 });
 
-test('tiling documents depart by fading for their single stored solid', async () => {
+test('tiling and knotwork documents depart by fading', async () => {
   const filigree = JSON.parse(await readFile(new URL('../patterns/filigree.shader.json', import.meta.url), 'utf8'));
   assert.equal(fadesDepartures(filigree.descriptor), true);
   assert.equal(fadesDepartures(document.descriptor), false);
+  const knotworkDescriptor = structuredClone(filigree.descriptor);
+  knotworkDescriptor.chain = knotworkDescriptor.chain.map(slot =>
+    slot.operator === 'sample.spherical-tiling.v1' ? { ...slot, operator: 'sample.spherical-knotwork.v1' } : slot);
+  assert.equal(fadesDepartures(knotworkDescriptor), true);
   const { preset_bank: bank, descriptor } = filigree;
   for (const edge of bank.edges)
     assert.equal(departureLiteral(bank, edge.from, descriptor.path_policies, { fade: true }),

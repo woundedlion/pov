@@ -1,0 +1,196 @@
+/*
+ * Required Notice: Copyright 2025 Gabriel Levy. All rights reserved.
+ * LICENSE: ALL RIGHTS RESERVED. No redistribution or use without explicit
+ * permission.
+ */
+#pragma once
+
+/** @file Knotwork.h
+ * @brief Interwoven spherical knotwork ribbons across Platonic and Archimedean solids.
+ */
+
+#include "core/platform/effect_identity.h"
+#include "core/render/pullback/composed_effect.h"
+
+#include <array>
+#include <string_view>
+
+/** @brief Authored stages for Knotwork. */
+struct KnotworkSpec : Pullback::Spec {
+  /// Uses the authored node identities.
+  static constexpr bool AUTHORED_TOPOLOGY = true;
+  /// Reads the gamut table from flash, leaving RAM for the knotwork stores.
+  static constexpr bool CACHE_FULL_GAMUT_LUT = false;
+  /// Factors the leading sphere rotation into column bases.
+  static constexpr bool FACTORED_SPHERE_COLUMNS = true;
+  static constexpr auto TEMPORAL = Pullback::TemporalPolicy::phase();
+
+  /** @brief Rotates and samples interwoven spherical knotwork ribbons.
+   * @tparam B Resource binding for the effect. */
+  template <typename B>
+  using Pipeline = Pullback::Pipeline<
+      B, Pullback::Stage::Rotate<Pullback::RotationProvider<B, "rotate">>,
+      Pullback::Stage::SampleSphere<typename Pullback::SourcePolicyFor<
+          Pullback::Source::SphericalKnotworkSourceParams, B>::Type>,
+      Pullback::Stage::Colorize<
+          Pullback::Color::GeneratedPalette<Pullback::AuthoredColorProvider<
+              B, Pullback::Color::BrightnessEnvelope::NONE>>>>;
+};
+
+/// Authored controls for the Knotwork pipeline.
+using KnotworkParams = Pullback::ParamsFor<KnotworkSpec>;
+
+/** @brief Interwoven spherical knotwork ribbons across Platonic and Archimedean solids.
+ * @tparam W Canvas width.
+ * @tparam H Canvas height.
+ */
+template <int W, int H>
+class Knotwork
+    : public Pullback::ComposedEffect<W, H, Knotwork<W, H>, KnotworkSpec> {
+public:
+  /// Parameter state stored by the effect.
+  using Params = KnotworkParams;
+
+  // Generated identity: scripts/generate_composed_presets.mjs
+  // clang-format off
+  /// Machine/display identity and compatibility keys.
+  static constexpr hs::EffectIdentity EFFECT_IDENTITY = hs::effect_identities::Knotwork::VALUE;
+  /// Canonical machine ID; equals the shader document's effect_id.
+  static constexpr std::string_view EFFECT_ID = EFFECT_IDENTITY.machine_id;
+  /// SHA-256 hex of the shader document's parameter descriptor.
+  static constexpr std::string_view DESCRIPTOR_DIGEST = "7dd62edf6f02d78e04729bbbde09f755de9db3a5a483d9995ae41bde33ab3a43";
+  /// SHA-256 hex of the shader document's preset bank.
+  static constexpr std::string_view PRESET_BANK_DIGEST = "dbf20cca2c0e665a208ed3e217ba6fbc772a7e2ecd8a6d6eefcce04454e8acdd";
+  /// Preset identities, indexed by preset number.
+  static constexpr std::array<std::string_view, 5> PRESET_IDS{
+      "icosa-gothic",
+      "truncoct-islamic",
+      "truncoct-gothic",
+      "truncoct-girih",
+      "icosidodec-gothic"
+  };
+  /// Frames each preset holds before advancing.
+  static constexpr uint16_t PRESET_DWELL_FRAMES = 600;
+  /** @brief Authored instance label of a native resource.
+   * @param resource Native resource key.
+   * @return Descriptor instance label. */
+  static constexpr std::string_view authored_instance(std::string_view resource) {
+    if (resource == "source") return "sample";
+    if (resource == "color") return "colorize";
+    return resource;
+  }
+  // clang-format on
+  // End generated identity.
+  /// Snapshot schema version for the current parameter layout.
+  static constexpr uint32_t PARAMETER_SCHEMA_VERSION = 1;
+
+  // Generated params: scripts/generate_composed_presets.mjs
+  // clang-format off
+  /**
+   * @brief Parameters of the first preset; every preset varies from them.
+   * @return The preset-0 `Params`.
+   */
+  static constexpr Params initial_params() {
+    Params value;
+    value.template get<"color">().brightness_bottom = 0.0f;
+    value.template get<"color">().brightness_envelope = Pullback::Color::BrightnessEnvelope::NONE;
+    value.template get<"color">().brightness_top = 1.0f;
+    value.template get<"color">().gradient_end_b = 1.0f;
+    value.template get<"color">().gradient_end_g = 0.2f;
+    value.template get<"color">().gradient_end_r = 0.1f;
+    value.template get<"color">().gradient_middle_b = 0.4f;
+    value.template get<"color">().gradient_middle_g = 1.0f;
+    value.template get<"color">().gradient_middle_r = 0.1f;
+    value.template get<"color">().gradient_start_b = 0.0f;
+    value.template get<"color">().gradient_start_g = 0.15f;
+    value.template get<"color">().gradient_start_r = 1.0f;
+    value.template get<"color">().mapping_frequency = 1.0f;
+    value.template get<"color">().mapping_phase = 0.0f;
+    value.template get<"color">().palette_chroma = 0.62f;
+    value.template get<"color">().palette_harmony = 5;
+    value.template get<"color">().palette_hue = 0.0f;
+    value.template get<"color">().palette_lightness = 0.62f;
+    value.template get<"color">().palette_lightness_curve = 0;
+    value.template get<"color">().palette_lightness_range = 0.0f;
+    value.template get<"color">().palette_mapping = Pullback::Color::PaletteMapping::LINEAR;
+    value.template get<"color">().palette_mode = 0;
+    value.template get<"color">().palette_mutation = 0.0f;
+    value.template get<"color">().palette_name = 2;
+    value.template get<"color">().palette_name_b = 19;
+    value.template get<"color">().palette_spread = 0.07f;
+    value.template get<"color">().palette_type = 2;
+    value.template get<"color">().phase_oscillation_depth = 0.0f;
+    value.template get<"color">().phase_oscillation_speed = 0.0f;
+    value.template get<"color">().opacity_high = 1.0f;
+    value.template get<"color">().opacity_low = 1.0f;
+    value.template get<"rotate">().spin_speed = 0.0f;
+    value.template get<"rotate">().wander = 1.0f;
+    value.template get<"source">().curve = 5;
+    value.template get<"source">().line_softness = 0.25f;
+    value.template get<"source">().line_thickness = 0.090614036f;
+    value.template get<"source">().motif = 5;
+    value.template get<"source">().output = 2;
+    value.template get<"source">().ports = 1;
+    value.template get<"source">().profile = 0;
+    value.template get<"source">().seed = 0.0f;
+    value.template get<"source">().solid = 4;
+    value.template get<"source">().symmetry = 0;
+    value.template get<"source">().weave = 0.50584793f;
+    return value;
+  }
+
+  /**
+   * @brief The preset at index in PRESET_IDS and how it departs.
+   * @param index Preset number; an index past the last yields preset 0.
+   * @return The preset's parameters and departure segue.
+   */
+  HS_FLASH_MEMBER static constexpr PresetEntry<Params> preset(size_t index) {
+    Params value = initial_params();
+    if (index == 1) {
+      value.template get<"source">().curve = 1;
+      value.template get<"source">().line_thickness = 0.08657895f;
+      value.template get<"source">().solid = 8;
+      value.template get<"source">().weave = 1.0f;
+    }
+    if (index == 2) {
+      value.template get<"source">().line_thickness = 0.08657895f;
+      value.template get<"source">().solid = 8;
+      value.template get<"source">().weave = 0.8976608f;
+    }
+    if (index == 3) {
+      value.template get<"source">().curve = 3;
+      value.template get<"source">().line_thickness = 0.08657895f;
+      value.template get<"source">().solid = 8;
+      value.template get<"source">().weave = 0.2134503f;
+    }
+    if (index == 4) {
+      value.template get<"color">().mapping_phase = -1.0f;
+      value.template get<"color">().palette_mapping = Pullback::Color::PaletteMapping::BELL;
+      value.template get<"color">().palette_mode = 1;
+      value.template get<"color">().palette_name = 0;
+      value.template get<"color">().palette_type = 0;
+      value.template get<"color">().phase_oscillation_depth = 1.0f;
+      value.template get<"color">().phase_oscillation_speed = 0.0044444446f;
+      value.template get<"source">().line_thickness = 0.07850877f;
+      value.template get<"source">().motif = 7;
+      value.template get<"source">().solid = 12;
+      value.template get<"source">().weave = 0.62865496f;
+    }
+    return {value, Segue::Preset::Fade{48}};
+  }
+  // clang-format on
+  // End generated params.
+
+  /** @brief Binds the authored preset bank.
+   * @return Type-only hook list for preset initialization and lookup. */
+  static consteval auto choreography_hooks() {
+    return Pullback::ComposedEffect<W, H, Knotwork<W, H>,
+                                    KnotworkSpec>::choreography_hooks()
+        .template extend<
+            Knotwork,
+            Control::HookBinding<Control::ChoreographyHook::INITIAL_PARAMS,
+                                 &Knotwork::initial_params>,
+            Control::HookBinding<Control::ChoreographyHook::PRESET_ROW,
+                                 &Knotwork::preset>>();
+  }
+};

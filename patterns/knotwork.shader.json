@@ -1,0 +1,1149 @@
+{
+  "catalog_version": 2,
+  "descriptor": {
+    "chain": [
+      {
+        "label": "rotate",
+        "operator": "sphere.rotate.v2"
+      },
+      {
+        "label": "sample",
+        "operator": "sample.spherical-knotwork.v1"
+      },
+      {
+        "label": "colorize",
+        "operator": "colorize.generated-palette.v4"
+      }
+    ],
+    "parameters": [
+      {
+        "classification": "preset",
+        "default": 0,
+        "domain": {
+          "maximum": 1,
+          "minimum": 0
+        },
+        "id": "colorize.brightness-bottom",
+        "interpolation": {
+          "kind": "LINEAR"
+        },
+        "storage": "binary32",
+        "unit": "ratio"
+      },
+      {
+        "classification": "preset",
+        "default": "none",
+        "domain": {
+          "values": [
+            "none",
+            "cup",
+            "bell",
+            "ascending",
+            "descending"
+          ]
+        },
+        "id": "colorize.brightness-envelope",
+        "interpolation": {
+          "kind": "MIXED_ENUM"
+        },
+        "storage": "enum8",
+        "unit": "mode"
+      },
+      {
+        "classification": "preset",
+        "default": 1,
+        "domain": {
+          "maximum": 1,
+          "minimum": 0
+        },
+        "id": "colorize.brightness-top",
+        "interpolation": {
+          "kind": "LINEAR"
+        },
+        "storage": "binary32",
+        "unit": "ratio"
+      },
+      {
+        "classification": "preset",
+        "default": 1,
+        "domain": {
+          "maximum": 1,
+          "minimum": 0
+        },
+        "id": "colorize.gradient-end-b",
+        "interpolation": {
+          "kind": "LINEAR"
+        },
+        "storage": "binary32",
+        "unit": "ratio"
+      },
+      {
+        "classification": "preset",
+        "default": 0.20000000298023224,
+        "domain": {
+          "maximum": 1,
+          "minimum": 0
+        },
+        "id": "colorize.gradient-end-g",
+        "interpolation": {
+          "kind": "LINEAR"
+        },
+        "storage": "binary32",
+        "unit": "ratio"
+      },
+      {
+        "classification": "preset",
+        "default": 0.10000000149011612,
+        "domain": {
+          "maximum": 1,
+          "minimum": 0
+        },
+        "id": "colorize.gradient-end-r",
+        "interpolation": {
+          "kind": "LINEAR"
+        },
+        "storage": "binary32",
+        "unit": "ratio"
+      },
+      {
+        "classification": "preset",
+        "default": 0.4000000059604645,
+        "domain": {
+          "maximum": 1,
+          "minimum": 0
+        },
+        "id": "colorize.gradient-middle-b",
+        "interpolation": {
+          "kind": "LINEAR"
+        },
+        "storage": "binary32",
+        "unit": "ratio"
+      },
+      {
+        "classification": "preset",
+        "default": 1,
+        "domain": {
+          "maximum": 1,
+          "minimum": 0
+        },
+        "id": "colorize.gradient-middle-g",
+        "interpolation": {
+          "kind": "LINEAR"
+        },
+        "storage": "binary32",
+        "unit": "ratio"
+      },
+      {
+        "classification": "preset",
+        "default": 0.10000000149011612,
+        "domain": {
+          "maximum": 1,
+          "minimum": 0
+        },
+        "id": "colorize.gradient-middle-r",
+        "interpolation": {
+          "kind": "LINEAR"
+        },
+        "storage": "binary32",
+        "unit": "ratio"
+      },
+      {
+        "classification": "preset",
+        "default": 0,
+        "domain": {
+          "maximum": 1,
+          "minimum": 0
+        },
+        "id": "colorize.gradient-start-b",
+        "interpolation": {
+          "kind": "LINEAR"
+        },
+        "storage": "binary32",
+        "unit": "ratio"
+      },
+      {
+        "classification": "preset",
+        "default": 0.15000000596046448,
+        "domain": {
+          "maximum": 1,
+          "minimum": 0
+        },
+        "id": "colorize.gradient-start-g",
+        "interpolation": {
+          "kind": "LINEAR"
+        },
+        "storage": "binary32",
+        "unit": "ratio"
+      },
+      {
+        "classification": "preset",
+        "default": 1,
+        "domain": {
+          "maximum": 1,
+          "minimum": 0
+        },
+        "id": "colorize.gradient-start-r",
+        "interpolation": {
+          "kind": "LINEAR"
+        },
+        "storage": "binary32",
+        "unit": "ratio"
+      },
+      {
+        "classification": "preset",
+        "default": 1,
+        "domain": {
+          "maximum": 32,
+          "minimum": 1
+        },
+        "id": "colorize.mapping-frequency",
+        "interpolation": {
+          "kind": "LOG_POSITIVE"
+        },
+        "storage": "binary32",
+        "unit": "ratio"
+      },
+      {
+        "classification": "preset",
+        "default": 0,
+        "domain": {
+          "maximum": 1,
+          "minimum": -1
+        },
+        "id": "colorize.mapping-phase",
+        "interpolation": {
+          "kind": "LINEAR"
+        },
+        "storage": "binary32",
+        "unit": "ratio"
+      },
+      {
+        "classification": "preset",
+        "default": 0.6200000047683716,
+        "domain": {
+          "maximum": 1,
+          "minimum": 0
+        },
+        "id": "colorize.palette-chroma",
+        "interpolation": {
+          "kind": "LINEAR"
+        },
+        "storage": "binary32",
+        "unit": "ratio"
+      },
+      {
+        "classification": "preset",
+        "default": "triadic",
+        "domain": {
+          "values": [
+            "monochromatic",
+            "analogous",
+            "accented-analogous",
+            "complementary",
+            "split-complementary",
+            "triadic",
+            "tetradic",
+            "square"
+          ]
+        },
+        "id": "colorize.palette-harmony",
+        "interpolation": {
+          "kind": "MIXED_ENUM"
+        },
+        "storage": "enum8",
+        "unit": "mode"
+      },
+      {
+        "classification": "preset",
+        "default": 0,
+        "domain": {
+          "maximum": 1,
+          "minimum": 0
+        },
+        "id": "colorize.palette-hue",
+        "interpolation": {
+          "kind": "LINEAR"
+        },
+        "storage": "binary32",
+        "unit": "ratio"
+      },
+      {
+        "classification": "preset",
+        "default": 0.6200000047683716,
+        "domain": {
+          "maximum": 1,
+          "minimum": 0
+        },
+        "id": "colorize.palette-lightness",
+        "interpolation": {
+          "kind": "LINEAR"
+        },
+        "storage": "binary32",
+        "unit": "ratio"
+      },
+      {
+        "classification": "preset",
+        "default": "constant",
+        "domain": {
+          "values": [
+            "constant",
+            "ascending",
+            "descending",
+            "bell",
+            "cup"
+          ]
+        },
+        "id": "colorize.palette-lightness-curve",
+        "interpolation": {
+          "kind": "MIXED_ENUM"
+        },
+        "storage": "enum8",
+        "unit": "mode"
+      },
+      {
+        "classification": "preset",
+        "default": 0,
+        "domain": {
+          "maximum": 1,
+          "minimum": 0
+        },
+        "id": "colorize.palette-lightness-range",
+        "interpolation": {
+          "kind": "LINEAR"
+        },
+        "storage": "binary32",
+        "unit": "ratio"
+      },
+      {
+        "classification": "preset",
+        "default": "linear",
+        "domain": {
+          "values": [
+            "cup",
+            "bell",
+            "linear",
+            "reverse"
+          ]
+        },
+        "id": "colorize.palette-mapping",
+        "interpolation": {
+          "kind": "MIXED_ENUM"
+        },
+        "storage": "enum8",
+        "unit": "mode"
+      },
+      {
+        "classification": "preset",
+        "default": "triadic",
+        "domain": {
+          "values": [
+            "triadic",
+            "complementary",
+            "analogous"
+          ]
+        },
+        "id": "colorize.palette-mode",
+        "interpolation": {
+          "kind": "MIXED_ENUM"
+        },
+        "storage": "enum8",
+        "unit": "mode"
+      },
+      {
+        "classification": "preset",
+        "default": 0,
+        "domain": {
+          "maximum": 1,
+          "minimum": 0
+        },
+        "id": "colorize.palette-mutation",
+        "interpolation": {
+          "kind": "LINEAR"
+        },
+        "storage": "binary32",
+        "unit": "ratio"
+      },
+      {
+        "classification": "preset",
+        "default": "vintage-sunset",
+        "domain": {
+          "values": [
+            "dark-rainbow",
+            "blood-stream",
+            "vintage-sunset",
+            "rich-sunset",
+            "undersea",
+            "late-sunset",
+            "mango-peel",
+            "ice-melt",
+            "lemon-lime",
+            "algae",
+            "embers",
+            "fire-glow",
+            "dark-primary",
+            "mauve-fade",
+            "lavender-lake",
+            "desert-rose",
+            "bruised-moss",
+            "bruised-banana",
+            "bright-sunrise",
+            "fire-and-ice",
+            "peach-pop",
+            "tidal-jade",
+            "blue-lagoon",
+            "orange-crush",
+            "plum-sunrise",
+            "coral-blue",
+            "bruised-mango"
+          ]
+        },
+        "id": "colorize.palette-name",
+        "interpolation": {
+          "kind": "MIXED_ENUM"
+        },
+        "storage": "enum8",
+        "unit": "mode"
+      },
+      {
+        "classification": "preset",
+        "default": "fire-and-ice",
+        "domain": {
+          "values": [
+            "dark-rainbow",
+            "blood-stream",
+            "vintage-sunset",
+            "rich-sunset",
+            "undersea",
+            "late-sunset",
+            "mango-peel",
+            "ice-melt",
+            "lemon-lime",
+            "algae",
+            "embers",
+            "fire-glow",
+            "dark-primary",
+            "mauve-fade",
+            "lavender-lake",
+            "desert-rose",
+            "bruised-moss",
+            "bruised-banana",
+            "bright-sunrise",
+            "fire-and-ice",
+            "peach-pop",
+            "tidal-jade",
+            "blue-lagoon",
+            "orange-crush",
+            "plum-sunrise",
+            "coral-blue",
+            "bruised-mango"
+          ]
+        },
+        "id": "colorize.palette-name-b",
+        "interpolation": {
+          "kind": "MIXED_ENUM"
+        },
+        "storage": "enum8",
+        "unit": "mode"
+      },
+      {
+        "classification": "preset",
+        "default": 0.07000000029802322,
+        "domain": {
+          "maximum": 0.25,
+          "minimum": 0
+        },
+        "id": "colorize.palette-spread",
+        "interpolation": {
+          "kind": "LINEAR"
+        },
+        "storage": "binary32",
+        "unit": "ratio"
+      },
+      {
+        "classification": "preset",
+        "default": "procedural",
+        "domain": {
+          "values": [
+            "cycling-generated",
+            "generated",
+            "procedural",
+            "gradient",
+            "mutating"
+          ]
+        },
+        "id": "colorize.palette-type",
+        "interpolation": {
+          "kind": "MIXED_ENUM"
+        },
+        "storage": "enum8",
+        "unit": "mode"
+      },
+      {
+        "classification": "preset",
+        "default": 0,
+        "domain": {
+          "maximum": 1,
+          "minimum": 0
+        },
+        "id": "colorize.phase-oscillation-depth",
+        "interpolation": {
+          "kind": "LINEAR"
+        },
+        "storage": "binary32",
+        "unit": "ratio"
+      },
+      {
+        "classification": "preset",
+        "default": 0,
+        "domain": {
+          "maximum": 0.009999999776482582,
+          "minimum": -0.009999999776482582
+        },
+        "id": "colorize.phase-oscillation-speed",
+        "interpolation": {
+          "kind": "LINEAR"
+        },
+        "storage": "binary32",
+        "unit": "turn-per-frame"
+      },
+      {
+        "classification": "preset",
+        "default": 1,
+        "domain": {
+          "maximum": 1,
+          "minimum": 0
+        },
+        "id": "colorize.value-opacity-high",
+        "interpolation": {
+          "kind": "LINEAR"
+        },
+        "storage": "binary32",
+        "unit": "ratio"
+      },
+      {
+        "classification": "preset",
+        "default": 1,
+        "domain": {
+          "maximum": 1,
+          "minimum": 0
+        },
+        "id": "colorize.value-opacity-low",
+        "interpolation": {
+          "kind": "LINEAR"
+        },
+        "storage": "binary32",
+        "unit": "ratio"
+      },
+      {
+        "classification": "preset",
+        "default": 0,
+        "domain": {
+          "maximum": 0.05000000074505806,
+          "minimum": 0
+        },
+        "id": "rotate.spin-speed",
+        "interpolation": {
+          "kind": "LINEAR"
+        },
+        "storage": "binary32",
+        "unit": "radian-per-frame"
+      },
+      {
+        "classification": "preset",
+        "default": 1,
+        "domain": {
+          "maximum": 1,
+          "minimum": 0
+        },
+        "id": "rotate.wander",
+        "interpolation": {
+          "kind": "LINEAR"
+        },
+        "storage": "binary32",
+        "unit": "ratio"
+      },
+      {
+        "classification": "preset",
+        "default": "gothic",
+        "domain": {
+          "values": [
+            "celtic",
+            "islamic",
+            "baroque",
+            "girih",
+            "ogee",
+            "gothic",
+            "clover"
+          ]
+        },
+        "id": "sample.curve",
+        "interpolation": {
+          "kind": "MIXED_ENUM"
+        },
+        "storage": "enum8",
+        "unit": "mode"
+      },
+      {
+        "classification": "preset",
+        "default": 0.25,
+        "domain": {
+          "maximum": 0.25,
+          "minimum": 0.0009765625
+        },
+        "id": "sample.line-softness",
+        "interpolation": {
+          "kind": "LOG_POSITIVE"
+        },
+        "storage": "binary32",
+        "unit": "ratio"
+      },
+      {
+        "classification": "preset",
+        "default": 0.09061403572559357,
+        "domain": {
+          "maximum": 0.25,
+          "minimum": 0.019999999552965164
+        },
+        "id": "sample.line-thickness",
+        "interpolation": {
+          "kind": "LINEAR"
+        },
+        "storage": "binary32",
+        "unit": "ratio"
+      },
+      {
+        "classification": "preset",
+        "default": "counter-weave",
+        "domain": {
+          "values": [
+            "parallel",
+            "framed-rosette",
+            "scalloped-star",
+            "twisted-rope",
+            "ringed-star",
+            "counter-weave",
+            "nested-rosette",
+            "vertex-rings",
+            "helix-braid"
+          ]
+        },
+        "id": "sample.motif",
+        "interpolation": {
+          "kind": "MIXED_ENUM"
+        },
+        "storage": "enum8",
+        "unit": "mode"
+      },
+      {
+        "classification": "preset",
+        "default": "strand-id",
+        "domain": {
+          "values": [
+            "ribbons",
+            "phase",
+            "strand-id",
+            "topology-id",
+            "cell-glow"
+          ]
+        },
+        "id": "sample.output",
+        "interpolation": {
+          "kind": "MIXED_ENUM"
+        },
+        "storage": "enum8",
+        "unit": "mode"
+      },
+      {
+        "classification": "preset",
+        "default": "four",
+        "domain": {
+          "values": [
+            "two",
+            "four",
+            "six"
+          ]
+        },
+        "id": "sample.ports",
+        "interpolation": {
+          "kind": "MIXED_ENUM"
+        },
+        "storage": "enum8",
+        "unit": "mode"
+      },
+      {
+        "classification": "preset",
+        "default": "solid",
+        "domain": {
+          "values": [
+            "solid",
+            "hollow",
+            "carved",
+            "calligraphic",
+            "beaded"
+          ]
+        },
+        "id": "sample.profile",
+        "interpolation": {
+          "kind": "MIXED_ENUM"
+        },
+        "storage": "enum8",
+        "unit": "mode"
+      },
+      {
+        "classification": "preset",
+        "default": 0,
+        "domain": {
+          "maximum": 65535,
+          "minimum": 0
+        },
+        "id": "sample.seed",
+        "interpolation": {
+          "kind": "SNAP"
+        },
+        "storage": "binary32",
+        "unit": "ratio"
+      },
+      {
+        "classification": "preset",
+        "default": "icosahedron",
+        "domain": {
+          "values": [
+            "tetrahedron",
+            "cube",
+            "octahedron",
+            "dodecahedron",
+            "icosahedron",
+            "truncated-tetrahedron",
+            "cuboctahedron",
+            "truncated-cube",
+            "truncated-octahedron",
+            "rhombicuboctahedron",
+            "truncated-cuboctahedron",
+            "snub-cube",
+            "icosidodecahedron",
+            "truncated-dodecahedron",
+            "truncated-icosahedron",
+            "rhombicosidodecahedron",
+            "truncated-icosidodecahedron",
+            "snub-dodecahedron"
+          ]
+        },
+        "id": "sample.solid",
+        "interpolation": {
+          "kind": "MIXED_ENUM"
+        },
+        "storage": "enum8",
+        "unit": "mode"
+      },
+      {
+        "classification": "preset",
+        "default": "symmetric",
+        "domain": {
+          "values": [
+            "symmetric",
+            "random",
+            "dual-face",
+            "zonal"
+          ]
+        },
+        "id": "sample.symmetry",
+        "interpolation": {
+          "kind": "MIXED_ENUM"
+        },
+        "storage": "enum8",
+        "unit": "mode"
+      },
+      {
+        "classification": "preset",
+        "default": 0.5058479309082031,
+        "domain": {
+          "maximum": 1,
+          "minimum": 0
+        },
+        "id": "sample.weave",
+        "interpolation": {
+          "kind": "LINEAR"
+        },
+        "storage": "binary32",
+        "unit": "ratio"
+      }
+    ],
+    "path_policies": [
+      {
+        "id": "parallel",
+        "kind": "PARALLEL"
+      }
+    ],
+    "serialization": {
+      "fields": [
+        "colorize.brightness-bottom",
+        "colorize.brightness-envelope",
+        "colorize.brightness-top",
+        "colorize.gradient-end-b",
+        "colorize.gradient-end-g",
+        "colorize.gradient-end-r",
+        "colorize.gradient-middle-b",
+        "colorize.gradient-middle-g",
+        "colorize.gradient-middle-r",
+        "colorize.gradient-start-b",
+        "colorize.gradient-start-g",
+        "colorize.gradient-start-r",
+        "colorize.mapping-frequency",
+        "colorize.mapping-phase",
+        "colorize.palette-chroma",
+        "colorize.palette-harmony",
+        "colorize.palette-hue",
+        "colorize.palette-lightness",
+        "colorize.palette-lightness-curve",
+        "colorize.palette-lightness-range",
+        "colorize.palette-mapping",
+        "colorize.palette-mode",
+        "colorize.palette-mutation",
+        "colorize.palette-name",
+        "colorize.palette-name-b",
+        "colorize.palette-spread",
+        "colorize.palette-type",
+        "colorize.phase-oscillation-depth",
+        "colorize.phase-oscillation-speed",
+        "colorize.value-opacity-high",
+        "colorize.value-opacity-low",
+        "rotate.spin-speed",
+        "rotate.wander",
+        "sample.curve",
+        "sample.line-softness",
+        "sample.line-thickness",
+        "sample.motif",
+        "sample.output",
+        "sample.ports",
+        "sample.profile",
+        "sample.seed",
+        "sample.solid",
+        "sample.symmetry",
+        "sample.weave"
+      ],
+      "schema_version": 1
+    }
+  },
+  "document_id": "knotwork",
+  "effect_id": "knotwork",
+  "effect_metadata": {
+    "description": "Interwoven spherical knotwork ribbons across Platonic and Archimedean solids.",
+    "display_name": "Knotwork"
+  },
+  "preset_bank": {
+    "absent_edge_fallback": {
+      "authoring": "SNAP",
+      "automatic": "REJECT",
+      "manual": "SNAP",
+      "restore": "SNAP",
+      "synchronized": "SNAP"
+    },
+    "choreography": {
+      "dwell": {
+        "icosa-gothic": 600,
+        "icosidodec-gothic": 600,
+        "truncoct-girih": 600,
+        "truncoct-gothic": 600,
+        "truncoct-islamic": 600
+      },
+      "generated_order": [
+        "icosa-gothic",
+        "truncoct-islamic",
+        "truncoct-gothic",
+        "truncoct-girih",
+        "icosidodec-gothic"
+      ]
+    },
+    "edges": [
+      {
+        "duration": 48,
+        "easing": "LINEAR",
+        "from": "icosa-gothic",
+        "path_policy": "parallel",
+        "to": "truncoct-islamic"
+      },
+      {
+        "duration": 48,
+        "easing": "LINEAR",
+        "from": "icosidodec-gothic",
+        "path_policy": "parallel",
+        "to": "icosa-gothic"
+      },
+      {
+        "duration": 48,
+        "easing": "LINEAR",
+        "from": "truncoct-girih",
+        "path_policy": "parallel",
+        "to": "icosidodec-gothic"
+      },
+      {
+        "duration": 48,
+        "easing": "LINEAR",
+        "from": "truncoct-gothic",
+        "path_policy": "parallel",
+        "to": "truncoct-girih"
+      },
+      {
+        "duration": 48,
+        "easing": "LINEAR",
+        "from": "truncoct-islamic",
+        "path_policy": "parallel",
+        "to": "truncoct-gothic"
+      }
+    ],
+    "presets": [
+      {
+        "display_name": "Icosa Gothic",
+        "preset_id": "icosa-gothic",
+        "values": {
+          "colorize.brightness-bottom": 0,
+          "colorize.brightness-envelope": "none",
+          "colorize.brightness-top": 1,
+          "colorize.gradient-end-b": 1,
+          "colorize.gradient-end-g": 0.20000000298023224,
+          "colorize.gradient-end-r": 0.10000000149011612,
+          "colorize.gradient-middle-b": 0.4000000059604645,
+          "colorize.gradient-middle-g": 1,
+          "colorize.gradient-middle-r": 0.10000000149011612,
+          "colorize.gradient-start-b": 0,
+          "colorize.gradient-start-g": 0.15000000596046448,
+          "colorize.gradient-start-r": 1,
+          "colorize.mapping-frequency": 1,
+          "colorize.mapping-phase": 0,
+          "colorize.palette-chroma": 0.6200000047683716,
+          "colorize.palette-harmony": "triadic",
+          "colorize.palette-hue": 0,
+          "colorize.palette-lightness": 0.6200000047683716,
+          "colorize.palette-lightness-curve": "constant",
+          "colorize.palette-lightness-range": 0,
+          "colorize.palette-mapping": "linear",
+          "colorize.palette-mode": "triadic",
+          "colorize.palette-mutation": 0,
+          "colorize.palette-name": "vintage-sunset",
+          "colorize.palette-name-b": "fire-and-ice",
+          "colorize.palette-spread": 0.07000000029802322,
+          "colorize.palette-type": "procedural",
+          "colorize.phase-oscillation-depth": 0,
+          "colorize.phase-oscillation-speed": 0,
+          "colorize.value-opacity-high": 1,
+          "colorize.value-opacity-low": 1,
+          "rotate.spin-speed": 0,
+          "rotate.wander": 1,
+          "sample.curve": "gothic",
+          "sample.line-softness": 0.25,
+          "sample.line-thickness": 0.09061403572559357,
+          "sample.motif": "counter-weave",
+          "sample.output": "strand-id",
+          "sample.ports": "four",
+          "sample.profile": "solid",
+          "sample.seed": 0,
+          "sample.solid": "icosahedron",
+          "sample.symmetry": "symmetric",
+          "sample.weave": 0.5058479309082031
+        }
+      },
+      {
+        "display_name": "Icosidodecahedron Gothic",
+        "preset_id": "icosidodec-gothic",
+        "values": {
+          "colorize.brightness-bottom": 0,
+          "colorize.brightness-envelope": "none",
+          "colorize.brightness-top": 1,
+          "colorize.gradient-end-b": 1,
+          "colorize.gradient-end-g": 0.20000000298023224,
+          "colorize.gradient-end-r": 0.10000000149011612,
+          "colorize.gradient-middle-b": 0.4000000059604645,
+          "colorize.gradient-middle-g": 1,
+          "colorize.gradient-middle-r": 0.10000000149011612,
+          "colorize.gradient-start-b": 0,
+          "colorize.gradient-start-g": 0.15000000596046448,
+          "colorize.gradient-start-r": 1,
+          "colorize.mapping-frequency": 1,
+          "colorize.mapping-phase": -1,
+          "colorize.palette-chroma": 0.6200000047683716,
+          "colorize.palette-harmony": "triadic",
+          "colorize.palette-hue": 0,
+          "colorize.palette-lightness": 0.6200000047683716,
+          "colorize.palette-lightness-curve": "constant",
+          "colorize.palette-lightness-range": 0,
+          "colorize.palette-mapping": "bell",
+          "colorize.palette-mode": "complementary",
+          "colorize.palette-mutation": 0,
+          "colorize.palette-name": "dark-rainbow",
+          "colorize.palette-name-b": "fire-and-ice",
+          "colorize.palette-spread": 0.07000000029802322,
+          "colorize.palette-type": "cycling-generated",
+          "colorize.phase-oscillation-depth": 1,
+          "colorize.phase-oscillation-speed": 0.004444444552063942,
+          "colorize.value-opacity-high": 1,
+          "colorize.value-opacity-low": 1,
+          "rotate.spin-speed": 0,
+          "rotate.wander": 1,
+          "sample.curve": "gothic",
+          "sample.line-softness": 0.25,
+          "sample.line-thickness": 0.07850877195596695,
+          "sample.motif": "vertex-rings",
+          "sample.output": "strand-id",
+          "sample.ports": "four",
+          "sample.profile": "solid",
+          "sample.seed": 0,
+          "sample.solid": "icosidodecahedron",
+          "sample.symmetry": "symmetric",
+          "sample.weave": 0.628654956817627
+        }
+      },
+      {
+        "display_name": "Truncated Octahedron Girih",
+        "preset_id": "truncoct-girih",
+        "values": {
+          "colorize.brightness-bottom": 0,
+          "colorize.brightness-envelope": "none",
+          "colorize.brightness-top": 1,
+          "colorize.gradient-end-b": 1,
+          "colorize.gradient-end-g": 0.20000000298023224,
+          "colorize.gradient-end-r": 0.10000000149011612,
+          "colorize.gradient-middle-b": 0.4000000059604645,
+          "colorize.gradient-middle-g": 1,
+          "colorize.gradient-middle-r": 0.10000000149011612,
+          "colorize.gradient-start-b": 0,
+          "colorize.gradient-start-g": 0.15000000596046448,
+          "colorize.gradient-start-r": 1,
+          "colorize.mapping-frequency": 1,
+          "colorize.mapping-phase": 0,
+          "colorize.palette-chroma": 0.6200000047683716,
+          "colorize.palette-harmony": "triadic",
+          "colorize.palette-hue": 0,
+          "colorize.palette-lightness": 0.6200000047683716,
+          "colorize.palette-lightness-curve": "constant",
+          "colorize.palette-lightness-range": 0,
+          "colorize.palette-mapping": "linear",
+          "colorize.palette-mode": "triadic",
+          "colorize.palette-mutation": 0,
+          "colorize.palette-name": "vintage-sunset",
+          "colorize.palette-name-b": "fire-and-ice",
+          "colorize.palette-spread": 0.07000000029802322,
+          "colorize.palette-type": "procedural",
+          "colorize.phase-oscillation-depth": 0,
+          "colorize.phase-oscillation-speed": 0,
+          "colorize.value-opacity-high": 1,
+          "colorize.value-opacity-low": 1,
+          "rotate.spin-speed": 0,
+          "rotate.wander": 1,
+          "sample.curve": "girih",
+          "sample.line-softness": 0.25,
+          "sample.line-thickness": 0.08657895028591156,
+          "sample.motif": "counter-weave",
+          "sample.output": "strand-id",
+          "sample.ports": "four",
+          "sample.profile": "solid",
+          "sample.seed": 0,
+          "sample.solid": "truncated-octahedron",
+          "sample.symmetry": "symmetric",
+          "sample.weave": 0.21345029771327972
+        }
+      },
+      {
+        "display_name": "Truncated Octahedron Gothic",
+        "preset_id": "truncoct-gothic",
+        "values": {
+          "colorize.brightness-bottom": 0,
+          "colorize.brightness-envelope": "none",
+          "colorize.brightness-top": 1,
+          "colorize.gradient-end-b": 1,
+          "colorize.gradient-end-g": 0.20000000298023224,
+          "colorize.gradient-end-r": 0.10000000149011612,
+          "colorize.gradient-middle-b": 0.4000000059604645,
+          "colorize.gradient-middle-g": 1,
+          "colorize.gradient-middle-r": 0.10000000149011612,
+          "colorize.gradient-start-b": 0,
+          "colorize.gradient-start-g": 0.15000000596046448,
+          "colorize.gradient-start-r": 1,
+          "colorize.mapping-frequency": 1,
+          "colorize.mapping-phase": 0,
+          "colorize.palette-chroma": 0.6200000047683716,
+          "colorize.palette-harmony": "triadic",
+          "colorize.palette-hue": 0,
+          "colorize.palette-lightness": 0.6200000047683716,
+          "colorize.palette-lightness-curve": "constant",
+          "colorize.palette-lightness-range": 0,
+          "colorize.palette-mapping": "linear",
+          "colorize.palette-mode": "triadic",
+          "colorize.palette-mutation": 0,
+          "colorize.palette-name": "vintage-sunset",
+          "colorize.palette-name-b": "fire-and-ice",
+          "colorize.palette-spread": 0.07000000029802322,
+          "colorize.palette-type": "procedural",
+          "colorize.phase-oscillation-depth": 0,
+          "colorize.phase-oscillation-speed": 0,
+          "colorize.value-opacity-high": 1,
+          "colorize.value-opacity-low": 1,
+          "rotate.spin-speed": 0,
+          "rotate.wander": 1,
+          "sample.curve": "gothic",
+          "sample.line-softness": 0.25,
+          "sample.line-thickness": 0.08657895028591156,
+          "sample.motif": "counter-weave",
+          "sample.output": "strand-id",
+          "sample.ports": "four",
+          "sample.profile": "solid",
+          "sample.seed": 0,
+          "sample.solid": "truncated-octahedron",
+          "sample.symmetry": "symmetric",
+          "sample.weave": 0.8976607918739319
+        }
+      },
+      {
+        "display_name": "Truncated Octahedron Islamic",
+        "preset_id": "truncoct-islamic",
+        "values": {
+          "colorize.brightness-bottom": 0,
+          "colorize.brightness-envelope": "none",
+          "colorize.brightness-top": 1,
+          "colorize.gradient-end-b": 1,
+          "colorize.gradient-end-g": 0.20000000298023224,
+          "colorize.gradient-end-r": 0.10000000149011612,
+          "colorize.gradient-middle-b": 0.4000000059604645,
+          "colorize.gradient-middle-g": 1,
+          "colorize.gradient-middle-r": 0.10000000149011612,
+          "colorize.gradient-start-b": 0,
+          "colorize.gradient-start-g": 0.15000000596046448,
+          "colorize.gradient-start-r": 1,
+          "colorize.mapping-frequency": 1,
+          "colorize.mapping-phase": 0,
+          "colorize.palette-chroma": 0.6200000047683716,
+          "colorize.palette-harmony": "triadic",
+          "colorize.palette-hue": 0,
+          "colorize.palette-lightness": 0.6200000047683716,
+          "colorize.palette-lightness-curve": "constant",
+          "colorize.palette-lightness-range": 0,
+          "colorize.palette-mapping": "linear",
+          "colorize.palette-mode": "triadic",
+          "colorize.palette-mutation": 0,
+          "colorize.palette-name": "vintage-sunset",
+          "colorize.palette-name-b": "fire-and-ice",
+          "colorize.palette-spread": 0.07000000029802322,
+          "colorize.palette-type": "procedural",
+          "colorize.phase-oscillation-depth": 0,
+          "colorize.phase-oscillation-speed": 0,
+          "colorize.value-opacity-high": 1,
+          "colorize.value-opacity-low": 1,
+          "rotate.spin-speed": 0,
+          "rotate.wander": 1,
+          "sample.curve": "islamic",
+          "sample.line-softness": 0.25,
+          "sample.line-thickness": 0.08657895028591156,
+          "sample.motif": "counter-weave",
+          "sample.output": "strand-id",
+          "sample.ports": "four",
+          "sample.profile": "solid",
+          "sample.seed": 0,
+          "sample.solid": "truncated-octahedron",
+          "sample.symmetry": "symmetric",
+          "sample.weave": 1
+        }
+      }
+    ],
+    "schema_version": 1
+  },
+  "schema_version": 2
+}

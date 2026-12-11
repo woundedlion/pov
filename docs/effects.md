@@ -29,6 +29,7 @@ All screenshots below were captured from the [live WebAssembly simulator](https:
   - [Iridescence](#iridescence)
   - [River Stones](#river-stones)
   - [Filigree](#filigree)
+  - [Knotwork](#knotwork)
   - [Millefiori](#millefiori)
   - [HyperLattice](#hyperlattice)
   - [KaleidoscopeMelt](#kaleidoscopemelt)
@@ -340,6 +341,10 @@ Filigree cycles between Jade Weave and Ember Lattice. Both use a Direct Lens and
 **Parameters**: rotate.Wander, rotate.Spin Speed, Edge Thickness (deg), Softness, solid, output, displace.Surface Noise Scale, displace.Surface Noise Strength, displace.Surface Noise Speed, displace.Surface Noise Direction, displace.basis, Palette Chroma, Palette Mapping, Mapping Frequency, Mapping Phase, Phase Oscillation Depth, Phase Oscillation Speed, Brightness Bottom, Brightness Top, Opacity at Value 0, Opacity at Value 1, Palette Mode, Palette Type, Palette Harmony, Palette Lightness Curve, Palette Name, Palette Name B, Brightness Envelope, Palette Hue, Palette Spread, Palette Lightness, Palette Lightness Range, Palette Mutation, Gradient Start R, Gradient Start G, Gradient Start B, Gradient Middle R, Gradient Middle G, Gradient Middle B, Gradient End R, Gradient End G, Gradient End B, and for each of modulate and modulate1: modulation-amount, modulation-enabled, modulation-source, modulation-evaluation, modulation-mechanic, and the pattern-, sine-, interference- and grid- source fields. A modulator's source fields are read-only unless its selected source and evaluation use them.
 
 </td></tr></table>
+
+### Knotwork
+
+Interwoven spherical knotwork ribbons across Platonic and Archimedean solids. Five presets cycle across icosahedral gothic, truncated-octahedral islamic/gothic/girih counter-weaves, and an oscillating icosidodecahedral vertex-ring gothic weave, fading through black over 48 frames between presets.
 
 <table border="0"><tr>
 <td width="300"><a href="https://woundedlion.github.io/daydream/?effect=Millefiori" target="_blank"><img src="screenshots/Millefiori.png" alt="Millefiori" width="280"></a></td>
@@ -793,8 +798,9 @@ The stage contracts declare reference oracles and error metrics for fast square 
 | `iridescence` | `Iridescence` | 1 |
 | `river-stones` | `RiverStones` | 2 |
 | `filigree` | `Filigree` | 2 |
+| `knotwork` | `Knotwork` | 5 |
 
-These 25 effects form the product-only `shader-collection` group. Phantasm
+These 26 effects form the product-only `shader-collection` group. Phantasm
 assigns some entries fixed show windows and derives other entries from their
 authored preset cycle. Frame budgets convert
 to show seconds at the nominal 16 fps. A slower render cadence can leave a
@@ -1053,7 +1059,7 @@ operator and palette clocks keep advancing while its authored-preset pause is
 set.
 
 The simulator interprets admitted chains even when they have no promoted
-firmware match. Firmware can build the 25 promoted fixed descriptors. A
+firmware match. Firmware can build the 26 promoted fixed descriptors. A
 catalog choice alone does not promise a Teensy specialization.
 
 The `ComposedEffect` derivation layer in `composed_policies.h` selects source, warp, surface and lens policies from their parameter families with `SourcePolicyFor`, `WarpPolicyFor`, `SurfacePolicyFor` and `LensPolicyFor`. `tests/composed_effect/derivation_reach.h` checks at compile time that every source, warp, displacement and lens operator family derives a composed policy. Opaque coverage is supported by the composed layer although no shipped composed effect selects it. Projected Noise has a composed policy, but no shipped Spec selects it. Value Cutout is reachable and selected by Ash Cloud.

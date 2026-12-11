@@ -1,7 +1,7 @@
 # Shipping selective-O3 profiles
 
 Ranked on-device results for the shipping `profile` image, covering the
-44 effects in `targets/Phantasm/phantasm_playlist.def`. All 44 have canonical reports. Steady peak is worst-frame render within the scheduled show slot, excluding setup frame 1; setup render is listed separately. Steady spilled counts frames whose render exceeded
+45 effects in `targets/Phantasm/phantasm_playlist.def`. All 45 have canonical reports. Steady peak is worst-frame render within the scheduled show slot, excluding setup frame 1; setup render is listed separately. Steady spilled counts frames whose render exceeded
 the 62.5 ms display window. Rows rank by spill fraction, then steady peak render.
 🟢 zero spill; 🔴 any spill.
 
@@ -12,6 +12,7 @@ The earlier [bidirectional Filigree capture](profile_filigree_bidirectional_teen
 | [IslamicStars](profile_islamicstars_teensy_2026-11-20.md) § ● | `is_timeline_step`<br>worst: dodecahedron_hk35_ambo_hk62_ambo_relax_hk42, 58.986 ms / 16 fps | 🟢 58.986 (16) | 16.611 | 🟢 0/4880 (0.00%) | COM3 | 306 | 2026-11-20 15:00 |
 | [RiverStones](profile_riverstones_teensy_2026-11-20.md) § ● | `fx_shader_draw`<br>worst: river-stones → river-stones-2, 58.139 ms / 16 fps | 🟢 58.139 (2) | 69.048 | 🟢 0/1670 (0.00%) | COM3 | 105 | 2026-11-20 15:27 |
 | [ShapeShifter](profile_shapeshifter_teensy_2026-11-20.md) § ● | `ss_draw_all`<br>worst: 8, 56.029 ms / 16 fps | 🟢 56.029 (9) | 76.265 | 🟢 0/4289 (0.00%) | COM4 | 269 | 2026-11-20 15:33 |
+| [Knotwork](profile_knotwork_teensy_2026-12-11.md) § | `fx_shader_draw`<br>worst: `icosidodec-gothic` (5), 44.470 ms/f / 16 fps | 🟢 55.995 (5) | 70.753 | 🟢 0/3335 (0.00%) | COM4 | 210 | 2026-12-11 07:58 |
 | [MeshFeedback](profile_meshfeedback_teensy_2026-11-20.md) § ● | `mf_feedback_flush`<br>worst: WigglingWormhole, 55.879 ms / 16 fps | 🟢 55.879 (12) | 6.551 | 🟢 0/2886 (0.00%) | COM4 | 181 | 2026-11-20 15:40 |
 | [AshCloud](profile_ashcloud_teensy_2026-11-20.md) ● | `fx_shader_draw` | 🟢 55.513 | 83.423 | 🟢 0/950 (0.00%) | COM3 | 60 | 2026-11-20 14:53 |
 | [HopfFibration](profile_hopffibration_teensy_2026-11-20.md) ● | `hf_render_trails` | 🟢 55.490 | 0.672 | 🟢 0/945 (0.00%) | COM4 | 60 | 2026-11-20 16:15 |

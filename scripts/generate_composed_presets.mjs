@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { exitAfterStderr, isMain } from './exit.mjs';
 import { resolve } from 'node:path';
 import {
-  LIVE_TOPOLOGY_FIELD, PLANAR_SOURCE_OPERATOR, TILING_OPERATOR,
+  KNOTWORK_OPERATOR, LIVE_TOPOLOGY_FIELD, PLANAR_SOURCE_OPERATOR, TILING_OPERATOR,
   compileShaderDocument, fixedDerivedBinding,
   hasLiveComposedTopology, isUnusedPlanarParameter, planarSourceField, promotionDepartureDiagnostics,
   promotionDiagnostics, supportsExplicitSourceMorph,
@@ -166,10 +166,11 @@ export function presetAssignments(document, values,
 
 const EASINGS = { LINEAR: 'math::ease_linear', EASE_IN_OUT_SIN: 'math::ease_in_out_sin' };
 
-/** Whether a document's compiled effect departs by fading: compiled Tiling
- * holds one solid's geometry, so its edges swap at zero opacity. */
+/** Whether a document's compiled effect departs by fading: compiled Tiling and
+ * Knotwork hold discrete solid/topology tables that swap at zero opacity. */
 export const fadesDepartures = descriptor =>
-  descriptor.chain.some(slot => slot.operator === TILING_OPERATOR);
+  descriptor.chain.some(slot =>
+    slot.operator === TILING_OPERATOR || slot.operator === KNOTWORK_OPERATOR);
 
 /** The C++ departure of a preset: the document edge leaving it, or a snap. */
 export function departureLiteral(bank, presetId, policies = [], { fade = false } = {}) {

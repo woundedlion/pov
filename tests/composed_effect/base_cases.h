@@ -331,6 +331,13 @@ template <> inline void document_render_parity<Filigree<SMALL_W, SMALL_H>>() {
     composed_chain_tests::verify_export<FX>(index, DOCUMENT_CHANNEL_TOLERANCE);
 }
 
+/** @brief Checks all Knotwork presets. */
+template <> inline void document_render_parity<Knotwork<SMALL_W, SMALL_H>>() {
+  using FX = Knotwork<SMALL_W, SMALL_H>;
+  for (size_t index = 0; index < FX::PRESET_IDS.size(); ++index)
+    composed_chain_tests::verify_export<FX>(index, DOCUMENT_CHANNEL_TOLERANCE);
+}
+
 /** @brief GridWorms parity uses a fixture that aligns its twist clocks. */
 template <> inline void document_render_parity<GridWorms<SMALL_W, SMALL_H>>() {}
 /** @brief KaleidoscopeMelt parity uses effect-specific alpha tolerances. */
