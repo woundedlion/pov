@@ -262,7 +262,7 @@ inline void test_steered_continuation_stops_at_time_limit() {
     HS_EXPECT_EQ(first_run.node_count, Animation::BRANCH_PLOT_RUN_NODES);
     std::array<uint32_t, Animation::BRANCH_PLOT_RUN_NODES> births{};
     sim.decode_run_births(*root, 0u, births.data());
-    HS_EXPECT_GT(births.back() - root->base_time, UINT16_MAX);
+    HS_EXPECT_GT(births.back() - root->base_time, uint32_t{UINT16_MAX});
     HS_EXPECT_TRUE(
         sim.read_plot_node(*root, 0u, first_run.node_count - 1u).member_end());
     HS_EXPECT_FALSE(root->is_growing());
