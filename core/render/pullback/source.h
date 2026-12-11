@@ -460,7 +460,9 @@ struct SphericalKnotworkSourceParams : Pattern::SphereKnotworkParams {
           static_cast<uint8_t>(Pattern::KnotworkCurve::CELTIC)},
       TopologyField<SphericalKnotworkSourceParams>{
           "motif", &SphericalKnotworkSourceParams::motif, MOTIF_IDS,
-          static_cast<uint8_t>(Pattern::KnotworkMotif::PARALLEL)},
+          static_cast<uint8_t>(Pattern::KnotworkMotif::PARALLEL), false,
+          TopologyGate{"ports", live_values(Pattern::KnotworkPorts::FOUR,
+                                            Pattern::KnotworkPorts::SIX)}},
       TopologyField<SphericalKnotworkSourceParams>{
           "profile", &SphericalKnotworkSourceParams::profile, PROFILE_IDS,
           static_cast<uint8_t>(Pattern::KnotworkProfile::SOLID)},
