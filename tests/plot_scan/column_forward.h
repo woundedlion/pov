@@ -22,7 +22,7 @@ inline void test_column_splat_sink_respects_world_hole() {
   StubEffect effect(W, H);
   Canvas canvas(effect);
   std::fill_n(canvas.data(), W * H, Pixel{});
-  Pipe pipeline{Hole(math::X_AXIS, 0.3f), Filter::Screen::Blur<W, H>()};
+  Pipe pipeline{Hole(math::X_AXIS, 1.0f), Filter::Screen::Blur<W, H>()};
   Plot::ColumnSplatSink<W, H, Pipe> sink(pipeline);
   const Pixel white(65535, 65535, 65535);
   const auto energy = [&] {
