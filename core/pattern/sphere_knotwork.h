@@ -240,6 +240,21 @@ struct PolygonSolidTable {
   uint8_t min_sides = 3;  ///< Smallest face side count on this solid.
   uint8_t max_sides = 3;  ///< Largest face side count on this solid.
   bool ready = false;     ///< Whether this table has been built.
+
+  /** @brief Resets all cached face tables and metadata to empty defaults. */
+  HS_FLASH_MEMBER void reset() {
+    faces.fill({});
+    antipodes.fill({});
+    face_he_offset.fill(0);
+    twins.fill({});
+    polygons = nullptr;
+    half_edge_count = 0;
+    face_count = 0;
+    pair_count = 0;
+    min_sides = 3;
+    max_sides = 3;
+    ready = false;
+  }
 };
 
 namespace knotwork_detail {
@@ -382,7 +397,7 @@ struct PolygonSolidCache {
     }
     solids[victim] = solid;
     ticks[victim] = ++clock;
-    std::memset(&tables[victim], 0, sizeof(PolygonSolidTable));
+    tables[victim].reset();
     build_polygon_solid_table(solid, tables[victim], polygons);
     return &tables[victim];
   }
@@ -727,8 +742,6 @@ HS_FLASH_MEMBER inline float crossing_parameter(FacePoint2D a, FacePoint2D b,
   return -1.0f;
 }
 
-/** @brief Midpoint and crossing positions for a pair with two opposite
- * crossings. */
 inline constexpr int Z_LUT_SAMPLES =
     64; ///< Height samples per canonical ribbon.
 inline constexpr int RING_Z_SAMPLES =
@@ -749,6 +762,20 @@ struct FaceWeave {
       ring_z_lut{}; ///< Quantized center ring height per sector in [-127, 127].
   std::array<uint32_t, MAX_BANDS>
       crosses{}; ///< Bitmask of relative crossing strands and RING_OTHER.
+
+  /** @brief Resets all cached weave geometry, height LUTs, and crossing masks. */
+  HS_FLASH_MEMBER void reset() {
+    shape = {};
+    relax_radius = 0.0f;
+    for (auto &line : canonical) {
+      line.segments = 0;
+      line.min_x = line.max_x = line.min_y = line.max_y = 0.0f;
+    }
+    for (auto &row : z_lut)
+      row.fill(0);
+    ring_z_lut.fill(0);
+    crosses.fill(0);
+  }
 
   /** @param band Starting band on edge zero.
    * @param t Position along the ribbon in [0, 1].
@@ -788,7 +815,10 @@ struct FaceWeave {
    * order. */
   HS_FLASH_MEMBER void fill_centerlines(const PolygonGeometry &polygon,
                                         Lines &lines) const {
-    lines = {};
+    for (auto &line : lines) {
+      line.segments = 0;
+      line.min_x = line.max_x = line.min_y = line.max_y = 0.0f;
+    }
     for (int b = 0; b < shape.bands; ++b) {
       const auto &src = canonical[b];
       for (int s = 0; s < shape.sides; ++s) {
@@ -942,9 +972,10 @@ struct FaceWeave {
       float u;
       float z;
     };
-    crosses = {};
-    z_lut = {};
-    ring_z_lut = {};
+    crosses.fill(0);
+    for (auto &row : z_lut)
+      row.fill(0);
+    ring_z_lut.fill(0);
 
     const bool has_ring = shape.motif == KnotworkMotif::RINGED_STAR;
     ScratchScope keep_b(scratch_arena_b);
@@ -1058,20 +1089,21 @@ struct FaceWeave {
    * @param outer Line half-width driving lateral 3D rope clearance. */
   HS_FLASH_MEMBER void prepare(const PolygonGeometry &polygon,
                                float outer = 0.0f) {
+    ScratchScope keep_a(scratch_arena_a);
     relax_radius = outer;
-    std::array<RibbonPolyline, MAX_BANDS> orig{};
+    auto *orig = scratch_arena_a.allocate_n<RibbonPolyline>(MAX_BANDS);
     for (int b = 0; b < shape.bands; ++b) {
       orig[b] = shape.polyline(polygon, b);
       canonical[b] = orig[b];
     }
 
-    ScratchScope keep_a(scratch_arena_a);
     auto *lines = scratch_arena_a.allocate_n<Lines>(1);
     fill_centerlines(polygon, *lines);
     bake_z_from_lines(*lines, polygon);
     if (outer <= 1.0e-5f)
       return;
 
+    auto *next_canon = scratch_arena_a.allocate_n<RibbonPolyline>(MAX_BANDS);
     const float eff_r = outer * 0.85f;
     const float min_sep = eff_r * 2.05f;
     const float min_sep_sq = min_sep * min_sep;
@@ -1086,7 +1118,8 @@ struct FaceWeave {
     const bool has_ring = shape.motif == KnotworkMotif::RINGED_STAR;
 
     for (int iter = 0; iter < 24; ++iter) {
-      std::array<RibbonPolyline, MAX_BANDS> next_canon = canonical;
+      for (int b = 0; b < shape.bands; ++b)
+        next_canon[b] = canonical[b];
       for (int b = 0; b < shape.bands; ++b) {
         for (int i = 1; i < nseg; ++i) {
           const FacePoint2D p = canonical[b].points[i];
@@ -1198,7 +1231,8 @@ struct FaceWeave {
         }
         next_canon[b].compute_bounds();
       }
-      canonical = next_canon;
+      for (int b = 0; b < shape.bands; ++b)
+        canonical[b] = next_canon[b];
       fill_centerlines(polygon, *lines);
       bake_z_from_lines(*lines, polygon);
     }
@@ -1232,7 +1266,7 @@ struct FaceWeaveCache {
     }
     FaceWeave &weave = weaves[victim];
     ticks[victim] = ++clock;
-    weave = {};
+    weave.reset();
     weave.shape = shape;
     weave.prepare(polygon, outer);
     return weave;
