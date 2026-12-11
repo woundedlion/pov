@@ -17,6 +17,7 @@
 #include "core/memory.h"
 #include "core/mesh/solids.h"
 #include "core/pattern/field.h"
+#include "core/pattern/solid_face_geometry.h"
 
 namespace Pattern {
 
@@ -222,24 +223,8 @@ build_polygon_solid_table(KnotworkSolid solid, PolygonSolidTable &table) {
   size_t face_start = 0;
   for (size_t f = 0; f < num_faces; ++f) {
     const uint8_t sides = mesh.face_counts[f];
-    math::Vector center(0.0f, 0.0f, 0.0f);
-    for (uint8_t k = 0; k < sides; ++k)
-      center = center + mesh.vertices[mesh.faces[face_start + k]];
-    center = center * (1.0f / static_cast<float>(sides));
-
-    math::Vector normal(0.0f, 0.0f, 0.0f);
-    for (uint8_t k = 0; k < sides; ++k) {
-      const math::Vector &a = mesh.vertices[mesh.faces[face_start + k]];
-      const math::Vector &b =
-          mesh.vertices[mesh.faces[face_start + ((k + 1) % sides)]];
-      normal = normal + math::cross(a - center, b - center);
-    }
-    if (math::dot(normal, center) < 0.0f)
-      normal = normal * -1.0f;
-    normal = normal.normalized();
-
-    const float height = math::dot(normal, center);
-    const math::Vector selector = normal * (1.0f / height);
+    const auto [center, normal, height, selector] =
+        solid_face_detail::face_plane(mesh, face_start, sides);
     const auto on_plane = [&](const math::Vector &v) {
       return v + normal * (height - math::dot(normal, v));
     };
@@ -260,29 +245,11 @@ build_polygon_solid_table(KnotworkSolid solid, PolygonSolidTable &table) {
     face_start += sides;
   }
 
-  // Detect true antipodal face pairs (opposite normal and equal plane height)
-  // to halve selector dot products.
-  table.pair_count = 0;
-  bool all_paired = (num_faces & 1u) == 0u;
-  for (size_t f = 0; f < num_faces && all_paired; ++f) {
-    bool found = false;
-    const math::Vector &sf = table.faces[f].selector;
-    const float tol_sq = 1.0e-6f * math::dot(sf, sf);
-    for (size_t g = 0; g < num_faces; ++g) {
-      const math::Vector sum = sf + table.faces[g].selector;
-      if (math::dot(sum, sum) < tol_sq) {
-        found = true;
-        if (f < g)
-          table.antipodes[table.pair_count++] = {static_cast<uint8_t>(f),
-                                                 static_cast<uint8_t>(g)};
-        break;
-      }
-    }
-    if (!found)
-      all_paired = false;
-  }
-  if (!all_paired || table.pair_count * 2u != num_faces)
-    table.pair_count = 0;
+  table.pair_count = solid_face_detail::pair_antipodal_selectors(
+      [&](size_t face) -> const math::Vector & {
+        return table.faces[face].selector;
+      },
+      num_faces, table.antipodes);
   table.ready = true;
 }
 
