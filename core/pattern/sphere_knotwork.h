@@ -664,38 +664,47 @@ inline float crossing_parameter(FacePoint2D a, FacePoint2D b, FacePoint2D c,
              : -1.0f;
 }
 
-/** @brief Prepared crossing order for a pair of ribbons. */
-struct CrossingOrder {
-  static constexpr uint8_t NONE = 0;   ///< No crossing.
-  static constexpr uint8_t OVER = 1;   ///< First ribbon always over.
-  static constexpr uint8_t UNDER = 2;  ///< First ribbon always under.
-  static constexpr uint8_t SEARCH = 3; ///< Resolve by crossing positions.
-  static constexpr uint8_t START_OVER = 0x80; ///< First crossing is over.
-  static constexpr uint8_t FIRST_SPLIT = 4;   ///< First split-point code.
+/** @brief Continuous 3D height profile along one canonical starting band. */
+struct HeightProfile {
+  static constexpr size_t MAX_KNOTS = 24; ///< Max recorded crossings per band.
 
-  uint8_t code = NONE; ///< State or tagged split index.
+  std::array<uint16_t, MAX_KNOTS> knots{}; ///< Quantized crossing positions.
+  uint8_t count = 0;                       ///< Active crossing count.
+  bool start_over = true;                  ///< Whether knot 0 is over (+1).
 
-  /** @param t Position along the first ribbon.
-   * @param splits Prepared split points.
-   * @return Whether the first ribbon is over. */
-  bool over(float t, const float *splits) const {
-    if (code <= UNDER)
-      return code == OVER;
-    return (t < splits[(code & ~START_OVER) - FIRST_SPLIT]) ==
-           ((code & START_OVER) != 0u);
+  /** @param t Parameter along the strand in [0, 1].
+   * @return Smooth height in [-1, 1], with 0 at both face-edge ports. */
+  HS_HOT_INLINE float eval(float t) const {
+    if (count == 0)
+      return 0.0f;
+    const float clamped = hs::clamp(t, 0.0f, 1.0f);
+    const float scaled = clamped * 65535.0f;
+    uint8_t k = 0;
+    while (k < count && static_cast<float>(knots[k]) < scaled)
+      ++k;
+    const auto knot_z = [&](uint8_t idx) -> float {
+      return (((idx & 1u) == 0u) == start_over) ? 1.0f : -1.0f;
+    };
+    const float t0 = k == 0 ? 0.0f : static_cast<float>(knots[k - 1]);
+    const float z0 = k == 0 ? 0.0f : knot_z(static_cast<uint8_t>(k - 1));
+    const float t1 = k == count ? 65535.0f : static_cast<float>(knots[k]);
+    const float z1 = k == count ? 0.0f : knot_z(k);
+    const float denom = t1 - t0;
+    const float u =
+        denom > 1.0e-3f ? hs::clamp((scaled - t0) / denom, 0.0f, 1.0f) : 0.0f;
+    const float s = u * u * (3.0f - 2.0f * u);
+    return z0 + (z1 - z0) * s;
   }
 };
 
-/** @brief Crossing order for the rotated copies of each starting band. */
+/** @brief Crossing height profiles for the rotated copies of each band. */
 struct FaceWeave {
   using Lines =
       std::array<RibbonPolyline, MAX_STRANDS>; ///< Polygon centerlines.
 
   RibbonShape shape{}; ///< Centerline construction.
-  std::array<std::array<CrossingOrder, MAX_STRANDS + 1>, MAX_BANDS>
-      order{}; ///< Rows indexed by starting band and relative strand or ring.
-  std::array<float, 6>
-      splits{}; ///< Positions between successive pair crossings.
+  std::array<HeightProfile, MAX_BANDS>
+      heights{}; ///< Height profile indexed by starting band.
 
   /** @param polygon Polygon geometry.
    * @return Tessellated centerlines in strand order. */
@@ -795,51 +804,22 @@ struct FaceWeave {
   /** @param polygon Polygon geometry. */
   HS_FLASH_MEMBER void prepare(const PolygonGeometry &polygon) {
     const auto lines = centerlines(polygon);
-    uint8_t next_split = 0;
     for (int band = 0; band < shape.bands; ++band) {
-      std::array<float, MAX_STRANDS + 1> first_t;
-      std::array<uint8_t, MAX_STRANDS + 1> count{};
-      visit_crossings(lines, polygon, band, [&](float t, int other, bool over) {
-        CrossingOrder &pair = order[band][other];
-        const uint8_t index = count[other]++;
-        if (index == 0) {
-          first_t[other] = t;
-          pair.code = over ? CrossingOrder::OVER : CrossingOrder::UNDER;
-        } else if (index > 1) {
-          pair.code = CrossingOrder::SEARCH;
-        } else if (over != (pair.code == CrossingOrder::OVER)) {
-          if (next_split < splits.size() && first_t[other] < t) {
-            const float midpoint = first_t[other] + (t - first_t[other]) * 0.5f;
-            splits[next_split] = midpoint > first_t[other] ? midpoint : t;
-            const uint8_t tag = over ? 0 : CrossingOrder::START_OVER;
-            pair.code = static_cast<uint8_t>(
-                (CrossingOrder::FIRST_SPLIT + next_split++) | tag);
-          } else {
-            pair.code = CrossingOrder::SEARCH;
-          }
+      auto &profile = heights[band];
+      profile = {};
+      profile.start_over = (band & 1) == 0;
+      visit_crossings(lines, polygon, band, [&](float t, int, bool) {
+        if (profile.count >= HeightProfile::MAX_KNOTS)
+          return;
+        uint16_t tq = static_cast<uint16_t>(
+            hs::clamp(static_cast<int>(lroundf(t * 65535.0f)), 1, 65534));
+        if (profile.count > 0 && tq <= profile.knots[profile.count - 1]) {
+          tq = static_cast<uint16_t>(
+              std::min<int>(65534, profile.knots[profile.count - 1] + 1));
         }
+        profile.knots[profile.count++] = tq;
       });
     }
-  }
-
-  /** @param polygon Polygon geometry.
-   * @param band Starting band of a ribbon on edge zero.
-   * @param relative Other ribbon's index relative to edge zero, or RING_OTHER.
-   * @param t Position along the first ribbon.
-   * @return State at the nearest crossing with the other ribbon. */
-  HS_FLASH_MEMBER bool nearest_over(const PolygonGeometry &polygon, int band,
-                                    int relative, float t) const {
-    float distance = 2.0f;
-    bool over = false;
-    visit_crossings(centerlines(polygon), polygon, band,
-                    [&](float at, int other, bool is_over) {
-                      const float delta = fabsf(at - t);
-                      if (other == relative && delta < distance) {
-                        distance = delta;
-                        over = is_over;
-                      }
-                    });
-    return over;
   }
 };
 
@@ -1226,7 +1206,7 @@ struct SphereKnotwork {
       else if (curve == KnotworkCurve::GIRIH)
         base_pull = 0.24f;
       else if (curve == KnotworkCurve::OGEE)
-        base_pull = 0.52f;
+        base_pull = 0.36f;
       else if (curve == KnotworkCurve::GOTHIC)
         base_pull = 0.34f;
       else if (curve == KnotworkCurve::CLOVER)
@@ -1482,65 +1462,18 @@ struct SphereKnotwork {
       return 1.0f;
     };
 
-    uint16_t body_mask = 0u;
-    uint16_t under[MAX_NEAR]{};
-    for (int i = 0; i < near_count; ++i) {
-      if (near[i].dist < outer * profile_scale(i))
-        body_mask = static_cast<uint16_t>(body_mask | (1u << i));
-      for (int j = i + 1; j < near_count; ++j) {
-        const bool i_ring = near[i].strand == RING_STRAND;
-        const bool j_ring = near[j].strand == RING_STRAND;
-        bool i_over = false;
-        if (i_ring || j_ring) {
-          const int ribbon_idx = i_ring ? j : i;
-          const auto &a = near[ribbon_idx];
-          const CrossingOrder &order = weave.order[a.band][RING_OTHER];
-          if (order.code == CrossingOrder::NONE)
-            continue;
-          const bool ribbon_over =
-              order.code == CrossingOrder::SEARCH
-                  ? weave.nearest_over(polygon, a.band, RING_OTHER, a.t)
-                  : order.over(a.t, weave.splits.data());
-          i_over = i_ring ? !ribbon_over : ribbon_over;
-        } else {
-          const bool i_first = near[i].strand < near[j].strand;
-          const auto &a = near[i_first ? i : j];
-          const auto &b = near[i_first ? j : i];
-          const int relative = b.strand - a.strand + a.band;
-          const CrossingOrder &order = weave.order[a.band][relative];
-          if (order.code == CrossingOrder::NONE)
-            continue;
-          const bool first_over =
-              order.code == CrossingOrder::SEARCH
-                  ? weave.nearest_over(polygon, a.band, relative, a.t)
-                  : order.over(a.t, weave.splits.data());
-          i_over = i_first == first_over;
-        }
-        const int top = i_over ? i : j;
-        const int bottom = i_over ? j : i;
-        under[bottom] = static_cast<uint16_t>(under[bottom] | (1u << top));
-      }
-    }
-
-    // A covered ribbon casts no underpass shadow.
-    uint16_t occluded_mask = 0u;
-    for (int i = 0; i < near_count; ++i) {
-      if ((under[i] & body_mask) != 0u)
-        occluded_mask = static_cast<uint16_t>(occluded_mask | (1u << i));
-    }
-
-    float coverage = 0.0f;
-    float phase = 0.0f;
-    float active_core = 0.0f;
-    int active_strand = 0;
+    float scale[MAX_NEAR];
+    float raw_alpha[MAX_NEAR];
+    float raw_core[MAX_NEAR];
+    float z[MAX_NEAR];
+    int order_idx[MAX_NEAR];
     for (int i = 0; i < near_count; ++i) {
       const float scale_i = profile_scale(i);
+      scale[i] = scale_i;
       const float outer_i = outer * scale_i;
       const float inner_i = inner * scale_i;
       const float outer_edge =
           1.0f - math::smooth_ramp(inner_i, outer_i, near[i].dist);
-      if (outer_edge <= 0.0f)
-        continue;
       float a_i = outer_edge;
       const float inv_outer_i = outer_i > 1.0e-4f ? 1.0f / outer_i : 0.0f;
       const float norm_d = hs::clamp(near[i].dist * inv_outer_i, 0.0f, 1.0f);
@@ -1549,8 +1482,6 @@ struct SphereKnotwork {
         const float hole =
             math::smooth_ramp(outer_i * 0.28f, outer_i * 0.48f, near[i].dist);
         a_i = outer_edge * hole;
-        if (a_i <= 0.0f)
-          continue;
         core_i = 0.75f + 0.25f * hole;
       } else if (prepared.profile == KnotworkProfile::CARVED) {
         core_i = 1.0f - 0.85f * norm_d;
@@ -1559,23 +1490,63 @@ struct SphereKnotwork {
             0.5f + 0.5f * cosf(math::TWO_PI_F * 4.0f * near[i].t);
         core_i = 0.65f + 0.35f * bead;
       }
+      raw_alpha[i] = a_i;
+      raw_core[i] = core_i;
+      z[i] = near[i].strand == RING_STRAND
+                 ? 0.0f
+                 : weave.heights[near[i].band].eval(near[i].t);
+      order_idx[i] = i;
+    }
 
-      float vis = a_i;
-      for (int j = 0; j < near_count; ++j) {
-        if ((under[i] & ~occluded_mask & (1u << j)) == 0u)
+    // Sort front-to-back by real 3D height z (break equal-z ties by centerline distance).
+    for (int i = 1; i < near_count; ++i) {
+      const int key = order_idx[i];
+      int j = i - 1;
+      while (j >= 0) {
+        const int cur = order_idx[j];
+        const bool key_in_front =
+            z[key] > z[cur] + 1.0e-4f || (fabsf(z[key] - z[cur]) <= 1.0e-4f &&
+                                          near[key].dist < near[cur].dist);
+        if (!key_in_front)
+          break;
+        order_idx[j + 1] = cur;
+        --j;
+      }
+      order_idx[j + 1] = key;
+    }
+
+    // Front-to-back compositing: higher strands occlude lower strands cleanly.
+    float coverage = 0.0f;
+    float phase = 0.0f;
+    float active_core = 0.0f;
+    int active_strand = 0;
+    float transmittance = 1.0f;
+    for (int pos = 0; pos < near_count; ++pos) {
+      const int i = order_idx[pos];
+      if (raw_alpha[i] <= 0.0f || transmittance <= 1.0e-4f)
+        continue;
+      float shadow = 1.0f;
+      for (int prev = 0; prev < pos; ++prev) {
+        const int j = order_idx[prev];
+        const float dz = z[j] - z[i];
+        if (dz <= 1.0e-3f)
           continue;
-        const float outer_j = outer * profile_scale(j);
+        const float outer_j = outer * scale[j];
         const float under_progress =
             1.0f -
             hs::clamp((near[j].dist - outer_j * 0.85f) / span, 0.0f, 1.0f);
-        vis *= math::underpass_alpha(under_progress, 0.35f);
+        const float gap = math::underpass_alpha(under_progress, 0.35f);
+        const float strength = math::smooth_ramp(0.0f, 0.35f, dz);
+        shadow *= 1.0f - (1.0f - gap) * strength;
       }
+      const float vis = raw_alpha[i] * transmittance * shadow;
       if (vis > coverage) {
         coverage = vis;
         phase = near[i].t;
-        active_core = core_i;
+        active_core = raw_core[i];
         active_strand = near[i].strand;
       }
+      transmittance *= (1.0f - vis);
     }
 
     if (cell_glow) {
