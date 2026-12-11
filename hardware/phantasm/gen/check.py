@@ -116,10 +116,15 @@ def netlist_revision(root):
 
 def netlist_nets(root):
     """Parsed netlist -> {net name: set of node keys}."""
-    return {
-        name.lstrip("/"): {node_key(ref, pin) for ref, pin in nodes}
-        for name, nodes in iter_netlist_nets(root)
-    }
+    nets = {}
+    original_names = {}
+    for name, nodes in iter_netlist_nets(root):
+        key = name.lstrip("/")
+        if key in original_names:
+            raise ValueError(f"netlist has two nets named {key!r}: {original_names[key]!r} and {name!r}")
+        original_names[key] = name
+        nets[key] = {node_key(ref, pin) for ref, pin in nodes}
+    return nets
 
 
 def check(got, revision=DEFAULT_REVISION):
@@ -163,7 +168,12 @@ def main(argv=None):
         print(f"{path}: schematic revision {revision} does not match requested {args.revision}",
               file=sys.stderr)
         return 2
-    ok = check(netlist_nets(root), revision)
+    try:
+        nets = netlist_nets(root)
+    except ValueError as error:
+        print(f"{path}: {error}", file=sys.stderr)
+        return 2
+    ok = check(nets, revision)
     print("NETLIST OK" if ok else "NETLIST MISMATCH")
     return 0 if ok else 1
 

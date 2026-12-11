@@ -82,6 +82,15 @@ class MalformedNetlistTests(unittest.TestCase):
         self.assertEqual(check.netlist_nets(self.MALFORMED),
                          {"DATA": set(), "CLK": {"J2.2"}})
 
+    def test_rejects_a_local_label_colliding_with_a_power_net(self):
+        root = sexp.parse(
+            '(export (nets'
+            ' (net (code "1") (name "GND") (node (ref "J1") (pin "1")))'
+            ' (net (code "2") (name "/GND") (node (ref "J2") (pin "1")))'
+            '))')[0]
+        with self.assertRaisesRegex(ValueError, "two nets named 'GND': 'GND' and '/GND'"):
+            check.netlist_nets(root)
+
 
 class GateTests(unittest.TestCase):
     def test_accepts_committed_upload_board(self):
