@@ -522,7 +522,7 @@ private:
     e.ex = next.x - e.x;
     e.ey = next.y - e.y;
     const float length2 = e.ex * e.ex + e.ey * e.ey;
-    e.inv_length2 = length2 > 0.0f ? 1.0f / length2 : 0.0f;
+    e.inv_length2 = SDF::inverse_segment_length_sq(length2);
     area2 += e.x * next.y - next.x * e.y;
     radius2 = fmaxf(radius2, e.x * e.x + e.y * e.y);
   }
