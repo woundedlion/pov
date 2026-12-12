@@ -1604,6 +1604,12 @@ inline void test_complex_principal_root_extremes() {
 
 /** @brief Shared complex hyperbolics preserve small and large finite terms. */
 inline void test_complex_hyperbolic_extremes() {
+  for (float im : {0.0f, -0.0f}) {
+    const auto expected = std::acosh(std::complex<double>(-2.0, im));
+    const auto actual = math::cacosh({-2.0f, im});
+    HS_EXPECT_NEAR(actual.re, expected.real(), 1e-6);
+    HS_EXPECT_NEAR(actual.im, expected.imag(), 1e-6);
+  }
   for (float input : {-89.0f, -1e-8f, 1e-8f, 89.0f}) {
     const auto [c, s] = math::ccosh_csinh({input, 0.0f});
     const double expected_c = std::cosh(static_cast<double>(input));

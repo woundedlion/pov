@@ -419,8 +419,7 @@ inline Complex csinh(const Complex &z) { return ccosh_csinh(z).second; }
  * @param z Argument.
  * @return Inverse hyperbolic cosine. */
 inline Complex cacosh(const Complex &z) {
-  return clog(z +
-              csqrt(z - Complex(1.0f, 0.0f)) * csqrt(z + Complex(1.0f, 0.0f)));
+  return clog(z + csqrt({z.re - 1.0f, z.im}) * csqrt({z.re + 1.0f, z.im}));
 }
 
 } // namespace math
