@@ -12,6 +12,7 @@
 #include "core/math/3dmath.h"
 #include "core/math/4dmath.h"
 #include "core/math/lenses.h"
+#include "core/math/cube_projection.h"
 #include "core/math/mobius.h"
 #include "core/math/projection_patterns.h"
 #include "core/math/rotate.h"
@@ -1562,6 +1563,24 @@ inline void test_complex_arithmetic() {
   HS_EXPECT_COMPLEX(a * math::Complex(1, 0), a, 1e-6f);
 }
 
+/** @brief Cube grid coordinates are invariant under subnormal rescaling. */
+inline void test_cube_grid_projection() {
+  const auto zero = math::project_equiangular_cube_face({});
+  HS_EXPECT_EQ(zero.u, 0.5f);
+  HS_EXPECT_EQ(zero.v, 0.5f);
+  for (const auto &direction :
+       {math::X_AXIS, math::Vector(1.0f, -0.5f, 0.25f)}) {
+    const auto unit = math::project_equiangular_cube_grid(direction, 9);
+    const auto tiny =
+        math::project_equiangular_cube_grid(direction * 0x1p-130f, 9);
+    HS_EXPECT_EQ(tiny.face, unit.face);
+    HS_EXPECT_EQ(tiny.cell_x, unit.cell_x);
+    HS_EXPECT_EQ(tiny.cell_y, unit.cell_y);
+    HS_EXPECT_NEAR(tiny.fx, unit.fx, 1e-6f);
+    HS_EXPECT_NEAR(tiny.fy, unit.fy, 1e-6f);
+  }
+}
+
 /** @brief The principal square root handles finite float extremes. */
 inline void test_complex_principal_root_extremes() {
   constexpr float LARGE = std::numeric_limits<float>::max();
@@ -2608,6 +2627,7 @@ inline int run_3dmath_tests() {
   HS_RUN(test_scaled_rotation_delta);
 
   HS_RUN(test_stereo_roundtrip);
+  HS_RUN(test_cube_grid_projection);
   HS_RUN(test_complex_arithmetic);
   HS_RUN(test_complex_principal_root_extremes);
   HS_RUN(test_complex_hyperbolic_extremes);

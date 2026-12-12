@@ -101,8 +101,14 @@ HS_HOT_INLINE constexpr float equiangular_cube_coord(float ratio) {
 HS_HOT_INLINE inline EquiangularCubeFace
 project_equiangular_cube_face(const Vector &direction) {
   const CubeFaceProjection proj = project_cube_face(direction);
-  if (proj.major <= 0.0f)
-    return {0, 0.5f, 0.5f, 0.0f};
+  if (proj.major < 0x1p-126f) [[unlikely]] {
+    if (proj.major == 0.0f)
+      return {0, 0.5f, 0.5f, 0.0f};
+    const float eu = equiangular_cube_coord(proj.u / proj.major);
+    const float ev = equiangular_cube_coord(proj.v / proj.major);
+    return {static_cast<uint8_t>(proj.face), 0.5f * (eu + 1.0f),
+            0.5f * (ev + 1.0f), proj.major};
+  }
   const float inv_major = 1.0f / proj.major;
   const float eu = equiangular_cube_coord(proj.u * inv_major);
   const float ev = equiangular_cube_coord(proj.v * inv_major);
