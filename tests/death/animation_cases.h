@@ -691,6 +691,19 @@ inline void case_timeline_clear_during_step() {
   tl.step(canvas); // t=1: completes -> callback -> clear() while stepping
 }
 
+/** @brief A clear hook cannot step a due repeating timer. */
+inline void case_timeline_step_during_clear() {
+  Timeline timeline;
+  timeline.add(0,
+               Animation::PeriodicTimer(1, [](Canvas &) {}, {.repeat = true}));
+  timeline.add_clear_hook(&timeline, [](void *ctx) {
+    hs_test::StubEffect effect(8, 8);
+    Canvas canvas(effect);
+    static_cast<Timeline *>(ctx)->step(canvas);
+  });
+  timeline.clear();
+}
+
 /** @brief Rejects recursive stepping from a completion callback. */
 inline void case_timeline_recursive_step() {
   hs_test::StubEffect effect(8, 8);

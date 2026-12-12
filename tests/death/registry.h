@@ -153,6 +153,7 @@ inline const Case *all_cases(int &n) {
                "core/animation/timeline.h",
                "(!event.pinned || event.animation()->is_canceled()) "
                "clear() would destroy a pinned animation"},
+              {"timeline_step_during_clear", case_timeline_step_during_clear, "core/animation/timeline.h", "(false) Timeline::step() inside clear hook"},
               {"timeline_recursive_step", case_timeline_recursive_step,
                "core/animation/timeline.h", "(!stepping) recursive Timeline::step()",
                false, ADMITTED_MARKER},

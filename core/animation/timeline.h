@@ -167,6 +167,7 @@ public:
    * only construction and destruction do.
    */
   HS_FLASH_MEMBER void clear() {
+    const bool stepping = phase == Phase::STEPPING;
     HS_CHECK(!stepping, "clear() from inside step() would destroy the "
                         "animation whose callback is running");
     for (int i = 0; i < global_timeline_num_events; ++i) {
@@ -174,17 +175,17 @@ public:
       HS_CHECK(!event.pinned || event.animation()->is_canceled(),
                "clear() would destroy a pinned animation");
     }
-    if (clearing)
+    if (phase == Phase::CLEARING)
       return;
     const int event_count = global_timeline_num_events;
     const int hook_count = clear_hook_count;
-    clearing = true;
+    phase = Phase::CLEARING;
     for (int i = 0; i < hook_count; ++i) {
       const auto [ctx, fn] = clear_hooks[i];
       if (fn)
         fn(ctx);
     }
-    clearing = false;
+    phase = Phase::IDLE;
     int write = 0;
     for (int i = 0; i < clear_hook_count; ++i)
       if (clear_hooks[i].fn)
@@ -216,7 +217,7 @@ public:
   HS_FLASH_MEMBER void remove_clear_hook(void *ctx) {
     for (int i = 0; i < clear_hook_count; ++i) {
       if (clear_hooks[i].fn && clear_hooks[i].ctx == ctx) {
-        if (clearing)
+        if (phase == Phase::CLEARING)
           clear_hooks[i].fn = nullptr;
         else
           clear_hooks[i] = clear_hooks[--clear_hook_count];
@@ -350,7 +351,7 @@ public:
    * @param owner Non-null lifetime token.
    * @return False during step or if removal would invalidate a pinned address. */
   bool discard_unpinned(const void *owner) {
-    if (stepping || !owner)
+    if (phase == Phase::STEPPING || !owner)
       return false;
     int first = 0;
     while (first < global_timeline_num_events &&
@@ -379,6 +380,7 @@ public:
    * @param owner Lifetime token shared by the events to cancel.
    */
   HS_FLASH_MEMBER void cancel_owner(const void *owner) {
+    const bool stepping = phase == Phase::STEPPING;
     HS_CHECK(!stepping, "cancel_owner() from inside step()");
     bool retiring_predecessor = false;
     for (int i = 0; i < global_timeline_num_events; ++i) {
@@ -433,12 +435,16 @@ public:
    * @param canvas The current canvas buffer.
    */
   HS_FLASH_MEMBER void step(Canvas &canvas) {
-    HS_CHECK(!stepping, "recursive Timeline::step()");
+    if (phase != Phase::IDLE) {
+      const bool stepping = phase == Phase::STEPPING;
+      HS_CHECK(!stepping, "recursive Timeline::step()");
+      HS_CHECK(false, "Timeline::step() inside clear hook");
+    }
     struct StepScope {
-      bool &flag;
-      explicit StepScope(bool &f) : flag(f) { flag = true; }
-      ~StepScope() { flag = false; }
-    } step_scope(stepping);
+      Phase &state;
+      explicit StepScope(Phase &p) : state(p) { state = Phase::STEPPING; }
+      ~StepScope() { state = Phase::IDLE; }
+    } step_scope(phase);
 
     ++global_timeline_t;
 
@@ -634,8 +640,8 @@ private:
 
   ClearHook clear_hooks[MAX_CLEAR_HOOKS] = {};
   int clear_hook_count = 0;
-  bool clearing = false; ///< Clear hooks are being dispatched.
-  bool stepping = false; /**< True for the duration of step(); gates clear(). */
+  enum class Phase : uint8_t { IDLE, STEPPING, CLEARING };
+  Phase phase = Phase::IDLE; ///< Current callback dispatch phase.
 
   /**
    * @brief Destroys every stored animation and empties the slot table.
