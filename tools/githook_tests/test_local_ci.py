@@ -171,6 +171,44 @@ class CommitJobs(unittest.TestCase):
                 self.assertTrue(jobs.isdisjoint(
                     {"windows-tests", "teensy-size", "docs-doxygen", "wasm-smoke"}))
 
+    def test_default_pcb_job_runs_for_pcb_inputs_and_leaves_workflow_changes_to_ci(self):
+        git_run(self.repo, "update-ref", "refs/remotes/origin/master", "HEAD", env=self.env)
+        workflow = self.repo / ".github/workflows/ci.yml"
+        with workflow.open("a", encoding="utf-8") as out:
+            out.write("\n# Workflow change\n")
+        git_run(self.repo, "add", "--", ".github/workflows/ci.yml", env=self.env)
+        git_run(self.repo, "commit", "--quiet", "-m", "workflow change", env=self.env)
+        (self.repo / "tools/ci/kicad_config.py").write_text("pass\n", encoding="utf-8")
+        (self.repo / "tools/run_python_tests.py").write_text(
+            'import sys\nprint("ran PCB tests", *sys.argv[1:])\n', encoding="utf-8")
+
+        def run_pcb(default):
+            done = subprocess.run(
+                [self.bash, "tools/local_ci.sh", "--run-one", "job_pcb_tests"],
+                cwd=self.repo, env=dict(self.env, HS_LOCAL_CI_DEFAULT=str(default)),
+                capture_output=True, text=True, check=False)
+            self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+            return done.stdout
+
+        self.assertIn("skipping the PCB suite", run_pcb(1))
+        remote_check = run_pcb(0)
+        self.assertIn("ran PCB tests", remote_check)
+        self.assertNotIn("--only", remote_check)
+        changed_test = self.repo / "hardware/phantasm/gen/tests/test_fixture.py"
+        changed_test.parent.mkdir(parents=True)
+        changed_test.write_text("pass\n", encoding="utf-8")
+        git_run(self.repo, "add", "--", "hardware/phantasm/gen/tests/test_fixture.py",
+                env=self.env)
+        git_run(self.repo, "commit", "--quiet", "-m", "board test change", env=self.env)
+        self.assertIn("--only test_fixture.py", run_pcb(1))
+        board = self.repo / "hardware/phantasm/fixture.kicad_pcb"
+        board.write_text("board change\n", encoding="utf-8")
+        git_run(self.repo, "add", "--", "hardware/phantasm/fixture.kicad_pcb", env=self.env)
+        git_run(self.repo, "commit", "--quiet", "-m", "board change", env=self.env)
+        full_check = run_pcb(1)
+        self.assertIn("ran PCB tests", full_check)
+        self.assertNotIn("--only", full_check)
+
     def test_default_gamut_job_only_regenerates_when_table_inputs_change(self):
         generator = self.repo / "tools/gen_gamut_lut.py"
         generator.write_text(textwrap.dedent("""\

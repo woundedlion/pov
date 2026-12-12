@@ -181,17 +181,38 @@ job_teensy_size() {
 }
 job_teensy_warnings() { bash tools/ci/teensy_warnings.sh; }
 job_teensy_phantasm() { python tools/teensy_size_table.py phantasm; }
-# Mirrors ci.yml: the suite runs only when the commit changes a PCB input.
 job_pcb_tests() {
   # shellcheck source=tools/ci/common.sh
   . tools/ci/common.sh
-  if unchanged_since_origin "$PCB_INPUTS"; then
+  local suite=hardware/phantasm/gen/tests changes path name paths=() test_files=()
+  if [ "${HS_LOCAL_CI_DEFAULT:-0}" = 1 ]; then
+    paths=(':(exclude).github/workflows/ci.yml')
+  fi
+  if unchanged_since_origin "$PCB_INPUTS" "${paths[@]}"; then
     echo "No PCB inputs changed since origin/master; skipping the PCB suite."
     return 0
   fi
+  if [ "${HS_LOCAL_CI_DEFAULT:-0}" = 1 ] &&
+    unchanged_since_origin "$PCB_INPUTS" "${paths[@]}" ":(exclude)$suite"; then
+    changes="$(changed_since_origin "$suite")" || return 1
+    while IFS= read -r path; do
+      name="${path#"$suite"/}"
+      if [[ "$name" != test*.py || "$name" == */* || ! -f "$path" ]]; then
+        test_files=()
+        break
+      fi
+      test_files+=("$name")
+    done <<<"$changes"
+  fi
   export KICAD_CONFIG_HOME="$PWD/build/local-ci/kicad-config"
   python tools/ci/kicad_config.py "$KICAD_CONFIG_HOME"
-  python tools/run_python_tests.py --suite hardware/phantasm/gen/tests
+  if [ "${#test_files[@]}" = 0 ]; then
+    python tools/run_python_tests.py --suite "$suite"
+  else
+    for name in "${test_files[@]}"; do
+      python tools/run_python_tests.py --suite "$suite" --only "$name"
+    done
+  fi
 }
 job_docs_doxygen() (
   local config_dir
@@ -203,14 +224,18 @@ job_docs_doxygen() (
   bash tools/ci/docs_doxygen.sh "$config_dir/Doxyfile"
 )
 
-# True when no path matching the extended regex changed between HEAD and its
-# merge base with origin/master; false when there is no such base or the diff
-# fails.
-unchanged_since_origin() {
-  local base changed
+changed_since_origin() {
+  local base
   base="$(git merge-base HEAD origin/master 2>/dev/null)" || return 1
-  changed="$(git diff --name-only --no-renames "$base" HEAD)" || return 1
-  ! grep -E "$1" <<<"$changed" >/dev/null
+  git diff --name-only --no-renames "$base" HEAD -- "$@"
+}
+
+# A failed diff keeps the check enabled.
+unchanged_since_origin() {
+  local changed pattern=$1
+  shift
+  changed="$(changed_since_origin "$@")" || return 1
+  ! grep -E "$pattern" <<<"$changed" >/dev/null
 }
 
 table() { printf '%s\n' "$JOBS" | sed '/^$/d'; }
