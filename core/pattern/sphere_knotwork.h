@@ -4032,7 +4032,7 @@ private:
       }
       if (top_a <= 0.0f)
         return bot_a > 0.0f ? Sample{bot_val, bot_a} : Sample{0.0f, 0.0f};
-      if (bot_a <= 0.0f || top_a >= 1.0f)
+      if (bot_a <= 0.0f || (top_a >= 1.0f && fabsf(dz) >= 0.25f))
         return {top_val, top_a};
       if (fabsf(top_val - bot_val) <= 1.0e-4f)
         return {top_val, top_a + bot_a * (1.0f - top_a)};

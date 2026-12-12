@@ -1745,6 +1745,32 @@ inline void test_shader_chain_knotwork_overlapping_strands_blend_rgb() {
   auto model_state = std::make_unique<Model::State>();
   const auto prepared = Model::prepare({}, params, *model_state);
 
+  {
+    using namespace Pattern;
+    SphereKnotwork::Params cube;
+    cube.solid = static_cast<uint8_t>(KnotworkSolid::CUBE);
+    cube.curve = static_cast<uint8_t>(KnotworkCurve::ISLAMIC);
+    cube.center = static_cast<uint8_t>(KnotworkCenter::RING);
+    cube.output = static_cast<uint8_t>(KnotworkOutput::STRAND_ID);
+    cube.weave = 1.0f / 3.0f;
+    cube.line_thickness = 0.125f;
+    cube.line_softness = 0.01f;
+    const auto view = SphereKnotwork::prepare(cube);
+    const auto normal =
+        (*view.table->polygons)[4 - knotwork_detail::MIN_POLYGON_SIDES]
+            .normals[0];
+    for (float delta : {-0.005f, 0.005f}) {
+      const float r =
+          0.5f * tanf(0.5f * (atanf(0.55f) + atanf(0.8725f)) + delta);
+      const auto hit = SphereKnotwork::sample(
+          knotwork_face_ray(view.table->faces[0], {normal.x * r, normal.y * r}),
+          view);
+      HS_EXPECT_NE(hit.value, hit.under_value);
+      HS_EXPECT_NEAR(hit.coverage, 0.5f, 1e-5f);
+      HS_EXPECT_NEAR((1.0f - hit.coverage) * hit.under_coverage, 0.5f, 1e-5f);
+    }
+  }
+
   // Find a sphere ray on a soft crossing fringe between band 0 and band 1.
   PB::LayeredFieldSample overlap{};
   bool found = false;
