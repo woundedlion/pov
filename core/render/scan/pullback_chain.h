@@ -796,7 +796,7 @@ template <int W, int H, typename Chain, typename Tail> struct PulledBackSink {
    */
   void plot(Canvas &cv, float x, float y, const Pixel &c, float age,
             float alpha) {
-    const int column = ((static_cast<int>(lroundf(x)) % W) + W) % W;
+    const int column = math::wrap(static_cast<int>(lroundf(x)), W);
     emit(
         cv, column, math::pixel_to_vector<W, H>(x, y),
         [&](const Pixel &color, float a, float o) {
