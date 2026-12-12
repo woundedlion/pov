@@ -191,6 +191,9 @@ if(EMSCRIPTEN)
   if(EXISTS "${HS_DAYDREAM_MARKER}")
     message(STATUS "Simulator module installs to DAYDREAM_DIR: ${DAYDREAM_DIR}")
     install(CODE "
+      if(NOT EXISTS \"${HS_DAYDREAM_MARKER}\")
+        message(FATAL_ERROR \"Missing daydream checkout marker: ${HS_DAYDREAM_MARKER}\")
+      endif()
       file(REMOVE \"${DAYDREAM_DIR}/generated/${TARGET_NAME}.sha\"
                   \"${DAYDREAM_DIR}/generated/${TARGET_NAME}.wasm.sha256\"
                   \"${DAYDREAM_DIR}/generated/${TARGET_NAME}.toolchain\")")
