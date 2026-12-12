@@ -256,6 +256,11 @@ inline Config interpolate(const Config &a, const Config &b, float fraction) {
     result.grid.axis_b = blend_axis(a.grid.axis_b, b.grid.axis_b);
     result.grid.frequency_b =
         hs::lerp(a.grid.frequency_b, b.grid.frequency_b, fraction);
+    if (result.evaluation == Pattern::Evaluation::BAKED_CUBE &&
+        result.grid.frequency + result.grid.frequency_b >
+            Pattern::MAX_BAKED_AXIAL_FREQUENCY)
+      result.grid.frequency_b =
+          Pattern::MAX_BAKED_AXIAL_FREQUENCY - result.grid.frequency;
     result.grid.offset_b = hs::lerp(a.grid.offset_b, b.grid.offset_b, fraction);
     break;
   }

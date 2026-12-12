@@ -764,6 +764,18 @@ inline void test_temporal_moving_families_interpolate() {
 
 /** @brief Modulation interpolation retains discrete target topology. */
 inline void test_modulation_interpolate_retains_target_topology() {
+  Pullback::Modulation::Config from;
+  from.source = Pattern::SourceKind::SPHERE_SMOOTH_GRID;
+  from.evaluation = Pattern::Evaluation::BAKED_CUBE;
+  from.grid.frequency = 0.04f;
+  from.grid.frequency_b = 1.96f;
+  auto to = from;
+  to.grid.frequency = 1.08f;
+  to.grid.frequency_b = 0.92f;
+  for (int step = 0; step <= 16; ++step)
+    HS_EXPECT_TRUE(Pullback::Modulation::valid(
+        Pullback::Modulation::interpolate(from, to, step / 16.0f)));
+
   for (bool variant_mismatch : {false, true}) {
     Pullback::Modulation::Config start, end;
     start.noise.basis = Pattern::NoiseBasis::FBM3;
