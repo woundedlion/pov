@@ -448,7 +448,9 @@ Feedback<W, H>::prepare_flush(Canvas &cv, float alpha, Arena &scratch,
   }
 
   const bool hue_identity =
-      feedback_style->hue_ca == 1.0f && feedback_style->hue_sa == 0.0f;
+      ctx.color.column_time
+          ? feedback_style->hue_shift == 0.0f || fade == 0.0f || fade == 1.0f
+          : feedback_style->hue_ca == 1.0f && feedback_style->hue_sa == 0.0f;
   if (hue_fade && !hue_identity) {
     ::Feedback::scale_hue_matrix(feedback_style->hue_k, fade, ctx.color.hue_k);
     ctx.color.mode = FlushMode::HUE;

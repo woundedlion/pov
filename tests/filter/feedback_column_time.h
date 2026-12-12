@@ -234,6 +234,48 @@ inline void test_feedback_column_time_reads() {
   HS_EXPECT_NEAR(behind.elapsed, 1.0f + 3.5f / HALF, 1e-6f);
 }
 
+/** @brief A whole hue turn per frame rotates fractional-time samples. */
+inline void test_feedback_fractional_hue_turn() {
+  constexpr int W = 288, H = 32;
+  using Table = Filter::Pixel::FeedbackFadeTable;
+  using Terminal = Filter::Pixel::Feedback<W, H>;
+  const ScopedTemporalSampling sampling(true);
+  ScopedArenaSplit split(1u << 20, 1u << 18, DEFAULT_SCRATCH_B_SIZE);
+  StubEffect effect(W, H, pipeline_config<Pipeline<W, H, Terminal>>());
+  auto style = unity_feedback_style();
+  style.fade = expf(-2.0f);
+  style.hue_shift = 0.5f;
+  style.space_fn = [](const math::Vector &v, const ::Feedback::Style &) {
+    const math::Spherical point(v);
+    return math::Vector(
+        math::Spherical(point.theta + math::PI_F / 3.0f, point.phi));
+  };
+  Pipeline<W, H, Terminal> pipe{Terminal(style)};
+  const Pixel source(60000, 0, 0);
+  {
+    Canvas c(effect);
+    std::fill_n(c.data(), W * H, source);
+  }
+  effect.advance_display();
+  {
+    Canvas c(effect);
+    pipe.begin_split_frame(c, 1.0f);
+    pipe.finish_frame(c);
+  }
+  effect.advance_display();
+
+  ScratchScope scope(scratch_arena_a);
+  Table table;
+  const auto view = table.acquire(style, scope.get_arena());
+  const Pixel expected = ::Feedback::hue_fade_apply(
+      view.hue_k + Table::level(0.75f) * Table::MATRIX, source.r, source.g,
+      source.b);
+  const Pixel actual = effect.get_pixel(24, H / 2);
+  HS_EXPECT_NEAR(actual.r, expected.r, 8.0f);
+  HS_EXPECT_NEAR(actual.g, expected.g, 8.0f);
+  HS_EXPECT_NEAR(actual.b, expected.b, 8.0f);
+}
+
 /** @brief Persistent fade tables rebuild for fade, hue and storage changes. */
 inline void test_feedback_fade_table_invalidates_stored_entries() {
   using Table = Filter::Pixel::FeedbackFadeTable;

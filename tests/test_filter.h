@@ -153,6 +153,7 @@ inline int run_filter_tests() {
   HS_RUN(FeedbackWhiteBox::test_blended_warp_caps_and_interpolates_offsets);
   HS_RUN(test_feedback_column_time_reads);
   HS_RUN(test_feedback_fade_table_entries);
+  HS_RUN(test_feedback_fractional_hue_turn);
   HS_RUN(test_feedback_fade_table_invalidates_stored_entries);
   HS_RUN(test_feedback_warp_cache_keys_column_time);
   HS_RUN(FeedbackWhiteBox::test_warp_blend_skips_after_gap);
