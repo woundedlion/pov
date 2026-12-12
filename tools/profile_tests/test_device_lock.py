@@ -453,6 +453,17 @@ class BoardSelection(unittest.TestCase):
         self.assertTrue(self.lock_dir("COM3").is_dir())
         self.assertFalse((self.lock_dir("COM3") / "info").exists())
 
+    def test_force_preserves_retake_during_holder_description(self):
+        self.hold("COM3")
+        self.hold("COM4")
+        script = ('_hs_holder_desc() { if grep -q "^token=peer$" "$1/info"; then '
+                  'echo "token=peerB" > "$1/info"; fi; }; '
+                  'hs_device_acquire E profile 60')
+        result = run_lock(script, self.base, env={"HS_DEVICE_FORCE": "1"})
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual((self.lock_dir("COM3") / "info").read_text().strip(),
+                         "token=peerB")
+
     def test_force_preserves_mid_break_retake(self):
         self.hold("COM3")
         self.hold("COM4")

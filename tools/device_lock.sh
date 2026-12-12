@@ -344,9 +344,10 @@ hs_device_acquire() {
         return 0
       fi
       echo "HS_DEVICE_FORCE=1 — breaking a LIVE device lock" >&2
+      token=$(_hs_lock_field "$d" token)
       _hs_holder_desc "$d" >&2
       # A changed token belongs to a peer; report busy.
-      if _hs_break_stale "$d" "$(_hs_lock_field "$d" token)" &&
+      if _hs_break_stale "$d" "$token" &&
           _hs_try_claim "$d" "$port" "$effect" "$env" "$eta"; then
         return 0
       fi
