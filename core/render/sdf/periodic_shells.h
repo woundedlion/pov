@@ -114,7 +114,13 @@ prepare_periodic_shells(const Raycast::PreparedCamera &camera, float cell_size,
     const float widest = shell_radius + .5f *
                                             footprint.at(camera.interval.far) *
                                             prepared.inverse_cell;
-    prepared.valid = prepared.radius_squared > 0.0f &&
+    // In four dimensions the largest unit direction component is at
+    // least 1/2. Allow for embedding tolerance and the wide layer margin.
+    // Limit nominal reach to 16 cells per side (33 centers per axis).
+    constexpr float MAX_SPREAD = 16.0f;
+    constexpr float MAX_STEP = 2.01f;
+    prepared.valid = MAX_STEP * (widest + 1e-4f) <= MAX_SPREAD &&
+                     prepared.radius_squared > 0.0f &&
                      Raycast::finite(prepared.radius_squared) &&
                      Raycast::finite(prepared.inverse_cell) &&
                      Raycast::finite(widest);

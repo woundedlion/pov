@@ -248,6 +248,24 @@ inline void test_lattice_prepare_validates_wire_radius_per_geometry() {
   SDF::ShellLayerStorage layers;
   Trace::Settings &settings = fixture.settings;
   settings.shell_layers = &layers;
+  {
+    auto shells = settings;
+    shells.geometry = Trace::Geometry::SHELLS;
+    shells.radial_start = 1.0f;
+    shells.far_distance = 1.0f;
+    shells.pixel_half_angle = .1f;
+    shells.cell_size = 1e-11f;
+    HS_EXPECT_FALSE(Trace::prepare(shells).valid);
+    shells.domain = Raycast::SamplingDomain::SLICE_4D;
+    shells.cell_size = .25f;
+    shells.shell_radius = .32f;
+    shells.aa_strength = 2.0f;
+    shells.far_distance = 16.0f;
+    shells.pixel_half_angle = math::PI_F / 144.0f;
+    const auto wide = Trace::prepare(shells);
+    HS_EXPECT_TRUE(wide.valid);
+    HS_EXPECT_FALSE(wide.periodic_shells.march);
+  }
   for (const auto domain : {Raycast::SamplingDomain::SPATIAL_3D,
                             Raycast::SamplingDomain::SLICE_4D}) {
     settings.domain = domain;
