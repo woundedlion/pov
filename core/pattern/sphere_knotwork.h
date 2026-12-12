@@ -1160,7 +1160,7 @@ struct Ornament {
     const float c = cosf(offset), s = sinf(offset);
     const float side = q.y * c - q.x * s;
     const FacePoint2D local{q.x * c + q.y * s, fabsf(side)};
-    const auto ray = face_to_sphere(local, depth);
+    const auto ray = math::gnomonic_lift(local.x, local.y, depth);
     float best = 1e18f;
     int segment = 0;
     FacePoint2D foot{};
@@ -1169,10 +1169,10 @@ struct Ornament {
     for (int i = 1; i <= steps / 2; ++i) {
       const auto b = point(i);
       float fraction;
-      const auto start = face_to_sphere(a, depth);
-      const auto end = face_to_sphere(b, depth);
-      const float d2 =
-          dist_arc_squared(ray, make_sphere_arc(start, end), fraction);
+      const auto start = math::gnomonic_lift(a.x, a.y, depth);
+      const auto end = math::gnomonic_lift(b.x, b.y, depth);
+      const float d2 = math::spherical_arc_sin_dist_sq(
+          ray, math::make_spherical_arc(start, end), fraction);
       if (d2 < best) {
         fraction =
             fraction * end.z / ((1 - fraction) * start.z + fraction * end.z);
@@ -2998,10 +2998,9 @@ struct SphereKnotwork {
     float loop = -1; ///< Negative until a lit ribbon resolves its attributes.
   };
 
-  /** @brief Length and inverse length of a nonempty loop. */
+  /** @brief Measured circumference of a nonempty loop. */
   struct Loop {
-    float length = 0;  ///< Source radians.
-    float inverse = 0; ///< Reciprocal radians.
+    float length = 0; ///< Source radians.
 
     /** @param radians Measured circumference. */
     HS_FLASH_MEMBER void set(float radians) {
@@ -3009,7 +3008,6 @@ struct SphereKnotwork {
       HS_CHECK(std::isfinite(radians) && radians > 0,
                "sphere knotwork: invalid loop length");
       length = radians;
-      inverse = 1.0f / radians;
     }
   };
 
@@ -3022,10 +3020,13 @@ struct SphereKnotwork {
     static constexpr size_t MAX_LOOPS =
         knotwork_detail::MAX_GLOBAL_STRANDS /
         2; ///< Ribbon loops visit at least two faces.
-    std::array<uint16_t, knotwork_detail::MAX_GLOBAL_STRANDS>
-        prefix{}; ///< Q0.16 progress at entry ports.
-    std::array<uint16_t, knotwork_detail::MAX_GLOBAL_STRANDS>
-        key{};                           ///< Ribbon loop index.
+    /** @brief Loop and Q0.16 endpoint progress for one oriented ribbon. */
+    struct Ribbon {
+      uint16_t loop;
+      uint16_t begin;
+      uint16_t end;
+    };
+    std::array<Ribbon, knotwork_detail::MAX_GLOBAL_STRANDS> intervals{};
     std::array<Loop, MAX_LOOPS> loops{}; ///< Ribbon loop lengths.
     std::array<std::array<Loop, 2>, knotwork_detail::MAX_WEAVES>
         center_lengths{}; ///< Congruent center loops.
@@ -3101,27 +3102,34 @@ struct SphereKnotwork {
       }
 
       constexpr uint16_t UNVISITED = 0xffff;
-      std::fill_n(key.begin(), ribbons, UNVISITED);
+      std::fill_n(intervals.begin(), ribbons, Ribbon{UNVISITED, 0, 0});
       for (int start = 0; start < ribbons; ++start) {
-        if (key[start] != UNVISITED)
+        if (intervals[start].loop != UNVISITED)
           continue;
         int current = start;
         double distance = 0;
         do {
           const int he = current / bands, b = current % bands;
           const int f = owner[he], w = face_weave[f];
-          key[current] = count;
+          auto &entry = intervals[current];
+          entry.loop = count;
           distance_at[current] = static_cast<float>(distance);
           distance += segments[w][b].prefix[p.weaves[w]->canonical[b].segments];
           current = StrandIdTable::successor(table, f, shapes[w],
                                              he - table.face_he_offset[f], b);
+          entry.end = static_cast<uint16_t>(current);
         } while (current != start);
         loops[count++].set(static_cast<float>(distance));
       }
-      for (int i = 0; i < ribbons; ++i)
-        prefix[i] = static_cast<uint16_t>(
+      for (int i = 0; i < ribbons; ++i) {
+        auto &entry = intervals[i];
+        entry.begin = static_cast<uint16_t>(
             fminf(65535.0f,
-                  distance_at[i] * loops[key[i]].inverse * 65536.0f + 0.5f));
+                  distance_at[i] / loops[entry.loop].length * 65536.0f + 0.5f));
+      }
+      // The exit port borrows its successor's quantized entry, including the seam.
+      for (int i = 0; i < ribbons; ++i)
+        intervals[i].end = intervals[intervals[i].end].begin;
       ribbon_loops = count;
       for (int f = 0; f < table.face_count; ++f) {
         centers[f] = count;
@@ -3133,19 +3141,6 @@ struct SphereKnotwork {
       count += table.vertex_count * p.vertex_count();
     }
 
-    /** @param piece Global ribbon entry or ornament index.
-     * @param id Stable loop key.
-     * @param distance Source radians from origin.
-     * @return Canonical registers, wrapping the closing point to zero. */
-    HS_HOT_INLINE Strand strand(int piece, int id, float distance) const {
-      const auto &loop = loops[id];
-      const float progress = distance * loop.inverse;
-      if (distance >= loop.length || progress >= 1.0f)
-        return {0, 0, static_cast<float>(piece), static_cast<float>(id)};
-      return {progress, distance, static_cast<float>(piece),
-              static_cast<float>(id)};
-    }
-
     /** @param p Prepared geometry.
      * @param face Source face.
      * @param side Entry edge.
@@ -3155,19 +3150,19 @@ struct SphereKnotwork {
     HS_HOT_FLASH_MEMBER Strand ribbon(const Prepared &p, int face, int side,
                                       int band, float t) const {
       const int w = face_weave[face];
-      const auto &shape = shapes[w];
-      const auto &line = p.weaves[w]->canonical[band];
+      const auto &weave = *p.weaves[w];
+      const auto &line = weave.canonical[band];
       const int index =
-          (p.table->face_he_offset[face] + side) * shape.bands + band;
-      const int id = key[index];
-      const int next = knotwork_detail::StrandIdTable::successor(
-          *p.table, face, shape, side, band);
-      const float start = prefix[index] * (1.0f / 65536.0f);
-      const float end = prefix[next] ? prefix[next] * (1.0f / 65536.0f) : 1.0f;
+          (p.table->face_he_offset[face] + side) * weave.shape.bands + band;
+      const auto &entry = intervals[index];
+      const float start = entry.begin * (1.0f / 65536.0f);
+      const float end = entry.end ? entry.end * (1.0f / 65536.0f) : 1.0f;
       const auto &curve = segments[w][band];
       const float fraction = curve.at(line, t) / curve.prefix[line.segments];
       const float progress = start + fraction * (end - start);
-      return strand(index, id, progress * loops[id].length);
+      const float t_loop = progress >= 1.0f ? 0.0f : progress;
+      return {t_loop, t_loop * loops[entry.loop].length,
+              static_cast<float>(index), static_cast<float>(entry.loop)};
     }
 
     /** @param id Stable loop key.
@@ -3634,12 +3629,16 @@ private:
         uint8_t best_ref = grid->cell_refs[start];
         uint8_t cur_strand = grid->hot[best_ref].strand;
         float best_d2 = shadow_limit_sq;
+        float best_ta = 0.0f, best_tb = 0.0f;
 
         const auto flush_strand = [&]() HS_HOT_INLINE {
           if (best_d2 < shadow_limit_sq) {
             const auto &seg = grid->hot[best_ref];
-            const float best_h =
-                math::spherical_arc_param(u_eval, grid->caps[best_ref]);
+            const float sum = best_ta + best_tb;
+            const float best_h = best_ta <= 0.0f   ? 0.0f
+                                 : best_tb <= 0.0f ? 1.0f
+                                 : sum > 1.0e-7f   ? best_ta / sum
+                                                   : 0.0f;
             const float dist = sqrtf(best_d2);
             const float t = (static_cast<float>(seg.seg_idx) + best_h) * t_step;
             int s_orig = static_cast<int>(seg.s_local) + sector;
@@ -3664,8 +3663,19 @@ private:
           const float dn = math::dot(u_eval, seg.normal);
           float d2 = dn * dn;
           if (d2 < best_d2) {
-            d2 += math::spherical_arc_cap_sin_sq(u_eval, grid->caps[ref]);
+            const auto &cap = grid->caps[ref];
+            const float ta = math::dot(u_eval, cap.start);
+            float tb = 0.0f;
+            if (ta < 0.0f) {
+              d2 += ta * ta;
+            } else {
+              tb = math::dot(u_eval, cap.end);
+              if (tb < 0.0f)
+                d2 += tb * tb;
+            }
             if (d2 < best_d2) {
+              best_ta = ta;
+              best_tb = tb;
               best_d2 = d2;
               best_ref = ref;
             }
@@ -3695,7 +3705,9 @@ private:
           const int corner = q.x * (a.x - b.x) + q.y * (a.y - b.y) >= 0
                                  ? sector
                                  : (sector + 1) % sides;
-          const auto u = face_to_sphere(polygon.vertices[corner], h_over_edge);
+          const auto u =
+              math::gnomonic_lift(polygon.vertices[corner].x,
+                                  polygon.vertices[corner].y, h_over_edge);
           if (cell_glow ||
               u.x * u_x + u.y * u_y + u.z * u_z > prepared.vertex_cull_cos) {
             const auto v =
