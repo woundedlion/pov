@@ -29,8 +29,12 @@ ci_job_keys() {
     /^[[:space:]]*#/ { next }
     /^jobs:[[:space:]]*(#.*)?$/ { injobs = 1; next }
     injobs && /^[^[:space:]]/ { injobs = 0 }
-    injobs && /^  [A-Za-z0-9_-]+:[[:space:]]*(#.*)?$/ {
-      sub(/^  /, ""); sub(/:[[:space:]]*(#.*)?$/, ""); print
+    injobs && /^  [^[:space:]]/ {
+      if (!/^  ([A-Za-z0-9_-]+|"[A-Za-z0-9_-]+"|\047[A-Za-z0-9_-]+\047)[[:space:]]*:[[:space:]]*(#.*)?$/) {
+        print "Unsupported workflow job entry: " $0 > "/dev/stderr"
+        exit 1
+      }
+      sub(/^  ["\047]?/, ""); sub(/["\047]?[[:space:]]*:.*/, ""); print
     }
   ' "$1"
 }

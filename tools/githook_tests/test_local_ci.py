@@ -34,13 +34,15 @@ class JobTable(unittest.TestCase):
     def test_a_workflow_job_missing_from_the_table_fails_the_check(self):
         with tempfile.TemporaryDirectory() as directory:
             workflow = Path(directory) / "ci.yml"
-            workflow.write_text(
-                (REPO / ".github/workflows/ci.yml").read_text(encoding="utf-8")
-                + "# section\n  brand-new-job:\n    runs-on: ubuntu-24.04\n",
-                encoding="utf-8")
-            done = self.local_ci("--check", HS_CI_WORKFLOW=str(workflow))
-        self.assertNotEqual(done.returncode, 0)
-        self.assertIn("brand-new-job", done.stderr)
+            original = (REPO / ".github/workflows/ci.yml").read_text(encoding="utf-8")
+            for key in ("brand-new-job", "'brand-new-job'", '"brand-new-job"', "bad.key"):
+                with self.subTest(key=key):
+                    workflow.write_text(original + f"# section\n  {key}:\n    runs-on: ubuntu-24.04\n",
+                                        encoding="utf-8")
+                    done = self.local_ci("--check", HS_CI_WORKFLOW=str(workflow))
+                    self.assertNotEqual(done.returncode, 0)
+                    expected = "Unsupported workflow job entry" if key == "bad.key" else "reason: brand-new-job"
+                    self.assertIn(expected, done.stderr)
 
     def test_only_local_only_table_jobs_may_be_absent_from_the_workflow(self):
         with tempfile.TemporaryDirectory() as directory:
