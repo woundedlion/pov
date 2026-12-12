@@ -599,17 +599,24 @@ inline void test_rasterize_scratch_bound_covers_step_caches() {
   constexpr int W = 128, H = 64;
   const math::Vector ends[] = {math::Vector(1, 0, 0),
                                math::Vector(0.0f, 0.6f, 0.8f)};
-  auto peak = [&]<Plot::RasterConfig Cfg>() {
+  auto peak = [&]<Plot::RasterConfig Cfg>(size_t offset, bool planar = false) {
     hs_test::StubEffect fx(W, H);
     ScratchScope sc(plot_arena());
     Fragments points;
     bind_trail(points, ends);
     CapturePipeline pipe;
+    ScratchScope cache_scope(scratch_arena_a);
+    if (offset)
+      scratch_arena_a.allocate_n<uint8_t>(offset);
     const size_t base = scratch_arena_a.get_offset();
     scratch_arena_a.reset_high_water_mark();
     {
       Canvas c(fx);
-      Plot::rasterize<W, H, Cfg>(pipe, c, points, noop_shader);
+      const auto basis = Plot::planar_chart_basis(math::X_AXIS);
+      Plot::rasterize<W, H, Cfg>(
+          pipe, c, points, noop_shader,
+          {.projection = planar ? Plot::RasterProjection::planar(basis)
+                                : Plot::RasterProjection{}});
     }
     fx.advance_display();
     HS_EXPECT_GT(pipe.plotted.size(), (size_t)10);
@@ -621,14 +628,24 @@ inline void test_rasterize_scratch_bound_covers_step_caches() {
   constexpr Plot::RasterConfig BALANCED_SINGLE{
       .single_pass = true,
       .sampling_policy = Plot::RasterSamplingPolicy::BALANCED};
-  const size_t replay = peak.template operator()<REPLAY>();
-  const size_t balanced = peak.template operator()<BALANCED_REPLAY>();
-  const size_t single = peak.template operator()<BALANCED_SINGLE>();
-  HS_EXPECT_LE(replay, (Plot::rasterize_scratch_a_bytes<W, REPLAY>()));
-  HS_EXPECT_LE(balanced,
-               (Plot::rasterize_scratch_a_bytes<W, BALANCED_REPLAY>()));
-  HS_EXPECT_LE(single, (Plot::rasterize_scratch_a_bytes<W, BALANCED_SINGLE>()));
-  HS_EXPECT_GT(balanced, (Plot::rasterize_scratch_a_bytes<W>()));
+  static_assert(Plot::rasterize_scratch_a_bytes<W, BALANCED_SINGLE>() == 0);
+  for (size_t offset = 0; offset < alignof(float); ++offset) {
+    HS_CONTEXT("offset", offset);
+    const size_t replay = peak.template operator()<REPLAY>(offset);
+    const size_t balanced = peak.template operator()<BALANCED_REPLAY>(offset);
+    const size_t single = peak.template operator()<BALANCED_SINGLE>(offset);
+    HS_EXPECT_LE(replay, (Plot::rasterize_scratch_a_bytes<W, REPLAY>()));
+    HS_EXPECT_LE(balanced,
+                 (Plot::rasterize_scratch_a_bytes<W, BALANCED_REPLAY>()));
+    HS_EXPECT_LE(single,
+                 (Plot::rasterize_scratch_a_bytes<W, BALANCED_SINGLE>()));
+    HS_EXPECT_GT(balanced, (Plot::rasterize_scratch_a_bytes<W>()));
+    const size_t planar =
+        peak.template operator()<BALANCED_SINGLE>(offset, true);
+    HS_EXPECT_GT(planar, size_t{0});
+    HS_EXPECT_LE(planar,
+                 (Plot::rasterize_scratch_a_bytes<W, BALANCED_SINGLE>(1)));
+  }
   HS_EXPECT_EQ(Plot::rasterize_scratch_a_bytes<W>(),
                (Plot::rasterize_scratch_a_bytes<W, REPLAY>()));
 }

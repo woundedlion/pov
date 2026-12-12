@@ -167,7 +167,7 @@ inline constexpr size_t rasterize_scratch_a_bytes(size_t planar_segments = 0,
   return STEP_CACHES * rasterize_step_budget<W>() * sizeof(float) +
          planar_segments * (sizeof(float) + sizeof(uint8_t)) +
          (trail_points == 0
-              ? 0
+              ? (STEP_CACHES || planar_segments ? alignof(float) - 1 : 0)
               : trail_points * (2 * sizeof(float) + sizeof(uint8_t)) +
                     alignof(float));
 }
