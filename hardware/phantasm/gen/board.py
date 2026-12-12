@@ -375,7 +375,9 @@ def power_block(ctx):
     # J1.1(+5V) -> F1.1 ; J1.2 -> GND ; name the pre-fuse entry node +5V_IN
     b.wire(J1.pin("1"), F1.pin("1"))
     b.label(F1.pin("1"), "+5V_IN")
-    to_power(J1, "2", GND)
+    ground = to_power(J1, "2", GND)
+    ground.rot = 180
+    ground.property_positions["Value"] = (ground.x, ground.y - 5.08)
     # F1.2 -> Q_REV drain ; label the protected-input node +5V_RAW
     b.wire(F1.pin("2"), QREV.pin("3"))
     b.label(F1.pin("2"), "+5V_RAW")
@@ -495,7 +497,7 @@ def logic_block(ctx):
     # landed on the strip GND pin at the load end (the off-board ground star).
     J2 = place("Connector_Generic:Conn_01x03", "J2", "TBC05-03-1-G-G LED DI/SIG_GND/CI", 281.94, 165.1, in_bom=False,
                fp="phantasm:TerminalBlock_GCT_TBC05-03-1-G-G")
-    to_label(J2, "1", "DATA"); to_power(J2, "2", GND); to_label(J2, "3", "CLK")
+    to_label(J2, "1", "DATA"); to_power(J2, "2", GND, length=17.78); to_label(J2, "3", "CLK")
 
 
 def sync_rev12(ctx):
@@ -527,7 +529,7 @@ def sync_rev12(ctx):
     J3B = place("Connector_Generic:Conn_01x03", "J3B", "TBC05-03-1-G-G SYNC out", 330.2, 233.68, in_bom=False,
                 fp="phantasm:TerminalBlock_GCT_TBC05-03-1-G-G")
     for J in (J3A, J3B):
-        to_label(J, "1", "SYNC_BUS"); to_power(J, "2", GND); to_label(J, "3", "SHIELD")
+        to_label(J, "1", "SYNC_BUS"); to_power(J, "2", GND, length=17.78); to_label(J, "3", "SHIELD")
 
 
 def sync_rev13(ctx):
@@ -562,7 +564,7 @@ def sync_rev13(ctx):
                           355.6, y, in_bom=False,
                           fp="phantasm:TerminalBlock_GCT_TBC05-04-1-G-G")
         to_label(connector, "1", "SYNC_A"); to_label(connector, "2", "SYNC_B")
-        to_power(connector, "3", GND); to_label(connector, "4", "SHIELD")
+        to_power(connector, "3", GND, length=17.78); to_label(connector, "4", "SHIELD")
     rterm = place("Device:R", "R_TERM", "120R 1% 0.5W", 279.4, 251.46, fp=SMD08_HAND)
     jpterm = place("Jumper:SolderJumper_2_Open", "JP_TERM", "TERM endpoints only", 248.92, 245.11,
                    fp="Jumper:SolderJumper-2_P1.3mm_Open_RoundedPad1.0x1.5mm", in_bom=False)

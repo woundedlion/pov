@@ -104,6 +104,32 @@ class PrototypeContractTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "terminal:two.*conflicting"):
             pcb.terminal_edge_distances(layout)
 
+    def test_connector_ground_glyphs_clear_adjacent_wires(self):
+        for revision in ("1.1", *GENERATION_REVISIONS):
+            path = committed_project(revision) / "phantasm.kicad_sch"
+            schematic = sexp.parse_one(path.read_text(encoding="utf-8"))
+            rows = {58.42, 165.1, 204.47, 232.41} if revision == "1.3" else {58.42, 165.1, 205.74, 233.68}
+            if revision == "1.1":
+                rows.add(266.7)
+            wires = [[tuple(map(float, xy[1:])) for xy in F(F(wire, "pts")[0], "xy")]
+                     for wire in F(schematic, "wire")]
+            checked = set()
+            for symbol in F(schematic, "symbol"):
+                if sexp.val(symbol, "lib_id") != ["power:GND"]:
+                    continue
+                x, y, rotation = map(float, sexp.val(symbol, "at"))
+                if y not in rows or 40 < x < 240:
+                    continue
+                checked.add(y)
+                low, high = sorted((y, y + (-2.54 if rotation == 180 else 2.54)))
+                for a, b in wires:
+                    if (x, y) in (a, b):
+                        continue
+                    with self.subTest(revision=revision, ground=(x, y), wire=(a, b)):
+                        self.assertTrue(max(a[0], b[0]) < x - 1.27 or min(a[0], b[0]) > x + 1.27
+                                        or max(a[1], b[1]) < low or min(a[1], b[1]) > high)
+            self.assertEqual(checked, rows)
+
     def test_teensy_supply_values_clear_adjacent_rows(self):
         for revision in ("1.1", *GENERATION_REVISIONS):
             path = committed_project(revision) / "phantasm.kicad_sch"
@@ -139,7 +165,7 @@ class PrototypeContractTests(unittest.TestCase):
                     self.assertEqual(sexp.val(F(properties["Reference"], "effects")[0], "hide"), ["yes"])
                     value_y = float(sexp.val(properties["Value"], "at")[1])
                     symbol_y = float(sexp.val(symbol, "at")[1])
-                    if properties["Value"][2] == "GND":
+                    if properties["Value"][2] == "GND" and sexp.val(symbol, "at")[2] == "0":
                         self.assertGreater(value_y, symbol_y)
                     else:
                         self.assertLess(value_y, symbol_y)

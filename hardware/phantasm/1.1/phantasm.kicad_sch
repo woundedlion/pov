@@ -3691,7 +3691,7 @@
 		(uuid "48307e83-b8b0-42bb-88d3-082538606263")
 	)
 	(wire
-		(pts (xy 276.86 165.1) (xy 274.32 165.1))
+		(pts (xy 276.86 165.1) (xy 259.08 165.1))
 		(stroke (width 0) (type default))
 		(uuid "e9ccf84c-8b2b-471d-9e49-e7d9764d6ac8")
 	)
@@ -3751,7 +3751,7 @@
 		(uuid "850e0bb0-a91c-41a9-9751-a23ad89f0071")
 	)
 	(wire
-		(pts (xy 325.12 205.74) (xy 322.58 205.74))
+		(pts (xy 325.12 205.74) (xy 307.34 205.74))
 		(stroke (width 0) (type default))
 		(uuid "f84d4680-1a8f-402a-98bc-0beb37c4b5ec")
 	)
@@ -3766,7 +3766,7 @@
 		(uuid "a40300e5-c62f-4ff5-a482-e417cbb3e5aa")
 	)
 	(wire
-		(pts (xy 325.12 233.68) (xy 322.58 233.68))
+		(pts (xy 325.12 233.68) (xy 307.34 233.68))
 		(stroke (width 0) (type default))
 		(uuid "e7534631-3246-432f-bd55-9539d9229f9b")
 	)
@@ -3831,7 +3831,7 @@
 		(uuid "9560cf0b-a135-43a6-ad2b-4190495e8465")
 	)
 	(wire
-		(pts (xy 33.02 266.7) (xy 30.48 266.7))
+		(pts (xy 33.02 266.7) (xy 17.78 266.7))
 		(stroke (width 0) (type default))
 		(uuid "5fd8787f-3df3-450f-addd-e0bbf6122066")
 	)
@@ -4233,7 +4233,7 @@
 	)
 	(symbol
 		(lib_id "power:GND")
-		(at 33.02 58.42 0)
+		(at 33.02 58.42 180)
 		(unit 1)
 		(exclude_from_sim no)
 		(in_bom yes)
@@ -4242,10 +4242,10 @@
 		(uuid "a68735ae-8e17-40ed-86a9-eb5d3f82e115")
 		(property "Reference" "#PWR001"
 			(at 33.02 53.34 0)
-			(effects (font (size 1.27 1.27)))
+			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 		(property "Value" "GND"
-			(at 33.02 63.5 0)
+			(at 33.02 53.34 0)
 			(effects (font (size 1.27 1.27)))
 		)
 		(property "Footprint" ""
@@ -5180,7 +5180,7 @@
 	)
 	(symbol
 		(lib_id "power:GND")
-		(at 274.32 165.1 0)
+		(at 259.08 165.1 0)
 		(unit 1)
 		(exclude_from_sim no)
 		(in_bom yes)
@@ -5188,19 +5188,19 @@
 		(dnp no)
 		(uuid "56184059-a687-471c-af59-84ff8c62301f")
 		(property "Reference" "#PWR013"
-			(at 274.32 160.02 0)
-			(effects (font (size 1.27 1.27)))
+			(at 259.08 160.02 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 		(property "Value" "GND"
-			(at 274.32 170.18 0)
+			(at 259.08 170.18 0)
 			(effects (font (size 1.27 1.27)))
 		)
 		(property "Footprint" ""
-			(at 274.32 172.72 0)
+			(at 259.08 172.72 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 		(property "Datasheet" ""
-			(at 274.32 165.1 0)
+			(at 259.08 165.1 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 		(pin "1" (uuid "779624ab-d53b-4737-9ece-dfdbfa38b442"))
@@ -5563,7 +5563,7 @@
 	)
 	(symbol
 		(lib_id "power:GND")
-		(at 322.58 205.74 0)
+		(at 307.34 205.74 0)
 		(unit 1)
 		(exclude_from_sim no)
 		(in_bom yes)
@@ -5571,19 +5571,19 @@
 		(dnp no)
 		(uuid "6b884714-dc3a-4f56-b216-db9abb636465")
 		(property "Reference" "#PWR017"
-			(at 322.58 200.66 0)
-			(effects (font (size 1.27 1.27)))
+			(at 307.34 200.66 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 		(property "Value" "GND"
-			(at 322.58 210.82 0)
+			(at 307.34 210.82 0)
 			(effects (font (size 1.27 1.27)))
 		)
 		(property "Footprint" ""
-			(at 322.58 213.36 0)
+			(at 307.34 213.36 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 		(property "Datasheet" ""
-			(at 322.58 205.74 0)
+			(at 307.34 205.74 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 		(pin "1" (uuid "82258f62-04e0-426f-ae94-bd8478429002"))
@@ -5597,7 +5597,7 @@
 	)
 	(symbol
 		(lib_id "power:GND")
-		(at 322.58 233.68 0)
+		(at 307.34 233.68 0)
 		(unit 1)
 		(exclude_from_sim no)
 		(in_bom yes)
@@ -5605,19 +5605,19 @@
 		(dnp no)
 		(uuid "1f8dfbaa-a468-44b0-bd17-3b24096b74dc")
 		(property "Reference" "#PWR018"
-			(at 322.58 228.6 0)
-			(effects (font (size 1.27 1.27)))
+			(at 307.34 228.6 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 		(property "Value" "GND"
-			(at 322.58 238.76 0)
+			(at 307.34 238.76 0)
 			(effects (font (size 1.27 1.27)))
 		)
 		(property "Footprint" ""
-			(at 322.58 241.3 0)
+			(at 307.34 241.3 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 		(property "Datasheet" ""
-			(at 322.58 233.68 0)
+			(at 307.34 233.68 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 		(pin "1" (uuid "e817aa60-cd24-407e-a00b-7874af039303"))
@@ -6047,7 +6047,7 @@
 	)
 	(symbol
 		(lib_id "power:GND")
-		(at 30.48 266.7 0)
+		(at 17.78 266.7 0)
 		(unit 1)
 		(exclude_from_sim no)
 		(in_bom yes)
@@ -6055,19 +6055,19 @@
 		(dnp no)
 		(uuid "dbdc27a3-0517-488b-854c-4f030bd7b574")
 		(property "Reference" "#PWR025"
-			(at 30.48 261.62 0)
-			(effects (font (size 1.27 1.27)))
+			(at 17.78 261.62 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 		(property "Value" "GND"
-			(at 30.48 271.78 0)
+			(at 17.78 271.78 0)
 			(effects (font (size 1.27 1.27)))
 		)
 		(property "Footprint" ""
-			(at 30.48 274.32 0)
+			(at 17.78 274.32 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 		(property "Datasheet" ""
-			(at 30.48 266.7 0)
+			(at 17.78 266.7 0)
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 		(pin "1" (uuid "0acb37f6-0d8b-4a50-b01a-e9b3c1225866"))
