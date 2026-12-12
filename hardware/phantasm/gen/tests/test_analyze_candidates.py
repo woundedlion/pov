@@ -462,6 +462,21 @@ class MainTests(unittest.TestCase):
         self.assertNotIn("SIGNAL-INTEGRITY SCORE", output)
         run_drc.assert_not_called()
 
+    def test_dotted_directory_labels_survive_trailing_separators(self):
+        with tempfile.TemporaryDirectory() as directory:
+            folders = []
+            for name in ("route.1", "route.2"):
+                folder = Path(directory) / name
+                folder.mkdir()
+                (folder / "board.kicad_pcb").write_text(SYNTHETIC_BOARD, encoding="utf-8")
+                folders.append(str(folder) + os.sep)
+            with mock.patch("builtins.print") as emit, mock.patch.object(
+                    analyze_candidates, "run_drc", return_value=self.CLEAN_DRC):
+                self.assertEqual(analyze_candidates.main(folders), 0)
+            output = self.emitted(emit)
+            for label in ("route.1", "route.2"):
+                self.assertIn(label, output)
+
     def test_two_runs_of_one_label_stop_rather_than_rank_one(self):
         with tempfile.TemporaryDirectory() as directory:
             boards = []

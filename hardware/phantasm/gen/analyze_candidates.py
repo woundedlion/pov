@@ -463,7 +463,9 @@ def main(argv=None):
         # Read the Quilter candidate label anywhere in the path, whether a folder
         # or a board file was passed and regardless of the board's filename.
         labels = re.findall(r"Candidate[ _-]+(\w+)", d)
-        name = labels[-1] if labels else os.path.splitext(os.path.basename(d))[0]
+        name = labels[-1] if labels else os.path.basename(os.path.normpath(d))
+        if not labels and os.path.isfile(d):
+            name = name.removesuffix(".kicad_pcb")
         try:
             # The label is scraped from the path, so two boards can share one.
             if name in source:
