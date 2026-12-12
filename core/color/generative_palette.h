@@ -398,12 +398,11 @@ private:
 
     const float anchor_delta =
         wrap_angle_pi(to_keys[anchor].h - from_keys[anchor].h);
-    // Accumulate wrapped per-segment deltas: wrapping a whole anchor-to-key
-    // difference folds chains past half a turn onto the opposite arc.
+    // Only the shared anchor takes the shortest arc. Segment travel includes whole turns.
     std::array<float, PALETTE_MAX_KEYS> relative{};
     auto segment_delta = [&](int i) {
-      return wrap_angle_pi((to_keys[i].h - to_keys[i - 1].h) -
-                           (from_keys[i].h - from_keys[i - 1].h));
+      return (to_keys[i].h - to_keys[i - 1].h) -
+             (from_keys[i].h - from_keys[i - 1].h);
     };
     for (int i = anchor + 1; i < key_count; ++i)
       relative[i] = relative[i - 1] + segment_delta(i);

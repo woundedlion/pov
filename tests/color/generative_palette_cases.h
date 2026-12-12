@@ -672,6 +672,24 @@ inline void test_generative_palette_lerp_accumulates_segment_deltas() {
     const float travel = to.resolved_oklch_key(i).h - start;
     HS_EXPECT_NEAR(morph.resolved_oklch_key(i).h, start + 0.5f * travel, 1e-3f);
   }
+
+  PaletteRecipe sweep;
+  sweep.domain = PaletteDomain::STRAIGHT;
+  sweep.hue.mode = HueMode::SWEEP;
+  sweep.hue.sweep_turns = 0.0f;
+  sweep.chroma.axis.center = 0.6f;
+  sweep.chroma.axis.curve = AxisCurve::CONSTANT;
+  const GenerativePalette still(sweep);
+  sweep.hue.sweep_turns = 1.0f;
+  const GenerativePalette turn(sweep);
+  for (bool forward : {false, true}) {
+    const auto &source = forward ? still : turn;
+    const auto &target = forward ? turn : still;
+    morph.morph_palettes(source, target, 0.999f);
+    for (float t : {0.25f, 0.5f, 0.75f})
+      HS_EXPECT_NEAR(morph.diagnose(t).h_path, target.diagnose(t).h_path,
+                     0.007f);
+  }
 }
 
 /**
