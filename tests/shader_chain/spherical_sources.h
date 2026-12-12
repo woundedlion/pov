@@ -2770,6 +2770,13 @@ inline void test_shader_chain_knotwork_store_retains_live_tables() {
   auto incoming = outgoing;
   incoming.solid = static_cast<uint8_t>(KnotworkSolid::RHOMBICOSIDODECAHEDRON);
   incoming.curve = static_cast<uint8_t>(KnotworkCurve::GOTHIC);
+  auto third = incoming;
+  third.seed += 1.0f;
+  HS_EXPECT_TRUE(store->refresh(outgoing));
+  HS_EXPECT_TRUE(store->refresh(incoming));
+  HS_EXPECT_FALSE(store->refresh(outgoing));
+  HS_EXPECT_TRUE(store->refresh(third));
+  HS_EXPECT_FALSE(store->refresh(outgoing));
   const auto &a = store->prepare(outgoing);
   const auto &b = store->prepare(incoming);
 

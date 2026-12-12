@@ -597,26 +597,25 @@ private:
   struct Slot {
     SphericalKnotworkSourceParams params{};
     Pattern::SphereKnotwork::Prepared prepared{};
-    uint32_t tick = 0;
     bool valid = false;
   };
 
   HS_FLASH_MEMBER const Pattern::SphereKnotwork::Prepared &
   prepare_impl(const SphericalKnotworkSourceParams &params,
                bool &rebuilt) const {
-    size_t victim = 0;
+    size_t victim = 1 - most_recent;
     for (size_t i = 0; i < SLOTS; ++i) {
       if (slots[i].valid && slots[i].params == params) {
-        slots[i].tick = ++clock;
+        most_recent = i;
         rebuilt = false;
         return slots[i].prepared;
       }
-      if (slots[i].tick < slots[victim].tick)
+      if (!slots[i].valid)
         victim = i;
     }
     Slot &dst = slots[victim];
     dst.params = params;
-    dst.tick = ++clock;
+    most_recent = victim;
     dst.valid = true;
     const Slot &other = slots[1 - victim];
     dst.prepared.reset(params, crossings, solids, &grids, &strand_ids,
@@ -630,7 +629,7 @@ private:
   mutable Pattern::knotwork_detail::StrandIdCache strand_ids{};
   mutable Pattern::knotwork_detail::PolygonSolidCache solids{};
   mutable std::array<Slot, SLOTS> slots{};
-  mutable uint32_t clock = 0;
+  mutable size_t most_recent = 0;
 };
 
 /** @brief Knotwork geometry owned by a pipeline with a strand material. */
