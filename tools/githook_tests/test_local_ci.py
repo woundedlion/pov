@@ -146,6 +146,26 @@ class CommitJobs(unittest.TestCase):
                               cwd=self.repo, env=self.env, capture_output=True,
                               text=True, check=False)
 
+    def test_new_branch_guards_require_a_tracking_base(self):
+        tests = self.repo / "tests"
+        tests.mkdir()
+        shutil.copyfile(REPO / "tests/check_death_pins.py", tests / "check_death_pins.py")
+        (tests / "guard_directories.txt").write_text("core\n", encoding="utf-8")
+        git_run(self.repo, "add", "tests/guard_directories.txt", env=self.env)
+        git_run(self.repo, "commit", "--quiet", "-m", "guard fixture", env=self.env)
+
+        def check():
+            return subprocess.run([self.bash, "tools/local_ci.sh", "--new-guards", "HEAD", "0" * 40],
+                                  cwd=self.repo, env=self.env, capture_output=True, text=True)
+
+        missing = check()
+        self.assertNotEqual(missing.returncode, 0)
+        self.assertIn("git fetch origin", missing.stderr)
+        git_run(self.repo, "update-ref", "refs/remotes/origin/master", self.sha, env=self.env)
+        available = check()
+        self.assertEqual(available.returncode, 0, available.stderr)
+        self.assertIn("death pins:", available.stdout)
+
     def test_default_plan_limits_platform_builds_to_matching_inputs(self):
         platform_jobs = {"windows-smoke", "teensy-phantasm", "thread-sanitizer"}
         for relative, expected in (

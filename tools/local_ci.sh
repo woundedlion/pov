@@ -426,7 +426,10 @@ check_new_guards() {
   local tip=$1 base=$2
   case $base in *[!0]*) ;; *) base= ;; esac
   if [ -z "$base" ] || ! git cat-file -e "$base^{commit}" 2>/dev/null; then
-    base="$(git merge-base "$tip" origin/master 2>/dev/null)" || return 0
+    base="$(git merge-base "$tip" origin/master 2>/dev/null)" || {
+      echo "Cannot compare new guards. Fetch the base with git fetch origin master:refs/remotes/origin/master and retry." >&2
+      return 1
+    }
   fi
   python tests/check_death_pins.py . --new-guards "$base" "$tip"
 }
