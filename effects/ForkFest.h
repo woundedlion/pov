@@ -1022,6 +1022,13 @@ public:
           PARAM_CAPACITY);
     }
     this->register_described_params();
+#if HS_ENABLE_PARAM_GUI_BRIDGE
+    static constexpr ParameterGroup GENERAL{"general", "General", 0};
+    static constexpr ParameterGroup SCAN{"scan", "Scan strokes", 1};
+    this->set_parameter_group_from(0, &GENERAL);
+    this->set_parameter_group_from(this->parameters.size() - 3, &SCAN);
+    this->set_last_parameter_group(&GENERAL);
+#endif
 
     for (size_t i = 0; i < palettes.size(); ++i)
       palettes[i].bake(persistent_arena, ForkFestDetail::PALETTE_SOURCES[i]);

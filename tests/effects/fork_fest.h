@@ -10,6 +10,7 @@
 #include <array>
 #include <cstdio>
 #include <memory>
+#include <string_view>
 #include <vector>
 
 #include "effects/ForkFest.h"
@@ -25,6 +26,16 @@ inline void test_fork_fest_renders_lit_frames() {
     pin_frame_clock(0);
     ForkFest<SMALL_W, SMALL_H> fx;
     fx.init();
+#if HS_ENABLE_PARAM_GUI_BRIDGE
+    for (const auto &param : fx.getParameters()) {
+      const std::string_view name = param.name;
+      const bool scan = name == "Width" || name == "Taper";
+      HS_EXPECT_TRUE(param.group != nullptr);
+      if (param.group)
+        HS_EXPECT_EQ(std::string_view(param.group->title),
+                     scan ? "Scan strokes" : "General");
+    }
+#endif
 
     uint64_t total_energy = 0;
     for (int f = 0; f < 16; ++f) {
