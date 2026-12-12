@@ -903,10 +903,15 @@ def cmd_validate(windows, effect, scope):
         wrapped = any(idxs[i] < idxs[i - 1] for i in range(1, len(idxs)))
         check(wrapped, f"cycle returns to its first index (peak idx {peak}, "
                        f"{len(set(idxs))} distinct)")
-        total = marks[0].get("total")
-        if total:
-            check(len(set(idxs)) >= total,
-                  f"all {total} presets visited ({len(set(idxs))})")
+        totals = {m.get("total") for m in marks if "idx" in m}
+        total = next(iter(totals))
+        consistent = len(totals) == 1 and total is not None and total > 0
+        check(consistent, "indexed presets report a consistent positive total")
+        if consistent:
+            base = min(idxs)
+            distinct = len(set(idxs))
+            check(base in (0, 1) and peak == base + total - 1 and distinct == total,
+                  f"all {total} presets visited ({distinct} distinct, indices {base}-{peak})")
     elif names:
         distinct = len(set(names))
         advanced = False

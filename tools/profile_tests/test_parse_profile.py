@@ -793,6 +793,19 @@ class ValidateRequiresData(unittest.TestCase):
         fixed = "Profile preset: 1/2\n" + "\n".join(windows)
         self.assertTrue(self._validate(fixed)[0])
 
+    def test_cycle_requires_complete_indices_and_consistent_totals(self):
+        windows = self._measurable(600_000, 1000).splitlines()
+        for markers, expected in [(("0/2", "1/2", "0/2"), True),
+                                  (("1/2", "3/2", "1/2"), False),
+                                  (("1/2", "2/3", "1/2"), False),
+                                  (("1/0", "2/0", "1/0"), False)]:
+            with self.subTest(markers=markers):
+                lines = []
+                for i, marker in enumerate(markers):
+                    lines.append(f"Preset: {marker}")
+                    lines.extend(windows[3 * i:3 * i + 3])
+                self.assertEqual(self._validate("\n".join(lines))[0], expected)
+
     def test_ppm_drift_is_still_caught(self):
         ok, _ = self._validate(self._measurable(700_000, 1000))
         self.assertFalse(ok)
