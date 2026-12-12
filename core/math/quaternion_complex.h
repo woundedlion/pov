@@ -380,7 +380,11 @@ inline Complex csqrt(const Complex &z) {
  * @param z Argument.
  * @return Logarithm with imaginary part in [-pi, pi]. */
 inline Complex clog(const Complex &z) {
-  return Complex(logf(hypotf(z.re, z.im)), atan2f(z.im, z.re));
+  const float radius = hypotf(z.re, z.im);
+  if (radius > std::numeric_limits<float>::max()) [[unlikely]]
+    return {logf(hypotf(0.5f * z.re, 0.5f * z.im)) + 0.69314718f,
+            atan2f(z.im, z.re)};
+  return {logf(radius), atan2f(z.im, z.re)};
 }
 
 /** @brief Computes both complex hyperbolic functions with shared factors.

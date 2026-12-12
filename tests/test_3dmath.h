@@ -1586,13 +1586,17 @@ inline void test_cube_grid_projection() {
   }
 }
 
-/** @brief The principal square root handles finite float extremes. */
+/** @brief The principal square root and logarithm handle finite float extremes. */
 inline void test_complex_principal_root_extremes() {
   constexpr float LARGE = std::numeric_limits<float>::max();
   constexpr float SMALL = std::numeric_limits<float>::denorm_min();
   for (const math::Complex &z :
        {math::Complex(LARGE, LARGE), math::Complex(-LARGE, -LARGE),
         math::Complex(SMALL, 0.0f)}) {
+    const auto logarithm = math::clog(z);
+    const auto expected_log = std::log(std::complex<double>(z.re, z.im));
+    HS_EXPECT_NEAR(logarithm.re, expected_log.real(), 1e-5);
+    HS_EXPECT_NEAR(logarithm.im, expected_log.imag(), 1e-6);
     const auto expected = std::sqrt(std::complex<double>(z.re, z.im));
     const auto result = math::csqrt(z);
     HS_EXPECT_NEAR(result.re, expected.real(),
