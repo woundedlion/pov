@@ -23,9 +23,15 @@ struct HookFixture : ChoreographedEffect<HookFixture, HookParams> {
 #else
   static constexpr uint16_t PRESET_DWELL_FRAMES = 8;
 #endif
+#ifdef HS_HOOK_LERP_NULL_EASING
+  static constexpr Segue::Preset::Lerp LERP{2, nullptr};
+#elif defined(HS_HOOK_SNAP_NULL_EASING)
+  static constexpr Segue::Preset::Lerp LERP{0, nullptr};
+#else
+  static constexpr Segue::Preset::Lerp LERP{2};
+#endif
   static constexpr std::array<PresetEntry<Params>, 2> PRESETS{
-      {{{0.0f}, Segue::Preset::Lerp{2, math::ease_linear}},
-       {{1.0f}, Segue::Preset::Fade{2}}}};
+      {{{0.0f}, LERP}, {{1.0f}, Segue::Preset::Fade{2}}}};
 #ifdef HS_HOOK_IDS_SIZE_MISMATCH
   static constexpr std::array<const char *, 1> PRESET_IDS{"a"};
 #elif defined(HS_HOOK_PRESET_ROW) && !defined(HS_HOOK_PRESET_ROW_NO_IDS)

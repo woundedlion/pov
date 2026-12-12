@@ -395,11 +395,13 @@ protected:
                   !has_hook<Control::ChoreographyHook::PRESET_PARAMS>())
       static_assert(preset_rows_are_valid(),
                     "preset row is outside its parameter fields");
-    static_assert(departures_are_supported(),
-                  "a preset's departure outlasts PRESET_DWELL_FRAMES, or its "
-                  "effect lacks the departure's hook (a BLEND_PARAMS binding "
-                  "or parameter fields for Lerp, a PRESET_OPACITY binding for "
-                  "Fade)");
+    static_assert(
+        departures_are_supported(),
+        "a preset's departure outlasts PRESET_DWELL_FRAMES, a timed Lerp "
+        "has null easing, or its "
+        "effect lacks the departure's hook (a BLEND_PARAMS binding "
+        "or parameter fields for Lerp, a PRESET_OPACITY binding for "
+        "Fade)");
     const Params target = preset_target(change.to);
     if constexpr (has_timed_departures()) {
       const Segue::Preset::Departure departure = preset_departure(change.from);
@@ -643,8 +645,9 @@ private:
       if (std::holds_alternative<Segue::Preset::Fade>(departure) &&
           !TAKES_OPACITY)
         return false;
-      if (std::holds_alternative<Segue::Preset::Lerp>(departure) && !BLENDS)
-        return false;
+      if (const auto *lerp = std::get_if<Segue::Preset::Lerp>(&departure))
+        if (!BLENDS || (lerp->frames > 0 && !lerp->easing))
+          return false;
     }
     return true;
   }
