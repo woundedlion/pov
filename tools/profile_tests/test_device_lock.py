@@ -412,9 +412,9 @@ with guard(sys.argv[2]):
 def run_lock(script, lock_base, ports=("COM3", "COM4"), env=None, pnp=()):
     """Run a snippet against device_lock.sh with a stubbed board list.
 
-    hs_device_ports is stubbed after sourcing; the real enumerator needs
-    attached boards. Get-PnpDevice always is: pnp holds the live
-    "<InstanceId>|<FriendlyName>" rows it reports.
+    After sourcing, hs_device_ports returns the supplied ports. With
+    ports=None, the real enumerator uses the HS_TEENSY_TOOLS loader stub.
+    The pnp argument supplies the "<InstanceId>|<FriendlyName>" rows.
     """
     stub = "_hs_pnp_teensys() { printf '%%s\\n' %s; };" % (
         " ".join(shlex.quote(row) for row in pnp) or "''")

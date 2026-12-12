@@ -68,7 +68,8 @@ inline const Config &config(const SyncBoard &b) {
   return SyncBoardTestAccess::config(b);
 }
 
-/** @brief Builds the shipping Phantasm protocol configuration. */
+/** @brief Uses the shipping Phantasm clock, rotor speed and width with
+ *  uniform default effect durations. */
 inline Config shipping_config(int effects = 4) {
   return phantasm_config(600000000u, 480u, 288, effects);
 }

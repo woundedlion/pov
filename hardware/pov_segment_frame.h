@@ -5,7 +5,7 @@
 
 /**
  * @file pov_segment_frame.h
- * @brief Segment-frame priming, scheduling, opposite-half retention and scanout.
+ * @brief Segment-frame priming, scheduling, opposite-half retention and display publication.
  */
 #pragma once
 

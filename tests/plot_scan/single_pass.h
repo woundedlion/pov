@@ -4,7 +4,7 @@
  */
 #pragma once
 /** @file
- * @brief Single-pass planar edge rasterizer tests.
+ * @brief Planar and geodesic single-pass rasterizer, sampling-policy and step-budget tests.
  */
 
 #include "tests/plot_scan/fixture.h"

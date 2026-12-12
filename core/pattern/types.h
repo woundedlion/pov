@@ -149,7 +149,7 @@ inline constexpr SourceRange SPHERE_CELL_LINE_THICKNESS{0.0f, 1.0f};
 inline constexpr SourceRange SPHERE_CELL_LINE_SOFTNESS{1.0f / 1024.0f, 1.0f};
 /// Minimum number of spherical cell seeds.
 inline constexpr float MIN_SPHERE_CELL_COUNT = 4.0f;
-/// Spherical Truchet cells per cube face edge.
+/// Spherical Truchet cells per quad face edge.
 inline constexpr SourceRange SPHERE_TRUCHET_DENSITY{1.0f, 16.0f};
 /// Spherical Truchet crossing-weave tile fraction.
 inline constexpr SourceRange SPHERE_TRUCHET_WEAVE{0.0f, 1.0f};

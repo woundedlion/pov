@@ -136,7 +136,7 @@ Hankin interlace patterns over the Platonic and Archimedean solids. The interlac
 
 ### SphericalHarmonics
 
-Visualizes the real spherical harmonics Yˡₘ(θ, φ) as a colored scalar field over the sphere: the harmonic value drives a positive/negative palette split — negative lobes recolor the positive palette by swapping its red and blue channels and dimming its green — with ambient-occlusion shading. Continuously morphs through every (l, m) mode once in registry order before repeating.
+Visualizes the real spherical harmonics Yˡₘ(θ, φ) as a colored scalar field over the sphere: the harmonic value drives a positive/negative palette split — negative lobes recolor the positive palette by swapping its red and blue channels and dimming its green — with ambient-occlusion shading. The default starts at (l = 2, m = 0). The effect continuously morphs through the 24 nonconstant modes in increasing degree and order, wrapping from (4, 4) to (1, ?1).
 
 **Parameters**: Amplitude
 

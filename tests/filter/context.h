@@ -33,7 +33,7 @@
 namespace hs_test::filter_tests {
 
 static_assert(hs::H_OFFSET == 0,
-              "tests/filter/ cases assume row H-1 is the south pole; the "
+              "tests/filter/ cases assume no virtual south rows; the "
               "offset-3 mapping is covered by tests/test_h_offset_renorm.h");
 
 /**

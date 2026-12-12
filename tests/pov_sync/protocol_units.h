@@ -32,7 +32,9 @@ inline void test_helpers() {
   HS_EXPECT_EQ(c.glitch_filter_cycles, 60000u); // 100 µs
 }
 
-/** @brief The shipping cadence meets the configured rejoin budget. */
+/** @brief Checks the rejoin budget at shipping timing and width with uniform
+ *  effect durations. The Phantasm target validates its show configuration
+ *  with a static assertion. */
 inline void test_shipping_rejoin_bound() {
   const Config c = shipping_config();
   HS_EXPECT_LE(c.rejoin_bound_revs(), c.rejoin_budget_revs);

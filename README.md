@@ -735,7 +735,7 @@ The compile-time roster and tests carry 52 firmware-capable effects. Native and 
 
 **Reserved surface — no shipping consumer.** `EffectTransitionController` sequences one effect out and the next one in behind a display fence, so no frame ever shows a half-built effect: fade the output to dark, publish and wait out a clear frame, destroy the outgoing effect, construct the incoming one and render its first frame while the envelope is still 0, wait out that hidden frame, commit the identity, then fade back in. Any failure while constructing or preparing the incoming effect destroys it and rolls back through the outgoing effect's restore token; a rollback that itself fails, or one whose token declares no restorable state, lands in `CLEAR_FAILSAFE` — dark output, nothing installed — which only a fresh `request()` leaves. The controller holds no effect and renders nothing: `request()` arms a destination and each `tick()` advances at most one state edge; the host must keep ticking through intermediate states as well as external waits.
 
-Every host-side operation the graph needs is a pure virtual on `EffectTransitionAdapter` — envelope, presentation fence, construct/destroy, handoff import, frame prepare/publish, identity commit, restore and fail-safe. The recording fixture in `tests/canvas/effect_transition.h` is the sole adapter. `POVSegmented` fades through clear on the sync timeline (`hardware/pov_handoff.h`, frame-sync spec §6.1.1). Other hosts swap without a fence.
+Every host-side operation the graph needs is a pure virtual on `EffectTransitionAdapter` — envelope, presentation fence, construct/destroy, handoff import, frame prepare/publish, identity commit, restore and fail-safe. The recording fixture in `tests/canvas/effect_transition.h` is the sole adapter. `POVSegmented` fades through clear on the sync timeline (`hardware/pov_sync_content.h`, frame-sync spec §6.1.1). Other hosts swap without a fence.
 
 ---
 
@@ -1550,7 +1550,7 @@ selected `tests/` files, which the exhaustive check exempts.
 │   │   │   ├── radial_surface_types.h  Surface colors and optional work counters
 │   │   │   ├── pullback_chain.h  Scans pulled back through moving world stages
 │   │   │   ├── branch_forest.h   Scan::BranchForest polyline rasterizer for BranchGrowth Scan blocks
-│   │   │   └── raster_support.h  Scan admission, shader dispatch and shape support
+│   │   │   └── raster_support.h  Scan admission, shape certificates and shader validation
 │   │   ├── plot.h                  Curve rasterizer: umbrella over plot/
 │   │   ├── plot/                   Per-family plot headers (cull, raster, shapes,
 │   │   │                            mesh, particles, chords)
