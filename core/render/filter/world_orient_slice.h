@@ -69,7 +69,7 @@ public:
   template <typename PassFnT>
   void plot(const math::Vector &v, const ::Pixel &color, float age, float alpha,
             PassFnT &&pass) {
-    if (!enabled || orientations.empty()) {
+    if (passes_through()) {
       pass(v, color, age, alpha);
       return;
     }
@@ -87,7 +87,7 @@ public:
   HS_HOT_FLASH_MEMBER math::Vector
   at_time(const Canvas &cv, const math::Vector &v, float t) const {
     (void)cv;
-    if (!enabled || orientations.empty())
+    if (passes_through())
       return v;
     const math::Orientation<> &orientation = slice(v);
     if (t >= 1.0f || Spacetime::flat_surface())
@@ -170,7 +170,7 @@ public:
   template <typename FwdFn>
   bool cull_edge(const math::Vector &a, const math::Vector &b,
                  const math::Basis *pb, FwdFn &&forward) const {
-    if (!enabled || orientations.empty())
+    if (passes_through())
       return forward(a, b, pb);
     for (const math::Orientation<> &o : orientations) {
       if (cull_oriented_edge(o, a, b, pb, forward))
@@ -199,7 +199,7 @@ public:
   HS_HOT_FLASH_MEMBER bool
   sampling_edge(const math::Vector &a, const math::Vector &b,
                 const math::Basis *pb, FwdFn &&forward) const {
-    if (!enabled || orientations.empty())
+    if (passes_through())
       return forward(a, b, pb);
     for (const auto &orientation : orientations)
       if (sample_oriented_edge(orientation, a, b, pb, forward))
