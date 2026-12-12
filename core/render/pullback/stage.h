@@ -1411,6 +1411,11 @@ struct PrepareAdjacent<Stage::SampleSphere<Source>, Stage::Transfer<Policy>> {
    * @param left Prepared source.
    * @param right Material configuration. */
   static void bind(const auto &frame, const auto &left, auto &right) {
+    if constexpr (requires { right.controls.bypass; })
+      if (right.controls.bypass) {
+        right.metrics = nullptr;
+        return;
+      }
     right.metrics = &Source::prepare_metrics(frame, left);
   }
 };

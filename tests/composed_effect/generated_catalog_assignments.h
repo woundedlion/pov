@@ -1170,6 +1170,7 @@ inline void catalog_assignments_field_transfer_strand_phase_v1() {
   params.motion = 0;
   params.motion = 0;
   params.motion = 1;
+  params.motion = 2;
   (void)params;
 }
 
@@ -1233,6 +1234,7 @@ inline void catalog_assignments_colorize_generated_palette_v4() {
   params.palette_lightness_curve = 0;
   params.palette_name = 0;
   params.palette_name_b = 19;
+  params.phase_motion = 0;
   params.palette_mode = 0;
   params.palette_mode = 1;
   params.palette_mode = 2;
@@ -1317,6 +1319,9 @@ inline void catalog_assignments_colorize_generated_palette_v4() {
   params.palette_name_b = 24;
   params.palette_name_b = 25;
   params.palette_name_b = 26;
+  params.phase_motion = 0;
+  params.phase_motion = 1;
+  params.phase_motion = 2;
   (void)params;
 }
 

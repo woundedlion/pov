@@ -2992,10 +2992,10 @@ struct SphereKnotwork {
   using SegmentLengths = knotwork_detail::SegmentLengths; ///< Canonical metric.
   /** @brief Strand registers for a hit on the oriented centerline. */
   struct Strand {
-    float progress;  ///< Whole-loop fraction.
-    float distance;  ///< Source radians.
-    float piece;     ///< Table entry.
-    float loop = -1; ///< Negative until a lit ribbon resolves its attributes.
+    float progress; ///< Whole-loop fraction.
+    float distance; ///< Source radians.
+    float piece;    ///< Table entry.
+    float loop;     ///< Stable loop key.
   };
 
   /** @brief Measured circumference of a nonempty loop. */
@@ -3350,37 +3350,37 @@ struct SphereKnotwork {
   /// Maximum nearby candidate strands tracked per sphere pixel.
   static constexpr int MAX_NEAR = 12;
 
-  struct EmptyStrand {};
-
   /** @brief Nearest candidate strand record collected for pixel shading. */
-  template <bool Shade> struct NearStrand {
+  struct NearStrand {
     float dist;    ///< Spherical sine distance to the strand centerline.
     float t;       ///< Normalized curve parameter along the strand in [0, 1].
     float z;       ///< Smooth 3D weave elevation at the nearest point.
     int8_t strand; ///< Strand slot or negative ornament sentinel.
     uint8_t side;  ///< Local polygon edge index in [0, sides).
     uint8_t band;  ///< Band index in [0, bands).
-    std::conditional_t<Shade, Strand, EmptyStrand> attributes{};
+    bool resolved; ///< Slot holds an ornament or neighbor hit.
   };
 
   /** @brief Inserts a candidate strand into the bounded closest-strand list.
    * @param near Fixed-capacity array of candidate strands.
    * @param near_count Active count in @p near, updated in place.
-   * @param entry Candidate strand record to insert or replace the farthest entry. */
-  template <bool Shade>
-  HS_HOT_INLINE static void push_near(NearStrand<Shade> *near, int &near_count,
-                                      const NearStrand<Shade> &entry) {
-    if (near_count < MAX_NEAR) {
-      near[near_count++] = entry;
-    } else {
-      int far_idx = 0;
-      for (int k = 1; k < MAX_NEAR; ++k) {
-        if (near[k].dist > near[far_idx].dist)
-          far_idx = k;
-      }
-      if (entry.dist < near[far_idx].dist)
-        near[far_idx] = entry;
+   * @param entry Candidate strand.
+   * @return Assigned slot, or -1 when discarded. */
+  HS_HOT_INLINE static int push_near(NearStrand *near, int &near_count,
+                                     const NearStrand &entry) {
+    int slot = near_count;
+    if (near_count < MAX_NEAR)
+      ++near_count;
+    else {
+      slot = 0;
+      for (int k = 1; k < MAX_NEAR; ++k)
+        if (near[k].dist > near[slot].dist)
+          slot = k;
+      if (entry.dist >= near[slot].dist)
+        return -1;
     }
+    near[slot] = entry;
+    return slot;
   }
 
   /** @brief Full-scan fallback evaluating all face polylines on the unit sphere.
@@ -3396,13 +3396,13 @@ struct SphereKnotwork {
    * @param near Fixed-capacity closest-strand buffer.
    * @param near_count Active strand count in @p near.
    * @param min_strand_dist Running minimum spherical sine distance across strands. */
-  template <bool Shade>
-  HS_FLASH_MEMBER static void sample_full_scan(
-      knotwork_detail::FacePoint2D q, float u_x, float u_y, float u_z,
-      float h_over_edge, const knotwork_detail::PolygonGeometry &polygon,
-      const knotwork_detail::FaceWeave &weave, const Prepared &prepared,
-      bool cell_glow, NearStrand<Shade> *near, int &near_count,
-      float &min_strand_dist) {
+  HS_FLASH_MEMBER static void
+  sample_full_scan(knotwork_detail::FacePoint2D q, float u_x, float u_y,
+                   float u_z, float h_over_edge,
+                   const knotwork_detail::PolygonGeometry &polygon,
+                   const knotwork_detail::FaceWeave &weave,
+                   const Prepared &prepared, bool cell_glow, NearStrand *near,
+                   int &near_count, float &min_strand_dist) {
     using namespace knotwork_detail;
     const int sides = weave.shape.sides;
     const int bands = weave.shape.bands;
@@ -3430,7 +3430,7 @@ struct SphereKnotwork {
         push_near(near, near_count,
                   {seg.dist, seg.t, weave.sample_z(b, seg.t),
                    static_cast<int8_t>(s * bands + b), static_cast<uint8_t>(s),
-                   static_cast<uint8_t>(b)});
+                   static_cast<uint8_t>(b), false});
       }
     }
   }
@@ -3450,15 +3450,15 @@ struct SphereKnotwork {
    * @param near Fixed-capacity closest-strand buffer.
    * @param near_count Active strand count in @p near.
    * @param min_strand_dist Running minimum spherical sine distance across strands.
+   * @param attributes Resolved attributes indexed by the candidate slot.
    * @param metrics Bound strand metrics when shading a fragment. */
-  template <bool Shade>
   HS_FLASH_MEMBER static void sample_cross_edge_join(
       const math::Vector &dir, uint8_t face_idx, int sector, float u_x,
       float u_y, float u_z, uint8_t side_k, const PolygonSolidTable &table,
       const knotwork_detail::PolygonGeometry &polygon,
       const knotwork_detail::FaceWeave &weave, const Prepared &prepared,
-      NearStrand<Shade> *near, int &near_count, float &min_strand_dist,
-      const Metrics *metrics) {
+      NearStrand *near, int &near_count, float &min_strand_dist,
+      Strand *attributes, const Metrics *metrics) {
     using namespace knotwork_detail;
     const auto &edge_normal = polygon.normals[sector];
     const float edge_sin = (u_x * edge_normal.x + u_y * edge_normal.y) *
@@ -3505,27 +3505,32 @@ struct SphereKnotwork {
       min_strand_dist = fminf(min_strand_dist, dist);
       const int8_t strand = static_cast<int8_t>(side * bands + band);
       const float u = start ? 0.0f : 1.0f;
-      NearStrand<Shade> candidate{dist,
-                                  u,
-                                  weave.sample_z(band, u),
-                                  strand,
-                                  static_cast<uint8_t>(side),
-                                  static_cast<uint8_t>(band)};
-      if constexpr (Shade) {
+      NearStrand candidate{dist,
+                           u,
+                           weave.sample_z(band, u),
+                           strand,
+                           static_cast<uint8_t>(side),
+                           static_cast<uint8_t>(band),
+                           true};
+      // Both pieces belong to the same ribbon. Avoid a false crossing.
+      int slot = -1;
+      for (int i = 0; i < near_count; ++i) {
+        if (near[i].strand == strand) {
+          if (dist >= near[i].dist)
+            return;
+          near[i] = candidate;
+          slot = i;
+          break;
+        }
+      }
+      if (slot < 0)
+        slot = push_near(near, near_count, candidate);
+      if (metrics && slot >= 0) {
         const float offset = t / static_cast<float>(line.segments);
-        candidate.attributes =
+        attributes[slot] =
             metrics->ribbon(prepared, twin.face, s_n, adjacent_band,
                             start ? 1.0f - offset : offset);
       }
-      // Both pieces belong to the same ribbon. Avoid a false crossing.
-      for (int i = 0; i < near_count; ++i) {
-        if (near[i].strand == strand) {
-          if (dist < near[i].dist)
-            near[i] = candidate;
-          return;
-        }
-      }
-      push_near(near, near_count, candidate);
     };
     for (int b = 0; b < bands; ++b) {
       join(sector, b, other.shape.is_twisted() ? bands - 1 - b : b, true);
@@ -3542,6 +3547,18 @@ struct SphereKnotwork {
    * @return Field value and alpha coverage, each in [0, 1]. */
   static Sample sample(const Coordinate &coordinate, const Prepared &prepared) {
     return sample_impl(coordinate, prepared, nullptr, nullptr);
+  }
+
+  /** @brief Samples the original field when the material has no active binding.
+   * @param coordinate Admitted unit direction.
+   * @param prepared Immutable knotwork controls.
+   * @param metrics Prepared distances, or null to bypass the transfer.
+   * @param material Per-hit transfer.
+   * @return Layered material value and coverage. */
+  template <typename Material>
+  static Sample sample(const Coordinate &coordinate, const Prepared &prepared,
+                       const Metrics *metrics, const Material &material) {
+    return sample_impl(coordinate, prepared, metrics, material);
   }
 
   /** @brief Shades each hit before compositing.
@@ -3602,7 +3619,8 @@ private:
 
     float vertex_id = 0.0f;
     int vertex_ribbon = -1;
-    NearStrand<SHADE> near[MAX_NEAR];
+    NearStrand near[MAX_NEAR];
+    Strand attributes[SHADE ? MAX_NEAR : 1];
     int near_count = 0;
     float min_strand_dist = 1.0e9f;
 
@@ -3648,7 +3666,7 @@ private:
                       {dist, t, weave.sample_z(seg.band, t),
                        static_cast<int8_t>(s_orig * bands +
                                            static_cast<int>(seg.band)),
-                       static_cast<uint8_t>(s_orig), seg.band});
+                       static_cast<uint8_t>(s_orig), seg.band, false});
           }
         };
 
@@ -3691,7 +3709,8 @@ private:
     if (__builtin_expect(prepared.has_deformed, 0)) {
       sample_cross_edge_join(dir, face_idx, sector, u_x, u_y, u_z, side_k,
                              table, polygon, weave, prepared, near, near_count,
-                             min_strand_dist, metrics);
+                             min_strand_dist, SHADE ? attributes : nullptr,
+                             metrics);
     }
 
     if (__builtin_expect(prepared.vertex_weave ||
@@ -3717,8 +3736,8 @@ private:
             vertex_id = 0.5f + 0.5f * basis.axis.y;
             for (int c = 0; c < prepared.vertex_count(); ++c) {
               const auto &curve = prepared.vertex_weave->curves[c];
-              const auto result =
-                  curve.nearest(local, SHADE ? &metrics->vertex_arc : nullptr);
+              const auto result = curve.nearest(
+                  local, metrics ? &metrics->vertex_arc : nullptr);
               min_strand_dist = fminf(min_strand_dist, result.dist);
               if (result.inside && c == 0) {
                 for (int i = 0; i < near_count; ++i)
@@ -3747,17 +3766,18 @@ private:
                   elevation += (-z - elevation) * blend;
                 }
               }
-              NearStrand<SHADE> entry{result.dist,
-                                      result.t,
-                                      z,
-                                      VERTEX_STRAND,
-                                      static_cast<uint8_t>(c),
-                                      0};
-              if constexpr (SHADE)
-                entry.attributes = metrics->closed(
+              NearStrand entry{result.dist,
+                               result.t,
+                               z,
+                               VERTEX_STRAND,
+                               static_cast<uint8_t>(c),
+                               0,
+                               true};
+              const int slot = push_near(near, near_count, entry);
+              if (metrics && slot >= 0)
+                attributes[slot] = metrics->closed(
                     metrics->vertices + v * prepared.vertex_count() + c,
                     metrics->vertex_lengths[c], result.arc);
-              push_near(near, near_count, entry);
             }
           }
         }
@@ -3765,21 +3785,22 @@ private:
         for (int c = 0; c < weave.center_count(); ++c) {
           const auto curve = weave.center_curve(c);
           const auto hit = curve.nearest(
-              q, SHADE ? &metrics->center_arcs[weave_idx] : nullptr);
+              q, metrics ? &metrics->center_arcs[weave_idx] : nullptr);
           min_strand_dist = fminf(min_strand_dist, hit.dist);
           if (hit.dist >= shadow_limit || (q.x * q.x + q.y * q.y) < 1e-10f)
             continue;
-          NearStrand<SHADE> entry{hit.dist,
-                                  hit.t,
-                                  weave.sample_ring_z(q, sides, c),
-                                  RING_STRAND,
-                                  static_cast<uint8_t>(c),
-                                  0};
-          if constexpr (SHADE)
-            entry.attributes =
+          NearStrand entry{hit.dist,
+                           hit.t,
+                           weave.sample_ring_z(q, sides, c),
+                           RING_STRAND,
+                           static_cast<uint8_t>(c),
+                           0,
+                           true};
+          const int slot = push_near(near, near_count, entry);
+          if (metrics && slot >= 0)
+            attributes[slot] =
                 metrics->closed(metrics->centers[face_idx] + c,
                                 metrics->center_lengths[weave_idx][c], hit.arc);
-          push_near(near, near_count, entry);
         }
       };
       visit_ornaments();
@@ -3874,12 +3895,14 @@ private:
         finish(prepared, near[i].dist / outer_i, near[i].t, near[i].z, out_a,
                out_val);
       if constexpr (SHADE) {
+        if (!metrics)
+          return true;
         const auto &candidate = near[i];
         const auto hit =
-            candidate.attributes.loop < 0
+            !candidate.resolved
                 ? metrics->ribbon(prepared, face_idx, candidate.side,
                                   candidate.band, candidate.t)
-                : candidate.attributes;
+                : attributes[i];
         out_val =
             material(out_val, hit.progress, hit.distance, hit.piece, hit.loop);
       }

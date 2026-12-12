@@ -162,9 +162,10 @@ struct StrandPhaseParams {
   float repeats = 1;   ///< Whole cycles per lap or per full radian turn.
   float offset = 0;    ///< Static shift in turns.
 
+  static constexpr uint8_t SOURCE_VALUE = 2; ///< Preserve the original field.
   /// Clock and wavelength conventions.
-  static constexpr const char *MOTIONS[] = {"equal-lap-time",
-                                            "equal-source-speed"};
+  static constexpr const char *MOTIONS[] = {
+      "equal-lap-time", "equal-source-speed", "source-value"};
   /// Motion selector.
   static constexpr auto TOPOLOGY = std::array{TopologyField<StrandPhaseParams>{
       "motion", &StrandPhaseParams::motion, MOTIONS, 0}};
@@ -186,6 +187,7 @@ struct PreparedStrandPhase {
   float repeats;     ///< Nominal band count.
   float shift;       ///< Combined clock and static offset in turns.
   bool source_speed; ///< Snap wavelengths to the loop length.
+  bool bypass;       ///< Preserve the original field.
 };
 
 /** @brief Advances one simulation step.
@@ -194,6 +196,8 @@ struct PreparedStrandPhase {
  * @return Wrapped clock in turns. */
 inline float advance_strand_phase(float phase,
                                   const StrandPhaseParams &params) {
+  if (params.motion == StrandPhaseParams::SOURCE_VALUE)
+    return phase;
   const float rate =
       params.motion ? params.speed / math::TWO_PI_F : params.speed;
   return math::wrap_t(phase + rate / 16.0f);
@@ -206,15 +210,19 @@ inline float advance_strand_phase(float phase,
 inline PreparedStrandPhase prepare_strand_phase(const StrandPhaseParams &params,
                                                 float phase) {
   const float repeats = roundf(params.repeats);
-  return {repeats, params.offset - repeats * phase, params.motion != 0};
+  return {repeats, params.offset - repeats * phase, params.motion == 1,
+          params.motion == StrandPhaseParams::SOURCE_VALUE};
 }
 
-/** @brief Replaces a field value with the traveling coordinate.
+/** @brief Selects the original field or the traveling coordinate.
+ * @param value Original field value.
  * @param fragment Closed strand registers.
  * @param prepared Sample-time controls.
  * @return Wrapped palette coordinate. */
-inline float strand_phase(float, const Fragment &fragment,
+inline float strand_phase(float value, const Fragment &fragment,
                           const PreparedStrandPhase &prepared) {
+  if (prepared.bypass)
+    return value;
   float bands = prepared.repeats;
   if (prepared.source_speed && fragment.v0 > 0)
     bands = fmaxf(1.0f,

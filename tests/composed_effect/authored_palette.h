@@ -307,6 +307,8 @@ inline void test_composed_authored_palette_admission() {
   const Selector selectors[] = {
       {"palette_type", uint8_t(AuthoredPaletteType::MUTATING) + 1,
        [](Color &c, uint8_t v) { c.palette_type = v; }},
+      {"phase_motion", uint8_t(std::size(Pullback::Color::PHASE_MOTION_IDS)),
+       [](Color &c, uint8_t v) { c.phase_motion = v; }},
       {"palette_mode", uint8_t(std::size(Pullback::Color::PALETTE_MODE_IDS)),
        [](Color &c, uint8_t v) { c.palette_mode = v; }},
       {"palette_harmony", uint8_t(PaletteHarmony::SQUARE) + 1,

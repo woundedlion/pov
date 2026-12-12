@@ -405,7 +405,9 @@ test('authored topology emits each composed catalog choice as its stored selecto
           continue;
         }
         if (operator.id === 'colorize.generated-palette.v4' && field.id === 'phase-motion') {
-          assert.equal(result.length, 0, 'the composed palette uses sine phase motion');
+          assert.equal(result.length, 0, 'fixed palettes use sine phase motion');
+          const live = presetAssignments(authored, { 'node.phase-motion': choice }, { authoredPalette: true });
+          assert.equal(live.get('native.phase_motion'), String(index));
           continue;
         }
         assert.equal(result.length, 1, `${operator.id}/${field.id}/${choice}`);

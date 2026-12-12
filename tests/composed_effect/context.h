@@ -345,6 +345,7 @@ inline void visit_untabled_members(Visit &&visit, const Family &family,
   if constexpr (std::is_base_of_v<Pullback::ColorParams, Family>)
     member("palette-mapping", &Family::palette_mapping);
   if constexpr (std::is_same_v<Family, Pullback::Color::AuthoredColorParams>) {
+    member("phase-motion", &Family::phase_motion);
     member("palette-mode", &Family::palette_mode);
     member("palette-type", &Family::palette_type);
     member("palette-harmony", &Family::palette_harmony);
@@ -563,6 +564,10 @@ inline void check_resource_slider_registration(const FX &effect) {
       }
       if constexpr (std::is_same_v<Family,
                                    Pullback::Color::AuthoredColorParams>) {
+        require_target(&family.phase_motion, 0.0f,
+                       static_cast<float>(
+                           std::size(Pullback::Color::PHASE_MOTION_IDS) - 1),
+                       true);
         require_target(&family.palette_mode, 0.0f,
                        static_cast<float>(
                            std::size(Pullback::Color::PALETTE_MODE_IDS) - 1),

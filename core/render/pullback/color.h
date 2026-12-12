@@ -214,12 +214,15 @@ template <typename State> struct GeneratedPalette : ApproximationDefaults {
    * @return Prepared palette endpoints. */
   template <typename FrameState>
   HS_FLASH_INLINE static Prepared prepare(const FrameState &frame) {
+    uint8_t motion = 0;
+    if constexpr (requires { State::phase_motion(frame); })
+      motion = State::phase_motion(frame);
     GeneratedPaletteState current{
         State::mapping_weights(frame),
         State::mapping_frequency(frame),
         oscillated_mapping_offset(State::mapping_phase(frame),
                                   State::oscillation_depth(frame),
-                                  State::oscillation_phase(frame)),
+                                  State::oscillation_phase(frame), motion),
         &State::palette(frame),
         State::hue_rotation(frame),
         State::brightness_envelope(frame),

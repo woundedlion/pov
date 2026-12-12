@@ -87,7 +87,7 @@ inline void test_shader_chain_strand_layers() {
     std::array<Fragment, 2> visits{};
     std::array<float, 2> fields{};
     const auto sample = PB::Source::sample_strands(
-        input, prepared, metrics, [&](float field, const Fragment &hit) {
+        input, prepared, &metrics, [&](float field, const Fragment &hit) {
           if (count < 2) {
             visits[count] = hit;
             fields[count] = field;
@@ -126,7 +126,7 @@ inline void test_shader_chain_strand_layers() {
                  blend_alpha(alpha / combined)(bg.color, fg.color));
     const auto probe = [&](int mode) {
       return PB::Source::sample_strands(
-          input, prepared, metrics, [&](float value, const Fragment &hit) {
+          input, prepared, &metrics, [&](float value, const Fragment &hit) {
             switch (mode) {
             case 1:
               return hit.v0;

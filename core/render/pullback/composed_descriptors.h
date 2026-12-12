@@ -1210,7 +1210,7 @@ consteval size_t resource_parameter_count() {
                        ? 1
                        : 0;
     if constexpr (std::is_same_v<Family, Color::AuthoredColorParams>)
-      count += 7;
+      count += 8;
     for (const auto &field : Family::FIELDS) {
       if constexpr (Resource::KIND == ResourceKind::COLOR) {
         if (std::is_same_v<Family, Color::AuthoredColorParams> ||

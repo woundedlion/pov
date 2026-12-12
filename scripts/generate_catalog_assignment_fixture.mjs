@@ -124,10 +124,10 @@ export function catalogAssignmentFixture(catalog) {
     lines.push('', `/** @brief Compiles catalog assignments for ${operator.id}. */`,
       `inline void catalog_assignments_${operator.id.replaceAll(/[.-]/g, '_')}() {`,
       `  ${FAMILIES[operator.id]} params;`);
-    emit(presetAssignments(document, values, { authoredTopology: true }));
+    emit(presetAssignments(document, values, { authoredTopology: true, authoredPalette: true }));
     for (const field of operator.params.filter(field => field.topology))
       for (const choice of field.values)
-        emit(presetAssignments(document, { [`authored.${field.id}`]: choice }, { authoredTopology: true }));
+        emit(presetAssignments(document, { [`authored.${field.id}`]: choice }, { authoredTopology: true, authoredPalette: true }));
     lines.push('  (void)params;', '}');
   }
   lines.push('', '// clang-format on', '', '} // namespace hs_test::composed_effect_tests', '');

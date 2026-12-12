@@ -32,6 +32,8 @@ struct KnotworkSpec : Pullback::Spec {
       B, Pullback::Stage::Rotate<Pullback::RotationProvider<B, "rotate">>,
       Pullback::Stage::SampleSphere<typename Pullback::SourcePolicyFor<
           Pullback::Source::SphericalKnotworkSourceParams, B>::Type>,
+      Pullback::Stage::Transfer<Pullback::Transfer::StrandPhase<
+          Pullback::StrandPhaseProvider<B, "chase">>>,
       Pullback::Stage::Colorize<
           Pullback::Color::GeneratedPalette<Pullback::AuthoredColorProvider<
               B, Pullback::Color::BrightnessEnvelope::NONE>>>>;
@@ -58,16 +60,17 @@ public:
   /// Canonical machine ID; equals the shader document's effect_id.
   static constexpr std::string_view EFFECT_ID = EFFECT_IDENTITY.machine_id;
   /// SHA-256 hex of the shader document's parameter descriptor.
-  static constexpr std::string_view DESCRIPTOR_DIGEST = "a9ed9446471b7c070bfdabc5cece87b2875b8beeeb4e569dbd1e4e6ad213a8cf";
+  static constexpr std::string_view DESCRIPTOR_DIGEST = "a0d011f6a2647b6cfa774e8e5b0c932dceeefe925e2035eaf84206965b2359a2";
   /// SHA-256 hex of the shader document's preset bank.
-  static constexpr std::string_view PRESET_BANK_DIGEST = "016079c9c220cef2016db1c152636e137b40fee870ba6f9f54110f908d86ee63";
+  static constexpr std::string_view PRESET_BANK_DIGEST = "587827e9c2ae4f1662a87516ea884a3b2e7d6afeb55abf05cfe5f427610d32cc";
   /// Preset identities, indexed by preset number.
-  static constexpr std::array<std::string_view, 5> PRESET_IDS{
+  static constexpr std::array<std::string_view, 6> PRESET_IDS{
       "icosa-gothic",
       "truncoct-islamic",
       "truncoct-gothic",
       "truncoct-girih",
-      "icosidodec-gothic"
+      "icosidodec-gothic",
+      "dodeca-baroque"
   };
   /// Frames each preset holds before advancing.
   static constexpr uint16_t PRESET_DWELL_FRAMES = 600;
@@ -82,7 +85,7 @@ public:
   // clang-format on
   // End generated identity.
   /// Snapshot schema version for the current parameter layout.
-  static constexpr uint32_t PARAMETER_SCHEMA_VERSION = 2;
+  static constexpr uint32_t PARAMETER_SCHEMA_VERSION = 3;
 
   // Generated params: scripts/generate_composed_presets.mjs
   // clang-format off
@@ -92,6 +95,10 @@ public:
    */
   static constexpr Params initial_params() {
     Params value;
+    value.template get<"chase">().motion = 2;
+    value.template get<"chase">().offset = 0.0f;
+    value.template get<"chase">().repeats = 1.0f;
+    value.template get<"chase">().speed = 0.0f;
     value.template get<"color">().brightness_bottom = 0.0f;
     value.template get<"color">().brightness_envelope = Pullback::Color::BrightnessEnvelope::NONE;
     value.template get<"color">().brightness_top = 1.0f;
@@ -119,6 +126,7 @@ public:
     value.template get<"color">().palette_name_b = 19;
     value.template get<"color">().palette_spread = 0.07f;
     value.template get<"color">().palette_type = 2;
+    value.template get<"color">().phase_motion = 0;
     value.template get<"color">().phase_oscillation_depth = 0.0f;
     value.template get<"color">().phase_oscillation_speed = 0.0f;
     value.template get<"color">().opacity_high = 1.0f;
@@ -183,6 +191,21 @@ public:
       value.template get<"source">().motif = 7;
       value.template get<"source">().solid = 12;
       value.template get<"source">().weave = 0.62865496f;
+    }
+    if (index == 5) {
+      value.template get<"chase">().motion = 0;
+      value.template get<"color">().mapping_frequency = 5.8908653f;
+      value.template get<"color">().mapping_phase = 0.15204678f;
+      value.template get<"color">().palette_name = 14;
+      value.template get<"color">().phase_motion = 2;
+      value.template get<"color">().phase_oscillation_speed = 0.0071345028f;
+      value.template get<"source">().center = 1;
+      value.template get<"source">().curve = 2;
+      value.template get<"source">().line_thickness = 0.06236842f;
+      value.template get<"source">().motif = 14;
+      value.template get<"source">().output = 0;
+      value.template get<"source">().solid = 3;
+      value.template get<"source">().weave = 0.76900584f;
     }
     return {value, Segue::Preset::Fade{48}};
   }

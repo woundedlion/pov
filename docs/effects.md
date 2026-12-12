@@ -348,7 +348,7 @@ Filigree cycles between Jade Weave and Ember Lattice. Both use a Direct Lens and
 
 ### Knotwork
 
-Interwoven spherical knotwork ribbons across Platonic and Archimedean solids. Five presets cycle across icosahedral gothic, truncated-octahedral islamic/gothic/girih counter-weaves, and an oscillating icosidodecahedral vertex-ring gothic weave, fading through black over 48 frames between presets.
+Interwoven spherical ribbons trace Platonic and Archimedean solids. Six presets fade through black over 48 frames. The first five use strand IDs to color an icosahedral Gothic weave, three truncated-octahedral counter-weaves and an oscillating icosidodecahedral Gothic weave. Dodecahedron Baroque moves the Lavender Lake palette continuously along closed meanders.
 
 **Parameters**: rotate.Wander, rotate.Spin Speed, solid, ports, symmetry, curve, motif, profile, output, Weave Crossings, Seed, Line Thickness, Line Softness, Palette Chroma, Palette Mapping, Mapping Frequency, Mapping Phase, Phase Oscillation Depth, Phase Oscillation Speed, Brightness Bottom, Brightness Top, Opacity at Value 0, Opacity at Value 1, Palette Mode, Palette Type, Palette Harmony, Palette Lightness Curve, Palette Name, Palette Name B, Brightness Envelope, Palette Hue, Palette Spread, Palette Lightness, Palette Lightness Range, Palette Mutation, Gradient Start R, Gradient Start G, Gradient Start B, Gradient Middle R, Gradient Middle G, Gradient Middle B, Gradient End R, Gradient End G, Gradient End B
 
@@ -806,7 +806,7 @@ The stage contracts declare reference oracles and error metrics for fast square 
 | `iridescence` | `Iridescence` | 1 |
 | `river-stones` | `RiverStones` | 2 |
 | `filigree` | `Filigree` | 2 |
-| `knotwork` | `Knotwork` | 5 |
+| `knotwork` | `Knotwork` | 6 |
 
 These 26 effects form the product-only `shader-collection` group. Phantasm
 assigns some entries fixed show windows and derives other entries from their

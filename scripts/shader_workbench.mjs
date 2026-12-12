@@ -1196,13 +1196,14 @@ export function migrateLegacyShaderDocument(document, catalog) {
     const label = parameter.id.slice(0, separator);
     const id = parameter.id.slice(separator + 1);
     if (id !== 'coverage-mode' && id !== 'axis-lambda' && id !== 'frame' &&
-        id !== 'hemisphere' && id !== 'output' && !LEGACY_KNOTWORK_COUNTS.has(id)) continue;
+        id !== 'hemisphere' && id !== 'output' && id !== 'motion' && !LEGACY_KNOTWORK_COUNTS.has(id)) continue;
     const slot = document.descriptor.chain.find((entry) => entry?.label === label);
     const operator = catalog.operators.find((entry) => entry && entry.id === slot?.operator);
     if (!Array.isArray(operator?.params)) continue;
     const field = operator.params.find((entry) => entry?.id === id);
-    const oldCount = LEGACY_KNOTWORK_COUNTS.get(id);
-    if (operator.id === KNOTWORK_OPERATOR && oldCount && Array.isArray(field?.values) &&
+    const oldCount = operator.id === KNOTWORK_OPERATOR ? LEGACY_KNOTWORK_COUNTS.get(id)
+      : operator.id === 'field.transfer.strand-phase.v1' && id === 'motion' ? 2 : undefined;
+    if (oldCount && Array.isArray(field?.values) &&
         field.values.length > oldCount && JSON.stringify(parameter.domain?.values) ===
           JSON.stringify(field.values.slice(0, oldCount)))
       updates.push({ index, domain: { ...parameter.domain, values: [...field.values] } });
@@ -1603,7 +1604,7 @@ const LIVE_SURFACE_OPERATORS = new Set(['sphere.displace.symmetric.v2', 'sphere.
 /** Whether the compiled policy stores an enum instead of baking the choice. */
 export function hasLiveComposedTopology(slot, field, catalog, { authoredTopology = false, authoredPalette = false, hasAuthoredAffine } = {}) {
   if (field === LIVE_TOPOLOGY_FIELD || slot.operator === 'color.modulate.v1') return true;
-  if (slot.operator === 'colorize.generated-palette.v4' && field === 'phase-motion') return false;
+  if (slot.operator === 'colorize.generated-palette.v4' && field === 'phase-motion') return authoredPalette;
   if (slot.operator === 'warp.affine.v4' && field === 'path-length') return hasAuthoredAffine?.(slot) ?? false;
   if (slot.operator === PLANAR_SOURCE_OPERATOR)
     return ['source', 'spiral-coordinate-system'].includes(field);
@@ -1651,7 +1652,7 @@ export function promotionDiagnostics(document, { catalog, authoredTopology = fal
   const { descriptor, preset_bank: bank } = document;
   const diagnostics = [];
   const colorize = descriptor.chain.find(slot => slot.operator === 'colorize.generated-palette.v4');
-  if (colorize) {
+  if (colorize && !authoredPalette) {
     const parameterId = `${colorize.label}.phase-motion`;
     const defaultValue = descriptor.parameters.find(parameter => parameter.id === parameterId)?.default;
     const selections = [defaultValue, ...bank.presets.map(preset => preset.values[parameterId])];

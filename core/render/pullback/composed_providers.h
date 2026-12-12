@@ -1462,6 +1462,12 @@ template <typename B,
 struct AuthoredColorProvider : ColorProvider<B, Brightness, LabCache, Fused> {
   /// Bound column or frame state.
   using FrameState = typename B::FrameState;
+  /** @brief Palette motion at the current sweep time.
+   * @param frame Current column state.
+   * @return Palette motion selector. */
+  static uint8_t phase_motion(const FrameState &frame) {
+    return frame.params.template get<"color">().phase_motion;
+  }
   /** @brief Current authored brightness envelope.
    * @param frame Current column state.
    * @return Selected envelope. */

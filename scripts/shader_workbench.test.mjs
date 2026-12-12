@@ -1300,7 +1300,7 @@ test('tessellation morphs hold fill-specific fields and interpolate shared scale
   assert.equal(values['sample.tessellation-cell-scale'], 4);
 });
 
-test('promotion accepts sine and reports unsupported palette phase motion', () => {
+test('authored palettes promote all phase motion modes and fixed palettes require sine', () => {
   const document = example();
   const palette = document.descriptor.chain.find(slot => slot.operator === 'colorize.generated-palette.v4');
   const operator = CATALOG.operators.find(entry => entry.id === palette.operator);
@@ -1308,13 +1308,14 @@ test('promotion accepts sine and reports unsupported palette phase motion', () =
   const declaration = declarationFromCatalogField(palette.label, field, palette.operator);
   document.descriptor.parameters.push(declaration);
   document.descriptor.serialization.fields.push(declaration.id);
-  const scan = () => promotionDiagnostics(document, {
-    catalog: CATALOG, authoredTopology: true, authoredPalette: true,
+  const scan = authoredPalette => promotionDiagnostics(document, {
+    catalog: CATALOG, authoredTopology: true, authoredPalette,
   }).find(issue => issue.code === 'UNSUPPORTED_PALETTE_PHASE_MOTION');
   for (const mode of field.values) {
     for (const preset of document.preset_bank.presets) preset.values[declaration.id] = mode;
     assert.equal(compile(document).status, 'VALID');
-    assert.equal(scan()?.parameter_id, mode === 'sine' ? undefined : declaration.id);
+    assert.equal(scan(true), undefined);
+    assert.equal(scan(false)?.parameter_id, mode === 'sine' ? undefined : declaration.id);
   }
 });
 
@@ -1355,6 +1356,13 @@ test('closed strand example round trips and rejects missing or ambiguous fragmen
   assert.equal(restored.descriptor_digest, result.descriptor_digest);
   assert.equal(restored.preset_bank_digest, result.preset_bank_digest);
 
+  const legacy = structuredClone(result.document);
+  const motion = legacy.descriptor.parameters.find(p => p.id === 'chase.motion');
+  motion.domain.values = ['equal-lap-time', 'equal-source-speed'];
+  assert.equal(compile(legacy).descriptor_digest, result.descriptor_digest);
+  motion.domain.values.reverse();
+  assert.equal(compile(legacy).status, 'INVALID');
+
   const interrupted = structuredClone(result.document);
   interrupted.descriptor.chain.splice(2, 0, { label: 'ridge', operator: 'field.transfer.ridge.v2' });
   assert.ok(validate(interrupted).some(({ code, path }) =>
@@ -1370,6 +1378,31 @@ test('closed strand example round trips and rejects missing or ambiguous fragmen
   values['sample.output'] = 'phase';
   values['chase.repeats'] = 1.5;
   assert.equal(compile(invalid).status, 'INVALID');
+});
+
+test('Knotwork uses a stationary strand phase under the moving sixth palette', async () => {
+  const source = await readFile(new URL('../patterns/knotwork.shader.json', import.meta.url), 'utf8');
+  const compiled = compile(source);
+  assert.equal(compiled.status, 'VALID', JSON.stringify(compiled.diagnostics));
+  const bank = compiled.document.preset_bank;
+  const order = bank.choreography.generated_order;
+  const values = order.map(id => bank.presets.find(preset => preset.preset_id === id).values);
+  assert.equal(order[5], 'dodeca-baroque');
+  for (const value of values.slice(0, 5)) {
+    assert.equal(value['chase.motion'], 'source-value');
+    assert.equal(value['sample.output'], 'strand-id');
+  }
+  assert.equal(values[5]['chase.motion'], 'equal-lap-time');
+  assert.equal(values[5]['chase.speed'], 0);
+  assert.equal(values[5]['colorize.phase-motion'], 'continuous');
+  assert.equal(values[5]['colorize.palette-name'], 'lavender-lake');
+  assert.equal(values[5]['colorize.phase-oscillation-speed'], Math.fround(0.0071345028));
+  assert.equal(values[5]['colorize.mapping-frequency'], Math.fround(5.8908653));
+  for (const i of [4, 5]) {
+    const edge = bank.edges.find(row => row.from === order[i]);
+    assert.equal(edge.to, order[(i + 1) % order.length]);
+    assert.equal(edge.duration, 48);
+  }
 });
 
 test('legacy Knotwork choices expand without relabeling saved styles or accepting reordered domains', async () => {

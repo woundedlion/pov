@@ -13,30 +13,16 @@ namespace hs_test::shader_chain_tests {
 
 // ShaderChain effect parity, parameter admission and column-time sampling.
 
-/** @brief Compiled counterpart of the authored closed-strand example. */
-struct KnotworkChaseSpec : KnotworkSpec {
-  /// Authored stages, including the adjacent strand material.
-  template <typename B>
-  using Pipeline = PB::Pipeline<
-      B, PB::Stage::Rotate<PB::RotationProvider<B, "rotate">>,
-      PB::Stage::SampleSphere<typename PB::SourcePolicyFor<
-          PB::Source::SphericalKnotworkSourceParams, B>::Type>,
-      PB::Stage::Transfer<
-          PB::Transfer::StrandPhase<PB::StrandPhaseProvider<B>>>,
-      PB::Stage::Colorize<PB::Color::GeneratedPalette<
-          PB::AuthoredColorProvider<B, PB::Color::BrightnessEnvelope::NONE>>>>;
-};
-
 /** @brief Closed-strand controls and temporal state on both evaluation paths. */
 inline void test_shader_chain_knotwork_chase() {
   using WB = ShaderChainWhiteBox;
   using Phase = In::Op::TransferStrandPhase;
   using Source = In::Op::SampleSphericalKnotwork;
-  using Frame = PB::FrameIntervalState<PB::ParamsFor<KnotworkChaseSpec>>;
+  using Frame = PB::FrameIntervalState<PB::ParamsFor<KnotworkSpec>>;
   using Binding = PB::Binding<Frame>;
-  using Pipeline = KnotworkChaseSpec::Pipeline<Binding>;
+  using Pipeline = KnotworkSpec::Pipeline<Binding>;
   using Transfer = PB::Stage::Transfer<
-      PB::Transfer::StrandPhase<PB::StrandPhaseProvider<Binding>>>;
+      PB::Transfer::StrandPhase<PB::StrandPhaseProvider<Binding, "chase">>>;
   using Sample = PB::Stage::SampleSphere<
       typename PB::SourcePolicyFor<Source::Params, Binding>::Type>;
   static_assert(Pipeline::Validation::FRAGMENTS);
@@ -92,7 +78,7 @@ inline void test_shader_chain_knotwork_chase() {
     chain.draw_frame();
     const auto ctx = WB::frame_context(chain);
     HS_EXPECT_NEAR(clock(), float(tick) / 64, 1e-6f);
-    frame.resources.template get<"value">().phase = clock();
+    frame.resources.template get<"chase">().phase = clock();
     frame.palette = ctx.palettes[color.palette_mode];
     frame.hue_rotation_lut = ctx.hue_rotation_lut;
     frame.hue_rotation_gamut = ctx.hue_rotation_gamut;
@@ -110,11 +96,11 @@ inline void test_shader_chain_knotwork_chase() {
   program.capture_history();
   program.advance();
   const auto start = frame;
-  frame.resources.template get<"value">().phase = clock();
+  frame.resources.template get<"chase">().phase = clock();
   const PB::FrameInterval interval(start, frame);
   for (float fraction : {0.0f, .25f, .5f, .75f, 1.0f}) {
     const auto column = interval.at(fraction);
-    HS_EXPECT_NEAR(column.resources.template get<"value">().phase,
+    HS_EXPECT_NEAR(column.resources.template get<"chase">().phase,
                    (3 + fraction) / 64.0f, 1e-6f);
     program.prepare_column(ctx, ctx, fraction);
     const auto prepared = Pipeline::prepare(column);
@@ -143,6 +129,21 @@ inline void test_shader_chain_knotwork_chase() {
   HS_EXPECT_EQ(clock(), before);
   if (expect_compiled(chain.set_chain(CHASE)))
     HS_EXPECT_EQ(clock(), before);
+  const auto bypass = PB::Transfer::StrandPhaseParams::SOURCE_VALUE;
+  HS_EXPECT_EQ(chain.updateParameter("chase.motion", bypass),
+               ParamSetResult::APPLIED);
+  WB::advance_without_render(chain);
+  HS_EXPECT_EQ(clock(), before);
+  auto plain = start;
+  plain.params.template get<"chase">().motion = bypass;
+  const auto plain_store = std::make_unique<PB::Source::StrandKnotworkStore>();
+  plain_store->bind(plain);
+  const auto plain_prepared = Pipeline::prepare(plain);
+  program.prepare(ctx);
+  for (const auto &view : sweep_views())
+    expect_color_within(program.evaluate(view, ctx),
+                        Pipeline::shade(view, plain_prepared), 1, 1e-6f);
+  HS_EXPECT_EQ(plain_store->metrics.builds, 0u);
   hs::clear_mock_time();
 }
 

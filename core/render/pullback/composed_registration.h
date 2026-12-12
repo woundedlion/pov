@@ -353,6 +353,10 @@ protected:
     if constexpr (AUTHORED_PALETTE) {
       auto &color = effect().params.template get<"color">();
       effect().register_animated_enum8_param(
+          "Phase Motion", &color.phase_motion, Color::PHASE_MOTION_IDS,
+          std::size(Color::PHASE_MOTION_IDS));
+      set_parameter_stage(ParameterStage::COLORIZE);
+      effect().register_animated_enum8_param(
           "Palette Mode", &color.palette_mode, Color::PALETTE_MODE_IDS,
           std::size(Color::PALETTE_MODE_IDS));
       set_parameter_stage(ParameterStage::COLORIZE);

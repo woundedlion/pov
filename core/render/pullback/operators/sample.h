@@ -656,7 +656,7 @@ struct SampleSphericalKnotwork : ValueStateModel<SphericalKnotworkState> {
         ::new (out) LayeredFieldSample(Source::sample_strands(
             *static_cast<const SphereSample *>(in),
             *std::launder(reinterpret_cast<const Prepared *>(prepared)),
-            *static_cast<const Pattern::SphereKnotwork::Metrics *>(
+            static_cast<const Pattern::SphereKnotwork::Metrics *>(
                 binding.metrics),
             binding));
       }};

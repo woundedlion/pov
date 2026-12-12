@@ -34,14 +34,37 @@ inline constexpr PaletteHarmony PALETTE_MODE_HARMONIES[] = {
     PaletteHarmony::ANALOGOUS};
 static_assert(std::size(PALETTE_MODE_HARMONIES) == std::size(PALETTE_MODE_IDS));
 
-/** @brief Applies sinusoidal oscillation to a mapping phase.
- *  @param phase Base mapping phase.
- *  @param depth Oscillation amplitude.
- *  @param oscillation_phase Oscillation phase in turns.
- *  @return Oscillated mapping offset. */
-__attribute__((always_inline)) inline float
-oscillated_mapping_offset(float phase, float depth, float oscillation_phase) {
-  return phase + depth * math::fast_sinf(math::TWO_PI_F * oscillation_phase);
+/** @brief Motion of the offset into the palette. */
+enum class PalettePhaseMotion : uint8_t {
+  SINE = 0,   ///< Sinusoidal oscillation.
+  TRIANGLE,   ///< Linear oscillation between the two depth limits.
+  CONTINUOUS, ///< One palette turn per clock turn.
+};
+
+/// Wire ids of the palette phase motion modes.
+inline constexpr const char *PHASE_MOTION_IDS[] = {"sine", "triangle",
+                                                   "continuous"};
+static_assert(std::size(PHASE_MOTION_IDS) ==
+              static_cast<size_t>(PalettePhaseMotion::CONTINUOUS) + 1);
+
+/** @brief Applies the palette clock to a mapping offset.
+ * @param phase Base mapping phase.
+ * @param depth Oscillation amplitude.
+ * @param clock Current clock phase in turns.
+ * @param motion Motion selector.
+ * @return Palette offset in turns. */
+HS_HOT_INLINE inline float oscillated_mapping_offset(float phase, float depth,
+                                                     float clock,
+                                                     uint8_t motion = 0) {
+  switch (static_cast<PalettePhaseMotion>(motion)) {
+  case PalettePhaseMotion::CONTINUOUS:
+    return phase + clock;
+  case PalettePhaseMotion::TRIANGLE:
+    return phase +
+           depth * (2.0f * math::unit_bell(math::wrap_t(clock + 0.25f)) - 1.0f);
+  default:
+    return phase + depth * math::fast_sinf(math::TWO_PI_F * clock);
+  }
 }
 
 /** @brief Curve from the wrapped palette phase to the palette coordinate. */
@@ -220,12 +243,30 @@ constexpr auto palette_selection_fields(TopologyGate generated = {},
 inline constexpr size_t PALETTE_SELECTION_FIELD_COUNT =
     palette_selection_fields<AuthoredPaletteSelection, false>().size();
 
+/** @brief Advances the palette clock by one simulation frame.
+ * @param phase Clock in turns.
+ * @param speed Signed phase speed control.
+ * @param motion Motion selector.
+ * @return Wrapped clock in turns. */
+inline float advance_palette_phase(float phase, float speed, uint8_t motion) {
+  if (motion == static_cast<uint8_t>(PalettePhaseMotion::CONTINUOUS)) {
+    constexpr float BASE_MAX = ColorControls::MAX_PHASE_OSCILLATION_SPEED;
+    constexpr float CONTINUOUS_MAX = 0.25f;
+    const float upper_half = fmaxf(0.0f, 2.0f * fabsf(speed) / BASE_MAX - 1.0f);
+    const float boost =
+        (CONTINUOUS_MAX - BASE_MAX) * upper_half * upper_half * upper_half;
+    speed += copysignf(boost, speed);
+  }
+  return math::wrap_t(phase + speed);
+}
+
 /** @brief Full authored palette controls for composed pipelines. */
 struct AuthoredColorParams : ColorParams, AuthoredPaletteSelection {
   uint8_t palette_mode =
       0; ///< Cycling harmony: triadic, complementary, analogous.
   BrightnessEnvelope brightness_envelope =
       BrightnessEnvelope::NONE; ///< Value envelope.
+  uint8_t phase_motion = 0;     ///< Palette clock mode.
   /// Numeric palette selection and mapping controls.
   static const std::array<Field<AuthoredColorParams>,
                           ColorParams::FIELDS.size() +
@@ -237,6 +278,7 @@ struct AuthoredColorParams : ColorParams, AuthoredPaletteSelection {
   constexpr void assign_column_controls(const AuthoredColorParams &column) {
     ColorParams::assign_column_controls(column);
     brightness_envelope = column.brightness_envelope;
+    phase_motion = column.phase_motion;
   }
   constexpr bool operator==(const AuthoredColorParams &) const = default;
 };

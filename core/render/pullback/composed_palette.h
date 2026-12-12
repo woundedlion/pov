@@ -145,8 +145,11 @@ public:
 
   /** @brief Steps the palette mapping wobble phase. */
   HS_O3_FN HS_HOT_INLINE void advance() {
-    oscillation_phase =
-        math::wrap_t(oscillation_phase + color->phase_oscillation_speed);
+    uint8_t motion = 0;
+    if constexpr (AUTHORED_PALETTE)
+      motion = color->phase_motion;
+    oscillation_phase = Color::advance_palette_phase(
+        oscillation_phase, color->phase_oscillation_speed, motion);
   }
 
   /** @brief Follows the chroma and authored cycling harmony controls. */

@@ -260,7 +260,9 @@ inline std::string_view document_resource_key(const DocumentSlot &slot) {
   case SlotRole::SAMPLE:
     return "source";
   case SlotRole::FIELD:
-    return "value";
+    if (slot.label == "transfer" || slot.label == "cutout")
+      return "value";
+    return slot.label;
   case SlotRole::COLORIZE:
     return "color";
   default:
@@ -680,6 +682,8 @@ inline bool apply_colorize_text(typename FX::Params &built,
         }
       return false;
     };
+    if (field_id == "phase-motion")
+      return assign(color.phase_motion, Pullback::Color::PHASE_MOTION_IDS);
     if (field_id == "palette-mode")
       return assign(color.palette_mode, ChainOp::PALETTE_MODE_IDS);
     if (field_id == "palette-type")

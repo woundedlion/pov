@@ -642,14 +642,14 @@ struct StrandKnotworkStore : SphereKnotworkStore {
  * @tparam Material Callable taking a field value and a closed strand.
  * @param input Incoming sphere position and path.
  * @param prepared Geometry at the selected endpoint.
- * @param metrics Corresponding arc length table.
+ * @param metrics Arc length table, or null for a bypassed material.
  * @param material Bound transfer.
  * @return Shaded field layers. */
 template <typename Material>
 inline LayeredFieldSample
 sample_strands(const SphereSample &input,
                const Pattern::SphereKnotwork::Prepared &prepared,
-               const Pattern::SphereKnotwork::Metrics &metrics,
+               const Pattern::SphereKnotwork::Metrics *metrics,
                Material material) {
   const auto sampled = Pattern::SphereKnotwork::sample(
       Pattern::SphereDirection::from_unit(input.dir), prepared, metrics,
@@ -1329,7 +1329,7 @@ template <typename State> struct SphericalKnotwork : ApproximationDefaults {
                    const void *metrics, Material material) {
     return sample_strands(
         input, *prepared.view,
-        *static_cast<const Pattern::SphereKnotwork::Metrics *>(metrics),
+        static_cast<const Pattern::SphereKnotwork::Metrics *>(metrics),
         material);
   }
 

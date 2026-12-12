@@ -108,20 +108,11 @@ inline constexpr TopologyGate MUTATING_PALETTE_GATE{
 inline constexpr TopologyGate GRADIENT_PALETTE_GATE{
     "palette-type", live_values(PaletteType::GRADIENT)};
 
-/** @brief Motion of the offset into the palette. */
-enum class PalettePhaseMotion : uint8_t {
-  SINE = 0,   ///< Sinusoidal oscillation.
-  TRIANGLE,   ///< Linear oscillation between the two depth limits.
-  CONTINUOUS, ///< One palette turn per clock turn.
-};
+using Color::PalettePhaseMotion;
 
 /** @brief Palette-only controls of colorize.generated-palette.v4. */
 struct GeneratedPaletteParams : Color::ColorControls, PaletteSelection {
-  /// Wire ids of the palette phase motion modes.
-  static constexpr const char *PHASE_MOTION_IDS[] = {"sine", "triangle",
-                                                     "continuous"};
-  static_assert(std::size(PHASE_MOTION_IDS) ==
-                static_cast<size_t>(PalettePhaseMotion::CONTINUOUS) + 1);
+  static constexpr auto &PHASE_MOTION_IDS = Color::PHASE_MOTION_IDS;
 
   uint8_t palette_mode =
       static_cast<uint8_t>(PaletteMode::TRIADIC); ///< Palette harmony.
@@ -254,22 +245,9 @@ prepare_generated_palette(const FrameContext &ctx,
            "invalid brightness envelope");
   HS_CHECK(ctx.palettes[params.palette_mode] != nullptr,
            "missing palette endpoint");
-  float offset = params.mapping_phase;
-  switch (static_cast<PalettePhaseMotion>(params.phase_motion)) {
-  case PalettePhaseMotion::SINE:
-    offset = Color::oscillated_mapping_offset(
-        offset, params.phase_oscillation_depth, state.oscillation_phase);
-    break;
-  case PalettePhaseMotion::TRIANGLE: {
-    const float phase = math::wrap_t(state.oscillation_phase + 0.25f);
-    offset +=
-        params.phase_oscillation_depth * (2.0f * math::unit_bell(phase) - 1.0f);
-    break;
-  }
-  case PalettePhaseMotion::CONTINUOUS:
-    offset += state.oscillation_phase;
-    break;
-  }
+  const float offset = Color::oscillated_mapping_offset(
+      params.mapping_phase, params.phase_oscillation_depth,
+      state.oscillation_phase, params.phase_motion);
   return {params.mapping_blend.get(params.mapping_mode),
           params.mapping_frequency,
           offset,
@@ -292,19 +270,9 @@ struct ColorizeGeneratedPaletteV4 : ValueStateModel<ColorClockState> {
   using Params = GeneratedPaletteParams;
   using Prepared = Color::GeneratedPaletteState;
   static void advance(State &state, const Params &params) {
-    float speed = params.phase_oscillation_speed;
-    if (params.phase_motion ==
-        static_cast<uint8_t>(PalettePhaseMotion::CONTINUOUS)) {
-      constexpr float BASE_MAX =
-          Color::ColorControls::MAX_PHASE_OSCILLATION_SPEED;
-      constexpr float CONTINUOUS_MAX = 0.25f;
-      const float upper_half =
-          fmaxf(0.0f, 2.0f * fabsf(speed) / BASE_MAX - 1.0f);
-      const float boost =
-          (CONTINUOUS_MAX - BASE_MAX) * upper_half * upper_half * upper_half;
-      speed += copysignf(boost, speed);
-    }
-    state.oscillation_phase = math::wrap_t(state.oscillation_phase + speed);
+    state.oscillation_phase = Color::advance_palette_phase(
+        state.oscillation_phase, params.phase_oscillation_speed,
+        params.phase_motion);
   }
   /** @brief Allows preview changes in palette mapping to sample by column.
    * @param field Schema field index.

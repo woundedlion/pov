@@ -182,6 +182,7 @@ inline bool valid(const Color::AuthoredColorParams &p) {
   return Fields::valid(p) && valid_palette_mapping(p.palette_mapping) &&
          p.palette_type <=
              static_cast<uint8_t>(AuthoredPaletteType::MUTATING) &&
+         p.phase_motion < std::size(Color::PHASE_MOTION_IDS) &&
          p.palette_mode < std::size(Color::PALETTE_MODE_IDS) &&
          p.palette_harmony <= static_cast<uint8_t>(PaletteHarmony::SQUARE) &&
          p.palette_lightness_curve <= static_cast<uint8_t>(AxisCurve::CUP) &&
