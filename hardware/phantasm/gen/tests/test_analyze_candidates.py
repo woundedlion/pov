@@ -344,6 +344,19 @@ class MainTests(unittest.TestCase):
         self.assertEqual(result, 0)
         self.assertIn(">> best by signal integrity: Candidate 1", output)
 
+    def test_clean_drc_requires_copper_spacing_between_different_nets(self):
+        base = SYNTHETIC_BOARD.replace("(drill 0.3)", "(drill 0.2)")
+        for net, expected in (("GND", 0), ("/DATA", 1)):
+            with self.subTest(net=net):
+                source = base.rstrip()[:-1] + (
+                    f'(via (at 3.72 4) (size 0.6) (drill 0.2) (net "{net}")))')
+                result, output = self.rank_sources([source], [self.CLEAN_DRC])
+                self.assertEqual(result, expected)
+                if expected:
+                    self.assertIn("via-to-via copper spacing", output)
+                    self.assertIn("Candidate 1: GEOM", output)
+                    self.assertNotIn("best by signal integrity", output)
+
     def test_clean_drc_does_not_admit_undersized_vias(self):
         small = SYNTHETIC_BOARD.replace("(end 10 0)", "(end 2 0)").replace(
             "(size 0.6) (drill 0.3)", "(size 0.4) (drill 0.15)")
@@ -610,7 +623,7 @@ class RunDrcReportTests(unittest.TestCase):
     def test_zone_clearance_after_refill_is_ineligible(self):
         report = self.run_drc(json.dumps({"violations": [zone_clearance()],
                                           "unconnected_items": []}))
-        candidate = {"back_footprints": [], "small_vias": 0, "drc": report}
+        candidate = {"back_footprints": [], "small_vias": 0, "via_error": None, "drc": report}
         self.assertEqual(analyze_candidates.gate_tag(candidate), "REAL")
 
     def test_clean_report_reports_no_faults(self):

@@ -206,6 +206,12 @@ def analyze(path):
         if n in CRIT and p:
             crit_via_pts.append(p)
 
+    via_error = None
+    try:
+        fab_gates.validate_via_geometry(path, min_vias=0, board=root)
+    except fab_gates.ViaGeometryError as error:
+        via_error = str(error)
+
     # Every SI figure is keyed on the critical net NAMES; a board that carries
     # none of them would score a perfect 10.
     if not any(n in netlen or n in netvias for n in CRIT):
@@ -252,7 +258,7 @@ def analyze(path):
         crit_len=sum(netlen.get(n, 0) for n in CRIT),
         crit_vias=len(crit_via_pts), crit_vias_stitched=near,
         gnd_vias=len(gnd_pts), small_vias=len(small_vias), pos=pos, ergo=ergo,
-        back_footprints=back_footprints,
+        back_footprints=back_footprints, via_error=via_error,
     )
 
 
@@ -269,6 +275,7 @@ def score(r):
 GATE_TEXT = {
     "BACK": "BACK-SIDE FOOTPRINTS",
     "VIA": "SMALL VIAS",
+    "GEOM": "VIA GEOMETRY",
     "?": "NOT GATED (no usable kicad-cli)",
     "FAILED": "NOT GATED (DRC run failed)",
     "RULES": "RULES (project/zone floor refusal)",
@@ -283,6 +290,8 @@ def gate_tag(result):
         return "BACK"
     if result["small_vias"]:
         return "VIA"
+    if result["via_error"]:
+        return "GEOM"
     dc = result["drc"]
     if dc["status"] == DRC_MISSING:
         return "?"
@@ -412,7 +421,8 @@ def _print_candidate_ranking(results):
         print(f"{k:>6} {si:>12.1f}  {drc_tag(k)}")
     print("  eligible: 'ok' = clean after zone refill.")
     print(f"  ineligible: 'VIA' = SMALL VIAS, below {MIN_STANDARD_VIA_DIAMETER_MM:g}/"
-          f"{MIN_STANDARD_VIA_DRILL_MM:.2f} mm; '?' and 'FAILED' = NOT GATED, no DRC"
+          f"{MIN_STANDARD_VIA_DRILL_MM:.2f} mm; 'GEOM' = invalid via position or spacing;"
+          " '?' and 'FAILED' = NOT GATED, no DRC"
           " result; 'BACK' = BACK-SIDE FOOTPRINTS, a footprint not on F.Cu;"
           " 'RULES' = project/zone floor refusal; 'REAL' = REAL FAULTS,"
           " DRC errors or unconnected items after zone refill.")
@@ -473,6 +483,8 @@ def main(argv=None):
         print("cannot rank mixed board revisions: " + ", ".join(revisions), file=sys.stderr)
         return 1
     for name, board in boards.items():
+        if R[name]["via_error"]:
+            print(f"{board}: {R[name]['via_error']}", file=sys.stderr)
         R[name]["drc"] = run_drc(board)
     _print_overall_routing(R)
     _print_critical_nets(R)
