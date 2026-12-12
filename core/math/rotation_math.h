@@ -187,10 +187,18 @@ inline Quaternion make_rotation(const Vector &axis, float theta) {
  * @details Seed for building a cross-product frame around @p v.
  */
 inline Vector least_parallel_axis(const Vector &v) {
-  // Scale-invariant: compare v.x^2 against the threshold scaled by |v|^2, so a
-  // non-unit v can't slip past the cosine test and seed a degenerate cross.
   constexpr float K = math::COS_AXIS_PARALLEL;
-  return v.x * v.x > K * K * dot(v, v) ? Vector(0, 1, 0) : Vector(1, 0, 0);
+  const float squared = dot(v, v);
+  if (squared < 0x1p-125f || squared > std::numeric_limits<float>::max())
+      [[unlikely]] {
+    const float scale = fmaxf(fabsf(v.x), fmaxf(fabsf(v.y), fabsf(v.z)));
+    if (scale == 0.0f)
+      return Vector(1, 0, 0);
+    const Vector scaled(v.x / scale, v.y / scale, v.z / scale);
+    return scaled.x * scaled.x > K * K * dot(scaled, scaled) ? Vector(0, 1, 0)
+                                                             : Vector(1, 0, 0);
+  }
+  return v.x * v.x > K * K * squared ? Vector(0, 1, 0) : Vector(1, 0, 0);
 }
 
 /**

@@ -1026,6 +1026,13 @@ inline void test_least_parallel_axis() {
   HS_EXPECT_VEC(math::least_parallel_axis(math::Vector(0, 0, 1)),
                 math::Vector(1, 0, 0), 1e-6f);
 
+  for (float scale : {0x1p70f, 0x1p-80f}) {
+    for (auto v : {math::X_AXIS, math::Y_AXIS, math::Vector(1, 0.5f, 0)}) {
+      HS_EXPECT_VEC(math::least_parallel_axis(v * scale),
+                    math::least_parallel_axis(v), 1e-6f);
+    }
+  }
+
   // Scale invariant: the cosine test is against |v|^2, not the raw component.
   HS_EXPECT_VEC(math::least_parallel_axis(math::Vector(50, 0, 0)),
                 math::Vector(0, 1, 0), 1e-6f);
