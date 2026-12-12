@@ -1349,6 +1349,19 @@ class TestToolingFailureExits(unittest.TestCase):
             self.assertNotIn("::", text)
         return rc, text
 
+    def test_calibrated_flash_requires_a_complete_breakdown(self):
+        capture = _read("good_teensy_size.txt").replace(
+            "code:158788, data:13684, headers:8460   free for files: 1883136",
+            "code:1800000, data:192000, headers:8000   free for files: 31616")
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "sizes.txt"
+            path.write_text(capture, encoding="utf-8")
+            self.assertEqual(self._run(**{"--teensy-size": str(path)})[0], 1)
+            path.write_text(capture.replace(", data:192000", ""), encoding="utf-8")
+            code, text = self._run(**{"--teensy-size": str(path)})
+        self.assertEqual(code, 2)
+        self.assertIn("FLASH missing components: data", text)
+
     def test_github_diagnostics_are_opt_in(self):
         with tempfile.TemporaryDirectory() as tmp:
             gone = str(Path(tmp) / "gone.txt")
