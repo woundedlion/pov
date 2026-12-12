@@ -40,6 +40,10 @@ if(EMSCRIPTEN)
     "-sENVIRONMENT=web,worker,node"
     "-sEXPORTED_FUNCTIONS=_segment_x0,_segment_x1,_segment_y0,_segment_y1")
   set_target_properties(segment_geometry PROPERTIES SUFFIX ".js")
+  add_custom_command(TARGET segment_geometry POST_BUILD
+    BYPRODUCTS "${CMAKE_CURRENT_BINARY_DIR}/segment_geometry.d.ts"
+    COMMAND ${CMAKE_COMMAND} -E true
+    VERBATIM)
 
   set(TARGET_NAME holosphere_wasm)
   add_executable(${TARGET_NAME}
@@ -53,6 +57,8 @@ if(EMSCRIPTEN)
     "${CMAKE_CURRENT_SOURCE_DIR}/cmake/wasm_cache_key.cmake"
     "${CMAKE_CURRENT_SOURCE_DIR}/targets/wasm/module_halt.js")
   add_custom_command(TARGET ${TARGET_NAME} POST_BUILD
+    BYPRODUCTS "${CMAKE_CURRENT_BINARY_DIR}/${TARGET_NAME}.wasm"
+               "${CMAKE_CURRENT_BINARY_DIR}/holosphere_bindings.d.ts"
     COMMAND ${CMAKE_COMMAND}
       "-DGLUE=$<TARGET_FILE:${TARGET_NAME}>"
       "-DWASM=${CMAKE_CURRENT_BINARY_DIR}/${TARGET_NAME}.wasm"
