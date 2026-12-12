@@ -243,7 +243,7 @@ class Builder:
         refx, refy = s.property_positions.get("Reference", (s.x, s.y - 5.08))
         valx, valy = s.property_positions.get("Value", (s.x, s.y + 5.08))
         power_symbol = self.compact_fields and s.ref.startswith("#")
-        if power_symbol and s.value != "GND":
+        if power_symbol and s.value != "GND" and "Value" not in s.property_positions:
             valy = s.y - 5.08
         angle = 90 if self.compact_fields and s.rot % 180 else 0
         L += _prop("Reference", s.ref, refx, refy, hide=power_symbol, angle=angle)

@@ -4597,10 +4597,10 @@
 		(uuid "2eb8373a-a5fc-40a1-b97f-dbb2c56496eb")
 		(property "Reference" "#PWR005"
 			(at 82.55 154.94 0)
-			(effects (font (size 1.27 1.27)))
+			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 		(property "Value" "+5V_LOGIC"
-			(at 82.55 165.1 0)
+			(at 82.55 154.94 0)
 			(effects (font (size 1.27 1.27)))
 		)
 		(property "Footprint" ""
@@ -4631,10 +4631,10 @@
 		(uuid "4b6ecf17-46f8-4dd2-a628-21749697d8b5")
 		(property "Reference" "#PWR006"
 			(at 82.55 160.02 0)
-			(effects (font (size 1.27 1.27)))
+			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 		(property "Value" "+3V3"
-			(at 82.55 170.18 0)
+			(at 87.63 162.56 0)
 			(effects (font (size 1.27 1.27)))
 		)
 		(property "Footprint" ""
@@ -4665,7 +4665,7 @@
 		(uuid "2813e290-6216-4d22-9fc6-dff08ffa357b")
 		(property "Reference" "#PWR007"
 			(at 82.55 165.1 0)
-			(effects (font (size 1.27 1.27)))
+			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 		(property "Value" "GND"
 			(at 82.55 175.26 0)

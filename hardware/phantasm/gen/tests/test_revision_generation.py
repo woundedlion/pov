@@ -104,6 +104,27 @@ class PrototypeContractTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "terminal:two.*conflicting"):
             pcb.terminal_edge_distances(layout)
 
+    def test_teensy_supply_values_clear_adjacent_rows(self):
+        for revision in ("1.1", *GENERATION_REVISIONS):
+            path = committed_project(revision) / "phantasm.kicad_sch"
+            schematic = sexp.parse_one(path.read_text(encoding="utf-8"))
+            supplies = {}
+            for symbol in F(schematic, "symbol"):
+                x, y = map(float, sexp.val(symbol, "at")[:2])
+                if x == 82.55 and y in (160.02, 165.1, 170.18):
+                    properties = {p[1]: p for p in F(symbol, "property")}
+                    reference = properties["Reference"]
+                    self.assertEqual(sexp.val(F(reference, "effects")[0], "hide"), ["yes"])
+                    value = properties["Value"]
+                    supplies[value[2]] = tuple(map(float, sexp.val(value, "at")[:2]))
+            with self.subTest(revision=revision):
+                x, y = supplies["+3V3"]
+                self.assertGreater(x, 86.36)
+                self.assertTrue(161.29 < y < 163.83)
+                self.assertGreater(supplies["GND"][1], 171.45)
+                if revision == "1.1":
+                    self.assertLess(supplies["+5V_LOGIC"][1], 158.75)
+
     def test_power_properties_and_signal_labels_clear_the_symbol_bodies(self):
         for revision in GENERATION_REVISIONS:
             with self.subTest(revision=revision):

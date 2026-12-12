@@ -284,7 +284,7 @@ class Circuit:
         self.power_index += 1
         ref = f"#PWR{self.power_index:02d}"
         lib = {"GND": "power:GND", "+3V3": "power:+3V3"}.get(kind, f"phantasm:{kind}")
-        self.b.place(B.Symbol(lib, ref, kind, x, y))
+        return self.b.place(B.Symbol(lib, ref, kind, x, y))
 
 
     def to_power(self, s, num, kind, length=2.54):
@@ -292,7 +292,7 @@ class Circuit:
         if (dy > 0 and kind != GND) or (dy < 0 and kind == GND):
             length = max(length, 10.16)
         end = self.b.stub(s, num, length)
-        self.pwr_sym(kind, end[0], end[1])
+        return self.pwr_sym(kind, end[0], end[1])
 
 
     def to_label(self, s, num, name, length=3.81):
@@ -429,7 +429,8 @@ def logic_block(ctx):
               fp="phantasm:Teensy4.0", in_bom=False)
     tn = lambda d: TPN[d]
     bypass(U, tn("VIN"), "C_DEC1")
-    to_power(U, tn("3V3"), V3)
+    supply = to_power(U, tn("3V3"), V3)
+    supply.property_positions["Value"] = (supply.x + 5.08, supply.y - 2.54)
     to_power(U, tn("GND"), GND)
     to_label(U, tn("D11/MOSI"), "DATA_IN")
     to_label(U, tn("D13/SCK"), "CLK_IN")

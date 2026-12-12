@@ -4864,7 +4864,7 @@
 			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 		(property "Value" "+3V3"
-			(at 82.55 160.02 0)
+			(at 87.63 162.56 0)
 			(effects (font (size 1.27 1.27)))
 		)
 		(property "Footprint" ""
