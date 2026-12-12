@@ -304,6 +304,20 @@ inline void case_param_spec_invalid_option_values() {
   fx.register_param("gap", &gap, spec);
 }
 
+/** @brief Described integer bounds are validated before narrowing. */
+inline void case_param_spec_reversed_wide_bounds() {
+  struct Host : ParamHost {
+    using ParamHost::register_described_params;
+  } host;
+  struct Values {
+    int32_t count = 0;
+  } values;
+  host.register_described_params<[] {
+    return std::tuple{Control::Field<Values, int32_t>{
+        "count", &Values::count, "Count", {.min = 4294967296LL, .max = 1}}};
+  }>(values);
+}
+
 /** @brief Parameter registration rejects a maximum above the unsigned storage range. */
 inline void case_param_spec_uint32_bound_outside_storage() {
   DeathEffect fx;

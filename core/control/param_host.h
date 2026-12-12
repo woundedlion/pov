@@ -691,7 +691,8 @@ private:
     else if constexpr (std::is_same_v<T, bool>)
       return spec.min == 0 && spec.max == 1;
     else if constexpr (std::is_integral_v<T>)
-      return spec.min >= INT32_MIN && spec.max <= INT32_MAX;
+      return spec.min >= INT32_MIN && spec.min <= spec.max &&
+             spec.max <= INT32_MAX;
     else
       return false;
   }
@@ -923,7 +924,7 @@ private:
     }
     HS_CHECK(
         min <= max,
-        "register_param: min must be <= max name=%s min=0x%08lx%08lx max=0x%08lx%08lx",
+        "register_param: integer min > max name=%s min=0x%08lx%08lx max=0x%08lx%08lx",
         name, hi32(min), lo32(min), hi32(max), lo32(max));
     const bool range_fits = min >= target_min && max <= target_max;
     HS_CHECK(
