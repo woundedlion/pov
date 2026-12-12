@@ -815,6 +815,7 @@ inline void test_scan_branch_forest_batched_growth_matches_single_members() {
   constexpr int W = 96, H = 48;
   using FX = ForkFest<W, H>;
   using DirectSink = Filter::Screen::DirectAntiAliasSink<W, H>;
+  /// Selects single-member drawing with the direct sink implementation.
   struct SingleMemberSink : DirectSink {};
 
   const ScopedTemporalSampling sampling(true);
