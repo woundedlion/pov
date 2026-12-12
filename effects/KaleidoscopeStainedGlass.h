@@ -27,8 +27,9 @@ struct KaleidoscopeStainedGlassSpec : Pullback::Spec {
   static_assert(1.0f / Pullback::Projection::GNOMONIC_AXIS_EPS <=
                 math::NOISE_PLANE_LIMIT);
   /**
-   * @brief Stage chain: camera rotation, dodecahedral kaleidoscope lens, folded gnomonic projection, vector-noise warp, mirror warp, affine warp, grid source, generated palette,
-   *  noise hue modulation.
+   * @brief Stage chain: camera rotation, dodecahedral kaleidoscope lens,
+   * folded gnomonic projection, vector-noise warp, mirror warp, affine warp,
+   * grid source, generated palette, noise hue modulation.
    * @tparam B The effect's Binding.
    */
   template <typename B>

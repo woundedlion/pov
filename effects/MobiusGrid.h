@@ -26,8 +26,9 @@ struct MobiusGridSpec : Pullback::Spec {
   static constexpr auto TEMPORAL =
       Pullback::TemporalPolicy::phase(Pullback::PaletteCache::LAB);
   /**
-   * @brief Stage chain: camera rotation, Mobius lens, stereographic projection, mirror warp, twin-wave source, generated palette,
-   *  displacement hue modulation.
+   * @brief Stage chain: camera rotation, Mobius lens, stereographic
+   * projection, mirror warp, twin-wave source, generated palette,
+   * displacement hue modulation.
    * @tparam B The effect's Binding.
    */
   template <typename B>

@@ -203,9 +203,10 @@ public:
       f.color = shade_weave(GridPipeline::shade(display, *frame), f);
     };
     const WeaveEndpoints endpoints{weave_vertices, weave_edges};
-    Plot::draw_edges_ahead<W, H, true>(filters, canvas, weave_edges.size(),
-                                       endpoints, shader,
-                                       Plot::PoseAhead(nullptr), false, false);
+    Plot::draw_edges_ahead<W, H, /*GROUP_TIMES=*/true>(
+        filters, canvas, weave_edges.size(), endpoints, shader,
+        Plot::PoseAhead(nullptr), /*source_positions=*/false,
+        /*chained=*/false);
   }
 
 private:

@@ -12,7 +12,6 @@
 #include "tests/vec_test_util.h"
 #include "tests/test_harness.h"
 #include "tests/animation/canvas_fixture.h"
-#include "core/animation/transformer.h"
 #include <limits>
 
 namespace hs_test::animation_tests {
