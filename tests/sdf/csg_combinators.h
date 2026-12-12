@@ -12,6 +12,11 @@
 
 namespace hs_test::sdf_tests {
 
+static_assert(SDF::SweptBounded<SDF::Union<SDF::Polyline<4>, SDF::Ring>>,
+              "a polyline union must compose swept bounds");
+static_assert(SDF::SweptBounded<SDF::AngularRepeat<SDF::Polyline<4>>>,
+              "an angularly repeated polyline must compose swept bounds");
+
 // ============================================================================
 // Union — min of distances
 // ============================================================================

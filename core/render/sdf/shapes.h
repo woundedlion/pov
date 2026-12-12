@@ -769,6 +769,8 @@ struct PolylineMember {
  * @tparam MAX_LINES Maximum members in the owning polyline.
  */
 template <size_t MAX_LINES> struct PolylineSweptProxy {
+  static constexpr bool is_solid = false; ///< Bounds for a stroked shape.
+
   const PolylineMember *members = nullptr; ///< Non-owning member slice.
   uint8_t count = 0u;                      ///< Number of members.
   bool single_cap = false;     ///< Use moved enclosing cap directly.
