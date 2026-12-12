@@ -4,6 +4,7 @@
  */
 #pragma once
 
+#include <algorithm>
 #include <cmath>
 #include <tuple>
 #include <type_traits>
@@ -85,7 +86,29 @@ struct PlacedMobius {
   /** @brief Prepares a map and its inverse.
    * @param map Nondegenerate Mobius coefficients. */
   explicit PlacedMobius(const math::MobiusParams &map)
-      : forward(map), inverse(math::mobius_inverse(map)) {}
+      : forward(range_safe(map)), inverse(math::mobius_inverse(forward)) {}
+
+  /** @brief Largest absolute real or imaginary coefficient component.
+   * @param map Coefficients in any projective scale.
+   * @return Component peak. */
+  static float peak_component(const math::MobiusParams &map) {
+    const auto peak = [](const math::Complex &z) {
+      return std::max(fabsf(z.re), fabsf(z.im));
+    };
+    return std::max(std::max(peak(map.a), peak(map.b)),
+                    std::max(peak(map.c), peak(map.d)));
+  }
+
+  /** @brief Bounds fourth powers in cap and stretch calculations.
+   * @param map Nondegenerate coefficients.
+   * @return Equivalent map at a safe scale. */
+  static math::MobiusParams range_safe(const math::MobiusParams &map) {
+    const float peak = peak_component(map);
+    if (peak >= 0x1p-16f && peak <= 0x1p24f)
+      return map;
+    return {map.a.re / peak, map.a.im / peak, map.b.re / peak, map.b.im / peak,
+            map.c.re / peak, map.c.im / peak, map.d.re / peak, map.d.im / peak};
+  }
 
   /** @brief The display point a local point lands on.
    * @param local Unit local point.
@@ -342,10 +365,7 @@ private:
    * @return @p map divided by its largest coefficient component. */
   HS_FLASH_MEMBER static math::MobiusParams
   checked_endpoint(const math::MobiusParams &map) {
-    const float peak = fmaxf(fmaxf(fmaxf(fabsf(map.a.re), fabsf(map.a.im)),
-                                   fmaxf(fabsf(map.b.re), fabsf(map.b.im))),
-                             fmaxf(fmaxf(fabsf(map.c.re), fabsf(map.c.im)),
-                                   fmaxf(fabsf(map.d.re), fabsf(map.d.im))));
+    const float peak = PlacedMobius::peak_component(map);
     const bool finite = std::isfinite(peak) && peak > 0.0f;
     const math::Complex scale(finite ? 1.0f / peak : 0.0f, 0.0f);
     const math::MobiusParams scaled(map.a * scale, map.b * scale, map.c * scale,

@@ -905,6 +905,17 @@ inline void test_world_mobius_edit_enters_next_interval() {
   const math::Vector want3 = math::mobius_transform(v, shift);
   HS_EXPECT_GT(math::distance_between(want3, want), 0.05f);
   HS_EXPECT_VEC(plotted(), want3, 1e-6f);
+  hs_test::StubEffect fx(32, 16);
+  Canvas canvas(fx);
+  HS_EXPECT_VEC(mob2.at_time(canvas, v, 0.35f),
+                placement.at(0.35f).to_display(v), 1e-6f);
+  for (float scale : {0x1p40f, 0x1p-40f}) {
+    shift = math::MobiusParams(scale, 0, 2 * scale, 0, 0, 0, scale, 0);
+    placement.reset();
+    HS_EXPECT_VEC(plotted(), want3, 1e-6f);
+    HS_EXPECT_VEC(plotted(), placement.at(1.0f).to_display(v), 1e-6f);
+    HS_EXPECT_VEC(mob2.at_time(canvas, v, 0.5f), want3, 1e-6f);
+  }
 }
 
 /** @brief A Mobius pipeline matches plotting its transformed point. */

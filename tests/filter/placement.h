@@ -157,10 +157,13 @@ inline void test_placed_mobius_maps_caps_and_bounds_stretch() {
   for (const math::MobiusParams &map : maps) {
     const Render::PlacedMobius placed(map);
     for (const math::Complex scale :
-         {math::Complex(1.0f, 0.0f), math::Complex(-0.4f, 1.7f)}) {
+         {math::Complex(1.0f, 0.0f), math::Complex(-0.4f, 1.7f),
+          math::Complex(0x1p40f, 0), math::Complex(0x1p-40f, 0)}) {
       const math::MobiusParams scaled{map.a * scale, map.b * scale,
                                       map.c * scale, map.d * scale};
       const Render::PlacedMobius projective(scaled);
+      HS_EXPECT_NEAR(projective.stretch_at_local(math::X_AXIS),
+                     placed.stretch_at_local(math::X_AXIS), 1e-5f);
       HS_EXPECT_NEAR(projective.stretch_bound(), placed.stretch_bound(),
                      1e-4f * placed.stretch_bound());
       for (const math::SphericalCap &cap : caps) {
@@ -202,7 +205,7 @@ inline void test_placed_mobius_maps_caps_and_bounds_stretch() {
     HS_EXPECT_GT(largest, 1.2f);
     HS_EXPECT_LE(largest, placed.stretch_bound());
   }
-  HS_EXPECT_EQ(checked, 4 * 2 * 4 * 12);
+  HS_EXPECT_EQ(checked, 4 * 4 * 4 * 12);
 }
 
 /** @brief A marked ring and an open line, placed, keep their marker and both

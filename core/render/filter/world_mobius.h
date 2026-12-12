@@ -58,16 +58,16 @@ public:
   template <typename PassFnT>
   void plot(const math::Vector &v, const ::Pixel &color, float age, float alpha,
             PassFnT &&pass) {
-    pass(Render::PlacedMobius(interval.end()).to_display(v), color, age, alpha);
+    pass(math::mobius_transform(v, interval.end()), color, age, alpha);
   }
 
   /** @brief Maps a point at an explicit frame fraction.
    * @param v Unit source point.
    * @param t Frame fraction in [0, 1].
-   * @return @p v under Render::MobiusPlacement::at(). */
+   * @return @p v under Render::MobiusPlacement::params_at(). */
   HS_HOT_FLASH_MEMBER math::Vector at_time(const Canvas &,
                                            const math::Vector &v, float t) {
-    return interval.at(t).to_display(v);
+    return math::mobius_transform(v, interval.params_at(t));
   }
 
   /** @brief The stage prepared at a frame fraction, for a scan's pullback.
