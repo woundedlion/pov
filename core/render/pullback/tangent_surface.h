@@ -434,11 +434,10 @@ potential_field(const PotentialParams &params, float phase) {
                 term.amplitude,
                 term.phase};
   }
-  return PotentialField(
-      terms, phase,
-      math::make_rotation(math::Y_AXIS, math::Vector::from_spherical(
-                                            params.orientation_azimuth,
-                                            params.orientation_polar)));
+  const math::Vector axis{sinf(params.orientation_azimuth), 0.0f,
+                          -cosf(params.orientation_azimuth)};
+  return PotentialField(terms, phase,
+                        math::make_rotation(axis, params.orientation_polar));
 }
 
 /** @brief Prepares a Rossby-Haurwitz velocity field.

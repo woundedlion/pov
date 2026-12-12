@@ -568,6 +568,21 @@ inline void test_tangent_admitted_domain() {
 
 /** @brief Mixed four-term recipes stay finite at the scalar range endpoints. */
 inline void test_tangent_mixed_boundaries() {
+  {
+    In::Op::PotentialDisplaceParams mode{};
+    mode.terms = {};
+    mode.terms[0] = {.kind = 1, .l = 1, .m = 1, .amplitude = 1.0f};
+    mode.orientation_azimuth = math::PI_F * 0.5f;
+    const auto velocity = [&](float polar) {
+      mode.orientation_polar = polar;
+      return In::Op::DisplacePotential::field(mode, 0.0f)
+          .velocity(math::Y_AXIS);
+    };
+    const auto before = velocity(math::PI_F - 0.001f);
+    HS_EXPECT_GT(before.length(), 0.1f);
+    for (float polar : {math::PI_F - 0.0005f, math::PI_F})
+      HS_EXPECT_LE((velocity(polar) - before).length(), 0.002f);
+  }
   In::Op::PotentialDisplaceParams params;
   params.orientation_azimuth = 0.7f;
   params.orientation_polar = 1.1f;
