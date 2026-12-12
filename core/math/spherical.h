@@ -9,6 +9,7 @@
  */
 
 #include "core/math/3dmath.h"
+#include <algorithm>
 #include <utility>
 
 namespace math {
@@ -242,11 +243,9 @@ HS_FLASH_MEMBER inline SphericalArc make_spherical_arc(const Vector &a,
  */
 HS_HOT_INLINE inline float
 spherical_arc_cap_sin_sq(const Vector &q, const SphericalArcCaps &caps) {
-  const float ta = dot(q, caps.start);
-  if (ta < 0.0f)
-    return ta * ta;
-  const float tb = dot(q, caps.end);
-  return tb < 0.0f ? tb * tb : 0.0f;
+  const float penalty =
+      std::min(0.0f, std::min(dot(q, caps.start), dot(q, caps.end)));
+  return penalty * penalty;
 }
 
 /**
@@ -265,6 +264,17 @@ HS_HOT_INLINE inline float spherical_arc_offset(const Vector &q,
   return precise_atan2(along, dot(q, cross(tangent, normal)));
 }
 
+/** @brief Clamped chord parameter from inward tangent projections.
+ * @param ta Start projection.
+ * @param tb End projection.
+ * @return Fraction along the chord, clipped to the nearest endpoint. */
+HS_HOT_INLINE inline float spherical_arc_chord_param(float ta, float tb) {
+  if (std::min(ta, tb) <= 0.0f)
+    return ta <= tb ? 0.0f : 1.0f;
+  const float sum = ta + tb;
+  return sum > 1.0e-7f ? ta / sum : 0.0f;
+}
+
 /**
  * @brief Normalized chord parameter along a spherical arc in [0, 1].
  * @param q Unit query direction.
@@ -273,14 +283,7 @@ HS_HOT_INLINE inline float spherical_arc_offset(const Vector &q,
  */
 HS_HOT_INLINE inline float spherical_arc_param(const Vector &q,
                                                const SphericalArcCaps &caps) {
-  const float ta = dot(q, caps.start);
-  if (ta <= 0.0f)
-    return 0.0f;
-  const float tb = dot(q, caps.end);
-  if (tb <= 0.0f)
-    return 1.0f;
-  const float sum = ta + tb;
-  return sum > 1.0e-7f ? ta / sum : 0.0f;
+  return spherical_arc_chord_param(dot(q, caps.start), dot(q, caps.end));
 }
 
 /**
@@ -293,20 +296,12 @@ HS_HOT_INLINE inline float spherical_arc_param(const Vector &q,
 HS_HOT_INLINE inline float
 spherical_arc_sin_dist_sq(const Vector &q, const SphericalArc &arc, float &h) {
   const float dn = dot(q, arc.normal);
-  float d2 = dn * dn;
+  const float d2 = dn * dn;
   const float ta = dot(q, arc.caps.start);
-  if (ta < 0.0f) {
-    h = 0.0f;
-    return d2 + ta * ta;
-  }
   const float tb = dot(q, arc.caps.end);
-  if (tb < 0.0f) {
-    h = 1.0f;
-    return d2 + tb * tb;
-  }
-  const float sum = ta + tb;
-  h = sum > 1.0e-7f ? ta / sum : 0.0f;
-  return d2;
+  h = spherical_arc_chord_param(ta, tb);
+  const float penalty = std::min(0.0f, std::min(ta, tb));
+  return d2 + penalty * penalty;
 }
 
 /**

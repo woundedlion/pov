@@ -921,6 +921,21 @@ inline void test_spherical_arc_distance_and_caps() {
                      math::spherical_arc_cap_sin_sq(past_start, arc.caps),
                  d2_start, 1e-6f);
 
+  const auto reverse = math::make_spherical_arc(b, a);
+  for (const math::Vector &q : {math::Vector(-0.8f, -0.6f, 0), -a}) {
+    const float nearest = std::max(math::dot(q, a), math::dot(q, b));
+    const float expected = 1.0f - nearest * nearest;
+    HS_EXPECT_NEAR(math::spherical_arc_sin_dist_sq(q, arc, h), expected, 1e-6f);
+    HS_EXPECT_EQ(h, 1.0f);
+    HS_EXPECT_EQ(math::spherical_arc_param(q, arc.caps), h);
+    HS_EXPECT_NEAR(math::spherical_arc_cap_sin_sq(q, arc.caps), expected,
+                   1e-6f);
+    HS_EXPECT_NEAR(math::spherical_arc_sin_dist_sq(q, reverse, h), expected,
+                   1e-6f);
+    HS_EXPECT_EQ(h, 0.0f);
+    HS_EXPECT_EQ(math::spherical_arc_param(q, reverse.caps), h);
+  }
+
   // Beyond end cap (b = +Y): query tilted past +Y -> h = 1.
   const math::Vector past_end =
       math::Vector(-0.35f, cosf(0.35f), 0.2f).normalized();

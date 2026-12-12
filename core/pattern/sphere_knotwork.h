@@ -1019,10 +1019,9 @@ struct ArcHit {
   HS_HOT_INLINE static ArcHit project(int i, const math::Vector &q,
                                       const math::SphericalArc &arc) {
     const float along = math::dot(q, arc.caps.start);
-    if (along <= 0.0f)
-      return {i, 0.0f};
-    if (math::dot(q, arc.caps.end) <= 0.0f)
-      return {i + 1, 0.0f};
+    const float end = math::dot(q, arc.caps.end);
+    if (std::min(along, end) <= 0.0f)
+      return {along <= end ? i : i + 1, 0.0f};
     return {i,
             math::spherical_arc_offset(q, arc.normal, arc.caps.start, along)};
   }
@@ -3689,11 +3688,8 @@ private:
         const auto flush_strand = [&]() HS_HOT_INLINE {
           if (best_d2 < shadow_limit_sq) {
             const auto &seg = grid->hot[best_ref];
-            const float sum = best_ta + best_tb;
-            const float best_h = best_ta <= 0.0f   ? 0.0f
-                                 : best_tb <= 0.0f ? 1.0f
-                                 : sum > 1.0e-7f   ? best_ta / sum
-                                                   : 0.0f;
+            const float best_h =
+                math::spherical_arc_chord_param(best_ta, best_tb);
             const float dist = sqrtf(best_d2);
             const float t = (static_cast<float>(seg.seg_idx) + best_h) * t_step;
             int s_orig = static_cast<int>(seg.s_local) + sector;
@@ -3720,14 +3716,9 @@ private:
           if (d2 < best_d2) {
             const auto &cap = grid->caps[ref];
             const float ta = math::dot(u_eval, cap.start);
-            float tb = 0.0f;
-            if (ta < 0.0f) {
-              d2 += ta * ta;
-            } else {
-              tb = math::dot(u_eval, cap.end);
-              if (tb < 0.0f)
-                d2 += tb * tb;
-            }
+            const float tb = math::dot(u_eval, cap.end);
+            const float penalty = std::min(0.0f, std::min(ta, tb));
+            d2 += penalty * penalty;
             if (d2 < best_d2) {
               best_ta = ta;
               best_tb = tb;
