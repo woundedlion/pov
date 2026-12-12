@@ -391,6 +391,8 @@ public:
     forget_ends();
     for (size_t edge = 0; edge < count; ++edge) {
       math::Vector a, b;
+      if constexpr (requires { endpoints.validate(edge); })
+        endpoints.validate(edge);
       endpoints(edge, 1.0f, a, b);
       const HeldEdge arc = HeldEdge::of(edge, a, b);
       if constexpr (STATIC_LOCAL)

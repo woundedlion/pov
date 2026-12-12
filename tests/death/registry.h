@@ -1970,6 +1970,18 @@ inline const Case *all_cases(int &n) {
                "(pair.u < batch.motion.size() && pair.v < batch.motion.size()) "
                "column walk: edge",
                false, ADMITTED_MARKER},
+              {"plot_forward_edge_start_out_of_range",
+               case_plot_forward_edge_start_out_of_range,
+               "core/render/plot/mesh.h",
+               "(pair.u < mesh.vertices.size() && pair.v < mesh.vertices.size()) "
+               "forward mesh edge vertex index out of range",
+               false, ADMITTED_MARKER},
+              {"plot_forward_edge_end_out_of_range",
+               case_plot_forward_edge_end_out_of_range,
+               "core/render/plot/mesh.h",
+               "(pair.u < mesh.vertices.size() && pair.v < mesh.vertices.size()) "
+               "forward mesh edge vertex index out of range",
+               false, ADMITTED_MARKER},
               {"plot_four_regular_open_mesh", case_plot_four_regular_open_mesh,
                "core/render/plot/mesh.h",
                "(he.pair != HE_NONE) extract_four_regular_edges: mesh is not closed"},

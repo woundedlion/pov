@@ -60,8 +60,10 @@ inline void case_mesh_topology_end_face() { mesh_topology_range_fixture(3); }
 inline void case_mesh_topology_over_face() { mesh_topology_range_fixture(4); }
 
 /** @brief Draws valid timed edges before rejecting an out-of-range endpoint.
- * @param bad_start Whether the start endpoint is out of range. */
-inline void plot_column_edge_index_fixture(bool bad_start) {
+ * @param bad_start Whether the start endpoint is out of range.
+ * @param forward Use the forward column walk. */
+inline void plot_column_edge_index_fixture(bool bad_start,
+                                           bool forward = false) {
   constexpr int W = 32, H = 16;
   DeathEffect fx(W, H);
   Canvas canvas(fx);
@@ -75,16 +77,22 @@ inline void plot_column_edge_index_fixture(bool bad_start) {
   const auto shader = [](const math::Vector &, Fragment &fragment) {
     fragment.color = Color4(Pixel(1, 0, 0), 1.0f);
   };
-  Plot::Mesh::draw_column_edges<W, H>(sink, canvas, mesh, edges, shader, {},
-                                      0.0f);
+  const auto draw = [&] {
+    if (forward) {
+      Pipeline<W, H, Filter::Screen::AntiAlias<W, H>> pipeline;
+      Plot::Mesh::draw_forward_columns<W, H>(pipeline, canvas, mesh, edges,
+                                             shader, {});
+    } else
+      Plot::Mesh::draw_column_edges<W, H>(sink, canvas, mesh, edges, shader, {},
+                                          0.0f);
+  };
+  draw();
   edges.push_back({0, 1});
-  Plot::Mesh::draw_column_edges<W, H>(sink, canvas, mesh, edges, shader, {},
-                                      0.0f);
+  draw();
   edges[0] = bad_start ? Plot::Mesh::Edge{opaque<uint16_t>(2), 1}
                        : Plot::Mesh::Edge{0, opaque<uint16_t>(2)};
   death_admitted();
-  Plot::Mesh::draw_column_edges<W, H>(sink, canvas, mesh, edges, shader, {},
-                                      0.0f);
+  draw();
 }
 
 /**
@@ -205,6 +213,16 @@ inline void case_plot_column_edge_start_out_of_range() {
 /** @brief Timed mesh edges reject an end index outside the vertex pool. */
 inline void case_plot_column_edge_end_out_of_range() {
   plot_column_edge_index_fixture(false);
+}
+
+/** @brief Forward mesh edges reject an invalid start index. */
+inline void case_plot_forward_edge_start_out_of_range() {
+  plot_column_edge_index_fixture(true, true);
+}
+
+/** @brief Forward mesh edges reject an invalid end index. */
+inline void case_plot_forward_edge_end_out_of_range() {
+  plot_column_edge_index_fixture(false, true);
 }
 
 /** @brief An open face dual cannot supply a complete wireframe. */

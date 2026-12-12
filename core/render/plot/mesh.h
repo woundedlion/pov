@@ -950,14 +950,29 @@ struct Mesh {
       ColumnSplatSink<W, H, PipelineT> sink(pipeline);
       draw_forward_columns<W, H>(sink, canvas, mesh, edges, shader, geometry);
     } else {
-      auto vertex = [&](size_t i, float t) {
-        return geometry.evaluate ? geometry.evaluate(i, t) : mesh.vertices[i];
+      struct Endpoints {
+        const MeshT &mesh;
+        const ArenaVector<Edge> &edges;
+        const GeometryCallback &geometry;
+
+        void validate(size_t edge) const {
+          const Edge pair = edges[edge];
+          HS_CHECK(pair.u < mesh.vertices.size() &&
+                       pair.v < mesh.vertices.size(),
+                   "forward mesh edge vertex index out of range");
+        }
+
+        void operator()(size_t edge, float t, math::Vector &a,
+                        math::Vector &b) const {
+          auto vertex = [&](size_t i) {
+            return geometry.evaluate ? geometry.evaluate(i, t)
+                                     : mesh.vertices[i];
+          };
+          a = vertex(edges[edge].u);
+          b = vertex(edges[edge].v);
+        }
       };
-      auto endpoints = [&](size_t edge, float t, math::Vector &a,
-                           math::Vector &b) {
-        a = vertex(edges[edge].u, t);
-        b = vertex(edges[edge].v, t);
-      };
+      const Endpoints endpoints{mesh, edges, geometry};
       draw_forward_edges<W, H>(
           pipeline, canvas, edges.size(), endpoints,
           [&](const math::Vector &position, Fragment &fragment, float t) {
