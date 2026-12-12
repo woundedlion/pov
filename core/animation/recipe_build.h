@@ -910,11 +910,13 @@ protected:
                                           .sweep_frames = frames},
                    arena, draw, handoff, bookend);
     case Solids::Op::RELAX:
-      return OpLeg(seed,
-                   OpLeg::RelaxSpec{.iterations = static_cast<int>(step.param),
-                                    .bake = step.bake,
-                                    .sweep_frames = frames},
-                   arena, draw, handoff, bookend);
+      return OpLeg(
+          seed,
+          OpLeg::RelaxSpec{.iterations =
+                               step.bake ? 0 : static_cast<int>(step.param),
+                           .bake = step.bake,
+                           .sweep_frames = frames},
+          arena, draw, handoff, bookend);
     case Solids::Op::AMBO:
       return OpLeg(seed,
                    OpLeg::ParamSweepSpec{.op = ConwayGraph::MorphOp::TRUNCATE,

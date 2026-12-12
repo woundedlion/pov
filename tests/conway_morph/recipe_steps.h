@@ -724,6 +724,13 @@ inline void test_recipe_step_morphable_boundaries() {
   HS_EXPECT_FALSE(Solids::is_morphable_step({Op::RELAX, 0.0f}));
   HS_EXPECT_FALSE(Solids::is_morphable_step({Op::RELAX, 0.5f}));
   HS_EXPECT_TRUE(Solids::is_morphable_step({Op::RELAX, 1.0f}));
+  HS_EXPECT_TRUE(
+      Solids::is_morphable_step({Op::RELAX, std::nextafter(0x1p31f, 0.0f)}));
+  HS_EXPECT_FALSE(Solids::is_morphable_step({Op::RELAX, 0x1p31f}));
+  HS_EXPECT_FALSE(Solids::is_morphable_step(
+      {.op = Op::RELAX,
+       .param = 1.0f,
+       .bake = &Solids::RelaxBakes::dodecahedron_bevel20_converged}));
   HS_EXPECT_TRUE(Solids::is_morphable_step(
       {.op = Op::RELAX,
        .bake = &Solids::RelaxBakes::dodecahedron_bevel20_converged}));
