@@ -205,17 +205,8 @@ struct BranchForest {
                            const ChainSlice &slice) HS_HOT_INLINE {
       const float slot_run_id =
           static_cast<float>((static_cast<uint32_t>(b->slot) << 8) | head_r);
-      const BranchChainMeta meta{.block_slot = b->slot,
-                                 .head_run = head_r,
-                                 .generation = slice.generation,
-                                 .depth_norm_scale = b->depth_norm_scale_u8,
-                                 .fade_curve = b->fade_curve(),
-                                 .life_frames = life_frames(slice.life_q8),
-                                 .frame_span_frames = frame_span_frames,
-                                 .energy = slice.energy,
-                                 .root_hue = b->root_hue(),
-                                 .depth_norm = slice.depth_norm};
-      bind_chain(meta);
+      bind_chain(
+          chain_attr(*b, slice).meta(b->slot, head_r, frame_span_frames));
       if (slice.vis_start == slice.vis_end) {
         if (!slice.keep_root)
           return;
@@ -586,8 +577,6 @@ private:
     bool keep_root = true;
     uint8_t generation = 0u;
     uint8_t energy_u8 = 255u;
-    float energy = 1.0f;
-    float depth_norm = 0.0f;
     uint32_t life_q8 = 1u;
   };
 
@@ -689,10 +678,6 @@ private:
     out.run_prefix = work.run_prefix;
     out.generation = head_rh.generation();
     out.energy_u8 = head_rh.energy_u8;
-    out.energy = head_rh.energy();
-    out.depth_norm = fminf(1.0f, static_cast<float>(out.generation) /
-                                     static_cast<float>(std::max<uint8_t>(
-                                         1u, b.depth_norm_scale_u8)));
     out.life_q8 = std::max<uint32_t>(1u, forest.run_life_q8(b, out.generation));
 
     bool parent_drawn = false;
