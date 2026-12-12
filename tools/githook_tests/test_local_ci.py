@@ -174,6 +174,12 @@ class CommitJobs(unittest.TestCase):
             ("tests/test_plot_scan.h", {"windows-smoke", "thread-sanitizer"}),
             ("targets/wasm/engine_types.d.ts", set()),
             ("platformio.ini", {"teensy-phantasm"}),
+            ("cmake/engine_sources.ini", platform_jobs),
+            ("targets/Phantasm/phantasm_playlist.def", {"teensy-phantasm"}),
+            ("tools/pio_ccache.py", {"teensy-phantasm"}),
+            ("tools/hot_layout.py", {"teensy-phantasm"}),
+            ("tools/cpp_roster.py", {"teensy-phantasm"}),
+            ("tools/elf32.py", {"teensy-phantasm"}),
             ("core/render/scan/plot.h", platform_jobs),
         ):
             with self.subTest(path=relative):
