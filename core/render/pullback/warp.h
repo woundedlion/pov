@@ -941,14 +941,13 @@ wave_shear(const math::Complex &input, const Params &params, float phase,
     return {input, 0.0f};
   const float c = prepared.rotation_cos;
   const float s = prepared.rotation_sin;
+  // Shortest-arc column interpolation can reach 1.5 cycles.
+  constexpr float LIMIT =
+      projections::STEREO_PATTERN_ARG_LIMIT - 1.5f * math::TWO_PI_F;
+  const float spatial = params.frequency * (c * input.re + s * input.im);
   const float angle =
-      params.frequency * (c * input.re + s * input.im) + math::TWO_PI_F * phase;
-  // fast_sinf's reduction loses the low bits past this bound, and the plane
-  // coordinate reaches STEREO_INF at the projection pole.
-  const float offset =
-      amplitude *
-      math::fast_sinf(hs::clamp(angle, -projections::STEREO_PATTERN_ARG_LIMIT,
-                                projections::STEREO_PATTERN_ARG_LIMIT));
+      hs::clamp(spatial, -LIMIT, LIMIT) + math::TWO_PI_F * phase;
+  const float offset = amplitude * math::fast_sinf(angle);
   const math::Complex delta(-s * offset, c * offset);
   return {{input.re + delta.re, input.im + delta.im},
           path_length_required ? fabsf(offset) : 0.0f};

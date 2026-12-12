@@ -697,6 +697,20 @@ inline void run_wave_shear_variant(In::ChainProgram &program,
 }
 
 inline void test_shader_chain_parity_warp_wave_shear() {
+  PB::Warp::WaveShearParams wave;
+  wave.frequency = 32.0f;
+  const auto rotation = PB::Warp::prepare(wave, 0.0f);
+  for (float x : {-128.0f, -127.96875f, 127.96875f, 128.0f}) {
+    const auto shear = [&](float phase) {
+      return PB::Warp::wave_shear({x, 0.0f}, wave, phase, 1.0f, rotation, true);
+    };
+    for (float phase : {-0.01f, 0.0f, 0.01f}) {
+      const auto a = shear(phase);
+      const auto b = shear(phase + 1.0f);
+      HS_EXPECT_NEAR(a.coords.im, b.coords.im, 0.001f);
+      HS_EXPECT_NEAR(a.path_length, b.path_length, 0.001f);
+    }
+  }
   for_each_value_set_program([&](In::ChainProgram &program, ValueSet set) {
     if (!arm_warp_op_chain<In::Op::WaveShearWarpParams>(
             program, In::Op::WarpWaveShear::ID, 4, set))
