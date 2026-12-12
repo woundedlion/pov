@@ -151,7 +151,9 @@ struct ForwardPoint {
  * point once and map only the placement and world stages per time. An arc
  * end's points mapped at the start, middle and end are reused by the next
  * measurement of the same local points, such as the end's first sample or
- * the start of a chained edge. The object borrows its arguments.
+ * the start of a chained edge. An optional endpoints.max_displacement(edge)
+ * bounds both unit endpoints' distances from their frame-end directions
+ * over the entire frame, in radians. The object borrows its arguments.
  */
 template <int W, int H, typename PipelineT, typename Endpoints,
           typename Ahead = PoseAhead>
@@ -195,7 +197,7 @@ public:
    * @return The unit point at @p s on the arc at @p t. */
   math::Vector local(size_t edge, float s, float t) const {
     if constexpr (STATIC_LOCAL) {
-      if (edge == held.edge)
+      if (edge == held_edge)
         return held.point(s);
     }
     return local_arc(edge, t).point(s);
@@ -395,14 +397,24 @@ public:
       if constexpr (requires { endpoints.validate(edge); })
         endpoints.validate(edge);
       endpoints(edge, 1.0f, a, b);
-      const HeldEdge arc = HeldEdge::of(edge, a, b);
-      if constexpr (STATIC_LOCAL)
+      const HeldEdge arc = HeldEdge::of(a, b);
+      if constexpr (STATIC_LOCAL) {
+        held_edge = edge;
         held = arc;
+      }
       const float length = arc.arc.total_dist;
+      if constexpr (!STATIC_LOCAL) {
+        bool moving = !Spacetime::flat_surface();
+        if constexpr (requires { endpoints.moving(); })
+          moving = moving && endpoints.moving();
+        if (moving) {
+          draw_moving(edge, chained, arc, shader, source_positions, age);
+          continue;
+        }
+      }
       lattice(edge, chained, [&](float s) {
         const auto sample_at = [&](float t) { return local(edge, s, t); };
-        plot_sample<STATIC_LOCAL>(edge, s, length, shader, source_positions,
-                                  age, sample_at);
+        plot_sample(edge, s, length, shader, source_positions, age, sample_at);
       });
     }
     replay(shader, age);
@@ -416,7 +428,7 @@ public:
   void draw_vertex(const math::Vector &vertex, Shader &shader) {
     forget_ends();
     const auto sample_at = [&](float) { return vertex; };
-    plot_sample<true, true>(0, 0.0f, 0.0f, shader, false, 0.0f, sample_at);
+    plot_sample<true>(0, 0.0f, 0.0f, shader, false, 0.0f, sample_at);
   }
 
 private:
@@ -427,27 +439,23 @@ private:
 
   /** @brief An edge's local arc at one time. */
   struct HeldEdge {
-    size_t edge = SIZE_MAX;    ///< Edge index, or none.
-    math::Vector start;        ///< Unit start.
     math::Vector end;          ///< Unit end.
     GeodesicEdgeSampler arc{}; ///< Arc from start to end.
 
     /** @brief The arc between two endpoints.
-     * @param edge Edge index.
      * @param a,b Nonzero endpoints.
      * @return The arc from @p a to @p b, normalized. */
-    static HeldEdge of(size_t edge, const math::Vector &a,
-                       const math::Vector &b) {
+    static HeldEdge of(const math::Vector &a, const math::Vector &b) {
       const math::Vector start = EdgeWorldsheet::normalize(a);
       const math::Vector end = EdgeWorldsheet::normalize(b);
-      return {edge, start, end, EdgeWorldsheet::arc(start, end)};
+      return {end, EdgeWorldsheet::arc(start, end)};
     }
 
     /** @brief A point of the arc.
      * @param s Arc fraction in [0, 1].
      * @return The unit point at @p s; the endpoints exactly at 0 and 1. */
     math::Vector point(float s) const {
-      return s <= 0.0f   ? start
+      return s <= 0.0f   ? arc.v1
              : s >= 1.0f ? end
                          : EdgeWorldsheet::lattice_point(arc, s);
     }
@@ -523,7 +531,7 @@ private:
   HeldEdge local_arc(size_t edge, float t) const {
     math::Vector a, b;
     endpoints(edge, t, a, b);
-    return HeldEdge::of(edge, a, b);
+    return HeldEdge::of(a, b);
   }
 
   /** @brief Visits knot intervals of an edge's mapped arc.
@@ -538,7 +546,7 @@ private:
     HeldEdge arcs[STATIC_LOCAL ? 1 : 3];
     float angle = 0.0f;
     if constexpr (STATIC_LOCAL) {
-      arcs[0] = edge == held.edge ? held : local_arc(edge, 1.0f);
+      arcs[0] = edge == held_edge ? held : local_arc(edge, 1.0f);
       angle = arcs[0].arc.total_dist;
     } else {
       for (int i = first; i < 3; ++i) {
@@ -586,8 +594,93 @@ private:
     }
   }
 
-  /** @brief Plots one sample in each column whose time puts taps there.
-   * @tparam Fixed Whether the source sample is independent of frame time.
+  /** @brief Draws a moving edge in lattice order, checking every active time.
+   * @param edge Edge index.
+   * @param chained Leaves the last vertex to the next edge.
+   * @param last Frame-end source arc.
+   * @param shader Sample shader.
+   * @param source_positions Shades local positions.
+   * @param age Incoming age.
+   * @details Motion can leave the measured span between captures. Cache the
+   * local arcs for one edge if they fit in half the remaining scratch space.
+   * Otherwise evaluate them on demand in the same order. */
+  template <typename Shader>
+  void draw_moving(size_t edge, bool chained, const HeldEdge &last,
+                   Shader &shader, bool source_positions, float age) {
+    struct TimedArc {
+      int index;
+      HeldEdge local;
+    };
+    ScratchScope scope(scratch_arena_b);
+    const size_t lend =
+        (scratch_arena_b.get_capacity() - scratch_arena_b.get_offset()) / 2;
+    TimedArc *times = nullptr;
+    int count = 0;
+    const auto &clip = canvas.render_x_clip();
+    if (sizeof(TimedArc) * TIMES + alignof(TimedArc) <= lend) {
+      times = scratch_arena_b.allocate_n<TimedArc>(TIMES);
+      constexpr float PAD = math::RADIANS_PER_COLUMN<W> + 0.01f;
+      constexpr bool HAS_BOUND = requires { endpoints.max_displacement(edge); };
+      [[maybe_unused]] float bound = 0.0f;
+      if constexpr (HAS_BOUND)
+        bound = PAD + endpoints.max_displacement(edge);
+      for (int i = 0; i < TIMES; ++i) {
+        if (clip.clipped(i) && clip.clipped(i + TIMES))
+          continue;
+        const float t = Spacetime::SamplingSurface<W>::time(i);
+        math::Vector a, b;
+        if constexpr (std::is_same_v<Ahead, PoseAhead> &&
+                      !PipelineT::has_world_stage && W % 4 == 0) {
+          if (!ahead.poses) {
+            // Both arms share a meridian plane. A minor arc stays on the
+            // same side if both ends clear it by the tap width. Allow
+            // 0.01 for fast_atan2 (~0.0038 rad) and interpolation error.
+            using LUT = math::TrigLUT<W, H>;
+            if (!LUT::initialized)
+              LUT::init();
+            const auto side = [i](const math::Vector &v) {
+              return v.x * LUT::sin_theta[i] - v.z * LUT::cos_theta(i);
+            };
+            if constexpr (HAS_BOUND) {
+              const float u = side(last.arc.v1), v = side(last.end);
+              if ((u > bound && v > bound) || (u < -bound && v < -bound))
+                continue;
+            }
+            endpoints(edge, t, a, b);
+            // Scale the margin for unnormalized inputs. Keep obtuse arcs
+            // on the exact path, including ambiguous antipodal endpoints.
+            const float u = side(a), v = side(b);
+            if (u * v > 0 && u * u > PAD * PAD * math::dot(a, a) &&
+                v * v > PAD * PAD * math::dot(b, b) && math::dot(a, b) >= 0)
+              continue;
+          } else
+            endpoints(edge, t, a, b);
+        } else
+          endpoints(edge, t, a, b);
+        times[count++] = {i, HeldEdge::of(a, b)};
+      }
+    }
+    lattice(edge, chained, [&](float s) {
+      for (int j = 0; j < (times ? count : TIMES); ++j) {
+        const int i = times ? times[j].index : j;
+        if (!times && clip.clipped(i) && clip.clipped(i + TIMES))
+          continue;
+        const float t = Spacetime::SamplingSurface<W>::time(i);
+        const math::Vector l =
+            times ? times[j].local.point(s) : local(edge, s, t);
+        const math::Vector q = ahead(l, t);
+        const math::Vector world = pipeline.world_at(canvas, q, t);
+        const int left = static_cast<int>(math::vector_to_column<W>(world));
+        const int right = math::fast_wrap(left + 1, W);
+        for (const int column : {left, right})
+          if ((column == i || column == i + TIMES) && !clip.clipped(column))
+            emit<false>(edge, s, last.arc.total_dist, shader, source_positions,
+                        age, l, q, world, t, column, column == left);
+      }
+    });
+  }
+
+  /** @brief Plots a fixed source point at the times of its projected taps.
    * @tparam Vertex Standalone vertex with tap-gated history.
    * @tparam Shader,SampleAt Sample shader and source-point evaluator.
    * @param edge Edge index.
@@ -597,13 +690,8 @@ private:
    * @param source_positions Shades local rather than world positions.
    * @param age Incoming age.
    * @param sample_at Source position at a frame fraction.
-   * @details The candidate columns span the sample's projected path through
-   * the frame's start, middle and end, padded by a pixel and by the middle's
-   * departure from their chord. They are visited from the end nearer the
-   * previous sample's last plotted column, so consecutive plots tend to share
-   * a column time; each column is visited once per sample, so every pixel
-   * receives its samples in lattice order. */
-  template <bool Fixed, bool Vertex = false, typename Shader, typename SampleAt>
+   * @details Uses the projected placement span padded by its measured bend. */
+  template <bool Vertex = false, typename Shader, typename SampleAt>
   void plot_sample(size_t edge, float s, float length, Shader &shader,
                    bool source_positions, float age,
                    const SampleAt &sample_at) {
@@ -615,16 +703,8 @@ private:
       return;
     }
     ForwardPoint frame[3];
-    math::Vector locals[3];
-    [[maybe_unused]] math::Vector fixed;
-    if constexpr (Fixed) {
-      fixed = sample_at(1.0f);
-      for (int i = 0; i < 3; ++i)
-        locals[i] = fixed;
-    } else {
-      for (int i = 0; i < 3; ++i)
-        locals[i] = sample_at(0.5f * static_cast<float>(i));
-    }
+    const math::Vector fixed = sample_at(1.0f);
+    const math::Vector locals[3] = {fixed, fixed, fixed};
     if (s == 0.0f || s == 1.0f)
       place_end(locals, 0, s == 0.0f ? 0 : 1, frame);
     else
@@ -666,11 +746,7 @@ private:
     for_each_render_column<W>(
         canvas, first, count,
         [&](int, int column, float t) {
-          math::Vector l;
-          if constexpr (Fixed)
-            l = fixed;
-          else
-            l = sample_at(t);
+          const math::Vector &l = fixed;
           const math::Vector q = ahead(l, t);
           const math::Vector world = pipeline.world_at(canvas, q, t);
           const int left = static_cast<int>(math::vector_to_column<W>(world));
@@ -788,6 +864,7 @@ private:
   Canvas &canvas;              ///< Destination canvas.
   const Endpoints &endpoints;  ///< Source endpoint evaluator.
   Ahead ahead;                 ///< Placement ahead of the pipeline.
+  size_t held_edge = SIZE_MAX; ///< Static edge index, or none.
   HeldEdge held;               ///< Static edge draw() is walking.
   Knot *knots = nullptr;       ///< Knot replay storage, or none.
   MappedEnd ends[2];           ///< Held arc start and end.

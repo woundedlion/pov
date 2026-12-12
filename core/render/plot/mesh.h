@@ -955,6 +955,8 @@ struct Mesh {
         const ArenaVector<Edge> &edges;
         const GeometryCallback &geometry;
 
+        bool moving() const { return static_cast<bool>(geometry.evaluate); }
+
         void validate(size_t edge) const {
           const Edge pair = edges[edge];
           HS_CHECK(pair.u < mesh.vertices.size() &&

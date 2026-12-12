@@ -76,11 +76,11 @@ template <int W, int H> struct ForwardSceneEdges {
  * @param canvas Scratch frame.
  * @param edges Source edges.
  * @return Row-major pixels. */
-template <int W, int H, typename PipelineT>
+template <int W, int H, typename PipelineT, typename Edges>
 std::vector<Pixel> forward_reference(PipelineT &pipeline, Canvas &canvas,
-                                     const ForwardSceneEdges<W, H> &edges) {
-  Plot::ForwardEdges<W, H, PipelineT, ForwardSceneEdges<W, H>> forward(
-      pipeline, canvas, edges, nullptr);
+                                     const Edges &edges) {
+  Plot::ForwardEdges<W, H, PipelineT, Edges> forward(pipeline, canvas, edges,
+                                                     nullptr);
   std::vector<std::vector<float>> fractions(edges.count());
   for (size_t e = 0; e < edges.count(); ++e)
     forward.lattice(e, edges.ring, [&](float s) { fractions[e].push_back(s); });
@@ -279,6 +279,62 @@ inline void test_column_walks_map_non_rigid_stages_forward() {
   }
 }
 
+/** @brief Motion between identical captures can light a distant column. */
+inline void test_forward_edges_between_captures() {
+  constexpr int W = 288, H = 144;
+  const ScopedTemporalSampling sampling(true);
+  struct Moving {
+    mutable int reads = 0;
+    bool ring = false;
+    size_t count() const { return 1; }
+    void operator()(size_t, float t, math::Vector &a, math::Vector &b) const {
+      ++reads;
+      const float x = 33.25f + 3.0f * sinf(math::TWO_PI_F * t);
+      a = math::pixel_to_vector<W, H>(x, 71.5f);
+      b = math::pixel_to_vector<W, H>(x, 73.5f);
+    }
+  };
+  const Moving edges;
+  forward_second_frame<W, H>(
+      [](Canvas &) {}, [] {},
+      [&](Canvas &canvas) {
+        Pipeline<W, H, Filter::Screen::AntiAlias<W, H>> pipeline;
+        const auto walked = forward_frame<W, H>(canvas, [&] {
+          Plot::draw_forward_edges<W, H>(pipeline, canvas, edges.count(), edges,
+                                         ColumnPipelineScene<W, H>::shader(),
+                                         nullptr, false, false);
+        });
+        HS_EXPECT_LE(edges.reads, W / 2 + 4);
+        struct Bounded : Moving {
+          float max_displacement(size_t) const {
+            return 3.01f * math::RADIANS_PER_COLUMN<W>;
+          }
+        };
+        const Bounded bounded;
+        const auto swept = forward_frame<W, H>(canvas, [&] {
+          Plot::draw_forward_edges<W, H>(
+              pipeline, canvas, bounded.count(), bounded,
+              ColumnPipelineScene<W, H>::shader(), nullptr, false, false);
+        });
+        HS_EXPECT_LT(bounded.reads, edges.reads / 2);
+        HS_EXPECT_EQ(compare_buffers(walked, swept).max_absolute_error, 0u);
+        const auto uncached = forward_frame<W, H>(canvas, [&] {
+          ScratchScope scope(scratch_arena_b);
+          const auto free =
+              scratch_arena_b.get_capacity() - scratch_arena_b.get_offset();
+          scratch_arena_b.allocate_n<uint8_t>(free - 2048);
+          Plot::draw_forward_edges<W, H>(pipeline, canvas, edges.count(), edges,
+                                         ColumnPipelineScene<W, H>::shader(),
+                                         nullptr, false, false);
+        });
+        HS_EXPECT_GT(edges.reads, W + 8);
+        HS_EXPECT_EQ(compare_buffers(walked, uncached).max_absolute_error, 0u);
+        const auto frozen = forward_reference<W, H>(pipeline, canvas, edges);
+        HS_EXPECT_TRUE((forward_lit_columns<W, H>(walked)[36]));
+        HS_EXPECT_LE(compare_buffers(walked, frozen).max_absolute_error, 2u);
+      });
+}
+
 /// Growing-ring vertices on the forward route reach their column-time radii.
 inline void test_growing_ring_forward_column_radii() {
   constexpr int W = 288, H = 144;
@@ -438,9 +494,7 @@ struct CountingAhead {
   }
 };
 
-/** @brief Reused arc-end maps draw the same pixels as mapping every arc end
- *  again, with three fewer maps per reused end: each edge's first sample, a
- *  chained edge's start, and an open edge's last sample. */
+/** @brief Shared arc ends reuse their three measurements without changing pixels. */
 inline void test_forward_edges_reuse_end_maps() {
   constexpr int W = 288, H = 144;
   using AA = Filter::Screen::AntiAlias<W, H>;
@@ -470,7 +524,8 @@ inline void test_forward_edges_reuse_end_maps() {
     const auto shared = draw(true, reused);
     HS_EXPECT_GT(count_lit(every), size_t{50});
     HS_EXPECT_TRUE(shared == every);
-    const int ends = chained ? 2 * int(count) - 1 : 3 * int(count) - 1;
+    const int samples = Plot::STATIC_ENDPOINTS<Edges> ? (chained ? 1 : 2) : 0;
+    const int ends = (1 + samples) * int(count) - 1;
     HS_EXPECT_EQ(mapped - reused, 3 * ends);
   };
   forward_mobius_second_frame<W, H>(
