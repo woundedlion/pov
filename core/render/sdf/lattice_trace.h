@@ -163,11 +163,18 @@ HS_FLASH_INLINE inline Prepared prepare(const Settings &settings) {
     result.valid =
         projection.spacing2 > 0.0f && Raycast::finite(projection.spacing2);
     projection.wire_radius = result.octet.wire_radius;
-    const math::Vector origin(settings.center[0], settings.center[1],
-                              settings.center[2]);
+    const float period =
+        2.0f * SDF::OctetFramework4::HALF_CUBE * settings.cell_size;
+    const auto reduce = [period](float value) {
+      return fabsf(value) < period ? value : fmodf(value, period);
+    };
+    const math::Vector relative(
+        reduce(settings.center[0] - result.octet.origin.x),
+        reduce(settings.center[1] - result.octet.origin.y),
+        reduce(settings.center[2] - result.octet.origin.z));
     for (size_t i = 0; i < families.size(); ++i) {
       const math::Vector normal = families[i].normal / spacing;
-      projection.offsets[i] = math::dot(origin - result.octet.origin, normal);
+      projection.offsets[i] = math::dot(relative, normal);
       projection.normals[i] = {
           normal.x * e[0][0] + normal.y * e[1][0] + normal.z * e[2][0],
           normal.x * e[0][1] + normal.y * e[1][1] + normal.z * e[2][1],

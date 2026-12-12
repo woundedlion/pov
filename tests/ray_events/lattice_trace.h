@@ -213,6 +213,28 @@ inline void test_octet_preparation_matches_world_events() {
 /** @brief Distant octet centres match a metric-aware periodic oracle. */
 inline void test_octet_distant_center_periodicity() {
   namespace Trace = SDF::LatticeTrace;
+  {
+    struct LitPalette {
+      Color4 get(float) const { return {Pixel(50000, 50000, 50000), 1.0f}; }
+    };
+    PaletteFixture<LitPalette> lit;
+    Trace::CrossingStorage crossings;
+    Trace::Settings spatial;
+    spatial.palette = &lit.palette.view();
+    spatial.crossings = &crossings;
+    spatial.center[1] = .5f;
+    spatial.far_distance = 1.0f;
+    const auto near_frame = Trace::prepare(spatial);
+    HS_EXPECT_TRUE(near_frame.valid);
+    const auto expected_hit = Trace::shade<false>(math::X_AXIS, near_frame);
+    HS_EXPECT_TRUE(expected_hit.color != Pixel{});
+    spatial.center[2] = 0x1p25f * (2.0f * SDF::OctetFramework4::HALF_CUBE);
+    const auto far_frame = Trace::prepare(spatial);
+    HS_EXPECT_TRUE(far_frame.valid);
+    const auto actual_hit = Trace::shade<false>(math::X_AXIS, far_frame);
+    HS_EXPECT_EQ(actual_hit.status, expected_hit.status);
+    HS_EXPECT_EQ(actual_hit.color, expected_hit.color);
+  }
   TraceFixture fixture;
   Trace::Settings &settings = fixture.settings;
   settings.domain = Raycast::SamplingDomain::SLICE_4D;
