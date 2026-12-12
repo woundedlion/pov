@@ -1347,13 +1347,17 @@ struct FaceWeave {
       const auto u = local(a[0], a[1], n), v = local(z[0], z[-1], m);
       // Unfold the other face at the port. Its edge direction and inward
       // normal both reverse, so the two inward chords have the same sign.
-      // Keep both handles clear of the next edge. The nearer corner is
-      // the same distance from the two mirrored ports.
-      const float room =
-          static_cast<float>(b + 1) / static_cast<float>(2 * shape.bands + 1);
-      const float limit = fmaxf(0.0f, room - clearance);
-      const float depth = fmaxf(1.5f * clearance, 0.5f * (u.x + v.x));
-      const float along = hs::clamp(0.5f * (u.y + v.y), -limit, limit);
+      float depth = 0.5f * (u.x + v.x);
+      float along = 0.5f * (u.y + v.y);
+      // Keep through strands clear of the next corner. Same-edge returns
+      // need their original spacing to nest inside one another.
+      if (shape.skip_for(incoming) != 0) {
+        const float room =
+            static_cast<float>(b + 1) / static_cast<float>(2 * shape.bands + 1);
+        const float limit = fmaxf(0.0f, room - clearance);
+        depth = fmaxf(1.5f * clearance, depth);
+        along = hs::clamp(along, -limit, limit);
+      }
       round_end(a, 1, {depth * n.x + along * n.y, depth * n.y - along * n.x});
       round_end(z, -1, {depth * m.x + along * m.y, depth * m.y - along * m.x});
     }
@@ -1389,7 +1393,6 @@ struct FaceWeave {
     const float clearance = shape.deformed()
                                 ? fminf(1.12f * outer, 0.35f * polygon.inradius)
                                 : eff_r * 0.6f;
-    const float edge_limit = clearance - polygon.inradius;
     const int nseg = canonical[0].segments;
     const int total_strands = shape.sides * shape.bands;
     const float inv_nseg = 1.0f / static_cast<float>(nseg);
@@ -1416,6 +1419,9 @@ struct FaceWeave {
       for (int b = 0; b < shape.bands; ++b)
         next_canon[b] = canonical[b];
       for (int b = 0; b < shape.bands; ++b) {
+        const float edge_limit =
+            (shape.skip_for(b) == 0 ? eff_r * 0.6f : clearance) -
+            polygon.inradius;
         for (int i = 1; i < nseg; ++i) {
           const FacePoint2D p = canonical[b].points[i];
           const float zi = sample_z(b, static_cast<float>(i) * inv_nseg);
