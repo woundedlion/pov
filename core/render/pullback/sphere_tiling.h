@@ -1135,8 +1135,9 @@ private:
                             probe);
       lists.set_offset(lists_mark);
       auto *ranges = lists.allocate_n<CellRange>(std::max<size_t>(count, 1));
+      const size_t hits = count;
       count = 0;
-      for (size_t id = 0; id < edge_count; ++id)
+      for (size_t id = 0; id < edge_count && count < hits; ++id)
         if (cell_range(edge_at(id), cap_reach + SWEEP_MARGIN, face, steps,
                        ranges[count]))
           ranges[count++].edge = static_cast<uint16_t>(id);
