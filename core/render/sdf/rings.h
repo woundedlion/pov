@@ -624,6 +624,8 @@ private:
    */
   HS_O3_FN float polyline_distance(float t_norm, float polar,
                                    float sin_polar) const {
+    if (max_distortion == 0.0f)
+      return std::abs(polar - target_angle);
     return polyline_search<true>(t_norm, polar, sin_polar);
   }
 

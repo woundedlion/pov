@@ -368,6 +368,24 @@ inline void test_distorted_ring_sin_shift_varies_by_azimuth() {
  * @brief Verifies flat mode preserves the exact zero-knot polar distance.
  */
 inline void test_distorted_ring_flat_matches_zero_knots() {
+  {
+    const auto basis = math::make_basis(math::Quaternion(), math::Y_AXIS);
+    const Render::Ring ring(basis, .07f / (math::PI_F / 2));
+    const float shifts[288] = {};
+    const SDF::DistortedRing knots_ring(ring, .08f, shifts, 288, nullptr);
+    const SDF::FlatDistortedRing flat(ring, .08f);
+    const auto p = basis_point(basis, .01f, 0.0f);
+    const auto expected = SDF::distance_of(flat, p);
+    const auto generic = SDF::distance_of(knots_ring, p);
+    SDF::DistanceResult frame;
+    const float d = math::dot(p, knots_ring.normal);
+    knots_ring.distance_from_frame(d, math::fast_acos(d), sinf(.01f), generic.t,
+                                   frame);
+    HS_EXPECT_NEAR(expected.raw_dist, .06f, 5e-4f);
+    HS_EXPECT_NEAR(generic.raw_dist, expected.raw_dist, 1e-6f);
+    HS_EXPECT_NEAR(frame.raw_dist, expected.raw_dist, 1e-6f);
+  }
+
   constexpr int LUT_N = 16;
   float knots[LUT_N] = {};
 
