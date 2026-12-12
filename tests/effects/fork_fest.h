@@ -70,10 +70,11 @@ inline void test_fork_fest_param_edits_and_color_modes() {
       HS_EXPECT_GT(burst_energy, uint64_t{0});
     }
   }
-  const auto &age = frames[static_cast<size_t>(Mode::AGE)];
-  HS_EXPECT_TRUE(frames[static_cast<size_t>(Mode::DEPTH)] != age);
-  HS_EXPECT_TRUE(frames[static_cast<size_t>(Mode::NOISE)] != age);
-  HS_EXPECT_TRUE(frames[static_cast<size_t>(Mode::LINEAGE)] != age);
+  for (size_t i = 0; i < frames.size(); ++i)
+    for (size_t j = i + 1; j < frames.size(); ++j) {
+      HS_CONTEXT("modes", i, j);
+      HS_EXPECT_TRUE(frames[i] != frames[j]);
+    }
   hs::clear_mock_time();
 }
 

@@ -97,19 +97,6 @@ inline uint8_t solids_scratch_b[4 * 1024 * 1024];
 // ---------------------------------------------------------------------------
 
 /**
- * @brief Structural validity bundle applied to every registered solid.
- * @param m Mesh to validate.
- * @details Asserts non-empty, consistent face_counts/faces, in-range face
- *          indices, and finite unit-sphere vertices within 1e-3.
- */
-inline void check_basic(const PolyMesh &m) {
-  check_nonempty(m);
-  check_face_counts_consistent(m);
-  check_indices_in_range(m);
-  check_all_unit_vertices(m, 1e-3f);
-}
-
-/**
  * @brief Builds a registry entry by index, finalizing into the supplied
  *        geometry arena.
  * @param index Registry entry index to build.
@@ -135,7 +122,7 @@ inline void test_simple_registry_solids_are_spherical_and_valid() {
   for (size_t i = 0; i < Solids::Collections::get_simple_solids().size(); ++i) {
     Arena geom(solids_geom_a, sizeof(solids_geom_a));
     PolyMesh m = build_index(i, geom);
-    check_basic(m);
+    conway_tests::check_basic_invariants(m);
   }
 }
 
@@ -150,7 +137,7 @@ inline void test_catalan_registry_solids_are_spherical_and_valid() {
        ++k) {
     Arena geom(solids_geom_a, sizeof(solids_geom_a));
     PolyMesh m = build_index(base + k, geom);
-    check_basic(m);
+    conway_tests::check_basic_invariants(m);
   }
 }
 
@@ -169,7 +156,7 @@ inline void test_islamic_registry_solids_are_valid() {
        ++k) {
     Arena geom(solids_geom_a, sizeof(solids_geom_a));
     PolyMesh m = build_index(base + k, geom);
-    check_basic(m);
+    conway_tests::check_basic_invariants(m);
   }
 }
 
@@ -411,7 +398,7 @@ inline void test_get_by_name_known_returns_that_solid() {
   Arena a(solids_scratch_a, sizeof(solids_scratch_a));
   Arena b(solids_scratch_b, sizeof(solids_scratch_b));
   PolyMesh m = Solids::get_by_name(geom, a, b, "octahedron");
-  check_basic(m);
+  conway_tests::check_basic_invariants(m);
   HS_EXPECT_EQ(m.vertices.size(), (size_t)6);
   HS_EXPECT_EQ(m.face_counts.size(), (size_t)8);
 }

@@ -25,13 +25,13 @@ namespace hs_test::conway_morph_tests {
  */
 inline void test_truncate_near_half_merges_onto_ambo() {
   constexpr float MERGE_TOL = 0.02f;
-  for (MorphSeed s : MORPH_SEEDS) {
-    HS_CONTEXT(seed_name(s));
+  for (uint8_t id : MORPH_SEEDS) {
+    HS_CONTEXT(Solids::simple_registry[id].name);
     Arena target(morph_target_buf, sizeof(morph_target_buf));
     Arena temp(morph_temp_buf, sizeof(morph_temp_buf));
     Arena aux(morph_aux_buf, sizeof(morph_aux_buf));
 
-    PolyMesh seed = build_morph_seed(s, aux, temp);
+    PolyMesh seed = build_morph_seed(id, aux, target, temp);
     PolyMesh tr = MeshOps::truncate(seed, target, temp,
                                     ConwayGraph::T_TRUNCATE_PINCH_LOWER);
     PolyMesh am = MeshOps::ambo(seed, temp, target);
@@ -49,13 +49,13 @@ inline void test_truncate_near_half_merges_onto_ambo() {
  *          renormalization.
  */
 inline void test_ops_at_t_eps_primary_faces_match_seed() {
-  for (MorphSeed s : MORPH_SEEDS) {
-    HS_CONTEXT(seed_name(s));
+  for (uint8_t id : MORPH_SEEDS) {
+    HS_CONTEXT(Solids::simple_registry[id].name);
     auto check = [&](auto op, int corners, float tolerance) {
       Arena target(morph_target_buf, sizeof(morph_target_buf));
       Arena temp(morph_temp_buf, sizeof(morph_temp_buf));
       Arena aux(morph_aux_buf, sizeof(morph_aux_buf));
-      const PolyMesh seed = build_morph_seed(s, aux, temp);
+      const PolyMesh seed = build_morph_seed(id, aux, target, temp);
       const PolyMesh out = op(seed, target, temp);
       check_primary_faces_match_seed(seed, out, corners, tolerance);
     };

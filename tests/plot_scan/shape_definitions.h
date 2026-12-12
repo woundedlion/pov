@@ -332,7 +332,7 @@ inline void test_scan_star_v0_is_corner_progress() {
             f.color = Color4(Pixel(60000, 60000, 60000), 1.0f);
             if (std::fabs(math::dot(p, frame.v)) > 0.995f)
               return;
-            worst = std::max(
+            worst = fold_worst(
                 worst, std::fabs(progress_gap(
                            f.v0, ring_reference_progress(frame, ORIGIN, p))));
             ++checked;

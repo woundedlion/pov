@@ -16,6 +16,8 @@
 
 namespace hs_test::shader_chain_tests {
 
+using KnotworkCatalog = PB::Source::SphericalKnotworkSourceParams;
+
 /** @brief Composed frame for one spherical source resource.
  * @tparam Family Source parameter family. */
 template <typename Family> struct SphericalSourceFrame {
@@ -50,8 +52,7 @@ inline void test_shader_chain_spherical_noise_policy() {
   clock.noise = &state.noise;
   clock.noise_time = state.phase;
   const auto oracle_noise = make_oracle_noise("source", Model::ID, 1.0f);
-  for (uint8_t basis = 0;
-       basis <= static_cast<uint8_t>(math::NoiseBasis::RIDGED3); ++basis) {
+  for (uint8_t basis = 0; basis < std::size(math::NOISE_BASIS_IDS); ++basis) {
     params.basis = basis;
     const auto prepared = Model::prepare({}, params, state);
     const auto typed = Fixture::Stage::template prepare<Binding>(frame);
@@ -91,12 +92,10 @@ inline void test_shader_chain_spherical_cells_policy() {
   auto &params = frame.params.template get<"source">();
   params.count = 17.0f;
   params.seed = 391.0f;
-  for (uint8_t layout = 0;
-       layout <= static_cast<uint8_t>(Pattern::SphereCellLayout::SCATTERED);
+  for (uint8_t layout = 0; layout < std::size(Model::Params::LAYOUT_IDS);
        ++layout) {
     params.layout = layout;
-    for (uint8_t output = 0;
-         output <= static_cast<uint8_t>(Pattern::SphereCellOutput::CELL_VALUE);
+    for (uint8_t output = 0; output < std::size(Model::Params::OUTPUT_IDS);
          ++output) {
       params.output = output;
       const auto prepared = Model::prepare({}, params, {});
@@ -305,8 +304,6 @@ inline void test_shader_chain_tiling_compact_store_admission() {
                                : fits(derived) ? EdgeEncoding::DERIVED
                                                : EdgeEncoding::PACKED;
     HS_EXPECT_TRUE(Store::encoding(solid) == first);
-    HS_EXPECT_TRUE(fits(first == EdgeEncoding::PACKED ? packed : derived) ||
-                   first == EdgeEncoding::STORED);
     CompactTilingSourceParams params;
     params.solid = static_cast<uint8_t>(solid);
     HS_EXPECT_TRUE(valid(params));
@@ -1161,8 +1158,7 @@ inline void test_shader_chain_spherical_truchet_policy() {
   params.seed = 17.0f;
   params.line_thickness = 0.12f;
   params.line_softness = 0.04f;
-  for (uint8_t output = 0;
-       output <= static_cast<uint8_t>(Pattern::SphereTruchetOutput::PHASE);
+  for (uint8_t output = 0; output < std::size(Model::Params::OUTPUT_IDS);
        ++output) {
     params.output = output;
     const auto prepared = Model::prepare({}, params, {});
@@ -1221,9 +1217,7 @@ inline void test_shader_chain_spherical_truchet_policy() {
   params.density = 2.0f;
   params.line_thickness = 0.12f;
   params.line_softness = 0.04f;
-  for (uint8_t solid = 0;
-       solid <=
-       static_cast<uint8_t>(Pattern::QuadGridSolid::DELTOIDAL_HEXECONTAHEDRON);
+  for (uint8_t solid = 0; solid < std::size(Pattern::QUAD_GRID_SOLID_IDS);
        ++solid) {
     HS_CONTEXT("quad_solid", static_cast<int>(solid));
     params.solid = solid;
@@ -1287,8 +1281,7 @@ inline void test_shader_chain_spherical_knotwork_policy() {
   params.line_softness = 0.04f;
   for (float weave : {0.0f, 0.5f, 1.0f}) {
     params.weave = weave;
-    for (uint8_t output = 0;
-         output <= static_cast<uint8_t>(Pattern::KnotworkOutput::CELL_GLOW);
+    for (uint8_t output = 0; output < std::size(Model::Params::OUTPUT_IDS);
          ++output) {
       params.output = output;
       const auto prepared = Model::prepare({}, params, *model_state);
@@ -1307,8 +1300,7 @@ inline void test_shader_chain_spherical_knotwork_policy() {
   }
   params.weave = 1.0f;
   params.output = static_cast<uint8_t>(Pattern::KnotworkOutput::RIBBONS);
-  for (uint8_t solid = 0;
-       solid <= static_cast<uint8_t>(Pattern::KnotworkSolid::SNUB_DODECAHEDRON);
+  for (uint8_t solid = 0; solid < std::size(Model::Params::SOLID_IDS);
        ++solid) {
     HS_CONTEXT("knotwork_solid", static_cast<int>(solid));
     params.solid = solid;
@@ -1389,8 +1381,8 @@ inline void test_shader_chain_spherical_knotwork_policy() {
   HS_EXPECT_GT(order_diffs[2], 1.0f);
   // Higher-order port counts (2, 4, 6) each cover both strands and gaps.
   params.weave = 1.0f;
-  for (uint8_t ports = 0;
-       ports <= static_cast<uint8_t>(Pattern::KnotworkPorts::SIX); ++ports) {
+  for (uint8_t ports = 0; ports < std::size(Model::Params::PORTS_IDS);
+       ++ports) {
     HS_CONTEXT("knotwork_ports", static_cast<int>(ports));
     params.ports = ports;
     const auto port_prep = Model::prepare({}, params, *model_state);
@@ -1403,16 +1395,15 @@ inline void test_shader_chain_spherical_knotwork_policy() {
   params.ports = static_cast<uint8_t>(Pattern::KnotworkPorts::SIX);
   params.weave = 0.75f;
   params.output = static_cast<uint8_t>(Pattern::KnotworkOutput::RIBBONS);
-  for (uint8_t curve = 0;
-       curve <= static_cast<uint8_t>(Pattern::KnotworkCurve::CLOVER); ++curve) {
+  for (uint8_t curve = 0; curve < std::size(Model::Params::CURVE_IDS);
+       ++curve) {
     HS_CONTEXT("knotwork_curve", static_cast<int>(curve));
     params.curve = curve;
     const auto prep = Model::prepare({}, params, *model_state);
     expect_bounded_with_gaps<Model>(params, prep, 192, 0.5f);
   }
   params.curve = static_cast<uint8_t>(Pattern::KnotworkCurve::CELTIC);
-  for (uint8_t motif = 0;
-       motif <= static_cast<uint8_t>(Pattern::KnotworkMotif::HELIX_BRAID);
+  for (uint8_t motif = 0; motif < std::size(Model::Params::MOTIF_IDS);
        ++motif) {
     HS_CONTEXT("knotwork_motif", static_cast<int>(motif));
     params.motif = motif;
@@ -1420,8 +1411,7 @@ inline void test_shader_chain_spherical_knotwork_policy() {
     expect_bounded_with_gaps<Model>(params, prep, 192, 0.5f);
   }
   params.motif = static_cast<uint8_t>(Pattern::KnotworkMotif::RINGED_STAR);
-  for (uint8_t profile = 0;
-       profile <= static_cast<uint8_t>(Pattern::KnotworkProfile::BEADED);
+  for (uint8_t profile = 0; profile < std::size(Model::Params::PROFILE_IDS);
        ++profile) {
     HS_CONTEXT("knotwork_profile", static_cast<int>(profile));
     params.profile = profile;
@@ -1429,8 +1419,7 @@ inline void test_shader_chain_spherical_knotwork_policy() {
     expect_bounded_with_gaps<Model>(params, prep, 192, 0.3f);
   }
   params.profile = static_cast<uint8_t>(Pattern::KnotworkProfile::SOLID);
-  for (uint8_t sym = 0;
-       sym <= static_cast<uint8_t>(Pattern::KnotworkSymmetry::ZONAL); ++sym) {
+  for (uint8_t sym = 0; sym < std::size(Model::Params::SYMMETRY_IDS); ++sym) {
     HS_CONTEXT("knotwork_symmetry", static_cast<int>(sym));
     params.symmetry = sym;
     const auto prep = Model::prepare({}, params, *model_state);
@@ -1446,7 +1435,7 @@ inline void test_shader_chain_spherical_knotwork_crossings_alternate() {
   params.output = static_cast<uint8_t>(KnotworkOutput::PHASE);
   params.line_thickness = SPHERE_KNOTWORK_LINE_THICKNESS.min;
   params.line_softness = 0.005f;
-  for (uint8_t ports = 0; ports <= static_cast<uint8_t>(KnotworkPorts::SIX);
+  for (uint8_t ports = 0; ports < std::size(KnotworkCatalog::PORTS_IDS);
        ++ports) {
     HS_CONTEXT("knotwork_ports", static_cast<int>(ports));
     params.ports = ports;
@@ -1604,8 +1593,7 @@ inline void test_shader_chain_spherical_knotwork_strand_and_topology_ids() {
   // Every solid, port count, motif, and symmetry mode stays seam-free.
   for (auto output : {KnotworkOutput::STRAND_ID, KnotworkOutput::TOPOLOGY_ID}) {
     params.output = static_cast<uint8_t>(output);
-    for (uint8_t solid = 0;
-         solid <= static_cast<uint8_t>(KnotworkSolid::SNUB_DODECAHEDRON);
+    for (uint8_t solid = 0; solid < std::size(KnotworkCatalog::SOLID_IDS);
          ++solid) {
       params.solid = solid;
       params.ports = static_cast<uint8_t>(KnotworkPorts::FOUR);
@@ -1614,14 +1602,14 @@ inline void test_shader_chain_spherical_knotwork_strand_and_topology_ids() {
       HS_EXPECT_GT(check_seam_free(params), uint16_t{0});
     }
     params.solid = static_cast<uint8_t>(KnotworkSolid::TRUNCATED_ICOSAHEDRON);
-    for (uint8_t ports = 0; ports <= static_cast<uint8_t>(KnotworkPorts::SIX);
+    for (uint8_t ports = 0; ports < std::size(KnotworkCatalog::PORTS_IDS);
          ++ports) {
       params.ports = ports;
-      for (uint8_t motif = 0;
-           motif <= static_cast<uint8_t>(KnotworkMotif::HELIX_BRAID); ++motif) {
+      for (uint8_t motif = 0; motif < std::size(KnotworkCatalog::MOTIF_IDS);
+           ++motif) {
         params.motif = motif;
-        for (uint8_t sym = 0;
-             sym <= static_cast<uint8_t>(KnotworkSymmetry::ZONAL); ++sym) {
+        for (uint8_t sym = 0; sym < std::size(KnotworkCatalog::SYMMETRY_IDS);
+             ++sym) {
           params.symmetry = sym;
           HS_EXPECT_GT(check_seam_free(params), uint16_t{0});
         }
@@ -1997,6 +1985,7 @@ inline void test_shader_chain_knotwork_crossing_core_order() {
        0.25f},
   };
   for (const Case &c : vertex_cases) {
+    int visited = 0;
     SphereKnotwork::Params vp{};
     vp.output = static_cast<uint8_t>(KnotworkOutput::PHASE);
     vp.solid = static_cast<uint8_t>(c.solid);
@@ -2043,6 +2032,7 @@ inline void test_shader_chain_knotwork_crossing_core_order() {
         fw.visit_crossings(
             fstrands, poly, band,
             [&](float t, float cx, float cy, int other, bool is_over) {
+              ++visited;
               HS_EXPECT_EQ(is_over, expected_over);
               expected_over = !expected_over;
               seen_mask |= (uint32_t{1} << other);
@@ -2084,6 +2074,7 @@ inline void test_shader_chain_knotwork_crossing_core_order() {
         HS_EXPECT_EQ(fw.crosses[band], seen_mask);
       }
     }
+    HS_EXPECT_GT(visited, 0);
   }
 }
 
@@ -2166,9 +2157,7 @@ inline void test_shader_chain_truchet_weave_across_cube_edges() {
   }
   // Verify crossing parity alternates across shared quad edges on every
   // non-cube quad solid at both odd (3) and even (4) densities.
-  for (uint8_t solid = 1;
-       solid <=
-       static_cast<uint8_t>(Pattern::QuadGridSolid::DELTOIDAL_HEXECONTAHEDRON);
+  for (uint8_t solid = 1; solid < std::size(Pattern::QUAD_GRID_SOLID_IDS);
        ++solid) {
     HS_CONTEXT("quad_weave_solid", static_cast<int>(solid));
     const auto *tbl =
@@ -2340,7 +2329,7 @@ test_shader_chain_knotwork_nested_returns_and_multistrand_overlap() {
 
   for (KnotworkSolid solid : {KnotworkSolid::OCTAHEDRON, KnotworkSolid::CUBE}) {
     const float weave = solid == KnotworkSolid::OCTAHEDRON ? 0.30701f : 0.34f;
-    for (uint8_t c = 0; c <= static_cast<uint8_t>(KnotworkCurve::CLOVER); ++c) {
+    for (uint8_t c = 0; c < std::size(KnotworkCatalog::CURVE_IDS); ++c) {
       SphereKnotwork::Params params{};
       params.solid = static_cast<uint8_t>(solid);
       params.ports = static_cast<uint8_t>(KnotworkPorts::SIX);

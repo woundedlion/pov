@@ -157,17 +157,13 @@ struct GSWhiteBox {
     {
       ScratchScope guard(scratch_arena_a);
       Canvas canvas(gs);
-      std::vector<uint8_t> hot1(N), hot2(N);
-      gs.fill_hot_flags(gs.state.B, hot1.data(), hot2.data(), N,
-                        GS::to_q16(GS::B_CULL_THRESHOLD));
+      const auto flags = reference_flags(gs);
       auto lattice = gs.orient_lattice(); // latches the seed lookup rotation
       const math::RotationMatrix m(gs.orientation.get());
       std::vector<math::Vector> world(N);
       for (int i = 0; i < N; ++i)
         world[i] = m.apply(gs.nodes[i]);
-      const auto bits1 = pack_hot_flags(hot1), bits2 = pack_hot_flags(hot2);
-      gs.draw_lattice(canvas, world.data(), gs.hot_bits(bits1.data()),
-                      gs.hot_bits(bits2.data()));
+      draw_reference_lattice(gs, canvas, world.data(), flags);
     }
     gs.advance_display();
   }
@@ -268,13 +264,9 @@ struct GSWhiteBox {
                                 GS::hot_bits(bits1.data()),
                                 GS::hot_bits(bits2.data()));
       } else {
-        std::vector<uint8_t> hot1(N), hot2(N);
-        gs.fill_hot_flags(gs.state.B, hot1.data(), hot2.data(), N,
-                          GS::to_q16(GS::B_CULL_THRESHOLD));
+        const auto flags = reference_flags(gs);
         auto lattice = gs.orient_lattice();
-        const auto bits1 = pack_hot_flags(hot1), bits2 = pack_hot_flags(hot2);
-        gs.draw_lattice(canvas, lattice.get(), gs.hot_bits(bits1.data()),
-                        gs.hot_bits(bits2.data()));
+        draw_reference_lattice(gs, canvas, lattice.get(), flags);
       }
     }
     gs.advance_display();
@@ -356,12 +348,9 @@ struct GSWhiteBox {
   static size_t check_direct_draw(GSReactionDiffusion<Width, Height> &gs) {
     constexpr Pixel SENTINEL(123, 456, 789);
     size_t fewest_lit = SIZE_MAX;
-    using TestGS = GSReactionDiffusion<Width, Height>;
     ScratchScope guard(scratch_arena_a);
     auto lattice = gs.orient_lattice();
-    std::vector<uint8_t> hot1(N), hot2(N);
-    gs.fill_hot_flags(gs.state.B, hot1.data(), hot2.data(), N,
-                      TestGS::to_q16(TestGS::B_CULL_THRESHOLD));
+    const auto flags = reference_flags(gs);
     std::vector<Pixel> expected(Width * Height);
     const int clips[][4] = {{0, Height, 0, Width},
                             {Height / 4, Height / 2, Width / 4, Width / 2},
@@ -379,9 +368,10 @@ struct GSWhiteBox {
         clear();
         auto pixel = [&](Fragment &frag, const auto &grid, int x) {
           const int seed = static_cast<int>(frag.v0);
-          return hot2[seed] ? gs.shade_pixel(seed, frag.pos, lattice.get(),
-                                             grid, x, hot1.data())
-                            : Pixel(0, 0, 0);
+          return flags.hot2[seed]
+                     ? gs.shade_pixel(seed, frag.pos, lattice.get(), grid, x,
+                                      flags.hot1.data())
+                     : Pixel(0, 0, 0);
         };
         gs.rasterize_lattice(canvas, pixel);
         size_t lit = 0;
@@ -392,9 +382,7 @@ struct GSWhiteBox {
           }
         fewest_lit = std::min(fewest_lit, lit);
         clear();
-        const auto bits1 = pack_hot_flags(hot1), bits2 = pack_hot_flags(hot2);
-        gs.draw_lattice(canvas, lattice.get(), gs.hot_bits(bits1.data()),
-                        gs.hot_bits(bits2.data()));
+        draw_reference_lattice(gs, canvas, lattice.get(), flags);
         for (int y = 0; y < Height; ++y)
           for (int x = 0; x < Width; ++x) {
             HS_CONTEXT("px", x, y);
@@ -845,9 +833,7 @@ struct GSWhiteBox {
   template <int W, int H>
   static ShaderError shared_shader_error(GS &gs, SharedShaderOptions options) {
     ShaderError error;
-    std::vector<uint8_t> hot1(N), hot2(N);
-    gs.fill_hot_flags(gs.state.B, hot1.data(), hot2.data(), N,
-                      GS::to_q16(GS::B_CULL_THRESHOLD));
+    const auto flags = reference_flags(gs);
     for_each_seeded_pixel<W, H>(gs, [&](auto &grid, int x, int,
                                         const math::Vector &position, int seed,
                                         const math::Vector *world_nodes) {
@@ -856,9 +842,9 @@ struct GSWhiteBox {
         ++error.center_mismatches;
       Pixel got = options.full_kernel
                       ? gs.shade_pixel_full(seed, position, world_nodes, grid,
-                                            x, hot1.data())
+                                            x, flags.hot1.data())
                       : gs.shade_pixel(seed, position, world_nodes, grid, x,
-                                       hot1.data());
+                                       flags.hot1.data());
       float noise =
           gs.sample_color_noise(gs.inverse_orientation.apply(position));
       float shift = noise * gs.params.hue_shift;
@@ -878,6 +864,41 @@ struct GSWhiteBox {
   }
 
 private:
+  /** @brief Byte masks for the pixel oracle and their packed lattice equivalents. */
+  struct ReferenceFlags {
+    std::vector<uint8_t> hot1, hot2;
+    std::vector<uint32_t> bits1, bits2;
+  };
+
+  /** @brief Builds reference masks from the current field.
+   * @tparam Effect Lattice effect type.
+   * @param gs Effect under test.
+   * @return Node masks in both representations. */
+  template <typename Effect> static ReferenceFlags reference_flags(Effect &gs) {
+    ReferenceFlags flags;
+    flags.hot1.resize(N);
+    flags.hot2.resize(N);
+    gs.fill_hot_flags(gs.state.B, flags.hot1.data(), flags.hot2.data(), N,
+                      Effect::to_q16(Effect::B_CULL_THRESHOLD));
+    flags.bits1 = pack_hot_flags(flags.hot1);
+    flags.bits2 = pack_hot_flags(flags.hot2);
+    return flags;
+  }
+
+  /** @brief Draws the oriented lattice with reference masks.
+   * @tparam Effect Lattice effect type.
+   * @param gs Effect under test.
+   * @param canvas Destination canvas.
+   * @param nodes Oriented node positions.
+   * @param flags Packed culling masks. */
+  template <typename Effect>
+  static void draw_reference_lattice(Effect &gs, Canvas &canvas,
+                                     const math::Vector *nodes,
+                                     const ReferenceFlags &flags) {
+    gs.draw_lattice(canvas, nodes, gs.hot_bits(flags.bits1.data()),
+                    gs.hot_bits(flags.bits2.data()));
+  }
+
   /** @brief Visits each SSAA grid pixel with its position and lattice seed.
    * @tparam W Frame width.
    * @tparam H Frame height.

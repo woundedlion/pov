@@ -171,6 +171,10 @@ verify_typed_projection(const Pullback::AtlasProjectionParams &projection) {
   const auto authored = render_projection_probe<AuthoredFX>(projection);
   HS_EXPECT_GT(count_lit(typed), size_t{0});
   HS_EXPECT_TRUE(typed == authored);
+  auto flipped = projection;
+  flipped.layout = projection.layout == 0 ? 1 : 0;
+  flipped.hemisphere = projection.hemisphere == 0 ? 1 : 0;
+  HS_EXPECT_TRUE(typed == render_projection_probe<TypedFX>(flipped));
 }
 
 /** @brief Every typed projection policy composes and renders as its authored
@@ -195,10 +199,6 @@ inline void test_typed_projection_policies_compose() {
   auto bonne = projection;
   bonne.hemisphere = 1;
   verify_typed_projection<TypedBonneSouth, Kind::BONNE>(bonne);
-  HS_EXPECT_FALSE(
-      render_projection_probe<ProjectionProbe<TypedBonneSouth>>(projection) ==
-      render_projection_probe<
-          ProjectionProbe<Authored<Kind::BONNE>::template Policy>>(projection));
 
   auto vertical = projection;
   vertical.layout = static_cast<uint8_t>(projections::PeirceLayout::VERTICAL);

@@ -214,17 +214,20 @@ inline void test_petalflow_parameter_edit_continuity() {
   for (const Edit edit :
        {Edit{"Speed", 20.0f, true}, Edit{"Alpha", 0.7f, true},
         Edit{"Twist", 1.4f, false}, Edit{"Density", 2.0f, false}}) {
+    HS_CONTEXT(edit.name);
     const auto actual = PetalFlowWhiteBox::render_parameter_edit(
         edit.name, edit.value, true, false);
     const auto expected = PetalFlowWhiteBox::render_parameter_edit(
         edit.name, edit.value, false, edit.sweep);
     const auto wrong = PetalFlowWhiteBox::render_parameter_edit(
         edit.name, edit.value, false, !edit.sweep);
+    size_t mismatches = 0;
     double difference = 0.0;
     for (size_t i = 0; i < actual.size(); ++i) {
-      HS_EXPECT_NEAR(actual[i], expected[i], 1e-6f);
+      mismatches += !approx(actual[i], expected[i], 1e-6f);
       difference += std::abs(double(wrong[i]) - expected[i]);
     }
+    HS_EXPECT_EQ(mismatches, size_t{0});
     HS_EXPECT_GT(difference, 0.01);
   }
 }
