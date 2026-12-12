@@ -370,6 +370,21 @@ inline void test_kdtree_nearest_moved_matches_brute_force() {
  *        is the distance of k known points.
  */
 inline void test_kdtree_bounded_search_matches_unbounded() {
+  {
+    Arena arena(spatial_buf, sizeof(spatial_buf));
+    math::Vector built[] = {{-1, 0, 0}, {-1, 0, 0}};
+    const math::Vector moved[] = {{0, 0, 0}, built[1]};
+    const math::Vector target(3.0f * 0x1p-25f, 0, 0);
+    KDTree tree(arena, std::span<math::Vector>(built));
+    const auto distance = [&](uint16_t i) {
+      return math::distance_squared(moved[i], target);
+    };
+    const float bound = std::min(distance(0), distance(1));
+    const auto nearest = tree.nearest_moved(target, 1, 1.0f, distance, bound);
+    HS_EXPECT_SIZE_OR_RETURN(nearest, 1);
+    HS_EXPECT_EQ(nearest[0].original_index, 0);
+    HS_EXPECT_EQ(nearest[0].d_sq, bound);
+  }
   Arena arena(spatial_buf, sizeof(spatial_buf));
   constexpr int N = 100;
   constexpr int K = 2;

@@ -277,7 +277,9 @@ private:
       while (node_idx == -1 && waiting > 0) {
         const Pending next = pending[--waiting];
         if constexpr (MOVING) {
-          const float reach = fabsf(next.axis_dist) - drift;
+          // Round the plane bound inward before cancellation against drift.
+          const float reach =
+              fabsf(next.axis_dist) * (1.0f - FLT_EPSILON) - drift;
           if (reach <= 0.0f || reach * reach <= worst_d_sq)
             node_idx = next.node;
         } else if (next.axis_dist * next.axis_dist <= worst_d_sq) {
