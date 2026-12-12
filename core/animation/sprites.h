@@ -481,8 +481,7 @@ public:
     if (enabled) {
       for (size_t i = 0; i < attractors.size(); ++i) {
         const math::Vector &pos = attractors[i].position;
-        HS_CHECK(i < AXES.size() && pos.x == AXES[i].x && pos.y == AXES[i].y &&
-                     pos.z == AXES[i].z,
+        HS_CHECK(registered_on_axis(i, pos),
                  "ParticleSystem signed-axis attractors must be registered "
                  "+X,-X,+Y,-Y,+Z,-Z");
       }
@@ -549,9 +548,7 @@ public:
              "ParticleSystem attractor softening must be nonnegative");
     if constexpr (SIGNED_AXIS_ATTRACTORS) {
       const size_t index = attractors.size();
-      HS_CHECK(!signed_axis_attractors ||
-                   (index < AXES.size() && pos.x == AXES[index].x &&
-                    pos.y == AXES[index].y && pos.z == AXES[index].z),
+      HS_CHECK(!signed_axis_attractors || registered_on_axis(index, pos),
                "ParticleSystem signed-axis attractors must be registered "
                "+X,-X,+Y,-Y,+Z,-Z");
     }
@@ -620,6 +617,17 @@ private:
   static constexpr std::array<math::Vector, 6> AXES = {
       math::X_AXIS,  -math::X_AXIS, math::Y_AXIS,
       -math::Y_AXIS, math::Z_AXIS,  -math::Z_AXIS};
+
+  /** @brief Checks exact registration on a signed axis.
+   * @param index Registration index.
+   * @param pos Attractor position.
+   * @return True when @p pos exactly matches the axis at @p index. */
+  static bool registered_on_axis(size_t index, const math::Vector &pos) {
+    if (index >= AXES.size())
+      return false;
+    const math::Vector &axis = AXES[index];
+    return pos.x == axis.x && pos.y == axis.y && pos.z == axis.z;
+  }
 
   static constexpr float MOTION_MIN_SPEED = 0.000001f;
 

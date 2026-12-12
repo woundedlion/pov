@@ -1650,8 +1650,13 @@ inline const Case *all_cases(int &n) {
               {"particle_enable_signed_axis_invalid_positions",
                case_particle_enable_signed_axis_invalid_positions,
                "core/animation/sprites.h",
-               "(i < AXES.size() && pos.x == AXES[i].x && "
-               "pos.y == AXES[i].y && pos.z == AXES[i].z) "
+               "(registered_on_axis(i, pos)) "
+               "ParticleSystem signed-axis attractors must be registered "
+               "+X,-X,+Y,-Y,+Z,-Z",
+               false, ADMITTED_MARKER},
+              {"particle_add_non_axis_attractor",
+               case_particle_add_non_axis_attractor, "core/animation/sprites.h",
+               "(!signed_axis_attractors || registered_on_axis(index, pos)) "
                "ParticleSystem signed-axis attractors must be registered "
                "+X,-X,+Y,-Y,+Z,-Z",
                false, ADMITTED_MARKER},

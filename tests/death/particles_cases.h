@@ -48,6 +48,18 @@ inline void case_particle_enable_signed_axis_invalid_positions() {
   ps.set_signed_axis_attractors(true);
 }
 
+/** @brief Signed-axis registration rejects positions even slightly off-axis. */
+inline void case_particle_add_non_axis_attractor() {
+  static uint8_t storage[4096];
+  Arena arena(storage, sizeof(storage));
+  Animation::ParticleSystem<32, 1, 1, 1, 6, true> ps;
+  ps.init(arena);
+  ps.add_attractor(math::X_AXIS, 1.0f, 0.01f, 0.1f);
+  death_admitted();
+  const math::Vector offset(-1.0f, 0.5f * math::TOLERANCE, 0.0f);
+  ps.add_attractor(offset, 1.0f, 0.01f, 0.1f);
+}
+
 /** @brief Death case: a zero particle lifetime must trap. */
 inline void case_particle_lifetime_zero() {
   init_particle_system_with_lifetime(opaque(0.0f));
