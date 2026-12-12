@@ -30,11 +30,13 @@ jobs:
       CCACHE_DIR: ${{ github.workspace }}/.ccache
       CCACHE_MAXSIZE: &ccache_maxsize 1G
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - &checkout_readonly
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+      - &setup_python
+        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
         with:
           python-version: '3.12'
 
@@ -72,7 +74,8 @@ jobs:
           pip install --require-hashes -r requirements/cmake.txt
           python tools/build_pins.py --check-tool cmake
 
-      - name: Configure
+      - &configure_sanitizers
+        name: Configure
         run: >
           cmake --preset tests -DHS_INSTALL_GIT_HOOKS=OFF -DHS_REQUIRE_GENERATORS=ON -DHS_SANITIZE=ON
           -DCMAKE_BUILD_TYPE=RelWithDebInfo "-DCMAKE_CXX_FLAGS_RELWITHDEBINFO=-O1 -g"
@@ -80,9 +83,6 @@ jobs:
 
       - name: Build
         run: cmake --build --preset tests
-
-      - name: Compile test headers independently
-        run: cmake --build --preset tests --target test_header_contracts
 
       - name: ccache stats
         if: always()
@@ -107,6 +107,22 @@ jobs:
         with:
           path: ${{ env.CCACHE_DIR }}
           key: ccache-sanitizers-${{ github.run_id }}
+
+  test-header-contracts:
+    name: Native test header contracts (Clang)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      CMAKE_BUILD_PARALLEL_LEVEL: '2'
+    steps:
+      - *checkout_readonly
+      - *setup_python
+      - *llvm_apt
+      - *install_clang_tools
+      - *install_pinned_cmake
+      - *configure_sanitizers
+      - name: Compile test headers independently
+        run: cmake --build --preset tests --target test_header_contracts
 
   thread-sanitizer:
     name: Native unit tests (Clang, TSan) / concurrency modules + physical display
@@ -961,6 +977,7 @@ jobs:
     # Branch protection requires ci-green; always() prevents failed dependencies from skipping it.
     needs:
       - sanitizers
+      - test-header-contracts
       - thread-sanitizer
       - optimized-tests
       - code-coverage
