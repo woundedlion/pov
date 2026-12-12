@@ -2273,4 +2273,46 @@ inline void test_shader_chain_knotwork_store_retains_live_tables() {
   }
 }
 
+/** @brief Workbench sector grids cover both admitted stroke width bounds. */
+inline void test_shader_chain_knotwork_grid_capacity() {
+  using Model = In::Op::SampleSphericalKnotwork;
+  using namespace Pattern;
+  auto state = std::make_unique<Model::State>();
+  Model::Params params;
+  params.profile = static_cast<uint8_t>(KnotworkProfile::BEADED);
+  for (float thickness : {SPHERE_KNOTWORK_LINE_THICKNESS.min,
+                          SPHERE_KNOTWORK_LINE_THICKNESS.max}) {
+    HS_CONTEXT(thickness == SPHERE_KNOTWORK_LINE_THICKNESS.min
+                   ? "minimum line thickness"
+                   : "maximum line thickness");
+    params.line_thickness = thickness;
+    for (uint8_t ports = 0; ports < std::size(Model::Params::PORTS_IDS);
+         ++ports) {
+      HS_CONTEXT("ports", ports);
+      params.ports = ports;
+      for (uint8_t curve = 0; curve < std::size(Model::Params::CURVE_IDS);
+           ++curve) {
+        HS_CONTEXT("curve", curve);
+        params.curve = curve;
+        for (uint8_t motif = 0; motif < std::size(Model::Params::MOTIF_IDS);
+             ++motif) {
+          HS_CONTEXT("motif", motif);
+          params.motif = motif;
+          for (uint8_t solid = 0; solid < std::size(Model::Params::SOLID_IDS);
+               ++solid) {
+            HS_CONTEXT("solid", solid);
+            params.solid = solid;
+            const auto prepared = Model::prepare({}, params, *state);
+            for (size_t w = 0; w < prepared.weaves.size() && prepared.weaves[w];
+                 ++w) {
+              HS_EXPECT_TRUE(prepared.grids[w] &&
+                             prepared.grids[w]->grid_valid);
+            }
+          }
+        }
+      }
+    }
+  }
+}
+
 } // namespace hs_test::shader_chain_tests

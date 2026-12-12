@@ -1539,7 +1539,11 @@ struct StrandIdCache {
 };
 inline constexpr size_t MAX_SECTOR_SEGS =
     180; ///< Sector-0 segment budget before full-scan fallback.
-inline constexpr size_t MAX_CELL_REFS = 1280; ///< Total 8x8 cell references.
+#if defined(ARDUINO)
+inline constexpr size_t MAX_CELL_REFS = 1280; ///< Shipping grid capacity.
+#else
+inline constexpr size_t MAX_CELL_REFS = 1600; ///< Workbench grid capacity.
+#endif
 
 /** @brief Precomputed polyline segment already rotated into Sector-0 space. */
 struct SectorSegment {

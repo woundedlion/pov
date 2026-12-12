@@ -1064,6 +1064,7 @@ inline int run_shader_chain_tests() {
   HS_RUN(test_shader_chain_spherical_knotwork_strand_and_topology_ids);
   HS_RUN(test_shader_chain_knotwork_id_cache_solid_key);
   HS_RUN(test_shader_chain_knotwork_store_retains_live_tables);
+  HS_RUN(test_shader_chain_knotwork_grid_capacity);
   HS_RUN(test_shader_chain_knotwork_overlapping_strands_blend_rgb);
   HS_RUN(test_shader_chain_knotwork_crossing_core_order);
   HS_RUN(test_spherical_truchet_region_seams);
