@@ -1443,6 +1443,8 @@ public:
    */
   void set_noise_phase(float phase) {
     noise_phase_value = math::wrap_t(phase);
+    phase_base_q8 = now_q8;
+    phase_at_base = noise_phase_value;
     stats_data.noise_phase = noise_phase_value;
   }
   /** @return Active simulation parameters. */

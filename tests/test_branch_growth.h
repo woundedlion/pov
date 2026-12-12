@@ -1462,10 +1462,38 @@ inline void test_failed_child_depth() {
   }
 }
 
+/** @brief An immediate structural commit uses the edited noise phase. */
+inline void test_frozen_phase_commit() {
+  OwnedSim<TestSim> immediate;
+  OwnedSim<TestSim> refreshed;
+  BranchingParams p{};
+  p.growth_mode = BranchGrowthMode::BURST;
+  p.root_layout = BranchRootLayout::SCATTER;
+  p.seeds = 1;
+  p.fork_depth = 0;
+  p.animate_noise = false;
+  for (auto *sim : {immediate.sim.get(), refreshed.sim.get()}) {
+    sim->regrow(p);
+    sim->set_noise_phase(0.25f);
+    if (sim == refreshed.sim.get())
+      sim->advance(1.0f);
+    sim->commit_structural(p);
+  }
+  const auto *a = immediate.sim->next_block(immediate.sim->first_block());
+  const auto *b = refreshed.sim->next_block(refreshed.sim->first_block());
+  HS_EXPECT_TRUE(a && b);
+  if (!a || !b)
+    return;
+  const auto actual = immediate.sim->read_plot_node(*a, 0, 0);
+  const auto expected = refreshed.sim->read_plot_node(*b, 0, 0);
+  HS_EXPECT_EQ(actual.noise_and_end, expected.noise_and_end);
+}
+
 inline int run_branch_growth_tests() {
   hs_test::ModuleFixture fixture("branch_growth");
   HS_RUN(test_workbench_preset_capacity);
   HS_RUN(test_storage_sizes);
+  HS_RUN(test_frozen_phase_commit);
   HS_RUN(test_failed_child_depth);
   HS_RUN(test_fractional_clock);
   HS_RUN(test_planned_spawn_requires_event_slot);
