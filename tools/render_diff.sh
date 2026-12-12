@@ -229,6 +229,11 @@ run_hashes "$tip_build" "$scratch/modules" > "$scratch/tip"
 if diff -u --label "$base" --label "working tree" "$scratch/base" "$scratch/tip"; then
   echo "render_diff: $(wc -l < "$scratch/tip") render(s) unchanged."
 else
+  status=$?
+  if [ "$status" -ne 1 ]; then
+    echo "render_diff: diff failed (status $status)." >&2
+    exit 3
+  fi
   echo "render_diff: rendered pixels changed." >&2
   exit 1
 fi

@@ -123,6 +123,15 @@ fi
                     self.assertEqual(tracked.read_text(), "local edit")
                     self.assertEqual(untracked.read_text(), "local file")
 
+    def test_diff_error_is_a_tooling_failure(self):
+        stub = self.root / "stubs" / "diff"
+        stub.write_text("#!/usr/bin/env bash\nexit 2\n", encoding="utf-8", newline="\n")
+        stub.chmod(0o755)
+        result = self.compare()
+        self.assertEqual(result.returncode, 3, result.stdout + result.stderr)
+        self.assertIn("diff failed (status 2)", result.stderr)
+        self.assertNotIn("rendered pixels changed", result.stderr)
+
     def test_changed_renders_fail_and_report_the_changed_preset(self):
         (self.root / "tests" / "test_render_hashes.h").write_text("changed fixture\n")
         result = self.compare()
