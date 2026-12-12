@@ -101,6 +101,7 @@ public:
   template <typename Callable>
     requires hs::detail::CompatibleCallback<Ret, Callable &, Args...> &&
              (!std::is_pointer_v<std::decay_t<Callable>>) &&
+             (!std::is_member_pointer_v<Callable>) &&
              (!std::is_base_of_v<FunctionRef, std::decay_t<Callable>>)
   FunctionRef(Callable &callable) noexcept : ctx(std::addressof(callable)) {
     thunk = [](void *ptr, Args &&...args) -> Ret {
@@ -125,6 +126,7 @@ public:
   template <typename Callable>
     requires hs::detail::CompatibleCallback<Ret, const Callable &, Args...> &&
              (!std::is_pointer_v<std::decay_t<Callable>>) &&
+             (!std::is_member_pointer_v<Callable>) &&
              (!std::is_base_of_v<FunctionRef, std::decay_t<Callable>>)
   FunctionRef(const Callable &callable) noexcept
       : ctx(const_cast<void *>(

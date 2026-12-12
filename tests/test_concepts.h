@@ -265,6 +265,14 @@ inline void test_callable_return_constraints() {
       !std::is_assignable_v<Fn<int(Members &, int)> &, MemberFunction>);
   static_assert(!std::is_constructible_v<Fn<int(Members &)>, MemberData>);
   static_assert(!std::is_assignable_v<Fn<int(Members &)> &, MemberData>);
+  static_assert(!std::is_constructible_v<FunctionRef<int(Members &, int)>,
+                                         MemberFunction &>);
+  static_assert(
+      !std::is_constructible_v<FunctionRef<int(Members &)>, MemberData>);
+  static_assert(!std::is_constructible_v<StoredFunctionRef<int(Members &, int)>,
+                                         MemberFunction &>);
+  static_assert(!std::is_constructible_v<StoredFunctionRef<int(Members &)>,
+                                         MemberData &>);
   Fn<int(const Members &)> read_member = [](const Members &object) {
     return object.value;
   };
