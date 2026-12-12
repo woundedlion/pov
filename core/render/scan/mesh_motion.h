@@ -391,15 +391,15 @@ HS_FLASH_MEMBER MotionPlan plan_motion(const Canvas &canvas,
     return plan;
   const float leg_arc = bound - ripple_arc(ripples);
   const size_t count = mesh.vertices.size();
+  const auto *basis = canvas.column_basis();
+  if (basis)
+    check_mesh_pass(basis->mesh, mesh.num_faces(), count);
   plan.moving = arena.allocate_n<uint8_t>(count);
   // Each vertex's model motion stands in its start column's place until
   // the vertex's column replaces it.
   plan.start = start_arena.allocate_n<uint16_t>(count);
   flag_moving<W>(path, count, leg_arc, plan.moving, plan.start, arena,
-                 canvas.column_basis()
-                     ? canvas.column_basis()->mesh.visible_vertices
-                     : nullptr,
-                 ripples);
+                 basis ? basis->mesh.visible_vertices : nullptr, ripples);
   plan.columns = arena.allocate_n<uint16_t>(2 * mesh.num_faces());
   plan.during = arena.allocate_n<MotionRipple>(ripples.active_count() + 1);
   ScratchScope radii_scope(arena);

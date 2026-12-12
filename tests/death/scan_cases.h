@@ -344,15 +344,41 @@ inline void case_scan_mesh_class_id_out_of_range() {
 
 /** @brief Traps when visibility bits belong to a differently sized mesh. */
 inline void case_scan_mesh_visibility_dimensions() {
-  uint8_t bits = 1;
-  Scan::detail::MeshPass pass;
-  pass.visible_faces = &bits;
-  pass.visible_vertices = &bits;
-  pass.visibility_face_count = 1;
-  pass.visibility_vertex_count = 3;
-  Scan::check_mesh_pass(pass, 1, 3);
-  death_admitted();
-  Scan::check_mesh_pass(pass, 2, 3);
+  constexpr int W = 32, H = 16;
+  uint8_t storage[32768], starts[4096];
+  Arena frame(storage, sizeof(storage)), start(starts, sizeof(starts));
+  DeathEffect fx(W, H);
+  Canvas canvas(fx);
+  MeshState mesh;
+  build_death_triangle(mesh, frame);
+  mesh.vertices.bind(frame, 9);
+  math::Vector previous[9];
+  const auto rotation = math::make_rotation(math::Z_AXIS, 0.2f);
+  for (int i = 0; i < 9; ++i) {
+    const auto v = i == 1 ? math::Y_AXIS : i == 2 ? math::Z_AXIS : math::X_AXIS;
+    previous[i] = math::rotate(v, rotation);
+    if (i < 8)
+      mesh.vertices.push_back(v);
+  }
+  const Scan::ModelPath path{mesh.vertices.data(), previous};
+  math::Orientation<> orientation;
+  auto basis = Scan::prepare_column_basis<W, H>(frame, orientation, true);
+  uint8_t bits = 255;
+  basis.mesh.visible_faces = &bits;
+  basis.mesh.visible_vertices = &bits;
+  basis.mesh.visibility_face_count = 1;
+  basis.mesh.visibility_vertex_count = 8;
+  Scan::ColumnBasisScope scope(canvas, basis);
+  const auto plan = [&] {
+    ScratchScope frame_scope(frame), start_scope(start);
+    return Scan::plan_motion<W>(canvas, mesh, path, 0.2f, Scan::NoRipples{},
+                                Scan::EndpointCamera::none(), frame, start)
+        .active;
+  };
+  if (plan())
+    death_admitted();
+  mesh.vertices.push_back(math::X_AXIS);
+  plan();
 }
 
 /** @brief Traps when a pole-LOD block probe lands past the face's report
