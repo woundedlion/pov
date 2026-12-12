@@ -163,7 +163,7 @@ if(EMSCRIPTEN)
   target_include_directories(engine_catalog_wasm PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
   target_compile_definitions(engine_catalog_wasm PRIVATE ${HS_WASM_MODULE_DEFINITIONS})
   target_compile_options(engine_catalog_wasm PRIVATE -O1 -flto -fno-exceptions
-    -ffast-math -fno-finite-math-only -msimd128)
+    "-ffast-math" "-fno-finite-math-only" "-msimd128")
   target_link_options(engine_catalog_wasm PRIVATE
     -O1 -flto -sENVIRONMENT=node)
   set_target_properties(engine_catalog_wasm PROPERTIES SUFFIX ".cjs")
