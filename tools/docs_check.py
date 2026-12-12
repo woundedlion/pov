@@ -36,7 +36,6 @@ from docs_check_markdown import (
     normalize_label,
     scan_code_spans,
     visible_lines,
-    heading_slug,
     collect_anchors,
     link_destination,
     inline_links,
@@ -284,7 +283,7 @@ def _anchor_issue(source: PurePosixPath, line: int, target: str,
     if _LINE_FRAGMENT_RE.match(fragment):
         return None
     known = anchors[document]
-    if fragment.casefold() in known or heading_slug(fragment) in known:
+    if fragment.casefold() in known:
         return None
     where = "this document" if document == source else document.as_posix()
     return Issue(source.as_posix(), line,

@@ -71,6 +71,13 @@ class TestDocumentationChecker(unittest.TestCase):
         self.assertIn("#example", issues[0].message)
         self.assertEqual(dc.check_text(source, anchor + link, set()), [])
 
+    def test_fragments_preserve_punctuation(self):
+        text = ('# Setup\n<a id="explicit.id"></a>\n'
+                '[Typo](#set.up) [Real](#Explicit%2Eid)\n')
+        issues = dc.check_text(PurePosixPath("docs/readme.md"), text, set())
+        self.assertEqual(len(issues), 1)
+        self.assertIn("#set.up", issues[0].message)
+
     def test_missing_anchors_are_reported(self):
         text = (FIXTURES / "anchors.txt").read_text(encoding="utf-8")
         entries = {PurePosixPath("docs"), PurePosixPath("docs/other.md")}
