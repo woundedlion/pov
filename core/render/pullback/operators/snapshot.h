@@ -11,6 +11,7 @@
 #include "core/platform/build_features.h"
 #if HS_ENABLE_CHAIN_INTERPRETER
 
+#include <bit>
 #include "core/render/pullback/operators.h"
 
 namespace Pullback::Interp {
@@ -23,6 +24,14 @@ namespace Detail {
  */
 inline bool snapshot_phase(float value) {
   return Pattern::finite(value) && value >= 0.0f && value < 1.0f;
+}
+/** @brief Checks a binary64 ripple phase.
+ * @param value Phase to check.
+ * @return Whether the phase is finite and in [0, 1). */
+inline bool snapshot_phase(double value) {
+  constexpr uint64_t EXPONENT = 0x7ff0000000000000ULL;
+  return (std::bit_cast<uint64_t>(value) & EXPONENT) != EXPONENT &&
+         value >= 0.0 && value < 1.0;
 }
 /**
  * @brief Whether @p value is a finite angle with magnitude below 2π.

@@ -62,6 +62,14 @@ inline void test_pullback_ripple_burst_centers() {
     RippleState clock;
     advance_ripple(clock, controls);
     HS_EXPECT_EQ(clock.burst_count, 1u);
+    clock.phase = 0.5;
+    controls.burst_rate = 0x1p-25f;
+    advance_ripple(clock, controls);
+    HS_EXPECT_EQ(clock.phase, 0.5 + 0x1p-25);
+    clock.phase = 1.0 - 0x1p-25;
+    advance_ripple(clock, controls);
+    HS_EXPECT_EQ(clock.burst_count, 2u);
+    HS_EXPECT_EQ(clock.phase, 0.0);
     clock.burst_count = UINT32_MAX;
     clock.phase = 63.0f / 64.0f;
     controls.burst_rate = 1.0f / 64.0f;

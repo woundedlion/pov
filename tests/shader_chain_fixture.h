@@ -486,8 +486,9 @@ inline std::vector<uint32_t> snapshot_words(const In::RuntimeSnapshot &snap) {
         } else if constexpr (std::is_same_v<T, In::RippleClockSnapshot>) {
           static_assert(
               sizeof(T) ==
-              (4 + 2 * std::tuple_size_v<decltype(T::waves)>)*sizeof(uint32_t));
-          put(v.phase);
+              (6 + 2 * std::tuple_size_v<decltype(T::waves)>)*sizeof(uint32_t));
+          for (auto word : std::bit_cast<std::array<uint32_t, 2>>(v.phase))
+            put(word);
           put(v.seed);
           put(v.burst_count);
           put(v.frames);

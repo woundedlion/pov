@@ -847,7 +847,10 @@ inline void test_shader_chain_snapshot_refusals() {
   In::Op::RipplePhaseState ripple_state;
   HS_EXPECT_FALSE(In::RuntimeStateCodec<In::Op::RipplePhaseState>::restore(
       ripple_state, In::RippleClockSnapshot{-1.0f}));
-  In::RippleClockSnapshot valid_ripple{0.25f, 23, 5, 17};
+  HS_EXPECT_FALSE(In::RuntimeStateCodec<In::Op::RipplePhaseState>::restore(
+      ripple_state,
+      In::RippleClockSnapshot{std::numeric_limits<double>::quiet_NaN()}));
+  In::RippleClockSnapshot valid_ripple{1.0 - 0x1p-25, 23, 5, 17};
   valid_ripple.waves[0] = {12.0f, 3};
   HS_EXPECT_TRUE(In::RuntimeStateCodec<In::Op::RipplePhaseState>::restore(
       ripple_state, valid_ripple));

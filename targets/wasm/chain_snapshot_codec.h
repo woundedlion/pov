@@ -32,11 +32,13 @@ class ChainSnapshotCodec {
   using Result = ChainSnapshotRestoreResult;
   using Runtime = Pullback::Interp::RuntimeSnapshot;
 
-  static bool number(const Val &object, const char *key, float &out) {
+  template <typename T>
+  static bool number(const Val &object, const char *key, T &out) {
+    static_assert(std::is_floating_point_v<T>);
     const auto value = object[key];
     if (!value.isNumber())
       return false;
-    out = value.as<float>();
+    out = value.as<T>();
     return std::isfinite(out);
   }
   template <typename T> static bool integer(const Val &value, T &out) {

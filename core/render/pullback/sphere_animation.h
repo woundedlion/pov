@@ -84,7 +84,7 @@ struct RippleWave {
 };
 /** @brief Ripple burst scheduler state. */
 struct RippleState {
-  float phase = 0;          ///< Elapsed burst interval fraction. Fires at 1.
+  double phase = 0;         ///< Elapsed burst interval fraction. Fires at 1.
   uint32_t seed = 0;        ///< Instance seed for burst origins.
   uint32_t burst_count = 0; ///< Bursts launched.
   uint32_t frames = 0;      ///< Frames advanced.
@@ -121,7 +121,8 @@ HS_FLASH_MEMBER inline void advance_ripple(RippleState &state,
     return;
   if (!first)
     state.phase -= 1.0f;
-  const float age = first ? 1.0f : state.phase / params.burst_rate;
+  const float age =
+      first ? 1.0f : static_cast<float>(state.phase / params.burst_rate);
   for (uint8_t i = 0; i <= params.burst_size; ++i)
     state.waves[wave_slot(state.burst_count, i)] = {
         age - RIPPLE_STAGGER_FRAMES * i, state.burst_count};
