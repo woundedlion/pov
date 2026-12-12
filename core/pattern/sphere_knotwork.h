@@ -580,6 +580,11 @@ struct RibbonShape {
   HS_FLASH_INLINE constexpr bool
   operator==(const RibbonShape &) const = default;
 
+  /** @return Whether the curve or motif adds a chord-space deformation. */
+  constexpr bool deformed() const {
+    return motif >= KnotworkMotif::GUILLOCHE || curve >= KnotworkCurve::S_CURVE;
+  }
+
   /** @return Whether multi-band strands twist across edges. */
   HS_HOT_INLINE bool is_twisted() const {
     return bands > 1 && (motif == KnotworkMotif::TWISTED_ROPE ||
@@ -631,8 +636,7 @@ struct RibbonShape {
    * @param b Second ribbon index.
    * @return Whether two nested returns may touch without crossing. */
   HS_FLASH_MEMBER bool nested_returns(int a, int b) const {
-    if (a / bands != b / bands || is_twisted() ||
-        motif >= KnotworkMotif::GUILLOCHE || curve >= KnotworkCurve::S_CURVE)
+    if (a / bands != b / bands || is_twisted() || deformed())
       return false;
     return skip_for(a % bands) == 0 && skip_for(b % bands) == 0;
   }
@@ -917,7 +921,7 @@ struct RibbonShape {
       }
       line.points[MAX_STRAND_SEGMENTS] = z;
     }
-    if (motif >= KnotworkMotif::GUILLOCHE || curve >= KnotworkCurve::S_CURVE)
+    if (deformed())
       ornament(line, polygon, b);
     line.compute_bounds();
     return line;
@@ -1314,6 +1318,41 @@ struct FaceWeave {
     }
   }
 
+  /** @brief Join each pair of routed ports with a common tangent.
+   * @param polygon Regular face containing the relaxed centerlines. */
+  HS_FLASH_MEMBER void smooth_ports(const PolygonGeometry &polygon) {
+    // Subdivide the cubic Bezier at 2/3. Retain its first handle and
+    // split point so the three available segments reproduce the port tangent.
+    const auto round_end = [](FacePoint2D *p, int step, FacePoint2D tangent) {
+      const auto a = p[0], c = p[2 * step], d = p[3 * step];
+      const FacePoint2D b{a.x + tangent.x, a.y + tangent.y};
+      p[step] = {a.x + (2.0f / 3.0f) * tangent.x,
+                 a.y + (2.0f / 3.0f) * tangent.y};
+      p[2 * step] = {(a.x + 6.0f * b.x + 12.0f * c.x + 8.0f * d.x) / 27.0f,
+                     (a.y + 6.0f * b.y + 12.0f * c.y + 8.0f * d.y) / 27.0f};
+    };
+    const auto local = [](FacePoint2D a, FacePoint2D b, FacePoint2D n) {
+      const float x = b.x - a.x, y = b.y - a.y;
+      return FacePoint2D{x * n.x + y * n.y, x * n.y - y * n.x};
+    };
+    for (int b = 0; b < shape.bands; ++b) {
+      const int incoming = shape.is_twisted() ? shape.bands - 1 - b : b;
+      auto *a = canonical[b].points.data();
+      auto *z =
+          canonical[incoming].points.data() + canonical[incoming].segments;
+      const auto n = polygon.normals[0],
+                 m = polygon.normals[shape.skip_for(incoming)];
+      const auto u = local(a[0], a[1], n), v = local(z[0], z[-1], m);
+      // Unfold the other face at the port. Its edge direction and inward
+      // normal both reverse, so the two inward chords have the same sign.
+      const float depth = 0.5f * (u.x + v.x), along = 0.5f * (u.y + v.y);
+      round_end(a, 1, {depth * n.x + along * n.y, depth * n.y - along * n.x});
+      round_end(z, -1, {depth * m.x + along * m.y, depth * m.y - along * m.x});
+    }
+    for (int b = 0; b < shape.bands; ++b)
+      canonical[b].compute_bounds();
+  }
+
   /** @param polygon Polygon geometry.
    * @param outer Line half-width driving lateral 3D rope clearance. */
   HS_FLASH_MEMBER void prepare(const PolygonGeometry &polygon,
@@ -1361,7 +1400,8 @@ struct FaceWeave {
       }
     }
 
-    for (int iter = 0; iter < 24; ++iter) {
+    constexpr int iterations = 24;
+    for (int iter = 0; iter < iterations; ++iter) {
       for (int b = 0; b < shape.bands; ++b)
         next_canon[b] = canonical[b];
       for (int b = 0; b < shape.bands; ++b) {
@@ -1483,6 +1523,8 @@ struct FaceWeave {
       }
       for (int b = 0; b < shape.bands; ++b)
         canonical[b] = next_canon[b];
+      if (iter + 1 == iterations && shape.deformed())
+        smooth_ports(polygon);
       fill_centerlines(polygon, *lines);
       bake_z_from_lines(*lines, polygon);
     }
@@ -2614,10 +2656,10 @@ struct SphereKnotwork {
       }
     };
 
+    const int sector = face_sector(q, sides);
     const PrecomputedGrid *grid = prepared.grids[weave_idx];
     if (__builtin_expect(!cell_glow && grid != nullptr && grid->grid_valid,
                          1)) {
-      const int sector = face_sector(q, sides);
       const auto rot_m = polygon.rotations[sector];
       const FacePoint2D q_eval{q.x * rot_m.x + q.y * rot_m.y,
                                q.y * rot_m.x - q.x * rot_m.y};
@@ -2696,8 +2738,62 @@ struct SphereKnotwork {
       }
     }
 
+    // A slanted ribbon can cover this face even where its nearest point
+    // is beyond the port. Unfold the adjoining end segment across the edge.
+    const auto &edge_normal = polygon.normals[sector];
+    const float depth =
+        polygon.inradius + q.x * edge_normal.x + q.y * edge_normal.y;
+    if (depth < shadow_limit) {
+      const auto twin = table.twins[table.face_he_offset[face_idx] + sector];
+      const auto &other = *prepared.weaves[prepared.face_weave[twin.face]];
+      if (shape.deformed() || other.shape.deformed()) {
+        const auto &neighbor =
+            (*table.polygons)[other.shape.sides - MIN_POLYGON_SIDES];
+        const float along = q.y * edge_normal.x - q.x * edge_normal.y;
+        const float offset = neighbor.inradius + depth;
+        const auto join = [&](int side, int band, int adjacent_band,
+                              bool start) HS_HOT_INLINE {
+          const auto &line = other.canonical[adjacent_band];
+          const int end = start ? line.segments : 0;
+          const int edge = start ? other.shape.skip_for(adjacent_band) : 0;
+          const auto n = neighbor.normals[edge];
+          const FacePoint2D unfolded{along * n.y - offset * n.x,
+                                     -along * n.x - offset * n.y};
+          float t;
+          const float d2 = dist_segment_squared(
+              unfolded, line.points[end], line.points[start ? end - 1 : 1], t);
+          if (t == 0.0f || d2 >= shadow_limit_sq)
+            return;
+          const float dist = sqrtf(d2);
+          min_strand_dist = fminf(min_strand_dist, dist);
+          const int8_t strand = static_cast<int8_t>(side * bands + band);
+          const float u = start ? 0.0f : 1.0f;
+          const NearStrand candidate{dist,
+                                     u,
+                                     weave.sample_z(band, u),
+                                     strand,
+                                     static_cast<uint8_t>(side),
+                                     static_cast<uint8_t>(band)};
+          // Both pieces belong to the same ribbon. Avoid a false crossing.
+          for (int i = 0; i < near_count; ++i) {
+            if (near[i].strand == strand) {
+              if (dist < near[i].dist)
+                near[i] = candidate;
+              return;
+            }
+          }
+          push_near(candidate);
+        };
+        for (int b = 0; b < bands; ++b) {
+          join(sector, b, other.shape.is_twisted() ? bands - 1 - b : b, true);
+          const int exit_band = shape.is_twisted() ? bands - 1 - b : b;
+          const int side = (sector + sides - shape.skip_for(exit_band)) % sides;
+          join(side, exit_band, b, false);
+        }
+      }
+    }
+
     if (prepared.vertex != KnotworkVertex::NONE) {
-      const int sector = face_sector(q, sides);
       const auto a = polygon.vertices[sector];
       const auto b = polygon.vertices[sector + 1];
       const auto v = q.x * (a.x - b.x) + q.y * (a.y - b.y) >= 0.0f ? a : b;
