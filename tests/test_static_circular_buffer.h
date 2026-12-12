@@ -801,6 +801,28 @@ inline void test_swap_exchanges_contents() {
   HS_EXPECT_EQ(b[0], 7);
 }
 
+/** @brief Emplacement, wrapped swap and iterators bypass overloaded address-of. */
+inline void test_deleted_address_of() {
+  struct Value {
+    int value;
+    Value() = default;
+    explicit Value(int n) : value(n) {}
+    Value *operator&() = delete;
+    const Value *operator&() const = delete;
+  };
+  static_assert(std::is_trivially_copyable_v<Value>);
+  StaticCircularBuffer<Value, 2> wrapped;
+  wrapped.emplace_back(1);
+  wrapped.emplace_back(2);
+  wrapped.emplace_back(3);
+  StaticCircularBuffer<Value, 2> linear;
+  linear.emplace_front(4);
+  wrapped.swap(linear);
+  HS_EXPECT_EQ(wrapped.begin()->value, 4);
+  HS_EXPECT_EQ(linear.cbegin()->value, 2);
+  HS_EXPECT_EQ(linear.back().value, 3);
+}
+
 /** @brief Nontrivial element that counts swaps. */
 struct SwapProbe {
   static inline int swaps = 0;
@@ -1068,6 +1090,7 @@ inline int run_static_circular_buffer_tests() {
   HS_RUN(test_max_size_is_capacity);
   HS_RUN(test_swap_exchanges_contents);
   HS_RUN(test_swap_after_wrap);
+  HS_RUN(test_deleted_address_of);
   HS_RUN(test_nontrivial_swap_after_wrap_and_adl);
   HS_RUN(test_equality_compares_live_run);
 

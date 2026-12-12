@@ -14,6 +14,7 @@
 #include <cstdint>
 #include <cstring>
 #include <iterator>
+#include <memory>
 #include <new>
 #include <type_traits>
 #include <utility>
@@ -435,9 +436,9 @@ public:
     if constexpr (std::is_trivially_copyable_v<T>) {
       for (size_t i = 0; i < N; ++i) {
         unsigned char temp[sizeof(T)];
-        std::memcpy(temp, &buffer[i], sizeof(T));
-        std::memcpy(&buffer[i], &other.buffer[i], sizeof(T));
-        std::memcpy(&other.buffer[i], temp, sizeof(T));
+        std::memcpy(temp, buffer.data() + i, sizeof(T));
+        std::memcpy(buffer.data() + i, other.buffer.data() + i, sizeof(T));
+        std::memcpy(other.buffer.data() + i, temp, sizeof(T));
       }
     } else {
       buffer.swap(other.buffer);
@@ -545,7 +546,7 @@ private:
    */
   template <typename... Args>
   T &construct_in_place(uint32_t idx, Args &&...args) {
-    T *slot = &buffer[idx];
+    T *slot = buffer.data() + idx;
     slot->T::~T();
     return *std::launder(::new (static_cast<void *>(slot))
                              T(std::forward<Args>(args)...));
@@ -590,7 +591,7 @@ private:
      * @brief Member access through the iterator.
      * @return Pointer to the element at the current position.
      */
-    pointer operator->() const { return &(*buffer)[index]; }
+    pointer operator->() const { return std::addressof((*buffer)[index]); }
 
     /**
      * @brief Accesses the element offset n positions from the current one.
