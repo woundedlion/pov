@@ -856,6 +856,132 @@ inline void test_cubic_kernel_and_smooth_ramp() {
 }
 
 // ============================================================================
+// Spherical arcs, gnomonic lift, small circles, and angular sectors
+// ============================================================================
+
+/**
+ * @brief Verifies gnomonic_lift unit normalization, origin, scale invariance,
+ *        and chord-based geodesic_angle accuracy across scales.
+ */
+inline void test_gnomonic_lift_and_geodesic_angle() {
+  const math::Vector center = math::gnomonic_lift(0.0f, 0.0f, 2.5f);
+  HS_EXPECT_VEC(center, math::Vector(0.0f, 0.0f, 1.0f), 1e-6f);
+
+  const math::Vector a = math::gnomonic_lift(1.2f, -0.7f, 1.8f);
+  const math::Vector scaled = math::gnomonic_lift(2.4f, -1.4f, 3.6f);
+  HS_EXPECT_NEAR(a.length(), 1.0f, 1e-6f);
+  HS_EXPECT_VEC(a, scaled, 1e-6f);
+
+  HS_EXPECT_NEAR(math::geodesic_angle(math::X_AXIS, math::X_AXIS), 0.0f, 1e-7f);
+  HS_EXPECT_NEAR(math::geodesic_angle(math::X_AXIS, math::Y_AXIS),
+                 0.5f * math::PI_F, 1e-6f);
+  HS_EXPECT_NEAR(math::geodesic_angle(math::X_AXIS, -math::X_AXIS), math::PI_F,
+                 1e-6f);
+
+  constexpr float TINY = 1.0e-4f;
+  const math::Vector tiny_pt =
+      math::Vector(cosf(TINY), sinf(TINY), 0.0f).normalized();
+  HS_EXPECT_NEAR(math::geodesic_angle(math::X_AXIS, tiny_pt), TINY, 1e-6f);
+}
+
+/**
+ * @brief Verifies make_spherical_arc, spherical_arc_sin_dist_sq,
+ *        spherical_arc_cap_sin_sq, spherical_arc_param, and coincident fallback.
+ */
+inline void test_spherical_arc_distance_and_caps() {
+  const math::Vector a = math::X_AXIS;
+  const math::Vector b = math::Y_AXIS;
+  const math::SphericalArc arc = math::make_spherical_arc(a, b);
+
+  const math::Vector mid = (a + b).normalized();
+  float h = -1.0f;
+  HS_EXPECT_NEAR(math::spherical_arc_sin_dist_sq(mid, arc, h), 0.0f, 1e-6f);
+  HS_EXPECT_NEAR(h, 0.5f, 1e-5f);
+  HS_EXPECT_NEAR(math::spherical_arc_param(mid, arc.caps), 0.5f, 1e-5f);
+  HS_EXPECT_NEAR(math::spherical_arc_cap_sin_sq(mid, arc.caps), 0.0f, 1e-6f);
+
+  constexpr float OFFSET = 0.23f;
+  const math::Vector off =
+      (mid * cosf(OFFSET) + math::Z_AXIS * sinf(OFFSET)).normalized();
+  const float expect_sin_sq = sinf(OFFSET) * sinf(OFFSET);
+  HS_EXPECT_NEAR(math::spherical_arc_sin_dist_sq(off, arc, h), expect_sin_sq,
+                 1e-6f);
+  HS_EXPECT_NEAR(h, 0.5f, 1e-5f);
+
+  // Beyond start cap (a = +X): query at (cos 0.3, 0, -sin 0.3) -> h = 0.
+  const math::Vector past_start =
+      math::Vector(cosf(0.3f), -0.4f, 0.25f).normalized();
+  const float d2_start = math::spherical_arc_sin_dist_sq(past_start, arc, h);
+  HS_EXPECT_EQ(h, 0.0f);
+  HS_EXPECT_EQ(math::spherical_arc_param(past_start, arc.caps), 0.0f);
+  const float expect_start_sin = sinf(math::geodesic_angle(past_start, a));
+  HS_EXPECT_NEAR(d2_start, expect_start_sin * expect_start_sin, 1e-5f);
+  const float dn_s = math::dot(past_start, arc.normal);
+  HS_EXPECT_NEAR(dn_s * dn_s +
+                     math::spherical_arc_cap_sin_sq(past_start, arc.caps),
+                 d2_start, 1e-6f);
+
+  // Beyond end cap (b = +Y): query tilted past +Y -> h = 1.
+  const math::Vector past_end =
+      math::Vector(-0.35f, cosf(0.35f), 0.2f).normalized();
+  const float d2_end = math::spherical_arc_sin_dist_sq(past_end, arc, h);
+  HS_EXPECT_EQ(h, 1.0f);
+  HS_EXPECT_EQ(math::spherical_arc_param(past_end, arc.caps), 1.0f);
+  const float expect_end_sin = sinf(math::geodesic_angle(past_end, b));
+  HS_EXPECT_NEAR(d2_end, expect_end_sin * expect_end_sin, 1e-5f);
+  const float dn_e = math::dot(past_end, arc.normal);
+  HS_EXPECT_NEAR(dn_e * dn_e +
+                     math::spherical_arc_cap_sin_sq(past_end, arc.caps),
+                 d2_end, 1e-6f);
+
+  // Coincident endpoints produce a valid unit normal and finite distance to a.
+  const math::SphericalArc deg = math::make_spherical_arc(a, a);
+  HS_EXPECT_NEAR(deg.normal.length(), 1.0f, 1e-6f);
+  const float d2_deg = math::spherical_arc_sin_dist_sq(past_end, deg, h);
+  const float expect_deg_sin = sinf(math::geodesic_angle(past_end, a));
+  HS_EXPECT_NEAR(d2_deg, expect_deg_sin * expect_deg_sin, 1e-5f);
+}
+
+/**
+ * @brief Verifies small_circle_sin_dist and small_circle_sin_dist_planar
+ *        match |sin(theta - radius)| inside, on, and outside the circle.
+ */
+inline void test_small_circle_sin_dist() {
+  constexpr float ALPHA = 0.42f;
+  const float s_a = sinf(ALPHA);
+  const float c_a = cosf(ALPHA);
+  constexpr float HEIGHT = 2.0f;
+  const float radius = HEIGHT * tanf(ALPHA);
+
+  for (float theta : {0.1f, ALPHA, 0.85f}) {
+    const float expected = fabsf(sinf(theta - ALPHA));
+    HS_EXPECT_NEAR(
+        math::small_circle_sin_dist(sinf(theta), cosf(theta), s_a, c_a),
+        expected, 1e-6f);
+    HS_EXPECT_NEAR(math::small_circle_sin_dist_planar(sinf(theta), cosf(theta),
+                                                      radius, HEIGHT),
+                   expected, 1e-6f);
+  }
+}
+
+/**
+ * @brief Verifies angular_sector matches floor(angle * K / (2*pi)) across all
+ *        fast-path and fallback sector counts.
+ */
+inline void test_angular_sector() {
+  for (int sectors : {3, 4, 5, 6, 7, 8, 10}) {
+    const float step = math::TWO_PI_F / static_cast<float>(sectors);
+    for (int s = 0; s < sectors; ++s) {
+      for (float frac : {0.02f, 0.25f, 0.5f, 0.75f, 0.98f}) {
+        const float angle = (static_cast<float>(s) + frac) * step;
+        HS_EXPECT_EQ(math::angular_sector(cosf(angle), sinf(angle), sectors),
+                     s);
+      }
+    }
+  }
+}
+
+// ============================================================================
 // Runner
 // ============================================================================
 
@@ -917,6 +1043,10 @@ inline int run_geometry_tests() {
   HS_RUN(test_fast_wrap);
   HS_RUN(test_fast_wrap_float);
   HS_RUN(test_shortest_distance);
+  HS_RUN(test_gnomonic_lift_and_geodesic_angle);
+  HS_RUN(test_spherical_arc_distance_and_caps);
+  HS_RUN(test_small_circle_sin_dist);
+  HS_RUN(test_angular_sector);
 
   return fixture.result();
 }

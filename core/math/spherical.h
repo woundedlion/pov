@@ -5,7 +5,7 @@
 #pragma once
 
 /** @file spherical.h
- * @brief Spherical generators, bases, and transport helpers.
+ * @brief Spherical generators, bases, transport, arcs, and sector helpers.
  */
 
 #include "core/math/3dmath.h"
@@ -200,6 +200,199 @@ inline std::pair<Basis, float> get_antipode(const Basis &basis, float radius) {
     return {new_basis, 2.0f - radius};
   }
   return {basis, radius};
+}
+
+/** @brief Inward unit cap tangents bounding a spherical great-circle arc. */
+struct SphericalArcCaps {
+  Vector start; ///< Inward unit tangent at arc start (`cross(normal, a)`).
+  Vector end;   ///< Inward unit tangent at arc end (`cross(b, normal)`).
+};
+
+/** @brief Orthonormal frame for a spherical great-circle arc. */
+struct SphericalArc {
+  Vector normal;         ///< Unit normal to the great-circle plane.
+  SphericalArcCaps caps; ///< Inward endpoint cap tangents.
+};
+
+/**
+ * @brief Builds an orthonormal great-circle arc frame from two unit endpoints.
+ * @param a Unit start direction.
+ * @param b Unit end direction.
+ * @return Great-circle normal and inward endpoint cap tangents.
+ */
+HS_FLASH_MEMBER inline SphericalArc make_spherical_arc(const Vector &a,
+                                                       const Vector &b) {
+  const Vector cr = cross(a, b);
+  const float n2 = dot(cr, cr);
+  if (n2 > EPS_NORMALIZE_SQ) {
+    const Vector normal = cr * (1.0f / sqrtf(n2));
+    return {normal, {cross(normal, a), cross(b, normal)}};
+  }
+  const Vector normal = perpendicular_axis(a);
+  const Vector start = cross(normal, a);
+  return {normal, {start, -start}};
+}
+
+/**
+ * @brief Squared sine of the endpoint-cap penalty for a spherical arc.
+ * @param q Unit query direction.
+ * @param caps Inward endpoint cap tangents of the arc.
+ * @return Squared sine of the distance past the nearest violated endpoint cap,
+ *         or 0 inside the arc span.
+ */
+HS_HOT_INLINE inline float
+spherical_arc_cap_sin_sq(const Vector &q, const SphericalArcCaps &caps) {
+  const float ta = dot(q, caps.start);
+  if (ta < 0.0f)
+    return ta * ta;
+  const float tb = dot(q, caps.end);
+  return tb < 0.0f ? tb * tb : 0.0f;
+}
+
+/**
+ * @brief Normalized parameter along a spherical arc in [0, 1].
+ * @param q Unit query direction.
+ * @param caps Inward endpoint cap tangents of the arc.
+ * @return Clamped parameter in [0, 1] from start (0) to end (1).
+ */
+HS_HOT_INLINE inline float spherical_arc_param(const Vector &q,
+                                               const SphericalArcCaps &caps) {
+  const float ta = dot(q, caps.start);
+  if (ta <= 0.0f)
+    return 0.0f;
+  const float tb = dot(q, caps.end);
+  if (tb <= 0.0f)
+    return 1.0f;
+  const float sum = ta + tb;
+  return sum > 1.0e-7f ? ta / sum : 0.0f;
+}
+
+/**
+ * @brief Squared sine of geodesic distance from unit vector @p q to @p arc.
+ * @param q Unit query direction.
+ * @param arc Great-circle arc frame.
+ * @param h Clamped arc parameter in [0, 1].
+ * @return Squared sine of the geodesic distance.
+ */
+HS_HOT_INLINE inline float
+spherical_arc_sin_dist_sq(const Vector &q, const SphericalArc &arc, float &h) {
+  const float dn = dot(q, arc.normal);
+  float d2 = dn * dn;
+  const float ta = dot(q, arc.caps.start);
+  if (ta < 0.0f) {
+    h = 0.0f;
+    return d2 + ta * ta;
+  }
+  const float tb = dot(q, arc.caps.end);
+  if (tb < 0.0f) {
+    h = 1.0f;
+    return d2 + tb * tb;
+  }
+  const float sum = ta + tb;
+  h = sum > 1.0e-7f ? ta / sum : 0.0f;
+  return d2;
+}
+
+/**
+ * @brief Lifts a 2D point on a plane at height @p height onto the unit sphere.
+ * @param x Plane tangent x-coordinate.
+ * @param y Plane tangent y-coordinate.
+ * @param height Outward normal distance of the tangent plane.
+ * @return Unit vector `(x, y, height) / |(x, y, height)|`.
+ */
+HS_HOT_INLINE inline Vector gnomonic_lift(float x, float y, float height) {
+  const float len_sq = x * x + y * y + height * height;
+  HS_AUDIT_CHECK(len_sq >= EPS_NORMALIZE_SQ);
+  const float inv = 1.0f / sqrtf(len_sq);
+  return Vector(x * inv, y * inv, height * inv);
+}
+
+/**
+ * @brief Chord-based geodesic angle in [0, pi] between two unit vectors.
+ * @param a First unit vector.
+ * @param b Second unit vector.
+ * @return Geodesic angle in radians without dot-product cancellation at small
+ *         angles.
+ */
+HS_FLASH_INLINE inline float geodesic_angle(const Vector &a, const Vector &b) {
+  return 2.0f * asinf(hs::clamp(0.5f * (b - a).length(), 0.0f, 1.0f));
+}
+
+/**
+ * @brief Sine of spherical distance to a small circle of angular radius.
+ * @param sin_theta Sine of query colatitude relative to the circle center.
+ * @param cos_theta Cosine of query colatitude relative to the circle center.
+ * @param sin_radius Sine of the small circle's angular radius.
+ * @param cos_radius Cosine of the small circle's angular radius.
+ * @return `|sin(theta - radius)|`, zero on the circle.
+ */
+HS_HOT_INLINE inline float small_circle_sin_dist(float sin_theta,
+                                                 float cos_theta,
+                                                 float sin_radius,
+                                                 float cos_radius) {
+  return fabsf(sin_theta * cos_radius - cos_theta * sin_radius);
+}
+
+/**
+ * @brief Sine of spherical distance to a small circle given planar radius.
+ * @param sin_theta Sine of query colatitude relative to the circle center.
+ * @param cos_theta Cosine of query colatitude relative to the circle center.
+ * @param radius Planar radius of the circle on a plane at @p height.
+ * @param height Plane height along the circle axis.
+ * @return `|sin(theta - atan2(radius, height))|`.
+ */
+HS_HOT_INLINE inline float small_circle_sin_dist_planar(float sin_theta,
+                                                        float cos_theta,
+                                                        float radius,
+                                                        float height) {
+  const float inv = 1.0f / sqrtf(height * height + radius * radius);
+  return small_circle_sin_dist(sin_theta, cos_theta, radius * inv,
+                               height * inv);
+}
+
+/**
+ * @brief Maps a 2D point `(x, y)` to its counter-clockwise sector index.
+ * @param x Horizontal coordinate.
+ * @param y Vertical coordinate.
+ * @param sectors Number of equal angular sectors (at least 1).
+ * @return Sector index in `[0, sectors)`.
+ */
+HS_HOT_INLINE inline int angular_sector(float x, float y, int sectors) {
+  if (sectors == 4) {
+    if (y >= 0.0f)
+      return x >= 0.0f ? 0 : 1;
+    return x < 0.0f ? 2 : 3;
+  }
+  if (sectors == 3) {
+    const float sx = SQRT_3 * x;
+    if (y >= 0.0f)
+      return (sx + y >= 0.0f) ? 0 : 1;
+    return (sx - y >= 0.0f) ? 2 : 1;
+  }
+  if (sectors == 6) {
+    const float sx = SQRT_3 * x;
+    if (y >= 0.0f)
+      return (y < sx) ? 0 : ((y >= -sx) ? 1 : 2);
+    return (y > sx) ? 3 : ((y <= -sx) ? 4 : 5);
+  }
+  if (sectors == 5) {
+    constexpr float T72 = 3.07768354f;
+    constexpr float T36 = 0.72654253f;
+    if (y >= 0.0f) {
+      if (x >= 0.0f)
+        return (y <= T72 * x) ? 0 : 1;
+      return (y >= -T36 * x) ? 1 : 2;
+    }
+    if (x >= 0.0f)
+      return (y < -T72 * x) ? 3 : 4;
+    return (y >= T36 * x) ? 2 : 3;
+  }
+  float ang = atan2f(y, x);
+  if (ang < 0.0f)
+    ang += TWO_PI_F;
+  const int m =
+      static_cast<int>(ang * (static_cast<float>(sectors) * (1.0f / TWO_PI_F)));
+  return m < sectors ? m : sectors - 1;
 }
 
 } // namespace math

@@ -17,6 +17,7 @@
 
 #include "core/math/scalar_kernels.h"
 #include "core/math/scalar_noise.h"
+#include "core/math/spherical.h"
 #include "core/memory.h"
 #include "core/mesh/mesh.h"
 #include "core/mesh/solids.h"
@@ -225,105 +226,6 @@ struct FacePoint2D {
   float y; ///< Vertical coordinate.
 };
 
-/** @brief 3D unit direction on the sphere in face-local coordinates. */
-struct SpherePoint3D {
-  float x; ///< Tangent x-component.
-  float y; ///< Tangent y-component.
-  float z; ///< Outward normal component.
-};
-
-/** @brief Orthonormal frame for a spherical great-circle arc. */
-struct SphereArcFrame {
-  float nx;  ///< Great-circle normal x.
-  float ny;  ///< Great-circle normal y.
-  float nz;  ///< Great-circle normal z.
-  float tax; ///< Start-cap tangent x.
-  float tay; ///< Start-cap tangent y.
-  float taz; ///< Start-cap tangent z.
-  float tbx; ///< End-cap tangent x.
-  float tby; ///< End-cap tangent y.
-  float tbz; ///< End-cap tangent z.
-};
-
-/** @brief Lifts an edge-normalized 2D face point to the unit sphere.
- * @param p Face point in edge-length units.
- * @param h_over_edge Face plane height divided by edge length.
- * @return Unit vector in face-local coordinates. */
-HS_HOT_INLINE inline SpherePoint3D face_to_sphere(FacePoint2D p,
-                                                  float h_over_edge) {
-  const float inv =
-      1.0f / sqrtf(p.x * p.x + p.y * p.y + h_over_edge * h_over_edge);
-  return {p.x * inv, p.y * inv, h_over_edge * inv};
-}
-
-/** @brief Builds an orthonormal great-circle arc frame from two unit endpoints.
- * @param a Unit start direction.
- * @param b Unit end direction.
- * @return Great-circle normal and inward endpoint cap tangents. */
-HS_FLASH_MEMBER inline SphereArcFrame make_sphere_arc(SpherePoint3D a,
-                                                      SpherePoint3D b) {
-  float nx = a.y * b.z - a.z * b.y;
-  float ny = a.z * b.x - a.x * b.z;
-  float nz = a.x * b.y - a.y * b.x;
-  const float n2 = nx * nx + ny * ny + nz * nz;
-  if (n2 > 1.0e-12f) {
-    const float inv = 1.0f / sqrtf(n2);
-    nx *= inv;
-    ny *= inv;
-    nz *= inv;
-    const float tax = ny * a.z - nz * a.y;
-    const float tay = nz * a.x - nx * a.z;
-    const float taz = nx * a.y - ny * a.x;
-    const float tbx = b.y * nz - b.z * ny;
-    const float tby = b.z * nx - b.x * nz;
-    const float tbz = b.x * ny - b.y * nx;
-    return {nx, ny, nz, tax, tay, taz, tbx, tby, tbz};
-  }
-  if (fabsf(a.x) < 0.9f) {
-    nx = 0.0f;
-    ny = -a.z;
-    nz = a.y;
-  } else {
-    nx = a.z;
-    ny = 0.0f;
-    nz = -a.x;
-  }
-  const float inv = 1.0f / sqrtf(nx * nx + ny * ny + nz * nz);
-  nx *= inv;
-  ny *= inv;
-  nz *= inv;
-  const float tax = ny * a.z - nz * a.y;
-  const float tay = nz * a.x - nx * a.z;
-  const float taz = nx * a.y - ny * a.x;
-  return {nx, ny, nz, tax, tay, taz, -tax, -tay, -taz};
-}
-
-/** @brief Squared sine of geodesic distance from unit vector q to arc.
- * @param q Unit query direction in face-local coordinates.
- * @param arc Great-circle arc frame.
- * @param h Clamped arc parameter in [0, 1].
- * @return Squared sine of the geodesic distance. */
-HS_HOT_INLINE inline float
-dist_arc_squared(SpherePoint3D q, const SphereArcFrame &arc, float &h) {
-  const float dn = q.x * arc.nx + q.y * arc.ny + q.z * arc.nz;
-  float d2 = dn * dn;
-  const float ta = q.x * arc.tax + q.y * arc.tay + q.z * arc.taz;
-  if (ta < 0.0f) {
-    d2 += ta * ta;
-    h = 0.0f;
-    return d2;
-  }
-  const float tb = q.x * arc.tbx + q.y * arc.tby + q.z * arc.tbz;
-  if (tb < 0.0f) {
-    d2 += tb * tb;
-    h = 1.0f;
-    return d2;
-  }
-  const float sum = ta + tb;
-  h = sum > 1.0e-7f ? ta / sum : 0.0f;
-  return d2;
-}
-
 inline constexpr int MIN_POLYGON_SIDES = 3;  ///< Smallest regular face.
 inline constexpr int MAX_POLYGON_SIDES = 10; ///< Largest regular face.
 
@@ -513,8 +415,7 @@ build_polygon_solid_table(KnotworkSolid solid, PolygonSolidTable &table,
           mesh.vertices[mesh.faces[face_start]].normalized();
       const math::Vector u1 =
           mesh.vertices[mesh.faces[face_start + 1]].normalized();
-      table.edge_arc =
-          2.0f * asinf(hs::clamp(0.5f * (u1 - u0).length(), 0.0f, 1.0f));
+      table.edge_arc = math::geodesic_angle(u0, u1);
     }
     const size_t side_k = static_cast<size_t>(sides - MIN_POLYGON_SIDES);
     if (table.side_h_over_edge[side_k] == 0.0f) {
@@ -1096,17 +997,19 @@ HS_HOT_INLINE inline SegDist dist_polyline(FacePoint2D q,
  * @param line Tessellated strand centerline in 2D face coordinates.
  * @param h_over_edge Face plane height divided by edge length.
  * @return Minimum sine-of-angle distance and curve parameter in [0, 1]. */
-HS_HOT_INLINE inline SegDist dist_polyline_sphere(SpherePoint3D q,
+HS_HOT_INLINE inline SegDist dist_polyline_sphere(const math::Vector &q,
                                                   const RibbonPolyline &line,
                                                   float h_over_edge) {
   float best_squared = 1.0e18f;
   float best_seg = 0.0f;
-  SpherePoint3D prev = face_to_sphere(line.points[0], h_over_edge);
+  math::Vector prev =
+      math::gnomonic_lift(line.points[0].x, line.points[0].y, h_over_edge);
   for (int i = 0; i < line.segments; ++i) {
-    const SpherePoint3D next = face_to_sphere(line.points[i + 1], h_over_edge);
-    const SphereArcFrame arc = make_sphere_arc(prev, next);
+    const math::Vector next = math::gnomonic_lift(
+        line.points[i + 1].x, line.points[i + 1].y, h_over_edge);
+    const math::SphericalArc arc = math::make_spherical_arc(prev, next);
     float h = 0.0f;
-    const float squared = dist_arc_squared(q, arc, h);
+    const float squared = math::spherical_arc_sin_dist_sq(q, arc, h);
     if (squared < best_squared) {
       best_squared = squared;
       best_seg = static_cast<float>(i) + h;
@@ -2079,82 +1982,26 @@ inline constexpr size_t MAX_CELL_REFS = 1600; ///< Workbench grid capacity.
 
 /** @brief Hot normal and strand metadata for a Sector-0 great-circle arc. */
 struct SectorSegHot {
-  float nx;        ///< Great-circle unit normal x.
-  float ny;        ///< Great-circle unit normal y.
-  float nz;        ///< Great-circle unit normal z.
-  uint8_t strand;  ///< Local strand index (s * bands + b) for grouping.
-  uint8_t s_local; ///< Local side index in [0, sides).
-  uint8_t band;    ///< Band index in [0, bands).
-  uint8_t seg_idx; ///< Segment index along the strand.
-};
-
-/** @brief Endpoint cap tangents for a Sector-0 great-circle arc. */
-struct SectorSegCaps {
-  float tax; ///< Start-cap unit tangent x.
-  float tay; ///< Start-cap unit tangent y.
-  float taz; ///< Start-cap unit tangent z.
-  float tbx; ///< End-cap unit tangent x.
-  float tby; ///< End-cap unit tangent y.
-  float tbz; ///< End-cap unit tangent z.
+  math::Vector normal; ///< Great-circle unit normal.
+  uint8_t strand;      ///< Local strand index (s * bands + b) for grouping.
+  uint8_t s_local;     ///< Local side index in [0, sides).
+  uint8_t band;        ///< Band index in [0, bands).
+  uint8_t seg_idx;     ///< Segment index along the strand.
 };
 
 /** @brief Precomputed 8x8 Sector-0 per-segment CSR grid for one weave shape. */
 struct PrecomputedGrid {
   SectorSegHot hot[MAX_SECTOR_SEGS]{}; ///< Hot arc normals and strand metadata.
-  SectorSegCaps caps[MAX_SECTOR_SEGS]{}; ///< Endpoint cap tangents.
-  uint16_t cell_offsets[65]{};           ///< CSR offsets for 8x8 cells.
-  uint8_t cell_refs[MAX_CELL_REFS]{};    ///< Segment indices grouped by strand.
-  float grid_min_x = 0.0f;               ///< Sector-0 grid origin x.
-  float grid_min_y = 0.0f;               ///< Sector-0 grid origin y.
-  float grid_inv_dx = 1.0f;              ///< 8 / Sector-0 grid width.
-  float grid_inv_dy = 1.0f;              ///< 8 / Sector-0 grid height.
-  float t_step = 0.2f;                   ///< 1 / seg_count.
-  bool grid_valid = false;               ///< Whether the segment grid fits.
+  math::SphericalArcCaps caps[MAX_SECTOR_SEGS]{}; ///< Endpoint cap tangents.
+  uint16_t cell_offsets[65]{};        ///< CSR offsets for 8x8 cells.
+  uint8_t cell_refs[MAX_CELL_REFS]{}; ///< Segment indices grouped by strand.
+  float grid_min_x = 0.0f;            ///< Sector-0 grid origin x.
+  float grid_min_y = 0.0f;            ///< Sector-0 grid origin y.
+  float grid_inv_dx = 1.0f;           ///< 8 / Sector-0 grid width.
+  float grid_inv_dy = 1.0f;           ///< 8 / Sector-0 grid height.
+  float t_step = 0.2f;                ///< 1 / seg_count.
+  bool grid_valid = false;            ///< Whether the segment grid fits.
 };
-
-/**
- * @brief Maps a 2D face point to its proper C_K sector index in [0, sides).
- * @param q 2D face-plane coordinates.
- * @param sides Number of polygon sides K.
- * @return Sector index in [0, sides).
- */
-HS_HOT_INLINE inline int face_sector(FacePoint2D q, int sides) {
-  if (sides == 4) {
-    if (q.y >= 0.0f)
-      return q.x >= 0.0f ? 0 : 1;
-    return q.x < 0.0f ? 2 : 3;
-  }
-  if (sides == 3) {
-    const float sx = 1.7320508f * q.x;
-    if (q.y >= 0.0f)
-      return (sx + q.y >= 0.0f) ? 0 : 1;
-    return (sx - q.y >= 0.0f) ? 2 : 1;
-  }
-  if (sides == 6) {
-    const float sx = 1.7320508f * q.x;
-    if (q.y >= 0.0f)
-      return (q.y < sx) ? 0 : ((q.y >= -sx) ? 1 : 2);
-    return (q.y > sx) ? 3 : ((q.y <= -sx) ? 4 : 5);
-  }
-  if (sides == 5) {
-    constexpr float T72 = 3.07768354f;
-    constexpr float T36 = 0.72654253f;
-    if (q.y >= 0.0f) {
-      if (q.x >= 0.0f)
-        return (q.y <= T72 * q.x) ? 0 : 1;
-      return (q.y >= -T36 * q.x) ? 1 : 2;
-    }
-    if (q.x >= 0.0f)
-      return (q.y < -T72 * q.x) ? 3 : 4;
-    return (q.y >= T36 * q.x) ? 2 : 3;
-  }
-  float ang = atan2f(q.y, q.x);
-  if (ang < 0.0f)
-    ang += math::TWO_PI_F;
-  const int m = static_cast<int>(
-      ang * (static_cast<float>(sides) * (1.0f / math::TWO_PI_F)));
-  return m < sides ? m : sides - 1;
-}
 
 /**
  * @brief Builds the conservative 8x8 Sector-0 per-segment CSR grid.
@@ -2192,7 +2039,7 @@ inline HS_FLASH_MEMBER void build_sector_grid(PrecomputedGrid &grid,
 
   // Sampling folds every query into the triangle (origin, v0, v1).
   uint64_t sector_cells = 0;
-  SpherePoint3D cell_u[64]{};
+  math::Vector cell_u[64]{};
   float cell_reach_sq[64]{};
   const auto normal = polygon.normals[0];
   for (int cy = 0; cy < 8; ++cy) {
@@ -2208,15 +2055,15 @@ inline HS_FLASH_MEMBER void build_sector_grid(PrecomputedGrid &grid,
         sector_cells |= uint64_t{1} << cell;
         const float x_hi = x + cell_dx;
         const float qx = x + 0.5f * cell_dx;
-        const SpherePoint3D center = face_to_sphere({qx, qy}, h_over_edge);
+        const math::Vector center = math::gnomonic_lift(qx, qy, h_over_edge);
         cell_u[cell] = center;
         const FacePoint2D corners[4] = {
             {x, y}, {x_hi, y}, {x, y_hi}, {x_hi, y_hi}};
         float cos_min = 1.0f;
         for (int c = 0; c < 4; ++c) {
-          const SpherePoint3D corner = face_to_sphere(corners[c], h_over_edge);
-          const float dot_val =
-              center.x * corner.x + center.y * corner.y + center.z * corner.z;
+          const math::Vector corner =
+              math::gnomonic_lift(corners[c].x, corners[c].y, h_over_edge);
+          const float dot_val = math::dot(center, corner);
           if (dot_val < cos_min)
             cos_min = dot_val;
         }
@@ -2242,37 +2089,33 @@ inline HS_FLASH_MEMBER void build_sector_grid(PrecomputedGrid &grid,
   for (int s = 0; s < sides; ++s) {
     const auto rot = polygon.rotations[s];
     for (int b = 0; b < bands; ++b) {
-      SpherePoint3D su[MAX_STRAND_SEGMENTS + 1];
+      math::Vector su[MAX_STRAND_SEGMENTS + 1];
       for (int k = 0; k <= nseg; ++k) {
         const FacePoint2D p = canonical[b].points[k];
-        su[k] = face_to_sphere(
-            {p.x * rot.x - p.y * rot.y, p.x * rot.y + p.y * rot.x},
-            h_over_edge);
+        su[k] = math::gnomonic_lift(p.x * rot.x - p.y * rot.y,
+                                    p.x * rot.y + p.y * rot.x, h_over_edge);
       }
       for (int k = 0; k < nseg; ++k) {
-        const SphereArcFrame arc = make_sphere_arc(su[k], su[k + 1]);
+        const math::SphericalArc arc =
+            math::make_spherical_arc(su[k], su[k + 1]);
         uint64_t cmask = 0ull;
         uint64_t tmp = sector_cells;
         while (tmp != 0ull) {
           const int cell = __builtin_ctzll(tmp);
           tmp &= tmp - 1ull;
           float h_tmp = 0.0f;
-          if (dist_arc_squared(cell_u[cell], arc, h_tmp) <= cell_reach_sq[cell])
+          if (math::spherical_arc_sin_dist_sq(cell_u[cell], arc, h_tmp) <=
+              cell_reach_sq[cell])
             cmask |= (1ull << cell);
         }
         if (cmask == 0ull)
           continue;
         if (seg_total >= MAX_SECTOR_SEGS)
           return;
-        grid.hot[seg_total] = {arc.nx,
-                               arc.ny,
-                               arc.nz,
-                               static_cast<uint8_t>(s * bands + b),
-                               static_cast<uint8_t>(s),
-                               static_cast<uint8_t>(b),
+        grid.hot[seg_total] = {arc.normal, static_cast<uint8_t>(s * bands + b),
+                               static_cast<uint8_t>(s), static_cast<uint8_t>(b),
                                static_cast<uint8_t>(k)};
-        grid.caps[seg_total] = {arc.tax, arc.tay, arc.taz,
-                                arc.tbx, arc.tby, arc.tbz};
+        grid.caps[seg_total] = arc.caps;
         seg_cell_mask[seg_total] = cmask;
         tmp = cmask;
         while (tmp != 0ull) {
@@ -2881,8 +2724,8 @@ struct SphereKnotwork {
       const auto rot = polygon.rotations[s];
       const FacePoint2D local{q.x * rot.x + q.y * rot.y,
                               q.y * rot.x - q.x * rot.y};
-      const SpherePoint3D local_u{u_x * rot.x + u_y * rot.y,
-                                  u_y * rot.x - u_x * rot.y, u_z};
+      const math::Vector local_u{u_x * rot.x + u_y * rot.y,
+                                 u_y * rot.x - u_x * rot.y, u_z};
       for (int b = 0; b < bands; ++b) {
         const auto &line = weave.canonical[b];
         if (!cell_glow && line.outside(local, cull_margin_2d))
@@ -2953,13 +2796,14 @@ struct SphereKnotwork {
                       n_sides
                 : twin.edge;
       const auto rot_n = neighbor.rotations[s_n];
-      const SpherePoint3D local_nu{nu_x * rot_n.x + nu_y * rot_n.y,
-                                   nu_y * rot_n.x - nu_x * rot_n.y, nu_z};
-      const SphereArcFrame arc = make_sphere_arc(
-          face_to_sphere(line.points[end], n_h),
-          face_to_sphere(line.points[start ? end - 1 : 1], n_h));
+      const math::Vector local_nu{nu_x * rot_n.x + nu_y * rot_n.y,
+                                  nu_y * rot_n.x - nu_x * rot_n.y, nu_z};
+      const math::SphericalArc arc = math::make_spherical_arc(
+          math::gnomonic_lift(line.points[end].x, line.points[end].y, n_h),
+          math::gnomonic_lift(line.points[start ? end - 1 : 1].x,
+                              line.points[start ? end - 1 : 1].y, n_h));
       float t = 0.0f;
-      const float d2 = dist_arc_squared(local_nu, arc, t);
+      const float d2 = math::spherical_arc_sin_dist_sq(local_nu, arc, t);
       if (t == 0.0f || d2 >= shadow_limit_sq)
         return;
       const float dist = sqrtf(d2);
@@ -3019,8 +2863,8 @@ struct SphereKnotwork {
     const auto a = polygon.vertices[sector];
     const auto b = polygon.vertices[sector + 1];
     const auto v = q.x * (a.x - b.x) + q.y * (a.y - b.y) >= 0.0f ? a : b;
-    const SpherePoint3D v_u = face_to_sphere(v, h_over_edge);
-    const float cos_psi = u_x * v_u.x + u_y * v_u.y + u_z * v_u.z;
+    const math::Vector v_u = math::gnomonic_lift(v.x, v.y, h_over_edge);
+    const float cos_psi = math::dot(math::Vector(u_x, u_y, u_z), v_u);
     if (!cell_glow && cos_psi <= prepared.vertex_cull_cos)
       return;
     // Use a common tangent frame on all faces incident on this vertex.
@@ -3030,9 +2874,7 @@ struct SphereKnotwork {
     if (math::dot(axis, face.selector) < 0.0f)
       axis = axis * -1.0f;
     axis = axis.normalized();
-    const math::Vector pole =
-        fabsf(axis.y) < 0.95f ? math::Vector{0, 1, 0} : math::Vector{1, 0, 0};
-    const auto tangent = math::cross(axis, pole).normalized();
+    const math::Vector tangent = math::tangent_axis(axis);
     const float tx = math::dot(dir, tangent);
     const float ty = math::dot(dir, math::cross(axis, tangent));
     const float angle = atan2f(ty, tx);
@@ -3093,8 +2935,8 @@ struct SphereKnotwork {
     const float shadow_limit = prepared.shadow_limit;
     if (ornament == KnotworkCenter::RING) {
       const float u_r = sqrtf(u_x * u_x + u_y * u_y);
-      const float ring_dist = fabsf(u_r * table.side_ring_cos[side_k] -
-                                    u_z * table.side_ring_sin[side_k]);
+      const float ring_dist = math::small_circle_sin_dist(
+          u_r, u_z, table.side_ring_sin[side_k], table.side_ring_cos[side_k]);
       if (ring_dist < min_strand_dist)
         min_strand_dist = ring_dist;
       if (ring_dist < shadow_limit && u_r > 1.0e-5f) {
@@ -3116,33 +2958,30 @@ struct SphereKnotwork {
     const float u = angle * static_cast<float>(sides);
     float d;
     if (ornament == KnotworkCenter::CONCENTRIC) {
-      const float r1 = radius * 0.32f;
-      const float inv1 = 1.0f / sqrtf(h_over_edge * h_over_edge + r1 * r1);
-      const float d1 = fabsf(u_r * (h_over_edge * inv1) - u_z * (r1 * inv1));
-      const float r2 = radius * 0.73f;
-      const float inv2 = 1.0f / sqrtf(h_over_edge * h_over_edge + r2 * r2);
-      const float d2 = fabsf(u_r * (h_over_edge * inv2) - u_z * (r2 * inv2));
+      const float d1 = math::small_circle_sin_dist_planar(
+          u_r, u_z, radius * 0.32f, h_over_edge);
+      const float d2 = math::small_circle_sin_dist_planar(
+          u_r, u_z, radius * 0.73f, h_over_edge);
       d = fminf(d1, d2);
     } else if (ornament == KnotworkCenter::STAR) {
       const float half = math::PI_F / static_cast<float>(sides);
       const float folded =
           fabsf(u - roundf(u / math::TWO_PI_F) * math::TWO_PI_F) /
           static_cast<float>(sides);
-      const SpherePoint3D folded_u{u_r * cosf(folded), u_r * sinf(folded), u_z};
-      const SphereArcFrame star_arc =
-          make_sphere_arc(face_to_sphere({radius * 0.80f, 0.0f}, h_over_edge),
-                          face_to_sphere({radius * 0.37f * cosf(half),
-                                          radius * 0.37f * sinf(half)},
-                                         h_over_edge));
+      const math::Vector folded_u{u_r * cosf(folded), u_r * sinf(folded), u_z};
+      const math::SphericalArc star_arc = math::make_spherical_arc(
+          math::gnomonic_lift(radius * 0.80f, 0.0f, h_over_edge),
+          math::gnomonic_lift(radius * 0.37f * cosf(half),
+                              radius * 0.37f * sinf(half), h_over_edge));
       float t = 0.0f;
-      d = sqrtf(dist_arc_squared(folded_u, star_arc, t));
+      d = sqrtf(math::spherical_arc_sin_dist_sq(folded_u, star_arc, t));
     } else {
       const float r_c = radius * (0.55f + 0.165f * cosf(u));
       const float dr_dphi =
           -0.165f * static_cast<float>(sides) * radius * sinf(u);
       const float h2_r2 = h_over_edge * h_over_edge + r_c * r_c;
-      const float inv = 1.0f / sqrtf(h2_r2);
-      const float radial = fabsf(u_r * (h_over_edge * inv) - u_z * (r_c * inv));
+      const float radial =
+          math::small_circle_sin_dist_planar(u_r, u_z, r_c, h_over_edge);
       const float slope_term = h_over_edge * dr_dphi;
       const float denom_sq = r_c * r_c * h2_r2;
       d = denom_sq > 1.0e-12f
@@ -3203,16 +3042,15 @@ struct SphereKnotwork {
     int near_count = 0;
     float min_strand_dist = 1.0e9f;
 
-    const int sector = face_sector(q, sides);
+    const int sector = math::angular_sector(q.x, q.y, sides);
     const PrecomputedGrid *grid = prepared.grids[weave_idx];
     if (__builtin_expect(!cell_glow && grid != nullptr && grid->grid_valid,
                          1)) {
       const auto rot_m = polygon.rotations[sector];
       const FacePoint2D q_eval{q.x * rot_m.x + q.y * rot_m.y,
                                q.y * rot_m.x - q.x * rot_m.y};
-      const float ux_eval = u_x * rot_m.x + u_y * rot_m.y;
-      const float uy_eval = u_y * rot_m.x - u_x * rot_m.y;
-      const float uz_eval = u_z;
+      const math::Vector u_eval{u_x * rot_m.x + u_y * rot_m.y,
+                                u_y * rot_m.x - u_x * rot_m.y, u_z};
       const int cx = hs::clamp(
           static_cast<int>((q_eval.x - grid->grid_min_x) * grid->grid_inv_dx),
           0, 7);
@@ -3231,20 +3069,8 @@ struct SphereKnotwork {
         const auto flush_strand = [&]() HS_HOT_INLINE {
           if (best_d2 < shadow_limit_sq) {
             const auto &seg = grid->hot[best_ref];
-            const auto &cap = grid->caps[best_ref];
-            const float ta =
-                ux_eval * cap.tax + uy_eval * cap.tay + uz_eval * cap.taz;
-            float best_h = 0.0f;
-            if (ta > 0.0f) {
-              const float tb =
-                  ux_eval * cap.tbx + uy_eval * cap.tby + uz_eval * cap.tbz;
-              if (tb <= 0.0f) {
-                best_h = 1.0f;
-              } else {
-                const float sum = ta + tb;
-                best_h = sum > 1.0e-7f ? ta / sum : 0.0f;
-              }
-            }
+            const float best_h =
+                math::spherical_arc_param(u_eval, grid->caps[best_ref]);
             const float dist = sqrtf(best_d2);
             const float t = (static_cast<float>(seg.seg_idx) + best_h) * t_step;
             int s_orig = static_cast<int>(seg.s_local) + sector;
@@ -3266,21 +3092,10 @@ struct SphereKnotwork {
             cur_strand = seg.strand;
             best_d2 = shadow_limit_sq;
           }
-          const float dn =
-              ux_eval * seg.nx + uy_eval * seg.ny + uz_eval * seg.nz;
+          const float dn = math::dot(u_eval, seg.normal);
           float d2 = dn * dn;
           if (d2 < best_d2) {
-            const auto &cap = grid->caps[ref];
-            const float ta =
-                ux_eval * cap.tax + uy_eval * cap.tay + uz_eval * cap.taz;
-            if (ta < 0.0f) {
-              d2 += ta * ta;
-            } else {
-              const float tb =
-                  ux_eval * cap.tbx + uy_eval * cap.tby + uz_eval * cap.tbz;
-              if (tb < 0.0f)
-                d2 += tb * tb;
-            }
+            d2 += math::spherical_arc_cap_sin_sq(u_eval, grid->caps[ref]);
             if (d2 < best_d2) {
               best_d2 = d2;
               best_ref = ref;

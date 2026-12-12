@@ -1508,8 +1508,8 @@ inline void test_shader_chain_spherical_knotwork_crossings_alternate() {
                       const float h_over_edge =
                           prepared.table->side_h_over_edge[face.sides -
                                                            MIN_POLYGON_SIDES];
-                      const SpherePoint3D pt_u =
-                          face_to_sphere(point, h_over_edge);
+                      const math::Vector pt_u =
+                          math::gnomonic_lift(point.x, point.y, h_over_edge);
                       const float t_s =
                           dist_polyline_sphere(pt_u, strands[i], h_over_edge).t;
                       const float other_t_s =
@@ -1868,8 +1868,8 @@ inline void test_shader_chain_knotwork_crossing_core_order() {
               const float h_over_edge =
                   prepared.table
                       ->side_h_over_edge[face.sides - MIN_POLYGON_SIDES];
-              const SpherePoint3D center_u =
-                  face_to_sphere(center, h_over_edge);
+              const math::Vector center_u =
+                  math::gnomonic_lift(center.x, center.y, h_over_edge);
               const float ti =
                   dist_polyline_sphere(center_u, strands[i], h_over_edge).t;
               const float tj =
@@ -1903,7 +1903,8 @@ inline void test_shader_chain_knotwork_crossing_core_order() {
                                            static_cast<float>(oy) * step};
                   if (!inside_face(pt))
                     continue;
-                  const SpherePoint3D pt_u = face_to_sphere(pt, h_over_edge);
+                  const math::Vector pt_u =
+                      math::gnomonic_lift(pt.x, pt.y, h_over_edge);
                   if (dist_polyline_sphere(pt_u, strands[i], h_over_edge)
                               .dist >= prepared.outer * 0.7f ||
                       dist_polyline_sphere(pt_u, strands[j], h_over_edge)
@@ -1977,7 +1978,7 @@ inline void test_shader_chain_knotwork_crossing_core_order() {
       const auto p1 = strands[0].points[seg + 1];
       const FacePoint2D pt{p0.x + (p1.x - p0.x) * seg_u,
                            p0.y + (p1.y - p0.y) * seg_u};
-      const SpherePoint3D pt_u = face_to_sphere(pt, parallel_h);
+      const math::Vector pt_u = math::gnomonic_lift(pt.x, pt.y, parallel_h);
       if (dist_polyline_sphere(pt_u, strands[i], parallel_h).dist >=
           prepared.shadow_limit)
         continue;
@@ -2084,7 +2085,7 @@ inline void test_shader_chain_knotwork_crossing_core_order() {
                 const float h_e =
                     vprep.table
                         ->side_h_over_edge[face.sides - MIN_POLYGON_SIDES];
-                const SpherePoint3D pt_u = face_to_sphere(pt, h_e);
+                const math::Vector pt_u = math::gnomonic_lift(pt.x, pt.y, h_e);
                 const float t_self_s =
                     dist_polyline_sphere(pt_u, fstrands[band], h_e).t;
                 const float t_other_s =
@@ -2671,7 +2672,8 @@ inline void test_shader_chain_knotwork_uniform_spherical_thickness() {
           const FacePoint2D mid_2d{
               0.5f * (line.points[seg].x + line.points[seg + 1].x),
               0.5f * (line.points[seg].y + line.points[seg + 1].y)};
-          const SpherePoint3D mid_u = face_to_sphere(mid_2d, h_e);
+          const math::Vector mid_u =
+              math::gnomonic_lift(mid_2d.x, mid_2d.y, h_e);
           bool isolated = true;
           for (int k = 1; k < strand_count; ++k) {
             if (dist_polyline_sphere(mid_u, strands[k], h_e).dist < iso_limit) {
