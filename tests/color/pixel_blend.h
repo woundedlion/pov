@@ -194,6 +194,18 @@ inline void test_blend_outputs_tiny_normal_alpha() {
   HS_EXPECT_NEAR(static_cast<float>(blended.color.g), 3000.0f, 1.0f);
   HS_EXPECT_NEAR(static_cast<float>(blended.color.b), 4000.0f, 1.0f);
   HS_EXPECT_EQ(blended.alpha, ALPHA);
+
+  constexpr float MIX = 1.0f - 0x1p-24f;
+  for (float end_alpha : {0x1p-26f, 0x1p-29f, 0x1p-40f}) {
+    const Color4 start(Pixel(1200, 27500, 51000), 1.0f);
+    const Color4 end(start.color, end_alpha);
+    const Color4 result = blend_outputs(start, end, MIX);
+    const double expected = (1.0 - MIX) + static_cast<double>(MIX) * end_alpha;
+    HS_EXPECT_EQ(result.alpha, static_cast<float>(expected));
+    HS_EXPECT_EQ(result.color.r, start.color.r);
+    HS_EXPECT_EQ(result.color.g, start.color.g);
+    HS_EXPECT_EQ(result.color.b, start.color.b);
+  }
 }
 
 /**

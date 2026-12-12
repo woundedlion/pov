@@ -1194,21 +1194,19 @@ HS_FLASH_INLINE inline Color4 blend_outputs(const Color4 &from,
     return from;
   if (mix == 1.0f)
     return to;
-  const float alpha = hs::lerp(from.alpha, to.alpha, mix);
-  if (alpha == 0.0f)
-    return Color4();
-  constexpr float MIN_NORMAL_ALPHA = 0x1p-126f;
-  float from_weight;
-  float to_weight;
+  float from_weight = from.alpha * (1.0f - mix);
+  float to_weight = to.alpha * mix;
+  float alpha = from_weight + to_weight;
   float denominator = alpha;
-  if (alpha < MIN_NORMAL_ALPHA) {
-    const float scale = MIN_NORMAL_ALPHA / alpha;
-    from_weight = (from.alpha * scale) * (1.0f - mix);
-    to_weight = (to.alpha * scale) * mix;
+  if (alpha < 0x1p-126f) {
+    // Both products can round to zero before their sum becomes representable.
+    constexpr float SCALE = 0x1p24f;
+    from_weight = (from.alpha * SCALE) * (1.0f - mix);
+    to_weight = (to.alpha * SCALE) * mix;
     denominator = from_weight + to_weight;
-  } else {
-    from_weight = from.alpha * (1.0f - mix);
-    to_weight = to.alpha * mix;
+    alpha = denominator / SCALE;
+    if (alpha == 0.0f)
+      return Color4();
   }
   const float inv_alpha = 1.0f / denominator;
   return Color4(Pixel(round_linear_channel((from.color.r * from_weight +
