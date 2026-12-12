@@ -74,6 +74,9 @@ inline constexpr TopologyGate BRIGHTNESS_ENVELOPE_GATE{
 
 /** @brief Continuous palette and hue controls. */
 struct ColorControls {
+  /// Absolute limit of the phase speed control.
+  static constexpr float MAX_PHASE_OSCILLATION_SPEED = 0.01f;
+
   float palette_chroma =
       PALETTE_DEFAULT_CHROMA; /**< Chroma the generated palettes are baked
                                       at. */
@@ -105,7 +108,8 @@ struct ColorControls {
                            0.0f, 1.0f, FieldCurve::LERP},
       Field<ColorControls>{"phase-oscillation-speed",
                            &ColorControls::phase_oscillation_speed, nullptr,
-                           -0.01f, 0.01f, FieldCurve::LERP},
+                           -MAX_PHASE_OSCILLATION_SPEED,
+                           MAX_PHASE_OSCILLATION_SPEED, FieldCurve::LERP},
       Field<ColorControls>{
           "brightness-bottom", &ColorControls::brightness_bottom, nullptr, 0.0f,
           1.0f, FieldCurve::LERP, FieldGate::ALWAYS, BRIGHTNESS_ENVELOPE_GATE},

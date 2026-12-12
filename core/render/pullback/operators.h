@@ -292,8 +292,19 @@ struct ColorizeGeneratedPaletteV4 : ValueStateModel<ColorClockState> {
   using Params = GeneratedPaletteParams;
   using Prepared = Color::GeneratedPaletteState;
   static void advance(State &state, const Params &params) {
-    state.oscillation_phase =
-        math::wrap_t(state.oscillation_phase + params.phase_oscillation_speed);
+    float speed = params.phase_oscillation_speed;
+    if (params.phase_motion ==
+        static_cast<uint8_t>(PalettePhaseMotion::CONTINUOUS)) {
+      constexpr float BASE_MAX =
+          Color::ColorControls::MAX_PHASE_OSCILLATION_SPEED;
+      constexpr float CONTINUOUS_MAX = 0.25f;
+      const float upper_half =
+          fmaxf(0.0f, 2.0f * fabsf(speed) / BASE_MAX - 1.0f);
+      const float boost =
+          (CONTINUOUS_MAX - BASE_MAX) * upper_half * upper_half * upper_half;
+      speed += copysignf(boost, speed);
+    }
+    state.oscillation_phase = math::wrap_t(state.oscillation_phase + speed);
   }
   /** @brief Allows preview changes in palette mapping to sample by column.
    * @param field Schema field index.

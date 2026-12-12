@@ -720,6 +720,8 @@ The palette node's `phase-motion` selector offers sine, triangle and continuous
 motion. Sine is the default. Sine and triangle oscillate around the mapping phase
 with the configured depth. Continuous adds the wrapped clock phase directly to
 the mapping phase. The signed speed advances the same clock in all three modes.
+Continuous uses a cubic boost over the upper half of the speed control's
+magnitude and reaches a quarter turn per frame in either direction.
 Composed effects use sine phase motion.
 
 Each layer advances its own source clock once per update, including disabled and

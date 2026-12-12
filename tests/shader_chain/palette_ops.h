@@ -47,12 +47,13 @@ inline void test_shader_chain_palette_phase_motion() {
   HS_EXPECT_NEAR(offset(), .25f, 0);
   const ShaderChainParameterWrite CONTINUOUS[] = {
       {"colorize.phase-motion", 2},
-      {"colorize.phase-oscillation-speed", -1.0f / 128.0f},
+      {"colorize.phase-oscillation-speed", -1.0f / 256.0f},
   };
   HS_EXPECT_EQ(effect.update_parameters(CONTINUOUS), ParamSetResult::APPLIED);
-  for (int frame = 0; frame < 49; ++frame)
+  for (int frame = 0; frame < 97; ++frame)
     WB::advance_without_render(effect);
-  HS_EXPECT_NEAR(offset(), .125f + 127.0f / 128.0f, 0);
+  constexpr float WRAPPED_OFFSET = .125f + 255.0f / 256.0f;
+  HS_EXPECT_NEAR(offset(), WRAPPED_OFFSET, 0);
   const auto saved = effect.snapshot();
 
   HS_EXPECT_EQ(effect.restore_snapshot(legacy),
@@ -60,7 +61,19 @@ inline void test_shader_chain_palette_phase_motion() {
   HS_EXPECT_NEAR(offset(), sine_offset, 5e-4f);
   HS_EXPECT_EQ(effect.restore_snapshot(saved),
                ChainSnapshotRestoreResult::APPLIED);
-  HS_EXPECT_NEAR(offset(), .125f + 127.0f / 128.0f, 0);
+  HS_EXPECT_NEAR(offset(), WRAPPED_OFFSET, 0);
+
+  const ShaderChainParameterWrite FAST_FORWARD[] = {
+      {"colorize.phase-oscillation-speed", .01f}};
+  HS_EXPECT_EQ(effect.update_parameters(FAST_FORWARD), ParamSetResult::APPLIED);
+  WB::advance_without_render(effect);
+  HS_EXPECT_NEAR(offset(), WRAPPED_OFFSET + .25f - 1.0f, 1e-6f);
+
+  const ShaderChainParameterWrite FAST_REVERSE[] = {
+      {"colorize.phase-oscillation-speed", -.01f}};
+  HS_EXPECT_EQ(effect.update_parameters(FAST_REVERSE), ParamSetResult::APPLIED);
+  WB::advance_without_render(effect);
+  HS_EXPECT_NEAR(offset(), WRAPPED_OFFSET, 1e-6f);
 }
 
 /** @brief Authored palette families drive rendered colors and survive snapshots. */
