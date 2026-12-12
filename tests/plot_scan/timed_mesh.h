@@ -1035,6 +1035,48 @@ inline void test_column_source_basis_transport() {
   HS_EXPECT_GT(samples, 20u);
 }
 
+/** @brief A reversing pose history matches frozen coverage at its turn. */
+inline void test_reversing_edge_history() {
+  constexpr int W = 288, H = 144;
+  const ScopedTemporalSampling sampling(true);
+  constexpr float TURN = 8 * math::RADIANS_PER_COLUMN<W>;
+  const math::Quaternion history[] = {
+      {}, math::make_rotation(math::Y_AXIS, TURN), {}};
+  const auto render = [&](bool moving, int column) {
+    hs_test::StubEffect effect(W, H);
+    Pipeline<W, H, Filter::Screen::AntiAlias<W, H>> pipeline;
+    {
+      Canvas canvas(effect);
+      ScratchScope storage(scratch_arena_a), cache(scratch_arena_b);
+      Spacetime::PoseTable poses;
+      poses.bind(scratch_arena_a, W);
+      poses.build(history, 3);
+      TimedMeshFixture mesh{{math::pixel_to_vector<W, H>(80, 72),
+                             math::pixel_to_vector<W, H>(81, 72),
+                             math::X_AXIS}};
+      if (!moving)
+        for (auto &p : mesh.vertices)
+          p = poses.column(column).apply(p);
+      auto edges = single_edge(scratch_arena_b);
+      const auto shader = [](const math::Vector &, Fragment &f, float) {
+        f.color = Color4(Pixel(65535, 65535, 65535), 0.5f);
+      };
+      Plot::Mesh::draw_column_edges<W, H>(pipeline, canvas, mesh, edges, shader,
+                                          {}, 0.0f, moving ? &poses : nullptr,
+                                          moving ? 2 * TURN : 0.0f);
+    }
+    effect.advance_display();
+    uint32_t energy = 0;
+    for (int y = 0; y < H; ++y)
+      energy += effect.get_pixel(column, y).r;
+    return energy;
+  };
+  for (int column : {72, 73}) {
+    HS_EXPECT_GT(render(false, column), 0u);
+    HS_EXPECT_GT(render(true, column), 0u);
+  }
+}
+
 /** @brief Records ages and projected positions before screen antialiasing. */
 struct ColumnAgeProbe : Filter::Is2D {
   /** @brief One projected sample before AA taps. */

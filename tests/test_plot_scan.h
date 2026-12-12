@@ -80,6 +80,7 @@ inline int run_plot_scan_tests() {
   HS_RUN(test_column_steady_lattice);
   HS_RUN(test_plot_steady_edge_matches_point_route);
   HS_RUN(test_column_source_basis_transport);
+  HS_RUN(test_reversing_edge_history);
   HS_RUN(test_column_uniform_color_preserves_age);
   HS_RUN(test_column_uniform_color_seam_registers);
   HS_RUN(test_column_capture_reads_vertex_paths);

@@ -266,6 +266,7 @@ public:
     store(0, history[0]);
     store(half, history[count - 1]);
     stationary_frame = history_stationary(history, count);
+    single_arc = count <= 2;
 #if HS_ENABLE_STRUCTURAL_AUDITS
     built = true;
 #endif
@@ -296,6 +297,7 @@ public:
       rows[2 * i] = pose.r0;
       rows[2 * i + 1] = pose.r1;
     }
+    single_arc = false;
     stationary_frame = true;
     for (int i = 0; i < 2 * half && stationary_frame; ++i) {
       const math::Vector &row = rows[i], &last = rows[2 * half + (i & 1)];
@@ -309,6 +311,10 @@ public:
   /** @brief Whether every pose of the built history equals its last.
    * @return True for a frame without rotation. */
   bool stationary() const { return stationary_frame; }
+
+  /** @brief Whether a single constant-rate rotation generated the table.
+   * @return True for a history with at most one interval. */
+  bool single_rotation() const { return single_arc; }
 
   /** @brief Distinct column times of the bound width.
    * @return Half the canvas width. */
@@ -368,6 +374,7 @@ private:
 
   math::Vector *rows = nullptr; ///< Two arena rows per entry, by time index.
   int half = 1;                 ///< Column times of the bound width.
+  bool single_arc = false;      ///< Built from at most one history interval.
   bool stationary_frame =
       true; ///< Every pose of the built history equals its last.
 #if HS_ENABLE_STRUCTURAL_AUDITS

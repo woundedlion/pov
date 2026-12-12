@@ -36,8 +36,8 @@ HS_O3_BEGIN
  * @param setup The canvas's column-walk constants.
  * @details Each arm pass walks, in the edge's travel order, the render-band
  * columns its plan bounds, each with the edge's endpoints evaluated on their
- * paths at the column's time and rotated by its pose, and stops where the lit
- * run ends. Samples sit at arc fractions k/N, where N is the edge's length in
+ * paths at the column's time and rotated by its pose, and walks through unlit
+ * gaps when the edge can reenter. Samples sit at arc fractions k/N, where N is the edge's length in
  * screen steps at that time, resolved locally when midpoint spacing exceeds
  * the bilinear footprint. A column plots the lattice points between
  * its two boundary meridians unweighted through the filter chain, so a moving
@@ -71,6 +71,8 @@ HS_HOT_INLINE void rasterize_column_edges_impl(
   const SweptEdgeCull<W> &cull = setup.cull;
   const auto &band = canvas.render_x_clip();
   ScratchScope draw_scope(scratch_arena_a);
+  const bool may_reenter =
+      poses && !poses->stationary() && !poses->single_rotation();
   source_positions = source_positions && poses;
   auto &frame = *scratch_arena_a.make<EdgeWorldsheet>();
   for (size_t edge = 0; edge < batch.count; ++edge) {
@@ -101,7 +103,8 @@ HS_HOT_INLINE void rasterize_column_edges_impl(
     if (radians == 0.0f && !local_lattice) {
       segments[0] = {0, 1, 1};
     } else {
-      segment_count = frame.plan<W>(direction, segments, local_lattice);
+      segment_count =
+          frame.plan<W>(direction, segments, local_lattice || may_reenter);
       int kept = 0;
       for (int i = 0; i < segment_count; ++i) {
         detail::ColumnSegment walk = segments[i];
@@ -169,7 +172,7 @@ HS_HOT_INLINE void rasterize_column_edges_impl(
         .velocity = velocity,
         .source_positions = source_positions,
         .chained = batch.chained,
-        .turning = local_lattice ||
+        .turning = local_lattice || may_reenter ||
                    (split && !(sense(frame.bases[0]) * sense(frame.bases[1]) >
                                4.0f * frame.deviation * frame.deviation)),
         .top_y = walk_top_y,
