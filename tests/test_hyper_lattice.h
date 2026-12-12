@@ -202,6 +202,17 @@ inline void test_edge_metrics() {
       ORIGIN, DIRECTION, 0, 1.0f, 0.5f, 0.25f, no_axis));
   HS_EXPECT_NEAR(no_axis.distance_sq, 0.0104f, 1e-6f);
   HS_EXPECT_EQ(no_axis.free_axis, uint8_t(0));
+
+  constexpr float SMALL = 0x1p-14f, LIMIT = 1.25f * SMALL;
+  const math::Vec4 narrow{{0, .5f, SMALL, SMALL}};
+  HS_EXPECT_FALSE(HL::edge_metric_4d_at_bounded(narrow, DIRECTION, 0, 0.0f,
+                                                LIMIT, LIMIT * LIMIT, hyper));
+  HS_EXPECT_FALSE(HL::edge_metric_4d_at_bounded<false>(
+      narrow, DIRECTION, 0, 0.0f, LIMIT, LIMIT * LIMIT, no_axis));
+  const math::Vec4 tie{{0, .25f, .25f, .25f}};
+  HS_EXPECT_TRUE(
+      HL::edge_metric_4d_at_bounded(tie, DIRECTION, 0, 0.0f, .5f, .25f, hyper));
+  HS_EXPECT_EQ(hyper.free_axis, uint8_t(1));
 }
 
 inline void test_so4_rotation() {

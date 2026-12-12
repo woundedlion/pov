@@ -210,23 +210,14 @@ edge_metric_4d_axes_bounded(const math::Vec4 &ray_origin,
   const float component0_sq = component0 * component0;
   const float component1_sq = component1 * component1;
   const float component2_sq = component2 * component2;
-  const float sum = component0_sq + component1_sq + component2_sq;
-  if constexpr (!NEED_AXIS) {
-    result = {sum - fmaxf(component0_sq, fmaxf(component1_sq, component2_sq)),
-              0};
-    return result.distance_sq < limit_sq;
-  }
-  float largest = component0_sq;
-  uint8_t free_axis = AXIS0;
-  if (component1_sq > largest) {
-    largest = component1_sq;
-    free_axis = AXIS1;
-  }
-  if (component2_sq > largest) {
-    largest = component2_sq;
-    free_axis = AXIS2;
-  }
-  result = {sum - largest, free_axis};
+  const float larger = fmaxf(component0_sq, component1_sq);
+  const float smaller = fminf(component0_sq, component1_sq);
+  uint8_t free_axis = 0;
+  if constexpr (NEED_AXIS)
+    free_axis = component2_sq > larger          ? AXIS2
+                : component1_sq > component0_sq ? AXIS1
+                                                : AXIS0;
+  result = {smaller + fminf(component2_sq, larger), free_axis};
   return result.distance_sq < limit_sq;
 }
 
