@@ -1232,133 +1232,8 @@ public:
         auto *runs = reinterpret_cast<BranchRunHeader *>(
             pool_buf + off + sizeof(BranchBlockHeader));
 
-        // Truncate started planned runs past frame_start_ticks while packing payload offsets.
-        if (!hdr->is_steered()) {
-          ScratchScope sc(scratch_arena_a);
-          const uint8_t live_cnt = hdr->run_count - base_drop;
-          bool any_truncated = false;
-          auto *run_starts =
-              scratch_arena_a.allocate_n<size_t>(live_cnt > 0u ? live_cnt : 1u);
-          auto *run_bytes =
-              scratch_arena_a.allocate_n<size_t>(live_cnt > 0u ? live_cnt : 1u);
-          const size_t node_bytes =
-              hdr->is_scan() ? sizeof(BranchScanNode) : sizeof(BranchPlotNode);
-          size_t cur_pay =
-              sizeof(BranchBlockHeader) +
-              static_cast<size_t>(live_cnt) * sizeof(BranchRunHeader);
-          for (uint8_t r = base_drop; r < hdr->run_count; ++r) {
-            BranchRunHeader &rh = runs[r - base_drop];
-            run_starts[r - base_drop] = cur_pay;
-            size_t r_sz = 0u;
-            if (hdr->is_scan()) {
-              const auto *grp = reinterpret_cast<const BranchScanGroupRecord *>(
-                  pool_buf + off + cur_pay);
-              r_sz += detail::scan_group_bytes(grp->joined_cap);
-            }
-            r_sz += static_cast<size_t>(rh.node_count) * node_bytes;
-            run_bytes[r - base_drop] = r_sz;
-            cur_pay += r_sz;
-          }
-
-          auto *keep_counts = scratch_arena_a.allocate_n<uint8_t>(
-              live_cnt > 0u ? live_cnt : 1u);
-          for (uint8_t r = base_drop; r < hdr->run_count; ++r) {
-            BranchRunHeader &rh = runs[r - base_drop];
-            keep_counts[r - base_drop] = rh.node_count;
-            rh.gen_and_flags =
-                static_cast<uint8_t>(rh.gen_and_flags & ~BRANCH_RUN_COUNTED);
-            if (r < hdr->retired_count || rh.is_dead())
-              continue;
-            const uint32_t r_start = hdr->base_time + rh.start_offset;
-            if (r_start > frame_start_ticks) {
-              rh.gen_and_flags |= BRANCH_RUN_DEAD;
-              continue;
-            }
-            if (rh.node_count > 1u) {
-              const uint32_t unit = rh.time_unit_q8();
-              uint32_t cur_birth = r_start;
-              const RunNodes nodes = run_nodes(*hdr, run_starts[r - base_drop]);
-              for (uint8_t k = 0u; k < rh.node_count; ++k) {
-                cur_birth += static_cast<uint32_t>(nodes.hop(k)) * unit;
-                if (cur_birth > frame_start_ticks) {
-                  // Keep in-progress hop k; cancel subsequent nodes.
-                  const uint8_t keep_n = static_cast<uint8_t>(k + 1u);
-                  if (keep_n < rh.node_count) {
-                    keep_counts[r - base_drop] = keep_n;
-                    any_truncated = true;
-                  }
-                  break;
-                }
-              }
-            }
-          }
-
-          if (any_truncated) {
-            size_t dst_pay =
-                sizeof(BranchBlockHeader) +
-                static_cast<size_t>(live_cnt) * sizeof(BranchRunHeader);
-            for (uint8_t r = base_drop; r < hdr->run_count; ++r) {
-              const uint8_t lr = r - base_drop;
-              BranchRunHeader &rh = runs[lr];
-              const uint8_t old_count = rh.node_count;
-              const size_t trimmed_nodes =
-                  static_cast<size_t>(old_count - keep_counts[lr]) * node_bytes;
-              const size_t new_r_sz = run_bytes[lr] - trimmed_nodes;
-              if (dst_pay != run_starts[lr]) {
-                std::memmove(pool_buf + off + dst_pay,
-                             pool_buf + off + run_starts[lr], new_r_sz);
-              }
-              rh.node_count = keep_counts[lr];
-              if (hdr->is_scan() && rh.node_count > 0u &&
-                  keep_counts[lr] < old_count) {
-                const auto *grp =
-                    reinterpret_cast<const BranchScanGroupRecord *>(
-                        pool_buf + off + dst_pay);
-                const size_t n_base =
-                    dst_pay + detail::scan_group_bytes(grp->joined_cap);
-                const uint8_t last_idx =
-                    static_cast<uint8_t>(rh.node_count - 1u);
-                BranchScanNode last_sn{};
-                std::memcpy(&last_sn,
-                            pool_buf + off + n_base +
-                                static_cast<size_t>(last_idx) *
-                                    sizeof(BranchScanNode),
-                            sizeof(BranchScanNode));
-                if (!last_sn.base.member_end()) {
-                  // Planned Scan runs start with a member end.
-                  BranchScanNode start_sn{};
-                  uint8_t start_idx = last_idx;
-                  do {
-                    --start_idx;
-                    std::memcpy(&start_sn,
-                                pool_buf + off + n_base +
-                                    static_cast<size_t>(start_idx) *
-                                        sizeof(BranchScanNode),
-                                sizeof(BranchScanNode));
-                  } while (!start_sn.base.member_end());
-                  const math::Vector start_p = start_sn.base.pos();
-                  const math::Vector end_p = last_sn.base.pos();
-                  const float arc =
-                      acosf(hs::clamp(math::dot(start_p, end_p), -1.0f, 1.0f));
-                  const float arc_unit =
-                      detail::decode_arc_unit(grp->arc_unit_code);
-                  float dummy_lo = 1e9f, dummy_hi = -1e9f;
-                  detail::store_scan_member_fields(
-                      last_sn,
-                      detail::scan_member_fields(start_p, end_p, dummy_lo,
-                                                 dummy_hi),
-                      arc, arc_unit);
-                  last_sn.base.set_member_end(true);
-                  std::memcpy(pool_buf + off + n_base +
-                                  static_cast<size_t>(last_idx) *
-                                      sizeof(BranchScanNode),
-                              &last_sn, sizeof(BranchScanNode));
-                }
-              }
-              dst_pay += new_r_sz;
-            }
-          }
-        }
+        if (!hdr->is_steered())
+          truncate_planned_runs(off, *hdr);
 
         uint32_t new_end = hdr->base_time;
         for (uint8_t r = hdr->retired_count; r < hdr->run_count; ++r) {
@@ -1936,6 +1811,131 @@ private:
     for (uint8_t i = 0; i < count; ++i)
       units += nodes.hop(i);
     return units;
+  }
+
+  HS_FLASH_MEMBER void truncate_planned_runs(size_t off,
+                                             BranchBlockHeader &hdr) {
+    const uint8_t base_drop = hdr.dropped_count;
+    auto *runs = reinterpret_cast<BranchRunHeader *>(pool_buf + off +
+                                                     sizeof(BranchBlockHeader));
+    ScratchScope sc(scratch_arena_a);
+    const uint8_t live_cnt = hdr.run_count - base_drop;
+    bool any_truncated = false;
+    auto *run_starts =
+        scratch_arena_a.allocate_n<size_t>(live_cnt > 0u ? live_cnt : 1u);
+    auto *run_bytes =
+        scratch_arena_a.allocate_n<size_t>(live_cnt > 0u ? live_cnt : 1u);
+    const size_t node_bytes =
+        hdr.is_scan() ? sizeof(BranchScanNode) : sizeof(BranchPlotNode);
+    size_t cur_pay = sizeof(BranchBlockHeader) +
+                     static_cast<size_t>(live_cnt) * sizeof(BranchRunHeader);
+    for (uint8_t r = base_drop; r < hdr.run_count; ++r) {
+      BranchRunHeader &rh = runs[r - base_drop];
+      run_starts[r - base_drop] = cur_pay;
+      size_t r_sz = 0u;
+      if (hdr.is_scan()) {
+        const auto *grp = reinterpret_cast<const BranchScanGroupRecord *>(
+            pool_buf + off + cur_pay);
+        r_sz += detail::scan_group_bytes(grp->joined_cap);
+      }
+      r_sz += static_cast<size_t>(rh.node_count) * node_bytes;
+      run_bytes[r - base_drop] = r_sz;
+      cur_pay += r_sz;
+    }
+
+    auto *keep_counts =
+        scratch_arena_a.allocate_n<uint8_t>(live_cnt > 0u ? live_cnt : 1u);
+    for (uint8_t r = base_drop; r < hdr.run_count; ++r) {
+      BranchRunHeader &rh = runs[r - base_drop];
+      keep_counts[r - base_drop] = rh.node_count;
+      rh.gen_and_flags =
+          static_cast<uint8_t>(rh.gen_and_flags & ~BRANCH_RUN_COUNTED);
+      if (r < hdr.retired_count || rh.is_dead())
+        continue;
+      const uint32_t r_start = hdr.base_time + rh.start_offset;
+      if (r_start > frame_start_ticks) {
+        rh.gen_and_flags |= BRANCH_RUN_DEAD;
+        continue;
+      }
+      if (rh.node_count > 1u) {
+        const uint32_t unit = rh.time_unit_q8();
+        uint32_t cur_birth = r_start;
+        const RunNodes nodes = run_nodes(hdr, run_starts[r - base_drop]);
+        for (uint8_t k = 0u; k < rh.node_count; ++k) {
+          cur_birth += static_cast<uint32_t>(nodes.hop(k)) * unit;
+          if (cur_birth > frame_start_ticks) {
+            // Keep in-progress hop k; cancel subsequent nodes.
+            const uint8_t keep_n = static_cast<uint8_t>(k + 1u);
+            if (keep_n < rh.node_count) {
+              keep_counts[r - base_drop] = keep_n;
+              any_truncated = true;
+            }
+            break;
+          }
+        }
+      }
+    }
+
+    if (any_truncated) {
+      size_t dst_pay = sizeof(BranchBlockHeader) +
+                       static_cast<size_t>(live_cnt) * sizeof(BranchRunHeader);
+      for (uint8_t r = base_drop; r < hdr.run_count; ++r) {
+        const uint8_t lr = r - base_drop;
+        BranchRunHeader &rh = runs[lr];
+        const uint8_t old_count = rh.node_count;
+        const size_t trimmed_nodes =
+            static_cast<size_t>(old_count - keep_counts[lr]) * node_bytes;
+        const size_t new_r_sz = run_bytes[lr] - trimmed_nodes;
+        if (dst_pay != run_starts[lr]) {
+          std::memmove(pool_buf + off + dst_pay,
+                       pool_buf + off + run_starts[lr], new_r_sz);
+        }
+        rh.node_count = keep_counts[lr];
+        if (hdr.is_scan() && rh.node_count > 0u &&
+            keep_counts[lr] < old_count) {
+          const auto *grp = reinterpret_cast<const BranchScanGroupRecord *>(
+              pool_buf + off + dst_pay);
+          const size_t n_base =
+              dst_pay + detail::scan_group_bytes(grp->joined_cap);
+          const uint8_t last_idx = static_cast<uint8_t>(rh.node_count - 1u);
+          BranchScanNode last_sn{};
+          std::memcpy(&last_sn,
+                      pool_buf + off + n_base +
+                          static_cast<size_t>(last_idx) *
+                              sizeof(BranchScanNode),
+                      sizeof(BranchScanNode));
+          if (!last_sn.base.member_end()) {
+            // Planned Scan runs start with a member end.
+            BranchScanNode start_sn{};
+            uint8_t start_idx = last_idx;
+            do {
+              --start_idx;
+              std::memcpy(&start_sn,
+                          pool_buf + off + n_base +
+                              static_cast<size_t>(start_idx) *
+                                  sizeof(BranchScanNode),
+                          sizeof(BranchScanNode));
+            } while (!start_sn.base.member_end());
+            const math::Vector start_p = start_sn.base.pos();
+            const math::Vector end_p = last_sn.base.pos();
+            const float arc =
+                acosf(hs::clamp(math::dot(start_p, end_p), -1.0f, 1.0f));
+            const float arc_unit = detail::decode_arc_unit(grp->arc_unit_code);
+            float dummy_lo = 1e9f, dummy_hi = -1e9f;
+            detail::store_scan_member_fields(
+                last_sn,
+                detail::scan_member_fields(start_p, end_p, dummy_lo, dummy_hi),
+                arc, arc_unit);
+            last_sn.base.set_member_end(true);
+            std::memcpy(pool_buf + off + n_base +
+                            static_cast<size_t>(last_idx) *
+                                sizeof(BranchScanNode),
+                        &last_sn, sizeof(BranchScanNode));
+          }
+        }
+        dst_pay += new_r_sz;
+      }
+    }
   }
 
   HS_FLASH_MEMBER uint32_t run_end_q8(const BranchBlockHeader &block,
