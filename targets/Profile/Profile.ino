@@ -178,6 +178,15 @@ template <int W, int H> class ProfiledEffect : public HS_PROFILE_TARGET<W, H> {
 public:
   ProfiledEffect() {
     hs::CycleCounter::reset_all();
+#ifdef HS_PLOT_COUNTS
+    hs::g_plot_counts.reset();
+#endif
+#ifdef HS_PROFILE_PLOT_RENDER_COUNTS
+    hs::g_plot_render_counts.reset();
+#endif
+#ifdef HS_PROFILE_PLOT_STALLS
+    hs::g_plot_stalls.reset();
+#endif
     buffer_wait = hs::CycleCounter::find_suffix("_buffer_wait");
     capture_isr_stats();
   }
