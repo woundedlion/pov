@@ -325,6 +325,21 @@ inline void test_uncertain_clearance_progress() {
   HS_EXPECT_TRUE(!result.has_surface);
   HS_EXPECT_GT(result.counters.refinements, 0);
   HS_EXPECT_LT(result.counters.refinements, limits.max_refinements);
+
+  struct UncertainPlane {
+    Raycast::QueryCapabilities capabilities() const {
+      return {true, true, true, 0.09375f};
+    }
+    Raycast::QuerySample sample(const math::Vector &p) const {
+      const float field = 0.21875f - p.x;
+      return {field, 0.0f, fabsf(field) <= capabilities().error};
+    }
+  };
+  limits.position_tolerance = 0.125f;
+  const Raycast::Ray ray{math::Vector(), math::Vector(1, 0, 0), {0, 1}};
+  const auto hit = Raycast::surface_search(UncertainPlane{}, ray, {}, limits);
+  HS_EXPECT_TRUE(hit.has_surface);
+  HS_EXPECT_NEAR(hit.contribution.t, 0.21875f, limits.position_tolerance);
 }
 
 /** @brief Invalid clearance and unresolved zero-width signs never produce a surface. */

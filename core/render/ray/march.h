@@ -271,7 +271,9 @@ HS_HOT_FLASH_MEMBER TraceResult surface_search(const Query &query,
     ++result.counters.refinements;
     if (!evaluate(probe_t, probe))
       return false;
-    if (probe.boundary || ((probe.field < 0.0f) != inside))
+    if (probe.boundary)
+      return emit(probe_t, probe);
+    if ((probe.field < 0.0f) != inside)
       return emit(t + (probe_t - t) * 0.5f, probe);
     t = probe_t;
     sample = probe;
