@@ -188,16 +188,18 @@ class ShellGateTests(unittest.TestCase):
         self.assertNotEqual(empty.returncode, 0)
         self.assertIn("no shell files selected", empty.stdout)
         (self.root / "selected.sh").write_text("#!/bin/sh\nexit 0\n", encoding="utf-8", newline="\n")
-        self.git("add", "--", "selected.sh")
+        (self.root / "café.sh").write_text("#!/bin/sh\nexit 0\n", encoding="utf-8", newline="\n")
+        self.git("add", "--", "selected.sh", "café.sh")
         self.stub("shellcheck", "printf '%s\\n' \"$*\"; exit 9")
         bad = self.gate("shellcheck_gate.sh")
         self.assertNotEqual(bad.returncode, 0)
         self.assertIn("selected.sh", bad.stdout)
+        self.assertIn("café.sh", bad.stdout)
 
     def test_composite_steps_are_isolated_and_unsupported_scalars_fail(self):
         require_tool(self, "shellcheck")
         (self.root / "selected.sh").write_text("#!/bin/sh\nexit 0\n", encoding="utf-8", newline="\n")
-        action = self.root / ".github/actions/fixture/action.yml"
+        action = self.root / ".github/actions/café/action.yml"
         action.parent.mkdir(parents=True)
         self.git("add", "--", "selected.sh")
         for run, diagnostic in (('|\n        echo ok', None),
@@ -209,7 +211,7 @@ class ShellGateTests(unittest.TestCase):
                               '        value=ok; echo "$value"\n'
                               '    - shell: sh\n      run: ' + run + '\n',
                               encoding="utf-8", newline="\n")
-            self.git("add", "--", ".github/actions/fixture/action.yml")
+            self.git("add", "--", ".github/actions/café/action.yml")
             result = self.gate("shellcheck_gate.sh")
             if diagnostic is None:
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)

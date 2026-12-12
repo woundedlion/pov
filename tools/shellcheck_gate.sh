@@ -16,23 +16,23 @@ scratch=$(mktemp -d)
 tmp=$scratch/files
 trap 'rm -rf -- "$scratch"' EXIT
 
-git ls-files > "$scratch/tracked"
-grep -E '\.sh$|^\.githooks/' "$scratch/tracked" > "$tmp" || [[ $? == 1 ]]
+git ls-files -z > "$scratch/tracked"
+grep -zE '\.sh$|^\.githooks/' "$scratch/tracked" > "$tmp" || [[ $? == 1 ]]
 
 if [ ! -s "$tmp" ]; then
   echo "no shell files selected -- the shell path list is broken"
   exit 1
 fi
 
-tr '\n' '\0' < "$tmp" | xargs -0 shellcheck -x
+xargs -0 shellcheck -x < "$tmp"
 
-git ls-files -- '.github/actions/*/action.yml' '.github/actions/*/action.yaml' > "$scratch/actions"
+git ls-files -z -- '.github/actions/*/action.yml' '.github/actions/*/action.yaml' > "$scratch/actions"
 if [ ! -s "$scratch/actions" ]; then
   echo "no composite actions selected -- the action path list is broken" >&2
   exit 1
 fi
 
-while IFS= read -r action; do
+while IFS= read -r -d '' action; do
   awk -v directory="$scratch" -v action="$action" '
     function finish() {
       if (!has_run) return

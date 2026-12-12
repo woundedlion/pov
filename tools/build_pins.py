@@ -249,7 +249,7 @@ SHARED_LITERALS = {
 # Patterns for literals shared across build tools.
 SHARED_LITERAL_USES = (
     (r"core\.whitespace=([^\s]+)", "whitespace-rules"),
-    (r"grep -E '(\\\.sh[^']*)'", "shell-selection"),
+    (r"grep -z?E '(\\\.sh[^']*)'", "shell-selection"),
     (r"grep -z?vE '([^']*)'", "format-exclude"),
     (r"git ls-files -z -- ('\*\.h'(?: '\*\.\w+')*)", "format-globs"),
     # Anchored on the extension alternation's own opening, so an unrelated
