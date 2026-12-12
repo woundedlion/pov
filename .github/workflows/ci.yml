@@ -978,7 +978,7 @@ jobs:
 
   render-hash-report:
     name: Render-hash report (non-blocking)
-    # Report only: CI green tolerates every outcome of this job.
+    continue-on-error: true
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
