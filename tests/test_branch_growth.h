@@ -1391,10 +1391,33 @@ inline void test_fork_count_released_when_root_retires() {
   HS_EXPECT_EQ(sim.stats().growing_chains, static_cast<uint32_t>(live_tips));
 }
 
+/** @brief A full event heap rejects a planned root before publishing its block. */
+inline void test_planned_spawn_requires_event_slot() {
+  OwnedSim<BranchGrowth<144, 65536, 16, 6, 10>> owned;
+  BranchingParams p{};
+  p.growth_mode = BranchGrowthMode::BURST;
+  p.root_layout = BranchRootLayout::SCATTER;
+  p.seeds = 6;
+  p.span_arc = 1.0f;
+  p.interval_jitter = 0.0f;
+  p.subdivisions = 2;
+  p.fork_depth = 1;
+  p.midpoint_fork = 1.0f;
+  p.steering_mode = Animation::BranchSteeringMode::DEFLECT;
+  p.noise_type = BranchNoiseType::NONE;
+  owned.sim->regrow(p);
+  const auto &stats = owned.sim->stats();
+  HS_EXPECT_EQ(stats.dropped_spawns, 1u);
+  HS_EXPECT_EQ(stats.dropped_events, 1u);
+  HS_EXPECT_EQ(stats.active_tips, 5u);
+  HS_EXPECT_EQ(stats.live_blocks, 5u);
+}
+
 inline int run_branch_growth_tests() {
   hs_test::ModuleFixture fixture("branch_growth");
   HS_RUN(test_workbench_preset_capacity);
   HS_RUN(test_storage_sizes);
+  HS_RUN(test_planned_spawn_requires_event_slot);
   HS_RUN(test_steered_side_shoots_honor_tip_limit);
   HS_RUN(test_octahedral_round_trip);
   HS_RUN(test_event_total_order);

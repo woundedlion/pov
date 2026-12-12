@@ -3972,6 +3972,12 @@ private:
     const bool is_planned = (params.subdivisions > 0u) || launch.fixed_end;
 
     if (is_planned) {
+      if (event_count >= static_cast<uint32_t>(EVENT_CAP)) {
+        ++stats_data.dropped_events;
+        ++stats_data.dropped_spawns;
+        free_tip(tip_idx);
+        return;
+      }
       const math::Vector end_p =
           launch.fixed_end
               ? *launch.fixed_end
@@ -4017,11 +4023,8 @@ private:
           (launch.is_relay_leader ? BranchTip::FLAG_IS_RELAY_LEADER : 0u));
       ++growing_chain_count;
 
-      if (!push_event({end_q8, serial, tip_idx,
-                       static_cast<uint8_t>(BranchEventKind::CHAIN_END), 0u})) {
-        free_tip(tip_idx);
-        ++stats_data.dropped_spawns;
-      }
+      push_event({end_q8, serial, tip_idx,
+                  static_cast<uint8_t>(BranchEventKind::CHAIN_END), 0u});
       auto *blk = block_at(slot);
       if (blk->run_count > 1u)
         post_next_block_event(*blk, launch.start_q8, 0u, 0u, true);
