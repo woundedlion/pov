@@ -190,6 +190,15 @@ class ExportNetlistTests(unittest.TestCase):
             kicad_common.require_annotated_export(
                 subprocess.CompletedProcess([], 0, stdout="", stderr=""), "board.sch")
 
+    def test_implicit_unit_one_matches_explicit_spellings(self):
+        for unit in ("1", "01"):
+            schematic = ('(kicad_sch (symbol (property "Reference" "U1")) '
+                         f'(symbol (property "Reference" "U1") (unit {unit})))')
+            with mock.patch("builtins.open", mock.mock_open(read_data=schematic)), \
+                    self.assertRaisesRegex(SystemExit, "duplicate"):
+                kicad_common.require_annotated_export(
+                    subprocess.CompletedProcess([], 0, stdout="", stderr=""), "board.sch")
+
     def test_rejects_duplicate_ref_and_unit(self):
         schematic = '(kicad_sch (symbol (property "Reference" "#PWR001") (unit 1)) (symbol (property "Reference" "#PWR001") (unit 1)))'
         with mock.patch("builtins.open", mock.mock_open(read_data=schematic)), \

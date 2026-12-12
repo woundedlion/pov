@@ -271,7 +271,7 @@ def require_annotated_export(result, sch):
         if not isinstance(symbol, list) or symbol[0] != "symbol":
             continue
         ref = property_value(symbol, "Reference", "")
-        identity = (ref, tuple(sexp.val(symbol, "unit", [])))
+        identity = (ref, int(sexp.val(symbol, "unit", [1])[0]))
         if not ref or ref.endswith("?") or ref in ("#PWR", "#FLG") or identity in seen:
             sys.exit(f"netlist export failed: unannotated or duplicate symbol {ref!r}")
         seen.add(identity)
