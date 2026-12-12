@@ -107,11 +107,7 @@ public:
   void plot(Canvas &cv, float x, float y, const Pixel &c, float age,
             float alpha) {
     splat.plot(x, y, c, age, alpha,
-               [&](float tx, float ty, const Pixel &tc, float tage,
-                   float talpha) HS_HOT_INLINE {
-                 pipeline.plot(cv, static_cast<int>(tx), static_cast<int>(ty),
-                               tc, tage, talpha);
-               });
+               Filter::Screen::detail::PixelTapPass{pipeline, cv});
   }
 
   /** @brief Plots one pixel.

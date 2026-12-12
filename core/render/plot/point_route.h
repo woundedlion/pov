@@ -457,11 +457,7 @@ private:
                     const math::Vector &end, const math::Vector &offset,
                     Shade &shade) {
     using Splat = Filter::Screen::AntiAlias<W, H>;
-    auto pass = [&](float x, float y, const Pixel &color, float age,
-                    float alpha) {
-      sink.plot(canvas, static_cast<int>(x), static_cast<int>(y), color, age,
-                alpha);
-    };
+    Filter::Screen::detail::PixelTapPass pass{sink, canvas};
     for_each_render_column<W>(
         canvas, 0, W, [&](int, int column, float t) HS_HOT_INLINE {
           const auto point =
@@ -529,11 +525,7 @@ private:
                                             const math::PixelCoords &b,
                                             int left, Shade &shade) const {
     using Splat = Filter::Screen::AntiAlias<W, H>;
-    auto pass = [&](float x, float y, const Pixel &color, float age,
-                    float alpha) HS_HOT_INLINE {
-      sink.plot(canvas, static_cast<int>(x), static_cast<int>(y), color, age,
-                alpha);
-    };
+    Filter::Screen::detail::PixelTapPass pass{sink, canvas};
     for (int tap = left; tap <= left + 1; ++tap) {
       const int column = math::fast_wrap(tap, W);
       const Color4 own = shade(Spacetime::SamplingSurface<W>::time(column));
@@ -700,11 +692,7 @@ private:
     constexpr float HALF = W / 2.0f;
     const float approach = HALF - dx;
     using Splat = Filter::Screen::AntiAlias<W, H>;
-    auto pass = [&](float x, float y, const Pixel &color, float age,
-                    float alpha) HS_HOT_INLINE {
-      sink.plot(canvas, static_cast<int>(x), static_cast<int>(y), color, age,
-                alpha);
-    };
+    Filter::Screen::detail::PixelTapPass pass{sink, canvas};
     if (fabsf(approach) < 1e-6f)
       return;
     // |x(t(column)) - column| < 1 is the complete linear splat support.
