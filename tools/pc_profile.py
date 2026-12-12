@@ -111,6 +111,9 @@ def parse_dump(lines):
             if m.group(1) != "1":
                 raise DumpError(f"unsupported pc profile version {m.group(1)}")
             dump = Dump(parse_fields(m.group(2), HEADER_KEYS), {}, [])
+            width = dump.header["bin_bytes"]
+            if not 2 <= width <= 65536 or width & (width - 1):
+                raise DumpError(f"invalid bin_bytes: {width}")
             continue
         if dump is None or ended:
             continue

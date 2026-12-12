@@ -61,6 +61,13 @@ class ParseDump(unittest.TestCase):
         self.assertEqual(dump.bins, BINS)
         self.assertEqual(dump.render, 500)
 
+    def test_bin_width_matches_the_sampler_range_and_alignment(self):
+        for width in (0, 1, 3, 131072):
+            with self.subTest(width=width), self.assertRaisesRegex(pc.DumpError, "bin_bytes"):
+                pc.parse_dump(dump_lines(header=HEADER.replace("bin_bytes=16", f"bin_bytes={width}")))
+        for width in (2, 65536):
+            pc.parse_dump(dump_lines(header=HEADER.replace("bin_bytes=16", f"bin_bytes={width}")))
+
     def test_rejects_incomplete_or_inconsistent_dumps(self):
         cases = {
             "no pc profile dump": [line for line in dump_lines()
