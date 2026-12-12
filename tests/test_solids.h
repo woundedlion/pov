@@ -644,6 +644,7 @@ inline void test_islamic_recipes_are_morph_feasible() {
     size_t n =
         Solids::expand_to_primitives(*e.recipe, lowered, MAX_LOWERED_STEPS);
     HS_EXPECT_EQ(n, Solids::lowered_step_count(*e.recipe));
+    HS_EXPECT_GT(n, 0u);
     for (size_t i = 0; i < n; ++i) {
       if (!Solids::is_morphable_step(lowered[i]))
         std::printf("  [morph feasibility] %s: lowered step %zu "

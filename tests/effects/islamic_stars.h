@@ -128,7 +128,7 @@ struct IslamicBuildProbe {
                                                       effect.build_step_chain,
                                                       IS::MAX_BUILD_STEPS)
                        : 0;
-      bool morphable = true;
+      bool morphable = effect.build_step_count != 0;
       for (size_t k = 0; k < effect.build_step_count; ++k)
         morphable &= Solids::is_morphable_step(effect.build_step_chain[k]);
       frames += IS::PRESET_DWELL_FRAMES +
@@ -440,6 +440,24 @@ inline void test_islamicstars_seed_sprite_fade_in() {
   effect.draw_frame();
   effect.advance_display();
   HS_EXPECT_TRUE(IslamicBuildProbe::build_active(effect));
+}
+
+/** @brief A seed-only recipe displays the whole cube through fade-in. */
+inline void test_islamicstars_seed_only_recipe() {
+  using P = IslamicBuildProbe;
+  reset_globals();
+  const Solids::Recipe recipe{1, nullptr, 0};
+  const Solids::Entry entry{"cube_seed", Solids::Platonic::cube,
+                            Solids::Category::COMPLEX, &recipe};
+  P::IS effect;
+  effect.init();
+  P::spawn_entry(effect, entry);
+  for (int frame = 0; frame <= P::sprite_fade_frames(); ++frame) {
+    effect.draw_frame();
+    effect.advance_display();
+    HS_EXPECT_FALSE(P::build_active(effect));
+  }
+  HS_EXPECT_EQ(P::slot_faces(effect, P::front_slot(effect)), 6u);
 }
 
 /** @brief A Burst edit takes effect at the next spawn. */

@@ -775,7 +775,7 @@ private:
     const auto count =
         Builder::admitted_steps(*recipe, {build_step_chain, MAX_BUILD_STEPS});
     if (!count) {
-      hs::log("IslamicStars: %s has an unsweepable step, generating whole",
+      hs::log("IslamicStars: %s has no sweepable recipe, generating whole",
               entry.name);
       return nullptr;
     }

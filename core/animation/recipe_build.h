@@ -248,12 +248,14 @@ protected:
   /** @brief Lowers a recipe and checks that each primitive supports a morph.
    * @param recipe Authored recipe.
    * @param chain Storage for the lowered steps.
-   * @return Lowered step count, or no value if a step cannot be swept. */
+   * @return Number of steps, or no value for empty or unsweepable chains. */
   static constexpr std::optional<size_t>
   admitted_steps(const Solids::Recipe &recipe,
                  std::span<Solids::OpStep> chain) {
     const size_t count =
         Solids::expand_to_primitives(recipe, chain.data(), chain.size());
+    if (count == 0)
+      return std::nullopt;
     for (size_t k = 0; k < count; ++k)
       if (!Solids::is_morphable_step(chain[k]))
         return std::nullopt;
