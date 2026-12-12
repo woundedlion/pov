@@ -132,6 +132,21 @@ class ReferenceTransactionHook(unittest.TestCase):
         self.assertEqual(self.hook(line).returncode, 0)
         self.assertFalse(self.token.exists())
 
+    def test_failed_token_removal_refuses_the_rewind(self):
+        self.token.write_text("ANY", encoding="utf-8")
+        remover = self.repo / "rm"
+        remover.write_text("#!/bin/sh\nexit 1\n", encoding="utf-8", newline="\n")
+        remover.chmod(0o755)
+        done = subprocess.run(
+            ["sh", "-c", 'PATH="$PWD:$PATH"; exec sh "$1" prepared', "fixture", HOOK.as_posix()],
+            cwd=self.repo, env=isolated_env(), capture_output=True,
+            input=f"{self.one} {self.base} {MASTER}\n".encode())
+        self.assertEqual(done.returncode, 1)
+        self.assertIn(b"cannot consume", done.stderr)
+        self.assertTrue(self.token.exists())
+        self.assertIn("REFUSED master", self.log_text())
+        self.assertNotIn("OVERRIDE", self.log_text())
+
     def test_any_token_authorizes_a_rewind(self):
         self.token.write_text("ANY", encoding="utf-8")
         self.assertEqual(self.hook(f"{self.one} {self.base} {MASTER}").returncode, 0)

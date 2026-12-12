@@ -55,7 +55,11 @@ while read -r old new ref; do
 	esac
 
 	if [ "$granted" = 1 ]; then
-		rm -f "$tokfile"
+		if ! rm "$tokfile"; then
+			echo "$ts REFUSED master $cur -> $new (token removal failed)" >> "$logfile"
+			echo "reference-transaction: REFUSED master update, cannot consume $tokfile." >&2
+			exit 1
+		fi
 		echo "$ts OVERRIDE master $cur -> $new (token=$tok)" >> "$logfile"
 		continue
 	fi
