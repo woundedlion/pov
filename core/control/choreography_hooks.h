@@ -77,6 +77,7 @@ struct Signature<ReturnT (Owner::*)(Args...) const noexcept>
  * @tparam Kind Customization point.
  * @tparam Function Static or member function pointer. */
 template <ChoreographyHook Kind, auto Function> struct HookBinding {
+  static_assert(Function != nullptr, "choreography hooks: null binding");
   static constexpr ChoreographyHook KIND = Kind; ///< Customization point.
   static constexpr auto FUNCTION = Function;     ///< Bound function pointer.
   using Signature =

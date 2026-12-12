@@ -82,7 +82,11 @@ struct HookFixture : ChoreographedEffect<HookFixture, HookParams> {
 #ifdef HS_HOOK_DUPLICATE
         Control::HookBinding<Hook::FINISH_BLEND, &HookFixture::finish_blend>,
 #endif
-#ifndef HS_HOOK_FADE_NO_OPACITY
+#ifdef HS_HOOK_NULL_OPACITY
+        Control::HookBinding<Hook::PRESET_OPACITY,
+                             static_cast<void (HookFixture::*)(float)>(
+                                 nullptr)>,
+#elif !defined(HS_HOOK_FADE_NO_OPACITY)
         Control::HookBinding<Hook::PRESET_OPACITY,
                              &HookFixture::set_preset_opacity>,
 #endif

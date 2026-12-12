@@ -81,6 +81,7 @@ elseif(GROUP STREQUAL "hooks")
     -DHS_HOOK_INHERITED_DEFAULT)
   check_hooks("choreography hooks: bound inherited default"
     -DHS_HOOK_VALIDATION_DEFAULT)
+  check_hooks("choreography hooks: null binding" -DHS_HOOK_NULL_OPACITY)
   check_hooks("choreography hooks: duplicate binding" -DHS_HOOK_DUPLICATE)
   check_hooks("choreography hooks: declaration owner mismatch"
     -DHS_HOOK_FACTORY_TYPO)
