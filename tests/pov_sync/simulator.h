@@ -1109,6 +1109,26 @@ inline void test_sim_bench_missed_epoch() {
   HS_EXPECT_FALSE(peer.trapped);
 }
 
+/** @brief A leading edge before a reboot beacon cannot publish a shifted identity. */
+inline void test_sim_reboot_shifted_beacon() {
+  const Config cfg = shipping_config(18);
+  const int32_t PPM[2] = {0, 0};
+  Sim sim(cfg, 2, PPM);
+  SyncBoardTestAccess::select_boot_effect(sim.boards[0].board, 17);
+  sim.run_revs(12.0);
+  auto &peer = sim.boards[1];
+  peer.reboot(Sim::local_now(peer, sim.g));
+  sim.inject_emi(17 * REV + 67ull * COL, 1);
+  sim.run_revs(9.0);
+  HS_EXPECT_EQ(peer.board.build_word(), 0u);
+  HS_EXPECT_FALSE(content(peer.board).identity_known);
+  HS_EXPECT_FALSE(peer.live);
+  HS_EXPECT_EQ(peer.board.telemetry_snapshot().beacons_rejected, 1u);
+  HS_EXPECT_TRUE(
+      sim.run_until([&](Sim &) { return peer.live; }, cfg.rejoin_budget_revs));
+  HS_EXPECT_EQ(peer.live_index, 17);
+}
+
 // ── Scenario: mid-show reboot — fail-dark, rejoin at correct effect ─────────
 
 /**

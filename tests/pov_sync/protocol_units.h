@@ -796,7 +796,8 @@ inline void test_beacon_partial_frame_ages_out() {
   // A complete frame from column 90 on.
   uint8_t d[5];
   encode_beacon_digits(2, 3, d);
-  feed_beacon_train(board, cfg, col, 1000u + 90u * col, d);
+  const auto end = feed_beacon_train(board, cfg, col, 1000u + 90u * col, d);
+  board.tick(end + cfg.acquire_quiet_cycles(), nullptr);
   HS_EXPECT_EQ(board.telemetry_snapshot().beacons_ok, 1u);
   // The aged-out partial is a dropped frame and counts as one.
   HS_EXPECT_EQ(board.telemetry_snapshot().beacons_rejected, 1u);
@@ -915,7 +916,8 @@ inline void test_beacon_out_of_range_index_rejected() {
   auto feed_frame = [&](int32_t index, uint32_t start) {
     uint8_t d[5];
     encode_beacon_digits(index, 3, d);
-    feed_beacon_train(board, cfg, col, start, d);
+    const auto end = feed_beacon_train(board, cfg, col, start, d);
+    board.tick(end + cfg.acquire_quiet_cycles(), nullptr);
   };
 
   // Index 9 encodes and checksums cleanly, but the roster ends at 3.

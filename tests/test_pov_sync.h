@@ -75,6 +75,7 @@ inline int run_pov_sync_tests() {
   HS_RUN(test_sim_reboot, test_config());
   HS_RUN(test_shipping_rejoin_bound);
   HS_RUN(test_sim_reboot, shipping_config());
+  HS_RUN(test_sim_reboot_shifted_beacon);
   HS_RUN(test_sim_forged_burst);
   HS_RUN(test_sim_epoch_repeat_lockstep);
   HS_RUN(test_sim_rev_resync);

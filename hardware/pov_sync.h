@@ -204,14 +204,21 @@ public:
     TickActions a{};
     if (burst) {
       handle_burst(*burst, a);
-    } else if (acquire_symbol != Symbol::INVALID &&
+    } else if (quiet_action != QuietAction::NONE &&
                (now - prev_burst_end) >=
                    protocol_config.acquire_quiet_cycles() &&
                static_cast<int32_t>(now - prev_burst_end) > 0 &&
                edge_mailbox_empty()) {
-      const Symbol sym = acquire_symbol;
-      acquire_symbol = Symbol::INVALID;
-      accept_boundary(sym, acquire_first_cycles, a);
+      if (quiet_action == QuietAction::JOIN) {
+        content_tracker.identity_known = true;
+        content_tracker.effect_index = join_index;
+        content_tracker.rev_in_effect = join_rev;
+        saturating_increment(telemetry_counters.beacons_ok);
+        publish_build(join_index);
+      } else {
+        accept_boundary(acquire_symbol, acquire_first_cycles, a);
+      }
+      quiet_action = QuietAction::NONE;
     }
 
     // Isolated wire noise costs at most one fallback strike per half-revolution.
@@ -382,6 +389,8 @@ private:
     last_rendered_x = -1;
     halves_since_snap = 0;
     have_prev_burst = false;
+    quiet_action = QuietAction::NONE;
+    join_index = join_rev = 0;
     acquire_symbol = Symbol::INVALID;
     acquire_first_cycles = 0;
     prev_burst_end = 0;
@@ -454,6 +463,9 @@ private:
    * @param a In/out: tick actions updated with any resulting flip.
    */
   void handle_burst(const BurstSnapshot &s, TickActions &a) {
+    if (quiet_action == QuietAction::JOIN)
+      saturating_increment(telemetry_counters.beacons_rejected);
+    quiet_action = QuietAction::NONE;
     const bool had_prev = have_prev_burst;
     const uint32_t prev_end = prev_burst_end;
     prev_burst_end = s.last_cycles;
@@ -483,8 +495,6 @@ private:
         return;
       }
     } else {
-      acquire_symbol = Symbol::INVALID;
-      // A following digit cancels the pending boundary candidate.
       if (had_prev && (s.first_cycles - prev_end) <
                           protocol_config.acquire_quiet_cycles()) {
         handle_beacon_burst(s);
@@ -502,6 +512,7 @@ private:
       return;
     }
     if (fly.lock() == LockState::ACQUIRE) {
+      quiet_action = QuietAction::BOUNDARY;
       acquire_symbol = sym;
       acquire_first_cycles = s.first_cycles;
       return;
@@ -563,15 +574,16 @@ private:
       saturating_increment(telemetry_counters.beacons_rejected);
       return;
     }
-    saturating_increment(telemetry_counters.beacons_ok);
     const int32_t idx = f.effect_index;
     if (!content_tracker.identity_known) {
-      // Join (spec §6.4): adopt (effect, rev). Never assume index 0.
-      content_tracker.identity_known = true;
-      content_tracker.effect_index = idx;
-      content_tracker.rev_in_effect = f.rev_count;
-      publish_build(idx);
-    } else if (content_tracker.commit_pending) {
+      // A sixth digit exposes a checksum-valid frame shifted by a leading edge.
+      quiet_action = QuietAction::JOIN;
+      join_index = static_cast<uint8_t>(idx);
+      join_rev = static_cast<uint8_t>(f.rev_count);
+      return;
+    }
+    saturating_increment(telemetry_counters.beacons_ok);
+    if (content_tracker.commit_pending) {
       // No publish_build mid-window: pending_gen must stay stable from
       // construction-open to commit.
     } else if (idx != content_tracker.effect_index ||
@@ -736,6 +748,8 @@ private:
   int32_t last_rendered_x = -1;
   uint32_t halves_since_snap = 0;
   bool have_prev_burst = false;
+  enum class QuietAction : uint8_t { NONE, BOUNDARY, JOIN };
+  QuietAction quiet_action = QuietAction::NONE;
   Symbol acquire_symbol = Symbol::INVALID;
   uint32_t acquire_first_cycles = 0;
   uint32_t prev_burst_end = 0;
@@ -749,6 +763,8 @@ private:
       0; /**< ZERO boundaries left in the EPOCH train. */
   bool beacon_done_this_rev = false;
   bool beacon_busy_counted_this_rev = false;
+  uint8_t join_index = 0;
+  uint8_t join_rev = 0;
   int32_t beacon_index_candidate =
       -1; /**< Index a lone beacon named, awaiting confirmation (§6.3.4). */
   uint32_t build_gen = 0;
