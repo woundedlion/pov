@@ -449,6 +449,8 @@ private:
 
   __attribute__((always_inline)) inline float fade_weight() const {
     const int display_frame = frame - frame % display_interval;
+    if (display_frame == 0)
+      return 0.0f;
     const float progress =
         static_cast<float>(display_frame) / static_cast<float>(fade);
     return easing != nullptr ? easing(progress) : progress;

@@ -855,29 +855,37 @@ inline void test_palette_cycler_sampled_restore_and_catchup() {
   bool paused = false;
   int full_calls = 0, sampled_calls = 0, restored_calls = 0;
   PaletteCycler full, sampled, restored;
+  const auto offset = [](float t) { return 0.25f + 0.75f * t; };
   full.init_generated(arena, {.next = scripted_next_palette,
                               .context = &full_calls,
                               .dwell_frames = 0,
                               .fade_frames = 8,
+                              .easing = offset,
                               .paused = &paused});
   sampled.init_generated(arena, {.next = scripted_next_palette,
                                  .context = &sampled_calls,
                                  .dwell_frames = 0,
                                  .fade_frames = 8,
+                                 .easing = offset,
                                  .paused = &paused,
                                  .display_interval_frames = 2});
   restored.init_generated(arena, {.next = scripted_next_palette,
                                   .context = &restored_calls,
                                   .dwell_frames = 0,
                                   .fade_frames = 8,
+                                  .easing = offset,
                                   .paused = &paused,
                                   .display_interval_frames = 2});
+  const GenerativePalette from(PaletteRecipes::balanced_analogous(0.1f));
+  const GenerativePalette to(PaletteRecipes::balanced_analogous(0.3f));
   for (int frame = 0; frame < 4; ++frame) {
     full.step();
     sampled.step();
+    if (frame < 2) {
+      restored.restore_generated(sampled.generated_clock(), from, to);
+      expect_baked_equal(restored.palette(), sampled.palette());
+    }
   }
-  const GenerativePalette from(PaletteRecipes::balanced_analogous(0.1f));
-  const GenerativePalette to(PaletteRecipes::balanced_analogous(0.3f));
   HS_EXPECT_EQ(sampled.generated_clock().frame, 3u);
   HS_EXPECT_FALSE(sampled.generated_clock().display_dirty);
   restored.restore_generated(sampled.generated_clock(), from, to);
