@@ -132,10 +132,11 @@ HS_HOT_INLINE constexpr UnitSquarePoint fold_unit_square_d4(float u, float v) {
 
 /** @brief Samples an integer-subdivided equiangular cubed-sphere grid.
  * @param direction Finite direction.
- * @param cells_per_face Positive cell count along each face edge.
+ * @param cells_per_face Cell count along each face edge in [1, 65536].
  * @return Face index, integer cell indices, local cell coordinates and major. */
 HS_HOT_INLINE inline CubeGridSample
 project_equiangular_cube_grid(const Vector &direction, int cells_per_face) {
+  HS_AUDIT_CHECK(cells_per_face >= 1 && cells_per_face <= 65536);
   const EquiangularCubeFace face = project_equiangular_cube_face(direction);
   const float n = static_cast<float>(cells_per_face);
   const float gx = face.u * n;

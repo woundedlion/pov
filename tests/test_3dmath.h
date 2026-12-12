@@ -1565,6 +1565,11 @@ inline void test_complex_arithmetic() {
 
 /** @brief Cube grid coordinates are invariant under subnormal rescaling. */
 inline void test_cube_grid_projection() {
+  const auto last = math::project_equiangular_cube_grid({1, 1, 1}, 65536);
+  HS_EXPECT_EQ(last.cell_x, 65535);
+  HS_EXPECT_EQ(last.cell_y, 65535);
+  HS_EXPECT_EQ(last.fx, 1.0f);
+  HS_EXPECT_EQ(last.fy, 1.0f);
   const auto zero = math::project_equiangular_cube_face({});
   HS_EXPECT_EQ(zero.u, 0.5f);
   HS_EXPECT_EQ(zero.v, 0.5f);
