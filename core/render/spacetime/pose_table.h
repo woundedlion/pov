@@ -150,12 +150,15 @@ inline constexpr float PADDED_TURN_ACOS_PAD = 2.0f * math::FAST_ACOS_PEAK_ERROR;
 /** @brief Padded dot-product angle used by Plot's rotational culls.
  * @param previous Previous unit pose.
  * @param current Current unit pose.
- * @return Angle in radians, with the fast acos error pad for moving intervals. */
+ * @return Upper bound in radians, using quaternion chord length near identity. */
 HS_HOT_INLINE inline float padded_dot_turn(const math::Quaternion &previous,
                                            const math::Quaternion &current) {
-  const float cosine = fabsf(math::dot(previous, current));
-  return cosine < 1.0f ? 2.0f * math::fast_acos(cosine) + PADDED_TURN_ACOS_PAD
-                       : 0.0f;
+  const float cosine = math::dot(previous, current);
+  if (fabsf(cosine) < 0.999f)
+    return 2.0f * math::fast_acos(fabsf(cosine)) + PADDED_TURN_ACOS_PAD;
+  const auto delta = cosine < 0 ? previous + current : previous - current;
+  // 4 asin(d / 2) <= 2.0002 d for quaternion chords d <= 0.045.
+  return 2.0002f * sqrtf(math::dot(delta, delta));
 }
 
 /**

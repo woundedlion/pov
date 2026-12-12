@@ -614,6 +614,18 @@ inline void test_temporal_column_arithmetic_matches_remainder() {
 /** @brief Approximate orientation motion bounds remain conservative and preserve exact stillness. */
 inline void test_temporal_orientation_bound_is_conservative() {
   const ScopedTemporalSampling temporal_sampling(true);
+  for (float angle : {0.0002f, 0.001f, 0.05f, 0.089f}) {
+    const auto rotation = math::make_rotation(math::Y_AXIS, angle);
+    for (const auto &pose : {rotation, -rotation}) {
+      HS_EXPECT_EQ(Spacetime::padded_dot_turn(rotation, pose), 0.0f);
+      math::Orientation<> short_history;
+      short_history.set(math::Quaternion{});
+      short_history.push(pose);
+      Filter::World::Orient short_turn(short_history);
+      HS_EXPECT_GE(short_turn.sweep_arc(), angle);
+      HS_EXPECT_LE(short_turn.sweep_arc(), angle + ORIENT_ARC_STEP_SLACK);
+    }
+  }
   for (int index = 0; index <= 1024; ++index)
     for (float sign : {-1.0f, 1.0f}) {
       const float cosine = float(index) / 1024;
