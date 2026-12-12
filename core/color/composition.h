@@ -792,6 +792,29 @@ struct AlphaFalloffShade {
   }
 };
 
+namespace hs::detail {
+
+/** @brief Requires the width of one fade band to lie in (0, 0.5].
+ * @param edge Fade width in normalized coordinates.
+ * @param shade Vignette name for the diagnostic. */
+inline void check_edge_width(float edge, const char *shade) {
+  HS_CHECK(edge > 0.0f && edge <= 0.5f, "%s: edge must be in (0, 0.5]", shade);
+}
+
+/** @brief Evaluates the quintic fade in either edge band.
+ * @param t Normalized coordinate.
+ * @param edge Fraction of the domain occupied by each band.
+ * @return Fade weight. */
+inline float edge_weight(float t, float edge) {
+  if (t < edge)
+    return math::quintic_kernel(t / edge);
+  if (t >= 1.0f - edge)
+    return math::quintic_kernel((1.0f - t) / edge);
+  return 1.0f;
+}
+
+} // namespace hs::detail
+
 /**
  * @brief Fades the sample color to black near the coordinate edges.
  * @details Opaque vignette. Pair with InsetModifier so the edge bands resolve
@@ -804,8 +827,7 @@ struct EdgeFadeShade {
    * @param edge Fraction of the domain over which each edge fades; default 0.2.
    */
   EdgeFadeShade(float edge = 0.2f) : edge(edge) {
-    HS_CHECK(edge > 0.0f && edge <= 0.5f,
-             "EdgeFadeShade: edge must be in (0, 0.5]");
+    hs::detail::check_edge_width(edge, "EdgeFadeShade");
   }
   /**
    * @brief Fades the sample color toward black within the edge bands.
@@ -814,16 +836,11 @@ struct EdgeFadeShade {
    * @return The sample with its color faded near the edges.
    */
   Color4 shade(Color4 c, float t) const {
-    Pixel black(0, 0, 0);
-    if (t < edge)
-      return Color4(
-          black.lerp16(c.color, frac_to_q16(math::quintic_kernel(t / edge))),
-          c.alpha);
-    if (t >= 1.0f - edge)
-      return Color4(black.lerp16(c.color, frac_to_q16(math::quintic_kernel(
-                                              (1.0f - t) / edge))),
-                    c.alpha);
-    return c;
+    const float weight = hs::detail::edge_weight(t, edge);
+    if (weight == 1.0f)
+      return c;
+    const Pixel black(0, 0, 0);
+    return Color4(black.lerp16(c.color, frac_to_q16(weight)), c.alpha);
   }
 };
 
@@ -838,8 +855,7 @@ struct EdgeAlphaShade {
    * @param edge Fraction of the domain over which each edge fades; default 0.2.
    */
   EdgeAlphaShade(float edge = 0.2f) : edge(edge) {
-    HS_CHECK(edge > 0.0f && edge <= 0.5f,
-             "EdgeAlphaShade: edge must be in (0, 0.5]");
+    hs::detail::check_edge_width(edge, "EdgeAlphaShade");
   }
   /**
    * @brief Fades the sample alpha within the edge bands.
@@ -848,10 +864,9 @@ struct EdgeAlphaShade {
    * @return The sample with its alpha faded near the edges.
    */
   Color4 shade(Color4 c, float t) const {
-    if (t < edge)
-      c.alpha *= math::quintic_kernel(t / edge);
-    else if (t >= 1.0f - edge)
-      c.alpha *= math::quintic_kernel((1.0f - t) / edge);
+    const float weight = hs::detail::edge_weight(t, edge);
+    if (weight != 1.0f)
+      c.alpha *= weight;
     return c;
   }
 };
