@@ -464,6 +464,28 @@ inline void test_bump_path_endpoints_and_inactive_outputs() {
 
 /** @brief Swept bump covers contain intermediate centres and footprint boundaries. */
 inline void test_bump_cover_contains_swept_footprint() {
+  for (float y : {0.001135f, 0.0101f}) {
+    Animation::BumpParams params;
+    params.previous_center = math::X_AXIS;
+    params.center = math::Vector(-sqrtf(1.0f - y * y), y, 0);
+    params.radius = 0.5f;
+    params.previous_envelope = params.envelope = 1.0f;
+    Animation::BumpPath path{};
+    Animation::BumpCover cover{};
+    HS_EXPECT_TRUE(
+        Animation::make_bump_path(params, {}, math::Z_AXIS, path, cover));
+    const auto dot64 = [](math::Vector a, math::Vector b) {
+      return double(a.x) * b.x + double(a.y) * b.y + double(a.z) * b.z;
+    };
+    const auto c = cover.centre;
+    for (const auto p : {path.from, path.to}) {
+      const double cosine = dot64(c, p) / std::sqrt(dot64(c, c) * dot64(p, p));
+      const double distance = std::acos(std::clamp(cosine, -1.0, 1.0));
+      HS_EXPECT_LE(std::min(std::acos(-1.0), distance + params.radius),
+                   cover.reach + 1e-6);
+    }
+  }
+
   hs::Pcg32 rng(0x82f7a12u);
   const auto direction = [&]() {
     const float x = rand_uniform(rng, -1.0f, 1.0f);
