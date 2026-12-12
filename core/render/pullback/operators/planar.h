@@ -22,14 +22,26 @@ namespace Pullback::Interp::Op {
 namespace PlanarDetail {
 
 /** @brief Stores prefixed parameter ids in fixed-size strings.
- * @param prefix Planar family prefix.
- * @param fields Source field descriptors.
+ * @tparam Family Planar family providing the id prefix.
+ * @tparam Params Source parameter type providing the field descriptors.
  * @return Null-terminated ids for the unified operator schema. */
-template <typename FieldT, size_t N>
-consteval auto prefixed_ids(std::string_view prefix,
-                            const std::array<FieldT, N> &fields) {
-  std::array<std::array<char, 48>, N> ids{};
-  for (size_t index = 0; index < N; ++index) {
+template <Source::PlanarFamily Family, typename Params>
+consteval auto prefixed_ids() {
+  constexpr size_t ID_CAPACITY = 48;
+  constexpr auto prefix =
+      Source::PLANAR_FAMILY_IDS[static_cast<size_t>(Family)];
+  constexpr const auto &fields = Params::FIELDS;
+  static_assert(
+      std::ranges::all_of(fields,
+                          [prefix](const auto &field) {
+                            return prefix.size() + 1 +
+                                       std::string_view(field.id).size() <
+                                   ID_CAPACITY;
+                          }),
+      "prefixed planar id must fit with a NUL terminator");
+
+  std::array<std::array<char, ID_CAPACITY>, fields.size()> ids{};
+  for (size_t index = 0; index < fields.size(); ++index) {
     const std::string_view id = fields[index].id;
     std::copy(prefix.begin(), prefix.end(), ids[index].begin());
     ids[index][prefix.size()] = '-';
@@ -40,8 +52,7 @@ consteval auto prefixed_ids(std::string_view prefix,
 
 /// Static storage for a parameter family's prefixed ids.
 template <Source::PlanarFamily Family, typename Params>
-inline constexpr auto FIELD_IDS = prefixed_ids(
-    Source::PLANAR_FAMILY_IDS[static_cast<size_t>(Family)], Params::FIELDS);
+inline constexpr auto FIELD_IDS = prefixed_ids<Family, Params>();
 
 /** @brief Concatenates the per-family schema tables.
  * @param families Field tables in catalog order.
