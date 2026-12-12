@@ -501,11 +501,12 @@ def clean_hold_rows(windows, scope, gate):
         selected = clean or ws
         gate_counts = [w.counters[gate]["calls"] for w in selected
                        if gate in w.counters]
-        if gate_counts:
-            modal = Counter(gate_counts).most_common(1)[0][0]
-            selected = [w for w in selected
-                        if gate in w.counters
-                        and w.counters[gate]["calls"] == modal]
+        if not gate_counts:
+            continue
+        modal = Counter(gate_counts).most_common(1)[0][0]
+        selected = [w for w in selected
+                    if gate in w.counters
+                    and w.counters[gate]["calls"] == modal]
         steady = [w for w in selected
                   if w.f_start != first and not straddles_advance(w)]
         selected = steady or selected
@@ -540,9 +541,13 @@ def cmd_presets(windows, scope, gate):
         return 2
     if not gate_available(windows, gate):
         return 2
+    rows = clean_hold_rows(windows, scope, gate)
+    if gate and not rows:
+        print(f"no eligible '{scope}' timings with gate '{gate}'", file=sys.stderr)
+        return 2
     print(f"# preset   holds  clean  {scope} ms/f  calls/f  meta")
     for (_, name), holds, clean, ms, cf, meta in sorted(
-            clean_hold_rows(windows, scope, gate), key=lambda r: -r[3]):
+            rows, key=lambda r: -r[3]):
         print(f"{name:>8}  {holds:5d}  {clean:5d}  {ms:8.2f}  {cf:7.1f}  {meta}")
     return 0
 
@@ -600,6 +605,9 @@ def cmd_buckets(windows, scope, gate):
 
     holds = {key: (count, ms) for key, _, count, ms, _, _ in
              clean_hold_rows(windows, scope, gate)}
+    if gate and not any(row[0] in holds for row in rows):
+        print(f"no eligible '{scope}' timings with gate '{gate}'", file=sys.stderr)
+        return 2
     mark = "" if exact_run else "~"
     print(f"# preset  cadence  peak_render_ms{mark}  spilled/frames  "
           f"clean {scope} ms/f")

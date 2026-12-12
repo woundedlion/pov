@@ -77,6 +77,27 @@ class PresetAttribution(unittest.TestCase):
             self.assertEqual(pp.cmd_buckets([window], "shader", None), 2)
         self.assertIn("no measurable render peaks", error.getvalue())
 
+    def test_gate_is_required_per_preset(self):
+        a, b = _window([1000]), _window([1000])
+        for window, name in [(a, "A"), (b, "B")]:
+            window.marker = {"key": "shape", "name": name}
+            window.frame_rows = [(1, 2000, 1000, window.marker)]
+            window.render = (1000, 1000)
+            window.counters["shader"] = {"us": 500, "calls": 1}
+        a.counters["draw"] = {"us": 900, "calls": 1}
+        with contextlib.redirect_stdout(io.StringIO()) as output:
+            self.assertEqual(pp.cmd_presets([a, b], "shader", "draw"), 0)
+        self.assertIn(" A ", output.getvalue())
+        self.assertNotIn(" B ", output.getvalue())
+        with contextlib.redirect_stdout(io.StringIO()) as output:
+            self.assertEqual(pp.cmd_buckets([a, b], "shader", "draw"), 0)
+        self.assertRegex(output.getvalue(), r" B +green .*n/a")
+        del a.counters["shader"]
+        for command in (pp.cmd_presets, pp.cmd_buckets):
+            with contextlib.redirect_stderr(io.StringIO()) as error:
+                self.assertEqual(command([a, b], "shader", "draw"), 2)
+            self.assertIn("no eligible", error.getvalue())
+
     def test_requested_gate_must_exist_for_presets_and_buckets(self):
         for command in (pp.cmd_presets, pp.cmd_buckets):
             for gate, expected in ((None, 0), ("fx_buffer_wait", 0), ("typo_gate", 2)):
