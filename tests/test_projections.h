@@ -393,8 +393,6 @@ inline void test_peirce_fast_square_on_seams_and_poles() {
 
 /** @brief Diagonal tie-band samples retain their seam region and edge identity. */
 inline void test_peirce_fast_square_ties_the_diagonal_band_to_its_seam() {
-  // Inside peirce_sector_longitude's snap band the exact kernel folds the
-  // azimuth onto the boundary; diagonal_tie labels those samples as the seam.
   constexpr float OFFSETS[] = {-1.0e-6f, -1.0e-7f, 1.0e-7f, 1.0e-6f};
   constexpr int QUADRANT_X[] = {1, -1, -1, 1};
   constexpr int QUADRANT_Z[] = {1, 1, -1, -1};
@@ -1133,6 +1131,13 @@ inline void test_projection_without_edge_distance() {
 
 /** @brief Longitudes immediately outside the tie band retain their angle. */
 inline void test_peirce_sector_outside_tie_band() {
+  check_peirce_fast_square_matches_exact(
+      {0.5000009536743164f, -0.70710688829422f, 0.49999886751174927f});
+  for (float boundary : PEIRCE_SEAMS)
+    for (int step = -24; step <= 24; ++step)
+      check_peirce_fast_square_matches_exact(
+          direction(-0.78f, boundary + step * 1e-7f));
+
   for (float boundary : {-.75f * math::PI_F, -.25f * math::PI_F,
                          .25f * math::PI_F, .75f * math::PI_F})
     for (float offset : {-5e-6f, 5e-6f})

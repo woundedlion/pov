@@ -487,36 +487,21 @@ peirce_projection_fast_square(const math::Vector &v) {
   uint8_t sector = 0;
   uint8_t edge_class = 0;
   const float horizontal_sq = v.x * v.x + v.z * v.z;
-  if (horizontal_sq < 1e-12f) {
-    const float longitude = peirce_sector_longitude(v, 0.0f);
-    if (longitude < 0.0f)
-      m = -m;
-    if (longitude > -0.5f * math::PI_F && longitude < 0.5f * math::PI_F)
-      n = -n;
-    sector = peirce_sector(longitude);
+  const float diagonal_delta = fabsf(v.x) - fabsf(v.z);
+  // Longitude rounding near a snapped seam affects both sheet and edge.
+  if (horizontal_sq < 1e-12f ||
+      diagonal_delta * diagonal_delta <= horizontal_sq * 2e-11f)
+    return peirce_projection(v, 0.0f, PeirceLayout::SQUARE, 0.0f);
+  if (v.z < 0.0f)
+    m = -m;
+  if (v.x > 0.0f)
+    n = -n;
+  if (diagonal_delta > 0.0f) {
+    sector = v.x < 0.0f ? 1 : 3;
+    edge_class = v.x < 0.0f ? 1 : 0;
   } else {
-    if (v.z < 0.0f)
-      m = -m;
-    if (v.x > 0.0f)
-      n = -n;
-    const float diagonal_delta = fabsf(v.x) - fabsf(v.z);
-    const bool diagonal_tie =
-        diagonal_delta * diagonal_delta <= horizontal_sq * 9.0e-12f;
-    if (v.x < 0.0f) {
-      if (v.z < 0.0f) {
-        sector = v.z < v.x || diagonal_tie ? 2 : 1;
-        edge_class = v.z > v.x || diagonal_tie ? 1 : 3;
-      } else {
-        sector = v.z + v.x <= 0.0f || diagonal_tie ? 1 : 4;
-        edge_class = v.z + v.x > 0.0f && !diagonal_tie ? 2 : 1;
-      }
-    } else if (v.z < 0.0f) {
-      sector = v.z + v.x >= 0.0f || diagonal_tie ? 3 : 2;
-      edge_class = v.z + v.x < 0.0f && !diagonal_tie ? 3 : 0;
-    } else {
-      sector = v.z >= v.x || diagonal_tie ? 4 : 3;
-      edge_class = v.z > v.x && !diagonal_tie ? 2 : 0;
-    }
+    sector = v.z < 0.0f ? 2 : 4;
+    edge_class = v.z < 0.0f ? 3 : 2;
   }
   float x = peirce_elliptic_integral(m);
   float projected_y = peirce_elliptic_integral(n);
