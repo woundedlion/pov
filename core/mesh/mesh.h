@@ -949,6 +949,8 @@ hash_face_geometry(const uint8_t *face_counts, size_t face_count,
           angles[corner] = face_corner_angle_deg(
               vertices[faces[offset + prev_k]], vertices[faces[corner]],
               vertices[faces[offset + next_k]]);
+          HS_CHECK(hs::finite(angles[corner]),
+                   "mesh corner angle is nonfinite");
           order[measured++] = static_cast<uint16_t>(corner);
         }
       }

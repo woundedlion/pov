@@ -574,6 +574,23 @@ template <typename Perturb> void relax_baked_rejects(Perturb perturb) {
   (void)MeshOps::relax_baked(mesh, target, bake);
 }
 
+/** @brief A nonfinite corner cannot enter the angle sort alongside finite corners. */
+inline void case_mesh_nonfinite_corner() {
+  static uint8_t buf[4096];
+  Arena arena(buf, sizeof(buf));
+  PolyMesh mesh;
+  constexpr uint8_t COUNTS[] = {3, 3};
+  constexpr uint16_t FACES[] = {0, 1, 2, 3, 4, 5};
+  build_polymesh(mesh, arena, 6, COUNTS, 2, FACES, 6);
+  const float M = opaque(std::numeric_limits<float>::max());
+  mesh.vertices[0] = math::Vector(M, 0, 0);
+  mesh.vertices[1] = math::Vector(-M, 0, 0);
+  mesh.vertices[2] = math::Vector(-M, 1, 0);
+  mesh.vertices[4] = math::Vector(2, 0, 0);
+  mesh.vertices[5] = math::Vector(0, 1, 0);
+  MeshOps::classify_faces_by_topology(mesh, arena, arena, arena);
+}
+
 /**
  * @brief Death case: relax_baked rejects a bake whose vertex count differs from
  *        the source mesh.

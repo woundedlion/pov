@@ -1342,6 +1342,9 @@ inline const Case *all_cases(int &n) {
               {"conway_target_exhausted", case_conway_target_exhausted,
                "core/memory.cpp", "(false) Arena::allocate: out of memory",
                false, "/ cap 16"},
+              {"mesh_nonfinite_corner", case_mesh_nonfinite_corner,
+               "core/mesh/mesh.h",
+               "(hs::finite(angles[corner])) mesh corner angle is nonfinite"},
               {"relax_baked_dimension_mismatch",
                case_relax_baked_dimension_mismatch, "core/mesh/conway.h",
                "(v == bake.vertex_count && f == bake.face_count && i_value == "
