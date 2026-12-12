@@ -60,25 +60,12 @@ struct ShaderChainSourceMorphWrite {
   Pullback::Interp::SourceMorphTime time; ///< Edge timing and evaluation.
 };
 
-/** @brief Endpoint parameters for one modulation source transition. */
-struct ShaderChainModulationMorphWrite {
-  std::string_view instance; ///< Ordered modulation instance.
-  /// Outgoing modulation controls.
-  std::span<const ShaderChainParameterWrite> from;
-  /// Incoming modulation controls.
-  std::span<const ShaderChainParameterWrite> to;
-  float mix; ///< Incoming weight.
-  bool snap; ///< Discard the previous temporal interval on a preview seek.
-};
-
-/** @brief Authored palette endpoints and the incoming palette weight. */
-struct ShaderChainPaletteMorphWrite {
-  std::string_view instance; ///< Colorize instance receiving the blend.
-  /// Outgoing palette controls.
-  std::span<const ShaderChainParameterWrite> from;
-  /// Incoming palette controls.
-  std::span<const ShaderChainParameterWrite> to;
-  float mix; ///< Incoming weight.
+/** @brief Endpoint parameters and mix for a modulation or palette blend. */
+struct ShaderChainColorMorphWrite {
+  std::string_view instance; ///< Modulation or colorize instance.
+  std::span<const ShaderChainParameterWrite> from; ///< Outgoing controls.
+  std::span<const ShaderChainParameterWrite> to;   ///< Incoming controls.
+  float mix;                                       ///< Incoming weight.
   bool snap; ///< Discard the previous temporal interval on a preview seek.
 };
 
@@ -302,8 +289,8 @@ public:
   ParamSetResult update_parameters(
       std::span<const ShaderChainParameterWrite> writes, bool preview = false,
       const ShaderChainSourceMorphWrite *morph = nullptr,
-      std::span<const ShaderChainModulationMorphWrite> modulations = {},
-      const ShaderChainPaletteMorphWrite *palette = nullptr) {
+      std::span<const ShaderChainColorMorphWrite> modulations = {},
+      const ShaderChainColorMorphWrite *palette = nullptr) {
     if (writes.size() > Pullback::Interp::MAX_CHAIN_PARAMS)
       return ParamSetResult::TOO_LONG;
     if (modulations.size() > MAX_MODULATION_LAYERS)
@@ -1039,8 +1026,16 @@ private:
                : ParamSetResult::INADMISSIBLE;
   }
 
+  static ParamSetResult color_morph_mix_status(float mix) {
+    if (!std::isfinite(mix))
+      return ParamSetResult::NON_FINITE;
+    if (mix < 0.0f || mix > 1.0f)
+      return ParamSetResult::INADMISSIBLE;
+    return ParamSetResult::APPLIED;
+  }
+
   ParamSetResult stage_modulation_morphs(
-      std::span<const ShaderChainModulationMorphWrite> modulations,
+      std::span<const ShaderChainColorMorphWrite> modulations,
       std::span<LayerMorph> staged_modulations) {
     const auto ops = program.ops();
     alignas(std::max_align_t) uint8_t source_from[PARAM_BYTES],
@@ -1052,9 +1047,10 @@ private:
         ++index;
       if (index == ops.size())
         return ParamSetResult::UNKNOWN_PARAM;
-      if (!std::isfinite(write.mix))
-        return ParamSetResult::NON_FINITE;
-      if (!is_modulation(ops[index]) || write.mix < 0.0f || write.mix > 1.0f)
+      const auto mix_status = color_morph_mix_status(write.mix);
+      if (mix_status != ParamSetResult::APPLIED)
+        return mix_status;
+      if (!is_modulation(ops[index]))
         return ParamSetResult::INADMISSIBLE;
       for (size_t prior = 0; prior < n; ++prior)
         if (modulations[prior].instance == write.instance)
@@ -1088,15 +1084,14 @@ private:
     return ParamSetResult::APPLIED;
   }
 
-  ParamSetResult stage_palette_morph(const ShaderChainPaletteMorphWrite &write,
+  ParamSetResult stage_palette_morph(const ShaderChainColorMorphWrite &write,
                                      PaletteMorph &staged) {
     const auto index = static_cast<size_t>(colorize.index);
     if (program.ops()[index].instance != write.instance)
       return ParamSetResult::UNKNOWN_PARAM;
-    if (!std::isfinite(write.mix))
-      return ParamSetResult::NON_FINITE;
-    if (write.mix < 0.0f || write.mix > 1.0f)
-      return ParamSetResult::INADMISSIBLE;
+    const auto mix_status = color_morph_mix_status(write.mix);
+    if (mix_status != ParamSetResult::APPLIED)
+      return mix_status;
     const auto from = stage_source_endpoint(index, &staged.from, write.from);
     if (from != ParamSetResult::APPLIED)
       return from;

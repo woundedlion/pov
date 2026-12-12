@@ -183,7 +183,7 @@ inline void test_shader_chain_palette_preset_morph() {
     const Pixel to = sample();
     HS_EXPECT_NE(from, to);
     for (float mix : {0.0f, .25f, .5f, .75f, 1.0f}) {
-      ShaderChainPaletteMorphWrite morph{"colorize", manual, target, mix, true};
+      ShaderChainColorMorphWrite morph{"colorize", manual, target, mix, true};
       HS_EXPECT_EQ(effect.update_parameters(mix < 1.0f ? manual : target, true,
                                             nullptr, {}, &morph),
                    ParamSetResult::APPLIED);

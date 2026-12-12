@@ -388,10 +388,9 @@ private:
     return decode_source_endpoint(entry["to"], decoded.to);
   }
 
-  template <typename Write>
   static ParamSetResult decode_color_morph(const emscripten::val &entry,
                                            DecodedMorphEndpoints &decoded,
-                                           Write &write) {
+                                           ShaderChainColorMorphWrite &write) {
     if (!hs_wasm::is_js_object(entry) || !entry["instance"].isString() ||
         !entry["mix"].isNumber())
       return ParamSetResult::MALFORMED_PAYLOAD;
@@ -526,7 +525,7 @@ private:
         return result;
     }
     std::vector<DecodedMorphEndpoints> layers;
-    std::vector<ShaderChainModulationMorphWrite> layer_writes;
+    std::vector<ShaderChainColorMorphWrite> layer_writes;
     if (caller_modulations != nullptr) {
       if (!hs_wasm::is_js_array(modulations))
         return ParamSetResult::MALFORMED_PAYLOAD;
@@ -543,7 +542,7 @@ private:
       }
     }
     DecodedMorphEndpoints palette_endpoints;
-    ShaderChainPaletteMorphWrite palette_write{};
+    ShaderChainColorMorphWrite palette_write{};
     if (caller_palette != nullptr) {
       const auto result =
           decode_color_morph(palette, palette_endpoints, palette_write);

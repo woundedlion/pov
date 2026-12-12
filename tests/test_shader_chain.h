@@ -296,8 +296,8 @@ inline void test_shader_chain_modulation_preset_morph() {
                       ColorModulation::Mechanic::OPACITY}) {
       live.modulation.mechanic.kind = kind;
       for (float mix : {0.0f, .25f, .5f, .75f, 1.0f}) {
-        const ShaderChainModulationMorphWrite morph{
-            "modulation", reverse ? b : a, reverse ? a : b, mix, false};
+        const ShaderChainColorMorphWrite morph{"modulation", reverse ? b : a,
+                                               reverse ? a : b, mix, false};
         HS_EXPECT_EQ(effect.update_parameters(reverse ? b : a, true, nullptr,
                                               std::span(&morph, 1)),
                      ParamSetResult::APPLIED);
@@ -334,8 +334,7 @@ inline void test_shader_chain_modulation_preset_morph() {
       }
     }
   }
-  const ShaderChainModulationMorphWrite quarter{"modulation", b, a, .25f,
-                                                false};
+  const ShaderChainColorMorphWrite quarter{"modulation", b, a, .25f, false};
   HS_EXPECT_EQ(
       effect.update_parameters(b, true, nullptr, std::span(&quarter, 1)),
       ParamSetResult::APPLIED);
@@ -344,7 +343,7 @@ inline void test_shader_chain_modulation_preset_morph() {
   const auto previous = WB::previous_context(effect);
   const auto &before = WB::modulation_clocks(effect).modulation;
   const float old_phase = before.phase.phase_turns;
-  const ShaderChainModulationMorphWrite halfway{"modulation", b, a, .5f, false};
+  const ShaderChainColorMorphWrite halfway{"modulation", b, a, .5f, false};
   HS_EXPECT_EQ(
       effect.update_parameters(b, true, nullptr, std::span(&halfway, 1)),
       ParamSetResult::APPLIED);
@@ -358,7 +357,7 @@ inline void test_shader_chain_modulation_preset_morph() {
     HS_EXPECT_NEAR(current.modulation_morphs.front().mix, .5f, 0);
   HS_EXPECT_NEAR(WB::modulation_clocks(effect).modulation.phase.phase_turns,
                  math::wrap_t(old_phase + .0005f), 1e-6f);
-  ShaderChainModulationMorphWrite bad{"modulation", b, a, 1.1f, false};
+  ShaderChainColorMorphWrite bad{"modulation", b, a, 1.1f, false};
   HS_EXPECT_EQ(effect.update_parameters({}, true, nullptr, std::span(&bad, 1)),
                ParamSetResult::INADMISSIBLE);
   HS_EXPECT_EQ(WB::frame_context(effect).modulation_morphs.size(), 1u);
@@ -377,8 +376,8 @@ inline void test_shader_chain_modulation_preset_morph() {
   for (bool reverse : {false, true}) {
     const float mix = .25f;
     const std::span<const ShaderChainParameterWrite> spatial = sine;
-    const ShaderChainModulationMorphWrite morph{
-        "modulation", reverse ? b : spatial, reverse ? spatial : b, mix, false};
+    const ShaderChainColorMorphWrite morph{"modulation", reverse ? b : spatial,
+                                           reverse ? spatial : b, mix, false};
     HS_EXPECT_EQ(
         effect.update_parameters(b, true, nullptr, std::span(&morph, 1)),
         ParamSetResult::APPLIED);

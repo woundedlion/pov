@@ -572,8 +572,8 @@ inline void test_shader_chain_manual_write_ends_preview() {
 
   const ShaderChainParameterWrite PALETTE_TO[] = {
       {"colorize.palette-chroma", .6f}};
-  const ShaderChainPaletteMorphWrite palette{"colorize", COLOR, PALETTE_TO, .5f,
-                                             false};
+  const ShaderChainColorMorphWrite palette{"colorize", COLOR, PALETTE_TO, .5f,
+                                           false};
   constexpr float DIRECT = static_cast<float>(Pattern::Evaluation::DIRECT);
   const ShaderChainParameterWrite MODULATION_FROM[] = {
       {"modulation.modulation-source",
@@ -587,8 +587,8 @@ inline void test_shader_chain_manual_write_ends_preview() {
       {"modulation.modulation-evaluation", DIRECT},
       {"modulation.modulation-amount", .2f},
   };
-  const ShaderChainModulationMorphWrite modulation{
-      "modulation", MODULATION_FROM, MODULATION_TO, .5f, false};
+  const ShaderChainColorMorphWrite modulation{"modulation", MODULATION_FROM,
+                                              MODULATION_TO, .5f, false};
   constexpr auto GRID = static_cast<uint8_t>(Kind::GRID);
   constexpr auto SPIRAL = static_cast<uint8_t>(Kind::SPIRAL);
   const ShaderChainParameterWrite SOURCE_TO[] = {{"sample.source", SPIRAL}};
