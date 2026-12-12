@@ -1098,6 +1098,15 @@ inline void case_direct_sink_unprepared_integer_plot() {
   sink.plot(canvas, 2, 2, Pixel(65535, 0, 0), 0, 1);
 }
 
+/** @brief Composed spatial copies must fit the walk index. */
+inline void case_spatial_copy_count_overflow() {
+  using Stage = Filter::World::Replicate<288>;
+  const Stage stage(opaque(256));
+  Pipeline<288, 144, Stage, Stage, Stage, Stage> pipe(stage, stage, stage,
+                                                      stage);
+  (void)pipe.copy_count();
+}
+
 /** @brief Vertex replication requires vertices for every output copy. */
 inline void case_vertex_replicate_short_input() {
   std::array<math::Vector, 2> vertices{};

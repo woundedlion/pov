@@ -26,6 +26,17 @@
 
 namespace Filter {
 
+/** @brief Combines spatial copy counts for a flattened walk.
+ * @param head Copies at the current stage.
+ * @param tail Copies in the remaining stages.
+ * @return Number of copies representable by the walk index. */
+inline int copy_count_product(int head, int tail) {
+  const int64_t product = static_cast<int64_t>(head) * tail;
+  HS_CHECK(product <= std::numeric_limits<int>::max(),
+           "spatial copy count exceeds int range");
+  return static_cast<int>(product);
+}
+
 /** @brief Trail samples at or below this alpha emit no pixels. */
 inline constexpr float TRAIL_EMIT_ALPHA_FLOOR = 0.001f;
 
@@ -1498,7 +1509,7 @@ public:
    * @return Product of the copy counts of stages that select copies. */
   int copy_count() const {
     if constexpr (head_selects_copies)
-      return Head::copy_count() * next.copy_count();
+      return Filter::copy_count_product(Head::copy_count(), next.copy_count());
     else
       return next.copy_count();
   }

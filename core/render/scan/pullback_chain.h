@@ -546,7 +546,7 @@ private:
     if constexpr (KIND<S> == detail::STAGE_RIGID)
       count = stage_copy_count(stage_at<S>(pipeline));
     if constexpr (S + 1 < L)
-      return count * copies_from<S + 1>();
+      return Filter::copy_count_product(count, copies_from<S + 1>());
     else
       return count;
   }
