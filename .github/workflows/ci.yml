@@ -415,9 +415,13 @@ jobs:
           key: ccache-coverage-${{ github.run_id }}
 
   wasm:
-    name: WASM build (Emscripten)
+    name: WASM build (Emscripten) / ${{ matrix.flavor }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        flavor: [release, debug, strict-fp]
     env:
       CCACHE_DIR: ${{ github.workspace }}/build/ccache
       CCACHE_MAXSIZE: 400M
@@ -451,17 +455,19 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ env.CCACHE_DIR }}
-          key: ccache-wasm-${{ github.run_id }}
-          restore-keys: ccache-wasm-
+          key: ccache-wasm-${{ matrix.flavor }}-${{ steps.pins.outputs.emsdk }}-${{ github.run_id }}
+          restore-keys: ccache-wasm-${{ matrix.flavor }}-${{ steps.pins.outputs.emsdk }}-
 
       - name: Zero ccache stats
         run: ccache -z
 
       - *install_pinned_cmake
 
-      - name: Build, gate, smoke and install WASM
+      - name: Build and verify WASM variant
         shell: bash
-        run: bash tools/ci/wasm.sh "${{ runner.temp }}/daydream-install"
+        env:
+          WASM_FLAVOR: ${{ matrix.flavor }}
+        run: bash tools/ci/wasm.sh "$RUNNER_TEMP/daydream-install" "$WASM_FLAVOR"
 
       - name: ccache stats
         if: always()
@@ -469,10 +475,12 @@ jobs:
         run: ccache -sv
 
       - name: Package verified engine bundle
+        if: matrix.flavor == 'release'
         shell: bash
         run: bash tools/ci/package_engine.sh "$RUNNER_TEMP/daydream-install" "$RUNNER_TEMP/holosphere-engine"
 
       - name: Upload verified engine bundle
+        if: matrix.flavor == 'release'
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: holosphere-engine-${{ github.sha }}
@@ -485,7 +493,7 @@ jobs:
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ env.CCACHE_DIR }}
-          key: ccache-wasm-${{ github.run_id }}
+          key: ccache-wasm-${{ matrix.flavor }}-${{ steps.pins.outputs.emsdk }}-${{ github.run_id }}
 
   lut-provenance:
     name: Generated LUTs match committed header
