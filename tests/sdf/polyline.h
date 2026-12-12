@@ -216,8 +216,8 @@ inline void test_polyline_clip_planes_and_miss_lower_bound() {
 /** @brief Line::from_scan_stored matches fresh Line distance and bounds within stored quantization bounds. */
 inline void test_from_scan_stored_matches_fresh_line_bounds() {
   constexpr int SAMPLES = 24;
-  constexpr float LAT_QUANTUM = (0.5f * math::PI_F) / 32767.0f;
-  constexpr float AZ_QUANTUM = math::PI_F / 32767.0f;
+  constexpr float LAT_QUANTUM = Animation::detail::LAT_QUANTUM;
+  constexpr float AZ_QUANTUM = SDF::SCAN_AZIMUTH_QUANTUM;
   const float th = 0.05f;
   const uint8_t arc_code = Animation::detail::choose_arc_unit_code(0.40f);
   const float arc_unit = Animation::detail::decode_arc_unit(arc_code);
@@ -238,14 +238,14 @@ inline void test_from_scan_stored_matches_fresh_line_bounds() {
     const float lat_b = Animation::detail::decode_lat_i16(
         Animation::detail::encode_lat_i16(asinf(b.y)));
     const math::Vector mid = (a + b).normalized();
-    const float cap_az = Animation::detail::decode_az_i16(
-        Animation::detail::encode_az_i16(atan2f(mid.z, mid.x)));
-    const uint8_t arc_u = static_cast<uint8_t>(
-        std::min<long>(255l, lroundf(ceilf(arc / arc_unit))));
-    const float stored_arc = static_cast<float>(arc_u) * arc_unit;
-    float dummy_lo = 1e9f, dummy_hi = -1e9f;
-    const bool turned = Animation::detail::expand_scan_turn_bounds(
-                            a, b, dummy_lo, dummy_hi) != 0u;
+    float lat_min = std::min(lat_a, lat_b), lat_max = std::max(lat_a, lat_b);
+    const auto fields =
+        Animation::detail::scan_member_fields(a, b, lat_min, lat_max);
+    Animation::BranchScanNode node{};
+    Animation::detail::store_scan_member_fields(node, fields, arc, arc_unit);
+    const float cap_az = Animation::detail::decode_az_i16(node.cap_az_i16);
+    const float stored_arc = static_cast<float>(node.arc_units) * arc_unit;
+    const bool turned = node.turn_flag != 0;
 
     const SDF::Line fresh(a, b, th);
     const SDF::Line restored =
@@ -255,6 +255,10 @@ inline void test_from_scan_stored_matches_fresh_line_bounds() {
     HS_EXPECT_LE(restored.cap.phi_min, fresh.cap.phi_min + 1e-6f);
     HS_EXPECT_GE(restored.cap.phi_max, fresh.cap.phi_max - 1e-6f);
     HS_EXPECT_GE(restored.cap.radius, fresh.cap.radius - 1e-6f);
+    HS_EXPECT_LE(restored.cap.cos_radius, fresh.cap.cos_radius + 1e-6f);
+    HS_EXPECT_NEAR(restored.cap.cos_radius * restored.cap.cos_radius +
+                       restored.cap.sin_radius * restored.cap.sin_radius,
+                   1.0f, 1e-5f);
     const float phi_tol =
         (turned ? 0.5f * stored_arc : 0.0f) + 2.0f * LAT_QUANTUM + 1e-5f;
     HS_EXPECT_GE(restored.cap.phi_min, fresh.cap.phi_min - phi_tol);

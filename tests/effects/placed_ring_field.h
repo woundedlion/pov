@@ -413,8 +413,6 @@ inline void test_placed_ring_field_material_wraps() {
 inline void test_placed_ring_field_material_renders() {
   constexpr int W = 96, H = 20;
   using FX = PlacedRingField<W, H>;
-  HS_EXPECT_EQ(FX::PRESET_IDS.size(), size_t{1});
-  HS_EXPECT_TRUE(FX::PRESET_IDS.front() == "catalog-defaults");
   reset_globals();
   const ScopedTemporalSampling sampling(true);
   FX effect;

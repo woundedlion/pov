@@ -533,6 +533,37 @@ inline void test_rasterize_balanced_sampling_scope() {
   compare(disk_point(basis, 0.7f, 0.0f), disk_point(basis, 0.702f, 0.001f));
 }
 
+/** @brief Default screen step at the start of a geodesic edge.
+ * @param a Start point on the unit sphere.
+ * @param b End point on the unit sphere.
+ * @return First sample step in radians. */
+template <int W, int H>
+inline float geodesic_first_step(const math::Vector &a, const math::Vector &b) {
+  const auto span = Plot::make_geodesic_edge_span(a, b);
+  const Plot::GeodesicEdgeSampler sampler{a, math::cross(span.axis, a),
+                                          span.total};
+  const Plot::SamplePT first = sampler(0.0f);
+  return Plot::screen_step<W, H>(first.pos, first.tan,
+                                 math::RADIANS_PER_COLUMN<W>);
+}
+
+/** @brief Reference balanced step for an edge outside the pole guard.
+ * @param default_step Default screen step in radians.
+ * @param expect_uncapped Require a stretched step within one column.
+ * @return Stretched step capped at one column. */
+template <int W>
+inline float balanced_candidate_step(float default_step,
+                                     bool expect_uncapped = false) {
+  HS_EXPECT_GT(default_step, math::RADIANS_PER_COLUMN<W> *
+                                 Plot::MIN_POLE_SCALE *
+                                 Plot::BALANCED_POLE_GUARD_SCALE);
+  const float stretched =
+      default_step * (Plot::BALANCED_SCREEN_STEP_PX / Plot::SCREEN_STEP_PX);
+  if (expect_uncapped)
+    HS_EXPECT_LE(stretched, math::RADIANS_PER_COLUMN<W>);
+  return std::min(math::RADIANS_PER_COLUMN<W>, stretched);
+}
+
 /** @brief Balanced long edges trade sample density for alpha-weighted coverage. */
 inline void test_rasterize_balanced_sampling_density_and_alpha() {
   constexpr int W = 128, H = 64;
@@ -559,9 +590,7 @@ inline void test_rasterize_balanced_sampling_density_and_alpha() {
   const Plot::SamplePT first = sampler.one_pass(0.0f);
   const float default_step = Plot::screen_step<W, H>(
       first.pos, first.tan, math::RADIANS_PER_COLUMN<W>);
-  const float candidate_step = std::min(
-      math::RADIANS_PER_COLUMN<W>,
-      default_step * (Plot::BALANCED_SCREEN_STEP_PX / Plot::SCREEN_STEP_PX));
+  const float candidate_step = balanced_candidate_step<W>(default_step);
   HS_EXPECT_TRUE(!standard.alphas.empty() && !balanced.alphas.empty());
   if (standard.alphas.empty() || balanced.alphas.empty())
     return;
@@ -659,19 +688,8 @@ inline void test_rasterize_balanced_geodesic_density_and_alpha() {
   HS_EXPECT_GT(standard.plotted.size(), balanced.plotted.size());
   HS_EXPECT_GE(balanced.plotted.size() * 5, standard.plotted.size() * 3);
   HS_EXPECT_LE((max_projected_gap<W, H>(balanced.plotted)), 1.3f);
-  const Plot::GeodesicEdgeSpan es =
-      Plot::make_geodesic_edge_span(ends[0], ends[1]);
-  const Plot::GeodesicEdgeSampler sampler{
-      ends[0], math::cross(es.axis, ends[0]), es.total};
-  const Plot::SamplePT first = sampler(0.0f);
-  const float default_step = Plot::screen_step<W, H>(
-      first.pos, first.tan, math::RADIANS_PER_COLUMN<W>);
-  HS_EXPECT_GT(default_step, math::RADIANS_PER_COLUMN<W> *
-                                 Plot::MIN_POLE_SCALE *
-                                 Plot::BALANCED_POLE_GUARD_SCALE);
-  const float candidate_step = std::min(
-      math::RADIANS_PER_COLUMN<W>,
-      default_step * (Plot::BALANCED_SCREEN_STEP_PX / Plot::SCREEN_STEP_PX));
+  const float default_step = geodesic_first_step<W, H>(ends[0], ends[1]);
+  const float candidate_step = balanced_candidate_step<W>(default_step);
   HS_EXPECT_GT(candidate_step, default_step);
   HS_EXPECT_TRUE(!standard.alphas.empty() && !balanced.alphas.empty());
   if (standard.alphas.empty() || balanced.alphas.empty())
@@ -723,19 +741,8 @@ inline void test_rasterize_balanced_high_alpha_saturates() {
   const AlphaCapturePipeline balanced =
       capture.template operator()<Plot::RasterSamplingPolicy::SELECTABLE>();
 
-  const Plot::GeodesicEdgeSpan es =
-      Plot::make_geodesic_edge_span(ends[0], ends[1]);
-  const Plot::GeodesicEdgeSampler sampler{
-      ends[0], math::cross(es.axis, ends[0]), es.total};
-  const Plot::SamplePT first = sampler(0.0f);
-  const float default_step = Plot::screen_step<W, H>(
-      first.pos, first.tan, math::RADIANS_PER_COLUMN<W>);
-  HS_EXPECT_GT(default_step, math::RADIANS_PER_COLUMN<W> *
-                                 Plot::MIN_POLE_SCALE *
-                                 Plot::BALANCED_POLE_GUARD_SCALE);
-  HS_EXPECT_LE(default_step *
-                   (Plot::BALANCED_SCREEN_STEP_PX / Plot::SCREEN_STEP_PX),
-               math::RADIANS_PER_COLUMN<W>);
+  const float default_step = geodesic_first_step<W, H>(ends[0], ends[1]);
+  (void)balanced_candidate_step<W>(default_step, /*expect_uncapped=*/true);
   HS_EXPECT_GT(standard.plotted.size(), balanced.plotted.size());
   HS_EXPECT_GT(balanced.alphas.size(), size_t{4});
   for (float alpha : standard.alphas)

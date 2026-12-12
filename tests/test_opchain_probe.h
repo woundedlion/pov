@@ -77,10 +77,11 @@ inline bool face_is_culled(const PolyMesh &m, size_t off, int n) {
 // Chamfer sweep to characterize the T_EPS boundary.
 // ---------------------------------------------------------------------------
 
-/** @brief One chamfer-leg seed. */
-struct ChamferSite {
-  const char *name;                     /**< Diagnostic label. */
-  PolyMesh (*seed)(Arena &a, Arena &b); /**< Chain prefix up to the chamfer. */
+/** @brief One probe-site seed. */
+struct SeedSite {
+  const char *name; /**< Diagnostic label. */
+  PolyMesh (*seed)(Arena &a,
+                   Arena &b); /**< Chain prefix up to the probed leg. */
 };
 
 inline PolyMesh probe_cube(Arena &a, Arena &b) {
@@ -97,7 +98,7 @@ inline PolyMesh probe_ticosa_hk58(Arena &a, Arena &b) {
       .build();
 }
 
-inline constexpr ChamferSite CHAMFER_SITES[] = {
+inline constexpr SeedSite CHAMFER_SITES[] = {
     {"cube", probe_cube},
     {"dodecahedron", probe_dodecahedron},
     {"truncatedIcosahedron", probe_ticosa},
@@ -116,7 +117,7 @@ inline constexpr float CHAMFER_T_STAR = Solids::CHAMFER_T_MAX;
 inline void test_chamfer_zero_area_birth_limit() {
   constexpr float T[] = {1e-5f, 1e-4f, 1e-3f, 1e-2f, 1e-1f};
 
-  for (const ChamferSite &site : CHAMFER_SITES) {
+  for (const SeedSite &site : CHAMFER_SITES) {
     HS_CONTEXT(site.name);
     Arena persist(probe_seed_buf, sizeof(probe_seed_buf));
     Arena a(probe_a_buf, sizeof(probe_a_buf));
@@ -226,7 +227,7 @@ inline void update_orientation_sample(const PolyMesh &mesh,
 inline void test_chamfer_sweep_holds_topology() {
   constexpr int SAMPLES = 32;
 
-  for (const ChamferSite &site : CHAMFER_SITES) {
+  for (const SeedSite &site : CHAMFER_SITES) {
     HS_CONTEXT(site.name);
     const int failed_before = hs_test::stats().failed;
 
@@ -290,19 +291,13 @@ inline void test_chamfer_sweep_holds_topology() {
 // birth floor.
 // ---------------------------------------------------------------------------
 
-/** @brief One truncate-leg seed. */
-struct TruncateSite {
-  const char *name;                     /**< Recipe the leg belongs to. */
-  PolyMesh (*seed)(Arena &a, Arena &b); /**< Chain prefix up to the truncate. */
-};
-
 inline PolyMesh probe_ticosa_ambo_relax(Arena &a, Arena &b) {
   return recipe_step_seed<
       Solids::TRUNCATED_ICOSAHEDRON_AMBO_RELAX_TRUNCATE001_HANKIN59_RECIPE,
       Solids::Op::TRUNCATE>(a, b);
 }
 
-inline constexpr TruncateSite TRUNCATE_SITES[] = {
+inline constexpr SeedSite TRUNCATE_SITES[] = {
     {"truncatedIcosahedron_ambo_relax_truncate001", probe_ticosa_ambo_relax},
 };
 
@@ -331,7 +326,7 @@ inline void test_truncate001_birth_sweep_holds_topology() {
   HS_EXPECT_LT(birth, TRUNCATE001_T_STAR);
   HS_EXPECT_GE(TRUNCATE001_T_STAR, ConwayGraph::T_TRUNCATE_ARRIVAL_MIN);
 
-  for (const TruncateSite &site : TRUNCATE_SITES) {
+  for (const SeedSite &site : TRUNCATE_SITES) {
     HS_CONTEXT(site.name);
     const int failed_before = hs_test::stats().failed;
 
@@ -391,7 +386,7 @@ inline PolyMesh probe_ticosidodeca(Arena &a, Arena &b) {
   return Solids::Archimedean::truncated_icosidodecahedron(a, b);
 }
 
-inline constexpr TruncateSite FAR_TRUNCATE_SITES[] = {
+inline constexpr SeedSite FAR_TRUNCATE_SITES[] = {
     {"truncatedIcosahedron_truncate50d_ambo_dual", probe_ticosa},
     {"truncatedIcosidodecahedron_truncate50d_ambo_dual", probe_ticosidodeca},
 };
@@ -419,7 +414,7 @@ inline void test_truncate50d_far_side_sweep_holds_topology() {
   // The guard moves an exact-0.5 sample onto the truncate branch.
   HS_EXPECT_TRUE(ConwayGraph::truncate_off_pinch(0.5f) != 0.5f);
 
-  for (const TruncateSite &site : FAR_TRUNCATE_SITES) {
+  for (const SeedSite &site : FAR_TRUNCATE_SITES) {
     HS_CONTEXT(site.name);
     const int failed_before = hs_test::stats().failed;
 
@@ -499,7 +494,7 @@ inline void test_truncate50d_far_side_sweep_holds_topology() {
  * against T_EPS, which must clear the cull outright.
  */
 inline void test_chamfer_birth_epsilon() {
-  for (const ChamferSite &site : CHAMFER_SITES) {
+  for (const SeedSite &site : CHAMFER_SITES) {
     HS_CONTEXT(site.name);
     Arena persist(probe_seed_buf, sizeof(probe_seed_buf));
     Arena a(probe_a_buf, sizeof(probe_a_buf));

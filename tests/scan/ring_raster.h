@@ -360,26 +360,17 @@ inline void test_ring_group_matches_sequential() {
               });
         });
 
-    int diff_px = 0;
-    int worst_delta = 0;
-    for (int y = 0; y < H; ++y) {
-      for (int x = 0; x < W; ++x) {
-        const Pixel &a = expected[y * W + x];
-        const Pixel &b = actual[y * W + x];
-        if (a.r == b.r && a.g == b.g && a.b == b.b)
-          continue;
-        ++diff_px;
-        const int delta = max_channel_gap(a, b);
-        worst_delta = std::max(worst_delta, delta);
-        HS_EXPECT_LE(delta, GROUP_MAX_CHANNEL_DELTA);
-      }
-    }
-    std::printf("  [ring-group] diff_px=%d worst_delta=%d\n", diff_px,
-                worst_delta);
-    HS_EXPECT_LE(diff_px, GROUP_MAX_DIFF_PIXELS);
-    HS_EXPECT_GT(count_lit(expected), size_t(200));
+    const FrameErrorStats stats = compare_buffers(expected, actual);
+    std::printf("  [ring-group] diff_px=%zu worst_delta=%u\n",
+                stats.different_pixels, stats.max_absolute_error);
+    HS_CONTEXT("first differing pixel", stats.first_different_pixel);
+    HS_EXPECT_LE(stats.max_absolute_error,
+                 static_cast<uint32_t>(GROUP_MAX_CHANNEL_DELTA));
+    HS_EXPECT_LE(stats.different_pixels,
+                 static_cast<size_t>(GROUP_MAX_DIFF_PIXELS));
+    HS_EXPECT_GT(stats.lit_reference_pixels, size_t{200});
 #if !defined(HS_TEST_FAST_MATH)
-    HS_EXPECT_EQ(diff_px, 0);
+    HS_EXPECT_TRUE(stats.exact());
 #endif
   };
 
@@ -495,21 +486,11 @@ inline void test_distorted_ring_stack_matches_sequential() {
 #else
     constexpr int CHANNEL_TOL = 0;
 #endif
-    for (int y = 0; y < H; ++y) {
-      for (int x = 0; x < W; ++x) {
-        const Pixel &a = expected[y * W + x];
-        const Pixel &b = actual[y * W + x];
-        HS_EXPECT_EQ(is_black(a), is_black(b));
-        HS_EXPECT_NEAR(static_cast<int>(a.r), static_cast<int>(b.r),
-                       CHANNEL_TOL);
-        HS_EXPECT_NEAR(static_cast<int>(a.g), static_cast<int>(b.g),
-                       CHANNEL_TOL);
-        HS_EXPECT_NEAR(static_cast<int>(a.b), static_cast<int>(b.b),
-                       CHANNEL_TOL);
-      }
-    }
-    // Guard against both paths drawing nothing.
-    HS_EXPECT_GT(count_lit(expected), (size_t)200);
+    const FrameErrorStats stats = compare_buffers(expected, actual);
+    HS_CONTEXT("first differing pixel", stats.first_different_pixel);
+    HS_EXPECT_EQ(stats.coverage_mismatches, size_t{0});
+    HS_EXPECT_LE(stats.max_absolute_error, static_cast<uint32_t>(CHANNEL_TOL));
+    HS_EXPECT_GT(stats.lit_reference_pixels, size_t{200});
   };
 
   const math::Vector axis = math::Vector(0.3f, 0.8f, -0.5f).normalized();

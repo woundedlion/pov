@@ -915,76 +915,6 @@ inline void test_relay_stagger_and_adaptive_subdivisions() {
   HS_EXPECT_GT(count_nodes_for_arc(BranchMidpointMode::KOCH, 4u, 1.57f), 200u);
 }
 
-/**
- * @brief ForkFest presets fit the shipping forest capacities in Plot and Scan modes.
- * @details Reports live storage, counts, drops, and noise evaluations over two
- * seeds for 60 seconds each at 16 frames per second.
- */
-inline void test_shipping_preset_sweep() {
-  OwnedSim<ForkFestFixture::Forest> o;
-
-  std::printf(
-      "\n[ForkFest preset sweep: %zu presets x 2 seeds x 60s @ 16 fps]\n",
-      ForkFestFixture::PRESETS.size());
-  for (BranchStroke stroke : {BranchStroke::PLOT, BranchStroke::SCAN}) {
-    std::printf("  Stroke=%s\n",
-                stroke == BranchStroke::PLOT ? "PLOT" : "SCAN");
-    for (size_t p_idx = 0; p_idx < ForkFestFixture::PRESETS.size(); ++p_idx) {
-      const char *name = ForkFestFixture::PRESET_IDS[p_idx].data();
-      HS_CONTEXT(name);
-      uint32_t worst_live_bytes = 0u, worst_blocks = 0u, worst_runs = 0u;
-      uint32_t worst_nodes = 0u, worst_tips = 0u, total_drops = 0u;
-      uint32_t worst_frame_evals = 0u;
-      uint64_t total_evals = 0u;
-      for (uint32_t s = 0u; s < 2u; ++s) {
-        BranchingParams p = ForkFestFixture::PRESETS[p_idx].params;
-        p.stroke = stroke;
-        p.seed = 1337u + s * 9973u;
-        o.sim->regrow(p);
-        uint32_t prev_evals = o.sim->stats().noise_evals;
-        if (prev_evals > worst_frame_evals)
-          worst_frame_evals = prev_evals;
-        for (int f = 0; f < 960; ++f) {
-          o.sim->advance(1.0f);
-          const auto &st = o.sim->stats();
-          const uint32_t df = st.noise_evals - prev_evals;
-          prev_evals = st.noise_evals;
-          if (df > worst_frame_evals)
-            worst_frame_evals = df;
-          if (st.live_blocks > worst_blocks)
-            worst_blocks = st.live_blocks;
-          if (st.live_runs > worst_runs)
-            worst_runs = st.live_runs;
-          if (st.live_nodes > worst_nodes)
-            worst_nodes = st.live_nodes;
-          if (st.active_tips > worst_tips)
-            worst_tips = st.active_tips;
-          if ((f % 16) == 15) {
-            uint32_t live_b = 0u;
-            const BranchBlockHeader *b = o.sim->first_block();
-            while (b) {
-              if (b->slot != 0xFFFFu && b->retired_count < b->run_count)
-                live_b += static_cast<uint32_t>(b->byte_size());
-              b = o.sim->next_block(b);
-            }
-            if (live_b > worst_live_bytes)
-              worst_live_bytes = live_b;
-          }
-        }
-        const auto &st = o.sim->stats();
-        total_drops += st.dropped_spawns + st.dropped_forks;
-        total_evals += st.noise_evals;
-      }
-      std::printf("    %-11s liveB=%6u blks=%3u runs=%4u nodes=%5u tips=%3u "
-                  "maxFrameEvals=%4u drops=%u avgEvals=%llu\n",
-                  name, worst_live_bytes, worst_blocks, worst_runs, worst_nodes,
-                  worst_tips, worst_frame_evals, total_drops,
-                  static_cast<unsigned long long>(total_evals / 2u));
-      HS_EXPECT_EQ(total_drops, 0u);
-    }
-  }
-}
-
 /** @brief A steered Scan chain that stops one hop early joins every apical child. */
 inline void test_steered_scan_early_stop_joins_apical_children() {
   OwnedSim<TestSim> o;
@@ -1414,7 +1344,6 @@ inline int run_branch_growth_tests() {
   HS_RUN(test_planned_scan_split_keeps_visible_endpoint);
   HS_RUN(test_planned_scan_terminal_continuation_heading);
   HS_RUN(test_fork_count_released_when_root_retires);
-  HS_RUN(test_shipping_preset_sweep);
   return fixture.result();
 }
 

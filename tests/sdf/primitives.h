@@ -384,9 +384,7 @@ inline void test_distorted_ring_flat_matches_zero_knots() {
     for (float azimuth : AZIMUTHS) {
       for (float offset : OFFSETS) {
         float polar = hs::clamp(target + offset, 0.0f, math::PI_F);
-        math::Vector p =
-            basis.v * cosf(polar) +
-            (basis.u * cosf(azimuth) + basis.w * sinf(azimuth)) * sinf(polar);
+        math::Vector p = basis_point(basis, polar, azimuth);
         auto actual = SDF::distance_of(flat, p);
         auto expected = SDF::distance_of(polyline, p);
         HS_EXPECT_NEAR(actual.dist, expected.dist, 1e-5f);
@@ -432,8 +430,7 @@ template <int LUT_N> inline void expect_polyline_distance_matches_bruteforce() {
     float theta =
         TARGET + AMP * std::sin(2.0f * math::PI_F * HARMONIC * t) + dv;
     float a = 2.0f * math::PI_F * t;
-    return (b.v * std::cos(theta)) +
-           ((b.u * std::cos(a)) + (b.w * std::sin(a))) * std::sin(theta);
+    return basis_point(b, theta, a);
   };
   auto brute = [&](const math::Vector &p) {
     constexpr int SAMPLES = LUT_N * 64;
@@ -443,9 +440,7 @@ template <int LUT_N> inline void expect_polyline_distance_matches_bruteforce() {
       float f = (s % 64) / 64.0f;
       float theta = TARGET + knots[k] + f * (knots[k + 1] - knots[k]);
       float a = 2.0f * math::PI_F * (k + f) / LUT_N;
-      math::Vector q =
-          (b.v * std::cos(theta)) +
-          ((b.u * std::cos(a)) + (b.w * std::sin(a))) * std::sin(theta);
+      math::Vector q = basis_point(b, theta, a);
       best = std::min(best, std::acos(hs::clamp(math::dot(p, q), -1.0f, 1.0f)));
     }
     return best;
@@ -511,10 +506,7 @@ inline void test_distorted_ring_capped_search_is_lower_bound() {
   SDF::DistortedRing ring(Render::Ring(b, NEAR_POLAR / (math::PI_F / 2.0f)),
                           THICKNESS, knots.data(), LUT_N, pf);
 
-  auto at = [&](float theta, float a) {
-    return (b.v * std::cos(theta)) +
-           ((b.u * std::cos(a)) + (b.w * std::sin(a))) * std::sin(theta);
-  };
+  auto at = [&](float theta, float a) { return basis_point(b, theta, a); };
   const math::Vector p = at(PIXEL_POLAR, 0.3f * 2.0f * math::PI_F / LUT_N);
   float brute = 100.0f;
   for (int s = 0; s < LUT_N * 16; ++s) {
@@ -631,9 +623,7 @@ inline void test_distorted_ring_frame_distance_matches_distance() {
               hs::clamp(target - 0.25f + 0.5f * i / 64.0f, 0.0f, math::PI_F);
           for (int k = 0; k < 256; ++k) {
             const float a = 2.0f * math::PI_F * (k + 0.37f) / 256.0f;
-            const math::Vector p =
-                (basis.v * cosf(polar)) +
-                ((basis.u * cosf(a)) + (basis.w * sinf(a))) * sinf(polar);
+            const math::Vector p = basis_point(basis, polar, a);
             SDF::DistanceResult full;
             ring.distance<true>(p, full);
             const float d = math::dot(p, ring.normal);
@@ -689,9 +679,7 @@ inline void test_polygon_edge_and_vertex_on_boundary() {
       const float apothem = CIRCUMRADIUS * cosf(math::PI_F / sides);
       const auto distance = [&](float polar, float local) {
         const float azimuth = local - phase;
-        const math::Vector point =
-            basis.v * cosf(polar) +
-            (basis.u * cosf(azimuth) + basis.w * sinf(azimuth)) * sinf(polar);
+        const math::Vector point = basis_point(basis, polar, azimuth);
         return SDF::distance_of(polygon, point).dist;
       };
       for (int sector = 0; sector < sides; ++sector) {
@@ -979,8 +967,7 @@ inline void test_solid_shape_unit_angle_and_no_uv_paths() {
       math::Quaternion(), math::Vector(0.3f, 0.8f, -0.5f).normalized());
   float polar = 0.73f;
   float azimuth = -1.17f;
-  math::Vector p = b.v * cosf(polar) +
-                   (b.u * cosf(azimuth) + b.w * sinf(azimuth)) * sinf(polar);
+  math::Vector p = basis_point(b, polar, azimuth);
 
   auto check = [&](const auto &shape, float expected_raw) {
     SDF::DistanceResult with_uv;

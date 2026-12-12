@@ -183,7 +183,7 @@ class FindKicadDataDirTests(unittest.TestCase):
             return sexp.find_kicad_data_dir("symbols", "KICAD_SYMBOL_DIR")
 
     def test_skips_an_install_of_another_major(self):
-        newer = self.windows_install(f"{sexp.KICAD_MAJOR + 1}.0")
+        newer = self.windows_install(f"{sexp.KICAD_MAJOR + 1}.{sexp.KICAD_MINOR}")
 
         missing = self.resolve([newer])
         self.assertTrue(os.path.isabs(missing))
@@ -191,14 +191,14 @@ class FindKicadDataDirTests(unittest.TestCase):
         self.assertEqual(Path(missing).parts[-2:], (".missing-kicad-data", "symbols"))
 
     def test_prefers_the_pinned_major_over_a_newer_install(self):
-        pinned = self.windows_install(f"{sexp.KICAD_MAJOR}.0")
-        newer = self.windows_install(f"{sexp.KICAD_MAJOR + 1}.0")
+        pinned = self.windows_install(f"{sexp.KICAD_MAJOR}.{sexp.KICAD_MINOR}")
+        newer = self.windows_install(f"{sexp.KICAD_MAJOR + 1}.{sexp.KICAD_MINOR}")
 
         self.assertEqual(self.resolve([pinned, newer]), pinned)
 
     def test_prefers_the_pinned_minor_over_a_newer_install(self):
         installs = [self.windows_install(f"{sexp.KICAD_MAJOR}.{minor}")
-                    for minor in (0, 3)]
+                    for minor in (sexp.KICAD_MINOR, sexp.KICAD_MINOR + 1)]
 
         self.assertEqual(self.resolve(installs), installs[0])
 

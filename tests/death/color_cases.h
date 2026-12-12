@@ -36,31 +36,32 @@ inline void case_shader_palette_invalid_named_index() {
   (void)resources.prepare(arena, params, params.palette_chroma);
 }
 
-/** @brief Authored palette baking rejects an unknown named palette. */
-inline void case_shader_palette_invalid_name() {
+/** @brief Admits the palette fixture, then prepares it with one invalid field.
+ * @param mutate Callable that invalidates the admitted parameters. */
+template <typename Mutate> inline void reject_authored_palette(Mutate mutate) {
+  using namespace Pullback::Interp::Op;
   reset_globals();
   AuthoredPaletteResources resources;
-  Pullback::Interp::Op::GeneratedPaletteParams params;
-  params.palette_type =
-      static_cast<uint8_t>(Pullback::Interp::Op::PaletteType::PROCEDURAL);
+  GeneratedPaletteParams params;
+  params.palette_type = static_cast<uint8_t>(PaletteType::PROCEDURAL);
   (void)resources.prepare(persistent_arena, params, params.palette_chroma);
   death_admitted();
-  params.palette_name = opaque<uint8_t>(255);
+  mutate(params);
   (void)resources.prepare(persistent_arena, params, params.palette_chroma);
+}
+
+/** @brief Authored palette baking rejects an unknown named palette. */
+inline void case_shader_palette_invalid_name() {
+  reject_authored_palette(
+      [](auto &params) { params.palette_name = opaque<uint8_t>(255); });
 }
 
 /** @brief Authored palette baking rejects the cycling palette family. */
 inline void case_shader_palette_invalid_type() {
-  reset_globals();
-  AuthoredPaletteResources resources;
-  Pullback::Interp::Op::GeneratedPaletteParams params;
-  params.palette_type =
-      static_cast<uint8_t>(Pullback::Interp::Op::PaletteType::PROCEDURAL);
-  (void)resources.prepare(persistent_arena, params, params.palette_chroma);
-  death_admitted();
-  params.palette_type = opaque<uint8_t>(static_cast<uint8_t>(
-      Pullback::Interp::Op::PaletteType::CYCLING_GENERATED));
-  (void)resources.prepare(persistent_arena, params, params.palette_chroma);
+  reject_authored_palette([](auto &params) {
+    params.palette_type = opaque<uint8_t>(static_cast<uint8_t>(
+        Pullback::Interp::Op::PaletteType::CYCLING_GENERATED));
+  });
 }
 
 /** @brief Gamut LUT initialization rejects scratch_arena_a as storage. */
@@ -470,8 +471,12 @@ inline void case_composition_edge_alpha() {
   (void)EdgeAlphaShade(0.0f);
 }
 
-/** @brief StaticPalette rejects a missing source. */
-inline void case_composition_null_source() {
+/// Argument omitted from the invalid palette bind.
+enum class StaticPaletteNull { SOURCE, COORD, COLOR };
+
+/** @brief Admits a complete palette binding, then retries with a null argument.
+ * @param missing Argument to replace with null. */
+inline void reject_static_palette_bind(StaticPaletteNull missing) {
   GenerativePalette source;
   CycleModifier coord;
   EdgeFadeShade color;
@@ -479,31 +484,24 @@ inline void case_composition_null_source() {
       palette;
   palette.bind(&source, &coord, &color);
   death_admitted();
-  palette.bind(nullptr, &coord, &color);
+  palette.bind(missing == StaticPaletteNull::SOURCE ? nullptr : &source,
+               missing == StaticPaletteNull::COORD ? nullptr : &coord,
+               missing == StaticPaletteNull::COLOR ? nullptr : &color);
+}
+
+/** @brief StaticPalette rejects a missing source. */
+inline void case_composition_null_source() {
+  reject_static_palette_bind(StaticPaletteNull::SOURCE);
 }
 
 /** @brief StaticPalette rejects a missing coord modifier. */
 inline void case_composition_null_coord() {
-  GenerativePalette source;
-  CycleModifier coord;
-  EdgeFadeShade color;
-  StaticPalette<GenerativePalette, Coords<CycleModifier>, Colors<EdgeFadeShade>>
-      palette;
-  palette.bind(&source, &coord, &color);
-  death_admitted();
-  palette.bind(&source, nullptr, &color);
+  reject_static_palette_bind(StaticPaletteNull::COORD);
 }
 
 /** @brief StaticPalette rejects a missing color modifier. */
 inline void case_composition_null_color() {
-  GenerativePalette source;
-  CycleModifier coord;
-  EdgeFadeShade color;
-  StaticPalette<GenerativePalette, Coords<CycleModifier>, Colors<EdgeFadeShade>>
-      palette;
-  palette.bind(&source, &coord, &color);
-  death_admitted();
-  palette.bind(&source, &coord, nullptr);
+  reject_static_palette_bind(StaticPaletteNull::COLOR);
 }
 
 /** @brief PaletteFacade construction rejects a null composition. */

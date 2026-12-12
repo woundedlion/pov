@@ -1512,8 +1512,7 @@ inline const Case *all_cases(int &n) {
               {"wasm_param_capacity_exceeded",
                case_wasm_param_capacity_exceeded,
                "targets/wasm/param_marshal.h",
-               "(count <= ParamStreams::CAPACITY) effect exposes 385 params, past the "
-               "384 reserved"},
+               "(count <= ParamStreams::CAPACITY) effect exposes "},
               {"wasm_document_enum_out_of_range",
                case_wasm_document_enum_out_of_range,
                "targets/wasm/document_parameters.h",

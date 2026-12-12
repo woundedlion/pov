@@ -314,17 +314,18 @@ inline void check_history_lit_caps(const char *label,
                  .normalized(),
              true);
       });
-  int differing = 0, lit = 0, worst = 0;
-  for (size_t i = 0; i < expected.size(); ++i) {
-    differing += !(actual[i] == swept[i]);
-    lit += !is_black(expected[i]);
-    const Pixel &a = actual[i];
-    const Pixel &b = expected[i];
-    worst = std::max<int>(worst, max_channel_gap(a, b));
+  const FrameErrorStats against_swept = compare_buffers(swept, actual);
+  {
+    HS_CONTEXT("first differing pixel against sweep",
+               against_swept.first_different_pixel);
+    HS_EXPECT_TRUE(against_swept.exact());
   }
-  HS_EXPECT_EQ(differing, 0);
-  HS_EXPECT_LE(worst, HISTORY_ORACLE_CHANNEL_ERROR);
-  HS_EXPECT_GT(lit, 4 * SHAPES);
+  const FrameErrorStats stats = compare_buffers(expected, actual);
+  HS_CONTEXT("first differing pixel against oracle",
+             stats.first_different_pixel);
+  HS_EXPECT_LE(stats.max_absolute_error,
+               static_cast<uint32_t>(HISTORY_ORACLE_CHANNEL_ERROR));
+  HS_EXPECT_GT(stats.lit_reference_pixels, static_cast<size_t>(4 * SHAPES));
 }
 
 /**
@@ -445,14 +446,14 @@ inline void test_settled_drift_matches_column_drift() {
   // its coverage, and each channel, by under a tenth of full scale.
   const std::vector<Pixel> settled = render(true);
   const std::vector<Pixel> drifting = render(false);
-  int lit = 0, worst = 0;
-  for (size_t i = 0; i < settled.size(); ++i) {
-    lit += !is_black(drifting[i]);
-    worst = std::max<int>(worst, max_channel_gap(settled[i], drifting[i]));
+  const FrameErrorStats stats = compare_buffers(drifting, settled);
+  std::printf("  [settled drift] lit=%zu worst channel error=%u\n",
+              stats.lit_reference_pixels, stats.max_absolute_error);
+  {
+    HS_CONTEXT("first differing pixel", stats.first_different_pixel);
+    HS_EXPECT_GT(stats.lit_reference_pixels, size_t{20});
+    HS_EXPECT_LE(stats.max_absolute_error, 52000u / 10u);
   }
-  std::printf("  [settled drift] lit=%d worst channel error=%d\n", lit, worst);
-  HS_EXPECT_GT(lit, 20);
-  HS_EXPECT_LE(worst, 52000 / 10);
 
   auto basis = std::make_unique<Scan::ColumnBasisTable<W, H>>();
   const Scan::ColumnBasis time =

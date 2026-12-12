@@ -35,9 +35,7 @@ inline void test_knot_walk_positions() {
                          sinf(delta)};
       for (int k = 0; k < n; ++k, walk.advance()) {
         const float a = k * delta;
-        const math::Vector expected =
-            basis.v * cosf(theta) +
-            (basis.u * cosf(a) + basis.w * sinf(a)) * sinf(theta);
+        const math::Vector expected = basis_point(basis, theta, a);
         const math::Vector error = walk.position() - expected;
         HS_EXPECT_NEAR(math::dot(error, error), 0.0f, 1e-9f);
       }

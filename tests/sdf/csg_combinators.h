@@ -289,9 +289,7 @@ inline void test_subtract_star_notch_columns_survive_the_carve() {
 
   // Half a sector off a tip, just short of the tip radius: a notch.
   const float POLAR = 0.9f * OUTER, AZ = math::PI_F / 5.0f;
-  math::Vector p = (B.v * std::cos(POLAR) +
-                    (B.u * std::cos(AZ) + B.w * std::sin(AZ)) * std::sin(POLAR))
-                       .normalized();
+  math::Vector p = basis_point(B, POLAR, AZ).normalized();
   HS_EXPECT_TRUE(SDF::distance_of(star, p).dist > 0.0f);
   HS_EXPECT_TRUE(SDF::distance_of(poly, p).dist < 0.0f);
   HS_EXPECT_TRUE(SDF::distance_of(s, p).dist < 0.0f);

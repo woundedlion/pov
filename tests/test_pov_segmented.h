@@ -807,10 +807,27 @@ inline EffectHandoff<Effect> *phase_handoff = nullptr;
 inline int phase_segment_id = 0;
 inline int phase_segment_count = 4;
 
+struct PhaseSegmentScope {
+  PhaseSegmentScope(EffectHandoff<Effect> &handoff, int id, int count) {
+    phase_handoff = &handoff;
+    phase_segment_id = id;
+    phase_segment_count = count;
+  }
+
+  ~PhaseSegmentScope() {
+    phase_handoff = nullptr;
+    phase_segment_id = 0;
+    phase_segment_count = 4;
+  }
+};
+
+inline SegmentClip phase_clip(bool arm_a_left) {
+  return segment_clip(segment_map(phase_segment_id, 8, phase_segment_count),
+                      arm_a_left, 8, phase_segment_count, 8);
+}
+
 inline void set_phase_clip(Effect &effect, bool arm_a_left) {
-  const SegmentClip clip =
-      segment_clip(segment_map(phase_segment_id, 8, phase_segment_count),
-                   arm_a_left, 8, phase_segment_count, 8);
+  const SegmentClip clip = phase_clip(arm_a_left);
   effect.set_clip(clip.y0, clip.y1, clip.x0, clip.x1);
 }
 
@@ -822,8 +839,7 @@ inline void prepare_phase_clip(Effect &effect) {
 
 inline bool phase_frame_matches(const PhaseEffect &effect, uint16_t stamp,
                                 bool arm_a_left) {
-  const SegmentClip clip =
-      segment_clip(segment_map(0, 8, 4), arm_a_left, 8, 4, 8);
+  const SegmentClip clip = phase_clip(arm_a_left);
   const int opposite_x = (clip.x0 + 4) % 8;
   return effect.get_pixel(clip.x0, clip.y0).r == stamp &&
          effect.get_pixel(opposite_x, clip.y0).r != stamp;
@@ -832,8 +848,7 @@ inline bool phase_frame_matches(const PhaseEffect &effect, uint16_t stamp,
 /** True when the displayed frame still carries the seed outside its clip. */
 inline bool phase_frame_keeps_offband(const PhaseEffect &effect,
                                       bool arm_a_left) {
-  const SegmentClip clip =
-      segment_clip(segment_map(0, 8, 4), arm_a_left, 8, 4, 8);
+  const SegmentClip clip = phase_clip(arm_a_left);
   return effect.get_pixel((clip.x0 + 4) % 8, clip.y0).r != 0;
 }
 
@@ -874,7 +889,7 @@ inline PhaseRun run_phase_scheduler(bool post_wait, bool clipped_clear) {
   PhaseRun result;
   EffectHandoff<Effect> handoff;
   PhaseEffect effect(clipped_clear);
-  phase_handoff = &handoff;
+  const PhaseSegmentScope phase(handoff, 0, 4);
 
   // Seed both buffers full-canvas: only a whole-buffer clear can erase what
   // lands outside the segment clips the run then uses.
@@ -946,7 +961,6 @@ inline PhaseRun run_phase_scheduler(bool post_wait, bool clipped_clear) {
   }
 
   effect.set_buffer_ready_hook(nullptr);
-  phase_handoff = nullptr;
   return result;
 }
 
@@ -1051,9 +1065,7 @@ inline void test_late_segment_publication() {
             HS_CONTEXT("clipped clear", clipped_clear);
             HS_CONTEXT("initial left", initial_left);
             EffectHandoff<Effect> handoff;
-            phase_handoff = &handoff;
-            phase_segment_id = id;
-            phase_segment_count = count;
+            const PhaseSegmentScope phase(handoff, id, count);
             PhaseEffect effect(clipped_clear);
             const SegmentMap map = segment_map(id, 8, count);
             const SegmentClip band = segment_clip(map, true, 8, count, 8);
@@ -1137,22 +1149,17 @@ inline void test_late_segment_publication() {
       }
     }
   }
-  phase_handoff = nullptr;
-  phase_segment_id = 0;
-  phase_segment_count = 4;
 }
 
 /** @brief Skipping effects clip and publish into the next open window. */
 inline void test_skip_frame_targets_next_window() {
   constexpr int SEGMENTS = 4;
-  phase_segment_count = SEGMENTS;
   for (int id = 0; id < SEGMENTS; ++id) {
     for (int missed = 0; missed <= 5; ++missed) {
       HS_CONTEXT("segment", id);
       HS_CONTEXT("missed windows", static_cast<long long>(missed));
       EffectHandoff<Effect> handoff;
-      phase_handoff = &handoff;
-      phase_segment_id = id;
+      const PhaseSegmentScope phase(handoff, id, SEGMENTS);
       PhaseEffect effect(true, false, false, true);
       const SegmentMap map = segment_map(id, 8, SEGMENTS);
       const SegmentClip band = segment_clip(map, true, 8, SEGMENTS, 8);
@@ -1184,8 +1191,6 @@ inline void test_skip_frame_targets_next_window() {
       HS_EXPECT_EQ(effect.get_pixel(next_x, band.y0).r, 2);
     }
   }
-  phase_handoff = nullptr;
-  phase_segment_id = 0;
 }
 
 /** @brief Full-frame and persistent effects publish when due on either arm half. */
@@ -1231,11 +1236,9 @@ inline void test_segment_feedback_catch_up() {
 
   auto render = [](int missed) {
     EffectHandoff<Effect> handoff;
-    phase_handoff = &handoff;
-    const SegmentMap map = segment_map(0, 8, 4);
+    const PhaseSegmentScope phase(handoff, 0, 4);
     FeedbackEffect effect;
-    pov::prime_segment_frame(effect, segment_clip(map, true, 8, 4, 8),
-                             prepare_phase_clip);
+    pov::prime_segment_frame(effect, phase_clip(true), prepare_phase_clip);
     pov::publish_segment_frame(effect, handoff);
     for (uint32_t logical = 2; logical <= 9; ++logical) {
       effect.draw_frame();
@@ -1254,7 +1257,6 @@ inline void test_segment_feedback_catch_up() {
       HS_EXPECT_TRUE(effect.buffer_free());
     }
     HS_EXPECT_EQ(handoff.current_window().index, 8u);
-    phase_handoff = nullptr;
     return std::vector<Pixel>(effect.display_buffer(),
                               effect.display_buffer() + 32);
   };
@@ -1290,9 +1292,9 @@ inline void test_pending_frame_publication_predicate() {
 /** @brief Segment priming fills both arm halves before preserving queued halves. */
 inline void test_prime_segment_frame() {
   EffectHandoff<Effect> handoff;
-  phase_handoff = &handoff;
+  const PhaseSegmentScope phase(handoff, 0, 4);
   PhaseEffect effect(true);
-  const SegmentClip clip = segment_clip(segment_map(0, 8, 4), true, 8, 4, 8);
+  const SegmentClip clip = phase_clip(true);
   pov::prime_segment_frame(effect, clip, prepare_phase_clip);
   effect.advance_display();
   for (int y = clip.y0; y < clip.y1; ++y)
@@ -1305,7 +1307,6 @@ inline void test_prime_segment_frame() {
     for (int x = 0; x < 8; ++x)
       HS_EXPECT_EQ(effect.get_pixel(x, y).r, x >= 4 ? 2 : 1);
   effect.set_buffer_ready_hook(nullptr);
-  phase_handoff = nullptr;
 }
 
 /** @brief Payload whose access is ordered only by EffectHandoff. */

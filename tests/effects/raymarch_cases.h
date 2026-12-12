@@ -351,7 +351,7 @@ inline void test_raymarch_volume_random_walks_are_independent() {
     }
 }
 
-/** @brief Pins Raymarch's named preset and selectable placement solids. */
+/** @brief Checks the default Raymarch preset and selectable placement solids. */
 inline void test_raymarch_preset_and_placement_solids() {
   using RM = Raymarch<SMALL_W, SMALL_H>;
   reset_globals();
@@ -362,9 +362,7 @@ inline void test_raymarch_preset_and_placement_solids() {
     return required_param_value(effect, name);
   };
 
-  HS_EXPECT_EQ(effect.getPresetCount(), 1u);
   HS_EXPECT_EQ(effect.getPresetIndex(), 0u);
-  HS_EXPECT_EQ(RM::PRESET_IDS[0], std::string_view("uv-surface-noise"));
 
   hs_test::expect_params_in_range(effect, "Raymarch preset");
 

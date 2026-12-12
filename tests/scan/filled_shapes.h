@@ -275,24 +275,19 @@ inline void test_spherical_sine_distance_framebuffer_error() {
     return pixels;
   };
 
-  size_t different_pixels = 0;
-  int max_channel_error = 0;
+  FrameErrorStats stats;
   for (const Case &c : CASES) {
     const std::vector<Pixel> exact = render.template operator()<false>(c);
     const std::vector<Pixel> sine = render.template operator()<true>(c);
-    for (size_t i = 0; i < exact.size(); ++i) {
-      int pixel_error = max_channel_gap(exact[i], sine[i]);
-      if (pixel_error != 0)
-        ++different_pixels;
-      max_channel_error = std::max(max_channel_error, pixel_error);
-    }
+    stats = compare_buffers(exact, sine, stats);
   }
 
-  std::printf("spherical sine framebuffer samples=%d different=%zu max=%d\n",
-              W * H * static_cast<int>(std::size(CASES)), different_pixels,
-              max_channel_error);
-  HS_EXPECT_GT(different_pixels, static_cast<size_t>(0));
-  HS_EXPECT_LE(max_channel_error, 128);
+  std::printf("spherical sine framebuffer samples=%zu different=%zu max=%u\n",
+              stats.compared_pixels, stats.different_pixels,
+              stats.max_absolute_error);
+  HS_CONTEXT("first differing pixel across cases", stats.first_different_pixel);
+  HS_EXPECT_GT(stats.different_pixels, size_t{0});
+  HS_EXPECT_LE(stats.max_absolute_error, 128u);
 }
 
 /**

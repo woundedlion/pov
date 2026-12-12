@@ -45,4 +45,15 @@ inline math::Basis equator_basis() {
                      math::Vector(0, 0, 1)};
 }
 
+/** @brief Unit-sphere point at basis-relative spherical angles.
+ * @param basis Frame with pole v and zero-azimuth axis u.
+ * @param polar Angle from v in radians.
+ * @param azimuth Angle from u toward w in radians.
+ * @return Cartesian unit-sphere point. */
+inline math::Vector basis_point(const math::Basis &basis, float polar,
+                                float azimuth) {
+  return basis.v * cosf(polar) +
+         (basis.u * cosf(azimuth) + basis.w * sinf(azimuth)) * sinf(polar);
+}
+
 } // namespace hs_test::sdf_tests

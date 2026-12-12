@@ -279,6 +279,7 @@ inline void test_radial_surface_fraction_gradient() {
               errors[errors.size() / 2], errors[errors.size() * 99 / 100],
               errors.size());
   HS_EXPECT_LT(errors[errors.size() / 2], .001);
+  HS_EXPECT_LT(errors[errors.size() * 99 / 100], 0.01f);
 }
 
 /** @brief Degenerate intervals retain membership and finite first arrivals. */

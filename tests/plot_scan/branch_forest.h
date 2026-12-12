@@ -297,8 +297,8 @@ inline void test_branch_forest_every_visible_node_plotted_once() {
   const auto *b0 = forest->first_block();
   HS_EXPECT_TRUE(b0 != nullptr);
   if (b0) {
-    uint32_t births[64]{};
-    forest->decode_run_births(*b0, 0u, births);
+    std::array<uint32_t, Animation::BRANCH_PLOT_RUN_NODES> births{};
+    forest->decode_run_births(*b0, 0u, births.data());
     HS_EXPECT_TRUE(forest->run_header(*b0, 0u).node_count == 1u ||
                    births[1] > births[0]);
     const auto pn0 = forest->read_plot_node(*b0, 0u, 0u);
@@ -676,7 +676,7 @@ inline void test_branch_forest_column_time_gates_midframe_birth() {
   if (!newborn || newborn->run_count == 0u)
     return;
   HS_EXPECT_NE(newborn->root_hue_u8, older->root_hue_u8);
-  std::array<uint32_t, 64> births{};
+  std::array<uint32_t, Animation::BRANCH_PLOT_RUN_NODES> births{};
   forest->decode_run_births(*newborn, 0u, births.data());
   const uint32_t start = forest->frame_start_q8();
   const uint32_t end = forest->frame_end_q8();
@@ -765,7 +765,7 @@ inline void test_scan_branch_forest_owns_joined_members() {
         const auto &run = forest->run_header(*block, r);
         if (run.is_dead())
           continue;
-        std::array<uint32_t, 64> births{};
+        std::array<uint32_t, Animation::BRANCH_PLOT_RUN_NODES> births{};
         forest->decode_run_births(*block, r, births.data());
         uint32_t prev =
             run.owns_first() ? births[0] : Forest::run_start_q8(*block, run);

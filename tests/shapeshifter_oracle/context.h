@@ -336,7 +336,7 @@ struct ShapeShifterWhiteBox {
   static void surface_kernel(OracleEffect &e, Canvas &canvas, bool timed,
                              Scan::SurfaceAreaStats *stats = nullptr,
                              float displacement = 0, bool mask = true) {
-    e.prepare_count(288);
+    e.prepare_count(OracleEffect::DRAW_LIMIT);
     const Scan::SurfaceFrame frame = e.surface_frame(e.selected_palette());
     if (mask)
       OracleEffect::Surface::draw<true, true>(canvas, frame, timed, stats,

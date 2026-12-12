@@ -29,7 +29,7 @@ def run(nets):
     """Run the gate over a synthetic netlist; return (ok, printed output)."""
     buf = io.StringIO()
     with contextlib.redirect_stdout(buf):
-        ok = check.check(check.netlist_nets(netlist(nets)))
+        ok = check.check(check.netlist_nets(netlist(nets)), "1.2")
     return ok, buf.getvalue()
 
 

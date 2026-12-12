@@ -226,6 +226,35 @@ struct TilingShowBand {
 inline constexpr TilingShowBand TILING_SHOW_BANDS[] = {{1.2350903f, 1.2350903f},
                                                        {6.0f, 4.0f}};
 
+inline Pattern::SphereDirection
+knotwork_face_ray(const Pattern::PolygonFaceFrame &face,
+                  Pattern::knotwork_detail::FacePoint2D pt) {
+  auto ray = math::cross(face.ex, face.ey) +
+             math::cross(face.ey, face.selector) * pt.x +
+             math::cross(face.selector, face.ex) * pt.y;
+  if (math::dot(ray, face.selector) < 0.0f)
+    ray = ray * -1.0f;
+  return Pattern::SphereDirection::admit(ray.normalized());
+}
+
+template <typename Model>
+inline void expect_bounded_with_gaps(const typename Model::Params &params,
+                                     const typename Model::Prepared &prepared,
+                                     int samples, float covered_threshold) {
+  bool saw_covered = false;
+  bool saw_empty = false;
+  for (int i = 0; i < samples; ++i) {
+    const auto dir = math::fib_spiral(samples, 0.37f, i);
+    const auto sample = Model::run({dir, 0.0f}, {}, params, prepared);
+    HS_EXPECT_TRUE(sample.value >= 0.0f && sample.value <= 1.0f);
+    HS_EXPECT_TRUE(sample.coverage >= 0.0f && sample.coverage <= 1.0f);
+    saw_covered |= sample.coverage > covered_threshold;
+    saw_empty |= sample.coverage == 0.0f;
+  }
+  HS_EXPECT_TRUE(saw_covered);
+  HS_EXPECT_TRUE(saw_empty);
+}
+
 /** @brief The edge store admits exactly the solids whose larger build fits,
  *         and each admitted solid's thin build has its narrow index. */
 inline void test_shader_chain_tiling_edge_store_admission() {
@@ -1199,18 +1228,7 @@ inline void test_shader_chain_spherical_truchet_policy() {
     HS_CONTEXT("quad_solid", static_cast<int>(solid));
     params.solid = solid;
     const auto solid_prep = Model::prepare({}, params, {});
-    bool saw_covered = false;
-    bool saw_empty = false;
-    for (int i = 0; i < 256; ++i) {
-      const auto dir = math::fib_spiral(256, 0.37f, i);
-      const auto sample = Model::run({dir, 0.0f}, {}, params, solid_prep);
-      HS_EXPECT_TRUE(sample.value >= 0.0f && sample.value <= 1.0f);
-      HS_EXPECT_TRUE(sample.coverage >= 0.0f && sample.coverage <= 1.0f);
-      saw_covered |= sample.coverage > 0.5f;
-      saw_empty |= sample.coverage == 0.0f;
-    }
-    HS_EXPECT_TRUE(saw_covered);
-    HS_EXPECT_TRUE(saw_empty);
+    expect_bounded_with_gaps<Model>(params, solid_prep, 256, 0.5f);
   }
   // Symmetric mode preserves C4 90-degree face symmetry across all 4 styles
   // and matches across opposite faces.
@@ -1359,18 +1377,7 @@ inline void test_shader_chain_spherical_knotwork_policy() {
     HS_CONTEXT("knotwork_ports", static_cast<int>(ports));
     params.ports = ports;
     const auto port_prep = Model::prepare({}, params, *model_state);
-    bool saw_covered = false;
-    bool saw_empty = false;
-    for (int i = 0; i < 256; ++i) {
-      const auto dir = math::fib_spiral(256, 0.37f, i);
-      const auto sample = Model::run({dir, 0.0f}, {}, params, port_prep);
-      HS_EXPECT_TRUE(sample.value >= 0.0f && sample.value <= 1.0f);
-      HS_EXPECT_TRUE(sample.coverage >= 0.0f && sample.coverage <= 1.0f);
-      saw_covered |= sample.coverage > 0.5f;
-      saw_empty |= sample.coverage == 0.0f;
-    }
-    HS_EXPECT_TRUE(saw_covered);
-    HS_EXPECT_TRUE(saw_empty);
+    expect_bounded_with_gaps<Model>(params, port_prep, 256, 0.5f);
   }
   // Every curve, motif, profile, and symmetry mode stays bounded and covers
   // both strands and background gaps.
@@ -1384,18 +1391,7 @@ inline void test_shader_chain_spherical_knotwork_policy() {
     HS_CONTEXT("knotwork_curve", static_cast<int>(curve));
     params.curve = curve;
     const auto prep = Model::prepare({}, params, *model_state);
-    bool saw_covered = false;
-    bool saw_empty = false;
-    for (int i = 0; i < 192; ++i) {
-      const auto dir = math::fib_spiral(192, 0.37f, i);
-      const auto sample = Model::run({dir, 0.0f}, {}, params, prep);
-      HS_EXPECT_TRUE(sample.value >= 0.0f && sample.value <= 1.0f);
-      HS_EXPECT_TRUE(sample.coverage >= 0.0f && sample.coverage <= 1.0f);
-      saw_covered |= sample.coverage > 0.5f;
-      saw_empty |= sample.coverage == 0.0f;
-    }
-    HS_EXPECT_TRUE(saw_covered);
-    HS_EXPECT_TRUE(saw_empty);
+    expect_bounded_with_gaps<Model>(params, prep, 192, 0.5f);
   }
   params.curve = static_cast<uint8_t>(Pattern::KnotworkCurve::CELTIC);
   for (uint8_t motif = 0;
@@ -1404,18 +1400,7 @@ inline void test_shader_chain_spherical_knotwork_policy() {
     HS_CONTEXT("knotwork_motif", static_cast<int>(motif));
     params.motif = motif;
     const auto prep = Model::prepare({}, params, *model_state);
-    bool saw_covered = false;
-    bool saw_empty = false;
-    for (int i = 0; i < 192; ++i) {
-      const auto dir = math::fib_spiral(192, 0.37f, i);
-      const auto sample = Model::run({dir, 0.0f}, {}, params, prep);
-      HS_EXPECT_TRUE(sample.value >= 0.0f && sample.value <= 1.0f);
-      HS_EXPECT_TRUE(sample.coverage >= 0.0f && sample.coverage <= 1.0f);
-      saw_covered |= sample.coverage > 0.5f;
-      saw_empty |= sample.coverage == 0.0f;
-    }
-    HS_EXPECT_TRUE(saw_covered);
-    HS_EXPECT_TRUE(saw_empty);
+    expect_bounded_with_gaps<Model>(params, prep, 192, 0.5f);
   }
   params.motif = static_cast<uint8_t>(Pattern::KnotworkMotif::RINGED_STAR);
   for (uint8_t profile = 0;
@@ -1424,18 +1409,7 @@ inline void test_shader_chain_spherical_knotwork_policy() {
     HS_CONTEXT("knotwork_profile", static_cast<int>(profile));
     params.profile = profile;
     const auto prep = Model::prepare({}, params, *model_state);
-    bool saw_covered = false;
-    bool saw_empty = false;
-    for (int i = 0; i < 192; ++i) {
-      const auto dir = math::fib_spiral(192, 0.37f, i);
-      const auto sample = Model::run({dir, 0.0f}, {}, params, prep);
-      HS_EXPECT_TRUE(sample.value >= 0.0f && sample.value <= 1.0f);
-      HS_EXPECT_TRUE(sample.coverage >= 0.0f && sample.coverage <= 1.0f);
-      saw_covered |= sample.coverage > 0.3f;
-      saw_empty |= sample.coverage == 0.0f;
-    }
-    HS_EXPECT_TRUE(saw_covered);
-    HS_EXPECT_TRUE(saw_empty);
+    expect_bounded_with_gaps<Model>(params, prep, 192, 0.3f);
   }
   params.profile = static_cast<uint8_t>(Pattern::KnotworkProfile::SOLID);
   for (uint8_t sym = 0;
@@ -1443,18 +1417,7 @@ inline void test_shader_chain_spherical_knotwork_policy() {
     HS_CONTEXT("knotwork_symmetry", static_cast<int>(sym));
     params.symmetry = sym;
     const auto prep = Model::prepare({}, params, *model_state);
-    bool saw_covered = false;
-    bool saw_empty = false;
-    for (int i = 0; i < 192; ++i) {
-      const auto dir = math::fib_spiral(192, 0.37f, i);
-      const auto sample = Model::run({dir, 0.0f}, {}, params, prep);
-      HS_EXPECT_TRUE(sample.value >= 0.0f && sample.value <= 1.0f);
-      HS_EXPECT_TRUE(sample.coverage >= 0.0f && sample.coverage <= 1.0f);
-      saw_covered |= sample.coverage > 0.5f;
-      saw_empty |= sample.coverage == 0.0f;
-    }
-    HS_EXPECT_TRUE(saw_covered);
-    HS_EXPECT_TRUE(saw_empty);
+    expect_bounded_with_gaps<Model>(params, prep, 192, 0.5f);
   }
 }
 
@@ -1536,13 +1499,8 @@ inline void test_shader_chain_spherical_knotwork_crossings_alternate() {
                     }
                     int winner = -1;
                     if (isolated) {
-                      auto ray = math::cross(face.ex, face.ey) +
-                                 math::cross(face.ey, face.selector) * point.x +
-                                 math::cross(face.selector, face.ex) * point.y;
-                      if (math::dot(ray, face.selector) < 0.0f)
-                        ray = ray * -1.0f;
                       const auto sample = SphereKnotwork::sample(
-                          SphereDirection::admit(ray.normalized()), prepared);
+                          knotwork_face_ray(face, point), prepared);
                       HS_EXPECT_GT(sample.coverage, 0.95f);
                       const bool first = fabsf(sample.value - t) < 1.0e-4f;
                       const bool second =
@@ -1728,15 +1686,6 @@ inline void test_shader_chain_spherical_knotwork_strand_and_topology_ids() {
   {
     const auto prep = SphereKnotwork::prepare(params);
     const auto &table = *prep.table;
-    const auto face_ray = [&](uint8_t f, FacePoint2D pt) {
-      const auto &fr = table.faces[f];
-      auto ray = math::cross(fr.ex, fr.ey) +
-                 math::cross(fr.ey, fr.selector) * pt.x +
-                 math::cross(fr.selector, fr.ex) * pt.y;
-      if (math::dot(ray, fr.selector) < 0.0f)
-        ray = ray * -1.0f;
-      return SphereDirection::admit(ray.normalized());
-    };
     const auto &poly = (*table.polygons)[5 - MIN_POLYGON_SIDES];
     const PolygonEdgeTwin twin = table.twins[table.face_he_offset[0] + 0];
     for (int slot = 0; slot < 4; ++slot) {
@@ -1746,8 +1695,10 @@ inline void test_shader_chain_spherical_knotwork_strand_and_topology_ids() {
       const FacePoint2D p_b = polygon_port(poly, twin.edge, 3 - slot, 4);
       const auto &n_b = poly.normals[twin.edge];
       const FacePoint2D q_b{p_b.x + n_b.x * 0.01f, p_b.y + n_b.y * 0.01f};
-      const auto s_a = SphereKnotwork::sample(face_ray(0, q_a), prep);
-      const auto s_b = SphereKnotwork::sample(face_ray(twin.face, q_b), prep);
+      const auto s_a =
+          SphereKnotwork::sample(knotwork_face_ray(table.faces[0], q_a), prep);
+      const auto s_b = SphereKnotwork::sample(
+          knotwork_face_ray(table.faces[twin.face], q_b), prep);
       HS_EXPECT_GT(s_a.coverage, 0.9f);
       HS_EXPECT_GT(s_b.coverage, 0.9f);
       HS_EXPECT_NEAR(s_a.value, s_b.value, 1.0e-5f);
@@ -1873,14 +1824,6 @@ inline void test_shader_chain_knotwork_crossing_core_order() {
       FaceWeave::Lines strands{};
       face_weave.fill_centerlines(polygon, strands);
 
-      const auto to_dir = [&](FacePoint2D pt) {
-        auto ray = math::cross(face.ex, face.ey) +
-                   math::cross(face.ey, face.selector) * pt.x +
-                   math::cross(face.selector, face.ex) * pt.y;
-        if (math::dot(ray, face.selector) < 0.0f)
-          ray = ray * -1.0f;
-        return SphereDirection::admit(ray.normalized());
-      };
       const auto inside_face = [&](FacePoint2D pt) {
         for (int edge = 0; edge < face.sides; ++edge) {
           const auto v = polygon.vertices[edge];
@@ -1924,8 +1867,8 @@ inline void test_shader_chain_knotwork_crossing_core_order() {
               if (!isolated)
                 continue;
 
-              const auto center_sample =
-                  SphereKnotwork::sample(to_dir(center), prepared);
+              const auto center_sample = SphereKnotwork::sample(
+                  knotwork_face_ray(face, center), prepared);
               const bool i_top = fabsf(center_sample.value - ti) < 1.0e-4f;
               const bool j_top = fabsf(center_sample.value - tj) < 1.0e-4f;
               HS_EXPECT_TRUE(i_top != j_top);
@@ -1960,7 +1903,8 @@ inline void test_shader_chain_knotwork_crossing_core_order() {
                       dist_polyline(pt, strands[i_top ? j : i]).t;
                   if (fabsf(expected_t - other_t) < 0.02f)
                     continue;
-                  const auto s = SphereKnotwork::sample(to_dir(pt), prepared);
+                  const auto s = SphereKnotwork::sample(
+                      knotwork_face_ray(face, pt), prepared);
                   HS_EXPECT_NEAR(s.value, expected_t, 5.0e-4f);
                   ++checked_diamonds;
                 }
@@ -2018,13 +1962,8 @@ inline void test_shader_chain_knotwork_crossing_core_order() {
       }
       if (extra_near)
         continue;
-      auto ray = math::cross(face.ex, face.ey) +
-                 math::cross(face.ey, face.selector) * pt.x +
-                 math::cross(face.selector, face.ex) * pt.y;
-      if (math::dot(ray, face.selector) < 0.0f)
-        ray = ray * -1.0f;
-      const auto s = SphereKnotwork::sample(
-          SphereDirection::admit(ray.normalized()), prepared);
+      const auto s =
+          SphereKnotwork::sample(knotwork_face_ray(face, pt), prepared);
       HS_EXPECT_GT(s.coverage, 0.99f);
       ++checked_parallel;
     }
@@ -2084,14 +2023,6 @@ inline void test_shader_chain_knotwork_crossing_core_order() {
 
         uint32_t seen_mask = 0u;
         bool expected_over = (band & 1) == 0;
-        const auto to_dir = [&](FacePoint2D pt) {
-          auto ray = math::cross(face.ex, face.ey) +
-                     math::cross(face.ey, face.selector) * pt.x +
-                     math::cross(face.selector, face.ex) * pt.y;
-          if (math::dot(ray, face.selector) < 0.0f)
-            ray = ray * -1.0f;
-          return SphereDirection::admit(ray.normalized());
-        };
         fw.visit_crossings(
             fstrands, poly, band,
             [&](float t, float cx, float cy, int other, bool is_over) {
@@ -2117,7 +2048,8 @@ inline void test_shader_chain_knotwork_crossing_core_order() {
 
               if (c.solid == KnotworkSolid::TRUNCATED_OCTAHEDRON &&
                   face.sides == 6) {
-                const auto s = SphereKnotwork::sample(to_dir(pt), vprep);
+                const auto s =
+                    SphereKnotwork::sample(knotwork_face_ray(face, pt), vprep);
                 HS_EXPECT_GT(s.coverage, 0.5f);
                 bool isolated = true;
                 for (int k = 0; k < face.sides * bands; ++k) {

@@ -111,12 +111,23 @@ inline void test_fork_fest_capacities_zero_drops() {
   sim->init(arena, DeviceForkFest::SIM_FPS);
 
   for (size_t idx = 0; idx < DeviceForkFest::PRESETS.size(); ++idx) {
-    sim->regrow(DeviceForkFest::PRESETS[idx].params);
-    for (int f = 0; f < 960; ++f)
-      sim->advance(1.0f);
-    const auto &st = sim->stats();
-    HS_EXPECT_EQ(st.dropped_spawns, 0u);
-    HS_EXPECT_EQ(st.dropped_forks, 0u);
+    HS_CONTEXT(DeviceForkFest::PRESET_IDS[idx].data());
+    for (const auto stroke :
+         {Animation::BranchStroke::PLOT, Animation::BranchStroke::SCAN}) {
+      HS_CONTEXT("stroke", static_cast<int>(stroke));
+      for (const uint32_t seed : {1337u, 11310u}) {
+        HS_CONTEXT("seed", seed);
+        Animation::BranchingParams params = DeviceForkFest::PRESETS[idx].params;
+        params.stroke = stroke;
+        params.seed = seed;
+        sim->regrow(params);
+        for (int f = 0; f < 960; ++f)
+          sim->advance(1.0f);
+        const auto &st = sim->stats();
+        HS_EXPECT_EQ(st.dropped_spawns, 0u);
+        HS_EXPECT_EQ(st.dropped_forks, 0u);
+      }
+    }
   }
 
   // Sizing loads cover Relay in PLOT and Lichtenberg in SCAN.
