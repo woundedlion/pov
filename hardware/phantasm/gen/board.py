@@ -103,16 +103,20 @@ SMD06_HAND = "Resistor_SMD:R_0603_1608Metric_Pad0.98x0.95mm_HandSolder"
 C06 = "Capacitor_SMD:C_0603_1608Metric"
 
 
+def derive_symbol(b, lib, name, lib_id, properties):
+    node = b.resolve(lib, name)
+    B.rename_subsymbols(node, name, lib_id.split(":", 1)[1])
+    for prop in F(node, "property"):
+        if prop[1] in properties:
+            prop[2] = properties[prop[1]]
+    return b.register_custom(node, lib_id)
+
+
 def register_power_symbol(b, net):
-    node = copy.deepcopy(sexp.get_symbol("power", "+5V"))
-    B.rename_subsymbols(node, "+5V", net)
-    for c in node:
-        if isinstance(c, list) and c and c[0] == "property":
-            if c[1] == "Value":
-                c[2] = net
-            elif c[1] == "Description":
-                c[2] = f'Power symbol creates a global label with name "{net}"'
-    return b.register_custom(node, f"phantasm:{net}")
+    return derive_symbol(b, "power", "+5V", f"phantasm:{net}", {
+        "Value": net,
+        "Description": f'Power symbol creates a global label with name "{net}"',
+    })
 
 
 def register_teensy_symbol(b):
@@ -173,16 +177,11 @@ def register_teensy_symbol(b):
 
 def register_revision13_symbols(b):
     b.ensure_lib("Connector_Generic", "Conn_01x04")
-    node = b.resolve("Interface_UART", "THVD1450D")
-    B.rename_subsymbols(node, "THVD1450D", "THVD2410DR")
-    for prop in [item for item in node if isinstance(item, list) and item and item[0] == "property"]:
-        if prop[1] == "Value":
-            prop[2] = "THVD2410DR"
-        elif prop[1] == "Description":
-            prop[2] = "500-kbps 70-V fault-protected RS-485 transceiver, SOIC-8"
-        elif prop[1] == "Datasheet":
-            prop[2] = "https://www.ti.com/lit/ds/symlink/thvd2410.pdf"
-    b.register_custom(node, "phantasm:THVD2410DR")
+    derive_symbol(b, "Interface_UART", "THVD1450D", "phantasm:THVD2410DR", {
+        "Value": "THVD2410DR",
+        "Description": "500-kbps 70-V fault-protected RS-485 transceiver, SOIC-8",
+        "Datasheet": "https://www.ti.com/lit/ds/symlink/thvd2410.pdf",
+    })
     protection = '''(symbol "phantasm:CDSOT23-SM712"
 	(pin_names (offset 0.5)) (in_bom yes) (on_board yes)
 	(property "Reference" "D" (at 0 7.62 0)
@@ -218,16 +217,11 @@ def register_buffer(b, policy):
     if library != "phantasm":
         b.ensure_lib(library, name)
         return
-    node = b.resolve("74xx", "74AHCT125")
-    B.rename_subsymbols(node, "74AHCT125", name)
     properties = {"Value": name, "Footprint": policy.buffer_footprint,
                   "Datasheet": REV12_BUFFER_DATASHEET,
                   "Description": "Quad 3-state buffer with power-off isolation",
                   "ki_fp_filters": "TSSOP*4.4x5mm*P0.65mm*"}
-    for prop in F(node, "property"):
-        if prop[1] in properties:
-            prop[2] = properties[prop[1]]
-    b.register_custom(node, policy.buffer_symbol)
+    derive_symbol(b, "74xx", "74AHCT125", policy.buffer_symbol, properties)
 
 
 def register_symbols(b, revision):
