@@ -187,6 +187,17 @@ class CommitJobs(unittest.TestCase):
                 self.assertEqual(tracked.read_text(), "local edit")
                 self.assertEqual(untracked.read_text(), "local file")
 
+    def test_catalog_failure_stops_default_ci_before_lint(self):
+        cmake = self.root / "bin" / "cmake"
+        cmake.write_text("#!/bin/sh\nexit 1\n", encoding="utf-8", newline="\n")
+        cmake.chmod(0o755)
+
+        done = self.run_ci(self.sha)
+
+        self.assertNotEqual(done.returncode, 0)
+        self.assertIn("FAIL wasm-catalog", done.stdout + done.stderr)
+        self.assertFalse((self.tree / "build/ran-job").exists())
+
     def test_full_runs_still_skip_passed_commits(self):
         self.passed.write_text(self.sha + "\n", encoding="utf-8")
         done = self.run_ci(self.sha)

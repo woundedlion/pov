@@ -60,10 +60,11 @@ if(EMSCRIPTEN)
     VERBATIM)
 
   # The WASM arena holds ShaderChain's persistent footprint; chain_host.h asserts the fit.
-  target_compile_definitions(${TARGET_NAME} PRIVATE
+  set(HS_WASM_MODULE_DEFINITIONS
     HS_RUNTIME_DISPLAY_GEOMETRY=1
     HS_DISPLAY_PROFILE=0
     HS_GLOBAL_ARENA_BYTES=${HS_WASM_ARENA_BYTES})
+  target_compile_definitions(${TARGET_NAME} PRIVATE ${HS_WASM_MODULE_DEFINITIONS})
 
   # Not -Werror: emscripten system headers ride this compile line.
   target_compile_options(${TARGET_NAME} PRIVATE "-Wall" "-Wextra" "-fno-exceptions")
@@ -155,6 +156,17 @@ if(EMSCRIPTEN)
       "-sSTACK_SIZE=65536")
   endif()
   set_target_properties(pullback_capture_wasm PROPERTIES SUFFIX ".cjs")
+
+  add_executable(engine_catalog_wasm EXCLUDE_FROM_ALL
+    ${CMAKE_CURRENT_SOURCE_DIR}/tools/engine_catalog_wasm.cpp
+    ${HS_ENGINE_SOURCES})
+  target_include_directories(engine_catalog_wasm PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+  target_compile_definitions(engine_catalog_wasm PRIVATE ${HS_WASM_MODULE_DEFINITIONS})
+  target_compile_options(engine_catalog_wasm PRIVATE -O1 -flto -fno-exceptions
+    -ffast-math -fno-finite-math-only -msimd128)
+  target_link_options(engine_catalog_wasm PRIVATE
+    -O1 -flto -sENVIRONMENT=node)
+  set_target_properties(engine_catalog_wasm PROPERTIES SUFFIX ".cjs")
 
   # Generator of record for scripts/engine_catalog.json, the wasm32 operator ABI
   # catalog. Out of the default build: running it rewrites that committed

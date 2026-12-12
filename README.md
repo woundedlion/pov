@@ -1986,6 +1986,7 @@ selected `tests/` files, which the exhaustive check exempts.
 │   ├── license_check.py        Checks every tracked C/C++ source against the terms LICENSE grants it (CI)
 │   ├── *_tests/                Host unit tests for size and coverage gates, build + git hooks, profile and pullback tools, bakes, build pins, docs, license and include-path checks, gamut LUTs, device locks, and flash/serial tools
 │   ├── docs_sync.py          Refreshes repository maps and source-derived documentation counts
+│   ├── engine_catalog_wasm.cpp  Exports the wasm32 operator catalog for pre-push CI
 │   ├── engine_source_state.py Reports tracked edits and untracked non-ignored files
 │   ├── fw_cache.sh           Built-image cache shared by worktrees, keyed by tree, environment, flags and toolchain
 │   ├── teensy_flash.sh       Selects headless or vendor upload under the held board claim

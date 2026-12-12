@@ -158,12 +158,15 @@ protected branch's `CI green` status is the authoritative correctness gate.
   commit: every `ci.yml` job this machine can run, through the same
   `tools/ci/` scripts the workflow calls, each lane stopping at its first failure
   (the fast-math optimized flavour stays in CI: its bit patterns differ here),
-  plus the local-only Windows suite. The optimized, WASM and firmware-warning
-  jobs are manual (`bash tools/local_ci.sh --commit <sha> -- <job>...` runs
-  named jobs in the dedicated worktree). The PCB and Python suites run only
-  when the commit changes one of their inputs. The PCB job runs before the
-  concurrent lanes to isolate KiCad from native compilation. The native and
-  Python jobs run alongside the remaining checks.
+  plus the local-only Windows suite and a wasm32 operator catalog check. The
+  catalog check runs first and builds only its exporter with Emscripten.
+  Regenerate a stale catalog with
+  `cmake --build --preset wasm-release --target regenerate_engine_catalog`.
+  The optimized, full WASM and firmware-warning jobs are manual. Run named
+  jobs with `bash tools/local_ci.sh --commit <sha> -- <job>...`. The PCB and
+  Python suites run only when the commit changes one of their inputs. The PCB
+  job runs before the concurrent lanes to isolate KiCad from native
+  compilation. The native and Python jobs run alongside the remaining checks.
   `CMAKE_BUILD_PARALLEL_LEVEL` and `HS_PYTHON_TEST_WORKERS` cap their fan-out.
   `bash tools/local_ci.sh
   --list` prints each job's local runner or the reason it cannot run locally,

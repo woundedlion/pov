@@ -18,6 +18,7 @@ set -euo pipefail
 
 # ci.yml job | the function that runs it here, or "skip: <reason>"
 JOBS='
+wasm-catalog|job_wasm_catalog
 lint|job_lint
 clang-format|job_clang_format
 license-headers|job_license_headers
@@ -45,7 +46,7 @@ render-hash-report|skip: report only; render_diff.sh --report compares a commit 
 '
 
 # Table jobs with no ci.yml job.
-LOCAL_ONLY=(windows-tests)
+LOCAL_ONLY=(windows-tests wasm-catalog)
 
 # Jobs a default run skips; name them to run them. Their failures are rare and
 # almost always shared with a job the default run keeps (warnings are errors in
@@ -64,6 +65,18 @@ export HS_PYTHON_TEST_WORKERS="${HS_PYTHON_TEST_WORKERS:-4}"
 # Paths whose change runs the local Python suites; ci.yml runs them always.
 PYTHON_INPUTS='[.]py$|^tools/|^hardware/|^[.]githooks/|^[.]github/|^requirements/|^core/|^targets/|^effects/|^workbench/|^tests/|^scripts/(check_profiles|effect_roster|exit)[.]mjs$|^ruff[.]toml$|^justfile$|^platformio[.]ini$|^CMakeLists[.]txt$|^README[.]md$|^CONTRIBUTING[.]md$|^LICENSE$|^[.]gitignore$|^cmake/|^Doxyfile$|^[.]clang-format$'
 
+job_wasm_catalog() {
+  export EMSDK="${EMSDK:-../emsdk}"
+  cmake --preset wasm-release -DDAYDREAM_DIR="${DAYDREAM_DIR:-../daydream}"
+  cmake --build --preset wasm-release --target engine_catalog_wasm
+  node build/wasm-release/engine_catalog_wasm.cjs > "$scratch/engine_catalog.json"
+  if ! cmp -s scripts/engine_catalog.json "$scratch/engine_catalog.json"; then
+    echo "scripts/engine_catalog.json differs from the wasm32 operator catalog." >&2
+    echo "Regenerate with cmake --build --preset wasm-release --target regenerate_engine_catalog" >&2
+    return 1
+  fi
+  echo "The wasm32 operator catalog matches scripts/engine_catalog.json."
+}
 job_lint() { just lint; }
 job_clang_format() { just clang-format; }
 job_license_headers() { python tools/license_check.py; }
@@ -181,6 +194,12 @@ run_jobs() {
   mkdir -p "$logs"
   table | grep '|skip:' | sed 's/|skip: */ skipped: /' || true
   local lane laned=" " jobs pids=() pid rest=() status=0
+  case " $* " in
+    *" wasm-catalog "*)
+      run_lane "$logs" wasm-catalog || return 1
+      laned+="wasm-catalog "
+      ;;
+  esac
   case " $* " in
     *" pcb-tests "*)
       run_lane "$logs" pcb-tests || status=1
