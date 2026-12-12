@@ -188,6 +188,19 @@ inline void test_four_stroke_contour() {
   HS_EXPECT_TRUE(!between.inside);
   HS_EXPECT_EQ(between.depth, 0.5f);
   HS_EXPECT_NEAR(between.alignment, 1.0f, 1e-6f);
+  for (float sign : {-1.0f, 1.0f}) {
+    tile.prepare(
+        [&](int x, int y) { return x == 1 && y == 1 ? sign * 1e-10f : -sign; });
+    HS_EXPECT_EQ(tile.contains(0.125f, 0.125f), sign > 0);
+    HS_EXPECT_EQ(tile.query(0.125f, 0.125f, east).inside, sign > 0);
+  }
+  tile.prepare([](int x, int y) {
+    if (x == 1 && y == 1)
+      return 1e-10f;
+    return x == 0 && y == 0 ? 1.0f : -1.0f;
+  });
+  HS_EXPECT_TRUE(tile.contains(0.5f, 0.5f));
+  HS_EXPECT_FALSE(tile.contains(0.125f, 0.125f));
   tile.prepare([](int x, int) { return x < 0 ? NAN : -1.0f; });
   HS_EXPECT_TRUE(std::isinf(tile.query(0, 0, east).depth));
 }

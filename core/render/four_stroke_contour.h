@@ -108,7 +108,9 @@ public:
           const float rx = px - a.x, ry = py - a.y;
           const float length_sq = vx * vx + vy * vy;
           const bool half_plane =
-              length_sq == 0 ? rx == 0 && ry == 0 : rx * vy - ry * vx <= 0;
+              length_sq == 0 ? (entry == (exit + 1) % 4 ? rx != 0 || ry != 0
+                                                        : rx == 0 && ry == 0)
+                             : rx * vy - ry * vx <= 0;
           inside = connected ? inside && half_plane : inside || half_plane;
           if constexpr (!MembershipOnly) {
             if (length_sq == 0)
