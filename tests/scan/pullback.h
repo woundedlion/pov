@@ -931,6 +931,38 @@ inline math::MobiusParams mobius_rotation(const math::Quaternion &q) {
   return math::MobiusParams(w, -y, z, -x, -z, -x, w, y);
 }
 
+/** @brief Flat mesh fades through world transforms use the opaque endpoint. */
+inline void test_flat_mesh_world_fade() {
+  constexpr int W = 96, H = 48;
+  const ScopedTemporalSampling frame_time(false);
+  ScratchScope scope(scratch_arena_a);
+  MeshState mesh;
+  build_basis_octahedron(mesh, scratch_arena_a);
+  const auto check = [&](auto &pipeline) {
+    int samples = 0, endpoints = 0;
+    auto shade = [&](const math::Vector &, Fragment &f, float u = 1.0f) {
+      ++samples;
+      endpoints += u == 1.0f;
+      f.color = Color4(Pixel(41000, 23000, 7000), u);
+    };
+    auto setup = [](size_t, float) {};
+    render_through<W, H>(pipeline, [&](auto &sink, Canvas &canvas) {
+      Scan::Mesh::draw_specialized<W, H>(sink, canvas, mesh, shade,
+                                         scratch_arena_b, nullptr, setup);
+    });
+    HS_EXPECT_GT(samples, 0);
+    HS_EXPECT_EQ(endpoints, samples);
+  };
+  math::Orientation<> orientation(tilted_motion().current);
+  Pipeline<W, H, Filter::World::Orient> oriented(orientation);
+  check(oriented);
+  math::MobiusParams map = MOBIUS_STRETCH;
+  Render::MobiusPlacement placement(map);
+  placement.reset();
+  Pipeline<W, H, Filter::World::Mobius> mapped(placement);
+  check(mapped);
+}
+
 /** @brief A polar source triangle can rotate into the visible rows. */
 inline void test_mapped_mesh_polar_source() {
   constexpr int W = 96, H = 48;

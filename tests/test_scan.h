@@ -128,6 +128,7 @@ inline int run_scan_tests() {
   HS_RUN(test_scan_pulls_back_through_prepared_frame);
   HS_RUN(test_scan_pulls_back_mixed_solidity);
   HS_RUN(test_scan_walkers_pull_back_through_orient);
+  HS_RUN(test_flat_mesh_world_fade);
   HS_RUN(test_mapped_mesh_polar_source);
   HS_RUN(test_scan_walkers_pull_back_through_unitary_mobius);
   HS_RUN(test_scan_shape_helpers_pull_back_through_unitary_mobius);

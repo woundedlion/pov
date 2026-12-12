@@ -223,8 +223,7 @@ shade_solid_span(PipelineT &pipeline, Canvas &canvas, int x, int time_x,
     load();
     if constexpr (TIMED) {
       if (per_column)
-        shader(p, frag,
-               Spacetime::SamplingSurface<W>::time(time_x + (column - x)));
+        shader(p, frag, Spacetime::column_time<W>(time_x + (column - x)));
       else
         shader(p, frag);
     } else {
