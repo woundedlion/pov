@@ -114,7 +114,15 @@ inline void test_multiline_draw_closed_adds_the_seam_edge() {
     CapturePipeline pipe;
     {
       Canvas c(fx);
-      Plot::Multiline::draw<W, H>(pipe, c, verts, noop_shader, closed);
+      size_t calls = 0;
+      auto vertex_shader = [&](Fragment &) { ++calls; };
+      const std::vector<Fragment> empty;
+      Plot::Multiline::draw<W, H>(pipe, c, empty, noop_shader, vertex_shader,
+                                  closed);
+      HS_EXPECT_EQ(calls, size_t{0});
+      Plot::Multiline::draw<W, H>(pipe, c, verts, noop_shader, vertex_shader,
+                                  closed);
+      HS_EXPECT_EQ(calls, verts.size() + size_t(closed));
     }
     fx.advance_display();
     float nearest = math::PI_F;

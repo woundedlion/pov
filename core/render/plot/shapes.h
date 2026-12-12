@@ -322,13 +322,14 @@ struct Multiline {
                    FragmentShaderRef fragment_shader,
                    VertexShaderRef vertex_shader, bool closed = false) {
     Fragment loop_seam;
-    draw_fragments<W, H>(pipeline, canvas, vertex_shader, fragment_shader,
-                         {.capacity = vertices.size() + 1,
-                          .close_loop = closed,
-                          .loop_seam = closed ? &loop_seam : nullptr},
-                         [&](Fragments &points) {
-                           loop_seam = sample(points, vertices, closed);
-                         });
+    draw_fragments<W, H>(
+        pipeline, canvas, vertex_shader, fragment_shader,
+        {.capacity = vertices.size() + 1,
+         .close_loop = closed,
+         .loop_seam = closed && vertices.size() != 0 ? &loop_seam : nullptr},
+        [&](Fragments &points) {
+          loop_seam = sample(points, vertices, closed);
+        });
   }
 
   /**
