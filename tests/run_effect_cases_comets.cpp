@@ -11,43 +11,15 @@
 
 namespace hs_test::effects_tests {
 
-void run_effect_case_comets_white_box_check_paths_close() {
-  HS_RUN(CometsWhiteBox::check_paths_close);
-}
-
-void run_effect_case_comets_white_box_check_births_skip_earlier_columns() {
-  HS_RUN(CometsWhiteBox::check_births_skip_earlier_columns);
-}
-
-void run_effect_case_comets_rollover_skipped_mid_wipe() {
-  HS_RUN(run_case, test_comets_rollover_skipped_mid_wipe);
-}
-
-void run_effect_case_comets_wipe_shades_at_column_time() {
-  HS_RUN(run_case, test_comets_wipe_shades_at_column_time);
-}
-
-void run_effect_case_comets_wipe_history() {
-  HS_RUN(run_case, test_comets_wipe_history);
-}
-
-void run_effect_case_comets_palette_rolls_while_presets_paused() {
-  HS_RUN(run_case, test_comets_palette_rolls_while_presets_paused);
-}
-
-void run_effect_case_comets_manual_preset_restarts_path() {
-  HS_RUN(run_case, test_comets_manual_preset_restarts_path);
-}
-
 void run_comets_cases() {
-  run_effect_case_comets_white_box_check_paths_close();
-  run_effect_case_comets_white_box_check_births_skip_earlier_columns();
-  run_effect_case_comets_rollover_skipped_mid_wipe();
-  run_effect_case_comets_wipe_shades_at_column_time();
-  run_effect_case_comets_wipe_history();
-  run_effect_case_comets_palette_rolls_while_presets_paused();
+  HS_RUN(CometsWhiteBox::check_paths_close);
+  HS_RUN(CometsWhiteBox::check_births_skip_earlier_columns);
+  HS_RUN(run_case, test_comets_rollover_skipped_mid_wipe);
+  HS_RUN(run_case, test_comets_wipe_shades_at_column_time);
+  HS_RUN(run_case, test_comets_wipe_history);
+  HS_RUN(run_case, test_comets_palette_rolls_while_presets_paused);
   if (effects_full_suite()) {
-    run_effect_case_comets_manual_preset_restarts_path();
+    HS_RUN(run_case, test_comets_manual_preset_restarts_path);
   }
 }
 

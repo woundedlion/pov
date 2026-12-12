@@ -34,6 +34,7 @@
 #include <cstring>
 #include <filesystem>
 #include <iterator>
+#include <system_error>
 #include <vector>
 
 namespace {
@@ -341,7 +342,24 @@ int main(int argc, char **argv) {
   }
   if (argc == 4 && std::strcmp(argv[1], "--check-comparator") == 0) {
     std::error_code error;
-    if (std::filesystem::equivalent(argv[2], argv[3], error) || error) {
+    for (const char *path : {argv[2], argv[3]}) {
+      const auto status = std::filesystem::status(path, error);
+      if (!error && !std::filesystem::exists(status))
+        error = std::make_error_code(std::errc::no_such_file_or_directory);
+      if (error) {
+        std::fprintf(stderr, "%s: cannot stat capture: %s\n", path,
+                     error.message().c_str());
+        return 1;
+      }
+    }
+    const bool same_capture =
+        std::filesystem::equivalent(argv[2], argv[3], error);
+    if (error) {
+      std::fprintf(stderr, "%s / %s: cannot compare capture paths: %s\n",
+                   argv[2], argv[3], error.message().c_str());
+      return 1;
+    }
+    if (same_capture) {
       std::fprintf(
           stderr,
           "comparator self-check requires two distinct capture files\n");

@@ -1293,7 +1293,9 @@ inline void test_shader_chain_affine_morph_phase_wrap() {
       entry.runtime.sample_source = [](const PB::PlaneSample &input,
                                        const void *params,
                                        const uint8_t *prepared) {
-        sampled.at(count++) = input;
+        if (count < sampled.size())
+          sampled[count] = input;
+        ++count;
         return Source::sample(
             input, *static_cast<const Source::Params *>(params),
             *reinterpret_cast<const Source::Prepared *>(prepared));
@@ -1344,8 +1346,10 @@ inline void test_shader_chain_affine_morph_phase_wrap() {
           Op::WarpAffineV4::prepare(ctx, warp, at,
                                     Source::translation_lattice(source)));
     };
-    HS_EXPECT_EQ(count, size_t{2});
-    for (size_t i = 0; i < 2; ++i) {
+    HS_EXPECT_EQ(count, sampled.size());
+    if (count != sampled.size())
+      return;
+    for (size_t i = 0; i < sampled.size(); ++i) {
       const auto expected = warped(i == 0 ? from : to);
       HS_EXPECT_NEAR(sampled[i].coords.re, expected.coords.re, 2e-6f);
       HS_EXPECT_NEAR(sampled[i].coords.im, expected.coords.im, 2e-6f);

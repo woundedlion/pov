@@ -11,7 +11,7 @@
 
 namespace hs_test::effects_tests {
 
-void run_effect_case_placed_ring_field() {
+void run_placed_ring_field_cases() {
   HS_RUN(PlacedRingFieldWhiteBox::check_medial_crossings);
   HS_RUN(PlacedRingFieldWhiteBox::check_underpass_shading);
   HS_RUN(PlacedRingFieldWhiteBox::check_angular_fade_width);
@@ -22,8 +22,6 @@ void run_effect_case_placed_ring_field() {
   HS_RUN(run_case, test_placed_ring_field_material_wraps);
   HS_RUN(run_case, test_placed_ring_field_material_renders);
 }
-
-void run_placed_ring_field_cases() { run_effect_case_placed_ring_field(); }
 
 } // namespace hs_test::effects_tests
 

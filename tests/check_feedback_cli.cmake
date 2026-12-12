@@ -13,12 +13,17 @@ function(expect_rejection diagnosis)
   file(SHA256 "${base}" actual)
   if(NOT status STREQUAL "1" OR NOT original STREQUAL actual OR
       NOT "${output}${diagnostic}" MATCHES "${diagnosis}")
-    message(FATAL_ERROR "Expected ${diagnosis} with capture preserved: ${ARGN}")
+    message(FATAL_ERROR "Expected ${diagnosis} with capture preserved: ${ARGN}\n"
+      "Got status ${status}, capture ${actual} (expected ${original}): ${output}${diagnostic}")
   endif()
 endfunction()
 
 expect_rejection("requires two distinct" --check-comparator "${base}" "${base}")
 expect_rejection("requires two distinct" --check-comparator "${base}" "${alias}")
+set(missing "${base}.missing")
+file(REMOVE "${missing}")
+expect_rejection("cannot stat capture" --check-comparator "${base}" "${missing}")
+expect_rejection("cannot stat capture" --check-comparator "${missing}" "${base}")
 foreach(frames IN ITEMS "12x" "0" "-1" "2147483648")
   expect_rejection("^usage:" --dump "${base}" "${frames}")
 endforeach()

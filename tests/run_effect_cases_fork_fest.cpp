@@ -12,27 +12,11 @@
 
 namespace hs_test::effects_tests {
 
-void run_effect_case_fork_fest_renders_lit_frames() {
-  HS_RUN(run_case, test_fork_fest_renders_lit_frames);
-}
-
-void run_effect_case_fork_fest_param_edits_and_color_modes() {
-  HS_RUN(run_case, test_fork_fest_param_edits_and_color_modes);
-}
-
-void run_effect_case_fork_fest_all_presets_render_lit() {
-  HS_RUN(run_case, test_fork_fest_all_presets_render_lit);
-}
-
-void run_effect_case_fork_fest_capacities_zero_drops() {
-  HS_RUN(run_case, test_fork_fest_capacities_zero_drops);
-}
-
 void run_fork_fest_cases() {
-  run_effect_case_fork_fest_renders_lit_frames();
-  run_effect_case_fork_fest_param_edits_and_color_modes();
-  run_effect_case_fork_fest_all_presets_render_lit();
-  run_effect_case_fork_fest_capacities_zero_drops();
+  HS_RUN(run_case, test_fork_fest_renders_lit_frames);
+  HS_RUN(run_case, test_fork_fest_param_edits_and_color_modes);
+  HS_RUN(run_case, test_fork_fest_all_presets_render_lit);
+  HS_RUN(run_case, test_fork_fest_capacities_zero_drops);
 }
 
 } // namespace hs_test::effects_tests

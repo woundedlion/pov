@@ -12,47 +12,15 @@
 
 namespace hs_test::effects_tests {
 
-void run_effect_case_ring_shower_white_box_check_temporal_rings() {
-  HS_RUN(run_case, RingShowerWhiteBox::check_temporal_rings);
-}
-
-void run_effect_case_thrusters_white_box_check_temporal_rings() {
-  HS_RUN(run_case, ThrustersWhiteBox::check_temporal_rings);
-}
-
-void run_effect_case_thrusters_white_box_check_warp_endpoints() {
-  HS_RUN(ThrustersWhiteBox::check_warp_endpoints);
-}
-
-void run_effect_case_thrusters_white_box_check_fire_spawns_opposed_pair() {
-  HS_RUN(ThrustersWhiteBox::check_fire_spawns_opposed_pair);
-}
-
-void run_effect_case_thrusters_white_box_check_collapsed_ring_falls_back_to_a_spin_axis() {
-  HS_RUN(ThrustersWhiteBox::check_collapsed_ring_falls_back_to_a_spin_axis);
-}
-
-void run_effect_case_thrusters_white_box_check_fifo_evicts_the_oldest_pair() {
-  HS_RUN(ThrustersWhiteBox::check_fifo_evicts_the_oldest_pair);
-}
-
-void run_effect_case_thrusters_white_box_check_expired_slots_retire_by_pair() {
-  HS_RUN(ThrustersWhiteBox::check_expired_slots_retire_by_pair);
-}
-
-void run_effect_case_ring_shower_white_box_check_radius_endpoints() {
-  HS_RUN(RingShowerWhiteBox::check_radius_endpoints);
-}
-
 void run_rings_cases() {
-  run_effect_case_ring_shower_white_box_check_temporal_rings();
-  run_effect_case_thrusters_white_box_check_temporal_rings();
-  run_effect_case_thrusters_white_box_check_warp_endpoints();
-  run_effect_case_thrusters_white_box_check_fire_spawns_opposed_pair();
-  run_effect_case_thrusters_white_box_check_collapsed_ring_falls_back_to_a_spin_axis();
-  run_effect_case_thrusters_white_box_check_fifo_evicts_the_oldest_pair();
-  run_effect_case_thrusters_white_box_check_expired_slots_retire_by_pair();
-  run_effect_case_ring_shower_white_box_check_radius_endpoints();
+  HS_RUN(run_case, RingShowerWhiteBox::check_temporal_rings);
+  HS_RUN(run_case, ThrustersWhiteBox::check_temporal_rings);
+  HS_RUN(ThrustersWhiteBox::check_warp_endpoints);
+  HS_RUN(ThrustersWhiteBox::check_fire_spawns_opposed_pair);
+  HS_RUN(ThrustersWhiteBox::check_collapsed_ring_falls_back_to_a_spin_axis);
+  HS_RUN(ThrustersWhiteBox::check_fifo_evicts_the_oldest_pair);
+  HS_RUN(ThrustersWhiteBox::check_expired_slots_retire_by_pair);
+  HS_RUN(RingShowerWhiteBox::check_radius_endpoints);
 }
 
 } // namespace hs_test::effects_tests

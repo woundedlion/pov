@@ -15,6 +15,7 @@
 #include <vector>
 
 #include "core/render/spacetime.h"
+#include "hardware/pov_segment_frame.h"
 #include "hardware/pov_segment_map.h"
 #include "targets/effects.h"
 #include "tests/pixel_test_util.h"
@@ -61,9 +62,7 @@ inline ParityRun render_run(bool temporal, bool segment_clipped) {
   E<PARITY_W, PARITY_H> effect;
   effect.init();
   ParityRun run;
-  run.clipped =
-      segment_clipped && pov::segment_clip_applies(effect.needs_full_frame(),
-                                                   effect.persists_pixels());
+  run.clipped = segment_clipped && pov::segment_clip_applies(effect);
   run.frames.reserve(static_cast<size_t>(PARITY_FRAMES) * PARITY_W * PARITY_H);
   for (int f = 0; f < PARITY_FRAMES; ++f) {
     if (run.clipped) {

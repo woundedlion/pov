@@ -11,78 +11,22 @@
 
 namespace hs_test::effects_tests {
 
-void run_effect_case_sh_preset_mode_mapping() {
-  HS_RUN(run_case, test_sh_preset_mode_mapping);
-}
-
-void run_effect_case_sh_manual_preset_replaces_inflight_morph() {
-  HS_RUN(run_case, test_sh_manual_preset_replaces_inflight_morph);
-}
-
-void run_effect_case_sh_field_blend_endpoints_and_frame() {
-  HS_RUN(run_case, test_sh_field_blend_endpoints_and_frame);
-}
-
-void run_effect_case_sh_field_stays_inside_unit_range() {
-  HS_RUN(run_case, test_sh_field_stays_inside_unit_range);
-}
-
-void run_effect_case_sh_polarity_split_and_ao_shaping() {
-  HS_RUN(run_case, test_sh_polarity_split_and_ao_shaping);
-}
-
-void run_effect_case_sh_cycle_covers_every_mode() {
-  HS_RUN(run_case, test_sh_cycle_covers_every_mode);
-}
-
-void run_effect_case_sh_instantaneous_clips_match_full_render() {
-  HS_RUN(run_case, test_sh_instantaneous_clips_match_full_render);
-}
-
-void run_effect_case_sh_columns_follow_sweep_time() {
-  HS_RUN(run_case, test_sh_columns_follow_sweep_time);
-}
-
-void run_effect_case_sh_segmented_columns_match_single_engine() {
-  HS_RUN(run_case, test_sh_segmented_columns_match_single_engine);
-}
-
-void run_effect_case_sh_manual_preset_resets_morph_history() {
-  HS_RUN(run_case, test_sh_manual_preset_resets_morph_history);
-}
-
-void run_effect_case_sh_fidelity_toggle_keeps_history() {
-  HS_RUN(run_case, test_sh_fidelity_toggle_keeps_history);
-}
-
-void run_effect_case_sh_frame_sampler_rollover_and_sign() {
-  HS_RUN(run_case, test_sh_frame_sampler_rollover_and_sign);
-}
-
-void run_effect_case_sh_pullback_matches_direct_colorize() {
-  HS_RUN(run_case, test_sh_pullback_matches_direct_colorize);
-}
-
-void run_effect_case_sh_morph_chain_rearms() {
-  HS_RUN(run_case, test_sh_morph_chain_rearms);
-}
-
 void run_spherical_harmonics_effect_cases() {
-  run_effect_case_sh_preset_mode_mapping();
-  run_effect_case_sh_manual_preset_replaces_inflight_morph();
-  run_effect_case_sh_field_blend_endpoints_and_frame();
-  run_effect_case_sh_field_stays_inside_unit_range();
-  run_effect_case_sh_polarity_split_and_ao_shaping();
-  run_effect_case_sh_cycle_covers_every_mode();
-  run_effect_case_sh_instantaneous_clips_match_full_render();
-  run_effect_case_sh_columns_follow_sweep_time();
-  run_effect_case_sh_segmented_columns_match_single_engine();
-  run_effect_case_sh_manual_preset_resets_morph_history();
-  run_effect_case_sh_fidelity_toggle_keeps_history();
-  run_effect_case_sh_frame_sampler_rollover_and_sign();
+  HS_RUN(run_case, test_sh_preset_mode_mapping);
+  HS_RUN(run_case, test_sh_manual_preset_replaces_inflight_morph);
+  HS_RUN(run_case, test_sh_field_blend_endpoints_and_frame);
+  HS_RUN(run_case, test_sh_field_stays_inside_unit_range);
+  HS_RUN(run_case, test_sh_polarity_split_and_ao_shaping);
+  HS_RUN(run_case, test_sh_cycle_covers_every_mode);
+  HS_RUN(run_case, test_sh_instantaneous_clips_match_full_render);
+  HS_RUN(run_case, test_sh_columns_follow_sweep_time);
+  HS_RUN(run_case, test_sh_segmented_columns_match_single_engine);
+  HS_RUN(run_case, test_sh_manual_preset_resets_morph_history);
+  HS_RUN(run_case, test_sh_fidelity_toggle_keeps_history);
+  HS_RUN(run_case, test_sh_frame_sampler_rollover_and_sign);
   if (effects_full_suite()) {
-    run_effect_case_sh_pullback_matches_direct_colorize();
-    run_effect_case_sh_morph_chain_rearms();
+    HS_RUN(run_case, test_sh_pullback_matches_direct_colorize);
+    HS_RUN(run_case, test_sh_morph_chain_rearms);
   }
 }
 

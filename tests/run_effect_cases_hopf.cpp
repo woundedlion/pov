@@ -11,22 +11,10 @@
 
 namespace hs_test::effects_tests {
 
-void run_effect_case_hopf_temporal_trail_oracle() {
-  HS_RUN(run_case, test_hopf_temporal_trail_oracle);
-}
-
-void run_effect_case_hopf_projection_math() {
-  HS_RUN(run_case, test_hopf_projection_math);
-}
-
-void run_effect_case_hopf_trail_trim_keeps_a_segment() {
-  HS_RUN(run_case, test_hopf_trail_trim_keeps_a_segment);
-}
-
 void run_hopf_cases() {
-  run_effect_case_hopf_temporal_trail_oracle();
-  run_effect_case_hopf_projection_math();
-  run_effect_case_hopf_trail_trim_keeps_a_segment();
+  HS_RUN(run_case, test_hopf_temporal_trail_oracle);
+  HS_RUN(run_case, test_hopf_projection_math);
+  HS_RUN(run_case, test_hopf_trail_trim_keeps_a_segment);
 }
 
 } // namespace hs_test::effects_tests

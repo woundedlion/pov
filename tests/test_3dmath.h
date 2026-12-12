@@ -294,7 +294,7 @@ inline void test_constexpr_sqrt() {
 }
 
 /**
- * @brief Checks fast_acos's clamped approximation and NaN result.
+ * @brief Checks fast_acos's peak error, clamping and NaN result.
  */
 inline void test_fast_acos() {
   HS_EXPECT_NEAR(math::fast_acos(1.0f), 0.0f, 2e-4f);
@@ -305,15 +305,18 @@ inline void test_fast_acos() {
   HS_EXPECT_NEAR(math::fast_acos(-1.5f), math::PI_F, 2e-4f);
   HS_EXPECT_EQ(math::fast_acos(std::numeric_limits<float>::quiet_NaN()), 0.0f);
 
-  for (int i = 0; i <= 32; ++i) {
-    float x = -1.0f + (i / 16.0f);
-    HS_EXPECT_NEAR(math::fast_acos(x), std::acos(x),
-                   math::FAST_ACOS_PEAK_ERROR);
-  }
-
-  // Peak-error point, between the sweep's samples.
-  HS_EXPECT_NEAR(math::fast_acos(0.0807f), std::acos(0.0807f),
-                 math::FAST_ACOS_PEAK_ERROR);
+  double worst = 0.0;
+  const auto record_error = [&worst](float x) {
+    const double reference = std::acos(static_cast<double>(x));
+    const double error = std::abs(math::fast_acos(x) - reference);
+    worst = hs_test::fold_worst(worst, error);
+  };
+  for (int i = -32768; i <= 32768; ++i)
+    record_error(static_cast<float>(i) / 32768.0f);
+  record_error(std::nextafter(-1.0f, 0.0f));
+  record_error(std::nextafter(1.0f, 0.0f));
+  HS_EXPECT_LE(worst, math::FAST_ACOS_PEAK_ERROR);
+  std::printf("  [fast_acos] worst error %.3g\n", worst);
 }
 
 /**

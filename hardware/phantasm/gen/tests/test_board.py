@@ -21,6 +21,7 @@ import board    # noqa: E402
 import builder  # noqa: E402
 import sexp     # noqa: E402
 import shorts   # noqa: E402
+from committed_boards import committed_project  # noqa: E402
 from constraints import (DEFAULT_CLASS_MINIMUMS, NEW_LAYOUT_RULES,  # noqa: E402
                          RULE_MINIMUMS)
 from kicad_common import F  # noqa: E402
@@ -242,7 +243,7 @@ class CommittedSchematicTests(SchematicWiringChecks, unittest.TestCase):
             return expr
 
         for revision in ("1.1", "1.2"):
-            root = sexp.parse_one((GEN.parent / revision / "phantasm.kicad_sch").read_text(encoding="utf-8"))
+            root = sexp.parse_one((committed_project(revision) / "phantasm.kicad_sch").read_text(encoding="utf-8"))
             positions = pin_positions(root)
             named, wires, _ = shorts.geometry(root)
             tx_net = "FRAME_SYNC" if revision == "1.1" else "SYNC_TX"
@@ -278,7 +279,7 @@ class GeneratedSchematicTests(SchematicWiringChecks, unittest.TestCase):
                 self.assertEqual(description, f'Power symbol creates a global label with name "{net}"')
 
     def test_teensy_pins_match_footprint_and_unused_pins_are_no_connect(self):
-        footprint = GEN.parent / "1.2" / "phantasm.pretty" / "Teensy4.0.kicad_mod"
+        footprint = committed_project(board.B.REVISION) / "phantasm.pretty" / "Teensy4.0.kicad_mod"
         pads = F(read(footprint), "pad")
         pad_numbers = {pad[1] for pad in pads if pad[1]}
         lib = next(node for node in sexp.val(self.root, "lib_symbols")

@@ -11,17 +11,9 @@
 
 namespace hs_test::effects_tests {
 
-void run_effect_case_ringspin_strobe_configuration_preserves_rendering() {
-  HS_RUN(run_case, test_ringspin_strobe_configuration_preserves_rendering);
-}
-
-void run_effect_case_ringspin_trail_hugs_its_great_circles() {
-  HS_RUN(run_case, test_ringspin_trail_hugs_its_great_circles);
-}
-
 void run_ring_spin_cases() {
-  run_effect_case_ringspin_strobe_configuration_preserves_rendering();
-  run_effect_case_ringspin_trail_hugs_its_great_circles();
+  HS_RUN(run_case, test_ringspin_strobe_configuration_preserves_rendering);
+  HS_RUN(run_case, test_ringspin_trail_hugs_its_great_circles);
 }
 
 } // namespace hs_test::effects_tests

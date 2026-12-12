@@ -313,26 +313,4 @@ inline void test_islamicstars_motion_fits_scratch() {
     check_islamicstars_motion_fits_scratch(preset, PROFILE_REPLAY_FRAMES);
 }
 
-/** @brief Runs the focused IslamicStars white-box cases. */
-inline void run_islamicstars_cases() {
-  HS_RUN(run_case, test_islamicstars_seed_sprite_fade_in);
-  HS_RUN(run_case, test_islamicstars_opacity_shades_at_column_time);
-  HS_RUN(run_case, test_islamicstars_ripple_motion_is_seam_free);
-  HS_RUN(run_case, test_islamicstars_seam_copies_are_one_polygon);
-  HS_RUN(run_case, test_islamicstars_playback_motion_is_seam_free);
-  HS_RUN(run_case, test_islamicstars_build_legs_hand_their_path);
-  HS_RUN(run_case, test_islamicstars_opacity_history);
-  HS_RUN(run_case, test_islamicstars_burst_size_is_snapshotted_per_spawn);
-  HS_RUN(run_case, test_islamicstars_smooth_recipe_completion);
-  HS_RUN(run_case, test_islamicstars_default_cycle_frames);
-  HS_RUN(run_case, test_islamicstars_presets_cover_roster);
-  HS_RUN(run_case, test_islamicstars_manual_select_cuts_build);
-  HS_RUN(run_case, test_islamicstars_pause_holds_shape);
-
-  HS_RUN(run_case, test_islamicstars_prepared_build);
-  HS_RUN(run_case, test_islamicstars_prepared_ripples);
-  HS_RUN(run_case, test_islamicstars_endpoint_groups);
-  HS_RUN(run_case, test_islamicstars_peak_fits_scratch);
-}
-
 } // namespace hs_test::effects_tests

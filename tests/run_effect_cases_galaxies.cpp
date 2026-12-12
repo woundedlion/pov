@@ -11,62 +11,18 @@
 
 namespace hs_test::effects_tests {
 
-void run_effect_case_galaxies_spawn_along_spiral_with_orbital_velocity() {
-  HS_RUN(run_case, test_galaxies_spawn_along_spiral_with_orbital_velocity);
-}
-
-void run_effect_case_galaxies_alternate_orbits_and_arm_spin() {
-  HS_RUN(run_case, test_galaxies_alternate_orbits_and_arm_spin);
-}
-
-void run_effect_case_galaxies_arm_contrast_and_age_fade() {
-  HS_RUN(run_case, test_galaxies_arm_contrast_and_age_fade);
-}
-
-void run_effect_case_galaxies_arm_sharpness() {
-  HS_RUN(run_case, test_galaxies_arm_sharpness);
-}
-
-void run_effect_case_galaxies_star_color_mix() {
-  HS_RUN(run_case, test_galaxies_star_color_mix);
-}
-
-void run_effect_case_galaxies_core_fade() {
-  HS_RUN(run_case, test_galaxies_core_fade);
-}
-
-void run_effect_case_galaxies_white_star_stays_white() {
-  HS_RUN(run_case, test_galaxies_white_star_stays_white);
-}
-
-void run_effect_case_galaxies_emission_rate_and_capacity() {
-  HS_RUN(run_case, test_galaxies_emission_rate_and_capacity);
-}
-
-void run_effect_case_galaxies_live_particle_count() {
-  HS_RUN(run_case, test_galaxies_live_particle_count);
-}
-
-void run_effect_case_galaxies_black_hole_core_toggle() {
-  HS_RUN(run_case, test_galaxies_black_hole_core_toggle);
-}
-
-void run_effect_case_galaxies_packed_orbits_match_float() {
-  HS_RUN(run_case, test_galaxies_packed_orbits_match_float);
-}
-
 void run_galaxies_cases() {
-  run_effect_case_galaxies_spawn_along_spiral_with_orbital_velocity();
-  run_effect_case_galaxies_alternate_orbits_and_arm_spin();
-  run_effect_case_galaxies_arm_contrast_and_age_fade();
-  run_effect_case_galaxies_arm_sharpness();
-  run_effect_case_galaxies_star_color_mix();
-  run_effect_case_galaxies_core_fade();
-  run_effect_case_galaxies_white_star_stays_white();
-  run_effect_case_galaxies_emission_rate_and_capacity();
-  run_effect_case_galaxies_live_particle_count();
-  run_effect_case_galaxies_black_hole_core_toggle();
-  run_effect_case_galaxies_packed_orbits_match_float();
+  HS_RUN(run_case, test_galaxies_spawn_along_spiral_with_orbital_velocity);
+  HS_RUN(run_case, test_galaxies_alternate_orbits_and_arm_spin);
+  HS_RUN(run_case, test_galaxies_arm_contrast_and_age_fade);
+  HS_RUN(run_case, test_galaxies_arm_sharpness);
+  HS_RUN(run_case, test_galaxies_star_color_mix);
+  HS_RUN(run_case, test_galaxies_core_fade);
+  HS_RUN(run_case, test_galaxies_white_star_stays_white);
+  HS_RUN(run_case, test_galaxies_emission_rate_and_capacity);
+  HS_RUN(run_case, test_galaxies_live_particle_count);
+  HS_RUN(run_case, test_galaxies_black_hole_core_toggle);
+  HS_RUN(run_case, test_galaxies_packed_orbits_match_float);
 }
 
 } // namespace hs_test::effects_tests

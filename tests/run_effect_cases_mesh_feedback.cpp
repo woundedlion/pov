@@ -11,48 +11,16 @@
 
 namespace hs_test::effects_tests {
 
-void run_effect_case_meshfeedback_temporal_source_oracle() {
-  HS_RUN(run_case, test_meshfeedback_temporal_source_oracle);
-}
-
-void run_effect_case_meshfeedback_stationary_timed_source() {
-  HS_RUN(run_case, test_meshfeedback_stationary_timed_source);
-}
-
-void run_effect_case_meshfeedback_all_presets_arm_cut_steps() {
-  HS_RUN(run_case, test_meshfeedback_all_presets_arm_cut_steps);
-}
-
-void run_effect_case_meshfeedback_base_mesh_selector() {
-  HS_RUN(run_case, test_meshfeedback_base_mesh_selector);
-}
-
-void run_effect_case_meshfeedback_preset_export_arity() {
-  HS_RUN(run_case, test_meshfeedback_preset_export_arity);
-}
-
-void run_effect_case_meshfeedback_mesh_rebuild_reuses_storage() {
-  HS_RUN(run_case, test_meshfeedback_mesh_rebuild_reuses_storage);
-}
-
-void run_effect_case_meshfeedback_flush_precedes_mesh_draw() {
-  HS_RUN(run_case, test_meshfeedback_flush_precedes_mesh_draw);
-}
-
-void run_effect_case_meshfeedback_preset_rotation_syncs_noise() {
-  HS_RUN(run_case, test_meshfeedback_preset_rotation_syncs_noise);
-}
-
 void run_mesh_feedback_cases() {
-  run_effect_case_meshfeedback_temporal_source_oracle();
-  run_effect_case_meshfeedback_stationary_timed_source();
-  run_effect_case_meshfeedback_base_mesh_selector();
-  run_effect_case_meshfeedback_preset_export_arity();
-  run_effect_case_meshfeedback_mesh_rebuild_reuses_storage();
+  HS_RUN(run_case, test_meshfeedback_temporal_source_oracle);
+  HS_RUN(run_case, test_meshfeedback_stationary_timed_source);
+  HS_RUN(run_case, test_meshfeedback_base_mesh_selector);
+  HS_RUN(run_case, test_meshfeedback_preset_export_arity);
+  HS_RUN(run_case, test_meshfeedback_mesh_rebuild_reuses_storage);
   if (effects_full_suite()) {
-    run_effect_case_meshfeedback_flush_precedes_mesh_draw();
-    run_effect_case_meshfeedback_preset_rotation_syncs_noise();
-    run_effect_case_meshfeedback_all_presets_arm_cut_steps();
+    HS_RUN(run_case, test_meshfeedback_flush_precedes_mesh_draw);
+    HS_RUN(run_case, test_meshfeedback_preset_rotation_syncs_noise);
+    HS_RUN(run_case, test_meshfeedback_all_presets_arm_cut_steps);
   }
 }
 

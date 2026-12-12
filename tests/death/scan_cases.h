@@ -86,12 +86,12 @@ using DeathRadialSurface = Scan::RadialSurface<4, 8>;
 
 /**
  * @brief Draws the ring stack used by the admission death cases.
- * @param ring Ring under test.
+ * @param shapes Array of rings indexed by slot.
  * @param n_rings Number of rings passed to draw.
  * @param slot_by_ring State slot mapping.
  * @param n_slots Number of slots passed to draw.
  */
-inline void draw_death_ring_stack(const SDF::DistortedRing &ring, int n_rings,
+inline void draw_death_ring_stack(const SDF::DistortedRing *shapes, int n_rings,
                                   const int8_t *slot_by_ring, int n_slots) {
   constexpr int W = 32, H = 16;
   hs_test::StubEffect fx(W, H);
@@ -99,7 +99,7 @@ inline void draw_death_ring_stack(const SDF::DistortedRing &ring, int n_rings,
   Canvas canvas(fx);
   static Scan::DistortedRingStack::CandidateTable<W, H> table;
   Scan::DistortedRingStack::draw<W, H>(
-      pipeline, canvas, n_rings, &ring, slot_by_ring, n_slots, table,
+      pipeline, canvas, n_rings, shapes, slot_by_ring, n_slots, table,
       [](int, const math::Vector &, Fragment &) {});
 }
 
@@ -111,7 +111,7 @@ inline void case_scan_ring_stack_too_many_slots() {
   const SDF::DistortedRing ring(Render::Ring(DEATH_IDENTITY_BASIS, 1.0f), 0.05f,
                                 DEATH_RING_STACK_KNOTS, 4, nullptr);
   const int8_t SLOT_BY_RING[1] = {0};
-  draw_death_ring_stack(ring, 1, SLOT_BY_RING, opaque(INT8_MAX + 1));
+  draw_death_ring_stack(&ring, 1, SLOT_BY_RING, opaque(INT8_MAX + 1));
 }
 
 /** @brief A ring stack cannot exceed the candidate table's ring index range. */
@@ -122,7 +122,7 @@ inline void case_scan_ring_stack_too_many_rings() {
   for (int8_t &s : slot_by_ring)
     s = -1;
   slot_by_ring[0] = 0;
-  draw_death_ring_stack(ring, opaque(256), slot_by_ring, 1);
+  draw_death_ring_stack(&ring, opaque(256), slot_by_ring, 1);
 }
 
 /** @brief Death case: the scan ring stack rejects a ring with a phase origin. */
@@ -131,7 +131,7 @@ inline void case_scan_ring_stack_phased_ring() {
       Render::Ring(DEATH_IDENTITY_BASIS, 1.0f, opaque(0.5f)), 0.05f,
       DEATH_RING_STACK_KNOTS, 4, nullptr);
   const int8_t SLOT_BY_RING[1] = {0};
-  draw_death_ring_stack(ring, 1, SLOT_BY_RING, 1);
+  draw_death_ring_stack(&ring, 1, SLOT_BY_RING, 1);
 }
 
 /** @brief A ring stack requires baked distortion knots in place of a callback. */
@@ -141,7 +141,7 @@ inline void case_scan_ring_stack_callback_ring() {
                             [](float) { return 0.0f; }),
       0.05f, opaque(0.01f));
   const int8_t SLOT_BY_RING[1] = {0};
-  draw_death_ring_stack(ring, 1, SLOT_BY_RING, 1);
+  draw_death_ring_stack(&ring, 1, SLOT_BY_RING, 1);
 }
 
 /**
@@ -770,7 +770,7 @@ inline void case_scan_ring_stack_empty() {
   const SDF::DistortedRing ring(Render::Ring(DEATH_IDENTITY_BASIS, 1.0f), 0.05f,
                                 DEATH_RING_STACK_KNOTS, 4, nullptr);
   const int8_t slot = 0;
-  draw_death_ring_stack(ring, 1, &slot, opaque(0));
+  draw_death_ring_stack(&ring, 1, &slot, opaque(0));
 }
 
 /** @brief A distorted ring stack can't name a slot past its end. */
@@ -778,7 +778,7 @@ inline void case_scan_ring_stack_bad_slot() {
   const SDF::DistortedRing ring(Render::Ring(DEATH_IDENTITY_BASIS, 1.0f), 0.05f,
                                 DEATH_RING_STACK_KNOTS, 4, nullptr);
   const int8_t slot = opaque<int8_t>(1);
-  draw_death_ring_stack(ring, 1, &slot, 1);
+  draw_death_ring_stack(&ring, 1, &slot, 1);
 }
 
 /** @brief Submits two knot rings with one mismatched basis axis.
@@ -796,7 +796,7 @@ template <int Axis> inline void draw_death_ring_stack_basis() {
   else
     rings[1].w = sign * rings[1].w;
   const int8_t slots[] = {0, 1};
-  draw_death_ring_stack(rings[0], 2, slots, 2);
+  draw_death_ring_stack(rings, 2, slots, 2);
 }
 
 /** @brief Stacked rings must share a normal. */

@@ -275,7 +275,8 @@ inline void test_ash_cloud_dodecahedral_lens() {
  * @tparam FX Effect type under test.
  */
 template <typename FX> inline void document_render_parity() {
-  composed_chain_tests::verify_export<FX>(0, DOCUMENT_CHANNEL_TOLERANCE);
+  for (size_t index = 0; index < FX::PRESET_IDS.size(); ++index)
+    composed_chain_tests::verify_export<FX>(index, DOCUMENT_CHANNEL_TOLERANCE);
 }
 
 /** @brief Checks Involution render parity and its authored source binding. */
@@ -303,10 +304,12 @@ inline void document_render_parity<CosmicEyeball<SMALL_W, SMALL_H>>() {
   composed_chain_tests::verify_export<CosmicEyeball<SMALL_W, SMALL_H>>(0);
 }
 
-/** @brief Checks KaleidoscopeHexOil parity within one channel value. */
+/** @brief Checks all KaleidoscopeHexOil presets within one channel value. */
 template <>
 inline void document_render_parity<KaleidoscopeHexOil<SMALL_W, SMALL_H>>() {
-  composed_chain_tests::verify_export<KaleidoscopeHexOil<SMALL_W, SMALL_H>>(0);
+  using FX = KaleidoscopeHexOil<SMALL_W, SMALL_H>;
+  for (size_t index = 0; index < FX::PRESET_IDS.size(); ++index)
+    composed_chain_tests::verify_export<FX>(index);
 }
 
 /** @brief Checks all authored GridWarp presets. */
@@ -322,20 +325,6 @@ inline void document_render_parity<RiverStones<SMALL_W, SMALL_H>>() {
   using FX = RiverStones<SMALL_W, SMALL_H>;
   for (size_t index = 0; index < FX::PRESET_IDS.size(); ++index)
     composed_chain_tests::verify_export<FX>(index);
-}
-
-/** @brief Checks all Filigree presets. */
-template <> inline void document_render_parity<Filigree<SMALL_W, SMALL_H>>() {
-  using FX = Filigree<SMALL_W, SMALL_H>;
-  for (size_t index = 0; index < FX::PRESET_IDS.size(); ++index)
-    composed_chain_tests::verify_export<FX>(index, DOCUMENT_CHANNEL_TOLERANCE);
-}
-
-/** @brief Checks all Knotwork presets. */
-template <> inline void document_render_parity<Knotwork<SMALL_W, SMALL_H>>() {
-  using FX = Knotwork<SMALL_W, SMALL_H>;
-  for (size_t index = 0; index < FX::PRESET_IDS.size(); ++index)
-    composed_chain_tests::verify_export<FX>(index, DOCUMENT_CHANNEL_TOLERANCE);
 }
 
 /** @brief GridWorms parity uses a fixture that aligns its twist clocks. */

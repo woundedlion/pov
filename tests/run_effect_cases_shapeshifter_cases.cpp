@@ -11,17 +11,9 @@
 
 namespace hs_test::effects_tests {
 
-void run_effect_case_shapeshifter_preset_defaults() {
-  HS_RUN(run_case, test_shapeshifter_preset_defaults);
-}
-
-void run_effect_case_shapeshifter_slider_selections_render() {
-  HS_RUN(run_case, test_shapeshifter_slider_selections_render);
-}
-
 void run_shapeshifter_cases() {
-  run_effect_case_shapeshifter_preset_defaults();
-  run_effect_case_shapeshifter_slider_selections_render();
+  HS_RUN(run_case, test_shapeshifter_preset_defaults);
+  HS_RUN(run_case, test_shapeshifter_slider_selections_render);
 }
 
 } // namespace hs_test::effects_tests

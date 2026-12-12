@@ -44,61 +44,44 @@ void run_effect_case_islamicstars_playback_motion_is_seam_free() {
   HS_RUN(run_case, test_islamicstars_playback_motion_is_seam_free);
 }
 
-void run_effect_case_islamicstars_cases() { HS_RUN(run_islamicstars_cases); }
+void run_effect_case_islamicstars_cases() {
+  HS_RUN(run_case, test_islamicstars_seed_sprite_fade_in);
+  HS_RUN(run_case, test_islamicstars_opacity_shades_at_column_time);
+  HS_RUN(run_case, test_islamicstars_ripple_motion_is_seam_free);
+  HS_RUN(run_case, test_islamicstars_seam_copies_are_one_polygon);
+  HS_RUN(run_case, test_islamicstars_playback_motion_is_seam_free);
+  HS_RUN(run_case, test_islamicstars_build_legs_hand_their_path);
+  HS_RUN(run_case, test_islamicstars_opacity_history);
+  HS_RUN(run_case, test_islamicstars_burst_size_is_snapshotted_per_spawn);
+  HS_RUN(run_case, test_islamicstars_smooth_recipe_completion);
+  HS_RUN(run_case, test_islamicstars_default_cycle_frames);
+  HS_RUN(run_case, test_islamicstars_presets_cover_roster);
+  HS_RUN(run_case, test_islamicstars_manual_select_cuts_build);
+  HS_RUN(run_case, test_islamicstars_pause_holds_shape);
 
-void run_effect_case_hankinsolids_manual_pause_holds_morph() {
-  HS_RUN(run_case, test_hankinsolids_manual_pause_holds_morph);
-}
-
-void run_effect_case_hankinsolids_handoffs_shade_at_column_time() {
-  HS_RUN(run_case, test_hankinsolids_handoffs_shade_at_column_time);
-}
-
-void run_effect_case_hankinsolids_conway_crossfade_shades_at_column_time() {
-  HS_RUN(run_case, test_hankinsolids_conway_crossfade_shades_at_column_time);
-}
-
-void run_effect_case_hankinsolids_morph_draws_carry_previous_vertices() {
-  HS_RUN(run_case, test_hankinsolids_morph_draws_carry_previous_vertices);
-}
-
-void run_effect_case_hankinsolids_arena_budget_covers_every_solid() {
-  HS_RUN(run_case, test_hankinsolids_arena_budget_covers_every_solid);
-}
-
-void run_effect_case_islamicstars_recipe_build_smoke() {
-  HS_RUN(run_case, test_islamicstars_recipe_build_smoke);
-}
-
-void run_effect_case_islamicstars_roster_cycle_fits_budget() {
-  HS_RUN(run_case, test_islamicstars_roster_cycle_fits_budget);
-}
-
-void run_effect_case_islamicstars_dual_bridge_fits_budget() {
-  HS_RUN(run_case, test_islamicstars_dual_bridge_fits_budget);
-}
-
-void run_effect_case_islamicstars_motion_fits_scratch() {
-  HS_RUN(run_case, test_islamicstars_motion_fits_scratch);
+  HS_RUN(run_case, test_islamicstars_prepared_build);
+  HS_RUN(run_case, test_islamicstars_prepared_ripples);
+  HS_RUN(run_case, test_islamicstars_endpoint_groups);
+  HS_RUN(run_case, test_islamicstars_peak_fits_scratch);
 }
 
 void run_mesh_effect_cases() {
-  run_effect_case_hankinsolids_manual_pause_holds_morph();
-  run_effect_case_hankinsolids_handoffs_shade_at_column_time();
+  HS_RUN(run_case, test_hankinsolids_manual_pause_holds_morph);
+  HS_RUN(run_case, test_hankinsolids_handoffs_shade_at_column_time);
   run_effect_case_hankinsolids_handoff_history();
   run_effect_case_hankinsolids_strap_luts_allocate_only_while_blending();
-  run_effect_case_hankinsolids_conway_crossfade_shades_at_column_time();
+  HS_RUN(run_case, test_hankinsolids_conway_crossfade_shades_at_column_time);
   run_effect_case_hankinsolids_interlace_motion_is_seam_free();
   run_effect_case_hankinsolids_seam_copies_are_one_polygon();
-  run_effect_case_hankinsolids_morph_draws_carry_previous_vertices();
+  HS_RUN(run_case, test_hankinsolids_morph_draws_carry_previous_vertices);
   run_effect_case_hankinsolids_morph_motion_is_seam_free();
-  run_effect_case_hankinsolids_arena_budget_covers_every_solid();
+  HS_RUN(run_case, test_hankinsolids_arena_budget_covers_every_solid);
   run_effect_case_islamicstars_cases();
   if (effects_full_suite()) {
-    run_effect_case_islamicstars_recipe_build_smoke();
-    run_effect_case_islamicstars_roster_cycle_fits_budget();
-    run_effect_case_islamicstars_dual_bridge_fits_budget();
-    run_effect_case_islamicstars_motion_fits_scratch();
+    HS_RUN(run_case, test_islamicstars_recipe_build_smoke);
+    HS_RUN(run_case, test_islamicstars_roster_cycle_fits_budget);
+    HS_RUN(run_case, test_islamicstars_dual_bridge_fits_budget);
+    HS_RUN(run_case, test_islamicstars_motion_fits_scratch);
   }
 }
 

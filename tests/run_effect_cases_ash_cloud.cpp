@@ -11,12 +11,8 @@
 
 namespace hs_test::effects_tests {
 
-void run_effect_case_ash_cloud_value_cutout_gates_the_frame() {
-  HS_RUN(run_case, test_ash_cloud_value_cutout_gates_the_frame);
-}
-
 void run_ash_cloud_cases() {
-  run_effect_case_ash_cloud_value_cutout_gates_the_frame();
+  HS_RUN(run_case, test_ash_cloud_value_cutout_gates_the_frame);
 }
 
 } // namespace hs_test::effects_tests

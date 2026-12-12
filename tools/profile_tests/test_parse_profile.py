@@ -659,7 +659,8 @@ class MindSplatterInstrumentationLines(unittest.TestCase):
         self.assertEqual(window.msp_counts["integer"], 37)
 
     def test_aliased_stalls_are_retained_and_reported(self):
-        self.LOG += "plot stall aliased: stage=history_vertex cpi/lsu/exc understated\n"
+        self.LOG += ("plot stall aliased: stage=history_vertex intervals=3/20 ran 256+ cycles; "
+                     "cpi/lsu/exc understated\n")
         windows = self._parse()
         self.assertTrue(windows[0].msp_stalls["history_vertex"]["wrapped"])
         output = io.StringIO()
