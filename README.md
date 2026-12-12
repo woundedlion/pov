@@ -1747,6 +1747,7 @@ selected `tests/` files, which the exhaustive check exempts.
 │       ├── mesh_op_bounds.h    Pure mesh-operator roster + growth factors behind the MeshOps guards (host-testable)
 │       ├── palette_bindings.h  Palette bridge — PaletteOps JS class, generative palette LUT bake
 │       ├── branch_growth_bindings.h Branching workbench bridge — BranchGrowthSession JS class
+│       ├── branch_growth_sim.h      Branch growth workbench storage limits
 │       ├── math_exports.h      Free color/palette/geometry exports the JS tool ports cross-check against
 │       ├── arena_metrics.h     Arena metrics report shared by the render and mesh editor bridges
 │       ├── effect_factory.h    Pure per-resolution effect factory + HS_RESOLUTIONS dispatch (host-testable)
@@ -2010,7 +2011,8 @@ selected `tests/` files, which the exhaustive check exempts.
 │   │   ├── displacement_field_core_extraction.md     Shared ring-stack extraction and qualification
 │   │   ├── palette_pattern_modulation.md             Palette and pattern modulation contract
 │   │   ├── phantasm_frame_sync_spec.md               Multi-board frame synchronization
-│   │   └── phantasm_pcb_spec.md                      Phantasm carrier board contract
+│   │   ├── phantasm_pcb_spec.md                      Phantasm carrier board contract
+│   │   └── pullback_fragment_inputs.md               Shared material inputs for procedural and forward geometry
 │   └── subsystems.md                  Engine subsystem reference
 ├── Doxyfile                    Doxygen config for the published API reference
 ├── package.json                npm entry points for the scripts/*.mjs tools (ESM; Node 22.15+ in 22.x or Node ≥ 24, CI pinned via tools/build_pins.py)
