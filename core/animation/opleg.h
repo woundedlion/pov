@@ -917,6 +917,7 @@ private:
    * opens on.
    * @param tr Leg transients holding the seed.
    * @param arrival Dual mesh.
+   * @param origins Seed vertex for each dual face.
    * @param handoff Departed-mesh provenance.
    * @param from Receives one palette id per arrival face.
    * @details dual's vertices are its source faces' normalized centroids indexed
@@ -925,7 +926,8 @@ private:
    */
   inline HS_FLASH_MEMBER static void
   dual_provenance(const Transients &tr, const PolyMesh &arrival,
-                  const PaletteHandoff &handoff, uint8_t *from);
+                  const uint16_t *origins, const PaletteHandoff &handoff,
+                  uint8_t *from);
 
   /**
    * @brief Index of the vertex of the face at @p off (with @p n sides)

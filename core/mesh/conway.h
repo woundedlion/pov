@@ -108,13 +108,15 @@ enum class Winding : uint8_t {
  * @param winding FLIPPED for PAIR_NEXT orbits whose natural order is opposite
  *   the desired front.
  * @param value_of Maps each visited half-edge index to its output vertex index.
+ * @param origins Optional source vertex per emitted face, with room for V entries.
  * @details Degenerate orbits of fewer than three sides emit no face.
  */
 template <OrbitDir DIR, typename ValueFn>
 inline void emit_vertex_orbit_faces(const HalfEdgeMesh &he_mesh,
                                     PolyMesh &out_mesh, bool *visited_verts,
                                     uint16_t *orbit_buf, size_t V, size_t I,
-                                    Winding winding, ValueFn &&value_of) {
+                                    Winding winding, ValueFn &&value_of,
+                                    uint16_t *origins = nullptr) {
   std::fill_n(visited_verts, V, false);
   for (size_t i = 0; i < he_mesh.half_edges.size(); ++i) {
     uint16_t he_start_idx = static_cast<uint16_t>(i);
@@ -132,6 +134,8 @@ inline void emit_vertex_orbit_faces(const HalfEdgeMesh &he_mesh,
     });
 
     if (orbit_count >= 3) {
+      if (origins)
+        origins[out_mesh.face_counts.size()] = origin_idx;
       out_mesh.face_counts.push_back(narrow_face_count(orbit_count));
       if (winding == Winding::FLIPPED) {
         for (int k = orbit_count - 1; k >= 0; --k)
@@ -418,9 +422,11 @@ template <typename MeshT> static void normalize(MeshT &mesh) {
  * @param mesh Source mesh; must be a closed manifold.
  * @param target Arena receiving the output mesh and its index scratch.
  * @param temp Arena holding the transient HalfEdgeMesh.
+ * @param origins Optional source vertex per emitted face, sized to the input vertex count.
  * @return Fresh dual PolyMesh allocated in `target`.
  */
-HS_COLD static PolyMesh dual(const PolyMesh &mesh, Arena &target, Arena &temp) {
+HS_COLD static PolyMesh dual(const PolyMesh &mesh, Arena &target, Arena &temp,
+                             uint16_t *origins = nullptr) {
   PolyMesh out_mesh;
   size_t v = mesh.vertices.size();
   size_t f = mesh.get_face_counts_size();
@@ -448,7 +454,7 @@ HS_COLD static PolyMesh dual(const PolyMesh &mesh, Arena &target, Arena &temp) {
     emit_vertex_orbit_faces<OrbitDir::PREV_PAIR>(
         he_mesh, out_mesh, visited_verts, orbit_buf, v, i_value,
         Winding::NATURAL,
-        [&](uint16_t idx) { return he_mesh.half_edges[idx].face; });
+        [&](uint16_t idx) { return he_mesh.half_edges[idx].face; }, origins);
   }
   normalize(out_mesh);
   return out_mesh;

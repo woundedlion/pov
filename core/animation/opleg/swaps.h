@@ -28,11 +28,16 @@ inline HS_FLASH_MEMBER void OpLeg::init_gated(SwapOp op,
            "OpLeg: gated swap departs from a mesh that is not its seed");
 
   PolyMesh arrival;
+  auto *origins =
+      op == SwapOp::DUAL
+          ? scratch_arena_b.allocate_n<uint16_t>(tr.seed.vertices.size())
+          : nullptr;
   {
     HS_PROFILE(hk_gate_swap);
-    arrival = op == SwapOp::KIS
-                  ? MeshOps::kis(tr.seed, scratch_arena_a, scratch_arena_b)
-                  : MeshOps::dual(tr.seed, scratch_arena_a, scratch_arena_b);
+    arrival =
+        op == SwapOp::KIS
+            ? MeshOps::kis(tr.seed, scratch_arena_a, scratch_arena_b)
+            : MeshOps::dual(tr.seed, scratch_arena_a, scratch_arena_b, origins);
   }
   MeshOps::classify_faces_by_topology(arrival, scratch_arena_a, scratch_arena_b,
                                       arena);
@@ -46,7 +51,7 @@ inline HS_FLASH_MEMBER void OpLeg::init_gated(SwapOp op,
   if (op == SwapOp::KIS)
     kis_provenance(tr, arrival, handoff, from);
   else
-    dual_provenance(tr, arrival, handoff, from);
+    dual_provenance(tr, arrival, origins, handoff, from);
 
   build_palette_mapping(tr, arrival, handoff, bookend, arena,
                         /*start_centroid=*/nullptr, tr.seed.face_counts.size(),
@@ -114,19 +119,12 @@ inline HS_FLASH_MEMBER void OpLeg::kis_provenance(const Transients &tr,
 
 inline HS_FLASH_MEMBER void
 OpLeg::dual_provenance(const Transients &tr, const PolyMesh &arrival,
-                       const PaletteHandoff &handoff, uint8_t *from) {
+                       const uint16_t *origins, const PaletteHandoff &handoff,
+                       uint8_t *from) {
   size_t off = 0;
   for (size_t f = 0; f < arrival.face_counts.size(); ++f) {
     const int n = arrival.face_counts[f];
-    const math::Vector c = math::normalized_or(
-        MeshOps::face_vertex_sum(arrival.vertices.data(), arrival.faces.data(),
-                                 off, n),
-        arrival.vertices[arrival.faces[off]]);
-
-    // The orbit's own source vertex: the dual face's centroid lies in that
-    // vertex's cell, so the nearest seed vertex is it.
-    const math::Vector v = tr.seed.vertices[nearest_point(
-        c, tr.seed.vertices.data(), tr.seed.vertices.size())];
+    const math::Vector &v = tr.seed.vertices[origins[f]];
     const uint16_t best_face = nearest_orbit_vertex(arrival, off, n, v);
     HS_CHECK(best_face < handoff.prev_faces,
              "OpLeg: dual face index outside the departed face list");

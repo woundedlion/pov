@@ -473,6 +473,84 @@ inline void check_gated_leg_smoke(Animation::OpLeg::SwapOp op,
  *        site, with a test-local 6-frame half-gate.
  */
 inline void test_opleg_gated_swap_smoke() {
+  {
+    using Animation::OpLeg;
+    const StepLegSite pyramid{
+        "irregular pyramid",
+        [](Arena &arena, Arena &) {
+          PolyMesh seed;
+          seed.vertices.bind(arena, 5);
+          seed.vertices.push_back(math::Z_AXIS);
+          for (float degrees : {0.0f, 10.0f, 120.0f, 240.0f}) {
+            const float angle = degrees * math::PI_F / 180.0f;
+            seed.vertices.push_back(math::Vector(
+                sqrtf(0.99f) * cosf(angle), sqrtf(0.99f) * sinf(angle), -0.1f));
+          }
+          seed.face_counts.bind(arena, 5);
+          seed.faces.bind(arena, 16);
+          for (uint16_t i = 1; i <= 4; ++i) {
+            seed.face_counts.push_back(3);
+            seed.faces.push_back(0);
+            seed.faces.push_back(i);
+            seed.faces.push_back(static_cast<uint16_t>(1 + i % 4));
+          }
+          seed.face_counts.push_back(4);
+          for (uint16_t i = 4; i > 0; --i)
+            seed.faces.push_back(i);
+          return seed;
+        },
+        0.0f};
+    LegFixture fixture(pyramid, [](const PolyMesh &mesh, Arena &a, Arena &b) {
+      return MeshOps::dual(mesh, a, b);
+    });
+    static_assert(OpLeg::PALETTES >= 5);
+    for (size_t p = 0; p < fixture.prev_faces; ++p)
+      fixture.prev_pal[p] = static_cast<uint8_t>(p);
+    auto draw = [](Canvas &, const MeshState &, const OpLeg::Shading &) {};
+    OpLeg leg(fixture.seed,
+              OpLeg::GatedSwapSpec{.op = OpLeg::SwapOp::DUAL, .gate_frames = 1},
+              fixture.leg_arena, draw,
+              {.bank = &fixture.bank.bank,
+               .prev_face_palette = fixture.prev_pal,
+               .prev_faces = fixture.prev_faces},
+              {.topology = fixture.endpoint.topology.data(),
+               .faces = fixture.endpoint.face_counts.size()});
+    const auto &dual = fixture.endpoint;
+    const auto &seed = fixture.seed;
+    size_t off = 0;
+    for (size_t face = 0; face < dual.face_counts.size(); ++face) {
+      const auto n = dual.face_counts[face];
+      // Side i contains the apex and base vertices i+1 and (i+1)%4+1.
+      size_t shared = 0;
+      for (size_t v = 0; v < seed.vertices.size(); ++v) {
+        bool incident = true;
+        for (int k = 0; k < n; ++k) {
+          const auto p = dual.faces[off + k];
+          incident &= p == 4 ? v != 0
+                             : (v == 0 || v == size_t(p + 1) ||
+                                v == size_t((p + 1) % 4 + 1));
+        }
+        if (!incident)
+          continue;
+        ++shared;
+        float best = 1e9f;
+        uint16_t nearest = 0;
+        for (int k = 0; k < n; ++k) {
+          const auto p = dual.faces[off + k];
+          const auto d = dual.vertices[p] - seed.vertices[v];
+          const float distance = math::dot(d, d);
+          if (distance < best) {
+            best = distance;
+            nearest = p;
+          }
+        }
+        HS_EXPECT_EQ(leg.landing().from_palette[face],
+                     fixture.prev_pal[nearest]);
+      }
+      HS_EXPECT_EQ(shared, 1u);
+      off += n;
+    }
+  }
   using Animation::OpLeg;
   for (const StepLegSite &site : GATE_LEG_SITES) {
     check_gated_leg_smoke(OpLeg::SwapOp::KIS, site, 6);
