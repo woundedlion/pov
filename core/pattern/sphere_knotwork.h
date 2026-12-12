@@ -225,6 +225,105 @@ struct FacePoint2D {
   float y; ///< Vertical coordinate.
 };
 
+/** @brief 3D unit direction on the sphere in face-local coordinates. */
+struct SpherePoint3D {
+  float x; ///< Tangent x-component.
+  float y; ///< Tangent y-component.
+  float z; ///< Outward normal component.
+};
+
+/** @brief Orthonormal frame for a spherical great-circle arc. */
+struct SphereArcFrame {
+  float nx;  ///< Great-circle normal x.
+  float ny;  ///< Great-circle normal y.
+  float nz;  ///< Great-circle normal z.
+  float tax; ///< Start-cap tangent x.
+  float tay; ///< Start-cap tangent y.
+  float taz; ///< Start-cap tangent z.
+  float tbx; ///< End-cap tangent x.
+  float tby; ///< End-cap tangent y.
+  float tbz; ///< End-cap tangent z.
+};
+
+/** @brief Lifts an edge-normalized 2D face point to the unit sphere.
+ * @param p Face point in edge-length units.
+ * @param h_over_edge Face plane height divided by edge length.
+ * @return Unit vector in face-local coordinates. */
+HS_HOT_INLINE inline SpherePoint3D face_to_sphere(FacePoint2D p,
+                                                  float h_over_edge) {
+  const float inv =
+      1.0f / sqrtf(p.x * p.x + p.y * p.y + h_over_edge * h_over_edge);
+  return {p.x * inv, p.y * inv, h_over_edge * inv};
+}
+
+/** @brief Builds an orthonormal great-circle arc frame from two unit endpoints.
+ * @param a Unit start direction.
+ * @param b Unit end direction.
+ * @return Great-circle normal and inward endpoint cap tangents. */
+HS_FLASH_MEMBER inline SphereArcFrame make_sphere_arc(SpherePoint3D a,
+                                                      SpherePoint3D b) {
+  float nx = a.y * b.z - a.z * b.y;
+  float ny = a.z * b.x - a.x * b.z;
+  float nz = a.x * b.y - a.y * b.x;
+  const float n2 = nx * nx + ny * ny + nz * nz;
+  if (n2 > 1.0e-12f) {
+    const float inv = 1.0f / sqrtf(n2);
+    nx *= inv;
+    ny *= inv;
+    nz *= inv;
+    const float tax = ny * a.z - nz * a.y;
+    const float tay = nz * a.x - nx * a.z;
+    const float taz = nx * a.y - ny * a.x;
+    const float tbx = b.y * nz - b.z * ny;
+    const float tby = b.z * nx - b.x * nz;
+    const float tbz = b.x * ny - b.y * nx;
+    return {nx, ny, nz, tax, tay, taz, tbx, tby, tbz};
+  }
+  if (fabsf(a.x) < 0.9f) {
+    nx = 0.0f;
+    ny = -a.z;
+    nz = a.y;
+  } else {
+    nx = a.z;
+    ny = 0.0f;
+    nz = -a.x;
+  }
+  const float inv = 1.0f / sqrtf(nx * nx + ny * ny + nz * nz);
+  nx *= inv;
+  ny *= inv;
+  nz *= inv;
+  const float tax = ny * a.z - nz * a.y;
+  const float tay = nz * a.x - nx * a.z;
+  const float taz = nx * a.y - ny * a.x;
+  return {nx, ny, nz, tax, tay, taz, -tax, -tay, -taz};
+}
+
+/** @brief Squared sine of geodesic distance from unit vector q to arc.
+ * @param q Unit query direction in face-local coordinates.
+ * @param arc Great-circle arc frame.
+ * @param h Clamped arc parameter in [0, 1].
+ * @return Squared sine of the geodesic distance. */
+HS_HOT_INLINE inline float
+dist_arc_squared(SpherePoint3D q, const SphereArcFrame &arc, float &h) {
+  const float dn = q.x * arc.nx + q.y * arc.ny + q.z * arc.nz;
+  float d2 = dn * dn;
+  const float ta = q.x * arc.tax + q.y * arc.tay + q.z * arc.taz;
+  if (ta < 0.0f) {
+    d2 += ta * ta;
+    h = 0.0f;
+    return d2;
+  }
+  const float tb = q.x * arc.tbx + q.y * arc.tby + q.z * arc.tbz;
+  if (tb < 0.0f) {
+    d2 += tb * tb;
+    h = 1.0f;
+    return d2;
+  }
+  const float sum = ta + tb;
+  h = sum > 1.0e-7f ? ta / sum : 0.0f;
+  return d2;
+}
+
 inline constexpr int MIN_POLYGON_SIDES = 3;  ///< Smallest regular face.
 inline constexpr int MAX_POLYGON_SIDES = 10; ///< Largest regular face.
 
@@ -286,12 +385,24 @@ struct PolygonSolidTable {
   static constexpr size_t MAX_HALF_EDGES =
       360; ///< Truncated icosidodecahedron.
 
+  static constexpr size_t SIDE_BUCKETS = knotwork_detail::MAX_POLYGON_SIDES -
+                                         knotwork_detail::MIN_POLYGON_SIDES +
+                                         1; ///< Polygon side-count buckets.
+
   std::array<PolygonFaceFrame, MAX_FACES> faces{};           ///< Face frames.
   std::array<std::array<uint8_t, 2>, MAX_PAIRS> antipodes{}; ///< Pairs.
   std::array<uint16_t, MAX_FACES + 1> face_he_offset{}; ///< Half-edge offsets.
   std::array<PolygonEdgeTwin, MAX_HALF_EDGES> twins{};  ///< Paired half-edges.
   const knotwork_detail::PolygonGeometries *polygons =
-      nullptr;                  ///< Regular face geometry.
+      nullptr;                                     ///< Regular face geometry.
+  std::array<float, SIDE_BUCKETS> side_height{};   ///< Face height per sides.
+  std::array<float, SIDE_BUCKETS> side_edge_len{}; ///< Edge length per sides.
+  std::array<float, SIDE_BUCKETS> side_h_over_edge{};  ///< Height / edge ratio.
+  std::array<float, SIDE_BUCKETS> side_sin_inradius{}; ///< Sin of inradius.
+  std::array<float, SIDE_BUCKETS> side_cos_inradius{}; ///< Cos of inradius.
+  std::array<float, SIDE_BUCKETS> side_ring_cos{};     ///< Center-ring cos.
+  std::array<float, SIDE_BUCKETS> side_ring_sin{};     ///< Center-ring sin.
+  float edge_arc = 1.0f;        ///< Solid edge geodesic arc in radians.
   uint16_t half_edge_count = 0; ///< Total directed half-edges.
   uint8_t face_count = 0;       ///< Active face count.
   uint8_t pair_count = 0; ///< Active antipodal pairs (0 if non-symmetric).
@@ -306,6 +417,14 @@ struct PolygonSolidTable {
     face_he_offset.fill(0);
     twins.fill({});
     polygons = nullptr;
+    side_height.fill(0.0f);
+    side_edge_len.fill(1.0f);
+    side_h_over_edge.fill(0.0f);
+    side_sin_inradius.fill(0.0f);
+    side_cos_inradius.fill(0.0f);
+    side_ring_cos.fill(0.0f);
+    side_ring_sin.fill(0.0f);
+    edge_arc = 1.0f;
     half_edge_count = 0;
     face_count = 0;
     pair_count = 0;
@@ -389,6 +508,30 @@ build_polygon_solid_table(KnotworkSolid solid, PolygonSolidTable &table,
     const math::Vector v1 = on_plane(mesh.vertices[mesh.faces[face_start + 1]]);
     const float edge_len = (v1 - v0).length();
     const float inv_edge = edge_len > 1.0e-6f ? 1.0f / edge_len : 1.0f;
+    if (f == 0) {
+      const math::Vector u0 =
+          mesh.vertices[mesh.faces[face_start]].normalized();
+      const math::Vector u1 =
+          mesh.vertices[mesh.faces[face_start + 1]].normalized();
+      table.edge_arc =
+          2.0f * asinf(hs::clamp(0.5f * (u1 - u0).length(), 0.0f, 1.0f));
+    }
+    const size_t side_k = static_cast<size_t>(sides - MIN_POLYGON_SIDES);
+    if (table.side_h_over_edge[side_k] == 0.0f) {
+      const float h_over_edge = height * inv_edge;
+      table.side_height[side_k] = height;
+      table.side_edge_len[side_k] = edge_len;
+      table.side_h_over_edge[side_k] = h_over_edge;
+      const float inr = polygons[side_k].inradius;
+      const float inv_inr = 1.0f / sqrtf(inr * inr + h_over_edge * h_over_edge);
+      table.side_sin_inradius[side_k] = inr * inv_inr;
+      table.side_cos_inradius[side_k] = h_over_edge * inv_inr;
+      const float r_ring = 0.55f * inr;
+      const float inv_ring =
+          1.0f / sqrtf(r_ring * r_ring + h_over_edge * h_over_edge);
+      table.side_ring_cos[side_k] = h_over_edge * inv_ring;
+      table.side_ring_sin[side_k] = r_ring * inv_ring;
+    }
 
     const math::Vector e1 = (v0 - pc).normalized();
     math::Vector e2 = math::cross(normal, e1).normalized();
@@ -944,6 +1087,31 @@ HS_HOT_INLINE inline SegDist dist_polyline(FacePoint2D q,
       best_squared = squared;
       best_seg = static_cast<float>(i) + t;
     }
+  }
+  return {sqrtf(best_squared), best_seg / static_cast<float>(line.segments)};
+}
+
+/** @brief Spherical sine distance and curve parameter to a tessellated polyline.
+ * @param q Unit query direction in face-local coordinates.
+ * @param line Tessellated strand centerline in 2D face coordinates.
+ * @param h_over_edge Face plane height divided by edge length.
+ * @return Minimum sine-of-angle distance and curve parameter in [0, 1]. */
+HS_HOT_INLINE inline SegDist dist_polyline_sphere(SpherePoint3D q,
+                                                  const RibbonPolyline &line,
+                                                  float h_over_edge) {
+  float best_squared = 1.0e18f;
+  float best_seg = 0.0f;
+  SpherePoint3D prev = face_to_sphere(line.points[0], h_over_edge);
+  for (int i = 0; i < line.segments; ++i) {
+    const SpherePoint3D next = face_to_sphere(line.points[i + 1], h_over_edge);
+    const SphereArcFrame arc = make_sphere_arc(prev, next);
+    float h = 0.0f;
+    const float squared = dist_arc_squared(q, arc, h);
+    if (squared < best_squared) {
+      best_squared = squared;
+      best_seg = static_cast<float>(i) + h;
+    }
+    prev = next;
   }
   return {sqrtf(best_squared), best_seg / static_cast<float>(line.segments)};
 }
@@ -1909,23 +2077,31 @@ inline constexpr size_t MAX_CELL_REFS = 1280; ///< Shipping grid capacity.
 inline constexpr size_t MAX_CELL_REFS = 1600; ///< Workbench grid capacity.
 #endif
 
-/** @brief Precomputed polyline segment already rotated into Sector-0 space. */
-struct SectorSegment {
-  float ax;        ///< Segment start x in Sector-0 coordinates.
-  float ay;        ///< Segment start y in Sector-0 coordinates.
-  float bax;       ///< Segment delta x (b.x - a.x).
-  float bay;       ///< Segment delta y (b.y - a.y).
-  float dx_n;      ///< bax / |ba|^2 for projection onto segment.
-  float dy_n;      ///< bay / |ba|^2 for projection onto segment.
+/** @brief Hot normal and strand metadata for a Sector-0 great-circle arc. */
+struct SectorSegHot {
+  float nx;        ///< Great-circle unit normal x.
+  float ny;        ///< Great-circle unit normal y.
+  float nz;        ///< Great-circle unit normal z.
   uint8_t strand;  ///< Local strand index (s * bands + b) for grouping.
   uint8_t s_local; ///< Local side index in [0, sides).
   uint8_t band;    ///< Band index in [0, bands).
   uint8_t seg_idx; ///< Segment index along the strand.
 };
 
+/** @brief Endpoint cap tangents for a Sector-0 great-circle arc. */
+struct SectorSegCaps {
+  float tax; ///< Start-cap unit tangent x.
+  float tay; ///< Start-cap unit tangent y.
+  float taz; ///< Start-cap unit tangent z.
+  float tbx; ///< End-cap unit tangent x.
+  float tby; ///< End-cap unit tangent y.
+  float tbz; ///< End-cap unit tangent z.
+};
+
 /** @brief Precomputed 8x8 Sector-0 per-segment CSR grid for one weave shape. */
 struct PrecomputedGrid {
-  SectorSegment segs[MAX_SECTOR_SEGS]{}; ///< Sector-0 candidate segments.
+  SectorSegHot hot[MAX_SECTOR_SEGS]{}; ///< Hot arc normals and strand metadata.
+  SectorSegCaps caps[MAX_SECTOR_SEGS]{}; ///< Endpoint cap tangents.
   uint16_t cell_offsets[65]{};           ///< CSR offsets for 8x8 cells.
   uint8_t cell_refs[MAX_CELL_REFS]{};    ///< Segment indices grouped by strand.
   float grid_min_x = 0.0f;               ///< Sector-0 grid origin x.
@@ -1960,6 +2136,18 @@ HS_HOT_INLINE inline int face_sector(FacePoint2D q, int sides) {
       return (q.y < sx) ? 0 : ((q.y >= -sx) ? 1 : 2);
     return (q.y > sx) ? 3 : ((q.y <= -sx) ? 4 : 5);
   }
+  if (sides == 5) {
+    constexpr float T72 = 3.07768354f;
+    constexpr float T36 = 0.72654253f;
+    if (q.y >= 0.0f) {
+      if (q.x >= 0.0f)
+        return (q.y <= T72 * q.x) ? 0 : 1;
+      return (q.y >= -T36 * q.x) ? 1 : 2;
+    }
+    if (q.x >= 0.0f)
+      return (q.y < -T72 * q.x) ? 3 : 4;
+    return (q.y >= T36 * q.x) ? 2 : 3;
+  }
   float ang = atan2f(q.y, q.x);
   if (ang < 0.0f)
     ang += math::TWO_PI_F;
@@ -1973,12 +2161,14 @@ HS_HOT_INLINE inline int face_sector(FacePoint2D q, int sides) {
  * @param grid Output sector grid to populate.
  * @param weave Prepared 3D face weave holding relaxed canonical centerlines.
  * @param polygon Canonical face polygon geometry.
- * @param shadow_limit Maximum distance from a ribbon segment with nonzero weight.
+ * @param shadow_angle Maximum spherical distance in radians with nonzero weight.
+ * @param h_over_edge Face plane height divided by edge length.
  */
 inline HS_FLASH_MEMBER void build_sector_grid(PrecomputedGrid &grid,
                                               const FaceWeave &weave,
                                               const PolygonGeometry &polygon,
-                                              float shadow_limit) {
+                                              float shadow_angle,
+                                              float h_over_edge) {
   grid.grid_valid = false;
   const RibbonShape &shape = weave.shape;
   const int sides = shape.sides;
@@ -2000,22 +2190,45 @@ inline HS_FLASH_MEMBER void build_sector_grid(PrecomputedGrid &grid,
   grid.grid_inv_dx = 1.0f / cell_dx;
   grid.grid_inv_dy = 1.0f / cell_dy;
 
-  const float half_diag = 0.5f * sqrtf(cell_dx * cell_dx + cell_dy * cell_dy);
-  const float reach = shadow_limit + half_diag;
-  const float reach_sq = reach * reach;
-
   // Sampling folds every query into the triangle (origin, v0, v1).
   uint64_t sector_cells = 0;
+  SpherePoint3D cell_u[64]{};
+  float cell_reach_sq[64]{};
   const auto normal = polygon.normals[0];
   for (int cy = 0; cy < 8; ++cy) {
     const float y = min_y + static_cast<float>(cy) * cell_dy;
+    const float y_hi = y + cell_dy;
+    const float qy = y + 0.5f * cell_dy;
     for (int cx = 0; cx < 8; ++cx) {
       const float x = min_x + static_cast<float>(cx) * cell_dx;
       const float upper = polygon.inradius + normal.x * x + normal.y * y;
-      const float left =
-          v1.y * (x + cell_dx) - v1.x * (v1.x < 0.0f ? y + cell_dy : y);
-      if (upper >= -1.0e-4f && left >= -1.0e-4f)
-        sector_cells |= uint64_t{1} << ((cy << 3) | cx);
+      const float left = v1.y * (x + cell_dx) - v1.x * (v1.x < 0.0f ? y_hi : y);
+      if (upper >= -1.0e-4f && left >= -1.0e-4f) {
+        const int cell = (cy << 3) | cx;
+        sector_cells |= uint64_t{1} << cell;
+        const float x_hi = x + cell_dx;
+        const float qx = x + 0.5f * cell_dx;
+        const SpherePoint3D center = face_to_sphere({qx, qy}, h_over_edge);
+        cell_u[cell] = center;
+        const FacePoint2D corners[4] = {
+            {x, y}, {x_hi, y}, {x, y_hi}, {x_hi, y_hi}};
+        float cos_min = 1.0f;
+        for (int c = 0; c < 4; ++c) {
+          const SpherePoint3D corner = face_to_sphere(corners[c], h_over_edge);
+          const float dot_val =
+              center.x * corner.x + center.y * corner.y + center.z * corner.z;
+          if (dot_val < cos_min)
+            cos_min = dot_val;
+        }
+        const float cell_angle = acosf(hs::clamp(cos_min, -1.0f, 1.0f));
+        const float total = cell_angle + shadow_angle;
+        if (total >= 0.5f * math::PI_F) {
+          cell_reach_sq[cell] = 1.01f;
+        } else {
+          const float s = sinf(total);
+          cell_reach_sq[cell] = s * s;
+        }
+      }
     }
   }
 
@@ -2029,71 +2242,39 @@ inline HS_FLASH_MEMBER void build_sector_grid(PrecomputedGrid &grid,
   for (int s = 0; s < sides; ++s) {
     const auto rot = polygon.rotations[s];
     for (int b = 0; b < bands; ++b) {
-      FacePoint2D rpts[MAX_STRAND_SEGMENTS + 1];
+      SpherePoint3D su[MAX_STRAND_SEGMENTS + 1];
       for (int k = 0; k <= nseg; ++k) {
         const FacePoint2D p = canonical[b].points[k];
-        rpts[k] = {p.x * rot.x - p.y * rot.y, p.x * rot.y + p.y * rot.x};
+        su[k] = face_to_sphere(
+            {p.x * rot.x - p.y * rot.y, p.x * rot.y + p.y * rot.x},
+            h_over_edge);
       }
       for (int k = 0; k < nseg; ++k) {
-        const FacePoint2D a = rpts[k];
-        const FacePoint2D z = rpts[k + 1];
-        const float s_min_x = fminf(a.x, z.x) - shadow_limit;
-        const float s_max_x = fmaxf(a.x, z.x) + shadow_limit;
-        const float s_min_y = fminf(a.y, z.y) - shadow_limit;
-        const float s_max_y = fmaxf(a.y, z.y) + shadow_limit;
-        if (s_max_x < min_x || s_min_x > max_x || s_max_y < min_y ||
-            s_min_y > max_y)
-          continue;
-
-        const float bax = z.x - a.x;
-        const float bay = z.y - a.y;
-        const float len_sq = bax * bax + bay * bay;
-        const float inv_l2 = len_sq > 1.0e-7f ? 1.0f / len_sq : 0.0f;
-        const float dx_n = bax * inv_l2;
-        const float dy_n = bay * inv_l2;
-
-        const int x0 = hs::clamp(
-            static_cast<int>((s_min_x - min_x) * grid.grid_inv_dx), 0, 7);
-        const int x1 = hs::clamp(
-            static_cast<int>((s_max_x - min_x) * grid.grid_inv_dx), 0, 7);
-        const int y0 = hs::clamp(
-            static_cast<int>((s_min_y - min_y) * grid.grid_inv_dy), 0, 7);
-        const int y1 = hs::clamp(
-            static_cast<int>((s_max_y - min_y) * grid.grid_inv_dy), 0, 7);
-
+        const SphereArcFrame arc = make_sphere_arc(su[k], su[k + 1]);
         uint64_t cmask = 0ull;
-        for (int cy = y0; cy <= y1; ++cy) {
-          const float qy = min_y + (static_cast<float>(cy) + 0.5f) * cell_dy;
-          for (int cx = x0; cx <= x1; ++cx) {
-            const float qx = min_x + (static_cast<float>(cx) + 0.5f) * cell_dx;
-            const float pax = qx - a.x;
-            const float pay = qy - a.y;
-            const float h = hs::clamp(pax * dx_n + pay * dy_n, 0.0f, 1.0f);
-            const float dx = pax - bax * h;
-            const float dy = pay - bay * h;
-            if (dx * dx + dy * dy <= reach_sq) {
-              const int cell = (cy << 3) | cx;
-              cmask |= (1ull << cell);
-            }
-          }
+        uint64_t tmp = sector_cells;
+        while (tmp != 0ull) {
+          const int cell = __builtin_ctzll(tmp);
+          tmp &= tmp - 1ull;
+          float h_tmp = 0.0f;
+          if (dist_arc_squared(cell_u[cell], arc, h_tmp) <= cell_reach_sq[cell])
+            cmask |= (1ull << cell);
         }
-        cmask &= sector_cells;
         if (cmask == 0ull)
           continue;
         if (seg_total >= MAX_SECTOR_SEGS)
           return;
-        grid.segs[seg_total] = {a.x,
-                                a.y,
-                                bax,
-                                bay,
-                                dx_n,
-                                dy_n,
-                                static_cast<uint8_t>(s * bands + b),
-                                static_cast<uint8_t>(s),
-                                static_cast<uint8_t>(b),
-                                static_cast<uint8_t>(k)};
+        grid.hot[seg_total] = {arc.nx,
+                               arc.ny,
+                               arc.nz,
+                               static_cast<uint8_t>(s * bands + b),
+                               static_cast<uint8_t>(s),
+                               static_cast<uint8_t>(b),
+                               static_cast<uint8_t>(k)};
+        grid.caps[seg_total] = {arc.tax, arc.tay, arc.taz,
+                                arc.tbx, arc.tby, arc.tbz};
         seg_cell_mask[seg_total] = cmask;
-        uint64_t tmp = cmask;
+        tmp = cmask;
         while (tmp != 0ull) {
           const int cell = __builtin_ctzll(tmp);
           tmp &= tmp - 1ull;
@@ -2136,6 +2317,7 @@ struct SectorGridCache {
     RibbonShape shape{};       ///< Strand geometry.
     float relax_radius = 0.0f; ///< Physical warp half-width.
     float shadow_limit = 0.0f; ///< Padded strand query distance.
+    float h_over_edge = 0.0f;  ///< Face height divided by edge length.
     bool valid = false;        ///< Whether this slot is populated.
     constexpr bool operator==(const Key &) const = default;
   };
@@ -2152,15 +2334,19 @@ struct SectorGridCache {
 
   /** @param weave Prepared 3D face weave holding relaxed canonical centerlines.
    * @param polygon Regular polygon for the shape's side count.
-   * @param shadow_limit Maximum relevant strand distance.
+   * @param shadow_limit Maximum relevant spherical sine distance.
+   * @param shadow_angle Maximum spherical distance in radians.
+   * @param h_over_edge Face plane height divided by edge length.
    * @param keep Grids reserved by another prepared recipe.
    * @param acquired Grids acquired for the recipe under construction.
    * @return Cached grid or nullptr if all slots are reserved. */
   HS_FLASH_MEMBER const PrecomputedGrid *
   get(const FaceWeave &weave, const PolygonGeometry &polygon,
-      float shadow_limit, std::span<const PrecomputedGrid *const> keep,
+      float shadow_limit, float shadow_angle, float h_over_edge,
+      std::span<const PrecomputedGrid *const> keep,
       std::span<const PrecomputedGrid *const> acquired) {
-    const Key key{weave.shape, weave.relax_radius, shadow_limit, true};
+    const Key key{weave.shape, weave.relax_radius, shadow_limit, h_over_edge,
+                  true};
     size_t victim = SLOTS;
     for (size_t i = 0; i < SLOTS; ++i) {
       if (slots[i].key == key) {
@@ -2178,7 +2364,7 @@ struct SectorGridCache {
     Slot &dst = slots[victim];
     dst.key = key;
     dst.tick = ++clock;
-    build_sector_grid(dst.grid, weave, polygon, shadow_limit);
+    build_sector_grid(dst.grid, weave, polygon, shadow_angle, h_over_edge);
     return &dst.grid;
   }
 };
@@ -2269,10 +2455,14 @@ struct SphereKnotwork {
     float inv_span = 13.986f;          ///< Reciprocal shadow ramp width.
     float shadow_limit = 0.165f;       ///< Max relevant strand distance.
     float shadow_limit_sq = 0.027225f; ///< Squared shadow limit.
+    float shadow_angle = 0.166f;       ///< Max spherical distance in radians.
+    float vertex_max_outer = 0.061f;   ///< Vertex ornament half-width cap.
+    float vertex_cull_cos = 0.0f;      ///< Cosine threshold for vertex cull.
     KnotworkProfile profile = KnotworkProfile::SOLID; ///< Ribbon profile style.
     KnotworkOutput output = KnotworkOutput::RIBBONS;  ///< Scalar output.
     KnotworkMaterial material = KnotworkMaterial::PLAIN; ///< Palette finish.
     KnotworkVertex vertex = KnotworkVertex::NONE;        ///< Vertex ornament.
+    bool has_deformed = false; ///< Whether any weave has deformed chords.
     float border = 0.0f; ///< Fraction of the ribbon width reserved for edging.
     /// Crossing tables indexed by face weave (borrowed from FaceWeaveCache).
     std::array<const knotwork_detail::FaceWeave *, knotwork_detail::MAX_WEAVES>
@@ -2325,8 +2515,14 @@ struct SphereKnotwork {
       const int bands = static_cast<int>(params.ports) + 1;
       const int ports = bands * 2;
       const float width_scale = 3.0f / static_cast<float>(ports + 1);
-      outer = params.line_thickness * width_scale;
-      inner = fmaxf(0.0f, outer - params.line_softness * width_scale);
+      const float relax_outer = params.line_thickness * width_scale;
+      const float outer_rad =
+          fminf(relax_outer * table->edge_arc, 0.45f * math::PI_F);
+      const float inner_rad =
+          fmaxf(0.0f, (params.line_thickness - params.line_softness) *
+                          width_scale * table->edge_arc);
+      outer = sinf(outer_rad);
+      inner = sinf(fminf(inner_rad, outer_rad));
       inv_outer = outer > 1.0e-4f ? 1.0f / outer : 0.0f;
       material = static_cast<KnotworkMaterial>(params.material);
       vertex = static_cast<KnotworkVertex>(params.vertex);
@@ -2337,10 +2533,16 @@ struct SphereKnotwork {
                                profile == KnotworkProfile::BEADED)
                                   ? outer * 1.12f
                                   : outer;
-      span = fmaxf(0.01f, max_outer * 0.65f);
+      span = fmaxf(0.01f * table->edge_arc, max_outer * 0.65f);
       inv_span = 1.0f / span;
-      shadow_limit = max_outer * 0.85f + span;
+      shadow_limit = fminf(max_outer * 0.85f + span, 0.99f);
       shadow_limit_sq = shadow_limit * shadow_limit;
+      shadow_angle = asinf(shadow_limit);
+      vertex_max_outer =
+          sinf(fminf(0.061f * table->edge_arc, 0.45f * math::PI_F));
+      vertex_cull_cos =
+          cosf(fminf(0.32f * table->edge_arc + shadow_angle, math::PI_F));
+      has_deformed = false;
 
       const auto symmetry = static_cast<KnotworkSymmetry>(params.symmetry);
       std::array<std::array<uint8_t, MAX_POLYGON_SIDES>,
@@ -2442,7 +2644,9 @@ struct SphereKnotwork {
               motif,
               id_key.center};
           const auto &polygon = (*table->polygons)[sides - MIN_POLYGON_SIDES];
-          weaves[next] = &crossings.get(shape, polygon, outer, keep_weaves);
+          weaves[next] =
+              &crossings.get(shape, polygon, relax_outer, keep_weaves);
+          has_deformed |= weaves[next]->shape.deformed();
           id = ++next;
         }
         face_weave[f] = id - 1;
@@ -2463,10 +2667,12 @@ struct SphereKnotwork {
             keep ? GridPointers{keep->grids}.first(SectorGridCache::SLOTS)
                  : GridPointers{};
         for (uint8_t w = 0; w < next; ++w) {
-          const auto &polygon =
-              (*table->polygons)[weaves[w]->shape.sides - MIN_POLYGON_SIDES];
-          grids[w] = grid_cache->get(*weaves[w], polygon, shadow_limit,
-                                     keep_grids, GridPointers{grids}.first(w));
+          const int side_k = weaves[w]->shape.sides - MIN_POLYGON_SIDES;
+          const auto &polygon = (*table->polygons)[side_k];
+          grids[w] =
+              grid_cache->get(*weaves[w], polygon, shadow_limit, shadow_angle,
+                              table->side_h_over_edge[side_k], keep_grids,
+                              GridPointers{grids}.first(w));
         }
       }
     }
@@ -2606,6 +2812,349 @@ struct SphereKnotwork {
                     &standalone_ids);
   }
 
+  /// Synthetic strand index for center ornaments.
+  static constexpr int RING_STRAND = -1;
+  /// Synthetic strand index for vertex ornaments.
+  static constexpr int VERTEX_STRAND = -2;
+  /// Maximum nearby candidate strands tracked per sphere pixel.
+  static constexpr int MAX_NEAR = 12;
+
+  /** @brief Nearest candidate strand record collected for pixel shading. */
+  struct NearStrand {
+    float dist;    ///< Spherical sine distance to the strand centerline.
+    float t;       ///< Normalized curve parameter along the strand in [0, 1].
+    float z;       ///< Smooth 3D weave elevation at the nearest point.
+    int8_t strand; ///< Strand slot or negative ornament sentinel.
+    uint8_t side;  ///< Local polygon edge index in [0, sides).
+    uint8_t band;  ///< Band index in [0, bands).
+  };
+
+  /** @brief Inserts a candidate strand into the bounded closest-strand list.
+   * @param near Fixed-capacity array of candidate strands.
+   * @param near_count Active count in @p near, updated in place.
+   * @param entry Candidate strand record to insert or replace the farthest entry. */
+  HS_HOT_INLINE static void push_near(NearStrand *near, int &near_count,
+                                      const NearStrand &entry) {
+    if (near_count < MAX_NEAR) {
+      near[near_count++] = entry;
+    } else {
+      int far_idx = 0;
+      for (int k = 1; k < MAX_NEAR; ++k) {
+        if (near[k].dist > near[far_idx].dist)
+          far_idx = k;
+      }
+      if (entry.dist < near[far_idx].dist)
+        near[far_idx] = entry;
+    }
+  }
+
+  /** @brief Full-scan fallback evaluating all face polylines on the unit sphere.
+   * @param q 2D gnomonic face coordinates.
+   * @param u_x Face-local unit ray x-component.
+   * @param u_y Face-local unit ray y-component.
+   * @param u_z Face-local unit ray outward normal component.
+   * @param h_over_edge Face plane height divided by edge length.
+   * @param polygon Regular polygon geometry for the face side count.
+   * @param weave Prepared face weave centerlines and height LUTs.
+   * @param prepared Immutable knotwork controls.
+   * @param cell_glow Whether CELL_GLOW minimum strand distance is required.
+   * @param near Fixed-capacity closest-strand buffer.
+   * @param near_count Active strand count in @p near.
+   * @param min_strand_dist Running minimum spherical sine distance across strands. */
+  HS_FLASH_MEMBER static void
+  sample_full_scan(knotwork_detail::FacePoint2D q, float u_x, float u_y,
+                   float u_z, float h_over_edge,
+                   const knotwork_detail::PolygonGeometry &polygon,
+                   const knotwork_detail::FaceWeave &weave,
+                   const Prepared &prepared, bool cell_glow, NearStrand *near,
+                   int &near_count, float &min_strand_dist) {
+    using namespace knotwork_detail;
+    const int sides = weave.shape.sides;
+    const int bands = weave.shape.bands;
+    const float shadow_limit = prepared.shadow_limit;
+    const float r_poly = polygon.vertices[0].x;
+    const float theta_max = atan2f(r_poly, h_over_edge);
+    const float total_angle = theta_max + prepared.shadow_angle;
+    const float cull_margin_2d =
+        total_angle < 1.50f ? h_over_edge * tanf(total_angle) - r_poly : 1.0e6f;
+    for (int s = 0; s < sides; ++s) {
+      const auto rot = polygon.rotations[s];
+      const FacePoint2D local{q.x * rot.x + q.y * rot.y,
+                              q.y * rot.x - q.x * rot.y};
+      const SpherePoint3D local_u{u_x * rot.x + u_y * rot.y,
+                                  u_y * rot.x - u_x * rot.y, u_z};
+      for (int b = 0; b < bands; ++b) {
+        const auto &line = weave.canonical[b];
+        if (!cell_glow && line.outside(local, cull_margin_2d))
+          continue;
+        const SegDist seg = dist_polyline_sphere(local_u, line, h_over_edge);
+        if (cell_glow && seg.dist < min_strand_dist)
+          min_strand_dist = seg.dist;
+        if (seg.dist >= shadow_limit)
+          continue;
+        push_near(near, near_count,
+                  {seg.dist, seg.t, weave.sample_z(b, seg.t),
+                   static_cast<int8_t>(s * bands + b), static_cast<uint8_t>(s),
+                   static_cast<uint8_t>(b)});
+      }
+    }
+  }
+
+  /** @brief Evaluates slanted neighbor end segments across a shared polygon edge.
+   * @param dir Admitted unit sphere direction.
+   * @param face_idx Index of the containing solid face.
+   * @param sector Containing C_K sector index.
+   * @param u_x Face-local unit ray x-component.
+   * @param u_y Face-local unit ray y-component.
+   * @param u_z Face-local unit ray outward normal component.
+   * @param side_k Polygon side-count bucket index.
+   * @param table Solid topology and face geometry table.
+   * @param polygon Regular polygon geometry for the current face.
+   * @param weave Prepared face weave for the current face.
+   * @param prepared Immutable knotwork controls.
+   * @param near Fixed-capacity closest-strand buffer.
+   * @param near_count Active strand count in @p near.
+   * @param min_strand_dist Running minimum spherical sine distance across strands. */
+  HS_FLASH_MEMBER static void sample_cross_edge_join(
+      const math::Vector &dir, uint8_t face_idx, int sector, float u_x,
+      float u_y, float u_z, uint8_t side_k, const PolygonSolidTable &table,
+      const knotwork_detail::PolygonGeometry &polygon,
+      const knotwork_detail::FaceWeave &weave, const Prepared &prepared,
+      NearStrand *near, int &near_count, float &min_strand_dist) {
+    using namespace knotwork_detail;
+    const auto &edge_normal = polygon.normals[sector];
+    const float edge_sin = (u_x * edge_normal.x + u_y * edge_normal.y) *
+                               table.side_cos_inradius[side_k] +
+                           u_z * table.side_sin_inradius[side_k];
+    if (edge_sin >= prepared.shadow_limit)
+      return;
+    const auto twin = table.twins[table.face_he_offset[face_idx] + sector];
+    const auto &other = *prepared.weaves[prepared.face_weave[twin.face]];
+    if (!weave.shape.deformed() && !other.shape.deformed())
+      return;
+    const int sides = weave.shape.sides;
+    const int bands = weave.shape.bands;
+    const int n_sides = other.shape.sides;
+    const uint8_t n_side_k = static_cast<uint8_t>(n_sides - MIN_POLYGON_SIDES);
+    const auto &neighbor = (*table.polygons)[n_side_k];
+    const PolygonFaceFrame &nface = table.faces[twin.face];
+    const float n_h = table.side_h_over_edge[n_side_k];
+    const float nu_x = math::dot(dir, nface.ex) * table.side_edge_len[n_side_k];
+    const float nu_y = math::dot(dir, nface.ey) * table.side_edge_len[n_side_k];
+    const float nu_z =
+        math::dot(dir, nface.selector) * table.side_height[n_side_k];
+    const float shadow_limit_sq = prepared.shadow_limit_sq;
+    const auto join = [&](int side, int band, int adjacent_band,
+                          bool start) HS_FLASH_INLINE {
+      const auto &line = other.canonical[adjacent_band];
+      const int end = start ? line.segments : 0;
+      const int s_n =
+          start ? (twin.edge + n_sides - other.shape.skip_for(adjacent_band)) %
+                      n_sides
+                : twin.edge;
+      const auto rot_n = neighbor.rotations[s_n];
+      const SpherePoint3D local_nu{nu_x * rot_n.x + nu_y * rot_n.y,
+                                   nu_y * rot_n.x - nu_x * rot_n.y, nu_z};
+      const SphereArcFrame arc = make_sphere_arc(
+          face_to_sphere(line.points[end], n_h),
+          face_to_sphere(line.points[start ? end - 1 : 1], n_h));
+      float t = 0.0f;
+      const float d2 = dist_arc_squared(local_nu, arc, t);
+      if (t == 0.0f || d2 >= shadow_limit_sq)
+        return;
+      const float dist = sqrtf(d2);
+      min_strand_dist = fminf(min_strand_dist, dist);
+      const int8_t strand = static_cast<int8_t>(side * bands + band);
+      const float u = start ? 0.0f : 1.0f;
+      const NearStrand candidate{dist,
+                                 u,
+                                 weave.sample_z(band, u),
+                                 strand,
+                                 static_cast<uint8_t>(side),
+                                 static_cast<uint8_t>(band)};
+      // Both pieces belong to the same ribbon. Avoid a false crossing.
+      for (int i = 0; i < near_count; ++i) {
+        if (near[i].strand == strand) {
+          if (dist < near[i].dist)
+            near[i] = candidate;
+          return;
+        }
+      }
+      push_near(near, near_count, candidate);
+    };
+    for (int b = 0; b < bands; ++b) {
+      join(sector, b, other.shape.is_twisted() ? bands - 1 - b : b, true);
+      const int exit_band = weave.shape.is_twisted() ? bands - 1 - b : b;
+      const int side =
+          (sector + sides - weave.shape.skip_for(exit_band)) % sides;
+      join(side, exit_band, b, false);
+    }
+  }
+
+  /** @brief Evaluates geodesic distance to the shared polyhedron vertex ornament.
+   * @param dir Admitted unit sphere direction.
+   * @param q 2D gnomonic face coordinates.
+   * @param u_x Face-local unit ray x-component.
+   * @param u_y Face-local unit ray y-component.
+   * @param u_z Face-local unit ray outward normal component.
+   * @param h_over_edge Face plane height divided by edge length.
+   * @param sector Containing C_K sector index.
+   * @param table Solid topology and face geometry table.
+   * @param face Containing polygon face frame.
+   * @param polygon Regular polygon geometry for the containing face.
+   * @param prepared Immutable knotwork controls.
+   * @param cell_glow Whether CELL_GLOW skips distance culling.
+   * @param near Fixed-capacity closest-strand buffer.
+   * @param near_count Active strand count in @p near.
+   * @param min_strand_dist Running minimum spherical sine distance across strands.
+   * @param vertex_id Output vertex identity value in [0, 1]. */
+  HS_FLASH_MEMBER static void sample_vertex_ornament(
+      const math::Vector &dir, knotwork_detail::FacePoint2D q, float u_x,
+      float u_y, float u_z, float h_over_edge, int sector,
+      const PolygonSolidTable &table, const PolygonFaceFrame &face,
+      const knotwork_detail::PolygonGeometry &polygon, const Prepared &prepared,
+      bool cell_glow, NearStrand *near, int &near_count, float &min_strand_dist,
+      float &vertex_id) {
+    using namespace knotwork_detail;
+    const auto a = polygon.vertices[sector];
+    const auto b = polygon.vertices[sector + 1];
+    const auto v = q.x * (a.x - b.x) + q.y * (a.y - b.y) >= 0.0f ? a : b;
+    const SpherePoint3D v_u = face_to_sphere(v, h_over_edge);
+    const float cos_psi = u_x * v_u.x + u_y * v_u.y + u_z * v_u.z;
+    if (!cell_glow && cos_psi <= prepared.vertex_cull_cos)
+      return;
+    // Use a common tangent frame on all faces incident on this vertex.
+    math::Vector axis = math::cross(face.ex, face.ey) +
+                        math::cross(face.ey, face.selector) * v.x +
+                        math::cross(face.selector, face.ex) * v.y;
+    if (math::dot(axis, face.selector) < 0.0f)
+      axis = axis * -1.0f;
+    axis = axis.normalized();
+    const math::Vector pole =
+        fabsf(axis.y) < 0.95f ? math::Vector{0, 1, 0} : math::Vector{1, 0, 0};
+    const auto tangent = math::cross(axis, pole).normalized();
+    const float tx = math::dot(dir, tangent);
+    const float ty = math::dot(dir, math::cross(axis, tangent));
+    const float angle = atan2f(ty, tx);
+    const float sin_psi = sqrtf(tx * tx + ty * ty);
+    const float psi = atan2f(sin_psi, math::dot(dir, axis));
+    const float ea = table.edge_arc;
+    float d = 0.0f;
+    if (prepared.vertex == KnotworkVertex::MEDALLION) {
+      const float d_ring =
+          sinf(fminf(fabsf(psi - 0.24f * ea), 0.5f * math::PI_F));
+      const float d_disc =
+          psi > 0.05f * ea ? sinf(fminf(psi - 0.05f * ea, 0.5f * math::PI_F))
+                           : 0.0f;
+      d = fminf(d_ring, d_disc);
+    } else if (prepared.vertex == KnotworkVertex::TREFOIL) {
+      const float alpha = (0.197f + 0.082f * cosf(3.0f * angle)) * ea;
+      const float d_alpha = -3.0f * 0.082f * sinf(3.0f * angle) * ea;
+      const float slope = d_alpha / fmaxf(1.0e-5f, sinf(alpha));
+      d = sinf(fminf(fabsf(psi - alpha) / sqrtf(1.0f + slope * slope),
+                     0.5f * math::PI_F));
+    } else {
+      d = sinf(fminf(fabsf(psi - 0.20f * ea), 0.5f * math::PI_F));
+    }
+    min_strand_dist = fminf(min_strand_dist, d);
+    if (d < prepared.shadow_limit) {
+      vertex_id = 0.5f + 0.5f * axis.y;
+      push_near(
+          near, near_count,
+          {d, 0.5f + angle / math::TWO_PI_F, 1.6f, VERTEX_STRAND, 0u, 0u});
+    }
+  }
+
+  /** @brief Evaluates geodesic distance to the polygon face-center ornament.
+   * @param q 2D gnomonic face coordinates.
+   * @param u_x Face-local unit ray x-component.
+   * @param u_y Face-local unit ray y-component.
+   * @param u_z Face-local unit ray outward normal component.
+   * @param h_over_edge Face plane height divided by edge length.
+   * @param side_k Polygon side-count bucket index.
+   * @param table Solid topology and face geometry table.
+   * @param polygon Regular polygon geometry for the containing face.
+   * @param weave Prepared face weave holding ring elevation LUTs.
+   * @param prepared Immutable knotwork controls.
+   * @param cell_glow Whether CELL_GLOW skips distance culling.
+   * @param near Fixed-capacity closest-strand buffer.
+   * @param near_count Active strand count in @p near.
+   * @param min_strand_dist Running minimum spherical sine distance across strands. */
+  HS_FLASH_MEMBER static void sample_center_ornament(
+      knotwork_detail::FacePoint2D q, float u_x, float u_y, float u_z,
+      float h_over_edge, uint8_t side_k, const PolygonSolidTable &table,
+      const knotwork_detail::PolygonGeometry &polygon,
+      const knotwork_detail::FaceWeave &weave, const Prepared &prepared,
+      bool cell_glow, NearStrand *near, int &near_count,
+      float &min_strand_dist) {
+    using namespace knotwork_detail;
+    const KnotworkCenter ornament = weave.shape.ornament();
+    const int sides = weave.shape.sides;
+    const float shadow_limit = prepared.shadow_limit;
+    if (ornament == KnotworkCenter::RING) {
+      const float u_r = sqrtf(u_x * u_x + u_y * u_y);
+      const float ring_dist = fabsf(u_r * table.side_ring_cos[side_k] -
+                                    u_z * table.side_ring_sin[side_k]);
+      if (ring_dist < min_strand_dist)
+        min_strand_dist = ring_dist;
+      if (ring_dist < shadow_limit && u_r > 1.0e-5f) {
+        const float ring_t = 0.5f + atan2f(q.y, q.x) * (0.5f / math::PI_F);
+        push_near(near, near_count,
+                  {ring_dist, ring_t, weave.sample_ring_z(q, sides),
+                   static_cast<int8_t>(RING_STRAND), 0u, 0u});
+      }
+      return;
+    }
+    const float radius = polygon.inradius;
+    const float cull_cos =
+        cosf(fminf(atan2f(0.80f * radius, h_over_edge) + prepared.shadow_angle,
+                   math::PI_F));
+    if (!cell_glow && u_z <= cull_cos)
+      return;
+    const float u_r = sqrtf(u_x * u_x + u_y * u_y);
+    const float angle = atan2f(q.y, q.x);
+    const float u = angle * static_cast<float>(sides);
+    float d;
+    if (ornament == KnotworkCenter::CONCENTRIC) {
+      const float r1 = radius * 0.32f;
+      const float inv1 = 1.0f / sqrtf(h_over_edge * h_over_edge + r1 * r1);
+      const float d1 = fabsf(u_r * (h_over_edge * inv1) - u_z * (r1 * inv1));
+      const float r2 = radius * 0.73f;
+      const float inv2 = 1.0f / sqrtf(h_over_edge * h_over_edge + r2 * r2);
+      const float d2 = fabsf(u_r * (h_over_edge * inv2) - u_z * (r2 * inv2));
+      d = fminf(d1, d2);
+    } else if (ornament == KnotworkCenter::STAR) {
+      const float half = math::PI_F / static_cast<float>(sides);
+      const float folded =
+          fabsf(u - roundf(u / math::TWO_PI_F) * math::TWO_PI_F) /
+          static_cast<float>(sides);
+      const SpherePoint3D folded_u{u_r * cosf(folded), u_r * sinf(folded), u_z};
+      const SphereArcFrame star_arc =
+          make_sphere_arc(face_to_sphere({radius * 0.80f, 0.0f}, h_over_edge),
+                          face_to_sphere({radius * 0.37f * cosf(half),
+                                          radius * 0.37f * sinf(half)},
+                                         h_over_edge));
+      float t = 0.0f;
+      d = sqrtf(dist_arc_squared(folded_u, star_arc, t));
+    } else {
+      const float r_c = radius * (0.55f + 0.165f * cosf(u));
+      const float dr_dphi =
+          -0.165f * static_cast<float>(sides) * radius * sinf(u);
+      const float h2_r2 = h_over_edge * h_over_edge + r_c * r_c;
+      const float inv = 1.0f / sqrtf(h2_r2);
+      const float radial = fabsf(u_r * (h_over_edge * inv) - u_z * (r_c * inv));
+      const float slope_term = h_over_edge * dr_dphi;
+      const float denom_sq = r_c * r_c * h2_r2;
+      d = denom_sq > 1.0e-12f
+              ? radial / sqrtf(1.0f + (slope_term * slope_term) / denom_sq)
+              : radial;
+    }
+    min_strand_dist = fminf(min_strand_dist, d);
+    if (d < shadow_limit)
+      push_near(near, near_count,
+                {d, 0.5f + angle / math::TWO_PI_F, 1.4f, RING_STRAND, 0u, 0u});
+  }
+
   /** @brief Samples braided strands and alpha coverage on the sphere.
    * @param coordinate Admitted unit direction.
    * @param prepared Immutable knotwork controls.
@@ -2624,54 +3173,35 @@ struct SphereKnotwork {
         table.antipodes, table.pair_count, table.face_count);
 
     const PolygonFaceFrame &face = table.faces[face_idx];
+    const float dx_dot = math::dot(dir, face.ex);
+    const float dy_dot = math::dot(dir, face.ey);
     const float inv_dot = 1.0f / fmaxf(1.0e-5f, nearest);
-    const FacePoint2D q{math::dot(dir, face.ex) * inv_dot,
-                        math::dot(dir, face.ey) * inv_dot};
+    const FacePoint2D q{dx_dot * inv_dot, dy_dot * inv_dot};
 
     const uint8_t weave_idx = prepared.face_weave[face_idx];
     const FaceWeave &weave = *prepared.weaves[weave_idx];
     const RibbonShape &shape = weave.shape;
     const int sides = shape.sides;
     const int bands = shape.bands;
-    const PolygonGeometry &polygon =
-        (*table.polygons)[sides - MIN_POLYGON_SIDES];
+    const uint8_t side_k = static_cast<uint8_t>(sides - MIN_POLYGON_SIDES);
+    const PolygonGeometry &polygon = (*table.polygons)[side_k];
+    const float h_over_edge = table.side_h_over_edge[side_k];
+    const float u_x = dx_dot * table.side_edge_len[side_k];
+    const float u_y = dy_dot * table.side_edge_len[side_k];
+    const float u_z = nearest * table.side_height[side_k];
+    const float cell_denom =
+        fmaxf(0.05f * table.edge_arc, 0.45f * table.side_sin_inradius[side_k]);
 
     const float inner = prepared.inner;
     const float outer = prepared.outer;
     const float inv_span = prepared.inv_span;
-    const float shadow_limit = prepared.shadow_limit;
     const float shadow_limit_sq = prepared.shadow_limit_sq;
     const bool cell_glow = prepared.output == KnotworkOutput::CELL_GLOW;
 
-    constexpr int RING_STRAND = -1;
-    constexpr int VERTEX_STRAND = -2;
     float vertex_id = 0.0f;
-    struct NearStrand {
-      float dist;
-      float t;
-      float z;
-      int8_t strand;
-      uint8_t side;
-      uint8_t band;
-    };
-    constexpr int MAX_NEAR = 12;
     NearStrand near[MAX_NEAR];
     int near_count = 0;
     float min_strand_dist = 1.0e9f;
-
-    const auto push_near = [&](const NearStrand &entry) HS_HOT_INLINE {
-      if (near_count < MAX_NEAR) {
-        near[near_count++] = entry;
-      } else {
-        int far_idx = 0;
-        for (int k = 1; k < MAX_NEAR; ++k) {
-          if (near[k].dist > near[far_idx].dist)
-            far_idx = k;
-        }
-        if (entry.dist < near[far_idx].dist)
-          near[far_idx] = entry;
-      }
-    };
 
     const int sector = face_sector(q, sides);
     const PrecomputedGrid *grid = prepared.grids[weave_idx];
@@ -2680,6 +3210,9 @@ struct SphereKnotwork {
       const auto rot_m = polygon.rotations[sector];
       const FacePoint2D q_eval{q.x * rot_m.x + q.y * rot_m.y,
                                q.y * rot_m.x - q.x * rot_m.y};
+      const float ux_eval = u_x * rot_m.x + u_y * rot_m.y;
+      const float uy_eval = u_y * rot_m.x - u_x * rot_m.y;
+      const float uz_eval = u_z;
       const int cx = hs::clamp(
           static_cast<int>((q_eval.x - grid->grid_min_x) * grid->grid_inv_dx),
           0, 7);
@@ -2692,19 +3225,33 @@ struct SphereKnotwork {
       if (start < end) {
         const float t_step = grid->t_step;
         uint8_t best_ref = grid->cell_refs[start];
-        uint8_t cur_strand = grid->segs[best_ref].strand;
-        float best_d2 = 1.0e18f;
-        float best_h = 0.0f;
+        uint8_t cur_strand = grid->hot[best_ref].strand;
+        float best_d2 = shadow_limit_sq;
 
         const auto flush_strand = [&]() HS_HOT_INLINE {
           if (best_d2 < shadow_limit_sq) {
-            const auto &seg = grid->segs[best_ref];
+            const auto &seg = grid->hot[best_ref];
+            const auto &cap = grid->caps[best_ref];
+            const float ta =
+                ux_eval * cap.tax + uy_eval * cap.tay + uz_eval * cap.taz;
+            float best_h = 0.0f;
+            if (ta > 0.0f) {
+              const float tb =
+                  ux_eval * cap.tbx + uy_eval * cap.tby + uz_eval * cap.tbz;
+              if (tb <= 0.0f) {
+                best_h = 1.0f;
+              } else {
+                const float sum = ta + tb;
+                best_h = sum > 1.0e-7f ? ta / sum : 0.0f;
+              }
+            }
             const float dist = sqrtf(best_d2);
             const float t = (static_cast<float>(seg.seg_idx) + best_h) * t_step;
             int s_orig = static_cast<int>(seg.s_local) + sector;
             if (s_orig >= sides)
               s_orig -= sides;
-            push_near({dist, t, weave.sample_z(seg.band, t),
+            push_near(near, near_count,
+                      {dist, t, weave.sample_z(seg.band, t),
                        static_cast<int8_t>(s_orig * bands +
                                            static_cast<int>(seg.band)),
                        static_cast<uint8_t>(s_orig), seg.band});
@@ -2713,183 +3260,62 @@ struct SphereKnotwork {
 
         for (uint16_t r = start; r < end; ++r) {
           const uint8_t ref = grid->cell_refs[r];
-          const auto &seg = grid->segs[ref];
+          const auto &seg = grid->hot[ref];
           if (seg.strand != cur_strand) {
             flush_strand();
             cur_strand = seg.strand;
-            best_d2 = 1.0e18f;
+            best_d2 = shadow_limit_sq;
           }
-          const float pax = q_eval.x - seg.ax;
-          const float pay = q_eval.y - seg.ay;
-          const float h =
-              hs::clamp(pax * seg.dx_n + pay * seg.dy_n, 0.0f, 1.0f);
-          const float dx = pax - seg.bax * h;
-          const float dy = pay - seg.bay * h;
-          const float d2 = dx * dx + dy * dy;
+          const float dn =
+              ux_eval * seg.nx + uy_eval * seg.ny + uz_eval * seg.nz;
+          float d2 = dn * dn;
           if (d2 < best_d2) {
-            best_d2 = d2;
-            best_h = h;
-            best_ref = ref;
+            const auto &cap = grid->caps[ref];
+            const float ta =
+                ux_eval * cap.tax + uy_eval * cap.tay + uz_eval * cap.taz;
+            if (ta < 0.0f) {
+              d2 += ta * ta;
+            } else {
+              const float tb =
+                  ux_eval * cap.tbx + uy_eval * cap.tby + uz_eval * cap.tbz;
+              if (tb < 0.0f)
+                d2 += tb * tb;
+            }
+            if (d2 < best_d2) {
+              best_d2 = d2;
+              best_ref = ref;
+            }
           }
         }
         flush_strand();
       }
     } else {
-      for (int s = 0; s < sides; ++s) {
-        const auto rot = polygon.rotations[s];
-        const FacePoint2D local{q.x * rot.x + q.y * rot.y,
-                                q.y * rot.x - q.x * rot.y};
-        for (int b = 0; b < bands; ++b) {
-          const auto &line = weave.canonical[b];
-          if (!cell_glow && line.outside(local, shadow_limit))
-            continue;
-          const SegDist seg = dist_polyline(local, line);
-          if (cell_glow && seg.dist < min_strand_dist)
-            min_strand_dist = seg.dist;
-          if (seg.dist >= shadow_limit)
-            continue;
-          push_near({seg.dist, seg.t, weave.sample_z(b, seg.t),
-                     static_cast<int8_t>(s * bands + b),
-                     static_cast<uint8_t>(s), static_cast<uint8_t>(b)});
-        }
-      }
+      sample_full_scan(q, u_x, u_y, u_z, h_over_edge, polygon, weave, prepared,
+                       cell_glow, near, near_count, min_strand_dist);
     }
 
-    // A slanted ribbon can cover this face even where its nearest point
-    // is beyond the port. Unfold the adjoining end segment across the edge.
-    const auto &edge_normal = polygon.normals[sector];
-    const float depth =
-        polygon.inradius + q.x * edge_normal.x + q.y * edge_normal.y;
-    if (depth < shadow_limit) {
-      const auto twin = table.twins[table.face_he_offset[face_idx] + sector];
-      const auto &other = *prepared.weaves[prepared.face_weave[twin.face]];
-      if (shape.deformed() || other.shape.deformed()) {
-        const auto &neighbor =
-            (*table.polygons)[other.shape.sides - MIN_POLYGON_SIDES];
-        const float along = q.y * edge_normal.x - q.x * edge_normal.y;
-        const float offset = neighbor.inradius + depth;
-        const auto join = [&](int side, int band, int adjacent_band,
-                              bool start) HS_HOT_INLINE {
-          const auto &line = other.canonical[adjacent_band];
-          const int end = start ? line.segments : 0;
-          const int edge = start ? other.shape.skip_for(adjacent_band) : 0;
-          const auto n = neighbor.normals[edge];
-          const FacePoint2D unfolded{along * n.y - offset * n.x,
-                                     -along * n.x - offset * n.y};
-          float t;
-          const float d2 = dist_segment_squared(
-              unfolded, line.points[end], line.points[start ? end - 1 : 1], t);
-          if (t == 0.0f || d2 >= shadow_limit_sq)
-            return;
-          const float dist = sqrtf(d2);
-          min_strand_dist = fminf(min_strand_dist, dist);
-          const int8_t strand = static_cast<int8_t>(side * bands + band);
-          const float u = start ? 0.0f : 1.0f;
-          const NearStrand candidate{dist,
-                                     u,
-                                     weave.sample_z(band, u),
-                                     strand,
-                                     static_cast<uint8_t>(side),
-                                     static_cast<uint8_t>(band)};
-          // Both pieces belong to the same ribbon. Avoid a false crossing.
-          for (int i = 0; i < near_count; ++i) {
-            if (near[i].strand == strand) {
-              if (dist < near[i].dist)
-                near[i] = candidate;
-              return;
-            }
-          }
-          push_near(candidate);
-        };
-        for (int b = 0; b < bands; ++b) {
-          join(sector, b, other.shape.is_twisted() ? bands - 1 - b : b, true);
-          const int exit_band = shape.is_twisted() ? bands - 1 - b : b;
-          const int side = (sector + sides - shape.skip_for(exit_band)) % sides;
-          join(side, exit_band, b, false);
-        }
-      }
+    if (__builtin_expect(prepared.has_deformed, 0)) {
+      sample_cross_edge_join(dir, face_idx, sector, u_x, u_y, u_z, side_k,
+                             table, polygon, weave, prepared, near, near_count,
+                             min_strand_dist);
     }
 
-    if (prepared.vertex != KnotworkVertex::NONE) {
-      const auto a = polygon.vertices[sector];
-      const auto b = polygon.vertices[sector + 1];
-      const auto v = q.x * (a.x - b.x) + q.y * (a.y - b.y) >= 0.0f ? a : b;
-      const float x = q.x - v.x, y = q.y - v.y;
-      const float r = sqrtf(x * x + y * y);
-      if (cell_glow || r < 0.32f + shadow_limit) {
-        // Use a common tangent frame on all faces incident on this vertex.
-        math::Vector axis = math::cross(face.ex, face.ey) +
-                            math::cross(face.ey, face.selector) * v.x +
-                            math::cross(face.selector, face.ex) * v.y;
-        if (math::dot(axis, face.selector) < 0.0f)
-          axis = axis * -1.0f;
-        axis = axis.normalized();
-        const math::Vector pole = fabsf(axis.y) < 0.95f ? math::Vector{0, 1, 0}
-                                                        : math::Vector{1, 0, 0};
-        const auto tangent = math::cross(axis, pole);
-        const float angle = atan2f(math::dot(dir, math::cross(axis, tangent)),
-                                   math::dot(dir, tangent));
-        const float radius = prepared.vertex == KnotworkVertex::TREFOIL
-                                 ? 0.197f + 0.082f * cosf(3.0f * angle)
-                                 : 0.20f;
-        const float d = prepared.vertex == KnotworkVertex::MEDALLION
-                            ? fminf(fabsf(r - 0.24f), fmaxf(0.0f, r - 0.05f))
-                            : fabsf(r - radius);
-        min_strand_dist = fminf(min_strand_dist, d);
-        if (d < shadow_limit) {
-          vertex_id = 0.5f + 0.5f * axis.y;
-          push_near(
-              {d, 0.5f + angle / math::TWO_PI_F, 1.6f, VERTEX_STRAND, 0u, 0u});
-        }
-      }
+    if (__builtin_expect(prepared.vertex != KnotworkVertex::NONE, 0)) {
+      sample_vertex_ornament(dir, q, u_x, u_y, u_z, h_over_edge, sector, table,
+                             face, polygon, prepared, cell_glow, near,
+                             near_count, min_strand_dist, vertex_id);
     }
 
-    if (shape.ornament() == KnotworkCenter::RING) {
-      const float r_ring = 0.55f * polygon.inradius;
-      const float r = sqrtf(q.x * q.x + q.y * q.y);
-      const float ring_dist = fabsf(r - r_ring);
-      if (ring_dist < min_strand_dist)
-        min_strand_dist = ring_dist;
-      if (ring_dist < shadow_limit && r > 1.0e-5f) {
-        const float ring_t = 0.5f + atan2f(q.y, q.x) * (0.5f / math::PI_F);
-        push_near({ring_dist, ring_t, weave.sample_ring_z(q, sides),
-                   static_cast<int8_t>(RING_STRAND), 0u, 0u});
-      }
-    } else if (shape.ornament() != KnotworkCenter::NONE) {
-      const float radius = polygon.inradius;
-      const float r = sqrtf(q.x * q.x + q.y * q.y);
-      if (cell_glow || r < radius * 0.8f + shadow_limit) {
-        const float angle = atan2f(q.y, q.x);
-        const float u = angle * static_cast<float>(sides);
-        float d;
-        if (shape.ornament() == KnotworkCenter::CONCENTRIC)
-          d = fminf(fabsf(r - radius * 0.32f), fabsf(r - radius * 0.73f));
-        else if (shape.ornament() == KnotworkCenter::STAR) {
-          const float half = math::PI_F / static_cast<float>(sides);
-          const float folded =
-              fabsf(u - roundf(u / math::TWO_PI_F) * math::TWO_PI_F) /
-              static_cast<float>(sides);
-          float t;
-          d = sqrtf(dist_segment_squared(
-              {r * cosf(folded), r * sinf(folded)}, {radius * 0.80f, 0.0f},
-              {radius * 0.37f * cosf(half), radius * 0.37f * sinf(half)}, t));
-        } else {
-          const float slope = 0.165f * static_cast<float>(sides) * sinf(u);
-          const float k = 0.55f + 0.165f * cosf(u);
-          d = fabsf(r - radius * k) * k / sqrtf(k * k + slope * slope);
-        }
-        min_strand_dist = fminf(min_strand_dist, d);
-        if (d < shadow_limit)
-          push_near(
-              {d, 0.5f + angle / math::TWO_PI_F, 1.4f, RING_STRAND, 0u, 0u});
-      }
+    if (__builtin_expect(shape.ornament() != KnotworkCenter::NONE, 0)) {
+      sample_center_ornament(q, u_x, u_y, u_z, h_over_edge, side_k, table,
+                             polygon, weave, prepared, cell_glow, near,
+                             near_count, min_strand_dist);
     }
 
     if (near_count == 0) {
       if (cell_glow) {
-        const float cell = hs::clamp((min_strand_dist - outer) /
-                                         fmaxf(0.05f, 0.45f * polygon.inradius),
-                                     0.0f, 1.0f);
+        const float cell =
+            hs::clamp((min_strand_dist - outer) / cell_denom, 0.0f, 1.0f);
         return {cell, 1.0f};
       }
       return {0.0f, 0.0f};
@@ -2901,10 +3327,12 @@ struct SphereKnotwork {
     };
     const auto strand_profile = [&](int i) HS_HOT_INLINE -> StrandProfile {
       if (near[i].strand == VERTEX_STRAND)
-        return {fminf(0.72f, 0.061f * prepared.inv_outer), 0.0f};
+        return {fminf(0.72f, prepared.vertex_max_outer * prepared.inv_outer),
+                0.0f};
       if (near[i].strand == RING_STRAND &&
           shape.ornament() != KnotworkCenter::RING)
-        return {fminf(0.8f, 0.14f * polygon.inradius * prepared.inv_outer),
+        return {fminf(0.8f, 0.14f * table.side_sin_inradius[side_k] *
+                                prepared.inv_outer),
                 0.0f};
       if (prepared.profile == KnotworkProfile::SOLID ||
           prepared.profile == KnotworkProfile::HOLLOW ||
@@ -2987,9 +3415,8 @@ struct SphereKnotwork {
       float v0 = 0.0f;
       const bool lit = strand_alpha_val(0, strand_profile(0), a0, v0);
       if (cell_glow) {
-        const float cell = hs::clamp((min_strand_dist - outer) /
-                                         fmaxf(0.05f, 0.45f * polygon.inradius),
-                                     0.0f, 1.0f);
+        const float cell =
+            hs::clamp((min_strand_dist - outer) / cell_denom, 0.0f, 1.0f);
         return {cell, 1.0f - (lit ? a0 : 0.0f)};
       }
       return lit ? Sample{v0, a0} : Sample{0.0f, 0.0f};
@@ -3200,9 +3627,8 @@ struct SphereKnotwork {
     }
 
     if (cell_glow) {
-      const float cell = hs::clamp((min_strand_dist - outer) /
-                                       fmaxf(0.05f, 0.45f * polygon.inradius),
-                                   0.0f, 1.0f);
+      const float cell =
+          hs::clamp((min_strand_dist - outer) / cell_denom, 0.0f, 1.0f);
       return {cell, 1.0f - coverage};
     }
     const float total_cov = hs::clamp(1.0f - transmittance, 0.0f, 1.0f);

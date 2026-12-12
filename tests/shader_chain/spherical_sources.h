@@ -1501,16 +1501,25 @@ inline void test_shader_chain_spherical_knotwork_crossings_alternate() {
                     for (int k = 0; k < strand_count; ++k) {
                       if (k != i && k != j)
                         isolated &= dist_polyline(point, strands[k]).dist >
-                                    prepared.outer * 1.5f + 0.01f;
+                                    face_weave.relax_radius * 1.5f + 0.01f;
                     }
                     int winner = -1;
                     if (isolated) {
+                      const float h_over_edge =
+                          prepared.table->side_h_over_edge[face.sides -
+                                                           MIN_POLYGON_SIDES];
+                      const SpherePoint3D pt_u =
+                          face_to_sphere(point, h_over_edge);
+                      const float t_s =
+                          dist_polyline_sphere(pt_u, strands[i], h_over_edge).t;
+                      const float other_t_s =
+                          dist_polyline_sphere(pt_u, strands[j], h_over_edge).t;
                       const auto sample = SphereKnotwork::sample(
                           knotwork_face_ray(face, point), prepared);
                       HS_EXPECT_GT(sample.coverage, 0.95f);
-                      const bool first = fabsf(sample.value - t) < 1.0e-4f;
+                      const bool first = fabsf(sample.value - t_s) < 1.0e-4f;
                       const bool second =
-                          fabsf(sample.value - other_t) < 1.0e-4f;
+                          fabsf(sample.value - other_t_s) < 1.0e-4f;
                       HS_EXPECT_TRUE(first != second);
                       winner = first ? i : j;
                     }
@@ -1856,16 +1865,22 @@ inline void test_shader_chain_knotwork_crossing_core_order() {
                                        a.y + (b.y - a.y) * local_t};
               if (!inside_face(center))
                 continue;
-              const float ti = (static_cast<float>(m) + local_t) /
-                               static_cast<float>(strands[i].segments);
-              const float tj = dist_polyline(center, strands[j]).t;
+              const float h_over_edge =
+                  prepared.table
+                      ->side_h_over_edge[face.sides - MIN_POLYGON_SIDES];
+              const SpherePoint3D center_u =
+                  face_to_sphere(center, h_over_edge);
+              const float ti =
+                  dist_polyline_sphere(center_u, strands[i], h_over_edge).t;
+              const float tj =
+                  dist_polyline_sphere(center_u, strands[j], h_over_edge).t;
               if (fabsf(ti - tj) < 0.02f)
                 continue;
               bool isolated = true;
               for (int k = 0; k < strand_count; ++k) {
                 if (k != i && k != j &&
-                    dist_polyline(center, strands[k]).dist <=
-                        prepared.shadow_limit + 0.025f) {
+                    dist_polyline_sphere(center_u, strands[k], h_over_edge)
+                            .dist <= prepared.shadow_limit + 0.025f) {
                   isolated = false;
                   break;
                 }
@@ -1880,7 +1895,7 @@ inline void test_shader_chain_knotwork_crossing_core_order() {
               HS_EXPECT_TRUE(i_top != j_top);
               const int winner = i_top ? i : j;
 
-              const float step = prepared.outer * 0.28f;
+              const float step = face_weave.relax_radius * 0.28f;
               for (int ox = -1; ox <= 1; ++ox) {
                 for (int oy = -1; oy <= 1; ++oy) {
                   const FacePoint2D pt{center.x + static_cast<float>(ox) * step,
@@ -1888,25 +1903,30 @@ inline void test_shader_chain_knotwork_crossing_core_order() {
                                            static_cast<float>(oy) * step};
                   if (!inside_face(pt))
                     continue;
-                  if (dist_polyline(pt, strands[i]).dist >=
-                          prepared.outer * 0.7f ||
-                      dist_polyline(pt, strands[j]).dist >=
-                          prepared.outer * 0.7f)
+                  const SpherePoint3D pt_u = face_to_sphere(pt, h_over_edge);
+                  if (dist_polyline_sphere(pt_u, strands[i], h_over_edge)
+                              .dist >= prepared.outer * 0.7f ||
+                      dist_polyline_sphere(pt_u, strands[j], h_over_edge)
+                              .dist >= prepared.outer * 0.7f)
                     continue;
                   bool near_third = false;
                   for (int k = 0; k < strand_count; ++k) {
                     if (k != i && k != j &&
-                        dist_polyline(pt, strands[k]).dist <=
-                            prepared.shadow_limit) {
+                        dist_polyline_sphere(pt_u, strands[k], h_over_edge)
+                                .dist <= prepared.shadow_limit) {
                       near_third = true;
                       break;
                     }
                   }
                   if (near_third)
                     continue;
-                  const float expected_t = dist_polyline(pt, strands[winner]).t;
+                  const float expected_t =
+                      dist_polyline_sphere(pt_u, strands[winner], h_over_edge)
+                          .t;
                   const float other_t =
-                      dist_polyline(pt, strands[i_top ? j : i]).t;
+                      dist_polyline_sphere(pt_u, strands[i_top ? j : i],
+                                           h_over_edge)
+                          .t;
                   if (fabsf(expected_t - other_t) < 0.02f)
                     continue;
                   const auto s = SphereKnotwork::sample(
@@ -1943,6 +1963,8 @@ inline void test_shader_chain_knotwork_crossing_core_order() {
   face_weave.fill_centerlines(polygon, strands);
   const int strand_count = face.sides * face_weave.shape.bands;
 
+  const float parallel_h =
+      prepared.table->side_h_over_edge[face.sides - MIN_POLYGON_SIDES];
   int checked_parallel = 0;
   for (int i = 1; i < strand_count; ++i) {
     if ((face_weave.crosses[0] & (uint32_t{1} << i)) != 0u)
@@ -1955,13 +1977,16 @@ inline void test_shader_chain_knotwork_crossing_core_order() {
       const auto p1 = strands[0].points[seg + 1];
       const FacePoint2D pt{p0.x + (p1.x - p0.x) * seg_u,
                            p0.y + (p1.y - p0.y) * seg_u};
-      if (dist_polyline(pt, strands[i]).dist >= prepared.shadow_limit)
+      const SpherePoint3D pt_u = face_to_sphere(pt, parallel_h);
+      if (dist_polyline_sphere(pt_u, strands[i], parallel_h).dist >=
+          prepared.shadow_limit)
         continue;
       bool extra_near = false;
       for (int k = 0; k < strand_count; ++k) {
         if (k == 0 || k == i)
           continue;
-        if (dist_polyline(pt, strands[k]).dist <= prepared.shadow_limit) {
+        if (dist_polyline_sphere(pt_u, strands[k], parallel_h).dist <=
+            prepared.shadow_limit) {
           extra_near = true;
           break;
         }
@@ -2056,19 +2081,29 @@ inline void test_shader_chain_knotwork_crossing_core_order() {
 
               if (c.solid == KnotworkSolid::TRUNCATED_OCTAHEDRON &&
                   face.sides == 6) {
+                const float h_e =
+                    vprep.table
+                        ->side_h_over_edge[face.sides - MIN_POLYGON_SIDES];
+                const SpherePoint3D pt_u = face_to_sphere(pt, h_e);
+                const float t_self_s =
+                    dist_polyline_sphere(pt_u, fstrands[band], h_e).t;
+                const float t_other_s =
+                    dist_polyline_sphere(pt_u, fstrands[other], h_e).t;
                 const auto s =
                     SphereKnotwork::sample(knotwork_face_ray(face, pt), vprep);
                 HS_EXPECT_GT(s.coverage, 0.5f);
                 bool isolated = true;
                 for (int k = 0; k < face.sides * bands; ++k) {
                   if (k != band && k != other &&
-                      dist_polyline(pt, fstrands[k]).dist < vprep.outer) {
+                      dist_polyline_sphere(pt_u, fstrands[k], h_e).dist <
+                          vprep.outer) {
                     isolated = false;
                     break;
                   }
                 }
                 if (isolated) {
-                  HS_EXPECT_NEAR(s.value, is_over ? t : t_other, 0.02f);
+                  HS_EXPECT_NEAR(s.value, is_over ? t_self_s : t_other_s,
+                                 0.02f);
                 }
               }
             });
@@ -2488,7 +2523,7 @@ test_shader_chain_knotwork_nested_returns_and_multistrand_overlap() {
             if (d < min_d)
               min_d = d;
           }
-          HS_EXPECT_GE(min_d, prepared.outer * 0.75f);
+          HS_EXPECT_GE(min_d, fw.relax_radius * 0.75f);
         }
       }
     }
@@ -2520,12 +2555,12 @@ test_shader_chain_knotwork_nested_returns_and_multistrand_overlap() {
     for (int i = 1; i < fw.canonical[b].segments; ++i) {
       const FacePoint2D pt = fw.canonical[b].points[i];
       const float r = sqrtf(pt.x * pt.x + pt.y * pt.y);
-      HS_EXPECT_GT(r, ring_r + prepared.outer);
+      HS_EXPECT_GT(r, ring_r + fw.relax_radius);
     }
   }
 
   for (int i = -15; i <= -4; ++i) {
-    const FacePoint2D pt{0.1588f + 0.025f, static_cast<float>(i) * 0.001f};
+    const FacePoint2D pt{0.1588f + 0.010f, static_cast<float>(i) * 0.001f};
     const auto s =
         SphereKnotwork::sample(knotwork_face_ray(face, pt), prepared);
     const float total_cov = s.coverage + s.under_coverage * (1.0f - s.coverage);
@@ -2547,6 +2582,550 @@ test_shader_chain_knotwork_nested_returns_and_multistrand_overlap() {
                          prepared.strand_ids->inv_denom;
   HS_EXPECT_NEAR(weight_for(s_neg, ring_val), weight_for(s_pos, ring_val),
                  0.05f);
+}
+
+/** @brief Knotwork strands, rings, and ornaments maintain uniform spherical width, seam continuity, and CSR/full-scan parity. */
+inline void test_shader_chain_knotwork_uniform_spherical_thickness() {
+  using namespace Pattern;
+  using namespace Pattern::knotwork_detail;
+  using Model = In::Op::SampleSphericalKnotwork;
+
+  // All 18 Platonic and Archimedean solids keep uniform edge lengths and
+  // side-bucket heights so face-local 3D directions maintain unit length.
+  for (uint8_t s = 0;
+       s <= static_cast<uint8_t>(KnotworkSolid::SNUB_DODECAHEDRON); ++s) {
+    HS_CONTEXT("solid_uniformity", static_cast<int>(s));
+    SphereKnotwork::Params p{};
+    p.solid = s;
+    const auto prep = SphereKnotwork::prepare(p);
+    const auto &tbl = *prep.table;
+    for (uint8_t f = 0; f < tbl.face_count; ++f) {
+      const auto &face = tbl.faces[f];
+      const size_t side_k = static_cast<size_t>(face.sides - MIN_POLYGON_SIDES);
+      const float expected_h_e = tbl.side_h_over_edge[side_k];
+      HS_EXPECT_NEAR(tbl.side_height[side_k] / tbl.side_edge_len[side_k],
+                     expected_h_e, expected_h_e * 1.0e-5f);
+      const auto &poly = (*tbl.polygons)[side_k];
+      const FacePoint2D probes[] = {
+          {0.0f, 0.0f},
+          {0.5f * poly.vertices[0].x, 0.5f * poly.vertices[0].y},
+          polygon_port(poly, 0, 0, 2)};
+      for (const FacePoint2D &pt : probes) {
+        const math::Vector dir = knotwork_face_ray(face, pt).value();
+        const float dx_dot = math::dot(dir, face.ex);
+        const float dy_dot = math::dot(dir, face.ey);
+        const float proj = math::dot(dir, face.selector);
+        const float ux = dx_dot * tbl.side_edge_len[side_k];
+        const float uy = dy_dot * tbl.side_edge_len[side_k];
+        const float uz = proj * tbl.side_height[side_k];
+        HS_EXPECT_NEAR(sqrtf(ux * ux + uy * uy + uz * uz), 1.0f, 1.0e-3f);
+      }
+    }
+  }
+
+  // Binary-search geodesic half-width on S^2 across central and corner strands
+  // and across mixed-size faces on Platonic and Archimedean solids.
+  auto grid_state = std::make_unique<Model::State>();
+  for (KnotworkSolid solid :
+       {KnotworkSolid::TETRAHEDRON, KnotworkSolid::CUBE,
+        KnotworkSolid::TRUNCATED_TETRAHEDRON,
+        KnotworkSolid::TRUNCATED_OCTAHEDRON, KnotworkSolid::ICOSAHEDRON}) {
+    HS_CONTEXT("solid", static_cast<int>(solid));
+    float min_w = 1.0e9f;
+    float max_w = 0.0f;
+    int probed = 0;
+
+    for (float weave : {1.0f, 0.0f}) {
+      HS_CONTEXT("weave", static_cast<int>(weave * 10.0f));
+      Model::Params params{};
+      params.solid = static_cast<uint8_t>(solid);
+      params.ports = static_cast<uint8_t>(KnotworkPorts::TWO);
+      params.curve = static_cast<uint8_t>(KnotworkCurve::CELTIC);
+      params.motif = static_cast<uint8_t>(KnotworkMotif::PARALLEL);
+      params.profile = static_cast<uint8_t>(KnotworkProfile::SOLID);
+      params.output = static_cast<uint8_t>(KnotworkOutput::RIBBONS);
+      params.weave = weave;
+      params.line_thickness = 0.08f;
+      params.line_softness = 0.002f;
+
+      const auto prep = Model::prepare({}, params, *grid_state);
+      const auto &tbl = *prep.table;
+      const float expected_rad =
+          (params.line_thickness - 0.5f * params.line_softness) * tbl.edge_arc;
+      const float iso_limit = sinf(2.2f * expected_rad);
+
+      std::array<bool, MAX_POLYGON_SIDES + 1> seen_sides{};
+      for (uint8_t f = 0; f < tbl.face_count; ++f) {
+        const auto &face = tbl.faces[f];
+        if (seen_sides[face.sides])
+          continue;
+        seen_sides[face.sides] = true;
+        const auto &poly = (*tbl.polygons)[face.sides - MIN_POLYGON_SIDES];
+        const float h_e = tbl.side_h_over_edge[face.sides - MIN_POLYGON_SIDES];
+        const auto &fw = *prep.weaves[prep.face_weave[f]];
+        const int strand_count = face.sides * fw.shape.bands;
+        FaceWeave::Lines strands{};
+        fw.fill_centerlines(poly, strands);
+        const auto &line = strands[0];
+        for (int seg = 0; seg < line.segments; ++seg) {
+          const FacePoint2D mid_2d{
+              0.5f * (line.points[seg].x + line.points[seg + 1].x),
+              0.5f * (line.points[seg].y + line.points[seg + 1].y)};
+          const SpherePoint3D mid_u = face_to_sphere(mid_2d, h_e);
+          bool isolated = true;
+          for (int k = 1; k < strand_count; ++k) {
+            if (dist_polyline_sphere(mid_u, strands[k], h_e).dist < iso_limit) {
+              isolated = false;
+              break;
+            }
+          }
+          if (!isolated)
+            continue;
+
+          const math::Vector a =
+              knotwork_face_ray(face, line.points[seg]).value();
+          const math::Vector b =
+              knotwork_face_ray(face, line.points[seg + 1]).value();
+          const math::Vector mid = (a + b).normalized();
+          const math::Vector n = math::cross(a, b);
+          if (n.length() < 1.0e-5f)
+            continue;
+          const math::Vector normal = n.normalized();
+          const auto sample_at = [&](float delta) {
+            const math::Vector dir =
+                (mid * cosf(delta) + normal * sinf(delta)).normalized();
+            return Model::run({dir, 0.0f}, {}, params, prep).coverage;
+          };
+          if (sample_at(0.0f) < 0.99f)
+            continue;
+          for (float sign : {1.0f, -1.0f}) {
+            const float probe_out = expected_rad * 1.45f;
+            const math::Vector dir_out =
+                (mid * cosf(sign * probe_out) + normal * sinf(sign * probe_out))
+                    .normalized();
+            const auto nf = solid_face_detail::nearest_face(
+                dir_out,
+                [&](uint8_t idx) -> const math::Vector & {
+                  return tbl.faces[idx].selector;
+                },
+                tbl.antipodes, tbl.pair_count, tbl.face_count);
+            if (nf.index != f)
+              continue;
+            if (sample_at(sign * probe_out) > 0.01f)
+              continue;
+            float lo = 0.0f;
+            float hi = probe_out;
+            for (int it = 0; it < 20; ++it) {
+              const float m = 0.5f * (lo + hi);
+              if (sample_at(sign * m) >= 0.5f)
+                lo = m;
+              else
+                hi = m;
+            }
+            const float measured = 0.5f * (lo + hi);
+            HS_EXPECT_NEAR(measured, expected_rad,
+                           fmaxf(0.002f, expected_rad * 0.03f));
+            min_w = fminf(min_w, measured);
+            max_w = fmaxf(max_w, measured);
+            ++probed;
+          }
+        }
+      }
+    }
+    HS_EXPECT_GE(probed, 4);
+    HS_EXPECT_LE(max_w / min_w, 1.05f);
+  }
+
+  // RINGED_STAR center rings maintain uniform geodesic half-width across
+  // pentagons and hexagons on TRUNCATED_ICOSAHEDRON and on TETRAHEDRON.
+  for (KnotworkSolid solid :
+       {KnotworkSolid::TETRAHEDRON, KnotworkSolid::TRUNCATED_ICOSAHEDRON}) {
+    HS_CONTEXT("ring_solid", static_cast<int>(solid));
+    Model::Params params{};
+    params.solid = static_cast<uint8_t>(solid);
+    params.ports = static_cast<uint8_t>(KnotworkPorts::TWO);
+    params.curve = static_cast<uint8_t>(KnotworkCurve::CELTIC);
+    params.motif = static_cast<uint8_t>(KnotworkMotif::RINGED_STAR);
+    params.profile = static_cast<uint8_t>(KnotworkProfile::SOLID);
+    params.output = static_cast<uint8_t>(KnotworkOutput::RIBBONS);
+    params.weave = 1.0f;
+    params.line_thickness = 0.07f;
+    params.line_softness = 0.002f;
+
+    const auto prep = Model::prepare({}, params, *grid_state);
+    const auto &tbl = *prep.table;
+    const float expected_rad =
+        (params.line_thickness - 0.5f * params.line_softness) * tbl.edge_arc;
+
+    std::array<bool, MAX_POLYGON_SIDES + 1> seen_sides{};
+    int checked_rings = 0;
+    for (uint8_t f = 0; f < tbl.face_count; ++f) {
+      const auto &face = tbl.faces[f];
+      if (seen_sides[face.sides])
+        continue;
+      seen_sides[face.sides] = true;
+      const auto &poly = (*tbl.polygons)[face.sides - MIN_POLYGON_SIDES];
+      const float r_ring = 0.55f * poly.inradius;
+      const math::Vector center_dir = face.selector.normalized();
+      const float h_e = tbl.side_h_over_edge[face.sides - MIN_POLYGON_SIDES];
+      const float theta_ring = atan2f(r_ring, h_e);
+
+      bool found_spoke = false;
+      for (int step = 0; step < 36; ++step) {
+        const float ang =
+            math::TWO_PI_F * static_cast<float>(step) * (1.0f / 36.0f);
+        const FacePoint2D pt{cosf(ang) * r_ring, sinf(ang) * r_ring};
+        const math::Vector ring_dir = knotwork_face_ray(face, pt).value();
+        const math::Vector tangent =
+            (ring_dir - center_dir * math::dot(ring_dir, center_dir))
+                .normalized();
+        const auto sample_theta = [&](float theta) {
+          const math::Vector dir =
+              (center_dir * cosf(theta) + tangent * sinf(theta)).normalized();
+          return Model::run({dir, 0.0f}, {}, params, prep).coverage;
+        };
+        if (sample_theta(theta_ring) < 0.99f ||
+            sample_theta(theta_ring + expected_rad * 1.45f) > 0.01f ||
+            sample_theta(theta_ring - expected_rad * 1.45f) > 0.01f)
+          continue;
+        float lo = theta_ring;
+        float hi = theta_ring + expected_rad * 1.45f;
+        for (int it = 0; it < 20; ++it) {
+          const float m = 0.5f * (lo + hi);
+          if (sample_theta(m) >= 0.5f)
+            lo = m;
+          else
+            hi = m;
+        }
+        const float measured = 0.5f * (lo + hi) - theta_ring;
+        HS_EXPECT_NEAR(measured, expected_rad,
+                       fmaxf(0.002f, expected_rad * 0.03f));
+        found_spoke = true;
+        ++checked_rings;
+        break;
+      }
+      HS_EXPECT_TRUE(found_spoke);
+    }
+    HS_EXPECT_GT(checked_rings, 0);
+  }
+
+  // CONCENTRIC and STAR center ornaments keep uniform geodesic half-width on
+  // TETRAHEDRON.
+  for (KnotworkCenter center_kind :
+       {KnotworkCenter::CONCENTRIC, KnotworkCenter::STAR}) {
+    HS_CONTEXT("center_ornament", static_cast<int>(center_kind));
+    Model::Params params{};
+    params.solid = static_cast<uint8_t>(KnotworkSolid::TETRAHEDRON);
+    params.ports = static_cast<uint8_t>(KnotworkPorts::TWO);
+    params.curve = static_cast<uint8_t>(KnotworkCurve::CELTIC);
+    params.motif = static_cast<uint8_t>(KnotworkMotif::PARALLEL);
+    params.center = static_cast<uint8_t>(center_kind);
+    params.profile = static_cast<uint8_t>(KnotworkProfile::SOLID);
+    params.output = static_cast<uint8_t>(KnotworkOutput::RIBBONS);
+    params.weave = 1.0f;
+    params.line_thickness = 0.03f;
+    params.line_softness = 0.002f;
+
+    const auto prep = Model::prepare({}, params, *grid_state);
+    const auto &tbl = *prep.table;
+    const auto &face = tbl.faces[0];
+    const size_t side_k = static_cast<size_t>(face.sides - MIN_POLYGON_SIDES);
+    const auto &poly = (*tbl.polygons)[side_k];
+    const float h_e = tbl.side_h_over_edge[side_k];
+    const float outer_rad = params.line_thickness * tbl.edge_arc;
+    const float inner_rad =
+        (params.line_thickness - params.line_softness) * tbl.edge_arc;
+    const float prof_scale =
+        fminf(0.8f, 0.14f * tbl.side_sin_inradius[side_k] / sinf(outer_rad));
+    const float expected_rad =
+        asinf(0.5f * prof_scale * (sinf(inner_rad) + sinf(outer_rad)));
+
+    if (center_kind == KnotworkCenter::CONCENTRIC) {
+      const math::Vector center_dir = face.selector.normalized();
+      for (float frac : {0.32f, 0.73f}) {
+        const float r_ring = frac * poly.inradius;
+        const float theta_ring = atan2f(r_ring, h_e);
+        bool checked = false;
+        for (int step = 0; step < 36; ++step) {
+          const float ang =
+              math::TWO_PI_F * static_cast<float>(step) * (1.0f / 36.0f);
+          const FacePoint2D pt{cosf(ang) * r_ring, sinf(ang) * r_ring};
+          const math::Vector ring_dir = knotwork_face_ray(face, pt).value();
+          const math::Vector tangent =
+              (ring_dir - center_dir * math::dot(ring_dir, center_dir))
+                  .normalized();
+          const auto sample_theta = [&](float theta) {
+            const math::Vector dir =
+                (center_dir * cosf(theta) + tangent * sinf(theta)).normalized();
+            return Model::run({dir, 0.0f}, {}, params, prep).coverage;
+          };
+          if (sample_theta(theta_ring) < 0.99f ||
+              sample_theta(theta_ring + expected_rad * 1.45f) > 0.01f ||
+              sample_theta(theta_ring - expected_rad * 1.45f) > 0.01f)
+            continue;
+          float lo = theta_ring;
+          float hi = theta_ring + expected_rad * 1.45f;
+          for (int it = 0; it < 20; ++it) {
+            const float m = 0.5f * (lo + hi);
+            if (sample_theta(m) >= 0.5f)
+              lo = m;
+            else
+              hi = m;
+          }
+          const float measured = 0.5f * (lo + hi) - theta_ring;
+          HS_EXPECT_NEAR(measured, expected_rad,
+                         fmaxf(0.002f, expected_rad * 0.03f));
+          checked = true;
+          break;
+        }
+        HS_EXPECT_TRUE(checked);
+      }
+    } else {
+      const float half = math::PI_F / static_cast<float>(face.sides);
+      const math::Vector sa =
+          knotwork_face_ray(face, {poly.inradius * 0.80f, 0.0f}).value();
+      const math::Vector sb =
+          knotwork_face_ray(face, {poly.inradius * 0.37f * cosf(half),
+                                   poly.inradius * 0.37f * sinf(half)})
+              .value();
+      const math::Vector mid = (sa + sb).normalized();
+      const math::Vector normal = math::cross(sa, sb).normalized();
+      const auto sample_at = [&](float delta) {
+        const math::Vector dir =
+            (mid * cosf(delta) + normal * sinf(delta)).normalized();
+        return Model::run({dir, 0.0f}, {}, params, prep).coverage;
+      };
+      HS_EXPECT_GT(sample_at(0.0f), 0.99f);
+      const float probe_out = expected_rad * 1.45f;
+      bool checked_star = false;
+      for (float sign : {1.0f, -1.0f}) {
+        if (sample_at(sign * probe_out) > 0.01f)
+          continue;
+        float lo = 0.0f;
+        float hi = probe_out;
+        for (int it = 0; it < 20; ++it) {
+          const float m = 0.5f * (lo + hi);
+          if (sample_at(sign * m) >= 0.5f)
+            lo = m;
+          else
+            hi = m;
+        }
+        const float measured = 0.5f * (lo + hi);
+        HS_EXPECT_NEAR(measured, expected_rad,
+                       fmaxf(0.002f, expected_rad * 0.03f));
+        checked_star = true;
+      }
+      HS_EXPECT_TRUE(checked_star);
+    }
+  }
+
+  // Vertex LOOP ornament keeps uniform geodesic half-width and seam continuity
+  // across mixed triangle-hexagon faces on TRUNCATED_TETRAHEDRON.
+  {
+    Model::Params params{};
+    params.solid = static_cast<uint8_t>(KnotworkSolid::TRUNCATED_TETRAHEDRON);
+    params.ports = static_cast<uint8_t>(KnotworkPorts::TWO);
+    params.curve = static_cast<uint8_t>(KnotworkCurve::CELTIC);
+    params.motif = static_cast<uint8_t>(KnotworkMotif::PARALLEL);
+    params.vertex = static_cast<uint8_t>(KnotworkVertex::LOOP);
+    params.profile = static_cast<uint8_t>(KnotworkProfile::SOLID);
+    params.output = static_cast<uint8_t>(KnotworkOutput::RIBBONS);
+    params.weave = 1.0f;
+    params.line_thickness = 0.04f;
+    params.line_softness = 0.002f;
+
+    const auto prep = Model::prepare({}, params, *grid_state);
+    const auto &tbl = *prep.table;
+    const float outer_rad = params.line_thickness * tbl.edge_arc;
+    const float inner_rad =
+        (params.line_thickness - params.line_softness) * tbl.edge_arc;
+    const float vert_scale =
+        fminf(0.72f, sinf(0.061f * tbl.edge_arc) / sinf(outer_rad));
+    const float expected_rad =
+        asinf(0.5f * vert_scale * (sinf(inner_rad) + sinf(outer_rad)));
+    const float psi_loop = 0.20f * tbl.edge_arc;
+
+    uint8_t tri_f = 0;
+    while (tri_f < tbl.face_count && tbl.faces[tri_f].sides != 3)
+      ++tri_f;
+    HS_EXPECT_LT(tri_f, tbl.face_count);
+    const auto &poly_tri = (*tbl.polygons)[3 - MIN_POLYGON_SIDES];
+    const math::Vector v_axis =
+        knotwork_face_ray(tbl.faces[tri_f], poly_tri.vertices[0]).value();
+    const math::Vector pole =
+        fabsf(v_axis.y) < 0.95f ? math::Vector{0, 1, 0} : math::Vector{1, 0, 0};
+    const math::Vector t0 = math::cross(v_axis, pole).normalized();
+    const math::Vector t1 = math::cross(v_axis, t0);
+
+    bool checked_tri = false;
+    bool checked_hex = false;
+    bool checked_seam = false;
+    uint8_t prev_face = 255;
+    math::Vector prev_center{};
+    for (int step = 0; step < 72; ++step) {
+      const float ang =
+          math::TWO_PI_F * static_cast<float>(step) * (1.0f / 72.0f);
+      const math::Vector tangent = t0 * cosf(ang) + t1 * sinf(ang);
+      const math::Vector dir_ring =
+          (v_axis * cosf(psi_loop) + tangent * sinf(psi_loop)).normalized();
+      const auto nf = solid_face_detail::nearest_face(
+          dir_ring,
+          [&](uint8_t idx) -> const math::Vector & {
+            return tbl.faces[idx].selector;
+          },
+          tbl.antipodes, tbl.pair_count, tbl.face_count);
+      const uint8_t cur_sides = tbl.faces[nf.index].sides;
+
+      if (prev_face != 255 && cur_sides != tbl.faces[prev_face].sides &&
+          !checked_seam) {
+        const math::Vector edge_mid = (dir_ring + prev_center).normalized();
+        const math::Vector across = math::cross(v_axis, edge_mid).normalized();
+        const auto s_a =
+            Model::run({(edge_mid + across * 1.0e-4f).normalized(), 0.0f}, {},
+                       params, prep);
+        const auto s_b =
+            Model::run({(edge_mid - across * 1.0e-4f).normalized(), 0.0f}, {},
+                       params, prep);
+        HS_EXPECT_GT(s_a.coverage, 0.95f);
+        HS_EXPECT_NEAR(s_a.coverage, s_b.coverage, 0.02f);
+        checked_seam = true;
+      }
+      prev_face = nf.index;
+      prev_center = dir_ring;
+
+      const auto sample_psi = [&](float psi) {
+        const math::Vector dir =
+            (v_axis * cosf(psi) + tangent * sinf(psi)).normalized();
+        return Model::run({dir, 0.0f}, {}, params, prep).coverage;
+      };
+      float lo = psi_loop;
+      float hi = psi_loop - expected_rad * 1.45f;
+      if (sample_psi(lo) < 0.99f || sample_psi(hi) > 0.01f)
+        continue;
+      for (int it = 0; it < 20; ++it) {
+        const float m = 0.5f * (lo + hi);
+        if (sample_psi(m) >= 0.5f)
+          lo = m;
+        else
+          hi = m;
+      }
+      const float measured = psi_loop - 0.5f * (lo + hi);
+      HS_EXPECT_NEAR(measured, expected_rad,
+                     fmaxf(0.002f, expected_rad * 0.03f));
+      if (cur_sides == 3)
+        checked_tri = true;
+      else if (cur_sides == 6)
+        checked_hex = true;
+    }
+    HS_EXPECT_TRUE(checked_tri);
+    HS_EXPECT_TRUE(checked_hex);
+    HS_EXPECT_TRUE(checked_seam);
+  }
+
+  // CSR grid fast path matches full-scan fallback across Platonic and
+  // Archimedean solids including RINGED_STAR and deformed SPIRAL/TRISKELE.
+  for (KnotworkSolid solid :
+       {KnotworkSolid::TETRAHEDRON, KnotworkSolid::TRUNCATED_TETRAHEDRON,
+        KnotworkSolid::TRUNCATED_OCTAHEDRON, KnotworkSolid::ICOSAHEDRON}) {
+    HS_CONTEXT("parity_solid", static_cast<int>(solid));
+    for (KnotworkMotif motif :
+         {KnotworkMotif::COUNTER_WEAVE, KnotworkMotif::RINGED_STAR,
+          KnotworkMotif::TRISKELE}) {
+      Model::Params params{};
+      params.solid = static_cast<uint8_t>(solid);
+      params.ports = static_cast<uint8_t>(KnotworkPorts::FOUR);
+      params.curve = static_cast<uint8_t>(motif == KnotworkMotif::TRISKELE
+                                              ? KnotworkCurve::SPIRAL
+                                              : KnotworkCurve::GOTHIC);
+      params.motif = static_cast<uint8_t>(motif);
+      params.profile = static_cast<uint8_t>(KnotworkProfile::SOLID);
+      params.output = static_cast<uint8_t>(KnotworkOutput::RIBBONS);
+      params.weave = 0.7f;
+      params.line_thickness = 0.10f;
+      params.line_softness = 0.05f;
+
+      const auto grid_prep = Model::prepare({}, params, *grid_state);
+      const auto scan_prep = SphereKnotwork::prepare(params);
+      for (int i = 0; i < 1024; ++i) {
+        const auto dir =
+            SphereDirection::admit(math::fib_spiral(1024, 0.37f, i));
+        const auto a = SphereKnotwork::sample(dir, grid_prep);
+        const auto b = SphereKnotwork::sample(dir, scan_prep);
+        HS_EXPECT_NEAR(a.value, b.value, 1.0e-4f);
+        HS_EXPECT_NEAR(a.coverage, b.coverage, 1.0e-4f);
+        HS_EXPECT_NEAR(a.under_value, b.under_value, 1.0e-4f);
+        HS_EXPECT_NEAR(a.under_coverage, b.under_coverage, 1.0e-4f);
+      }
+    }
+  }
+
+  // Shared mixed-face edges (triangle-hexagon, square-hexagon) keep seam-free
+  // coverage across the edge including off-centerline width fringes and
+  // slanted SPIRAL/TRISKELE cross-edge joins.
+  for (KnotworkSolid solid : {KnotworkSolid::TRUNCATED_TETRAHEDRON,
+                              KnotworkSolid::TRUNCATED_OCTAHEDRON}) {
+    HS_CONTEXT("seam_solid", static_cast<int>(solid));
+    for (KnotworkCurve curve : {KnotworkCurve::GIRIH, KnotworkCurve::SPIRAL}) {
+      HS_CONTEXT("seam_curve", static_cast<int>(curve));
+      Model::Params params{};
+      params.solid = static_cast<uint8_t>(solid);
+      params.ports = static_cast<uint8_t>(KnotworkPorts::FOUR);
+      params.curve = static_cast<uint8_t>(curve);
+      params.motif = static_cast<uint8_t>(curve == KnotworkCurve::SPIRAL
+                                              ? KnotworkMotif::TRISKELE
+                                              : KnotworkMotif::PARALLEL);
+      params.output = static_cast<uint8_t>(KnotworkOutput::STRAND_ID);
+      params.weave = 1.0f;
+      params.line_thickness = 0.08f;
+      params.line_softness = 0.04f;
+
+      const auto prep = Model::prepare({}, params, *grid_state);
+      const auto &tbl = *prep.table;
+      constexpr float eps = 1.0e-5f;
+      const int step_lo = curve == KnotworkCurve::SPIRAL ? 15 : 35;
+      const int step_hi = curve == KnotworkCurve::SPIRAL ? 85 : 65;
+      const float cov_tol = curve == KnotworkCurve::SPIRAL ? 0.005f : 0.03f;
+      int mixed_edges_checked = 0;
+      for (uint8_t f = 0; f < tbl.face_count; ++f) {
+        const uint16_t base = tbl.face_he_offset[f];
+        const uint8_t sides = tbl.faces[f].sides;
+        const auto &poly_a = (*tbl.polygons)[sides - MIN_POLYGON_SIDES];
+        for (uint8_t e = 0; e < sides; ++e) {
+          const PolygonEdgeTwin twin = tbl.twins[base + e];
+          if (tbl.faces[twin.face].sides == sides)
+            continue;
+          const FacePoint2D v0 = poly_a.vertices[e];
+          const FacePoint2D v1 = poly_a.vertices[e + 1];
+          const math::Vector p0 = knotwork_face_ray(tbl.faces[f], v0).value();
+          const math::Vector p1 = knotwork_face_ray(tbl.faces[f], v1).value();
+          const math::Vector edge_tan = (p1 - p0).normalized();
+          for (int step = step_lo; step <= step_hi; ++step) {
+            const float u = static_cast<float>(step) * 0.01f;
+            const math::Vector on_edge =
+                (p0 * (1.0f - u) + p1 * u).normalized();
+            const math::Vector across =
+                math::cross(on_edge, edge_tan).normalized();
+            const auto s_a =
+                Model::run({(on_edge + across * eps).normalized(), 0.0f}, {},
+                           params, prep);
+            if (s_a.coverage <= 0.20f || s_a.coverage >= 0.98f)
+              continue;
+            const auto s_b =
+                Model::run({(on_edge - across * eps).normalized(), 0.0f}, {},
+                           params, prep);
+            HS_EXPECT_NEAR(s_a.coverage, s_b.coverage, cov_tol);
+            HS_EXPECT_NEAR(s_a.value, s_b.value, 1.0e-4f);
+            ++mixed_edges_checked;
+          }
+          if (mixed_edges_checked > 0)
+            break;
+        }
+        if (mixed_edges_checked > 0)
+          break;
+      }
+      HS_EXPECT_GT(mixed_edges_checked, 0);
+    }
+  }
 }
 
 } // namespace hs_test::shader_chain_tests
