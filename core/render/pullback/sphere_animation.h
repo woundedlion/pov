@@ -115,7 +115,8 @@ HS_FLASH_MEMBER inline void advance_ripple(RippleState &state,
   for (auto &wave : state.waves)
     wave.age = fminf(wave.age + 1.0f, RIPPLE_RETIRED_AGE);
   state.phase += params.burst_rate;
-  const bool first = state.burst_count == 0;
+  const bool first = state.burst_count == 0 &&
+                     state.waves[wave_slot(UINT32_MAX, 0)].burst != UINT32_MAX;
   if (!first && state.phase < 1.0f)
     return;
   if (!first)

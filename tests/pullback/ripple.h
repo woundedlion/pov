@@ -55,6 +55,24 @@ inline void test_pullback_ripple_supplied_center() {
 
 /** @brief Sparse and stale burst slots retain canonical prepared waves. */
 inline void test_pullback_ripple_burst_centers() {
+  {
+    using namespace Pullback::SphereAnimation;
+    BurstRippleParams controls;
+    controls.burst_rate = 0.0f;
+    RippleState clock;
+    advance_ripple(clock, controls);
+    HS_EXPECT_EQ(clock.burst_count, 1u);
+    clock.burst_count = UINT32_MAX;
+    clock.phase = 63.0f / 64.0f;
+    controls.burst_rate = 1.0f / 64.0f;
+    advance_ripple(clock, controls);
+    HS_EXPECT_EQ(clock.burst_count, 0u);
+    HS_EXPECT_EQ(clock.waves[wave_slot(UINT32_MAX, 0)].burst, UINT32_MAX);
+    controls.burst_rate = 0.0f;
+    advance_ripple(clock, controls);
+    HS_EXPECT_EQ(clock.burst_count, 0u);
+    HS_EXPECT_EQ(clock.waves[wave_slot(UINT32_MAX, 0)].age, 1.0f);
+  }
   using namespace Pullback::SphereAnimation;
   BurstRippleParams params;
   params.period = 91.48529f;
