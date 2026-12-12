@@ -247,12 +247,10 @@ struct Base {
  * including the trailing pause gate. A policy shadowing schedule() with a
  * shorter signature hides Base's and fails this concept. */
 template <typename S>
-concept Schedulable =
-    requires(S &s, Timeline &timeline, SpriteFn draw_fn, const bool *paused) {
-      {
-        s.schedule(timeline, std::move(draw_fn), 0, 0, paused)
-      } -> std::same_as<int>;
-    };
+concept Schedulable = requires {
+  static_cast<int (S::*)(Timeline &, SpriteFn, int, int, const bool *)>(
+      &S::schedule);
+};
 
 namespace detail {
 
@@ -297,15 +295,16 @@ concept HasPhaseHooks = requires {
 /** @brief Whether a policy defines the per-face ordering hook, with or without
  * the face_phase that makes the set usable. */
 template <typename S>
-concept HasFaceOffset = requires(const S &s, const math::Vector &c) {
-  { s.face_offset(c, 0, 0) } -> std::same_as<float>;
+concept HasFaceOffset = requires {
+  static_cast<float (S::*)(const math::Vector &, int, int) const>(
+      &S::face_offset);
 };
 
 /** @brief Whether a policy defines the face-local phase hook at the arity the
  * per-face draw path calls. */
 template <typename S>
-concept HasFacePhase = requires(const S &s) {
-  { s.face_phase(0.5f, 0.5f, 0.1f) } -> std::same_as<float>;
+concept HasFacePhase = requires {
+  static_cast<float (S::*)(float, float, float) const>(&S::face_phase);
 };
 
 /** @brief Whether a policy defines the per-face hook set. */
@@ -323,23 +322,22 @@ concept NeedsClasses = requires(S &s, const ArenaVector<uint16_t> &classes) {
  * meshes with complementary edge-key masks. The effect calls mask_pair() itself
  * and hands the two halves to Plot::Mesh::draw's edge-list overload. */
 template <typename S>
-concept Masked = requires(const S &s) {
-  typename S::MaskPair;
-  { s.mask_pair(0.5f, 0u) } -> std::same_as<typename S::MaskPair>;
+concept Masked = requires {
+  static_cast<typename S::MaskPair (S::*)(float, uint32_t) const>(
+      &S::mask_pair);
 };
 
 /** @brief Whether a policy warps vertices before the effect's ripple. */
 template <typename S>
-concept HasWarp = requires(const S &s, const math::Vector &v) {
-  { s.warp(v, 0.5f) } -> std::same_as<math::Vector>;
+concept HasWarp = requires {
+  static_cast<math::Vector (S::*)(const math::Vector &, float) const>(&S::warp);
 };
 
 /** @brief Whether a policy re-randomizes its per-transition state on a
  * direction. */
 template <typename S>
-concept HasRetarget = requires(S &s, const math::Vector &v) {
-  { s.retarget(v) } -> std::same_as<void>;
-};
+concept HasRetarget =
+    requires { static_cast<void (S::*)(const math::Vector &)>(&S::retarget); };
 
 /** @brief Whether a policy's LOCAL_SWEEP is a constant-usable bool. */
 template <typename S>

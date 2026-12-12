@@ -1007,6 +1007,24 @@ struct IntegerPhaseSegue : Segue::Base {
 
 static_assert(!Segue::HasPhaseHooks<IntegerPhaseSegue>);
 
+/** @brief Convertible arguments that change policy inputs. */
+struct ConvertibleHooks : Segue::Base {
+  using MaskPair = int;
+  int schedule(Timeline &, SpriteFn, int, int, bool);
+  float face_offset(const math::Vector &, bool, int) const;
+  float face_phase(int, float, float) const;
+  MaskPair mask_pair(int, uint32_t) const;
+  math::Vector warp(const math::Vector &, int) const;
+  void retarget(math::Vector);
+};
+
+static_assert(!Segue::Schedulable<ConvertibleHooks>);
+static_assert(!Segue::HasFaceOffset<ConvertibleHooks>);
+static_assert(!Segue::HasFacePhase<ConvertibleHooks>);
+static_assert(!Segue::Masked<ConvertibleHooks>);
+static_assert(!Segue::HasWarp<ConvertibleHooks>);
+static_assert(!Segue::HasRetarget<ConvertibleHooks>);
+
 /** @brief A policy taking fill()'s edge distance by value instead of a mutable
  * reference. */
 struct DriftedFillSegue : Segue::Base {
