@@ -34,7 +34,7 @@ default:
 setup:
     {{ python_command }} -m pip install --require-hashes -r requirements/dev.txt
     {{ python_command }} tools/build_pins.py --check-tool node
-    npm ci
+    npm ci --ignore-scripts
 
 # WASM release build of the simulator module (daydream).
 build:

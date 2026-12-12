@@ -605,7 +605,7 @@ jobs:
           node-version: ${{ steps.pins.outputs.node }}
 
       - name: Install script test dependencies
-        run: npm ci --no-audit --no-fund
+        run: npm ci --ignore-scripts --no-audit --no-fund
 
       # The runner rejects empty file selections, cases, and assertion counts.
       - name: Every scripts/*.test.mjs unit test and the browser capture helper
@@ -731,7 +731,7 @@ jobs:
       - name: Install lint tools
         run: |
           pip install --require-hashes -r requirements/ruff.txt -r requirements/just.txt -r requirements/shellcheck.txt
-          npm ci --no-audit --no-fund
+          npm ci --ignore-scripts --no-audit --no-fund
 
       - name: Install actionlint
         run: |
