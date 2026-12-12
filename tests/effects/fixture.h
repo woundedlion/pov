@@ -370,9 +370,21 @@ inline void lint_animated_pause(FX &effect, const char *name) {
       prepare_chain_parameter_probe(effect, names[index]);
     }
     effect.setAnimationsPaused(false);
-    // A recipe constraint can refuse the probe; halve it toward the original.
     float probe = target[index];
     ParamSetResult written = effect.updateParameter(names[index], probe);
+    // Some float-backed controls only admit whole counts. Halving a
+    // fractional probe toward an integer can miss every legal value.
+    if (!batched && written == ParamSetResult::INADMISSIBLE) {
+      const float whole =
+          probe > original[index] ? floorf(probe) : ceilf(probe);
+      if (whole != probe &&
+          (probe > original[index] ? whole > original[index]
+                                   : whole < original[index])) {
+        probe = whole;
+        written = effect.updateParameter(names[index], probe);
+      }
+    }
+    // For other recipe constraints, halve toward the original.
     for (int halving = 0;
          !batched && written == ParamSetResult::INADMISSIBLE && halving < 8;
          ++halving) {
