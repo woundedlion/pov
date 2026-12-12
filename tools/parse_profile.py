@@ -594,6 +594,10 @@ def cmd_buckets(windows, scope, gate):
         colour = "green" if spill == 0 else "red"
         rows.append((key, colour, peak, spill, frames))
 
+    if not rows:
+        print("no measurable render peaks for cadence buckets", file=sys.stderr)
+        return 2
+
     holds = {key: (count, ms) for key, _, count, ms, _, _ in
              clean_hold_rows(windows, scope, gate)}
     mark = "" if exact_run else "~"

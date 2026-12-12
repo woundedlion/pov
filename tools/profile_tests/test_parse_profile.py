@@ -65,13 +65,27 @@ class PresetAttribution(unittest.TestCase):
             self.assertEqual(pp.main(), 2)
         self.assertIn("no window carries the counter 'typo'", error.getvalue())
 
+    def test_buckets_require_a_peak_or_mean_render(self):
+        window = _window(frames=1, wall_sum=3000)
+        window.counters.update(frame={"us": 3000, "calls": 1},
+                               shader={"us": 1500, "calls": 1})
+        with contextlib.redirect_stdout(io.StringIO()) as output:
+            self.assertEqual(pp.cmd_buckets([window], "shader", None), 0)
+        self.assertIn("2.00~", output.getvalue())
+        del window.counters["fx_buffer_wait"]
+        with contextlib.redirect_stderr(io.StringIO()) as error:
+            self.assertEqual(pp.cmd_buckets([window], "shader", None), 2)
+        self.assertIn("no measurable render peaks", error.getvalue())
+
     def test_requested_gate_must_exist_for_presets_and_buckets(self):
         for command in (pp.cmd_presets, pp.cmd_buckets):
             for gate, expected in ((None, 0), ("fx_buffer_wait", 0), ("typo_gate", 2)):
                 with self.subTest(command=command.__name__, gate=gate), \
                         contextlib.redirect_stdout(io.StringIO()) as output, \
                         contextlib.redirect_stderr(io.StringIO()) as error:
-                    self.assertEqual(command([_window([1000])], "fx_buffer_wait", gate), expected)
+                    window = _window([1000])
+                    window.render = (1000, 1000)
+                    self.assertEqual(command([window], "fx_buffer_wait", gate), expected)
                     if expected:
                         self.assertIn(gate, error.getvalue())
                         self.assertEqual(output.getvalue(), "")
