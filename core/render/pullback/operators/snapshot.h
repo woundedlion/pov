@@ -258,14 +258,14 @@ template <> struct RuntimeStateCodec<Op::PlanarSourceState> {
   }
 };
 
-/** @brief Snapshot codec of Op::WarpPhaseState. */
-template <> struct RuntimeStateCodec<Op::WarpPhaseState> {
+/** @brief Snapshot codec for normalized phase clocks. */
+template <> struct RuntimeStateCodec<Op::PeriodicPhase<1.0f>> {
   /**
    * @brief Captures @p state.
    * @param state State to capture.
    * @return A PhaseClockSnapshot.
    */
-  static RuntimeSnapshot capture(const Op::WarpPhaseState &state) {
+  static RuntimeSnapshot capture(const Op::PeriodicPhase<1.0f> &state) {
     return PhaseClockSnapshot{state.phase};
   }
   /**
@@ -275,7 +275,7 @@ template <> struct RuntimeStateCodec<Op::WarpPhaseState> {
    * @return False, leaving @p state untouched, on a wrong kind or
    *         an out-of-range value.
    */
-  static bool restore(Op::WarpPhaseState &state,
+  static bool restore(Op::PeriodicPhase<1.0f> &state,
                       const RuntimeSnapshot &snapshot) {
     const auto *value = std::get_if<PhaseClockSnapshot>(&snapshot);
     if (value == nullptr || !Detail::snapshot_phase(value->phase))
@@ -284,6 +284,11 @@ template <> struct RuntimeStateCodec<Op::WarpPhaseState> {
     return true;
   }
 };
+
+/** @brief Snapshot codec of Op::WarpPhaseState. */
+template <>
+struct RuntimeStateCodec<Op::WarpPhaseState>
+    : RuntimeStateCodec<Op::PeriodicPhase<1.0f>> {};
 
 /** @brief Snapshot codec of Op::RipplePhaseState. */
 template <> struct RuntimeStateCodec<Op::RipplePhaseState> {

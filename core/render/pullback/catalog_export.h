@@ -224,6 +224,12 @@ inline void append_catalog_json(std::string &out) {
     Detail::append_block_json(out, "state", op.runtime.state);
     out += ',';
     Detail::append_block_json(out, "interval", op.runtime.interval);
+    if (op.fragment_input != FragmentConvention::NONE) {
+      out += ',';
+      Detail::append_block_json(
+          out, "fragment_binding",
+          {sizeof(FragmentBinding), alignof(FragmentBinding)});
+    }
     out += "},\"params\":[";
     for (uint16_t field = 0; field < op.schema_count; ++field) {
       if (field > 0)
@@ -234,6 +240,10 @@ inline void append_catalog_json(std::string &out) {
     out += op.approximate ? "true" : "false";
     out += ",\"edge_distance_available\":";
     out += op.edge_distance_available ? "true" : "false";
+    if (op.fragment_input == FragmentConvention::CLOSED_STRAND)
+      out += ",\"fragment_input\":\"closed-strand\"";
+    if (op.fragment_output == FragmentConvention::CLOSED_STRAND)
+      out += ",\"fragment_output\":\"closed-strand\"";
     out += '}';
   }
   out += "]}";

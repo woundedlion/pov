@@ -2345,10 +2345,10 @@ inline void test_shader_chain_knotwork_ornaments() {
   p.middle_motif = 1 + static_cast<uint8_t>(KnotworkMotif::RINGED_STAR);
   p.middle_curve = 1 + static_cast<uint8_t>(KnotworkCurve::SPIRAL);
   p.small_curve = 1 + static_cast<uint8_t>(KnotworkCurve::SERPENTINE);
-  p.output = static_cast<uint8_t>(KnotworkOutput::LOOP_PHASE);
+  auto cache = std::make_unique<SphereKnotwork::MetricCache>();
   const auto view = SphereKnotwork::prepare(p);
   const auto &table = *view.table;
-  const auto &ids = *view.strand_ids;
+  const auto &metrics = cache->prepare(view);
   for (int f = 0; f < table.face_count; ++f) {
     const auto &shape = view.weaves[view.face_weave[f]]->shape;
     HS_EXPECT_TRUE(shape.motif == (shape.sides == 4 ? KnotworkMotif::BASKETRY
@@ -2362,15 +2362,243 @@ inline void test_shader_chain_knotwork_ornaments() {
       for (int b = 0; b < shape.bands; ++b) {
         const auto twin = table.twins[table.face_he_offset[f] +
                                       (s + shape.skip_for(b)) % shape.sides];
-        const auto &next = view.weaves[view.face_weave[twin.face]]->shape;
         const int band = shape.is_twisted() ? shape.bands - 1 - b : b;
-        HS_EXPECT_EQ(ids.phase(table, f, shape, s, b, 1.0f),
-                     ids.phase(table, twin.face, next, twin.edge, band, 0.0f));
-        HS_EXPECT_TRUE(ids.phase(table, f, shape, s, b, 0.5f) >
-                       ids.phase(table, f, shape, s, b, 0.0f));
+        const auto end = metrics.ribbon(view, f, s, b, 1.0f);
+        const auto start =
+            metrics.ribbon(view, twin.face, twin.edge, band, 0.0f);
+        HS_EXPECT_EQ(end.loop, start.loop);
+        HS_EXPECT_EQ(end.progress, start.progress);
+        HS_EXPECT_EQ(end.distance, start.distance);
+        HS_EXPECT_TRUE(metrics.ribbon(view, f, s, b, 0.5f).progress >
+                       metrics.ribbon(view, f, s, b, 0.0f).progress);
       }
     }
   }
+  const auto verify_arcs = [&](const SphereKnotwork::Prepared &prepared) {
+    const auto &data = cache->prepare(prepared);
+    const auto &solid = *prepared.table;
+    std::vector<double> lengths(data.ribbon_loops);
+    std::vector<bool> seen(data.ribbons);
+    int loop = 0;
+    for (int f = 0; f < solid.face_count; ++f) {
+      const auto &shape = prepared.weaves[prepared.face_weave[f]]->shape;
+      for (int s = 0; s < shape.sides; ++s) {
+        for (int b = 0; b < shape.bands; ++b) {
+          int face = f, side = s, band = b;
+          const int first = (solid.face_he_offset[f] + s) * shape.bands + b;
+          if (seen[first])
+            continue;
+          do {
+            const auto &weave = *prepared.weaves[prepared.face_weave[face]];
+            const auto &frame = solid.faces[face];
+            const auto &line = weave.canonical[band];
+            const auto &rot = (*solid.polygons)[frame.sides - MIN_POLYGON_SIDES]
+                                  .rotations[side];
+            const auto point = [&](int i) {
+              const auto p = line.points[i];
+              return knotwork_face_ray(frame, {p.x * rot.x - p.y * rot.y,
+                                               p.x * rot.y + p.y * rot.x})
+                  .value();
+            };
+            const int index =
+                (solid.face_he_offset[face] + side) * shape.bands + band;
+            HS_EXPECT_FALSE(seen[index]);
+            seen[index] = true;
+            for (int i = 0; i < line.segments; ++i) {
+              const auto hit =
+                  data.ribbon(prepared, face, side, band,
+                              static_cast<float>(i) / line.segments);
+              HS_EXPECT_EQ(hit.loop, static_cast<float>(loop));
+              HS_EXPECT_EQ(hit.piece, static_cast<float>(index));
+              HS_EXPECT_NEAR(hit.distance, lengths[loop],
+                             1e-4 * data.loops[loop].length);
+              HS_EXPECT_NEAR(hit.progress,
+                             lengths[loop] / data.loops[loop].length, 1e-4);
+              const auto a = point(i), b = point(i + 1);
+              for (float w : {0.25f, 0.5f, 0.75f}) {
+                const auto q = (a * (1.0f - w) + b * w).normalized();
+                const auto partial = data.ribbon(prepared, face, side, band,
+                                                 (i + w) / line.segments);
+                const float arc =
+                    atan2f(math::cross(a, q).length(), math::dot(a, q));
+                HS_EXPECT_NEAR(partial.distance, lengths[loop] + arc,
+                               1e-4 * data.loops[loop].length);
+              }
+              const double dx = static_cast<double>(b.x) - a.x;
+              const double dy = static_cast<double>(b.y) - a.y;
+              const double dz = static_cast<double>(b.z) - a.z;
+              lengths[loop] +=
+                  2.0 * std::asin(0.5 * std::sqrt(dx * dx + dy * dy + dz * dz));
+            }
+            const int edge =
+                (side + weave.shape.skip_for(band)) % weave.shape.sides;
+            const auto twin = solid.twins[solid.face_he_offset[face] + edge];
+            face = twin.face;
+            side = twin.edge;
+            if (weave.shape.is_twisted())
+              band = shape.bands - 1 - band;
+          } while (face != f || side != s || band != b);
+          HS_EXPECT_NEAR(lengths[loop], data.loops[loop].length,
+                         1e-4 * lengths[loop]);
+          ++loop;
+        }
+      }
+    }
+    HS_EXPECT_EQ(loop, data.ribbon_loops);
+  };
+  verify_arcs(view);
+  SphereKnotwork::Params maximal;
+  maximal.solid =
+      static_cast<uint8_t>(KnotworkSolid::TRUNCATED_ICOSIDODECAHEDRON);
+  maximal.ports = static_cast<uint8_t>(KnotworkPorts::SIX);
+  maximal.center = static_cast<uint8_t>(KnotworkCenter::CONCENTRIC);
+  maximal.vertex = static_cast<uint8_t>(KnotworkVertex::MEDALLION);
+  maximal.weave = 0.17f;
+  const auto largest = SphereKnotwork::prepare(maximal);
+  const auto &counts = cache->prepare(largest);
+  HS_EXPECT_EQ(counts.ribbons + counts.count - counts.ribbon_loops, 1444);
+  verify_arcs(largest);
+  HS_EXPECT_EQ(cache->builds, 2u);
+  maximal.output = static_cast<uint8_t>(KnotworkOutput::STRAND_ID);
+  const auto &same = cache->prepare(SphereKnotwork::prepare(maximal));
+  HS_EXPECT_EQ(&same, &counts);
+  maximal.curve = static_cast<uint8_t>(KnotworkCurve::OGEE);
+  const auto &other = cache->prepare(SphereKnotwork::prepare(maximal), &counts);
+  HS_EXPECT_NE(&other, &counts);
+  maximal.line_thickness *= 0.75f;
+  cache->prepare(SphereKnotwork::prepare(maximal), &counts);
+  HS_EXPECT_EQ(cache->builds, 4u);
+  HS_EXPECT_EQ(counts.ribbons + counts.count - counts.ribbon_loops, 1444);
+
+  auto weaves = std::make_unique<FaceWeaveCache>();
+  auto solids = std::make_unique<PolygonSolidCache>();
+  auto grids = std::make_unique<SectorGridCache>();
+  SphereKnotwork::Params probe;
+  probe.ports = static_cast<uint8_t>(KnotworkPorts::SIX);
+  probe.motif = static_cast<uint8_t>(KnotworkMotif::TWISTED_ROPE);
+  const auto fast =
+      SphereKnotwork::prepare(probe, *weaves, *solids, grids.get());
+  HS_EXPECT_TRUE(fast.grids.front() && fast.grids.front()->grid_valid);
+  auto slow = fast;
+  slow.grids = {};
+  const auto &distances = cache->prepare(fast);
+  const auto phase = [](float, float t, float, float, float) { return t; };
+  for (int i = 0; i < 1024; ++i) {
+    const auto dir = SphereDirection::admit(math::fib_spiral(1024, 0.37f, i));
+    const auto a = SphereKnotwork::sample(dir, fast, distances, phase);
+    const auto b = SphereKnotwork::sample(dir, slow, distances, phase);
+    HS_EXPECT_NEAR(a.coverage, b.coverage, 1e-4f);
+    if (a.coverage > 1e-4f) {
+      const float delta = fabsf(a.value - b.value);
+      HS_EXPECT_TRUE(fminf(delta, 1 - delta) < 1e-4f);
+    }
+  }
+
+  auto lines = std::make_unique<FaceWeave::Lines>();
+  for (int center = 2; center <= 5; ++center) {
+    maximal.center = static_cast<uint8_t>(center);
+    maximal.output = static_cast<uint8_t>(KnotworkOutput::RIBBONS);
+    maximal.vertex = 0;
+    maximal.weave = 1.0f;
+    maximal.curve = static_cast<uint8_t>(KnotworkCurve::CELTIC);
+    maximal.line_thickness = probe.line_thickness;
+    for (uint8_t motif = 0;
+         motif <= static_cast<uint8_t>(KnotworkMotif::OUROBOROS); ++motif) {
+      maximal.motif = motif;
+      const auto prepared = SphereKnotwork::prepare(maximal, *weaves, *solids);
+      for (const auto *weave : prepared.weaves) {
+        if (!weave)
+          break;
+        const auto &polygon =
+            (*prepared.table->polygons)[weave->shape.sides - MIN_POLYGON_SIDES];
+        weave->fill_centerlines(polygon, *lines);
+        for (int b = 0; b < weave->shape.bands; ++b) {
+          const bool transverse = weave->visit_crossings(
+              *lines, polygon, b,
+              [&](float t, float x, float y, int other, bool over) {
+                if (other < RING_OTHER)
+                  return;
+                const int index = other - RING_OTHER;
+                const float dz =
+                    weave->sample_z(b, t) -
+                    weave->sample_ring_z({x, y}, weave->shape.sides, index);
+                HS_EXPECT_TRUE(over ? dz > 0 : dz < 0);
+                HS_EXPECT_TRUE(weave->center_curve(index).nearest({x, y}).dist <
+                               1e-5f);
+              });
+          HS_EXPECT_TRUE(transverse);
+        }
+      }
+    }
+  }
+
+  int crossing_count = 0;
+  for (int v = 1; v <= 3; ++v) {
+    probe.vertex = static_cast<uint8_t>(v);
+    const auto prepared = SphereKnotwork::prepare(probe, *weaves, *solids);
+    const auto &data = cache->prepare(prepared);
+    const auto &solid = *prepared.table;
+    const auto &ornament = *prepared.vertex_weave;
+    for (int vertex = 0; vertex < solid.vertex_count; ++vertex) {
+      const auto &knots = ornament.crossings[vertex];
+      HS_EXPECT_EQ(knots.count % 2, 0);
+      crossing_count += knots.count;
+      for (int i = 0; i < knots.count; ++i) {
+        int current = -1, next = -1;
+        const float z = knots.sample(knots.visits[i].t / 65536.0f, current);
+        const float after = knots.sample(
+            knots.visits[(i + 1) % knots.count].t / 65536.0f, next);
+        HS_EXPECT_EQ(z * after, -1.0f);
+        HS_EXPECT_TRUE(current >= 0 && current < data.ribbons);
+      }
+      const VertexFrame frame(solid, vertex);
+      auto corner = solid.incident[vertex];
+      do {
+        const int he = solid.face_he_offset[corner.face] + corner.edge;
+        const auto twin = solid.twins[he];
+        const VertexFrame neighbor(
+            solid, solid.corner[solid.face_he_offset[twin.face] + twin.edge]);
+        const auto target = frame.project(neighbor.axis);
+        for (int c = 0; c < prepared.vertex_count(); ++c) {
+          float h = 0;
+          ornament.curves[c].intersect({}, target,
+                                       [&](float fraction) { h = fraction; });
+          HS_EXPECT_TRUE(h > 0);
+          const auto hit = frame.axis * frame.depth + frame.x * (target.x * h) +
+                           frame.y * (target.y * h);
+          float previous = -1;
+          for (int face : {corner.face, twin.face}) {
+            const auto dir = SphereDirection::admit(
+                (hit + solid.faces[face].selector * 1e-6f).normalized());
+            float progress = -1;
+            const int id = data.vertices + vertex * prepared.vertex_count() + c;
+            SphereKnotwork::sample(
+                dir, prepared, data,
+                [&](float value, float t, float s, float piece, float key) {
+                  if (key == id) {
+                    HS_EXPECT_EQ(piece, static_cast<float>(data.ribbons + id -
+                                                           data.ribbon_loops));
+                    HS_EXPECT_NEAR(s, t * data.vertex_lengths[c].length, 1e-6f);
+                    progress = t;
+                  }
+                  return value;
+                });
+            HS_EXPECT_TRUE(progress >= 0);
+            if (previous >= 0) {
+              const float delta = fabsf(progress - previous);
+              HS_EXPECT_TRUE(fminf(delta, 1 - delta) < 1e-4f);
+            }
+            previous = progress;
+          }
+        }
+        corner = {twin.face,
+                  static_cast<uint8_t>((twin.edge + 1) %
+                                       solid.faces[twin.face].sides)};
+      } while (corner.face != solid.incident[vertex].face);
+    }
+  }
+  HS_EXPECT_TRUE(crossing_count > 0);
+
   p.output = static_cast<uint8_t>(KnotworkOutput::STRAND_ID);
   p.border = 0.45f;
   for (int i = 0; i < 10; ++i) {
@@ -2380,15 +2608,37 @@ inline void test_shader_chain_knotwork_ornaments() {
     p.center = i % 6;
     p.vertex = i % 4;
     const auto prepared = SphereKnotwork::prepare(p);
+    const auto &data = cache->prepare(prepared);
+    bool center_seen = false;
+    bool vertex_seen = false;
     float lit = 0.0f;
-    for (int j = 0; j < 256; ++j) {
+    for (int j = 0; j < 1024; ++j) {
+      const auto direction =
+          SphereDirection::admit(math::fib_spiral(1024, 0.37f, j));
       const auto sample = SphereKnotwork::sample(
-          SphereDirection::admit(math::fib_spiral(256, 0.37f, j)), prepared);
+          direction, prepared, data,
+          [&](float value, float t, float s, float piece, float key) {
+            HS_EXPECT_TRUE(piece >= 0 && piece < data.ribbons + data.count -
+                                                     data.ribbon_loops);
+            HS_EXPECT_TRUE(key >= 0 && key < data.count);
+            HS_EXPECT_TRUE(t >= 0 && t < 1);
+            if (key < data.ribbon_loops)
+              HS_EXPECT_NEAR(t * data.loops[static_cast<int>(key)].length, s,
+                             1e-4f);
+            center_seen |= key >= data.ribbon_loops && key < data.vertices;
+            vertex_seen |= key >= data.vertices;
+            return value;
+          });
+      const auto scalar = SphereKnotwork::sample(direction, prepared);
+      HS_EXPECT_EQ(sample.value, scalar.value);
+      HS_EXPECT_EQ(sample.coverage, scalar.coverage);
       for (float v : {sample.coverage, sample.value, sample.under_coverage,
                       sample.under_value})
         HS_EXPECT_TRUE(v >= 0.0f && v <= 1.0f);
       lit += sample.coverage;
     }
+    HS_EXPECT_EQ(center_seen, data.vertices > data.ribbon_loops);
+    HS_EXPECT_EQ(vertex_seen, data.count > data.vertices);
     HS_EXPECT_TRUE(lit > 0.0f);
   }
 }

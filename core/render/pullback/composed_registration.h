@@ -222,7 +222,9 @@ protected:
       return ParameterStage::LENS;
     else if constexpr (Resource::KIND == ResourceKind::VALUE)
       return (std::is_same_v<typename Resource::Family, IsoValueParams> ||
-              std::is_same_v<typename Resource::Family, SmoothBandsParams>)
+              std::is_same_v<typename Resource::Family, SmoothBandsParams> ||
+              std::is_same_v<typename Resource::Family,
+                             Transfer::StrandPhaseParams>)
                  ? ParameterStage::VALUE_TRANSFER
                  : ParameterStage::COVERAGE;
     else

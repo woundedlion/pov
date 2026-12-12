@@ -346,6 +346,12 @@ template <> struct TransferKindOf<Transfer::Ridge> {
 template <typename P> struct TransferKindOf<Transfer::SmoothBands<P>> {
   static constexpr auto VALUE = TransferKind::SMOOTH_BANDS; ///< Transfer kind.
 };
+/** @brief Closed-strand phase transfer. @tparam P Material policy. */
+template <typename P>
+  requires(Detail::fragment_input<P>() == FragmentConvention::CLOSED_STRAND)
+struct TransferKindOf<P> {
+  static constexpr auto VALUE = TransferKind::STRAND_PHASE; ///< Transfer kind.
+};
 /** @brief Field coverage kind of a typed policy. @tparam Policy Coverage policy. */
 template <typename Policy> struct FieldCoverageKindOf {
   static_assert(!std::is_same_v<Policy, Policy>,

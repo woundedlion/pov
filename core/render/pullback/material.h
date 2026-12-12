@@ -5,6 +5,7 @@
 #pragma once
 
 #include "core/math/scalar_kernels.h"
+#include "core/render/shading.h"
 #include "core/render/pullback/contract.h"
 #include "core/render/pullback/fields.h"
 #include "core/math/3dmath.h"
@@ -151,6 +152,110 @@ struct SmoothBandsParams {
 };
 static_assert(field_ids_unique<SmoothBandsParams>());
 static_assert(field_defaults_in_range<SmoothBandsParams>());
+
+/** @brief Traveling bands along closed curves. */
+struct StrandPhaseParams {
+  constexpr bool operator==(const StrandPhaseParams &) const = default;
+
+  uint8_t motion = 0;  ///< Index into MOTIONS.
+  float speed = 0.25f; ///< Signed laps or source radians per second.
+  float repeats = 1;   ///< Whole cycles per lap or per full radian turn.
+  float offset = 0;    ///< Static shift in turns.
+
+  /// Clock and wavelength conventions.
+  static constexpr const char *MOTIONS[] = {"equal-lap-time",
+                                            "equal-source-speed"};
+  /// Motion selector.
+  static constexpr auto TOPOLOGY = std::array{TopologyField<StrandPhaseParams>{
+      "motion", &StrandPhaseParams::motion, MOTIONS, 0}};
+  /// Numeric controls and interpolation curves.
+  static constexpr auto FIELDS = std::array{
+      Field<StrandPhaseParams>{"speed", &StrandPhaseParams::speed,
+                               "Speed (laps/s or rad/s)", -4, 4},
+      Field<StrandPhaseParams>{"repeats", &StrandPhaseParams::repeats,
+                               "Repeats", 1, 32, FieldCurve::SNAP},
+      Field<StrandPhaseParams>{"offset", &StrandPhaseParams::offset,
+                               "Offset (turns)", 0, 1,
+                               FieldCurve::SHORTEST_TURN}};
+};
+static_assert(field_ids_unique<StrandPhaseParams>());
+static_assert(field_defaults_in_range<StrandPhaseParams>());
+
+/** @brief Material controls shared by every strand at one sweep time. */
+struct PreparedStrandPhase {
+  float repeats;     ///< Nominal band count.
+  float shift;       ///< Combined clock and static offset in turns.
+  bool source_speed; ///< Snap wavelengths to the loop length.
+};
+
+/** @brief Advances one simulation step.
+ * @param phase Accumulated turns.
+ * @param params Current motion controls.
+ * @return Wrapped clock in turns. */
+inline float advance_strand_phase(float phase,
+                                  const StrandPhaseParams &params) {
+  const float rate =
+      params.motion ? params.speed / math::TWO_PI_F : params.speed;
+  return math::wrap_t(phase + rate / 16.0f);
+}
+
+/** @brief Prepares a closed-strand transfer.
+ * @param params Material controls.
+ * @param phase Clock sampled in turns.
+ * @return Time-dependent shift and spatial frequency. */
+inline PreparedStrandPhase prepare_strand_phase(const StrandPhaseParams &params,
+                                                float phase) {
+  const float repeats = roundf(params.repeats);
+  return {repeats, params.offset - repeats * phase, params.motion != 0};
+}
+
+/** @brief Replaces a field value with the traveling coordinate.
+ * @param fragment Closed strand registers.
+ * @param prepared Sample-time controls.
+ * @return Wrapped palette coordinate. */
+inline float strand_phase(float, const Fragment &fragment,
+                          const PreparedStrandPhase &prepared) {
+  float bands = prepared.repeats;
+  if (prepared.source_speed && fragment.v0 > 0)
+    bands = fmaxf(1.0f,
+                  roundf(bands * fragment.v1 / (math::TWO_PI_F * fragment.v0)));
+  return math::wrap_t(bands * fragment.v0 + prepared.shift);
+}
+
+/** @brief Closed-strand material.
+ * @tparam State Motion controls and clock provider. */
+template <typename State>
+struct StrandPhase : ApproximationDefaults, TransferRole {
+  using Prepared = PreparedStrandPhase;          ///< Sample-time controls.
+  using FrameState = typename State::FrameState; ///< Bound frame.
+  /// Registers required from the preceding producer.
+  static constexpr FragmentConvention FRAGMENT_INPUT =
+      FragmentConvention::CLOSED_STRAND;
+  /// Provider contract.
+  template <typename Binding>
+  static constexpr bool PROVIDER_VALID =
+      Detail::ProviderFor<State, Binding> && requires(const FrameState &frame) {
+        { State::params(frame) } -> std::convertible_to<StrandPhaseParams>;
+        { State::phase(frame) } -> std::same_as<float>;
+      };
+
+  /** @brief Samples the clock and controls.
+   * @param frame Bound frame.
+   * @return Prepared material. */
+  static Prepared prepare(const FrameState &frame) {
+    return prepare_strand_phase(State::params(frame), State::phase(frame));
+  }
+
+  /** @brief Shades one visible hit.
+   * @param value Original field value.
+   * @param fragment Closed strand registers.
+   * @param prepared Sample-time controls.
+   * @return Wrapped palette coordinate. */
+  static float apply(float value, const Fragment &fragment, const FrameState &,
+                     const Prepared &prepared) {
+    return strand_phase(value, fragment, prepared);
+  }
+};
 
 /** @brief Transfer peaking at mid-value: `math::unit_bell`. */
 struct Ridge : ApproximationDefaults, TransferRole {

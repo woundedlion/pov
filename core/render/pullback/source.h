@@ -453,11 +453,10 @@ struct SphericalKnotworkSourceParams : Pattern::SphereKnotworkParams {
   static_assert(std::size(PROFILE_IDS) ==
                 static_cast<size_t>(Pattern::KnotworkProfile::BEADED) + 1);
   /// Scalar output choices.
-  static constexpr const char *OUTPUT_IDS[] = {"ribbons",   "phase",
-                                               "strand-id", "topology-id",
-                                               "cell-glow", "loop-phase"};
+  static constexpr const char *OUTPUT_IDS[] = {"ribbons", "phase", "strand-id",
+                                               "topology-id", "cell-glow"};
   static_assert(std::size(OUTPUT_IDS) ==
-                static_cast<size_t>(Pattern::KnotworkOutput::LOOP_PHASE) + 1);
+                static_cast<size_t>(Pattern::KnotworkOutput::CELL_GLOW) + 1);
   /// Activation of the random-face seed slider.
   static constexpr TopologyGate RANDOM_GATE{
       "symmetry", live_values(Pattern::KnotworkSymmetry::RANDOM)};
@@ -543,6 +542,16 @@ struct SphericalKnotworkSourceParams : Pattern::SphereKnotworkParams {
 static_assert(field_ids_unique<SphericalKnotworkSourceParams>());
 static_assert(field_defaults_in_range<SphericalKnotworkSourceParams>());
 
+/** @brief Checks whether each lit sample belongs to a single strand.
+ * @param params Source controls.
+ * @return Refusal warning for unsupported outputs, otherwise null. */
+inline const char *strand_refusal(const SphericalKnotworkSourceParams &params) {
+  return params.output ==
+                 static_cast<uint8_t>(Pattern::KnotworkOutput::CELL_GLOW)
+             ? "Cell Glow has no closed strand for the following material"
+             : nullptr;
+}
+
 /** @brief Persistent LRU crossing, Sector-0 grid, and prepared-recipe store
  *         for spherical knotwork. */
 class SphereKnotworkStore {
@@ -623,6 +632,40 @@ private:
   mutable std::array<Slot, SLOTS> slots{};
   mutable uint32_t clock = 0;
 };
+
+/** @brief Knotwork geometry owned by a pipeline with a strand material. */
+struct StrandKnotworkStore : SphereKnotworkStore {
+  Pattern::SphereKnotwork::MetricCache metrics; ///< Retained endpoint metrics.
+};
+
+/** @brief Samples and shades each visible strand before layer packing.
+ * @tparam Material Callable taking a field value and a closed strand.
+ * @param input Incoming sphere position and path.
+ * @param prepared Geometry at the selected endpoint.
+ * @param metrics Corresponding arc length table.
+ * @param material Bound transfer.
+ * @return Shaded field layers. */
+template <typename Material>
+inline LayeredFieldSample
+sample_strands(const SphereSample &input,
+               const Pattern::SphereKnotwork::Prepared &prepared,
+               const Pattern::SphereKnotwork::Metrics &metrics,
+               Material material) {
+  const auto sampled = Pattern::SphereKnotwork::sample(
+      Pattern::SphereDirection::from_unit(input.dir), prepared, metrics,
+      [&](float value, float t, float s, float piece, float key) HS_HOT_INLINE {
+        const Fragment fragment{input.dir, t, s, piece, key};
+        const float result = material(value, fragment);
+        HS_AUDIT_CHECK(result >= 0 && result <= 1,
+                       "fragment transfer must remain in [0, 1]");
+        return result;
+      });
+  LayeredFieldSample out{sampled.value, sampled.coverage, input.dir,
+                         input.path_length};
+  if (sampled.under_coverage > 0)
+    out.set_underlay(sampled.under_value, sampled.under_coverage);
+  return out;
+}
 
 /** @brief Fill topology gate of the cell-primitive controls. */
 inline constexpr TopologyGate TESSELLATION_CELLS_GATE{
@@ -1227,6 +1270,8 @@ template <typename State> struct SphericalTruchet : ApproximationDefaults {
 /** @brief Spherical 2-port polygon knotwork over Platonic/Archimedean solids.
  * @tparam State Provider of spherical knotwork parameters. */
 template <typename State> struct SphericalKnotwork : ApproximationDefaults {
+  /// Registers supplied to an adjacent strand material.
+  static constexpr auto FRAGMENT_OUTPUT = FragmentConvention::CLOSED_STRAND;
   static constexpr bool LAYERED = true;          ///< Emits optional underlay.
   using Binding = typename State::Binding;       ///< Bound pipeline.
   using FrameState = typename State::FrameState; ///< Current frame.
@@ -1255,6 +1300,37 @@ template <typename State> struct SphericalKnotwork : ApproximationDefaults {
              "spherical knotwork: missing source store");
     return {&static_cast<const SphereKnotworkStore *>(frame.source_store)
                  ->prepare(State::params(frame))};
+  }
+
+  /** @brief Binds distances for a fragment-consuming pipeline.
+   * @param frame Stored source parameters.
+   * @param prepared Borrowed geometry.
+   * @return Corresponding loop metrics. */
+  static const auto &prepare_metrics(const FrameState &frame,
+                                     const Prepared &prepared) {
+    HS_AUDIT_CHECK(!strand_refusal(State::params(frame)),
+                   "spherical knotwork: closed strand required");
+    const auto *store =
+        static_cast<const SphereKnotworkStore *>(frame.source_store);
+    return static_cast<const StrandKnotworkStore *>(store)->metrics.prepare(
+        *prepared.view);
+  }
+
+  /** @brief Evaluates the adjacent material on each visible hit.
+   * @tparam Material Per-hit transfer.
+   * @param input Sphere position and path length.
+   * @param prepared Borrowed geometry.
+   * @param metrics Matching prepared distances.
+   * @param material Bound transfer.
+   * @return Shaded layers. */
+  template <typename Material>
+  static LayeredFieldSample
+  sample_fragments(const SphereSample &input, const Prepared &prepared,
+                   const void *metrics, Material material) {
+    return sample_strands(
+        input, *prepared.view,
+        *static_cast<const Pattern::SphereKnotwork::Metrics *>(metrics),
+        material);
   }
 
   /** @brief Samples the knotwork field value and alpha coverage.

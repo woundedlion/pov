@@ -46,10 +46,14 @@ inline void test_shader_chain_table_behavior() {
     const auto append = [&](const char *instance, const char *id) {
       chain[count++] = {instance, id};
     };
-    if (op.input != In::CarrierId::SPHERE)
-      append("project", "project.stereographic.v2");
-    if (op.input == In::CarrierId::FIELD || op.input == In::CarrierId::COLOR)
-      append("sample", "sample.grid.v4");
+    if (op.fragment_input == PB::FragmentConvention::CLOSED_STRAND)
+      append("sample", In::Op::SampleSphericalKnotwork::ID);
+    else {
+      if (op.input != In::CarrierId::SPHERE)
+        append("project", "project.stereographic.v2");
+      if (op.input == In::CarrierId::FIELD || op.input == In::CarrierId::COLOR)
+        append("sample", "sample.grid.v4");
+    }
     if (op.input == In::CarrierId::COLOR)
       append("colorize", "colorize.generated-palette.v4");
     append("subject", op.operator_id);
@@ -805,7 +809,26 @@ inline void test_shader_chain_catalog_blocks_match_layouts() {
   for (size_t index = 0; index < operators.size(); ++index) {
     const In::OperatorDescriptor &expected = In::OPERATOR_TABLE[index];
     HS_CONTEXT(expected.operator_id);
+    const auto &op = operators[index];
+    if (expected.fragment_input == PB::FragmentConvention::CLOSED_STRAND)
+      HS_EXPECT_TRUE(catalog_member(op, "fragment_input").text ==
+                     "closed-strand");
+    else
+      HS_EXPECT_TRUE(op.find("fragment_input") == nullptr);
+    if (expected.fragment_output == PB::FragmentConvention::CLOSED_STRAND)
+      HS_EXPECT_TRUE(catalog_member(op, "fragment_output").text ==
+                     "closed-strand");
+    else
+      HS_EXPECT_TRUE(op.find("fragment_output") == nullptr);
     const JsonValue &blocks = catalog_member(operators[index], "blocks");
+    if (expected.fragment_input != PB::FragmentConvention::NONE) {
+      const auto &binding = catalog_member(blocks, "fragment_binding");
+      HS_EXPECT_EQ(catalog_block_field(binding, "size"),
+                   sizeof(In::FragmentBinding));
+      HS_EXPECT_EQ(catalog_block_field(binding, "align"),
+                   alignof(In::FragmentBinding));
+    } else
+      HS_EXPECT_TRUE(blocks.find("fragment_binding") == nullptr);
     const In::BlockLayout layouts[] = {
         expected.runtime.param, expected.runtime.prepared,
         expected.runtime.state, expected.runtime.interval};

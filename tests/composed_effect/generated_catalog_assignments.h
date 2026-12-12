@@ -926,7 +926,6 @@ inline void catalog_assignments_sample_spherical_knotwork_v1() {
   params.output = 2;
   params.output = 3;
   params.output = 4;
-  params.output = 5;
   params.small_motif = 0;
   params.small_motif = 1;
   params.small_motif = 2;
@@ -1159,6 +1158,18 @@ inline void catalog_assignments_field_transfer_smooth_bands_v2() {
   Pullback::Transfer::SmoothBandsParams params;
   params.band_count = 4.0f;
   params.band_phase = 0.0f;
+  (void)params;
+}
+
+/** @brief Compiles catalog assignments for field.transfer.strand-phase.v1. */
+inline void catalog_assignments_field_transfer_strand_phase_v1() {
+  Pullback::Transfer::StrandPhaseParams params;
+  params.speed = 0.25f;
+  params.repeats = 1.0f;
+  params.offset = 0.0f;
+  params.motion = 0;
+  params.motion = 0;
+  params.motion = 1;
   (void)params;
 }
 

@@ -474,6 +474,8 @@ inline const char *expected_chain_status_name(In::ChainStatus status) {
     return "EXIT_FAMILY";
   case In::ChainStatus::CARRIER_MISMATCH:
     return "CARRIER_MISMATCH";
+  case In::ChainStatus::FRAGMENT_MISMATCH:
+    return "FRAGMENT_MISMATCH";
   case In::ChainStatus::ARENA_OVERFLOW:
     return "ARENA_OVERFLOW";
   case In::ChainStatus::PARAM_OVERFLOW:
@@ -998,6 +1000,8 @@ inline int run_shader_chain_tests() {
   HS_RUN(test_shader_chain_projection_frame_policy);
   HS_RUN(test_shader_chain_parity_project_hemispheres);
   HS_RUN(test_shader_chain_parity_field_ops);
+  HS_RUN(test_shader_chain_strand_phase);
+  HS_RUN(test_shader_chain_strand_layers);
   HS_RUN(test_shader_chain_probability_response);
   HS_RUN(test_shader_chain_probability_mask);
   HS_RUN(test_shader_chain_probability_underlay);
@@ -1093,6 +1097,7 @@ inline int run_shader_chain_tests() {
   HS_RUN(test_shader_chain_operator_state_migration);
   HS_RUN(test_shader_chain_determinism);
   HS_RUN(test_shader_chain_param_names_and_budget);
+  HS_RUN(test_shader_chain_knotwork_chase);
   HS_RUN(test_shader_chain_composed_frame_parity);
   HS_RUN(test_shader_chain_composed_frame_parity_affine_through_warp);
   HS_RUN(test_shader_chain_instantaneous_clips_match_full_render);

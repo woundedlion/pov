@@ -200,6 +200,35 @@ struct BlockLayout {
   uint32_t align; ///< Alignment in bytes.
 };
 
+/** @brief Per-column material binding immediately before a paired source's prepared block. */
+struct alignas(std::max_align_t) FragmentBinding {
+  using Apply = float (*)(float, const Fragment &,
+                          const uint8_t *); ///< Per-hit transfer.
+  Apply apply;                              ///< Material kernel.
+  const uint8_t *controls;                  ///< Prepared transfer state.
+  const void *metrics;                      ///< Borrowed geometry attributes.
+
+  /** @brief Applies the bound transfer to one visible source hit.
+   * @param value Original field.
+   * @param fragment Geometry registers.
+   * @return Transferred field. */
+  float operator()(float value, const Fragment &fragment) const {
+    return apply(value, fragment, controls);
+  }
+};
+
+/** @brief Source callbacks compiled only for an adjacent material. */
+struct FragmentSource {
+  const char *control; ///< Producer selector governing fragment availability.
+  BlockLayout fixed_cache; ///< One endpoint without a column arena.
+  void (*init)(void *cache, bool temporal);    ///< Constructs cache storage.
+  const char *(*validate)(const void *params); ///< Parameter-dependent refusal.
+  const void *(*metrics)(void *cache, bool temporal,
+                         const uint8_t *prepared); ///< Resolves the loop table.
+  void (*run)(const void *, void *, const FrameContext &, const void *,
+              const uint8_t *); ///< Paired evaluation.
+};
+
 /**
  * @brief The erased runtime ABI of one operator-table entry.
  * @details Blocks are arena-allocated by chain compilation from the declared
@@ -291,6 +320,8 @@ struct OperatorRuntime {
                                      const FieldSample &to, float t) = nullptr;
   /** Whether `prepare` reads its source's lattice. */
   bool prepare_reads_lattice = false;
+  const FragmentSource *fragments = nullptr; ///< Optional producer callbacks.
+  FragmentBinding::Apply material = nullptr; ///< Optional per-hit transfer.
 };
 
 /**
@@ -310,6 +341,10 @@ struct OperatorDescriptor {
   uint8_t metric_count;               ///< Entries in `metrics`.
   /** Whether a projection's plane output carries edge distance. */
   bool edge_distance_available;
+  FragmentConvention fragment_input =
+      FragmentConvention::NONE; ///< Required registers.
+  FragmentConvention fragment_output =
+      FragmentConvention::NONE; ///< Offered registers.
 
   /** @brief The schema as a span. @return `schema` over `schema_count`. */
   std::span<const ParamFieldInfo> schema_span() const {
@@ -646,7 +681,10 @@ template <typename Model> struct ErasedAdapter {
    */
   static void run(const void *in, void *out, const FrameContext &ctx,
                   const void *params, const uint8_t *prepared) {
-    if constexpr (std::is_same_v<Output, FieldSample>) {
+    if constexpr (::Pullback::Detail::fragment_input<Model>() !=
+                  FragmentConvention::NONE) {
+      ::new (out) Output(*static_cast<const Input *>(in));
+    } else if constexpr (std::is_same_v<Output, FieldSample>) {
       ::new (out) LayeredFieldSample{Model::run(
           *std::launder(static_cast<const Input *>(in)), ctx,
           *std::launder(static_cast<const Params *>(params)),
@@ -1135,6 +1173,11 @@ constexpr OperatorDescriptor make_operator_descriptor() {
       "operator declares an oracle, exact non-floating fields, and metrics "
       "including a final framebuffer bound; an exact one declares none");
   using Adapter = Detail::ErasedAdapter<Model>;
+  if constexpr (requires { Model::FRAGMENTS; }) {
+    static_assert(!Detail::TemporalState<State, Params>,
+                  "a fragment cache requires a clockless source state");
+    static_assert(std::same_as<typename Model::Output, LayeredFieldSample>);
+  }
   constexpr bool HAS_SOURCE_SAMPLING =
       requires(const PlaneSample &input, const Params &params,
                const Prepared &prepared, const FrameContext &ctx) {
@@ -1212,6 +1255,23 @@ constexpr OperatorDescriptor make_operator_descriptor() {
                 }
               }(),
           .prepare_reads_lattice = Detail::model_prepare_reads_lattice<Model>(),
+          .fragments = []() -> const FragmentSource * {
+            if constexpr (requires { Model::FRAGMENTS; })
+              return &Model::FRAGMENTS;
+            return nullptr;
+          }(),
+          .material = []() -> FragmentBinding::Apply {
+            if constexpr (::Pullback::Detail::fragment_input<Model>() !=
+                          FragmentConvention::NONE)
+              return [](float value, const Fragment &fragment,
+                        const uint8_t *prepared) {
+                return Model::apply(
+                    value, fragment,
+                    *std::launder(
+                        reinterpret_cast<const Prepared *>(prepared)));
+              };
+            return nullptr;
+          }(),
       },
       .approximate = Detail::model_approximate<Model>(),
       .oracle = Detail::model_oracle<Model>(),
@@ -1224,6 +1284,8 @@ constexpr OperatorDescriptor make_operator_descriptor() {
             else
               return false;
           }(),
+      .fragment_input = ::Pullback::Detail::fragment_input<Model>(),
+      .fragment_output = ::Pullback::Detail::fragment_output<Model>(),
   };
 }
 

@@ -24,6 +24,7 @@
 #include "core/math/interpolate.h"
 #include "core/math/projections.h"
 #include "core/pattern/sphere_lut.h"
+#include "core/render/shading.h"
 
 /**
  * @file contract.h
@@ -32,6 +33,34 @@
  */
 
 namespace Pullback {
+
+/** @brief Producer-defined meanings of a material's fragment registers. */
+enum class FragmentConvention : uint8_t {
+  NONE,         ///< No fragment required or supplied.
+  CLOSED_STRAND ///< Loop progress, distance in radians, piece index and key.
+};
+
+namespace Detail {
+
+/** @brief Fragment convention consumed by a transfer.
+ * @tparam Policy Stage descriptor, policy or interpreter model.
+ * @return The input convention, or NONE. */
+template <typename Policy> consteval FragmentConvention fragment_input() {
+  if constexpr (requires { Policy::FRAGMENT_INPUT; })
+    return Policy::FRAGMENT_INPUT;
+  return FragmentConvention::NONE;
+}
+
+/** @brief Fragment convention supplied by a source.
+ * @tparam Policy Stage descriptor, policy or interpreter model.
+ * @return The output convention, or NONE. */
+template <typename Policy> consteval FragmentConvention fragment_output() {
+  if constexpr (requires { Policy::FRAGMENT_OUTPUT; })
+    return Policy::FRAGMENT_OUTPUT;
+  return FragmentConvention::NONE;
+}
+
+} // namespace Detail
 
 /** @brief Maximum direction squared-norm error accepted by projection. */
 inline constexpr float DIRECTION_NORM_SQUARED_TOLERANCE = 0.004f;
@@ -1695,11 +1724,35 @@ template <typename LeafList> struct LeafShape;
 /** @brief Count and descriptor-contract rows of a leaf list.
  * @tparam Ls Leaf descriptors. */
 template <typename... Ls> struct LeafShape<TypeList<Ls...>> {
+  /// Whether a fragment source must prepare geometry for its neighbor.
+  static constexpr bool CONSUMES_FRAGMENTS =
+      ((fragment_input<Ls>() != FragmentConvention::NONE) || ...);
+  /// Whether this group can supply a fragment to the next stage.
+  static constexpr bool PRODUCES_FRAGMENTS =
+      ((fragment_output<Ls>() != FragmentConvention::NONE) || ...);
+  /// Each material reads the immediately preceding source's convention.
+  static constexpr bool FRAGMENTS = [] {
+    FragmentConvention previous = FragmentConvention::NONE;
+    return (((fragment_input<Ls>() == FragmentConvention::NONE ||
+              fragment_input<Ls>() == previous) &&
+             (previous = fragment_output<Ls>(), true)) &&
+            ...);
+  }();
   static constexpr size_t COUNT = sizeof...(Ls); ///< Leaf count.
   static constexpr bool NONEMPTY = COUNT > 0;    ///< At least one leaf.
   /// Every leaf is a `StageDescriptor`.
   static constexpr bool CONTRACTS = (StageDescriptor<Ls> && ...);
 };
+
+/** @brief Exposes adjacent hit producers and materials across placement groups.
+ * @tparam Nodes Execution nodes.
+ * @return Execution list with producer and consumer leaves exposed. */
+template <typename... Nodes> consteval auto fragment_nodes(TypeList<Nodes...>) {
+  return typename ConcatAll<std::conditional_t<
+      LeafShape<typename NodeLeaves<Nodes>::Type>::CONSUMES_FRAGMENTS ||
+          LeafShape<typename NodeLeaves<Nodes>::Type>::PRODUCES_FRAGMENTS,
+      typename NodeLeaves<Nodes>::Type, TypeList<Nodes>>...>::Type{};
+}
 
 /** @brief Carrier rows; all false unless the shape is valid.
  * @tparam ShapeValid Whether the `LeafShape` rows passed.
@@ -1906,10 +1959,17 @@ struct LeafCallableRows<true, Binding, TypeList<Ls...>> {
  * diagnostics on CANONICAL. Placement wrappers do not contribute leaves.
  */
 template <typename Binding, typename... Entries> struct PipelineValidation {
-  /// Normalized execution nodes.
-  using NodeList = typename Detail::NormalizeEntries<Entries...>::Type;
+  /// Normalized placements.
+  using Groups = typename Detail::NormalizeEntries<Entries...>::Type;
   /// Flattened semantic leaves.
-  using LeafList = typename Detail::Leaves<NodeList>::Type;
+  using LeafList = typename Detail::Leaves<Groups>::Type;
+  /// Execution nodes with adjacent fragment stages exposed.
+  using NodeList = decltype([] {
+    if constexpr (Detail::LeafShape<LeafList>::CONSUMES_FRAGMENTS)
+      return Detail::fragment_nodes(Groups{});
+    else
+      return Groups{};
+  }());
 
 private:
   using Shape = Detail::LeafShape<LeafList>;
@@ -1934,6 +1994,10 @@ public:
   static constexpr bool MONOTONE = CarrierRows::MONOTONE;
   /// Adjacent carriers agree.
   static constexpr bool CARRIERS = CarrierRows::CARRIERS;
+  /// Adjacent fragment register conventions agree.
+  static constexpr bool FRAGMENTS = Shape::FRAGMENTS;
+  /// A material reads source-local fragments.
+  static constexpr bool CONSUMES_FRAGMENTS = Shape::CONSUMES_FRAGMENTS;
   /// The first stage consumes `SphereSample`.
   static constexpr bool ENTRY = CarrierRows::ENTRY;
   /// The last stage produces `ColorSample`.
@@ -2621,8 +2685,55 @@ public:
   HS_HOT_INLINE static auto run_stage_endpoint(const Input &input,
                                                const FrameState &ctx,
                                                const PreparedTuple &prepared) {
-    return Detail::run_node_endpoint<NodeAt<Index>, Index>(input, ctx, prepared,
-                                                           Retained);
+    if constexpr (paired_source<Index>()) {
+      using Producer = typename NodeAt<Index>::Descriptor::SourcePolicy;
+      using Material = typename NodeAt<Index + 1>::Descriptor;
+      const auto &state = std::get<Index + 1>(prepared);
+      return Producer::sample_fragments(
+          input, std::get<Index>(prepared), state.metrics,
+          [&](float value, const Fragment &fragment) HS_HOT_INLINE {
+            return Material::apply_hit(value, fragment, ctx, state);
+          });
+    } else
+      return Detail::run_node_endpoint<NodeAt<Index>, Index>(
+          input, ctx, prepared, Retained);
+  }
+
+  /** @brief Whether the next stage consumes this source's hits.
+   * @tparam Index Execution node.
+   * @return True when sampling and material application are bound together. */
+  template <size_t Index> static consteval bool paired_source() {
+    if constexpr (Index + 1 < NODE_COUNT)
+      return fragment_input<
+                 std::tuple_element_t<Index + 1, std::tuple<Nodes...>>>() !=
+             FragmentConvention::NONE;
+    return false;
+  }
+
+  /** @brief Carries a forward fragment beside the position through sampling.
+   * @tparam Index First execution node.
+   * @tparam Input Incoming carrier.
+   * @param input Position or projected carrier.
+   * @param ctx Frame context.
+   * @param prepared Per-node state.
+   * @param fragment Borrowed forward hit.
+   * @return Final material color. */
+  template <size_t Index, typename Input>
+  HS_HOT_INLINE static Color4
+  shade_fragment(const Input &input, const FrameState &ctx,
+                 const PreparedTuple &prepared, const Fragment &fragment) {
+    auto output = Detail::run_node_endpoint<NodeAt<Index>, Index>(
+        input, ctx, prepared, false);
+    if constexpr (paired_source<Index>()) {
+      using Material = typename NodeAt<Index + 1>::Descriptor;
+      static_assert(std::same_as<decltype(output), FieldSample>,
+                    "forward fragments require a single display sample");
+      if (output.coverage > 0)
+        output.value = Material::apply_hit(output.value, fragment, ctx,
+                                           std::get<Index + 1>(prepared));
+      return shade_stage<Index + 2>(output, ctx, prepared);
+    } else
+      return shade_fragment<Index + 1>(output, ctx, prepared, fragment);
   }
 
   /** @brief Evaluates a node and completes its suffix.
@@ -2827,6 +2938,9 @@ template <typename BindingT, typename... Entries> struct Pipeline {
   static_assert(!Validation::NONEMPTY || !Validation::CONTRACTS ||
                     !Validation::CANONICAL || Validation::CARRIERS,
                 "pullback pipeline: carrier mismatch");
+  static_assert(Validation::FRAGMENTS,
+                "pullback pipeline: transfer requires a closed-strand fragment "
+                "from the immediately preceding source");
   static_assert(!Validation::NONEMPTY || !Validation::CONTRACTS ||
                     !Validation::CANONICAL || Validation::ENTRY,
                 "pullback pipeline: the first stage must consume SphereSample");
@@ -3182,6 +3296,19 @@ public:
   HS_HOT_FLASH_MEMBER static Color4 shade(const math::Vector &view,
                                           const Frame &frame) {
     return evaluate(view, frame.ctx, frame.prepared);
+  }
+
+  /** @brief Shades a resolved forward fragment in display space.
+   * @param view Display direction.
+   * @param frame Prepared controls.
+   * @param fragment Geometry registers in the declared source convention.
+   * @return Final material color. */
+  HS_HOT_FLASH_MEMBER static Color4
+  shade(const math::Vector &view, const Frame &frame, const Fragment &fragment)
+    requires(Validation::CONSUMES_FRAGMENTS)
+  {
+    return Core::template shade_fragment<0>(SphereSample{view, 0.0f}, frame.ctx,
+                                            frame.prepared, fragment);
   }
 
   /** @brief Type-erased shade over prepare_into()'s storage.

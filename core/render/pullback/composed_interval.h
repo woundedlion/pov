@@ -124,14 +124,16 @@ template <typename Resource> struct IntervalDelta {};
 
 /// Clock storage retained for an interpolated resource.
 template <typename Resource>
-  requires(Resource::KIND == ResourceKind::SOURCE ||
-           Resource::KIND == ResourceKind::WARP ||
-           Resource::KIND == ResourceKind::TWIST ||
-           std::is_same_v<typename Resource::Family, MobiusGeneratorParams> ||
-           (Resource::KIND == ResourceKind::SURFACE &&
-            !std::is_same_v<typename Resource::Family, PeriodicRippleParams> &&
-            !std::is_same_v<typename Resource::Family,
-                            SphereAnimation::BurstRippleParams>))
+  requires(
+      Resource::KIND == ResourceKind::SOURCE ||
+      std::is_same_v<typename Resource::Family, Transfer::StrandPhaseParams> ||
+      Resource::KIND == ResourceKind::WARP ||
+      Resource::KIND == ResourceKind::TWIST ||
+      std::is_same_v<typename Resource::Family, MobiusGeneratorParams> ||
+      (Resource::KIND == ResourceKind::SURFACE &&
+       !std::is_same_v<typename Resource::Family, PeriodicRippleParams> &&
+       !std::is_same_v<typename Resource::Family,
+                       SphereAnimation::BurstRippleParams>))
 struct IntervalDelta<Resource> : ComposedDetail::ResourceClock<Resource> {};
 
 /// Prepared scalar source retained for a modulation interval.
@@ -233,7 +235,9 @@ public:
       const auto &end = b.resources.template get<Resource::KEY>();
       if constexpr (Resource::KIND == ResourceKind::SOURCE) {
         prepare_source_clocks(delta, start, end);
-      } else if constexpr (Resource::KIND == ResourceKind::WARP) {
+      } else if constexpr (Resource::KIND == ResourceKind::WARP ||
+                           std::is_same_v<typename Resource::Family,
+                                          Transfer::StrandPhaseParams>) {
         delta.phase = Spacetime::ClockInterval::prepare_delta(start.phase,
                                                               end.phase, 1.0f);
         if constexpr (std::is_base_of_v<AffineParams,
@@ -416,7 +420,9 @@ private:
         sample_keyed_rotation(clock, start, end, fraction);
       } else if constexpr (Resource::KIND == ResourceKind::SOURCE) {
         sample_source_clocks(clock, start, delta, fraction);
-      } else if constexpr (Resource::KIND == ResourceKind::WARP) {
+      } else if constexpr (Resource::KIND == ResourceKind::WARP ||
+                           std::is_same_v<typename Resource::Family,
+                                          Transfer::StrandPhaseParams>) {
         clock.phase =
             Spacetime::ClockInterval::apply(start.phase, delta.phase, fraction);
         if constexpr (std::is_base_of_v<AffineParams,

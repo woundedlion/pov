@@ -108,6 +108,8 @@ export function declarationFromCatalogField(label, field, operator) {
       ].includes(operator) ? 'radian-per-frame'
       : operator === 'sphere.displace.ripple.v2' && fieldId === 'period' ? 'frame'
       : operator === 'sphere.displace.ripple.v2' && fieldId === 'burst-rate' ? 'per-frame'
+      : operator === 'field.transfer.strand-phase.v1' && fieldId === 'speed' ? 'lap-or-radian-per-second'
+      : operator === 'field.transfer.strand-phase.v1' && fieldId === 'repeats' ? 'count'
       : fieldId.endsWith('speed')
         ? ((operator.startsWith('sample.') && ['speed', 'angle-speed'].includes(fieldId))
           || (operator === 'sphere.displace.symmetric.v2' && fieldId === 'speed')
@@ -429,7 +431,7 @@ export const requireCatalog = (catalog) => {
     typeof operator.id !== 'string' || !Array.isArray(operator.params) ||
     (operator.blocks !== undefined &&
      (operator.blocks === null || typeof operator.blocks !== 'object' ||
-      ['param', 'prepared', 'state'].some((kind) =>
+      ['param', 'prepared', 'state', 'fragment_binding'].some((kind) =>
         invalidBlock(operator.blocks[kind]))))))
     invalid();
   return {
@@ -456,9 +458,10 @@ const scalarCurve = (parameter) => {
 /** @returns {number} Aligned arena bytes required by catalog operators. */
 export function chainArenaBytes(ops, budgets) {
   let cursor = 0;
-  for (const op of ops) {
-    for (const kind of ['param', 'prepared', 'state']) {
-      let block = op.blocks?.[kind] ?? { size: 0, align: 1 };
+  for (const [index, op] of ops.entries()) {
+    for (const kind of ['param', 'fragment_binding', 'prepared', 'state']) {
+      const owner = kind === 'fragment_binding' ? ops[index + 1] : op;
+      let block = owner?.blocks?.[kind] ?? { size: 0, align: 1 };
       if (kind === 'prepared' && op.blocks?.interval) {
         block = { size: Math.max(block.size, op.blocks.interval.size),
           align: Math.max(block.align, op.blocks.interval.align) };
@@ -542,6 +545,9 @@ const validateChain = (chain, catalog, report, guard) => {
   for (let index = 0; index + 1 < chain.length; ++index) {
     const out = resolved[index];
     const next = resolved[index + 1];
+    if (next?.fragment_input && out?.fragment_output !== next.fragment_input)
+      report('FRAGMENT_MISMATCH', `$.descriptor.chain[${index + 1}]`,
+        `"${next.id}" requires ${next.fragment_input} fragments from the preceding operator.`);
     if (!out || !next || next.input === out.output) continue;
     const path = `$.descriptor.chain[${index + 1}]`;
     if (rank.get(next.input) < rank.get(out.output))
@@ -825,6 +831,7 @@ const CURL_VECTOR_COMPONENT_MAX = 4;
 const CURL_INTERVALS = { 'euler-1': 1, 'midpoint-2': 2, 'midpoint-4': 4 };
 
 const admissibleParameters = (operator, value) => {
+  if (operator.id === 'field.transfer.strand-phase.v1') return Number.isInteger(value('repeats'));
   const f = Math.fround;
   if (operator.id === 'sphere.displace.potential.v1') {
     for (let term = 1; term <= 4; ++term) {
@@ -929,6 +936,19 @@ export function validateShaderDocument(document, options = {}) {
           `${entry.label}: preset parameters fail the operator admission rule.`);
     });
   }
+  descriptor.chain.forEach((entry, index) => {
+    if (entry?.operator !== KNOTWORK_OPERATOR ||
+        !chainOperators.get(descriptor.chain[index + 1]?.label)?.fragment_input) return;
+    const output = `${entry.label}.output`;
+    const declaration = parameters.get(output);
+    const message = 'Cell glow has no unique strand for this material.';
+    if (declaration?.default === 'cell-glow')
+      report('INADMISSIBLE_PARAMETERS', `$.descriptor.parameters[${descriptor.parameters.indexOf(declaration)}].default`, message);
+    document.preset_bank.presets.forEach((preset, presetIndex) => {
+      if (preset?.values?.[output] === 'cell-glow')
+        report('INADMISSIBLE_PARAMETERS', `$.preset_bank.presets[${presetIndex}].values.${output}`, message);
+    });
+  });
   let edgeDistance = false;
   for (const entry of descriptor.chain) {
     const operator = chainOperators.get(entry?.label);

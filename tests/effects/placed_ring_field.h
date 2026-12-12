@@ -10,6 +10,9 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <span>
+#include <vector>
+#include "core/math/periodic.h"
 #include "core/mesh/solids.h"
 #include "effects/PlacedRingField.h"
 #include "tests/composed_frame_fixture.h"
@@ -19,6 +22,299 @@ namespace hs_test::effects_tests {
 
 /// Access to the weave's preset, geometry and shading internals.
 struct PlacedRingFieldWhiteBox {
+  /// Frame-end lengths accompany arc fractions even on moving edges.
+  static void check_forward_registers() {
+    reset_globals();
+    const ScopedTemporalSampling sampling(true);
+    PlacedRingField<96, 20> effect;
+    effect.init();
+    draw_pinned_frame(effect, 0);
+    const auto length = [](size_t edge, float t) {
+      return 0.45f + 0.25f * static_cast<float>(edge) + 0.3f * t;
+    };
+    const auto endpoints = [&](size_t edge, float t, math::Vector &a,
+                               math::Vector &b) {
+      const float arc = length(edge, t);
+      a = math::X_AXIS;
+      b = {cosf(arc), 0, sinf(arc)};
+    };
+    std::array<int, 2> interior{};
+    const auto shader = [&](const math::Vector &source, Fragment &f, float t) {
+      f.color = Color4(Pixel{}, 0.0f);
+      HS_EXPECT_TRUE(f.v2 == 0.0f || f.v2 == 1.0f);
+      if (f.v2 != 0.0f && f.v2 != 1.0f)
+        return;
+      const auto edge = static_cast<size_t>(f.v2);
+      HS_EXPECT_NEAR(atan2f(source.z, source.x), f.v0 * length(edge, t), 1e-4f);
+      HS_EXPECT_NEAR(f.v1, f.v0 * length(edge, 1.0f), 6e-5f);
+      if (t < 0.9f && f.v0 > 0.1f && f.v0 < 0.9f)
+        ++interior[edge];
+    };
+    Canvas canvas(effect);
+    Plot::draw_edges_ahead<96, 20, true>(effect.filters, canvas, 2, endpoints,
+                                         shader, Plot::PoseAhead(nullptr), true,
+                                         false);
+    for (int count : interior)
+      HS_EXPECT_GT(count, 0);
+  }
+
+private:
+  using FX = PlacedRingField<96, 20>;
+  struct Piece {
+    size_t loop = SIZE_MAX;
+    bool reverse = false;
+    float length = 0.0f;
+    float prefix = 0.0f;
+
+    Fragment resolve(Fragment f, float total) const {
+      const float local = f.v0 == 1.0f ? length : hs::clamp(f.v1, 0.0f, length);
+      const float s = prefix + (reverse ? length - local : local);
+      f.v1 = s >= total ? 0.0f : s;
+      f.v0 = f.v1 / total;
+      f.v3 = static_cast<float>(loop);
+      return f;
+    }
+  };
+
+  struct Walk {
+    std::vector<Piece> pieces;
+    std::vector<float> totals;
+
+    Walk(std::span<const Plot::Mesh::Edge> edges,
+         std::span<const float> lengths, size_t per_loop)
+        : pieces(edges.size()) {
+      for (size_t start = 0; start < edges.size(); ++start) {
+        if (pieces[start].loop != SIZE_MAX)
+          continue;
+        size_t edge = start;
+        bool reverse = false;
+        float total = 0.0f;
+        size_t count = 0;
+        do {
+          HS_EXPECT_EQ(pieces[edge].loop, SIZE_MAX);
+          if (pieces[edge].loop != SIZE_MAX)
+            return;
+          pieces[edge] = {totals.size(), reverse, lengths[edge], total};
+          total += lengths[edge];
+          ++count;
+          const auto endpoint = [&](size_t i) {
+            return reverse ? edges[i].u : edges[i].v;
+          };
+          size_t next = 0;
+          while (next < edges.size() &&
+                 (next == edge || endpoint(next) != endpoint(edge)))
+            ++next;
+          HS_EXPECT_LT(next, edges.size());
+          if (next == edges.size())
+            return;
+          edge = next;
+          reverse = !reverse;
+        } while (edge != start);
+        HS_EXPECT_FALSE(reverse);
+        HS_EXPECT_EQ(count, per_loop);
+        HS_EXPECT_NEAR(total, math::TWO_PI_F, 5e-4f);
+        totals.push_back(total);
+      }
+    }
+
+    Fragment resolve(const Fragment &f) const {
+      const auto &piece = pieces[static_cast<size_t>(f.v2)];
+      return piece.resolve(f, totals[piece.loop]);
+    }
+  };
+
+  using Grid = FX::GridPipeline;
+  struct Strands : Grid::StageAt<1>::SourcePolicy {
+    static constexpr auto FRAGMENT_OUTPUT =
+        Pullback::FragmentConvention::CLOSED_STRAND;
+  };
+
+  struct Frozen {
+    using Binding = Grid::Binding;
+    using FrameState = Binding::FrameState;
+    static constexpr Pullback::Transfer::StrandPhaseParams
+    params(const FrameState &) {
+      return {.motion = 1, .speed = 0, .repeats = 3, .offset = 0.125f};
+    }
+    static float phase(const FrameState &) { return 0.25f; }
+  };
+
+  using Phase = Pullback::Transfer::StrandPhase<Frozen>;
+  struct AddPhase : Phase {
+    static float apply(float value, const Fragment &fragment,
+                       const FrameState &frame, const Prepared &prepared) {
+      return math::wrap_t(value +
+                          Phase::apply(value, fragment, frame, prepared));
+    }
+  };
+  using GridWithPhase =
+      Pullback::Pipeline<Grid::Binding, Grid::StageAt<0>,
+                         Pullback::Stage::Sample<Strands>,
+                         Pullback::Stage::Transfer<AddPhase>, Grid::StageAt<2>>;
+
+public:
+  /// The two starts and the two ends at each crossing form separate strands.
+  static void check_strand_walk() {
+    using Solid = Solids::BaseMesh;
+    reset_globals();
+    const ScopedTemporalSampling sampling(false);
+    FX effect;
+    effect.init();
+    struct Case {
+      Solid solid;
+      size_t loops;
+      size_t per_loop;
+    };
+    for (const auto &[solid, loops, per_loop] :
+         {Case{Solid::TETRAHEDRON, 3, 4}, Case{Solid::CUBE, 4, 6},
+          Case{Solid::OCTAHEDRON, 4, 6}, Case{Solid::DODECAHEDRON, 6, 10},
+          Case{Solid::ICOSAHEDRON, 6, 10}}) {
+      HS_CONTEXT("solid", static_cast<int>(solid));
+      effect.controls.solid = solid;
+      effect.prepare_weave();
+      const auto &edges = effect.weave_edges;
+      const auto &lengths = effect.weave_arc_lengths;
+      HS_EXPECT_EQ(edges.size(), loops * per_loop);
+      const Walk walk({edges.data(), edges.size()},
+                      {lengths.data(), lengths.size()}, per_loop);
+      HS_EXPECT_EQ(walk.totals.size(), loops);
+      std::vector<Plot::Mesh::Edge> shuffled(edges.begin(), edges.end());
+      std::vector<float> arcs(lengths.begin(), lengths.end());
+      std::reverse(shuffled.begin(), shuffled.end());
+      std::reverse(arcs.begin(), arcs.end());
+      const Walk reordered(shuffled, arcs, per_loop);
+      HS_EXPECT_EQ(reordered.totals.size(), loops);
+      if (walk.totals.size() != loops || reordered.totals.size() != loops)
+        return;
+      for (size_t i = 0; i < edges.size(); ++i) {
+        const auto &piece = walk.pieces[i];
+        const auto &other = reordered.pieces[edges.size() - i - 1];
+        const float total = walk.totals[piece.loop];
+        Fragment f;
+        f.v2 = static_cast<float>(i);
+        f.v0 = 0.375f;
+        f.v1 = lengths[i] * f.v0;
+        const auto strand = walk.resolve(f);
+        auto reversed = piece;
+        reversed.reverse = !piece.reverse;
+        f.v0 = 1.0f - f.v0;
+        f.v1 = lengths[i] - f.v1;
+        const auto opposite = reversed.resolve(f, total);
+        HS_EXPECT_NEAR(strand.v0, opposite.v0, 2e-7f);
+        HS_EXPECT_NEAR(strand.v1, opposite.v1, 1e-6f);
+        const auto phase = Pullback::Transfer::prepare_strand_phase(
+            {.motion = 1, .repeats = 6}, 0.27f);
+        const auto u = Pullback::Transfer::strand_phase(0, strand, phase);
+        const auto v = Pullback::Transfer::strand_phase(0, opposite, phase);
+        HS_EXPECT_NEAR(math::centered_remainder(u - v, 1.0f), 0.0f, 2e-6f);
+        HS_EXPECT_NEAR(u, math::wrap_t(6 * strand.v0 - 6 * 0.27f), 1e-6f);
+        for (size_t j = 0; j < i; ++j) {
+          HS_EXPECT_EQ(piece.loop == walk.pieces[j].loop,
+                       other.loop ==
+                           reordered.pieces[edges.size() - j - 1].loop);
+          for (const bool end : {false, true}) {
+            if (end ? edges[i].v != edges[j].v : edges[i].u != edges[j].u)
+              continue;
+            Fragment a, b;
+            a.v2 = static_cast<float>(i);
+            b.v2 = static_cast<float>(j);
+            a.v0 = b.v0 = end ? 1.0f : 0.0f;
+            a.v1 = end ? lengths[i] : 0.0f;
+            b.v1 = end ? lengths[j] : 0.0f;
+            const auto left = walk.resolve(a), right = walk.resolve(b);
+            HS_EXPECT_EQ(left.v3, right.v3);
+            HS_EXPECT_EQ(left.v0, right.v0);
+            HS_EXPECT_EQ(left.v1, right.v1);
+          }
+        }
+      }
+    }
+  }
+
+  /// Frozen bands follow the source through the display-space hexagonal field.
+  static void check_forward_material() {
+    reset_globals();
+    const ScopedTemporalSampling sampling(false);
+    FX effect;
+    effect.init();
+    effect.setAnimationsPaused(false);
+    draw_pinned_frame(effect, 0);
+    const auto &edges = effect.weave_edges;
+    const auto &lengths = effect.weave_arc_lengths;
+    const Walk walk({edges.data(), edges.size()},
+                    {lengths.data(), lengths.size()}, 6);
+    HS_EXPECT_EQ(walk.totals.size(), 4u);
+    if (walk.totals.size() != 4)
+      return;
+    const auto &ctx = ComposedFrameWhiteBox::current_frame(effect);
+    const GridWithPhase::Frame frame(ctx);
+    const Grid::Frame reference(ctx);
+    const auto phase = Phase::prepare(ctx);
+    auto lap = phase;
+    lap.source_speed = false;
+    const auto field = [&](const math::Vector &display) {
+      const auto plane = Grid::StageAt<0>::run<Grid::Binding>(
+          {display, 0.0f}, reference.ctx, std::get<0>(reference.prepared));
+      return Grid::StageAt<1>::run<Grid::Binding>(
+          plane, reference.ctx, std::get<1>(reference.prepared));
+    };
+    const FX::WeaveEndpoints endpoints{effect.weave_vertices, edges};
+    std::vector<std::pair<float, float>> starts(edges.size());
+    bool moved = false, affected = false;
+    for (const int tick : {0, 8}) {
+      if (tick)
+        for (int step = 1; step <= tick; ++step)
+          draw_pinned_frame(effect, step);
+      const auto shader = [&](const math::Vector &display, Fragment &f, float) {
+        const auto i = static_cast<size_t>(f.v2);
+        const auto &piece = walk.pieces[i];
+        const auto strand = walk.resolve(f);
+        HS_EXPECT_EQ(strand.v2, f.v2);
+        HS_EXPECT_EQ(strand.v3, static_cast<float>(piece.loop));
+        HS_EXPECT_NEAR(f.v1, f.v0 * lengths[i], 1e-6f);
+        HS_EXPECT_NEAR(strand.v1, strand.v0 * math::TWO_PI_F, 3e-4f);
+        const float u = Phase::apply(0, strand, frame.ctx, phase);
+        HS_EXPECT_EQ(u, Phase::apply(0, strand, frame.ctx, lap));
+        auto expected = field(display);
+        if (f.v0 == 0.0f) {
+          if (!tick) {
+            starts[i] = {expected.value, u};
+          } else {
+            HS_EXPECT_EQ(starts[i].second, u);
+            moved |= std::abs(starts[i].first - expected.value) > 0.05f;
+          }
+        }
+        const Color4 pigment = GridWithPhase::shade(display, frame, strand);
+        expected.value = math::wrap_t(expected.value + u);
+        const Color4 color =
+            Pullback::finish_color_sample(Grid::StageAt<2>::run<Grid::Binding>(
+                expected, reference.ctx, std::get<2>(reference.prepared)));
+        HS_EXPECT_TRUE(pigment.color == color.color);
+        HS_EXPECT_EQ(pigment.alpha, color.alpha);
+        Fragment midpoint = f;
+        midpoint.v0 = 0.5f;
+        midpoint.v1 = 0.5f * lengths[i];
+        const auto next =
+            GridWithPhase::shade(display, frame, walk.resolve(midpoint));
+        affected |= max_channel_gap(pigment.color, next.color) > 128;
+        f.color = effect.shade_weave(pigment, f);
+        const bool owns =
+            f.v0 != 0 || effect.weave_start_owners[edges[i].u] == i;
+        const float fade =
+            Render::underpass_alpha(f.v0, effect.weave_fade_fractions[i]);
+        HS_EXPECT_EQ(f.color.alpha, owns ? color.alpha * fade : 0.0f);
+      };
+      const auto pixels = draw_captured<96, 20>(effect, [&](Canvas &canvas) {
+        Plot::draw_edges_ahead<96, 20, true>(
+            effect.filters, canvas, edges.size(), endpoints, shader,
+            Plot::PoseAhead(nullptr), false, false);
+      });
+      HS_EXPECT_GT(frame_energy(pixels), uint64_t{0});
+    }
+    HS_EXPECT_TRUE(moved);
+    HS_EXPECT_TRUE(affected);
+  }
+
   /// Checks the cube weave's medial crossings and edge midpoints.
   static void check_medial_crossings() {
     reset_globals();

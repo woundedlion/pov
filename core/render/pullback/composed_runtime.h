@@ -127,7 +127,12 @@ class ComposedEffect
       typename ComposedDetail::FamilyOf<SourceResource>::Type;
   static constexpr bool HAS_PLANAR =
       requires { typename SourceSelector::PlanarWeights; };
-  using SourceStore = typename SourceStoreFor<SourceSelector>::Type;
+  static constexpr bool STRAND_SOURCE =
+      std::is_same_v<SourceSelector, Source::SphericalKnotworkSourceParams> &&
+      Traits::RenderPipeline::Validation::CONSUMES_FRAGMENTS;
+  using SourceStore =
+      std::conditional_t<STRAND_SOURCE, Source::StrandKnotworkStore,
+                         typename SourceStoreFor<SourceSelector>::Type>;
   static constexpr bool HAS_SOURCE_STORE =
       !std::is_same_v<SourceStore, ComposedDetail::NoSourceStore>;
   static constexpr bool HAS_ENDPOINT_STORE = requires {
@@ -560,6 +565,13 @@ private:
                                     const Params &controls) {
     if (const char *warning = Pullback::refusal(family))
       return warning;
+    if constexpr (STRAND_SOURCE &&
+                  std::is_same_v<typename Resource::Family, SourceSelector>)
+      return Source::strand_refusal(family);
+    if constexpr (std::is_same_v<typename Resource::Family,
+                                 Transfer::StrandPhaseParams>)
+      if (family.repeats != roundf(family.repeats))
+        return "Repeats must be a whole number";
     constexpr auto EDGE_FADE =
         static_cast<uint8_t>(ProjectionCoverageMode::EDGE_FADE);
     constexpr auto EDGE_WARNING = "edge fade requires projection edge distance";

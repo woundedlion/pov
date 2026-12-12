@@ -89,6 +89,7 @@ enum class ChainStatus : uint8_t {
   ENTRY_FAMILY,       ///< The first entry does not take the sphere carrier.
   EXIT_FAMILY,        ///< The last entry does not produce the colour carrier.
   CARRIER_MISMATCH,   ///< An input differs from the previous output.
+  FRAGMENT_MISMATCH,  ///< The previous entry cannot supply the required hit.
   ARENA_OVERFLOW,     ///< The program does not fit one arena.
   PARAM_OVERFLOW,     ///< More than `MAX_CHAIN_PARAMS` schema fields.
   MIGRATE_FAILED      ///< A surviving instance's state failed to migrate.
@@ -121,6 +122,8 @@ inline const char *chain_status_name(ChainStatus status) {
     return "EXIT_FAMILY";
   case ChainStatus::CARRIER_MISMATCH:
     return "CARRIER_MISMATCH";
+  case ChainStatus::FRAGMENT_MISMATCH:
+    return "FRAGMENT_MISMATCH";
   case ChainStatus::ARENA_OVERFLOW:
     return "ARENA_OVERFLOW";
   case ChainStatus::PARAM_OVERFLOW:
@@ -217,8 +220,11 @@ public:
     uint32_t prepared_offset; ///< Byte offset of the prepared block.
     uint32_t state_offset;    ///< Byte offset of the instance state.
     uint32_t
-        name_offset; /**< "{instance}.{field-id}" slots, PER_PARAM_NAME_BYTES
+        name_offset;    /**< "{instance}.{field-id}" slots, PER_PARAM_NAME_BYTES
                                apart, one per schema field. */
+    uint8_t stride = 1; ///< Entries consumed in one evaluation.
+    decltype(OperatorRuntime::run) evaluate =
+        nullptr; ///< Bound scalar or paired kernel.
   };
 
   /** @brief Whether @p op maps a plane carrier to a plane carrier.
@@ -480,9 +486,15 @@ public:
     const Side &side = sides[active];
     for (size_t index = 0; index < side.count; ++index) {
       const ChainOp &op = side.ops[index];
-      op.op->runtime.sample_params(
-          column + op.param_offset, history + op.param_offset,
-          const_block_ptr(active, op.param_offset), fraction);
+      const auto *current = const_block_ptr(active, op.param_offset);
+      if (op.stride == 2)
+        std::memcpy(column + op.param_offset,
+                    fraction <= 0 ? history + op.param_offset : current,
+                    op.op->runtime.param.size);
+      else
+        op.op->runtime.sample_params(column + op.param_offset,
+                                     history + op.param_offset, current,
+                                     fraction);
     }
     if (!intervals_prepared)
       plan_endpoint_suffix();
@@ -667,6 +679,14 @@ public:
       if (resolved[index] == nullptr)
         return {ChainStatus::UNKNOWN_OPERATOR, static_cast<int16_t>(index)};
     }
+    for (size_t index = 0; index < request.size(); ++index) {
+      const auto required = resolved[index]->fragment_input;
+      if (required != FragmentConvention::NONE &&
+          (index == 0 || resolved[index - 1]->fragment_output != required ||
+           !resolved[index - 1]->runtime.fragments ||
+           !resolved[index]->runtime.material))
+        return {ChainStatus::FRAGMENT_MISMATCH, static_cast<int16_t>(index)};
+    }
     if (resolved[0]->input != CarrierId::SPHERE)
       return {ChainStatus::ENTRY_FAMILY, 0};
     if (resolved[request.size() - 1]->output != CarrierId::COLOR)
@@ -733,6 +753,20 @@ public:
       return {ChainStatus::MALFORMED_PAYLOAD, -1};
     }
 
+    for (size_t index = 0; index < candidate.count; ++index) {
+      const auto &entry = candidate.ops[index];
+      const auto *params = const_block_ptr(active ^ 1, entry.param_offset);
+      if ((entry.stride == 2 &&
+           entry.op->runtime.fragments->validate(params)) ||
+          (entry.op->fragment_input != FragmentConvention::NONE &&
+           entry.op->runtime.validate(params))) {
+        destroy_states(active ^ 1, candidate.count);
+        candidate.count = 0;
+        candidate.used_bytes = 0;
+        return {ChainStatus::MALFORMED_PAYLOAD, static_cast<int16_t>(index)};
+      }
+    }
+
     clear_history();
     Side &loser = sides[active];
     if (has_program)
@@ -740,6 +774,12 @@ public:
     loser.count = 0;
     loser.used_bytes = 0;
     active ^= 1;
+    for (size_t index = 0; index < candidate.count; ++index) {
+      const auto &entry = candidate.ops[index];
+      if (entry.stride == 2)
+        entry.op->runtime.fragments->init(candidate.fragment_cache,
+                                          candidate.column_cache);
+    }
     has_program = true;
     clear_source_morph();
     needs_prepare = true;
@@ -950,6 +990,9 @@ public:
 private:
   struct Side {
     ChainOp ops[MAX_CHAIN_OPS];
+    void *fragment_cache = nullptr; ///< Geometry storage for the paired source.
+    bool column_cache =
+        false; ///< Uses the column arena for two live endpoints.
     size_t count = 0;
     size_t used_bytes = 0;
   };
@@ -1045,7 +1088,8 @@ private:
   bool endpoint_field(size_t index, uint16_t field) const {
     const ChainOp &op = sides[active].ops[index];
     const ParamFieldInfo &info = op.op->schema[field];
-    if ((info.enum_count == 0 && info.curve != FieldCurve::SNAP) ||
+    if (op.stride == 2 ||
+        (info.enum_count == 0 && info.curve != FieldCurve::SNAP) ||
         (source_morph.index == index && !crossing_field(info.id)))
       return false;
     const auto &runtime = op.op->runtime;
@@ -1079,6 +1123,8 @@ private:
     if (column_endpoint_mask == 0)
       return;
     size_t split = std::countr_zero(column_endpoint_mask);
+    if (split && side.ops[split - 1].stride == 2)
+      --split;
     // Readers of a lattice the suffix evaluates prepare once per endpoint.
     if (split > 0) {
       const std::span<const ChainOp> ops(side.ops, side.count);
@@ -1188,6 +1234,16 @@ private:
     if (!source_prepared || index < reader_begin ||
         index >= source_morph.index || !runtime.prepare_reads_lattice) {
       runtime.prepare(ctx, params, state, prepared, downstream);
+      const Side &side = sides[active];
+      if (side.ops[index].stride == 2) {
+        const ChainOp &material = side.ops[index + 1];
+        const uint8_t *base =
+            suffix == PREVIOUS_SUFFIX ? column : blocks[active];
+        ::new (prepared - sizeof(FragmentBinding)) FragmentBinding{
+            material.op->runtime.material, base + material.prepared_offset,
+            runtime.fragments->metrics(side.fragment_cache, side.column_cache,
+                                       prepared)};
+      }
       return;
     }
     const auto lattice =
@@ -1230,7 +1286,8 @@ private:
   template <typename Inputs>
   void run_entries(size_t begin, size_t end, void *&in, void *&out,
                    uint8_t suffix, Inputs &&inputs) const {
-    for (size_t index = begin; index < end; ++index) {
+    for (size_t index = begin; index < end;
+         index += sides[active].ops[index].stride) {
       if (index == reader_begin && lattice_endpoints()) {
         alignas(SLOT_ALIGN) uint8_t from[SLOT_SIZE];
         alignas(SLOT_ALIGN) uint8_t to[SLOT_SIZE];
@@ -1310,7 +1367,7 @@ private:
               const void *params, const uint8_t *prepared) const {
     const auto &runtime = sides[active].ops[index].op->runtime;
     if (!source_prepared || index != source_morph.index) {
-      runtime.run(in, out, ctx, params, prepared);
+      sides[active].ops[index].evaluate(in, out, ctx, params, prepared);
       return;
     }
     if (!runtime.sample_source) {
@@ -1395,7 +1452,18 @@ private:
       };
       size_t param_offset, prepared_offset, state_offset, id_offset,
           name_offset;
+      const bool paired =
+          index + 1 < request.size() &&
+          resolved[index + 1]->fragment_input != FragmentConvention::NONE;
+      size_t cache_offset = 0, binding_offset = 0;
+      if (paired && !column) {
+        const auto layout = runtime.fragments->fixed_cache;
+        if (!reserve(layout.size, layout.align, cache_offset))
+          return capacity + 1;
+      }
       if (!reserve(runtime.param.size, runtime.param.align, param_offset) ||
+          (paired && !reserve(sizeof(FragmentBinding), alignof(FragmentBinding),
+                              binding_offset)) ||
           !reserve(std::max(runtime.prepared.size, runtime.interval.size),
                    std::max(runtime.prepared.align, runtime.interval.align),
                    prepared_offset) ||
@@ -1430,7 +1498,17 @@ private:
             static_cast<uint32_t>(prepared_offset),
             static_cast<uint32_t>(state_offset),
             static_cast<uint32_t>(name_offset),
+            static_cast<uint8_t>(paired ? 2 : 1),
+            paired ? runtime.fragments->run : runtime.run,
         };
+        if (paired) {
+          HS_AUDIT_CHECK(prepared_offset ==
+                             binding_offset + sizeof(FragmentBinding),
+                         "unaligned prepared material binding");
+          out->column_cache = column != nullptr;
+          out->fragment_cache =
+              column ? column + state_offset : base + cache_offset;
+        }
         out->count = index + 1;
       }
     }

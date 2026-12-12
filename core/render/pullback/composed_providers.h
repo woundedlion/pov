@@ -67,6 +67,7 @@ using Surface::SymmetricParams;
 using Surface::PotentialParams;
 using Transfer::IsoValueParams;
 using Transfer::SmoothBandsParams;
+using Transfer::StrandPhaseParams;
 using Warp::AffineForm;
 using Warp::AffineParams;
 using Warp::CurlFlowParams;
@@ -947,6 +948,20 @@ template <typename BindingT, typename Family, ResourceKey Key = "value">
 struct ValueProvider {
   using Binding = BindingT;                        ///< The effect's Binding.
   using FrameState = typename Binding::FrameState; ///< The effect's frame.
+  /** @brief Returns this transfer's authored controls.
+   * @param frame Column state.
+   * @return Keyed controls. */
+  static const Family &params(const FrameState &frame) {
+    return frame.params.template get<Key>();
+  }
+  /** @brief Returns the transfer clock at this sample.
+   * @param frame Column state.
+   * @return Phase in turns. */
+  static float phase(const FrameState &frame)
+    requires std::is_same_v<Family, Transfer::StrandPhaseParams>
+  {
+    return frame.resources.template get<Key>().phase;
+  }
   /** @brief Iso-contour level.
    *  @param frame Current frame.
    *  @return The family's `iso_level`. */
@@ -1005,6 +1020,12 @@ struct ValueProvider {
     return frame.params.template get<Key>().cutout_softness;
   }
 };
+
+/** @brief Keyed controls and clock of one closed-strand transfer.
+ * @tparam B Frame binding.
+ * @tparam Key Material instance key. */
+template <typename B, ResourceKey Key = "value">
+using StrandPhaseProvider = ValueProvider<B, Transfer::StrandPhaseParams, Key>;
 
 /**
  * @brief Supplies the palette, mapping and hue state to

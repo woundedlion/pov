@@ -1200,6 +1200,8 @@ static void bind_engine() {
       .value("EXIT_FAMILY", Pullback::Interp::ChainStatus::EXIT_FAMILY)
       .value("CARRIER_MISMATCH",
              Pullback::Interp::ChainStatus::CARRIER_MISMATCH)
+      .value("FRAGMENT_MISMATCH",
+             Pullback::Interp::ChainStatus::FRAGMENT_MISMATCH)
       .value("ARENA_OVERFLOW", Pullback::Interp::ChainStatus::ARENA_OVERFLOW)
       .value("PARAM_OVERFLOW", Pullback::Interp::ChainStatus::PARAM_OVERFLOW)
       .value("MIGRATE_FAILED", Pullback::Interp::ChainStatus::MIGRATE_FAILED);

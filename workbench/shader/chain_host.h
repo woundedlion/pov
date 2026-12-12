@@ -380,6 +380,12 @@ public:
     if (refusal.result != ParamSetResult::APPLIED) {
       if (refusal.warning != nullptr) {
         refused_name = written_name(writes, refusal.first, refusal.last);
+        const auto &entry = ops[refusal.first];
+        const auto *source = entry.op->runtime.fragments;
+        if (entry.stride == 2 && source->validate(candidates[refusal.first]))
+          for (uint16_t field = 0; field < entry.op->schema_count; ++field)
+            if (std::string_view(entry.op->schema[field].id) == source->control)
+              refused_name = program.param_name(refusal.first, field);
         if (!refused_name &&
             ops[refusal.first].op->runtime.requires_edge_distance)
           for (size_t i = 0; i < refusal.first; ++i)
@@ -936,6 +942,9 @@ private:
     }
     if (const char *warning = op.runtime.validate(params))
       return warning;
+    if (ops[index].stride == 2)
+      if (const char *warning = op.runtime.fragments->validate(params))
+        return warning;
     if (op.runtime.requires_edge_distance &&
         op.runtime.requires_edge_distance(params)) {
       bool edge_distance_available = false;

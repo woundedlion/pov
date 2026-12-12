@@ -778,8 +778,7 @@
             "phase",
             "strand-id",
             "topology-id",
-            "cell-glow",
-            "loop-phase"
+            "cell-glow"
           ]
         },
         "id": "sample.output",

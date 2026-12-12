@@ -1347,6 +1347,31 @@ test('periodic interpolation uses the negative half-period tie', () => {
   assert.ok(Math.abs(interpolateValue(phase, 0.9, 0.1, 0.5)) < 1e-6);
 });
 
+test('closed strand example round trips and rejects missing or ambiguous fragments', async () => {
+  const source = await readFile(new URL('../tests/data/knotwork_chase.shader.json', import.meta.url), 'utf8');
+  const result = compile(source);
+  assert.equal(result.status, 'VALID', JSON.stringify(result.diagnostics));
+  const restored = compile(exportShaderDocumentJson(result.document));
+  assert.equal(restored.descriptor_digest, result.descriptor_digest);
+  assert.equal(restored.preset_bank_digest, result.preset_bank_digest);
+
+  const interrupted = structuredClone(result.document);
+  interrupted.descriptor.chain.splice(2, 0, { label: 'ridge', operator: 'field.transfer.ridge.v2' });
+  assert.ok(validate(interrupted).some(({ code, path }) =>
+    code === 'FRAGMENT_MISMATCH' && path === '$.descriptor.chain[3]'));
+
+  const invalid = structuredClone(result.document);
+  const values = invalid.preset_bank.presets[0].values;
+  values['sample.output'] = 'cell-glow';
+  assert.ok(validate(invalid).some(({ code, path }) =>
+    code === 'INADMISSIBLE_PARAMETERS' && path.endsWith('sample.output')));
+  values['sample.output'] = ['loop', 'phase'].join('-');
+  assert.equal(compile(invalid).status, 'INVALID');
+  values['sample.output'] = 'phase';
+  values['chase.repeats'] = 1.5;
+  assert.equal(compile(invalid).status, 'INVALID');
+});
+
 test('legacy Knotwork choices expand without relabeling saved styles or accepting reordered domains', async () => {
   const document = JSON.parse(await readFile(
     new URL('../patterns/knotwork.shader.json', import.meta.url), 'utf8'));
@@ -1678,6 +1703,8 @@ test('chain arena reserves shared prepared and interval storage with maximum ali
   assert.equal(chainArenaBytes(ops, {}), 53);
   ops[0].blocks.interval = { size: 4, align: 1 };
   assert.equal(chainArenaBytes(ops, {}), 17);
+  ops.push({ blocks: { fragment_binding: { size: 12, align: 4 } }, params: [] });
+  assert.equal(chainArenaBytes(ops, {}), 29);
 });
 
 test('fixed bindings skip dormant width and noise controls while preserving their values', () => {

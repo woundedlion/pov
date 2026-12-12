@@ -177,6 +177,29 @@ The fragment shader receives `pos` set to the closest local-space hit point (in 
 `v0` retains the producer's progress. `v1` is signed contour distance in output
 pixels, negative inside. `v2` is per-tap coverage and `v3` is signed outward alignment.
 
+### Closed strands in Pullback
+
+A source declaring `FragmentConvention::CLOSED_STRAND` can feed a material
+immediately after it. On each visible layer, `v0` is oriented loop progress,
+`v1` is source distance in radians, `v2` names the piece and `v3` identifies the
+loop. Both distance and progress wrap to zero at the origin. A forward edge
+shader resolves these registers on a copy and passes it to
+`Pipeline::shade` with the display direction and prepared frame. The callback
+retains its edge-local registers and owns the edge fade.
+
+Knotwork shades individual hits after the ribbon finish and before merging
+or packing layers. The material can replace the value while retaining the
+coverage. Cell glow has no unique strand. An intervening stage ends fragment
+access and the interpreter reports `FRAGMENT_MISMATCH` at the consumer.
+
+The [Knotwork Chase example](../tests/data/knotwork_chase.shader.json) uses
+**Strand Phase** with a bell palette. Equal lap time uses a whole number of
+bands per loop and speed in laps per second. Equal source speed uses radians
+per second and rounds the number of bands on each loop to the nearest whole
+number, with a minimum of one. Repeats sets the nominal count per 2π radians
+in that mode. Offset shifts the result in turns. Reverse speed to travel
+against the walk or set it to zero to hold the current phase.
+
 ### Composed pullback metadata
 
 `Pullback::Spec` in `core/render/pullback/composed_policies.h` defines the typed `Pipeline<B>` and authored runtime and cache controls. `Pullback::MetadataFor<Spec>` inspects the normalized semantic leaves, including nested placement groups and optional `void` entries. It derives projection, sampling and field coverage, transfer kind, lens policy, surface placement, path tracking and color modes without binding an executable frame. `ComposedEffect::Metadata` exposes that topology to slider registration and optional storage. Authored scalar topology fields are rejected.

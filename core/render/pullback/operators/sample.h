@@ -598,8 +598,8 @@ struct SampleSphericalTruchet : StatelessModel {
 
 /** @brief Instance-local crossing and segment-grid cache for spherical knotwork. */
 struct SphericalKnotworkState {
-  mutable Pattern::knotwork_detail::FaceWeaveCache
-      crossings{}; ///< Weave orders.
+  mutable Pattern::knotwork_detail::FaceWeaveSlots<1>
+      crossings{}; ///< Each interpreted endpoint owns a separate state.
   mutable Pattern::knotwork_detail::SectorGridCache
       grids{}; ///< Sector-0 grids.
   mutable Pattern::knotwork_detail::StrandIdCache strand_ids{}; ///< Strand ids.
@@ -616,6 +616,50 @@ struct SampleSphericalKnotwork : ValueStateModel<SphericalKnotworkState> {
   using Output = LayeredFieldSample;
   using Params = Source::SphericalKnotworkSourceParams;
   using Prepared = Pattern::SphereKnotwork::Prepared;
+  /// Registers supplied at each visible hit.
+  static constexpr auto FRAGMENT_OUTPUT = FragmentConvention::CLOSED_STRAND;
+  /// Retained and current geometry.
+  using Cache = Pattern::SphereKnotwork::MetricCache;
+  /// Geometry for a program with no temporal storage.
+  using FixedCache = Pattern::SphereKnotwork::MetricSlots<1>;
+  static_assert(std::is_trivially_destructible_v<Cache> &&
+                std::is_trivially_destructible_v<FixedCache>);
+  static_assert(sizeof(Cache) <= sizeof(State) &&
+                alignof(Cache) <= alignof(State));
+
+  /// The column image of a clockless source has no state of its own.
+  static constexpr FragmentSource FRAGMENTS{
+      "output",
+      {sizeof(FixedCache), alignof(FixedCache)},
+      [](void *storage, bool temporal) {
+        if (temporal)
+          ::new (storage) Cache{};
+        else
+          ::new (storage) FixedCache{};
+      },
+      [](const void *params) {
+        return Source::strand_refusal(*static_cast<const Params *>(params));
+      },
+      [](void *storage, bool temporal,
+         const uint8_t *prepared) -> const void * {
+        const auto &geometry =
+            *std::launder(reinterpret_cast<const Prepared *>(prepared));
+        return temporal
+                   ? &static_cast<Cache *>(storage)->prepare(geometry)
+                   : &static_cast<FixedCache *>(storage)->prepare(geometry);
+      },
+      [](const void *in, void *out, const FrameContext &, const void *,
+         const uint8_t *prepared) {
+        const auto &binding =
+            *std::launder(reinterpret_cast<const FragmentBinding *>(
+                prepared - sizeof(FragmentBinding)));
+        ::new (out) LayeredFieldSample(Source::sample_strands(
+            *static_cast<const SphereSample *>(in),
+            *std::launder(reinterpret_cast<const Prepared *>(prepared)),
+            *static_cast<const Pattern::SphereKnotwork::Metrics *>(
+                binding.metrics),
+            binding));
+      }};
 
   /** @brief Leaves the clone's caches empty until its next prepare.
    * @return Status::OK. */

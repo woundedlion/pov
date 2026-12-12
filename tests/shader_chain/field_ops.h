@@ -9,6 +9,145 @@
 
 namespace hs_test::shader_chain_tests {
 
+/** @brief Clock continuity, whole bands and speed in both motion modes. */
+inline void test_shader_chain_strand_phase() {
+  using namespace PB::Transfer;
+  StrandPhaseParams params;
+  const auto sample = [&](float phase, float progress, float length) {
+    Fragment f;
+    f.v0 = progress;
+    f.v1 = progress * length;
+    return strand_phase(.8f, f, prepare_strand_phase(params, phase));
+  };
+  float phase = 0;
+  for (int i = 0; i < 16; ++i)
+    phase = advance_strand_phase(phase, params);
+  HS_EXPECT_EQ(phase, .25f);
+  for (float length : {2.0f, 4.0f})
+    HS_EXPECT_EQ(sample(phase, .25f, length), 0.0f);
+
+  params.speed = 0;
+  HS_EXPECT_EQ(advance_strand_phase(phase, params), phase);
+  params.speed = -1;
+  HS_EXPECT_EQ(advance_strand_phase(phase, params), .1875f);
+  HS_EXPECT_EQ(advance_strand_phase(0, params), .9375f);
+  HS_EXPECT_EQ(sample(.9375f, .125f, 2), .1875f);
+
+  params.motion = 1;
+  params.speed = .5f;
+  params.repeats = 6;
+  for (int i = 0; i < 16; ++i)
+    phase = advance_strand_phase(phase, params);
+  HS_EXPECT_NEAR(phase, .25f + .5f / math::TWO_PI_F, 1e-6f);
+  const float CYCLES = 3 / math::TWO_PI_F;
+  for (float length : {2.0f, 4.0f}) {
+    HS_EXPECT_NEAR(sample(phase, .25f, length),
+                   math::wrap_t(length * .25f - 1.5f - CYCLES), 1e-5f);
+    HS_EXPECT_NEAR(sample(phase, 0, length), .5f - CYCLES, 1e-5f);
+    HS_EXPECT_NEAR(sample(phase, 1 - 1e-6f, length), sample(phase, 0, length),
+                   1e-5f);
+  }
+
+  params.offset = .125f;
+  HS_EXPECT_EQ(sample(0, .25f, .01f), .375f);
+  for (int n = 1; n <= 12; ++n) {
+    const float HALF = (float(n) + .5f) * math::TWO_PI_F / params.repeats;
+    for (float t : {.01f, .23f, .51f, .91f}) {
+      HS_EXPECT_NEAR(sample(0, t, HALF - .0001f), math::wrap_t(n * t + .125f),
+                     2e-6f);
+      HS_EXPECT_NEAR(sample(0, t, HALF + .0001f),
+                     math::wrap_t((n + 1) * t + .125f), 2e-6f);
+    }
+  }
+}
+
+/** @brief Material inputs remain independent when a loop crosses itself. */
+inline void test_shader_chain_strand_layers() {
+  using namespace Pattern;
+  using namespace PB::Transfer;
+  SphereKnotworkParams params;
+  params.ports = static_cast<uint8_t>(KnotworkPorts::SIX);
+  params.motif = static_cast<uint8_t>(KnotworkMotif::TWISTED_ROPE);
+  params.line_softness = params.line_thickness = .08f;
+  params.output = static_cast<uint8_t>(KnotworkOutput::STRAND_ID);
+  auto cache = std::make_unique<SphereKnotwork::MetricCache>();
+  const auto prepared = SphereKnotwork::prepare(params);
+  const auto &metrics = cache->prepare(prepared);
+  const auto controls = prepare_strand_phase({}, 0);
+  PB::Color::GeneratedPaletteState palette{};
+  palette.mapping = PB::Color::PaletteMappingWeights::single(
+      PB::Color::PaletteMapping::LINEAR);
+  palette.palette = shared_resources().context().palettes[0];
+  palette.mapping_frequency = 1;
+  palette.opacity_low = palette.opacity_high = .55f;
+  bool self = false, distinct = false;
+  for (int i = 0; i < 8192 && !(self && distinct); ++i) {
+    const PB::SphereSample input{math::fib_spiral(8192, .41f, i), .75f};
+    int count = 0;
+    std::array<Fragment, 2> visits{};
+    std::array<float, 2> fields{};
+    const auto sample = PB::Source::sample_strands(
+        input, prepared, metrics, [&](float field, const Fragment &hit) {
+          if (count < 2) {
+            visits[count] = hit;
+            fields[count] = field;
+          }
+          ++count;
+          return strand_phase(field, hit, controls);
+        });
+    if (count != 2 || sample.under_coverage() < .01f || sample.coverage < .01f)
+      continue;
+    const int top = sample.value == visits[0].v0 ? 0 : 1;
+    const auto &a = visits[top], &b = visits[1 - top];
+    if (a.v3 == b.v3) {
+      if (self)
+        continue;
+      HS_EXPECT_EQ(fields[0], fields[1]);
+      self = true;
+    } else {
+      if (distinct || a.v0 == 0 || b.v0 == 0 ||
+          fabsf(a.v1 / a.v0 - b.v1 / b.v0) < .01f)
+        continue;
+      distinct = true;
+    }
+    HS_EXPECT_EQ(sample.value, a.v0);
+    HS_EXPECT_NEAR(sample.under_value(), b.v0, 1.0f / 65535.0f);
+    HS_EXPECT_NE(a.v0, b.v0);
+    HS_EXPECT_EQ(sample.path_length, input.path_length);
+    const auto color =
+        PB::Color::apply_generated_palette(sample, palette).color;
+    const auto fg = palette.palette->get(a.v0),
+               bg = palette.palette->get(sample.under_value());
+    const float alpha = fg.alpha * .55f * sample.coverage;
+    const float combined =
+        alpha + (1 - alpha) * bg.alpha * .55f * sample.under_coverage();
+    HS_EXPECT_NEAR(color.alpha, combined, 1e-6f);
+    HS_EXPECT_EQ(color.color,
+                 blend_alpha(alpha / combined)(bg.color, fg.color));
+    const auto probe = [&](int mode) {
+      return PB::Source::sample_strands(
+          input, prepared, metrics, [&](float value, const Fragment &hit) {
+            switch (mode) {
+            case 1:
+              return hit.v0;
+            case 2:
+              return math::wrap_t(hit.v1 / math::TWO_PI_F);
+            case 3:
+              return math::wrap_t(.137f * hit.v3);
+            default:
+              return value;
+            }
+          });
+    };
+    HS_EXPECT_TRUE(layered_field_identical(sample, probe(1)));
+    HS_EXPECT_NEAR(probe(2).value, math::wrap_t(a.v1 / math::TWO_PI_F), 1e-5f);
+    HS_EXPECT_NEAR(probe(3).value, math::wrap_t(.137f * a.v3), 1e-5f);
+    HS_EXPECT_EQ(probe(0).value, fields[top]);
+  }
+  HS_EXPECT_TRUE(self);
+  HS_EXPECT_TRUE(distinct);
+}
+
 /** @brief Distribution controls produce monotone lighting probabilities. */
 inline void test_shader_chain_probability_response() {
   using Op = In::Op::CoverageProbability;

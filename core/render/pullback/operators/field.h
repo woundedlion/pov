@@ -88,6 +88,49 @@ struct TransferSmoothBands : FieldEndoModel<SmoothBandsChainParams> {
   }
 };
 
+/** @brief Closed-strand material driven by one instance clock. */
+struct TransferStrandPhase : ValueStateModel<PeriodicPhase<1.0f>> {
+  static constexpr const char *ID = "field.transfer.strand-phase.v1";
+  static constexpr const char *NAME = "Strand Phase";
+  /// Reads whole-loop progress, distance and identity.
+  static constexpr auto FRAGMENT_INPUT = FragmentConvention::CLOSED_STRAND;
+  /// Interpolation contract for the integral repeat count.
+  static constexpr const char *ADMISSIBILITY_CONVEXITY =
+      "Only the snap-selected repeat count must be integral";
+  using Input = LayeredFieldSample;
+  using Output = LayeredFieldSample;
+  using Params = Transfer::StrandPhaseParams;
+  using Prepared = Transfer::PreparedStrandPhase;
+
+  /** @brief Checks the authored band count.
+   * @param params Material controls.
+   * @return Refusal for fractional counts, otherwise null. */
+  static const char *validate(const Params &params) {
+    return params.repeats == roundf(params.repeats)
+               ? nullptr
+               : "Repeats must be a whole number";
+  }
+  /** @brief Selects discrete controls at the sampled time.
+   * @return True for all controls. */
+  static bool temporal_hold_field(uint16_t) { return true; }
+  static void advance(State &state, const Params &params) {
+    state.phase = Transfer::advance_strand_phase(state.phase, params);
+  }
+  static Prepared prepare(const FrameContext &, const Params &params,
+                          const State &state) {
+    return Transfer::prepare_strand_phase(params, state.phase);
+  }
+  /** @brief Evaluates one strand hit.
+   * @param value Original field value.
+   * @param fragment Oriented loop registers.
+   * @param prepared Sampled transfer controls.
+   * @return Wrapped palette coordinate. */
+  static float apply(float value, const Fragment &fragment,
+                     const Prepared &prepared) {
+    return Transfer::strand_phase(value, fragment, prepared);
+  }
+};
+
 /** @brief Parameter family of field.coverage.value-cutout.v2. */
 using ValueCutoutChainParams = ValueCoverage::CutoutValueParams;
 

@@ -290,6 +290,12 @@ struct ParameterSet<ResourceList<Resources...>>
 
 /** @brief Per-frame clocks of one resource; empty for unclocked kinds. */
 template <typename Family, ResourceKind Kind> struct ClockState {};
+
+/** @brief Instance-local material phase. */
+template <>
+struct ClockState<Transfer::StrandPhaseParams, ResourceKind::VALUE> {
+  float phase = 0; ///< Wrapped turns.
+};
 /** @brief Source pattern clocks.
  * @details Values are equivalent modulo their periods; column-time samples
  * may lie outside the canonical ranges. */

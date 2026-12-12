@@ -664,7 +664,10 @@ struct Sample : Contract<Sample<SourcePolicyT, WeightPolicyT, CoveragePolicyT>,
                          PlaneSample, FieldSample> {
   /// Policies the stage binds.
   using Policies = std::tuple<SourcePolicyT, WeightPolicyT, CoveragePolicyT>;
-  using SourcePolicy = SourcePolicyT;     ///< The scalar source policy.
+  using SourcePolicy = SourcePolicyT; ///< The scalar source policy.
+  /// Registers supplied by a forward draw alongside the display sample.
+  static constexpr FragmentConvention FRAGMENT_OUTPUT =
+      Detail::fragment_output<SourcePolicyT>();
   using WeightPolicy = WeightPolicyT;     ///< The signal-weight policy.
   using CoveragePolicy = CoveragePolicyT; ///< The projected-coverage policy.
 
@@ -849,6 +852,9 @@ struct SampleSphere : Contract<SampleSphere<SourcePolicyT>, SphereSample,
                       Detail::PreparedStage<SampleSphere<SourcePolicyT>> {
   using Policies = std::tuple<SourcePolicyT>; ///< Policies the stage binds.
   using SourcePolicy = SourcePolicyT;         ///< The scalar source policy.
+  /// Per-hit registers supplied by the sampler.
+  static constexpr FragmentConvention FRAGMENT_OUTPUT =
+      Detail::fragment_output<SourcePolicyT>();
   using OutputCarrier =
       Detail::SphereSampleCarrier<SourcePolicyT>; ///< Emitted field carrier.
 
@@ -903,10 +909,35 @@ struct SampleSphere : Contract<SampleSphere<SourcePolicyT>, SphereSample,
  * @tparam TransferPolicyT Transfer policy over the unit value.
  */
 template <typename TransferPolicyT>
-struct Transfer : Contract<Transfer<TransferPolicyT>, FieldSample, FieldSample>,
-                  Detail::PreparedStage<Transfer<TransferPolicyT>> {
+struct Transfer
+    : Contract<Transfer<TransferPolicyT>, FieldSample, FieldSample> {
   using Policies = std::tuple<TransferPolicyT>; ///< Policies the stage binds.
   using TransferPolicy = TransferPolicyT;       ///< The transfer policy.
+  /// Convention required at this transfer's input.
+  static constexpr FragmentConvention FRAGMENT_INPUT =
+      Detail::fragment_input<TransferPolicyT>();
+
+  /** @brief Per-hit transfer state with a borrowed source metric table.
+   * @tparam Frame Frame context. */
+  template <typename Frame> struct FragmentState {
+    Detail::PolicyPrepared<TransferPolicyT, Frame>
+        controls;                  ///< Material state.
+    const void *metrics = nullptr; ///< Borrowed for one column.
+  };
+
+  /** @brief Resolves transfer controls for the column.
+   * @tparam Binding Pipeline binding.
+   * @param frame Frame context.
+   * @return Prepared scalar or fragment transfer state. */
+  template <typename Binding>
+  HS_FLASH_INLINE static auto
+  prepare(const typename Binding::FrameState &frame) {
+    if constexpr (FRAGMENT_INPUT == FragmentConvention::NONE)
+      return Detail::prepare_policy<TransferPolicyT>(frame);
+    else
+      return FragmentState<typename Binding::FrameState>{
+          Detail::prepare_policy<TransferPolicyT>(frame)};
+  }
 
   /**
    * @brief Whether `TransferPolicyT` has the TRANSFER role and a callable
@@ -915,9 +946,55 @@ struct Transfer : Contract<Transfer<TransferPolicyT>, FieldSample, FieldSample>,
    */
   template <typename Binding>
   static constexpr bool PROVIDER_VALID =
-      Detail::value_role_is<TransferPolicyT, ValueRole::TRANSFER>() &&
-      Detail::apply_policy_callable<TransferPolicyT, float, float,
-                                    typename Binding::FrameState>();
+      Detail::value_role_is<TransferPolicyT, ValueRole::TRANSFER>() && [] {
+        using Frame = typename Binding::FrameState;
+        if constexpr (FRAGMENT_INPUT == FragmentConvention::NONE)
+          return Detail::apply_policy_callable<TransferPolicyT, float, float,
+                                               Frame>();
+        else if constexpr (Detail::PolicyPrepares<TransferPolicyT, Frame>)
+          return requires(float value, const Fragment &fragment,
+                          const Frame &frame,
+                          const typename TransferPolicyT::Prepared &prepared) {
+            {
+              TransferPolicyT::apply(value, fragment, frame, prepared)
+            } -> std::same_as<float>;
+          };
+        else
+          return requires(float value, const Fragment &fragment,
+                          const Frame &frame) {
+            {
+              TransferPolicyT::apply(value, fragment, frame)
+            } -> std::same_as<float>;
+          };
+      }();
+
+  /** @brief Shades a single visible hit.
+   * @tparam Frame Frame context.
+   * @param value Original normalized value.
+   * @param fragment Producer's private hit.
+   * @param frame Column context.
+   * @param state Bound controls.
+   * @return Replacement field value. */
+  template <typename Frame>
+  HS_HOT_INLINE static float apply_hit(float value, const Fragment &fragment,
+                                       const Frame &frame,
+                                       const FragmentState<Frame> &state) {
+    if constexpr (Detail::PolicyPrepares<TransferPolicyT, Frame>)
+      return TransferPolicyT::apply(value, fragment, frame, state.controls);
+    else
+      return TransferPolicyT::apply(value, fragment, frame);
+  }
+
+  /** @brief Forwards a field already shaded at the producing stage.
+   * @tparam Binding Pipeline binding.
+   * @tparam FieldT Field carrier.
+   * @param input Materialized layers.
+   * @return The shaded field. */
+  template <typename Binding, typename FieldT>
+  static FieldT run(const FieldT &input, const typename Binding::FrameState &,
+                    const FragmentState<typename Binding::FrameState> &) {
+    return input;
+  }
 
   /**
    * @brief Replaces the field value with the transferred one.
@@ -1297,5 +1374,24 @@ struct Modulate : Contract<Modulate<ColorPolicyT>, ColorSample, ColorSample>,
 };
 
 } // namespace Stage
+
+namespace Detail {
+
+/** @brief Binds a spherical sampler's metrics to the adjacent material.
+ * @tparam Source Source policy.
+ * @tparam Policy Transfer policy. */
+template <typename Source, typename Policy>
+  requires(fragment_input<Policy>() != FragmentConvention::NONE)
+struct PrepareAdjacent<Stage::SampleSphere<Source>, Stage::Transfer<Policy>> {
+  /** @brief Resolves the table for this prepared source.
+   * @param frame Frame context.
+   * @param left Prepared source.
+   * @param right Material configuration. */
+  static void bind(const auto &frame, const auto &left, auto &right) {
+    right.metrics = &Source::prepare_metrics(frame, left);
+  }
+};
+
+} // namespace Detail
 
 } // namespace Pullback
