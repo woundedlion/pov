@@ -82,8 +82,9 @@ struct CycleCounter {
    * an unlatched counter re-latches on its next entry.
    */
   ~CycleCounter() {
-    if (active == this)
-      active = nullptr;
+    for (auto *scope = active; scope; scope = scope->previous)
+      if (scope->counter == this)
+        scope->counter = nullptr;
     for (CycleCounter **p = &head; *p;) {
       if (*p == this) {
         *p = next;
@@ -148,13 +149,16 @@ struct CycleCounter {
 private:
   static inline CycleCounter *head =
       nullptr; /**< Head of the intrusive registry list. */
-  static inline CycleCounter *active =
-      nullptr; /**< Currently active counter (for nesting). */
+  struct ActiveScope {
+    CycleCounter *counter; /**< Null after the counter retires. */
+    ActiveScope *previous; /**< Enclosing scope. */
+  };
+  static inline ActiveScope *active = nullptr; /**< Innermost live scope. */
   friend struct CycleScope;
   friend struct SampledCycleScope;
 
-  CycleCounter *enter_scope() {
-    CycleCounter *previous = active;
+  void enter_scope(ActiveScope &scope) {
+    CycleCounter *previous = active ? active->counter : nullptr;
     if (previous != this) {
       if (!parented) {
         if (!in_parent_chain(previous, this)) {
@@ -165,8 +169,7 @@ private:
         mixed_parent = true;
       }
     }
-    active = this;
-    return previous;
+    active = &scope;
   }
 
   /**
@@ -234,27 +237,28 @@ private:
  *        cycles into a CycleCounter, maintaining the nesting tree.
  */
 struct CycleScope {
-  CycleCounter &counter; /**< Counter this scope accumulates into. */
-  CycleCounter
-      *prev_active; /**< Counter to restore as active on destruction. */
-  uint32_t start;   /**< Cycle snapshot taken at construction (32-bit,
+  CycleCounter::ActiveScope scope; /**< Entry in the active scope stack. */
+  uint32_t start; /**< Cycle snapshot taken at construction (32-bit,
                                     matching the hardware DWT CYCCNT register). */
 
   /**
    * @brief Begins timing the enclosing scope into the given counter.
    * @param c Counter that receives the elapsed cycles.
    */
-  explicit CycleScope(CycleCounter &c) : counter(c), start(HS_OS_CYCLES()) {
-    prev_active = counter.enter_scope();
+  explicit CycleScope(CycleCounter &c)
+      : scope{&c, CycleCounter::active}, start(HS_OS_CYCLES()) {
+    c.enter_scope(scope);
   }
   /**
    * @brief Adds the elapsed cycles to the counter and restores the previous one.
    * @pre The scope spans less than one CYCCNT wrap (~7 s at 600 MHz).
    */
   ~CycleScope() {
-    counter.cycles += (uint32_t)(HS_OS_CYCLES() - start);
-    counter.count++;
-    CycleCounter::active = prev_active;
+    if (scope.counter) {
+      scope.counter->cycles += (uint32_t)(HS_OS_CYCLES() - start);
+      scope.counter->count++;
+    }
+    CycleCounter::active = scope.previous;
   }
 
   /**
@@ -270,14 +274,15 @@ struct CycleScope {
 
 /** @brief Nests a counter whose intervals use caller-supplied cycle samples. */
 struct SampledCycleScope {
-  CycleCounter &counter;     /**< Counter receiving sampled intervals. */
-  CycleCounter *prev_active; /**< Counter restored on scope exit. */
+  CycleCounter::ActiveScope scope; /**< Entry in the active scope stack. */
 
   /** @brief Activates a sampled counter for this scope.
    * @param c Counter receiving sampled intervals. */
   explicit SampledCycleScope(CycleCounter &c)
-      : counter(c), prev_active(c.enter_scope()) {}
-  ~SampledCycleScope() { CycleCounter::active = prev_active; }
+      : scope{&c, CycleCounter::active} {
+    c.enter_scope(scope);
+  }
+  ~SampledCycleScope() { CycleCounter::active = scope.previous; }
 
   /**
    * @brief Adds one sampled interval and increments the invocation count.
@@ -286,8 +291,10 @@ struct SampledCycleScope {
    * @pre The interval spans less than one 32-bit cycle-counter wrap.
    */
   void record(uint32_t begin, uint32_t end) {
-    counter.cycles += static_cast<uint32_t>(end - begin);
-    ++counter.count;
+    if (scope.counter) {
+      scope.counter->cycles += static_cast<uint32_t>(end - begin);
+      ++scope.counter->count;
+    }
   }
 
   SampledCycleScope(const SampledCycleScope &) = delete;

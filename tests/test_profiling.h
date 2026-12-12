@@ -886,6 +886,29 @@ inline void test_sampled_counter_retirement() {
     HS_EXPECT_TRUE(child.parent == nullptr);
   }
   HS_EXPECT_EQ(child.count, 1u);
+
+  hs::CycleCounter sibling("prof_retired_sibling");
+  retiring.emplace("prof_retired_nested");
+  {
+    hs::SampledCycleScope sampled(*retiring);
+    {
+      hs::CycleScope nested(child);
+      retiring.reset();
+    }
+    hs::CycleScope fresh(sibling);
+    HS_EXPECT_TRUE(sibling.parent == nullptr);
+  }
+  hs::CycleCounter after("prof_retired_after");
+  retiring.emplace("prof_retired_timed");
+  {
+    hs::CycleScope timed(*retiring);
+    {
+      hs::SampledCycleScope nested(child);
+      retiring.reset();
+    }
+    hs::CycleScope fresh(after);
+    HS_EXPECT_TRUE(after.parent == nullptr);
+  }
 }
 
 /** @brief Frame gating excludes exactly the requested initial renders. */
