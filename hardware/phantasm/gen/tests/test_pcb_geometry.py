@@ -187,8 +187,7 @@ class IdStrapSilkscreenTests(unittest.TestCase):
                      if sexp.val(node, "layer")[0] == "B.SilkS"]
             with self.subTest(board=path.name):
                 self.assertIn(expected, texts)
-                if path != ROUTED:
-                    self.assertIn("ID  ID0   ID1   ROLE(N4)", texts)
+                self.assertIn("ID  ID0   ID1   ROLE(N4)", texts)
 
 
 class RotationPolicyTests(unittest.TestCase):
