@@ -1842,6 +1842,15 @@ inline void test_pullback_hard_edge_kernels() {
 
   Pullback::ProjectionProvenance provenance{};
   using Pullback::ProjectionCoverage::edge_fade;
+  const auto forward =
+      Pullback::Projection::cubed_sphere(math::X_AXIS, 1.0f, 0.0f, false, 1.0f);
+  const auto reverse = Pullback::Projection::cubed_sphere(math::X_AXIS, 1.0f,
+                                                          0.0f, false, -1.0f);
+  HS_EXPECT_EQ(reverse.coords.re, -forward.coords.re);
+  HS_EXPECT_EQ(reverse.coords.im, -forward.coords.im);
+  HS_EXPECT_EQ(reverse.provenance.fade_edge_distance,
+               forward.provenance.fade_edge_distance);
+  HS_EXPECT_EQ(edge_fade(reverse.provenance, 0.1f), 1.0f);
   provenance.fade_edge_distance = 0.25f;
   HS_EXPECT_NEAR(edge_fade(provenance, 0.5f), 0.5f, 1e-6f);
   HS_EXPECT_EQ(edge_fade(provenance, 0.0f), 1.0f);

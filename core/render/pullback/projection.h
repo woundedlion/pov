@@ -547,7 +547,7 @@ cubed_sphere(const math::Vector &input, float meridian_cos, float meridian_sin,
            .component_id = 0,
            .boundary_flags =
                projections::projection_boundary(ProjectionBoundary::CUT),
-           .fade_edge_distance = fmaxf(0.0f, edge_dist) * coordinate_scale,
+           .fade_edge_distance = fabsf(edge_dist * coordinate_scale),
            .value_weight = 1.0f,
            .flags = 0,
            .traits = projections::projection_traits(
