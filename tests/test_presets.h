@@ -274,6 +274,10 @@ struct SaturatedPresetEffect
   void cancel() { parameter_written(); }
   void step_events(Canvas &canvas) { timeline.step(canvas); }
   void set_value(float value) { params.value = value; }
+  void add_timer(int &ticks) {
+    timeline.add(0, Animation::PeriodicTimer(1, [&ticks](Canvas &) { ++ticks; },
+                                             {.repeat = true}));
+  }
   void progress(float value) { run_transition(value); }
   uint16_t elapsed() const { return transition.elapsed_frames; }
 
@@ -584,6 +588,20 @@ inline void test_cancelled_crossfade_event_cannot_step_replacement() {
   HS_EXPECT_TRUE(effect.attempt());
   effect.step_events(canvas);
   HS_EXPECT_EQ(effect.elapsed(), uint16_t{1});
+
+  int ticks = 0;
+  effect.add_timer(ticks);
+  for (int i = 0; i <= Timeline::MAX_EVENTS; ++i)
+    HS_EXPECT_TRUE(effect.start_document_transition(0, 1));
+  HS_EXPECT_EQ(Timeline::event_count(), 2);
+  for (uint16_t frame = 1; frame <= 4; ++frame) {
+    effect.step_events(canvas);
+    HS_EXPECT_EQ(effect.elapsed(), frame);
+  }
+  HS_EXPECT_FALSE(effect.blending());
+  HS_EXPECT_EQ(effect.value(), 2.0f);
+  HS_EXPECT_EQ(Timeline::event_count(), 1);
+  HS_EXPECT_EQ(ticks, 4);
 }
 
 inline void test_preset_crossfade_rejects_rearming() {

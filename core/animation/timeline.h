@@ -339,6 +339,31 @@ public:
     return ptr;
   }
 
+  /** @brief Discards unpinned events between steps without invoking completion.
+   * @param owner Non-null lifetime token.
+   * @return False during step or if removal would invalidate a pinned address. */
+  bool discard_unpinned(const void *owner) {
+    if (stepping || !owner)
+      return false;
+    int first = 0;
+    while (first < global_timeline_num_events &&
+           global_timeline_events[first].owner != owner)
+      ++first;
+    for (int i = first; i < global_timeline_num_events; ++i)
+      if (global_timeline_events[i].pinned)
+        return false;
+    int write = first;
+    for (int i = first; i < global_timeline_num_events; ++i) {
+      auto &event = global_timeline_events[i];
+      if (event.owner == owner)
+        event.destroy();
+      else
+        event.move_into(global_timeline_events[write++]);
+    }
+    global_timeline_num_events = write;
+    return true;
+  }
+
   /**
    * @brief Cancels every event bound to the retiring lifetime owner.
    * @details Later ownerless pinned events are exempt from the predecessor

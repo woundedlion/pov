@@ -178,7 +178,8 @@ public:
         to != (from + 1) % authored_preset_count() ||
         Segue::Preset::frames(preset_departure(from)) == 0)
       return false;
-    if (!this->selectPreset(from) || !advance_preset())
+    if (!timeline.discard_unpinned(&transition.serial) ||
+        !this->selectPreset(from) || !advance_preset())
       return false;
     this->setAnimationsPaused(false);
     return true;
@@ -416,15 +417,16 @@ protected:
             return false;
         const auto *lerp = std::get_if<Segue::Preset::Lerp>(&departure);
         const uint16_t transition_serial = transition.serial + 1;
-        if (timeline.add_get(
-                0,
-                Animation::Progress(
-                    [this, transition_serial](float progress) {
-                      if (transition.serial == transition_serial)
-                        run_transition(progress);
-                    },
-                    frames, lerp ? lerp->easing : math::ease_linear),
-                Timeline::Pin::UNPINNED, &anims_paused) == nullptr) {
+        if (timeline.add_get(0,
+                             Animation::Progress(
+                                 [this, transition_serial](float progress) {
+                                   if (transition.serial == transition_serial)
+                                     run_transition(progress);
+                                 },
+                                 frames,
+                                 lerp ? lerp->easing : math::ease_linear),
+                             Timeline::Pin::UNPINNED, &anims_paused,
+                             &transition.serial) == nullptr) {
           preset_dwell_remaining = Derived::PRESET_DWELL_FRAMES;
           return false;
         }
