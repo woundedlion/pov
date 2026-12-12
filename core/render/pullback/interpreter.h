@@ -1181,10 +1181,11 @@ private:
     return source_morph.index == previous_source_morph.index &&
            source_morph.time.duration == previous_source_morph.time.duration &&
            source_morph.time.sine == previous_source_morph.time.sine &&
-           (source_morph.time.evaluation ==
-                previous_source_morph.time.evaluation ||
-            source_morph.time.evaluation - 1 ==
-                previous_source_morph.time.evaluation) &&
+           source_morph.time.evaluation >=
+               previous_source_morph.time.evaluation &&
+           source_morph.time.evaluation -
+                   previous_source_morph.time.evaluation <=
+               1 &&
            same_source_fields(op, source_morph.from.data(),
                               previous_source_morph.from.data()) &&
            same_source_fields(op, source_morph.to.data(),

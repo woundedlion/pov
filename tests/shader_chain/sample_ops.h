@@ -1257,6 +1257,23 @@ template <typename Source> void check_tessellation_endpoint_fields() {
       {.evaluation = 3, .duration = 4, .sine = true, .snap = true});
   HS_EXPECT_FALSE(program.history_continuous());
 
+  const auto seek = [&](uint32_t evaluation) {
+    program.set_source_morph(1, &from, &to,
+                             {.evaluation = evaluation,
+                              .duration = UINT32_MAX,
+                              .sine = true,
+                              .snap = false});
+  };
+  seek(UINT32_MAX - 1);
+  program.prepare(ctx);
+  program.capture_history();
+  seek(UINT32_MAX);
+  HS_EXPECT_TRUE(program.history_continuous());
+  program.prepare(ctx);
+  program.capture_history();
+  seek(0);
+  HS_EXPECT_FALSE(program.history_continuous());
+
   program.set_source_morph(
       1, &from, &from,
       {.evaluation = 2, .duration = 4, .sine = true, .snap = false});
