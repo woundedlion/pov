@@ -454,12 +454,13 @@ class BoardSelection(unittest.TestCase):
         self.assertFalse((self.lock_dir("COM3") / "info").exists())
 
     def test_force_preserves_retake_during_holder_description(self):
-        self.hold("COM3")
-        self.hold("COM4")
-        script = ('_hs_holder_desc() { if grep -q "^token=peer$" "$1/info"; then '
-                  'echo "token=peerB" > "$1/info"; fi; }; '
+        self.lock_dir("COM3").mkdir()
+        (self.lock_dir("COM3") / "info").write_bytes(b"token=peer\n")
+        script = ('_hs_lock_is_stale() { return 1; }; '
+                  '_hs_try_claim() { [ ! -d "$1" ]; }; '
+                  '_hs_holder_desc() { echo "token=peerB" > "$1/info"; }; '
                   'hs_device_acquire E profile 60')
-        result = run_lock(script, self.base, env={"HS_DEVICE_FORCE": "1"})
+        result = run_lock(script, self.base, ports=("COM3",), env={"HS_DEVICE_FORCE": "1"})
         self.assertEqual(result.returncode, 1)
         self.assertEqual((self.lock_dir("COM3") / "info").read_text().strip(),
                          "token=peerB")
@@ -479,6 +480,16 @@ class BoardSelection(unittest.TestCase):
         self.assertEqual(result.returncode, 1)
         self.assertIn("no Teensy is enumerated", result.stderr)
         self.assertEqual(list(self.base.parent.glob("lock*.d")), [])
+
+    def test_short_wait_caps_empty_and_busy_polls(self):
+        script = ('_hs_try_claim() { return 1; }; _hs_lock_is_stale() { return 1; }; '
+                  'hs_device_status() { return 1; }; sleep() { echo "sleep=$1"; }; '
+                  'hs_device_acquire E profile 60')
+        for ports in ((), ("COM3",)):
+            with self.subTest(ports=ports):
+                result = run_lock(script, self.base, ports=ports, env={"HS_DEVICE_WAIT": "1"})
+                self.assertEqual(result.returncode, 1)
+                self.assertEqual(result.stdout.strip(), "sleep=1")
 
     def test_wait_reenumerates_a_board_after_it_appears(self):
         ready = self.base.parent / "ready"
@@ -823,7 +834,7 @@ class PinnedPortReenumeration(unittest.TestCase):
         """Acquire pinned to COM4; the peer releases on sleep #release_after."""
         release = (f'[ "$s" -lt {release_after} ] || rm -rf "{self.peer.as_posix()}"; '
                    if release_after else "")
-        script = (f's=0; sleep() {{ s=$((s + 1)); {release}}}; '
+        script = (f's=0; sleep() {{ s=$((s + 1)); echo "sleep=$1"; {release}}}; '
                   'hs_device_acquire E profile 60; rc=$?; '
                   'echo "RC=$rc SLEEPS=$s PORT=$HS_DEVICE_PORT"; hs_device_release; exit "$rc"')
         return run_lock(script, self.base, ports=None, pnp=pnp,
@@ -864,16 +875,19 @@ class PinnedPortReenumeration(unittest.TestCase):
     def test_known_board_that_never_returns_fails_after_the_grace(self):
         self.hold_com4()
         self.enumerate_com4_except("all")
-        r = self.acquire(HS_DEVICE_WAIT="3600", HS_DEVICE_ABSENT_GRACE="15")
+        r = self.acquire(HS_DEVICE_WAIT="3600", HS_DEVICE_ABSENT_GRACE="12")
         self.assertEqual(r.returncode, 1)
         self.assertIn("RC=1 SLEEPS=3 ", r.stdout)
-        self.assertIn("stayed off the port list for 15s", r.stderr)
+        self.assertIn("sleep=2", r.stdout)
+        self.assertIn("stayed off the port list for 12s", r.stderr)
         self.assertIn("token=peer", (self.peer / "info").read_text())
 
     def test_absent_board_fails_when_the_wait_runs_out_first(self):
         self.hold_com4()
         self.enumerate_com4_except("all")
-        r = self.acquire(HS_DEVICE_WAIT="10")
+        r = self.acquire(HS_DEVICE_WAIT="6")
+        self.assertIn("sleep=1", r.stdout)
+        self.assertIn("stayed off the port list for 6s", r.stderr)
         self.assertEqual(r.returncode, 1)
         self.assertIn("RC=1 SLEEPS=2 ", r.stdout)
 
@@ -903,10 +917,11 @@ class PinnedPortReenumeration(unittest.TestCase):
     def test_board_stuck_in_halfkay_fails_after_the_grace(self):
         self.enumerate_com4_except("all")
         r = self.acquire(pnp=(HALFKAY,), HS_DEVICE_WAIT="3600",
-                         HS_DEVICE_ABSENT_GRACE="15")
+                         HS_DEVICE_ABSENT_GRACE="12")
         self.assertEqual(r.returncode, 1)
         self.assertIn("RC=1 SLEEPS=3 ", r.stdout)
-        self.assertIn("stayed off the port list for 15s", r.stderr)
+        self.assertIn("sleep=2", r.stdout)
+        self.assertIn("stayed off the port list for 12s", r.stderr)
         self.assertEqual(list(self.root.glob("lock-*.d")), [])
 
     def test_halfkay_wait_is_bounded_by_a_shorter_device_wait(self):

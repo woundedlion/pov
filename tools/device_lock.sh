@@ -254,7 +254,11 @@ _hs_try_claim() {
 hs_device_acquire() {
   local effect=$1 env=$2 eta=$3
   local waited=0 wait_for=${HS_DEVICE_WAIT:-0} forced=0 p port d
-  local pin=${HS_TEENSY_PORT:-} pin_seen="" transit="" absent=0
+  local pin=${HS_TEENSY_PORT:-} pin_seen="" transit="" absent=0 interval
+  local grace=$HS_DEVICE_ABSENT_GRACE
+  [[ $wait_for =~ ^[0-9]+$ && $grace =~ ^[0-9]+$ ]] || return 2
+  wait_for=$((10#$wait_for))
+  grace=$((10#$grace))
   _hs_resolve_python || return 2
   local root; root=$(dirname "$(_hs_lock_base)")
   if [ ! -d "$root" ]; then
@@ -272,6 +276,8 @@ hs_device_acquire() {
         tolerate=1
       fi
     fi
+    interval=$((wait_for - waited))
+    [ "$interval" -le 5 ] || interval=5
     ports=$(_HS_PIN_QUIET=$quiet hs_device_ports) || rc=$?
     if [ "$rc" -eq 1 ] && [ -n "$quiet" ] && [ -z "$tolerate" ]; then
       if ! transit=$(hs_device_pin_transit "$pin"); then
@@ -283,7 +289,7 @@ hs_device_acquire() {
       tolerate=1
     fi
     if [ "$rc" -eq 1 ] && [ -n "$tolerate" ]; then
-      if [ "$absent" -ge "$HS_DEVICE_ABSENT_GRACE" ] || [ "$waited" -ge "$wait_for" ]; then
+      if [ "$absent" -ge "$grace" ] || [ "$waited" -ge "$wait_for" ]; then
         echo "device: HS_TEENSY_PORT=$pin stayed off the port list for ${absent}s." >&2
         echo "Replug that board, or unset HS_TEENSY_PORT to claim a free one." >&2
         return 1
@@ -295,7 +301,8 @@ hs_device_acquire() {
           echo "device: $pin dropped off the port list; waiting for it to return" >&2
         fi
       fi
-      sleep 5; waited=$((waited + 5)); absent=$((absent + 5)); continue
+      [ "$interval" -le "$((grace - absent))" ] || interval=$((grace - absent))
+      sleep "$interval"; waited=$((waited + interval)); absent=$((absent + interval)); continue
     fi
     [ "$rc" -eq 0 ] || return "$rc"
     absent=0
@@ -303,7 +310,7 @@ hs_device_acquire() {
     if [ -z "$ports" ]; then
       if [ "$wait_for" -gt 0 ] && [ "$waited" -lt "$wait_for" ]; then
         [ "$waited" -ne 0 ] || echo "device: waiting for a Teensy to enumerate" >&2
-        sleep 5; waited=$((waited + 5)); continue
+        sleep "$interval"; waited=$((waited + interval)); continue
       fi
       echo "device: no Teensy is enumerated; attach/replug the board" >&2
       return 1
@@ -358,7 +365,7 @@ hs_device_acquire() {
         echo "ALL DEVICES BUSY — waiting up to ${wait_for}s" >&2
         hs_device_status >&2 || :
       fi
-      sleep 5; waited=$((waited + 5)); continue
+      sleep "$interval"; waited=$((waited + interval)); continue
     fi
     echo "ALL DEVICES BUSY:" >&2
     hs_device_status >&2 || :
