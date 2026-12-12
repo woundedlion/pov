@@ -4037,8 +4037,8 @@ private:
     const uint16_t total_nodes = static_cast<uint16_t>(total_hops + 1u);
     const uint16_t slot = reserve_steered_block(
         p, launch.start_q8, serial, launch.generation, launch.energy,
-        launch.root_hue, total_nodes, launch.can_apical_split,
-        launch.is_relay_leader, launch.parent);
+        launch.root_hue, launch.speed_scale, total_nodes,
+        launch.can_apical_split, launch.is_relay_leader, launch.parent);
     if (slot == 0xFFFFu) {
       free_tip(tip_idx);
       ++stats_data.dropped_spawns;
@@ -4111,8 +4111,8 @@ private:
 
   HS_FLASH_MEMBER uint16_t reserve_steered_block(
       const math::Vector &start_p, uint32_t base_q8, uint32_t serial,
-      uint8_t generation, float energy, float root_hue, uint16_t total_nodes,
-      bool can_apical, bool is_relay, ParentLink parent) {
+      uint8_t generation, float energy, float root_hue, float speed_scale,
+      uint16_t total_nodes, bool can_apical, bool is_relay, ParentLink parent) {
     const uint8_t run_cap = run_node_cap();
     const uint8_t num_runs = static_cast<uint8_t>(std::min<uint16_t>(
         BRANCH_MAX_BLOCK_RUNS,
@@ -4172,7 +4172,7 @@ private:
                       parent);
     blk->end_time = base_q8 + run_life_q8(*blk, generation);
 
-    const uint32_t max_hop_q8 = hop_arc_to_q8(BRANCH_MAX_ARC_STEP, 0.0f);
+    const uint32_t max_hop_q8 = hop_arc_to_q8(BRANCH_MAX_ARC_STEP, speed_scale);
     const uint8_t t_code = detail::choose_time_unit_code(max_hop_q8);
     const uint8_t e_u8 = quantize_unit_u8(energy);
     auto *runs = reinterpret_cast<BranchRunHeader *>(blk_ptr +
@@ -4482,23 +4482,35 @@ private:
     }
 
     BranchRunHeader &rh = mutable_run_header(*blk, tip.run_index);
-    const uint32_t unit = rh.time_unit_q8();
+    uint32_t unit = rh.time_unit_q8();
     const uint32_t start_q8 = blk->base_time + rh.start_offset;
     const uint32_t cum = tip.path_time_q8 - start_q8;
     const size_t base_off = run_payload_offset(*blk, tip.run_index);
     const RunNodes nodes = run_nodes(*blk, base_off);
     const size_t node_off = static_cast<size_t>(nodes.base - blk_ptr);
     const size_t node_sz = nodes.stride;
-    const uint32_t prev_units = hop_units_sum(nodes, rh.node_count);
+    uint32_t prev_units = hop_units_sum(nodes, rh.node_count);
 
     uint32_t target_units = (cum + (unit >> 1u)) / unit;
-    if (target_units < prev_units)
-      target_units = prev_units;
-    uint32_t hop_units = target_units - prev_units;
-    if (hop_units > 255u) {
-      hop_units = 255u;
-      target_units = prev_units + 255u;
+    if (target_units > prev_units + 255u) {
+      // A live speed edit can exceed the original run's hop budget.
+      const uint32_t delta = cum - prev_units * unit;
+      rh.time_unit_code = detail::choose_time_unit_code(delta);
+      const uint32_t old_unit = unit;
+      unit = rh.time_unit_q8();
+      uint32_t elapsed = 0u;
+      prev_units = 0u;
+      for (uint8_t i = 0; i < rh.node_count; ++i) {
+        elapsed += nodes.hop(i) * old_unit;
+        const uint32_t rounded = (elapsed + (unit >> 1u)) / unit;
+        blk_ptr[node_off + i * node_sz + offsetof(BranchPlotNode, hop_units)] =
+            static_cast<uint8_t>(rounded - prev_units);
+        prev_units = rounded;
+      }
+      target_units = (cum + (unit >> 1u)) / unit;
     }
+    target_units = std::clamp(target_units, prev_units, prev_units + 255u);
+    const uint32_t hop_units = target_units - prev_units;
     const uint32_t decoded_birth = start_q8 + target_units * unit;
     const uint32_t death_q8 = decoded_birth + run_life_q8(*blk, tip.generation);
     if (death_q8 > blk->end_time)

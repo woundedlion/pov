@@ -735,7 +735,8 @@ inline void test_scan_branch_forest_gates_second_member_birth() {
   ScratchScope persist_scope(persistent_arena);
   auto *forest = persistent_arena.make<FX::Forest>();
   forest->init(persistent_arena, 16.0f);
-  const auto params = FX::ROMANESCO_PARAMS;
+  auto params = FX::ROMANESCO_PARAMS;
+  params.growth_speed = 8.0f;
   forest->regrow(params);
   forest->advance(1.0f);
 

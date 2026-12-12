@@ -218,36 +218,89 @@ inline void test_fast_hops_accumulate_at_unit_precision() {
   HS_EXPECT_GT(cumulative, start);
 }
 
-/** @brief Steered node births stay within a quarter frame of the tip clock. */
+/** @brief Steered Scan member births follow the analytic tip clock. */
 inline void test_steered_births_track_tip_time() {
+  OwnedSim<ForkFestFixture::Forest> owned(ForkFestFixture::FOREST_ALLOC_BYTES +
+                                          256u);
+  auto &sim = *owned.sim;
+  for (auto params :
+       {ForkFestFixture::TENDRILS_PARAMS, ForkFestFixture::ROMANESCO_PARAMS,
+        ForkFestFixture::MYCELIUM_PARAMS}) {
+    params.stroke = BranchStroke::SCAN;
+    sim.regrow(params);
+    int observed = 0;
+    std::array<uint32_t, Animation::BRANCH_PLOT_RUN_NODES> births{};
+    for (int frame = 0; frame < 64; ++frame) {
+      sim.advance(1.0f);
+      for (const BranchTip &tip : sim.tip_pool()) {
+        if (!tip.active() || !tip.growing())
+          continue;
+        const auto *block = sim.block_by_slot(
+            tip.block_slot, sim.handle(tip.block_slot).generation);
+        HS_EXPECT_TRUE(block);
+        if (!block)
+          continue;
+        const auto &run = sim.run_header(*block, tip.run_index);
+        if (run.node_count < 2u)
+          continue;
+        sim.decode_run_births(*block, tip.run_index, births.data());
+        const int32_t error = static_cast<int32_t>(births[run.node_count - 1u] -
+                                                   tip.path_time_q8);
+        HS_EXPECT_LE(std::abs(error), 1);
+        ++observed;
+      }
+      for (auto *block = sim.first_block(); block;
+           block = sim.next_block(block)) {
+        if (!block->is_live())
+          continue;
+        for (uint8_t r = block->retired_count; r < block->run_count; ++r) {
+          const auto &run = sim.run_header(*block, r);
+          sim.decode_run_births(*block, r, births.data());
+          uint32_t previous = sim.run_start_q8(*block, run);
+          for (uint8_t i = run.owns_first() ? 1u : 0u; i < run.node_count;
+               ++i) {
+            if (sim.read_plot_node(*block, r, i).member_end()) {
+              HS_EXPECT_GT(births[i], previous);
+              previous = births[i];
+            }
+          }
+        }
+      }
+    }
+    HS_EXPECT_GE(observed, 16);
+  }
+}
+
+/** @brief Slowing an active chain widens its packed hops without clipping time. */
+inline void test_steered_speed_edit() {
   OwnedSim<TestSim> owned;
   auto &sim = *owned.sim;
-  sim.regrow(ForkFestFixture::TENDRILS_PARAMS);
-
+  auto params = ForkFestFixture::TENDRILS_PARAMS;
+  params.stroke = BranchStroke::SCAN;
+  sim.regrow(params);
+  sim.advance(1.0f);
+  params.growth_speed = 0.05f;
+  sim.set_params(params);
+  sim.advance(1.0f);
   int observed = 0;
-  std::array<uint32_t, Animation::BRANCH_PLOT_RUN_NODES> births{};
-  for (int frame = 0; frame < 16; ++frame) {
-    sim.advance(1.0f);
-    for (const BranchTip &tip : sim.tip_pool()) {
-      if (!tip.active() || !tip.growing())
-        continue;
-      const auto *block = sim.block_by_slot(
-          tip.block_slot, sim.handle(tip.block_slot).generation);
-      HS_EXPECT_TRUE(block);
-      if (!block)
-        continue;
-      const auto &run = sim.run_header(*block, tip.run_index);
-      if (run.node_count < 2u)
-        continue;
-      sim.decode_run_births(*block, tip.run_index, births.data());
-      const int32_t error =
-          static_cast<int32_t>(births[run.node_count - 1u] - tip.path_time_q8);
-      HS_EXPECT_LE(std::abs(error),
-                   static_cast<int32_t>(BRANCH_TIME_SCALE / 4u));
-      ++observed;
-    }
+  for (const BranchTip &tip : sim.tip_pool()) {
+    if (!tip.active() || !tip.growing())
+      continue;
+    const auto *block = sim.block_by_slot(
+        tip.block_slot, sim.handle(tip.block_slot).generation);
+    HS_EXPECT_TRUE(block);
+    if (!block)
+      continue;
+    const auto &run = sim.run_header(*block, tip.run_index);
+    std::array<uint32_t, Animation::BRANCH_PLOT_RUN_NODES> births{};
+    sim.decode_run_births(*block, tip.run_index, births.data());
+    const int32_t error =
+        static_cast<int32_t>(births[run.node_count - 1u] - tip.path_time_q8);
+    HS_EXPECT_LE(std::abs(error),
+                 static_cast<int32_t>(run.time_unit_q8() / 2u));
+    ++observed;
   }
-  HS_EXPECT_GE(observed, 16);
+  HS_EXPECT_GT(observed, 0);
 }
 
 /** @brief Steered chains seal before opening an unrepresentable continuation. */
@@ -1347,6 +1400,7 @@ inline int run_branch_growth_tests() {
   HS_RUN(test_event_total_order);
   HS_RUN(test_fast_hops_accumulate_at_unit_precision);
   HS_RUN(test_steered_births_track_tip_time);
+  HS_RUN(test_steered_speed_edit);
   HS_RUN(test_steered_continuation_stops_at_time_limit);
   HS_RUN(test_noise_field_contracts);
   HS_RUN(test_regrow_resets_noise_phase_mapping);
