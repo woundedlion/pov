@@ -9,6 +9,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include <optional>
 #include <utility>
 #include "core/memory.h"
 #include "tests/test_fixture.h"
@@ -650,6 +651,19 @@ inline void test_arena_reset_hook_dispatch_and_unlink() {
   }
   ArenaResetHook::run_all();
   HS_EXPECT_EQ(outer_calls, 3);
+  HS_EXPECT_EQ(inner_calls, 1);
+
+  static std::optional<ArenaResetHook> self;
+  static std::optional<ArenaResetHook> pending;
+  ArenaResetHook survivor(bump_outer);
+  pending.emplace(bump_inner);
+  self.emplace([] {
+    self.reset();
+    pending.reset();
+  });
+  ArenaResetHook::run_all();
+  HS_EXPECT_TRUE(!self && !pending);
+  HS_EXPECT_EQ(outer_calls, 4);
   HS_EXPECT_EQ(inner_calls, 1);
 }
 

@@ -594,6 +594,9 @@ struct ArenaResetHook {
     for (ArenaResetHook **p = &head; *p; p = &(*p)->next) {
       if (*p == this) {
         *p = next;
+        for (Cursor *cursor = dispatch; cursor; cursor = cursor->outer)
+          if (cursor->pending == this)
+            cursor->pending = next;
         return;
       }
     }
@@ -610,11 +613,23 @@ struct ArenaResetHook {
 
   /** @brief Runs every registered hook. */
   HS_FLASH_MEMBER static void run_all() {
-    for (const ArenaResetHook *h = head; h; h = h->next)
-      h->handler();
+    Cursor cursor;
+    while (cursor.pending) {
+      Handler handler = cursor.pending->handler;
+      cursor.pending = cursor.pending->next;
+      handler();
+    }
   }
 
 private:
+  struct Cursor {
+    ArenaResetHook *pending = head;
+    Cursor *outer = dispatch;
+    Cursor() { dispatch = this; }
+    ~Cursor() { dispatch = outer; }
+  };
+  static inline Cursor *dispatch = nullptr;
+
   static inline ArenaResetHook *head =
       nullptr; /**< Head of the intrusive registry list. */
 };
