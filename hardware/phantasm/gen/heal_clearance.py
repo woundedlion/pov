@@ -21,9 +21,7 @@ import os
 import sys
 from pathlib import Path
 
-from constraints import (DEFAULT_CLASS_MINIMUMS, RULE_MINIMUMS,
-                         UNPLACED_DEFAULT_CLASS, UNPLACED_RULES,
-                         apply_project_floors, rule_shortfalls)
+from constraints import apply_project_floors, project_floors, rule_shortfalls
 from kicad_common import atomic_write_text, is_manifested
 
 OUT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -35,27 +33,13 @@ def project_files(paths=()):
     return sorted(p for p in candidates if not is_manifested(p))
 
 
-def minimums_for(project):
-    """The (rule, Default net class) floors the parsed project document must be
-    restored to; unplaced projects get the wider Quilter floors."""
-    if not isinstance(project, dict):
-        raise ValueError("project must be a JSON object")
-    text_variables = project.get("text_variables", {})
-    if not isinstance(text_variables, dict):
-        raise ValueError("text_variables must be a JSON object")
-    if text_variables.get("PHANTASM_LAYOUT") == "unplaced":
-        return UNPLACED_RULES, UNPLACED_DEFAULT_CLASS
-    return RULE_MINIMUMS, DEFAULT_CLASS_MINIMUMS
-
-
-
 def heal_project(p, dry_run=False):
     with open(p, encoding="utf-8") as project_file:
         d = json.load(project_file)
         # Rewrite in the file's own convention; a mixed file gets the repo's.
         seen = project_file.newlines
         newline = seen if isinstance(seen, str) else "\n"
-    rule_minimums, class_minimums = minimums_for(d)
+    rule_minimums, class_minimums = project_floors(d)
     changes = rule_shortfalls(d, rule_minimums, class_minimums)
 
     if changes:

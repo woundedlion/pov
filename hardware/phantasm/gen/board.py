@@ -14,9 +14,9 @@ import json
 import os
 import builder as B
 import sexp
-from constraints import (DEFAULT_CLASS_MINIMUMS, NEW_LAYOUT_RULES, REQUIRED_SEVERITIES,
-                         RULE_MINIMUMS, UNPLACED_DEFAULT_CLASS, UNPLACED_RULES,
-                         apply_project_floors)
+from constraints import (DEFAULT_CLASS_MINIMUMS, LAYOUT_VARIABLE, NEW_LAYOUT_RULES,
+                         REQUIRED_SEVERITIES, RULE_MINIMUMS, UNPLACED_LAYOUT,
+                         apply_project_floors, project_floors, project_text_variables)
 from kicad_common import F, atomic_write_text
 from kicad_common import require_writable, reset_uid_sequence
 from revision_policy import (DEFAULT_OUT, DEFAULT_SCH, GENERATION_REVISIONS,
@@ -70,16 +70,16 @@ def project_text(path, root_uuid="", unplaced=None):
             project = json.load(file)
     else:
         project = json.loads(project_seed(root_uuid))
+    variables = project_text_variables(project)
     project.setdefault("meta", {})["filename"] = os.path.basename(path)
     if root_uuid:
         sheets = [entry for entry in project.get("sheets", []) if entry[1] != "Root"]
         project["sheets"] = [[root_uuid, "Root"], *sheets]
     if unplaced is None:
-        unplaced = project.get("text_variables", {}).get("PHANTASM_LAYOUT") == "unplaced"
-    project.setdefault("text_variables", {})["PHANTASM_LAYOUT"] = (
-        "unplaced" if unplaced else "placed")
-    apply_project_floors(project, UNPLACED_RULES if unplaced else RULE_MINIMUMS,
-                         UNPLACED_DEFAULT_CLASS if unplaced else DEFAULT_CLASS_MINIMUMS)
+        unplaced = variables.get(LAYOUT_VARIABLE) == UNPLACED_LAYOUT
+    variables[LAYOUT_VARIABLE] = UNPLACED_LAYOUT if unplaced else "placed"
+    project["text_variables"] = variables
+    apply_project_floors(project, *project_floors(project))
     return json.dumps(project, indent=2) + "\n"
 
 

@@ -112,6 +112,27 @@ def _project_object(value, field):
     return value
 
 
+LAYOUT_VARIABLE = "PHANTASM_LAYOUT"
+UNPLACED_LAYOUT = "unplaced"
+
+
+def project_text_variables(project):
+    """Return the project's text variables, defaulting to an empty mapping."""
+    if not isinstance(project, dict):
+        raise ValueError("project must be a JSON object")
+    variables = project.get("text_variables", {})
+    if not isinstance(variables, dict):
+        raise ValueError("text_variables must be a JSON object")
+    return variables
+
+
+def project_floors(project):
+    """Return the rule and default net-class floors for the project layout."""
+    if project_text_variables(project).get(LAYOUT_VARIABLE) == UNPLACED_LAYOUT:
+        return UNPLACED_RULES, UNPLACED_DEFAULT_CLASS
+    return RULE_MINIMUMS, DEFAULT_CLASS_MINIMUMS
+
+
 def rule_checks(d, rule_minimums, class_minimums):
     """Every fabrication floor and severity checked on project document d.
 
