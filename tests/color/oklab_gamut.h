@@ -802,6 +802,12 @@ inline void test_oklch_to_pixel_holds_hue_out_of_gamut() {
  *          approximation error stays under 2e-3.
  */
 inline void test_hue_cos_sin_matches_libm() {
+  for (float turns : {8388609.0f, -8388609.0f, 16777215.0f, -16777215.0f}) {
+    float cosine, sine;
+    hue_cos_sin(turns, cosine, sine);
+    HS_EXPECT_EQ(cosine, 1.0f);
+    HS_EXPECT_EQ(sine, 0.0f);
+  }
   for (int i = -192; i <= 384; ++i) {
     HS_CONTEXT("turn 192ths", i);
     const float turns = i / 192.0f + 0.0013f;
