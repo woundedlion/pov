@@ -1213,7 +1213,7 @@ private:
           }
           for (int x = x0; x < x1; ++x)
             visit(face, x, y,
-                  std::span<const uint16_t>(row + begin[x] - begin[x0],
+                  std::span<const uint16_t>(row + (begin[x] - begin[x0]),
                                             begin[x + 1] - begin[x]));
           x0 = x1;
         }

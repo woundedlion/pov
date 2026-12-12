@@ -596,6 +596,16 @@ inline void test_shader_chain_tiling_tables_match_exhaustive_scan() {
     HS_EXPECT_TRUE(std::ranges::equal(view.narrow.cells, expected.cells));
     HS_EXPECT_TRUE(
         std::ranges::equal(view.narrow.candidates, expected.candidates));
+    if (solid == static_cast<unsigned>(Solids::BaseMesh::OCTAHEDRON)) {
+      alignas(uint16_t) uint8_t storage[124];
+      Arena rows(storage, sizeof(storage));
+      const auto split =
+          SphereTilingGeometry::build(solid, arenas->block, arenas->scratch_a,
+                                      rows, Indices::COARSE)
+              .edge_view();
+      HS_EXPECT_TRUE(std::ranges::equal(split.offsets, expected.offsets));
+      HS_EXPECT_TRUE(std::ranges::equal(split.candidate_ids, expected.ids));
+    }
     const auto wide = arenas->build(solid, Indices::COARSE).edge_view();
     HS_EXPECT_TRUE(std::ranges::equal(wide.offsets, expected.offsets));
     HS_EXPECT_TRUE(std::ranges::equal(wide.candidate_ids, expected.ids));
