@@ -669,11 +669,22 @@ def bridge_method_issues(text: str, bindings: dict[str, str]) -> list[Issue]:
     return issues
 
 
+def effect_header_count(entries: set[PurePosixPath]) -> int:
+    """Counts headers directly under the effects directory."""
+    return sum(entry.parent == EFFECTS_DIR and entry.suffix == ".h" for entry in entries)
+
+
+def roster_counts(roster: set[str], playlist: set[str], products: set[str]) -> dict[str, int]:
+    """Maps each documented roster to its size."""
+    return {"HS_EFFECT_LIST": len(roster),
+            _PLAYLIST: len(playlist),
+            "HS_SHADER_PRODUCT_GROUP": len(products)}
+
+
 def effects_row_issues(text: str, entries: set[PurePosixPath],
                        roster: set[str] | None) -> list[Issue]:
     """Checks the summary row's header and effect counts against the tree."""
-    headers = sum(1 for entry in entries
-                  if entry.parent == EFFECTS_DIR and entry.suffix == ".h")
+    headers = effect_header_count(entries)
     issues = []
     matched = False
     diagram_matched = False
@@ -808,9 +819,7 @@ def roster_claim_issues(sources: dict[PurePosixPath, str], roster: set[str],
         return [Issue(EFFECT_ROSTER_SOURCE.as_posix(), 1,
                       "no HS_SHADER_PRODUCT_GROUP, so every product count "
                       "restated in prose goes unchecked")]
-    counts = {"HS_EFFECT_LIST": len(roster),
-              _PLAYLIST: len(playlist),
-              "HS_SHADER_PRODUCT_GROUP": len(products)}
+    counts = roster_counts(roster, playlist, products)
     issues = []
     for document, pattern, macro, subject in CARDINALITY_CLAIMS:
         expected = counts[macro]

@@ -159,9 +159,10 @@ def source_counts(root: Path) -> dict[str, int]:
     counts = {}
     if header.is_file() and playlist.is_file():
         source = header.read_text(encoding="utf-8")
-        counts = {"HS_EFFECT_LIST": len(dc.effect_roster(source)),
-                  dc.PHANTASM_PLAYLIST_SOURCE.name: len(dc.phantasm_roster(playlist.read_text(encoding="utf-8"))),
-                  "HS_SHADER_PRODUCT_GROUP": len(dc.shader_product_group(source))}
+        counts = dc.roster_counts(
+            dc.effect_roster(source),
+            dc.phantasm_roster(playlist.read_text(encoding="utf-8")),
+            dc.shader_product_group(source))
     return counts
 
 
@@ -171,7 +172,7 @@ def sync_text(relative: PurePosixPath, text: str, entries: set[PurePosixPath],
         text = sync_trees(text, entries, checkouts)
         if counts:
             count = counts["HS_EFFECT_LIST"]
-            headers = sum(entry.parent == dc.EFFECTS_DIR and entry.suffix == ".h" for entry in entries)
+            headers = dc.effect_header_count(entries)
             text = dc.EFFECTS_ROW_RE.sub(lambda match: replace_count(match, {
                 "headers": headers, "effects": count}), text)
             text = dc.EFFECTS_DIAGRAM_RE.sub(lambda match: replace_count(match, {"effects": count}), text)
