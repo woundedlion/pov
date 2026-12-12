@@ -574,7 +574,10 @@ private:
     } else if (content_tracker.commit_pending) {
       // No publish_build mid-window: pending_gen must stay stable from
       // construction-open to commit.
-    } else if (idx != content_tracker.effect_index) {
+    } else if (idx != content_tracker.effect_index ||
+               (protocol_config.effect_count == 1 &&
+                content_tracker.rev_in_effect >=
+                    protocol_config.revolutions_for_effect(idx))) {
       // A shifted frame can pass the checksum, so a live board needs two
       // consecutive beacons naming the same index (spec §6.3.4).
       if (idx != beacon_index_candidate) {

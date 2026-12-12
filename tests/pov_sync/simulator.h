@@ -1081,6 +1081,34 @@ inline void test_sim_drops_and_missed_epoch() {
   HS_EXPECT_FALSE(sim.boards[3].trapped);
 }
 
+/** @brief An expired single-effect visit rejoins after losing the epoch train. */
+inline void test_sim_bench_missed_epoch() {
+  Config cfg = shipping_config(1);
+  cfg.revs_per_effect = 192;
+  const int32_t PPM[2] = {0, 0};
+  Sim sim(cfg, 2, PPM);
+  HS_EXPECT_TRUE(boot_join(sim, cfg));
+  HS_EXPECT_TRUE(to_pre_train(sim, cfg));
+  auto &peer = sim.boards[1];
+  const auto generation = peer.seen_gen;
+  const auto swap = peer.swap_g;
+  peer.drop_from = sim.g;
+  peer.drop_to = sim.g + 7 * REV;
+  sim.run_revs(7.5);
+  HS_EXPECT_EQ(peer.envelope, 0.0f);
+  HS_EXPECT_EQ(peer.seen_gen, generation);
+  HS_EXPECT_TRUE(sim.run_until(
+      [&](Sim &) {
+        return peer.swap_g > swap && peer.envelope > 0.0f && !peer.dark_now;
+      },
+      double(cfg.join_grid_revs) + 2));
+  HS_EXPECT_EQ(peer.seen_gen, generation + 1);
+  HS_EXPECT_EQ(peer.board.telemetry_snapshot().beacon_index_corrections, 1u);
+  HS_EXPECT_EQ(content(peer.board).rev_in_effect,
+               content(sim.boards[0].board).rev_in_effect);
+  HS_EXPECT_FALSE(peer.trapped);
+}
+
 // ── Scenario: mid-show reboot — fail-dark, rejoin at correct effect ─────────
 
 /**
