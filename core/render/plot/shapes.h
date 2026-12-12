@@ -1238,22 +1238,14 @@ private:
     const int num_sides = star.sides;
     HS_CHECK(num_sides >= 1, "Star::sample: num_sides %d < 1", num_sides);
     const math::Basis corner_basis = star.corner_basis();
-    const float outer_radius = star.corner_polar();
-    const float inner_radius = star.inner_polar();
-    const float sin_radius[2] = {sinf(outer_radius), sinf(inner_radius)};
-    const float cos_radius[2] = {cosf(outer_radius), cosf(inner_radius)};
+    const RadiusTrig trig = radius_trig(star.radius);
 
     if constexpr (EmitRegisters) {
-      sample_exact<true>(points, corner_basis, sin_radius, cos_radius,
+      sample_exact<true>(points, corner_basis, trig.sine, trig.cosine,
                          star.phase_origin, num_sides);
     } else {
-      const float angle_step = math::PI_F / num_sides;
-      const RadiusTrig radius_trig = {
-          {sin_radius[0], sin_radius[1]},
-          {cos_radius[0], cos_radius[1]},
-      };
-      const StepTrig step_trig = {sinf(angle_step), cosf(angle_step)};
-      sample_positions_impl(points, corner_basis, star, radius_trig, step_trig);
+      sample_positions_impl(points, corner_basis, star, trig,
+                            step_trig(num_sides));
     }
   }
 
