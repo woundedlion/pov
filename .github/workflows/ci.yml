@@ -817,7 +817,7 @@ jobs:
              [ "$BASE" != 0000000000000000000000000000000000000000 ] &&
              git fetch --quiet --depth=1 origin "$BASE" &&
              changed="$(git diff --name-only --no-renames "$BASE" HEAD)" &&
-             ! grep -E "$PCB_INPUTS" <<<"$changed" >/dev/null; then
+             ! grep -E -e "$PCB_INPUTS" -e '^"' <<<"$changed" >/dev/null; then
             run=false
             echo "No PCB inputs changed since $BASE; skipping the PCB suite."
           fi

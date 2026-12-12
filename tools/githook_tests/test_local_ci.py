@@ -90,6 +90,11 @@ class PCBInputDetection(unittest.TestCase):
         self.assertEqual(self.detect('if [ "$1" = diff ] && [ "$4" = green-push ]; then '
                                      'echo hardware/phantasm/changed; fi; exit 0'), "run=true\n")
 
+    def test_quoted_paths_run_the_pcb_suite_and_unrelated_paths_skip_it(self):
+        quoted = r"""if [ "$1" = diff ]; then echo '"hardware/phantasm/caf\303\251.kicad_pcb"'; fi"""
+        self.assertEqual(self.detect(quoted), "run=true\n")
+        self.assertEqual(self.detect('if [ "$1" = diff ]; then echo docs/guide.md; fi'), "run=false\n")
+
     def test_a_failed_diff_runs_the_pcb_suite(self):
         self.assertEqual(self.detect('[ "$1" = diff ] && exit 1; exit 0'), "run=true\n")
 
@@ -229,9 +234,9 @@ class CommitJobs(unittest.TestCase):
                 env=self.env)
         git_run(self.repo, "commit", "--quiet", "-m", "board test change", env=self.env)
         self.assertIn("--only test_fixture.py", run_pcb(1))
-        board = self.repo / "hardware/phantasm/fixture.kicad_pcb"
+        board = self.repo / "hardware/phantasm/café.kicad_pcb"
         board.write_text("board change\n", encoding="utf-8")
-        git_run(self.repo, "add", "--", "hardware/phantasm/fixture.kicad_pcb", env=self.env)
+        git_run(self.repo, "add", "--", "hardware/phantasm/café.kicad_pcb", env=self.env)
         git_run(self.repo, "commit", "--quiet", "-m", "board change", env=self.env)
         full_check = run_pcb(1)
         self.assertIn("ran PCB tests", full_check)

@@ -237,7 +237,7 @@ unchanged_since_origin() {
   local changed pattern=$1
   shift
   changed="$(changed_since_origin "$@")" || return 1
-  ! grep -E "$pattern" <<<"$changed" >/dev/null
+  ! grep -E -e "$pattern" -e '^"' <<<"$changed" >/dev/null
 }
 
 table() { printf '%s\n' "$JOBS" | sed '/^$/d'; }
