@@ -363,6 +363,15 @@ inline bool check_track_passes(const std::function<math::Vector(double)> &exact,
 /** @brief The linear longitude model's guard bounds every true pass of
  *         rotating points, across arm cuts and partial spans. */
 inline void test_model_track_guard_bounds_true_passes() {
+  const auto receding = [](double t) {
+    const double u = t / 0.1;
+    const double offset = 13.3 * std::min(u / 0.05, (1.0 - u) / 0.95);
+    const float angle = static_cast<float>(276.0 - 6.0 * u + offset) *
+                        math::RADIANS_PER_COLUMN<288>;
+    return math::Vector(cosf(angle), 0, sinf(angle));
+  };
+  Spacetime::LongitudeTrack partial;
+  HS_EXPECT_TRUE(check_track_passes(receding, 0.0, 0.1, 0.30f, partial));
   for (const float start_column : {0.3f, 40.0f, 143.6f, 144.4f, 287.7f}) {
     for (const float height : {-0.6f, 0.0f, 0.4f, 0.85f}) {
       for (const float angle : {-0.06f, -0.01f, 0.004f, 0.03f, 0.08f}) {

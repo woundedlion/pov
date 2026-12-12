@@ -204,7 +204,7 @@ HS_HOT_INLINE void screen_crossings(const math::PixelCoords &a,
 struct LongitudeTrack {
   float origin; ///< Column at the span's start, in [0, W).
   float travel; ///< Column change over the span, unwrapped.
-  float rate;   ///< Pass columns per column of model error.
+  float reach;  ///< Longitude residual bound at either span end, columns.
   float guard;  ///< Bound on a pass's column error under the model.
 };
 
@@ -270,9 +270,8 @@ HS_HOT_INLINE bool model_track(const math::Vector &from, const math::Vector &to,
                         near;
   if (!(radians < 0.5f))
     return false;
-  track.rate = 1.0f / (1.0f - track.travel / sweep);
-  track.guard =
-      (radians * (1.0f / math::RADIANS_PER_COLUMN<W>)+1.0f) * track.rate;
+  track.reach = radians * (1.0f / math::RADIANS_PER_COLUMN<W>)+1.0f;
+  track.guard = track.reach / (1.0f - track.travel / sweep);
   return true;
 }
 
@@ -285,14 +284,14 @@ HS_HOT_INLINE bool model_track(const math::Vector &from, const math::Vector &to,
  * @param ends As crossings().
  * @param emit Receives each pass; the point's true pass lies within
  *        `track.guard` columns of the emitted one.
- * @details Uses `track.guard` as the reach at the frame ends so model
+ * @details Uses `track.reach` as the reach at the frame ends so model
  * error can carry a pass into the frame.
  */
 template <int W, typename Emit>
 HS_HOT_INLINE void track_crossings(const LongitudeTrack &track, float t0,
                                    float t1, FrameEnds ends, Emit &&emit) {
   crossings<W>(track.origin, track.origin + track.travel, t0, t1, ends,
-               std::forward<Emit>(emit), track.guard);
+               std::forward<Emit>(emit), track.reach);
 }
 
 } // namespace Spacetime

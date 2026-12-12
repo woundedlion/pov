@@ -513,8 +513,8 @@ public:
     const float final_time = direction > 0 ? (HALF - 1.0f) / HALF : 0.0f;
     const auto position = arc_column_position<W>(
         final_column, final_time, initial_arc_span, arc_span_delta);
-    const float start_margin = tracks[0].guard / tracks[0].rate;
-    const float end_margin = tracks[1].guard / tracks[1].rate;
+    const float start_margin = tracks[0].reach;
+    const float end_margin = tracks[1].reach;
     if (position.offset > position.extent + end_margin &&
         position.offset < float(W) - start_margin) {
       if (!std::isfinite(last_crossing))
