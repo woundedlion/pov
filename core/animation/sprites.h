@@ -589,13 +589,13 @@ public:
   void step(Canvas &canvas) override {
     AnimationBase<ParticleSystem>::step(canvas);
 
+    for (size_t i = 0; i < emitters.size(); ++i) {
+      emitters[i](*this);
+    }
+
     if constexpr (SIGNED_AXIS_ATTRACTORS) {
       HS_CHECK(!signed_axis_attractors || attractors.size() == 6,
                "signed-axis physics requires six registered attractors");
-    }
-
-    for (size_t i = 0; i < emitters.size(); ++i) {
-      emitters[i](*this);
     }
 
     const float max_delta = motion_cap;

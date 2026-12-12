@@ -31,6 +31,23 @@ struct DeathPlotPipeline {
   void plot(Canvas &, float, float, const Pixel &, float, float) {}
 };
 
+/** @brief An emitter enabling paired physics must supply all six attractors. */
+inline void case_particle_emitter_incomplete_axes() {
+  static uint8_t storage[4096];
+  Arena arena(storage, sizeof(storage));
+  Animation::ParticleSystem<32, 1, 1, 1, 6, true> ps;
+  ps.init(arena);
+  ps.set_signed_axis_attractors(false);
+  ps.add_emitter([](auto &system) {
+    system.set_signed_axis_attractors(true);
+    system.spawn(math::X_AXIS, {}, 0);
+    death_admitted();
+  });
+  hs_test::StubEffect effect(8, 8);
+  Canvas canvas(effect);
+  ps.step(canvas);
+}
+
 /** @brief Enabling signed-axis physics validates registered positions. */
 inline void case_particle_enable_signed_axis_invalid_positions() {
   static uint8_t storage[4096];
