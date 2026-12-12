@@ -2236,14 +2236,31 @@ private:
         }
       }
 
-      const uint8_t newly_retired = src->retired_count - src->dropped_count;
+      uint8_t drop = src->retired_count;
+      if (drop > src->dropped_count && src->is_steered() && src->is_scan()) {
+        // The first Scan member borrows its origin from the preceding run.
+        const auto &rh = run_header(*src, drop);
+        const auto nodes = run_nodes(*src, run_payload_offset(*src, drop));
+        uint32_t end =
+            run_start_q8(*src, rh) + run_life_q8(*src, rh.generation());
+        --drop;
+        for (uint8_t i = 0; i < rh.node_count; ++i) {
+          const auto node = nodes.read(i);
+          end += node.hop_units * rh.time_unit_q8();
+          if (node.member_end()) {
+            if (end < frame_start_ticks)
+              ++drop;
+            break;
+          }
+        }
+      }
+      const uint8_t newly_retired = drop - src->dropped_count;
       const size_t actual_end_off =
           src->is_growing() ? src_bytes
                             : run_payload_offset(*src, src->run_count);
-      const size_t keep_payload_start =
-          run_payload_offset(*src, src->retired_count);
+      const size_t keep_payload_start = run_payload_offset(*src, drop);
       const size_t keep_payload_bytes = actual_end_off - keep_payload_start;
-      const uint8_t new_live = src->run_count - src->retired_count;
+      const uint8_t new_live = src->run_count - drop;
       const size_t unaligned_new =
           sizeof(BranchBlockHeader) +
           static_cast<size_t>(new_live) * sizeof(BranchRunHeader) +
@@ -2262,7 +2279,7 @@ private:
 
       // Slide live runs toward front of block, dropping the retired prefix and slack.
       BranchBlockHeader saved = *src;
-      saved.dropped_count = saved.retired_count;
+      saved.dropped_count = drop;
       saved.size_words = static_cast<uint16_t>(new_bytes / 4u);
 
       uint8_t *dst_ptr = pool_buf + write_off;

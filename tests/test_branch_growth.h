@@ -1489,10 +1489,54 @@ inline void test_frozen_phase_commit() {
   HS_EXPECT_EQ(actual.noise_and_end, expected.noise_and_end);
 }
 
+/** @brief Compaction preserves the borrowed Scan origin while the first member is live. */
+inline void test_compacted_steered_origin() {
+  OwnedSim<TestSim> compacted;
+  OwnedSim<TestSim> reference;
+  BranchingParams p{};
+  p.growth_mode = BranchGrowthMode::BURST;
+  p.root_layout = BranchRootLayout::SCATTER;
+  p.seeds = 1;
+  p.stroke = BranchStroke::SCAN;
+  p.subdivisions = 0;
+  p.fork_depth = 0;
+  p.growth_speed = 0.05f;
+  p.fade_seconds = 0.05f;
+  p.span_arc = 1.0f;
+  p.interval_jitter = 0.0f;
+  auto &sim = *compacted.sim;
+  auto &ref = *reference.sim;
+  for (auto *forest : {&sim, &ref}) {
+    forest->set_scan_limits(2, 0);
+    forest->regrow(p);
+  }
+  for (int frame = 1; frame <= 16; ++frame) {
+    sim.advance(1.0f);
+    ref.advance(1.0f);
+    if (frame == 10 || frame == 16) {
+      sim.compact_now();
+      const auto *block = sim.first_block();
+      HS_EXPECT_TRUE(block && block->retired_count == 1 &&
+                     block->dropped_count == 0);
+      if (!block || block->dropped_count != 0)
+        return;
+      const auto actual = sim.read_plot_node(*block, 0, 1);
+      const auto expected = ref.read_plot_node(*ref.first_block(), 0, 1);
+      HS_EXPECT_EQ(actual.oct_x, expected.oct_x);
+      HS_EXPECT_EQ(actual.oct_y, expected.oct_y);
+    }
+  }
+  const auto actual = sim.read_scan_node(*sim.first_block(), 1, 1);
+  const auto expected = ref.read_scan_node(*ref.first_block(), 1, 1);
+  HS_EXPECT_EQ(actual.arc_units, expected.arc_units);
+  HS_EXPECT_EQ(actual.cap_az_i16, expected.cap_az_i16);
+}
+
 inline int run_branch_growth_tests() {
   hs_test::ModuleFixture fixture("branch_growth");
   HS_RUN(test_workbench_preset_capacity);
   HS_RUN(test_storage_sizes);
+  HS_RUN(test_compacted_steered_origin);
   HS_RUN(test_frozen_phase_commit);
   HS_RUN(test_failed_child_depth);
   HS_RUN(test_fractional_clock);
