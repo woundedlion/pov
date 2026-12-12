@@ -335,7 +335,7 @@ obtain_image() {
 elf_matches_checkout() {
   [ "$(basename "$PREBUILT")" = firmware.elf ] &&
     hs_fw_cache_key "$ENV" &&
-    hs_fw_cache_check_entry "$(dirname "$PREBUILT")" "$HS_FW_KEY"
+    hs_fw_cache_check_entry "$(dirname "$PREBUILT")" "$HS_FW_KEY" "$ENV"
 }
 
 # Adopts the --elf cache entry and sets IMAGE_DIR and IMAGE_SOURCE.

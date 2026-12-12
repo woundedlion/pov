@@ -482,6 +482,20 @@ class ProfileOneCache(FirmwareCacheFixture):
         self.assertEqual(self.profile("--build-only").returncode, 0)
         self.assertEqual(len(self.pio_builds()), 4)
 
+    def test_missing_maps_refuse_prebuilt_and_trigger_repair(self):
+        self.assertEqual(self.profile("--build-only").returncode, 0)
+        provenance = self.provenance()
+        for field in ("profile_image", "phantasm_image"):
+            entry = self.cache / provenance[field].split(":")[1]
+            (entry / "firmware.map").unlink()
+        elf = self.cache / provenance["profile_image"].split(":")[1] / "firmware.elf"
+        refused = self.profile("--dry-run", "--elf", elf.as_posix())
+        self.assertIn("--elf refused", refused.stdout)
+        repaired = self.profile("--build-only")
+        self.assertEqual(repaired.returncode, 0, repaired.stdout + repaired.stderr)
+        self.assertEqual(len(self.pio_builds()), 4)
+        self.assertTrue(all((self.cache / key / "firmware.map").is_file() for key in self.entries()))
+
     def test_elf_accepts_only_its_own_checkout_env_and_flags(self):
         self.assertEqual(self.profile("--build-only").returncode, 0)
         elf = self.cache / self.provenance()["profile_image"].split(":", 1)[1] / "firmware.elf"

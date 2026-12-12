@@ -167,9 +167,19 @@ hs_fw_pio() {
   PLATFORMIO_BUILD_DIR=$dir pio run -e "$env" ${HS_PIO_JOBS:+-j "$HS_PIO_JOBS"} "$@"
 }
 
+hs_fw_needs_map() {
+  case $1 in
+    phantasm|profile|profile_o3) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
 # rc 0 when <entry> is an intact image stored under <key>.
 hs_fw_cache_check_entry() {
-  local entry=$1 key=$2 recorded actual ext
+  local entry=$1 key=$2 env=$3 recorded actual ext
+  if hs_fw_needs_map "$env"; then
+    [ -f "$entry/firmware.map" ] || return 1
+  fi
   [ -f "$entry/meta" ] && [ -f "$entry/firmware.hex" ] && [ -f "$entry/build.log" ] || return 1
   [ "$(sed -n 's/^key //p' "$entry/meta")" = "$key" ] || return 1
   for ext in elf hex; do
@@ -187,7 +197,7 @@ hs_fw_cache_lookup() {
   hs_fw_cache_key "$env" || return
   [ "${HS_FW_CACHE:-1}" != 0 ] || return 1
   entry=$(hs_fw_cache_root)/$HS_FW_KEY
-  if hs_fw_cache_check_entry "$entry" "$HS_FW_KEY"; then
+  if hs_fw_cache_check_entry "$entry" "$HS_FW_KEY" "$env"; then
     touch "$entry"
     HS_FW_ENTRY=$entry
     return 0
@@ -258,7 +268,7 @@ hs_fw_cache_store() {
   if ! touch "$tmp/.hs-fw-store" ||
      ! cp "$dir/firmware.elf" "$dir/firmware.hex" "$tmp/" ||
      ! cp "$log" "$tmp/build.log" ||
-     { [ -f "$dir/firmware.map" ] && ! cp "$dir/firmware.map" "$tmp/"; } ||
+     { { hs_fw_needs_map "$env" || [ -f "$dir/firmware.map" ]; } && ! cp "$dir/firmware.map" "$tmp/"; } ||
      { [ -n "$envdump" ] && ! cp "$envdump" "$tmp/envdump.txt"; }; then
     rm -rf "$tmp"
     return 2
@@ -270,12 +280,12 @@ hs_fw_cache_store() {
     printf 'elf_sha256 %s\n' "$(sha256sum "$tmp/firmware.elf" | cut -d' ' -f1)"
   } >"$tmp/meta"
   entry=$root/$HS_FW_KEY
-  if [ -n "$replace" ] || ! hs_fw_cache_check_entry "$entry" "$HS_FW_KEY"; then
+  if [ -n "$replace" ] || ! hs_fw_cache_check_entry "$entry" "$HS_FW_KEY" "$env"; then
     rm -rf "$entry"
   fi
   if ! mv -T "$tmp" "$entry" 2>/dev/null; then
     rm -rf "$tmp"
-    hs_fw_cache_check_entry "$entry" "$HS_FW_KEY" || return 2
+    hs_fw_cache_check_entry "$entry" "$HS_FW_KEY" "$env" || return 2
   fi
   HS_FW_ENTRY=$entry
   hs_fw_cache_prune
