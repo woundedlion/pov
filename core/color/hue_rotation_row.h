@@ -45,6 +45,8 @@ template <int CELLS> struct HueRotationRow {
       word = 0;
   }
 
+  void bind(const HueRotateBase &&, float, bool) = delete;
+
   /**
    * @brief Counts the knots a sample in [0, @p max_amount] can read.
    * @param max_amount Largest hue offset (turns) any sample asks for.

@@ -15,6 +15,15 @@
 
 namespace hs_test::hue_rotation_row_tests {
 
+template <typename Base>
+concept BindableHueBase = requires(HueRotationRow<4> row, Base &&base) {
+  row.bind(static_cast<Base &&>(base), 1.0f, true);
+};
+static_assert(BindableHueBase<HueRotateBase &>);
+static_assert(BindableHueBase<const HueRotateBase &>);
+static_assert(!BindableHueBase<HueRotateBase>);
+static_assert(!BindableHueBase<const HueRotateBase>);
+
 /** @brief Eager and lazy hue rows reproduce the same bound hue domain. */
 inline void test_hue_row_preparation_agrees() {
   constexpr int CELLS = 16;
