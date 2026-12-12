@@ -221,6 +221,7 @@ def validate_budgets(budgets: object) -> dict:
             syms,
             _REQUIRED_SYMBOLS | _REQUIRED_SYMBOLS_BY_ENV.get(env, frozenset()),
             f"env '{env}'", "layout symbol")
+        linkage_names = {}
         for key, spec in syms.items():
             swhere = f"env '{env}' symbol '{key}'"
             required = _SYMBOL_REQUIRED_KEYS_BY_SYMBOL.get(
@@ -230,6 +231,11 @@ def validate_budgets(budgets: object) -> dict:
             if not isinstance(spec["name"], str) or not spec["name"].strip():
                 raise BudgetSchemaError(
                     f"{swhere}: 'name' must be a non-empty string.")
+            name = spec["name"]
+            if name in linkage_names:
+                raise BudgetSchemaError(
+                    f"{swhere}: linkage name '{name}' already used by '{linkage_names[name]}'.")
+            linkage_names[name] = key
             if (not isinstance(spec["region"], str) or
                     spec["region"] not in {name for name, _, _ in MEMORY_MAP} | {"OTHER"}):
                 raise BudgetSchemaError(

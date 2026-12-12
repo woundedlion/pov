@@ -357,6 +357,15 @@ class TestLayoutInvariantsFail(unittest.TestCase):
                              sections)
         self.assertEqual(_codes(result), ["symbol-duplicate"])
 
+    def test_second_framebuffer_alone_in_dtcm_fails(self):
+        sizes, symbols, sections = _good_inputs()
+        name = BUDGETS["holosphere"]["symbols"]["framebuffer_b"]["name"]
+        symbols = [dataclasses.replace(sym, value=0x20000000) if sym.name == name else sym
+                   for sym in symbols]
+        result = tg.evaluate("holosphere", BUDGETS["holosphere"], sizes, symbols, sections)
+        self.assertEqual(_codes(result), ["symbol-wrong-region"])
+        self.assertIn("framebuffer_b", result.violations[0].message)
+
     def test_framebuffer_dropped_dmamem_lands_in_dtcm(self):
         result = _eval("holosphere", syms_file="broken_framebuffer_dtcm_syms.txt")
         self.assertFalse(result.passed)
@@ -507,6 +516,13 @@ class TestBudgetSchema(unittest.TestCase):
             path = Path(tmp) / "budgets.json"
             path.write_text(json.dumps(budgets), encoding="utf-8")
             return tg.load_budgets(path)
+
+    def test_layout_symbols_cannot_share_a_linkage_name(self):
+        budgets = copy.deepcopy(BUDGETS)
+        symbols = budgets["holosphere"]["symbols"]
+        symbols["framebuffer_b"]["name"] = symbols["framebuffer_a"]["name"]
+        with self.assertRaisesRegex(tg.BudgetSchemaError, "framebuffer_b.*framebuffer_a"):
+            self._load(budgets)
 
     def test_shipped_budgets_validate_unchanged(self):
         path = TOOLS / "teensy_budgets.json"
