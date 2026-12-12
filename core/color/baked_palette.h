@@ -358,6 +358,8 @@ public:
              "BakedPaletteStorage::rebake_copy before src bake()");
     HS_CHECK(src.colors != table.colors,
              "BakedPaletteStorage::rebake_copy from itself");
+    HS_CHECK(src.alpha_q16 != table.alpha_q16,
+             "BakedPaletteStorage::rebake_copy aliases output alpha");
     memcpy(table.colors, src.colors, BakedPalette::LUT_SIZE * sizeof(Pixel));
     memcpy(table.alpha_q16, src.alpha_q16,
            BakedPalette::ALPHA_WORDS * sizeof(uint16_t));
@@ -391,6 +393,9 @@ public:
     HS_CHECK(
         from.colors != table.colors && to.colors != table.colors,
         "BakedPaletteStorage::rebake_crossfade endpoint aliases the output");
+    HS_CHECK(from.alpha_q16 != table.alpha_q16 &&
+                 to.alpha_q16 != table.alpha_q16,
+             "BakedPaletteStorage::rebake_crossfade aliases output alpha");
     fill_blend(from, to, wc);
   }
 

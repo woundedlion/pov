@@ -320,6 +320,26 @@ inline void case_baked_palette_rebake_crossfade_aliased_view() {
   f.output.rebake_crossfade(f.first.view(), *opaque(&alias), 0.5f);
 }
 
+/** @brief A copy cannot overwrite its source's shared alpha plane. */
+inline void case_baked_palette_rebake_copy_shared_alpha() {
+  PaletteGuardFixture f;
+  f.first.rebake_copy(f.second.view());
+  const auto blend =
+      bake_palette_blend(f.arena, f.first.view(), f.second.view(), 0.5f);
+  death_admitted();
+  f.first.rebake_copy(*opaque(&blend));
+}
+
+/** @brief A crossfade cannot overwrite its source's shared alpha plane. */
+inline void case_baked_palette_rebake_crossfade_shared_alpha() {
+  PaletteGuardFixture f;
+  f.first.rebake_crossfade(f.second.view(), f.second.view(), 0.5f);
+  const auto blend =
+      bake_palette_blend(f.arena, f.first.view(), f.second.view(), 0.5f);
+  death_admitted();
+  f.first.rebake_crossfade(f.second.view(), *opaque(&blend), 0.5f);
+}
+
 /** @brief A palette clone requires a baked source. */
 inline void case_baked_palette_clone_from_unbaked_source() {
   PaletteGuardFixture f;

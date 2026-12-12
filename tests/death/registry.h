@@ -614,6 +614,16 @@ inline const Case *all_cases(int &n) {
                "(from.colors != table.colors && to.colors != table.colors) "
                "BakedPaletteStorage::rebake_crossfade endpoint aliases the output",
                false, ADMITTED_MARKER},
+              {"baked_palette_rebake_copy_shared_alpha",
+               case_baked_palette_rebake_copy_shared_alpha, "core/color/baked_palette.h",
+               "(src.alpha_q16 != table.alpha_q16) "
+               "BakedPaletteStorage::rebake_copy aliases output alpha",
+               false, ADMITTED_MARKER},
+              {"baked_palette_rebake_crossfade_shared_alpha",
+               case_baked_palette_rebake_crossfade_shared_alpha, "core/color/baked_palette.h",
+               "(from.alpha_q16 != table.alpha_q16 && to.alpha_q16 != table.alpha_q16) "
+               "BakedPaletteStorage::rebake_crossfade aliases output alpha",
+               false, ADMITTED_MARKER},
               {"baked_palette_clone_from_unbaked_source",
                case_baked_palette_clone_from_unbaked_source, "core/color/baked_palette.h",
                "(src.colors != nullptr && src.alpha_q16 != nullptr) BakedPaletteStorage::clone_from "
