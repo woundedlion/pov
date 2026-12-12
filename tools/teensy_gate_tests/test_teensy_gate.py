@@ -1378,6 +1378,16 @@ class TestToolingFailureExits(unittest.TestCase):
         self.assertEqual(code, 2)
         self.assertIn("FLASH missing components: data", text)
 
+    def test_null_optional_components_are_a_schema_error(self):
+        budgets = copy.deepcopy(BUDGETS)
+        budgets["holosphere"]["regions"]["flash"]["components"] = None
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "budgets.json"
+            path.write_text(json.dumps(budgets), encoding="utf-8")
+            code, text = self._run(**{"--budgets": str(path)})
+        self.assertEqual(code, 2)
+        self.assertIn("'components' must be an object", text)
+
     def test_github_diagnostics_are_opt_in(self):
         with tempfile.TemporaryDirectory() as tmp:
             gone = str(Path(tmp) / "gone.txt")

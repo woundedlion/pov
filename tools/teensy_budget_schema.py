@@ -155,9 +155,7 @@ def _check_byte_limits(spec: dict, keys: tuple[str, ...], where: str,
 
 def _child_map(parent: dict, key: str, where: str) -> dict:
     """Fetch an optional nested object, rejecting a non-object value."""
-    value = parent.get(key)
-    if value is None:
-        return {}
+    value = parent.get(key, {})
     if not isinstance(value, dict):
         raise BudgetSchemaError(
             f"{where}: '{key}' must be an object, got {type(value).__name__}.")
