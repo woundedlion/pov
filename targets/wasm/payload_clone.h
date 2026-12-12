@@ -51,6 +51,13 @@ inline bool is_js_object(const emscripten::val &value) {
          value.typeOf().as<std::string>() == "object";
 }
 
+/** @brief Tests whether a JavaScript value is a boolean.
+ * @param value Value to test.
+ * @return True when typeof reports boolean. */
+inline bool is_js_boolean(const emscripten::val &value) {
+  return value.typeOf().as<std::string>() == "boolean";
+}
+
 /** @brief Tests whether a JavaScript value is an array.
  * @param value Value to test.
  * @return True if Array.isArray accepts the value. */

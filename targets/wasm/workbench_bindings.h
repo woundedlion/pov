@@ -14,6 +14,7 @@
 #include "targets/wasm/payload_clone.h"
 #include "targets/wasm/payload_decode_guard.h"
 #include "targets/wasm/param_marshal.h"
+#include "targets/wasm/wasm_predicates.h"
 static_assert(HS_ENABLE_CHAIN_INTERPRETER);
 #include "core/render/pullback/catalog_export.h"
 #include "targets/wasm/chain_snapshot_codec.h"
@@ -369,7 +370,7 @@ private:
 
   static bool decode_snap(const emscripten::val &entry, bool &enabled) {
     const auto snap = entry["snap"];
-    if (!snap.isUndefined() && snap.typeOf().as<std::string>() != "boolean")
+    if (!snap.isUndefined() && !hs_wasm::is_js_boolean(snap))
       return false;
     enabled = !snap.isUndefined() && snap.as<bool>();
     return true;
@@ -479,12 +480,11 @@ private:
         const double mix = value["mix"].as<double>();
         if (!std::isfinite(from) || !std::isfinite(to) || !std::isfinite(mix))
           return ParamSetResult::NON_FINITE;
-        if (from < 0.0 || to < 0.0 || from > UINT8_MAX || to > UINT8_MAX ||
-            from != std::floor(from) || to != std::floor(to) || mix < 0.0 ||
-            mix > 1.0)
+        uint8_t from_index, to_index;
+        if (!hs_wasm::exact_integer(from, from_index) ||
+            !hs_wasm::exact_integer(to, to_index) || mix < 0.0 || mix > 1.0)
           return ParamSetResult::INADMISSIBLE;
-        write.blend = Pullback::Interp::EnumBlend{static_cast<uint8_t>(from),
-                                                  static_cast<uint8_t>(to),
+        write.blend = Pullback::Interp::EnumBlend{from_index, to_index,
                                                   static_cast<float>(mix)};
       }
     }

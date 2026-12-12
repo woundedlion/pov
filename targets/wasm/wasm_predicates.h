@@ -19,6 +19,23 @@
 
 namespace hs_wasm {
 
+/** @brief Decodes an integral JavaScript number into its destination type.
+ * @tparam T Integral destination type.
+ * @param value JavaScript number.
+ * @param out Receives the integer on success.
+ * @return True when the number can be represented exactly by T. */
+template <typename T> bool exact_integer(double value, T &out) {
+  static_assert(std::numeric_limits<T>::is_integer);
+  constexpr double MIN = static_cast<double>(std::numeric_limits<T>::min());
+  // The exclusive bound remains exact when the maximum rounds to a power of two.
+  constexpr double END =
+      static_cast<double>(std::numeric_limits<T>::max()) + 1.0;
+  if (!(value >= MIN && value < END) || value != std::floor(value))
+    return false;
+  out = static_cast<T>(value);
+  return true;
+}
+
 /** Maximum near-pole LOD aggressiveness accepted from live WASM controls. */
 inline constexpr float MAX_POLE_LOD_AGGRESSIVENESS = 8.0f;
 

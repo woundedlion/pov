@@ -14,6 +14,7 @@
 #pragma once
 
 #include "targets/wasm/ts_types.h"
+#include "targets/wasm/wasm_predicates.h"
 
 #include <array>
 #include <cmath>
@@ -123,21 +124,19 @@ private:
     static_assert(sizeof(Underlying) <= 4,
                   "recipe enum ceilings must be exactly representable as a JS "
                   "double");
-    constexpr double LAST =
-        static_cast<double>(std::numeric_limits<Underlying>::max());
     const emscripten::val field_value = object[name];
     if (!field_value.isNumber()) {
       status.code = PaletteCompileCode::INVALID_SCHEMA;
       status.field = field;
       return false;
     }
-    const double value = field_value.as<double>();
-    if (!(value >= 0.0 && value <= LAST) || value != std::floor(value)) {
+    Underlying value;
+    if (!hs_wasm::exact_integer(field_value.as<double>(), value)) {
       status.code = PaletteCompileCode::INVALID_ENUM;
       status.field = field;
       return false;
     }
-    output = static_cast<Enum>(static_cast<Underlying>(value));
+    output = static_cast<Enum>(value);
     return true;
   }
 

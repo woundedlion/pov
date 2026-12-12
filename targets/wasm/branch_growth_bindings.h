@@ -100,7 +100,7 @@ inline uint32_t read_u32_field(const emscripten::val &obj, const char *key,
 inline bool read_bool_field(const emscripten::val &obj, const char *key,
                             bool fallback) {
   const emscripten::val v = obj[key];
-  if (v.typeOf().as<std::string>() != "boolean")
+  if (!hs_wasm::is_js_boolean(v))
     return fallback;
   return v.as<bool>();
 }

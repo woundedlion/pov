@@ -12,13 +12,13 @@
 #include <emscripten/val.h>
 #include <array>
 #include <cmath>
-#include <limits>
 #include <string>
 #include <type_traits>
 #include <utility>
 #include <variant>
 #include "core/render/pullback/interpreter.h"
 #include "targets/wasm/payload_clone.h"
+#include "targets/wasm/wasm_predicates.h"
 #include "workbench/shader/chain_snapshot.h"
 
 namespace hs_wasm {
@@ -40,15 +40,7 @@ class ChainSnapshotCodec {
     return std::isfinite(out);
   }
   template <typename T> static bool integer(const Val &value, T &out) {
-    if (!value.isNumber())
-      return false;
-    const double number = value.as<double>();
-    if (!std::isfinite(number) || number != std::floor(number) ||
-        number < static_cast<double>(std::numeric_limits<T>::min()) ||
-        number > static_cast<double>(std::numeric_limits<T>::max()))
-      return false;
-    out = static_cast<T>(number);
-    return true;
+    return value.isNumber() && exact_integer(value.as<double>(), out);
   }
   template <typename T>
   static bool integer(const Val &object, const char *key, T &out) {
@@ -56,7 +48,7 @@ class ChainSnapshotCodec {
   }
   static bool boolean(const Val &object, const char *key, bool &out) {
     const auto value = object[key];
-    if (value.typeOf().as<std::string>() != "boolean")
+    if (!is_js_boolean(value))
       return false;
     out = value.as<bool>();
     return true;

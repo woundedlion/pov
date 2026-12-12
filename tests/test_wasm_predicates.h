@@ -26,6 +26,30 @@
 namespace hs_test {
 namespace wasm_predicates_tests {
 
+/** @brief Checks exact conversion at unsigned and signed integer bounds. */
+inline void test_exact_integer() {
+  uint8_t small = 0;
+  HS_EXPECT_TRUE(hs_wasm::exact_integer(255.0, small));
+  HS_EXPECT_EQ(small, 255u);
+  for (const double rejected :
+       {-1.0, 256.0, 2.5, double(NAN), double(INFINITY)}) {
+    HS_EXPECT_TRUE(!hs_wasm::exact_integer(rejected, small));
+    HS_EXPECT_EQ(small, 255u);
+  }
+
+  int64_t wide = 0;
+  HS_EXPECT_TRUE(hs_wasm::exact_integer(-0x1p63, wide));
+  HS_EXPECT_EQ(wide, std::numeric_limits<int64_t>::min());
+  HS_EXPECT_TRUE(!hs_wasm::exact_integer(0x1p63, wide));
+  HS_EXPECT_TRUE(
+      !hs_wasm::exact_integer(std::nextafter(-0x1p63, -INFINITY), wide));
+
+  uint64_t unsigned_wide = 0;
+  HS_EXPECT_TRUE(hs_wasm::exact_integer(0x1p63, unsigned_wide));
+  HS_EXPECT_EQ(unsigned_wide, uint64_t{1} << 63);
+  HS_EXPECT_TRUE(!hs_wasm::exact_integer(0x1p64, unsigned_wide));
+}
+
 /**
  * @brief Exercises the near-pole LOD aggressiveness clamp, NaN included.
  */
@@ -745,6 +769,7 @@ inline void test_finite_float_clamp() {
  */
 inline int run_wasm_predicates_tests() {
   hs_test::ModuleFixture fixture("wasm_predicates");
+  HS_RUN(test_exact_integer);
   HS_RUN(test_pole_lod_clamp);
   HS_RUN(test_clip_bounds);
   HS_RUN(test_preset_index_valid);
