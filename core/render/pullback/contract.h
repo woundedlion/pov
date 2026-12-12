@@ -2389,6 +2389,18 @@ public:
       return bind();
   }
 
+  /** @brief Whether a single-field shortcut can represent the carrier.
+   * @tparam Input Field carrier.
+   * @param input Sample at the palette.
+   * @return True when the sample has no underlay. */
+  template <typename Input>
+  HS_HOT_INLINE static bool single_layer(const Input &input) {
+    if constexpr (std::same_as<Input, LayeredFieldSample>)
+      return !input.has_underlay();
+    else
+      return true;
+  }
+
   /** @brief Runs the prefix into the prebound ordered color tail.
    * @tparam Index First node.
    * @tparam DiscardTransparent Whether the raster may discard sub-code coverage.
@@ -2435,6 +2447,8 @@ public:
           run_stage_endpoint<Index, false>(input, ctx, prepared), ctx, prepared,
           column);
     else {
+      if (!single_layer(input))
+        return finish_stage<Index>(input, ctx, prepared);
       if constexpr (DiscardTransparent) {
         constexpr float BLACK_COVERAGE = 0x1p-17f;
         if (input.coverage <= BLACK_COVERAGE)
@@ -2610,14 +2624,14 @@ public:
       using Palette = typename CurrentNode::Descriptor::ColorPolicy;
       using Layer = typename NodeAt<Index + 1>::Descriptor::ColorPolicy;
       Color4 result;
-      if (interval_fraction(ctx.temporal.fraction) &&
+      if (single_layer(input) && interval_fraction(ctx.temporal.fraction) &&
           Palette::template shade_cached_phase<Layer>(
               input, std::get<Index>(prepared), std::get<Index + 1>(prepared),
               result))
         return result;
     }
     if constexpr (fused_color_tail_supported<Index, Input>()) {
-      if (interval_fraction(ctx.temporal.fraction)) {
+      if (single_layer(input) && interval_fraction(ctx.temporal.fraction)) {
         using Palette = typename CurrentNode::Descriptor::ColorPolicy;
         using Layer = typename NodeAt<Index + 1>::Descriptor::ColorPolicy;
         using Instrumentation = typename Binding::Instrumentation;
@@ -2794,15 +2808,18 @@ public:
     if (fraction <= 0.0f)
       return run_stage_suffix<Index, true>(input, ctx, prepared);
     if constexpr (fused_color_tail_supported<Index, Input>()) {
-      using Palette = typename CurrentNode::Descriptor::ColorPolicy;
-      using Layer = typename NodeAt<Index + 1>::Descriptor::ColorPolicy;
-      using Instrumentation = typename Binding::Instrumentation;
-      const auto start = Instrumentation::mark();
-      auto result = Palette::template apply_fused_modulation<Layer::PATH_MORPH>(
-          input, ctx, std::get<Index>(prepared), std::get<Index + 1>(prepared),
-          fraction);
-      Instrumentation::template span<ProfileEvent::COLOR>(start);
-      return result;
+      if (single_layer(input)) {
+        using Palette = typename CurrentNode::Descriptor::ColorPolicy;
+        using Layer = typename NodeAt<Index + 1>::Descriptor::ColorPolicy;
+        using Instrumentation = typename Binding::Instrumentation;
+        const auto start = Instrumentation::mark();
+        auto result =
+            Palette::template apply_fused_modulation<Layer::PATH_MORPH>(
+                input, ctx, std::get<Index>(prepared),
+                std::get<Index + 1>(prepared), fraction);
+        Instrumentation::template span<ProfileEvent::COLOR>(start);
+        return result;
+      }
     }
     if constexpr (requires { CurrentNode::PHASE_BLEND_BASE; }) {
       if constexpr (CurrentNode::PHASE_BLEND_BASE && Index + 1 < NODE_COUNT &&

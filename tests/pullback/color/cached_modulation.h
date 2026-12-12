@@ -81,8 +81,50 @@ inline void test_pullback_terminal_palette() {
   }
 }
 
+/** @brief Layered crossings preserve both ribbons through one or two modulations. */
+inline void check_layered_modulation() {
+  using namespace Pullback;
+  using Policy = Color::GeneratedPalette<LabPaletteProvider>;
+  using Layer = Stage::Modulate<Color::Modulate<DisplacementLayerProvider>>;
+  using Single = Pullback::Pipeline<PaletteBinding, PaletteSampleStage,
+                                    Stage::Colorize<Policy>, Layer>;
+  using Double = Pullback::Pipeline<PaletteBinding, PaletteSampleStage,
+                                    Stage::Colorize<Policy>, Layer, Layer>;
+  using One = Detail::PipelineCore<true, PaletteBinding, Single::NodeList>;
+  using Two = Detail::PipelineCore<true, PaletteBinding, Double::NodeList>;
+  TemporalPalettes<> palettes;
+  palettes.bake(CoordinatePalette{1.0f},
+                ConstantPalette{Color4(Pixel(32000, 44000, 13000), 1.0f)});
+  PaletteLabLut cache;
+  cache.bake(palettes.a.view(), palettes.b.view());
+  PaletteFrame frame;
+  palettes.bind(frame);
+  frame.lab = &cache;
+  frame.temporal.fraction = 0.5f;
+  frame.mechanic = {ColorModulation::Mechanic::OPACITY, 0.4f};
+  const auto one = Single::prepare_stages(frame);
+  const auto two = Double::prepare(frame);
+  const auto column = Double::bind_modulation_stack(two);
+  for (float coverage : {0.0f, 0.45f}) {
+    LayeredFieldSample field{0.23f, coverage, math::Y_AXIS, 0.37f};
+    field.set_underlay(0.81f, 0.75f);
+    auto pair = Policy::apply_pair(field, frame, std::get<1>(one));
+    const auto check = [&](const Color4 &actual) {
+      Color::apply_modulation_in_place(pair.first, std::get<2>(one), true);
+      Color::apply_modulation_in_place(pair.second, std::get<2>(one), false);
+      const auto expected = finish_color_sample(blend_color_samples(
+          pair.first, pair.second, frame.temporal.fraction));
+      HS_EXPECT_EQ(actual.color, expected.color);
+      HS_EXPECT_NEAR(actual.alpha, expected.alpha, 1e-6f);
+    };
+    check(One::shade_stage<1>(field, frame, one));
+    check(Two::shade_stack<1, true>(field, two.ctx, two.prepared, column));
+  }
+}
+
 /** @brief Fused cached bases retain canonical hue, opacity and inactive fallbacks. */
 inline void test_pullback_fused_cached_modulation() {
+  check_layered_modulation();
   using namespace Pullback;
   using Policy = Color::GeneratedPalette<LabPaletteProvider>;
   TemporalPalettes<BakedPalette::required_arena_bytes()> palettes;
