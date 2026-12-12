@@ -743,4 +743,19 @@ inline void case_chain_ready_before_prepare() {
   program.check_ready();
 }
 
+/** @brief Advancing the chain invalidates its prepared frame. */
+inline void case_chain_ready_after_advance() {
+  static ChainTemporalBlocks blocks;
+  Pullback::Interp::ChainProgram program;
+  compile_temporal_chain(program, blocks, false);
+  BakedPalette palette;
+  Pullback::Interp::FrameContext ctx{};
+  ctx.palettes.fill(&palette);
+  program.prepare(ctx);
+  program.check_ready();
+  program.advance();
+  death_admitted();
+  program.check_ready();
+}
+
 } // namespace hs_test::death_tests

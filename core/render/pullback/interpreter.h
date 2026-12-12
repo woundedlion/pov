@@ -795,6 +795,7 @@ public:
    * @tparam Select Parameter selector callable.
    * @param select Selects parameters for the operator at each index. */
   template <typename Select> void advance(Select select) {
+    needs_prepare = true;
     intervals_prepared = false;
     Side &side = sides[active];
     for (size_t index = 0; index < side.count; ++index) {
