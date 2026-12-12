@@ -2040,6 +2040,7 @@ inline int run_pullback_tests() {
   HS_RUN(test_pullback_temporal_deferred_in_place);
   HS_RUN(test_pullback_unit_hue_blending);
   HS_RUN(test_pullback_fused_modulation_endpoints);
+  HS_RUN(test_pullback_terminal_palette);
   HS_RUN(test_pullback_fused_cached_modulation);
   HS_RUN(test_pullback_fused_lab_direct_fallback);
   HS_RUN(test_pullback_fused_lab_current_endpoint);

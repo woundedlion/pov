@@ -242,6 +242,45 @@ template <typename State> struct GeneratedPalette : ApproximationDefaults {
     } else
       return current;
   }
+  /** @brief Finishes a temporal palette directly when it ends the pipeline.
+   * @tparam FieldT Field with optional underlay.
+   * @param sample Field coordinates and coverage.
+   * @param fraction Weight of the current endpoint.
+   * @param prepared Palettes with shared mapping controls.
+   * @return Straight-alpha color after endpoint blending and gain. */
+  template <typename FieldT>
+  HS_HOT_FLASH_MEMBER static Color4
+  shade_final(const FieldT &sample, float fraction, const Prepared &prepared)
+    requires TEMPORAL
+  {
+    const auto &a = prepared.previous;
+    const auto &b = prepared.current;
+    if constexpr (std::same_as<FieldT, LayeredFieldSample>) {
+      if (sample.has_underlay()) {
+        if (fraction <= 0.0f)
+          return apply_generated_palette_layered(sample, a).color;
+        const auto current = apply_generated_palette_layered(sample, b).color;
+        if (fraction >= 1.0f || a.palette == b.palette)
+          return current;
+        return apply_generated_palette_layered(sample, a).color.lerp(current,
+                                                                     fraction);
+      }
+    }
+    const auto controls = palette_controls(sample, b);
+    const auto endpoint =
+        [&](const GeneratedPaletteState &state) HS_HOT_INLINE {
+          return apply_palette_endpoint_impl(sample, state, controls.value,
+                                             controls.opacity, controls.gain)
+              .color;
+        };
+    auto color = fraction <= 0.0f ? endpoint(a) : endpoint(b);
+    if (fraction > 0.0f && fraction < 1.0f && a.palette != b.palette)
+      color = endpoint(a).lerp(color, fraction);
+    if (controls.gain != 1.0f)
+      color.color = color.color * controls.gain;
+    return color;
+  }
+
   /** @brief Produces one color endpoint.
    * @tparam FrameState Frame context.
    * @param sample Field coordinates.

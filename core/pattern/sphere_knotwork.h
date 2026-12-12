@@ -3147,8 +3147,8 @@ struct SphereKnotwork {
      * @param band Entry band.
      * @param t Local ribbon progress.
      * @return Strand attributes at the closest point. */
-    HS_HOT_FLASH_MEMBER Strand ribbon(const Prepared &p, int face, int side,
-                                      int band, float t) const {
+    HS_HOT_INLINE Strand ribbon(const Prepared &p, int face, int side, int band,
+                                float t) const {
       const int w = face_weave[face];
       const auto &weave = *p.weaves[w];
       const auto &line = weave.canonical[band];
@@ -3817,6 +3817,21 @@ private:
       return {0.45f + 0.60f * bead, bead};
     };
 
+    // Keep one material body for single hits, pairs and general overlaps.
+    const auto shade = [&](int i, float value) HS_HOT_FLASH_MEMBER {
+      if constexpr (SHADE) {
+        const auto &candidate = near[i];
+        const auto hit =
+            candidate.attributes.loop < 0
+                ? metrics->ribbon(prepared, face_idx, candidate.side,
+                                  candidate.band, candidate.t)
+                : candidate.attributes;
+        return material(value, hit.progress, hit.distance, hit.piece, hit.loop);
+      } else {
+        return value;
+      }
+    };
+
     const auto strand_alpha_val =
         [&](int i, StrandProfile profile, float &out_a, float &out_val)
             HS_HOT_INLINE -> bool {
@@ -3873,16 +3888,8 @@ private:
           prepared.border > 0.0f)
         finish(prepared, near[i].dist / outer_i, near[i].t, near[i].z, out_a,
                out_val);
-      if constexpr (SHADE) {
-        const auto &candidate = near[i];
-        const auto hit =
-            candidate.attributes.loop < 0
-                ? metrics->ribbon(prepared, face_idx, candidate.side,
-                                  candidate.band, candidate.t)
-                : candidate.attributes;
-        out_val =
-            material(out_val, hit.progress, hit.distance, hit.piece, hit.loop);
-      }
+      if constexpr (SHADE)
+        out_val = shade(i, out_val);
       return true;
     };
 

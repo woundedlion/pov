@@ -12,6 +12,47 @@
 
 namespace hs_test::pullback_tests {
 
+/** @brief Terminal palettes match the deferred path at and between endpoints. */
+inline void test_pullback_terminal_palette() {
+  using namespace Pullback;
+  using Policy = Color::GeneratedPalette<LabPaletteProvider>;
+  TemporalPalettes<BakedPalette::required_arena_bytes()> palettes;
+  palettes.bake(CoordinatePalette{1.0f},
+                ConstantPalette{Color4(Pixel(32000, 44000, 13000), 0.6f)});
+  PaletteFrame frame;
+  palettes.bind(frame);
+  for (bool same : {false, true}) {
+    for (float t : {0.0f, 0.25f, 0.5f, 0.75f, 1.0f}) {
+      frame.temporal.fraction = t;
+      auto prepared = Policy::prepare(frame);
+      if (same)
+        prepared.previous.palette = prepared.current.palette;
+      for (auto *state : {&prepared.previous, &prepared.current}) {
+        state->mapping =
+            Color::PaletteMappingWeights::single(Color::PaletteMapping::BELL);
+        state->brightness_envelope = Color::BrightnessEnvelope::ASCENDING;
+        state->opacity_low = 0.25f;
+      }
+      const auto check = [&](const auto &sample) {
+        auto pair = Policy::apply_pair(sample, frame, prepared);
+        const auto expected = finish_color_sample(
+            blend_color_samples(pair.first, pair.second, t));
+        const auto actual = Policy::shade_final(sample, t, prepared);
+        HS_EXPECT_TRUE(actual.color == expected.color);
+        HS_EXPECT_NEAR(actual.alpha, expected.alpha, 1e-6f);
+      };
+      for (float v : {0.0f, 0.13f, 0.5f, 0.99f, 1.0f}) {
+        const FieldSample field{v, 0.45f, math::Y_AXIS, 0.37f};
+        check(field);
+        LayeredFieldSample layered{field};
+        check(layered);
+        layered.set_underlay(0.31f, 0.75f);
+        check(layered);
+      }
+    }
+  }
+}
+
 /** @brief Fused cached bases retain canonical hue, opacity and inactive fallbacks. */
 inline void test_pullback_fused_cached_modulation() {
   using namespace Pullback;

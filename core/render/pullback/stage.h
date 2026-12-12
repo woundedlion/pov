@@ -1174,6 +1174,29 @@ struct Colorize : Contract<Colorize<ColorPolicyT>, FieldSample, ColorSample>,
   {
     return run<Binding>(input, frame, prepared).color;
   }
+  /** @brief Finishes a palette that has no modulation suffix.
+   * @tparam Binding Pipeline binding.
+   * @tparam FieldT Field carrier.
+   * @param input Field value and coverage.
+   * @param frame Temporal context.
+   * @param prepared Palette endpoints.
+   * @return Final straight-alpha color. */
+  template <typename Binding, typename FieldT = FieldSample>
+  HS_HOT_INLINE static Color4 run_final(
+      const FieldT &input, const typename Binding::FrameState &frame,
+      const Detail::PolicyPrepared<ColorPolicyT, typename Binding::FrameState>
+          &prepared)
+    requires std::same_as<typename Binding::Instrumentation,
+                          NoInstrumentation> &&
+             std::same_as<ColorPolicyT,
+                          typename ColorPolicyT::CachedPhaseOwner> &&
+             requires {
+               ColorPolicyT::shade_final(input, frame.temporal.fraction,
+                                         prepared);
+             }
+  {
+    return ColorPolicyT::shade_final(input, frame.temporal.fraction, prepared);
+  }
   /** @brief Selects one immutable color endpoint.
    * @tparam Binding Pipeline binding.
    * @param input Input carrier.
