@@ -605,6 +605,13 @@ inline void case_relax_baked_source_mismatch() {
   });
 }
 
+/** @brief A source outside the signed identity grid fails before conversion. */
+inline void case_relax_baked_source_overflow() {
+  relax_baked_rejects([](MeshOps::RelaxBake &, PolyMesh &mesh) {
+    mesh.vertices[0].x = opaque(0x1p21f);
+  });
+}
+
 /**
  * @brief Death case: relax_baked rejects a payload whose re-hash differs from
  *        the bake's output hash.

@@ -1354,6 +1354,9 @@ inline const Case *all_cases(int &n) {
                "core/mesh/relax_bake.h",
                "(relax_source_hash(mesh) == bake.source_hash) relax_baked: source "
                "vertices differ"},
+              {"relax_baked_source_overflow", case_relax_baked_source_overflow,
+               "core/mesh/relax_bake.h",
+               "(biased >= 0.0f && biased < 0x1p31f) relax_baked: source grid out of range"},
               {"relax_baked_output_hash_mismatch",
                case_relax_baked_output_hash_mismatch, "core/mesh/conway.h",
                "(output_hash == bake.output_hash) relax_baked: output hash differs"},

@@ -56,7 +56,10 @@ inline constexpr float RELAX_SOURCE_MIN_MARGIN = 1.0e-5f;
 inline float relax_source_grid(float coordinate) {
   const float magnitude =
       (coordinate < 0.0f ? -coordinate : coordinate) * RELAX_SOURCE_SCALE;
-  return magnitude + RELAX_SOURCE_BIAS;
+  const float biased = magnitude + RELAX_SOURCE_BIAS;
+  HS_CHECK(biased >= 0.0f && biased < 0x1p31f,
+           "relax_baked: source grid out of range");
+  return biased;
 }
 
 /**
