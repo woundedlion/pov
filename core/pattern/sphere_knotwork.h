@@ -470,7 +470,7 @@ inline constexpr size_t MAX_GLOBAL_STRANDS =
 struct RibbonPolyline {
   std::array<FacePoint2D, MAX_STRAND_SEGMENTS + 1>
       points{};         ///< Polyline vertices.
-  uint8_t segments = 5; ///< Active segment count in [3, MAX_STRAND_SEGMENTS].
+  uint8_t segments = 0; ///< Active segment count; zero marks an unused line.
   float min_x = 0.0f;   ///< Minimum vertex x.
   float max_x = 0.0f;   ///< Maximum vertex x.
   float min_y = 0.0f;   ///< Minimum vertex y.
