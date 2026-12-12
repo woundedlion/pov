@@ -98,7 +98,21 @@ job_docs_markdown() {
 job_docs_images() { python tools/docs_images.py; }
 job_lut_provenance() { bash tools/ci/lut_provenance.sh; }
 job_reaction_graph_provenance() { bash tools/ci/reaction_graph_provenance.sh; }
-job_gamut_lut_provenance() { python tools/gen_gamut_lut.py --check; }
+job_gamut_lut_provenance() {
+  if [ "${HS_LOCAL_CI_DEFAULT:-0}" = 1 ] &&
+    unchanged_since_origin '^(tools/gen_gamut_lut[.]py|core/color/gamut_lut[.]h|requirements/numpy[.]txt)$'; then
+    echo "Gamut LUT generation inputs are unchanged. Checking the runtime mirrors."
+    python - <<'PY'
+from tools.gen_gamut_lut import check_angle_roundtrip, check_mirrors
+
+angles_ok = check_angle_roundtrip()
+mirrors_ok = check_mirrors("core/color/color_space.h", "core/math/fast_math.h")
+raise SystemExit(not (angles_ok and mirrors_ok))
+PY
+  else
+    python tools/gen_gamut_lut.py --check
+  fi
+}
 job_patterns_provenance() { bash tools/ci/patterns_provenance.sh; }
 job_screenshot_gallery() { bash tools/ci/screenshot_gallery.sh; }
 job_python_tests() {
@@ -405,6 +419,6 @@ case "${1:-}" in
   '')
     for job in "${MANUAL[@]}"; do echo "$job manual: run with local_ci.sh $job"; done
     mapfile -t all < <(default_jobs)
-    run_jobs "${all[@]}" ;;
+    HS_LOCAL_CI_DEFAULT=1 run_jobs "${all[@]}" ;;
   *) run_jobs "$@" ;;
 esac

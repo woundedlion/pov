@@ -171,6 +171,49 @@ class CommitJobs(unittest.TestCase):
                 self.assertTrue(jobs.isdisjoint(
                     {"windows-tests", "teensy-size", "docs-doxygen", "wasm-smoke"}))
 
+    def test_default_gamut_job_only_regenerates_when_table_inputs_change(self):
+        generator = self.repo / "tools/gen_gamut_lut.py"
+        generator.write_text(textwrap.dedent("""\
+            def check_angle_roundtrip():
+                print("angles")
+                return True
+
+            def check_mirrors(color, math):
+                print(color, math)
+                return True
+
+            if __name__ == "__main__":
+                print("regenerate")
+            """), encoding="utf-8")
+        git_run(self.repo, "add", "--", "tools/gen_gamut_lut.py", env=self.env)
+        git_run(self.repo, "commit", "--quiet", "-m", "gamut fixture", env=self.env)
+        git_run(self.repo, "update-ref", "refs/remotes/origin/master", "HEAD", env=self.env)
+
+        def run_gamut(default):
+            done = subprocess.run(
+                [self.bash, "tools/local_ci.sh", "--run-one", "job_gamut_lut_provenance"],
+                cwd=self.repo, env=dict(self.env, HS_LOCAL_CI_DEFAULT=str(default)),
+                capture_output=True, text=True, check=False)
+            self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+            return done.stdout
+
+        color_space = self.repo / "core/color/color_space.h"
+        color_space.parent.mkdir(parents=True, exist_ok=True)
+        color_space.write_text("mirror fixture\n", encoding="utf-8")
+        git_run(self.repo, "add", "--", "core/color/color_space.h", env=self.env)
+        git_run(self.repo, "commit", "--quiet", "-m", "mirror change", env=self.env)
+        mirrors = run_gamut(1)
+        self.assertIn("angles", mirrors)
+        self.assertIn("core/color/color_space.h core/math/fast_math.h", mirrors)
+        self.assertNotIn("regenerate", mirrors)
+        self.assertIn("regenerate", run_gamut(0))
+
+        with generator.open("a", encoding="utf-8") as out:
+            out.write("\n# generator change\n")
+        git_run(self.repo, "add", "--", "tools/gen_gamut_lut.py", env=self.env)
+        git_run(self.repo, "commit", "--quiet", "-m", "generator change", env=self.env)
+        self.assertIn("regenerate", run_gamut(1))
+
     def test_named_jobs_ignore_passed_record_and_fill_missing_libdeps(self):
         self.passed.write_text(self.sha + "\n", encoding="utf-8")
         for tree, env_name, content in ((self.repo, "existing", "main"),
