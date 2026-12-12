@@ -975,15 +975,21 @@ template <typename M> constexpr bool coord_periodic_output() {
  * @brief Whether the chain folds 1 onto 0 with no later modifier restoring
  * continuity.
  * @tparam M Coordinate modifier types, in application order.
- * @return True when a `wraps_output` entry is not followed by a
- *         `periodic_output` one.
+ * @return True if a fold may survive subsequent modifiers.
  */
 template <typename... M> constexpr bool coord_chain_wraps() {
-  bool wraps = false;
-  ((wraps = coord_periodic_output<M>() ? false
-                                       : (wraps || coord_wraps_output<M>())),
-   ...);
-  return wraps;
+  bool pending = false;
+  bool unresolved = false;
+  const auto visit = [&]<typename Modifier>() {
+    if constexpr (coord_periodic_output<Modifier>())
+      pending = false;
+    else if constexpr (coord_wraps_output<Modifier>())
+      pending = true;
+    else if constexpr (!std::is_same_v<Modifier, ReverseModifier>)
+      unresolved |= pending;
+  };
+  (visit.template operator()<M>(), ...);
+  return pending || unresolved;
 }
 
 /**

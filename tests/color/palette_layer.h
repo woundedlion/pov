@@ -623,6 +623,16 @@ inline void test_static_palette_composition() {
   float quarter = 0.25f;
   CycleModifier quarter_cycle(&quarter);
   WrapModifier fold_unit;
+  QuantizeModifier fractional(1.25f);
+  StaticPalette<Gradient,
+                Coords<WrapModifier, QuantizeModifier, MirrorModifier>,
+                Colors<>, false>
+      folded;
+  folded.bind(&grad, &fold_unit, &fractional, &mirror);
+  static_assert(palette_wraps_coordinate<decltype(folded)>());
+  HS_EXPECT_NE(folded.get(0.999f).color.r, folded.get(1.0f).color.r);
+  static_assert(
+      !coord_chain_wraps<WrapModifier, ReverseModifier, MirrorModifier>());
   HS_EXPECT_NEAR(fold_unit.modify(-0.25f), 0.75f, 1e-6f);
   HS_EXPECT_NEAR(fold_unit.modify(1.25f), 0.25f, 1e-6f);
   HS_EXPECT_NEAR(fold_unit.modify(1.0f), 0.0f, 1e-6f);
