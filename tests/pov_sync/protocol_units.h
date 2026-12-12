@@ -133,6 +133,16 @@ inline void test_config_timing_bounds() {
   ++so.beacon_interdigit_timeout_cols;
   HS_EXPECT_STREQ(so.valid(), nullptr);
 
+  Config recovery = shipping_config();
+  HS_EXPECT_STREQ(recovery.valid(), nullptr);
+  recovery.beacon_interdigit_timeout_cols =
+      recovery.W / 2 - MAX_SYMBOL_PULSE_GAPS * recovery.pulse_pitch_cols - 1;
+  HS_EXPECT_STREQ(recovery.valid(), nullptr);
+  ++recovery.beacon_interdigit_timeout_cols;
+  expect_rejects(recovery, "beacon_interdigit_timeout + boundary span < W/2");
+  recovery.beacon_interdigit_timeout_cols = 160;
+  expect_rejects(recovery, "beacon_interdigit_timeout + boundary span < W/2");
+
   // Beacon tail quiet: a frame started at the beacon point must land its last
   // pulse and the receiver's quiet window inside the [W/4, W/2) half-window, or
   // the HALF burst is appended to the last digit burst. Boundary is exclusive —

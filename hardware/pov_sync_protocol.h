@@ -332,6 +332,11 @@ struct Config {
     if (!(acquire_quiet_cols + gap_timeout_cols <
           beacon_interdigit_timeout_cols))
       return "acquire_quiet_cols + gap_timeout < beacon_interdigit_timeout";
+    // A suspect must expire before the next boundary, including emission slack.
+    if (beacon_interdigit_timeout_cols +
+            int64_t{MAX_SYMBOL_PULSE_GAPS} * pulse_pitch_cols >=
+        W / 2)
+      return "beacon_interdigit_timeout + boundary span < W/2";
     if (!(effect_count > 0))
       return "effect_count > 0";
     if (!(effect_count <= 64))
