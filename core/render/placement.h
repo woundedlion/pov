@@ -304,6 +304,22 @@ public:
    *         seeded interval holds the committed map itself. */
   const math::MobiusArc &interval() const { return arc; }
 
+  /// Bounds on the displacement of a plane-translation interval.
+  struct TranslationBound {
+    float shift; ///< Distance between endpoint offsets.
+    float reach; ///< Largest offset magnitude over the interval.
+  };
+
+  /** @brief Bounds a prepared interval whose endpoints are plane translations.
+   * @details The offset interpolates linearly between the endpoints.
+   * @return Shift and reach in plane units. */
+  HS_HOT_INLINE TranslationBound translation_bound() const {
+    const math::Complex start_offset = math::mobius_translation(arc.from);
+    const math::Complex end_offset = math::mobius_translation(end_map);
+    return {(end_offset - start_offset).magnitude(),
+            fmaxf(start_offset.magnitude(), end_offset.magnitude())};
+  }
+
   /** @brief The map at a frame fraction.
    * @param t Frame fraction in [0, 1].
    * @return end() at @p t >= 1 or on a flat surface; else the interval at

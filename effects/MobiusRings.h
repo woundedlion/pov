@@ -569,10 +569,7 @@ private:
 
   /** @brief Draws the warped grid through column-time vertex captures.
    * @param canvas Destination frame.
-   * @param start,end Retained animation endpoints.
-   * @details The warp follows its placement's interval, whose endpoints are
-   * plane translations, so the interval translates by the linearly
-   * interpolated offset and the translation path bounds hold. */
+   * @param start,end Retained animation endpoints. */
   HS_HOT_FLASH_MEMBER void
   draw_timed_grid(Canvas &canvas, const Endpoint &start, const Endpoint &end) {
     ScratchScope frame_scope(scratch_arena_b);
@@ -581,11 +578,7 @@ private:
     const Spacetime::TemporalRotation rotation(start.rotation, end.rotation);
     Render::FractionCache maps([&](float t) { return placed_at(rotation, t); });
     prepare_grid_holes(maps, north, south);
-    const math::Complex start_offset =
-        math::mobius_translation(warp.interval().from);
-    const math::Complex end_offset = math::mobius_translation(warp.end());
-    const float shift = (end_offset - start_offset).magnitude();
-    const float reach = fmaxf(start_offset.magnitude(), end_offset.magnitude());
+    const auto [shift, reach] = warp.translation_bound();
     const float turn =
         2.0f * acosf(hs::clamp(fabsf(math::dot(start.rotation, end.rotation)),
                                0.0f, 1.0f));

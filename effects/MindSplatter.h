@@ -749,10 +749,8 @@ private:
   /**
    * @brief Draws every trail at its columns' times.
    * @param canvas Target canvas.
-   * @details Anchors hold still in the source and move only with the warp,
-   * whose interval runs between two plane translations and so translates by
-   * the linearly interpolated offset; a head also turns back
-   * along its great circle by its last step, except in its first frame. Each
+   * @details Anchors stay fixed in source space. A head turns back along its
+   * great circle by its last step, except in its first frame. Each
    * trail is a chain from its head to its tail, whose fully faded tail vertex
    * is not plotted. The walk's swept bounds cull each trail whole, then edge
    * by edge. An edge whose lattice keeps the same few intervals over the
@@ -769,10 +767,7 @@ private:
     const bool warped_frame =
         !math::mobius_identical(start_warp, math::MobiusParams()) ||
         !math::mobius_identical(end_warp, math::MobiusParams());
-    const math::Complex start_offset = math::mobius_translation(start_warp);
-    const math::Complex end_offset = math::mobius_translation(end_warp);
-    const float shift = (end_offset - start_offset).magnitude();
-    const float reach = fmaxf(start_offset.magnitude(), end_offset.magnitude());
+    const auto [shift, reach] = warp.translation_bound();
     const float cosh_d = 1.0f + 0.5f * reach * reach;
     const float stretch = cosh_d + sqrtf(cosh_d * cosh_d - 1.0f);
     const float inv_max_life =
