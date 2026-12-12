@@ -15,8 +15,7 @@
 namespace hs_test::conway_morph_tests {
 
 // ---------------------------------------------------------------------------
-// Recipe-step leg kinds: truncate, snub and relax legs, sampled on the chain
-// prefixes the shipping recipes reach.
+// Recipe-step morphability, sweep and swap legs, paused redraw and easing.
 // ---------------------------------------------------------------------------
 
 /** @brief One recipe-step leg site: the chain prefix the step sweeps on. */
