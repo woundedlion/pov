@@ -411,15 +411,15 @@ class ArtifactPaths(unittest.TestCase):
 
     def test_default_naming_is_unchanged(self):
         paths = derived_paths()
-        self.assertEqual(paths["OUT"], "build/prof/islamicstars_ship.log")
+        self.assertEqual(paths["OUT"], (Path.cwd() / "build/prof/islamicstars_ship.log").as_posix())
         self.assertEqual(paths["ATTEST_DIR"],
-                         "build/prof/attest/islamicstars_ship")
+                         (Path.cwd() / "build/prof/attest/islamicstars_ship").as_posix())
 
     def test_override_moves_every_artifact(self):
         override = "build/prof/islamicstars_big_ship.log"
         paths = derived_paths(override)
         default = derived_paths()
-        self.assertEqual(paths["OUT"], override)
+        self.assertEqual(paths["OUT"], (Path.cwd() / override).as_posix())
         for name in ARTIFACT_VARS:
             with self.subTest(var=name):
                 self.assertIn("islamicstars_big_ship", paths[name])
@@ -432,9 +432,12 @@ class ArtifactPaths(unittest.TestCase):
             with self.subTest(var=name):
                 self.assertTrue(paths[name].startswith("C:/work/prof/"), paths[name])
 
-    def test_a_relative_override_stays_relative(self):
+    def test_relative_override_anchors_every_artifact(self):
         override = "build/prof/islamicstars_big_ship.log"
-        self.assertEqual(derived_paths(override, prelude=MSYS_CYGPATH)["OUT"], override)
+        for name, value in derived_paths(override).items():
+            with self.subTest(var=name):
+                self.assertTrue(Path(value).is_absolute())
+                self.assertTrue(Path(value).is_relative_to(Path.cwd()))
 
 
 def native_path(path, *, prelude=None):

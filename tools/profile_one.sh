@@ -179,7 +179,13 @@ case "${HS_PROFILE_MINDSPLATTER:-}" in
 esac
 ARTIFACTS_KEEP=$(artifacts_keep) || exit 2
 MODE_SUFFIX="${MSP_SUFFIX}${PC_SUFFIX}"
-OUT=$(hs_native_path "${HS_PROFILE_OUT:-build/prof/${LOWER}${HS_PROFILE_LABEL:+_$HS_PROFILE_LABEL}_${TAG}${DEEP_SUFFIX}${MODE_SUFFIX}.log}")
+cd "$TREE" || { echo "no such tree: $TREE" >&2; exit 1; }
+OUT="${HS_PROFILE_OUT:-build/prof/${LOWER}${HS_PROFILE_LABEL:+_$HS_PROFILE_LABEL}_${TAG}${DEEP_SUFFIX}${MODE_SUFFIX}.log}"
+case "$OUT" in
+  /*|[A-Za-z]:[\\/]*) ;;
+  *) OUT=$PWD/$OUT ;;
+esac
+OUT=$(hs_native_path "$OUT")
 # Every per-run artifact shares the log's stem, and the provenance lines name
 # them in a form the Windows Python report tools open.
 STEM=${OUT%.log}
@@ -195,7 +201,6 @@ PHANTASM_MAP=$ATTEST_DIR/phantasm.map
 ARM_READELF=${HS_ARM_READELF:-${PLATFORMIO_CORE_DIR:-$HOME/.platformio}/packages/toolchain-gccarmnoneeabi-teensy/bin/arm-none-eabi-readelf.exe}
 ATTESTED_COMPILER=
 
-cd "$TREE" || { echo "no such tree: $TREE" >&2; exit 1; }
 mkdir -p "$(dirname "$OUT")"
 export PLATFORMIO_BUILD_FLAGS="-D HS_PROFILE_TARGET=$EFFECT -D HS_PROFILE_WINDOW=$WINDOW $DEEP $MSP_FLAGS $PC_FLAGS $EXTRA"
 
