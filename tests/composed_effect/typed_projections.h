@@ -184,10 +184,124 @@ verify_typed_projection(const Pullback::AtlasProjectionParams &projection) {
   HS_EXPECT_TRUE(typed == render_projection_probe<TypedFX>(flipped));
 }
 
+/** @brief Projection with two selectable envelopes and optional fixed coverage.
+ * @tparam Kind Authored projection.
+ * @tparam Fixed Whether coverage requires edge distances. */
+template <Pullback::ProjectionKind Kind, bool Fixed>
+struct EdgeAdmissionSpec : Pullback::Spec {
+  static constexpr auto PROJECTION_MOTION = Pullback::ProjectionMotion::STATIC;
+  /** @brief Bound stages. @tparam B Pipeline binding. */
+  template <typename B>
+  using Pipeline = Pullback::Pipeline<
+      B,
+      Pullback::Stage::Project<
+          Pullback::AuthoredProjection<Kind, AtlasProvider<B>>>,
+      Pullback::Stage::Warp<typename Pullback::WarpPolicyFor<
+          Pullback::Warp::AuthoredWaveShearParams, B, "shear", false>::Type>,
+      Pullback::Stage::Warp<typename Pullback::WarpPolicyFor<
+          Pullback::Warp::AuthoredVectorNoiseParams, B, "vector", false>::Type>,
+      Pullback::Stage::Sample<
+          typename Pullback::SourcePolicyFor<Pullback::GridSourceParams,
+                                             B>::Type,
+          Pullback::Weight::Projection,
+          std::conditional_t<Fixed,
+                             typename Pullback::CoveragePolicyFor<
+                                 Pullback::ProjectionCoverageMode::EDGE_FADE, B,
+                                 Pullback::EdgeValueParams, "edge">::Type,
+                             Pullback::ProjectionCoverage::None>>,
+      Pullback::Stage::Colorize<
+          Pullback::Color::GeneratedPalette<Pullback::ColorProvider<
+              B, Pullback::Color::BrightnessEnvelope::NONE>>>>;
+};
+
+/** @brief Composed edge admission fixture.
+ * @tparam Spec Authored pipeline. */
+template <typename Spec>
+struct EdgeAdmissionProbe
+    : Pullback::ComposedEffect<SMALL_W, SMALL_H, EdgeAdmissionProbe<Spec>,
+                               Spec> {
+  using Params = Pullback::ParamsFor<Spec>;
+  static constexpr std::array<std::string_view, 1> PRESET_IDS{"edge"};
+  static constexpr uint32_t PARAMETER_SCHEMA_VERSION = 1;
+  static constexpr uint16_t PRESET_DWELL_FRAMES = 600;
+  /** @brief Unfolded controls. @return Initial parameter block. */
+  static constexpr Params initial_params() {
+    Params params{};
+    params.template get<"projection">().layout = 0;
+    return params;
+  }
+  /** @brief Probe hooks. @return Initial controls binding. */
+  static consteval auto choreography_hooks() {
+    return Pullback::ComposedEffect<SMALL_W, SMALL_H, EdgeAdmissionProbe,
+                                    Spec>::choreography_hooks()
+        .template extend<
+            EdgeAdmissionProbe,
+            Control::HookBinding<Control::ChoreographyHook::INITIAL_PARAMS,
+                                 &EdgeAdmissionProbe::initial_params>>();
+  }
+};
+
+/** @brief An edge consumer and a folded projection cannot coexist.
+ * @tparam Kind Authored projection.
+ * @tparam Fixed Whether the grid has fixed edge coverage. */
+template <Pullback::ProjectionKind Kind, bool Fixed = false>
+inline void check_edge_admission() {
+  using FX = EdgeAdmissionProbe<EdgeAdmissionSpec<Kind, Fixed>>;
+  reset_globals();
+  FX effect;
+  effect.init();
+  const auto &params = ComposedFrameWhiteBox::params(effect);
+  const auto &layout = params.template get<"projection">().layout;
+  const auto write = [&](const uint8_t &control, uint8_t value,
+                         ParamSetResult expected) {
+    const auto before = control;
+    for (const auto &entry : effect.getParameters())
+      if (entry.target == &control) {
+        HS_EXPECT_EQ(effect.updateParameter(entry.name, value), expected);
+        HS_EXPECT_EQ(control,
+                     expected == ParamSetResult::APPLIED ? value : before);
+        return;
+      }
+    HS_EXPECT_TRUE(false);
+  };
+  constexpr auto FADE =
+      static_cast<uint8_t>(Pullback::Warp::Envelope::EDGE_FADE);
+  HS_EXPECT_TRUE(FX::valid_params(params));
+  if constexpr (Fixed) {
+    write(layout, 1, ParamSetResult::INADMISSIBLE);
+    auto folded = params;
+    folded.template get<"projection">().layout = 1;
+    HS_EXPECT_FALSE(FX::valid_params(folded));
+  } else {
+    for (const auto *envelope : {&params.template get<"shear">().envelope,
+                                 &params.template get<"vector">().envelope}) {
+      if constexpr (Kind == Pullback::ProjectionKind::CUBED_SPHERE) {
+        write(*envelope, FADE, ParamSetResult::APPLIED);
+        HS_EXPECT_TRUE(FX::valid_params(params));
+        write(layout, 1, ParamSetResult::INADMISSIBLE);
+        write(*envelope, 0, ParamSetResult::APPLIED);
+        write(layout, 1, ParamSetResult::APPLIED);
+      }
+      write(*envelope, FADE, ParamSetResult::INADMISSIBLE);
+      auto invalid = params;
+      if (envelope == &params.template get<"shear">().envelope)
+        invalid.template get<"shear">().envelope = FADE;
+      else
+        invalid.template get<"vector">().envelope = FADE;
+      HS_EXPECT_FALSE(FX::valid_params(invalid));
+      if constexpr (Kind == Pullback::ProjectionKind::CUBED_SPHERE)
+        write(layout, 0, ParamSetResult::APPLIED);
+    }
+  }
+}
+
 /** @brief Every typed projection policy composes and renders as its authored
  *  kind. */
 inline void test_typed_projection_policies_compose() {
   using Kind = Pullback::ProjectionKind;
+  check_edge_admission<Kind::FOLDED_SINUSOIDAL>();
+  check_edge_admission<Kind::CUBED_SPHERE>();
+  check_edge_admission<Kind::CUBED_SPHERE, true>();
   namespace Typed = Pullback::Projection;
   using Pullback::ComposedDetail::ProjectionKindOf;
   static_assert(

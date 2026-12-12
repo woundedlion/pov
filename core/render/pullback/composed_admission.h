@@ -90,6 +90,8 @@ protected:
     bool admitted = true;
     effect().params.visit([&]<typename Resource>(const auto &family) {
       if constexpr (Resource::KIND == ResourceKind::PROJECTION ||
+                    (Resource::KIND == ResourceKind::WARP &&
+                     requires { family.envelope; }) ||
                     Resource::KIND == ResourceKind::LENS ||
                     Resource::KIND == ResourceKind::SOURCE ||
                     std::is_same_v<typename Resource::Family,

@@ -573,28 +573,44 @@ private:
                                  Transfer::StrandPhaseParams>)
       if (family.repeats != roundf(family.repeats))
         return "Repeats must be a whole number";
-    constexpr auto EDGE_FADE =
-        static_cast<uint8_t>(ProjectionCoverageMode::EDGE_FADE);
     constexpr auto EDGE_WARNING = "edge fade requires projection edge distance";
-    if constexpr (requires { family.coverage_mode; }) {
-      if constexpr (!Metadata::EDGE_DISTANCE_AVAILABLE) {
-        if (family.coverage_mode >= EDGE_FADE)
+    constexpr bool VARIABLE_CUBE =
+        Metadata::PROJECTION_TOPOLOGY &&
+        Metadata::PROJECTION == ProjectionKind::CUBED_SPHERE;
+    [[maybe_unused]] constexpr auto uses_edges = [](const auto &value) {
+      if constexpr (requires { value.coverage_mode; })
+        return value.coverage_mode >=
+               static_cast<uint8_t>(ProjectionCoverageMode::EDGE_FADE);
+      else if constexpr (requires { value.envelope; })
+        return value.envelope ==
+               static_cast<uint8_t>(Warp::Envelope::EDGE_FADE);
+      else
+        return false;
+    };
+    if constexpr (VARIABLE_CUBE && Resource::KIND == ResourceKind::PROJECTION) {
+      if (family.layout == 1) {
+        bool required =
+            Metadata::COVERAGE == ProjectionCoverageMode::EDGE_FADE ||
+            Metadata::COVERAGE == ProjectionCoverageMode::EDGE_FADE_SQUARED;
+        controls.visit([&]<typename Other>(const auto &value) {
+          if constexpr (Other::KIND == ResourceKind::WARP ||
+                        Other::KIND == ResourceKind::SOURCE)
+            required = required || uses_edges(value);
+        });
+        if (required)
           return EDGE_WARNING;
-      } else if constexpr (Metadata::PROJECTION_TOPOLOGY &&
-                           Metadata::PROJECTION ==
-                               ProjectionKind::CUBED_SPHERE) {
-        if (family.coverage_mode >= EDGE_FADE &&
+      }
+    } else if constexpr (Resource::KIND == ResourceKind::WARP ||
+                         Resource::KIND == ResourceKind::SOURCE) {
+      if constexpr (!Metadata::EDGE_DISTANCE_AVAILABLE) {
+        if (uses_edges(family))
+          return EDGE_WARNING;
+      } else if constexpr (VARIABLE_CUBE) {
+        if (uses_edges(family) &&
             controls.template get<"projection">().layout == 1)
           return EDGE_WARNING;
       }
     }
-    if constexpr (Resource::KIND == ResourceKind::PROJECTION &&
-                  Metadata::PROJECTION_TOPOLOGY &&
-                  Metadata::PROJECTION == ProjectionKind::CUBED_SPHERE &&
-                  requires { controls.template get<"source">().coverage_mode; })
-      if (family.layout == 1 &&
-          controls.template get<"source">().coverage_mode >= EDGE_FADE)
-        return EDGE_WARNING;
     if constexpr (Resource::KIND == ResourceKind::MODULATION)
       if constexpr (Resource::Family::DYNAMIC && !Metadata::PATH_TRACKED)
         if (!modulation_source_available(family.modulation.source))
