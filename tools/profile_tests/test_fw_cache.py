@@ -281,6 +281,23 @@ class CacheStore(FirmwareCacheFixture):
         self.assertNotEqual(result.returncode, 0)
         self.assertEqual(len(self.entries()), 1)
 
+    def test_shared_cache_prunes_only_owned_entries(self):
+        self.cache.mkdir()
+        for name in ("unrelated", ".tmp.abcdef", ".hs-fw-store.abcdef", "f" * 32):
+            directory = self.cache / name
+            directory.mkdir()
+            (directory / "meta").write_bytes(b"key other\\nfw-cache 2\\n")
+            os.utime(directory, (1, 1))
+        (self.cache / "note").write_bytes(b"retain")
+        keep = set(self.entries())
+        abandoned = self.cache / ".hs-fw-store.123456"
+        abandoned.mkdir()
+        (abandoned / ".hs-fw-store").touch()
+        os.utime(abandoned, (1, 1))
+        stored = self.build_and_store(HS_FW_CACHE_KEEP="1")
+        self.assertEqual(stored.returncode, 0, stored.stderr)
+        self.assertEqual(set(self.entries()), keep | {Path(stored.stdout.strip()).name})
+
     def test_prune_keeps_the_newest_entries(self):
         stored_entries = []
         for text in ("two", "three", "four"):

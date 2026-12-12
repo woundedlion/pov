@@ -195,16 +195,36 @@ hs_fw_cache_lookup() {
   return 1
 }
 
+hs_fw_cache_owned() {
+  local dir=$1 key=${1##*/} first version
+  [[ $key =~ ^[0-9a-f]{32}$ ]] && [ -d "$dir" ] && [ ! -L "$dir" ] &&
+    [ -f "$dir/meta" ] && [ ! -L "$dir/meta" ] &&
+    { IFS= read -r first && IFS= read -r version; } <"$dir/meta" &&
+    [ "$first" = "key $key" ] && [[ $version =~ ^fw-cache\ [0-9]+$ ]]
+}
+
 hs_fw_cache_prune() {
-  local root keep stale
+  local root keep stale row
   root=$(hs_fw_cache_root)
   keep=${HS_FW_CACHE_KEEP:-50}
   [ -d "$root" ] || return 0
-  find "$root" -mindepth 1 -maxdepth 1 -name '.tmp.*' -mmin +1440 -exec rm -rf {} + || :
-  # shellcheck disable=SC2012
-  ls -1t "$root" | tail -n +$((keep + 1)) | while IFS= read -r stale; do
-    rm -rf "${root:?}/$stale"
-  done
+  find "$root" -mindepth 1 -maxdepth 1 -type d -name '.hs-fw-store.??????' -mmin +1440 -print0 |
+    while IFS= read -r -d '' stale; do
+      if [ -f "$stale/.hs-fw-store" ] && [ ! -L "$stale/.hs-fw-store" ]; then
+        rm -rf -- "$stale"
+      fi
+    done
+  find "$root" -mindepth 1 -maxdepth 1 -type d -printf '%T@ %f\0' |
+    while IFS= read -r -d '' row; do
+      if hs_fw_cache_owned "$root/${row#* }"; then
+        printf '%s\n' "$row"
+      fi
+    done | sort -rn | tail -n +$((keep + 1)) | while IFS= read -r row; do
+      stale=$root/${row#* }
+      if hs_fw_cache_owned "$stale"; then
+        rm -rf -- "$stale"
+      fi
+    done
 }
 
 # hs_fw_cache_store <env> <image-dir> <build-log> [envdump] [replace]
@@ -223,8 +243,9 @@ hs_fw_cache_store() {
     { echo "fw_cache: the checkout changed during the $env build; not cached" >&2; return 1; }
   root=$(hs_fw_cache_root)
   mkdir -p "$root" || return 2
-  tmp=$(mktemp -d "$root/.tmp.XXXXXX") || return 2
-  if ! cp "$dir/firmware.elf" "$dir/firmware.hex" "$tmp/" ||
+  tmp=$(mktemp -d "$root/.hs-fw-store.XXXXXX") || return 2
+  if ! touch "$tmp/.hs-fw-store" ||
+     ! cp "$dir/firmware.elf" "$dir/firmware.hex" "$tmp/" ||
      ! cp "$log" "$tmp/build.log" ||
      { [ -f "$dir/firmware.map" ] && ! cp "$dir/firmware.map" "$tmp/"; } ||
      { [ -n "$envdump" ] && ! cp "$envdump" "$tmp/envdump.txt"; }; then
