@@ -394,32 +394,10 @@ project_quad_solid_face(const math::Vector &direction,
         math::project_equiangular_cube_face(direction);
     return {f.face, f.u, f.v, f.major, CUBE_PARITY[f.face], 0};
   }
-  uint8_t parent = 0;
-  float nearest;
-  if (table->pair_count != 0) {
-    const float first =
-        math::dot(direction, table->selectors[table->antipodes[0][0]]);
-    nearest = fabsf(first);
-    parent = table->antipodes[0][first < 0.0f];
-    for (uint8_t pair = 1; pair < table->pair_count; ++pair) {
-      const float d =
-          math::dot(direction, table->selectors[table->antipodes[pair][0]]);
-      const float ad = fabsf(d);
-      if (ad > nearest) {
-        nearest = ad;
-        parent = table->antipodes[pair][d < 0.0f];
-      }
-    }
-  } else {
-    nearest = math::dot(direction, table->selectors[0]);
-    for (uint8_t f = 1; f < table->parent_count; ++f) {
-      const float d = math::dot(direction, table->selectors[f]);
-      if (d > nearest) {
-        nearest = d;
-        parent = f;
-      }
-    }
-  }
+  const auto [parent, nearest] = solid_face_detail::nearest_face(
+      direction,
+      [&](uint8_t f) -> const math::Vector & { return table->selectors[f]; },
+      table->antipodes, table->pair_count, table->parent_count);
 
   const uint8_t offset = table->quad_offsets[parent];
   const uint8_t count = table->quad_counts[parent];

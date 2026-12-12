@@ -2124,32 +2124,12 @@ struct SphereKnotwork {
     const PolygonSolidTable &table = *prepared.table;
     const math::Vector &dir = coordinate.value();
 
-    uint8_t face_idx = 0;
-    float nearest;
-    if (table.pair_count != 0) {
-      const float first =
-          math::dot(dir, table.faces[table.antipodes[0][0]].selector);
-      nearest = fabsf(first);
-      face_idx = table.antipodes[0][first < 0.0f];
-      for (uint8_t pair = 1; pair < table.pair_count; ++pair) {
-        const float d =
-            math::dot(dir, table.faces[table.antipodes[pair][0]].selector);
-        const float ad = fabsf(d);
-        if (ad > nearest) {
-          nearest = ad;
-          face_idx = table.antipodes[pair][d < 0.0f];
-        }
-      }
-    } else {
-      nearest = math::dot(dir, table.faces[0].selector);
-      for (uint8_t f = 1; f < table.face_count; ++f) {
-        const float d = math::dot(dir, table.faces[f].selector);
-        if (d > nearest) {
-          nearest = d;
-          face_idx = f;
-        }
-      }
-    }
+    const auto [face_idx, nearest] = solid_face_detail::nearest_face(
+        dir,
+        [&](uint8_t f) -> const math::Vector & {
+          return table.faces[f].selector;
+        },
+        table.antipodes, table.pair_count, table.face_count);
 
     const PolygonFaceFrame &face = table.faces[face_idx];
     const float inv_dot = 1.0f / fmaxf(1.0e-5f, nearest);
