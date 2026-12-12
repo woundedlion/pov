@@ -381,8 +381,8 @@ HS_HOT_INLINE inline CapColumns
 cap_window_columns(const Spacetime::TimeWindow &window) {
   constexpr float COLUMN = math::TWO_PI_F / W;
   const float count = static_cast<float>(window.end - window.begin);
-  return {(static_cast<float>(window.begin) + count * 0.5f - 0.5f) * COLUMN,
-          (count * 0.5f + 1.5f) * COLUMN, window.active, math::PI_F};
+  return {band_centre_column(window.begin, count) * COLUMN,
+          cap_half_columns(count) * COLUMN, window.active, math::PI_F};
 }
 
 /**

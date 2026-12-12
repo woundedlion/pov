@@ -137,6 +137,17 @@ enum class MeridianTest : uint8_t {
   EITHER, ///< The band spans more than half a turn; it lies in either.
 };
 
+/** @param first First column.
+ * @param count Number of columns.
+ * @return Midpoint of a band's first and last columns. */
+constexpr float band_centre_column(float first, float count) {
+  return first + count * 0.5f - 0.5f;
+}
+
+/** @param count Number of columns.
+ * @return Half-width of a cap band in columns, including one column of slack. */
+constexpr float cap_half_columns(float count) { return count * 0.5f + 1.5f; }
+
 /** @brief A longitude band's bounding meridian half-planes. */
 struct HalfPlanes {
   float start; ///< Band start longitude, radians.
@@ -209,7 +220,7 @@ struct ColumnBand {
    *  @param w Canvas width in columns.
    *  @return The midpoint of the first and last render columns. */
   HS_HOT_INLINE float centre(int w) const {
-    return first() + static_cast<float>(count(w)) * 0.5f - 0.5f;
+    return band_centre_column(first(), count(w));
   }
 
   /** @param w Canvas width. @return Point-route half-width in columns. */
@@ -219,7 +230,9 @@ struct ColumnBand {
   HS_HOT_INLINE float swept_half(int w) const { return count(w) * 0.5f + 2.0f; }
 
   /** @param w Canvas width. @return Cap half-width in columns. */
-  HS_HOT_INLINE float cap_half(int w) const { return count(w) * 0.5f + 1.5f; }
+  HS_HOT_INLINE float cap_half(int w) const {
+    return cap_half_columns(count(w));
+  }
 
   /** @param w Canvas width. @return Clip half-width including chart padding. */
   HS_HOT_INLINE float clip_half(int w) const { return count(w) * 0.5f + 2.5f; }
