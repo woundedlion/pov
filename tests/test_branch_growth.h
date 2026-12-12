@@ -1413,10 +1413,35 @@ inline void test_planned_spawn_requires_event_slot() {
   HS_EXPECT_EQ(stats.live_blocks, 5u);
 }
 
+/** @brief Fractional steps carry sub-tick time across advances. */
+inline void test_fractional_clock() {
+  OwnedSim<TestSim> owned;
+  auto &sim = *owned.sim;
+  BranchingParams p{};
+  p.growth_mode = BranchGrowthMode::BURST;
+  p.seeds = 1;
+  for (int steps : {1, 16, 30, 60}) {
+    sim.regrow(p);
+    for (int step = 0; step < steps; ++step)
+      sim.advance(16.0f / steps);
+    HS_EXPECT_EQ(sim.frame_end_q8(), 16u * BRANCH_TIME_SCALE);
+  }
+  sim.regrow(p);
+  sim.advance(0.25f / BRANCH_TIME_SCALE);
+  HS_EXPECT_EQ(sim.frame_end_q8(), 0u);
+  sim.regrow(p);
+  sim.advance(0.25f / BRANCH_TIME_SCALE);
+  HS_EXPECT_EQ(sim.frame_end_q8(), 0u);
+  sim.advance(1.0f);
+  sim.advance(0.25f / BRANCH_TIME_SCALE);
+  HS_EXPECT_EQ(sim.frame_end_q8(), BRANCH_TIME_SCALE + 1u);
+}
+
 inline int run_branch_growth_tests() {
   hs_test::ModuleFixture fixture("branch_growth");
   HS_RUN(test_workbench_preset_capacity);
   HS_RUN(test_storage_sizes);
+  HS_RUN(test_fractional_clock);
   HS_RUN(test_planned_spawn_requires_event_slot);
   HS_RUN(test_steered_side_shoots_honor_tip_limit);
   HS_RUN(test_octahedral_round_trip);

@@ -1278,8 +1278,13 @@ public:
       noise_phase_value = math::wrap_t(noise_phase_value + delta_turns);
     }
 
-    const uint32_t delta_q8 = static_cast<uint32_t>(
-        std::max(1l, lroundf(frames * static_cast<float>(BRANCH_TIME_SCALE))));
+    uint32_t delta_q8 = BRANCH_TIME_SCALE;
+    if (frames != 1.0f) {
+      const double ticks = sim_elapsed_frames * BRANCH_TIME_SCALE;
+      const double remainder = ticks - std::round(ticks);
+      delta_q8 = static_cast<uint32_t>(std::round(
+          static_cast<double>(frames) * BRANCH_TIME_SCALE + remainder));
+    }
     frame_start_ticks = now_q8;
     const uint32_t target_q8 = now_q8 + delta_q8;
 
