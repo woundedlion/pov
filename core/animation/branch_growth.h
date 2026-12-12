@@ -4644,7 +4644,7 @@ private:
             continue;
           ++runs;
           nodes += rh.node_count;
-          if (run_start_q8(*b, rh) > frame_end_ticks)
+          if (!rh.is_continuation() && run_start_q8(*b, rh) > frame_end_ticks)
             ++scheduled;
         }
       }

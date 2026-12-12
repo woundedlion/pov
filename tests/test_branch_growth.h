@@ -1249,6 +1249,8 @@ inline void test_planned_scan_split_keeps_visible_endpoint() {
   if (!root)
     return;
   HS_EXPECT_GT(root->run_count, 1u);
+  HS_EXPECT_EQ(sim.stats().scheduled_chains, 0u);
+  HS_EXPECT_EQ(sim.stats().live_runs, root->run_count);
   for (uint8_t run = 0; run < root->run_count; ++run)
     HS_EXPECT_FALSE(sim.run_header(*root, run).is_dead());
   const uint16_t root_slot = root->slot;
