@@ -415,6 +415,30 @@ inline void test_generative_palette_input_window() {
   HS_EXPECT_EQ(loop_color_end.r, window_end.r);
   HS_EXPECT_EQ(loop_color_end.g, window_end.g);
   HS_EXPECT_EQ(loop_color_end.b, window_end.b);
+
+  recipe.color_path = ColorPath::OKLAB_CARTESIAN;
+  recipe.easing = SegmentEase::LINEAR;
+  recipe.input.offset = 0.25f;
+  recipe.input.span = 0.5f;
+  recipe.lightness.curve = AxisCurve::CONSTANT;
+  recipe.lightness.center = 0.6f;
+  recipe.chroma.axis.curve = AxisCurve::CONSTANT;
+  recipe.chroma.axis.center = 0.04f;
+  recipe.chroma.basis = ChromaBasis::ABSOLUTE;
+  const GenerativePalette loop(recipe);
+  recipe.domain = PaletteDomain::STRAIGHT;
+  const GenerativePalette straight(recipe);
+  const auto check_join = [&](float t, float edge) {
+    const auto color = loop.get(t).color;
+    const auto expected = straight.get(edge).color;
+    HS_EXPECT_NEAR(color.r, expected.r, 2);
+    HS_EXPECT_NEAR(color.g, expected.g, 2);
+    HS_EXPECT_NEAR(color.b, expected.b, 2);
+  };
+  for (float delta : {-1e-6f, 0.0f, 1e-6f}) {
+    check_join(2.0f / 3.0f + delta, 1.0f);
+    check_join(delta > 0.0f ? delta : 1.0f + delta, 0.0f);
+  }
 }
 
 /** @brief Generative palette resolves axes and harmony. */

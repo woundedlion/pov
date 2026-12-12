@@ -1252,6 +1252,13 @@ private:
       float progress, float control, Detail detail) const {
     const OKLab left = key_lab(left_key, chromatic);
     const OKLab right = key_lab(right_key, chromatic);
+    return interpolate_cartesian(left, right, progress, control, detail);
+  }
+
+  HS_FLASH_MEMBER PathEvaluation interpolate_cartesian(OKLab left, OKLab right,
+                                                       float progress,
+                                                       float control,
+                                                       Detail detail) const {
     const OKLab lab{left.L + (right.L - left.L) * progress,
                     left.a + (right.a - left.a) * progress,
                     left.b + (right.b - left.b) * progress};
@@ -1302,6 +1309,30 @@ private:
   }
 
   HS_FLASH_MEMBER PathEvaluation evaluate_path(float t, Detail detail) const {
+    if (domain == PaletteDomain::LOOP &&
+        color_path == ColorPath::OKLAB_CARTESIAN && !complementary_harmony &&
+        (input_offset != 0.0f || input_span != 1.0f)) {
+      const float main_end = (key_count - 1.0f) / key_count;
+      if (t >= main_end) {
+        const Segment end = select_base_segment(window_position(1.0f));
+        const Segment start = select_base_segment(window_position(0.0f));
+        const auto endpoint = [&](const Segment &edge) {
+          const float l = edge.envelope.L;
+          const float control = edge.envelope.chroma;
+          return evaluate_cartesian_path({l, control, edge.left.h},
+                                         {l, control, edge.right.h},
+                                         is_chromatic(control), edge.progress,
+                                         control, Detail::COLOR_ONLY)
+              .lab;
+        };
+        const float progress = apply_easing(
+            (hs::clamp(t, 0.0f, 1.0f) - main_end) / (1.0f - main_end));
+        const float from = end.envelope.chroma;
+        const float to = start.envelope.chroma;
+        return interpolate_cartesian(endpoint(end), endpoint(start), progress,
+                                     from + (to - from) * progress, detail);
+      }
+    }
     const Segment segment = select_segment(t);
     const ControlKey envelope = segment.envelope;
     const float progress = complementary_harmony
