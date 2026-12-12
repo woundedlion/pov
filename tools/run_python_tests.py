@@ -78,7 +78,7 @@ def main():
     if args.suite is not None:
         return run_suite(parser, root, args.suite, args.only)
 
-    paths = git_nul_list(root, "ls-files", "-z", "--", "*/test*.py", timeout=None)
+    paths = git_nul_list(root, "ls-files", "-z", "--", ":(glob)**/test*.py", timeout=None)
     excluded = {str(directory) for directory in args.exclude}
     files = sorted({(str(Path(path).parent), Path(path).name) for path in paths
                     if Path(path).name.startswith("test")

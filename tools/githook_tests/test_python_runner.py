@@ -18,7 +18,7 @@ RUNNER = Path(__file__).resolve().parents[1] / "run_python_tests.py"
 
 class PythonRunner(unittest.TestCase):
     def run_fixture(self, source=None, extra=None, excluded=None, args=(), deleted=False,
-                    timeout=None, workers=None, io_encoding=None):
+                    timeout=None, workers=None, io_encoding=None, root_test=None):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             git_run(root, "init", "--quiet")
@@ -28,6 +28,8 @@ class PythonRunner(unittest.TestCase):
                 path.write_text(text, encoding="utf-8")
                 git_run(root, "add", "--", name)
 
+            if root_test is not None:
+                track("test_example.py", root_test)
             if source is not None:
                 track("new_suite/test_sample.py", source)
             if extra is not None:
@@ -86,6 +88,11 @@ class PythonRunner(unittest.TestCase):
     def test_windows_abort_status_is_a_failure(self):
         result = self.run_fixture("import os\nos._exit(3)\n", extra=LIVE)
         self.assertNotEqual(result.returncode, 0)
+
+    def test_failing_root_test_is_discovered_alongside_nested_suite(self):
+        result = self.run_fixture(LIVE, root_test=LIVE.replace("True(True)", "True(False)"))
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("test_example.py", result.stderr)
 
     def test_empty_suite_fails(self):
         result = self.run_fixture("# no cases\n")
