@@ -297,7 +297,7 @@ struct Polyline {
   }
 
   /**
-   * @brief Draws a chain piece through `Mesh::draw_forward_columns` when world
+   * @brief Draws a chain piece through `draw_forward_edges` when world
    *        stages are not rigid pose tables.
    * @tparam W,H Canvas dimensions.
    * @tparam PipelineT Timed world pipeline.
@@ -323,22 +323,14 @@ struct Polyline {
 
       const size_t last = vertices.size() - 1;
       if (last != 0u) {
-        ScratchScope fw_scope(scratch_arena_a);
-        ArenaVector<Mesh::Edge> edges(scratch_arena_a, last);
-        for (size_t e = 0; e < last; ++e)
-          edges.push_back(
-              {static_cast<uint16_t>(e), static_cast<uint16_t>(e + 1)});
-        Mesh::VertexSpan mesh{vertices};
+        const StaticPolyline endpoints{vertices.data(), vertices.size()};
         auto forward_shader = [&](const math::Vector &, Fragment &frag,
                                   float t) {
           const size_t edge_idx = static_cast<size_t>(frag.v2);
           frag.color = edge_shade(edge_idx, edge_idx + 1, frag.v0, t);
         };
-        GeometryCallback forward_cb{};
-        forward_cb.source_positions = false;
-        forward_cb.chained = true;
-        Mesh::draw_forward_columns<W, H>(pipeline, canvas, mesh, edges,
-                                         forward_shader, forward_cb);
+        draw_forward_edges<W, H>(pipeline, canvas, last, endpoints,
+                                 forward_shader, nullptr, false, true);
       }
 
       if (!omit_end) {
