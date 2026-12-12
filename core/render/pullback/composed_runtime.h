@@ -436,7 +436,8 @@ public:
           [&frame, basis = column_basis(frame, x)](float sine, float cosine) {
             return RenderPipeline::shade_column(sine, cosine, frame, basis);
           };
-    else if constexpr (SpecT::FACTORED_SPHERE_COLUMNS) {
+    else if constexpr (SpecT::FACTORED_SPHERE_COLUMNS &&
+                       &Derived::shade == &ComposedEffect::shade) {
       const auto basis = rotation_basis(frame, x);
       return [&frame, basis](float sine, float cosine) {
         return RenderPipeline::shade_rotated_column(sine, cosine, frame, basis);

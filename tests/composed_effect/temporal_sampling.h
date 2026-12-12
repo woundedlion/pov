@@ -252,11 +252,16 @@ struct FactoredGridSpaceSpec : GridSpaceSpec {
   static constexpr bool FACTORED_COLUMNS = true;
 };
 
-/** @brief Custom shading remains authoritative with column factoring enabled. */
+/** @brief Custom shading remains authoritative with column factoring enabled.
+ * @tparam Spec Pipeline under test. */
+template <typename Spec>
 class TemporalShadeProbe
-    : public Pullback::ComposedEffect<96, 20, TemporalShadeProbe,
-                                      FactoredGridSpaceSpec> {
+    : public Pullback::ComposedEffect<96, 20, TemporalShadeProbe<Spec>, Spec> {
+  using Base = Pullback::ComposedEffect<96, 20, TemporalShadeProbe<Spec>, Spec>;
+
 public:
+  using typename Base::Params;
+  using typename Base::Frame;
   /** @brief Stable identifiers exported for the probe presets. */
   static constexpr std::array<std::string_view, 1> PRESET_IDS{"custom-shade"};
   /** @brief Version of the serialized parameter schema. */
@@ -267,14 +272,16 @@ public:
    * @return Initial parameter block.
    */
   static constexpr Params initial_params() {
-    return GridSpace<96, 20>::initial_params();
+    if constexpr (std::is_same_v<Spec, KnotworkSpec>)
+      return Knotwork<96, 20>::initial_params();
+    else
+      return GridSpace<96, 20>::initial_params();
   }
   /** @brief Binds the probe choreography customizations.
    * @return Type-only list of choreography bindings.
    */
   static consteval auto choreography_hooks() {
-    return Pullback::ComposedEffect<96, 20, TemporalShadeProbe,
-                                    FactoredGridSpaceSpec>::choreography_hooks()
+    return Base::choreography_hooks()
         .template extend<
             TemporalShadeProbe,
             Control::HookBinding<Control::ChoreographyHook::INITIAL_PARAMS,
@@ -288,9 +295,10 @@ public:
   }
 };
 
-static_assert(FactoredGridSpaceSpec::FACTORED_COLUMNS &&
-              TemporalShadeProbe::RenderPipeline::LINEAR_COLUMNS);
-static_assert(!TemporalShadeProbe::factored_columns());
+static_assert(
+    FactoredGridSpaceSpec::FACTORED_COLUMNS &&
+    TemporalShadeProbe<FactoredGridSpaceSpec>::RenderPipeline::LINEAR_COLUMNS);
+static_assert(!TemporalShadeProbe<FactoredGridSpaceSpec>::factored_columns());
 
 /** @brief GridSpace with column factoring enabled. */
 class FactoredColumnProbe
@@ -658,16 +666,20 @@ inline void test_scoped_temporal_sampling_restores_entering_mode() {
 /** @brief Custom shading is authoritative with temporal sampling enabled. */
 inline void test_temporal_custom_shade_is_authoritative() {
   HS_CONTEXT("temporal custom shade is authoritative");
-  reset_globals();
-  TemporalShadeProbe custom;
-  custom.init();
-  for (bool enabled : {true, false, true}) {
-    Spacetime::set_flat_surface(!enabled);
-    custom.draw_frame();
-    custom.advance_display();
-    HS_EXPECT_TRUE(custom.get_pixel(0, 0) == Pixel(500, 1000, 1500));
-    HS_EXPECT_TRUE(custom.get_pixel(47, 19) == Pixel(500, 1000, 1500));
-  }
+  const auto check = []<typename Spec>() {
+    reset_globals();
+    TemporalShadeProbe<Spec> custom;
+    custom.init();
+    for (bool enabled : {true, false, true}) {
+      Spacetime::set_flat_surface(!enabled);
+      custom.draw_frame();
+      custom.advance_display();
+      HS_EXPECT_TRUE(custom.get_pixel(0, 0) == Pixel(500, 1000, 1500));
+      HS_EXPECT_TRUE(custom.get_pixel(47, 19) == Pixel(500, 1000, 1500));
+    }
+  };
+  check.template operator()<FactoredGridSpaceSpec>();
+  check.template operator()<KnotworkSpec>();
 }
 
 /** @brief Endpoints with equal palette tables colour as the current one. */
