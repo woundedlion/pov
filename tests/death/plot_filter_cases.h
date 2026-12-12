@@ -458,6 +458,18 @@ inline void case_screen_trails_set_lifetime_nonpositive() {
   trails.set_lifetime(opaque(0));
 }
 
+/** @brief A screen trail must age on each frame. */
+inline void case_screen_trails_lifetime_over_max() {
+  Filter::Screen::Trails<8> trails(opaque(16777217));
+  (void)trails;
+}
+
+/** @brief Retuning a screen trail must preserve frame-by-frame aging. */
+inline void case_screen_trails_set_lifetime_over_max() {
+  Filter::Screen::Trails<8> trails(1 << 24);
+  trails.set_lifetime(opaque(16777217));
+}
+
 /**
  * @brief Death case: a world trail lifetime past the ttl byte must trap.
  * @details World::Trails packs the remaining lifetime into a uint8_t ttl.

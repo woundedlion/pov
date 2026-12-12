@@ -23,6 +23,9 @@ namespace Screen {
  * @brief Manages 2D screen-space trails.
  */
 template <int MAX_PIXELS = 1024> class Trails : public Is2DWithHistory {
+  static constexpr int MAX_LIFETIME =
+      1 << 24; ///< Largest consecutive float integer.
+
 public:
   static_assert(MAX_PIXELS > 0, "Screen::Trails capacity must be positive");
   /// Re-emits each point at its own coordinate; never samples the framebuffer.
@@ -30,21 +33,26 @@ public:
 
   /**
    * @brief Constructs a screen trail buffer with the given fade lifetime.
-   * @param lifetime Per-frame fade divisor in frames; must be positive.
+   * @param lifetime Per-frame fade divisor in frames, in [1, 16777216].
    */
   Trails(int lifetime) : lifetime(lifetime) {
     HS_CHECK(lifetime > 0, "Screen::Trails: lifetime %d must be positive",
              lifetime);
+    HS_CHECK(lifetime <= MAX_LIFETIME, "Screen::Trails: lifetime %d exceeds %d",
+             lifetime, MAX_LIFETIME);
   }
 
   /**
    * @brief Retunes the trail length at runtime.
-   * @param new_lifetime New fade divisor in frames; must be positive.
+   * @param new_lifetime New fade divisor in frames, in [1, 16777216].
    * @details Shortening caps buffered points to the new remaining lifetime.
    */
   void set_lifetime(int new_lifetime) {
     HS_CHECK(new_lifetime > 0, "Screen::Trails: lifetime %d must be positive",
              new_lifetime);
+    HS_CHECK(new_lifetime <= MAX_LIFETIME,
+             "Screen::Trails: lifetime %d exceeds %d", new_lifetime,
+             MAX_LIFETIME);
     if (new_lifetime < lifetime && points) {
       points.check_storage_alive("Screen::Trails");
       for (DecayPixel &point : points.live())
@@ -76,6 +84,7 @@ public:
    * @param y Row coordinate in pixels.
    * @param color Source color, forwarded unchanged this frame.
    * @param age Incoming age (frames); ttl = lifetime - age, seeded only if positive.
+   * Negative ages must keep ttl at or below 16777216 frames.
    * @param alpha Blend alpha in [0, 1]; samples at or below MIN_TRAIL_ALPHA
    * seed no trail point but are still forwarded downstream.
    * @tparam PassFnT Downstream callback type.
