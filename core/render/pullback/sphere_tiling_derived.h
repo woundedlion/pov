@@ -227,7 +227,8 @@ private:
           // The positions lie at or above the block's start, so a forward copy
           // there keeps every unread position.
           auto *positions = reinterpret_cast<math::Vector *>(vertex_start);
-          std::copy(mesh.vertices.begin(), mesh.vertices.end(), positions);
+          if (positions != mesh.vertices.data())
+            std::copy(mesh.vertices.begin(), mesh.vertices.end(), positions);
           copy.positions = {positions, count};
           copy.indices = {indices, mesh.faces.size()};
           copy.counts = {counts, mesh.face_counts.size()};
