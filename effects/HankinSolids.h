@@ -720,7 +720,9 @@ private:
                            hankin_mesh.face_counts.size() == hankin_face_count,
                        "HankinSolids: per-frame mesh counts changed; the "
                        "persistent re-bind would grow the arena");
-              const int cycle_frame = hankin_cycle_frame;
+              const int cycle_frame = anims_paused && drawn_cycle.initialized
+                                          ? drawn_cycle.previous
+                                          : hankin_cycle_frame;
               if (!anims_paused) {
                 ++hankin_cycle_frame;
                 sweep_angle = params.hankin_angle;

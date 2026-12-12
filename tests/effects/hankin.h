@@ -436,8 +436,20 @@ inline void test_hankinsolids_handoff_history() {
     HS_EXPECT_EQ(WB::drawn_cycle_frame(effect), frame);
     HS_EXPECT_EQ(WB::cycle_frame(effect), frame + 1);
   }
-  HS_EXPECT_EQ(WB::record_cycle_draw(effect, 4), 3);
-  HS_EXPECT_EQ(WB::record_cycle_draw(effect, 4), 4);
+  effect.setAnimationsPaused(true);
+  for (bool flat : {false, true}) {
+    Spacetime::set_flat_surface(flat);
+    effect.draw_frame();
+    effect.advance_display();
+    HS_EXPECT_EQ(WB::drawn_cycle_frame(effect), 3);
+    HS_EXPECT_EQ(WB::cycle_frame(effect), 4);
+  }
+  Spacetime::set_flat_surface(false);
+  effect.setAnimationsPaused(false);
+  effect.draw_frame();
+  effect.advance_display();
+  HS_EXPECT_EQ(WB::drawn_cycle_frame(effect), 4);
+  HS_EXPECT_EQ(WB::cycle_frame(effect), 5);
   Spacetime::set_flat_surface(true);
   HS_EXPECT_EQ(WB::record_cycle_draw(effect, 5), 5);
   Spacetime::set_flat_surface(false);
