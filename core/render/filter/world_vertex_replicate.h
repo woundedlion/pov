@@ -26,6 +26,8 @@ namespace World {
  */
 template <int N>
 class VertexReplicate : public SelectedCopy<VertexReplicate<N>> {
+  static_assert(N > 0, "VertexReplicate requires at least one vertex");
+
 public:
   static constexpr bool rigid_world_transform = true; ///< Preserves geodesics.
   /**
