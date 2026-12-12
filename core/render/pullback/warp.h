@@ -752,8 +752,9 @@ wide_repeat_base(const math::Complex &delta, const PreparedRepeat &repeat) {
   const double bx = repeat.b.re, by = repeat.b.im;
   const double x = delta.re, y = delta.im;
   const double det = ax * by - ay * bx;
-  const double u = (x * by - y * bx) / det;
-  const double v = (y * ax - x * ay) / det;
+  // Reduce products before subtraction so a large term cannot absorb a small one.
+  const double u = (std::fmod(x * by, det) - std::fmod(y * bx, det)) / det;
+  const double v = (std::fmod(y * ax, det) - std::fmod(x * ay, det)) / det;
   const double a = u - std::floor(u);
   const double b = v - std::floor(v);
   return {static_cast<float>(a * ax + b * bx),

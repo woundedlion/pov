@@ -452,6 +452,24 @@ inline void test_shader_chain_affine_repeat_reduction() {
       HS_EXPECT_NEAR(std::hypot(general.re, general.im), shortest, 2e-5);
     }
   }
+  constexpr float PERIOD = 0.375f;
+  const auto square = PB::Warp::prepare_repeat({PERIOD, 0}, {0, PERIOD});
+  const auto oblique = PB::Warp::prepare_repeat({3, 0}, {1, 4});
+  for (float sign : {-1.0f, 1.0f}) {
+    const math::Complex delta{sign * 0x1p47f, -sign * 0x1p60f};
+    const auto result =
+        PB::Warp::repeat_offset<PB::Warp::RepeatReduction::GENERAL>(delta,
+                                                                    square);
+    HS_EXPECT_NEAR(result.re, std::remainder(delta.re, PERIOD), 1e-6f);
+    HS_EXPECT_NEAR(result.im, std::remainder(delta.im, PERIOD), 1e-6f);
+    const auto residual =
+        PB::Warp::closest_repeat_offset({sign * 0x1p60f, 0}, oblique);
+    HS_EXPECT_NEAR(residual.re, sign, 1e-6f);
+    HS_EXPECT_NEAR(residual.im, 0.0f, 1e-6f);
+    const auto lattice =
+        PB::Warp::closest_repeat_offset({sign * 0x1p60f, sign * 4}, oblique);
+    HS_EXPECT_NEAR(lattice.magnitude(), 0.0f, 1e-6f);
+  }
   const auto hex_basis = PB::hexagonal_lattice(0.6f);
   const auto hex = PB::Warp::prepare_repeat(hex_basis.a, hex_basis.b);
   for (const float offset : {-1e30f, -1e7f, 1e7f, 1e30f}) {
