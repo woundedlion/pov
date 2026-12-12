@@ -208,7 +208,7 @@ private:
     return Geometry::generate_in_block(
         entry, block,
         [&](PolyMesh &mesh, uintptr_t top, size_t half, const Arena &arena_b) {
-          MeshCopy copy;
+          MeshCopy copy{};
           const size_t count = mesh.vertices.size();
           const uintptr_t topology = (top - mesh.face_counts.size() -
                                       mesh.faces.size() * sizeof(uint16_t)) &
