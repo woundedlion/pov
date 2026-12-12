@@ -1131,6 +1131,11 @@ struct ExactCoveragePolicy : Pullback::ApproximationDefaults {
   }
 };
 
+/** @brief Approximate source without an oracle or error bounds. */
+struct UnboundedSourcePolicy : ExactSourcePolicy {
+  static constexpr bool APPROXIMATE = true;
+};
+
 /** @brief Two approximate policies share a stage under additive bounds. */
 inline void test_pullback_combined_approximation() {
   using Pullback::ApproximationAggregation;
@@ -1142,6 +1147,17 @@ inline void test_pullback_combined_approximation() {
   using Exact =
       Pullback::Stage::Sample<ExactSourcePolicy, Pullback::Weight::None,
                               ExactCoveragePolicy>::Bind<CountingBinding>;
+  using Mixed =
+      Pullback::Stage::Sample<UnboundedSourcePolicy, Pullback::Weight::None,
+                              QuantizedCoveragePolicy>;
+  using Invalid =
+      Pullback::PipelineValidation<CountingBinding, EntryStage, CrossingStage,
+                                   Mixed, ColorCrossingStage>;
+  static_assert(Invalid::BINDINGS && !Invalid::APPROXIMATIONS);
+  using Nested =
+      Pullback::Detail::CombinedApproximation<Mixed::Bind<CountingBinding>,
+                                              QuantizedSourcePolicy>;
+  static_assert(!Pullback::Detail::bound_approximation_wellformed<Nested>());
   static_assert(Approximate::APPROXIMATE && !Exact::APPROXIMATE);
   static_assert(Approximate::ORACLE == ApproximationOracleId::COMPOSITE);
   static_assert(Approximate::ORACLES ==

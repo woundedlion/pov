@@ -758,6 +758,8 @@ template <typename... Sources> struct MergedMetrics {
   }();
 };
 
+template <typename Bound> consteval bool bound_approximation_wellformed();
+
 /** @brief Approximation metadata of a policy set.
  * @details Several approximate policies compose under the `COMPOSITE` oracle:
  * each is measured against its own oracle, listed in `ORACLES`, and the
@@ -772,6 +774,12 @@ template <typename... Policies> struct CombinedApproximation {
   using Owner = typename FirstApproximate<Policies...>::Type;
   /// Whether any policy approximates.
   static constexpr bool APPROXIMATE = COUNT != 0;
+  /// Whether each approximation declares its own oracle and bounds.
+  static constexpr bool CONTRIBUTORS_VALID =
+      ((!PolicyApproximation<Policies>::Type::APPROXIMATE ||
+        bound_approximation_wellformed<
+            typename PolicyApproximation<Policies>::Type>()) &&
+       ...);
   /// Whether every approximate policy keeps its non-float fields exact.
   static constexpr bool NON_FLOATING_FIELDS_EXACT =
       ((!PolicyApproximation<Policies>::Type::APPROXIMATE ||
@@ -1913,6 +1921,9 @@ constexpr bool approximation_metadata_wellformed(bool approximate,
  * @tparam Bound Bound stage.
  * @return True if well-formed. */
 template <typename Bound> consteval bool bound_approximation_wellformed() {
+  if constexpr (requires { Bound::CONTRIBUTORS_VALID; })
+    if (!Bound::CONTRIBUTORS_VALID)
+      return false;
   return approximation_metadata_wellformed(
       Bound::APPROXIMATE, Bound::ORACLE, Bound::METRICS.size(),
       Bound::NON_FLOATING_FIELDS_EXACT, has_final_framebuffer_metric<Bound>());
