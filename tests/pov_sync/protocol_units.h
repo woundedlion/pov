@@ -178,6 +178,18 @@ inline void test_config_timing_bounds() {
  * @details Each rejection pins the named first failing clause.
  */
 inline void test_config_validation() {
+  Config extreme = test_config();
+  extreme.acquire_quiet_cols = INT32_MAX;
+  expect_rejects(extreme, "beacon_frame_cols() < W/4");
+  extreme = test_config();
+  extreme.gap_timeout_cols = INT32_MAX;
+  expect_rejects(extreme, "beacon_frame_cols() < W/4");
+  extreme.beacon_pitch_cols = extreme.pulse_pitch_cols = INT32_MAX - 1;
+  expect_rejects(extreme, "beacon_frame_cols() < W/4");
+  extreme = test_config();
+  extreme.beacon_interdigit_timeout_cols = INT32_MAX;
+  expect_rejects(extreme, "beacon_interdigit_timeout + boundary span < W/2");
+
   Config repeats = test_config();
   repeats.epoch_repeats = BEACON_FIELD_MASK + 1;
   expect_rejects(repeats, "epoch_repeats <= BEACON_FIELD_MASK");

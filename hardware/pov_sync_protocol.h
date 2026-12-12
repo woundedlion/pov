@@ -313,23 +313,30 @@ struct Config {
     if (!(gap_timeout_cols > beacon_pitch_cols))
       return "gap_timeout_cols > beacon_pitch_cols";
     // Both pitches must clear the glitch filter after maximum emission lateness.
-    if (!(glitch_filter_cycles < pulse_pitch_cycles() - late_censor_cycles()))
+    const int64_t column = cycles_per_column();
+    if (!(glitch_filter_cycles <
+          pulse_pitch_cols * column - late_censor_cycles()))
       return "glitch_filter_cycles < pulse_pitch - late_censor";
-    if (!(glitch_filter_cycles < beacon_pitch_cycles() - late_censor_cycles()))
+    if (!(glitch_filter_cycles <
+          beacon_pitch_cols * column - late_censor_cycles()))
       return "glitch_filter_cycles < beacon_pitch - late_censor";
     // A boundary gate must not claim the widest beacon digit burst.
-    if (!(BEACON_MAX_DIGIT * beacon_pitch_cols + 1 > gate_cols))
+    const int64_t digit_span = int64_t{BEACON_MAX_DIGIT} * beacon_pitch_cols;
+    if (!(digit_span + 1 > gate_cols))
       return "7*beacon_pitch_cols + 1 > gate_cols";
     // The frame and tail quiet must fit between W/4 and HALF, with lateness slack.
-    if (!(beacon_frame_cols() < W / 4))
+    const int64_t frame =
+        BEACON_DIGITS * digit_span +
+        (BEACON_DIGITS - 1) * (int64_t{gap_timeout_cols} + 1) +
+        acquire_quiet_cols;
+    if (!(frame < W / 4))
       return "beacon_frame_cols() < W/4";
     // Acquisition quiet must cover the worst-case digit advance: inter-burst gap,
     // widest digit burst and terminating gap.
-    if (!(acquire_quiet_cols >=
-          2 * gap_timeout_cols + BEACON_MAX_DIGIT * beacon_pitch_cols + 1))
+    if (!(acquire_quiet_cols >= 2 * int64_t{gap_timeout_cols} + digit_span + 1))
       return "acquire_quiet_cols >= 2*gap_timeout + 7*beacon_pitch + 1";
     // The poll-path stale-frame reset must be tighter than BeaconParser's.
-    if (!(acquire_quiet_cols + gap_timeout_cols <
+    if (!(int64_t{acquire_quiet_cols} + gap_timeout_cols <
           beacon_interdigit_timeout_cols))
       return "acquire_quiet_cols + gap_timeout < beacon_interdigit_timeout";
     // A suspect must expire before the next boundary, including emission slack.
