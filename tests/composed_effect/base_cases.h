@@ -102,7 +102,7 @@ inline void test_baked_analytic_modulation_error_bound() {
       Modulation::State clock = Modulation::init(config);
       clock.phase.phase_turns = phase;
       Modulation::BakedResources<> baked;
-      Modulation::Resources<false> direct;
+      Modulation::BakedResources<false> direct;
       const auto &cube = baked.prepare(config, clock);
       const auto &exact = direct.prepare(direct_config, clock);
       HS_EXPECT_TRUE(cube.evaluate == Modulation::sample_cube &&

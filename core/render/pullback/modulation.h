@@ -956,21 +956,24 @@ template <bool Baked = true> struct BakedResources : Resources<Baked> {
    * @return Borrowed prepared endpoint. */
   HS_FLASH_MEMBER const Prepared &prepare(const Config &config,
                                           const State &clock) {
-    if (config.evaluation != Pattern::Evaluation::BAKED_CUBE ||
-        config.source == Pattern::SourceKind::NOISE ||
-        config.source == Pattern::SourceKind::DISPLACEMENT || !valid(config))
+    if constexpr (Baked) {
+      if (config.evaluation != Pattern::Evaluation::BAKED_CUBE ||
+          config.source == Pattern::SourceKind::NOISE ||
+          config.source == Pattern::SourceKind::DISPLACEMENT || !valid(config))
+        return Base::prepare(config, clock);
+      Config direct = config;
+      direct.evaluation = Pattern::Evaluation::DIRECT;
+      Base::prepare(direct, clock);
+      auto &prepared = this->prepared;
+      prepared.config = config;
+      prepared.cube = {this->table.data(), config.enabled};
+      prepared.evaluate = sample_cube;
+      if (config.enabled && bake_axial(config, prepared.state,
+                                       field_identity(config, prepared.state)))
+        ++this->bake_generation;
+      return prepared;
+    } else
       return Base::prepare(config, clock);
-    Config direct = config;
-    direct.evaluation = Pattern::Evaluation::DIRECT;
-    Base::prepare(direct, clock);
-    auto &prepared = this->prepared;
-    prepared.config = config;
-    prepared.cube = {this->table.data(), config.enabled};
-    prepared.evaluate = sample_cube;
-    if (config.enabled && bake_axial(config, prepared.state,
-                                     field_identity(config, prepared.state)))
-      ++this->bake_generation;
-    return prepared;
   }
 
 private:
