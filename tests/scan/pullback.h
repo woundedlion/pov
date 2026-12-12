@@ -931,6 +931,39 @@ inline math::MobiusParams mobius_rotation(const math::Quaternion &q) {
   return math::MobiusParams(w, -y, z, -x, -z, -x, w, y);
 }
 
+/** @brief A polar source triangle can rotate into the visible rows. */
+inline void test_mapped_mesh_polar_source() {
+  constexpr int W = 96, H = 48;
+  const ScopedPoleLod lod(0.0f);
+  const ScopedTemporalSampling frame_time(false);
+  ScratchScope scope(scratch_arena_a);
+  const math::Vector vertices[] = {
+      math::Vector(0.05f, 1, 0).normalized(),
+      math::Vector(-0.025f, 1, -0.0433f).normalized(),
+      math::Vector(-0.025f, 1, 0.0433f).normalized()};
+  const uint8_t counts[] = {3};
+  const uint16_t indices[] = {0, 1, 2};
+  MeshState mesh;
+  build_meshstate(mesh, scratch_arena_a, vertices, counts, indices);
+  const auto turn = math::make_rotation(math::Z_AXIS, -0.5f * math::PI_F);
+  math::Orientation<> orientation(turn);
+  math::MobiusParams identity;
+  Render::MobiusPlacement placement(identity);
+  placement.reset();
+  Pipeline<W, H, Filter::World::Orient, Filter::World::Mobius> mapped(
+      orientation, placement);
+  const auto draw = [&](auto &pipeline, Canvas &canvas) {
+    Scan::Mesh::draw<W, H>(pipeline, canvas, mesh, basis_face_shader,
+                           scratch_arena_b);
+  };
+  const auto actual = render_through<W, H>(mapped, draw);
+  for (auto &v : mesh.vertices)
+    v = math::rotate(v, turn);
+  HS_EXPECT_GT(expect_factored_tolerance<W>("polar source", actual,
+                                            render_stub_frame<W, H>(draw)),
+               0);
+}
+
 /**
  * @brief Moving unitary World::Mobius scans match the corresponding
  *        rotations at each column's sweep time, with four-stroke compared

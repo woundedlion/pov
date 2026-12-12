@@ -369,7 +369,7 @@ public:
       check_mesh_pass(time->mesh, mesh.num_faces(), mesh.vertices.size());
     if (!math::TrigLUT<W, H>::initialized)
       math::TrigLUT<W, H>::init();
-    const math::LatitudeGeometry latitude(H);
+    const math::LatitudeGeometry latitude(H, 0.0f, math::PI_F);
     const Spacetime::TimeWindow &window = canvas.time_window();
     const WindowPieces pieces =
         window_pieces<W>(canvas.clip().x_clip(), window);
