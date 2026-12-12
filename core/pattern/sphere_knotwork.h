@@ -1305,18 +1305,6 @@ struct FaceWeaveCache {
   }
 };
 
-/** @brief Mixes a 32-bit topology token into a well-distributed hash.
- * @param x Input word.
- * @return Mixed 32-bit hash. */
-inline HS_FLASH_MEMBER uint32_t mix_topology_hash(uint32_t x) {
-  x ^= x >> 16;
-  x *= 0x85EBCA6Bu;
-  x ^= x >> 13;
-  x *= 0xC2B2AE35u;
-  x ^= x >> 16;
-  return x;
-}
-
 /** @brief Exact topology key for cached global strand/class id tables. */
 struct StrandIdKey {
   KnotworkSolid solid = KnotworkSolid::TETRAHEDRON; ///< Solid geometry.
@@ -1410,7 +1398,7 @@ inline HS_FLASH_MEMBER void build_strand_id_table(
       const uint32_t token =
           static_cast<uint32_t>(sides) | (static_cast<uint32_t>(skip) << 5) |
           (static_cast<uint32_t>(sym_band) << 10) | (polar_tag << 14);
-      step_acc += mix_topology_hash(token);
+      step_acc += MeshOps::fmix32(token);
       ++length;
 
       const int out_edge = (s + skip) % sides;
@@ -1423,7 +1411,7 @@ inline HS_FLASH_MEMBER void build_strand_id_table(
     } while (cur != start);
 
     base_hash[num_loops] =
-        mix_topology_hash((length << 1) ^ (step_acc * 0x9E3779B1u));
+        MeshOps::fmix32((length << 1) ^ (step_acc * 0x9E3779B1u));
     ++num_loops;
   }
 
@@ -1436,7 +1424,7 @@ inline HS_FLASH_MEMBER void build_strand_id_table(
       const uint32_t token = 1u | (static_cast<uint32_t>(shape.sides) << 1) |
                              (static_cast<uint32_t>(shape.base_skip) << 6) |
                              (polar_tag << 12);
-      base_hash[num_loops] = mix_topology_hash(token ^ 0xA5A50001u);
+      base_hash[num_loops] = MeshOps::fmix32(token ^ 0xA5A50001u);
       ++num_loops;
     }
   }
@@ -1452,29 +1440,29 @@ inline HS_FLASH_MEMBER void build_strand_id_table(
         const uint16_t loop = loop_of[(static_cast<size_t>(base) + s) *
                                           static_cast<size_t>(bands) +
                                       static_cast<size_t>(b)];
-        face_acc += mix_topology_hash(base_hash[loop]);
+        face_acc += MeshOps::fmix32(base_hash[loop]);
       }
     }
     if (has_rings)
-      face_acc += mix_topology_hash(base_hash[ring_loop[f]]);
+      face_acc += MeshOps::fmix32(base_hash[ring_loop[f]]);
 
     for (uint8_t s = 0; s < sides; ++s) {
       for (int b = 0; b < bands; ++b) {
         const uint16_t loop = loop_of[(static_cast<size_t>(base) + s) *
                                           static_cast<size_t>(bands) +
                                       static_cast<size_t>(b)];
-        neighbor_acc[loop] += face_acc - mix_topology_hash(base_hash[loop]);
+        neighbor_acc[loop] += face_acc - MeshOps::fmix32(base_hash[loop]);
       }
     }
     if (has_rings) {
       const uint16_t loop = ring_loop[f];
-      neighbor_acc[loop] += face_acc - mix_topology_hash(base_hash[loop]);
+      neighbor_acc[loop] += face_acc - MeshOps::fmix32(base_hash[loop]);
     }
   }
 
   for (uint16_t loop = 0; loop < num_loops; ++loop) {
     final_hash[loop] =
-        mix_topology_hash(base_hash[loop] ^ (neighbor_acc[loop] * 0x85EBCA6Bu));
+        MeshOps::fmix32(base_hash[loop] ^ (neighbor_acc[loop] * 0x85EBCA6Bu));
   }
 
   uint16_t *order = scratch_arena_a.allocate_n<uint16_t>(num_loops);
