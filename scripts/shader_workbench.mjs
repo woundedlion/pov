@@ -1151,6 +1151,7 @@ export function fixedDerivedBinding(descriptor, parameterId, values) {
 const TILING_OUTPUT_MIGRATION = new Map([
   ['borders', 'edges'], ['face-type', 'faces'], ['tile-value', 'faces'],
 ]);
+const LEGACY_KNOTWORK_COUNTS = new Map([['curve', 7], ['motif', 9], ['output', 5]]);
 // Solids whose edges exceed `SphereTilingEdgeStore` (core/render/pullback/composed_tiling.h).
 const OVERSIZED_TILING_SOLIDS = [
   'truncated-icosahedron-ambo-relax-truncate33-hk64', 'truncated-icosidodecahedron-bevel5-relax-hk77',
@@ -1175,11 +1176,16 @@ export function migrateLegacyShaderDocument(document, catalog) {
     const label = parameter.id.slice(0, separator);
     const id = parameter.id.slice(separator + 1);
     if (id !== 'coverage-mode' && id !== 'axis-lambda' && id !== 'frame' &&
-        id !== 'hemisphere' && id !== 'output') continue;
+        id !== 'hemisphere' && id !== 'output' && !LEGACY_KNOTWORK_COUNTS.has(id)) continue;
     const slot = document.descriptor.chain.find((entry) => entry?.label === label);
     const operator = catalog.operators.find((entry) => entry && entry.id === slot?.operator);
     if (!Array.isArray(operator?.params)) continue;
     const field = operator.params.find((entry) => entry?.id === id);
+    const oldCount = LEGACY_KNOTWORK_COUNTS.get(id);
+    if (operator.id === KNOTWORK_OPERATOR && oldCount && Array.isArray(field?.values) &&
+        field.values.length > oldCount && JSON.stringify(parameter.domain?.values) ===
+          JSON.stringify(field.values.slice(0, oldCount)))
+      updates.push({ index, domain: { ...parameter.domain, values: [...field.values] } });
     if (id === 'coverage-mode' &&
         JSON.stringify(parameter.domain?.values) ===
           JSON.stringify(['none', 'weight', 'weight-squared', 'edge-fade']) &&

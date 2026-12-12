@@ -35,6 +35,19 @@ test('authored spherical source selectors remain live in generated presets', () 
   }
 });
 
+test('Knotwork face overrides inherit or select every base style regardless of port count', () => {
+  const knotwork = catalog.operators.find(entry => entry.id === 'sample.spherical-knotwork.v1');
+  const field = id => knotwork.params.find(param => param.id === id);
+  for (const style of ['motif', 'curve']) {
+    assert.equal(field(style).gated_by, undefined);
+    for (const size of ['small', 'middle']) {
+      const override = field(`${size}-${style}`);
+      assert.equal(override.default, 'inherit');
+      assert.deepEqual(override.values, ['inherit', ...field(style).values]);
+    }
+  }
+});
+
 test('composed preset headers reproduce their document values and digests', async () => {
   const effects = new URL('../effects/', import.meta.url);
   const headers = (await readdir(effects)).filter(name => name.endsWith('.h'));

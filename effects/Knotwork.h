@@ -58,9 +58,9 @@ public:
   /// Canonical machine ID; equals the shader document's effect_id.
   static constexpr std::string_view EFFECT_ID = EFFECT_IDENTITY.machine_id;
   /// SHA-256 hex of the shader document's parameter descriptor.
-  static constexpr std::string_view DESCRIPTOR_DIGEST = "7dd62edf6f02d78e04729bbbde09f755de9db3a5a483d9995ae41bde33ab3a43";
+  static constexpr std::string_view DESCRIPTOR_DIGEST = "d768d1a24849862415b5a4835b7d300f3e742648285e6b6b6ce248029a0a912c";
   /// SHA-256 hex of the shader document's preset bank.
-  static constexpr std::string_view PRESET_BANK_DIGEST = "d984a0e0a103a694a36d1d1dd066072da79a8454b2f3e382ef403587ef958a73";
+  static constexpr std::string_view PRESET_BANK_DIGEST = "016079c9c220cef2016db1c152636e137b40fee870ba6f9f54110f908d86ee63";
   /// Preset identities, indexed by preset number.
   static constexpr std::array<std::string_view, 5> PRESET_IDS{
       "icosa-gothic",
@@ -82,7 +82,7 @@ public:
   // clang-format on
   // End generated identity.
   /// Snapshot schema version for the current parameter layout.
-  static constexpr uint32_t PARAMETER_SCHEMA_VERSION = 1;
+  static constexpr uint32_t PARAMETER_SCHEMA_VERSION = 2;
 
   // Generated params: scripts/generate_composed_presets.mjs
   // clang-format off
@@ -125,16 +125,24 @@ public:
     value.template get<"color">().opacity_low = 1.0f;
     value.template get<"rotate">().spin_speed = 0.0f;
     value.template get<"rotate">().wander = 1.0f;
+    value.template get<"source">().border = 0.0f;
+    value.template get<"source">().center = 0;
     value.template get<"source">().curve = 5;
     value.template get<"source">().line_softness = 0.25f;
     value.template get<"source">().line_thickness = 0.090614036f;
+    value.template get<"source">().material = 0;
+    value.template get<"source">().middle_curve = 0;
+    value.template get<"source">().middle_motif = 0;
     value.template get<"source">().motif = 5;
     value.template get<"source">().output = 2;
     value.template get<"source">().ports = 1;
     value.template get<"source">().profile = 0;
     value.template get<"source">().seed = 0.0f;
+    value.template get<"source">().small_curve = 0;
+    value.template get<"source">().small_motif = 0;
     value.template get<"source">().solid = 4;
     value.template get<"source">().symmetry = 0;
+    value.template get<"source">().vertex = 0;
     value.template get<"source">().weave = 0.50584793f;
     return value;
   }

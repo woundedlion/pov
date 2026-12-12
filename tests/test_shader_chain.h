@@ -1060,6 +1060,7 @@ inline int run_shader_chain_tests() {
   HS_RUN(test_shader_chain_equiangular_cube_grid);
   HS_RUN(test_shader_chain_spherical_truchet_policy);
   HS_RUN(test_shader_chain_spherical_knotwork_policy);
+  HS_RUN(test_shader_chain_knotwork_ornaments);
   HS_RUN(test_shader_chain_spherical_knotwork_crossings_alternate);
   HS_RUN(test_shader_chain_spherical_knotwork_strand_and_topology_ids);
   HS_RUN(test_shader_chain_knotwork_id_cache_solid_key);

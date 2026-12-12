@@ -27,6 +27,7 @@ inline void test_knotwork_frame_geometry() {
   auto to = from;
   from.params.template get<"source">().weave = 0.0f;
   to.params.template get<"source">().weave = 1.0f;
+  to.params.template get<"source">().border = 0.5f;
   const Pullback::FrameInterval interval(from, to);
   auto store = std::make_unique<Pullback::Source::SphereKnotworkStore>();
   store->refresh(from.params.template get<"source">());
@@ -35,6 +36,7 @@ inline void test_knotwork_frame_geometry() {
     const auto sampled = interval.at(column / 144.0f);
     const auto &source = sampled.params.template get<"source">();
     HS_EXPECT_EQ(source.weave, 1.0f);
+    HS_EXPECT_EQ(source.border, 0.5f);
     builds += store->refresh(source);
   }
   HS_EXPECT_EQ(builds, 1);

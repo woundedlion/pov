@@ -1329,6 +1329,31 @@ test('periodic interpolation uses the negative half-period tie', () => {
   assert.ok(Math.abs(interpolateValue(phase, 0.9, 0.1, 0.5)) < 1e-6);
 });
 
+test('legacy Knotwork choices expand without relabeling saved styles or accepting reordered domains', async () => {
+  const document = JSON.parse(await readFile(
+    new URL('../patterns/knotwork.shader.json', import.meta.url), 'utf8'));
+  const added = new Set(['small-motif', 'middle-motif', 'small-curve', 'middle-curve',
+    'center', 'vertex', 'material', 'border'].map(field => `sample.${field}`));
+  const { descriptor } = document;
+  descriptor.parameters = descriptor.parameters.filter(p => !added.has(p.id));
+  descriptor.serialization.fields = descriptor.serialization.fields.filter(id => !added.has(id));
+  for (const preset of document.preset_bank.presets)
+    for (const id of added) delete preset.values[id];
+  const expected = compile(document);
+  const old = { 'sample.curve': 7, 'sample.motif': 9, 'sample.output': 5 };
+  for (const parameter of document.descriptor.parameters) {
+    if (old[parameter.id]) parameter.domain.values.length = old[parameter.id];
+  }
+  const saved = structuredClone(document);
+  const migrated = compile(document);
+  assert.equal(migrated.status, 'VALID', JSON.stringify(migrated.diagnostics));
+  assert.deepEqual(migrated.descriptor, expected.descriptor);
+  assert.deepEqual(migrated.preset_bank, expected.preset_bank);
+  assert.deepEqual(document, saved);
+  document.descriptor.parameters.find(p => p.id === 'sample.motif').domain.values.reverse();
+  assert.ok(compile(document).diagnostics.some(issue => issue.code === 'ENUM_DOMAIN_MISMATCH'));
+});
+
 test('a legacy twist-axis document keeps negative values and samples the signed short arc', async () => {
   const document = JSON.parse(await readFile(
     new URL('../patterns/grid_worms.shader.json', import.meta.url), 'utf8'));

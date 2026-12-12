@@ -564,6 +564,40 @@
       },
       {
         "classification": "preset",
+        "default": 0,
+        "domain": {
+          "maximum": 1,
+          "minimum": 0
+        },
+        "id": "sample.border",
+        "interpolation": {
+          "kind": "LINEAR"
+        },
+        "storage": "binary32",
+        "unit": "ratio"
+      },
+      {
+        "classification": "preset",
+        "default": "auto",
+        "domain": {
+          "values": [
+            "auto",
+            "none",
+            "ring",
+            "star",
+            "flower",
+            "concentric"
+          ]
+        },
+        "id": "sample.center",
+        "interpolation": {
+          "kind": "MIXED_ENUM"
+        },
+        "storage": "enum8",
+        "unit": "mode"
+      },
+      {
+        "classification": "preset",
         "default": "gothic",
         "domain": {
           "values": [
@@ -573,7 +607,13 @@
             "girih",
             "ogee",
             "gothic",
-            "clover"
+            "clover",
+            "s-curve",
+            "spiral",
+            "lobed",
+            "teardrop",
+            "roundover",
+            "serpentine"
           ]
         },
         "id": "sample.curve",
@@ -613,6 +653,91 @@
       },
       {
         "classification": "preset",
+        "default": "plain",
+        "domain": {
+          "values": [
+            "plain",
+            "illuminated",
+            "damascene",
+            "silk",
+            "cloisonne",
+            "twisted-cord",
+            "embossed",
+            "jeweled",
+            "stitched"
+          ]
+        },
+        "id": "sample.material",
+        "interpolation": {
+          "kind": "MIXED_ENUM"
+        },
+        "storage": "enum8",
+        "unit": "mode"
+      },
+      {
+        "classification": "preset",
+        "default": "inherit",
+        "domain": {
+          "values": [
+            "inherit",
+            "celtic",
+            "islamic",
+            "baroque",
+            "girih",
+            "ogee",
+            "gothic",
+            "clover",
+            "s-curve",
+            "spiral",
+            "lobed",
+            "teardrop",
+            "roundover",
+            "serpentine"
+          ]
+        },
+        "id": "sample.middle-curve",
+        "interpolation": {
+          "kind": "MIXED_ENUM"
+        },
+        "storage": "enum8",
+        "unit": "mode"
+      },
+      {
+        "classification": "preset",
+        "default": "inherit",
+        "domain": {
+          "values": [
+            "inherit",
+            "parallel",
+            "framed-rosette",
+            "scalloped-star",
+            "twisted-rope",
+            "ringed-star",
+            "counter-weave",
+            "nested-rosette",
+            "vertex-rings",
+            "helix-braid",
+            "guilloche",
+            "triskele",
+            "lotus",
+            "solomon",
+            "chainmail",
+            "meander",
+            "vesica",
+            "basketry",
+            "tree-of-life",
+            "ouroboros"
+          ]
+        },
+        "id": "sample.middle-motif",
+        "interpolation": {
+          "kind": "MIXED_ENUM"
+        },
+        "storage": "enum8",
+        "unit": "mode"
+      },
+      {
+        "classification": "preset",
         "default": "counter-weave",
         "domain": {
           "values": [
@@ -624,7 +749,17 @@
             "counter-weave",
             "nested-rosette",
             "vertex-rings",
-            "helix-braid"
+            "helix-braid",
+            "guilloche",
+            "triskele",
+            "lotus",
+            "solomon",
+            "chainmail",
+            "meander",
+            "vesica",
+            "basketry",
+            "tree-of-life",
+            "ouroboros"
           ]
         },
         "id": "sample.motif",
@@ -643,7 +778,8 @@
             "phase",
             "strand-id",
             "topology-id",
-            "cell-glow"
+            "cell-glow",
+            "loop-phase"
           ]
         },
         "id": "sample.output",
@@ -705,6 +841,68 @@
       },
       {
         "classification": "preset",
+        "default": "inherit",
+        "domain": {
+          "values": [
+            "inherit",
+            "celtic",
+            "islamic",
+            "baroque",
+            "girih",
+            "ogee",
+            "gothic",
+            "clover",
+            "s-curve",
+            "spiral",
+            "lobed",
+            "teardrop",
+            "roundover",
+            "serpentine"
+          ]
+        },
+        "id": "sample.small-curve",
+        "interpolation": {
+          "kind": "MIXED_ENUM"
+        },
+        "storage": "enum8",
+        "unit": "mode"
+      },
+      {
+        "classification": "preset",
+        "default": "inherit",
+        "domain": {
+          "values": [
+            "inherit",
+            "parallel",
+            "framed-rosette",
+            "scalloped-star",
+            "twisted-rope",
+            "ringed-star",
+            "counter-weave",
+            "nested-rosette",
+            "vertex-rings",
+            "helix-braid",
+            "guilloche",
+            "triskele",
+            "lotus",
+            "solomon",
+            "chainmail",
+            "meander",
+            "vesica",
+            "basketry",
+            "tree-of-life",
+            "ouroboros"
+          ]
+        },
+        "id": "sample.small-motif",
+        "interpolation": {
+          "kind": "MIXED_ENUM"
+        },
+        "storage": "enum8",
+        "unit": "mode"
+      },
+      {
+        "classification": "preset",
         "default": "icosahedron",
         "domain": {
           "values": [
@@ -747,6 +945,24 @@
           ]
         },
         "id": "sample.symmetry",
+        "interpolation": {
+          "kind": "MIXED_ENUM"
+        },
+        "storage": "enum8",
+        "unit": "mode"
+      },
+      {
+        "classification": "preset",
+        "default": "none",
+        "domain": {
+          "values": [
+            "none",
+            "loop",
+            "trefoil",
+            "medallion"
+          ]
+        },
+        "id": "sample.vertex",
         "interpolation": {
           "kind": "MIXED_ENUM"
         },
@@ -809,16 +1025,24 @@
         "colorize.value-opacity-low",
         "rotate.spin-speed",
         "rotate.wander",
+        "sample.border",
+        "sample.center",
         "sample.curve",
         "sample.line-softness",
         "sample.line-thickness",
+        "sample.material",
+        "sample.middle-curve",
+        "sample.middle-motif",
         "sample.motif",
         "sample.output",
         "sample.ports",
         "sample.profile",
         "sample.seed",
+        "sample.small-curve",
+        "sample.small-motif",
         "sample.solid",
         "sample.symmetry",
+        "sample.vertex",
         "sample.weave"
       ],
       "schema_version": 1
@@ -929,16 +1153,24 @@
           "colorize.value-opacity-low": 1,
           "rotate.spin-speed": 0,
           "rotate.wander": 1,
+          "sample.border": 0,
+          "sample.center": "auto",
           "sample.curve": "gothic",
           "sample.line-softness": 0.25,
           "sample.line-thickness": 0.09061403572559357,
+          "sample.material": "plain",
+          "sample.middle-curve": "inherit",
+          "sample.middle-motif": "inherit",
           "sample.motif": "counter-weave",
           "sample.output": "strand-id",
           "sample.ports": "four",
           "sample.profile": "solid",
           "sample.seed": 0,
+          "sample.small-curve": "inherit",
+          "sample.small-motif": "inherit",
           "sample.solid": "icosahedron",
           "sample.symmetry": "symmetric",
+          "sample.vertex": "none",
           "sample.weave": 0.5058479309082031
         }
       },
@@ -979,16 +1211,24 @@
           "colorize.value-opacity-low": 1,
           "rotate.spin-speed": 0,
           "rotate.wander": 1,
+          "sample.border": 0,
+          "sample.center": "auto",
           "sample.curve": "gothic",
           "sample.line-softness": 0.25,
           "sample.line-thickness": 0.07850877195596695,
+          "sample.material": "plain",
+          "sample.middle-curve": "inherit",
+          "sample.middle-motif": "inherit",
           "sample.motif": "vertex-rings",
           "sample.output": "strand-id",
           "sample.ports": "four",
           "sample.profile": "solid",
           "sample.seed": 0,
+          "sample.small-curve": "inherit",
+          "sample.small-motif": "inherit",
           "sample.solid": "icosidodecahedron",
           "sample.symmetry": "symmetric",
+          "sample.vertex": "none",
           "sample.weave": 0.628654956817627
         }
       },
@@ -1029,16 +1269,24 @@
           "colorize.value-opacity-low": 1,
           "rotate.spin-speed": 0,
           "rotate.wander": 1,
+          "sample.border": 0,
+          "sample.center": "auto",
           "sample.curve": "girih",
           "sample.line-softness": 0.25,
           "sample.line-thickness": 0.08657895028591156,
+          "sample.material": "plain",
+          "sample.middle-curve": "inherit",
+          "sample.middle-motif": "inherit",
           "sample.motif": "counter-weave",
           "sample.output": "strand-id",
           "sample.ports": "four",
           "sample.profile": "solid",
           "sample.seed": 0,
+          "sample.small-curve": "inherit",
+          "sample.small-motif": "inherit",
           "sample.solid": "truncated-octahedron",
           "sample.symmetry": "symmetric",
+          "sample.vertex": "none",
           "sample.weave": 0.21345029771327972
         }
       },
@@ -1079,16 +1327,24 @@
           "colorize.value-opacity-low": 1,
           "rotate.spin-speed": 0,
           "rotate.wander": 1,
+          "sample.border": 0,
+          "sample.center": "auto",
           "sample.curve": "gothic",
           "sample.line-softness": 0.25,
           "sample.line-thickness": 0.08657895028591156,
+          "sample.material": "plain",
+          "sample.middle-curve": "inherit",
+          "sample.middle-motif": "inherit",
           "sample.motif": "counter-weave",
           "sample.output": "strand-id",
           "sample.ports": "four",
           "sample.profile": "solid",
           "sample.seed": 0,
+          "sample.small-curve": "inherit",
+          "sample.small-motif": "inherit",
           "sample.solid": "truncated-octahedron",
           "sample.symmetry": "symmetric",
+          "sample.vertex": "none",
           "sample.weave": 0.8976607918739319
         }
       },
@@ -1129,16 +1385,24 @@
           "colorize.value-opacity-low": 1,
           "rotate.spin-speed": 0,
           "rotate.wander": 1,
+          "sample.border": 0,
+          "sample.center": "auto",
           "sample.curve": "islamic",
           "sample.line-softness": 0.25,
           "sample.line-thickness": 0.08657895028591156,
+          "sample.material": "plain",
+          "sample.middle-curve": "inherit",
+          "sample.middle-motif": "inherit",
           "sample.motif": "counter-weave",
           "sample.output": "strand-id",
           "sample.ports": "four",
           "sample.profile": "solid",
           "sample.seed": 0,
+          "sample.small-curve": "inherit",
+          "sample.small-motif": "inherit",
           "sample.solid": "truncated-octahedron",
           "sample.symmetry": "symmetric",
+          "sample.vertex": "none",
           "sample.weave": 1
         }
       }

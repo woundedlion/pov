@@ -1560,7 +1560,8 @@ inline void test_shader_chain_spherical_knotwork_strand_and_topology_ids() {
     const bool twisted =
         bands > 1 &&
         (params.motif == static_cast<uint8_t>(KnotworkMotif::TWISTED_ROPE) ||
-         params.motif == static_cast<uint8_t>(KnotworkMotif::HELIX_BRAID));
+         params.motif == static_cast<uint8_t>(KnotworkMotif::HELIX_BRAID) ||
+         params.motif == static_cast<uint8_t>(KnotworkMotif::BASKETRY));
     for (uint8_t f = 0; f < table.face_count; ++f) {
       const auto &shape = prepared.weaves[prepared.face_weave[f]]->shape;
       const uint16_t base = table.face_he_offset[f];
@@ -2227,6 +2228,66 @@ inline void test_shader_chain_knotwork_id_cache_solid_key() {
                             actual.strand_ids->strand_ids.begin() +
                                 actual.table->half_edge_count,
                             expected.strand_ids->strand_ids.begin()));
+}
+
+/** @brief Mixed polygon routes share endpoint phases across band reversals. */
+inline void test_shader_chain_knotwork_ornaments() {
+  using namespace Pattern;
+  using namespace Pattern::knotwork_detail;
+  SphereKnotwork::Params p;
+  p.solid = static_cast<uint8_t>(KnotworkSolid::TRUNCATED_CUBOCTAHEDRON);
+  p.ports = static_cast<uint8_t>(KnotworkPorts::SIX);
+  p.motif = static_cast<uint8_t>(KnotworkMotif::LOTUS);
+  p.small_motif = 1 + static_cast<uint8_t>(KnotworkMotif::BASKETRY);
+  p.middle_motif = 1 + static_cast<uint8_t>(KnotworkMotif::RINGED_STAR);
+  p.middle_curve = 1 + static_cast<uint8_t>(KnotworkCurve::SPIRAL);
+  p.small_curve = 1 + static_cast<uint8_t>(KnotworkCurve::SERPENTINE);
+  p.output = static_cast<uint8_t>(KnotworkOutput::LOOP_PHASE);
+  const auto view = SphereKnotwork::prepare(p);
+  const auto &table = *view.table;
+  const auto &ids = *view.strand_ids;
+  for (int f = 0; f < table.face_count; ++f) {
+    const auto &shape = view.weaves[view.face_weave[f]]->shape;
+    HS_EXPECT_TRUE(shape.motif == (shape.sides == 4 ? KnotworkMotif::BASKETRY
+                                   : shape.sides == 6
+                                       ? KnotworkMotif::RINGED_STAR
+                                       : KnotworkMotif::LOTUS));
+    HS_EXPECT_TRUE(shape.curve == (shape.sides == 4 ? KnotworkCurve::SERPENTINE
+                                   : shape.sides == 6 ? KnotworkCurve::SPIRAL
+                                                      : KnotworkCurve::CELTIC));
+    for (int s = 0; s < shape.sides; ++s) {
+      for (int b = 0; b < shape.bands; ++b) {
+        const auto twin = table.twins[table.face_he_offset[f] +
+                                      (s + shape.skip_for(b)) % shape.sides];
+        const auto &next = view.weaves[view.face_weave[twin.face]]->shape;
+        const int band = shape.is_twisted() ? shape.bands - 1 - b : b;
+        HS_EXPECT_EQ(ids.phase(table, f, shape, s, b, 1.0f),
+                     ids.phase(table, twin.face, next, twin.edge, band, 0.0f));
+        HS_EXPECT_TRUE(ids.phase(table, f, shape, s, b, 0.5f) >
+                       ids.phase(table, f, shape, s, b, 0.0f));
+      }
+    }
+  }
+  p.output = static_cast<uint8_t>(KnotworkOutput::STRAND_ID);
+  p.border = 0.45f;
+  for (int i = 0; i < 10; ++i) {
+    p.motif = static_cast<uint8_t>(KnotworkMotif::GUILLOCHE) + i;
+    p.curve = static_cast<uint8_t>(KnotworkCurve::S_CURVE) + i % 6;
+    p.material = i % 9;
+    p.center = i % 6;
+    p.vertex = i % 4;
+    const auto prepared = SphereKnotwork::prepare(p);
+    float lit = 0.0f;
+    for (int j = 0; j < 256; ++j) {
+      const auto sample = SphereKnotwork::sample(
+          SphereDirection::admit(math::fib_spiral(256, 0.37f, j)), prepared);
+      for (float v : {sample.coverage, sample.value, sample.under_coverage,
+                      sample.under_value})
+        HS_EXPECT_TRUE(v >= 0.0f && v <= 1.0f);
+      lit += sample.coverage;
+    }
+    HS_EXPECT_TRUE(lit > 0.0f);
+  }
 }
 
 /** @brief Retained knotwork recipes keep their backing tables across misses. */
