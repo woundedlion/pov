@@ -4,7 +4,7 @@
 // marks against capacity.
 //
 // Usage (from the Holosphere repo root, after a wasm build):
-//   node scripts/wasm_smoke.mjs [path/to/holosphere_wasm.js]
+//   node scripts/wasm_smoke.mjs [path/to/holosphere_wasm.js] [--stack-only]
 // Defaults to the wasm-release build output; override with the arg or WASM_JS.
 import { SHADER_DOCUMENT_EFFECTS } from './composed_effect_roster.mjs';
 import { pathToFileURL } from 'node:url';
@@ -26,7 +26,9 @@ import {
 } from './wasm_smoke_predicates.mjs';
 
 const DEFAULT_JS = 'build/wasm-release/holosphere_wasm.js';
-const jsArg = process.argv[2] || process.env.WASM_JS || DEFAULT_JS;
+const smokeArgs = process.argv.slice(2);
+const stackOnly = smokeArgs.includes('--stack-only');
+const jsArg = smokeArgs.find((arg) => arg !== '--stack-only') || process.env.WASM_JS || DEFAULT_JS;
 const jsPath = isAbsolute(jsArg) ? jsArg : join(process.cwd(), jsArg);
 const EXPECTED_OPERATOR_CATALOG = await loadOperatorCatalog();
 
@@ -67,6 +69,70 @@ const FRAMES_PER_EFFECT = Number(process.env.WASM_SMOKE_FRAMES ?? 120);
 const STACK_HWM_CEILING_BYTES = Number(process.env.WASM_SMOKE_STACK_CEILING ?? 2048);
 // Chain authoring carries a separate release-stack ceiling.
 const CHAIN_STACK_HWM_CEILING_BYTES = 4096;
+
+function checkFrameStack(stack, name, fail) {
+  const ceiling = name === 'ShaderChain'
+    ? Math.max(STACK_HWM_CEILING_BYTES, CHAIN_STACK_HWM_CEILING_BYTES)
+    : STACK_HWM_CEILING_BYTES;
+  const budget = stackCreepBudget(stack, ceiling);
+  if (!stack) {
+    fail(`${name}: getArenaMetrics() omits the stack region`);
+  } else if (stack.high_water_mark === 0) {
+    fail(`${name}: stack high-water mark is 0 (canary tracking is broken)`);
+  } else if (!(stack.capacity > 0)) {
+    fail(`${name}: stack capacity ${stack.capacity} is not positive`);
+  } else if (stack.high_water_mark >= budget) {
+    fail(`${name}: stack high-water mark ${stack.high_water_mark} of ` +
+      `${stack.capacity} bytes exceeds the ${budget}-byte creep budget`);
+  }
+}
+
+function checkInitStack(stack, fail) {
+  const budget = stackCreepBudget(stack,
+    Math.max(STACK_HWM_CEILING_BYTES, CHAIN_STACK_HWM_CEILING_BYTES));
+  if (!stack) {
+    fail('getArenaMetrics() omits the stack region');
+  } else if (typeof stack.init_high_water_mark !== 'number') {
+    fail('getArenaMetrics().stack omits init_high_water_mark');
+  } else if (stack.init_high_water_mark === 0) {
+    fail('init stack high-water mark is 0 (init canary tracking is broken)');
+  } else if (stack.init_high_water_mark >= budget) {
+    fail(`init-time stack high-water mark ${stack.init_high_water_mark} of ` +
+      `${stack.capacity} bytes exceeds the ${budget}-byte creep budget`);
+  }
+}
+
+function checkStartupStack(Module, fail) {
+  const { HolosphereEngine, ResolutionSetResult, EffectSetResult } = Module;
+  const resolutions = HolosphereEngine.getSupportedResolutions();
+  if (resolutions.length === 0) fail('getSupportedResolutions() returned no resolutions');
+  const engine = new HolosphereEngine();
+  let rendered = 0;
+  try {
+    for (const [w, h] of resolutions) {
+      const result = engine.setResolution(w, h);
+      if (result !== ResolutionSetResult.RESIZED && result !== ResolutionSetResult.ALREADY_ACTIVE) {
+        fail(`setResolution(${w}, ${h}) rejected a supported resolution`);
+        continue;
+      }
+      const effects = Object.keys(engine.getEffectSizes());
+      if (effects.length === 0) fail(`getEffectSizes() returned no effects at ${w}x${h}`);
+      for (const name of effects) {
+        if (engine.setEffect(name) !== EffectSetResult.INSTALLED) {
+          fail(`setEffect("${name}") was rejected at ${w}x${h}`);
+          continue;
+        }
+        engine.drawFrame();
+        checkFrameStack(engine.getArenaMetrics().stack, name, fail);
+        rendered++;
+      }
+    }
+    checkInitStack(engine.getArenaMetrics().stack, fail);
+  } finally {
+    engine.delete();
+  }
+  console.log(`wasm_smoke: checked startup stack for ${rendered} effect/display combinations`);
+}
 
 // The tool pages' CSP forbids 'unsafe-eval', so the probe counts every runtime
 // code generation for the whole run, from before the glue's module evaluation:
@@ -164,6 +230,12 @@ async function main(probe) {
     print: (s) => console.log(`[wasm] ${s}`),
     printErr: (s) => console.error(`[wasm:err] ${s}`),
   });
+
+  if (stackOnly) {
+    checkStartupStack(Module, fail);
+    if (failures > 0) process.exitCode = 1;
+    return;
+  }
 
   {
     const source = await readFile(new URL('../patterns/grid_warp.shader.json', import.meta.url), 'utf8');
@@ -505,22 +577,7 @@ async function main(probe) {
             fail(`${name}: ${region} lifetime high-water mark ${lifetime} is below the windowed ${hwm}`);
           }
         }
-        // The stack traps nowhere: guard it with the creep budget.
-        const stack = m.stack;
-        const stackCeiling = name === 'ShaderChain'
-          ? Math.max(STACK_HWM_CEILING_BYTES, CHAIN_STACK_HWM_CEILING_BYTES)
-          : STACK_HWM_CEILING_BYTES;
-        const stackGate = stackCreepBudget(stack, stackCeiling);
-        if (!stack) {
-          fail(`${name}: getArenaMetrics() omits the stack region`);
-        } else if (stack.high_water_mark === 0) {
-          fail(`${name}: stack high-water mark is 0 (canary tracking is broken)`);
-        } else if (!(stack.capacity > 0)) {
-          fail(`${name}: stack capacity ${stack.capacity} is not positive (the gate below would compare against a degenerate budget)`);
-        } else if (stack.high_water_mark >= stackGate) {
-          fail(`${name}: stack high-water mark ${stack.high_water_mark} of ` +
-            `${stack.capacity} bytes exceeds the ${stackGate}-byte creep budget — approaching overflow`);
-        }
+        checkFrameStack(m.stack, name, fail);
 
         // The two embind param streams must stay zippable and well-formed.
         const definitions = engine.getParameterDefinitions();
@@ -1306,19 +1363,7 @@ async function main(probe) {
     // construction depth shows only in init_high_water_mark, a running max over
     // every load.
     const stack = engine.getArenaMetrics().stack;
-    const initGate = stackCreepBudget(stack,
-      Math.max(STACK_HWM_CEILING_BYTES, CHAIN_STACK_HWM_CEILING_BYTES));
-    if (!stack) {
-      fail('getArenaMetrics() omits the stack region');
-    } else if (typeof stack.init_high_water_mark !== 'number') {
-      fail('getArenaMetrics().stack omits init_high_water_mark');
-    } else if (stack.init_high_water_mark === 0) {
-      fail('init stack high-water mark is 0 (init canary tracking is broken)');
-    } else if (stack.init_high_water_mark >= initGate) {
-      fail(`init-time stack high-water mark ${stack.init_high_water_mark} of ` +
-        `${stack.capacity} bytes exceeds the ${initGate}-byte creep budget — ` +
-        `a stack-hungry effect constructor`);
-    }
+    checkInitStack(stack, fail);
     if (stack) {
       console.log(`\nstack: ${stack.high_water_mark}/${stack.capacity} bytes peak ` +
         `(effect init peak ${stack.init_high_water_mark})`);

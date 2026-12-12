@@ -20,6 +20,8 @@ mkdir -p build
 
 cmake --preset wasm-release -DDAYDREAM_DIR="$dd"
 cmake --build --preset wasm-release --clean-first 2>&1 | tee build/wasm-release-build.log
+node scripts/engine_payload_types.mjs build/wasm-release/holosphere_wasm.js
+node scripts/wasm_smoke.mjs build/wasm-release/holosphere_wasm.js
 cmake --build --preset wasm-release --target pullback_capture_wasm 2>&1 \
   | tee -a build/wasm-release-build.log
 
@@ -35,6 +37,8 @@ python tools/pullback_capture.py --manifest-dir tests/data/pullback \
 # Compile coverage for debug-only code and developer bindings.
 cmake --preset wasm-debug -DDAYDREAM_DIR="$dd" -DHS_WASM_DEV_BINDINGS=ON
 cmake --build --preset wasm-debug --clean-first 2>&1 | tee build/wasm-debug-build.log
+node scripts/engine_payload_types.mjs build/wasm-debug/holosphere_wasm.js
+WASM_SMOKE_STACK_CEILING=6144 node scripts/wasm_smoke.mjs build/wasm-debug/holosphere_wasm.js
 
 # Build the strict-FP configuration and audit its pullback capture.
 cmake --preset wasm-strict-fp -DDAYDREAM_DIR="$dd"
@@ -66,14 +70,6 @@ if grep -nE '(^|[[:space:]])(<command line>(:[0-9]+){0,2}|em\+\+|emcc|wasm-ld|cl
   exit 1
 fi
 echo "No first-party or fileless toolchain warnings in the release, debug or strict-FP WASM build."
-
-# Debug frames have a 6 KB ceiling; optimized frames use 2 KB.
-WASM_SMOKE_STACK_CEILING=6144 node scripts/wasm_smoke.mjs build/wasm-debug/holosphere_wasm.js
-node scripts/wasm_smoke.mjs build/wasm-release/holosphere_wasm.js
-# Engine payloads match targets/wasm/engine_types.d.ts and the emitted aliases;
-# the debug module adds the developer bindings.
-node scripts/engine_payload_types.mjs build/wasm-debug/holosphere_wasm.js
-node scripts/engine_payload_types.mjs build/wasm-release/holosphere_wasm.js
 
 # Verify the installed provenance set and both directory installs.
 cmake --build --preset wasm-release-install

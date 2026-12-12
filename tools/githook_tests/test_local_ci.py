@@ -144,6 +144,33 @@ class CommitJobs(unittest.TestCase):
                               cwd=self.repo, env=self.env, capture_output=True,
                               text=True, check=False)
 
+    def test_default_plan_limits_platform_builds_to_matching_inputs(self):
+        platform_jobs = {"windows-smoke", "teensy-phantasm", "thread-sanitizer"}
+        for relative, expected in (
+            ("docs/guide.md", set()),
+            ("scripts/engine_catalog.json", set()),
+            ("tests/test_plot_scan.h", {"windows-smoke", "thread-sanitizer"}),
+            ("targets/wasm/engine_types.d.ts", set()),
+            ("platformio.ini", {"teensy-phantasm"}),
+            ("core/render/scan/plot.h", platform_jobs),
+        ):
+            with self.subTest(path=relative):
+                git_run(self.repo, "update-ref", "refs/remotes/origin/master", "HEAD", env=self.env)
+                path = self.repo / relative
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text("changed\n", encoding="utf-8")
+                git_run(self.repo, "add", "--", relative, env=self.env)
+                git_run(self.repo, "commit", "--quiet", "-m", "input change", env=self.env)
+                done = subprocess.run([self.bash, "tools/local_ci.sh", "--plan"],
+                                      cwd=self.repo, env=self.env, capture_output=True,
+                                      text=True, check=False)
+                self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+                jobs = set(done.stdout.splitlines())
+                self.assertIn("wasm-catalog", jobs)
+                self.assertEqual(jobs & platform_jobs, expected)
+                self.assertTrue(jobs.isdisjoint(
+                    {"windows-tests", "teensy-size", "docs-doxygen", "wasm-smoke"}))
+
     def test_named_jobs_ignore_passed_record_and_fill_missing_libdeps(self):
         self.passed.write_text(self.sha + "\n", encoding="utf-8")
         for tree, env_name, content in ((self.repo, "existing", "main"),

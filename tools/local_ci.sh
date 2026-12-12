@@ -1,10 +1,7 @@
 #!/usr/bin/env bash
-# Run every CI job this machine can run; each lane stops at its first failure. Each
-# job calls the same commands as its .github/workflows/ci.yml job; a local-only
-# job has no ci.yml job, so this run is its only gate.
+# Run pre-push CI and optional local mirrors of GitHub jobs.
 #
-# usage: local_ci.sh                  every local job but the manual ones, in
-#                                     this clean checkout
+# usage: local_ci.sh                  default jobs for this clean checkout
 #        local_ci.sh <job>...         the named jobs in this clean checkout
 #        local_ci.sh --commit <sha>... [-- <job>...]
 #                                     default or named jobs on each commit,
@@ -13,6 +10,7 @@
 #                                     new guards in the pushed range need a
 #                                     death case (pre-push)
 #        local_ci.sh --list           the job table
+#        local_ci.sh --plan           default jobs for the committed changes
 #        local_ci.sh --check          verify the table names every ci.yml job
 set -euo pipefail
 
@@ -32,15 +30,18 @@ screenshot-gallery|job_screenshot_gallery
 python-tests|job_python_tests
 scripts-unit-tests|job_scripts_unit_tests
 windows-tests|job_windows_tests
+windows-smoke|job_windows_smoke
 srgb-decode-provenance|job_srgb_decode_provenance
 optimized-tests|job_optimized_tests
 fastmath-smoke|job_fastmath_smoke
 wasm|job_wasm
+wasm-smoke|job_wasm_smoke
 teensy-size|job_teensy_size
+teensy-phantasm|job_teensy_phantasm
 teensy-warnings|job_teensy_warnings
 pcb-tests|job_pcb_tests
 docs-doxygen|job_docs_doxygen
-sanitizers|skip: ASan and UBSan runtimes are Linux-only here. windows-tests covers standalone test headers
+sanitizers|skip: ASan and UBSan runtimes are Linux-only here
 test-header-contracts|skip: sanitized header contracts run on GitHub
 thread-sanitizer|job_thread_sanitizer
 code-coverage|skip: the emsdk LLVM has no Windows profile runtime
@@ -48,14 +49,14 @@ render-hash-report|skip: report only; render_diff.sh --report compares a commit 
 '
 
 # Table jobs with no ci.yml job.
-LOCAL_ONLY=(windows-tests wasm-catalog)
+LOCAL_ONLY=(windows-tests windows-smoke wasm-catalog wasm-smoke teensy-phantasm)
 
-# Jobs available by name outside the default local run.
-MANUAL=(optimized-tests fastmath-smoke wasm teensy-warnings)
+# Full suites and checks requiring the GitHub toolchain.
+MANUAL=(windows-tests optimized-tests fastmath-smoke wasm wasm-smoke teensy-size teensy-warnings docs-doxygen)
 
 # Lanes that run beside the other jobs, each one's jobs in order; jobs that
 # share a build tree share a lane.
-LANES=('windows-tests srgb-decode-provenance thread-sanitizer' 'python-tests')
+LANES=('windows-smoke windows-tests srgb-decode-provenance thread-sanitizer' 'python-tests')
 
 # Live processes, not cores or memory, exhaust the Windows desktop heap, after
 # which new processes fail with 0xc0000142; the lanes cap their fan-out.
@@ -64,6 +65,12 @@ export HS_PYTHON_TEST_WORKERS="${HS_PYTHON_TEST_WORKERS:-4}"
 
 # Paths whose change runs the local Python suites; ci.yml runs them always.
 PYTHON_INPUTS='[.]py$|^tools/|^hardware/|^[.]githooks/|^[.]github/|^requirements/|^core/|^targets/|^effects/|^workbench/|^tests/|^scripts/(check_profiles|effect_roster|exit)[.]mjs$|^ruff[.]toml$|^justfile$|^platformio[.]ini$|^CMakeLists[.]txt$|^README[.]md$|^CONTRIBUTING[.]md$|^LICENSE$|^[.]gitignore$|^cmake/|^Doxyfile$|^[.]clang-format$'
+
+BUILD_INPUTS='^(CMakeLists[.]txt|CMakePresets[.]json)$|^cmake/'
+ENGINE_INPUTS='^(core|effects|workbench)/|^targets/[^/]+[.]h$'
+NATIVE_INPUTS="$BUILD_INPUTS|$ENGINE_INPUTS|"'^(hardware|tests)/|^tools/(ci/(native_suite|common)[.]sh|gen_chain_capture_fixtures[.]py|generate_pullback_manifest_header[.]py)$'
+FIRMWARE_INPUTS="$ENGINE_INPUTS|"'^platformio[.]ini$|^hardware/.*[.](h|cpp)$|^targets/.*[.](h|cpp|ino)$|^tools/(teensy_.*|phantasm[.]ld|profile_.*|ci/teensy_size[.]sh)$'
+PHYSICAL_DISPLAY_INPUTS="$BUILD_INPUTS|"'^core/(render|math|mesh|spatial|platform|engine)/|^effects/|^hardware/.*[.]h$|^targets/[^/]+[.]h$|^tests/(plot_scan/|sdf/|test_(plot_scan|sdf)[.]h$)|^tools/ci/p1_plot_scan[.]sh$'
 
 job_wasm_catalog() {
   export EMSDK="${EMSDK:-../emsdk}"
@@ -104,8 +111,13 @@ job_python_tests() {
 }
 job_scripts_unit_tests() { bash tools/ci/scripts_tests.sh; }
 job_windows_tests() { bash tools/ci/native_suite.sh; }
-# TSan is Linux-only here; windows-tests compiles the excluded targets, so the
-# physical display plot/scan run is the job's remaining step.
+job_windows_smoke() {
+  cmake --preset tests -DHS_INSTALL_GIT_HOOKS=OFF -DHS_REQUIRE_GENERATORS=ON
+  cmake --build --preset tests --target test_engine
+  HS_SMOKE_FRAMES=120 HS_SKIPS_ARE_ERRORS=1 HS_BUFFER_FREE_WATCHDOG_US=30000000 \
+    build/tests/tests/test_engine plot_scan sdf pullback solids branch_growth
+}
+# The local runner exercises the physical display profile.
 job_thread_sanitizer() { bash tools/ci/p1_plot_scan.sh; }
 job_srgb_decode_provenance() { bash tools/ci/srgb_decode_provenance.sh; }
 job_optimized_tests() {
@@ -122,6 +134,24 @@ job_fastmath_smoke() {
   HS_CI_BUILD_DIR=build/optimized-fastmath-smoke bash tools/ci/optimized.sh fastmath-smoke \
     -DCMAKE_CXX_COMPILER=clang++-22
 }
+job_wasm_smoke() {
+  local preset ceiling dev_bindings
+  export EMSDK="${EMSDK:-../emsdk}"
+  for preset in wasm-release wasm-debug; do
+    ceiling=2048
+    dev_bindings=OFF
+    if [ "$preset" = wasm-debug ]; then
+      ceiling=6144
+      dev_bindings=ON
+    fi
+    cmake --preset "$preset" -DDAYDREAM_DIR="${DAYDREAM_DIR:-../daydream}" \
+      -DHS_WASM_DEV_BINDINGS="$dev_bindings"
+    cmake --build --preset "$preset" --target holosphere_wasm
+    WASM_SMOKE_STACK_CEILING="$ceiling" \
+      node scripts/wasm_smoke.mjs "build/$preset/holosphere_wasm.js" --stack-only
+    node scripts/engine_payload_types.mjs "build/$preset/holosphere_wasm.js"
+  done
+}
 job_wasm() {
   # shellcheck disable=SC1091
   . "${EMSDK:-../emsdk}/emsdk_env.sh" >/dev/null
@@ -136,6 +166,7 @@ job_teensy_size() {
   esac
 }
 job_teensy_warnings() { bash tools/ci/teensy_warnings.sh; }
+job_teensy_phantasm() { python tools/teensy_size_table.py phantasm; }
 # Mirrors ci.yml: the suite runs only when the commit changes a PCB input.
 job_pcb_tests() {
   # shellcheck source=tools/ci/common.sh
@@ -170,6 +201,24 @@ unchanged_since_origin() {
 
 table() { printf '%s\n' "$JOBS" | sed '/^$/d'; }
 runner_of() { table | awk -F'|' -v job="$1" '$1 == job { print $2 }'; }
+
+default_jobs() {
+  local job inputs
+  while IFS= read -r job; do
+    case "$job" in
+      windows-smoke) inputs=$NATIVE_INPUTS ;;
+      teensy-phantasm) inputs=$FIRMWARE_INPUTS ;;
+      thread-sanitizer) inputs=$PHYSICAL_DISPLAY_INPUTS ;;
+      *) inputs= ;;
+    esac
+    if [ -n "$inputs" ] && unchanged_since_origin "$inputs"; then
+      echo "$job skipped: no matching inputs changed since origin/master." >&2
+    else
+      printf '%s\n' "$job"
+    fi
+  done < <(table | awk -F'|' '$2 !~ /^skip:/ { print $1 }' \
+    | grep -vxF -f <(printf '%s\n' "${MANUAL[@]}"))
+}
 
 check_table() {
   local workflow="${HS_CI_WORKFLOW:-.github/workflows/ci.yml}" missing extra
@@ -350,11 +399,12 @@ case "${1:-}" in
   --run-one) "$2" ;;
   --new-guards) check_new_guards "$2" "$3" ;;
   --list) table ;;
+  --plan) default_jobs ;;
   --check) check_table ;;
   --commit) shift; run_commits "$@" ;;
   '')
     for job in "${MANUAL[@]}"; do echo "$job manual: run with local_ci.sh $job"; done
-    mapfile -t all < <(table | cut -d'|' -f1 | grep -vxF -f <(printf '%s\n' "${MANUAL[@]}"))
+    mapfile -t all < <(default_jobs)
     run_jobs "${all[@]}" ;;
   *) run_jobs "$@" ;;
 esac

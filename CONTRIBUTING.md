@@ -155,21 +155,24 @@ protected branch's `CI green` status is the authoritative correctness gate.
   comment on its line or the line above waives it (a host-unreachable guard).
 - **`.githooks/pre-push`** — checks new guards in each pushed range the same
   way, then runs `tools/local_ci.sh --commit` on each pushed ref's tip
-  commit: every `ci.yml` job this machine can run, through the same
-  `tools/ci/` scripts the workflow calls, each lane stopping at its first failure
-  (the fast-math optimized flavour stays in CI: its bit patterns differ here),
-  plus the local-only Windows suite and a wasm32 operator catalog check. The
-  catalog check runs first and builds only its exporter with Emscripten.
+  commit. The wasm32 operator catalog check runs first and builds only its
+  exporter with Emscripten. The default checks include lint, provenance and
+  source documentation. Matching source changes trigger a focused native
+  build and tests, the physical display plot/scan test, or a Phantasm firmware
+  size check.
   Regenerate a stale catalog with
   `cmake --build --preset wasm-release --target regenerate_engine_catalog`.
-  The optimized, full WASM and firmware-warning jobs are manual. Run named
-  jobs with `bash tools/local_ci.sh --commit <sha> -- <job>...`. The PCB and
-  Python suites run only when the commit changes one of their inputs. The PCB
-  job runs before the concurrent lanes to isolate KiCad from native
+  GitHub runs the full optimized, WASM, firmware and API documentation jobs.
+  Run the full Windows suite, the WASM startup stack and payload checks
+  (`wasm-smoke`), or another available job with
+  `bash tools/local_ci.sh --commit <sha> -- <job>...`. The focused Clang 22
+  fast-math suite is also available as `fastmath-smoke` on Linux.
+  The PCB and Python suites run only when the commit changes one of their inputs.
+  The PCB job runs before the concurrent lanes to isolate KiCad from native
   compilation. The native and Python jobs run alongside the remaining checks.
   `CMAKE_BUILD_PARALLEL_LEVEL` and `HS_PYTHON_TEST_WORKERS` cap their fan-out.
-  `bash tools/local_ci.sh
-  --list` prints each job's local runner or the reason it cannot run locally,
+  `bash tools/local_ci.sh --plan` shows the default jobs for the current commit.
+  `bash tools/local_ci.sh --list` prints each job's local runner or the reason it cannot run locally,
   and `--check` fails when a `ci.yml` job has neither.
   It runs in a dedicated worktree beside the checkout
   (`../temp/<repo>-local-ci`, or `HS_LOCAL_CI_DIR`) whose build trees persist,
@@ -179,8 +182,7 @@ protected branch's `CI green` status is the authoritative correctness gate.
   the main checkout. Tools that are
   not on `PATH`, such as the pinned Doxygen and Graphviz, are added with
   `git config --add hs.localCiPath <dir>`; the sibling `../emsdk` and
-  `../daydream` checkouts are found automatically. A full run takes tens of
-  minutes, so push from a terminal or a background task.
+  `../daydream` checkouts are found automatically.
 - **Shell edits:** the pre-commit hook runs `shellcheck -x` on staged `.sh` files and `.githooks/` scripts. Install its pinned prerequisite with `pip install --require-hashes -r requirements/shellcheck.txt`.
 - **clang-format is pinned to 22.1.8.** A different major reflows unrelated
   code, so the hook fails rather than trusting an off-major verdict. Install the
