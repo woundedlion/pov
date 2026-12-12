@@ -289,8 +289,10 @@ public:
    */
   template <typename Source>
   HS_FLASH_MEMBER void bake(Arena &arena, const Source &source) {
-    allocate_table(arena);
-    rebake(source);
+    BakedPaletteStorage pending;
+    pending.allocate_table(arena);
+    pending.rebake(source);
+    *this = std::move(pending);
   }
 
   /**

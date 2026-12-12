@@ -259,7 +259,7 @@ inline void test_baked_palette_constant_alpha() {
     }
   };
   alignas(std::max_align_t)
-      uint8_t buffer[3 * BakedPalette::required_arena_bytes()];
+      uint8_t buffer[4 * BakedPalette::required_arena_bytes()];
   Arena arena(buffer, sizeof(buffer));
   BakedPaletteStorage storage;
   storage.bake(arena, Source{1.0f});
@@ -295,6 +295,21 @@ inline void test_baked_palette_constant_alpha() {
   blend.rebake_crossfade(view, copy.view(), 0.5f);
   HS_EXPECT_EQ(blend_view.constant_alpha().value_or(-1.0f),
                blend_view.get_alpha(0.5f));
+
+  storage.rebake(Source{0.75f, 127});
+  copy.rebake_copy(storage.view());
+  ReverseModifier reverse;
+  StaticPalette<BakedPalette, Coords<ReverseModifier>, Colors<>, false> self,
+      independent;
+  self.bind(&storage.view(), &reverse);
+  independent.bind(&copy.view(), &reverse);
+  blend.rebake(independent);
+  storage.bake(arena, self);
+  for (int i = 0; i < BakedPalette::LUT_SIZE; ++i) {
+    const float t = i / 255.0f;
+    HS_EXPECT_EQ(storage.get_color(t).r, blend.get_color(t).r);
+    HS_EXPECT_EQ(storage.get_alpha(t), blend.get_alpha(t));
+  }
 }
 
 /**
