@@ -222,6 +222,17 @@ class Check(unittest.TestCase):
         self.args.dump = str(Path(self.tmp.name) / "dump.txt")
         Path(self.args.dump).write_text(self.dump, encoding="utf-8")
 
+    def test_emit_preserves_asset_on_invalid_vertex_words(self):
+        self.write_asset("existing asset\n")
+        for replacement in ("100000001", "-1", "00000001 00000002", ""):
+            with self.subTest(replacement=replacement):
+                dump = self.dump.replace("RELAX_BAKE_DATA 00000001",
+                                         "RELAX_BAKE_DATA " + replacement)
+                Path(self.args.dump).write_text(dump, encoding="utf-8")
+                with self.assertRaisesRegex(ValueError, "line 2: RELAX_BAKE_DATA"):
+                    relax_bakes.emit(self.args)
+                self.assertEqual(self.asset.read_bytes(), b"existing asset\n")
+
     def test_emit_preserves_asset_when_dump_ends_between_blocks(self):
         self.write_asset("existing asset\n")
         self.dump = self.dump.rsplit("\n", 1)[0]

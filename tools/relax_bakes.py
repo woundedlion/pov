@@ -103,7 +103,10 @@ def parse_dump(text: str) -> list[dict]:
         elif parts[0] in ("RELAX_BAKE_DATA", "RELAX_BAKE_END") and meta is None:
             raise ValueError(f"{parts[0]} outside a block: dump starts mid-bake")
         elif parts[0] == "RELAX_BAKE_DATA":
-            words.extend(int(w, 16) for w in parts[1:4])
+            row = [int(word, 16) for word in parts[1:]]
+            if len(row) != 3 or any(not 0 <= word <= 0xffffffff for word in row):
+                raise ValueError(f"line {lineno}: RELAX_BAKE_DATA requires three uint32 words")
+            words.extend(row)
         elif parts[0] == "RELAX_BAKE_END":
             if len(words) != 3 * meta["vertices"]:
                 raise ValueError(
