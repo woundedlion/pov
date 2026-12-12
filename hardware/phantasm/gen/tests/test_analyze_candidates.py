@@ -165,6 +165,21 @@ class AnalyzeTests(unittest.TestCase):
                     '(segment (start 0 0) (end 10 0)', f'(arc (start 1 0) (mid {middle}) (end {end})')
                 self.assertAlmostEqual(self.analyze_source(source)["netlen"]["DATA"], expected)
 
+    def test_rejects_nonfinite_track_geometry(self):
+        for track in ("segment (start 0 inf) (end 10 0)",
+                      "segment (start 0 0) (end nan 0)",
+                      "arc (start 0 0) (mid 1 -inf) (end 10 0)",
+                      "segment (start -1e308 0) (end 1e308 0)"):
+            with self.subTest(track=track), self.assertRaisesRegex(
+                    ValueError, "invalid track coordinates|nonfinite copper length"):
+                self.analyze_source(SYNTHETIC_BOARD.replace("segment (start 0 0) (end 10 0)", track))
+
+    def test_flags_each_nonfinite_via_dimension(self):
+        for dimension in ("size 0.6", "drill 0.3"):
+            with self.subTest(dimension=dimension):
+                source = SYNTHETIC_BOARD.replace(dimension, dimension.split()[0] + " nan")
+                self.assertEqual(self.analyze_source(source)["small_vias"], 1)
+
     def test_flags_undersized_via(self):
         source = SYNTHETIC_BOARD.replace("(size 0.6) (drill 0.3)",
                                          "(size 0.4) (drill 0.15)")

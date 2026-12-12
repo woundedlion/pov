@@ -171,14 +171,13 @@ def analyze(path):
     netlen, netseg, netlayers = {}, {}, {}
     total_len = 0.0
     for b, is_arc in [(s, False) for s in segs] + [(a, True) for a in arcs]:
-        st, en = xy(b, "start"), xy(b, "end")
-        if not st or not en:
-            continue
-        dl = dist(st, en)
-        if is_arc:
-            mid = xy(b, "mid")
-            if mid:
-                dl = arc_length(st, mid, en)
+        tags = ("start", "mid", "end") if is_arc else ("start", "end")
+        points = [xy(b, tag) for tag in tags]
+        if any(point is None or not all(map(math.isfinite, point)) for point in points):
+            raise ValueError(f"{path}: invalid track coordinates")
+        dl = arc_length(*points) if is_arc else dist(*points)
+        if not math.isfinite(total_len + dl):
+            raise ValueError(f"{path}: nonfinite copper length")
         n = resolve_net(b)
         ly = field(b, "layer")
         netlen[n] = netlen.get(n, 0) + dl
@@ -193,8 +192,8 @@ def analyze(path):
         p = xy(b, "at")
         netvias[n] = netvias.get(n, 0) + 1
         try:
-            diameter = float(field(b, "size"))
-            drill = float(field(b, "drill"))
+            diameter = fab_gates.finite_mm(field(b, "size"))
+            drill = fab_gates.finite_mm(field(b, "drill"))
         except (TypeError, ValueError):
             small_vias.append(p)
         else:
