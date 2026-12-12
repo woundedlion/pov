@@ -19,6 +19,7 @@
 
 #include "core/animation/branch_growth.h"
 #include "effects/ForkFest.h"
+#include "targets/wasm/branch_growth_sim.h"
 #include "tests/test_fixture.h"
 #include "tests/test_harness.h"
 
@@ -74,6 +75,26 @@ template <typename SimT> struct OwnedSim {
     sim->init(arena, fps);
   }
 };
+
+/** @brief The workbench fits a full dwell of each preset in either stroke. */
+inline void test_workbench_preset_capacity() {
+  OwnedSim<wasm_branch::WorkbenchBranchSim> owned(wasm_branch::ARENA_BYTES);
+  for (size_t i = 0; i < ForkFestFixture::PRESETS.size(); ++i) {
+    HS_CONTEXT(ForkFestFixture::PRESET_IDS[i].data());
+    for (auto stroke : {BranchStroke::PLOT, BranchStroke::SCAN}) {
+      HS_CONTEXT("stroke", static_cast<int>(stroke));
+      auto params = ForkFestFixture::PRESETS[i].params;
+      params.stroke = stroke;
+      owned.sim->regrow(params);
+      for (int frame = 0; frame < 480; ++frame)
+        owned.sim->advance(1.0f);
+      const auto &stats = owned.sim->stats();
+      HS_EXPECT_EQ(stats.dropped_spawns, 0u);
+      HS_EXPECT_EQ(stats.dropped_forks, 0u);
+      HS_EXPECT_EQ(stats.dropped_events, 0u);
+    }
+  }
+}
 
 /** @brief Steered side-shoots honor the live tip limit. */
 inline void test_steered_side_shoots_honor_tip_limit() {
@@ -1319,6 +1340,7 @@ inline void test_fork_count_released_when_root_retires() {
 
 inline int run_branch_growth_tests() {
   hs_test::ModuleFixture fixture("branch_growth");
+  HS_RUN(test_workbench_preset_capacity);
   HS_RUN(test_storage_sizes);
   HS_RUN(test_steered_side_shoots_honor_tip_limit);
   HS_RUN(test_octahedral_round_trip);

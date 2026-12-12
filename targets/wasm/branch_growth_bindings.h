@@ -22,16 +22,13 @@
 #include <string>
 #include <vector>
 
-#include "core/animation/branch_growth.h"
+#include "targets/wasm/branch_growth_sim.h"
 #include "core/control/params.h"
 #include "core/memory.h"
 #include "targets/wasm/payload_clone.h"
 #include "targets/wasm/payload_decode_guard.h"
 
 namespace wasm_branch {
-
-/// Fixed-capacity branching simulation sized for all nine presets in Plot and Scan.
-using WorkbenchBranchSim = Animation::BranchGrowth<144, 147456, 768, 512, 768>;
 
 /**
  * @brief Reads a floating-point parameter from JavaScript.
@@ -368,7 +365,7 @@ public:
    * @param fps Frames per second. Nonpositive or nonfinite values use 16 FPS.
    */
   explicit BranchGrowthSession(float fps)
-      : arena_backing(ARENA_BYTES, 0u),
+      : arena_backing(wasm_branch::ARENA_BYTES, 0u),
         arena(arena_backing.data(), arena_backing.size()),
         sim(std::make_unique<wasm_branch::WorkbenchBranchSim>()) {
     const float clamped_fps = (std::isfinite(fps) && fps > 0.0f) ? fps : 16.0f;
@@ -716,7 +713,6 @@ private:
     return ParamSetResult::APPLIED;
   }
 
-  static constexpr size_t ARENA_BYTES = 262144u;
   static constexpr uint32_t MAX_PACKED_SEGMENTS =
       wasm_branch::WorkbenchBranchSim::POOL_CAPACITY /
       sizeof(Animation::BranchPlotNode);
