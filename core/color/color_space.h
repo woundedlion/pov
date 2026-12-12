@@ -575,16 +575,16 @@ HS_FLASH_MEMBER inline float gamut_continuous_chroma_sample(float L, float h) {
  * @details The filtered value is capped by the center sample, so smoothing can
  * only move a color farther inside the gamut.
  * @param L OKLab lightness, clamped to [0,1].
- * @param h Hue in radians.
+ * @param cos_h Cosine of the hue.
+ * @param sin_h Sine of the hue.
  * @return Smoothed chroma boundary.
  */
-HS_FLASH_MEMBER inline float gamut_continuous_chroma(float L, float h) {
+HS_FLASH_MEMBER inline float gamut_continuous_chroma(float L, float cos_h,
+                                                     float sin_h) {
   constexpr float STEP_SIN = 0x1.415e54p-4f; // sinf(PI_F / 40.0f)
   constexpr float STEP_COS = 0x1.fe6bf2p-1f; // cosf(PI_F / 40.0f)
   constexpr float STEP2_SIN = 2.0f * STEP_SIN * STEP_COS;
   constexpr float STEP2_COS = STEP_COS * STEP_COS - STEP_SIN * STEP_SIN;
-  const float sin_h = sinf(h);
-  const float cos_h = cosf(h);
   const auto tap = [&](float ds, float dc) HS_FLASH_MEMBER {
     return gamut_continuous_chroma_sample(L, cos_h * dc - sin_h * ds,
                                           sin_h * dc + cos_h * ds);
@@ -596,6 +596,16 @@ HS_FLASH_MEMBER inline float gamut_continuous_chroma(float L, float h) {
        tap(STEP2_SIN, STEP2_COS)) *
       0.1f;
   return __builtin_fminf(center, smoothed);
+}
+
+/**
+ * @brief Returns a hue-smoothed, in-gamut chroma envelope.
+ * @param L OKLab lightness, clamped to [0,1].
+ * @param h Hue in radians.
+ * @return Smoothed chroma boundary.
+ */
+HS_FLASH_MEMBER inline float gamut_continuous_chroma(float L, float h) {
+  return gamut_continuous_chroma(L, cosf(h), sinf(h));
 }
 
 /**

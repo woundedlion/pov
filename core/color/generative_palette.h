@@ -1214,14 +1214,6 @@ private:
                : std::max(0.0f, control);
   }
 
-  HS_FLASH_MEMBER float realized_chroma(const ControlKey &key,
-                                        float h_final) const {
-    const float boundary = chroma_basis == ChromaBasis::LOCAL_GAMUT
-                               ? gamut_continuous_chroma(key.L, h_final)
-                               : 0.0f;
-    return chroma_from_boundary(key.chroma, boundary);
-  }
-
   HS_FLASH_MEMBER float diagnostic_q(float C, float boundary,
                                      float control) const {
     if (chroma_basis == ChromaBasis::LOCAL_GAMUT)
@@ -1229,20 +1221,38 @@ private:
     return boundary > 0.0f ? C / boundary : control;
   }
 
-  HS_FLASH_MEMBER OKLCH resolve_key(const ControlKey &key,
-                                    bool chromatic) const {
-    const float h_path = chromatic ? key.h : 0.0f;
-    const float h_final = h_path + hue_torsion * (key.L - 0.5f);
-    return {key.L, chromatic ? realized_chroma(key, h_final) : 0.0f, h_final};
+  float key_hue(const ControlKey &key, bool chromatic) const {
+    return (chromatic ? key.h : 0.0f) + hue_torsion * (key.L - 0.5f);
   }
 
-  // The Cartesian path realizes chroma through resolve_key, so its envelope
-  // sample only ever feeds the diagnostics.
+  HS_FLASH_MEMBER OKLCH resolve_key(const ControlKey &key,
+                                    bool chromatic) const {
+    const float hue = key_hue(key, chromatic);
+    const float boundary = chromatic && chroma_basis == ChromaBasis::LOCAL_GAMUT
+                               ? gamut_continuous_chroma(key.L, hue)
+                               : 0.0f;
+    const float c =
+        chromatic ? chroma_from_boundary(key.chroma, boundary) : 0.0f;
+    return {key.L, c, hue};
+  }
+
+  HS_FLASH_MEMBER OKLab key_lab(const ControlKey &key, bool chromatic) const {
+    const float hue = key_hue(key, chromatic);
+    const float cos_h = cosf(hue);
+    const float sin_h = sinf(hue);
+    const float boundary = chromatic && chroma_basis == ChromaBasis::LOCAL_GAMUT
+                               ? gamut_continuous_chroma(key.L, cos_h, sin_h)
+                               : 0.0f;
+    const float c =
+        chromatic ? chroma_from_boundary(key.chroma, boundary) : 0.0f;
+    return {key.L, c * cos_h, c * sin_h};
+  }
+
   HS_FLASH_MEMBER PathEvaluation evaluate_cartesian_path(
       const ControlKey &left_key, const ControlKey &right_key, bool chromatic,
       float progress, float control, Detail detail) const {
-    const OKLab left = oklch_to_oklab(resolve_key(left_key, chromatic));
-    const OKLab right = oklch_to_oklab(resolve_key(right_key, chromatic));
+    const OKLab left = key_lab(left_key, chromatic);
+    const OKLab right = key_lab(right_key, chromatic);
     const OKLab lab{left.L + (right.L - left.L) * progress,
                     left.a + (right.a - left.a) * progress,
                     left.b + (right.b - left.b) * progress};
@@ -1264,15 +1274,18 @@ private:
     const float h_path =
         chromatic ? left_h + (right_h - left_h) * progress : 0.0f;
     const float h_final = h_path + hue_torsion * (L - 0.5f);
-    // An absolute basis takes C straight from the control, so the envelope is
-    // diagnostics-only there.
+    const float cos_h = cosf(h_final);
+    const float sin_h = sinf(h_final);
     const bool relative = chroma_basis == ChromaBasis::LOCAL_GAMUT;
-    const float boundary =
-        (relative || diagnostics) ? gamut_continuous_chroma(L, h_final) : 0.0f;
+    const float boundary = (relative || diagnostics)
+                               ? gamut_continuous_chroma(L, cos_h, sin_h)
+                               : 0.0f;
     const float c = chroma_from_boundary(control, boundary);
-    return {oklch_to_oklab({L, c, h_final}),
-            diagnostics ? diagnostic_q(c, boundary, control) : 0.0f, h_path,
-            h_final, boundary};
+    return {{L, c * cos_h, c * sin_h},
+            diagnostics ? diagnostic_q(c, boundary, control) : 0.0f,
+            h_path,
+            h_final,
+            boundary};
   }
 
   HS_FLASH_MEMBER Evaluated
