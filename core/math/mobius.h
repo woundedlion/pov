@@ -246,21 +246,24 @@ HS_FLASH_MEMBER inline MobiusParams mobius_exp(const MobiusGenerator &generator,
 
 /** @brief Principal projective logarithm of a nondegenerate Mobius matrix.
  * @param matrix Nondegenerate coefficient matrix.
+ * @param root Square root of the determinant, with sign adjusted to the shorter arc.
+ * @param delta Principal half-angle of the normalized map.
  * @return Traceless generator of the same projective map. */
-HS_FLASH_MEMBER inline MobiusGenerator mobius_log(const MobiusParams &matrix) {
-  Complex root = csqrt(matrix.a * matrix.d - matrix.b * matrix.c);
+HS_FLASH_MEMBER inline MobiusGenerator
+mobius_log(const MobiusParams &matrix, Complex &root, Complex &delta) {
   Complex a = matrix.a / root, b = matrix.b / root;
   Complex c = matrix.c / root, d = matrix.d / root;
   Complex half_trace = (a + d) * Complex(0.5f, 0.0f);
   if (half_trace.re < 0.0f || (half_trace.re == 0.0f && half_trace.im < 0.0f)) {
     const Complex NEGATIVE(-1.0f, 0.0f);
+    root = root * NEGATIVE;
     a = a * NEGATIVE;
     b = b * NEGATIVE;
     c = c * NEGATIVE;
     d = d * NEGATIVE;
     half_trace = half_trace * NEGATIVE;
   }
-  const Complex delta = cacosh(half_trace);
+  delta = cacosh(half_trace);
   const Complex square = delta * delta;
   const Complex factor =
       square.squared_magnitude() < 1e-8f
@@ -268,6 +271,15 @@ HS_FLASH_MEMBER inline MobiusGenerator mobius_log(const MobiusParams &matrix) {
                 square * square * Complex(7.0f / 360.0f, 0.0f)
           : delta / csinh(delta);
   return {factor * ((a - d) * Complex(0.5f, 0.0f)), factor * b, factor * c};
+}
+
+/** @brief Principal projective logarithm of a nondegenerate Mobius matrix.
+ * @param matrix Nondegenerate coefficient matrix.
+ * @return Traceless generator of the same projective map. */
+HS_FLASH_MEMBER inline MobiusGenerator mobius_log(const MobiusParams &matrix) {
+  Complex root = csqrt(matrix.a * matrix.d - matrix.b * matrix.c);
+  Complex delta;
+  return mobius_log(matrix, root, delta);
 }
 
 /** @brief Composes two Mobius maps.
@@ -307,7 +319,10 @@ inline Complex mobius_translation(const MobiusParams &params) {
 struct MobiusArc {
   MobiusParams from;      ///< Map at t = 0.
   MobiusGenerator step{}; ///< Generator of `to from^-1`.
-  bool still;             ///< `from` and `to` are component-identical.
+  MobiusParams
+      weighted_end; ///< Endpoint in the determinant scale of the start.
+  Complex angle{};  ///< Half-angle for ill-conditioned endpoint blends.
+  bool still;       ///< `from` and `to` are component-identical.
 
   /** @brief Holds one map over the whole interval.
    * @param map Nondegenerate map at every fraction. */
@@ -320,7 +335,26 @@ struct MobiusArc {
       : from(start), still(mobius_identical(start, end)) {
     if (still)
       return;
-    step = mobius_log(mobius_compose(end, mobius_inverse(start)));
+    const MobiusParams relative = mobius_compose(end, mobius_inverse(start));
+    const Complex det = relative.a * relative.d - relative.b * relative.c;
+    if (det.squared_magnitude() >= 1e-8f) {
+      step = mobius_log(relative);
+      return;
+    }
+    // The relative matrix can lose rank when its columns round together.
+    const auto determinant = [](const MobiusParams &p) {
+      const double ar = p.a.re, ai = p.a.im, br = p.b.re, bi = p.b.im;
+      return Complex(static_cast<float>((ar * p.d.re - ai * p.d.im) -
+                                        (br * p.c.re - bi * p.c.im)),
+                     static_cast<float>((ar * p.d.im + ai * p.d.re) -
+                                        (br * p.c.im + bi * p.c.re)));
+    };
+    const Complex start_det = determinant(start);
+    Complex root = csqrt(start_det * determinant(end));
+    step = mobius_log(relative, root, angle);
+    const Complex weight = start_det / root;
+    weighted_end = {end.a * weight, end.b * weight, end.c * weight,
+                    end.d * weight};
   }
 
   /** @brief Evaluates the geodesic.
@@ -329,6 +363,13 @@ struct MobiusArc {
   HS_HOT_FLASH_MEMBER MobiusParams sample(float t) const {
     if (still)
       return from;
+    if (angle.squared_magnitude() > 1e-8f) {
+      // Cayley-Hamilton form avoids cancellation in exp(step*t) times from.
+      const Complex a = csinh(Complex(1.0f - t, 0) * angle);
+      const Complex b = csinh(Complex(t, 0) * angle);
+      return {a * from.a + b * weighted_end.a, a * from.b + b * weighted_end.b,
+              a * from.c + b * weighted_end.c, a * from.d + b * weighted_end.d};
+    }
     return mobius_compose(mobius_exp(step, t), from);
   }
 };

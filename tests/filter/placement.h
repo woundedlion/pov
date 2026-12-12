@@ -273,6 +273,28 @@ inline void test_placement_carries_ring_marker_and_line_ends() {
  *         committed endpoint across a frame without draws, answers repeated
  *         and reversed samples alike, and reseeds on reset(). */
 inline void test_mobius_placement_interval_lifecycle() {
+  {
+    constexpr float E = 0x1p-18f;
+    math::MobiusParams map(1 - E, 0, -1, 0, -1, 0, 1, 0);
+    Render::MobiusPlacement interval(map);
+    interval.reset();
+    map = math::MobiusParams(1, 0, 0, 0, 1, 0, -E, 0);
+    interval.advance();
+    const auto &step = interval.interval().step;
+    HS_EXPECT_TRUE(std::isfinite(step.alpha.re) &&
+                   std::isfinite(step.beta.re) && std::isfinite(step.gamma.re));
+    const double angle = std::acosh((2.0 - E + double(E) * E) / (2.0 * E));
+    for (float t : {0.25f, 0.5f, 0.75f}) {
+      const double a = std::sinh((1.0 - t) * angle), b = -std::sinh(t * angle);
+      const double n = -a, m = a - b * E;
+      const double den = n * n + m * m;
+      const math::Vector expected(static_cast<float>(2 * n * m / den),
+                                  static_cast<float>((n * n - m * m) / den), 0);
+      HS_EXPECT_VEC(
+          math::mobius_transform(-math::Y_AXIS, interval.interval().sample(t)),
+          expected, 1e-5f);
+    }
+  }
   const math::MobiusGenerator flow{
       {0.3f, 0.5f}, {0.2f, -0.1f}, {-0.15f, 0.25f}};
   math::MobiusParams controls = math::mobius_exp(flow, 0.2f);
