@@ -2496,6 +2496,22 @@ inline void test_shader_chain_knotwork_ornaments() {
   auto weaves = std::make_unique<FaceWeaveCache>();
   auto solids = std::make_unique<PolygonSolidCache>();
   auto grids = std::make_unique<SectorGridCache>();
+  {
+    SphereKnotwork::Params mixed;
+    mixed.solid = static_cast<uint8_t>(KnotworkSolid::CUBOCTAHEDRON);
+    const auto fresh = SphereKnotwork::prepare(mixed);
+    for (size_t i = 0; i < weaves->ticks.size(); ++i) {
+      weaves->ticks[i] = static_cast<uint32_t>(i + 1);
+      weaves->weaves[i].shape.sides = 5;
+    }
+    weaves->clock = UINT32_MAX;
+    const auto wrapped = SphereKnotwork::prepare(mixed, *weaves, *solids);
+    for (uint8_t f = 0; f < wrapped.table->face_count; ++f) {
+      const auto &shape = wrapped.weaves[wrapped.face_weave[f]]->shape;
+      HS_EXPECT_EQ(shape.sides, wrapped.table->faces[f].sides);
+      HS_EXPECT_TRUE(shape == fresh.weaves[fresh.face_weave[f]]->shape);
+    }
+  }
   SphereKnotwork::Params probe;
   probe.ports = static_cast<uint8_t>(KnotworkPorts::SIX);
   probe.motif = static_cast<uint8_t>(KnotworkMotif::TWISTED_ROPE);

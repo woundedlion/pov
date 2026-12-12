@@ -2868,6 +2868,19 @@ struct SphereKnotwork {
       const auto keep_weaves =
           keep ? std::span<const FaceWeave *const>{keep->weaves}
                : std::span<const FaceWeave *const>{};
+      if (crossings.clock > UINT32_MAX - MAX_WEAVES) {
+        const auto ticks = crossings.ticks;
+        crossings.clock = 0;
+        for (size_t i = 0; i < ticks.size(); ++i) {
+          if (ticks[i] == 0)
+            continue;
+          uint32_t rank = 1;
+          for (uint32_t tick : ticks)
+            rank += tick != 0 && tick < ticks[i];
+          crossings.ticks[i] = rank;
+          ++crossings.clock;
+        }
+      }
       uint8_t next = 0;
       for (uint8_t f = 0; f < table->face_count; ++f) {
         const int sides = table->faces[f].sides;
