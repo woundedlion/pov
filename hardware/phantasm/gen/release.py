@@ -123,7 +123,10 @@ def validate_fixed_placements(board):
         if len(footprints[ref]) != 1:
             failures.append(f"{ref}: expected one footprint, found {len(footprints[ref])}")
             continue
-        at = F(footprints[ref][0], "at")
+        footprint = footprints[ref][0]
+        if ref in layout.terminal_by_ref and footprint[1] != layout.terminal_by_ref[ref]:
+            failures.append(f"{ref}: expected terminal {layout.terminal_by_ref[ref]}, found {footprint[1]}")
+        at = F(footprint, "at")
         if len(at) != 1 or len(at[0]) not in (3, 4):
             failures.append(f"{ref}: expected one placement with x, y, and optional rotation")
             continue
@@ -134,7 +137,7 @@ def validate_fixed_placements(board):
             failures.append(f"{ref}: invalid position or rotation")
             continue
         if ref in holes:
-            pads = [pad for pad in F(footprints[ref][0], "pad") if pad[2] == "np_thru_hole"]
+            pads = [pad for pad in F(footprint, "pad") if pad[2] == "np_thru_hole"]
             if len(pads) != 1 or pads[0][3] != "circle":
                 failures.append(f"{ref}: expected one circular NPTH pad")
                 continue

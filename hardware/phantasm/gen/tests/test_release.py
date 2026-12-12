@@ -455,6 +455,14 @@ class ReleaseTests(unittest.TestCase):
         board.write_text(board.read_text(encoding="utf-8").replace('(net_name "GND")', ''), encoding="utf-8")
         self.assertEqual(fab.validate_zone_geometry(board), fab.MIN_COPPER_POURS)
 
+    def test_rev_1_2_rejects_header_at_terminal_position(self):
+        board = fab.read_board(self.fabrication_board())
+        terminal = next(fp for fp in release.F(board, "footprint")
+                        if release.connectivity.footprint_reference(fp) == "J2")
+        terminal[1] = "Connector_PinHeader_2.54mm:PinHeader_1x03_P2.54mm_Vertical"
+        with self.assertRaisesRegex(ValueError, "J2: expected terminal"):
+            release.validate_fixed_placements(board)
+
     def test_rev_1_2_checks_mounting_pad_centers(self):
         board = fab.read_board(self.fabrication_board())
         hole = next(fp for fp in release.F(board, "footprint")
