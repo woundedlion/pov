@@ -20,6 +20,7 @@
  * arm A; IDs [N/2, N) map arm B. ID 0 has all straps open and is the master.
  */
 
+#include <type_traits>
 #include "targets/Phantasm/phantasm_target.h"
 #include "targets/Phantasm/phantasm_playlist.h"
 
@@ -36,10 +37,22 @@ const POV::EffectFactory EFFECT_FACTORIES[] = {
 #include "targets/Phantasm/phantasm_playlist_rows.h"
 };
 
+/**
+ * @brief Converts a show duration to whole revolutions.
+ * @tparam Seconds Positive integral duration in seconds.
+ * @return Revolution count representable by the show configuration.
+ */
+template <auto Seconds> consteval uint32_t show_revolutions() {
+  constexpr uint64_t REVS_PER_SECOND = RPM / 60;
+  static_assert(std::is_integral_v<decltype(Seconds)> && Seconds > 0);
+  static_assert(Seconds <= UINT32_MAX / REVS_PER_SECOND);
+  return static_cast<uint32_t>(Seconds * REVS_PER_SECOND);
+}
+
 /** @brief Each show row's duration in revolutions at RPM. */
 constexpr uint32_t EFFECT_REVOLUTIONS[] = {
 #define HS_PHANTASM_ROW(name, duration_seconds)                                \
-  static_cast<uint32_t>(duration_seconds) * RPM / 60,
+  show_revolutions<duration_seconds>(),
 #include "targets/Phantasm/phantasm_playlist_rows.h"
 };
 
