@@ -577,7 +577,9 @@ struct RibbonShape {
     float factor = skip == sides - 1 ? corner_pull : pull_factor;
     if (sides == 3 && bands > 1 && skip == 1 && b > 0)
       factor *= 0.45f;
-    const float pull = (skip == 0 ? fmaxf(chord, 0.45f) : chord) * factor;
+    const float pull =
+        (skip == 0 && (bands == 1 || twisted) ? fmaxf(chord, 0.45f) : chord) *
+        factor;
 
     float bow = 0.0f;
     if (twisted && chord > 1.0e-4f) {
@@ -676,8 +678,10 @@ struct RibbonShape {
           0.5f * (a.y + n_a.y * pull + z.y + n_z.y * pull) + dx * bow};
       if (curve == KnotworkCurve::CLOVER) {
         if (skip == 0) {
-          pc.x = 0.5f * (a.x + z.x) + n_a.x * fmaxf(chord, 0.5f) * 0.62f;
-          pc.y = 0.5f * (a.y + z.y) + n_a.y * fmaxf(chord, 0.5f) * 0.62f;
+          const float clover_span =
+              (bands == 1 || twisted) ? fmaxf(chord, 0.5f) : chord;
+          pc.x = 0.5f * (a.x + z.x) + n_a.x * clover_span * 0.62f;
+          pc.y = 0.5f * (a.y + z.y) + n_a.y * clover_span * 0.62f;
         } else {
           pc.x *= 0.18f;
           pc.y *= 0.18f;
@@ -1119,6 +1123,21 @@ struct FaceWeave {
     const float inv_nseg = 1.0f / static_cast<float>(nseg);
     const float ring_r = 0.55f * polygon.inradius;
     const bool has_ring = shape.motif == KnotworkMotif::RINGED_STAR;
+    std::array<bool, MAX_BANDS> ring_push_out{};
+    if (has_ring) {
+      const float graze_depth = fminf(min_sep * 0.65f, ring_r * 0.45f);
+      const float push_limit = ring_r - graze_depth;
+      for (int b = 0; b < shape.bands; ++b) {
+        float min_r_sq = 1.0e18f;
+        for (int i = 1; i < nseg; ++i) {
+          const FacePoint2D q = orig[b].points[i];
+          const float rq = q.x * q.x + q.y * q.y;
+          if (rq < min_r_sq)
+            min_r_sq = rq;
+        }
+        ring_push_out[b] = sqrtf(min_r_sq) > push_limit;
+      }
+    }
 
     for (int iter = 0; iter < 24; ++iter) {
       for (int b = 0; b < shape.bands; ++b)
@@ -1131,7 +1150,7 @@ struct FaceWeave {
           float fy = 0.0f;
 
           for (int other = 0; other < total_strands; ++other) {
-            if (other == b || shape.nested_returns(b, other))
+            if (other == b)
               continue;
             const auto &oline = (*lines)[other];
             if (oline.outside(p, min_sep))
@@ -1183,7 +1202,13 @@ struct FaceWeave {
             if (r_sq > 1.0e-10f) {
               const float rp = sqrtf(r_sq);
               const float dr = rp - ring_r;
-              if (fabsf(dr) < min_sep && fabsf(dr) > 1.0e-5f) {
+              if (ring_push_out[b]) {
+                if (dr < min_sep) {
+                  const float push = (min_sep - dr) / rp;
+                  fx += p.x * push;
+                  fy += p.y * push;
+                }
+              } else if (fabsf(dr) < min_sep && fabsf(dr) > 1.0e-5f) {
                 const float dz = (zi - sample_ring_z(p, shape.sides)) * z_scale;
                 const float d3_sq = dr * dr + dz * dz;
                 if (d3_sq < min_sep_sq) {
@@ -2423,6 +2448,17 @@ struct SphereKnotwork {
         return {top_val, top_a};
       if (fabsf(top_val - bot_val) <= 1.0e-4f)
         return {top_val, top_a + bot_a * (1.0f - top_a)};
+      const float z_blend = math::smooth_ramp(0.0f, 0.25f, fabsf(dz));
+      if (z_blend < 1.0f) {
+        const float w_top = top_a * (1.0f - 0.5f * (1.0f - z_blend) * bot_a);
+        const float w_bot = bot_a * (1.0f - 0.5f * (1.0f + z_blend) * top_a);
+        const float eff_top = hs::clamp(w_top, 0.0f, 1.0f);
+        if (eff_top >= 1.0f - 1.0e-5f)
+          return {top_val, 1.0f};
+        const float eff_bot = hs::clamp(w_bot / (1.0f - eff_top), 0.0f, 1.0f);
+        return eff_bot > 0.0f ? Sample{top_val, eff_top, bot_val, eff_bot}
+                              : Sample{top_val, eff_top};
+      }
       return {top_val, top_a, bot_val, bot_a};
     }
 
@@ -2467,19 +2503,14 @@ struct SphereKnotwork {
       order_idx[p] = key;
     }
 
-    // Front-to-back compositing across up to two distinct visual layers.
-    float coverage = 0.0f;
-    float transmittance = 1.0f;
-    bool has_top = false;
-    float top_a = 0.0f;
-    float top_val = 0.0f;
-    bool has_under = false;
-    float under_a = 0.0f;
-    float under_val = 0.0f;
+    // Compute shadowed alpha for each lit strand in front-to-back order.
+    float eff_alpha[MAX_NEAR];
     for (int pos = 0; pos < order_len; ++pos) {
       const int i = order_idx[pos];
-      if (raw_alpha[i] <= 0.0f || transmittance <= 1.0e-4f)
+      if (raw_alpha[i] <= 0.0f) {
+        eff_alpha[pos] = 0.0f;
         continue;
+      }
       float shadow = 1.0f;
       const auto apply_shadow = [&](int j) HS_HOT_INLINE {
         if (!pairs_cross(i, j))
@@ -2501,29 +2532,69 @@ struct SphereKnotwork {
         if ((lit_mask & (1u << j)) == 0u && near[j].z > near[i].z)
           apply_shadow(j);
       }
-      const float a_i = raw_alpha[i] * shadow;
-      if (a_i <= 0.0f)
-        continue;
-      const float vis = a_i * transmittance;
+      eff_alpha[pos] = raw_alpha[i] * shadow;
+    }
+
+    // Front-to-back compositing across all lit strands into two visual layers.
+    float coverage = 0.0f;
+    float transmittance = 1.0f;
+    float val0 = 0.0f;
+    float w0 = 0.0f;
+    float val1 = 0.0f;
+    float w1 = 0.0f;
+    const auto accum_layer = [&](float v_i, float vis) HS_HOT_INLINE {
       if (cell_glow) {
         if (vis > coverage)
           coverage = vis;
-      } else if (!has_top) {
-        has_top = true;
-        top_a = a_i;
-        top_val = raw_val[i];
-      } else if (!has_under) {
-        if (fabsf(raw_val[i] - top_val) <= 1.0e-4f) {
-          top_a += a_i * (1.0f - top_a);
-        } else {
-          has_under = true;
-          under_a = a_i;
-          under_val = raw_val[i];
+        return;
+      }
+      if (w0 <= 0.0f || fabsf(v_i - val0) <= 1.0e-4f) {
+        if (w0 <= 0.0f)
+          val0 = v_i;
+        w0 += vis;
+      } else if (w1 <= 0.0f || fabsf(v_i - val1) <= 1.0e-4f) {
+        if (w1 <= 0.0f)
+          val1 = v_i;
+        w1 += vis;
+      } else if (vis > w1 || vis > w0) {
+        if (w0 <= w1) {
+          val0 = val1;
+          w0 = w1;
+        }
+        val1 = v_i;
+        w1 = vis;
+      }
+    };
+    for (int pos = 0; pos < order_len && transmittance > 1.0e-4f; ++pos) {
+      const float a_i = eff_alpha[pos];
+      if (a_i <= 0.0f)
+        continue;
+      const int i = order_idx[pos];
+      if (!cell_glow && pos + 1 < order_len) {
+        int next = pos + 1;
+        while (next < order_len && eff_alpha[next] <= 0.0f)
+          ++next;
+        if (next < order_len) {
+          const int j = order_idx[next];
+          const float dz = near[i].z - near[j].z;
+          if (dz < 0.25f) {
+            const float a_j = eff_alpha[next];
+            const float z_blend = math::smooth_ramp(0.0f, 0.25f, dz);
+            const float vis_i =
+                transmittance * a_i * (1.0f - 0.5f * (1.0f - z_blend) * a_j);
+            const float vis_j =
+                transmittance * a_j * (1.0f - 0.5f * (1.0f + z_blend) * a_i);
+            transmittance *= (1.0f - a_i) * (1.0f - a_j);
+            accum_layer(raw_val[i], vis_i);
+            accum_layer(raw_val[j], vis_j);
+            pos = next;
+            continue;
+          }
         }
       }
+      const float vis = a_i * transmittance;
       transmittance *= (1.0f - a_i);
-      if (!cell_glow && (top_a >= 1.0f || has_under))
-        break;
+      accum_layer(raw_val[i], vis);
     }
 
     if (cell_glow) {
@@ -2532,11 +2603,23 @@ struct SphereKnotwork {
                                    0.0f, 1.0f);
       return {cell, 1.0f - coverage};
     }
-    if (!has_top)
+    const float total_cov = hs::clamp(1.0f - transmittance, 0.0f, 1.0f);
+    const float w_sum = w0 + w1;
+    if (w_sum <= 0.0f)
       return {0.0f, 0.0f};
-    if (has_under && top_a < 1.0f)
-      return {top_val, top_a, under_val, under_a};
-    return {top_val, top_a};
+    if (w1 <= 0.0f)
+      return {val0, total_cov};
+    if (w_sum < total_cov) {
+      const float scale_w = total_cov / w_sum;
+      w0 *= scale_w;
+      w1 *= scale_w;
+    }
+    const float top_a = hs::clamp(w0, 0.0f, 1.0f);
+    if (top_a >= 1.0f - 1.0e-5f)
+      return {val0, 1.0f};
+    const float under_a = hs::clamp(w1 / (1.0f - top_a), 0.0f, 1.0f);
+    return under_a > 0.0f ? Sample{val0, top_a, val1, under_a}
+                          : Sample{val0, top_a};
   }
 };
 

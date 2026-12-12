@@ -1942,7 +1942,7 @@ inline void test_shader_chain_knotwork_crossing_core_order() {
   parallel_params.curve = static_cast<uint8_t>(KnotworkCurve::CELTIC);
   parallel_params.motif = static_cast<uint8_t>(KnotworkMotif::PARALLEL);
   parallel_params.output = static_cast<uint8_t>(KnotworkOutput::PHASE);
-  parallel_params.weave = 0.25f;
+  parallel_params.weave = 0.5f;
   parallel_params.line_thickness = 0.25f;
   parallel_params.line_softness = 0.12f;
   const auto prepared = SphereKnotwork::prepare(parallel_params);
@@ -1958,15 +1958,15 @@ inline void test_shader_chain_knotwork_crossing_core_order() {
   for (int i = 1; i < strand_count; ++i) {
     if ((face_weave.crosses[0] & (uint32_t{1} << i)) != 0u)
       continue;
-    for (int sample_k = 1; sample_k < 10; ++sample_k) {
-      const float frac = static_cast<float>(sample_k) * 0.1f;
+    for (int sample_k = 1; sample_k < 20; ++sample_k) {
+      const float frac = static_cast<float>(sample_k) * 0.05f;
       const int seg = static_cast<int>(frac * strands[0].segments);
       const float seg_u = frac * static_cast<float>(strands[0].segments) - seg;
       const auto p0 = strands[0].points[seg];
       const auto p1 = strands[0].points[seg + 1];
       const FacePoint2D pt{p0.x + (p1.x - p0.x) * seg_u,
                            p0.y + (p1.y - p0.y) * seg_u};
-      if (dist_polyline(pt, strands[i]).dist >= prepared.outer)
+      if (dist_polyline(pt, strands[i]).dist >= prepared.shadow_limit)
         continue;
       bool extra_near = false;
       for (int k = 0; k < strand_count; ++k) {
@@ -2330,6 +2330,106 @@ inline void test_shader_chain_knotwork_grid_capacity() {
       }
     }
   }
+}
+
+/** @brief Nested return bands stay separated and multi-strand overlaps preserve coverage and z-tie continuity. */
+inline void
+test_shader_chain_knotwork_nested_returns_and_multistrand_overlap() {
+  using namespace Pattern;
+  using namespace Pattern::knotwork_detail;
+
+  for (KnotworkSolid solid : {KnotworkSolid::OCTAHEDRON, KnotworkSolid::CUBE}) {
+    const float weave = solid == KnotworkSolid::OCTAHEDRON ? 0.30701f : 0.34f;
+    for (uint8_t c = 0; c <= static_cast<uint8_t>(KnotworkCurve::CLOVER); ++c) {
+      SphereKnotwork::Params params{};
+      params.solid = static_cast<uint8_t>(solid);
+      params.ports = static_cast<uint8_t>(KnotworkPorts::SIX);
+      params.symmetry = static_cast<uint8_t>(KnotworkSymmetry::SYMMETRIC);
+      params.curve = c;
+      params.motif = static_cast<uint8_t>(KnotworkMotif::RINGED_STAR);
+      params.profile = static_cast<uint8_t>(KnotworkProfile::SOLID);
+      params.output = static_cast<uint8_t>(KnotworkOutput::TOPOLOGY_ID);
+      params.weave = weave;
+      params.line_thickness = 0.067748f;
+      params.line_softness = 0.25f;
+
+      const auto prepared = SphereKnotwork::prepare(params);
+      const auto &face = prepared.table->faces[0];
+      const auto &poly =
+          (*prepared.table->polygons)[face.sides - MIN_POLYGON_SIDES];
+      const auto &fw = *prepared.weaves[prepared.face_weave[0]];
+      HS_EXPECT_EQ(fw.shape.base_skip, uint8_t{0});
+
+      FaceWeave::Lines strands{};
+      fw.fill_centerlines(poly, strands);
+      for (int a = 0; a < fw.shape.bands; ++a) {
+        for (int b = a + 1; b < fw.shape.bands; ++b) {
+          float min_d = 1.0e9f;
+          for (int k = 1; k < MAX_STRAND_SEGMENTS; ++k) {
+            const float d =
+                dist_polyline(strands[a].points[k], strands[b]).dist;
+            if (d < min_d)
+              min_d = d;
+          }
+          HS_EXPECT_GE(min_d, prepared.outer * 0.75f);
+        }
+      }
+    }
+  }
+
+  SphereKnotwork::Params params{};
+  params.solid = static_cast<uint8_t>(KnotworkSolid::OCTAHEDRON);
+  params.ports = static_cast<uint8_t>(KnotworkPorts::SIX);
+  params.symmetry = static_cast<uint8_t>(KnotworkSymmetry::SYMMETRIC);
+  params.curve = static_cast<uint8_t>(KnotworkCurve::CLOVER);
+  params.motif = static_cast<uint8_t>(KnotworkMotif::RINGED_STAR);
+  params.profile = static_cast<uint8_t>(KnotworkProfile::SOLID);
+  params.output = static_cast<uint8_t>(KnotworkOutput::TOPOLOGY_ID);
+  params.weave = 0.30701f;
+  params.line_thickness = 0.067748f;
+  params.line_softness = 0.25f;
+
+  const auto prepared = SphereKnotwork::prepare(params);
+  const auto &face = prepared.table->faces[0];
+  const auto &poly =
+      (*prepared.table->polygons)[face.sides - MIN_POLYGON_SIDES];
+  const auto &fw = *prepared.weaves[prepared.face_weave[0]];
+  const float ring_r = 0.55f * poly.inradius;
+
+  HS_EXPECT_NE(fw.crosses[0] & (uint32_t{1} << RING_OTHER), 0u);
+  HS_EXPECT_EQ(fw.crosses[1], 0u);
+  HS_EXPECT_EQ(fw.crosses[2], 0u);
+  for (int b : {1, 2}) {
+    for (int i = 1; i < fw.canonical[b].segments; ++i) {
+      const FacePoint2D pt = fw.canonical[b].points[i];
+      const float r = sqrtf(pt.x * pt.x + pt.y * pt.y);
+      HS_EXPECT_GT(r, ring_r + prepared.outer);
+    }
+  }
+
+  for (int i = -15; i <= -4; ++i) {
+    const FacePoint2D pt{0.1588f + 0.025f, static_cast<float>(i) * 0.001f};
+    const auto s =
+        SphereKnotwork::sample(knotwork_face_ray(face, pt), prepared);
+    const float total_cov = s.coverage + s.under_coverage * (1.0f - s.coverage);
+    HS_EXPECT_GT(total_cov, 0.45f);
+  }
+
+  const auto weight_for = [](const SphereKnotwork::Sample &s, float target) {
+    if (fabsf(s.value - target) < 0.05f)
+      return s.coverage;
+    if (fabsf(s.under_value - target) < 0.05f)
+      return s.under_coverage * (1.0f - s.coverage);
+    return 0.0f;
+  };
+  const auto s_neg = SphereKnotwork::sample(
+      knotwork_face_ray(face, {-0.173f, -0.001f}), prepared);
+  const auto s_pos = SphereKnotwork::sample(
+      knotwork_face_ray(face, {-0.173f, 0.001f}), prepared);
+  const float ring_val = static_cast<float>(prepared.strand_ids->ring_ids[0]) *
+                         prepared.strand_ids->inv_denom;
+  HS_EXPECT_NEAR(weight_for(s_neg, ring_val), weight_for(s_pos, ring_val),
+                 0.05f);
 }
 
 } // namespace hs_test::shader_chain_tests
