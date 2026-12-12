@@ -417,8 +417,8 @@ def gerber_commands(text):
             for command in re.sub(r"%[^%]*%", "", text).split("*")]
 
 
-def gerber_has_region(text):
-    """Whether balanced region statements contain contour drawing commands."""
+def gerber_has_drawing(text, has_aperture):
+    """Require balanced regions and a completed contour or ordinary aperture use."""
     in_region = False
     region_drawn = False
     completed = False
@@ -433,8 +433,10 @@ def gerber_has_region(text):
                 return False
             completed |= region_drawn
             in_region = False
-        elif in_region and GERBER_CONTOUR.fullmatch(command):
-            region_drawn = True
+        elif in_region:
+            region_drawn |= bool(GERBER_CONTOUR.fullmatch(command))
+        elif has_aperture and GERBER_OPERATION.fullmatch(command):
+            completed = True
     return completed and not in_region
 
 
@@ -492,13 +494,11 @@ def validate_fab_content(directory, board):
         if extension == ".gbp":  # Top-side assembly leaves the bottom stencil empty.
             continue
         text = read_export(path)
-        if not GERBER_APERTURE.search(text):
-            if not gerber_has_region(text):
-                diagnostics.append(
-                    f"{name}: defines no apertures or drawn regions")
-        elif not any(GERBER_OPERATION.fullmatch(command)
-                     for command in gerber_commands(text)):
-            diagnostics.append(f"{name}: draws with none of its apertures")
+        has_aperture = bool(GERBER_APERTURE.search(text))
+        if not gerber_has_drawing(text, has_aperture):
+            reason = ("draws with none of its apertures" if has_aperture
+                      else "defines no apertures or drawn regions")
+            diagnostics.append(f"{name}: {reason} or has unbalanced regions")
 
     if diagnostics:
         raise FabContentError(

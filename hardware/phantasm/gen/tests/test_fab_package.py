@@ -591,6 +591,11 @@ class FabContentTests(unittest.TestCase):
                                             "defines no apertures"):
                     self.validate({"phantasm-F_Mask.gts": body})
 
+    def test_rejects_unclosed_contours_even_with_apertures(self):
+        for prefix in ("", "%ADD10C,0.5*%", "%ADD10C,0.5*%X0Y0D03*"):
+            with self.subTest(prefix=prefix), self.assertRaises(fab.FabContentError):
+                self.validate({"phantasm-F_Mask.gts": prefix + "G36*X0Y0D02*X1Y1D01*"})
+
     def test_rejects_moves_and_comments_as_drawing_operations(self):
         for command in ("X1000000Y2000000D02", "G04 X1000000Y2000000D03",
                         "G04 D01", "G04 D03"):
