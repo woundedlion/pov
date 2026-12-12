@@ -4439,17 +4439,11 @@ private:
     const uint32_t unit = rh.time_unit_q8();
     const uint32_t start_q8 = blk->base_time + rh.start_offset;
     const uint32_t cum = tip.path_time_q8 - start_q8;
-    uint32_t prev_units = 0u;
     const size_t base_off = run_payload_offset(*blk, tip.run_index);
     const RunNodes nodes = run_nodes(*blk, base_off);
     const size_t node_off = static_cast<size_t>(nodes.base - blk_ptr);
     const size_t node_sz = nodes.stride;
-    for (uint8_t k = 0u; k < rh.node_count; ++k) {
-      BranchPlotNode tmp{};
-      std::memcpy(&tmp, blk_ptr + node_off + k * node_sz,
-                  sizeof(BranchPlotNode));
-      prev_units += tmp.hop_units;
-    }
+    const uint32_t prev_units = hop_units_sum(nodes, rh.node_count);
 
     uint32_t target_units = (cum + (unit >> 1u)) / unit;
     if (target_units < prev_units)
@@ -4490,15 +4484,9 @@ private:
           out_b = start_q8;
           return;
         }
-        uint32_t u_acc = 0u;
-        BranchScanNode tmp{};
-        for (uint8_t k = 0u; k <= n_idx; ++k) {
-          std::memcpy(&tmp, blk_ptr + node_off + k * node_sz,
-                      sizeof(BranchScanNode));
-          u_acc += tmp.base.hop_units;
-        }
-        out_p = tmp.base.pos();
-        out_b = start_q8 + u_acc * unit;
+        out_p = nodes.read(n_idx).pos();
+        out_b = start_q8 +
+                hop_units_sum(nodes, static_cast<uint8_t>(n_idx + 1u)) * unit;
       };
 
       math::Vector start_p{};
