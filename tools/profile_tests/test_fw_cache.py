@@ -281,6 +281,18 @@ class CacheStore(FirmwareCacheFixture):
         self.assertNotEqual(result.returncode, 0)
         self.assertEqual(len(self.entries()), 1)
 
+    def test_invalid_retention_refuses_store_and_prune(self):
+        for value in ("0", "-1", "1+2", "", "99999999999999999999"):
+            with self.subTest(value=value):
+                for script in ("hs_fw_cache_prune", "hs_fw_cache_store profile missing missing"):
+                    result = self.fw(script, HS_FW_CACHE_KEEP=value)
+                    self.assertEqual(result.returncode, 2)
+                    self.assertIn("HS_FW_CACHE_KEEP", result.stderr)
+        self.assertEqual(self.entries(), [])
+        stored = self.build_and_store(HS_FW_CACHE_KEEP="0001")
+        self.assertEqual(stored.returncode, 0, stored.stderr)
+        self.assertTrue((Path(stored.stdout.strip()) / "firmware.hex").is_file())
+
     def test_shared_cache_prunes_only_owned_entries(self):
         self.cache.mkdir()
         for name in ("unrelated", ".tmp.abcdef", ".hs-fw-store.abcdef", "f" * 32):

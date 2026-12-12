@@ -21,7 +21,7 @@
 #
 # Env knobs:
 #   HS_FW_CACHE_DIR   cache root (default <git-common-dir>/fw-cache)
-#   HS_FW_CACHE_KEEP  entries kept after a store (default 50)
+#   HS_FW_CACHE_KEEP  positive entry limit after a store (default 50)
 #   HS_FW_CACHE=0     never reuse or store
 #   HS_PIO_JOBS       `pio run -j` for builds
 #   HS_FW_BUILD_DIRS_KEEP  flag-set build directories kept (default 8)
@@ -203,10 +203,20 @@ hs_fw_cache_owned() {
     [ "$first" = "key $key" ] && [[ $version =~ ^fw-cache\ [0-9]+$ ]]
 }
 
+hs_fw_cache_keep() {
+  local keep=${HS_FW_CACHE_KEEP-50}
+  keep=${keep#"${keep%%[!0]*}"}
+  if ! [[ $keep =~ ^[1-9][0-9]{0,8}$ ]]; then
+    echo "HS_FW_CACHE_KEEP must be a positive integer up to 999999999 (HS_FW_CACHE=0 disables caching)" >&2
+    return 2
+  fi
+  printf '%s\n' "$keep"
+}
+
 hs_fw_cache_prune() {
   local root keep stale row
   root=$(hs_fw_cache_root)
-  keep=${HS_FW_CACHE_KEEP:-50}
+  keep=$(hs_fw_cache_keep) || return 2
   [ -d "$root" ] || return 0
   find "$root" -mindepth 1 -maxdepth 1 -type d -name '.hs-fw-store.??????' -mmin +1440 -print0 |
     while IFS= read -r -d '' stale; do
@@ -233,6 +243,7 @@ hs_fw_cache_prune() {
 hs_fw_cache_store() {
   local env=$1 dir=$2 log=$3 envdump=${4:-} replace=${5:-} root tmp tree entry
   [ "${HS_FW_CACHE:-1}" != 0 ] || return 1
+  hs_fw_cache_keep >/dev/null || return 2
   [ -n "$HS_FW_KEY" ] && [ "$(sed -n 's/^env //p' <<<"$HS_FW_MATERIAL")" = "$env" ] ||
     { echo "fw_cache: no key for $env" >&2; return 2; }
   tree=$(hs_fw_cache_tree) || return
