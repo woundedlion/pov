@@ -174,10 +174,10 @@ struct DistortedRingStack {
           continue;
         // Rings arrive in ascending order: the first to reach a cell sets its
         // lo (255 until then), the latest its hi.
-        typename Table::Range *cell = &table.cells[b0 * C + c];
-        for (int b = b0; b <= b1; ++b, cell += C) {
-          cell->lo = cell->lo < i ? cell->lo : static_cast<uint8_t>(i);
-          cell->hi = static_cast<uint8_t>(i);
+        for (int b = b0; b <= b1; ++b) {
+          auto &cell = table.cells[b * C + c];
+          cell.lo = cell.lo < i ? cell.lo : static_cast<uint8_t>(i);
+          cell.hi = static_cast<uint8_t>(i);
         }
       }
     }

@@ -381,7 +381,7 @@ inline void test_ring_group_matches_sequential() {
   run_case(pole_axis, false, 0.002f, true);
 }
 
-/** @brief Distorted rings wholly past a pole add no candidate cells. */
+/** @brief Distorted ring candidates stop at the polar bins. */
 inline void test_distorted_ring_candidates_outside_poles() {
   constexpr int W = 32, H = 16, KNOTS = 8;
   const math::Basis basis = math::make_basis(math::Quaternion(), math::Y_AXIS);
@@ -398,6 +398,17 @@ inline void test_distorted_ring_candidates_outside_poles() {
                                                           table);
     for (const auto &cell : table.cells)
       HS_EXPECT_GT(cell.lo, cell.hi);
+  }
+  float knots[KNOTS + 1]{};
+  const SDF::DistortedRing shapes[] = {SDF::DistortedRing(
+      Render::Ring(basis, 1.99f), 0.03f, knots, KNOTS, nullptr)};
+  Scan::DistortedRingStack::CandidateTable<W, H> table;
+  Scan::DistortedRingStack::build_candidate_table<W, H>(1, shapes, SLOTS,
+                                                        table);
+  for (int c = 0; c < table.CHUNKS; ++c) {
+    const auto &cell = table.cells[(H - 1) * table.CHUNKS + c];
+    HS_EXPECT_EQ(cell.lo, 0);
+    HS_EXPECT_EQ(cell.hi, 0);
   }
 }
 
