@@ -428,6 +428,22 @@ inline void test_rand_f_half_open() {
   }
 }
 
+/** @brief Extreme finite ranges stay bounded and consume one draw per call. */
+inline void test_rand_f_extreme_range() {
+  constexpr float LIMIT = std::numeric_limits<float>::max();
+  hs::Pcg32 expected = hs::random();
+  for (float lower : {-LIMIT, -LIMIT / 2.0f}) {
+    for (int i = 0; i < 256; ++i) {
+      const float value = hs::rand_f(lower, LIMIT);
+      HS_EXPECT_TRUE(std::isfinite(value));
+      HS_EXPECT_GE(value, lower);
+      HS_EXPECT_TRUE(value <= LIMIT);
+      expected();
+    }
+  }
+  HS_EXPECT_EQ(hs::random()(), expected());
+}
+
 static_assert(hs::epoch_seed(1) == 0xb6a8a9b313caa00bULL);
 static_assert(hs::epoch_seed(2) == 0xcb7f284b67d605c9ULL);
 
@@ -596,6 +612,7 @@ inline int run_platform_tests() {
   HS_RUN(test_random_degenerate_range);
   HS_RUN(test_rand_int_contract);
   HS_RUN(test_rand_f_half_open);
+  HS_RUN(test_rand_f_extreme_range);
   HS_RUN(test_epoch_seed);
   HS_RUN(test_stable_effect_seed);
   HS_RUN(test_pcg32_golden_stream);

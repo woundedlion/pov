@@ -13,6 +13,7 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <limits>
 #include <string_view>
 #include <type_traits>
 
@@ -160,7 +161,10 @@ inline float rand_f() {
  * @return A random float in [min, max]; the top draws can round to max.
  */
 inline float rand_f(float min, float max) {
-  return min + rand_f() * (max - min);
+  const float unit = rand_f();
+  if (min < 0.0f && max > std::numeric_limits<float>::max() + min)
+    return (1.0f - unit) * min + unit * max;
+  return min + unit * (max - min);
 }
 
 /**
