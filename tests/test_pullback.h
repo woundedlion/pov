@@ -236,6 +236,26 @@ struct ValueState {
   }
 };
 
+struct NoiseLookalike {
+  float noise_scale;
+  float noise_contrast;
+  uint8_t basis;
+};
+
+struct StoreBinding : TestBinding {
+  struct FrameState : TestFrame {
+    const void *source_store;
+  };
+};
+
+template <typename Params, typename Bound = TestBinding> struct SphereProvider {
+  using Binding = Bound;
+  using FrameState = typename Binding::FrameState;
+  static const Params &params(const FrameState &);
+  static const FastNoiseLite &noise(const FrameState &);
+  static float noise_time(const FrameState &);
+};
+
 struct MalformedValueState {
   using Binding = TestBinding;
   using FrameState = TestFrame;
@@ -1278,6 +1298,20 @@ inline void test_pullback_stage_combinators() {
 
 /** @brief Providers bind to their declared descriptors and preserve carriers. */
 inline void test_pullback_provider_contracts() {
+  using namespace Pullback::Source;
+  static_assert(!SphericalNoise<SphereProvider<NoiseLookalike>>::PROVIDER_VALID<
+                TestBinding>);
+  static_assert(SphericalNoise<SphereProvider<SphericalNoiseSourceParams>>::
+                    PROVIDER_VALID<TestBinding>);
+  static_assert(
+      !SphericalKnotwork<SphereProvider<SphericalKnotworkSourceParams>>::
+          PROVIDER_VALID<TestBinding>);
+  static_assert(!SphericalKnotwork<
+                SphereProvider<Pattern::SphereKnotworkParams,
+                               StoreBinding>>::PROVIDER_VALID<StoreBinding>);
+  static_assert(SphericalKnotwork<
+                SphereProvider<SphericalKnotworkSourceParams,
+                               StoreBinding>>::PROVIDER_VALID<StoreBinding>);
   static_assert(Pullback::descriptor_bindable<
                 Pullback::Stage::Rotate<CountingOrientationState>,
                 CountingBinding>());

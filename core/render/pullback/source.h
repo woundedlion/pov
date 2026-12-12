@@ -1166,9 +1166,9 @@ template <typename State> struct SphericalNoise : ApproximationDefaults {
       requires(const typename CandidateBinding::FrameState &frame) {
         { State::noise(frame) } -> std::same_as<const FastNoiseLite &>;
         { State::noise_time(frame) } -> std::same_as<float>;
-        { State::params(frame).noise_scale } -> std::convertible_to<float>;
-        { State::params(frame).noise_contrast } -> std::convertible_to<float>;
-        { State::params(frame).basis } -> std::convertible_to<uint8_t>;
+        {
+          sphere_noise_recipe(State::params(frame))
+        } -> std::same_as<Pattern::NoiseParams>;
       };
 
   /** @brief Resolves the source's immutable noise recipe.
@@ -1288,8 +1288,9 @@ template <typename State> struct SphericalKnotwork : ApproximationDefaults {
   static constexpr bool PROVIDER_VALID =
       Detail::ParamsProvider<State, CandidateBinding> &&
       requires(const typename CandidateBinding::FrameState &frame) {
-        static_cast<const Pattern::SphereKnotworkParams &>(
-            State::params(frame));
+        { frame.source_store != nullptr } -> std::convertible_to<bool>;
+        static_cast<const SphereKnotworkStore *>(frame.source_store)
+            ->prepare(State::params(frame));
       };
 
   /** @brief Resolves the column's cached knotwork controls from the source store.
