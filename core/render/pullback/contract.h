@@ -1507,7 +1507,7 @@ protected:
    * @param previous Selects the retained temporal endpoint.
    * @return The last child's output. */
   template <size_t Index, typename In>
-  HS_HOT_INLINE static Output
+  HS_HOT_INLINE static auto
   run_children(const In &input, const FrameState &frame,
                const Prepared &prepared, bool previous = false) {
     using Current = ChildAt<Index>;
@@ -1530,10 +1530,10 @@ public:
    * @param prepared Prepared child states.
    * @param previous Selects retained color resources.
    * @return Group output carrier. */
-  HS_HOT_INLINE static Output run_endpoint(const Input &input,
-                                           const FrameState &frame,
-                                           const Prepared &prepared,
-                                           bool previous) {
+  template <typename In = Input>
+  HS_HOT_INLINE static auto
+  run_endpoint(const In &input, const FrameState &frame,
+               const Prepared &prepared, bool previous) {
     return run_children<0>(input, frame, prepared, previous);
   }
 };
@@ -1557,9 +1557,10 @@ struct BoundPlaced<CodeEmission::INLINE_ONLY, Binding, Children...>
    * @param frame Per-frame state.
    * @param prepared Children's prepared states.
    * @return Output carrier. */
-  HS_HOT_INLINE static typename Base::Output
-  run(const typename Base::Input &input, const typename Base::FrameState &frame,
-      const typename Base::Prepared &prepared) {
+  template <typename In = typename Base::Input>
+  HS_HOT_INLINE static auto run(const In &input,
+                                const typename Base::FrameState &frame,
+                                const typename Base::Prepared &prepared) {
     return Base::template run_children<0>(input, frame, prepared);
   }
 };
@@ -1581,8 +1582,9 @@ struct BoundPlaced<CodeEmission::OUT_OF_LINE_FLASH, Binding, Children...>
    * @param frame Per-frame state.
    * @param prepared Children's prepared states.
    * @return Output carrier. */
-  __attribute__((noinline)) HS_HOT_FLASH_MEMBER static typename Base::Output
-  run(const typename Base::Input &input, const typename Base::FrameState &frame,
+  template <typename In = typename Base::Input>
+  __attribute__((noinline)) HS_HOT_FLASH_MEMBER static auto
+  run(const In &input, const typename Base::FrameState &frame,
       const typename Base::Prepared &prepared) {
     return Base::template run_children<0>(input, frame, prepared);
   }
@@ -1605,8 +1607,9 @@ struct BoundPlaced<CodeEmission::OUT_OF_LINE_ITCM, Binding, Children...>
    * @param frame Per-frame state.
    * @param prepared Children's prepared states.
    * @return Output carrier. */
-  HS_O3_FN HS_NOINLINE_NOCLONE static typename Base::Output
-  run(const typename Base::Input &input, const typename Base::FrameState &frame,
+  template <typename In = typename Base::Input>
+  HS_O3_FN HS_NOINLINE_NOCLONE static auto
+  run(const In &input, const typename Base::FrameState &frame,
       const typename Base::Prepared &prepared) {
     return Base::template run_children<0>(input, frame, prepared);
   }

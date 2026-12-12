@@ -21,6 +21,34 @@ inline void test_pullback_terminal_palette() {
                 ConstantPalette{Color4(Pixel(32000, 44000, 13000), 0.6f)});
   PaletteFrame frame;
   palettes.bind(frame);
+  const auto check_group = [&]<CodeEmission Emission>() {
+    using TransferStage = Stage::Transfer<Transfer::Ridge>;
+    using PaletteStage = Stage::Colorize<Policy>;
+    using Group = Detail::BoundPlaced<Emission, PaletteBinding, TransferStage>;
+    using PaletteGroup =
+        Detail::BoundPlaced<Emission, PaletteBinding, PaletteStage>;
+    using TransferNode = TransferStage::Bind<PaletteBinding>;
+    using PaletteNode = PaletteStage::Bind<PaletteBinding>;
+    LayeredFieldSample sample{0.4f, 0.45f, math::Y_AXIS, 0.37f};
+    sample.set_underlay(0.31f, 0.75f);
+    const auto field =
+        TransferNode::run(sample, frame, TransferNode::prepare(frame));
+    const auto grouped = Group::run(sample, frame, Group::prepare(frame));
+    HS_EXPECT_TRUE(grouped.has_underlay());
+    const auto prepared = PaletteGroup::prepare(frame);
+    for (bool previous : {false, true}) {
+      const auto expected = PaletteNode::run_endpoint(
+          field, frame, std::get<0>(prepared), previous);
+      const auto actual =
+          previous ? PaletteGroup::run_endpoint(grouped, frame, prepared, true)
+                   : PaletteGroup::run(grouped, frame, prepared);
+      HS_EXPECT_EQ(actual.color.color, expected.color.color);
+      HS_EXPECT_EQ(actual.color.alpha, expected.color.alpha);
+    }
+  };
+  check_group.template operator()<CodeEmission::INLINE_ONLY>();
+  check_group.template operator()<CodeEmission::OUT_OF_LINE_FLASH>();
+  check_group.template operator()<CodeEmission::OUT_OF_LINE_ITCM>();
   for (bool same : {false, true}) {
     for (float t : {0.0f, 0.25f, 0.5f, 0.75f, 1.0f}) {
       frame.temporal.fraction = t;
