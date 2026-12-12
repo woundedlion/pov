@@ -27,8 +27,8 @@ template <typename Sink> struct PixelTapPass {
   /** @brief Plots one tap.
    * @param x,y Tap coordinates.
    * @param color,age,alpha Tap registers. */
-  HS_HOT_INLINE void operator()(float x, float y, const Pixel &color, float age,
-                                float alpha) const {
+  HS_HOT_INLINE void operator()(float x, float y, const ::Pixel &color,
+                                float age, float alpha) const {
     sink.plot(canvas, static_cast<int>(x), static_cast<int>(y), color, age,
               alpha);
   }

@@ -7,6 +7,8 @@
 /** @file
  * @brief Filter test-module entry. */
 
+#include "core/render/filter/pixel_chromatic_shift.h"
+#include "core/render/filter/screen_anti_alias.h"
 #include "tests/filter/trait_inheritance.h"
 #include "tests/filter/pipeline_sink.h"
 #include "tests/filter/antialias.h"
