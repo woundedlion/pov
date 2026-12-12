@@ -2011,8 +2011,7 @@ selected `tests/` files, which the exhaustive check exempts.
 │   │   ├── displacement_field_core_extraction.md     Shared ring-stack extraction and qualification
 │   │   ├── palette_pattern_modulation.md             Palette and pattern modulation contract
 │   │   ├── phantasm_frame_sync_spec.md               Multi-board frame synchronization
-│   │   ├── phantasm_pcb_spec.md                      Phantasm carrier board contract
-│   │   └── pullback_fragment_inputs.md               Shared material inputs for procedural and forward geometry
+│   │   └── phantasm_pcb_spec.md                      Phantasm carrier board contract
 │   └── subsystems.md                  Engine subsystem reference
 ├── Doxyfile                    Doxygen config for the published API reference
 ├── package.json                npm entry points for the scripts/*.mjs tools (ESM; Node 22.15+ in 22.x or Node ≥ 24, CI pinned via tools/build_pins.py)
