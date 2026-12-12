@@ -268,11 +268,12 @@ template <typename A, typename B> struct SmoothUnion {
    * @brief Builds a smooth union of two child shapes.
    * @param shape_a First child shape.
    * @param shape_b Second child shape.
-   * @param smoothness Blend width k in child distance-report units.
+   * @param smoothness Finite positive blend width k in child distance-report units.
    */
   SmoothUnion(const A &shape_a, const B &shape_b, float smoothness)
       : a(shape_a), b(shape_b), k(smoothness) {
-    HS_CHECK(k > 0.0f, "SDF CSG: smoothness must be positive");
+    HS_CHECK(hs::positive_finite(k),
+             "SDF CSG: smoothness must be finite and positive");
   }
 
   /**
@@ -316,10 +317,11 @@ template <typename A, typename B> struct SmoothUnion {
   /**
    * @brief Blend padding as a row count.
    * @tparam H Canvas height in rows.
-   * @return k converted with the angular row scale, at least 1.
+   * @return k converted with the angular row scale, clamped to [1, H].
    */
   template <int H> int pad_rows() const {
-    return std::max(1, static_cast<int>(ceilf(k * math::ROWS_PER_RADIAN<H>)));
+    const float rows = ceilf(k * math::ROWS_PER_RADIAN<H>);
+    return rows >= H ? H : std::max(1, static_cast<int>(rows));
   }
 
   /**

@@ -698,6 +698,11 @@ inline void test_smooth_union_without_swept_bounds_scans_full_rows() {
   const MockSweptIntervalShape swept{&ivs};
   expect_full_row_request<256, 128>(SDF::SmoothUnion(plain, swept, 0.1f), 64);
   expect_full_row_request<256, 128>(SDF::SmoothUnion(swept, plain, 0.1f), 64);
+  const SDF::SmoothUnion wide(plain, swept, 0x1p29f);
+  HS_EXPECT_EQ(wide.pad_rows<144>(), 144);
+  const auto bounds = wide.get_vertical_bounds<144>();
+  HS_EXPECT_EQ(bounds.y_min, 0);
+  HS_EXPECT_EQ(bounds.y_max, 143);
 }
 
 /**

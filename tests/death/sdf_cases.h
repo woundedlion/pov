@@ -316,6 +316,15 @@ inline void case_sdf_smooth_union_zero_radius() {
   (void)shape;
 }
 
+/** @brief Rejects an infinite smooth-union blend width. */
+inline void case_sdf_smooth_union_infinite_radius() {
+  const SDF::PlanarPolygon polygon(
+      Render::Polygon(DEATH_IDENTITY_BASIS, .5f, 3));
+  const SDF::SmoothUnion shape(polygon, polygon,
+                               opaque(std::numeric_limits<float>::infinity()));
+  (void)shape;
+}
+
 /** @brief Rejects an angular repeat with no copies. */
 inline void case_sdf_angular_repeat_zero_copies() {
   const SDF::Ring ring(Render::Ring(DEATH_IDENTITY_BASIS, 1.f), .1f);
