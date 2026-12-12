@@ -110,6 +110,11 @@ struct SphereTilingAnyEdgeView {
  */
 class SphereTilingCompactStore {
 public:
+  SphereTilingCompactStore() = default;
+  SphereTilingCompactStore(const SphereTilingCompactStore &) = delete;
+  SphereTilingCompactStore &
+  operator=(const SphereTilingCompactStore &) = delete;
+
   /// Geometry block capacity.
   static constexpr size_t BYTES = SphereTilingEdgeStore::BYTES;
   /// Block bytes left for device rounding to admit a few more index candidates.
@@ -237,6 +242,9 @@ private:
  */
 class SphereTilingEndpoints {
 public:
+  SphereTilingEndpoints(const SphereTilingEndpoints &) = delete;
+  SphereTilingEndpoints &operator=(const SphereTilingEndpoints &) = delete;
+
   using Params = SphericalTilingSourceParams; ///< Tiling parameters.
 
   /** @brief Block bytes one encoding of a solid may need.

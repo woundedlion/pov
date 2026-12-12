@@ -309,6 +309,15 @@ public:
 inline void test_compact_tiling_draws_every_solid() {
   using namespace Pullback::Source;
   using Store = SphereTilingCompactStore;
+  constexpr auto check_store = []<typename T>() {
+    static_assert(!std::is_copy_constructible_v<T> &&
+                  !std::is_copy_assignable_v<T>);
+    static_assert(!std::is_move_constructible_v<T> &&
+                  !std::is_move_assignable_v<T>);
+  };
+  check_store.template operator()<Store>();
+  check_store.template operator()<SphereTilingEdgeStore>();
+  check_store.template operator()<SphereTilingEndpoints>();
   reset_globals();
   pin_frame_clock(0);
   auto effect = std::make_unique<CompactTilingProbe>();

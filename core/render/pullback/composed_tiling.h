@@ -44,6 +44,10 @@ inline constexpr std::array<uint32_t, Solids::NUM_ENTRIES>
  */
 class SphereTilingEdgeStore {
 public:
+  SphereTilingEdgeStore() = default;
+  SphereTilingEdgeStore(const SphereTilingEdgeStore &) = delete;
+  SphereTilingEdgeStore &operator=(const SphereTilingEdgeStore &) = delete;
+
   /// Geometry block capacity.
   static constexpr size_t BYTES = 164 * 1024;
   /// Block bytes left for device rounding to admit a few more index candidates.
