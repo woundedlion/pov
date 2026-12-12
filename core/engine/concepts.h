@@ -75,7 +75,7 @@ public:
    */
   template <typename Function = Ret(Args...)>
     requires std::is_function_v<Function> &&
-             std::is_invocable_r_v<Ret, Function *, Args...>
+             hs::detail::CompatibleCallback<Ret, Function *, Args...>
   FunctionRef(Function *func) noexcept : ctx(reinterpret_cast<void *>(func)) {
     static_assert(
         sizeof(func) == sizeof(void *),
@@ -99,7 +99,7 @@ public:
    * @param callable Callable whose address is stored; must outlive this ref.
    */
   template <typename Callable>
-    requires std::is_invocable_r_v<Ret, Callable &, Args...> &&
+    requires hs::detail::CompatibleCallback<Ret, Callable &, Args...> &&
              (!std::is_pointer_v<std::decay_t<Callable>>) &&
              (!std::is_base_of_v<FunctionRef, std::decay_t<Callable>>)
   FunctionRef(Callable &callable) noexcept : ctx(std::addressof(callable)) {
@@ -123,7 +123,7 @@ public:
    * named lvalue.
    */
   template <typename Callable>
-    requires std::is_invocable_r_v<Ret, const Callable &, Args...> &&
+    requires hs::detail::CompatibleCallback<Ret, const Callable &, Args...> &&
              (!std::is_pointer_v<std::decay_t<Callable>>) &&
              (!std::is_base_of_v<FunctionRef, std::decay_t<Callable>>)
   FunctionRef(const Callable &callable) noexcept

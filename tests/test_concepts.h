@@ -234,6 +234,23 @@ inline void test_callable_return_constraints() {
   static_assert(!std::is_constructible_v<Fn<int(int), 24>, Fn<int(int), 16>>);
   static_assert(!std::is_assignable_v<Fn<int(int), 24> &, Fn<int(int), 16>>);
 
+  using Borrow = FunctionRef<const int &(int)>;
+  using Owned = Fn<const int &(int), 16>;
+  using Converted = short &(*)(int);
+  static_assert(!std::is_constructible_v<Borrow, ReturnsInt &>);
+  static_assert(!std::is_constructible_v<Borrow, const ReturnsInt &>);
+  static_assert(!std::is_constructible_v<Borrow, decltype(&plus_two)>);
+  static_assert(!std::is_constructible_v<Borrow, Converted>);
+  static_assert(!std::is_constructible_v<Owned, ReturnsInt>);
+  static_assert(!std::is_assignable_v<Owned &, ReturnsInt>);
+  static_assert(!std::is_assignable_v<Owned &, Converted>);
+  int result = 7;
+  auto reference = [&result](int) -> int & { return result; };
+  Borrow ref_read = reference;
+  Owned own_f = reference;
+  HS_EXPECT_TRUE(&ref_read(0) == &result);
+  HS_EXPECT_TRUE(&own_f(0) == &result);
+
   struct Members {
     int value = 7;
     int call(int offset) const { return value + offset; }

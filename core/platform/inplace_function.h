@@ -39,6 +39,19 @@ class inplace_function; // primary template intentionally undefined
 
 namespace detail {
 
+/** @brief Requires reference results to bind directly to the returned object.
+ * @tparam R Requested result type.
+ * @tparam F Callable type.
+ * @tparam Args Forwarded argument types. */
+template <typename R, typename F, typename... Args>
+concept CompatibleCallback =
+    std::is_invocable_r_v<R, F, Args...> &&
+    (!std::is_reference_v<R> ||
+     (std::is_reference_v<std::invoke_result_t<F, Args...>> &&
+      std::is_convertible_v<
+          std::remove_reference_t<std::invoke_result_t<F, Args...>> *,
+          std::remove_reference_t<R> *>));
+
 /** @brief Whether @p T is an `inplace_function`. @tparam T Type to test. */
 template <typename T> struct is_inplace_function : std::false_type {};
 
@@ -168,7 +181,7 @@ public:
             typename = std::enable_if_t<
                 !detail::is_inplace_function<std::decay_t<C>>::value &&
                 !std::is_member_pointer_v<std::decay_t<C>> &&
-                std::is_invocable_r_v<R, std::decay_t<C> &, Args...>>>
+                detail::CompatibleCallback<R, std::decay_t<C> &, Args...>>>
   inplace_function(C &&c) {
     using D = std::decay_t<C>;
     static_assert(
@@ -240,7 +253,7 @@ public:
             typename = std::enable_if_t<
                 !detail::is_inplace_function<std::decay_t<C>>::value &&
                 !std::is_member_pointer_v<std::decay_t<C>> &&
-                std::is_invocable_r_v<R, std::decay_t<C> &, Args...>>>
+                detail::CompatibleCallback<R, std::decay_t<C> &, Args...>>>
   inplace_function &operator=(C &&c) {
     *this = inplace_function(std::forward<C>(c));
     return *this;
