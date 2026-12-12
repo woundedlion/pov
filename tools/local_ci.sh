@@ -22,6 +22,7 @@ clang-format|job_clang_format
 license-headers|job_license_headers
 docs-markdown|job_docs_markdown
 docs-images|job_docs_images
+docs-source|job_docs_source
 lut-provenance|job_lut_provenance
 reaction-graph-provenance|job_reaction_graph_provenance
 gamut-lut-provenance|job_gamut_lut_provenance
@@ -49,7 +50,7 @@ render-hash-report|skip: report only; render_diff.sh --report compares a commit 
 '
 
 # Table jobs with no ci.yml job.
-LOCAL_ONLY=(windows-tests windows-smoke wasm-catalog wasm-smoke teensy-phantasm)
+LOCAL_ONLY=(windows-tests windows-smoke wasm-catalog wasm-smoke teensy-phantasm docs-source)
 
 # Full suites and checks requiring the GitHub toolchain.
 MANUAL=(windows-tests optimized-tests fastmath-smoke wasm wasm-smoke teensy-size teensy-warnings docs-doxygen)
@@ -96,9 +97,24 @@ job_docs_markdown() {
   bash tools/ci/docs_markdown.sh "$target"
 }
 job_docs_images() { python tools/docs_images.py; }
+job_docs_source() { bash tools/ci/docs_doxygen.sh --source-only; }
 job_lut_provenance() { bash tools/ci/lut_provenance.sh; }
 job_reaction_graph_provenance() { bash tools/ci/reaction_graph_provenance.sh; }
-job_gamut_lut_provenance() { python tools/gen_gamut_lut.py --check; }
+job_gamut_lut_provenance() {
+  if [ "${HS_LOCAL_CI_DEFAULT:-0}" = 1 ] &&
+    unchanged_since_origin '^(tools/gen_gamut_lut[.]py|core/color/gamut_lut[.]h|requirements/numpy[.]txt)$'; then
+    echo "Gamut LUT generation inputs are unchanged. Checking the runtime mirrors."
+    python - <<'PY'
+from tools.gen_gamut_lut import check_angle_roundtrip, check_mirrors
+
+angles_ok = check_angle_roundtrip()
+mirrors_ok = check_mirrors("core/color/color_space.h", "core/math/fast_math.h")
+raise SystemExit(not (angles_ok and mirrors_ok))
+PY
+  else
+    python tools/gen_gamut_lut.py --check
+  fi
+}
 job_patterns_provenance() { bash tools/ci/patterns_provenance.sh; }
 job_screenshot_gallery() { bash tools/ci/screenshot_gallery.sh; }
 job_python_tests() {
@@ -167,17 +183,38 @@ job_teensy_size() {
 }
 job_teensy_warnings() { bash tools/ci/teensy_warnings.sh; }
 job_teensy_phantasm() { python tools/teensy_size_table.py phantasm; }
-# Mirrors ci.yml: the suite runs only when the commit changes a PCB input.
 job_pcb_tests() {
   # shellcheck source=tools/ci/common.sh
   . tools/ci/common.sh
-  if unchanged_since_origin "$PCB_INPUTS"; then
+  local suite=hardware/phantasm/gen/tests changes path name paths=() test_files=()
+  if [ "${HS_LOCAL_CI_DEFAULT:-0}" = 1 ]; then
+    paths=(':(exclude).github/workflows/ci.yml')
+  fi
+  if unchanged_since_origin "$PCB_INPUTS" "${paths[@]}"; then
     echo "No PCB inputs changed since origin/master; skipping the PCB suite."
     return 0
   fi
+  if [ "${HS_LOCAL_CI_DEFAULT:-0}" = 1 ] &&
+    unchanged_since_origin "$PCB_INPUTS" "${paths[@]}" ":(exclude)$suite"; then
+    changes="$(changed_since_origin "$suite")" || return 1
+    while IFS= read -r path; do
+      name="${path#"$suite"/}"
+      if [[ "$name" != test*.py || "$name" == */* || ! -f "$path" ]]; then
+        test_files=()
+        break
+      fi
+      test_files+=("$name")
+    done <<<"$changes"
+  fi
   export KICAD_CONFIG_HOME="$PWD/build/local-ci/kicad-config"
   python tools/ci/kicad_config.py "$KICAD_CONFIG_HOME"
-  python tools/run_python_tests.py --suite hardware/phantasm/gen/tests
+  if [ "${#test_files[@]}" = 0 ]; then
+    python tools/run_python_tests.py --suite "$suite"
+  else
+    for name in "${test_files[@]}"; do
+      python tools/run_python_tests.py --suite "$suite" --only "$name"
+    done
+  fi
 }
 job_docs_doxygen() (
   local config_dir
@@ -189,14 +226,18 @@ job_docs_doxygen() (
   bash tools/ci/docs_doxygen.sh "$config_dir/Doxyfile"
 )
 
-# True when no path matching the extended regex changed between HEAD and its
-# merge base with origin/master; false when there is no such base or the diff
-# fails.
-unchanged_since_origin() {
-  local base changed
+changed_since_origin() {
+  local base
   base="$(git merge-base HEAD origin/master 2>/dev/null)" || return 1
-  changed="$(git diff --name-only --no-renames "$base" HEAD)" || return 1
-  ! grep -E "$1" <<<"$changed" >/dev/null
+  git diff --name-only --no-renames "$base" HEAD -- "$@"
+}
+
+# A failed diff keeps the check enabled.
+unchanged_since_origin() {
+  local changed pattern=$1
+  shift
+  changed="$(changed_since_origin "$@")" || return 1
+  ! grep -E "$pattern" <<<"$changed" >/dev/null
 }
 
 table() { printf '%s\n' "$JOBS" | sed '/^$/d'; }
@@ -249,12 +290,14 @@ run_jobs() {
   mkdir -p "$logs"
   table | grep '|skip:' | sed 's/|skip: */ skipped: /' || true
   local lane laned=" " jobs pids=() pid rest=() status=0
-  case " $* " in
-    *" wasm-catalog "*)
-      run_lane "$logs" wasm-catalog || return 1
-      laned+="wasm-catalog "
-      ;;
-  esac
+  for job in wasm-catalog docs-source; do
+    case " $* " in
+      *" $job "*)
+        run_lane "$logs" "$job" || return 1
+        laned+="$job "
+        ;;
+    esac
+  done
   case " $* " in
     *" pcb-tests "*)
       run_lane "$logs" pcb-tests || status=1
@@ -405,6 +448,6 @@ case "${1:-}" in
   '')
     for job in "${MANUAL[@]}"; do echo "$job manual: run with local_ci.sh $job"; done
     mapfile -t all < <(default_jobs)
-    run_jobs "${all[@]}" ;;
+    HS_LOCAL_CI_DEFAULT=1 run_jobs "${all[@]}" ;;
   *) run_jobs "$@" ;;
 esac

@@ -3,7 +3,12 @@
 # theme applied to Doxyfile.
 set -euo pipefail
 
-mkdir -p build/docs
-doxygen "${1:-Doxyfile}"
-python tools/doc_coverage.py
-python tools/doc_coverage.py --allowlist tools/ci/doc_coverage_tests_allowlist.txt tests tools
+coverage_args=()
+if [ "${1:-}" = --source-only ]; then
+  coverage_args=(--source-only)
+else
+  mkdir -p build/docs
+  doxygen "${1:-Doxyfile}"
+fi
+python tools/doc_coverage.py "${coverage_args[@]}"
+python tools/doc_coverage.py "${coverage_args[@]}" --allowlist tools/ci/doc_coverage_tests_allowlist.txt tests tools

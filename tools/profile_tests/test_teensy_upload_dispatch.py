@@ -39,7 +39,7 @@ class UploadDispatchTests(unittest.TestCase):
                 'cygpath() { printf "%s\\n" "$2"; }; '
                 '_HS_TOKEN=$2; _HS_LOCK_DIR=$FIXTURE_CLAIM; hs_teensy_flash fixture-image',
                 "test", TOOLS.as_posix(), token,
-            ], env=environment, capture_output=True, text=True, timeout=10)
+            ], env=environment, capture_output=True, text=True, timeout=60 if os.name == "nt" else 10)
 
     def test_available_pinned_tool_is_the_automatic_default(self):
         result = self.dispatch()

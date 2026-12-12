@@ -3,12 +3,17 @@
 # warnings, smoke-test the modules, and exercise the daydream install and
 # provenance path. Needs an activated emsdk.
 #
-# usage: wasm.sh <daydream-install-dir>   a scratch directory the install fills
+# usage: wasm.sh <daydream-install-dir> [all|release|debug|strict-fp]
 set -euo pipefail
 # shellcheck source=tools/ci/common.sh
 . "$(dirname "$0")/common.sh"
 
-dd="${1:?usage: wasm.sh <daydream-install-dir>}"
+dd="${1:?usage: wasm.sh <daydream-install-dir> [all|release|debug|strict-fp]}"
+flavor="${2:-all}"
+case "$flavor" in
+  all|release|debug|strict-fp) ;;
+  *) echo "Unknown WASM flavor: $flavor" >&2; exit 2 ;;
+esac
 scratch="$(mktemp -d)"
 trap 'rm -rf "$scratch"' EXIT
 
@@ -18,58 +23,72 @@ touch "$dd/src/app/daydream.js" "$dd/docs/screenshots/stale.png" \
   "$dd/docs/screenshots/unrelated.txt" "$dd/generated/shader/patterns/stale.shader.json"
 mkdir -p build
 
-cmake --preset wasm-release -DDAYDREAM_DIR="$dd"
-cmake --build --preset wasm-release --clean-first 2>&1 | tee build/wasm-release-build.log
-node scripts/engine_payload_types.mjs build/wasm-release/holosphere_wasm.js
-node scripts/wasm_smoke.mjs build/wasm-release/holosphere_wasm.js
-cmake --build --preset wasm-release --target pullback_capture_wasm 2>&1 \
-  | tee -a build/wasm-release-build.log
+build_wasm() {
+  local preset="$1"
+  shift
+  cmake --preset "$preset" -DDAYDREAM_DIR="$dd" "$@"
+  cmake --build --preset "$preset" --clean-first 2>&1 | tee "build/$preset-build.log"
+}
 
-python tools/pullback_capture.py --manifest-dir tests/data/pullback \
-  --operations-output "$scratch/ops.bin"
-for resolution in 96x20 288x144; do
-  node build/wasm-release/pullback_capture_wasm.cjs --resolution "$resolution" \
-    --operations "$scratch/ops.bin" "$scratch/wasm-release-$resolution.bin"
-done
-python tools/pullback_capture.py --manifest-dir tests/data/pullback \
-  --configuration wasm-release --backend-audit "$scratch"/wasm-release-*.bin
-
-# Compile coverage for debug-only code and developer bindings.
-cmake --preset wasm-debug -DDAYDREAM_DIR="$dd" -DHS_WASM_DEV_BINDINGS=ON
-cmake --build --preset wasm-debug --clean-first 2>&1 | tee build/wasm-debug-build.log
-node scripts/engine_payload_types.mjs build/wasm-debug/holosphere_wasm.js
-WASM_SMOKE_STACK_CEILING=6144 node scripts/wasm_smoke.mjs build/wasm-debug/holosphere_wasm.js
-
-# Build the strict-FP configuration and audit its pullback capture.
-cmake --preset wasm-strict-fp -DDAYDREAM_DIR="$dd"
-cmake --build --preset wasm-strict-fp --clean-first 2>&1 | tee build/wasm-strict-fp-build.log
-cmake --build --preset wasm-strict-fp --target pullback_capture_wasm 2>&1 \
-  | tee -a build/wasm-strict-fp-build.log
-for resolution in 96x20 288x144; do
-  node build/wasm-strict-fp/pullback_capture_wasm.cjs --resolution "$resolution" \
-    --operations "$scratch/ops.bin" "$scratch/wasm-strict-fp-$resolution.bin"
-done
-python tools/pullback_capture.py --manifest-dir tests/data/pullback \
-  --configuration wasm-strict-fp --backend-audit "$scratch"/wasm-strict-fp-*.bin
+audit_pullback() {
+  local preset="$1" resolution
+  cmake --build --preset "$preset" --target pullback_capture_wasm 2>&1 \
+    | tee -a "build/$preset-build.log"
+  python tools/pullback_capture.py --manifest-dir tests/data/pullback \
+    --operations-output "$scratch/ops.bin"
+  for resolution in 96x20 288x144; do
+    node "build/$preset/pullback_capture_wasm.cjs" --resolution "$resolution" \
+      --operations "$scratch/ops.bin" "$scratch/$preset-$resolution.bin"
+  done
+  python tools/pullback_capture.py --manifest-dir tests/data/pullback \
+    --configuration "$preset" --backend-audit "$scratch"/"$preset"-*.bin
+}
 
 # Reject first-party warnings in all three configurations; sysroot warnings are excluded.
-logs=(build/wasm-release-build.log build/wasm-debug-build.log build/wasm-strict-fp-build.log)
-# grep exits 2 for a missing log, which would otherwise look like no warnings.
-for log in "${logs[@]}"; do
+check_warnings() {
+  local log="build/$1-build.log"
   if [ ! -f "$log" ]; then
     echo "::error::$log missing — the warning capture broke, so the gate proves nothing"
     exit 1
   fi
-done
-if grep -nE '(^|[[:space:]/\\])(core|effects|workbench|hardware|targets|tools|tests)[/\\][^:[:space:]]+:[0-9]+:([0-9]+:)?[[:space:]]*warning:' "${logs[@]}"; then
-  echo "::error::first-party warning(s) in the WASM build — fix them (this target has no baseline)"
-  exit 1
-fi
-if grep -nE '(^|[[:space:]])(<command line>(:[0-9]+){0,2}|em\+\+|emcc|wasm-ld|clang\+\+|clang)(\.exe)?:[[:space:]]*warning:' "${logs[@]}"; then
-  echo "::error::fileless toolchain warning(s) in the WASM build — fix them (this target has no baseline)"
-  exit 1
-fi
-echo "No first-party or fileless toolchain warnings in the release, debug or strict-FP WASM build."
+  if grep -nE '(^|[[:space:]/\\])(core|effects|workbench|hardware|targets|tools|tests)[/\\][^:[:space:]]+:[0-9]+:([0-9]+:)?[[:space:]]*warning:' "$log"; then
+    echo "::error::first-party warning(s) in the WASM build — fix them (this target has no baseline)"
+    exit 1
+  fi
+  if grep -nE '(^|[[:space:]])(<command line>(:[0-9]+){0,2}|em\+\+|emcc|wasm-ld|clang\+\+|clang)(\.exe)?:[[:space:]]*warning:' "$log"; then
+    echo "::error::fileless toolchain warning(s) in the WASM build — fix them (this target has no baseline)"
+    exit 1
+  fi
+  echo "No first-party or fileless toolchain warnings in the $1 build."
+}
+
+run_release() {
+  build_wasm wasm-release
+  node scripts/engine_payload_types.mjs build/wasm-release/holosphere_wasm.js
+  node scripts/wasm_smoke.mjs build/wasm-release/holosphere_wasm.js
+  audit_pullback wasm-release
+  check_warnings wasm-release
+}
+
+run_debug() {
+  build_wasm wasm-debug -DHS_WASM_DEV_BINDINGS=ON
+  check_warnings wasm-debug
+  node scripts/engine_payload_types.mjs build/wasm-debug/holosphere_wasm.js
+  WASM_SMOKE_STACK_CEILING=6144 node scripts/wasm_smoke.mjs build/wasm-debug/holosphere_wasm.js
+}
+
+run_strict_fp() {
+  build_wasm wasm-strict-fp
+  audit_pullback wasm-strict-fp
+  check_warnings wasm-strict-fp
+}
+
+case "$flavor" in
+  all) run_release; run_debug; run_strict_fp ;;
+  release) run_release ;;
+  debug) run_debug; exit 0 ;;
+  strict-fp) run_strict_fp; exit 0 ;;
+esac
 
 # Verify the installed provenance set and both directory installs.
 cmake --build --preset wasm-release-install
