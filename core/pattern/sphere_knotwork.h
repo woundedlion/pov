@@ -86,7 +86,13 @@ enum class KnotworkCurve : uint8_t {
   GIRIH,
   OGEE,
   GOTHIC,
-  CLOVER
+  CLOVER,
+  S_CURVE,
+  SPIRAL,
+  LOBED,
+  TEARDROP,
+  ROUNDOVER,
+  SERPENTINE
 };
 
 /** @brief Band arrangement and center-ring motif of spherical knotwork. */
@@ -99,7 +105,17 @@ enum class KnotworkMotif : uint8_t {
   COUNTER_WEAVE,
   NESTED_ROSETTE,
   VERTEX_RINGS,
-  HELIX_BRAID
+  HELIX_BRAID,
+  GUILLOCHE,
+  TRISKELE,
+  LOTUS,
+  SOLOMON,
+  CHAINMAIL,
+  MEANDER,
+  VESICA,
+  BASKETRY,
+  TREE_OF_LIFE,
+  OUROBOROS
 };
 
 /** @brief Ribbon cross-section and stroke profile of spherical knotwork. */
@@ -517,13 +533,26 @@ struct RibbonShape {
   /** @return Whether multi-band strands twist across edges. */
   HS_HOT_INLINE bool is_twisted() const {
     return bands > 1 && (motif == KnotworkMotif::TWISTED_ROPE ||
-                         motif == KnotworkMotif::HELIX_BRAID);
+                         motif == KnotworkMotif::HELIX_BRAID ||
+                         motif == KnotworkMotif::BASKETRY);
   }
 
   /** @param b Starting band.
    * @return Edge stride for that band. */
   HS_HOT_INLINE int skip_for(int b) const {
+    if (motif == KnotworkMotif::CHAINMAIL && b == 0)
+      return 0;
+    if (motif == KnotworkMotif::OUROBOROS && b == 0)
+      return 1;
     if (bands > 1) {
+      if (motif == KnotworkMotif::LOTUS && b == 0)
+        return 0;
+      if (motif == KnotworkMotif::SOLOMON && b == 0)
+        return sides / 2;
+      if (motif == KnotworkMotif::VESICA && b == 0)
+        return sides - 1;
+      if (motif == KnotworkMotif::TREE_OF_LIFE && b == 0)
+        return (sides - base_skip) % sides;
       if (motif == KnotworkMotif::FRAMED_ROSETTE && b == 0)
         return sides - 1;
       if (motif == KnotworkMotif::SCALLOPED_STAR && b == 0)
@@ -552,9 +581,144 @@ struct RibbonShape {
    * @param b Second ribbon index.
    * @return Whether two nested returns may touch without crossing. */
   HS_FLASH_MEMBER bool nested_returns(int a, int b) const {
-    if (a / bands != b / bands || is_twisted())
+    if (a / bands != b / bands || is_twisted() ||
+        motif >= KnotworkMotif::GUILLOCHE || curve >= KnotworkCurve::S_CURVE)
       return false;
     return skip_for(a % bands) == 0 && skip_for(b % bands) == 0;
+  }
+
+  /** @brief Shapes the ribbon in chord coordinates, preserving both ports.
+   * @param line Tessellated strand on edge zero.
+   * @param polygon Regular face containing the strand.
+   * @param b Band index. */
+  HS_FLASH_MEMBER void ornament(RibbonPolyline &line,
+                                const PolygonGeometry &polygon, int b) const {
+    const auto a = line.points[0];
+    const auto z = line.points[line.segments];
+    const float dx = z.x - a.x;
+    const float dy = z.y - a.y;
+    const float chord = sqrtf(dx * dx + dy * dy);
+    const float inward = a.x * dy - a.y * dx < 0.0f ? -1.0f : 1.0f;
+    const float span = fminf(chord, polygon.inradius * 1.6f);
+    const float hand = (b & 1) ? -1.0f : 1.0f;
+    const bool returns = skip_for(b) == 0;
+    const float depth = returns ? 0.34f : 0.18f;
+    float previous = 0.0f;
+    for (int i = 1; i < line.segments; ++i) {
+      const float t = static_cast<float>(i) / static_cast<float>(line.segments);
+      const float u = 2.0f * t - 1.0f;
+      const float arch = 1.0f - u * u;
+      const float angle = math::TWO_PI_F * t;
+      float bend = 0.0f;
+      float shift = 0.0f;
+      float rotate = 0.0f;
+      switch (curve) {
+      case KnotworkCurve::S_CURVE:
+        bend = 0.18f * arch * sinf(angle);
+        break;
+      case KnotworkCurve::SPIRAL:
+        rotate = 0.82f * arch;
+        bend = 0.14f * arch;
+        break;
+      case KnotworkCurve::LOBED:
+        bend = 0.13f * arch * (0.45f - cosf(2.0f * angle));
+        break;
+      case KnotworkCurve::TEARDROP:
+        shift = -0.18f * arch;
+        bend = 0.28f * arch * (1.0f - u);
+        break;
+      case KnotworkCurve::ROUNDOVER:
+        shift = 0.5f * (-cosf(math::PI_F * t) - u);
+        bend = depth * sinf(math::PI_F * t);
+        break;
+      case KnotworkCurve::SERPENTINE:
+        bend = 0.14f * arch * sinf(2.0f * angle);
+        break;
+      default:
+        break;
+      }
+      switch (motif) {
+      case KnotworkMotif::GUILLOCHE:
+        bend += 0.11f * hand * arch * cosf(3.0f * angle);
+        break;
+      case KnotworkMotif::TRISKELE:
+        rotate += 0.58f * arch * (1.0f + u);
+        bend += depth * arch * (1.0f - u);
+        break;
+      case KnotworkMotif::LOTUS:
+        bend += 1.25f * depth * (1.0f - fabsf(u));
+        shift += 0.20f * u * arch;
+        break;
+      case KnotworkMotif::SOLOMON:
+        bend += depth * hand * (1.0f - u * u * u * u);
+        shift += 0.22f * u * arch;
+        break;
+      case KnotworkMotif::CHAINMAIL:
+        shift += 0.5f * (sinf(2.1f * u) / sinf(2.1f) - u);
+        bend += depth * (cosf(2.1f * u) - cosf(2.1f));
+        break;
+      case KnotworkMotif::MEANDER: {
+        const int step = std::min(i, line.segments - i);
+        bend += depth * (step == 1 ? 0.5f : (step <= 3 ? 1.0f : 0.18f));
+        shift += (step <= 2   ? -0.75f * step
+                  : step <= 4 ? 3.5f - step
+                              : 0.0f) *
+                 (u < 0.0f ? 1.0f : -1.0f) / line.segments;
+        break;
+      }
+      case KnotworkMotif::VESICA:
+        bend += 0.24f * arch * hand;
+        break;
+      case KnotworkMotif::BASKETRY:
+        bend += 0.12f * hand * hs::clamp(3.0f * sinf(angle), -1.0f, 1.0f);
+        break;
+      case KnotworkMotif::TREE_OF_LIFE:
+        bend += 0.24f * hand * arch * (0.4f + cosf(angle));
+        rotate += 0.26f * arch;
+        break;
+      case KnotworkMotif::OUROBOROS:
+        rotate += 0.21f * hand * arch;
+        bend += (b == 0 ? -0.11f : 0.26f) * arch;
+        break;
+      default:
+        break;
+      }
+      auto &p = line.points[i];
+      const float normal = inward * bend * span / chord;
+      p.x += shift * dx - normal * dy;
+      p.y += shift * dy + normal * dx;
+      if (rotate != 0.0f) {
+        const float c = cosf(rotate);
+        const float s = sinf(rotate);
+        p = {c * p.x - s * p.y, s * p.x + c * p.y};
+      }
+      // Strict chord order excludes self-crossings, which have no crossing bit.
+      const float progress =
+          ((p.x - a.x) * dx + (p.y - a.y) * dy) / (chord * chord);
+      const float along =
+          hs::clamp(progress, previous + 0.01f,
+                    fminf(t + 0.18f, 1.0f - 0.01f * (line.segments - i)));
+      previous = along;
+      const FacePoint2D base{a.x + along * dx, a.y + along * dy};
+      float ox = p.x - a.x - progress * dx;
+      float oy = p.y - a.y - progress * dy;
+      if (returns) {
+        const auto &n = polygon.normals[0];
+        const float lift =
+            fmaxf(0.0f, 0.07f * arch * span - n.x * ox - n.y * oy);
+        ox += lift * n.x;
+        oy += lift * n.y;
+      }
+      float scale = 1.0f;
+      for (int edge = 0; edge < sides; ++edge) {
+        const auto &n = polygon.normals[edge];
+        const float outward = -n.x * ox - n.y * oy;
+        const float room = polygon.inradius + n.x * base.x + n.y * base.y;
+        if (outward > 1.0e-6f && outward * scale > room)
+          scale = fmaxf(0.0f, 0.96f * room / outward);
+      }
+      p = {base.x + scale * ox, base.y + scale * oy};
+    }
   }
 
   /** @param polygon Polygon geometry.
@@ -697,6 +861,8 @@ struct RibbonShape {
       }
       line.points[MAX_STRAND_SEGMENTS] = z;
     }
+    if (motif >= KnotworkMotif::GUILLOCHE || curve >= KnotworkCurve::S_CURVE)
+      ornament(line, polygon, b);
     line.compute_bounds();
     return line;
   }
