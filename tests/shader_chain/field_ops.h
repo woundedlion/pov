@@ -207,6 +207,28 @@ inline bool arm_field_op_chain(In::ChainProgram &program, const char *op_id,
                    In::Op::GeneratedPaletteParams>(program, chain, frames, set);
 }
 
+/** @brief Probability coverage gates both layers with a single draw. */
+inline void test_shader_chain_probability_underlay() {
+  using Op = In::Op::CoverageProbability;
+  auto fixture = std::make_unique<ProgramFixture>();
+  auto &program = fixture->program;
+  if (!arm_field_op_chain<Op::Params>(program, Op::ID, 0, ValueSet::DEFAULTS))
+    return;
+  const In::FrameContext ctx = shared_resources().context();
+  program.prepare(ctx);
+
+  PB::LayeredFieldSample sample{1.0f, 0.6f, math::X_AXIS, 0.25f};
+  sample.set_underlay(0.3f, 0.8f);
+  const auto lit = run_entry<PB::LayeredFieldSample>(program, ctx, 3, sample);
+  HS_EXPECT_TRUE(layered_field_identical(lit, sample));
+
+  sample.value = 0.0f;
+  const auto dark = run_entry<PB::LayeredFieldSample>(program, ctx, 3, sample);
+  sample.coverage = 0.0f;
+  sample.under_coverage_q16 = 0;
+  HS_EXPECT_TRUE(layered_field_identical(dark, sample));
+}
+
 /** The FIELD op's input carrier for @p view: the erased camera, projection
     and sample entries run over the seed. */
 inline PB::FieldSample field_input(In::ChainProgram &program,

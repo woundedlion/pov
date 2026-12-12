@@ -211,8 +211,8 @@ inline void temporal_sample(ProbabilityClockState &, const EmptyState &,
 struct CoverageProbability : ValueStateModel<ProbabilityClockState> {
   static constexpr const char *ID = "field.coverage.probability.v1";
   static constexpr const char *NAME = "Probability Coverage";
-  using Input = FieldSample;
-  using Output = FieldSample;
+  using Input = LayeredFieldSample;
+  using Output = LayeredFieldSample;
   using Params = ProbabilityCoverageParams;
   /** @brief Frame seed and normal-distribution constants. */
   struct Prepared {
@@ -268,8 +268,9 @@ struct CoverageProbability : ValueStateModel<ProbabilityClockState> {
     return minimum + (maximum - minimum) * drive;
   }
 
-  static FieldSample run(const FieldSample &input, const FrameContext &,
-                         const Params &params, const Prepared &prepared) {
+  static LayeredFieldSample run(const LayeredFieldSample &input,
+                                const FrameContext &, const Params &params,
+                                const Prepared &prepared) {
     uint32_t point = hs::FNV1A_32_BASIS;
     for (const float coordinate :
          {input.sphere.x, input.sphere.y, input.sphere.z}) {
