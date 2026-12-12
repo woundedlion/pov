@@ -346,6 +346,14 @@ inline void test_normalized_linear() {
   const auto scalar = interp::normalized_linear<1>({4.0f}, {8.0f}, 0.5f, 1e-6f);
   HS_EXPECT_TRUE(scalar.valid);
   HS_EXPECT_NEAR(scalar.values[0], 1.0f, 1e-6f);
+  constexpr float TINY = 1e-30f;
+  const auto tiny = interp::normalized_linear<1>({TINY}, {TINY}, 0.5f, 0.0f);
+  HS_EXPECT_TRUE(tiny.valid);
+  HS_EXPECT_EQ(tiny.values[0], 1.0f);
+  const auto at_floor =
+      interp::normalized_linear<1>({TINY}, {TINY}, 0.5f, TINY);
+  HS_EXPECT_FALSE(at_floor.valid);
+  HS_EXPECT_EQ(at_floor.values[0], TINY);
 }
 
 inline int run_interpolate_tests() {

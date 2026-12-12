@@ -16,6 +16,7 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <limits>
 
 namespace interp {
 
@@ -189,6 +190,25 @@ normalized_linear(const std::array<float, Size> &a,
   for (size_t index = 0; index < Size; ++index) {
     values[index] = linear(a[index], b[index], progress);
     norm_squared += values[index] * values[index];
+  }
+  if (norm_squared < std::numeric_limits<float>::min()) [[unlikely]] {
+    float scale = 0.0f;
+    for (float value : values)
+      if (std::abs(value) > scale)
+        scale = std::abs(value);
+    if (scale == 0.0f)
+      return {values, false};
+    norm_squared = 0.0f;
+    for (float value : values) {
+      const float scaled = value / scale;
+      norm_squared += scaled * scaled;
+    }
+    const float norm = std::sqrt(norm_squared);
+    if (norm <= epsilon / scale)
+      return {values, false};
+    for (float &value : values)
+      value = (value / scale) / norm;
+    return {values, true};
   }
   if (norm_squared <= epsilon * epsilon)
     return {values, false};
