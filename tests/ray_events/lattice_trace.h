@@ -517,6 +517,22 @@ inline void test_octet_4d_canonical_boundary_directions() {
       math::X_AXIS, camera, prepared.octet4, prepared.octet4_projection,
       prepared.footprint, limits, prepared.appearance, *prepared.crossings);
   HS_EXPECT_EQ(long_ray.status, Raycast::TraceStatus::BUDGET_EXHAUSTED);
+
+  settings.embedding = math::Mat4::identity();
+  settings.center = {};
+  settings.radial_start = 0;
+  settings.cell_size = 0x1p-34f;
+  settings.wire_radius = .055f * settings.cell_size;
+  settings.far_distance = 0x1p-28f;
+  settings.pixel_half_angle = 0;
+  const auto tiny = Trace::prepare(settings);
+  HS_EXPECT_TRUE(tiny.valid);
+  const SDF::OctetEvents4 events(tiny.octet4, tiny.octet4_projection,
+                                 math::X_AXIS, 0, 0, tiny.footprint);
+  const auto reference = SDF::OctetTrace::trace_events(
+      events, tiny.camera.interval, tiny.limits, tiny.appearance);
+  HS_EXPECT_EQ(reference.status, Raycast::TraceStatus::BUDGET_EXHAUSTED);
+  HS_EXPECT_EQ(Trace::shade<true>(math::X_AXIS, tiny).status, reference.status);
 }
 
 /**

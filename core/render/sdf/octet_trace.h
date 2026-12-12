@@ -336,7 +336,11 @@ __attribute__((always_inline)) inline void prepare_octet_planes(
     speeds[m + 1] = speeds[0] - rates[m];
   }
   const float product = speeds[0] * speeds[1] * speeds[2] * speeds[3];
-  if (product > 1e-30f) {
+  // A single unsigned range check excludes overflow even under fast math.
+  constexpr uint32_t MIN_PRODUCT_BITS = std::bit_cast<uint32_t>(0x1p-99f);
+  constexpr uint32_t MAX_PRODUCT_BITS = std::bit_cast<uint32_t>(0x1p101f);
+  if (std::bit_cast<uint32_t>(product) - MIN_PRODUCT_BITS <
+      MAX_PRODUCT_BITS - MIN_PRODUCT_BITS) {
     const float inverse = 1.0f / product;
     const float first_pair = speeds[0] * speeds[1];
     const float second_pair = speeds[2] * speeds[3];
