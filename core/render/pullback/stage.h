@@ -124,17 +124,26 @@ sample(const SphereSample &input, float field) {
           input.path_length};
 }
 
-/** @brief A transfer replaces the field value; @p value must already be in
-    [0, 1], which this does not re-clamp.
-    @param input Field carrier.
-    @param value New field value.
-    @return The carrier with @p value. */
-__attribute__((always_inline)) inline FieldSample
-transfer(const FieldSample &input, float value) {
-  HS_AUDIT_CHECK(value >= 0.0f && value <= 1.0f,
-                 "field transfer must remain in [0, 1]");
-  FieldSample output = input;
-  output.value = value;
+/** @brief Applies a normalized transfer to each present field layer.
+ * @tparam FieldT Field carrier type.
+ * @tparam TransferFn Callable mapping a normalized value to a normalized value.
+ * @param input Field carrier.
+ * @param apply Transfer function.
+ * @return Carrier with transferred field values. */
+template <typename FieldT, typename TransferFn>
+HS_HOT_INLINE inline FieldT transfer(const FieldT &input, TransferFn &&apply) {
+  const auto checked = [&apply](float input_value) HS_HOT_INLINE {
+    const float value = apply(input_value);
+    HS_AUDIT_CHECK(value >= 0.0f && value <= 1.0f,
+                   "field transfer must remain in [0, 1]");
+    return value;
+  };
+  FieldT output = input;
+  output.value = checked(input.value);
+  if constexpr (std::is_same_v<FieldT, LayeredFieldSample>) {
+    if (__builtin_expect(input.has_underlay(), 0))
+      output.under_value_q16 = frac_to_q16(checked(input.under_value()));
+  }
   return output;
 }
 
@@ -923,26 +932,14 @@ struct Transfer : Contract<Transfer<TransferPolicyT>, FieldSample, FieldSample>,
                                    typename Binding::FrameState> &prepared) {
     using Instrumentation = typename Binding::Instrumentation;
     const auto start = Instrumentation::mark();
-    float value;
-    if constexpr (Detail::PolicyPrepares<TransferPolicyT,
-                                         typename Binding::FrameState>)
-      value = TransferPolicyT::apply(input.value, frame, prepared);
-    else
-      value = TransferPolicyT::apply(input.value, frame);
-    FieldT output = input;
-    output.value = value;
-    if constexpr (std::is_same_v<FieldT, LayeredFieldSample>) {
-      if (__builtin_expect(input.has_underlay(), 0)) {
-        float under_val;
-        if constexpr (Detail::PolicyPrepares<TransferPolicyT,
-                                             typename Binding::FrameState>)
-          under_val =
-              TransferPolicyT::apply(input.under_value(), frame, prepared);
-        else
-          under_val = TransferPolicyT::apply(input.under_value(), frame);
-        output.under_value_q16 = frac_to_q16(under_val);
-      }
-    }
+    const FieldT output =
+        Kernel::transfer(input, [&](float value) HS_HOT_INLINE {
+          if constexpr (Detail::PolicyPrepares<TransferPolicyT,
+                                               typename Binding::FrameState>)
+            return TransferPolicyT::apply(value, frame, prepared);
+          else
+            return TransferPolicyT::apply(value, frame);
+        });
     Instrumentation::template span<ProfileEvent::MATERIAL>(start);
     return output;
   }

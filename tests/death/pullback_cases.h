@@ -510,7 +510,8 @@ inline void case_pullback_operator_invalid_palette_mapping() {
 
 /** @brief A field transfer must preserve the normalized value domain. */
 inline void case_field_transfer_outside_range() {
-  Pullback::Kernel::transfer(Pullback::FieldSample{}, opaque(1.1f));
+  Pullback::Kernel::transfer(Pullback::FieldSample{},
+                             [](float) { return opaque(1.1f); });
 }
 
 /** @brief Field coverage cannot grow after the sample crossing. */

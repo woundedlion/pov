@@ -47,12 +47,9 @@ struct TransferRidge : FieldEndoModel<Transfer::NoValueParams> {
   static LayeredFieldSample run(const LayeredFieldSample &input,
                                 const FrameContext &, const Params &,
                                 const Prepared &) {
-    LayeredFieldSample output = input;
-    output.value = math::unit_bell(input.value);
-    if (__builtin_expect(input.has_underlay(), 0))
-      output.under_value_q16 =
-          frac_to_q16(math::unit_bell(input.under_value()));
-    return output;
+    return Kernel::transfer(input, [](float value) HS_HOT_INLINE {
+      return math::unit_bell(value);
+    });
   }
 };
 
@@ -67,13 +64,9 @@ struct TransferIsoContour : FieldEndoModel<IsoContourChainParams> {
   static LayeredFieldSample run(const LayeredFieldSample &input,
                                 const FrameContext &, const Params &params,
                                 const Prepared &) {
-    LayeredFieldSample output = input;
-    output.value =
-        Transfer::iso_contour(input.value, params.iso_level, params.iso_width);
-    if (__builtin_expect(input.has_underlay(), 0))
-      output.under_value_q16 = frac_to_q16(Transfer::iso_contour(
-          input.under_value(), params.iso_level, params.iso_width));
-    return output;
+    return Kernel::transfer(input, [&](float value) HS_HOT_INLINE {
+      return Transfer::iso_contour(value, params.iso_level, params.iso_width);
+    });
   }
 };
 
@@ -88,13 +81,10 @@ struct TransferSmoothBands : FieldEndoModel<SmoothBandsChainParams> {
   static LayeredFieldSample run(const LayeredFieldSample &input,
                                 const FrameContext &, const Params &params,
                                 const Prepared &) {
-    LayeredFieldSample output = input;
-    output.value = Transfer::smooth_bands(input.value, params.band_count,
-                                          params.band_phase);
-    if (__builtin_expect(input.has_underlay(), 0))
-      output.under_value_q16 = frac_to_q16(Transfer::smooth_bands(
-          input.under_value(), params.band_count, params.band_phase));
-    return output;
+    return Kernel::transfer(input, [&](float value) HS_HOT_INLINE {
+      return Transfer::smooth_bands(value, params.band_count,
+                                    params.band_phase);
+    });
   }
 };
 
