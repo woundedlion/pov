@@ -468,12 +468,7 @@ private:
     if (fly.lock() == LockState::LOCKED) {
       // Demarcation (spec §6.4): a burst whose first edge lands far from a
       // predicted boundary is beacon data, not a boundary symbol.
-      const int32_t pos = fly.position(s.first_cycles);
-      const int32_t to_zero = circ_dist(pos, 0, protocol_config.W);
-      const int32_t to_half =
-          circ_dist(pos, protocol_config.W / 2, protocol_config.W);
-      if (to_zero > protocol_config.gate_cols &&
-          to_half > protocol_config.gate_cols) {
+      if (!fly.near_boundary(s.first_cycles)) {
         handle_beacon_burst(s);
         // A lone far burst is indistinguishable from a beacon's first digit
         // until a train follows: hold it as a suspect, and tick()'s timeout

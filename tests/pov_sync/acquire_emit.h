@@ -25,6 +25,27 @@ namespace hs_test::pov_sync_tests {
 inline void test_snap_gate() {
   const Config cfg = test_config();
 
+  Config exact = cfg;
+  exact.cycles_per_half_rev = COL * (exact.W / 2);
+  const uint32_t period = exact.cycles_per_half_rev;
+  for (int sign : {-1, 1}) {
+    for (int offset : {-1, 0, 1, static_cast<int>(COL / 2)}) {
+      SyncBoard board(exact);
+      board.seed(0u, false);
+      flywheel_mut(board).force_lock();
+      const uint32_t t =
+          period + sign * (exact.gate_cols * static_cast<int>(COL) + offset);
+      const BurstSnapshot half{1, t, t};
+      board.tick(t + exact.gap_timeout_cycles(), &half);
+      const uint32_t accepted = offset <= 0 ? 1u : 0u;
+      HS_EXPECT_EQ(board.telemetry_snapshot().symbols_accepted, accepted);
+      HS_EXPECT_EQ(board.telemetry_snapshot().symbols_rejected_gate, 0u);
+      const BurstSnapshot zero{3, 2 * period, 2 * period + 4 * COL};
+      board.tick(zero.last_cycles + exact.gap_timeout_cycles(), &zero);
+      HS_EXPECT_EQ(board.telemetry_snapshot().symbols_accepted, accepted + 1u);
+    }
+  }
+
   // Forged boundary on a LOCKED flywheel.
   {
     Flywheel f(cfg);

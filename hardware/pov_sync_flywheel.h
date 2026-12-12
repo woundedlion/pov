@@ -80,11 +80,12 @@ public:
   /**
    * @brief Current column at a given time.
    * @param at Timestamp to evaluate, in cycles.
+   * @param fractional Optional indication that the exact phase lies beyond the column start.
    * @return Column index in [0, W).
    * @details Signed-safe for timestamps up to ±16 half-revolutions around the
    * epoch (±1.0 s at 480 RPM); snap evaluation may look slightly into the past.
    */
-  int32_t position(uint32_t at) const {
+  int32_t position(uint32_t at, bool *fractional = nullptr) const {
     const uint32_t elapsed = at - epoch_cycles; // modular
     // `at` must lie within MIN_SAFE_HALF_REVS half-revs either side of the
     // epoch. Test the unsigned magnitude: a forward elapsed past the window
@@ -98,10 +99,22 @@ public:
     uint32_t q =
         static_cast<uint32_t>((static_cast<uint64_t>(U) * reciprocal) >> 32);
     // The modular subtraction preserves the remainder even when both products wrap.
-    if (U * HALF_W - q * period >= period)
+    const uint32_t rem = U * HALF_W - q * period;
+    if (rem >= period)
       ++q;
+    if (fractional)
+      *fractional = rem != 0 && rem != period;
     const int32_t cols = static_cast<int32_t>(q - MIN_SAFE_HALF_REVS * HALF_W);
     return math::wrap_positive(boundary_column(boundary, w) + cols, w);
+  }
+
+  /**
+   * @brief Tests the continuous phase against either boundary gate.
+   * @param at Edge timestamp in cycles.
+   * @return True within the inclusive gate of ZERO or HALF.
+   */
+  bool near_boundary(uint32_t at) const {
+    return correction(at, nullptr) <= gate_cols;
   }
 
   /**
@@ -149,8 +162,7 @@ public:
    * consecutive rejections fall back to ACQUIRE. ACQUIRE: hard snap, no gate.
    */
   SnapOutcome snap(Boundary b, uint32_t edge_cycles, int32_t *error_cols) {
-    const int32_t target = boundary_column(b, w);
-    const int32_t err = circ_dist(position(edge_cycles), target, w);
+    const int32_t err = correction(edge_cycles, &b);
     if (error_cols)
       *error_cols = err;
     if (lock_state == LockState::LOCKED && err > gate_cols) {
@@ -212,6 +224,23 @@ public:
   }
 
 private:
+  /**
+   * @brief Rounds the continuous circular correction up to whole columns.
+   * @param at Edge timestamp in cycles.
+   * @param target Requested boundary, or nullptr for the nearest one.
+   * @return Magnitude of the correction in columns.
+   */
+  int32_t correction(uint32_t at, const Boundary *target) const {
+    bool fractional;
+    const int32_t pos = position(at, &fractional);
+    const int32_t half = w / 2;
+    const int32_t to_half = pos < half ? half - pos : pos - half + fractional;
+    const int32_t to_zero = pos < half ? pos + fractional : w - pos;
+    if (target)
+      return *target == Boundary::ZERO ? to_zero : to_half;
+    return to_zero < to_half ? to_zero : to_half;
+  }
+
   /**
    * @brief Traps a half-rev period position()'s arithmetic cannot carry.
    * @param p Candidate cycles_per_half_rev.
