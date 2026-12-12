@@ -474,6 +474,28 @@ exact_geodesic_edge_visible(const ClipRegion &cr, const ClipRegion::XClip &xc,
 }
 
 /**
+ * @brief Exact geodesic clip test from endpoints and shared arc setup.
+ * @tparam W,H Rasterization resolution (pixel grid).
+ * @param cr Active clip region.
+ * @param xc Precomputed x-clip predicate for @p cr.
+ * @param a Edge start (unit sphere point).
+ * @param b Edge end (unit sphere point).
+ * @param es Shared geodesic edge setup.
+ * @return True if the rendered edge could produce a pixel inside the clip.
+ */
+template <int W, int H>
+static HS_HOT_INLINE inline bool
+exact_geodesic_edge_visible(const ClipRegion &cr, const ClipRegion::XClip &xc,
+                            const math::Vector &a, const math::Vector &b,
+                            const GeodesicEdgeSpan &es) {
+  return exact_geodesic_edge_visible<W, H>(
+      cr, xc, y_to_screen_row<H>(a.y), y_to_screen_row<H>(b.y), a, b, es,
+      [&](int &col_s, int &col_len) {
+        return geodesic_col_span<W>(a, b, es, col_s, col_len);
+      });
+}
+
+/**
  * @brief Exact clip visibility of one geodesic edge, from a trail's hoisted
  *        per-point screen coordinates.
  * @tparam W,H Rasterization resolution (pixel grid).

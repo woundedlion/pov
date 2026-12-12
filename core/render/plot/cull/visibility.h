@@ -287,11 +287,7 @@ edge_visible_in_clip(PipelineT &pipeline, const ClipRegion &cr,
     if (bp == nullptr) {
       // Geodesic: both span bounds share one edge setup (angle, arc pole).
       const GeodesicEdgeSpan es = make_geodesic_edge_span(ea, eb);
-      return exact_geodesic_edge_visible<W, H>(
-          cr, xc, y_to_screen_row<H>(ea.y), y_to_screen_row<H>(eb.y), ea, eb,
-          es, [&](int &col_s, int &col_len) {
-            return geodesic_col_span<W>(ea, eb, es, col_s, col_len);
-          });
+      return exact_geodesic_edge_visible<W, H>(cr, xc, ea, eb, es);
     }
     // Planar: both span bounds share one projection + chart-line sample set.
     const PlanarEdgeSpan ps = make_planar_edge_span(ea, eb, *bp);
@@ -321,11 +317,7 @@ edge_visible_in_clip(PipelineT &pipeline, const ClipRegion &cr,
                 "a precomputed geodesic span requires a hoistable cull");
   auto pred = [&](const math::Vector &ea, const math::Vector &eb,
                   const math::Basis *) {
-    return exact_geodesic_edge_visible<W, H>(
-        cr, xc, y_to_screen_row<H>(ea.y), y_to_screen_row<H>(eb.y), ea, eb, es,
-        [&](int &col_s, int &col_len) {
-          return geodesic_col_span<W>(ea, eb, es, col_s, col_len);
-        });
+    return exact_geodesic_edge_visible<W, H>(cr, xc, ea, eb, es);
   };
   return pipeline_could_intersect_clip(pipeline, a, b, nullptr, pred);
 }
