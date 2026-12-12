@@ -2973,19 +2973,17 @@ public:
    * @param frame Prepared pipeline state.
    * @param cosine Cosine of longitude.
    * @param sine Sine of longitude.
-   * @param equator Receives the rotated equatorial direction.
-   * @param up Receives the rotated polar direction. */
-  HS_O3_FN HS_HOT_INLINE static void
-  rotation_column_basis(const Frame &frame, float cosine, float sine,
-                        math::Vector &equator, math::Vector &up)
+   * @return Camera-rotated equatorial and polar directions. */
+  HS_O3_FN HS_HOT_INLINE static ColumnBasis
+  rotation_column_basis(const Frame &frame, float cosine, float sine)
     requires(ROTATION_COLUMNS)
   {
-    equator = NodeAt<0>::run(SphereSample{{cosine, 0.0f, sine}, 0.0f},
-                             frame.ctx, std::get<0>(frame.prepared))
-                  .dir;
-    up = NodeAt<0>::run(SphereSample{{0.0f, 1.0f, 0.0f}, 0.0f}, frame.ctx,
-                        std::get<0>(frame.prepared))
-             .dir;
+    return {NodeAt<0>::run(SphereSample{{cosine, 0.0f, sine}, 0.0f}, frame.ctx,
+                           std::get<0>(frame.prepared))
+                .dir,
+            NodeAt<0>::run(SphereSample{{0.0f, 1.0f, 0.0f}, 0.0f}, frame.ctx,
+                           std::get<0>(frame.prepared))
+                .dir};
   }
 
   /** @brief Shades one row of a camera-rotated meridian.

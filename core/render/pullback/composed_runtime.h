@@ -399,10 +399,7 @@ public:
                                             evaluator());
       };
     else if constexpr (SpecT::FACTORED_SPHERE_COLUMNS) {
-      typename RenderPipeline::ColumnBasis basis;
-      RenderPipeline::rotation_column_basis(
-          frame, math::TrigLUT<W, H>::cos_theta(x),
-          math::TrigLUT<W, H>::sin_theta[x], basis.equator, basis.up);
+      const auto basis = rotation_basis(frame, x);
       return [&frame, basis, evaluator = std::move(evaluator)](float sine,
                                                                float cosine) {
         return RenderPipeline::shade_rotated_column(sine, cosine, frame, basis,
@@ -435,10 +432,7 @@ public:
             return RenderPipeline::shade_column(sine, cosine, frame, basis);
           };
     else if constexpr (SpecT::FACTORED_SPHERE_COLUMNS) {
-      typename RenderPipeline::ColumnBasis basis;
-      RenderPipeline::rotation_column_basis(
-          frame, math::TrigLUT<W, H>::cos_theta(x),
-          math::TrigLUT<W, H>::sin_theta[x], basis.equator, basis.up);
+      const auto basis = rotation_basis(frame, x);
       return [&frame, basis](float sine, float cosine) {
         return RenderPipeline::shade_rotated_column(sine, cosine, frame, basis);
       };
@@ -478,6 +472,18 @@ public:
     return RenderPipeline::column_basis(frame,
                                         math::TrigLUT<W, H>::cos_theta(x),
                                         math::TrigLUT<W, H>::sin_theta[x]);
+  }
+
+  /** @brief Prepares the rotated basis at one column's azimuth.
+   * @param frame Prepared effect frame.
+   * @param x Canvas column.
+   * @return Camera-rotated meridian basis. */
+  static HS_HOT_INLINE auto rotation_basis(const Frame &frame, int x)
+    requires(SpecT::FACTORED_SPHERE_COLUMNS)
+  {
+    return RenderPipeline::rotation_column_basis(
+        frame, math::TrigLUT<W, H>::cos_theta(x),
+        math::TrigLUT<W, H>::sin_theta[x]);
   }
 
   /** @brief Draws a fixed frame using a factored prefix when available.
