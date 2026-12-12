@@ -62,6 +62,15 @@ class TestDocumentationChecker(unittest.TestCase):
         self.assertTrue(any("docs/missing.md" in issue.message for issue in issues))
         self.assertTrue(any("docs/nested-missing.svg" in issue.message for issue in issues))
 
+    def test_html_anchor_example_is_not_a_link_target(self):
+        source = PurePosixPath("docs/readme.md")
+        link = "\n[Example](#example)\n"
+        anchor = '<a id="example"></a>'
+        issues = dc.check_text(source, f"`{anchor}`" + link, set())
+        self.assertEqual(len(issues), 1)
+        self.assertIn("#example", issues[0].message)
+        self.assertEqual(dc.check_text(source, anchor + link, set()), [])
+
     def test_missing_anchors_are_reported(self):
         text = (FIXTURES / "anchors.txt").read_text(encoding="utf-8")
         entries = {PurePosixPath("docs"), PurePosixPath("docs/other.md")}

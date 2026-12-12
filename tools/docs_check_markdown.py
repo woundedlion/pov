@@ -134,7 +134,7 @@ def collect_anchors(visible: list[VisibleLine]) -> set[str]:
     found: set[str] = set()
     seen: dict[str, int] = {}
     for line in visible:
-        found.update(name.casefold() for name in _HTML_ANCHOR_RE.findall(line.raw))
+        found.update(name.casefold() for name in _HTML_ANCHOR_RE.findall(line.masked))
         match = _ATX_HEADING_RE.match(line.raw)
         if not match:
             continue
