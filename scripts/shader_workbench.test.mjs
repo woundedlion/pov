@@ -1685,6 +1685,7 @@ test('catalog declarations preserve angular and frame units', () => {
     ['sphere.displace.potential.v1', 'drift', 'radian-per-frame'],
     ['sphere.displace.rossby-haurwitz.v1', 'drift', 'radian-per-frame'],
     ['sphere.lens.twist.v2', 'drift', 'radian-per-frame'],
+    ['sphere.lens.twist.v2', 'speed', 'radian-per-frame'],
     ['sample.twin-wave.v3', 'drift', 'ratio'],
     ['sphere.displace.ripple.v2', 'period', 'frame'],
     ['sphere.displace.ripple.v2', 'burst-rate', 'per-frame'],

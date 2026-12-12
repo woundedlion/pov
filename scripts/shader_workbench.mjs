@@ -112,7 +112,7 @@ export function declarationFromCatalogField(label, field, operator) {
       : operator === 'field.transfer.strand-phase.v1' && fieldId === 'repeats' ? 'count'
       : fieldId.endsWith('speed')
         ? ((operator.startsWith('sample.') && ['speed', 'angle-speed'].includes(fieldId))
-          || (operator === 'sphere.displace.symmetric.v2' && fieldId === 'speed')
+          || (['sphere.displace.symmetric.v2', 'sphere.lens.twist.v2'].includes(operator) && fieldId === 'speed')
           || fieldId === 'projection-spin-speed' || fieldId === 'spin-speed'
           ? 'radian-per-frame' : 'turn-per-frame') : 'ratio',
     domain: { minimum, maximum },
