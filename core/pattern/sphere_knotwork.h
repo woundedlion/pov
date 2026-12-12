@@ -3606,7 +3606,10 @@ struct SphereKnotwork {
   template <typename Material>
   static Sample sample(const Coordinate &coordinate, const Prepared &prepared,
                        const Metrics *metrics, const Material &material) {
-    return sample_impl(coordinate, prepared, metrics, material);
+    if constexpr (std::is_same_v<Material, std::nullptr_t>)
+      return sample(coordinate, prepared);
+    else
+      return sample_impl(coordinate, prepared, metrics, material);
   }
 
   /** @brief Shades each hit before compositing.
@@ -3619,7 +3622,7 @@ struct SphereKnotwork {
   template <typename Material>
   static Sample sample(const Coordinate &coordinate, const Prepared &prepared,
                        const Metrics &metrics, const Material &material) {
-    return sample_impl(coordinate, prepared, &metrics, material);
+    return sample(coordinate, prepared, &metrics, material);
   }
 
 private:

@@ -2524,6 +2524,15 @@ inline void test_shader_chain_knotwork_ornaments() {
   const auto phase = [](float, float t, float, float, float) { return t; };
   for (int i = 0; i < 1024; ++i) {
     const auto dir = SphereDirection::admit(math::fib_spiral(1024, 0.37f, i));
+    const auto plain = SphereKnotwork::sample(dir, slow);
+    for (const auto sample :
+         {SphereKnotwork::sample(dir, slow, distances, nullptr),
+          SphereKnotwork::sample(dir, slow, &distances, nullptr)}) {
+      HS_EXPECT_EQ(sample.value, plain.value);
+      HS_EXPECT_EQ(sample.coverage, plain.coverage);
+      HS_EXPECT_EQ(sample.under_value, plain.under_value);
+      HS_EXPECT_EQ(sample.under_coverage, plain.under_coverage);
+    }
     const auto a = SphereKnotwork::sample(dir, fast, distances, phase);
     const auto b = SphereKnotwork::sample(dir, slow, distances, phase);
     HS_EXPECT_NEAR(a.coverage, b.coverage, 1e-4f);
