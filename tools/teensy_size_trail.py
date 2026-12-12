@@ -424,7 +424,11 @@ def cmd_commit(args) -> int:
         if not isinstance(tree, str) or not tree:
             raise ValueError("missing capture tree identifier")
         measured = sorted(payload["envs"].items())
-    except (OSError, ValueError, TypeError) as exc:
+    except OSError as exc:
+        print(f"[size-trail] could not read {pending} ({exc}); kept for a retry.",
+              file=sys.stderr)
+        return 1
+    except (ValueError, TypeError) as exc:
         print(f"[size-trail] {pending} is not a usable capture ({exc}); "
               f"discarding it.", file=sys.stderr)
         pending.unlink(missing_ok=True)

@@ -533,6 +533,21 @@ class PendingCapture(unittest.TestCase):
                 self.assertFalse(self.trail.exists())
                 self.assertFalse(self.pending.exists())
 
+    def test_a_failed_read_keeps_the_capture_for_a_retry(self):
+        self.pending.write_text(json.dumps({"tree": "built", "envs": {"phantasm": self.sizes}}),
+                                encoding="utf-8")
+        args = types.SimpleNamespace(pending=self.pending, trail=self.trail)
+        with mock.patch.object(Path, "read_text", side_effect=OSError("busy")), \
+                contextlib.redirect_stderr(io.StringIO()) as errors:
+            self.assertEqual(tst.cmd_commit(args), 1)
+        self.assertIn("could not read", errors.getvalue())
+        self.assertTrue(self.pending.is_file())
+        with mock.patch.object(tst, "head_stamp", return_value=(SHA, "2026-08-03", "s")), \
+                mock.patch.object(tst, "_git", return_value=""):
+            self.assertEqual(self.commit(), 0)
+        self.assertFalse(self.pending.exists())
+        self.assertEqual(tst.read_trail(self.trail)[0].sizes, self.sizes)
+
     def test_a_failed_stamp_keeps_the_capture_for_a_retry(self):
         self.pending.write_text(json.dumps({"tree": "built", "envs": {"phantasm": self.sizes}}),
                                 encoding="utf-8")
