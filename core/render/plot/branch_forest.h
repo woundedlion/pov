@@ -734,22 +734,19 @@ private:
     uint16_t first_live_global = 0u;
     uint16_t last_born_global = 0u;
     DecodedNode last_born_node{};
-    bool have_next = false;
-    uint8_t next_run = 0u;
-    uint8_t next_local = 0u;
+    Animation::BranchPlotNode next_node{};
     uint32_t next_birth = 0u;
 
-    auto visit = [&](uint16_t global_idx, uint32_t birth_q8, uint8_t run_idx,
-                     uint8_t local_idx, bool is_prepended) HS_HOT_INLINE {
+    auto visit = [&](uint16_t global_idx, uint32_t birth_q8,
+                     Animation::BranchPlotNode node,
+                     bool is_prepended) HS_HOT_INLINE {
       if (birth_q8 <= eval_end_q8) {
         any_born = true;
         last_born_global = global_idx;
         if (is_prepended) {
           last_born_node = out.prepended_parent;
         } else {
-          const Animation::BranchPlotNode pn =
-              forest.read_plot_node(b, run_idx, local_idx);
-          last_born_node = {pn.pos(), birth_q8, pn.noise_unit()};
+          last_born_node = {node.pos(), birth_q8, node.noise_unit()};
         }
         if (!any_live &&
             static_cast<uint64_t>(birth_q8) + out.life_q8 > eval_start_q8) {
@@ -758,25 +755,23 @@ private:
         }
         return true;
       }
-      have_next = true;
-      next_run = run_idx;
-      next_local = local_idx;
+      next_node = node;
       next_birth = birth_q8;
       return false;
     };
 
     bool scanning = true;
     if (out.has_prepended_parent)
-      scanning = visit(0u, out.prepended_parent.birth_q8, 0u, 0u, true);
+      scanning = visit(0u, out.prepended_parent.birth_q8, {}, true);
 
     for (uint16_t j = 0u; scanning && j < run_cnt; ++j) {
       const uint8_t r = work.chain_runs[j];
       const Animation::BranchRunHeader &rh = forest.run_header(b, r);
-      forest.decode_run_births(b, r, work.births_tmp);
+      const auto nodes = forest.decode_run_births(b, r, work.births_tmp);
       const uint16_t base = work.run_prefix[j];
       for (uint8_t k = 0u; k < rh.node_count; ++k) {
-        if (!visit(static_cast<uint16_t>(base + k), work.births_tmp[k], r, k,
-                   false)) {
+        if (!visit(static_cast<uint16_t>(base + k), work.births_tmp[k],
+                   nodes.read(k), false)) {
           scanning = false;
           break;
         }
@@ -786,17 +781,15 @@ private:
     if (!any_born)
       return false;
 
-    if (have_next && last_born_node.birth_q8 < eval_end_q8 &&
+    if (!scanning && last_born_node.birth_q8 < eval_end_q8 &&
         next_birth > eval_end_q8) {
       const uint32_t span_q8 = next_birth - last_born_node.birth_q8;
       const float u =
           static_cast<float>(eval_end_q8 - last_born_node.birth_q8) /
           static_cast<float>(span_q8);
       if (u > 0.0f) {
-        const Animation::BranchPlotNode npn =
-            forest.read_plot_node(b, next_run, next_local);
-        const math::Vector npos = npn.pos();
-        const float nnoise = npn.noise_unit();
+        const math::Vector npos = next_node.pos();
+        const float nnoise = next_node.noise_unit();
         out.has_cut_tip = true;
         out.cut_u = u;
         out.cut_tip.pos = math::normalized_or(
@@ -874,12 +867,12 @@ private:
       const uint16_t r_end = slice.run_prefix[j + 1u];
       if (cur < r_end && cur >= r_start) {
         const uint8_t r = slice.chain_runs[j];
-        forest.decode_run_births(b, r, births_tmp);
+        const auto nodes = forest.decode_run_births(b, r, births_tmp);
         const uint16_t seg_lo = lo > r_start ? lo : r_start;
         Animation::BranchPlotNode current{};
         while (true) {
           const uint8_t local = static_cast<uint8_t>(cur - r_start);
-          current = forest.read_plot_node(b, r, local);
+          current = nodes.read(local);
           out_tip_to_root[write_k++] = {current.pos(), births_tmp[local],
                                         current.noise_unit()};
           if (cur == seg_lo)

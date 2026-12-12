@@ -1683,12 +1683,13 @@ public:
    * @param block Owning block.
    * @param run_idx Absolute run index.
    * @param out_births_q8 Destination with room for every stored node in the run.
+   * @return Node view valid until the pool changes. Read only indices below the node count.
    */
-  void decode_run_births(const BranchBlockHeader &block, uint8_t run_idx,
+  auto decode_run_births(const BranchBlockHeader &block, uint8_t run_idx,
                          uint32_t *out_births_q8) const {
     const BranchRunHeader &rh = run_header(block, run_idx);
     if (rh.node_count == 0u)
-      return;
+      return RunNodes{};
     const RunNodes nodes = run_nodes(block, run_payload_offset(block, run_idx));
     const uint32_t unit = rh.time_unit_q8();
     uint32_t cur = run_start_q8(block, rh);
@@ -1696,6 +1697,7 @@ public:
       cur += static_cast<uint32_t>(nodes.hop(i)) * unit;
       out_births_q8[i] = cur;
     }
+    return nodes;
   }
 
   /** @return Read-only tip arena, including inactive slots. */
