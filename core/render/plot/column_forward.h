@@ -330,9 +330,10 @@ public:
     bool record;      ///< Whether history stages record the sample.
   };
 
-  /// Whether column plots may replay grouped by time: no stage keeps history.
+  /// Grouping preserves blend order when taps stay in their column.
   static constexpr bool TIME_GROUPS =
-      !PipelineT::any_2d_history && !PipelineT::any_3d_history;
+      !PipelineT::any_2d_history && !PipelineT::any_3d_history &&
+      requires { requires PipelineT::column_taps_local; };
   /// Most column plots held between replays.
   static constexpr int GROUP_CAPACITY = 512;
   /// Fewest held column plots worth grouping.
@@ -814,8 +815,7 @@ private:
  * @param source_positions Shades local rather than world positions.
  * @param chained Each edge leaves its end vertex to the next edge.
  * @param age Incoming age of every sample.
- * @tparam GROUP_TIMES Replays column plots grouped by column time when no
- *         stage keeps history (ForwardEdges::group_by_time()).
+ * @tparam GROUP_TIMES Groups history-free plots with column-local taps.
  * @details Under HOISTS_PLACEMENT the pipeline's leading placement is
  * prepared once per column time, composed after @p ahead, and the draw plots
  * into the stages after it. */

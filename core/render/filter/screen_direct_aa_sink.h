@@ -52,6 +52,8 @@ public:
   static constexpr bool direct_raster_path = true;
   /// Accepts independently timed splat columns.
   static constexpr bool column_taps_ready = true;
+  /// The splat writes directly to its destination columns.
+  static constexpr bool column_taps_local = true;
 
   /** @brief This sink owns no arena storage. */
   void init_storage(Arena &) {}

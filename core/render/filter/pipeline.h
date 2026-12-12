@@ -567,6 +567,8 @@ template <int W, int H> struct Pipeline<W, H> {
   static constexpr bool table_world_stages = true;
   /// No anti-aliasing stage emits column taps.
   static constexpr bool column_taps_ready = false;
+  /// No splat owns the column taps.
+  static constexpr bool column_taps_local = false;
   /// No world motion over a frame.
   static constexpr bool has_temporal_motion = false;
   static constexpr int segment_margin = 0; ///< No tap displacement.
@@ -990,6 +992,11 @@ struct Pipeline<W, H, Head, Tail...>
     else
       return requires { requires Next::column_taps_ready; };
   }();
+  /// Stages following the first splat leave its taps in their column.
+  static constexpr bool column_taps_local =
+      Head::is_2d ? column_taps_ready && !Next::any_crosses_segments &&
+                        Next::total_segment_margin == 0
+                  : Next::column_taps_local;
   /// Every world stage preserves geodesics without per-sample color or alpha changes.
   static constexpr bool rigid_world_stages =
       Head::rigid_world_transform && Next::rigid_world_stages;

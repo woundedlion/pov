@@ -509,6 +509,9 @@ inline void test_forward_edges_group_column_times() {
   using MobiusPipeline = Pipeline<W, H, Mobius, AA>;
   using Forward = Plot::ForwardEdges<W, H, MobiusPipeline, Edges>;
   static_assert(Forward::TIME_GROUPS);
+  using Blur = Filter::Screen::Blur<W, H>;
+  using Blurred = Pipeline<W, H, Mobius, AA, Blur>;
+  static_assert(!Plot::ForwardEdges<W, H, Blurred, Edges>::TIME_GROUPS);
   static_assert(!Plot::ForwardEdges<W, H, Pipeline<W, H, Mobius, Trails, AA>,
                                     Edges>::TIME_GROUPS);
   forward_mobius_second_frame<W, H>(
@@ -518,6 +521,18 @@ inline void test_forward_edges_group_column_times() {
         for (const bool ring : {true, false}) {
           HS_CONTEXT("ring", ring);
           const Edges edges{scene, ring};
+          Blurred blurred{Mobius(placement), AA(), Blur()};
+          const auto blur_frame = [&]<bool Group>() {
+            return forward_frame<W, H>(canvas, [&] {
+              Plot::draw_edges_ahead<W, H, Group>(
+                  blurred, canvas, edges.count(), edges,
+                  ColumnPipelineScene<W, H>::shader(), Plot::PoseAhead(nullptr),
+                  false, ring);
+            });
+          };
+          const auto ordered = blur_frame.template operator()<false>();
+          HS_EXPECT_GT(count_lit(ordered), size_t{50});
+          HS_EXPECT_TRUE(ordered == blur_frame.template operator()<true>());
           const auto draw = [&](Arena *arena, int &runs, int &plots) {
             float last = -1.0f;
             const auto shader = [&](const math::Vector &p, Fragment &f,
