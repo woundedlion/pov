@@ -16,10 +16,14 @@ TREE=$(git -C "$(dirname "$0")" rev-parse --show-toplevel)
 cd "$TREE"
 cleanup() {
   hs_device_release
+  hs_fw_stage_cleanup
   hs_tree_release
 }
 hs_exit_traps cleanup
 acquire_tree_lock || exit "$?"
 hs_fw_cache_build "$ENV"
+if [ -n "$HS_FW_ENTRY" ]; then
+  hs_fw_stage_image "$HS_FW_ENTRY" "$ENV" "$HS_FW_KEY"
+fi
 hs_device_acquire upload "$ENV" 900 || exit "$?"
 hs_teensy_flash "$HS_FW_IMAGE"

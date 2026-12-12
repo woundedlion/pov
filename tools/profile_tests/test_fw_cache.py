@@ -504,6 +504,17 @@ class ProfileOneCache(FirmwareCacheFixture):
         self.assertEqual(len(self.pio_builds()), 4)
         self.assertTrue(all((self.cache / key / "firmware.map").is_file() for key in self.entries()))
 
+    def test_prebuilt_survives_phantasm_eviction(self):
+        self.env["HS_FW_CACHE_KEEP"] = "1"
+        self.assertEqual(self.profile("--build-only").returncode, 0)
+        key = self.provenance()["profile_image"].split(":")[1]
+        elf = self.cache / key / "firmware.elf"
+        used = self.profile("--build-only", "--elf", elf.as_posix())
+        self.assertEqual(used.returncode, 0, used.stdout + used.stderr)
+        self.assertFalse(elf.exists())
+        self.assertEqual(self.provenance()["profile_image"], "prebuilt:" + key)
+        self.assertEqual(len(self.pio_builds()), 3)
+
     def test_elf_accepts_only_its_own_checkout_env_and_flags(self):
         self.assertEqual(self.profile("--build-only").returncode, 0)
         elf = self.cache / self.provenance()["profile_image"].split(":", 1)[1] / "firmware.elf"

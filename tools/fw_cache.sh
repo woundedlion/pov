@@ -33,6 +33,7 @@ HS_FW_KEY=""
 HS_FW_MATERIAL=""
 HS_FW_ENTRY=""
 HS_FW_IMAGE=""
+HS_FW_STAGE=""
 
 hs_fw_cache_root() {
   if [ -n "${HS_FW_CACHE_DIR:-}" ]; then
@@ -187,6 +188,31 @@ hs_fw_cache_check_entry() {
     actual=$(sha256sum "$entry/firmware.$ext" 2>/dev/null | cut -d' ' -f1) || return 1
     [ -n "$recorded" ] && [ "$recorded" = "$actual" ] || return 1
   done
+}
+
+hs_fw_stage_image() {
+  local src=$1 env=$2 key=$3 dest
+  if [ -z "$HS_FW_STAGE" ]; then
+    mkdir -p .pio || return 1
+    HS_FW_STAGE=$(mktemp -d .pio/hs-stage.XXXXXX) || return 1
+  fi
+  dest=$(mktemp -d "$HS_FW_STAGE/image.XXXXXX") || return 1
+  cp "$src/meta" "$src/build.log" "$src/firmware.elf" "$src/firmware.hex" "$dest/" || return 1
+  if hs_fw_needs_map "$env"; then
+    cp "$src/firmware.map" "$dest/" || return 1
+  fi
+  if [ -f "$src/envdump.txt" ]; then
+    cp "$src/envdump.txt" "$dest/" || return 1
+  fi
+  hs_fw_cache_check_entry "$dest" "$key" "$env" || {
+    echo "fw_cache: $env image changed while staging" >&2
+    return 1
+  }
+  HS_FW_IMAGE=$dest
+}
+
+hs_fw_stage_cleanup() {
+  [ -z "$HS_FW_STAGE" ] || rm -rf -- "$HS_FW_STAGE"
 }
 
 # Sets HS_FW_KEY; on a hit sets HS_FW_ENTRY. rc 0 hit, 1 miss, 3 uncommitted,

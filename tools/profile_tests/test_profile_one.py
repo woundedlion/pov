@@ -273,7 +273,7 @@ class ProfileTreeLock(unittest.TestCase):
             cache.mkdir()
             (cache / 'large-build').write_text('artifact')
             script = ('. "$2"\nset -e\n' + shell_function('cleanup')
-                      + 'hs_device_release() { :; }; _hs_break_lock() { return 1; }\n'
+                      + 'hs_device_release() { :; }; hs_fw_stage_cleanup() { :; }; _hs_break_lock() { return 1; }\n'
                       + 'TREE_LOCK=unused; TREE_TOKEN=old; RETRY_CACHE=$1; cleanup\n')
             result = subprocess.run(['bash', '-c', script, 'cleanup-test', cache.as_posix(),
                                      (REPO / 'tools/device_lock.sh').as_posix()],
@@ -566,7 +566,7 @@ class BuildBeforeDeviceClaim(unittest.TestCase):
         script = (
             "set -euo pipefail\n"
             "MODE=capture; EFFECT=Fx; ENV=profile; SECONDS_ARG=20; OUT=/dev/null\n"
-            "HS_FW_IMAGE=unused; attempts=0\n"
+            "HS_FW_IMAGE=unused; HS_FW_ENTRY=; PREBUILT=; attempts=0\n"
             "build_and_attest() { echo event:build; "
             + ("return 7;" if fail_build else ":;") + " }\n"
             "hs_fw_cache_build() { build_and_attest; }\n"
@@ -580,6 +580,34 @@ class BuildBeforeDeviceClaim(unittest.TestCase):
         )
         return subprocess.run(["bash", "-c", script], capture_output=True,
                               text=True, env=isolated_env())
+
+    def test_upload_survives_eviction_during_claim(self):
+        source = (REPO / "tools/upload_one.sh").read_text(encoding="utf-8")
+        flow = source[source.index("acquire_tree_lock ||"):]
+        with tempfile.TemporaryDirectory() as directory:
+            entry = Path(directory) / "cache"
+            entry.mkdir()
+            meta = "key fixture\n"
+            for ext in ("elf", "hex"):
+                data = ext.encode()
+                (entry / f"firmware.{ext}").write_bytes(data)
+                meta += f"{ext}_sha256 {hashlib.sha256(data).hexdigest()}\n"
+            (entry / "meta").write_bytes(meta.encode())
+            (entry / "build.log").touch()
+            (entry / "firmware.map").touch()
+            script = (
+                'set -euo pipefail\n. "$1"\nENV=profile\n'
+                'acquire_tree_lock() { :; }\n'
+                'hs_fw_cache_build() { HS_FW_ENTRY=cache; HS_FW_IMAGE=cache; HS_FW_KEY=fixture; }\n'
+                'hs_device_acquire() { mv cache evicted; }\n'
+                'hs_teensy_flash() { cat "$1/firmware.hex"; }\n'
+                + flow
+            )
+            result = subprocess.run(
+                ["bash", "-c", script, "upload-test", (REPO / "tools/fw_cache.sh").as_posix()],
+                cwd=directory, capture_output=True, text=True, env=isolated_env())
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(result.stdout, "hex")
 
     def test_build_precedes_claim_and_retry_rebuilds(self):
         for upload in (False, True):

@@ -308,13 +308,14 @@ obtain_image() {
   if [ "$env" = "$ENV" ] && [ -n "$FW_REBUILD" ]; then
     hs_fw_cache_key "$env" || rc=$?
   elif hs_fw_cache_lookup "$env"; then
-    cp "$HS_FW_ENTRY/build.log" "$log"
-    if [ -f "$HS_FW_ENTRY/envdump.txt" ]; then
-      cp "$HS_FW_ENTRY/envdump.txt" "$dump"
+    hs_fw_stage_image "$HS_FW_ENTRY" "$env" "$HS_FW_KEY"
+    cp "$HS_FW_IMAGE/build.log" "$log"
+    if [ -f "$HS_FW_IMAGE/envdump.txt" ]; then
+      cp "$HS_FW_IMAGE/envdump.txt" "$dump"
     else
       envdump "$env" "$dump"
     fi
-    IMAGE_DIR=$HS_FW_ENTRY
+    IMAGE_DIR=$HS_FW_IMAGE
     IMAGE_SOURCE=cache:$HS_FW_KEY
     echo "fw_cache: $env reused $HS_FW_ENTRY"
     return 0
@@ -327,7 +328,6 @@ obtain_image() {
   IMAGE_DIR=$(hs_fw_build_dir)/$env
   IMAGE_SOURCE=built
   if [ "$rc" != 3 ] && hs_fw_cache_store "$env" "$IMAGE_DIR" "$log" "$dump" "$FW_REBUILD"; then
-    IMAGE_DIR=$HS_FW_ENTRY
     IMAGE_SOURCE=built:$HS_FW_KEY
   fi
 }
@@ -346,7 +346,8 @@ prebuilt_image() {
     echo "PROFILE PROVENANCE FAIL: $PREBUILT is not a cached $ENV image of this committed checkout with flags '$PLATFORMIO_BUILD_FLAGS'"
     return 1
   fi
-  entry=$(dirname "$PREBUILT")
+  hs_fw_stage_image "$(dirname "$PREBUILT")" "$ENV" "$HS_FW_KEY"
+  entry=$HS_FW_IMAGE
   cp "$entry/build.log" "$PROFILE_BUILD_LOG"
   if [ -f "$entry/envdump.txt" ]; then
     cp "$entry/envdump.txt" "$PROFILE_ENVDUMP"
@@ -377,15 +378,21 @@ prune_artifacts() {
 }
 
 build_and_attest() {
-  local phantasm_source
+  local phantasm_source prebuilt_dir prebuilt_source
   mkdir -p "$ATTEST_DIR"
   _hs_resolve_python
+  if [ -n "$PREBUILT" ]; then
+    prebuilt_image
+    prebuilt_dir=$IMAGE_DIR
+    prebuilt_source=$IMAGE_SOURCE
+  fi
   PLATFORMIO_BUILD_FLAGS='' obtain_image phantasm "$PHANTASM_ENVDUMP" "$PHANTASM_BUILD_LOG"
   phantasm_source=$IMAGE_SOURCE
   cp "$IMAGE_DIR/firmware.elf" "$PHANTASM_ELF"
   cp "$IMAGE_DIR/firmware.map" "$PHANTASM_MAP"
   if [ -n "$PREBUILT" ]; then
-    prebuilt_image
+    IMAGE_DIR=$prebuilt_dir
+    IMAGE_SOURCE=$prebuilt_source
   else
     obtain_image "$ENV" "$PROFILE_ENVDUMP" "$PROFILE_BUILD_LOG"
   fi
@@ -450,7 +457,6 @@ FW_REBUILD=""
 # A --elf image is reflashed as is; otherwise the profile image is rebuilt
 # clean and replaces its cache entry.
 prepare_retry() {
-  [ -z "$PREBUILT" ] || return 0
   rm -rf "$(hs_fw_build_dir)/${ENV:?}"
   RETRY_CACHE=$(mktemp -d "${TMPDIR:-/tmp}/hs-profile-cache.XXXXXX")
   export CCACHE_DISABLE=1
@@ -460,6 +466,7 @@ prepare_retry() {
 
 cleanup() {
   hs_device_release
+  hs_fw_stage_cleanup
   hs_tree_release
   [ -z "$RETRY_CACHE" ] || rm -rf "$RETRY_CACHE"
 }
@@ -571,11 +578,13 @@ hs_device_acquire "$EFFECT" "$ENV" $((SECONDS_ARG * 2 + 900)) || exit $?
 
 capture
 if ! verify; then
-  echo ">>> verify failed; wiping the $ENV build and retrying with an isolated cache"
-  prepare_retry
-  build_and_attest
+  echo ">>> verify failed; retrying capture"
+  if [ -z "$PREBUILT" ]; then
+    prepare_retry
+    build_and_attest
+  fi
   capture
-  verify || { echo "FAILED after clean rebuild: $OUT"; exit 1; }
+  verify || { echo "FAILED after retry: $OUT"; exit 1; }
 fi
 NWIN=$(grep -c "=== profile $EFFECT " "$OUT")
 # grep -c prints 0 and exits 1 on no match; a `||` fallback would append.
