@@ -325,12 +325,10 @@ public:
     WindowPieces pair;
     for (int arm = 0; arm < 2; ++arm) {
       const int x = c + arm * (W / 2);
-      for (int i = 0; i < pieces.count; ++i)
-        if (x >= pieces.lo[i] && x < pieces.hi[i]) {
-          pair.lo[pair.count] = x;
-          pair.hi[pair.count++] = x + 1;
-          break;
-        }
+      if (pieces_hold(pieces, x)) {
+        pair.lo[pair.count] = x;
+        pair.hi[pair.count++] = x + 1;
+      }
     }
     return pair;
   }
@@ -515,12 +513,6 @@ public:
     const auto &cr = source_clip<W, H>(pipeline, canvas);
     const WindowPieces clip =
         window_pieces<W>(cr.x_clip(), canvas.time_window());
-    const auto admits = [&](int column) HS_HOT_INLINE {
-      for (int r = 0; r < clip.count; ++r)
-        if (column >= clip.lo[r] && column < clip.hi[r])
-          return true;
-      return false;
-    };
     const Scan::SweepWedge wedge =
         Scan::SweepWedge::of(sweep, SWEEP_ROW_REACH<W> + time.sweep_arc);
     constexpr bool TIMED_SHADER =
@@ -529,8 +521,8 @@ public:
     SDF::DistanceResult res;
     Fragment frag;
     for (int x = 0; x < W / 2; ++x) {
-      const int arms =
-          wedge.arms(time.azimuth[x], admits(x), admits(x + W / 2));
+      const int arms = wedge.arms(time.azimuth[x], pieces_hold(clip, x),
+                                  pieces_hold(clip, x + W / 2));
       if (!arms)
         continue;
 #if HS_ENABLE_TEST_HOOKS
