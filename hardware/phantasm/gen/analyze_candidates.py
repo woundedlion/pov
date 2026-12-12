@@ -149,11 +149,11 @@ def run_drc(pcb_path):
 
 
 def analyze(path):
-    with open(path, encoding="utf-8") as fh:
-        try:
+    try:
+        with open(path, encoding="utf-8") as fh:
             root = sexp.parse_one(fh.read())
-        except ValueError as error:
-            raise ValueError(f"{path}: {error}") from error
+    except (OSError, ValueError) as error:
+        raise ValueError(f"{path}: {error}") from error
     title = F(root, "title_block")
     revision = field(title[0], "rev") if title else None
     if not revision:
@@ -306,7 +306,8 @@ def candidate_board(path):
         if os.path.isfile(path):
             return path
         raise ValueError(f"candidate board not found: {path}")
-    matches = glob.glob(os.path.join(glob.escape(path), "*.kicad_pcb"))
+    pattern = os.path.join(glob.escape(path), "*.kicad_pcb")
+    matches = [board for board in glob.glob(pattern) if os.path.isfile(board)]
     if len(matches) != 1:
         raise ValueError(
             f"candidate folder must contain exactly one .kicad_pcb file: "

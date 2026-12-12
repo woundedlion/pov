@@ -49,6 +49,21 @@ class CandidateBoardTests(unittest.TestCase):
                     self.assertIn(f"{board}: expected one document, found {count}",
                                   errors.getvalue())
 
+    def test_directory_with_board_suffix_is_not_a_board(self):
+        with tempfile.TemporaryDirectory() as directory:
+            Path(directory, "board.kicad_pcb").mkdir()
+            with self.assertRaisesRegex(ValueError, "0 found"):
+                analyze_candidates.candidate_board(directory)
+
+    def test_cli_reports_unreadable_board(self):
+        with tempfile.TemporaryDirectory() as directory:
+            board = Path(directory, "board.kicad_pcb")
+            board.touch()
+            with mock.patch("builtins.open", side_effect=PermissionError("denied")), \
+                    contextlib.redirect_stderr(io.StringIO()) as errors:
+                self.assertEqual(analyze_candidates.main([directory]), 1)
+            self.assertIn(f"{board}: denied", errors.getvalue())
+
     def test_rejects_missing_board(self):
         with tempfile.TemporaryDirectory() as directory:
             with self.assertRaisesRegex(ValueError, "0 found"):
