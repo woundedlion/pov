@@ -684,6 +684,13 @@ inline void test_palette_rgb_midpoint_only_storage() {
         a.nodes[time * PaletteLabLut::VALUES + value] = {
             .5f + frame * .0002f + (time - 1) * .001f, .04f + value * .0001f,
             .03f};
+    if (frame == 1) {
+      a = full_bases[previous];
+      HS_EXPECT_FALSE(generic[previous].masks[1].requires_direct(0, 0));
+      HS_EXPECT_FALSE(compact[previous].masks[0].requires_direct(0, 0));
+      generic[previous].masks[1].mark_cell(0, 0);
+      compact[previous].masks[0].mark_cell(0, 0);
+    }
     small_bases[slot] = a;
     generic[slot].bake(a, frame ? &full_bases[previous] : nullptr,
                        frame ? &generic[previous] : nullptr);
@@ -702,6 +709,10 @@ inline void test_palette_rgb_midpoint_only_storage() {
                              sizeof(generic[slot].baked_midpoint)),
                  0);
     const auto x = a.view(.3f), y = b.view(.3f);
+    HS_EXPECT_TRUE(y.rgb_mask_low == &compact[slot].masks[0]);
+    HS_EXPECT_EQ(compact[slot].masks[0].bits, generic[slot].masks[1].bits);
+    if (frame == 1)
+      HS_EXPECT_TRUE(compact[slot].masks[0].requires_direct(0, 0));
     HS_EXPECT_TRUE(y.rgb_low == compact[slot].nodes.data() &&
                    y.rgb_high == y.rgb_low);
     HS_EXPECT_EQ(PaletteRgbHueLut::sample(x, .37f, .89f),

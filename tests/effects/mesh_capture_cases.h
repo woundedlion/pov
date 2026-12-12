@@ -197,7 +197,8 @@ inline size_t replay_islamicstars_profile(size_t preset, float trans_speed,
   Scan::MeshCaptureCounters window;
   size_t deformations = 0;
   [[maybe_unused]] size_t probes = 0;
-  for (int frame = 1; frame <= frames; ++frame) {
+  for (int i = 0; i < frames; ++i) {
+    const int frame = i + 1;
     if (frame == 1)
       effect.set_clip(0, H / 2, 0, W);
     else

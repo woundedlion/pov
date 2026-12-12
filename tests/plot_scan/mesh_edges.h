@@ -101,8 +101,30 @@ inline void test_four_regular_and_medial_edge_extraction() {
   }
   Plot::Mesh::extract_medial_edges(mesh, unique, medial);
   HS_EXPECT_SIZE_OR_RETURN(medial, mesh.faces.size());
+  using Pair = std::pair<size_t, size_t>;
+  std::vector<Pair> expected, actual;
+  const auto source_index = [&](uint16_t a, uint16_t b) {
+    for (size_t i = 0; i < unique.size(); ++i)
+      if ((unique[i].u == a && unique[i].v == b) ||
+          (unique[i].u == b && unique[i].v == a))
+        return i;
+    return unique.size();
+  };
+  size_t offset = 0;
+  for (size_t face = 0; face < mesh.get_face_counts_size(); ++face) {
+    const auto *vertices = mesh.get_faces_data() + offset;
+    const size_t count = mesh.get_face_counts_data()[face];
+    for (size_t i = 0; i < count; ++i) {
+      const auto a =
+          source_index(vertices[i], vertices[(i + count - 1) % count]);
+      const auto b = source_index(vertices[i], vertices[(i + 1) % count]);
+      expected.emplace_back(std::min(a, b), std::max(a, b));
+    }
+    offset += count;
+  }
   std::vector<int> incidence(unique.size(), 0);
   for (const auto &edge : medial) {
+    actual.emplace_back(std::min(edge.u, edge.v), std::max(edge.u, edge.v));
     HS_EXPECT_LT(edge.u, unique.size());
     HS_EXPECT_LT(edge.v, unique.size());
     HS_EXPECT_NE(edge.u, edge.v);
@@ -114,6 +136,9 @@ inline void test_four_regular_and_medial_edge_extraction() {
     ++incidence[edge.u];
     ++incidence[edge.v];
   }
+  std::sort(expected.begin(), expected.end());
+  std::sort(actual.begin(), actual.end());
+  HS_EXPECT_TRUE(actual == expected);
   for (const int count : incidence)
     HS_EXPECT_EQ(count, 4);
 }

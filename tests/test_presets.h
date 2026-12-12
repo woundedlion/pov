@@ -448,7 +448,7 @@ inline void test_timeline_clear_releases_fade() {
   effect.clear_timeline();
   HS_EXPECT_FALSE(effect.active());
   HS_EXPECT_EQ(effect.opacity, 1.0f);
-  HS_EXPECT_EQ(effect.notifications.size(), notifications + 1);
+  HS_EXPECT_SIZE_OR_RETURN(effect.notifications, notifications + 1);
   const auto &notification = effect.notifications.back();
   HS_EXPECT_EQ(notification.change.from, size_t{1});
   HS_EXPECT_EQ(notification.change.to, size_t{0});

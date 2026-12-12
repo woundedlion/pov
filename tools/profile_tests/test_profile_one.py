@@ -644,7 +644,7 @@ class CaptureConnectWindow(unittest.TestCase):
 
 class ProfileConfigVerification(unittest.TestCase):
     def test_retry_uses_an_isolated_cache(self):
-        with tempfile.TemporaryDirectory() as directory:
+        with tempfile.TemporaryDirectory(prefix="profile retry ") as directory:
             root = Path(directory)
             shared = root / ".pio" / "build_cache"
             env_build = root / ".pio" / "build" / "profile"
@@ -657,8 +657,8 @@ class ProfileConfigVerification(unittest.TestCase):
                 f"{shell_function('prepare_retry')}\n"
                 "hs_fw_build_dir() { echo .pio/build; }\n"
                 "ENV=profile\n"
-                f"TMPDIR={root.as_posix()}\n"
-                f"cd {root.as_posix()}\n"
+                f"TMPDIR={shlex.quote(root.as_posix())}\n"
+                f"cd {shlex.quote(root.as_posix())}\n"
                 "prepare_retry\n"
                 'test ! -e .pio/build/profile/stale\n'
                 'test -e .pio/build_cache/sentinel\n'

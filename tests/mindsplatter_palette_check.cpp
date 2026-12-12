@@ -77,7 +77,7 @@ int main() {
     }
   }
 
-  const long long mean_milli = channels ? (delta_sum * 1000) / channels : 0;
+  const double mean_milli = channels ? (delta_sum * 1000.0) / channels : 0.0;
   if (worst > MAX_CHANNEL_DELTA) {
     std::printf("mindsplatter palette bank: entry [%d][%d] is off by %d "
                 "channel units (tolerance %d) — "
@@ -90,7 +90,7 @@ int main() {
   }
   if (delta_sum * 1000 > MAX_MEAN_DELTA_MILLI * channels) {
     std::printf(
-        "mindsplatter palette bank: mean channel delta %lld/1000 units "
+        "mindsplatter palette bank: mean channel delta %.4f/1000 units "
         "exceeds %lld/1000 — the bank has drifted as a whole, which the "
         "per-entry band and the form gate both let through; regenerate with: "
         "cmake --build --preset tests --target "
@@ -99,7 +99,7 @@ int main() {
     return 1;
   }
   std::printf("mindsplatter palette bank: %d entries re-derived, worst channel "
-              "delta %d of %d, mean %lld/1000 of %lld/1000\n",
+              "delta %d of %d, mean %.4f/1000 of %lld/1000\n",
               MINDSPLATTER_PALETTE_COUNT * MINDSPLATTER_PALETTE_LUT_SIZE, worst,
               MAX_CHANNEL_DELTA, mean_milli, MAX_MEAN_DELTA_MILLI);
   return 0;

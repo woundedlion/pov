@@ -207,6 +207,13 @@ class NewGuardsNeedACase(unittest.TestCase):
     def test_audit_check_needs_no_case(self):
         self.assertEqual(self.missing({"core/guard.h": self.GUARD.replace("HS_CHECK", "HS_AUDIT_CHECK")}), [])
 
+    def test_promoting_an_audit_guard_needs_a_case(self):
+        self.base = self.commit({"core/guard.h": self.GUARD.replace("HS_CHECK", "HS_AUDIT_CHECK")})
+        self.assertEqual(self.missing({"core/guard.h": self.GUARD}),
+                         ["core/guard.h:1: (value > 0) probe: positive"])
+        self.assertEqual(self.missing({"tests/test_death.h": '#include "tests/death/registry.hpp"\n',
+                                       "tests/death/registry.hpp": self.PIN}), [])
+
     def test_reworded_guard_counts_as_new(self):
         self.base = self.commit({"core/guard.h": self.GUARD})
         self.assertEqual(len(self.missing({"core/guard.h": self.GUARD.replace("positive", "above zero")})), 1)

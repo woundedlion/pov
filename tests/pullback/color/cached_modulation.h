@@ -867,8 +867,12 @@ inline void test_pullback_prepared_cube_pair() {
   auto &a = cubes.previous;
   auto &b = cubes.current;
   std::array<float, Pattern::SphereLutView::SIZE> linear;
-  std::copy(cubes.current_cube.begin(), cubes.current_cube.end(),
-            linear.begin());
+  for (size_t i = 0; i < linear.size(); ++i)
+    linear[i] = 0.5f * cubes.current_cube[i] + 31.25f;
+  const auto probe = Pattern::SphereDirection::from_unit(math::Y_AXIS);
+  const float byte_sample = Modulation::sample(b, probe);
+  b.cube.linear_data = linear.data();
+  HS_EXPECT_TRUE(Modulation::sample(b, probe) != byte_sample);
   TemporalPalettes<> palettes;
   palettes.bake(CoordinatePalette{0.2f},
                 ConstantPalette{Color4(Pixel(32000, 44000, 13000), 0.8f)});
@@ -889,6 +893,13 @@ inline void test_pullback_prepared_cube_pair() {
       for (int x = -3; x <= 3; ++x) {
         const FieldSample field{0.13f, 0.47f, math::Vector(x, 0.7f, -1.0f),
                                 0.3f};
+        const auto dir = Pattern::SphereDirection::admit(field.sphere);
+        for (const auto &pair :
+             {Color::sample_fused_scalars<false>(field, prepared),
+              Color::sample_fused_scalars<false>(field, dynamic)}) {
+          HS_EXPECT_EQ(pair.first, Modulation::sample(a, dir));
+          HS_EXPECT_EQ(pair.second, Modulation::sample(b, dir));
+        }
         const auto expected = Policy::apply_fused_modulation(
             field, frame, palette, dynamic, fraction);
         const auto actual = Policy::apply_fused_modulation(
@@ -1243,8 +1254,12 @@ inline void test_pullback_modulation_paired_samples() {
   auto &previous = cubes.previous;
   auto &current = cubes.current;
   std::array<float, Pattern::SphereLutView::SIZE> linear_cube;
-  std::copy(cubes.current_cube.begin(), cubes.current_cube.end(),
-            linear_cube.begin());
+  for (size_t i = 0; i < linear_cube.size(); ++i)
+    linear_cube[i] = 0.5f * cubes.current_cube[i] + 31.25f;
+  const auto probe = Pattern::SphereDirection::from_unit(math::Y_AXIS);
+  const float byte_sample = Modulation::sample(current, probe);
+  current.cube.linear_data = linear_cube.data();
+  HS_EXPECT_TRUE(Modulation::sample(current, probe) != byte_sample);
   for (bool floats : {false, true}) {
     current.cube.linear_data = floats ? linear_cube.data() : nullptr;
     for (int x = -3; x <= 3; ++x)

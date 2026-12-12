@@ -38,6 +38,8 @@ inline void test_chamber_noise_cache_bake_lifetime() {
   auto a = cache.prepare(source.prepare(config, clock), math::Quaternion());
   HS_EXPECT_TRUE(a.patch != nullptr);
   HS_EXPECT_FALSE(source.prepared.cube.active);
+  if (!a.patch)
+    return;
   const auto saved_a = patch_of(a)->values;
   for (int y : {0, Patch::V_STEPS / 3, Patch::V_STEPS - 1})
     for (int x : {0, Patch::U_STEPS / 2, Patch::U_STEPS - 1}) {
@@ -59,10 +61,15 @@ inline void test_chamber_noise_cache_bake_lifetime() {
   auto b = cache.prepare(source.prepare(config, clock), math::Quaternion());
   HS_EXPECT_TRUE(a.patch != b.patch);
   HS_EXPECT_TRUE(patch_of(a)->values == saved_a);
+  HS_EXPECT_TRUE(b.patch != nullptr);
+  if (!b.patch)
+    return;
   const auto saved_b = patch_of(b)->values;
   clock.phase.phase_turns = .0003f;
   auto c = cache.prepare(source.prepare(config, clock), math::Quaternion());
   HS_EXPECT_TRUE(c.patch == a.patch);
+  if (!c.patch)
+    return;
   HS_EXPECT_TRUE(patch_of(b)->values == saved_b);
   HS_EXPECT_FALSE(patch_of(a)->matches(first_source, math::Quaternion()));
   auto changed_projection = math::Quaternion(1.0f, 0.0f, .01f, 0.0f);
@@ -91,6 +98,8 @@ inline void test_chamber_noise_cache_admission() {
   const auto first =
       cache.prepare(source.prepare(config, clock), math::Quaternion());
   HS_EXPECT_TRUE(first.patch != nullptr);
+  if (!first.patch)
+    return;
   const auto values = patch_of(first)->values;
   const uint8_t slot = cache.slot;
   for (int change = 0; change < 4; ++change) {
@@ -221,6 +230,9 @@ struct ChamberNoiseEndpointFixture : FreshGlobals {
     to.resources.template get<"modulation">().phase_noise_current = b;
     auto *ap = const_cast<Patch *>(patch_of(a));
     auto *bp = const_cast<Patch *>(patch_of(b));
+    HS_EXPECT_TRUE(ap && bp);
+    if (!ap || !bp)
+      return;
     for (int y = 0; y < Patch::V_STEPS; ++y)
       for (int x = 0; x < Patch::U_STEPS; ++x) {
         const int i = y * Patch::U_STEPS + x;
@@ -507,15 +519,23 @@ inline void test_chamber_noise_cache_runtime_history() {
   const auto a =
       first.resources.template get<"modulation">().phase_noise_current;
   HS_EXPECT_TRUE(a.patch != nullptr);
+  if (!a.patch)
+    return;
   const auto saved_a = patch_of(a)->values;
-  const auto first_source =
-      *first.resources.template get<"modulation">().modulation;
+  const auto *source = first.resources.template get<"modulation">().modulation;
+  HS_EXPECT_TRUE(source != nullptr);
+  if (!source)
+    return;
+  const auto first_source = *source;
   draw_pinned_frame(effect, 1);
   const auto second = ComposedFrameWhiteBox::current_frame(effect);
   const auto b =
       second.resources.template get<"modulation">().phase_noise_current;
   HS_EXPECT_TRUE(a.patch != b.patch);
   HS_EXPECT_TRUE(patch_of(a)->values == saved_a);
+  HS_EXPECT_TRUE(b.patch != nullptr);
+  if (!b.patch)
+    return;
   const auto saved_b = patch_of(b)->values;
   const auto same = ComposedFrameWhiteBox::frame(effect);
   HS_EXPECT_TRUE(
@@ -524,9 +544,10 @@ inline void test_chamber_noise_cache_runtime_history() {
   draw_pinned_frame(effect, 2);
   HS_EXPECT_TRUE(patch_of(b)->values == saved_b);
   HS_EXPECT_FALSE(patch_of(a)->matches(first_source, a.projection));
-  HS_EXPECT_FALSE(ComposedFrameWhiteBox::current_frame(effect)
-                      .resources.template get<"modulation">()
-                      .modulation->cube.active);
+  const auto *current = ComposedFrameWhiteBox::current_frame(effect)
+                            .resources.template get<"modulation">()
+                            .modulation;
+  HS_EXPECT_TRUE(current && !current->cube.active);
   const auto before_static_a = patch_of(a)->values;
   const auto before_static_b = patch_of(b)->values;
   Spacetime::set_flat_surface(true);
@@ -594,7 +615,7 @@ float chamber_noise_error(Fold fold,
       const float direct =
           direct_noise_scalar(noise, sphere, config.noise.scale,
                               math::noise_sphere_loop_offset(phase));
-      worst = fmaxf(worst, fabsf(cached - direct));
+      worst = fold_worst(worst, fabsf(cached - direct));
     }
   }
   return worst;
@@ -766,7 +787,9 @@ inline std::vector<Pixel> render_noise_probe(bool &cached, bool &table) {
     const auto &resource = frame.resources.template get<"modulation">();
     if constexpr (requires { resource.phase_noise_current; })
       cached = resource.phase_noise_current.patch != nullptr;
-    table = resource.modulation->immutable_table != nullptr;
+    HS_EXPECT_TRUE(resource.modulation != nullptr);
+    table =
+        resource.modulation && resource.modulation->immutable_table != nullptr;
   });
 }
 

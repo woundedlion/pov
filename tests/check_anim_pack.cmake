@@ -21,6 +21,8 @@ if(DEFINED FIXTURE_DIR)
       "class Missing final : public AnimationBase<Missing> {}"
       "class Missing : public AnimationBase<Missing>, public Other<int> {}"
       "class Missing final : public AnimationBase<Missing>, public Other<int> {}"
+      "class Missing : public AnimationBase<Animation::Missing> {}"
+      "template <typename Derived, int N> class Root : public AnimationBase<Derived> {}\; class Missing : public Root<::Animation::Missing, 3> {}"
       "struct Missing : AnimationBase<Missing> {}"
       "class Missing : public Mixin<int>, public AnimationBase<Missing> {}"
       "template <typename Derived, int N> class Root : public AnimationBase<Derived> {}\; class Missing : public Root<Missing, 3> {}"
@@ -98,6 +100,7 @@ while(_changed)
       endif()
       string(REGEX REPLACE "^[^<]*<(.*)>$" "\\1" _arg "${_base_decl}")
       string(STRIP "${_arg}" _arg)
+      string(REGEX REPLACE "^(::)?Animation::[ \t\r\n]*" "" _arg "${_arg}")
       string(REGEX REPLACE "^([A-Za-z0-9_]+([ \t\r\n]*<[^<>]*>)?)[ \t\r\n]*,.*$"
         "\\1" _arg "${_arg}")
       if(_arg STREQUAL "${_name}")

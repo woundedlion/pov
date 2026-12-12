@@ -230,11 +230,12 @@ inline void test_ring_rasterize_empty_clip_draws_nothing() {
   hs_test::StubEffect fx(W, H);
   Pipeline<W, H> pipe;
 
-  fx.set_clip(30, 30, 0, W);
+  const int row = static_cast<int>(math::phi_to_y<H>(math::PI_F * .25f) + .5f);
   fx.set_margin(0);
 
   size_t shader_calls = 0;
-  {
+  const auto draw = [&](int rows) {
+    fx.set_clip(row, row + rows, 0, W);
     Canvas c(fx);
     math::Basis basis = math::make_basis(math::Quaternion(), math::Y_AXIS);
     Scan::Ring::draw<W, H, false>(pipe, c, Render::Ring(basis, 0.5f), 0.4f,
@@ -243,12 +244,15 @@ inline void test_ring_rasterize_empty_clip_draws_nothing() {
                                     f.color = Color4(Pixel(60000, 60000, 60000),
                                                      1.0f);
                                   });
-  }
+  };
+  draw(0);
   HS_EXPECT_EQ(shader_calls, size_t{0});
   fx.advance_display();
 
   const size_t plotted = count_lit_region<W, H>(fx);
   HS_EXPECT_EQ(plotted, (size_t)0);
+  draw(1);
+  HS_EXPECT_GT(shader_calls, size_t{0});
 }
 
 /**
@@ -515,7 +519,7 @@ inline void test_distorted_ring_stack_matches_sequential() {
 inline void test_distorted_ring_stack_empty_clip_skips_table() {
   constexpr int W = 64, H = 48;
   hs_test::StubEffect effect(W, H);
-  effect.set_clip(30, 30, 0, W);
+  const int row = static_cast<int>(math::phi_to_y<H>(math::PI_F * .5f) + .5f);
   effect.set_margin(0);
   Pipeline<W, H> pipeline;
   const auto basis = math::make_basis(math::Quaternion(), math::Y_AXIS);
@@ -526,17 +530,26 @@ inline void test_distorted_ring_stack_empty_clip_skips_table() {
   for (auto &cell : table.cells)
     cell = {17, 23};
   int shaded = 0;
-  {
+  const auto draw = [&](int rows) {
+    effect.set_clip(row, row + rows, 0, W);
     Canvas canvas(effect);
     Scan::DistortedRingStack::draw<W, H>(
         pipeline, canvas, 1, &ring, SLOTS, 1, table,
         [&](int, const math::Vector &, Fragment &) { ++shaded; });
-  }
+  };
+  draw(0);
   HS_EXPECT_EQ(shaded, 0);
   for (const auto &cell : table.cells) {
     HS_EXPECT_EQ(cell.lo, 17);
     HS_EXPECT_EQ(cell.hi, 23);
   }
+  effect.advance_display();
+  draw(1);
+  HS_EXPECT_GT(shaded, 0);
+  bool built = false;
+  for (const auto &cell : table.cells)
+    built |= cell.lo != 17 || cell.hi != 23;
+  HS_EXPECT_TRUE(built);
 }
 
 /**

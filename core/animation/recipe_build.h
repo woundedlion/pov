@@ -91,7 +91,7 @@ protected:
   int prepared_openings = 0; /**< Opening bridges prepared before completion. */
   int prepared_duals = 0; /**< Closing endpoints prepared before completion. */
   int prepared_bookends = 0; /**< Closing classes prepared before completion. */
-  int dual_bridges_built = 0; /**< DUAL bridges scheduled. */
+  int dual_bridges_built = 0; /**< DUAL bridges completed. */
 #endif
   int build_macro_sweep_frames = SWEEP_LEG_FRAMES; /**< Truncate leg of a smooth
                                                        kis/needle macro. */
@@ -477,6 +477,9 @@ protected:
       schedule_dual_untruncate();
       break;
     case BuildContinuation::DUAL_DONE:
+#if HS_ENABLE_TEST_HOOKS
+      ++dual_bridges_built;
+#endif
       continue_build(dual_bridge_done);
       break;
     case BuildContinuation::DT_AFTER_TRUNCATE:
@@ -602,9 +605,6 @@ protected:
                  done == BuildContinuation::DTD_AFTER_BRIDGE2,
              "RecipeBuild: invalid dual bridge continuation");
     dual_bridge_done = done;
-#if HS_ENABLE_TEST_HOOKS
-    ++dual_bridges_built;
-#endif
     ScratchScope handoff_guard(scratch_arena_a);
     Animation::OpLeg::PaletteHandoff handoff = seed_handoff(scratch_arena_a);
     const int frames = dual_sub_frames(0);

@@ -40,23 +40,37 @@ constexpr size_t CONTROL_BYTES = 65536;
 // (phantasm.regions.ram1.free_min_bytes in tools/teensy_budgets.json).
 constexpr size_t BUDGET_BYTES = HS_DEVICE_STACK_FLOOR_BYTES;
 
-volatile uint8_t *g_lo;
+uintptr_t g_lo;
 static_assert(HS_EFFECT_COUNT > 0);
 int g_unmeasured = 0;
 int g_overran = 0;
 
 // Paint value for a byte, keyed to its address so an incidental workload byte
 // matches only ~1/256 of the time.
-inline uint8_t paint_byte(const volatile uint8_t *a) {
-  uintptr_t x = reinterpret_cast<uintptr_t>(a);
+inline uint8_t paint_byte(uintptr_t x) {
   return static_cast<uint8_t>((x ^ (x >> 7)) * 0x2Bu + 0xA5u);
 }
 
+// Native stack inspection below SP, outside C++ object lifetimes.
+inline uint8_t stack_byte(uintptr_t address) {
+#if defined(__x86_64__)
+  uint8_t value;
+  asm volatile("movb (%1), %0" : "=q"(value) : "r"(address) : "memory");
+  return value;
+#elif defined(__aarch64__)
+  unsigned value;
+  asm volatile("ldrb %w0, [%1]" : "=r"(value) : "r"(address) : "memory");
+  return static_cast<uint8_t>(value);
+#else
+#error "stack_measure requires a native stack-byte reader for this architecture"
+#endif
+}
+
 // Bytes of a WIN-sized window that no longer hold their paint value.
-inline size_t mismatch(const uint8_t *p) {
+inline size_t mismatch(uintptr_t p) {
   size_t m = 0;
   for (size_t i = 0; i < WIN; ++i)
-    if (p[i] != paint_byte(p + i))
+    if (stack_byte(p + i) != paint_byte(p + i))
       ++m;
   return m;
 }
@@ -66,8 +80,8 @@ inline size_t mismatch(const uint8_t *p) {
 __attribute__((noinline)) void paint(int chunks) {
   volatile uint8_t buf[CHUNK];
   for (int i = 0; i < CHUNK; ++i)
-    buf[i] = paint_byte(&buf[i]);
-  uint8_t *lo = const_cast<uint8_t *>(buf);
+    buf[i] = paint_byte(reinterpret_cast<uintptr_t>(&buf[i]));
+  const uintptr_t lo = reinterpret_cast<uintptr_t>(buf);
   if (!g_lo || lo < g_lo)
     g_lo = lo;
   if (chunks > 1)
@@ -99,16 +113,25 @@ template <typename EffectT> __attribute__((noinline)) void run_effect() {
   delete effect;
 }
 
-template <typename EffectT> size_t measure(const char *name) {
-  g_lo = nullptr;
+constexpr size_t PROBE_BYTES = 16384;
+
+__attribute__((noinline)) void depth_probe() {
+  volatile uint8_t buf[PROBE_BYTES];
+  for (size_t i = 0; i < PROBE_BYTES; ++i)
+    buf[i] = 0;
+  asm volatile("" : : "r"(buf) : "memory");
+}
+
+template <void (*Run)()> size_t measure(const char *name) {
+  g_lo = 0;
   paint(220);
   volatile uint8_t topmark;
-  uint8_t *top = const_cast<uint8_t *>(&topmark);
-  run_effect<EffectT>();
-  uint8_t *lo = const_cast<uint8_t *>(g_lo);
+  const uintptr_t top = reinterpret_cast<uintptr_t>(&topmark);
+  Run();
+  const uintptr_t lo = g_lo;
   // Worst untouched window in the control band = the paint-gap noise floor.
   size_t floor_mismatch = 0;
-  for (uint8_t *p = lo; p + WIN <= lo + CONTROL_BYTES && p + WIN < top;
+  for (uintptr_t p = lo; p + WIN <= lo + CONTROL_BYTES && p + WIN < top;
        p += WIN) {
     size_t m = mismatch(p);
     if (m > floor_mismatch)
@@ -122,7 +145,7 @@ template <typename EffectT> size_t measure(const char *name) {
                 name, floor_mismatch, WIN);
   } else {
     // Deepest window damaged past the floor.
-    for (uint8_t *p = lo; p + WIN < top; p += WIN)
+    for (uintptr_t p = lo; p + WIN < top; p += WIN)
       if (mismatch(p) > floor_mismatch) {
         peak = static_cast<size_t>(top - p);
         break;
@@ -142,11 +165,16 @@ int main() {
   std::printf("=== host stack high-water mark per effect (-Os, %dx%d, "
               "%d frames) ===\n",
               W, H, FRAMES);
+  const size_t probe = measure<depth_probe>("stack depth probe");
+  if (probe < PROBE_BYTES - WIN || probe > PROBE_BYTES + CHUNK) {
+    std::printf("stack probe missed expected depth %zu B\n", PROBE_BYTES);
+    return 1;
+  }
   size_t worst = 0;
   const char *worst_name = "";
 #define HS_MEASURE_ONE(name)                                                   \
   {                                                                            \
-    size_t p = measure<name<W, H>>(#name);                                     \
+    size_t p = measure<run_effect<name<W, H>>>(#name);                         \
     if (p > worst) {                                                           \
       worst = p;                                                               \
       worst_name = #name;                                                      \

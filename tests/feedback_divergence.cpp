@@ -249,7 +249,8 @@ int compare(const char *pa, const char *pb) {
     printf("\n=== %s: %d frames ===\n", PRESETS[p].name, fa);
     printf("%6s %12s %10s %10s\n", "frame", "differing", "max|d|", "mean|d|");
     int worst = 0, worst_frame = 0;
-    long worst_count = 0, spikes = 0, spike_chans = 0;
+    long worst_count = 0, spikes = 0;
+    uint64_t spike_chans = 0;
     long sp_first = 0, sp_second = 0;
     int sp_first_max = 0, sp_second_max = 0;
     double base_first = 0.0, base_second = 0.0;
@@ -280,7 +281,7 @@ int compare(const char *pa, const char *pb) {
       const bool second = i >= fa / 2;
       if (maxd > 1) {
         ++spikes;
-        spike_chans += over1;
+        spike_chans += static_cast<uint64_t>(over1);
         if (second) {
           ++sp_second;
           if (maxd > sp_second_max)

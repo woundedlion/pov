@@ -47,6 +47,9 @@ inline void test_modulation_stack_observes_warp_distance() {
   const auto column = Observer::bind_modulation_stack(frame);
   const auto scan =
       Observer::scan_evaluator([&]() -> const auto & { return column; });
+  auto control = state;
+  control.params.template get<"outer_warp">().path_length = 0;
+  const auto stationary = Observer::prepare(control);
   mask.enabled = false;
   const auto unmasked = Observer::prepare(state);
   bool observed_distance = false;
@@ -62,7 +65,10 @@ inline void test_modulation_stack_observes_warp_distance() {
       HS_EXPECT_EQ(cached.alpha, expected.alpha);
     }
     const auto base = Observer::evaluate(view, unmasked.ctx, unmasked.prepared);
-    observed_distance |= actual.alpha > 0.5f * base.alpha;
+    const auto zero =
+        Observer::evaluate(view, stationary.ctx, stationary.prepared);
+    HS_EXPECT_NEAR(zero.alpha, 0.5f * base.alpha, 1e-6f);
+    observed_distance |= actual.alpha > zero.alpha;
   }
   HS_EXPECT_TRUE(observed_distance);
 }

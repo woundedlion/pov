@@ -95,6 +95,17 @@ inline void test_mesh_seam_dark_sample_guards() {
   HS_EXPECT_TRUE(std::isinf(mid_arm_step.interior_ratios));
   check_guard(mid_arm_step, 1,
               "steps.interior_ratios / steps.interior_samples");
+
+  std::vector<Pixel> asymmetric(32);
+  for (int i = 0; i < 32; ++i) {
+    const int x = i % 16;
+    asymmetric[i] = Pixel(x < 5 || x >= 12 ? 0 : x < 8 ? 4000 : 5000, 0, 0);
+  }
+  MeshSeamSteps distant_edge = measured;
+  distant_edge.add(asymmetric, asymmetric, 32, 1);
+  HS_EXPECT_TRUE(std::isinf(distant_edge.interior_ratios));
+  check_guard(distant_edge, 1,
+              "steps.interior_ratios / steps.interior_samples");
 }
 
 /** @brief Parameter lints reject overwritten sliders and paused animation leaks. */

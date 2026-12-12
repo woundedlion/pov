@@ -550,7 +550,7 @@ inline void test_timeline_repeating_canceled_in_callback_fires_then_once() {
                              st.thens++;
                              st.anim->cancel();
                            }),
-                       Timeline::Pin::UNPINNED);
+                       Timeline::Pin::PINNED);
   tl.step(fake_canvas());
   tl.step(fake_canvas()); // first cycle completes; the callback cancels
   HS_EXPECT_EQ(st.thens, 1);
@@ -580,7 +580,7 @@ inline void test_timeline_cancel_suppresses_step_side_effects() {
         tl.add_get(0,
                    Animation::PeriodicTimer(3, [&](Canvas &) { ++fires; },
                                             {.repeat = true}),
-                   Timeline::Pin::UNPINNED);
+                   Timeline::Pin::PINNED);
     tl.step(fake_canvas());
     tl.step(fake_canvas());
     timer->cancel();
@@ -593,7 +593,7 @@ inline void test_timeline_cancel_suppresses_step_side_effects() {
     int draws = 0;
     bool paused = true;
     auto *probe =
-        tl.add_get(0, PausedProbe(draws), Timeline::Pin::UNPINNED, &paused);
+        tl.add_get(0, PausedProbe(draws), Timeline::Pin::PINNED, &paused);
     tl.step(fake_canvas());
     HS_EXPECT_EQ(draws, 1);
     probe->cancel();
@@ -630,16 +630,16 @@ inline void test_timeline_cancel_fires_post_callback() {
   Timeline tl;
   float v = -1.0f;
   int thens = 0;
-  auto *h = tl.add_get(0,
-                       Animation::Mutation(
-                           v, [](float e) { return e; }, 8, math::ease_linear)
-                           .then([&]() { thens++; }),
-                       Timeline::Pin::UNPINNED);
+  tl.add(0, Animation::Mutation(
+                v, [](float e) { return e; }, 8, math::ease_linear)
+                .then([&]() { thens++; }));
   tl.step(fake_canvas());
   HS_EXPECT_EQ(thens, 0);
   HS_EXPECT_EQ(tl.event_count(), 1);
 
-  h->cancel();
+  if (tl.event_count() == 1)
+    static_cast<Animation::Mutation *>(global_timeline_events[0].animation())
+        ->cancel();
   tl.step(fake_canvas());
   HS_EXPECT_EQ(tl.event_count(), 0);
   HS_EXPECT_EQ(thens, 1);
@@ -796,7 +796,7 @@ inline void test_repeating_timer_canceled_in_callback_fires_then_once() {
                                           st.timer->cancel();
                                         })
                      .then([&]() { thens++; }),
-                 Timeline::Pin::UNPINNED);
+                 Timeline::Pin::PINNED);
   auto expected_rng = hs::random();
   for (int i = 0; i < 9; ++i)
     tl.step(fake_canvas()); // would trigger at t=3,6,9 without the cancel

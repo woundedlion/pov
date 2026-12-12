@@ -28,6 +28,11 @@ struct EffectShard {
   bool sharded = false; ///< Whether HS_EFFECTS_SHARD selected a slice.
   bool valid = true;    ///< False when HS_EFFECTS_SHARD is malformed.
 
+  /** @brief Whether the selected slice contains an effect. */
+  constexpr bool populated() const {
+    return valid && (!sharded || index < HS_EFFECT_COUNT);
+  }
+
   /**
    * @brief Whether this shard sweeps a roster entry.
    * @param roster_index Entry's position in HS_EFFECT_LIST.
@@ -99,8 +104,13 @@ inline void test_every_effect_renders_while_paused() {
 inline int run_effects_smoke_tests() {
   hs_test::ModuleFixture fixture("effects_smoke");
   const EffectShard shard = effect_shard_from_env();
-  HS_EXPECT_TRUE(shard.valid);
-  HS_EXPECT_TRUE(!shard.sharded || effects_full_suite());
+  static_assert(
+      !EffectShard{HS_EFFECT_COUNT, HS_EFFECT_COUNT + 1, true}.populated());
+  HS_EXPECT_TRUE(shard.populated());
+  const bool permitted = !shard.sharded || effects_full_suite();
+  HS_EXPECT_TRUE(permitted);
+  if (!shard.populated() || !permitted)
+    return fixture.result();
   int roster_index = 0;
 
   if (effects_full_suite()) {

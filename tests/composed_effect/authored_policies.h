@@ -565,7 +565,11 @@ inline void test_authored_dynamic_modulation_controls() {
   auto frame = effect.frame_for_test();
   const auto *endpoint =
       frame.resources.template get<"modulation">().modulation;
-  HS_EXPECT_TRUE(endpoint && endpoint->immutable_table);
+  HS_EXPECT_TRUE(endpoint && endpoint->immutable_table &&
+                 endpoint->immutable_table->sample_tap);
+  if (!endpoint || !endpoint->immutable_table ||
+      !endpoint->immutable_table->sample_tap)
+    return;
   FrameIntervalState<DynamicModulationControlsProbe::Params> interval{};
   interval.params = frame.params;
   interval.resources = frame.resources;
@@ -576,6 +580,8 @@ inline void test_authored_dynamic_modulation_controls() {
   interval.temporal.fraction = 0.35f;
   const auto phase = Phase::prepare(interval);
   HS_EXPECT_TRUE(phase.ready && !phase.noise);
+  if (!phase.ready || phase.noise)
+    return;
   FieldSample field;
   field.sphere = math::Vector(0.3f, 0.8f, -0.6f);
   PhaseScratch scratch;

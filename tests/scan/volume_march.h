@@ -168,7 +168,9 @@ struct VolumeSink {
   /** Pixel coordinates handed to the integer plot(). */
   std::vector<std::pair<int, int>> plotted;
   std::vector<float> alpha; /**< Composited alpha per plotted pixel. */
-  void plot(Canvas &, int x, int y, const Pixel &, float, float a) {
+  std::vector<uint16_t> red;
+  void plot(Canvas &, int x, int y, const Pixel &color, float, float a) {
+    red.push_back(color.r);
     plotted.push_back({x, y});
     alpha.push_back(a);
   }
@@ -305,8 +307,10 @@ inline void test_volume_draw_occluded_edge_blends_over_background() {
     Canvas c(fx);
     Scan::Volume::draw<W, H>(
         sink, c, CENTER, BOUNDS_RADIUS, vol,
-        [&](const math::Vector &, Fragment &frag) {
-          frag.color = Color4(Pixel(60000, 60000, 60000), 1.0f);
+        [&](const math::Vector &local, Fragment &frag) {
+          const auto depth = static_cast<uint16_t>(
+              hs::clamp(0.5f - local.z * 0.5f, 0.0f, 1.0f) * 65535.0f);
+          frag.color = Color4(Pixel(depth, 0, 0), 1.0f);
         },
         /*max_steps=*/40, AA_WIDTH);
   }
@@ -317,6 +321,7 @@ inline void test_volume_draw_occluded_edge_blends_over_background() {
     if (sink.plotted[i] == sink.plotted[i - 1]) {
       ++occ_pairs;
       const float bg = sink.alpha[i - 1], fg = sink.alpha[i];
+      HS_EXPECT_GT(sink.red[i - 1], sink.red[i]);
       HS_EXPECT_GT(bg, 0.0f);
       HS_EXPECT_LE(bg, 1.0f);
       HS_EXPECT_GT(fg, 0.0f);

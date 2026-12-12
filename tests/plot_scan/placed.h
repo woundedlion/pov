@@ -6,6 +6,7 @@
 /** @file
  * @brief Plot draws of local geometry placed forward at column time. */
 
+#include <algorithm>
 #include <utility>
 #include "core/render/placement_binding.h"
 #include "core/render/plot/column_forward.h"
@@ -391,12 +392,9 @@ inline void test_placed_ring_respects_clip_band() {
             HS_EXPECT_TRUE(is_black(got));
           continue;
         }
-        if (x < band.first + 2 || x >= band.second - 2)
-          continue;
         const Pixel &want = full[size_t(y) * W + x];
         inside += !is_black(want);
-        HS_EXPECT_EQ(got.r, want.r);
-        HS_EXPECT_EQ(got.g, want.g);
+        HS_EXPECT_EQ(got, want);
       }
     }
     HS_EXPECT_GT(inside, 0);
@@ -467,7 +465,7 @@ struct CountedStaticPolyline {
 };
 
 /** @brief Static endpoints are read once per edge per draw and plot the
- *         same pixels and shader inputs, in the same order, as a per-time
+ *         same pixels and ordered lattice samples as a per-time
  *         evaluator of the same edges under a moving Mobius pipeline. */
 inline void test_placed_static_edges_read_once_per_edge() {
   constexpr int W = 288, H = 144;
@@ -482,7 +480,7 @@ inline void test_placed_static_edges_read_once_per_edge() {
     vertices[i] = scene.vertex(i * scene.stride(), 1.0f);
   struct Sample {
     math::Vector pos;
-    float t, v0;
+    float t, v0, edge;
   };
   const auto draw = [&](const auto &endpoints, std::vector<Sample> &samples) {
     Pipeline<W, H, Orient, Mobius, AA> pipeline{Orient(scene.orientation),
@@ -491,7 +489,7 @@ inline void test_placed_static_edges_read_once_per_edge() {
       Plot::draw_forward_edges<W, H>(
           pipeline, canvas, count, endpoints,
           [&](const math::Vector &p, Fragment &f, float t) {
-            samples.push_back({p, t, f.v0});
+            samples.push_back({p, t, f.v0, f.v2});
             f.color = f.v0 < 0.1f ? Color4(Pixel(60000, 0, 0), 1.0f)
                                   : Color4(Pixel(0, 40000, 0), 1.0f);
           },
@@ -515,10 +513,25 @@ inline void test_placed_static_edges_read_once_per_edge() {
   HS_EXPECT_EQ(static_reads, static_cast<int>(count));
   HS_EXPECT_GT(dynamic_reads, 10 * static_reads);
   HS_EXPECT_SIZE_OR_RETURN(static_samples, dynamic_samples.size());
+  // Fixed and moving walks can visit the taps of one lattice sample in opposite orders.
+  for (auto *samples : {&static_samples, &dynamic_samples}) {
+    auto first = samples->begin();
+    while (first != samples->end()) {
+      const auto last =
+          std::find_if(first + 1, samples->end(), [&](const Sample &s) {
+            return s.edge != first->edge || s.v0 != first->v0;
+          });
+      std::stable_sort(first, last, [](const Sample &a, const Sample &b) {
+        return a.t < b.t;
+      });
+      first = last;
+    }
+  }
   for (size_t i = 0; i < static_samples.size(); ++i) {
     const Sample &a = static_samples[i], &b = dynamic_samples[i];
     HS_EXPECT_TRUE(a.pos.x == b.pos.x && a.pos.y == b.pos.y &&
-                   a.pos.z == b.pos.z && a.t == b.t && a.v0 == b.v0);
+                   a.pos.z == b.pos.z && a.t == b.t && a.v0 == b.v0 &&
+                   a.edge == b.edge);
   }
 }
 

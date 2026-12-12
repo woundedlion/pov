@@ -233,9 +233,12 @@ inline void test_distinct_parameter_values() {
   } effect;
   std::vector<hs_wasm::ParamView> views;
   hs_wasm::collect_param_views(effect, views);
-  HS_EXPECT_EQ(views.size(), size_t{1});
-  if (views.size() != 1)
-    return;
+  HS_EXPECT_SIZE_OR_RETURN(views, 1);
+  std::vector<float> values;
+  hs_wasm::fill_param_values(effect, values);
+  HS_EXPECT_SIZE_OR_RETURN(values, 1);
+  HS_EXPECT_EQ(values[0], effect.displayed.value);
+  HS_EXPECT_EQ(values[0], views[0].value);
   HS_EXPECT_EQ(views[0].value, 3.0f);
   HS_EXPECT_EQ(views[0].requested_value, 2.0f);
   HS_EXPECT_EQ(views[0].accepted_value, 4.0f);

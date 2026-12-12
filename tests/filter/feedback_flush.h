@@ -1425,16 +1425,23 @@ inline void test_feedback_clipped_half_res_keeps_own_lanes() {
   std::array<Pixel, W> wrapping{};
   for (int x = 0; x < W; ++x)
     wrapping[x] = Pixel(x * 700, x * 100, x * 300);
+  auto partner = [](Pixel a, Pixel b) {
+    return Pixel((3 * a.r + b.r + 2) / 4, (3 * a.g + b.g + 2) / 4,
+                 (3 * a.b + b.b + 2) / 4);
+  };
   const auto before = wrapping;
   FeedbackWhiteBox::expand_clipped_row<W, H>(wrapping.data(), W - 1, 9);
+  HS_EXPECT_EQ(wrapping[1], partner(before[0], before[2]));
   for (int x = 9; x < W - 1; ++x)
     HS_EXPECT_EQ(wrapping[x], before[x]);
   for (int begin : {26, 27}) {
     std::array<Pixel, W> row{};
     for (int x = 0; x < W; ++x)
       row[x] = Pixel(1000 + x * 200, 3000 + x * 100, 5000 + x * 50);
+    const Pixel expected = partner(row[begin], row[begin + 2]);
     const Pixel first = row[HALF - 2], second = row[HALF - 1];
     FeedbackWhiteBox::expand_clipped_row<W, H>(row.data(), begin, HALF);
+    HS_EXPECT_EQ(row[begin + 1], expected);
     HS_EXPECT_EQ(row[HALF - 2], first);
     HS_EXPECT_EQ(row[HALF - 1], second);
   }

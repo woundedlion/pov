@@ -853,6 +853,39 @@ inline void test_scan_metadata_invariants() {
     b = o.sim->next_block(b);
   }
   HS_EXPECT_TRUE(checked_group);
+
+  p.root_layout = BranchRootLayout::LOOP;
+  p.tropism = 0.5f;
+  p.seeds = 6;
+  p.subdivisions = 0;
+  p.fork_depth = 0;
+  o.sim->regrow(p);
+  bool checked_turn = false;
+  for (b = o.sim->first_block(); b; b = o.sim->next_block(b)) {
+    if (!b->is_scan() || b->slot == 0xFFFFu)
+      continue;
+    for (uint8_t r = b->retired_count; r < b->run_count; ++r) {
+      const auto &run = o.sim->run_header(*b, r);
+      if (run.is_dead() || !run.owns_first() || run.node_count < 2)
+        continue;
+      auto previous = o.sim->read_scan_node(*b, r, 0).base.pos();
+      for (uint8_t k = 1; k < run.node_count; ++k) {
+        const auto node = o.sim->read_scan_node(*b, r, k);
+        if (!node.base.member_end())
+          continue;
+        const auto current = node.base.pos();
+        const auto midpoint = (previous + current).normalized();
+        constexpr float MARGIN = 2 * Animation::detail::LAT_QUANTUM;
+        if (midpoint.y > std::max(previous.y, current.y) + MARGIN ||
+            midpoint.y < std::min(previous.y, current.y) - MARGIN) {
+          HS_EXPECT_TRUE(node.turn_flag & 1u);
+          checked_turn = true;
+        }
+        previous = current;
+      }
+    }
+  }
+  HS_EXPECT_TRUE(checked_turn);
 }
 
 /** @brief Scan simplification seals member_end and merges flat spans; idle frames preserve the block bytes. */

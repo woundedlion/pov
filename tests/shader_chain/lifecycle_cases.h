@@ -273,18 +273,19 @@ inline void test_shader_chain_refusal_migrate_failed() {
 
   CountLifecycle::fail_migrate = true;
   const int destroys_before = CountLifecycle::destroys;
+  const int uncommitted = CountLifecycle::uncommitted_destroys;
   const In::ChainRefusal failed = program.compile(CHAIN);
   HS_EXPECT_EQ(failed.code, In::ChainStatus::MIGRATE_FAILED);
   HS_EXPECT_EQ(failed.entry_index, 0);
   // The live program is untouched: no state destroyed, phase and render kept.
   HS_EXPECT_EQ(CountLifecycle::destroys, destroys_before);
+  HS_EXPECT_EQ(CountLifecycle::uncommitted_destroys, uncommitted + 1);
   HS_EXPECT_EQ(state_as<CountingState>(program, 0).accumulator, 2.0f);
   SweepColors after;
   snapshot_render(program, ctx, after);
   expect_sweep_identical(after, baseline);
 
-  // A failing migrate deeper in the chain destroys only the candidate states
-  // constructed before it: "fresh" inits at entry 0, "counter" fails at 1.
+  // The fresh candidate precedes the failed clone.
   const In::ChainEntryRequest DEEP_CHAIN[] = {
       {"fresh", "test.count-b.v2"},
       {"counter", "test.count-a.v2"},
@@ -296,6 +297,7 @@ inline void test_shader_chain_refusal_migrate_failed() {
   const int inits_before = CountLifecycle::inits;
   const int migrates_before = CountLifecycle::migrates;
   const int deep_destroys_before = CountLifecycle::destroys;
+  const int deep_uncommitted = CountLifecycle::uncommitted_destroys;
   const In::ChainRefusal deep = program.compile(DEEP_CHAIN);
   HS_EXPECT_EQ(deep.code, In::ChainStatus::MIGRATE_FAILED);
   HS_EXPECT_EQ(deep.entry_index, 1);
@@ -304,6 +306,7 @@ inline void test_shader_chain_refusal_migrate_failed() {
   HS_EXPECT_EQ(CountLifecycle::inits, inits_before + 1);
   HS_EXPECT_EQ(CountLifecycle::migrates, migrates_before + 1);
   HS_EXPECT_EQ(CountLifecycle::destroys, deep_destroys_before + 1);
+  HS_EXPECT_EQ(CountLifecycle::uncommitted_destroys, deep_uncommitted + 1);
   HS_EXPECT_EQ(state_as<CountingState>(program, 0).accumulator, 2.0f);
   SweepColors after_deep;
   snapshot_render(program, ctx, after_deep);

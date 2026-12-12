@@ -230,6 +230,25 @@ struct GSWhiteBox {
     return {gs.color_noise_lut,
             gs.color_noise_lut + Pattern::SphereLutView::SIZE};
   }
+  static void check_slab_noise(GS &gs) {
+    const auto saved = gs.slab_noise;
+    bool distinct = false;
+    for (int i = 0; i < 256; ++i) {
+      const auto direction = math::fib_spiral(256, 0.41f, i);
+      const float before =
+          Pattern::sample_sphere_lut({gs.previous_noise_lut, true}, direction);
+      const float now =
+          Pattern::sample_sphere_lut({gs.color_noise_lut, true}, direction);
+      distinct |= before != now;
+      for (float weight : {0.25f, 0.75f}) {
+        gs.slab_noise = {gs.previous_noise_lut, weight};
+        HS_EXPECT_NEAR(projected_color_noise(gs, direction),
+                       before * (1.0f - weight) + now * weight, 1e-6f);
+      }
+    }
+    gs.slab_noise = saved;
+    HS_EXPECT_TRUE(distinct);
+  }
   /** @brief The table the noise bake gives at `phase`, from the effect's
    *         noise source and scale. */
   static std::vector<int8_t> bake_noise(const GS &gs, float phase) {
@@ -404,6 +423,8 @@ struct GSWhiteBox {
     const std::vector<Pixel> expected_palettes(
         gs.palettes, gs.palettes + GS::NUM_SEED_CLUSTERS * GS::PALETTE_SIZE);
     const uint32_t expected_next_random = hs::random()();
+    for (size_t i = 0; i < expected_palettes.size(); ++i)
+      gs.palettes[i].r ^= 1;
     hs::random() = initial_rng;
     gs.transition.dissolve_frames = GS::DISSOLVE_FRAMES - 1;
     {

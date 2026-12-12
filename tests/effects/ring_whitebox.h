@@ -37,16 +37,23 @@ struct ThrustersWhiteBox {
 
   /**
    * @brief Verifies one fire spawns two thrusters a half turn apart on the ring.
-   * @details The pair's polar angles differ (the warp shifts each radially), so
-   *          the opposition is in azimuth about the ring axis, not antipodality.
    */
   static void check_fire_spawns_opposed_pair() {
     reset_globals();
     FX effect;
     effect.init();
 
+    effect.warp_phase = 0.0f;
+    effect.t_global = 0;
+    effect.amplitude = 0.3f;
+    // Both waves start at their trough, so their product is one.
+    const float polar =
+        effect.params.radius * math::PI_F / 2 + effect.amplitude;
     effect.on_fire_thruster();
     HS_EXPECT_SIZE_OR_RETURN(effect.thrusters, 2);
+    for (int i = 0; i < 2; ++i)
+      HS_EXPECT_NEAR(math::dot(effect.thrusters[i].point, effect.ring_vec),
+                     cosf(polar), 1e-4f);
 
     const math::Vector a =
         azimuth_dir(effect.thrusters[0].point, effect.ring_vec);

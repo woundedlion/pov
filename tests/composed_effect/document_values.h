@@ -1072,9 +1072,21 @@ inline void check_preset_bank(const JsonValue &document,
             to != nullptr &&
             to->text ==
                 FX::PRESET_IDS[(departing + 1) % FX::PRESET_IDS.size()]);
+        const auto departure = FX::preset_departure(departing);
         HS_EXPECT_EQ(duration->number,
-                     static_cast<double>(Segue::Preset::frames(
-                         FX::preset_departure(departing))));
+                     static_cast<double>(Segue::Preset::frames(departure)));
+        if (const auto *lerp = std::get_if<Segue::Preset::Lerp>(&departure)) {
+          const auto *easing = edge.find("easing");
+          EasingFn expected = nullptr;
+          if (easing && easing->text == "LINEAR")
+            expected = math::ease_linear;
+          else if (easing && easing->text == "EASE_IN_OUT_SIN")
+            expected = math::ease_in_out_sin;
+          HS_EXPECT_TRUE(expected && lerp->easing);
+          if (expected && lerp->easing)
+            for (float t : {0.25f, 0.75f})
+              HS_EXPECT_EQ(lerp->easing(t), expected(t));
+        }
       }
     }
 

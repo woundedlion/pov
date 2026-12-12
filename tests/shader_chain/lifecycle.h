@@ -14,11 +14,13 @@ struct CountLifecycle {
   static inline int inits = 0;
   static inline int migrates = 0;
   static inline int destroys = 0;
+  static inline int uncommitted_destroys = 0;
   static inline bool fail_migrate = false;
   static void reset() {
     inits = 0;
     migrates = 0;
     destroys = 0;
+    uncommitted_destroys = 0;
     fail_migrate = false;
   }
 };
@@ -40,6 +42,8 @@ struct CountingState {
   ~CountingState() {
     if (live)
       ++CountLifecycle::destroys;
+    else
+      ++CountLifecycle::uncommitted_destroys;
   }
 };
 

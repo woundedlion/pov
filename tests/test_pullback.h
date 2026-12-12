@@ -927,7 +927,7 @@ struct PreparedSourcePolicy : Pullback::ApproximationDefaults {
 
 struct PreparedWeightPolicy : Pullback::ApproximationDefaults {
   using Prepared = float;
-  static Prepared prepare(const TestFrame &) { return 0.5f; }
+  static Prepared prepare(const TestFrame &) { return 0.125f; }
   static float apply(float field, const Pullback::ProjectionProvenance &,
                      const TestFrame &, const Prepared &prepared) {
     return field * prepared;
@@ -1073,11 +1073,12 @@ inline void test_pullback_prepared_stage_policies() {
                                     0.75f};
   const auto sample_prepared = BoundSample::prepare(frame);
   HS_EXPECT_EQ(std::get<0>(sample_prepared), 0.5f);
-  HS_EXPECT_EQ(std::get<1>(sample_prepared), 0.5f);
+  HS_EXPECT_EQ(std::get<1>(sample_prepared), 0.125f);
   HS_EXPECT_EQ(std::get<2>(sample_prepared), 0.25f);
   const Pullback::FieldSample sampled =
       BoundSample::run(PLANE, frame, sample_prepared);
-  HS_EXPECT_EQ(sampled.value, 0.875f);
+  const float weighted = (PLANE.coords.re + 0.5f) * 0.125f;
+  HS_EXPECT_EQ(sampled.value, 0.5f + 0.5f * weighted);
   HS_EXPECT_EQ(sampled.coverage, 0.2f);
   HS_EXPECT_EQ(sampled.path_length, 0.75f);
 
@@ -1368,6 +1369,17 @@ inline void test_pullback_provider_contracts() {
 
 /** @brief Rectangular repeats retain the phase for large finite displacements. */
 inline void test_pullback_rectangular_repeat_large_displacements() {
+  const auto integer_repeat = Pullback::Warp::prepare_repeat({3, 0}, {0, 5});
+  for (float sign : {-1.0f, 1.0f}) {
+    const math::Complex delta{sign * 0x1p28f, -sign * 0x1p28f};
+    const auto fixed = Pullback::Warp::repeat_offset<
+        Pullback::Warp::RepeatReduction::RECTANGULAR>(delta, integer_repeat);
+    const auto dynamic = Pullback::Warp::repeat_offset(delta, integer_repeat);
+    HS_EXPECT_EQ(fixed.re, sign * ((1 << 28) % 3));
+    HS_EXPECT_EQ(fixed.im, -sign * ((1 << 28) % 5));
+    HS_EXPECT_EQ(fixed.re, dynamic.re);
+    HS_EXPECT_EQ(fixed.im, dynamic.im);
+  }
   const auto repeat =
       Pullback::Warp::prepare_repeat({0.3f, 0.0f}, {0.0f, 0.7f});
   for (float scale : {0.0f, 0.25f, 0x1p28f, 0x1p31f, 0x1p32f})

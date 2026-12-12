@@ -136,7 +136,9 @@ inline void test_chamfer_zero_area_birth_limit() {
       ScratchScope fa(a);
       ScratchScope fb(b);
       PolyMesh out = MeshOps::chamfer(seed, a, b, t);
-      HS_EXPECT_EQ(out.face_counts.size(), f_value + e_value);
+      HS_EXPECT_SIZE_OR_RETURN(out.face_counts, f_value + e_value);
+      if (!check_face_counts_consistent(out) || !check_indices_in_range(out))
+        return;
 
       std::vector<size_t> off;
       face_offsets(out, off);
@@ -762,11 +764,13 @@ inline void test_build_chain_provenance_ambiguity() {
 
 /**
  * @brief Checks two-face edge incidence, Euler characteristic 2, positive-area
- *        faces, and near-unit vertices; returns the compiled face count.
+ *        faces, and near-unit vertices.
+ * @return Whether the packed face ranges and indices are valid.
  */
-inline size_t check_manifold_landing(const PolyMesh &m, Arena &a, Arena &b) {
-  check_face_counts_consistent(m);
-  check_indices_in_range(m);
+inline bool check_manifold_landing(const PolyMesh &m, Arena &a, Arena &b,
+                                   size_t &face_count) {
+  if (!check_face_counts_consistent(m) || !check_indices_in_range(m))
+    return false;
   check_all_unit_vertices(m, 1e-3f);
   conway_tests::check_euler_characteristic_two(m);
   std::vector<size_t> off;
@@ -782,7 +786,8 @@ inline size_t check_manifold_landing(const PolyMesh &m, Arena &a, Arena &b) {
   HS_EXPECT_GT(min_area, 0.0f);
   MeshState compiled;
   MeshOps::compile(m, compiled, a, b);
-  return compiled.face_counts.size();
+  face_count = compiled.face_counts.size();
+  return true;
 }
 
 /**
@@ -823,7 +828,8 @@ inline void test_needle_partition_lowering_builds_on_hankin() {
   {
     ScratchScope fa(a);
     ScratchScope fb(b);
-    dual_compiled = check_manifold_landing(dual_mesh, a, b);
+    if (!check_manifold_landing(dual_mesh, a, b, dual_compiled))
+      return;
   }
   HS_EXPECT_EQ(dual_compiled, dual_mesh.face_counts.size());
 
@@ -834,7 +840,8 @@ inline void test_needle_partition_lowering_builds_on_hankin() {
     ScratchScope fa(a);
     ScratchScope fb(b);
     kis_mesh = Solids::finalize_solid(MeshOps::kis(dual_mesh, a, b), persist);
-    kis_compiled = check_manifold_landing(kis_mesh, a, b);
+    if (!check_manifold_landing(kis_mesh, a, b, kis_compiled))
+      return;
   }
   HS_EXPECT_EQ(kis_compiled, kis_mesh.face_counts.size());
   // kis raises one triangle per parent face-side, so its face count is the

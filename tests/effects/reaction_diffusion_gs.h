@@ -1380,6 +1380,7 @@ inline void test_gs_slab_noise_keeps_the_previous_bake() {
     HS_EXPECT(WhiteBox::current_noise(gs) ==
                   WhiteBox::bake_noise(gs, WhiteBox::noise_phase(gs)),
               "the current table must be the current phase's bake");
+    WhiteBox::check_slab_noise(gs);
   }
   WhiteBox::set_noise_scale(gs, 2.0f);
   gs.draw_frame();

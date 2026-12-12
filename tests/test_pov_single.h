@@ -176,7 +176,10 @@ inline void test_column_step_cadence() {
     for (int i = 0; i < w; ++i) {
       visits[static_cast<size_t>(x)]++;
       const ColumnStep s = step_column(x, w);
-      HS_EXPECT_TRUE(s.next_x >= 0 && s.next_x < w);
+      const bool valid = s.next_x >= 0 && s.next_x < w;
+      HS_EXPECT_TRUE(valid);
+      if (!valid)
+        return;
       // The step advances exactly one column; the wrap is the only jump.
       HS_EXPECT_EQ(s.next_x, (x + 1) % w);
       if (s.advance)

@@ -257,13 +257,17 @@ inline void test_mobiuswarp_evolving_value_semantics() {
   copied.step(fake_canvas());
   HS_EXPECT_TRUE(std::memcmp(&params, &expected_copy, sizeof(params)) == 0);
 
-  Animation::MobiusWarpEvolving assigned(params, 0.1f, 0.2f);
+  math::MobiusParams old;
+  const auto untouched = old;
+  Animation::MobiusWarpEvolving assigned(old, 0.1f, 0.2f);
   const size_t before_assignment = persistent_arena.get_offset();
   assigned = original;
   HS_EXPECT_EQ(persistent_arena.get_offset(), before_assignment);
   original.step(fake_canvas());
   const math::MobiusParams expected_assignment = params;
+  params.a.re = -123.0f;
   assigned.step(fake_canvas());
+  HS_EXPECT_EQ(std::memcmp(&old, &untouched, sizeof(old)), 0);
   HS_EXPECT_TRUE(std::memcmp(&params, &expected_assignment, sizeof(params)) ==
                  0);
   const auto *self = &assigned;
@@ -275,7 +279,7 @@ inline void test_mobiuswarp_evolving_value_semantics() {
   assigned.step(fake_canvas());
   HS_EXPECT_TRUE(std::memcmp(&params, &expected_rewind, sizeof(params)) == 0);
 
-  Animation::MobiusWarpEvolving donor(params, 0.5f, 0.05f);
+  Animation::MobiusWarpEvolving donor(old, 0.5f, 0.05f);
   const size_t before_move = persistent_arena.get_offset();
   Animation::MobiusWarpEvolving moved(std::move(copied));
   HS_EXPECT_EQ(persistent_arena.get_offset(), before_move);
@@ -307,13 +311,16 @@ inline void test_mobiuswarp_evolving_value_semantics() {
                8 * sizeof(double));
   HS_EXPECT_LE(persistent_arena.get_offset() - before_reassign,
                8 * sizeof(double) + alignof(double) - 1);
+  assigned = donor;
   const size_t before_move_assignment = persistent_arena.get_offset();
   assigned = std::move(moved);
   HS_EXPECT_EQ(persistent_arena.get_offset(), before_move_assignment);
   moved = donor;
   HS_EXPECT_GE(persistent_arena.get_offset() - before_move_assignment,
                8 * sizeof(double));
+  params.a.re = -123.0f;
   assigned.step(fake_canvas());
+  HS_EXPECT_EQ(std::memcmp(&old, &untouched, sizeof(old)), 0);
   HS_EXPECT_TRUE(std::memcmp(&params, &expected_assignment, sizeof(params)) ==
                  0);
   original.cancel();

@@ -312,7 +312,7 @@ inline void test_shader_chain_cubed_sphere_projection() {
   OpParams params;
   params.frame = static_cast<uint8_t>(Pullback::ProjectionFrame::IDENTITY);
   params.coordinate_scale = 2.0f;
-  params.central_meridian = 0.25f;
+  params.central_meridian = 0.0f;
   const auto ctx = shared_resources().context();
 
   // Folded layout is C0 continuous across all 12 cube edges.
@@ -325,6 +325,7 @@ inline void test_shader_chain_cubed_sphere_projection() {
       eps, folded_samples, true, [&](const auto &a, const auto &b) {
         const auto pa = Model::project(a, params, folded_prep);
         const auto pb = Model::project(b, params, folded_prep);
+        HS_EXPECT_NE(pa.provenance.region_id, pb.provenance.region_id);
         HS_EXPECT_NEAR(pa.coords.re, pb.coords.re, 3.0e-3f);
         HS_EXPECT_NEAR(pa.coords.im, pb.coords.im, 3.0e-3f);
         HS_EXPECT_EQ(pa.provenance.boundary_flags, 0u);

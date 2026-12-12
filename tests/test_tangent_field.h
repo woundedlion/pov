@@ -506,7 +506,6 @@ inline void test_fold_advisory_precedes_sampled_jacobian_onset() {
     const TF::PotentialField field(terms);
     const float advisory =
         TF::fold_strength(field.speed_bound(), field.lipschitz_bound());
-    float minimum_at_advisory = 1.0f;
     float onset = std::numeric_limits<float>::infinity();
     for (int index = 0; index < 500; ++index) {
       const auto p = direction(index, 500);
@@ -530,7 +529,10 @@ inline void test_fold_advisory_precedes_sampled_jacobian_onset() {
         return (1.0f + strength * a) * (cosf(arc) + sinc * strength * d) -
                strength * strength * sinc * b * c;
       };
-      minimum_at_advisory = std::min(minimum_at_advisory, jacobian(advisory));
+      HS_CONTEXT("sample", index);
+      const float determinant = jacobian(advisory);
+      HS_EXPECT_TRUE(std::isfinite(determinant));
+      HS_EXPECT_GT(determinant, 0.0f);
       const float cap = math::PI_F / field.speed_bound();
       if (speed <= 1e-5f) {
         const float discriminant = 0.25f * (a - d) * (a - d) + b * c;
@@ -576,7 +578,6 @@ inline void test_fold_advisory_precedes_sampled_jacobian_onset() {
         HS_EXPECT_NEAR(jacobian(strength), numeric, 0.002f);
       }
     }
-    HS_EXPECT_GT(minimum_at_advisory, 0.0f);
     HS_EXPECT_TRUE(std::isfinite(onset));
     HS_EXPECT_LE(advisory, onset);
     if (terms[0].type == TF::TermType::TETRAHEDRAL &&

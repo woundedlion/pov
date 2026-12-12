@@ -291,7 +291,7 @@ inline void test_update_hankin_degenerate_edge_collapses_to_corner() {
 
   CompiledHankin compiled;
   MeshOps::compile_hankin(cube, compiled, target, temp);
-  HS_EXPECT_TRUE(compiled.dynamic_instructions.size() > 0);
+  HS_EXPECT_MIN_SIZE_OR_RETURN(compiled.dynamic_instructions, 1);
 
   // Make instruction 0's previous corner coincide with its corner so
   // cross(p_prev, p_corner) == 0, forcing a zero-length edge.

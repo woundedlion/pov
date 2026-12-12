@@ -276,14 +276,20 @@ void test_noise_loop_copy_and_assignment() {
   NoiseAnimation copied(animation);
   animation.step(fake_canvas());
   const float expected_copy = params.time;
+  params.time = -1.0f;
   copied.step(fake_canvas());
   HS_EXPECT_EQ(params.time, expected_copy);
-  NoiseAnimation assigned(params);
+  Params old;
+  old.time = 23.0f;
+  old.speed = 0.5f;
+  NoiseAnimation assigned(old);
   assigned = animation;
   animation.step(fake_canvas());
   const float expected_assignment = params.time;
+  params.time = -1.0f;
   assigned.step(fake_canvas());
   HS_EXPECT_EQ(params.time, expected_assignment);
+  HS_EXPECT_EQ(old.time, 23.0f);
   HS_EXPECT_EQ(persistent_arena.get_offset(), before_copy);
 }
 

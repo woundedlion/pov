@@ -70,13 +70,6 @@ else()
     "*(.text._ZN9Animation6Ripple4stepER6Canvas)"
     "*(.text._ZN9Animation9NoiseLoopI*4stepER6Canvas)"
     "*(.text._ZN9Animation8BallDropI*4stepER6Canvas)"
-    "*(.text.*MappedPixels*)"
-    "*(.text.*PulledBackShape*)"
-    "*(.text.*PulledBackPixel*)"
-    "*(.text.*PulledBackSink*)"
-    "*(.text.*StretchedShape*)"
-    "*(.text.*PlacedMobius*)"
-    "*(.text._ZNK3SDF12PreparedFace8distanceILb1EEEvRKN4math6VectorERNS_14DistanceResultEf)"
     "*(.text._ZN3SDF4FaceC1E*)"
     "*(.text._ZN3SDF4FaceC2E*)"
     "*(.text._ZN5Arena4makeIN8Pullback14ComposedEffectI*11StateLayoutI*)"
@@ -90,10 +83,25 @@ else()
     "*(.text._ZN8Pullback18FrameIntervalStateI*C[12]Ev)"
     "*(.text._ZN9ParamHost21use_parameter_storageEP8ParamDefj)"
     "*(.text._ZN12POVSegmentedI*17configure_segmentEv)"
-    "*(.text._ZN4math18init_geometry_lutsILi288ELi144EEEvv)"
+    "*(.text._ZN4math18init_geometry_lutsILi288ELi144EEEvv)")
+  set(_column_routes
+    "*(.text.hot*)"
+    "*(.text._ZZN4Scan6Shader12draw_columnsI*HyperLattice*ENKUliE_clEi*)"
+    "*(.text.*Authored*)"
+    "*(.text.*Involution*)"
+    "*(.text.*MappedPixels*)"
+    "*(.text.*PulledBackShape*)"
+    "*(.text.*PulledBackPixel*)"
+    "*(.text.*PulledBackSink*)"
+    "*(.text.*StretchedShape*)"
+    "*(.text.*PlacedMobius*)"
+    "*(.text._ZNK3SDF12PreparedFace8distanceILb1EEEvRKN4math6VectorERNS_14DistanceResultEf)"
+    "*(.text.late*)")
+  set(_startup_raster_routes
     "*(.text._ZN4PlotL9rasterizeILi288ELi144E*ZN12MindSplatterILi288ELi144EE19draw_particles_with*)"
     "*(.text._ZN4Plot14ParticleSystem9draw_implILi288ELi144E*ZN12MindSplatterILi288ELi144EE19draw_particles_with*)"
-    "*(.text._ZZN4Plot14ParticleSystem12sample_trailILi3ELb1E*ZN12MindSplatterILi288ELi144EE19draw_particles_with*)"
+    "*(.text._ZZN4Plot14ParticleSystem12sample_trailILi3ELb1E*ZN12MindSplatterILi288ELi144EE19draw_particles_with*)")
+  set(_startup_ctors_routes
     "*(.text._ZN8Pullback10FrameStateI*C[12]Ev)"
     "*(.text._ZN8Pullback10Modulation8PreparedC[12]Ev)"
     "*(.text._ZN8Pullback10Modulation9ResourcesILb[01]EEC[12]Ev)"
@@ -115,32 +123,34 @@ else()
     "*(.text._ZN6Filter6Screen19DirectAntiAliasSinkILi288ELi144EEC[12]Ev)"
     "*(.text._ZN4math11OrientationILi4EEC[12]Ev)"
     "*(.text._ZN4math11OrientationILi16EEC[12]Ev)")
-  foreach(_spec IN LISTS _flash_text)
+  foreach(_spec IN LISTS _flash_text _column_routes _startup_raster_routes _startup_ctors_routes)
     string(FIND "${_script}" "${_spec}" _spec_at)
     if(_spec_at LESS _code_at OR NOT _spec_at LESS _progmem_at)
       list(APPEND _missing "${_spec} is no longer routed by .text.code")
     endif()
   endforeach()
 
-  set(_startup_ctors_first "*(.text._ZN8Pullback10FrameStateI*C[12]Ev)")
-  set(_startup_ctors_last "*(.text._ZN4math11OrientationILi16EEC[12]Ev)")
   set(_startup_ctors_count 21)
-  set(_startup_raster_first "*(.text._ZN4PlotL9rasterizeILi288ELi144E*ZN12MindSplatterILi288ELi144EE19draw_particles_with*)")
-  set(_startup_raster_last "*(.text._ZZN4Plot14ParticleSystem12sample_trailILi3ELb1E*ZN12MindSplatterILi288ELi144EE19draw_particles_with*)")
   set(_startup_raster_count 3)
-  set(_column_first "*(.text.hot*)")
-  set(_column_last "*(.text.late*)")
   set(_column_count 12)
   foreach(_range IN ITEMS startup_ctors startup_raster column)
     string(REPLACE "_" " " _label "${_range}")
     string(FIND "${_script}" "hs_hot_layout_${_range}_start = .;" _start)
     string(FIND "${_script}" "hs_hot_layout_${_range}_end = .;" _end)
-    string(FIND "${_script}" "${_${_range}_first}" _first)
-    string(FIND "${_script}" "${_${_range}_last}" _last)
+    list(GET _${_range}_routes 0 _first_route)
+    list(GET _${_range}_routes -1 _last_route)
+    string(FIND "${_script}" "${_first_route}" _first)
+    string(FIND "${_script}" "${_last_route}" _last)
     if(_start LESS _code_at OR NOT _start LESS _first OR NOT _first LESS _last
         OR NOT _last LESS _end OR NOT _end LESS _progmem_at)
       list(APPEND _missing "${_label} range must enclose its routing block")
     else()
+      foreach(_route IN LISTS _${_range}_routes)
+        string(FIND "${_script}" "${_route}" _at)
+        if(NOT _start LESS _at OR NOT _at LESS _end)
+          list(APPEND _missing "${_label} range excludes ${_route}")
+        endif()
+      endforeach()
       math(EXPR _length "${_end} - ${_start}")
       string(SUBSTRING "${_script}" ${_start} ${_length} _block)
       string(REGEX MATCHALL "\\*\\([^\n]*\\)" _routes "${_block}")

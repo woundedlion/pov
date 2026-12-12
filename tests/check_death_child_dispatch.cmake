@@ -95,7 +95,7 @@ endif()
 set(case_count "${CMAKE_MATCH_1}")
 
 function(expect_census_failure line diagnostic)
-  file(WRITE "${shard_dir}/death_shard_0.txt" "hs-death-shard 0 1 ${case_count}\n0 ${line}\n")
+  file(WRITE "${shard_dir}/death_shard_0.txt" "hs-death-shard 0 1 ${case_count}\n0 ${line}")
   execute_process(
     COMMAND "${CMAKE_COMMAND}" -E env ${child_env} HS_DEATH_CHILD= HS_DEATH_CASE=
       HS_DEATH_SHARD=census/1 "HS_DEATH_SHARD_DIR=${shard_dir}" "${TEST_BIN}" death
@@ -105,5 +105,6 @@ function(expect_census_failure line diagnostic)
   endif()
 endfunction()
 
-expect_census_failure(-1 "has a bad row: 0 -1")
-expect_census_failure(0 "case [^\n]+ failed in shard 0")
+expect_census_failure("1" "has a bad row: 0 1")
+expect_census_failure("-1\n" "has a bad row: 0 -1")
+expect_census_failure("0\n" "case [^\n]+ failed in shard 0")

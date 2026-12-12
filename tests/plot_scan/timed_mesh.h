@@ -350,9 +350,11 @@ inline void test_column_crossing_parameter_bound() {
     const float parameter = LENGTH * i / 16384.0f;
     math::poly_sincosf_0_pi(parameter, sine, cosine);
     float fraction;
-    HS_EXPECT(Plot::column_edge_crossing(A, b, {cosine, 0.0f, sine}, LENGTH,
-                                         TANGENT, fraction),
-              "interior meridian crosses arc");
+    const bool crossed = Plot::column_edge_crossing(A, b, {cosine, 0.0f, sine},
+                                                    LENGTH, TANGENT, fraction);
+    HS_EXPECT(crossed, "interior meridian crosses arc");
+    if (!crossed)
+      continue;
     const float error = fabsf(fraction * LENGTH - parameter);
     worst = fmaxf(worst, error);
     HS_EXPECT_LE(error, Plot::COLUMN_ARC_PARAMETER_PAD);
@@ -706,15 +708,19 @@ inline void test_column_basis_crossing_orientation() {
   float fraction;
   for (float sign : {-1.0f, 1.0f}) {
     const auto end = math::Z_AXIS * sign;
-    HS_EXPECT_TRUE(Plot::column_edge_crossing(
-        math::X_AXIS, end, math::X_AXIS, math::PI_F * 0.5f, end, fraction));
-    HS_EXPECT_EQ(fraction, 0.0f);
+    const bool at_start = Plot::column_edge_crossing(
+        math::X_AXIS, end, math::X_AXIS, math::PI_F * 0.5f, end, fraction);
+    HS_EXPECT_TRUE(at_start);
+    if (at_start)
+      HS_EXPECT_EQ(fraction, 0.0f);
     HS_EXPECT_FALSE(Plot::column_edge_crossing(
         -math::X_AXIS, end, math::X_AXIS, math::PI_F * 0.5f, end, fraction));
-    HS_EXPECT(Plot::column_basis_crossing(-sign * 0.5f, sign * 0.5f,
-                                          sign * tangent, tangent, 0.5f,
-                                          3.0f / math::PI_F, fraction),
-              "forward crossing exists");
+    const bool crossed =
+        Plot::column_basis_crossing(-sign * 0.5f, sign * 0.5f, sign * tangent,
+                                    tangent, 0.5f, 3.0f / math::PI_F, fraction);
+    HS_EXPECT(crossed, "forward crossing exists");
+    if (!crossed)
+      continue;
     HS_EXPECT_LE(fabsf(fraction - 0.5f), 2e-6f);
     HS_EXPECT(!Plot::column_basis_crossing(-sign * 0.5f, sign * 0.5f,
                                            sign * tangent, -tangent, -0.5f,

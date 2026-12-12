@@ -140,7 +140,7 @@ inline void test_ash_cloud_shared_column_qualification() {
               expected_premultiplied_value.g, actual_premultiplied_value.g);
         check(expected_value.color.b, actual_value.color.b,
               expected_premultiplied_value.b, actual_premultiplied_value.b);
-        maximum_alpha = std::max(
+        maximum_alpha = fold_worst(
             maximum_alpha, fabsf(expected_value.alpha - actual_value.alpha));
         ++samples;
       }

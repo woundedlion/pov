@@ -661,6 +661,7 @@ inline void test_bake_palette_blend_nan_weight_stays_finite() {
 inline void test_step_wipe_rebake_skips_arming_then_decrements() {
   SolidColorPalette initial(Color4(Pixel(1000, 2000, 3000), 1.0f));
   SolidColorPalette src(Color4(Pixel(4000, 5000, 6000), 1.0f));
+  SolidColorPalette landing(Color4(Pixel(4100, 5100, 6100), 1.0f));
   SolidColorPalette after(Color4(Pixel(7000, 8000, 9000), 1.0f));
 
   alignas(std::max_align_t) static uint8_t
@@ -680,12 +681,13 @@ inline void test_step_wipe_rebake_skips_arming_then_decrements() {
   step_wipe_rebake(wipe_pending, frames, baked, src);
   HS_EXPECT_EQ(frames, 1);
   HS_EXPECT_PIXEL(baked.get_color(0.5f), 4000, 5000, 6000);
-  step_wipe_rebake(wipe_pending, frames, baked, src);
+  step_wipe_rebake(wipe_pending, frames, baked, landing);
   HS_EXPECT_EQ(frames, 0);
+  HS_EXPECT_PIXEL(baked.get_color(0.5f), 4100, 5100, 6100);
 
   step_wipe_rebake(wipe_pending, frames, baked, after);
   HS_EXPECT_EQ(frames, 0);
-  HS_EXPECT_PIXEL(baked.get_color(0.5f), 4000, 5000, 6000);
+  HS_EXPECT_PIXEL(baked.get_color(0.5f), 4100, 5100, 6100);
 }
 
 /**
@@ -733,9 +735,11 @@ inline void test_palette_wipe_arm_step_cadence() {
 
   for (int left = FRAMES; left > 0; --left) {
     HS_EXPECT_TRUE(wipe.in_flight());
-    wipe.step(baked, source);
+    const Pixel color(4000 + left - 1, 5000, 6000);
+    SolidColorPalette current(Color4(color, 1.0f));
+    wipe.step(baked, current);
     HS_EXPECT_EQ(wipe.frames_remaining, left - 1);
-    HS_EXPECT_PIXEL(baked.get_color(0.5f), 4000, 5000, 6000);
+    HS_EXPECT_EQ(baked.get_color(0.5f), color);
   }
   HS_EXPECT_FALSE(wipe.in_flight());
 
@@ -769,7 +773,13 @@ inline void test_baked_palette_rebake_crossfade() {
   BakedPaletteStorage from;
   from.bake(arena, ramp);
   BakedPaletteStorage to;
-  to.bake(arena, warm);
+  struct CoveredGradient {
+    const Gradient &gradient;
+    Color4 get(float t) const {
+      return Color4(gradient.get(t).color, 0.1f + 0.7f * t);
+    }
+  };
+  to.bake(arena, CoveredGradient{warm});
   BakedPaletteStorage out;
   out.bake(arena, ramp);
 
@@ -779,9 +789,19 @@ inline void test_baked_palette_rebake_crossfade() {
   expect_baked_equal(out, to);
 
   BakedPaletteStorage expected;
-  expected.bake_blend(arena, from, to, 0.37f);
-  out.rebake_crossfade(from, to, 0.37f);
+  constexpr float WEIGHT = 0.37f;
+  expected.bake_blend(arena, from, to, WEIGHT);
+  out.rebake_crossfade(from, to, WEIGHT);
   expect_baked_equal(out, expected);
+  const auto q16 = [](float x) { return std::lround(x * 65535.0); };
+  const uint32_t weight = static_cast<uint32_t>(q16(WEIGHT));
+  for (int i : {0, 51, 128, 204, BakedPalette::LUT_SIZE - 1}) {
+    const float t = static_cast<float>(i) / (BakedPalette::LUT_SIZE - 1);
+    const auto a = static_cast<uint32_t>(q16(from.get_alpha(t)));
+    const auto b = static_cast<uint32_t>(q16(to.get_alpha(t)));
+    const auto alpha = (a * (65535u - weight) + b * weight + 32767u) / 65535u;
+    HS_EXPECT_EQ(q16(out.get_alpha(t)), static_cast<long>(alpha));
+  }
 
   out.rebake_crossfade(from, to, std::numeric_limits<float>::quiet_NaN());
   expect_baked_equal(out, to);

@@ -570,16 +570,18 @@ struct ChainTemporalBlocks {
  * @param program Program to compile.
  * @param blocks Storage to bind; the temporal blocks are bound when
  *        @p temporal is true.
- * @param temporal Whether to bind column-time storage. */
+ * @param temporal Whether to bind column-time storage.
+ * @param sample Sample operator identifier. */
 inline void compile_temporal_chain(Pullback::Interp::ChainProgram &program,
-                                   ChainTemporalBlocks &blocks, bool temporal) {
+                                   ChainTemporalBlocks &blocks, bool temporal,
+                                   const char *sample = "sample.grid.v4") {
   namespace In = Pullback::Interp;
   program.bind_storage(blocks.a, blocks.b);
   if (temporal)
     program.bind_temporal_storage(blocks.history, blocks.column);
   const In::ChainEntryRequest REQUEST[] = {
       {"project", "project.stereographic.v2"},
-      {"sample", "sample.grid.v4"},
+      {"sample", sample},
       {"color", "colorize.generated-palette.v4"}};
   if (program.compile(REQUEST).code != In::ChainStatus::OK)
     death_fixture_failed("temporal chain did not compile");
@@ -676,7 +678,10 @@ enum class ColumnReset { ADVANCE, PREPARE, CLEAR_HISTORY };
 template <ColumnReset Reset> inline void chain_column_rechecks_history() {
   static ChainTemporalBlocks blocks;
   static Pullback::Interp::ChainProgram program;
-  compile_temporal_chain(program, blocks, true);
+  using Op = Pullback::Interp::Op::SamplePlanar;
+  compile_temporal_chain(program, blocks, true,
+                         Reset == ColumnReset::CLEAR_HISTORY ? "sample.grid.v4"
+                                                             : Op::ID);
   BakedPalette palette;
   Pullback::Interp::FrameContext ctx{};
   ctx.palettes.fill(&palette);
@@ -687,10 +692,13 @@ template <ColumnReset Reset> inline void chain_column_rechecks_history() {
   if constexpr (Reset == ColumnReset::CLEAR_HISTORY) {
     program.clear_history();
   } else {
-    const uint8_t *grid = program.param_block(1);
-    program.set_source_morph(
-        1, grid, grid,
-        {.evaluation = 0, .duration = 1, .sine = false, .snap = true});
+    auto &params = *reinterpret_cast<Op::Params *>(program.param_block(1));
+    params.source_blend.active = true;
+    auto &weights = params.source_blend.weights.values;
+    weights[static_cast<size_t>(Op::Kind::SPIRAL)] = 0.5f;
+    weights[static_cast<size_t>(Op::Kind::BANDS)] = 0.5f;
+    if (program.history_continuous())
+      death_fixture_failed("three planar kinds must invalidate history");
     if constexpr (Reset == ColumnReset::ADVANCE)
       program.advance();
     else

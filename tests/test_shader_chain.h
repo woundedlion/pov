@@ -49,7 +49,7 @@ inline void test_shader_chain_modulation_bake_cache() {
   second.mechanic.amount = .25f;
   ++second.seed;
   auto ctx = WB::frame_context(effect);
-  HS_EXPECT_EQ(ctx.modulations.size(), 2u);
+  HS_EXPECT_SIZE_OR_RETURN(ctx.modulations, 2u);
   const auto key_a = WB::modulation_clocks(effect, "mod-56428").key;
   const auto key_b = WB::modulation_clocks(effect, "mod-207280").key;
   auto &cache_a = WB::layer_resources(effect, key_a);
@@ -78,14 +78,19 @@ inline void test_shader_chain_modulation_bake_cache() {
   HS_EXPECT_EQ(cache_a.modulation.bake_generation, a + 1);
   HS_EXPECT_EQ(cache_b.modulation.bake_generation, b + 1);
   effect.draw_frame();
-  const auto &previous = WB::previous_context(effect);
-  HS_EXPECT_EQ(previous.modulations.size(), 2u);
-  for (size_t index = 0; index < previous.modulations.size(); ++index) {
-    const auto *retained = previous.modulations[index].prepared;
-    HS_EXPECT_TRUE(retained != nullptr && retained->cube.active);
-    HS_EXPECT_TRUE(retained->cube.data !=
-                   ctx.modulations[index].prepared->cube.data);
-  }
+  const auto check_retained = [&] {
+    const auto &previous = WB::previous_context(effect);
+    HS_EXPECT_SIZE_OR_RETURN(previous.modulations, 2u);
+    for (size_t index = 0; index < previous.modulations.size(); ++index) {
+      const auto *retained = previous.modulations[index].prepared;
+      const auto *current = ctx.modulations[index].prepared;
+      HS_EXPECT_TRUE(retained && retained->cube.active);
+      HS_EXPECT_TRUE(current && current->cube.active);
+      if (retained && current)
+        HS_EXPECT_TRUE(retained->cube.data != current->cube.data);
+    }
+  };
+  check_retained();
   effect.advance_display();
 }
 

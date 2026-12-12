@@ -415,53 +415,64 @@ inline void test_scan_pulls_back_through_later_and_identity_stages() {
       40);
 
   const ScopedTemporalSampling frame_time(false);
-  const math::Quaternion turn =
-      math::make_rotation(math::Vector(0.1f, 0.3f, 0.9f).normalized(), 0.5f);
-  math::Orientation<> turned(turn);
-  math::Orientation<> slices[2] = {
-      math::Orientation<>(math::make_rotation(math::Y_AXIS, 0.6f)),
-      math::Orientation<>(math::make_rotation(math::X_AXIS, 0.4f))};
-  const Filter::World::OrientSlice selector(
-      std::span<const math::Orientation<>>(slices), math::Y_AXIS);
-  Pipeline<W, H, Filter::World::Orient, Filter::World::OrientSlice> later(
-      turned, Filter::World::OrientSlice(
-                  std::span<const math::Orientation<>>(slices), math::Y_AXIS));
-  const math::Basis sb = math::make_basis(math::Quaternion(), PULLED_SOUTH);
-  const math::Basis nb = math::make_basis(math::Quaternion(), PULLED_NORTH);
-  const SDF::Star south_star(Render::Star(sb, SLICE_STAR_RADIUS, 5));
-  const SDF::Star north_star(Render::Star(nb, SLICE_STAR_RADIUS, 5));
-  const auto slice_of = [&](const SDF::Star &star, const math::Vector &n) {
-    return selector.slice_of(math::rotate(star_interior(star, n), turn));
-  };
-  HS_EXPECT_NE(slice_of(south_star, PULLED_SOUTH),
-               slice_of(north_star, PULLED_NORTH));
-  HS_EXPECT_GT(
-      expect_factored_tolerance<W>(
-          "slice after orient",
-          render_through<W, H>(later,
-                               [&](auto &pipeline, Canvas &canvas) {
-                                 const SDF::Union<SDF::Star, SDF::Star> both(
-                                     south_star, north_star);
-                                 Scan::rasterize<W, H, false>(
-                                     pipeline, canvas, both, basis_flat_shader);
-                               }),
-          render_stub_frame<W, H>([&](Pipeline<W, H> &pipeline,
-                                      Canvas &canvas) {
-            for (size_t slice : {0u, 1u})
-              for (const math::Vector &normal : {PULLED_SOUTH, PULLED_NORTH}) {
-                const SDF::Star &star =
-                    normal.y < 0.0f ? south_star : north_star;
-                if (slice_of(star, normal) != slice)
-                  continue;
-                const math::Basis basis =
-                    math::make_basis(slices[slice].get() * turn, normal);
-                const SDF::Star moved(
-                    Render::Star(basis, SLICE_STAR_RADIUS, 5));
-                Scan::rasterize<W, H, false>(pipeline, canvas, moved,
-                                             basis_flat_shader);
-              }
-          })),
-      20);
+  for (bool flip : {false, true}) {
+    const auto turn =
+        flip ? math::make_rotation(math::X_AXIS, math::PI_F)
+             : math::make_rotation(math::Vector(0.1f, 0.3f, 0.9f).normalized(),
+                                   0.5f);
+    math::Orientation<> turned(turn);
+    math::Orientation<> slices[2] = {
+        math::Orientation<>(math::make_rotation(math::Y_AXIS, 0.6f)),
+        math::Orientation<>(math::make_rotation(math::X_AXIS, 0.4f))};
+    const Filter::World::OrientSlice selector(
+        std::span<const math::Orientation<>>(slices), math::Y_AXIS);
+    Pipeline<W, H, Filter::World::Orient, Filter::World::OrientSlice> later(
+        turned,
+        Filter::World::OrientSlice(std::span<const math::Orientation<>>(slices),
+                                   math::Y_AXIS));
+    const math::Basis sb = math::make_basis(math::Quaternion(), PULLED_SOUTH);
+    const math::Basis nb = math::make_basis(math::Quaternion(), PULLED_NORTH);
+    const SDF::Star south_star(Render::Star(sb, SLICE_STAR_RADIUS, 5));
+    const SDF::Star north_star(Render::Star(nb, SLICE_STAR_RADIUS, 5));
+    const auto slice_of = [&](const SDF::Star &star, const math::Vector &n) {
+      return selector.slice_of(math::rotate(star_interior(star, n), turn));
+    };
+    if (flip)
+      for (const auto &normal : {PULLED_SOUTH, PULLED_NORTH})
+        HS_EXPECT_NE(selector.slice_of(normal),
+                     selector.slice_of(math::rotate(normal, turn)));
+    HS_EXPECT_NE(slice_of(south_star, PULLED_SOUTH),
+                 slice_of(north_star, PULLED_NORTH));
+    HS_EXPECT_GT(
+        expect_factored_tolerance<W>(
+            "slice after orient",
+            render_through<W, H>(later,
+                                 [&](auto &pipeline, Canvas &canvas) {
+                                   const SDF::Union<SDF::Star, SDF::Star> both(
+                                       south_star, north_star);
+                                   Scan::rasterize<W, H, false>(
+                                       pipeline, canvas, both,
+                                       basis_flat_shader);
+                                 }),
+            render_stub_frame<W, H>(
+                [&](Pipeline<W, H> &pipeline, Canvas &canvas) {
+                  for (size_t slice : {0u, 1u})
+                    for (const math::Vector &normal :
+                         {PULLED_SOUTH, PULLED_NORTH}) {
+                      const SDF::Star &star =
+                          normal.y < 0.0f ? south_star : north_star;
+                      if (slice_of(star, normal) != slice)
+                        continue;
+                      const math::Basis basis =
+                          math::make_basis(slices[slice].get() * turn, normal);
+                      const SDF::Star moved(
+                          Render::Star(basis, SLICE_STAR_RADIUS, 5));
+                      Scan::rasterize<W, H, false>(pipeline, canvas, moved,
+                                                   basis_flat_shader);
+                    }
+                })),
+        20);
+  }
 }
 
 /** @brief A solid spherical cap, for Mobius image checks. */

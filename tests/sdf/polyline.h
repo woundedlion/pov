@@ -224,14 +224,7 @@ inline void test_from_scan_stored_matches_fresh_line_bounds() {
   const float cos_pad = cosf(th + 3.0f * SDF::ANNULAR_ANGLE_PAD + AZ_QUANTUM);
   const float sin_pad = sinf(th + 3.0f * SDF::ANNULAR_ANGLE_PAD + AZ_QUANTUM);
 
-  for (int i = 0; i < SAMPLES; ++i) {
-    const float t = static_cast<float>(i) * 0.43f;
-    // Include pole-turning cases (near y = +/-0.95) and oblique equatorial arcs.
-    const math::Vector a =
-        math::Vector(cosf(t), 0.72f * sinf(t * 1.7f), sinf(t)).normalized();
-    const math::Vector delta =
-        math::Vector(-sinf(t) * 0.15f, 0.08f * cosf(t * 2.1f), cosf(t) * 0.15f);
-    const math::Vector b = (a + delta).normalized();
+  auto check_arc = [&](const math::Vector &a, const math::Vector &b, int pole) {
     const float arc = math::angle_between(a, b);
     const float lat_a = Animation::detail::decode_lat_i16(
         Animation::detail::encode_lat_i16(asinf(a.y)));
@@ -252,6 +245,12 @@ inline void test_from_scan_stored_matches_fresh_line_bounds() {
         SDF::Line::from_scan_stored(a, b, th, cos_pad, sin_pad, lat_a, lat_b,
                                     LAT_QUANTUM, cap_az, stored_arc, turned);
 
+    if (pole != 0) {
+      HS_EXPECT_TRUE(turned);
+      const float phi = pole > 0 ? 0.0f : math::PI_F;
+      HS_EXPECT_LE(restored.cap.phi_min, phi);
+      HS_EXPECT_GE(restored.cap.phi_max, phi);
+    }
     HS_EXPECT_LE(restored.cap.phi_min, fresh.cap.phi_min + 1e-6f);
     HS_EXPECT_GE(restored.cap.phi_max, fresh.cap.phi_max - 1e-6f);
     HS_EXPECT_GE(restored.cap.radius, fresh.cap.radius - 1e-6f);
@@ -270,6 +269,21 @@ inline void test_from_scan_stored_matches_fresh_line_bounds() {
     fresh.distance(mid, rf);
     restored.distance(mid, rr);
     HS_EXPECT_NEAR(rr.dist, rf.dist, 1e-6f);
+  };
+
+  for (int i = 0; i < SAMPLES; ++i) {
+    const float t = static_cast<float>(i) * 0.43f;
+    const math::Vector a =
+        math::Vector(cosf(t), 0.72f * sinf(t * 1.7f), sinf(t)).normalized();
+    const math::Vector delta =
+        math::Vector(-sinf(t) * 0.15f, 0.08f * cosf(t * 2.1f), cosf(t) * 0.15f);
+    const math::Vector b = (a + delta).normalized();
+    check_arc(a, b, 0);
+  }
+  for (int pole : {-1, 1}) {
+    const float y = pole * cosf(0.12f);
+    check_arc(math::Vector(sinf(0.12f), y, 0.0f),
+              math::Vector(-sinf(0.12f), y, 0.0f), pole);
   }
 }
 

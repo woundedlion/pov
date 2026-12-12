@@ -454,7 +454,7 @@ inline void test_rasterize_replay_sampling_policy_matches_single_pass() {
         capture_raster_policy<W, H,
                               Plot::RasterConfig{.sampling_policy = Policy}>(
             points, white_shader(0.4f), options);
-    HS_EXPECT_GT(single.plotted.size(), size_t{10});
+    HS_EXPECT_MIN_SIZE_OR_RETURN(single.plotted, 11);
     HS_EXPECT_LE(replay.plotted.size(), single.plotted.size() + 2);
     HS_EXPECT_GE(replay.plotted.size() + 2, single.plotted.size());
     HS_EXPECT_LE((max_projected_gap<W, H>(replay.plotted)),

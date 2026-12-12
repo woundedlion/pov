@@ -130,12 +130,22 @@ class EmbedLandTests(unittest.TestCase):
                          before)
 
     def test_embed_keeps_the_library_land(self):
-        expected = pad_lands(sexp.parse(CHIP_MOD)[0])
+        def angles(footprint, rotation=0):
+            result = {}
+            for pad in F(footprint, "pad"):
+                at = sexp.val(pad, "at")
+                angle = float(at[2]) if len(at) > 2 else 0
+                result[pad[1]] = (angle - rotation) % 180
+            return result
+
+        library = sexp.parse(CHIP_MOD)[0]
+        expected = pad_lands(library)
         for ref in LIBRARY_LAND_REFS:
             for rot in (0, 90, 180):
                 node = pcb.embed(CHIP_LIBID, ref, "10k", 10.0, 20.0, rot,
                                  {}, {"": 0})
                 self.assertEqual(pad_lands(node), expected, f"{ref} at {rot}")
+                self.assertEqual(angles(node, rot), angles(library), f"{ref} at {rot}")
 
 
 class UnplacedBoardLandTests(unittest.TestCase):

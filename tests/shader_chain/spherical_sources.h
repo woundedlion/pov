@@ -3336,30 +3336,37 @@ inline void test_shader_chain_knotwork_uniform_spherical_thickness() {
     bool checked_seam = false;
     uint8_t prev_face = 255;
     math::Vector prev_center{};
+    const auto nearest = [&](const math::Vector &dir) {
+      return solid_face_detail::nearest_face(
+          dir,
+          [&](uint8_t idx) -> const math::Vector & {
+            return tbl.faces[idx].selector;
+          },
+          tbl.antipodes, tbl.pair_count, tbl.face_count);
+    };
     for (int step = 0; step < 72; ++step) {
       const float ang =
           math::TWO_PI_F * static_cast<float>(step) * (1.0f / 72.0f);
       const math::Vector tangent = t0 * cosf(ang) + t1 * sinf(ang);
       const math::Vector dir_ring =
           (v_axis * cosf(psi_loop) + tangent * sinf(psi_loop)).normalized();
-      const auto nf = solid_face_detail::nearest_face(
-          dir_ring,
-          [&](uint8_t idx) -> const math::Vector & {
-            return tbl.faces[idx].selector;
-          },
-          tbl.antipodes, tbl.pair_count, tbl.face_count);
+      const auto nf = nearest(dir_ring);
       const uint8_t cur_sides = tbl.faces[nf.index].sides;
 
       if (prev_face != 255 && cur_sides != tbl.faces[prev_face].sides &&
           !checked_seam) {
-        const math::Vector edge_mid = (dir_ring + prev_center).normalized();
-        const math::Vector across = math::cross(v_axis, edge_mid).normalized();
-        const auto s_a =
-            Model::run({(edge_mid + across * 1.0e-4f).normalized(), 0.0f}, {},
-                       params, prep);
-        const auto s_b =
-            Model::run({(edge_mid - across * 1.0e-4f).normalized(), 0.0f}, {},
-                       params, prep);
+        auto a = prev_center, b = dir_ring;
+        for (int i = 0; i < 8; ++i) {
+          const auto mid = (a + b).normalized();
+          if (nearest(mid).index == prev_face)
+            a = mid;
+          else
+            b = mid;
+        }
+        HS_EXPECT_EQ(nearest(a).index, prev_face);
+        HS_EXPECT_EQ(nearest(b).index, nf.index);
+        const auto s_a = Model::run({a, 0.0f}, {}, params, prep);
+        const auto s_b = Model::run({b, 0.0f}, {}, params, prep);
         HS_EXPECT_GT(s_a.coverage, 0.95f);
         HS_EXPECT_NEAR(s_a.coverage, s_b.coverage, 0.02f);
         checked_seam = true;

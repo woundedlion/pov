@@ -249,6 +249,12 @@ inline void test_shader_chain_schema_invariants() {
   static_assert(In::topology_wellformed(In::SCHEMA<In::Op::LensKaleidoscope>));
 }
 
+inline bool require_schema_options(const In::ParamFieldInfo &field,
+                                   size_t count) {
+  HS_EXPECT_TRUE(field.enum_ids != nullptr);
+  HS_EXPECT_EQ(static_cast<size_t>(field.enum_count), count);
+  return field.enum_ids && field.enum_count == count;
+}
 /** @brief Pins color operator schema fields and identities. */
 inline void test_shader_chain_schema_color() {
   const auto *colorize_found =
@@ -279,7 +285,8 @@ inline void test_shader_chain_schema_color() {
     const auto *source = schema_field(*modulate, "modulation-source");
     HS_EXPECT_TRUE(source != nullptr);
     if (source) {
-      HS_EXPECT_EQ(source->enum_count, 5);
+      if (!require_schema_options(*source, 5))
+        return;
       HS_EXPECT_STREQ(source->enum_ids[4], "displacement");
     }
   }
@@ -329,7 +336,8 @@ inline void test_shader_chain_schema_sphere() {
   const In::OperatorDescriptor &kaleidoscope = *kaleidoscope_found;
   HS_EXPECT_SIZE_OR_RETURN(kaleidoscope.schema_span(), 1);
   HS_EXPECT_TRUE(kaleidoscope.schema[0].topology);
-  HS_EXPECT_EQ(kaleidoscope.schema[0].enum_count, 9);
+  if (!require_schema_options(kaleidoscope.schema[0], 9))
+    return;
   HS_EXPECT_STREQ(kaleidoscope.schema[0].enum_ids[0], "azimuthal");
   HS_EXPECT_STREQ(kaleidoscope.schema[0].enum_ids[8], "octagonal-prism");
   const auto *mobius_found = require_operator("sphere.lens.mobius.v3");
@@ -351,10 +359,12 @@ inline void test_shader_chain_schema_sphere() {
   HS_EXPECT_STREQ(curl.schema[CURL_FIELDS].id, "basis");
   HS_EXPECT_EQ(curl.schema[CURL_FIELDS].enum_count, 3);
   HS_EXPECT_STREQ(curl.schema[CURL_FIELDS + 1].id, "integrator");
-  HS_EXPECT_EQ(curl.schema[CURL_FIELDS + 1].enum_count, 3);
+  if (!require_schema_options(curl.schema[CURL_FIELDS + 1], 3))
+    return;
   HS_EXPECT_STREQ(curl.schema[CURL_FIELDS + 1].enum_ids[2], "midpoint-2x");
   HS_EXPECT_STREQ(curl.schema[CURL_FIELDS + 2].id, "limit");
-  HS_EXPECT_EQ(curl.schema[CURL_FIELDS + 2].enum_count, 2);
+  if (!require_schema_options(curl.schema[CURL_FIELDS + 2], 2))
+    return;
   HS_EXPECT_STREQ(curl.schema[CURL_FIELDS + 2].enum_ids[0], "smooth");
   const auto *direct_found = require_operator("sphere.displace.direct.v2");
   if (!direct_found)
@@ -400,7 +410,8 @@ inline void test_shader_chain_schema_warp() {
   HS_EXPECT_EQ(polar.schema[POLAR_FIELDS].enum_count, 2);
   const In::ParamFieldInfo &harmonic = polar.schema[POLAR_FIELDS + 1];
   HS_EXPECT_STREQ(harmonic.id, "harmonic");
-  HS_EXPECT_EQ(harmonic.enum_count, PB::Warp::MAX_POLAR_HARMONIC);
+  if (!require_schema_options(harmonic, PB::Warp::MAX_POLAR_HARMONIC))
+    return;
   HS_EXPECT_STREQ(harmonic.enum_ids[0], "h1");
   HS_EXPECT_STREQ(harmonic.enum_ids[15], "h16");
   const auto *shear_found = require_operator("warp.wave-shear.v2");
@@ -410,7 +421,8 @@ inline void test_shader_chain_schema_warp() {
   const In::ParamFieldInfo &shear_envelope =
       shear.schema[shear.schema_count - 1];
   HS_EXPECT_STREQ(shear_envelope.id, "envelope");
-  HS_EXPECT_EQ(shear_envelope.enum_count, 3);
+  if (!require_schema_options(shear_envelope, 3))
+    return;
   HS_EXPECT_STREQ(shear_envelope.enum_ids[1], "projection-weight");
   const auto *vector_noise_found = require_operator("warp.vector-noise.v2");
   if (!vector_noise_found)
@@ -434,7 +446,8 @@ inline void test_shader_chain_schema_warp() {
   const In::ParamFieldInfo &curl_integrator =
       curl_flow.schema[CURL_FLOW_FIELDS + 1];
   HS_EXPECT_STREQ(curl_integrator.id, "integrator");
-  HS_EXPECT_EQ(curl_integrator.enum_count, 3);
+  if (!require_schema_options(curl_integrator, 3))
+    return;
   HS_EXPECT_STREQ(curl_integrator.enum_ids[2], "midpoint-4");
   const auto *vortex_found = require_operator("warp.vortex.v2");
   if (!vortex_found)
@@ -460,11 +473,13 @@ inline void test_shader_chain_schema_sample() {
   const In::ParamFieldInfo &weight = sample.schema[GRID_FIELDS];
   HS_EXPECT_STREQ(weight.id, "weight-mode");
   HS_EXPECT_TRUE(weight.topology);
-  HS_EXPECT_EQ(weight.enum_count, 2);
+  if (!require_schema_options(weight, 2))
+    return;
   HS_EXPECT_EQ(weight.enum_def, 1);
   HS_EXPECT_STREQ(weight.enum_ids[1], "projection");
   const In::ParamFieldInfo &coverage = sample.schema[GRID_FIELDS + 1];
-  HS_EXPECT_EQ(coverage.enum_count, 5);
+  if (!require_schema_options(coverage, 5))
+    return;
   HS_EXPECT_STREQ(coverage.enum_ids[1], "weight");
   HS_EXPECT_STREQ(coverage.enum_ids[2], "weight-squared");
   HS_EXPECT_STREQ(coverage.enum_ids[3], "edge-fade");
@@ -540,7 +555,8 @@ inline void test_shader_chain_schema_projection() {
     HS_EXPECT_TRUE(frame_policy != nullptr);
     if (frame_policy != nullptr) {
       HS_EXPECT_TRUE(frame_policy->topology);
-      HS_EXPECT_EQ(frame_policy->enum_count, 3);
+      if (!require_schema_options(*frame_policy, 3))
+        return;
       HS_EXPECT_EQ(frame_policy->enum_def, 1);
       HS_EXPECT_STREQ(frame_policy->enum_ids[0], "identity");
       HS_EXPECT_STREQ(frame_policy->enum_ids[1], "spin-wander");
@@ -561,7 +577,8 @@ inline void test_shader_chain_schema_projection() {
   const In::ParamFieldInfo &gnomonic_hemisphere =
       gnomonic.schema[gnomonic.schema_count - 1];
   HS_EXPECT_STREQ(gnomonic_hemisphere.id, "hemisphere");
-  HS_EXPECT_EQ(gnomonic_hemisphere.enum_count, 4);
+  if (!require_schema_options(gnomonic_hemisphere, 4))
+    return;
   HS_EXPECT_STREQ(gnomonic_hemisphere.enum_ids[0], "folded");
   HS_EXPECT_STREQ(gnomonic_hemisphere.enum_ids[1], "front");
   HS_EXPECT_STREQ(gnomonic_hemisphere.enum_ids[2], "back");
@@ -573,7 +590,8 @@ inline void test_shader_chain_schema_projection() {
   const In::ParamFieldInfo &bonne_hemisphere =
       bonne.schema[bonne.schema_count - 1];
   HS_EXPECT_STREQ(bonne_hemisphere.id, "hemisphere");
-  HS_EXPECT_EQ(bonne_hemisphere.enum_count, 2);
+  if (!require_schema_options(bonne_hemisphere, 2))
+    return;
   HS_EXPECT_STREQ(bonne_hemisphere.enum_ids[0], "north");
 }
 
@@ -901,6 +919,22 @@ inline void test_shader_chain_catalog_matches_wasm_outside_blocks() {
     HS_EXPECT_TRUE(
         json_equal(without_blocks(host_op), without_blocks(wasm_op)));
     size_t widening = 0;
+    const auto *host_binding =
+        catalog_member(host_op, "blocks").find("fragment_binding");
+    const auto *wasm_binding =
+        catalog_member(wasm_op, "blocks").find("fragment_binding");
+    HS_EXPECT_EQ(host_binding != nullptr, wasm_binding != nullptr);
+    if (wasm_binding && host_binding) {
+      const size_t alignment = catalog_block_field(*wasm_binding, "align");
+      const size_t bytes = catalog_block_field(*wasm_binding, "size");
+      HS_EXPECT_TRUE(alignment >= 4 && (alignment & (alignment - 1)) == 0);
+      if (alignment >= 4)
+        HS_EXPECT_EQ(bytes, ((3 * 4 + alignment - 1) / alignment) * alignment);
+      const size_t native_bytes = catalog_block_field(*host_binding, "size");
+      HS_EXPECT_LE(bytes, native_bytes);
+      if (native_bytes >= bytes)
+        widening += native_bytes - bytes;
+    }
     for (const char *kind : CATALOG_BLOCKS) {
       HS_CONTEXT(kind);
       const JsonValue &host_block =

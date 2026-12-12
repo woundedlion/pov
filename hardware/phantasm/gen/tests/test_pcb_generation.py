@@ -434,6 +434,45 @@ class TerminalEdgePlacementChecks:
         self.assertNotIn("FRAME_SYNC", connectivity.opens(self.root))
         self.assertLess(self.locked_front_track_length(footprints, "C_SYNC", "1"), 10.0)
 
+    def test_local_ground_returns_have_distinct_locked_vias(self):
+        footprints = footprints_by_ref(self.root)
+        ground = next(net[1] for net in F(self.root, "net")
+                      if len(net) > 2 and net[2] == pcb.GROUND_NET)
+
+        def locked_ground(item):
+            return (sexp.val(item, "net") == [ground] and
+                    sexp.val(item, "locked") == ["yes"])
+
+        def point(xy):
+            return tuple(round(float(value), 6) for value in xy)
+
+        vias = {point(sexp.val(via, "at")) for via in F(self.root, "via")
+                if locked_ground(via) and "F.Cu" in sexp.val(via, "layers")}
+        neighbors = {}
+        for track in F(self.root, "segment"):
+            if locked_ground(track) and sexp.val(track, "layer") == ["F.Cu"]:
+                a = point(sexp.val(track, "start"))
+                b = point(sexp.val(track, "end"))
+                neighbors.setdefault(a, set()).add(b)
+                neighbors.setdefault(b, set()).add(a)
+
+        used = set()
+        for ref in ("C_DEC1", "C_SYNC", "R2"):
+            footprint = footprints[ref]
+            pads = [pad for pad in F(footprint, "pad")
+                    if sexp.val(pad, "net")[:1] == [ground]]
+            self.assertEqual(len(pads), 1, ref)
+            pending = {point(pad_position(footprint, str(pads[0][1])))}
+            reached = set()
+            while pending:
+                here = pending.pop()
+                reached.add(here)
+                pending.update(neighbors.get(here, set()) - reached)
+            local = vias & reached
+            self.assertEqual(len(local), 1, ref)
+            self.assertTrue(used.isdisjoint(local), ref)
+            used.update(local)
+
     def test_locked_decouplers_are_within_three_mm_of_supply_pins(self):
         footprints = footprints_by_ref(self.root)
 

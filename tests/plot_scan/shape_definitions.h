@@ -155,6 +155,7 @@ inline void test_star_corners_follow_definition() {
       Star::sample_chart_positions(charted, chart_x, chart_y, star,
                                    Star::radius_trig(radius),
                                    Star::step_trig(SIDES), chart);
+      HS_EXPECT_SIZE_OR_RETURN(sampled, size_t(2 * SIDES + 1));
       expect_star_corners(sampled, star, 2e-6f);
       expect_star_corners(positions, star, 2e-5f);
       expect_star_corners(cached, star, 2e-5f);

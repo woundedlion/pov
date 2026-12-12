@@ -63,8 +63,10 @@ inline Frame sample_frame_reference(const Frame &from, const Frame &to,
   frame.params.visit([&]<typename Resource>(auto &family) {
     const auto &start = from.params.template get<Resource::KEY>();
     const auto &end = to.params.template get<Resource::KEY>();
-    if (std::memcmp(&start, &end, sizeof(end)) != 0)
-      family = Pullback::interpolate(start, end, fraction);
+    if constexpr (!std::is_empty_v<typename Resource::Family>) {
+      if (!(start == end))
+        family = Pullback::interpolate(start, end, fraction);
+    }
   });
   frame.palette_mapping = Pullback::Color::PaletteMappingWeights::lerp(
       from.palette_mapping, to.palette_mapping, fraction);
@@ -1578,6 +1580,9 @@ inline void test_millefiori_palette_lab_lifetime() {
                0);
   const auto *second_cache =
       static_cast<const PaletteLabLut *>(second.palette_lab_lut);
+  HS_EXPECT_TRUE(second_cache != nullptr);
+  if (!second_cache)
+    return;
   const auto second_nodes = second_cache->nodes;
   HS_EXPECT_TRUE(std::memcmp(first_nodes.data(), second_nodes.data(),
                              sizeof(first_nodes)) != 0);
@@ -1593,6 +1598,9 @@ inline void test_millefiori_palette_lab_lifetime() {
                0);
   const auto *third_cache =
       static_cast<const PaletteLabLut *>(third.palette_lab_lut);
+  HS_EXPECT_TRUE(third_cache != nullptr);
+  if (!third_cache)
+    return;
   const auto third_nodes = third_cache->nodes;
   auto params = third.params;
   params.template get<"color">().palette_chroma += 0.01f;
@@ -1739,7 +1747,7 @@ inline void test_temporal_constant_families_are_exact() {
       const auto actual = interval.at(fraction);
       const auto &expected = to.params.template get<"color">();
       const auto &color = actual.params.template get<"color">();
-      HS_EXPECT_EQ(std::memcmp(&color, &expected, sizeof(color)), 0);
+      verify_family_equal(color, expected);
     }
   }
 }

@@ -539,26 +539,30 @@ inline void test_tiling_morph_blends_stored_endpoints() {
                                 const Endpoint &b, float mix) {
     const auto prepared = Policy::prepare(frame);
     HS_EXPECT_EQ(prepared.mixed, mix > 0.0f && mix < 1.0f);
-    Policy::Prepared reference;
-    const Endpoint &live = mix >= 1.0f ? b : a;
-    reference.edges = live.edges;
-    reference.band = live.band;
-    if (prepared.mixed) {
+    Policy::Prepared from{}, to{};
+    from.edges = a.edges;
+    from.band = a.band;
+    to.edges = b.edges;
+    to.band = b.band;
+    if (prepared.mixed)
       HS_EXPECT_EQ(prepared.mix, mix);
-      reference.to_edges = b.edges;
-      reference.to_band = b.band;
-      reference.mix = mix;
-      reference.mixed = true;
-    }
+    bool distinct = false;
     int covered = 0;
     for (int i = 0; i < 1024; ++i) {
       const SphereSample input{math::fib_spiral(1024, 0.41f, i), 0.0f};
       const auto actual = Policy::sample(input, frame, prepared);
-      const auto expected = Policy::sample(input, frame, reference);
-      HS_EXPECT_EQ(actual.coverage, expected.coverage);
-      HS_EXPECT_EQ(actual.value, expected.value);
+      const auto x = Policy::sample(input, frame, from);
+      const auto y = Policy::sample(input, frame, to);
+      const float outgoing = x.coverage * (1.0f - mix);
+      const float incoming = y.coverage * mix;
+      HS_EXPECT_NEAR(actual.coverage, outgoing + incoming, 1e-6f);
+      HS_EXPECT_NEAR(actual.coverage * actual.value,
+                     outgoing * x.value + incoming * y.value, 1e-6f);
+      distinct |= x.coverage != y.coverage;
       covered += actual.coverage > 0.0f;
     }
+    if (prepared.mixed)
+      HS_EXPECT_TRUE(distinct);
     HS_EXPECT_GT(covered, 0);
   };
 

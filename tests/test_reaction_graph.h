@@ -446,6 +446,10 @@ inline void test_cubemap_coherent_seeds() {
           bool improved = false;
           for (int k = 0; k < RD_K; ++k) {
             const int neighbor = neighbors[baseline][k];
+            const bool valid = neighbor >= 0 && neighbor < RD_N;
+            HS_EXPECT_TRUE(valid);
+            if (!valid)
+              return;
             const float d = math::distance_squared(
                 q, ReactionGraph::node_positions[neighbor]);
             if (d < distance) {

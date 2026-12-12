@@ -6,6 +6,9 @@
  * @brief Effects white-box suite and compatibility aggregate. */
 #pragma once
 
+#include <charconv>
+#include <cstring>
+
 #include "targets/effects.h"
 #include "tests/effects/fixture.h"
 #include "tests/probe_test_util.h"
@@ -68,12 +71,19 @@ inline int run_effects_tests() {
   if (mesh_mode != 0 || islamic_mode)
     run_effect_case_mesh_seam_dark_sample_guards();
   if (mesh_mode == 3) {
+    int frames = PROFILE_REPLAY_FRAMES;
+    if (const char *value = hs_test::env_var("HS_REPLAY_FRAMES")) {
+      const char *end = value + std::strlen(value);
+      const auto parsed = std::from_chars(value, end, frames);
+      if (parsed.ec != std::errc{} || parsed.ptr != end || frames <= 0) {
+        HS_EXPECT(false, "HS_REPLAY_FRAMES must be a positive integer");
+        return fixture.result();
+      }
+    }
     const char *preset = hs_test::env_var("HS_REPLAY_PRESET");
+    const int index = preset ? std::atoi(preset) : 6;
     const char *speed = hs_test::env_var("HS_REPLAY_TRANS_SPEED");
-    const char *frames = hs_test::env_var("HS_REPLAY_FRAMES");
-    replay_islamicstars_profile(
-        preset ? std::atoi(preset) : 6, speed ? std::atof(speed) : 4.0f,
-        frames ? std::atoi(frames) : PROFILE_REPLAY_FRAMES);
+    replay_islamicstars_profile(index, speed ? std::atof(speed) : 4.0f, frames);
     return fixture.result();
   }
   if (mesh_mode == 2) {

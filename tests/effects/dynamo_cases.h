@@ -160,6 +160,28 @@ struct DynamoWhiteBox {
   static size_t trail_points(D &d) { return d.filters.get<Ring>().size(); }
 };
 
+/** @brief Live samples and accepted seeds fit before each steady-load flush. */
+inline void check_dynamo_steady_load() {
+  using WB = DynamoWhiteBox;
+  reset_globals();
+  WB::D effect;
+  effect.init();
+  WB::set_speed(effect, 3.0f);
+  WB::set_trail_length(effect, WB::trail_len_max());
+
+  constexpr size_t CAPACITY = WB::trail_capacity();
+  size_t seeds = 0;
+  for (int frame = 0; frame < WB::trail_len_max() - 1; ++frame) {
+    const size_t live = WB::trail_points(effect);
+    effect.draw_frame();
+    HS_EXPECT_GE(WB::trail_ceiling(effect), 2.0f);
+    HS_EXPECT_LE(live + WB::emitted_points(effect), CAPACITY);
+    seeds += WB::emitted_points(effect);
+    effect.advance_display();
+  }
+  HS_EXPECT_GT(seeds, CAPACITY);
+}
+
 /**
  * @brief Pins Dynamo's trail-ring ceiling as the thing that keeps the ring from
  *        evicting.
@@ -168,6 +190,7 @@ struct DynamoWhiteBox {
  *          overrun while steady-state occupancy stays inside the ring.
  */
 inline void test_dynamo_trail_ceiling_bounds_the_ring() {
+  check_dynamo_steady_load();
   using WB = DynamoWhiteBox;
   reset_globals();
 

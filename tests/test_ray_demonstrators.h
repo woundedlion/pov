@@ -919,8 +919,26 @@ inline void test_periodic_shell_tangent_reference() {
   Raycast::PreparedCamera camera;
   camera.center = {{-.5f, .25f, 0, 0}};
   camera.interval = {.25f, .75f};
+  const Raycast::Footprint footprint{.01f, 0};
   const auto hits =
-      shell_neighborhood(camera, math::Vector{1, 0, 0}, 1, .25f, {.01f, 0});
+      shell_neighborhood(camera, math::X_AXIS, 1, .25f, footprint);
+  PaletteFixture<ConstantPalette> fixture;
+  const Raycast::Appearance appearance{.1f, 0, 1, &fixture.palette.view()};
+  const auto prepared =
+      SDF::prepare_periodic_shells(camera, 1, .25f, footprint);
+  HS_EXPECT_TRUE(prepared.single_owner);
+  LayerComposite expected;
+  appearance.composite(expected, .5f, .5f);
+  HS_EXPECT_GT(expected.premultiplied().r, 0);
+  SDF::ShellLayerStorage layers;
+  const auto single = SDF::trace_periodic_shells_3d(
+      prepared, camera, math::X_AXIS, {}, appearance);
+  const auto general = SDF::trace_periodic_shells_march<3>(
+      prepared, camera, math::X_AXIS, {}, appearance, layers);
+  for (const auto &trace : {single, general}) {
+    HS_EXPECT_EQ(trace.status, Raycast::TraceStatus::RANGE_COMPLETE);
+    HS_EXPECT_EQ(trace.color, expected.premultiplied());
+  }
   HS_EXPECT_EQ(hits.size(), size_t{1});
   if (hits.size() == 1) {
     HS_EXPECT_EQ(hits.front().t, .5f);
@@ -930,10 +948,9 @@ inline void test_periodic_shell_tangent_reference() {
 
 /**
  * @brief Front-to-back composite of the first @p count contributions.
- * @return Premultiplied color, and whether the layer budget or saturation
- *         stopped it before @p count.
+ * @return Premultiplied color and termination status.
  */
-inline std::pair<Pixel, bool>
+inline Raycast::TraceSample
 composite_shells(const std::vector<ShellContribution> &found, size_t count,
                  const Raycast::Appearance &appearance,
                  const Raycast::TraceLimits &limits) {
@@ -941,12 +958,13 @@ composite_shells(const std::vector<ShellContribution> &found, size_t count,
   for (size_t i = 0; i < count; ++i) {
     if (static_cast<int>(i) >= limits.max_layers ||
         static_cast<int>(i) >= limits.max_candidates)
-      return {composite.premultiplied(), true};
+      return {composite.premultiplied(),
+              Raycast::TraceStatus::BUDGET_EXHAUSTED};
     appearance.composite(composite, found[i].t, found[i].coverage);
     if (composite.saturated())
-      return {composite.premultiplied(), true};
+      return {composite.premultiplied(), Raycast::TraceStatus::SATURATED};
   }
-  return {composite.premultiplied(), false};
+  return {composite.premultiplied(), Raycast::TraceStatus::RANGE_COMPLETE};
 }
 
 /**
@@ -955,6 +973,29 @@ composite_shells(const std::vector<ShellContribution> &found, size_t count,
  */
 inline void test_wide_shell_footprint_gathers_neighbor_rows() {
   PaletteFixture<GradientPalette> fixture;
+  {
+    Raycast::PreparedCamera camera;
+    camera.center = {{-.5f, 0, 0, 0}};
+    camera.interval = {0, 1};
+    const Raycast::Footprint footprint{.5f, 0};
+    const auto prepared =
+        SDF::prepare_periodic_shells(camera, 1, .3f, footprint);
+    HS_EXPECT_TRUE(prepared.valid && !prepared.march);
+    const auto hits =
+        shell_neighborhood(camera, math::X_AXIS, 1, .3f, footprint);
+    HS_EXPECT_SIZE_OR_RETURN(hits, 2);
+    const Raycast::Appearance appearance{.1f, 0, 1, &fixture.palette.view()};
+    Raycast::TraceLimits limits;
+    limits.max_layers = 1;
+    const auto expected =
+        composite_shells(hits, hits.size(), appearance, limits);
+    HS_EXPECT_EQ(expected.status, Raycast::TraceStatus::BUDGET_EXHAUSTED);
+    SDF::ShellLayerStorage storage;
+    const auto actual = SDF::trace_periodic_shells_march<3, true>(
+        prepared, camera, math::X_AXIS, limits, appearance, storage);
+    HS_EXPECT_EQ(actual.status, expected.status);
+    HS_EXPECT_LE(max_channel_gap(actual.color, expected.color), 2);
+  }
   auto &palette = fixture.palette;
   SDF::ShellLayerStorage layers;
   SDF::LatticeTrace::Settings settings;
@@ -1019,7 +1060,7 @@ inline void test_wide_shell_march_gathers_layers_behind_start() {
       prepared, camera, view, limits, appearance, layers);
   const auto expected =
       composite_shells(found, found.size(), appearance, limits);
-  HS_EXPECT_LE(max_channel_gap(traced.color, expected.first), 2);
+  HS_EXPECT_LE(max_channel_gap(traced.color, expected.color), 2);
 }
 
 /**
@@ -1072,21 +1113,20 @@ inline void test_wide_shell_march_matches_neighborhood() {
           const auto expected =
               composite_shells(found, found.size(), appearance, limits);
           if (traced.status == Raycast::TraceStatus::BUDGET_EXHAUSTED) {
-            truncated += !expected.second;
+            truncated +=
+                expected.status == Raycast::TraceStatus::RANGE_COMPLETE;
             bool prefix = false;
             for (size_t count = found.empty() ? 0 : 1;
                  count <= found.size() && !prefix; ++count)
               prefix = max_channel_gap(
                            traced.color,
                            composite_shells(found, count, appearance, limits)
-                               .first) <= 2;
+                               .color) <= 2;
             mismatched += !prefix;
             continue;
           }
-          HS_EXPECT_EQ(traced.status,
-                       expected.second ? Raycast::TraceStatus::SATURATED
-                                       : Raycast::TraceStatus::RANGE_COMPLETE);
-          mismatched += max_channel_gap(traced.color, expected.first) > 24;
+          HS_EXPECT_EQ(traced.status, expected.status);
+          mismatched += max_channel_gap(traced.color, expected.color) > 24;
         }
       }
     }

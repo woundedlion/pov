@@ -216,9 +216,11 @@ inline void test_edge_sweeps_hold_topology() {
       }
       for (size_t fi = 0; fi < out.face_counts.size(); ++fi)
         HS_EXPECT_TRUE(out.face_counts[fi] >= 3);
-      check_face_counts_consistent(out);
-      check_indices_in_range(out);
+      const bool counts_valid = check_face_counts_consistent(out);
+      const bool indices_valid = check_indices_in_range(out);
       check_all_unit_vertices(out, 1e-3f);
+      if (!counts_valid || !indices_valid)
+        continue;
       conway_tests::check_euler_characteristic_two(out);
       HS_EXPECT_EQ(conway_tests::count_inward_winding(out), 0);
     }

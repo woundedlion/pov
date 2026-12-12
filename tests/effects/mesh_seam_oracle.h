@@ -65,7 +65,7 @@ struct MeshSeamSteps {
       }
       const int middle = boundary + width / 4;
       interior += column_difference(current, middle - 1, current, middle);
-      for (int j : {-3, -2, 1, 2})
+      for (int j : {-2, -1, 1, 2})
         interior_neighbors +=
             column_difference(current, middle - 1 + j, current, middle + j);
     }

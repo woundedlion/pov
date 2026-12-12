@@ -57,11 +57,17 @@ inline std::string read_child_capture() {
 
 /** @brief Loads the tail of the capture file into child_output(). */
 inline void load_child_output() {
-  const std::string capture = read_child_capture();
-  const size_t keep = std::min(capture.size(), CHILD_OUTPUT_CAP - 1);
   char *buf = child_output();
-  capture.copy(buf, keep, capture.size() - keep);
-  buf[keep] = '\0';
+  buf[0] = '\0';
+  std::ifstream capture(child_capture_path(), std::ios::binary | std::ios::ate);
+  const std::streamoff size = capture.tellg();
+  if (size <= 0)
+    return;
+  const auto keep = std::min<std::streamoff>(size, CHILD_OUTPUT_CAP - 1);
+  if (!capture.seekg(-keep, std::ios::end))
+    return;
+  capture.read(buf, keep);
+  buf[capture ? capture.gcount() : 0] = '\0';
 }
 
 /**
@@ -91,18 +97,15 @@ inline int breadcrumb_names_guard(const char *out, const char *file,
           std::strncmp(q - file_len, file, file_len) != 0 ||
           (path_len > file_len &&
            q[-static_cast<ptrdiff_t>(file_len) - 1] != '/'))
-        break;
-      ++q;
+        continue;
       int line = 0;
-      while (q < end && *q >= '0' && *q <= '9') {
-        line = line * 10 + (*q - '0');
-        ++q;
-      }
-      if (end - q >= 2 && q[0] == ':' && q[1] == ' ' &&
-          static_cast<size_t>(end - q - 2) >= text_len &&
-          std::strncmp(q + 2, text, text_len) == 0)
+      const auto parsed = std::from_chars(q + 1, end, line);
+      const char *tail = parsed.ptr;
+      if (parsed.ec == std::errc{} && line > 0 && end - tail >= 2 &&
+          tail[0] == ':' && tail[1] == ' ' &&
+          static_cast<size_t>(end - tail - 2) >= text_len &&
+          std::strncmp(tail + 2, text, text_len) == 0)
         return line;
-      break;
     }
   }
   return 0;
@@ -440,10 +443,10 @@ struct ShardSpec {
     SHARD,  /**< Cases with table index % count == index, then a record. */
     CENSUS, /**< No cases; merges the count records, then the coverage report. */
   };
-  Role role = Role::WHOLE;   /**< This process's role. */
-  int index = 0;             /**< This shard's index, in [0, count). */
-  int count = 1;             /**< Number of shards the table is split across. */
-  const char *dir = nullptr; /**< Directory holding the shard records. */
+  Role role = Role::WHOLE; /**< This process's role. */
+  int index = 0;           /**< This shard's index, in [0, count). */
+  int count = 1;           /**< Number of shards the table is split across. */
+  std::string dir;         /**< Directory holding the shard records. */
 };
 
 /**
@@ -456,10 +459,12 @@ struct ShardSpec {
  */
 inline bool shard_spec_from_env(ShardSpec &out) {
   const char *spec = hs_test::env_var("HS_DEATH_SHARD");
-  const char *dir = hs_test::env_var("HS_DEATH_SHARD_DIR");
   out = ShardSpec{};
   if (!spec || spec[0] == '\0')
     return true;
+  const std::string selector(spec);
+  spec = selector.c_str();
+  const char *dir = hs_test::env_var("HS_DEATH_SHARD_DIR");
   const char *slash = std::strchr(spec, '/');
   if (!slash || !dir || dir[0] == '\0')
     return false;
@@ -485,8 +490,8 @@ inline bool shard_spec_from_env(ShardSpec &out) {
  * @param index Shard index.
  * @return The path.
  */
-inline std::string shard_record_path(const char *dir, int index) {
-  return std::string(dir) + "/death_shard_" + std::to_string(index) + ".txt";
+inline std::string shard_record_path(const std::string &dir, int index) {
+  return dir + "/death_shard_" + std::to_string(index) + ".txt";
 }
 
 /**
@@ -518,12 +523,14 @@ inline void write_shard_record(const ShardSpec &shard, int n,
 
 /**
  * @brief Parses whitespace-separated decimal integers filling a record row.
- * @param row NUL-terminated row text.
+ * @param row NUL-terminated row with its final newline.
  * @param out Receives the parsed values.
  * @param count Number of integers the row must hold.
  * @return True iff the row holds exactly @p count integers.
  */
 inline bool parse_record_row(const char *row, int *out, int count) {
+  if (!std::strchr(row, '\n'))
+    return false;
   const char *end = row + std::strlen(row);
   for (int k = 0; k < count; ++k) {
     const size_t spaces = std::strspn(row, " \t");
@@ -592,6 +599,10 @@ inline void merge_shard_records(const ShardSpec &shard, const Case *cs, int n,
           ++problems;
         }
       }
+    }
+    if (std::ferror(f)) {
+      std::printf("  [FAIL] error reading shard record %s\n", path.c_str());
+      ++problems;
     }
     std::fclose(f);
     std::remove(path.c_str());

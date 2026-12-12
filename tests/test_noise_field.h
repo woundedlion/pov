@@ -150,6 +150,26 @@ inline void test_noise_field_octave_formulas() {
 inline void test_noise_field_ridged_channel_pairs() {
   const FastNoiseLite noise = make_noise(991);
   const math::Vector Q(-3.0f, 8.5f, 29.0f);
+  constexpr std::array<math::Vector, 3> OFFSETS = {math::Vector(0, 0, 0),
+                                                   math::Vector(17, -29, 43),
+                                                   math::Vector(-47, 11, -23)};
+  constexpr float TOLERANCE = 2e-6f;
+  for (auto basis : {math::NoiseBasis::SIMPLEX, math::NoiseBasis::FBM3}) {
+    bool separated = false;
+    for (const auto &point :
+         {Q, math::Vector(.25f, -.5f, 1.25f), math::Vector(-2, 3, 5)}) {
+      std::array<float, 3> expected;
+      for (size_t channel = 0; channel < 3; ++channel) {
+        expected[channel] =
+            math::sample_noise_octaves(noise, basis, point + OFFSETS[channel]);
+        HS_EXPECT_NEAR(
+            math::sample_noise_vector_channel(noise, basis, point, channel),
+            expected[channel], TOLERANCE);
+      }
+      separated |= fabsf(expected[1] - expected[2]) > 2 * TOLERANCE;
+    }
+    HS_EXPECT_TRUE(separated);
+  }
   constexpr std::array<float, 3> RIDGED = {0.216791987f, -0.152162731f,
                                            -0.0796125233f};
   constexpr std::array<float, 3> SIMPLEX = {0.00326943118f, 0.439077944f,
@@ -183,6 +203,13 @@ inline void test_noise_field_direct_tangent() {
     const math::Vector q = math::noise_sphere_coordinate(v, 1.0f, 0.375f);
     const math::Vector simplex = math::sample_direct_tangent(
         noise, math::NoiseBasis::SIMPLEX, q, v, 1.0f, 0.0f);
+    auto warped = q;
+    noise.GetVectorNoiseSingle(warped.x, warped.y, warped.z);
+    const auto displacement = warped - q;
+    HS_EXPECT_VEC(math::sample_simplex_vector(noise, q), displacement, 1e-6f);
+    auto tangent = displacement - math::dot(displacement, v) * v;
+    math::clamp_tangent_to_unit(tangent);
+    HS_EXPECT_VEC(simplex, tangent, 1e-6f);
     const math::Vector specialized =
         math::sample_direct_simplex_tangent(noise, q, v);
     const math::Vector quarter_turn = math::sample_direct_tangent(

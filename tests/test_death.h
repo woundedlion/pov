@@ -88,6 +88,14 @@ inline int run_death_tests() {
           "HS_CHECK failed: C:\\tree\\core\\render\\sdf\\shapes.h:12: (false) probe\n",
           "core/render/sdf/shapes.h", "(false) probe"),
       12);
+  HS_EXPECT_EQ(
+      breadcrumb_names_guard(
+          "HS_CHECK failed: /tmp/build:2/core/render/sdf/shapes.h:12: (false) probe\n",
+          "core/render/sdf/shapes.h", "(false) probe"),
+      12);
+  HS_EXPECT_FALSE(breadcrumb_names_guard(
+      "HS_CHECK failed: core/render/sdf/shapes.h:999999999999: (false) probe\n",
+      "core/render/sdf/shapes.h", "(false) probe"));
   HS_EXPECT_FALSE(breadcrumb_names_guard(
       "HS_CHECK failed: core/other/shapes.h:12: (false) probe\n",
       "core/render/sdf/shapes.h", "(false) probe"));

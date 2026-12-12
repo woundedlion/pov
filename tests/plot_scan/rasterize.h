@@ -441,6 +441,7 @@ inline void test_rasterize_planar_policy_parity() {
   HS_EXPECT_SIZE_OR_RETURN(derived.positions, positions_only.positions.size());
   HS_EXPECT_SIZE_OR_RETURN(positions_only.positions,
                            rebuilt_positions_only.positions.size());
+  HS_EXPECT_SIZE_OR_RETURN(derived.registers, derived.positions.size());
   HS_EXPECT_SIZE_OR_RETURN(derived.registers,
                            source_registers.registers.size());
   HS_EXPECT_SIZE_OR_RETURN(derived.registers, positions_only.registers.size());

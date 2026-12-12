@@ -245,7 +245,7 @@ def death_registration_text(read):
         seen.add(path)
         text = blank_comments(read(path))
         sources.append(text)
-        pending.extend(re.findall(r'^#include "(tests/death/[a-zA-Z0-9_/]+\.h)"', text, re.MULTILINE))
+        pending.extend(re.findall(r'^#include "(tests/death/[a-zA-Z0-9_/]+\.h(?:pp)?)"', text, re.MULTILINE))
     return "\n".join(sources)
 
 
@@ -264,7 +264,8 @@ def new_guards(repo, base, tip):
     base_sources = blobs(repo, base, [p for p in bearing if p.endswith(SOURCE_SUFFIXES)])
     existing = {compact(guard)
                 for text in base_sources.values()
-                for guard in guard_texts(text)}
+                for offset, guard in guard_sites(text)
+                if not text.startswith("HS_AUDIT_CHECK", offset)}
     case_pins = pins(death_registration_text(lambda path: blobs(repo, tip, [path])[path]))
     missing = []
     for path, text in blobs(repo, tip, changed).items():

@@ -66,6 +66,31 @@ struct HopfWhiteBox {
     return capture_mean_channel<DEFAULT_W, DEFAULT_H>(fx);
   }
 
+  static void check_trail_colors() {
+    reset_globals();
+    HF fx;
+    fx.init();
+    for (bool full : {false, true}) {
+      fx.trail_was_full = full;
+      const int length = full ? HF::TRAIL_LEN : 9;
+      const auto check = [&](float index, float time, bool visible) {
+        const float end = index / (length - 1);
+        const float start = std::min(1.0f, full ? (index + 1.0f) / (length - 1)
+                                                : index / (length - 2));
+        const float t = std::max(0.0f, start * (1.0f - time) + end * time);
+        const auto expected = fx.baked_sunset.get(1.0f - t);
+        const auto actual = fx.trail_color(end, time, length);
+        HS_EXPECT_EQ(actual.color, expected.color);
+        HS_EXPECT_NEAR(actual.alpha,
+                       visible ? expected.alpha * t * fx.params.alpha : 0.0f,
+                       1e-6f);
+      };
+      for (float time : {0.25f, 0.75f}) {
+        check(length - 1.5f, time, time >= 0.5f);
+        check(full ? -0.5f : 3.5f, time, true);
+      }
+    }
+  }
   static size_t fiber_count() { return HF::ACTUAL_FIBERS; }
   static math::Vector project(HF &fx, size_t i) { return fx.hopf_project(i); }
   static void set_fiber(HF &fx, size_t i, float azimuth, float polar) {
@@ -205,6 +230,7 @@ inline void test_hopf_trail_trim_keeps_a_segment() {
 /** @brief Hopf orientation, births and retiring-tail shading match frozen columns. */
 inline void test_hopf_temporal_trail_oracle() {
   const ScopedTemporalSampling temporal_sampling(true);
+  HopfWhiteBox::check_trail_colors();
   for (float start : {-15.0f, 125.0f}) {
     HS_CONTEXT("start", static_cast<long long>(start));
     auto render = [start](bool timed, float fraction, float displacement) {

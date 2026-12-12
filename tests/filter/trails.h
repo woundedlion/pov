@@ -334,25 +334,17 @@ inline void test_screen_trails_negative_age_clamps_t() {
   trails.plot(4.0f, 2.0f, Pixel(100, 100, 100), -8.0f, 1.0f,
               [](float, float, const Pixel &, float, float) {}); // ttl = 18
 
-  float captured_t = -999.0f;
-  auto trail = [&](float, float, float t) {
-    captured_t = t;
-    return Color4(Pixel(60000, 60000, 60000), 1.0f);
-  };
-  trails.flush(c, ScreenTrailRef(trail), 1.0f,
-               [](float, float, const Pixel &, float, float) {});
-
-  HS_EXPECT_EQ(captured_t, 0.0f);
-  trails.flush(c, ScreenTrailRef(trail), 1.0f,
-               [](float, float, const Pixel &, float, float) {});
-  HS_EXPECT_EQ(captured_t, 0.0f);
-  for (int i = 0; i < 16; ++i)
+  for (int frame = 0; frame <= 18; ++frame) {
+    int calls = 0;
+    auto trail = [&](float, float, float t) {
+      ++calls;
+      HS_EXPECT_NEAR(t, std::max(0.0f, (frame - 8.0f) / 10.0f), 1e-6f);
+      return Color4(Pixel(60000, 60000, 60000), 1.0f);
+    };
     trails.flush(c, ScreenTrailRef(trail), 1.0f,
                  [](float, float, const Pixel &, float, float) {});
-  captured_t = -1.0f;
-  trails.flush(c, ScreenTrailRef(trail), 1.0f,
-               [](float, float, const Pixel &, float, float) {});
-  HS_EXPECT_EQ(captured_t, -1.0f);
+    HS_EXPECT_EQ(calls, frame < 18 ? 1 : 0);
+  }
 }
 
 /**
@@ -605,13 +597,19 @@ inline void test_world_trails_renormalize_ahead_of_unit_input() {
     unit.plot(canvas, source, Pixel(1, 2, 3), 0.0f, 1.0f);
     raw.plot(canvas, source, Pixel(1, 2, 3), 0.0f, 1.0f);
     auto &input = unit.get<NormProbe<true>>();
+    const auto &output = unit.get<NormProbe<false>>();
+    const int live = static_cast<int>(unit.get<Trails>().size());
+    HS_EXPECT_GT(live, 0);
+    const int input_before = input.seen, output_before = output.seen;
     input.worst = 0.0f;
     unit.flush(canvas, WorldTrailRef(trail), 1.0f);
     raw.flush(canvas, WorldTrailRef(trail), 1.0f);
+    HS_EXPECT_EQ(input.seen - input_before, live);
+    HS_EXPECT_EQ(output.seen - output_before, live);
     HS_EXPECT_LT(input.worst, 2.5e-7f);
-    worst_map = fold_worst(worst_map, (unit.get<NormProbe<false>>().last -
-                                       math::mobius_transform(source, shift))
-                                          .magnitude());
+    worst_map = fold_worst(
+        worst_map,
+        (output.last - math::mobius_transform(source, shift)).magnitude());
   }
   HS_EXPECT_GT(raw.get<NormProbe<false>>().worst, 4.0f * 2.5e-7f);
   HS_EXPECT_LT(worst_map, 1e-4f);

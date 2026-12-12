@@ -856,14 +856,34 @@ inline void test_column_walks_record_into_world_trails() {
           HS_EXPECT_EQ(trails.records(), uint32_t(expected.size()));
           const auto points = flushed(trailed, canvas);
           HS_EXPECT_EQ(points.size(), expected.size());
-          float worst = 0.0f;
-          for (const auto &v : points) {
-            float nearest = 2.0f;
-            for (const auto &want : expected)
-              nearest = fminf(nearest, (v - want).magnitude());
-            worst = fmaxf(worst, nearest);
-          }
-          HS_EXPECT_LE(worst, QUANTIZATION);
+          const auto matches = [&](const std::vector<math::Vector> &recorded,
+                                   const std::vector<math::Vector> &targets) {
+            if (recorded.size() != targets.size())
+              return false;
+            const size_t count = targets.size();
+            std::vector<size_t> owner(count, count), visited(count, count);
+            for (size_t point = 0; point < count; ++point) {
+              const auto assign = [&](auto &self, size_t i) -> bool {
+                for (size_t j = 0; j < count; ++j) {
+                  if (visited[j] == point ||
+                      !((recorded[i] - targets[j]).magnitude() <= QUANTIZATION))
+                    continue;
+                  visited[j] = point;
+                  if (owner[j] == count || self(self, owner[j])) {
+                    owner[j] = i;
+                    return true;
+                  }
+                }
+                return false;
+              };
+              if (!assign(assign, point))
+                return false;
+            }
+            return true;
+          };
+          HS_EXPECT_TRUE(matches(points, expected));
+          HS_EXPECT_FALSE(matches({math::X_AXIS, math::X_AXIS},
+                                  {math::X_AXIS, math::Y_AXIS}));
         });
   }
   {

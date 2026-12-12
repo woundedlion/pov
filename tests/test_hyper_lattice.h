@@ -153,6 +153,11 @@ struct HyperLatticeWhiteBox {
   template <int W, int H> static Drawn drawn(const HyperLattice<W, H> &effect) {
     return {effect.history.previous.state, effect.history.previous.center};
   }
+  /** @brief Camera displacement before periodic wrapping. */
+  template <int W, int H>
+  static math::Vec4 flight(const HyperLattice<W, H> &effect) {
+    return effect.flight_step;
+  }
   /** @brief Live parameters of an effect at any resolution. */
   template <int W, int H> static HL::Params &live(HyperLattice<W, H> &effect) {
     return effect.params;
@@ -916,27 +921,22 @@ inline float unwrapped(float from, float to, float period) {
  *        independently of the effect's sampler.
  * @param from Previous drawn frame.
  * @param to Current drawn frame.
+ * @param flight Camera displacement before wrapping.
  * @param fraction Fraction of the frame.
  * @return State and traced camera at that time.
  */
 inline HyperLatticeWhiteBox::Drawn
 state_between(const HyperLatticeWhiteBox::Drawn &from,
-              const HyperLatticeWhiteBox::Drawn &to, float fraction) {
+              const HyperLatticeWhiteBox::Drawn &to, const math::Vec4 &flight,
+              float fraction) {
   HyperLatticeWhiteBox::Drawn out = to;
   out.frame.params.lerp(from.frame.params, to.frame.params, fraction);
-  const auto &p = to.frame.params;
-  const float period =
-      p.cell_size * (p.pattern == HyperLatticeDetail::Pattern::OCTET
-                         ? std::sqrt(2.0f)
-                         : 1.0f);
   for (int axis = 0; axis < HL::DIMENSIONS; ++axis) {
     out.frame.origin[axis] =
         from.frame.origin[axis] +
         unwrapped(from.frame.origin[axis], to.frame.origin[axis], 1.0f) *
             fraction;
-    out.center[axis] =
-        from.center[axis] +
-        unwrapped(from.center[axis], to.center[axis], period) * fraction;
+    out.center[axis] = from.center[axis] + flight[axis] * fraction;
   }
   for (size_t plane = 0; plane < out.frame.rotation_phase.size(); ++plane)
     out.frame.rotation_phase[plane] =
@@ -990,6 +990,7 @@ struct ColumnAgreement {
  * @param effect Effect after draw_frame() and advance_display().
  * @param from Previous drawn frame.
  * @param to Current drawn frame.
+ * @param flight Camera displacement before wrapping, zero for a held frame.
  * @param x0,x1,y0,y1 Window.
  * @return Worst gap and the count of pixels the motion changed.
  */
@@ -997,11 +998,12 @@ template <int W, int H>
 inline ColumnAgreement column_agreement(const HyperLattice<W, H> &effect,
                                         const HyperLatticeWhiteBox::Drawn &from,
                                         const HyperLatticeWhiteBox::Drawn &to,
-                                        int x0, int x1, int y0, int y1) {
+                                        const math::Vec4 &flight, int x0,
+                                        int x1, int y0, int y1) {
   ColumnAgreement out;
   for (int x = x0; x < x1; ++x) {
-    const auto state =
-        state_between(from, to, static_cast<float>(x % (W / 2)) / (W / 2));
+    const auto state = state_between(from, to, flight,
+                                     static_cast<float>(x % (W / 2)) / (W / 2));
     for (int y = y0; y < y1; ++y) {
       const Pixel expected = traced_pixel<W, H>(state, x, y);
       out.worst = std::max<int>(
@@ -1037,7 +1039,7 @@ inline void check_column_time(size_t preset, int x0, int x1) {
   effect.draw_frame();
   effect.advance_display();
   const auto first = WB::drawn(effect);
-  const auto primed = column_agreement(effect, first, first, x0, x1, 0, H);
+  const auto primed = column_agreement(effect, first, first, {}, x0, x1, 0, H);
   HS_EXPECT_LE(primed.worst, COLUMN_TOLERANCE);
   run_frames(effect, 40);
   auto from = WB::drawn(effect);
@@ -1046,7 +1048,8 @@ inline void check_column_time(size_t preset, int x0, int x1) {
     effect.draw_frame();
     effect.advance_display();
     const auto to = WB::drawn(effect);
-    const auto agreement = column_agreement(effect, from, to, x0, x1, 0, H);
+    const auto agreement =
+        column_agreement(effect, from, to, WB::flight(effect), x0, x1, 0, H);
     HS_EXPECT_LE(agreement.worst, COLUMN_TOLERANCE);
     HS_EXPECT_GT(agreement.changed, 0);
     for (int x : {0, W / 2})
@@ -1071,6 +1074,33 @@ inline void test_column_time_matches_time_evaluator() {
   for (size_t preset :
        {Effect::SHELL_PRESET_INDEX, Effect::SHELL_4D_PRESET_INDEX})
     check_column_time<288, 144>(preset, 140, 150);
+
+  using WB = HyperLatticeWhiteBox;
+  reset_globals();
+  Effect effect;
+  effect.init();
+  HS_EXPECT_TRUE(effect.selectPreset(Effect::SHELL_PRESET_INDEX));
+  auto &params = WB::live(effect);
+  params.cell_size = .25f;
+  params.speed = .3f;
+  params.spin_3d = params.spin_4d = 0;
+  effect.draw_frame();
+  effect.advance_display();
+  const auto from = WB::drawn(effect);
+  effect.draw_frame();
+  effect.advance_display();
+  const auto to = WB::drawn(effect);
+  const auto flight = WB::flight(effect);
+  HS_EXPECT_NEAR(flight[0], .3f * .4815434f, 1e-6f);
+  auto reversed = flight;
+  reversed[0] = unwrapped(from.center[0], to.center[0], .25f);
+  HS_EXPECT_LT(reversed[0], 0);
+  const auto forward =
+      column_agreement(effect, from, to, flight, 24, 25, 0, 20);
+  const auto backward =
+      column_agreement(effect, from, to, reversed, 24, 25, 0, 20);
+  HS_EXPECT_LE(forward.worst, COLUMN_TOLERANCE);
+  HS_EXPECT_GT(backward.worst, 2 * COLUMN_TOLERANCE);
 }
 
 /**
@@ -1141,7 +1171,7 @@ template <typename Change> inline void check_history_reset(Change &&change) {
   effect.draw_frame();
   effect.advance_display();
   const auto after = WB::drawn(effect);
-  const auto held = column_agreement(effect, after, after, 0, 96, 0, 20);
+  const auto held = column_agreement(effect, after, after, {}, 0, 96, 0, 20);
   HS_EXPECT_LE(held.worst, COLUMN_TOLERANCE);
   int moved = 0;
   for (int x = 0; x < 96; ++x)
@@ -1192,8 +1222,8 @@ inline void test_column_time_toggle() {
   Spacetime::set_flat_surface(false);
   effect.draw_frame();
   effect.advance_display();
-  const auto resumed =
-      column_agreement(effect, held, WB::drawn(effect), 0, 96, 0, 20);
+  const auto resumed = column_agreement(effect, held, WB::drawn(effect),
+                                        WB::flight(effect), 0, 96, 0, 20);
   HS_EXPECT_LE(resumed.worst, COLUMN_TOLERANCE);
   HS_EXPECT_GT(resumed.changed, 0);
 }
@@ -1212,8 +1242,8 @@ inline void test_column_time_parameter_motion() {
     WB::live(effect).cell_size *= 1.05f;
     effect.draw_frame();
     effect.advance_display();
-    const auto agreement =
-        column_agreement(effect, from, WB::drawn(effect), 0, 96, 0, 20);
+    const auto agreement = column_agreement(effect, from, WB::drawn(effect),
+                                            WB::flight(effect), 0, 96, 0, 20);
     HS_EXPECT_LE(agreement.worst, COLUMN_TOLERANCE);
     HS_EXPECT_GT(agreement.changed, 0);
   }
@@ -1241,7 +1271,8 @@ inline void test_column_time_parameter_motion() {
   HS_EXPECT_TRUE(
       prepare_traced(HyperLatticeDetail::trace_settings(to.frame, to.center))
           .periodic_shells.single_owner);
-  const auto agreement = column_agreement(effect, from, to, 1, 21, 0, H);
+  const auto agreement =
+      column_agreement(effect, from, to, WB::flight(effect), 1, 21, 0, H);
   HS_EXPECT_LE(agreement.worst, COLUMN_TOLERANCE);
 }
 
@@ -1899,7 +1930,8 @@ inline void test_regular_patterns() {
     if (configuration.pattern != Effect::Pattern::CUBIC_WIRE) {
       std::vector<Pixel> actual;
       capture_frame<96, 20>(effect, actual);
-      const auto frame = HyperLatticeWhiteBox::frame(effect);
+      auto frame = HyperLatticeWhiteBox::drawn(effect).frame;
+      frame.params.pattern = Effect::Pattern::CUBIC_WIRE;
       const auto prepared = HyperLatticeDetail::prepare_trace(frame);
       {
         Canvas canvas(effect);
@@ -1909,7 +1941,7 @@ inline void test_regular_patterns() {
                 view, prepared);
           });
         };
-        if (Effect::uses_specialized_slice(common.params))
+        if (Effect::uses_specialized_slice(frame.params))
           draw_cubic.template operator()<true>();
         else
           draw_cubic.template operator()<false>();

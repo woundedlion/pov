@@ -1687,7 +1687,7 @@ inline const Case *all_cases(int &n) {
                "ParticleSystem signed-axis attractors must be registered "
                "+X,-X,+Y,-Y,+Z,-Z",
                false, ADMITTED_MARKER},
-              {"particle_emitter_incomplete_axes", case_particle_emitter_incomplete_axes, "core/animation/sprites.h", "(!signed_axis_attractors || attractors.size() == 6) signed-axis physics requires six registered attractors"},
+              {"particle_emitter_incomplete_axes", case_particle_emitter_incomplete_axes, "core/animation/sprites.h", "(!signed_axis_attractors || attractors.size() == 6) signed-axis physics requires six registered attractors", false, ADMITTED_MARKER},
               {"particle_add_non_axis_attractor",
                case_particle_add_non_axis_attractor, "core/animation/sprites.h",
                "(!signed_axis_attractors || registered_on_axis(index, pos)) "
@@ -2535,7 +2535,8 @@ inline const Case *all_cases(int &n) {
                "(!needs_prepare) ChainProgram::evaluate before prepare()"},
               {"chain_ready_after_advance", case_chain_ready_after_advance,
                "core/render/pullback/interpreter.h",
-               "(!needs_prepare) ChainProgram::evaluate before prepare()"},
+               "(!needs_prepare) ChainProgram::evaluate before prepare()",
+               false, ADMITTED_MARKER},
               {"chain_temporal_before_storage",
                case_chain_temporal_before_storage,
                "core/render/pullback/interpreter.h",
