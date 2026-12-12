@@ -203,13 +203,27 @@ def compute_deltas(rows: list[TrailRow], is_ancestor=lambda previous, current: T
                    tail: int | None = None) -> list[Delta]:
     """Annotate trail rows with per-region deltas, comparing within an env.
 
-    Rows are stably sorted by parsed committer instant, not append order and
-    not the raw `%cI` string (which compares wall clocks across UTC offsets).
+    Rows sort by committer instant, with strict ancestors first within an
+    environment when timestamps tie.
     The predicate selects eligible predecessors from earlier rows of the env.
     A positive `tail` annotates only the newest `tail` rows; older rows remain
     eligible predecessors without being evaluated.
     """
     rows = sorted(rows, key=lambda r: instant(r.date))
+    tied: dict[str, list[int]] = {}
+    for index, row in enumerate(rows):
+        if index and instant(row.date) != instant(rows[index - 1].date):
+            tied.clear()
+        positions = tied.setdefault(row.env, [])
+        positions.append(index)
+        for offset, earlier in enumerate(positions[:-1]):
+            other = rows[earlier]
+            if (row.sha != other.sha and is_ancestor(row.sha, other.sha)
+                    and not is_ancestor(other.sha, row.sha)):
+                for i in range(len(positions) - 1, offset, -1):
+                    rows[positions[i]] = rows[positions[i - 1]]
+                rows[earlier] = row
+                break
     start = len(rows) - tail if tail and tail > 0 else 0
     previous: dict[str, list[TrailRow]] = {}
     out: list[Delta] = []

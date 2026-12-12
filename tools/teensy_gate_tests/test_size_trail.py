@@ -969,6 +969,21 @@ class RegressionClassifier(unittest.TestCase):
         self.assertEqual(deltas[2].changes["itcm"], 40)
         self.assertEqual(deltas[3].changes["itcm"], 0)
 
+    def test_same_second_backfill_precedes_its_child(self):
+        rows = [_row("child", "phantasm", itcm=140),
+                _row("other", "holosphere", itcm=80),
+                _row("parent", "phantasm", itcm=100),
+                _row("unrelated", "phantasm", itcm=10)]
+
+        def related(previous, current):
+            return (previous, current) == ("parent", "child")
+
+        deltas = tst.compute_deltas(rows, related)
+        self.assertEqual([d.row.sha for d in deltas], ["parent", "other", "child", "unrelated"])
+        self.assertIn("+40", tst.render_show(rows, 0, is_ancestor=related))
+        self.assertEqual([(r.sha, r.delta) for r in tst.find_regressions(
+            rows, is_ancestor=related)], [("child", 40)])
+
     def test_backfilled_older_rows_are_ordered_by_date_not_append_order(self):
         # `backfill` appends commits older than the hook-written rows; in append
         # order the +40 growth would be reported as a -40 shrink at the parent.
