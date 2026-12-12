@@ -110,7 +110,7 @@ public:
    * @param copy Flattened spatial copy index. */
   void select_copy(int copy) { selected_copy = copy; }
 
-  /** @brief Records the first timed copy before its projected taps are emitted.
+  /** @brief Records a timed source sample only for copy zero.
    * @param v Source-space sample.
    * @param age Incoming sample age in frames. */
   void record_world_sample(const math::Vector &v, float age) {

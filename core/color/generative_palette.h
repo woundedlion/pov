@@ -68,9 +68,8 @@ public:
   struct Diagnostic {
     float L; /**< Requested OKLab lightness before gamut clipping. */
     float C; /**< Requested OKLCh chroma before gamut clipping. */
-    /** Gamut-relative chroma: the headroom-limited control under a gamut-relative
-     *  basis, otherwise the requested C / C_max. Same meaning on every color
-     *  path. */
+    /** LOCAL_GAMUT reports the headroom-limited chroma control. ABSOLUTE
+     *  reports C / C_max, or the chroma control when C_max is zero. */
     float q;
     float C_max;  /**< Gamut chroma envelope at (L, h_final). */
     float h_path; /**< Hue the color path interpolated. */

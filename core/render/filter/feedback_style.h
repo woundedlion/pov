@@ -115,7 +115,9 @@ struct Style {
   /**
    * Coarse-grid downsample factor for the warp field; higher is cheaper, lower
    * is more detailed. Uncached full-resolution flushes exceed the default
-   * scratch split; reserve Feedback<W,H>::uncached_scratch_bytes(downsample).
+   * scratch split. For unsplit flushes use uncached_scratch_bytes(downsample)
+   * plus the fade table for temporal sampling. Split frames also need a held
+   * context, coverage, held-lane spans and finish() workspace.
    */
   int downsample = 4;
   /**

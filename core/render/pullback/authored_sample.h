@@ -78,7 +78,7 @@ sample_crossing_topology(const Extra &...extra) {
 
 namespace Pullback::Source {
 
-/// Drift upper bound of the extended-drift twin-wave family, radians per frame.
+/// Maximum twin-wave drift as a multiplier of primary speed.
 inline constexpr float EXTENDED_DRIFT_MAX = 2.0f;
 
 /** @brief Twin-wave source controls with the catalog's extended drift range.
@@ -87,7 +87,7 @@ struct AuthoredTwinWaveSourceParams : TwinWaveSourceParams {
   constexpr bool
   operator==(const AuthoredTwinWaveSourceParams &) const = default;
 
-  /// Numeric controls with drift through two radians per frame.
+  /// Numeric controls with drift up to twice the primary speed.
   static constexpr auto FIELDS = [] {
     auto fields = concat_fields<AuthoredTwinWaveSourceParams>(
         TwinWaveSourceParams::FIELDS,

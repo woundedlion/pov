@@ -51,7 +51,8 @@ HS_HOT_INLINE inline math::Vector unpack_capture(const math::Vector &v) {
 /**
  * @brief Unpacks a snorm16 capture.
  * @param v Stored position.
- * @return The decoded position, within 2^-16 per component.
+ * @return The decoded position. Each component's error is at most half a
+ *         quantization step plus floating-point rounding.
  */
 HS_HOT_INLINE inline math::Vector unpack_capture(const math::Snorm3 &v) {
   return v.decode();

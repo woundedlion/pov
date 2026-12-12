@@ -607,8 +607,9 @@ An `Appearance` needs finite, nonnegative `inv_far` and must keep
 `t * inv_far <= 1` across its nonnegative trace interval;
 `LatticeTrace::prepare` checks this when preparing a frame.
 
-[RayStage](../core/render/pullback/ray.h) binds a frame-prepared renderer to the
-existing `SphereSample -> Color4` contract. HyperLattice owns presets, palettes,
+[RayStage](../core/render/pullback/ray.h) passes the `SphereSample` direction to the
+prepared renderer's `shade` callback and wraps its `Color4` result in a `ColorSample`.
+HyperLattice owns presets, palettes,
 wrapped analytic camera flight, and its admitted tuple table; reusable geometry,
 event traversal, shading, and composition reside in core. Curved periodic fields
 and marched lattice/volume adapters remain explicit experiments pending resource
@@ -1694,7 +1695,7 @@ effect->draw_frame()                   show_col() fires every N µs
                                          if x==0 || x==width/2: advance_display()
 ```
 
-The top arm's physical LED ordering is reversed (LED 0 at the S pole, row S/2-1; midpoint LEDs S/2-1 and S/2 at the N pole), and the bottom arm shows the opposite half of the image (x offset by W/2).
+The top arm runs in reverse. LED 0 is on the southernmost row (S/2−1), and midpoint LEDs S/2−1 and S/2 are on the northernmost row (0). The bottom arm shows the opposite half of the image (x offset by W/2).
 
 `show_col()` discards `submit_frame()`'s overrun verdict: this driver carries no retry latch and no dark fallback, so a dropped column leaves the previous column lit for one extra period — the drop returns before the buffer flip. `run()` fail-fast-checks that one composite transfer fits inside a column period, which rules out the systematic overrun that would hold the strip on one frame and is what makes discarding the verdict sound.
 
@@ -1710,7 +1711,7 @@ The shipping `holosphere` sketch runs `RingSpin<96, 20>` with column strobing di
 
 ### Multi-Teensy Segmented POV Driver (`pov_segmented.h`)
 
-`POVSegmented<S, N, RPM>` drives Phantasm — N Teensys (4 by default, up to 8) each control a contiguous Y-segment on one arm. IDs `[0, N/2)` map to arm A and `[N/2, N)` to arm B. Within an arm, northern bands advance in +Y and southern bands run from the S pole toward the junction in -Y.
+`POVSegmented<S, N, RPM>` drives Phantasm — N Teensys (4 by default, up to 8) each control a contiguous Y-segment on one arm. IDs `[0, N/2)` map to arm A and `[N/2, N)` to arm B. Within an arm, northern bands advance in +Y and southern bands run from the southernmost row toward the junction in -Y.
 
 **Physical strip layout (N=4, S=288):**
 
@@ -1718,11 +1719,11 @@ The shipping `holosphere` sketch runs `RingSpin<96, 20>` with column strobing di
 Arm A                               Arm B (x offset by W/2)
 ┌──────────────────────────┐        ┌──────────────────────────┐
 │ Seg 0 (top)              │        │ Seg 2 (top)              │
-│ LED 0 at N pole (y=0)    │        │ LED 0 at N pole (y=0)    │
+│ LED 0 northernmost y=0   │        │ LED 0 northernmost y=0   │
 │ → LED 71 at junction     │        │ → LED 71 at junction     │
 ├────────── junction ──────┤        ├────────── junction ──────┤
 │ Seg 1 (bottom, reversed) │        │ Seg 3 (bottom, reversed) │
-│ LED 0 at S pole (y=143)  │        │ LED 0 at S pole (y=143)  │
+│ LED 0 southernmost y=143 │        │ LED 0 southernmost y=143 │
 │ → LED 71 at junction     │        │ → LED 71 at junction     │
 └──────────────────────────┘        └──────────────────────────┘
 ```
@@ -1764,7 +1765,7 @@ else
 | `EffectHandoff<T>` | `pov_handoff.h` | Foreground↔ISR effect ownership: the teardown counter handshake, the acquire/release publish and adopt of a pending effect, clearing pending state plus the release handshake before deletion, the commit-generation check that traps a missed build deadline, the consumed-generation gate that prevents re-adoption, and the display-window (clip) alternation. The foreground constructs and deletes instances; the ISR only ever dereferences what `live()` handed it. |
 | `SubmitGate`, `SyncPulseGate` | `pov_submit_gate.h` | The LED transport's accept/drop verdict and the sync pin's pulse width. Both submit paths — the fail-dark black frame and the image column — clear their pending state only on an accepted submit, and a dropped column latches retries on subsequent wakes, without repacking, until the transport accepts it or a new column or dark state replaces it. A wake that renders nothing has too short a body to carry a scheduled sync pulse, so the pin is held HIGH across the ISR boundary and dropped at the head of the next wake. |
 
-Effects draw in full-canvas coordinates. Each board clips rendering to the half-width segment band for the target logical frame (`prepare_segment_frame`). Effects with `needs_full_frame()` or `persists_pixels()` render the full canvas. The ISR scans the last completed buffer and publishes each due frame once. A late frame can publish at a column wake, so the board can complete several draws in one display window and preserve pixel feedback as it catches up. MindSplatter advances missed simulation steps and draws the upcoming frame directly. Every board starts the same RNG stream at an aligned epoch from the per-entry seed. A board that joins mid-show can have a frame offset until the next aligned epoch.
+Effects draw in full-canvas coordinates. Each board primes its full-width row band, then clips rendering to the half-width segment band for the target logical frame (`prepare_segment_frame`). Effects with `needs_full_frame()` or `persists_pixels()` render the full canvas. The ISR scans the last completed buffer and publishes each due frame once. A late frame can publish at a column wake, so the board can complete several draws in one display window and preserve pixel feedback as it catches up. MindSplatter advances missed simulation steps and draws the upcoming frame directly. Every board starts the same RNG stream at an aligned epoch from the per-entry seed. A board that joins mid-show can have a frame offset until the next aligned epoch.
 
 | Parameter | Value (qualified N=4 default unless noted) |
 |---|---|
@@ -1831,10 +1832,10 @@ A burst terminates when the wire stays quiet past the **gap timeout** (4 columns
 | `HALF` | **1** | boundary `x = W/2` | half-rev phase + flip | 1 / rev |
 | `ZERO` | **3** | boundary `x = 0` | half-rev phase + flip | 1 / rev |
 | `ZERO+EPOCH` | **5** | boundary `x = 0` | phase + flip + **playlist advance** | 1 / effect (×R repeats) |
-| `BEACON` | 5 base-8 digits @ `x ≈ W/4` | — (data channel) | absolute effect index + rev count, checksummed | rev ≡ 1 (mod 16) + first revs of an effect |
-| *invalid* | any **even** count, or > 5 | — | discarded whole: no snap, no flip, no advance | — |
+| `BEACON` | 5 bursts at `x ≈ W/4`, each with 1–8 edges encoding a digit 0–7 | — (data channel) | absolute effect index + rev count, checksummed | rev ≡ 1 (mod 16) + first revs of an effect |
+| *invalid boundary* | any **even** count, or > 5 | — | discarded whole: no snap, no flip, no advance | — |
 
-**Why count, not width:** on the i.MX RT each pin has a single latched interrupt flag, so an IRQ-mask window *delays* an edge's ISR but cannot lose the edge unless two edges fall inside one mask window.  With pulse pitch chosen **greater than the worst-case mask window M**, the edge *count* is exact across interrupt-masked windows (Phantasm requires DMA LEDs).  The alphabet is **odd-only, distance 2** — a single lost or spurious edge lands on an even (invalid) count and is discarded.  A single lost or spurious edge degrades to a *missed* symbol (covered by the local boundary crossing). Multiple glitches can instead produce another accepted odd count.
+**Why count, not width:** on the i.MX RT each pin has a single latched interrupt flag, so an IRQ-mask window *delays* an edge's ISR but cannot lose the edge unless two edges fall inside one mask window.  With pulse pitch chosen **greater than the worst-case mask window M**, the edge *count* is exact across interrupt-masked windows (Phantasm requires DMA LEDs).  The boundary alphabet is **odd-only, distance 2** — a single lost or spurious edge lands on an even (invalid) count and is discarded.  A single lost or spurious edge degrades to a *missed* symbol (covered by the local boundary crossing). Multiple glitches can instead produce another accepted odd count.
 
 **AC timing characteristics.** At 480 RPM / 600 MHz / W = 288 (1 column = 434.03 µs = 260,417 cycles):
 

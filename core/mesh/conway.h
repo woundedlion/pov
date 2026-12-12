@@ -809,9 +809,7 @@ HS_COLD static PolyMesh truncate(const PolyMesh &mesh, Arena &target,
 /**
  * @brief Truncate over a half-edge mesh the caller keeps across a sweep.
  * @param mesh Source mesh; must be a closed manifold.
- * @param he_mesh Connectivity for @p mesh, built by the caller and reused. The
- *   truncate topology is the same at every @p t, so one build serves a whole
- *   parameter sweep.
+ * @param he_mesh Fixed source connectivity for @p mesh across the sweep.
  * @param target Arena receiving the output mesh and its index scratch.
  * @param temp Arena for the operator's own scratch; @p he_mesh may live in it.
  * @param t Truncation depth in [0..1]. Exactly 0.5 short-circuits to `ambo`,

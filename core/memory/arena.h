@@ -275,8 +275,8 @@ public:
 
   /**
    * @brief Rewind to the reset floor, reclaiming every allocation above it.
-   * @details Bumps the debug generation so any live ArenaVector/ArenaSpan into
-   * the old contents faults. Without set_reset_floor() the floor is zero.
+   * @details Reset advances the debug generation. Borrows of blocks entirely
+   * below the floor remain valid. The floor defaults to zero.
    */
   void reset() {
     offset = reset_floor;
@@ -491,7 +491,7 @@ struct ArenaBlockStamp {
 
   /**
    * @brief Whether the source arena was reset or rebound since the stamp.
-   * @return True iff the block's bytes have been reissued wholesale.
+   * @return True if the source arena's generation changed since the stamp.
    */
   bool arena_reset() const {
     return source_arena && source_arena->get_generation() != birth_generation;

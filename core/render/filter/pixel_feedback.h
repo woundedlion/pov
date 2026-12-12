@@ -138,7 +138,7 @@ public:
   void set_enabled(bool value) { enabled = value; }
 
   /**
-   * @brief Scratch bytes for a full-width uncached flush at downsample ds.
+   * @brief Scratch for an uncached, unsplit full-width flush.
    * @param ds Downsample factor.
    * @return Scratch byte count.
    */
@@ -149,9 +149,11 @@ public:
    * arena.
    * @param arena Persistent arena supplying STORAGE_BYTES bytes.
    * @details Call from effect init(), not the constructor, and again after
-   * any arena reset. Without storage every flush needs
-   * uncached_scratch_bytes(downsample) scratch bytes, and with temporal
-   * sampling on FeedbackFadeTable::BYTES more.
+   * any arena reset. Without storage an unsplit flush needs
+   * uncached_scratch_bytes(downsample) plus FeedbackFadeTable::BYTES
+   * for temporal sampling. Split frames also need a held context, coverage,
+   * held-lane spans and finish() workspace. transient_scratch_bytes() bounds
+   * that workspace only for downsample at most CACHE_DOWNSAMPLE.
    */
   HS_FLASH_MEMBER void init_storage(Arena &arena);
 

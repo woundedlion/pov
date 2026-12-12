@@ -406,7 +406,6 @@ inline void test_model_track_guard_bounds_true_passes() {
  *         pieces. */
 inline void test_model_track_splits_or_refuses_near_poles() {
   constexpr int W = 288;
-  // A point carried over the pole: its longitude swings through half a turn.
   const math::Vector near_pole =
       math::Vector(0.02f, 0.999f, 0.03f).normalized();
   const float OVER = 0.08f;

@@ -29,8 +29,7 @@ struct Spherical {
    * @brief Constructs a Spherical coordinate from a 3D Vector.
    * @param v The Cartesian vector; its squared length must be finite and at
    *          least EPS_NORMALIZE_SQ. normalize() traps below that threshold.
-   * @note Uses fast_atan2/fast_acos (peak errors ~3.8e-3 rad azimuth and
-   *       ~5e-5 rad polar). The round trip through Vector(Spherical) is not exact.
+   * @note Both angles are approximate. Azimuth loses accuracy near either pole.
    */
   explicit Spherical(const Vector &v);
 

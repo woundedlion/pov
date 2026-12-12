@@ -41,7 +41,7 @@ struct BranchChainMeta {
   float life_frames = 1.0f;               /**< Run lifetime in frames. */
   float frame_span_frames = 1.0f;         /**< Frame delta (eval - start). */
   float energy = 1.0f;                    /**< Normalized chain energy. */
-  float root_hue = 0.0f;                  /**< Root lineage hue in [0, 1). */
+  float root_hue = 0.0f;                  /**< Root lineage hue in [0, 1]. */
   float depth_norm = 0.0f;                /**< Clamped generation / scale. */
 };
 
@@ -76,7 +76,7 @@ struct BranchChainAttr {
     return static_cast<float>(energy_u8) * (1.0f / 255.0f);
   }
 
-  /** @return Root lineage hue in [0, 1). */
+  /** @return Root lineage hue in [0, 1]. */
   float root_hue() const {
     return static_cast<float>(root_hue_u8) * (1.0f / 255.0f);
   }

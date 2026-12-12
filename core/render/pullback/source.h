@@ -382,7 +382,7 @@ struct SphericalTruchetSourceParams : Pattern::SphereTruchetParams {
 static_assert(field_ids_unique<SphericalTruchetSourceParams>());
 static_assert(field_defaults_in_range<SphericalTruchetSourceParams>());
 
-/** @brief Spherical 2-port polygon knotwork controls. */
+/** @brief Spherical polygon knotwork controls with selectable ports per edge. */
 struct SphericalKnotworkSourceParams : Pattern::SphereKnotworkParams {
   constexpr bool
   operator==(const SphericalKnotworkSourceParams &) const = default;
@@ -1229,7 +1229,7 @@ template <typename State> struct SphericalCells : ApproximationDefaults {
   }
 };
 
-/** @brief Spherical Truchet weave using the equiangular cube-grid kernel.
+/** @brief Spherical Truchet weave on the selected solid's quad grid.
  * @tparam State Provider of spherical Truchet parameters. */
 template <typename State> struct SphericalTruchet : ApproximationDefaults {
   using Binding = typename State::Binding;           ///< Bound pipeline.
@@ -1266,7 +1266,7 @@ template <typename State> struct SphericalTruchet : ApproximationDefaults {
   }
 };
 
-/** @brief Spherical 2-port polygon knotwork over Platonic/Archimedean solids.
+/** @brief Spherical polygon knotwork with selectable ports per edge.
  * @tparam State Provider of spherical knotwork parameters. */
 template <typename State> struct SphericalKnotwork : ApproximationDefaults {
   /// Registers supplied to an adjacent strand material.

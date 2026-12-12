@@ -242,8 +242,8 @@ struct DriftModifier {
  * A null phase driver means no phase offset.
  */
 struct FoldModifier {
-  /** @brief Output stays in [0,1] and hits 1; as the final coord modifier it
-   * needs Wrap=false. */
+  /** @brief Unit input stays in [0,1] and may reach 1. As the final coordinate
+   * modifier this requires Wrap=false. */
   static constexpr bool bounded_output = true;
   /** @brief The triangle wave folds any input, in range or not, into [0,1]. */
   static constexpr bool rebounds_input = true;
@@ -323,8 +323,8 @@ struct PinchModifier {
  * @brief Snaps smooth gradients into harsh, distinct bands (Posterization).
  */
 struct QuantizeModifier {
-  /** @brief In-range input stays in [0,1] and hits 1; as the final coord
-   * modifier it needs Wrap=false. */
+  /** @brief Unit input stays in [0,1] and may reach 1. As the final coordinate
+   * modifier this requires Wrap=false. */
   static constexpr bool bounded_output = true;
 
   const float *dynamic_steps; ///< Borrowed step-count driver, or null.
@@ -439,8 +439,8 @@ struct MirrorModifier {
  * the last.
  */
 struct InsetModifier {
-  /** @brief Output stays in [0,1] and hits 1; as the final coord modifier it
-   * needs Wrap=false. */
+  /** @brief Unit input stays in [0,1] and may reach 1. As the final coordinate
+   * modifier this requires Wrap=false. */
   static constexpr bool bounded_output = true;
   /** @brief The clamp confines any input, in range or not, to [0,1]. */
   static constexpr bool rebounds_input = true;
@@ -909,7 +909,7 @@ template <typename M> constexpr bool coord_requires_wrap() {
 }
 
 /**
- * @brief Whether a coordinate modifier maps [0,1] into [0,1] and reaches 1.
+ * @brief Whether a modifier maps [0,1] into [0,1] and may reach 1.
  * @tparam M Coordinate modifier type.
  * @return M::bounded_output when declared, false otherwise.
  */

@@ -300,7 +300,8 @@ struct DistortedRing {
                          empty in knot mode. */
   const float *knots =
       nullptr; /**< Optional lut_n shift knots; entry lut_n is ignored if present.
-                    Selects exact polyline distance. */
+                    Chart distance is exact within the stroke unless the
+                    search exhausts its budget. */
   int lut_n = 0;                /**< Knot cell count when knots is set. */
   float knot_count = 0.0f;      /**< Knot cell count as a float. */
   float knot_cell_angle = 0.0f; /**< Angular width of one knot cell. */
@@ -337,8 +338,8 @@ struct DistortedRing {
    *           arcs. Not checked here.
    * @details distance() measures polar separation at the query azimuth. It is
    *          not the exact distance to the shifted centerline, so steep shifts
-   *          can render thinner than the requested stroke; the knot
-   *          constructor takes the exact polyline distance instead.
+   *          can render thinner than the requested stroke. Knot mode gives exact
+   *          in-stroke chart distances unless the search exhausts its budget.
    */
   DistortedRing(const Render::DistortedRing &shape, float th, float md)
       : DistortedRing(shape.centerline, th, md) {
@@ -384,8 +385,8 @@ public:
    * @param kn n colatitude shifts (radians); knot k sits at progress k/n, a
    *           positive shift moves away from the axis, closure wraps to entry
    *           0, and entry n is ignored if present. Must outlive the shape.
-   *           distance() returns the exact distance to this polyline (within
-   *           the local tangent chart).
+   *           Within the stroke, distance() gives the exact local tangent
+   *           chart distance or a lower bound if the search hits its budget.
    * @param n Number of knot cells; at least 3.
    * @param pf Prefilter storage filled here; must outlive the shape. nullptr
    *           skips the per-pixel prefilter, for callers that cull candidate

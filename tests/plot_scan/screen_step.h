@@ -157,8 +157,6 @@ inline void test_antialiased_dot_clip_footprint() {
   cr.x_start = 20;
   cr.x_end = 21;
   xc = cr.x_clip();
-  // AntiAlias renormalizes a splat straddling the physical bottom row onto the
-  // in-range tap.
   HS_EXPECT_TRUE(
       (Plot::antialiased_dot_visible_in_clip<W, H>(cr, xc, H - 0.25f, 20.0f)));
   HS_EXPECT_FALSE(

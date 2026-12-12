@@ -26,9 +26,10 @@
  * hold live objects. push_front/push_back also require assignment;
  * emplace_front/emplace_back require only construction from their arguments.
  * @tparam N Capacity in elements; must be >= 1.
- * @details No dynamic allocation. Overflow evicts the oldest element.
+ * @details No dynamic allocation. Overflow evicts from the opposite end.
  * front()/back() on an empty buffer and out-of-range operator[] HS_CHECK-trap.
- * Models Container and ReversibleContainer.
+ * Forward and reverse iterators support random access. Swapping distinct
+ * buffers invalidates their iterators.
  */
 template <typename T, size_t N> class StaticCircularBuffer {
   // Private; named publicly through the iterator usings.

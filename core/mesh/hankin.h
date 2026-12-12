@@ -542,15 +542,13 @@ HS_COLD static void solve_hankin_vertices(const CompiledHankin &compiled,
  * @tparam MeshT MeshLike output mesh type; may optionally provide
  *   face_offsets.
  * @param compiled Baked angle-independent topology.
- * @param out_mesh Output mesh, allocated from @p target_arena. Its topology
- *   array is retained, not rebuilt; a mesh reused for a different pattern must
- *   be cleared first or this traps.
+ * @param out_mesh Output mesh allocated from @p target_arena. Matching owned
+ *   face classes survive the update. Borrowed classes are dropped. Clear the
+ *   mesh before reusing it for a different pattern or the update traps.
  * @param target_arena Arena backing @p out_mesh's vertex and face vectors.
  * @param angle Contact angle in radians; domain [0, pi/2]. At ~0 the star points
  *   collapse onto their corners (flat tiling); larger angles form sharper star
- *   points. The construction is pi-periodic. Angles in (pi/2, pi) modulo pi
- *   tilt the contact planes away from the corner and place star points outside
- *   their face.
+ *   points.
  * @details Far intersections of near-parallel contact planes blend toward
  *   the edge-midpoint mean. The same blend keeps backward intersections
  *   inside convex corners on the inward sweep. Intersections approaching

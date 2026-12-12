@@ -226,7 +226,7 @@ On an unattended board, a corrupted arena can ship garbage to the LEDs with no d
 
 **Where it goes.** `HS_CHECK` guards seams where a violation is a logic or sizing bug with no valid recovery: container growth, arena OOM, capacity and bounds guards at allocation, registration and configuration sites, and checked accessors that run per control point (such as `StaticCircularBuffer::operator[]`). It stays out of per-pixel loops, which index raw storage directly; hot paths that need a check use `HS_AUDIT_CHECK`, which traps in every host test build and compiles out on device, backed by an `HS_CHECK` at the corresponding bind or setup site. Guarded math helpers with no bind seam keep an `HS_CHECK` on the hot path to catch degenerate inputs before they produce NaNs. These include `Vector::normalized()`, `Quaternion::normalized()`, `parallel_transport()`, `angle_between()` and the polyhedral kaleidoscope lenses' unconverged-fold fallthrough. Raw `assert` is rejected in engine sources (`tests/check_death_pins.py`).
 
-Genuinely *transient* conditions (a DMA overrun, a dropped frame) are not invariant violations and get bounded, soft handling instead. The native test suite includes a death harness that confirms reachable traps actually fire (`SIGILL` / `STATUS_ILLEGAL_INSTRUCTION`).
+Genuinely *transient* conditions (a DMA overrun, a dropped frame) are not invariant violations and get bounded, soft handling instead. The native test suite includes a death harness that confirms reachable traps actually fire (`STATUS_ILLEGAL_INSTRUCTION` on Windows, `SIGTRAP` on other AArch64 hosts and `SIGILL` elsewhere).
 
 ---
 
@@ -251,6 +251,8 @@ void draw_frame() override {
 The clear covers only the current display clip unless a filter declares `reads_outside_band`. Rendering a full frame and sampling old framebuffer contents outside the band are separate properties: `World::Trails` needs the former, while `Pixel::Feedback` needs both. The margin-expanded render band is otherwise write-only scratch; its width is the pipeline's `total_segment_margin` — the sum of each filter's `segment_margin` (how far the stage's output lands from the plotted position), floored at 1. Filtered effects derive all three properties from their pipelines ([§6.3](#63-the-effectconfig-flags)).
 
 ### 4.2 Hardware Path
+
+On a single board, `POVDisplay` runs the following frame cycle.
 
 ```
 Main Loop (draw_frame)                    ISR (show_col, fires every N µs)
@@ -283,7 +285,7 @@ Three `std::atomic<int>` indices manage the double buffer:
 
 The ISR never touches `cur`. The main loop publishes `next` with a release store in `queue_frame()`. The ISR's acquire load in `advance_display()` adopts it at every half-revolution, flipping `prev` to `next`.
 
-Phantasm's `POVSegmented` driver follows the same double-buffer contract, but each board renders only its own segment clip and its flywheel ISR derives the column from the cycle counter.
+Phantasm's [`POVSegmented` driver](https://github.com/woundedlion/pov/blob/master/docs/subsystems.md#multi-teensy-segmented-pov-driver-pov_segmentedh) primes both column halves of each board's row band. Subsequent draws cover the half assigned to the target frame. Effects with `needs_full_frame()` or `persists_pixels()` draw the full canvas from the start. The flywheel ISR derives the column from the cycle counter. Before reading the display buffer, `pack_column()` publishes any completed frame whose window is due or overdue, even mid-window.
 
 The two framebuffers live in Teensy DMAMEM (OCRAM): at 288×144 each 16-bit RGB buffer is 243 KiB, too large for DTCM alongside the stack and hot data. They are software render targets that the ISR reads and packs into the LED controller's protocol frame; they are never DMA'd themselves. The eDMA TX buffer is `HD107SFrame::buffer`, inside the controller.
 
@@ -365,10 +367,10 @@ A `FragmentShaderRef` runs per pixel or per sample; an optional `VertexShaderRef
 
 ### 5.3 Forward Rendering: Scan
 
-Scan entry points require a `ScanRef` whose pipeline leaves world positions unmoved
-(`leaves_world_unmoved`); world-moving filters such as `Filter::World::Orient`
-are rejected. Supply column-time placement through `Scan::ColumnBasisScope`
-and the rasterizer's column-time interface, such as `Scan::VolumeColumns`.
+A `ScanRef` accepts pipelines that satisfy `Scan::leaves_world_unmoved` for direct scanning.
+Typed pipelines satisfying `Scan::pulls_back_world` can include leading world transforms
+such as `Filter::World::Orient`. Scan [pulls them back at each column's sweep time](https://github.com/woundedlion/pov/blob/master/docs/subsystems.md#shader-signatures).
+Use `Scan::ColumnBasisScope` or `Scan::VolumeColumns` for column-time placement.
 
 The Scan path rasterizes analytic shapes described by signed distance functions. `sdf.h` defines the shapes, and each one answers three questions:
 
@@ -446,7 +448,7 @@ The shader-document format and authoring CLI are described in [`patterns/README.
 
 Two facilities cast rays from the display into a scene:
 
-- **`Scan::Volume`** is an orthographic sphere-tracing raymarcher. Rays travel radially through a 3D signed-distance volume (`sdf/volume.h`, such as `SDF::Torus` or a twisted `SDF::WarpedVolume`), placed in the world by a `Scan::TransformedVolume`. The shader runs once per hit. `Scan::VolumeColumns` supplies per-column placement and requires a pipeline that leaves world positions unmoved. Raymarch uses this route with an empty filter pipeline.
+- **`Scan::Volume`** is an orthographic sphere-tracing raymarcher. Rays travel radially through a 3D signed-distance volume (`sdf/volume.h`, such as `SDF::Torus` or a twisted `SDF::WarpedVolume`), placed in the world by a `Scan::TransformedVolume`. The shader runs once per hit. `Scan::VolumeColumns` supplies per-column placement for both direct scans and typed world pullbacks. Raymarch uses this route with an empty filter pipeline.
 - **`Raycast`** (`render/ray.h`) is the general spherical ray renderer. `Raycast::PreparedCamera` embeds each display direction in 3D space or in a 4D slice, with near and far limits. Queries adapt volumes and ambient fields; `surface_search` finds the first verified surface crossing; `trace_events` merges bounded streams of analytic events, such as lattice cell crossings; and the shading helpers composite the resulting layers. HyperLattice uses `Raycast` traces directly through `Scan::Shader::draw_cached` and `draw_columns`. `Pullback::RayStage` adapts a frame-prepared ray renderer as the final stage inside a pullback chain.
 
 Reference: [Spherical ray rendering](https://github.com/woundedlion/pov/blob/master/docs/subsystems.md#spherical-ray-rendering).
@@ -994,9 +996,9 @@ Key properties:
 - **Isolated WASM instances per worker** — each segment has its own arena, its own RNG stream, and its own effect state. The stream is *per effect load*: every `setEffect()` reseeds the shared `Pcg32` from `hs::stable_effect_seed(identity.rng_seed_key)`, mirroring the device's per-effect reseed. The seed is a pure function of the effect's immutable RNG key, so every instance loading the same effect derives the same stream locally — a pool rebuilt mid-session matches a main-thread engine that has already switched effects N times.
 - **Effect-switch recovery is bounded** — a worker that rejects an effect switch latches the pool fault. Each later effect switch rebuilds the latched pool, up to two consecutive rebuilds that fail to reach ready; after that only a resolution change or a segmented-mode toggle restarts it.
 - **Shared compilation when available, warmed before the spawn** — `pageWarmer.warm()` (`src/segments/module_warmer.js`) attempts to re-fetch the worker's whole module graph — `src/segments/segment_worker.js`, the WASM glue, `src/segments/segment_layout.js`, `generated/segment_geometry.js`, `src/segments/worker_protocol.js`, `src/effects/param_sync.js`, `src/engine/workbench_bindings.js`, `src/renderer/presentation_clock.js`, [src/shared/engine_halt.js](https://github.com/woundedlion/daydream/blob/master/src/shared/engine_halt.js) and the binary — with `cache: 'no-cache'`, to reduce deploy skew. Failed or skipped warm attempts can still leave cached modules from an earlier deploy. It also compiles the drained binary into the page-wide `ModuleWarmer`, and the spawn passes that `WebAssembly.Module` in each worker's `init`: when available, the shared module lets an N-worker pool use one compilation instead of N. Warms are deduped per module graph over `WARM_INTERVAL_MS`, because lil-gui fires `onChange` per drag step and the segment-count slider would otherwise revalidate the graph several times a second. A binary the engine refuses drops the held module — reported by the worker as `engineRejected` with `sharedModule` — and triggers a bounded automatic boot retry that compiles per worker. A warm past the dedupe window re-fetches the shared module.
-- **`setClip(x0, x1, y0, y1)`** — for a non-stateful effect the WASM engine restricts *rendering* to the worker's segment rectangle: the rasterizer's scanline culling skips out-of-clip rows and columns, so out-of-band pixels are never shaded. The pixel readback in `drawFrame()` copies only that same rectangle out of the canvas buffer, leaving the rest of the readback buffer holding whatever it last did; `src/segments/segment_worker.js` then extracts that rectangle with one `extractSegment()` call before transferring the result back, so only the segment crosses the worker boundary. That call lives in `src/segments/segment_layout.js`, the module both ends share: the worker extracts with it and the main thread composites with its `compositeSegment()` counterpart, so one blit routine defines the segment rectangle for both directions.
+- **`setClip(x0, x1, y0, y1)`** sets the worker's display rectangle for clipped effects. The render bounds include margins, so shaders such as SphericalHarmonics can shade extra rows. `drawFrame()` reads back only the display rectangle. The worker transfers that rectangle with `extractSegment()` and the main thread places it with `compositeSegment()`, both from `src/segments/segment_layout.js`.
 - **Per-instance render settings must be re-sent** — `setPoleLod` writes `pole_lod_aggressiveness`, and `setTemporalSampling` selects the `Spacetime` sampling surface; both are module-global state of the WASM instance they are called on. Each worker carries its own copies, so values set on the main-thread engine do not reach the pool: the controller must forward both settings to every worker during initialization and when they change.
-- **Cross-segment stateful effects render full-frame** — an effect whose per-frame state reads pixels *outside* the worker's band (`MeshFeedback`'s feedback warp samples the previous frame at unbounded offsets; `Dynamo` reprojects `World::Trails` under rotation) cannot be band-clipped: a clipped worker would have stale/zero history outside its band, so cross-band trails read as black and seams appear. Those effects report `Effect::needs_full_frame()` (derived from a compile-time `any_crosses_segments` filter-pipeline trait), and `setClip` leaves their clip at the full canvas and reports `FULL_FRAME_KEPT` — every worker computes the bit-identical full frame and `src/segments/segment_worker.js` slices its segment rectangle from the full readback. Both the device driver and simulator keep the full canvas when an effect reports `needs_full_frame()` or `persists_pixels()`.
+- **Cross-segment history requires full-frame rendering.** MeshFeedback samples previous framebuffer pixels beyond the band. Dynamo's `World::Trails` keeps point history whose projected positions can move between bands under rotation. Both report `Effect::needs_full_frame()` through the pipeline's `any_crosses_segments` trait. The device and simulator keep the full canvas for effects with `needs_full_frame()` or `persists_pixels()`. In this case `setClip` reports `FULL_FRAME_KEPT` and the worker transfers only its segment from the full readback.
 - **One-frame pipeline** — frame N's render is dispatched fire-and-forget; frame N-1's results are composited synchronously at the start of the next tick (immediately on arrival while paused). The stats overlay's `max` row — the slowest worker's own `drawFrame()` — is the comparable number, and is the closest stand-in for what the multi-Teensy hardware sees. It is not a bound on it: `computeSegmentRange()` pins each arm to a fixed column half, while the firmware's `segment_clip()` trades the two halves between the arms every half-revolution, so a segment's `Compute` — and the `max` over them — covers one of the two halves that board actually sweeps rather than the costlier one. The `round-trip` row below it spans dispatch to last worker response, so it also carries structured-clone, `ArrayBuffer` transfer and main-thread event-loop latency that the hardware has no analogue for.
 - **Boundary overlay** — a "Show Boundaries" toggle paints cyan markers on the segment edges in the composite buffer to make the partition visible.
 - **Protocol version handshake** — `src/segments/worker_protocol.js` exports a `PROTOCOL_VERSION` that both ends stamp and check. Each worker posts a `booted` ping carrying it *before* instantiating WASM, and the controller's `init` message carries it back; either side faults on a mismatch — a stale controller or worker protocol version against a newer peer — instead of drifting on reshaped message fields.
@@ -2097,7 +2099,7 @@ for module ownership and local validation commands.
 │   │   ├── driver_views.js     Main and picture-in-picture display rendering
 │   │   ├── frame_constants.js  Simulation FPS and the slow-frame threshold
 │   │   ├── geometry.js         Pixel-to-spherical mapping matching the engine's pixel_to_vector
-│   │   ├── label_pool.js       Pooled axis label textures and sprites
+│   │   ├── label_pool.js       Pooled DOM axis labels (CSS2DObject)
 │   │   ├── led_dots.js         Shared instanced LED dot geometry and material
 │   │   ├── pixel_view.js       Liveness test and re-fetch for the zero-copy WASM pixel view
 │   │   ├── pole_lod.js         Pole LOD control binding, replayed once the engine loads

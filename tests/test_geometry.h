@@ -908,7 +908,6 @@ inline void test_spherical_arc_distance_and_caps() {
                  1e-6f);
   HS_EXPECT_NEAR(h, 0.5f, 1e-5f);
 
-  // Beyond start cap (a = +X): query at (cos 0.3, 0, -sin 0.3) -> h = 0.
   const math::Vector past_start =
       math::Vector(cosf(0.3f), -0.4f, 0.25f).normalized();
   const float d2_start = math::spherical_arc_sin_dist_sq(past_start, arc, h);

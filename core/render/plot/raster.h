@@ -399,7 +399,7 @@ template <RasterConfig Cfg> struct SinglePassWalk {
 };
 
 /**
- * @brief True when edge @p i spans at most one screen step.
+ * @brief Tests edge @p i for one-dot sampling at the initial adaptive step.
  * @tparam W,H Rasterization resolution.
  * @param edge_flags Per-edge visibility bytes, or null.
  * @param i Edge index.
@@ -666,9 +666,7 @@ static void rasterize(PipelineT &pipeline, Canvas &canvas,
     SamplePT smp = adaptive_sample(0.0f);
     float first_step = adaptive_step(smp);
 
-    // FAST PATH: the whole segment spans ≤ one screen step, so a single dot
-    // covers it. Keyed on screen length: a base_step arc can still cross
-    // several pixels on a steep/near-polar segment.
+    // Emit one dot when the initial adaptive step spans the arc.
     if (total_dist <= first_step) {
       HS_PLOT_COUNT(one_dot);
       if (window.plots_start())
@@ -878,10 +876,8 @@ static void rasterize(PipelineT &pipeline, Canvas &canvas,
       }
     }
 
-    // Single-dot shortcut: an edge proven to span <= one screen step renders
-    // exactly as process_segment's fast path (`PlanarArcStamp::stamp` is a
-    // no-op without a planar basis), so plot it without building the sampler.
-    // A predicate false negative falls through and re-evaluates exactly.
+    // Skip sampler construction when the first adaptive step covers the arc.
+    // A false negative falls through to the full step calculation.
     const bool one_dot =
         world_identity && !has_planar_basis &&
         edge_spans_one_dot<W, H>(edge_flags, i, curr.pos, next.pos);

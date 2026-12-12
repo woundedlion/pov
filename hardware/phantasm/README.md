@@ -57,18 +57,27 @@ To check only the zone settings on an individual board, use:
 python hardware/phantasm/gen/heal_zones.py path/to/routed.kicad_pcb --check
 ```
 
-If Quilter replaced the zone settings, repair a separate copy:
+If Quilter replaced the zone settings, copy the whole project into a new
+`copy/` directory, including its library tables. Exclude the candidate manifest
+and replace the copied board at the project root.
 
 ```sh
-python hardware/phantasm/gen/heal_zones.py path/to/routed.kicad_pcb -o path/to/repaired.kicad_pcb
+python -c "import shutil; shutil.copytree('original', 'copy', ignore=shutil.ignore_patterns('candidate.json'))" &&
+  python hardware/phantasm/gen/heal_zones.py original/phantasm.kicad_pcb -o copy/phantasm.kicad_pcb --force
 ```
 
 The repair raises undersized features to the generator defaults and removes
 cached copper fills. It preserves tracks, vias, placement, and zone boundaries.
 The output must differ from the source; replacing an existing output requires
 `--force`. Keep the repaired board with its matching schematic, project rules,
-and libraries. **Refill all zones in KiCad, save, then rerun DRC and fabrication
-validation.** The settings check alone does not validate the refilled copper or
+and libraries. **Refill all zones in `copy/phantasm.kicad_pcb` in KiCad and save.**
+Then run DRC and fabrication validation on the copy.
+
+```sh
+python hardware/phantasm/gen/release.py validate --revision 1.2 --project copy/
+```
+
+The settings check alone does not validate the refilled copper or
 prove that ground pads remain connected.
 
 Electrical and mechanical requirements live in the

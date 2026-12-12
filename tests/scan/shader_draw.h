@@ -575,7 +575,7 @@ inline void test_shader_render_x_window_matches_predicate() {
 /**
  * @brief simulate_in_slabs shades each slab's columns, on both arms, after
  *        the substeps that end its share of the frame, and shades once after
- *        every substep with temporal sampling disabled.
+ *        all substeps with temporal sampling disabled.
  */
 inline void test_simulate_in_slabs_orders_substeps_and_columns() {
   constexpr int W = 48, H = 4, SUBSTEPS = 6, SLABS = 3;

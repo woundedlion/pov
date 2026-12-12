@@ -206,10 +206,10 @@ static_assert(field_defaults_in_range<VectorNoiseParams>());
 /**
  * @brief Warp parameters for the affine frame change
  *        (Pullback::Warp::AffineFrame).
- * @details Translation windings count whole basis vectors of the
- * TranslationLattice of the planar source the warp feeds, through any warps
- * between them, or of a square `lattice_period` lattice when that source
- * reports none, times the whole repeat; the phase wrap is then seamless.
+ * @details Translation windings count whole repeats of the planar source's
+ * lattice basis vectors. Seamless wrap requires the downstream mapping to
+ * preserve the translation. Without a source lattice, the square lattice of
+ * period `lattice_period` supplies winding units only.
  */
 struct AffineParams {
   constexpr bool operator==(const AffineParams &) const = default;

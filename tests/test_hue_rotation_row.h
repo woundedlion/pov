@@ -15,6 +15,8 @@
 
 namespace hs_test::hue_rotation_row_tests {
 
+/** @brief Whether a hue row accepts this base expression.
+ * @tparam Base Forwarded base type. */
 template <typename Base>
 concept BindableHueBase = requires(HueRotationRow<4> row, Base &&base) {
   row.bind(static_cast<Base &&>(base), 1.0f, true);
@@ -63,6 +65,15 @@ inline void test_hue_row_knots_through() {
   for (bool cyclic : {false, true}) {
     HueRotationRow<CELLS> row;
     row.bind(base, 0.5f, cyclic);
+    std::array<Pixel, CELLS + 1> knots{};
+    row.knots = knots.data();
+    const auto check = [&](float amount, float expected_turns) {
+      const Pixel expected = hue_rotate(base, expected_turns).color;
+      HS_EXPECT_EQ(row.sample_lazy(amount), expected);
+      HS_EXPECT_EQ(row.sample(amount), expected);
+    };
+    check(-0.125f, cyclic ? 0.375f : 0.0f);
+    check(0.625f, cyclic ? 0.125f : 0.5f);
     HS_EXPECT_EQ(row.knots_through(-0.1f), 2);
     HS_EXPECT_EQ(row.knots_through(0.0f), 2);
     HS_EXPECT_EQ(row.knots_through(0.03125f), 3);

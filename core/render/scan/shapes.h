@@ -31,7 +31,8 @@ namespace Scan {
 struct RingDrawOptions {
   /** Render the bounding box for debugging. */
   bool debug_bb = false;
-  /** Drop the degenerate pole row outside the axis-aligned full-scan path. */
+  /** Skip the pole row on non-axis-aligned interval walks. Per-pixel
+   * pullbacks evaluate pole samples directly. */
   bool suppress_pole_fill = false;
 };
 
@@ -551,19 +552,18 @@ struct RingGroup {
    * @param shapes Ring shapes in draw order.
    * @param n Number of shapes, in [1, MAX_RINGS].
    * @param shader Per-ring fragment shader (see RingShaderT).
-   * @param debug_bb When true, or under canvas.debug(), falls back to per-ring
-   *        rasterizes, which scan each ring's own row intervals and fill
-   *        v0/v1/v3 per pixel.
-   * @param previous_normals Optional per-slot axes at the previous frame
-   *        endpoint. With temporal sampling on, column `x` evaluates each
-   *        slot about its axis at `surface_time(x, W)` along the great
-   *        circle from its previous axis to its current one, and each slot's
-   *        bounds grow by the angle between the two.
-   * @details Row intervals come from one covering ring: the middle member (n/2)
+   * @param debug_bb When true, or under canvas.debug(), rasterize each current
+   *        endpoint ring separately with ordinary column birth and drift,
+   *        per-ring row intervals and v0/v1/v3 per pixel.
+   * @param previous_normals Optional previous slot axes for the fused path.
+   *        With temporal sampling, each slot follows the great circle to its
+   *        current axis at column time `surface_time(x, W)`. Bounds expand by
+   *        the angle between the axes.
+   * @details The fused path takes row intervals from the middle ring (n/2)
    * inflated by the group's maximum plane/radius deviation plus thickness.
-   * Members evaluate per pixel in ascending slot order. The canvas's
-   * column-time basis is honoured except its birth fraction and drift; an open
-   * TimeWindowScope's render-x window is ignored. At
+   * It evaluates slots in ascending order using the canvas's column-time
+   * basis, ignoring birth fraction, drift and any TimeWindowScope render-x
+   * window. At
    * pole_lod_aggressiveness 0 and one destination pixel per plot, the only
    * divergence from rasterizing the rings one by one is AA-tail pixels a
    * member's own interval clip would drop.

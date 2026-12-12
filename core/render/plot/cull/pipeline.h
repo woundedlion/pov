@@ -42,8 +42,8 @@ template <typename P> static consteval bool pipeline_hoistable_projection() {
 }
 
 /**
- * @brief Conservative screen-length test: true only when the geodesic edge
- *        a->b provably spans at most SCREEN_STEP_PX on screen.
+ * @brief Tests conservatively whether the geodesic edge fits within the
+ *        initial adaptive step at @p a.
  * @tparam W,H Rasterization resolution (pixel grid).
  * @param a Edge start (unit sphere point).
  * @param b Edge end (unit sphere point).

@@ -131,8 +131,7 @@ struct SphereTruchet {
     bool crossing = false;
     bool flip = false;
     if (prepared.symmetry == SphereTruchetSymmetry::SYMMETRIC) {
-      // C4 rotational symmetry around each face center plus structural Celtic
-      // breakwall ordering selected by seed % 4.
+      // Fold cell orbits under quarter turns about the face center.
       const int n = prepared.cells_per_face;
       int qx = static_cast<int>(cell.cell_x);
       int qy = static_cast<int>(cell.cell_y);

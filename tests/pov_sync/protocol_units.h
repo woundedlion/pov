@@ -454,8 +454,6 @@ inline void test_mailbox_overlong_burst() {
   HS_EXPECT_TRUE(claimed);
   HS_EXPECT_LE(claimed_at - T0, maxb + glitch);
   HS_EXPECT_EQ(out.first_cycles, T0);
-  // A jammed burst never lands on the odd-only alphabet, so the symbol is
-  // discarded and counted rather than snapped on.
   HS_EXPECT_EQ(classify_count(out.count), Symbol::INVALID);
 
   // The widest legitimate burst still terminates on the gap, not the bound.

@@ -49,7 +49,7 @@ inline const math::Vector PULLED_SOUTH =
 /** @brief Unit normal of the slice fixture's northern star. */
 inline const math::Vector PULLED_NORTH =
     math::Vector(-0.4f, 0.7f, 0.6f).normalized();
-/** @brief Slice fixture star radius, in radians. */
+/** @brief Slice fixture star radius, in hemisphere units. */
 inline constexpr float SLICE_STAR_RADIUS = 0.15f;
 
 /** @brief Start transform for moving Mobius probes. */
