@@ -1903,6 +1903,15 @@ inline void test_value_noise() {
   HS_EXPECT_NEAR(math::value_noise_1d(-2.0f, 5u),
                  math::hash01(static_cast<uint32_t>(-2), 5u), 1e-6f);
 
+  for (float x : {-0x1p-24f, 0x1p-24f, 1.0f - 0x1p-24f, 1.0f + 0x1p-23f}) {
+    for (float value :
+         {math::value_noise_1d(x), math::value_noise_2d(x, 2889791.0f),
+          math::value_noise_2d(2889791.0f, x)}) {
+      HS_EXPECT_GE(value, 0.0f);
+      HS_EXPECT_LT(value, 1.0f);
+    }
+  }
+
   // Range over positive and negative coordinates.
   for (int i = -50; i <= 50; ++i) {
     float x = i * 0.173f;
