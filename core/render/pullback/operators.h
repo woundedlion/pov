@@ -112,6 +112,7 @@ using Color::PalettePhaseMotion;
 
 /** @brief Palette-only controls of colorize.generated-palette.v4. */
 struct GeneratedPaletteParams : Color::ColorControls, PaletteSelection {
+  /// Catalog identifiers for mapping phase motion modes.
   static constexpr auto &PHASE_MOTION_IDS = Color::PHASE_MOTION_IDS;
 
   uint8_t palette_mode =

@@ -3034,10 +3034,11 @@ struct SphereKnotwork {
         2; ///< Ribbon loops visit at least two faces.
     /** @brief Loop and Q0.16 endpoint progress for one oriented ribbon. */
     struct Ribbon {
-      uint16_t loop;
-      uint16_t begin;
-      uint16_t end;
+      uint16_t loop;  ///< Index into the loop length table.
+      uint16_t begin; ///< Entry fraction in Q0.16.
+      uint16_t end;   ///< Exit fraction in Q0.16, with zero denoting one turn.
     };
+    /// Oriented loop intervals indexed by entry half-edge and band.
     std::array<Ribbon, knotwork_detail::MAX_GLOBAL_STRANDS> intervals{};
     std::array<Loop, MAX_LOOPS> loops{}; ///< Ribbon loop lengths.
     std::array<std::array<Loop, 2>, knotwork_detail::MAX_WEAVES>
@@ -3385,6 +3386,7 @@ struct SphereKnotwork {
     uint8_t band;  ///< Band index in [0, bands).
     uint8_t grid_ref; ///< Segment to project, or NO_GRID for a resolved hit.
   };
+  /// Candidate whose strand attributes are already resolved.
   static constexpr uint8_t NO_GRID = 255;
   static_assert(knotwork_detail::MAX_SECTOR_SEGS <= NO_GRID);
 
