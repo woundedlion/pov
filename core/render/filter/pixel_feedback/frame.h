@@ -380,15 +380,20 @@ Feedback<W, H>::prepare_flush(Canvas &cv, float alpha, Arena &scratch,
            "Style::sync_noise() after changing them");
 
   FlushContext ctx{{make_coarse_grid(cv)}};
-  {
+  const CoarseGrid &grid = ctx.geometry.grid;
+  ctx.geometry.band = make_render_band(cv.clip(), grid);
+  const RenderBand &band = ctx.geometry.band;
+  ctx.color.column_time = !Spacetime::flat_surface();
+  const bool clipped = band.x_clip.active || band.y_begin > 0 || band.y_end < H;
+  const bool use_history = ctx.color.column_time && cv.keeps_stale_pixels() &&
+                           alpha >= 1.0f && !clipped;
+  const bool hue_fade = feedback_style->color_fn == &::Feedback::hue_fade;
+  if (!use_history && hue_fade) {
     HS_PROFILE(feedback_litscan);
     if (!any_pixel_lit(cv))
       return ctx;
   }
 
-  const CoarseGrid &grid = ctx.geometry.grid;
-  ctx.geometry.band = make_render_band(cv.clip(), grid);
-  const RenderBand &band = ctx.geometry.band;
   bool reused = false;
   WarpField prior{};
   ctx.geometry.end =
@@ -403,14 +408,12 @@ Feedback<W, H>::prepare_flush(Canvas &cv, float alpha, Arena &scratch,
   ctx.color.fade = fade;
   ctx.color.alpha = alpha;
   feedback_style->sync_hue();
-  ctx.color.column_time = !Spacetime::flat_surface();
   if (ctx.color.column_time && prior.x_offsets != ctx.geometry.end.x_offsets) {
     blend_lit_times(grid, band, ctx.geometry.end, prior);
     ctx.geometry.warp = prior;
   }
   if (ctx.color.column_time)
     ctx.color.fades = fade_table.acquire(*feedback_style, scratch);
-  const bool hue_fade = feedback_style->color_fn == &::Feedback::hue_fade;
   ctx.color.black_skips = hue_fade;
   ctx.poles.half_res = feedback_style->pole_half_res;
   if (grid.polar.rows() > 0 && !math::TrigLUT<W, H>::initialized)
@@ -422,9 +425,7 @@ Feedback<W, H>::prepare_flush(Canvas &cv, float alpha, Arena &scratch,
   RowGeometry *rows = scratch.allocate_n<RowGeometry>(H);
   describe_rows(ctx, rows);
   ctx.geometry.rows = rows;
-  const bool clipped = band.x_clip.active || band.y_begin > 0 || band.y_end < H;
-  if (ctx.color.column_time && cv.keeps_stale_pixels() && alpha >= 1.0f &&
-      !clipped) {
+  if (use_history) {
     ctx.frames.back = ctx.frames.current;
     select_poles(ctx.frames.back, ctx.poles.back);
     const auto measure = [&](int16_t *reach) __attribute__((always_inline)) {

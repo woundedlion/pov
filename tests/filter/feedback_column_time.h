@@ -67,6 +67,46 @@ inline void test_feedback_split_frame_clamps_custom_backward_warp() {
     }
 }
 
+/** @brief A black previous frame leaves current and two-back reads active. */
+inline void test_feedback_split_frame_black_previous() {
+  constexpr int W = 288, H = 32, ROW = H / 2;
+  const ScopedTemporalSampling sampling(true);
+  using Terminal = Filter::Pixel::Feedback<W, H>;
+  for (bool forward : {false, true}) {
+    ScopedArenaSplit split(1u << 20, 1u << 18, DEFAULT_SCRATCH_B_SIZE);
+    StubEffect effect(W, H, pipeline_config<Pipeline<W, H, Terminal>>());
+    auto style = unity_feedback_style();
+    style.scale = forward ? 0.2f : -0.2f;
+    style.space_fn = [](const math::Vector &v,
+                        const ::Feedback::Style &params) {
+      const math::Spherical point(v);
+      return math::Vector(
+          math::Spherical(point.theta + params.scale * math::PI_F, point.phi));
+    };
+    Pipeline<W, H, Terminal> pipe{Terminal(style)};
+    const Pixel seed(12000, 0, 0);
+    if (!forward) {
+      for (const Pixel &color : {seed, Pixel(0, 0, 0)}) {
+        {
+          Canvas c(effect);
+          std::fill_n(c.data(), W * H, color);
+        }
+        effect.advance_display();
+      }
+    }
+    {
+      Canvas c(effect);
+      auto &frame = pipe.begin_split_frame(c, 1.0f);
+      if (forward)
+        for (int x = W / 2; x < W / 2 + 24; ++x)
+          frame.plot(c, x, ROW, seed, 0.0f, 1.0f);
+      pipe.finish_frame(c);
+    }
+    effect.advance_display();
+    HS_EXPECT_GT(effect.get_pixel(forward ? W / 2 - 12 : W / 2, ROW).r, 0);
+  }
+}
+
 /** @brief A backward read from a straddling cell uses the two-back frame. */
 inline void test_feedback_split_frame_reads_straddled_cell() {
   constexpr int W = 288, H = 144, ROW = 64;
