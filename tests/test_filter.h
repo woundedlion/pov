@@ -138,6 +138,7 @@ inline int run_filter_tests() {
   HS_RUN(test_feedback_north_cap_uses_exact_control_rows);
   HS_RUN(test_feedback_animated_cap_controls_match_compositor_lattice);
   HS_RUN(test_feedback_poles_resolve_one_source_longitude);
+  HS_RUN(test_feedback_antipodal_poles);
   HS_RUN(test_feedback_half_res_warp_uses_pair_midpoint);
   HS_RUN(test_feedback_spherical_ring_control_rows);
   HS_RUN(test_feedback_init_storage_matches_storage_bytes);

@@ -585,6 +585,28 @@ inline void test_feedback_poles_resolve_one_source_longitude() {
   }
 }
 
+/** @brief An axial warp reads the opposite pole's color. */
+inline void test_feedback_antipodal_poles() {
+  constexpr int W = 64, H = 64;
+  using Geometry = math::DisplayGeometry<H>;
+  if (!Geometry::HAS_NORTH_POLE || !Geometry::HAS_SOUTH_POLE) {
+    hs_test::skip_case("test_feedback_antipodal_poles",
+                       "display profile excludes a pole");
+    return;
+  }
+  const ScopedTemporalSampling one_frame(false);
+  hs_test::StubEffect fx(W, H);
+  auto [style, pipe] = feedback_fixture<W, H>([](::Feedback::Style &style) {
+    style.space_fn = [](const math::Vector &v, const ::Feedback::Style &) {
+      return math::Vector(0.0f, v.y > 0.0f ? -1.0f : 1.0f, 0.0f);
+    };
+  });
+  seed_row_ramp<W, H>(fx, 1000.0f);
+  flush_once(fx, pipe);
+  HS_EXPECT_NEAR(fx.get_pixel(0, 0).r, 63000.0f, 100.0f);
+  HS_EXPECT_NEAR(fx.get_pixel(0, H - 1).r, 0.0f, 100.0f);
+}
+
 inline math::Vector midpoint_test_warp(const math::Vector &v,
                                        const ::Feedback::Style &) {
   const math::Spherical s(v);

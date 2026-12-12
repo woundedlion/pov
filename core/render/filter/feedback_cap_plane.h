@@ -64,10 +64,10 @@ template <int W, int H> struct FeedbackCapPlane {
   __attribute__((noinline)) static CapPoint cap_point(const math::Vector &v,
                                                       bool south) {
     const float horizontal = sqrtf(v.x * v.x + v.z * v.z);
+    const float axial = south ? -v.y : v.y;
     if (!(horizontal > 1e-9f))
-      return {0.0f, 0.0f};
-    const float scale =
-        math::precise_atan2(horizontal, south ? -v.y : v.y) / horizontal;
+      return {axial < 0.0f ? math::PI_F : 0.0f, 0.0f};
+    const float scale = math::precise_atan2(horizontal, axial) / horizontal;
     return {v.x * scale, v.z * scale};
   }
 
