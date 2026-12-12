@@ -198,7 +198,7 @@ public:
    * @tparam P Path type exposing get_point(float t).
    * @param orientation The Orientation object to update.
    * @param path_obj The path to follow (must have get_point(float t)).
-   * @param duration The duration in frames.
+   * @param duration Positive duration in frames.
    * @param options Repeat and the coordinate space for applied rotations.
    * @note `path_obj` is borrowed by reference and read every frame, so it must
    *       outlive this Motion; a temporary is rejected at compile time (the
@@ -211,8 +211,7 @@ public:
                                                &orientation),
         path_fn([&path_obj](float t) { return path_obj.get_point(t); }),
         space(options.space) {
-    // Rejects the base's perpetual -1: step() divides by duration.
-    HS_CHECK(duration >= 0, "Motion duration must be >= 0");
+    HS_CHECK(duration >= 1, "Motion duration must be positive");
   }
 
   template <typename P,
@@ -371,7 +370,7 @@ public:
    * @param orientation The Orientation object to update.
    * @param axis The rotation axis; normalized here. A zero axis traps.
    * @param angle The total rotation angle in radians.
-   * @param duration The duration in frames.
+   * @param duration Positive duration in frames.
    * @param easing_fn The easing function to use.
    * @param options Repeat and the coordinate space for rotation.
    */
@@ -391,7 +390,7 @@ private:
    * @param orientation The Orientation object to update.
    * @param axis The rotation axis; normalized here. A zero axis traps.
    * @param angle The total rotation angle in radians.
-   * @param duration The duration in frames.
+   * @param duration Positive duration in frames.
    * @param easing_fn The easing function to use.
    * @param repeat Restarts after each completed cycle.
    * @param space The coordinate space for rotation.
@@ -403,7 +402,7 @@ private:
                                                  &orientation),
         axis(axis.normalized()), total_angle(angle), easing_fn(easing_fn),
         last_angle(0), space(space) {
-    HS_CHECK(duration >= 0, "Rotation duration must be >= 0");
+    HS_CHECK(duration >= 1, "Rotation duration must be positive");
     HS_CHECK(std::isfinite(angle), "Rotation angle must be finite");
   }
 

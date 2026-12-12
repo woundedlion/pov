@@ -65,6 +65,12 @@ inline const Case *all_cases(int &n) {
                "std::isfinite(v_start.y) && "
                "std::isfinite(v_start.z)) "
                "RandomWalk start direction must be finite"},
+              {"motion_zero_duration", case_motion_zero_duration,
+               "core/animation/motion.h",
+               "(duration >= 1) Motion duration must be positive"},
+              {"rotation_zero_duration", case_rotation_zero_duration,
+               "core/animation/motion.h",
+               "(duration >= 1) Rotation duration must be positive"},
               {"rotation_nonfinite_axis", case_rotation_nonfinite_axis,
                "core/animation/motion.h",
                "(std::isfinite(axis.x) && "

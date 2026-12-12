@@ -903,6 +903,20 @@ inline void case_random_walk_nonfinite_start() {
                                  noise);
 }
 
+/** @brief Motion rejects a zero traversal duration. */
+inline void case_motion_zero_duration() {
+  math::Orientation<4> orientation;
+  static Path<32> path;
+  Animation::Motion<32, 4> motion(orientation, path, opaque(0));
+}
+
+/** @brief Rotation rejects a zero traversal duration. */
+inline void case_rotation_zero_duration() {
+  math::Orientation<> orientation;
+  Animation::Rotation<32> rotation(orientation, math::Y_AXIS, 0.5f, opaque(0),
+                                   math::ease_linear);
+}
+
 /** @brief Rotation rejects an infinite public axis. */
 inline void case_rotation_nonfinite_axis() {
   math::Orientation<> orientation;
