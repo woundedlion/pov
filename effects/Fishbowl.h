@@ -303,6 +303,12 @@ public:
     palette_advance = 0.0f;
     palette_speed = palette_phase_speed(params.cycle_speed, params.scale_factor,
                                         node->trail.length());
+    apply_if_changed((int)params.cycle_duration, last_cycle_duration,
+                     [&](int cd) HS_HOT_INLINE {
+                       if (motion)
+                         motion->set_duration(cd);
+                     });
+
     {
       HS_PROFILE(fish_timeline_step);
       step_choreography();
@@ -317,12 +323,6 @@ public:
       noise_xform.template_params.speed = params.speed;
       noise_xform.prepare_frame();
     }
-
-    apply_if_changed((int)params.cycle_duration, last_cycle_duration,
-                     [&](int cd) HS_HOT_INLINE {
-                       if (motion)
-                         motion->set_duration(cd);
-                     });
 
     node->trail.record(node->orientation);
     if (was_full)

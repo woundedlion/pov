@@ -65,6 +65,7 @@ struct CometsWhiteBox {
     return c.node->orientation.get();
   }
   static size_t trail_length(const C &c) { return c.node->trail.length(); }
+  static void shorten_cycle(C &c) { c.params.cycle_duration = 20.0f; }
   static int dwell_frames() { return C::PRESET_DWELL_FRAMES; }
 
   /**
@@ -287,7 +288,8 @@ inline void test_comets_manual_preset_restarts_path() {
   effect.init();
   hs_test::run_frames(effect, 7);
 
-  constexpr size_t PRESET = 4;
+  WB::shorten_cycle(effect);
+  constexpr size_t PRESET = 0;
   HS_EXPECT_TRUE(effect.selectPreset(PRESET));
   HS_EXPECT_EQ(WB::node_orientation(effect), math::Quaternion());
   HS_EXPECT_EQ(WB::trail_length(effect), 0u);

@@ -195,16 +195,16 @@ public:
    */
   void draw_frame() override {
     Canvas canvas(*this);
+    apply_if_changed((int)params.cycle_duration, last_cycle_dur, [&](int cd) {
+      if (motion)
+        motion->set_duration(cd);
+    });
+
     {
       HS_PROFILE(cm_timeline_step);
       timeline.step(canvas);
     }
     step_choreography();
-
-    apply_if_changed((int)params.cycle_duration, last_cycle_dur, [&](int cd) {
-      if (motion)
-        motion->set_duration(cd);
-    });
 
     // A wipe rebakes the LUT once per frame after its arming frame.
     const bool palette_moves =
