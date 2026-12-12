@@ -91,6 +91,15 @@ inline void check_interpolants(Exact &&exact, const Spacetime::PathBound &bound,
 /** @brief Rigid rotation: the chord bound holds and is tight, and the arc
  *         about the rotation axis is exact. */
 inline void test_interpolants_bound_rotation() {
+  const auto diagonal = math::Vector(1, 1, 0).normalized();
+  for (bool reverse : {false, true}) {
+    const auto start = reverse ? math::Z_AXIS : diagonal;
+    const auto end = reverse ? diagonal : math::Z_AXIS;
+    const auto path = Spacetime::Worldline::arc(start, end, &diagonal);
+    HS_EXPECT_TRUE(path.kind == Spacetime::Interpolant::CHORD);
+    HS_EXPECT_LE((path.at(0) - start).magnitude(), 1e-6f);
+    HS_EXPECT_LE((path.at(1) - end).magnitude(), 1e-6f);
+  }
   static_assert(Spacetime::choose_turn_interpolant(-2.5f, 1.0f) ==
                 Spacetime::Interpolant::ARC);
   static_assert(Spacetime::choose_turn_interpolant(-0.1f, 1.0f) ==

@@ -10,6 +10,7 @@
 
 #include "core/math/3dmath.h"
 #include "core/platform/attributes.h"
+#include <cfloat>
 #include <cmath>
 #include <cstdint>
 
@@ -352,7 +353,10 @@ struct Worldline {
     const float h0 = math::dot(start, k), h1 = math::dot(end, k);
     const math::Vector u = start - k * h0, v = end - k * h1;
     const float r0 = sqrtf(math::dot(u, u)), r1 = sqrtf(math::dot(v, v));
-    if (!(r0 > 0.0f && r1 > 0.0f))
+    constexpr float PROJECTION_ERROR = 4.0f * FLT_EPSILON;
+    if (!(r0 > 0.0f && r1 > 0.0f) ||
+        (axis && (r0 <= PROJECTION_ERROR * fabsf(h0) ||
+                  r1 <= PROJECTION_ERROR * fabsf(h1))))
       return path;
     path.kind = Interpolant::ARC;
     path.axis = k;
