@@ -963,6 +963,43 @@ inline void test_flat_mesh_world_fade() {
   check(mapped);
 }
 
+/** @brief A minified tip contributes coverage beyond the native face margin. */
+inline void test_mapped_mesh_tip_coverage() {
+  constexpr int W = 96, H = 48, Y = H / 2;
+  const ScopedTemporalSampling frame_time(false);
+  ScratchScope scope(scratch_arena_a);
+  const auto offset = math::make_rotation(math::Z_AXIS, atanf(0.14f));
+  const auto point = [&](float x, float z) {
+    return math::rotate(math::Vector(x, 1, z).normalized(), offset);
+  };
+  const math::Vector vertices[] = {point(0.02f, 0), point(-0.01f, -0.0173205f),
+                                   point(-0.01f, 0.0173205f)};
+  const uint8_t counts[] = {3};
+  const uint16_t indices[] = {0, 1, 2};
+  MeshState mesh;
+  build_meshstate(mesh, scratch_arena_a, vertices, counts, indices);
+  math::MobiusParams scale(4, 0, 0, 0, 0, 0, 1, 0);
+  Render::MobiusPlacement placement(scale);
+  placement.reset();
+  const float phi = math::LatitudeGeometry(H).row_to_phi(Y);
+  math::Orientation<> orientation(math::make_rotation(math::Z_AXIS, -phi));
+  Pipeline<W, H, Filter::World::Mobius, Filter::World::Orient> mapped(
+      placement, orientation);
+  const auto actual =
+      render_through<W, H>(mapped, [&](auto &pipeline, Canvas &canvas) {
+        Scan::Mesh::draw<W, H>(pipeline, canvas, mesh, basis_flat_shader,
+                               scratch_arena_b);
+      });
+  const float coverage =
+      Scan::solid_coverage((0.14f - 0.02f) * 0.25f, math::TWO_PI_F / W);
+  const auto expected =
+      render_stub_frame<W, H>([&](auto &pipeline, Canvas &canvas) {
+        pipeline.plot(canvas, 0, Y, Pixel(52000, 21000, 9000), 0.0f, coverage);
+      });
+  HS_EXPECT_GT(expected[Y * W].r, 0);
+  HS_EXPECT_LE(std::abs(int(actual[Y * W].r) - expected[Y * W].r), 16);
+}
+
 /** @brief A polar source triangle can rotate into the visible rows. */
 inline void test_mapped_mesh_polar_source() {
   constexpr int W = 96, H = 48;

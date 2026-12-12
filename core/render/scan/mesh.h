@@ -57,6 +57,42 @@ private:
     };
   }
 
+  /** @brief Source-space face probe with a screen-space AA reach.
+   * @tparam W Canvas width in pixels.
+   * @tparam Pixels Current per-pixel map. */
+  template <int W, typename Pixels> struct MappedFace {
+    static constexpr bool is_solid = true; ///< Filled face.
+    const SDF::PreparedFace &face;         ///< Source geometry.
+    const Pixels &pixels;                  ///< Local map stretch.
+    uint32_t flags = face.probe_flags();   ///< Native distance paths.
+    float min_cos =
+        1.0f / sqrtf(1.0f + face.cull_radius_sq()); ///< Native radial cutoff.
+
+    /** @brief Evaluates the face through the visible AA fringe.
+     * @tparam ComputeUVs Whether to compute shader registers.
+     * @param p Source direction.
+     * @param result Source distance and size. */
+    template <bool ComputeUVs>
+    void distance(const math::Vector &p, SDF::DistanceResult &result) const {
+      constexpr float AA = math::TWO_PI_F / W;
+      const float stretch = pixels.stretch();
+      float cutoff = min_cos;
+      uint32_t paths = flags;
+      if (stretch * SDF::reject_margin<SDF::Face> < AA) {
+        const float z = math::dot(p, face.centroid());
+        // tan(r) <= 2r below one radian. Extending the plane radius by
+        // that much increases the reciprocal cosine by at most 2r.
+        if (z < min_cos && z > 0.0f &&
+            (stretch <= AA ||
+             z * (stretch + 2.0f * AA * min_cos) >= stretch * min_cos)) {
+          cutoff = 1e-6f;
+          paths &= SDF::PreparedFace::PROBE_LINEAR;
+        }
+      }
+      face.distance_with_flags<ComputeUVs>(p, result, FLT_MAX, paths, cutoff);
+    }
+  };
+
   /** @brief Draw-scoped setup for admitting and rasterizing scan faces. */
   template <int W, int H> struct FaceScan {
     const Scan::ColumnBasis *time;     ///< Column-time pose, if active.
@@ -385,17 +421,19 @@ public:
                                  nullptr, nullptr, 2.0f * math::PI_F / W);
             if (face.prepared().culled())
               return;
+            const MappedFace<W, std::remove_cvref_t<decltype(pixels)>> probe{
+                face.prepared(), pixels};
 #if HS_ENABLE_TEST_HOOKS
             face_audit_index = index;
 #endif
             if constexpr (std::is_same_v<FaceShaderSetupT, std::nullptr_t>) {
               auto wrapper = face_index_shader(index, fragment_shader);
-              rasterize_mapped<W, H, true>(pixels, tail, canvas, face,
+              rasterize_mapped<W, H, true>(pixels, tail, canvas, probe,
                                            FragmentShaderRef(wrapper), false,
                                            columns);
             } else {
               face_shader_setup(index, face.prepared().inradius());
-              rasterize_mapped<W, H, true>(pixels, tail, canvas, face,
+              rasterize_mapped<W, H, true>(pixels, tail, canvas, probe,
                                            column_shader(fragment_shader),
                                            false, columns);
             }
