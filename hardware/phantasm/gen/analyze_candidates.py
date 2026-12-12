@@ -316,7 +316,7 @@ def candidate_board(path):
 
 def default_candidates():
     """Return Quilter candidate folders using its supported separators."""
-    pattern = os.path.join(CANDIDATES, "*Candidate[ _-]*")
+    pattern = os.path.join(glob.escape(CANDIDATES), "*Candidate[ _-]*")
     return sorted(path for path in glob.glob(pattern) if os.path.isdir(path))
 
 

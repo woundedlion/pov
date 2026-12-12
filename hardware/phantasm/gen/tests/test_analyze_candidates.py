@@ -56,7 +56,7 @@ class CandidateBoardTests(unittest.TestCase):
 
     def test_default_discovery_matches_quilter_folder_names(self):
         with tempfile.TemporaryDirectory() as directory:
-            candidates = Path(directory) / "candidates"
+            candidates = Path(directory) / "Run [2]" / "candidates"
             expected = candidates / "Candidate 1"
             expected.mkdir(parents=True)
             (candidates / "Candidate_2").mkdir()
