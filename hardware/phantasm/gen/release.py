@@ -18,8 +18,9 @@ import fab
 from fab_gates import finite_mm
 from pcb_layouts import REVISION_LAYOUTS
 import pcb_model
+import pcb_pack
 import sexp
-from kicad_common import F
+from kicad_common import F, rotate_point
 
 PROJECT = "phantasm"
 TRANSIENT_DIRS = {".history", "out", ".git", "releases"}
@@ -109,6 +110,8 @@ def fabrication_options(project, revision):
 def validate_fixed_placements(board):
     layout = REVISION_LAYOUTS["1.2"]
     expected = layout.fixed | layout.edge_placements
+    holes = pcb_pack.mounting_holes(pcb_model.QUILTER_LENGTH)
+    expected.update({ref: (x, y, None) for ref, (x, y) in holes.items()})
     footprints = {ref: [] for ref in expected}
     for footprint in F(board, "footprint"):
         ref = connectivity.footprint_reference(footprint)
@@ -130,6 +133,20 @@ def validate_fixed_placements(board):
         except (ValueError, TypeError):
             failures.append(f"{ref}: invalid position or rotation")
             continue
+        if ref in holes:
+            pads = [pad for pad in F(footprints[ref][0], "pad") if pad[2] == "np_thru_hole"]
+            if len(pads) != 1 or pads[0][3] != "circle":
+                failures.append(f"{ref}: expected one circular NPTH pad")
+                continue
+            try:
+                offset = sexp.val(pads[0], "at", [])
+                dx, dy = rotate_point(tuple(map(finite_mm, offset[:2])), angle)
+            except (ValueError, TypeError):
+                failures.append(f"{ref}: invalid mounting pad offset")
+                continue
+            x += dx
+            y += dy
+            want_angle = angle
         distance = math.hypot(x - want_x, y - want_y)
         rotation_error = abs(math.remainder(angle - want_angle, 360))
         if distance > 0.01 or rotation_error > 0.1:
