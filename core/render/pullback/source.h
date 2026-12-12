@@ -444,6 +444,18 @@ struct SphericalKnotworkSourceParams : Pattern::SphereKnotworkParams {
           "Line Softness", Pattern::SPHERE_KNOTWORK_LINE_SOFTNESS.min,
           Pattern::SPHERE_KNOTWORK_LINE_SOFTNESS.max, FieldCurve::LOG_POSITIVE},
   };
+  /** @brief Holds geometry controls at the current frame during column sampling.
+   * @param value Interpreted column controls.
+   * @param to Current frame controls. */
+  static void sample_extra(SphericalKnotworkSourceParams &value,
+                           const SphericalKnotworkSourceParams &,
+                           const SphericalKnotworkSourceParams &to, float) {
+    value.weave = to.weave;
+    value.line_thickness = to.line_thickness;
+    value.line_softness = to.line_softness;
+    value.seed = to.seed;
+  }
+
   /// Solid, ports-per-edge, symmetry, curve, motif, profile and output selectors.
   static constexpr auto TOPOLOGY = std::array{
       TopologyField<SphericalKnotworkSourceParams>{

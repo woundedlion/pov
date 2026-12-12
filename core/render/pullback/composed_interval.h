@@ -221,8 +221,10 @@ public:
     b.params.visit([&]<typename Resource>(const auto &params) HS_HOT_INLINE {
       const bool same_controls =
           same_interval_family(a.params.template get<Resource::KEY>(), params);
-      if (!same_controls)
-        varying_families |= 1u << family;
+      if constexpr (!std::is_same_v<typename Resource::Family,
+                                    Source::SphericalKnotworkSourceParams>)
+        if (!same_controls)
+          varying_families |= 1u << family;
       ++family;
       if constexpr (Resource::KEY.view() == "projection")
         same_projection_controls = same_controls;

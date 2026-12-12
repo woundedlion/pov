@@ -9,6 +9,7 @@
  */
 
 #include "core/render/placement.h"
+#include "effects/Knotwork.h"
 #include "tests/composed_effect/context.h"
 #include "tests/pixel_test_util.h"
 #include <algorithm>
@@ -17,6 +18,27 @@
 #include <optional>
 
 namespace hs_test::composed_effect_tests {
+
+/** @brief Knotwork prepares a single geometry across a weave edit. */
+inline void test_knotwork_frame_geometry() {
+  using FX = Knotwork<SMALL_W, SMALL_H>;
+  const FreshGlobals globals;
+  FX::FrameState from{};
+  auto to = from;
+  from.params.template get<"source">().weave = 0.0f;
+  to.params.template get<"source">().weave = 1.0f;
+  const Pullback::FrameInterval interval(from, to);
+  auto store = std::make_unique<Pullback::Source::SphereKnotworkStore>();
+  store->refresh(from.params.template get<"source">());
+  int builds = 0;
+  for (int column = 1; column <= 144; ++column) {
+    const auto sampled = interval.at(column / 144.0f);
+    const auto &source = sampled.params.template get<"source">();
+    HS_EXPECT_EQ(source.weave, 1.0f);
+    builds += store->refresh(source);
+  }
+  HS_EXPECT_EQ(builds, 1);
+}
 
 /** @brief Samples spatial state and clocks between consecutive frame endpoints.
  * @tparam Frame Composed temporal frame context.
