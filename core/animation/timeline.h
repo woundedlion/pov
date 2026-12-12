@@ -19,6 +19,12 @@
  * @details Stores the animation inline; no arena allocation.
  */
 struct TimelineEvent {
+  TimelineEvent() = default;
+  TimelineEvent(const TimelineEvent &) = delete;
+  TimelineEvent &operator=(const TimelineEvent &) = delete;
+  TimelineEvent(TimelineEvent &&) = delete;
+  TimelineEvent &operator=(TimelineEvent &&) = delete;
+
   /// Inline animation storage in bytes.
   static constexpr size_t MAX_ANIM_SIZE = HS_TIMELINE_MAX_ANIM_BYTES;
 

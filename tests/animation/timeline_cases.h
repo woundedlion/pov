@@ -167,6 +167,10 @@ inline void test_timeline_retired_event_move() {
                    Timeline::Pin::UNPINNED, nullptr, &owner);
   timeline.cancel_owner(&owner);
   auto &source = global_timeline_events[0];
+  static_assert(!std::is_copy_constructible_v<TimelineEvent>);
+  static_assert(!std::is_copy_assignable_v<TimelineEvent>);
+  static_assert(!std::is_move_constructible_v<TimelineEvent>);
+  static_assert(!std::is_move_assignable_v<TimelineEvent>);
   TimelineEvent destination;
   source.move_into(destination);
   HS_EXPECT_TRUE(source.animation() == nullptr);
