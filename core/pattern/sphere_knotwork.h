@@ -1287,8 +1287,8 @@ inline HS_FLASH_MEMBER uint32_t mix_topology_hash(uint32_t x) {
 
 /** @brief Exact topology key for cached global strand/class id tables. */
 struct StrandIdKey {
-  const PolygonSolidTable *table = nullptr; ///< Solid connectivity table.
-  uint8_t bands = 0;                        ///< Strands per edge.
+  KnotworkSolid solid = KnotworkSolid::TETRAHEDRON; ///< Solid geometry.
+  uint8_t bands = 0;                                ///< Strands per edge.
   KnotworkSymmetry symmetry = KnotworkSymmetry::SYMMETRIC; ///< Symmetry mode.
   KnotworkMotif motif = KnotworkMotif::PARALLEL;           ///< Band motif.
   KnotworkOutput output = KnotworkOutput::STRAND_ID;       ///< Id mode.
@@ -1312,15 +1312,15 @@ struct StrandIdTable {
 
 /** @brief Traces global closed loops and assigns STRAND_ID or TOPOLOGY_ID.
  * @param key Exact topology key.
+ * @param table Solid connectivity table.
  * @param weaves Prepared per-weave crossing tables.
  * @param face_weave Face-to-weave map.
  * @param out Destination id table populated in place. */
 inline HS_FLASH_MEMBER void build_strand_id_table(
-    const StrandIdKey &key,
+    const StrandIdKey &key, const PolygonSolidTable &table,
     const std::array<const FaceWeave *, MAX_WEAVES> &weaves,
     const std::array<uint8_t, PolygonSolidTable::MAX_FACES> &face_weave,
     StrandIdTable &out) {
-  const PolygonSolidTable &table = *key.table;
   const int bands = static_cast<int>(key.bands);
   const bool twisted = bands > 1 && (key.motif == KnotworkMotif::TWISTED_ROPE ||
                                      key.motif == KnotworkMotif::HELIX_BRAID);
@@ -1505,11 +1505,12 @@ struct StrandIdCache {
   uint32_t clock = 0;                         ///< Monotonic access clock.
 
   /** @param key Exact topology key.
+   * @param table Solid connectivity table.
    * @param weaves Prepared per-weave crossing tables.
    * @param face_weave Face-to-weave map.
    * @return Pointer to an immutable cached id table. */
   HS_FLASH_MEMBER const StrandIdTable *
-  get(const StrandIdKey &key,
+  get(const StrandIdKey &key, const PolygonSolidTable &table,
       const std::array<const FaceWeave *, MAX_WEAVES> &weaves,
       const std::array<uint8_t, PolygonSolidTable::MAX_FACES> &face_weave) {
     size_t victim = 0;
@@ -1523,7 +1524,7 @@ struct StrandIdCache {
     }
     StrandIdTable &slot = entries[victim];
     ticks[victim] = ++clock;
-    build_strand_id_table(key, weaves, face_weave, slot);
+    build_strand_id_table(key, table, weaves, face_weave, slot);
     return &slot;
   }
 };
@@ -1911,7 +1912,8 @@ struct SphereKnotwork {
       grids = {};
       face_weave = {};
       strand_ids = nullptr;
-      table = solids.get(static_cast<KnotworkSolid>(params.solid));
+      const auto solid = static_cast<KnotworkSolid>(params.solid);
+      table = solids.get(solid);
       const uint32_t seed = static_cast<uint32_t>(lroundf(params.seed));
       const int bands = static_cast<int>(params.ports) + 1;
       const int ports = bands * 2;
@@ -1952,7 +1954,7 @@ struct SphereKnotwork {
                  MAX_POLYGON_SIDES - MIN_POLYGON_SIDES + 1>
           shape_ids{};
       StrandIdKey id_key{};
-      id_key.table = table;
+      id_key.solid = solid;
       id_key.bands = static_cast<uint8_t>(bands);
       id_key.symmetry = symmetry;
       id_key.motif = motif;
@@ -2025,7 +2027,7 @@ struct SphereKnotwork {
           output == KnotworkOutput::TOPOLOGY_ID) {
         HS_CHECK(id_cache != nullptr,
                  "sphere knotwork: missing strand id cache");
-        strand_ids = id_cache->get(id_key, weaves, face_weave);
+        strand_ids = id_cache->get(id_key, *table, weaves, face_weave);
       }
       if (grid_cache != nullptr && next <= SectorGridCache::SLOTS) {
         for (uint8_t w = 0; w < next; ++w) {

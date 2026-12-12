@@ -2256,4 +2256,28 @@ inline void test_shader_chain_truchet_weave_across_cube_edges() {
   }
 }
 
+/** @brief Strand ID tables distinguish distinct solids at a reused cache address. */
+inline void test_shader_chain_knotwork_id_cache_solid_key() {
+  using Model = In::Op::SampleSphericalKnotwork;
+  using namespace Pattern;
+  auto cached = std::make_unique<Model::State>();
+  auto fresh = std::make_unique<Model::State>();
+  Model::Params params;
+  params.weave = 0.27f;
+  params.output = static_cast<uint8_t>(KnotworkOutput::STRAND_ID);
+  params.solid = static_cast<uint8_t>(KnotworkSolid::OCTAHEDRON);
+  const auto first = Model::prepare({}, params, *cached);
+  params.solid = static_cast<uint8_t>(KnotworkSolid::CUBE);
+  Model::prepare({}, params, *cached);
+  params.solid = static_cast<uint8_t>(KnotworkSolid::TRUNCATED_TETRAHEDRON);
+  const auto actual = Model::prepare({}, params, *cached);
+  const auto expected = Model::prepare({}, params, *fresh);
+  HS_EXPECT_EQ(actual.table, first.table);
+  HS_EXPECT_EQ(actual.strand_ids->id_count, expected.strand_ids->id_count);
+  HS_EXPECT_TRUE(std::equal(actual.strand_ids->strand_ids.begin(),
+                            actual.strand_ids->strand_ids.begin() +
+                                actual.table->half_edge_count,
+                            expected.strand_ids->strand_ids.begin()));
+}
+
 } // namespace hs_test::shader_chain_tests
