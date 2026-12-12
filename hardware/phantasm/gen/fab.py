@@ -853,13 +853,14 @@ def validate_netlist_spec(net_path):
 
     Mismatches are printed by the table's own reporter before this raises.
     """
-    with open(net_path, encoding="utf-8") as fh:
-        root = sexp.parse_one(fh.read())
     try:
+        with open(net_path, encoding="utf-8") as fh:
+            root = sexp.parse_one(fh.read())
         revision = netlist_spec.netlist_revision(root)
+        nets = netlist_spec.netlist_nets(root)
     except ValueError as exc:
         raise NetlistSpecError(str(exc)) from exc
-    if not netlist_spec.check(netlist_spec.netlist_nets(root), revision):
+    if not netlist_spec.check(nets, revision):
         raise NetlistSpecError(
             "netlist does not match the electrical specification (see the "
             "FAIL lines above)")

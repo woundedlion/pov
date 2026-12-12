@@ -1125,6 +1125,17 @@ class NetlistSpecTests(unittest.TestCase):
             with contextlib.redirect_stdout(io.StringIO()):
                 return fab.validate_netlist_spec(path)
 
+    def test_rejects_duplicate_normalized_net_names(self):
+        with self.assertRaisesRegex(fab.NetlistSpecError, "two nets named 'GND'"):
+            self.validate({"GND": [], "/GND": []})
+
+    def test_rejects_malformed_netlist(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "test.net"
+            path.write_text("(export", encoding="utf-8")
+            with self.assertRaises(fab.NetlistSpecError):
+                fab.validate_netlist_spec(path)
+
     def test_accepts_the_specified_partition(self):
         self.assertEqual(self.validate(expected_nodes()),
                          len(fab.netlist_spec.EXPECT_REV_1_2))
