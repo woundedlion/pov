@@ -217,6 +217,7 @@ struct SphericalArc {
 
 /**
  * @brief Builds an orthonormal great-circle arc frame from two unit endpoints.
+ * @details Antipodes select the semicircle through the start tangent.
  * @param a Unit start direction.
  * @param b Unit end direction.
  * @return Great-circle normal and inward endpoint cap tangents.
@@ -231,7 +232,7 @@ HS_FLASH_MEMBER inline SphericalArc make_spherical_arc(const Vector &a,
   }
   const Vector normal = perpendicular_axis(a);
   const Vector start = cross(normal, a);
-  return {normal, {start, -start}};
+  return {normal, {start, dot(a, b) < 0.0f ? start : -start}};
 }
 
 /**
@@ -277,6 +278,8 @@ HS_HOT_INLINE inline float spherical_arc_chord_param(float ta, float tb) {
 
 /**
  * @brief Normalized chord parameter along a spherical arc in [0, 1].
+ * @details Antipodal caps give 0.5 inside the semicircle and 0 when the
+ *          tangent sum is at most 1e-7, including at both endpoints.
  * @param q Unit query direction.
  * @param caps Inward endpoint cap tangents of the arc.
  * @return Clamped parameter in [0, 1] from start (0) to end (1).
@@ -290,7 +293,7 @@ HS_HOT_INLINE inline float spherical_arc_param(const Vector &q,
  * @brief Squared sine of geodesic distance from unit vector @p q to @p arc.
  * @param q Unit query direction.
  * @param arc Great-circle arc frame.
- * @param h Clamped arc parameter in [0, 1].
+ * @param h Clamped chord parameter as in spherical_arc_param().
  * @return Squared sine of the geodesic distance.
  */
 HS_HOT_INLINE inline float

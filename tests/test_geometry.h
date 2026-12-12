@@ -949,6 +949,17 @@ inline void test_spherical_arc_distance_and_caps() {
                      math::spherical_arc_cap_sin_sq(past_end, arc.caps),
                  d2_end, 1e-6f);
 
+  const auto half = math::make_spherical_arc(a, -a);
+  for (const auto &point : {mid, b, (b - a).normalized()}) {
+    HS_EXPECT_NEAR(math::spherical_arc_sin_dist_sq(point, half, h), 0.0f,
+                   1e-6f);
+    HS_EXPECT_EQ(h, 0.5f);
+    HS_EXPECT_EQ(math::spherical_arc_param(point, half.caps), 0.5f);
+    HS_EXPECT_EQ(math::spherical_arc_cap_sin_sq(point, half.caps), 0.0f);
+  }
+  HS_EXPECT_EQ(math::spherical_arc_sin_dist_sq(-b, half, h), 1.0f);
+  HS_EXPECT_EQ(math::spherical_arc_param(-a, half.caps), 0.0f);
+
   // Coincident endpoints produce a valid unit normal and finite distance to a.
   const math::SphericalArc deg = math::make_spherical_arc(a, a);
   HS_EXPECT_NEAR(deg.normal.length(), 1.0f, 1e-6f);
