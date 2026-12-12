@@ -1253,6 +1253,23 @@ inline void test_shader_chain_spherical_truchet_policy() {
     HS_EXPECT_NEAR(pos_x.coverage, rot_x.coverage, 1.0e-5f);
     HS_EXPECT_NEAR(pos_x.coverage, neg_x.coverage, 1.0e-5f);
   }
+
+  params.density = 3.0f;
+  params.weave = 0.0f;
+  for (int seed = 0; seed < 16; ++seed) {
+    HS_CONTEXT("truchet_seed", seed);
+    params.seed = static_cast<float>(seed);
+    const auto sym_prep = Model::prepare({}, params, {});
+    const auto coverage_at = [&](float y, float z) {
+      return Model::run({math::Vector(1.0f, y, z).normalized(), 0.0f}, {},
+                        params, sym_prep)
+          .coverage;
+    };
+    const float first = coverage_at(0.05f, 0.6f);
+    HS_EXPECT_NEAR(first, coverage_at(-0.6f, 0.05f), 1.0e-5f);
+    HS_EXPECT_NEAR(first, coverage_at(-0.05f, -0.6f), 1.0e-5f);
+    HS_EXPECT_NEAR(first, coverage_at(0.6f, -0.05f), 1.0e-5f);
+  }
 }
 
 /** @brief Typed and runtime polygon knotwork agree across eligible solids. */

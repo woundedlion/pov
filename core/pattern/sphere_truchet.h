@@ -147,11 +147,11 @@ struct SphereTruchet {
           const int tx = qx;
           qx = qy;
           qy = n - 1 - tx;
-        } else if (cx >= 0.0f && cy >= 0.0f) {
+        } else if (cx > 0.0f && cy >= 0.0f) {
           rot = 2;
           qx = n - 1 - qx;
           qy = n - 1 - qy;
-        } else if (cx < 0.0f && cy >= 0.0f) {
+        } else if (cx <= 0.0f && cy > 0.0f) {
           rot = 3;
           const int tx = qx;
           qx = n - 1 - qy;
