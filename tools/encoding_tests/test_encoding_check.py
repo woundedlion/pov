@@ -76,6 +76,24 @@ class EncodingCheckTests(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertEqual(result.stderr, b"")
 
+    def test_wide_json_is_rejected_in_both_modes(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            git_run(root, "init", "-q")
+            names = ["binary.bin"]
+            (root / names[0]).write_bytes(b"\xff\xfe\0\0")
+            for encoding in ("utf-16-le", "utf-16-be", "utf-32-le", "utf-32-be"):
+                names.append(encoding + ".json")
+                (root / names[-1]).write_bytes('\ufeff{"key": 1}'.encode(encoding))
+            git_run(root, "add", "--", *names)
+            staged = subprocess.run([sys.executable, str(TOOL), "--root", str(root), "--staged"],
+                                    input="\n".join(names).encode(), capture_output=True,
+                                    env=isolated_env())
+            for result in (run_gate(root), staged):
+                self.assertEqual(result.returncode, 1, result.stderr)
+                self.assertCountEqual(result.stderr.splitlines(),
+                                      [f"{name}:1: not valid UTF-8".encode() for name in names[1:]])
+
     def test_gate_reads_only_tracked_text(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

@@ -4,12 +4,21 @@
 from __future__ import annotations
 
 import argparse
+import codecs
 from pathlib import Path
 import re
 import subprocess
 import sys
 
 from git_files import git_nul_list, staged_blobs, staged_paths
+
+
+TEXT_SUFFIXES = {
+    ".c", ".cc", ".cmake", ".cpp", ".css", ".csv", ".h", ".hpp", ".html",
+    ".in", ".ini", ".inl", ".ino", ".js", ".json", ".ld", ".md", ".mjs",
+    ".ps1", ".py", ".sh", ".svg", ".toml", ".ts", ".txt", ".xml", ".yaml", ".yml",
+}
+WIDE_BOMS = (codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE, codecs.BOM_UTF32_LE, codecs.BOM_UTF32_BE)
 
 
 def mojibake_lines(text: str) -> list[int]:
@@ -62,7 +71,8 @@ def main() -> int:
         return 2
     failed = False
     for name, data in contents.items():
-        if b"\0" in data:
+        if b"\0" in data and not (data.startswith(WIDE_BOMS)
+                                  and Path(name).suffix.lower() in TEXT_SUFFIXES):
             continue
         try:
             text = data.decode("utf-8")
