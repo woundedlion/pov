@@ -108,19 +108,42 @@ inline constexpr TopologyGate MUTATING_PALETTE_GATE{
 inline constexpr TopologyGate GRADIENT_PALETTE_GATE{
     "palette-type", live_values(PaletteType::GRADIENT)};
 
+/** @brief Motion of the offset into the palette. */
+enum class PalettePhaseMotion : uint8_t {
+  SINE = 0,   ///< Sinusoidal oscillation.
+  TRIANGLE,   ///< Linear oscillation between the two depth limits.
+  CONTINUOUS, ///< One palette turn per clock turn.
+};
+
 /** @brief Palette-only controls of colorize.generated-palette.v4. */
 struct GeneratedPaletteParams : Color::ColorControls, PaletteSelection {
+  /// Wire ids of the palette phase motion modes.
+  static constexpr const char *PHASE_MOTION_IDS[] = {"sine", "triangle",
+                                                     "continuous"};
+  static_assert(std::size(PHASE_MOTION_IDS) ==
+                static_cast<size_t>(PalettePhaseMotion::CONTINUOUS) + 1);
+
   uint8_t palette_mode =
       static_cast<uint8_t>(PaletteMode::TRIADIC); ///< Palette harmony.
   uint8_t mapping_mode =
       static_cast<uint8_t>(Color::PaletteMapping::LINEAR); ///< Mapping curve.
   uint8_t envelope_mode =
       static_cast<uint8_t>(EnvelopeMode::NONE); ///< Brightness shape.
-  static constexpr auto FIELDS = concat_fields<GeneratedPaletteParams>(
-      Color::ColorControls::FIELDS,
-      Color::palette_selection_fields<GeneratedPaletteParams, false>(
-          GENERATED_PALETTE_GATE, MUTATING_PALETTE_GATE,
-          GRADIENT_PALETTE_GATE));
+  uint8_t phase_motion = static_cast<uint8_t>(PalettePhaseMotion::SINE);
+  ///< Motion of the mapping phase.
+  static constexpr auto FIELDS = [] {
+    auto fields = concat_fields<GeneratedPaletteParams>(
+        Color::ColorControls::FIELDS,
+        Color::palette_selection_fields<GeneratedPaletteParams, false>(
+            GENERATED_PALETTE_GATE, MUTATING_PALETTE_GATE,
+            GRADIENT_PALETTE_GATE));
+    for (auto &field : fields)
+      if (field.member == &GeneratedPaletteParams::phase_oscillation_depth)
+        field.topology_gate = {"phase-motion",
+                               live_values(PalettePhaseMotion::SINE,
+                                           PalettePhaseMotion::TRIANGLE)};
+    return fields;
+  }();
 
   static constexpr auto TOPOLOGY = std::array{
       TopologyField<GeneratedPaletteParams>{
@@ -148,6 +171,9 @@ struct GeneratedPaletteParams : Color::ColorControls, PaletteSelection {
       TopologyField<GeneratedPaletteParams>{
           "palette-name-b", &GeneratedPaletteParams::palette_name_b,
           PALETTE_NAME_IDS, 19},
+      TopologyField<GeneratedPaletteParams>{
+          "phase-motion", &GeneratedPaletteParams::phase_motion,
+          PHASE_MOTION_IDS, static_cast<uint8_t>(PalettePhaseMotion::SINE)},
   }; ///< Structural controls.
 
   PreviewEnumWeights<std::size(PALETTE_MAPPING_IDS)> mapping_blend;
@@ -184,20 +210,20 @@ using ModulationParams = Modulation::Controls;
 
 /** @brief Per-frame color phase clocks. */
 struct ColorClockState {
-  float oscillation_phase = 0.0f; ///< Mapping oscillation in turns.
+  float oscillation_phase = 0.0f; ///< Mapping clock phase in turns.
 };
 
 /** @brief Prepares the palette mapping clock.
  * @param from Previous state.
  * @param to Current state.
- * @return Prepared oscillation interval. */
+ * @return Prepared mapping clock interval. */
 inline Spacetime::ClockInterval temporal_interval(const ColorClockState &from,
                                                   const ColorClockState &to) {
   return {from.oscillation_phase, to.oscillation_phase, 1.0f};
 }
 
 /**
- * @brief Samples the mapping oscillation clock at a frame fraction.
+ * @brief Samples the mapping clock at a frame fraction.
  * @tparam Params Operator param block; unused.
  * @param out Copy of the current state; receives the samples.
  * @param interval Prepared mapping clock.
@@ -213,7 +239,7 @@ inline void temporal_sample(ColorClockState &out,
 /** @brief Prepares palette-only immutable state.
  * @param ctx Palette resources.
  * @param params Palette controls.
- * @param state Oscillation clock.
+ * @param state Mapping clock.
  * @return Palette endpoint state. */
 inline Color::GeneratedPaletteState
 prepare_generated_palette(const FrameContext &ctx,
@@ -228,11 +254,25 @@ prepare_generated_palette(const FrameContext &ctx,
            "invalid brightness envelope");
   HS_CHECK(ctx.palettes[params.palette_mode] != nullptr,
            "missing palette endpoint");
+  float offset = params.mapping_phase;
+  switch (static_cast<PalettePhaseMotion>(params.phase_motion)) {
+  case PalettePhaseMotion::SINE:
+    offset = Color::oscillated_mapping_offset(
+        offset, params.phase_oscillation_depth, state.oscillation_phase);
+    break;
+  case PalettePhaseMotion::TRIANGLE: {
+    const float phase = math::wrap_t(state.oscillation_phase + 0.25f);
+    offset +=
+        params.phase_oscillation_depth * (2.0f * math::unit_bell(phase) - 1.0f);
+    break;
+  }
+  case PalettePhaseMotion::CONTINUOUS:
+    offset += state.oscillation_phase;
+    break;
+  }
   return {params.mapping_blend.get(params.mapping_mode),
           params.mapping_frequency,
-          Color::oscillated_mapping_offset(params.mapping_phase,
-                                           params.phase_oscillation_depth,
-                                           state.oscillation_phase),
+          offset,
           ctx.palettes[params.palette_mode],
           {ctx.hue_rotation_lut, ctx.hue_rotation_lut != nullptr, nullptr,
            ctx.hue_rotation_gamut},

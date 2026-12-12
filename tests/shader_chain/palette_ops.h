@@ -11,6 +11,58 @@
 
 namespace hs_test::shader_chain_tests {
 
+/** @brief Palette phase motion uses the saved clock and signed speed. */
+inline void test_shader_chain_palette_phase_motion() {
+  using WB = ShaderChainWhiteBox;
+  reset_globals();
+  WB::FX effect;
+  effect.init();
+  const ShaderChainParameterWrite WRITES[] = {
+      {"colorize.mapping-phase", .125f},
+      {"colorize.phase-oscillation-depth", .25f},
+      {"colorize.phase-oscillation-speed", 1.0f / 128.0f},
+  };
+  HS_EXPECT_EQ(effect.update_parameters(WRITES), ParamSetResult::APPLIED);
+  for (int frame = 0; frame < 16; ++frame)
+    WB::advance_without_render(effect);
+
+  auto &program = WB::program(effect);
+  const auto index = WB::colorize_index(effect);
+  const auto offset = [&] {
+    program.prepare(WB::frame_context(effect));
+    return prepared_as<PB::Color::GeneratedPaletteState>(program, index)
+        .mapping_offset;
+  };
+  const float sine_offset = .125f + .25f * std::sqrt(.5f);
+  HS_EXPECT_NEAR(offset(), sine_offset, 5e-4f);
+  auto legacy = effect.snapshot();
+  std::erase_if(legacy.parameters, [](const auto &parameter) {
+    return parameter.name == "colorize.phase-motion";
+  });
+
+  const ShaderChainParameterWrite TRIANGLE[] = {{"colorize.phase-motion", 1}};
+  HS_EXPECT_EQ(effect.update_parameters(TRIANGLE), ParamSetResult::APPLIED);
+  for (int frame = 0; frame < 32; ++frame)
+    WB::advance_without_render(effect);
+  HS_EXPECT_NEAR(offset(), .25f, 0);
+  const ShaderChainParameterWrite CONTINUOUS[] = {
+      {"colorize.phase-motion", 2},
+      {"colorize.phase-oscillation-speed", -1.0f / 128.0f},
+  };
+  HS_EXPECT_EQ(effect.update_parameters(CONTINUOUS), ParamSetResult::APPLIED);
+  for (int frame = 0; frame < 49; ++frame)
+    WB::advance_without_render(effect);
+  HS_EXPECT_NEAR(offset(), .125f + 127.0f / 128.0f, 0);
+  const auto saved = effect.snapshot();
+
+  HS_EXPECT_EQ(effect.restore_snapshot(legacy),
+               ChainSnapshotRestoreResult::APPLIED);
+  HS_EXPECT_NEAR(offset(), sine_offset, 5e-4f);
+  HS_EXPECT_EQ(effect.restore_snapshot(saved),
+               ChainSnapshotRestoreResult::APPLIED);
+  HS_EXPECT_NEAR(offset(), .125f + 127.0f / 128.0f, 0);
+}
+
 /** @brief Authored palette families drive rendered colors and survive snapshots. */
 inline void test_shader_chain_palette_selection() {
   using WB = ShaderChainWhiteBox;

@@ -253,7 +253,7 @@ inline void test_shader_chain_schema_color() {
     return;
   const In::OperatorDescriptor &colorize = *colorize_found;
   constexpr size_t COLOR_FIELDS = In::Op::GeneratedPaletteParams::FIELDS.size();
-  HS_EXPECT_SIZE_OR_RETURN(colorize.schema_span(), COLOR_FIELDS + 8);
+  HS_EXPECT_SIZE_OR_RETURN(colorize.schema_span(), COLOR_FIELDS + 9);
   HS_EXPECT_STREQ(colorize.schema[COLOR_FIELDS].id, "palette-mode");
   HS_EXPECT_EQ(colorize.schema[COLOR_FIELDS].enum_count, 3);
   HS_EXPECT_STREQ(colorize.schema[COLOR_FIELDS + 1].id, "palette-mapping");
@@ -261,6 +261,11 @@ inline void test_shader_chain_schema_color() {
   HS_EXPECT_EQ(colorize.schema[COLOR_FIELDS + 1].enum_def, 2);
   HS_EXPECT_STREQ(colorize.schema[COLOR_FIELDS + 2].id, "brightness-envelope");
   HS_EXPECT_EQ(colorize.schema[COLOR_FIELDS + 2].enum_count, 5);
+  const auto &motion = colorize.schema[COLOR_FIELDS + 8];
+  HS_EXPECT_STREQ(motion.id, "phase-motion");
+  HS_EXPECT_TRUE(motion.topology);
+  HS_EXPECT_EQ(motion.enum_count, 3);
+  HS_EXPECT_EQ(motion.enum_def, 0);
   const auto *modulate = require_operator("color.modulate.v1");
   if (modulate) {
     HS_EXPECT_EQ(modulate->input, In::CarrierId::COLOR);

@@ -1300,6 +1300,24 @@ test('tessellation morphs hold fill-specific fields and interpolate shared scale
   assert.equal(values['sample.tessellation-cell-scale'], 4);
 });
 
+test('promotion accepts sine and reports unsupported palette phase motion', () => {
+  const document = example();
+  const palette = document.descriptor.chain.find(slot => slot.operator === 'colorize.generated-palette.v4');
+  const operator = CATALOG.operators.find(entry => entry.id === palette.operator);
+  const field = operator.params.find(field => field.id === 'phase-motion');
+  const declaration = declarationFromCatalogField(palette.label, field, palette.operator);
+  document.descriptor.parameters.push(declaration);
+  document.descriptor.serialization.fields.push(declaration.id);
+  const scan = () => promotionDiagnostics(document, {
+    catalog: CATALOG, authoredTopology: true, authoredPalette: true,
+  }).find(issue => issue.code === 'UNSUPPORTED_PALETTE_PHASE_MOTION');
+  for (const mode of field.values) {
+    for (const preset of document.preset_bank.presets) preset.values[declaration.id] = mode;
+    assert.equal(compile(document).status, 'VALID');
+    assert.equal(scan()?.parameter_id, mode === 'sine' ? undefined : declaration.id);
+  }
+});
+
 test('promotion reports uniformity and departures, and admits a source kind change', () => {
   const { document, catalog, from, to, edge } = planarTransitionFixture();
   const { preset_bank: bank } = document;

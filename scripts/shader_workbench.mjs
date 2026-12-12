@@ -1583,6 +1583,7 @@ const LIVE_SURFACE_OPERATORS = new Set(['sphere.displace.symmetric.v2', 'sphere.
 /** Whether the compiled policy stores an enum instead of baking the choice. */
 export function hasLiveComposedTopology(slot, field, catalog, { authoredTopology = false, authoredPalette = false, hasAuthoredAffine } = {}) {
   if (field === LIVE_TOPOLOGY_FIELD || slot.operator === 'color.modulate.v1') return true;
+  if (slot.operator === 'colorize.generated-palette.v4' && field === 'phase-motion') return false;
   if (slot.operator === 'warp.affine.v4' && field === 'path-length') return hasAuthoredAffine?.(slot) ?? false;
   if (slot.operator === PLANAR_SOURCE_OPERATOR)
     return ['source', 'spiral-coordinate-system'].includes(field);
@@ -1629,6 +1630,15 @@ export function promotionDiagnostics(document, { catalog, authoredTopology = fal
   authoredPalette = false, hasAuthoredAffine } = {}) {
   const { descriptor, preset_bank: bank } = document;
   const diagnostics = [];
+  const colorize = descriptor.chain.find(slot => slot.operator === 'colorize.generated-palette.v4');
+  if (colorize) {
+    const parameterId = `${colorize.label}.phase-motion`;
+    const defaultValue = descriptor.parameters.find(parameter => parameter.id === parameterId)?.default;
+    const selections = [defaultValue, ...bank.presets.map(preset => preset.values[parameterId])];
+    if (selections.some(value => value !== undefined && value !== 'sine'))
+      diagnostics.push({ code: 'UNSUPPORTED_PALETTE_PHASE_MOTION', parameter_id: parameterId,
+        message: 'Composed palettes require sine phase motion' });
+  }
   const tiling = descriptor.chain.find(slot => slot.operator === TILING_OPERATOR);
   if (tiling) {
     if (!authoredTopology)

@@ -404,6 +404,10 @@ test('authored topology emits each composed catalog choice as its stored selecto
           assert.equal(result.length, 0, `${operator.id}/${field.id}/${choice} is pinned by the stage's TrackPath`);
           continue;
         }
+        if (operator.id === 'colorize.generated-palette.v4' && field.id === 'phase-motion') {
+          assert.equal(result.length, 0, 'the composed palette uses sine phase motion');
+          continue;
+        }
         assert.equal(result.length, 1, `${operator.id}/${field.id}/${choice}`);
         if (field.id === 'brightness-envelope')
           assert.deepEqual(result[0], ['native.brightness_envelope', `Pullback::Color::BrightnessEnvelope::${choice.toUpperCase()}`]);

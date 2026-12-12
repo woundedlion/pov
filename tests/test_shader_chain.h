@@ -1075,6 +1075,7 @@ inline int run_shader_chain_tests() {
   HS_RUN(test_shader_chain_cubed_sphere_projection);
   HS_RUN(test_shader_chain_parity_colorize_variants);
   HS_RUN(test_shader_chain_palette_selection);
+  HS_RUN(test_shader_chain_palette_phase_motion);
   HS_RUN(test_shader_chain_palette_preset_morph);
   HS_RUN(test_shader_chain_authored_palette_history);
   HS_RUN(test_shader_chain_combined_color_modulation);
