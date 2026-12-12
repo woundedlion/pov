@@ -124,6 +124,41 @@ jobs:
       - name: Compile test headers independently
         run: cmake --build --preset tests --target test_header_contracts
 
+  fastmath-smoke:
+    name: Native fast-math smoke (Clang)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      CCACHE_DIR: ${{ github.workspace }}/.ccache
+      CCACHE_MAXSIZE: *ccache_maxsize
+    steps:
+      - *checkout_readonly
+      - *setup_python
+      - *llvm_apt
+      - *install_clang_tools
+      - name: Restore ccache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.CCACHE_DIR }}
+          key: ccache-fastmath-smoke-${{ github.run_id }}
+          restore-keys: |
+            ccache-fastmath-smoke-
+            ccache-optimized-fastmath-
+      - *ccache_zero
+      - *install_pinned_cmake
+      - name: Configure, build and test
+        run: bash tools/ci/optimized.sh fastmath-smoke -DCMAKE_CXX_COMPILER=clang++-22
+      - name: ccache stats
+        if: always()
+        continue-on-error: true
+        run: ccache -sv
+      - name: Save ccache on master
+        if: github.ref == 'refs/heads/master'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.CCACHE_DIR }}
+          key: ccache-fastmath-smoke-${{ github.run_id }}
+
   thread-sanitizer:
     name: Native unit tests (Clang, TSan) / concurrency modules + physical display
     runs-on: ubuntu-24.04
@@ -978,6 +1013,7 @@ jobs:
     needs:
       - sanitizers
       - test-header-contracts
+      - fastmath-smoke
       - thread-sanitizer
       - optimized-tests
       - code-coverage

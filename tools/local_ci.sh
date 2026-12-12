@@ -34,6 +34,7 @@ scripts-unit-tests|job_scripts_unit_tests
 windows-tests|job_windows_tests
 srgb-decode-provenance|job_srgb_decode_provenance
 optimized-tests|job_optimized_tests
+fastmath-smoke|job_fastmath_smoke
 wasm|job_wasm
 teensy-size|job_teensy_size
 teensy-warnings|job_teensy_warnings
@@ -49,10 +50,8 @@ render-hash-report|skip: report only; render_diff.sh --report compares a commit 
 # Table jobs with no ci.yml job.
 LOCAL_ONLY=(windows-tests wasm-catalog)
 
-# Jobs a default run skips; name them to run them. Their failures are rare and
-# almost always shared with a job the default run keeps (warnings are errors in
-# every build), and ci.yml runs them on every push.
-MANUAL=(optimized-tests wasm teensy-warnings)
+# Jobs available by name outside the default local run.
+MANUAL=(optimized-tests fastmath-smoke wasm teensy-warnings)
 
 # Lanes that run beside the other jobs, each one's jobs in order; jobs that
 # share a build tree share a lane.
@@ -109,13 +108,19 @@ job_windows_tests() { bash tools/ci/native_suite.sh; }
 # physical display plot/scan run is the job's remaining step.
 job_thread_sanitizer() { bash tools/ci/p1_plot_scan.sh; }
 job_srgb_decode_provenance() { bash tools/ci/srgb_decode_provenance.sh; }
-# fastmath stays in CI: fast-math codegen differs between this toolchain and
-# Linux clang, so its bit-exact results here do not predict CI's.
 job_optimized_tests() {
   local flavor
   for flavor in ieee ndebug-death; do
     HS_CI_BUILD_DIR="build/optimized-$flavor" bash tools/ci/optimized.sh "$flavor"
   done
+}
+job_fastmath_smoke() {
+  if [ "$(uname -s)" != Linux ]; then
+    echo "fastmath-smoke requires Linux with Clang 22. Windows fast-math codegen differs." >&2
+    return 1
+  fi
+  HS_CI_BUILD_DIR=build/optimized-fastmath-smoke bash tools/ci/optimized.sh fastmath-smoke \
+    -DCMAKE_CXX_COMPILER=clang++-22
 }
 job_wasm() {
   # shellcheck disable=SC1091

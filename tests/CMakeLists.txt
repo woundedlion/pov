@@ -306,6 +306,13 @@ foreach(_mod IN LISTS _hs_test_modules)
     set_tests_properties(unit_${_mod} PROPERTIES TIMEOUT ${_hs_test_timeout})
 endforeach()
 
+if(HS_FASTMATH_SMOKE)
+  foreach(_mod IN ITEMS branch_growth composed_effect plot_scan pullback solids)
+    add_test(NAME fastmath_${_mod} COMMAND test_fastmath_smoke ${_mod})
+    set_tests_properties(fastmath_${_mod} PROPERTIES TIMEOUT ${_hs_test_timeout})
+  endforeach()
+endif()
+
 add_test(NAME unit_shapeshifter_footprint COMMAND test_shapeshifter shapeshifter_oracle)
 set_tests_properties(unit_shapeshifter_footprint PROPERTIES
     TIMEOUT ${_hs_test_timeout} ENVIRONMENT "HS_SURFACE_DARK_DIAGNOSTICS=1;CI=")
