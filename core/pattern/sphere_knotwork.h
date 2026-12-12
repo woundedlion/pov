@@ -13,6 +13,7 @@
 #include <cmath>
 #include <cstdint>
 #include <cstring>
+#include <span>
 
 #include "core/math/scalar_kernels.h"
 #include "core/math/scalar_noise.h"
@@ -380,19 +381,21 @@ struct PolygonSolidCache {
   bool polygons_ready = false;                   ///< Polygon table built flag.
 
   /** @param solid Selected Platonic or Archimedean solid.
+   * @param keep Face table reserved by another prepared recipe.
    * @return Immutable cached face table for @p solid. */
-  HS_FLASH_MEMBER const PolygonSolidTable *get(KnotworkSolid solid) {
+  HS_FLASH_MEMBER const PolygonSolidTable *
+  get(KnotworkSolid solid, const PolygonSolidTable *keep = nullptr) {
     if (!polygons_ready) {
       build_polygon_geometries(polygons);
       polygons_ready = true;
     }
-    size_t victim = 0;
+    size_t victim = keep == &tables.front() ? 1 : 0;
     for (size_t i = 0; i < SLOTS; ++i) {
       if (tables[i].ready && solids[i] == solid) {
         ticks[i] = ++clock;
         return &tables[i];
       }
-      if (ticks[i] < ticks[victim])
+      if (&tables[i] != keep && ticks[i] < ticks[victim])
         victim = i;
     }
     solids[victim] = solid;
@@ -1250,20 +1253,24 @@ struct FaceWeaveCache {
   /** @param shape Strand geometry.
    * @param polygon Regular polygon for the shape's side count.
    * @param outer Line half-width driving lateral 3D rope clearance.
+   * @param keep Weaves reserved by another prepared recipe.
    * @return Cached 3D weave for this shape and radius. */
-  HS_FLASH_MEMBER const FaceWeave &get(const RibbonShape &shape,
-                                       const PolygonGeometry &polygon,
-                                       float outer = 0.0f) {
-    size_t victim = 0;
+  HS_FLASH_MEMBER const FaceWeave &
+  get(const RibbonShape &shape, const PolygonGeometry &polygon,
+      float outer = 0.0f, std::span<const FaceWeave *const> keep = {}) {
+    size_t victim = weaves.size();
     for (size_t i = 0; i < weaves.size(); ++i) {
       if (weaves[i].shape.sides != 0 && weaves[i].shape == shape &&
           weaves[i].relax_radius == outer) {
         ticks[i] = ++clock;
         return weaves[i];
       }
-      if (ticks[i] < ticks[victim])
+      if ((victim == weaves.size() || ticks[i] < ticks[victim]) &&
+          std::find(keep.begin(), keep.end(), &weaves[i]) == keep.end())
         victim = i;
     }
+    // no death case: each of the two recipes can use at most MAX_WEAVES.
+    HS_CHECK(victim != weaves.size(), "sphere knotwork: no free face weave");
     FaceWeave &weave = weaves[victim];
     ticks[victim] = ++clock;
     weave.reset();
@@ -1508,18 +1515,20 @@ struct StrandIdCache {
    * @param table Solid connectivity table.
    * @param weaves Prepared per-weave crossing tables.
    * @param face_weave Face-to-weave map.
+   * @param keep Id table reserved by another prepared recipe.
    * @return Pointer to an immutable cached id table. */
   HS_FLASH_MEMBER const StrandIdTable *
   get(const StrandIdKey &key, const PolygonSolidTable &table,
       const std::array<const FaceWeave *, MAX_WEAVES> &weaves,
-      const std::array<uint8_t, PolygonSolidTable::MAX_FACES> &face_weave) {
-    size_t victim = 0;
+      const std::array<uint8_t, PolygonSolidTable::MAX_FACES> &face_weave,
+      const StrandIdTable *keep = nullptr) {
+    size_t victim = keep == &entries.front() ? 1 : 0;
     for (size_t i = 0; i < SLOTS; ++i) {
       if (entries[i].ready && entries[i].key == key) {
         ticks[i] = ++clock;
         return &entries[i];
       }
-      if (ticks[i] < ticks[victim])
+      if (&entries[i] != keep && ticks[i] < ticks[victim])
         victim = i;
     }
     StrandIdTable &slot = entries[victim];
@@ -1759,20 +1768,28 @@ struct SectorGridCache {
   /** @param weave Prepared 3D face weave holding relaxed canonical centerlines.
    * @param polygon Regular polygon for the shape's side count.
    * @param shadow_limit Maximum relevant strand distance.
-   * @return Pointer to the cached Sector-0 grid. */
-  HS_FLASH_MEMBER const PrecomputedGrid *get(const FaceWeave &weave,
-                                             const PolygonGeometry &polygon,
-                                             float shadow_limit) {
+   * @param keep Grids reserved by another prepared recipe.
+   * @param acquired Grids acquired for the recipe under construction.
+   * @return Cached grid or nullptr if all slots are reserved. */
+  HS_FLASH_MEMBER const PrecomputedGrid *
+  get(const FaceWeave &weave, const PolygonGeometry &polygon,
+      float shadow_limit, std::span<const PrecomputedGrid *const> keep,
+      std::span<const PrecomputedGrid *const> acquired) {
     const Key key{weave.shape, weave.relax_radius, shadow_limit, true};
-    size_t victim = 0;
+    size_t victim = SLOTS;
     for (size_t i = 0; i < SLOTS; ++i) {
       if (slots[i].key == key) {
         slots[i].tick = ++clock;
         return &slots[i].grid;
       }
-      if (slots[i].tick < slots[victim].tick)
+      if ((victim == SLOTS || slots[i].tick < slots[victim].tick) &&
+          std::find(keep.begin(), keep.end(), &slots[i].grid) == keep.end() &&
+          std::find(acquired.begin(), acquired.end(), &slots[i].grid) ==
+              acquired.end())
         victim = i;
     }
+    if (victim == SLOTS)
+      return nullptr;
     Slot &dst = slots[victim];
     dst.key = key;
     dst.tick = ++clock;
@@ -1872,7 +1889,7 @@ struct SphereKnotwork {
     /// Crossing tables indexed by face weave (borrowed from FaceWeaveCache).
     std::array<const knotwork_detail::FaceWeave *, knotwork_detail::MAX_WEAVES>
         weaves{};
-    /// Cached Sector-0 segment grids indexed by face weave (nullptr if > 4).
+    /// Cached Sector-0 grids indexed by weave, null for full-scan weaves.
     std::array<const knotwork_detail::PrecomputedGrid *,
                knotwork_detail::MAX_WEAVES>
         grids{};
@@ -1900,12 +1917,14 @@ struct SphereKnotwork {
      * @param crossings Instance-owned crossing cache.
      * @param solids Instance-owned polyhedron table cache.
      * @param grid_cache Optional instance-owned Sector-0 segment grid cache.
-     * @param id_cache Optional instance-owned global strand/topology id cache. */
+     * @param id_cache Optional instance-owned global strand/topology id cache.
+     * @param keep Another prepared recipe borrowing from the same caches. */
     HS_FLASH_MEMBER void
     reset(const Params &params, knotwork_detail::FaceWeaveCache &crossings,
           knotwork_detail::PolygonSolidCache &solids,
           knotwork_detail::SectorGridCache *grid_cache = nullptr,
-          knotwork_detail::StrandIdCache *id_cache = nullptr) {
+          knotwork_detail::StrandIdCache *id_cache = nullptr,
+          const Prepared *keep = nullptr) {
       using namespace knotwork_detail;
       HS_CHECK(valid(params), "sphere knotwork: invalid parameters");
       weaves = {};
@@ -1913,7 +1932,7 @@ struct SphereKnotwork {
       face_weave = {};
       strand_ids = nullptr;
       const auto solid = static_cast<KnotworkSolid>(params.solid);
-      table = solids.get(solid);
+      table = solids.get(solid, keep ? keep->table : nullptr);
       const uint32_t seed = static_cast<uint32_t>(lroundf(params.seed));
       const int bands = static_cast<int>(params.ports) + 1;
       const int ports = bands * 2;
@@ -1960,6 +1979,9 @@ struct SphereKnotwork {
       id_key.motif = motif;
       id_key.output = output;
 
+      const auto keep_weaves =
+          keep ? std::span<const FaceWeave *const>{keep->weaves}
+               : std::span<const FaceWeave *const>{};
       uint8_t next = 0;
       for (uint8_t f = 0; f < table->face_count; ++f) {
         const int sides = table->faces[f].sides;
@@ -2016,7 +2038,7 @@ struct SphereKnotwork {
               curve,
               motif};
           const auto &polygon = (*table->polygons)[sides - MIN_POLYGON_SIDES];
-          weaves[next] = &crossings.get(shape, polygon, outer);
+          weaves[next] = &crossings.get(shape, polygon, outer, keep_weaves);
           id = ++next;
         }
         face_weave[f] = id - 1;
@@ -2027,13 +2049,19 @@ struct SphereKnotwork {
           output == KnotworkOutput::TOPOLOGY_ID) {
         HS_CHECK(id_cache != nullptr,
                  "sphere knotwork: missing strand id cache");
-        strand_ids = id_cache->get(id_key, *table, weaves, face_weave);
+        strand_ids = id_cache->get(id_key, *table, weaves, face_weave,
+                                   keep ? keep->strand_ids : nullptr);
       }
       if (grid_cache != nullptr && next <= SectorGridCache::SLOTS) {
+        using GridPointers = std::span<const PrecomputedGrid *const>;
+        const auto keep_grids =
+            keep ? GridPointers{keep->grids}.first(SectorGridCache::SLOTS)
+                 : GridPointers{};
         for (uint8_t w = 0; w < next; ++w) {
           const auto &polygon =
               (*table->polygons)[weaves[w]->shape.sides - MIN_POLYGON_SIDES];
-          grids[w] = grid_cache->get(*weaves[w], polygon, shadow_limit);
+          grids[w] = grid_cache->get(*weaves[w], polygon, shadow_limit,
+                                     keep_grids, GridPointers{grids}.first(w));
         }
       }
     }

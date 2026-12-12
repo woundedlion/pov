@@ -499,7 +499,7 @@ public:
 
   /** @brief Resolves or builds a cached Prepared recipe inside the store.
    * @param params Live knotwork parameters.
-   * @return Borrowed reference valid until two more distinct recipes prepare. */
+   * @return Borrowed reference valid until the recipe is evicted. */
   HS_FLASH_MEMBER const Pattern::SphereKnotwork::Prepared &
   prepare(const SphericalKnotworkSourceParams &params) const {
     bool rebuilt = false;
@@ -540,7 +540,9 @@ private:
     dst.params = params;
     dst.tick = ++clock;
     dst.valid = true;
-    dst.prepared.reset(params, crossings, solids, &grids, &strand_ids);
+    const Slot &other = slots[1 - victim];
+    dst.prepared.reset(params, crossings, solids, &grids, &strand_ids,
+                       other.valid ? &other.prepared : nullptr);
     rebuilt = true;
     return dst.prepared;
   }

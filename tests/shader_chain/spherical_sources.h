@@ -1279,15 +1279,26 @@ inline void test_shader_chain_spherical_knotwork_policy() {
     params.solid = solid;
     const auto solid_prep = Model::prepare({}, params, *model_state);
     const auto typed = Fixture::Stage::template prepare<Binding>(frame);
+    auto reference = solid_prep;
+    for (size_t weave = 0; weave < reference.grids.size(); ++weave) {
+      if (typed.view->grids[weave] == nullptr)
+        reference.grids[weave] = nullptr;
+    }
     bool saw_covered = false;
     bool saw_empty = false;
     for (int i = 0; i < 256; ++i) {
       const auto dir = math::fib_spiral(256, 0.37f, i);
       const PB::SphereSample input{dir, 0.0f};
-      const auto sample = Model::run(input, {}, params, solid_prep);
+      const auto sample = Model::run(input, {}, params, reference);
       const auto composed =
           Fixture::Stage::template run<Binding>(input, frame, typed);
       HS_EXPECT_TRUE(layered_field_identical(sample, composed));
+      const auto gridded = Model::run(input, {}, params, solid_prep);
+      HS_EXPECT_NEAR(gridded.value, composed.value, 2.0e-5f);
+      HS_EXPECT_NEAR(gridded.coverage, composed.coverage, 2.0e-5f);
+      HS_EXPECT_NEAR(gridded.under_value(), composed.under_value(), 2.0e-5f);
+      HS_EXPECT_NEAR(gridded.under_coverage(), composed.under_coverage(),
+                     2.0e-5f);
       HS_EXPECT_TRUE(sample.value >= 0.0f && sample.value <= 1.0f);
       HS_EXPECT_TRUE(sample.coverage >= 0.0f && sample.coverage <= 1.0f);
       saw_covered |= sample.coverage > 0.5f;
@@ -2278,6 +2289,56 @@ inline void test_shader_chain_knotwork_id_cache_solid_key() {
                             actual.strand_ids->strand_ids.begin() +
                                 actual.table->half_edge_count,
                             expected.strand_ids->strand_ids.begin()));
+}
+
+/** @brief Retained knotwork recipes keep their backing tables across misses. */
+inline void test_shader_chain_knotwork_store_retains_live_tables() {
+  using Model = In::Op::SampleSphericalKnotwork;
+  using namespace Pattern;
+  auto store = std::make_unique<PB::Source::SphereKnotworkStore>();
+  auto fresh = std::make_unique<Model::State>();
+  Model::Params outgoing;
+  outgoing.solid = static_cast<uint8_t>(KnotworkSolid::TRUNCATED_CUBOCTAHEDRON);
+  outgoing.output = static_cast<uint8_t>(KnotworkOutput::STRAND_ID);
+  auto incoming = outgoing;
+  incoming.solid = static_cast<uint8_t>(KnotworkSolid::RHOMBICOSIDODECAHEDRON);
+  incoming.curve = static_cast<uint8_t>(KnotworkCurve::GOTHIC);
+  const auto &a = store->prepare(outgoing);
+  const auto &b = store->prepare(incoming);
+
+  const auto expect_recipe = [](const Model::Params &params,
+                                const Model::Prepared &cached,
+                                const Model::Prepared &expected) {
+    for (int i = 0; i < 1024; ++i) {
+      const PB::SphereSample input{math::fib_spiral(1024, 0.37f, i), 0.25f};
+      HS_EXPECT_TRUE(
+          layered_field_identical(Model::run(input, {}, params, cached),
+                                  Model::run(input, {}, params, expected)));
+    }
+  };
+
+  auto expected_b = Model::prepare({}, incoming, *fresh);
+  size_t grids = 0;
+  for (size_t i = 0; i < b.grids.size(); ++i) {
+    if (b.grids[i] == nullptr)
+      expected_b.grids[i] = nullptr;
+    else
+      ++grids;
+  }
+  HS_EXPECT_EQ(grids, size_t{1});
+  expect_recipe(incoming, b, expected_b);
+  const auto expected_a = Model::prepare({}, outgoing, *fresh);
+  expect_recipe(outgoing, a, expected_a);
+  HS_EXPECT_EQ(&store->prepare(outgoing), &a);
+  expect_recipe(outgoing, a, expected_a);
+
+  for (auto solid : {KnotworkSolid::CUBE, KnotworkSolid::DODECAHEDRON,
+                     KnotworkSolid::ICOSAHEDRON, KnotworkSolid::TETRAHEDRON}) {
+    incoming.solid = static_cast<uint8_t>(solid);
+    store->prepare(incoming);
+    expect_recipe(outgoing, a, expected_a);
+    HS_EXPECT_EQ(&store->prepare(outgoing), &a);
+  }
 }
 
 } // namespace hs_test::shader_chain_tests
