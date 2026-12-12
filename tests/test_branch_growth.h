@@ -1439,10 +1439,34 @@ inline void test_fractional_clock() {
   HS_EXPECT_EQ(sim.frame_end_q8(), BRANCH_TIME_SCALE + 1u);
 }
 
+/** @brief A child without a block handle cannot raise the generation record. */
+inline void test_failed_child_depth() {
+  OwnedSim<BranchGrowth<144, 65536, 1, 8, 16>> owned;
+  auto &sim = *owned.sim;
+  BranchingParams p{};
+  p.growth_mode = BranchGrowthMode::BURST;
+  p.root_layout = BranchRootLayout::SCATTER;
+  p.seeds = 1;
+  p.fork_depth = 0;
+  p.max_depth = 2;
+  p.termination_chance = 0.0f;
+  p.fade_seconds = 8.0f;
+  for (uint8_t subdivisions : {0, 2}) {
+    p.subdivisions = subdivisions;
+    sim.regrow(p);
+    for (int frame = 0; frame < 64 && !sim.stats().dropped_spawns; ++frame)
+      sim.advance(1.0f);
+    HS_EXPECT_GT(sim.stats().dropped_spawns, 0u);
+    HS_EXPECT_EQ(sim.stats().live_blocks, 1u);
+    HS_EXPECT_EQ(sim.stats().max_generation, 0u);
+  }
+}
+
 inline int run_branch_growth_tests() {
   hs_test::ModuleFixture fixture("branch_growth");
   HS_RUN(test_workbench_preset_capacity);
   HS_RUN(test_storage_sizes);
+  HS_RUN(test_failed_child_depth);
   HS_RUN(test_fractional_clock);
   HS_RUN(test_planned_spawn_requires_event_slot);
   HS_RUN(test_steered_side_shoots_honor_tip_limit);

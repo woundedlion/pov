@@ -3964,9 +3964,6 @@ private:
   HS_FLASH_MEMBER void launch_chain(const math::Vector &p,
                                     const math::Vector &h,
                                     const ChainLaunch &launch) {
-    if (launch.generation > stats_data.max_generation)
-      stats_data.max_generation = launch.generation;
-
     const uint16_t tip_idx = alloc_tip();
     if (tip_idx == 0xFFFFu) {
       ++stats_data.dropped_spawns;
@@ -4003,6 +4000,8 @@ private:
         free_tip(tip_idx);
         return;
       }
+      stats_data.max_generation =
+          std::max<uint32_t>(stats_data.max_generation, launch.generation);
       attach_scan_joined_block(launch.parent, slot, launch.parent_join_keep);
 
       BranchTip &tip = tips[tip_idx];
@@ -4054,6 +4053,8 @@ private:
       ++stats_data.dropped_spawns;
       return;
     }
+    stats_data.max_generation =
+        std::max<uint32_t>(stats_data.max_generation, launch.generation);
     attach_scan_joined_block(launch.parent, slot, launch.parent_join_keep);
 
     BranchTip &tip = tips[tip_idx];
