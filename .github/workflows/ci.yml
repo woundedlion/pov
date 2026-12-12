@@ -84,10 +84,26 @@ jobs:
       - name: Build
         run: cmake --build --preset tests
 
+      - name: Save ccache on master
+        if: github.ref == 'refs/heads/master'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.CCACHE_DIR }}
+          key: ccache-sanitizers-${{ github.run_id }}
+
       - name: ccache stats
         if: always()
         continue-on-error: true
         run: ccache -sv
+
+      - name: Slowest sanitizer build outputs
+        if: always()
+        run: |
+          log=build/tests/.ninja_log
+          if [ -f "$log" ]; then
+            awk -F '\t' 'NF == 5 && $1 !~ /^#/ { print $2 - $1, $4 }' "$log" |
+              sort -nr | sed -n '1,15p'
+          fi
 
       - name: Test
         shell: bash
@@ -101,19 +117,12 @@ jobs:
           . tools/ci/common.sh
           ctest --preset tests --output-on-failure --no-tests=error -E "$GENERATED_TESTS"
 
-      - name: Save ccache on master
-        if: github.ref == 'refs/heads/master'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ${{ env.CCACHE_DIR }}
-          key: ccache-sanitizers-${{ github.run_id }}
-
   test-header-contracts:
     name: Native test header contracts (Clang)
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     env:
-      CMAKE_BUILD_PARALLEL_LEVEL: '2'
+      CMAKE_BUILD_PARALLEL_LEVEL: '4'
     steps:
       - *checkout_readonly
       - *setup_python
@@ -196,7 +205,7 @@ jobs:
           -DCMAKE_CXX_COMPILER=clang++-22
 
       - name: Build
-        run: cmake --build --preset tests --target run_tests
+        run: cmake --build --preset tests --target test_engine
 
       - name: ccache stats
         if: always()
@@ -210,8 +219,8 @@ jobs:
           HS_BUFFER_FREE_WATCHDOG_US: *deep_smoke_watchdog
           TSAN_OPTIONS: halt_on_error=1
         run: |
-          ctest --preset tests --output-on-failure --no-tests=error -R "^unit_canvas$"
-          ctest --preset tests --output-on-failure --no-tests=error -R "^unit_pov_segmented$"
+          timeout 1800s build/tests/tests/test_engine canvas
+          timeout 1800s build/tests/tests/test_engine pov_segmented
 
       - name: Compile the EXCLUDE_FROM_ALL targets
         run: cmake --build --preset tests --target excluded_targets
