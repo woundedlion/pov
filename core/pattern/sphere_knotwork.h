@@ -2288,21 +2288,25 @@ struct SphereKnotwork {
       return {0.0f, 0.0f};
     }
 
-    const auto profile_scale = [&](int idx_s) HS_HOT_INLINE -> float {
+    struct StrandProfile {
+      float scale;
+      float bead;
+    };
+    const auto strand_profile = [&](int i) HS_HOT_INLINE -> StrandProfile {
       if (prepared.profile == KnotworkProfile::SOLID ||
           prepared.profile == KnotworkProfile::HOLLOW ||
           prepared.profile == KnotworkProfile::CARVED)
-        return 1.0f;
+        return {1.0f, 0.0f};
       if (prepared.profile == KnotworkProfile::CALLIGRAPHIC)
-        return 0.55f + 0.55f * sinf(math::PI_F * near[idx_s].t);
-      const float bead =
-          0.5f + 0.5f * cosf(math::TWO_PI_F * 4.0f * near[idx_s].t);
-      return 0.45f + 0.60f * bead;
+        return {0.55f + 0.55f * sinf(math::PI_F * near[i].t), 0.0f};
+      const float bead = 0.5f + 0.5f * cosf(math::TWO_PI_F * 4.0f * near[i].t);
+      return {0.45f + 0.60f * bead, bead};
     };
 
-    const auto strand_alpha_val = [&](int i, float &out_a, float &out_val)
-                                      HS_HOT_INLINE -> bool {
-      const float scale_i = profile_scale(i);
+    const auto strand_alpha_val =
+        [&](int i, StrandProfile profile, float &out_a, float &out_val)
+            HS_HOT_INLINE -> bool {
+      const float scale_i = profile.scale;
       const float outer_i = outer * scale_i;
       const float inner_i = inner * scale_i;
       const float outer_edge =
@@ -2342,11 +2346,9 @@ struct SphereKnotwork {
           out_val = 0.75f + 0.25f * hole;
         else if (prepared.profile == KnotworkProfile::CARVED)
           out_val = 1.0f - 0.85f * norm_d;
-        else if (prepared.profile == KnotworkProfile::BEADED) {
-          const float bead =
-              0.5f + 0.5f * cosf(math::TWO_PI_F * 4.0f * near[i].t);
-          out_val = 0.65f + 0.35f * bead;
-        } else
+        else if (prepared.profile == KnotworkProfile::BEADED)
+          out_val = 0.65f + 0.35f * profile.bead;
+        else
           out_val = 1.0f - 0.25f * norm_d;
       } else {
         out_val = 0.0f;
@@ -2358,7 +2360,7 @@ struct SphereKnotwork {
     if (near_count == 1) {
       float a0 = 0.0f;
       float v0 = 0.0f;
-      const bool lit = strand_alpha_val(0, a0, v0);
+      const bool lit = strand_alpha_val(0, strand_profile(0), a0, v0);
       if (cell_glow) {
         const float cell = hs::clamp((min_strand_dist - outer) /
                                          fmaxf(0.05f, 0.45f * polygon.inradius),
@@ -2386,8 +2388,10 @@ struct SphereKnotwork {
     if (near_count == 2 && !cell_glow) {
       float a0 = 0.0f, v0 = 0.0f;
       float a1 = 0.0f, v1 = 0.0f;
-      const bool lit0 = strand_alpha_val(0, a0, v0);
-      const bool lit1 = strand_alpha_val(1, a1, v1);
+      const auto profile0 = strand_profile(0);
+      const auto profile1 = strand_profile(1);
+      const bool lit0 = strand_alpha_val(0, profile0, a0, v0);
+      const bool lit1 = strand_alpha_val(1, profile1, a1, v1);
       if (!lit0 && !lit1)
         return {0.0f, 0.0f};
       const bool cross = pairs_cross(0, 1);
@@ -2404,7 +2408,7 @@ struct SphereKnotwork {
         const float z_fac =
             hs::clamp((near[top_i].z - near[bot_i].z) * 1.25f, 0.0f, 1.0f);
         if (z_fac > 0.0f) {
-          const float scale_top = profile_scale(top_i);
+          const float scale_top = first_top ? profile0.scale : profile1.scale;
           const float outer_top = outer * scale_top;
           const float core_top = inner * scale_top * 0.20f + outer_top * 0.65f;
           const float p =
@@ -2429,10 +2433,11 @@ struct SphereKnotwork {
     uint16_t lit_mask = 0u;
     int order_len = 0;
     for (int i = 0; i < near_count; ++i) {
-      scale[i] = profile_scale(i);
+      const auto profile = strand_profile(i);
+      scale[i] = profile.scale;
       float a_i = 0.0f;
       float val_i = 0.0f;
-      if (!strand_alpha_val(i, a_i, val_i)) {
+      if (!strand_alpha_val(i, profile, a_i, val_i)) {
         raw_alpha[i] = 0.0f;
         raw_val[i] = 0.0f;
       } else {
