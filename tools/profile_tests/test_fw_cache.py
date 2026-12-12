@@ -422,6 +422,14 @@ class ProfileOneCache(FirmwareCacheFixture):
                 self.assertFalse((self.repo / "build/prof").exists())
                 self.assertFalse(self.calls.exists())
 
+    def test_build_from_parent_with_relative_tree(self):
+        result = subprocess.run(
+            ["bash", PROFILE_ONE.as_posix(), "--build-only", "fx", "profile", "20", "16"],
+            cwd=self.repo.parent, env=dict(self.env, HS_PROFILE_TREE=self.repo.name),
+            capture_output=True, text=True, encoding="utf-8")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertFalse((self.repo / self.repo.name).exists())
+
     def profile(self, *options, seconds="20", window="16"):
         return subprocess.run(
             ["bash", PROFILE_ONE.as_posix(), *options, "fx", "profile", seconds, window],

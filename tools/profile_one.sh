@@ -180,6 +180,7 @@ esac
 ARTIFACTS_KEEP=$(artifacts_keep) || exit 2
 MODE_SUFFIX="${MSP_SUFFIX}${PC_SUFFIX}"
 cd "$TREE" || { echo "no such tree: $TREE" >&2; exit 1; }
+TREE=$PWD
 OUT="${HS_PROFILE_OUT:-build/prof/${LOWER}${HS_PROFILE_LABEL:+_$HS_PROFILE_LABEL}_${TAG}${DEEP_SUFFIX}${MODE_SUFFIX}.log}"
 case "$OUT" in
   /*|[A-Za-z]:[\\/]*) ;;
