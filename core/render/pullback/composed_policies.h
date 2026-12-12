@@ -23,8 +23,8 @@ inline constexpr bool
         Source != Pattern::SourceKind::DISPLACEMENT;
 
 /// A translating affine advances each morphed field in its own repeat lattice.
-template <typename W, typename S, typename Weight, typename Coverage>
-struct Detail::PrepareAdjacent<Stage::Warp<Warp::AffineFrame<W>>,
+template <typename Provider, typename S, typename Weight, typename Coverage>
+struct Detail::PrepareAdjacent<Stage::Warp<Warp::AffineFrame<Provider>>,
                                Stage::Sample<S, Weight, Coverage>> {
   /// Sampling stage whose endpoint offsets are updated.
   using Sample = Stage::Sample<S, Weight, Coverage>;
@@ -35,28 +35,30 @@ struct Detail::PrepareAdjacent<Stage::Warp<Warp::AffineFrame<W>>,
   template <typename Frame, typename WarpState, typename SampleState>
   static void bind(const Frame &frame, const WarpState &warp,
                    SampleState &sample)
-    requires requires { W::endpoint_offsets(frame, warp); }
+    requires requires { Provider::endpoint_offsets(frame, warp); }
   {
     auto &source = [&]() -> auto & {
-      if constexpr (Sample::template MATERIAL_PREPARES<typename W::Binding>)
+      if constexpr (Sample::template MATERIAL_PREPARES<
+                        typename Provider::Binding>)
         return std::get<0>(sample);
       else
         return sample;
     }();
     if constexpr (requires { source.endpoint_offsets; })
-      source.endpoint_offsets = W::endpoint_offsets(frame, warp);
+      source.endpoint_offsets = Provider::endpoint_offsets(frame, warp);
   }
 };
 
 /** @brief Affine coordinates followed by a tessellation depend only on the
  * working plane coordinate. */
-template <typename Frame, typename SourceState, Pattern::TessellationKind Kind,
-          Pattern::TessellationFill Fill, typename Weight, typename Coverage>
+template <typename Provider, typename SourceState,
+          Pattern::TessellationKind Kind, Pattern::TessellationFill Fill,
+          typename Weight, typename Coverage>
 struct Detail::CoordinateOnlyWarp<
-    Stage::Warp<Warp::AffineFrame<Frame>>,
+    Stage::Warp<Warp::AffineFrame<Provider>>,
     Stage::Sample<Source::Tessellation<SourceState, Kind, Fill>, Weight,
                   Coverage>> {
-  using Affine = Warp::AffineFrame<Frame>; ///< Canonical affine transform.
+  using Affine = Warp::AffineFrame<Provider>; ///< Canonical affine transform.
 
   /// Scan-local evaluator and the last rounded displacement of its translation.
   template <typename Evaluator> struct TranslationColumn {
@@ -86,7 +88,7 @@ struct Detail::CoordinateOnlyWarp<
   static auto scan_evaluator(Evaluator evaluator)
     requires(Affine::FORM == Warp::AffineForm::TRANSLATES &&
              requires {
-               requires Frame::repeat_reduction() ==
+               requires Provider::repeat_reduction() ==
                             Warp::RepeatReduction::GENERAL;
                evaluator().reads_path_length();
              })
@@ -101,12 +103,12 @@ struct Detail::CoordinateOnlyWarp<
    * @param column Column evaluator and its translation cache. */
   template <typename Evaluator>
   static HS_HOT_INLINE void
-  apply_tracked(PlaneSample &input, const typename Frame::FrameState &frame,
+  apply_tracked(PlaneSample &input, const typename Provider::FrameState &frame,
                 const typename Affine::Prepared &prepared,
                 const TranslationColumn<Evaluator> &column) {
     const auto before = input.coords;
     apply(input, prepared);
-    if (Frame::path_length_required(frame)) {
+    if (Provider::path_length_required(frame)) {
       const auto delta = input.coords - before;
       if (delta != column.delta) {
         column.delta = delta;

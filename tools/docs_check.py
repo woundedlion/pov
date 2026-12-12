@@ -90,7 +90,7 @@ _CHECKOUT_REPO_PATH_RE = re.compile(
 
 # The `effects/` summary row's counts: headers from the tracked tree, effects
 # from the roster macro's cardinality.
-_EFFECTS_TREE_ROW = "README.md"
+_README = PurePosixPath("README.md")
 EFFECTS_ROW_RE = re.compile(
     r"\beffects/\s+(?P<headers>\d+) headers covering (?P<effects>\d+) effects")
 # The architecture diagram's roster cardinality, gated against the same source.
@@ -609,7 +609,6 @@ def effect_roster(source: str) -> set[str]:
         (macro_body(source, _EFFECT_ROSTER_MACRO) or "")))
 
 
-_BRIDGE_README = PurePosixPath("README.md")
 _BRIDGE_BINDINGS = {
     "HolosphereEngine": PurePosixPath("targets/wasm/engine_bindings.h"),
     "ShaderChainBindings": PurePosixPath("targets/wasm/workbench_bindings.h"),
@@ -643,11 +642,11 @@ def _bridge_registration(source: str, cls: str) -> str | None:
 
 def bridge_method_issues(text: str, bindings: dict[str, str]) -> list[Issue]:
     """Checks that the WASM bridge reference names each registered method."""
-    visible, _, _ = visible_lines(_BRIDGE_README, text)
+    visible, _, _ = visible_lines(_README, text)
     start = next((i for i, line in enumerate(visible)
                   if _BRIDGE_HEADING.match(line.masked)), None)
     if start is None:
-        return [Issue(_BRIDGE_README.as_posix(), 1, "WASM bridge section 7.2 is missing")]
+        return [Issue(_README.as_posix(), 1, "WASM bridge section 7.2 is missing")]
     documented = set()
     for line in visible[start + 1:]:
         if _SECTION_HEADING.match(line.masked):
@@ -664,7 +663,7 @@ def bridge_method_issues(text: str, bindings: dict[str, str]) -> list[Issue]:
             continue
         for name in dict.fromkeys(_BOUND_METHOD.findall(binding)):
             if (cls, name) not in documented and (None, name) not in documented:
-                issues.append(Issue(_BRIDGE_README.as_posix(), visible[start].number,
+                issues.append(Issue(_README.as_posix(), visible[start].number,
                                     f"WASM bridge section omits {cls}.{name}()"))
     return issues
 
@@ -695,13 +694,13 @@ def effects_row_issues(text: str, entries: set[PurePosixPath],
             drawn = int(diagram.group("effects"))
             if roster is None:
                 issues.append(Issue(
-                    _EFFECTS_TREE_ROW, number,
+                    _README.as_posix(), number,
                     f"architecture diagram claims {drawn} effects, but "
                     f"{EFFECT_ROSTER_SOURCE} defines no HS_EFFECT_LIST to "
                     f"check it against"))
             elif drawn != len(roster):
                 issues.append(Issue(
-                    _EFFECTS_TREE_ROW, number,
+                    _README.as_posix(), number,
                     f"architecture diagram claims {drawn} effects, "
                     f"HS_EFFECT_LIST names {len(roster)}"))
         match = EFFECTS_ROW_RE.search(line)
@@ -711,28 +710,28 @@ def effects_row_issues(text: str, entries: set[PurePosixPath],
         drawn_headers = int(match.group("headers"))
         if drawn_headers != headers:
             issues.append(Issue(
-                _EFFECTS_TREE_ROW, number,
+                _README.as_posix(), number,
                 f"effects/ row claims {drawn_headers} headers, "
                 f"the tracked tree has {headers}"))
         drawn_effects = int(match.group("effects"))
         if roster is None:
             issues.append(Issue(
-                _EFFECTS_TREE_ROW, number,
+                _README.as_posix(), number,
                 f"effects/ row claims {drawn_effects} effects, but "
                 f"{EFFECT_ROSTER_SOURCE} defines no HS_EFFECT_LIST to "
                 f"check it against"))
         elif drawn_effects != len(roster):
             issues.append(Issue(
-                _EFFECTS_TREE_ROW, number,
+                _README.as_posix(), number,
                 f"effects/ row claims {drawn_effects} effects, "
                 f"HS_EFFECT_LIST names {len(roster)}"))
     if not matched:
         issues.append(Issue(
-            _EFFECTS_TREE_ROW, 1,
+            _README.as_posix(), 1,
             "no effects/ summary row, so its counts go unchecked"))
     if not diagram_matched:
         issues.append(Issue(
-            _EFFECTS_TREE_ROW, 1,
+            _README.as_posix(), 1,
             "no effects/ architecture-diagram row, so its effect count goes "
             "unchecked"))
     return issues
@@ -1219,10 +1218,10 @@ def check_repository(
                 source.as_posix(), 1,
                 f"required docs-check directive {tag!r} is missing, so its "
                 "tree goes unchecked"))
-    effects_text = sources.get(PurePosixPath(_EFFECTS_TREE_ROW), "")
+    readme_text = sources.get(_README, "")
     roster_claimed = bool(
-        EFFECTS_ROW_RE.search(effects_text)
-        or EFFECTS_DIAGRAM_RE.search(effects_text)
+        EFFECTS_ROW_RE.search(readme_text)
+        or EFFECTS_DIAGRAM_RE.search(readme_text)
         or any(macro == "HS_EFFECT_LIST"
                and pattern.search(sources.get(PurePosixPath(document), ""))
                for document, pattern, macro, _ in CARDINALITY_CLAIMS))
@@ -1234,7 +1233,7 @@ def check_repository(
             header = ""
         roster = effect_roster(header)
         issues.extend(effects_row_issues(
-            effects_text, entries, roster or None))
+            readme_text, entries, roster or None))
         try:
             playlist_header = root.joinpath(
                 *PHANTASM_PLAYLIST_SOURCE.parts).read_text(encoding="utf-8")
@@ -1252,9 +1251,9 @@ def check_repository(
             EFFECT_ROSTER_SOURCE.as_posix(), 1,
             "tracked documentation states effect-roster cardinalities, but "
             f"{EFFECT_ROSTER_SOURCE} is not tracked"))
-    if _BRIDGE_README in sources:
+    if _README in sources:
         bindings = {}
-        visible, _, _ = visible_lines(_BRIDGE_README, sources[_BRIDGE_README])
+        visible, _, _ = visible_lines(_README, sources[_README])
         bridge_expected = (any(_BRIDGE_HEADING.match(line.masked) for line in visible)
                            or any(path in entries for path in _BRIDGE_BINDINGS.values()))
         for cls, relative in _BRIDGE_BINDINGS.items():
@@ -1268,7 +1267,7 @@ def check_repository(
             except (OSError, UnicodeError) as error:
                 issues.append(Issue(relative.as_posix(), 1, f"cannot read as UTF-8: {error}"))
         if bindings:
-            issues.extend(bridge_method_issues(sources[_BRIDGE_README], bindings))
+            issues.extend(bridge_method_issues(sources[_README], bindings))
     if _DOXYFILE in entries:
         try:
             doxyfile = root.joinpath(*_DOXYFILE.parts).read_text(encoding="utf-8")
