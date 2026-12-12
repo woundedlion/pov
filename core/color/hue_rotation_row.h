@@ -17,6 +17,7 @@
 /** @brief Hue-rotated color knots over a bound turn domain.
  * @tparam CELLS Interpolation cell count. */
 template <int CELLS> struct HueRotationRow {
+  static_assert(CELLS > 0, "Hue rotation rows require at least one cell");
   static constexpr int KNOTS = CELLS + 1; /**< Knots per table. */
   /** @brief Persistent bytes of the knot storage, alignment included. */
   static constexpr size_t BYTES = KNOTS * sizeof(Pixel) + alignof(Pixel);
