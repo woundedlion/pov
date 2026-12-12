@@ -84,6 +84,8 @@ namespace Interp {
  *   convexity contract of the admissible parameter set.
  * - `EDGE_DISTANCE_AVAILABLE` — optional, default false; a projection's plane
  *   carries edge distance downstream.
+ * - `edge_distance_available(const Params &)` — optional override for a
+ *   projection whose cut distances depend on the selected layout.
  * - `requires_edge_distance(const Params &)` — optional bool predicate;
  *   whether the selected topology consumes projection edge distance.
  * - `APPROXIMATE`, `ORACLE`, `METRICS`, `NON_FLOATING_FIELDS_EXACT` —

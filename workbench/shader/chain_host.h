@@ -380,6 +380,11 @@ public:
     if (refusal.result != ParamSetResult::APPLIED) {
       if (refusal.warning != nullptr) {
         refused_name = written_name(writes, refusal.first, refusal.last);
+        if (!refused_name &&
+            ops[refusal.first].op->runtime.requires_edge_distance)
+          for (size_t i = 0; i < refusal.first; ++i)
+            if (ops[i].op->runtime.edge_distance_available)
+              refused_name = written_name(writes, i, i);
         refusal_warning = refusal.warning;
       }
       return refusal.result;
@@ -1162,11 +1167,13 @@ private:
     bool check_downstream = false;
     for (size_t index = first; index < ops.size(); ++index) {
       const auto &runtime = ops[index].op->runtime;
-      if (index >= end && !(check_downstream && runtime.requires_edge_distance))
+      if (index >= end && !check_downstream)
+        break;
+      if (index >= end && !runtime.requires_edge_distance)
         continue;
       if (const char *warning =
               admission_refusal(ops, index, params_at(index), params_at))
-        return {ParamSetResult::INADMISSIBLE, warning, first, index};
+        return {ParamSetResult::INADMISSIBLE, warning, index, index};
       check_downstream |= runtime.edge_distance_available != nullptr;
     }
     const int overflow = Pullback::Interp::plane_bound_overflow(ops, params_at);
