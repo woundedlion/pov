@@ -103,8 +103,8 @@ protected:
           proposed.target =
               reinterpret_cast<unsigned char *>(&candidate) + (target - begin);
           Effect::write_parameter_unchecked(proposed, value);
-          refused_warning =
-              Effect::template family_refusal<Resource>(candidate);
+          refused_warning = Effect::template family_refusal<Resource>(
+              candidate, effect().params);
           admitted = refused_warning == nullptr;
         }
       }

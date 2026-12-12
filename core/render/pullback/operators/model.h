@@ -277,6 +277,8 @@ struct OperatorRuntime {
   TranslationLattice (*translation_lattice)(const void *params) = nullptr;
   /** Whether the selected parameters need projection edge distance. */
   bool (*requires_edge_distance)(const void *params) = nullptr;
+  /** Overrides projection edge-distance availability for the selected layout. */
+  bool (*edge_distance_available)(const void *params) = nullptr;
   /** Samples an unweighted planar source, or is null for other operators. */
   float (*sample_source)(const PlaneSample &input, const void *params,
                          const uint8_t *prepared) = nullptr;
@@ -1174,6 +1176,17 @@ constexpr OperatorDescriptor make_operator_descriptor() {
           .translation_lattice = Detail::model_translation_lattice<Model>(),
           .requires_edge_distance =
               Detail::model_requires_edge_distance<Model>(),
+          .edge_distance_available = []() -> bool (*)(const void *) {
+            if constexpr (requires(const typename Model::Params &params) {
+                            Model::edge_distance_available(params);
+                          })
+              return [](const void *block) {
+                return Model::edge_distance_available(*std::launder(
+                    static_cast<const typename Model::Params *>(block)));
+              };
+            else
+              return nullptr;
+          }(),
           .sample_source =
               [] {
                 if constexpr (HAS_SOURCE_SAMPLING)

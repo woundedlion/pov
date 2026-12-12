@@ -622,7 +622,9 @@ private:
       modulation_params(params).modulation = selected->recipe;
       ++modulation_count;
     }
-    if (admission_refusal(ops, index, params))
+    if (admission_refusal(ops, index, params, [&](size_t upstream) {
+          return base + ops[upstream].param_offset;
+        }))
       return false;
     if (!snapshot.runtime)
       return true;
@@ -916,9 +918,10 @@ private:
     }
   }
 
+  template <typename ParamsAt>
   static const char *admission_refusal(
       std::span<const Pullback::Interp::ChainProgram::ChainOp> ops,
-      size_t index, void *params) {
+      size_t index, void *params, ParamsAt params_at) {
     const auto &op = *ops[index].op;
     for (uint16_t field = 0; field < op.schema_count; ++field) {
       const auto &info = op.schema[field];
@@ -933,8 +936,13 @@ private:
       bool edge_distance_available = false;
       for (size_t upstream = 0; upstream < index; ++upstream)
         if (ops[upstream].op->input == Pullback::Interp::CarrierId::SPHERE &&
-            ops[upstream].op->output == Pullback::Interp::CarrierId::PLANE)
-          edge_distance_available = ops[upstream].op->edge_distance_available;
+            ops[upstream].op->output == Pullback::Interp::CarrierId::PLANE) {
+          const auto &projection = *ops[upstream].op;
+          const auto available = projection.runtime.edge_distance_available;
+          edge_distance_available = available
+                                        ? available(params_at(upstream))
+                                        : projection.edge_distance_available;
+        }
       if (!edge_distance_available)
         return "Edge-fade requires a projection with edge distance";
     }
@@ -1021,7 +1029,9 @@ private:
         return ParamSetResult::INADMISSIBLE;
       write_field_value(op, endpoint, named->field, value);
     }
-    return admission_refusal(ops, index, endpoint) == nullptr
+    return admission_refusal(
+               ops, index, endpoint,
+               [&](size_t upstream) { return candidates[upstream]; }) == nullptr
                ? ParamSetResult::APPLIED
                : ParamSetResult::INADMISSIBLE;
   }
@@ -1145,16 +1155,21 @@ private:
     const auto result = write();
     if (result != ParamSetResult::APPLIED)
       return {result};
-    for (size_t index = first; index < end; ++index)
+    const auto params_at = [&](size_t index) {
+      return index >= first && index < end ? candidates[index]
+                                           : program.param_block(index);
+    };
+    bool check_downstream = false;
+    for (size_t index = first; index < ops.size(); ++index) {
+      const auto &runtime = ops[index].op->runtime;
+      if (index >= end && !(check_downstream && runtime.requires_edge_distance))
+        continue;
       if (const char *warning =
-              admission_refusal(ops, index, candidates[index]))
-        return {ParamSetResult::INADMISSIBLE, warning, index, index};
-    const int overflow =
-        Pullback::Interp::plane_bound_overflow(ops, [&](size_t index) {
-          return static_cast<const void *>(index >= first && index < end
-                                               ? candidates[index]
-                                               : program.param_block(index));
-        });
+              admission_refusal(ops, index, params_at(index), params_at))
+        return {ParamSetResult::INADMISSIBLE, warning, first, index};
+      check_downstream |= runtime.edge_distance_available != nullptr;
+    }
+    const int overflow = Pullback::Interp::plane_bound_overflow(ops, params_at);
     if (overflow >= 0) {
       const auto index = static_cast<size_t>(overflow);
       const size_t source =

@@ -548,21 +548,40 @@ public:
   static bool valid_params(const Params &params) {
     bool admitted = true;
     params.visit([&]<typename Resource>(const auto &family) {
-      admitted = admitted && family_refusal<Resource>(family) == nullptr;
+      admitted =
+          admitted && family_refusal<Resource>(family, params) == nullptr;
     });
     return admitted;
   }
 
 private:
   template <typename Resource>
-  static const char *family_refusal(const typename Resource::Family &family) {
+  static const char *family_refusal(const typename Resource::Family &family,
+                                    const Params &controls) {
     if (const char *warning = Pullback::refusal(family))
       return warning;
-    if constexpr (!Metadata::EDGE_DISTANCE_AVAILABLE &&
-                  requires { family.coverage_mode; })
-      if (family.coverage_mode >=
-          static_cast<uint8_t>(ProjectionCoverageMode::EDGE_FADE))
-        return "edge fade requires projection edge distance";
+    constexpr auto EDGE_FADE =
+        static_cast<uint8_t>(ProjectionCoverageMode::EDGE_FADE);
+    constexpr auto EDGE_WARNING = "edge fade requires projection edge distance";
+    if constexpr (requires { family.coverage_mode; }) {
+      if constexpr (!Metadata::EDGE_DISTANCE_AVAILABLE) {
+        if (family.coverage_mode >= EDGE_FADE)
+          return EDGE_WARNING;
+      } else if constexpr (Metadata::PROJECTION_TOPOLOGY &&
+                           Metadata::PROJECTION ==
+                               ProjectionKind::CUBED_SPHERE) {
+        if (family.coverage_mode >= EDGE_FADE &&
+            controls.template get<"projection">().layout == 1)
+          return EDGE_WARNING;
+      }
+    }
+    if constexpr (Resource::KIND == ResourceKind::PROJECTION &&
+                  Metadata::PROJECTION_TOPOLOGY &&
+                  Metadata::PROJECTION == ProjectionKind::CUBED_SPHERE &&
+                  requires { controls.template get<"source">().coverage_mode; })
+      if (family.layout == 1 &&
+          controls.template get<"source">().coverage_mode >= EDGE_FADE)
+        return EDGE_WARNING;
     if constexpr (Resource::KIND == ResourceKind::MODULATION)
       if constexpr (Resource::Family::DYNAMIC && !Metadata::PATH_TRACKED)
         if (!modulation_source_available(family.modulation.source))

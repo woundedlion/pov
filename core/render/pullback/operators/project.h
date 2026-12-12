@@ -550,6 +550,13 @@ struct ProjectCubedSphere
   static constexpr const char *ID = "project.cubed-sphere.v1";
   static constexpr const char *NAME = "Cubed Sphere";
 
+  /** @brief Whether the selected layout measures distance to a cut.
+   * @param params Projection controls.
+   * @return True for the unfolded layout. */
+  static bool edge_distance_available(const Params &params) {
+    return params.layout != 1;
+  }
+
   /** @brief Bounds the scaled polyhedral-grid coordinates.
    * @param params Projection controls.
    * @return Maximum plane radius. */

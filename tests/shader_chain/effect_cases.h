@@ -361,6 +361,21 @@ inline void test_shader_chain_edge_distance_admission() {
   HS_EXPECT_TRUE(effect.parameter_warning("warp.envelope") != nullptr);
   HS_EXPECT_EQ(requested_param(effect, "sample.coverage-mode"),
                accepted_coverage);
+
+  const In::ChainEntryRequest CUBE[] = {
+      {"project", "project.cubed-sphere.v1"}, CHAIN[1], CHAIN[2], CHAIN[3]};
+  expect_compiled(effect.set_chain(CUBE));
+  HS_EXPECT_EQ(effect.updateParameter("sample.coverage-mode", 3),
+               ParamSetResult::APPLIED);
+  HS_EXPECT_EQ(effect.updateParameter("project.layout", 1),
+               ParamSetResult::INADMISSIBLE);
+  HS_EXPECT_EQ(requested_param(effect, "project.layout"), 0.0f);
+  const ShaderChainParameterWrite FOLD[] = {{"project.layout", 1},
+                                            {"sample.coverage-mode", 0}};
+  HS_EXPECT_EQ(effect.update_parameters(FOLD), ParamSetResult::APPLIED);
+  HS_EXPECT_EQ(effect.updateParameter("sample.coverage-mode", 3),
+               ParamSetResult::INADMISSIBLE);
+  HS_EXPECT_EQ(effect.update_parameters(WRITES), ParamSetResult::INADMISSIBLE);
 }
 
 /** @brief A chain whose combined plane growth could overflow is refused on
