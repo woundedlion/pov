@@ -29,6 +29,7 @@ import argparse
 import contextlib
 import csv
 from dataclasses import dataclass
+from decimal import Decimal
 from typing import Mapping
 import hashlib
 import json
@@ -965,7 +966,21 @@ class PartCatalogError(ValueError):
     pass
 
 
-def validate_part_catalog(assembly_metadata):
+def passive_value(value):
+    """Return ohms or farads from the first token of a value or catalog description."""
+    token = value.split()[0] if isinstance(value, str) and value.strip() else ""
+    match = re.fullmatch(r"(\d+(?:\.\d+)?)([RkMpun]?)(\d*)(?:ohm|F)?", token)
+    if not match:
+        raise PartCatalogError(f"invalid passive value {value!r}")
+    whole, prefix, fraction = match.groups()
+    if fraction and "." in whole:
+        raise PartCatalogError(f"invalid passive value {value!r}")
+    number = whole + "." + fraction if fraction else whole
+    exponent = {"": 0, "R": 0, "k": 3, "M": 6, "p": -12, "n": -9, "u": -6}[prefix]
+    return Decimal(f"{number}e{exponent}")
+
+
+def validate_part_catalog(assembly_metadata, comps=None):
     """Check every assignment against the catalog, and the catalog for orphans.
 
     An entry no reference names is drift the assignment side cannot report.
@@ -982,6 +997,14 @@ def validate_part_catalog(assembly_metadata):
             if not str(part.get(field, "")).strip():
                 diagnostics.append(
                     f"{ref}: LCSC {lcsc} catalog {field} is blank")
+        if comps is not None and ref.startswith(("R", "C")):
+            value = comps[ref]["value"]
+            description = part.get("description")
+            try:
+                if passive_value(value) != passive_value(description):
+                    diagnostics.append(f"{ref}: {value!r} does not match LCSC {lcsc} {description!r}")
+            except PartCatalogError as exc:
+                diagnostics.append(f"{ref}: LCSC {lcsc}: {exc}")
     assigned_parts = set(LCSC_BY_REF.values()) | set(REV12_LCSC_BY_REF.values())
     for lcsc in sorted(set(PART_BY_LCSC) - assigned_parts):
         diagnostics.append(
@@ -1274,7 +1297,7 @@ def _prepare_fabrication_assembly(board, revision, context=None):
     except AssemblyMetadataError as exc:
         sys.exit(str(exc))
     try:
-        validate_part_catalog(assembly_metadata)
+        validate_part_catalog(assembly_metadata, comps)
     except PartCatalogError as exc:
         sys.exit(str(exc))
     return comps, assembled, assembly_metadata

@@ -2,7 +2,6 @@ from dataclasses import fields
 import contextlib
 import io
 import json
-import re
 from decimal import Decimal
 import subprocess
 import sys
@@ -948,19 +947,9 @@ class DesignRuleTests(unittest.TestCase):
 
 class PartCatalogTests(unittest.TestCase):
     def test_passive_catalog_values_match_committed_schematics(self):
-        def normalized(value):
-            token = value.split()[0].removesuffix("ohm").removesuffix("F")
-            match = re.fullmatch(r"(\d+(?:\.\d+)?)([RkMpun]?)(\d*)", token)
-            self.assertIsNotNone(match, value)
-            whole, prefix, fraction = match.groups()
-            number = Decimal(whole + "." + fraction if fraction else whole)
-            return number * {"": Decimal(1), "R": Decimal(1), "k": Decimal("1e3"),
-                             "M": Decimal("1e6"), "p": Decimal("1e-12"),
-                             "n": Decimal("1e-9"), "u": Decimal("1e-6")}[prefix]
-
         for value, expected in (("1R5", "1.5"), ("10k", "10000"),
                                 ("0.1uF", "1e-7"), ("100nF", "1e-7")):
-            self.assertEqual(normalized(value), Decimal(expected))
+            self.assertEqual(fab.passive_value(value), Decimal(expected))
         expected_refs = {ref for ref in fab.LCSC_BY_REF if ref.startswith(("R", "C"))}
         for revision in ("1.1", "1.2"):
             schematic = committed_project(revision) / "phantasm.kicad_sch"
@@ -974,9 +963,16 @@ class PartCatalogTests(unittest.TestCase):
                 value = property_value(symbol, "Value")
                 part = fab.PART_BY_LCSC[fab.LCSC_BY_REF[ref]]
                 with self.subTest(revision=revision, ref=ref, value=value, lcsc=fab.LCSC_BY_REF[ref]):
-                    self.assertEqual(normalized(value), normalized(part["description"]))
+                    self.assertEqual(fab.passive_value(value), fab.passive_value(part["description"]))
             absent = {"R_TX", "R_DATA_PD", "R_CLK_PD"} if revision == "1.1" else set()
             self.assertEqual(expected_refs - checked, absent, revision)
+
+    def test_validates_exported_passive_values(self):
+        metadata = {"R2": {"lcsc": "C22809"}}
+        fab.validate_part_catalog(metadata, {"R2": {"value": "15000ohm"}})
+        for value in ("10k", "", "unknown", "1.5k2"):
+            with self.subTest(value=value), self.assertRaisesRegex(fab.PartCatalogError, "R2.*C22809"):
+                fab.validate_part_catalog(metadata, {"R2": {"value": value}})
 
     def test_accepts_every_assigned_part(self):
         metadata = {
