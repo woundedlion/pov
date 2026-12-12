@@ -503,7 +503,20 @@ export function checkEngine(module, bindingsSource, typesSource) {
       const tips = branch.packTips(16);
       if (!segments || !tips) problems.push('BranchGrowthSession did not populate the segment and tip samples');
 
+      branch.fillBackdropField(4, 2, 0);
+      const zeroBackdrop = branch.backdropView().slice();
+      for (const invalid of [NaN, Infinity, -Infinity, 1e100]) {
+        branch.setNoisePhase(invalid);
+        if (branch.noisePhase() !== 0 || branch.stats().noisePhase !== 0) problems.push('Invalid phase survived reset');
+        branch.fillBackdropField(4, 2, invalid);
+        if (zeroBackdrop.some((byte, i) => byte !== branch.backdropView()[i])) problems.push('Invalid backdrop phase');
+        branch.advance(1);
+        const advanced = branch.noisePhase();
+        if (!(advanced >= 0 && advanced < 1 && branch.stats().noisePhase === advanced)) problems.push('Invalid advanced phase');
+      }
+      branch.setNoisePhase(-0.25);
       const phase = branch.noisePhase();
+      if (phase !== 0.75 || branch.stats().noisePhase !== phase) problems.push('Negative phase did not wrap');
       for (const invalid of [4294967297, 1.5]) {
         for (const [width, height] of [[invalid, 1], [1, invalid]]) {
           branch.fillBackdropField(1, 1, phase);

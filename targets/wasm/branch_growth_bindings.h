@@ -414,7 +414,9 @@ public:
    * @brief Sets the noise loop phase.
    * @param phase Phase in turns, wrapped to [0, 1).
    */
-  void setNoisePhase(float phase) { sim->set_noise_phase(phase); }
+  void setNoisePhase(float phase) {
+    sim->set_noise_phase(std::isfinite(phase) ? phase : 0.0f);
+  }
 
   /** @return Snapshot of simulation statistics and pool occupancy. */
   BranchGrowthStatsValue stats() const {
@@ -669,7 +671,8 @@ public:
     if (backdrop_buf.size() < total)
       backdrop_buf.resize(total);
     backdrop_bytes = total;
-    const math::Vector loop = math::noise_sphere_loop_offset(phase);
+    const math::Vector loop =
+        math::noise_sphere_loop_offset(std::isfinite(phase) ? phase : 0.0f);
     const float scale = sim->active_params().noise_scale;
     const auto &field = sim->noise_field();
     const float inv_w = 1.0f / static_cast<float>(width);
