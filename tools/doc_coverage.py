@@ -397,6 +397,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--allowlist", type=Path,
                         help="file of paths whose findings are tolerated; a "
                              "listed path with no findings fails")
+    parser.add_argument("--source-only", action="store_true",
+                        help="check file blocks and declarations without invoking Doxygen")
     parser.add_argument("--linker-source", type=Path,
                         help="emit a linker script as verbatim Doxygen input")
     parser.add_argument("--linker-filter", action="store_true",
@@ -414,7 +416,7 @@ def main(argv: list[str] | None = None) -> int:
             print("[doc-coverage] no source files selected", file=sys.stderr)
             return 2
         files = missing_file_blocks(args.root, sources)
-        found = run_doxygen(args.doxygen, args.root, args.paths)
+        found = [] if args.source_only else run_doxygen(args.doxygen, args.root, args.paths)
         for path in sources:
             found += silent_declarations(path, read_source(args.root, path))
         items = locations(found, args.root)
@@ -428,9 +430,10 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     failing = set(files) | {item.path for item in items}
     scopes = [Path(path).as_posix() for path in args.paths]
-    stale = sorted(path for path in set(allowed) - failing
-                   if not scopes or any(scope == "." or path == scope
-                                        or path.startswith(scope + "/") for scope in scopes))
+    stale = [] if args.source_only else sorted(
+        path for path in set(allowed) - failing
+        if not scopes or any(scope == "." or path == scope
+                             or path.startswith(scope + "/") for scope in scopes))
     files = [path for path in files if path not in allowed]
     items = [item for item in items if item.path not in allowed]
     for path in stale:

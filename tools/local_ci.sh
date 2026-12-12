@@ -22,6 +22,7 @@ clang-format|job_clang_format
 license-headers|job_license_headers
 docs-markdown|job_docs_markdown
 docs-images|job_docs_images
+docs-source|job_docs_source
 lut-provenance|job_lut_provenance
 reaction-graph-provenance|job_reaction_graph_provenance
 gamut-lut-provenance|job_gamut_lut_provenance
@@ -49,7 +50,7 @@ render-hash-report|skip: report only; render_diff.sh --report compares a commit 
 '
 
 # Table jobs with no ci.yml job.
-LOCAL_ONLY=(windows-tests windows-smoke wasm-catalog wasm-smoke teensy-phantasm)
+LOCAL_ONLY=(windows-tests windows-smoke wasm-catalog wasm-smoke teensy-phantasm docs-source)
 
 # Full suites and checks requiring the GitHub toolchain.
 MANUAL=(windows-tests optimized-tests fastmath-smoke wasm wasm-smoke teensy-size teensy-warnings docs-doxygen)
@@ -96,6 +97,7 @@ job_docs_markdown() {
   bash tools/ci/docs_markdown.sh "$target"
 }
 job_docs_images() { python tools/docs_images.py; }
+job_docs_source() { bash tools/ci/docs_doxygen.sh --source-only; }
 job_lut_provenance() { bash tools/ci/lut_provenance.sh; }
 job_reaction_graph_provenance() { bash tools/ci/reaction_graph_provenance.sh; }
 job_gamut_lut_provenance() {
@@ -288,12 +290,14 @@ run_jobs() {
   mkdir -p "$logs"
   table | grep '|skip:' | sed 's/|skip: */ skipped: /' || true
   local lane laned=" " jobs pids=() pid rest=() status=0
-  case " $* " in
-    *" wasm-catalog "*)
-      run_lane "$logs" wasm-catalog || return 1
-      laned+="wasm-catalog "
-      ;;
-  esac
+  for job in wasm-catalog docs-source; do
+    case " $* " in
+      *" $job "*)
+        run_lane "$logs" "$job" || return 1
+        laned+="$job "
+        ;;
+    esac
+  done
   case " $* " in
     *" pcb-tests "*)
       run_lane "$logs" pcb-tests || status=1
