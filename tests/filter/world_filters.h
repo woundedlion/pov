@@ -13,6 +13,15 @@
 
 namespace hs_test::filter_tests {
 
+using CopyBase = Filter::World::SelectedCopy<Filter::World::Replicate<32>>;
+static_assert(!std::is_default_constructible_v<CopyBase>);
+static_assert(!std::is_copy_constructible_v<CopyBase>);
+static_assert(!std::is_copy_assignable_v<CopyBase>);
+static_assert(std::is_copy_constructible_v<Filter::World::Replicate<32>>);
+static_assert(std::is_copy_assignable_v<Filter::World::Replicate<32>>);
+static_assert(std::is_copy_constructible_v<Filter::World::VertexReplicate<4>>);
+static_assert(std::is_copy_assignable_v<Filter::World::VertexReplicate<4>>);
+
 // ============================================================================
 // World filters — taps, cull routing, Mobius parity and state binding
 // ============================================================================

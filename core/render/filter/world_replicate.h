@@ -78,6 +78,11 @@ protected:
   int selected_copy = 0; /**< Copy fixed for the current timed walk. */
 
 private:
+  friend Derived;
+  SelectedCopy() = default;
+  SelectedCopy(const SelectedCopy &) = default;
+  SelectedCopy &operator=(const SelectedCopy &) = default;
+
   /** @brief Accesses the spatial replication stage.
    * @return Concrete stage. */
   const Derived &derived() const { return static_cast<const Derived &>(*this); }
