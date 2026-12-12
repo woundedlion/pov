@@ -250,7 +250,23 @@ spherical_arc_cap_sin_sq(const Vector &q, const SphericalArcCaps &caps) {
 }
 
 /**
- * @brief Normalized parameter along a spherical arc in [0, 1].
+ * @brief Signed angle to the projection of a ray on a great circle.
+ * @param q Query direction.
+ * @param normal Unit normal of the oriented great circle.
+ * @param tangent Unit forward tangent at the start.
+ * @param along Previously computed dot(q, tangent).
+ * @return Radians from the start, before endpoint clipping.
+ */
+HS_HOT_INLINE inline float spherical_arc_offset(const Vector &q,
+                                                const Vector &normal,
+                                                const Vector &tangent,
+                                                float along) {
+  // The two in-plane components share a scale, which cancels in atan2.
+  return precise_atan2(along, dot(q, cross(tangent, normal)));
+}
+
+/**
+ * @brief Normalized chord parameter along a spherical arc in [0, 1].
  * @param q Unit query direction.
  * @param caps Inward endpoint cap tangents of the arc.
  * @return Clamped parameter in [0, 1] from start (0) to end (1).

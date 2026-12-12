@@ -2363,14 +2363,15 @@ inline void test_shader_chain_knotwork_ornaments() {
         const auto twin = table.twins[table.face_he_offset[f] +
                                       (s + shape.skip_for(b)) % shape.sides];
         const int band = shape.is_twisted() ? shape.bands - 1 - b : b;
-        const auto end = metrics.ribbon(view, f, s, b, 1.0f);
+        const int n = view.weaves[view.face_weave[f]]->canonical[b].segments;
+        const auto end = metrics.ribbon(view, f, s, b, {n, 0.0f});
         const auto start =
-            metrics.ribbon(view, twin.face, twin.edge, band, 0.0f);
+            metrics.ribbon(view, twin.face, twin.edge, band, {0, 0.0f});
         HS_EXPECT_EQ(end.loop, start.loop);
         HS_EXPECT_EQ(end.progress, start.progress);
         HS_EXPECT_EQ(end.distance, start.distance);
-        HS_EXPECT_TRUE(metrics.ribbon(view, f, s, b, 0.5f).progress >
-                       metrics.ribbon(view, f, s, b, 0.0f).progress);
+        HS_EXPECT_TRUE(metrics.ribbon(view, f, s, b, {n / 2, 0.0f}).progress >
+                       metrics.ribbon(view, f, s, b, {0, 0.0f}).progress);
       }
     }
   }
@@ -2406,8 +2407,7 @@ inline void test_shader_chain_knotwork_ornaments() {
             seen[index] = true;
             for (int i = 0; i < line.segments; ++i) {
               const auto hit =
-                  data.ribbon(prepared, face, side, band,
-                              static_cast<float>(i) / line.segments);
+                  data.ribbon(prepared, face, side, band, {i, 0.0f});
               HS_EXPECT_EQ(hit.loop, static_cast<float>(loop));
               HS_EXPECT_EQ(hit.piece, static_cast<float>(index));
               HS_EXPECT_NEAR(hit.distance, lengths[loop],
@@ -2415,10 +2415,13 @@ inline void test_shader_chain_knotwork_ornaments() {
               HS_EXPECT_NEAR(hit.progress,
                              lengths[loop] / data.loops[loop].length, 1e-4);
               const auto a = point(i), b = point(i + 1);
+              const auto frame = math::make_spherical_arc(a, b);
               for (float w : {0.25f, 0.5f, 0.75f}) {
                 const auto q = (a * (1.0f - w) + b * w).normalized();
-                const auto partial = data.ribbon(prepared, face, side, band,
-                                                 (i + w) / line.segments);
+                // Moving off the great circle preserves the projected angle.
+                const auto ray = (q + frame.normal * 0.04f).normalized();
+                const auto partial = data.ribbon(
+                    prepared, face, side, band, ArcHit::project(i, ray, frame));
                 const float arc =
                     atan2f(math::cross(a, q).length(), math::dot(a, q));
                 HS_EXPECT_NEAR(partial.distance, lengths[loop] + arc,
@@ -2469,6 +2472,16 @@ inline void test_shader_chain_knotwork_ornaments() {
   cache->prepare(SphereKnotwork::prepare(maximal), &counts);
   HS_EXPECT_EQ(cache->builds, 4u);
   HS_EXPECT_EQ(counts.ribbons + counts.count - counts.ribbon_loops, 1444);
+
+  // This weave has a 1.4 radian segment where chord and angular progress diverge.
+  SphereKnotwork::Params long_arc;
+  long_arc.solid = static_cast<uint8_t>(KnotworkSolid::TETRAHEDRON);
+  long_arc.curve = static_cast<uint8_t>(KnotworkCurve::OGEE);
+  long_arc.motif = static_cast<uint8_t>(KnotworkMotif::CHAINMAIL);
+  long_arc.center = static_cast<uint8_t>(KnotworkCenter::NONE);
+  long_arc.weave = 0.0f;
+  long_arc.line_thickness = 0.25f;
+  verify_arcs(SphereKnotwork::prepare(long_arc));
 
   auto weaves = std::make_unique<FaceWeaveCache>();
   auto solids = std::make_unique<PolygonSolidCache>();

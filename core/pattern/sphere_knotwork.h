@@ -1007,16 +1007,41 @@ HS_HOT_INLINE inline SegDist dist_polyline(FacePoint2D q,
   return {sqrtf(best_squared), best_seg / static_cast<float>(line.segments)};
 }
 
+/** @brief A clipped great-circle hit. An end cap is the next vertex. */
+struct ArcHit {
+  int segment;   ///< Index of the starting vertex.
+  float radians; ///< Angular offset along the segment.
+
+  /** @param i Segment index.
+   * @param q Query direction.
+   * @param arc Oriented segment frame.
+   * @return Closest position along the minor arc. */
+  HS_HOT_INLINE static ArcHit project(int i, const math::Vector &q,
+                                      const math::SphericalArc &arc) {
+    const float along = math::dot(q, arc.caps.start);
+    if (along <= 0.0f)
+      return {i, 0.0f};
+    if (math::dot(q, arc.caps.end) <= 0.0f)
+      return {i + 1, 0.0f};
+    return {i,
+            math::spherical_arc_offset(q, arc.normal, arc.caps.start, along)};
+  }
+};
+
 /** @brief Spherical sine distance and curve parameter to a tessellated polyline.
  * @param q Unit query direction in face-local coordinates.
  * @param line Tessellated strand centerline in 2D face coordinates.
  * @param h_over_edge Face plane height divided by edge length.
+ * @param hit Optional spherical position for strand shading.
  * @return Minimum sine-of-angle distance and curve parameter in [0, 1]. */
 HS_HOT_INLINE inline SegDist dist_polyline_sphere(const math::Vector &q,
                                                   const RibbonPolyline &line,
-                                                  float h_over_edge) {
+                                                  float h_over_edge,
+                                                  ArcHit *hit = nullptr) {
   float best_squared = 1.0e18f;
   float best_seg = 0.0f;
+  int best_index = 0;
+  math::SphericalArc best_arc{};
   math::Vector prev =
       math::gnomonic_lift(line.points[0].x, line.points[0].y, h_over_edge);
   for (int i = 0; i < line.segments; ++i) {
@@ -1028,9 +1053,13 @@ HS_HOT_INLINE inline SegDist dist_polyline_sphere(const math::Vector &q,
     if (squared < best_squared) {
       best_squared = squared;
       best_seg = static_cast<float>(i) + h;
+      best_index = i;
+      best_arc = arc;
     }
     prev = next;
   }
+  if (hit)
+    *hit = ArcHit::project(best_index, q, best_arc);
   return {sqrtf(best_squared), best_seg / static_cast<float>(line.segments)};
 }
 
@@ -1064,7 +1093,8 @@ HS_FLASH_MEMBER inline float crossing_parameter(FacePoint2D a, FacePoint2D b,
 /** @brief Cumulative spherical arc length along a canonical ribbon. */
 struct SegmentLengths {
   std::array<float, knotwork_detail::MAX_STRAND_SEGMENTS + 1>
-      prefix{}; ///< Segment starts.
+      prefix{};         ///< Ribbon fractions at segment boundaries.
+  float inv_length = 0; ///< Reciprocal of the canonical ribbon length.
 
   /** @param a Face-plane start.
      * @param b Face-plane end.
@@ -1077,24 +1107,6 @@ struct SegmentLengths {
     const float h2 = depth * depth;
     return atan2f(sqrtf(h2 * (dx * dx + dy * dy) + cross * cross),
                   h2 + a.x * b.x + a.y * b.y);
-  }
-
-  /** @param line Canonical centerline.
-   * @param t Normalized segment index with the unit-chord hit fraction.
-   * @return Radians from the entry port. */
-  HS_HOT_INLINE float at(const RibbonPolyline &line, float t) const {
-    const float index = t * line.segments;
-    const int segment = static_cast<int>(index);
-    if (segment >= line.segments)
-      return prefix[line.segments];
-    const float w = index - segment;
-    const float angle = prefix[segment + 1] - prefix[segment];
-    // A normalized chord subtends atan2(w sin(a), 1 - w + w cos(a)).
-    const float partial =
-        angle <= 0.25f ? angle * (w + w * (1.0f - w) * (2.0f * w - 1.0f) *
-                                          angle * angle / 6.0f)
-                       : atan2f(w * sinf(angle), (1.0f - w) + w * cosf(angle));
-    return prefix[segment] + partial;
   }
 };
 
@@ -3098,6 +3110,7 @@ struct SphereKnotwork {
                 lengths[i] + SegmentLengths::arc(line.points[i],
                                                  line.points[i + 1],
                                                  weave.shape.depth);
+          segments[w][b].inv_length = 1.0f / lengths[line.segments];
         }
       }
 
@@ -3130,6 +3143,18 @@ struct SphereKnotwork {
       // The exit port borrows its successor's quantized entry, including the seam.
       for (int i = 0; i < ribbons; ++i)
         intervals[i].end = intervals[intervals[i].end].begin;
+      // Convert vertex distances to fractions once the loop walk is complete.
+      for (size_t w = 0; w < measured.size(); ++w) {
+        if (!measured[w])
+          continue;
+        for (int b = 0; b < bands; ++b) {
+          auto &curve = segments[w][b];
+          const int n = p.weaves[w]->canonical[b].segments;
+          for (int j = 1; j < n; ++j)
+            curve.prefix[j] *= curve.inv_length;
+          curve.prefix[n] = 1.0f;
+        }
+      }
       ribbon_loops = count;
       for (int f = 0; f < table.face_count; ++f) {
         centers[f] = count;
@@ -3145,20 +3170,20 @@ struct SphereKnotwork {
      * @param face Source face.
      * @param side Entry edge.
      * @param band Entry band.
-     * @param t Local ribbon progress.
+     * @param hit Position along the spherical centerline.
      * @return Strand attributes at the closest point. */
     HS_HOT_FLASH_MEMBER Strand ribbon(const Prepared &p, int face, int side,
-                                      int band, float t) const {
+                                      int band,
+                                      knotwork_detail::ArcHit hit) const {
       const int w = face_weave[face];
-      const auto &weave = *p.weaves[w];
-      const auto &line = weave.canonical[band];
       const int index =
-          (p.table->face_he_offset[face] + side) * weave.shape.bands + band;
+          (p.table->face_he_offset[face] + side) * shapes[w].bands + band;
       const auto &entry = intervals[index];
       const float start = entry.begin * (1.0f / 65536.0f);
       const float end = entry.end ? entry.end * (1.0f / 65536.0f) : 1.0f;
       const auto &curve = segments[w][band];
-      const float fraction = curve.at(line, t) / curve.prefix[line.segments];
+      const float fraction =
+          curve.prefix[hit.segment] + hit.radians * curve.inv_length;
       const float progress = start + fraction * (end - start);
       const float t_loop = progress >= 1.0f ? 0.0f : progress;
       return {t_loop, t_loop * loops[entry.loop].length,
@@ -3358,8 +3383,10 @@ struct SphereKnotwork {
     int8_t strand; ///< Strand slot or negative ornament sentinel.
     uint8_t side;  ///< Local polygon edge index in [0, sides).
     uint8_t band;  ///< Band index in [0, bands).
-    bool resolved; ///< Slot holds an ornament or neighbor hit.
+    uint8_t grid_ref; ///< Segment to project, or NO_GRID for a resolved hit.
   };
+  static constexpr uint8_t NO_GRID = 255;
+  static_assert(knotwork_detail::MAX_SECTOR_SEGS <= NO_GRID);
 
   /** @brief Inserts a candidate strand into the bounded closest-strand list.
    * @param near Fixed-capacity array of candidate strands.
@@ -3395,14 +3422,16 @@ struct SphereKnotwork {
    * @param cell_glow Whether CELL_GLOW minimum strand distance is required.
    * @param near Fixed-capacity closest-strand buffer.
    * @param near_count Active strand count in @p near.
-   * @param min_strand_dist Running minimum spherical sine distance across strands. */
-  HS_FLASH_MEMBER static void
-  sample_full_scan(knotwork_detail::FacePoint2D q, float u_x, float u_y,
-                   float u_z, float h_over_edge,
-                   const knotwork_detail::PolygonGeometry &polygon,
-                   const knotwork_detail::FaceWeave &weave,
-                   const Prepared &prepared, bool cell_glow, NearStrand *near,
-                   int &near_count, float &min_strand_dist) {
+   * @param min_strand_dist Running minimum spherical sine distance across strands.
+   * @param face_idx Containing face.
+   * @param attributes Resolved attributes indexed by the candidate slot.
+   * @param metrics Bound strand metrics when shading a fragment. */
+  HS_FLASH_MEMBER static void sample_full_scan(
+      knotwork_detail::FacePoint2D q, float u_x, float u_y, float u_z,
+      float h_over_edge, const knotwork_detail::PolygonGeometry &polygon,
+      const knotwork_detail::FaceWeave &weave, const Prepared &prepared,
+      bool cell_glow, NearStrand *near, int &near_count, float &min_strand_dist,
+      int face_idx, Strand *attributes, const Metrics *metrics) {
     using namespace knotwork_detail;
     const int sides = weave.shape.sides;
     const int bands = weave.shape.bands;
@@ -3422,15 +3451,20 @@ struct SphereKnotwork {
         const auto &line = weave.canonical[b];
         if (!cell_glow && line.outside(local, cull_margin_2d))
           continue;
-        const SegDist seg = dist_polyline_sphere(local_u, line, h_over_edge);
+        ArcHit hit;
+        const SegDist seg = dist_polyline_sphere(local_u, line, h_over_edge,
+                                                 metrics ? &hit : nullptr);
         if (cell_glow && seg.dist < min_strand_dist)
           min_strand_dist = seg.dist;
         if (seg.dist >= shadow_limit)
           continue;
-        push_near(near, near_count,
-                  {seg.dist, seg.t, weave.sample_z(b, seg.t),
-                   static_cast<int8_t>(s * bands + b), static_cast<uint8_t>(s),
-                   static_cast<uint8_t>(b), false});
+        const int slot = push_near(near, near_count,
+                                   {seg.dist, seg.t, weave.sample_z(b, seg.t),
+                                    static_cast<int8_t>(s * bands + b),
+                                    static_cast<uint8_t>(s),
+                                    static_cast<uint8_t>(b), NO_GRID});
+        if (metrics && slot >= 0)
+          attributes[slot] = metrics->ribbon(prepared, face_idx, s, b, hit);
       }
     }
   }
@@ -3485,7 +3519,7 @@ struct SphereKnotwork {
     const auto join = [&](int side, int band, int adjacent_band,
                           bool start) HS_FLASH_INLINE {
       const auto &line = other.canonical[adjacent_band];
-      const int end = start ? line.segments : 0;
+      const int segment = start ? line.segments - 1 : 0;
       const int s_n =
           start ? (twin.edge + n_sides - other.shape.skip_for(adjacent_band)) %
                       n_sides
@@ -3494,12 +3528,13 @@ struct SphereKnotwork {
       const math::Vector local_nu{nu_x * rot_n.x + nu_y * rot_n.y,
                                   nu_y * rot_n.x - nu_x * rot_n.y, nu_z};
       const math::SphericalArc arc = math::make_spherical_arc(
-          math::gnomonic_lift(line.points[end].x, line.points[end].y, n_h),
-          math::gnomonic_lift(line.points[start ? end - 1 : 1].x,
-                              line.points[start ? end - 1 : 1].y, n_h));
+          math::gnomonic_lift(line.points[segment].x, line.points[segment].y,
+                              n_h),
+          math::gnomonic_lift(line.points[segment + 1].x,
+                              line.points[segment + 1].y, n_h));
       float t = 0.0f;
       const float d2 = math::spherical_arc_sin_dist_sq(local_nu, arc, t);
-      if (t == 0.0f || d2 >= shadow_limit_sq)
+      if (t == (start ? 1.0f : 0.0f) || d2 >= shadow_limit_sq)
         return;
       const float dist = sqrtf(d2);
       min_strand_dist = fminf(min_strand_dist, dist);
@@ -3511,7 +3546,7 @@ struct SphereKnotwork {
                            strand,
                            static_cast<uint8_t>(side),
                            static_cast<uint8_t>(band),
-                           true};
+                           NO_GRID};
       // Both pieces belong to the same ribbon. Avoid a false crossing.
       int slot = -1;
       for (int i = 0; i < near_count; ++i) {
@@ -3526,10 +3561,9 @@ struct SphereKnotwork {
       if (slot < 0)
         slot = push_near(near, near_count, candidate);
       if (metrics && slot >= 0) {
-        const float offset = t / static_cast<float>(line.segments);
         attributes[slot] =
             metrics->ribbon(prepared, twin.face, s_n, adjacent_band,
-                            start ? 1.0f - offset : offset);
+                            ArcHit::project(segment, local_nu, arc));
       }
     };
     for (int b = 0; b < bands; ++b) {
@@ -3625,14 +3659,15 @@ private:
     float min_strand_dist = 1.0e9f;
 
     const int sector = math::angular_sector(q.x, q.y, sides);
+    math::Vector u_eval{};
     const PrecomputedGrid *grid = prepared.grids[weave_idx];
     if (__builtin_expect(!cell_glow && grid != nullptr && grid->grid_valid,
                          1)) {
       const auto rot_m = polygon.rotations[sector];
       const FacePoint2D q_eval{q.x * rot_m.x + q.y * rot_m.y,
                                q.y * rot_m.x - q.x * rot_m.y};
-      const math::Vector u_eval{u_x * rot_m.x + u_y * rot_m.y,
-                                u_y * rot_m.x - u_x * rot_m.y, u_z};
+      u_eval = math::Vector{u_x * rot_m.x + u_y * rot_m.y,
+                            u_y * rot_m.x - u_x * rot_m.y, u_z};
       const int cx = hs::clamp(
           static_cast<int>((q_eval.x - grid->grid_min_x) * grid->grid_inv_dx),
           0, 7);
@@ -3666,7 +3701,7 @@ private:
                       {dist, t, weave.sample_z(seg.band, t),
                        static_cast<int8_t>(s_orig * bands +
                                            static_cast<int>(seg.band)),
-                       static_cast<uint8_t>(s_orig), seg.band, false});
+                       static_cast<uint8_t>(s_orig), seg.band, best_ref});
           }
         };
 
@@ -3703,7 +3738,8 @@ private:
       }
     } else {
       sample_full_scan(q, u_x, u_y, u_z, h_over_edge, polygon, weave, prepared,
-                       cell_glow, near, near_count, min_strand_dist);
+                       cell_glow, near, near_count, min_strand_dist, face_idx,
+                       SHADE ? attributes : nullptr, metrics);
     }
 
     if (__builtin_expect(prepared.has_deformed, 0)) {
@@ -3772,7 +3808,7 @@ private:
                                VERTEX_STRAND,
                                static_cast<uint8_t>(c),
                                0,
-                               true};
+                               NO_GRID};
               const int slot = push_near(near, near_count, entry);
               if (metrics && slot >= 0)
                 attributes[slot] = metrics->closed(
@@ -3795,7 +3831,7 @@ private:
                            RING_STRAND,
                            static_cast<uint8_t>(c),
                            0,
-                           true};
+                           NO_GRID};
           const int slot = push_near(near, near_count, entry);
           if (metrics && slot >= 0)
             attributes[slot] =
@@ -3838,9 +3874,10 @@ private:
       return {0.45f + 0.60f * bead, bead};
     };
 
+    // The single, paired and layered paths share this shader on the device.
     const auto strand_alpha_val =
         [&](int i, StrandProfile profile, float &out_a, float &out_val)
-            HS_HOT_INLINE -> bool {
+            HS_HOT_FLASH_MEMBER -> bool {
       const float scale_i = profile.scale;
       const float outer_i = outer * scale_i;
       const float inner_i = inner * scale_i;
@@ -3898,11 +3935,17 @@ private:
         if (!metrics)
           return true;
         const auto &candidate = near[i];
-        const auto hit =
-            !candidate.resolved
-                ? metrics->ribbon(prepared, face_idx, candidate.side,
-                                  candidate.band, candidate.t)
-                : attributes[i];
+        Strand hit;
+        if (candidate.grid_ref == NO_GRID) {
+          hit = attributes[i];
+        } else {
+          const auto ref = candidate.grid_ref;
+          const auto &seg = grid->hot[ref];
+          const auto position = ArcHit::project(seg.seg_idx, u_eval,
+                                                {seg.normal, grid->caps[ref]});
+          hit = metrics->ribbon(prepared, face_idx, candidate.side,
+                                candidate.band, position);
+        }
         out_val =
             material(out_val, hit.progress, hit.distance, hit.piece, hit.loop);
       }
