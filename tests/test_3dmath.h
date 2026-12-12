@@ -1279,12 +1279,12 @@ inline void test_vector_slerp() {
   HS_EXPECT_VEC(math::slerp(normalized, nearby, 1.0f), nearby, 1e-5f);
   HS_EXPECT_VEC(math::slerp(normalized, nearby, 0.5f),
                 (normalized + nearby).normalized(), 1e-4f);
-  const math::Vector rounded_antipode =
-      math::Vector(-1, 0.0002f, 0).normalized();
-  HS_EXPECT_NEAR(math::slerp(a, rounded_antipode, 0.5f).length(), 1.0f, 1e-5f);
-  HS_EXPECT_VEC(math::slerp(a, rounded_antipode, 0.0f), a, 1e-5f);
-  HS_EXPECT_VEC(math::slerp(a, rounded_antipode, 1.0f), rounded_antipode,
-                3e-4f);
+  for (const auto &axis : {math::Y_AXIS, math::Z_AXIS}) {
+    const math::Vector end = (-a + axis * 0.0002f).normalized();
+    HS_EXPECT_VEC(math::slerp(a, end, 0.5f), axis + a * 0.0001f, 1e-5f);
+    HS_EXPECT_VEC(math::slerp(a, end, 0.0f), a, 1e-5f);
+    HS_EXPECT_VEC(math::slerp(a, end, 1.0f), end, 1e-5f);
+  }
 }
 
 /**
@@ -1385,13 +1385,15 @@ inline void test_quaternion_slerp() {
   HS_EXPECT_QUAT(math::slerp(normalized, nearby, 1.0f, true), nearby, 1e-5f);
   HS_EXPECT_QUAT(math::slerp(normalized, nearby, 0.5f, true),
                  (nearby - normalized).normalized(), 1e-4f);
-  const math::Quaternion rounded_self =
-      math::Quaternion(1, 0.0002f, 0, 0).normalized();
-  HS_EXPECT_NEAR(math::slerp(id, rounded_self, 0.5f, true).magnitude(), 1.0f,
-                 1e-5f);
-  HS_EXPECT_QUAT(math::slerp(id, rounded_self, 0.0f, true), -id, 1e-5f);
-  HS_EXPECT_QUAT(math::slerp(id, rounded_self, 1.0f, true), rounded_self,
-                 3e-4f);
+  for (const auto &axis : {math::Y_AXIS, math::Z_AXIS}) {
+    const math::Quaternion end =
+        math::Quaternion(1, 0, axis.y * 0.0002f, axis.z * 0.0002f).normalized();
+    const math::Quaternion mid = math::slerp(id, end, 0.5f, true);
+    HS_EXPECT_VEC(mid.v, axis, 1e-5f);
+    HS_EXPECT_NEAR(mid.r, -0.0001f, 1e-5f);
+    HS_EXPECT_QUAT(math::slerp(id, end, 0.0f, true), -id, 1e-5f);
+    HS_EXPECT_QUAT(math::slerp(id, end, 1.0f, true), end, 1e-5f);
+  }
 }
 
 /**

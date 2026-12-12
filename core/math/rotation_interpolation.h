@@ -214,9 +214,15 @@ inline Vector slerp(const Vector &v1, const Vector &v2, float t) {
   if (d > 1.0f - math::TOLERANCE) {
     return (v1 + (v2 - v1) * t).normalized();
   }
-  if (d < -1.0f + math::TOLERANCE &&
-      (d <= -1.0f || distance_squared(v1, -v2) < math::EPS_BLEND_LEN_SQ)) {
-    // The endpoint sum detects cancellation without acos amplifying unit error.
+  if (d < -1.0f + math::TOLERANCE) {
+    const Vector sum = v1 + v2;
+    const Vector tangent = sum - v1 * dot(v1, sum);
+    const float length_sq = dot(tangent, tangent);
+    if (length_sq >= math::EPS_BLEND_LEN_SQ) {
+      const float length = sqrtf(length_sq);
+      const float angle = t * atan2f(length, d);
+      return (cosf(angle) * v1 + (sinf(angle) / length) * tangent).normalized();
+    }
     const Vector axis = -perpendicular_axis(v1);
     return rotate(v1, make_rotation(axis, t * PI_F));
   }
@@ -314,8 +320,15 @@ inline Quaternion slerp(const Quaternion &q1, const Quaternion &q2, float t,
     d = -d;
   }
 
-  if (d < -1.0f + math::TOLERANCE &&
-      (d <= -1.0f || (p + q2).squared_magnitude() < math::EPS_BLEND_LEN_SQ)) {
+  if (d < -1.0f + math::TOLERANCE) {
+    const Quaternion sum = p + q2;
+    const Quaternion tangent = sum - p * dot(p, sum);
+    const float length_sq = tangent.squared_magnitude();
+    if (length_sq >= math::EPS_BLEND_LEN_SQ) {
+      const float length = sqrtf(length_sq);
+      const float angle = t * atan2f(length, d);
+      return (cosf(angle) * p + (sinf(angle) / length) * tangent).normalized();
+    }
     Quaternion n(-p.v.x, p.r, -p.v.z, p.v.y);
     return (cosf(t * PI_F) * p + sinf(t * PI_F) * n).normalized();
   }
