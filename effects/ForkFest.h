@@ -1194,14 +1194,9 @@ private:
                                     float age_start_frames, float noise_unit,
                                     float time) const {
     const float age_frames = age_start_frames + time * meta.frame_span_frames;
-    if (age_frames < 0.0f || age_frames >= meta.life_frames)
-      return Color4(Pixel(), 0.0f);
-
-    const float age_norm = age_frames / meta.life_frames;
-    const float glow = hs::clamp(0.45f + 0.55f * params.glow_intensity *
-                                             (0.65f + 0.35f * meta.energy),
-                                 0.0f, 1.0f);
-    const float alpha = Forest::fade_alpha(meta.fade_curve, age_norm) * glow;
+    const auto [age_norm, alpha] =
+        Forest::sample_weight(meta.fade_curve, age_frames, meta.life_frames,
+                              params.glow_intensity, meta.energy);
     if (alpha <= 0.0f)
       return Color4(Pixel(), 0.0f);
 

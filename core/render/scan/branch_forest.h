@@ -479,21 +479,15 @@ struct BranchForest {
             const float age_start =
                 mm.start_age_a + (mm.start_age_b - mm.start_age_a) * u;
             const float age_frames = age_start + time * frame_span;
-            if (age_frames < 0.0f || age_frames >= mm.life_frames) {
-              f.color = Color4(Pixel(), 0.0f);
-              return;
-            }
-            const float age_norm = age_frames / mm.life_frames;
-            const float fade = ForestT::fade_alpha(mm.fade_curve, age_norm);
-            if (fade <= 0.0f) {
+            const auto [age_norm, alpha] = ForestT::sample_weight(
+                mm.fade_curve, age_frames, mm.life_frames, glow, mm.energy);
+            if (alpha <= 0.0f) {
               f.color = Color4(Pixel(), 0.0f);
               return;
             }
             const float nval = mm.noise_a + (mm.noise_b - mm.noise_a) * u;
             Color4 c = shade_color(mm.fade_curve, age_norm, nval, mm.depth_norm,
                                    mm.root_hue, mm.generation, mm.energy);
-            const float energy_boost = hs::clamp(
-                0.45f + 0.55f * glow * (0.65f + 0.35f * mm.energy), 0.0f, 1.0f);
             float profile_scale = 1.0f;
             if (f.size <= PIXEL_RAD * 1.001f) {
               profile_scale = fminf(1.0f, mm.authored_half / PIXEL_RAD);
@@ -506,7 +500,7 @@ struct BranchForest {
               const float core_boost = 0.72f + 0.28f * glow * (t_core * t_core);
               profile_scale = fminf(1.0f, core_boost);
             }
-            c.alpha *= fade * energy_boost * profile_scale;
+            c.alpha *= alpha * profile_scale;
             f.color = c;
           };
           if constexpr (!pulls_back_world<PipelineT>) {

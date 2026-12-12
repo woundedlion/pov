@@ -1377,6 +1377,34 @@ public:
                       static_cast<float>(age_q8) / static_cast<float>(life_q8));
   }
 
+  /** @brief Age and opacity of a branch sample. */
+  struct SampleWeight {
+    float age_norm; ///< Age as a fraction of the run lifetime.
+    float alpha;    ///< Fade and glow weight, zero outside the run lifetime.
+  };
+
+  /** @brief Evaluates the branch lifetime window, fade curve and glow.
+   * @param curve Run fade curve.
+   * @param age_frames Sample age in frames.
+   * @param life_frames Run lifetime in frames.
+   * @param glow Glow intensity.
+   * @param energy Normalized run energy.
+   * @return Age and opacity weight. */
+  HS_HOT_INLINE static SampleWeight sample_weight(BranchFadeCurve curve,
+                                                  float age_frames,
+                                                  float life_frames, float glow,
+                                                  float energy) {
+    if (age_frames < 0.0f || age_frames >= life_frames)
+      return {0.0f, 0.0f};
+    const float age_norm = age_frames / life_frames;
+    const float fade = fade_alpha(curve, age_norm);
+    if (fade <= 0.0f)
+      return {age_norm, 0.0f};
+    const float energy_boost =
+        hs::clamp(0.45f + 0.55f * glow * (0.65f + 0.35f * energy), 0.0f, 1.0f);
+    return {age_norm, fade * energy_boost};
+  }
+
   /** @return Current frame start time in Q8 ticks. */
   uint32_t frame_start_q8() const { return frame_start_ticks; }
   /** @return Current frame end time in Q8 ticks. */
