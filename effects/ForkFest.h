@@ -1074,12 +1074,15 @@ public:
       if (has_scan) {
         const Scan::BranchScanStyle style{params.line_width, params.width_taper,
                                           params.glow_intensity};
+        const auto &palette = active_palette();
+        const auto color_mode = params.color_mode;
         auto scan_color = [&](Animation::BranchFadeCurve, float age_norm,
                               float noise_unit, float depth_norm,
                               float root_hue, uint8_t generation,
                               float) HS_HOT_INLINE {
-          return sample_palette_color(age_norm, noise_unit, depth_norm,
-                                      root_hue, generation);
+          return Color4(palette.get_color(
+              palette_coordinate(color_mode, age_norm, noise_unit, depth_norm,
+                                 root_hue, generation)));
         };
         Scan::BranchForest::draw<W, H>(*forest, flat_pipeline, canvas, style,
                                        scan_color, &orientation);
@@ -1165,29 +1168,28 @@ private:
     applied_params = params;
   }
 
-  HS_HOT_INLINE Color4 sample_palette_color(float age_norm, float noise_unit,
-                                            float depth_norm, float root_hue,
-                                            uint8_t generation) const {
-    float pal_t = 0.0f;
-    switch (params.color_mode) {
+  HS_HOT_INLINE static float
+  palette_coordinate(Animation::BranchColorMode mode, float age_norm,
+                     float noise_unit, float depth_norm, float root_hue,
+                     uint8_t generation) {
+    switch (mode) {
     case Animation::BranchColorMode::DEPTH:
-      pal_t = depth_norm;
-      break;
+      return depth_norm;
     case Animation::BranchColorMode::AGE:
-      pal_t = age_norm;
-      break;
+      return age_norm;
     case Animation::BranchColorMode::NOISE:
-      pal_t = noise_unit;
-      break;
+      return noise_unit;
     case Animation::BranchColorMode::LINEAGE:
-      pal_t = math::wrap_t(root_hue + static_cast<float>(generation) * 0.08f);
-      break;
+      return math::wrap_t(root_hue + static_cast<float>(generation) * 0.08f);
     }
+    return 0.0f;
+  }
 
-    const size_t pal_idx = static_cast<size_t>(std::min<uint8_t>(
+  HS_HOT_INLINE const BakedPaletteStorage &active_palette() const {
+    const size_t index = std::min<uint8_t>(
         static_cast<uint8_t>(params.palette),
-        static_cast<uint8_t>(ForkFestDetail::PALETTE_SOURCES.size() - 1u)));
-    return palettes[pal_idx].get(pal_t);
+        static_cast<uint8_t>(ForkFestDetail::PALETTE_SOURCES.size() - 1u));
+    return palettes[index];
   }
 
   HS_HOT_INLINE Color4 shade_sample(const Plot::BranchChainMeta &meta,
@@ -1200,10 +1202,10 @@ private:
     if (alpha <= 0.0f)
       return Color4(Pixel(), 0.0f);
 
-    Color4 c = sample_palette_color(age_norm, noise_unit, meta.depth_norm,
-                                    meta.root_hue, meta.generation);
-    c.alpha *= alpha;
-    return c;
+    const float pal_t =
+        palette_coordinate(params.color_mode, age_norm, noise_unit,
+                           meta.depth_norm, meta.root_hue, meta.generation);
+    return Color4(active_palette().get_color(pal_t), alpha);
   }
 
   using Choreography::begin_choreography;

@@ -539,11 +539,28 @@ process_pixel_body(int x, int y, const math::Vector &p, PipelineT &pipeline,
         x, y, p, pipeline, canvas, shape, fragment_shader, debug_bb,
         result_scratch, frag_scratch, max_run, block_y, block_turn);
   }
-  probe.template distance<ComputeUVs>(shape, p, result_scratch);
+  constexpr bool SOLID = std::remove_cvref_t<decltype(shape)>::is_solid;
+  [[maybe_unused]] float coverage;
+  constexpr bool PROVIDED_COVERAGE =
+      !SOLID && std::is_same_v<Probe, SDF::DirectDistance> && requires {
+        shape.template distance_and_coverage<ComputeUVs, true>(
+            p, result_scratch, coverage);
+        shape.template distance_and_coverage<ComputeUVs, false>(
+            p, result_scratch, coverage);
+      };
+  if constexpr (PROVIDED_COVERAGE) {
+    if (debug_bb || (pole_lod_blocks<decltype(shape)> && max_run > 1))
+      shape.template distance_and_coverage<ComputeUVs, true>(p, result_scratch,
+                                                             coverage);
+    else
+      shape.template distance_and_coverage<ComputeUVs, false>(p, result_scratch,
+                                                              coverage);
+  } else {
+    probe.template distance<ComputeUVs>(shape, p, result_scratch);
+  }
 
   float d = result_scratch.dist;
   constexpr float PIXEL_WIDTH = 2.0f * math::PI_F / W;
-  constexpr bool SOLID = std::remove_cvref_t<decltype(shape)>::is_solid;
   float threshold = SOLID ? PIXEL_WIDTH : 0.0f;
 
   // Strokes never splat: their coverage varies inside the band, so only the
@@ -579,7 +596,11 @@ process_pixel_body(int x, int y, const math::Vector &p, PipelineT &pipeline,
         pipeline, canvas, x, x, span, y, p, result_scratch, frag_scratch,
         fragment_shader, alpha, per_column, debug_bb);
   } else if (debug_bb || d < threshold) {
-    float alpha = SDF::stroke_coverage(d, result_scratch.size);
+    float alpha;
+    if constexpr (PROVIDED_COVERAGE)
+      alpha = coverage;
+    else
+      alpha = SDF::stroke_coverage(d, result_scratch.size);
     if (!debug_bb && alpha <= MIN_ALPHA)
       return span;
 

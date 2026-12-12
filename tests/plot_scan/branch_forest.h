@@ -726,6 +726,145 @@ inline void test_branch_forest_column_time_gates_midframe_birth() {
   }
 }
 
+/// Checks column-time visibility at the second Scan member in a growing run.
+inline void test_scan_branch_forest_gates_second_member_birth() {
+  constexpr int W = 288, H = 144;
+  using FX = ForkFest<W, H>;
+  using Surface = Spacetime::SamplingSurface<W>;
+  const ScopedTemporalSampling sampling(true);
+  ScratchScope persist_scope(persistent_arena);
+  auto *forest = persistent_arena.make<FX::Forest>();
+  forest->init(persistent_arena, 16.0f);
+  const auto params = FX::ROMANESCO_PARAMS;
+  forest->regrow(params);
+  forest->advance(1.0f);
+
+  const auto *block = forest->first_block();
+  HS_EXPECT_TRUE(block && block->is_scan());
+  if (!block || !block->is_scan())
+    return;
+  const auto &run = forest->run_header(*block, 0);
+  uint8_t first_end = 0u;
+  uint8_t second_end = 0u;
+  for (uint8_t i = 1u; i < run.node_count; ++i) {
+    const auto node = forest->read_scan_node(*block, 0u, i);
+    if (!node.base.member_end() && i + 1u < run.node_count)
+      continue;
+    if (first_end == 0u) {
+      first_end = i;
+    } else {
+      second_end = i;
+      break;
+    }
+  }
+  HS_EXPECT_GT(second_end, first_end);
+  if (second_end <= first_end)
+    return;
+
+  std::array<uint32_t, Animation::BRANCH_PLOT_RUN_NODES> births{};
+  forest->decode_run_births(*block, 0u, births.data());
+  const uint32_t frame_start = forest->frame_start_q8();
+  const uint32_t frame_end = forest->frame_end_q8();
+  HS_EXPECT_GT(births[first_end], frame_start);
+  HS_EXPECT_LT(births[second_end], frame_end);
+  const auto time_at = [&](uint8_t node) {
+    return static_cast<float>(births[node] - frame_start) /
+           static_cast<float>(frame_end - frame_start);
+  };
+
+  const math::Vector a =
+      forest->read_scan_node(*block, 0u, first_end).base.pos();
+  const math::Vector b =
+      forest->read_scan_node(*block, 0u, second_end).base.pos();
+  const math::Vector midpoint = (a + b).normalized();
+  constexpr int y = H / 2;
+  const Scan::BranchScanStyle style{params.line_width, params.width_taper,
+                                    params.glow_intensity};
+  const float life_frames =
+      static_cast<float>(forest->run_life_q8(*block, run.generation())) /
+      Animation::BRANCH_TIME_SCALE;
+  const float after_first =
+      std::lerp(time_at(first_end), time_at(second_end), 0.25f);
+  for (bool before_birth : {true, false}) {
+    const int x =
+        Surface::column_at(before_birth ? 0.5f * time_at(first_end)
+                                        : 0.5f * (1.0f + time_at(second_end)));
+    HS_CONTEXT("probe column", x);
+    const float max_age = (Surface::time(x) - after_first) / life_frames;
+    const math::Orientation<1> orientation(
+        math::make_rotation(midpoint, math::pixel_to_vector<W, H>(x, y)));
+    StubEffect effect(W, H);
+    Canvas canvas(effect);
+    branch_forest_detail::HitRecorder<W, H> sink;
+    Scan::BranchForest::draw<W, H>(
+        *forest, sink, canvas, style,
+        [&](Animation::BranchFadeCurve, float age, float, float, float root_hue,
+            uint8_t generation, float) {
+          const bool selected = root_hue == block->root_hue() &&
+                                generation == run.generation() &&
+                                (before_birth || age < max_age);
+          return Color4(Pixel(60000, 40000, 20000), selected ? 1.0f : 0.0f);
+        },
+        &orientation);
+    HS_EXPECT_EQ(sink.counts[size_t(y) * W + x] > 0, !before_birth);
+  }
+}
+
+/// Checks batched Scan pixels against the single-member draw order.
+inline void test_scan_branch_forest_batched_growth_matches_single_members() {
+  constexpr int W = 96, H = 48;
+  using FX = ForkFest<W, H>;
+  using DirectSink = Filter::Screen::DirectAntiAliasSink<W, H>;
+  struct SingleMemberSink : DirectSink {};
+
+  const ScopedTemporalSampling sampling(true);
+  ScratchScope storage(persistent_arena);
+  auto *forest = persistent_arena.make<FX::Forest>();
+  forest->init(persistent_arena, 16.0f);
+  const auto params = FX::ROMANESCO_PARAMS;
+  forest->regrow(params);
+
+  const Scan::BranchScanStyle style{params.line_width, params.width_taper,
+                                    params.glow_intensity};
+  const auto shade = [](Animation::BranchFadeCurve, float age, float noise,
+                        float, float, uint8_t, float) {
+    return Color4(Pixel(static_cast<uint16_t>(60000.0f * age),
+                        static_cast<uint16_t>(60000.0f * noise), 20000));
+  };
+
+  bool saw_batch = false;
+  for (int frame = 0; frame < 24; ++frame) {
+    HS_CONTEXT("frame", frame);
+    forest->advance(1.0f);
+    const math::Orientation<1> orientation(
+        math::make_rotation(math::Y_AXIS, 0.01f * frame));
+    const auto render = [&](auto &sink, Scan::BranchScanDrawStats &stats) {
+      StubEffect effect(W, H);
+      effect.set_clip(0, H / 2, 0, W);
+      Canvas canvas(effect);
+      sink.prepare(canvas);
+      Scan::BranchForest::draw<W, H>(*forest, sink, canvas, style, shade,
+                                     &orientation, &stats);
+      std::vector<Pixel> pixels;
+      pixels.reserve(W * H / 2);
+      for (int y = 0; y < H / 2; ++y)
+        for (int x = 0; x < W; ++x)
+          pixels.push_back(canvas(x, y));
+      return pixels;
+    };
+
+    DirectSink paired_sink;
+    SingleMemberSink single_sink;
+    Scan::BranchScanDrawStats paired{}, single{};
+    const auto paired_pixels = render(paired_sink, paired);
+    const auto single_pixels = render(single_sink, single);
+    HS_EXPECT_EQ(paired.expanded_members, single.expanded_members);
+    HS_EXPECT_TRUE(paired_pixels == single_pixels);
+    saw_batch |= paired.growing_draws < single.growing_draws;
+  }
+  HS_EXPECT_TRUE(saw_batch);
+}
+
 /** @brief Scan expands every live member once through nested joins and growth. */
 inline void test_scan_branch_forest_owns_joined_members() {
   constexpr int W = 96, H = 48;
@@ -744,12 +883,14 @@ inline void test_scan_branch_forest_owns_joined_members() {
 
   bool saw_nested_join = false;
   bool saw_growing_parent = false;
+  bool saw_multiple_growing = false;
   for (int frame = 0; frame < 48; ++frame) {
     HS_CONTEXT("frame", frame);
     forest->advance(1.0f);
     const auto start = forest->frame_start_q8();
     const auto end = forest->frame_end_q8();
     uint32_t expected_members = 0;
+    uint32_t expected_growing = 0;
     for (const auto *block = forest->first_block(); block;
          block = forest->next_block(block)) {
       if (!block->is_scan() || block->slot == 0xFFFFu)
@@ -757,7 +898,7 @@ inline void test_scan_branch_forest_owns_joined_members() {
       struct RunMembers {
         int settled = 0;
         bool first_settled = false;
-        bool growing = false;
+        int growing = 0;
         bool joined = false;
       };
       std::array<RunMembers, 256> runs{};
@@ -778,12 +919,12 @@ inline void test_scan_branch_forest_owns_joined_members() {
           if (prev >= end)
             break;
           if (births[k] > start) {
-            runs[r].growing = true;
+            ++runs[r].growing;
+            ++expected_growing;
             ++expected_members;
-            break;
-          }
-          if (Forest::fade_alpha(block->fade_curve(), float(start - births[k]) /
-                                                          float(life)) > 0.0f) {
+          } else if (Forest::fade_alpha(block->fade_curve(),
+                                        float(start - births[k]) /
+                                            float(life)) > 0.0f) {
             ++runs[r].settled;
             runs[r].first_settled |= first;
             ++expected_members;
@@ -791,6 +932,7 @@ inline void test_scan_branch_forest_owns_joined_members() {
           prev = births[k];
           first = false;
         }
+        saw_multiple_growing |= runs[r].growing > 1;
       }
 
       for (uint8_t r = block->retired_count; r < block->run_count; ++r) {
@@ -832,9 +974,11 @@ inline void test_scan_branch_forest_owns_joined_members() {
         *forest, sink, canvas, style, shade,
         static_cast<const math::Orientation<1> *>(nullptr), &stats);
     HS_EXPECT_EQ(stats.expanded_members, expected_members);
+    HS_EXPECT_EQ(stats.growing_draws, expected_growing);
   }
   HS_EXPECT_TRUE(saw_nested_join);
   HS_EXPECT_TRUE(saw_growing_parent);
+  HS_EXPECT_TRUE(saw_multiple_growing);
 }
 
 /** @brief Scan::BranchForest: zero double-shading per group, clip cull skips outside groups, stale joins ignored, and both strokes visible during a transition. */

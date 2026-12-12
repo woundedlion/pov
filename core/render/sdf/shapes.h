@@ -1023,29 +1023,68 @@ template <size_t MAX_LINES> struct Polyline {
   template <bool ComputeUVs = true>
   HS_HOT_INLINE void distance(const math::Vector &p,
                               DistanceResult &res) const {
+    evaluate_distance<ComputeUVs, true>(p, res, nullptr);
+  }
+
+  /**
+   * @brief Evaluates distance and unweighted coverage of the winning member.
+   * @tparam ComputeUVs Forwarded on the single-member UV path.
+   * @tparam NeedClearance Whether a miss needs a clearance bound.
+   * @param p Unit query direction on the sphere.
+   * @param res Winning distance result or a safe miss clearance.
+   * @param coverage Winning stroke coverage, zero on a miss.
+   */
+  template <bool ComputeUVs = true, bool NeedClearance = true>
+  HS_HOT_INLINE void distance_and_coverage(const math::Vector &p,
+                                           DistanceResult &res,
+                                           float &coverage) const {
+    evaluate_distance<ComputeUVs, NeedClearance>(p, res, &coverage);
+  }
+
+private:
+  static HS_HOT_INLINE bool beyond_clip_plane(const PolylineMember &member,
+                                              uint8_t plane, float dp) {
+    return member.clip_inclusive & (1u << plane) ? dp < 0.0f : dp <= 0.0f;
+  }
+
+  template <bool ComputeUVs, bool NeedClearance>
+  HS_HOT_INLINE void evaluate_distance(const math::Vector &p,
+                                       DistanceResult &res,
+                                       float *coverage) const {
     if constexpr (ComputeUVs) {
       if (count == 1u && members[0].weight > 0.0f &&
           members[0].clip_count == 0u) {
         members[0].line.template distance<true>(p, res);
         res.aux = res.dist < 0.0f ? 0.0f : -1.0f;
+        if (coverage)
+          *coverage = stroke_coverage(res.dist, res.size);
         return;
       }
     }
 
+    if (coverage)
+      *coverage = 0.0f;
     float best_contrib = 0.0f;
     DistanceResult best_res{};
-    float min_miss = FAR_SENTINEL;
+    float min_miss = NeedClearance ? FAR_SENTINEL : 0.0f;
     DistanceResult mr;
+    const auto record_miss = [&](float clearance) HS_HOT_INLINE {
+      if constexpr (NeedClearance) {
+        if (clearance < min_miss)
+          min_miss = clearance;
+      }
+    };
 
     for (uint8_t i = 0u; i < count; ++i) {
       const PolylineMember &m = members[i];
       if (m.weight <= 0.0f)
         continue;
 
-      if (m.line.len >= 1e-6f && m.line.len <= math::PI_F) {
-        if (count > 1u) {
-          const float dot_mid = math::dot(p, m.line.mid);
-          if (dot_mid < m.line.cap.cos_radius) {
+      const bool bounded_line = m.line.len >= 1e-6f && m.line.len <= math::PI_F;
+      if (bounded_line && count > 1u) {
+        const float dot_mid = math::dot(p, m.line.mid);
+        if (dot_mid < m.line.cap.cos_radius) {
+          if constexpr (NeedClearance) {
             if (best_contrib <= 0.0f) {
               const float cap_clear =
                   (m.line.cap.cos_radius - dot_mid) - MOVED_AXIS_SLACK;
@@ -1054,19 +1093,31 @@ template <size_t MAX_LINES> struct Polyline {
               else if (cap_clear <= 0.0f)
                 min_miss = 0.0f;
             }
-            continue;
+          }
+          continue;
+        }
+      }
+
+      if constexpr (!NeedClearance) {
+        bool clipped = false;
+        for (uint8_t c = 0u; c < m.clip_count; ++c) {
+          if (beyond_clip_plane(m, c, math::dot(p, m.clip_n[c]))) {
+            clipped = true;
+            break;
           }
         }
+        if (clipped)
+          continue;
+      }
+
+      if (bounded_line) {
         const float th = m.line.thickness;
         if (math::dot(p, m.line.edge_a) >= 0.0f &&
             math::dot(p, m.line.edge_b) >= 0.0f) {
           const float dn = fabsf(math::dot(p, m.line.n));
           if (dn >= th) {
-            if (best_contrib <= 0.0f) {
-              const float d_lb = dn - th;
-              if (d_lb < min_miss)
-                min_miss = d_lb;
-            }
+            if (best_contrib <= 0.0f)
+              record_miss(dn - th);
             continue;
           }
           const float dist_seg =
@@ -1077,11 +1128,8 @@ template <size_t MAX_LINES> struct Polyline {
               fmaxf(math::dot(p, m.line.a), math::dot(p, m.line.b));
           const float cos_th_lb = 1.0f - 0.5f * th * th;
           if (dot_end < cos_th_lb) {
-            if (best_contrib <= 0.0f) {
-              const float d_lb = cos_th_lb - dot_end;
-              if (d_lb < min_miss)
-                min_miss = d_lb;
-            }
+            if (best_contrib <= 0.0f)
+              record_miss(cos_th_lb - dot_end);
             continue;
           }
           const float dist_seg =
@@ -1091,33 +1139,33 @@ template <size_t MAX_LINES> struct Polyline {
       } else {
         m.line.distance_fallback(p, mr);
       }
-      for (uint8_t c = 0u; c < m.clip_count; ++c) {
-        const float dp = math::dot(p, m.clip_n[c]);
-        const bool inclusive = (m.clip_inclusive & (1u << c)) != 0u;
-        const bool beyond = inclusive ? (dp < 0.0f) : (dp <= 0.0f);
-        if (beyond) {
-          const float d_clip =
-              dp < 0.0f
-                  ? (0.5f * math::PI_F - math::fast_acos(fminf(-dp, 1.0f)))
-                  : 0.0f;
-          if (d_clip > mr.dist)
-            mr.dist = d_clip;
+      if constexpr (NeedClearance) {
+        for (uint8_t c = 0u; c < m.clip_count; ++c) {
+          const float dp = math::dot(p, m.clip_n[c]);
+          if (beyond_clip_plane(m, c, dp)) {
+            const float d_clip =
+                dp < 0.0f
+                    ? (0.5f * math::PI_F - math::fast_acos(fminf(-dp, 1.0f)))
+                    : 0.0f;
+            if (d_clip > mr.dist)
+              mr.dist = d_clip;
+          }
         }
+        record_miss(mr.dist > 0.0f ? mr.dist : 0.0f);
       }
-
-      const float non_neg = mr.dist > 0.0f ? mr.dist : 0.0f;
-      if (non_neg < min_miss)
-        min_miss = non_neg;
 
       // Exact boundary (dp == 0 on exclusive plane): beyond is true so
       // non-inclusive side still has mr.dist >= 0, giving contrib == 0.
-      const float contrib = stroke_coverage(mr.dist, mr.size) * m.weight;
+      const float alpha = stroke_coverage(mr.dist, mr.size);
+      const float contrib = alpha * m.weight;
       if (contrib > 0.0f &&
           (contrib > best_contrib ||
            (contrib == best_contrib && mr.dist < best_res.dist))) {
         best_contrib = contrib;
         best_res = mr;
         best_res.aux = static_cast<float>(i);
+        if (coverage)
+          *coverage = alpha;
       }
     }
 

@@ -1383,6 +1383,29 @@ public:
     float alpha;    ///< Fade and glow weight, zero outside the run lifetime.
   };
 
+  /** @brief Evaluates fade inside a sample's lifetime window.
+   * @param curve Run fade curve.
+   * @param age_frames Sample age in frames.
+   * @param life_frames Run lifetime in frames.
+   * @return Normalized age and fade opacity. */
+  HS_HOT_INLINE static SampleWeight
+  sample_fade(BranchFadeCurve curve, float age_frames, float life_frames) {
+    if (age_frames < 0.0f || age_frames >= life_frames)
+      return {0.0f, 0.0f};
+    const float age_norm = age_frames / life_frames;
+    const float fade = fade_alpha(curve, age_norm);
+    return {age_norm, fade <= 0.0f ? 0.0f : fade};
+  }
+
+  /** @brief Returns the constant glow multiplier for one run.
+   * @param glow Glow intensity.
+   * @param energy Normalized run energy.
+   * @return Opacity multiplier in [0, 1]. */
+  HS_HOT_INLINE static float sample_glow_gain(float glow, float energy) {
+    return hs::clamp(0.45f + 0.55f * glow * (0.65f + 0.35f * energy), 0.0f,
+                     1.0f);
+  }
+
   /** @brief Evaluates the branch lifetime window, fade curve and glow.
    * @param curve Run fade curve.
    * @param age_frames Sample age in frames.
@@ -1394,15 +1417,11 @@ public:
                                                   float age_frames,
                                                   float life_frames, float glow,
                                                   float energy) {
-    if (age_frames < 0.0f || age_frames >= life_frames)
-      return {0.0f, 0.0f};
-    const float age_norm = age_frames / life_frames;
-    const float fade = fade_alpha(curve, age_norm);
-    if (fade <= 0.0f)
-      return {age_norm, 0.0f};
-    const float energy_boost =
-        hs::clamp(0.45f + 0.55f * glow * (0.65f + 0.35f * energy), 0.0f, 1.0f);
-    return {age_norm, fade * energy_boost};
+    auto sample = sample_fade(curve, age_frames, life_frames);
+    if (sample.alpha <= 0.0f)
+      return sample;
+    sample.alpha *= sample_glow_gain(glow, energy);
+    return sample;
   }
 
   /** @return Current frame start time in Q8 ticks. */

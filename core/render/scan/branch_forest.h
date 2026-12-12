@@ -21,6 +21,7 @@
 #include "core/memory.h"
 #include "core/platform/attributes.h"
 #include "core/render/canvas.h"
+#include "core/render/filter/screen_direct_aa_sink.h"
 #include "core/render/scan/column_basis.h"
 #include "core/render/scan/raster.h"
 #include "core/render/sdf/shapes.h"
@@ -43,7 +44,7 @@ struct BranchScanDrawStats {
   uint32_t groups_drawn = 0u;      ///< Multi/single-member groups rasterized.
   uint32_t expanded_members = 0u;  ///< Total members expanded into scratch.
   uint32_t max_group_members = 0u; ///< Peak member count in one Polyline call.
-  uint32_t growing_draws = 0u;     ///< Standalone 1-member growing draws.
+  uint32_t growing_draws = 0u;     ///< Growing member raster calls.
   uint32_t stale_joins_skipped =
       0u; ///< Joined entries whose child no longer resolved.
 };
@@ -57,15 +58,18 @@ struct BranchScanMemberMeta {
   math::Vector world_b{};     ///< End endpoint in raster space (unit).
   float arc_len = 0.0f;       ///< Arc length used for u recovery.
   float start_age_a = 0.0f;   ///< Age at frame start at world_a, frames.
-  float start_age_b = 0.0f;   ///< Age at frame start at world_b, frames.
+  float age_delta = 0.0f;     ///< End age minus start age, frames.
   float noise_a = 0.0f;       ///< Normalized [0, 1] noise at world_a.
-  float noise_b = 0.0f;       ///< Normalized [0, 1] noise at world_b.
+  float noise_delta = 0.0f;   ///< End noise minus start noise.
   float life_frames = 1.0f;   ///< Run lifetime, frames.
   float energy = 1.0f;        ///< Run energy in [0, 1].
+  float glow_gain = 1.0f;     ///< Constant run opacity multiplier.
   float root_hue = 0.0f;      ///< Root lineage hue in [0, 1).
   float depth_norm = 0.0f;    ///< Clamped generation / depth_norm_scale.
   float authored_half = 0.0f; ///< Tapered authored half-width in radians.
   uint8_t generation = 0u;    ///< Generation depth.
+  bool split_from_previous =
+      false; ///< Complementary clip planes at prior joint.
   Animation::BranchFadeCurve fade_curve =
       Animation::BranchFadeCurve::SMOOTH; ///< Block fade curve.
 };
@@ -235,21 +239,28 @@ struct BranchForest {
             uint8_t noise_a, uint8_t noise_b, float life_frames, float energy,
             float root_hue, float depth_norm, uint8_t gen,
             Animation::BranchFadeCurve curve) HS_HOT_INLINE {
+          const float age_a = static_cast<float>(static_cast<int32_t>(
+                                  frame_start_q8 - birth_a)) *
+                              INV_TIME;
+          const float age_b = static_cast<float>(static_cast<int32_t>(
+                                  frame_start_q8 - birth_b)) *
+                              INV_TIME;
+          const float noise_start =
+              static_cast<float>(noise_a) * (1.0f / 127.0f);
+          const float noise_end = static_cast<float>(noise_b) * (1.0f / 127.0f);
           return detail::BranchScanMemberMeta{
               .world_a = line.a,
               .edge_a = line.edge_a,
               .world_b = line.b,
               .arc_len = line.len,
-              .start_age_a = static_cast<float>(static_cast<int32_t>(
-                                 frame_start_q8 - birth_a)) *
-                             INV_TIME,
-              .start_age_b = static_cast<float>(static_cast<int32_t>(
-                                 frame_start_q8 - birth_b)) *
-                             INV_TIME,
-              .noise_a = static_cast<float>(noise_a) * (1.0f / 127.0f),
-              .noise_b = static_cast<float>(noise_b) * (1.0f / 127.0f),
+              .start_age_a = age_a,
+              .age_delta = age_b - age_a,
+              .noise_a = noise_start,
+              .noise_delta = noise_end - noise_start,
               .life_frames = life_frames,
               .energy = energy,
+              .glow_gain =
+                  ForestT::sample_glow_gain(style.glow_intensity, energy),
               .root_hue = root_hue,
               .depth_norm = depth_norm,
               .authored_half = authored_half[gen],
@@ -460,62 +471,85 @@ struct BranchForest {
       return true;
     };
 
-    auto run_raster =
-        [&](const SDF::Polyline<MAX_LINES> &shape) HS_HOT_FLASH_MEMBER {
-          const float glow = style.glow_intensity;
-          auto shader = [&](const math::Vector &, Fragment &f,
-                            float time) HS_HOT_FLASH_MEMBER {
-            const int idx = hs::clamp(static_cast<int>(f.v3 + 0.5f), 0,
-                                      static_cast<int>(MAX_LINES) - 1);
-            const detail::BranchScanMemberMeta &mm = metas[idx];
-            const float dot_a = math::dot(f.pos, mm.world_a);
-            float u = 0.0f;
-            if (mm.arc_len > 1e-5f) {
-              float arc = math::fast_atan2(math::dot(f.pos, mm.edge_a), dot_a);
-              if (arc < 0.0f || arc > mm.arc_len)
-                arc = math::dot(f.pos, mm.world_b) > dot_a ? mm.arc_len : 0.0f;
-              u = hs::clamp(arc / mm.arc_len, 0.0f, 1.0f);
-            }
-            const float age_start =
-                mm.start_age_a + (mm.start_age_b - mm.start_age_a) * u;
-            const float age_frames = age_start + time * frame_span;
-            const auto [age_norm, alpha] = ForestT::sample_weight(
-                mm.fade_curve, age_frames, mm.life_frames, glow, mm.energy);
-            if (alpha <= 0.0f) {
-              f.color = Color4(Pixel(), 0.0f);
-              return;
-            }
-            const float nval = mm.noise_a + (mm.noise_b - mm.noise_a) * u;
-            Color4 c = shade_color(mm.fade_curve, age_norm, nval, mm.depth_norm,
-                                   mm.root_hue, mm.generation, mm.energy);
-            float profile_scale = 1.0f;
-            if (f.size <= PIXEL_RAD * 1.001f) {
-              profile_scale = fminf(1.0f, mm.authored_half / PIXEL_RAD);
-            } else {
-              const float shrink = 1.0f - 0.55f * (age_norm * age_norm);
-              const float core_half =
-                  fmaxf(PIXEL_RAD, mm.authored_half * shrink);
-              const float t_core =
-                  hs::clamp(1.0f - f.v1 / core_half, 0.0f, 1.0f);
-              const float core_boost = 0.72f + 0.28f * glow * (t_core * t_core);
-              profile_scale = fminf(1.0f, core_boost);
-            }
-            c.alpha *= alpha * profile_scale;
-            f.color = c;
-          };
-          if constexpr (!pulls_back_world<PipelineT>) {
-            if (!Spacetime::flat_surface()) {
-              const Scan::ColumnBasis meridian{};
-              Scan::rasterize_column_time_flash<W, H, false>(
-                  pipeline, canvas, shape, shader, canvas.debug(),
-                  active_cb ? *active_cb : meridian);
-              return;
-            }
-          }
-          Scan::ColumnBasisScope cb_scope(canvas, col_basis);
-          Scan::rasterize<W, H, false>(pipeline, canvas, shape,
-                                       ::TimedShaderRef(shader), false);
-        };
+    const auto prepare_polyline = [](SDF::Polyline<MAX_LINES> &poly,
+                                     const SDF::PolylineMember *slice,
+                                     uint8_t count) HS_HOT_INLINE {
+      const auto &line = slice->line;
+      if (count != 1u || slice->weight <= 0.0f || line.len > math::PI_F ||
+          line.cap.radius >= 0.5f * math::PI_F) {
+        poly.finalize(slice, count);
+        return;
+      }
+
+      poly.members = slice;
+      poly.count = 1u;
+      poly.group_axis = line.mid;
+      poly.group_cap = line.cap;
+      poly.phi_min = line.cap.phi_min;
+      poly.phi_max = line.cap.phi_max;
+      poly.has_bounding_cap = true;
+    };
+
+    auto run_raster = [&](const SDF::Polyline<MAX_LINES> &shape,
+                          const detail::BranchScanMemberMeta
+                              *shape_metas) HS_HOT_FLASH_MEMBER {
+      const float glow = style.glow_intensity;
+      auto shader = [&](const math::Vector &, Fragment &f,
+                        float time) HS_HOT_FLASH_MEMBER {
+        const int idx = hs::clamp(static_cast<int>(f.v3 + 0.5f), 0,
+                                  static_cast<int>(MAX_LINES) - 1);
+        const detail::BranchScanMemberMeta &mm = shape_metas[idx];
+        if (mm.start_age_a + time * frame_span < 0.0f) {
+          f.color = Color4(Pixel(), 0.0f);
+          return;
+        }
+        float u = 0.0f;
+        if (mm.arc_len > 1e-5f) {
+          const float tangent = math::dot(f.pos, mm.edge_a);
+          const float dot_a = math::dot(f.pos, mm.world_a);
+          float arc = tangent < 0.0f ? -1.0f : math::fast_atan2(tangent, dot_a);
+          if (arc < 0.0f || arc > mm.arc_len)
+            arc = math::dot(f.pos, mm.world_b) > dot_a ? mm.arc_len : 0.0f;
+          u = hs::clamp(arc / mm.arc_len, 0.0f, 1.0f);
+        }
+        const float age_start = mm.start_age_a + mm.age_delta * u;
+        const float age_frames = age_start + time * frame_span;
+        const auto [age_norm, fade] =
+            ForestT::sample_fade(mm.fade_curve, age_frames, mm.life_frames);
+        const float alpha = fade * mm.glow_gain;
+        if (alpha <= 0.0f) {
+          f.color = Color4(Pixel(), 0.0f);
+          return;
+        }
+        const float nval = mm.noise_a + mm.noise_delta * u;
+        Color4 c = shade_color(mm.fade_curve, age_norm, nval, mm.depth_norm,
+                               mm.root_hue, mm.generation, mm.energy);
+        float profile_scale = 1.0f;
+        if (f.size <= PIXEL_RAD * 1.001f) {
+          profile_scale = fminf(1.0f, mm.authored_half / PIXEL_RAD);
+        } else {
+          const float shrink = 1.0f - 0.55f * (age_norm * age_norm);
+          const float core_half = fmaxf(PIXEL_RAD, mm.authored_half * shrink);
+          const float t_core = hs::clamp(1.0f - f.v1 / core_half, 0.0f, 1.0f);
+          const float core_boost = 0.72f + 0.28f * glow * (t_core * t_core);
+          profile_scale = fminf(1.0f, core_boost);
+        }
+        c.alpha *= alpha * profile_scale;
+        f.color = c;
+      };
+      if constexpr (!pulls_back_world<PipelineT>) {
+        if (!Spacetime::flat_surface()) {
+          const Scan::ColumnBasis meridian{};
+          Scan::rasterize_column_time_flash<W, H, false>(
+              pipeline, canvas, shape, shader, canvas.debug(),
+              active_cb ? *active_cb : meridian);
+          return;
+        }
+      }
+      Scan::ColumnBasisScope cb_scope(canvas, col_basis);
+      Scan::rasterize<W, H, false>(pipeline, canvas, shape,
+                                   ::TimedShaderRef(shader), false);
+    };
 
     for (const Animation::BranchBlockHeader *b = forest.first_block(); b;
          b = forest.next_block(b)) {
@@ -666,21 +700,22 @@ struct BranchForest {
         // First member index check (if skipped via join, member 0 was already counted in parent).
         uint8_t member_idx = 0u;
         uint8_t settled_count = 0u;
-        bool has_growing = false;
-        SDF::PolylineMember growing_member{};
-        detail::BranchScanMemberMeta growing_meta{};
-        math::Vector group_tail_end{};
-        math::Vector group_tail_next{};
-        bool has_tail_bisector_with_growing = false;
+        // Growing members occupy the scratch tail in traversal order.
+        size_t growing_begin = MAX_LINES;
+        constexpr bool DIRECT_PIXELS =
+            std::is_same_v<PipelineT,
+                           Filter::Screen::DirectAntiAliasSink<W, H>>;
+        math::Vector settled_tail_plane{};
+        bool has_settled_tail_plane = false;
 
-        // Scan member 0..end of run to gather settled members and optional growing member.
         math::Vector first_settled_next_end{};
         bool have_first_settled = false;
         bool first_settled_clip_prev = false;
         math::Vector prev_settled_start{};
         math::Vector prev_settled_end{};
 
-        for (uint8_t k = node_start; k < rh.node_count; ++k) {
+        for (uint8_t k = node_start;
+             k < rh.node_count && prev_birth_q8 < frame_end_q8; ++k) {
           const auto sn = forest.read_scan_node(*b, r, k);
           run_cum_units += sn.base.hop_units;
           const uint32_t cur_birth_q8 = r_start_q8 + run_cum_units * unit_q8;
@@ -696,14 +731,6 @@ struct BranchForest {
 
           const bool skip_this = (member_idx == 0u && skip_first_member);
           ++member_idx;
-
-          if (prev_birth_q8 >= frame_end_q8) {
-            prev_local_p = cur_local_p;
-            prev_birth_q8 = cur_birth_q8;
-            prev_noise_u7 = cur_noise_u7;
-            prev_lat_rad = cur_lat_rad;
-            continue;
-          }
 
           const bool growing_now = (cur_birth_q8 > frame_start_q8);
           const float age_youngest_norm =
@@ -727,51 +754,55 @@ struct BranchForest {
             SDF::PolylineMember pm{};
             pm.line = line;
             pm.weight = w;
-            const auto meta = member_meta(
-                line, prev_birth_q8, cur_birth_q8, prev_noise_u7, cur_noise_u7,
-                life_frames, energy, root_hue, depth_norm, gen, curve);
+            auto meta = member_meta(line, prev_birth_q8, cur_birth_q8,
+                                    prev_noise_u7, cur_noise_u7, life_frames,
+                                    energy, root_hue, depth_norm, gen, curve);
 
             if (growing_now) {
-              // Growing member renders as its own 1-member draw; stop adding to group.
-              if (have_first_settled) {
-                group_tail_end = prev_settled_end;
-                group_tail_next = wb;
-                has_tail_bisector_with_growing = true;
-              }
-              has_growing = true;
-              growing_member = pm;
-              growing_meta = meta;
-              if (have_first_settled) {
-                bool valid_bis = false;
-                const math::Vector n_to_grow = detail::branch_turn_bisector(
-                    prev_settled_start, prev_settled_end, wb, valid_bis);
-                if (valid_bis)
-                  detail::maybe_attach_clip_plane(growing_member, n_to_grow,
+              if (growing_begin < MAX_LINES) {
+                auto &prev = members[growing_begin];
+                bool valid = false;
+                const auto plane = detail::branch_turn_bisector(
+                    metas[growing_begin].world_a, wa, wb, valid);
+                if (valid) {
+                  const uint8_t prev_clips = prev.clip_count;
+                  detail::maybe_attach_clip_plane(prev, -plane, true);
+                  detail::maybe_attach_clip_plane(pm, plane, false);
+                  if constexpr (DIRECT_PIXELS)
+                    meta.split_from_previous =
+                        prev.clip_count > prev_clips && pm.clip_count > 0u;
+                }
+              } else if (have_first_settled) {
+                settled_tail_plane = detail::branch_turn_bisector(
+                    prev_settled_start, prev_settled_end, wb,
+                    has_settled_tail_plane);
+                if (has_settled_tail_plane)
+                  detail::maybe_attach_clip_plane(pm, settled_tail_plane,
                                                   false);
               } else if (has_parent_split_plane) {
-                detail::maybe_attach_clip_plane(growing_member,
-                                                parent_split_plane, false);
+                detail::maybe_attach_clip_plane(pm, parent_split_plane, false);
               } else if (has_prev_draw_plane) {
                 bool valid_prev = false;
-                const math::Vector n_from_prev = detail::branch_turn_bisector(
+                const auto plane = detail::branch_turn_bisector(
                     prev_draw_before_p, prev_draw_anchor_p, wb, valid_prev);
                 if (valid_prev)
-                  detail::maybe_attach_clip_plane(growing_member, n_from_prev,
-                                                  false);
+                  detail::maybe_attach_clip_plane(pm, plane, false);
               }
-              break;
+              --growing_begin;
+              members[growing_begin] = pm;
+              metas[growing_begin] = meta;
+            } else {
+              if (!have_first_settled) {
+                have_first_settled = true;
+                first_settled_clip_prev = has_prev_draw_plane;
+                first_settled_next_end = wb;
+              }
+              prev_settled_start = wa;
+              prev_settled_end = wb;
+              members[settled_count] = pm;
+              metas[settled_count] = meta;
+              ++settled_count;
             }
-
-            if (!have_first_settled) {
-              have_first_settled = true;
-              first_settled_clip_prev = has_prev_draw_plane;
-              first_settled_next_end = wb;
-            }
-            prev_settled_start = wa;
-            prev_settled_end = wb;
-            members[settled_count] = pm;
-            metas[settled_count] = meta;
-            ++settled_count;
           }
 
           prev_local_p = cur_local_p;
@@ -798,14 +829,11 @@ struct BranchForest {
               }
             }
           }
-          if (has_tail_bisector_with_growing) {
-            bool valid_grow = false;
-            const math::Vector n_to_grow =
-                detail::branch_turn_bisector(prev_settled_start, group_tail_end,
-                                             group_tail_next, valid_grow);
-            if (valid_grow) {
+          if (growing_begin < MAX_LINES) {
+            if (has_settled_tail_plane) {
               for (uint8_t m = 0u; m < settled_count; ++m) {
-                detail::maybe_attach_clip_plane(members[m], -n_to_grow, true);
+                detail::maybe_attach_clip_plane(members[m], -settled_tail_plane,
+                                                true);
               }
             }
           } else {
@@ -938,27 +966,31 @@ struct BranchForest {
 
         if (settled_count > 0u) {
           SDF::Polyline<MAX_LINES> poly;
-          poly.finalize(members, settled_count);
+          prepare_polyline(poly, members, settled_count);
           if (out_stats) {
             ++out_stats->groups_drawn;
             out_stats->expanded_members += settled_count;
             if (settled_count > out_stats->max_group_members)
               out_stats->max_group_members = settled_count;
           }
-          run_raster(poly);
+          run_raster(poly, metas);
         }
 
-        if (has_growing) {
-          // Single-member growing draw occupies index 0 in scratch safely after group.
-          members[0] = growing_member;
-          metas[0] = growing_meta;
+        for (size_t end = MAX_LINES; end > growing_begin;) {
+          uint8_t count = 1u;
+          if constexpr (DIRECT_PIXELS) {
+            if (!canvas.debug() && end - growing_begin >= 2u &&
+                metas[end - 2u].split_from_previous)
+              count = 2u;
+          }
+          end -= count;
           SDF::Polyline<MAX_LINES> gpoly;
-          gpoly.finalize(members, 1u);
+          prepare_polyline(gpoly, members + end, count);
           if (out_stats) {
             ++out_stats->growing_draws;
-            ++out_stats->expanded_members;
+            out_stats->expanded_members += count;
           }
-          run_raster(gpoly);
+          run_raster(gpoly, metas + end);
         }
       }
     }

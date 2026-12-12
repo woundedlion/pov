@@ -303,6 +303,8 @@ inline int run_plot_scan_tests() {
   HS_RUN(test_branch_forest_column_time_gates_midframe_birth);
   HS_RUN(test_forward_polyline_vertex_taps_cover_both_arms);
   HS_RUN(test_scan_branch_forest_group_invariants);
+  HS_RUN(test_scan_branch_forest_gates_second_member_birth);
+  HS_RUN(test_scan_branch_forest_batched_growth_matches_single_members);
   HS_RUN(test_scan_branch_forest_owns_joined_members);
   HS_RUN(test_scan_branch_forest_flat_surface_ages_column_invariant);
 
