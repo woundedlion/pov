@@ -504,6 +504,14 @@ export function checkEngine(module, bindingsSource, typesSource) {
       if (!segments || !tips) problems.push('BranchGrowthSession did not populate the segment and tip samples');
 
       const phase = branch.noisePhase();
+      for (const invalid of [4294967297, 1.5]) {
+        for (const [width, height] of [[invalid, 1], [1, invalid]]) {
+          branch.fillBackdropField(1, 1, phase);
+          if (branch.backdropView().length !== 4) problems.push('Missing 1x1 backdrop');
+          branch.fillBackdropField(width, height, phase);
+          if (branch.backdropView().length !== 0) problems.push(`Invalid backdrop size ${width}x${height} accepted`);
+        }
+      }
       branch.fillBackdropField(4, 2, phase);
       sampleSimple(branch, 'BranchGrowthSession');
     } finally {

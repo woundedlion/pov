@@ -27,6 +27,7 @@
 #include "core/memory.h"
 #include "targets/wasm/payload_clone.h"
 #include "targets/wasm/payload_decode_guard.h"
+#include "targets/wasm/wasm_predicates.h"
 
 namespace wasm_branch {
 
@@ -649,13 +650,16 @@ public:
 
   /**
    * @brief Fills a grayscale RGBA equirectangular noise texture.
-   * @details The view is empty when either dimension is outside [1, 4096].
-   * @param width Texture width in pixels.
-   * @param height Texture height in pixels.
+   * @details The view is empty when either dimension is fractional or outside [1, 4096].
+   * @param raw_width Texture width in pixels.
+   * @param raw_height Texture height in pixels.
    * @param phase Noise loop phase in turns.
    */
-  void fillBackdropField(uint32_t width, uint32_t height, float phase) {
-    if (width == 0u || height == 0u || width > MAX_BACKDROP_DIMENSION ||
+  void fillBackdropField(double raw_width, double raw_height, float phase) {
+    uint32_t width, height;
+    if (!hs_wasm::exact_integer(raw_width, width) ||
+        !hs_wasm::exact_integer(raw_height, height) || width == 0u ||
+        height == 0u || width > MAX_BACKDROP_DIMENSION ||
         height > MAX_BACKDROP_DIMENSION) {
       backdrop_bytes = 0u;
       return;
