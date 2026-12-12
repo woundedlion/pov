@@ -893,7 +893,7 @@
     ],
     "presets": [
       {
-        "display_name": "Icosa Gothic",
+        "display_name": "Icosahedron Gothic",
         "preset_id": "icosa-gothic",
         "values": {
           "colorize.brightness-bottom": 0,
