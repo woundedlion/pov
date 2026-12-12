@@ -222,10 +222,15 @@ shade_solid_span(PipelineT &pipeline, Canvas &canvas, int x, int time_x,
   do {
     load();
     if constexpr (TIMED) {
-      if (per_column)
+      if constexpr (std::is_invocable_v<ShaderT &, const math::Vector &,
+                                        Fragment &>) {
+        if (per_column)
+          shader(p, frag, Spacetime::column_time<W>(time_x + (column - x)));
+        else
+          shader(p, frag);
+      } else {
         shader(p, frag, Spacetime::column_time<W>(time_x + (column - x)));
-      else
-        shader(p, frag);
+      }
     } else {
       shader(p, frag);
     }
@@ -584,14 +589,16 @@ process_pixel_body(int x, int y, const math::Vector &p, PipelineT &pipeline,
   }
 
   constexpr bool COLUMN_SHADER = std::is_same_v<ShaderFn, ColumnShader>;
+  constexpr bool TIMED =
+      Spacetime::reads_time<const ShaderFn, const math::Vector &, Fragment &>;
   if constexpr (SOLID) {
     float alpha = 1.0f;
     if (!solid_admit<W>(d, alpha) && !debug_bb)
       return span;
-    bool per_column = false;
+    bool per_column = TIMED;
     if constexpr (COLUMN_SHADER)
       per_column = fragment_shader.reads_time;
-    shade_solid_span<W, COLUMN_SHADER, false, false>(
+    shade_solid_span<W, TIMED, false, false>(
         pipeline, canvas, x, x, span, y, p, result_scratch, frag_scratch,
         fragment_shader, alpha, per_column, debug_bb);
   } else if (debug_bb || d < threshold) {
@@ -606,14 +613,11 @@ process_pixel_body(int x, int y, const math::Vector &p, PipelineT &pipeline,
     load_fragment(frag_scratch, result_scratch, p, alpha);
     if constexpr (COLUMN_SHADER) {
       if (fragment_shader.reads_time)
-        fragment_shader(p, frag_scratch,
-                        Spacetime::SamplingSurface<W>::time(x));
+        fragment_shader(p, frag_scratch, Spacetime::column_time<W>(x));
       else
         fragment_shader(p, frag_scratch);
-    } else if constexpr (requires(const ShaderFn &fn, const math::Vector &pt,
-                                  Fragment &frag,
-                                  float t) { fn(pt, frag, t); }) {
-      fragment_shader(p, frag_scratch, Spacetime::SamplingSurface<W>::time(x));
+    } else if constexpr (TIMED) {
+      fragment_shader(p, frag_scratch, Spacetime::column_time<W>(x));
     } else {
       fragment_shader(p, frag_scratch);
     }

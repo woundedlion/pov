@@ -636,7 +636,8 @@ inline void test_column_shader_inputs_reload_per_column() {
   MeshState mesh;
   build_basis_fan(mesh, scratch_arena_a, centre, 0.35f);
   std::vector<math::Vector> base(mesh.vertices.begin(), mesh.vertices.end());
-  const auto frame = [&](bool on_mesh, bool clobber, int &repeats) {
+  const auto frame = [&](bool on_mesh, bool clobber, int &repeats,
+                         bool typed = false) {
     return render_column_basis<W, H>(motion, [&](Pipeline<W, H> &pipeline,
                                                  Canvas &canvas,
                                                  const math::Quaternion &q) {
@@ -651,7 +652,15 @@ inline void test_column_shader_inputs_reload_per_column() {
         const auto antipode =
             math::get_antipode(math::make_basis(q, centre), 0.35f);
         const SDF::Star star(Render::Star(antipode.first, antipode.second, 5));
-        Scan::rasterize<W, H>(pipeline, canvas, star, TimedShaderRef(shader));
+        if (typed) {
+          const auto timed = [&](const math::Vector &p, Fragment &f, float u) {
+            shader(p, f, u);
+          };
+          Scan::rasterize_column_time_flash<W, H, true>(
+              pipeline, canvas, star, timed, false, *canvas.column_basis());
+        } else {
+          Scan::rasterize<W, H>(pipeline, canvas, star, TimedShaderRef(shader));
+        }
       }
     });
   };
@@ -665,7 +674,52 @@ inline void test_column_shader_inputs_reload_per_column() {
     const std::vector<Pixel> clobbered =
         frame(on_mesh, true, clobbered_repeats);
     HS_EXPECT_GT(expect_frames_within(label, clobbered, kept, 0), 1000);
+    if (!on_mesh) {
+      int typed_repeats = 0;
+      HS_EXPECT_GT(expect_frames_within("typed star",
+                                        frame(false, true, typed_repeats, true),
+                                        kept, 0),
+                   1000);
+      HS_EXPECT_EQ(typed_repeats, clobbered_repeats);
+    }
   }
+}
+
+/** @brief Typed solid and stroke shaders take the same time as erased shaders. */
+inline void test_typed_column_shader_time() {
+  constexpr int W = 96, H = 48;
+  const BasisMotion motion{math::make_rotation(math::X_AXIS, -0.05f),
+                           math::Quaternion()};
+  const auto basis = math::make_basis(math::Quaternion(), math::Y_AXIS);
+  const auto star_frame = math::get_antipode(basis, 0.45f);
+  const SDF::Star star(Render::Star(star_frame.first, star_frame.second, 5));
+  const SDF::Ring ring(Render::Ring(basis, 0.55f), 0.06f);
+  const auto check = [&](const auto &shape) {
+    for (bool temporal : {false, true}) {
+      const auto frame = [&](bool typed) {
+        return render_column_basis<W, H>(motion, [&](auto &pipeline,
+                                                     Canvas &canvas,
+                                                     const math::Quaternion &) {
+          const ScopedTemporalSampling sampling(temporal);
+          auto shader = [](const math::Vector &, Fragment &f, float u = 1.0f) {
+            f.color = Color4(Pixel(60000, 45000, 12000), u);
+          };
+          if (typed)
+            Scan::rasterize_column_time_flash<W, H, true>(
+                pipeline, canvas, shape, shader, false, *canvas.column_basis());
+          else
+            Scan::rasterize_column_time_flash<W, H, true>(
+                pipeline, canvas, shape,
+                Scan::ColumnShader(TimedShaderRef(shader)), false,
+                *canvas.column_basis());
+        });
+      };
+      HS_EXPECT_GT(
+          expect_frames_within("typed time", frame(true), frame(false), 0), 0);
+    }
+  };
+  check(star);
+  check(ring);
 }
 
 /** @brief Shape bounded by its swept proxy.
