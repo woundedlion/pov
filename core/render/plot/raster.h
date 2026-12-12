@@ -555,10 +555,15 @@ static void rasterize(PipelineT &pipeline, Canvas &canvas,
   const ScreenStepAxes step_axes =
       world_identity ? ScreenStepAxes{} : screen_step_axes(pipeline);
   size_t len = points.size();
-  for (const Fragment &point : points)
+  const auto check_point = [](const Fragment &point) {
     HS_CHECK(std::isfinite(point.pos.x) && std::isfinite(point.pos.y) &&
                  std::isfinite(point.pos.z),
              "rasterize control points must be finite");
+  };
+  for (const Fragment &point : points)
+    check_point(point);
+  if (loop_seam)
+    check_point(*loop_seam);
   // Trap an empty shader once per polyline, even when every edge culls.
   if constexpr (std::same_as<std::decay_t<FragmentShaderT>, FragmentShaderRef>)
     HS_CHECK(fragment_shader, "rasterize requires a non-null fragment_shader");

@@ -520,6 +520,28 @@ inline void case_raster_nonfinite_point() {
                         [](const math::Vector &, Fragment &) {});
 }
 
+/** @brief A closed loop requires a finite seam position. */
+inline void case_raster_nonfinite_seam() {
+  constexpr int W = 32, H = 16;
+  configure_arenas_default();
+  ScratchScope scope(scratch_arena_a);
+  Fragments points;
+  points.bind(scratch_arena_a, 2);
+  Fragment point;
+  point.pos = math::X_AXIS;
+  points.push_back(point);
+  point.pos = math::Z_AXIS;
+  points.push_back(point);
+  Fragment seam = points[0];
+  seam.pos.x = opaque(std::numeric_limits<float>::quiet_NaN());
+  DeathEffect effect(W, H);
+  Canvas canvas(effect);
+  Pipeline<W, H> pipeline;
+  Plot::rasterize<W, H>(pipeline, canvas, points,
+                        [](const math::Vector &, Fragment &) {},
+                        {.loop = Plot::RasterLoop::closed(&seam)});
+}
+
 /** @brief Rasterization requires a flag for each segment when edge flags are supplied. */
 inline void case_raster_edge_flags_short() {
   constexpr int W = 32, H = 16;
