@@ -541,6 +541,24 @@ class PendingCapture(unittest.TestCase):
             self.assertEqual(self.commit(), 1)
         self.assertTrue(self.pending.is_file())
 
+    def test_commit_uses_the_explicit_worktree_pending_record(self):
+        init_and_commit(self.dir)
+        other = self.dir / "linked"
+        with git_fixture(self.dir):
+            tst._git(["worktree", "add", "--detach", str(other), "HEAD"])
+            tree = tst._git(["rev-parse", "HEAD^{tree}"])
+            local = tst.default_pending(self.dir)
+            linked = tst.default_pending(other)
+            for path, value in [(local, 10), (linked, 20)]:
+                path.write_text(json.dumps({
+                    "tree": tree, "envs": {"phantasm": {**self.sizes, "itcm": value}}}),
+                    encoding="utf-8")
+            self.assertEqual(tst.main(["commit", "--repo", str(other)]), 0)
+            self.assertTrue(local.exists())
+            self.assertFalse(linked.exists())
+            rows = tst.read_trail(tst.default_trail(other))
+            self.assertEqual([r.sizes["itcm"] for r in rows], [20])
+
     def test_capture_is_consumed_only_by_its_recorded_tree(self):
         for matches in (False, True):
             with self.subTest(matches=matches):

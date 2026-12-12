@@ -408,10 +408,10 @@ def cmd_record(args) -> int:
 
 
 def cmd_commit(args) -> int:
-    pending = Path(args.pending) if args.pending else default_pending()
+    pending = Path(args.pending) if args.pending else default_pending(args.repo)
     if not pending.is_file():
         return 0  # no capture this commit (doc-only, gate skipped): not an error
-    trail = Path(args.trail) if args.trail else default_trail()
+    trail = Path(args.trail) if args.trail else default_trail(args.repo)
     try:
         payload = json.loads(pending.read_text(encoding="utf-8"))
         if not isinstance(payload, dict) or not isinstance(payload.get("envs"), dict) or not payload["envs"]:
