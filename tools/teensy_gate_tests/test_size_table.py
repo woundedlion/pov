@@ -85,8 +85,8 @@ class RenderTable(unittest.TestCase):
         rows = {line.split("  ")[0].strip(): line
                 for line in table.splitlines()[2:]}
         self.assertEqual(set(rows), {label for _, _, label in tst._ROWS})
-        # good_teensy_size.txt: RAM1 code 62,240; gate total = 351280+62240+30496.
-        self.assertIn("62,240", rows["RAM1 code (ITCM)"])
+        code = sizes["holosphere"]["ram1"]["components"]["code"]
+        self.assertIn(f"{code:,}", rows["RAM1 code (teensy_size)"])
         self.assertIn("444,016", rows["RAM1 used (gate total)"])
         self.assertIn("26,368", rows["RAM2 free (malloc/new)"])
         # phantasm8 produced no size output -> '-' cells, not a dropped column.

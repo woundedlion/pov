@@ -28,7 +28,7 @@ _ROWS = (
     ("flash", "headers", "FLASH headers"),
     ("flash", "used", "FLASH used (gate total)"),
     ("flash", "free", "FLASH free (files)"),
-    ("ram1", "code", "RAM1 code (ITCM)"),
+    ("ram1", "code", "RAM1 code (teensy_size)"),
     ("ram1", "variables", "RAM1 variables (DTCM)"),
     ("ram1", "padding", "RAM1 padding"),
     ("ram1", "used", "RAM1 used (gate total)"),
