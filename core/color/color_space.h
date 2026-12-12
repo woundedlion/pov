@@ -503,24 +503,18 @@ HS_O3_FN __attribute__((noinline)) inline float gamut_max_chroma(float L,
   return gamut_max_chroma(L, cosf(h), sinf(h));
 }
 
-/**
- * @brief Samples a continuous, conservative gamut envelope along a hue
- *        direction.
- * @param L OKLab lightness, clamped to [0,1].
+namespace detail {
+/** @brief Samples the continuous envelope inside the lightness domain.
+ * @param L Lightness strictly between zero and one.
  * @param a OKLab a coordinate of the hue direction.
  * @param b OKLab b coordinate of the hue direction.
- * @return A conservative chroma boundary that varies continuously in L and hue.
- * @details The direction is only binned, so it need not be exactly unit
- * length.
+ * @return Interpolated chroma boundary.
  */
-HS_HOT_FLASH_MEMBER inline float
-gamut_continuous_chroma_sample(float L, float a, float b) {
+HS_HOT_FLASH_MEMBER inline float gamut_interior_chroma_sample(float L, float a,
+                                                              float b) {
   // This path consumes the stored minima directly, so a
   // coarse grid's width is never narrowed back.
   const GamutLut &lut = GAMUT_LUT_MASTER;
-  L = hs::clamp(L, 0.0f, 1.0f);
-  if (L == 0.0f || L == 1.0f)
-    return 0.0f;
 
   const GamutCell cell = gamut_cell(lut, L, a, b);
   const int ai = cell.angle_index;
@@ -555,9 +549,27 @@ gamut_continuous_chroma_sample(float L, float a, float b) {
   const float v11 = vertex_minimum(1, 1);
   const float angle_blend = math::cubic_kernel(af);
   const float lightness_blend = math::cubic_kernel(lf);
-  const float low = v00 + (v10 - v00) * angle_blend;
+  const float low = li == 0 ? 0.0f : v00 + (v10 - v00) * angle_blend;
   const float high = v01 + (v11 - v01) * angle_blend;
   return low + (high - low) * lightness_blend;
+}
+
+} // namespace detail
+
+/**
+ * @brief Samples a continuous, conservative gamut envelope along a hue
+ *        direction.
+ * @param L OKLab lightness, clamped to [0,1].
+ * @param a OKLab a coordinate of the hue direction.
+ * @param b OKLab b coordinate of the hue direction.
+ * @return A conservative chroma boundary that varies continuously in L and hue.
+ * @details The direction is only binned, so it need not be exactly unit
+ * length.
+ */
+inline float gamut_continuous_chroma_sample(float L, float a, float b) {
+  if (!(L > 0.0f && L < 1.0f))
+    return 0.0f;
+  return detail::gamut_interior_chroma_sample(L, a, b);
 }
 
 /**
@@ -581,15 +593,17 @@ HS_FLASH_MEMBER inline float gamut_continuous_chroma_sample(float L, float h) {
  */
 HS_FLASH_MEMBER inline float gamut_continuous_chroma(float L, float cos_h,
                                                      float sin_h) {
+  if (!(L > 0.0f && L < 1.0f))
+    return 0.0f;
   constexpr float STEP_SIN = 0x1.415e54p-4f; // sinf(PI_F / 40.0f)
   constexpr float STEP_COS = 0x1.fe6bf2p-1f; // cosf(PI_F / 40.0f)
   constexpr float STEP2_SIN = 2.0f * STEP_SIN * STEP_COS;
   constexpr float STEP2_COS = STEP_COS * STEP_COS - STEP_SIN * STEP_SIN;
   const auto tap = [&](float ds, float dc) HS_FLASH_MEMBER {
-    return gamut_continuous_chroma_sample(L, cos_h * dc - sin_h * ds,
-                                          sin_h * dc + cos_h * ds);
+    return detail::gamut_interior_chroma_sample(L, cos_h * dc - sin_h * ds,
+                                                sin_h * dc + cos_h * ds);
   };
-  const float center = gamut_continuous_chroma_sample(L, cos_h, sin_h);
+  const float center = detail::gamut_interior_chroma_sample(L, cos_h, sin_h);
   const float smoothed =
       (tap(-STEP2_SIN, STEP2_COS) + 2.0f * tap(-STEP_SIN, STEP_COS) +
        4.0f * center + 2.0f * tap(STEP_SIN, STEP_COS) +

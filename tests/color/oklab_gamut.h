@@ -553,6 +553,17 @@ inline void test_gamut_master_clip_lands_on_first_exit() {
  * The continuous chroma cap stays in gamut across the lightness and hue grid.
  */
 inline void test_gamut_continuous_chroma_is_smooth_and_in_gamut() {
+  constexpr float FIRST_EDGE = 1.0f / GAMUT_LUT_L_STEPS;
+  for (float hue : {0.0f, 1.0f, 3.0f, 5.0f}) {
+    const float edge = gamut_continuous_chroma(FIRST_EDGE, hue);
+    HS_EXPECT_GT(edge, 0.0f);
+    HS_EXPECT_NEAR(gamut_continuous_chroma(FIRST_EDGE * 0.0001f, hue), 0.0f,
+                   1e-7f);
+    HS_EXPECT_NEAR(gamut_continuous_chroma(FIRST_EDGE * 0.9999f, hue), edge,
+                   1e-6f);
+    HS_EXPECT_NEAR(gamut_continuous_chroma(FIRST_EDGE * 1.0001f, hue), edge,
+                   1e-6f);
+  }
   for (int il = 1; il < 100; ++il) {
     const float l = il / 100.0f;
     for (int ih = 0; ih < 720; ++ih) {
