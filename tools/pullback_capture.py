@@ -275,40 +275,39 @@ def main() -> int:
         choices=CONFIGURATIONS,
     )
     parser.add_argument("--manifest-dir", type=Path, required=True)
-    parser.add_argument("--operations-output", type=Path)
-    parser.add_argument("--backend-audit", type=Path, nargs="+")
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--operations-output", type=Path)
+    mode.add_argument("--backend-audit", type=Path, nargs="+")
     args = parser.parse_args()
     try:
         if args.operations_output is not None:
             programs, oracles, _ = load_and_validate(args.manifest_dir.resolve())
             write_operations(programs, oracles, args.operations_output.resolve())
             return 0
-        if args.backend_audit is not None:
-            if args.configuration is None:
-                parser.error("backend audit requires --configuration")
-            programs, oracles, _ = load_and_validate(args.manifest_dir.resolve())
-            metrics = {
-                oracle["oracle_id"]: {"value": 0}
-                for oracle in oracles
-            }
-            resolutions = set()
-            for path in args.backend_audit:
-                resolution, observed = load_backend(
-                    path.resolve(), programs, oracles
+        if args.configuration is None:
+            parser.error("backend audit requires --configuration")
+        programs, oracles, _ = load_and_validate(args.manifest_dir.resolve())
+        metrics = {
+            oracle["oracle_id"]: {"value": 0}
+            for oracle in oracles
+        }
+        resolutions = set()
+        for path in args.backend_audit:
+            resolution, observed = load_backend(
+                path.resolve(), programs, oracles
+            )
+            resolutions.add(resolution)
+            validate_backend_oracles(
+                observed, oracles, args.configuration, resolution
+            )
+            for oracle, metric in observed.items():
+                metrics[oracle]["value"] = max(
+                    metrics[oracle]["value"], metric["value"]
                 )
-                resolutions.add(resolution)
-                validate_backend_oracles(
-                    observed, oracles, args.configuration, resolution
-                )
-                for oracle, metric in observed.items():
-                    metrics[oracle]["value"] = max(
-                        metrics[oracle]["value"], metric["value"]
-                    )
-            if resolutions != _capture_resolutions(programs):
-                raise CaptureError("backend audit does not cover the resolution roster")
-            validate_backend_oracles(metrics, oracles, args.configuration)
-            return 0
-        parser.error("requires --operations-output or --backend-audit")
+        if resolutions != _capture_resolutions(programs):
+            raise CaptureError("backend audit does not cover the resolution roster")
+        validate_backend_oracles(metrics, oracles, args.configuration)
+        return 0
     except (
         CaptureError,
         ManifestError,

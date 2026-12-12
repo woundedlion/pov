@@ -366,6 +366,22 @@ class ManifestValidation(unittest.TestCase):
             self.assertIn("FRAMEBUFFER/MAXIMUM", stderr.getvalue())
             self.assertNotIn("usage:", stderr.getvalue())
 
+    def test_capture_rejects_combined_modes_before_writing(self):
+        with _staged_manifest() as manifest_dir:
+            output = manifest_dir / "operations.txt"
+            with (
+                mock.patch.object(sys, "argv", [
+                    "pullback_capture.py", "--manifest-dir", str(manifest_dir),
+                    "--operations-output", str(output),
+                    "--backend-audit", str(manifest_dir / "missing.bin"),
+                ]),
+                contextlib.redirect_stderr(io.StringIO()),
+                self.assertRaises(SystemExit) as caught,
+            ):
+                capture.main()
+            self.assertEqual(caught.exception.code, 2)
+            self.assertFalse(output.exists())
+
     def test_capture_still_reports_a_bad_command_line_as_a_usage_error(self):
         with _staged_manifest() as manifest_dir:
             stderr = io.StringIO()
