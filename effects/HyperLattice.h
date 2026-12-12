@@ -957,7 +957,8 @@ private:
     }
     dispatch_cubic([&]<bool SLICE_4D, uint8_t SHELLS>() HS_HOT_INLINE {
       Scan::Shader::draw_columns<W, H>(canvas, [states](int x) HS_HOT_INLINE {
-        return CubicRay<SLICE_4D, SHELLS>{states + x % COLUMN_TIMES};
+        return CubicRay<SLICE_4D, SHELLS>{
+            states + Spacetime::SamplingSurface<W>::index(x)};
       });
     });
   }
@@ -1176,7 +1177,8 @@ private:
 #endif
                       ](int x) HS_HOT_INLINE {
                         return TracedRay<PATH, SLICE_4D>{
-                            .prepared = states + x % COLUMN_TIMES,
+                            .prepared = states +
+                                        Spacetime::SamplingSurface<W>::index(x),
 #if HS_ENABLE_PARAM_GUI_BRIDGE
                             .effect = this,
 #endif
@@ -1250,7 +1252,7 @@ private:
   SDF::ShellLayerStorage *shell_layers = nullptr;
 
   /// Distinct column times of a frame; columns half a turn apart share one.
-  static constexpr int COLUMN_TIMES = W / 2;
+  static constexpr int COLUMN_TIMES = Spacetime::SamplingSurface<W>::TIMES;
   /// Bytes of the frame's column trace states, cubic or traced.
   static constexpr size_t COLUMN_STATE_BYTES =
       COLUMN_TIMES * std::max(sizeof(HyperLatticeDetail::Trace::Prepared),
