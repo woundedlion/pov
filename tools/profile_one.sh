@@ -357,19 +357,22 @@ prebuilt_image() {
 }
 
 prune_artifacts() {
-  local root current stale
+  local root current stale row
   root=$(cd "$(dirname "$1")" && pwd -P)
   current=$(basename "$1")
-  # shellcheck disable=SC2012
-  ls -1t "$root" | while IFS= read -r stale; do
-    if [ "$stale" != "$current" ] && [ -d "$root/$stale" ] && [ ! -L "$root/$stale" ]; then
-      printf '%s\n' "$stale"
-    fi
-  done | tail -n +"$ARTIFACTS_KEEP" | while IFS= read -r stale; do
-    if [ -d "$root/$stale" ] && [ ! -L "$root/$stale" ]; then
-      rm -rf "${root:?}/$stale"
-    fi
-  done
+  find "$root" -mindepth 1 -maxdepth 1 -type d -printf '%T@ %f\0' |
+    sort -zrn | while IFS= read -r -d '' row; do
+      stale=${row#* }
+      if [ "$stale" != "$current" ] && [ -f "$root/$stale/.hs-profile-complete" ] &&
+         [ ! -L "$root/$stale/.hs-profile-complete" ]; then
+        printf '%s\0' "$root/$stale"
+      fi
+    done | tail -z -n +"$ARTIFACTS_KEEP" | while IFS= read -r -d '' stale; do
+      if [ ! -L "$stale" ] && [ -f "$stale/.hs-profile-complete" ] &&
+         [ ! -L "$stale/.hs-profile-complete" ]; then
+        rm -rf -- "$stale"
+      fi
+    done
 }
 
 build_and_attest() {
@@ -396,7 +399,6 @@ build_and_attest() {
   phantasm_sha=$(file_sha256 "$PHANTASM_ELF")
   artifact_dir=${ARTIFACT_BASE}_${source_sha:0:12}_${profile_sha:0:12}
   mkdir -p "$artifact_dir"
-  prune_artifacts "$artifact_dir"
   cp "$PROFILE_ELF" "$artifact_dir/profile.elf"
   cp "$PROFILE_MAP" "$artifact_dir/profile.map"
   cp "$PHANTASM_ELF" "$artifact_dir/phantasm.elf"
@@ -420,6 +422,8 @@ build_and_attest() {
     echo "profile provenance: profile_image=$IMAGE_SOURCE"
     echo "profile provenance: phantasm_image=$phantasm_source"
   } >"$PROVENANCE_OUT"
+  touch "$artifact_dir/.hs-profile-complete" "$artifact_dir"
+  prune_artifacts "$artifact_dir"
 }
 
 

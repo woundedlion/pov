@@ -509,7 +509,11 @@ class ArtifactRetention(unittest.TestCase):
                 for index in range(1, 102):
                     capture = root / f"capture {index:03}"
                     capture.mkdir()
+                    (capture / ".hs-profile-complete").touch()
                     os.utime(capture, (100 + index, 100 + index))
+                unrelated = root / "other build"
+                unrelated.mkdir()
+                (unrelated / "output").touch()
                 note = root / "note.txt"
                 note.write_text("retain", encoding="utf-8")
                 env = dict(os.environ)
@@ -523,6 +527,8 @@ class ArtifactRetention(unittest.TestCase):
                      "retention-test", current.as_posix()],
                     env=env, capture_output=True, text=True)
                 directories = {path.name for path in root.iterdir() if path.is_dir()}
+                self.assertTrue((unrelated / "output").is_file())
+                directories.remove(unrelated.name)
                 self.assertIn("current", directories)
                 self.assertEqual(note.read_text(encoding="utf-8"), "retain")
                 if expected is None:
