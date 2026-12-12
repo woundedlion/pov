@@ -23,6 +23,35 @@ inline void test_generated_palette_snapshot_sequence() {
   };
   set_sequence(Bank::MAX_SNAPSHOT_SEQUENCE);
   HS_EXPECT_TRUE(Bank::valid_snapshot(snapshot));
+  snapshot.chroma = 0.75f;
+  for (auto &clock : snapshot.cycles) {
+    clock.fade_active = true;
+    clock.frame = Bank::FADE_FRAMES - 1;
+  }
+  alignas(std::max_align_t) uint8_t buffer[2 * Bank::required_arena_bytes()];
+  Arena arena(buffer, sizeof(buffer));
+  Bank live, restored;
+  live.init(arena, snapshot.chroma, nullptr);
+  restored.init(arena, snapshot.chroma, nullptr);
+  live.restore_snapshot(snapshot);
+  using Mode = Pullback::Color::PaletteMode;
+  live.step(Mode::TRIADIC);
+  const auto capture = live.snapshot();
+  HS_EXPECT_TRUE(Bank::valid_snapshot(capture));
+  restored.restore_snapshot(capture);
+  for (int i = 0; i < 6; ++i) {
+    const auto mode =
+        std::array{Mode::TRIADIC, Mode::COMPLEMENTARY, Mode::ANALOGOUS}[i % 3];
+    live.step(mode);
+    restored.step(mode);
+    for (float t : {0.0f, 0.3f, 0.75f, 1.0f}) {
+      const auto a = live.palette(mode).get_color(t);
+      const auto b = restored.palette(mode).get_color(t);
+      HS_EXPECT_EQ(a.r, b.r);
+      HS_EXPECT_EQ(a.g, b.g);
+      HS_EXPECT_EQ(a.b, b.b);
+    }
+  }
   ++snapshot.hues.front();
   HS_EXPECT_FALSE(Bank::valid_snapshot(snapshot));
   set_sequence(Bank::MAX_SNAPSHOT_SEQUENCE + 1);

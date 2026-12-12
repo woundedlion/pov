@@ -586,10 +586,19 @@ public:
    * @return Chroma, hues and clocks of all three cycles.
    */
   Snapshot snapshot() const {
-    return {chroma,
-            {triadic_hue, complementary_hue, analogous_hue},
-            {triadic.generated_clock(), complementary.generated_clock(),
-             analogous.generated_clock()}};
+    Snapshot state{chroma,
+                   {triadic_hue, complementary_hue, analogous_hue},
+                   {triadic.generated_clock(), complementary.generated_clock(),
+                    analogous.generated_clock()}};
+    for (size_t i = 0; i < state.cycles.size(); ++i) {
+      auto &sequence = state.cycles[i].next_sequence;
+      if (sequence > MAX_SNAPSHOT_SEQUENCE) {
+        // Two endpoints are already bound and the hue wheel repeats every 256 steps.
+        sequence = 2 + (sequence - 2) % 256;
+        state.hues[i] = (sequence - 1) * HUE_STEP;
+      }
+    }
+    return state;
   }
 
   /**
