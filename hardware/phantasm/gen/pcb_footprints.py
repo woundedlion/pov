@@ -396,6 +396,12 @@ def _on_layers(node, layers):
     return any(str(name) in layers for name in names)
 
 
+def _graphic_arc_points(node):
+    values = [sexp.val(node, key) for key in ("start", "mid", "end")]
+    if all(values):
+        yield from arc_points(*[(float(value[0]), float(value[1])) for value in values])
+
+
 def fp_bbox(node, pads_only=False, graphic_layers=None, frame_rotation=None):
     """Footprint bounding box (minx,miny,maxx,maxy) in its local (origin) frame,
     over pads plus (unless `pads_only`) graphic outlines, restricted to
@@ -436,11 +442,8 @@ def fp_bbox(node, pads_only=False, graphic_layers=None, frame_rotation=None):
                 xs += [x - radius, x + radius]
                 ys += [y - radius, y + radius]
         elif c[0] == "fp_arc":
-            values = [sexp.val(c, key) for key in ("start", "mid", "end")]
-            if all(values):
-                points = [(float(value[0]), float(value[1])) for value in values]
-                for x, y in arc_points(*points):
-                    xs.append(x); ys.append(y)
+            for x, y in _graphic_arc_points(c):
+                xs.append(x); ys.append(y)
         elif c[0] in ("fp_rect", "fp_line", "fp_poly"):
             for k in ("start", "end", "center"):
                 v = sexp.val(c, k)
@@ -449,8 +452,13 @@ def fp_bbox(node, pads_only=False, graphic_layers=None, frame_rotation=None):
             pts = sexp.val(c, "pts")
             if pts:
                 for p in pts:
-                    if isinstance(p, list) and p and p[0] == "xy":
+                    if not isinstance(p, list) or not p:
+                        continue
+                    if p[0] == "xy":
                         xs.append(float(p[1])); ys.append(float(p[2]))
+                    elif p[0] == "arc":
+                        for x, y in _graphic_arc_points(p):
+                            xs.append(x); ys.append(y)
     if not xs:
         return (-1.0, -1.0, 1.0, 1.0)
     return (min(xs), min(ys), max(xs), max(ys))

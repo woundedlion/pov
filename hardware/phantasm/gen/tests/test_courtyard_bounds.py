@@ -7,6 +7,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import sexp
+from pcb_footprints import fp_bbox
+from pcb_pack import _rot_bb
 from courtyard_bounds import courtyard_box
 
 
@@ -35,6 +37,14 @@ class CourtyardBoundsTests(unittest.TestCase):
             '(arc (start 1 0) (mid 0 1) (end -1 0))) (layer "F.CrtYd")))')
         for actual, expected in zip(courtyard_box(footprint), (4 - 2**-.5, 5 - 2**-.5, 5, 6)):
             self.assertAlmostEqual(actual, expected)
+
+    def test_placement_bounds_include_polygon_arcs(self):
+        footprint = sexp.parse_one(
+            '(footprint (at 4 5 90) (fp_poly (pts (xy 0 0) '
+            '(arc (start 1 0) (mid 0 1) (end -1 0))) (layer "F.CrtYd")))')
+        bounds = _rot_bb(fp_bbox(footprint), 90)
+        for local, offset, expected in zip(bounds, (4, 5, 4, 5), courtyard_box(footprint)):
+            self.assertAlmostEqual(local + offset, expected)
 
     def test_polygon_includes_all_vertices(self):
         footprint = sexp.parse_one(
