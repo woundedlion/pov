@@ -76,6 +76,8 @@ class TestGamutLutMirrors(unittest.TestCase):
             (r"(LINEAR_RGB_GAMUT_MIN\s*=\s*)-1e-4f", r"\g<1>-2e-4f", "slack"),
             (r"(LINEAR_RGB_GAMUT_MAX\s*=\s*1.0f\s*\+\s*)1e-4f",
              r"\g<1>2e-4f", "slack"),
+            (r"LINEAR_RGB_GAMUT_MIN\s*=\s*-1e-4f", r"\g<0> * 2", "slack"),
+            (r"LINEAR_RGB_GAMUT_MAX\s*=\s*1.0f\s*\+\s*1e-4f", r"\g<0> + 1", "slack"),
             (r"least >= LINEAR_RGB_GAMUT_MIN", "least > LINEAR_RGB_GAMUT_MIN", "slack"),
             (r"inline constexpr float OKLAB_TO_LMS_CBRT\[3\]\[3\]", "inline constexpr float RENAMED[3][3]", "missing shared matrix"),
             (r"0.3963377774f,", "", "has 8 coefficients"),

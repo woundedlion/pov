@@ -539,9 +539,10 @@ def check_mirrors(color_h_path, math_h_path):
     except ValueError as error:
         sys.stderr.write(f"could not parse linear_rgb_in_gamut: {error}\n")
         return False
-    low = re.search(r"LINEAR_RGB_GAMUT_MIN\s*=\s*(%s)f" % NUM, text)
-    high = re.search(r"LINEAR_RGB_GAMUT_MAX\s*=\s*(%s)f\s*\+\s*(%s)f"
-                     % (NUM, NUM), text)
+    declarations = re.sub(r"//[^\n]*|/\*.*?\*/", " ", text, flags=re.DOTALL)
+    low = re.search(r"\bLINEAR_RGB_GAMUT_MIN\s*=\s*(%s)f\s*;" % NUM, declarations)
+    high = re.search(r"\bLINEAR_RGB_GAMUT_MAX\s*=\s*(%s)f\s*\+\s*(%s)f\s*;"
+                     % (NUM, NUM), declarations)
     gates = re.search(r"least\s*>=\s*LINEAR_RGB_GAMUT_MIN\s*&&\s*"
                       r"most\s*<=\s*LINEAR_RGB_GAMUT_MAX", gamut)
     if not low or not high or not gates:
