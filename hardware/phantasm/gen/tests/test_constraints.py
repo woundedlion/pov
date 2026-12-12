@@ -97,6 +97,19 @@ class RuleCheckTests(unittest.TestCase):
         apply_project_floors(project, RULE_MINIMUMS, DEFAULT_CLASS_MINIMUMS)
         self.assertEqual(rule_shortfalls(project, RULE_MINIMUMS, DEFAULT_CLASS_MINIMUMS), {})
 
+    def test_only_explicit_copper_downgrades_need_repair(self):
+        project = self.project()
+        severities = project["board"]["design_settings"]["rule_severities"]
+        apply_project_floors(project, RULE_MINIMUMS, DEFAULT_CLASS_MINIMUMS)
+        self.assertEqual(severities, REQUIRED_SEVERITIES)
+        overrides = {"clearance": "ignore", "shorting_items": "warning", "track_width": None}
+        severities.update(overrides)
+        self.assertEqual(rule_shortfalls(project, RULE_MINIMUMS, DEFAULT_CLASS_MINIMUMS),
+                         {f"rule_severities.{key}": (value, "error") for key, value in overrides.items()})
+        apply_project_floors(project, RULE_MINIMUMS, DEFAULT_CLASS_MINIMUMS)
+        for key in overrides:
+            self.assertEqual(severities[key], "error")
+
     def test_shortfalls_are_the_unmet_checks(self):
         project = self.project()
         project["board"]["design_settings"]["rule_severities"]["silk_over_copper"] = "warning"

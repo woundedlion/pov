@@ -155,6 +155,12 @@ def rule_checks(d, rule_minimums, class_minimums):
         severity = severities.get(name)
         checks[f"rule_severities.{name}"] = (severity, required, severity == required)
 
+    for name in ("annular_width", "clearance", "copper_edge_clearance", "hole_clearance",
+                 "shorting_items", "track_width", "tracks_crossing", "zones_intersect"):
+        if name in severities:
+            severity = severities[name]
+            checks[f"rule_severities.{name}"] = (severity, "error", severity == "error")
+
     net_settings = _project_object(document.get("net_settings", {}), "net_settings")
     classes = net_settings.get("classes", [])
     if not isinstance(classes, list):
