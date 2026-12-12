@@ -105,6 +105,13 @@ using TypedPeirceFast =
 template <typename B>
 using TypedAirocean =
     Pullback::Projection::Airocean<AtlasProvider<B>, false, true>;
+/** @brief Typed cubed-sphere net. @tparam B Pipeline binding. */
+template <typename B>
+using TypedCubeNet = Pullback::Projection::CubedSphere<AtlasProvider<B>, false>;
+/** @brief Typed folded cube. @tparam B Pipeline binding. */
+template <typename B>
+using TypedCubeFolded =
+    Pullback::Projection::CubedSphere<AtlasProvider<B>, true>;
 /** @brief Typed mirrored gnomonic. @tparam B Pipeline binding. */
 template <typename B>
 using TypedGnomonicMirrored = Pullback::Projection::Gnomonic<
@@ -216,6 +223,12 @@ inline void test_typed_projection_policies_compose() {
   auto airocean = projection;
   airocean.layout = 0;
   verify_typed_projection<TypedAirocean, Kind::AIROCEAN>(airocean);
+
+  auto cube = projection;
+  cube.layout = 0;
+  verify_typed_projection<TypedCubeNet, Kind::CUBED_SPHERE>(cube);
+  cube.layout = 1;
+  verify_typed_projection<TypedCubeFolded, Kind::CUBED_SPHERE>(cube);
 
   auto gnomonic = projection;
   gnomonic.hemisphere =

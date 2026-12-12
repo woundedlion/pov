@@ -718,6 +718,9 @@ struct PolicyResources<Projection::Peirce<Provider, Layout, EdgeDistance>>
 template <typename Provider, bool Horizontal, bool EdgeDistance>
 struct PolicyResources<Projection::Airocean<Provider, Horizontal, EdgeDistance>>
     : PolicyResources<Provider> {};
+template <typename Provider, bool Folded>
+struct PolicyResources<Projection::CubedSphere<Provider, Folded>>
+    : PolicyResources<Provider> {};
 /** @brief Resources of a fixed tessellation.
  * @tparam Provider Source provider.
  * @tparam Kind Cell shape.
