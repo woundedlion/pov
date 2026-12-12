@@ -436,6 +436,13 @@ inline void case_render_x_window_past_half_turn() {
   TimeWindowScope window(canvas, 0, opaque(fx.width() / 2 + 1));
 }
 
+/** @brief A render-x window rejects the largest signed endpoint. */
+inline void case_render_x_window_max_end() {
+  DeathEffect fx;
+  Canvas canvas(fx);
+  TimeWindowScope window(canvas, 0, opaque(std::numeric_limits<int>::max()));
+}
+
 /** @brief A render-x window rejects an invalid arm after valid arms. */
 inline void case_render_x_window_bad_arm() {
   DeathEffect fx;
