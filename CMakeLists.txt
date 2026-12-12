@@ -35,7 +35,7 @@ if(EMSCRIPTEN)
   target_link_options(segment_geometry PRIVATE
     -O3 -g0 --no-entry -sWASM=0 -sMODULARIZE=1 -sEXPORT_ES6=1
     -sMINIMAL_RUNTIME=2 -sEXPORT_KEEPALIVE=1 -sFILESYSTEM=0 -sDYNAMIC_EXECUTION=0
-    "SHELL:--emit-tsd ${CMAKE_CURRENT_BINARY_DIR}/segment_geometry.d.ts"
+    --emit-tsd "${CMAKE_CURRENT_BINARY_DIR}/segment_geometry.d.ts"
     -sINITIAL_MEMORY=65536 -sSTACK_SIZE=1024
     "-sENVIRONMENT=web,worker,node"
     "-sEXPORTED_FUNCTIONS=_segment_x0,_segment_x1,_segment_y0,_segment_y1")
@@ -71,8 +71,8 @@ if(EMSCRIPTEN)
 
   target_link_options(${TARGET_NAME} PRIVATE
     "-lembind"
-    "SHELL:--emit-tsd ${CMAKE_CURRENT_BINARY_DIR}/holosphere_bindings.d.ts"
-    "SHELL:--pre-js ${CMAKE_CURRENT_SOURCE_DIR}/targets/wasm/module_halt.js"
+    --emit-tsd "${CMAKE_CURRENT_BINARY_DIR}/holosphere_bindings.d.ts"
+    --pre-js "${CMAKE_CURRENT_SOURCE_DIR}/targets/wasm/module_halt.js"
     "-sDISABLE_EXCEPTION_THROWING=1"
     "-sALLOW_MEMORY_GROWTH=1"
     "-sMODULARIZE=1"
