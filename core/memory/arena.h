@@ -195,7 +195,7 @@ public:
   template <typename T> T *make_n(size_t n) {
     T *elements = allocate_n<T>(n);
     for (size_t i = 0; i < n; ++i)
-      ::new (static_cast<void *>(&elements[i])) T();
+      ::new (static_cast<void *>(elements + i)) T();
     return elements;
   }
 
@@ -211,7 +211,7 @@ public:
   T *make_n_indexed(size_t n, Factory &&factory) {
     T *elements = allocate_n<T>(n);
     for (size_t i = 0; i < n; ++i)
-      ::new (static_cast<void *>(&elements[i])) T(factory(i));
+      ::new (static_cast<void *>(elements + i)) T(factory(i));
     return elements;
   }
 

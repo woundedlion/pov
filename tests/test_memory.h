@@ -792,6 +792,26 @@ inline void test_arenavec_emplace_back() {
   HS_EXPECT_EQ(v.size(), (size_t)1);
 }
 
+/** @brief Arena construction bypasses element allocation and address operators. */
+inline void test_arena_element_placement() {
+  struct Value {
+    int value;
+    explicit Value(int n = 0) : value(n) {}
+    Value *operator&() = delete;
+    static void *operator new(size_t) = delete;
+  };
+  Arena arena(test_buf_a, sizeof(test_buf_a));
+  Value *zeros = arena.make_n<Value>(2);
+  Value *indexed = arena.make_n_indexed<Value>(
+      2, [](size_t i) { return Value(static_cast<int>(i)); });
+  ArenaVector<Value> values(arena, 2);
+  values.push_back(indexed[1]);
+  values.emplace_back(7);
+  HS_EXPECT_EQ(zeros[1].value, 0);
+  HS_EXPECT_EQ(values[0].value, 1);
+  HS_EXPECT_EQ(values[1].value, 7);
+}
+
 /**
  * @brief Verifies append_bulk() copies a contiguous run of elements and appends
  *        across calls.
@@ -1600,6 +1620,7 @@ inline int run_memory_tests() {
   HS_RUN(test_arenavec_push_back_indexing);
   HS_RUN(test_arenavec_back);
   HS_RUN(test_arenavec_emplace_back);
+  HS_RUN(test_arena_element_placement);
   HS_RUN(test_arenavec_append_bulk);
   HS_RUN(test_arenavec_clear);
   HS_RUN(test_arenavec_iteration);

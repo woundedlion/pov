@@ -252,7 +252,7 @@ public:
         "ArenaVector push_back exact capacity exceeded! count=%lu capacity=%lu",
         static_cast<unsigned long>(element_count),
         static_cast<unsigned long>(element_capacity));
-    new (&elements[element_count]) T(value);
+    ::new (static_cast<void *>(elements + element_count)) T(value);
     element_count++;
   }
 
@@ -297,7 +297,8 @@ public:
         "ArenaVector emplace_back exact capacity exceeded! count=%lu capacity=%lu",
         static_cast<unsigned long>(element_count),
         static_cast<unsigned long>(element_capacity));
-    T *ptr = new (&elements[element_count]) T(std::forward<Args>(args)...);
+    T *ptr = ::new (static_cast<void *>(elements + element_count))
+        T(std::forward<Args>(args)...);
     element_count++;
     return *ptr;
   }
