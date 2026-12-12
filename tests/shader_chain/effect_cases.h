@@ -93,6 +93,21 @@ inline void test_shader_chain_knotwork_chase() {
   }
   HS_EXPECT_GT(visible, 0u);
   const auto ctx = WB::frame_context(chain);
+  const auto bypass = PB::Transfer::StrandPhaseParams::SOURCE_VALUE;
+  HS_EXPECT_EQ(chain.updateParameter("chase.motion", bypass),
+               ParamSetResult::APPLIED);
+  auto plain = frame;
+  plain.params.template get<"chase">().motion = bypass;
+  const auto plain_store = std::make_unique<PB::Source::StrandKnotworkStore>();
+  plain_store->bind(plain);
+  const auto plain_prepared = Pipeline::prepare(plain);
+  program.prepare(ctx);
+  for (const auto &view : sweep_views())
+    expect_color_within(program.evaluate(view, ctx),
+                        Pipeline::shade(view, plain_prepared), 1, 1e-6f);
+  HS_EXPECT_EQ(plain_store->metrics.builds, 0u);
+  HS_EXPECT_EQ(chain.updateParameter("chase.motion", 0),
+               ParamSetResult::APPLIED);
   program.capture_history();
   program.advance();
   const auto start = frame;
@@ -129,21 +144,10 @@ inline void test_shader_chain_knotwork_chase() {
   HS_EXPECT_EQ(clock(), before);
   if (expect_compiled(chain.set_chain(CHASE)))
     HS_EXPECT_EQ(clock(), before);
-  const auto bypass = PB::Transfer::StrandPhaseParams::SOURCE_VALUE;
   HS_EXPECT_EQ(chain.updateParameter("chase.motion", bypass),
                ParamSetResult::APPLIED);
   WB::advance_without_render(chain);
   HS_EXPECT_EQ(clock(), before);
-  auto plain = start;
-  plain.params.template get<"chase">().motion = bypass;
-  const auto plain_store = std::make_unique<PB::Source::StrandKnotworkStore>();
-  plain_store->bind(plain);
-  const auto plain_prepared = Pipeline::prepare(plain);
-  program.prepare(ctx);
-  for (const auto &view : sweep_views())
-    expect_color_within(program.evaluate(view, ctx),
-                        Pipeline::shade(view, plain_prepared), 1, 1e-6f);
-  HS_EXPECT_EQ(plain_store->metrics.builds, 0u);
   hs::clear_mock_time();
 }
 
