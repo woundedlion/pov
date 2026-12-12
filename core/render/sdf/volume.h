@@ -67,7 +67,7 @@ struct Torus {
    */
   math::Vector normal(const math::Vector &p) const {
     float xz_len = sqrtf(p.x * p.x + p.z * p.z);
-    float inv_xz_len = (xz_len > math::TOLERANCE) ? 1.0f / xz_len : 0.0f;
+    float inv_xz_len = (xz_len > 0.0f) ? 1.0f / xz_len : 0.0f;
     return normal_raw(p, inv_xz_len).normalized();
   }
 };
@@ -284,7 +284,7 @@ struct Twist {
    */
   math::Vector correct_normal(const math::Vector &p, const math::Vector &base_n,
                               Ctx s) const {
-    if (twist == 0 || amplitude < math::TOLERANCE)
+    if (twist_amp == 0.0f)
       return base_n;
     return correct_normal(p, base_n, s, cos_ntheta(p, s));
   }
@@ -564,7 +564,7 @@ template <typename Shape, typename WarpT> struct WarpedVolume {
     if constexpr (TORUS_TWIST) {
       // Prepare the twist gradient and unnormalized torus normal.
       const float inv_s = ctx > 0.0f ? 1.0f / ctx : 0.0f;
-      if (warp.amplitude < math::TOLERANCE)
+      if (warp.twist_amp == 0.0f)
         return base.normal_raw(p, inv_s).normalized();
       auto h = warp.sincos_ntheta_inv(p, inv_s);
       math::Vector warped(p.x, p.y - warp.amplitude * h.sin_n, p.z);

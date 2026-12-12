@@ -426,6 +426,16 @@ inline void test_warped_volume_distance_matches_lipschitz_correction() {
  *        twist 0, and reproduces the gradient of the warped field.
  */
 inline void test_twist_correct_normal_matches_field_gradient() {
+  {
+    constexpr float R = 0x1p-12f, A = 0x1p-14f;
+    const SDF::WarpedVolume tiny{SDF::Torus{R, A}, SDF::Warp::Twist{1, A, R}};
+    HS_EXPECT_VEC(tiny.normal({0, 0, R}), -math::Y_AXIS, 1e-6f);
+    const SDF::Torus inner{2 * A, A};
+    HS_EXPECT_VEC(inner.normal({A, 0, 0}), -math::X_AXIS, 1e-6f);
+    HS_EXPECT_VEC(tiny.warp.correct_normal({R, 0, 0}, math::Y_AXIS, R),
+                  math::Vector(0, 1, -A / R).normalized(), 1e-6f);
+  }
+
   math::Vector base_n = math::Vector(0.6f, 0.8f, 0.0f); // already unit
 
   SDF::Warp::Twist flat{0, 0.3f, 1.0f};
