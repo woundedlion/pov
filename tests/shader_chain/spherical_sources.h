@@ -2499,7 +2499,9 @@ inline void test_shader_chain_knotwork_ornaments() {
   verify_arcs(largest);
   HS_EXPECT_EQ(cache->builds, 2u);
   maximal.output = static_cast<uint8_t>(KnotworkOutput::STRAND_ID);
-  const auto &same = cache->prepare(SphereKnotwork::prepare(maximal));
+  const auto identified = SphereKnotwork::prepare(maximal);
+  HS_EXPECT_EQ(identified.strand_ids->id_count, counts.count);
+  const auto &same = cache->prepare(identified);
   HS_EXPECT_EQ(&same, &counts);
   maximal.curve = static_cast<uint8_t>(KnotworkCurve::OGEE);
   const auto &other = cache->prepare(SphereKnotwork::prepare(maximal), &counts);
@@ -2508,6 +2510,45 @@ inline void test_shader_chain_knotwork_ornaments() {
   cache->prepare(SphereKnotwork::prepare(maximal), &counts);
   HS_EXPECT_EQ(cache->builds, 4u);
   HS_EXPECT_EQ(counts.ribbons + counts.count - counts.ribbon_loops, 1444);
+
+  {
+    SphereKnotwork::Params loops;
+    loops.output = static_cast<uint8_t>(KnotworkOutput::STRAND_ID);
+    loops.center = static_cast<uint8_t>(KnotworkCenter::CONCENTRIC);
+    loops.vertex = static_cast<uint8_t>(KnotworkVertex::MEDALLION);
+    loops.line_thickness = 0.02f;
+    loops.line_softness = 0.001f;
+    const auto ornaments = SphereKnotwork::prepare(loops);
+    const auto &solid = *ornaments.table;
+    const auto &ids = *ornaments.strand_ids;
+    const auto &weave = *ornaments.weaves[ornaments.face_weave[0]];
+    const VertexFrame frame(solid, 0);
+    const int vertices = ids.id_count - 2 * solid.vertex_count;
+    for (int c = 0; c < 2; ++c) {
+      const float r = weave.center_curve(c).radius;
+      const float v = ornaments.vertex_weave->curves[c].radius;
+      const float face_id = c ? vertices - solid.face_count : ids.ring_ids[0];
+      bool center_hit = false, vertex_hit = false;
+      for (int i = 0; i < 32; ++i) {
+        const float phi = math::TWO_PI_F * i / 32;
+        const float x = cosf(phi), y = sinf(phi);
+        const auto center = SphereKnotwork::sample(
+            knotwork_face_ray(solid.faces[0], {x * r, y * r}), ornaments);
+        const auto ray =
+            frame.axis * frame.depth + frame.x * (x * v) + frame.y * (y * v);
+        const auto vertex = SphereKnotwork::sample(
+            SphereDirection::admit(ray.normalized()), ornaments);
+        center_hit |= center.coverage > 0.99f &&
+                      center.under_coverage == 0.0f &&
+                      fabsf(center.value - face_id * ids.inv_denom) < 1e-5f;
+        vertex_hit |=
+            vertex.coverage > 0.99f && vertex.under_coverage == 0.0f &&
+            fabsf(vertex.value - (vertices + c) * ids.inv_denom) < 1e-5f;
+      }
+      HS_EXPECT_TRUE(center_hit);
+      HS_EXPECT_TRUE(vertex_hit);
+    }
+  }
 
   // This weave has a 1.4 radian segment where chord and angular progress diverge.
   SphereKnotwork::Params long_arc;

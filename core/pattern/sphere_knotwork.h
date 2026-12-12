@@ -2046,6 +2046,7 @@ struct StrandIdKey {
   uint8_t middle_motif = 0; ///< Override on intermediate faces.
   KnotworkCenter center = KnotworkCenter::AUTO;      ///< Center loop selection.
   KnotworkOutput output = KnotworkOutput::STRAND_ID; ///< Id mode.
+  uint8_t vertex_curves = 0; ///< Independent curves per vertex.
   std::array<uint8_t, PolygonSolidTable::MAX_FACES>
       face_base_skip{}; ///< Per-face resolved base skip.
 
@@ -2054,14 +2055,14 @@ struct StrandIdKey {
 
 /** @brief Cached global strand-loop or topology-class ids for one weave. */
 struct StrandIdTable {
-  StrandIdKey key{}; ///< Parameter and per-face skip key.
+  StrandIdKey key{};  ///< Parameter and per-face skip key.
+  bool ready = false; ///< Whether this slot is populated.
   std::array<uint16_t, MAX_GLOBAL_STRANDS>
       strand_ids{}; ///< Id per (face_he_offset + s) * bands + b.
   std::array<uint16_t, PolygonSolidTable::MAX_FACES>
-      ring_ids{};         ///< Id per face center ring (RINGED_STAR).
-  float inv_denom = 0.0f; ///< 1 / (id_count - 1), or 0 when single id.
+      ring_ids{};         ///< Id of each face's first center curve.
   uint16_t id_count = 0;  ///< Distinct ids in this table.
-  bool ready = false;     ///< Whether this slot is populated.
+  float inv_denom = 0.0f; ///< 1 / (id_count - 1), or 0 when single id.
 
   /** @param table Solid connectivity.
    * @param face Source face.
@@ -2250,7 +2251,10 @@ inline HS_FLASH_MEMBER void build_strand_id_table(
   } else {
     for (uint16_t i = 0; i < num_loops; ++i)
       loop_value[order[i]] = i;
-    id_count = num_loops;
+    id_count =
+        num_loops +
+        (key.center == KnotworkCenter::CONCENTRIC ? table.face_count : 0) +
+        table.vertex_count * key.vertex_curves;
   }
 
   out.key = key;
@@ -2864,6 +2868,8 @@ struct SphereKnotwork {
       id_key.middle_motif = params.middle_motif;
       id_key.center = static_cast<KnotworkCenter>(params.center);
       id_key.output = output;
+      if (output == KnotworkOutput::STRAND_ID)
+        id_key.vertex_curves = static_cast<uint8_t>(vertex_count());
 
       const auto keep_weaves =
           keep ? std::span<const FaceWeave *const>{keep->weaves}
@@ -3394,7 +3400,7 @@ struct SphereKnotwork {
     float t;       ///< Normalized curve parameter along the strand in [0, 1].
     float z;       ///< Smooth 3D weave elevation at the nearest point.
     int8_t strand; ///< Strand slot or negative ornament sentinel.
-    uint8_t side;  ///< Local polygon edge index in [0, sides).
+    uint8_t side;  ///< Local polygon edge or ornament curve index.
     uint8_t band;  ///< Band index in [0, bands).
     uint8_t grid_ref; ///< Segment to project, or NO_GRID for a resolved hit.
   };
@@ -3778,7 +3784,14 @@ private:
                 table.corner[table.face_he_offset[face_idx] + corner];
             const VertexFrame basis(table, v);
             const auto local = basis.project(dir);
-            vertex_id = 0.5f + 0.5f * basis.axis.y;
+            if (prepared.output == KnotworkOutput::STRAND_ID) {
+              const auto &ids = *prepared.strand_ids;
+              vertex_id =
+                  static_cast<float>(ids.id_count - (table.vertex_count - v) *
+                                                        ids.key.vertex_curves);
+            } else {
+              vertex_id = 0.5f + 0.5f * basis.axis.y;
+            }
             for (int c = 0; c < prepared.vertex_count(); ++c) {
               const auto &curve = prepared.vertex_weave->curves[c];
               const auto result = curve.nearest(
@@ -3909,17 +3922,26 @@ private:
       } else if (prepared.output == KnotworkOutput::STRAND_ID ||
                  prepared.output == KnotworkOutput::TOPOLOGY_ID) {
         const auto &ids = *prepared.strand_ids;
-        const uint16_t raw =
-            near[i].strand < 0
-                ? ids.ring_ids[face_idx]
-                : ids.strand_ids[static_cast<size_t>(
-                                     table.face_he_offset[face_idx]) *
-                                     static_cast<size_t>(bands) +
-                                 static_cast<size_t>(near[i].strand)];
-        out_val = near[i].strand == VERTEX_STRAND
-                      ? vertex_id
-                      : hs::clamp(static_cast<float>(raw) * ids.inv_denom, 0.0f,
-                                  1.0f);
+        const auto &hit = near[i];
+        if (hit.strand == VERTEX_STRAND) {
+          out_val = prepared.output == KnotworkOutput::STRAND_ID
+                        ? (vertex_id + hit.side) * ids.inv_denom
+                        : vertex_id;
+        } else {
+          const uint16_t raw =
+              hit.strand == RING_STRAND
+                  ? (hit.side && prepared.output == KnotworkOutput::STRAND_ID
+                         ? ids.id_count -
+                               table.vertex_count * ids.key.vertex_curves -
+                               table.face_count + face_idx
+                         : ids.ring_ids[face_idx])
+                  : ids.strand_ids[static_cast<size_t>(
+                                       table.face_he_offset[face_idx]) *
+                                       static_cast<size_t>(bands) +
+                                   static_cast<size_t>(hit.strand)];
+          out_val =
+              hs::clamp(static_cast<float>(raw) * ids.inv_denom, 0.0f, 1.0f);
+        }
       } else if (prepared.output == KnotworkOutput::RIBBONS) {
         const float inv_outer_i =
             scale_i == 1.0f ? prepared.inv_outer
