@@ -464,6 +464,13 @@ inline void test_tiling_morph_retains_wide_index() {
   from.solid = 0;
   auto to = thin;
   to.solid = 31;
+  const auto resting = std::make_unique<Store>();
+  HS_EXPECT_TRUE(resting->refresh(to));
+  HS_EXPECT_TRUE(resting->refresh(from, to));
+  HS_EXPECT_EQ(resting->builds, 2u);
+  HS_EXPECT_FALSE(resting->edges_for(to.solid, thin_band).stored.edges.empty());
+  HS_EXPECT_FALSE(
+      resting->edges_for(from.solid, thin_band).stored.edges.empty());
   HS_EXPECT_TRUE(store->refresh(from, to));
   HS_EXPECT_FALSE(store->edges_for(from.solid, thin_band).stored.edges.empty());
   const auto incoming = store->edges_for(to.solid, thin_band).stored;

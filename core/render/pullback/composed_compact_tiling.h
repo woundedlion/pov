@@ -297,6 +297,10 @@ public:
     return true;
   }
 
+#if HS_ENABLE_TEST_HOOKS
+  unsigned builds = 0; ///< Number of geometry builds.
+#endif
+
   /** @brief Keeps both morph endpoints' geometry.
    * @param from Outgoing tiling parameters.
    * @param to Incoming tiling parameters; the pair must fit the block.
@@ -338,7 +342,16 @@ private:
     if (target < 0 && source >= 0 && serves(slots[source], to))
       target = source;
     bool rebuilt = false;
-    if (source < 0 || target < 0) {
+    if (source < 0 && target >= 0 &&
+        align(slots[target].geometry.bytes()) + least_bytes(from.solid) <=
+            block.size()) {
+      move(slots[target], 0);
+      const size_t offset = align(slots[target].geometry.bytes());
+      const EdgeEncoding records = fitting(from.solid, block.size() - offset);
+      source = 1 - target;
+      build(slots[source], from, narrow_for(from, records), records, offset);
+      rebuilt = true;
+    } else if (source < 0 || target < 0) {
       const int other = source < 0 ? 1 : 1 - source;
       size_t offset = 0;
       if (source >= 0) {
@@ -412,6 +425,9 @@ private:
 
   void build(Slot &slot, const Params &params, bool narrow,
              EdgeEncoding records, size_t offset) {
+#if HS_ENABLE_TEST_HOOKS
+    ++builds;
+#endif
     slot.solid = NO_SOLID;
     slot.offset = offset;
     slot.geometry = SphereTilingCompactStore::build(
