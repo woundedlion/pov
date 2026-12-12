@@ -8,7 +8,7 @@ set -uo pipefail
 # shellcheck source=tools/find_python.sh
 . "$(dirname "$0")/find_python.sh"
 P="$(dirname "$0")/profile_one.sh"
-PLAYLIST_DEF="$(dirname "$0")/../targets/Phantasm/phantasm_playlist.def"
+PLAYLIST_DEF="${HS_PROFILE_TREE:-$(dirname "$0")/..}/targets/Phantasm/phantasm_playlist.def"
 FAILED=()
 GROUP=${1:-}
 CAPTURE_BOOT_MARGIN_S=2

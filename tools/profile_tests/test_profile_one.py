@@ -109,6 +109,20 @@ class ProfileSweepTests(unittest.TestCase):
                     self.assertNotEqual(result.returncode, 0)
                     self.assertIn(effect, result.stderr)
 
+    def test_sweep_checks_the_target_checkout(self):
+        with tempfile.TemporaryDirectory() as directory:
+            playlist = Path("targets/Phantasm/phantasm_playlist.def")
+            target = Path(directory) / playlist
+            target.parent.mkdir(parents=True)
+            target.write_text((REPO / playlist).read_text(encoding="utf-8")
+                              + "show(OverrideFixture, 10)\\n", encoding="utf-8")
+            result = subprocess.run(
+                ["bash", (REPO / "tools/profile_sweep.sh").as_posix(), "check"],
+                env=dict(isolated_env(), HS_PROFILE_TREE=Path(directory).as_posix()),
+                capture_output=True, text=True)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("OverrideFixture", result.stderr)
+
     def test_roster_tool_failures_cannot_report_success(self):
         sweep = (REPO / "tools" / "profile_sweep.sh").as_posix()
         failing = '{ [ "$1" = --version ] || return 3; }'
