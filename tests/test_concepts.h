@@ -106,6 +106,17 @@ inline void test_functionref_function_pointer() {
   FunctionRef<int(int)> temporary =
       +[](int value) noexcept { return value + 4; };
   HS_EXPECT_EQ(temporary(5), 9);
+
+  auto pointer = &plus_two;
+  FunctionRef<long(int)> converted = pointer;
+  pointer = nullptr;
+  HS_EXPECT_EQ(converted(5), 7L);
+  FunctionRef<void(int)> discarded = pointer;
+  HS_EXPECT_FALSE(static_cast<bool>(discarded));
+  FunctionRef<long(int)> temporary_pointer = &plus_two;
+  HS_EXPECT_EQ(temporary_pointer(2), 4L);
+  StoredFunctionRef<void(int)> free_function = plus_two;
+  free_function(1);
 }
 
 /**

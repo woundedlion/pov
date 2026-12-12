@@ -67,13 +67,16 @@ public:
 
   /**
    * @brief Wraps a plain function pointer.
-   * @param func Function pointer with signature Ret(Args...); stored in ctx.
+   * @tparam Function Compatible function type.
+   * @param func Function pointer stored by value.
    * @details The function-pointer <-> void* round-trip is
    * conditionally-supported ([expr.reinterpret.cast]). A null `func` produces
    * an empty ref.
    */
-  FunctionRef(Ret (*func)(Args...)) noexcept
-      : ctx(reinterpret_cast<void *>(func)) {
+  template <typename Function = Ret(Args...)>
+    requires std::is_function_v<Function> &&
+             std::is_invocable_r_v<Ret, Function *, Args...>
+  FunctionRef(Function *func) noexcept : ctx(reinterpret_cast<void *>(func)) {
     static_assert(
         sizeof(func) == sizeof(void *),
         "FunctionRef requires function and object pointers to share a "
@@ -81,17 +84,13 @@ public:
     if (func == nullptr)
       return;
     thunk = [](void *ptr, Args &&...args) -> Ret {
-      return (reinterpret_cast<Ret (*)(Args...)>(ptr))(
-          std::forward<Args>(args)...);
+      auto function = reinterpret_cast<Function *>(ptr);
+      if constexpr (std::is_void_v<Ret>)
+        function(std::forward<Args>(args)...);
+      else
+        return function(std::forward<Args>(args)...);
     };
   }
-
-  /**
-   * @brief Stores a non-throwing function pointer by value.
-   * @param func Function to call; null yields an empty reference.
-   */
-  FunctionRef(Ret (*func)(Args...) noexcept) noexcept
-      : FunctionRef(static_cast<Ret (*)(Args...)>(func)) {}
 
   /**
    * @brief Wraps a non-const lvalue callable (functor or lambda).
@@ -101,6 +100,7 @@ public:
    */
   template <typename Callable>
     requires std::is_invocable_r_v<Ret, Callable &, Args...> &&
+             (!std::is_pointer_v<std::decay_t<Callable>>) &&
              (!std::is_base_of_v<FunctionRef, std::decay_t<Callable>>)
   FunctionRef(Callable &callable) noexcept : ctx(std::addressof(callable)) {
     thunk = [](void *ptr, Args &&...args) -> Ret {
@@ -124,6 +124,7 @@ public:
    */
   template <typename Callable>
     requires std::is_invocable_r_v<Ret, const Callable &, Args...> &&
+             (!std::is_pointer_v<std::decay_t<Callable>>) &&
              (!std::is_base_of_v<FunctionRef, std::decay_t<Callable>>)
   FunctionRef(const Callable &callable) noexcept
       : ctx(const_cast<void *>(
@@ -183,8 +184,7 @@ public:
             typename = std::enable_if_t<
                 !std::is_lvalue_reference_v<Callable> &&
                 !std::is_same_v<std::decay_t<Callable>, std::nullptr_t> &&
-                !(std::is_pointer_v<std::decay_t<Callable>> &&
-                  std::is_convertible_v<Callable, Ret (*)(Args...)>) &&
+                !std::is_pointer_v<std::decay_t<Callable>> &&
                 !std::is_same_v<std::decay_t<Callable>, StoredFunctionRef>>>
   StoredFunctionRef(Callable &&) = delete;
 };
