@@ -412,9 +412,6 @@ retain_octet_crossing(const OctetWalk4 &state, float sign,
     // neither can a farther class it would otherwise have beaten.
     if (bounds[c] > threshold)
       continue;
-    const float along =
-        state.components[pair.i] + sign * state.components[pair.j];
-    const float denominator_value = 1.0f - 0.5f * along * along;
     float across = residual[pair.i] - sign * residual[pair.j];
     // |across| <= 1, and ties round to even: -1, 0 or 1 as the
     // strict half-way comparisons give.
@@ -422,9 +419,12 @@ retain_octet_crossing(const OctetWalk4 &state, float sign,
     across -= shift;
     const float transverse =
         0.5f * (state.components[pair.i] - sign * state.components[pair.j]);
-    const float n = d4_class_numerator(
-        across, rk, rl, (shift != 0.0f) != odd, transverse,
-        state.components[pair.k], state.components[pair.l], denominator_value);
+    const float dk = state.components[pair.k];
+    const float dl = state.components[pair.l];
+    const float denominator_value =
+        2.0f * transverse * transverse + dk * dk + dl * dl;
+    const float n = d4_class_numerator(across, rk, rl, (shift != 0.0f) != odd,
+                                       transverse, dk, dl, denominator_value);
     if (n * denominator < numerator * denominator_value) {
       numerator = n;
       denominator = denominator_value;
@@ -454,16 +454,8 @@ template <size_t CLASSES>
 __attribute__((always_inline)) inline bool
 walk_octet_family(const OctetWalk4 &state, int flipped, float sign,
                   const std::array<OctetPair4, CLASSES> &pairs) {
-  // Only the largest-coordinate sum can be parallel in the canonical unit frame.
-  if constexpr (CLASSES == 1) {
-    const auto &pair = pairs[0];
-    const float along =
-        state.components[pair.i] + sign * state.components[pair.j];
-    const float denominator = 1.0f - 0.5f * along * along;
-    const bool owned = hs::positive_finite(denominator);
-    if (!owned)
-      return true;
-  }
+  // A parallel strut requires equal largest components and two zeros.
+  // Its canonical owner speed is then exactly zero.
   const float position = state.positions[flipped + 1];
   // Canonical owner speeds are non-negative.
   const float speed = state.speeds[flipped + 1];

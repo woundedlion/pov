@@ -708,6 +708,18 @@ inline double ray_strut_distance_squared(const StrutVector &q,
  * |normal . direction|.
  */
 inline void test_octet4_owned_struts_match_ray_line_oracle() {
+  {
+    constexpr float Q = .25f * SDF::OctetFramework4::HALF_CUBE;
+    const math::Vec4 near_parallel{{.70710683f, .70710683f, .0001f, .0001f}};
+    const SDF::OctetEvents4 events({}, {{Q, Q, 0, 0}}, near_parallel, {0, 1});
+    constexpr size_t XY_OWNER = 7;
+    HS_EXPECT_TRUE(events.active(XY_OWNER));
+    const auto hit = events.candidate(XY_OWNER);
+    HS_EXPECT_EQ(hit.t, 0.0f);
+    HS_EXPECT_EQ(hit.coverage, 1.0f);
+    HS_EXPECT_EQ(hit.feature, 1u);
+  }
+
   std::array<OracleStrut, 12> classes;
   uint32_t pair = 0;
   for (int i = 0; i < 4; ++i)

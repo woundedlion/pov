@@ -916,8 +916,10 @@ struct OctetEvents4 : PlaneStreams<8> {
     const auto add = [&](uint8_t family, uint8_t i, uint8_t j, uint8_t k,
                          uint8_t l, float s,
                          uint8_t feature) __attribute__((always_inline)) {
-      const float along = direction[i] + s * direction[j];
-      const float denominator = 1.0f - 0.5f * along * along;
+      const float transverse = 0.5f * (direction[i] - s * direction[j]);
+      const float denominator = 2.0f * transverse * transverse +
+                                direction[k] * direction[k] +
+                                direction[l] * direction[l];
       if (!(denominator > 0.0f))
         return;
       if (owner_of[family] == UNOWNED) {
@@ -927,7 +929,7 @@ struct OctetEvents4 : PlaneStreams<8> {
       auto &owner = owners[owner_of[family]];
       auto &strut = owner.classes[owner.count++];
       strut.sign = s;
-      strut.transverse = 0.5f * (direction[i] - s * direction[j]);
+      strut.transverse = transverse;
       strut.denominator = denominator;
       strut.dk = direction[k];
       strut.dl = direction[l];
