@@ -273,7 +273,14 @@ inline void case_sdf_line_from_scan_stored_negative_thickness() {
 inline void case_sdf_polyline_too_many_members() {
   SDF::PolylineMember mem{};
   SDF::Polyline<4> poly;
-  poly.finalize(&mem, static_cast<uint8_t>(opaque(5)));
+  poly.finalize(&mem, opaque(5));
+}
+
+/** @brief Polyline member counts must fit the stored byte. */
+inline void case_sdf_polyline_count_wrap() {
+  SDF::PolylineMember mem{};
+  SDF::Polyline<4> poly;
+  poly.finalize(&mem, opaque(256));
 }
 
 /**

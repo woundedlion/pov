@@ -858,6 +858,7 @@ template <size_t MAX_LINES> struct PolylineSweptProxy {
  * `aux` carries the winning member index as float (or -1 on miss).
  */
 template <size_t MAX_LINES> struct Polyline {
+  static_assert(MAX_LINES <= UINT8_MAX);
   static constexpr bool is_solid = false;       ///< Surface coverage.
   static constexpr size_t CAPACITY = MAX_LINES; ///< Member arc capacity.
 
@@ -873,11 +874,11 @@ template <size_t MAX_LINES> struct Polyline {
    * @param mems Pointer to @p n members in scratch or persistent storage.
    * @param n Number of members in [0, MAX_LINES].
    * @param hint_axis Optional enclosing cap axis (normalized internally). */
-  HS_HOT_FLASH_MEMBER void finalize(const PolylineMember *mems, uint8_t n,
+  HS_HOT_FLASH_MEMBER void finalize(const PolylineMember *mems, size_t n,
                                     const math::Vector *hint_axis = nullptr) {
     HS_CHECK(n <= MAX_LINES, "Polyline: member count exceeds MAX_LINES");
     members = mems;
-    count = n;
+    count = static_cast<uint8_t>(n);
     phi_min = math::PI_F;
     phi_max = 0.0f;
     has_bounding_cap = false;
