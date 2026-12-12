@@ -209,11 +209,14 @@ struct DwtStallBucket {
    *          tallied in `wrapped`.
    */
   void add(const DwtStallSample &start) {
+    const uint32_t end_cpi = dwt_cpi_counter();
+    const uint32_t end_lsu = dwt_lsu_counter();
+    const uint32_t end_exc = dwt_exc_counter();
     const uint32_t span = ARM_DWT_CYCCNT - start.cycles;
     cycles += span;
-    cpi += static_cast<uint8_t>(dwt_cpi_counter() - start.cpi);
-    lsu += static_cast<uint8_t>(dwt_lsu_counter() - start.lsu);
-    exc += static_cast<uint8_t>(dwt_exc_counter() - start.exc);
+    cpi += static_cast<uint8_t>(end_cpi - start.cpi);
+    lsu += static_cast<uint8_t>(end_lsu - start.lsu);
+    exc += static_cast<uint8_t>(end_exc - start.exc);
     if (span >= 256)
       ++wrapped;
     ++batches;
