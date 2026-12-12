@@ -206,7 +206,6 @@ struct BranchForest {
     const Scan::ColumnBasis *active_cb =
         (col_basis.azimuth || col_basis.birth > 0.0f) ? &col_basis
                                                       : canvas.column_basis();
-    const float sweep_pad = active_cb ? active_cb->sweep_arc : 0.0f;
 
     auto *members =
         scratch_a.get_arena().allocate_n<SDF::PolylineMember>(MAX_LINES);
@@ -271,6 +270,10 @@ struct BranchForest {
 
     const ClipRegion &cr = source_clip<W, H>(pipeline, canvas);
     const bool clip_active = !cr.is_full();
+    float sweep_pad = active_cb ? active_cb->sweep_arc : 0.0f;
+    if (clip_active && active_cb && active_cb->azimuth &&
+        (!orientation || Spacetime::flat_surface()))
+      sweep_pad += active_cb->drift.length();
     const int clip_y_lo = cr.render_y_start();
     const int clip_y_hi = cr.render_y_end() - 1;
 

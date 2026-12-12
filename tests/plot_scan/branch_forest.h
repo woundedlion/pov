@@ -1027,10 +1027,14 @@ inline void test_scan_branch_forest_group_invariants() {
                              float, uint8_t, float) {
       return Color4(Pixel(60000, 40000, 20000), 1.0f);
     };
-    const auto record = [&](int rows, auto &hits) {
+    const auto record = [&](int rows, auto &hits,
+                            const Scan::ColumnBasis *time = nullptr) {
       StubEffect effect(W, H);
       effect.set_clip(0, rows, 0, W);
       Canvas canvas(effect);
+      std::optional<Scan::ColumnBasisScope> installed;
+      if (time)
+        installed.emplace(canvas, *time);
       Scan::BranchScanDrawStats stats{};
       Scan::BranchForest::draw<W, H, Scan::BranchForest::DEFAULT_MAX_LINES>(
           *forest, hits, canvas, style, color_fn,
@@ -1047,6 +1051,22 @@ inline void test_scan_branch_forest_group_invariants() {
     HS_EXPECT_EQ(polar.total_plots, 0);
     HS_EXPECT_EQ(clipped.expanded_members, 0u);
     HS_EXPECT_GT(clipped.groups_culled, 0u);
+
+    Scan::ColumnBasisTable<W, H> table;
+    auto time = table.prepare(math::Quaternion(), math::Quaternion(), true);
+    constexpr int ROWS = H / 3;
+    int northern_hits = 0;
+    for (float turn : {-1.2f, 1.2f}) {
+      time.drift = math::Z_AXIS * turn;
+      branch_forest_detail::HitRecorder<W, H> all, band;
+      record(H, all, &time);
+      record(ROWS, band, &time);
+      for (int i = 0; i < ROWS * W; ++i) {
+        HS_EXPECT_EQ(band.counts[i], all.counts[i]);
+        northern_hits += all.counts[i];
+      }
+    }
+    HS_EXPECT_GT(northern_hits, 0);
   }
 
   // 1b) Sequential 2-run chain across its turn bisector: no pixel shaded twice.
