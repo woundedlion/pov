@@ -43,8 +43,8 @@ public:
   /**
    * @brief Chooses this wake's submit.
    * @param dark True when the wake must fail dark: no lock/identity, the epoch
-   *        construction window, no live effect, or the wire's build generation
-   *        is not yet live.
+   *        construction window, no live effect, or the effect for this board's
+   *        latest build request is not yet live.
    * @param render_column Canvas column the flywheel wants drawn, or < 0 when
    *        this wake repeats an already-rendered column.
    * @return The action to perform, then report back through settle().
@@ -182,7 +182,7 @@ concept WakeTick = requires(T t) {
   { t().adoption_flip } -> std::convertible_to<uint32_t>;
 };
 
-/** @brief Reads the build generation advertised on the sync wire. */
+/** @brief Reads this board's build-request generation. */
 template <class T>
 concept WakeWireGen = requires(T t) {
   { t() } -> std::convertible_to<uint32_t>;
@@ -226,7 +226,7 @@ struct AdvanceDisplay {
  * @details Every hook but advance is required; class template argument
  * deduction fails when one is omitted.
  * @tparam Tick Flywheel tick callable.
- * @tparam WireGen Wire-generation reader.
+ * @tparam WireGen Local build-request generation reader.
  * @tparam DriveSync Sync-pin driver.
  * @tparam CommitFailure Missed-commit handler.
  * @tparam SetEnvelope Output-envelope setter.
@@ -237,7 +237,7 @@ template <class Tick, class WireGen, class DriveSync, class CommitFailure,
           class SetEnvelope, class Submit, class Advance = AdvanceDisplay>
 struct WakeHooks {
   Tick tick;        ///< Claims pending sync input and advances the flywheel.
-  WireGen wire_gen; ///< Reads the generation advertised on the sync wire.
+  WireGen wire_gen; ///< Reads the local build-request generation.
   DriveSync drive_sync;         ///< Drives the sync pin to the requested level.
   CommitFailure commit_failure; ///< Handles a missed epoch commit deadline.
   SetEnvelope set_envelope; ///< Applies the current column's output envelope.

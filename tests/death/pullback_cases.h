@@ -25,7 +25,7 @@ inline void case_uncompiled_planar_source() {
   (void)selector.weights();
 }
 
-/** @brief Compiles an operator with an invalid memory layout.
+/** @brief Binds chain storage with an invalid block layout or capacity.
  * @param variant Layout defect to introduce. */
 inline void chain_invalid_layout(unsigned variant) {
   using namespace Pullback::Interp;
@@ -204,10 +204,10 @@ inline void case_chain_overaligned_block() { chain_invalid_layout(2); }
 /** @brief Chain binding rejects a zero-size parameter block. */
 inline void case_chain_zero_size() { chain_invalid_layout(3); }
 
-/** @brief Chain binding requires the parameter size to be a multiple of its alignment. */
+/** @brief Chain binding requires each block size to be a multiple of its alignment. */
 inline void case_chain_misaligned_size() { chain_invalid_layout(4); }
 
-/** @brief Chain binding rejects a parameter block larger than the bound storage. */
+/** @brief Chain binding rejects storage capacity outside the 32-bit offset range. */
 inline void case_chain_capacity_overflow() { chain_invalid_layout(5); }
 
 /** @brief A pullback projection requires a unit direction. */

@@ -136,9 +136,9 @@ class OrderedModulationKernel {
   };
   struct Source {
     union {
-      const Modulation::Prepared *value;
-      const int8_t *bytes;
-      const float *linear;
+      const Modulation::Prepared *value; ///< Prepared direct or table source.
+      const int8_t *bytes; ///< Signed or nonnegative byte cube data.
+      const float *linear; ///< Float cube data.
     };
     SourceKind kind;
     uint8_t peer;

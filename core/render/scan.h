@@ -6,7 +6,8 @@
 
 /**
  * @file scan.h
- * @brief The scanline rasterizer: umbrella over render/scan/.
+ * @brief Umbrella for scanline rasterization. Branch forests and radial star
+ * surfaces require branch_forest.h and radial_star_surface.h directly.
  */
 
 #include "core/render/scan/raster.h"

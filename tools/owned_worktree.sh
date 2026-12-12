@@ -1,4 +1,5 @@
 # shellcheck shell=bash
+# Print an absolute, normalized path. Accept paths that do not exist.
 checkout_path() {
   local path=$1
   [ -n "$path" ] || return 1
@@ -7,6 +8,10 @@ checkout_path() {
   fi
   realpath -m -- "$path"
 }
+# prepare_owned_worktree <repo> <target> <revision> <owner-file> <label>
+# Create a detached worktree with an owner marker in its Git directory.
+# Force-check out revision in an existing worktree only if the marker matches.
+# Use label to identify the caller in refusal messages.
 prepare_owned_worktree() {
   local repo=$1 target revision=$3 owner=$4 label=$5 admin common root entry registered=0
   target="$(checkout_path "$2")" || return 1

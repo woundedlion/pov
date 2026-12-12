@@ -342,9 +342,17 @@ Filigree cycles between Jade Weave and Ember Lattice. Both use a Direct Lens and
 
 </td></tr></table>
 
+<table border="0"><tr>
+<td width="300"><a href="https://woundedlion.github.io/daydream/?effect=Knotwork" target="_blank"><img src="screenshots/Knotwork.png" alt="Knotwork" width="280"></a></td>
+<td valign="top">
+
 ### Knotwork
 
 Interwoven spherical knotwork ribbons across Platonic and Archimedean solids. Five presets cycle across icosahedral gothic, truncated-octahedral islamic/gothic/girih counter-weaves, and an oscillating icosidodecahedral vertex-ring gothic weave, fading through black over 48 frames between presets.
+
+**Parameters**: rotate.Wander, rotate.Spin Speed, solid, ports, symmetry, curve, motif, profile, output, Weave Crossings, Seed, Line Thickness, Line Softness, Palette Chroma, Palette Mapping, Mapping Frequency, Mapping Phase, Phase Oscillation Depth, Phase Oscillation Speed, Brightness Bottom, Brightness Top, Opacity at Value 0, Opacity at Value 1, Palette Mode, Palette Type, Palette Harmony, Palette Lightness Curve, Palette Name, Palette Name B, Brightness Envelope, Palette Hue, Palette Spread, Palette Lightness, Palette Lightness Range, Palette Mutation, Gradient Start R, Gradient Start G, Gradient Start B, Gradient Middle R, Gradient Middle G, Gradient Middle B, Gradient End R, Gradient End G, Gradient End B
+
+</td></tr></table>
 
 <table border="0"><tr>
 <td width="300"><a href="https://woundedlion.github.io/daydream/?effect=Millefiori" target="_blank"><img src="screenshots/Millefiori.png" alt="Millefiori" width="280"></a></td>

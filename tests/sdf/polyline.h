@@ -4,7 +4,7 @@
  */
 #pragma once
 /** @file
- * @brief Property tests for SDF::Polyline and SDF::Line::from_scan_stored.
+ * @brief Property tests for SDF::Polyline, SDF::Line::from_scan_stored and 1 px stroke coverage.
  */
 
 #include <cmath>

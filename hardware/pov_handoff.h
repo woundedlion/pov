@@ -40,7 +40,7 @@ struct WakeInputs {
   bool dark = false;          /**< The sync layer wants black this wake. */
   bool flip = false;          /**< A display window opened this wake. */
   bool zero_crossing = false; /**< The opening flip crossed ZERO. */
-  uint32_t wire_gen = 0;      /**< Build generation advertised by the wire. */
+  uint32_t wire_gen = 0;      /**< This board's build-request generation. */
   uint32_t flip_count = 1;    /**< Accepted boundaries when a flip occurs. */
   uint32_t adoption_flip =
       1; /**< One-based index of the commit or join flip. */
@@ -168,8 +168,8 @@ public:
   /**
    * @brief Whether a pending snapshot may be committed at the epoch deadline.
    * @param p A snapshot from pending_acquire().
-   * @param wire_gen Generation advertised by the sync wire this tick.
-   * @return True iff the effect is present and its generation matches the wire.
+   * @param wire_gen Build-request generation from this board's SyncBoard::build_word().
+   * @return True when the pending effect matches the current build request.
    * @details The caller's HS_CHECK traps when effect init overruns its window.
    */
   bool committable(const Pending &p, uint32_t wire_gen) const {
@@ -179,10 +179,9 @@ public:
   /**
    * @brief Whether a pending snapshot may be adopted at a join boundary.
    * @param p A snapshot from pending_acquire().
-   * @param wire_gen Generation advertised by the sync wire this tick.
-   * @return True iff the effect is present, not already consumed, and still
-   *         matches the wire's advertised generation.
-   * @details A visibility lag that fails the wire match simply joins one grid
+   * @param wire_gen Build-request generation from this board's SyncBoard::build_word().
+   * @return True when an unconsumed pending effect matches the current build request.
+   * @details A visibility lag that fails the generation check delays join one grid
    *          step later — join is conditional where commit traps.
    */
   bool joinable(const Pending &p, uint32_t wire_gen) const {
@@ -210,7 +209,7 @@ public:
 
   /**
    * @brief Runs the whole ISR-side handoff sequence for one flywheel wake.
-   * @param in This wake's sync-layer decisions and the wire's build generation.
+   * @param in This wake's sync-layer decisions and local build-request generation.
    * @return The post-adopt live pointer plus the caller's remaining duties.
    * @details The step order is the contract: the teardown handshake runs before
    * the adopt, so a same-wake adopt cannot have its pointer dropped from under

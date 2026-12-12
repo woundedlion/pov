@@ -617,7 +617,7 @@ struct SampleSphericalKnotwork : ValueStateModel<SphericalKnotworkState> {
   using Params = Source::SphericalKnotworkSourceParams;
   using Prepared = Pattern::SphereKnotwork::Prepared;
 
-  /** @brief Preserves cached crossing orders and grids across workbench edits.
+  /** @brief Leaves the clone's caches empty until its next prepare.
    * @return Status::OK. */
   static Status migrate(State &, const State &, InstanceId) {
     return Status::OK;

@@ -6,7 +6,8 @@
 
 /**
  * @file plot.h
- * @brief The curve rasterizer: umbrella over render/plot/.
+ * @brief Umbrella for curve rasterization. Contour stacks require their
+ * direct headers, flat_contour_stack.h and timed_contour_stack.h.
  */
 
 #include "core/render/plot/column_walk.h"

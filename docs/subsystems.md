@@ -123,14 +123,14 @@ as `Scan::VolumeColumns` for placed volume scans.
 
 Each rasterizer family populates the Fragment registers with a consistent convention. Shaders can rely on these semantics:
 
-**SDF Scanline Path** (`Scan::Ring`, `Scan::Star`, `Scan::PlanarPolygon`, `Scan::SphericalPolygon`, `Scan::Flower`, `Scan::Line`, `Scan::Mesh`):
+**SDF Scanline Path** (`Scan::Ring`, `Scan::DistortedRing`, `Scan::Star`, `Scan::PlanarPolygon`, `Scan::SphericalPolygon`, `Scan::Flower`, `Scan::Line`, `Scan::Mesh`, `Scan::BranchForest`):
 
 | Register | Source | Meaning |
 |---|---|---|
 | `v0` | `DistanceResult.t` | `Render::Ring` progress (0–1) for `Scan::Ring` and `Scan::DistortedRing`; `Render::Star` corner progress (corner-frame azimuth in turns from the first tip) for `Scan::Star`; normalized radial position for `Scan::PlanarPolygon`, `Scan::SphericalPolygon` and `Scan::Flower` (polar angle over the shape radius, so it passes 1 outside the body); unused (0) for `Scan::Line` and `Scan::Mesh` faces |
 | `v1` | `DistanceResult.raw_dist` | Producer-specific: unsigned centerline/arc distance for rings and lines, polar angle for polygons and stars, or antipode scan distance for flowers; `Scan::Mesh` faces carry the signed edge distance instead — negative inside the face, in gnomonic plane units on a small (`linear_dist`) face and in radians on a large one — which `fragment_edge_dist()` turns into normalized inward depth as `-v1 / size` |
 | `v2` | Set by rasterizer | Stroke AA coverage (0–1, also applied by Scan at plot time), 0 for solid shapes, or face index for `Scan::Mesh` (but see the per-face setup note below) |
-| `v3` | `DistanceResult.aux` | Auxiliary pass-through register; every current producer writes 0 |
+| `v3` | `DistanceResult.aux` | Auxiliary pass-through register. `SDF::Polyline` (`Scan::BranchForest`) writes the winning member index, or −1 on a miss. Other producers write 0. |
 | `size` | `DistanceResult.size` | Stroke half-width for stroke shapes, or radius or apothem for filled shapes (mesh `Face` floors it at 0.25× the face circumradius, so on a sliver face — whose true inradius approaches zero — the reported size overstates it without bound) |
 
 With a per-face setup callback, `Scan::Mesh::draw_specialized` runs its minimal-fragment loop: only `v1` is refreshed per pixel. `age` is an in/out register carried forward unless refreshed. Other fragment inputs are unavailable and are poisoned with NaN in debug builds; shaders must not read `v2` or `size` through `mesh_face_index()` or `fragment_edge_dist()`. The face index and face size reach the shader through the setup callback instead. `Scan::Mesh::draw` does not accept this callback.
@@ -142,7 +142,7 @@ struct DistanceResult {
   float dist;        // Signed distance (negative = inside)
   float t;           // Per-shape register; see the producer table
   float raw_dist;    // Per-shape register (signed for mesh faces)
-  float aux;         // Auxiliary (0 for every current producer)
+  float aux;         // Polyline member index (−1 on a miss), otherwise 0
   float size = 1.0f; // Size metric
 };
 ```
@@ -1946,9 +1946,12 @@ plot, scan, and pullback paths. They do not own a canvas or effect lifecycle.
 | `core/math/spherical.h` | Canonical axes, sphere generators, tangent frames and bases, and parallel transport. |
 | `core/math/projections.h` | Bonne, Peirce quincuncial, Airocean, folded sinusoidal, and equirectangular sphere-to-plane kernels. |
 | `core/math/polyhedral_atlas.h` | Central projection onto a convex solid's faces, laid out as separate tiles. |
+| `core/math/cube_projection.h` | Raw and equiangular cube-face coordinates, cell grids, and D4 folding. |
+| `core/math/reflection_group.h`, `core/math/dodecahedral_group_tables.h` | Reflection-group closure and chamber mirrors, with generated dodecahedral matrices and transitions. |
+| `core/math/tangent_field.h`, `core/math/tangent_field_constants.h` | Polynomial tangent fields and conformal generators with generated bounds. |
 | `core/math/stereographic.h`, `core/math/mobius.h`, `core/math/lenses.h` | Stereographic projections, fractional-linear transforms, and sphere-domain lens kernels. |
 | `core/math/rotate.h`, `core/math/projection_patterns.h` | Angle wrapping, canvas-to-sphere projection, and shared projected-pattern coordinates. |
-| `core/math/noise_field.h`, `core/math/spherical_field.h`, `core/math/spherical_harmonics.h` | Noise sampling, spherical fields, and harmonic evaluation. |
+| `core/math/noise_field.h`, `core/math/noise_basis.h`, `core/math/spherical_field.h`, `core/math/spherical_harmonics.h` | Noise sampling and basis selection, spherical fields, and harmonic evaluation. |
 | `core/math/easing.h`, `core/math/waves.h`, `core/math/interpolate.h` | Scalar easing curves, periodic waves, and interpolation helpers. |
 
 Projection results carry their coordinate and validity contracts in the headers.
