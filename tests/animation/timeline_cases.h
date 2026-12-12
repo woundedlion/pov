@@ -18,6 +18,32 @@ namespace hs_test::animation_tests {
 
 // Timeline scheduling, cancellation and storage lifecycle.
 
+/** @brief Callback edits to an event gate apply to both rotation passes next frame. */
+inline void test_timeline_pause_changes_during_dispatch() {
+  for (const bool HOLD : {false, true}) {
+    math::Orientation<16> o;
+    bool paused = false;
+    Timeline tl;
+    tl.add(0, Animation::PeriodicTimer(2, [&](Canvas &) { paused = !paused; },
+                                       {.repeat = false}));
+    tl.add_pausable(0,
+                    Animation::Rotation<96, 16>(o, math::Z_AXIS, math::PI_F, 10,
+                                                math::ease_linear),
+                    &paused);
+    tl.step(fake_canvas());
+    HS_EXPECT_GT(o.length(), 1);
+    const float start = o.orient(math::X_AXIS, 0).x;
+    const float end = o.orient(math::X_AXIS, o.length() - 1).x;
+    HS_EXPECT_GT(start - end, 0.01f);
+    paused = HOLD;
+    tl.step(fake_canvas());
+    HS_EXPECT_EQ(paused, !HOLD);
+    HS_EXPECT_NEAR(o.orient(math::X_AXIS, 0).x, HOLD ? start : end, 1e-5f);
+    tl.step(fake_canvas());
+    HS_EXPECT_NEAR(o.orient(math::X_AXIS, 0).x, end, 1e-5f);
+  }
+}
+
 /** @brief A one-shot rotation keeps its final blur for one frame, then collapses it. */
 inline void test_timeline_one_shot_rotation_collapses_final_history() {
   for (const bool PAUSE_AFTER_COMPLETION : {false, true}) {

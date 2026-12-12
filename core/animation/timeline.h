@@ -38,8 +38,9 @@ struct TimelineEvent {
   bool pinned = false;
   bool completed = false; /**< Final orientation history awaits collapse. */
   bool retired = false;   /**< Live animation's lifetime owner has retired. */
-  const bool *paused = nullptr; /**< Optional event-level pause gate. */
-  const void *owner = nullptr;  /**< Optional lifetime owner. */
+  bool paused_this_frame = false; /**< Sampled before callbacks run. */
+  const bool *paused = nullptr;   /**< Optional event-level pause gate. */
+  const void *owner = nullptr;    /**< Optional lifetime owner. */
   alignas(std::max_align_t) uint8_t storage[MAX_ANIM_SIZE]; /**< Inline
                                   type-erased animation storage. */
 
@@ -262,7 +263,7 @@ public:
    * @param paused Pause flag that must outlive the event.
    * @return Reference to the Timeline object.
    * @note Unlike an animation's own `paused` gate, this also freezes a pending
-   * start delay.
+   * start delay. Callback changes to this gate apply on the next step.
    */
   template <typename A>
   Timeline &add_pausable(int in_frames, A animation, const bool *paused) {
@@ -450,7 +451,9 @@ public:
     const void *collapsed_ids[MAX_COLLAPSE_IDS];
     int collapsed_cnt = 0;
     for (int i = 0; i < active_cnt; ++i) {
-      const void *id = event_orientation_id(global_timeline_events[i]);
+      auto &event = global_timeline_events[i];
+      event.paused_this_frame = !event.completed && event_paused(event);
+      const void *id = event_orientation_id(event);
       if (!id)
         continue;
       bool already_collapsed = false;
@@ -495,7 +498,7 @@ public:
         continue;
       }
 
-      if (event_paused(e)) {
+      if (e.paused_this_frame) {
         const bool started = e.remaining_delay <= 1;
         if (started) {
           e.remaining_delay = 0;
@@ -614,9 +617,9 @@ private:
     if (event.retired)
       return nullptr;
     IAnimation *anim = event.animation();
-    if (!anim ||
-        (!event.completed && (event.remaining_delay > 1 ||
-                              (event_paused(event) && !anim->is_canceled()))))
+    if (!anim || (!event.completed &&
+                  (event.remaining_delay > 1 ||
+                   (event.paused_this_frame && !anim->is_canceled()))))
       return nullptr;
     return anim->orientation_id();
   }

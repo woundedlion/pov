@@ -86,6 +86,7 @@ inline int run_animation_tests() {
   HS_RUN(test_rotation_applies_final_frame_residual);
   HS_RUN(test_rotation_and_motion_local_world_composition);
   HS_RUN(test_timeline_shared_orientation_composes_motion_blur);
+  HS_RUN(test_timeline_pause_changes_during_dispatch);
   HS_RUN(test_timeline_one_shot_rotation_collapses_final_history);
   HS_RUN(test_timeline_completed_rotation_compaction_and_owner_cancel);
   HS_RUN(test_timeline_repeating_rotation_callback_retires_once);
