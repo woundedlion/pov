@@ -705,6 +705,12 @@ inline void test_column_basis_crossing_orientation() {
   const float tangent = sqrtf(0.75f);
   float fraction;
   for (float sign : {-1.0f, 1.0f}) {
+    const auto end = math::Z_AXIS * sign;
+    HS_EXPECT_TRUE(Plot::column_edge_crossing(
+        math::X_AXIS, end, math::X_AXIS, math::PI_F * 0.5f, end, fraction));
+    HS_EXPECT_EQ(fraction, 0.0f);
+    HS_EXPECT_FALSE(Plot::column_edge_crossing(
+        -math::X_AXIS, end, math::X_AXIS, math::PI_F * 0.5f, end, fraction));
     HS_EXPECT(Plot::column_basis_crossing(-sign * 0.5f, sign * 0.5f,
                                           sign * tangent, tangent, 0.5f,
                                           3.0f / math::PI_F, fraction),

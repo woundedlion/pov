@@ -106,14 +106,12 @@ column_basis_crossing(float start_side, float end_side, float tangent_side,
                       float inverse_length, float &fraction) {
   if (start_side * end_side > 0.0f || fabsf(start_side - end_side) < 1e-9f)
     return false;
-  float angle = math::precise_atan2(-start_side, tangent_side);
+  const bool reverse = start_side > end_side;
   const float forward = tangent_side * start_along - start_side * tangent_along;
-  if (angle < 0.0f) {
-    angle += math::PI_F;
-    if (forward > 0.0f)
-      return false;
-  } else if (forward < 0.0f)
+  if (reverse ? forward > 0.0f : forward < 0.0f)
     return false;
+  const float angle = math::precise_atan2(
+      fabsf(start_side), reverse ? -tangent_side : tangent_side);
   fraction = hs::clamp(angle * inverse_length, 0.0f, 1.0f);
   return true;
 }
