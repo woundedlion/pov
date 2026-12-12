@@ -4306,7 +4306,6 @@ private:
         const float rem_after = tip.target_split_arc - tip.arc_since_split;
         if (appended && params.fork_depth > 0u && params.midpoint_fork > 0.0f &&
             tip.fork_order < params.fork_depth &&
-            tip.hop_count >= BRANCH_SIDE_SHOOT_HOP_PERIOD - 1u &&
             (tip.hop_count % BRANCH_SIDE_SHOOT_HOP_PERIOD) ==
                 BRANCH_SIDE_SHOOT_HOP_PERIOD - 1u &&
             rem_after > BRANCH_MAX_ARC_STEP * 4.0f) {

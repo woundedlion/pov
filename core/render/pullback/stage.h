@@ -173,6 +173,12 @@ __attribute__((always_inline)) inline FieldT coverage(const FieldT &input,
 
 namespace Detail {
 
+/// Carrier selected by a spherical source policy's layered sampling contract.
+template <typename Policy>
+using SphereSampleCarrier = std::conditional_t<requires {
+  requires Policy::LAYERED;
+}, LayeredFieldSample, FieldSample>;
+
 /**
  * @brief Whether @p Policy has the warp `apply(coords, provenance, frame)`
  *        signature for @p FrameState, taking its prepared state when it
@@ -838,17 +844,13 @@ private:
  * @tparam SourcePolicyT Source policy over SphereSample.
  */
 template <typename SourcePolicyT>
-    struct SampleSphere : Contract < SampleSphere<SourcePolicyT>,
-    SphereSample, std::conditional_t < requires {
-  requires SourcePolicyT::LAYERED;
-}, LayeredFieldSample, FieldSample >>,
-    Detail::PreparedStage<SampleSphere<SourcePolicyT>> {
+struct SampleSphere : Contract<SampleSphere<SourcePolicyT>, SphereSample,
+                               Detail::SphereSampleCarrier<SourcePolicyT>>,
+                      Detail::PreparedStage<SampleSphere<SourcePolicyT>> {
   using Policies = std::tuple<SourcePolicyT>; ///< Policies the stage binds.
   using SourcePolicy = SourcePolicyT;         ///< The scalar source policy.
-  /** Carrier type emitted by this stage (`LayeredFieldSample` or `FieldSample`). */
-  using OutputCarrier = std::conditional_t<requires {
-    requires SourcePolicyT::LAYERED;
-  }, LayeredFieldSample, FieldSample>;
+  using OutputCarrier =
+      Detail::SphereSampleCarrier<SourcePolicyT>; ///< Emitted field carrier.
 
   /**
    * @brief Whether `SourcePolicyT::sample` is callable on a SphereSample under
@@ -872,8 +874,8 @@ template <typename SourcePolicyT>
    * @return Sampled field and coverage.
    */
   template <typename Binding>
-  __attribute__((always_inline)) static OutputCarrier run(
-      const SphereSample &input, const typename Binding::FrameState &frame,
+  __attribute__((always_inline)) static OutputCarrier
+  run(const SphereSample &input, const typename Binding::FrameState &frame,
       const Detail::PolicyPrepared<SourcePolicyT, typename Binding::FrameState>
           &prepared) {
     using Instrumentation = typename Binding::Instrumentation;
