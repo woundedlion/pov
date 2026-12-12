@@ -436,18 +436,16 @@ HS_FLASH_MEMBER MotionPlan plan_motion(const Canvas &canvas,
     const float c = math::dot(start, end);
     min_cos = fminf(min_cos, c);
     float reach = model_arc;
-    if (c < held_cos) {
+    // A deformed endpoint can sit outside the band crossed by its model path.
+    if (band_count != 0) {
+      const math::Vector model = camera(path.at(i, end_moment));
       for (int b = 0; b < band_count; ++b)
-        if (bands[b].holds(end))
+        if (bands[b].holds(model) || bands[b].holds(end))
           reach += bands[b].step;
-    } else {
-      // A deformed endpoint can sit outside the band crossed by its model path.
-      if (band_count != 0) {
-        const math::Vector model = camera(path.at(i, end_moment));
-        for (int b = 0; b < band_count; ++b)
-          if (bands[b].holds(model) || bands[b].holds(end))
-            reach += bands[b].step;
-      }
+      if (c < held_cos)
+        reach = fmaxf(reach, cosine_arc(c));
+    }
+    if (c >= held_cos) {
       if (reach == model_arc || reach <= HELD_VERTEX_ARC<W>) {
         plan.moving[i] = 0;
         continue;

@@ -372,6 +372,36 @@ inline void test_ripple_interior_motion_plan() {
   });
 }
 
+/** @brief A displaced crest retains the reach of its narrow source band. */
+inline void test_ripple_displaced_motion_plan() {
+  constexpr int W = 288, H = 144;
+  auto pool = make_ripple_pool(0.06f, 0.02f);
+  pool.wave.previous_amplitude = 0.0f;
+  pool.wave.previous_phase = pool.wave.phase = 1.0f;
+  pool.wave.sync();
+  const math::Vector source[] = {
+      {sinf(1.0f) * cosf(0.6f), cosf(1.0f), sinf(1.0f) * sinf(0.6f)},
+      {sinf(1.05f) * cosf(0.65f), cosf(1.05f), sinf(1.05f) * sinf(0.65f)},
+      {sinf(0.95f) * cosf(0.7f), cosf(0.95f), sinf(0.95f) * sinf(0.7f)}};
+  ScratchScope scope_a(scratch_arena_a), scope_b(scratch_arena_b);
+  MeshState mesh;
+  build_single_face(mesh, 3, [&](size_t i) {
+    return ripple_params_transform(source[i], pool.wave);
+  });
+  const Scan::ModelPath path{source};
+  const float bound = Scan::motion_bound(path, 3, pool);
+  const auto arc = hs_test::chord_angle_between(mesh.vertices[0], source[0]);
+  HS_EXPECT_GT(arc, pool.wave.thickness);
+  render_window_frame<W, H>(0, W, [&](Pipeline<W, H> &, Canvas &canvas) {
+    const auto plan = Scan::plan_motion<W>(canvas, mesh, path, bound, pool,
+                                           Scan::EndpointCamera::none(),
+                                           scratch_arena_b, scratch_arena_a);
+    HS_EXPECT_TRUE(plan.active);
+    if (plan.active)
+      HS_EXPECT_GE(Scan::vertex_reach(plan.moving[0]), arc);
+  });
+}
+
 /** @brief Equal endpoint captures can hide a crest inside overlapping bands. */
 inline void test_ripple_overlapping_motion_plan() {
   constexpr int W = 288, H = 144;
