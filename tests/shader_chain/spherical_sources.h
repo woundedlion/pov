@@ -2238,52 +2238,61 @@ inline void test_shader_chain_knotwork_port_coverage() {
   auto state = std::make_unique<Model::State>();
   Model::Params p;
   p.solid = static_cast<uint8_t>(KnotworkSolid::DODECAHEDRON);
-  p.ports = static_cast<uint8_t>(KnotworkPorts::TWO);
-  p.motif = static_cast<uint8_t>(KnotworkMotif::TRISKELE);
-  p.curve = static_cast<uint8_t>(KnotworkCurve::SPIRAL);
-  p.weave = 0.687134f;
-  p.line_thickness = 0.07178f;
-  p.line_softness = 0.25f;
-  const auto view = Model::prepare({}, p, *state);
-  const auto &table = *view.table;
-  const auto &face = table.faces[0];
-  const auto &polygon = (*table.polygons)[face.sides - MIN_POLYGON_SIDES];
-  const auto &weave = *view.weaves[view.face_weave[0]];
-  const auto &line = weave.canonical[0];
-  const auto chord = [&](int i, int step, int edge) {
-    const auto a = line.points[i], b = line.points[i + step];
-    const auto n = polygon.normals[edge];
-    return FacePoint2D{(b.x - a.x) * n.x + (b.y - a.y) * n.y,
-                       (b.x - a.x) * n.y - (b.y - a.y) * n.x};
-  };
-  const auto start = chord(0, 1, 0);
-  const auto end = chord(line.segments, -1, weave.shape.skip_for(0));
-  HS_EXPECT_NEAR(start.x, end.x, 1.0e-6f);
-  HS_EXPECT_NEAR(start.y, end.y, 1.0e-6f);
-  HS_EXPECT_GT(fabsf(start.y), 0.05f);
+  for (const auto ports : {KnotworkPorts::TWO, KnotworkPorts::SIX}) {
+    const bool basket = ports == KnotworkPorts::SIX;
+    HS_CONTEXT(basket ? "basketry" : "triskele");
+    p.ports = static_cast<uint8_t>(ports);
+    p.motif = static_cast<uint8_t>(basket ? KnotworkMotif::BASKETRY
+                                          : KnotworkMotif::TRISKELE);
+    p.curve = static_cast<uint8_t>(KnotworkCurve::SPIRAL);
+    p.weave = 0.687134f;
+    p.line_thickness = 0.07178f;
+    p.line_softness = 0.25f;
+    const auto view = Model::prepare({}, p, *state);
+    const auto &table = *view.table;
+    const auto &face = table.faces[0];
+    const auto &polygon = (*table.polygons)[face.sides - MIN_POLYGON_SIDES];
+    const auto &weave = *view.weaves[view.face_weave[0]];
 
-  const auto *grid = view.grids[view.face_weave[0]];
-  HS_EXPECT_TRUE(grid && grid->grid_valid);
-  auto scan = view;
-  scan.grids = {};
-  for (int edge = 0; edge < face.sides; ++edge) {
-    const auto a = polygon.vertices[edge], b = polygon.vertices[edge + 1];
-    const auto n = polygon.normals[edge];
-    const auto coverage = [&](const auto &prepared, float u, float h) {
-      const FacePoint2D q{a.x + u * (b.x - a.x) + h * n.x,
-                          a.y + u * (b.y - a.y) + h * n.y};
-      return SphereKnotwork::sample(knotwork_face_ray(face, q), prepared)
-          .coverage;
+    const auto chord = [&](const auto &line, int i, int step, int edge) {
+      const auto a = line.points[i], b = line.points[i + step];
+      const auto n = polygon.normals[edge];
+      return FacePoint2D{(b.x - a.x) * n.x + (b.y - a.y) * n.y,
+                         (b.x - a.x) * n.y - (b.y - a.y) * n.x};
     };
-    // The outer shoulder used to drop from 61% to 5% across this edge.
-    constexpr float eps = 1.0e-5f;
-    HS_EXPECT_GT(coverage(view, 0.395f, -eps), 0.2f);
-    for (int i = 20; i <= 180; ++i) {
-      const float u = static_cast<float>(i) / 200.0f;
-      const float inside = coverage(view, u, eps);
-      HS_EXPECT_NEAR(inside, coverage(view, u, -eps), 0.002f);
-      HS_EXPECT_NEAR(inside, coverage(scan, u, eps), 0.0001f);
-      HS_EXPECT_NEAR(inside, coverage(scan, u, -eps), 0.002f);
+    const auto start = chord(weave.canonical[0], 0, 1, 0);
+    const int incoming = weave.shape.bands - 1;
+    const auto &line = weave.canonical[incoming];
+    const auto end =
+        chord(line, line.segments, -1, weave.shape.skip_for(incoming));
+    HS_EXPECT_NEAR(start.x, end.x, 1.0e-6f);
+    HS_EXPECT_NEAR(start.y, end.y, 1.0e-6f);
+    HS_EXPECT_GT(fabsf(start.y), 0.05f);
+
+    const auto *grid = view.grids[view.face_weave[0]];
+    HS_EXPECT_TRUE(grid && grid->grid_valid);
+    auto scan = view;
+    scan.grids = {};
+    for (int edge = 0; edge < face.sides; ++edge) {
+      const auto a = polygon.vertices[edge], b = polygon.vertices[edge + 1];
+      const auto n = polygon.normals[edge];
+      const auto coverage = [&](const auto &prepared, float u, float h) {
+        const FacePoint2D q{a.x + u * (b.x - a.x) + h * n.x,
+                            a.y + u * (b.y - a.y) + h * n.y};
+        return SphereKnotwork::sample(knotwork_face_ray(face, q), prepared)
+            .coverage;
+      };
+      // The outer shoulder used to drop from 61% to 5% across this edge.
+      constexpr float eps = 1.0e-5f;
+      if (!basket)
+        HS_EXPECT_GT(coverage(view, 0.395f, -eps), 0.2f);
+      for (int i = 20; i <= 180; ++i) {
+        const float u = static_cast<float>(i) / 200.0f;
+        const float inside = coverage(view, u, eps);
+        HS_EXPECT_NEAR(inside, coverage(view, u, -eps), 0.002f);
+        HS_EXPECT_NEAR(inside, coverage(scan, u, eps), 0.0001f);
+        HS_EXPECT_NEAR(inside, coverage(scan, u, -eps), 0.002f);
+      }
     }
   }
 }

@@ -1319,8 +1319,10 @@ struct FaceWeave {
   }
 
   /** @brief Join each pair of routed ports with a common tangent.
-   * @param polygon Regular face containing the relaxed centerlines. */
-  HS_FLASH_MEMBER void smooth_ports(const PolygonGeometry &polygon) {
+   * @param polygon Regular face containing the relaxed centerlines.
+   * @param clearance Room for a ribbon along unrelated edges. */
+  HS_FLASH_MEMBER void smooth_ports(const PolygonGeometry &polygon,
+                                    float clearance) {
     // Subdivide the cubic Bezier at 2/3. Retain its first handle and
     // split point so the three available segments reproduce the port tangent.
     const auto round_end = [](FacePoint2D *p, int step, FacePoint2D tangent) {
@@ -1345,7 +1347,13 @@ struct FaceWeave {
       const auto u = local(a[0], a[1], n), v = local(z[0], z[-1], m);
       // Unfold the other face at the port. Its edge direction and inward
       // normal both reverse, so the two inward chords have the same sign.
-      const float depth = 0.5f * (u.x + v.x), along = 0.5f * (u.y + v.y);
+      // Keep both handles clear of the next edge. The nearer corner is
+      // the same distance from the two mirrored ports.
+      const float room =
+          static_cast<float>(b + 1) / static_cast<float>(2 * shape.bands + 1);
+      const float limit = fmaxf(0.0f, room - clearance);
+      const float depth = fmaxf(1.5f * clearance, 0.5f * (u.x + v.x));
+      const float along = hs::clamp(0.5f * (u.y + v.y), -limit, limit);
       round_end(a, 1, {depth * n.x + along * n.y, depth * n.y - along * n.x});
       round_end(z, -1, {depth * m.x + along * m.y, depth * m.y - along * m.x});
     }
@@ -1378,7 +1386,10 @@ struct FaceWeave {
     const float z_scale = eff_r * 1.15f;
     const float max_disp = fmaxf(0.06f, outer * 1.8f);
     const float max_disp_sq = max_disp * max_disp;
-    const float edge_limit = -(polygon.inradius - eff_r * 0.6f);
+    const float clearance = shape.deformed()
+                                ? fminf(1.12f * outer, 0.35f * polygon.inradius)
+                                : eff_r * 0.6f;
+    const float edge_limit = clearance - polygon.inradius;
     const int nseg = canonical[0].segments;
     const int total_strands = shape.sides * shape.bands;
     const float inv_nseg = 1.0f / static_cast<float>(nseg);
@@ -1524,7 +1535,7 @@ struct FaceWeave {
       for (int b = 0; b < shape.bands; ++b)
         canonical[b] = next_canon[b];
       if (iter + 1 == iterations && shape.deformed())
-        smooth_ports(polygon);
+        smooth_ports(polygon, clearance);
       fill_centerlines(polygon, *lines);
       bake_z_from_lines(*lines, polygon);
     }
