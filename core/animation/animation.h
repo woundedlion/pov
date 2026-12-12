@@ -169,15 +169,19 @@ public:
   /**
    * @brief Executes the completion callback, consuming it on cancellation.
    */
-  void post_callback() override {
+  void post_callback() override { dispatch_post(false); }
+
+protected:
+  /** @brief Invokes the completion callback and consumes terminal timer cycles.
+   * @param timer_cycle True for direct dispatch by a repeating timer. */
+  void dispatch_post(bool timer_cycle) {
     if (post) {
       post();
-      if (canceled)
+      if (canceled || (timer_cycle && !repeat))
         post = nullptr;
     }
   }
 
-protected:
   /**
    * @brief Constructor for the shared animation state.
    * @param duration Total number of frames the animation should run (-1 for

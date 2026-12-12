@@ -113,6 +113,7 @@ inline int run_animation_tests() {
   HS_RUN(test_timeline_overlapping_midstep_compaction);
   HS_RUN(test_repeating_timer_fires_then_each_cycle);
   HS_RUN(test_repeating_timer_canceled_in_callback_fires_then_once);
+  HS_RUN(test_timer_then_self_finish_completes_once);
   HS_RUN(test_timer_then_self_cancellation_completes_once);
   HS_RUN(test_timeline_clear_destroys_events_keeping_frame);
   HS_RUN(test_timeline_clear_canceled_pin);

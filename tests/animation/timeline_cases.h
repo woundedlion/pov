@@ -806,6 +806,25 @@ inline void test_repeating_timer_canceled_in_callback_fires_then_once() {
   HS_EXPECT_EQ(hs::random()(), expected_rng());
 }
 
+/** @brief A repeating timer may finish during its own completion callback. */
+inline void test_timer_then_self_finish_completes_once() {
+  struct EndingTimer : Animation::PeriodicTimer {
+    EndingTimer()
+        : Animation::PeriodicTimer(1, [](Canvas &) {}, {.repeat = true}) {}
+    void finish_now() { finish(); }
+  };
+  Timeline tl;
+  int completions = 0;
+  auto *timer = tl.add_get(0, EndingTimer{}, Timeline::Pin::UNPINNED);
+  timer->then([&] {
+    ++completions;
+    timer->finish_now();
+  });
+  tl.step(fake_canvas());
+  HS_EXPECT_EQ(completions, 1);
+  HS_EXPECT_EQ(tl.event_count(), 0);
+}
+
 /** @brief Verifies cancellation within a timer's completion callback does not re-enter it. */
 inline void test_timer_then_self_cancellation_completes_once() {
   for (bool random : {false, true}) {
