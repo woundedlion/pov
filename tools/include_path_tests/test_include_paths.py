@@ -48,6 +48,21 @@ class IncludePathsTests(unittest.TestCase):
         self.assertEqual(include_paths.check_includes(self.root, self.files), [
             'core/math/vector.h:1: forbidden include "effects/sample.h" from core/'])
 
+    def test_continued_includes_and_comments_keep_physical_lines(self):
+        source, target = self.files
+        (self.root / target).write_bytes(b"")
+        for newline in (b"\n", b"\r\n"):
+            with self.subTest(newline=newline):
+                data = newline.join([b"// ignored \\", b'#include "effects/sample.h"',
+                                     b"#include \\", b'"effects/sample.h"',
+                                     b'#include "effects/sample.h"'])
+                (self.root / source).write_bytes(data)
+                expected = [f'{source}:{line}: forbidden include "{target}" from core/'
+                            for line in (3, 5)]
+                for sources in (None, {source: data}):
+                    self.assertEqual(include_paths.check_includes(self.root, self.files, sources),
+                                     expected)
+
     def test_quoted_and_raw_literals_do_not_hide_or_add_includes(self):
         (self.root / "effects/sample.h").write_text("#pragma once\n", encoding="utf-8")
         (self.root / "core/math/vector.h").write_text(

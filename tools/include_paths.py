@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+from bisect import bisect_right
 from pathlib import Path
 import posixpath
 import re
@@ -106,10 +107,17 @@ def check_includes(root: Path, files: list[str],
         except (OSError, UnicodeError) as exc:
             diagnostics.append(f"{name}:1: cannot read source ({exc})")
             continue
+        linker = name in LINKER_SCRIPTS
+        continuations = []
+        if not linker:
+            removed = 0
+            for match in re.finditer(r"\\\r?\n", text):
+                continuations.append(match.start() - removed)
+                removed += len(match.group())
+            text = re.sub(r"\\\r?\n", "", text)
         text = CPP_LEXEMES.sub(
             lambda m: re.sub(r"[^\n]", " ", m[0])
             if m["comment"] is not None or "\n" in m[0] else m[0], text)
-        linker = name in LINKER_SCRIPTS
         for match in (LINKER_INCLUDE if linker else INCLUDE).finditer(text):
             include = match.group(1) or match.group(2)
             angle = not linker and match.group(2) is not None
@@ -122,6 +130,7 @@ def check_includes(root: Path, files: list[str],
             if canonical is None:
                 continue
             line = text.count("\n", 0, match.start()) + 1
+            line += bisect_right(continuations, match.start())
             graph.setdefault(name, []).append((canonical, line))
             if name != "core/engine/effects_legacy.h":
                 for prefix, forbidden in FORBIDDEN_PREFIXES.items():
