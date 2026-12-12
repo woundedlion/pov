@@ -46,6 +46,21 @@ class AuthorityPresence(unittest.TestCase):
                 self.assertTrue(any('missing' in error and relative in error
                                     for error in check()))
 
+    def test_engine_compile_flags_cannot_be_missing_in_release(self):
+        path = bp.ROOT / "CMakeLists.txt"
+        read = bp.read_scanned
+
+        def changed(candidate, errors):
+            text = read(candidate, errors)
+            if candidate == path:
+                prefix = 'target_compile_options(${TARGET_NAME} PRIVATE "-O3"'
+                return text.replace(prefix + ' "-ffast-math" "-fno-finite-math-only"', prefix, 1)
+            return text
+
+        with unittest.mock.patch.object(bp, "read_scanned", side_effect=changed):
+            self.assertIn("CMakeLists.txt: missing release float flags for ${TARGET_NAME} compile",
+                          bp.check_shared_literals())
+
     def test_changed_shared_literal_is_rejected(self):
         read = bp.read_scanned
         for relative, original, replacement in (

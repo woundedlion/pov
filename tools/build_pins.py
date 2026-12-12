@@ -475,6 +475,25 @@ def check_inline_pins() -> list[str]:
     return errors
 
 
+def check_wasm_float_flags(text: str) -> list[str]:
+    """Require the ordered math flags on each release options command."""
+    text = re.sub(r"#[^\n]*", "", text)
+    release = re.findall(r'(?m)^\s*(?:else)?if\(CMAKE_BUILD_TYPE STREQUAL "PullbackStrictFP"\)'
+                         r'.*?\belse\(\)(.*?)\bendif\(\)', text, re.DOTALL)
+    errors = []
+    for target, commands, source in (
+            ("${TARGET_NAME}", ("compile", "link"), "\n".join(release)),
+            ("pullback_capture_wasm", ("compile", "link"), "\n".join(release)),
+            ("engine_catalog_wasm", ("compile",), text)):
+        for command in commands:
+            options = re.findall(rf"\btarget_{command}_options\(\s*{re.escape(target)}\s+([^)]*)\)",
+                                 source)
+            if not any(SHARED_LITERALS["float-flags-cmake"] in " ".join(args.split())
+                       for args in options):
+                errors.append(f"CMakeLists.txt: missing release float flags for {target} {command}")
+    return errors
+
+
 def check_shared_literals() -> list[str]:
     """Validate shared literal values and report patterns with no matches."""
     errors: list[str] = []
@@ -483,6 +502,8 @@ def check_shared_literals() -> list[str]:
         text = read_scanned(path, errors)
         if text is not None:
             texts[path] = text
+            if path == ROOT / "CMakeLists.txt":
+                errors.extend(check_wasm_float_flags(text))
     for pattern, name in SHARED_LITERAL_USES:
         want = SHARED_LITERALS[name]
         occurrences = 0
