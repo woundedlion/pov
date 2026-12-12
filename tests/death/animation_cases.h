@@ -362,6 +362,18 @@ inline void case_opleg_zero_sweep_frames() {
       .op = ConwayGraph::MorphOp::TRUNCATE, .sweep_frames = opaque(0)});
 }
 
+/** @brief Sweep and settle must fit a single duration. */
+inline void case_opleg_sweep_overflow() {
+  death_construct_opleg(Animation::OpLeg::EdgeSweepSpec{
+      .sweep_frames = opaque(INT32_MAX), .settle_frames = 1});
+}
+
+/** @brief Both gates and the swap frame must fit a single duration. */
+inline void case_opleg_gate_overflow() {
+  death_construct_opleg(Animation::OpLeg::GatedSwapSpec{
+      .op = Animation::OpLeg::SwapOp::KIS, .gate_frames = opaque(INT32_MAX)});
+}
+
 /** @brief Death case: a parameter sweep with a NaN endpoint must trap. */
 inline void case_opleg_nonfinite_sweep_endpoint() {
   death_construct_opleg(

@@ -242,6 +242,8 @@ inline const Case *all_cases(int &n) {
                "core/animation/params.h",
                "(phases_stamp.block_alive(channel_phases, CHANNEL_COUNT * sizeof(double))) MobiusWarpEvolving: phase storage reclaimed under a live warp",
                true},
+              {"opleg_sweep_overflow", case_opleg_sweep_overflow, "core/animation/opleg/build.h", "(frames >= INT32_MIN && frames <= INT32_MAX) OpLeg duration exceeds int range"},
+              {"opleg_gate_overflow", case_opleg_gate_overflow, "core/animation/opleg/build.h", "(frames >= INT32_MIN && frames <= INT32_MAX) OpLeg duration exceeds int range"},
               {"opleg_zero_sweep_frames", case_opleg_zero_sweep_frames,
                "core/animation/opleg/build.h",
                "(spec.sweep_frames >= 1) OpLeg: parameter sweep needs a positive sweep length"},
