@@ -615,8 +615,8 @@ private:
   HS_HOT_FLASH_MEMBER static void
   draw_fixed(PipelineT &pipeline, Canvas &canvas, const SDF::Ring *shapes,
              int n, RingShaderT &shader) {
-    draw_body<W, H, false, true>(pipeline, canvas, shapes, n, shader, nullptr,
-                                 nullptr);
+    draw_body<W, H, false>(pipeline, canvas, shapes, n, shader, nullptr,
+                           nullptr);
   }
 
   /**
@@ -638,8 +638,8 @@ private:
   draw_column_time(PipelineT &pipeline, Canvas &canvas, const SDF::Ring *shapes,
                    int n, RingShaderT &shader, const Scan::ColumnBasis *time,
                    const math::Vector *previous_normals) {
-    draw_body<W, H, true, false>(pipeline, canvas, shapes, n, shader, time,
-                                 previous_normals);
+    draw_body<W, H, true>(pipeline, canvas, shapes, n, shader, time,
+                          previous_normals);
   }
 
   /**
@@ -861,8 +861,6 @@ private:
    * @tparam W Canvas width in pixels.
    * @tparam H Canvas height in pixels.
    * @tparam COLUMN_TIME Whether @p time and @p previous_normals are read.
-   * @tparam INLINE_WALK Whether the row walk inlines into the body, so a
-   *         FLASH variant takes it along.
    * @tparam PipelineT Plotting pipeline type.
    * @tparam RingShaderT Per-ring shader.
    * @param pipeline Plotting pipeline receiving the final colors.
@@ -874,8 +872,8 @@ private:
    * @param previous_normals Per-slot axes at the previous endpoint, or null.
    * @param scratch Arena holding the column-time axis and band tables.
    */
-  template <int W, int H, bool COLUMN_TIME, bool INLINE_WALK,
-            typename PipelineT, typename RingShaderT>
+  template <int W, int H, bool COLUMN_TIME, typename PipelineT,
+            typename RingShaderT>
   HS_HOT_INLINE static void
   draw_body(PipelineT &pipeline, Canvas &canvas, const SDF::Ring *shapes, int n,
             RingShaderT &shader, const Scan::ColumnBasis *time,
@@ -944,10 +942,6 @@ private:
       pad_th = std::max(pad_th,
                         member_reach(shapes[mid].normal, shapes[s].normal, s));
     }
-    SDF::Ring cover(Render::Ring(math::Basis{shapes[mid].u, shapes[mid].normal,
-                                             shapes[mid].w},
-                                 shapes[mid].radius),
-                    pad_th);
     // The covering band is centered on the middle slot's column-time axis.
     [[maybe_unused]] float cover_cos_min = -2.0f, cover_cos_max = 2.0f;
     if constexpr (COLUMN_TIME) {
@@ -982,17 +976,9 @@ private:
 
     Fragment frag;
 
-    // Walk the covering ring's row runs (shared emit_row_runs).
     const float *cos_theta = math::TrigLUT<W, H>::cos_theta_data();
     const float *sin_theta = math::TrigLUT<W, H>::sin_theta.data();
     const auto xc = cr.x_clip();
-    StaticCircularBuffer<SDF::Interval, 4> intervals;
-    StaticCircularBuffer<SDF::Interval, 8> norm;
-    static_assert(decltype(intervals)::CAPACITY >=
-                      SDF::sdf_max_spans<SDF::Ring>::value,
-                  "intervals must hold the covering Ring's per-row emission");
-    static_assert(decltype(norm)::CAPACITY == 2 * decltype(intervals)::CAPACITY,
-                  "norm must hold 2 spans per input interval (seam split)");
     int active[MAX_RINGS];
     int n_active = 0;
 
@@ -1033,10 +1019,6 @@ private:
         }
       }
     };
-    // One out-of-line copy of the run body serves every emit site.
-    [[maybe_unused]] auto pixel_run =
-        [&](int x1, int x2, int y, float sp, float cp)
-            HS_NOINLINE_NOCLONE { pixel_run_body(x1, x2, y, sp, cp); };
     if constexpr (COLUMN_TIME) {
       walk_clip_columns<W>(xc, [&](int x) HS_HOT_INLINE {
         const bool far_arm = x >= W / 2;
@@ -1052,22 +1034,36 @@ private:
                            math::TrigLUT<W, H>::cos_phi[y]);
         }
       });
-      return;
-    }
-    for (int y = y_lo; y <= y_hi; ++y) {
-      // Per-slot domains match solo rasterization; slot order preserves blending.
-      n_active = 0;
-      for (int s = 0; s < n; ++s)
-        if (y >= sy_min[s] && y <= sy_max[s])
-          active[n_active++] = s;
-      if (n_active == 0)
-        continue;
-      float sp = math::TrigLUT<W, H>::sin_phi[y];
-      float cp = math::TrigLUT<W, H>::cos_phi[y];
-      auto walk_row = [&](auto &emit) HS_HOT_INLINE {
+    } else {
+      SDF::Ring cover(
+          Render::Ring(
+              math::Basis{shapes[mid].u, shapes[mid].normal, shapes[mid].w},
+              shapes[mid].radius),
+          pad_th);
+      StaticCircularBuffer<SDF::Interval, 4> intervals;
+      StaticCircularBuffer<SDF::Interval, 8> norm;
+      static_assert(decltype(intervals)::CAPACITY >=
+                        SDF::sdf_max_spans<SDF::Ring>::value,
+                    "intervals must hold the covering Ring's per-row emission");
+      static_assert(decltype(norm)::CAPACITY ==
+                        2 * decltype(intervals)::CAPACITY,
+                    "norm must hold 2 spans per input interval (seam split)");
+      for (int y = y_lo; y <= y_hi; ++y) {
+        // Per-slot domains match solo rasterization; slot order preserves
+        // blending.
+        n_active = 0;
+        for (int s = 0; s < n; ++s)
+          if (y >= sy_min[s] && y <= sy_max[s])
+            active[n_active++] = s;
+        if (n_active == 0)
+          continue;
+        float sp = math::TrigLUT<W, H>::sin_phi[y];
+        float cp = math::TrigLUT<W, H>::cos_phi[y];
+        auto emit = [&](int x1, int x2)
+                        HS_HOT_INLINE { pixel_run_body(x1, x2, y, sp, cp); };
         if (cover.needs_full_row_scan(sp)) {
           clip_run(0, W, xc, emit);
-          return;
+          continue;
         }
         intervals.clear();
         cover.template get_horizontal_intervals<W, H>(
@@ -1076,14 +1072,6 @@ private:
         // The full-row case is taken above, so the covering ring always
         // answers.
         emit_row_runs<W>(true, intervals, norm, xc, emit);
-      };
-      if constexpr (INLINE_WALK) {
-        auto emit = [&](int x1, int x2)
-                        HS_HOT_INLINE { pixel_run_body(x1, x2, y, sp, cp); };
-        walk_row(emit);
-      } else {
-        auto emit = [&](int x1, int x2) { pixel_run(x1, x2, y, sp, cp); };
-        walk_row(emit);
       }
     }
   }
