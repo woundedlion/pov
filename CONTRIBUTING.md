@@ -256,7 +256,8 @@ protected branch's `CI green` status is the authoritative correctness gate.
   The local entry points are `just teensy-size` and `just teensy-warnings`.
 - **Published artifacts:** `wasm` builds and verifies the engine bundle;
   `screenshot-gallery` checks capture membership and images. `docs-doxygen`
-  builds the API reference with warnings treated as errors. These complement
+  builds the API reference with warnings treated as errors and runs the
+  symbol-coverage gate. These complement
   the Markdown and image-reference checks below.
   Local Doxygen recipes and the coverage gate use the selected Python
   interpreter for the linker-script filter, including `HS_PYTHON` in `just`.
@@ -286,7 +287,8 @@ protected branch's `CI green` status is the authoritative correctness gate.
   `python tools/docs_images.py` resolves every documented `<img>` against the
   tracked tree. It only reports; `--stage` copies the images into a built
   Doxygen tree and is the sole mode that writes.
-  The pre-push `docs-coverage` job runs `just docs-coverage` and requires
+  The pre-push `docs-coverage` job (`just docs-coverage`) and the CI
+  `docs-doxygen` job run the symbol-coverage gate and require
   doc comments on the symbols it checks, an `@file` block for each input file,
   and `@param` and `@return` where applicable.
   Doxygen leaves private members and enumerators outside its undocumented-symbol
@@ -296,8 +298,8 @@ protected branch's `CI green` status is the authoritative correctness gate.
   assignment operators, container aliases, per-model
   `Pullback::Interp::Op` contract members, effect-spec overrides of
   `Pullback::Spec` fields, trait-specialization `Type` results, test-module
-  `run_*_tests` entry points, and macros the same file `#undef`s. The same job
-  runs it over `tests/` and `tools/` with `--allowlist
+  `run_*_tests` entry points, and macros the same file `#undef`s. Both
+  run it over `tests/` and `tools/` with `--allowlist
   tools/ci/doc_coverage_tests_allowlist.txt`: a listed file's findings pass, a
   listed file with none fails, and paths only leave the list.
 - **License headers:** `python tools/license_check.py`. The staged-tree

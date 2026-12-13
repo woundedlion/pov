@@ -961,7 +961,7 @@ jobs:
   docs-doxygen:
     name: Doxygen build
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -975,6 +975,11 @@ jobs:
 
       - name: Generate API documentation
         run: bash tools/ci/docs_doxygen.sh
+
+      - name: Check API documentation coverage
+        run: |
+          python tools/doc_coverage.py
+          python tools/doc_coverage.py --allowlist tools/ci/doc_coverage_tests_allowlist.txt tests tools
 
   render-hash-report:
     name: Render-hash report (non-blocking)

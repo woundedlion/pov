@@ -1994,7 +1994,7 @@ selected `tests/` files, which the exhaustive check exempts.
 │   ├── mindsplatter_palette_gen.cpp  MindSplatter palette-LUT bank generator of record
 │   ├── docs_check.py           Markdown, repository-map, roster-count, Doxyfile and C/C++ comment-name validator
 │   ├── docs_images.py          Resolves every documented `<img>`; `--stage` copies them into the Doxygen output (CI)
-│   ├── doc_coverage.py         Fails on any Doxygen input symbol without a documentation comment (pre-push)
+│   ├── doc_coverage.py         Fails on any Doxygen input symbol without a documentation comment (pre-push and CI)
 │   ├── license_check.py        Checks every tracked C/C++ source against the terms LICENSE grants it (CI)
 │   ├── *_tests/                Host unit tests for size and coverage gates, build + git hooks, profile and pullback tools, bakes, build pins, docs, license and include-path checks, gamut LUTs, device locks, and flash/serial tools
 │   ├── docs_sync.py          Refreshes repository maps and source-derived documentation counts
