@@ -406,6 +406,8 @@ static_assert(
             DirectAntiAliasReference::world_transform_is_identity &&
         DirectAntiAliasSink<8, 8>::column_taps_ready ==
             DirectAntiAliasReference::column_taps_ready &&
+        DirectAntiAliasSink<8, 8>::column_taps_local ==
+            DirectAntiAliasReference::column_taps_local &&
         DirectAntiAliasSink<8, 8>::rigid_world_stages ==
             DirectAntiAliasReference::rigid_world_stages &&
         DirectAntiAliasSink<8, 8>::table_world_stages ==

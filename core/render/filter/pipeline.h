@@ -178,6 +178,7 @@ concept PipelineFoldSurface = requires {
   requires std::is_same_v<decltype(T::world_transform_is_identity), const bool>;
   requires std::is_same_v<decltype(T::rigid_world_stages), const bool>;
   requires std::is_same_v<decltype(T::column_taps_ready), const bool>;
+  requires std::is_same_v<decltype(T::column_taps_local), const bool>;
   requires std::is_same_v<decltype(T::has_temporal_motion), const bool>;
   requires std::is_same_v<decltype(T::table_world_stages), const bool>;
   requires std::is_same_v<decltype(T::direct_raster_path), const bool>;
@@ -293,6 +294,8 @@ public:
   static constexpr bool table_world_stages = PipelineT::table_world_stages;
   /// The first screen stage anti-aliases.
   static constexpr bool column_taps_ready = PipelineT::column_taps_ready;
+  /// Stages following the first splat leave its taps in their column.
+  static constexpr bool column_taps_local = PipelineT::column_taps_local;
   /// Some stage evaluates world motion over a frame.
   static constexpr bool has_temporal_motion = PipelineT::has_temporal_motion;
   /// Writes the framebuffer through a cached base.
