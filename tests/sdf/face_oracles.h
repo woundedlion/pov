@@ -809,6 +809,11 @@ inline void check_face_class_lut(int &lut_total, int cyc, bool reflected,
   HS_EXPECT_TRUE(PreparedFaceTestAccess::bind_class_lut(face, &lut, canon, off,
                                                         reflected));
   const uint32_t probe_flags = face.probe_flags();
+  // The clamp keeps the bilinear fetch in bounds and spans the last cell.
+  const float lut_clamp = PreparedFaceTestAccess::lut_clamp(face);
+  HS_EXPECT_EQ(static_cast<int>(lut_clamp), lut.n - 2);
+  HS_EXPECT_GT(lut_clamp, static_cast<float>(lut.n - 2) + 0.999f);
+  const float grid_max = static_cast<float>(lut.n - 1);
 
   // A degenerate canonical shape must be rejected by the correlation guard.
   {
@@ -872,8 +877,7 @@ inline void check_face_class_lut(int &lut_total, int cyc, bool reflected,
         const float gy = PreparedFaceTestAccess::lut_ay(face) * px +
                          PreparedFaceTestAccess::lut_by(face) * py +
                          PreparedFaceTestAccess::lut_cy(face);
-        if (gx >= 0 && gx <= PreparedFaceTestAccess::lut_clamp(face) &&
-            gy >= 0 && gy <= PreparedFaceTestAccess::lut_clamp(face)) {
+        if (gx >= 0 && gx <= grid_max && gy >= 0 && gy <= grid_max) {
           ++interior_samples;
           interior_error += std::abs(res.raw_dist - expected);
         }

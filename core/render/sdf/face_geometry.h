@@ -339,7 +339,8 @@ inline HS_FLASH_MEMBER bool PreparedFace::bind_class_lut(const ClassLut *lut,
   lut_by = m11 * lut->inv_step_y;
   lut_cy = (-(m10 * mx + m11 * my) - lut->cy + lut->half_y) * lut->inv_step_y;
   lut_n = lut->n;
-  lut_clamp = static_cast<float>(lut->n - 2);
+  // Just below n - 1: the fetch stays in bounds and tx spans the last cell.
+  lut_clamp = std::nextafter(static_cast<float>(lut->n - 1), 0.0f);
   lut_dequant = lut->dequant;
   lut_q_safe = static_cast<int32_t>((lut->safe_dist + max_dev) / lut->dequant);
   lut_data = lut->data;

@@ -255,7 +255,7 @@ private:
   float lut_ay;           ///< Grid-y coefficient on px.
   float lut_by;           ///< Grid-y coefficient on py.
   float lut_cy;           ///< Grid-y constant term.
-  float lut_clamp;        /**< Grid clamp bound (n - 2). */
+  float lut_clamp;        /**< Grid clamp bound, just below n - 1. */
   float lut_dequant;      /**< int16 -> plane-unit scale. */
 
   const FaceScratchBuffer *scratch_owner =
