@@ -225,6 +225,32 @@ class TestDocumentationChecker(unittest.TestCase):
         self.assertEqual(issues[0].line, 2)
         self.assertIn("docs/ghost.md", issues[0].message)
 
+    def test_readme_rejects_unmirrored_repo_relative_links(self):
+        text = ("# Overview\n"
+                "[section](#overview)\n"
+                "[abs](https://github.com/woundedlion/pov/blob/master/docs/real.md)\n"
+                "![shot](docs/screenshots/comets.png)\n"
+                "[rel](docs/real.md)\n"
+                "[escape](docs/screenshots/../real.md)\n"
+                "[sibling](docs/screenshots_extra/comets.png)\n")
+        entries = {
+            PurePosixPath("docs"),
+            PurePosixPath("docs/real.md"),
+            PurePosixPath("docs/screenshots"),
+            PurePosixPath("docs/screenshots/comets.png"),
+            PurePosixPath("docs/screenshots_extra"),
+            PurePosixPath("docs/screenshots_extra/comets.png"),
+        }
+        issues = dc.check_text(PurePosixPath("README.md"), text, entries)
+        self.assertEqual([issue.line for issue in issues], [5, 6, 7])
+        for issue in issues:
+            self.assertIn("https://github.com/woundedlion/pov/blob/master/",
+                          issue.message)
+        self.assertEqual(
+            dc.check_text(PurePosixPath("docs/other.md"),
+                          "[rel](real.md)\n", entries),
+            [])
+
     def test_stale_untracked_allowances_are_named(self):
         allowances = ("tracked.txt", "uncited.txt", "used.txt")
         used = {dc._cited(dc._UNTRACKED_LIST, "used.txt")}

@@ -82,6 +82,7 @@ _SELF_REPO_HOSTS = frozenset({"github.com", "www.github.com"})
 # absolute GitHub URLs, validated like repo-relative links.
 _SELF_REPO_PATH_RE = re.compile(
     r"^/woundedlion/pov/(?:blob|tree|raw)/[^/]+/(.+)$")
+_README_MIRRORED_PREFIXES = ("docs/screenshots/",)
 # A sibling repository's GitHub URLs resolve against its --checkout root.
 _CHECKOUT_REPO_PATH_RE = re.compile(
     r"^/woundedlion/(?!pov/)(?P<checkout>[^/]+)/(?:blob|tree|raw)/[^/]+/"
@@ -320,6 +321,16 @@ def _link_issue(source: PurePosixPath, line: int, target: str,
         return Issue(source.as_posix(), line,
                      f"link target {target!r} escapes the repository root "
                      f"(resolved to {resolved.as_posix()!r})")
+    if source == _README:
+        parsed = urlsplit(MARKDOWN_ESCAPE_RE.sub(r"\1", target.strip()))
+        if not parsed.scheme and not parsed.netloc and not any(
+                resolved.as_posix().startswith(prefix)
+                for prefix in _README_MIRRORED_PREFIXES):
+            return Issue(
+                source.as_posix(), line,
+                f"README is mirrored into daydream; cite {target!r} with an "
+                f"absolute https://github.com/woundedlion/pov/blob/master/"
+                f"{resolved.as_posix()} URL")
     if resolved not in entries:
         return Issue(source.as_posix(), line,
                      f"missing repo-relative link target {target!r} "
