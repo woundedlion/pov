@@ -19,7 +19,7 @@ new settings from the start of growth.
 | The thickness of each generation | **Engine Stroke**, **Width**, **Taper** | Choose **Scan** for variable width. |
 
 The tables use workbench labels and show the corresponding fields in the
-exported [`Animation::BranchingParams`](../core/animation/branch_growth.h)
+exported [`Animation::BranchingParams`](../core/animation/branch_growth/layout.h)
 record. The ranges are the limits of the workbench controls.
 
 ## Stroke and color
