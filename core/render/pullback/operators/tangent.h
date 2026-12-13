@@ -65,6 +65,8 @@ struct FieldDisplaceModel : ValueStateModel<FieldPhaseState> {
   static void advance(State &state, const Params &params) {
     if constexpr (requires { params.drift; })
       state.phase = Surface::advance_field_phase(state.phase, params.drift);
+    else
+      state.phase = Surface::advance_field_phase(state.phase, params.speed);
   }
   static Prepared prepare(const FrameContext &, const Params &params,
                           const State &state) {
@@ -139,9 +141,6 @@ struct DisplaceSymmetric
     : FieldDisplaceModel<DisplaceSymmetric, SymmetricDisplaceParams> {
   static constexpr const char *ID = "sphere.displace.symmetric.v2";
   static constexpr const char *NAME = "Symmetric Lens";
-  static void advance(State &state, const Params &params) {
-    state.phase = Surface::advance_field_phase(state.phase, params.speed);
-  }
   /** @brief Prepares the rotated invariant field.
    * @param params Authored invariant controls.
    * @param phase Accumulated frame rotation, radians.
