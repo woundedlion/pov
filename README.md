@@ -1075,7 +1075,7 @@ The Three.js pages embed static import maps, resolving from the CDN by default o
 
 ## 8. Building and Testing
 
-For Windows remote builds from committed worktrees, see [Remote builds on BABUINO](docs/remote_builds.md).
+For Windows remote builds from committed worktrees, see [Remote builds on BABUINO](https://github.com/woundedlion/pov/blob/master/docs/remote_builds.md).
 
 Check the two repos out as siblings, so the WASM install step can write directly into the simulator tree:
 
