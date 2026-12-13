@@ -1945,7 +1945,7 @@ selected `tests/` files, which the exhaustive check exempts.
 │   ├── ci/                     Per-job command scripts ci.yml and the local CI both run, so the two stay one implementation
 │   ├── local_ci.sh             Local CI: the ci.yml jobs this machine can run plus the Windows suite, stop-at-first-failure; the pre-push hook runs it in a clean worktree of each pushed commit
 │   ├── remote_build.ps1         Windows client for committed builds on BABUINO
-│   ├── stage_remote_engine.mjs  Install and smoke-test a verified remote engine with rollback
+│   ├── stage_remote_engine.mjs / stage_remote_engine.test.mjs  Install and smoke-test a verified remote engine with rollback; CLI staging tests
 │   ├── render_diff.sh          Compares render hashes between a base commit and the working tree; the pixel no-op proof for refactors and the per-effect report CI publishes
 │   ├── owned_worktree.sh      Reuses detached tooling checkouts after verifying ownership
 │   ├── teensy_gate.py          Size + memory-layout gate parser/classifier (toolchain-free)
