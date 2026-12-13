@@ -276,6 +276,17 @@ normalized_or(const Vector &v, const Vector &fallback) {
 }
 
 /**
+ * @brief Folds lower-hemisphere octahedral coordinates in either direction.
+ * @param[in,out] x First coordinate.
+ * @param[in,out] y Second coordinate.
+ */
+__attribute__((always_inline)) inline void octahedral_fold(float &x, float &y) {
+  const float old_x = x;
+  x = (1.0f - fabsf(y)) * copysignf(1.0f, old_x);
+  y = (1.0f - fabsf(old_x)) * copysignf(1.0f, y);
+}
+
+/**
  * @brief A unit-sphere direction packed into three snorm16 components.
  * @details Components are clamped to [-1, 1] and quantized on encode (max
  * chord ~2.6e-5), so a decoded value is near-unit rather than unit.

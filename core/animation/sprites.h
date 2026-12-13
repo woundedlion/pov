@@ -224,9 +224,7 @@ struct PointParticle {
     math::Vector p(position[0], position[1], 0);
     p.z = 1.0f - fabsf(p.x) - fabsf(p.y);
     if (p.z < 0) {
-      const float x = p.x;
-      p.x = (1.0f - fabsf(p.y)) * copysignf(1.0f, x);
-      p.y = (1.0f - fabsf(x)) * copysignf(1.0f, p.y);
+      math::octahedral_fold(p.x, p.y);
     }
     return p.normalized();
   }
@@ -239,9 +237,7 @@ struct PointParticle {
     const float inv = 1.0f / (fabsf(p.x) + fabsf(p.y) + fabsf(p.z));
     float x = p.x * inv, y = p.y * inv;
     if (p.z < 0) {
-      const float old_x = x;
-      x = (1.0f - fabsf(y)) * copysignf(1.0f, old_x);
-      y = (1.0f - fabsf(old_x)) * copysignf(1.0f, y);
+      math::octahedral_fold(x, y);
     }
     position = {x, y};
     const math::Vector decoded = get_position();

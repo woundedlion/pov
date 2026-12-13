@@ -231,9 +231,7 @@ HS_FLASH_INLINE inline void branch_encode_octahedral(const math::Vector &v,
   float ox = v.x * inv;
   float oy = v.y * inv;
   if (v.z < 0.0f) {
-    const float old_x = ox;
-    ox = (1.0f - std::fabs(oy)) * copysignf(1.0f, old_x);
-    oy = (1.0f - std::fabs(old_x)) * copysignf(1.0f, oy);
+    math::octahedral_fold(ox, oy);
   }
   out_x = static_cast<int16_t>(lroundf(hs::clamp(ox, -1.0f, 1.0f) * 32767.0f));
   out_y = static_cast<int16_t>(lroundf(hs::clamp(oy, -1.0f, 1.0f) * 32767.0f));
@@ -252,9 +250,7 @@ HS_HOT_INLINE inline math::Vector branch_decode_octahedral(int16_t ix,
   float y = static_cast<float>(iy) * INV;
   const float z = 1.0f - std::fabs(x) - std::fabs(y);
   if (z < 0.0f) {
-    const float old_x = x;
-    x = (1.0f - std::fabs(y)) * copysignf(1.0f, old_x);
-    y = (1.0f - std::fabs(old_x)) * copysignf(1.0f, y);
+    math::octahedral_fold(x, y);
   }
   return math::Vector(x, y, z).normalized();
 }
