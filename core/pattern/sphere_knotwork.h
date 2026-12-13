@@ -700,12 +700,12 @@ struct RibbonShape {
     return skip_for(a % bands) == 0 && skip_for(b % bands) == 0;
   }
 
-  /** @brief Shapes the ribbon in chord coordinates, preserving both ports.
+  /** @brief Deforms the ribbon in chord coordinates, preserving both ports.
    * @param line Tessellated strand on edge zero.
    * @param polygon Regular face containing the strand.
    * @param b Band index. */
-  HS_FLASH_MEMBER void ornament(RibbonPolyline &line,
-                                const PolygonGeometry &polygon, int b) const {
+  HS_FLASH_MEMBER void deform(RibbonPolyline &line,
+                              const PolygonGeometry &polygon, int b) const {
     const auto a = line.points[0];
     const auto z = line.points[line.segments];
     const float dx = z.x - a.x;
@@ -981,7 +981,7 @@ struct RibbonShape {
       line.points[MAX_STRAND_SEGMENTS] = z;
     }
     if (deformed())
-      ornament(line, polygon, b);
+      deform(line, polygon, b);
     line.compute_bounds();
     return line;
   }
