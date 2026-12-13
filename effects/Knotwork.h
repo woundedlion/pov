@@ -62,12 +62,12 @@ public:
   /// SHA-256 hex of the shader document's parameter descriptor.
   static constexpr std::string_view DESCRIPTOR_DIGEST = "bbb2800d496a375da3e2b46739bc21e222c6819228b3875b1c55c8c8f4519199";
   /// SHA-256 hex of the shader document's preset bank.
-  static constexpr std::string_view PRESET_BANK_DIGEST = "bc752028dd13085f4373f8799dd9c9a2bedd62f2b5a76794aef6cf2dc49d180e";
+  static constexpr std::string_view PRESET_BANK_DIGEST = "b9fdcaecc25953856a5bbefeb598efeded63b5c729388171d8b08f5fff01f4b0";
   /// Preset identities, indexed by preset number.
   static constexpr std::array<std::string_view, 6> PRESET_IDS{
       "icosa-gothic",
       "truncoct-islamic",
-      "truncoct-gothic",
+      "dodeca-gothic",
       "truncoct-girih",
       "icosidodec-gothic",
       "dodeca-baroque"

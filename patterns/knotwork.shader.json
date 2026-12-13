@@ -1168,13 +1168,13 @@
         "icosa-gothic": 600,
         "icosidodec-gothic": 600,
         "truncoct-girih": 600,
-        "truncoct-gothic": 600,
+        "dodeca-gothic": 600,
         "truncoct-islamic": 600
       },
       "generated_order": [
         "icosa-gothic",
         "truncoct-islamic",
-        "truncoct-gothic",
+        "dodeca-gothic",
         "truncoct-girih",
         "icosidodec-gothic",
         "dodeca-baroque"
@@ -1212,7 +1212,7 @@
       {
         "duration": 48,
         "easing": "LINEAR",
-        "from": "truncoct-gothic",
+        "from": "dodeca-gothic",
         "path_policy": "parallel",
         "to": "truncoct-girih"
       },
@@ -1221,7 +1221,7 @@
         "easing": "LINEAR",
         "from": "truncoct-islamic",
         "path_policy": "parallel",
-        "to": "truncoct-gothic"
+        "to": "dodeca-gothic"
       }
     ],
     "presets": [
@@ -1483,7 +1483,7 @@
       },
       {
         "display_name": "Dodecahedron Gothic",
-        "preset_id": "truncoct-gothic",
+        "preset_id": "dodeca-gothic",
         "values": {
           "chase.motion": "source-value",
           "chase.offset": 0,
