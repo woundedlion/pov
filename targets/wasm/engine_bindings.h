@@ -1056,12 +1056,13 @@ public:
 
 private:
   template <typename Visit> void visit_fork_fest(Visit &&visit) const {
-    if (!current_effect || !current_factory_entry ||
-        !current_factory_entry->identity.matches("ForkFest"))
+    if (!current_effect || !current_factory_entry)
       return;
     hs_wasm::dispatch_resolution(
         pixel_width, pixel_height, [&]<int W, int H>() {
-          visit(static_cast<ForkFest<W, H> &>(*current_effect));
+          if (current_factory_entry->type_key ==
+              effect_type_key<ForkFest<W, H>>())
+            visit(static_cast<ForkFest<W, H> &>(*current_effect));
         });
   }
 
