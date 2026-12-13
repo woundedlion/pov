@@ -14,6 +14,7 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
+#include <limits>
 #include <memory>
 #include <vector>
 
@@ -1470,6 +1471,11 @@ inline void test_fractional_clock() {
   sim.advance(1.0f);
   sim.advance(0.25f / BRANCH_TIME_SCALE);
   HS_EXPECT_EQ(sim.frame_end_q8(), BRANCH_TIME_SCALE + 1u);
+  sim.regrow(p);
+  sim.advance(0.5f / BRANCH_TIME_SCALE);
+  HS_EXPECT_EQ(sim.frame_end_q8(), 1u);
+  sim.advance(std::numeric_limits<float>::min());
+  HS_EXPECT_EQ(sim.frame_end_q8(), 1u);
 }
 
 /** @brief A child without a block handle cannot raise the generation record. */

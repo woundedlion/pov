@@ -70,6 +70,13 @@ inline void case_branch_growth_advance_before_init() {
   sim.advance(1.0f);
 }
 
+/** @brief BranchGrowth::advance traps when its clock delta is too large. */
+inline void case_branch_growth_advance_fails_on_large_delta() {
+  DeathBranchSim sim;
+  make_death_branch_sim(sim, Animation::BranchStroke::PLOT);
+  sim.advance(opaque(1.0e30f));
+}
+
 /** @brief BranchGrowth::handle traps when slot >= BLOCK_CAP. */
 inline void case_branch_growth_handle_oob() {
   DeathBranchSim sim;

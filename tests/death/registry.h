@@ -1728,6 +1728,11 @@ inline const Case *all_cases(int &n) {
                case_branch_growth_advance_before_init,
                "core/animation/branch_growth.h",
                "(pool_bound()) BranchGrowth::advance before init"},
+              {"branch_growth_advance_fails_on_large_delta",
+               case_branch_growth_advance_fails_on_large_delta,
+               "core/animation/branch_growth.h",
+               "(rounded < delta_limit) BranchGrowth::advance exceeds the "
+               "clock range"},
               {"branch_growth_handle_oob", case_branch_growth_handle_oob,
                "core/animation/branch_growth.h",
                "(slot < static_cast<uint16_t>(BLOCK_CAP)) BranchGrowth::handle "

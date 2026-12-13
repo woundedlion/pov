@@ -171,12 +171,28 @@ public:
 
   /**
    * @brief Advances simulation state by @p frames frames without needing a Canvas.
-   * @param frames Frame delta (1.0f for normal step).
+   * @param frames Frame delta within the current clock range.
    */
   HS_FLASH_MEMBER void advance(float frames) {
     HS_CHECK(pool_bound(), "BranchGrowth::advance before init");
     if (!(frames > 0.0f) || !std::isfinite(frames))
       return;
+
+    uint32_t delta_q8 = BRANCH_TIME_SCALE;
+    if (frames != 1.0f) {
+      const double ticks = sim_elapsed_frames * BRANCH_TIME_SCALE;
+      const double remainder = ticks - std::round(ticks);
+      const double rounded = std::round(
+          static_cast<double>(frames) * BRANCH_TIME_SCALE + remainder);
+      // Phase offsets are signed, and the target can rebase only once.
+      const uint32_t delta_limit =
+          std::min(BRANCH_REBASE_THRESHOLD,
+                   BRANCH_REBASE_THRESHOLD + BRANCH_REBASE_STEP - now_q8);
+      HS_CHECK(rounded < delta_limit,
+               "BranchGrowth::advance exceeds the clock range");
+      // A tiny delta added to a half-tick remainder can round to -1.
+      delta_q8 = static_cast<uint32_t>(std::max(0.0, rounded));
+    }
 
     const float frame_dt_sec = frames / fps_value;
     if (params.animate_noise && params.noise_speed > 0.0f) {
@@ -187,13 +203,6 @@ public:
       noise_phase_value = math::wrap_t(noise_phase_value + delta_turns);
     }
 
-    uint32_t delta_q8 = BRANCH_TIME_SCALE;
-    if (frames != 1.0f) {
-      const double ticks = sim_elapsed_frames * BRANCH_TIME_SCALE;
-      const double remainder = ticks - std::round(ticks);
-      delta_q8 = static_cast<uint32_t>(std::round(
-          static_cast<double>(frames) * BRANCH_TIME_SCALE + remainder));
-    }
     frame_start_ticks = now_q8;
     const uint32_t target_q8 = now_q8 + delta_q8;
 
