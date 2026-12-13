@@ -64,7 +64,7 @@ struct ChannelScale {
 };
 
 /// Default linear RGB gains.
-inline constexpr ChannelScale LINEAR_RGB_GAIN{255, 101, 39};
+inline constexpr ChannelScale LINEAR_RGB_GAIN{255, 95, 45};
 
 } // namespace hd107s
 
