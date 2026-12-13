@@ -251,6 +251,15 @@ function Save-WorkerLog($Record) {
     }
 }
 
+function Get-Sha256($Path) {
+    $stream = [IO.File]::OpenRead($Path)
+    try {
+        $algorithm = [Security.Cryptography.SHA256]::Create()
+        try { [BitConverter]::ToString($algorithm.ComputeHash($stream)).Replace('-', '').ToLowerInvariant() }
+        finally { $algorithm.Dispose() }
+    } finally { $stream.Dispose() }
+}
+
 function Stage-Engine($Record, $Result, [switch] $Quiet) {
     if (!$Result.artifact -or !$Result.sha256) { return $false }
     if (([string]$Result.artifact -split '[/\\]')[-1] -cne 'engine.zip' -or
@@ -259,14 +268,14 @@ function Stage-Engine($Record, $Result, [switch] $Quiet) {
     }
     $zipPath = Join-Path $runDirectory 'engine.zip'
     if (Test-Path -LiteralPath $zipPath) {
-        if ((Get-FileHash -LiteralPath $zipPath).Hash.ToLowerInvariant() -cne $Result.sha256) {
+        if ((Get-Sha256 $zipPath) -cne $Result.sha256) {
             throw "The staged ZIP does not match the worker SHA-256: $zipPath"
         }
         return $true
     }
     if (!(Get-SftpFile $Record 'engine.zip' -Quiet:$Quiet)) { return $false }
     $partial = "$zipPath.part"
-    if ((Get-FileHash -LiteralPath $partial).Hash.ToLowerInvariant() -cne $Result.sha256) {
+    if ((Get-Sha256 $partial) -cne $Result.sha256) {
         throw "Worker ZIP SHA-256 mismatch: $partial"
     }
     [IO.File]::Move($partial, $zipPath)
