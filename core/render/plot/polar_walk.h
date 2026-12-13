@@ -88,10 +88,14 @@ template <int W, int H> struct PolarWalk {
    * @param density Reference samples per unit lattice length.
    */
   template <typename Sink>
-  HS_HOT_FLASH_MEMBER static void
-  draw(Sink &sink, Canvas &canvas, const PolarAnchor &a, const PolarAnchor &b,
-       bool north, const Color4 &color, float step, bool balanced = true,
-       float density = 1.0f) {
+  HS_HOT_FLASH_MEMBER
+#if defined(ARDUINO) && defined(__GNUC__) && !defined(__clang__) &&            \
+    defined(__OPTIMIZE_SIZE__)
+      __attribute__((optimize("no-split-paths")))
+#endif
+      static void draw(Sink &sink, Canvas &canvas, const PolarAnchor &a,
+                       const PolarAnchor &b, bool north, const Color4 &color,
+                       float step, bool balanced = true, float density = 1.0f) {
     const ColumnWindow window = column_window(a, b);
     const float pole = north ? math::DisplayGeometry<H>::NORTH_POLE_ROW
                              : math::DisplayGeometry<H>::SOUTH_POLE_ROW;
@@ -297,8 +301,8 @@ private:
   /** @brief Bounds the columns reached by the endpoints' quadratic hulls.
    * @param a,b Captured segment endpoints.
    * @return Wrapped start column and number of columns. */
-  HS_FLASH_MEMBER static ColumnWindow column_window(const PolarAnchor &a,
-                                                    const PolarAnchor &b) {
+  HS_HOT_INLINE static ColumnWindow column_window(const PolarAnchor &a,
+                                                  const PolarAnchor &b) {
     const float origin = math::precise_atan2(a.end.y, a.end.x);
     float low = origin, high = origin;
     auto include = [&](math::PixelCoords p) HS_HOT_INLINE {
@@ -308,13 +312,12 @@ private:
       low = fminf(low, angle);
       high = fmaxf(high, angle);
     };
-    auto enclose = [&](const PolarAnchor &p) HS_HOT_INLINE {
-      include(p.end);
-      include(p.at(0.0f));
-      include({p.end.x - 0.5f * p.velocity.x, p.end.y - 0.5f * p.velocity.y});
-    };
-    enclose(a);
-    enclose(b);
+    include(b.end);
+    for (const PolarAnchor *p : {&a, &b}) {
+      include(p->at(0.0f));
+      include(
+          {p->end.x - 0.5f * p->velocity.x, p->end.y - 0.5f * p->velocity.y});
+    }
     const int first =
         static_cast<int>(floorf(low / math::RADIANS_PER_COLUMN<W>)) - 1;
     const int count =
