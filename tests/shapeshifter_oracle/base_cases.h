@@ -716,6 +716,48 @@ inline void test_timed_flower_clip_culls_anchor_intervals() {
       clipped_counts.chord_fast_samples + clipped_counts.chord_screen_samples);
 }
 
+/** @brief Swept chord bounds ignore empty captures on either axis. */
+inline void test_swept_chord_range_ignores_empty_captures() {
+  using Chords = Plot::PlanarChords<ORACLE_W, ORACLE_H>;
+  using Band = Plot::ClipBand<ORACLE_W, ORACLE_H>;
+  const Band rows{.row_lo = 10.0f, .row_hi = 20.0f};
+  const Band columns{.row_lo = 0.0f,
+                     .row_hi = 20.0f,
+                     .x_center = 15.0f,
+                     .x_half = 5.0f,
+                     .x_active = true};
+  for (const bool row : {false, true}) {
+    const Band &band = row ? rows : columns;
+    const auto point = [row](float p) {
+      return row ? math::PixelCoords{0.0f, p} : math::PixelCoords{p, 0.0f};
+    };
+    for (const auto [from, to] :
+         {std::pair{5.0f, 9.0f}, std::pair{9.0f, 5.0f}}) {
+      const auto [first, last] = Chords::sample_swept_band_range(
+          band, 8.0f, point(from), point(to), point(13.0f), point(7.0f), {});
+      HS_EXPECT_EQ(first, 0.0f);
+      HS_EXPECT_EQ(last, 5.0f);
+      const auto empty = Chords::sample_swept_band_range(
+          band, 8.0f, point(from), point(to), point(to), point(from), {});
+      HS_EXPECT_GT(empty.first, empty.second);
+    }
+  }
+}
+
+/** @brief Padded column bands retain both wraps within a chord capture. */
+inline void test_swept_chord_range_retains_padded_wraps() {
+  using Chords = Plot::PlanarChords<ORACLE_W, ORACLE_H>;
+  constexpr float HALF = ORACLE_W / 2.0f;
+  const Plot::ClipBand<ORACLE_W, ORACLE_H> band{
+      .row_lo = 0.0f, .row_hi = 20.0f, .x_half = HALF - 4.0f, .x_active = true};
+  const math::PixelCoords from{HALF - 4.5f, 0.0f};
+  const math::PixelCoords to{HALF + 2.5f, 0.0f};
+  const auto [first, last] = Chords::sample_swept_band_range(
+      band, 8.0f, from, to, from, to, {3.0f, 0.0f});
+  HS_EXPECT_EQ(first, 0.0f);
+  HS_EXPECT_EQ(last, 8.0f);
+}
+
 /** @brief Mid-arm clips preserve fast flower motion through clip corners. */
 inline void test_timed_flower_mid_arm_clip_preserves_motion() {
   using Chords = Plot::PlanarChords<ORACLE_W, ORACLE_H>;

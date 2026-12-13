@@ -216,7 +216,7 @@ public:
   sample_column_range(const ClipBand<W, H> &band, float count, float x,
                       float dx, float padding) {
     if (!band.x_active || fabsf(dx) >= W * 0.25f ||
-        fabsf(dx) >= W - 2.0f * band.x_half)
+        fabsf(dx) >= W - 2.0f * (band.x_half + padding))
       return {0.0f, count};
     const float shift = W * rintf((x + 0.5f * dx - band.x_center) / W);
     return sample_axis_range(count, x, dx,
@@ -268,11 +268,18 @@ public:
     const bool across_rows =
         y_motion >= band.row_hi - band.row_lo + 2.0f * padding.y;
     const bool across_columns = x_motion >= 2.0f * (band.x_half + padding.x);
-    const float row_lo = across_rows ? 0.0f : fminf(row0.first, row1.first);
-    const float row_hi = across_rows ? count : fmaxf(row0.second, row1.second);
-    const float col_lo = across_columns ? 0.0f : fminf(col0.first, col1.first);
-    const float col_hi =
-        across_columns ? count : fmaxf(col0.second, col1.second);
+    const auto swept = [count](bool across, const auto &a,
+                               const auto &b) HS_HOT_INLINE {
+      if (across)
+        return std::pair{0.0f, count};
+      if (a.second < a.first)
+        return b;
+      if (b.second < b.first)
+        return a;
+      return std::pair{fminf(a.first, b.first), fmaxf(a.second, b.second)};
+    };
+    const auto [row_lo, row_hi] = swept(across_rows, row0, row1);
+    const auto [col_lo, col_hi] = swept(across_columns, col0, col1);
     return {fmaxf(row_lo, col_lo), fminf(row_hi, col_hi)};
   }
 

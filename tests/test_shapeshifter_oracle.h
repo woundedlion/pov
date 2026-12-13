@@ -37,6 +37,8 @@ inline int run_shapeshifter_oracle_tests() {
   HS_RUN(test_timed_preset_five_preserves_polar_anchor);
   HS_RUN(test_timed_presets_match_frozen_columns);
   HS_RUN(test_timed_flower_clip_culls_anchor_intervals);
+  HS_RUN(test_swept_chord_range_ignores_empty_captures);
+  HS_RUN(test_swept_chord_range_retains_padded_wraps);
   HS_RUN(test_timed_flower_mid_arm_clip_preserves_motion);
   HS_RUN(test_timed_dense_star_clip_samples_polar_columns);
   HS_RUN(test_count_slider_matches_draw_limit);
