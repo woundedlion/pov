@@ -4,7 +4,7 @@
  */
 #pragma once
 /** @file
- * @brief Plot::BranchForest frame-time and column-time tests.
+ * @brief Plot::BranchForest and Scan::BranchForest tests.
  */
 
 #include <algorithm>

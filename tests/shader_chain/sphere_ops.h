@@ -389,7 +389,7 @@ inline void test_shader_chain_parity_lens_ops() {
   program.clear();
 }
 
-/** @brief Lens and fold controls apply their authored direction maps. */
+/** @brief Twist and glitch lens controls apply their authored direction maps. */
 inline void test_shader_chain_lens_controls() {
   const auto *glitch = require_operator(In::Op::LensGlitch::ID);
   if (!glitch)

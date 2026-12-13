@@ -1040,8 +1040,8 @@ static_assert(!Segue::HasRetarget<ConvertibleHooks>);
  * reference. */
 struct DriftedFillSegue : Segue::Base {
   /** @brief Takes the edge distance by value.
-   * @param t Transition phase.
-   * @return Unchanged phase. */
+   * @param t Fragment edge distance.
+   * @return @p t unchanged. */
   float fill(float t, float) const { return t; }
 };
 

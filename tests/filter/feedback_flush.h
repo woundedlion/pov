@@ -1251,7 +1251,8 @@ inline void test_feedback_translucent_flush_matches_opaque_blend() {
   }
 }
 
-/** @brief Captures custom feedback fades under a four-column rotation. */
+/** @brief Captures custom feedback fades under an eighth-turn longitude
+ * rotation. */
 struct FeedbackFadeProbe {
   static inline std::vector<float> fades;
   static math::Vector warp(const math::Vector &point,

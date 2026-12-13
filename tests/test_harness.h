@@ -560,8 +560,8 @@ inline constexpr const char *FAST_MATH_APPROVED_SKIPS[]{
  * @brief Records one skipped sub-case and names what retired it.
  * @param case_name Test function that skipped, normally __func__.
  * @param reason Phrase naming the configuration that retired the case.
- * @details run_tests fails on skips when HS_SKIPS_ARE_ERRORS is set. Fast-math
- * builds also count an unapproved skip name as a failure here.
+ * @details run_tests fails on skips when HS_SKIPS_ARE_ERRORS is nonzero.
+ * Fast-math builds also count an unapproved skip name as a failure here.
  */
 inline void skip_case(const char *case_name, const char *reason) {
   ++stats().skipped;

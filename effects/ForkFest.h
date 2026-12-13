@@ -30,7 +30,7 @@
 
 namespace ForkFestDetail {
 
-/** @brief 4-stop sRGB ramp matching the daydream workbench palette bank. */
+/** @brief Four evenly spaced sRGB stops, decoded to linear RGB. */
 struct StopPaletteSource {
   std::array<std::array<float, 3>, 4> srgb_stops; ///< Evenly spaced sRGB stops.
 

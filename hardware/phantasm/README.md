@@ -36,8 +36,9 @@ python hardware/phantasm/gen/heal_clearance.py hardware/phantasm/1.2/phantasm.ki
 ```
 
 Upload the `.kicad_pro` with the schematic and PCB so Quilter can import the
-fabrication floors: 0.2 mm trace width and copper clearance, 0.6 mm via diameter,
-0.3 mm drill, and 0.5 mm copper-to-edge clearance. The Default net class uses
+placement constraints: 0.2 mm trace width and copper clearance, 0.6 mm via diameter,
+0.3 mm drill, and 0.5 mm copper-to-edge clearance. Release validation enforces
+the narrower fabrication floors (`RULE_MINIMUMS` in `gen/constraints.py`). The Default net class uses
 0.3 mm tracks and 0.6/0.3 mm vias. Terminal footprint keepouts include 0.5 mm
 body clearance. Quilter's global component-spacing setting is separate; review
 its 0.5 mm value in the job setup rather than assuming it imports from KiCad.

@@ -4,7 +4,7 @@
  */
 #pragma once
 /** @file
- * @brief Planar chord coverage and brightness against rasterized strokes.
+ * @brief Polar-pole strokes and planar chord coverage against rasterized strokes.
  */
 
 #include "tests/plot_scan/fixture.h"
@@ -15,7 +15,7 @@ namespace hs_test {
 namespace plot_scan_tests {
 
 // ============================================================================
-// Plot::PlanarChords  — chord-walked planar polylines
+// Plot::PolarWalk — pole-chart strokes
 // ============================================================================
 
 /** @brief A near-pole segment wraps its negative column window. */
@@ -114,6 +114,10 @@ inline void test_polar_stroke_alpha_is_bounded() {
     }
   }
 }
+
+// ============================================================================
+// Plot::PlanarChords — chord-walked planar polylines
+// ============================================================================
 
 /**
  * @brief Strokes @p star into @p fx, through PlanarChords or, for the

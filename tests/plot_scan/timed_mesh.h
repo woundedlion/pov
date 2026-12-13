@@ -1041,7 +1041,8 @@ inline void test_column_source_basis_transport() {
   HS_EXPECT_GT(samples, 20u);
 }
 
-/** @brief A reversing pose history matches frozen coverage at its turn. */
+/** @brief Moving and frozen renders of a reversing pose history both light the
+ * columns at its turn. */
 inline void test_reversing_edge_history() {
   constexpr int W = 288, H = 144;
   const ScopedTemporalSampling sampling(true);

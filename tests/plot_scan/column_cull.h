@@ -165,7 +165,8 @@ template <int W> inline void check_column_band_consumers() {
   }
 }
 
-/** @brief Shipped widths retain every cull band's tap and cell coverage. */
+/** @brief Shipped widths and a narrow width retain every cull band's tap and
+ * cell coverage. */
 inline void test_column_bands_contain_tap_reach() {
   check_column_band_containment<16>();
   check_column_band_containment<96>();

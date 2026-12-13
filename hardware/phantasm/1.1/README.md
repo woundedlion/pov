@@ -103,9 +103,10 @@ it is skipped when no PCB input changed.
   D4/`SYNC_TX` with `R_TX`; ID0/ID1/ID2 straps; `MASTER_EN`; shield).
 - **Copper-connectivity gate:** `../gen/connectivity.py` unions the routed board's
   tracks, vias, pads and pour fills per net and rejects any net whose pads land
-  in more than one island. Every other net gate in this list reads pad net
-  *attributes*, which survive deleting the copper that realizes them; this one
-  walks the copper. It needs no KiCad and runs in CI via
+  in more than one island. Unlike the netlist and parity gates, which read pad
+  net *attributes* that survive deleting the copper realizing them, this gate
+  walks the copper and needs no KiCad; KiCad DRC's unconnected-items check
+  covers the same fault when KiCad is available. It runs in CI via
   `../gen/tests/test_connectivity.py`; run it standalone with
   `python ../gen/connectivity.py`.
 - **PCB geometry DRC: clean** (`kicad-cli pcb drc`): zero error-severity

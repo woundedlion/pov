@@ -1165,8 +1165,9 @@ just test-target mobiusrings effects
 
 The native suite defaults to latitude profile 0. Run
 `bash tools/ci/p1_plot_scan.sh` to build `test_engine` in its own
-`build/tests-p1` tree and run `plot_scan sdf` under physical latitude profile 1,
-as in CI's `thread-sanitizer` job. Other modules are qualified under profile 0.
+`build/tests-p1` tree and run the `scan`, `plot_scan` and `sdf` modules under
+physical latitude profile 1, as in CI's `thread-sanitizer` job. Other modules
+are qualified under profile 0.
 
 
 On Windows, the executables have an `.exe` suffix. With no module arguments, a local runner executes all its own tests; `--list` shows its modules. The per-effect white-box runners expose their portion of the existing `effects` module, including its `HS_EFFECTS_FULL` tier.

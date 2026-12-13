@@ -110,9 +110,10 @@ struct ColorControls {
   /** Palette repeats across the value range. */
   float mapping_frequency = 1.0f;
   float mapping_phase = 0.0f;           /**< Offset into the palette. */
-  float phase_oscillation_depth = 0.0f; /**< Amplitude of the sinusoidal wobble
-                                             added to `mapping_phase`. */
-  /** Per-frame advance of that wobble. */
+  float phase_oscillation_depth = 0.0f; /**< Amplitude of the mapping-phase
+                                             oscillation; unused by continuous
+                                             motion. */
+  /** Per-frame advance of the palette clock. */
   float phase_oscillation_speed = 0.0f;
   float brightness_bottom = 0.0f; /**< Gain at the envelope's low point. */
   float brightness_top = 1.0f;    /**< Gain at the envelope's high point. */
