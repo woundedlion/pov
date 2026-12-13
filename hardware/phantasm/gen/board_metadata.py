@@ -12,7 +12,7 @@ import sexp
 import connectivity
 from constraints import ROUTED_REVISION
 from constraints import MAX_BOARD_WIDTH_MM
-from kicad_common import F, arc_points, is_copper_pour
+from kicad_common import F, arc_points, atomic_write_text, is_copper_pour
 
 
 FACTS_START = "<!-- BEGIN ROUTED PCB FACTS -->"
@@ -359,8 +359,7 @@ def main(argv=None):
             if args.check:
                 check_facts(readme, facts)
             else:
-                args.readme.write_text(replace_facts(readme, facts),
-                                       encoding="utf-8", newline="\n")
+                atomic_write_text(args.readme, replace_facts(readme, facts))
         else:
             print(facts)
     except (MetadataError, OSError) as error:
