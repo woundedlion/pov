@@ -75,7 +75,7 @@ struct SphereCells {
   static bool valid(const Params &params) {
     return parameter_in_range(params.count, MIN_SPHERE_CELL_COUNT,
                               static_cast<float>(MAX_CELLS)) &&
-           parameter_in_range(params.seed, SPHERE_CELL_SEED) &&
+           parameter_in_range(params.seed, PATTERN_SEED) &&
            parameter_in_range(params.line_thickness,
                               SPHERE_CELL_LINE_THICKNESS) &&
            parameter_in_range(params.line_softness,

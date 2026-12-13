@@ -141,8 +141,10 @@ inline constexpr SourceRange TESSELLATION_CELL_RADIUS{1.0f / 64.0f, 0.49f};
 inline constexpr SourceRange TESSELLATION_LINE_THICKNESS{1.0f / 1024.0f, 0.25f};
 /// Tessellation edge fade width.
 inline constexpr SourceRange TESSELLATION_LINE_SOFTNESS{1.0f / 1024.0f, 0.25f};
-/// Spherical cell layout seed.
-inline constexpr SourceRange SPHERE_CELL_SEED{0.0f, 65535.0f};
+/// Pattern layout seed.
+inline constexpr SourceRange PATTERN_SEED{0.0f, 65535.0f};
+/// Trim width in ribbon radii.
+inline constexpr SourceRange RIBBON_BORDER{0.0f, 1.0f};
 /// Spherical cell border half-width.
 inline constexpr SourceRange SPHERE_CELL_LINE_THICKNESS{0.0f, 1.0f};
 /// Spherical cell border fade width.
@@ -158,6 +160,8 @@ inline constexpr SourceRange SPHERE_TRUCHET_LINE_THICKNESS{0.01f, 0.35f};
 /// Spherical Truchet ribbon fade width in cell units.
 inline constexpr SourceRange SPHERE_TRUCHET_LINE_SOFTNESS{1.0f / 1024.0f,
                                                           0.25f};
+/// Spherical knotwork star weave order.
+inline constexpr SourceRange SPHERE_KNOTWORK_WEAVE{0.0f, 1.0f};
 /// Spherical knotwork ribbon half-width in edge-length units.
 inline constexpr SourceRange SPHERE_KNOTWORK_LINE_THICKNESS{0.02f, 0.25f};
 /// Spherical knotwork ribbon fade width in edge-length units.

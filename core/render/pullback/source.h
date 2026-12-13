@@ -282,7 +282,7 @@ struct SphericalCellsSourceParams : Pattern::SphereCellsParams {
           FieldGate::ALWAYS, COUNT_GATE},
       Field<SphericalCellsSourceParams>{
           "seed", &SphericalCellsSourceParams::seed, "Seed",
-          Pattern::SPHERE_CELL_SEED.min, Pattern::SPHERE_CELL_SEED.max,
+          Pattern::PATTERN_SEED.min, Pattern::PATTERN_SEED.max,
           FieldCurve::SNAP},
       Field<SphericalCellsSourceParams>{
           "line-thickness", &SphericalCellsSourceParams::line_thickness,
@@ -361,7 +361,7 @@ struct SphericalTruchetSourceParams : Pattern::SphereTruchetParams {
           FieldCurve::LERP},
       Field<SphericalTruchetSourceParams>{
           "seed", &SphericalTruchetSourceParams::seed, "Seed",
-          Pattern::SPHERE_CELL_SEED.min, Pattern::SPHERE_CELL_SEED.max,
+          Pattern::PATTERN_SEED.min, Pattern::PATTERN_SEED.max,
           FieldCurve::SNAP},
       Field<SphericalTruchetSourceParams>{
           "line-thickness", &SphericalTruchetSourceParams::line_thickness,
@@ -374,7 +374,8 @@ struct SphericalTruchetSourceParams : Pattern::SphereTruchetParams {
           Pattern::SPHERE_TRUCHET_LINE_SOFTNESS.max, FieldCurve::LOG_POSITIVE},
       Field<SphericalTruchetSourceParams>{
           "border", &SphericalTruchetSourceParams::border, "Ribbon Border",
-          0.0f, 1.0f, FieldCurve::LERP, FieldGate::ALWAYS, RIBBON_GATE},
+          Pattern::RIBBON_BORDER.min, Pattern::RIBBON_BORDER.max,
+          FieldCurve::LERP, FieldGate::ALWAYS, RIBBON_GATE},
   };
   /// Solid, symmetry, breakwall style and scalar output selectors.
   static constexpr auto TOPOLOGY = std::array{
@@ -479,11 +480,11 @@ struct SphericalKnotworkSourceParams : Pattern::SphereKnotworkParams {
   static constexpr auto FIELDS = std::array{
       Field<SphericalKnotworkSourceParams>{
           "weave", &SphericalKnotworkSourceParams::weave, "Weave Crossings",
-          Pattern::SPHERE_TRUCHET_WEAVE.min, Pattern::SPHERE_TRUCHET_WEAVE.max,
-          FieldCurve::LERP},
+          Pattern::SPHERE_KNOTWORK_WEAVE.min,
+          Pattern::SPHERE_KNOTWORK_WEAVE.max, FieldCurve::LERP},
       Field<SphericalKnotworkSourceParams>{
           "seed", &SphericalKnotworkSourceParams::seed, "Seed",
-          Pattern::SPHERE_CELL_SEED.min, Pattern::SPHERE_CELL_SEED.max,
+          Pattern::PATTERN_SEED.min, Pattern::PATTERN_SEED.max,
           FieldCurve::SNAP, FieldGate::ALWAYS, RANDOM_GATE},
       Field<SphericalKnotworkSourceParams>{
           "line-thickness", &SphericalKnotworkSourceParams::line_thickness,
@@ -495,7 +496,8 @@ struct SphericalKnotworkSourceParams : Pattern::SphereKnotworkParams {
           Pattern::SPHERE_KNOTWORK_LINE_SOFTNESS.max, FieldCurve::LOG_POSITIVE},
       Field<SphericalKnotworkSourceParams>{
           "border", &SphericalKnotworkSourceParams::border, "Ribbon Border",
-          0.0f, 1.0f, FieldCurve::LERP},
+          Pattern::RIBBON_BORDER.min, Pattern::RIBBON_BORDER.max,
+          FieldCurve::LERP},
   };
   /** @brief Holds geometry controls at the current frame during column sampling.
    * @param value Interpreted column controls.

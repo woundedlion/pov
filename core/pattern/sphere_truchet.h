@@ -110,12 +110,12 @@ struct SphereTruchet {
   static bool valid(const Params &params) {
     return parameter_in_range(params.density, SPHERE_TRUCHET_DENSITY) &&
            parameter_in_range(params.weave, SPHERE_TRUCHET_WEAVE) &&
-           parameter_in_range(params.seed, SPHERE_CELL_SEED) &&
+           parameter_in_range(params.seed, PATTERN_SEED) &&
            parameter_in_range(params.line_thickness,
                               SPHERE_TRUCHET_LINE_THICKNESS) &&
            parameter_in_range(params.line_softness,
                               SPHERE_TRUCHET_LINE_SOFTNESS) &&
-           parameter_in_range(params.border, {0.0f, 1.0f}) &&
+           parameter_in_range(params.border, RIBBON_BORDER) &&
            params.profile <= static_cast<uint8_t>(KnotworkProfile::BEADED) &&
            params.material <=
                static_cast<uint8_t>(KnotworkMaterial::STITCHED) &&

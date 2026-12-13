@@ -1535,8 +1535,8 @@ struct SphereKnotwork {
    * @param params Knotwork controls.
    * @return Whether preparation admits the recipe. */
   static bool valid(const Params &params) {
-    return parameter_in_range(params.weave, SPHERE_TRUCHET_WEAVE) &&
-           parameter_in_range(params.seed, SPHERE_CELL_SEED) &&
+    return parameter_in_range(params.weave, SPHERE_KNOTWORK_WEAVE) &&
+           parameter_in_range(params.seed, PATTERN_SEED) &&
            parameter_in_range(params.line_thickness,
                               SPHERE_KNOTWORK_LINE_THICKNESS) &&
            parameter_in_range(params.line_softness,
@@ -1559,7 +1559,7 @@ struct SphereKnotwork {
            params.vertex <= static_cast<uint8_t>(KnotworkVertex::MEDALLION) &&
            params.material <=
                static_cast<uint8_t>(KnotworkMaterial::STITCHED) &&
-           parameter_in_range(params.border, {0.0f, 1.0f}) &&
+           parameter_in_range(params.border, RIBBON_BORDER) &&
            params.profile <= static_cast<uint8_t>(KnotworkProfile::BEADED) &&
            params.output <= static_cast<uint8_t>(KnotworkOutput::CELL_GLOW);
   }
