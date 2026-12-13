@@ -377,6 +377,44 @@ async function main(probe) {
           branch.delete();
         }
       }
+      {
+        const result = Module.ParamSetResult;
+        const controls = { seed: 0xffffffff, stroke: 'scan', lineWidth: 2.5 };
+        if (engine.setBranchingParams(controls, true) !== result.NO_EFFECT
+            || engine.getBranchingStats() !== null)
+          fail('branching: accepted a write or reported counters outside ForkFest');
+        for (const [w, h] of Module.HolosphereEngine.getSupportedResolutions()) {
+          engine.setResolution(w, h);
+          if (engine.setEffect('ForkFest') !== Module.EffectSetResult.INSTALLED) {
+            fail('branching: could not install ForkFest');
+            continue;
+          }
+          engine.setAnimationsPaused(false);
+          for (const input of [throwing, revoked.proxy, null, []]) {
+            if (engine.setBranchingParams(input, true) !== result.MALFORMED_PAYLOAD)
+              fail('branching: accepted malformed controls');
+          }
+          if (engine.setBranchingParams({ lineWidth: 1e30 }, true) !== result.INADMISSIBLE
+              || engine.getAnimationsPaused())
+            fail('branching: out-of-range write accepted or changed the pause state');
+          if (engine.setBranchingParams(controls, true) !== result.APPLIED
+              || !engine.getAnimationsPaused())
+            fail('branching: failed to lock preset animation on a valid edit');
+          for (let i = 0; i < 4; ++i) engine.drawFrame();
+          const growth = engine.getBranchingStats();
+          if (!(growth?.liveNodes > 0 && growth.simTimeSec > 0 && growth.noisePhase > 0)
+              || !engine.getPixels().some(Boolean))
+            fail('branching: expected a lit frame with active growth');
+          if (engine.setBranchingParams({ ...controls, lineWidth: 1 }, false) !== result.APPLIED
+              || engine.getBranchingStats()?.simTimeSec !== growth?.simTimeSec
+              || engine.getParameterDefinitions().find((def) => def.name === 'Width')?.value !== 1)
+            fail('branching: live edit failed to preserve growth or update the effect');
+          if (engine.setBranchingParams(controls, true) !== result.APPLIED
+              || engine.getBranchingStats()?.simTimeSec !== 0
+              || engine.getBranchingStats()?.noisePhase !== 0)
+            fail('branching: regrow failed to restart both clocks');
+        }
+      }
       if (!palette.effectPresetsV4().length) fail('payload clone: palette became unusable');
     } finally {
       palette.delete();

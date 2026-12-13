@@ -21,6 +21,7 @@
 #include "core/platform/platform.h"
 #include "hardware/pov_segment_frame.h"
 #include "targets/wasm/arena_metrics.h"
+#include "targets/wasm/branch_growth_bindings.h"
 #include "targets/wasm/workbench_bindings.h"
 #include "targets/wasm/effect_factory.h"
 #include "targets/wasm/param_marshal.h"
@@ -512,6 +513,37 @@ public:
     const ParamSetResult result =
         current_effect->updateParameter(name.c_str(), value);
     binding_state->paused = current_effect->animations_paused();
+    return result;
+  }
+
+  /** @brief Applies a complete branching record and pauses preset transitions.
+   * @param params Workbench controls in UI units.
+   * @param regrow Restart growth from the supplied seed.
+   * @return APPLIED or the reason the record was rejected. */
+  ParamSetResult setBranchingParams(const ObjectValue &params, bool regrow) {
+    const PayloadDecodeGuard guard;
+    const auto input = clone_payload(params);
+    if (!hs_wasm::is_js_object(input) || hs_wasm::is_js_array(input))
+      return ParamSetResult::MALFORMED_PAYLOAD;
+    const auto target = wasm_branch::decode_params(input);
+    ParamSetResult result = ParamSetResult::NO_EFFECT;
+    visit_fork_fest([&](auto &effect) {
+      if (!effect.apply_workbench_params(target, regrow)) {
+        result = ParamSetResult::INADMISSIBLE;
+        return;
+      }
+      setAnimationsPaused(true);
+      result = ParamSetResult::APPLIED;
+    });
+    return result;
+  }
+
+  /** @return Live branching counters, or null outside ForkFest. */
+  NullableBranchGrowthStatsValue getBranchingStats() const {
+    auto result = emscripten::val::null();
+    visit_fork_fest([&](const auto &effect) {
+      result = wasm_branch::stats_value(effect.branching_stats());
+    });
     return result;
   }
 
@@ -1023,6 +1055,16 @@ public:
   }
 
 private:
+  template <typename Visit> void visit_fork_fest(Visit &&visit) const {
+    if (!current_effect || !current_factory_entry ||
+        !current_factory_entry->identity.matches("ForkFest"))
+      return;
+    hs_wasm::dispatch_resolution(
+        pixel_width, pixel_height, [&]<int W, int H>() {
+          visit(static_cast<ForkFest<W, H> &>(*current_effect));
+        });
+  }
+
   void teardown_effect() {
     ++binding_state->generation;
     binding_state->effect = nullptr;
@@ -1216,6 +1258,8 @@ static void bind_engine() {
       .function("setEffect", &HolosphereEngine::setEffect)
       .function("setPresentationInterval",
                 &HolosphereEngine::setPresentationInterval)
+      .function("setBranchingParams", &HolosphereEngine::setBranchingParams)
+      .function("getBranchingStats", &HolosphereEngine::getBranchingStats)
       .function("drawFrame", &HolosphereEngine::drawFrame)
       .function("getPixels", &HolosphereEngine::getPixels)
       .function("getBufferLength", &HolosphereEngine::getBufferLength)

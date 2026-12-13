@@ -354,6 +354,31 @@ inline Animation::BranchingParams decode_params(const emscripten::val &js) {
   return p;
 }
 
+/** @brief Exports a snapshot of growth and pool counters.
+ * @param st Current forest statistics.
+ * @return JavaScript statistics record. */
+inline BranchGrowthStatsValue
+stats_value(const Animation::BranchGrowthStats &st) {
+  emscripten::val out = emscripten::val::object();
+  out.set("activeTips", st.active_tips);
+  out.set("growingChains", st.growing_chains);
+  out.set("scheduledChains", st.scheduled_chains);
+  out.set("liveBlocks", st.live_blocks);
+  out.set("liveRuns", st.live_runs);
+  out.set("liveNodes", st.live_nodes);
+  out.set("poolBytes", st.pool_bytes);
+  out.set("peakPoolBytes", st.peak_pool_bytes);
+  out.set("droppedSpawns", st.dropped_spawns);
+  out.set("droppedForks", st.dropped_forks);
+  out.set("droppedEvents", st.dropped_events);
+  out.set("compactions", st.compactions);
+  out.set("noiseEvals", st.noise_evals);
+  out.set("maxGeneration", st.max_generation);
+  out.set("simTimeSec", st.sim_time_sec);
+  out.set("noisePhase", st.noise_phase);
+  return BranchGrowthStatsValue(out);
+}
+
 } // namespace wasm_branch
 
 /**
@@ -420,25 +445,7 @@ public:
 
   /** @return Snapshot of simulation statistics and pool occupancy. */
   BranchGrowthStatsValue stats() const {
-    const auto &st = sim->stats();
-    emscripten::val out = emscripten::val::object();
-    out.set("activeTips", st.active_tips);
-    out.set("growingChains", st.growing_chains);
-    out.set("scheduledChains", st.scheduled_chains);
-    out.set("liveBlocks", st.live_blocks);
-    out.set("liveRuns", st.live_runs);
-    out.set("liveNodes", st.live_nodes);
-    out.set("poolBytes", st.pool_bytes);
-    out.set("peakPoolBytes", st.peak_pool_bytes);
-    out.set("droppedSpawns", st.dropped_spawns);
-    out.set("droppedForks", st.dropped_forks);
-    out.set("droppedEvents", st.dropped_events);
-    out.set("compactions", st.compactions);
-    out.set("noiseEvals", st.noise_evals);
-    out.set("maxGeneration", st.max_generation);
-    out.set("simTimeSec", st.sim_time_sec);
-    out.set("noisePhase", st.noise_phase);
-    return BranchGrowthStatsValue(out);
+    return wasm_branch::stats_value(sim->stats());
   }
 
   /**

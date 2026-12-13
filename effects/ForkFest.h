@@ -1046,6 +1046,30 @@ public:
     forest_ready = true;
   }
 
+#if HS_ENABLE_PARAM_GUI_BRIDGE
+  /** @brief Applies a validated workbench record to the live forest.
+   * @param target Full set of branching controls.
+   * @param regrow Clear previous growth and restart the simulation clock.
+   * @return Whether every field was in range. */
+  bool apply_workbench_params(const Params &target, bool regrow) {
+    static constexpr auto FIELDS = parameter_fields();
+    if (!Control::valid_fields(target, FIELDS))
+      return false;
+    if (regrow) {
+      params = applied_params = target;
+      forest->regrow(target);
+    } else {
+      adopt_params(target);
+    }
+    return true;
+  }
+
+  /** @return Counters for the currently rendered forest. */
+  const Animation::BranchGrowthStats &branching_stats() const {
+    return forest->stats();
+  }
+#endif
+
   /** @brief Advances preset choreography, simulation, and renders the forest. */
   HS_HOT_FLASH_MEMBER void draw_frame() override {
     Canvas canvas(*this);
