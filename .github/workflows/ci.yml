@@ -973,7 +973,7 @@ jobs:
 
       - uses: ./.github/actions/pinned-doxygen
 
-      - name: Generate docs and enforce documentation coverage
+      - name: Generate API documentation
         run: bash tools/ci/docs_doxygen.sh
 
   render-hash-report:

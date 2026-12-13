@@ -141,7 +141,9 @@ class CommitJobs(unittest.TestCase):
         bin_dir = self.root / "bin"
         bin_dir.mkdir()
         just = bin_dir / "just"
-        just.write_text('#!/usr/bin/env bash\n[ "$1" = lint ] || exit 1\n'
+        just.write_text('#!/usr/bin/env bash\n'
+                        'if [ "$1" = docs-coverage ]; then echo "undocumented member"; exit 1; fi\n'
+                        '[ "$1" = lint ] || exit 1\n'
                         'git rev-parse HEAD > build/ran-job\n', encoding="utf-8", newline="\n")
         just.chmod(0o755)
         self.env["PATH"] = str(bin_dir) + os.pathsep + self.env["PATH"]
@@ -200,6 +202,7 @@ class CommitJobs(unittest.TestCase):
                 self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
                 jobs = set(done.stdout.splitlines())
                 self.assertIn("wasm-catalog", jobs)
+                self.assertIn("docs-coverage", jobs)
                 self.assertEqual(jobs & platform_jobs, expected)
                 self.assertTrue(jobs.isdisjoint(
                     {"windows-tests", "teensy-size", "docs-doxygen", "wasm-smoke"}))
@@ -337,6 +340,14 @@ class CommitJobs(unittest.TestCase):
 
         self.assertNotEqual(done.returncode, 0)
         self.assertIn("FAIL wasm-catalog", done.stdout + done.stderr)
+        self.assertFalse((self.tree / "build/ran-job").exists())
+
+    def test_documentation_coverage_failure_stops_ci_before_lint(self):
+        done = self.run_ci(self.sha, "--", "docs-coverage", "lint")
+
+        self.assertNotEqual(done.returncode, 0)
+        self.assertIn("FAIL docs-coverage", done.stdout + done.stderr)
+        self.assertIn("undocumented member", done.stdout)
         self.assertFalse((self.tree / "build/ran-job").exists())
 
     def test_full_runs_still_skip_passed_commits(self):

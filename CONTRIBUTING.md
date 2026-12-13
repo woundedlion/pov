@@ -157,9 +157,9 @@ protected branch's `CI green` status is the authoritative correctness gate.
   way, then runs `tools/local_ci.sh --commit` on each pushed ref's tip
   commit. The wasm32 operator catalog check runs first and builds only its
   exporter with Emscripten. The default checks include lint, provenance and
-  source documentation. Matching source changes trigger a focused native
-  build and tests, the physical display plot/scan test, or a Phantasm firmware
-  size check.
+  undocumented-member coverage with pinned Doxygen. Matching source changes
+  trigger a focused native build and tests, the physical display plot/scan
+  test, or a Phantasm firmware size check.
   Regenerate a stale catalog with
   `cmake --build --preset wasm-release --target regenerate_engine_catalog`.
   GitHub runs the full optimized, WASM, firmware and API documentation jobs.
@@ -285,9 +285,9 @@ protected branch's `CI green` status is the authoritative correctness gate.
   `python tools/docs_images.py` resolves every documented `<img>` against the
   tracked tree. It only reports; `--stage` copies the images into a built
   Doxygen tree and is the sole mode that writes.
-  `python tools/doc_coverage.py` (`just docs-coverage`; the ci.yml
-  docs-doxygen job) requires doc comments on the symbols it checks, an
-  `@file` block for each input file, and `@param` and `@return` where applicable.
+  The pre-push `docs-coverage` job runs `just docs-coverage` and requires
+  doc comments on the symbols it checks, an `@file` block for each input file,
+  and `@param` and `@return` where applicable.
   Doxygen leaves private members and enumerators outside its undocumented-symbol
   warnings. The gate scans source for undocumented empty structs and concepts
   and uses Doxygen XML to check public user-written no-argument constructors.
