@@ -986,9 +986,13 @@ inline void check_polar_face_sweep(size_t points, float notch, bool north,
   // and middle, and the sweep's paths evaluate it there again.
   HS_EXPECT_EQ(work.evaluations, 4 * count);
   const std::vector<Pixel> expected = test.reference();
+  using Geometry = math::DisplayGeometry<decltype(test)::H>;
+  const bool has_pole_row =
+      north ? Geometry::HAS_NORTH_POLE : Geometry::HAS_SOUTH_POLE;
+  const int minimum_lit = tilt != 0.0f ? W : W * (has_pole_row ? 4 : 3);
   HS_EXPECT_GT(
       expect_frames_within("polar sweep", drawn, expected, POLAR_SWEEP_BOUND),
-      tilt != 0.0f ? W : W * 4);
+      minimum_lit);
 }
 
 /** @brief A deformed face covers its interior after a moving rigid pullback. */

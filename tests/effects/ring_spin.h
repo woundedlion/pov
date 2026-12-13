@@ -51,9 +51,7 @@ inline void test_ringspin_strobe_configuration_preserves_rendering() {
   HS_EXPECT_FALSE(firmware_effect.strobe_columns());
   firmware_effect.init();
   for (int frame = 0; frame < 2; ++frame) {
-    pin_frame_clock(frame);
-    firmware_effect.draw_frame();
-    firmware_effect.advance_display();
+    draw_pinned_frame(firmware_effect, frame);
   }
   HS_EXPECT_EQ(expected.size(), size_t{SMALL_W * SMALL_H});
   for (int y = 0; y < SMALL_H; ++y)
@@ -74,9 +72,7 @@ inline void test_ringspin_trail_hugs_its_great_circles() {
   using WB = RingSpinWhiteBox;
   WB::RS fx;
   fx.init();
-  pin_frame_clock(1);
-  fx.draw_frame();
-  fx.advance_display();
+  draw_pinned_frame(fx, 1);
 
   // Polar deviation from the equator that the stroke half-width admits.
   const float band = std::sin(WB::head_half_width(fx));

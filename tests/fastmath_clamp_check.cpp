@@ -18,7 +18,7 @@ int main() {
 
   const hs_test::ModuleScope scope = hs_test::begin_module(
       "fastmath_clamp (-ffast-math -fno-finite-math-only)");
-#define HS_RUN_CLAMP_TEST(fn) fn();
+#define HS_RUN_CLAMP_TEST(fn) HS_RUN(fn);
   HS_FASTMATH_CLAMP_TESTS(HS_RUN_CLAMP_TEST)
 #undef HS_RUN_CLAMP_TEST
   hs_test::interpolate_tests::test_clamp_progress();

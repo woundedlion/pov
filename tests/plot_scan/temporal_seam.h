@@ -83,6 +83,9 @@ inline void test_timed_projected_entry_bypasses_world() {
   for (bool erased : {false, true})
     for (float column : {40.3f, 143.6f, 287.6f})
       for (float time : {0.0f, 1.0f}) {
+        HS_CONTEXT("erased, column x10", static_cast<int>(erased),
+                   std::llround(column * 10.0f));
+        HS_CONTEXT("time", std::llround(time));
         StubEffect effect(W, H);
         Canvas canvas(effect);
         RigidWorkCounts counts;

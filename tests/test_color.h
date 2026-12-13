@@ -313,7 +313,7 @@ inline int run_color_tests() {
 
   // Clamp-before-cast / NaN-saturation checks, shared with the fast-math pass.
   const int before_clamp = hs_test::stats().passed + hs_test::stats().failed;
-#define HS_RUN_CLAMP_TEST(fn) fn();
+#define HS_RUN_CLAMP_TEST(fn) HS_RUN(fn);
   HS_FASTMATH_CLAMP_TESTS(HS_RUN_CLAMP_TEST)
 #undef HS_RUN_CLAMP_TEST
   HS_EXPECT_GT(hs_test::stats().passed + hs_test::stats().failed - before_clamp,

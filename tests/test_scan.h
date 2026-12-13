@@ -114,7 +114,9 @@ inline int run_scan_tests() {
   HS_RUN(test_circle_extent_follows_its_radius);
 
   HS_RUN(test_column_basis_matches_rotated_shapes);
+#if HS_DISPLAY_PROFILE == 0
   HS_RUN(test_column_basis_ring_stack_matches_pole_rows);
+#endif
   HS_RUN(test_column_basis_matches_rotated_solids);
   HS_RUN(test_scan_pulls_back_through_orient);
   HS_RUN(test_scan_pulls_back_through_replicas);

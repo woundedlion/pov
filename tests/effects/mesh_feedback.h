@@ -184,9 +184,7 @@ inline void test_meshfeedback_preset_rotation_syncs_noise() {
   int switches = 0, desynced = 0, wrong_preset = 0;
   size_t previous_index = WB::preset_index(fx);
   for (int f = 1; f <= 2 * MF::PRESET_DWELL_FRAMES + 1; ++f) {
-    pin_frame_clock(f);
-    fx.draw_frame();
-    fx.advance_display();
+    draw_pinned_frame(fx, f);
 
     const size_t expect_idx =
         static_cast<size_t>(f / MF::PRESET_DWELL_FRAMES) % MF::PRESETS.size();
@@ -378,9 +376,7 @@ inline MeshFeedbackCutSteps meshfeedback_cut_steps(size_t preset,
            std::abs(int(a.b) - int(b.b));
   };
   for (int f = 0; f <= WARM_FRAMES + FRAMES; ++f) {
-    pin_frame_clock(f);
-    fx.draw_frame();
-    fx.advance_display();
+    draw_pinned_frame(fx, f);
     capture_frame<W, H>(fx, current);
     if (f > WARM_FRAMES)
       for (int y = 1; y < H - 1; ++y) {

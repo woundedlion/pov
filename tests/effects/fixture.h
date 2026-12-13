@@ -474,9 +474,7 @@ inline void render_capture(std::vector<Pixel> &out, int frames,
   effect.init();
   setup(effect);
   for (int f = 0; f < frames; ++f) {
-    pin_frame_clock(f);
-    effect.draw_frame();
-    effect.advance_display();
+    draw_pinned_frame(effect, f);
     if (frame_fold || lit) {
       if (lit && count_lit_region<W, H>(effect) != 0)
         *lit = true;
@@ -514,9 +512,7 @@ inline RenderRun pinned_clock_run(int frames, const ClipWindow *clip = nullptr,
     if (clip)
       effect.set_clip(clip->y0, clip->y1, clip->x0, clip->x1);
     for (int f = 0; f < frames; ++f) {
-      pin_frame_clock(f);
-      effect.draw_frame();
-      effect.advance_display();
+      draw_pinned_frame(effect, f);
       record_frame<W, H>(run, effect);
     }
   }
@@ -689,9 +685,7 @@ inline void clip_clear_parity_one(
       const pov::SegmentClip clip =
           pov::segment_clip(map, (f & 1) == 0, S, PARITY_SEGMENTS, W);
       effect.set_clip(clip.y0, clip.y1, clip.x0, clip.x1);
-      pin_frame_clock(f);
-      effect.draw_frame();
-      effect.advance_display();
+      draw_pinned_frame(effect, f);
       if (probe)
         probe(effect, segment_id, f, full_clear);
       for (int y = clip.y0; y < clip.y1; ++y)
@@ -749,9 +743,7 @@ inline void expect_slab_bands_match_full_frame(int warmup) {
     fx.set_clip(0, H, x0, x1);
     std::vector<Pixel> out;
     for (int f = 0; f < warmup + FRAMES; ++f) {
-      pin_frame_clock(f);
-      fx.draw_frame();
-      fx.advance_display();
+      draw_pinned_frame(fx, f);
       if (f < warmup)
         continue;
       for (int y = 0; y < H; ++y)

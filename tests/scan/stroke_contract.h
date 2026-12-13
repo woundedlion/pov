@@ -134,7 +134,7 @@ struct CsgStretchFixture {
 
 /** @brief Supplies differently sized prepared faces for stretch and settle probes. */
 template <typename Check> inline void with_stretch_faces(Check check) {
-  constexpr int H = 144, HV = H + hs::H_OFFSET;
+  constexpr int H = 144;
   const math::Basis basis =
       math::make_basis(math::Quaternion(), math::Vector(0, 1, 0));
   math::Vector verts[6];
@@ -154,12 +154,12 @@ template <typename Check> inline void with_stretch_faces(Check check) {
   static SDF::FaceScratchBuffer small_scratch, large_scratch;
   const SDF::PreparedFace small(std::span<const math::Vector>(verts, 6),
                                 std::span<const uint16_t>(small_idx, 3),
-                                small_scratch, HV, H, nullptr, nullptr,
-                                SDF::BOUNDS_MARGIN);
+                                small_scratch, math::LatitudeGeometry(H), H,
+                                nullptr, nullptr, SDF::BOUNDS_MARGIN);
   const SDF::PreparedFace large(std::span<const math::Vector>(verts, 6),
                                 std::span<const uint16_t>(large_idx, 3),
-                                large_scratch, HV, H, nullptr, nullptr,
-                                SDF::BOUNDS_MARGIN);
+                                large_scratch, math::LatitudeGeometry(H), H,
+                                nullptr, nullptr, SDF::BOUNDS_MARGIN);
 
   check(small, large);
 }

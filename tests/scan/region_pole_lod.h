@@ -35,8 +35,8 @@ inline void draw_prepared_face(
     const Color4 &color, bool fused,
     Inspect inspect = [](const SDF::PreparedFace &) {}) {
   SDF::FaceScratchBuffer scratch;
-  SDF::PreparedFace face(vertices, indices, scratch, H + hs::H_OFFSET, H,
-                         &canvas.clip(), nullptr, SDF::BOUNDS_MARGIN);
+  SDF::PreparedFace face(vertices, indices, scratch, math::LatitudeGeometry(H),
+                         H, &canvas.clip(), nullptr, SDF::BOUNDS_MARGIN);
   inspect(face);
   auto shader = [&](const math::Vector &, Fragment &f) { f.color = color; };
   if (fused)
@@ -711,9 +711,15 @@ inline void test_convex_face_pole_fringe_matches_undecimated() {
     return polygon_distance_oracle(polygon, {px, py});
   };
   constexpr float PIXEL_WIDTH = math::TWO_PI_F / W;
-  HS_EXPECT_GT(triangle_distance(91, 17), PIXEL_WIDTH);
-  HS_EXPECT_GT(triangle_distance(91, 14), 0.0);
-  HS_EXPECT_LT(triangle_distance(91, 14), PIXEL_WIDTH);
+  const math::LatitudeGeometry geometry(H);
+  constexpr int COL = 91;
+  const int dark_row = static_cast<int>(
+      roundf(geometry.phi_to_row(17.0f * math::PI_F / (H - 1))));
+  const int fringe_row = static_cast<int>(
+      roundf(geometry.phi_to_row(14.0f * math::PI_F / (H - 1))));
+  HS_EXPECT_GT(triangle_distance(COL, dark_row), PIXEL_WIDTH);
+  HS_EXPECT_GT(triangle_distance(COL, fringe_row), 0.0);
+  HS_EXPECT_LT(triangle_distance(COL, fringe_row), PIXEL_WIDTH);
   const SDF::Union<SDF::PreparedFace, SDF::PreparedFace> combined{face, far};
   const SDF::Intersection<SDF::PreparedFace, SDF::PreparedFace> intersection{
       face, face};
@@ -735,8 +741,8 @@ inline void test_convex_face_pole_fringe_matches_undecimated() {
       CoverageCapture<W, H> plain;
       Render::pole_lod_aggressiveness = 0.0f;
       draw(plain, solid);
-      HS_EXPECT_EQ(plain.alpha[17 * W + 91], 0.0f);
-      HS_EXPECT_GT(plain.alpha[14 * W + 91], .003f);
+      HS_EXPECT_EQ(plain.alpha[dark_row * W + COL], 0.0f);
+      HS_EXPECT_GT(plain.alpha[fringe_row * W + COL], .003f);
       for (float lod : {1.0f, 4.0f}) {
         CoverageCapture<W, H> decimated;
         Render::pole_lod_aggressiveness = lod;

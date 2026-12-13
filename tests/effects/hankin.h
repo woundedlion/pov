@@ -552,9 +552,7 @@ inline void test_hankinsolids_seam_copies_are_one_polygon() {
     probe.init();
     std::array<float, SWEEP> sweep{};
     for (int f = 0; f < SWEEP; ++f) {
-      pin_frame_clock(f);
-      probe.draw_frame();
-      probe.advance_display();
+      draw_pinned_frame(probe, f);
       sweep[f] = WB::angle(probe);
     }
     float fastest = 0.0f;
@@ -572,9 +570,7 @@ inline void test_hankinsolids_seam_copies_are_one_polygon() {
   std::array<float, 3> angles{};
   std::array<math::Quaternion, 3> cameras{};
   for (int f = 0; f <= seam_frame + 1; ++f) {
-    pin_frame_clock(f);
-    effect.draw_frame();
-    effect.advance_display();
+    draw_pinned_frame(effect, f);
     if (f >= seam_frame - 1) {
       angles[f - seam_frame + 1] = WB::angle(effect);
       cameras[f - seam_frame + 1] = WB::camera(effect);

@@ -395,9 +395,7 @@ inline void test_sh_morph_chain_rearms() {
   float alpha_peak = 0.0f;
   std::vector<int> visited{seed};
   for (int f = 0; f < FRAMES; ++f) {
-    pin_frame_clock(f);
-    fx.draw_frame();
-    fx.advance_display();
+    draw_pinned_frame(fx, f);
 
     const float alpha = WB::morph_alpha(fx);
     alpha_peak = std::max(alpha_peak, alpha);
@@ -497,9 +495,7 @@ inline void test_sh_manual_preset_replaces_inflight_morph() {
 
   HS_EXPECT_EQ(fx.getPresetIndex(), 0u);
   for (int frame = 0; frame < 8; ++frame) {
-    pin_frame_clock(frame);
-    fx.draw_frame();
-    fx.advance_display();
+    draw_pinned_frame(fx, frame);
   }
   HS_EXPECT_GT(WB::morph_alpha(fx), 0.0f);
   const int replaced_target = WB::next_idx(fx);
@@ -522,9 +518,7 @@ inline void test_sh_manual_preset_replaces_inflight_morph() {
 
   fx.setAnimationsPaused(false);
   for (int frame = 0; frame < 64; ++frame) {
-    pin_frame_clock(frame + 9);
-    fx.draw_frame();
-    fx.advance_display();
+    draw_pinned_frame(fx, frame + 9);
   }
   hs::clear_mock_time();
 
@@ -695,9 +689,7 @@ inline void test_sh_columns_follow_sweep_time() {
   int worst = 0;
   int held_gap = 0;
   for (int draw = 0; draw <= MORPH_FRAMES + 2; ++draw) {
-    pin_frame_clock(draw);
-    fx.draw_frame();
-    fx.advance_display();
+    draw_pinned_frame(fx, draw);
     if (draw > 2 && draw < MORPH_FRAMES - 3)
       continue;
     HS_CONTEXT("draw", draw);
@@ -736,16 +728,12 @@ inline void test_sh_manual_preset_resets_morph_history() {
   WB::SH fx;
   fx.init();
   for (int draw = 0; draw < 20; ++draw) {
-    pin_frame_clock(draw);
-    fx.draw_frame();
-    fx.advance_display();
+    draw_pinned_frame(fx, draw);
   }
   const int mode = WB::next_idx(fx);
   HS_EXPECT_TRUE(fx.selectPreset(WB::preset_for_mode(mode)));
   HS_EXPECT_EQ(WB::current_idx(fx), mode);
-  pin_frame_clock(20);
-  fx.draw_frame();
-  fx.advance_display();
+  draw_pinned_frame(fx, 20);
   const float a0 = WB::amplitude(fx);
   int worst = 0;
   for (int x = 0; x < SMALL_W; ++x) {
@@ -758,9 +746,7 @@ inline void test_sh_manual_preset_resets_morph_history() {
   HS_EXPECT_LE(worst, SH_TIME_TOLERANCE);
 
   HS_EXPECT_EQ(fx.updateParameter("Amplitude", 7.0f), ParamSetResult::APPLIED);
-  pin_frame_clock(21);
-  fx.draw_frame();
-  fx.advance_display();
+  draw_pinned_frame(fx, 21);
   worst = 0;
   for (int x = 0; x < SMALL_W; ++x) {
     const float fraction = Spacetime::SamplingSurface<SMALL_W>::time(x);
@@ -788,9 +774,7 @@ inline void test_sh_fidelity_toggle_keeps_history() {
   for (const bool enabled : {true, false, false, true, true}) {
     HS_CONTEXT("draw", draw);
     Spacetime::set_flat_surface(!enabled);
-    pin_frame_clock(draw);
-    fx.draw_frame();
-    fx.advance_display();
+    draw_pinned_frame(fx, draw);
     for (int x = 0; x < SMALL_W; ++x) {
       const double time =
           draw == 0 || !enabled

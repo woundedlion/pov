@@ -227,14 +227,19 @@ inline void test_verified_filter_contracts() {
   HS_EXPECT_EQ(filtered.trace.counters.candidates, 12);
   HS_EXPECT_EQ(filtered.trace.counters.layers, 4);
   HS_EXPECT_EQ(filtered.trace.status, Raycast::TraceStatus::UNRESOLVED);
-  sample = 0;
-  const auto invalid = Raycast::verified_filter(DIRECTIONS, [&](const auto &) {
-    Raycast::ShadedTrace trace;
-    trace.trace.status = sample++ == 0 ? Raycast::TraceStatus::INVALID_QUERY
-                                       : Raycast::TraceStatus::UNRESOLVED;
-    return trace;
-  });
-  HS_EXPECT_EQ(invalid.trace.status, Raycast::TraceStatus::INVALID_QUERY);
+  for (const auto invalid_sample : {size_t{0}, DIRECTIONS.size() - 1}) {
+    HS_CONTEXT("invalid sample", invalid_sample);
+    size_t index = 0;
+    const auto invalid =
+        Raycast::verified_filter(DIRECTIONS, [&](const auto &) {
+          Raycast::ShadedTrace trace;
+          trace.trace.status = index++ == invalid_sample
+                                   ? Raycast::TraceStatus::INVALID_QUERY
+                                   : Raycast::TraceStatus::UNRESOLVED;
+          return trace;
+        });
+    HS_EXPECT_EQ(invalid.trace.status, Raycast::TraceStatus::INVALID_QUERY);
+  }
   const std::array WEIGHTED_DIRECTIONS{math::X_AXIS, math::Y_AXIS};
   int hit = 0;
   const auto weighted =

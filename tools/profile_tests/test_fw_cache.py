@@ -298,7 +298,7 @@ class CacheStore(FirmwareCacheFixture):
         for name in ("unrelated", ".tmp.abcdef", ".hs-fw-store.abcdef", "f" * 32):
             directory = self.cache / name
             directory.mkdir()
-            (directory / "meta").write_bytes(b"key other\\nfw-cache 2\\n")
+            (directory / "meta").write_bytes(b"key other\nfw-cache 2\n")
             os.utime(directory, (1, 1))
         (self.cache / "note").write_bytes(b"retain")
         keep = set(self.entries())

@@ -1050,6 +1050,7 @@ inline void test_flywheel_position() {
     for (uint32_t period :
          {static_cast<uint32_t>(width / 2 + 1), PERIOD, PERIOD - 1500,
           static_cast<uint32_t>(INT32_MAX) / MIN_SAFE_HALF_REVS}) {
+      HS_CONTEXT("width, period", width, period);
       flywheel.set_cycles_per_half_rev(period);
       constexpr uint32_t EPOCH = UINT32_MAX - 100;
       flywheel.seed(EPOCH);

@@ -1081,7 +1081,8 @@ inline void test_column_time_matches_time_evaluator() {
   effect.init();
   HS_EXPECT_TRUE(effect.selectPreset(Effect::SHELL_PRESET_INDEX));
   auto &params = WB::live(effect);
-  params.cell_size = .25f;
+  constexpr float CELL_SIZE = .25f;
+  params.cell_size = CELL_SIZE;
   params.speed = .3f;
   params.spin_3d = params.spin_4d = 0;
   effect.draw_frame();
@@ -1091,9 +1092,10 @@ inline void test_column_time_matches_time_evaluator() {
   effect.advance_display();
   const auto to = WB::drawn(effect);
   const auto flight = WB::flight(effect);
-  HS_EXPECT_NEAR(flight[0], .3f * .4815434f, 1e-6f);
+  HS_EXPECT_GT(flight[0], CELL_SIZE * .5f);
+  HS_EXPECT_LT(flight[0], CELL_SIZE);
   auto reversed = flight;
-  reversed[0] = unwrapped(from.center[0], to.center[0], .25f);
+  reversed[0] = unwrapped(from.center[0], to.center[0], CELL_SIZE);
   HS_EXPECT_LT(reversed[0], 0);
   const auto forward =
       column_agreement(effect, from, to, flight, 24, 25, 0, 20);

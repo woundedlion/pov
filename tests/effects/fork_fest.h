@@ -39,9 +39,7 @@ inline void test_fork_fest_renders_lit_frames() {
 
     uint64_t total_energy = 0;
     for (int f = 0; f < 16; ++f) {
-      pin_frame_clock(f);
-      fx.draw_frame();
-      fx.advance_display();
+      draw_pinned_frame(fx, f);
       total_energy += frame_energy<SMALL_W, SMALL_H>(fx);
     }
     HS_EXPECT_GT(total_energy, uint64_t{0});

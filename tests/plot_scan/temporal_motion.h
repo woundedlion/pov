@@ -135,6 +135,11 @@ inline void test_interpolants_bound_turning() {
        {Motion{0.05f, 1.0f}, Motion{0.02f, 6.0f}, Motion{0.4f, 2.0f}})
     for (const float phase : {0.0f, 0.5f, 1.3f})
       for (const float radius : {0.2f, 0.8f, 1.0f}) {
+        HS_CONTEXT("amplitude x100, frequency",
+                   std::llround(motion.amplitude * 100.0f),
+                   std::llround(motion.frequency));
+        HS_CONTEXT("phase x10, radius x10", std::llround(phase * 10.0f),
+                   std::llround(radius * 10.0f));
         const auto exact = [&](float t) {
           const float angle =
               motion.amplitude * sinf(motion.frequency * t + phase);

@@ -633,7 +633,7 @@ inline void test_column_walk_keeps_moving_edge_row_taps() {
     const int row = south ? H - 1 - inset : inset;
     const float outward = south ? 1.0f : -1.0f;
     for (float offset : {0.05f, 0.15f, 0.25f}) {
-      HS_CONTEXT("edge row", row);
+      HS_CONTEXT("edge row, offset x100", row, std::llround(offset * 100.0f));
       auto render = [&](bool reference) {
         StubEffect effect(W, H);
         effect.set_clip(south ? 0 : row, south ? row + 1 : H, 0, W);

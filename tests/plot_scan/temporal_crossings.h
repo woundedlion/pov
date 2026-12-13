@@ -21,6 +21,10 @@ inline void test_quadratic_screen_capture_meets_surface() {
     for (float velocity : {-30.0f, 0.0f, 30.0f, 120.0f})
       for (float curve : {-12.0f, 0.0f, 12.0f})
         for (float time : {0.1f, 0.33f, 0.6f, 0.9f}) {
+          HS_CONTEXT("arm, velocity", std::llround(arm),
+                     std::llround(velocity));
+          HS_CONTEXT("curve, time x100", std::llround(curve),
+                     std::llround(time * 100.0f));
           const float origin =
               arm + (W / 2.0f - velocity) * time - curve * time * (time - 1.0f);
           const float capture =
@@ -387,6 +391,13 @@ inline void test_model_track_guard_bounds_true_passes() {
           };
           for (const auto &span :
                {std::pair{0.0, 1.0}, std::pair{0.25, 0.75}}) {
+            HS_CONTEXT("start column x10, height x100",
+                       std::llround(start_column * 10.0f),
+                       std::llround(height * 100.0f));
+            HS_CONTEXT("angle x1000, tilt x10", std::llround(angle * 1000.0f),
+                       std::llround(tilt * 10.0f));
+            HS_CONTEXT("span x100", std::llround(span.first * 100.0),
+                       std::llround(span.second * 100.0));
             const float deviation =
                 Spacetime::PathBound::rotation(
                     angle * static_cast<float>(span.second - span.first))

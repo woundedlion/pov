@@ -25,7 +25,6 @@ template <int W, int H> struct PlacedScene {
   math::Vector line[2];                  ///< Local open line ends.
   math::Orientation<> orientation;       ///< Moving rotation history.
   math::MobiusParams controls;           ///< Mobius controls.
-  Render::OrientPlacement rotation;      ///< Rigid component.
   Render::MobiusPlacement mobius;        ///< Mobius component.
   const math::MobiusGenerator flow{
       {0.12f, 0.2f}, {0.25f, -0.1f}, {-0.1f, 0.15f}}; ///< Control path.
@@ -38,8 +37,7 @@ template <int W, int H> struct PlacedScene {
         ring(basis, 0.35f, 1.1f),
         line{math::pixel_to_vector<W, H>(0.30f * W, 0.40f * H),
              math::pixel_to_vector<W, H>(0.42f * W, 0.62f * H)},
-        orientation(math::make_rotation(math::Y_AXIS, 0.1f)),
-        rotation(orientation), mobius(controls) {
+        orientation(math::make_rotation(math::Y_AXIS, 0.1f)), mobius(controls) {
     for (int i = 1; i <= 3; ++i)
       orientation.push(math::make_rotation(
           math::Vector(0.2f, 1.0f, 0.1f).normalized(), 0.1f + 0.08f * i));

@@ -730,9 +730,7 @@ inline void test_displacement_field_clip_tiles_full() {
       fx.set_clip(q.y0, q.y1, q.x0, q.x1);
     std::vector<Pixel> pixels;
     for (int f = 0; f < (widest ? WIDEST_FRAMES : FRAMES); ++f) {
-      pin_frame_clock(f);
-      fx.draw_frame();
-      fx.advance_display();
+      draw_pinned_frame(fx, f);
       for (int y = q.y0; y < q.y1; ++y)
         for (int x = q.x0; x < q.x1; ++x)
           pixels.push_back(fx.get_pixel(x, y));
@@ -1175,9 +1173,7 @@ inline DisplacementFieldEndpoints displacement_field_endpoints(int frames,
     effect.init();
     setup(effect);
     for (int f = 0; f < frames; ++f) {
-      pin_frame_clock(f);
-      effect.draw_frame();
-      effect.advance_display();
+      draw_pinned_frame(effect, f);
       if (!enabled && f == frames - 2)
         capture_frame<W, H>(effect, out.previous);
       if (f == frames - 1)
@@ -1289,9 +1285,7 @@ inline void test_displacement_field_single_pass_reference() {
             MODES[mode] == Bake::COLUMN_REFERENCE && f != frames - 1;
         DisplacementFieldWhiteBox::sweep_mode(
             effect, windowed ? Bake::WINDOW_ORACLE : MODES[mode]);
-        pin_frame_clock(f);
-        effect.draw_frame();
-        effect.advance_display();
+        draw_pinned_frame(effect, f);
       }
       if (MODES[mode] == Bake::SINGLE_PASS)
         DisplacementFieldWhiteBox::check_single_pass(effect);
@@ -1344,9 +1338,7 @@ inline void test_displacement_field_turn_follows_large_steps() {
   DisplacementField<W, H> effect;
   effect.init();
   for (int f = 0; f < 60; ++f) {
-    pin_frame_clock(f);
-    effect.draw_frame();
-    effect.advance_display();
+    draw_pinned_frame(effect, f);
   }
   const math::Quaternion previous =
       math::make_rotation(math::Vector(0.3f, 0.8f, -0.5f).normalized(), 0.4f);
@@ -1388,9 +1380,7 @@ inline void test_displacement_field_alternate_groups_match_windows() {
                                                             : MODES[mode]);
       if (f >= 200)
         DisplacementFieldWhiteBox::arm_plane_pose(effect, f);
-      pin_frame_clock(f);
-      effect.draw_frame();
-      effect.advance_display();
+      draw_pinned_frame(effect, f);
     }
     if (MODES[mode] == Bake::SINGLE_PASS)
       flushes = DisplacementFieldWhiteBox::stack_flushes(effect);
@@ -1418,9 +1408,7 @@ inline void test_displacement_field_boundary_stencil() {
     DisplacementFieldWhiteBox::sweep_mode(effect, mode);
     for (int f = 0; f < FRAMES; ++f) {
       DisplacementFieldWhiteBox::boundary_stencil_pose(effect);
-      pin_frame_clock(f);
-      effect.draw_frame();
-      effect.advance_display();
+      draw_pinned_frame(effect, f);
       capture_frame<W, H>(effect, frame);
       if (mode == Bake::SINGLE_PASS)
         primary.insert(primary.end(), frame.begin(), frame.end());

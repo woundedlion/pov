@@ -83,9 +83,7 @@ struct CometsWhiteBox {
     constexpr float PIXEL = math::TWO_PI_F / W;
     int checked = 0;
     for (int f = 0; f < 48; ++f) {
-      pin_frame_clock(f);
-      fx.draw_frame();
-      fx.advance_display();
+      draw_pinned_frame(fx, f);
       const auto &trail = fx.node->trail;
       const auto &newest = trail.get(trail.length() - 1);
       const int last = newest.length() - 1;

@@ -305,9 +305,7 @@ struct MobiusRingsWhiteBox {
     bool moved = false;
     for (int frame = 0; frame < 24; ++frame) {
       HS_CONTEXT("frame", frame);
-      pin_frame_clock(frame);
-      effect.draw_frame();
-      effect.advance_display();
+      draw_pinned_frame(effect, frame);
       const auto &interval = effect.warp.interval();
       const math::Complex start = math::mobius_translation(interval.from);
       const math::Complex end = math::mobius_translation(effect.warp.end());

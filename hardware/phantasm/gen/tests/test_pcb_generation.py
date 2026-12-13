@@ -118,7 +118,7 @@ class TerminalFootprintTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             pretty = Path(directory) / "phantasm.pretty"
             ctx = pcb.generation_context("1.3", output_dir=directory)
-            with mock.patch.object(pcb, "LOCAL_FOOTPRINT_DIR", str(pretty)):
+            with mock.patch.object(pcb_footprints, "LOCAL_FOOTPRINT_DIR", str(pretty)):
                 pcb.write_footprint_library(ctx, pretty, pretty / "Teensy4.0.kicad_mod", "", "")
             source = GEN / "footprints" / "Teensy4.0.wrl"
             self.assertEqual((pretty / source.name).read_bytes(), source.read_bytes())

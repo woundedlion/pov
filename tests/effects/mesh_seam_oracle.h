@@ -141,9 +141,7 @@ inline MeshSeamSteps mesh_seam_steps(int frames) {
   std::vector<Pixel> previous, current;
   MeshSeamSteps steps;
   for (int f = 0; f < frames; ++f) {
-    pin_frame_clock(f);
-    effect.draw_frame();
-    effect.advance_display();
+    draw_pinned_frame(effect, f);
     capture_frame<W, H>(effect, current);
     if (f > 0)
       steps.add(previous, current, W, H);

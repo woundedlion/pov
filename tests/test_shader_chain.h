@@ -19,6 +19,7 @@
 #include "tests/shader_chain/field_ops.h"
 #include "tests/shader_chain/sample_ops.h"
 #include "tests/shader_chain/spherical_sources.h"
+#include "tests/shader_chain/knotwork_geometry.h"
 #include "tests/shader_chain/palette_ops.h"
 #include "tests/shader_chain/effect_cases.h"
 #include "tests/shader_chain/parameter_ranges.h"

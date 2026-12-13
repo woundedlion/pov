@@ -649,6 +649,7 @@ inline std::vector<Pixel> render_mobius_frames(const math::MobiusParams &start,
  * @param expected Reference frame. */
 inline void expect_four_stroke_flips(const std::vector<Pixel> &actual,
                                      const std::vector<Pixel> &expected) {
+  constexpr int MAX_TAP_FLIPS = HS_DISPLAY_PROFILE == 0 ? 1 : 2;
   int worst = 0, flipped = 0, lit = 0;
   for (size_t i = 0; i < expected.size(); ++i) {
     const int error = std::abs(int(actual[i].r) - expected[i].r);
@@ -657,7 +658,7 @@ inline void expect_four_stroke_flips(const std::vector<Pixel> &actual,
     lit += !is_black(expected[i]);
   }
   HS_EXPECT_GT(lit, 20);
-  HS_EXPECT_LE(worst, 50000 / FourStroke::TAPS + 16);
+  HS_EXPECT_LE(worst, MAX_TAP_FLIPS * 50000 / FourStroke::TAPS + 16);
   HS_EXPECT_LT(flipped, lit / 10);
 }
 

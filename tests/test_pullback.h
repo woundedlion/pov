@@ -26,6 +26,7 @@
 #include "tests/pullback/ripple.h"
 #include "tests/pullback/tessellation.h"
 #include "tests/pullback/color.h"
+#include "tests/pullback/modulation.h"
 
 namespace hs_test {
 namespace pullback_tests {
