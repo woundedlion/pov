@@ -288,6 +288,38 @@ class CommitJobs(unittest.TestCase):
         git_run(self.repo, "commit", "--quiet", "-m", "generator change", env=self.env)
         self.assertIn("regenerate", run_gamut(1))
 
+    def test_default_code_coverage_job_checks_tangent_constants_when_inputs_change(self):
+        generator = self.repo / "tools/gen_tangent_field_constants.py"
+        generator.write_text(
+            'import sys\nprint("checked", *sys.argv[1:])\n', encoding="utf-8")
+        git_run(self.repo, "add", "--", "tools/gen_tangent_field_constants.py", env=self.env)
+        git_run(self.repo, "commit", "--quiet", "-m", "tangent fixture", env=self.env)
+        git_run(self.repo, "update-ref", "refs/remotes/origin/master", "HEAD", env=self.env)
+
+        def run_coverage(default):
+            done = subprocess.run(
+                [self.bash, "tools/local_ci.sh", "--run-one", "job_code_coverage"],
+                cwd=self.repo, env=dict(self.env, HS_LOCAL_CI_DEFAULT=str(default)),
+                capture_output=True, text=True, check=False)
+            self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+            return done.stdout
+
+        unrelated = self.repo / "docs/note.md"
+        unrelated.parent.mkdir(parents=True, exist_ok=True)
+        unrelated.write_text("note\n", encoding="utf-8")
+        git_run(self.repo, "add", "--", "docs/note.md", env=self.env)
+        git_run(self.repo, "commit", "--quiet", "-m", "unrelated change", env=self.env)
+        skipped = run_coverage(1)
+        self.assertIn("skipping", skipped)
+        self.assertNotIn("checked", skipped)
+        self.assertIn("checked --check", run_coverage(0))
+
+        with generator.open("a", encoding="utf-8") as out:
+            out.write("# generator change\n")
+        git_run(self.repo, "add", "--", "tools/gen_tangent_field_constants.py", env=self.env)
+        git_run(self.repo, "commit", "--quiet", "-m", "generator change", env=self.env)
+        self.assertIn("checked --check", run_coverage(1))
+
     def test_named_jobs_ignore_passed_record_and_fill_missing_libdeps(self):
         self.passed.write_text(self.sha + "\n", encoding="utf-8")
         for tree, env_name, content in ((self.repo, "existing", "main"),

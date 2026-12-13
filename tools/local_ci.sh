@@ -45,7 +45,7 @@ docs-doxygen|job_docs_doxygen
 sanitizers|skip: ASan and UBSan runtimes are Linux-only here
 test-header-contracts|skip: sanitized header contracts run on GitHub
 thread-sanitizer|job_thread_sanitizer
-code-coverage|skip: the emsdk LLVM has no Windows profile runtime
+code-coverage|job_code_coverage
 render-hash-report|skip: report only; render_diff.sh --report compares a commit with its parent
 '
 
@@ -135,6 +135,15 @@ job_windows_smoke() {
 }
 # The local runner exercises the physical display profile.
 job_thread_sanitizer() { bash tools/ci/p1_plot_scan.sh; }
+# The profile-instrumented suite cannot run here; only its generated-table pin does.
+job_code_coverage() {
+  if [ "${HS_LOCAL_CI_DEFAULT:-0}" = 1 ] &&
+    unchanged_since_origin '^(tools/gen_tangent_field_constants[.]py|core/math/tangent_field_constants[.]h|requirements/numpy[.]txt)$'; then
+    echo "Tangent-field constant inputs are unchanged since origin/master; skipping."
+    return 0
+  fi
+  python tools/gen_tangent_field_constants.py --check
+}
 job_srgb_decode_provenance() { bash tools/ci/srgb_decode_provenance.sh; }
 job_optimized_tests() {
   local flavor
