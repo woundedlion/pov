@@ -3074,7 +3074,7 @@ struct SphereKnotwork {
     uint16_t ribbons = 0;      ///< Total ribbon entries.
     KnotworkSolid solid{};     ///< Polyhedron.
     KnotworkVertex vertex{};   ///< Vertex geometry.
-    float outer = 0;           ///< Relaxation radius.
+    float outer = 0;           ///< Sine of the ribbon's angular half-width.
 
     /** @param p Prepared geometry.
      * @return Whether this table describes the final centerlines. */

@@ -5,7 +5,7 @@
 
 /**
  * @file branch_growth_bindings.h
- * @brief Embind bridge exposing Animation::BranchGrowth to the daydream workbench.
+ * @brief Embind bridge exposing a standalone Animation::BranchGrowth session.
  */
 #pragma once
 

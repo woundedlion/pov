@@ -529,7 +529,8 @@ struct CurlNoiseField {
  * @param basis Octave structure to apply.
  * @param scale Spatial scale of the noise field.
  * @param loop_offset Noise-space offset of this frame's loop point.
- * @param strength Displacement distance; 0 returns `input` unchanged.
+ * @param strength Displacement distance with magnitude at most 0.5.
+ * Zero returns `input` unchanged.
  * @param direction_cos cos of the steering angle.
  * @param direction_sin sin of the steering angle.
  * @param path_length_required Whether to report the arc length.
@@ -574,8 +575,8 @@ curl_field(const math::Vector &input, const FastNoiseLite &noise,
  * @param limit Length limit applied to the tangent.
  * @param scale Spatial scale of the noise field.
  * @param loop_offset Noise-space offset of this frame's loop point.
- * @param distance Step length scale; the midpoint field is transported back
- * to `input`.
+ * @param distance Step length scale with magnitude at most 0.5.
+ * The midpoint field is transported back to `input`.
  * @param path_length_required Whether to report the arc length.
  * @return The point reached and, when required, the arc length.
  */
@@ -598,7 +599,8 @@ curl_midpoint_step(const math::Vector &input, const FastNoiseLite &noise,
  * @param limit Length limit applied to the tangent.
  * @param scale Spatial scale of the noise field.
  * @param loop_offset Noise-space offset of this frame's loop point.
- * @param strength Displacement distance; 0 returns `input` unchanged.
+ * @param strength Displacement distance with magnitude at most 0.5.
+ * Zero returns `input` unchanged.
  * @param path_length_required Whether to report the total arc length.
  * @return Displaced point and its arc length when required.
  */

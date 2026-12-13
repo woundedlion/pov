@@ -15,7 +15,7 @@ namespace hs_test::death_tests {
  * @brief Builds a PolyMesh from an explicit face-count and flat index list.
  * @param mesh Mesh to populate.
  * @param arena Arena backing the mesh arrays.
- * @param num_verts Vertex count; positions are all zero (never read).
+ * @param num_verts Vertex count; positions are zero-initialized.
  * @param counts Per-face side counts.
  * @param num_faces Number of entries in @p counts.
  * @param indices Flat per-face vertex index list.

@@ -64,6 +64,12 @@ namespace Interp {
  *   is `ChainProgram::lattice_source`.
  * - `run(const Input &, const FrameContext &, const Params &,
  *   const Prepared &)` — returns the per-sample `Output`.
+ * - `FRAGMENT_INPUT` and `apply(float, const Fragment &, const Prepared &)`
+ *   — optional material hook. The runtime forwards the input carrier and
+ *   the paired source calls `apply` for each visible hit.
+ * - `FRAGMENT_OUTPUT` and `FRAGMENTS` (`FragmentSource`) — optional producer
+ *   hooks for an adjacent material. The source state must be clockless
+ *   and its output must be `LayeredFieldSample`.
  * - `history_continuous(const Params &, const Params &)` — optional endpoint
  *   compatibility check for column-time sampling.
  * - `sample(const PlaneSample &, const Params &, const Prepared &)` and

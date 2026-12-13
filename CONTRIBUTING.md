@@ -237,8 +237,9 @@ protected branch's `CI green` status is the authoritative correctness gate.
   compiles the targets excluded from the default build and runs plot/scan at
   the physical display profile. `optimized-tests` runs the optimized flavours,
   including the death harness with `NDEBUG`. `code-coverage` enforces aggregate
-  and directory coverage and runs the generated-table pins. The Windows suite
-  runs only in the pre-push local CI (`tools/local_ci.sh`).
+  and directory coverage and runs the generated-table pins. The full Windows
+  suite is the manual local CI job `windows-tests`. Pre-push runs the focused
+  `windows-smoke` subset when native inputs change.
 - **Generated-source provenance:** `lut-provenance`, `reaction-graph-provenance`,
   `gamut-lut-provenance`, `srgb-decode-provenance` and `patterns-provenance`
   regenerate their artifacts and compare them with committed bytes. Change the
