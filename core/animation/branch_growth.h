@@ -3157,13 +3157,7 @@ private:
         if (r == 0u) {
           auto *grp =
               reinterpret_cast<BranchScanGroupRecord *>(blk_ptr + write_off);
-          grp->phi_min_i16 =
-              detail::encode_lat_min_i16(lat - detail::LAT_QUANTUM);
-          grp->phi_max_i16 =
-              detail::encode_lat_max_i16(lat + detail::LAT_QUANTUM);
-          branch_encode_octahedral(start_p, grp->cap_oct_x, grp->cap_oct_y);
-          grp->cap_radius_u16 = 0u;
-          grp->arc_unit_code = max_arc_code;
+          detail::seed_scan_group(*grp, start_p);
           grp->joined_cap = jcap;
           auto *jents = reinterpret_cast<BranchJoinedEntry *>(
               blk_ptr + write_off + sizeof(BranchScanGroupRecord));
@@ -3417,15 +3411,7 @@ private:
       if (is_scan) {
         const size_t nbase = run_payload_offset(*blk, tip.run_index);
         auto *ngrp = reinterpret_cast<BranchScanGroupRecord *>(blk_ptr + nbase);
-        const float jlat = asinf(hs::clamp(prev_join_p.y, -1.0f, 1.0f));
-        ngrp->phi_min_i16 =
-            detail::encode_lat_min_i16(jlat - detail::LAT_QUANTUM);
-        ngrp->phi_max_i16 =
-            detail::encode_lat_max_i16(jlat + detail::LAT_QUANTUM);
-        branch_encode_octahedral(prev_join_p, ngrp->cap_oct_x, ngrp->cap_oct_y);
-        ngrp->cap_radius_u16 = 0u;
-        ngrp->arc_unit_code =
-            detail::choose_arc_unit_code(BRANCH_SCAN_SIMPLIFY_MAX_ARC);
+        detail::seed_scan_group(*ngrp, prev_join_p);
       }
     }
 

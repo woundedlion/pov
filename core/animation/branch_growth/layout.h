@@ -989,6 +989,21 @@ inline float decode_arc_unit(uint8_t code) {
 }
 
 /**
+ * @brief Opens a steered Scan group whose bounds hold only its origin.
+ * @param grp Group record to seed; `joined_cap` and joined entries are untouched.
+ * @param origin Unit position of the group's first node.
+ */
+HS_FLASH_MEMBER inline void seed_scan_group(BranchScanGroupRecord &grp,
+                                            const math::Vector &origin) {
+  const float lat = asinf(hs::clamp(origin.y, -1.0f, 1.0f));
+  grp.phi_min_i16 = encode_lat_min_i16(lat - LAT_QUANTUM);
+  grp.phi_max_i16 = encode_lat_max_i16(lat + LAT_QUANTUM);
+  branch_encode_octahedral(origin, grp.cap_oct_x, grp.cap_oct_y);
+  grp.cap_radius_u16 = 0u;
+  grp.arc_unit_code = choose_arc_unit_code(BRANCH_SCAN_SIMPLIFY_MAX_ARC);
+}
+
+/**
  * @brief Resolves subdivision depth and branching factor for a motif.
  * @param mode Midpoint motif.
  * @param requested Requested subdivision depth.
