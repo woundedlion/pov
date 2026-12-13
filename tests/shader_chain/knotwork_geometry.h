@@ -17,6 +17,7 @@
 
 namespace hs_test::shader_chain_tests {
 
+/** @brief Shorthand for the spherical knotwork parameter catalog. */
 using KnotworkCatalog = PB::Source::SphericalKnotworkSourceParams;
 
 /**
