@@ -428,9 +428,14 @@ public:
 
   /**
    * @brief Advances simulation time.
-   * @param frames Positive frame delta, which may be fractional.
+   * @param frames Positive frame delta, which may be fractional; deltas above
+   *        4,194,303 frames are ignored.
    */
-  void advance(float frames) { sim->advance(frames); }
+  void advance(float frames) {
+    if (frames > MAX_ADVANCE_FRAMES)
+      return;
+    sim->advance(frames);
+  }
 
   /** @return Current noise loop phase in [0, 1). */
   float noisePhase() const { return sim->noise_phase(); }
@@ -731,6 +736,11 @@ private:
       wasm_branch::WorkbenchBranchSim::POOL_CAPACITY /
       sizeof(Animation::BranchPlotNode);
   static constexpr uint32_t MAX_BACKDROP_DIMENSION = 4096u;
+  // Rounds below the BranchGrowth::advance clock limit, which exceeds
+  // BRANCH_REBASE_STEP while the clock stays below BRANCH_REBASE_THRESHOLD.
+  static constexpr float MAX_ADVANCE_FRAMES = static_cast<float>(
+      Animation::BRANCH_REBASE_STEP / Animation::BRANCH_TIME_SCALE - 1u);
+  static_assert(MAX_ADVANCE_FRAMES == 4194303.0f);
   std::vector<uint8_t> arena_backing;
   Arena arena;
   std::unique_ptr<wasm_branch::WorkbenchBranchSim> sim;
