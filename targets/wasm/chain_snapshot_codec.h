@@ -440,6 +440,7 @@ public:
         cycle.set("nextSequence", bank.cycles[index].next_sequence);
         cycle.set("fadeActive", bank.cycles[index].fade_active);
         cycle.set("displayDirty", bank.cycles[index].display_dirty);
+        cycle.set("subFrame", bank.cycles[index].sub_frame);
         cycles.set(index, cycle);
       }
       palette.set("hues", hues);
@@ -546,7 +547,9 @@ public:
             !is_js_object(cycle) || !integer(cycle, "frame", clock.frame) ||
             !integer(cycle, "nextSequence", clock.next_sequence) ||
             !boolean(cycle, "fadeActive", clock.fade_active) ||
-            !boolean(cycle, "displayDirty", clock.display_dirty))
+            !boolean(cycle, "displayDirty", clock.display_dirty) ||
+            (!cycle["subFrame"].isUndefined() &&
+             !number(cycle, "subFrame", clock.sub_frame)))
           return Result::INVALID_VALUE;
       }
       out.palette_bank = bank;

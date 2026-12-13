@@ -334,6 +334,8 @@ protected:
     register_resource_kind<ResourceKind::LENS>();
     register_resource_kind<ResourceKind::TWIST>();
     register_color_field<&ColorParams::palette_chroma>("Palette Chroma");
+    register_color_field<&ColorParams::palette_cycle_speed>(
+        "Palette Cycle Speed");
     effect().register_animated_param(
         "Palette Mapping",
         &effect().params.template get<"color">().palette_mapping,

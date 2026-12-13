@@ -1468,7 +1468,9 @@ baked at 256 base hues by `tools/mindsplatter_palette_gen.cpp`.
 `PaletteCycler` (`core/color/palette_cycler.h`) drives a display LUT through a
 sequence of palettes over time: it dwells on an entry for `dwell_frames`, then
 fades into the next over `fade_frames` (a dwell of 0 behaves as 1: the next fade begins on the following step).
-Effects call `step()` once per frame and shade from `palette()`, a
+Effects call `step()` once per frame (or `step(speed)` with a non-negative
+multiplier, tracking fractional frames in `sub_frame`, where `0` pauses) and
+shade from `palette()`, a
 `BakedPalette` — outside a fade, after `step()`, the display is a bit-exact
 bake of the current entry; after `advance_without_display()` it holds the last
 displayed bake until the next `step()`.

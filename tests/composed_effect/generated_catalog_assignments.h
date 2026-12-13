@@ -1221,6 +1221,7 @@ inline void catalog_assignments_field_coverage_probability_v1() {
 inline void catalog_assignments_colorize_generated_palette_v4() {
   Pullback::Color::AuthoredColorParams params;
   params.palette_chroma = 0.62f;
+  params.palette_cycle_speed = 1.0f;
   params.mapping_frequency = 1.0f;
   params.mapping_phase = 0.0f;
   params.phase_oscillation_depth = 0.0f;

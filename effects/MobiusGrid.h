@@ -90,7 +90,7 @@ public:
   // clang-format on
   // End generated identity.
   /// Params layout version; snapshots tagged with another are rejected.
-  static constexpr uint32_t PARAMETER_SCHEMA_VERSION = 5;
+  static constexpr uint32_t PARAMETER_SCHEMA_VERSION = 6;
   /// Frames per circular lens warp cycle.
   static constexpr int LENS_PERIOD_FRAMES = 160;
   /// Horizontal phase generator multiplier for the lens.

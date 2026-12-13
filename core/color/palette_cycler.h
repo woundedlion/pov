@@ -11,6 +11,7 @@
 #include <limits>
 #include <optional>
 #include <span>
+#include <type_traits>
 
 #include "core/color/generative_palette.h"
 #include "core/color/baked_palette.h"
@@ -200,6 +201,7 @@ public:
     frame = 0;
     fade_active = false;
     display_dirty = false;
+    sub_frame = 0.0f;
 
     key_morph_mask = 0;
     bool crossfades = false;
@@ -258,6 +260,7 @@ public:
     frame = 0;
     fade_active = false;
     display_dirty = false;
+    sub_frame = 0.0f;
     next_sequence = 2;
 
     from_slot = allocate_palette(arena);
@@ -272,15 +275,16 @@ public:
   }
 
   /**
-   * @brief Advances the cycle by one frame.
-   * @details The cycle clock freezes while a wired pause flag is set. A dirty
-   * display still rebuilds at its held phase. The step completing a
-   * fade rebakes the display directly from the target entry, so the landing
-   * is bit-exact regardless of easing endpoint behavior.
+   * @brief Advances the cycle by @p speed frames.
+   * @details The cycle clock freezes while a wired pause flag is set or
+   * @p speed is 0. A dirty display still rebuilds at its held phase. The step
+   * completing a fade rebakes the display directly from the target entry, so
+   * the landing is bit-exact regardless of easing endpoint behavior.
+   * @param speed Non-negative finite frame advance multiplier.
    */
-  HS_FLASH_MEMBER void step() {
+  HS_FLASH_MEMBER void step(float speed = 1.0f) {
     HS_PROFILE(palette_cycle_step);
-    if (!advance_clock(true))
+    if (!advance_clock(true, speed))
       return;
     if (display_interval > 1 && !display_dirty && frame % display_interval != 0)
       return;
@@ -305,9 +309,10 @@ public:
 
   /** @brief Advances the cycle without rebuilding the display LUT.
    *  @details Timeline and provider state still land exactly. A later step()
-   *  immediately rebuilds the display at its current sampled phase. */
-  HS_FLASH_MEMBER void advance_without_display() {
-    if (advance_clock(false))
+   *  immediately rebuilds the display at its current sampled phase.
+   *  @param speed Non-negative finite frame advance multiplier. */
+  HS_FLASH_MEMBER void advance_without_display(float speed = 1.0f) {
+    if (advance_clock(false, speed))
       display_dirty = true;
   }
 
@@ -366,6 +371,7 @@ public:
     uint32_t next_sequence = 2; ///< Sequence of the next provider call; >= 2.
     bool fade_active = false;   ///< Whether a fade is in flight.
     bool display_dirty = false; ///< Whether the display LUT is stale.
+    float sub_frame = 0.0f;     ///< Fractional frame progress in [0, 1).
   };
 
   /**
@@ -374,7 +380,7 @@ public:
    */
   GeneratedClock generated_clock() const {
     return {static_cast<uint32_t>(frame), next_sequence, fade_active,
-            display_dirty};
+            display_dirty, sub_frame};
   }
 
   /**
@@ -382,7 +388,8 @@ public:
    * @param clock Clock to check.
    * @param dwell_frames Hold frames between fades; minimum 1 is applied.
    * @param fade_frames Frames each fade spans.
-   * @return True when `next_sequence` >= 2 and `frame` is inside its phase.
+   * @return True when `next_sequence` >= 2, `frame` is inside its phase, and
+   *         `sub_frame` is finite in [0, 1).
    */
   static bool valid_generated_clock(const GeneratedClock &clock,
                                     uint32_t dwell_frames,
@@ -390,7 +397,9 @@ public:
     return clock.next_sequence >= 2 &&
            clock.frame < (clock.fade_active
                               ? fade_frames
-                              : std::max(uint32_t{1}, dwell_frames));
+                              : std::max(uint32_t{1}, dwell_frames)) &&
+           std::isfinite(clock.sub_frame) && clock.sub_frame >= 0.0f &&
+           clock.sub_frame < 1.0f;
   }
 
   /**
@@ -408,9 +417,13 @@ public:
              "PaletteCycler restore needs a generated cycle");
     HS_CHECK(from.morph_compatible(to),
              "PaletteCycler restored palettes must be morph-compatible");
+    HS_CHECK(std::isfinite(clock.sub_frame) && clock.sub_frame >= 0.0f &&
+                 clock.sub_frame < 1.0f,
+             "PaletteCycler sub_frame must be finite and in [0, 1)");
     *from_slot = from;
     *to_slot = to;
     frame = static_cast<int>(clock.frame);
+    sub_frame = clock.sub_frame;
     next_sequence = clock.next_sequence;
     fade_active = clock.fade_active;
     display_dirty = clock.display_dirty;
@@ -418,42 +431,129 @@ public:
   }
 
 private:
-  __attribute__((always_inline)) inline bool
-  advance_clock(bool update_display) {
+  __attribute__((always_inline)) inline bool advance_clock(bool update_display,
+                                                           float speed) {
+    HS_CHECK(std::isfinite(speed) && speed >= 0.0f,
+             "PaletteCycler speed must be finite and >= 0");
     if (update_display && display_dirty && !fade_active) {
-      if (provider != nullptr)
-        rebake_display(*from_slot);
-      else
-        rebake_display_entry(entries[current]);
+      rebake_current_endpoint();
       display_dirty = false;
     }
-    if ((paused != nullptr && *paused) ||
+    if ((paused != nullptr && *paused) || speed == 0.0f ||
         (provider == nullptr && entry_count < 2))
       return update_display && display_dirty && fade_active;
-    ++frame;
-    if (!fade_active) {
-      if (frame >= dwell) {
+    if (speed == 1.0f && sub_frame == 0.0f) {
+      ++frame;
+      if (!fade_active) {
+        if (frame >= dwell) {
+          if (provider == nullptr)
+            begin_fade();
+          fade_active = true;
+          frame = 0;
+        }
+        return false;
+      }
+      if (frame >= fade) {
+        finish_fade(update_display);
+        return false;
+      }
+      return true;
+    }
+    return advance_clock_scaled(update_display, speed);
+  }
+
+  HS_FLASH_MEMBER bool advance_clock_scaled(bool update_display, float speed) {
+    const int effective_dwell = std::max(1, dwell);
+    const bool was_fading = fade_active;
+    const int prev_bucket = was_fading ? frame / display_interval : 0;
+    bool crossed_landing = false;
+    float remaining = speed;
+    while (remaining > 0.0f) {
+      const int limit = fade_active ? fade : effective_dwell;
+      const float pos = static_cast<float>(frame) + sub_frame + remaining;
+      int whole = static_cast<int>(pos);
+      float frac = pos - static_cast<float>(whole);
+      if (frac >= 1.0f) {
+        ++whole;
+        frac = 0.0f;
+      } else if (frac < 0.0f) {
+        frac = 0.0f;
+      }
+      if (whole < limit) {
+        frame = whole;
+        sub_frame = frac;
+        remaining = 0.0f;
+        break;
+      }
+      remaining = pos - static_cast<float>(limit);
+      if (remaining < 0.0f)
+        remaining = 0.0f;
+      if (!fade_active) {
         if (provider == nullptr)
           begin_fade();
         fade_active = true;
         frame = 0;
+        sub_frame = 0.0f;
+      } else {
+        finish_fade(false);
+        crossed_landing = true;
+      }
+    }
+    if (!fade_active) {
+      if (crossed_landing) {
+        if (update_display) {
+          rebake_current_endpoint();
+          display_dirty = false;
+        } else {
+          display_dirty = true;
+        }
       }
       return false;
     }
-    if (frame >= fade) {
-      finish_fade(update_display);
+    if (frame == 0 && sub_frame == 0.0f) {
+      if (crossed_landing || display_dirty) {
+        if (update_display) {
+          rebake_current_endpoint();
+          display_dirty = false;
+        } else {
+          display_dirty = true;
+        }
+      }
       return false;
     }
-    return true;
+    if (!update_display)
+      return true;
+    if (crossed_landing || display_dirty || display_interval == 1)
+      return true;
+    const int new_bucket = frame / display_interval;
+    if (new_bucket != prev_bucket) {
+      display_dirty = true;
+      return true;
+    }
+    return false;
   }
 
   __attribute__((always_inline)) inline float fade_weight() const {
+    if (display_interval == 1) {
+      const float position = static_cast<float>(frame) + sub_frame;
+      if (position == 0.0f)
+        return 0.0f;
+      const float progress = position / static_cast<float>(fade);
+      return easing != nullptr ? easing(progress) : progress;
+    }
     const int display_frame = frame - frame % display_interval;
     if (display_frame == 0)
       return 0.0f;
     const float progress =
         static_cast<float>(display_frame) / static_cast<float>(fade);
     return easing != nullptr ? easing(progress) : progress;
+  }
+
+  HS_FLASH_MEMBER void rebake_current_endpoint() {
+    if (provider != nullptr)
+      rebake_display(*from_slot);
+    else
+      rebake_display_entry(entries[current]);
   }
 
   int next_of(int index) const {
@@ -502,6 +602,7 @@ private:
     display_dirty = !update_display;
     fade_active = false;
     frame = 0;
+    sub_frame = 0.0f;
   }
 
   HS_FLASH_MEMBER static void bake_entry(BakedPaletteStorage &lut, Arena &arena,
@@ -549,10 +650,11 @@ private:
   float (*easing)(float) = nullptr; /**< Fade easing; null = linear. */
   const bool *paused = nullptr; /**< Optional pause gate; null = always runs. */
   int entry_count = 0;
-  int dwell = 0;   /**< Hold steps between fades; effective minimum 1. */
-  int fade = 0;    /**< Frames each fade spans. */
-  int frame = 0;   /**< Frame counter within the current phase. */
-  int current = 0; /**< Entry dwelt on or faded away from. */
+  int dwell = 0;          /**< Hold steps between fades; effective minimum 1. */
+  int fade = 0;           /**< Frames each fade spans. */
+  int frame = 0;          /**< Frame counter within the current phase. */
+  float sub_frame = 0.0f; /**< Fractional frame progress in [0, 1). */
+  int current = 0;        /**< Entry dwelt on or faded away from. */
   uint8_t key_morph_mask = 0; /**< Bit i: entry i fades to its successor by
                                  key morph rather than LUT crossfade. */
   static_assert(MAX_ENTRIES <= 8 * static_cast<int>(sizeof(key_morph_mask)),
@@ -622,7 +724,8 @@ public:
       const auto &clock = snapshot.cycles[index];
       if (clock.frame != first.frame ||
           clock.next_sequence != first.next_sequence ||
-          clock.fade_active != first.fade_active || snapshot.hues[index] != hue)
+          clock.fade_active != first.fade_active ||
+          clock.sub_frame != first.sub_frame || snapshot.hues[index] != hue)
         return false;
     }
     return true;
@@ -718,20 +821,29 @@ public:
   }
 
   /**
-   * @brief Advances all three cycles one frame and rebakes the visible cycles.
+   * @brief Advances all three cycles by @p speed frames and rebakes the visible
+   *        cycles.
    * @tparam PaletteMode Enum with TRIADIC, COMPLEMENTARY and ANALOGOUS.
    * @param visible Cycle whose display LUT is kept current.
    * @param second Additional visible cycle during a palette transition.
+   * @param speed Non-negative finite frame advance multiplier.
    */
   template <typename PaletteMode>
-  void step(PaletteMode visible,
-            std::optional<PaletteMode> second = std::nullopt) {
+  void
+  step(PaletteMode visible,
+       std::optional<std::type_identity_t<PaletteMode>> second = std::nullopt,
+       float speed = 1.0f) {
     step_one(triadic,
-             visible == PaletteMode::TRIADIC || second == PaletteMode::TRIADIC);
-    step_one(complementary, visible == PaletteMode::COMPLEMENTARY ||
-                                second == PaletteMode::COMPLEMENTARY);
-    step_one(analogous, visible == PaletteMode::ANALOGOUS ||
-                            second == PaletteMode::ANALOGOUS);
+             visible == PaletteMode::TRIADIC || second == PaletteMode::TRIADIC,
+             speed);
+    step_one(complementary,
+             visible == PaletteMode::COMPLEMENTARY ||
+                 second == PaletteMode::COMPLEMENTARY,
+             speed);
+    step_one(analogous,
+             visible == PaletteMode::ANALOGOUS ||
+                 second == PaletteMode::ANALOGOUS,
+             speed);
   }
 
   /**
@@ -787,11 +899,11 @@ public:
   }
 
 private:
-  static void step_one(PaletteCycler &cycler, bool visible) {
+  static void step_one(PaletteCycler &cycler, bool visible, float speed) {
     if (visible)
-      cycler.step();
+      cycler.step(speed);
     else
-      cycler.advance_without_display();
+      cycler.advance_without_display(speed);
   }
 
   template <uint32_t GeneratedPaletteBank::*Hue, PaletteHarmony Harmony>

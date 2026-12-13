@@ -61,6 +61,7 @@ inline void test_kaleidoscope_melt_identity_and_controls() {
       "Surface Noise Speed",
       "Singularity Fade",
       "Palette Chroma",
+      "Palette Cycle Speed",
       "Palette Mapping",
       "Mapping Frequency",
       "Mapping Phase",

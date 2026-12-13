@@ -266,4 +266,63 @@ inline void test_shader_chain_palette_preset_morph() {
   }
 }
 
+/** @brief palette-cycle-speed pauses, scales advance, roundtrips snapshots, and follows cycling endpoints. */
+inline void test_shader_chain_palette_cycle_speed() {
+  using WB = ShaderChainWhiteBox;
+  using Type = In::Op::PaletteType;
+  reset_globals();
+  WB::FX effect;
+  effect.init();
+
+  const ShaderChainParameterWrite freeze[] = {
+      {"colorize.palette-cycle-speed", 0.0f}};
+  HS_EXPECT_EQ(effect.update_parameters(freeze), ParamSetResult::APPLIED);
+  for (int i = 0; i < 10; ++i)
+    WB::advance_without_render(effect);
+  auto bank = WB::palette_bank(effect);
+  HS_EXPECT_EQ(bank.cycles[0].frame, 0u);
+  HS_EXPECT_EQ(bank.cycles[0].next_sequence, 2u);
+  HS_EXPECT_FALSE(bank.cycles[0].fade_active);
+  HS_EXPECT_EQ(bank.cycles[0].sub_frame, 0.0f);
+
+  const ShaderChainParameterWrite fast[] = {
+      {"colorize.palette-cycle-speed", 4.25f}};
+  HS_EXPECT_EQ(effect.update_parameters(fast), ParamSetResult::APPLIED);
+  for (int i = 0; i < 5; ++i)
+    WB::advance_without_render(effect);
+  bank = WB::palette_bank(effect);
+  HS_EXPECT_TRUE(bank.cycles[0].fade_active);
+  HS_EXPECT_EQ(bank.cycles[0].frame, 20u);
+  HS_EXPECT_NEAR(bank.cycles[0].sub_frame, 0.25f, 1e-6f);
+
+  const ChainSnapshot saved = effect.snapshot();
+  const auto expected_color =
+      WB::frame_context(effect).palettes[0]->get(0.37f).color;
+  HS_EXPECT_EQ(effect.restore_snapshot(saved),
+               ChainSnapshotRestoreResult::APPLIED);
+  const auto restored_bank = WB::palette_bank(effect);
+  HS_EXPECT_NEAR(restored_bank.cycles[0].sub_frame, 0.25f, 1e-6f);
+  HS_EXPECT_EQ(WB::frame_context(effect).palettes[0]->get(0.37f).color,
+               expected_color);
+
+  const ShaderChainParameterWrite cycling[] = {
+      {"colorize.palette-type", static_cast<float>(Type::CYCLING_GENERATED)},
+      {"colorize.palette-cycle-speed", 4.0f}};
+  const ShaderChainParameterWrite procedural[] = {
+      {"colorize.palette-type", static_cast<float>(Type::PROCEDURAL)},
+      {"colorize.palette-cycle-speed", 0.0f},
+      {"colorize.palette-name", 3.0f}};
+  const ShaderChainParameterWrite morph_values[] = {
+      {"colorize.palette-type", static_cast<float>(Type::PROCEDURAL)},
+      {"colorize.palette-cycle-speed", 2.0f},
+      {"colorize.palette-name", 3.0f}};
+  ShaderChainColorMorphWrite morph{"colorize", cycling, procedural, 0.5f, true};
+  HS_EXPECT_EQ(
+      effect.update_parameters(morph_values, true, nullptr, {}, &morph),
+      ParamSetResult::APPLIED);
+  const uint32_t before_frame = WB::palette_bank(effect).cycles[0].frame;
+  WB::advance_without_render(effect);
+  HS_EXPECT_EQ(WB::palette_bank(effect).cycles[0].frame, before_frame + 4u);
+}
+
 } // namespace hs_test::shader_chain_tests

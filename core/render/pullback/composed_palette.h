@@ -176,17 +176,22 @@ public:
   /** @brief Follows the color controls and steps the generated cycle. */
   HS_O3_FN HS_HOT_INLINE void step() {
     update_chroma();
+#if HS_ENABLE_PARAM_GUI_BRIDGE
+    const float speed = cycling_speed();
+#else
+    const float speed = color->palette_cycle_speed;
+#endif
     if constexpr (AUTHORED_PALETTE) {
 #if HS_ENABLE_PARAM_GUI_BRIDGE
       if (!cycling(cycling_controls())) {
 #else
       if (!cycling(*color)) {
 #endif
-        cycler.advance_without_display();
+        cycler.advance_without_display(speed);
         return;
       }
     }
-    cycler.step();
+    cycler.step(speed);
 #if HS_ENABLE_PARAM_GUI_BRIDGE
     if constexpr (PALETTE_SOURCE_FADE)
       if (cycling_harmony_fade()) {
@@ -195,7 +200,7 @@ public:
           fade.target_chroma = chroma;
           fade.target_cycle.defer_generated_chroma(chroma);
         }
-        fade.target_cycle.step();
+        fade.target_cycle.step(speed);
       }
 #endif
   }
@@ -334,6 +339,12 @@ private:
   float cycling_chroma() const {
     return cycling_harmony_fade() ? color->palette_chroma
                                   : cycling_controls().palette_chroma;
+  }
+
+  /** @brief Cycle speed shared by the generated cycles. */
+  float cycling_speed() const {
+    return cycling_harmony_fade() ? color->palette_cycle_speed
+                                  : cycling_controls().palette_cycle_speed;
   }
 
   /** @brief Starts or resynchronizes the target harmony at the current clock. */

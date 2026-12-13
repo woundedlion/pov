@@ -194,6 +194,55 @@ inline void case_palette_cycler_restore_incompatible() {
   cycler.restore_generated({.next_sequence = 2, .fade_active = true}, from, to);
 }
 
+/** @brief PaletteCycler::step rejects negative speed multipliers. */
+inline void case_palette_cycler_negative_speed() {
+  static uint8_t storage[PaletteCycler::generated_arena_bytes()];
+  Arena arena(storage, sizeof(storage));
+  PaletteCycler cycler;
+  cycler.init_generated(
+      arena, {.next = [](void *, uint32_t,
+                         GenerativePalette &out) { out = GenerativePalette(); },
+              .dwell_frames = 0,
+              .fade_frames = 4});
+  cycler.step(opaque(0.5f));
+  death_admitted();
+  cycler.step(opaque(-0.1f));
+}
+
+/** @brief PaletteCycler::step rejects non-finite speed multipliers. */
+inline void case_palette_cycler_nan_speed() {
+  static uint8_t storage[PaletteCycler::generated_arena_bytes()];
+  Arena arena(storage, sizeof(storage));
+  PaletteCycler cycler;
+  cycler.init_generated(
+      arena, {.next = [](void *, uint32_t,
+                         GenerativePalette &out) { out = GenerativePalette(); },
+              .dwell_frames = 0,
+              .fade_frames = 4});
+  cycler.step(opaque(1.0f));
+  death_admitted();
+  cycler.step(opaque(std::numeric_limits<float>::quiet_NaN()));
+}
+
+/** @brief Restoring generated state rejects out-of-range sub_frame values. */
+inline void case_palette_cycler_restore_invalid_sub_frame() {
+  static uint8_t storage[PaletteCycler::generated_arena_bytes()];
+  Arena arena(storage, sizeof(storage));
+  PaletteCycler cycler;
+  cycler.init_generated(
+      arena, {.next = [](void *, uint32_t,
+                         GenerativePalette &out) { out = GenerativePalette(); },
+              .dwell_frames = 0,
+              .fade_frames = 4});
+  const GenerativePalette from;
+  cycler.restore_generated(
+      {.next_sequence = 2, .fade_active = true, .sub_frame = 0.5f}, from, from);
+  death_admitted();
+  cycler.restore_generated(
+      {.next_sequence = 2, .fade_active = true, .sub_frame = opaque(1.0f)},
+      from, from);
+}
+
 /**
  * @brief Death case: GeneratedPaletteBank::palette rejects a mode outside the
  *        harmony enum.

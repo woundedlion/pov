@@ -584,6 +584,25 @@ inline const Case *all_cases(int &n) {
                "(from.morph_compatible(to)) "
                "PaletteCycler restored palettes must be morph-compatible",
                false, ADMITTED_MARKER},
+              {"palette_cycler_negative_speed",
+               case_palette_cycler_negative_speed,
+               "core/color/palette_cycler.h",
+               "(std::isfinite(speed) && speed >= 0.0f) "
+               "PaletteCycler speed must be finite and >= 0",
+               false, ADMITTED_MARKER},
+              {"palette_cycler_nan_speed",
+               case_palette_cycler_nan_speed,
+               "core/color/palette_cycler.h",
+               "(std::isfinite(speed) && speed >= 0.0f) "
+               "PaletteCycler speed must be finite and >= 0",
+               false, ADMITTED_MARKER},
+              {"palette_cycler_restore_invalid_sub_frame",
+               case_palette_cycler_restore_invalid_sub_frame,
+               "core/color/palette_cycler.h",
+               "(std::isfinite(clock.sub_frame) && clock.sub_frame >= 0.0f && "
+               "clock.sub_frame < 1.0f) "
+               "PaletteCycler sub_frame must be finite and in [0, 1)",
+               false, ADMITTED_MARKER},
               {"baked_palette_rebake_unbaked",
                case_baked_palette_rebake_unbaked, "core/color/baked_palette.h",
                "(table.colors != nullptr && table.alpha_q16 != nullptr) BakedPaletteStorage::rebake "

@@ -755,6 +755,7 @@ private:
       return params;
     });
     float chroma = colorize.params->palette_chroma;
+    float cycle_speed = colorize.params->palette_cycle_speed;
     auto mode = static_cast<PaletteMode>(colorize.params->palette_mode);
     std::optional<PaletteMode> second_mode;
     if (const auto &morph = resources->palette_morph) {
@@ -762,9 +763,12 @@ private:
       const bool to_cycling = morph->mix > 0.0f && uses_cycle(morph->to);
       if (from_cycling)
         mode = static_cast<PaletteMode>(morph->from.palette_mode);
-      if (from_cycling != to_cycling)
+      if (from_cycling != to_cycling) {
         chroma = from_cycling ? morph->from.palette_chroma
                               : morph->to.palette_chroma;
+        cycle_speed = from_cycling ? morph->from.palette_cycle_speed
+                                   : morph->to.palette_cycle_speed;
+      }
       if (to_cycling) {
         const auto to_mode = static_cast<PaletteMode>(morph->to.palette_mode);
         if (from_cycling)
@@ -774,7 +778,7 @@ private:
       }
     }
     generated_palettes.set_chroma(chroma);
-    generated_palettes.step(mode, second_mode);
+    generated_palettes.step(mode, second_mode, cycle_speed);
   }
 
   friend struct ::hs_test::shader_chain_tests::ShaderChainWhiteBox;

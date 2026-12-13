@@ -1234,8 +1234,29 @@ test('palette preview crossfades selectors and interpolates recipe controls', as
     assert.equal(paletteMorph, undefined);
     assert.equal(values[id], 0.25);
   }
+  const colorize = CATALOG.operators.find(op => op.id === 'colorize.generated-palette.v4');
+  const speedField = colorize.params.find(param => param.id === 'palette-cycle-speed');
+  const speedDecl = declarationFromCatalogField('colorize', speedField, colorize.id);
+  assert.equal(speedDecl.unit, 'ratio');
+  const withCycleSpeed = {
+    ...descriptor,
+    parameters: [...descriptor.parameters, speedDecl],
+  };
+  from['colorize.palette-type'] = to['colorize.palette-type'] = 'cycling-generated';
+  from['colorize.palette-cycle-speed'] = 0.125;
+  to['colorize.palette-cycle-speed'] = 0.375;
+  const sameCycling = evaluateTransition(
+    withCycleSpeed, bank, edge.from, edge.to, edge.duration / 2, CATALOG);
+  assert.equal(sameCycling.paletteMorph, undefined);
+  assert.equal(sameCycling.values['colorize.palette-cycle-speed'], 0.25);
   from['colorize.palette-mode'] = 'triadic';
   to['colorize.palette-mode'] = 'analogous';
+  from['colorize.palette-cycle-speed'] = 3.5;
+  to['colorize.palette-type'] = 'procedural';
+  const crossFamily = evaluateTransition(
+    withCycleSpeed, bank, edge.from, edge.to, edge.duration / 2, CATALOG);
+  assert.equal(crossFamily.paletteMorph.from['colorize.palette-cycle-speed'], 3.5);
+  to['colorize.palette-type'] = 'cycling-generated';
   const { paletteMorph } = evaluate();
   assert.equal(paletteMorph.mix, 0.5);
   assert.equal(paletteMorph.from['colorize.palette-mode'], 'triadic');

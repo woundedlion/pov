@@ -110,6 +110,7 @@ export function declarationFromCatalogField(label, field, operator) {
       : operator === 'sphere.displace.ripple.v2' && fieldId === 'burst-rate' ? 'per-frame'
       : operator === 'field.transfer.strand-phase.v1' && fieldId === 'speed' ? 'lap-or-radian-per-second'
       : operator === 'field.transfer.strand-phase.v1' && fieldId === 'repeats' ? 'count'
+      : operator === 'colorize.generated-palette.v4' && fieldId === 'palette-cycle-speed' ? 'ratio'
       : fieldId.endsWith('speed')
         ? ((operator.startsWith('sample.') && ['speed', 'angle-speed'].includes(fieldId))
           || (['sphere.displace.symmetric.v2', 'sphere.lens.twist.v2'].includes(operator) && fieldId === 'speed')
@@ -1477,7 +1478,7 @@ function transitionModulationMorphs(descriptor, operatorById, from, to, progress
 }
 
 const PALETTE_RECIPE_FIELDS = {
-  'cycling-generated': ['palette-mode'],
+  'cycling-generated': ['palette-mode', 'palette-cycle-speed'],
   generated: ['palette-harmony', 'palette-hue', 'palette-spread', 'palette-lightness',
     'palette-lightness-curve', 'palette-lightness-range'],
   procedural: ['palette-name'],

@@ -923,4 +923,233 @@ inline void test_palette_cycler_sampled_restore_and_catchup() {
   expect_baked_equal(sampled.palette(), expected);
 }
 
+/** @brief Zero cycle speed freezes the timeline while still serving chroma rebakes. */
+inline void test_palette_cycler_zero_speed_freezes_and_rechromas() {
+  alignas(std::max_align_t)
+      std::array<uint8_t, PaletteCycler::generated_arena_bytes() +
+                              BakedPalette::required_arena_bytes()>
+          buffer{};
+  Arena arena(buffer.data(), buffer.size());
+  int calls = 0;
+  PaletteCycler cycler;
+  cycler.init_generated(arena, {.next = scripted_next_palette,
+                                .context = &calls,
+                                .dwell_frames = 0,
+                                .fade_frames = 8});
+  for (int i = 0; i < 3; ++i)
+    cycler.step();
+  const auto frozen_clock = cycler.generated_clock();
+  HS_EXPECT_TRUE(frozen_clock.fade_active);
+  HS_EXPECT_EQ(frozen_clock.frame, 2u);
+  BakedPaletteStorage snapshot;
+  snapshot.clone_from(cycler.palette(), arena);
+
+  for (int i = 0; i < 5; ++i)
+    cycler.step(0.0f);
+  cycler.advance_without_display(0.0f);
+  HS_EXPECT_EQ(cycler.generated_clock().frame, frozen_clock.frame);
+  HS_EXPECT_EQ(cycler.generated_clock().next_sequence,
+               frozen_clock.next_sequence);
+  HS_EXPECT_EQ(cycler.generated_clock().sub_frame, 0.0f);
+  expect_baked_equal(cycler.palette(), snapshot);
+
+  cycler.defer_generated_chroma(0.25f);
+  HS_EXPECT_TRUE(cycler.generated_clock().display_dirty);
+  cycler.step(0.0f);
+  HS_EXPECT_FALSE(cycler.generated_clock().display_dirty);
+  HS_EXPECT_EQ(cycler.generated_clock().frame, frozen_clock.frame);
+  HS_EXPECT_FALSE(cycler.palette().same_entries(snapshot.view()));
+}
+
+/** @brief Fractional cycle speeds accumulate sub_frame and match smooth morph weights. */
+inline void test_palette_cycler_fractional_speed() {
+  alignas(std::max_align_t)
+      std::array<uint8_t, 2 * PaletteCycler::generated_arena_bytes() +
+                              PaletteCycler::required_arena_bytes() +
+                              BakedPalette::required_arena_bytes()>
+          buffer{};
+  Arena arena(buffer.data(), buffer.size());
+  int calls = 0, restored_calls = 0;
+  PaletteCycler cycler, restored;
+  cycler.init_generated(arena, {.next = scripted_next_palette,
+                                .context = &calls,
+                                .dwell_frames = 0,
+                                .fade_frames = 8});
+  restored.init_generated(arena, {.next = scripted_next_palette,
+                                  .context = &restored_calls,
+                                  .dwell_frames = 0,
+                                  .fade_frames = 8});
+
+  cycler.step(0.25f);
+  HS_EXPECT_FALSE(cycler.generated_clock().fade_active);
+  HS_EXPECT_EQ(cycler.generated_clock().frame, 0u);
+  HS_EXPECT_NEAR(cycler.generated_clock().sub_frame, 0.25f, 1e-6f);
+
+  for (int i = 0; i < 3; ++i)
+    cycler.step(0.25f);
+  HS_EXPECT_TRUE(cycler.generated_clock().fade_active);
+  HS_EXPECT_EQ(cycler.generated_clock().frame, 0u);
+  HS_EXPECT_NEAR(cycler.generated_clock().sub_frame, 0.0f, 1e-6f);
+
+  cycler.step(0.25f);
+  const auto clock = cycler.generated_clock();
+  HS_EXPECT_TRUE(clock.fade_active);
+  HS_EXPECT_EQ(clock.frame, 0u);
+  HS_EXPECT_NEAR(clock.sub_frame, 0.25f, 1e-6f);
+  HS_EXPECT_TRUE(PaletteCycler::valid_generated_clock(clock, 0, 8));
+
+  const GenerativePalette from(PaletteRecipes::balanced_analogous(0.1f));
+  const GenerativePalette to(PaletteRecipes::balanced_analogous(0.3f));
+  GenerativePalette expected_morph;
+  expected_morph.morph_palettes(from, to, 0.25f / 8.0f);
+  BakedPaletteStorage expected;
+  expected.bake(arena, expected_morph);
+  expect_baked_equal(cycler.palette(), expected);
+
+  restored.restore_generated(clock, from, to);
+  expect_baked_equal(restored.palette(), cycler.palette());
+  HS_EXPECT_NEAR(restored.generated_clock().sub_frame, 0.25f, 1e-6f);
+
+  for (int i = 0; i < 31; ++i)
+    cycler.step(0.25f);
+  HS_EXPECT_FALSE(cycler.generated_clock().fade_active);
+  HS_EXPECT_EQ(cycler.generated_clock().frame, 0u);
+  HS_EXPECT_NEAR(cycler.generated_clock().sub_frame, 0.0f, 1e-6f);
+  HS_EXPECT_EQ(cycler.generated_clock().next_sequence, 3u);
+  expected.rebake(to);
+  expect_baked_equal(cycler.palette(), expected);
+
+  PaletteCycler roster;
+  const PaletteCycler::Entry entries[] = {from, to};
+  roster.init(arena, {.entries = entries, .dwell_frames = 0, .fade_frames = 4});
+  roster.step(0.5f);
+  roster.step(0.5f);
+  roster.step(0.5f);
+  expected_morph.morph_palettes(from, to, 0.5f / 4.0f);
+  expected.rebake(expected_morph);
+  expect_baked_equal(roster.palette(), expected);
+}
+
+/** @brief Fast cycle speeds cross multiple fade boundaries and land cleanly. */
+inline void test_palette_cycler_fast_and_multi_fade_speed() {
+  alignas(std::max_align_t)
+      std::array<uint8_t, PaletteCycler::generated_arena_bytes() +
+                              BakedPalette::required_arena_bytes()>
+          buffer{};
+  Arena arena(buffer.data(), buffer.size());
+  int calls = 0;
+  PaletteCycler cycler;
+  cycler.init_generated(arena, {.next = scripted_next_palette,
+                                .context = &calls,
+                                .dwell_frames = 0,
+                                .fade_frames = 4});
+  cycler.step(3.0f);
+  HS_EXPECT_TRUE(cycler.generated_clock().fade_active);
+  HS_EXPECT_EQ(cycler.generated_clock().frame, 2u);
+  HS_EXPECT_EQ(cycler.generated_clock().next_sequence, 2u);
+
+  const uint32_t before_gen = cycler.bake_generation();
+  cycler.step(16.0f);
+  const auto clock = cycler.generated_clock();
+  HS_EXPECT_EQ(cycler.bake_generation(), before_gen + 1u);
+  HS_EXPECT_TRUE(clock.fade_active);
+  HS_EXPECT_EQ(clock.frame, 3u);
+  HS_EXPECT_EQ(clock.next_sequence, 5u);
+
+  const GenerativePalette from(
+      PaletteRecipes::balanced_analogous(0.1f + 0.2f * 3));
+  const GenerativePalette to(
+      PaletteRecipes::balanced_analogous(0.1f + 0.2f * 4));
+  GenerativePalette morph;
+  morph.morph_palettes(from, to, 0.75f);
+  BakedPaletteStorage expected;
+  expected.bake(arena, morph);
+  expect_baked_equal(cycler.palette(), expected);
+
+  cycler.step(1.0f);
+  HS_EXPECT_FALSE(cycler.generated_clock().fade_active);
+  HS_EXPECT_EQ(cycler.generated_clock().frame, 0u);
+  HS_EXPECT_EQ(cycler.generated_clock().next_sequence, 6u);
+  expected.rebake(to);
+  expect_baked_equal(cycler.palette(), expected);
+}
+
+/** @brief Display-interval quantization holds across fractional and fast speeds. */
+inline void test_palette_cycler_display_interval_with_scaled_speed() {
+  alignas(std::max_align_t)
+      std::array<uint8_t, 2 * PaletteCycler::generated_arena_bytes()>
+          buffer{};
+  Arena arena(buffer.data(), buffer.size());
+  int calls = 0, restored_calls = 0;
+  PaletteCycler cycler, restored;
+  cycler.init_generated(arena, {.next = scripted_next_palette,
+                                .context = &calls,
+                                .dwell_frames = 0,
+                                .fade_frames = 8,
+                                .display_interval_frames = 2});
+  restored.init_generated(arena, {.next = scripted_next_palette,
+                                  .context = &restored_calls,
+                                  .dwell_frames = 0,
+                                  .fade_frames = 8,
+                                  .display_interval_frames = 2});
+  const GenerativePalette from(PaletteRecipes::balanced_analogous(0.1f));
+  const GenerativePalette to(PaletteRecipes::balanced_analogous(0.3f));
+
+  // Dwell (1 frame) + 2 fade frames at 0.5x = 6 steps; bucket 0->1 happens on step 6.
+  for (int i = 0; i < 5; ++i)
+    cycler.step(0.5f);
+  const uint32_t before_bucket = cycler.bake_generation();
+  HS_EXPECT_EQ(cycler.generated_clock().frame, 1u);
+  HS_EXPECT_NEAR(cycler.generated_clock().sub_frame, 0.5f, 1e-6f);
+  cycler.step(0.5f);
+  HS_EXPECT_EQ(cycler.generated_clock().frame, 2u);
+  HS_EXPECT_EQ(cycler.bake_generation(), before_bucket + 1u);
+  HS_EXPECT_FALSE(cycler.generated_clock().display_dirty);
+  restored.restore_generated(cycler.generated_clock(), from, to);
+  expect_baked_equal(restored.palette(), cycler.palette());
+
+  // Jumping across a display bucket with an odd speed still rebakes on bucket change.
+  cycler.step(3.0f);
+  HS_EXPECT_EQ(cycler.generated_clock().frame, 5u);
+  HS_EXPECT_EQ(cycler.bake_generation(), before_bucket + 2u);
+  HS_EXPECT_FALSE(cycler.generated_clock().display_dirty);
+  restored.restore_generated(cycler.generated_clock(), from, to);
+  expect_baked_equal(restored.palette(), cycler.palette());
+}
+
+/** @brief GeneratedPaletteBank advances all harmonies together at scaled speed. */
+inline void test_generated_palette_bank_scaled_speed_and_snapshot() {
+  enum class Mode { TRIADIC, COMPLEMENTARY, ANALOGOUS };
+  alignas(std::max_align_t)
+      std::array<uint8_t, GeneratedPaletteBank::required_arena_bytes()>
+          buffer{};
+  Arena arena(buffer.data(), buffer.size());
+  GeneratedPaletteBank bank;
+  bank.init(arena, 0.62f, math::ease_in_out_sin);
+
+  const auto start = bank.snapshot();
+  bank.step(Mode::COMPLEMENTARY, std::nullopt, 0.0f);
+  const auto frozen = bank.snapshot();
+  HS_EXPECT_EQ(frozen.cycles[1].frame, start.cycles[1].frame);
+  HS_EXPECT_EQ(frozen.cycles[1].fade_active, start.cycles[1].fade_active);
+  HS_EXPECT_EQ(frozen.cycles[1].sub_frame, 0.0f);
+
+  bank.step(Mode::COMPLEMENTARY, std::nullopt, 2.5f);
+  const auto advanced = bank.snapshot();
+  HS_EXPECT_TRUE(GeneratedPaletteBank::valid_snapshot(advanced));
+  HS_EXPECT_TRUE(advanced.cycles[1].fade_active);
+  HS_EXPECT_EQ(advanced.cycles[1].frame, 1u);
+  HS_EXPECT_NEAR(advanced.cycles[1].sub_frame, 0.5f, 1e-6f);
+
+  for (float bad : {-0.1f, 1.0f, std::numeric_limits<float>::quiet_NaN()}) {
+    auto invalid = advanced;
+    for (auto &cycle : invalid.cycles)
+      cycle.sub_frame = bad;
+    HS_EXPECT_FALSE(GeneratedPaletteBank::valid_snapshot(invalid));
+  }
+  auto mismatched = advanced;
+  mismatched.cycles[0].sub_frame = 0.25f;
+  HS_EXPECT_FALSE(GeneratedPaletteBank::valid_snapshot(mismatched));
+}
+
 } // namespace hs_test::color_tests

@@ -770,6 +770,12 @@ inline void test_shader_chain_snapshot_refusals() {
   candidate = saved;
   candidate.palette_bank->cycles[0].frame = GeneratedPaletteBank::FADE_FRAMES;
   refused(candidate, ChainSnapshotRestoreResult::INVALID_VALUE);
+  for (float bad : {-0.1f, 1.0f, std::numeric_limits<float>::quiet_NaN()}) {
+    candidate = saved;
+    for (auto &cycle : candidate.palette_bank->cycles)
+      cycle.sub_frame = bad;
+    refused(candidate, ChainSnapshotRestoreResult::INVALID_VALUE);
+  }
   candidate = saved;
   candidate.chain.clear();
   refused(candidate, ChainSnapshotRestoreResult::INVALID_LENGTH);
@@ -1089,6 +1095,7 @@ inline int run_shader_chain_tests() {
   HS_RUN(test_shader_chain_cubed_sphere_projection);
   HS_RUN(test_shader_chain_parity_colorize_variants);
   HS_RUN(test_shader_chain_palette_selection);
+  HS_RUN(test_shader_chain_palette_cycle_speed);
   HS_RUN(test_shader_chain_palette_phase_motion);
   HS_RUN(test_shader_chain_palette_preset_morph);
   HS_RUN(test_shader_chain_authored_palette_history);

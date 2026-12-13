@@ -64,6 +64,7 @@ inline void test_kaleidoscope_smooth_identity_and_controls() {
       "Planar Warp Speed",
       "Affine Rotation Rate",
       "Palette Chroma",
+      "Palette Cycle Speed",
       "Palette Mapping",
       "Mapping Frequency",
       "Mapping Phase",

@@ -98,6 +98,9 @@ inline constexpr auto &PALETTE_LIGHTNESS_CURVE_IDS =
 inline constexpr auto &PALETTE_NAME_IDS = ::AUTHORED_PALETTE_NAME_IDS;
 /// Authored palette source and parameters.
 using PaletteSelection = ::AuthoredPaletteSelection;
+/// Activation gate for cycling generated palette controls.
+inline constexpr TopologyGate CYCLING_GENERATED_PALETTE_GATE{
+    "palette-type", live_values(PaletteType::CYCLING_GENERATED)};
 /// Activation gate for authored perceptual palette controls.
 inline constexpr TopologyGate GENERATED_PALETTE_GATE{
     "palette-type", live_values(PaletteType::GENERATED)};
@@ -129,11 +132,14 @@ struct GeneratedPaletteParams : Color::ColorControls, PaletteSelection {
         Color::palette_selection_fields<GeneratedPaletteParams, false>(
             GENERATED_PALETTE_GATE, MUTATING_PALETTE_GATE,
             GRADIENT_PALETTE_GATE));
-    for (auto &field : fields)
+    for (auto &field : fields) {
+      if (field.member == &GeneratedPaletteParams::palette_cycle_speed)
+        field.topology_gate = CYCLING_GENERATED_PALETTE_GATE;
       if (field.member == &GeneratedPaletteParams::phase_oscillation_depth)
         field.topology_gate = {"phase-motion",
                                live_values(PalettePhaseMotion::SINE,
                                            PalettePhaseMotion::TRIANGLE)};
+    }
     return fields;
   }();
 

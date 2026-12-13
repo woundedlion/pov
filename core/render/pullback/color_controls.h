@@ -99,10 +99,14 @@ inline constexpr TopologyGate BRIGHTNESS_ENVELOPE_GATE{
 struct ColorControls {
   /// Absolute limit of the phase speed control.
   static constexpr float MAX_PHASE_OSCILLATION_SPEED = 0.01f;
+  /// Upper limit of the cycling generated palette speed multiplier.
+  static constexpr float MAX_PALETTE_CYCLE_SPEED = 16.0f;
 
   float palette_chroma =
       PALETTE_DEFAULT_CHROMA; /**< Chroma the generated palettes are baked
                                       at. */
+  /** Cycling generated palette speed multiplier. */
+  float palette_cycle_speed = 1.0f;
   /** Palette repeats across the value range. */
   float mapping_frequency = 1.0f;
   float mapping_phase = 0.0f;           /**< Offset into the palette. */
@@ -121,6 +125,9 @@ struct ColorControls {
   static constexpr auto FIELDS = std::array{
       Field<ColorControls>{"palette-chroma", &ColorControls::palette_chroma,
                            nullptr, 0.0f, 1.0f, FieldCurve::LERP},
+      Field<ColorControls>{"palette-cycle-speed",
+                           &ColorControls::palette_cycle_speed, nullptr, 0.0f,
+                           MAX_PALETTE_CYCLE_SPEED, FieldCurve::LERP},
       Field<ColorControls>{"mapping-frequency",
                            &ColorControls::mapping_frequency, nullptr, 1.0f,
                            32.0f, FieldCurve::LOG_POSITIVE},
@@ -150,6 +157,7 @@ struct ColorControls {
    *  @param column Controls supplying mapping, oscillation, brightness and
    *  opacity. */
   constexpr void assign_column_controls(const ColorControls &column) {
+    palette_cycle_speed = column.palette_cycle_speed;
     mapping_frequency = column.mapping_frequency;
     mapping_phase = column.mapping_phase;
     phase_oscillation_depth = column.phase_oscillation_depth;

@@ -338,4 +338,84 @@ inline void test_composed_authored_palette_admission() {
   }
 }
 
+/** @brief Cycling palette speed pauses at zero, scales rate, and follows the cycling endpoint. */
+inline void test_composed_palette_cycle_speed() {
+  using Mode = Pullback::Interp::Op::PaletteMode;
+  {
+    reset_globals();
+    AuthoredPaletteProbe effect;
+    effect.init();
+    AuthoredPaletteProbe::Params params{};
+    params.template get<"color">().palette_cycle_speed = 0.0f;
+    ComposedFrameWhiteBox::set_params(effect, params);
+    int clock_frame = 0;
+    for (int i = 0; i < 20; ++i)
+      draw_pinned_frame(effect, ++clock_frame);
+    const auto &initial_frame = ComposedFrameWhiteBox::current_frame(effect);
+    GeneratedPaletteBank reference;
+    reference.init(persistent_arena, .62f, math::ease_in_out_sin);
+    for (float t : {.07f, .31f, .83f}) {
+      const auto actual = initial_frame.palette->get(t).color;
+      const auto expected = reference.palette(Mode::TRIADIC).get(t).color;
+      HS_EXPECT_EQ(actual.r, expected.r);
+      HS_EXPECT_EQ(actual.g, expected.g);
+      HS_EXPECT_EQ(actual.b, expected.b);
+    }
+
+    params.template get<"color">().palette_cycle_speed = 1.0f;
+    ComposedFrameWhiteBox::set_params(effect, params);
+    draw_pinned_frame(effect, ++clock_frame);
+    reference.step(Mode::TRIADIC, std::nullopt, 1.0f);
+
+    params.template get<"color">().palette_cycle_speed = 4.0f;
+    ComposedFrameWhiteBox::set_params(effect, params);
+    for (int i = 0; i < 10; ++i) {
+      draw_pinned_frame(effect, ++clock_frame);
+      reference.step(Mode::TRIADIC, std::nullopt, 4.0f);
+    }
+    const auto &scaled_frame = ComposedFrameWhiteBox::current_frame(effect);
+    for (float t : {.07f, .31f, .83f}) {
+      const auto actual = scaled_frame.palette->get(t).color;
+      const auto expected = reference.palette(Mode::TRIADIC).get(t).color;
+      HS_EXPECT_EQ(actual.r, expected.r);
+      HS_EXPECT_EQ(actual.g, expected.g);
+      HS_EXPECT_EQ(actual.b, expected.b);
+    }
+    hs::clear_mock_time();
+  }
+
+#if HS_ENABLE_PARAM_GUI_BRIDGE
+  using Traits = Pullback::ComposedTraits<SMALL_W, AuthoredPaletteSpec>;
+  using Palette = Pullback::ComposedPalette<Traits>;
+  reset_globals();
+  typename Traits::ColorFamily from, to, live;
+  from.palette_cycle_speed = 4.0f;
+  to.palette_type = static_cast<uint8_t>(AuthoredPaletteType::PROCEDURAL);
+  to.palette_cycle_speed = 0.0f;
+  live = from;
+  Palette solo(from), morphing(live);
+  struct Storage {
+    AuthoredPaletteResources authored_palette;
+  } storage;
+  solo.init();
+  morphing.init();
+  morphing.arm_source(from, to);
+  live = to;
+  morphing.blend(0.5f);
+  typename Traits::FrameState frame{};
+  BakedPaletteStorage expected, expected_to;
+  expected_to.bake(persistent_arena,
+                   storage.authored_palette.prepare(persistent_arena, to,
+                                                    to.palette_chroma));
+  for (int step = 0; step < 12; ++step) {
+    solo.step();
+    morphing.step();
+  }
+  morphing.prepare(frame, storage);
+  expected.bake_blend(persistent_arena, solo.selected_palette(storage),
+                      expected_to.view(), 0.5f);
+  HS_EXPECT_TRUE(frame.palette->same_entries(expected.view()));
+#endif
+}
+
 } // namespace hs_test::composed_effect_tests

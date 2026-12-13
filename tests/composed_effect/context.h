@@ -165,6 +165,7 @@ struct ColorSliderBinding {
 /** @brief Hand-registered color slider labels and the fields they write. */
 constexpr ColorSliderBinding COLOR_SLIDER_BINDINGS[] = {
     {"Palette Chroma", "palette-chroma"},
+    {"Palette Cycle Speed", "palette-cycle-speed"},
     {"Mapping Frequency", "mapping-frequency"},
     {"Mapping Phase", "mapping-phase"},
     {"Phase Oscillation Depth", "phase-oscillation-depth"},

@@ -722,7 +722,9 @@ with the configured depth. Continuous adds the wrapped clock phase directly to
 the mapping phase. The signed speed advances the same clock in all three modes.
 Continuous uses a cubic boost over the upper half of the speed control's
 magnitude and reaches a quarter turn per frame in either direction.
-Composed effects use sine phase motion.
+Composed effects use sine phase motion. For `cycling-generated` palettes,
+`palette-cycle-speed` (`[0, 16]`, default `1`, gated on `cycling-generated`)
+scales the generated hue-cycle advance per frame, pausing the cycle at `0`.
 
 Each layer advances its own source clock once per update, including disabled and
 zero-amount layers. Mechanic, evaluation and same-source parameter edits retain
