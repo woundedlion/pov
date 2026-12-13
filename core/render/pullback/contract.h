@@ -2903,6 +2903,23 @@ public:
       return finish_color_sample(run_stage<Index>(input, ctx, prepared));
   }
 
+  /** @brief Runs nodes from @p Index using the pipeline's final-color path.
+   * @tparam Index First node to run.
+   * @tparam Input Carrier fed to it.
+   * @param input Carrier fed to node @p Index.
+   * @param ctx Per-frame state.
+   * @param prepared Per-node prepared state.
+   * @return Final straight-alpha color. */
+  template <size_t Index, typename Input>
+  HS_HOT_INLINE static Color4 shade_from(const Input &input,
+                                         const FrameState &ctx,
+                                         const PreparedTuple &prepared) {
+    if constexpr (has_fused_final_color() || has_direct_final_color())
+      return shade_stage<Index>(input, ctx, prepared);
+    else
+      return finish_stage<Index>(input, ctx, prepared);
+  }
+
   /** @brief Runs nodes from @p Index to the last.
    * @tparam Index First node to run.
    * @tparam RestorePhaseBase Whether a cached phase base near the gamut gate
@@ -3163,11 +3180,7 @@ public:
     requires(ROTATION_COLUMNS && !LINEAR_COLUMNS)
   {
     const SphereSample rotated{sine * basis.equator + cosine * basis.up, 0.0f};
-    if constexpr (Core::has_fused_final_color() ||
-                  Core::has_direct_final_color())
-      return Core::template shade_stage<1>(rotated, frame.ctx, frame.prepared);
-    else
-      return Core::template finish_stage<1>(rotated, frame.ctx, frame.prepared);
+    return Core::template shade_from<1>(rotated, frame.ctx, frame.prepared);
   }
 
   /** @brief Prepares a meridian's linear rotation prefix.
@@ -3251,11 +3264,7 @@ public:
     requires(LINEAR_COLUMNS)
   {
     const auto plane = project_column(sine, cosine, frame, basis);
-    if constexpr (Core::has_fused_final_color() ||
-                  Core::has_direct_final_color())
-      return Core::template shade_stage<2>(plane, frame.ctx, frame.prepared);
-    else
-      return Core::template finish_stage<2>(plane, frame.ctx, frame.prepared);
+    return Core::template shade_from<2>(plane, frame.ctx, frame.prepared);
   }
 
   /** @brief Shades a factored latitude through a prebound color tail.
@@ -3311,13 +3320,8 @@ public:
   HS_HOT_INLINE static Color4 evaluate(const math::Vector &view,
                                        const FrameState &ctx,
                                        const PreparedTuple &prepared) {
-    if constexpr (Core::has_fused_final_color() ||
-                  Core::has_direct_final_color())
-      return Core::template shade_stage<0>(SphereSample{view, 0.0f}, ctx,
-                                           prepared);
-    else
-      return Core::template finish_stage<0>(SphereSample{view, 0.0f}, ctx,
-                                            prepared);
+    return Core::template shade_from<0>(SphereSample{view, 0.0f}, ctx,
+                                        prepared);
   }
 
   /** @brief Shades a view direction using a frame returned by prepare().
