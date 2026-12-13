@@ -185,8 +185,7 @@ protected:
       offset_squared[row] = ox * ox + oz * oz;
       cross_scale[row] = 2.0f * offset * INV_R2;
     }
-    const auto &run =
-        ReactionGraph::neighbor_runs[ReactionGraph::neighbor_run_index[center]];
+    const auto &run = ReactionGraph::neighbor_run(center);
     for (int slot = 0; slot < RD_K + 1; ++slot) {
       const int node = slot == 0 ? center : center + run.delta[slot - 1];
       const math::Vector &p = nodes[node];
@@ -545,8 +544,7 @@ protected:
    * @details init_lattice validates the indexed run encoding before traversal.
    */
   template <typename Fn> static void for_each_neighbor(int node, Fn &&fn) {
-    const auto &run =
-        ReactionGraph::neighbor_runs[ReactionGraph::neighbor_run_index[node]];
+    const auto &run = ReactionGraph::neighbor_run(node);
     for (int k = 0; k < RD_K; ++k)
       fn(node + run.delta[k]);
   }

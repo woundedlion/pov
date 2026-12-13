@@ -937,8 +937,7 @@ private:
   static HS_HOT_INLINE void
   accumulate_column_stencil(const Grid &grid, const Column &column, int center,
                             const math::Vector *nodes, OnNode &&on_node) {
-    const auto &run =
-        ReactionGraph::neighbor_runs[ReactionGraph::neighbor_run_index[center]];
+    const auto &run = ReactionGraph::neighbor_run(center);
     float radial_scale[2], cross_scale[2];
     for (int row = 0; row < 2; ++row) {
       radial_scale[row] = grid.sin_phi[row] * grid.cos_dtheta;
@@ -1153,8 +1152,7 @@ private:
         return shade_column_full(seed, center_rv, nodes, grid, column,
                                  hot_flags, projection);
       pigment = state.pigment[center];
-      const auto &run = ReactionGraph::neighbor_runs
-          [ReactionGraph::neighbor_run_index[center]];
+      const auto &run = ReactionGraph::neighbor_run(center);
       const float radial0 = grid.sin_phi[0] * grid.cos_dtheta;
       const float radial1 = grid.sin_phi[1] * grid.cos_dtheta;
       const float cross0 =

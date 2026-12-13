@@ -91,6 +91,13 @@ extern HS_PROGMEM_UNIQUE(neighbor_run_count) const unsigned NEIGHBOR_RUN_COUNT;
 extern HS_PROGMEM_UNIQUE(neighbor_run_index) const uint8_t
     neighbor_run_index[RD_N];
 
+/** @brief Looks up the ordered neighbor offsets for one lattice node.
+ * @param node Lattice index in [0, RD_N).
+ * @return Run containing the offsets. */
+HS_HOT_INLINE inline const NeighborRun &neighbor_run(int node) {
+  return neighbor_runs[neighbor_run_index[node]];
+}
+
 /**
  * @brief Validates compact run coverage, node-to-run indices and neighbor bounds.
  * @param runs Ordered runs, with strictly increasing exclusive endpoints.
@@ -267,7 +274,7 @@ private:
     for (int iter = 0; iter < 64; ++iter) {
       bool improved = false;
       for (int k = 0; k < RD_K; ++k) {
-        const auto &run = neighbor_runs[neighbor_run_index[cur]];
+        const auto &run = neighbor_run(cur);
         int ni = cur + run.delta[k];
         float d = math::distance_squared(p, lattice[ni]);
         if (d < best_d) {
