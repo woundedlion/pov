@@ -36,8 +36,8 @@ declarations before validation:
 - LINEAR twist-lens `axis-lambda` interpolation.
 - Three-value Tiling `*.output` domains. The compiler remaps `borders` to `edges`
   and both `face-type` and `tile-value` to `faces` in defaults and preset selections.
-- Knotwork `*.curve`, `*.motif` and `*.output` domains matching the first 7, 9
-  and 5 values of their current domains, respectively.
+- Knotwork `*.curve` and `*.motif` domains matching the first 7 and 9 values of
+  their current domains, respectively.
 - Two-value strand-phase `*.motion` domains matching the first two values of
   the current domain.
 

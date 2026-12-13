@@ -1440,7 +1440,7 @@ test('legacy Knotwork choices expand without relabeling saved styles or acceptin
   for (const preset of document.preset_bank.presets)
     for (const id of added) delete preset.values[id];
   const expected = compile(document);
-  const old = { 'sample.curve': 7, 'sample.motif': 9, 'sample.output': 5 };
+  const old = { 'sample.curve': 7, 'sample.motif': 9 };
   for (const parameter of document.descriptor.parameters) {
     if (old[parameter.id]) parameter.domain.values.length = old[parameter.id];
   }

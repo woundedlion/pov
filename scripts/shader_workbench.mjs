@@ -1172,7 +1172,7 @@ export function fixedDerivedBinding(descriptor, parameterId, values) {
 const TILING_OUTPUT_MIGRATION = new Map([
   ['borders', 'edges'], ['face-type', 'faces'], ['tile-value', 'faces'],
 ]);
-const LEGACY_KNOTWORK_COUNTS = new Map([['curve', 7], ['motif', 9], ['output', 5]]);
+const LEGACY_KNOTWORK_COUNTS = new Map([['curve', 7], ['motif', 9]]);
 // Solids whose edges exceed `SphereTilingEdgeStore` (core/render/pullback/composed_tiling.h).
 const OVERSIZED_TILING_SOLIDS = [
   'truncated-icosahedron-ambo-relax-truncate33-hk64', 'truncated-icosidodecahedron-bevel5-relax-hk77',
