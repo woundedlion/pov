@@ -466,6 +466,8 @@ equest.json"
         }
         if ($record.state -eq 'passed') { Write-Host 'This request already passed.'; exit 0 }
         if ($record.job -notin @('install', 'check')) { throw 'Select an install or check request.' }
+        if ($latest -cne $record.id) { throw 'A newer request exists. The ZIP stays staged.' }
+        Confirm-Inputs $record
         if ($record.job -eq 'check') {
             $localJob = Start-LocalChecks $record
             Complete-LocalChecks $localJob $record
