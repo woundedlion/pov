@@ -430,8 +430,7 @@ try {
         if ($Action -ne 'status') { throw }
         $active = if ($RunId) { $RunId } elseif (Test-Path -LiteralPath $pointer) { Get-Content -LiteralPath $pointer -Raw }
         if ($active -cmatch '^[a-f0-9]{32}$') {
-            $activeRecord = Join-Path $slotDirectory "$active
-equest.json"
+            $activeRecord = Join-Path (Join-Path $slotDirectory $active) 'request.json'
             if (Test-Path -LiteralPath $activeRecord) { Get-Content -LiteralPath $activeRecord -Raw | Write-Host }
         }
         throw "Slot $slot has an active laptop command. Its current status is recorded above."
