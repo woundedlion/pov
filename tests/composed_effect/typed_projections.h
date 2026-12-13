@@ -220,9 +220,13 @@ template <typename Spec>
 struct EdgeAdmissionProbe
     : Pullback::ComposedEffect<SMALL_W, SMALL_H, EdgeAdmissionProbe<Spec>,
                                Spec> {
+  /// Storage for the pipeline controls.
   using Params = Pullback::ParamsFor<Spec>;
+  /// Preset used to exercise edge admission.
   static constexpr std::array<std::string_view, 1> PRESET_IDS{"edge"};
+  /// Preset schema version.
   static constexpr uint32_t PARAMETER_SCHEMA_VERSION = 1;
+  /// Hold between presets.
   static constexpr uint16_t PRESET_DWELL_FRAMES = 600;
   /** @brief Unfolded controls. @return Initial parameter block. */
   static constexpr Params initial_params() {

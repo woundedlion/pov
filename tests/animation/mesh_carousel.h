@@ -1009,12 +1009,23 @@ static_assert(!Segue::HasPhaseHooks<IntegerPhaseSegue>);
 
 /** @brief Convertible arguments that change policy inputs. */
 struct ConvertibleHooks : Segue::Base {
-  using MaskPair = int;
+  using MaskPair = int; ///< Placeholder mask pair type for signature checks.
+  /** @brief Takes a Boolean pause flag by value.
+   * @return Scheduled transition duration in frames. */
   int schedule(Timeline &, SpriteFn, int, int, bool);
+  /** @brief Takes the face index as a Boolean.
+   * @return Per-face transition offset. */
   float face_offset(const math::Vector &, bool, int) const;
+  /** @brief Takes the transition phase as an integer.
+   * @return Face-local phase. */
   float face_phase(int, float, float) const;
+  /** @brief Takes the mask phase as an integer.
+   * @return Placeholder mask pair. */
   MaskPair mask_pair(int, uint32_t) const;
+  /** @brief Takes the warp phase as an integer.
+   * @return Warped direction. */
   math::Vector warp(const math::Vector &, int) const;
+  /** @brief Takes the new direction by value. */
   void retarget(math::Vector);
 };
 
