@@ -1889,6 +1889,179 @@ private:
     float initial_ang_vel = 0.0f;
   };
 
+  struct ScanPackScratch {
+    uint8_t *join_indices = nullptr;
+    float *seg_arcs = nullptr;
+    int16_t *seg_az = nullptr;
+    uint8_t *seg_turn = nullptr;
+    int16_t *node_lat = nullptr;
+    uint8_t *mandatory = nullptr;
+    math::Vector *p_arr = nullptr;
+    uint32_t *birth_arr = nullptr;
+    uint8_t *member_end_arr = nullptr;
+  };
+
+  HS_FLASH_MEMBER void
+  pack_scan_run(const detail::PlanBuildScratch &scratch, uint8_t old_r,
+                const detail::PlanBuildScratch::RunDesc &sr,
+                const BranchRunHeader &dr, const uint8_t *hops,
+                uint16_t final_runs, uint8_t join_reserved, uint8_t *blk_ptr,
+                size_t &write_off, const ScanPackScratch &pack) const {
+    // Count and populate joined children in this block.
+    std::memset(pack.join_indices, 0xFFu,
+                std::max<size_t>(scan_join_limit, 1u));
+    uint8_t sorted_join_cnt = 0u;
+    for (uint16_t c = 0u; c < final_runs; ++c) {
+      const uint8_t old_c = scratch.run_order[c];
+      const auto &cr = scratch.runs[old_c];
+      if (cr.parent_run == old_r && !(cr.gen_flags & BRANCH_RUN_CONTINUATION) &&
+          sorted_join_cnt < scan_join_limit) {
+        pack.join_indices[sorted_join_cnt++] = static_cast<uint8_t>(c);
+      }
+    }
+    auto *grp = reinterpret_cast<BranchScanGroupRecord *>(blk_ptr + write_off);
+    auto *jents = reinterpret_cast<BranchJoinedEntry *>(
+        blk_ptr + write_off + sizeof(BranchScanGroupRecord));
+    for (uint8_t j = 0u; j < join_reserved; ++j) {
+      jents[j].raw = (j < sorted_join_cnt)
+                         ? static_cast<uint16_t>(pack.join_indices[j])
+                         : uint16_t{0xFFFFu};
+    }
+    write_off += detail::scan_group_bytes(join_reserved);
+
+    // Identify mandatory member-end nodes and simplify collinear/linear spans.
+    std::memset(pack.mandatory, 0, 64u);
+    pack.mandatory[0] = 1u;
+    if (sr.node_count > 0u)
+      pack.mandatory[sr.node_count - 1u] = 1u;
+    for (uint16_t c = 0u; c < final_runs; ++c) {
+      const uint8_t old_c = scratch.run_order[c];
+      const auto &cr = scratch.runs[old_c];
+      if (cr.parent_run == old_r && !(cr.gen_flags & BRANCH_RUN_CONTINUATION) &&
+          cr.parent_node < sr.node_count) {
+        pack.mandatory[cr.parent_node] = 1u;
+      }
+    }
+
+    std::memset(pack.member_end_arr, 0, 64u);
+    uint32_t run_cum_units = 0u;
+    const uint32_t r_unit = dr.time_unit_q8();
+    float lat_min = 1e9f, lat_max = -1e9f;
+    float max_arc = 0.0f;
+    math::Vector centroid(0.0f, 0.0f, 0.0f);
+    math::Vector join_p{};
+    if (!dr.owns_first()) {
+      const uint16_t p_abs =
+          scratch.runs[sr.parent_run].first_node + sr.parent_node;
+      join_p = branch_decode_octahedral(scratch.node_oct[p_abs * 2u],
+                                        scratch.node_oct[p_abs * 2u + 1u]);
+      centroid += join_p;
+      const float plat = asinf(hs::clamp(join_p.y, -1.0f, 1.0f));
+      lat_min = plat;
+      lat_max = plat;
+    }
+
+    std::memset(pack.seg_arcs, 0, 64u * sizeof(float));
+    std::memset(pack.seg_az, 0, 64u * sizeof(int16_t));
+    std::memset(pack.seg_turn, 0, 64u);
+    std::memset(pack.node_lat, 0, 64u * sizeof(int16_t));
+
+    for (uint8_t k = 0u; k < sr.node_count; ++k) {
+      const uint16_t ni = sr.first_node + k;
+      pack.p_arr[k] = branch_decode_octahedral(scratch.node_oct[ni * 2u],
+                                               scratch.node_oct[ni * 2u + 1u]);
+      run_cum_units += hops[k];
+      pack.birth_arr[k] = sr.start_q8 + run_cum_units * r_unit;
+      centroid += pack.p_arr[k];
+      const float lat = asinf(hs::clamp(pack.p_arr[k].y, -1.0f, 1.0f));
+      pack.node_lat[k] = detail::encode_lat_i16(lat);
+      if (lat < lat_min)
+        lat_min = lat;
+      if (lat > lat_max)
+        lat_max = lat;
+    }
+
+    auto assign_member_fields = [&](uint8_t k_end, const math::Vector &p0,
+                                    const math::Vector &p1) HS_FLASH_MEMBER {
+      pack.member_end_arr[k_end] = 1u;
+      const float arc = math::angle_between(p0, p1);
+      pack.seg_arcs[k_end] = arc;
+      if (arc > max_arc)
+        max_arc = arc;
+      const detail::ScanMemberFields fields =
+          detail::scan_member_fields(p0, p1, lat_min, lat_max);
+      pack.seg_az[k_end] = fields.cap_az_i16;
+      pack.seg_turn[k_end] = fields.turn_flag;
+    };
+
+    auto point_at = [&](uint8_t index) HS_HOT_INLINE {
+      return detail::ScanSpanPoint{pack.p_arr[index], pack.birth_arr[index]};
+    };
+
+    if (!dr.owns_first() && sr.node_count > 0u) {
+      assign_member_fields(0u, join_p, pack.p_arr[0]);
+    } else if (sr.node_count > 0u) {
+      pack.member_end_arr[0] = 1u;
+    }
+    uint8_t cur_start = 0u;
+    while (cur_start + 1u < sr.node_count) {
+      uint8_t best_end = static_cast<uint8_t>(cur_start + 1u);
+      if (pack.mandatory[best_end] == 0u) {
+        for (uint8_t cand = static_cast<uint8_t>(cur_start + 2u);
+             cand < sr.node_count; ++cand) {
+          if (!detail::scan_span_within_tol<W>(
+                  point_at(cur_start), point_at(cand),
+                  static_cast<uint8_t>(cur_start + 1u), cand, point_at))
+            break;
+          best_end = cand;
+          if (pack.mandatory[cand] != 0u)
+            break;
+        }
+      }
+      assign_member_fields(best_end, pack.p_arr[cur_start],
+                           pack.p_arr[best_end]);
+      cur_start = best_end;
+    }
+
+    const uint8_t arc_code = detail::choose_arc_unit_code(max_arc);
+    const float arc_unit = detail::decode_arc_unit(arc_code);
+    const math::Vector cap_axis = centroid.length() > 1e-6f
+                                      ? centroid.normalized()
+                                      : pack.p_arr[sr.node_count - 1u];
+    float max_rad = 0.0f;
+    if (!dr.owns_first())
+      max_rad = acosf(hs::clamp(math::dot(cap_axis, join_p), -1.0f, 1.0f));
+    for (uint8_t k = 0u; k < sr.node_count; ++k) {
+      const float r =
+          acosf(hs::clamp(math::dot(cap_axis, pack.p_arr[k]), -1.0f, 1.0f));
+      if (r > max_rad)
+        max_rad = r;
+    }
+    grp->phi_min_i16 =
+        detail::encode_lat_min_i16(lat_min - detail::LAT_QUANTUM);
+    grp->phi_max_i16 =
+        detail::encode_lat_max_i16(lat_max + detail::LAT_QUANTUM);
+    branch_encode_octahedral(cap_axis, grp->cap_oct_x, grp->cap_oct_y);
+    grp->cap_radius_u16 = detail::encode_cap_radius_u16(max_rad, max_arc);
+    grp->arc_unit_code = arc_code;
+    grp->joined_cap = join_reserved;
+
+    for (uint8_t k = 0u; k < sr.node_count; ++k) {
+      const uint16_t ni = sr.first_node + k;
+      BranchScanNode sn{};
+      sn.base.oct_x = scratch.node_oct[ni * 2u];
+      sn.base.oct_y = scratch.node_oct[ni * 2u + 1u];
+      sn.base.hop_units = hops[k];
+      sn.base.noise_and_end = scratch.node_noise_and_end[ni];
+      sn.base.set_member_end(pack.member_end_arr[k] != 0u);
+      sn.lat_i16 = pack.node_lat[k];
+      detail::store_scan_member_fields(sn, {pack.seg_az[k], pack.seg_turn[k]},
+                                       pack.seg_arcs[k], arc_unit);
+      std::memcpy(blk_ptr + write_off, &sn, sizeof(BranchScanNode));
+      write_off += sizeof(BranchScanNode);
+    }
+  }
+
   // Writes a planned build (main run + BFS forks) in one call using scratch_arena_a.
   HS_FLASH_MEMBER uint16_t write_planned_block(
       const math::Vector &start_p, const math::Vector &end_p, uint32_t base_q8,
@@ -2203,25 +2376,19 @@ private:
 
     ScratchScope pack_guard(scratch_arena_b);
     uint8_t *hops = scratch_arena_b.allocate_n<uint8_t>(64u);
-    uint8_t *join_indices = is_scan ? scratch_arena_b.allocate_n<uint8_t>(
-                                          std::max<size_t>(scan_join_limit, 1u))
-                                    : nullptr;
-    float *seg_arcs =
-        is_scan ? scratch_arena_b.allocate_n<float>(64u) : nullptr;
-    int16_t *seg_az =
-        is_scan ? scratch_arena_b.allocate_n<int16_t>(64u) : nullptr;
-    uint8_t *seg_turn =
-        is_scan ? scratch_arena_b.allocate_n<uint8_t>(64u) : nullptr;
-    int16_t *node_lat =
-        is_scan ? scratch_arena_b.allocate_n<int16_t>(64u) : nullptr;
-    uint8_t *mandatory =
-        is_scan ? scratch_arena_b.allocate_n<uint8_t>(64u) : nullptr;
-    math::Vector *p_arr =
-        is_scan ? scratch_arena_b.allocate_n<math::Vector>(64u) : nullptr;
-    uint32_t *birth_arr =
-        is_scan ? scratch_arena_b.allocate_n<uint32_t>(64u) : nullptr;
-    uint8_t *member_end_arr =
-        is_scan ? scratch_arena_b.allocate_n<uint8_t>(64u) : nullptr;
+    ScanPackScratch scan_pack{};
+    if (is_scan) {
+      scan_pack.join_indices = scratch_arena_b.allocate_n<uint8_t>(
+          std::max<size_t>(scan_join_limit, 1u));
+      scan_pack.seg_arcs = scratch_arena_b.allocate_n<float>(64u);
+      scan_pack.seg_az = scratch_arena_b.allocate_n<int16_t>(64u);
+      scan_pack.seg_turn = scratch_arena_b.allocate_n<uint8_t>(64u);
+      scan_pack.node_lat = scratch_arena_b.allocate_n<int16_t>(64u);
+      scan_pack.mandatory = scratch_arena_b.allocate_n<uint8_t>(64u);
+      scan_pack.p_arr = scratch_arena_b.allocate_n<math::Vector>(64u);
+      scan_pack.birth_arr = scratch_arena_b.allocate_n<uint32_t>(64u);
+      scan_pack.member_end_arr = scratch_arena_b.allocate_n<uint8_t>(64u);
+    }
 
     for (uint16_t i = 0u; i < final_runs; ++i) {
       const uint8_t old_r = scratch->run_order[i];
@@ -2245,163 +2412,10 @@ private:
         blk->end_time = death_q8;
 
       if (is_scan) {
-        // Count and populate joined children in this block.
-        std::memset(join_indices, 0xFFu, std::max<size_t>(scan_join_limit, 1u));
-        uint8_t sorted_join_cnt = 0u;
-        for (uint16_t c = 0u; c < final_runs; ++c) {
-          const uint8_t old_c = scratch->run_order[c];
-          const auto &cr = scratch->runs[old_c];
-          if (cr.parent_run == old_r &&
-              !(cr.gen_flags & BRANCH_RUN_CONTINUATION) &&
-              sorted_join_cnt < scan_join_limit) {
-            join_indices[sorted_join_cnt++] = static_cast<uint8_t>(c);
-          }
-        }
         const uint8_t join_reserved =
             scan_joins_for_run(old_r, keep_runs, max_allowed_fork);
-        auto *grp =
-            reinterpret_cast<BranchScanGroupRecord *>(blk_ptr + write_off);
-        auto *jents = reinterpret_cast<BranchJoinedEntry *>(
-            blk_ptr + write_off + sizeof(BranchScanGroupRecord));
-        for (uint8_t j = 0u; j < join_reserved; ++j) {
-          jents[j].raw = (j < sorted_join_cnt)
-                             ? static_cast<uint16_t>(join_indices[j])
-                             : uint16_t{0xFFFFu};
-        }
-        write_off += detail::scan_group_bytes(join_reserved);
-
-        // Identify mandatory member-end nodes and simplify collinear/linear spans.
-        std::memset(mandatory, 0, 64u);
-        mandatory[0] = 1u;
-        if (sr.node_count > 0u)
-          mandatory[sr.node_count - 1u] = 1u;
-        for (uint16_t c = 0u; c < final_runs; ++c) {
-          const uint8_t old_c = scratch->run_order[c];
-          const auto &cr = scratch->runs[old_c];
-          if (cr.parent_run == old_r &&
-              !(cr.gen_flags & BRANCH_RUN_CONTINUATION) &&
-              cr.parent_node < sr.node_count) {
-            mandatory[cr.parent_node] = 1u;
-          }
-        }
-
-        std::memset(member_end_arr, 0, 64u);
-        uint32_t run_cum_units = 0u;
-        const uint32_t r_unit = dr.time_unit_q8();
-        float lat_min = 1e9f, lat_max = -1e9f;
-        float max_arc = 0.0f;
-        math::Vector centroid(0.0f, 0.0f, 0.0f);
-        math::Vector join_p{};
-        if (!dr.owns_first()) {
-          const uint16_t p_abs =
-              scratch->runs[sr.parent_run].first_node + sr.parent_node;
-          join_p = branch_decode_octahedral(scratch->node_oct[p_abs * 2u],
-                                            scratch->node_oct[p_abs * 2u + 1u]);
-          centroid += join_p;
-          const float plat = asinf(hs::clamp(join_p.y, -1.0f, 1.0f));
-          lat_min = plat;
-          lat_max = plat;
-        }
-
-        std::memset(seg_arcs, 0, 64u * sizeof(float));
-        std::memset(seg_az, 0, 64u * sizeof(int16_t));
-        std::memset(seg_turn, 0, 64u);
-        std::memset(node_lat, 0, 64u * sizeof(int16_t));
-
-        for (uint8_t k = 0u; k < sr.node_count; ++k) {
-          const uint16_t ni = sr.first_node + k;
-          p_arr[k] = branch_decode_octahedral(scratch->node_oct[ni * 2u],
-                                              scratch->node_oct[ni * 2u + 1u]);
-          run_cum_units += hops[k];
-          birth_arr[k] = sr.start_q8 + run_cum_units * r_unit;
-          centroid += p_arr[k];
-          const float lat = asinf(hs::clamp(p_arr[k].y, -1.0f, 1.0f));
-          node_lat[k] = detail::encode_lat_i16(lat);
-          if (lat < lat_min)
-            lat_min = lat;
-          if (lat > lat_max)
-            lat_max = lat;
-        }
-
-        auto assign_member_fields =
-            [&](uint8_t k_end, const math::Vector &p0, const math::Vector &p1)
-                HS_FLASH_MEMBER {
-                  member_end_arr[k_end] = 1u;
-                  const float arc = math::angle_between(p0, p1);
-                  seg_arcs[k_end] = arc;
-                  if (arc > max_arc)
-                    max_arc = arc;
-                  const detail::ScanMemberFields fields =
-                      detail::scan_member_fields(p0, p1, lat_min, lat_max);
-                  seg_az[k_end] = fields.cap_az_i16;
-                  seg_turn[k_end] = fields.turn_flag;
-                };
-
-        auto point_at = [&](uint8_t index) HS_HOT_INLINE {
-          return detail::ScanSpanPoint{p_arr[index], birth_arr[index]};
-        };
-
-        if (!dr.owns_first() && sr.node_count > 0u) {
-          assign_member_fields(0u, join_p, p_arr[0]);
-        } else if (sr.node_count > 0u) {
-          member_end_arr[0] = 1u;
-        }
-        uint8_t cur_start = 0u;
-        while (cur_start + 1u < sr.node_count) {
-          uint8_t best_end = static_cast<uint8_t>(cur_start + 1u);
-          if (mandatory[best_end] == 0u) {
-            for (uint8_t cand = static_cast<uint8_t>(cur_start + 2u);
-                 cand < sr.node_count; ++cand) {
-              if (!detail::scan_span_within_tol<W>(
-                      point_at(cur_start), point_at(cand),
-                      static_cast<uint8_t>(cur_start + 1u), cand, point_at))
-                break;
-              best_end = cand;
-              if (mandatory[cand] != 0u)
-                break;
-            }
-          }
-          assign_member_fields(best_end, p_arr[cur_start], p_arr[best_end]);
-          cur_start = best_end;
-        }
-
-        const uint8_t arc_code = detail::choose_arc_unit_code(max_arc);
-        const float arc_unit = detail::decode_arc_unit(arc_code);
-        const math::Vector cap_axis = centroid.length() > 1e-6f
-                                          ? centroid.normalized()
-                                          : p_arr[sr.node_count - 1u];
-        float max_rad = 0.0f;
-        if (!dr.owns_first())
-          max_rad = acosf(hs::clamp(math::dot(cap_axis, join_p), -1.0f, 1.0f));
-        for (uint8_t k = 0u; k < sr.node_count; ++k) {
-          const float r =
-              acosf(hs::clamp(math::dot(cap_axis, p_arr[k]), -1.0f, 1.0f));
-          if (r > max_rad)
-            max_rad = r;
-        }
-        grp->phi_min_i16 =
-            detail::encode_lat_min_i16(lat_min - detail::LAT_QUANTUM);
-        grp->phi_max_i16 =
-            detail::encode_lat_max_i16(lat_max + detail::LAT_QUANTUM);
-        branch_encode_octahedral(cap_axis, grp->cap_oct_x, grp->cap_oct_y);
-        grp->cap_radius_u16 = detail::encode_cap_radius_u16(max_rad, max_arc);
-        grp->arc_unit_code = arc_code;
-        grp->joined_cap = join_reserved;
-
-        for (uint8_t k = 0u; k < sr.node_count; ++k) {
-          const uint16_t ni = sr.first_node + k;
-          BranchScanNode sn{};
-          sn.base.oct_x = scratch->node_oct[ni * 2u];
-          sn.base.oct_y = scratch->node_oct[ni * 2u + 1u];
-          sn.base.hop_units = hops[k];
-          sn.base.noise_and_end = scratch->node_noise_and_end[ni];
-          sn.base.set_member_end(member_end_arr[k] != 0u);
-          sn.lat_i16 = node_lat[k];
-          detail::store_scan_member_fields(sn, {seg_az[k], seg_turn[k]},
-                                           seg_arcs[k], arc_unit);
-          std::memcpy(blk_ptr + write_off, &sn, sizeof(BranchScanNode));
-          write_off += sizeof(BranchScanNode);
-        }
+        pack_scan_run(*scratch, old_r, sr, dr, hops, final_runs, join_reserved,
+                      blk_ptr, write_off, scan_pack);
       } else {
         for (uint8_t k = 0u; k < sr.node_count; ++k) {
           const uint16_t ni = sr.first_node + k;
