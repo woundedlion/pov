@@ -97,10 +97,7 @@ public:
                                         float alpha, float t) {
     if (Spacetime::SamplingSurface<W>::needs_boundary_splat(p.x)) {
       AntiAlias<W, H> aa;
-      auto pass = [&](float x, float y, const ::Pixel &nc, float nage,
-                      float nalpha) HS_HOT_INLINE {
-        plot(cv, static_cast<int>(x), static_cast<int>(y), nc, nage, nalpha);
-      };
+      detail::PixelTapPass<DirectAntiAliasSink> pass{*this, cv};
       aa.plot_boundary_at(p.x, p.y, c, age, alpha, t, pass);
     } else {
       plot(cv, p.x, p.y, c, age, alpha);
@@ -118,10 +115,7 @@ public:
   HS_HOT_INLINE void plot_column_at(Canvas &cv, math::PixelCoords p, int column,
                                     const ::Pixel &c, float age, float alpha,
                                     [[maybe_unused]] float t) {
-    auto pass = [&](float x, float y, const ::Pixel &nc, float nage,
-                    float nalpha) HS_HOT_INLINE {
-      plot(cv, static_cast<int>(x), static_cast<int>(y), nc, nage, nalpha);
-    };
+    detail::PixelTapPass<DirectAntiAliasSink> pass{*this, cv};
     AntiAlias<W, H>::column_taps(p.x, p.y, c, age, alpha, column, pass);
   }
 
