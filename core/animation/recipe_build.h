@@ -1041,8 +1041,10 @@ protected:
     build_active = false;
 
     hs::log("Built Shape: %s (V=%d, E=%d, F=%d, I=%d)", build_entry->name,
-            (int)slot.vertices.size(), (int)(slot.faces.size() / 2),
-            (int)slot.face_counts.size(), (int)slot.faces.size());
+            static_cast<int>(slot.vertices.size()),
+            static_cast<int>(slot.faces.size() / 2),
+            static_cast<int>(slot.face_counts.size()),
+            static_cast<int>(slot.faces.size()));
   }
 };
 

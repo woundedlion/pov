@@ -299,7 +299,7 @@ struct Mesh {
     auto &visited = *scratch_arena_b.make<TriangularBitset<DEDUP_CAPACITY>>();
 
     for_each_unique_edge(mesh, visited, [&](int u, int v) {
-      edges.push_back({(uint16_t)u, (uint16_t)v});
+      edges.push_back({static_cast<uint16_t>(u), static_cast<uint16_t>(v)});
     });
   }
 

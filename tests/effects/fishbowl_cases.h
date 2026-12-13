@@ -314,8 +314,9 @@ inline void check_fishbowl_scratch_estimate_covers_peak() {
                        : EffectType::STILL_SCRATCH_A);
     // The trail fills, so the peak above is a saturated frame and not a
     // warm-up.
-    HS_EXPECT_GT(worst_vertices, (size_t)EffectType::TRAIL_LENGTH);
-    HS_EXPECT_LE(worst_vertices, (size_t)EffectType::MAX_FRAGMENTS);
+    HS_EXPECT_GT(worst_vertices, static_cast<size_t>(EffectType::TRAIL_LENGTH));
+    HS_EXPECT_LE(worst_vertices,
+                 static_cast<size_t>(EffectType::MAX_FRAGMENTS));
   }
 }
 

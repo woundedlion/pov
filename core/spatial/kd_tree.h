@@ -125,7 +125,7 @@ public:
       HS_CHECK(std::isfinite(points[i].x) && std::isfinite(points[i].y) &&
                    std::isfinite(points[i].z),
                "KDTree source point is not finite");
-      indices[i] = (int)i;
+      indices[i] = static_cast<int>(i);
     }
 
     build(points, indices, count, 0);
@@ -345,12 +345,13 @@ private:
     int new_node_idx = static_cast<int>(nodes.size());
     nodes.emplace_back();
     nodes[new_node_idx].point = points[median_idx];
-    nodes[new_node_idx].original_index = (uint16_t)median_idx;
-    nodes[new_node_idx].axis = (int16_t)axis;
+    nodes[new_node_idx].original_index = static_cast<uint16_t>(median_idx);
+    nodes[new_node_idx].axis = static_cast<int16_t>(axis);
 
-    nodes[new_node_idx].left = (int16_t)build(points, start, mid, depth + 1);
-    nodes[new_node_idx].right =
-        (int16_t)build(points, start + mid + 1, count - mid - 1, depth + 1);
+    nodes[new_node_idx].left =
+        static_cast<int16_t>(build(points, start, mid, depth + 1));
+    nodes[new_node_idx].right = static_cast<int16_t>(
+        build(points, start + mid + 1, count - mid - 1, depth + 1));
 
     return new_node_idx;
   }

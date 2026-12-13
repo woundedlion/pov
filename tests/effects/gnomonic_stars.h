@@ -244,7 +244,7 @@ inline void test_gnomonicstars_radius_px_covers_both_axes() {
                                 math::dot(v, math::X_AXIS), -1.0f, 1.0f))));
     }
 
-  HS_EXPECT_GT(lit, (size_t)0);
+  HS_EXPECT_GT(lit, size_t{0});
   // Tip reach uses the coarser pixel pitch, with AA and quantization slack.
   HS_EXPECT_LE(max_arc, (SPAN_PX + 2) * pixel_pitch);
   HS_EXPECT_GE(max_arc, (SPAN_PX - 2) * pixel_pitch);

@@ -611,8 +611,8 @@ struct ResourcePlanarWeights<Resource> {
 
 /** @brief Frame snapshot of one resource: its clocks and noise view.
  * @tparam Resource Keyed resource.
- * @tparam PhaseNoise Whether frames borrow chamber noise patches. */
-template <typename Resource, bool PhaseNoise = false>
+ * @tparam BorrowsPhaseNoise Whether frames borrow chamber noise patches. */
+template <typename Resource, bool BorrowsPhaseNoise = false>
 struct ResourceFrame
     : ResourceClock<Resource>,
       ResourceNoiseView<Resource>,
@@ -620,14 +620,15 @@ struct ResourceFrame
       ResourceRippleRadialView<Resource>,
       ResourceModulationView<Resource>,
       ResourcePlanarWeights<Resource>,
-      ResourcePhaseNoiseView<Resource,
-                             PhaseNoise && RESOURCE_DIRECT_NOISE<Resource>> {};
+      ResourcePhaseNoiseView<Resource, BorrowsPhaseNoise &&
+                                           RESOURCE_DIRECT_NOISE<Resource>> {};
 
 /** @brief Binds optional frame storage to a resource-list adapter.
- * @tparam PhaseNoise Whether frame resources borrow chamber noise. */
-template <bool PhaseNoise> struct ResourceFrameBinding {
+ * @tparam BorrowsPhaseNoise Whether frame resources borrow chamber noise. */
+template <bool BorrowsPhaseNoise> struct ResourceFrameBinding {
   template <typename Resource>
-  using Type = ResourceFrame<Resource, PhaseNoise>; ///< Bound resource frame.
+  using Type =
+      ResourceFrame<Resource, BorrowsPhaseNoise>; ///< Bound resource frame.
 };
 
 /** @brief One `Storage<Resource>` per resource, addressed by key. */

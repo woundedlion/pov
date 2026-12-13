@@ -726,14 +726,14 @@ inline void test_islamicstars_recipe_build_smoke() {
   HS_EXPECT_GT(build_frames, 0);
   HS_EXPECT_TRUE(!IslamicBuildProbe::build_active(effect));
   HS_EXPECT_GE(built_slot, 0);
-  HS_EXPECT_GT(built_pal.size(), (size_t)0);
+  HS_EXPECT_GT(built_pal.size(), size_t{0});
   HS_EXPECT_GT(constant_frames, 0);
   HS_EXPECT_EQ(changed_after_build, 0);
 
   // Entry 2 has started; its frames may overlap entry 1's fade.
   hs_test::run_frames(effect, 12);
   const uint64_t acc = frame_energy<SMALL_W, SMALL_H>(effect);
-  HS_EXPECT_GT(acc, (uint64_t)0);
+  HS_EXPECT_GT(acc, uint64_t{0});
 }
 
 /**

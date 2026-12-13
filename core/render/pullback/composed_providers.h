@@ -87,11 +87,11 @@ using Warp::WaveShearParams;
  * bake (cycling or authored), so a frame stays valid only until the next
  * draw_frame().
  * @tparam ParamsT Keyed parameter set.
- * @tparam PhaseNoise Whether frames borrow chamber noise patches.
+ * @tparam BorrowsPhaseNoise Whether frames borrow chamber noise patches.
  */
-template <typename ParamsT, bool PhaseNoise = false> struct FrameState {
+template <typename ParamsT, bool BorrowsPhaseNoise = false> struct FrameState {
   static constexpr bool PHASE_NOISE_CACHE =
-      PhaseNoise; ///< Borrows chamber noise.
+      BorrowsPhaseNoise; ///< Borrows chamber noise.
   /** Conjugate of the projection orientation, or identity for a static,
       absent, or authored identity projection frame. */
   math::Quaternion projection_conjugate;
@@ -107,7 +107,7 @@ template <typename ParamsT, bool PhaseNoise = false> struct FrameState {
   /** Palette mapping weights, blended across a preset transition. */
   Pullback::Color::PaletteMappingWeights palette_mapping;
   ComposedDetail::ResourceStorage<
-      ComposedDetail::ResourceFrameBinding<PhaseNoise>::template Type,
+      ComposedDetail::ResourceFrameBinding<BorrowsPhaseNoise>::template Type,
       typename ParamsT::ResourceTypes>
       resources; ///< Per-resource clocks and noise views, keyed by resource.
   float palette_oscillation_phase; /**< Phase of the mapping wobble. */
@@ -124,9 +124,9 @@ template <typename ParamsT, bool PhaseNoise = false> struct FrameState {
 
 /** @brief Column-sampled context with retained color resources.
  * @tparam ParamsT Keyed parameter set.
- * @tparam PhaseNoise Whether frames borrow chamber noise patches. */
-template <typename ParamsT, bool PhaseNoise = false>
-struct FrameIntervalState : FrameState<ParamsT, PhaseNoise> {
+ * @tparam BorrowsPhaseNoise Whether frames borrow chamber noise patches. */
+template <typename ParamsT, bool BorrowsPhaseNoise = false>
+struct FrameIntervalState : FrameState<ParamsT, BorrowsPhaseNoise> {
   Color::TemporalPaletteResources temporal; ///< Previous color resources.
 };
 
