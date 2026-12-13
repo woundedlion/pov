@@ -876,7 +876,10 @@ Density snaps to 1–16 cells per chart edge. Symmetry selects mirrored face
 layouts or independent tiles. Weave Crossings sets the fraction of crossing
 tiles, and Seed changes their placement and orientation. Thickness and
 softness are in cell units. Output selects Ribbons, Regions or Phase. Regions
-softens the two-colour boundaries using Line Softness.
+softens the two-colour boundaries using Line Softness. Ribbons and Phase
+share Knotwork's Profile, Material and Ribbon Border controls. At crossings,
+the palette colors each visible strand before compositing the upper strand
+over the shadowed lower strand.
 
 | Operator family | Options | Input → output and controls |
 |---|---|---|

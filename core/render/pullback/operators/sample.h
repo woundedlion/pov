@@ -580,7 +580,7 @@ struct SampleSphericalTruchet : StatelessModel {
       Source::SphericalTruchetSourceParams::OPERATOR_ID;
   static constexpr const char *NAME = "Spherical Truchet";
   using Input = SphereSample;
-  using Output = FieldSample;
+  using Output = LayeredFieldSample;
   using Params = Source::SphericalTruchetSourceParams;
   using Prepared = Pattern::SphereTruchet::Prepared;
 
@@ -588,11 +588,11 @@ struct SampleSphericalTruchet : StatelessModel {
                           const State &) {
     return Pattern::SphereTruchet::prepare(params);
   }
-  static FieldSample run(const SphereSample &input, const FrameContext &,
-                         const Params &, const Prepared &prepared) {
+  static LayeredFieldSample run(const SphereSample &input, const FrameContext &,
+                                const Params &, const Prepared &prepared) {
     const auto sampled = Pattern::SphereTruchet::sample(
         Pattern::SphereDirection::admit(input.dir), prepared);
-    return {sampled.value, sampled.coverage, input.dir, input.path_length};
+    return Source::ribbon_layers(input, sampled);
   }
 };
 
@@ -678,7 +678,7 @@ struct SampleSphericalKnotwork : ValueStateModel<SphericalKnotworkState> {
                                 const Params &, const Prepared &prepared) {
     const auto sampled = Pattern::SphereKnotwork::sample(
         Pattern::SphereDirection::from_unit(input.dir), prepared);
-    return Source::knotwork_layers(input, sampled);
+    return Source::ribbon_layers(input, sampled);
   }
 };
 

@@ -1087,7 +1087,7 @@ inline void test_shader_chain_spherical_truchet_policy() {
       const auto actual = Model::run(input, {}, params, prepared);
       const auto composed =
           Fixture::Stage::template run<Binding>(input, frame, typed);
-      HS_EXPECT_TRUE(field_identical(actual, composed));
+      HS_EXPECT_TRUE(layered_field_identical(actual, composed));
       HS_EXPECT_TRUE(actual.value >= 0.0f && actual.value <= 1.0f);
       HS_EXPECT_TRUE(actual.coverage >= 0.0f && actual.coverage <= 1.0f);
       if (output == static_cast<uint8_t>(Pattern::SphereTruchetOutput::REGIONS))
@@ -1130,6 +1130,42 @@ inline void test_shader_chain_spherical_truchet_policy() {
       Model::run({math::Vector(1.0f, 0.02f, 0.02f).normalized(), 0.0f}, {},
                  params, soft_prepared);
   HS_EXPECT_EQ(soft_corner.coverage, 0.0f);
+
+  {
+    const auto original = params;
+    params.density = 1.0f;
+    params.symmetry =
+        static_cast<uint8_t>(Pattern::SphereTruchetSymmetry::RANDOM);
+    params.line_softness = 0.04f;
+    params.output = static_cast<uint8_t>(Pattern::SphereTruchetOutput::PHASE);
+    const float edge = tanf(0.125f * math::PI_F * 0.5f);
+    const PB::SphereSample taps[] = {
+        {math::Vector(1.0f, edge, 0.0f).normalized(), 0.0f},
+        {math::Vector(1.0f, 0.0f, edge).normalized(), 0.0f}};
+    const auto crossing = Model::prepare({}, params, {});
+    const auto typed = Fixture::Stage::template prepare<Binding>(frame);
+    bool overlap = false;
+    for (const auto &tap : taps) {
+      const auto hit = Model::run(tap, {}, params, crossing);
+      HS_EXPECT_TRUE(layered_field_identical(
+          hit, Fixture::Stage::template run<Binding>(tap, frame, typed)));
+      if (hit.has_underlay()) {
+        HS_EXPECT_GT(hit.coverage, 0.0f);
+        HS_EXPECT_TRUE(hit.coverage < 1.0f);
+        HS_EXPECT_GT(fabsf(hit.value - hit.under_value()), 0.1f);
+        overlap = true;
+      }
+    }
+    HS_EXPECT_TRUE(overlap);
+    params.output = static_cast<uint8_t>(Pattern::SphereTruchetOutput::RIBBONS);
+    params.profile = static_cast<uint8_t>(Pattern::KnotworkProfile::CARVED);
+    params.material = static_cast<uint8_t>(Pattern::KnotworkMaterial::SILK);
+    params.border = 0.5f;
+    const auto silk = Model::run({math::Vector(1.0f, 0.0f, 0.0f), 0.0f}, {},
+                                 params, Model::prepare({}, params, {}));
+    HS_EXPECT_NEAR(silk.value, 1.0f - 0.96f * 0.38f, 1.0e-5f);
+    params = original;
+  }
 
   // Every equipped registry solid builds cleanly and produces bounded samples.
   params.weave = 0.5f;

@@ -22,6 +22,7 @@
 #include "core/memory.h"
 #include "core/mesh/mesh.h"
 #include "core/pattern/field.h"
+#include "core/pattern/ribbon.h"
 #include "core/pattern/knotwork_weave.h"
 #include "core/pattern/solid_face_geometry.h"
 
@@ -36,28 +37,6 @@ enum class KnotworkSymmetry : uint8_t { SYMMETRIC, RANDOM, DUAL_FACE, ZONAL };
 
 /** @brief Ornament surrounding each shared vertex. */
 enum class KnotworkVertex : uint8_t { NONE, LOOP, TREFOIL, MEDALLION };
-
-/** @brief Surface treatment of knotwork ribbons. */
-enum class KnotworkMaterial : uint8_t {
-  PLAIN,
-  ILLUMINATED,
-  DAMASCENE,
-  SILK,
-  CLOISONNE,
-  TWISTED_CORD,
-  EMBOSSED,
-  JEWELED,
-  STITCHED
-};
-
-/** @brief Ribbon cross-section and stroke profile of spherical knotwork. */
-enum class KnotworkProfile : uint8_t {
-  SOLID,
-  HOLLOW,
-  CARVED,
-  CALLIGRAPHIC,
-  BEADED
-};
 
 /** @brief Scalar output of spherical polygon knotwork. */
 enum class KnotworkOutput : uint8_t {
@@ -817,13 +796,7 @@ struct SphereKnotwork {
   using Coordinate = SphereDirection;  ///< Admitted unit direction.
   using Params = SphereKnotworkParams; ///< Solid, motif and stroke controls.
 
-  /** @brief Field value and alpha coverage sampled from a polygon face. */
-  struct Sample {
-    float value;                 ///< Foreground field value in [0, 1].
-    float coverage;              ///< Foreground alpha coverage in [0, 1].
-    float under_value = 0.0f;    ///< Underlay field value in [0, 1].
-    float under_coverage = 0.0f; ///< Underlay alpha coverage in [0, 1].
-  };
+  using Sample = ribbon::Sample; ///< Visible ribbon layers.
 
   /** @brief Immutable prepared knotwork controls. */
   struct Prepared {
@@ -1459,81 +1432,6 @@ struct SphereKnotwork {
 
   using MetricCache = MetricSlots<2>; ///< Retained endpoint distances.
 
-  /** @brief Applies edge trim and palette-relative material shading.
-   * @param prepared Active style.
-   * @param d Transverse distance in ribbon radii.
-   * @param t Position on the local curve.
-   * @param z Weave elevation.
-   * @param alpha Stroke coverage.
-   * @param value Palette coordinate. */
-  static HS_FLASH_MEMBER void finish(const Prepared &prepared, float d, float t,
-                                     float z, float &alpha, float &value) {
-    const float base = value;
-    const float accent = base < 0.5f ? 0.96f : 0.04f;
-    float trim = prepared.border;
-    switch (prepared.material) {
-    case KnotworkMaterial::PLAIN:
-      break;
-    case KnotworkMaterial::ILLUMINATED:
-      trim = fmaxf(trim, 0.25f);
-      alpha *= 1.0f - 0.84f * math::smooth_ramp(0.40f, 0.57f, d) *
-                          (1.0f - math::smooth_ramp(0.57f, 0.69f, d));
-      break;
-    case KnotworkMaterial::DAMASCENE: {
-      const float inlay =
-          1.0f -
-          math::smooth_ramp(
-              0.08f, 0.22f,
-              fabsf(d - 0.28f - 0.14f * cosf(math::TWO_PI_F * 3.0f * t)));
-      value = base + (accent - base) * inlay;
-      alpha *= 0.34f + 0.66f * inlay;
-      break;
-    }
-    case KnotworkMaterial::SILK: {
-      const float sheen = 1.0f - math::smooth_ramp(0.0f, 0.45f, d);
-      value = base + (accent - base) * 0.38f * sheen;
-      alpha *= (0.58f + 0.42f * sheen) * (0.72f + 0.28f * sinf(math::PI_F * t));
-      break;
-    }
-    case KnotworkMaterial::CLOISONNE:
-      trim = fmaxf(trim, 0.30f);
-      alpha *= 0.25f + 0.75f * math::smooth_ramp(0.42f, 0.68f, d);
-      break;
-    case KnotworkMaterial::TWISTED_CORD: {
-      const float twist =
-          0.5f + 0.5f * cosf(math::TWO_PI_F * (4.0f * t - 0.52f * d));
-      value = base + (accent - base) * 0.5f * twist;
-      alpha *= 0.36f + 0.64f * twist;
-      break;
-    }
-    case KnotworkMaterial::EMBOSSED:
-      alpha *= (0.80f + 0.20f * hs::clamp(z, -1.0f, 1.0f)) *
-               (1.0f - 0.65f * math::smooth_ramp(0.33f, 0.86f, d));
-      value = 0.72f * base + 0.28f * (1.0f - d * d);
-      break;
-    case KnotworkMaterial::JEWELED: {
-      const float gem = math::smooth_ramp(0.36f, 0.84f, z) *
-                        (1.0f - math::smooth_ramp(0.24f, 0.70f, d));
-      alpha *= 0.54f + 0.46f * gem;
-      value = base + (accent - base) * gem;
-      break;
-    }
-    case KnotworkMaterial::STITCHED: {
-      const float stitch =
-          math::smooth_ramp(-0.3f, 0.25f, cosf(6.0f * math::TWO_PI_F * t)) *
-          (1.0f - math::smooth_ramp(0.06f, 0.20f, fabsf(d - 0.49f)));
-      value = base + (accent - base) * stitch;
-      alpha *= 0.64f + 0.36f * stitch;
-      break;
-    }
-    }
-    if (trim > 0.0f) {
-      const float edge = 0.89f - 0.72f * trim;
-      const float mix = math::smooth_ramp(edge - 0.07f, edge + 0.07f, d);
-      value += (accent - value) * mix;
-    }
-  }
-
   /** @brief Checks the finite bounded knotwork recipe.
    * @param params Knotwork controls.
    * @return Whether preparation admits the recipe. */
@@ -2084,10 +1982,7 @@ private:
       return {0.0f, 0.0f};
     }
 
-    struct StrandProfile {
-      float scale;
-      float bead;
-    };
+    using ribbon::StrandProfile;
     const auto strand_profile = [&](int i) HS_HOT_INLINE -> StrandProfile {
       if (near[i].strand == VERTEX_STRAND)
         return {fminf(0.72f, prepared.vertex_max_outer * prepared.inv_outer),
@@ -2097,14 +1992,7 @@ private:
         return {fminf(0.8f, 0.14f * table.side_sin_inradius[side_k] *
                                 prepared.inv_outer),
                 0.0f};
-      if (prepared.profile == KnotworkProfile::SOLID ||
-          prepared.profile == KnotworkProfile::HOLLOW ||
-          prepared.profile == KnotworkProfile::CARVED)
-        return {1.0f, 0.0f};
-      if (prepared.profile == KnotworkProfile::CALLIGRAPHIC)
-        return {0.55f + 0.55f * sinf(math::PI_F * near[i].t), 0.0f};
-      const float bead = 0.5f + 0.5f * cosf(math::TWO_PI_F * 4.0f * near[i].t);
-      return {0.45f + 0.60f * bead, bead};
+      return ribbon::profile(prepared.profile, near[i].t);
     };
 
     // The single, paired and layered paths share this shader on the device.
@@ -2114,20 +2002,11 @@ private:
       const float scale_i = profile.scale;
       const float outer_i = outer * scale_i;
       const float inner_i = inner * scale_i;
-      const float outer_edge =
-          1.0f - math::smooth_ramp(inner_i, outer_i, near[i].dist);
-      if (outer_edge <= 0.0f)
-        return false;
-      float a_i = outer_edge;
       float hole = 1.0f;
-      if (prepared.profile == KnotworkProfile::HOLLOW) {
-        hole =
-            math::smooth_ramp(outer_i * 0.28f, outer_i * 0.48f, near[i].dist);
-        a_i = outer_edge * hole;
-        if (a_i <= 0.0f)
-          return false;
-      }
-      out_a = a_i;
+      out_a = ribbon::coverage(prepared.profile, inner_i, outer_i, near[i].dist,
+                               hole);
+      if (out_a <= 0.0f)
+        return false;
       if (prepared.output == KnotworkOutput::PHASE) {
         out_val = hs::clamp(near[i].t, 0.0f, 1.0f);
       } else if (prepared.output == KnotworkOutput::STRAND_ID ||
@@ -2158,21 +2037,15 @@ private:
             scale_i == 1.0f ? prepared.inv_outer
                             : (outer_i > 1.0e-4f ? 1.0f / outer_i : 0.0f);
         const float norm_d = hs::clamp(near[i].dist * inv_outer_i, 0.0f, 1.0f);
-        if (prepared.profile == KnotworkProfile::HOLLOW)
-          out_val = 0.75f + 0.25f * hole;
-        else if (prepared.profile == KnotworkProfile::CARVED)
-          out_val = 1.0f - 0.85f * norm_d;
-        else if (prepared.profile == KnotworkProfile::BEADED)
-          out_val = 0.65f + 0.35f * profile.bead;
-        else
-          out_val = 1.0f - 0.25f * norm_d;
+        out_val = ribbon::value(prepared.profile, profile, norm_d, hole);
       } else {
         out_val = 0.0f;
       }
       if (prepared.material != KnotworkMaterial::PLAIN ||
           prepared.border > 0.0f)
-        finish(prepared, near[i].dist / outer_i, near[i].t, near[i].z, out_a,
-               out_val);
+        ribbon::finish(prepared.material, prepared.border,
+                       near[i].dist / outer_i, near[i].t, near[i].z, out_a,
+                       out_val);
       if constexpr (SHADE) {
         if (!metrics)
           return true;
@@ -2254,36 +2127,12 @@ private:
         return {top_val, top_a};
       if (pairs_cross(0, 1)) {
         const int bot_i = 1 - top_i;
-        const float z_fac =
-            hs::clamp((near[top_i].z - near[bot_i].z) * 1.25f, 0.0f, 1.0f);
-        if (z_fac > 0.0f) {
-          const float scale_top = first_top ? profile0.scale : profile1.scale;
-          const float outer_top = outer * scale_top;
-          const float core_top = inner * scale_top * 0.20f + outer_top * 0.65f;
-          const float p =
-              1.0f -
-              hs::clamp((near[top_i].dist - core_top) * inv_span, 0.0f, 1.0f);
-          bot_a *= 1.0f - z_fac * (1.0f - math::underpass_alpha(p, 0.35f));
-        }
+        const float scale_top = first_top ? profile0.scale : profile1.scale;
+        bot_a *= ribbon::transmission(near[top_i].z - near[bot_i].z,
+                                      near[top_i].dist, inner * scale_top,
+                                      outer * scale_top, inv_span);
       }
-      if (top_a <= 0.0f)
-        return bot_a > 0.0f ? Sample{bot_val, bot_a} : Sample{0.0f, 0.0f};
-      if (bot_a <= 0.0f)
-        return {top_val, top_a};
-      if (fabsf(top_val - bot_val) <= 1.0e-4f)
-        return {top_val, top_a + bot_a * (1.0f - top_a)};
-      const float z_blend = math::smooth_ramp(0.0f, 0.25f, fabsf(dz));
-      if (z_blend < 1.0f) {
-        const float w_top = top_a * (1.0f - 0.5f * (1.0f - z_blend) * bot_a);
-        const float w_bot = bot_a * (1.0f - 0.5f * (1.0f + z_blend) * top_a);
-        const float eff_top = hs::clamp(w_top, 0.0f, 1.0f);
-        if (eff_top >= 1.0f - 1.0e-5f)
-          return {top_val, 1.0f};
-        const float eff_bot = hs::clamp(w_bot / (1.0f - eff_top), 0.0f, 1.0f);
-        return eff_bot > 0.0f ? Sample{top_val, eff_top, bot_val, eff_bot}
-                              : Sample{top_val, eff_top};
-      }
-      return {top_val, top_a, bot_val, bot_a};
+      return ribbon::compose(top_val, top_a, bot_val, bot_a, dz);
     }
 
     float scale[MAX_NEAR];

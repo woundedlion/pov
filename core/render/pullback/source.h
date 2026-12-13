@@ -327,6 +327,17 @@ struct SphericalTruchetSourceParams : Pattern::SphereTruchetParams {
                                               "diagonal-braids", "seeded"};
   static_assert(std::size(STYLE_IDS) ==
                 static_cast<size_t>(Pattern::SphereTruchetStyle::SEEDED) + 1);
+  /// Ribbon finishes.
+  static constexpr const char *MATERIAL_IDS[] = {
+      "plain",        "illuminated", "damascene", "silk",    "cloisonne",
+      "twisted-cord", "embossed",    "jeweled",   "stitched"};
+  static_assert(std::size(MATERIAL_IDS) ==
+                static_cast<size_t>(Pattern::KnotworkMaterial::STITCHED) + 1);
+  /// Ribbon cross-section profile choices.
+  static constexpr const char *PROFILE_IDS[] = {"solid", "hollow", "carved",
+                                                "calligraphic", "beaded"};
+  static_assert(std::size(PROFILE_IDS) ==
+                static_cast<size_t>(Pattern::KnotworkProfile::BEADED) + 1);
   /// Scalar output choices.
   static constexpr const char *OUTPUT_IDS[] = {"ribbons", "regions", "phase"};
   static_assert(std::size(OUTPUT_IDS) ==
@@ -361,6 +372,9 @@ struct SphericalTruchetSourceParams : Pattern::SphereTruchetParams {
           "line-softness", &SphericalTruchetSourceParams::line_softness,
           "Line Softness", Pattern::SPHERE_TRUCHET_LINE_SOFTNESS.min,
           Pattern::SPHERE_TRUCHET_LINE_SOFTNESS.max, FieldCurve::LOG_POSITIVE},
+      Field<SphericalTruchetSourceParams>{
+          "border", &SphericalTruchetSourceParams::border, "Ribbon Border",
+          0.0f, 1.0f, FieldCurve::LERP, FieldGate::ALWAYS, RIBBON_GATE},
   };
   /// Solid, symmetry, breakwall style and scalar output selectors.
   static constexpr auto TOPOLOGY = std::array{
@@ -377,6 +391,12 @@ struct SphericalTruchetSourceParams : Pattern::SphereTruchetParams {
       TopologyField<SphericalTruchetSourceParams>{
           "output", &SphericalTruchetSourceParams::output, OUTPUT_IDS,
           static_cast<uint8_t>(Pattern::SphereTruchetOutput::RIBBONS)},
+      TopologyField<SphericalTruchetSourceParams>{
+          "profile", &SphericalTruchetSourceParams::profile, PROFILE_IDS, 0,
+          false, RIBBON_GATE},
+      TopologyField<SphericalTruchetSourceParams>{
+          "material", &SphericalTruchetSourceParams::material, MATERIAL_IDS, 0,
+          false, RIBBON_GATE},
   };
 };
 static_assert(field_ids_unique<SphericalTruchetSourceParams>());
@@ -442,16 +462,11 @@ struct SphericalKnotworkSourceParams : Pattern::SphereKnotworkParams {
   static_assert(std::size(VERTEX_IDS) ==
                 static_cast<size_t>(Pattern::KnotworkVertex::MEDALLION) + 1);
   /// Ribbon finishes.
-  static constexpr const char *MATERIAL_IDS[] = {
-      "plain",        "illuminated", "damascene", "silk",    "cloisonne",
-      "twisted-cord", "embossed",    "jeweled",   "stitched"};
-  static_assert(std::size(MATERIAL_IDS) ==
-                static_cast<size_t>(Pattern::KnotworkMaterial::STITCHED) + 1);
-  /// Ribbon cross-section profile choices.
-  static constexpr const char *PROFILE_IDS[] = {"solid", "hollow", "carved",
-                                                "calligraphic", "beaded"};
-  static_assert(std::size(PROFILE_IDS) ==
-                static_cast<size_t>(Pattern::KnotworkProfile::BEADED) + 1);
+  static constexpr auto &MATERIAL_IDS =
+      SphericalTruchetSourceParams::MATERIAL_IDS;
+  /// Stroke profiles.
+  static constexpr auto &PROFILE_IDS =
+      SphericalTruchetSourceParams::PROFILE_IDS;
   /// Scalar output choices.
   static constexpr const char *OUTPUT_IDS[] = {"ribbons", "phase", "strand-id",
                                                "topology-id", "cell-glow"};
@@ -640,13 +655,12 @@ struct StrandKnotworkStore : SphereKnotworkStore {
   Pattern::SphereKnotwork::MetricCache metrics; ///< Retained endpoint metrics.
 };
 
-/** @brief Packs knotwork coverage and any underlay with the incoming path.
+/** @brief Packs ribbon coverage and any underlay with the incoming path.
  * @param input Incoming sphere position and path.
- * @param sampled Knotwork value and coverages.
+ * @param sampled Ribbon value and coverages.
  * @return Field layers carrying the input position and path. */
 HS_HOT_INLINE inline LayeredFieldSample
-knotwork_layers(const SphereSample &input,
-                Pattern::SphereKnotwork::Sample sampled) {
+ribbon_layers(const SphereSample &input, Pattern::ribbon::Sample sampled) {
   LayeredFieldSample out{sampled.value, sampled.coverage, input.dir,
                          input.path_length};
   if (sampled.under_coverage > 0.0f)
@@ -676,7 +690,7 @@ sample_strands(const SphereSample &input,
                        "fragment transfer must remain in [0, 1]");
         return result;
       });
-  return knotwork_layers(input, sampled);
+  return ribbon_layers(input, sampled);
 }
 
 /** @brief Fill topology gate of the cell-primitive controls. */
@@ -1245,8 +1259,9 @@ template <typename State> struct SphericalCells : ApproximationDefaults {
 /** @brief Spherical Truchet weave on the selected solid's quad grid.
  * @tparam State Provider of spherical Truchet parameters. */
 template <typename State> struct SphericalTruchet : ApproximationDefaults {
-  using Binding = typename State::Binding;           ///< Bound pipeline.
-  using FrameState = typename State::FrameState;     ///< Current frame.
+  static constexpr bool LAYERED = true;          ///< Emits optional underlay.
+  using Binding = typename State::Binding;       ///< Bound pipeline.
+  using FrameState = typename State::FrameState; ///< Current frame.
   using Prepared = Pattern::SphereTruchet::Prepared; ///< Immutable controls.
 
   /** @brief Whether the provider supplies the canonical Truchet recipe.
@@ -1270,12 +1285,13 @@ template <typename State> struct SphericalTruchet : ApproximationDefaults {
    * @param frame Current frame.
    * @param prepared Immutable Truchet pattern.
    * @return Field sample with coverage fading across softness and underpasses. */
-  static FieldSample sample(const SphereSample &input, const FrameState &frame,
-                            const Prepared &prepared) {
+  static LayeredFieldSample sample(const SphereSample &input,
+                                   const FrameState &frame,
+                                   const Prepared &prepared) {
     (void)frame;
     const auto sampled = Pattern::SphereTruchet::sample(
         Pattern::SphereDirection::admit(input.dir), prepared);
-    return {sampled.value, sampled.coverage, input.dir, input.path_length};
+    return ribbon_layers(input, sampled);
   }
 };
 
@@ -1357,7 +1373,7 @@ template <typename State> struct SphericalKnotwork : ApproximationDefaults {
     (void)frame;
     const auto sampled = Pattern::SphereKnotwork::sample(
         Pattern::SphereDirection::from_unit(input.dir), *prepared.view);
-    return knotwork_layers(input, sampled);
+    return ribbon_layers(input, sampled);
   }
 };
 

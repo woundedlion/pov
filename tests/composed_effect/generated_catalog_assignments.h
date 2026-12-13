@@ -815,10 +815,13 @@ inline void catalog_assignments_sample_spherical_truchet_v1() {
   params.seed = 0.0f;
   params.line_thickness = 0.1f;
   params.line_softness = 0.03f;
+  params.border = 0.0f;
   params.solid = 0;
   params.symmetry = 0;
   params.style = 0;
   params.output = 0;
+  params.profile = 0;
+  params.material = 0;
   params.solid = 0;
   params.solid = 1;
   params.solid = 2;
@@ -834,6 +837,20 @@ inline void catalog_assignments_sample_spherical_truchet_v1() {
   params.output = 0;
   params.output = 1;
   params.output = 2;
+  params.profile = 0;
+  params.profile = 1;
+  params.profile = 2;
+  params.profile = 3;
+  params.profile = 4;
+  params.material = 0;
+  params.material = 1;
+  params.material = 2;
+  params.material = 3;
+  params.material = 4;
+  params.material = 5;
+  params.material = 6;
+  params.material = 7;
+  params.material = 8;
   (void)params;
 }
 

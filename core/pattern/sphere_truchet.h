@@ -13,6 +13,7 @@
 #include "core/math/scalar_kernels.h"
 #include "core/math/scalar_noise.h"
 #include "core/pattern/field.h"
+#include "core/pattern/ribbon.h"
 #include "core/pattern/polyhedron_quad_grid.h"
 
 namespace Pattern {
@@ -40,6 +41,11 @@ struct SphereTruchetParams {
   float seed = 0.0f;    ///< Rounded seed for deterministic tile orientation.
   float line_thickness = 0.10f; ///< Ribbon half-width in cell units.
   float line_softness = 0.03f;  ///< Ribbon and region fade width in cell units.
+  float border = 0.0f;          ///< Trim width in ribbon radii.
+  uint8_t profile =
+      static_cast<uint8_t>(KnotworkProfile::SOLID); ///< Stroke profile.
+  uint8_t material =
+      static_cast<uint8_t>(KnotworkMaterial::PLAIN); ///< Palette finish.
   uint8_t solid =
       static_cast<uint8_t>(QuadGridSolid::CUBE); ///< Base polyhedron solid.
   uint8_t symmetry = static_cast<uint8_t>(
@@ -55,11 +61,7 @@ struct SphereTruchet {
   using Coordinate = SphereDirection; ///< Admitted unit direction.
   using Params = SphereTruchetParams; ///< Grid, weave and stroke controls.
 
-  /** @brief Field value and alpha coverage sampled from a Truchet cell. */
-  struct Sample {
-    float value;    ///< Field value in [0, 1].
-    float coverage; ///< Alpha coverage in [0, 1].
-  };
+  using Sample = ribbon::Sample; ///< Visible ribbon layers.
 
   /** @brief Immutable prepared spherical Truchet controls. */
   struct Prepared {
@@ -70,6 +72,9 @@ struct SphereTruchet {
     float inner = 0.07f;    ///< Distance where inward fade starts.
     float outer = 0.10f;    ///< Ribbon half-width where coverage hits zero.
     float softness = 0.03f; ///< Region fade width in cell units.
+    float border = 0.0f;    ///< Trim width in ribbon radii.
+    KnotworkProfile profile = KnotworkProfile::SOLID;    ///< Stroke profile.
+    KnotworkMaterial material = KnotworkMaterial::PLAIN; ///< Palette finish.
     SphereTruchetSymmetry symmetry =
         SphereTruchetSymmetry::SYMMETRIC; ///< Face symmetry mode.
     SphereTruchetStyle style =
@@ -88,6 +93,9 @@ struct SphereTruchet {
       weave = params.weave;
       seed = static_cast<uint32_t>(lroundf(params.seed));
       outer = params.line_thickness;
+      profile = static_cast<KnotworkProfile>(params.profile);
+      material = static_cast<KnotworkMaterial>(params.material);
+      border = params.border;
       softness = params.line_softness;
       inner = fmaxf(0.0f, outer - softness);
       symmetry = static_cast<SphereTruchetSymmetry>(params.symmetry);
@@ -107,6 +115,10 @@ struct SphereTruchet {
                               SPHERE_TRUCHET_LINE_THICKNESS) &&
            parameter_in_range(params.line_softness,
                               SPHERE_TRUCHET_LINE_SOFTNESS) &&
+           parameter_in_range(params.border, {0.0f, 1.0f}) &&
+           params.profile <= static_cast<uint8_t>(KnotworkProfile::BEADED) &&
+           params.material <=
+               static_cast<uint8_t>(KnotworkMaterial::STITCHED) &&
            params.solid <=
                static_cast<uint8_t>(QuadGridSolid::DELTOIDAL_HEXECONTAHEDRON) &&
            params.symmetry <=
@@ -215,7 +227,22 @@ struct SphereTruchet {
     const float fy = cell.fy;
     const float inner = prepared.inner;
     const float outer = prepared.outer;
-    const float inv_outer = outer > 1.0e-4f ? 1.0f / outer : 0.0f;
+    const auto shade = [&](float distance, float t, float z,
+                           ribbon::StrandProfile stroke) -> Sample {
+      const float radius = outer * stroke.scale;
+      float hole = 1.0f;
+      float alpha = ribbon::coverage(prepared.profile, inner * stroke.scale,
+                                     radius, distance, hole);
+      const float d = hs::clamp(distance / radius, 0.0f, 1.0f);
+      float value = prepared.output == SphereTruchetOutput::PHASE
+                        ? t
+                        : ribbon::value(prepared.profile, stroke, d, hole);
+      if (alpha > 0.0f && (prepared.material != KnotworkMaterial::PLAIN ||
+                           prepared.border > 0.0f))
+        ribbon::finish(prepared.material, prepared.border, d, t, z, alpha,
+                       value);
+      return {value, alpha};
+    };
 
     const auto region = [&](bool inside, float distance) {
       const int face_offset = cell.region_parity & prepared.cells_per_face;
@@ -234,25 +261,22 @@ struct SphereTruchet {
         const bool inside = (cell.fx > 0.5f) == (cell.fy > 0.5f);
         return region(inside, fminf(d_over, d_under));
       }
-      const float over_alpha = 1.0f - math::smooth_ramp(inner, outer, d_over);
-      const float rim = fminf(outer, 0.45f);
-      const float clear_span = fmaxf(0.05f, 0.5f - rim);
-      const float under_progress =
-          1.0f - fmaxf(0.0f, d_over - rim) / clear_span;
-      const float under_alpha =
-          (1.0f - math::smooth_ramp(inner, outer, d_under)) *
-          math::underpass_alpha(under_progress, 0.35f);
-      const float coverage = fmaxf(over_alpha, under_alpha);
-      if (prepared.output == SphereTruchetOutput::PHASE) {
-        const float strand_t = horizontal_over ? fx : fy;
-        const float under_t = horizontal_over ? fy : fx;
-        const float phase = over_alpha >= under_alpha ? strand_t : under_t;
-        return {hs::clamp(phase, 0.0f, 1.0f), coverage};
-      }
-      const float d_active = over_alpha >= under_alpha ? d_over : d_under;
-      const float core =
-          1.0f - 0.25f * hs::clamp(d_active * inv_outer, 0.0f, 1.0f);
-      return {core, coverage};
+      const float top_t = horizontal_over ? fx : fy;
+      const float bottom_t = horizontal_over ? fy : fx;
+      const float top_z = 1.0f - math::smooth_ramp(0.0f, 0.5f, d_under);
+      const float bottom_z = math::smooth_ramp(0.0f, 0.5f, d_over) - 1.0f;
+      const float dz = top_z - bottom_z;
+      const auto stroke = ribbon::profile(prepared.profile, top_t);
+      const auto top = shade(d_over, top_t, top_z, stroke);
+      if (top.coverage >= 1.0f && dz >= 0.25f)
+        return top;
+      auto bottom = shade(d_under, bottom_t, bottom_z,
+                          ribbon::profile(prepared.profile, bottom_t));
+      const float span = fmaxf(0.01f, outer * 0.65f);
+      bottom.coverage *= ribbon::transmission(
+          dz, d_over, inner * stroke.scale, outer * stroke.scale, 1.0f / span);
+      return ribbon::compose(top.value, top.coverage, bottom.value,
+                             bottom.coverage, dz);
     }
 
     const float r0 = sqrtf(fx * fx + fy * fy);
@@ -268,14 +292,15 @@ struct SphereTruchet {
       return region(inside != flip, d);
     }
 
-    const float coverage = 1.0f - math::smooth_ramp(inner, outer, d);
-    if (prepared.output == SphereTruchetOutput::PHASE) {
+    float t = 0.0f;
+    if (prepared.output == SphereTruchetOutput::PHASE ||
+        prepared.material != KnotworkMaterial::PLAIN ||
+        prepared.profile == KnotworkProfile::CALLIGRAPHIC ||
+        prepared.profile == KnotworkProfile::BEADED) {
       const float angle = d0 <= d1 ? atan2f(fy, fx) : atan2f(dy1, dx1);
-      const float phase = angle * (2.0f / math::PI_F);
-      return {hs::clamp(phase, 0.0f, 1.0f), coverage};
+      t = hs::clamp(angle * (2.0f / math::PI_F), 0.0f, 1.0f);
     }
-    const float core = 1.0f - 0.25f * hs::clamp(d * inv_outer, 0.0f, 1.0f);
-    return {core, coverage};
+    return shade(d, t, 0.0f, ribbon::profile(prepared.profile, t));
   }
 };
 
