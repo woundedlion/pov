@@ -40,7 +40,7 @@ function Open-Lock($Path, $Seconds = 5) {
 }
 
 function Read-Json($Path) {
-    if ([IO.File]::Exists($Path)) { Get-Content -LiteralPath $Path -Raw | ConvertFrom-Json }
+    if ([IO.File]::Exists($Path)) { [IO.File]::ReadAllText($Path) | ConvertFrom-Json }
 }
 
 function Write-Text($Path, $Text) {
@@ -378,7 +378,8 @@ if ($WorkerRunId -and !$RunId) { throw '-WorkerRunId requires the local -RunId.'
 try {
     New-Directory $state
     $holosphere = Get-Tree $HolosphereRoot 'scripts/wasm_smoke.mjs'
-    $daydream = if ($DaydreamRoot) { Get-Tree $DaydreamRoot 'scripts/install-engine-bundle.mjs' }
+    $daydream = $null
+    if ($DaydreamRoot) { $daydream = Get-Tree $DaydreamRoot 'scripts/install-engine-bundle.mjs' }
     $pair = Get-Pair $holosphere $daydream
     $slot = [string]$pair.slot
     if ($slot -cnotmatch '^gram-[a-f0-9]{20}$') { throw 'Invalid registered worker slot.' }
@@ -421,6 +422,11 @@ equest.json"
     if ($Action -eq 'status' -or $RunId) {
         if (!$previous) { throw "No request $RunId in slot $slot." }
         $record = $previous
+        if ($record.job -eq 'test' -and $record.dd -is [pscustomobject] -and @($record.dd.PSObject.Properties).Count -eq 0) {
+            $record.daydream = $null
+            $record.dd = $null
+            if ($record.workerRunId -is [pscustomobject]) { $record.workerRunId = $null }
+        }
         $runDirectory = Join-Path $slotDirectory $record.id
         if ($WorkerRunId) {
             if ($record.workerRunId -or $record.dd) { throw 'An exact remote ID already exists for this request.' }
@@ -466,18 +472,24 @@ equest.json"
     if ($previous.state -eq 'remote-unknown') {
         throw "Resolve interrupted request $($previous.id) with status before submitting a new run."
     }
-    $ddTree = if (!$NativeOnly) { $pair.daydream }
+    $ddTree = $null
+    if (!$NativeOnly) { $ddTree = $pair.daydream }
     if ($Action -in @('build', 'install', 'check') -and !$ddTree) {
         throw 'Pair this checkout with a dedicated Daydream worktree first.'
     }
     $hsPin = Read-CleanCommit $holosphere
-    $ddPin = if ($ddTree) { Read-CleanCommit $ddTree }
+    $ddPin = $null
+    $workerId = $null
     $id = [guid]::NewGuid().ToString('N')
+    if ($ddTree) {
+        $ddPin = Read-CleanCommit $ddTree
+        $workerId = $id
+    }
     $runDirectory = Join-Path $slotDirectory $id
     New-Directory $runDirectory
     $record = [pscustomobject]@{
         id = $id; slot = $slot; job = $Action; holosphere = $holosphere; daydream = $ddTree
-        hs = $hsPin; dd = $ddPin; workerRunId = $(if ($ddPin) { $id })
+        hs = $hsPin; dd = $ddPin; workerRunId = $workerId
         state = 'transferring'; startedAt = [DateTime]::UtcNow.ToString('o')
         remoteStartedAt = $null; packageStagedAt = $null; finishedAt = $null
         exitCodes = [pscustomobject]@{}
