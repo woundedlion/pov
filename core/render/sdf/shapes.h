@@ -763,6 +763,70 @@ struct PolylineMember {
   uint8_t clip_inclusive = 0u; ///< Bit c set => dot(p, clip_n[c]) == 0 is kept.
 };
 
+namespace detail {
+
+/** @brief Merges per-member bounding-cap scanline spans for a polyline row.
+ * @tparam W Canvas width in columns.
+ * @tparam H Canvas height in rows.
+ * @tparam MAX_LINES Member ceiling sizing the scratch span buffer.
+ * @tparam Swept When true, expands each member's cap by @p sweep_arc.
+ * @tparam OutputIt Interval sink invoked as out(float start, float end).
+ * @param members Non-owning polyline member slice.
+ * @param count Active member count.
+ * @param y Row index.
+ * @param cos_phi Cosine of row @p y colatitude.
+ * @param sin_phi Sine of row @p y colatitude.
+ * @param sweep_arc Angular sweep padding in radians (read when Swept).
+ * @param cos_sweep Cosine of @p sweep_arc (read when Swept).
+ * @param sin_sweep Sine of @p sweep_arc (read when Swept).
+ * @param out Interval sink.
+ * @return True when spans were handled; false requests a full-row scan. */
+template <int W, int H, size_t MAX_LINES, bool Swept, typename OutputIt>
+HS_HOT_INLINE bool
+polyline_horizontal_intervals(const PolylineMember *members, uint8_t count,
+                              int y, float cos_phi, float sin_phi,
+                              [[maybe_unused]] float sweep_arc,
+                              [[maybe_unused]] float cos_sweep,
+                              [[maybe_unused]] float sin_sweep, OutputIt out) {
+  ScratchScope scope(scratch_arena_b);
+  auto &buf = scratch_spans<SpanBuffer<MAX_LINES>>(scope);
+  for (uint8_t i = 0u; i < count; ++i) {
+    const PolylineMember &m = members[i];
+    if (m.weight <= 0.0f)
+      continue;
+    float lo = m.line.cap.phi_min;
+    float hi = m.line.cap.phi_max;
+    if constexpr (Swept) {
+      lo = fmaxf(0.0f, lo - sweep_arc);
+      hi = fminf(math::PI_F, hi + sweep_arc);
+    }
+    const Bounds mb = phi_bounds_to_rows<H>(lo, hi);
+    if (y < mb.y_min || y > mb.y_max)
+      continue;
+    if (!m.line.cap_horiz_valid)
+      return false;
+    float cos_cap = m.line.cap.cos_radius;
+    if constexpr (Swept) {
+      const float r_sw = fminf(m.line.cap.radius + sweep_arc, math::PI_F);
+      cos_cap = r_sw >= math::PI_F ? -1.0f
+                                   : m.line.cap.cos_radius * cos_sweep -
+                                         m.line.cap.sin_radius * sin_sweep;
+    }
+    const bool ok = emit_cap_interval<W>(
+        cos_cap, m.line.cap.ny, m.line.cap.r_val, m.line.cap.alpha_angle,
+        cos_phi, sin_phi,
+        [&](float s, float e) HS_HOT_INLINE { push_interval(buf, s, e); });
+    if (!ok)
+      return false;
+  }
+  if (buf.is_empty())
+    return true;
+  merge_intervals(buf, out);
+  return true;
+}
+
+} // namespace detail
+
 /**
  * @brief Lightweight swept/moved bounds proxy referencing an SDF::Polyline's
  *        member array in scratch memory.
@@ -816,38 +880,9 @@ template <size_t MAX_LINES> struct PolylineSweptProxy {
           moved_group_cap.cos_radius, moved_group_cap.ny, moved_group_cap.r_val,
           moved_group_cap.alpha_angle, cos_phi, sin_phi, out);
     }
-
-    ScratchScope scope(scratch_arena_b);
-    auto &buf = scratch_spans<SpanBuffer<MAX_LINES>>(scope);
-    const float cos_a = cos_sweep;
-    const float sin_a = sin_sweep;
-    for (uint8_t i = 0u; i < count; ++i) {
-      const PolylineMember &m = members[i];
-      if (m.weight <= 0.0f)
-        continue;
-      const float lo = fmaxf(0.0f, m.line.cap.phi_min - sweep_arc);
-      const float hi = fminf(math::PI_F, m.line.cap.phi_max + sweep_arc);
-      const Bounds mb = phi_bounds_to_rows<H>(lo, hi);
-      if (y < mb.y_min || y > mb.y_max)
-        continue;
-      if (!m.line.cap_horiz_valid)
-        return false;
-      const float r_sw = fminf(m.line.cap.radius + sweep_arc, math::PI_F);
-      const float cos_sw =
-          r_sw >= math::PI_F
-              ? -1.0f
-              : m.line.cap.cos_radius * cos_a - m.line.cap.sin_radius * sin_a;
-      const bool ok = emit_cap_interval<W>(
-          cos_sw, m.line.cap.ny, m.line.cap.r_val, m.line.cap.alpha_angle,
-          cos_phi, sin_phi,
-          [&](float s, float e) HS_HOT_INLINE { push_interval(buf, s, e); });
-      if (!ok)
-        return false;
-    }
-    if (buf.is_empty())
-      return true;
-    merge_intervals(buf, out);
-    return true;
+    return detail::polyline_horizontal_intervals<W, H, MAX_LINES, true>(
+        members, count, y, cos_phi, sin_phi, sweep_arc, cos_sweep, sin_sweep,
+        out);
   }
 };
 
@@ -992,27 +1027,11 @@ template <size_t MAX_LINES> struct Polyline {
       return true;
     if (count == 1u && members[0].weight > 0.0f)
       return members[0].line.template get_horizontal_intervals<W, H>(y, out);
-
-    ScratchScope scope(scratch_arena_b);
-    auto &buf = scratch_spans<SpanBuffer<MAX_LINES>>(scope);
-    for (uint8_t i = 0u; i < count; ++i) {
-      const PolylineMember &m = members[i];
-      if (m.weight <= 0.0f)
-        continue;
-      const Bounds mb =
-          phi_bounds_to_rows<H>(m.line.cap.phi_min, m.line.cap.phi_max);
-      if (y < mb.y_min || y > mb.y_max)
-        continue;
-      if (!m.line.template get_horizontal_intervals<W, H>(
-              y, [&](float s, float e)
-                     HS_HOT_INLINE { push_interval(buf, s, e); })) {
-        return false;
-      }
-    }
-    if (buf.is_empty())
-      return true;
-    merge_intervals(buf, out);
-    return true;
+    if (!math::TrigLUT<W, H>::initialized)
+      math::TrigLUT<W, H>::init();
+    return detail::polyline_horizontal_intervals<W, H, MAX_LINES, false>(
+        members, count, y, math::TrigLUT<W, H>::cos_phi[y],
+        math::TrigLUT<W, H>::sin_phi[y], 0.0f, 1.0f, 0.0f, out);
   }
 
   /**
