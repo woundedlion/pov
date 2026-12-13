@@ -110,14 +110,14 @@ public:
           unique_edges(mesh, CONTENT == Content::EDGES ? scratch_a : scratch_b);
       geometry.build_edges(edge_keys, output);
     }
-    if constexpr (CONTENT == Content::FACES_AND_EDGES) {
+    if constexpr (CONTENT == Content::FACES_AND_EDGES)
       geometry.build_faces(mesh, edge_keys, output);
-      geometry.build_face_index(output);
-    }
     const float reach = geometry.face_center_reach(mesh, edge_keys,
                                                    StoredEdges{geometry.edges});
     scratch_a.set_offset(mesh.positions_mark);
     scratch_b.set_offset(topology_mark);
+    if constexpr (CONTENT == Content::FACES_AND_EDGES)
+      geometry.build_face_index(output, scratch_a);
     const auto coarse = [&] {
       HS_PROFILE(tiling_coarse);
       geometry.edge_ids = geometry.build_edge_index<Tail<uint16_t>>(
@@ -561,20 +561,31 @@ private:
     return face;
   }
 
-  HS_FLASH_MEMBER void build_face_index(Block &block) {
+  HS_FLASH_MEMBER void build_face_index(Block &block, Arena &scratch) {
     auto *offsets = block.take<uint32_t>(FACE_CELLS + 1);
     offsets[0] = 0;
     Tail<uint16_t> ids(block);
-    for_each_cell(FACE_STEPS,
-                  [&](int cell, const math::Vector &center, float radius) {
-                    for (size_t id = 0; id < faces.size(); ++id) {
-                      const Face &face = faces[id];
-                      if (face.radius >= 0.0f && math::dot(face.axis, center) >=
-                                                     cosf(face.radius + radius))
-                        ids.push(static_cast<uint16_t>(id));
-                    }
-                    offsets[cell + 1] = static_cast<uint32_t>(ids.size());
-                  });
+    ScratchScope transient(scratch);
+    GridRow grid(FACE_STEPS, scratch);
+    int cell = 0;
+    for (int side = 0; side < 6; ++side) {
+      for (int row = 0; row < FACE_STEPS; ++row) {
+        grid.load(side, row);
+        for (int x = 0; x < FACE_STEPS; ++x) {
+          const auto &center = grid.centers[x];
+          const float radius =
+              tiling_edges_detail::chord_angle(grid.radius_chords[x]) +
+              CAP_ANGLE_PAD;
+          for (size_t id = 0; id < faces.size(); ++id) {
+            const Face &face = faces[id];
+            if (face.radius >= 0.0f &&
+                math::dot(face.axis, center) >= cosf(face.radius + radius))
+              ids.push(static_cast<uint16_t>(id));
+          }
+          offsets[++cell] = static_cast<uint32_t>(ids.size());
+        }
+      }
+    }
     face_ids = ids.commit();
     face_offsets = {offsets, FACE_CELLS + 1};
   }
@@ -1263,28 +1274,6 @@ private:
       }
     }
     return {chord_angle(best), nearest};
-  }
-
-  template <class Visitor>
-  static HS_HOT_INLINE void for_each_cell(int steps, Visitor visit) {
-    const float step = 2.0f / steps;
-    for (int cell = 0; cell < 6 * steps * steps; ++cell) {
-      const int side = cell / (steps * steps);
-      const float u = -1.0f + step * (cell % steps);
-      const float v = -1.0f + step * ((cell / steps) % steps);
-      const auto center = Pattern::sphere_face_direction(side, u + 0.5f * step,
-                                                         v + 0.5f * step);
-      float largest_chord = 0.0f;
-      for (float x : {u, u + step})
-        for (float y : {v, v + step})
-          largest_chord =
-              std::max(largest_chord,
-                       math::distance_squared(
-                           center, Pattern::sphere_face_direction(side, x, y)));
-      const float radius =
-          tiling_edges_detail::chord_angle(largest_chord) + CAP_ANGLE_PAD;
-      visit(cell, center, radius);
-    }
   }
 
   friend class SphereTilingDerivedBuilder;
