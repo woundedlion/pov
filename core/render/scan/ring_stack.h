@@ -252,6 +252,7 @@ struct DistortedRingStack {
     }
   }
 
+private:
   /**
    * @brief DistortedRingStack::draw at the fixed meridian, placed in FLASH.
    * @tparam W Canvas width in pixels.

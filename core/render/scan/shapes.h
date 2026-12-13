@@ -444,26 +444,6 @@ struct RingGroup {
   }
 
   /**
-   * @brief Fills the covering band's shared angular solutions once per draw.
-   * @param bands Half-width table receiving angular solutions.
-   * @param terms Per-column, per-slot axis terms.
-   * @param half Number of distinct sweep fractions.
-   * @param n Number of slots.
-   * @param mid Covering slot index.
-   * @param low Lower cosine bound.
-   * @param high Upper cosine bound.
-   */
-  HS_HOT_FLASH_MEMBER static void fill_column_bands(ColumnBand *bands,
-                                                    const float *terms,
-                                                    int half, int n, int mid,
-                                                    float low, float high) {
-    for (int c = 0; c < half; ++c) {
-      const float *axis = terms + 2 * (n * c + mid);
-      bands[c] = column_band(axis[0], axis[1], low, high);
-    }
-  }
-
-  /**
    * @brief Solves a column's sinusoidal axis dot against a cosine band.
    * @tparam W Canvas width.
    * @tparam H Canvas height.
@@ -617,6 +597,7 @@ struct RingGroup {
     }
   }
 
+private:
   /**
    * @brief RingGroup::draw at the fixed meridian with still slots, placed in
    *        FLASH.
@@ -856,6 +837,26 @@ struct RingGroup {
   }
 
   /**
+   * @brief Fills the covering band's shared angular solutions once per draw.
+   * @param bands Half-width table receiving angular solutions.
+   * @param terms Per-column, per-slot axis terms.
+   * @param half Number of distinct sweep fractions.
+   * @param n Number of slots.
+   * @param mid Covering slot index.
+   * @param low Lower cosine bound.
+   * @param high Upper cosine bound.
+   */
+  HS_HOT_FLASH_MEMBER static void fill_column_bands(ColumnBand *bands,
+                                                    const float *terms,
+                                                    int half, int n, int mid,
+                                                    float low, float high) {
+    for (int c = 0; c < half; ++c) {
+      const float *axis = terms + 2 * (n * c + mid);
+      bands[c] = column_band(axis[0], axis[1], low, high);
+    }
+  }
+
+  /**
    * @brief Fused scan body shared by the fixed and column-time draws.
    * @tparam W Canvas width in pixels.
    * @tparam H Canvas height in pixels.
@@ -1087,7 +1088,6 @@ struct RingGroup {
     }
   }
 
-private:
   template <bool ADMITTED, typename SinkT, typename RingShaderT>
   HS_HOT_INLINE static void shade_slot(SinkT &sink, Canvas &canvas, int x,
                                        int y, const math::Vector &p, int slot,
