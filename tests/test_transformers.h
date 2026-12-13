@@ -66,6 +66,7 @@ inline int run_transformers_tests() {
   HS_RUN(test_transformer_callback_after_pool_destroyed);
   HS_RUN(test_transformed_angle_rejects_nonfinite_directions);
   HS_RUN(test_ripple_step_keeps_its_previous_endpoint);
+  HS_RUN(test_ripple_bend_bounds_the_step_excursion);
   HS_RUN(test_transformer_slots_released_by_timeline_clear);
   HS_RUN(test_transformer_recycled_slot_composes_in_spawn_order);
   HS_RUN(test_field_transformer_no_entities_is_zero);

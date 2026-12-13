@@ -474,4 +474,60 @@ inline void test_ripple_step_keeps_its_previous_endpoint() {
   HS_EXPECT_GT(worst_ratio, .8);
 }
 
+/**
+ * @brief Over a ripple's step no point strays from its end farther than its
+ *        endpoint separation plus the bend bound, and a point that stays in
+ *        one tail obeys the tail bounds.
+ */
+inline void test_ripple_bend_bounds_the_step_excursion() {
+  hs_test::StubEffect fx(8, 8);
+  Canvas cv(fx);
+  Animation::RippleParams params;
+  params.amplitude = 0.15f;
+  params.thickness = 0.7f;
+  params.decay = 0.1f;
+  const math::Vector center = math::Vector(0.2f, 1.0f, 0.1f).normalized();
+  Animation::Ripple ripple(params, center, 0.04f, 40);
+  const auto &tail = Animation::RippleParams::WAVELET_TAIL;
+  const float tail_arc =
+      0.5f * Animation::RippleParams::WAVELET_TAIL_START * params.half_width();
+  int tail_points = 0;
+  for (int step = 0; step < 12; ++step) {
+    HS_CONTEXT("step", step);
+    ripple.step(cv);
+    const Animation::RippleParams start = params.during_step(0.0f);
+    const float lo = fminf(params.previous_phase, params.phase) - tail_arc;
+    const float hi = fmaxf(params.previous_phase, params.phase) + tail_arc;
+    for (int i = 0; i < 400; ++i) {
+      const math::Vector v = math::fib_spiral(400, 0.5f, i);
+      const float distance =
+          acosf(hs::clamp(math::dot(v, center), -1.0f, 1.0f));
+      const bool in_tail = distance < lo || distance > hi;
+      tail_points += in_tail;
+      const math::Vector from = ripple_transform(v, start);
+      const math::Vector to = ripple_transform(v, params);
+      const double apart = transformed_angle(from, to);
+      if (in_tail)
+        HS_EXPECT_LE(apart, params.step_arc(tail) + 1e-4f);
+      for (const float u : {0.25f, 0.5f, 0.75f}) {
+        const double strayed =
+            transformed_angle(ripple_transform(v, params.during_step(u)), to);
+        HS_EXPECT_LE(strayed, apart + params.bend_arc() + 1e-4f);
+        if (in_tail)
+          HS_EXPECT_LE(strayed, apart + params.bend_arc(tail) + 1e-4f);
+      }
+    }
+  }
+  HS_EXPECT_GT(tail_points, 400);
+  for (float t = 0.0f; t <= 8.0f; t += 0.001f) {
+    const double e = exp(-0.5 * t * t), t2 = double(t) * t;
+    const auto &bounds = t >= Animation::RippleParams::WAVELET_TAIL_START
+                             ? tail
+                             : Animation::RippleParams::WAVELET;
+    HS_EXPECT_LE(fabs((1.0 - t2) * e), bounds.level);
+    HS_EXPECT_LE(fabs((t2 - 3.0) * t * e), bounds.slope);
+    HS_EXPECT_LE(fabs((-t2 * t2 + 6.0 * t2 - 3.0) * e), bounds.curvature);
+  }
+}
+
 } // namespace hs_test::transformers_tests

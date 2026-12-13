@@ -16,7 +16,12 @@ struct RippleBand {
   math::Vector center; ///< Ripple center.
   float cos_near;      ///< Cosine of the band's inner edge.
   float cos_far;       ///< Cosine of the band's outer edge.
-  float step;          ///< The ripple's step arc.
+  float crest_near;    ///< Cosine of the crest's inner edge.
+  float crest_far;     ///< Cosine of the crest's outer edge.
+  float step;          ///< The ripple's step arc across its crest.
+  float bend;          ///< The ripple's bend arc across its crest.
+  float tail_step;     ///< The ripple's step arc in its tails.
+  float tail_bend;     ///< The ripple's bend arc in its tails.
 
   /**
    * @brief Whether a model vertex stands in the band.
@@ -26,6 +31,17 @@ struct RippleBand {
   HS_HOT_INLINE bool holds(const math::Vector &v) const {
     const float c = math::dot(v, center);
     return c <= cos_near && c >= cos_far;
+  }
+
+  /**
+   * @brief Which side of the swept crest a model vertex stands on.
+   * @param v The vertex.
+   * @return -1 inside the crest's inner edge, 1 outside its outer edge, 0
+   * between them.
+   */
+  HS_HOT_INLINE int crest_side(const math::Vector &v) const {
+    const float c = math::dot(v, center);
+    return c > crest_near ? -1 : c < crest_far ? 1 : 0;
   }
 };
 
@@ -50,8 +66,19 @@ HS_FLASH_MEMBER RippleBand *ripple_bands(const Pool &pool, float leg_arc,
     const float reach = 2.0f * p.half_width() + leg_arc;
     const float near = fminf(p.previous_phase, p.phase) - reach;
     const float far = fmaxf(p.previous_phase, p.phase) + reach;
-    bands[count++] = {p.center, cosf(hs::clamp(near, 0.0f, math::PI_F)),
-                      cosf(hs::clamp(far, 0.0f, math::PI_F)), p.step_arc()};
+    const float trim =
+        reach - leg_arc -
+        0.5f * Animation::RippleParams::WAVELET_TAIL_START * p.half_width();
+    const auto &tail = Animation::RippleParams::WAVELET_TAIL;
+    bands[count++] = {p.center,
+                      cosf(hs::clamp(near, 0.0f, math::PI_F)),
+                      cosf(hs::clamp(far, 0.0f, math::PI_F)),
+                      cosf(hs::clamp(near + trim, 0.0f, math::PI_F)),
+                      cosf(hs::clamp(far - trim, 0.0f, math::PI_F)),
+                      p.step_arc(),
+                      p.bend_arc(),
+                      p.step_arc(tail),
+                      p.bend_arc(tail)};
   }
   return bands;
 }

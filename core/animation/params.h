@@ -977,20 +977,49 @@ struct RippleParams : RippleWave {
     return at;
   }
 
-  /** @brief Largest slope of the wavelet `(1 - t^2) exp(-t^2 / 2)`. */
-  static constexpr float WAVELET_MAX_SLOPE = 1.3802f;
+  /** @brief Bounds on the wavelet `(1 - t^2) exp(-t^2 / 2)` over a range. */
+  struct WaveletBounds {
+    float level;     ///< Largest magnitude.
+    float slope;     ///< Largest slope magnitude.
+    float curvature; ///< Largest second-derivative magnitude.
+  };
+  /** @brief Bounds over the whole wavelet. */
+  static constexpr WaveletBounds WAVELET{1.0f, 1.3802f, 3.0f};
+  /** @brief Wavelet argument magnitude from which WAVELET_TAIL holds. */
+  static constexpr float WAVELET_TAIL_START = 2.5f;
+  /** @brief Bounds over the wavelet's tails. */
+  static constexpr WaveletBounds WAVELET_TAIL{0.2307f, 0.3570f, 0.3488f};
+  /** @brief Wavelet magnitude `15 exp(-8)` where its support is cut. */
+  static constexpr float WAVELET_SUPPORT_STEP = 0.0050320f;
 
   /**
    * @brief Bound on how far the ripple's rotation of any point changes over
    * its last step.
+   * @param bounds Bounds of the wavelet range the point stays in.
    * @return Radians; the rotation's change in amplitude plus its change in
-   * phase across the wavelet's steepest slope.
+   * phase across the range's steepest slope.
    */
-  HS_FLASH_MEMBER float step_arc() const {
+  HS_FLASH_MEMBER float step_arc(const WaveletBounds &bounds = WAVELET) const {
     const float peak = fmaxf(fabsf(amplitude), fabsf(previous_amplitude));
-    return fabsf(amplitude - previous_amplitude) +
-           peak * WAVELET_MAX_SLOPE * 2.0f / half_width() *
+    return fabsf(amplitude - previous_amplitude) * bounds.level +
+           peak * bounds.slope * 2.0f / half_width() *
                fabsf(phase - previous_phase);
+  }
+
+  /**
+   * @brief Bound on how far the ripple's rotation of any point strays from
+   * the chord between its endpoint rotations over the last step.
+   * @param bounds Bounds of the wavelet range the point stays in.
+   * @return Radians; an eighth of the rotation's largest second derivative
+   * over the step, plus the wavelet's jump at its support edge.
+   */
+  HS_FLASH_MEMBER float bend_arc(const WaveletBounds &bounds = WAVELET) const {
+    const float peak = fmaxf(fabsf(amplitude), fabsf(previous_amplitude));
+    const float sweep = 2.0f / half_width() * fabsf(phase - previous_phase);
+    return 0.125f * sweep *
+               (2.0f * fabsf(amplitude - previous_amplitude) * bounds.slope +
+                peak * bounds.curvature * sweep) +
+           peak * WAVELET_SUPPORT_STEP;
   }
 };
 

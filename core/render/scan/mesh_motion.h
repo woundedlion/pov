@@ -375,7 +375,8 @@ HS_HOT_INLINE void deform_planned(Canvas &canvas, MeshState &mesh,
  * @details The faces the clip can see with a moving vertex are picked; the
  * largest vertex motion activates deformation. A picked face whose vertices
  * all move at most HELD_VERTEX_ARC draws once. For coincident endpoints,
- * the swept ripple bands bound any excursion between the endpoints. Each
+ * half the swept ripple bands' path bound covers any excursion between the
+ * endpoints. Each
  * candidate vertex is evaluated at the frame's start; the scan captures it
  * from its column there.
  */
@@ -436,17 +437,35 @@ HS_FLASH_MEMBER MotionPlan plan_motion(const Canvas &canvas,
     const float c = math::dot(start, end);
     min_cos = fminf(min_cos, c);
     float reach = model_arc;
+    float bend = 0.0f;
     // A deformed endpoint can sit outside the band crossed by its model path.
     if (band_count != 0) {
       const math::Vector model = camera(path.at(i, end_moment));
       for (int b = 0; b < band_count; ++b)
-        if (bands[b].holds(model) || bands[b].holds(end))
-          reach += bands[b].step;
+        if (bands[b].holds(model) || bands[b].holds(end)) {
+          // The same tail holds a vertex whose two positions share a side.
+          const int side = bands[b].crest_side(model);
+          const bool tail = side != 0 && side == bands[b].crest_side(end);
+          reach += tail ? bands[b].tail_step : bands[b].step;
+          bend += tail ? bands[b].tail_bend : bands[b].bend;
+        }
       if (c < held_cos)
         reach = fmaxf(reach, cosine_arc(c));
     }
     if (c >= held_cos) {
-      if (reach == model_arc || reach <= HELD_VERTEX_ARC<W>) {
+      if (reach == model_arc) {
+        plan.moving[i] = 0;
+        continue;
+      }
+      // A path of length L between endpoints an arc e apart strays from its
+      // end by at most (L + e) / 2. Its rippled part also stays within an
+      // eighth of its largest second derivative of the chord between its
+      // endpoints: the ripples' bends plus their rotations' cross terms.
+      const float apart = cosine_arc(c);
+      const float steps = reach - model_arc;
+      reach = fminf(0.5f * (reach + apart),
+                    2.0f * model_arc + apart + bend + 0.125f * steps * steps);
+      if (reach <= HELD_VERTEX_ARC<W>) {
         plan.moving[i] = 0;
         continue;
       }
