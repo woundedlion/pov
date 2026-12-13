@@ -921,7 +921,7 @@ template <size_t MAX_LINES> struct Polyline {
 
     math::Vector axis_sum(0.0f, 0.0f, 0.0f);
     uint8_t pos_count = 0u;
-    bool antipodal_or_polar = false;
+    bool full_circle = false;
     for (uint8_t i = 0u; i < count; ++i) {
       const PolylineMember &m = members[i];
       if (m.weight <= 0.0f)
@@ -931,7 +931,7 @@ template <size_t MAX_LINES> struct Polyline {
       phi_max = fmaxf(phi_max, m.line.cap.phi_max);
       axis_sum += m.line.mid;
       if (m.line.len > math::PI_F)
-        antipodal_or_polar = true;
+        full_circle = true;
     }
     if (pos_count == 0u)
       return;
@@ -953,7 +953,7 @@ template <size_t MAX_LINES> struct Polyline {
           MOVED_AXIS_SLACK;
       max_rad = fmaxf(max_rad, dist_mid + m.line.cap.radius);
     }
-    if (!antipodal_or_polar && max_rad < 0.5f * math::PI_F) {
+    if (!full_circle && max_rad < 0.5f * math::PI_F) {
       has_bounding_cap = true;
       const AxisProjection ap = project_axis(group_axis);
       group_cap = {ap.ny,   ap.r_val, ap.alpha_angle, phi_min,

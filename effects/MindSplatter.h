@@ -203,14 +203,15 @@ public:
                                       .spec = {.min = WARP_SCALE_MIN,
                                                .max = WARP_SCALE_MAX,
                                                .animated = true}},
-        Control::Field<Params, float>{.id = "active_count",
-                                      .member = &Params::active_count,
-                                      .name = "Particles",
-                                      .spec = {.min = 0.0f,
-                                               .max = (float)NUM_PARTICLES,
-                                               .readonly = true},
-                                      .interpolated = false,
-                                      .validated = false}};
+        Control::Field<Params, float>{
+            .id = "active_count",
+            .member = &Params::active_count,
+            .name = "Particles",
+            .spec = {.min = 0.0f,
+                     .max = static_cast<float>(NUM_PARTICLES),
+                     .readonly = true},
+            .interpolated = false,
+            .validated = false}};
   }
 
 private:
@@ -249,7 +250,7 @@ private:
       HS_PROFILE(msp_particle_step);
       particle_system.step(canvas);
     }
-    params.active_count = (float)particle_system.active();
+    params.active_count = static_cast<float>(particle_system.active());
   }
 
   using Choreography::begin_choreography;

@@ -18,7 +18,8 @@ namespace lenses {
 
 /** @brief Inward mirror normals of the tetrahedral (*332) chamber. */
 inline constexpr std::array<math::Vector, 3> TETRAHEDRAL_MIRRORS = {
-    math::Vector(1.0f, 0.0f, 0.0f), math::Vector(-0.5f, 0.8660254038f, 0.0f),
+    math::Vector(1.0f, 0.0f, 0.0f),
+    math::Vector(-0.5f, math::HALF_SQRT_3, 0.0f),
     math::Vector(0.0f, -0.5773502692f, 0.8164965809f)};
 /** @brief Inward mirror normals of the octahedral (*432) chamber. */
 inline constexpr std::array<math::Vector, 3> OCTAHEDRAL_MIRRORS = {
@@ -33,7 +34,7 @@ inline constexpr std::array<math::Vector, 3> DODECAHEDRAL_MIRRORS = {
 /** @brief Inward mirror normals of the triangular-prism chamber. */
 inline constexpr std::array<math::Vector, 3> TRIANGULAR_PRISM_MIRRORS = {
     math::Vector(0.0f, 1.0f, 0.0f), math::Vector(0.0f, 0.0f, 1.0f),
-    math::Vector(0.8660254038f, 0.0f, -0.5f)};
+    math::Vector(math::HALF_SQRT_3, 0.0f, -0.5f)};
 /** @brief Inward mirror normals of the square-prism chamber. */
 inline constexpr std::array<math::Vector, 3> SQUARE_PRISM_MIRRORS = {
     math::Vector(0.0f, 1.0f, 0.0f), math::Vector(0.0f, 0.0f, 1.0f),
@@ -45,7 +46,7 @@ inline constexpr std::array<math::Vector, 3> PENTAGONAL_PRISM_MIRRORS = {
 /** @brief Inward mirror normals of the hexagonal-prism chamber. */
 inline constexpr std::array<math::Vector, 3> HEXAGONAL_PRISM_MIRRORS = {
     math::Vector(0.0f, 1.0f, 0.0f), math::Vector(0.0f, 0.0f, 1.0f),
-    math::Vector(0.5f, 0.0f, -0.8660254038f)};
+    math::Vector(0.5f, 0.0f, -math::HALF_SQRT_3)};
 /** @brief Inward mirror normals of the octagonal-prism chamber. */
 inline constexpr std::array<math::Vector, 3> OCTAGONAL_PRISM_MIRRORS = {
     math::Vector(0.0f, 1.0f, 0.0f), math::Vector(0.0f, 0.0f, 1.0f),

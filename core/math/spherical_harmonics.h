@@ -199,7 +199,7 @@ inline float normalization(int l, int m) {
 }
 
 /**
- * @brief Per-mode constant factor spherical_harmonic() expects as its N.
+ * @brief Per-mode constant factor spherical_harmonic() expects as its scale.
  * @param l Degree (l >= 0).
  * @param m Order in [-l, l].
  * @return normalization(l, m) times the Legendre seed P_|m|^|m|.
@@ -220,17 +220,18 @@ inline float harmonic_scale(int l, int m) {
 }
 
 /**
- * @brief Evaluate a real spherical harmonic with a precomputed norm.
+ * @brief Evaluate a real spherical harmonic with a precomputed scale.
  * @param l Degree (l >= 0).
  * @param m Order in [-l, l]; sign selects cos/sin azimuthal factor.
  * @param p Unit direction in the shape's local frame; y is cos(phi).
- * @param N Precomputed per-mode factor from harmonic_scale(l, m).
+ * @param scale Precomputed per-mode factor from harmonic_scale(l, m).
  * @return The harmonic value.
  * @details sin(phi)^|m| * cos(|m| theta) is Re((x + iz)^|m|), and the sine
  * counterpart is Im, so the (1 - y²)^(|m|/2) factor of P_l^m is exactly what
  * the Cartesian power supplies.
  */
-inline float spherical_harmonic(int l, int m, const math::Vector &p, float N) {
+inline float spherical_harmonic(int l, int m, const math::Vector &p,
+                                float scale) {
   int abs_m = std::abs(m);
   float re = 1.0f, im = 0.0f;
   for (int i = 0; i < abs_m; i++) {
@@ -239,19 +240,19 @@ inline float spherical_harmonic(int l, int m, const math::Vector &p, float N) {
     re = next_re;
   }
   float q = reduced_legendre(l, abs_m, hs::clamp(p.y, -1.0f, 1.0f));
-  return N * q * ((m < 0) ? im : re);
+  return scale * q * ((m < 0) ? im : re);
 }
 
 /** @brief Evaluates an admitted harmonic mode with optional scalar output.
  * @param l Degree in [0, MAX_POLYNOMIAL_DEGREE].
  * @param m Nonnegative order in [0, l].
  * @param p Cartesian point.
- * @param N Prepared harmonic scale.
+ * @param scale Prepared harmonic scale.
  * @param phase Complex phase multiplying the azimuthal power.
  * @param value Receives the scalar value when non-null.
  * @return Ambient gradient of the polynomial extension. */
 HS_HOT_INLINE inline math::Vector
-evaluate_harmonic_unchecked(int l, int m, const math::Vector &p, float N,
+evaluate_harmonic_unchecked(int l, int m, const math::Vector &p, float scale,
                             math::Complex phase, float *value) {
   HS_AUDIT_CHECK(l >= 0 && l <= MAX_POLYNOMIAL_DEGREE && m >= 0 && m <= l);
   math::Complex power(1.0f, 0.0f), previous;
@@ -265,36 +266,37 @@ evaluate_harmonic_unchecked(int l, int m, const math::Vector &p, float N,
   const auto [q, dq] = reduced_legendre_and_slope(l, m, p.y);
   const float azimuth = (phase * power).re;
   if (value)
-    *value = N * q * azimuth;
-  return {N * q * derivative.re, N * dq * azimuth, -N * q * derivative.im};
+    *value = scale * q * azimuth;
+  return {scale * q * derivative.re, scale * dq * azimuth,
+          -scale * q * derivative.im};
 }
 
 /** @brief Evaluates the gradient for an admitted harmonic mode.
  * @param l Degree in [0, MAX_POLYNOMIAL_DEGREE].
  * @param m Nonnegative order in [0, l].
  * @param p Cartesian point.
- * @param N Prepared harmonic scale.
+ * @param scale Prepared harmonic scale.
  * @param phase Complex phase multiplying the azimuthal power.
  * @return Ambient gradient of the polynomial extension. */
 HS_HOT_FLASH_MEMBER inline math::Vector
 spherical_harmonic_gradient_unchecked(int l, int m, const math::Vector &p,
-                                      float N, math::Complex phase) {
-  return evaluate_harmonic_unchecked(l, m, p, N, phase, nullptr);
+                                      float scale, math::Complex phase) {
+  return evaluate_harmonic_unchecked(l, m, p, scale, phase, nullptr);
 }
 
 /** @brief Cartesian gradient of a phased real harmonic.
  * @param l Degree in [0, 8].
  * @param m Nonnegative order in [0, l].
  * @param p Cartesian point.
- * @param N Prepared harmonic scale.
+ * @param scale Prepared harmonic scale.
  * @param phase Complex phase multiplying the azimuthal power.
  * @return Ambient gradient of the polynomial extension. */
 inline math::Vector
-spherical_harmonic_gradient(int l, int m, const math::Vector &p, float N,
+spherical_harmonic_gradient(int l, int m, const math::Vector &p, float scale,
                             math::Complex phase = {1.0f, 0.0f}) {
   HS_CHECK(l >= 0 && l <= MAX_POLYNOMIAL_DEGREE && m >= 0 && m <= l,
            "harmonic gradient: unsupported mode");
-  return spherical_harmonic_gradient_unchecked(l, m, p, N, phase);
+  return spherical_harmonic_gradient_unchecked(l, m, p, scale, phase);
 }
 
 /**

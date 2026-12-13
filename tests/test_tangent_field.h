@@ -344,8 +344,8 @@ inline void test_invariants_and_vector_fields_follow_fold_groups() {
     HS_EXPECT_NEAR(prepared.sample(p).value,
                    prepared.sample(lenses::kaleidoscope_lens(p)).value, 2e-5f);
     const math::Vector reflected(p.x, p.y, -p.z);
-    const math::Vector rotated(0.5f * p.x + 0.8660254038f * p.z, p.y,
-                               -0.8660254038f * p.x + 0.5f * p.z);
+    const math::Vector rotated(0.5f * p.x + math::HALF_SQRT_3 * p.z, p.y,
+                               -math::HALF_SQRT_3 * p.x + 0.5f * p.z);
     HS_EXPECT_VEC(image_sample(azimuthal_poloidal, reflected, 0.05f),
                   image_sample(azimuthal_poloidal, p, 0.05f), 5e-5f);
     HS_EXPECT_VEC(image_sample(azimuthal_toroidal, reflected, 0.05f),

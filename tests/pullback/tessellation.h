@@ -236,7 +236,6 @@ inline void test_pullback_hexagonal_cells_pack_hex_lattice() {
   params.cell_radius = 0.4f;
   params.cell_softness = 0.05f;
   const float PERIOD = 0.4f;
-  const float HALF_SQRT3 = 0.8660254038f;
   const auto at = [&](float u, float v) {
     return Pattern::tessellation<K::HEXAGONAL, F::CELLS>(
         Pattern::PlanePosition{math::Complex(PERIOD * u, PERIOD * v)}, params);
@@ -247,13 +246,14 @@ inline void test_pullback_hexagonal_cells_pack_hex_lattice() {
     for (int j = -3; j <= 3; ++j)
       for (int i = -3; i <= 3; ++i) {
         const float u = i + 0.5f * j;
-        const float v = HALF_SQRT3 * j;
+        const float v = math::HALF_SQRT_3 * j;
         HS_EXPECT_EQ(at(u, v), 1.0f);
         HS_EXPECT_EQ(at(u + 0.5f, v), -1.0f);
-        HS_EXPECT_EQ(at(u + 0.25f, v + 0.5f * HALF_SQRT3), -1.0f);
-        HS_EXPECT_EQ(at(u - 0.25f, v + 0.5f * HALF_SQRT3), -1.0f);
+        HS_EXPECT_EQ(at(u + 0.25f, v + 0.5f * math::HALF_SQRT_3), -1.0f);
+        HS_EXPECT_EQ(at(u - 0.25f, v + 0.5f * math::HALF_SQRT_3), -1.0f);
         HS_EXPECT_LT(at(u + 0.42f, v), 0.0f);
-        const float corner = at(u + 0.44f * HALF_SQRT3, v + 0.44f * 0.5f);
+        const float corner =
+            at(u + 0.44f * math::HALF_SQRT_3, v + 0.44f * 0.5f);
         if (shape == 0.0f)
           HS_EXPECT_LT(corner, 0.0f);
         else
@@ -297,7 +297,6 @@ inline void test_pullback_hexagonal_cell_boundaries() {
 /** @brief Hexagonal edge bands agree at corners and shared boundaries. */
 inline void test_pullback_hexagonal_edges() {
   using namespace Pullback::Source;
-  constexpr float HALF_SQRT_3 = 0.8660254038f;
   constexpr float CIRCUMRADIUS = 0.5773502692f;
   math::Complex vertices[6];
   for (int vertex = 0; vertex < 6; ++vertex) {
@@ -307,8 +306,8 @@ inline void test_pullback_hexagonal_edges() {
   }
   for (const math::Complex center :
        {math::Complex(0.0f, 0.0f), math::Complex(1.0f, 0.0f),
-        math::Complex(0.5f, HALF_SQRT_3),
-        math::Complex(-1.0f, 2.0f * HALF_SQRT_3)}) {
+        math::Complex(0.5f, math::HALF_SQRT_3),
+        math::Complex(-1.0f, 2.0f * math::HALF_SQRT_3)}) {
     for (float scale : {0.5f, 1.0f, 3.0f}) {
       TessellationSourceParams params;
       params.cell_scale = scale;
@@ -383,7 +382,8 @@ void check_tessellation_translation_lattice() {
   HS_EXPECT_EQ(lattice.a.re, PERIOD);
   HS_EXPECT_EQ(lattice.a.im, 0.0f);
   HS_EXPECT_NEAR(lattice.b.re, square ? 0.0f : 0.5f * PERIOD, 1e-7f);
-  HS_EXPECT_NEAR(lattice.b.im, square ? PERIOD : 0.8660254038f * PERIOD, 1e-7f);
+  HS_EXPECT_NEAR(lattice.b.im, square ? PERIOD : math::HALF_SQRT_3 * PERIOD,
+                 1e-7f);
   bool half_differs = false;
   hs::Pcg32 random(0x2545f491u);
   for (int sample = 0; sample < 300; ++sample) {

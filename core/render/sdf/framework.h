@@ -80,8 +80,8 @@ inline math::Vector framework_normal(const Framework &framework,
 struct TriangularFramework {
   using PlaneFamily = FrameworkPlane;       ///< Plane family type.
   static constexpr size_t STREAM_COUNT = 4; ///< Number of plane families.
-  /// Row height per unit cell size (sqrt(3)/2).
-  static constexpr float TRIANGLE_HEIGHT = 0.8660254037844386f;
+  /// Row height per unit cell size.
+  static constexpr float TRIANGLE_HEIGHT = math::HALF_SQRT_3;
   float cell_size = 1.0f;    ///< Triangle edge length.
   float layer_height = 1.0f; ///< Spacing of the Z layers.
   float wire_radius = 0.05f; ///< Strut radius.

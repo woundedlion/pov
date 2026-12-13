@@ -30,7 +30,7 @@ class MainTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             project = self.write_project(root / "1.2", self.ZEROED)
-            with mock.patch.object(heal_clearance, "OUT", directory):
+            with mock.patch.object(heal_clearance, "PHANTASM_ROOT", directory):
                 self.assertEqual(heal_clearance.project_files(), [str(project)])
                 with contextlib.redirect_stdout(io.StringIO()):
                     self.assertEqual(heal_clearance.main([]), 0)
@@ -46,7 +46,7 @@ class MainTests(unittest.TestCase):
             '"name": "Default"', '"name": "Default", "via_diameter": 1e999')
         with tempfile.TemporaryDirectory() as directory:
             project = self.write_project(Path(directory) / "1.2", text)
-            with mock.patch.object(heal_clearance, "OUT", directory):
+            with mock.patch.object(heal_clearance, "PHANTASM_ROOT", directory):
                 self.assertEqual(heal_clearance.main([]), 0)
             data = json.loads(project.read_text(encoding="utf-8"))
             self.assertEqual(data["board"]["design_settings"]["rules"]["min_clearance"],
@@ -56,7 +56,7 @@ class MainTests(unittest.TestCase):
 
     def test_missing_projects_fails(self):
         with tempfile.TemporaryDirectory() as temp_dir:
-            with mock.patch.object(heal_clearance, "OUT", temp_dir):
+            with mock.patch.object(heal_clearance, "PHANTASM_ROOT", temp_dir):
                 stderr = io.StringIO()
                 with contextlib.redirect_stderr(stderr):
                     self.assertEqual(heal_clearance.main([]), 1)
@@ -65,7 +65,7 @@ class MainTests(unittest.TestCase):
     def test_malformed_project_fails_cleanly(self):
         with tempfile.TemporaryDirectory() as temp_dir:
             self.write_project(Path(temp_dir) / "1.2", "{")
-            with mock.patch.object(heal_clearance, "OUT", temp_dir):
+            with mock.patch.object(heal_clearance, "PHANTASM_ROOT", temp_dir):
                 stderr = io.StringIO()
                 with contextlib.redirect_stderr(stderr):
                     self.assertEqual(heal_clearance.main([]), 1)
@@ -76,7 +76,7 @@ class MainTests(unittest.TestCase):
                             ('{"text_variables": null}', "text_variables")):
             with self.subTest(text=text), tempfile.TemporaryDirectory() as directory:
                 board = self.write_project(Path(directory) / "1.2", text)
-                with mock.patch.object(heal_clearance, "OUT", directory), \
+                with mock.patch.object(heal_clearance, "PHANTASM_ROOT", directory), \
                         contextlib.redirect_stderr(io.StringIO()) as errors:
                     self.assertEqual(heal_clearance.main([]), 1)
                 self.assertIn(f"cannot process {board.relative_to(directory)}: "
@@ -85,7 +85,7 @@ class MainTests(unittest.TestCase):
     def test_missing_default_net_class_fails(self):
         with tempfile.TemporaryDirectory() as temp_dir:
             self.write_project(Path(temp_dir) / "1.2", "{}")
-            with mock.patch.object(heal_clearance, "OUT", temp_dir):
+            with mock.patch.object(heal_clearance, "PHANTASM_ROOT", temp_dir):
                 stderr = io.StringIO()
                 with contextlib.redirect_stderr(stderr):
                     self.assertEqual(heal_clearance.main([]), 1)
@@ -99,7 +99,7 @@ class MainTests(unittest.TestCase):
             protected = self.write_project(snapshot, self.ZEROED)
             (snapshot / "SHA256SUMS.txt").write_text("", encoding="utf-8")
 
-            with mock.patch.object(heal_clearance, "OUT", temp_dir):
+            with mock.patch.object(heal_clearance, "PHANTASM_ROOT", temp_dir):
                 self.assertEqual(
                     heal_clearance.project_files(), [str(root / "1.2" / "phantasm.kicad_pro")])
                 with contextlib.redirect_stdout(io.StringIO()):
@@ -116,7 +116,7 @@ class MainTests(unittest.TestCase):
             project = Path(temp_dir) / "1.2" / "phantasm.kicad_pro"
             project.parent.mkdir()
             project.write_bytes(source)
-            with mock.patch.object(heal_clearance, "OUT", temp_dir):
+            with mock.patch.object(heal_clearance, "PHANTASM_ROOT", temp_dir):
                 with contextlib.redirect_stdout(io.StringIO()):
                     self.assertEqual(heal_clearance.main([]), 0)
             return project.read_bytes()
@@ -141,7 +141,7 @@ class MainTests(unittest.TestCase):
             data["text_variables"] = {"PHANTASM_LAYOUT": "unplaced"}
             project = self.write_project(root / "1.2", json.dumps(data))
 
-            with mock.patch.object(heal_clearance, "OUT", temp_dir):
+            with mock.patch.object(heal_clearance, "PHANTASM_ROOT", temp_dir):
                 with contextlib.redirect_stdout(io.StringIO()):
                     self.assertEqual(heal_clearance.main([]), 0)
 
@@ -157,7 +157,7 @@ class MainTests(unittest.TestCase):
             project = Path(temp_dir) / "custom.kicad_pro"
             original = self.ZEROED.encode("utf-8")
             project.write_bytes(original)
-            with mock.patch.object(heal_clearance, "OUT", temp_dir):
+            with mock.patch.object(heal_clearance, "PHANTASM_ROOT", temp_dir):
                 with contextlib.redirect_stdout(io.StringIO()) as stdout:
                     self.assertEqual(
                         heal_clearance.main(["--dry-run", str(project)]), 0)
@@ -188,7 +188,7 @@ class MainTests(unittest.TestCase):
             project = snapshot / "phantasm.kicad_pro"
             project.write_text(self.ZEROED, encoding="utf-8")
             (snapshot / "SHA256SUMS.txt").write_text("", encoding="utf-8")
-            with mock.patch.object(heal_clearance, "OUT", temp_dir):
+            with mock.patch.object(heal_clearance, "PHANTASM_ROOT", temp_dir):
                 stderr = io.StringIO()
                 with contextlib.redirect_stderr(stderr):
                     self.assertEqual(heal_clearance.main([str(project)]), 1)

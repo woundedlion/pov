@@ -72,10 +72,10 @@ public:
     int m2;      ///< Order of the second harmonic.
     float blend; ///< Morph fraction in [0, 1] toward (l2, m2).
     math::RotationMatrix
-        orientation_conj;  /**< World->local rotation (conjugate of
+        orientation_conj; /**< World->local rotation (conjugate of
                                         the shape orientation). */
-    float normalization_1; ///< Normalization of the first harmonic.
-    float normalization_2; ///< Normalization of the second harmonic.
+    float scale_1;        ///< harmonic_scale() of the first harmonic.
+    float scale_2;        ///< harmonic_scale() of the second harmonic.
 
     /**
      * @brief Construct a field for blending mode (l1, m1) into (l2, m2).
@@ -92,8 +92,8 @@ public:
         : l1(l1), m1(m1), l2(l2), m2(m2),
           blend(l1 == l2 && m1 == m2 ? 0.0f : blend),
           orientation_conj(q.conjugate()),
-          normalization_1(SHMath::harmonic_scale(l1, m1)),
-          normalization_2(SHMath::harmonic_scale(l2, m2)) {}
+          scale_1(SHMath::harmonic_scale(l1, m1)),
+          scale_2(SHMath::harmonic_scale(l2, m2)) {}
 
     /**
      * @brief Sample the (possibly blended) harmonic at world point p.
@@ -103,9 +103,9 @@ public:
     float sample(const math::Vector &p) const {
       math::Vector local = orientation_conj.apply(p);
 
-      float val = SHMath::spherical_harmonic(l1, m1, local, normalization_1);
+      float val = SHMath::spherical_harmonic(l1, m1, local, scale_1);
       if (blend > 0.001f) {
-        float val2 = SHMath::spherical_harmonic(l2, m2, local, normalization_2);
+        float val2 = SHMath::spherical_harmonic(l2, m2, local, scale_2);
         val += (val2 - val) * blend;
       }
       return val;

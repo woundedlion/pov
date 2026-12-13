@@ -54,7 +54,7 @@ constexpr bool same_effective_lattice(TranslationLattice from,
     @param period Basis vector length, in plane units.
     @return Basis (period, 0), (period / 2, period * sqrt(3) / 2). */
 constexpr TranslationLattice hexagonal_lattice(float period) {
-  return {{period, 0.0f}, {0.5f * period, 0.8660254037844386f * period}};
+  return {{period, 0.0f}, {0.5f * period, math::HALF_SQRT_3 * period}};
 }
 
 } // namespace Pullback

@@ -24,12 +24,12 @@ from pathlib import Path
 from constraints import apply_project_floors, project_floors, rule_shortfalls
 from kicad_common import atomic_write_text, is_manifested
 
-OUT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+PHANTASM_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 def project_files(paths=()):
     if paths:
         return [os.path.abspath(path) for path in paths if not is_manifested(path)]
-    candidates = glob.glob(os.path.join(OUT, "[0-9]*", "phantasm*.kicad_pro"))
+    candidates = glob.glob(os.path.join(PHANTASM_ROOT, "[0-9]*", "phantasm*.kicad_pro"))
     return sorted(p for p in candidates if not is_manifested(p))
 
 
@@ -60,7 +60,7 @@ def heal_project(p, dry_run=False):
 def display_path(path):
     resolved = Path(path).resolve()
     try:
-        return str(resolved.relative_to(Path(OUT).resolve()))
+        return str(resolved.relative_to(Path(PHANTASM_ROOT).resolve()))
     except ValueError:
         return str(resolved)
 
@@ -88,7 +88,7 @@ def main(argv=None):
             print("error: every named project file is hash-manifested",
                   file=sys.stderr)
         else:
-            print(f"error: no uploadable project files found under {OUT}",
+            print(f"error: no uploadable project files found under {PHANTASM_ROOT}",
                   file=sys.stderr)
         return 1
 
