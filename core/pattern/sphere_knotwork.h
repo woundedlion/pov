@@ -182,6 +182,96 @@ struct VertexWeave {
 
 inline constexpr size_t MAX_WEAVES = 20; ///< Sum of distinct face sizes.
 
+/** @brief Per-(weave, band) cache of sorted ribbon crossing parameters. */
+struct VertexCrossingCache {
+  static constexpr size_t SLOTS =
+      MAX_WEAVES * MAX_BANDS;              ///< Total (weave, band) slots.
+  static constexpr size_t CAPACITY = 3072; ///< Cached crossing parameter cap.
+  static_assert(MAX_WEAVES <= 32,
+                "VertexCrossingCache bitmask requires MAX_WEAVES <= 32");
+  static_assert(CAPACITY * sizeof(float) + 2 * SLOTS * sizeof(uint16_t) +
+                        2 * alignof(std::max_align_t) <=
+                    DEFAULT_SCRATCH_B_SIZE,
+                "VertexCrossingCache exceeds scratch_arena_b");
+
+  float *ts = nullptr;       ///< Packed sorted crossing parameters.
+  uint16_t *begin = nullptr; ///< First entry index per (weave, band) slot.
+  uint16_t *count = nullptr; ///< Entry count per (weave, band) slot.
+  size_t used = 0;           ///< Populated parameter count.
+  uint32_t cached = 0;       ///< Bitmask of weaves stored in the cache.
+  uint32_t overflowed = 0;   ///< Bitmask of weaves that exceeded capacity.
+
+  /** @brief Allocates backing arrays from @p arena under an active scope.
+   * @param arena Scratch arena providing backing storage. */
+  explicit HS_FLASH_MEMBER VertexCrossingCache(Arena &arena)
+      : ts(arena.allocate_n<float>(CAPACITY)),
+        begin(arena.allocate_n<uint16_t>(SLOTS)),
+        count(arena.allocate_n<uint16_t>(SLOTS)) {}
+
+  /** @brief Visits each crossing parameter along @p band of weave @p weave_idx.
+   * @tparam Visit Callback invoked with each crossing parameter in strand order.
+   * @param weave_idx Index into the prepared weaves table.
+   * @param weave Prepared face weave.
+   * @param polygon Canonical polygon geometry for @p weave.
+   * @param band Starting band on edge zero.
+   * @param visit Callback receiving each crossing parameter. */
+  template <typename Visit>
+  HS_FLASH_MEMBER void visit(uint8_t weave_idx, const FaceWeave &weave,
+                             const PolygonGeometry &polygon, int band,
+                             Visit &&visit) {
+    const uint32_t bit = uint32_t{1} << weave_idx;
+    if ((cached & bit) == 0u) {
+      ScratchScope scope_a(scratch_arena_a);
+      auto *lines = scratch_arena_a.allocate_n<FaceWeave::Lines>(1);
+      weave.fill_centerlines(polygon, *lines);
+      bool storing = (overflowed & bit) == 0u;
+      bool fit = true;
+      uint16_t n = 0;
+      const auto on_crossing = [&](float t, float, float, int, bool)
+                                   HS_FLASH_INLINE {
+                                     if (storing) {
+                                       if (used < CAPACITY) {
+                                         ts[used++] = t;
+                                         ++n;
+                                       } else {
+                                         fit = false;
+                                       }
+                                     } else {
+                                       visit(t);
+                                     }
+                                   };
+      if (storing) {
+        const size_t saved = used;
+        for (int b = 0; b < weave.shape.bands; ++b) {
+          const size_t slot = static_cast<size_t>(weave_idx) * MAX_BANDS +
+                              static_cast<size_t>(b);
+          begin[slot] = static_cast<uint16_t>(used);
+          n = 0;
+          weave.visit_crossings(*lines, b, on_crossing);
+          count[slot] = n;
+        }
+        if (fit) {
+          cached |= bit;
+        } else {
+          used = saved;
+          overflowed |= bit;
+        }
+      }
+      if ((cached & bit) == 0u) {
+        storing = false;
+        weave.visit_crossings(*lines, band, on_crossing);
+        return;
+      }
+    }
+    const size_t slot =
+        static_cast<size_t>(weave_idx) * MAX_BANDS + static_cast<size_t>(band);
+    const float *row = ts + begin[slot];
+    const uint16_t n = count[slot];
+    for (uint16_t k = 0; k < n; ++k)
+      visit(row[k]);
+  }
+};
+
 /** @brief Instance-local weave orders for concurrently prepared recipes. */
 template <size_t Endpoints> struct FaceWeaveSlots {
   std::array<VertexWeave, Endpoints> vertices{}; ///< Endpoint vertex weaves.
@@ -840,12 +930,12 @@ struct SphereKnotwork {
 
     /** @param dst Destination for vertex crossing lists.
      * @param scale Curve radius adjustment.
+     * @param cache Per-(weave, band) crossing parameter cache.
      * @return Whether every contact is resolved. */
-    HS_FLASH_MEMBER bool build_vertices(knotwork_detail::VertexWeave &dst,
-                                        float scale) const {
+    HS_FLASH_MEMBER bool
+    build_vertices(knotwork_detail::VertexWeave &dst, float scale,
+                   knotwork_detail::VertexCrossingCache &cache) const {
       using namespace knotwork_detail;
-      ScratchScope scope(scratch_arena_a);
-      auto *lines = scratch_arena_a.allocate_n<FaceWeave::Lines>(1);
       const float depth = table->faces.front().ex.length();
       const auto radius = [&](float f) HS_FLASH_INLINE {
         return depth * tanf(f * table->edge_arc) * scale;
@@ -866,7 +956,8 @@ struct SphereKnotwork {
         auto corner = table->incident[v];
         do {
           const auto &face = table->faces[corner.face];
-          const auto &weave = *weaves[face_weave[corner.face]];
+          const uint8_t weave_idx = face_weave[corner.face];
+          const auto &weave = *weaves[weave_idx];
           const auto &polygon =
               (*table->polygons)[face.sides - MIN_POLYGON_SIDES];
           const auto vertex_point = polygon.vertices[corner.edge];
@@ -922,14 +1013,13 @@ struct SphereKnotwork {
                     const float y = (1 - h) * math::dot(current, frame.axis);
                     const float position =
                         (i - 1 + x / (x + y)) / line.segments;
-                    weave.fill_centerlines(polygon, *lines);
-                    weave.visit_crossings(
-                        *lines, band, [&](float t, float, float, int, bool) {
-                          if (fabsf(t - position) < 1e-5f)
-                            valid = false;
-                          if (t < position)
-                            ribbon_over = !ribbon_over;
-                        });
+                    cache.visit(weave_idx, weave, polygon, band,
+                                [&](float t) HS_FLASH_INLINE {
+                                  if (fabsf(t - position) < 1e-5f)
+                                    valid = false;
+                                  if (t < position)
+                                    ribbon_over = !ribbon_over;
+                                });
                     if (!crossings.insert(hit.t, index, !ribbon_over))
                       valid = false;
                   };
@@ -958,6 +1048,21 @@ struct SphereKnotwork {
         }
       }
       return true;
+    }
+
+    /** @brief Resolves vertex ornament crossings across scale retries.
+     * @param dst Destination for vertex crossing lists. */
+    HS_FLASH_MEMBER void
+    resolve_vertices(knotwork_detail::VertexWeave &dst) const {
+      using namespace knotwork_detail;
+      ScratchScope scope_b(scratch_arena_b);
+      VertexCrossingCache cache(scratch_arena_b);
+      float scale = 1.0f;
+      while (!build_vertices(dst, scale, cache)) {
+        scale *= 0.92f;
+        // no death case: the centerlines leave an open neighborhood of each vertex.
+        HS_CHECK(scale > 1e-5f, "sphere knotwork: unresolved vertex crossings");
+      }
     }
 
     /** @brief Constructs default prepared controls. */
@@ -1165,13 +1270,7 @@ struct SphereKnotwork {
             crossings
                 .vertices[Endpoints > 1 && keep &&
                           keep->vertex_weave == &crossings.vertices.front()];
-        float scale = 1.0f;
-        while (!build_vertices(dst, scale)) {
-          scale *= 0.92f;
-          // no death case: the centerlines leave an open neighborhood of each vertex.
-          HS_CHECK(scale > 1e-5f,
-                   "sphere knotwork: unresolved vertex crossings");
-        }
+        resolve_vertices(dst);
         vertex_weave = &dst;
       }
       if (output == KnotworkOutput::STRAND_ID ||
