@@ -1697,19 +1697,16 @@ inline int hard_recolor_count(const std::vector<Pixel> &a,
   return n;
 }
 
-/** Renders the effect's current-node hankin mesh at a fixed camera into a full
- * frame, at `angle` with strap opening-fade `fade`. */
+/** Captures a fixed-camera Hankin frame with the given shape weights. */
 template <int W, int H>
-inline void capture_opening(HankinSolids<W, H> &fx, float angle, float fade,
-                            std::vector<Pixel> &out, float close_blend = 1.0f,
-                            float terminal_fade = 1.0f, int cycle_frame = 1,
-                            float star_close = 1.0f) {
+inline void capture_at_angle(HankinSolids<W, H> &fx, float angle,
+                             int cycle_frame, std::vector<Pixel> &out,
+                             HankinSolidsDetail::ShapeWeights weights = {}) {
   using Probe = conway_soak_tests::HankinWalkProbe;
   Arena scratch(cc_temp_buf, sizeof(cc_temp_buf));
   {
     Canvas c(fx);
-    Probe::render_at_angle(fx, c, angle, cycle_frame, fade, close_blend,
-                           terminal_fade, star_close, scratch);
+    Probe::render_at_angle(fx, c, angle, cycle_frame, weights, scratch);
   }
   fx.advance_display();
   capture_frame<W, H>(fx, out);
@@ -1742,9 +1739,9 @@ inline void test_strap_open_fade() {
       return;
 
     fade = Probe::shape_weights(fx, 1).strap_open;
-    capture_opening(fx, 0.0f, 1.0f, bookend); // straps zero-area
-    capture_opening(fx, open_angle, 1.0f, full);
-    capture_opening(fx, open_angle, fade, faded);
+    capture_at_angle(fx, 0.0f, 1, bookend); // straps zero-area
+    capture_at_angle(fx, open_angle, 1, full);
+    capture_at_angle(fx, open_angle, 1, faded, {.strap_open = fade});
     pop_full = hard_recolor_count(bookend, full);
     pop_faded = hard_recolor_count(bookend, faded);
     if (pop_full > MIN_POP_FULL)
@@ -1781,8 +1778,8 @@ inline void test_strap_close_dissolve() {
   for (int arrival = 0; arrival < MAX_ARRIVALS; ++arrival) {
     if (!Probe::advance_to_arrival(fx))
       return;
-    capture_opening(fx, close_angle, 1.0f, last_plain, 1.0f, 1.0f, cf);
-    capture_opening(fx, close_angle, 1.0f, rim, 0.0f, 1.0f, cf);
+    capture_at_angle(fx, close_angle, cf, last_plain);
+    capture_at_angle(fx, close_angle, cf, rim, {.strap_close = 0.0f});
     blend_plain = static_cast<long long>(
         compare_buffers(last_plain, rim).total_absolute_error);
     if (blend_plain > MIN_PALETTE_ERROR)
@@ -1799,9 +1796,9 @@ inline void test_strap_close_dissolve() {
   HS_EXPECT_LT(close_blend, 1.0f);
   HS_EXPECT_LT(term, 1.0f);
 
-  capture_opening(fx, close_angle, 1.0f, blended, close_blend, 1.0f, cf);
-  capture_opening(fx, close_angle, 1.0f, transparent, 1.0f, 0.0f, cf);
-  capture_opening(fx, close_angle, 1.0f, faded, 1.0f, term, cf);
+  capture_at_angle(fx, close_angle, cf, blended, {.strap_close = close_blend});
+  capture_at_angle(fx, close_angle, cf, transparent, {.strap_terminal = 0.0f});
+  capture_at_angle(fx, close_angle, cf, faded, {.strap_terminal = term});
 
   const long long blend_shaped = static_cast<long long>(
       compare_buffers(blended, rim).total_absolute_error);
@@ -1862,10 +1859,10 @@ inline void test_star_midpoint_dissolve() {
   // draws this same angle, with the star closed to a last sliver.
   const float star_angle = Probe::sweep_angle(fx, cf);
   std::vector<Pixel> sliver_plain, sliver_shaped, sliver_target;
-  capture_opening(fx, star_angle, 1.0f, sliver_plain, 1.0f, 1.0f, cf, 1.0f);
-  capture_opening(fx, star_angle, 1.0f, sliver_shaped, 1.0f, 1.0f, cf,
-                  star_blend);
-  capture_opening(fx, star_angle, 1.0f, sliver_target, 1.0f, 1.0f, cf, 0.0f);
+  capture_at_angle(fx, star_angle, cf, sliver_plain);
+  capture_at_angle(fx, star_angle, cf, sliver_shaped,
+                   {.star_close = star_blend});
+  capture_at_angle(fx, star_angle, cf, sliver_target, {.star_close = 0.0f});
 
   const auto distance = [](const Pixel &a, const Pixel &b) {
     return std::abs(int(a.r) - b.r) + std::abs(int(a.g) - b.g) +
@@ -1899,8 +1896,8 @@ inline void test_star_midpoint_dissolve() {
   HS_EXPECT_NEAR(reopen_angle, star_angle, 1e-6f);
   HS_EXPECT_EQ(reopen_blend, star_blend);
   std::vector<Pixel> reopen_shaped;
-  capture_opening(fx, reopen_angle, 1.0f, reopen_shaped, 1.0f, 1.0f, reopen_cf,
-                  reopen_blend);
+  capture_at_angle(fx, reopen_angle, reopen_cf, reopen_shaped,
+                   {.star_close = reopen_blend});
   HS_EXPECT_SIZE_OR_RETURN(reopen_shaped, sliver_shaped.size());
   int worst = 0;
   for (size_t i = 0; i < reopen_shaped.size(); ++i) {

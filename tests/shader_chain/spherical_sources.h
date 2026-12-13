@@ -1179,16 +1179,16 @@ inline void test_shader_chain_spherical_truchet_policy() {
     const auto solid_prep = Model::prepare({}, params, {});
     expect_bounded_with_gaps<Model>(params, solid_prep, 256, 0.5f);
   }
-  // Symmetric mode preserves C4 90-degree face symmetry across all 4 styles
-  // and matches across opposite faces.
+  // Symmetric styles preserve C4 face symmetry and match opposite faces.
   params.solid = static_cast<uint8_t>(Pattern::QuadGridSolid::CUBE);
   params.symmetry =
       static_cast<uint8_t>(Pattern::SphereTruchetSymmetry::SYMMETRIC);
   params.weave = 0.5f;
   params.density = 4.0f;
-  for (int style = 0; style < 4; ++style) {
-    HS_CONTEXT("truchet_style", style);
-    params.style = static_cast<uint8_t>(style);
+  for (uint8_t style = 0; style < std::size(Model::Params::STYLE_IDS);
+       ++style) {
+    HS_CONTEXT("truchet_style", static_cast<int>(style));
+    params.style = style;
     const auto sym_prep = Model::prepare({}, params, {});
     const auto pos_x =
         Model::run({math::Vector(1.0f, 0.3f, 0.2f).normalized(), 0.0f}, {},

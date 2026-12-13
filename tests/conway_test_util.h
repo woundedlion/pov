@@ -327,9 +327,9 @@ struct HankinWalkProbe {
    */
   template <int W, int H>
   static void render_at_angle(HankinSolids<W, H> &fx, Canvas &canvas,
-                              float angle, int cycle_frame, float strap_fade,
-                              float close_blend, float terminal_fade,
-                              float star_close, Arena &scratch) {
+                              float angle, int cycle_frame,
+                              HankinSolidsDetail::ShapeWeights weights,
+                              Arena &scratch) {
     MeshOps::update_hankin(fx.compiled_hankin, fx.hankin_mesh, persistent_arena,
                            angle);
     BakedPalette blended[HankinSolids<W, H>::NUM_PALETTES];
@@ -337,8 +337,6 @@ struct HankinWalkProbe {
     const BakedPalette *strap_by_slot[HankinSolids<W, H>::NUM_PALETTES];
     fx.resolve_hankin_slot_luts(cycle_frame, false, blended, star_by_slot,
                                 strap_by_slot, scratch);
-    const HankinSolidsDetail::ShapeWeights weights{strap_fade, close_blend,
-                                                   terminal_fade, star_close};
     fx.draw_mesh(canvas, fx.hankin_mesh, star_by_slot, strap_by_slot,
                  {weights, weights});
   }

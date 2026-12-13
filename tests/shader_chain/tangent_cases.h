@@ -194,7 +194,9 @@ inline void test_symmetric_gain_equivalence() {
                 std::size(PB::Surface::AUTHORED_SYMMETRY_IDS));
   for (uint8_t symmetry = 0; symmetry < std::size(INVARIANTS); ++symmetry)
     for (uint8_t kind = 0; kind < 2; ++kind)
-      for (uint8_t integrator = 0; integrator < 3; ++integrator)
+      for (uint8_t integrator = 0;
+           integrator < std::size(PB::Surface::AUTHORED_INTEGRATOR_IDS);
+           ++integrator)
         for (const float strength : {-math::PI_F, 0.25f, math::PI_F})
           for (const float amplitude : {-4.0f, -1.25f, 0.0f, 0.5f, 4.0f})
             for (const float phase : {-0.7f, 0.6f}) {
@@ -256,7 +258,9 @@ inline void test_symmetric_frame_rotation() {
           const auto actual = rotating.velocity(p);
           HS_EXPECT_VEC(actual, expected, 2e-5f);
           movement += (actual - fixed.velocity(p)).length();
-          for (uint8_t integrator = 0; integrator < 3; ++integrator) {
+          for (uint8_t integrator = 0;
+               integrator < std::size(PB::Surface::AUTHORED_INTEGRATOR_IDS);
+               ++integrator) {
             params.integrator = integrator;
             const auto stepped = Symmetric::step(local, fixed, params.strength,
                                                  params.integrator);
@@ -544,7 +548,9 @@ inline void test_tangent_admitted_domain() {
   for (uint8_t symmetry = 0;
        symmetry < std::size(PB::Surface::AUTHORED_SYMMETRY_IDS); ++symmetry)
     for (uint8_t kind = 0; kind < 2; ++kind)
-      for (uint8_t integrator = 0; integrator < 3; ++integrator) {
+      for (uint8_t integrator = 0;
+           integrator < std::size(PB::Surface::AUTHORED_INTEGRATOR_IDS);
+           ++integrator) {
         In::Op::SymmetricDisplaceParams params;
         params.symmetry = symmetry;
         params.kind = kind;
@@ -595,7 +601,8 @@ inline void test_tangent_mixed_boundaries() {
     term.amplitude = i % 2 ? -4.0f : 4.0f;
   }
   for (const float sign : {-1.0f, 1.0f})
-    for (uint8_t scheme = 0; scheme < 3; ++scheme) {
+    for (uint8_t scheme = 0;
+         scheme < std::size(PB::Surface::AUTHORED_INTEGRATOR_IDS); ++scheme) {
       params.strength = sign * math::PI_F;
       params.integrator = scheme;
       HS_EXPECT_TRUE(In::Op::DisplacePotential::validate(params) == nullptr);
