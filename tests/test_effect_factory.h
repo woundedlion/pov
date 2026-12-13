@@ -7,7 +7,6 @@
 #pragma once
 
 #include <cstdio>
-#include <initializer_list>
 #include <limits>
 #include <vector>
 #include <memory>
@@ -326,41 +325,54 @@ inline void test_resolution_dispatch() {
 }
 
 /**
- * @brief Expects an entry's preset ids to be non-empty and distinct, to end at
- * `preset_count`, and to begin with @p leading.
+ * @brief Checks registry-owned preset counts and stable preset identities
+ *        across every roster effect.
+ * @tparam E Registered effect type.
+ * @param with_preset_ids Incremented for each effect exposing `PRESET_IDS`.
  */
-inline void expect_preset_ids(const FactoryEntry *entry,
-                              std::initializer_list<std::string_view> leading) {
+template <typename E>
+inline void check_entry_preset_ids(size_t &with_preset_ids) {
+  HS_CONTEXT(E::EFFECT_ID.data());
+  const FactoryEntry *entry = hs_wasm::find_factory_entry<96, 20>(E::EFFECT_ID);
   HS_EXPECT_TRUE(entry != nullptr);
-  HS_EXPECT_TRUE(entry && entry->preset_id != nullptr);
-  if (!entry || !entry->preset_id)
+  if (!entry)
     return;
-  HS_EXPECT_GE(entry->preset_count, leading.size());
-  size_t index = 0;
-  for (std::string_view id : leading) {
-    if (index < entry->preset_count)
-      HS_EXPECT_EQ(entry->preset_id(index), id);
-    ++index;
+
+  if constexpr (requires { E::PRESET_IDS; }) {
+    ++with_preset_ids;
+    HS_EXPECT_TRUE(entry->preset_id != nullptr);
+    HS_EXPECT_EQ(entry->preset_count, E::PRESET_IDS.size());
+    if (!entry->preset_id)
+      return;
+    for (size_t i = 0; i < E::PRESET_IDS.size(); ++i) {
+      const std::string_view id = entry->preset_id(i);
+      HS_EXPECT_EQ(id, E::PRESET_IDS[i]);
+      HS_EXPECT_FALSE(id.empty());
+      for (size_t j = 0; j < i; ++j)
+        HS_EXPECT_NE(id, entry->preset_id(j));
+    }
+    HS_EXPECT_TRUE(entry->preset_id(entry->preset_count).empty());
+  } else if constexpr (requires { E::authored_preset_count(); }) {
+    HS_EXPECT_EQ(entry->preset_count, E::authored_preset_count());
+    HS_EXPECT_TRUE(entry->preset_id == nullptr);
+  } else {
+    HS_EXPECT_EQ(entry->preset_count, 0u);
+    HS_EXPECT_TRUE(entry->preset_id == nullptr);
   }
-  for (size_t i = 0; i < entry->preset_count; ++i) {
-    HS_EXPECT_FALSE(entry->preset_id(i).empty());
-    for (size_t j = 0; j < i; ++j)
-      HS_EXPECT_NE(entry->preset_id(i), entry->preset_id(j));
-  }
-  HS_EXPECT_TRUE(entry->preset_id(entry->preset_count).empty());
 }
 
 /** @brief Checks registry-owned stable preset identities without Effect vtable cost. */
 inline void test_fixed_preset_ids() {
-  expect_preset_ids(hs_wasm::find_factory_entry<96, 20>("kaleidoscope-melt"),
-                    {"kaleidoscope-melt"});
-  expect_preset_ids(hs_wasm::find_factory_entry<96, 20>("mobius-grid"),
-                    {"mobius-grid", "mobius-grid-2"});
+  size_t with_preset_ids = 0;
+#define HS_CHECK_PRESET_IDS(name)                                              \
+  check_entry_preset_ids<name<96, 20>>(with_preset_ids);
+  HS_EFFECT_LIST(HS_CHECK_PRESET_IDS)
+#undef HS_CHECK_PRESET_IDS
+  HS_EXPECT_GT(with_preset_ids, 0u);
 
   using Harmonics = effects_tests::SphericalHarmonicsWhiteBox;
   const FactoryEntry *harmonics =
       hs_wasm::find_factory_entry<96, 20>("SphericalHarmonics");
-  expect_preset_ids(harmonics, {});
   if (harmonics && harmonics->preset_id) {
     constexpr size_t MODE_COUNT = Harmonics::max_mode_idx();
     HS_EXPECT_EQ(harmonics->preset_count, MODE_COUNT);
@@ -373,16 +385,6 @@ inline void test_fixed_preset_ids() {
       HS_EXPECT_EQ(harmonics->preset_id(index), expected);
     }
   }
-
-  expect_preset_ids(hs_wasm::find_factory_entry<96, 20>("DisplacementField"),
-                    {"noise", "balls"});
-  expect_preset_ids(hs_wasm::find_factory_entry<96, 20>("Fishbowl"),
-                    {"fire-trail"});
-  const FactoryEntry *fork_fest =
-      hs_wasm::find_factory_entry<96, 20>("ForkFest");
-  expect_preset_ids(fork_fest, {"storm"});
-  if (fork_fest)
-    HS_EXPECT_EQ(fork_fest->preset_count, 1u);
 }
 
 /**
