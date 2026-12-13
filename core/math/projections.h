@@ -253,6 +253,34 @@ HS_HOT_INLINE constexpr uint8_t peirce_sector(float longitude) {
   return 4;
 }
 
+/** @brief Reflects a southern sector onto its outer sheet.
+ * @param sector Sector index in [1, 4].
+ * @param x In/out horizontal coordinate.
+ * @param y In/out vertical coordinate.
+ */
+HS_HOT_INLINE constexpr void peirce_fold_south(uint8_t sector, float &x,
+                                               float &y) {
+  if (sector == 1) {
+    y = PEIRCE_SHIFT - y;
+  } else if (sector == 2) {
+    x = -PEIRCE_SHIFT - x;
+  } else if (sector == 3) {
+    y = -PEIRCE_SHIFT - y;
+  } else {
+    x = PEIRCE_SHIFT - x;
+  }
+}
+
+/** @brief Rotates the Peirce diamond into the square layout.
+ * @param x In/out horizontal coordinate.
+ * @param y In/out vertical coordinate.
+ */
+HS_HOT_INLINE constexpr void peirce_rotate_square(float &x, float &y) {
+  const float old_x = x;
+  x = PEIRCE_INV_SQRT_TWO * (x - y);
+  y = PEIRCE_INV_SQRT_TWO * (old_x + y);
+}
+
 /**
  * @brief Incomplete elliptic integral of the first kind at modulus 1/sqrt(2).
  * @param phi Amplitude in radians, |phi| <= pi/2.
@@ -372,29 +400,11 @@ peirce_projection(const math::Vector &v, float central_meridian,
   if (v.y < 0.0f) {
     flags = 1;
     region = peirce_sector(longitude);
-    if (folded_layout) {
-      switch (region) {
-      case 1:
-        projected_y = PEIRCE_SHIFT - projected_y;
-        break;
-      case 2:
-        x = -PEIRCE_SHIFT - x;
-        break;
-      case 3:
-        projected_y = -PEIRCE_SHIFT - projected_y;
-        break;
-      case 4:
-        x = PEIRCE_SHIFT - x;
-        break;
-      default:
-        break;
-      }
-    }
+    if (folded_layout)
+      peirce_fold_south(region, x, projected_y);
   }
   if (layout == PeirceLayout::SQUARE) {
-    const float old_x = x;
-    x = PEIRCE_INV_SQRT_TWO * (x - projected_y);
-    projected_y = PEIRCE_INV_SQRT_TWO * (old_x + projected_y);
+    peirce_rotate_square(x, projected_y);
   } else if (layout == PeirceLayout::HORIZONTAL) {
     if (v.y < 0.0f)
       x = PEIRCE_SHIFT - x;
@@ -510,19 +520,9 @@ peirce_projection_fast_square(const math::Vector &v) {
   if (v.y < 0.0f) {
     flags = 1;
     region = sector;
-    if (sector == 1) {
-      projected_y = PEIRCE_SHIFT - projected_y;
-    } else if (sector == 2) {
-      x = -PEIRCE_SHIFT - x;
-    } else if (sector == 3) {
-      projected_y = -PEIRCE_SHIFT - projected_y;
-    } else {
-      x = PEIRCE_SHIFT - x;
-    }
+    peirce_fold_south(sector, x, projected_y);
   }
-  const float old_x = x;
-  x = PEIRCE_INV_SQRT_TWO * (x - projected_y);
-  projected_y = PEIRCE_INV_SQRT_TWO * (old_x + projected_y);
+  peirce_rotate_square(x, projected_y);
   float edge =
       math::fast_acos(hs::clamp(fmaxf(fabsf(cos_a), fabsf(cos_b)), 0.0f, 1.0f));
   if (v.y < 0.0f) {
