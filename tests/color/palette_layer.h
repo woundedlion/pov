@@ -618,10 +618,7 @@ inline void test_static_palette_composition() {
   sp2.bind(&grad, &scale, &cycle);
   HS_EXPECT_EQ(sp2.get(0.2f).color.r, grad.get(0.5f).color.r);
 
-  // Scroll then mirror: a WrapModifier between the two absorbs the cycle's
-  // out-of-range coordinate, so Wrap=false can keep the mirror's 1.0 peak.
-  float quarter = 0.25f;
-  CycleModifier quarter_cycle(&quarter);
+  // Quantization between Wrap and Mirror leaves the 1-to-0 fold visible.
   WrapModifier fold_unit;
   QuantizeModifier fractional(1.25f);
   StaticPalette<Gradient,
@@ -636,6 +633,10 @@ inline void test_static_palette_composition() {
   HS_EXPECT_NEAR(fold_unit.modify(-0.25f), 0.75f, 1e-6f);
   HS_EXPECT_NEAR(fold_unit.modify(1.25f), 0.25f, 1e-6f);
   HS_EXPECT_NEAR(fold_unit.modify(1.0f), 0.0f, 1e-6f);
+
+  // Wrap between Cycle and Mirror preserves the mirror's peak.
+  float quarter = 0.25f;
+  CycleModifier quarter_cycle(&quarter);
   StaticPalette<Gradient, Coords<CycleModifier, WrapModifier, MirrorModifier>,
                 Colors<>, /*Wrap=*/false>
       scrolled_mirror;

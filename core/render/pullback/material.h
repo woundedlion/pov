@@ -157,18 +157,23 @@ static_assert(field_defaults_in_range<SmoothBandsParams>());
 struct StrandPhaseParams {
   constexpr bool operator==(const StrandPhaseParams &) const = default;
 
-  uint8_t motion = 0;  ///< Index into MOTIONS.
+  static constexpr uint8_t EQUAL_LAP_TIME = 0; ///< Advance in laps per second.
+  static constexpr uint8_t SOURCE_SPEED = 1; ///< Advance in radians per second.
+  static constexpr uint8_t SOURCE_VALUE = 2; ///< Preserve the original field.
+  static constexpr float STEPS_PER_SECOND = 16.0f; ///< Logical step rate.
+
+  uint8_t motion = EQUAL_LAP_TIME; ///< Index into MOTIONS.
   float speed = 0.25f; ///< Signed laps or source radians per second.
   float repeats = 1;   ///< Whole cycles per lap or per full radian turn.
   float offset = 0;    ///< Static shift in turns.
 
-  static constexpr uint8_t SOURCE_VALUE = 2; ///< Preserve the original field.
   /// Clock and wavelength conventions.
   static constexpr const char *MOTIONS[] = {
       "equal-lap-time", "equal-source-speed", "source-value"};
+  static_assert(std::size(MOTIONS) == SOURCE_VALUE + 1);
   /// Motion selector.
   static constexpr auto TOPOLOGY = std::array{TopologyField<StrandPhaseParams>{
-      "motion", &StrandPhaseParams::motion, MOTIONS, 0}};
+      "motion", &StrandPhaseParams::motion, MOTIONS, EQUAL_LAP_TIME}};
   /// Numeric controls and interpolation curves.
   static constexpr auto FIELDS = std::array{
       Field<StrandPhaseParams>{"speed", &StrandPhaseParams::speed,
@@ -198,9 +203,10 @@ inline float advance_strand_phase(float phase,
                                   const StrandPhaseParams &params) {
   if (params.motion == StrandPhaseParams::SOURCE_VALUE)
     return phase;
-  const float rate =
-      params.motion ? params.speed / math::TWO_PI_F : params.speed;
-  return math::wrap_t(phase + rate / 16.0f);
+  const float rate = params.motion == StrandPhaseParams::EQUAL_LAP_TIME
+                         ? params.speed
+                         : params.speed / math::TWO_PI_F;
+  return math::wrap_t(phase + rate / StrandPhaseParams::STEPS_PER_SECOND);
 }
 
 /** @brief Prepares a closed-strand transfer.
@@ -210,7 +216,8 @@ inline float advance_strand_phase(float phase,
 inline PreparedStrandPhase prepare_strand_phase(const StrandPhaseParams &params,
                                                 float phase) {
   const float repeats = roundf(params.repeats);
-  return {repeats, params.offset - repeats * phase, params.motion == 1,
+  return {repeats, params.offset - repeats * phase,
+          params.motion == StrandPhaseParams::SOURCE_SPEED,
           params.motion == StrandPhaseParams::SOURCE_VALUE};
 }
 

@@ -2354,7 +2354,6 @@ inline void test_shader_chain_knotwork_port_coverage() {
         return SphereKnotwork::sample(knotwork_face_ray(face, q), prepared)
             .coverage;
       };
-      // The outer shoulder used to drop from 61% to 5% across this edge.
       constexpr float eps = 1.0e-5f;
       if (!basket)
         HS_EXPECT_GT(coverage(view, 0.395f, -eps), 0.2f);
