@@ -564,6 +564,11 @@ inline void test_gamut_continuous_chroma_is_smooth_and_in_gamut() {
     HS_EXPECT_NEAR(gamut_continuous_chroma(FIRST_EDGE * 1.0001f, hue), edge,
                    1e-6f);
   }
+  constexpr float NEAR_WHITE = 1.0f - 1e-6f;
+  for (int ih = 0; ih < 720; ++ih) {
+    const float h = math::TWO_PI_F * ih / 720.0f;
+    HS_EXPECT_NEAR(gamut_continuous_chroma_sample(NEAR_WHITE, h), 0.0f, 1e-7f);
+  }
   for (int il = 1; il < 100; ++il) {
     const float l = il / 100.0f;
     for (int ih = 0; ih < 720; ++ih) {

@@ -561,7 +561,8 @@ HS_HOT_FLASH_MEMBER inline float gamut_interior_chroma_sample(float L, float a,
   const float angle_blend = math::cubic_kernel(af);
   const float lightness_blend = math::cubic_kernel(lf);
   const float low = li == 0 ? 0.0f : v00 + (v10 - v00) * angle_blend;
-  const float high = v01 + (v11 - v01) * angle_blend;
+  const float high =
+      li == lut.l_steps - 1 ? 0.0f : v01 + (v11 - v01) * angle_blend;
   return low + (high - low) * lightness_blend;
 }
 
