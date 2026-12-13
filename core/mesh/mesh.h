@@ -804,7 +804,7 @@ inline void clone(const MeshT &src, MeshT &dst, Arena &arena) {
  * @param h Accumulated 32-bit hash value to finalize.
  * @return The avalanched 32-bit hash.
  */
-static inline uint32_t fmix32(uint32_t h) {
+inline uint32_t fmix32(uint32_t h) {
   h ^= h >> 16;
   h *= 0x85ebca6b;
   h ^= h >> 13;

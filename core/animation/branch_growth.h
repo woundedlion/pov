@@ -21,6 +21,7 @@
 #include "core/animation/animation.h"
 #include "core/math/3dmath.h"
 #include "core/math/noise_field.h"
+#include "core/mesh/mesh.h"
 #include "core/vendor/FastNoiseLite_config.h"
 #include "core/vendor/FastNoiseLite.h"
 
@@ -204,10 +205,7 @@ inline constexpr size_t BRANCH_MAX_POOL_BYTES = 262140u;
  * @return Avalanche-mixed unsigned 32-bit integer.
  */
 HS_FLASH_INLINE inline uint32_t branch_mix_seed(uint32_t seed, uint32_t salt) {
-  uint32_t h = seed ^ (salt * 0x9e3779b9u);
-  h = (h ^ (h >> 16)) * 0x85ebca6bu;
-  h = (h ^ (h >> 13)) * 0xc2b2ae35u;
-  return h ^ (h >> 16);
+  return MeshOps::fmix32(seed ^ (salt * 0x9e3779b9u));
 }
 
 /**
