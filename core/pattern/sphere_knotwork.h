@@ -1395,13 +1395,11 @@ struct FaceWeave {
   }
 
   /** @param lines Tessellated centerlines.
-   * @param polygon Regular polygon geometry.
    * @param band Starting band of a ribbon on edge zero.
    * @param visit Receives the crossings in strand order.
    * @return Whether the ornament intersections are transverse. */
   template <typename Visit>
-  HS_FLASH_MEMBER bool visit_crossings(const Lines &lines,
-                                       const PolygonGeometry &polygon, int band,
+  HS_FLASH_MEMBER bool visit_crossings(const Lines &lines, int band,
                                        Visit visit) const {
     struct Hit {
       float t;
@@ -1416,7 +1414,6 @@ struct FaceWeave {
     size_t count = 0;
     const auto &a = lines[band];
     const float inv_segs = 1.0f / static_cast<float>(a.segments);
-    (void)polygon;
     bool valid = true;
     const auto push_hit = [&](float ta, float x, float y,
                               int other) HS_FLASH_INLINE {
@@ -1504,10 +1501,8 @@ struct FaceWeave {
   }
 
   /** @param lines Rotated centerlines for all polygon edges and bands.
-   * @param polygon Regular polygon geometry.
    * @return Whether all center visits are resolved and alternate. */
-  HS_FLASH_MEMBER bool bake_z_from_lines(const Lines &lines,
-                                         const PolygonGeometry &polygon) {
+  HS_FLASH_MEMBER bool bake_z_from_lines(const Lines &lines) {
     struct KnotZ {
       float t;
       float z;
@@ -1539,7 +1534,7 @@ struct FaceWeave {
     for (int band = 0; band < shape.bands; ++band) {
       size_t kcount = 0;
       knots[kcount++] = {0.0f, 0.0f};
-      valid &= visit_crossings(lines, polygon, band,
+      valid &= visit_crossings(lines, band,
                                [&](float t, float cx, float cy, int other,
                                    bool over) HS_FLASH_INLINE {
                                  crosses[band] |= (uint32_t{1} << other);
@@ -1719,11 +1714,11 @@ struct FaceWeave {
     fill_centerlines(polygon, *lines);
     const auto finish_centers = [&] {
       center_scale = polygon.inradius;
-      while (!bake_z_from_lines(*lines, polygon)) {
+      while (!bake_z_from_lines(*lines)) {
         center_scale *= 0.961f;
         if (center_scale < 1e-4f) {
           center_scale = polygon.inradius;
-          bake_z_from_lines(*lines, polygon);
+          bake_z_from_lines(*lines);
           break;
         }
       }
@@ -1732,7 +1727,7 @@ struct FaceWeave {
       finish_centers();
       return;
     }
-    bake_z_from_lines(*lines, polygon);
+    bake_z_from_lines(*lines);
 
     auto *next_canon = scratch_arena_a.allocate_n<RibbonPolyline>(MAX_BANDS);
     const float eff_r = outer * 0.85f;
@@ -1897,7 +1892,7 @@ struct FaceWeave {
       if (iter + 1 == iterations)
         finish_centers();
       else
-        bake_z_from_lines(*lines, polygon);
+        bake_z_from_lines(*lines);
     }
   }
 };
@@ -2744,8 +2739,7 @@ struct SphereKnotwork {
                         (i - 1 + x / (x + y)) / line.segments;
                     weave.fill_centerlines(polygon, *lines);
                     weave.visit_crossings(
-                        *lines, polygon, band,
-                        [&](float t, float, float, int, bool) {
+                        *lines, band, [&](float t, float, float, int, bool) {
                           if (fabsf(t - position) < 1e-5f)
                             valid = false;
                           if (t < position)

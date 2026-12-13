@@ -2093,7 +2093,7 @@ inline void test_shader_chain_knotwork_crossing_core_order() {
         uint32_t seen_mask = 0u;
         bool expected_over = (band & 1) == 0;
         fw.visit_crossings(
-            fstrands, poly, band,
+            fstrands, band,
             [&](float t, float cx, float cy, int other, bool is_over) {
               ++visited;
               HS_EXPECT_EQ(is_over, expected_over);
@@ -2629,8 +2629,7 @@ inline void test_shader_chain_knotwork_ornaments() {
         weave->fill_centerlines(polygon, *lines);
         for (int b = 0; b < weave->shape.bands; ++b) {
           const bool transverse = weave->visit_crossings(
-              *lines, polygon, b,
-              [&](float t, float x, float y, int other, bool over) {
+              *lines, b, [&](float t, float x, float y, int other, bool over) {
                 if (other < RING_OTHER)
                   return;
                 const int index = other - RING_OTHER;
