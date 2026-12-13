@@ -60,9 +60,9 @@ public:
   /// Canonical machine ID; equals the shader document's effect_id.
   static constexpr std::string_view EFFECT_ID = EFFECT_IDENTITY.machine_id;
   /// SHA-256 hex of the shader document's parameter descriptor.
-  static constexpr std::string_view DESCRIPTOR_DIGEST = "a0d011f6a2647b6cfa774e8e5b0c932dceeefe925e2035eaf84206965b2359a2";
+  static constexpr std::string_view DESCRIPTOR_DIGEST = "bbb2800d496a375da3e2b46739bc21e222c6819228b3875b1c55c8c8f4519199";
   /// SHA-256 hex of the shader document's preset bank.
-  static constexpr std::string_view PRESET_BANK_DIGEST = "587827e9c2ae4f1662a87516ea884a3b2e7d6afeb55abf05cfe5f427610d32cc";
+  static constexpr std::string_view PRESET_BANK_DIGEST = "bc752028dd13085f4373f8799dd9c9a2bedd62f2b5a76794aef6cf2dc49d180e";
   /// Preset identities, indexed by preset number.
   static constexpr std::array<std::string_view, 6> PRESET_IDS{
       "icosa-gothic",
@@ -114,6 +114,7 @@ public:
     value.template get<"color">().mapping_frequency = 1.0f;
     value.template get<"color">().mapping_phase = 0.0f;
     value.template get<"color">().palette_chroma = 0.62f;
+    value.template get<"color">().palette_cycle_speed = 1.0f;
     value.template get<"color">().palette_harmony = 5;
     value.template get<"color">().palette_hue = 0.0f;
     value.template get<"color">().palette_lightness = 0.62f;
@@ -169,9 +170,19 @@ public:
       value.template get<"source">().weave = 1.0f;
     }
     if (index == 2) {
-      value.template get<"source">().line_thickness = 0.08657895f;
-      value.template get<"source">().solid = 8;
-      value.template get<"source">().weave = 0.8976608f;
+      value.template get<"color">().mapping_phase = 0.29239765f;
+      value.template get<"color">().palette_chroma = 0.622807f;
+      value.template get<"color">().palette_cycle_speed = 16.0f;
+      value.template get<"color">().palette_mapping = Pullback::Color::PaletteMapping::BELL;
+      value.template get<"color">().palette_mode = 1;
+      value.template get<"color">().palette_name = 0;
+      value.template get<"color">().palette_type = 0;
+      value.template get<"color">().phase_motion = 2;
+      value.template get<"color">().phase_oscillation_speed = 0.006900585f;
+      value.template get<"source">().line_thickness = 0.11f;
+      value.template get<"source">().output = 1;
+      value.template get<"source">().solid = 3;
+      value.template get<"source">().weave = 0.7222222f;
     }
     if (index == 3) {
       value.template get<"source">().curve = 3;

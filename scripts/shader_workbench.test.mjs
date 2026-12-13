@@ -1409,10 +1409,13 @@ test('Knotwork uses a stationary strand phase under the moving sixth palette', a
   const order = bank.choreography.generated_order;
   const values = order.map(id => bank.presets.find(preset => preset.preset_id === id).values);
   assert.equal(order[5], 'dodeca-baroque');
-  for (const value of values.slice(0, 5)) {
+  for (const [index, value] of values.slice(0, 5).entries()) {
     assert.equal(value['chase.motion'], 'source-value');
-    assert.equal(value['sample.output'], 'strand-id');
+    assert.equal(value['sample.output'], index === 2 ? 'phase' : 'strand-id');
+    assert.equal(value['colorize.palette-cycle-speed'], index === 2 ? 16 : 1);
   }
+  assert.equal(values[2]['sample.solid'], 'dodecahedron');
+  assert.equal(values[2]['sample.motif'], 'counter-weave');
   assert.equal(values[5]['chase.motion'], 'equal-lap-time');
   assert.equal(values[5]['chase.speed'], 0);
   assert.equal(values[5]['colorize.phase-motion'], 'continuous');
