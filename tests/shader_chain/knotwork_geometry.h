@@ -1262,6 +1262,27 @@ inline void test_shader_chain_knotwork_ornament_ids() {
   }
 }
 
+/** @brief Reset clears the solid identity and vertex topology. */
+inline void test_shader_chain_knotwork_solid_reset() {
+  using namespace Pattern;
+  using namespace Pattern::knotwork_detail;
+  auto table = std::make_unique<PolygonSolidTable>();
+  build_polygon_solid_table(KnotworkSolid::CUBE, *table, polygon_geometries());
+  HS_EXPECT_TRUE(table->ready);
+  HS_EXPECT_TRUE(table->vertex_count > 0);
+
+  table->reset();
+  HS_EXPECT_TRUE(!table->ready);
+  HS_EXPECT_TRUE(table->solid == KnotworkSolid{});
+  HS_EXPECT_EQ(table->vertex_count, 0);
+  for (const auto vertex : table->corner)
+    HS_EXPECT_EQ(vertex, 0);
+  for (const auto &incident : table->incident) {
+    HS_EXPECT_EQ(incident.face, 0);
+    HS_EXPECT_EQ(incident.edge, 0);
+  }
+}
+
 /** @brief Face weave cache rebuilds each face's shape after its clock wraps. */
 inline void test_shader_chain_knotwork_weave_cache_clock_wrap() {
   using namespace Pattern;

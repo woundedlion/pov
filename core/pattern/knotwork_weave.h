@@ -239,6 +239,10 @@ struct PolygonSolidTable {
     antipodes.fill({});
     face_he_offset.fill(0);
     twins.fill({});
+    corner.fill(0);
+    incident.fill({});
+    vertex_count = 0;
+    solid = {};
     polygons = nullptr;
     side_height.fill(0.0f);
     side_edge_len.fill(1.0f);
