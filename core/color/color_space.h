@@ -281,6 +281,17 @@ gamut_cell(const GamutLut &lut, float L, float a, float b) {
 
 namespace detail {
 
+/** @brief Word offset of a cell's minimum and maximum chroma pair.
+ * @param angle_steps Number of angle buckets per lightness row.
+ * @param lightness_index Lightness row.
+ * @param angle_index Angle bucket.
+ * @return Offset of the pair's minimum.
+ */
+__attribute__((always_inline)) constexpr int
+gamut_entry_offset(int angle_steps, int lightness_index, int angle_index) {
+  return (lightness_index * angle_steps + angle_index) * 2;
+}
+
 /**
  * @brief The single live boundary grid.
  * @details Points at the flash master until init_gamut_lut() arms an arena
@@ -343,15 +354,16 @@ HS_FLASH_MEMBER inline void init_gamut_lut(Arena &arena, int angle_steps,
     for (int a = 0; a < angle_steps; ++a) {
       uint16_t c_lo = 0xFFFF, c_hi = 0;
       for (int dl = 0; dl < sl; ++dl) {
-        const uint16_t *row =
-            &GAMUT_LUT[((l * sl + dl) * GAMUT_LUT_ANGLE_STEPS + a * sa) * 2];
         for (int da = 0; da < sa; ++da) {
-          c_lo = std::min(c_lo, row[da * 2]);
-          c_hi = std::max(c_hi, row[da * 2 + 1]);
+          const int offset = detail::gamut_entry_offset(
+              GAMUT_LUT_ANGLE_STEPS, l * sl + dl, a * sa + da);
+          c_lo = std::min(c_lo, GAMUT_LUT[offset]);
+          c_hi = std::max(c_hi, GAMUT_LUT[offset + 1]);
         }
       }
-      dst[(l * angle_steps + a) * 2] = c_lo;
-      dst[(l * angle_steps + a) * 2 + 1] = c_hi;
+      const int offset = detail::gamut_entry_offset(angle_steps, l, a);
+      dst[offset] = c_lo;
+      dst[offset + 1] = c_hi;
     }
   }
 
@@ -483,9 +495,8 @@ gamut_max_chroma(float L, float a, float b) {
     return 0.0f;
 
   const GamutCell cell = gamut_cell(lut, L, a, b);
-  const uint16_t *entry =
-      &lut.table[(cell.lightness_index * lut.angle_steps + cell.angle_index) *
-                 2];
+  const uint16_t *entry = &lut.table[detail::gamut_entry_offset(
+      lut.angle_steps, cell.lightness_index, cell.angle_index)];
   const float c_lo = static_cast<float>(entry[0]) * GAMUT_LUT_INV_SCALE;
   const float c_hi = static_cast<float>(entry[1]) * GAMUT_LUT_INV_SCALE;
   const float boundary = gamut_bracket_refine(L, a, b, c_lo, c_hi);
@@ -527,8 +538,8 @@ HS_HOT_FLASH_MEMBER inline float gamut_interior_chroma_sample(float L, float a,
   const int lightnesses[3] = {std::max(li - 1, 0), li,
                               std::min(li + 1, lut.l_steps - 1)};
   const auto read_cell_minimum = [&](int row, int column) {
-    return static_cast<float>(lut.table[(row * lut.angle_steps + column) * 2]) *
-           GAMUT_LUT_INV_SCALE;
+    const int offset = gamut_entry_offset(lut.angle_steps, row, column);
+    return static_cast<float>(lut.table[offset]) * GAMUT_LUT_INV_SCALE;
   };
 
   float cell_minima[3][3];
@@ -716,9 +727,8 @@ gamut_scale_to_boundary_lut(OKLab lab, const GamutLut &lut) {
     return {lab.L, 0.0f, 0.0f};
   const float inverse_chroma = math::fast_rsqrt<1>(chroma_sq);
   const GamutCell cell = gamut_cell(lut, lab.L, lab.a, lab.b);
-  const uint16_t stored =
-      lut.table[(cell.lightness_index * lut.angle_steps + cell.angle_index) *
-                2];
+  const uint16_t stored = lut.table[detail::gamut_entry_offset(
+      lut.angle_steps, cell.lightness_index, cell.angle_index)];
   const float max_chroma =
       fmaxf(0.0f, static_cast<float>(stored) * GAMUT_LUT_INV_SCALE -
                       GAMUT_CLIP_MARGIN);
