@@ -340,10 +340,10 @@ public:
                 op.runtime.set_enum_blend == nullptr)
               return ParamSetResult::INADMISSIBLE;
             const auto &blend = *write.blend;
-            if (!std::isfinite(blend.mix))
-              return ParamSetResult::NON_FINITE;
-            if (blend.mix < 0.0f || blend.mix > 1.0f ||
-                blend.from >= op.schema[field->field].enum_count ||
+            const auto mix_status = blend_mix_status(blend.mix);
+            if (mix_status != ParamSetResult::APPLIED)
+              return mix_status;
+            if (blend.from >= op.schema[field->field].enum_count ||
                 blend.to >= op.schema[field->field].enum_count)
               return ParamSetResult::INADMISSIBLE;
             value = blend.mix < 1.0f ? blend.from : blend.to;
@@ -1050,7 +1050,7 @@ private:
                : ParamSetResult::INADMISSIBLE;
   }
 
-  static ParamSetResult color_morph_mix_status(float mix) {
+  static ParamSetResult blend_mix_status(float mix) {
     if (!std::isfinite(mix))
       return ParamSetResult::NON_FINITE;
     if (mix < 0.0f || mix > 1.0f)
@@ -1071,7 +1071,7 @@ private:
         ++index;
       if (index == ops.size())
         return ParamSetResult::UNKNOWN_PARAM;
-      const auto mix_status = color_morph_mix_status(write.mix);
+      const auto mix_status = blend_mix_status(write.mix);
       if (mix_status != ParamSetResult::APPLIED)
         return mix_status;
       if (!is_modulation(ops[index]))
@@ -1113,7 +1113,7 @@ private:
     const auto index = static_cast<size_t>(colorize.index);
     if (program.ops()[index].instance != write.instance)
       return ParamSetResult::UNKNOWN_PARAM;
-    const auto mix_status = color_morph_mix_status(write.mix);
+    const auto mix_status = blend_mix_status(write.mix);
     if (mix_status != ParamSetResult::APPLIED)
       return mix_status;
     const auto from = stage_source_endpoint(index, &staged.from, write.from);
