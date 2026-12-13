@@ -352,6 +352,33 @@ function Expand-Engine($Directory) {
     } finally { $zip.Dispose() }
 }
 
+function Invoke-DaydreamRuntimeChecks($Record) {
+    $variables = @{
+        CI = 'true'; CLANG_FORMAT_REQUIRED = '1'; DAYDREAM_HOOK_SH_REQUIRED = '1'
+        HOLOSPHERE_ENGINE_REQUIRED = '1'; HOLOSPHERE_ENGINE_DIR = $Record.holosphere.root
+    }
+    $previous = @{}
+    Push-Location -LiteralPath $Record.daydream.root
+    try {
+        foreach ($name in $variables.Keys) {
+            $previous[$name] = [Environment]::GetEnvironmentVariable($name, 'Process')
+            [Environment]::SetEnvironmentVariable($name, $variables[$name], 'Process')
+        }
+        $failed = $false
+        foreach ($command in @(@('run', 'typecheck:app'), @('test'))) {
+            $code = Invoke-Logged npm.cmd $command (Join-Path $runDirectory 'daydream-post.log')
+            Record-Code $Record $command[-1] $code
+            if ($code) { $failed = $true }
+        }
+        if ($failed) { throw "Daydream runtime checks failed. See $runDirectory." }
+    } finally {
+        foreach ($name in $previous.Keys) {
+            [Environment]::SetEnvironmentVariable($name, $previous[$name], 'Process')
+        }
+        Pop-Location
+    }
+}
+
 function Install-Result($Record, $Pointer, $Result) {
     if (!(Stage-Engine $Record $Result)) { throw "Worker ZIP is unavailable for $($Record.workerRunId)." }
     if ((Get-Content -LiteralPath $Pointer -Raw) -cne $Record.id) {
@@ -364,18 +391,7 @@ function Install-Result($Record, $Pointer, $Result) {
     $code = Invoke-Logged node @($helper, $runDirectory, $bundle, $Record.holosphere.root, $Record.daydream.root, $Record.hs) (Join-Path $runDirectory 'install.log')
     Record-Code $Record 'install-and-smoke' $code
     if ($code) { throw "Engine install or installed-module smoke failed (exit $code). See $runDirectory." }
-    if ($Record.job -eq 'check') {
-        Push-Location -LiteralPath $Record.daydream.root
-        try {
-            $failed = $false
-            foreach ($command in @(@('run', 'typecheck:app'), @('test'))) {
-                $code = Invoke-Logged npm.cmd $command (Join-Path $runDirectory 'daydream-post.log')
-                Record-Code $Record $command[-1] $code
-                if ($code) { $failed = $true }
-            }
-            if ($failed) { throw "Daydream runtime checks failed. See $runDirectory." }
-        } finally { Pop-Location }
-    }
+    if ($Record.job -eq 'check') { Invoke-DaydreamRuntimeChecks $Record }
 }
 
 if ($Action -eq 'pair' -and !$DaydreamRoot) { throw 'Specify -DaydreamRoot for a dedicated Daydream worktree.' }

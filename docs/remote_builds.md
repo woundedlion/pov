@@ -17,7 +17,9 @@ it until you remove it. `just remote-doctor` checks the remote tools and SFTP.
 
 For engine jobs, create a linked Daydream worktree dedicated to this Holosphere
 checkout. Run `npm ci --ignore-scripts` there to install the pinned dependencies
-without changing shared hook configuration. From the Holosphere worktree, run
+without changing shared hook configuration. The distributed checks also use Bash
+and the pinned clang-format from the Holosphere tool setup. From the Holosphere
+worktree, run
 
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File tools/remote_build.ps1 pair -DaydreamRoot C:/worktrees/daydream-dev
