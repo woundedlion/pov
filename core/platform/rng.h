@@ -162,8 +162,11 @@ inline float rand_f() {
  */
 inline float rand_f(float min, float max) {
   const float unit = rand_f();
-  if (min < 0.0f && max > std::numeric_limits<float>::max() + min)
-    return (1.0f - unit) * min + unit * max;
+  if (min < 0.0f && max > std::numeric_limits<float>::max() + min) {
+    const double lower = min;
+    const double span = static_cast<double>(max) - lower;
+    return static_cast<float>(lower + unit * span);
+  }
   return min + unit * (max - min);
 }
 
