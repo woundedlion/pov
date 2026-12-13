@@ -283,6 +283,9 @@ public:
   HS_FLASH_MEMBER bool refresh(const Params &live) {
     const bool settled = !morphed;
     morphed = false;
+    if (!settled && slots[current].solid != live.solid &&
+        slots[1 - current].solid == live.solid)
+      current = 1 - current;
     Slot &slot = slots[current];
     const EdgeEncoding records = fitting(live.solid, block.size());
     const bool thin = SphereTilingEdgeStore::thin_band(live);
