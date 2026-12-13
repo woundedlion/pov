@@ -9,7 +9,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
 
-const SCRIPT = fileURLToPath(new URL('./stage_remote_engine.mjs', import.meta.url));
+const SCRIPT = fileURLToPath(new URL('../tools/stage_remote_engine.mjs', import.meta.url));
 
 function setupFixture(t) {
   const root = mkdtempSync(join(tmpdir(), 'stage-remote-engine-'));

@@ -1923,7 +1923,8 @@ selected `tests/` files, which the exhaustive check exempts.
 │   ├── module_roster.mjs       Checks first-party module loads and reasoned exemptions
 │   ├── run_tests.test.mjs      Node regression test for the empty-case rejection
 │   ├── count_assertions.mjs    NODE_OPTIONS shim counting node:assert calls and zero-delta cases
-│   └── report_cases.mjs        node:test reporter tallying per-file case counts
+│   ├── report_cases.mjs        node:test reporter tallying per-file case counts
+│   └── stage_remote_engine.test.mjs Node CLI tests for remote engine staging and rollback
 ├── tools/                      Firmware gates, device profiling, and asset bakes
 │   ├── build_pins.py           Shared external-tool version pins for CI and `just`
 │   ├── check_coverage.py       Catastrophic llvm-cov line-floor gate, repo-wide and per-directory
@@ -1945,7 +1946,7 @@ selected `tests/` files, which the exhaustive check exempts.
 │   ├── ci/                     Per-job command scripts ci.yml and the local CI both run, so the two stay one implementation
 │   ├── local_ci.sh             Local CI: the ci.yml jobs this machine can run plus the Windows suite, stop-at-first-failure; the pre-push hook runs it in a clean worktree of each pushed commit
 │   ├── remote_build.ps1         Windows client for committed builds on BABUINO
-│   ├── stage_remote_engine.mjs / stage_remote_engine.test.mjs  Install and smoke-test a verified remote engine with rollback; CLI staging tests
+│   ├── stage_remote_engine.mjs  Install and smoke-test a verified remote engine with rollback
 │   ├── render_diff.sh          Compares render hashes between a base commit and the working tree; the pixel no-op proof for refactors and the per-effect report CI publishes
 │   ├── owned_worktree.sh      Reuses detached tooling checkouts after verifying ownership
 │   ├── teensy_gate.py          Size + memory-layout gate parser/classifier (toolchain-free)
