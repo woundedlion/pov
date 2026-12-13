@@ -219,3 +219,33 @@ gallery-check:
 # Validate the profile archive against the effect roster.
 profiles-check:
     node scripts/check_profiles.mjs
+
+# Check BABUINO's SSH worker and SFTP access.
+[windows]
+remote-doctor:
+    @powershell.exe -NoLogo -NoProfile -ExecutionPolicy RemoteSigned -File tools/remote_build.ps1 doctor
+
+# Run committed Holosphere native tests on BABUINO.
+[windows]
+remote-test:
+    @powershell.exe -NoLogo -NoProfile -ExecutionPolicy RemoteSigned -File tools/remote_build.ps1 test
+
+# Build and smoke-test the pinned WASM engine on BABUINO.
+[windows]
+remote-build:
+    @powershell.exe -NoLogo -NoProfile -ExecutionPolicy RemoteSigned -File tools/remote_build.ps1 build
+
+# Build and install a verified engine into the paired Daydream worktree.
+[windows]
+remote-install:
+    @powershell.exe -NoLogo -NoProfile -ExecutionPolicy RemoteSigned -File tools/remote_build.ps1 install
+
+# Run the paired BABUINO and local Daydream checks.
+[windows]
+distributed-ci:
+    @powershell.exe -NoLogo -NoProfile -ExecutionPolicy RemoteSigned -File tools/remote_build.ps1 check
+
+# Show the latest recorded BABUINO run for this worktree.
+[windows]
+remote-status:
+    @powershell.exe -NoLogo -NoProfile -ExecutionPolicy RemoteSigned -File tools/remote_build.ps1 status
