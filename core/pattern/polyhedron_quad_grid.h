@@ -208,6 +208,10 @@ inline HS_FLASH_MEMBER void build_quad_solid_table(QuadGridSolid solid,
     const math::Vector &selector = plane.selector;
     table.selectors[f] = selector;
     table.quad_offsets[f] = table.quad_count;
+    // no death case: the quad-grid registry solids fit the quad table.
+    HS_CHECK(table.quad_count + (sides == 4 ? size_t{1} : size_t{sides}) <=
+                 QuadSolidTable::MAX_QUADS,
+             "quad grid: solid exceeds quad budget");
 
     const auto on_plane = [&](const math::Vector &v) {
       return v * (1.0f / math::dot(v, selector));
@@ -254,6 +258,8 @@ inline HS_FLASH_MEMBER void build_quad_solid_table(QuadGridSolid solid,
     } else {
       // Ortho barycentric kite split: K congruent kites per K-gon face.
       std::array<math::Vector, 5> verts{};
+      // no death case: the quad-grid registry kite faces fit the vertex array.
+      HS_CHECK(sides <= verts.size(), "quad grid: face exceeds kite budget");
       for (uint8_t k = 0; k < sides; ++k)
         verts[k] = on_plane(mesh.vertices[mesh.faces[face_start + k]]);
       if (math::dot(math::cross(verts[1] - verts[0], verts[2] - verts[0]),
