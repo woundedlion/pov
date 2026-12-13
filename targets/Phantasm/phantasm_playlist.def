@@ -9,6 +9,7 @@
 // Every roster effect except ShaderChain appears exactly once, in a show or
 // an exclude row. Expanded through phantasm_playlist_rows.h.
 
+show(ForkFest, 60)
 show(RiverStones)
 show(Filigree)
 show(Knotwork)
@@ -53,7 +54,6 @@ show(RingSpin, 60)
 show(SphericalHarmonics)
 show(CosmicEyeball, 60)
 show(KaleidoscopeSmooth)
-show(ForkFest)
 
 exclude(FourStrokeStars)
 exclude(KaleidoscopeStainedGlass)

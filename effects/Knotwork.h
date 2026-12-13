@@ -62,7 +62,7 @@ public:
   /// SHA-256 hex of the shader document's parameter descriptor.
   static constexpr std::string_view DESCRIPTOR_DIGEST = "bbb2800d496a375da3e2b46739bc21e222c6819228b3875b1c55c8c8f4519199";
   /// SHA-256 hex of the shader document's preset bank.
-  static constexpr std::string_view PRESET_BANK_DIGEST = "b9fdcaecc25953856a5bbefeb598efeded63b5c729388171d8b08f5fff01f4b0";
+  static constexpr std::string_view PRESET_BANK_DIGEST = "24fefed09332cc4f04d10750d97894a653992f6818ed1adf69bae9b1951f51cd";
   /// Preset identities, indexed by preset number.
   static constexpr std::array<std::string_view, 6> PRESET_IDS{
       "icosa-gothic",
@@ -73,7 +73,7 @@ public:
       "dodeca-baroque"
   };
   /// Frames each preset holds before advancing.
-  static constexpr uint16_t PRESET_DWELL_FRAMES = 600;
+  static constexpr uint16_t PRESET_DWELL_FRAMES = 320;
   /** @brief Authored instance label of a native resource.
    * @param resource Native resource key.
    * @return Descriptor instance label. */

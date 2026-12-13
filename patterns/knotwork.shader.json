@@ -1164,12 +1164,12 @@
     },
     "choreography": {
       "dwell": {
-        "dodeca-baroque": 600,
-        "icosa-gothic": 600,
-        "icosidodec-gothic": 600,
-        "truncoct-girih": 600,
-        "dodeca-gothic": 600,
-        "truncoct-islamic": 600
+        "dodeca-baroque": 320,
+        "icosa-gothic": 320,
+        "icosidodec-gothic": 320,
+        "truncoct-girih": 320,
+        "dodeca-gothic": 320,
+        "truncoct-islamic": 320
       },
       "generated_order": [
         "icosa-gothic",

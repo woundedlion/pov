@@ -148,13 +148,8 @@ public:
       static_cast<size_t>(EVENT_CAP) * sizeof(Animation::BranchEvent) +
       alignof(Animation::BranchEvent);
 
-  /// Interpolation used when a preset departs.
-  static constexpr Segue::Preset::Lerp DEPARTURE{192};
-
   /// Preset identities, indexed by preset number.
-  static constexpr std::array<std::string_view, 9> PRESET_IDS{
-      {"storm", "relay", "tendrils", "cesaro", "meander", "vicsek", "romanesco",
-       "lichtenberg", "mycelium"}};
+  static constexpr std::array<std::string_view, 1> PRESET_IDS{{"storm"}};
 
   /// Controls for the Storm preset.
   static constexpr Params STORM_PARAMS{
@@ -616,16 +611,8 @@ public:
   };
 
   /// Authored parameter rows and their departures.
-  static constexpr std::array<PresetEntry<Params>, 9> PRESETS{{
-      {STORM_PARAMS, DEPARTURE},
-      {RELAY_PARAMS, DEPARTURE},
-      {TENDRILS_PARAMS, DEPARTURE},
-      {CESARO_PARAMS, DEPARTURE},
-      {MEANDER_PARAMS, DEPARTURE},
-      {VICSEK_PARAMS, DEPARTURE},
-      {ROMANESCO_PARAMS, DEPARTURE},
-      {LICHTENBERG_PARAMS, DEPARTURE},
-      {MYCELIUM_PARAMS, DEPARTURE},
+  static constexpr std::array<PresetEntry<Params>, 1> PRESETS{{
+      {STORM_PARAMS, Segue::Preset::Snap{}},
   }};
   static_assert(PRESET_IDS.size() == PRESETS.size());
 
