@@ -2939,9 +2939,8 @@ private:
       math::Vector end_pos, end_heading;
       uint32_t end_q8 = launch.start_q8;
       uint8_t main_last_run = 0u;
-      const uint8_t main_end_joins = launch.can_apical_split
-                                         ? params.branches
-                                         : (launch.is_relay_leader ? 1u : 0u);
+      const uint8_t main_end_joins =
+          apical_join_need(launch.can_apical_split, launch.is_relay_leader);
       const uint16_t slot = write_planned_block(
           p, end_p, launch.start_q8, serial, launch.generation, launch.energy,
           launch.speed_scale, launch.root_hue, launch.chirality,
