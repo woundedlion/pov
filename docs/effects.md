@@ -664,6 +664,8 @@ A forward-plotted weave follows the edge midpoints of a selectable Platonic, Arc
 
 A spherical forest grows from seeded roots. Branches fork into new generations, bend through a noise field, and fade as they age. Plot draws individual anti-aliased paths. Scan rasterizes signed-distance strokes and joins neighboring branch segments. ForkFest is available in the simulator and firmware builds.
 
+See the [branching parameter guide](branching.md) for examples of endpoint splits, side forks, fractal detail and stroke width.
+
 **Presets**: Storm, Relay, Tendrils, Cesaro, Meander, Vicsek, Romanesco, Lichtenberg, Mycelium
 
 **Parameters**: Growth Mode, Root Layout, Seeds, Depth, Branches, Angle, Skew, Spiral, Span Arc, Fork Scale, Vel Scale, Ang Jitter, Span Jitter, Prune, Mid Mode, Mid Lvls, Fork Depth, Mid Disp, Roughness, Mid Fork, Mid Bias, Leader, Tropism, Speed, Spawn Rate, Max Tips, Fade Curve, Fade Dur, Fork TTL, Noise Type, Steer Mode, Anim Noise, Flow Wind, Noise Freq, Warp, Evolution, Octaves, Lacunar, Gain, Inertia, Color Mode, Palette, Stroke, Width, Taper, Glow

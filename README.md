@@ -805,6 +805,8 @@ writes atomically. A refusal returns a `ParamSetResult` and commits no writes.
 | `drawFrame()` | Advance one frame and copy pixels to the output buffer |
 | `setPresentationInterval(t0, t1)` → `bool` | Set the effect-relative presentation interval in integer microseconds for subsequent draws. Returns whether a live effect accepted the interval. |
 | `setTemporalSampling(enabled)` | Select column-time temporal sampling when enabled, or a flat frame surface when disabled. Sets module-wide sampling state; the engine defaults to enabled |
+| `setBranchingParams(params, regrow)` → `ParamSetResult` | Apply the branching workbench record, including the 32-bit seed, to `ForkFest` and pause preset animation. Pass `true` for `regrow` to restart growth. |
+| `getBranchingStats()` | Read current branch growth statistics. Returns `null` outside `ForkFest`. |
 | `ShaderChainBindings.setShaderChain(entries)` → `{status, code, entryIndex}` | Program the loaded `ShaderChain` effect with an ordered `[{instance, operator}]` array — the chain's shape and nothing else, no values and no family tags. The result is a plain JS object whose primary `status` is a `Module.ChainStatus` enum member (`OK` on commit). `code` is its compatibility string (`"APPLIED"` on commit, otherwise the refusal name), with `entryIndex` naming the offending entry and `-1` a whole-chain refusal. `APPLIED` has already rebuilt the parameter definitions (named `instance.field-id`) and bumped `getParamGeneration()` by the time it returns, so the caller applies preset values by name straight after. A refusal commits no program, definition, generation, or instance-state changes; side effects of caller accessors during payload cloning are not rolled back |
 | `ShaderChainBindings.setShaderChainParameters(entries)` → `ParamSetResult` | Atomically apply `[{name, value}]` after final-state validation. Returns `APPLIED`, or `MALFORMED_PAYLOAD`, `TOO_LONG`, `NO_EFFECT`, `UNKNOWN_PARAM`, `READONLY`, `NON_FINITE`, or `INADMISSIBLE`; a refusal commits no values |
 | `ShaderChainBindings.setShaderChainTransitionParameters(entries)` → `ParamSetResult` | Apply named preview writes with numeric values or explicit blends. |
@@ -1056,11 +1058,11 @@ Switching presets does a full WASM reset: `setResolution(w, h)` updates the acti
 
 ### 7.11 Standalone Design Tools (`daydream/tools/`)
 
-Each tool is a standalone HTML page. All but `palettes.html`, which draws on 2D canvas contexts, render with Three.js. The tools that model engine facilities — `shader.html` through the authoring-only `ShaderChain` effect, `solids.html` through `MeshOps`, `palettes.html` through `PaletteOps`, and `branching.html` through `BranchGrowthSession` — load the engine's WASM build so their math stays identical to the C++, and they hard-require it: a failed module load raises a fatal banner instead of falling back. `lissajous.html` and `mobius.html` implement their geometry math directly in JavaScript.
+Each tool is a standalone HTML page. The shader and branching workbenches share the simulator's Three.js view and display pixels rendered by the WASM engine through `ShaderChain` and `ForkFest`, respectively. The solids tool uses `MeshOps` with Three.js and the palette tool uses `PaletteOps` with 2D canvases. All four require the WASM module and display a fatal banner if it fails to load. `lissajous.html` and `mobius.html` implement their geometry math in JavaScript and render with Three.js.
 
 | Tool | What it does |
 |---|---|
-| `branching.html` | Simulates seeded fractal and lightning branching on the sphere, with 4D noise-field comparison, curated presets, and parameter-record export. |
+| `branching.html` | Tunes seeded growth, compares noise fields and exports C++ presets. Preview fine Plot lines or tapered Scan strokes with the shared display controls. See the [branching parameter guide](https://github.com/woundedlion/pov/blob/master/docs/branching.md). |
 | `lissajous.html` | Designs spherical Lissajous curves with live frequency / phase sliders; outputs a C++ `LissajousParams` initializer for the engine's Lissajous effects (`Fishbowl`, `Comets`). |
 | `mobius.html` | Visualizes Möbius transformations on the sphere through a stereographic projection that follows the engine's convention; lets you sweep the four complex coefficients, see the warp on a latitude-longitude grid, and copy a C++ `MobiusParams` initializer. |
 | `palettes.html` | Tunes `ProceduralPalette` cosine coefficients and versioned `GenerativePalette` recipes, exports complete canonical C++ recipes, renders engine-returned LUTs on 2D canvas contexts, and reports compile status and normalization adjustments inline. |
@@ -1999,6 +2001,7 @@ selected `tests/` files, which the exhaustive check exempts.
 │   ├── docs_check_types.py  Shared documentation parser records
 │   └── docs_check_markdown.py  Markdown fences, visible text, anchors and links
 ├── docs/                       Engine references, design contracts, profiles and screenshots
+│   ├── branching.md                   ForkFest parameters, strokes and workbench controls
 │   ├── doxygen-custom.css             API reference theme overrides
 │   ├── doxygen-theme.cfg              API reference theme configuration
 │   ├── dreamballs_orbit_bound.md      DreamBalls orbit-bound derivation
@@ -2176,9 +2179,9 @@ for module ownership and local validation commands.
 │       │   ├── branching_noise.js Noise mode metadata and seeded sampling helpers
 │       │   ├── branching_page.js Page module for tools/branching.html
 │       │   ├── branching_params.js Parameter ranges, defaults, and authored presets
-│       │   ├── branching_phantasm.js Offscreen Phantasm preview and display
-│       │   ├── branching_scene.js Branch and tip rendering with scene controls
-│       │   └── branching_sim.js WASM simulation adapter and branch geometry views
+│       │   ├── branching_phantasm.js Legacy offscreen preview in this pinned snapshot
+│       │   ├── branching_scene.js Preview setup and view controls
+│       │   └── branching_sim.js WASM adapter for branching controls
 │       ├── lissajous/          Lissajous curve tool
 │       │   ├── lissajous_math.js Lissajous curves, rational-ratio matching, closing domain, and C++ export
 │       │   └── lissajous_page.js Page module for tools/lissajous.html
