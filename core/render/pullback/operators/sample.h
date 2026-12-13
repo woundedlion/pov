@@ -488,13 +488,9 @@ inline float projected_noise_field(const PlaneSample &input,
                                    const Source::NoiseSourceParams &params,
                                    math::NoiseBasis basis,
                                    const PreparedNoiseSource &prepared) {
-  if (!math::noise_plane_in_domain(input.coords))
-    return 0.0f;
-  return Pattern::noise_contour(
-      *prepared.noise, basis,
-      math::noise_projected_coordinate(input.coords, params.noise_scale,
-                                       prepared.loop_offset),
-      params.noise_contrast);
+  return Pattern::plane_noise_contour(*prepared.noise, basis, input.coords,
+                                      params.noise_scale, prepared.loop_offset,
+                                      params.noise_contrast);
 }
 
 /** @brief PLANE→FIELD crossing: the projected-plane noise contour source. */

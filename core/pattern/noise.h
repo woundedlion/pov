@@ -29,6 +29,25 @@ HS_O3_FN inline float noise_contour(const FastNoiseLite &noise,
   return sample * (1.0f + contrast) / (1.0f + contrast * fabsf(sample));
 }
 
+/** @brief Projected octave contour with a bounded plane domain.
+ * @param noise Configured generator.
+ * @param basis Octave formula.
+ * @param coords Projected plane coordinates.
+ * @param scale Spatial scale.
+ * @param loop_offset Prepared noise-loop point.
+ * @param contrast Nonnegative sharpening.
+ * @return Signed contour sample, or zero outside the plane domain. */
+__attribute__((always_inline)) inline float
+plane_noise_contour(const FastNoiseLite &noise, math::NoiseBasis basis,
+                    const math::Complex &coords, float scale,
+                    const math::Vector &loop_offset, float contrast) {
+  if (!math::noise_plane_in_domain(coords))
+    return 0.0f;
+  return noise_contour(
+      noise, basis,
+      math::noise_projected_coordinate(coords, scale, loop_offset), contrast);
+}
+
 /** @brief Sphere noise with explicit formula selection and an owned generator. */
 struct SphereNoise {
   using Coordinate = SphereDirection; ///< Admitted unit direction.
@@ -201,13 +220,10 @@ struct PlaneNoise {
    * @param prepared Immutable generator and controls.
    * @return Signed contour sample. */
   static float sample(const Coordinate &coordinate, const Prepared &prepared) {
-    if (!math::noise_plane_in_domain(coordinate.value))
-      return 0.0f;
-    return noise_contour(prepared.noise, prepared.basis,
-                         math::noise_projected_coordinate(
-                             coordinate.value, prepared.params.noise_scale,
-                             prepared.loop_offset),
-                         prepared.params.noise_contrast);
+    return plane_noise_contour(prepared.noise, prepared.basis, coordinate.value,
+                               prepared.params.noise_scale,
+                               prepared.loop_offset,
+                               prepared.params.noise_contrast);
   }
 };
 

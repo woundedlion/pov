@@ -51,14 +51,10 @@ struct ConfiguredProjectedNoise
    * @return Signed source value. */
   static float sample(const PlaneSample &input, const FrameState &frame,
                       const Prepared &prepared) {
-    if (!math::noise_plane_in_domain(input.coords))
-      return 0.0f;
-    return Pattern::noise_contour(
+    return Pattern::plane_noise_contour(
         State::noise(frame),
-        static_cast<math::NoiseBasis>(State::params(frame).basis),
-        math::noise_projected_coordinate(input.coords,
-                                         State::noise_scale(frame), prepared),
-        State::noise_contrast(frame));
+        static_cast<math::NoiseBasis>(State::params(frame).basis), input.coords,
+        State::noise_scale(frame), prepared, State::noise_contrast(frame));
   }
 };
 
