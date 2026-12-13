@@ -55,7 +55,7 @@ inline void test_tangent_integer_controls() {
       {"colorize", "colorize.generated-palette.v4"}};
   HS_EXPECT_EQ(effect.set_chain(CHAIN).code, In::ChainStatus::OK);
   for (const char *id : {"field.term-1-l", "field.term-1-m"}) {
-    const auto *parameter = require_param(effect, id);
+    const auto *parameter = hs_test::required_param(effect, id);
     if (!parameter)
       continue;
     HS_EXPECT_TRUE(parameter->is_enum());
@@ -63,7 +63,7 @@ inline void test_tangent_integer_controls() {
     HS_EXPECT_EQ(std::string_view(parameter->options[0]), "zero");
     HS_EXPECT_EQ(std::string_view(parameter->options[8]), "eight");
   }
-  const auto *order = require_param(effect, "wave.order");
+  const auto *order = hs_test::required_param(effect, "wave.order");
   if (order) {
     HS_EXPECT_EQ(order->option_count, 7);
     HS_EXPECT_EQ(std::string_view(order->options[0]), "one");

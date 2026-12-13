@@ -321,6 +321,7 @@ inline void test_ring_collapsed_endpoints_sample_axis_point() {
     Fragments grid;
     grid.bind(plot_arena(), W + 2);
     Plot::Ring::sample<W, H>(grid, Render::Ring(b, radius, 0.8f));
+    HS_EXPECT_EQ(counted.size(), size_t{17});
     HS_EXPECT_GT(grid.size(), size_t{1});
     for (const Fragments *points : {&counted, &grid})
       for (const Fragment &f : *points) {

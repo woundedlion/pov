@@ -91,18 +91,10 @@ inline const In::OperatorDescriptor *require_operator(std::string_view id) {
   return op;
 }
 
-/** @brief Requires a registered parameter before reading its value. */
-template <typename FX>
-inline const ParamDef *require_param(const FX &effect, const char *name) {
-  const auto *param = effect.getParameters().find(name);
-  HS_EXPECT_TRUE(param != nullptr);
-  return param;
-}
-
 /** @brief Reads a required requested value, returning NaN on a missing parameter. */
 template <typename FX>
 inline float requested_param(const FX &effect, const char *name) {
-  const auto *param = require_param(effect, name);
+  const auto *param = hs_test::required_param(effect, name);
   return param ? param->get_requested()
                : std::numeric_limits<float>::quiet_NaN();
 }

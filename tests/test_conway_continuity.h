@@ -197,10 +197,8 @@ inline void test_bookend_angle_pin() {
     return;
 
   using FX = HankinSolids<96, 20>;
-  // Angle two frames before the end of the one-cycle cosine sweep to pi/2.
-  const float near_end =
-      0.25f * math::PI_F *
-      (1.0f - std::cos(2.0f * math::TWO_PI_F / FX::HANKIN_SWEEP_FRAMES));
+  const float near_end = conway_soak_tests::HankinWalkProbe::sweep_angle(
+      fx, FX::HANKIN_SWEEP_FRAMES - 2);
   std::vector<float> a;
   int pin = -1;
   for (int f = 0; f < FX::FULL_CYCLE_FRAMES + ConwayGraph::SWEEP_FRAMES; ++f) {

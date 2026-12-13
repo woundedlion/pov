@@ -47,9 +47,9 @@ void run_effect_case_islamicstars_playback_motion_is_seam_free() {
 void run_effect_case_islamicstars_cases() {
   HS_RUN(run_case, test_islamicstars_seed_sprite_fade_in);
   HS_RUN(run_case, test_islamicstars_opacity_shades_at_column_time);
-  HS_RUN(run_case, test_islamicstars_ripple_motion_is_seam_free);
-  HS_RUN(run_case, test_islamicstars_seam_copies_are_one_polygon);
-  HS_RUN(run_case, test_islamicstars_playback_motion_is_seam_free);
+  run_effect_case_islamicstars_ripple_motion_is_seam_free();
+  run_effect_case_islamicstars_seam_copies_are_one_polygon();
+  run_effect_case_islamicstars_playback_motion_is_seam_free();
   HS_RUN(run_case, test_islamicstars_build_legs_hand_their_path);
   HS_RUN(run_case, test_islamicstars_opacity_history);
   HS_RUN(run_case, test_islamicstars_burst_size_is_snapshotted_per_spawn);

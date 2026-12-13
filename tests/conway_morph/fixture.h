@@ -26,9 +26,9 @@ inline uint8_t morph_bank_buf[64 * 1024];    /**< Baked palette LUT arena. */
 
 /** @brief Production recipe leg timings and builders. */
 struct RecipeLegLengths : Animation::RecipeBuild<RecipeLegLengths, 1, 1> {
-  using Animation::RecipeBuild<RecipeLegLengths, 1, 1>::HANKIN_LEG_FRAMES;
   using Animation::RecipeBuild<RecipeLegLengths, 1, 1>::SWEEP_LEG_FRAMES;
   using Animation::RecipeBuild<RecipeLegLengths, 1, 1>::RELAX_LEG_FRAMES;
+  using Animation::RecipeBuild<RecipeLegLengths, 1, 1>::leg_frames;
   using Animation::RecipeBuild<RecipeLegLengths, 1, 1>::clean_endpoint;
   using Animation::RecipeBuild<RecipeLegLengths, 1, 1>::make_build_leg;
 };

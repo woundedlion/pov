@@ -393,6 +393,23 @@ struct AffineFallbackLatticeSpec : Pullback::Spec {
               B, Pullback::Color::BrightnessEnvelope::NONE>>>>;
 };
 
+/** @brief Composed effect over a general affine warp with a fallback lattice.
+ * @tparam W Canvas width.
+ * @tparam H Canvas height.
+ */
+template <int W, int H>
+struct AffineFallbackLatticeProbe
+    : Pullback::ComposedEffect<W, H, AffineFallbackLatticeProbe<W, H>,
+                               AffineFallbackLatticeSpec,
+                               Control::HookOwnership::INHERITED> {
+  /** @brief Stable identifiers exported for the probe presets. */
+  static constexpr std::array<std::string_view, 1> PRESET_IDS{"fallback"};
+  /** @brief Version of the serialized parameter schema. */
+  static constexpr uint32_t PARAMETER_SCHEMA_VERSION = 1;
+  /** @brief Frames spent on each preset before automatic selection. */
+  static constexpr uint16_t PRESET_DWELL_FRAMES = 600;
+};
+
 /** @brief Expects each slider in @p names registered, or each absent.
  * @param params Registered sliders.
  * @param names Slider names.
@@ -434,15 +451,28 @@ inline void test_composed_affine_form_sliders() {
       "Repeat Windings A", "Repeat Windings B", "Repeat Cells"};
   const std::initializer_list<const char *> SCALE_SHEAR = {
       "Affine Scale X", "Affine Scale Y", "Affine Shear"};
-  reset_globals();
-  AnalyticModulationProbe effect;
-  effect.init();
-  const ParamList &params = effect.getParameters();
-  expect_sliders(params, {"Planar Warp 1 Speed", "Affine Rotation Rate"}, true);
-  expect_sliders(params, TRANSLATION, true);
-  expect_sliders(params, SCALE_SHEAR, true);
-  expect_sliders(params, {"Fallback Lattice Period"}, false);
-  HS_EXPECT_EQ(params.size(), params.capacity());
+  {
+    reset_globals();
+    AnalyticModulationProbe effect;
+    effect.init();
+    const ParamList &params = effect.getParameters();
+    expect_sliders(params, {"Planar Warp 1 Speed", "Affine Rotation Rate"},
+                   true);
+    expect_sliders(params, TRANSLATION, true);
+    expect_sliders(params, SCALE_SHEAR, true);
+    expect_sliders(params, {"Fallback Lattice Period"}, false);
+    HS_EXPECT_EQ(params.size(), params.capacity());
+  }
+
+  {
+    reset_globals();
+    AffineFallbackLatticeProbe<SMALL_W, SMALL_H> probe;
+    probe.init();
+    const ParamList &fallback_params = probe.getParameters();
+    expect_sliders(fallback_params, {"Fallback Lattice Period", "Repeat Cells"},
+                   true);
+    HS_EXPECT_EQ(fallback_params.size(), fallback_params.capacity());
+  }
 }
 
 /** @brief Pipeline containing repeated independently keyed stages. */

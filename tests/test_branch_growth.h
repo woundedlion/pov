@@ -151,7 +151,7 @@ inline void test_octahedral_round_trip() {
     HS_EXPECT_NEAR(d.length(), 1.0f, 1e-4f);
   }
   // 16-bit octahedral cell width < 2e-4 rad.
-  HS_EXPECT_TRUE(max_err < 2e-4f);
+  HS_EXPECT_LT(max_err, 2e-4f);
 }
 
 /** @brief Event total order breaks ties identically by time, kind, serial, ordinal. */
@@ -463,7 +463,7 @@ inline void test_steered_frame_rate_invariance() {
     return;
   const float arc_err =
       acosf(hs::clamp(math::dot(tip16->pos, tip32->pos), -1.0f, 1.0f));
-  HS_EXPECT_TRUE(arc_err < 0.05f);
+  HS_EXPECT_LT(arc_err, 0.05f);
   HS_EXPECT_NEAR(tip16->arc_since_split, tip32->arc_since_split, 0.03f);
 }
 
@@ -814,7 +814,7 @@ inline void test_scan_metadata_invariants() {
         if (rh.is_dead() || rh.node_count == 0u)
           continue;
         const BranchScanGroupRecord &grp = o.sim->scan_group_record(*b, r);
-        HS_EXPECT_TRUE(grp.phi_min_i16 <= grp.phi_max_i16);
+        HS_EXPECT_LE(grp.phi_min_i16, grp.phi_max_i16);
         const math::Vector cap_axis =
             Animation::branch_decode_octahedral(grp.cap_oct_x, grp.cap_oct_y);
         const float cap_rad =
@@ -831,15 +831,15 @@ inline void test_scan_metadata_invariants() {
         if (have_join) {
           const float jd =
               acosf(hs::clamp(math::dot(cap_axis, join_p), -1.0f, 1.0f));
-          HS_EXPECT_TRUE(jd <= cap_rad);
+          HS_EXPECT_LE(jd, cap_rad);
         }
         for (uint8_t k = 0u; k < rh.node_count; ++k) {
           const BranchScanNode sn = o.sim->read_scan_node(*b, r, k);
-          HS_EXPECT_TRUE(sn.lat_i16 >= grp.phi_min_i16 - 2);
-          HS_EXPECT_TRUE(sn.lat_i16 <= grp.phi_max_i16 + 2);
+          HS_EXPECT_GE(sn.lat_i16, grp.phi_min_i16 - 2);
+          HS_EXPECT_LE(sn.lat_i16, grp.phi_max_i16 + 2);
           const float d =
               acosf(hs::clamp(math::dot(cap_axis, sn.base.pos()), -1.0f, 1.0f));
-          HS_EXPECT_TRUE(d <= cap_rad);
+          HS_EXPECT_LE(d, cap_rad);
           checked_group = true;
         }
         const BranchJoinedEntry *je = o.sim->scan_joined_entries(*b, r);
@@ -1462,9 +1462,6 @@ inline void test_fractional_clock() {
       sim.advance(16.0f / steps);
     HS_EXPECT_EQ(sim.frame_end_q8(), 16u * BRANCH_TIME_SCALE);
   }
-  sim.regrow(p);
-  sim.advance(0.25f / BRANCH_TIME_SCALE);
-  HS_EXPECT_EQ(sim.frame_end_q8(), 0u);
   sim.regrow(p);
   sim.advance(0.25f / BRANCH_TIME_SCALE);
   HS_EXPECT_EQ(sim.frame_end_q8(), 0u);

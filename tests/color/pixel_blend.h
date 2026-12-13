@@ -91,7 +91,6 @@ inline void test_lerp16_zero_base_matches_division() {
 
 /**
  * @brief Verifies every interpolated channel lies within the endpoint envelope.
- * @details One LSB of rounding slack below the minimum.
  */
 inline void test_lerp16_bounded() {
   Pixel a(123, 45678, 60000);
@@ -99,11 +98,11 @@ inline void test_lerp16_bounded() {
   for (uint32_t f = 0; f <= 65535; f += 4095) {
     Pixel m = a.lerp16(b, static_cast<uint16_t>(f));
     HS_EXPECT_LE(m.r, static_cast<uint16_t>(std::max(a.r, b.r)));
-    HS_EXPECT_GE(m.r + 1, static_cast<uint16_t>(std::min(a.r, b.r)));
+    HS_EXPECT_GE(m.r, static_cast<uint16_t>(std::min(a.r, b.r)));
     HS_EXPECT_LE(m.g, static_cast<uint16_t>(std::max(a.g, b.g)));
-    HS_EXPECT_GE(m.g + 1, static_cast<uint16_t>(std::min(a.g, b.g)));
+    HS_EXPECT_GE(m.g, static_cast<uint16_t>(std::min(a.g, b.g)));
     HS_EXPECT_LE(m.b, static_cast<uint16_t>(std::max(a.b, b.b)));
-    HS_EXPECT_GE(m.b + 1, static_cast<uint16_t>(std::min(a.b, b.b)));
+    HS_EXPECT_GE(m.b, static_cast<uint16_t>(std::min(a.b, b.b)));
   }
 }
 

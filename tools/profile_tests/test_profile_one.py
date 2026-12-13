@@ -115,7 +115,7 @@ class ProfileSweepTests(unittest.TestCase):
             target = Path(directory) / playlist
             target.parent.mkdir(parents=True)
             target.write_text((REPO / playlist).read_text(encoding="utf-8")
-                              + "show(OverrideFixture, 10)\\n", encoding="utf-8")
+                              + "show(OverrideFixture, 10)\n", encoding="utf-8")
             result = subprocess.run(
                 ["bash", (REPO / "tools/profile_sweep.sh").as_posix(), "check"],
                 env=dict(isolated_env(), HS_PROFILE_TREE=Path(directory).as_posix()),

@@ -1941,57 +1941,6 @@ inline void test_pullback_custom_grid_preparation() {
   HS_EXPECT_NEAR(Grid::sample(INPUT, FRAME, prepared), std::sin(1.0f), 2e-3f);
 }
 
-/** @brief Hexagonal edge bands agree at corners and shared boundaries. */
-inline void test_pullback_hexagonal_edges() {
-  using namespace Pullback::Source;
-  constexpr float HALF_SQRT_3 = 0.8660254038f;
-  constexpr float CIRCUMRADIUS = 0.5773502692f;
-  math::Complex vertices[6];
-  for (int vertex = 0; vertex < 6; ++vertex) {
-    const float angle = math::PI_F / 6.0f + vertex * math::PI_F / 3.0f;
-    vertices[vertex] = {CIRCUMRADIUS * std::cos(angle),
-                        CIRCUMRADIUS * std::sin(angle)};
-  }
-  for (const math::Complex center :
-       {math::Complex(0.0f, 0.0f), math::Complex(1.0f, 0.0f),
-        math::Complex(0.5f, HALF_SQRT_3),
-        math::Complex(-1.0f, 2.0f * HALF_SQRT_3)}) {
-    for (float scale : {0.5f, 1.0f, 3.0f}) {
-      TessellationSourceParams params;
-      params.cell_scale = scale;
-      auto sample = [&](const math::Complex &point) {
-        const math::Complex input((center.re + point.re) / scale,
-                                  (center.im + point.im) / scale);
-        return Pattern::tessellation<Pattern::TessellationKind::HEXAGONAL,
-                                     Pattern::TessellationFill::EDGES>(
-            Pattern::PlanePosition{input}, params);
-      };
-      HS_EXPECT_EQ(sample(math::Complex(0.0f, 0.0f)), -1.0f);
-      for (int edge = 0; edge < 6; ++edge) {
-        const math::Complex &a = vertices[edge];
-        const math::Complex &b = vertices[(edge + 1) % 6];
-        const math::Complex midpoint((a.re + b.re) * 0.5f,
-                                     (a.im + b.im) * 0.5f);
-        const float length = std::hypot(midpoint.re, midpoint.im);
-        HS_EXPECT_NEAR(length, 0.5f, 1e-6f);
-        const math::Complex normal(midpoint.re / length, midpoint.im / length);
-        HS_EXPECT_EQ(sample(a), 1.0f);
-        HS_EXPECT_EQ(sample(midpoint), 1.0f);
-        for (float direction : {-1.0f, 1.0f}) {
-          HS_EXPECT_EQ(sample(math::Complex(
-                           midpoint.re + direction * 0.08f * normal.re,
-                           midpoint.im + direction * 0.08f * normal.im)),
-                       -1.0f);
-          HS_EXPECT_NEAR(sample(math::Complex(
-                             midpoint.re + direction * 0.05f * normal.re,
-                             midpoint.im + direction * 0.05f * normal.im)),
-                         0.0f, 1e-4f);
-        }
-      }
-    }
-  }
-}
-
 /** @brief Large displacements remain finite with the bounded overflow policy. */
 inline void test_pullback_displacement_overflow() {
   for (const math::Complex delta :

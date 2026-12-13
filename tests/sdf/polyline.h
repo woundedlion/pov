@@ -213,6 +213,181 @@ inline void test_polyline_clip_planes_and_miss_lower_bound() {
                                 static_cast<float>(math::FAST_ACOS_MAX_ERROR));
 }
 
+/** @brief Multi-member Polyline miss clearance bounds true distance across cap-cull, plane, endpoint and clip paths. */
+inline void test_polyline_multi_member_miss_clearance_lower_bound() {
+  int total_misses = 0;
+  int cap_cull_misses = 0;
+  int plane_bound_misses = 0;
+  int endpoint_bound_misses = 0;
+  int clip_misses = 0;
+
+  const auto check_polyline = [&](const SDF::PolylineMember *mems,
+                                  size_t count) {
+    SDF::Polyline<8> poly;
+    poly.finalize(mems, count);
+
+    const auto check_probe = [&](const math::Vector &p) {
+      SDF::DistanceResult res{};
+      float cov = -1.0f;
+      poly.template distance_and_coverage<false, true>(p, res, cov);
+      if (res.aux >= 0.0f)
+        return;
+
+      ++total_misses;
+      HS_EXPECT_GE(res.dist, 0.0f);
+      HS_EXPECT_EQ(cov, 0.0f);
+
+      float min_dist = SDF::FAR_SENTINEL;
+      bool all_cap_culled = true;
+      bool hit_plane_bound = false;
+      bool hit_endpoint_bound = false;
+      bool hit_clip_only = false;
+      for (size_t i = 0; i < count; ++i) {
+        const SDF::PolylineMember &m = mems[i];
+        if (m.weight <= 0.0f)
+          continue;
+
+        if (math::dot(p, m.line.mid) >= m.line.cap.cos_radius) {
+          all_cap_culled = false;
+          if (math::dot(p, m.line.edge_a) >= 0.0f &&
+              math::dot(p, m.line.edge_b) >= 0.0f) {
+            if (fabsf(math::dot(p, m.line.n)) >= m.line.thickness)
+              hit_plane_bound = true;
+          } else {
+            const float dot_end =
+                fmaxf(math::dot(p, m.line.a), math::dot(p, m.line.b));
+            if (dot_end < 1.0f - 0.5f * m.line.thickness * m.line.thickness)
+              hit_endpoint_bound = true;
+          }
+        }
+
+        SDF::DistanceResult lr{};
+        m.line.template distance<false>(p, lr);
+        float member_dist = fmaxf(0.0f, lr.dist);
+        float clip_dist = 0.0f;
+        for (uint8_t c = 0u; c < m.clip_count; ++c) {
+          const float dp = math::dot(p, m.clip_n[c]);
+          if (dp < 0.0f)
+            clip_dist = fmaxf(clip_dist, asinf(fminf(-dp, 1.0f)));
+        }
+        if (lr.dist < 0.0f && clip_dist > 0.0f)
+          hit_clip_only = true;
+        member_dist = fmaxf(member_dist, clip_dist);
+        if (member_dist < min_dist)
+          min_dist = member_dist;
+      }
+
+      HS_EXPECT_LE(res.dist,
+                   min_dist + static_cast<float>(math::FAST_ACOS_MAX_ERROR));
+      if (all_cap_culled)
+        ++cap_cull_misses;
+      if (hit_plane_bound)
+        ++plane_bound_misses;
+      if (hit_endpoint_bound)
+        ++endpoint_bound_misses;
+      if (hit_clip_only)
+        ++clip_misses;
+    };
+
+    check_probe(math::Vector(0.0f, 1.0f, 0.0f));
+    check_probe(math::Vector(0.0f, -1.0f, 0.0f));
+    for (float phi : {0.01f, 0.04f, 0.10f, math::PI_F - 0.10f,
+                      math::PI_F - 0.04f, math::PI_F - 0.01f}) {
+      for (int ix = 0; ix < 24; ++ix) {
+        const float theta = (static_cast<float>(ix) / 24.0f) * math::TWO_PI_F;
+        check_probe(math::Vector(sinf(phi) * cosf(theta), cosf(phi),
+                                 sinf(phi) * sinf(theta)));
+      }
+    }
+    for (int iy = 1; iy < 24; ++iy) {
+      const float phi = (static_cast<float>(iy) / 24.0f) * math::PI_F;
+      for (int ix = 0; ix < 36; ++ix) {
+        const float theta = (static_cast<float>(ix) / 36.0f) * math::TWO_PI_F;
+        check_probe(math::Vector(sinf(phi) * cosf(theta), cosf(phi),
+                                 sinf(phi) * sinf(theta)));
+      }
+    }
+  };
+
+  {
+    SDF::PolylineMember mems[4]{};
+    mems[0].line =
+        SDF::Line(math::Vector(1.0f, 0.05f, 0.0f).normalized(),
+                  math::Vector(0.75f, 0.35f, 0.55f).normalized(), 0.07f);
+    mems[0].weight = 1.0f;
+    mems[1].line =
+        SDF::Line(math::Vector(-0.6f, -0.5f, 0.6f).normalized(),
+                  math::Vector(-0.2f, -0.75f, -0.6f).normalized(), 0.09f);
+    mems[1].weight = 0.45f;
+    mems[2].line =
+        SDF::Line(math::Vector(0.3f, 0.75f, 0.55f).normalized(),
+                  math::Vector(-0.25f, 0.8f, 0.52f).normalized(), 0.11f);
+    mems[2].weight = 0.8f;
+    mems[2].clip_n[0] = math::Vector(0.0f, 0.0f, 1.0f);
+    mems[2].clip_count = 1u;
+    mems[2].clip_inclusive = 1u;
+    mems[3].line =
+        SDF::Line(math::Vector(0.0f, 1.0f, 0.0f),
+                  math::Vector(0.3f, 0.95f, 0.0f).normalized(), 0.12f);
+    mems[3].weight = 0.0f;
+    check_polyline(mems, 4u);
+  }
+
+  {
+    SDF::PolylineMember mems[5]{};
+    mems[0].line =
+        SDF::Line(math::Vector(0.25f, 0.96f, 0.05f).normalized(),
+                  math::Vector(-0.2f, 0.96f, 0.18f).normalized(), 0.06f);
+    mems[0].weight = 0.9f;
+    mems[1].line =
+        SDF::Line(math::Vector(0.15f, -0.97f, -0.18f).normalized(),
+                  math::Vector(-0.22f, -0.96f, 0.14f).normalized(), 0.08f);
+    mems[1].weight = 0.6f;
+    mems[2].line =
+        SDF::Line(math::Vector(0.85f, 0.1f, -0.5f).normalized(),
+                  math::Vector(0.85f, 0.1f, 0.5f).normalized(), 0.10f);
+    mems[2].weight = 1.0f;
+    mems[2].clip_n[0] = math::Vector(0.0f, 0.0f, 1.0f);
+    mems[2].clip_count = 1u;
+    mems[2].clip_inclusive = 0u;
+    mems[3].line =
+        SDF::Line(math::Vector(-0.85f, 0.3f, -0.4f).normalized(),
+                  math::Vector(-0.55f, -0.25f, -0.78f).normalized(), 0.05f);
+    mems[3].weight = 0.35f;
+    mems[4].line =
+        SDF::Line(math::Vector(0.1f, 0.2f, -0.97f).normalized(),
+                  math::Vector(0.22f, 0.25f, -0.94f).normalized(), 0.12f);
+    mems[4].weight = 0.75f;
+    check_polyline(mems, 5u);
+  }
+
+  {
+    SDF::PolylineMember mems[3]{};
+    mems[0].line =
+        SDF::Line(math::Vector(0.9f, 0.2f, 0.35f).normalized(),
+                  math::Vector(0.75f, 0.5f, 0.4f).normalized(), 0.06f);
+    mems[0].weight = 1.0f;
+    mems[1].line =
+        SDF::Line(math::Vector(0.8f, -0.2f, 0.55f).normalized(),
+                  math::Vector(0.95f, -0.1f, -0.28f).normalized(), 0.08f);
+    mems[1].weight = 0.5f;
+    mems[2].line =
+        SDF::Line(math::Vector(0.7f, 0.4f, -0.58f).normalized(),
+                  math::Vector(0.85f, 0.35f, 0.38f).normalized(), 0.09f);
+    mems[2].weight = 0.85f;
+    mems[2].clip_n[0] = math::Vector(0.0f, 1.0f, 0.0f);
+    mems[2].clip_count = 1u;
+    mems[2].clip_inclusive = 1u;
+    check_polyline(mems, 3u);
+  }
+
+  HS_EXPECT_GT(total_misses, 0);
+  HS_EXPECT_GT(cap_cull_misses, 0);
+  HS_EXPECT_GT(plane_bound_misses, 0);
+  HS_EXPECT_GT(endpoint_bound_misses, 0);
+  HS_EXPECT_GT(clip_misses, 0);
+}
+
 /** @brief Line::from_scan_stored matches fresh Line distance and bounds within stored quantization bounds. */
 inline void test_from_scan_stored_matches_fresh_line_bounds() {
   constexpr int SAMPLES = 24;

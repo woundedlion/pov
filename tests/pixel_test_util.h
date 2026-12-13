@@ -595,9 +595,9 @@ inline FrameErrorStats compare_buffers(std::span<const Pixel> reference,
  * @param bound Largest channel difference allowed.
  * @return Number of lit oracle pixels, so a vacuous comparison is visible.
  */
-inline int expect_frames_within(const char *label,
-                                const std::vector<Pixel> &actual,
-                                const std::vector<Pixel> &expected, int bound) {
+[[nodiscard]] inline int
+expect_frames_within(const char *label, const std::vector<Pixel> &actual,
+                     const std::vector<Pixel> &expected, int bound) {
   HS_CONTEXT(label);
   const FrameErrorStats stats = compare_buffers(expected, actual);
   HS_CONTEXT("first differing pixel", stats.first_different_pixel);

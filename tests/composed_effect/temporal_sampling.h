@@ -1272,19 +1272,34 @@ inline void check_temporal_roster_pixels(const char *name) {
   }
   history.capture(initial, persistent_arena);
   HS_EXPECT_TRUE(history.previous.palette != initial.palette);
-  if constexpr (FX::Params::template HAS<"modulation">) {
-    HS_EXPECT_TRUE(
-        history.previous.resources.template get<"modulation">().modulation !=
-        initial.resources.template get<"modulation">().modulation);
-    if constexpr (FX::HUE_ROTATION_LUT) {
-      if constexpr (std::is_same_v<FX, AlienCore<W, H>>)
-        HS_EXPECT_TRUE(initial.hue_rotation_lut == nullptr);
-      HS_EXPECT_EQ(history.previous.hue_rotation_lut == nullptr,
-                   initial.hue_rotation_lut == nullptr);
-      if (initial.hue_rotation_lut)
-        HS_EXPECT_TRUE(history.previous.hue_rotation_lut !=
-                       initial.hue_rotation_lut);
+  initial.params.visit([&]<typename Resource>(const auto &) {
+    if constexpr (Resource::KIND == Pullback::ResourceKind::MODULATION) {
+      if constexpr (Resource::Family::DYNAMIC ||
+                    Resource::Family::SOURCE !=
+                        Pattern::SourceKind::DISPLACEMENT) {
+        const auto *current_mod =
+            initial.resources.template get<Resource::KEY>().modulation;
+        const auto *retained_mod =
+            history.previous.resources.template get<Resource::KEY>().modulation;
+        HS_EXPECT_EQ(retained_mod == nullptr, current_mod == nullptr);
+        if (current_mod != nullptr && retained_mod != nullptr) {
+          HS_EXPECT_TRUE(retained_mod != current_mod);
+          if (current_mod->cube.active) {
+            HS_EXPECT_TRUE(retained_mod->cube.active);
+            HS_EXPECT_TRUE(retained_mod->cube.data != current_mod->cube.data);
+          }
+        }
+      }
     }
+  });
+  if constexpr (FX::HUE_ROTATION_LUT) {
+    if constexpr (std::is_same_v<FX, AlienCore<W, H>>)
+      HS_EXPECT_TRUE(initial.hue_rotation_lut == nullptr);
+    HS_EXPECT_EQ(history.previous.hue_rotation_lut == nullptr,
+                 initial.hue_rotation_lut == nullptr);
+    if (initial.hue_rotation_lut)
+      HS_EXPECT_TRUE(history.previous.hue_rotation_lut !=
+                     initial.hue_rotation_lut);
   }
 
   effect.set_clip(3, 17, 39, 83);

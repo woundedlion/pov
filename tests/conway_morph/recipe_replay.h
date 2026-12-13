@@ -145,11 +145,7 @@ inline ChainPeaks replay_build_chain(const char *name,
         steps[k].op == Solids::Op::KIS || steps[k].op == Solids::Op::DUAL;
     peaks.production_schedule &= !gated[k];
     leg_frames[k] = gated[k] ? 2 * REPLAY_GATE_HALF_FRAMES + 1
-                    : steps[k].op == Solids::Op::HANKIN
-                        ? RecipeLegLengths::HANKIN_LEG_FRAMES
-                    : steps[k].op == Solids::Op::RELAX
-                        ? RecipeLegLengths::RELAX_LEG_FRAMES
-                        : RecipeLegLengths::SWEEP_LEG_FRAMES;
+                             : RecipeLegLengths::leg_frames(steps[k].op);
   }
   peaks.legs = count;
   peaks.supported = supported;
