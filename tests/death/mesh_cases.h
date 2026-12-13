@@ -181,9 +181,8 @@ inline void case_mesh_state_set_borrowed_keyed_empty_topology() {
 
 /**
  * @brief Death case: face offsets that are not the counts' prefix sum must trap.
- * @details Mesh-borrow surface — the count and span checks pass on the endpoints
- *          alone, so an interior offset off the prefix sum would walk one face
- *          over another's indices. The audit walk catches it.
+ * @details A nonzero leading offset shifts the first face into the next
+ *          face's indices even when the total count matches the span.
  */
 inline void case_mesh_state_set_borrowed_offsets_not_prefix_sum() {
   death_set_borrowed({3, 3}, 6, {1, 3}); // prefix sum starts at 0

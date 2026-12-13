@@ -20,13 +20,18 @@ inline constexpr double LOCKED_PHASE_ERROR = 0.13;
 /** Mis-snap recovery bound, in columns; §9.1 budgets about 780. */
 inline constexpr uint64_t MIS_SNAP_RECOVERY_COLUMNS = 750;
 
+/** @brief Frame counter standing in for a display effect. */
 struct SimEffect {
-  uint64_t frames = 0;
+  uint64_t frames = 0; /**< Display advances since adoption. */
+  /** @brief Records one display advance. */
   void advance_display() { ++frames; }
 };
 
+/** @brief Tracks wake results and resets frame counts on adoption. */
 struct SimHandoff : pov::EffectHandoff<SimEffect> {
-  Wake last;
+  Wake last; /**< Most recent wake result. */
+  /** @param inputs Sync decisions for this wake.
+   * @return Handoff result after updating the simulated effect. */
   Wake apply_wake(const pov::WakeInputs &inputs) {
     last = pov::EffectHandoff<SimEffect>::apply_wake(inputs);
     if (last.adopted)
@@ -43,12 +48,12 @@ struct SimHandoff : pov::EffectHandoff<SimEffect> {
  *          probes.
  */
 struct SimBoard {
-  SyncBoard board;
-  SimHandoff handoff;
-  pov::SyncPulseGate sync_pulse;
-  pov::SubmitGate submit_gate;
-  SimEffect instance; /**< Address the foreground publishes when built. */
-  bool master = false;
+  SyncBoard board;               /**< Synchronization engine. */
+  SimHandoff handoff;            /**< Effect ownership across wakes. */
+  pov::SyncPulseGate sync_pulse; /**< Master pulse timing. */
+  pov::SubmitGate submit_gate;   /**< LED submission and retry state. */
+  SimEffect instance;   /**< Address the foreground publishes when built. */
+  bool master = false;  /**< Whether this board drives the sync wire. */
   int32_t ppm = 0;      /**< Crystal offset, parts per million. */
   uint64_t phase0 = 0;  /**< Local cycle-counter offset at g = 0. */
   double next_tick = 0; /**< Next flywheel wake, in global cycles. */
@@ -56,19 +61,20 @@ struct SimBoard {
   /** Masked edges latch into one delayed delivery per pin. */
   bool edge_latched = false;
   std::vector<std::pair<uint64_t, uint64_t>> masks; /**< [from, to) global. */
-  uint64_t drop_from = 0, drop_to = 0;              /**< Symbol drop window. */
+  /** First global cycle of the symbol drop window. */
+  uint64_t drop_from = 0, drop_to = 0; /**< Exclusive end cycle. */
   // Foreground model.
-  uint32_t seen_gen = 0;
-  uint32_t pending_pickup = 0;
-  int32_t pending_index = -1;
-  uint32_t pending_gen = 0;
-  uint64_t pending_ready_g = 0;
-  bool have_pending = false;
+  uint32_t seen_gen = 0;       /**< Last build generation picked up. */
+  uint32_t pending_pickup = 0; /**< Generation observed on the previous poll. */
+  int32_t pending_index = -1;  /**< Requested playlist index. */
+  uint32_t pending_gen = 0;    /**< Generation under construction. */
+  uint64_t pending_ready_g = 0;  /**< Earliest global publication cycle. */
+  bool have_pending = false;     /**< A build request has been picked up. */
   uint64_t init_delay = 1000000; /**< ~1.7 ms construction time. */
-  bool live = false;
-  int32_t live_index = -1;
-  uint64_t t = 0; /**< Frames shown: flips since this effect went live. */
-  uint64_t swap_g = 0;
+  bool live = false;       /**< Whether the handoff holds a live effect. */
+  int32_t live_index = -1; /**< Last adopted playlist index. */
+  uint64_t t = 0;       /**< Frames shown: flips since this effect went live. */
+  uint64_t swap_g = 0;  /**< Global cycle of the last adoption. */
   bool trapped = false; /**< Commit deadline missed (device would HS_CHECK). */
   uint32_t reject_every =
       0; /**< Reject every nth submission; zero disables faults. */
@@ -78,13 +84,14 @@ struct SimBoard {
       0; /**< Accepted black, column and retry frames. */
   uint64_t accepted_retries = 0; /**< Accepted RESUBMIT actions. */
   // Probes.
-  uint64_t flips = 0;
-  bool dark_now = true;
-  bool engine_dark = true; /**< The engine's own TickActions::dark. */
-  float envelope = 0.0f;
-  int32_t envelope_column = -1;
+  uint64_t flips = 0;           /**< Half-revolution flips since boot. */
+  bool dark_now = true;         /**< Dark output after the handoff. */
+  bool engine_dark = true;      /**< The engine's own TickActions::dark. */
+  float envelope = 0.0f;        /**< Most recent brightness multiplier. */
+  int32_t envelope_column = -1; /**< Column sampled for the envelope. */
 
-  /** @brief Reset foreground and probe state at a local reboot timestamp. */
+  /** @brief Reset foreground and probe state at a local reboot timestamp.
+   * @param local_now Board-local cycle count. */
   void reboot(uint32_t local_now) {
     board.seed(local_now, master);
     handoff.adopt(nullptr, 0);
@@ -130,11 +137,11 @@ struct SimBoard {
  */
 class Sim {
 public:
-  Config cfg;
-  std::deque<SimBoard> boards;
-  uint64_t g = 0;                            /**< Global time, cycles. */
+  Config cfg;                  /**< Shared protocol settings. */
+  std::deque<SimBoard> boards; /**< Master followed by downstream boards. */
+  uint64_t g = 0;              /**< Global time, cycles. */
   std::vector<std::pair<uint64_t, int>> emi; /**< (g, target), sorted. */
-  size_t emi_pos = 0;
+  size_t emi_pos = 0; /**< First undelivered edge index. */
 
   /** @brief Queues an EMI edge without replaying delivered edges.
    * @param at Global delivery time, not earlier than the current time.
@@ -284,6 +291,8 @@ public:
     return flywheel(boards[i].board).position(local_now(boards[i], g));
   }
 
+  /** @param i Board index.
+   * @return Fractional column phase wrapped to one revolution. */
   double board_phase(int i) const {
     const SimBoard &board = boards[i];
     const Flywheel &fly = flywheel(board.board);
@@ -317,6 +326,7 @@ public:
   }
 
 private:
+  /** @return Next board index and rounded global wake cycle. */
   std::pair<size_t, uint64_t> next_wake() const {
     size_t board = 0;
     double earliest = effective_tick(boards.front());
@@ -330,6 +340,9 @@ private:
     return {board, static_cast<uint64_t>(earliest + 0.5)};
   }
 
+  /** @brief Delivers due edges before ticking the selected board.
+   * @param bi Board index.
+   * @param tg Global wake cycle. */
   void step(size_t bi, uint64_t tg) {
     // Deliver EMI edges due before this wake (edge ISRs run on their own).
     while (emi_pos < emi.size() && emi[emi_pos].first <= tg) {
@@ -445,13 +458,18 @@ inline bool all_boards_live(Sim &s) {
   return true;
 }
 
-/** @brief Advances to a master column within the stable-sampling budget. */
+/** @brief Advances to a master column within the stable-sampling budget.
+ * @param sim Simulation to advance.
+ * @param column Target master column.
+ * @return Whether the master reached the column in time. */
 inline bool run_to_master_column(Sim &sim, int column) {
   return sim.run_until([column](Sim &s) { return s.board_pos(0) == column; },
                        1.1);
 }
 
-/** @brief Whether every simulated board has acquired lock. */
+/** @brief Whether every simulated board has acquired lock.
+ * @param sim Simulation to inspect.
+ * @return True if all flywheels are locked. */
 inline bool all_boards_locked(Sim &sim) {
   for (auto &board : sim.boards)
     if (lock(board.board) != LockState::LOCKED)
@@ -459,7 +477,9 @@ inline bool all_boards_locked(Sim &sim) {
   return true;
 }
 
-/** @brief Total censored, aborted and dropped master emissions. */
+/** @brief Total censored, aborted and dropped master emissions.
+ * @param telemetry Master counters.
+ * @return Number of lost emissions. */
 inline auto master_emit_losses(const Telemetry &telemetry) {
   return telemetry.emit_censored + telemetry.emit_aborted +
          telemetry.beacons_overrun_dropped + telemetry.boundary_bursts_dropped;
@@ -492,7 +512,8 @@ inline void expect_swaps_aligned(const Sim &sim, uint64_t tol = 3 * COL) {
   }
 }
 
-/** @brief Advances two revolutions and checks untrapped, aligned frame counters. */
+/** @brief Advances two revolutions and checks untrapped, aligned frame counters.
+ * @param sim Simulation to advance. */
 inline void expect_lockstep(Sim &sim) {
   expect_swaps_aligned(sim);
   for (const auto &board : sim.boards)
@@ -1132,10 +1153,8 @@ inline void test_sim_reboot_shifted_beacon() {
 // ── Scenario: mid-show reboot — fail-dark, rejoin at correct effect ─────────
 
 /**
- * @brief Verifies mid-show reboot: a board reseeded with fresh engine state
- *        re-acquires phase within ~one boundary symbol, stays dark through
- *        ACQUIRE, then rejoins at the master's current effect from the next
- *        beacon + join-grid boundary — never a wrong frame in between.
+ * @brief A rebooted board stays dark until it rejoins the master's effect.
+ * @param cfg Protocol settings shared by all boards.
  */
 inline void test_sim_reboot(const Config &cfg) {
   const int32_t PPM[4] = {0, 15, -15, 30};

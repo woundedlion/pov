@@ -82,8 +82,6 @@ tests/plot_scan/sampling_fixture.h
 tests/plot_scan/temporal_seam.h
 tests/plot_scan/timed_mesh.h
 tests/pole_geometry_test_util.h
-tests/pov_sync/protocol_units.h
-tests/pov_sync/simulator.h
 tests/pov_tiling_test_util.h
 tests/probe_test_util.h
 tests/pullback/color/fixture.h
@@ -147,7 +145,6 @@ tests/test_param_marshal.h
 tests/test_partition_seam.h
 tests/test_platform.h
 tests/test_pov_segmented.h
-tests/pov_sync/context.h
 tests/test_presets.h
 tests/test_profiling.h
 tests/test_projections.h

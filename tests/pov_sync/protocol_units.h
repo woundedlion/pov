@@ -13,6 +13,9 @@ namespace hs_test::pov_sync_tests {
 
 // ── Pure helpers ────────────────────────────────────────────────────────────
 
+/** @brief Checks the first failing configuration rule.
+ * @param config Invalid protocol settings.
+ * @param clause Expected rejection message. */
 inline void expect_rejects(const Config &config, const char *clause) {
   HS_EXPECT_STREQ(config.valid(), clause);
 }
@@ -695,12 +698,7 @@ inline void test_beacon_codec() {
   HS_EXPECT_EQ(d[3], 5);
   HS_EXPECT_EQ(d[4], 0);
 
-  /**
-   * @brief Feeds all five digit bursts through a fresh parser.
-   * @param digits The five encoded beacon digits.
-   * @param out Receives the decoded frame on success.
-   * @return True iff the frame decoded with no rejection.
-   */
+  // Each frame starts with a fresh parser.
   auto feed_frame = [&cfg](const uint8_t digits[5], BeaconFrame *out) {
     BeaconParser parser;
     bool got = false;
@@ -1008,12 +1006,7 @@ inline void test_rev_resync_fold() {
 inline void test_flywheel_position() {
   const Config cfg = test_config();
 
-  /**
-   * @brief Reference column position x = floor(delta · (W/2) / period).
-   * @param delta Cycles elapsed since the epoch.
-   * @param period Cycles per half-rev.
-   * @return The signed column index (unfolded), computed via floor-division.
-   */
+  // Unwrapped reference rounds toward negative infinity.
   auto ref_cols = [](int64_t delta, uint32_t period) {
     const long double columns = static_cast<long double>(delta) * 144.0L /
                                 static_cast<long double>(period);

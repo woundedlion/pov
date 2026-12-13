@@ -400,7 +400,7 @@ struct BranchBlockHeader {
   uint8_t retired_count; ///< Retired prefix count of runs.
   uint8_t
       dropped_count; ///< Compaction-dropped runs (runs[i] at i - dropped_count).
-  uint8_t flags;     ///< Fade curve, steered, and Scan flags.
+  uint8_t flags;     ///< Fade curve plus steered, Scan and growing flags.
   uint32_t serial;   ///< Total-order creation serial.
   uint32_t base_time;  ///< Block time origin in Q8 ticks.
   uint32_t end_time;   ///< Latest death time across all runs in Q8 ticks.

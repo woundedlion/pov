@@ -29,47 +29,82 @@ namespace hs_test::pov_sync_tests {
 
 using namespace pov::sync;
 
+/** @brief Friend access to board state and scheduling for sync tests. */
 struct SyncBoardTestAccess {
+  /** @param b Board under test.
+   * @return Mutable phase tracker. */
   static Flywheel &flywheel(SyncBoard &b) { return b.fly; }
+  /** @param b Board under test.
+   * @return Mutable effect schedule. */
   static ContentTracker &content(SyncBoard &b) { return b.content_tracker; }
+  /** @param b Board under test.
+   * @return Outgoing pulse scheduler. */
   static SymbolEmitter &emitter(SyncBoard &b) { return b.emitter; }
+  /** @brief Publishes the initial build for a chosen effect.
+   * @param b Board under test.
+   * @param effect_index Playlist index at boot. */
   static void select_boot_effect(SyncBoard &b, int effect_index) {
     b.content_tracker.effect_index = effect_index;
     b.publish_build(effect_index);
   }
+  /** @brief Schedules a due beacon outside the tick loop.
+   * @param b Board under test.
+   * @param now Board-local cycle count. */
   static void maybe_schedule_beacon(SyncBoard &b, uint32_t now) {
     int32_t position = -1;
     b.maybe_schedule_beacon(now, position);
   }
+  /** @param b Board under test.
+   * @return Phase tracker. */
   static const Flywheel &flywheel(const SyncBoard &b) { return b.fly; }
+  /** @param b Board under test.
+   * @return Effect schedule. */
   static const ContentTracker &content(const SyncBoard &b) {
     return b.content_tracker;
   }
+  /** @param b Board under test.
+   * @return Current phase lock state. */
   static LockState lock(const SyncBoard &b) { return b.fly.lock(); }
+  /** @param b Board under test.
+   * @return Board protocol settings. */
   static const Config &config(const SyncBoard &b) { return b.protocol_config; }
 };
 
+/** @param b Board under test.
+ * @return Mutable phase tracker. */
 inline Flywheel &flywheel_mut(SyncBoard &b) {
   return SyncBoardTestAccess::flywheel(b);
 }
+/** @param b Board under test.
+ * @return Mutable effect schedule. */
 inline ContentTracker &content_mut(SyncBoard &b) {
   return SyncBoardTestAccess::content(b);
 }
+/** @param b Board under test.
+ * @return Phase tracker. */
 inline const Flywheel &flywheel(const SyncBoard &b) {
   return SyncBoardTestAccess::flywheel(b);
 }
+/** @param b Board under test.
+ * @return Effect schedule. */
 inline const ContentTracker &content(const SyncBoard &b) {
   return SyncBoardTestAccess::content(b);
 }
+/** @param b Board under test.
+ * @return Current phase lock state. */
 inline LockState lock(const SyncBoard &b) {
   return SyncBoardTestAccess::lock(b);
 }
+/** @param b Board under test.
+ * @return Board protocol settings. */
 inline const Config &config(const SyncBoard &b) {
   return SyncBoardTestAccess::config(b);
 }
 
 /** @brief Uses the shipping Phantasm clock, rotor speed and width with
- *  uniform default effect durations. */
+ *  uniform default effect durations.
+ * @param effects Playlist length.
+ * @return Full-rate Phantasm configuration. */
 inline Config shipping_config(int effects = 4) {
   return phantasm_config(600000000u, 480u, 288, effects);
 }
