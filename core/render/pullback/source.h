@@ -578,8 +578,11 @@ public:
   /** @brief Resolves or builds a cached Prepared recipe inside the store.
    * @param params Live knotwork parameters.
    * @return Borrowed reference valid until the recipe is evicted. */
-  HS_FLASH_MEMBER const Pattern::SphereKnotwork::Prepared &
+  HS_LATE_FLASH_MEMBER const Pattern::SphereKnotwork::Prepared &
   prepare(const SphericalKnotworkSourceParams &params) const {
+    const Slot &last = slots[most_recent];
+    if (last.valid && last.params == params)
+      return last.prepared;
     bool rebuilt = false;
     return prepare_impl(params, rebuilt);
   }

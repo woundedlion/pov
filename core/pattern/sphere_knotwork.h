@@ -3084,7 +3084,7 @@ struct SphereKnotwork {
 
     /** @param p Prepared geometry.
      * @return Whether this table describes the final centerlines. */
-    HS_FLASH_MEMBER bool matches(const Prepared &p) const {
+    HS_FLASH_INLINE bool matches(const Prepared &p) const {
       if (!count || solid != p.table->solid || vertex != p.vertex ||
           outer != p.outer || face_weave != p.face_weave)
         return false;
@@ -3234,7 +3234,7 @@ struct SphereKnotwork {
     /** @param p Prepared recipe.
      * @param keep Another live endpoint.
      * @return Borrowed distances for this recipe. */
-    HS_FLASH_MEMBER const Metrics &
+    HS_LATE_FLASH_MEMBER const Metrics &
     prepare(const Prepared &p, const Metrics *keep = nullptr) const {
       if (entries[recent].matches(p))
         return entries[recent];
@@ -3738,9 +3738,14 @@ private:
           if (d2 < best_d2) {
             const auto &cap = grid->caps[ref];
             const float ta = math::dot(u_eval, cap.start);
+            // The other cap can only increase a start-cap penalty.
+            const float start_penalty = fminf(0.0f, ta);
+            d2 += start_penalty * start_penalty;
+            if (d2 >= best_d2)
+              continue;
             const float tb = math::dot(u_eval, cap.end);
-            const float penalty = std::min(0.0f, std::min(ta, tb));
-            d2 += penalty * penalty;
+            if (tb < start_penalty)
+              d2 = dn * dn + tb * tb;
             if (d2 < best_d2) {
               best_ta = ta;
               best_tb = tb;
@@ -4029,7 +4034,6 @@ private:
       const bool lit1 = strand_alpha_val(1, profile1, a1, v1);
       if (!lit0 && !lit1)
         return {0.0f, 0.0f};
-      const bool cross = pairs_cross(0, 1);
       const float dz = near[0].z - near[1].z;
       const bool first_top =
           fabsf(dz) > 1.0e-4f ? (dz > 0.0f) : (near[0].dist < near[1].dist);
@@ -4038,7 +4042,11 @@ private:
       const float top_val = first_top ? v0 : v1;
       float bot_a = first_top ? a1 : a0;
       const float bot_val = first_top ? v1 : v0;
-      if (cross && bot_a > 0.0f) {
+      // Shadow only attenuates the lower layer. At full separation an
+      // opaque upper layer hides it even before the shadow is applied.
+      if (bot_a <= 0.0f || (top_a >= 1.0f && fabsf(dz) >= 0.25f))
+        return {top_val, top_a};
+      if (pairs_cross(0, 1)) {
         const int bot_i = 1 - top_i;
         const float z_fac =
             hs::clamp((near[top_i].z - near[bot_i].z) * 1.25f, 0.0f, 1.0f);
@@ -4054,7 +4062,7 @@ private:
       }
       if (top_a <= 0.0f)
         return bot_a > 0.0f ? Sample{bot_val, bot_a} : Sample{0.0f, 0.0f};
-      if (bot_a <= 0.0f || (top_a >= 1.0f && fabsf(dz) >= 0.25f))
+      if (bot_a <= 0.0f)
         return {top_val, top_a};
       if (fabsf(top_val - bot_val) <= 1.0e-4f)
         return {top_val, top_a + bot_a * (1.0f - top_a)};
