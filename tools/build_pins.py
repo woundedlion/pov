@@ -155,6 +155,7 @@ INLINE_SCAN = (
     ROOT / "CMakeLists.txt",
     ROOT / "scripts/generate_luts.py",
     ROOT / "tools/commit_checks.sh",
+    ROOT / "tools/local_ci.sh",
     *sorted((ROOT / "tools/ci").glob("*.sh")),
     ROOT / "hardware/phantasm/gen/sexp.py",
     ROOT / "hardware/phantasm/gen/kicad_common.py",
@@ -412,6 +413,7 @@ LITERAL_AUTHORITIES = {
     'smoke-stack-ceiling-debug': (
         'justfile',
         'tools/ci/wasm.sh',
+        'tools/local_ci.sh',
     ),
     'shell-selection': (
         'tools/commit_checks.sh',
@@ -434,6 +436,7 @@ LITERAL_AUTHORITIES = {
         '.github/workflows/ci.yml',
         'CONTRIBUTING.md',
         'justfile',
+        'tools/local_ci.sh',
     ),
 }
 

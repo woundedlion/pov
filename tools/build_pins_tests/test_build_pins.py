@@ -32,6 +32,10 @@ class AuthorityPresence(unittest.TestCase):
                  "grep -vE '", "grep -v -E '"),
                 (bp.check_shared_literals, 'tools/commit_checks.sh',
                  'core.whitespace=', 'core.whitespace '),
+                (bp.check_shared_literals, 'tools/local_ci.sh',
+                 'HS_SMOKE_FRAMES=120', 'HS_SMOKE_FRAMES="$frames"'),
+                (bp.check_shared_literals, 'tools/local_ci.sh',
+                 'WASM_SMOKE_STACK_CEILING=6144', 'WASM_SMOKE_STACK_CEILING="$ceiling"'),
                 (bp.check_doxygen_excludes, 'Doxyfile',
                  'core/color/color_luts.h', 'core/color/other_lut.h'),
                 (bp.check_inline_pins, 'requirements/ruff.in',
@@ -65,6 +69,8 @@ class AuthorityPresence(unittest.TestCase):
         read = bp.read_scanned
         for relative, original, replacement in (
                 ("tools/commit_checks.sh", "blank-at-eol,blank-at-eof", "blank-at-eol"),
+                ("tools/local_ci.sh", "HS_SMOKE_FRAMES=120", "HS_SMOKE_FRAMES=121"),
+                ("tools/local_ci.sh", "WASM_SMOKE_STACK_CEILING=6144", "WASM_SMOKE_STACK_CEILING=6145"),
                 ("platformio.ini", "-ffast-math -fno-finite-math-only",
                  "-ffast-math -fno-finite-math-only -fno-math-errno")):
             path = bp.ROOT / relative

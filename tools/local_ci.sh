@@ -151,20 +151,21 @@ job_fastmath_smoke() {
     -DCMAKE_CXX_COMPILER=clang++-22
 }
 job_wasm_smoke() {
-  local preset ceiling dev_bindings
+  local preset dev_bindings
+  local -a smoke_env
   export EMSDK="${EMSDK:-../emsdk}"
   for preset in wasm-release wasm-debug; do
-    ceiling=2048
+    smoke_env=(-u WASM_SMOKE_STACK_CEILING)
     dev_bindings=OFF
     if [ "$preset" = wasm-debug ]; then
-      ceiling=6144
+      smoke_env=(WASM_SMOKE_STACK_CEILING=6144)
       dev_bindings=ON
     fi
     cmake --preset "$preset" -DDAYDREAM_DIR="${DAYDREAM_DIR:-../daydream}" \
       -DHS_WASM_DEV_BINDINGS="$dev_bindings"
     cmake --build --preset "$preset" --target holosphere_wasm
-    WASM_SMOKE_STACK_CEILING="$ceiling" \
-      node scripts/wasm_smoke.mjs "build/$preset/holosphere_wasm.js" --stack-only
+    env "${smoke_env[@]}" node scripts/wasm_smoke.mjs \
+      "build/$preset/holosphere_wasm.js" --stack-only
     node scripts/engine_payload_types.mjs "build/$preset/holosphere_wasm.js"
   done
 }
