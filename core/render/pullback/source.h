@@ -640,6 +640,20 @@ struct StrandKnotworkStore : SphereKnotworkStore {
   Pattern::SphereKnotwork::MetricCache metrics; ///< Retained endpoint metrics.
 };
 
+/** @brief Packs knotwork coverage and any underlay with the incoming path.
+ * @param input Incoming sphere position and path.
+ * @param sampled Knotwork value and coverages.
+ * @return Field layers carrying the input position and path. */
+HS_HOT_INLINE inline LayeredFieldSample
+knotwork_layers(const SphereSample &input,
+                Pattern::SphereKnotwork::Sample sampled) {
+  LayeredFieldSample out{sampled.value, sampled.coverage, input.dir,
+                         input.path_length};
+  if (sampled.under_coverage > 0.0f)
+    out.set_underlay(sampled.under_value, sampled.under_coverage);
+  return out;
+}
+
 /** @brief Samples and shades each visible strand before layer packing.
  * @tparam Material Callable taking a field value and a closed strand.
  * @param input Incoming sphere position and path.
@@ -662,11 +676,7 @@ sample_strands(const SphereSample &input,
                        "fragment transfer must remain in [0, 1]");
         return result;
       });
-  LayeredFieldSample out{sampled.value, sampled.coverage, input.dir,
-                         input.path_length};
-  if (sampled.under_coverage > 0)
-    out.set_underlay(sampled.under_value, sampled.under_coverage);
-  return out;
+  return knotwork_layers(input, sampled);
 }
 
 /** @brief Fill topology gate of the cell-primitive controls. */
@@ -1347,11 +1357,7 @@ template <typename State> struct SphericalKnotwork : ApproximationDefaults {
     (void)frame;
     const auto sampled = Pattern::SphereKnotwork::sample(
         Pattern::SphereDirection::from_unit(input.dir), *prepared.view);
-    LayeredFieldSample out{sampled.value, sampled.coverage, input.dir,
-                           input.path_length};
-    if (sampled.under_coverage > 0.0f)
-      out.set_underlay(sampled.under_value, sampled.under_coverage);
-    return out;
+    return knotwork_layers(input, sampled);
   }
 };
 

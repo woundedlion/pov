@@ -678,11 +678,7 @@ struct SampleSphericalKnotwork : ValueStateModel<SphericalKnotworkState> {
                                 const Params &, const Prepared &prepared) {
     const auto sampled = Pattern::SphereKnotwork::sample(
         Pattern::SphereDirection::from_unit(input.dir), prepared);
-    LayeredFieldSample out{sampled.value, sampled.coverage, input.dir,
-                           input.path_length};
-    if (sampled.under_coverage > 0.0f)
-      out.set_underlay(sampled.under_value, sampled.under_coverage);
-    return out;
+    return Source::knotwork_layers(input, sampled);
   }
 };
 
