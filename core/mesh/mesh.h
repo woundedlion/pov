@@ -906,7 +906,7 @@ face_corner_angle_deg(const math::Vector &prev, const math::Vector &curr,
 }
 
 /// Maximum gap between adjacent angles in the same corner class, in degrees.
-inline constexpr float FACE_ANGLE_GAP_DEG = 0.001f;
+inline constexpr float FACE_ANGLE_GAP_DEG = 0.1f;
 
 /** @brief Hashes vertex counts and sorted corner angle classes.
  * @param face_counts Per-face vertex counts.

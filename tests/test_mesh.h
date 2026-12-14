@@ -7,6 +7,8 @@
 #pragma once
 
 #include "tests/vec_test_util.h"
+#include <algorithm>
+#include <array>
 #include <cstdint>
 #include <span>
 #include "core/mesh/mesh.h"
@@ -423,6 +425,31 @@ inline void test_classify_faces_cube_uniform_topology() {
   HS_EXPECT_EQ(cube.topology.size(), cube.face_counts.size());
   for (size_t i = 0; i < cube.topology.size(); ++i)
     HS_EXPECT_EQ(cube.topology[i], 0);
+}
+
+/** @brief Repeated Hankin faces retain their full symmetry groups. */
+inline void test_classify_faces_hankin_symmetry() {
+  auto check = [](const Solids::Recipe &recipe, auto expected) {
+    Arena a(mesh_arena_a, sizeof(mesh_arena_a));
+    Arena b(mesh_arena_b, sizeof(mesh_arena_b));
+    auto [scratch_a, scratch_b] = HalvedArena(mesh_arena_c);
+    PolyMesh mesh = Solids::build_recipe(recipe, a, b);
+    MeshOps::classify_faces_by_topology(mesh, scratch_a, scratch_b, a);
+
+    decltype(expected) sizes{};
+    for (uint16_t id : mesh.topology) {
+      HS_EXPECT_TRUE(id < sizes.size());
+      if (id >= sizes.size())
+        return;
+      ++sizes[id];
+    }
+    std::sort(sizes.begin(), sizes.end());
+    HS_EXPECT_TRUE(sizes == expected);
+  };
+  check(Solids::DODECAHEDRON_HK62_AMBO_HK62_RECIPE,
+        std::array{12, 20, 30, 120});
+  check(Solids::TRUNCATED_ICOSAHEDRON_AMBO_RELAX_TRUNCATE001_HANKIN59_RECIPE,
+        std::array{12, 20, 30, 60, 60, 120, 120, 120});
 }
 
 /** @brief An empty mesh clears the prior topology key and emits no classes. */
@@ -1428,6 +1455,7 @@ inline int run_mesh_tests() {
   HS_RUN(test_clone_polymesh_rebinds_bound_destination);
 
   HS_RUN(test_classify_faces_cube_uniform_topology);
+  HS_RUN(test_classify_faces_hankin_symmetry);
   HS_RUN(test_classify_faces_empty_mesh_clears_topology_key);
   HS_RUN(test_classify_faces_zero_sided_faces_share_class);
   HS_RUN(test_classify_faces_uncompiled_degenerate);

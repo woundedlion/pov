@@ -208,7 +208,7 @@ inline double classifier_angle_deg_ref(const PolyMesh &m, const uint16_t *idx,
 }
 
 /**
- * @brief Checks corner angle agreement to within the clustering tolerance.
+ * @brief Checks corner angle accuracy against a double-precision reference.
  * @param m Mesh whose faces are measured.
  * @param mesh Mesh label printed on failure.
  * @param measured Running count of corners measured.
@@ -228,11 +228,11 @@ inline void expect_accurate_angles(const PolyMesh &m, const char *mesh,
     for (int k = 0; k < count; ++k) {
       const double deg = classifier_angle_deg(m, faces + off, count, k);
       const double ref_deg = classifier_angle_deg_ref(m, faces + off, count, k);
-      const bool agrees =
-          std::fabs(deg - ref_deg) <= MeshOps::FACE_ANGLE_GAP_DEG;
+      constexpr double MAX_ERROR_DEG = 0.001;
+      const bool agrees = std::fabs(deg - ref_deg) <= MAX_ERROR_DEG;
       if (!agrees)
         std::printf("  [corner angle] %s: face %zu corner %d angles %.9f and "
-                    "%.9f deg exceed the cluster tolerance\n",
+                    "%.9f deg exceed the accuracy tolerance\n",
                     mesh, f, k, deg, ref_deg);
       HS_EXPECT_TRUE(agrees);
       ++measured;
