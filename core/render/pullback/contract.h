@@ -2661,12 +2661,13 @@ public:
 
   /** @brief Runs a prefix and finishes its color crossing.
    * @tparam Index First node to run.
+   * @tparam DiscardTransparent Whether the raster ignores fully transparent colors.
    * @tparam Input Carrier entering that node.
    * @param input Input carrier.
    * @param ctx Column frame context.
    * @param prepared Per-node prepared state.
    * @return Final straight-alpha color. */
-  template <size_t Index, typename Input>
+  template <size_t Index, bool DiscardTransparent = false, typename Input>
   HS_HOT_INLINE static Color4 shade_stage(const Input &input,
                                           const FrameState &ctx,
                                           const PreparedTuple &prepared) {
@@ -2675,6 +2676,10 @@ public:
                     CurrentNode::run_final(input, ctx,
                                            std::get<Index>(prepared));
                   }) {
+      if constexpr (DiscardTransparent &&
+                    std::same_as<Input, LayeredFieldSample>)
+        if (input.coverage == 0.0f && !input.has_underlay())
+          return {};
       return CurrentNode::run_final(input, ctx, std::get<Index>(prepared));
     }
     if constexpr (cached_phase_tail_supported<Index, Input>()) {
@@ -2704,7 +2709,7 @@ public:
     } else if constexpr (Index + 1 < NODE_COUNT &&
                          !std::same_as<typename CurrentNode::Output,
                                        ColorSample>) {
-      return shade_stage<Index + 1>(
+      return shade_stage<Index + 1, DiscardTransparent>(
           run_stage_endpoint<Index, false>(input, ctx, prepared), ctx,
           prepared);
     } else
@@ -2962,17 +2967,18 @@ public:
 
   /** @brief Runs nodes from @p Index using the pipeline's final-color path.
    * @tparam Index First node to run.
+   * @tparam DiscardTransparent Whether the raster ignores fully transparent colors.
    * @tparam Input Carrier fed to it.
    * @param input Carrier fed to node @p Index.
    * @param ctx Per-frame state.
    * @param prepared Per-node prepared state.
    * @return Final straight-alpha color. */
-  template <size_t Index, typename Input>
+  template <size_t Index, bool DiscardTransparent = false, typename Input>
   HS_HOT_INLINE static Color4 shade_from(const Input &input,
                                          const FrameState &ctx,
                                          const PreparedTuple &prepared) {
     if constexpr (has_fused_final_color() || has_direct_final_color())
-      return shade_stage<Index>(input, ctx, prepared);
+      return shade_stage<Index, DiscardTransparent>(input, ctx, prepared);
     else
       return finish_stage<Index>(input, ctx, prepared);
   }
@@ -3237,7 +3243,8 @@ public:
     requires(ROTATION_COLUMNS && !LINEAR_COLUMNS)
   {
     const SphereSample rotated{sine * basis.equator + cosine * basis.up, 0.0f};
-    return Core::template shade_from<1>(rotated, frame.ctx, frame.prepared);
+    return Core::template shade_from<1, true>(rotated, frame.ctx,
+                                              frame.prepared);
   }
 
   /** @brief Prepares a meridian's linear rotation prefix.

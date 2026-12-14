@@ -13,6 +13,7 @@
 #include <cmath>
 #include <cstdint>
 #include <cstring>
+#include <new>
 #include <span>
 #include <type_traits>
 
@@ -543,31 +544,118 @@ inline constexpr size_t MAX_CELL_REFS = 1280; ///< Shipping grid capacity.
 inline constexpr size_t MAX_CELL_REFS = 1600; ///< Workbench grid capacity.
 #endif
 
-/** @brief Hot normal and strand metadata for a Sector-0 great-circle arc. */
+/** @brief A sector arc and its strand metadata. */
 struct SectorSegHot {
-  math::Vector normal; ///< Great-circle unit normal.
-  uint8_t strand;      ///< Local strand index (s * bands + b) for grouping.
-  uint8_t s_local;     ///< Local side index in [0, sides).
-  uint8_t band;        ///< Band index in [0, bands).
-  uint8_t seg_idx;     ///< Segment index along the strand.
+  math::SphericalArc arc; ///< Great-circle frame.
+  uint8_t strand;         ///< Local strand index (s * bands + b) for grouping.
+  uint8_t s_local;        ///< Local side index in [0, sides).
+  uint8_t band;           ///< Band index in [0, bands).
+  uint8_t seg_idx;        ///< Segment index along the strand.
 };
 
-/** @brief Precomputed 8x8 Sector-0 per-segment CSR grid for one weave shape. */
+/** @brief Sector-0 segment lists grouped by strand within each cell. */
 struct PrecomputedGrid {
-  SectorSegHot hot[MAX_SECTOR_SEGS]{}; ///< Hot arc normals and strand metadata.
-  math::SphericalArcCaps caps[MAX_SECTOR_SEGS]{}; ///< Endpoint cap tangents.
-  uint16_t cell_offsets[65]{};        ///< CSR offsets for 8x8 cells.
-  uint8_t cell_refs[MAX_CELL_REFS]{}; ///< Segment indices grouped by strand.
-  float grid_min_x = 0.0f;            ///< Sector-0 grid origin x.
-  float grid_min_y = 0.0f;            ///< Sector-0 grid origin y.
-  float grid_inv_dx = 1.0f;           ///< 8 / Sector-0 grid width.
-  float grid_inv_dy = 1.0f;           ///< 8 / Sector-0 grid height.
-  float t_step = 0.2f;                ///< 1 / seg_count.
-  bool grid_valid = false;            ///< Whether the segment grid fits.
+  /** @brief Coarse grid for dense weaves. */
+  struct Coarse {
+    SectorSegHot segments[MAX_SECTOR_SEGS]; ///< Candidate arcs.
+    uint16_t offsets[65];                   ///< CSR offsets for 8x8 cells.
+    uint8_t refs[MAX_CELL_REFS];            ///< Arc indices in strand order.
+  };
+  /** @brief Shorter candidate lists for sparse weaves. */
+  struct Fine {
+    static constexpr int SIDE = 32;         ///< Subdivided grid resolution.
+    SectorSegHot segments[64];              ///< Candidate arcs.
+    uint16_t offsets[SIDE * SIDE + 1];      ///< CSR offsets.
+    math::SphericalArc joins[MAX_BANDS][2]; ///< Canonical first and last arcs.
+    uint8_t refs[3584];                     ///< Arc indices in strand order.
+  };
+  static_assert(sizeof(Fine) <= sizeof(Coarse));
+  union {
+    Coarse coarse; ///< Initial sector grid.
+    Fine fine;     ///< Subdivision for a weave that fits.
+  };
+  /// Starts with empty coarse lists.
+  PrecomputedGrid() : coarse{} {}
+  uint8_t side = 8;         ///< Active resolution.
+  bool grid_valid = false;  ///< Whether the segment grid fits.
+  float grid_min_x = 0.0f;  ///< Sector-0 grid origin x.
+  float grid_min_y = 0.0f;  ///< Sector-0 grid origin y.
+  float grid_inv_dx = 1.0f; ///< Cells per unit along x.
+  float grid_inv_dy = 1.0f; ///< Cells per unit along y.
+  float t_step = 0.2f;      ///< 1 / seg_count.
 };
 
 /**
- * @brief Builds the conservative 8x8 Sector-0 per-segment CSR grid.
+ * @brief Subdivides the sector grid when the finer lists fit.
+ * @param grid Coarse grid, replaced only on success.
+ * @param segments Number of arcs in the coarse grid.
+ * @param h Face height in edge units.
+ * @param shadow_angle Angular reach of the widest shadow.
+ */
+inline HS_FLASH_MEMBER void refine_sector_grid(PrecomputedGrid &grid,
+                                               size_t segments, float h,
+                                               float shadow_angle) {
+  using Fine = PrecomputedGrid::Fine;
+  if (segments > std::extent_v<decltype(Fine::segments)>)
+    return;
+  constexpr int SIDE = Fine::SIDE;
+  constexpr int SCALE = SIDE / 8;
+  ScratchScope scope(scratch_arena_a);
+  auto &fine = *scratch_arena_a.make<Fine>();
+  const float dx = 1.0f / (SCALE * grid.grid_inv_dx);
+  const float dy = 1.0f / (SCALE * grid.grid_inv_dy);
+  // Gnomonic lift stretches distances by at most 1/h. The cap and
+  // normal projections are orthogonal, so their norm is nonexpansive.
+  const float reach =
+      sinf(shadow_angle) + 0.5f * sqrtf(dx * dx + dy * dy) / h + 1e-5f;
+  uint16_t count = 0;
+  for (int y = 0; y < SIDE; ++y) {
+    for (int x = 0; x < SIDE; ++x) {
+      fine.offsets[y * SIDE + x] = count;
+      const int parent = (y / SCALE) * 8 + x / SCALE;
+      const int end = grid.coarse.offsets[parent + 1];
+      const int start = grid.coarse.offsets[parent];
+      if (start == end)
+        continue;
+      const auto center =
+          math::gnomonic_lift(grid.grid_min_x + (x + 0.5f) * dx,
+                              grid.grid_min_y + (y + 0.5f) * dy, h);
+      for (int i = start; i < end; ++i) {
+        const auto ref = grid.coarse.refs[i];
+        const float dn =
+            math::dot(center, grid.coarse.segments[ref].arc.normal);
+        const float cap = math::spherical_arc_cap_sin_sq(
+            center, grid.coarse.segments[ref].arc.caps);
+        if (dn * dn + cap > reach * reach)
+          continue;
+        if (count == std::size(fine.refs))
+          return;
+        fine.refs[count++] = ref;
+      }
+    }
+  }
+  fine.offsets[SIDE * SIDE] = count;
+  std::copy_n(grid.coarse.segments, segments, fine.segments);
+  ::new (&grid.fine) Fine(fine);
+  grid.grid_inv_dx *= SCALE;
+  grid.grid_inv_dy *= SCALE;
+  grid.side = SIDE;
+}
+
+/** @brief Lifts an end segment into the neighboring face's spherical frame.
+ * @param line Canonical strand polyline.
+ * @param segment Index of the start point.
+ * @param h Face height in edge units.
+ * @return Oriented great-circle arc. */
+inline HS_FLASH_INLINE math::SphericalArc join_arc(const RibbonPolyline &line,
+                                                   int segment, float h) {
+  const auto a = line.points[segment], b = line.points[segment + 1];
+  return math::make_spherical_arc(math::gnomonic_lift(a.x, a.y, h),
+                                  math::gnomonic_lift(b.x, b.y, h));
+}
+
+/**
+ * @brief Builds a conservative Sector-0 segment grid.
  * @param grid Output sector grid to populate.
  * @param weave Prepared 3D face weave holding relaxed canonical centerlines.
  * @param polygon Canonical face polygon geometry.
@@ -580,6 +668,8 @@ inline HS_FLASH_MEMBER void build_sector_grid(PrecomputedGrid &grid,
                                               float shadow_angle,
                                               float h_over_edge) {
   grid.grid_valid = false;
+  ::new (&grid.coarse) PrecomputedGrid::Coarse;
+  grid.side = 8;
   const RibbonShape &shape = weave.shape;
   const int sides = shape.sides;
   const int bands = shape.bands;
@@ -675,10 +765,9 @@ inline HS_FLASH_MEMBER void build_sector_grid(PrecomputedGrid &grid,
           continue;
         if (seg_total >= MAX_SECTOR_SEGS)
           return;
-        grid.hot[seg_total] = {arc.normal, static_cast<uint8_t>(s * bands + b),
-                               static_cast<uint8_t>(s), static_cast<uint8_t>(b),
-                               static_cast<uint8_t>(k)};
-        grid.caps[seg_total] = arc.caps;
+        grid.coarse.segments[seg_total] = {
+            arc, static_cast<uint8_t>(s * bands + b), static_cast<uint8_t>(s),
+            static_cast<uint8_t>(b), static_cast<uint8_t>(k)};
         seg_cell_mask[seg_total] = cmask;
         tmp = cmask;
         while (tmp != 0ull) {
@@ -693,22 +782,30 @@ inline HS_FLASH_MEMBER void build_sector_grid(PrecomputedGrid &grid,
 
   uint16_t total_refs = 0;
   for (int c = 0; c < 64; ++c) {
-    grid.cell_offsets[c] = total_refs;
+    grid.coarse.offsets[c] = total_refs;
     total_refs = static_cast<uint16_t>(total_refs + cell_counts[c]);
   }
-  grid.cell_offsets[64] = total_refs;
+  grid.coarse.offsets[64] = total_refs;
   if (total_refs > MAX_CELL_REFS)
     return;
 
   uint16_t write_pos[64];
   for (int c = 0; c < 64; ++c)
-    write_pos[c] = grid.cell_offsets[c];
+    write_pos[c] = grid.coarse.offsets[c];
   for (size_t i = 0; i < seg_total; ++i) {
     uint64_t tmp = seg_cell_mask[i];
     while (tmp != 0ull) {
       const int cell = __builtin_ctzll(tmp);
       tmp &= tmp - 1ull;
-      grid.cell_refs[write_pos[cell]++] = static_cast<uint8_t>(i);
+      grid.coarse.refs[write_pos[cell]++] = static_cast<uint8_t>(i);
+    }
+  }
+  refine_sector_grid(grid, seg_total, h_over_edge, shadow_angle);
+  if (grid.side == PrecomputedGrid::Fine::SIDE) {
+    for (int b = 0; b < bands; ++b) {
+      const auto &line = canonical[b];
+      grid.fine.joins[b][0] = join_arc(line, 0, h_over_edge);
+      grid.fine.joins[b][1] = join_arc(line, line.segments - 1, h_over_edge);
     }
   }
   grid.grid_valid = true;
@@ -1457,9 +1554,8 @@ struct SphereKnotwork {
      * @param band Entry band.
      * @param hit Position along the spherical centerline.
      * @return Strand attributes at the closest point. */
-    HS_HOT_FLASH_MEMBER Strand ribbon(const Prepared &p, int face, int side,
-                                      int band,
-                                      knotwork_detail::ArcHit hit) const {
+    HS_HOT_INLINE Strand ribbon(const Prepared &p, int face, int side, int band,
+                                knotwork_detail::ArcHit hit) const {
       const int w = face_weave[face];
       const int index =
           (p.table->face_he_offset[face] + side) * shapes[w].bands + band;
@@ -1711,7 +1807,9 @@ struct SphereKnotwork {
     if (edge_sin >= prepared.shadow_limit)
       return;
     const auto twin = table.twins[table.face_he_offset[face_idx] + sector];
-    const auto &other = *prepared.weaves[prepared.face_weave[twin.face]];
+    const auto other_idx = prepared.face_weave[twin.face];
+    const auto &other = *prepared.weaves[other_idx];
+    const auto *grid = prepared.grids[other_idx];
     if (!weave.shape.smoothed_ports() && !other.shape.smoothed_ports())
       return;
     const int sides = weave.shape.sides;
@@ -1737,11 +1835,9 @@ struct SphereKnotwork {
       const auto rot_n = neighbor.rotations[s_n];
       const math::Vector local_nu{nu_x * rot_n.x + nu_y * rot_n.y,
                                   nu_y * rot_n.x - nu_x * rot_n.y, nu_z};
-      const math::SphericalArc arc = math::make_spherical_arc(
-          math::gnomonic_lift(line.points[segment].x, line.points[segment].y,
-                              n_h),
-          math::gnomonic_lift(line.points[segment + 1].x,
-                              line.points[segment + 1].y, n_h));
+      const auto &arc = grid && grid->side == PrecomputedGrid::Fine::SIDE
+                            ? grid->fine.joins[adjacent_band][start]
+                            : join_arc(line, segment, n_h);
       float t = 0.0f;
       const float d2 = math::spherical_arc_sin_dist_sq(local_nu, arc, t);
       if (t == (start ? 1.0f : 0.0f) || d2 >= shadow_limit_sq)
@@ -1872,6 +1968,7 @@ private:
 
     const int sector = math::angular_sector(q.x, q.y, sides);
     math::Vector u_eval{};
+    const SectorSegHot *segments = nullptr;
     const PrecomputedGrid *grid = prepared.grids[weave_idx];
     if (__builtin_expect(!cell_glow && grid != nullptr && grid->grid_valid,
                          1)) {
@@ -1882,23 +1979,27 @@ private:
                             u_y * rot_m.x - u_x * rot_m.y, u_z};
       const int cx = hs::clamp(
           static_cast<int>((q_eval.x - grid->grid_min_x) * grid->grid_inv_dx),
-          0, 7);
+          0, grid->side - 1);
       const int cy = hs::clamp(
           static_cast<int>((q_eval.y - grid->grid_min_y) * grid->grid_inv_dy),
-          0, 7);
-      const int cell = (cy << 3) | cx;
-      const uint16_t start = grid->cell_offsets[cell];
-      const uint16_t end = grid->cell_offsets[cell + 1];
+          0, grid->side - 1);
+      const int cell = cy * grid->side + cx;
+      const bool fine = grid->side == PrecomputedGrid::Fine::SIDE;
+      const auto *offsets = fine ? grid->fine.offsets : grid->coarse.offsets;
+      const auto *refs = fine ? grid->fine.refs : grid->coarse.refs;
+      segments = fine ? grid->fine.segments : grid->coarse.segments;
+      const uint16_t start = offsets[cell];
+      const uint16_t end = offsets[cell + 1];
       if (start < end) {
         const float t_step = grid->t_step;
-        uint8_t best_ref = grid->cell_refs[start];
-        uint8_t cur_strand = grid->hot[best_ref].strand;
+        uint8_t best_ref = refs[start];
+        uint8_t cur_strand = segments[best_ref].strand;
         float best_d2 = shadow_limit_sq;
         float best_ta = 0.0f, best_tb = 0.0f;
 
         const auto flush_strand = [&]() HS_HOT_INLINE {
           if (best_d2 < shadow_limit_sq) {
-            const auto &seg = grid->hot[best_ref];
+            const auto &seg = segments[best_ref];
             const float best_h =
                 math::spherical_arc_chord_param(best_ta, best_tb);
             const float dist = sqrtf(best_d2);
@@ -1915,17 +2016,17 @@ private:
         };
 
         for (uint16_t r = start; r < end; ++r) {
-          const uint8_t ref = grid->cell_refs[r];
-          const auto &seg = grid->hot[ref];
+          const uint8_t ref = refs[r];
+          const auto &seg = segments[ref];
           if (seg.strand != cur_strand) {
             flush_strand();
             cur_strand = seg.strand;
             best_d2 = shadow_limit_sq;
           }
-          const float dn = math::dot(u_eval, seg.normal);
+          const float dn = math::dot(u_eval, seg.arc.normal);
           float d2 = dn * dn;
           if (d2 < best_d2) {
-            const auto &cap = grid->caps[ref];
+            const auto &cap = seg.arc.caps;
             const float ta = math::dot(u_eval, cap.start);
             // The other cap can only increase a start-cap penalty.
             const float start_penalty = fminf(0.0f, ta);
@@ -2099,9 +2200,8 @@ private:
           hit = attributes[i];
         } else {
           const auto ref = candidate.grid_ref;
-          const auto &seg = grid->hot[ref];
-          const auto position = ArcHit::project(seg.seg_idx, u_eval,
-                                                {seg.normal, grid->caps[ref]});
+          const auto &seg = segments[ref];
+          const auto position = ArcHit::project(seg.seg_idx, u_eval, seg.arc);
           hit = metrics->ribbon(prepared, face_idx, candidate.side,
                                 candidate.band, position);
         }
