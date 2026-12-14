@@ -81,15 +81,14 @@ struct FaceScratchBuffer {
    * @brief Packed per-edge data for the cache-friendly distance() fallback.
    */
   struct EdgePacked {
-    float vx;         ///< Edge origin x.
-    float vy;         ///< Edge origin y.
-    float ex;         ///< Edge vector x.
-    float ey;         ///< Edge vector y.
-    float inv_len_sq; ///< Reciprocal squared edge length.
-    float inv_ej;     ///< Reciprocal of the edge's y-component.
-    uint32_t key_vy;  ///< angle_key of this vertex's y.
-    uint32_t
-        key_next_vy; ///< angle_key of the next vertex's y; equals key_vy for a y-degenerate edge.
+    float vx;           ///< Edge origin x.
+    float vy;           ///< Edge origin y.
+    float ex;           ///< Edge vector x.
+    float ey;           ///< Edge vector y.
+    float inv_len_sq;   ///< Reciprocal squared edge length.
+    float inv_ej;       ///< Reciprocal of the edge's y-component.
+    uint32_t lower_key; ///< Inclusive lower y key for ray crossings.
+    uint32_t key_span;  ///< Half-open y key range, zero for horizontal edges.
   };
   std::array<EdgePacked, MAX_VERTS> packed_edges; /**< Packed per-edge data. */
 

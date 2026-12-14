@@ -415,7 +415,7 @@ inline void test_face_randomized_backtracking_matches_oracle() {
   hs::Pcg32 state(0x39be4207u);
   auto random = [&]() { return rand_uniform(state, 0.0f, 1.0f); };
   OracleStats stats;
-  for (int count = 10; count <= SDF::FaceScratchBuffer::MAX_VERTS; ++count)
+  for (int count = 4; count <= SDF::FaceScratchBuffer::MAX_VERTS; ++count)
     for (int variant = 0; variant < 8; ++variant) {
       math::Vector vertices[SDF::FaceScratchBuffer::MAX_VERTS];
       uint16_t indices[SDF::FaceScratchBuffer::MAX_VERTS];

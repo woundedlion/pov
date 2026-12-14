@@ -135,11 +135,10 @@ PreparedFace::pack_edges(FaceScratchBuffer &scratch) {
     ep.ey = edge_vectors[i].y;
     ep.inv_len_sq = inv_edge_lengths_sq[i];
     ep.inv_ej = inv_edge_j[i];
-    ep.key_vy = angle_key(poly_2d[i].y);
-    // A y-degenerate edge (inv_ej == 0) has no usable crossing x; equal keys
-    // drop it from distance()'s parity test.
-    ep.key_next_vy =
-        (inv_edge_j[i] != 0.0f) ? angle_key(poly_2d[i + 1].y) : ep.key_vy;
+    const uint32_t a = angle_key(poly_2d[i].y);
+    const uint32_t b = ep.inv_ej != 0.0f ? angle_key(poly_2d[i + 1].y) : a;
+    ep.lower_key = std::min(a, b);
+    ep.key_span = std::max(a, b) - ep.lower_key;
   }
   packed_edges = std::span<EdgePacked>(scratch.packed_edges.data(), count);
 }
@@ -661,14 +660,24 @@ inline HS_O3_FN float PreparedFace::plane_dsq_exact(float px, float py,
   float d = FLT_MAX;
   bool inside = false;
   const uint32_t qk = angle_key(py);
-  for (int i = 0; i < count; ++i) {
-    const auto &ep = packed_edges[i];
-    d = __builtin_fminf(segment_dsq(ep, px, py), d);
-    if ((ep.key_vy > qk) != (ep.key_next_vy > qk)) {
-      float isx = ep.vx + (py - ep.vy) * ep.ex * ep.inv_ej;
-      if (px < isx)
-        inside = !inside;
-    }
+  const auto crosses = [&](const EdgePacked &edge) HS_HOT_INLINE {
+    return qk - edge.lower_key < edge.key_span &&
+           px < edge.vx + (py - edge.vy) * edge.ex * edge.inv_ej;
+  };
+  int i = 0;
+  for (; i + 1 < count; i += 2) {
+    const auto &a = packed_edges[i];
+    const auto &b = packed_edges[i + 1];
+    const float da = segment_dsq(a, px, py);
+    const float db = segment_dsq(b, px, py);
+    d = __builtin_fminf(d, __builtin_fminf(da, db));
+    inside ^= crosses(a);
+    inside ^= crosses(b);
+  }
+  if (i < count) {
+    const auto &edge = packed_edges[i];
+    d = __builtin_fminf(d, segment_dsq(edge, px, py));
+    inside ^= crosses(edge);
   }
   inside_out = inside;
   return d;
@@ -695,7 +704,7 @@ PreparedFace::plane_dsq_y_walk(float px, float py, bool &inside_out) const {
     active &= active - 1;
     edge_dsq(i);
     const auto &ep = packed_edges[i];
-    if (ep.key_vy != ep.key_next_vy) {
+    if (ep.key_span != 0) {
       const float isx = ep.vx + (py - ep.vy) * ep.ex * ep.inv_ej;
       if (px < isx)
         inside = !inside;
