@@ -980,7 +980,7 @@ inline void test_shader_chain_knotwork_id_cache_solid_key() {
                             expected.strand_ids->strand_ids.begin()));
 }
 
-/** @brief The two sides of a spiral port share a tangent and ribbon width. */
+/** @brief Routed ports share a tangent and width, and smooth curves stay free of hard corners. */
 inline void test_shader_chain_knotwork_port_coverage() {
   using Model = In::Op::SampleSphericalKnotwork;
   using namespace Pattern;
@@ -1043,6 +1043,97 @@ inline void test_shader_chain_knotwork_port_coverage() {
         HS_EXPECT_NEAR(inside, coverage(scan, u, -eps), 0.002f);
       }
     }
+  }
+
+  const auto sphere_turn_deg = [](const math::Vector &a, const math::Vector &b,
+                                  const math::Vector &c) {
+    const math::Vector tin = (b * math::dot(a, b) - a).normalized();
+    const math::Vector tout = (c - b * math::dot(c, b)).normalized();
+    const float cs = hs::clamp(math::dot(tin, tout), -1.0f, 1.0f);
+    const float sn = math::dot(b, math::cross(tin, tout));
+    return fabsf(atan2f(sn, cs)) * (180.0f / math::PI_F);
+  };
+
+  struct SmoothCase {
+    KnotworkCurve curve;
+    KnotworkMotif motif;
+    float max_port_turn;
+    float max_shoulder_turn;
+    float max_interior_turn;
+  };
+  const SmoothCase smooth_cases[] = {
+      {KnotworkCurve::SPIRAL, KnotworkMotif::COUNTER_WEAVE, 18.0f, 30.0f,
+       44.0f},
+      {KnotworkCurve::SERPENTINE, KnotworkMotif::COUNTER_WEAVE, 18.0f, 30.0f,
+       30.0f},
+      {KnotworkCurve::S_CURVE, KnotworkMotif::COUNTER_WEAVE, 18.0f, 30.0f,
+       32.0f},
+      {KnotworkCurve::OGEE, KnotworkMotif::COUNTER_WEAVE, 18.0f, 20.0f, 20.0f},
+      {KnotworkCurve::OGEE, KnotworkMotif::TWISTED_ROPE, 18.0f, 30.0f, 30.0f},
+  };
+  Model::Params sp{};
+  sp.solid = static_cast<uint8_t>(KnotworkSolid::DODECAHEDRON);
+  sp.ports = static_cast<uint8_t>(KnotworkPorts::FOUR);
+  sp.symmetry = static_cast<uint8_t>(KnotworkSymmetry::SYMMETRIC);
+  sp.weave = 0.973684f;
+  sp.line_thickness = 0.11f;
+  sp.line_softness = 0.25f;
+  for (const SmoothCase &sc : smooth_cases) {
+    HS_CONTEXT("smooth_curve", static_cast<int>(sc.curve));
+    sp.curve = static_cast<uint8_t>(sc.curve);
+    sp.motif = static_cast<uint8_t>(sc.motif);
+    const auto view = Model::prepare({}, sp, *state);
+    const auto &table = *view.table;
+    const auto &face_a = table.faces[0];
+    const auto &polygon = (*table.polygons)[face_a.sides - MIN_POLYGON_SIDES];
+    const auto &weave = *view.weaves[view.face_weave[0]];
+    const auto twin = table.twins[table.face_he_offset[0] + 0];
+    const auto &face_b = table.faces[twin.face];
+    FaceWeave::Lines lines{};
+    weave.fill_centerlines(polygon, lines);
+    for (int b = 0; b < weave.shape.bands; ++b) {
+      const auto &la = lines[b];
+      const int inc_b =
+          weave.shape.is_twisted() ? weave.shape.bands - 1 - b : b;
+      const int s_b =
+          (twin.edge + weave.shape.sides - weave.shape.skip_for(inc_b)) %
+          weave.shape.sides;
+      const auto &lb = lines[s_b * weave.shape.bands + inc_b];
+      const float port_turn = sphere_turn_deg(
+          knotwork_face_ray(face_b, lb.points[lb.segments - 1]).value(),
+          knotwork_face_ray(face_a, la.points[0]).value(),
+          knotwork_face_ray(face_a, la.points[1]).value());
+      HS_EXPECT_LT(port_turn, sc.max_port_turn);
+      for (int i = 1; i < la.segments; ++i) {
+        const float turn = sphere_turn_deg(
+            knotwork_face_ray(face_a, la.points[i - 1]).value(),
+            knotwork_face_ray(face_a, la.points[i]).value(),
+            knotwork_face_ray(face_a, la.points[i + 1]).value());
+        if (i <= 2 || i >= la.segments - 2)
+          HS_EXPECT_LT(turn, sc.max_shoulder_turn);
+        HS_EXPECT_LT(turn, sc.max_interior_turn);
+      }
+    }
+  }
+
+  sp.curve = static_cast<uint8_t>(KnotworkCurve::GOTHIC);
+  sp.motif = static_cast<uint8_t>(KnotworkMotif::COUNTER_WEAVE);
+  {
+    const auto view = Model::prepare({}, sp, *state);
+    const auto &face_a = view.table->faces[0];
+    const auto &weave = *view.weaves[view.face_weave[0]];
+    float max_cusp = 0.0f;
+    for (int b = 0; b < weave.shape.bands; ++b) {
+      const auto &line = weave.canonical[b];
+      const int mid = line.segments / 2;
+      max_cusp =
+          fmaxf(max_cusp,
+                sphere_turn_deg(
+                    knotwork_face_ray(face_a, line.points[mid - 1]).value(),
+                    knotwork_face_ray(face_a, line.points[mid]).value(),
+                    knotwork_face_ray(face_a, line.points[mid + 1]).value()));
+    }
+    HS_EXPECT_GT(max_cusp, 70.0f);
   }
 }
 

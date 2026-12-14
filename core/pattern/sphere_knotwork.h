@@ -1257,7 +1257,7 @@ struct SphereKnotwork {
           const auto &polygon = (*table->polygons)[sides - MIN_POLYGON_SIDES];
           weaves[next] =
               &crossings.get(shape, polygon, relax_outer, keep_weaves);
-          has_deformed |= weaves[next]->shape.deformed();
+          has_deformed |= weaves[next]->shape.smoothed_ports();
           id = ++next;
         }
         face_weave[f] = id - 1;
@@ -1725,7 +1725,7 @@ struct SphereKnotwork {
       return;
     const auto twin = table.twins[table.face_he_offset[face_idx] + sector];
     const auto &other = *prepared.weaves[prepared.face_weave[twin.face]];
-    if (!weave.shape.deformed() && !other.shape.deformed())
+    if (!weave.shape.smoothed_ports() && !other.shape.smoothed_ports())
       return;
     const int sides = weave.shape.sides;
     const int bands = weave.shape.bands;
