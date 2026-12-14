@@ -27,7 +27,7 @@
  *        through a list of presets.
  * @details Each preset holds for `PRESET_DWELL_FRAMES`, then moves to the next
  * by its departure policy: Snap switches at once, Lerp interpolates the
- * parameters, and Fade dims out, switches at the midpoint and dims back in.
+ * parameters, and Fade and Collapse switch at the midpoint of a symmetric envelope.
  * Manual preset selection always snaps. The live parameters can be saved and
  * restored as snapshots tagged with `PARAMETER_SCHEMA_VERSION`.
  *
@@ -51,6 +51,7 @@
  *
  * Optional bindings in `Control::ChoreographyHook`:
  * - `BLEND_PARAMS`: `void(float)` applies interpolated parameters.
+ * - `PRESET_HEIGHT`: `void(float)` applies the latitude scale of a Collapse.
  * - `PRESET_OPACITY`: `void(float)` applies the opacity of a Fade.
  * - `ADOPT_PARAMS`: `void(const Params &)` installs parameters.
  * - `TRANSITION_ARMED`: `void(const Params &)` observes a Lerp's target.
@@ -293,10 +294,11 @@ protected:
     }
   }
 
-  /** @return The preset being left while a fade is before its midpoint, else
+  /** @return The preset being left while a transition is before its midpoint, else
    *          the committed preset. */
   HS_SIZE_FLASH_MEMBER size_t displayed_preset_index() const override {
-    return transition.active && transition.fades && !transition.adopted
+    return transition.active && transition.swaps_at_midpoint &&
+                   !transition.adopted
                ? transition.from_index
                : preset_index;
   }
@@ -337,8 +339,10 @@ protected:
     bool active = false;         /**< False when no transition is in flight. */
     uint16_t elapsed_frames = 0; /**< Unpaused steps elapsed. */
     uint16_t frames = 0;         /**< Steps the departure spans. */
-    bool fades = false;          /**< A Fade departure rather than a Lerp. */
-    bool adopted = false;        /**< A fade has passed its midpoint. */
+    bool swaps_at_midpoint =
+        false;              ///< Holds each endpoint for half the transition.
+    bool collapses = false; ///< Scales latitude during the handoff.
+    bool adopted = false;   /**< The transition has passed its midpoint. */
     uint16_t serial = 0; ///< Increments per armed transition; stale steps skip.
     size_t from_index = 0; /**< Preset the transition is leaving. */
   };
@@ -402,7 +406,7 @@ protected:
         "has null easing, or its "
         "effect lacks the departure's hook (a BLEND_PARAMS binding "
         "or parameter fields for Lerp, a PRESET_OPACITY binding for "
-        "Fade)");
+        "Fade or PRESET_HEIGHT for Collapse)");
     const Params target = preset_target(change.to);
     if constexpr (has_timed_departures()) {
       const Segue::Preset::Departure departure = preset_departure(change.from);
@@ -430,13 +434,16 @@ protected:
           preset_dwell_remaining = Derived::PRESET_DWELL_FRAMES;
           return false;
         }
-        transition = {.from = params,
-                      .to = target,
-                      .active = true,
-                      .frames = frames,
-                      .fades = lerp == nullptr,
-                      .serial = transition_serial,
-                      .from_index = change.from};
+        transition = {
+            .from = params,
+            .to = target,
+            .active = true,
+            .frames = frames,
+            .swaps_at_midpoint = lerp == nullptr,
+            .collapses =
+                std::holds_alternative<Segue::Preset::Collapse>(departure),
+            .serial = transition_serial,
+            .from_index = change.from};
         if (lerp) {
           if constexpr (has_hook<Control::ChoreographyHook::TRANSITION_ARMED>())
             invoke_hook<Control::ChoreographyHook::TRANSITION_ARMED>(target);
@@ -469,7 +476,7 @@ protected:
       auto &effect = *static_cast<ChoreographedEffect *>(context);
       effect.end_transition();
       effect.preset_dwell_remaining = Derived::PRESET_DWELL_FRAMES;
-      effect.set_opacity(1.0f);
+      effect.set_envelope(1.0f);
     });
   }
 
@@ -481,8 +488,8 @@ protected:
       return;
     else {
       if (anims_paused) {
-        if (transition.active && transition.fades)
-          set_opacity(1.0f);
+        if (transition.active && transition.swaps_at_midpoint)
+          set_envelope(1.0f);
         return;
       }
       if (transition.active)
@@ -490,7 +497,7 @@ protected:
       if (preset_dwell_remaining > 0 && --preset_dwell_remaining > 0)
         return;
       if (advance_preset()) {
-        if (!transition.active || !transition.fades)
+        if (!transition.active || !transition.swaps_at_midpoint)
           log_preset();
       } else {
         preset_dwell_remaining = Derived::PRESET_DWELL_FRAMES;
@@ -508,13 +515,13 @@ protected:
       return;
     const bool complete = ++transition.elapsed_frames >= transition.frames;
     const float progress_value = complete ? 1.0f : progress;
-    if (transition.fades) {
+    if (transition.swaps_at_midpoint) {
       if (progress_value >= 0.5f && !transition.adopted) {
         finish_target(transition.to);
         transition.adopted = true;
         log_preset();
       }
-      set_opacity(fabsf(1.0f - 2.0f * progress_value));
+      set_envelope(fabsf(1.0f - 2.0f * progress_value));
     } else if constexpr (BLENDS) {
       if constexpr (has_hook<Control::ChoreographyHook::BLEND_PARAMS>())
         invoke_hook<Control::ChoreographyHook::BLEND_PARAMS>(progress_value);
@@ -522,7 +529,7 @@ protected:
         blend_params(progress_value);
     }
     if (complete) {
-      if (!transition.fades) {
+      if (!transition.swaps_at_midpoint) {
         finish_target(transition.to);
       }
       transition.active = false;
@@ -543,8 +550,15 @@ private:
       has_hook<Control::ChoreographyHook::BLEND_PARAMS>() ||
       has_parameter_fields();
 
-  /** @brief Forwards a fade's opacity through its bound hook. */
-  void set_opacity(float value) {
+  /** @brief Applies the midpoint transition envelope.
+   * @param value Visible fraction in [0, 1]. */
+  void set_envelope(float value) {
+    if constexpr (has_hook<Control::ChoreographyHook::PRESET_HEIGHT>()) {
+      if (transition.collapses) {
+        invoke_hook<Control::ChoreographyHook::PRESET_HEIGHT>(value);
+        return;
+      }
+    }
     if constexpr (has_hook<Control::ChoreographyHook::PRESET_OPACITY>())
       invoke_hook<Control::ChoreographyHook::PRESET_OPACITY>(value);
   }
@@ -557,12 +571,12 @@ private:
 #endif
   }
 
-  /** @brief Cancels any running transition and restores a fade's opacity.
-   * @param restore_preset If a fade has not reached its midpoint, return to the
+  /** @brief Cancels any running transition and restores full visibility.
+   * @param restore_preset If a midpoint transition has not reached its midpoint, return to the
    *        preset it was leaving and call preset_changed().
    */
   HS_FLASH_MEMBER void end_transition(bool restore_preset = true) {
-    const bool fading = transition.active && transition.fades;
+    const bool fading = transition.active && transition.swaps_at_midpoint;
     const bool restore = fading && !transition.adopted && restore_preset &&
                          preset_index != transition.from_index;
     const PresetChange change{preset_index, transition.from_index,
@@ -571,7 +585,7 @@ private:
     if (restore)
       preset_index = change.to;
     if (fading)
-      set_opacity(1.0f);
+      set_envelope(1.0f);
     if (restore)
       preset_changed(change);
   }
@@ -643,6 +657,9 @@ private:
     for (size_t index = 0; index < preset_count_of(); ++index) {
       const auto departure = preset_departure(index);
       if (Segue::Preset::frames(departure) >= Derived::PRESET_DWELL_FRAMES)
+        return false;
+      if (std::holds_alternative<Segue::Preset::Collapse>(departure) &&
+          !has_hook<Control::ChoreographyHook::PRESET_HEIGHT>())
         return false;
       if (std::holds_alternative<Segue::Preset::Fade>(departure) &&
           !TAKES_OPACITY)

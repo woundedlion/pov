@@ -19,6 +19,52 @@
 
 namespace hs_test::composed_effect_tests {
 
+/** @brief Knotwork scales latitude and changes solids at zero height. */
+inline void test_knotwork_collapse() {
+  using FX = Knotwork<SMALL_W, SMALL_H>;
+  const FreshGlobals globals;
+  pin_frame_clock(0);
+  auto effect = std::make_unique<FX>();
+  effect->init();
+  const auto collapse =
+      std::get<Segue::Preset::Collapse>(FX::preset_departure(0));
+  HS_EXPECT_EQ(collapse.frames, 48);
+  draw_pinned_frame(*effect, 0);
+  HS_EXPECT_TRUE(effect->start_document_transition(0, 1));
+  for (int tick = 1; tick <= collapse.frames; ++tick) {
+    draw_pinned_frame(*effect, tick);
+    const auto source =
+        effect->frame_for_test().params.template get<"source">();
+    HS_EXPECT_EQ(
+        source.solid,
+        FX::preset(tick < 24 ? 0 : 1).params.template get<"source">().solid);
+    if (tick % 12 != 0)
+      continue;
+    const auto rows = effect->screen_rows();
+    bool lit = false;
+    bool outer_lit = false;
+    for (int y = 0; y < SMALL_H; ++y) {
+      const float phi = math::y_to_phi<SMALL_H>(y);
+      const bool outer = fabsf(phi - 0.5f * math::PI_F) > 0.25f * math::PI_F;
+      if (tick == 12 || tick == 36) {
+        HS_EXPECT_EQ(rows.contains(y), !outer);
+        if (!outer)
+          HS_EXPECT_NEAR(rows.cos_phi[y], cosf(2.0f * phi - 0.5f * math::PI_F),
+                         0.00001f);
+      }
+      for (int x = 0; x < SMALL_W; ++x) {
+        const Pixel pixel = effect->display_buffer()[y * SMALL_W + x];
+        if (pixel.r || pixel.g || pixel.b) {
+          lit = true;
+          outer_lit |= outer;
+        }
+      }
+    }
+    HS_EXPECT_EQ(lit, tick != 24);
+    HS_EXPECT_EQ(outer_lit, tick == 48);
+  }
+}
+
 /** @brief Knotwork prepares a single geometry across a weave edit. */
 inline void test_knotwork_frame_geometry() {
   using FX = Knotwork<SMALL_W, SMALL_H>;

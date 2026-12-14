@@ -243,11 +243,13 @@ private:
     }
   }
 
-  template <int W, int H, bool TEMPORARY = false, typename ShaderFn>
+  template <int W, int H, bool TEMPORARY = false, typename ShaderFn,
+            typename Rows = math::TrigLUT<W, H>>
   HS_HOT_INLINE static decltype(auto)
-  sample_column(ShaderFn &shader, float cos_theta, float sin_theta, int y) {
-    const float sin_phi = math::TrigLUT<W, H>::sin_phi[y];
-    const float cos_phi = math::TrigLUT<W, H>::cos_phi[y];
+  sample_column(ShaderFn &shader, float cos_theta, float sin_theta, int y,
+                const Rows &rows = {}) {
+    const float sin_phi = rows.sin_phi[y];
+    const float cos_phi = rows.cos_phi[y];
     if constexpr (std::is_invocable_v<ShaderFn &, float, float>)
       return shader(sin_phi, cos_phi);
     else {
@@ -260,16 +262,23 @@ private:
   }
 
   // Shades one column's clipped rows with its prepared shader.
-  template <int W, int H, typename ShaderFn>
-  __attribute__((always_inline)) static void shade_column(Canvas &canvas, int x,
-                                                          ShaderFn &&shader) {
+  template <int W, int H, typename ShaderFn, typename Rows>
+  __attribute__((always_inline)) static void
+  shade_column(Canvas &canvas, int x, ShaderFn &&shader, const Rows &rows) {
     const auto &clip = canvas.clip();
     Pixel *const pixels = canvas.data();
     const int end = clip.render_y_end();
     const float cos_theta = math::TrigLUT<W, H>::cos_theta(x);
     const float sin_theta = math::TrigLUT<W, H>::sin_theta[x];
     for (int y = clip.render_y_start(); y < end; ++y) {
-      const auto color = sample_column<W, H>(shader, cos_theta, sin_theta, y);
+      if constexpr (requires { rows.contains(y); }) {
+        if (!rows.contains(y)) {
+          pixels[y * W + x] = Pixel{};
+          continue;
+        }
+      }
+      const auto color =
+          sample_column<W, H>(shader, cos_theta, sin_theta, y, rows);
       if constexpr (std::is_same_v<std::decay_t<decltype(color)>, Pixel>)
         pixels[y * W + x] = color;
       else
@@ -277,10 +286,11 @@ private:
     }
   }
 
-  template <int W, int H, typename PrepareTime, typename Prepare>
+  template <int W, int H, typename PrepareTime, typename Prepare, typename Rows>
   HS_HOT_FLASH_MEMBER static void
   shade_column_time(Canvas &canvas, int c, bool near, bool far,
-                    PrepareTime &prepare_time, Prepare &prepare) {
+                    PrepareTime &prepare_time, Prepare &prepare,
+                    const Rows &rows) {
     auto &&state = prepare_time(c);
     auto column_for = [&] {
       if constexpr (requires { prepare(state); })
@@ -291,7 +301,7 @@ private:
     for (int arm = 0; arm < 2; ++arm) {
       if (arm ? far : near) {
         const int x = c + arm * (W / 2);
-        shade_column<W, H>(canvas, x, column_for(x));
+        shade_column<W, H>(canvas, x, column_for(x), rows);
       }
     }
   }
@@ -304,13 +314,15 @@ public:
    * @param canvas Destination canvas.
    * @param prepare Prepares a shader accepting a unit sphere direction or
    * sine and cosine of the row polar angle, and returning Color4 or a Pixel
-   * already premultiplied by its alpha. */
-  template <int W, int H, typename Prepare>
-  HS_HOT_FLASH_MEMBER static void draw_columns(Canvas &canvas,
-                                               Prepare &&prepare) {
+   * already premultiplied by its alpha.
+   * @tparam Rows Polar angle lookup table.
+   * @param rows Screen row mapping. */
+  template <int W, int H, typename Prepare, typename Rows = math::TrigLUT<W, H>>
+  HS_HOT_FLASH_MEMBER static void
+  draw_columns(Canvas &canvas, Prepare &&prepare, const Rows &rows = {}) {
     const auto &clip = begin_traversal<W, H>(canvas);
     walk_clip_columns<W>(clip.x_clip(), [&](int x) {
-      shade_column<W, H>(canvas, x, prepare(x));
+      shade_column<W, H>(canvas, x, prepare(x), rows);
     });
   }
 
@@ -325,15 +337,19 @@ public:
    * @param prepare_time Prepares the state columns `c` and `c + W / 2` share,
    * once for whichever of them the clip admits.
    * @param prepare Prepares a column's shader from its time's state; the
-   * shader takes what draw_columns()'s does. */
-  template <int W, int H, typename PrepareTime, typename Prepare>
-  HS_HOT_FLASH_MEMBER static void draw_column_times(Canvas &canvas,
-                                                    PrepareTime &&prepare_time,
-                                                    Prepare &&prepare) {
+   * shader takes what draw_columns()'s does.
+   * @tparam Rows Polar angle lookup table.
+   * @param rows Screen row mapping. */
+  template <int W, int H, typename PrepareTime, typename Prepare,
+            typename Rows = math::TrigLUT<W, H>>
+  HS_HOT_FLASH_MEMBER static void
+  draw_column_times(Canvas &canvas, PrepareTime &&prepare_time,
+                    Prepare &&prepare, const Rows &rows = {}) {
     const auto &clip = begin_traversal<W, H>(canvas);
     walk_clip_column_times<W>(
         clip.x_clip(), [&](int c, bool near, bool far) HS_HOT_INLINE {
-          shade_column_time<W, H>(canvas, c, near, far, prepare_time, prepare);
+          shade_column_time<W, H>(canvas, c, near, far, prepare_time, prepare,
+                                  rows);
         });
   }
 

@@ -47,9 +47,15 @@ struct Fade {
       0; /**< Dim/brighten duration; zero selects an immediate snap. */
 };
 
+/** @brief Compresses screen latitude to the equator, swaps presets at the
+ * midpoint and expands the incoming image. */
+struct Collapse {
+  uint16_t frames = 0; ///< Total duration in frames, or zero to snap.
+};
+
 /** @brief How a preset departs: the policy of the automatic transition that
  * leaves it. */
-using Departure = std::variant<Snap, Lerp, Fade>;
+using Departure = std::variant<Snap, Lerp, Fade, Collapse>;
 
 /** @brief Frames a departure spans; zero for Snap.
  *  @param departure Departure policy to measure.
@@ -59,6 +65,8 @@ constexpr uint16_t frames(const Departure &departure) {
     return lerp->frames;
   if (const auto *fade = std::get_if<Fade>(&departure))
     return fade->frames;
+  if (const auto *collapse = std::get_if<Collapse>(&departure))
+    return collapse->frames;
   return 0;
 }
 

@@ -218,7 +218,7 @@ public:
       value.template get<"source">().solid = 3;
       value.template get<"source">().weave = 0.76900584f;
     }
-    return {value, Segue::Preset::Fade{48}};
+    return {value, Segue::Preset::Collapse{48}};
   }
   // clang-format on
   // End generated params.

@@ -25,6 +25,7 @@ enum class ChoreographyHook {
   BLEND_PARAMS,         ///< In-flight interpolation.
   TRANSITION_ARMED,     ///< Lerp endpoint-state capture.
   FINISH_BLEND,         ///< Automatic target adoption.
+  PRESET_HEIGHT,        ///< Screen latitude scale update.
   PRESET_OPACITY,       ///< Fade opacity update.
   AFTER_PROFILE_PRESET, ///< Profiling preset adjustment.
   AFTER_COMPOSED_INIT   ///< Composed lifecycle initialization.
@@ -197,6 +198,7 @@ private:
              std::is_same_v<Args, std::tuple<const Params &>> &&
              std::is_same_v<Return, void>;
     else if constexpr (KIND == ChoreographyHook::BLEND_PARAMS ||
+                       KIND == ChoreographyHook::PRESET_HEIGHT ||
                        KIND == ChoreographyHook::PRESET_OPACITY)
       return Signature::MEMBER && std::is_same_v<Args, std::tuple<float>> &&
              std::is_same_v<Return, void>;

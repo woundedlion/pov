@@ -301,8 +301,9 @@ public:
     }
     prepare_frame(state->current);
     const FrameState &current = state->current;
-    if constexpr (fade_departures()) {
-      if (preset_opacity <= 0.0f) {
+    if constexpr (has_departure<Segue::Preset::Fade>() ||
+                  has_departure<Segue::Preset::Collapse>()) {
+      if (preset_opacity <= 0.0f || preset_height <= 0.0f) {
         if constexpr (TEMPORAL_SAMPLING) {
           IntervalCache::begin(*state, current);
           IntervalCache::capture(*state, current);
@@ -310,6 +311,7 @@ public:
         return;
       }
     }
+    const auto rows = screen_rows();
     if constexpr (TEMPORAL_SAMPLING) {
       IntervalCache::begin(*state, current);
       if (!Spacetime::flat_surface()) {
@@ -331,18 +333,23 @@ public:
                 else
                   return Frame(sampler, fraction);
               },
-              [](const Frame &frame) { return bind_column_shaders(frame); });
+              [](const Frame &frame) { return bind_column_shaders(frame); },
+              rows);
       } else {
-        draw_current_columns(canvas, current);
+        draw_current_columns(canvas, current, rows);
       }
       IntervalCache::capture(*state, current);
     } else {
-      draw_current_columns(canvas, current);
+      draw_current_columns(canvas, current, rows);
     }
-    if constexpr (fade_departures())
+    if constexpr (has_departure<Segue::Preset::Fade>())
       if (preset_opacity < 1.0f)
         canvas.scale_display_clip(preset_opacity);
   }
+
+  /** @brief Sets the screen latitude scale.
+   * @param value Visible height in [0, 1]. */
+  void set_preset_height(float value) { preset_height = value; }
 
   /** @brief Receives a fading departure's opacity.
    * @param value Opacity in [0, 1]; zero skips shading. */
@@ -492,15 +499,69 @@ public:
         math::TrigLUT<W, H>::sin_theta[x]);
   }
 
+  /** @brief Inverse latitude map for the visible equatorial band. */
+  struct CollapseRows {
+    std::array<float, H> sin_phi; ///< Sine of source polar angle.
+    std::array<float, H> cos_phi; ///< Cosine of source polar angle.
+    int first = H;                ///< First visible row.
+    int end = 0;                  ///< Exclusive end of visible rows.
+
+    /** @brief Expands destination latitudes into source coordinates.
+     * @param scale Fraction of the sphere covered by the image. */
+    explicit CollapseRows(float scale) {
+      if (scale >= 1.0f) {
+        using Lut = math::TrigLUT<W, H>;
+        if (!Lut::initialized)
+          Lut::init();
+        first = 0;
+        end = H;
+        std::copy_n(Lut::sin_phi.begin(), H, sin_phi.begin());
+        std::copy_n(Lut::cos_phi.begin(), H, cos_phi.begin());
+        return;
+      }
+      constexpr float EQUATOR = math::PI_F * 0.5f;
+      if (scale <= 0.0f)
+        return;
+      for (int y = 0; y < H; ++y) {
+        const float screen = math::y_to_phi<H>(y);
+        const float phi = EQUATOR + (screen - EQUATOR) / scale;
+        if (phi < 0.0f || phi > math::PI_F)
+          continue;
+        first = std::min(first, y);
+        end = y + 1;
+        sin_phi[y] = sinf(phi);
+        cos_phi[y] = cosf(phi);
+      }
+    }
+
+    /** @param y Screen row.
+     * @return Whether this row samples the source. */
+    bool contains(int y) const { return y >= first && y < end; }
+  };
+
+  /** @return Polar samples shared by the frame's columns. */
+  auto screen_rows() const {
+    if constexpr (has_departure<Segue::Preset::Collapse>()) {
+      static_assert(!owns_draws(), "Collapse requires column shading");
+      return CollapseRows(preset_height);
+    } else
+      return math::TrigLUT<W, H>{};
+  }
+
   /** @brief Draws a fixed frame using a factored prefix when available.
    * @param canvas Destination canvas.
-   * @param frame Prepared frame to shade. */
-  static void draw_static_columns(Canvas &canvas, const Frame &frame) {
+   * @param frame Prepared frame to shade.
+   * @tparam Rows Polar angle table.
+   * @param rows Screen row mapping. */
+  template <typename Rows>
+  static void draw_static_columns(Canvas &canvas, const Frame &frame,
+                                  const Rows &rows) {
     constexpr bool STACKED = SpecT::FIXED_COLUMN_STACK && stacked_columns();
     if constexpr (requires { Derived::prepare_column_shader(frame, 0); } ||
-                  factored_columns() || STACKED) {
+                  factored_columns() || STACKED ||
+                  has_departure<Segue::Preset::Collapse>()) {
       Scan::Shader::draw_columns<W, H>(
-          canvas, bind_column_shaders<SpecT::FIXED_COLUMN_STACK>(frame));
+          canvas, bind_column_shaders<SpecT::FIXED_COLUMN_STACK>(frame), rows);
     } else {
       Scan::Shader::draw_cached<W, H, 1>(canvas,
                                          [&frame](const math::Vector &view) {
@@ -521,9 +582,13 @@ public:
 
   /** @brief Prepares and shades one fixed context.
    * @param canvas Destination canvas.
-   * @param current Frame context. */
+   * @param current Frame context.
+   * @tparam Rows Polar angle table.
+   * @param rows Screen row mapping. */
+  template <typename Rows>
   HS_FLASH_MEMBER void draw_current_columns(Canvas &canvas,
-                                            const FrameState &current) {
+                                            const FrameState &current,
+                                            const Rows &rows) {
     if constexpr (owns_draws()) {
       HS_PROFILE(fx_shader_draw);
       static_cast<Derived &>(*this).draw_composed(
@@ -531,11 +596,11 @@ public:
     } else if constexpr (SpecT::PERSISTENT_PREPARED_FRAME) {
       const Frame &frame = prepare_persistent_frame(current);
       HS_PROFILE(fx_shader_draw);
-      draw_static_columns(canvas, frame);
+      draw_static_columns(canvas, frame, rows);
     } else {
       const Frame frame = RenderPipeline::prepare(current);
       HS_PROFILE(fx_shader_draw);
-      draw_static_columns(canvas, frame);
+      draw_static_columns(canvas, frame, rows);
     }
   }
 
@@ -863,6 +928,8 @@ public:
                              &ComposedEffect::blend_params>,
         Control::HookBinding<Control::ChoreographyHook::TRANSITION_ARMED,
                              &ComposedEffect::transition_armed>,
+        Control::HookBinding<Control::ChoreographyHook::PRESET_HEIGHT,
+                             &ComposedEffect::set_preset_height>,
         Control::HookBinding<Control::ChoreographyHook::PRESET_OPACITY,
                              &ComposedEffect::set_preset_opacity>>;
     return Hooks{};
@@ -908,11 +975,10 @@ private:
     return false;
   }
 
-  static consteval bool fade_departures() {
+  template <typename Policy> static consteval bool has_departure() {
     for (size_t index = 0; index < Choreography::authored_preset_count();
          ++index)
-      if (std::holds_alternative<Segue::Preset::Fade>(
-              Choreography::preset_departure(index)))
+      if (std::holds_alternative<Policy>(Choreography::preset_departure(index)))
         return true;
     return false;
   }
@@ -1228,6 +1294,7 @@ private:
 
   State *state = nullptr;
   Clocks clocks{this->params};
+  float preset_height = 1.0f;
   float preset_opacity = 1.0f;
   bool projection_frame_paused = false;
   ComposedPalette<Traits> palette{this->params.template get<"color">()};

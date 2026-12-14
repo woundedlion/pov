@@ -166,6 +166,7 @@ inline int run_composed_effect_tests() {
   HS_RUN(test_composed_palette_cycle_speed);
   HS_RUN(test_composed_analytic_modulation_admission);
   HS_RUN(test_composed_path_modulation_admission);
+  HS_RUN(test_knotwork_collapse);
   HS_RUN(test_knotwork_frame_geometry);
   HS_RUN(test_temporal_clock_sampling);
   HS_RUN(test_temporal_affine_cycle);
