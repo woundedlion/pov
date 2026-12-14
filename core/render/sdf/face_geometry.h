@@ -735,51 +735,47 @@ inline HS_O3_FN float PreparedFace::plane_dsq_sector(float px, float py,
                                                      bool &inside_out,
                                                      float reject_dsq,
                                                      int *column_sector) const {
+  const float sx = px * sector_sgn, sy = py * sector_sgn;
   int s = column_sector ? *column_sector : -1;
-  if (s >= 0) {
-    const auto side = [&](const math::Vector &v) {
-      return (v.x * py - v.y * px) * sector_sgn;
-    };
-    for (int remaining = count;;) {
-      if (side(poly_2d[s]) < 0.0f) {
-        if (--s < 0)
-          s = count - 1;
-      } else if (side(poly_2d[s + 1]) > 0.0f) {
-        if (++s == count)
-          s = 0;
-      } else {
-        break;
+  int remaining = count;
+  for (;;) {
+    if (s < 0) {
+      float p = math::diamond_angle<false>(py, px) * sector_sgn;
+      if (p < sector_base)
+        p += 4.0f;
+      const uint32_t key = angle_key(p);
+      int lo = 0, hi = count;
+      while (lo + 1 < hi) {
+        const int mid = (lo + hi) >> 1;
+        if (sector_keys[mid] <= key)
+          lo = mid;
+        else
+          hi = mid;
       }
-      if (--remaining == 0) {
-        s = -1;
-        break;
-      }
+      s = lo;
+      remaining = 0;
     }
-  }
-  if (s < 0) {
-    float p = math::diamond_angle<false>(py, px) * sector_sgn;
-    if (p < sector_base)
-      p += 4.0f;
-    uint32_t qk = angle_key(p);
-    int lo = 0, hi = count;
-    while (lo + 1 < hi) {
-      int mid = (lo + hi) >> 1;
-      if (sector_keys[mid] <= qk)
-        lo = mid;
+    const auto &a = poly_2d[s];
+    const auto &b = poly_2d[s + 1];
+    const float ax = a.x * sy, ay = a.y * sx;
+    const float bx = sx * b.y, by = sy * b.x;
+    const float left = ax - ay, right = bx - by;
+    if (remaining && (left < 0.0f || right < 0.0f)) {
+      if (left < 0.0f)
+        s = s == 0 ? count - 1 : s - 1;
       else
-        hi = mid;
+        s = s + 1 == count ? 0 : s + 1;
+      if (--remaining == 0)
+        s = -1;
+      continue;
     }
-    s = lo;
+    if (column_sector)
+      *column_sector = s;
+    if (left <= (fabsf(ax) + fabsf(ay)) * 1e-6f ||
+        right <= (fabsf(bx) + fabsf(by)) * 1e-6f)
+      return plane_dsq_exact(px, py, inside_out);
+    break;
   }
-  if (column_sector)
-    *column_sector = s;
-  const auto &sector_start = poly_2d[s];
-  const auto &sector_end = poly_2d[s + 1];
-  const float ax = sector_start.x * py, ay = sector_start.y * px;
-  const float bx = px * sector_end.y, by = py * sector_end.x;
-  if ((ax - ay) * sector_sgn <= (fabsf(ax) + fabsf(ay)) * 1e-6f ||
-      (bx - by) * sector_sgn <= (fabsf(bx) + fabsf(by)) * 1e-6f)
-    return plane_dsq_exact(px, py, inside_out);
 
   const auto &edge = packed_edges[s];
   inside_out =
@@ -792,37 +788,22 @@ inline HS_O3_FN float PreparedFace::plane_dsq_sector(float px, float py,
   int first = s;
   int last = s + 1 == count ? 0 : s + 1;
   edge_dsq(s);
-  int remaining = count - 1;
-  // Unvisited segments lie beyond the minimum-radius disk in this arc.
+  // The unvisited arc lies outside the minimum-radius disk between these rays.
   auto ray_excludes = [&](int vertex) {
     const auto &ray = sector_rays[vertex];
-    const float rx = ray.x, ry = ray.y;
-    if (px * rx + py * ry < ray.z) {
-      const float dx = px - rx * ray.z, dy = py - ry * ray.z;
-      return d < (dx * dx + dy * dy) * (1.0f - 1e-5f);
-    }
-    const float cross = px * ry - py * rx;
-    return d < cross * cross * (1.0f - 1e-5f);
+    const float gap = fmaxf(0.0f, ray.z - (px * ray.x + py * ray.y));
+    const float cross = px * ray.y - py * ray.x;
+    return d < (cross * cross + gap * gap) * (1.0f - 1e-5f);
   };
-  bool left_excluded = false, right_excluded = false;
-  while (remaining > 0) {
-    left_excluded = left_excluded || ray_excludes(first);
-    right_excluded = right_excluded || ray_excludes(last);
-    if (left_excluded && right_excluded)
-      break;
-    if (!left_excluded) {
-      if (--first < 0)
-        first += count;
-      edge_dsq(first);
-      if (--remaining == 0)
-        break;
-    }
-    if (!right_excluded) {
-      edge_dsq(last);
-      if (++last == count)
-        last = 0;
-      --remaining;
-    }
+  while (first != last && !ray_excludes(first)) {
+    if (--first < 0)
+      first = count - 1;
+    edge_dsq(first);
+  }
+  while (first != last && !ray_excludes(last)) {
+    edge_dsq(last);
+    if (++last == count)
+      last = 0;
   }
   return d;
 }

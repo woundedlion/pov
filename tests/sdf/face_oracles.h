@@ -369,10 +369,15 @@ inline void test_face_randomized_sector_matches_oracle() {
         continue;
       ++admitted;
       ++admitted_count;
+      int carried_sector = -1;
       auto probe = [&](float px, float py) {
         bool inside;
         const float squared = face.plane_dsq_sector(px, py, inside);
         probe_against_oracle(face, squared, inside, px, py, stats);
+        bool carried_inside;
+        const float carried = face.plane_dsq_sector(px, py, carried_inside,
+                                                    FLT_MAX, &carried_sector);
+        probe_against_oracle(face, carried, carried_inside, px, py, stats);
       };
       probe(0.0f, 0.0f);
       for (int i = 0; i < count; ++i)
