@@ -1321,14 +1321,14 @@ test('tessellation morphs hold fill-specific fields and interpolate shared scale
   assert.equal(values['sample.tessellation-cell-scale'], 4);
 });
 
-test('mapping-gap catalog declaration spans [0, 1] linearly with default 0', () => {
+test('mapping-gap catalog declaration spans [0, 8] linearly with default 0', () => {
   const operator = CATALOG.operators.find(entry => entry.id === 'colorize.generated-palette.v4');
   const field = operator.params.find(entry => entry.id === 'mapping-gap');
   assert.ok(field);
   const declaration = declarationFromCatalogField('colorize', field, operator.id);
   assert.equal(declaration.id, 'colorize.mapping-gap');
   assert.equal(declaration.default, 0);
-  assert.deepEqual(declaration.domain, { minimum: 0, maximum: 1 });
+  assert.deepEqual(declaration.domain, { minimum: 0, maximum: 8 });
   assert.deepEqual(declaration.interpolation, { kind: 'LINEAR' });
   assert.equal(declaration.unit, 'ratio');
 });

@@ -33,7 +33,7 @@ struct GeneratedPaletteState {
   float brightness_top = 1.0f;    ///< High gain.
   float opacity_low = 1.0f;       ///< Alpha at value zero.
   float opacity_high = 1.0f;      ///< Alpha at value one.
-  float mapping_gap = 0.0f;       ///< Transparent gap fraction per cycle.
+  float mapping_gap = 0.0f;       ///< Transparent gap length in run widths.
 };
 /** @brief Gets the active hue-rotation table.
  * @param state Prepared palette endpoint.

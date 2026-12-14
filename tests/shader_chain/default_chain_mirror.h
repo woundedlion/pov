@@ -182,7 +182,7 @@ inline bool arm_default_chain(In::ChainProgram &program, int frames,
           program, DEFAULT_CHAIN, frames, set))
     return false;
   if (set == ValueSet::MAXIMUMS)
-    param_as<In::Op::GeneratedPaletteParams>(program, 3).mapping_gap = 0.5f;
+    param_as<In::Op::GeneratedPaletteParams>(program, 3).mapping_gap = 1.0f;
   return true;
 }
 

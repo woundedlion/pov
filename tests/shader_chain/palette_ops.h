@@ -325,7 +325,8 @@ inline void test_shader_chain_palette_cycle_speed() {
   HS_EXPECT_EQ(WB::palette_bank(effect).cycles[0].frame, before_frame + 4u);
 }
 
-/** @brief mapping-gap compresses runs, fades alpha to zero, and exposes underlays. */
+/** @brief mapping-gap inserts uncompressed transparent gaps and exposes
+ * underlays. */
 inline void test_shader_chain_palette_mapping_gap() {
   using WB = ShaderChainWhiteBox;
   using Type = In::Op::PaletteType;
@@ -344,7 +345,8 @@ inline void test_shader_chain_palette_mapping_gap() {
       {"colorize.gradient-end-r", 0.0f},
       {"colorize.gradient-end-g", 0.0f},
       {"colorize.gradient-end-b", 1.0f},
-      {"colorize.mapping-gap", 0.5f},
+      {"colorize.mapping-frequency", 2.0f},
+      {"colorize.mapping-gap", 1.0f},
   };
   HS_EXPECT_EQ(effect.update_parameters(setup), ParamSetResult::APPLIED);
   const auto index = WB::colorize_index(effect);
@@ -373,7 +375,7 @@ inline void test_shader_chain_palette_mapping_gap() {
   const auto exposed =
       run_entry<Color4>(WB::program(effect), ctx, index, layered);
   HS_EXPECT_EQ(exposed.color,
-               ctx.palettes[0]->get(layered.under_value() / 0.5f).color);
+               ctx.palettes[0]->get(layered.under_value() * 2.0f).color);
   HS_EXPECT_NEAR(exposed.alpha, 1.0f, 1e-5f);
 
   auto saved = effect.snapshot();
@@ -386,10 +388,11 @@ inline void test_shader_chain_palette_mapping_gap() {
   HS_EXPECT_EQ(WB::color_params(effect).mapping_gap, 0.0f);
   HS_EXPECT_EQ(effect.restore_snapshot(saved),
                ChainSnapshotRestoreResult::APPLIED);
-  HS_EXPECT_NEAR(WB::color_params(effect).mapping_gap, 0.5f, 1e-6f);
+  HS_EXPECT_NEAR(WB::color_params(effect).mapping_gap, 1.0f, 1e-6f);
 
   WB::ensure_modulation(effect, "lift");
-  WB::color_params(effect).mapping_gap = 0.5f;
+  WB::color_params(effect).mapping_frequency = 2.0f;
+  WB::color_params(effect).mapping_gap = 1.0f;
   auto &lift = WB::modulation_params(effect, "lift").modulation;
   lift.enabled = true;
   lift.source = Pattern::SourceKind::DIRECTIONAL_SINE;

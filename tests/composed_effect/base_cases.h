@@ -238,7 +238,8 @@ inline void test_palette_mapping_crossfade() {
   HS_EXPECT_TRUE(UNCHANGED.values == CUP.values);
 }
 
-/** @brief Palette mapping gap compresses each run and fades alpha to zero. */
+/** @brief Palette mapping gap inserts transparent gaps without compressing
+ *         runs. */
 inline void test_palette_mapping_gap() {
   using namespace Pullback::Color;
   const auto LINEAR = PaletteMappingWeights::single(PaletteMapping::LINEAR);
@@ -249,51 +250,69 @@ inline void test_palette_mapping_gap() {
     HS_EXPECT_EQ(zero.coordinate,
                  palette_mapping_coordinate(v, LINEAR, 1.0f, 0.0f));
     HS_EXPECT_EQ(zero.alpha, 1.0f);
-    const auto full = palette_mapping_sample(v, LINEAR, 1.0f, 0.0f, 1.0f);
-    HS_EXPECT_EQ(full.alpha, 0.0f);
     HS_EXPECT_EQ(palette_mapping_gap_alpha(v, 1.0f, 0.0f, 0.0f), 1.0f);
-    HS_EXPECT_EQ(palette_mapping_gap_alpha(v, 1.0f, 0.0f, 1.0f), 0.0f);
   }
 
-  constexpr float GAP = 0.5f;
-  const auto mid = palette_mapping_sample(0.25f, LINEAR, 1.0f, 0.0f, GAP);
-  HS_EXPECT_NEAR(mid.coordinate, 0.5f, 1e-6f);
+  constexpr float GAP = 1.0f;
+  const auto mid = palette_mapping_sample(0.25f, LINEAR, 2.0f, 0.0f, GAP);
+  HS_EXPECT_NEAR(mid.coordinate,
+                 palette_mapping_coordinate(0.25f, LINEAR, 2.0f, 0.0f), 1e-6f);
   HS_EXPECT_EQ(mid.alpha, 1.0f);
 
-  const auto start = palette_mapping_sample(0.0f, LINEAR, 1.0f, 0.0f, GAP);
+  const auto start = palette_mapping_sample(0.0f, LINEAR, 2.0f, 0.0f, GAP);
   HS_EXPECT_EQ(start.coordinate, 0.0f);
   HS_EXPECT_EQ(start.alpha, 0.0f);
 
-  const auto fade_in = palette_mapping_sample(0.0375f, LINEAR, 1.0f, 0.0f, GAP);
+  const auto fade_in = palette_mapping_sample(0.0375f, LINEAR, 2.0f, 0.0f, GAP);
   HS_EXPECT_NEAR(fade_in.coordinate, 0.075f, 1e-6f);
   HS_EXPECT_NEAR(fade_in.alpha, math::quintic_kernel(0.5f), 1e-6f);
 
   const auto fade_out =
-      palette_mapping_sample(0.4625f, LINEAR, 1.0f, 0.0f, GAP);
+      palette_mapping_sample(0.4625f, LINEAR, 2.0f, 0.0f, GAP);
   HS_EXPECT_NEAR(fade_out.coordinate, 0.925f, 1e-6f);
   HS_EXPECT_NEAR(fade_out.alpha, math::quintic_kernel(0.5f), 1e-6f);
 
-  const auto in_gap = palette_mapping_sample(0.75f, LINEAR, 1.0f, 0.0f, GAP);
+  const auto in_gap = palette_mapping_sample(0.75f, LINEAR, 2.0f, 0.0f, GAP);
   HS_EXPECT_EQ(in_gap.alpha, 0.0f);
+  HS_EXPECT_EQ(palette_mapping_gap_alpha(0.25f, 2.0f, 0.0f, GAP), 1.0f);
+  HS_EXPECT_EQ(palette_mapping_gap_alpha(0.75f, 2.0f, 0.0f, GAP), 0.0f);
 
-  const auto rev = palette_mapping_sample(0.125f, REVERSE, 1.0f, 0.0f, GAP);
+  const auto rev = palette_mapping_sample(0.125f, REVERSE, 2.0f, 0.0f, GAP);
   HS_EXPECT_NEAR(rev.coordinate, 0.75f, 1e-6f);
   HS_EXPECT_EQ(rev.alpha, 1.0f);
 
-  const auto bell = palette_mapping_sample(0.25f, BELL, 1.0f, 0.0f, GAP);
+  const auto bell = palette_mapping_sample(0.25f, BELL, 2.0f, 0.0f, GAP);
   HS_EXPECT_NEAR(bell.coordinate, 1.0f, 1e-6f);
   HS_EXPECT_EQ(bell.alpha, 1.0f);
 
-  const auto repeated = palette_mapping_sample(0.625f, LINEAR, 2.0f, 0.0f, GAP);
-  HS_EXPECT_NEAR(repeated.coordinate, 0.5f, 1e-6f);
-  HS_EXPECT_EQ(repeated.alpha, 1.0f);
-  HS_EXPECT_EQ(palette_mapping_gap_alpha(0.625f, 2.0f, 0.0f, GAP), 1.0f);
-  HS_EXPECT_EQ(palette_mapping_gap_alpha(0.875f, 2.0f, 0.0f, GAP), 0.0f);
+  const auto wide = palette_mapping_sample(0.125f, LINEAR, 4.0f, 0.0f, 3.0f);
+  HS_EXPECT_NEAR(wide.coordinate, 0.5f, 1e-6f);
+  HS_EXPECT_EQ(wide.alpha, 1.0f);
+  HS_EXPECT_EQ(palette_mapping_gap_alpha(0.5f, 4.0f, 0.0f, 3.0f), 0.0f);
+
+  const auto max_gap_lit =
+      palette_mapping_sample(0.5f / (1.0f + ColorControls::MAX_MAPPING_GAP),
+                             LINEAR, 1.0f + ColorControls::MAX_MAPPING_GAP,
+                             0.0f, ColorControls::MAX_MAPPING_GAP);
+  HS_EXPECT_NEAR(max_gap_lit.coordinate, 0.5f, 1e-6f);
+  HS_EXPECT_EQ(max_gap_lit.alpha, 1.0f);
+  HS_EXPECT_EQ(palette_mapping_gap_alpha(0.5f,
+                                         1.0f + ColorControls::MAX_MAPPING_GAP,
+                                         0.0f, ColorControls::MAX_MAPPING_GAP),
+               0.0f);
+
+  const auto shifted_gap =
+      palette_mapping_sample(0.25f, LINEAR, 2.0f, 0.5f, GAP);
+  HS_EXPECT_EQ(shifted_gap.alpha, 0.0f);
+  const auto shifted_lit =
+      palette_mapping_sample(0.75f, LINEAR, 2.0f, 0.5f, GAP);
+  HS_EXPECT_NEAR(shifted_lit.coordinate, 0.5f, 1e-6f);
+  HS_EXPECT_EQ(shifted_lit.alpha, 1.0f);
 
   const auto tiny = palette_mapping_sample(0.05f, LINEAR, 1.0f, 0.0f, 0.02f);
   HS_EXPECT_EQ(tiny.alpha, 1.0f);
   const auto tiny_edge =
-      palette_mapping_sample(0.0098f, LINEAR, 1.0f, 0.0f, 0.02f);
+      palette_mapping_sample(0.01f, LINEAR, 1.0f, 0.0f, 0.02f);
   HS_EXPECT_NEAR(tiny_edge.alpha, math::quintic_kernel(0.5f), 1e-5f);
 }
 
