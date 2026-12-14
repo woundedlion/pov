@@ -474,10 +474,11 @@ struct MindSplatterWhiteBox {
     const auto bt = std::bit_cast<typename Snapshot::Transition>(b.transition);
     if (!same_params(ap, bp) || !same_params(at.from, bt.from) ||
         !same_params(at.to, bt.to) ||
-        std::tie(at.active, at.elapsed_frames, at.frames, at.fades, at.adopted,
-                 at.serial, at.from_index) !=
-            std::tie(bt.active, bt.elapsed_frames, bt.frames, bt.fades,
-                     bt.adopted, bt.serial, bt.from_index))
+        std::tie(at.active, at.elapsed_frames, at.frames, at.swaps_at_midpoint,
+                 at.collapses, at.adopted, at.serial, at.from_index) !=
+            std::tie(bt.active, bt.elapsed_frames, bt.frames,
+                     bt.swaps_at_midpoint, bt.collapses, bt.adopted, bt.serial,
+                     bt.from_index))
       return false;
     const auto ao = std::bit_cast<math::Orientation<>>(a.orientation);
     const auto bo = std::bit_cast<math::Orientation<>>(b.orientation);
