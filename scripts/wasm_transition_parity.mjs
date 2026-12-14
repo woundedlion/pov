@@ -140,6 +140,27 @@ export function verifyWasmPresetTransition(compiledModule, interpreterModule, co
         peakChannelDifference(blended, incoming) > DOCUMENT_CHANNEL_TOLERANCE,
         `${id} blend rendered as a held endpoint`);
     }
+    for (const segue of ['FADE', 'COLLAPSE']) {
+      const preview = { ...bank, edges: [{ ...edge, segue }] };
+      for (const frame of [2, 4, 6, 8]) {
+        const sample = evaluateTransition(descriptor, preview, from, to, frame, catalog);
+        const result = bindings.setShaderChainSegueParameters(transitionWrites(descriptor, sample.values),
+          sample.opacity, sample.height_scale);
+        require(result === interpreterModule.ParamSetResult.APPLIED, `Chain refused ${segue} frame ${frame}`);
+        interpreter.drawFrame();
+        const pixels = interpreter.getPixels();
+        require(pixels.some(Boolean) === (frame !== 4), `Unexpected ${segue} visibility at frame ${frame}`);
+        if (frame !== 4) {
+          const cap = 96 * 3 * 2;
+          const polesLit = pixels.subarray(0, cap).some(Boolean) || pixels.subarray(-cap).some(Boolean);
+          require(polesLit === (segue === 'FADE' || frame === 8), `Unexpected ${segue} poles at frame ${frame}`);
+        }
+      }
+    }
+    const writes = transitionWrites(descriptor, values);
+    for (const [opacity, height] of [[-1, 1], [1, 1.1], [NaN, 1], [1, NaN]])
+      require(bindings.setShaderChainSegueParameters(writes, opacity, height) ===
+        interpreterModule.ParamSetResult.INADMISSIBLE, 'Chain accepted an invalid preview envelope');
     return { frames: edge.duration, originDifference };
   } finally {
     bindings?.delete();
