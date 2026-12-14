@@ -439,6 +439,164 @@ inline void test_ripple_overlapping_motion_plan() {
   });
 }
 
+/** @brief A recorded endpoint, turned to the next frame's camera, is that
+ *  frame's start; any change of owner, mesh, frame or ripple refuses it. */
+inline void test_endpoint_history_start() {
+  constexpr int W = 288, H = 144;
+  auto pool = make_ripple_pool(0.024f, 0.35f);
+  const math::Vector source[] = {
+      {sinf(1.0f) * cosf(0.6f), cosf(1.0f), sinf(1.0f) * sinf(0.6f)},
+      {sinf(1.001f) * cosf(0.65f), cosf(1.001f), sinf(1.001f) * sinf(0.65f)},
+      {sinf(0.999f) * cosf(0.7f), cosf(0.999f), sinf(0.999f) * sinf(0.7f)}};
+  ScratchScope scope_a(scratch_arena_a), scope_b(scratch_arena_b);
+  Scan::EndpointHistory history;
+  const size_t limit = scratch_arena_a.get_capacity();
+  auto camera = Scan::EndpointCamera::none();
+  camera.turns = true;
+  camera.q =
+      math::make_rotation(math::Vector(0.3f, 0.5f, -0.8f).normalized(), 0.7f);
+  const int owner = 0, other = 0;
+  math::Vector endpoint[3];
+  const auto place = [&] {
+    for (size_t i = 0; i < 3; ++i)
+      endpoint[i] = camera(ripple_params_transform(source[i], pool.wave));
+  };
+  const uint8_t placed = 0b101;
+  place();
+  history.record(&owner, 7, endpoint, &placed, pool, camera, scratch_arena_a,
+                 limit);
+
+  // The next frame: the ripple steps on and the camera turns.
+  const auto stepped = [&] {
+    pool.wave.previous_phase = pool.wave.phase;
+    pool.wave.previous_amplitude = pool.wave.amplitude;
+    pool.wave.phase += 0.04f;
+    pool.wave.amplitude *= 0.97f;
+    pool.wave.sync();
+    camera.q = math::make_rotation(math::Y_AXIS, 0.05f) * camera.q;
+  };
+  stepped();
+  Scan::EndpointStart start;
+  HS_EXPECT_TRUE(
+      history.start_of(&owner, 3, 8, pool, camera, scratch_arena_a, start));
+  HS_EXPECT_EQ(start.stored, size_t{2});
+  const auto before = pool.wave.during_step(0.0f);
+  for (size_t i = 0; i < 3; ++i) {
+    math::Vector vertex;
+    HS_EXPECT_EQ(start.at(i, vertex), i != 1);
+    if (i != 1)
+      HS_EXPECT_LT(
+          hs_test::chord_angle_between(
+              vertex, camera(ripple_params_transform(source[i], before))),
+          1e-4);
+  }
+
+  HS_EXPECT_FALSE(
+      history.start_of(&other, 3, 8, pool, camera, scratch_arena_a, start));
+  HS_EXPECT_FALSE(
+      history.start_of(&owner, 2, 8, pool, camera, scratch_arena_a, start));
+  HS_EXPECT_FALSE(
+      history.start_of(&owner, 3, 9, pool, camera, scratch_arena_a, start));
+  HS_EXPECT_FALSE(
+      history.start_of(&owner, 3, 7, pool, camera, scratch_arena_a, start));
+  HS_EXPECT_FALSE(history.start_of(&owner, 3, 8, Scan::NoRipples(), camera,
+                                   scratch_arena_a, start));
+  for (float *field :
+       {&pool.wave.previous_phase, &pool.wave.previous_amplitude,
+        &pool.wave.thickness, &pool.wave.decay, &pool.wave.center.x}) {
+    const float kept = *field;
+    *field += 0.01f;
+    HS_EXPECT_FALSE(
+        history.start_of(&owner, 3, 8, pool, camera, scratch_arena_a, start));
+    *field = kept;
+  }
+  HS_EXPECT_TRUE(
+      history.start_of(&owner, 3, 8, pool, camera, scratch_arena_a, start));
+
+  // Another draw takes the record only once its owner stops drawing.
+  place();
+  history.record(&other, 8, endpoint, nullptr, pool, camera, scratch_arena_a,
+                 limit);
+  HS_EXPECT_TRUE(
+      history.start_of(&owner, 3, 8, pool, camera, scratch_arena_a, start));
+  history.record(&other, 9, endpoint, nullptr, pool, camera, scratch_arena_a,
+                 limit);
+  HS_EXPECT_FALSE(
+      history.start_of(&owner, 3, 8, pool, camera, scratch_arena_a, start));
+  stepped();
+  HS_EXPECT_TRUE(
+      history.start_of(&other, 3, 10, pool, camera, scratch_arena_a, start));
+  HS_EXPECT_EQ(start.stored, size_t{3});
+
+  // A released record starts none until the next one.
+  history.release();
+  HS_EXPECT_FALSE(
+      history.start_of(&other, 3, 10, pool, camera, scratch_arena_a, start));
+
+  // A block the free bytes cut short holds the first placed vertices; none
+  // free leaves the arena alone.
+  Scan::EndpointHistory tight;
+  const size_t offset = scratch_arena_a.get_offset();
+  tight.record(&owner, 20, endpoint, nullptr, pool, camera, scratch_arena_a,
+               offset);
+  HS_EXPECT_EQ(scratch_arena_a.get_offset(), offset);
+  HS_EXPECT_FALSE(
+      tight.start_of(&owner, 3, 21, pool, camera, scratch_arena_a, start));
+  tight.record(&owner, 20, endpoint, nullptr, pool, camera, scratch_arena_a,
+               offset + 2 * sizeof(uint16_t) + 2 * sizeof(math::Snorm3) + 4);
+  HS_EXPECT_LE(scratch_arena_a.get_offset(),
+               offset + 2 * sizeof(uint16_t) + 2 * sizeof(math::Snorm3) + 4);
+  stepped();
+  HS_EXPECT_TRUE(
+      tight.start_of(&owner, 3, 21, pool, camera, scratch_arena_a, start));
+  HS_EXPECT_EQ(start.stored, size_t{2});
+  math::Vector cut;
+  HS_EXPECT_TRUE(start.at(1, cut));
+  HS_EXPECT_FALSE(start.at(2, cut));
+
+  // plan_motion() plans the same from the recorded start.
+  const auto still = make_ripple_pool(0.024f, 0.35f);
+  MeshState mesh;
+  build_single_face(mesh, 3, [&](size_t i) {
+    return ripple_params_transform(source[i], still.wave);
+  });
+  math::Snorm3 known_vertices[3];
+  for (size_t i = 0; i < 3; ++i)
+    known_vertices[i] = math::Snorm3::encode(
+        ripple_params_transform(source[i], still.wave.during_step(0.0f)));
+  const uint8_t all = 0xff;
+  const uint16_t rank = 0;
+  const Scan::EndpointStart known{known_vertices, &all, &rank, 3,
+                                  math::Quaternion()};
+  const Scan::ModelPath path{source};
+  const float bound = Scan::motion_bound(path, 3, still);
+  render_window_frame<W, H>(0, W, [&](Pipeline<W, H> &, Canvas &canvas) {
+    const auto none = Scan::EndpointCamera::none();
+    uint8_t moving[3];
+    uint16_t columns[3];
+    bool active;
+    {
+      ScratchScope a(scratch_arena_a), b(scratch_arena_b);
+      const auto plan =
+          Scan::plan_motion<W>(canvas, mesh, path, bound, still, none,
+                               scratch_arena_b, scratch_arena_a);
+      active = plan.active;
+      std::copy_n(plan.moving, 3, moving);
+      std::copy_n(plan.start, 3, columns);
+    }
+    const auto plan =
+        Scan::plan_motion<W>(canvas, mesh, path, bound, still, none,
+                             scratch_arena_b, scratch_arena_a, &known);
+    HS_EXPECT_TRUE(active);
+    HS_EXPECT_EQ(plan.active, active);
+    for (size_t i = 0; i < 3; ++i) {
+      HS_EXPECT_EQ(plan.moving[i], moving[i]);
+      // The packed start lands within a column unit of the evaluated one.
+      HS_EXPECT_LE(std::abs(int(plan.start[i]) - int(columns[i])), 1);
+    }
+  });
+}
+
 /** @brief Faces clear of the arm boundaries scan once, unwindowed, each
  *  vertex captured once on its own side and shared by the faces around it. */
 inline void test_mesh_capture_reuse() {

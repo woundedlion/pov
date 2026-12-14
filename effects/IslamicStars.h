@@ -338,6 +338,8 @@ private:
   /** Per-slot per-face palette ids (MAX_BUILD_FACES each), below the
    * persistent arena's reset floor, so they survive compaction. */
   uint8_t *slot_face_palette[2] = {};
+  /// The held shape's endpoint vertices of the last frame.
+  Scan::EndpointHistory endpoint_history;
   /** Per-slot segue phase of the last sprite callback. */
   Spacetime::Retained<float> phase_history[2];
 
@@ -348,6 +350,7 @@ private:
    */
   HS_FLASH_MEMBER void reclaim_persistent(Arena &arena) {
     palette_bank.bake_all(arena);
+    endpoint_history.release();
   }
 
   /**
@@ -543,9 +546,22 @@ private:
         transform_shape(base_state, column_basis.mesh.visible_vertices);
     ScratchScope b_guard(scratch_arena_b);
     const Scan::EndpointCamera camera(orientation);
-    const Scan::MotionPlan plan =
-        Scan::plan_motion<W>(canvas, transformed_state, path, bound, ripple_gen,
-                             camera, scratch_arena_a, scratch_arena_b);
+    Scan::EndpointStart start;
+    const bool started =
+        !path.moves() &&
+        endpoint_history.start_of(&base_state, base_state.vertices.size(),
+                                  canvas.frame_number(), ripple_gen, camera,
+                                  persistent_arena, start);
+    const Scan::MotionPlan plan = Scan::plan_motion<W>(
+        canvas, transformed_state, path, bound, ripple_gen, camera,
+        scratch_arena_a, scratch_arena_b, started ? &start : nullptr);
+    endpoint_history.record(
+        &base_state, canvas.frame_number(), transformed_state.vertices,
+        column_basis.mesh.visible_vertices, ripple_gen, camera,
+        persistent_arena,
+        build_active ? 0
+                     : std::min(persistent_arena.get_capacity(),
+                                device_persistent_budget));
     ArenaVector<float> face_phases;
     {
       HS_PROFILE(is_face_offsets);

@@ -138,7 +138,8 @@ struct ModelPath {
  * @param ripples The pool.
  * @return Radians.
  */
-template <typename Pool> HS_FLASH_MEMBER float ripple_arc(const Pool &ripples) {
+template <typename Pool>
+HS_HOT_FLASH_MEMBER float ripple_arc(const Pool &ripples) {
   float arc = 0.0f;
   for (int k = 0; k < ripples.active_count(); ++k)
     arc += ripples.active_params(k).step_arc();
@@ -172,8 +173,8 @@ HS_HOT_FLASH_MEMBER float visibility_reach(const Pool &ripples, float motion) {
  * @return Radians; the ripples' bound plus the model's largest motion.
  */
 template <typename Pool>
-HS_FLASH_MEMBER float motion_bound(const ModelPath &path, size_t count,
-                                   const Pool &ripples) {
+HS_HOT_FLASH_MEMBER float motion_bound(const ModelPath &path, size_t count,
+                                       const Pool &ripples) {
   float min_cos = 1.0f;
   if (path.moves()) {
     const auto start = path.moment(0.0f);
@@ -207,10 +208,10 @@ inline constexpr float MOTION_UNIT = math::PI_F / 65535.0f;
  * turn.
  */
 template <int W, typename Pool>
-HS_FLASH_MEMBER void flag_moving(const ModelPath &path, size_t count,
-                                 float leg_arc, uint8_t *moving,
-                                 uint16_t *motion, Arena &arena,
-                                 const uint8_t *visible, const Pool &ripples) {
+HS_HOT_FLASH_MEMBER void
+flag_moving(const ModelPath &path, size_t count, float leg_arc, uint8_t *moving,
+            uint16_t *motion, Arena &arena, const uint8_t *visible,
+            const Pool &ripples) {
   ScratchScope scope(arena);
   int band_count = 0;
   const RippleMotion::RippleBand *bands =
@@ -279,6 +280,192 @@ struct MotionPlan {
                                   ///< frame's start (vertex_column()).
   uint16_t *columns = nullptr;    ///< Per-face seeing columns.
   MotionRipple *during = nullptr; ///< One per active ripple.
+};
+
+/** @brief Last frame's endpoint vertices, turned to the current camera. */
+struct EndpointStart {
+  const math::Snorm3 *vertices; ///< Camera-space endpoints, placed ones only.
+  const uint8_t *visible;       ///< Bit per vertex the last frame placed.
+  const uint16_t *ranks;        ///< Placed vertices before each byte of bits.
+  size_t stored;                ///< Entries in vertices.
+  math::Quaternion turn;        ///< From the last frame's camera to this one.
+
+  /**
+   * @brief A vertex's start, when the last frame recorded it.
+   * @param i Vertex index.
+   * @param start Receives the vertex at the frame's start, in camera space.
+   * @return Whether @p start was filled.
+   */
+  HS_HOT_INLINE bool at(size_t i, math::Vector &start) const {
+    const unsigned bits = visible[i / 8], bit = 1u << (i % 8);
+    if (!(bits & bit))
+      return false;
+    const size_t rank = ranks[i / 8] + std::popcount(bits & (bit - 1));
+    if (rank >= stored)
+      return false;
+    start = math::rotate(vertices[rank].decode().normalized(), turn);
+    return true;
+  }
+};
+
+/**
+ * @brief One mesh draw's endpoint vertices, kept across a frame so the next
+ *        plan_motion() turns them to its camera in place of evaluating each
+ *        vertex at the frame's start.
+ * @details Serves a draw whose model path holds still. A frame's start is the
+ * last frame's endpoint when the same owner drew the same vertices one frame
+ * ago and every active ripple stepped from the wave recorded then. Endpoints
+ * are packed to snorm16, well inside HELD_VERTEX_ARC once renormalized. The
+ * record takes its block from the arena's free bytes when first needed and
+ * holds as many placed vertices as the block fits; the rest evaluate.
+ */
+struct EndpointHistory {
+  static constexpr int MAX_RIPPLES = 8; ///< Most ripples a record holds.
+
+  /** @brief Forgets the block; call when its arena resets. */
+  void release() {
+    block = nullptr;
+    owner = nullptr;
+  }
+
+  /**
+   * @brief The last frame's endpoints, when they are this frame's start.
+   * @tparam Pool Ripple pool exposing active_count() and active_params().
+   * @param who The draw's identity.
+   * @param vertex_count The draw's vertex count.
+   * @param frame The current frame's number.
+   * @param ripples The pool deforming the draw, stepped to the current frame.
+   * @param camera The draw's camera at the current endpoint.
+   * @param arena The arena record() took the block from.
+   * @param start Receives the endpoints and the turn between the cameras.
+   * @return Whether @p start was filled.
+   */
+  template <typename Pool>
+  HS_HOT_FLASH_MEMBER bool
+  start_of(const void *who, size_t vertex_count, uint32_t frame,
+           const Pool &ripples, const EndpointCamera &camera,
+           const Arena &arena, EndpointStart &start) const {
+    if (!held(arena) || owner != who || count != vertex_count ||
+        frame != recorded + 1 || ripples.active_count() != ripple_count)
+      return false;
+    for (int k = 0; k < ripple_count; ++k) {
+      const auto &now = ripples.active_params(k);
+      const Animation::RippleWave &then = waves[k];
+      if (now.previous_phase != then.phase ||
+          now.previous_amplitude != then.amplitude || now.decay != then.decay ||
+          now.thickness != then.thickness || now.center.x != then.center.x ||
+          now.center.y != then.center.y || now.center.z != then.center.z)
+        return false;
+    }
+    start = EndpointStart{vertices(), visible(), block, stored,
+                          camera.q * q.inverse()};
+    return true;
+  }
+
+  /**
+   * @brief Records a draw's endpoint vertices for the next frame.
+   * @tparam Pool Ripple pool exposing active_count() and active_params().
+   * @param who The draw's identity.
+   * @param frame The current frame's number.
+   * @param endpoint The draw's vertices at the current endpoint, in camera
+   *        space, before the scan captures them.
+   * @param placed Bit per vertex @p endpoint holds, or null when it holds
+   *        them all.
+   * @param ripples The pool that deformed @p endpoint.
+   * @param camera The draw's camera at the current endpoint.
+   * @param arena Arena a first record takes its block from; it must outlive
+   *        the draws until release().
+   * @param limit Arena offset the block may not pass.
+   * @details Another owner's record stands while that owner still draws.
+   */
+  template <typename Pool>
+  HS_HOT_FLASH_MEMBER void record(const void *who, uint32_t frame,
+                                  std::span<const math::Vector> endpoint,
+                                  const uint8_t *placed, const Pool &ripples,
+                                  const EndpointCamera &camera, Arena &arena,
+                                  size_t limit) {
+    if (owner && owner != who && recorded + 1 >= frame)
+      return;
+    owner = nullptr;
+    if (ripples.active_count() > MAX_RIPPLES || !camera.turns ||
+        endpoint.empty() || endpoint.size() > UINT16_MAX)
+      return;
+    const size_t bytes = (endpoint.size() + 7) / 8;
+    // Per byte of bits: a rank, then its share of the bits rounded to words.
+    const size_t fixed = bytes + (bytes + 1) / 2;
+    if (!held(arena)) {
+      block = nullptr;
+      const size_t offset = arena.get_offset() + alignof(uint16_t);
+      const size_t free_words =
+          limit > offset ? (limit - offset) / sizeof(uint16_t) : 0;
+      words = std::min(free_words, fixed + 3 * endpoint.size());
+      if (words <= fixed)
+        return;
+      block = arena.allocate_n<uint16_t>(words);
+    }
+    if (words <= fixed)
+      return;
+    owner = who;
+    count = endpoint.size();
+    recorded = frame;
+    q = camera.q;
+    const size_t room = (words - fixed) / 3;
+    math::Snorm3 *const out = vertices();
+    uint8_t *const bits = visible();
+    // Unit vectors need no clamp; half away from zero rounds without libm.
+    const auto pack = [](float c) HS_HOT_INLINE {
+      return static_cast<int16_t>(c * 32767.0f + (c < 0.0f ? -0.5f : 0.5f));
+    };
+    size_t rank = 0;
+    for (size_t b = 0; b < bytes; ++b) {
+      const unsigned byte = placed ? placed[b] : 0xffu;
+      bits[b] = static_cast<uint8_t>(byte);
+      block[b] = static_cast<uint16_t>(rank);
+      const size_t end = std::min(count, 8 * b + 8);
+      for (size_t i = 8 * b; i < end; ++i) {
+        if (!(byte & (1u << (i % 8))))
+          continue;
+        if (rank < room)
+          out[rank] = math::Snorm3{pack(endpoint[i].x), pack(endpoint[i].y),
+                                   pack(endpoint[i].z)};
+        ++rank;
+      }
+    }
+    stored = std::min(rank, room);
+    ripple_count = ripples.active_count();
+    for (int k = 0; k < ripple_count; ++k)
+      waves[k] = ripples.active_params(k);
+  }
+
+private:
+  /**
+   * @param arena The arena the block came from.
+   * @return Whether the block is bound and the arena still holds it.
+   */
+  bool held(const Arena &arena) const {
+    return block && arena.covers(block, words * sizeof(uint16_t));
+  }
+
+  /** @return The bit per vertex, after the ranks. */
+  uint8_t *visible() const {
+    return reinterpret_cast<uint8_t *>(block + (count + 7) / 8);
+  }
+
+  /** @return The packed vertices, after the bits. */
+  math::Snorm3 *vertices() const {
+    const size_t bytes = (count + 7) / 8;
+    return reinterpret_cast<math::Snorm3 *>(block + bytes + (bytes + 1) / 2);
+  }
+
+  uint16_t *block = nullptr;   ///< Ranks, bits, then vertices; null unbound.
+  size_t words = 0;            ///< uint16_t entries in block.
+  const void *owner = nullptr; ///< The recorded draw, or null.
+  size_t count = 0;            ///< Recorded vertex count.
+  size_t stored = 0;           ///< Recorded placed vertices.
+  uint32_t recorded = 0;       ///< Frame number of the record.
+  math::Quaternion q;          ///< Camera of the record.
+  Animation::RippleWave waves[MAX_RIPPLES]; ///< Ripples of the record.
+  int ripple_count = 0;                     ///< Entries used in waves.
 };
 
 /**
@@ -370,6 +557,8 @@ HS_HOT_INLINE void deform_planned(Canvas &canvas, MeshState &mesh,
  * @param arena Arena backing the plan's tables for the caller's scope.
  * @param start_arena Arena backing the plan's frame-start columns for the
  *        caller's scope.
+ * @param known The last frame's endpoints when they are this frame's start
+ *        (EndpointHistory::start_of()), or null; @p path must hold still.
  * @return Inactive with temporal sampling off or when every visible vertex
  *         holds.
  * @details The faces the clip can see with a moving vertex are picked; the
@@ -381,12 +570,12 @@ HS_HOT_INLINE void deform_planned(Canvas &canvas, MeshState &mesh,
  * from its column there.
  */
 template <int W, typename Pool, typename Camera>
-HS_FLASH_MEMBER MotionPlan plan_motion(const Canvas &canvas,
-                                       const MeshState &mesh,
-                                       const ModelPath &path, float bound,
-                                       const Pool &ripples,
-                                       const Camera &camera, Arena &arena,
-                                       Arena &start_arena) {
+HS_HOT_FLASH_MEMBER MotionPlan plan_motion(
+    const Canvas &canvas, const MeshState &mesh, const ModelPath &path,
+    float bound, const Pool &ripples, const Camera &camera, Arena &arena,
+    Arena &start_arena, const EndpointStart *known = nullptr) {
+  HS_CHECK(!known || !path.moves(),
+           "plan_motion: a recorded start needs a still model path");
   MotionPlan plan;
   if (!mesh_motion_active<W>(bound))
     return plan;
@@ -430,8 +619,9 @@ HS_FLASH_MEMBER MotionPlan plan_motion(const Canvas &canvas,
     if (!plan.moving[i])
       continue;
     const float model_arc = plan.start[i] * MOTION_UNIT;
-    const math::Vector start =
-        capture_position(plan, path, ripples, camera, i, 0.0f);
+    math::Vector start;
+    if (!known || !known->at(i, start))
+      start = capture_position(plan, path, ripples, camera, i, 0.0f);
     plan.start[i] = vertex_column(start, *canvas.column_basis(), 0.0f, W);
     const math::Vector &end = mesh.vertices[i];
     const float c = math::dot(start, end);
