@@ -15,7 +15,9 @@ from git_files import git_nul_list
 # Exit status of a --only run whose cases all skipped; a directory fails when
 # every one of its files reports it.
 ALL_SKIPPED = 77
-PCB_SUITE = Path("hardware/phantasm/gen/tests")
+# A hang guard: subprocess-heavy files run for minutes beside the other
+# local CI lanes.
+FILE_TIMEOUT = 900
 
 
 class CaseResult(unittest.TextTestResult):
@@ -61,7 +63,7 @@ def main():
     parser = argparse.ArgumentParser(
         description=__doc__,
         epilog="HS_PYTHON_TEST_TIMEOUT overrides the per-file timeout "
-               "(300 seconds by default, 900 for the PCB suite). "
+               "(default: 900 seconds). "
                "HS_PYTHON_TEST_WORKERS sets the worker count "
                "(default: up to 8 available CPUs).")
     parser.add_argument("--root", type=Path, default=Path(__file__).resolve().parents[1])
@@ -106,7 +108,7 @@ def main():
 
     def run_file(entry):
         directory, name = entry
-        file_timeout = timeout or (900 if Path(directory) == PCB_SUITE else 300)
+        file_timeout = timeout or FILE_TIMEOUT
         command = [sys.executable, "-u", str(Path(__file__).resolve()), "--root",
                    str(root), "--suite", directory, "--only", name]
         # Descendants can inherit output handles when a timed-out worker exits.
