@@ -18,6 +18,10 @@ inline void test_shader_chain_segue_preview() {
   reset_globals();
   ShaderChainWhiteBox::FX chain;
   chain.init();
+  auto draw = [&] {
+    chain.draw_frame();
+    chain.advance_display();
+  };
   auto lit = [&](int first, int end) {
     for (int y = first; y < end; ++y)
       for (int x = 0; x < 96; ++x) {
@@ -32,19 +36,19 @@ inline void test_shader_chain_segue_preview() {
                                    height);
   };
   HS_EXPECT_EQ(preview(1.0f, 0.5f), ParamSetResult::APPLIED);
-  chain.draw_frame();
+  draw();
   HS_EXPECT_TRUE(lit(5, 15));
   HS_EXPECT_FALSE(lit(0, 4));
   HS_EXPECT_FALSE(lit(16, 20));
   HS_EXPECT_EQ(preview(1.0f, 0.0f), ParamSetResult::APPLIED);
   HS_EXPECT_EQ(preview(1.0f, 1.1f), ParamSetResult::INADMISSIBLE);
-  chain.draw_frame();
+  draw();
   HS_EXPECT_FALSE(lit(0, 20));
   HS_EXPECT_EQ(preview(0.0f, 1.0f), ParamSetResult::APPLIED);
-  chain.draw_frame();
+  draw();
   HS_EXPECT_FALSE(lit(0, 20));
   HS_EXPECT_EQ(chain.update_parameters({}), ParamSetResult::APPLIED);
-  chain.draw_frame();
+  draw();
   HS_EXPECT_TRUE(lit(0, 4));
   HS_EXPECT_TRUE(lit(16, 20));
 }
