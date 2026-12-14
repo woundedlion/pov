@@ -455,15 +455,26 @@ inline void test_shader_chain_palette_mapping_gap() {
   const auto knot_prepared = Pattern::SphereKnotwork::prepare(knot);
   auto knot_cache = std::make_unique<Pattern::SphereKnotwork::MetricCache>();
   const auto &knot_metrics = knot_cache->prepare(knot_prepared);
-  PB::LayeredFieldSample core_hit{}, fringe_hit{};
-  bool found_core = false, found_fringe = false;
-  for (int i = 0; i < 8192 && (!found_core || !found_fringe); ++i) {
+  PB::LayeredFieldSample core_hit{}, fringe_hit{}, triple_hit{};
+  bool found_core = false, found_fringe = false, found_triple = false;
+  for (int i = 0; i < 8192 && (!found_core || !found_fringe || !found_triple);
+       ++i) {
     const auto v = math::fib_spiral(8192, 0.43f, i);
     const auto layered_s = PB::Source::sample_strands(
         {v, 0.0f}, knot_prepared, &knot_metrics,
         [](float, const auto &fragment) { return fragment.v3; });
     if (!layered_s.has_underlay())
       continue;
+    if (!found_triple && layered_s.has_underlay2() &&
+        layered_s.under2_coverage() >= 0.5f) {
+      const float phase_shift = math::wrap_t(0.25f - layered_s.under2_value());
+      const float p0 = math::wrap_t(layered_s.value + phase_shift);
+      const float p1 = math::wrap_t(layered_s.under_value() + phase_shift);
+      if (p0 > 0.55f && p1 > 0.55f) {
+        triple_hit = layered_s;
+        found_triple = true;
+      }
+    }
     const float sep = fabsf(layered_s.value - layered_s.under_value());
     if (sep < 0.35f || sep > 0.65f)
       continue;
@@ -483,6 +494,7 @@ inline void test_shader_chain_palette_mapping_gap() {
   }
   HS_EXPECT_TRUE(found_core);
   HS_EXPECT_TRUE(found_fringe);
+  HS_EXPECT_TRUE(found_triple);
   for (const auto &hit : {core_hit, fringe_hit}) {
     const float phase_shift = math::wrap_t(0.75f - hit.value);
     const ShaderChainParameterWrite shift[] = {
@@ -492,6 +504,16 @@ inline void test_shader_chain_palette_mapping_gap() {
     const auto rendered =
         run_entry<Color4>(WB::program(effect), ctx, index, hit);
     HS_EXPECT_NEAR(rendered.alpha, hit.under_coverage(), 1e-4f);
+  }
+  if (found_triple) {
+    const float phase_shift = math::wrap_t(0.25f - triple_hit.under2_value());
+    const ShaderChainParameterWrite shift[] = {
+        {"colorize.mapping-phase", phase_shift}};
+    HS_EXPECT_EQ(effect.update_parameters(shift), ParamSetResult::APPLIED);
+    WB::program(effect).prepare(ctx);
+    const auto rendered =
+        run_entry<Color4>(WB::program(effect), ctx, index, triple_hit);
+    HS_EXPECT_NEAR(rendered.alpha, triple_hit.under2_coverage(), 1e-4f);
   }
   const ShaderChainParameterWrite reset_phase[] = {
       {"colorize.mapping-phase", 0.0f}};

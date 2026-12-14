@@ -567,6 +567,14 @@ inline void check_resource_slider_registration(const FX &effect) {
         HS_EXPECT_EQ(mapping->option_count, MAPPING_COUNT);
         HS_EXPECT_TRUE(mapping->export_options != nullptr);
       }
+      require_target(
+          &family.mapping_gap_mode, 0.0f,
+          static_cast<float>(std::size(Pullback::Color::GAP_MODE_IDS) - 1),
+          true);
+      require_target(
+          &family.mapping_gap_profile, 0.0f,
+          static_cast<float>(std::size(Pullback::Color::GAP_PROFILE_IDS) - 1),
+          true);
       if constexpr (std::is_same_v<Family,
                                    Pullback::Color::AuthoredColorParams>) {
         require_target(&family.phase_motion, 0.0f,

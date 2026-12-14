@@ -492,8 +492,8 @@ inline void test_palette_lab_cache_color_padding() {
   auto *bytes = reinterpret_cast<unsigned char *>(&previous);
   const auto *current_bytes = reinterpret_cast<const unsigned char *>(&current);
   const size_t end =
-      reinterpret_cast<const unsigned char *>(&previous.palette_mapping) -
-      bytes + sizeof(previous.palette_mapping);
+      reinterpret_cast<const unsigned char *>(&previous.mapping_gap_profile) -
+      bytes + sizeof(previous.mapping_gap_profile);
   HS_EXPECT_LT(end, sizeof(previous));
   if (end >= sizeof(previous))
     return;
