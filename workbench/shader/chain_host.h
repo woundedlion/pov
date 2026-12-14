@@ -265,14 +265,27 @@ public:
     const Pullback::Interp::FrameContext ctx = make_frame_context(colorize);
     program.prepare(ctx);
     program.check_ready();
-    if (!Spacetime::flat_surface() && resources->context.initialized &&
-        program.history_continuous()) {
+    const bool temporal = !Spacetime::flat_surface() &&
+                          resources->context.initialized &&
+                          program.history_continuous();
+    if (preview_height < 1.0f) {
+      const Scan::CollapseRows<W, H> rows(preview_height);
+      if (temporal) {
+        draw_columns(canvas, ctx, rows);
+        program.prepare(ctx);
+      } else {
+        Scan::Shader::draw_columns<W, H>(
+            canvas, [&](int) { return ChainShader{&program, &ctx}; }, rows);
+      }
+    } else if (temporal) {
       draw_columns(canvas, ctx);
       program.prepare(ctx);
     } else {
       const ChainShader shader{&program, &ctx};
       Scan::Shader::draw<W, H, 1>(canvas, shader);
     }
+    if (preview_opacity < 1.0f)
+      canvas.scale_display_clip(preview_opacity);
     capture_history(ctx);
   }
 
@@ -284,13 +297,19 @@ public:
    * @param morph Optional source endpoint values and edge evaluation.
    * @param modulations Authored spatial/displacement modulation endpoints.
    * @param palette Authored palette endpoints and their sample weight.
+   * @param opacity Preview brightness in [0, 1].
+   * @param height_scale Preview latitude scale in [0, 1].
    * @return APPLIED, or the first refusal with nothing committed.
    */
   ParamSetResult update_parameters(
       std::span<const ShaderChainParameterWrite> writes, bool preview = false,
       const ShaderChainSourceMorphWrite *morph = nullptr,
       std::span<const ShaderChainColorMorphWrite> modulations = {},
-      const ShaderChainColorMorphWrite *palette = nullptr) {
+      const ShaderChainColorMorphWrite *palette = nullptr, float opacity = 1.0f,
+      float height_scale = 1.0f) {
+    if (!(opacity >= 0.0f && opacity <= 1.0f && height_scale >= 0.0f &&
+          height_scale <= 1.0f))
+      return ParamSetResult::INADMISSIBLE;
     if (writes.size() > Pullback::Interp::MAX_CHAIN_PARAMS)
       return ParamSetResult::TOO_LONG;
     if (modulations.size() > MAX_MODULATION_LAYERS)
@@ -436,6 +455,8 @@ public:
     refusal_warning = nullptr;
     if (interrupted)
       program.clear_history();
+    preview_opacity = opacity;
+    preview_height = height_scale;
     if (animated && !preview)
       setAnimationsPaused(true);
     return ParamSetResult::APPLIED;
@@ -443,6 +464,7 @@ public:
 
   /** @brief Ends an active preview after a manual parameter write. */
   void parameter_written() override {
+    preview_height = preview_opacity = 1.0f;
     bool interrupted = clear_modulation_morphs();
     interrupted |= resources->palette_morph.has_value();
     resources->palette_morph.reset();
@@ -685,7 +707,9 @@ private:
    * @param canvas Destination canvas.
    * @param ctx Current frame context.
    */
-  void draw_columns(Canvas &canvas, const Pullback::Interp::FrameContext &ctx) {
+  template <typename Rows = math::TrigLUT<W, H>>
+  void draw_columns(Canvas &canvas, const Pullback::Interp::FrameContext &ctx,
+                    const Rows &rows = {}) {
     const Pullback::Interp::FrameContext &previous =
         resources->context.previous;
     Scan::Shader::draw_column_times<W, H>(
@@ -699,7 +723,8 @@ private:
           return [this, &ctx, &previous, fraction](const math::Vector &view) {
             return program.evaluate_column(view, ctx, previous, fraction);
           };
-        });
+        },
+        rows);
   }
 
   /**
@@ -900,6 +925,7 @@ private:
   }
 
   void program_committed() {
+    preview_height = preview_opacity = 1.0f;
     clear_modulation_morphs();
     resources->palette_morph.reset();
     colorize = find_colorize_tap();
@@ -1325,6 +1351,8 @@ private:
   /** Chain schema capacity; the effect registers no globals of its own. */
   static constexpr size_t PARAM_CAPACITY = Pullback::Interp::MAX_CHAIN_PARAMS;
 
+  float preview_height = 1.0f;  ///< Preview latitude scale.
+  float preview_opacity = 1.0f; ///< Preview brightness.
   Pullback::Interp::ChainProgram program;
   /** Refreshed on every commit; the param block it points at stays put until
       the next compile. */

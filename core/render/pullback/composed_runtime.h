@@ -499,51 +499,11 @@ public:
         math::TrigLUT<W, H>::sin_theta[x]);
   }
 
-  /** @brief Inverse latitude map for the visible equatorial band. */
-  struct CollapseRows {
-    std::array<float, H> sin_phi; ///< Sine of source polar angle.
-    std::array<float, H> cos_phi; ///< Cosine of source polar angle.
-    int first = H;                ///< First visible row.
-    int end = 0;                  ///< Exclusive end of visible rows.
-
-    /** @brief Expands destination latitudes into source coordinates.
-     * @param scale Fraction of the sphere covered by the image. */
-    explicit CollapseRows(float scale) {
-      if (scale >= 1.0f) {
-        using Lut = math::TrigLUT<W, H>;
-        if (!Lut::initialized)
-          Lut::init();
-        first = 0;
-        end = H;
-        std::copy_n(Lut::sin_phi.begin(), H, sin_phi.begin());
-        std::copy_n(Lut::cos_phi.begin(), H, cos_phi.begin());
-        return;
-      }
-      constexpr float EQUATOR = math::PI_F * 0.5f;
-      if (scale <= 0.0f)
-        return;
-      for (int y = 0; y < H; ++y) {
-        const float screen = math::y_to_phi<H>(y);
-        const float phi = EQUATOR + (screen - EQUATOR) / scale;
-        if (phi < 0.0f || phi > math::PI_F)
-          continue;
-        first = std::min(first, y);
-        end = y + 1;
-        sin_phi[y] = sinf(phi);
-        cos_phi[y] = cosf(phi);
-      }
-    }
-
-    /** @param y Screen row.
-     * @return Whether this row samples the source. */
-    bool contains(int y) const { return y >= first && y < end; }
-  };
-
   /** @return Polar samples shared by the frame's columns. */
   auto screen_rows() const {
     if constexpr (has_departure<Segue::Preset::Collapse>()) {
       static_assert(!owns_draws(), "Collapse requires column shading");
-      return CollapseRows(preset_height);
+      return Scan::CollapseRows<W, H>(preset_height);
     } else
       return math::TrigLUT<W, H>{};
   }

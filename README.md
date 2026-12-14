@@ -782,7 +782,7 @@ A normal page load creates one WASM instance on the main thread. The dot mesh ha
 ### 7.2 The WASM Bridge
 
 `wasm.cpp` compiles to `holosphere_wasm.js` + `.wasm` and exposes the `HolosphereEngine` render class alongside `ShaderChainBindings`, `MeshOps` and `PaletteOps`. At most one engine instance may be live per module — its effect and arenas are shared module-global storage — so `delete()` the current engine before constructing another; the constructor traps otherwise. Decoder re-entry and deletion during payload decoding also trap. The payloads
-for `setShaderChain`, `setShaderChainParameters`, the four ShaderChain preview
+for `setShaderChain`, `setShaderChainParameters`, the five ShaderChain preview
 setters listed below, `restoreSnapshot`, and PaletteOps recipe compilation and
 inspection are cloned before decoding. Cloning can invoke getters; `structuredClone` rejects
 proxies. Pass plain data to these methods. `HolosphereEngine.isLive()` reports only the singleton, so a bootstrap that can run twice tests it first rather than constructing into the trap.
@@ -809,6 +809,7 @@ writes atomically. A refusal returns a `ParamSetResult` and commits no writes.
 | `getBranchingStats()` | Read current branch growth statistics. Returns `null` outside `ForkFest`. |
 | `ShaderChainBindings.setShaderChain(entries)` → `{status, code, entryIndex}` | Program the loaded `ShaderChain` effect with an ordered `[{instance, operator}]` array — the chain's shape and nothing else, no values and no family tags. The result is a plain JS object whose primary `status` is a `Module.ChainStatus` enum member (`OK` on commit). `code` is its compatibility string (`"APPLIED"` on commit, otherwise the refusal name), with `entryIndex` naming the offending entry and `-1` a whole-chain refusal. `APPLIED` has already rebuilt the parameter definitions (named `instance.field-id`) and bumped `getParamGeneration()` by the time it returns, so the caller applies preset values by name straight after. A refusal commits no program, definition, generation, or instance-state changes; side effects of caller accessors during payload cloning are not rolled back |
 | `ShaderChainBindings.setShaderChainParameters(entries)` → `ParamSetResult` | Atomically apply `[{name, value}]` after final-state validation. Returns `APPLIED`, or `MALFORMED_PAYLOAD`, `TOO_LONG`, `NO_EFFECT`, `UNKNOWN_PARAM`, `READONLY`, `NON_FINITE`, or `INADMISSIBLE`; a refusal commits no values |
+| `ShaderChainBindings.setShaderChainSegueParameters(entries, opacity, heightScale)` → `ParamSetResult` | Apply endpoint values and preview a fade or equatorial collapse. Both scales range from zero to one. |
 | `ShaderChainBindings.setShaderChainTransitionParameters(entries)` → `ParamSetResult` | Apply named preview writes with numeric values or explicit blends. |
 | `ShaderChainBindings.setShaderChainSourceMorphParameters(entries, morph)` → `ParamSetResult` | Apply named preview writes with an authored planar source morph frame. |
 | `ShaderChainBindings.setShaderChainMorphParameters(entries, morph, modulations)` → `ParamSetResult` | Apply named preview writes with optional planar and ordered modulation source transitions. |

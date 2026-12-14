@@ -1122,6 +1122,7 @@ inline int run_shader_chain_tests() {
   HS_RUN(test_shader_chain_operator_state_migration);
   HS_RUN(test_shader_chain_determinism);
   HS_RUN(test_shader_chain_param_names_and_budget);
+  HS_RUN(test_shader_chain_segue_preview);
   HS_RUN(test_shader_chain_knotwork_chase);
   HS_RUN(test_shader_chain_composed_frame_parity);
   HS_RUN(test_shader_chain_composed_frame_parity_affine_through_warp);
