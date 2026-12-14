@@ -1167,7 +1167,8 @@ inline void check_document_values(const char *name) {
           if (!gate_open<FX>(field.gate))
             continue;
           if (AUTHORED || field.topology_gate.field != nullptr ||
-              std::string_view(field.id) == "palette-cycle-speed") {
+              std::string_view(field.id) == "palette-cycle-speed" ||
+              std::string_view(field.id) == "mapping-gap") {
             bool addressed = false;
             for (const auto &slot : slots)
               if (document_resource_key(slot) == Resource::KEY.view()) {

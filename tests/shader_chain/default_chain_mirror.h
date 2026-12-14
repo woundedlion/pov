@@ -83,6 +83,9 @@ template <PB::Color::BrightnessEnvelope BrightV> struct MirrorColor {
   static float mapping_phase(const MirrorFrame &frame) {
     return frame.color.mapping_phase;
   }
+  static float mapping_gap(const MirrorFrame &frame) {
+    return frame.color.mapping_gap;
+  }
   static float oscillation_depth(const MirrorFrame &frame) {
     return frame.color.phase_oscillation_depth;
   }
@@ -174,9 +177,13 @@ void expect_parity(In::ChainProgram &program, const In::FrameContext &ctx) {
 /** Compiles the default chain and steps it @p frames times. */
 inline bool arm_default_chain(In::ChainProgram &program, int frames,
                               ValueSet set) {
-  return arm_chain<In::Op::RotateChainParams, In::Op::ProjectChainParams,
-                   In::Op::GridSampleParams, In::Op::GeneratedPaletteParams>(
-      program, DEFAULT_CHAIN, frames, set);
+  if (!arm_chain<In::Op::RotateChainParams, In::Op::ProjectChainParams,
+                 In::Op::GridSampleParams, In::Op::GeneratedPaletteParams>(
+          program, DEFAULT_CHAIN, frames, set))
+    return false;
+  if (set == ValueSet::MAXIMUMS)
+    param_as<In::Op::GeneratedPaletteParams>(program, 3).mapping_gap = 0.5f;
+  return true;
 }
 
 /** @brief Runs the erased camera and projection entries (0, 1) over the seed. */

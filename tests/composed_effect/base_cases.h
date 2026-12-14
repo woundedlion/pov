@@ -238,6 +238,65 @@ inline void test_palette_mapping_crossfade() {
   HS_EXPECT_TRUE(UNCHANGED.values == CUP.values);
 }
 
+/** @brief Palette mapping gap compresses each run and fades alpha to zero. */
+inline void test_palette_mapping_gap() {
+  using namespace Pullback::Color;
+  const auto LINEAR = PaletteMappingWeights::single(PaletteMapping::LINEAR);
+  const auto REVERSE = PaletteMappingWeights::single(PaletteMapping::REVERSE);
+  const auto BELL = PaletteMappingWeights::single(PaletteMapping::BELL);
+  for (const float v : {0.0f, 0.125f, 0.5f, 0.875f, 1.0f}) {
+    const auto zero = palette_mapping_sample(v, LINEAR, 1.0f, 0.0f, 0.0f);
+    HS_EXPECT_EQ(zero.coordinate,
+                 palette_mapping_coordinate(v, LINEAR, 1.0f, 0.0f));
+    HS_EXPECT_EQ(zero.alpha, 1.0f);
+    const auto full = palette_mapping_sample(v, LINEAR, 1.0f, 0.0f, 1.0f);
+    HS_EXPECT_EQ(full.alpha, 0.0f);
+    HS_EXPECT_EQ(palette_mapping_gap_alpha(v, 1.0f, 0.0f, 0.0f), 1.0f);
+    HS_EXPECT_EQ(palette_mapping_gap_alpha(v, 1.0f, 0.0f, 1.0f), 0.0f);
+  }
+
+  constexpr float GAP = 0.5f;
+  const auto mid = palette_mapping_sample(0.25f, LINEAR, 1.0f, 0.0f, GAP);
+  HS_EXPECT_NEAR(mid.coordinate, 0.5f, 1e-6f);
+  HS_EXPECT_EQ(mid.alpha, 1.0f);
+
+  const auto start = palette_mapping_sample(0.0f, LINEAR, 1.0f, 0.0f, GAP);
+  HS_EXPECT_EQ(start.coordinate, 0.0f);
+  HS_EXPECT_EQ(start.alpha, 0.0f);
+
+  const auto fade_in = palette_mapping_sample(0.0375f, LINEAR, 1.0f, 0.0f, GAP);
+  HS_EXPECT_NEAR(fade_in.coordinate, 0.075f, 1e-6f);
+  HS_EXPECT_NEAR(fade_in.alpha, math::quintic_kernel(0.5f), 1e-6f);
+
+  const auto fade_out =
+      palette_mapping_sample(0.4625f, LINEAR, 1.0f, 0.0f, GAP);
+  HS_EXPECT_NEAR(fade_out.coordinate, 0.925f, 1e-6f);
+  HS_EXPECT_NEAR(fade_out.alpha, math::quintic_kernel(0.5f), 1e-6f);
+
+  const auto in_gap = palette_mapping_sample(0.75f, LINEAR, 1.0f, 0.0f, GAP);
+  HS_EXPECT_EQ(in_gap.alpha, 0.0f);
+
+  const auto rev = palette_mapping_sample(0.125f, REVERSE, 1.0f, 0.0f, GAP);
+  HS_EXPECT_NEAR(rev.coordinate, 0.75f, 1e-6f);
+  HS_EXPECT_EQ(rev.alpha, 1.0f);
+
+  const auto bell = palette_mapping_sample(0.25f, BELL, 1.0f, 0.0f, GAP);
+  HS_EXPECT_NEAR(bell.coordinate, 1.0f, 1e-6f);
+  HS_EXPECT_EQ(bell.alpha, 1.0f);
+
+  const auto repeated = palette_mapping_sample(0.625f, LINEAR, 2.0f, 0.0f, GAP);
+  HS_EXPECT_NEAR(repeated.coordinate, 0.5f, 1e-6f);
+  HS_EXPECT_EQ(repeated.alpha, 1.0f);
+  HS_EXPECT_EQ(palette_mapping_gap_alpha(0.625f, 2.0f, 0.0f, GAP), 1.0f);
+  HS_EXPECT_EQ(palette_mapping_gap_alpha(0.875f, 2.0f, 0.0f, GAP), 0.0f);
+
+  const auto tiny = palette_mapping_sample(0.05f, LINEAR, 1.0f, 0.0f, 0.02f);
+  HS_EXPECT_EQ(tiny.alpha, 1.0f);
+  const auto tiny_edge =
+      palette_mapping_sample(0.0098f, LINEAR, 1.0f, 0.0f, 0.02f);
+  HS_EXPECT_NEAR(tiny_edge.alpha, math::quintic_kernel(0.5f), 1e-5f);
+}
+
 /** @brief Every composed effect defaults to blanking displayed columns. */
 inline void test_composed_strobe_roster() {
 #define HS_COMPOSED_STROBE(name)                                               \

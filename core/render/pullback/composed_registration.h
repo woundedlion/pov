@@ -344,6 +344,7 @@ protected:
     set_parameter_stage(ParameterStage::COLORIZE);
     register_color_field<&ColorParams::mapping_frequency>("Mapping Frequency");
     register_color_field<&ColorParams::mapping_phase>("Mapping Phase");
+    register_color_field<&ColorParams::mapping_gap>("Mapping Gap");
     register_color_field<&ColorParams::phase_oscillation_depth>(
         "Phase Oscillation Depth");
     register_color_field<&ColorParams::phase_oscillation_speed>(

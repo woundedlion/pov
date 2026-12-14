@@ -355,19 +355,21 @@ struct GeneratedPaletteCore {
     requires(TEMPORAL && LAB_CACHE)
   {
     const auto &state = prepared.current;
-    const float value = palette_value(sample, state);
-    output.color = Color4(Pixel(0, 0, 0), palette_opacity(sample, state));
+    const auto mapped = palette_mapping(sample, state);
+    output.color = Color4(Pixel(0, 0, 0),
+                          palette_base_opacity(sample, state) * mapped.alpha);
     output.field = sample;
     output.hue_rotation = nullptr;
-    output.palette_coordinate = value;
+    output.palette_coordinate = mapped.coordinate;
     output.pending_hue = 0.0f;
     output.brightness_gain = palette_gain(sample, state);
     output.pending_lift = 0.0f;
     output.cached_rgb =
         prepared.lab.rgb_low && prepared.lab.rgb_high ? &prepared.lab : nullptr;
-    output.cached_lab = output.cached_rgb
-                            ? OKLab{}
-                            : PaletteLabLut::sample(prepared.lab, value);
+    output.cached_lab =
+        output.cached_rgb
+            ? OKLab{}
+            : PaletteLabLut::sample(prepared.lab, mapped.coordinate);
     output.has_cached_lab = true;
   }
 
@@ -424,8 +426,9 @@ private:
       previous = current = result.color;
     } else {
       const auto &state = prepared.current;
-      const float value = palette_value(sample, state);
-      const float opacity = palette_opacity(sample, state);
+      const auto mapped = palette_mapping(sample, state);
+      const float value = mapped.coordinate;
+      const float opacity = palette_base_opacity(sample, state) * mapped.alpha;
       previous = prepared.previous.palette->get(value);
       current = state.palette->get(value);
       previous.alpha *= opacity;
@@ -534,8 +537,10 @@ public:
       switch (cached_color_path(prepared, modulation, fraction, false)) {
       case CachedColorPath::LAB_ENDPOINT: {
         const auto &state = prepared.current;
-        const float value = palette_value(sample, state);
-        const float opacity = palette_opacity(sample, state);
+        const auto mapped = palette_mapping(sample, state);
+        const float value = mapped.coordinate;
+        const float opacity =
+            palette_base_opacity(sample, state) * mapped.alpha;
         const float hue = [&] {
           if (!modulation_active(modulation))
             return 0.0f;
@@ -566,8 +571,10 @@ public:
       case CachedColorPath::LAB_HUE_INTERVAL: {
         const auto scalars = sample_fused_scalars<MixPath>(sample, modulation);
         const auto &state = prepared.current;
-        const float value = palette_value(sample, state);
-        const float opacity = palette_opacity(sample, state);
+        const auto mapped = palette_mapping(sample, state);
+        const float value = mapped.coordinate;
+        const float opacity =
+            palette_base_opacity(sample, state) * mapped.alpha;
         const float hue =
             fused_pending_hue(scalars, modulation.mechanic.amount, fraction);
         return finish_palette_lab(

@@ -89,7 +89,7 @@ public:
   // clang-format on
   // End generated identity.
   /// Snapshot schema version for the current parameter layout.
-  static constexpr uint32_t PARAMETER_SCHEMA_VERSION = 3;
+  static constexpr uint32_t PARAMETER_SCHEMA_VERSION = 4;
 
   // Generated params: scripts/generate_composed_presets.mjs
   // clang-format off

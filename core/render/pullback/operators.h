@@ -265,7 +265,8 @@ prepare_generated_palette(const FrameContext &ctx,
           params.brightness_bottom,
           params.brightness_top,
           params.opacity_low,
-          params.opacity_high};
+          params.opacity_high,
+          params.mapping_gap};
 }
 
 /** @brief FIELD-to-COLOR generated-palette crossing. */

@@ -1224,6 +1224,7 @@ inline void catalog_assignments_colorize_generated_palette_v4() {
   params.palette_cycle_speed = 1.0f;
   params.mapping_frequency = 1.0f;
   params.mapping_phase = 0.0f;
+  params.mapping_gap = 0.0f;
   params.phase_oscillation_depth = 0.0f;
   params.phase_oscillation_speed = 0.0f;
   params.brightness_bottom = 0.0f;

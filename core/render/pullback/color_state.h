@@ -33,6 +33,7 @@ struct GeneratedPaletteState {
   float brightness_top = 1.0f;    ///< High gain.
   float opacity_low = 1.0f;       ///< Alpha at value zero.
   float opacity_high = 1.0f;      ///< Alpha at value one.
+  float mapping_gap = 0.0f;       ///< Transparent gap fraction per cycle.
 };
 /** @brief Gets the active hue-rotation table.
  * @param state Prepared palette endpoint.
@@ -100,14 +101,35 @@ apply_palette_endpoint(const FieldSample &sample,
                        float opacity, float gain) {
   return apply_palette_endpoint_impl(sample, state, value, opacity, gain);
 }
-/** @brief Resolves palette opacity at the sampled field value.
+/** @brief Resolves coverage and value-opacity gain before any gap window.
  * @param sample Sampled field and coverage.
  * @param state Palette opacity controls.
- * @return Coverage-scaled opacity. */
-HS_HOT_INLINE inline float palette_opacity(const FieldSample &sample,
-                                           const GeneratedPaletteState &state) {
+ * @return Coverage-scaled value opacity. */
+HS_HOT_INLINE inline float
+palette_base_opacity(const FieldSample &sample,
+                     const GeneratedPaletteState &state) {
   return sample.coverage *
          hs::lerp(state.opacity_low, state.opacity_high, sample.value);
+}
+/** @brief Maps a sampled field value onto palette coordinate and gap alpha.
+ * @param sample Sampled field.
+ * @param state Palette mapping controls.
+ * @return Prepared palette coordinate and gap alpha multiplier. */
+HS_HOT_INLINE inline PaletteMappingSample
+palette_mapping(const FieldSample &sample, const GeneratedPaletteState &state) {
+  return palette_mapping_sample(sample.value, state.mapping,
+                                state.mapping_frequency, state.mapping_offset,
+                                state.mapping_gap);
+}
+/** @brief Resolves palette opacity at the sampled field value.
+ * @param sample Sampled field and coverage.
+ * @param state Palette opacity and gap controls.
+ * @return Coverage-scaled opacity including any transparent mapping gap. */
+HS_HOT_INLINE inline float palette_opacity(const FieldSample &sample,
+                                           const GeneratedPaletteState &state) {
+  return palette_base_opacity(sample, state) *
+         palette_mapping_gap_alpha(sample.value, state.mapping_frequency,
+                                   state.mapping_offset, state.mapping_gap);
 }
 /** @brief Maps a sampled field value onto the palette coordinate.
  * @param sample Sampled field.
@@ -115,9 +137,7 @@ HS_HOT_INLINE inline float palette_opacity(const FieldSample &sample,
  * @return Prepared palette coordinate. */
 HS_HOT_INLINE inline float palette_value(const FieldSample &sample,
                                          const GeneratedPaletteState &state) {
-  return palette_mapping_coordinate(sample.value, state.mapping,
-                                    state.mapping_frequency,
-                                    state.mapping_offset);
+  return palette_mapping(sample, state).coordinate;
 }
 /** @brief Resolves the envelope brightness gain at the sampled field value.
  * @param sample Sampled field.
@@ -142,7 +162,8 @@ struct PaletteSampleControls {
 HS_HOT_INLINE inline PaletteSampleControls
 palette_controls(const FieldSample &sample,
                  const GeneratedPaletteState &state) {
-  return {palette_value(sample, state), palette_opacity(sample, state),
+  const auto mapped = palette_mapping(sample, state);
+  return {mapped.coordinate, palette_base_opacity(sample, state) * mapped.alpha,
           palette_gain(sample, state)};
 }
 /** @brief Composites a foreground color over an underlay in straight alpha.
@@ -166,6 +187,7 @@ apply_generated_palette_layered(const LayeredFieldSample &sample,
                                 const GeneratedPaletteState &state) {
   if (state.mapping.exact == static_cast<uint8_t>(PaletteMapping::LINEAR) &&
       state.mapping_frequency == 1.0f && state.mapping_offset == 0.0f &&
+      state.mapping_gap == 0.0f &&
       state.brightness_envelope == BrightnessEnvelope::NONE &&
       state.opacity_low == 1.0f && state.opacity_high == 1.0f) {
     Color4 top = state.palette->get(sample.value);
@@ -175,30 +197,32 @@ apply_generated_palette_layered(const LayeredFieldSample &sample,
     return ColorSample{
         composite_over(top, under), sample, nullptr, sample.value, 0.0f, 1.0f};
   }
-  const float top_v = palette_value(sample, state);
-  const float top_o = palette_opacity(sample, state);
+  const auto top_map = palette_mapping(sample, state);
+  const float top_o = palette_base_opacity(sample, state) * top_map.alpha;
   const float top_g = palette_gain(sample, state);
-  Color4 top = state.palette->get(top_v);
+  Color4 top = state.palette->get(top_map.coordinate);
   top.alpha *= top_o;
   if (top_g != 1.0f)
     top.color = top.color * top_g;
 
   const float uv = sample.under_value();
   const float uc = sample.under_coverage();
-  const float under_v = palette_mapping_coordinate(
-      uv, state.mapping, state.mapping_frequency, state.mapping_offset);
-  const float under_o =
-      uc * hs::lerp(state.opacity_low, state.opacity_high, uv);
+  const auto under_map =
+      palette_mapping_sample(uv, state.mapping, state.mapping_frequency,
+                             state.mapping_offset, state.mapping_gap);
+  const float under_o = uc *
+                        hs::lerp(state.opacity_low, state.opacity_high, uv) *
+                        under_map.alpha;
   const float under_g =
       brightness_envelope_gain(uv, state.brightness_envelope,
                                state.brightness_bottom, state.brightness_top);
-  Color4 under = state.palette->get(under_v);
+  Color4 under = state.palette->get(under_map.coordinate);
   under.alpha *= under_o;
   if (under_g != 1.0f)
     under.color = under.color * under_g;
 
-  return ColorSample{
-      composite_over(top, under), sample, nullptr, top_v, 0.0f, 1.0f};
+  return ColorSample{composite_over(top, under), sample, nullptr,
+                     top_map.coordinate,         0.0f,   1.0f};
 }
 /** @brief Maps a sampled field into the color carrier.
  * @param sample Sampled field.
@@ -565,9 +589,12 @@ HS_HOT_INLINE inline Color4
 cached_phase_color(const FieldSample &sample,
                    const TemporalGeneratedPaletteState &prepared, float hue) {
   const auto &state = prepared.current;
-  return Color4(
-      PaletteRgbHueLut::sample(prepared.lab, palette_value(sample, state), hue),
-      palette_opacity(sample, state));
+  const auto mapped = palette_mapping(sample, state);
+  const float alpha = palette_base_opacity(sample, state) * mapped.alpha;
+  if (alpha <= 0.0f)
+    return Color4(Pixel(0, 0, 0), 0.0f);
+  return Color4(PaletteRgbHueLut::sample(prepared.lab, mapped.coordinate, hue),
+                alpha);
 }
 
 /** @brief Finishes a cached RGB phase through its flash-resident entry point.

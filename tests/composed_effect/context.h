@@ -168,6 +168,7 @@ constexpr ColorSliderBinding COLOR_SLIDER_BINDINGS[] = {
     {"Palette Cycle Speed", "palette-cycle-speed"},
     {"Mapping Frequency", "mapping-frequency"},
     {"Mapping Phase", "mapping-phase"},
+    {"Mapping Gap", "mapping-gap"},
     {"Phase Oscillation Depth", "phase-oscillation-depth"},
     {"Phase Oscillation Speed", "phase-oscillation-speed"},
     {"Brightness Bottom", "brightness-bottom"},

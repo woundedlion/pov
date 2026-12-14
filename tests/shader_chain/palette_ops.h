@@ -325,4 +325,85 @@ inline void test_shader_chain_palette_cycle_speed() {
   HS_EXPECT_EQ(WB::palette_bank(effect).cycles[0].frame, before_frame + 4u);
 }
 
+/** @brief mapping-gap compresses runs, fades alpha to zero, and exposes underlays. */
+inline void test_shader_chain_palette_mapping_gap() {
+  using WB = ShaderChainWhiteBox;
+  using Type = In::Op::PaletteType;
+  reset_globals();
+  WB::FX effect;
+  effect.init();
+
+  const ShaderChainParameterWrite setup[] = {
+      {"colorize.palette-type", static_cast<float>(Type::GRADIENT)},
+      {"colorize.gradient-start-r", 1.0f},
+      {"colorize.gradient-start-g", 0.0f},
+      {"colorize.gradient-start-b", 0.0f},
+      {"colorize.gradient-middle-r", 0.0f},
+      {"colorize.gradient-middle-g", 1.0f},
+      {"colorize.gradient-middle-b", 0.0f},
+      {"colorize.gradient-end-r", 0.0f},
+      {"colorize.gradient-end-g", 0.0f},
+      {"colorize.gradient-end-b", 1.0f},
+      {"colorize.mapping-gap", 0.5f},
+  };
+  HS_EXPECT_EQ(effect.update_parameters(setup), ParamSetResult::APPLIED);
+  const auto index = WB::colorize_index(effect);
+  const auto ctx = WB::frame_context(effect);
+  WB::program(effect).prepare(ctx);
+
+  const auto mid = run_entry<Color4>(
+      WB::program(effect), ctx, index,
+      PB::LayeredFieldSample(0.25f, 1.0f, math::X_AXIS, 0.0f));
+  HS_EXPECT_EQ(mid.color, ctx.palettes[0]->get(0.5f).color);
+  HS_EXPECT_NEAR(mid.alpha, 1.0f, 1e-6f);
+
+  const auto fade = run_entry<Color4>(
+      WB::program(effect), ctx, index,
+      PB::LayeredFieldSample(0.0375f, 1.0f, math::X_AXIS, 0.0f));
+  HS_EXPECT_EQ(fade.color, ctx.palettes[0]->get(0.075f).color);
+  HS_EXPECT_NEAR(fade.alpha, math::quintic_kernel(0.5f), 1e-5f);
+
+  const auto gap = run_entry<Color4>(
+      WB::program(effect), ctx, index,
+      PB::LayeredFieldSample(0.75f, 1.0f, math::X_AXIS, 0.0f));
+  HS_EXPECT_EQ(gap.alpha, 0.0f);
+
+  PB::LayeredFieldSample layered(0.75f, 1.0f, math::X_AXIS, 0.0f);
+  layered.set_underlay(0.25f, 1.0f);
+  const auto exposed =
+      run_entry<Color4>(WB::program(effect), ctx, index, layered);
+  HS_EXPECT_EQ(exposed.color,
+               ctx.palettes[0]->get(layered.under_value() / 0.5f).color);
+  HS_EXPECT_NEAR(exposed.alpha, 1.0f, 1e-5f);
+
+  auto saved = effect.snapshot();
+  auto legacy = saved;
+  std::erase_if(legacy.parameters, [](const auto &parameter) {
+    return parameter.name == "colorize.mapping-gap";
+  });
+  HS_EXPECT_EQ(effect.restore_snapshot(legacy),
+               ChainSnapshotRestoreResult::APPLIED);
+  HS_EXPECT_EQ(WB::color_params(effect).mapping_gap, 0.0f);
+  HS_EXPECT_EQ(effect.restore_snapshot(saved),
+               ChainSnapshotRestoreResult::APPLIED);
+  HS_EXPECT_NEAR(WB::color_params(effect).mapping_gap, 0.5f, 1e-6f);
+
+  WB::ensure_modulation(effect, "lift");
+  WB::color_params(effect).mapping_gap = 0.5f;
+  auto &lift = WB::modulation_params(effect, "lift").modulation;
+  lift.enabled = true;
+  lift.source = Pattern::SourceKind::DIRECTIONAL_SINE;
+  lift.evaluation = Pattern::Evaluation::DIRECT;
+  lift.mechanic = {ColorModulation::Mechanic::POSITIVE_LIGHTNESS_LIFT, 1.0f};
+  const auto mod_ctx = WB::frame_context(effect);
+  WB::program(effect).prepare(mod_ctx);
+  const auto mod_index = WB::colorize_index(effect);
+  const auto base_gap = run_entry<PB::ColorSample>(
+      WB::program(effect), mod_ctx, mod_index,
+      PB::LayeredFieldSample(0.75f, 1.0f, math::Y_AXIS, 0.0f));
+  const auto lifted_gap = PB::finish_color_sample(run_entry<PB::ColorSample>(
+      WB::program(effect), mod_ctx, mod_index + 1, base_gap));
+  HS_EXPECT_EQ(lifted_gap.alpha, 0.0f);
+}
+
 } // namespace hs_test::shader_chain_tests

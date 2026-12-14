@@ -725,6 +725,10 @@ magnitude and reaches a quarter turn per frame in either direction.
 Composed effects use sine phase motion. For `cycling-generated` palettes,
 `palette-cycle-speed` (`[0, 16]`, default `1`, gated on `cycling-generated`)
 scales the generated hue-cycle advance per frame, pausing the cycle at `0`.
+`mapping-gap` (`[0, 1]`, default `0`) reserves the trailing fraction of each
+wrapped palette cycle at alpha `0`, compressing the full palette across the
+leading `1 - mapping-gap` run with a built-in quintic alpha fade to `0` at both
+ends of the run (`0` is exact identity).
 
 Each layer advances its own source clock once per update, including disabled and
 zero-amount layers. Mechanic, evaluation and same-source parameter edits retain

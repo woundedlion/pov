@@ -176,6 +176,7 @@ class OrderedModulationKernel {
     return state.mapping.exact ==
                static_cast<uint8_t>(PaletteMapping::LINEAR) &&
            state.mapping_frequency == 1.0f && state.mapping_offset == 0.0f &&
+           state.mapping_gap == 0.0f &&
            state.brightness_envelope == BrightnessEnvelope::NONE &&
            state.opacity_low == 1.0f && state.opacity_high == 1.0f;
   }

@@ -189,9 +189,9 @@ inline const ColorResources &shared_resources() {
   return resources;
 }
 
-/** @brief Owned request labels for the eighteen-affine-warp growth boundary. */
+/** @brief Owned request labels for the seventeen-affine-warp growth boundary. */
 struct AffineWarpChain {
-  static constexpr int WARPS = 18;
+  static constexpr int WARPS = 17;
   static constexpr int ADMITTED = 4;
   static constexpr float MIN_SCALE = 1.0f / 64.0f;
   std::array<std::string, WARPS> ids, scale_x, scale_y;

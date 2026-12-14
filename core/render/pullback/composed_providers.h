@@ -1087,6 +1087,12 @@ struct ColorProvider {
   HS_HOT_INLINE static float mapping_phase(const FrameState &frame) {
     return frame.params.template get<"color">().mapping_phase;
   }
+  /** @brief Palette mapping gap fraction.
+   *  @param frame Current frame.
+   *  @return The color family's `mapping_gap`. */
+  HS_HOT_INLINE static float mapping_gap(const FrameState &frame) {
+    return frame.params.template get<"color">().mapping_gap;
+  }
   /** @brief Mapping-phase oscillation depth.
    *  @param frame Current frame.
    *  @return The color family's `phase_oscillation_depth`. */

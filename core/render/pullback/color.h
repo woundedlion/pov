@@ -217,6 +217,9 @@ template <typename State> struct GeneratedPalette : ApproximationDefaults {
     uint8_t motion = 0;
     if constexpr (requires { State::phase_motion(frame); })
       motion = State::phase_motion(frame);
+    float gap = 0.0f;
+    if constexpr (requires { State::mapping_gap(frame); })
+      gap = State::mapping_gap(frame);
     GeneratedPaletteState current{
         State::mapping_weights(frame),
         State::mapping_frequency(frame),
@@ -229,7 +232,8 @@ template <typename State> struct GeneratedPalette : ApproximationDefaults {
         State::brightness_bottom(frame),
         State::brightness_top(frame),
         State::opacity_low(frame),
-        State::opacity_high(frame)};
+        State::opacity_high(frame),
+        gap};
     if constexpr (TEMPORAL) {
       const auto resources = State::temporal_resources(frame);
       auto previous = current;
