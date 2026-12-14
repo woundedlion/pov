@@ -325,8 +325,7 @@ inline void test_shader_chain_palette_cycle_speed() {
   HS_EXPECT_EQ(WB::palette_bank(effect).cycles[0].frame, before_frame + 4u);
 }
 
-/** @brief mapping-gap inserts uncompressed transparent gaps and exposes
- * underlays. */
+/** @brief mapping-gap wraps seamlessly per repeat and exposes underlays. */
 inline void test_shader_chain_palette_mapping_gap() {
   using WB = ShaderChainWhiteBox;
   using Type = In::Op::PaletteType;
@@ -345,7 +344,7 @@ inline void test_shader_chain_palette_mapping_gap() {
       {"colorize.gradient-end-r", 0.0f},
       {"colorize.gradient-end-g", 0.0f},
       {"colorize.gradient-end-b", 1.0f},
-      {"colorize.mapping-frequency", 2.0f},
+      {"colorize.mapping-frequency", 1.0f},
       {"colorize.mapping-gap", 1.0f},
   };
   HS_EXPECT_EQ(effect.update_parameters(setup), ParamSetResult::APPLIED);
@@ -457,7 +456,7 @@ inline void test_shader_chain_palette_mapping_gap() {
   HS_EXPECT_NEAR(WB::color_params(effect).mapping_gap, 1.0f, 1e-6f);
 
   WB::ensure_modulation(effect, "lift");
-  WB::color_params(effect).mapping_frequency = 2.0f;
+  WB::color_params(effect).mapping_frequency = 1.0f;
   WB::color_params(effect).mapping_gap = 1.0f;
   auto &lift = WB::modulation_params(effect, "lift").modulation;
   lift.enabled = true;

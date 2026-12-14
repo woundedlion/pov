@@ -501,9 +501,9 @@ __attribute__((always_inline)) inline float palette_gap_edge_alpha(float u,
  * @tparam Mapping `PaletteMapping` or `PaletteMappingWeights`.
  * @param value Field value in [0, 1].
  * @param mapping Curve or blended weights applied to each active run.
- * @param frequency Palette repeats per unit value when gap is 0.
- * @param offset Phase offset, in full `(1 + gap)` cycles.
- * @param gap Transparent gap length inserted after each run, in palette runs.
+ * @param frequency Palette-plus-gap cycles across the unit value range.
+ * @param offset Phase offset, in cycles.
+ * @param gap Transparent gap length relative to one lit run, in [0, 8].
  * @return Palette coordinate and gap alpha multiplier.
  */
 template <typename Mapping>
@@ -513,10 +513,9 @@ palette_mapping_sample(float value, const Mapping &mapping, float frequency,
   if (gap <= 0.0f)
     return {palette_mapping_coordinate(value, mapping, frequency, offset),
             1.0f};
-  const float period = 1.0f + gap;
   const float cycle_phase =
-      math::wrap_t(fminf(value, UNIT_OPEN_MAX) * frequency / period + offset);
-  const float pos = cycle_phase * period;
+      math::wrap_t(fminf(value, UNIT_OPEN_MAX) * frequency + offset);
+  const float pos = cycle_phase * (1.0f + gap);
   if (pos >= 1.0f)
     return {0.0f, 0.0f};
   return {palette_mapping_curve(pos, mapping),
@@ -526,9 +525,9 @@ palette_mapping_sample(float value, const Mapping &mapping, float frequency,
 /**
  * @brief Computes only the transparent-gap alpha multiplier of a field value.
  * @param value Field value in [0, 1].
- * @param frequency Palette repeats per unit value when gap is 0.
- * @param offset Phase offset, in full `(1 + gap)` cycles.
- * @param gap Transparent gap length inserted after each run, in palette runs.
+ * @param frequency Palette-plus-gap cycles across the unit value range.
+ * @param offset Phase offset, in cycles.
+ * @param gap Transparent gap length relative to one lit run, in [0, 8].
  * @return Gap alpha multiplier in [0, 1]; 1 when `gap <= 0`.
  */
 __attribute__((always_inline)) inline float
@@ -536,10 +535,9 @@ palette_mapping_gap_alpha(float value, float frequency, float offset,
                           float gap) {
   if (gap <= 0.0f)
     return 1.0f;
-  const float period = 1.0f + gap;
   const float cycle_phase =
-      math::wrap_t(fminf(value, UNIT_OPEN_MAX) * frequency / period + offset);
-  const float pos = cycle_phase * period;
+      math::wrap_t(fminf(value, UNIT_OPEN_MAX) * frequency + offset);
+  const float pos = cycle_phase * (1.0f + gap);
   if (pos >= 1.0f)
     return 0.0f;
   return palette_gap_edge_alpha(pos, gap);
