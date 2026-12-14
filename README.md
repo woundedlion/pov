@@ -2022,7 +2022,6 @@ selected `tests/` files, which the exhaustive check exempts.
 │   ├── screenshots/                   Effect gallery
 │   ├── specs/                         Design contracts and qualification records
 │   │   ├── README.md                                 Design specification index
-│   │   ├── displacement_field_core_extraction.md     Shared ring-stack extraction and qualification
 │   │   ├── palette_pattern_modulation.md             Palette and pattern modulation contract
 │   │   ├── phantasm_frame_sync_spec.md               Multi-board frame synchronization
 │   │   └── phantasm_pcb_spec.md                      Phantasm carrier board contract

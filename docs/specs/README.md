@@ -6,7 +6,7 @@ Every spec carries its own status banner; the lines below repeat it.
 
 | Document | Status and scope |
 |---|---|
-| [displacement_field_core_extraction.md](displacement_field_core_extraction.md) | IMPLEMENTED. Shared ring-stack pool, swept knot alternates, bump paths and arena footprints; native, render, visual and device qualification recorded. |
+| [palette_pattern_modulation.md](palette_pattern_modulation.md) | IMPLEMENTED. Shared pattern sources feed independently owned, ordered color-modulation stages. |
 
 ## Phantasm hardware
 
