@@ -191,8 +191,9 @@ Every convention writes a normalized identity to `v3`; the others refine it.
 
 Knotwork ribbons supply `CLOSED_CURVE`. Tiling edges, Spherical Cells borders
 and Truchet ribbons supply `CURVE`. Tiling faces, Spherical Cells cells and
-Truchet regions supply `REGION`. Knotwork cell glow and Spherical Noise supply
-nothing, so a following material leaves their value unchanged. A forward edge
+Truchet regions supply `REGION`. Knotwork cell glow supplies `REGION` with each
+polygon face as a region and the glow as its depth. Spherical Noise supplies
+nothing, so no material can follow it. A forward edge
 shader resolves `CLOSED_CURVE` registers on a copy and passes it to
 `Pipeline::shade` with the display direction and prepared frame. The callback
 retains its edge-local registers and owns the edge fade.
@@ -207,8 +208,10 @@ each loop (`strand`) or gives congruent loops one number (`topology`).
 the value. `identity` passes `v3` through. `progress` and `depth` make Repeats
 whole bands per curve or region. Equal count gives each the same count. Equal
 length rounds the count on each to the nearest whole number per 2π radians,
-with a minimum of one. `segment` makes Repeats bands along each piece. A
-parameter edit that leaves the source unable to supply the read is refused.
+with a minimum of one. `segment` makes Repeats bands along each piece. The
+engine refuses a parameter edit that leaves the source unable to supply the
+read. In the workbench, changing a source's output also moves the read to one
+the new output supplies: `depth` for a region, `progress` for a curve.
 Motion belongs to the palette: continuous phase motion moves every band along
 its curve or into its region. The [curve example](../tests/data/knotwork_curve.shader.json)
 drifts progress bands in both spacings.

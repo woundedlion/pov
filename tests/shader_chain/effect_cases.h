@@ -53,7 +53,8 @@ inline void test_shader_chain_segue_preview() {
   HS_EXPECT_TRUE(lit(16, 20));
 }
 
-/** @brief Every curve read of Knotwork shades alike on both evaluation paths. */
+/** @brief Every curve and cell glow region read of Knotwork shades alike on
+ *  both evaluation paths. */
 inline void test_shader_chain_knotwork_fragment_coordinate() {
   using WB = ShaderChainWhiteBox;
   using Coordinate = In::Op::TransferFragmentCoordinate;
@@ -95,17 +96,23 @@ inline void test_shader_chain_knotwork_fragment_coordinate() {
       params.template get<"color">();
   color.mapping_mode = static_cast<uint8_t>(PB::Color::PaletteMapping::BELL);
 
-  HS_EXPECT_EQ(chain.updateParameter(
-                   "sample.output",
-                   static_cast<float>(Pattern::KnotworkOutput::CELL_GLOW)),
-               ParamSetResult::INADMISSIBLE);
-  HS_EXPECT_EQ(source.output,
-               static_cast<uint8_t>(Pattern::KnotworkOutput::RIBBONS));
+  constexpr auto CELL_GLOW =
+      static_cast<float>(Pattern::KnotworkOutput::CELL_GLOW);
+  constexpr auto RIBBONS = static_cast<float>(Pattern::KnotworkOutput::RIBBONS);
   HS_EXPECT_EQ(chain.updateParameter("coordinate.repeats", 1.5f),
                ParamSetResult::INADMISSIBLE);
   HS_EXPECT_EQ(chain.updateParameter("coordinate.read", P::DEPTH),
                ParamSetResult::INADMISSIBLE);
   HS_EXPECT_EQ(coordinate.read, P::IDENTITY);
+  HS_EXPECT_EQ(chain.updateParameter("sample.output", CELL_GLOW),
+               ParamSetResult::APPLIED);
+  HS_EXPECT_EQ(chain.updateParameter("coordinate.read", P::PROGRESS),
+               ParamSetResult::INADMISSIBLE);
+  HS_EXPECT_EQ(chain.updateParameter("coordinate.read", P::DEPTH),
+               ParamSetResult::APPLIED);
+  HS_EXPECT_EQ(chain.updateParameter("sample.output", RIBBONS),
+               ParamSetResult::INADMISSIBLE);
+  HS_EXPECT_EQ(source.output, static_cast<uint8_t>(CELL_GLOW));
 
   const auto store = std::make_unique<PB::Source::StrandKnotworkStore>();
   Frame frame{};
@@ -116,19 +123,32 @@ inline void test_shader_chain_knotwork_fragment_coordinate() {
   frame.palette_mapping =
       PB::Color::PaletteMappingWeights::single(PB::Color::PaletteMapping::BELL);
   struct Read {
+    float output;
     uint8_t read, spacing;
     float repeats;
     Pattern::KnotworkIdentity identity;
   };
   int tick = 0;
-  for (const Read r :
-       {Read{P::PROGRESS, P::EQUAL_COUNT, 3, Pattern::KnotworkIdentity::STRAND},
-        Read{P::PROGRESS, P::EQUAL_LENGTH, 5,
-             Pattern::KnotworkIdentity::STRAND},
-        Read{P::SEGMENT, P::EQUAL_COUNT, 2, Pattern::KnotworkIdentity::STRAND},
-        Read{P::IDENTITY, P::EQUAL_COUNT, 1,
-             Pattern::KnotworkIdentity::TOPOLOGY}}) {
+  for (const Read r : {Read{CELL_GLOW, P::DEPTH, P::EQUAL_COUNT, 3,
+                            Pattern::KnotworkIdentity::STRAND},
+                       Read{CELL_GLOW, P::DEPTH, P::EQUAL_LENGTH, 2,
+                            Pattern::KnotworkIdentity::STRAND},
+                       Read{CELL_GLOW, P::IDENTITY, P::EQUAL_COUNT, 1,
+                            Pattern::KnotworkIdentity::STRAND},
+                       Read{RIBBONS, P::PROGRESS, P::EQUAL_COUNT, 3,
+                            Pattern::KnotworkIdentity::STRAND},
+                       Read{RIBBONS, P::PROGRESS, P::EQUAL_LENGTH, 5,
+                            Pattern::KnotworkIdentity::STRAND},
+                       Read{RIBBONS, P::SEGMENT, P::EQUAL_COUNT, 2,
+                            Pattern::KnotworkIdentity::STRAND},
+                       Read{RIBBONS, P::IDENTITY, P::EQUAL_COUNT, 1,
+                            Pattern::KnotworkIdentity::TOPOLOGY}}) {
+    HS_CONTEXT("output", static_cast<int>(r.output));
     HS_CONTEXT("read", r.read);
+    HS_EXPECT_EQ(chain.updateParameter("coordinate.read", P::IDENTITY),
+                 ParamSetResult::APPLIED);
+    HS_EXPECT_EQ(chain.updateParameter("sample.output", r.output),
+                 ParamSetResult::APPLIED);
     HS_EXPECT_EQ(chain.updateParameter("coordinate.read", r.read),
                  ParamSetResult::APPLIED);
     HS_EXPECT_EQ(chain.updateParameter("coordinate.spacing", r.spacing),

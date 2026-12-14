@@ -565,12 +565,12 @@ static_assert(field_defaults_in_range<SphericalKnotworkSourceParams>());
 
 /** @brief Fragment the selected knotwork output supplies.
  * @param params Source controls.
- * @return CLOSED_CURVE for ribbons; NONE for cell glow. */
+ * @return CLOSED_CURVE for ribbons; REGION for cell glow. */
 constexpr FragmentConvention
 knotwork_fragment(const SphericalKnotworkSourceParams &params) {
   return params.output ==
                  static_cast<uint8_t>(Pattern::KnotworkOutput::CELL_GLOW)
-             ? FragmentConvention::NONE
+             ? FragmentConvention::REGION
              : FragmentConvention::CLOSED_CURVE;
 }
 
@@ -1341,8 +1341,6 @@ template <typename State> struct SphericalKnotwork : ApproximationDefaults {
    * @return Corresponding loop metrics. */
   static const auto &prepare_metrics(const FrameState &frame,
                                      const Prepared &prepared) {
-    HS_AUDIT_CHECK(knotwork_fragment(State::params(frame)) == FRAGMENT_OUTPUT,
-                   "spherical knotwork: closed curve required");
     const auto *store =
         static_cast<const SphereKnotworkStore *>(frame.source_store);
     return static_cast<const StrandKnotworkStore *>(store)->metrics.prepare(

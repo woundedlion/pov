@@ -25,12 +25,36 @@ export function suppliesFragment(supplied, required) {
 }
 
 const FRAGMENT_SUPPLY = {
-  [KNOTWORK_OPERATOR]: (value) => value('output') === 'cell-glow' ? null : 'closed-curve',
+  [KNOTWORK_OPERATOR]: (value) => value('output') === 'cell-glow' ? 'region' : 'closed-curve',
   [TILING_OPERATOR]: (value) => value('output') === 'faces' ? 'region' : 'curve',
   'sample.spherical-cells.v1': (value) => value('output') === 'cells' ? 'region' : 'curve',
   'sample.spherical-truchet.v1': (value) => value('output') === 'regions' ? 'region' : 'curve',
 };
 const FRAGMENT_READS = { identity: 'identity', progress: 'curve', segment: 'curve', depth: 'region' };
+
+/**
+ * Keeps a source's paired Fragment Coordinate read supplied across an edit of the source.
+ * @param {Array<{label: string, operator: string}>} chain - Chain entries.
+ * @param {string} parameterId - Edited parameter id.
+ * @param {*} value - Edited value.
+ * @param {(id: string) => *} valueOf - Current value of a parameter.
+ * @returns {Record<string, string>} The read to write with the edit, or nothing when the current read stays supplied.
+ */
+export function fragmentReadCoupling(chain, parameterId, value, valueOf) {
+  const dot = parameterId.indexOf('.');
+  const label = parameterId.slice(0, dot);
+  const index = chain.findIndex((entry) => entry.label === label);
+  const supply = FRAGMENT_SUPPLY[chain[index]?.operator];
+  const reader = chain[index + 1];
+  if (!supply || reader?.operator !== FRAGMENT_COORDINATE_OPERATOR) return {};
+  const edited = parameterId.slice(dot + 1);
+  const supplied = supply((field) => field === edited ? value : valueOf(`${label}.${field}`));
+  const readId = `${reader.label}.read`;
+  const read = valueOf(readId);
+  if (!supplied || suppliesFragment(supplied, FRAGMENT_READS[read])) return {};
+  const next = supplied === 'region' ? 'depth' : suppliesFragment(supplied, 'curve') ? 'progress' : 'identity';
+  return { [readId]: next };
+}
 
 export function supportsExplicitSourceMorph(operator) {
   return operator === FIXED_TESSELLATION_OPERATOR || operator === TILING_OPERATOR;

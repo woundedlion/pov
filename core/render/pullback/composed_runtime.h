@@ -591,10 +591,6 @@ private:
                                     const Params &controls) {
     if (const char *warning = Pullback::refusal(family))
       return warning;
-    if constexpr (FRAGMENT_SOURCE &&
-                  std::is_same_v<typename Resource::Family, SourceSelector>)
-      return fragment_refusal(Source::knotwork_fragment(family),
-                              FragmentConvention::IDENTITY);
     if constexpr (std::is_same_v<typename Resource::Family,
                                  Transfer::FragmentCoordinateParams>) {
       if (family.repeats != roundf(family.repeats))

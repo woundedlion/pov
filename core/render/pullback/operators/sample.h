@@ -711,19 +711,11 @@ struct SampleSphericalKnotwork : ValueStateModel<SphericalKnotworkState> {
                    ? &static_cast<Cache *>(storage)->prepare(geometry)
                    : &static_cast<FixedCache *>(storage)->prepare(geometry);
       },
-      [](const void *in, void *out, const FrameContext &, const void *params,
+      [](const void *in, void *out, const FrameContext &, const void *,
          const uint8_t *prepared) {
         const auto &input = *static_cast<const SphereSample *>(in);
         const auto &geometry =
             *std::launder(reinterpret_cast<const Prepared *>(prepared));
-        if (Source::knotwork_fragment(*static_cast<const Params *>(params)) ==
-            FragmentConvention::NONE) {
-          ::new (out) LayeredFieldSample(Source::ribbon_layers(
-              input,
-              Pattern::SphereKnotwork::sample(
-                  Pattern::SphereDirection::from_unit(input.dir), geometry)));
-          return;
-        }
         const auto &binding =
             *std::launder(reinterpret_cast<const FragmentBinding *>(
                 prepared - sizeof(FragmentBinding)));

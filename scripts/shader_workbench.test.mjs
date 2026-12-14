@@ -19,7 +19,9 @@ import {
   compileShaderDocument,
   evaluateTransition,
   exportShaderDocumentJson,
+  FRAGMENT_COORDINATE_OPERATOR,
   fixedDerivedBinding,
+  fragmentReadCoupling,
   interpolateNormalizedGroup,
   interpolateValue,
   migrateLegacyShaderSnapshot,
@@ -1477,6 +1479,8 @@ test('every spherical output supplies the convention its geometry carries', () =
     ['sample.spherical-cells.v1', 'cells', false, true],
     ['sample.spherical-truchet.v1', 'ribbons', true, false],
     ['sample.spherical-truchet.v1', 'regions', false, true],
+    ['sample.spherical-knotwork.v1', 'ribbons', true, false],
+    ['sample.spherical-knotwork.v1', 'cell-glow', false, true],
   ]) {
     const document = chainDocument([
       { label: 'sample', operator },
@@ -1504,6 +1508,37 @@ test('every spherical output supplies the convention its geometry carries', () =
     ]);
     document.preset_bank.presets[0].values['sample.output'] = retired;
     assert.equal(compile(JSON.stringify(document)).status, 'INVALID', retired);
+  }
+});
+
+test('a source output edit carries a read its new output supplies', () => {
+  const sources = [
+    ['sample.spherical-tiling.v1', ['edges', 'faces']],
+    ['sample.spherical-cells.v1', ['borders', 'cells']],
+    ['sample.spherical-truchet.v1', ['ribbons', 'regions']],
+    ['sample.spherical-knotwork.v1', ['ribbons', 'cell-glow']],
+  ];
+  for (const [operator, outputs] of sources) {
+    const document = chainDocument([
+      { label: 'sample', operator },
+      { label: 'coordinate', operator: FRAGMENT_COORDINATE_OPERATOR },
+      { label: 'colorize', operator: 'colorize.generated-palette.v4' },
+    ]);
+    const { chain } = document.descriptor;
+    const values = document.preset_bank.presets[0].values;
+    for (const from of outputs) for (const to of outputs) for (const read of ['identity', 'progress', 'segment', 'depth']) {
+      values['sample.output'] = from;
+      values['coordinate.read'] = read;
+      if (validate(document).length) continue;
+      const context = `${operator} ${from}→${to} ${read}`;
+      const coupled = fragmentReadCoupling(chain, 'sample.output', to, (id) => values[id]);
+      values['sample.output'] = to;
+      const plain = validate(document).length === 0;
+      assert.deepEqual(coupled, plain ? {} : { 'coordinate.read': coupled['coordinate.read'] }, context);
+      Object.assign(values, coupled);
+      assert.deepEqual(validate(document), [], context);
+    }
+    assert.deepEqual(fragmentReadCoupling(chain, 'colorize.palette-hue', 0.5, (id) => values[id]), {});
   }
 });
 

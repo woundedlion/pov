@@ -1909,7 +1909,8 @@ struct SphereKnotwork {
    * @param coordinate Admitted unit direction.
    * @param prepared Immutable knotwork controls.
    * @param metrics Prepared distances.
-   * @param material Callable accepting the original field and curve registers.
+   * @param material Callable accepting the original field and curve or region
+ *        registers.
    * @return Layered material value and coverage. */
   template <typename Material>
   static Sample sample(const Coordinate &coordinate, const Prepared &prepared,
@@ -1921,7 +1922,7 @@ private:
   template <typename Material>
   HS_HOT_FLASH_MEMBER static Sample
   sample_impl(const Coordinate &coordinate, const Prepared &prepared,
-              const Metrics *metrics, const Material &material) {
+              const Metrics *fragments, const Material &material) {
     using namespace knotwork_detail;
     constexpr bool SHADE = !std::is_same_v<Material, std::nullptr_t>;
     const PolygonSolidTable &table = *prepared.table;
@@ -1959,6 +1960,7 @@ private:
     const float inv_span = prepared.inv_span;
     const float shadow_limit_sq = prepared.shadow_limit_sq;
     const bool cell_glow = prepared.output == KnotworkOutput::CELL_GLOW;
+    const Metrics *const metrics = cell_glow ? nullptr : fragments;
 
     int vertex_ribbon = -1;
     NearStrand near[MAX_NEAR];
@@ -2151,14 +2153,23 @@ private:
       visit_ornaments();
     }
 
-    if (near_count == 0) {
-      if (cell_glow) {
-        const float cell =
-            hs::clamp((min_strand_dist - outer) / cell_denom, 0.0f, 1.0f);
-        return {cell, 1.0f};
-      }
-      return {0.0f, 0.0f};
-    }
+    const auto glow = [&](float coverage) HS_HOT_INLINE -> Sample {
+      float cell =
+          hs::clamp((min_strand_dist - outer) / cell_denom, 0.0f, 1.0f);
+      if constexpr (SHADE)
+        if (fragments) {
+          const float edge =
+              asinf(hs::clamp(min_strand_dist, 0.0f, 1.0f)) - asinf(outer);
+          const float face = static_cast<float>(face_idx);
+          const float last = static_cast<float>(
+              table.face_count > 1 ? table.face_count - 1 : 1);
+          cell = material(cell, cell, fmaxf(edge, 0.0f), face, face / last);
+        }
+      return {cell, coverage};
+    };
+
+    if (near_count == 0)
+      return cell_glow ? glow(1.0f) : Sample{0.0f, 0.0f};
 
     using ribbon::StrandProfile;
     const auto strand_profile = [&](int i) HS_HOT_INLINE -> StrandProfile {
@@ -2228,11 +2239,8 @@ private:
       float a0 = 0.0f;
       float v0 = 0.0f;
       const bool lit = strand_alpha_val(0, strand_profile(0), a0, v0);
-      if (cell_glow) {
-        const float cell =
-            hs::clamp((min_strand_dist - outer) / cell_denom, 0.0f, 1.0f);
-        return {cell, 1.0f - (lit ? a0 : 0.0f)};
-      }
+      if (cell_glow)
+        return glow(1.0f - (lit ? a0 : 0.0f));
       return lit ? Sample{v0, a0} : Sample{0.0f, 0.0f};
     }
 
@@ -2494,11 +2502,8 @@ private:
       accum_layer(raw_val[i], vis);
     }
 
-    if (cell_glow) {
-      const float cell =
-          hs::clamp((min_strand_dist - outer) / cell_denom, 0.0f, 1.0f);
-      return {cell, 1.0f - coverage};
-    }
+    if (cell_glow)
+      return glow(1.0f - coverage);
     const float total_cov = hs::clamp(1.0f - transmittance, 0.0f, 1.0f);
     const float w_sum = w0 + w1;
     if (w_sum <= 0.0f)

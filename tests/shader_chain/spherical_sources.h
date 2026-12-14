@@ -614,13 +614,14 @@ inline void test_shader_chain_tiling_tables_match_exhaustive_scan() {
  * @param prepared Prepared source block.
  * @param keep Whether the material leaves the value unchanged.
  * @param hits Receives each visible layer's registers.
+ * @param metrics Geometry attributes the source borrows, if any.
  * @return Source carrier after the material. */
 template <typename Model>
-PB::LayeredFieldSample run_fragments(const PB::SphereSample &input,
-                                     const In::FrameContext &ctx,
-                                     const typename Model::Params &params,
-                                     const typename Model::Prepared &prepared,
-                                     bool keep, std::vector<Fragment> &hits) {
+PB::LayeredFieldSample
+run_fragments(const PB::SphereSample &input, const In::FrameContext &ctx,
+              const typename Model::Params &params,
+              const typename Model::Prepared &prepared, bool keep,
+              std::vector<Fragment> &hits, const void *metrics = nullptr) {
   struct Recorder {
     bool keep;
     std::vector<Fragment> *hits;
@@ -636,7 +637,7 @@ PB::LayeredFieldSample run_fragments(const PB::SphereSample &input,
                recorder.hits->push_back(fragment);
                return recorder.keep ? value : fragment.v3;
              },
-             nullptr, nullptr},
+             nullptr, metrics},
             prepared});
   HS_EXPECT_EQ(reinterpret_cast<const uint8_t *>(&block->prepared) -
                    reinterpret_cast<const uint8_t *>(&block->binding),
@@ -647,43 +648,45 @@ PB::LayeredFieldSample run_fragments(const PB::SphereSample &input,
   return out;
 }
 
-/** @brief Every Tiling, Cells and Truchet output supplies registers that leave
- *         its value unchanged under a keeping material and match its value. */
+/** @brief Every Tiling, Cells, Truchet and Knotwork cell glow output supplies
+ *         registers that leave its value unchanged under a keeping material
+ *         and match its value. */
 inline void test_shader_chain_spherical_fragments() {
   In::FrameContext ctx;
   ctx.angular_sample_radius = 0.001f;
   std::vector<Fragment> hits;
-  const auto check =
-      [&]<typename Model>(const typename Model::Params &params,
-                          const typename Model::Prepared &prepared,
-                          PB::FragmentConvention supplied, auto &&expect) {
-        HS_EXPECT_EQ(Model::FRAGMENTS.supplied(&params), supplied);
-        size_t lit = 0;
-        for (int i = 0; i < 4096; ++i) {
-          const PB::SphereSample input{math::fib_spiral(4096, .37f, i), .5f};
-          const auto plain = Model::run(input, ctx, params, prepared);
-          hits.clear();
-          const auto kept =
-              run_fragments<Model>(input, ctx, params, prepared, true, hits);
-          HS_EXPECT_TRUE(layered_field_identical(kept, plain));
-          for (const auto &hit : hits) {
-            HS_EXPECT_TRUE(hit.v3 >= 0.0f && hit.v3 <= 1.0f);
-            expect(plain, hit);
-            ++lit;
-          }
-          hits.clear();
-          const auto identity =
-              run_fragments<Model>(input, ctx, params, prepared, false, hits);
-          if (!hits.empty() &&
-              (identity.coverage > 0.0f || identity.has_underlay())) {
-            bool named = false;
-            for (const auto &hit : hits)
-              named |= hit.v3 == identity.value;
-            HS_EXPECT_TRUE(named);
-          }
-        }
-        HS_EXPECT_GT(lit, 100u);
-      };
+  const void *metrics = nullptr;
+  const auto check = [&]<typename Model>(
+                         const typename Model::Params &params,
+                         const typename Model::Prepared &prepared,
+                         PB::FragmentConvention supplied, auto &&expect) {
+    HS_EXPECT_EQ(Model::FRAGMENTS.supplied(&params), supplied);
+    size_t lit = 0;
+    for (int i = 0; i < 4096; ++i) {
+      const PB::SphereSample input{math::fib_spiral(4096, .37f, i), .5f};
+      const auto plain = Model::run(input, ctx, params, prepared);
+      hits.clear();
+      const auto kept = run_fragments<Model>(input, ctx, params, prepared, true,
+                                             hits, metrics);
+      HS_EXPECT_TRUE(layered_field_identical(kept, plain));
+      for (const auto &hit : hits) {
+        HS_EXPECT_TRUE(hit.v3 >= 0.0f && hit.v3 <= 1.0f);
+        expect(plain, hit);
+        ++lit;
+      }
+      hits.clear();
+      const auto identity = run_fragments<Model>(input, ctx, params, prepared,
+                                                 false, hits, metrics);
+      if (!hits.empty() &&
+          (identity.coverage > 0.0f || identity.has_underlay())) {
+        bool named = false;
+        for (const auto &hit : hits)
+          named |= hit.v3 == identity.value;
+        HS_EXPECT_TRUE(named);
+      }
+    }
+    HS_EXPECT_GT(lit, 100u);
+  };
 
   {
     using Model = In::Op::SampleSphericalTiling;
@@ -758,6 +761,35 @@ inline void test_shader_chain_spherical_fragments() {
             HS_EXPECT_EQ(hit.v3, plain.value > 0.5f ? 1.0f : 0.0f);
           HS_EXPECT_EQ(hit.v2, hit.v3);
         });
+  }
+  {
+    using Model = In::Op::SampleSphericalKnotwork;
+    Model::Params params;
+    params.solid = static_cast<uint8_t>(Pattern::KnotworkSolid::DODECAHEDRON);
+    HS_EXPECT_EQ(Model::FRAGMENTS.supplied(&params),
+                 PB::FragmentConvention::CLOSED_CURVE);
+    params.output = static_cast<uint8_t>(Pattern::KnotworkOutput::CELL_GLOW);
+    auto state = std::make_unique<Model::State>();
+    const auto prepared = Model::prepare({}, params, *state);
+    auto slots = std::make_unique<Pattern::SphereKnotwork::MetricSlots<1>>();
+    metrics = &slots->prepare(prepared);
+    std::array<float, 12> identity{};
+    identity.fill(-1);
+    check.template operator()<Model>(
+        params, prepared, PB::FragmentConvention::REGION,
+        [&](const auto &plain, const Fragment &hit) {
+          HS_EXPECT_EQ(hit.v0, plain.value);
+          HS_EXPECT_TRUE(hit.v1 >= 0.0f && (hit.v0 <= 0.0f || hit.v1 > 0.0f));
+          const auto face = static_cast<size_t>(hit.v2);
+          HS_EXPECT_EQ(hit.v2, static_cast<float>(face));
+          HS_EXPECT_NEAR(hit.v3, hit.v2 / 11.0f, 1e-6f);
+          if (face < identity.size())
+            identity[face] = hit.v3;
+        });
+    metrics = nullptr;
+    for (size_t a = 0; a < identity.size(); ++a)
+      for (size_t b = a + 1; b < identity.size(); ++b)
+        HS_EXPECT_NE(identity[a], identity[b]);
   }
 }
 
