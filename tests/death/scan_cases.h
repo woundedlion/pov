@@ -478,6 +478,31 @@ inline void case_scan_motion_without_azimuth() {
   Scan::plan_motion<W>(canvas, mesh, path, 0.2f, ripples, camera, frame, start);
 }
 
+/** @brief Motion planning rejects a recorded start for a moving model. */
+inline void case_scan_motion_known_start_moving_path() {
+  constexpr int W = 32, H = 16;
+  uint8_t geometry_storage[1024], frame_storage[32768], start_storage[4096];
+  Arena geometry(geometry_storage, sizeof(geometry_storage));
+  Arena frame(frame_storage, sizeof(frame_storage));
+  Arena start(start_storage, sizeof(start_storage));
+  MeshState mesh;
+  build_death_triangle(mesh, geometry);
+  const auto rotation = math::make_rotation(math::Z_AXIS, 0.2f);
+  math::Vector previous[3];
+  for (size_t index = 0; index < 3; ++index)
+    previous[index] = math::rotate(mesh.vertices[index], rotation);
+  const Scan::ModelPath path{mesh.vertices.data(), previous};
+  DeathEffect fx(W, H);
+  Canvas canvas(fx);
+  const math::Snorm3 vertices[3] = {};
+  const uint8_t placed = 0x7;
+  const uint16_t rank = 0;
+  const Scan::EndpointStart known{vertices, &placed, &rank, 3,
+                                  math::Quaternion()};
+  Scan::plan_motion<W>(canvas, mesh, path, 0.2f, Scan::NoRipples{},
+                       Scan::EndpointCamera::none(), frame, start, &known);
+}
+
 /** @brief Traps on a radial surface with more sides than its capacity. */
 inline void case_radial_surface_side_capacity() {
   ScratchScope scope(scratch_arena_a);

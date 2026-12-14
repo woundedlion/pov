@@ -2304,6 +2304,11 @@ inline const Case *all_cases(int &n) {
                "(canvas.column_basis() && canvas.column_basis()->azimuth) mesh motion "
                "planning needs the frame's column-time azimuth state",
                false, ADMITTED_MARKER},
+              {"scan_motion_known_start_moving_path",
+               case_scan_motion_known_start_moving_path,
+               "core/render/scan/mesh_motion.h",
+               "(!known || !path.moves()) plan_motion: a recorded start needs "
+               "a still model path"},
               {"scan_mesh_face_index_out_of_range",
                case_scan_mesh_face_index_out_of_range,
                "core/render/scan/mesh_capture.h",

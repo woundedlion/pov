@@ -402,6 +402,7 @@ struct EndpointHistory {
       if (words <= fixed)
         return;
       block = arena.allocate_n<uint16_t>(words);
+      end = arena.get_offset();
     }
     if (words <= fixed)
       return;
@@ -440,10 +441,11 @@ struct EndpointHistory {
 private:
   /**
    * @param arena The arena the block came from.
-   * @return Whether the block is bound and the arena still holds it.
+   * @return Whether the block is bound and the arena has not rewound below
+   *         its end.
    */
   bool held(const Arena &arena) const {
-    return block && arena.covers(block, words * sizeof(uint16_t));
+    return block && arena.get_offset() >= end;
   }
 
   /** @return The bit per vertex, after the ranks. */
@@ -459,6 +461,7 @@ private:
 
   uint16_t *block = nullptr;   ///< Ranks, bits, then vertices; null unbound.
   size_t words = 0;            ///< uint16_t entries in block.
+  size_t end = 0;              ///< Arena offset just past the block.
   const void *owner = nullptr; ///< The recorded draw, or null.
   size_t count = 0;            ///< Recorded vertex count.
   size_t stored = 0;           ///< Recorded placed vertices.
