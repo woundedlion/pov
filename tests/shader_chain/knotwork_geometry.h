@@ -504,7 +504,8 @@ inline void test_shader_chain_knotwork_overlapping_strands_blend_rgb() {
     const auto s = PB::Source::sample_strands(
         {dir, 0.0f}, prepared, &distances,
         [](float, const Fragment &fragment) { return fragment.v3; });
-    if (s.under_coverage() * s.under_transmission() > 0.05f &&
+    if (!s.has_underlay2() &&
+        s.under_coverage() * s.under_transmission() > 0.05f &&
         s.coverage > 0.05f && s.coverage < 0.95f &&
         ((s.value < 0.2f && s.under_value() > 0.8f) ||
          (s.value > 0.8f && s.under_value() < 0.2f))) {
@@ -1849,17 +1850,25 @@ test_shader_chain_knotwork_nested_returns_and_multistrand_overlap() {
     const FacePoint2D pt{0.1588f + 0.010f, static_cast<float>(i) * 0.001f};
     const auto s =
         SphereKnotwork::sample(knotwork_face_ray(face, pt), prepared);
-    const float total_cov = s.coverage + s.under_coverage *
-                                             s.under_transmission *
-                                             (1.0f - s.coverage);
+    const float a0 = s.coverage;
+    const float a1 = s.under_coverage * s.under_transmission * (1.0f - a0);
+    const float a2 = s.under2_coverage * s.under2_trans0 * s.under2_trans1 *
+                     (1.0f - a0 - a1);
+    const float total_cov = a0 + a1 + a2;
     HS_EXPECT_GT(total_cov, 0.45f);
   }
 
   const auto weight_for = [](const SphereKnotwork::Sample &s, float target) {
-    if (fabsf(s.value - target) < 0.05f)
-      return s.coverage;
-    if (fabsf(s.under_value - target) < 0.05f)
-      return s.under_coverage * s.under_transmission * (1.0f - s.coverage);
+    const float a0 = s.coverage;
+    const float a1 = s.under_coverage * s.under_transmission * (1.0f - a0);
+    const float a2 = s.under2_coverage * s.under2_trans0 * s.under2_trans1 *
+                     (1.0f - a0 - a1);
+    if (a0 > 0.0f && fabsf(s.value - target) < 0.05f)
+      return a0;
+    if (a1 > 0.0f && fabsf(s.under_value - target) < 0.05f)
+      return a1;
+    if (a2 > 0.0f && fabsf(s.under2_value - target) < 0.05f)
+      return a2;
     return 0.0f;
   };
   const auto s_neg = knotwork_identity(

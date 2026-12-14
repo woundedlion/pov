@@ -220,13 +220,21 @@ struct FieldSample {
   float path_length; ///< Accumulated path length.
 };
 
-/** @brief Rank-2 carrier with an optional Q16 underlay layer. */
+/** @brief Rank-2 carrier with up to two optional Q16 underlay layers. */
 struct LayeredFieldSample : FieldSample {
   uint16_t under_value_q16 = 0; ///< Optional underlay value in [0, 65535].
   uint16_t under_coverage_q16 =
       0; ///< Optional underlay coverage in [0, 65535].
   /// Lower-layer crossing transmission in [0, 65535]; 65535 is unshadowed.
   uint16_t under_transmission_q16 = 65535;
+  /// Optional second underlay value in [0, 65535].
+  uint16_t under2_value_q16 = 0;
+  /// Optional second underlay coverage in [0, 65535].
+  uint16_t under2_coverage_q16 = 0;
+  /// Second underlay crossing transmission from primary in [0, 65535].
+  uint16_t under2_trans0_q16 = 65535;
+  /// Second underlay crossing transmission from first underlay in [0, 65535].
+  uint16_t under2_trans1_q16 = 65535;
 
   /** @brief Default-constructs a zero-underlay sample. */
   constexpr LayeredFieldSample() = default;
@@ -252,9 +260,13 @@ struct LayeredFieldSample : FieldSample {
       : FieldSample{val, cov, s, pl}, under_value_q16(uv),
         under_coverage_q16(uc), under_transmission_q16(ut) {}
 
-  /** @return Whether a non-zero underlay layer is carried. */
+  /** @return Whether any non-zero underlay layer is carried. */
   HS_HOT_INLINE constexpr bool has_underlay() const {
-    return under_coverage_q16 != 0u;
+    return under_coverage_q16 != 0u || under2_coverage_q16 != 0u;
+  }
+  /** @return Whether a non-zero second underlay layer is carried. */
+  HS_HOT_INLINE constexpr bool has_underlay2() const {
+    return under2_coverage_q16 != 0u;
   }
   /** @return Underlay field value in [0, 1]. */
   HS_HOT_INLINE float under_value() const {
@@ -267,6 +279,22 @@ struct LayeredFieldSample : FieldSample {
   /** @return Underlay crossing transmission in [0, 1]; 1 when unshadowed. */
   HS_HOT_INLINE float under_transmission() const {
     return static_cast<float>(under_transmission_q16) * (1.0f / 65535.0f);
+  }
+  /** @return Second underlay field value in [0, 1]. */
+  HS_HOT_INLINE float under2_value() const {
+    return static_cast<float>(under2_value_q16) * (1.0f / 65535.0f);
+  }
+  /** @return Second underlay alpha coverage in [0, 1]. */
+  HS_HOT_INLINE float under2_coverage() const {
+    return static_cast<float>(under2_coverage_q16) * (1.0f / 65535.0f);
+  }
+  /** @return Second underlay crossing transmission from primary in [0, 1]. */
+  HS_HOT_INLINE float under2_trans0() const {
+    return static_cast<float>(under2_trans0_q16) * (1.0f / 65535.0f);
+  }
+  /** @return Second underlay crossing transmission from first underlay in [0, 1]. */
+  HS_HOT_INLINE float under2_trans1() const {
+    return static_cast<float>(under2_trans1_q16) * (1.0f / 65535.0f);
   }
   /** @brief Encodes an underlay layer into Q16 storage.
    * @param val Underlay field value in [0, 1].
@@ -283,6 +311,32 @@ struct LayeredFieldSample : FieldSample {
     under_value_q16 = frac_to_q16(val);
     under_coverage_q16 = frac_to_q16(cov);
     under_transmission_q16 = frac_to_q16(transmission);
+  }
+  /** @brief Encodes a shadow-only first underlay caster value.
+   * @param val Caster field value in [0, 1]. */
+  HS_HOT_INLINE void set_underlay_caster(float val) {
+    under_value_q16 = frac_to_q16(val);
+    under_coverage_q16 = 0u;
+    under_transmission_q16 = 65535u;
+  }
+  /** @brief Encodes a second underlay layer into Q16 storage.
+   * @param val Second underlay field value in [0, 1].
+   * @param cov Second underlay alpha coverage in [0, 1].
+   * @param trans0 Crossing transmission from primary in [0, 1].
+   * @param trans1 Crossing transmission from first underlay in [0, 1]. */
+  HS_HOT_INLINE void set_underlay2(float val, float cov, float trans0 = 1.0f,
+                                   float trans1 = 1.0f) {
+    if (cov <= 0.0f) {
+      under2_value_q16 = 0u;
+      under2_coverage_q16 = 0u;
+      under2_trans0_q16 = 65535u;
+      under2_trans1_q16 = 65535u;
+      return;
+    }
+    under2_value_q16 = frac_to_q16(val);
+    under2_coverage_q16 = frac_to_q16(cov);
+    under2_trans0_q16 = frac_to_q16(trans0);
+    under2_trans1_q16 = frac_to_q16(trans1);
   }
 };
 

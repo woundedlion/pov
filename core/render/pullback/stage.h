@@ -141,8 +141,12 @@ HS_HOT_INLINE inline FieldT transfer(const FieldT &input, TransferFn &&apply) {
   FieldT output = input;
   output.value = checked(input.value);
   if constexpr (std::is_same_v<FieldT, LayeredFieldSample>) {
-    if (__builtin_expect(input.has_underlay(), 0))
-      output.under_value_q16 = frac_to_q16(checked(input.under_value()));
+    if (__builtin_expect(input.has_underlay(), 0)) {
+      if (input.under_coverage_q16 != 0u || input.under2_trans1_q16 < 65535u)
+        output.under_value_q16 = frac_to_q16(checked(input.under_value()));
+      if (input.has_underlay2())
+        output.under2_value_q16 = frac_to_q16(checked(input.under2_value()));
+    }
   }
   return output;
 }
@@ -163,8 +167,14 @@ __attribute__((always_inline)) inline FieldT coverage(const FieldT &input,
   FieldT output = input;
   output.coverage = input.coverage * factor;
   if constexpr (std::is_same_v<FieldT, LayeredFieldSample>) {
-    if (__builtin_expect(input.has_underlay(), 0))
-      output.under_coverage_q16 = frac_to_q16(input.under_coverage() * factor);
+    if (__builtin_expect(input.has_underlay(), 0)) {
+      if (input.under_coverage_q16 != 0u)
+        output.under_coverage_q16 =
+            frac_to_q16(input.under_coverage() * factor);
+      if (input.has_underlay2())
+        output.under2_coverage_q16 =
+            frac_to_q16(input.under2_coverage() * factor);
+    }
   }
   return output;
 }

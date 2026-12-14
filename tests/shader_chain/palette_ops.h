@@ -380,8 +380,8 @@ inline void test_shader_chain_palette_mapping_gap() {
   WB::program(effect).prepare(ctx);
   const auto masked_mid = run_entry<Color4>(
       WB::program(effect), ctx, index,
-      PB::LayeredFieldSample(0.25f, 1.0f, math::X_AXIS, 0.0f));
-  HS_EXPECT_EQ(masked_mid.color, ctx.palettes[0]->get(0.25f).color);
+      PB::LayeredFieldSample(0.15f, 1.0f, math::X_AXIS, 0.0f));
+  HS_EXPECT_EQ(masked_mid.color, ctx.palettes[0]->get(0.15f).color);
   HS_EXPECT_NEAR(masked_mid.alpha, 1.0f, 1e-5f);
   const auto comet_tail = run_entry<Color4>(
       WB::program(effect), ctx, index,
@@ -419,6 +419,32 @@ inline void test_shader_chain_palette_mapping_gap() {
       run_entry<Color4>(WB::program(effect), ctx, index, halo_lit);
   HS_EXPECT_NEAR(halo_shadowed.alpha, 0.3f, 1e-4f);
 
+  // Three overlapping layers: two upper gap layers expose the third unshadowed.
+  PB::LayeredFieldSample triple(0.75f, 1.0f, math::X_AXIS, 0.0f);
+  triple.set_underlay(0.80f, 1.0f, 0.0f);
+  triple.set_underlay2(0.25f, 1.0f, 0.0f, 0.0f);
+  const auto triple_exposed =
+      run_entry<Color4>(WB::program(effect), ctx, index, triple);
+  HS_EXPECT_EQ(triple_exposed.color,
+               ctx.palettes[0]->get(triple.under2_value() * 2.0f).color);
+  HS_EXPECT_NEAR(triple_exposed.alpha, 1.0f, 1e-5f);
+
+  // Two shadow-only casters in gaps leave the lit bottom strand unshadowed,
+  // while lit casters apply the product of both transmissions.
+  PB::LayeredFieldSample dual_halo_gap(0.75f, 0.0f, math::X_AXIS, 0.0f);
+  dual_halo_gap.set_underlay_caster(0.80f);
+  dual_halo_gap.set_underlay2(0.25f, 1.0f, 0.4f, 0.5f);
+  const auto dual_halo_clear =
+      run_entry<Color4>(WB::program(effect), ctx, index, dual_halo_gap);
+  HS_EXPECT_NEAR(dual_halo_clear.alpha, 1.0f, 1e-5f);
+
+  PB::LayeredFieldSample dual_halo_lit(0.25f, 0.0f, math::X_AXIS, 0.0f);
+  dual_halo_lit.set_underlay_caster(0.25f);
+  dual_halo_lit.set_underlay2(0.25f, 1.0f, 0.4f, 0.5f);
+  const auto dual_halo_dark =
+      run_entry<Color4>(WB::program(effect), ctx, index, dual_halo_lit);
+  HS_EXPECT_NEAR(dual_halo_dark.alpha, 0.2f, 1e-4f);
+
   // Real Knotwork crossings preserve the unshadowed lower strand at both core
   // and fringe pixels when the upper strand falls into a transparent gap.
   Pattern::SphereKnotwork::Params knot{};
@@ -441,14 +467,15 @@ inline void test_shader_chain_palette_mapping_gap() {
     const float sep = fabsf(layered_s.value - layered_s.under_value());
     if (sep < 0.35f || sep > 0.65f)
       continue;
-    if (!found_core && layered_s.coverage >= 0.99f &&
-        layered_s.under_coverage() >= 0.9f &&
+    if (!found_core && !layered_s.has_underlay2() &&
+        layered_s.coverage >= 0.99f && layered_s.under_coverage() >= 0.9f &&
         layered_s.under_transmission() < 0.2f) {
       core_hit = layered_s;
       found_core = true;
     }
-    if (!found_fringe && layered_s.coverage > 0.05f &&
-        layered_s.coverage < 0.95f && layered_s.under_coverage() >= 0.5f &&
+    if (!found_fringe && !layered_s.has_underlay2() &&
+        layered_s.coverage > 0.05f && layered_s.coverage < 0.95f &&
+        layered_s.under_coverage() >= 0.5f &&
         layered_s.under_transmission() < 0.85f) {
       fringe_hit = layered_s;
       found_fringe = true;

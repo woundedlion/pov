@@ -184,10 +184,11 @@ HS_HOT_INLINE inline Color4 composite_over(const Color4 &top,
   const float weight = top.alpha / out_a;
   return Color4(blend_alpha(weight)(under.color, top.color), out_a);
 }
-/** @brief Maps a two-layer field sample into a composited color carrier.
+/** @brief Maps a two- or three-layer field sample into a composited color
+ *         carrier.
  * @param sample Layered field sample with positive underlay coverage.
  * @param state Palette controls and resources.
- * @return Straight-alpha composite of foreground over underlay. */
+ * @return Straight-alpha composite of foreground over underlays. */
 HS_HOT_FLASH_MEMBER inline ColorSample
 apply_generated_palette_layered(const LayeredFieldSample &sample,
                                 const GeneratedPaletteState &state) {
@@ -196,54 +197,98 @@ apply_generated_palette_layered(const LayeredFieldSample &sample,
       state.mapping_gap == 0.0f &&
       state.brightness_envelope == BrightnessEnvelope::NONE &&
       state.opacity_low == 1.0f && state.opacity_high == 1.0f) {
-    Color4 top(Pixel(0, 0, 0), 0.0f);
+    Color4 acc(Pixel(0, 0, 0), 0.0f);
     if (sample.coverage > 0.0f) {
-      top = state.palette->get(sample.value);
-      top.alpha *= sample.coverage;
-      if (top.alpha >= 1.0f)
-        return ColorSample{top, sample, nullptr, sample.value, 0.0f, 1.0f};
+      acc = state.palette->get(sample.value);
+      acc.alpha *= sample.coverage;
+      if (acc.alpha >= 1.0f)
+        return ColorSample{acc, sample, nullptr, sample.value, 0.0f, 1.0f};
     }
-    Color4 under = state.palette->get(sample.under_value());
-    under.alpha *= sample.under_coverage() * sample.under_transmission();
-    return ColorSample{
-        composite_over(top, under), sample, nullptr, sample.value, 0.0f, 1.0f};
+    if (sample.under_coverage_q16 != 0u) {
+      Color4 under = state.palette->get(sample.under_value());
+      under.alpha *= sample.under_coverage() * sample.under_transmission();
+      acc = composite_over(acc, under);
+      if (acc.alpha >= 1.0f)
+        return ColorSample{acc, sample, nullptr, sample.value, 0.0f, 1.0f};
+    }
+    if (sample.has_underlay2()) {
+      Color4 under2 = state.palette->get(sample.under2_value());
+      under2.alpha *= sample.under2_coverage() * sample.under2_trans0() *
+                      sample.under2_trans1();
+      acc = composite_over(acc, under2);
+    }
+    return ColorSample{acc, sample, nullptr, sample.value, 0.0f, 1.0f};
   }
   const auto top_map = palette_mapping(sample, state);
   const float top_palette_alpha =
       hs::lerp(state.opacity_low, state.opacity_high, sample.value) *
       top_map.alpha;
   const float top_o = sample.coverage * top_palette_alpha;
-  Color4 top(Pixel(0, 0, 0), 0.0f);
+  Color4 acc(Pixel(0, 0, 0), 0.0f);
   if (top_o > 0.0f) {
     const float top_g = palette_gain(sample, state);
-    top = state.palette->get(top_map.coordinate);
-    top.alpha *= top_o;
+    acc = state.palette->get(top_map.coordinate);
+    acc.alpha *= top_o;
     if (top_g != 1.0f)
-      top.color = top.color * top_g;
-    if (top.alpha >= 1.0f)
-      return ColorSample{top, sample, nullptr, top_map.coordinate, 0.0f, 1.0f};
+      acc.color = acc.color * top_g;
+    if (acc.alpha >= 1.0f)
+      return ColorSample{acc, sample, nullptr, top_map.coordinate, 0.0f, 1.0f};
   }
 
-  const float uv = sample.under_value();
-  const float uc = sample.under_coverage();
-  const float eff_trans =
-      1.0f - top_palette_alpha * (1.0f - sample.under_transmission());
-  const auto under_map = palette_mapping_sample(
-      uv, state.mapping, state.mapping_frequency, state.mapping_offset,
-      state.mapping_gap, state.mapping_gap_mode, state.mapping_gap_profile);
-  const float under_o = uc * eff_trans *
-                        hs::lerp(state.opacity_low, state.opacity_high, uv) *
-                        under_map.alpha;
-  const float under_g =
-      brightness_envelope_gain(uv, state.brightness_envelope,
-                               state.brightness_bottom, state.brightness_top);
-  Color4 under = state.palette->get(under_map.coordinate);
-  under.alpha *= under_o;
-  if (under_g != 1.0f)
-    under.color = under.color * under_g;
+  float under_palette_alpha = 0.0f;
+  if (sample.under_coverage_q16 != 0u || sample.under2_trans1_q16 < 65535u) {
+    const float uv = sample.under_value();
+    const auto under_map = palette_mapping_sample(
+        uv, state.mapping, state.mapping_frequency, state.mapping_offset,
+        state.mapping_gap, state.mapping_gap_mode, state.mapping_gap_profile);
+    under_palette_alpha =
+        hs::lerp(state.opacity_low, state.opacity_high, uv) * under_map.alpha;
+    if (sample.under_coverage_q16 != 0u) {
+      const float eff_trans =
+          1.0f - top_palette_alpha * (1.0f - sample.under_transmission());
+      const float under_o =
+          sample.under_coverage() * eff_trans * under_palette_alpha;
+      if (under_o > 0.0f) {
+        const float under_g = brightness_envelope_gain(
+            uv, state.brightness_envelope, state.brightness_bottom,
+            state.brightness_top);
+        Color4 under = state.palette->get(under_map.coordinate);
+        under.alpha *= under_o;
+        if (under_g != 1.0f)
+          under.color = under.color * under_g;
+        acc = composite_over(acc, under);
+        if (acc.alpha >= 1.0f)
+          return ColorSample{acc,  sample, nullptr, top_map.coordinate,
+                             0.0f, 1.0f};
+      }
+    }
+  }
 
-  return ColorSample{composite_over(top, under), sample, nullptr,
-                     top_map.coordinate,         0.0f,   1.0f};
+  if (sample.has_underlay2()) {
+    const float u2v = sample.under2_value();
+    const float eff_trans0 =
+        1.0f - top_palette_alpha * (1.0f - sample.under2_trans0());
+    const float eff_trans1 =
+        1.0f - under_palette_alpha * (1.0f - sample.under2_trans1());
+    const auto u2_map = palette_mapping_sample(
+        u2v, state.mapping, state.mapping_frequency, state.mapping_offset,
+        state.mapping_gap, state.mapping_gap_mode, state.mapping_gap_profile);
+    const float u2_o = sample.under2_coverage() * eff_trans0 * eff_trans1 *
+                       hs::lerp(state.opacity_low, state.opacity_high, u2v) *
+                       u2_map.alpha;
+    if (u2_o > 0.0f) {
+      const float u2_g = brightness_envelope_gain(
+          u2v, state.brightness_envelope, state.brightness_bottom,
+          state.brightness_top);
+      Color4 under2 = state.palette->get(u2_map.coordinate);
+      under2.alpha *= u2_o;
+      if (u2_g != 1.0f)
+        under2.color = under2.color * u2_g;
+      acc = composite_over(acc, under2);
+    }
+  }
+
+  return ColorSample{acc, sample, nullptr, top_map.coordinate, 0.0f, 1.0f};
 }
 /** @brief Maps a sampled field into the color carrier.
  * @param sample Sampled field.

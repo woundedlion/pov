@@ -672,6 +672,11 @@ ribbon_layers(const SphereSample &input, Pattern::ribbon::Sample sampled) {
   if (sampled.under_coverage > 0.0f)
     out.set_underlay(sampled.under_value, sampled.under_coverage,
                      sampled.under_transmission);
+  else if (sampled.under2_coverage > 0.0f && sampled.under2_trans1 < 1.0f)
+    out.set_underlay_caster(sampled.under_value);
+  if (sampled.under2_coverage > 0.0f)
+    out.set_underlay2(sampled.under2_value, sampled.under2_coverage,
+                      sampled.under2_trans0, sampled.under2_trans1);
   return out;
 }
 

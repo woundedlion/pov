@@ -2358,78 +2358,169 @@ private:
              z_fac * (1.0f - math::underpass_alpha(under_progress, 0.35f));
     };
 
-    if (!cell_glow && order_len == 1) {
-      const int i = order_idx[0];
-      float shadow = 1.0f;
-      int caster = -1;
-      float worst = 1.0f;
-      for (int j = 0; j < near_count; ++j) {
-        if (j == i || near[j].z <= near[i].z)
-          continue;
-        const float t = pair_transmission(i, j);
-        shadow *= t;
-        if (t < worst) {
-          worst = t;
-          caster = j;
+    if (!cell_glow) {
+      if (order_len == 0)
+        return {0.0f, 0.0f};
+      const auto equal_height_blend = [](float &top_a, float &bot_a,
+                                         float dz) HS_HOT_INLINE {
+        if (dz >= 0.25f)
+          return;
+        const float z_blend = math::smooth_ramp(0.0f, 0.25f, dz);
+        const float w_top = top_a * (1.0f - 0.5f * (1.0f - z_blend) * bot_a);
+        const float w_bot = bot_a * (1.0f - 0.5f * (1.0f + z_blend) * top_a);
+        const float eff_top = hs::clamp(w_top, 0.0f, 1.0f);
+        if (eff_top < 1.0f - 1.0e-5f) {
+          top_a = eff_top;
+          bot_a = hs::clamp(w_bot / (1.0f - eff_top), 0.0f, 1.0f);
+        } else {
+          top_a = 1.0f;
         }
+      };
+
+      if (order_len == 1) {
+        const int i = order_idx[0];
+        int c0 = -1, c1 = -1;
+        float t0 = 1.0f, t1 = 1.0f;
+        for (int j = 0; j < near_count; ++j) {
+          if (j == i || near[j].z <= near[i].z)
+            continue;
+          const float t = pair_transmission(i, j);
+          if (t >= 1.0f)
+            continue;
+          if (t < t0) {
+            if (c0 >= 0) {
+              t1 *= t0;
+              if (c1 < 0)
+                c1 = c0;
+            }
+            c0 = j;
+            t0 = t;
+          } else {
+            t1 *= t;
+            if (c1 < 0)
+              c1 = j;
+          }
+        }
+        if (c0 < 0)
+          return {raw_val[i], raw_alpha[i]};
+        float shadow_a = 1.0f;
+        const float v0 = strand_value(c0, profiles[c0], 1.0f, shadow_a);
+        if (c1 < 0)
+          return {v0, 0.0f, raw_val[i], raw_alpha[i], t0};
+        shadow_a = 1.0f;
+        const float v1 = strand_value(c1, profiles[c1], 1.0f, shadow_a);
+        return {v0, 0.0f, v1, 0.0f, 1.0f, raw_val[i], raw_alpha[i], t0, t1};
       }
-      if (caster >= 0 && shadow < 1.0f) {
+
+      if (order_len == 2) {
+        const int top_i = order_idx[0];
+        const int bot_i = order_idx[1];
+        const float dz = near[top_i].z - near[bot_i].z;
+        const float t_tb = pair_transmission(bot_i, top_i);
+        int caster = -1;
+        float best_prod = 1.0f;
+        float caster_t_top = 1.0f;
+        float caster_t_bot = 1.0f;
+        for (int j = 0; j < near_count; ++j) {
+          if ((lit_mask & (1u << j)) != 0u)
+            continue;
+          const float tt =
+              near[j].z > near[top_i].z ? pair_transmission(top_i, j) : 1.0f;
+          const float tb =
+              near[j].z > near[bot_i].z ? pair_transmission(bot_i, j) : 1.0f;
+          const float prod = tt * tb;
+          if (prod < best_prod) {
+            best_prod = prod;
+            caster = j;
+            caster_t_top = tt;
+            caster_t_bot = tb;
+          }
+        }
+        if (caster < 0)
+          return ribbon::compose(raw_val[top_i], raw_alpha[top_i],
+                                 raw_val[bot_i], raw_alpha[bot_i], dz, t_tb);
+        float top_a = raw_alpha[top_i];
+        float bot_a = raw_alpha[bot_i];
+        equal_height_blend(top_a, bot_a, dz);
         float shadow_a = 1.0f;
         const float caster_val =
             strand_value(caster, profiles[caster], 1.0f, shadow_a);
-        return {caster_val, 0.0f, raw_val[i], raw_alpha[i], shadow};
+        return {caster_val,     0.0f,  raw_val[top_i], top_a, caster_t_top,
+                raw_val[bot_i], bot_a, caster_t_bot,   t_tb};
       }
-      return {raw_val[i], raw_alpha[i]};
-    }
 
-    if (!cell_glow && order_len >= 2 &&
-        near[order_idx[0]].z - near[order_idx[1]].z >= 0.25f) {
-      const int top_i = order_idx[0];
-      float top_shadow = 1.0f;
-      for (int j = 0; j < near_count; ++j) {
-        if ((lit_mask & (1u << j)) == 0u && near[j].z > near[top_i].z)
-          top_shadow *= pair_transmission(top_i, j);
-      }
-      const float top_a = raw_alpha[top_i] * top_shadow;
-      const float top_trans = pair_transmission(order_idx[1], top_i);
-      float under_transmittance = 1.0f;
-      float under_val = 0.0f;
-      float under_w = 0.0f;
-      for (int pos = 1; pos < order_len && under_transmittance > 1.0e-4f;
-           ++pos) {
+      // Three or more overlapping lit strands: pack up to 3 distinct layers
+      // front-to-back with deferred pairwise crossing transmission.
+      int rep[3]{};
+      float val[3]{};
+      float cov[3]{};
+      uint16_t mask[3]{};
+      int n = 0;
+      for (int pos = 0; pos < order_len; ++pos) {
         const int i = order_idx[pos];
-        if (raw_alpha[i] <= 0.0f)
+        const float a = raw_alpha[i];
+        if (a <= 0.0f)
           continue;
-        float shadow = 1.0f;
-        for (int prev = 1; prev < pos; ++prev)
-          shadow *= pair_transmission(i, order_idx[prev]);
-        for (int j = 0; j < near_count; ++j) {
-          if ((lit_mask & (1u << j)) == 0u && near[j].z > near[i].z)
-            shadow *= pair_transmission(i, j);
+        const float v = raw_val[i];
+        int match = -1;
+        for (int k = 0; k < n; ++k) {
+          if (fabsf(v - val[k]) <= 1.0e-4f) {
+            match = k;
+            break;
+          }
         }
-        const float a_i = raw_alpha[i] * shadow;
-        if (a_i <= 0.0f)
-          continue;
-        const float vis = a_i * under_transmittance;
-        under_transmittance *= (1.0f - a_i);
-        if (under_w <= 0.0f)
-          under_val = raw_val[i];
-        under_w += vis;
+        if (match >= 0) {
+          cov[match] = cov[match] + a * (1.0f - cov[match]);
+          mask[match] = static_cast<uint16_t>(mask[match] | (1u << i));
+        } else if (n < 3) {
+          rep[n] = i;
+          val[n] = v;
+          cov[n] = a;
+          mask[n] = static_cast<uint16_t>(1u << i);
+          ++n;
+        }
       }
-      const float under_a = hs::clamp(1.0f - under_transmittance, 0.0f, 1.0f);
-      return under_a > 0.0f
-                 ? Sample{raw_val[top_i], top_a, under_val, under_a, top_trans}
-                 : Sample{raw_val[top_i], top_a};
+      if (n == 0)
+        return {0.0f, 0.0f};
+      if (n == 1)
+        return {val[0], cov[0]};
+      const auto layer_trans = [&](int target, int caster_layer) HS_HOT_INLINE {
+        float t = 1.0f;
+        uint16_t m = mask[caster_layer];
+        const int ti = rep[target];
+        while (m != 0u) {
+          const int ci = __builtin_ctz(m);
+          m = static_cast<uint16_t>(m & (m - 1u));
+          if (near[ci].z > near[ti].z)
+            t *= pair_transmission(ti, ci);
+        }
+        return t;
+      };
+      if (n == 2) {
+        const float dz = fabsf(near[rep[0]].z - near[rep[1]].z);
+        return ribbon::compose(val[0], cov[0], val[1], cov[1], dz,
+                               layer_trans(1, 0));
+      }
+      equal_height_blend(cov[0], cov[1],
+                         fmaxf(0.0f, near[rep[0]].z - near[rep[1]].z));
+      return {val[0],
+              cov[0],
+              val[1],
+              cov[1],
+              layer_trans(1, 0),
+              val[2],
+              cov[2],
+              layer_trans(2, 0),
+              layer_trans(2, 1)};
     }
 
-    // Compute shadowed alpha for each lit strand in front-to-back order.
-    float eff_alpha[MAX_NEAR];
-    for (int pos = 0; pos < order_len; ++pos) {
+    // Cell-glow path: front-to-back max coverage across shadowed lit strands.
+    float coverage = 0.0f;
+    float transmittance = 1.0f;
+    for (int pos = 0; pos < order_len && transmittance > 1.0e-4f; ++pos) {
       const int i = order_idx[pos];
-      if (raw_alpha[i] <= 0.0f) {
-        eff_alpha[pos] = 0.0f;
+      if (raw_alpha[i] <= 0.0f)
         continue;
-      }
       float shadow = 1.0f;
       for (int prev = 0; prev < pos; ++prev)
         shadow *= pair_transmission(i, order_idx[prev]);
@@ -2437,90 +2528,15 @@ private:
         if ((lit_mask & (1u << j)) == 0u && near[j].z > near[i].z)
           shadow *= pair_transmission(i, j);
       }
-      eff_alpha[pos] = raw_alpha[i] * shadow;
-    }
-
-    // Front-to-back compositing across all lit strands into two visual layers.
-    float coverage = 0.0f;
-    float transmittance = 1.0f;
-    float val0 = 0.0f;
-    float w0 = 0.0f;
-    float val1 = 0.0f;
-    float w1 = 0.0f;
-    const auto accum_layer = [&](float v_i, float vis) HS_HOT_INLINE {
-      if (cell_glow) {
-        if (vis > coverage)
-          coverage = vis;
-        return;
-      }
-      if (w0 <= 0.0f || fabsf(v_i - val0) <= 1.0e-4f) {
-        if (w0 <= 0.0f)
-          val0 = v_i;
-        w0 += vis;
-      } else if (w1 <= 0.0f || fabsf(v_i - val1) <= 1.0e-4f) {
-        if (w1 <= 0.0f)
-          val1 = v_i;
-        w1 += vis;
-      } else if (vis > w1 || vis > w0) {
-        if (w0 <= w1) {
-          val0 = val1;
-          w0 = w1;
-        }
-        val1 = v_i;
-        w1 = vis;
-      }
-    };
-    for (int pos = 0; pos < order_len && transmittance > 1.0e-4f; ++pos) {
-      const float a_i = eff_alpha[pos];
+      const float a_i = raw_alpha[i] * shadow;
       if (a_i <= 0.0f)
         continue;
-      const int i = order_idx[pos];
-      if (!cell_glow && pos + 1 < order_len) {
-        int next = pos + 1;
-        while (next < order_len && eff_alpha[next] <= 0.0f)
-          ++next;
-        if (next < order_len) {
-          const int j = order_idx[next];
-          const float dz = near[i].z - near[j].z;
-          if (dz < 0.25f) {
-            const float a_j = eff_alpha[next];
-            const float z_blend = math::smooth_ramp(0.0f, 0.25f, dz);
-            const float vis_i =
-                transmittance * a_i * (1.0f - 0.5f * (1.0f - z_blend) * a_j);
-            const float vis_j =
-                transmittance * a_j * (1.0f - 0.5f * (1.0f + z_blend) * a_i);
-            transmittance *= (1.0f - a_i) * (1.0f - a_j);
-            accum_layer(raw_val[i], vis_i);
-            accum_layer(raw_val[j], vis_j);
-            pos = next;
-            continue;
-          }
-        }
-      }
       const float vis = a_i * transmittance;
       transmittance *= (1.0f - a_i);
-      accum_layer(raw_val[i], vis);
+      if (vis > coverage)
+        coverage = vis;
     }
-
-    if (cell_glow)
-      return glow(1.0f - coverage);
-    const float total_cov = hs::clamp(1.0f - transmittance, 0.0f, 1.0f);
-    const float w_sum = w0 + w1;
-    if (w_sum <= 0.0f)
-      return {0.0f, 0.0f};
-    if (w1 <= 0.0f)
-      return {val0, total_cov};
-    if (w_sum < total_cov) {
-      const float scale_w = total_cov / w_sum;
-      w0 *= scale_w;
-      w1 *= scale_w;
-    }
-    const float top_a = hs::clamp(w0, 0.0f, 1.0f);
-    if (top_a >= 1.0f - 1.0e-5f)
-      return {val0, 1.0f};
-    const float under_a = hs::clamp(w1 / (1.0f - top_a), 0.0f, 1.0f);
-    return under_a > 0.0f ? Sample{val0, top_a, val1, under_a}
-                          : Sample{val0, top_a};
+    return glow(1.0f - coverage);
   }
 };
 
