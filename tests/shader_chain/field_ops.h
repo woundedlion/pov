@@ -156,12 +156,17 @@ inline void test_shader_chain_strand_layers() {
     const auto fg = palette.palette->get(a.v0),
                bg = palette.palette->get(sample.under_value());
     const float alpha = fg.alpha * .55f * sample.coverage;
-    const float eff_trans = 1.0f - .55f * (1.0f - sample.under_transmission());
-    const float combined = alpha + (1 - alpha) * bg.alpha * .55f *
-                                       sample.under_coverage() * eff_trans;
+    const float eff_trans = PB::Color::crossing_transmission(
+        sample.coverage, .55f, sample.under_transmission());
+    const float bg_alpha =
+        bg.alpha * .55f * sample.under_coverage() * eff_trans;
+    const float zb = sample.top_z_blend();
+    const float w_top = alpha * (1.0f - 0.5f * (1.0f - zb) * bg_alpha);
+    const float w_bot = bg_alpha * (1.0f - 0.5f * (1.0f + zb) * alpha);
+    const float combined = w_top + w_bot;
     HS_EXPECT_NEAR(color.alpha, combined, 1e-6f);
     HS_EXPECT_EQ(color.color,
-                 blend_alpha(alpha / combined)(bg.color, fg.color));
+                 blend_alpha(w_top / combined)(bg.color, fg.color));
     const auto probe = [&](int mode) {
       return PB::Source::sample_strands(
           input, prepared, &metrics, [&](float value, const Fragment &hit) {

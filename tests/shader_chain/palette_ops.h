@@ -445,6 +445,48 @@ inline void test_shader_chain_palette_mapping_gap() {
       run_entry<Color4>(WB::program(effect), ctx, index, dual_halo_lit);
   HS_EXPECT_NEAR(dual_halo_dark.alpha, 0.2f, 1e-4f);
 
+  // Translucent gap-fade tails must not double-attenuate an opaque underlay
+  // at the crossing core, and equal-height overlaps must preserve full alpha
+  // when either strand falls into a transparent gap.
+  const ShaderChainParameterWrite pulse_mode[] = {
+      {"colorize.mapping-gap-profile",
+       static_cast<float>(PB::Color::PaletteGapProfile::PULSE)}};
+  HS_EXPECT_EQ(effect.update_parameters(pulse_mode), ParamSetResult::APPLIED);
+  WB::program(effect).prepare(ctx);
+  // At gap=1 with PULSE, value=0.125 sits at u=0.25 where quintic(0.5)=0.5.
+  PB::LayeredFieldSample pulse_core(0.125f, 1.0f, math::X_AXIS, 0.0f);
+  pulse_core.set_underlay(0.25f, 1.0f, 0.0f);
+  const auto pulse_core_color =
+      run_entry<Color4>(WB::program(effect), ctx, index, pulse_core);
+  HS_EXPECT_NEAR(pulse_core_color.alpha, 1.0f, 1e-4f);
+
+  PB::LayeredFieldSample pulse_halo(0.125f, 0.0f, math::X_AXIS, 0.0f);
+  pulse_halo.set_underlay(0.25f, 1.0f, 0.0f);
+  const auto pulse_halo_color =
+      run_entry<Color4>(WB::program(effect), ctx, index, pulse_halo);
+  HS_EXPECT_NEAR(pulse_halo_color.alpha, 0.75f, 1e-4f);
+
+  PB::LayeredFieldSample equal_gap_under(0.25f, 1.0f, math::X_AXIS, 0.0f);
+  equal_gap_under.set_underlay(0.75f, 1.0f, 1.0f);
+  equal_gap_under.set_top_z_blend(0.0f);
+  const auto equal_lit_top =
+      run_entry<Color4>(WB::program(effect), ctx, index, equal_gap_under);
+  HS_EXPECT_NEAR(equal_lit_top.alpha, 1.0f, 1e-4f);
+  HS_EXPECT_EQ(equal_lit_top.color, ctx.palettes[0]->get(0.5f).color);
+
+  PB::LayeredFieldSample equal_gap_top(0.75f, 1.0f, math::X_AXIS, 0.0f);
+  equal_gap_top.set_underlay(0.25f, 1.0f, 1.0f);
+  equal_gap_top.set_top_z_blend(0.0f);
+  const auto equal_lit_under =
+      run_entry<Color4>(WB::program(effect), ctx, index, equal_gap_top);
+  HS_EXPECT_NEAR(equal_lit_under.alpha, 1.0f, 1e-4f);
+  HS_EXPECT_EQ(equal_lit_under.color,
+               ctx.palettes[0]->get(equal_gap_top.under_value() * 2.0f).color);
+
+  HS_EXPECT_EQ(effect.update_parameters(reset_gap_style),
+               ParamSetResult::APPLIED);
+  WB::program(effect).prepare(ctx);
+
   // Real Knotwork crossings preserve the unshadowed lower strand at both core
   // and fringe pixels when the upper strand falls into a transparent gap.
   Pattern::SphereKnotwork::Params knot{};

@@ -677,6 +677,8 @@ ribbon_layers(const SphereSample &input, Pattern::ribbon::Sample sampled) {
   if (sampled.under2_coverage > 0.0f)
     out.set_underlay2(sampled.under2_value, sampled.under2_coverage,
                       sampled.under2_trans0, sampled.under2_trans1);
+  if (sampled.top_z_blend < 1.0f)
+    out.set_top_z_blend(sampled.top_z_blend);
   return out;
 }
 

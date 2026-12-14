@@ -184,6 +184,41 @@ HS_HOT_INLINE inline Color4 composite_over(const Color4 &top,
   const float weight = top.alpha / out_a;
   return Color4(blend_alpha(weight)(under.color, top.color), out_a);
 }
+/** @brief Composites two layers, blending symmetrically at equal height.
+ * @param top Upper layer in straight alpha.
+ * @param under Lower layer in straight alpha.
+ * @param z_blend Height separation factor in [0, 1]; 1 selects standard over.
+ * @return Straight-alpha composite. */
+HS_HOT_INLINE inline Color4
+composite_equal_height(const Color4 &top, const Color4 &under, float z_blend) {
+  if (z_blend >= 1.0f)
+    return composite_over(top, under);
+  const float w_top =
+      top.alpha * (1.0f - 0.5f * (1.0f - z_blend) * under.alpha);
+  const float w_bot =
+      under.alpha * (1.0f - 0.5f * (1.0f + z_blend) * top.alpha);
+  const float out_a = w_top + w_bot;
+  if (out_a <= 1.0e-6f)
+    return Color4(Pixel(0, 0, 0), 0.0f);
+  return Color4(blend_alpha(w_top / out_a)(under.color, top.color), out_a);
+}
+/** @brief Resolves lower-layer crossing transmission for a translucent caster.
+ * @param caster_cov Geometric coverage of the upper strand in [0, 1].
+ * @param caster_alpha Palette opacity of the upper strand in [0, 1].
+ * @param raw_trans Geometric crossing transmission at full opacity in [0, 1].
+ * @return Lower-layer transmission multiplier in [0, 1] without
+ *         double-attenuating the upper strand's own alpha. */
+HS_HOT_INLINE inline float
+crossing_transmission(float caster_cov, float caster_alpha, float raw_trans) {
+  if (raw_trans >= 1.0f || caster_alpha <= 0.0f)
+    return 1.0f;
+  const float remain = 1.0f - caster_cov * caster_alpha;
+  if (remain <= 1.0e-6f)
+    return raw_trans;
+  const float shadow =
+      caster_alpha * caster_alpha * (1.0f - caster_cov) * (1.0f - raw_trans);
+  return fmaxf(0.0f, 1.0f - shadow / remain);
+}
 /** @brief Maps a two- or three-layer field sample into a composited color
  *         carrier.
  * @param sample Layered field sample with positive underlay coverage.
@@ -192,6 +227,7 @@ HS_HOT_INLINE inline Color4 composite_over(const Color4 &top,
 HS_HOT_FLASH_MEMBER inline ColorSample
 apply_generated_palette_layered(const LayeredFieldSample &sample,
                                 const GeneratedPaletteState &state) {
+  const bool equal_top = sample.top_z_blend_q16 < 65535u;
   if (state.mapping.exact == static_cast<uint8_t>(PaletteMapping::LINEAR) &&
       state.mapping_frequency == 1.0f && state.mapping_offset == 0.0f &&
       state.mapping_gap == 0.0f &&
@@ -201,21 +237,25 @@ apply_generated_palette_layered(const LayeredFieldSample &sample,
     if (sample.coverage > 0.0f) {
       acc = state.palette->get(sample.value);
       acc.alpha *= sample.coverage;
-      if (acc.alpha >= 1.0f)
+      if (acc.alpha >= 1.0f && !equal_top)
         return ColorSample{acc, sample, nullptr, sample.value, 0.0f, 1.0f};
     }
     if (sample.under_coverage_q16 != 0u) {
       Color4 under = state.palette->get(sample.under_value());
       under.alpha *= sample.under_coverage() * sample.under_transmission();
-      acc = composite_over(acc, under);
-      if (acc.alpha >= 1.0f)
+      acc = (equal_top && sample.coverage > 0.0f)
+                ? composite_equal_height(acc, under, sample.top_z_blend())
+                : composite_over(acc, under);
+      if (acc.alpha >= 1.0f && (!equal_top || sample.coverage > 0.0f))
         return ColorSample{acc, sample, nullptr, sample.value, 0.0f, 1.0f};
     }
     if (sample.has_underlay2()) {
       Color4 under2 = state.palette->get(sample.under2_value());
       under2.alpha *= sample.under2_coverage() * sample.under2_trans0() *
                       sample.under2_trans1();
-      acc = composite_over(acc, under2);
+      acc = (equal_top && sample.coverage <= 0.0f)
+                ? composite_equal_height(acc, under2, sample.top_z_blend())
+                : composite_over(acc, under2);
     }
     return ColorSample{acc, sample, nullptr, sample.value, 0.0f, 1.0f};
   }
@@ -231,7 +271,7 @@ apply_generated_palette_layered(const LayeredFieldSample &sample,
     acc.alpha *= top_o;
     if (top_g != 1.0f)
       acc.color = acc.color * top_g;
-    if (acc.alpha >= 1.0f)
+    if (acc.alpha >= 1.0f && !equal_top)
       return ColorSample{acc, sample, nullptr, top_map.coordinate, 0.0f, 1.0f};
   }
 
@@ -244,8 +284,8 @@ apply_generated_palette_layered(const LayeredFieldSample &sample,
     under_palette_alpha =
         hs::lerp(state.opacity_low, state.opacity_high, uv) * under_map.alpha;
     if (sample.under_coverage_q16 != 0u) {
-      const float eff_trans =
-          1.0f - top_palette_alpha * (1.0f - sample.under_transmission());
+      const float eff_trans = crossing_transmission(
+          sample.coverage, top_palette_alpha, sample.under_transmission());
       const float under_o =
           sample.under_coverage() * eff_trans * under_palette_alpha;
       if (under_o > 0.0f) {
@@ -256,8 +296,10 @@ apply_generated_palette_layered(const LayeredFieldSample &sample,
         under.alpha *= under_o;
         if (under_g != 1.0f)
           under.color = under.color * under_g;
-        acc = composite_over(acc, under);
-        if (acc.alpha >= 1.0f)
+        acc = (equal_top && sample.coverage > 0.0f)
+                  ? composite_equal_height(acc, under, sample.top_z_blend())
+                  : composite_over(acc, under);
+        if (acc.alpha >= 1.0f && (!equal_top || sample.coverage > 0.0f))
           return ColorSample{acc,  sample, nullptr, top_map.coordinate,
                              0.0f, 1.0f};
       }
@@ -266,10 +308,10 @@ apply_generated_palette_layered(const LayeredFieldSample &sample,
 
   if (sample.has_underlay2()) {
     const float u2v = sample.under2_value();
-    const float eff_trans0 =
-        1.0f - top_palette_alpha * (1.0f - sample.under2_trans0());
-    const float eff_trans1 =
-        1.0f - under_palette_alpha * (1.0f - sample.under2_trans1());
+    const float eff_trans0 = crossing_transmission(
+        sample.coverage, top_palette_alpha, sample.under2_trans0());
+    const float eff_trans1 = crossing_transmission(
+        sample.under_coverage(), under_palette_alpha, sample.under2_trans1());
     const auto u2_map = palette_mapping_sample(
         u2v, state.mapping, state.mapping_frequency, state.mapping_offset,
         state.mapping_gap, state.mapping_gap_mode, state.mapping_gap_profile);
@@ -284,7 +326,9 @@ apply_generated_palette_layered(const LayeredFieldSample &sample,
       under2.alpha *= u2_o;
       if (u2_g != 1.0f)
         under2.color = under2.color * u2_g;
-      acc = composite_over(acc, under2);
+      acc = (equal_top && sample.coverage <= 0.0f)
+                ? composite_equal_height(acc, under2, sample.top_z_blend())
+                : composite_over(acc, under2);
     }
   }
 

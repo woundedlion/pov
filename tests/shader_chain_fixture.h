@@ -355,7 +355,8 @@ inline bool layered_field_identical(const PB::LayeredFieldSample &a,
          a.under2_value_q16 == b.under2_value_q16 &&
          a.under2_coverage_q16 == b.under2_coverage_q16 &&
          a.under2_trans0_q16 == b.under2_trans0_q16 &&
-         a.under2_trans1_q16 == b.under2_trans1_q16;
+         a.under2_trans1_q16 == b.under2_trans1_q16 &&
+         a.top_z_blend_q16 == b.top_z_blend_q16;
 }
 
 /** @brief Whether @p s is finite with direction squared length greater than 0.25. */

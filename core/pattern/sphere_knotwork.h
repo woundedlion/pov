@@ -2361,21 +2361,6 @@ private:
     if (!cell_glow) {
       if (order_len == 0)
         return {0.0f, 0.0f};
-      const auto equal_height_blend = [](float &top_a, float &bot_a,
-                                         float dz) HS_HOT_INLINE {
-        if (dz >= 0.25f)
-          return;
-        const float z_blend = math::smooth_ramp(0.0f, 0.25f, dz);
-        const float w_top = top_a * (1.0f - 0.5f * (1.0f - z_blend) * bot_a);
-        const float w_bot = bot_a * (1.0f - 0.5f * (1.0f + z_blend) * top_a);
-        const float eff_top = hs::clamp(w_top, 0.0f, 1.0f);
-        if (eff_top < 1.0f - 1.0e-5f) {
-          top_a = eff_top;
-          bot_a = hs::clamp(w_bot / (1.0f - eff_top), 0.0f, 1.0f);
-        } else {
-          top_a = 1.0f;
-        }
-      };
 
       if (order_len == 1) {
         const int i = order_idx[0];
@@ -2439,14 +2424,14 @@ private:
         if (caster < 0)
           return ribbon::compose(raw_val[top_i], raw_alpha[top_i],
                                  raw_val[bot_i], raw_alpha[bot_i], dz, t_tb);
-        float top_a = raw_alpha[top_i];
-        float bot_a = raw_alpha[bot_i];
-        equal_height_blend(top_a, bot_a, dz);
         float shadow_a = 1.0f;
         const float caster_val =
             strand_value(caster, profiles[caster], 1.0f, shadow_a);
-        return {caster_val,     0.0f,  raw_val[top_i], top_a, caster_t_top,
-                raw_val[bot_i], bot_a, caster_t_bot,   t_tb};
+        const float z_blend = math::smooth_ramp(0.0f, 0.25f, fabsf(dz));
+        return {caster_val,       0.0f,         raw_val[top_i],
+                raw_alpha[top_i], caster_t_top, raw_val[bot_i],
+                raw_alpha[bot_i], caster_t_bot, t_tb,
+                z_blend};
       }
 
       // Three or more overlapping lit strands: pack up to 3 distinct layers
@@ -2501,8 +2486,8 @@ private:
         return ribbon::compose(val[0], cov[0], val[1], cov[1], dz,
                                layer_trans(1, 0));
       }
-      equal_height_blend(cov[0], cov[1],
-                         fmaxf(0.0f, near[rep[0]].z - near[rep[1]].z));
+      const float z_blend = math::smooth_ramp(
+          0.0f, 0.25f, fmaxf(0.0f, near[rep[0]].z - near[rep[1]].z));
       return {val[0],
               cov[0],
               val[1],
@@ -2511,7 +2496,8 @@ private:
               val[2],
               cov[2],
               layer_trans(2, 0),
-              layer_trans(2, 1)};
+              layer_trans(2, 1),
+              z_blend};
     }
 
     // Cell-glow path: front-to-back max coverage across shadowed lit strands.

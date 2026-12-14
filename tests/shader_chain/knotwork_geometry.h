@@ -491,8 +491,9 @@ inline void test_shader_chain_knotwork_overlapping_strands_blend_rgb() {
           knotwork_face_ray(view.table->faces[0], {normal.x * r, normal.y * r}),
           view, cube_distances);
       HS_EXPECT_NE(hit.value, hit.under_value);
-      HS_EXPECT_NEAR(hit.coverage, 0.5f, 1e-5f);
-      HS_EXPECT_NEAR((1.0f - hit.coverage) * hit.under_coverage, 0.5f, 1e-5f);
+      HS_EXPECT_NEAR(hit.coverage, 1.0f, 1e-5f);
+      HS_EXPECT_NEAR(hit.under_coverage, 1.0f, 1e-5f);
+      HS_EXPECT_NEAR(hit.top_z_blend, 0.0f, 1e-5f);
     }
   }
 
@@ -1859,8 +1860,11 @@ test_shader_chain_knotwork_nested_returns_and_multistrand_overlap() {
   }
 
   const auto weight_for = [](const SphereKnotwork::Sample &s, float target) {
-    const float a0 = s.coverage;
-    const float a1 = s.under_coverage * s.under_transmission * (1.0f - a0);
+    const float raw_a0 = s.coverage;
+    const float raw_a1 = s.under_coverage * s.under_transmission;
+    const float zb = s.top_z_blend;
+    const float a0 = raw_a0 * (1.0f - 0.5f * (1.0f - zb) * raw_a1);
+    const float a1 = raw_a1 * (1.0f - 0.5f * (1.0f + zb) * raw_a0);
     const float a2 = s.under2_coverage * s.under2_trans0 * s.under2_trans1 *
                      (1.0f - a0 - a1);
     if (a0 > 0.0f && fabsf(s.value - target) < 0.05f)
