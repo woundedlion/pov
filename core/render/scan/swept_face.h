@@ -495,12 +495,12 @@ private:
     float c0 = 0.0f, c1 = 0.0f, c2 = 0.0f; ///< Coefficients, or samples.
 
     /// Records the sample at t = j / 2.
-    HS_FLASH_INLINE void sample(int j, float value) {
+    HS_HOT_INLINE void sample(int j, float value) {
       (j == 0 ? c0 : j == 1 ? c1 : c2) = value;
     }
 
     /// Turns the three samples into the quadratic through them.
-    HS_FLASH_INLINE void fit() {
+    HS_HOT_INLINE void fit() {
       const float s0 = c0, s1 = c1, s2 = c2;
       c1 = -3.0f * s0 + 4.0f * s1 - s2;
       c2 = 2.0f * s0 - 4.0f * s1 + 2.0f * s2;
@@ -550,14 +550,14 @@ private:
   }
 
   /// Projects a direction, any length, about the axis as SDF::PreparedFace does.
-  HS_FLASH_INLINE void project(const math::Vector &v, float &px,
-                               float &py) const {
+  HS_HOT_INLINE void project(const math::Vector &v, float &px,
+                             float &py) const {
     SDF::gnomonic_project(v, axis, basis_u, basis_w, px, py);
   }
 
   /// Fills the edges from the projected vertices, with twice the polygon's
   /// signed area and its squared circumradius about the axis.
-  HS_FLASH_INLINE void stand_edges(float &area2, float &radius2) {
+  HS_HOT_INLINE void stand_edges(float &area2, float &radius2) {
     for (int k = 0; k < count; ++k) {
       Edge &e = edges[k];
       const Edge &next = edges[k + 1 == count ? 0 : k + 1];
@@ -572,7 +572,7 @@ private:
    * @param area2 Twice its signed area.
    * @return Whether it is.
    */
-  HS_FLASH_INLINE bool half_planes(float area2) {
+  HS_HOT_INLINE bool half_planes(float area2) {
     return SDF::convex_half_planes(
                count, area2,
                [&](int k) {
@@ -591,7 +591,7 @@ private:
   }
 
   /// Squared distance in the projection plane to the nearest edge.
-  HS_FLASH_INLINE float nearest_squared(float px, float py) const {
+  HS_HOT_INLINE float nearest_squared(float px, float py) const {
     float best = FLT_MAX;
     for (int k = 0; k < count; ++k)
       best = fminf(best, edge_squared(edges[k], px, py));

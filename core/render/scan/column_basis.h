@@ -309,9 +309,9 @@ template <int W, int H> struct ColumnBasisTable {
    * @details A history of one pose, as after construction or a snap, has no
    * motion.
    */
-  HS_FLASH_MEMBER Scan::ColumnBasis prepare(const math::Quaternion *history,
-                                            int count,
-                                            bool state_moves = false) {
+  HS_HOT_FLASH_MEMBER Scan::ColumnBasis prepare(const math::Quaternion *history,
+                                                int count,
+                                                bool state_moves = false) {
     Scan::ColumnBasis time;
     if (!needed(history, count, state_moves))
       return time;
@@ -344,9 +344,9 @@ template <int W, int H> struct ColumnBasisTable {
    * @return Column-time state, as the history form gives it for the two-pose
    *         history.
    */
-  HS_FLASH_MEMBER Scan::ColumnBasis prepare(const math::Quaternion &previous,
-                                            const math::Quaternion &current,
-                                            bool state_moves = false) {
+  HS_HOT_FLASH_MEMBER Scan::ColumnBasis
+  prepare(const math::Quaternion &previous, const math::Quaternion &current,
+          bool state_moves = false) {
     const math::Quaternion history[] = {previous, current};
     return prepare(history, 2, state_moves);
   }
@@ -731,8 +731,8 @@ template <int W, int H> struct ObjectBasisTable {
    * @param current Object-to-world orientation at the current endpoint.
    * @details Equal endpoints give every column the current frame.
    */
-  HS_FLASH_MEMBER void prepare(const math::Quaternion &previous,
-                               const math::Quaternion &current) {
+  HS_HOT_FLASH_MEMBER void prepare(const math::Quaternion &previous,
+                                   const math::Quaternion &current) {
     if (!math::TrigLUT<W, H>::initialized)
       math::TrigLUT<W, H>::init();
     const float *cos_theta = math::TrigLUT<W, H>::cos_theta_data();

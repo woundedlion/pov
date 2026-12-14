@@ -55,8 +55,8 @@ struct RippleBand {
  * @return The bands.
  */
 template <typename Pool>
-HS_FLASH_MEMBER RippleBand *ripple_bands(const Pool &pool, float leg_arc,
-                                         Arena &arena, int &count) {
+HS_HOT_FLASH_MEMBER RippleBand *ripple_bands(const Pool &pool, float leg_arc,
+                                             Arena &arena, int &count) {
   RippleBand *bands = arena.allocate_n<RippleBand>(pool.active_count() + 1);
   count = 0;
   for (int k = 0; k < pool.active_count(); ++k) {

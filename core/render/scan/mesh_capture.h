@@ -201,10 +201,10 @@ namespace detail {
  * or holding a pole is seen by every column.
  */
 template <int W>
-HS_FLASH_MEMBER void face_lit_columns(const math::Vector *vertices,
-                                      const uint16_t *indices, size_t count,
-                                      float reach, uint16_t *columns,
-                                      float *radius = nullptr) {
+HS_HOT_FLASH_MEMBER void face_lit_columns(const math::Vector *vertices,
+                                          const uint16_t *indices, size_t count,
+                                          float reach, uint16_t *columns,
+                                          float *radius = nullptr) {
   columns[0] = 0;
   columns[1] = W - 1;
   math::Vector axis;
@@ -227,7 +227,7 @@ HS_FLASH_MEMBER void face_lit_columns(const math::Vector *vertices,
  * @param columns Receives the columns as detail::face_lit_columns() gives them.
  */
 template <int W>
-HS_FLASH_MEMBER void
+HS_HOT_FLASH_MEMBER void
 face_cap_columns(const math::Vector *vertices, const uint16_t *indices,
                  size_t count, float radius, float reach, uint16_t *columns) {
   columns[0] = 0;
@@ -250,9 +250,9 @@ namespace detail {
  * @return True when a column of the window, on a tested arm, sees the face
  *         and the clip admits it.
  */
-HS_FLASH_MEMBER inline bool face_columns_meet(const uint16_t *face, int begin,
-                                              int end, const ClipPieces &clip,
-                                              int width, int arm_only = -1) {
+HS_HOT_FLASH_MEMBER inline bool
+face_columns_meet(const uint16_t *face, int begin, int end,
+                  const ClipPieces &clip, int width, int arm_only = -1) {
   const int half = width / 2;
   const int start = face[0];
   const int stop = start + face[1] + 1;
@@ -280,8 +280,8 @@ HS_FLASH_MEMBER inline bool face_columns_meet(const uint16_t *face, int begin,
  *         the clip admits it.
  */
 template <int W>
-HS_FLASH_MEMBER bool face_columns_meet(const uint16_t *face, int begin, int end,
-                                       ClipRegion::XClip xc) {
+HS_HOT_FLASH_MEMBER bool face_columns_meet(const uint16_t *face, int begin,
+                                           int end, ClipRegion::XClip xc) {
   return detail::face_columns_meet(face, begin, end, clip_pieces<W>(xc), W);
 }
 } // namespace detail
@@ -365,9 +365,9 @@ inline constexpr float MAX_VERTEX_MOTION_PIXELS = 8.0f;
  * @param count Number of vertices.
  * @return The largest angle between a vertex's two positions (radians).
  */
-HS_FLASH_MEMBER inline float max_vertex_arc(const math::Vector *previous,
-                                            const math::Vector *current,
-                                            size_t count) {
+HS_HOT_FLASH_MEMBER inline float max_vertex_arc(const math::Vector *previous,
+                                                const math::Vector *current,
+                                                size_t count) {
   float min_cos = 1.0f;
   for (size_t i = 0; i < count; ++i) {
     const float norms =
@@ -385,7 +385,7 @@ HS_FLASH_MEMBER inline float max_vertex_arc(const math::Vector *previous,
  * @param arc Largest vertex step over the frame, in radians.
  * @return True with temporal sampling enabled for a non-held, non-jump step.
  */
-template <int W> HS_FLASH_MEMBER bool mesh_motion_active(float arc) {
+template <int W> HS_HOT_FLASH_MEMBER bool mesh_motion_active(float arc) {
   const float pixels = arc * (W / math::TWO_PI_F);
   return !Spacetime::flat_surface() && pixels > HELD_VERTEX_PIXELS &&
          pixels <= MAX_VERTEX_MOTION_PIXELS;
@@ -426,8 +426,8 @@ struct ClipRows {
    *         hemisphere, where its edges bulge away from the clip.
    */
   template <int W>
-  HS_FLASH_MEMBER static ClipRows of(const ClipRegion &clip, float reach,
-                                     float sweep) {
+  HS_HOT_FLASH_MEMBER static ClipRows of(const ClipRegion &clip, float reach,
+                                         float sweep) {
     const math::LatitudeGeometry geometry(clip.h);
     const float pad = reach + scan_row_pad<W>(sweep);
     ClipRows rows;
@@ -488,7 +488,7 @@ struct ClipRows {
  * only for this call; arena-backed tables must outlive it.
  */
 template <int W>
-HS_FLASH_MEMBER void
+HS_HOT_FLASH_MEMBER void
 moving_face_columns(const Canvas &canvas, const MeshState &mesh, float reach,
                     uint16_t *columns, const float *radii = nullptr) {
   detail::check_face_offsets(mesh);
@@ -544,11 +544,11 @@ moving_face_columns(const Canvas &canvas, const MeshState &mesh, float reach,
  * scopes. The mesh and installed column-time state must describe the same draw.
  */
 template <int W>
-HS_FLASH_MEMBER size_t pick_moving_faces(const Canvas &canvas,
-                                         const MeshState &mesh,
-                                         uint8_t *moving_vertices, float reach,
-                                         uint16_t *columns,
-                                         float *radii = nullptr) {
+HS_HOT_FLASH_MEMBER size_t pick_moving_faces(const Canvas &canvas,
+                                             const MeshState &mesh,
+                                             uint8_t *moving_vertices,
+                                             float reach, uint16_t *columns,
+                                             float *radii = nullptr) {
   detail::check_face_offsets(mesh);
   check_face_index_domain(mesh.get_faces_data(), mesh.get_faces_size(),
                           mesh.vertices.size());
@@ -604,9 +604,9 @@ HS_FLASH_MEMBER size_t pick_moving_faces(const Canvas &canvas,
  *        a dropped face's become HELD_FACE_COLUMN and 0.
  * @return The number of faces still picked.
  */
-HS_FLASH_MEMBER inline size_t drop_held_faces(const MeshState &mesh,
-                                              const uint8_t *moving,
-                                              uint16_t *columns) {
+HS_HOT_FLASH_MEMBER inline size_t drop_held_faces(const MeshState &mesh,
+                                                  const uint8_t *moving,
+                                                  uint16_t *columns) {
   detail::check_face_offsets(mesh);
   const uint8_t *counts = mesh.get_face_counts_data();
   const uint16_t *indices = mesh.get_faces_data();
