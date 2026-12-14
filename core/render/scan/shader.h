@@ -27,10 +27,11 @@ namespace Scan {
    * @tparam W Screen width.
    * @tparam H Screen height. */
 template <int W, int H> struct CollapseRows {
-  std::array<float, H> sin_phi; ///< Sine of source polar angle.
-  std::array<float, H> cos_phi; ///< Cosine of source polar angle.
-  int first = H;                ///< First visible row.
-  int end = 0;                  ///< Exclusive end of visible rows.
+  ScratchScope storage{scratch_arena_a}; ///< Temporary latitude samples.
+  const float *sin_phi = nullptr;        ///< Sine of source polar angle.
+  const float *cos_phi = nullptr;        ///< Cosine of source polar angle.
+  int first = H;                         ///< First visible row.
+  int end = 0;                           ///< Exclusive end of visible rows.
 
   /** @brief Expands destination latitudes into source coordinates.
      * @param scale Fraction of the sphere covered by the image. */
@@ -41,13 +42,17 @@ template <int W, int H> struct CollapseRows {
         Lut::init();
       first = 0;
       end = H;
-      std::copy_n(Lut::sin_phi.begin(), H, sin_phi.begin());
-      std::copy_n(Lut::cos_phi.begin(), H, cos_phi.begin());
+      sin_phi = Lut::sin_phi.data();
+      cos_phi = Lut::cos_phi.data();
       return;
     }
     constexpr float EQUATOR = math::PI_F * 0.5f;
     if (scale <= 0.0f)
       return;
+    float *const sine = scratch_arena_a.allocate_n<float>(2 * H);
+    float *const cosine = sine + H;
+    sin_phi = sine;
+    cos_phi = cosine;
     for (int y = 0; y < H; ++y) {
       const float screen = math::y_to_phi<H>(y);
       const float phi = EQUATOR + (screen - EQUATOR) / scale;
@@ -55,8 +60,8 @@ template <int W, int H> struct CollapseRows {
         continue;
       first = std::min(first, y);
       end = y + 1;
-      sin_phi[y] = sinf(phi);
-      cos_phi[y] = cosf(phi);
+      sine[y] = sinf(phi);
+      cosine[y] = cosf(phi);
     }
   }
 
