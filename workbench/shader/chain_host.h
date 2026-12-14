@@ -699,8 +699,11 @@ private:
   /**
    * @brief Shades each column at its sweep time between the retained and
    *        current endpoints.
+   * @tparam Rows Row-to-latitude mapping.
    * @param canvas Destination canvas.
    * @param ctx Current frame context.
+   * @param rows Latitudes of the canvas rows; a collapse preview compresses
+   *        them.
    */
   template <typename Rows = math::TrigLUT<W, H>>
   void draw_columns(Canvas &canvas, const Pullback::Interp::FrameContext &ctx,
