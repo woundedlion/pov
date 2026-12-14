@@ -691,7 +691,7 @@
         "classification": "preset",
         "default": 0.25,
         "domain": {
-          "maximum": 0.25,
+          "maximum": 1,
           "minimum": 0.0009765625
         },
         "id": "sample.line-softness",
