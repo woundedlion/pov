@@ -811,9 +811,9 @@ inline void check_preset_choreography(const char *name) {
   using FX = E<SMALL_W, SMALL_H>;
   HS_CONTEXT(name);
 
-  if (FX::PRESET_IDS.size() > 1)
-    HS_EXPECT_GT(Segue::Preset::frames(FX::preset_departure(0)), uint16_t{0});
-  HS_EXPECT_GT(FX::PRESET_DWELL_FRAMES, uint16_t{0});
+  for (size_t index = 0; index < FX::PRESET_IDS.size(); ++index)
+    HS_EXPECT_GT(FX::preset_dwell(index),
+                 Segue::Preset::frames(FX::preset_departure(index)));
   HS_EXPECT_GT(FX::PRESET_IDS.size(), size_t{0});
   HS_EXPECT_TRUE(FX::valid_params(FX::initial_params()));
 

@@ -1723,8 +1723,6 @@ export function promotionDiagnostics(document, { catalog, authoredTopology = fal
   const dwell = Object.values(bank.choreography.dwell ?? {});
   if (dwell.length === 0) {
     diagnostics.push({ code: 'MISSING_DWELL', message: 'Composed documents must declare choreography.dwell' });
-  } else if (dwell.some(value => value !== dwell[0])) {
-    diagnostics.push({ code: 'NON_UNIFORM_DWELL', message: 'Composed dwell must be uniform' });
   }
   const presets = new Map(bank.presets.map(preset => [preset.preset_id, preset]));
   const order = bank.choreography.generated_order;

@@ -25,14 +25,15 @@
 /**
  * @brief Base class for an effect driven by one parameter struct that cycles
  *        through a list of presets.
- * @details Each preset holds for `PRESET_DWELL_FRAMES`, then moves to the next
+ * @details Each preset holds for its authored dwell, then moves to the next
  * by its departure policy: Snap switches at once, Lerp interpolates the
  * parameters, and Fade and Collapse switch at the midpoint of a symmetric envelope.
  * Manual preset selection always snaps. The live parameters can be saved and
  * restored as snapshots tagged with `PARAMETER_SCHEMA_VERSION`.
  *
  * `Derived` must provide:
- * - `PARAMETER_SCHEMA_VERSION` and `PRESET_DWELL_FRAMES`.
+ * - `PARAMETER_SCHEMA_VERSION` and either `PRESET_DWELL_FRAMES` for a uniform
+ *   dwell or `PRESET_DWELLS` in preset order.
  * - Parameter descriptions through the `PARAMETER_FIELDS` hook binding or
  *   `Params::FIELDS`, or validation through the `VALID_PARAMS` hook binding.
  * - `static consteval auto choreography_hooks()` returning a `Control::HookSet`
@@ -121,7 +122,7 @@ public:
       return false;
     end_transition();
     adopt_target(snapshot.params);
-    preset_dwell_remaining = Derived::PRESET_DWELL_FRAMES;
+    preset_dwell_remaining = preset_dwell(preset_index);
     return true;
   }
 
@@ -157,13 +158,26 @@ public:
     return preset_row(index).segue;
   }
 
+  /** @brief Duration of an authored preset before automatic departure.
+   * @param index Preset number.
+   * @return Hold duration in frames. */
+  static constexpr uint16_t preset_dwell(size_t index) {
+    if constexpr (requires { Derived::PRESET_DWELLS; }) {
+      static_assert(Derived::PRESET_DWELLS.size() == preset_count_of());
+      return Derived::PRESET_DWELLS[index];
+    } else
+      return Derived::PRESET_DWELL_FRAMES;
+  }
+
   /** @brief Conservative show budget: all dwells plus every departure
-      except the last preset's. Completing a Lerp or Fade also consumes the
+      except the last preset's. Completing a timed segue also consumes the
       next dwell's first frame, leaving one slack frame per included departure.
    * @return Conservative frame budget through the final dwell.
    */
   static consteval size_t cycle_frames() {
-    size_t frames = preset_count_of() * Derived::PRESET_DWELL_FRAMES;
+    size_t frames = 0;
+    for (size_t index = 0; index < preset_count_of(); ++index)
+      frames += preset_dwell(index);
     for (size_t index = 0; index + 1 < preset_count_of(); ++index)
       frames += Segue::Preset::frames(preset_departure(index));
     return frames;
@@ -431,7 +445,7 @@ protected:
                                  lerp ? lerp->easing : math::ease_linear),
                              Timeline::Pin::UNPINNED, &anims_paused,
                              &transition.serial) == nullptr) {
-          preset_dwell_remaining = Derived::PRESET_DWELL_FRAMES;
+          preset_dwell_remaining = preset_dwell(preset_index);
           return false;
         }
         transition = {
@@ -453,7 +467,7 @@ protected:
     }
     end_transition(false);
     adopt_target(target);
-    preset_dwell_remaining = Derived::PRESET_DWELL_FRAMES;
+    preset_dwell_remaining = preset_dwell(change.to);
     return true;
   }
 
@@ -463,7 +477,7 @@ protected:
    */
   HS_FLASH_MEMBER void parameter_written() override {
     end_transition();
-    preset_dwell_remaining = Derived::PRESET_DWELL_FRAMES;
+    preset_dwell_remaining = preset_dwell(preset_index);
   }
 
   /**
@@ -475,14 +489,14 @@ protected:
     timeline.add_clear_hook(this, [](void *context) {
       auto &effect = *static_cast<ChoreographedEffect *>(context);
       effect.end_transition();
-      effect.preset_dwell_remaining = Derived::PRESET_DWELL_FRAMES;
+      effect.preset_dwell_remaining = preset_dwell(effect.preset_index);
       effect.set_envelope(1.0f);
     });
   }
 
   /// Counts down the dwell and starts the next preset's transition when it
   /// expires. Call every frame. While paused it does nothing, except that a
-  /// fade in progress shows at full opacity.
+  /// Fade or Collapse shows the current endpoint in full.
   HS_FLASH_MEMBER void step_choreography() {
     if constexpr (preset_count_of() == 1)
       return;
@@ -500,7 +514,7 @@ protected:
         if (!transition.active || !transition.swaps_at_midpoint)
           log_preset();
       } else {
-        preset_dwell_remaining = Derived::PRESET_DWELL_FRAMES;
+        preset_dwell_remaining = preset_dwell(preset_index);
       }
     }
   }
@@ -533,7 +547,7 @@ protected:
         finish_target(transition.to);
       }
       transition.active = false;
-      preset_dwell_remaining = Derived::PRESET_DWELL_FRAMES;
+      preset_dwell_remaining = preset_dwell(preset_index);
     }
   }
 
@@ -572,7 +586,7 @@ private:
   }
 
   /** @brief Cancels any running transition and restores full visibility.
-   * @param restore_preset If a midpoint transition has not reached its midpoint, return to the
+   * @param restore_preset Before a midpoint swap, return to the
    *        preset it was leaving and call preset_changed().
    */
   HS_FLASH_MEMBER void end_transition(bool restore_preset = true) {
@@ -649,14 +663,14 @@ private:
   }
 
   /** @brief Checks that departures fit the dwell and support their required hooks.
-   * @return Whether each Lerp supports `BLEND_PARAMS` and each Fade supports
-   *         `PRESET_OPACITY`. */
+   * @return Whether each Lerp supports `BLEND_PARAMS` and each midpoint
+   *         transition has its envelope hook. */
   static consteval bool departures_are_supported() {
     constexpr bool TAKES_OPACITY =
         has_hook<Control::ChoreographyHook::PRESET_OPACITY>();
     for (size_t index = 0; index < preset_count_of(); ++index) {
       const auto departure = preset_departure(index);
-      if (Segue::Preset::frames(departure) >= Derived::PRESET_DWELL_FRAMES)
+      if (Segue::Preset::frames(departure) >= preset_dwell(index))
         return false;
       if (std::holds_alternative<Segue::Preset::Collapse>(departure) &&
           !has_hook<Control::ChoreographyHook::PRESET_HEIGHT>())
@@ -703,5 +717,5 @@ private:
       return preset_row(index).params;
   }
 
-  uint16_t preset_dwell_remaining = Derived::PRESET_DWELL_FRAMES;
+  uint16_t preset_dwell_remaining = preset_dwell(0);
 };

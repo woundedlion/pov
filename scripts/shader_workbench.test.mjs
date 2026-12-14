@@ -1399,13 +1399,13 @@ test('promotion reports uniformity and departures, and admits a source kind chan
   assert.notEqual(from.values['sample.source'], to.values['sample.source']);
   const scan = () => promotionDiagnostics(document, { catalog });
   const issues = scan();
-  assert.ok(issues.some(issue => issue.code === 'NON_UNIFORM_DWELL'));
   assert.ok(issues.some(issue => issue.code === 'NON_UNIFORM_TOPOLOGY' && issue.parameter_id === 'sample.coverage-mode'));
   assert.ok(issues.some(issue => issue.code === 'DEPARTURE_OUTLASTS_DWELL' && issue.from === edge.from));
   assert.ok(!issues.some(issue => issue.parameter_id === 'sample.source'));
 
   to.values['sample.coverage-mode'] = 'none';
-  dwell[from.preset_id] = dwell[to.preset_id] = Math.max(...bank.edges.map(item => item.duration)) + 1;
+  dwell[from.preset_id] = Math.max(...bank.edges.map(item => item.duration)) + 1;
+  dwell[to.preset_id] = dwell[from.preset_id] + 1;
   assert.deepEqual(scan(), []);
 });
 

@@ -184,7 +184,7 @@ struct HoldParams {
 struct HoldEffect : public ChoreographedEffect<HoldEffect, HoldParams> {
   static constexpr std::array<std::string_view, 2> PRESET_IDS{"first",
                                                               "second"};
-  static constexpr uint16_t PRESET_DWELL_FRAMES = 40;
+  static constexpr std::array<uint16_t, 2> PRESET_DWELLS{13, 40};
   static constexpr uint32_t PARAMETER_SCHEMA_VERSION = 1;
 
   static constexpr PresetEntry<HoldParams> preset(size_t index) {
@@ -231,8 +231,8 @@ inline void test_hold_initial_preset_overrides_first_dwell() {
   HS_EXPECT_EQ(effect.getPresetIndex(), size_t{1});
   HS_EXPECT_EQ(effect.value(), HoldEffect::preset(1).params.value);
 
-  // The advance restored the authored PRESET_DWELL_FRAMES dwell.
-  for (uint16_t f = 1; f < HoldEffect::PRESET_DWELL_FRAMES; ++f)
+  static_assert(HoldEffect::cycle_frames() == 53);
+  for (uint16_t f = 1; f < HoldEffect::PRESET_DWELLS[1]; ++f)
     effect.tick();
   HS_EXPECT_EQ(effect.getPresetIndex(), size_t{1});
   effect.tick();

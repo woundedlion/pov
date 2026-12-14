@@ -1043,8 +1043,9 @@ inline void check_preset_bank(const JsonValue &document,
              FX::PRESET_IDS[preset] != dwell->member_keys[member])
         ++preset;
       HS_EXPECT_LT(preset, FX::PRESET_IDS.size());
-      HS_EXPECT_EQ(dwell->member_values[member].number,
-                   double{FX::PRESET_DWELL_FRAMES});
+      if (preset < FX::PRESET_IDS.size())
+        HS_EXPECT_EQ(dwell->member_values[member].number,
+                     static_cast<double>(FX::preset_dwell(preset)));
     }
   }
   const JsonValue *edges = bank->find("edges");
@@ -1073,7 +1074,19 @@ inline void check_preset_bank(const JsonValue &document,
             to->text ==
                 FX::PRESET_IDS[(departing + 1) % FX::PRESET_IDS.size()]);
         const auto departure = FX::preset_departure(departing);
-        HS_EXPECT_EQ(duration->number,
+        const auto *segue = edge.find("segue");
+        if (segue) {
+          HS_EXPECT_TRUE(
+              (segue->text == "SNAP" &&
+               std::holds_alternative<Segue::Preset::Snap>(departure)) ||
+              (segue->text == "LERP" &&
+               std::holds_alternative<Segue::Preset::Lerp>(departure)) ||
+              (segue->text == "FADE" &&
+               std::holds_alternative<Segue::Preset::Fade>(departure)) ||
+              (segue->text == "COLLAPSE" &&
+               std::holds_alternative<Segue::Preset::Collapse>(departure)));
+        }
+        HS_EXPECT_EQ(segue && segue->text == "SNAP" ? 0.0 : duration->number,
                      static_cast<double>(Segue::Preset::frames(departure)));
         if (const auto *lerp = std::get_if<Segue::Preset::Lerp>(&departure)) {
           const auto *easing = edge.find("easing");

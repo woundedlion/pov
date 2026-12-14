@@ -206,8 +206,10 @@ test('each authored edge selects its own C++ policy and duration', async () => {
     Object.assign(edge, { segue, duration: 16 + index, easing: 'EASE_IN_OUT_SIN' });
     assert.equal(departureLiteral(bank, edge.from, descriptor), `Segue::Preset::${literal}`);
   }
+  bank.choreography.generated_order.forEach((id, index) => { bank.choreography.dwell[id] = 100 + index; });
   const compiled = compileShaderDocument(pattern, { catalog });
   const sections = generatedSections(compiled, undefined, SHADER_DOCUMENT_PROMOTION_OPTIONS.knotwork);
+  assert.ok(sections.identity.includes('100, 101, 102, 103, 104, 105'));
   for (const [, literal] of choices)
     assert.ok(sections.params.includes(`segue = Segue::Preset::${literal};`));
 });
