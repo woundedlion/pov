@@ -561,9 +561,19 @@ struct RibbonShape {
     return motif >= KnotworkMotif::GUILLOCHE || curve >= KnotworkCurve::S_CURVE;
   }
 
-  /** @return Whether port joins and bends use smooth spline fairing. */
+  /** @return Whether port joins and cross-edge seams are smoothed. */
   constexpr bool smoothed_ports() const {
     return deformed() || curve == KnotworkCurve::OGEE;
+  }
+
+  /** @return Whether the strand uses full-curve cubic-spline fairing. */
+  constexpr bool faired_interior() const {
+    if (motif == KnotworkMotif::MEANDER || motif == KnotworkMotif::GUILLOCHE ||
+        motif == KnotworkMotif::LOTUS || motif == KnotworkMotif::SOLOMON ||
+        motif == KnotworkMotif::BASKETRY)
+      return false;
+    return curve == KnotworkCurve::OGEE || curve == KnotworkCurve::S_CURVE ||
+           curve == KnotworkCurve::SPIRAL || curve == KnotworkCurve::SERPENTINE;
   }
 
   /** @return Whether multi-band strands twist across edges. */
@@ -1679,15 +1689,17 @@ struct FaceWeave {
                                     float lam_int, bool resample) {
     ScratchScope keep_a(scratch_arena_a);
     const int nseg = canonical[0].segments;
-    const auto local = [](FacePoint2D a, FacePoint2D b, FacePoint2D n) {
+    const auto local = [](FacePoint2D a, FacePoint2D b,
+                          FacePoint2D n) HS_FLASH_INLINE {
       const float x = b.x - a.x, y = b.y - a.y;
       return FacePoint2D{x * n.x + y * n.y, x * n.y - y * n.x};
     };
-    const auto to_world = [](FacePoint2D p0, FacePoint2D loc, FacePoint2D n) {
+    const auto to_world = [](FacePoint2D p0, FacePoint2D loc,
+                             FacePoint2D n) HS_FLASH_INLINE {
       return FacePoint2D{p0.x + loc.x * n.x + loc.y * n.y,
                          p0.y + loc.x * n.y - loc.y * n.x};
     };
-    const auto clamp_inside = [&](FacePoint2D p, float limit) {
+    const auto clamp_inside = [&](FacePoint2D p, float limit) HS_FLASH_INLINE {
       for (int e = 0; e < shape.sides; ++e) {
         const auto &n = polygon.normals[e];
         const float d = p.x * n.x + p.y * n.y;
@@ -1699,7 +1711,8 @@ struct FaceWeave {
       }
       return p;
     };
-    const auto clamp_port = [&](int b, int incoming, FacePoint2D loc) {
+    const auto clamp_port = [&](int b, int incoming,
+                                FacePoint2D loc) HS_FLASH_INLINE {
       if (shape.skip_for(incoming) != 0) {
         const float room =
             static_cast<float>(b + 1) / static_cast<float>(2 * shape.bands + 1);
@@ -1709,66 +1722,44 @@ struct FaceWeave {
       }
       return loc;
     };
-    const auto edge_limit_for = [&](int b) {
+    const auto edge_limit_for = [&](int b) HS_FLASH_INLINE {
       return (shape.skip_for(b) == 0 ? relax_radius * 0.51f : clearance) -
              polygon.inradius;
     };
 
-    const bool preserve_corners = shape.motif == KnotworkMotif::MEANDER ||
-                                  shape.curve == KnotworkCurve::GIRIH ||
-                                  shape.curve == KnotworkCurve::GOTHIC;
-    if (preserve_corners) {
-      const auto basis = [](float t) {
-        const float u = 1.0f - t;
-        return t * u * u * u * u;
+    if (!shape.faired_interior()) {
+      const auto round_end = [](FacePoint2D *p, int step,
+                                FacePoint2D tangent) HS_FLASH_INLINE {
+        const auto a = p[0], c = p[2 * step], d = p[3 * step];
+        const FacePoint2D b{a.x + tangent.x, a.y + tangent.y};
+        p[step] = {a.x + (2.0f / 3.0f) * tangent.x,
+                   a.y + (2.0f / 3.0f) * tangent.y};
+        p[2 * step] = {(a.x + 6.0f * b.x + 12.0f * c.x + 8.0f * d.x) / 27.0f,
+                       (a.y + 6.0f * b.y + 12.0f * c.y + 8.0f * d.y) / 27.0f};
       };
-      const float t1 = 1.0f / static_cast<float>(nseg);
-      const float a11 = basis(t1);
-      const float a12 = basis(1.0f - t1);
-      const float inv_det = 1.0f / (a11 * a11 - a12 * a12);
-      std::array<FacePoint2D, MAX_BANDS> ta{};
-      std::array<FacePoint2D, MAX_BANDS> tz{};
       for (int b = 0; b < shape.bands; ++b) {
         const int incoming = shape.is_twisted() ? shape.bands - 1 - b : b;
-        const auto *a = canonical[b].points.data();
-        const auto *z = canonical[incoming].points.data() + nseg;
+        auto *a = canonical[b].points.data();
+        auto *z = canonical[incoming].points.data() + nseg;
         const auto n = polygon.normals[0];
         const auto m = polygon.normals[shape.skip_for(incoming)];
-        const auto u1 = local(a[0], a[1], n);
-        const auto v1 = local(z[0], z[-1], m);
-        const FacePoint2D avg = clamp_port(
-            b, incoming, {0.5f * (u1.x + v1.x), 0.5f * (u1.y + v1.y)});
-        ta[b] = {avg.x * n.x + avg.y * n.y, avg.x * n.y - avg.y * n.x};
-        tz[incoming] = {avg.x * m.x + avg.y * m.y, avg.x * m.y - avg.y * m.x};
-      }
-      for (int b = 0; b < shape.bands; ++b) {
-        auto &line = canonical[b];
-        const float d1x = (line.points[0].x + ta[b].x) - line.points[1].x;
-        const float d1y = (line.points[0].y + ta[b].y) - line.points[1].y;
-        const float d2x =
-            (line.points[nseg].x + tz[b].x) - line.points[nseg - 1].x;
-        const float d2y =
-            (line.points[nseg].y + tz[b].y) - line.points[nseg - 1].y;
-        const float w0x = (a11 * d1x - a12 * d2x) * inv_det;
-        const float w1x = (a11 * d2x - a12 * d1x) * inv_det;
-        const float w0y = (a11 * d1y - a12 * d2y) * inv_det;
-        const float w1y = (a11 * d2y - a12 * d1y) * inv_det;
-        const float edge_limit = edge_limit_for(b);
-        line.points[1] = {line.points[0].x + ta[b].x,
-                          line.points[0].y + ta[b].y};
-        line.points[nseg - 1] = {line.points[nseg].x + tz[b].x,
-                                 line.points[nseg].y + tz[b].y};
-        for (int i = 2; i < nseg - 1; ++i) {
-          const float t = static_cast<float>(i) / static_cast<float>(nseg);
-          const float h0 = basis(t);
-          const float h1 = basis(1.0f - t);
-          line.points[i] =
-              clamp_inside({line.points[i].x + h0 * w0x + h1 * w1x,
-                            line.points[i].y + h0 * w0y + h1 * w1y},
-                           edge_limit);
+        const auto u = local(a[0], a[1], n);
+        const auto v = local(z[0], z[-1], m);
+        float depth = 0.5f * (u.x + v.x);
+        float along = 0.5f * (u.y + v.y);
+        if (shape.skip_for(incoming) != 0) {
+          const float room = static_cast<float>(b + 1) /
+                             static_cast<float>(2 * shape.bands + 1);
+          const float limit = fmaxf(0.0f, room - clearance);
+          depth = fmaxf(1.5f * clearance, depth);
+          along = hs::clamp(along, -limit, limit);
         }
-        line.compute_bounds();
+        round_end(a, 1, {depth * n.x + along * n.y, depth * n.y - along * n.x});
+        round_end(z, -1,
+                  {depth * m.x + along * m.y, depth * m.y - along * m.x});
       }
+      for (int b = 0; b < shape.bands; ++b)
+        canonical[b].compute_bounds();
       return;
     }
 
@@ -1863,7 +1854,7 @@ struct FaceWeave {
     auto *orig = scratch_arena_a.allocate_n<RibbonPolyline>(MAX_BANDS);
     for (int b = 0; b < shape.bands; ++b)
       canonical[b] = shape.polyline(polygon, b);
-    if (shape.smoothed_ports())
+    if (shape.faired_interior())
       smooth_ports(polygon, clearance, 2.5f, 0.25f, true);
     for (int b = 0; b < shape.bands; ++b)
       orig[b] = canonical[b];
