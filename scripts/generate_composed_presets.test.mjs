@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { SHADER_DOCUMENT_EFFECTS, SHADER_DOCUMENT_PROMOTION_OPTIONS } from './composed_effect_roster.mjs';
-import { departureLiteral, fadesDepartures, floatLiteral, generate, generatedSections, presetAssignments, topologySelections, updateHeader } from './generate_composed_presets.mjs';
+import { departureLiteral, floatLiteral, generate, generatedSections, presetAssignments, topologySelections, updateHeader } from './generate_composed_presets.mjs';
 import { PLANAR_SOURCE_OPERATOR, compileShaderDocument, declarationFromCatalogField } from './shader_workbench.mjs';
 import { loadOperatorCatalog } from './pattern_documents.mjs';
 import { loadEffectIdentities } from './effect_roster.mjs';
@@ -169,28 +169,57 @@ test('derived and unmapped values cannot silently enter composed presets', () =>
 test('departure edges must target the generated successor', () => {
   const bank = structuredClone(document.preset_bank);
   bank.edges[0].to = bank.edges[0].from;
-  assert.throws(() => departureLiteral(bank, bank.edges[0].from, document.descriptor.path_policies), /successor/);
+  assert.throws(() => departureLiteral(bank, bank.edges[0].from, document.descriptor), /successor/);
 });
 
 test('departure policy kinds must be parallel', () => {
   const bank = structuredClone(document.preset_bank);
   const policies = structuredClone(document.descriptor.path_policies);
   policies[0].kind = 'SERIAL';
-  assert.throws(() => departureLiteral(bank, bank.edges[0].from, policies), /policy kind/);
+  assert.throws(() => departureLiteral(bank, bank.edges[0].from, { ...document.descriptor, path_policies: policies }), /policy kind/);
 });
 
-test('tiling and knotwork documents depart by fading', async () => {
-  const filigree = JSON.parse(await readFile(new URL('../patterns/filigree.shader.json', import.meta.url), 'utf8'));
-  assert.equal(fadesDepartures(filigree.descriptor), true);
-  assert.equal(fadesDepartures(document.descriptor), false);
-  const knotworkDescriptor = structuredClone(filigree.descriptor);
-  knotworkDescriptor.chain = knotworkDescriptor.chain.map(slot =>
-    slot.operator === 'sample.spherical-tiling.v1' ? { ...slot, operator: 'sample.spherical-knotwork.v1' } : slot);
-  assert.equal(fadesDepartures(knotworkDescriptor), true);
-  const { preset_bank: bank, descriptor } = filigree;
-  for (const edge of bank.edges)
-    assert.equal(departureLiteral(bank, edge.from, descriptor.path_policies, { fade: true }),
-      `Segue::Preset::Fade{${edge.duration}}`);
+test('Knotwork explicitly collapses while legacy discrete sources default to Fade', async () => {
+  for (const name of ['filigree', 'knotwork']) {
+    const { preset_bank: bank, descriptor } = JSON.parse(
+      await readFile(new URL(`../patterns/${name}.shader.json`, import.meta.url), 'utf8'));
+    for (const edge of bank.edges) {
+      if (name === 'knotwork') {
+        assert.equal(edge.segue, 'COLLAPSE');
+        assert.equal(departureLiteral(bank, edge.from, descriptor), `Segue::Preset::Collapse{${edge.duration}}`);
+        delete edge.segue;
+      }
+      assert.equal(departureLiteral(bank, edge.from, descriptor), `Segue::Preset::Fade{${edge.duration}}`);
+    }
+  }
+});
+
+test('each authored edge selects its own C++ policy and duration', async () => {
+  const pattern = JSON.parse(await readFile(new URL('../patterns/knotwork.shader.json', import.meta.url), 'utf8'));
+  const { preset_bank: bank, descriptor } = pattern;
+  const choices = [
+    ['SNAP', 'Snap{}'], ['FADE', 'Fade{17}'], ['COLLAPSE', 'Collapse{18}'],
+    ['LERP', 'Lerp{19, math::ease_in_out_sin}'],
+  ];
+  for (const [index, [segue, literal]] of choices.entries()) {
+    const edge = bank.edges.find(candidate => candidate.from === bank.choreography.generated_order[index]);
+    Object.assign(edge, { segue, duration: 16 + index, easing: 'EASE_IN_OUT_SIN' });
+    assert.equal(departureLiteral(bank, edge.from, descriptor), `Segue::Preset::${literal}`);
+  }
+  const compiled = compileShaderDocument(pattern, { catalog });
+  const sections = generatedSections(compiled, undefined, SHADER_DOCUMENT_PROMOTION_OPTIONS.knotwork);
+  for (const [, literal] of choices)
+    assert.ok(sections.params.includes(`segue = Segue::Preset::${literal};`));
+});
+
+test('Tiling lerp between solids requires stored morph endpoints', async () => {
+  const { preset_bank: bank, descriptor } = JSON.parse(
+    await readFile(new URL('../patterns/filigree.shader.json', import.meta.url), 'utf8'));
+  const edge = bank.edges[0];
+  edge.segue = 'LERP';
+  assert.throws(() => departureLiteral(bank, edge.from, descriptor), /source morph/);
+  descriptor.chain.find(slot => slot.operator === 'sample.spherical-tiling.v1').source_morph = true;
+  assert.equal(departureLiteral(bank, edge.from, descriptor), `Segue::Preset::Lerp{${edge.duration}, math::ease_linear}`);
 });
 
 test('missing departure edges require automatic snap fallback', () => {

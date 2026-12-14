@@ -3,9 +3,9 @@ import { fileURLToPath } from 'node:url';
 import { exitAfterStderr, isMain } from './exit.mjs';
 import { resolve } from 'node:path';
 import {
-  KNOTWORK_OPERATOR, LIVE_TOPOLOGY_FIELD, PLANAR_SOURCE_OPERATOR, TILING_OPERATOR,
+  LIVE_TOPOLOGY_FIELD, PLANAR_SOURCE_OPERATOR,
   compileShaderDocument, fixedDerivedBinding,
-  hasLiveComposedTopology, isUnusedPlanarParameter, planarSourceField, promotionDepartureDiagnostics,
+  hasLiveComposedTopology, isUnusedPlanarParameter, planarSourceField, presetSegue, promotionDepartureDiagnostics,
   promotionDiagnostics, supportsExplicitSourceMorph,
 } from './shader_workbench.mjs';
 import { loadOperatorCatalog } from './pattern_documents.mjs';
@@ -166,20 +166,18 @@ export function presetAssignments(document, values,
 
 const EASINGS = { LINEAR: 'math::ease_linear', EASE_IN_OUT_SIN: 'math::ease_in_out_sin' };
 
-/** Whether a document's compiled effect departs by fading: compiled Tiling and
- * Knotwork hold discrete solid/topology tables that swap at zero opacity. */
-export const fadesDepartures = descriptor =>
-  descriptor.chain.some(slot =>
-    slot.operator === TILING_OPERATOR || slot.operator === KNOTWORK_OPERATOR);
-
 /** The C++ departure of a preset: the document edge leaving it, or a snap. */
-export function departureLiteral(bank, presetId, policies = [], { fade = false } = {}) {
-  const [diagnostic] = promotionDepartureDiagnostics(bank, presetId, policies);
+export function departureLiteral(bank, presetId, descriptor) {
+  const [diagnostic] = promotionDepartureDiagnostics(bank, presetId, descriptor);
   if (diagnostic) throw new Error(diagnostic.message);
   const edge = bank.edges.find(candidate => candidate.from === presetId);
   if (!edge) return 'Segue::Preset::Snap{}';
-  return fade ? `Segue::Preset::Fade{${edge.duration}}`
-    : `Segue::Preset::Lerp{${edge.duration}, ${EASINGS[edge.easing]}}`;
+  switch (presetSegue(descriptor, edge)) {
+    case 'SNAP': return 'Segue::Preset::Snap{}';
+    case 'FADE': return `Segue::Preset::Fade{${edge.duration}}`;
+    case 'COLLAPSE': return `Segue::Preset::Collapse{${edge.duration}}`;
+    case 'LERP': return `Segue::Preset::Lerp{${edge.duration}, ${EASINGS[edge.easing]}}`;
+  }
 }
 
 export function generatedSections(compiled, metadata,
@@ -249,8 +247,7 @@ export function generatedSections(compiled, metadata,
     '    Params value;', ...[...initial].map(assignment), '    return value;', '  }',
   ];
   if (presets.length > 1) {
-    const fade = fadesDepartures(document.descriptor);
-    const departures = order.map((id) => departureLiteral(bank, id, document.descriptor.path_policies, { fade }));
+    const departures = order.map((id) => departureLiteral(bank, id, document.descriptor));
     const uniform = departures.every((departure) => departure === departures[0]);
     params.push('', '  /**',
       '   * @brief The preset at index in PRESET_IDS and how it departs.',

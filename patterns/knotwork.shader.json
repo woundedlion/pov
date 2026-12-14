@@ -1186,6 +1186,7 @@
         "easing": "LINEAR",
         "from": "dodeca-baroque",
         "path_policy": "parallel",
+        "segue": "COLLAPSE",
         "to": "icosa-gothic"
       },
       {
@@ -1193,6 +1194,7 @@
         "easing": "LINEAR",
         "from": "dodeca-gothic",
         "path_policy": "parallel",
+        "segue": "COLLAPSE",
         "to": "truncoct-girih"
       },
       {
@@ -1200,6 +1202,7 @@
         "easing": "LINEAR",
         "from": "icosa-gothic",
         "path_policy": "parallel",
+        "segue": "COLLAPSE",
         "to": "truncoct-islamic"
       },
       {
@@ -1207,6 +1210,7 @@
         "easing": "LINEAR",
         "from": "icosidodec-gothic",
         "path_policy": "parallel",
+        "segue": "COLLAPSE",
         "to": "dodeca-baroque"
       },
       {
@@ -1214,6 +1218,7 @@
         "easing": "LINEAR",
         "from": "truncoct-girih",
         "path_policy": "parallel",
+        "segue": "COLLAPSE",
         "to": "icosidodec-gothic"
       },
       {
@@ -1221,6 +1226,7 @@
         "easing": "LINEAR",
         "from": "truncoct-islamic",
         "path_policy": "parallel",
+        "segue": "COLLAPSE",
         "to": "dodeca-gothic"
       }
     ],

@@ -138,6 +138,7 @@ const INTERPOLATION_KINDS = new Set([
   'NORMALIZED_LINEAR',
   'MIXED_ENUM',
 ]);
+const SEGUE_KINDS = new Set(['SNAP', 'LERP', 'FADE', 'COLLAPSE']);
 const EASING_KINDS = new Set(['LINEAR', 'EASE_IN_OUT_SIN']);
 const ORIGINS = [
   'manual',
@@ -785,7 +786,7 @@ const validatePresetBank = (bank, parameters, pathPolicies, report, guard) => {
   array(bank.edges, '$.preset_bank.edges').forEach((edge, index) => {
     const path = `$.preset_bank.edges[${index}]`;
     guard(() => {
-      exactKeys(edge, ['from', 'to', 'path_policy', 'easing', 'duration'],
+      exactKeys(edge, ['from', 'to', 'path_policy', 'easing', 'duration', 'segue'],
         ['from', 'to', 'path_policy', 'easing', 'duration'], path);
       if (!presetIds.has(edge.from) || !presetIds.has(edge.to) || edge.from === edge.to)
         fail('semantic', 'INVALID_EDGE_ENDPOINT', path, 'A transition edge needs two distinct known presets.');
@@ -793,6 +794,8 @@ const validatePresetBank = (bank, parameters, pathPolicies, report, guard) => {
       if (edgeKeys.has(edgeKey))
         fail('semantic', 'DUPLICATE_TRANSITION_EDGE', path, `Duplicate transition edge "${edgeKey}".`);
       edgeKeys.add(edgeKey);
+      if (Object.hasOwn(edge, 'segue') && !SEGUE_KINDS.has(edge.segue))
+        fail('semantic', 'UNKNOWN_SEGUE', `${path}.segue`, 'The transition segue is unknown.');
       if (!pathPolicies.has(edge.path_policy))
         fail('semantic', 'UNKNOWN_EDGE_PATH', `${path}.path_policy`, 'The transition edge names an unknown path policy.');
       if (!EASING_KINDS.has(edge.easing))
@@ -1522,6 +1525,17 @@ function transitionPaletteMorph(descriptor, operatorById, from, to, progressFor)
   return {instance: slot.label, from: endpoint(from), to: endpoint(to), mix: progressFor(group)};
 }
 
+/** Resolves an edge's explicit segue or its legacy compiled default. */
+export function presetSegue(descriptor, edge) {
+  if (Object.hasOwn(edge, 'segue')) {
+    if (!SEGUE_KINDS.has(edge.segue))
+      fail('transition', 'UNKNOWN_SEGUE', '$.segue', `Unknown segue "${edge.segue}".`);
+    return edge.segue;
+  }
+  return descriptor.chain.some(slot => slot.operator === TILING_OPERATOR || slot.operator === KNOTWORK_OPERATOR)
+    ? 'FADE' : 'LERP';
+}
+
 export function evaluateTransition(descriptor, bank, fromId, toId, evaluation, catalog) {
   const edge = bank.edges.find((candidate) => candidate.from === fromId && candidate.to === toId);
   if (!edge)
@@ -1535,6 +1549,17 @@ export function evaluateTransition(descriptor, bank, fromId, toId, evaluation, c
   const from = fromPreset.values;
   const to = toPreset.values;
   const raw = Math.fround(evaluation / edge.duration);
+  const segue = presetSegue(descriptor, edge);
+  if (segue !== 'LERP') {
+    const adopted = segue === 'SNAP' ? evaluation > 0 : raw >= 0.5;
+    const envelope = Math.fround(Math.abs(1 - 2 * raw));
+    return {
+      segue, evaluation, duration: edge.duration, raw_progress: raw, eased_progress: raw,
+      opacity: segue === 'FADE' ? envelope : 1,
+      height_scale: segue === 'COLLAPSE' ? envelope : 1,
+      values: { ...(adopted ? to : from) },
+    };
+  }
   const eased = applyEasing(edge.easing, raw);
   const policy = descriptor.path_policies.find((candidate) => candidate.id === edge.path_policy);
   if (!policy)
@@ -1594,6 +1619,7 @@ export function evaluateTransition(descriptor, bank, fromId, toId, evaluation, c
   return {
     ...(modulationMorphs.length ? { modulationMorphs } : {}),
     ...(paletteMorph ? { paletteMorph } : {}),
+    segue, opacity: 1, height_scale: 1,
     evaluation, duration: edge.duration, raw_progress: raw, eased_progress: eased, values,
     ...(sourceMorph ? { sourceMorph } : {}),
   };
@@ -1624,7 +1650,7 @@ export function hasLiveComposedTopology(slot, field, catalog, { authoredTopology
 }
 
 /** Promotion issues on the automatic departure of a preset. */
-export function promotionDepartureDiagnostics(bank, presetId, policies) {
+export function promotionDepartureDiagnostics(bank, presetId, descriptor) {
   const edges = bank.edges.filter(edge => edge.from === presetId);
   if (edges.length === 0 && bank.absent_edge_fallback.automatic !== 'SNAP')
     return [{ code: 'ABSENT_AUTOMATIC_EDGE', preset_id: presetId, message: 'Absent automatic edge must fall back to SNAP' }];
@@ -1637,9 +1663,17 @@ export function promotionDepartureDiagnostics(bank, presetId, policies) {
     const add = (code, message) => diagnostics.push({ code, message, from: edge.from, to: edge.to });
     if (index < 0 || edge.to !== order[(index + 1) % order.length])
       add('NON_SUCCESSOR_EDGE', `Preset ${presetId} edge does not target its successor`);
-    if (policies.find(policy => policy.id === edge.path_policy)?.kind !== 'PARALLEL')
+    const segue = presetSegue(descriptor, edge);
+    if (segue === 'SNAP') continue;
+    const tiling = descriptor.chain.find(slot => slot.operator === TILING_OPERATOR && !slot.source_morph);
+    if (segue === 'LERP' && tiling) {
+      const solid = id => bank.presets.find(preset => preset.preset_id === id)?.values[`${tiling.label}.solid`];
+      if (solid(edge.from) !== solid(edge.to))
+        add('TILING_LERP_SOLID', 'Tiling needs source morph to interpolate between different solids');
+    }
+    if (segue === 'LERP' && descriptor.path_policies.find(policy => policy.id === edge.path_policy)?.kind !== 'PARALLEL')
       add('NON_PARALLEL_PATH', `Unmapped path policy kind: ${edge.path_policy}`);
-    if (!EASING_KINDS.has(edge.easing))
+    if (segue === 'LERP' && !EASING_KINDS.has(edge.easing))
       add('UNMAPPED_EASING', `Unmapped easing: ${edge.easing}`);
     if (edge.duration >= bank.choreography.dwell?.[presetId])
       add('DEPARTURE_OUTLASTS_DWELL', `Preset ${presetId}'s departure must be shorter than its dwell`);
@@ -1710,7 +1744,7 @@ export function promotionDiagnostics(document, { catalog, authoredTopology = fal
   }
   if (order.length > 1) {
     for (const presetId of order)
-      diagnostics.push(...promotionDepartureDiagnostics(bank, presetId, descriptor.path_policies));
+      diagnostics.push(...promotionDepartureDiagnostics(bank, presetId, descriptor));
   }
   const planar = descriptor.chain.find(slot => slot.operator === PLANAR_SOURCE_OPERATOR);
   if (planar && authoredTopology)

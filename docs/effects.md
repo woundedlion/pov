@@ -348,7 +348,7 @@ Filigree cycles between Jade Weave and Ember Lattice. Both use a Direct Lens and
 
 ### Knotwork
 
-Interwoven spherical ribbons trace Platonic and Archimedean solids. Six presets fade through black over 48 frames. The first five use strand IDs to color an icosahedral Gothic weave, three truncated-octahedral counter-weaves and an oscillating icosidodecahedral Gothic weave. Dodecahedron Baroque moves the Lavender Lake palette continuously along closed meanders.
+Interwoven spherical ribbons trace Platonic and Archimedean solids. Each of the six presets collapses to the screen equator over 24 frames. The next preset expands back to the poles over the following 24 frames. The first five use strand IDs to color an icosahedral Gothic weave, three truncated-octahedral counter-weaves and an oscillating icosidodecahedral Gothic weave. Dodecahedron Baroque moves the Lavender Lake palette continuously along closed meanders.
 
 **Parameters**: rotate.Wander, rotate.Spin Speed, solid, ports, symmetry, curve, motif, profile, output, Weave Crossings, Seed, Line Thickness, Line Softness, Strand Phase chase controls (motion, Speed in laps/s or rad/s, Repeats, Offset in turns), Palette Chroma, Palette Mapping, Mapping Frequency, Mapping Phase, Phase Motion, Phase Oscillation Depth, Phase Oscillation Speed, Brightness Bottom, Brightness Top, Opacity at Value 0, Opacity at Value 1, Palette Mode, Palette Type, Palette Harmony, Palette Lightness Curve, Palette Name, Palette Name B, Brightness Envelope, Palette Hue, Palette Spread, Palette Lightness, Palette Lightness Range, Palette Mutation, Gradient Start R, Gradient Start G, Gradient Start B, Gradient Middle R, Gradient Middle G, Gradient Middle B, Gradient End R, Gradient End G, Gradient End B
 

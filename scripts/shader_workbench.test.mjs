@@ -1352,6 +1352,44 @@ test('authored palettes promote all phase motion modes and fixed palettes requir
   }
 });
 
+test('authored segues round-trip and switch endpoints without blending parameter groups', () => {
+  const { document, catalog, edge, from, to } = planarTransitionFixture();
+  const { descriptor, preset_bank: bank } = document;
+  const sample = frame => evaluateTransition(descriptor, bank, edge.from, edge.to, frame, catalog);
+  Object.assign(edge, { duration: 8, easing: 'EASE_IN_OUT_SIN' });
+  for (const segue of ['SNAP', 'FADE', 'COLLAPSE', 'LERP']) {
+    edge.segue = segue;
+    const saved = JSON.parse(exportShaderDocumentJson(document));
+    assert.equal(saved.preset_bank.edges.find(item => item.from === edge.from).segue, segue);
+    assert.equal(sample(2).segue, segue);
+    assert.equal(sample(2).opacity, segue === 'FADE' ? 0.5 : 1);
+    assert.equal(sample(2).height_scale, segue === 'COLLAPSE' ? 0.5 : 1);
+    if (segue === 'LERP') {
+      assert.ok(sample(2).sourceMorph);
+      assert.ok(sample(2).eased_progress < 0.25);
+      continue;
+    }
+    assert.equal(sample(2).sourceMorph, undefined);
+    assert.deepEqual(sample(0).values, from.values);
+    assert.deepEqual(sample(3).values, segue === 'SNAP' ? to.values : from.values);
+    assert.deepEqual(sample(4).values, to.values);
+    assert.equal(sample(4).height_scale, segue === 'COLLAPSE' ? 0 : 1);
+    assert.equal(sample(4).opacity, segue === 'FADE' ? 0 : 1);
+    assert.equal(sample(6).height_scale, sample(2).height_scale);
+    assert.equal(sample(8).opacity, 1);
+    assert.equal(sample(8).height_scale, 1);
+  }
+});
+
+test('invalid preset segue reports the edge field', () => {
+  const document = example();
+  for (const invalid of ['FADE_OUT', null, false, 1]) {
+    document.preset_bank.edges[0].segue = invalid;
+    assert.deepEqual(validate(document).map(({ code, path }) => [code, path]),
+      [['UNKNOWN_SEGUE', '$.preset_bank.edges[0].segue']]);
+  }
+});
+
 test('promotion reports uniformity and departures, and admits a source kind change', () => {
   const { document, catalog, from, to, edge } = planarTransitionFixture();
   const { preset_bank: bank } = document;
