@@ -455,8 +455,8 @@ inline void test_shader_chain_knotwork_overlapping_strands_blend_rgb() {
   for (int i = 0; i < 4096 && !found; ++i) {
     const auto dir = math::fib_spiral(4096, 0.41f, i);
     const auto s = Model::run({dir, 0.0f}, {}, params, prepared);
-    if (s.under_coverage() > 0.05f && s.coverage > 0.05f &&
-        s.coverage < 0.95f &&
+    if (s.under_coverage() * s.under_transmission() > 0.05f &&
+        s.coverage > 0.05f && s.coverage < 0.95f &&
         ((s.value < 0.2f && s.under_value() > 0.8f) ||
          (s.value > 0.8f && s.under_value() < 0.2f))) {
       overlap = s;
@@ -494,7 +494,9 @@ inline void test_shader_chain_knotwork_overlapping_strands_blend_rgb() {
   const auto color_sample = PB::Color::apply_generated_palette(overlap, state);
   const Color4 finished = PB::Color::finish(color_sample);
   const float expected_alpha =
-      overlap.coverage + overlap.under_coverage() * (1.0f - overlap.coverage);
+      overlap.coverage + overlap.under_coverage() *
+                             overlap.under_transmission() *
+                             (1.0f - overlap.coverage);
   HS_EXPECT_NEAR(finished.alpha, expected_alpha, 1.0e-5f);
   HS_EXPECT_EQ(finished.color.g, uint16_t{0});
   HS_EXPECT_GT(finished.color.r, uint16_t{0});
@@ -1792,7 +1794,9 @@ test_shader_chain_knotwork_nested_returns_and_multistrand_overlap() {
     const FacePoint2D pt{0.1588f + 0.010f, static_cast<float>(i) * 0.001f};
     const auto s =
         SphereKnotwork::sample(knotwork_face_ray(face, pt), prepared);
-    const float total_cov = s.coverage + s.under_coverage * (1.0f - s.coverage);
+    const float total_cov = s.coverage + s.under_coverage *
+                                             s.under_transmission *
+                                             (1.0f - s.coverage);
     HS_EXPECT_GT(total_cov, 0.45f);
   }
 
@@ -1800,7 +1804,7 @@ test_shader_chain_knotwork_nested_returns_and_multistrand_overlap() {
     if (fabsf(s.value - target) < 0.05f)
       return s.coverage;
     if (fabsf(s.under_value - target) < 0.05f)
-      return s.under_coverage * (1.0f - s.coverage);
+      return s.under_coverage * s.under_transmission * (1.0f - s.coverage);
     return 0.0f;
   };
   const auto s_neg = SphereKnotwork::sample(

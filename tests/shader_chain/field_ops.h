@@ -119,8 +119,9 @@ inline void test_shader_chain_strand_layers() {
     const auto fg = palette.palette->get(a.v0),
                bg = palette.palette->get(sample.under_value());
     const float alpha = fg.alpha * .55f * sample.coverage;
-    const float combined =
-        alpha + (1 - alpha) * bg.alpha * .55f * sample.under_coverage();
+    const float eff_trans = 1.0f - .55f * (1.0f - sample.under_transmission());
+    const float combined = alpha + (1 - alpha) * bg.alpha * .55f *
+                                       sample.under_coverage() * eff_trans;
     HS_EXPECT_NEAR(color.alpha, combined, 1e-6f);
     HS_EXPECT_EQ(color.color,
                  blend_alpha(alpha / combined)(bg.color, fg.color));

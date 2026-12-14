@@ -666,7 +666,8 @@ ribbon_layers(const SphereSample &input, Pattern::ribbon::Sample sampled) {
   LayeredFieldSample out{sampled.value, sampled.coverage, input.dir,
                          input.path_length};
   if (sampled.under_coverage > 0.0f)
-    out.set_underlay(sampled.under_value, sampled.under_coverage);
+    out.set_underlay(sampled.under_value, sampled.under_coverage,
+                     sampled.under_transmission);
   return out;
 }
 

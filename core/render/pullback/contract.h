@@ -181,6 +181,8 @@ struct LayeredFieldSample : FieldSample {
   uint16_t under_value_q16 = 0; ///< Optional underlay value in [0, 65535].
   uint16_t under_coverage_q16 =
       0; ///< Optional underlay coverage in [0, 65535].
+  /// Lower-layer crossing transmission in [0, 65535]; 65535 is unshadowed.
+  uint16_t under_transmission_q16 = 65535;
 
   /** @brief Default-constructs a zero-underlay sample. */
   constexpr LayeredFieldSample() = default;
@@ -198,11 +200,13 @@ struct LayeredFieldSample : FieldSample {
    * @param pl Accumulated path length.
    * @param uv Optional Q16 underlay value in [0, 65535].
    * @param uc Optional Q16 underlay coverage in [0, 65535].
+   * @param ut Optional Q16 underlay crossing transmission in [0, 65535].
    */
   constexpr LayeredFieldSample(float val, float cov, const math::Vector &s,
-                               float pl, uint16_t uv = 0, uint16_t uc = 0)
+                               float pl, uint16_t uv = 0, uint16_t uc = 0,
+                               uint16_t ut = 65535)
       : FieldSample{val, cov, s, pl}, under_value_q16(uv),
-        under_coverage_q16(uc) {}
+        under_coverage_q16(uc), under_transmission_q16(ut) {}
 
   /** @return Whether a non-zero underlay layer is carried. */
   HS_HOT_INLINE constexpr bool has_underlay() const {
@@ -216,17 +220,25 @@ struct LayeredFieldSample : FieldSample {
   HS_HOT_INLINE float under_coverage() const {
     return static_cast<float>(under_coverage_q16) * (1.0f / 65535.0f);
   }
+  /** @return Underlay crossing transmission in [0, 1]; 1 when unshadowed. */
+  HS_HOT_INLINE float under_transmission() const {
+    return static_cast<float>(under_transmission_q16) * (1.0f / 65535.0f);
+  }
   /** @brief Encodes an underlay layer into Q16 storage.
    * @param val Underlay field value in [0, 1].
-   * @param cov Underlay alpha coverage in [0, 1]. */
-  HS_HOT_INLINE void set_underlay(float val, float cov) {
+   * @param cov Underlay alpha coverage in [0, 1].
+   * @param transmission Lower-layer crossing transmission in [0, 1]. */
+  HS_HOT_INLINE void set_underlay(float val, float cov,
+                                  float transmission = 1.0f) {
     if (cov <= 0.0f) {
       under_value_q16 = 0u;
       under_coverage_q16 = 0u;
+      under_transmission_q16 = 65535u;
       return;
     }
     under_value_q16 = frac_to_q16(val);
     under_coverage_q16 = frac_to_q16(cov);
+    under_transmission_q16 = frac_to_q16(transmission);
   }
 };
 

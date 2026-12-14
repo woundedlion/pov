@@ -2095,17 +2095,11 @@ private:
     };
 
     // The single, paired and layered paths share this shader on the device.
-    const auto strand_alpha_val =
-        [&](int i, StrandProfile profile, float &out_a, float &out_val)
-            HS_HOT_FLASH_MEMBER -> bool {
+    const auto strand_value = [&](int i, StrandProfile profile, float hole,
+                                  float &out_a) HS_HOT_FLASH_MEMBER -> float {
       const float scale_i = profile.scale;
       const float outer_i = outer * scale_i;
-      const float inner_i = inner * scale_i;
-      float hole = 1.0f;
-      out_a = ribbon::coverage(prepared.profile, inner_i, outer_i, near[i].dist,
-                               hole);
-      if (out_a <= 0.0f)
-        return false;
+      float out_val = 0.0f;
       if (prepared.output == KnotworkOutput::PHASE) {
         out_val = hs::clamp(near[i].t, 0.0f, 1.0f);
       } else if (prepared.output == KnotworkOutput::STRAND_ID ||
@@ -2137,17 +2131,15 @@ private:
                             : (outer_i > 1.0e-4f ? 1.0f / outer_i : 0.0f);
         const float norm_d = hs::clamp(near[i].dist * inv_outer_i, 0.0f, 1.0f);
         out_val = ribbon::value(prepared.profile, profile, norm_d, hole);
-      } else {
-        out_val = 0.0f;
       }
       if (prepared.material != KnotworkMaterial::PLAIN ||
           prepared.border > 0.0f)
         ribbon::finish(prepared.material, prepared.border,
-                       near[i].dist / outer_i, near[i].t, near[i].z, out_a,
-                       out_val);
+                       hs::clamp(near[i].dist / outer_i, 0.0f, 1.0f), near[i].t,
+                       near[i].z, out_a, out_val);
       if constexpr (SHADE) {
         if (!metrics)
-          return true;
+          return out_val;
         const auto &candidate = near[i];
         Strand hit;
         if (candidate.grid_ref == NO_GRID) {
@@ -2163,6 +2155,18 @@ private:
         out_val =
             material(out_val, hit.progress, hit.distance, hit.piece, hit.loop);
       }
+      return out_val;
+    };
+    const auto strand_alpha_val =
+        [&](int i, StrandProfile profile, float &out_a, float &out_val)
+            HS_HOT_INLINE -> bool {
+      const float scale_i = profile.scale;
+      float hole = 1.0f;
+      out_a = ribbon::coverage(prepared.profile, inner * scale_i,
+                               outer * scale_i, near[i].dist, hole);
+      if (out_a <= 0.0f)
+        return false;
+      out_val = strand_value(i, profile, hole, out_a);
       return true;
     };
 
@@ -2217,35 +2221,38 @@ private:
           fabsf(dz) > 1.0e-4f ? (dz > 0.0f) : (near[0].dist < near[1].dist);
       const int top_i = first_top ? 0 : 1;
       const float top_a = first_top ? a0 : a1;
-      const float top_val = first_top ? v0 : v1;
-      float bot_a = first_top ? a1 : a0;
+      float top_val = first_top ? v0 : v1;
+      const float bot_a = first_top ? a1 : a0;
       const float bot_val = first_top ? v1 : v0;
-      // Shadow only attenuates the lower layer. At full separation an
-      // opaque upper layer hides it even before the shadow is applied.
-      if (bot_a <= 0.0f || (top_a >= 1.0f && fabsf(dz) >= 0.25f))
+      if (bot_a <= 0.0f)
         return {top_val, top_a};
+      float trans = 1.0f;
       if (pairs_cross(0, 1)) {
         const int bot_i = 1 - top_i;
         const float scale_top = first_top ? profile0.scale : profile1.scale;
-        bot_a *= ribbon::transmission(near[top_i].z - near[bot_i].z,
-                                      near[top_i].dist, inner * scale_top,
-                                      outer * scale_top, inv_span);
+        trans = ribbon::transmission(near[top_i].z - near[bot_i].z,
+                                     near[top_i].dist, inner * scale_top,
+                                     outer * scale_top, inv_span);
+        if (top_a <= 0.0f && trans < 1.0f) {
+          float shadow_a = 1.0f;
+          top_val = strand_value(top_i, first_top ? profile0 : profile1, 1.0f,
+                                 shadow_a);
+        }
       }
-      return ribbon::compose(top_val, top_a, bot_val, bot_a, dz);
+      return ribbon::compose(top_val, top_a, bot_val, bot_a, dz, trans);
     }
 
-    float scale[MAX_NEAR];
+    StrandProfile profiles[MAX_NEAR];
     float raw_alpha[MAX_NEAR];
     float raw_val[MAX_NEAR];
     int order_idx[MAX_NEAR];
     uint16_t lit_mask = 0u;
     int order_len = 0;
     for (int i = 0; i < near_count; ++i) {
-      const auto profile = strand_profile(i);
-      scale[i] = profile.scale;
+      profiles[i] = strand_profile(i);
       float a_i = 0.0f;
       float val_i = 0.0f;
-      if (!strand_alpha_val(i, profile, a_i, val_i)) {
+      if (!strand_alpha_val(i, profiles[i], a_i, val_i)) {
         raw_alpha[i] = 0.0f;
         raw_val[i] = 0.0f;
       } else {
@@ -2275,6 +2282,85 @@ private:
       order_idx[p] = key;
     }
 
+    const auto pair_transmission = [&](int i, int j) HS_HOT_INLINE -> float {
+      if (!pairs_cross(i, j))
+        return 1.0f;
+      const float z_fac =
+          hs::clamp((near[j].z - near[i].z) * 1.25f, 0.0f, 1.0f);
+      if (z_fac <= 0.0f)
+        return 1.0f;
+      const float outer_j = outer * profiles[j].scale;
+      const float core_j = inner * profiles[j].scale * 0.20f + outer_j * 0.65f;
+      const float under_progress =
+          1.0f - hs::clamp((near[j].dist - core_j) * inv_span, 0.0f, 1.0f);
+      return 1.0f -
+             z_fac * (1.0f - math::underpass_alpha(under_progress, 0.35f));
+    };
+
+    if (!cell_glow && order_len == 1) {
+      const int i = order_idx[0];
+      float shadow = 1.0f;
+      int caster = -1;
+      float worst = 1.0f;
+      for (int j = 0; j < near_count; ++j) {
+        if (j == i || near[j].z <= near[i].z)
+          continue;
+        const float t = pair_transmission(i, j);
+        shadow *= t;
+        if (t < worst) {
+          worst = t;
+          caster = j;
+        }
+      }
+      if (caster >= 0 && shadow < 1.0f) {
+        float shadow_a = 1.0f;
+        const float caster_val =
+            strand_value(caster, profiles[caster], 1.0f, shadow_a);
+        return {caster_val, 0.0f, raw_val[i], raw_alpha[i], shadow};
+      }
+      return {raw_val[i], raw_alpha[i]};
+    }
+
+    if (!cell_glow && order_len >= 2 &&
+        near[order_idx[0]].z - near[order_idx[1]].z >= 0.25f) {
+      const int top_i = order_idx[0];
+      float top_shadow = 1.0f;
+      for (int j = 0; j < near_count; ++j) {
+        if ((lit_mask & (1u << j)) == 0u && near[j].z > near[top_i].z)
+          top_shadow *= pair_transmission(top_i, j);
+      }
+      const float top_a = raw_alpha[top_i] * top_shadow;
+      const float top_trans = pair_transmission(order_idx[1], top_i);
+      float under_transmittance = 1.0f;
+      float under_val = 0.0f;
+      float under_w = 0.0f;
+      for (int pos = 1; pos < order_len && under_transmittance > 1.0e-4f;
+           ++pos) {
+        const int i = order_idx[pos];
+        if (raw_alpha[i] <= 0.0f)
+          continue;
+        float shadow = 1.0f;
+        for (int prev = 1; prev < pos; ++prev)
+          shadow *= pair_transmission(i, order_idx[prev]);
+        for (int j = 0; j < near_count; ++j) {
+          if ((lit_mask & (1u << j)) == 0u && near[j].z > near[i].z)
+            shadow *= pair_transmission(i, j);
+        }
+        const float a_i = raw_alpha[i] * shadow;
+        if (a_i <= 0.0f)
+          continue;
+        const float vis = a_i * under_transmittance;
+        under_transmittance *= (1.0f - a_i);
+        if (under_w <= 0.0f)
+          under_val = raw_val[i];
+        under_w += vis;
+      }
+      const float under_a = hs::clamp(1.0f - under_transmittance, 0.0f, 1.0f);
+      return under_a > 0.0f
+                 ? Sample{raw_val[top_i], top_a, under_val, under_a, top_trans}
+                 : Sample{raw_val[top_i], top_a};
+    }
+
     // Compute shadowed alpha for each lit strand in front-to-back order.
     float eff_alpha[MAX_NEAR];
     for (int pos = 0; pos < order_len; ++pos) {
@@ -2284,25 +2370,11 @@ private:
         continue;
       }
       float shadow = 1.0f;
-      const auto apply_shadow = [&](int j) HS_HOT_INLINE {
-        if (!pairs_cross(i, j))
-          return;
-        const float z_fac =
-            hs::clamp((near[j].z - near[i].z) * 1.25f, 0.0f, 1.0f);
-        if (z_fac <= 0.0f)
-          return;
-        const float outer_j = outer * scale[j];
-        const float core_j = inner * scale[j] * 0.20f + outer_j * 0.65f;
-        const float under_progress =
-            1.0f - hs::clamp((near[j].dist - core_j) * inv_span, 0.0f, 1.0f);
-        shadow *= 1.0f -
-                  z_fac * (1.0f - math::underpass_alpha(under_progress, 0.35f));
-      };
       for (int prev = 0; prev < pos; ++prev)
-        apply_shadow(order_idx[prev]);
+        shadow *= pair_transmission(i, order_idx[prev]);
       for (int j = 0; j < near_count; ++j) {
         if ((lit_mask & (1u << j)) == 0u && near[j].z > near[i].z)
-          apply_shadow(j);
+          shadow *= pair_transmission(i, j);
       }
       eff_alpha[pos] = raw_alpha[i] * shadow;
     }

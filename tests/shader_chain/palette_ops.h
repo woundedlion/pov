@@ -371,12 +371,77 @@ inline void test_shader_chain_palette_mapping_gap() {
   HS_EXPECT_EQ(gap.alpha, 0.0f);
 
   PB::LayeredFieldSample layered(0.75f, 1.0f, math::X_AXIS, 0.0f);
-  layered.set_underlay(0.25f, 1.0f);
+  layered.set_underlay(0.25f, 1.0f, 0.0f);
   const auto exposed =
       run_entry<Color4>(WB::program(effect), ctx, index, layered);
   HS_EXPECT_EQ(exposed.color,
                ctx.palettes[0]->get(layered.under_value() * 2.0f).color);
   HS_EXPECT_NEAR(exposed.alpha, 1.0f, 1e-5f);
+
+  PB::LayeredFieldSample halo_gap(0.75f, 0.0f, math::X_AXIS, 0.0f);
+  halo_gap.set_underlay(0.25f, 1.0f, 0.3f);
+  const auto halo_unshadowed =
+      run_entry<Color4>(WB::program(effect), ctx, index, halo_gap);
+  HS_EXPECT_EQ(halo_unshadowed.color,
+               ctx.palettes[0]->get(halo_gap.under_value() * 2.0f).color);
+  HS_EXPECT_NEAR(halo_unshadowed.alpha, 1.0f, 1e-5f);
+
+  PB::LayeredFieldSample halo_lit(0.25f, 0.0f, math::X_AXIS, 0.0f);
+  halo_lit.set_underlay(0.25f, 1.0f, 0.3f);
+  const auto halo_shadowed =
+      run_entry<Color4>(WB::program(effect), ctx, index, halo_lit);
+  HS_EXPECT_NEAR(halo_shadowed.alpha, 0.3f, 1e-4f);
+
+  // Real Knotwork crossings preserve the unshadowed lower strand at both core
+  // and fringe pixels when the upper strand falls into a transparent gap.
+  Pattern::SphereKnotwork::Params knot{};
+  knot.output = static_cast<uint8_t>(Pattern::KnotworkOutput::STRAND_ID);
+  knot.solid = static_cast<uint8_t>(Pattern::KnotworkSolid::DODECAHEDRON);
+  knot.weave = 1.0f;
+  knot.line_thickness = 0.06f;
+  knot.line_softness = 0.25f;
+  const auto knot_prepared = Pattern::SphereKnotwork::prepare(knot);
+  PB::LayeredFieldSample core_hit{}, fringe_hit{};
+  bool found_core = false, found_fringe = false;
+  for (int i = 0; i < 8192 && (!found_core || !found_fringe); ++i) {
+    const auto v = math::fib_spiral(8192, 0.43f, i);
+    const auto s = Pattern::SphereKnotwork::sample(
+        Pattern::SphereDirection::admit(v), knot_prepared);
+    const auto layered_s = PB::Source::ribbon_layers({v, 0.0f}, s);
+    if (!layered_s.has_underlay())
+      continue;
+    const float sep = fabsf(layered_s.value - layered_s.under_value());
+    if (sep < 0.35f || sep > 0.65f)
+      continue;
+    if (!found_core && layered_s.coverage >= 0.99f &&
+        layered_s.under_coverage() >= 0.9f &&
+        layered_s.under_transmission() < 0.2f) {
+      core_hit = layered_s;
+      found_core = true;
+    }
+    if (!found_fringe && layered_s.coverage > 0.05f &&
+        layered_s.coverage < 0.95f && layered_s.under_coverage() >= 0.5f &&
+        layered_s.under_transmission() < 0.85f) {
+      fringe_hit = layered_s;
+      found_fringe = true;
+    }
+  }
+  HS_EXPECT_TRUE(found_core);
+  HS_EXPECT_TRUE(found_fringe);
+  for (const auto &hit : {core_hit, fringe_hit}) {
+    const float phase_shift = math::wrap_t(0.75f - hit.value);
+    const ShaderChainParameterWrite shift[] = {
+        {"colorize.mapping-phase", phase_shift}};
+    HS_EXPECT_EQ(effect.update_parameters(shift), ParamSetResult::APPLIED);
+    WB::program(effect).prepare(ctx);
+    const auto rendered =
+        run_entry<Color4>(WB::program(effect), ctx, index, hit);
+    HS_EXPECT_NEAR(rendered.alpha, hit.under_coverage(), 1e-4f);
+  }
+  const ShaderChainParameterWrite reset_phase[] = {
+      {"colorize.mapping-phase", 0.0f}};
+  HS_EXPECT_EQ(effect.update_parameters(reset_phase), ParamSetResult::APPLIED);
+  WB::program(effect).prepare(ctx);
 
   auto saved = effect.snapshot();
   auto legacy = saved;

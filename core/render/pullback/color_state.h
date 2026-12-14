@@ -190,27 +190,42 @@ apply_generated_palette_layered(const LayeredFieldSample &sample,
       state.mapping_gap == 0.0f &&
       state.brightness_envelope == BrightnessEnvelope::NONE &&
       state.opacity_low == 1.0f && state.opacity_high == 1.0f) {
-    Color4 top = state.palette->get(sample.value);
-    top.alpha *= sample.coverage;
+    Color4 top(Pixel(0, 0, 0), 0.0f);
+    if (sample.coverage > 0.0f) {
+      top = state.palette->get(sample.value);
+      top.alpha *= sample.coverage;
+      if (top.alpha >= 1.0f)
+        return ColorSample{top, sample, nullptr, sample.value, 0.0f, 1.0f};
+    }
     Color4 under = state.palette->get(sample.under_value());
-    under.alpha *= sample.under_coverage();
+    under.alpha *= sample.under_coverage() * sample.under_transmission();
     return ColorSample{
         composite_over(top, under), sample, nullptr, sample.value, 0.0f, 1.0f};
   }
   const auto top_map = palette_mapping(sample, state);
-  const float top_o = palette_base_opacity(sample, state) * top_map.alpha;
-  const float top_g = palette_gain(sample, state);
-  Color4 top = state.palette->get(top_map.coordinate);
-  top.alpha *= top_o;
-  if (top_g != 1.0f)
-    top.color = top.color * top_g;
+  const float top_palette_alpha =
+      hs::lerp(state.opacity_low, state.opacity_high, sample.value) *
+      top_map.alpha;
+  const float top_o = sample.coverage * top_palette_alpha;
+  Color4 top(Pixel(0, 0, 0), 0.0f);
+  if (top_o > 0.0f) {
+    const float top_g = palette_gain(sample, state);
+    top = state.palette->get(top_map.coordinate);
+    top.alpha *= top_o;
+    if (top_g != 1.0f)
+      top.color = top.color * top_g;
+    if (top.alpha >= 1.0f)
+      return ColorSample{top, sample, nullptr, top_map.coordinate, 0.0f, 1.0f};
+  }
 
   const float uv = sample.under_value();
   const float uc = sample.under_coverage();
+  const float eff_trans =
+      1.0f - top_palette_alpha * (1.0f - sample.under_transmission());
   const auto under_map =
       palette_mapping_sample(uv, state.mapping, state.mapping_frequency,
                              state.mapping_offset, state.mapping_gap);
-  const float under_o = uc *
+  const float under_o = uc * eff_trans *
                         hs::lerp(state.opacity_low, state.opacity_high, uv) *
                         under_map.alpha;
   const float under_g =

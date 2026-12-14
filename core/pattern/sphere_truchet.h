@@ -268,15 +268,15 @@ struct SphereTruchet {
       const float dz = top_z - bottom_z;
       const auto stroke = ribbon::profile(prepared.profile, top_t);
       const auto top = shade(d_over, top_t, top_z, stroke);
-      if (top.coverage >= 1.0f && dz >= 0.25f)
+      const auto bottom = shade(d_under, bottom_t, bottom_z,
+                                ribbon::profile(prepared.profile, bottom_t));
+      if (bottom.coverage <= 0.0f)
         return top;
-      auto bottom = shade(d_under, bottom_t, bottom_z,
-                          ribbon::profile(prepared.profile, bottom_t));
       const float span = fmaxf(0.01f, outer * 0.65f);
-      bottom.coverage *= ribbon::transmission(
+      const float trans = ribbon::transmission(
           dz, d_over, inner * stroke.scale, outer * stroke.scale, 1.0f / span);
       return ribbon::compose(top.value, top.coverage, bottom.value,
-                             bottom.coverage, dz);
+                             bottom.coverage, dz, trans);
     }
 
     const float r0 = sqrtf(fx * fx + fy * fy);

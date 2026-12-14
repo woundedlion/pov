@@ -346,11 +346,12 @@ inline bool field_identical(const PB::FieldSample &a,
 /** @brief Compares layered field carriers exactly. */
 inline bool layered_field_identical(const PB::LayeredFieldSample &a,
                                     const PB::LayeredFieldSample &b) {
-  static_assert(sizeof(PB::LayeredFieldSample) == 7 * sizeof(float));
+  static_assert(sizeof(PB::LayeredFieldSample) == 8 * sizeof(float));
   return field_identical(static_cast<const PB::FieldSample &>(a),
                          static_cast<const PB::FieldSample &>(b)) &&
          a.under_value_q16 == b.under_value_q16 &&
-         a.under_coverage_q16 == b.under_coverage_q16;
+         a.under_coverage_q16 == b.under_coverage_q16 &&
+         a.under_transmission_q16 == b.under_transmission_q16;
 }
 
 /** @brief Whether @p s is finite with direction squared length greater than 0.25. */

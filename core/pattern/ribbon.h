@@ -41,6 +41,8 @@ struct Sample {
   float coverage;              ///< Foreground alpha coverage in [0, 1].
   float under_value = 0.0f;    ///< Underlay field value in [0, 1].
   float under_coverage = 0.0f; ///< Underlay alpha coverage in [0, 1].
+  /// Lower-layer crossing transmission applied at full foreground opacity.
+  float under_transmission = 1.0f;
 };
 
 /** @brief Applies edge trim and palette-relative material shading.
@@ -193,29 +195,34 @@ inline float transmission(float dz, float distance, float inner, float outer,
  * @param top_val Upper palette coordinate.
  * @param top_a Upper opacity.
  * @param bot_val Lower palette coordinate.
- * @param bot_a Shadowed lower opacity.
+ * @param bot_a Unshadowed lower opacity.
  * @param dz Elevation difference.
+ * @param transmission Crossing transmission factor applied at full upper opacity.
  * @return Visible ribbon layers. */
 inline Sample compose(float top_val, float top_a, float bot_val, float bot_a,
-                      float dz) {
-  if (top_a <= 0.0f)
-    return bot_a > 0.0f ? Sample{bot_val, bot_a} : Sample{0.0f, 0.0f};
+                      float dz, float transmission = 1.0f) {
   if (bot_a <= 0.0f)
-    return {top_val, top_a};
-  if (fabsf(top_val - bot_val) <= 1.0e-4f)
-    return {top_val, top_a + bot_a * (1.0f - top_a)};
+    return top_a > 0.0f ? Sample{top_val, top_a} : Sample{0.0f, 0.0f};
+  if (top_a <= 0.0f) {
+    if (transmission < 1.0f)
+      return Sample{top_val, 0.0f, bot_val, bot_a, transmission};
+    return Sample{bot_val, bot_a};
+  }
   const float z_blend = math::smooth_ramp(0.0f, 0.25f, fabsf(dz));
   if (z_blend < 1.0f) {
-    const float w_top = top_a * (1.0f - 0.5f * (1.0f - z_blend) * bot_a);
-    const float w_bot = bot_a * (1.0f - 0.5f * (1.0f + z_blend) * top_a);
+    const float bot_s = bot_a * transmission;
+    if (fabsf(top_val - bot_val) <= 1.0e-4f)
+      return {top_val, top_a + bot_s * (1.0f - top_a)};
+    const float w_top = top_a * (1.0f - 0.5f * (1.0f - z_blend) * bot_s);
+    const float w_bot = bot_s * (1.0f - 0.5f * (1.0f + z_blend) * top_a);
     const float eff_top = hs::clamp(w_top, 0.0f, 1.0f);
     if (eff_top >= 1.0f - 1.0e-5f)
-      return {top_val, 1.0f};
+      return {top_val, 1.0f, bot_val, bot_a, transmission};
     const float eff_bot = hs::clamp(w_bot / (1.0f - eff_top), 0.0f, 1.0f);
     return eff_bot > 0.0f ? Sample{top_val, eff_top, bot_val, eff_bot}
                           : Sample{top_val, eff_top};
   }
-  return {top_val, top_a, bot_val, bot_a};
+  return {top_val, top_a, bot_val, bot_a, transmission};
 }
 } // namespace ribbon
 } // namespace Pattern

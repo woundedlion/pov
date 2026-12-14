@@ -1151,9 +1151,9 @@ inline void test_shader_chain_spherical_truchet_policy() {
           hit, Fixture::Stage::template run<Binding>(tap, frame, typed)));
       if (hit.has_underlay()) {
         HS_EXPECT_GT(hit.coverage, 0.0f);
-        HS_EXPECT_TRUE(hit.coverage < 1.0f);
+        HS_EXPECT_LE(hit.coverage, 1.0f);
         HS_EXPECT_GT(fabsf(hit.value - hit.under_value()), 0.1f);
-        overlap = true;
+        overlap |= hit.coverage < 1.0f;
       }
     }
     HS_EXPECT_TRUE(overlap);
