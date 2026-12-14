@@ -67,7 +67,7 @@ using Surface::SymmetricParams;
 using Surface::PotentialParams;
 using Transfer::IsoValueParams;
 using Transfer::SmoothBandsParams;
-using Transfer::StrandPhaseParams;
+using Transfer::FragmentCoordinateParams;
 using Warp::AffineForm;
 using Warp::AffineParams;
 using Warp::CurlFlowParams;
@@ -954,14 +954,6 @@ struct ValueProvider {
   static const Family &params(const FrameState &frame) {
     return frame.params.template get<Key>();
   }
-  /** @brief Returns the transfer clock at this sample.
-   * @param frame Column state.
-   * @return Phase in turns. */
-  static float phase(const FrameState &frame)
-    requires std::is_same_v<Family, Transfer::StrandPhaseParams>
-  {
-    return frame.resources.template get<Key>().phase;
-  }
   /** @brief Iso-contour level.
    *  @param frame Current frame.
    *  @return The family's `iso_level`. */
@@ -1021,11 +1013,12 @@ struct ValueProvider {
   }
 };
 
-/** @brief Keyed controls and clock of one closed-strand transfer.
+/** @brief Keyed controls of one fragment register read.
  * @tparam B Frame binding.
  * @tparam Key Material instance key. */
 template <typename B, ResourceKey Key = "value">
-using StrandPhaseProvider = ValueProvider<B, Transfer::StrandPhaseParams, Key>;
+using FragmentCoordinateProvider =
+    ValueProvider<B, Transfer::FragmentCoordinateParams, Key>;
 
 /**
  * @brief Supplies the palette, mapping and hue state to

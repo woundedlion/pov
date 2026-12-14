@@ -77,6 +77,8 @@ struct SampleSphericalTiling : ValueStateModel<SphericalTilingState> {
   using Input = SphereSample;
   using Output = FieldSample;
   using Params = Source::SphericalTilingSourceParams;
+  /// Convention the default output supplies.
+  static constexpr auto FRAGMENT_OUTPUT = FragmentConvention::CURVE;
 
   /** @brief Frame controls and a view owned by the operator state. */
   struct Prepared {
@@ -97,30 +99,10 @@ struct SampleSphericalTiling : ValueStateModel<SphericalTilingState> {
 
   static FieldSample run(const SphereSample &input, const FrameContext &ctx,
                          const Params &params, const Prepared &prepared) {
-    const auto direction = Pattern::SphereDirection::admit(input.dir);
-    const auto &geometry = *prepared.geometry;
-    const auto output = static_cast<Source::TilingOutput>(params.output);
-    if (output == Source::TilingOutput::EDGES) {
-      const auto edge =
-          geometry.edge_view().sample(direction.value(), prepared.edge);
-      return {edge.value, edge.coverage, input.dir, input.path_length};
-    }
-    const uint16_t face = geometry.face_at(direction.value());
-    if (face == Source::SphereTilingGeometry::NO_FACE)
-      return {0.0f, 0.0f, input.dir, input.path_length};
-    const float radius = ctx.angular_sample_radius;
-    const auto depth = geometry.face_depth(face, direction.value(), radius);
-    const float half_width = prepared.edge.outer;
-    const float span = depth.center - half_width;
-    const float position =
-        hs::clamp((depth.sample - half_width) / std::max(math::TOLERANCE, span),
-                  0.0f, 1.0f);
-    const float softness = std::max(0.0f, span) * prepared.fringe;
-    const float across =
-        std::max(0.0f, depth.across_seam - half_width) * prepared.fringe;
-    const float alpha =
-        face_coverage(depth.sample, radius, half_width, softness, across);
-    return {position, alpha, input.dir, input.path_length};
+    if (static_cast<Source::TilingOutput>(params.output) ==
+        Source::TilingOutput::EDGES)
+      return sample_edge(input, prepared, nullptr);
+    return sample_face(input, ctx, prepared, nullptr);
   }
 
   /** @brief Blends the coverage-weighted tiling field endpoints.
@@ -136,6 +118,72 @@ struct SampleSphericalTiling : ValueStateModel<SphericalTilingState> {
   }
 
 private:
+  /** @brief Samples the nearest edge band.
+   * @param input Sphere sample.
+   * @param prepared Frame controls.
+   * @param fragment Receives curve registers when non-null.
+   * @return Edge fraction and coverage. */
+  static FieldSample sample_edge(const SphereSample &input,
+                                 const Prepared &prepared, Fragment *fragment) {
+    const auto direction = Pattern::SphereDirection::admit(input.dir).value();
+    const auto view = prepared.geometry->edge_view();
+    const auto projection = math::project_cube_face(direction);
+    const int cell = Source::SphereTilingNarrowIndex::cell_for(projection);
+    if (fragment == nullptr) {
+      const auto edge = view.sample(direction, prepared.edge, projection, cell);
+      return {edge.value, edge.coverage, input.dir, input.path_length};
+    }
+    uint16_t id = 0;
+    const auto edge = view.sample(direction, prepared.edge, projection, cell,
+                                  [&](uint16_t found) { id = found; });
+    const float inv_length =
+        view.edges.empty() ? 0.0f : view.edges[id].inv_length;
+    fragment->v0 = edge.value;
+    fragment->v1 = inv_length > 0.0f ? edge.value / inv_length : 0.0f;
+    fragment->v2 = Pattern::piece_register(static_cast<float>(id), edge.value);
+    fragment->v3 =
+        static_cast<float>(id) /
+        static_cast<float>(std::max<size_t>(1, view.edges.size() - 1));
+    return {edge.value, edge.coverage, input.dir, input.path_length};
+  }
+
+  /** @brief Samples the face containing a direction.
+   * @param input Sphere sample.
+   * @param ctx Frame context.
+   * @param prepared Frame controls.
+   * @param fragment Receives region registers when non-null.
+   * @return Face depth and coverage. */
+  static FieldSample sample_face(const SphereSample &input,
+                                 const FrameContext &ctx,
+                                 const Prepared &prepared, Fragment *fragment) {
+    const auto direction = Pattern::SphereDirection::admit(input.dir);
+    const auto &geometry = *prepared.geometry;
+    const uint16_t face = geometry.face_at(direction.value());
+    if (face == Source::SphereTilingGeometry::NO_FACE)
+      return {0.0f, 0.0f, input.dir, input.path_length};
+    const float radius = ctx.angular_sample_radius;
+    const auto depth = geometry.face_depth(face, direction.value(), radius);
+    const float half_width = prepared.edge.outer;
+    const float span = depth.center - half_width;
+    const float position =
+        hs::clamp((depth.sample - half_width) / std::max(math::TOLERANCE, span),
+                  0.0f, 1.0f);
+    const float softness = std::max(0.0f, span) * prepared.fringe;
+    const float across =
+        std::max(0.0f, depth.across_seam - half_width) * prepared.fringe;
+    const float alpha =
+        face_coverage(depth.sample, radius, half_width, softness, across);
+    if (fragment != nullptr) {
+      fragment->v0 = position;
+      fragment->v1 = std::max(0.0f, depth.sample - half_width);
+      fragment->v2 = face;
+      fragment->v3 =
+          static_cast<float>(face) /
+          static_cast<float>(std::max<uint16_t>(1, geometry.face_count() - 1));
+    }
+    return {position, alpha, input.dir, input.path_length};
+  }
+
   static const Source::SphereTilingGeometry &geometry_for(const State &state,
                                                           uint8_t solid) {
     if (state.cache)
@@ -182,6 +230,40 @@ private:
     const float area = outer_area - copysignf(inner_area, inner);
     return hs::clamp(area / (2.0f * radius), 0.0f, 1.0f);
   }
+
+public:
+  /// Faces supply regions and edges supply curves.
+  static constexpr FragmentSource FRAGMENTS{
+      "output",
+      {1, 1},
+      [](void *, bool) {},
+      [](const void *params) {
+        return static_cast<const Params *>(params)->output ==
+                       static_cast<uint8_t>(Source::TilingOutput::FACES)
+                   ? FragmentConvention::REGION
+                   : FragmentConvention::CURVE;
+      },
+      [](void *, bool, const uint8_t *prepared) -> const void * {
+        return prepared;
+      },
+      [](const void *in, void *out, const FrameContext &ctx, const void *params,
+         const uint8_t *prepared) {
+        const auto &input = *static_cast<const SphereSample *>(in);
+        const auto &frame =
+            *std::launder(reinterpret_cast<const Prepared *>(prepared));
+        const auto &binding =
+            *std::launder(reinterpret_cast<const FragmentBinding *>(
+                prepared - sizeof(FragmentBinding)));
+        Fragment fragment{input.dir};
+        FieldSample sample =
+            static_cast<const Params *>(params)->output ==
+                    static_cast<uint8_t>(Source::TilingOutput::FACES)
+                ? sample_face(input, ctx, frame, &fragment)
+                : sample_edge(input, frame, &fragment);
+        if (sample.coverage > 0)
+          sample.value = binding(sample.value, fragment);
+        ::new (out) LayeredFieldSample(sample);
+      }};
 };
 
 } // namespace Pullback::Interp::Op

@@ -7,7 +7,9 @@
 /** @file field.h
  * @brief Typed, immutable scalar-field adapters. */
 
+#include <bit>
 #include <cmath>
+#include <cstdint>
 #include <utility>
 #include "core/pattern/types.h"
 #include "core/math/periodic.h"
@@ -30,6 +32,17 @@ inline bool parameter_in_range(float value, float low, float high) {
  */
 inline bool parameter_in_range(float value, SourceRange range) {
   return parameter_in_range(value, range.min, range.max);
+}
+
+/** @brief Packs a piece index and the fraction along it into one register
+ *         whose integer part names the piece.
+ * @param piece Nonnegative whole piece index.
+ * @param fraction Progress along the piece; held inside [0, 1).
+ * @return `piece` plus the fraction, below `piece + 1`. */
+HS_HOT_INLINE inline float piece_register(float piece, float fraction) {
+  const float below =
+      std::bit_cast<float>(std::bit_cast<uint32_t>(piece + 1.0f) - 1u);
+  return fminf(piece + fmaxf(fraction, 0.0f), below);
 }
 
 /** @brief Advances a wrapped clock by a turn increment.

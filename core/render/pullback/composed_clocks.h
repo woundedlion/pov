@@ -208,9 +208,6 @@ public:
         if constexpr (requires { family.noise_time_rate; })
           clock.noise_time =
               Pattern::advance_noise_phase(clock.noise_time, family);
-      } else if constexpr (std::is_same_v<typename Resource::Family,
-                                          Transfer::StrandPhaseParams>) {
-        clock.phase = Transfer::advance_strand_phase(clock.phase, family);
       } else if constexpr (Resource::KIND == ResourceKind::SURFACE) {
         if constexpr (std::is_same_v<typename Resource::Family,
                                      SphereAnimation::BurstRippleParams>)

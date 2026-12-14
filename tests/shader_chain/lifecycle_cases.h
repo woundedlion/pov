@@ -98,18 +98,18 @@ inline void test_shader_chain_refusal_shape() {
   expect_refusal(program, MISMATCH, In::ChainStatus::CARRIER_MISMATCH, 2, ctx,
                  baseline);
 
-  const In::ChainEntryRequest NO_STRAND[] = {
+  const In::ChainEntryRequest NO_FRAGMENT[] = {
       {"project", "project.stereographic.v2"},
       {"sample", "sample.grid.v4"},
-      {"chase", "field.transfer.strand-phase.v1"},
+      {"coordinate", "field.transfer.fragment-coordinate.v1"},
       {"colorize", "colorize.generated-palette.v4"},
   };
-  expect_refusal(program, NO_STRAND, In::ChainStatus::FRAGMENT_MISMATCH, 2, ctx,
-                 baseline);
+  expect_refusal(program, NO_FRAGMENT, In::ChainStatus::FRAGMENT_MISMATCH, 2,
+                 ctx, baseline);
   const In::ChainEntryRequest INTERRUPTED[] = {
       {"sample", "sample.spherical-knotwork.v1"},
       {"ridge", In::Op::TransferRidge::ID},
-      {"chase", "field.transfer.strand-phase.v1"},
+      {"coordinate", "field.transfer.fragment-coordinate.v1"},
       {"colorize", "colorize.generated-palette.v4"},
   };
   expect_refusal(program, INTERRUPTED, In::ChainStatus::FRAGMENT_MISMATCH, 2,

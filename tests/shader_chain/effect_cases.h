@@ -53,18 +53,19 @@ inline void test_shader_chain_segue_preview() {
   HS_EXPECT_TRUE(lit(16, 20));
 }
 
-/** @brief Closed-strand controls and temporal state on both evaluation paths. */
-inline void test_shader_chain_knotwork_chase() {
+/** @brief Every curve read of Knotwork shades alike on both evaluation paths. */
+inline void test_shader_chain_knotwork_fragment_coordinate() {
   using WB = ShaderChainWhiteBox;
-  using Phase = In::Op::TransferStrandPhase;
+  using Coordinate = In::Op::TransferFragmentCoordinate;
   using Source = In::Op::SampleSphericalKnotwork;
   using Frame = PB::FrameIntervalState<PB::ParamsFor<KnotworkSpec>>;
   using Binding = PB::Binding<Frame>;
   using Pipeline = KnotworkSpec::Pipeline<Binding>;
-  using Transfer = PB::Stage::Transfer<
-      PB::Transfer::StrandPhase<PB::StrandPhaseProvider<Binding, "chase">>>;
+  using Transfer = PB::Stage::Transfer<PB::Transfer::FragmentCoordinate<
+      PB::FragmentCoordinateProvider<Binding, "coordinate">>>;
   using Sample = PB::Stage::SampleSphere<
       typename PB::SourcePolicyFor<Source::Params, Binding>::Type>;
+  using P = PB::Transfer::FragmentCoordinateParams;
   static_assert(Pipeline::Validation::FRAGMENTS);
   static_assert(
       !PB::PipelineValidation<Binding, Sample,
@@ -75,20 +76,20 @@ inline void test_shader_chain_knotwork_chase() {
   reset_globals();
   WB::FX chain;
   chain.init();
-  const In::ChainEntryRequest CHASE[] = {
+  const In::ChainEntryRequest STRAND[] = {
       {"rotate", "sphere.rotate.v2"},
       {"sample", Source::ID},
-      {"chase", Phase::ID},
+      {"coordinate", Coordinate::ID},
       {"colorize", "colorize.generated-palette.v4"},
   };
-  if (!expect_compiled(chain.set_chain(CHASE)))
+  if (!expect_compiled(chain.set_chain(STRAND)))
     return;
   const auto params = Knotwork<96, 20>::initial_params();
   auto &program = WB::program(chain);
   param_as<In::Op::RotateChainParams>(program, 0).wander = 0;
   auto &source = param_as<Source::Params>(program, 1);
   source = params.template get<"source">();
-  source.output = static_cast<uint8_t>(Pattern::KnotworkOutput::RIBBONS);
+  auto &coordinate = param_as<Coordinate::Params>(program, 2);
   auto &color = WB::color_params(chain);
   static_cast<PB::Color::ColorControls &>(color) =
       params.template get<"color">();
@@ -100,25 +101,49 @@ inline void test_shader_chain_knotwork_chase() {
                ParamSetResult::INADMISSIBLE);
   HS_EXPECT_EQ(source.output,
                static_cast<uint8_t>(Pattern::KnotworkOutput::RIBBONS));
-  HS_EXPECT_EQ(chain.updateParameter("chase.repeats", 1.5f),
+  HS_EXPECT_EQ(chain.updateParameter("coordinate.repeats", 1.5f),
                ParamSetResult::INADMISSIBLE);
-  const auto clock = [&] { return state_as<Phase::State>(program, 2).phase; };
+  HS_EXPECT_EQ(chain.updateParameter("coordinate.read", P::DEPTH),
+               ParamSetResult::INADMISSIBLE);
+  HS_EXPECT_EQ(coordinate.read, P::IDENTITY);
+
   const auto store = std::make_unique<PB::Source::StrandKnotworkStore>();
   Frame frame{};
   store->bind(frame);
-  frame.params.template get<"source">() = source;
   frame.params.template get<"color">() = params.template get<"color">();
   frame.params.template get<"color">().palette_mapping =
       PB::Color::PaletteMapping::BELL;
   frame.palette_mapping =
       PB::Color::PaletteMappingWeights::single(PB::Color::PaletteMapping::BELL);
-  size_t visible = 0;
-  for (int tick = 1; tick <= 3; ++tick) {
-    pin_frame_clock(tick);
+  struct Read {
+    uint8_t read, spacing;
+    float repeats;
+    Pattern::KnotworkIdentity identity;
+  };
+  int tick = 0;
+  for (const Read r :
+       {Read{P::PROGRESS, P::EQUAL_COUNT, 3, Pattern::KnotworkIdentity::STRAND},
+        Read{P::PROGRESS, P::EQUAL_LENGTH, 5,
+             Pattern::KnotworkIdentity::STRAND},
+        Read{P::SEGMENT, P::EQUAL_COUNT, 2, Pattern::KnotworkIdentity::STRAND},
+        Read{P::IDENTITY, P::EQUAL_COUNT, 1,
+             Pattern::KnotworkIdentity::TOPOLOGY}}) {
+    HS_CONTEXT("read", r.read);
+    HS_EXPECT_EQ(chain.updateParameter("coordinate.read", r.read),
+                 ParamSetResult::APPLIED);
+    HS_EXPECT_EQ(chain.updateParameter("coordinate.spacing", r.spacing),
+                 ParamSetResult::APPLIED);
+    HS_EXPECT_EQ(chain.updateParameter("coordinate.repeats", r.repeats),
+                 ParamSetResult::APPLIED);
+    HS_EXPECT_EQ(chain.updateParameter("sample.identity",
+                                       static_cast<float>(r.identity)),
+                 ParamSetResult::APPLIED);
+    frame.params.template get<"source">() = source;
+    frame.params.template get<"coordinate">() = coordinate;
+    size_t visible = 0;
+    pin_frame_clock(++tick);
     chain.draw_frame();
     const auto ctx = WB::frame_context(chain);
-    HS_EXPECT_NEAR(clock(), float(tick) / 64, 1e-6f);
-    frame.resources.template get<"chase">().phase = clock();
     frame.palette = ctx.palettes[color.palette_mode];
     frame.hue_rotation_lut = ctx.hue_rotation_lut;
     frame.hue_rotation_gamut = ctx.hue_rotation_gamut;
@@ -129,65 +154,20 @@ inline void test_shader_chain_knotwork_chase() {
       expect_color_within(program.evaluate(view, ctx), expected, 1, 1e-6f);
       visible += carrier_live(expected);
     }
+    HS_EXPECT_GT(visible, 0u);
+    program.capture_history();
+    program.advance();
+    const PB::FrameInterval interval(frame, frame);
+    for (float fraction : {0.0f, .5f, 1.0f}) {
+      program.prepare_column(ctx, ctx, fraction);
+      const auto column = Pipeline::prepare(interval.at(fraction));
+      for (const auto &view : sweep_views())
+        expect_color_within(program.evaluate_column(view, ctx, ctx, fraction),
+                            Pipeline::shade(view, column), 1, 1e-6f);
+    }
     chain.advance_display();
   }
-  HS_EXPECT_GT(visible, 0u);
-  const auto ctx = WB::frame_context(chain);
-  const auto bypass = PB::Transfer::StrandPhaseParams::SOURCE_VALUE;
-  HS_EXPECT_EQ(chain.updateParameter("chase.motion", bypass),
-               ParamSetResult::APPLIED);
-  auto plain = frame;
-  plain.params.template get<"chase">().motion = bypass;
-  const auto plain_store = std::make_unique<PB::Source::StrandKnotworkStore>();
-  plain_store->bind(plain);
-  const auto plain_prepared = Pipeline::prepare(plain);
-  program.prepare(ctx);
-  for (const auto &view : sweep_views())
-    expect_color_within(program.evaluate(view, ctx),
-                        Pipeline::shade(view, plain_prepared), 1, 1e-6f);
-  HS_EXPECT_EQ(plain_store->metrics.builds, 0u);
-  HS_EXPECT_EQ(chain.updateParameter("chase.motion", 0),
-               ParamSetResult::APPLIED);
-  program.capture_history();
-  program.advance();
-  const auto start = frame;
-  frame.resources.template get<"chase">().phase = clock();
-  const PB::FrameInterval interval(start, frame);
-  for (float fraction : {0.0f, .25f, .5f, .75f, 1.0f}) {
-    const auto column = interval.at(fraction);
-    HS_EXPECT_NEAR(column.resources.template get<"chase">().phase,
-                   (3 + fraction) / 64.0f, 1e-6f);
-    program.prepare_column(ctx, ctx, fraction);
-    const auto prepared = Pipeline::prepare(column);
-    for (const auto &view : sweep_views())
-      expect_color_within(program.evaluate_column(view, ctx, ctx, fraction),
-                          Pipeline::shade(view, prepared), 1, 1e-6f);
-  }
-  HS_EXPECT_EQ(store->metrics.builds, 1u);
-  const auto saved = chain.snapshot();
-  const float before = clock();
-  HS_EXPECT_EQ(chain.updateParameter("chase.speed", -1),
-               ParamSetResult::APPLIED);
-  WB::advance_without_render(chain);
-  HS_EXPECT_EQ(clock(), math::wrap_t(before - .0625f));
-  const float reversed = clock();
-  HS_EXPECT_EQ(chain.updateParameter("chase.motion", 1),
-               ParamSetResult::APPLIED);
-  HS_EXPECT_EQ(chain.updateParameter("sample.curve", 0),
-               ParamSetResult::APPLIED);
-  HS_EXPECT_EQ(clock(), reversed);
-  WB::advance_without_render(chain);
-  HS_EXPECT_NEAR(clock(), math::wrap_t(reversed - .0625f / math::TWO_PI_F),
-                 1e-6f);
-  HS_EXPECT_EQ(chain.restore_snapshot(saved),
-               ChainSnapshotRestoreResult::APPLIED);
-  HS_EXPECT_EQ(clock(), before);
-  if (expect_compiled(chain.set_chain(CHASE)))
-    HS_EXPECT_EQ(clock(), before);
-  HS_EXPECT_EQ(chain.updateParameter("chase.motion", bypass),
-               ParamSetResult::APPLIED);
-  WB::advance_without_render(chain);
-  HS_EXPECT_EQ(clock(), before);
+  HS_EXPECT_EQ(store->metrics.builds, 2u);
   hs::clear_mock_time();
 }
 

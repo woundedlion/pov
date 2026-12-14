@@ -9,6 +9,7 @@
 
 #include <cmath>
 #include <cstdint>
+#include <type_traits>
 
 #include "core/math/scalar_kernels.h"
 #include "core/math/scalar_noise.h"
@@ -19,7 +20,7 @@
 namespace Pattern {
 
 /** @brief Scalar output of a spherical Truchet weave. */
-enum class SphereTruchetOutput : uint8_t { RIBBONS, REGIONS, PHASE };
+enum class SphereTruchetOutput : uint8_t { RIBBONS, REGIONS };
 
 /** @brief Per-face symmetry mode of a spherical Truchet weave. */
 enum class SphereTruchetSymmetry : uint8_t { SYMMETRIC, RANDOM };
@@ -124,7 +125,7 @@ struct SphereTruchet {
            params.symmetry <=
                static_cast<uint8_t>(SphereTruchetSymmetry::RANDOM) &&
            params.style <= static_cast<uint8_t>(SphereTruchetStyle::SEEDED) &&
-           params.output <= static_cast<uint8_t>(SphereTruchetOutput::PHASE);
+           params.output <= static_cast<uint8_t>(SphereTruchetOutput::REGIONS);
   }
 
   /** @brief Resolves immutable Truchet controls.
@@ -132,12 +133,33 @@ struct SphereTruchet {
    * @return Prepared Truchet pattern. */
   static Prepared prepare(const Params &params) { return Prepared(params); }
 
-  /** @brief Samples ribbons, regions or strand phase and coverage on the sphere.
+  /** @brief Curve or region registers of one visible layer. */
+  struct Registers {
+    float v0; ///< Strand parameter, or region depth.
+    float v1; ///< Nominal arc length, or angle to the nearest arc.
+    float v2; ///< Strand number plus parameter, or region class.
+    float v3; ///< Normalized strand number, or region class.
+  };
+
+  /** @brief Leaves each layer's value unchanged. */
+  struct KeepValue {
+    /** @brief Returns the layer's value.
+     * @param value Layer value.
+     * @return @p value. */
+    float operator()(float value, const Registers &) const { return value; }
+  };
+
+  /** @brief Samples ribbons or regions and coverage on the sphere.
    * @param coordinate Admitted unit direction.
    * @param prepared Immutable Truchet controls.
+   * @param material Maps each visible layer's value and registers to a value.
+   * @tparam Material Per-layer transfer.
    * @return Field value and alpha coverage, each in [0, 1]. */
+  template <typename Material = KeepValue>
   HS_HOT_INLINE static Sample sample(const Coordinate &coordinate,
-                                     const Prepared &prepared) {
+                                     const Prepared &prepared,
+                                     Material material = {}) {
+    constexpr bool SHADE = !std::is_same_v<Material, KeepValue>;
     const QuadGridSample cell = project_quad_solid_grid(
         coordinate.value(), prepared.table, prepared.cells_per_face);
     bool crossing = false;
@@ -227,20 +249,40 @@ struct SphereTruchet {
     const float fy = cell.fy;
     const float inner = prepared.inner;
     const float outer = prepared.outer;
+    [[maybe_unused]] const float cell_angle =
+        SHADE ? cell_radians(prepared) : 0;
+    [[maybe_unused]] const float tile =
+        SHADE ? static_cast<float>(
+                    ((cell.face * prepared.cells_per_face + cell.cell_y) *
+                         prepared.cells_per_face +
+                     cell.cell_x) *
+                    2)
+              : 0;
     const auto shade = [&](float distance, float t, float z,
-                           ribbon::StrandProfile stroke) -> Sample {
+                           ribbon::StrandProfile stroke, int strand,
+                           float length, bool caster = false) -> Sample {
       const float radius = outer * stroke.scale;
       float hole = 1.0f;
       float alpha = ribbon::coverage(prepared.profile, inner * stroke.scale,
                                      radius, distance, hole);
       const float d = hs::clamp(distance / radius, 0.0f, 1.0f);
-      float value = prepared.output == SphereTruchetOutput::PHASE
-                        ? t
-                        : ribbon::value(prepared.profile, stroke, d, hole);
+      float value = ribbon::value(prepared.profile, stroke, d, hole);
       if (alpha > 0.0f && (prepared.material != KnotworkMaterial::PLAIN ||
                            prepared.border > 0.0f))
         ribbon::finish(prepared.material, prepared.border, d, t, z, alpha,
                        value);
+      if constexpr (SHADE) {
+        if (alpha > 0.0f || caster) {
+          const float number = tile + static_cast<float>(strand);
+          value = material(value, {t, t * length * cell_angle,
+                                   piece_register(number, t),
+                                   number / (strand_count(prepared) - 1)});
+        }
+      } else {
+        (void)strand;
+        (void)length;
+        (void)caster;
+      }
       return {value, alpha};
     };
 
@@ -248,8 +290,15 @@ struct SphereTruchet {
       const int face_offset = cell.region_parity & prepared.cells_per_face;
       const bool odd = ((cell.cell_x + cell.cell_y + face_offset) & 1u) != 0u;
       const float fade = math::smooth_ramp(0.0f, prepared.softness, distance);
-      return Sample{inside != odd ? 0.5f + 0.5f * fade : 0.5f - 0.5f * fade,
-                    1.0f};
+      const bool upper = inside != odd;
+      Sample sampled{upper ? 0.5f + 0.5f * fade : 0.5f - 0.5f * fade, 1.0f};
+      if constexpr (SHADE) {
+        const float kind = upper ? 1.0f : 0.0f;
+        sampled.value =
+            material(sampled.value, {hs::clamp(2.0f * distance, 0.0f, 1.0f),
+                                     distance * cell_angle, kind, kind});
+      }
+      return sampled;
     };
 
     if (crossing) {
@@ -267,14 +316,19 @@ struct SphereTruchet {
       const float bottom_z = math::smooth_ramp(0.0f, 0.5f, d_over) - 1.0f;
       const float dz = top_z - bottom_z;
       const auto stroke = ribbon::profile(prepared.profile, top_t);
-      const auto top = shade(d_over, top_t, top_z, stroke);
+      const int top_strand = horizontal_over ? 0 : 1;
+      auto top = shade(d_over, top_t, top_z, stroke, top_strand, 1.0f);
       const auto bottom = shade(d_under, bottom_t, bottom_z,
-                                ribbon::profile(prepared.profile, bottom_t));
+                                ribbon::profile(prepared.profile, bottom_t),
+                                1 - top_strand, 1.0f);
       if (bottom.coverage <= 0.0f)
         return top;
       const float span = fmaxf(0.01f, outer * 0.65f);
       const float trans = ribbon::transmission(
           dz, d_over, inner * stroke.scale, outer * stroke.scale, 1.0f / span);
+      if (SHADE && top.coverage <= 0.0f && trans < 1.0f)
+        top.value =
+            shade(d_over, top_t, top_z, stroke, top_strand, 1.0f, true).value;
       return ribbon::compose(top.value, top.coverage, bottom.value,
                              bottom.coverage, dz, trans);
     }
@@ -293,14 +347,32 @@ struct SphereTruchet {
     }
 
     float t = 0.0f;
-    if (prepared.output == SphereTruchetOutput::PHASE ||
-        prepared.material != KnotworkMaterial::PLAIN ||
+    if (SHADE || prepared.material != KnotworkMaterial::PLAIN ||
         prepared.profile == KnotworkProfile::CALLIGRAPHIC ||
         prepared.profile == KnotworkProfile::BEADED) {
       const float angle = d0 <= d1 ? atan2f(fy, fx) : atan2f(dy1, dx1);
       t = hs::clamp(angle * (2.0f / math::PI_F), 0.0f, 1.0f);
     }
-    return shade(d, t, 0.0f, ribbon::profile(prepared.profile, t));
+    return shade(d, t, 0.0f, ribbon::profile(prepared.profile, t),
+                 d0 <= d1 ? 0 : 1, 0.25f * math::PI_F);
+  }
+
+  /** @brief Number of strands two per tile on the selected solid.
+   * @param prepared Immutable Truchet controls.
+   * @return Strand count. */
+  static float strand_count(const Prepared &prepared) {
+    const int faces = prepared.table ? prepared.table->quad_count : 6;
+    return static_cast<float>(2 * faces * prepared.cells_per_face *
+                              prepared.cells_per_face);
+  }
+
+  /** @brief Nominal angular width of one tile.
+   * @param prepared Immutable Truchet controls.
+   * @return Tile width in radians. */
+  static float cell_radians(const Prepared &prepared) {
+    const int faces = prepared.table ? prepared.table->quad_count : 6;
+    return sqrtf(4.0f * math::PI_F / static_cast<float>(faces)) /
+           static_cast<float>(prepared.cells_per_face);
   }
 };
 

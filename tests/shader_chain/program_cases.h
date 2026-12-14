@@ -46,7 +46,7 @@ inline void test_shader_chain_table_behavior() {
     const auto append = [&](const char *instance, const char *id) {
       chain[count++] = {instance, id};
     };
-    if (op.fragment_input == PB::FragmentConvention::CLOSED_STRAND)
+    if (op.fragment_input != PB::FragmentConvention::NONE)
       append("sample", In::Op::SampleSphericalKnotwork::ID);
     else {
       if (op.input != In::CarrierId::SPHERE)
@@ -828,14 +828,14 @@ inline void test_shader_chain_catalog_blocks_match_layouts() {
     const In::OperatorDescriptor &expected = In::OPERATOR_TABLE[index];
     HS_CONTEXT(expected.operator_id);
     const auto &op = operators[index];
-    if (expected.fragment_input == PB::FragmentConvention::CLOSED_STRAND)
+    if (expected.fragment_input != PB::FragmentConvention::NONE)
       HS_EXPECT_TRUE(catalog_member(op, "fragment_input").text ==
-                     "closed-strand");
+                     PB::fragment_convention_name(expected.fragment_input));
     else
       HS_EXPECT_TRUE(op.find("fragment_input") == nullptr);
-    if (expected.fragment_output == PB::FragmentConvention::CLOSED_STRAND)
+    if (expected.fragment_output != PB::FragmentConvention::NONE)
       HS_EXPECT_TRUE(catalog_member(op, "fragment_output").text ==
-                     "closed-strand");
+                     PB::fragment_convention_name(expected.fragment_output));
     else
       HS_EXPECT_TRUE(op.find("fragment_output") == nullptr);
     const JsonValue &blocks = catalog_member(operators[index], "blocks");

@@ -52,7 +52,7 @@ const FAMILIES = {
   'field.transfer.ridge.v2': 'Pullback::Transfer::NoValueParams',
   'field.transfer.iso-contour.v2': 'Pullback::Transfer::IsoValueParams',
   'field.transfer.smooth-bands.v2': 'Pullback::Transfer::SmoothBandsParams',
-  'field.transfer.strand-phase.v1': 'Pullback::Transfer::StrandPhaseParams',
+  'field.transfer.fragment-coordinate.v1': 'Pullback::Transfer::FragmentCoordinateParams',
   'field.coverage.value-cutout.v2': 'Pullback::ValueCoverage::CutoutValueParams',
   'field.coverage.probability.v1': 'Pullback::Interp::Op::ProbabilityCoverageParams',
   'colorize.generated-palette.v4': 'Pullback::Color::AuthoredColorParams',

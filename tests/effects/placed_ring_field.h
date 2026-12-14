@@ -119,27 +119,37 @@ private:
 
     Fragment resolve(const Fragment &f) const {
       const auto &piece = pieces[static_cast<size_t>(f.v2)];
-      return piece.resolve(f, totals[piece.loop]);
+      auto strand = piece.resolve(f, totals[piece.loop]);
+      strand.v3 = identity(piece.loop);
+      return strand;
+    }
+
+    float identity(size_t loop) const {
+      return totals.size() > 1 ? static_cast<float>(loop) /
+                                     static_cast<float>(totals.size() - 1)
+                               : 0.0f;
     }
   };
 
   using Grid = FX::GridPipeline;
   struct Strands : Grid::StageAt<1>::SourcePolicy {
     static constexpr auto FRAGMENT_OUTPUT =
-        Pullback::FragmentConvention::CLOSED_STRAND;
+        Pullback::FragmentConvention::CLOSED_CURVE;
   };
 
   struct Frozen {
     using Binding = Grid::Binding;
     using FrameState = Binding::FrameState;
-    static constexpr Pullback::Transfer::StrandPhaseParams
+    static constexpr Pullback::Transfer::FragmentCoordinateParams
     params(const FrameState &) {
-      return {.motion = 1, .speed = 0, .repeats = 3, .offset = 0.125f};
+      return {.read = Pullback::Transfer::FragmentCoordinateParams::PROGRESS,
+              .spacing =
+                  Pullback::Transfer::FragmentCoordinateParams::EQUAL_LENGTH,
+              .repeats = 3};
     }
-    static float phase(const FrameState &) { return 0.25f; }
   };
 
-  using Phase = Pullback::Transfer::StrandPhase<Frozen>;
+  using Phase = Pullback::Transfer::FragmentCoordinate<Frozen>;
   struct AddPhase : Phase {
     static float apply(float value, const Fragment &fragment,
                        const FrameState &frame, const Prepared &prepared) {
@@ -202,12 +212,14 @@ public:
         const auto opposite = reversed.resolve(f, total);
         HS_EXPECT_NEAR(strand.v0, opposite.v0, 2e-7f);
         HS_EXPECT_NEAR(strand.v1, opposite.v1, 1e-6f);
-        const auto phase = Pullback::Transfer::prepare_strand_phase(
-            {.motion = 1, .repeats = 6}, 0.27f);
-        const auto u = Pullback::Transfer::strand_phase(0, strand, phase);
-        const auto v = Pullback::Transfer::strand_phase(0, opposite, phase);
+        using Controls = Pullback::Transfer::FragmentCoordinateParams;
+        const Controls bands{.read = Controls::PROGRESS,
+                             .spacing = Controls::EQUAL_LENGTH,
+                             .repeats = 6};
+        const auto u = Pullback::Transfer::fragment_coordinate(strand, bands);
+        const auto v = Pullback::Transfer::fragment_coordinate(opposite, bands);
         HS_EXPECT_NEAR(math::centered_remainder(u - v, 1.0f), 0.0f, 2e-6f);
-        HS_EXPECT_NEAR(u, math::wrap_t(6 * strand.v0 - 6 * 0.27f), 1e-6f);
+        HS_EXPECT_NEAR(u, math::wrap_t(6 * strand.v0), 1e-6f);
         for (size_t j = 0; j < i; ++j) {
           HS_EXPECT_EQ(piece.loop == walk.pieces[j].loop,
                        other.loop ==
@@ -251,7 +263,7 @@ public:
     const Grid::Frame reference(ctx);
     const auto phase = Phase::prepare(ctx);
     auto lap = phase;
-    lap.source_speed = false;
+    lap.spacing = Pullback::Transfer::FragmentCoordinateParams::EQUAL_COUNT;
     const auto field = [&](const math::Vector &display) {
       const auto plane = Grid::StageAt<0>::run<Grid::Binding>(
           {display, 0.0f}, reference.ctx, std::get<0>(reference.prepared));
@@ -270,7 +282,7 @@ public:
         const auto &piece = walk.pieces[i];
         const auto strand = walk.resolve(f);
         HS_EXPECT_EQ(strand.v2, f.v2);
-        HS_EXPECT_EQ(strand.v3, static_cast<float>(piece.loop));
+        HS_EXPECT_EQ(strand.v3, walk.identity(piece.loop));
         HS_EXPECT_NEAR(f.v1, f.v0 * lengths[i], 1e-6f);
         HS_EXPECT_NEAR(strand.v1, strand.v0 * math::TWO_PI_F, 3e-4f);
         const float u = Phase::apply(0, strand, frame.ctx, phase);

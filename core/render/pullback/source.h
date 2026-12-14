@@ -259,13 +259,12 @@ struct SphericalCellsSourceParams : Pattern::SphereCellsParams {
   static constexpr const char *LAYOUT_IDS[] = {
       "tetrahedron", "cube",      "octahedron", "dodecahedron",
       "icosahedron", "fibonacci", "scattered"};
-  /// Scalar output choices.
-  static constexpr const char *OUTPUT_IDS[] = {"borders", "centers",
-                                               "cell-value"};
+  /// Lit geometry choices.
+  static constexpr const char *OUTPUT_IDS[] = {"borders", "cells"};
   static_assert(std::size(LAYOUT_IDS) ==
                 static_cast<size_t>(Pattern::SphereCellLayout::SCATTERED) + 1);
   static_assert(std::size(OUTPUT_IDS) ==
-                static_cast<size_t>(Pattern::SphereCellOutput::CELL_VALUE) + 1);
+                static_cast<size_t>(Pattern::SphereCellOutput::CELLS) + 1);
   /// Activation of variable-density layouts.
   static constexpr TopologyGate COUNT_GATE{
       "layout", live_values(Pattern::SphereCellLayout::FIBONACCI,
@@ -338,14 +337,13 @@ struct SphericalTruchetSourceParams : Pattern::SphereTruchetParams {
                                                 "calligraphic", "beaded"};
   static_assert(std::size(PROFILE_IDS) ==
                 static_cast<size_t>(Pattern::KnotworkProfile::BEADED) + 1);
-  /// Scalar output choices.
-  static constexpr const char *OUTPUT_IDS[] = {"ribbons", "regions", "phase"};
+  /// Lit geometry choices.
+  static constexpr const char *OUTPUT_IDS[] = {"ribbons", "regions"};
   static_assert(std::size(OUTPUT_IDS) ==
-                static_cast<size_t>(Pattern::SphereTruchetOutput::PHASE) + 1);
+                static_cast<size_t>(Pattern::SphereTruchetOutput::REGIONS) + 1);
   /// Activation of ribbon-width controls.
   static constexpr TopologyGate RIBBON_GATE{
-      "output", live_values(Pattern::SphereTruchetOutput::RIBBONS,
-                            Pattern::SphereTruchetOutput::PHASE)};
+      "output", live_values(Pattern::SphereTruchetOutput::RIBBONS)};
   /// Activation of the symmetric breakwall style dropdown.
   static constexpr TopologyGate SYMMETRIC_GATE{
       "symmetry", live_values(Pattern::SphereTruchetSymmetry::SYMMETRIC)};
@@ -468,11 +466,14 @@ struct SphericalKnotworkSourceParams : Pattern::SphereKnotworkParams {
   /// Stroke profiles.
   static constexpr auto &PROFILE_IDS =
       SphericalTruchetSourceParams::PROFILE_IDS;
-  /// Scalar output choices.
-  static constexpr const char *OUTPUT_IDS[] = {"ribbons", "phase", "strand-id",
-                                               "topology-id", "cell-glow"};
+  /// Lit geometry choices.
+  static constexpr const char *OUTPUT_IDS[] = {"ribbons", "cell-glow"};
   static_assert(std::size(OUTPUT_IDS) ==
                 static_cast<size_t>(Pattern::KnotworkOutput::CELL_GLOW) + 1);
+  /// Identity register numberings.
+  static constexpr const char *IDENTITY_IDS[] = {"strand", "topology"};
+  static_assert(std::size(IDENTITY_IDS) ==
+                static_cast<size_t>(Pattern::KnotworkIdentity::TOPOLOGY) + 1);
   /// Activation of the random-face seed slider.
   static constexpr TopologyGate RANDOM_GATE{
       "symmetry", live_values(Pattern::KnotworkSymmetry::RANDOM)};
@@ -536,6 +537,9 @@ struct SphericalKnotworkSourceParams : Pattern::SphereKnotworkParams {
           "output", &SphericalKnotworkSourceParams::output, OUTPUT_IDS,
           static_cast<uint8_t>(Pattern::KnotworkOutput::RIBBONS)},
       TopologyField<SphericalKnotworkSourceParams>{
+          "identity", &SphericalKnotworkSourceParams::identity, IDENTITY_IDS,
+          static_cast<uint8_t>(Pattern::KnotworkIdentity::STRAND)},
+      TopologyField<SphericalKnotworkSourceParams>{
           "small-motif", &SphericalKnotworkSourceParams::small_motif,
           FACE_MOTIF_IDS.ids, 0},
       TopologyField<SphericalKnotworkSourceParams>{
@@ -559,14 +563,15 @@ struct SphericalKnotworkSourceParams : Pattern::SphereKnotworkParams {
 static_assert(field_ids_unique<SphericalKnotworkSourceParams>());
 static_assert(field_defaults_in_range<SphericalKnotworkSourceParams>());
 
-/** @brief Checks whether each lit sample belongs to a single strand.
+/** @brief Fragment the selected knotwork output supplies.
  * @param params Source controls.
- * @return Refusal warning for unsupported outputs, otherwise null. */
-inline const char *strand_refusal(const SphericalKnotworkSourceParams &params) {
+ * @return CLOSED_CURVE for ribbons; NONE for cell glow. */
+constexpr FragmentConvention
+knotwork_fragment(const SphericalKnotworkSourceParams &params) {
   return params.output ==
                  static_cast<uint8_t>(Pattern::KnotworkOutput::CELL_GLOW)
-             ? "Cell Glow has no closed strand for the following material"
-             : nullptr;
+             ? FragmentConvention::NONE
+             : FragmentConvention::CLOSED_CURVE;
 }
 
 /** @brief Persistent LRU crossing, Sector-0 grid, and prepared-recipe store
@@ -638,7 +643,7 @@ private:
     most_recent = victim;
     dst.valid = true;
     const Slot &other = slots[1 - victim];
-    dst.prepared.reset(params, crossings, solids, &grids, &strand_ids,
+    dst.prepared.reset(params, crossings, solids, &grids,
                        other.valid ? &other.prepared : nullptr);
     rebuilt = true;
     return dst.prepared;
@@ -646,7 +651,6 @@ private:
 
   mutable Pattern::knotwork_detail::FaceWeaveCache crossings{};
   mutable Pattern::knotwork_detail::SectorGridCache grids{};
-  mutable Pattern::knotwork_detail::StrandIdCache strand_ids{};
   mutable Pattern::knotwork_detail::PolygonSolidCache solids{};
   mutable std::array<Slot, SLOTS> slots{};
   mutable size_t most_recent = 0;
@@ -686,13 +690,14 @@ sample_strands(const SphereSample &input,
                Material material) {
   const auto sampled = Pattern::SphereKnotwork::sample(
       Pattern::SphereDirection::from_unit(input.dir), prepared, metrics,
-      [&](float value, float t, float s, float piece, float key) HS_HOT_INLINE {
-        const Fragment fragment{input.dir, t, s, piece, key};
-        const float result = material(value, fragment);
-        HS_AUDIT_CHECK(result >= 0 && result <= 1,
-                       "fragment transfer must remain in [0, 1]");
-        return result;
-      });
+      [&](float value, float t, float s, float piece, float identity)
+          HS_HOT_INLINE {
+            const Fragment fragment{input.dir, t, s, piece, identity};
+            const float result = material(value, fragment);
+            HS_AUDIT_CHECK(result >= 0 && result <= 1,
+                           "fragment transfer must remain in [0, 1]");
+            return result;
+          });
   return ribbon_layers(input, sampled);
 }
 
@@ -1297,8 +1302,8 @@ template <typename State> struct SphericalTruchet : ApproximationDefaults {
 /** @brief Spherical polygon knotwork with selectable ports per edge.
  * @tparam State Provider of spherical knotwork parameters. */
 template <typename State> struct SphericalKnotwork : ApproximationDefaults {
-  /// Registers supplied to an adjacent strand material.
-  static constexpr auto FRAGMENT_OUTPUT = FragmentConvention::CLOSED_STRAND;
+  /// Registers supplied to an adjacent material.
+  static constexpr auto FRAGMENT_OUTPUT = FragmentConvention::CLOSED_CURVE;
   static constexpr bool LAYERED = true;          ///< Emits optional underlay.
   using Binding = typename State::Binding;       ///< Bound pipeline.
   using FrameState = typename State::FrameState; ///< Current frame.
@@ -1336,8 +1341,8 @@ template <typename State> struct SphericalKnotwork : ApproximationDefaults {
    * @return Corresponding loop metrics. */
   static const auto &prepare_metrics(const FrameState &frame,
                                      const Prepared &prepared) {
-    HS_AUDIT_CHECK(!strand_refusal(State::params(frame)),
-                   "spherical knotwork: closed strand required");
+    HS_AUDIT_CHECK(knotwork_fragment(State::params(frame)) == FRAGMENT_OUTPUT,
+                   "spherical knotwork: closed curve required");
     const auto *store =
         static_cast<const SphereKnotworkStore *>(frame.source_store);
     return static_cast<const StrandKnotworkStore *>(store)->metrics.prepare(

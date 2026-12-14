@@ -348,9 +348,9 @@ Filigree cycles between Jade Weave and Ember Lattice. Both use a Direct Lens and
 
 ### Knotwork
 
-Interwoven spherical ribbons trace Platonic and Archimedean solids. Each of the six presets collapses to the screen equator over 24 frames. The next preset expands back to the poles over the following 24 frames. The first five use strand IDs to color an icosahedral Gothic weave, three truncated-octahedral counter-weaves and an oscillating icosidodecahedral Gothic weave. Dodecahedron Baroque moves the Lavender Lake palette continuously along closed meanders.
+Interwoven spherical ribbons trace Platonic and Archimedean solids. Each of the six presets collapses to the screen equator over 24 frames. The next preset expands back to the poles over the following 24 frames. Four color each loop by its strand identity: an icosahedral Gothic weave, two truncated-octahedral weaves and an oscillating icosidodecahedral Gothic weave. Dodecahedron Gothic shades each segment by its arc-length progress. Dodecahedron Baroque moves the Lavender Lake palette continuously along closed meanders.
 
-**Parameters**: rotate.Wander, rotate.Spin Speed, solid, ports, symmetry, curve, motif, profile, output, Weave Crossings, Seed, Line Thickness, Line Softness, Strand Phase chase controls (motion, Speed in laps/s or rad/s, Repeats, Offset in turns), Palette Chroma, Palette Mapping, Mapping Frequency, Mapping Phase, Phase Motion, Phase Oscillation Depth, Phase Oscillation Speed, Brightness Bottom, Brightness Top, Opacity at Value 0, Opacity at Value 1, Palette Mode, Palette Type, Palette Harmony, Palette Lightness Curve, Palette Name, Palette Name B, Brightness Envelope, Palette Hue, Palette Spread, Palette Lightness, Palette Lightness Range, Palette Mutation, Gradient Start R, Gradient Start G, Gradient Start B, Gradient Middle R, Gradient Middle G, Gradient Middle B, Gradient End R, Gradient End G, Gradient End B
+**Parameters**: rotate.Wander, rotate.Spin Speed, solid, ports, symmetry, curve, motif, profile, output, identity, Weave Crossings, Seed, Line Thickness, Line Softness, Fragment Coordinate controls (Read, Spacing, Repeats), Palette Chroma, Palette Mapping, Mapping Frequency, Mapping Phase, Phase Motion, Phase Oscillation Depth, Phase Oscillation Speed, Brightness Bottom, Brightness Top, Opacity at Value 0, Opacity at Value 1, Palette Mode, Palette Type, Palette Harmony, Palette Lightness Curve, Palette Name, Palette Name B, Brightness Envelope, Palette Hue, Palette Spread, Palette Lightness, Palette Lightness Range, Palette Mutation, Gradient Start R, Gradient Start G, Gradient Start B, Gradient Middle R, Gradient Middle G, Gradient Middle B, Gradient End R, Gradient End G, Gradient End B
 
 </td></tr></table>
 
@@ -862,10 +862,10 @@ Spherical Noise shares the engine's animated spherical noise kernel and octave
 bases. Spherical Cells uses nearest-seed regions on the unit sphere. Its layout
 selector offers the five Platonic solids' vertex sets, Fibonacci spacing and
 deterministic scattered points. Count controls the generated layouts; the solid
-layouts use their canonical vertex counts. Output selects borders, center
-falloff or stable per-cell palette values. Border thickness and softness use
-mean cell spacing as their unit. Border distance checks all rival bisector
-planes. Seed changes scattered positions and cell values without consuming the
+layouts use their canonical vertex counts. Output lights the borders or the
+cells, whose value is depth from the border to the seed. Border thickness and
+softness use mean cell spacing as their unit. Border distance checks all rival
+bisector planes. Seed changes scattered positions without consuming the
 engine's global random stream. Fibonacci is a near-uniform layout, not a
 geodesic subdivision.
 
@@ -890,7 +890,7 @@ over the shadowed lower strand.
 | **Planar warp** | Affine Warp, Wave Shear, Vortex, Vector Noise, Curl Flow, Mirror Tile, Polar Chart | Plane → Plane; independent parameters and clocks for each ordered instance |
 | **Planar source** | Bands, Twin Wave, Spiral, Grid, Projected Noise, Tessellation | Plane → Field; source parameters, signal weighting and coverage choices |
 | **Spherical source** | Spherical Noise, Spherical Cells, Spherical Truchet, Spherical Knotwork, Tiling | Sphere → Field; noise scale, speed, contrast and basis; cell layout, count, seed, output and border controls; Truchet solid, symmetry, density, weave, seed, output and line controls; knotwork solid, symmetry, weave, seed, output and ribbon controls; tiling solid, edge or face output, line thickness and softness |
-| **Value transfer** | Ridge, Iso Contour, Smooth Bands, Strand Phase | Field → Field. Strand Phase must immediately follow a source that supplies `CLOSED_STRAND` registers. See the [Knotwork Chase example](subsystems.md#closed-strands-in-pullback). |
+| **Value transfer** | Ridge, Iso Contour, Smooth Bands, Fragment Coordinate | Field → Field. Fragment Coordinate must immediately follow a source that supplies fragment registers. See [fragments in Pullback](subsystems.md#fragments-in-pullback). |
 | **Coverage** | Value Cutout, Probability Coverage | Field → Field; deterministic cutout or per-frame stochastic coverage; projection-based coverage belongs to planar sources |
 | **Colorize** | Cycling-generated, generated, procedural, gradient, mutating | Field → Color; palette-source selection, family-gated palette controls, mapping, brightness envelope and opacity. Phase Motion selects sine or triangle oscillation scaled by depth, or continuous motion that adds the phase clock even at zero depth. |
 | **Modulation** | Pattern color modulation | Color → Color; ordered displacement, noise, sine, interference or grid layers affecting hue, lightness or opacity |

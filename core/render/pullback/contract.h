@@ -36,9 +36,53 @@ namespace Pullback {
 
 /** @brief Producer-defined meanings of a material's fragment registers. */
 enum class FragmentConvention : uint8_t {
-  NONE,         ///< No fragment required or supplied.
-  CLOSED_STRAND ///< Loop progress, distance in radians, piece index and key.
+  NONE,     ///< No fragment required or supplied.
+  IDENTITY, ///< Normalized identity in `v3`.
+  CURVE,    ///< Progress, arc length in radians, piece plus fraction, identity.
+  CLOSED_CURVE, ///< A curve whose progress and arc length wrap at its origin.
+  REGION ///< Depth, boundary distance in radians, region index, identity.
 };
+
+/** @brief Catalog spelling of each fragment convention, indexed by value. */
+inline constexpr const char *FRAGMENT_CONVENTION_NAMES[] = {
+    "none", "identity", "curve", "closed-curve", "region"};
+static_assert(std::size(FRAGMENT_CONVENTION_NAMES) ==
+              static_cast<size_t>(FragmentConvention::REGION) + 1);
+
+/** @brief Catalog spelling of a fragment convention.
+ * @param convention Convention to name.
+ * @return Stable catalog name. */
+constexpr const char *fragment_convention_name(FragmentConvention convention) {
+  return FRAGMENT_CONVENTION_NAMES[static_cast<size_t>(convention)];
+}
+
+/** @brief Whether a supplied fragment carries every register a reader needs.
+ * @param supplied Producer convention.
+ * @param required Consumer convention.
+ * @return True when @p supplied refines @p required. */
+constexpr bool supplies(FragmentConvention supplied,
+                        FragmentConvention required) {
+  using enum FragmentConvention;
+  if (supplied == required || required == NONE)
+    return true;
+  if (supplied == NONE)
+    return false;
+  return required == IDENTITY ||
+         (required == CURVE && supplied == CLOSED_CURVE);
+}
+
+/** @brief Refusal of a producer and reader pairing.
+ * @param supplied Convention the producer's current output supplies.
+ * @param required Convention the reader's current controls need.
+ * @return Warning, or null when the pairing is admissible. */
+constexpr const char *fragment_refusal(FragmentConvention supplied,
+                                       FragmentConvention required) {
+  if (supplies(supplied, required))
+    return nullptr;
+  return supplied == FragmentConvention::NONE
+             ? "This output supplies no fragment for the following field"
+             : "The preceding source does not supply this read";
+}
 
 namespace Detail {
 
@@ -1757,7 +1801,8 @@ template <typename... Ls> struct LeafShape<TypeList<Ls...>> {
   static constexpr bool FRAGMENTS = [] {
     FragmentConvention previous = FragmentConvention::NONE;
     return (((fragment_input<Ls>() == FragmentConvention::NONE ||
-              fragment_input<Ls>() == previous) &&
+              (previous != FragmentConvention::NONE &&
+               supplies(previous, fragment_input<Ls>()))) &&
              (previous = fragment_output<Ls>(), true)) &&
             ...);
   }();
@@ -2999,8 +3044,8 @@ template <typename BindingT, typename... Entries> struct Pipeline {
                     !Validation::CANONICAL || Validation::CARRIERS,
                 "pullback pipeline: carrier mismatch");
   static_assert(Validation::FRAGMENTS,
-                "pullback pipeline: transfer requires a closed-strand fragment "
-                "from the immediately preceding source");
+                "pullback pipeline: transfer requires a fragment its "
+                "immediately preceding source supplies");
   static_assert(!Validation::NONEMPTY || !Validation::CONTRACTS ||
                     !Validation::CANONICAL || Validation::ENTRY,
                 "pullback pipeline: the first stage must consume SphereSample");

@@ -269,7 +269,7 @@ constexpr ParameterSchemaPin PARAMETER_SCHEMA_PINS[] = {
     {"Iridescence", 5, 524, 2804492921482514353ULL},
     {"RiverStones", 6, 680, 17673167855840498261ULL},
     {"Filigree", 4, 460, 13379277147221584644ULL},
-    {"Knotwork", 5, 176, 4548972511841420692ULL},
+    {"Knotwork", 6, 168, 6828324360015570559ULL},
     {"KaleidoscopeMelt", 6, 248, 2941507760332851991ULL},
     {"ChromaticLichen", 7, 248, 12204358397089837610ULL},
     {"MermaidSkin", 7, 248, 12204358397089837610ULL},

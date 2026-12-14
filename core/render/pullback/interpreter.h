@@ -51,6 +51,24 @@ inline constexpr bool supports_source_morph(const OperatorDescriptor &op) {
   return op.runtime.sample_source || op.runtime.blend_source_fields;
 }
 
+/** @brief Refusal of a source and the material that reads its fragments.
+ * @param source Producer descriptor.
+ * @param source_params Producer parameter block.
+ * @param material Reader descriptor.
+ * @param material_params Reader parameter block.
+ * @return Warning, or null when the producer supplies the read. */
+inline const char *pairing_refusal(const OperatorDescriptor &source,
+                                   const void *source_params,
+                                   const OperatorDescriptor &material,
+                                   const void *material_params) {
+  const auto required =
+      material.runtime.fragment_requirement
+          ? material.runtime.fragment_requirement(material_params)
+          : material.fragment_input;
+  return fragment_refusal(source.runtime.fragments->supplied(source_params),
+                          required);
+}
+
 namespace Detail {
 
 /** @brief Size and alignment of a slot that holds any carrier of @p List.
@@ -682,7 +700,8 @@ public:
     for (size_t index = 0; index < request.size(); ++index) {
       const auto required = resolved[index]->fragment_input;
       if (required != FragmentConvention::NONE &&
-          (index == 0 || resolved[index - 1]->fragment_output != required ||
+          (index == 0 ||
+           !supplies(resolved[index - 1]->fragment_output, required) ||
            !resolved[index - 1]->runtime.fragments ||
            !resolved[index]->runtime.material))
         return {ChainStatus::FRAGMENT_MISMATCH, static_cast<int16_t>(index)};
@@ -756,10 +775,8 @@ public:
     for (size_t index = 0; index < candidate.count; ++index) {
       const auto &entry = candidate.ops[index];
       const auto *params = const_block_ptr(active ^ 1, entry.param_offset);
-      if ((entry.stride == 2 &&
-           entry.op->runtime.fragments->validate(params)) ||
-          (entry.op->fragment_input != FragmentConvention::NONE &&
-           entry.op->runtime.validate(params))) {
+      if (entry.op->fragment_input != FragmentConvention::NONE &&
+          entry.op->runtime.validate(params)) {
         destroy_states(active ^ 1, candidate.count);
         candidate.count = 0;
         candidate.used_bytes = 0;
@@ -865,7 +882,8 @@ public:
                         SourceMorphTime time) {
     HS_CHECK(index < sides[active].count &&
                  supports_source_morph(*sides[active].ops[index].op) &&
-                 time.duration > 0 && time.evaluation <= time.duration,
+                 sides[active].ops[index].stride == 1 && time.duration > 0 &&
+                 time.evaluation <= time.duration,
              "ChainProgram::set_source_morph: invalid source morph");
     intervals_prepared = false;
     needs_prepare = true;

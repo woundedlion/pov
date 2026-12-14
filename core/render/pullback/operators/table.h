@@ -38,8 +38,9 @@ using OperatorModels = ::Pullback::Detail::TypeList<
     Op::SampleSphericalCells, Op::SampleSphericalTruchet,
     Op::SampleSphericalKnotwork, Op::SampleSphericalTiling, Op::SamplePlanar,
     Op::TransferRidge, Op::TransferIsoContour, Op::TransferSmoothBands,
-    Op::TransferStrandPhase, Op::CoverageValueCutout, Op::CoverageProbability,
-    Op::ColorizeGeneratedPaletteV4, Op::ModulateColorV1>;
+    Op::TransferFragmentCoordinate, Op::CoverageValueCutout,
+    Op::CoverageProbability, Op::ColorizeGeneratedPaletteV4,
+    Op::ModulateColorV1>;
 
 /** @brief One descriptor per model of @p Models.
  *  @tparam Models Operator models.

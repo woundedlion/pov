@@ -759,10 +759,6 @@ inline const Case *all_cases(int &n) {
                case_pattern_sphere_knotwork_invalid_motif,
                "core/pattern/sphere_knotwork.h",
                "(valid(params)) sphere knotwork: invalid parameters"},
-              {"pattern_sphere_knotwork_missing_id_cache",
-               case_pattern_sphere_knotwork_missing_id_cache,
-               "core/pattern/sphere_knotwork.h",
-               "(id_cache != nullptr) sphere knotwork: missing strand id cache"},
               {"pattern_sphere_knotwork_missing_source_store",
                case_pattern_sphere_knotwork_missing_source_store,
                "core/render/pullback/source.h",
@@ -2633,6 +2629,7 @@ inline const Case *all_cases(int &n) {
                "core/render/pullback/interpreter.h",
                "(index < sides[active].count && "
                "supports_source_morph(*sides[active].ops[index].op) && "
+               "sides[active].ops[index].stride == 1 && "
                "time.duration > 0 && time.evaluation <= time.duration) "
                "ChainProgram::set_source_morph: invalid source morph", false, ADMITTED_MARKER},
               {"chain_table_rank_decreases", case_chain_table_rank_decreases,

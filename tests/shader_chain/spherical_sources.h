@@ -110,9 +110,7 @@ inline void test_shader_chain_spherical_cells_policy() {
           const float raw = Pattern::SphereCells::sample(
               Pattern::SphereDirection::from(input.dir), prepared);
           HS_EXPECT_NEAR(actual.value, 0.5f + 0.5f * raw, 1.0e-7f);
-          if (output !=
-              static_cast<uint8_t>(Pattern::SphereCellOutput::CELL_VALUE))
-            HS_EXPECT_NEAR(actual.value, 0.5f + 0.5f * unit_raw, 3.0e-6f);
+          HS_EXPECT_NEAR(actual.value, 0.5f + 0.5f * unit_raw, 3.0e-6f);
           HS_EXPECT_TRUE(actual.value >= 0.0f && actual.value <= 1.0f);
           HS_EXPECT_EQ(actual.coverage, 1.0f);
           HS_EXPECT_EQ(actual.path_length, 1.25f);
@@ -124,7 +122,7 @@ inline void test_shader_chain_spherical_cells_policy() {
     }
   }
   params.layout = static_cast<uint8_t>(Pattern::SphereCellLayout::OCTAHEDRON);
-  params.output = static_cast<uint8_t>(Pattern::SphereCellOutput::CENTERS);
+  params.output = static_cast<uint8_t>(Pattern::SphereCellOutput::CELLS);
   const PB::SphereSample INPUT{math::X_AXIS, 2.0f};
   const auto prepared = Model::prepare({}, params, {});
   HS_EXPECT_NEAR(Model::run(INPUT, {}, params, prepared).value, 1.0f, 1.0e-6f);
@@ -607,6 +605,162 @@ inline void test_shader_chain_tiling_tables_match_exhaustive_scan() {
   }
 }
 
+/** @brief Runs a source's fragment path with a material that records each
+ *         hit's registers and returns @p keep ? the value : `v3`.
+ * @tparam Model Fragment-producing operator model.
+ * @param input Sphere sample.
+ * @param ctx Frame context.
+ * @param params Source controls.
+ * @param prepared Prepared source block.
+ * @param keep Whether the material leaves the value unchanged.
+ * @param hits Receives each visible layer's registers.
+ * @return Source carrier after the material. */
+template <typename Model>
+PB::LayeredFieldSample run_fragments(const PB::SphereSample &input,
+                                     const In::FrameContext &ctx,
+                                     const typename Model::Params &params,
+                                     const typename Model::Prepared &prepared,
+                                     bool keep, std::vector<Fragment> &hits) {
+  struct Recorder {
+    bool keep;
+    std::vector<Fragment> *hits;
+  };
+  static thread_local Recorder recorder;
+  recorder = {keep, &hits};
+  struct Block {
+    In::FragmentBinding binding;
+    typename Model::Prepared prepared;
+  };
+  auto block = std::make_unique<Block>(
+      Block{{[](float value, const Fragment &fragment, const uint8_t *) {
+               recorder.hits->push_back(fragment);
+               return recorder.keep ? value : fragment.v3;
+             },
+             nullptr, nullptr},
+            prepared});
+  HS_EXPECT_EQ(reinterpret_cast<const uint8_t *>(&block->prepared) -
+                   reinterpret_cast<const uint8_t *>(&block->binding),
+               static_cast<std::ptrdiff_t>(sizeof(In::FragmentBinding)));
+  PB::LayeredFieldSample out;
+  Model::FRAGMENTS.run(&input, &out, ctx, &params,
+                       reinterpret_cast<const uint8_t *>(&block->prepared));
+  return out;
+}
+
+/** @brief Every Tiling, Cells and Truchet output supplies registers that leave
+ *         its value unchanged under a keeping material and match its value. */
+inline void test_shader_chain_spherical_fragments() {
+  In::FrameContext ctx;
+  ctx.angular_sample_radius = 0.001f;
+  std::vector<Fragment> hits;
+  const auto check =
+      [&]<typename Model>(const typename Model::Params &params,
+                          const typename Model::Prepared &prepared,
+                          PB::FragmentConvention supplied, auto &&expect) {
+        HS_EXPECT_EQ(Model::FRAGMENTS.supplied(&params), supplied);
+        size_t lit = 0;
+        for (int i = 0; i < 4096; ++i) {
+          const PB::SphereSample input{math::fib_spiral(4096, .37f, i), .5f};
+          const auto plain = Model::run(input, ctx, params, prepared);
+          hits.clear();
+          const auto kept =
+              run_fragments<Model>(input, ctx, params, prepared, true, hits);
+          HS_EXPECT_TRUE(layered_field_identical(kept, plain));
+          for (const auto &hit : hits) {
+            HS_EXPECT_TRUE(hit.v3 >= 0.0f && hit.v3 <= 1.0f);
+            expect(plain, hit);
+            ++lit;
+          }
+          hits.clear();
+          const auto identity =
+              run_fragments<Model>(input, ctx, params, prepared, false, hits);
+          if (!hits.empty() &&
+              (identity.coverage > 0.0f || identity.has_underlay())) {
+            bool named = false;
+            for (const auto &hit : hits)
+              named |= hit.v3 == identity.value;
+            HS_EXPECT_TRUE(named);
+          }
+        }
+        HS_EXPECT_GT(lit, 100u);
+      };
+
+  {
+    using Model = In::Op::SampleSphericalTiling;
+    using Output = PB::Source::TilingOutput;
+    Model::Params params;
+    params.solid = static_cast<uint8_t>(Solids::BaseMesh::CUBE);
+    params.line_thickness = 6.0f;
+    Model::State state;
+    const auto prepared = Model::prepare({}, params, state);
+    const float edges =
+        static_cast<float>(prepared.geometry->edge_view().edges.size());
+    HS_EXPECT_EQ(edges, 12.0f);
+    check.template operator()<Model>(
+        params, prepared, PB::FragmentConvention::CURVE,
+        [&](const auto &plain, const Fragment &hit) {
+          HS_EXPECT_EQ(hit.v0, plain.value);
+          HS_EXPECT_NEAR(hit.v2 - std::floor(hit.v2), hit.v0, 1e-4f);
+          HS_EXPECT_NEAR(hit.v3, std::floor(hit.v2) / (edges - 1), 1e-6f);
+          HS_EXPECT_NEAR(hit.v1, hit.v0 * std::atan(std::sqrt(8.0f)), 1e-4f);
+        });
+    params.output = static_cast<uint8_t>(Output::FACES);
+    std::array<float, 6> identity{};
+    identity.fill(-1);
+    check.template operator()<Model>(
+        params, prepared, PB::FragmentConvention::REGION,
+        [&](const auto &plain, const Fragment &hit) {
+          HS_EXPECT_EQ(hit.v0, plain.value);
+          const auto face = static_cast<size_t>(hit.v2);
+          HS_EXPECT_EQ(hit.v2, static_cast<float>(face));
+          HS_EXPECT_NEAR(hit.v3, hit.v2 / 5.0f, 1e-6f);
+          if (face < identity.size())
+            identity[face] = hit.v3;
+        });
+    for (size_t a = 0; a < identity.size(); ++a)
+      for (size_t b = a + 1; b < identity.size(); ++b)
+        HS_EXPECT_NE(identity[a], identity[b]);
+  }
+  {
+    using Model = In::Op::SampleSphericalCells;
+    Model::Params params;
+    const auto prepared = Model::prepare({}, params, {});
+    check.template operator()<Model>(
+        params, prepared, PB::FragmentConvention::CURVE,
+        [](const auto &, const Fragment &hit) {
+          HS_EXPECT_TRUE(hit.v0 >= 0.0f && hit.v0 <= 1.0f);
+          HS_EXPECT_NEAR(hit.v2 - std::floor(hit.v2), hit.v0, 1e-4f);
+        });
+    params.output = static_cast<uint8_t>(Pattern::SphereCellOutput::CELLS);
+    check.template operator()<Model>(
+        params, Model::prepare({}, params, {}), PB::FragmentConvention::REGION,
+        [](const auto &plain, const Fragment &hit) {
+          HS_EXPECT_NEAR(hit.v0, plain.value, 1e-6f);
+        });
+  }
+  {
+    using Model = In::Op::SampleSphericalTruchet;
+    Model::Params params;
+    params.weave = 0.5f;
+    const auto prepared = Model::prepare({}, params, {});
+    check.template operator()<Model>(
+        params, prepared, PB::FragmentConvention::CURVE,
+        [](const auto &, const Fragment &hit) {
+          HS_EXPECT_TRUE(hit.v0 >= 0.0f && hit.v0 <= 1.0f);
+          HS_EXPECT_NEAR(hit.v2 - std::floor(hit.v2), hit.v0, 1e-3f);
+          HS_EXPECT_GT(hit.v1, 0.0f - 1e-6f);
+        });
+    params.output = static_cast<uint8_t>(Pattern::SphereTruchetOutput::REGIONS);
+    check.template operator()<Model>(
+        params, Model::prepare({}, params, {}), PB::FragmentConvention::REGION,
+        [](const auto &plain, const Fragment &hit) {
+          if (plain.value != 0.5f)
+            HS_EXPECT_EQ(hit.v3, plain.value > 0.5f ? 1.0f : 0.0f);
+          HS_EXPECT_EQ(hit.v2, hit.v3);
+        });
+  }
+}
+
 /** @brief Tiling maps palette position and coverage along cube edges and faces. */
 inline void test_shader_chain_spherical_tiling() {
   using Model = In::Op::SampleSphericalTiling;
@@ -958,7 +1112,7 @@ inline void test_shader_chain_spherical_source_pipeline() {
     return;
   auto &params = param_as<In::Op::SampleSphericalCells::Params>(program, 0);
   params.layout = static_cast<uint8_t>(Pattern::SphereCellLayout::OCTAHEDRON);
-  params.output = static_cast<uint8_t>(Pattern::SphereCellOutput::CENTERS);
+  params.output = static_cast<uint8_t>(Pattern::SphereCellOutput::CELLS);
   auto &cutout = param_as<In::Op::ValueCutoutChainParams>(program, 1);
   cutout.cutout_threshold = 0.75f;
   cutout.cutout_softness = 0.0f;
@@ -1137,7 +1291,6 @@ inline void test_shader_chain_spherical_truchet_policy() {
     params.symmetry =
         static_cast<uint8_t>(Pattern::SphereTruchetSymmetry::RANDOM);
     params.line_softness = 0.04f;
-    params.output = static_cast<uint8_t>(Pattern::SphereTruchetOutput::PHASE);
     const float edge = tanf(0.125f * math::PI_F * 0.5f);
     const PB::SphereSample taps[] = {
         {math::Vector(1.0f, edge, 0.0f).normalized(), 0.0f},
@@ -1152,7 +1305,13 @@ inline void test_shader_chain_spherical_truchet_policy() {
       if (hit.has_underlay()) {
         HS_EXPECT_GT(hit.coverage, 0.0f);
         HS_EXPECT_LE(hit.coverage, 1.0f);
-        HS_EXPECT_GT(fabsf(hit.value - hit.under_value()), 0.1f);
+        const auto strands = Pattern::SphereTruchet::sample(
+            Pattern::SphereDirection::admit(tap.dir), crossing,
+            [](float, const Pattern::SphereTruchet::Registers &registers) {
+              return registers.v3;
+            });
+        HS_EXPECT_GT(strands.under_coverage, 0.0f);
+        HS_EXPECT_NE(strands.value, strands.under_value);
         overlap |= hit.coverage < 1.0f;
       }
     }

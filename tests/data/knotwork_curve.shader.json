@@ -11,8 +11,8 @@
         "operator": "sample.spherical-knotwork.v1"
       },
       {
-        "label": "chase",
-        "operator": "field.transfer.strand-phase.v1"
+        "label": "coordinate",
+        "operator": "field.transfer.fragment-coordinate.v1"
       },
       {
         "label": "colorize",
@@ -20,66 +20,6 @@
       }
     ],
     "parameters": [
-      {
-        "classification": "preset",
-        "default": "equal-lap-time",
-        "domain": {
-          "values": [
-            "equal-lap-time",
-            "equal-source-speed",
-            "source-value"
-          ]
-        },
-        "id": "chase.motion",
-        "interpolation": {
-          "kind": "MIXED_ENUM"
-        },
-        "storage": "enum8",
-        "unit": "mode"
-      },
-      {
-        "classification": "preset",
-        "default": 0,
-        "domain": {
-          "maximum": 1,
-          "minimum": 0
-        },
-        "id": "chase.offset",
-        "interpolation": {
-          "kind": "SHORTEST_PERIODIC",
-          "period": 1
-        },
-        "storage": "binary32",
-        "unit": "turn"
-      },
-      {
-        "classification": "preset",
-        "default": 1,
-        "domain": {
-          "maximum": 32,
-          "minimum": 1
-        },
-        "id": "chase.repeats",
-        "interpolation": {
-          "kind": "SNAP"
-        },
-        "storage": "binary32",
-        "unit": "count"
-      },
-      {
-        "classification": "preset",
-        "default": 0.25,
-        "domain": {
-          "maximum": 4,
-          "minimum": -4
-        },
-        "id": "chase.speed",
-        "interpolation": {
-          "kind": "LINEAR"
-        },
-        "storage": "binary32",
-        "unit": "lap-or-radian-per-second"
-      },
       {
         "classification": "preset",
         "default": 0,
@@ -544,6 +484,23 @@
       },
       {
         "classification": "preset",
+        "default": "sine",
+        "domain": {
+          "values": [
+            "sine",
+            "triangle",
+            "continuous"
+          ]
+        },
+        "id": "colorize.phase-motion",
+        "interpolation": {
+          "kind": "MIXED_ENUM"
+        },
+        "storage": "enum8",
+        "unit": "mode"
+      },
+      {
+        "classification": "preset",
         "default": 0,
         "domain": {
           "maximum": 1,
@@ -597,6 +554,54 @@
         },
         "storage": "binary32",
         "unit": "ratio"
+      },
+      {
+        "classification": "preset",
+        "default": "progress",
+        "domain": {
+          "values": [
+            "identity",
+            "progress",
+            "segment",
+            "depth"
+          ]
+        },
+        "id": "coordinate.read",
+        "interpolation": {
+          "kind": "MIXED_ENUM"
+        },
+        "storage": "enum8",
+        "unit": "mode"
+      },
+      {
+        "classification": "preset",
+        "default": 1,
+        "domain": {
+          "maximum": 32,
+          "minimum": 1
+        },
+        "id": "coordinate.repeats",
+        "interpolation": {
+          "kind": "SNAP"
+        },
+        "storage": "binary32",
+        "unit": "count"
+      },
+      {
+        "classification": "preset",
+        "default": "equal-count",
+        "domain": {
+          "values": [
+            "equal-count",
+            "equal-length"
+          ]
+        },
+        "id": "coordinate.spacing",
+        "interpolation": {
+          "kind": "MIXED_ENUM"
+        },
+        "storage": "enum8",
+        "unit": "mode"
       },
       {
         "classification": "preset",
@@ -681,6 +686,22 @@
           ]
         },
         "id": "sample.curve",
+        "interpolation": {
+          "kind": "MIXED_ENUM"
+        },
+        "storage": "enum8",
+        "unit": "mode"
+      },
+      {
+        "classification": "preset",
+        "default": "strand",
+        "domain": {
+          "values": [
+            "strand",
+            "topology"
+          ]
+        },
+        "id": "sample.identity",
         "interpolation": {
           "kind": "MIXED_ENUM"
         },
@@ -839,9 +860,6 @@
         "domain": {
           "values": [
             "ribbons",
-            "phase",
-            "strand-id",
-            "topology-id",
             "cell-glow"
           ]
         },
@@ -1055,10 +1073,6 @@
     ],
     "serialization": {
       "fields": [
-        "chase.motion",
-        "chase.offset",
-        "chase.repeats",
-        "chase.speed",
         "colorize.brightness-bottom",
         "colorize.brightness-envelope",
         "colorize.brightness-top",
@@ -1086,15 +1100,20 @@
         "colorize.palette-name-b",
         "colorize.palette-spread",
         "colorize.palette-type",
+        "colorize.phase-motion",
         "colorize.phase-oscillation-depth",
         "colorize.phase-oscillation-speed",
         "colorize.value-opacity-high",
         "colorize.value-opacity-low",
+        "coordinate.read",
+        "coordinate.repeats",
+        "coordinate.spacing",
         "rotate.spin-speed",
         "rotate.wander",
         "sample.border",
         "sample.center",
         "sample.curve",
+        "sample.identity",
         "sample.line-softness",
         "sample.line-thickness",
         "sample.material",
@@ -1112,7 +1131,7 @@
         "sample.vertex",
         "sample.weave"
       ],
-      "schema_version": 1
+      "schema_version": 2
     }
   },
   "document_id": "knotwork-chase",
@@ -1159,10 +1178,6 @@
         "display_name": "Icosahedron Gothic",
         "preset_id": "icosa-gothic",
         "values": {
-          "chase.motion": "equal-lap-time",
-          "chase.offset": 0,
-          "chase.repeats": 1,
-          "chase.speed": 0.25,
           "colorize.brightness-bottom": 0,
           "colorize.brightness-envelope": "none",
           "colorize.brightness-top": 1,
@@ -1190,15 +1205,20 @@
           "colorize.palette-name-b": "fire-and-ice",
           "colorize.palette-spread": 0.07000000029802322,
           "colorize.palette-type": "procedural",
+          "colorize.phase-motion": "continuous",
           "colorize.phase-oscillation-depth": 0,
-          "colorize.phase-oscillation-speed": 0,
+          "colorize.phase-oscillation-speed": 0.004000000189989805,
           "colorize.value-opacity-high": 1,
           "colorize.value-opacity-low": 1,
+          "coordinate.read": "progress",
+          "coordinate.repeats": 1,
+          "coordinate.spacing": "equal-count",
           "rotate.spin-speed": 0,
           "rotate.wander": 1,
           "sample.border": 0,
           "sample.center": "auto",
           "sample.curve": "gothic",
+          "sample.identity": "strand",
           "sample.line-softness": 0.25,
           "sample.line-thickness": 0.09061403572559357,
           "sample.material": "plain",
@@ -1221,10 +1241,6 @@
         "display_name": "Truncated Octahedron Islamic",
         "preset_id": "truncoct-islamic",
         "values": {
-          "chase.motion": "equal-source-speed",
-          "chase.offset": 0,
-          "chase.repeats": 6,
-          "chase.speed": 0.5,
           "colorize.brightness-bottom": 0,
           "colorize.brightness-envelope": "none",
           "colorize.brightness-top": 1,
@@ -1252,15 +1268,20 @@
           "colorize.palette-name-b": "fire-and-ice",
           "colorize.palette-spread": 0.07000000029802322,
           "colorize.palette-type": "procedural",
+          "colorize.phase-motion": "continuous",
           "colorize.phase-oscillation-depth": 0,
-          "colorize.phase-oscillation-speed": 0,
+          "colorize.phase-oscillation-speed": -0.00800000037997961,
           "colorize.value-opacity-high": 1,
           "colorize.value-opacity-low": 1,
+          "coordinate.read": "progress",
+          "coordinate.repeats": 6,
+          "coordinate.spacing": "equal-length",
           "rotate.spin-speed": 0,
           "rotate.wander": 1,
           "sample.border": 0,
           "sample.center": "auto",
           "sample.curve": "islamic",
+          "sample.identity": "strand",
           "sample.line-softness": 0.25,
           "sample.line-thickness": 0.08657895028591156,
           "sample.material": "plain",

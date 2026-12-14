@@ -236,6 +236,20 @@ inline void test_pattern_source_clocks() {
   HS_EXPECT_NEAR(angle, 0.43f, 1.0e-8f);
 }
 
+/** @brief A piece register's integer part names its piece for any fraction. */
+inline void test_pattern_piece_register() {
+  for (const float piece : {0.0f, 7.0f, 1443.0f, 12287.0f}) {
+    for (const float fraction : {-0.25f, 0.0f, 0.5f, 0.99999994f, 1.0f, 1.5f}) {
+      const float packed = Pattern::piece_register(piece, fraction);
+      HS_EXPECT_EQ(std::floor(packed), piece);
+      if (fraction >= 0.0f && fraction <= 0.5f)
+        HS_EXPECT_NEAR(packed - piece, fraction, 1.0e-3f);
+    }
+    HS_EXPECT_GT(Pattern::piece_register(piece, 1.0f),
+                 Pattern::piece_register(piece, 0.5f));
+  }
+}
+
 /** @brief Turn clocks reduce large phases and increments independently. */
 inline void test_pattern_turn_clock_reduction() {
   const auto fraction = [](double value) {
@@ -522,17 +536,9 @@ inline void test_pattern_sphere_cell_seed_isolation() {
     changed |= first.centers[index].x != other.centers[index].x;
   }
   HS_EXPECT_TRUE(changed);
-  params.layout = static_cast<uint8_t>(SphereCellLayout::OCTAHEDRON);
-  params.output = static_cast<uint8_t>(SphereCellOutput::CELL_VALUE);
-  const auto a = SphereCells::prepare(params);
-  ++params.seed;
-  const auto b = SphereCells::prepare(params);
-  const auto point = SphereDirection::from_unit(math::X_AXIS);
-  HS_EXPECT_TRUE(SphereCells::sample(point, a) !=
-                 SphereCells::sample(point, b));
 }
 
-/** @brief Cell borders, center falloff and labels match known octahedral cells. */
+/** @brief Cell borders, depth and registers match known octahedral cells. */
 inline void test_pattern_sphere_cell_outputs() {
   using namespace Pattern;
   SphereCellsParams params;
@@ -552,23 +558,52 @@ inline void test_pattern_sphere_cell_outputs() {
         SphereDirection::from({std::cos(angle), std::sin(angle), 0});
     HS_EXPECT_NEAR(SphereCells::sample(point, prepared), 0.0f, 2.0e-6f);
   }
-  prepared.output = SphereCellOutput::CENTERS;
+  prepared.output = SphereCellOutput::CELLS;
   HS_EXPECT_NEAR(SphereCells::sample(x, prepared), 1.0f, 1.0e-6f);
+  HS_EXPECT_NEAR(SphereCells::sample(boundary, prepared), -1.0f, 1.0e-6f);
+  const float quarter = std::numbers::pi_v<float> / 4.0f;
+  SphereCells::Registers cell{};
   for (float angle : {0.2f, 0.5f}) {
     const auto point =
         SphereDirection::from({std::cos(angle), std::sin(angle), 0});
-    HS_EXPECT_NEAR(SphereCells::sample(point, prepared),
-                   1.0f - 2.0f * angle * scale, 5.0e-4f);
+    HS_EXPECT_NEAR(SphereCells::sample(point, prepared, &cell),
+                   1.0f - 2.0f * angle / quarter, 2.0e-4f);
+    HS_EXPECT_NEAR(cell.v0, 1.0f - angle / quarter, 1.0e-4f);
+    HS_EXPECT_NEAR(cell.v1, quarter - angle, 1.0e-4f);
+    HS_EXPECT_EQ(cell.v2, std::floor(cell.v2));
+    HS_EXPECT_NEAR(cell.v3, cell.v2 / 5.0f, 1.0e-6f);
   }
-  prepared.output = SphereCellOutput::CELL_VALUE;
-  prepared.seed = 391;
-  HS_EXPECT_EQ(SphereCells::sample(x, prepared),
-               2.0f * math::hash01(0, 391) - 1.0f);
-  HS_EXPECT_EQ(SphereCells::sample(boundary, prepared),
-               2.0f * math::hash01(0, 391) - 1.0f);
-  HS_EXPECT_EQ(
-      SphereCells::sample(SphereDirection::from_unit(math::Y_AXIS), prepared),
-      2.0f * math::hash01(2, 391) - 1.0f);
+  SphereCells::Registers other{};
+  SphereCells::sample(SphereDirection::from_unit(math::Z_AXIS), prepared,
+                      &other);
+  HS_EXPECT_NE(other.v3, cell.v3);
+
+  prepared.output = SphereCellOutput::BORDERS;
+  const float span = std::acos(1.0f / 3.0f);
+  SphereCells::Registers middle{}, rising{}, falling{}, across{};
+  SphereCells::sample(SphereDirection::from({1.0f, 1.0f, 0.0f}), prepared,
+                      &middle);
+  SphereCells::sample(SphereDirection::from({1.0f, 1.0f, 0.3f}), prepared,
+                      &rising);
+  SphereCells::sample(SphereDirection::from({1.0f, 1.0f, -0.3f}), prepared,
+                      &falling);
+  SphereCells::sample(SphereDirection::from({1.0f, 0.0f, 1.0f}), prepared,
+                      &across);
+  HS_EXPECT_NEAR(middle.v0, 0.5f, 1.0e-5f);
+  HS_EXPECT_NEAR(middle.v1, 0.5f * span, 1.0e-5f);
+  HS_EXPECT_NEAR(rising.v0 + falling.v0, 1.0f, 1.0e-5f);
+  HS_EXPECT_NE(rising.v0, middle.v0);
+  HS_EXPECT_EQ(std::floor(rising.v2), std::floor(middle.v2));
+  HS_EXPECT_EQ(rising.v3, middle.v3);
+  HS_EXPECT_NE(across.v3, middle.v3);
+  const auto beside = SphereDirection::from({1.0f, 0.98f, 0.1f});
+  SphereCells::Registers near_side{};
+  SphereCells::sample(beside, prepared, &near_side);
+  const auto opposite = SphereDirection::from({0.98f, 1.0f, 0.1f});
+  SphereCells::Registers far_side{};
+  SphereCells::sample(opposite, prepared, &far_side);
+  HS_EXPECT_EQ(near_side.v3, far_side.v3);
+  HS_EXPECT_NEAR(near_side.v0, far_side.v0, 1.0e-5f);
 }
 
 /** @brief The closest cell border can belong to a seed beyond the nearest two. */

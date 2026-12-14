@@ -9,56 +9,94 @@
 
 namespace hs_test::shader_chain_tests {
 
-/** @brief Clock continuity, whole bands and speed in both motion modes. */
-inline void test_shader_chain_strand_phase() {
+/** @brief Fragment Coordinate reads stay seam-free and snap equal-length bands
+ *         to whole counts. */
+inline void test_shader_chain_fragment_coordinate() {
   using namespace PB::Transfer;
-  StrandPhaseParams params;
-  const auto sample = [&](float phase, float progress, float length) {
+  using P = FragmentCoordinateParams;
+  const auto circular_gap = [](float a, float b) {
+    const float d = fabsf(a - b);
+    return fminf(d, 1 - d);
+  };
+  const auto read = [](const P &params, float progress, float length,
+                       float piece = 0, float identity = 0) {
     Fragment f;
     f.v0 = progress;
     f.v1 = progress * length;
-    return strand_phase(.8f, f, prepare_strand_phase(params, phase));
+    f.v2 = piece;
+    f.v3 = identity;
+    return fragment_coordinate(f, params);
   };
-  float phase = 0;
-  for (int i = 0; i < 16; ++i)
-    phase = advance_strand_phase(phase, params);
-  HS_EXPECT_EQ(phase, .25f);
-  for (float length : {2.0f, 4.0f})
-    HS_EXPECT_EQ(sample(phase, .25f, length), 0.0f);
 
-  params.speed = 0;
-  HS_EXPECT_EQ(advance_strand_phase(phase, params), phase);
-  params.speed = -1;
-  HS_EXPECT_EQ(advance_strand_phase(phase, params), .1875f);
-  HS_EXPECT_EQ(advance_strand_phase(0, params), .9375f);
-  HS_EXPECT_EQ(sample(.9375f, .125f, 2), .1875f);
-
-  params.motion = 1;
-  params.speed = .5f;
-  params.repeats = 6;
-  for (int i = 0; i < 16; ++i)
-    phase = advance_strand_phase(phase, params);
-  HS_EXPECT_NEAR(phase, .25f + .5f / math::TWO_PI_F, 1e-6f);
-  const float CYCLES = 3 / math::TWO_PI_F;
-  for (float length : {2.0f, 4.0f}) {
-    HS_EXPECT_NEAR(sample(phase, .25f, length),
-                   math::wrap_t(length * .25f - 1.5f - CYCLES), 1e-5f);
-    HS_EXPECT_NEAR(sample(phase, 0, length), .5f - CYCLES, 1e-5f);
-    HS_EXPECT_NEAR(sample(phase, 1 - 1e-6f, length), sample(phase, 0, length),
-                   1e-5f);
+  P params;
+  HS_EXPECT_EQ(params.read, P::IDENTITY);
+  params.read = P::PROGRESS;
+  for (int n = 1; n <= 4; ++n) {
+    params.repeats = static_cast<float>(n);
+    for (float t : {.01f, .23f, .51f, .91f})
+      HS_EXPECT_NEAR(read(params, t, 3), math::wrap_t(n * t), 1e-6f);
+    HS_EXPECT_LT(circular_gap(read(params, 1 - 1e-6f, 3), read(params, 0, 3)),
+                 1e-4f);
   }
 
-  params.offset = .125f;
-  HS_EXPECT_EQ(sample(0, .25f, .01f), .375f);
+  params.spacing = P::EQUAL_LENGTH;
+  params.repeats = 6;
   for (int n = 1; n <= 12; ++n) {
     const float HALF = (float(n) + .5f) * math::TWO_PI_F / params.repeats;
     for (float t : {.01f, .23f, .51f, .91f}) {
-      HS_EXPECT_NEAR(sample(0, t, HALF - .0001f), math::wrap_t(n * t + .125f),
+      HS_EXPECT_NEAR(read(params, t, HALF - .0001f), math::wrap_t(n * t),
                      2e-6f);
-      HS_EXPECT_NEAR(sample(0, t, HALF + .0001f),
-                     math::wrap_t((n + 1) * t + .125f), 2e-6f);
+      HS_EXPECT_NEAR(read(params, t, HALF + .0001f), math::wrap_t((n + 1) * t),
+                     2e-6f);
     }
   }
+  HS_EXPECT_NEAR(read(params, .25f, .01f), .25f, 1e-6f);
+
+  params.read = P::SEGMENT;
+  params.repeats = 3;
+  for (float entry : {0.0f, 7.0f, 1443.0f}) {
+    HS_EXPECT_NEAR(read(params, .5f, 1, entry + .25f), .75f, 1e-3f);
+    HS_EXPECT_LT(circular_gap(read(params, .5f, 1, entry + 1 - 1e-3f),
+                              read(params, .5f, 1, entry + 1)),
+                 1e-2f);
+  }
+
+  params.read = P::IDENTITY;
+  for (float identity : {0.0f, .375f, 1.0f})
+    HS_EXPECT_EQ(read(params, .5f, 1, 3.5f, identity), identity);
+
+  params.read = P::DEPTH;
+  params.spacing = P::EQUAL_COUNT;
+  params.repeats = 1;
+  for (float depth : {0.0f, .3f, .99f})
+    HS_EXPECT_NEAR(read(params, depth, .4f), depth, 1e-6f);
+  params.repeats = 2;
+  HS_EXPECT_NEAR(read(params, .3f, .4f), .6f, 1e-6f);
+}
+
+/** @brief Each read needs the weakest convention carrying its register, and
+ *         only refining producers supply it. */
+inline void test_shader_chain_fragment_conventions() {
+  using enum PB::FragmentConvention;
+  using P = PB::Transfer::FragmentCoordinateParams;
+  constexpr std::array READS{
+      std::pair{P::IDENTITY, IDENTITY}, std::pair{P::PROGRESS, CURVE},
+      std::pair{P::SEGMENT, CURVE}, std::pair{P::DEPTH, REGION}};
+  for (const auto &[read, required] : READS) {
+    P params;
+    params.read = read;
+    HS_EXPECT_EQ(params.requirement(), required);
+  }
+  constexpr std::array ALL{NONE, IDENTITY, CURVE, CLOSED_CURVE, REGION};
+  for (const auto supplied : ALL)
+    for (const auto required : ALL) {
+      const bool expected = required == NONE || supplied == required ||
+                            (supplied != NONE && required == IDENTITY) ||
+                            (supplied == CLOSED_CURVE && required == CURVE);
+      HS_EXPECT_EQ(PB::supplies(supplied, required), expected);
+      HS_EXPECT_EQ(PB::fragment_refusal(supplied, required) == nullptr,
+                   expected);
+    }
 }
 
 /** @brief Material inputs remain independent when a loop crosses itself. */
@@ -69,11 +107,11 @@ inline void test_shader_chain_strand_layers() {
   params.ports = static_cast<uint8_t>(KnotworkPorts::SIX);
   params.motif = static_cast<uint8_t>(KnotworkMotif::TWISTED_ROPE);
   params.line_softness = params.line_thickness = .08f;
-  params.output = static_cast<uint8_t>(KnotworkOutput::STRAND_ID);
   auto cache = std::make_unique<SphereKnotwork::MetricCache>();
   const auto prepared = SphereKnotwork::prepare(params);
   const auto &metrics = cache->prepare(prepared);
-  const auto controls = prepare_strand_phase({}, 0);
+  FragmentCoordinateParams controls;
+  controls.read = FragmentCoordinateParams::PROGRESS;
   PB::Color::GeneratedPaletteState palette{};
   palette.mapping = PB::Color::PaletteMappingWeights::single(
       PB::Color::PaletteMapping::LINEAR);
@@ -93,7 +131,7 @@ inline void test_shader_chain_strand_layers() {
             fields[count] = field;
           }
           ++count;
-          return strand_phase(field, hit, controls);
+          return fragment_coordinate(hit, controls);
         });
     if (count != 2 || sample.under_coverage() < .01f || sample.coverage < .01f)
       continue;
@@ -102,7 +140,6 @@ inline void test_shader_chain_strand_layers() {
     if (a.v3 == b.v3) {
       if (self)
         continue;
-      HS_EXPECT_EQ(fields[0], fields[1]);
       self = true;
     } else {
       if (distinct || a.v0 == 0 || b.v0 == 0 ||

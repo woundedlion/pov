@@ -153,122 +153,113 @@ struct SmoothBandsParams {
 static_assert(field_ids_unique<SmoothBandsParams>());
 static_assert(field_defaults_in_range<SmoothBandsParams>());
 
-/** @brief Traveling bands along closed curves. */
-struct StrandPhaseParams {
-  constexpr bool operator==(const StrandPhaseParams &) const = default;
+/** @brief Fragment register read by Fragment Coordinate. */
+struct FragmentCoordinateParams {
+  constexpr bool operator==(const FragmentCoordinateParams &) const = default;
 
-  static constexpr uint8_t EQUAL_LAP_TIME = 0; ///< Advance in laps per second.
-  static constexpr uint8_t SOURCE_SPEED = 1; ///< Advance in radians per second.
-  static constexpr uint8_t SOURCE_VALUE = 2; ///< Preserve the original field.
-  static constexpr float STEPS_PER_SECOND = 16.0f; ///< Logical step rate.
+  static constexpr uint8_t IDENTITY = 0;     ///< Normalized identity.
+  static constexpr uint8_t PROGRESS = 1;     ///< Progress along a whole curve.
+  static constexpr uint8_t SEGMENT = 2;      ///< Progress along one piece.
+  static constexpr uint8_t DEPTH = 3;        ///< Depth into a region.
+  static constexpr uint8_t EQUAL_COUNT = 0;  ///< Same band count everywhere.
+  static constexpr uint8_t EQUAL_LENGTH = 1; ///< Bands of nominal length.
 
-  uint8_t motion = EQUAL_LAP_TIME; ///< Index into MOTIONS.
-  float speed = 0.25f; ///< Signed laps or source radians per second.
-  float repeats = 1;   ///< Whole cycles per lap or per full radian turn.
-  float offset = 0;    ///< Static shift in turns.
+  uint8_t read = IDENTITY;       ///< Index into READS.
+  uint8_t spacing = EQUAL_COUNT; ///< Index into SPACINGS.
+  float repeats = 1; ///< Bands per curve, piece or region, or per 2pi radians.
 
-  /// Clock and wavelength conventions.
-  static constexpr const char *MOTIONS[] = {
-      "equal-lap-time", "equal-source-speed", "source-value"};
-  static_assert(std::size(MOTIONS) == SOURCE_VALUE + 1);
-  /// Motion selector.
-  static constexpr auto TOPOLOGY = std::array{TopologyField<StrandPhaseParams>{
-      "motion", &StrandPhaseParams::motion, MOTIONS, EQUAL_LAP_TIME}};
+  /// Register choices.
+  static constexpr const char *READS[] = {"identity", "progress", "segment",
+                                          "depth"};
+  static_assert(std::size(READS) == DEPTH + 1);
+  /// Band spacing choices.
+  static constexpr const char *SPACINGS[] = {"equal-count", "equal-length"};
+  static_assert(std::size(SPACINGS) == EQUAL_LENGTH + 1);
+  /// Activation of the spacing selector.
+  static constexpr TopologyGate SPAN_GATE{"read", live_values(PROGRESS, DEPTH)};
+  /// Activation of the repeat count.
+  static constexpr TopologyGate BAND_GATE{
+      "read", live_values(PROGRESS, SEGMENT, DEPTH)};
+  /// Register and spacing selectors.
+  static constexpr auto TOPOLOGY =
+      std::array{TopologyField<FragmentCoordinateParams>{
+                     "read", &FragmentCoordinateParams::read, READS, IDENTITY},
+                 TopologyField<FragmentCoordinateParams>{
+                     "spacing", &FragmentCoordinateParams::spacing, SPACINGS,
+                     EQUAL_COUNT, false, SPAN_GATE}};
   /// Numeric controls and interpolation curves.
-  static constexpr auto FIELDS = std::array{
-      Field<StrandPhaseParams>{"speed", &StrandPhaseParams::speed,
-                               "Speed (laps/s or rad/s)", -4, 4},
-      Field<StrandPhaseParams>{"repeats", &StrandPhaseParams::repeats,
-                               "Repeats", 1, 32, FieldCurve::SNAP},
-      Field<StrandPhaseParams>{"offset", &StrandPhaseParams::offset,
-                               "Offset (turns)", 0, 1,
-                               FieldCurve::SHORTEST_TURN}};
+  static constexpr auto FIELDS = std::array{Field<FragmentCoordinateParams>{
+      "repeats", &FragmentCoordinateParams::repeats, "Repeats", 1, 32,
+      FieldCurve::SNAP, FieldGate::ALWAYS, BAND_GATE}};
+
+  /** @brief Convention the selected read needs from its producer.
+   * @return Weakest convention carrying the read register. */
+  constexpr FragmentConvention requirement() const {
+    switch (read) {
+    case PROGRESS:
+    case SEGMENT:
+      return FragmentConvention::CURVE;
+    case DEPTH:
+      return FragmentConvention::REGION;
+    default:
+      return FragmentConvention::IDENTITY;
+    }
+  }
 };
-static_assert(field_ids_unique<StrandPhaseParams>());
-static_assert(field_defaults_in_range<StrandPhaseParams>());
+static_assert(field_ids_unique<FragmentCoordinateParams>());
+static_assert(field_defaults_in_range<FragmentCoordinateParams>());
 
-/** @brief Material controls shared by every strand at one sweep time. */
-struct PreparedStrandPhase {
-  float repeats;     ///< Nominal band count.
-  float shift;       ///< Combined clock and static offset in turns.
-  bool source_speed; ///< Snap wavelengths to the loop length.
-  bool bypass;       ///< Preserve the original field.
-};
-
-/** @brief Advances one simulation step.
- * @param phase Accumulated turns.
- * @param params Current motion controls.
- * @return Wrapped clock in turns. */
-inline float advance_strand_phase(float phase,
-                                  const StrandPhaseParams &params) {
-  if (params.motion == StrandPhaseParams::SOURCE_VALUE)
-    return phase;
-  const float rate = params.motion == StrandPhaseParams::EQUAL_LAP_TIME
-                         ? params.speed
-                         : params.speed / math::TWO_PI_F;
-  return math::wrap_t(phase + rate / StrandPhaseParams::STEPS_PER_SECOND);
-}
-
-/** @brief Prepares a closed-strand transfer.
- * @param params Material controls.
- * @param phase Clock sampled in turns.
- * @return Time-dependent shift and spatial frequency. */
-inline PreparedStrandPhase prepare_strand_phase(const StrandPhaseParams &params,
-                                                float phase) {
-  const float repeats = roundf(params.repeats);
-  return {repeats, params.offset - repeats * phase,
-          params.motion == StrandPhaseParams::SOURCE_SPEED,
-          params.motion == StrandPhaseParams::SOURCE_VALUE};
-}
-
-/** @brief Selects the original field or the traveling coordinate.
- * @param value Original field value.
- * @param fragment Closed strand registers.
- * @param prepared Sample-time controls.
+/** @brief Reads one fragment register as a unit field value.
+ * @param fragment Registers of a convention that supplies the read.
+ * @param params Register and band controls.
  * @return Wrapped palette coordinate. */
-inline float strand_phase(float value, const Fragment &fragment,
-                          const PreparedStrandPhase &prepared) {
-  if (prepared.bypass)
-    return value;
-  float bands = prepared.repeats;
-  if (prepared.source_speed && fragment.v0 > 0)
-    bands = fmaxf(1.0f,
-                  roundf(bands * fragment.v1 / (math::TWO_PI_F * fragment.v0)));
-  return math::wrap_t(bands * fragment.v0 + prepared.shift);
+inline float fragment_coordinate(const Fragment &fragment,
+                                 const FragmentCoordinateParams &params) {
+  if (params.read == FragmentCoordinateParams::IDENTITY)
+    return fragment.v3;
+  const float repeats = roundf(params.repeats);
+  if (params.read == FragmentCoordinateParams::SEGMENT)
+    return math::wrap_t(repeats * (fragment.v2 - floorf(fragment.v2)));
+  float bands = repeats;
+  if (params.spacing == FragmentCoordinateParams::EQUAL_LENGTH &&
+      fragment.v0 > 0)
+    bands = fmaxf(
+        1.0f, roundf(repeats * fragment.v1 / (math::TWO_PI_F * fragment.v0)));
+  return math::wrap_t(bands * fragment.v0);
 }
 
-/** @brief Closed-strand material.
- * @tparam State Motion controls and clock provider. */
+/** @brief Fragment register read.
+ * @tparam State Control provider. */
 template <typename State>
-struct StrandPhase : ApproximationDefaults, TransferRole {
-  using Prepared = PreparedStrandPhase;          ///< Sample-time controls.
+struct FragmentCoordinate : ApproximationDefaults, TransferRole {
+  using Prepared = FragmentCoordinateParams;     ///< Sample-time controls.
   using FrameState = typename State::FrameState; ///< Bound frame.
-  /// Registers required from the preceding producer.
+  /// Weakest convention any read accepts.
   static constexpr FragmentConvention FRAGMENT_INPUT =
-      FragmentConvention::CLOSED_STRAND;
+      FragmentConvention::IDENTITY;
   /// Provider contract.
   template <typename Binding>
   static constexpr bool PROVIDER_VALID =
       Detail::ProviderFor<State, Binding> && requires(const FrameState &frame) {
-        { State::params(frame) } -> std::convertible_to<StrandPhaseParams>;
-        { State::phase(frame) } -> std::same_as<float>;
+        {
+          State::params(frame)
+        } -> std::convertible_to<FragmentCoordinateParams>;
       };
 
-  /** @brief Samples the clock and controls.
+  /** @brief Samples the controls.
    * @param frame Bound frame.
-   * @return Prepared material. */
+   * @return Prepared controls. */
   static Prepared prepare(const FrameState &frame) {
-    return prepare_strand_phase(State::params(frame), State::phase(frame));
+    return State::params(frame);
   }
 
   /** @brief Shades one visible hit.
-   * @param value Original field value.
-   * @param fragment Closed strand registers.
+   * @param fragment Producer registers.
    * @param prepared Sample-time controls.
    * @return Wrapped palette coordinate. */
-  static float apply(float value, const Fragment &fragment, const FrameState &,
+  static float apply(float, const Fragment &fragment, const FrameState &,
                      const Prepared &prepared) {
-    return strand_phase(value, fragment, prepared);
+    return fragment_coordinate(fragment, prepared);
   }
 };
 

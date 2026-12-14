@@ -221,8 +221,9 @@ struct alignas(std::max_align_t) FragmentBinding {
 struct FragmentSource {
   const char *control; ///< Producer selector governing fragment availability.
   BlockLayout fixed_cache; ///< One endpoint without a column arena.
-  void (*init)(void *cache, bool temporal);    ///< Constructs cache storage.
-  const char *(*validate)(const void *params); ///< Parameter-dependent refusal.
+  void (*init)(void *cache, bool temporal); ///< Constructs cache storage.
+  /// Convention the selected output supplies, or NONE.
+  FragmentConvention (*supplied)(const void *params);
   const void *(*metrics)(void *cache, bool temporal,
                          const uint8_t *prepared); ///< Resolves the loop table.
   void (*run)(const void *, void *, const FrameContext &, const void *,
@@ -322,6 +323,9 @@ struct OperatorRuntime {
   bool prepare_reads_lattice = false;
   const FragmentSource *fragments = nullptr; ///< Optional producer callbacks.
   FragmentBinding::Apply material = nullptr; ///< Optional per-hit transfer.
+  /** Convention a material's selected controls need; null when it is the
+      declared input. */
+  FragmentConvention (*fragment_requirement)(const void *params) = nullptr;
 };
 
 /**
@@ -1176,7 +1180,7 @@ constexpr OperatorDescriptor make_operator_descriptor() {
   if constexpr (requires { Model::FRAGMENTS; }) {
     static_assert(!Detail::TemporalState<State, Params>,
                   "a fragment cache requires a clockless source state");
-    static_assert(std::same_as<typename Model::Output, LayeredFieldSample>);
+    static_assert(std::derived_from<typename Model::Output, FieldSample>);
   }
   constexpr bool HAS_SOURCE_SAMPLING =
       requires(const PlaneSample &input, const Params &params,
@@ -1269,6 +1273,16 @@ constexpr OperatorDescriptor make_operator_descriptor() {
                     value, fragment,
                     *std::launder(
                         reinterpret_cast<const Prepared *>(prepared)));
+              };
+            return nullptr;
+          }(),
+          .fragment_requirement = []() -> FragmentConvention (*)(const void *) {
+            if constexpr (requires(const Params &params) {
+                            Model::fragment_requirement(params);
+                          })
+              return [](const void *block) {
+                return Model::fragment_requirement(
+                    *std::launder(static_cast<const Params *>(block)));
               };
             return nullptr;
           }(),

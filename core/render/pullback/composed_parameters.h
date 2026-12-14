@@ -456,11 +456,11 @@ constexpr bool uses_singularity_fade(ProjectionKind projection) {
 
 /** @brief Optional transfer curve an effect's material stage composes. */
 enum class TransferKind : uint8_t {
-  NONE,         ///< No transfer curve.
-  ISO_CONTOUR,  ///< Band around an iso-level of the field.
-  RIDGE,        ///< Bell peaking at mid-value.
-  SMOOTH_BANDS, ///< Cosine bands.
-  STRAND_PHASE  ///< Closed-strand material.
+  NONE,               ///< No transfer curve.
+  ISO_CONTOUR,        ///< Band around an iso-level of the field.
+  RIDGE,              ///< Bell peaking at mid-value.
+  SMOOTH_BANDS,       ///< Cosine bands.
+  FRAGMENT_COORDINATE ///< Fragment register read.
 };
 
 /** @brief Optional value-dependent coverage stage after sampling. */

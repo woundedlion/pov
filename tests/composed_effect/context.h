@@ -727,7 +727,7 @@ inline void check_snapshot_contract(const char *name) {
     if constexpr (Pullback::HasFields<typename Resource::Family>)
       move_off_captured(family, captured.params.template get<Resource::KEY>());
     if constexpr (std::is_same_v<typename Resource::Family,
-                                 Pullback::Transfer::StrandPhaseParams>)
+                                 Pullback::Transfer::FragmentCoordinateParams>)
       family.repeats = roundf(family.repeats);
     if constexpr (requires { family.terms; })
       family.terms[0].amplitude =

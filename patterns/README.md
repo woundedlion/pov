@@ -27,7 +27,7 @@ Version 2 documents encode the descriptor as an ordered chain of
 chain order are canonical and digest-bearing, structural variation is an
 operator id or a topology enum8 parameter, and every parameter id binds
 `<label>.<field>` against the catalog's operator schema. The compiler accepts
-the current document schema and operator identities. It migrates seven legacy
+the current document schema and operator identities. It migrates six legacy
 declarations before validation:
 
 - Four-value `*.coverage-mode` domains.
@@ -38,8 +38,6 @@ declarations before validation:
   and both `face-type` and `tile-value` to `faces` in defaults and preset selections.
 - Knotwork `*.curve` and `*.motif` domains matching the first 7 and 9 values of
   their current domains, respectively.
-- Two-value strand-phase `*.motion` domains matching the first two values of
-  the current domain.
 
 The optional boolean `source_morph` is honoured on `sample.tessellation.v3`
 and `sample.spherical-tiling.v1` entries, where it contributes to the

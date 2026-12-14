@@ -568,6 +568,41 @@ struct SampleSphericalCells : StatelessModel {
         input, Pattern::SphereCells::sample(
                    Pattern::SphereDirection::admit(input.dir), prepared));
   }
+
+  /// Convention the default output supplies.
+  static constexpr auto FRAGMENT_OUTPUT = FragmentConvention::CURVE;
+  /// Borders supply curves and cells supply regions.
+  static constexpr FragmentSource FRAGMENTS{
+      "output",
+      {1, 1},
+      [](void *, bool) {},
+      [](const void *params) {
+        return static_cast<const Params *>(params)->output ==
+                       static_cast<uint8_t>(Pattern::SphereCellOutput::CELLS)
+                   ? FragmentConvention::REGION
+                   : FragmentConvention::CURVE;
+      },
+      [](void *, bool, const uint8_t *prepared) -> const void * {
+        return prepared;
+      },
+      [](const void *in, void *out, const FrameContext &, const void *,
+         const uint8_t *prepared) {
+        const auto &input = *static_cast<const SphereSample *>(in);
+        const auto &binding =
+            *std::launder(reinterpret_cast<const FragmentBinding *>(
+                prepared - sizeof(FragmentBinding)));
+        Pattern::SphereCells::Registers registers;
+        FieldSample sample = Kernel::sample(
+            input,
+            Pattern::SphereCells::sample(
+                Pattern::SphereDirection::admit(input.dir),
+                *std::launder(reinterpret_cast<const Prepared *>(prepared)),
+                &registers));
+        sample.value =
+            binding(sample.value, {input.dir, registers.v0, registers.v1,
+                                   registers.v2, registers.v3});
+        ::new (out) LayeredFieldSample(sample);
+      }};
 };
 
 /** @brief SPHERE→FIELD crossing using the canonical spherical Truchet kernel. */
@@ -590,6 +625,39 @@ struct SampleSphericalTruchet : StatelessModel {
         Pattern::SphereDirection::admit(input.dir), prepared);
     return Source::ribbon_layers(input, sampled);
   }
+
+  /// Convention the default output supplies.
+  static constexpr auto FRAGMENT_OUTPUT = FragmentConvention::CURVE;
+  /// Ribbons supply curves and regions supply regions.
+  static constexpr FragmentSource FRAGMENTS{
+      "output",
+      {1, 1},
+      [](void *, bool) {},
+      [](const void *params) {
+        return static_cast<const Params *>(params)->output ==
+                       static_cast<uint8_t>(
+                           Pattern::SphereTruchetOutput::REGIONS)
+                   ? FragmentConvention::REGION
+                   : FragmentConvention::CURVE;
+      },
+      [](void *, bool, const uint8_t *prepared) -> const void * {
+        return prepared;
+      },
+      [](const void *in, void *out, const FrameContext &, const void *,
+         const uint8_t *prepared) {
+        const auto &input = *static_cast<const SphereSample *>(in);
+        const auto &binding =
+            *std::launder(reinterpret_cast<const FragmentBinding *>(
+                prepared - sizeof(FragmentBinding)));
+        const auto sampled = Pattern::SphereTruchet::sample(
+            Pattern::SphereDirection::admit(input.dir),
+            *std::launder(reinterpret_cast<const Prepared *>(prepared)),
+            [&](float value, const Pattern::SphereTruchet::Registers &hit) {
+              return binding(value,
+                             {input.dir, hit.v0, hit.v1, hit.v2, hit.v3});
+            });
+        ::new (out) LayeredFieldSample(Source::ribbon_layers(input, sampled));
+      }};
 };
 
 /** @brief Instance-local crossing and segment-grid cache for spherical knotwork. */
@@ -598,7 +666,6 @@ struct SphericalKnotworkState {
       crossings{}; ///< Each interpreted endpoint owns a separate state.
   mutable Pattern::knotwork_detail::SectorGridCache
       grids{}; ///< Sector-0 grids.
-  mutable Pattern::knotwork_detail::StrandIdCache strand_ids{}; ///< Strand ids.
   mutable Pattern::knotwork_detail::PolygonSolidCache
       solids{}; ///< Solid tables.
 };
@@ -612,8 +679,8 @@ struct SampleSphericalKnotwork : ValueStateModel<SphericalKnotworkState> {
   using Output = LayeredFieldSample;
   using Params = Source::SphericalKnotworkSourceParams;
   using Prepared = Pattern::SphereKnotwork::Prepared;
-  /// Registers supplied at each visible hit.
-  static constexpr auto FRAGMENT_OUTPUT = FragmentConvention::CLOSED_STRAND;
+  /// Convention the default output supplies.
+  static constexpr auto FRAGMENT_OUTPUT = FragmentConvention::CLOSED_CURVE;
   /// Retained and current geometry.
   using Cache = Pattern::SphereKnotwork::MetricCache;
   /// Geometry for a program with no temporal storage.
@@ -634,7 +701,7 @@ struct SampleSphericalKnotwork : ValueStateModel<SphericalKnotworkState> {
           ::new (storage) FixedCache{};
       },
       [](const void *params) {
-        return Source::strand_refusal(*static_cast<const Params *>(params));
+        return Source::knotwork_fragment(*static_cast<const Params *>(params));
       },
       [](void *storage, bool temporal,
          const uint8_t *prepared) -> const void * {
@@ -644,14 +711,24 @@ struct SampleSphericalKnotwork : ValueStateModel<SphericalKnotworkState> {
                    ? &static_cast<Cache *>(storage)->prepare(geometry)
                    : &static_cast<FixedCache *>(storage)->prepare(geometry);
       },
-      [](const void *in, void *out, const FrameContext &, const void *,
+      [](const void *in, void *out, const FrameContext &, const void *params,
          const uint8_t *prepared) {
+        const auto &input = *static_cast<const SphereSample *>(in);
+        const auto &geometry =
+            *std::launder(reinterpret_cast<const Prepared *>(prepared));
+        if (Source::knotwork_fragment(*static_cast<const Params *>(params)) ==
+            FragmentConvention::NONE) {
+          ::new (out) LayeredFieldSample(Source::ribbon_layers(
+              input,
+              Pattern::SphereKnotwork::sample(
+                  Pattern::SphereDirection::from_unit(input.dir), geometry)));
+          return;
+        }
         const auto &binding =
             *std::launder(reinterpret_cast<const FragmentBinding *>(
                 prepared - sizeof(FragmentBinding)));
         ::new (out) LayeredFieldSample(Source::sample_strands(
-            *static_cast<const SphereSample *>(in),
-            *std::launder(reinterpret_cast<const Prepared *>(prepared)),
+            input, geometry,
             static_cast<const Pattern::SphereKnotwork::Metrics *>(
                 binding.metrics),
             binding));
@@ -667,8 +744,7 @@ struct SampleSphericalKnotwork : ValueStateModel<SphericalKnotworkState> {
 
   static Prepared prepare(const FrameContext &, const Params &params,
                           const State &state) {
-    return Prepared(params, state.crossings, state.solids, &state.grids,
-                    &state.strand_ids);
+    return Prepared(params, state.crossings, state.solids, &state.grids);
   }
   static LayeredFieldSample run(const SphereSample &input, const FrameContext &,
                                 const Params &, const Prepared &prepared) {

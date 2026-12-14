@@ -1015,7 +1015,8 @@ inline int run_shader_chain_tests() {
   HS_RUN(test_shader_chain_projection_frame_policy);
   HS_RUN(test_shader_chain_parity_project_hemispheres);
   HS_RUN(test_shader_chain_parity_field_ops);
-  HS_RUN(test_shader_chain_strand_phase);
+  HS_RUN(test_shader_chain_fragment_coordinate);
+  HS_RUN(test_shader_chain_fragment_conventions);
   HS_RUN(test_shader_chain_strand_layers);
   HS_RUN(test_shader_chain_probability_response);
   HS_RUN(test_shader_chain_probability_mask);
@@ -1064,6 +1065,7 @@ inline int run_shader_chain_tests() {
   HS_RUN(test_shader_chain_planar_preview_writes_and_clock_migration);
   HS_RUN(test_shader_chain_spherical_noise_policy);
   HS_RUN(test_shader_chain_spherical_cells_policy);
+  HS_RUN(test_shader_chain_spherical_fragments);
   HS_RUN(test_shader_chain_spherical_tiling);
   HS_RUN(test_shader_chain_spherical_tiling_morph);
   HS_RUN(test_shader_chain_spherical_tiling_legacy_output_restore);
@@ -1123,7 +1125,7 @@ inline int run_shader_chain_tests() {
   HS_RUN(test_shader_chain_determinism);
   HS_RUN(test_shader_chain_param_names_and_budget);
   HS_RUN(test_shader_chain_segue_preview);
-  HS_RUN(test_shader_chain_knotwork_chase);
+  HS_RUN(test_shader_chain_knotwork_fragment_coordinate);
   HS_RUN(test_shader_chain_composed_frame_parity);
   HS_RUN(test_shader_chain_composed_frame_parity_affine_through_warp);
   HS_RUN(test_shader_chain_instantaneous_clips_match_full_render);

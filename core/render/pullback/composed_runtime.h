@@ -127,11 +127,11 @@ class ComposedEffect
       typename ComposedDetail::FamilyOf<SourceResource>::Type;
   static constexpr bool HAS_PLANAR =
       requires { typename SourceSelector::PlanarWeights; };
-  static constexpr bool STRAND_SOURCE =
+  static constexpr bool FRAGMENT_SOURCE =
       std::is_same_v<SourceSelector, Source::SphericalKnotworkSourceParams> &&
       Traits::RenderPipeline::Validation::CONSUMES_FRAGMENTS;
   using SourceStore =
-      std::conditional_t<STRAND_SOURCE, Source::StrandKnotworkStore,
+      std::conditional_t<FRAGMENT_SOURCE, Source::StrandKnotworkStore,
                          typename SourceStoreFor<SourceSelector>::Type>;
   static constexpr bool HAS_SOURCE_STORE =
       !std::is_same_v<SourceStore, ComposedDetail::NoSourceStore>;
@@ -591,13 +591,20 @@ private:
                                     const Params &controls) {
     if (const char *warning = Pullback::refusal(family))
       return warning;
-    if constexpr (STRAND_SOURCE &&
+    if constexpr (FRAGMENT_SOURCE &&
                   std::is_same_v<typename Resource::Family, SourceSelector>)
-      return Source::strand_refusal(family);
+      return fragment_refusal(Source::knotwork_fragment(family),
+                              FragmentConvention::IDENTITY);
     if constexpr (std::is_same_v<typename Resource::Family,
-                                 Transfer::StrandPhaseParams>)
+                                 Transfer::FragmentCoordinateParams>) {
       if (family.repeats != roundf(family.repeats))
         return "Repeats must be a whole number";
+      if constexpr (FRAGMENT_SOURCE)
+        if (const char *warning = fragment_refusal(
+                Source::knotwork_fragment(controls.template get<"source">()),
+                family.requirement()))
+          return warning;
+    }
     constexpr auto EDGE_WARNING = "edge fade requires projection edge distance";
     constexpr bool VARIABLE_CUBE =
         Metadata::PROJECTION_TOPOLOGY &&

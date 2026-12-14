@@ -32,8 +32,8 @@ struct KnotworkSpec : Pullback::Spec {
       B, Pullback::Stage::Rotate<Pullback::RotationProvider<B, "rotate">>,
       Pullback::Stage::SampleSphere<typename Pullback::SourcePolicyFor<
           Pullback::Source::SphericalKnotworkSourceParams, B>::Type>,
-      Pullback::Stage::Transfer<Pullback::Transfer::StrandPhase<
-          Pullback::StrandPhaseProvider<B, "chase">>>,
+      Pullback::Stage::Transfer<Pullback::Transfer::FragmentCoordinate<
+          Pullback::FragmentCoordinateProvider<B, "coordinate">>>,
       Pullback::Stage::Colorize<
           Pullback::Color::GeneratedPalette<Pullback::AuthoredColorProvider<
               B, Pullback::Color::BrightnessEnvelope::NONE>>>>;
@@ -60,9 +60,9 @@ public:
   /// Canonical machine ID; equals the shader document's effect_id.
   static constexpr std::string_view EFFECT_ID = EFFECT_IDENTITY.machine_id;
   /// SHA-256 hex of the shader document's parameter descriptor.
-  static constexpr std::string_view DESCRIPTOR_DIGEST = "6d4958857d213c35316d926aa986577d6996157ebaf54747e8601f8bd699ec42";
+  static constexpr std::string_view DESCRIPTOR_DIGEST = "16e70c177a9ca71ff44939f2509b1664f850f0c553c961486af1c5cddfc00aa6";
   /// SHA-256 hex of the shader document's preset bank.
-  static constexpr std::string_view PRESET_BANK_DIGEST = "6050bf59bf81326de4447cfa2c6bcd54ee1922336f7196e3e93fbf1aa77e3858";
+  static constexpr std::string_view PRESET_BANK_DIGEST = "0c30d21f2b190e605122692371466eb61a6bd5d8394bd1992004d4c003f107cd";
   /// Preset identities, indexed by preset number.
   static constexpr std::array<std::string_view, 6> PRESET_IDS{
       "icosa-gothic",
@@ -85,7 +85,7 @@ public:
   // clang-format on
   // End generated identity.
   /// Snapshot schema version for the current parameter layout.
-  static constexpr uint32_t PARAMETER_SCHEMA_VERSION = 5;
+  static constexpr uint32_t PARAMETER_SCHEMA_VERSION = 6;
 
   // Generated params: scripts/generate_composed_presets.mjs
   // clang-format off
@@ -95,10 +95,6 @@ public:
    */
   static constexpr Params initial_params() {
     Params value;
-    value.template get<"chase">().motion = 2;
-    value.template get<"chase">().offset = 0.0f;
-    value.template get<"chase">().repeats = 1.0f;
-    value.template get<"chase">().speed = 0.0f;
     value.template get<"color">().brightness_bottom = 0.0f;
     value.template get<"color">().brightness_envelope = Pullback::Color::BrightnessEnvelope::NONE;
     value.template get<"color">().brightness_top = 1.0f;
@@ -132,18 +128,22 @@ public:
     value.template get<"color">().phase_oscillation_speed = 0.0f;
     value.template get<"color">().opacity_high = 1.0f;
     value.template get<"color">().opacity_low = 1.0f;
+    value.template get<"coordinate">().read = 0;
+    value.template get<"coordinate">().repeats = 1.0f;
+    value.template get<"coordinate">().spacing = 0;
     value.template get<"rotate">().spin_speed = 0.0f;
     value.template get<"rotate">().wander = 1.0f;
     value.template get<"source">().border = 0.0f;
     value.template get<"source">().center = 0;
     value.template get<"source">().curve = 5;
+    value.template get<"source">().identity = 0;
     value.template get<"source">().line_softness = 0.25f;
     value.template get<"source">().line_thickness = 0.090614036f;
     value.template get<"source">().material = 0;
     value.template get<"source">().middle_curve = 0;
     value.template get<"source">().middle_motif = 0;
     value.template get<"source">().motif = 5;
-    value.template get<"source">().output = 2;
+    value.template get<"source">().output = 0;
     value.template get<"source">().ports = 1;
     value.template get<"source">().profile = 0;
     value.template get<"source">().seed = 0.0f;
@@ -179,8 +179,8 @@ public:
       value.template get<"color">().palette_type = 0;
       value.template get<"color">().phase_motion = 2;
       value.template get<"color">().phase_oscillation_speed = 0.006900585f;
+      value.template get<"coordinate">().read = 2;
       value.template get<"source">().line_thickness = 0.11f;
-      value.template get<"source">().output = 1;
       value.template get<"source">().solid = 3;
       value.template get<"source">().weave = 0.7222222f;
     }
@@ -204,17 +204,16 @@ public:
       value.template get<"source">().weave = 0.62865496f;
     }
     if (index == 5) {
-      value.template get<"chase">().motion = 0;
       value.template get<"color">().mapping_frequency = 5.8908653f;
       value.template get<"color">().mapping_phase = 0.15204678f;
       value.template get<"color">().palette_name = 14;
       value.template get<"color">().phase_motion = 2;
       value.template get<"color">().phase_oscillation_speed = 0.0071345028f;
+      value.template get<"coordinate">().read = 1;
       value.template get<"source">().center = 1;
       value.template get<"source">().curve = 2;
       value.template get<"source">().line_thickness = 0.06236842f;
       value.template get<"source">().motif = 14;
-      value.template get<"source">().output = 0;
       value.template get<"source">().solid = 3;
       value.template get<"source">().weave = 0.76900584f;
     }

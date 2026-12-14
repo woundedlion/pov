@@ -263,6 +263,12 @@ struct SphereTilingNarrowIndex {
   }
 };
 
+/// Edge sink that discards the selected edge.
+struct IgnoreTilingEdge {
+  /** @brief Discards an edge index. */
+  void operator()(uint16_t) const {}
+};
+
 /// Non-owning cubemap index over projected mesh edges.
 struct SphereTilingEdgeView {
   std::span<const math::Vector> vertices;  ///< Unit vertex directions.
@@ -299,12 +305,16 @@ struct SphereTilingEdgeView {
    * @param band Prepared edge width and fringe.
    * @param projection Dominant cube face for the unit direction.
    * @param narrow_cell Cell in the fixed-resolution narrow index.
+   * @param found Receives the index of a covering edge.
+   * @tparam Found Edge index sink.
    * @details Without a coarse index, band.outer must be at most
    * SphereTilingNarrowIndex::OUTER.
    * @return Edge palette coordinate and coverage. */
+  template <typename Found = IgnoreTilingEdge>
   HS_HOT_INLINE SphereTilingEdgeValue
   sample(const math::Vector &unit_direction, const SphereTilingEdgeBand &band,
-         const math::CubeFaceProjection &projection, int narrow_cell) const {
+         const math::CubeFaceProjection &projection, int narrow_cell,
+         Found found = {}) const {
     if (edges.empty())
       return {};
     uint16_t direct = 0;
@@ -315,15 +325,17 @@ struct SphereTilingEdgeView {
       constexpr uint16_t SINGLE_INTERIOR =
           SphereTilingNarrowIndex::LAST | SphereTilingNarrowIndex::INTERIOR;
       if ((direct & SINGLE_INTERIOR) == SINGLE_INTERIOR) {
-        const auto &edge = edges[direct & ~SINGLE_INTERIOR];
+        const uint16_t id = direct & ~SINGLE_INTERIOR;
+        const auto &edge = edges[id];
         const float sin_distance = math::dot(edge.normal, unit_direction);
         const float distance = sin_distance * sin_distance;
         if (distance >= band.sine_squared)
           return {};
+        found(id);
         return finish(edge, unit_direction, band, distance, true, true);
       }
     }
-    return sample_candidates(unit_direction, band, projection, direct);
+    return sample_candidates(unit_direction, band, projection, direct, found);
   }
 
 private:
@@ -338,9 +350,11 @@ private:
                                             interior);
   }
 
+  template <typename Found>
   HS_HOT_FLASH_MEMBER SphereTilingEdgeValue sample_candidates(
       const math::Vector &unit_direction, const SphereTilingEdgeBand &band,
-      const math::CubeFaceProjection &projection, uint16_t direct) const {
+      const math::CubeFaceProjection &projection, uint16_t direct,
+      Found found) const {
     using namespace tiling_edges_detail;
     std::span<const uint16_t> candidates;
     const bool use_narrow = direct != 0;
@@ -386,6 +400,7 @@ private:
     }
     if (!selected)
       return {};
+    found(static_cast<uint16_t>(selected - edges.data()));
     return finish(*selected, unit_direction, band, best, use_narrow,
                   selected_interior);
   }

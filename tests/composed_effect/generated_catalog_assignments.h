@@ -803,7 +803,6 @@ inline void catalog_assignments_sample_spherical_cells_v1() {
   params.layout = 6;
   params.output = 0;
   params.output = 1;
-  params.output = 2;
   (void)params;
 }
 
@@ -836,7 +835,6 @@ inline void catalog_assignments_sample_spherical_truchet_v1() {
   params.style = 3;
   params.output = 0;
   params.output = 1;
-  params.output = 2;
   params.profile = 0;
   params.profile = 1;
   params.profile = 2;
@@ -869,6 +867,7 @@ inline void catalog_assignments_sample_spherical_knotwork_v1() {
   params.motif = 0;
   params.profile = 0;
   params.output = 0;
+  params.identity = 0;
   params.small_motif = 0;
   params.small_curve = 0;
   params.middle_motif = 0;
@@ -940,9 +939,8 @@ inline void catalog_assignments_sample_spherical_knotwork_v1() {
   params.profile = 4;
   params.output = 0;
   params.output = 1;
-  params.output = 2;
-  params.output = 3;
-  params.output = 4;
+  params.identity = 0;
+  params.identity = 1;
   params.small_motif = 0;
   params.small_motif = 1;
   params.small_motif = 2;
@@ -1178,16 +1176,18 @@ inline void catalog_assignments_field_transfer_smooth_bands_v2() {
   (void)params;
 }
 
-/** @brief Compiles catalog assignments for field.transfer.strand-phase.v1. */
-inline void catalog_assignments_field_transfer_strand_phase_v1() {
-  Pullback::Transfer::StrandPhaseParams params;
-  params.speed = 0.25f;
+/** @brief Compiles catalog assignments for field.transfer.fragment-coordinate.v1. */
+inline void catalog_assignments_field_transfer_fragment_coordinate_v1() {
+  Pullback::Transfer::FragmentCoordinateParams params;
   params.repeats = 1.0f;
-  params.offset = 0.0f;
-  params.motion = 0;
-  params.motion = 0;
-  params.motion = 1;
-  params.motion = 2;
+  params.read = 0;
+  params.spacing = 0;
+  params.read = 0;
+  params.read = 1;
+  params.read = 2;
+  params.read = 3;
+  params.spacing = 0;
+  params.spacing = 1;
   (void)params;
 }
 

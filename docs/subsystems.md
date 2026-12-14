@@ -177,28 +177,41 @@ The fragment shader receives `pos` set to the closest local-space hit point (in 
 `v0` retains the producer's progress. `v1` is signed contour distance in output
 pixels, negative inside. `v2` is per-tap coverage and `v3` is signed outward alignment.
 
-### Closed strands in Pullback
+### Fragments in Pullback
 
-A source declaring `FragmentConvention::CLOSED_STRAND` can feed a material
-immediately after it. On each visible layer, `v0` is oriented loop progress,
-`v1` is source distance in radians, `v2` names the piece and `v3` identifies the
-loop. Both distance and progress wrap to zero at the origin. A forward edge
-shader resolves these registers on a copy and passes it to
+A source can feed a material immediately after it. Its output chooses which
+geometry is lit, and the fragment it supplies follows a `FragmentConvention`.
+Every convention writes a normalized identity to `v3`; the others refine it.
+
+| Convention | `v0` | `v1` | `v2` |
+|---|---|---|---|
+| `CURVE` | Progress along the curve | Arc length in radians | Piece index plus progress along the piece |
+| `CLOSED_CURVE` | Whole-loop progress, wrapping at the origin | Distance from the origin in radians | As `CURVE` |
+| `REGION` | Depth: 0 at the boundary, 1 deepest | Distance from the boundary in radians | Region index |
+
+Knotwork ribbons supply `CLOSED_CURVE`. Tiling edges, Spherical Cells borders
+and Truchet ribbons supply `CURVE`. Tiling faces, Spherical Cells cells and
+Truchet regions supply `REGION`. Knotwork cell glow and Spherical Noise supply
+nothing, so a following material leaves their value unchanged. A forward edge
+shader resolves `CLOSED_CURVE` registers on a copy and passes it to
 `Pipeline::shade` with the display direction and prepared frame. The callback
 retains its edge-local registers and owns the edge fade.
 
-Knotwork shades individual hits after the ribbon finish and before merging
-or packing layers. The material can replace the value while retaining the
-coverage. Cell glow has no unique strand. An intervening stage ends fragment
-access and the interpreter reports `FRAGMENT_MISMATCH` at the consumer.
+Layered sources shade individual hits after the ribbon finish and before
+merging or packing layers. The material can replace the value while retaining
+the coverage. An intervening stage ends fragment access and the interpreter
+reports `FRAGMENT_MISMATCH` at the consumer. Knotwork's Identity control numbers
+each loop (`strand`) or gives congruent loops one number (`topology`).
 
-The [Knotwork Chase example](../tests/data/knotwork_chase.shader.json) uses
-**Strand Phase** with a bell palette. Equal lap time uses a whole number of
-bands per loop and speed in laps per second. Equal source speed uses radians
-per second and rounds the number of bands on each loop to the nearest whole
-number, with a minimum of one. Repeats sets the nominal count per 2π radians
-in that mode. Offset shifts the result in turns. Reverse speed to travel
-against the walk or set it to zero to hold the current phase.
+**Fragment Coordinate** is a stateless field that chooses which register becomes
+the value. `identity` passes `v3` through. `progress` and `depth` make Repeats
+whole bands per curve or region. Equal count gives each the same count. Equal
+length rounds the count on each to the nearest whole number per 2π radians,
+with a minimum of one. `segment` makes Repeats bands along each piece. A
+parameter edit that leaves the source unable to supply the read is refused.
+Motion belongs to the palette: continuous phase motion moves every band along
+its curve or into its region. The [curve example](../tests/data/knotwork_curve.shader.json)
+drifts progress bands in both spacings.
 
 ### Composed pullback metadata
 

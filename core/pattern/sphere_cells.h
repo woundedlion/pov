@@ -9,6 +9,7 @@
 
 #include "core/math/scalar_noise.h"
 #include "core/math/scalar_kernels.h"
+#include <algorithm>
 #include <array>
 #include <span>
 
@@ -29,21 +30,21 @@ enum class SphereCellLayout : uint8_t {
   SCATTERED
 };
 
-/** @brief Scalar drawn inside each spherical Voronoi cell. */
-enum class SphereCellOutput : uint8_t { BORDERS, CENTERS, CELL_VALUE };
+/** @brief Geometry a spherical cell pattern lights. */
+enum class SphereCellOutput : uint8_t { BORDERS, CELLS };
 
 /** @brief Passive spherical cell controls. */
 struct SphereCellsParams {
   constexpr bool operator==(const SphereCellsParams &) const = default;
 
-  float count = 42.0f; ///< Rounded seed count for generated layouts.
-  float seed = 0.0f; ///< Rounded seed for scattered positions and cell values.
+  float count = 42.0f;          ///< Rounded seed count for generated layouts.
+  float seed = 0.0f;            ///< Rounded seed for scattered positions.
   float line_thickness = 0.06f; ///< Border half-width in mean cell spacings.
   float line_softness = 0.025f; ///< Border fade width in mean cell spacings.
   uint8_t layout =
       static_cast<uint8_t>(SphereCellLayout::ICOSAHEDRON); ///< Seed layout.
   uint8_t output =
-      static_cast<uint8_t>(SphereCellOutput::BORDERS); ///< Scalar output.
+      static_cast<uint8_t>(SphereCellOutput::BORDERS); ///< Lit geometry.
 };
 
 /** @brief Exact spherical Voronoi cells with frame-prepared seed positions. */
@@ -56,11 +57,10 @@ struct SphereCells {
   struct Prepared {
     std::array<math::Vector, MAX_CELLS> centers{}; ///< Unit seed positions.
     uint32_t count = 0;                            ///< Active seed positions.
-    uint32_t seed = 0;                             ///< Cell-value hash stream.
     float distance_scale = 1.0f; ///< Inverse square root of mean cell area.
     float line_thickness = 0.0f; ///< Border half-width in mean cell spacings.
     float line_softness = 0.0f;  ///< Border fade width in mean cell spacings.
-    SphereCellOutput output = SphereCellOutput::BORDERS; ///< Scalar output.
+    SphereCellOutput output = SphereCellOutput::BORDERS; ///< Lit geometry.
 
     /** @brief Constructs empty prepared storage. */
     Prepared() = default;
@@ -81,7 +81,7 @@ struct SphereCells {
            parameter_in_range(params.line_softness,
                               SPHERE_CELL_LINE_SOFTNESS) &&
            params.layout <= static_cast<uint8_t>(SphereCellLayout::SCATTERED) &&
-           params.output <= static_cast<uint8_t>(SphereCellOutput::CELL_VALUE);
+           params.output <= static_cast<uint8_t>(SphereCellOutput::CELLS);
   }
 
   /** @brief Resolves the canonical or generated unit seed positions.
@@ -89,11 +89,21 @@ struct SphereCells {
    * @return Immutable cell pattern. */
   static Prepared prepare(const Params &params) { return Prepared(params); }
 
-  /** @brief Samples the cell borders, center falloff or stable cell value.
+  /** @brief Curve or region registers at a sample. */
+  struct Registers {
+    float v0; ///< Border progress, or cell depth.
+    float v1; ///< Border arc length, or angle to the nearest border.
+    float v2; ///< Border pair plus progress, or seed index.
+    float v3; ///< Normalized border pair, or normalized seed index.
+  };
+
+  /** @brief Samples the cell borders or the depth of each cell.
    * @param coordinate Unit sphere direction.
    * @param prepared Immutable cell pattern.
+   * @param registers Receives the lit geometry's registers when non-null.
    * @return Scalar in [-1, 1]. */
-  static float sample(const Coordinate &coordinate, const Prepared &prepared) {
+  static float sample(const Coordinate &coordinate, const Prepared &prepared,
+                      Registers *registers = nullptr) {
     HS_AUDIT_CHECK(prepared.count >= 4 && prepared.count <= MAX_CELLS);
     const auto &point = coordinate.value();
     size_t nearest = 0;
@@ -106,17 +116,8 @@ struct SphereCells {
         nearest_distance = distance;
       }
     }
-    if (prepared.output == SphereCellOutput::CELL_VALUE)
-      return 2.0f *
-                 math::hash01(static_cast<uint32_t>(nearest), prepared.seed) -
-             1.0f;
-    if (prepared.output == SphereCellOutput::CENTERS) {
-      const float distance =
-          math::angle_between(point, prepared.centers[nearest]) *
-          prepared.distance_scale;
-      return 1.0f - 2.0f * hs::clamp(distance, 0.0f, 1.0f);
-    }
     float edge_sine = 1.0f;
+    size_t neighbor = nearest;
     for (size_t index = 0; index < prepared.count; ++index) {
       if (index == nearest)
         continue;
@@ -125,20 +126,81 @@ struct SphereCells {
       if (length_squared < math::EPS_NORMALIZE_SQ)
         continue;
       const float sine = math::dot(point, normal) / sqrtf(length_squared);
-      edge_sine = fminf(edge_sine, sine);
+      if (sine < edge_sine) {
+        edge_sine = sine;
+        neighbor = index;
+      }
     }
-    const float distance =
-        asinf(hs::clamp(edge_sine, 0.0f, 1.0f)) * prepared.distance_scale;
+    const float border = asinf(hs::clamp(edge_sine, 0.0f, 1.0f));
+    if (prepared.output == SphereCellOutput::CELLS) {
+      const float center =
+          math::angle_between(point, prepared.centers[nearest]);
+      const float depth =
+          border + center > 0.0f
+              ? hs::clamp(border / (border + center), 0.0f, 1.0f)
+              : 1.0f;
+      if (registers != nullptr)
+        *registers = {depth, border, static_cast<float>(nearest),
+                      static_cast<float>(nearest) /
+                          static_cast<float>(prepared.count - 1)};
+      return 2.0f * depth - 1.0f;
+    }
+    if (registers != nullptr)
+      *registers = border_registers(point, prepared, nearest, neighbor);
+    const float distance = border * prepared.distance_scale;
     return 1.0f - 2.0f * math::smooth_ramp(prepared.line_thickness,
                                            prepared.line_thickness +
                                                prepared.line_softness,
                                            distance);
   }
+
+private:
+  /** @brief Locates a point's foot on the border between two seeds.
+   * @param point Unit sample direction.
+   * @param prepared Immutable cell pattern.
+   * @param first One seed of the border.
+   * @param second Its neighbor across the border.
+   * @return Curve registers of the border arc. */
+  static Registers border_registers(const math::Vector &point,
+                                    const Prepared &prepared, size_t first,
+                                    size_t second) {
+    const size_t low = std::min(first, second);
+    const size_t high = std::max(first, second);
+    const size_t count = prepared.count;
+    const float pair =
+        static_cast<float>(low * count - low * (low + 1) / 2 + high - low - 1);
+    const float pairs = static_cast<float>(count * (count - 1) / 2);
+    const Registers none{0.0f, 0.0f, pair, pair / (pairs - 1.0f)};
+    const auto axis =
+        (prepared.centers[low] - prepared.centers[high]).normalized();
+    const auto foot = point - axis * math::dot(point, axis);
+    if (math::dot(foot, foot) < math::EPS_NORMALIZE_SQ || low == high)
+      return none;
+    const auto along = foot.normalized();
+    const auto across = math::cross(axis, along);
+    float start = -math::PI_F;
+    float end = math::PI_F;
+    for (size_t index = 0; index < count; ++index) {
+      if (index == low || index == high)
+        continue;
+      const auto wall = prepared.centers[low] - prepared.centers[index];
+      const float bearing =
+          atan2f(math::dot(across, wall), math::dot(along, wall));
+      start = std::max(start, bearing - 0.5f * math::PI_F);
+      end = std::min(end, bearing + 0.5f * math::PI_F);
+    }
+    const float length = end - start;
+    if (length <= 0.0f)
+      return none;
+    const float progress = hs::clamp(-start / length, 0.0f, 1.0f);
+    return {progress, progress * length, piece_register(pair, progress),
+            none.v3};
+  }
 };
 
 inline SphereCells::Prepared::Prepared(const Params &params) {
   HS_CHECK(valid(params), "sphere cells: invalid parameters");
-  seed = static_cast<uint32_t>(lroundf(params.seed));
+  const auto seed = static_cast<uint32_t>(lroundf(params.seed));
   output = static_cast<SphereCellOutput>(params.output);
   line_thickness = params.line_thickness;
   line_softness = params.line_softness;

@@ -38,13 +38,13 @@ enum class KnotworkSymmetry : uint8_t { SYMMETRIC, RANDOM, DUAL_FACE, ZONAL };
 /** @brief Ornament surrounding each shared vertex. */
 enum class KnotworkVertex : uint8_t { NONE, LOOP, TREFOIL, MEDALLION };
 
-/** @brief Scalar output of spherical polygon knotwork. */
-enum class KnotworkOutput : uint8_t {
-  RIBBONS,
-  PHASE,
-  STRAND_ID,
-  TOPOLOGY_ID,
-  CELL_GLOW
+/** @brief Lit geometry of spherical polygon knotwork. */
+enum class KnotworkOutput : uint8_t { RIBBONS, CELL_GLOW };
+
+/** @brief Numbering of the closed-curve identity register. */
+enum class KnotworkIdentity : uint8_t {
+  STRAND,  ///< One value per closed loop.
+  TOPOLOGY ///< One value per class of congruent loops.
 };
 
 /** @brief Passive spherical polygon knotwork controls. */
@@ -71,7 +71,9 @@ struct SphereKnotworkParams {
   uint8_t profile =
       static_cast<uint8_t>(KnotworkProfile::SOLID); ///< Ribbon profile style.
   uint8_t output =
-      static_cast<uint8_t>(KnotworkOutput::RIBBONS); ///< Scalar output.
+      static_cast<uint8_t>(KnotworkOutput::RIBBONS); ///< Lit geometry.
+  uint8_t identity = static_cast<uint8_t>(
+      KnotworkIdentity::STRAND); ///< Identity register numbering.
   uint8_t small_motif = 0; ///< Smallest faces, zero inherits or motif plus one.
   uint8_t small_curve = 0; ///< Smallest faces, zero inherits or curve plus one.
   uint8_t middle_motif =
@@ -312,7 +314,7 @@ template <size_t Endpoints> struct FaceWeaveSlots {
 
 using FaceWeaveCache = FaceWeaveSlots<2>; ///< Retained and incoming recipes.
 
-/** @brief Exact topology key for cached global strand/class id tables. */
+/** @brief Exact routing and numbering key of the closed-curve identities. */
 struct StrandIdKey {
   KnotworkSolid solid = KnotworkSolid::TETRAHEDRON; ///< Solid geometry.
   uint8_t bands = 0;                                ///< Strands per edge.
@@ -320,8 +322,8 @@ struct StrandIdKey {
   KnotworkMotif motif = KnotworkMotif::PARALLEL;           ///< Band motif.
   uint8_t small_motif = 0;  ///< Override on smallest faces.
   uint8_t middle_motif = 0; ///< Override on intermediate faces.
-  KnotworkCenter center = KnotworkCenter::AUTO;      ///< Center loop selection.
-  KnotworkOutput output = KnotworkOutput::STRAND_ID; ///< Id mode.
+  KnotworkCenter center = KnotworkCenter::AUTO; ///< Center loop selection.
+  KnotworkIdentity identity = KnotworkIdentity::STRAND; ///< Numbering.
   uint8_t vertex_curves = 0; ///< Independent curves per vertex.
   std::array<uint8_t, PolygonSolidTable::MAX_FACES>
       face_base_skip{}; ///< Per-face resolved base skip.
@@ -329,45 +331,42 @@ struct StrandIdKey {
   constexpr bool operator==(const StrandIdKey &) const = default;
 };
 
-/** @brief Cached global strand-loop or topology-class ids for one weave. */
-struct StrandIdTable {
-  StrandIdKey key{};  ///< Parameter and per-face skip key.
-  bool ready = false; ///< Whether this slot is populated.
-  std::array<uint16_t, MAX_GLOBAL_STRANDS>
-      strand_ids{}; ///< Id per (face_he_offset + s) * bands + b.
-  std::array<uint16_t, PolygonSolidTable::MAX_FACES>
-      ring_ids{};         ///< Id of each face's first center curve.
-  uint16_t id_count = 0;  ///< Distinct ids in this table.
-  float inv_denom = 0.0f; ///< 1 / (id_count - 1), or 0 when single id.
+/** @param table Solid connectivity.
+ * @param face Source face.
+ * @param shape Local routing.
+ * @param side Starting edge.
+ * @param band Starting band.
+ * @return Global index after crossing the exit edge. */
+inline HS_FLASH_MEMBER int ribbon_successor(const PolygonSolidTable &table,
+                                            int face, const RibbonShape &shape,
+                                            int side, int band) {
+  const int edge = (side + shape.skip_for(band)) % shape.sides;
+  const auto twin = table.twins[table.face_he_offset[face] + edge];
+  const int next_band = shape.is_twisted() ? shape.bands - 1 - band : band;
+  return (table.face_he_offset[twin.face] + twin.edge) * shape.bands +
+         next_band;
+}
 
-  /** @param table Solid connectivity.
-   * @param face Source face.
-   * @param shape Local routing.
-   * @param side Starting edge.
-   * @param band Starting band.
-   * @return Global index after crossing the exit edge. */
-  static HS_FLASH_MEMBER int successor(const PolygonSolidTable &table, int face,
-                                       const RibbonShape &shape, int side,
-                                       int band) {
-    const int edge = (side + shape.skip_for(band)) % shape.sides;
-    const auto twin = table.twins[table.face_he_offset[face] + edge];
-    const int next_band = shape.is_twisted() ? shape.bands - 1 - band : band;
-    return (table.face_he_offset[twin.face] + twin.edge) * shape.bands +
-           next_band;
-  }
+/** @brief Counts returned by `number_strand_loops`. */
+struct StrandLoopIds {
+  uint16_t ribbon_loops = 0; ///< Ribbon loops numbered in walk order.
+  uint16_t count = 0;        ///< Distinct identities.
 };
 
-/** @brief Traces global closed loops and assigns STRAND_ID or TOPOLOGY_ID.
- * @param key Exact topology key.
+/** @brief Numbers the closed ribbon loops and each centered face's first
+ *         center curve.
+ * @param key Routing and numbering.
  * @param table Solid connectivity table.
  * @param weaves Prepared per-weave crossing tables.
  * @param face_weave Face-to-weave map.
- * @param out Destination id table populated in place. */
-inline HS_FLASH_MEMBER void build_strand_id_table(
+ * @param values Destination holding one entry per ribbon loop in walk order,
+ *        then one per centered face in face order.
+ * @return Ribbon loop and identity counts. */
+inline HS_FLASH_MEMBER StrandLoopIds number_strand_loops(
     const StrandIdKey &key, const PolygonSolidTable &table,
     const std::array<const FaceWeave *, MAX_WEAVES> &weaves,
     const std::array<uint8_t, PolygonSolidTable::MAX_FACES> &face_weave,
-    StrandIdTable &out) {
+    uint16_t *values) {
   const int bands = static_cast<int>(key.bands);
   const auto has_center = [&](int f) HS_FLASH_INLINE {
     return weaves[face_weave[f]]->shape.ornament() != KnotworkCenter::NONE;
@@ -431,13 +430,14 @@ inline HS_FLASH_MEMBER void build_strand_id_table(
       step_acc += MeshOps::fmix32(token);
       ++length;
 
-      cur = StrandIdTable::successor(table, f, shape, s, b);
+      cur = ribbon_successor(table, f, shape, s, b);
     } while (cur != start);
 
     base_hash[num_loops] =
         MeshOps::fmix32((length << 1) ^ (step_acc * 0x9E3779B1u));
     ++num_loops;
   }
+  const uint16_t ribbon_loops = num_loops;
 
   if (has_rings) {
     for (uint8_t f = 0; f < table.face_count; ++f) {
@@ -492,7 +492,6 @@ inline HS_FLASH_MEMBER void build_strand_id_table(
   }
 
   uint16_t *order = scratch_arena_a.allocate_n<uint16_t>(num_loops);
-  uint16_t *loop_value = scratch_arena_a.allocate_n<uint16_t>(num_loops);
   for (uint16_t loop = 0; loop < num_loops; ++loop)
     order[loop] = loop;
   constexpr uint16_t GAPS[] = {701, 301, 132, 57, 23, 10, 4, 1};
@@ -513,73 +512,29 @@ inline HS_FLASH_MEMBER void build_strand_id_table(
     }
   }
   uint16_t id_count = 0;
-  if (key.output == KnotworkOutput::TOPOLOGY_ID) {
+  if (key.identity == KnotworkIdentity::TOPOLOGY) {
     if (num_loops > 0) {
       uint16_t current_class = 0;
-      loop_value[order[0]] = 0;
+      values[order[0]] = 0;
       for (uint16_t i = 1; i < num_loops; ++i) {
         if (final_hash[order[i]] != final_hash[order[i - 1]])
           ++current_class;
-        loop_value[order[i]] = current_class;
+        values[order[i]] = current_class;
       }
       id_count = static_cast<uint16_t>(current_class + 1);
     }
   } else {
     for (uint16_t i = 0; i < num_loops; ++i)
-      loop_value[order[i]] = i;
+      values[order[i]] = i;
     id_count =
         num_loops +
         (key.center == KnotworkCenter::CONCENTRIC ? table.face_count : 0) +
         table.vertex_count * key.vertex_curves;
   }
 
-  out.key = key;
-  for (size_t i = 0; i < total_strands; ++i)
-    out.strand_ids[i] = loop_value[loop_of[i]];
-  if (has_rings) {
-    for (uint8_t f = 0; f < table.face_count; ++f)
-      if (has_center(f))
-        out.ring_ids[f] = loop_value[ring_loop[f]];
-  }
-  out.id_count = id_count;
-  out.inv_denom = id_count > 1 ? 1.0f / static_cast<float>(id_count - 1) : 0.0f;
-  out.ready = true;
+  return {ribbon_loops, id_count};
 }
 
-/** @brief Instance-local LRU cache of global strand/topology id tables. */
-struct StrandIdCache {
-  static constexpr size_t SLOTS = 2; ///< Concurrent prepared endpoints.
-
-  std::array<StrandIdTable, SLOTS> entries{}; ///< Cached id tables.
-  std::array<uint32_t, SLOTS> ticks{};        ///< LRU use timestamps.
-  uint32_t clock = 0;                         ///< Monotonic access clock.
-
-  /** @param key Exact topology key.
-   * @param table Solid connectivity table.
-   * @param weaves Prepared per-weave crossing tables.
-   * @param face_weave Face-to-weave map.
-   * @param keep Id table reserved by another prepared recipe.
-   * @return Pointer to an immutable cached id table. */
-  HS_FLASH_MEMBER const StrandIdTable *
-  get(const StrandIdKey &key, const PolygonSolidTable &table,
-      const std::array<const FaceWeave *, MAX_WEAVES> &weaves,
-      const std::array<uint8_t, PolygonSolidTable::MAX_FACES> &face_weave,
-      const StrandIdTable *keep = nullptr) {
-    size_t victim = keep == &entries.front() ? 1 : 0;
-    for (size_t i = 0; i < SLOTS; ++i) {
-      if (entries[i].ready && entries[i].key == key) {
-        ticks[i] = ++clock;
-        return &entries[i];
-      }
-      if (&entries[i] != keep && ticks[i] < ticks[victim])
-        victim = i;
-    }
-    StrandIdTable &slot = entries[victim];
-    ticks[victim] = ++clock;
-    build_strand_id_table(key, table, weaves, face_weave, slot);
-    return &slot;
-  }
-};
 inline constexpr size_t MAX_SECTOR_SEGS =
     180; ///< Sector-0 segment budget before full-scan fallback.
 #if defined(ARDUINO)
@@ -891,18 +846,17 @@ struct SphereKnotwork {
   /** @brief Immutable prepared knotwork controls. */
   struct Prepared {
     const PolygonSolidTable *table = nullptr; ///< Cached solid face frames.
-    const knotwork_detail::StrandIdTable *strand_ids =
-        nullptr;                       ///< Global strand/topology ids.
-    float inner = 0.06f;               ///< Inward alpha fade start.
-    float outer = 0.11f;               ///< Ribbon half-width.
-    float inv_outer = 9.09f;           ///< Reciprocal ribbon half-width.
-    float span = 0.0715f;              ///< Underpass shadow ramp width.
-    float inv_span = 13.986f;          ///< Reciprocal shadow ramp width.
-    float shadow_limit = 0.165f;       ///< Max relevant strand distance.
-    float shadow_limit_sq = 0.027225f; ///< Squared shadow limit.
-    float shadow_angle = 0.166f;       ///< Max spherical distance in radians.
-    float vertex_max_outer = 0.061f;   ///< Vertex ornament half-width cap.
-    float vertex_cull_cos = 0.0f;      ///< Cosine threshold for vertex cull.
+    knotwork_detail::StrandIdKey ids{}; ///< Routing and identity numbering.
+    float inner = 0.06f;                ///< Inward alpha fade start.
+    float outer = 0.11f;                ///< Ribbon half-width.
+    float inv_outer = 9.09f;            ///< Reciprocal ribbon half-width.
+    float span = 0.0715f;               ///< Underpass shadow ramp width.
+    float inv_span = 13.986f;           ///< Reciprocal shadow ramp width.
+    float shadow_limit = 0.165f;        ///< Max relevant strand distance.
+    float shadow_limit_sq = 0.027225f;  ///< Squared shadow limit.
+    float shadow_angle = 0.166f;        ///< Max spherical distance in radians.
+    float vertex_max_outer = 0.061f;    ///< Vertex ornament half-width cap.
+    float vertex_cull_cos = 0.0f;       ///< Cosine threshold for vertex cull.
     KnotworkProfile profile = KnotworkProfile::SOLID; ///< Ribbon profile style.
     KnotworkOutput output = KnotworkOutput::RIBBONS;  ///< Scalar output.
     KnotworkMaterial material = KnotworkMaterial::PLAIN; ///< Palette finish.
@@ -1071,16 +1025,14 @@ struct SphereKnotwork {
      * @param params Passive knotwork controls.
      * @param crossings Instance-owned crossing cache.
      * @param solids Instance-owned polyhedron table cache.
-     * @param grid_cache Optional instance-owned Sector-0 segment grid cache.
-     * @param id_cache Optional instance-owned global strand/topology id cache. */
+     * @param grid_cache Optional instance-owned Sector-0 segment grid cache. */
     template <size_t Endpoints>
     HS_FLASH_MEMBER
     Prepared(const Params &params,
              knotwork_detail::FaceWeaveSlots<Endpoints> &crossings,
              knotwork_detail::PolygonSolidCache &solids,
-             knotwork_detail::SectorGridCache *grid_cache = nullptr,
-             knotwork_detail::StrandIdCache *id_cache = nullptr) {
-      reset(params, crossings, solids, grid_cache, id_cache);
+             knotwork_detail::SectorGridCache *grid_cache = nullptr) {
+      reset(params, crossings, solids, grid_cache);
     }
 
     /** @brief Resets and prepares knotwork controls in place.
@@ -1088,7 +1040,6 @@ struct SphereKnotwork {
      * @param crossings Instance-owned crossing cache.
      * @param solids Instance-owned polyhedron table cache.
      * @param grid_cache Optional instance-owned Sector-0 segment grid cache.
-     * @param id_cache Optional instance-owned global strand/topology id cache.
      * @param keep Another prepared recipe borrowing from the same caches. */
     template <size_t Endpoints>
     HS_FLASH_MEMBER void
@@ -1096,14 +1047,12 @@ struct SphereKnotwork {
           knotwork_detail::FaceWeaveSlots<Endpoints> &crossings,
           knotwork_detail::PolygonSolidCache &solids,
           knotwork_detail::SectorGridCache *grid_cache = nullptr,
-          knotwork_detail::StrandIdCache *id_cache = nullptr,
           const Prepared *keep = nullptr) {
       using namespace knotwork_detail;
       HS_CHECK(valid(params), "sphere knotwork: invalid parameters");
       weaves = {};
       grids = {};
       face_weave = {};
-      strand_ids = nullptr;
       const auto solid = static_cast<KnotworkSolid>(params.solid);
       table = solids.get(solid, keep ? keep->table : nullptr);
       const uint32_t seed = static_cast<uint32_t>(lroundf(params.seed));
@@ -1143,17 +1092,17 @@ struct SphereKnotwork {
       std::array<std::array<uint8_t, MAX_POLYGON_SIDES>,
                  MAX_POLYGON_SIDES - MIN_POLYGON_SIDES + 1>
           shape_ids{};
-      StrandIdKey id_key{};
-      id_key.solid = solid;
-      id_key.bands = static_cast<uint8_t>(bands);
-      id_key.symmetry = symmetry;
-      id_key.motif = static_cast<KnotworkMotif>(params.motif);
-      id_key.small_motif = params.small_motif;
-      id_key.middle_motif = params.middle_motif;
-      id_key.center = static_cast<KnotworkCenter>(params.center);
-      id_key.output = output;
-      if (output == KnotworkOutput::STRAND_ID)
-        id_key.vertex_curves = static_cast<uint8_t>(vertex_count());
+      ids = {};
+      ids.solid = solid;
+      ids.bands = static_cast<uint8_t>(bands);
+      ids.symmetry = symmetry;
+      ids.motif = static_cast<KnotworkMotif>(params.motif);
+      ids.small_motif = params.small_motif;
+      ids.middle_motif = params.middle_motif;
+      ids.center = static_cast<KnotworkCenter>(params.center);
+      ids.identity = static_cast<KnotworkIdentity>(params.identity);
+      if (ids.identity == KnotworkIdentity::STRAND)
+        ids.vertex_curves = static_cast<uint8_t>(vertex_count());
 
       const auto keep_weaves =
           keep ? std::span<const FaceWeave *const>{keep->weaves}
@@ -1252,7 +1201,7 @@ struct SphereKnotwork {
               static_cast<uint8_t>(skip),
               curve,
               motif,
-              id_key.center,
+              ids.center,
               table->faces[f].ex.length() / table->faces[f].selector.length()};
           const auto &polygon = (*table->polygons)[sides - MIN_POLYGON_SIDES];
           weaves[next] =
@@ -1261,7 +1210,7 @@ struct SphereKnotwork {
           id = ++next;
         }
         face_weave[f] = id - 1;
-        id_key.face_base_skip[f] = weaves[face_weave[f]]->shape.base_skip;
+        ids.face_base_skip[f] = weaves[face_weave[f]]->shape.base_skip;
       }
 
       vertex_weave = nullptr;
@@ -1272,13 +1221,6 @@ struct SphereKnotwork {
                           keep->vertex_weave == &crossings.vertices.front()];
         resolve_vertices(dst);
         vertex_weave = &dst;
-      }
-      if (output == KnotworkOutput::STRAND_ID ||
-          output == KnotworkOutput::TOPOLOGY_ID) {
-        HS_CHECK(id_cache != nullptr,
-                 "sphere knotwork: missing strand id cache");
-        strand_ids = id_cache->get(id_key, *table, weaves, face_weave,
-                                   keep ? keep->strand_ids : nullptr);
       }
       if (grid_cache != nullptr && next <= SectorGridCache::SLOTS) {
         using GridPointers = std::span<const PrecomputedGrid *const>;
@@ -1302,8 +1244,8 @@ struct SphereKnotwork {
   struct Strand {
     float progress; ///< Whole-loop fraction.
     float distance; ///< Source radians.
-    float piece;    ///< Table entry.
-    float loop;     ///< Stable loop key.
+    float piece;    ///< Table entry plus the oriented fraction along it.
+    float identity; ///< Loop identity in [0, 1].
   };
 
   /** @brief Measured circumference of a nonempty loop. */
@@ -1328,6 +1270,11 @@ struct SphereKnotwork {
     static constexpr size_t MAX_LOOPS =
         knotwork_detail::MAX_GLOBAL_STRANDS /
         2; ///< Ribbon loops visit at least two faces.
+    static constexpr size_t MAX_IDENTITIES =
+        MAX_LOOPS + PolygonSolidTable::MAX_HALF_EDGES +
+        4; ///< Ribbon loops and the Euler bound on ornament curve pairs.
+    static constexpr float IDENTITY_SCALE =
+        1.0f / 65535.0f; ///< Decodes a stored identity onto [0, 1].
     /** @brief Loop and Q0.16 endpoint progress for one oriented ribbon. */
     struct Ribbon {
       uint16_t loop;  ///< Index into the loop length table.
@@ -1337,6 +1284,9 @@ struct SphereKnotwork {
     /// Oriented loop intervals indexed by entry half-edge and band.
     std::array<Ribbon, knotwork_detail::MAX_GLOBAL_STRANDS> intervals{};
     std::array<Loop, MAX_LOOPS> loops{}; ///< Ribbon loop lengths.
+    std::array<uint16_t, MAX_IDENTITIES>
+        identity{}; ///< Per-loop identity in units of `IDENTITY_SCALE`.
+    knotwork_detail::StrandIdKey ids{}; ///< Routing and identity numbering.
     std::array<std::array<Loop, 2>, knotwork_detail::MAX_WEAVES>
         center_lengths{}; ///< Congruent center loops.
     std::array<knotwork_detail::Ornament::HalfLobe, knotwork_detail::MAX_WEAVES>
@@ -1364,7 +1314,7 @@ struct SphereKnotwork {
      * @return Whether this table describes the final centerlines. */
     HS_FLASH_INLINE bool matches(const Prepared &p) const {
       if (!count || solid != p.table->solid || vertex != p.vertex ||
-          outer != p.outer || face_weave != p.face_weave)
+          outer != p.outer || face_weave != p.face_weave || ids != p.ids)
         return false;
       for (size_t i = 0; i < p.weaves.size() && p.weaves[i]; ++i)
         if (shapes[i] != p.weaves[i]->shape)
@@ -1380,12 +1330,25 @@ struct SphereKnotwork {
       vertex = p.vertex;
       outer = p.outer;
       face_weave = p.face_weave;
+      ids = p.ids;
       const int bands = p.weaves[0]->shape.bands;
       ribbons = static_cast<uint16_t>(table.half_edge_count * bands);
       count = 0;
       ScratchScope keep(scratch_arena_a);
       auto *owner = scratch_arena_a.allocate_n<uint8_t>(table.half_edge_count);
       auto *distance_at = scratch_arena_a.allocate_n<float>(ribbons);
+      auto *numbers =
+          scratch_arena_a.allocate_n<uint16_t>(ribbons + table.face_count);
+      const auto numbered =
+          number_strand_loops(ids, table, p.weaves, face_weave, numbers);
+      const float scale = numbered.count > 1
+                              ? 1.0f / static_cast<float>(numbered.count - 1)
+                              : 0.0f;
+      const auto encode = [](float value) HS_FLASH_INLINE {
+        return static_cast<uint16_t>(
+            lroundf(hs::clamp(value, 0.0f, 1.0f) / IDENTITY_SCALE));
+      };
+      const bool per_loop = ids.identity == KnotworkIdentity::STRAND;
       std::array<bool, knotwork_detail::MAX_WEAVES> measured{};
       for (int f = 0; f < table.face_count; ++f) {
         const auto &face = table.faces[f];
@@ -1425,8 +1388,8 @@ struct SphereKnotwork {
           entry.loop = count;
           distance_at[current] = static_cast<float>(distance);
           distance += segments[w][b].prefix[p.weaves[w]->canonical[b].segments];
-          current = StrandIdTable::successor(table, f, shapes[w],
-                                             he - table.face_he_offset[f], b);
+          current = ribbon_successor(table, f, shapes[w],
+                                     he - table.face_he_offset[f], b);
           entry.end = static_cast<uint16_t>(current);
         } while (current != start);
         loops[count++].set(static_cast<float>(distance));
@@ -1453,14 +1416,39 @@ struct SphereKnotwork {
         }
       }
       ribbon_loops = count;
+      // no death case: both walks start at the same entries and successors.
+      HS_CHECK(numbered.ribbon_loops == ribbon_loops,
+               "sphere knotwork: loop numbering mismatch");
+      for (int loop = 0; loop < ribbon_loops; ++loop)
+        identity[loop] = encode(numbers[loop] * scale);
+      int ring = ribbon_loops;
       for (int f = 0; f < table.face_count; ++f) {
         centers[f] = count;
-        count += p.weaves[face_weave[f]]->center_count();
+        const auto &weave = *p.weaves[face_weave[f]];
+        if (weave.shape.ornament() == KnotworkCenter::NONE)
+          continue;
+        const float first = numbers[ring++];
+        const float second =
+            per_loop
+                ? static_cast<float>(numbered.count -
+                                     table.vertex_count * ids.vertex_curves -
+                                     table.face_count + f)
+                : first;
+        for (int c = 0; c < weave.center_count(); ++c)
+          identity[count++] = encode((c ? second : first) * scale);
       }
       vertices = count;
       for (int c = 0; c < p.vertex_count(); ++c)
         vertex_lengths[c].set(p.vertex_weave->curves[c].measure(vertex_arc));
-      count += table.vertex_count * p.vertex_count();
+      for (int v = 0; v < table.vertex_count; ++v) {
+        const float height =
+            0.5f + 0.5f * knotwork_detail::VertexFrame(table, v).axis.y;
+        const int first =
+            numbered.count - (table.vertex_count - v) * ids.vertex_curves;
+        for (int c = 0; c < p.vertex_count(); ++c)
+          identity[count++] =
+              encode(per_loop ? static_cast<float>(first + c) * scale : height);
+      }
     }
 
     /** @param p Prepared geometry.
@@ -1484,10 +1472,11 @@ struct SphereKnotwork {
       const float progress = start + fraction * (end - start);
       const float t_loop = progress >= 1.0f ? 0.0f : progress;
       return {t_loop, t_loop * loops[entry.loop].length,
-              static_cast<float>(index), static_cast<float>(entry.loop)};
+              piece_register(static_cast<float>(index), fraction),
+              identity[entry.loop] * IDENTITY_SCALE};
     }
 
-    /** @param id Stable loop key.
+    /** @param id Loop index.
      * @param curve Shared loop length.
      * @param progress Normalized distance on a closed single-piece curve.
      * @return Ornament strand attributes. */
@@ -1496,8 +1485,9 @@ struct SphereKnotwork {
       if (progress >= 1.0f)
         progress = 0;
       return {progress, progress * curve.length,
-              static_cast<float>(ribbons + id - ribbon_loops),
-              static_cast<float>(id)};
+              piece_register(static_cast<float>(ribbons + id - ribbon_loops),
+                             progress),
+              identity[id] * IDENTITY_SCALE};
     }
   };
 
@@ -1561,7 +1551,8 @@ struct SphereKnotwork {
                static_cast<uint8_t>(KnotworkMaterial::STITCHED) &&
            parameter_in_range(params.border, RIBBON_BORDER) &&
            params.profile <= static_cast<uint8_t>(KnotworkProfile::BEADED) &&
-           params.output <= static_cast<uint8_t>(KnotworkOutput::CELL_GLOW);
+           params.output <= static_cast<uint8_t>(KnotworkOutput::CELL_GLOW) &&
+           params.identity <= static_cast<uint8_t>(KnotworkIdentity::TOPOLOGY);
   }
 
   /** @brief Resolves immutable knotwork controls using caller-owned caches.
@@ -1569,14 +1560,12 @@ struct SphereKnotwork {
    * @param crossings Instance-owned crossing cache.
    * @param solids Instance-owned polyhedron table cache.
    * @param grid_cache Optional Sector-0 segment grid cache.
-   * @param id_cache Optional global strand/topology id cache.
    * @return Prepared knotwork pattern. */
   static Prepared
   prepare(const Params &params, knotwork_detail::FaceWeaveCache &crossings,
           knotwork_detail::PolygonSolidCache &solids,
-          knotwork_detail::SectorGridCache *grid_cache = nullptr,
-          knotwork_detail::StrandIdCache *id_cache = nullptr) {
-    return Prepared(params, crossings, solids, grid_cache, id_cache);
+          knotwork_detail::SectorGridCache *grid_cache = nullptr) {
+    return Prepared(params, crossings, solids, grid_cache);
   }
 
   /** @brief Standalone helper for direct kernel callers without a store.
@@ -1585,9 +1574,7 @@ struct SphereKnotwork {
   static Prepared prepare(const Params &params) {
     static knotwork_detail::FaceWeaveCache standalone_crossings{};
     static knotwork_detail::PolygonSolidCache standalone_solids{};
-    static knotwork_detail::StrandIdCache standalone_ids{};
-    return Prepared(params, standalone_crossings, standalone_solids, nullptr,
-                    &standalone_ids);
+    return Prepared(params, standalone_crossings, standalone_solids);
   }
 
   /// Synthetic strand index for center ornaments.
@@ -1877,7 +1864,6 @@ private:
     const float shadow_limit_sq = prepared.shadow_limit_sq;
     const bool cell_glow = prepared.output == KnotworkOutput::CELL_GLOW;
 
-    float vertex_id = 0.0f;
     int vertex_ribbon = -1;
     NearStrand near[MAX_NEAR];
     Strand attributes[SHADE ? MAX_NEAR : 1];
@@ -1992,14 +1978,6 @@ private:
                 table.corner[table.face_he_offset[face_idx] + corner];
             const VertexFrame basis(table, v);
             const auto local = basis.project(dir);
-            if (prepared.output == KnotworkOutput::STRAND_ID) {
-              const auto &ids = *prepared.strand_ids;
-              vertex_id =
-                  static_cast<float>(ids.id_count - (table.vertex_count - v) *
-                                                        ids.key.vertex_curves);
-            } else {
-              vertex_id = 0.5f + 0.5f * basis.axis.y;
-            }
             for (int c = 0; c < prepared.vertex_count(); ++c) {
               const auto &curve = prepared.vertex_weave->curves[c];
               const auto result = curve.nearest(
@@ -2100,32 +2078,7 @@ private:
       const float scale_i = profile.scale;
       const float outer_i = outer * scale_i;
       float out_val = 0.0f;
-      if (prepared.output == KnotworkOutput::PHASE) {
-        out_val = hs::clamp(near[i].t, 0.0f, 1.0f);
-      } else if (prepared.output == KnotworkOutput::STRAND_ID ||
-                 prepared.output == KnotworkOutput::TOPOLOGY_ID) {
-        const auto &ids = *prepared.strand_ids;
-        const auto &hit = near[i];
-        if (hit.strand == VERTEX_STRAND) {
-          out_val = prepared.output == KnotworkOutput::STRAND_ID
-                        ? (vertex_id + hit.side) * ids.inv_denom
-                        : vertex_id;
-        } else {
-          const uint16_t raw =
-              hit.strand == RING_STRAND
-                  ? (hit.side && prepared.output == KnotworkOutput::STRAND_ID
-                         ? ids.id_count -
-                               table.vertex_count * ids.key.vertex_curves -
-                               table.face_count + face_idx
-                         : ids.ring_ids[face_idx])
-                  : ids.strand_ids[static_cast<size_t>(
-                                       table.face_he_offset[face_idx]) *
-                                       static_cast<size_t>(bands) +
-                                   static_cast<size_t>(hit.strand)];
-          out_val =
-              hs::clamp(static_cast<float>(raw) * ids.inv_denom, 0.0f, 1.0f);
-        }
-      } else if (prepared.output == KnotworkOutput::RIBBONS) {
+      if (prepared.output == KnotworkOutput::RIBBONS) {
         const float inv_outer_i =
             scale_i == 1.0f ? prepared.inv_outer
                             : (outer_i > 1.0e-4f ? 1.0f / outer_i : 0.0f);
@@ -2152,8 +2105,8 @@ private:
           hit = metrics->ribbon(prepared, face_idx, candidate.side,
                                 candidate.band, position);
         }
-        out_val =
-            material(out_val, hit.progress, hit.distance, hit.piece, hit.loop);
+        out_val = material(out_val, hit.progress, hit.distance, hit.piece,
+                           hit.identity);
       }
       return out_val;
     };

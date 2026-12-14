@@ -13,6 +13,25 @@ export const TILING_OPERATOR = 'sample.spherical-tiling.v1';
 export const KNOTWORK_OPERATOR = 'sample.spherical-knotwork.v1';
 const CUBED_SPHERE_OPERATOR = 'project.cubed-sphere.v1';
 
+export const FRAGMENT_COORDINATE_OPERATOR = 'field.transfer.fragment-coordinate.v1';
+
+const FRAGMENT_REFINEMENTS = { curve: ['identity'], 'closed-curve': ['curve', 'identity'], region: ['identity'] };
+
+/** Whether a supplied fragment convention carries every register a reader needs; mirror of `Pullback::supplies`. */
+export function suppliesFragment(supplied, required) {
+  if (!required) return true;
+  if (!supplied) return false;
+  return supplied === required || FRAGMENT_REFINEMENTS[supplied]?.includes(required) === true;
+}
+
+const FRAGMENT_SUPPLY = {
+  [KNOTWORK_OPERATOR]: (value) => value('output') === 'cell-glow' ? null : 'closed-curve',
+  [TILING_OPERATOR]: (value) => value('output') === 'faces' ? 'region' : 'curve',
+  'sample.spherical-cells.v1': (value) => value('output') === 'cells' ? 'region' : 'curve',
+  'sample.spherical-truchet.v1': (value) => value('output') === 'regions' ? 'region' : 'curve',
+};
+const FRAGMENT_READS = { identity: 'identity', progress: 'curve', segment: 'curve', depth: 'region' };
+
 export function supportsExplicitSourceMorph(operator) {
   return operator === FIXED_TESSELLATION_OPERATOR || operator === TILING_OPERATOR;
 }
@@ -108,8 +127,7 @@ export function declarationFromCatalogField(label, field, operator) {
       ].includes(operator) ? 'radian-per-frame'
       : operator === 'sphere.displace.ripple.v2' && fieldId === 'period' ? 'frame'
       : operator === 'sphere.displace.ripple.v2' && fieldId === 'burst-rate' ? 'per-frame'
-      : operator === 'field.transfer.strand-phase.v1' && fieldId === 'speed' ? 'lap-or-radian-per-second'
-      : operator === 'field.transfer.strand-phase.v1' && fieldId === 'repeats' ? 'count'
+      : operator === FRAGMENT_COORDINATE_OPERATOR && fieldId === 'repeats' ? 'count'
       : operator === 'colorize.generated-palette.v4' && fieldId === 'palette-cycle-speed' ? 'ratio'
       : fieldId.endsWith('speed')
         ? ((operator.startsWith('sample.') && ['speed', 'angle-speed'].includes(fieldId))
@@ -547,7 +565,7 @@ const validateChain = (chain, catalog, report, guard) => {
   for (let index = 0; index + 1 < chain.length; ++index) {
     const out = resolved[index];
     const next = resolved[index + 1];
-    if (next?.fragment_input && out?.fragment_output !== next.fragment_input)
+    if (next?.fragment_input && !suppliesFragment(out?.fragment_output, next.fragment_input))
       report('FRAGMENT_MISMATCH', `$.descriptor.chain[${index + 1}]`,
         `"${next.id}" requires ${next.fragment_input} fragments from the preceding operator.`);
     if (!out || !next || next.input === out.output) continue;
@@ -835,7 +853,7 @@ const CURL_VECTOR_COMPONENT_MAX = 4;
 const CURL_INTERVALS = { 'euler-1': 1, 'midpoint-2': 2, 'midpoint-4': 4 };
 
 const admissibleParameters = (operator, value) => {
-  if (operator.id === 'field.transfer.strand-phase.v1') return Number.isInteger(value('repeats'));
+  if (operator.id === FRAGMENT_COORDINATE_OPERATOR) return Number.isInteger(value('repeats'));
   const f = Math.fround;
   if (operator.id === 'sphere.displace.potential.v1') {
     for (let term = 1; term <= 4; ++term) {
@@ -941,16 +959,27 @@ export function validateShaderDocument(document, options = {}) {
     });
   }
   descriptor.chain.forEach((entry, index) => {
-    if (entry?.operator !== KNOTWORK_OPERATOR ||
-        !chainOperators.get(descriptor.chain[index + 1]?.label)?.fragment_input) return;
-    const output = `${entry.label}.output`;
-    const declaration = parameters.get(output);
-    const message = 'Cell glow has no unique strand for this material.';
-    if (declaration?.default === 'cell-glow')
-      report('INADMISSIBLE_PARAMETERS', `$.descriptor.parameters[${descriptor.parameters.indexOf(declaration)}].default`, message);
+    const reader = descriptor.chain[index + 1];
+    const supply = FRAGMENT_SUPPLY[entry?.operator];
+    if (!supply || !chainOperators.get(reader?.label)?.fragment_input) return;
+    if (entry.source_morph)
+      report('INVALID_SOURCE_MORPH', `$.descriptor.chain[${index}].source_morph`,
+        'A source feeding fragments to the following field cannot morph.');
+    const defaultOf = (label, field) => parameters.get(`${label}.${field}`)?.default ??
+      chainOperators.get(label)?.params.find((parameter) => parameter.id === field)?.default;
+    const check = (value, path) => {
+      const required = reader.operator === FRAGMENT_COORDINATE_OPERATOR
+        ? FRAGMENT_READS[value(reader.label, 'read')] : chainOperators.get(reader.label).fragment_input;
+      if (!suppliesFragment(supply((field) => value(entry.label, field)), required))
+        report('INADMISSIBLE_PARAMETERS', path,
+          `${entry.label}: the selected output does not supply the ${reader.label} read.`);
+    };
+    check(defaultOf, '$.descriptor.parameters');
     document.preset_bank.presets.forEach((preset, presetIndex) => {
-      if (preset?.values?.[output] === 'cell-glow')
-        report('INADMISSIBLE_PARAMETERS', `$.preset_bank.presets[${presetIndex}].values.${output}`, message);
+      const values = preset?.values;
+      check((label, field) => values && Object.hasOwn(values, `${label}.${field}`)
+        ? values[`${label}.${field}`] : defaultOf(label, field),
+      `$.preset_bank.presets[${presetIndex}].values`);
     });
   });
   let edgeDistance = false;
@@ -1200,13 +1229,12 @@ export function migrateLegacyShaderDocument(document, catalog) {
     const label = parameter.id.slice(0, separator);
     const id = parameter.id.slice(separator + 1);
     if (id !== 'coverage-mode' && id !== 'axis-lambda' && id !== 'frame' &&
-        id !== 'hemisphere' && id !== 'output' && id !== 'motion' && !LEGACY_KNOTWORK_COUNTS.has(id)) continue;
+        id !== 'hemisphere' && id !== 'output' && !LEGACY_KNOTWORK_COUNTS.has(id)) continue;
     const slot = document.descriptor.chain.find((entry) => entry?.label === label);
     const operator = catalog.operators.find((entry) => entry && entry.id === slot?.operator);
     if (!Array.isArray(operator?.params)) continue;
     const field = operator.params.find((entry) => entry?.id === id);
-    const oldCount = operator.id === KNOTWORK_OPERATOR ? LEGACY_KNOTWORK_COUNTS.get(id)
-      : operator.id === 'field.transfer.strand-phase.v1' && id === 'motion' ? 2 : undefined;
+    const oldCount = operator.id === KNOTWORK_OPERATOR ? LEGACY_KNOTWORK_COUNTS.get(id) : undefined;
     if (oldCount && Array.isArray(field?.values) &&
         field.values.length > oldCount && JSON.stringify(parameter.domain?.values) ===
           JSON.stringify(field.values.slice(0, oldCount)))

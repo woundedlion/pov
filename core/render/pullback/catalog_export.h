@@ -240,10 +240,16 @@ inline void append_catalog_json(std::string &out) {
     out += op.approximate ? "true" : "false";
     out += ",\"edge_distance_available\":";
     out += op.edge_distance_available ? "true" : "false";
-    if (op.fragment_input == FragmentConvention::CLOSED_STRAND)
-      out += ",\"fragment_input\":\"closed-strand\"";
-    if (op.fragment_output == FragmentConvention::CLOSED_STRAND)
-      out += ",\"fragment_output\":\"closed-strand\"";
+    if (op.fragment_input != FragmentConvention::NONE) {
+      out += ",\"fragment_input\":\"";
+      out += fragment_convention_name(op.fragment_input);
+      out += '"';
+    }
+    if (op.fragment_output != FragmentConvention::NONE) {
+      out += ",\"fragment_output\":\"";
+      out += fragment_convention_name(op.fragment_output);
+      out += '"';
+    }
     out += '}';
   }
   out += "]}";

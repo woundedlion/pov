@@ -95,7 +95,7 @@ protected:
                     Resource::KIND == ResourceKind::LENS ||
                     Resource::KIND == ResourceKind::SOURCE ||
                     std::is_same_v<typename Resource::Family,
-                                   Transfer::StrandPhaseParams> ||
+                                   Transfer::FragmentCoordinateParams> ||
                     Resource::KIND == ResourceKind::SURFACE ||
                     Resource::KIND == ResourceKind::COLOR ||
                     Resource::KIND == ResourceKind::MODULATION) {

@@ -176,6 +176,10 @@ public:
     return copy;
   }
 
+  /** @brief Number of built faces.
+   * @return Face count; zero when built without faces. */
+  uint16_t face_count() const { return static_cast<uint16_t>(faces.size()); }
+
   /** @brief Finds the nearest projected face containing a unit direction.
    * @param unit_direction Unit direction in the solid's frame.
    * @return Face ID, or NO_FACE when uncovered or built without faces. */

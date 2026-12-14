@@ -11,8 +11,8 @@
         "operator": "sample.spherical-knotwork.v1"
       },
       {
-        "label": "chase",
-        "operator": "field.transfer.strand-phase.v1"
+        "label": "coordinate",
+        "operator": "field.transfer.fragment-coordinate.v1"
       },
       {
         "label": "colorize",
@@ -20,66 +20,6 @@
       }
     ],
     "parameters": [
-      {
-        "classification": "preset",
-        "default": "source-value",
-        "domain": {
-          "values": [
-            "equal-lap-time",
-            "equal-source-speed",
-            "source-value"
-          ]
-        },
-        "id": "chase.motion",
-        "interpolation": {
-          "kind": "MIXED_ENUM"
-        },
-        "storage": "enum8",
-        "unit": "mode"
-      },
-      {
-        "classification": "preset",
-        "default": 0,
-        "domain": {
-          "maximum": 1,
-          "minimum": 0
-        },
-        "id": "chase.offset",
-        "interpolation": {
-          "kind": "SHORTEST_PERIODIC",
-          "period": 1
-        },
-        "storage": "binary32",
-        "unit": "turn"
-      },
-      {
-        "classification": "preset",
-        "default": 1,
-        "domain": {
-          "maximum": 32,
-          "minimum": 1
-        },
-        "id": "chase.repeats",
-        "interpolation": {
-          "kind": "SNAP"
-        },
-        "storage": "binary32",
-        "unit": "count"
-      },
-      {
-        "classification": "preset",
-        "default": 0,
-        "domain": {
-          "maximum": 4,
-          "minimum": -4
-        },
-        "id": "chase.speed",
-        "interpolation": {
-          "kind": "LINEAR"
-        },
-        "storage": "binary32",
-        "unit": "lap-or-radian-per-second"
-      },
       {
         "classification": "preset",
         "default": 0,
@@ -631,6 +571,54 @@
       },
       {
         "classification": "preset",
+        "default": "identity",
+        "domain": {
+          "values": [
+            "identity",
+            "progress",
+            "segment",
+            "depth"
+          ]
+        },
+        "id": "coordinate.read",
+        "interpolation": {
+          "kind": "MIXED_ENUM"
+        },
+        "storage": "enum8",
+        "unit": "mode"
+      },
+      {
+        "classification": "preset",
+        "default": 1,
+        "domain": {
+          "maximum": 32,
+          "minimum": 1
+        },
+        "id": "coordinate.repeats",
+        "interpolation": {
+          "kind": "SNAP"
+        },
+        "storage": "binary32",
+        "unit": "count"
+      },
+      {
+        "classification": "preset",
+        "default": "equal-count",
+        "domain": {
+          "values": [
+            "equal-count",
+            "equal-length"
+          ]
+        },
+        "id": "coordinate.spacing",
+        "interpolation": {
+          "kind": "MIXED_ENUM"
+        },
+        "storage": "enum8",
+        "unit": "mode"
+      },
+      {
+        "classification": "preset",
         "default": 0,
         "domain": {
           "maximum": 0.05000000074505806,
@@ -712,6 +700,22 @@
           ]
         },
         "id": "sample.curve",
+        "interpolation": {
+          "kind": "MIXED_ENUM"
+        },
+        "storage": "enum8",
+        "unit": "mode"
+      },
+      {
+        "classification": "preset",
+        "default": "strand",
+        "domain": {
+          "values": [
+            "strand",
+            "topology"
+          ]
+        },
+        "id": "sample.identity",
         "interpolation": {
           "kind": "MIXED_ENUM"
         },
@@ -866,13 +870,10 @@
       },
       {
         "classification": "preset",
-        "default": "strand-id",
+        "default": "ribbons",
         "domain": {
           "values": [
             "ribbons",
-            "phase",
-            "strand-id",
-            "topology-id",
             "cell-glow"
           ]
         },
@@ -1086,10 +1087,6 @@
     ],
     "serialization": {
       "fields": [
-        "chase.motion",
-        "chase.offset",
-        "chase.repeats",
-        "chase.speed",
         "colorize.brightness-bottom",
         "colorize.brightness-envelope",
         "colorize.brightness-top",
@@ -1123,11 +1120,15 @@
         "colorize.phase-oscillation-speed",
         "colorize.value-opacity-high",
         "colorize.value-opacity-low",
+        "coordinate.read",
+        "coordinate.repeats",
+        "coordinate.spacing",
         "rotate.spin-speed",
         "rotate.wander",
         "sample.border",
         "sample.center",
         "sample.curve",
+        "sample.identity",
         "sample.line-softness",
         "sample.line-thickness",
         "sample.material",
@@ -1145,7 +1146,7 @@
         "sample.vertex",
         "sample.weave"
       ],
-      "schema_version": 1
+      "schema_version": 2
     }
   },
   "document_id": "knotwork",
@@ -1235,10 +1236,6 @@
         "display_name": "Dodecahedron Baroque",
         "preset_id": "dodeca-baroque",
         "values": {
-          "chase.motion": "equal-lap-time",
-          "chase.offset": 0,
-          "chase.repeats": 1,
-          "chase.speed": 0,
           "colorize.brightness-bottom": 0,
           "colorize.brightness-envelope": "none",
           "colorize.brightness-top": 1,
@@ -1272,11 +1269,15 @@
           "colorize.phase-oscillation-speed": 0.007134502753615379,
           "colorize.value-opacity-high": 1,
           "colorize.value-opacity-low": 1,
+          "coordinate.read": "progress",
+          "coordinate.repeats": 1,
+          "coordinate.spacing": "equal-count",
           "rotate.spin-speed": 0,
           "rotate.wander": 1,
           "sample.border": 0,
           "sample.center": "none",
           "sample.curve": "baroque",
+          "sample.identity": "strand",
           "sample.line-softness": 0.25,
           "sample.line-thickness": 0.06236841902136803,
           "sample.material": "plain",
@@ -1299,10 +1300,6 @@
         "display_name": "Dodecahedron Gothic",
         "preset_id": "dodeca-gothic",
         "values": {
-          "chase.motion": "source-value",
-          "chase.offset": 0,
-          "chase.repeats": 1,
-          "chase.speed": 0,
           "colorize.brightness-bottom": 0,
           "colorize.brightness-envelope": "none",
           "colorize.brightness-top": 1,
@@ -1336,18 +1333,22 @@
           "colorize.phase-oscillation-speed": 0.006900584790855646,
           "colorize.value-opacity-high": 1,
           "colorize.value-opacity-low": 1,
+          "coordinate.read": "segment",
+          "coordinate.repeats": 1,
+          "coordinate.spacing": "equal-count",
           "rotate.spin-speed": 0,
           "rotate.wander": 1,
           "sample.border": 0,
           "sample.center": "auto",
           "sample.curve": "gothic",
+          "sample.identity": "strand",
           "sample.line-softness": 0.25,
           "sample.line-thickness": 0.10999999940395355,
           "sample.material": "plain",
           "sample.middle-curve": "inherit",
           "sample.middle-motif": "inherit",
           "sample.motif": "counter-weave",
-          "sample.output": "phase",
+          "sample.output": "ribbons",
           "sample.ports": "four",
           "sample.profile": "solid",
           "sample.seed": 0,
@@ -1363,10 +1364,6 @@
         "display_name": "Icosahedron Gothic",
         "preset_id": "icosa-gothic",
         "values": {
-          "chase.motion": "source-value",
-          "chase.offset": 0,
-          "chase.repeats": 1,
-          "chase.speed": 0,
           "colorize.brightness-bottom": 0,
           "colorize.brightness-envelope": "none",
           "colorize.brightness-top": 1,
@@ -1400,18 +1397,22 @@
           "colorize.phase-oscillation-speed": 0,
           "colorize.value-opacity-high": 1,
           "colorize.value-opacity-low": 1,
+          "coordinate.read": "identity",
+          "coordinate.repeats": 1,
+          "coordinate.spacing": "equal-count",
           "rotate.spin-speed": 0,
           "rotate.wander": 1,
           "sample.border": 0,
           "sample.center": "auto",
           "sample.curve": "gothic",
+          "sample.identity": "strand",
           "sample.line-softness": 0.25,
           "sample.line-thickness": 0.09061403572559357,
           "sample.material": "plain",
           "sample.middle-curve": "inherit",
           "sample.middle-motif": "inherit",
           "sample.motif": "counter-weave",
-          "sample.output": "strand-id",
+          "sample.output": "ribbons",
           "sample.ports": "four",
           "sample.profile": "solid",
           "sample.seed": 0,
@@ -1427,10 +1428,6 @@
         "display_name": "Icosidodecahedron Gothic",
         "preset_id": "icosidodec-gothic",
         "values": {
-          "chase.motion": "source-value",
-          "chase.offset": 0,
-          "chase.repeats": 1,
-          "chase.speed": 0,
           "colorize.brightness-bottom": 0,
           "colorize.brightness-envelope": "none",
           "colorize.brightness-top": 1,
@@ -1464,18 +1461,22 @@
           "colorize.phase-oscillation-speed": 0.004444444552063942,
           "colorize.value-opacity-high": 1,
           "colorize.value-opacity-low": 1,
+          "coordinate.read": "identity",
+          "coordinate.repeats": 1,
+          "coordinate.spacing": "equal-count",
           "rotate.spin-speed": 0,
           "rotate.wander": 1,
           "sample.border": 0,
           "sample.center": "auto",
           "sample.curve": "gothic",
+          "sample.identity": "strand",
           "sample.line-softness": 0.25,
           "sample.line-thickness": 0.07850877195596695,
           "sample.material": "plain",
           "sample.middle-curve": "inherit",
           "sample.middle-motif": "inherit",
           "sample.motif": "vertex-rings",
-          "sample.output": "strand-id",
+          "sample.output": "ribbons",
           "sample.ports": "four",
           "sample.profile": "solid",
           "sample.seed": 0,
@@ -1491,10 +1492,6 @@
         "display_name": "Truncated Octahedron Girih",
         "preset_id": "truncoct-girih",
         "values": {
-          "chase.motion": "source-value",
-          "chase.offset": 0,
-          "chase.repeats": 1,
-          "chase.speed": 0,
           "colorize.brightness-bottom": 0,
           "colorize.brightness-envelope": "none",
           "colorize.brightness-top": 1,
@@ -1528,18 +1525,22 @@
           "colorize.phase-oscillation-speed": 0,
           "colorize.value-opacity-high": 1,
           "colorize.value-opacity-low": 1,
+          "coordinate.read": "identity",
+          "coordinate.repeats": 1,
+          "coordinate.spacing": "equal-count",
           "rotate.spin-speed": 0,
           "rotate.wander": 1,
           "sample.border": 0,
           "sample.center": "auto",
           "sample.curve": "girih",
+          "sample.identity": "strand",
           "sample.line-softness": 0.25,
           "sample.line-thickness": 0.08657895028591156,
           "sample.material": "plain",
           "sample.middle-curve": "inherit",
           "sample.middle-motif": "inherit",
           "sample.motif": "counter-weave",
-          "sample.output": "strand-id",
+          "sample.output": "ribbons",
           "sample.ports": "four",
           "sample.profile": "solid",
           "sample.seed": 0,
@@ -1555,10 +1556,6 @@
         "display_name": "Truncated Octahedron Islamic",
         "preset_id": "truncoct-islamic",
         "values": {
-          "chase.motion": "source-value",
-          "chase.offset": 0,
-          "chase.repeats": 1,
-          "chase.speed": 0,
           "colorize.brightness-bottom": 0,
           "colorize.brightness-envelope": "none",
           "colorize.brightness-top": 1,
@@ -1592,18 +1589,22 @@
           "colorize.phase-oscillation-speed": 0,
           "colorize.value-opacity-high": 1,
           "colorize.value-opacity-low": 1,
+          "coordinate.read": "identity",
+          "coordinate.repeats": 1,
+          "coordinate.spacing": "equal-count",
           "rotate.spin-speed": 0,
           "rotate.wander": 1,
           "sample.border": 0,
           "sample.center": "auto",
           "sample.curve": "islamic",
+          "sample.identity": "strand",
           "sample.line-softness": 0.25,
           "sample.line-thickness": 0.08657895028591156,
           "sample.material": "plain",
           "sample.middle-curve": "inherit",
           "sample.middle-motif": "inherit",
           "sample.motif": "counter-weave",
-          "sample.output": "strand-id",
+          "sample.output": "ribbons",
           "sample.ports": "four",
           "sample.profile": "solid",
           "sample.seed": 0,

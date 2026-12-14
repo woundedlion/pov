@@ -224,7 +224,7 @@ protected:
       return (std::is_same_v<typename Resource::Family, IsoValueParams> ||
               std::is_same_v<typename Resource::Family, SmoothBandsParams> ||
               std::is_same_v<typename Resource::Family,
-                             Transfer::StrandPhaseParams>)
+                             Transfer::FragmentCoordinateParams>)
                  ? ParameterStage::VALUE_TRANSFER
                  : ParameterStage::COVERAGE;
     else

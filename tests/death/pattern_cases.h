@@ -31,16 +31,6 @@ inline void case_pattern_sphere_knotwork_invalid_motif() {
   (void)Pattern::SphereKnotwork::prepare(params);
 }
 
-/** @brief Spherical knotwork ID outputs require a strand ID cache. */
-inline void case_pattern_sphere_knotwork_missing_id_cache() {
-  Pattern::SphereKnotwork::Params params;
-  params.output = static_cast<uint8_t>(Pattern::KnotworkOutput::STRAND_ID);
-  static Pattern::knotwork_detail::FaceWeaveCache crossings{};
-  static Pattern::knotwork_detail::PolygonSolidCache solids{};
-  Pattern::SphereKnotwork::Prepared prepared;
-  prepared.reset(params, crossings, solids, nullptr, nullptr);
-}
-
 /** @brief Pullback SphericalKnotwork rejects a frame without a source store. */
 inline void case_pattern_sphere_knotwork_missing_source_store() {
   struct Frame {

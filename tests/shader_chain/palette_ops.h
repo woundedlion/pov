@@ -395,19 +395,20 @@ inline void test_shader_chain_palette_mapping_gap() {
   // Real Knotwork crossings preserve the unshadowed lower strand at both core
   // and fringe pixels when the upper strand falls into a transparent gap.
   Pattern::SphereKnotwork::Params knot{};
-  knot.output = static_cast<uint8_t>(Pattern::KnotworkOutput::STRAND_ID);
   knot.solid = static_cast<uint8_t>(Pattern::KnotworkSolid::DODECAHEDRON);
   knot.weave = 1.0f;
   knot.line_thickness = 0.06f;
   knot.line_softness = 0.25f;
   const auto knot_prepared = Pattern::SphereKnotwork::prepare(knot);
+  auto knot_cache = std::make_unique<Pattern::SphereKnotwork::MetricCache>();
+  const auto &knot_metrics = knot_cache->prepare(knot_prepared);
   PB::LayeredFieldSample core_hit{}, fringe_hit{};
   bool found_core = false, found_fringe = false;
   for (int i = 0; i < 8192 && (!found_core || !found_fringe); ++i) {
     const auto v = math::fib_spiral(8192, 0.43f, i);
-    const auto s = Pattern::SphereKnotwork::sample(
-        Pattern::SphereDirection::admit(v), knot_prepared);
-    const auto layered_s = PB::Source::ribbon_layers({v, 0.0f}, s);
+    const auto layered_s = PB::Source::sample_strands(
+        {v, 0.0f}, knot_prepared, &knot_metrics,
+        [](float, const auto &fragment) { return fragment.v3; });
     if (!layered_s.has_underlay())
       continue;
     const float sep = fabsf(layered_s.value - layered_s.under_value());

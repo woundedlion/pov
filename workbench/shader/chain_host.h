@@ -331,7 +331,8 @@ public:
         ++source_index;
       if (source_index == ops.size())
         return ParamSetResult::UNKNOWN_PARAM;
-      if (!Pullback::Interp::supports_source_morph(*ops[source_index].op))
+      if (!Pullback::Interp::supports_source_morph(*ops[source_index].op) ||
+          ops[source_index].stride == 2)
         return ParamSetResult::INADMISSIBLE;
     }
     bool animated = false;
@@ -399,12 +400,6 @@ public:
     if (refusal.result != ParamSetResult::APPLIED) {
       if (refusal.warning != nullptr) {
         refused_name = written_name(writes, refusal.first, refusal.last);
-        const auto &entry = ops[refusal.first];
-        const auto *source = entry.op->runtime.fragments;
-        if (entry.stride == 2 && source->validate(candidates[refusal.first]))
-          for (uint16_t field = 0; field < entry.op->schema_count; ++field)
-            if (std::string_view(entry.op->schema[field].id) == source->control)
-              refused_name = program.param_name(refusal.first, field);
         if (!refused_name &&
             ops[refusal.first].op->runtime.requires_edge_distance)
           for (size_t i = 0; i < refusal.first; ++i)
@@ -959,6 +954,32 @@ private:
     }
   }
 
+  /** @brief Refuses a write that breaks a working source and reader pairing.
+   * @param ops Compiled entries.
+   * @param index Written entry.
+   * @param params_at Candidate parameter block of an entry.
+   * @return Warning, or null when the pairing still holds or never held. */
+  template <typename ParamsAt>
+  const char *
+  pairing_break(std::span<const Pullback::Interp::ChainProgram::ChainOp> ops,
+                size_t index, ParamsAt params_at) const {
+    size_t source = index;
+    if (ops[index].stride != 2) {
+      if (index == 0 || ops[index - 1].stride != 2)
+        return nullptr;
+      source = index - 1;
+    }
+    const auto &producer = *ops[source].op;
+    const auto &reader = *ops[source + 1].op;
+    const char *warning = Pullback::Interp::pairing_refusal(
+        producer, params_at(source), reader, params_at(source + 1));
+    if (warning == nullptr || Pullback::Interp::pairing_refusal(
+                                  producer, program.param_block(source), reader,
+                                  program.param_block(source + 1)) != nullptr)
+      return nullptr;
+    return warning;
+  }
+
   template <typename ParamsAt>
   static const char *admission_refusal(
       std::span<const Pullback::Interp::ChainProgram::ChainOp> ops,
@@ -972,9 +993,6 @@ private:
     }
     if (const char *warning = op.runtime.validate(params))
       return warning;
-    if (ops[index].stride == 2)
-      if (const char *warning = op.runtime.fragments->validate(params))
-        return warning;
     if (op.runtime.requires_edge_distance &&
         op.runtime.requires_edge_distance(params)) {
       bool edge_distance_available = false;
@@ -1213,6 +1231,9 @@ private:
       if (const char *warning =
               admission_refusal(ops, index, params_at(index), params_at))
         return {ParamSetResult::INADMISSIBLE, warning, index, index};
+      if (index < end)
+        if (const char *warning = pairing_break(ops, index, params_at))
+          return {ParamSetResult::INADMISSIBLE, warning, index, index};
       check_downstream |= runtime.edge_distance_available != nullptr;
     }
     const int overflow = Pullback::Interp::plane_bound_overflow(ops, params_at);

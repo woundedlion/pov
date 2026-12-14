@@ -59,6 +59,21 @@ const compile = (source, options = {}) =>
 const validate = (document) =>
   validateShaderDocument(document, { catalog: CATALOG });
 
+/** @returns {Object} The example document re-chained with catalog defaults. */
+const chainDocument = (entries) => {
+  const document = example();
+  document.descriptor.chain = entries;
+  const declarations = entries.flatMap(({ label, operator }) =>
+    CATALOG.operators.find((entry) => entry.id === operator).params
+      .map((field) => declarationFromCatalogField(label, field, operator)))
+    .sort((a, b) => (a.id < b.id ? -1 : 1));
+  document.descriptor.parameters = declarations;
+  document.descriptor.serialization.fields = declarations.map(({ id }) => id);
+  for (const preset of document.preset_bank.presets)
+    preset.values = Object.fromEntries(declarations.map(({ id, default: value }) => [id, value]));
+  return document;
+};
+
 const withAdmissionOperator = (operatorId, index) => {
   const document = example();
   const operator = CATALOG.operators.find((entry) => entry.id === operatorId);
@@ -1419,20 +1434,13 @@ test('periodic interpolation uses the negative half-period tie', () => {
   assert.ok(Math.abs(interpolateValue(phase, 0.9, 0.1, 0.5)) < 1e-6);
 });
 
-test('closed strand example round trips and rejects missing or ambiguous fragments', async () => {
-  const source = await readFile(new URL('../tests/data/knotwork_chase.shader.json', import.meta.url), 'utf8');
+test('curve example round trips and rejects missing or unsupplied fragments', async () => {
+  const source = await readFile(new URL('../tests/data/knotwork_curve.shader.json', import.meta.url), 'utf8');
   const result = compile(source);
   assert.equal(result.status, 'VALID', JSON.stringify(result.diagnostics));
   const restored = compile(exportShaderDocumentJson(result.document));
   assert.equal(restored.descriptor_digest, result.descriptor_digest);
   assert.equal(restored.preset_bank_digest, result.preset_bank_digest);
-
-  const legacy = structuredClone(result.document);
-  const motion = legacy.descriptor.parameters.find(p => p.id === 'chase.motion');
-  motion.domain.values = ['equal-lap-time', 'equal-source-speed'];
-  assert.equal(compile(legacy).descriptor_digest, result.descriptor_digest);
-  motion.domain.values.reverse();
-  assert.equal(compile(legacy).status, 'INVALID');
 
   const interrupted = structuredClone(result.document);
   interrupted.descriptor.chain.splice(2, 0, { label: 'ridge', operator: 'field.transfer.ridge.v2' });
@@ -1441,17 +1449,65 @@ test('closed strand example round trips and rejects missing or ambiguous fragmen
 
   const invalid = structuredClone(result.document);
   const values = invalid.preset_bank.presets[0].values;
+  const unsupplied = ({ code, path }) =>
+    code === 'INADMISSIBLE_PARAMETERS' && path === '$.preset_bank.presets[0].values';
   values['sample.output'] = 'cell-glow';
-  assert.ok(validate(invalid).some(({ code, path }) =>
-    code === 'INADMISSIBLE_PARAMETERS' && path.endsWith('sample.output')));
-  values['sample.output'] = ['loop', 'phase'].join('-');
+  assert.ok(validate(invalid).some(unsupplied));
+  for (const retired of ['phase', 'strand-id', 'topology-id']) {
+    values['sample.output'] = retired;
+    assert.equal(compile(invalid).status, 'INVALID');
+  }
+  values['sample.output'] = 'ribbons';
+  values['coordinate.read'] = 'depth';
+  assert.ok(validate(invalid).some(unsupplied));
+  values['coordinate.read'] = 'progress';
+  values['coordinate.repeats'] = 1.5;
   assert.equal(compile(invalid).status, 'INVALID');
-  values['sample.output'] = 'phase';
-  values['chase.repeats'] = 1.5;
-  assert.equal(compile(invalid).status, 'INVALID');
+
+  const retired = structuredClone(result.document);
+  retired.descriptor.chain[2].operator = ['field.transfer.strand', 'phase.v1'].join('-');
+  assert.equal(compile(retired).status, 'INVALID');
 });
 
-test('Knotwork uses a stationary strand phase under the moving sixth palette', async () => {
+test('every spherical output supplies the convention its geometry carries', () => {
+  for (const [operator, output, curve, region] of [
+    ['sample.spherical-tiling.v1', 'edges', true, false],
+    ['sample.spherical-tiling.v1', 'faces', false, true],
+    ['sample.spherical-cells.v1', 'borders', true, false],
+    ['sample.spherical-cells.v1', 'cells', false, true],
+    ['sample.spherical-truchet.v1', 'ribbons', true, false],
+    ['sample.spherical-truchet.v1', 'regions', false, true],
+  ]) {
+    const document = chainDocument([
+      { label: 'sample', operator },
+      { label: 'coordinate', operator: 'field.transfer.fragment-coordinate.v1' },
+      { label: 'colorize', operator: 'colorize.generated-palette.v4' },
+    ]);
+    const values = document.preset_bank.presets[0].values;
+    values['sample.output'] = output;
+    for (const [read, admitted] of [['identity', true], ['progress', curve], ['segment', curve], ['depth', region]]) {
+      values['coordinate.read'] = read;
+      assert.equal(validate(document).length === 0, admitted, `${operator} ${output} ${read}`);
+    }
+  }
+  const morph = chainDocument([
+    { label: 'sample', operator: 'sample.spherical-tiling.v1', source_morph: true },
+    { label: 'coordinate', operator: 'field.transfer.fragment-coordinate.v1' },
+    { label: 'colorize', operator: 'colorize.generated-palette.v4' },
+  ]);
+  assert.ok(validate(morph).some(({ code }) => code === 'INVALID_SOURCE_MORPH'));
+  for (const [operator, retired] of [['sample.spherical-cells.v1', 'centers'],
+    ['sample.spherical-cells.v1', 'cell-value'], ['sample.spherical-truchet.v1', 'phase']]) {
+    const document = chainDocument([
+      { label: 'sample', operator },
+      { label: 'colorize', operator: 'colorize.generated-palette.v4' },
+    ]);
+    document.preset_bank.presets[0].values['sample.output'] = retired;
+    assert.equal(compile(JSON.stringify(document)).status, 'INVALID', retired);
+  }
+});
+
+test('Knotwork reads curve registers under a stationary or drifting palette', async () => {
   const source = await readFile(new URL('../patterns/knotwork.shader.json', import.meta.url), 'utf8');
   const compiled = compile(source);
   assert.equal(compiled.status, 'VALID', JSON.stringify(compiled.diagnostics));
@@ -1459,15 +1515,18 @@ test('Knotwork uses a stationary strand phase under the moving sixth palette', a
   const order = bank.choreography.generated_order;
   const values = order.map(id => bank.presets.find(preset => preset.preset_id === id).values);
   assert.equal(order[5], 'dodeca-baroque');
-  for (const [index, value] of values.slice(0, 5).entries()) {
-    assert.equal(value['chase.motion'], 'source-value');
-    assert.equal(value['sample.output'], index === 2 ? 'phase' : 'strand-id');
-    assert.equal(value['colorize.palette-cycle-speed'], index === 2 ? 16 : 1);
+  const reads = ['identity', 'identity', 'segment', 'identity', 'identity', 'progress'];
+  for (const [index, value] of values.entries()) {
+    assert.equal(value['sample.output'], 'ribbons');
+    assert.equal(value['sample.identity'], 'strand');
+    assert.equal(value['coordinate.read'], reads[index]);
+    assert.equal(value['coordinate.spacing'], 'equal-count');
+    assert.equal(value['coordinate.repeats'], 1);
   }
+  for (const [index, value] of values.slice(0, 5).entries())
+    assert.equal(value['colorize.palette-cycle-speed'], index === 2 ? 16 : 1);
   assert.equal(values[2]['sample.solid'], 'dodecahedron');
   assert.equal(values[2]['sample.motif'], 'counter-weave');
-  assert.equal(values[5]['chase.motion'], 'equal-lap-time');
-  assert.equal(values[5]['chase.speed'], 0);
   assert.equal(values[5]['colorize.phase-motion'], 'continuous');
   assert.equal(values[5]['colorize.palette-name'], 'lavender-lake');
   assert.equal(values[5]['colorize.phase-oscillation-speed'], Math.fround(0.0071345028));
