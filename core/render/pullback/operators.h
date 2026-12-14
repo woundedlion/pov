@@ -117,6 +117,10 @@ using Color::PalettePhaseMotion;
 struct GeneratedPaletteParams : Color::ColorControls, PaletteSelection {
   /// Catalog identifiers for mapping phase motion modes.
   static constexpr auto &PHASE_MOTION_IDS = Color::PHASE_MOTION_IDS;
+  /// Catalog identifiers for mapping gap modes.
+  static constexpr auto &GAP_MODE_IDS = Color::GAP_MODE_IDS;
+  /// Catalog identifiers for mapping gap edge profiles.
+  static constexpr auto &GAP_PROFILE_IDS = Color::GAP_PROFILE_IDS;
 
   uint8_t palette_mode =
       static_cast<uint8_t>(PaletteMode::TRIADIC); ///< Palette harmony.
@@ -126,6 +130,11 @@ struct GeneratedPaletteParams : Color::ColorControls, PaletteSelection {
       static_cast<uint8_t>(EnvelopeMode::NONE); ///< Brightness shape.
   uint8_t phase_motion = static_cast<uint8_t>(PalettePhaseMotion::SINE);
   ///< Motion of the mapping phase.
+  uint8_t mapping_gap_mode =
+      static_cast<uint8_t>(Color::PaletteGapMode::FIT); ///< Fit vs mask mode.
+  uint8_t mapping_gap_profile =
+      static_cast<uint8_t>(Color::PaletteGapProfile::SYMMETRIC);
+  ///< Edge fade profile inside each lit run.
   static constexpr auto FIELDS = [] {
     auto fields = concat_fields<GeneratedPaletteParams>(
         Color::ColorControls::FIELDS,
@@ -172,6 +181,13 @@ struct GeneratedPaletteParams : Color::ColorControls, PaletteSelection {
       TopologyField<GeneratedPaletteParams>{
           "phase-motion", &GeneratedPaletteParams::phase_motion,
           PHASE_MOTION_IDS, static_cast<uint8_t>(PalettePhaseMotion::SINE)},
+      TopologyField<GeneratedPaletteParams>{
+          "mapping-gap-mode", &GeneratedPaletteParams::mapping_gap_mode,
+          GAP_MODE_IDS, static_cast<uint8_t>(Color::PaletteGapMode::FIT)},
+      TopologyField<GeneratedPaletteParams>{
+          "mapping-gap-profile", &GeneratedPaletteParams::mapping_gap_profile,
+          GAP_PROFILE_IDS,
+          static_cast<uint8_t>(Color::PaletteGapProfile::SYMMETRIC)},
   }; ///< Structural controls.
 
   PreviewEnumWeights<std::size(PALETTE_MAPPING_IDS)> mapping_blend;
@@ -262,6 +278,8 @@ prepare_generated_palette(const FrameContext &ctx,
           {ctx.hue_rotation_lut, ctx.hue_rotation_lut != nullptr, nullptr,
            ctx.hue_rotation_gamut},
           static_cast<EnvelopeMode>(params.envelope_mode),
+          static_cast<Color::PaletteGapMode>(params.mapping_gap_mode),
+          static_cast<Color::PaletteGapProfile>(params.mapping_gap_profile),
           params.brightness_bottom,
           params.brightness_top,
           params.opacity_low,

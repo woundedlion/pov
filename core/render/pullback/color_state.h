@@ -28,12 +28,16 @@ struct GeneratedPaletteState {
   const BakedPalette *palette;     ///< Base palette.
   HueRotationLutView hue_rotation; ///< Optional base-palette hue table.
   BrightnessEnvelope brightness_envelope =
-      BrightnessEnvelope::NONE;   ///< Gain shape.
-  float brightness_bottom = 0.0f; ///< Low gain.
-  float brightness_top = 1.0f;    ///< High gain.
-  float opacity_low = 1.0f;       ///< Alpha at value zero.
-  float opacity_high = 1.0f;      ///< Alpha at value one.
-  float mapping_gap = 0.0f;       ///< Transparent gap length in run widths.
+      BrightnessEnvelope::NONE; ///< Gain shape.
+  PaletteGapMode mapping_gap_mode =
+      PaletteGapMode::FIT; ///< Fit vs mask gap mode.
+  PaletteGapProfile mapping_gap_profile =
+      PaletteGapProfile::SYMMETRIC; ///< Gap fade edge profile.
+  float brightness_bottom = 0.0f;   ///< Low gain.
+  float brightness_top = 1.0f;      ///< High gain.
+  float opacity_low = 1.0f;         ///< Alpha at value zero.
+  float opacity_high = 1.0f;        ///< Alpha at value one.
+  float mapping_gap = 0.0f;         ///< Transparent gap length in run widths.
 };
 /** @brief Gets the active hue-rotation table.
  * @param state Prepared palette endpoint.
@@ -119,7 +123,8 @@ HS_HOT_INLINE inline PaletteMappingSample
 palette_mapping(const FieldSample &sample, const GeneratedPaletteState &state) {
   return palette_mapping_sample(sample.value, state.mapping,
                                 state.mapping_frequency, state.mapping_offset,
-                                state.mapping_gap);
+                                state.mapping_gap, state.mapping_gap_mode,
+                                state.mapping_gap_profile);
 }
 /** @brief Resolves palette opacity at the sampled field value.
  * @param sample Sampled field and coverage.
@@ -129,7 +134,8 @@ HS_HOT_INLINE inline float palette_opacity(const FieldSample &sample,
                                            const GeneratedPaletteState &state) {
   return palette_base_opacity(sample, state) *
          palette_mapping_gap_alpha(sample.value, state.mapping_frequency,
-                                   state.mapping_offset, state.mapping_gap);
+                                   state.mapping_offset, state.mapping_gap,
+                                   state.mapping_gap_profile);
 }
 /** @brief Maps a sampled field value onto the palette coordinate.
  * @param sample Sampled field.
@@ -222,9 +228,9 @@ apply_generated_palette_layered(const LayeredFieldSample &sample,
   const float uc = sample.under_coverage();
   const float eff_trans =
       1.0f - top_palette_alpha * (1.0f - sample.under_transmission());
-  const auto under_map =
-      palette_mapping_sample(uv, state.mapping, state.mapping_frequency,
-                             state.mapping_offset, state.mapping_gap);
+  const auto under_map = palette_mapping_sample(
+      uv, state.mapping, state.mapping_frequency, state.mapping_offset,
+      state.mapping_gap, state.mapping_gap_mode, state.mapping_gap_profile);
   const float under_o = uc * eff_trans *
                         hs::lerp(state.opacity_low, state.opacity_high, uv) *
                         under_map.alpha;

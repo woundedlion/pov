@@ -172,7 +172,10 @@ inline bool valid_palette_mapping(Color::PaletteMapping mapping) {
  * @return True when every field and the mapping enumerator are valid.
  */
 inline bool valid(const ColorParams &p) {
-  return Pullback::Fields::valid(p) && valid_palette_mapping(p.palette_mapping);
+  return Pullback::Fields::valid(p) &&
+         valid_palette_mapping(p.palette_mapping) &&
+         p.mapping_gap_mode < std::size(Color::GAP_MODE_IDS) &&
+         p.mapping_gap_profile < std::size(Color::GAP_PROFILE_IDS);
 }
 
 /** @brief Validates authored source controls and selectors.
@@ -180,6 +183,8 @@ inline bool valid(const ColorParams &p) {
  * @return Whether all controls and selector ordinals are valid. */
 inline bool valid(const Color::AuthoredColorParams &p) {
   return Fields::valid(p) && valid_palette_mapping(p.palette_mapping) &&
+         p.mapping_gap_mode < std::size(Color::GAP_MODE_IDS) &&
+         p.mapping_gap_profile < std::size(Color::GAP_PROFILE_IDS) &&
          p.palette_type <=
              static_cast<uint8_t>(AuthoredPaletteType::MUTATING) &&
          p.phase_motion < std::size(Color::PHASE_MOTION_IDS) &&

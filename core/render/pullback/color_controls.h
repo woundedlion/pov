@@ -47,6 +47,28 @@ inline constexpr const char *PHASE_MOTION_IDS[] = {"sine", "triangle",
 static_assert(std::size(PHASE_MOTION_IDS) ==
               static_cast<size_t>(PalettePhaseMotion::CONTINUOUS) + 1);
 
+/** @brief How a transparent mapping gap interacts with the palette curve. */
+enum class PaletteGapMode : uint8_t {
+  FIT = 0,  ///< Fit the full palette into each lit run.
+  MASK = 1, ///< Keep the palette uncompressed and mask alpha over the gap.
+};
+/// Wire ids of palette gap modes, by `PaletteGapMode` value.
+inline constexpr const char *GAP_MODE_IDS[] = {"fit", "mask"};
+static_assert(std::size(GAP_MODE_IDS) ==
+              static_cast<size_t>(PaletteGapMode::MASK) + 1);
+
+/** @brief Alpha fade envelope inside each lit run when mapping gap > 0. */
+enum class PaletteGapProfile : uint8_t {
+  SYMMETRIC = 0, ///< Equal 15% quintic fade on both ends.
+  COMET = 1,     ///< Crisp 5% leading head and long 55% trailing fade.
+  PULSE = 2,     ///< Full 50%/50% smooth bell fade with no flat plateau.
+};
+/// Wire ids of palette gap edge profiles, by `PaletteGapProfile` value.
+inline constexpr const char *GAP_PROFILE_IDS[] = {"symmetric", "comet",
+                                                  "pulse"};
+static_assert(std::size(GAP_PROFILE_IDS) ==
+              static_cast<size_t>(PaletteGapProfile::PULSE) + 1);
+
 /** @brief Applies the palette clock to a mapping offset.
  * @param phase Base mapping phase.
  * @param depth Oscillation amplitude.
@@ -103,6 +125,8 @@ struct ColorControls {
   static constexpr float MAX_PALETTE_CYCLE_SPEED = 16.0f;
   /// Upper limit of the transparent gap length in palette-run units.
   static constexpr float MAX_MAPPING_GAP = 8.0f;
+  /// Lower limit of the palette repeat frequency.
+  static constexpr float MIN_MAPPING_FREQUENCY = 0.125f;
 
   float palette_chroma =
       PALETTE_DEFAULT_CHROMA; /**< Chroma the generated palettes are baked
@@ -132,9 +156,9 @@ struct ColorControls {
       Field<ColorControls>{"palette-cycle-speed",
                            &ColorControls::palette_cycle_speed, nullptr, 0.0f,
                            MAX_PALETTE_CYCLE_SPEED, FieldCurve::LERP},
-      Field<ColorControls>{"mapping-frequency",
-                           &ColorControls::mapping_frequency, nullptr, 1.0f,
-                           32.0f, FieldCurve::LOG_POSITIVE},
+      Field<ColorControls>{
+          "mapping-frequency", &ColorControls::mapping_frequency, nullptr,
+          MIN_MAPPING_FREQUENCY, 32.0f, FieldCurve::LOG_POSITIVE},
       Field<ColorControls>{"mapping-phase", &ColorControls::mapping_phase,
                            nullptr, -1.0f, 1.0f, FieldCurve::LERP},
       Field<ColorControls>{"mapping-gap", &ColorControls::mapping_gap, nullptr,
@@ -182,7 +206,13 @@ static_assert(field_defaults_in_range<ColorControls>());
 /** @brief Composed-effect controls with a snapped palette mapping curve. */
 struct ColorParams : ColorControls {
   PaletteMapping palette_mapping = PaletteMapping::LINEAR; ///< Mapping curve.
-  /// The ColorControls fields; `palette_mapping` has no field entry.
+  /// How mapping-gap interacts with the palette curve (`PaletteGapMode`).
+  uint8_t mapping_gap_mode = static_cast<uint8_t>(PaletteGapMode::FIT);
+  /// Alpha fade profile inside each lit run (`PaletteGapProfile`).
+  uint8_t mapping_gap_profile =
+      static_cast<uint8_t>(PaletteGapProfile::SYMMETRIC);
+  /// The ColorControls fields; `palette_mapping`, `mapping_gap_mode` and
+  /// `mapping_gap_profile` have no field entry.
   static constexpr auto FIELDS = concat_fields<ColorParams>(
       ColorControls::FIELDS, std::array<Field<ColorParams>, 0>{});
   /** @brief Copies the controls both palette endpoints read from the sampled
@@ -191,6 +221,8 @@ struct ColorParams : ColorControls {
   constexpr void assign_column_controls(const ColorParams &column) {
     ColorControls::assign_column_controls(column);
     palette_mapping = column.palette_mapping;
+    mapping_gap_mode = column.mapping_gap_mode;
+    mapping_gap_profile = column.mapping_gap_profile;
   }
   constexpr bool operator==(const ColorParams &) const = default;
 };
@@ -486,13 +518,29 @@ palette_mapping_coordinate(float value, const PaletteMappingWeights &weights,
  * @brief Evaluates the smooth alpha fade inside a gapped palette run.
  * @param u Normalized position within the lit run, in [0, 1].
  * @param gap Positive gap length in palette runs.
+ * @param profile Fade envelope shape (`SYMMETRIC`, `COMET`, or `PULSE`).
  * @return Alpha multiplier in [0, 1], fading smoothly to 0 at both ends.
  */
-__attribute__((always_inline)) inline float palette_gap_edge_alpha(float u,
-                                                                   float gap) {
-  const float edge = fminf(u, 1.0f - u);
-  const float fade = fminf(gap, MAPPING_GAP_EDGE_FADE);
-  return edge < fade ? math::quintic_kernel(edge / fade) : 1.0f;
+__attribute__((always_inline)) inline float palette_gap_edge_alpha(
+    float u, float gap,
+    PaletteGapProfile profile = PaletteGapProfile::SYMMETRIC) {
+  const float ramp =
+      fminf(gap, MAPPING_GAP_EDGE_FADE) * (1.0f / MAPPING_GAP_EDGE_FADE);
+  float fade_in = MAPPING_GAP_EDGE_FADE * ramp;
+  float fade_out = fade_in;
+  if (profile == PaletteGapProfile::COMET) {
+    fade_in = 0.05f * ramp;
+    fade_out = 0.55f * ramp;
+  } else if (profile == PaletteGapProfile::PULSE) {
+    fade_in = 0.5f * ramp;
+    fade_out = 0.5f * ramp;
+  }
+  if (u < fade_in)
+    return math::quintic_kernel(u / fade_in);
+  const float tail = 1.0f - u;
+  if (tail < fade_out)
+    return math::quintic_kernel(tail / fade_out);
+  return 1.0f;
 }
 
 /**
@@ -504,12 +552,16 @@ __attribute__((always_inline)) inline float palette_gap_edge_alpha(float u,
  * @param frequency Palette-plus-gap cycles across the unit value range.
  * @param offset Phase offset, in cycles.
  * @param gap Transparent gap length relative to one lit run, in [0, 8].
+ * @param mode Whether the palette fits the lit run or stays uncompressed.
+ * @param profile Edge fade profile inside each lit run.
  * @return Palette coordinate and gap alpha multiplier.
  */
 template <typename Mapping>
 __attribute__((always_inline)) inline PaletteMappingSample
-palette_mapping_sample(float value, const Mapping &mapping, float frequency,
-                       float offset, float gap) {
+palette_mapping_sample(
+    float value, const Mapping &mapping, float frequency, float offset,
+    float gap, PaletteGapMode mode = PaletteGapMode::FIT,
+    PaletteGapProfile profile = PaletteGapProfile::SYMMETRIC) {
   if (gap <= 0.0f)
     return {palette_mapping_coordinate(value, mapping, frequency, offset),
             1.0f};
@@ -518,8 +570,9 @@ palette_mapping_sample(float value, const Mapping &mapping, float frequency,
   const float pos = cycle_phase * (1.0f + gap);
   if (pos >= 1.0f)
     return {0.0f, 0.0f};
-  return {palette_mapping_curve(pos, mapping),
-          palette_gap_edge_alpha(pos, gap)};
+  const float coord_phase = mode == PaletteGapMode::MASK ? cycle_phase : pos;
+  return {palette_mapping_curve(coord_phase, mapping),
+          palette_gap_edge_alpha(pos, gap, profile)};
 }
 
 /**
@@ -528,11 +581,12 @@ palette_mapping_sample(float value, const Mapping &mapping, float frequency,
  * @param frequency Palette-plus-gap cycles across the unit value range.
  * @param offset Phase offset, in cycles.
  * @param gap Transparent gap length relative to one lit run, in [0, 8].
+ * @param profile Edge fade profile inside each lit run.
  * @return Gap alpha multiplier in [0, 1]; 1 when `gap <= 0`.
  */
-__attribute__((always_inline)) inline float
-palette_mapping_gap_alpha(float value, float frequency, float offset,
-                          float gap) {
+__attribute__((always_inline)) inline float palette_mapping_gap_alpha(
+    float value, float frequency, float offset, float gap,
+    PaletteGapProfile profile = PaletteGapProfile::SYMMETRIC) {
   if (gap <= 0.0f)
     return 1.0f;
   const float cycle_phase =
@@ -540,7 +594,7 @@ palette_mapping_gap_alpha(float value, float frequency, float offset,
   const float pos = cycle_phase * (1.0f + gap);
   if (pos >= 1.0f)
     return 0.0f;
-  return palette_gap_edge_alpha(pos, gap);
+  return palette_gap_edge_alpha(pos, gap, profile);
 }
 
 /**

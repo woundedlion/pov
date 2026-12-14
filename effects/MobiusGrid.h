@@ -77,7 +77,7 @@ public:
   /// Canonical machine ID; equals the shader document's effect_id.
   static constexpr std::string_view EFFECT_ID = EFFECT_IDENTITY.machine_id;
   /// SHA-256 hex of the shader document's parameter descriptor.
-  static constexpr std::string_view DESCRIPTOR_DIGEST = "c3b396548a63283d6739c939c0f5c522237e72ce0416ec3b12456c32dc69596f";
+  static constexpr std::string_view DESCRIPTOR_DIGEST = "9b6d1f9a947da5442589df835c0e34bf042e9efdd913e577a2364b68fb447dd5";
   /// SHA-256 hex of the shader document's preset bank.
   static constexpr std::string_view PRESET_BANK_DIGEST = "6d334df29c4942c995486e95c11a1ecea007e2fb6efc2c6c0d15602e148cde6e";
   /// Preset identities, indexed by preset number.
@@ -90,7 +90,7 @@ public:
   // clang-format on
   // End generated identity.
   /// Params layout version; snapshots tagged with another are rejected.
-  static constexpr uint32_t PARAMETER_SCHEMA_VERSION = 7;
+  static constexpr uint32_t PARAMETER_SCHEMA_VERSION = 8;
   /// Frames per circular lens warp cycle.
   static constexpr int LENS_PERIOD_FRAMES = 160;
   /// Horizontal phase generator multiplier for the lens.

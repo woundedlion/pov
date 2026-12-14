@@ -1253,7 +1253,8 @@ export function migrateLegacyShaderDocument(document, catalog) {
     const label = parameter.id.slice(0, separator);
     const id = parameter.id.slice(separator + 1);
     if (id !== 'coverage-mode' && id !== 'axis-lambda' && id !== 'frame' &&
-        id !== 'hemisphere' && id !== 'output' && !LEGACY_KNOTWORK_COUNTS.has(id)) continue;
+        id !== 'hemisphere' && id !== 'output' && id !== 'mapping-frequency' &&
+        !LEGACY_KNOTWORK_COUNTS.has(id)) continue;
     const slot = document.descriptor.chain.find((entry) => entry?.label === label);
     const operator = catalog.operators.find((entry) => entry && entry.id === slot?.operator);
     if (!Array.isArray(operator?.params)) continue;
@@ -1289,6 +1290,11 @@ export function migrateLegacyShaderDocument(document, catalog) {
       const { interpolation } = declarationFromCatalogField(label, field, operator.id);
       updates.push({ index, interpolation: { ...parameter.interpolation, ...interpolation } });
     }
+    if (id === 'mapping-frequency' && operator?.id === 'colorize.generated-palette.v4' &&
+        Math.fround(parameter.domain?.minimum) === 1 &&
+        Math.fround(parameter.domain?.maximum) === 32 &&
+        Math.fround(field?.min) === 0.125 && Math.fround(field?.max) === 32)
+      updates.push({ index, domain: { ...parameter.domain, minimum: field.min } });
   }
   if (!updates.length) return document;
   const result = structuredClone(document);
@@ -1684,6 +1690,8 @@ const LIVE_SURFACE_OPERATORS = new Set(['sphere.displace.symmetric.v2', 'sphere.
 export function hasLiveComposedTopology(slot, field, catalog, { authoredTopology = false, authoredPalette = false, hasAuthoredAffine } = {}) {
   if (field === LIVE_TOPOLOGY_FIELD || slot.operator === 'color.modulate.v1') return true;
   if (slot.operator === 'colorize.generated-palette.v4' && field === 'phase-motion') return authoredPalette;
+  if (slot.operator === 'colorize.generated-palette.v4' &&
+      (field === 'mapping-gap-mode' || field === 'mapping-gap-profile')) return true;
   if (slot.operator === 'warp.affine.v4' && field === 'path-length') return hasAuthoredAffine?.(slot) ?? false;
   if (slot.operator === PLANAR_SOURCE_OPERATOR)
     return ['source', 'spiral-coordinate-system'].includes(field);

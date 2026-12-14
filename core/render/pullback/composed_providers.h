@@ -1086,6 +1086,22 @@ struct ColorProvider {
   HS_HOT_INLINE static float mapping_gap(const FrameState &frame) {
     return frame.params.template get<"color">().mapping_gap;
   }
+  /** @brief Palette mapping gap mode.
+   *  @param frame Current frame.
+   *  @return Selected gap mode (`FIT` or `MASK`). */
+  HS_HOT_INLINE static Color::PaletteGapMode
+  mapping_gap_mode(const FrameState &frame) {
+    return static_cast<Color::PaletteGapMode>(
+        frame.params.template get<"color">().mapping_gap_mode);
+  }
+  /** @brief Palette mapping gap edge fade profile.
+   *  @param frame Current frame.
+   *  @return Selected gap edge profile (`SYMMETRIC`, `COMET`, or `PULSE`). */
+  HS_HOT_INLINE static Color::PaletteGapProfile
+  mapping_gap_profile(const FrameState &frame) {
+    return static_cast<Color::PaletteGapProfile>(
+        frame.params.template get<"color">().mapping_gap_profile);
+  }
   /** @brief Mapping-phase oscillation depth.
    *  @param frame Current frame.
    *  @return The color family's `phase_oscillation_depth`. */

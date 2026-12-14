@@ -220,6 +220,12 @@ template <typename State> struct GeneratedPalette : ApproximationDefaults {
     float gap = 0.0f;
     if constexpr (requires { State::mapping_gap(frame); })
       gap = State::mapping_gap(frame);
+    PaletteGapMode gap_mode = PaletteGapMode::FIT;
+    if constexpr (requires { State::mapping_gap_mode(frame); })
+      gap_mode = State::mapping_gap_mode(frame);
+    PaletteGapProfile gap_profile = PaletteGapProfile::SYMMETRIC;
+    if constexpr (requires { State::mapping_gap_profile(frame); })
+      gap_profile = State::mapping_gap_profile(frame);
     GeneratedPaletteState current{
         State::mapping_weights(frame),
         State::mapping_frequency(frame),
@@ -229,6 +235,8 @@ template <typename State> struct GeneratedPalette : ApproximationDefaults {
         &State::palette(frame),
         State::hue_rotation(frame),
         State::brightness_envelope(frame),
+        gap_mode,
+        gap_profile,
         State::brightness_bottom(frame),
         State::brightness_top(frame),
         State::opacity_low(frame),

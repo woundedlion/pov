@@ -83,7 +83,7 @@ public:
   /// Canonical machine ID; equals the shader document's effect_id.
   static constexpr std::string_view EFFECT_ID = EFFECT_IDENTITY.machine_id;
   /// SHA-256 hex of the shader document's parameter descriptor.
-  static constexpr std::string_view DESCRIPTOR_DIGEST = "b221dcd4673803e05a78158c2663626a3c28a7d5f56f636eff12d75bfe1e2e3d";
+  static constexpr std::string_view DESCRIPTOR_DIGEST = "400f0c41790c1fbeaeaf64a28926a651540f6895a3de6db6d0cc7f8f3bc8148e";
   /// SHA-256 hex of the shader document's preset bank.
   static constexpr std::string_view PRESET_BANK_DIGEST = "4e9b5835e8c4187fd7ee8b4c4b7f6696fa6a82513ff0911490deadf3993dee0a";
   /// Preset identities, indexed by preset number.
@@ -96,7 +96,7 @@ public:
   // clang-format on
   // End generated identity.
   /// Params layout version; snapshots tagged with another are rejected.
-  static constexpr uint32_t PARAMETER_SCHEMA_VERSION = 7;
+  static constexpr uint32_t PARAMETER_SCHEMA_VERSION = 8;
 
   /**
    * @brief Shades one pixel through the render pipeline.

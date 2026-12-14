@@ -325,6 +325,54 @@ inline void test_palette_mapping_gap() {
   const auto tiny_edge =
       palette_mapping_sample(0.01f / 1.02f, LINEAR, 1.0f, 0.0f, 0.02f);
   HS_EXPECT_NEAR(tiny_edge.alpha, math::quintic_kernel(0.5f), 1e-5f);
+
+  // Mask mode preserves uncompressed cycle coordinates while applying gap alpha.
+  const auto mask_mid = palette_mapping_sample(0.25f, LINEAR, 1.0f, 0.0f, GAP,
+                                               PaletteGapMode::MASK);
+  HS_EXPECT_NEAR(mask_mid.coordinate, 0.25f, 1e-6f);
+  HS_EXPECT_EQ(mask_mid.alpha, 1.0f);
+  const auto mask_gap = palette_mapping_sample(0.75f, LINEAR, 1.0f, 0.0f, GAP,
+                                               PaletteGapMode::MASK);
+  HS_EXPECT_EQ(mask_gap.alpha, 0.0f);
+
+  // Comet profile has a 5% leading fade and a 55% trailing fade.
+  const auto comet_head =
+      palette_mapping_sample(0.0125f, LINEAR, 1.0f, 0.0f, GAP,
+                             PaletteGapMode::FIT, PaletteGapProfile::COMET);
+  HS_EXPECT_NEAR(comet_head.alpha, math::quintic_kernel(0.5f), 1e-6f);
+  const auto comet_body =
+      palette_mapping_sample(0.15f, LINEAR, 1.0f, 0.0f, GAP,
+                             PaletteGapMode::FIT, PaletteGapProfile::COMET);
+  HS_EXPECT_EQ(comet_body.alpha, 1.0f);
+  const auto comet_tail =
+      palette_mapping_sample(0.3625f, LINEAR, 1.0f, 0.0f, GAP,
+                             PaletteGapMode::FIT, PaletteGapProfile::COMET);
+  HS_EXPECT_NEAR(comet_tail.alpha, math::quintic_kernel(0.5f), 1e-6f);
+
+  // Pulse profile ramps smoothly 0 -> 1 -> 0 peaking at the run midpoint.
+  const auto pulse_rise =
+      palette_mapping_sample(0.125f, LINEAR, 1.0f, 0.0f, GAP,
+                             PaletteGapMode::FIT, PaletteGapProfile::PULSE);
+  HS_EXPECT_NEAR(pulse_rise.alpha, math::quintic_kernel(0.5f), 1e-6f);
+  const auto pulse_peak =
+      palette_mapping_sample(0.25f, LINEAR, 1.0f, 0.0f, GAP,
+                             PaletteGapMode::FIT, PaletteGapProfile::PULSE);
+  HS_EXPECT_EQ(pulse_peak.alpha, 1.0f);
+  const auto pulse_fall =
+      palette_mapping_sample(0.375f, LINEAR, 1.0f, 0.0f, GAP,
+                             PaletteGapMode::FIT, PaletteGapProfile::PULSE);
+  HS_EXPECT_NEAR(pulse_fall.alpha, math::quintic_kernel(0.5f), 1e-6f);
+
+  // Fractional repeats below 1 stretch a full gradient + gap across open fields.
+  const auto stretched =
+      palette_mapping_sample(0.5f, LINEAR, 0.5f, 0.0f, GAP, PaletteGapMode::FIT,
+                             PaletteGapProfile::SYMMETRIC);
+  HS_EXPECT_NEAR(stretched.coordinate, 0.5f, 1e-6f);
+  HS_EXPECT_EQ(stretched.alpha, 1.0f);
+  const auto min_freq = palette_mapping_sample(
+      0.5f, LINEAR, ColorControls::MIN_MAPPING_FREQUENCY, 0.0f, 0.0f);
+  HS_EXPECT_NEAR(min_freq.coordinate, 0.0625f, 1e-6f);
+  HS_EXPECT_EQ(min_freq.alpha, 1.0f);
 }
 
 /** @brief Every composed effect defaults to blanking displayed columns. */

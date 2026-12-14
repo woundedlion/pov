@@ -344,8 +344,11 @@ inline void visit_untabled_members(Visit &&visit, const Family &family,
   const auto member = [&](std::string_view name, auto pointer) {
     visit(name, family.*pointer, others.*pointer...);
   };
-  if constexpr (std::is_base_of_v<Pullback::ColorParams, Family>)
+  if constexpr (std::is_base_of_v<Pullback::ColorParams, Family>) {
     member("palette-mapping", &Family::palette_mapping);
+    member("mapping-gap-mode", &Family::mapping_gap_mode);
+    member("mapping-gap-profile", &Family::mapping_gap_profile);
+  }
   if constexpr (std::is_same_v<Family, Pullback::Color::AuthoredColorParams>) {
     member("phase-motion", &Family::phase_motion);
     member("palette-mode", &Family::palette_mode);

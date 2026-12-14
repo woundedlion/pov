@@ -369,6 +369,34 @@ inline void test_shader_chain_palette_mapping_gap() {
       PB::LayeredFieldSample(0.75f, 1.0f, math::X_AXIS, 0.0f));
   HS_EXPECT_EQ(gap.alpha, 0.0f);
 
+  // Mask mode keeps uncompressed palette coordinates; comet/pulse shape fades.
+  const ShaderChainParameterWrite mask_comet[] = {
+      {"colorize.mapping-gap-mode",
+       static_cast<float>(PB::Color::PaletteGapMode::MASK)},
+      {"colorize.mapping-gap-profile",
+       static_cast<float>(PB::Color::PaletteGapProfile::COMET)},
+  };
+  HS_EXPECT_EQ(effect.update_parameters(mask_comet), ParamSetResult::APPLIED);
+  WB::program(effect).prepare(ctx);
+  const auto masked_mid = run_entry<Color4>(
+      WB::program(effect), ctx, index,
+      PB::LayeredFieldSample(0.25f, 1.0f, math::X_AXIS, 0.0f));
+  HS_EXPECT_EQ(masked_mid.color, ctx.palettes[0]->get(0.25f).color);
+  HS_EXPECT_NEAR(masked_mid.alpha, 1.0f, 1e-5f);
+  const auto comet_tail = run_entry<Color4>(
+      WB::program(effect), ctx, index,
+      PB::LayeredFieldSample(0.3625f, 1.0f, math::X_AXIS, 0.0f));
+  HS_EXPECT_NEAR(comet_tail.alpha, math::quintic_kernel(0.5f), 1e-5f);
+  const ShaderChainParameterWrite reset_gap_style[] = {
+      {"colorize.mapping-gap-mode",
+       static_cast<float>(PB::Color::PaletteGapMode::FIT)},
+      {"colorize.mapping-gap-profile",
+       static_cast<float>(PB::Color::PaletteGapProfile::SYMMETRIC)},
+  };
+  HS_EXPECT_EQ(effect.update_parameters(reset_gap_style),
+               ParamSetResult::APPLIED);
+  WB::program(effect).prepare(ctx);
+
   PB::LayeredFieldSample layered(0.75f, 1.0f, math::X_AXIS, 0.0f);
   layered.set_underlay(0.25f, 1.0f, 0.0f);
   const auto exposed =

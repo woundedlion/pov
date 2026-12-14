@@ -86,6 +86,14 @@ template <PB::Color::BrightnessEnvelope BrightV> struct MirrorColor {
   static float mapping_gap(const MirrorFrame &frame) {
     return frame.color.mapping_gap;
   }
+  static PB::Color::PaletteGapMode mapping_gap_mode(const MirrorFrame &frame) {
+    return static_cast<PB::Color::PaletteGapMode>(frame.color.mapping_gap_mode);
+  }
+  static PB::Color::PaletteGapProfile
+  mapping_gap_profile(const MirrorFrame &frame) {
+    return static_cast<PB::Color::PaletteGapProfile>(
+        frame.color.mapping_gap_profile);
+  }
   static float oscillation_depth(const MirrorFrame &frame) {
     return frame.color.phase_oscillation_depth;
   }

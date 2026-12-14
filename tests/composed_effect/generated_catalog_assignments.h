@@ -1254,6 +1254,8 @@ inline void catalog_assignments_colorize_generated_palette_v4() {
   params.palette_name = 0;
   params.palette_name_b = 19;
   params.phase_motion = 0;
+  params.mapping_gap_mode = 0;
+  params.mapping_gap_profile = 0;
   params.palette_mode = 0;
   params.palette_mode = 1;
   params.palette_mode = 2;
@@ -1341,6 +1343,11 @@ inline void catalog_assignments_colorize_generated_palette_v4() {
   params.phase_motion = 0;
   params.phase_motion = 1;
   params.phase_motion = 2;
+  params.mapping_gap_mode = 0;
+  params.mapping_gap_mode = 1;
+  params.mapping_gap_profile = 0;
+  params.mapping_gap_profile = 1;
+  params.mapping_gap_profile = 2;
   (void)params;
 }
 

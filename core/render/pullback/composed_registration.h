@@ -345,6 +345,16 @@ protected:
     register_color_field<&ColorParams::mapping_frequency>("Mapping Frequency");
     register_color_field<&ColorParams::mapping_phase>("Mapping Phase");
     register_color_field<&ColorParams::mapping_gap>("Mapping Gap");
+    effect().register_animated_enum8_param(
+        "Mapping Gap Mode",
+        &effect().params.template get<"color">().mapping_gap_mode,
+        Color::GAP_MODE_IDS, std::size(Color::GAP_MODE_IDS));
+    set_parameter_stage(ParameterStage::COLORIZE);
+    effect().register_animated_enum8_param(
+        "Mapping Gap Profile",
+        &effect().params.template get<"color">().mapping_gap_profile,
+        Color::GAP_PROFILE_IDS, std::size(Color::GAP_PROFILE_IDS));
+    set_parameter_stage(ParameterStage::COLORIZE);
     register_color_field<&ColorParams::phase_oscillation_depth>(
         "Phase Oscillation Depth");
     register_color_field<&ColorParams::phase_oscillation_speed>(

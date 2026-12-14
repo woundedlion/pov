@@ -66,6 +66,8 @@ inline void test_kaleidoscope_melt_identity_and_controls() {
       "Mapping Frequency",
       "Mapping Phase",
       "Mapping Gap",
+      "Mapping Gap Mode",
+      "Mapping Gap Profile",
       "Phase Oscillation Depth",
       "Phase Oscillation Speed",
       "Opacity at Value 0",

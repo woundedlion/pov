@@ -1348,6 +1348,26 @@ test('mapping-gap catalog declaration spans [0, 8] linearly with default 0', () 
   assert.deepEqual(declaration.domain, { minimum: 0, maximum: 8 });
   assert.deepEqual(declaration.interpolation, { kind: 'LINEAR' });
   assert.equal(declaration.unit, 'ratio');
+  const mode = operator.params.find(entry => entry.id === 'mapping-gap-mode');
+  assert.deepEqual(mode?.values, ['fit', 'mask']);
+  assert.equal(mode?.default, 'fit');
+  const profile = operator.params.find(entry => entry.id === 'mapping-gap-profile');
+  assert.deepEqual(profile?.values, ['symmetric', 'comet', 'pulse']);
+  assert.equal(profile?.default, 'symmetric');
+  const freq = operator.params.find(entry => entry.id === 'mapping-frequency');
+  assert.equal(freq?.min, 0.125);
+  assert.equal(freq?.max, 32);
+});
+
+test('legacy mapping-frequency domain [1, 32] migrates to [0.125, 32] without changing values', async () => {
+  const doc = JSON.parse(await readFile(new URL('../patterns/knotwork.shader.json', import.meta.url), 'utf8'));
+  const param = doc.descriptor.parameters.find(entry => entry.id === 'colorize.mapping-frequency');
+  assert.ok(param);
+  param.domain.minimum = 1;
+  const compiled = compileShaderDocument(doc, { catalog: CATALOG });
+  const updated = compiled.descriptor.parameters.find(entry => entry.id === 'colorize.mapping-frequency');
+  assert.equal(updated.domain.minimum, 0.125);
+  assert.equal(updated.domain.maximum, 32);
 });
 
 test('authored palettes promote all phase motion modes and fixed palettes require sine', () => {

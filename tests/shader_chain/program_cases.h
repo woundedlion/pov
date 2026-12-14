@@ -263,7 +263,7 @@ inline void test_shader_chain_schema_color() {
     return;
   const In::OperatorDescriptor &colorize = *colorize_found;
   constexpr size_t COLOR_FIELDS = In::Op::GeneratedPaletteParams::FIELDS.size();
-  HS_EXPECT_SIZE_OR_RETURN(colorize.schema_span(), COLOR_FIELDS + 9);
+  HS_EXPECT_SIZE_OR_RETURN(colorize.schema_span(), COLOR_FIELDS + 11);
   HS_EXPECT_STREQ(colorize.schema[COLOR_FIELDS].id, "palette-mode");
   HS_EXPECT_EQ(colorize.schema[COLOR_FIELDS].enum_count, 3);
   HS_EXPECT_STREQ(colorize.schema[COLOR_FIELDS + 1].id, "palette-mapping");
@@ -276,6 +276,16 @@ inline void test_shader_chain_schema_color() {
   HS_EXPECT_TRUE(motion.topology);
   HS_EXPECT_EQ(motion.enum_count, 3);
   HS_EXPECT_EQ(motion.enum_def, 0);
+  const auto &gap_mode = colorize.schema[COLOR_FIELDS + 9];
+  HS_EXPECT_STREQ(gap_mode.id, "mapping-gap-mode");
+  HS_EXPECT_TRUE(gap_mode.topology);
+  HS_EXPECT_EQ(gap_mode.enum_count, 2);
+  HS_EXPECT_EQ(gap_mode.enum_def, 0);
+  const auto &gap_profile = colorize.schema[COLOR_FIELDS + 10];
+  HS_EXPECT_STREQ(gap_profile.id, "mapping-gap-profile");
+  HS_EXPECT_TRUE(gap_profile.topology);
+  HS_EXPECT_EQ(gap_profile.enum_count, 3);
+  HS_EXPECT_EQ(gap_profile.enum_def, 0);
   const auto *modulate = require_operator("color.modulate.v1");
   if (modulate) {
     HS_EXPECT_EQ(modulate->input, In::CarrierId::COLOR);

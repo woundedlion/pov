@@ -73,7 +73,7 @@ public:
   /// Canonical machine ID; equals the shader document's effect_id.
   static constexpr std::string_view EFFECT_ID = EFFECT_IDENTITY.machine_id;
   /// SHA-256 hex of the shader document's parameter descriptor.
-  static constexpr std::string_view DESCRIPTOR_DIGEST = "ec1fd72774e76624f4baf770f4c98f0027ab12d630031ee046d61d65ce923fc9";
+  static constexpr std::string_view DESCRIPTOR_DIGEST = "f63166751f59bb2cb3258b48c3da6c37ecb9f467b8aacd38ef90ab66006b3345";
   /// SHA-256 hex of the shader document's preset bank.
   static constexpr std::string_view PRESET_BANK_DIGEST = "5e6ae651c1778d1db2c7fcd6ab7de861a71466df1e017c28f6df7aa759c431f3";
   /// Preset identities, indexed by preset number.
@@ -85,7 +85,7 @@ public:
   // clang-format on
   // End generated identity.
   /// Params layout version; snapshots tagged with another are rejected.
-  static constexpr uint32_t PARAMETER_SCHEMA_VERSION = 7;
+  static constexpr uint32_t PARAMETER_SCHEMA_VERSION = 8;
 
   // Generated params: scripts/generate_composed_presets.mjs
   // clang-format off

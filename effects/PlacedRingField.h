@@ -95,7 +95,7 @@ public:
   /// Frames in the catalog-default preset slot.
   static constexpr uint16_t PRESET_DWELL_FRAMES = 600;
   /// Params layout version; snapshots tagged with another are rejected.
-  static constexpr uint32_t PARAMETER_SCHEMA_VERSION = 6;
+  static constexpr uint32_t PARAMETER_SCHEMA_VERSION = 7;
 
   /** @brief Builds the catalog-default parameters.
    * @return Hexagonal cell and palette settings. */

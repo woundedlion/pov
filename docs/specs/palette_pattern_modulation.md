@@ -725,10 +725,17 @@ magnitude and reaches a quarter turn per frame in either direction.
 Composed effects use sine phase motion. For `cycling-generated` palettes,
 `palette-cycle-speed` (`[0, 16]`, default `1`, gated on `cycling-generated`)
 scales the generated hue-cycle advance per frame, pausing the cycle at `0`.
-`mapping-gap` (`[0, 8]`, default `0`) reserves a transparent alpha-`0` gap of
-length `mapping-gap` palette runs inside each wrapped `(1 + mapping-gap)` cycle
-(`pos = wrap(value * frequency + offset) * (1 + mapping-gap)`), with a built-in
-quintic alpha fade to `0` at both ends of each run (`0` is exact identity).
+`mapping-frequency` spans `[0.125, 32]` (default `1`, logarithmic) so open
+fields can stretch runs wider than one unit while integer values keep closed
+loops seamless. `mapping-gap` (`[0, 8]`, default `0`) reserves a transparent
+alpha-`0` gap of length `mapping-gap` palette runs inside each wrapped
+`(1 + mapping-gap)` cycle (`pos = wrap(value * frequency + offset) * (1 + mapping-gap)`),
+with `0` as exact identity. `mapping-gap-mode` selects `fit` (default, mapping
+the full palette into each lit run) or `mask` (evaluating the uncompressed
+palette at the wrapped cycle phase and masking alpha over the gap).
+`mapping-gap-profile` selects the quintic edge fade inside each lit run:
+`symmetric` (default, 15%/15%), `comet` (5% head / 55% tail), or `pulse`
+(50%/50% bell); all three ramp fade widths continuously to `0` as `gap -> 0+`.
 
 Each layer advances its own source clock once per update, including disabled and
 zero-amount layers. Mechanic, evaluation and same-source parameter edits retain

@@ -1209,10 +1209,9 @@ consteval size_t resource_parameter_count() {
     return Resource::Family::SOURCE == Pattern::SourceKind::DISPLACEMENT ? 1
                                                                          : 3;
   } else {
-    size_t count = Resource::KIND == ResourceKind::COLOR ||
-                           warp_speed_open<Spec, Resource>()
-                       ? 1
-                       : 0;
+    size_t count = Resource::KIND == ResourceKind::COLOR
+                       ? 3
+                       : (warp_speed_open<Spec, Resource>() ? 1 : 0);
     if constexpr (std::is_same_v<Family, Color::AuthoredColorParams>)
       count += 8;
     for (const auto &field : Family::FIELDS) {
