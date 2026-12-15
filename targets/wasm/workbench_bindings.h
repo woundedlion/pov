@@ -242,9 +242,9 @@ public:
    * @param opacity Preview brightness in [0, 1].
    * @param height_scale Preview latitude scale in [0, 1].
    * @return Parameter write result. */
-  ParamSetResult
-  setShaderChainSegueParameters(const emscripten::val &caller_entries,
-                                float opacity, float height_scale) {
+  ParamSetResult setShaderChainSegueParameters(
+      const TransitionParameterWritesValue &caller_entries, float opacity,
+      float height_scale) {
     return set_parameters(caller_entries, true, nullptr, nullptr, nullptr,
                           opacity, height_scale);
   }
