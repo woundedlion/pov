@@ -149,7 +149,7 @@ struct StationaryCubicNoise : ImmutableTable {
             const float u = float(2 * x - intervals) / intervals;
             edges[row][x] = Pattern::SphereNoise::sample(
                 Pattern::sphere_face_coordinate(face, u, v),
-                std::get<0>(p.source));
+                std::get<NOISE>(p.source));
           }
         }
         for (int x = 0; x < N - 1; ++x)
@@ -164,13 +164,13 @@ struct StationaryCubicNoise : ImmutableTable {
    * @param p Freshly prepared canonical endpoint.
    * @param retained Endpoint still in use by the retained frame, if any. */
   HS_HOT_FLASH_MEMBER void bind(Prepared &p, const Prepared *retained) {
-    if (!supports(p.config) || p.source.index() != 0 ||
+    if (!supports(p.config) || p.source.index() != NOISE ||
         (p.evaluate != Detail::DIRECT_SAMPLERS[0] &&
          p.evaluate != Detail::sample_unit_noise_origin)) {
       pending.reset();
       return;
     }
-    const auto &noise = std::get<0>(p.source);
+    const auto &noise = std::get<NOISE>(p.source);
     FastNoiseLite generator;
     init_effect_noise(generator, p.config.seed);
     if (!noise.noise.same_noise_single_3d(generator)) {

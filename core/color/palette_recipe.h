@@ -108,8 +108,6 @@ struct AxisControls {
   std::array<float, PALETTE_MAX_KEYS> custom{};
 };
 
-static_assert(AxisControls{}.center == PALETTE_DEFAULT_CHROMA);
-
 /** @brief Chroma axis controls and the basis they are measured in. */
 struct ChromaControls {
   bool operator==(const ChromaControls &) const = default;

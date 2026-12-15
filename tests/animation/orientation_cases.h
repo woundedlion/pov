@@ -15,11 +15,11 @@ namespace hs_test::animation_tests {
 
 // Orientation upsampling and collapse.
 
-/** @brief Whether at accepts the index type.
+/** @brief Whether get accepts the index type.
  * @tparam Index Candidate index type. */
 template <typename Index>
-concept OrientationAtIndex = requires(const math::Orientation<> &orientation,
-                                      Index index) { orientation.at(index); };
+concept OrientationGetIndex = requires(const math::Orientation<> &orientation,
+                                       Index index) { orientation.get(index); };
 /** @brief Whether orient accepts the index type.
  * @tparam Index Candidate index type. */
 template <typename Index>
@@ -32,7 +32,7 @@ template <typename Index>
 concept OrientationUnorientIndex =
     requires(const math::Orientation<> &orientation, const math::Vector &point,
              Index index) { orientation.unorient(point, index); };
-static_assert(OrientationAtIndex<int> && !OrientationAtIndex<float>);
+static_assert(OrientationGetIndex<int> && !OrientationGetIndex<float>);
 static_assert(OrientationOrientIndex<int> && !OrientationOrientIndex<float>);
 static_assert(OrientationUnorientIndex<int> &&
               !OrientationUnorientIndex<float>);

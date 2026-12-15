@@ -129,10 +129,10 @@ public:
         continue;
       const auto first = surface.edge(0);
       const float h = first.y;
-      const bool positive = radial_cross(c, d) >= 0.0f;
+      const float spin = radial_cross(c, d);
+      const bool positive = spin >= 0.0f;
       const auto before = surface.edge(positive ? 0 : surface.edge_count() - 1);
       const auto after = surface.edge(positive ? surface.edge_count() - 1 : 0);
-      const float spin = radial_cross(c, d);
       const float radial = c.x * d.x + c.y * d.y;
       const float local_radius2 = fmaxf(a.real * a.real + a.imag * a.imag,
                                         b.real * b.real + b.imag * b.imag);

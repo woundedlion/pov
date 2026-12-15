@@ -219,16 +219,6 @@ public:
   }
 
   /**
-   * @brief Access a quaternion at a specific historical frame index.
-   * @param i The frame index.
-   * @return The const Quaternion reference.
-   */
-  const Quaternion &at(int i) const { return get(i); }
-
-  /** @brief Rejects fractional history indices. */
-  const Quaternion &at(float) const = delete;
-
-  /**
    * @brief Replaces a quaternion at a specific historical frame index.
    * @param i The frame index.
    * @param q Unit-length replacement quaternion.

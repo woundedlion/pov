@@ -290,7 +290,7 @@ public:
 
       // Relative delta from the baseline frame to this substep's frame: World
       // pre-multiplies, Local post-multiplies.
-      math::Quaternion current_q = this->get_orientation().at(i);
+      math::Quaternion current_q = this->get_orientation().get(i);
       if (space == Space::Local) {
         current_q = current_q * (base_inv * frame);
       } else {
@@ -454,7 +454,7 @@ public:
       float angle = step_angle * i;
       math::Quaternion q = math::make_rotation(axis, angle);
 
-      math::Quaternion current_q = orientation->at(i);
+      math::Quaternion current_q = orientation->get(i);
       apply_rotation(current_q, q);
       orientation->set_at_normalized(i, current_q);
     }

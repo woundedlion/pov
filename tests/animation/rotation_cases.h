@@ -100,7 +100,7 @@ inline void test_rotation_and_motion_local_world_composition() {
     math::Orientation<16> rotation(start);
     Animation::Rotation<288, 16>::animate(fake_canvas(), rotation, math::Z_AXIS,
                                           ANGLE, math::ease_linear, space);
-    HS_EXPECT_QUAT(rotation.at(rotation.length() - 1),
+    HS_EXPECT_QUAT(rotation.get(rotation.length() - 1),
                    space == Animation::Space::Local ? local : world, 1e-5f);
     ProceduralPath path;
     path.f = [](float t) {
@@ -110,7 +110,7 @@ inline void test_rotation_and_motion_local_world_composition() {
     Animation::Motion<288, 16> motion(motion_orientation, path, 1,
                                       {.space = space});
     motion.step(fake_canvas());
-    HS_EXPECT_QUAT(motion_orientation.at(motion_orientation.length() - 1),
+    HS_EXPECT_QUAT(motion_orientation.get(motion_orientation.length() - 1),
                    space == Animation::Space::Local ? local : world, 1e-5f);
   }
 }

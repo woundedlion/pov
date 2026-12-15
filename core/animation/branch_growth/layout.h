@@ -704,17 +704,12 @@ rotate_around_axis(const math::Vector &v, const math::Vector &axis,
  * @param p Arc start.
  * @param q Arc end.
  * @param u Fraction of the arc in [0, 1].
- * @param out_theta Optional destination for the arc angle in radians.
  * @return Interpolated unit vector.
  */
-HS_HOT_FLASH_MEMBER inline math::Vector slerp_unit(const math::Vector &p,
-                                                   const math::Vector &q,
-                                                   float u,
-                                                   float *out_theta = nullptr) {
+HS_HOT_FLASH_MEMBER inline math::Vector
+slerp_unit(const math::Vector &p, const math::Vector &q, float u) {
   const float d = hs::clamp(math::dot(p, q), -1.0f, 1.0f);
   const float theta = acosf(d);
-  if (out_theta)
-    *out_theta = theta;
   if (theta < 1e-5f)
     return p;
   const float sin_theta = sinf(theta);

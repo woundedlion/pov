@@ -809,15 +809,13 @@ private:
     // Colours of the spawned mesh (a build's seed, or the whole solid): the
     // shuffled palette order consumed by class ordinal — class ids are dense,
     // so class c is the c-th cohort.
-    {
-      const MeshState &spawned_mesh = carousel.slot(back);
-      const size_t spawned_faces = spawned_mesh.topology.size();
-      HS_CHECK(spawned_faces <= MAX_BUILD_FACES,
-               "IslamicStars: spawned mesh exceeds MAX_BUILD_FACES");
-      MeshPaletteBank::assign_by_class(spawned_mesh.topology.data(),
-                                       spawned_faces, palette_slots,
-                                       slot_face_palette[back]);
-    }
+    const MeshState &spawned_mesh = carousel.slot(back);
+    const size_t spawned_faces = spawned_mesh.topology.size();
+    HS_CHECK(spawned_faces <= MAX_BUILD_FACES,
+             "IslamicStars: spawned mesh exceeds MAX_BUILD_FACES");
+    MeshPaletteBank::assign_by_class(spawned_mesh.topology.data(),
+                                     spawned_faces, palette_slots,
+                                     slot_face_palette[back]);
   }
 
   /** @brief Schedules a spawned shape's segue, build and ripple sequence.

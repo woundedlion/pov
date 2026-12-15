@@ -1378,7 +1378,7 @@ private:
       result.ready = current.immutable_table->sample_tap != nullptr;
       return;
     }
-    result.noise = &std::get<0>(resource.modulation->source);
+    result.noise = &std::get<Modulation::NOISE>(resource.modulation->source);
     if constexpr (CACHED_NOISE) {
       using Chart = typename ComposedDetail::PhaseNoiseChartOf<
           typename BindingT::Spec>::Type;
@@ -1454,8 +1454,9 @@ private:
   {
     if (!phase_endpoints_ready(resource))
       return;
-    const auto &a = std::get<1>(resource.previous_modulation->source);
-    const auto &b = std::get<1>(resource.modulation->source);
+    const auto &a =
+        std::get<Modulation::SINE>(resource.previous_modulation->source);
+    const auto &b = std::get<Modulation::SINE>(resource.modulation->source);
     result.grid.a = b;
     result.grid.a.phase_turns =
         Spacetime::ClockInterval(a.phase_turns, b.phase_turns, 1.0f)

@@ -59,19 +59,19 @@ HS_SIZE_FLASH_MEMBER inline bool same_direct_sample(const Prepared &a,
     return false;
   const bool direct =
       a.evaluate == Detail::DIRECT_SAMPLERS[slot] ||
-      (slot == 0 && a.evaluate == Detail::sample_unit_noise_origin);
+      (slot == NOISE && a.evaluate == Detail::sample_unit_noise_origin);
   if (direct) {
     if (!same_field(a, b))
       return false;
-  } else if (slot == 0 || a.config != b.config || a.state != b.state ||
+  } else if (slot == NOISE || a.config != b.config || a.state != b.state ||
              a.immutable_table != b.immutable_table ||
              a.cube.data != b.cube.data || a.cube.active != b.cube.active ||
              a.cube.linear_data != b.cube.linear_data) {
     return false;
   }
-  if (slot == 0) {
-    const auto &x = std::get<0>(a.source);
-    const auto &y = std::get<0>(b.source);
+  if (slot == NOISE) {
+    const auto &x = std::get<NOISE>(a.source);
+    const auto &y = std::get<NOISE>(b.source);
     return x.scale == y.scale && x.contrast == y.contrast &&
            x.basis == y.basis && x.variant == y.variant &&
            x.noise.same_noise_single_3d(y.noise) &&

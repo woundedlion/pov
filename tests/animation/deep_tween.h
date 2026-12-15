@@ -231,17 +231,17 @@ inline void test_deep_tween_interior_motionless_frame_no_gap() {
                     });
   HS_EXPECT_EQ(frame_index, std::size(RECORDS));
   size_t sample_index = 0;
-  deep_tween(
-      trail, [&](size_t record, size_t sub, const math::Quaternion &q, float) {
-        const auto expected_value = trail.get(record).at(static_cast<int>(sub));
-        HS_EXPECT_QUAT(q, expected_value, 0.0f);
-        HS_EXPECT_LT(sample_index, std::size(SAMPLE_RECORDS));
-        if (sample_index < std::size(SAMPLE_RECORDS)) {
-          HS_EXPECT_EQ(record, SAMPLE_RECORDS[sample_index]);
-          HS_EXPECT_EQ(sub, SAMPLE_SUBS[sample_index]);
-        }
-        ++sample_index;
-      });
+  deep_tween(trail, [&](size_t record, size_t sub, const math::Quaternion &q,
+                        float) {
+    const auto expected_value = trail.get(record).get(static_cast<int>(sub));
+    HS_EXPECT_QUAT(q, expected_value, 0.0f);
+    HS_EXPECT_LT(sample_index, std::size(SAMPLE_RECORDS));
+    if (sample_index < std::size(SAMPLE_RECORDS)) {
+      HS_EXPECT_EQ(record, SAMPLE_RECORDS[sample_index]);
+      HS_EXPECT_EQ(sub, SAMPLE_SUBS[sample_index]);
+    }
+    ++sample_index;
+  });
   HS_EXPECT_EQ(sample_index, std::size(SAMPLE_RECORDS));
 }
 

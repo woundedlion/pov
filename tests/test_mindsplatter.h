@@ -385,10 +385,8 @@ inline void test_mindsplatter_replay_snapshot_exact() {
 }
 
 /**
- * @brief MindSplatter's single-pass direct-AA path matches the cached
- * AntiAlias-sink reference in every quadrant of a frozen saturated particle
- * pool.
- * @details Single-pass stepping omits cached endpoint normalization.
+ * @brief The direct AA sink matches the AntiAlias pipeline in every quadrant
+ * of a frozen particle pool filled to capacity.
  */
 inline void test_mindsplatter_saturated_quadrant_sink_parity() {
   constexpr int W = SMALL_W;

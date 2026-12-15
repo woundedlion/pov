@@ -311,7 +311,7 @@ template <typename Chart> struct ChamberChartPatch : ChamberSamples {
    * @param to_source Rotation from chart coordinates to the noise frame. */
   __attribute__((always_inline)) void
   sample_chart(const Prepared &source, const math::Quaternion &to_source) {
-    const auto &noise = std::get<0>(source.source);
+    const auto &noise = std::get<NOISE>(source.source);
     for (int y = 0; y < V_STEPS; ++y) {
       const float v = V_MIN + (V_MAX - V_MIN) * y / (V_STEPS - 1);
       for (int x = 0; x < U_STEPS; ++x) {
