@@ -1135,6 +1135,61 @@ struct SphereKnotwork {
       }
     }
 
+    /** @brief Bounds neighbor end caps in the sampling face's coordinates.
+     * @return Largest edge distance at which a mixed-face join can contribute. */
+    HS_SIZE_FLASH_MEMBER float mixed_join_limit() const {
+      using namespace knotwork_detail;
+      float limit_sq = 0.0f;
+      for (int f = 0; f < table->face_count; ++f) {
+        const auto &face = table->faces[f];
+        const auto k = face.sides - MIN_POLYGON_SIDES;
+        for (int edge = 0; edge < face.sides; ++edge) {
+          const auto twin = table->twins[table->face_he_offset[f] + edge];
+          const auto w = face_weave[twin.face];
+          const auto &fine = grids[w]->fine;
+          const auto &other = table->faces[twin.face];
+          const auto j = other.sides - MIN_POLYGON_SIDES;
+          const auto n = (*table->polygons)[k].normals[edge];
+          const auto inward =
+              (face.ex * n.x + face.ey * n.y) *
+                  (table->side_cos_inradius[k] * table->side_edge_len[k]) +
+              face.selector *
+                  (table->side_height[k] * table->side_sin_inradius[k]);
+          for (int band = 0; band < weaves[w]->shape.bands; ++band) {
+            for (int end = 0; end < 2; ++end) {
+              int side = twin.edge - (end ? fine.skip[band] : 0);
+              if (side < 0)
+                side += other.sides;
+              const auto rot = (*table->polygons)[j].rotations[side];
+              // Pull each clipping plane back through the exact transform
+              // used by sample_cross_edge_join. For a selected face the ray
+              // has positive projection onto its selector, so a negative
+              // component along that selector can only decrease the bound.
+              const auto bound = [&](math::Vector v) {
+                const auto world =
+                    (other.ex * (rot.x * v.x - rot.y * v.y) +
+                     other.ey * (rot.y * v.x + rot.x * v.y)) *
+                        table->side_edge_len[j] +
+                    other.selector * (v.z * table->side_height[j]);
+                auto residual = inward + world;
+                residual = residual -
+                           face.selector *
+                               fminf(0.0f, math::dot(residual, face.selector) /
+                                               math::dot(face.selector,
+                                                         face.selector));
+                limit_sq = fmaxf(limit_sq, math::dot(residual, residual));
+              };
+              // Both projections must be negative to clip to this endpoint.
+              const auto &caps = fine.joins[band][end].caps;
+              bound(end ? caps.end : caps.start);
+              bound((caps.start - caps.end) * (end ? -0.5f : 0.5f));
+            }
+          }
+        }
+      }
+      return sqrtf(limit_sq) + 1.0e-4f;
+    }
+
     /** @brief Constructs default prepared controls. */
     Prepared() = default;
     /** @brief Validates and prepares knotwork controls backed by caller caches.
@@ -1363,10 +1418,10 @@ struct SphereKnotwork {
                                      ? g->fine.join_limit
                                      : shadow_limit);
         }
-        // Mixed-face meshes can have different local approximations of a
-        // shared edge. Only regular solids share the cap bound across faces.
         if (table->min_sides == table->max_sides)
           join_limit = fminf(shadow_limit, reach_limit);
+        else if (!table->catalan() && reach_limit < shadow_limit)
+          join_limit = fminf(shadow_limit, mixed_join_limit());
       }
     }
   };
@@ -1832,7 +1887,7 @@ struct SphereKnotwork {
    * @param min_strand_dist Running minimum spherical sine distance across strands.
    * @param attributes Resolved attributes indexed by the candidate slot.
    * @param metrics Bound strand metrics when shading a fragment. */
-  HS_FLASH_MEMBER static void
+  HS_HOT_ITCM_MEMBER static void
   sample_cross_edge_join(const math::Vector &dir, uint8_t face_idx, int sector,
                          const knotwork_detail::FaceWeave &weave,
                          const Prepared &prepared, NearStrand *near,
@@ -2359,7 +2414,7 @@ private:
       return ribbon::compose(top_val, top_a, bot_val, bot_a, dz, trans);
     }
 
-    const auto layered = [&]() HS_HOT_FLASH_MEMBER -> Sample {
+    const auto layered = [&]() HS_SIZE_FLASH_MEMBER -> Sample {
       StrandProfile profiles[MAX_NEAR];
       float raw_alpha[MAX_NEAR];
       float raw_val[MAX_NEAR];
