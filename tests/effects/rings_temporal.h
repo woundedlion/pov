@@ -245,7 +245,6 @@ inline void RingShowerWhiteBox::check_temporal_rings() {
     ring.normal = math::Y_AXIS;
     ring.life = 64;
     ring.age = 30;
-    ring.previous_age = 29;
     ring.has_history = true;
     ring.palette.rebake(dot_keyed(
         ProceduralPalette({1, 1, 1}, {0, 0, 0}, {1, 1, 1}, {0, 0, 0})));
@@ -277,11 +276,9 @@ inline void RingShowerWhiteBox::check_temporal_rings() {
         auto &ring = effect.rings[0];
         ring.life = 64;
         ring.age = scenario == Scenario::YOUNG_GROWTH ? 3 : 32;
-        ring.previous_age = ring.age - 1;
         if (scenario == Scenario::SHORT_LIFE_GROWTH) {
           ring.life = 8;
           ring.age = 3;
-          ring.previous_age = 2;
         }
         ring.has_history = scenario != Scenario::NO_HISTORY;
         if (scenario == Scenario::RESPAWN) {
@@ -296,7 +293,7 @@ inline void RingShowerWhiteBox::check_temporal_rings() {
                                     scenario == Scenario::RESPAWN ||
                                     scenario == Scenario::FINAL_FRAME_HOLD
                                 ? float(ring.age)
-                                : float(ring.previous_age);
+                                : float(ring.age - 1);
         const float age = start + (float(ring.age) - start) * t;
         constexpr float RADIUS_MAX = FX::Ring::RADIUS_MAX;
         const int stride = Plot::Ring::timed_stride<DEFAULT_W>(

@@ -92,7 +92,6 @@ public:
         HS_PROFILE(rsh_ring_plot);
         draw_ring(canvas, ring);
       }
-      ring.previous_age = ring.age;
       ring.has_history = true;
       ++ring.age;
     }
@@ -127,7 +126,6 @@ private:
      */
     BakedPaletteStorage palette;
     int age = 0;              /**< Frames elapsed since (re)spawn. */
-    int previous_age = 0;     /**< Age at the retained draw endpoint. */
     bool has_history = false; /**< This slot has a retained draw endpoint. */
     int life =
         0; /**< Total visible frames; the slot is free once age >= life. */
@@ -226,7 +224,7 @@ private:
     };
     Plot::Ring::draw_growing<W, H>(
         filters, canvas, Render::Ring(basis, ring.radius_at()), ring.age,
-        ring.previous_age, ring.life, ring.has_history, opacity, growth, fade,
+        ring.age - 1, ring.life, ring.has_history, opacity, growth, fade,
         shader, bound);
   }
 
