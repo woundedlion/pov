@@ -355,7 +355,7 @@ inline void ThrustersWhiteBox::check_temporal_rings() {
     effect.palette.rebake(dot_keyed(
         ProceduralPalette({1, 1, 1}, {0, 0, 0}, {1, 1, 1}, {0, 0, 0})));
     Slot slot;
-    slot.reset(effect.orientation, math::Y_AXIS);
+    slot.reset(effect.orientation.get(), math::Y_AXIS);
     slot.age = 2;
     {
       Canvas canvas(effect);
@@ -432,7 +432,7 @@ inline void ThrustersWhiteBox::check_temporal_rings() {
           start.frame = current.frame;
         }
         Slot slot;
-        slot.reset(effect.orientation,
+        slot.reset(effect.orientation.get(),
                    math::Vector(direction, 0.7f, 0.02f).normalized());
         slot.age = scenario == Scenario::THRUSTER_BIRTH ? 0 : 2;
         const float age =
@@ -484,8 +484,7 @@ inline void ThrustersWhiteBox::check_temporal_rings() {
             };
             RingTemporalOracle::frozen(canvas, vertex, shade, rows, t, stride);
           } else {
-            const auto basis =
-                math::make_basis(slot.orientation.get(), slot.point);
+            const auto basis = math::make_basis(slot.pose, slot.point);
             auto vertex = [&](int i, float time) {
               const float at =
                   scenario == Scenario::THRUSTER_BIRTH ? 0.0f : 1.0f + time;

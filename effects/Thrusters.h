@@ -134,17 +134,17 @@ private:
     static constexpr int RADIUS_GROW_FRAMES = 8;
     static constexpr float RADIUS_MAX = 0.3f; /**< Peak ring radius. */
 
-    int age = 0;                     /**< Frames elapsed since (re)spawn. */
-    math::Orientation<> orientation; /**< Orientation snapshot at spawn time. */
-    math::Vector point;              /**< Thrust point on the unit sphere. */
+    int age = 0;           /**< Frames elapsed since (re)spawn. */
+    math::Quaternion pose; /**< Orientation at spawn time. */
+    math::Vector point;    /**< Thrust point on the unit sphere. */
 
     /**
      * @brief Reinitializes this slot for a freshly spawned thruster.
      * @param o Orientation snapshot to copy in.
      * @param p Thrust point on the unit sphere.
      */
-    void reset(const math::Orientation<> &o, const math::Vector &p) {
-      orientation = o;
+    void reset(const math::Quaternion &o, const math::Vector &p) {
+      pose = o;
       point = p;
       age = 0;
     }
@@ -245,7 +245,7 @@ private:
    */
   HS_FLASH_MEMBER void spawn_thruster(const math::Vector &point) {
     thrusters.push_back(ThrusterContext());
-    thrusters.back().reset(orientation, point);
+    thrusters.back().reset(orientation.get(), point);
   }
 
   /**
@@ -281,7 +281,7 @@ private:
     if (params.alpha < MIN_VISIBLE_ALPHA)
       return;
     HS_PROFILE(th_thruster_draw);
-    math::Basis basis = math::make_basis(ctx.orientation.get(), ctx.point);
+    math::Basis basis = math::make_basis(ctx.pose, ctx.point);
     const auto growth = [](float age) {
       return ThrusterContext::radius_for(age);
     };
