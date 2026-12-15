@@ -8,8 +8,8 @@ sys.path.insert(0, str(GEN))
 
 from committed_boards import committed_project  # noqa: E402
 from constraints import (DEFAULT_CLASS_MINIMUMS, NEW_LAYOUT_RULES, REQUIRED_SEVERITIES,  # noqa: E402
-                         RULE_MINIMUMS, UNPLACED_DEFAULT_CLASS, UNPLACED_RULES, rule_checks,
-                         rule_shortfalls, apply_project_floors)
+                         ERROR_IF_PRESENT, RULE_MINIMUMS, UNPLACED_DEFAULT_CLASS, UNPLACED_RULES,
+                         rule_checks, rule_shortfalls, apply_project_floors)
 
 UNPLACED_PROJECT = committed_project("1.2") / "phantasm.kicad_pro"
 
@@ -97,12 +97,13 @@ class RuleCheckTests(unittest.TestCase):
         apply_project_floors(project, RULE_MINIMUMS, DEFAULT_CLASS_MINIMUMS)
         self.assertEqual(rule_shortfalls(project, RULE_MINIMUMS, DEFAULT_CLASS_MINIMUMS), {})
 
-    def test_only_explicit_copper_downgrades_need_repair(self):
+    def test_only_explicit_severity_downgrades_need_repair(self):
         project = self.project()
         severities = project["board"]["design_settings"]["rule_severities"]
         apply_project_floors(project, RULE_MINIMUMS, DEFAULT_CLASS_MINIMUMS)
         self.assertEqual(severities, REQUIRED_SEVERITIES)
-        overrides = {"clearance": "ignore", "shorting_items": "warning", "track_width": None}
+        overrides = dict.fromkeys(ERROR_IF_PRESENT, "warning")
+        overrides.update(clearance="ignore", track_width=None)
         severities.update(overrides)
         self.assertEqual(rule_shortfalls(project, RULE_MINIMUMS, DEFAULT_CLASS_MINIMUMS),
                          {f"rule_severities.{key}": (value, "error") for key, value in overrides.items()})

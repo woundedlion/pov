@@ -60,6 +60,14 @@ REQUIRED_SEVERITIES = {
     "hole_to_hole": "error",
 }
 
+ERROR_IF_PRESENT = (
+    "annular_width", "clearance", "copper_edge_clearance", "hole_clearance",
+    "shorting_items", "track_width", "tracks_crossing", "zones_intersect",
+    "unconnected_items", "starved_thermal", "drill_out_of_range", "solder_mask_bridge",
+    "courtyards_overlap", "items_not_allowed", "pth_inside_courtyard",
+    "npth_inside_courtyard", "invalid_outline", "through_hole_pad_without_hole",
+)
+
 MIN_SOLDER_MASK_WEB_MM = 0.1
 MIN_THERMAL_GAP_MM = 0.3
 MIN_THERMAL_SPOKE_MM = 0.4
@@ -155,8 +163,7 @@ def rule_checks(d, rule_minimums, class_minimums):
         severity = severities.get(name)
         checks[f"rule_severities.{name}"] = (severity, required, severity == required)
 
-    for name in ("annular_width", "clearance", "copper_edge_clearance", "hole_clearance",
-                 "shorting_items", "track_width", "tracks_crossing", "zones_intersect"):
+    for name in ERROR_IF_PRESENT:
         if name in severities:
             severity = severities[name]
             checks[f"rule_severities.{name}"] = (severity, "error", severity == "error")
