@@ -329,12 +329,6 @@ struct SphericalTruchetSourceParams : Pattern::SphereTruchetParams {
                                               "diagonal-braids", "seeded"};
   static_assert(std::size(STYLE_IDS) ==
                 static_cast<size_t>(Pattern::SphereTruchetStyle::SEEDED) + 1);
-  /// Ribbon finishes.
-  static constexpr const char *MATERIAL_IDS[] = {
-      "plain",        "illuminated", "damascene", "silk",    "cloisonne",
-      "twisted-cord", "embossed",    "jeweled",   "stitched"};
-  static_assert(std::size(MATERIAL_IDS) ==
-                static_cast<size_t>(Pattern::KnotworkMaterial::STITCHED) + 1);
   /// Ribbon cross-section profile choices.
   static constexpr const char *PROFILE_IDS[] = {"solid", "hollow", "carved",
                                                 "calligraphic", "beaded"};
@@ -395,9 +389,6 @@ struct SphericalTruchetSourceParams : Pattern::SphereTruchetParams {
           static_cast<uint8_t>(Pattern::SphereTruchetOutput::RIBBONS)},
       TopologyField<SphericalTruchetSourceParams>{
           "profile", &SphericalTruchetSourceParams::profile, PROFILE_IDS, 0,
-          false, RIBBON_GATE},
-      TopologyField<SphericalTruchetSourceParams>{
-          "material", &SphericalTruchetSourceParams::material, MATERIAL_IDS, 0,
           false, RIBBON_GATE},
   };
 };
@@ -463,9 +454,6 @@ struct SphericalKnotworkSourceParams : Pattern::SphereKnotworkParams {
                                                "medallion"};
   static_assert(std::size(VERTEX_IDS) ==
                 static_cast<size_t>(Pattern::KnotworkVertex::MEDALLION) + 1);
-  /// Ribbon finishes.
-  static constexpr auto &MATERIAL_IDS =
-      SphericalTruchetSourceParams::MATERIAL_IDS;
   /// Stroke profiles.
   static constexpr auto &PROFILE_IDS =
       SphericalTruchetSourceParams::PROFILE_IDS;
@@ -555,12 +543,10 @@ struct SphericalKnotworkSourceParams : Pattern::SphereKnotworkParams {
           "middle-curve", &SphericalKnotworkSourceParams::middle_curve,
           FACE_CURVE_IDS.ids, 0},
       TopologyField<SphericalKnotworkSourceParams>{
-          "center", &SphericalKnotworkSourceParams::center, CENTER_IDS, 0},
+          "center", &SphericalKnotworkSourceParams::center, CENTER_IDS,
+          static_cast<uint8_t>(Pattern::KnotworkCenter::NONE)},
       TopologyField<SphericalKnotworkSourceParams>{
           "vertex", &SphericalKnotworkSourceParams::vertex, VERTEX_IDS, 0},
-      TopologyField<SphericalKnotworkSourceParams>{
-          "material", &SphericalKnotworkSourceParams::material, MATERIAL_IDS,
-          0},
   };
 };
 static_assert(field_ids_unique<SphericalKnotworkSourceParams>());

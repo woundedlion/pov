@@ -82,11 +82,9 @@ struct SphereKnotworkParams {
   uint8_t middle_curve =
       0; ///< Intermediate faces, zero inherits or curve plus one.
   uint8_t center =
-      static_cast<uint8_t>(KnotworkCenter::AUTO); ///< Face ornament.
+      static_cast<uint8_t>(KnotworkCenter::NONE); ///< Face ornament.
   uint8_t vertex =
       static_cast<uint8_t>(KnotworkVertex::NONE); ///< Vertex ornament.
-  uint8_t material =
-      static_cast<uint8_t>(KnotworkMaterial::PLAIN); ///< Ribbon finish.
 };
 
 namespace knotwork_detail {
@@ -323,7 +321,7 @@ struct StrandIdKey {
   KnotworkMotif motif = KnotworkMotif::PARALLEL;           ///< Band motif.
   uint8_t small_motif = 0;  ///< Override on smallest faces.
   uint8_t middle_motif = 0; ///< Override on intermediate faces.
-  KnotworkCenter center = KnotworkCenter::AUTO; ///< Center loop selection.
+  KnotworkCenter center = KnotworkCenter::NONE; ///< Center loop selection.
   KnotworkIdentity identity = KnotworkIdentity::STRAND; ///< Numbering.
   uint8_t vertex_curves = 0; ///< Independent curves per vertex.
   std::array<uint8_t, PolygonSolidTable::MAX_FACES>
@@ -956,8 +954,7 @@ struct SphereKnotwork {
     float vertex_cull_cos = 0.0f;       ///< Cosine threshold for vertex cull.
     KnotworkProfile profile = KnotworkProfile::SOLID; ///< Ribbon profile style.
     KnotworkOutput output = KnotworkOutput::RIBBONS;  ///< Scalar output.
-    KnotworkMaterial material = KnotworkMaterial::PLAIN; ///< Palette finish.
-    KnotworkVertex vertex = KnotworkVertex::NONE;        ///< Vertex ornament.
+    KnotworkVertex vertex = KnotworkVertex::NONE;     ///< Vertex ornament.
     bool has_deformed = false; ///< Whether any weave has deformed chords.
     const knotwork_detail::VertexWeave *vertex_weave =
         nullptr;         ///< Shared vertex curves.
@@ -1169,7 +1166,6 @@ struct SphereKnotwork {
       outer = sinf(outer_rad);
       inner = sinf(fminf(inner_rad, outer_rad));
       inv_outer = outer > 1.0e-4f ? 1.0f / outer : 0.0f;
-      material = static_cast<KnotworkMaterial>(params.material);
       vertex = static_cast<KnotworkVertex>(params.vertex);
       border = params.border;
       profile = static_cast<KnotworkProfile>(params.profile);
@@ -1652,8 +1648,6 @@ struct SphereKnotwork {
                static_cast<uint8_t>(KnotworkCurve::SERPENTINE) + 1 &&
            params.center <= static_cast<uint8_t>(KnotworkCenter::CONCENTRIC) &&
            params.vertex <= static_cast<uint8_t>(KnotworkVertex::MEDALLION) &&
-           params.material <=
-               static_cast<uint8_t>(KnotworkMaterial::STITCHED) &&
            parameter_in_range(params.border, RIBBON_BORDER) &&
            params.profile <= static_cast<uint8_t>(KnotworkProfile::BEADED) &&
            params.output <= static_cast<uint8_t>(KnotworkOutput::CELL_GLOW) &&
@@ -2192,8 +2186,8 @@ private:
     };
 
     // The single, paired and layered paths share this shader on the device.
-    const auto strand_value = [&](int i, StrandProfile profile, float hole,
-                                  float &out_a) HS_HOT_FLASH_MEMBER -> float {
+    const auto strand_value = [&](int i, StrandProfile profile, float hole)
+                                  HS_HOT_FLASH_MEMBER -> float {
       const float scale_i = profile.scale;
       const float outer_i = outer * scale_i;
       float out_val = 0.0f;
@@ -2204,11 +2198,10 @@ private:
         const float norm_d = hs::clamp(near[i].dist * inv_outer_i, 0.0f, 1.0f);
         out_val = ribbon::value(prepared.profile, profile, norm_d, hole);
       }
-      if (prepared.material != KnotworkMaterial::PLAIN ||
-          prepared.border > 0.0f)
-        ribbon::finish(prepared.material, prepared.border,
-                       hs::clamp(near[i].dist / outer_i, 0.0f, 1.0f), near[i].t,
-                       near[i].z, out_a, out_val);
+      if (prepared.border > 0.0f)
+        out_val =
+            ribbon::border_value(out_val, prepared.border,
+                                 hs::clamp(near[i].dist / outer_i, 0.0f, 1.0f));
       if constexpr (SHADE) {
         if (!metrics)
           return out_val;
@@ -2237,7 +2230,7 @@ private:
                                outer * scale_i, near[i].dist, hole);
       if (out_a <= 0.0f)
         return false;
-      out_val = strand_value(i, profile, hole, out_a);
+      out_val = strand_value(i, profile, hole);
       return true;
     };
 
@@ -2301,11 +2294,8 @@ private:
         trans = ribbon::transmission(near[top_i].z - near[bot_i].z,
                                      near[top_i].dist, inner * scale_top,
                                      outer * scale_top, inv_span);
-        if (top_a <= 0.0f && trans < 1.0f) {
-          float shadow_a = 1.0f;
-          top_val = strand_value(top_i, first_top ? profile0 : profile1, 1.0f,
-                                 shadow_a);
-        }
+        if (top_a <= 0.0f && trans < 1.0f)
+          top_val = strand_value(top_i, first_top ? profile0 : profile1, 1.0f);
       }
       return ribbon::compose(top_val, top_a, bot_val, bot_a, dz, trans);
     }
@@ -2393,12 +2383,10 @@ private:
         }
         if (c0 < 0)
           return {raw_val[i], raw_alpha[i]};
-        float shadow_a = 1.0f;
-        const float v0 = strand_value(c0, profiles[c0], 1.0f, shadow_a);
+        const float v0 = strand_value(c0, profiles[c0], 1.0f);
         if (c1 < 0)
           return {v0, 0.0f, raw_val[i], raw_alpha[i], t0};
-        shadow_a = 1.0f;
-        const float v1 = strand_value(c1, profiles[c1], 1.0f, shadow_a);
+        const float v1 = strand_value(c1, profiles[c1], 1.0f);
         return {v0, 0.0f, v1, 0.0f, 1.0f, raw_val[i], raw_alpha[i], t0, t1};
       }
 
@@ -2429,9 +2417,7 @@ private:
         if (caster < 0)
           return ribbon::compose(raw_val[top_i], raw_alpha[top_i],
                                  raw_val[bot_i], raw_alpha[bot_i], dz, t_tb);
-        float shadow_a = 1.0f;
-        const float caster_val =
-            strand_value(caster, profiles[caster], 1.0f, shadow_a);
+        const float caster_val = strand_value(caster, profiles[caster], 1.0f);
         const float z_blend = math::smooth_ramp(0.0f, 0.25f, fabsf(dz));
         return {caster_val,       0.0f,         raw_val[top_i],
                 raw_alpha[top_i], caster_t_top, raw_val[bot_i],

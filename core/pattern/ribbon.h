@@ -5,26 +5,13 @@
 #pragma once
 
 /** @file ribbon.h
- * @brief Ribbon profiles, palette finishes and crossing composition. */
+ * @brief Ribbon profiles, edge trim and crossing composition. */
 #include <cmath>
 #include <cstdint>
 #include "core/math/scalar_kernels.h"
 #include "core/memory.h"
 
 namespace Pattern {
-/** @brief Surface treatment of knotwork ribbons. */
-enum class KnotworkMaterial : uint8_t {
-  PLAIN,
-  ILLUMINATED,
-  DAMASCENE,
-  SILK,
-  CLOISONNE,
-  TWISTED_CORD,
-  EMBOSSED,
-  JEWELED,
-  STITCHED
-};
-
 /** @brief Ribbon cross-section and stroke profile of spherical knotwork. */
 enum class KnotworkProfile : uint8_t {
   SOLID,
@@ -53,80 +40,16 @@ struct Sample {
   float top_z_blend = 1.0f;
 };
 
-/** @brief Applies edge trim and palette-relative material shading.
- * @param material Palette finish.
+/** @brief Applies palette-relative ribbon trim.
+ * @param value Palette coordinate.
  * @param border Trim width.
  * @param d Transverse distance in ribbon radii.
- * @param t Position on the local curve.
- * @param z Weave elevation.
- * @param alpha Stroke coverage.
- * @param value Palette coordinate. */
-HS_FLASH_MEMBER inline void finish(KnotworkMaterial material, float border,
-                                   float d, float t, float z, float &alpha,
-                                   float &value) {
-  const float base = value;
-  const float accent = base < 0.5f ? 0.96f : 0.04f;
-  float trim = border;
-  switch (material) {
-  case KnotworkMaterial::PLAIN:
-    break;
-  case KnotworkMaterial::ILLUMINATED:
-    trim = fmaxf(trim, 0.25f);
-    alpha *= 1.0f - 0.84f * math::smooth_ramp(0.40f, 0.57f, d) *
-                        (1.0f - math::smooth_ramp(0.57f, 0.69f, d));
-    break;
-  case KnotworkMaterial::DAMASCENE: {
-    const float inlay =
-        1.0f - math::smooth_ramp(
-                   0.08f, 0.22f,
-                   fabsf(d - 0.28f - 0.14f * cosf(math::TWO_PI_F * 3.0f * t)));
-    value = base + (accent - base) * inlay;
-    alpha *= 0.34f + 0.66f * inlay;
-    break;
-  }
-  case KnotworkMaterial::SILK: {
-    const float sheen = 1.0f - math::smooth_ramp(0.0f, 0.45f, d);
-    value = base + (accent - base) * 0.38f * sheen;
-    alpha *= (0.58f + 0.42f * sheen) * (0.72f + 0.28f * sinf(math::PI_F * t));
-    break;
-  }
-  case KnotworkMaterial::CLOISONNE:
-    trim = fmaxf(trim, 0.30f);
-    alpha *= 0.25f + 0.75f * math::smooth_ramp(0.42f, 0.68f, d);
-    break;
-  case KnotworkMaterial::TWISTED_CORD: {
-    const float twist =
-        0.5f + 0.5f * cosf(math::TWO_PI_F * (4.0f * t - 0.52f * d));
-    value = base + (accent - base) * 0.5f * twist;
-    alpha *= 0.36f + 0.64f * twist;
-    break;
-  }
-  case KnotworkMaterial::EMBOSSED:
-    alpha *= (0.80f + 0.20f * hs::clamp(z, -1.0f, 1.0f)) *
-             (1.0f - 0.65f * math::smooth_ramp(0.33f, 0.86f, d));
-    value = 0.72f * base + 0.28f * (1.0f - d * d);
-    break;
-  case KnotworkMaterial::JEWELED: {
-    const float gem = math::smooth_ramp(0.36f, 0.84f, z) *
-                      (1.0f - math::smooth_ramp(0.24f, 0.70f, d));
-    alpha *= 0.54f + 0.46f * gem;
-    value = base + (accent - base) * gem;
-    break;
-  }
-  case KnotworkMaterial::STITCHED: {
-    const float stitch =
-        math::smooth_ramp(-0.3f, 0.25f, cosf(6.0f * math::TWO_PI_F * t)) *
-        (1.0f - math::smooth_ramp(0.06f, 0.20f, fabsf(d - 0.49f)));
-    value = base + (accent - base) * stitch;
-    alpha *= 0.64f + 0.36f * stitch;
-    break;
-  }
-  }
-  if (trim > 0.0f) {
-    const float edge = 0.89f - 0.72f * trim;
-    const float mix = math::smooth_ramp(edge - 0.07f, edge + 0.07f, d);
-    value += (accent - value) * mix;
-  }
+ * @return Trimmed palette coordinate. */
+HS_FLASH_MEMBER inline float border_value(float value, float border, float d) {
+  const float accent = value < 0.5f ? 0.96f : 0.04f;
+  const float edge = 0.89f - 0.72f * border;
+  const float mix = math::smooth_ramp(edge - 0.07f, edge + 0.07f, d);
+  return value + (accent - value) * mix;
 }
 
 /// Width multiplier and bead intensity along a stroke.

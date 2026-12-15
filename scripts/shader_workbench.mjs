@@ -1237,6 +1237,9 @@ const OVERSIZED_TILING_SOLIDS = [
   'icosahedron-snub-relax-truncate033-hankin62', 'icosahedron-truncate25-hk60-ambo-relax100-hk60',
 ];
 
+const hasLegacyRibbonMaterial = (operator) =>
+  operator === KNOTWORK_OPERATOR || operator === 'sample.spherical-truchet.v1';
+
 /** Updates superseded field declarations and selections.
  * @param {Object} document Decoded shader document.
  * @param {Object} catalog Current operator catalog.
@@ -1246,6 +1249,7 @@ export function migrateLegacyShaderDocument(document, catalog) {
   if (!Array.isArray(declarations) || !Array.isArray(document?.descriptor?.chain) ||
       !Array.isArray(catalog?.operators)) return document;
   const updates = [];
+  const removed = new Map();
   for (const [index, parameter] of declarations.entries()) {
     if (typeof parameter?.id !== 'string') continue;
     const separator = parameter.id.lastIndexOf('.');
@@ -1254,11 +1258,13 @@ export function migrateLegacyShaderDocument(document, catalog) {
     const id = parameter.id.slice(separator + 1);
     if (id !== 'coverage-mode' && id !== 'axis-lambda' && id !== 'frame' &&
         id !== 'hemisphere' && id !== 'output' && id !== 'mapping-frequency' &&
-        !LEGACY_KNOTWORK_COUNTS.has(id)) continue;
+        id !== 'material' && !LEGACY_KNOTWORK_COUNTS.has(id)) continue;
     const slot = document.descriptor.chain.find((entry) => entry?.label === label);
     const operator = catalog.operators.find((entry) => entry && entry.id === slot?.operator);
     if (!Array.isArray(operator?.params)) continue;
     const field = operator.params.find((entry) => entry?.id === id);
+    if (id === 'material' && hasLegacyRibbonMaterial(operator.id) && !field)
+      removed.set(parameter.id, parameter.interpolation?.group ?? parameter.id);
     const oldCount = operator.id === KNOTWORK_OPERATOR ? LEGACY_KNOTWORK_COUNTS.get(id) : undefined;
     if (oldCount && Array.isArray(field?.values) &&
         field.values.length > oldCount && JSON.stringify(parameter.domain?.values) ===
@@ -1296,7 +1302,7 @@ export function migrateLegacyShaderDocument(document, catalog) {
         Math.fround(field?.min) === 0.125 && Math.fround(field?.max) === 32)
       updates.push({ index, domain: { ...parameter.domain, minimum: field.min } });
   }
-  if (!updates.length) return document;
+  if (!updates.length && !removed.size) return document;
   const result = structuredClone(document);
   for (const { index, selections, ...replacement } of updates) {
     const parameter = result.descriptor.parameters[index];
@@ -1309,21 +1315,45 @@ export function migrateLegacyShaderDocument(document, catalog) {
       if (selections.has(value)) preset.values[parameter.id] = selections.get(value);
     }
   }
+  if (removed.size) {
+    const descriptor = result.descriptor;
+    descriptor.parameters = descriptor.parameters.filter((parameter) => !removed.has(parameter?.id));
+    if (Array.isArray(descriptor.serialization?.fields))
+      descriptor.serialization.fields = descriptor.serialization.fields.filter((id) => !removed.has(id));
+    const groups = new Set(removed.values());
+    for (const parameter of descriptor.parameters)
+      groups.delete(parameter?.interpolation?.group ?? parameter?.id);
+    for (const policy of Array.isArray(descriptor.path_policies) ? descriptor.path_policies : []) {
+      if (policy?.kind !== 'STAGGERED_ORDERED' || !Array.isArray(policy.groups)) continue;
+      policy.groups = policy.groups.filter((group) => !groups.has(group));
+      if (!policy.groups.length) {
+        policy.kind = 'PARALLEL';
+        delete policy.groups;
+      }
+    }
+    for (const preset of Array.isArray(result.preset_bank?.presets) ? result.preset_bank.presets : []) {
+      if (preset?.values && typeof preset.values === 'object')
+        for (const id of removed.keys()) delete preset.values[id];
+    }
+  }
   return result;
 }
 
-/** Updates the legacy Tiling tile-value ordinal in a runtime snapshot.
+/** Updates superseded field values and removes retired fields in a runtime snapshot.
  * @param {Object} snapshot Decoded chain snapshot.
- * @returns {Object} Snapshot with current Tiling ordinals. */
+ * @returns {Object} Snapshot with current parameter values. */
 export function migrateLegacyShaderSnapshot(snapshot) {
   if (!Array.isArray(snapshot?.chain) || !Array.isArray(snapshot?.parameters)) return snapshot;
   const outputs = new Set(snapshot.chain.filter((entry) => entry?.operator === TILING_OPERATOR)
     .map((entry) => `${entry.instance}.output`));
-  if (outputs.size === 0) return snapshot;
+  const materials = new Set(snapshot.chain.filter((entry) => hasLegacyRibbonMaterial(entry?.operator))
+    .map((entry) => `${entry.instance}.material`));
+  if (!outputs.size && !materials.size) return snapshot;
   return {
     ...snapshot,
-    parameters: snapshot.parameters.map((entry) => entry?.value === 2 && outputs.has(entry.name)
-      ? { ...entry, value: 1 } : entry),
+    parameters: snapshot.parameters.filter((entry) => !materials.has(entry?.name))
+      .map((entry) => entry?.value === 2 && outputs.has(entry.name)
+        ? { ...entry, value: 1 } : entry),
   };
 }
 

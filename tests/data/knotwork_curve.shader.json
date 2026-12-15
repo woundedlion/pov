@@ -647,7 +647,7 @@
       },
       {
         "classification": "preset",
-        "default": "auto",
+        "default": "none",
         "domain": {
           "values": [
             "auto",
@@ -735,29 +735,6 @@
         },
         "storage": "binary32",
         "unit": "ratio"
-      },
-      {
-        "classification": "preset",
-        "default": "plain",
-        "domain": {
-          "values": [
-            "plain",
-            "illuminated",
-            "damascene",
-            "silk",
-            "cloisonne",
-            "twisted-cord",
-            "embossed",
-            "jeweled",
-            "stitched"
-          ]
-        },
-        "id": "sample.material",
-        "interpolation": {
-          "kind": "MIXED_ENUM"
-        },
-        "storage": "enum8",
-        "unit": "mode"
       },
       {
         "classification": "preset",
@@ -1116,7 +1093,6 @@
         "sample.identity",
         "sample.line-softness",
         "sample.line-thickness",
-        "sample.material",
         "sample.middle-curve",
         "sample.middle-motif",
         "sample.motif",
@@ -1221,7 +1197,6 @@
           "sample.identity": "strand",
           "sample.line-softness": 0.25,
           "sample.line-thickness": 0.09061403572559357,
-          "sample.material": "plain",
           "sample.middle-curve": "inherit",
           "sample.middle-motif": "inherit",
           "sample.motif": "counter-weave",
@@ -1284,7 +1259,6 @@
           "sample.identity": "strand",
           "sample.line-softness": 0.25,
           "sample.line-thickness": 0.08657895028591156,
-          "sample.material": "plain",
           "sample.middle-curve": "inherit",
           "sample.middle-motif": "inherit",
           "sample.motif": "counter-weave",

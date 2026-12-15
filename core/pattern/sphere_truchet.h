@@ -45,8 +45,6 @@ struct SphereTruchetParams {
   float border = 0.0f;          ///< Trim width in ribbon radii.
   uint8_t profile =
       static_cast<uint8_t>(KnotworkProfile::SOLID); ///< Stroke profile.
-  uint8_t material =
-      static_cast<uint8_t>(KnotworkMaterial::PLAIN); ///< Palette finish.
   uint8_t solid =
       static_cast<uint8_t>(QuadGridSolid::CUBE); ///< Base polyhedron solid.
   uint8_t symmetry = static_cast<uint8_t>(
@@ -74,8 +72,7 @@ struct SphereTruchet {
     float outer = 0.10f;    ///< Ribbon half-width where coverage hits zero.
     float softness = 0.03f; ///< Region fade width in cell units.
     float border = 0.0f;    ///< Trim width in ribbon radii.
-    KnotworkProfile profile = KnotworkProfile::SOLID;    ///< Stroke profile.
-    KnotworkMaterial material = KnotworkMaterial::PLAIN; ///< Palette finish.
+    KnotworkProfile profile = KnotworkProfile::SOLID; ///< Stroke profile.
     SphereTruchetSymmetry symmetry =
         SphereTruchetSymmetry::SYMMETRIC; ///< Face symmetry mode.
     SphereTruchetStyle style =
@@ -95,7 +92,6 @@ struct SphereTruchet {
       seed = static_cast<uint32_t>(lroundf(params.seed));
       outer = params.line_thickness;
       profile = static_cast<KnotworkProfile>(params.profile);
-      material = static_cast<KnotworkMaterial>(params.material);
       border = params.border;
       softness = params.line_softness;
       inner = fmaxf(0.0f, outer - softness);
@@ -118,8 +114,6 @@ struct SphereTruchet {
                               SPHERE_TRUCHET_LINE_SOFTNESS) &&
            parameter_in_range(params.border, RIBBON_BORDER) &&
            params.profile <= static_cast<uint8_t>(KnotworkProfile::BEADED) &&
-           params.material <=
-               static_cast<uint8_t>(KnotworkMaterial::STITCHED) &&
            params.solid <=
                static_cast<uint8_t>(QuadGridSolid::DELTOIDAL_HEXECONTAHEDRON) &&
            params.symmetry <=
@@ -258,7 +252,7 @@ struct SphereTruchet {
                      cell.cell_x) *
                     2)
               : 0;
-    const auto shade = [&](float distance, float t, float z,
+    const auto shade = [&](float distance, float t,
                            ribbon::StrandProfile stroke, int strand,
                            float length, bool caster = false) -> Sample {
       const float radius = outer * stroke.scale;
@@ -267,10 +261,8 @@ struct SphereTruchet {
                                      radius, distance, hole);
       const float d = hs::clamp(distance / radius, 0.0f, 1.0f);
       float value = ribbon::value(prepared.profile, stroke, d, hole);
-      if (alpha > 0.0f && (prepared.material != KnotworkMaterial::PLAIN ||
-                           prepared.border > 0.0f))
-        ribbon::finish(prepared.material, prepared.border, d, t, z, alpha,
-                       value);
+      if (alpha > 0.0f && prepared.border > 0.0f)
+        value = ribbon::border_value(value, prepared.border, d);
       if constexpr (SHADE) {
         if (alpha > 0.0f || caster) {
           const float number = tile + static_cast<float>(strand);
@@ -317,18 +309,17 @@ struct SphereTruchet {
       const float dz = top_z - bottom_z;
       const auto stroke = ribbon::profile(prepared.profile, top_t);
       const int top_strand = horizontal_over ? 0 : 1;
-      auto top = shade(d_over, top_t, top_z, stroke, top_strand, 1.0f);
-      const auto bottom = shade(d_under, bottom_t, bottom_z,
-                                ribbon::profile(prepared.profile, bottom_t),
-                                1 - top_strand, 1.0f);
+      auto top = shade(d_over, top_t, stroke, top_strand, 1.0f);
+      const auto bottom =
+          shade(d_under, bottom_t, ribbon::profile(prepared.profile, bottom_t),
+                1 - top_strand, 1.0f);
       if (bottom.coverage <= 0.0f)
         return top;
       const float span = fmaxf(0.01f, outer * 0.65f);
       const float trans = ribbon::transmission(
           dz, d_over, inner * stroke.scale, outer * stroke.scale, 1.0f / span);
       if (SHADE && top.coverage <= 0.0f && trans < 1.0f)
-        top.value =
-            shade(d_over, top_t, top_z, stroke, top_strand, 1.0f, true).value;
+        top.value = shade(d_over, top_t, stroke, top_strand, 1.0f, true).value;
       return ribbon::compose(top.value, top.coverage, bottom.value,
                              bottom.coverage, dz, trans);
     }
@@ -347,14 +338,13 @@ struct SphereTruchet {
     }
 
     float t = 0.0f;
-    if (SHADE || prepared.material != KnotworkMaterial::PLAIN ||
-        prepared.profile == KnotworkProfile::CALLIGRAPHIC ||
+    if (SHADE || prepared.profile == KnotworkProfile::CALLIGRAPHIC ||
         prepared.profile == KnotworkProfile::BEADED) {
       const float angle = d0 <= d1 ? atan2f(fy, fx) : atan2f(dy1, dx1);
       t = hs::clamp(angle * (2.0f / math::PI_F), 0.0f, 1.0f);
     }
-    return shade(d, t, 0.0f, ribbon::profile(prepared.profile, t),
-                 d0 <= d1 ? 0 : 1, 0.25f * math::PI_F);
+    return shade(d, t, ribbon::profile(prepared.profile, t), d0 <= d1 ? 0 : 1,
+                 0.25f * math::PI_F);
   }
 
   /** @brief Number of strands two per tile on the selected solid.

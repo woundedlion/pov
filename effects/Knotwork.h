@@ -61,9 +61,9 @@ public:
   /// Canonical machine ID; equals the shader document's effect_id.
   static constexpr std::string_view EFFECT_ID = EFFECT_IDENTITY.machine_id;
   /// SHA-256 hex of the shader document's parameter descriptor.
-  static constexpr std::string_view DESCRIPTOR_DIGEST = "fb78c1936f3ec63c66887f2ef175ee13c0dbc8c010350a2a23f57114d05d4e58";
+  static constexpr std::string_view DESCRIPTOR_DIGEST = "b00cbd0362e4e6b29dbfb4d5188be1e969c338bc4a5b5527c26f3e8ed99b57aa";
   /// SHA-256 hex of the shader document's preset bank.
-  static constexpr std::string_view PRESET_BANK_DIGEST = "0c30d21f2b190e605122692371466eb61a6bd5d8394bd1992004d4c003f107cd";
+  static constexpr std::string_view PRESET_BANK_DIGEST = "9615fd643f5de1618bb39d075bcc8273cd549efad054fdb826b7fa648f1572ca";
   /// Preset identities, indexed by preset number.
   static constexpr std::array<std::string_view, 6> PRESET_IDS{
       "icosa-gothic",
@@ -135,12 +135,11 @@ public:
     value.template get<"rotate">().spin_speed = 0.0f;
     value.template get<"rotate">().wander = 1.0f;
     value.template get<"source">().border = 0.0f;
-    value.template get<"source">().center = 0;
+    value.template get<"source">().center = 1;
     value.template get<"source">().curve = 5;
     value.template get<"source">().identity = 0;
     value.template get<"source">().line_softness = 0.25f;
     value.template get<"source">().line_thickness = 0.090614036f;
-    value.template get<"source">().material = 0;
     value.template get<"source">().middle_curve = 0;
     value.template get<"source">().middle_motif = 0;
     value.template get<"source">().motif = 5;
@@ -211,7 +210,6 @@ public:
       value.template get<"color">().phase_motion = 2;
       value.template get<"color">().phase_oscillation_speed = 0.0071345028f;
       value.template get<"coordinate">().read = 1;
-      value.template get<"source">().center = 1;
       value.template get<"source">().curve = 2;
       value.template get<"source">().line_thickness = 0.06236842f;
       value.template get<"source">().motif = 14;

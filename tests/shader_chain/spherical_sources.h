@@ -1351,11 +1351,10 @@ inline void test_shader_chain_spherical_truchet_policy() {
     HS_EXPECT_TRUE(overlap);
     params.output = static_cast<uint8_t>(Pattern::SphereTruchetOutput::RIBBONS);
     params.profile = static_cast<uint8_t>(Pattern::KnotworkProfile::CARVED);
-    params.material = static_cast<uint8_t>(Pattern::KnotworkMaterial::SILK);
     params.border = 0.5f;
-    const auto silk = Model::run({math::Vector(1.0f, 0.0f, 0.0f), 0.0f}, {},
-                                 params, Model::prepare({}, params, {}));
-    HS_EXPECT_NEAR(silk.value, 1.0f - 0.96f * 0.38f, 1.0e-5f);
+    const auto trimmed = Model::run({math::Vector(1.0f, 0.0f, 0.0f), 0.0f}, {},
+                                    params, Model::prepare({}, params, {}));
+    HS_EXPECT_NEAR(trimmed.value, 1.0f, 1.0e-5f);
     params = original;
   }
 

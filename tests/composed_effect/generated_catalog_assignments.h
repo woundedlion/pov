@@ -820,7 +820,6 @@ inline void catalog_assignments_sample_spherical_truchet_v1() {
   params.style = 0;
   params.output = 0;
   params.profile = 0;
-  params.material = 0;
   params.solid = 0;
   params.solid = 1;
   params.solid = 2;
@@ -840,15 +839,6 @@ inline void catalog_assignments_sample_spherical_truchet_v1() {
   params.profile = 2;
   params.profile = 3;
   params.profile = 4;
-  params.material = 0;
-  params.material = 1;
-  params.material = 2;
-  params.material = 3;
-  params.material = 4;
-  params.material = 5;
-  params.material = 6;
-  params.material = 7;
-  params.material = 8;
   (void)params;
 }
 
@@ -872,9 +862,8 @@ inline void catalog_assignments_sample_spherical_knotwork_v1() {
   params.small_curve = 0;
   params.middle_motif = 0;
   params.middle_curve = 0;
-  params.center = 0;
+  params.center = 1;
   params.vertex = 0;
-  params.material = 0;
   params.solid = 0;
   params.solid = 1;
   params.solid = 2;
@@ -1019,15 +1008,6 @@ inline void catalog_assignments_sample_spherical_knotwork_v1() {
   params.vertex = 1;
   params.vertex = 2;
   params.vertex = 3;
-  params.material = 0;
-  params.material = 1;
-  params.material = 2;
-  params.material = 3;
-  params.material = 4;
-  params.material = 5;
-  params.material = 6;
-  params.material = 7;
-  params.material = 8;
   (void)params;
 }
 

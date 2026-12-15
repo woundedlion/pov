@@ -499,6 +499,41 @@ test('spherical source documents compile and round-trip without a planar stage',
   }
 });
 
+test('saved Knotwork documents drop the retired Material control on import', async () => {
+  const document = JSON.parse(await readFile(new URL('../patterns/knotwork.shader.json', import.meta.url), 'utf8'));
+  const compiled = compile(document);
+  assert.equal(compiled.status, 'VALID', JSON.stringify(compiled.diagnostics));
+  const center = document.descriptor.parameters.find(({ id }) => id === 'sample.center');
+  assert.equal(center.default, 'none');
+
+  const legacy = structuredClone(document);
+  const field = { id: 'material', topology: true, values: ['plain', 'silk'], default: 'plain' };
+  const material = declarationFromCatalogField('sample', field, 'sample.spherical-knotwork.v1');
+  legacy.descriptor.parameters.push(material);
+  legacy.descriptor.serialization.fields.push(material.id);
+  for (const policy of legacy.descriptor.path_policies) policy.groups?.push(material.id);
+  for (const preset of legacy.preset_bank.presets) preset.values[material.id] = 'silk';
+
+  const restored = compile(legacy);
+  assert.equal(restored.status, 'VALID', JSON.stringify(restored.diagnostics));
+  assert.deepEqual(restored.document, document);
+});
+
+test('legacy snapshots drop Material only from spherical ribbon sources', () => {
+  const snapshot = {
+    chain: [
+      { instance: 'knot', operator: 'sample.spherical-knotwork.v1' },
+      { instance: 'weave', operator: 'sample.spherical-truchet.v1' },
+      { instance: 'other', operator: 'sample.spherical-cells.v1' },
+    ],
+    parameters: [
+      { name: 'knot.material', value: 3 }, { name: 'weave.material', value: 4 },
+      { name: 'knot.center', value: 2 }, { name: 'other.material', value: 3 },
+    ],
+  };
+  assert.deepEqual(migrateLegacyShaderSnapshot(snapshot).parameters, snapshot.parameters.slice(2));
+});
+
 test('legacy snapshot ordinals migrate only for the Tiling output', () => {
   const snapshot = {
     chain: [{ instance: 'sample', operator: 'sample.spherical-tiling.v1' },

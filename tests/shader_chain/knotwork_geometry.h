@@ -399,6 +399,7 @@ inline void test_shader_chain_spherical_knotwork_strand_and_topology_ids() {
   params.solid = static_cast<uint8_t>(KnotworkSolid::TRUNCATED_ICOSAHEDRON);
   params.ports = static_cast<uint8_t>(KnotworkPorts::TWO);
   params.motif = static_cast<uint8_t>(KnotworkMotif::RINGED_STAR);
+  params.center = static_cast<uint8_t>(KnotworkCenter::RING);
   HS_EXPECT_GE(count_identities(params), size_t{3});
   {
     const auto prep = SphereKnotwork::prepare(params);
@@ -421,6 +422,8 @@ inline void test_shader_chain_spherical_knotwork_strand_and_topology_ids() {
     }
     HS_EXPECT_NE(pent_ring, hex_ring);
   }
+
+  params.center = static_cast<uint8_t>(KnotworkCenter::NONE);
 
   // Geometric seam check on TWISTED_ROPE: samples just either side of an edge port match.
   params.solid = static_cast<uint8_t>(KnotworkSolid::DODECAHEDRON);
@@ -1674,7 +1677,6 @@ inline void test_shader_chain_knotwork_catalog_motif_sweep() {
   for (int i = 0; i < 10; ++i) {
     p.motif = static_cast<uint8_t>(KnotworkMotif::GUILLOCHE) + i;
     p.curve = static_cast<uint8_t>(KnotworkCurve::S_CURVE) + i % 6;
-    p.material = i % 9;
     p.center = i % 6;
     p.vertex = i % 4;
     const auto prepared = SphereKnotwork::prepare(p);
@@ -1831,6 +1833,7 @@ test_shader_chain_knotwork_nested_returns_and_multistrand_overlap() {
       params.symmetry = static_cast<uint8_t>(KnotworkSymmetry::SYMMETRIC);
       params.curve = c;
       params.motif = static_cast<uint8_t>(KnotworkMotif::RINGED_STAR);
+      params.center = static_cast<uint8_t>(KnotworkCenter::RING);
       params.profile = static_cast<uint8_t>(KnotworkProfile::SOLID);
       params.weave = weave;
       params.line_thickness = 0.067748f;
@@ -1866,6 +1869,7 @@ test_shader_chain_knotwork_nested_returns_and_multistrand_overlap() {
   params.symmetry = static_cast<uint8_t>(KnotworkSymmetry::SYMMETRIC);
   params.curve = static_cast<uint8_t>(KnotworkCurve::CLOVER);
   params.motif = static_cast<uint8_t>(KnotworkMotif::RINGED_STAR);
+  params.center = static_cast<uint8_t>(KnotworkCenter::RING);
   params.profile = static_cast<uint8_t>(KnotworkProfile::SOLID);
   params.identity = static_cast<uint8_t>(KnotworkIdentity::TOPOLOGY);
   params.weave = 0.30701f;
@@ -2158,6 +2162,7 @@ inline void test_shader_chain_knotwork_ringed_star_half_width() {
     params.ports = static_cast<uint8_t>(KnotworkPorts::TWO);
     params.curve = static_cast<uint8_t>(KnotworkCurve::CELTIC);
     params.motif = static_cast<uint8_t>(KnotworkMotif::RINGED_STAR);
+    params.center = static_cast<uint8_t>(KnotworkCenter::RING);
     params.profile = static_cast<uint8_t>(KnotworkProfile::SOLID);
     params.output = static_cast<uint8_t>(KnotworkOutput::RIBBONS);
     params.weave = 1.0f;
