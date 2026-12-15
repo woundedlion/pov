@@ -179,14 +179,17 @@ test('departure policy kinds must be parallel', () => {
   assert.throws(() => departureLiteral(bank, bank.edges[0].from, { ...document.descriptor, path_policies: policies }), /policy kind/);
 });
 
-test('Knotwork explicitly collapses while legacy discrete sources default to Fade', async () => {
+test('Knotwork keeps Collapse for original presets and Fade for WovenDance', async () => {
   for (const name of ['filigree', 'knotwork']) {
     const { preset_bank: bank, descriptor } = JSON.parse(
       await readFile(new URL(`../patterns/${name}.shader.json`, import.meta.url), 'utf8'));
     for (const edge of bank.edges) {
       if (name === 'knotwork') {
-        assert.equal(edge.segue, 'COLLAPSE');
-        assert.equal(departureLiteral(bank, edge.from, descriptor), `Segue::Preset::Collapse{${edge.duration}}`);
+        const woven = edge.from.startsWith('woven-');
+        assert.equal(edge.segue, woven ? 'FADE' : 'COLLAPSE');
+        assert.equal(edge.duration, woven ? 480 : 48);
+        const policy = woven ? 'Fade' : 'Collapse';
+        assert.equal(departureLiteral(bank, edge.from, descriptor), `Segue::Preset::${policy}{${edge.duration}}`);
         delete edge.segue;
       }
       assert.equal(departureLiteral(bank, edge.from, descriptor), `Segue::Preset::Fade{${edge.duration}}`);
@@ -206,10 +209,14 @@ test('each authored edge selects its own C++ policy and duration', async () => {
     Object.assign(edge, { segue, duration: 16 + index, easing: 'EASE_IN_OUT_SIN' });
     assert.equal(departureLiteral(bank, edge.from, descriptor), `Segue::Preset::${literal}`);
   }
-  bank.choreography.generated_order.forEach((id, index) => { bank.choreography.dwell[id] = 100 + index; });
+  const dwells = bank.choreography.generated_order.map((id, index) => {
+    const dwell = 600 + index;
+    bank.choreography.dwell[id] = dwell;
+    return dwell;
+  });
   const compiled = compileShaderDocument(pattern, { catalog });
   const sections = generatedSections(compiled, undefined, SHADER_DOCUMENT_PROMOTION_OPTIONS.knotwork);
-  assert.ok(sections.identity.includes('100, 101, 102, 103, 104, 105'));
+  assert.ok(sections.identity.includes(dwells.join(', ')));
   for (const [, literal] of choices)
     assert.ok(sections.params.includes(`segue = Segue::Preset::${literal};`));
 });
