@@ -348,7 +348,7 @@ Filigree cycles between Jade Weave and Ember Lattice. Both use a Direct Lens and
 
 ### Knotwork
 
-Interwoven spherical ribbons trace all 31 Platonic, Archimedean and Catalan solids. On Catalan solids the weave stretches to fit each face, so ribbon widths and spacing vary with the face geometry. Each of the six presets collapses to the screen equator over 24 frames. The next preset expands back to the poles over the following 24 frames. Four color each loop by its strand identity: an icosahedral Gothic weave, two truncated-octahedral weaves and an oscillating icosidodecahedral Gothic weave. Dodecahedron Gothic shades each segment by its arc-length progress. Dodecahedron Baroque moves the Lavender Lake palette continuously along closed meanders.
+Interwoven spherical ribbons trace all 31 Platonic, Archimedean and Catalan solids. On Catalan solids the weave stretches to fit each face, so ribbon widths and spacing vary with the face geometry. The first six presets depart with a 24-frame collapse to the screen equator and a 24-frame expansion into the next preset. Four color each loop by its strand identity: an icosahedral Gothic weave, two truncated-octahedral weaves and an oscillating icosidodecahedral Gothic weave. Dodecahedron Gothic shades each segment by its arc-length progress. Dodecahedron Baroque moves the Lavender Lake palette continuously along closed meanders. The final five WovenDance presets use continuous palette motion and hold for 600 frames before fading over 480 frames.
 
 **Parameters**: rotate.Wander, rotate.Spin Speed, solid, ports, symmetry, curve, motif, profile, output, identity, small-motif, small-curve, middle-motif, middle-curve, center, vertex, material, Weave Crossings, Seed, Line Thickness, Line Softness, Ribbon Border, Fragment Coordinate controls (Read, Spacing, Repeats), Palette Chroma, Palette Cycle Speed, Palette Mapping, Mapping Frequency, Mapping Phase, Mapping Gap, Mapping Gap Mode, Mapping Gap Profile, Phase Motion, Phase Oscillation Depth, Phase Oscillation Speed, Brightness Bottom, Brightness Top, Opacity at Value 0, Opacity at Value 1, Palette Mode, Palette Type, Palette Harmony, Palette Lightness Curve, Palette Name, Palette Name B, Brightness Envelope, Palette Hue, Palette Spread, Palette Lightness, Palette Lightness Range, Palette Mutation, Gradient Start R, Gradient Start G, Gradient Start B, Gradient Middle R, Gradient Middle G, Gradient Middle B, Gradient End R, Gradient End G, Gradient End B
 
@@ -810,7 +810,7 @@ The stage contracts declare reference oracles and error metrics for fast square 
 | `iridescence` | `Iridescence` | 1 |
 | `river-stones` | `RiverStones` | 2 |
 | `filigree` | `Filigree` | 2 |
-| `knotwork` | `Knotwork` | 6 |
+| `knotwork` | `Knotwork` | 11 |
 
 These 26 effects form the product-only `shader-collection` group. Phantasm
 assigns some entries fixed show windows and derives other entries from their

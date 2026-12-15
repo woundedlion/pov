@@ -644,6 +644,8 @@ class Program:
             result.gated = ranked
             result.order = {key: index for index, key in enumerate(ranked)}
             sets[effect] = result
+        if "Knotwork.columns" in hot_sets and "Knotwork" in sets:
+            sets["Knotwork.columns"] = sets["Knotwork"]
         return sets
 
     def _section_depths(self, depth: dict[int, int],
@@ -664,6 +666,26 @@ class Program:
             hot = self.hot_set(effect, driver)
             if hot.ranked:
                 sets[effect] = hot
+        if "Knotwork" in sets:
+            # Keep the usual depth gate intact. Some deeper pixel callees
+            # compete with the column setup and fall outside its byte budget.
+            # Give the repeated path a second, simultaneous occupancy check.
+            hot = sets["Knotwork"]
+            column = EffectHotSet("Knotwork.columns")
+            for depth, key in hot.ranked:
+                names = mangled_identifiers(key[1])
+                if names & {
+                    "sample_impl", "sample_cross_edge_join", "select_face", "shade_column_time",
+                    "shade_final", "shade_layered_palette", "map_layer", "Pipeline",
+                    "FrameInterval", "TemporalRotation",
+                }:
+                    if "._ZZ" in key[1] and "sample_impl" in names:
+                        hot.order[key] += len(self.functions)
+                    column.ranked.append((depth, key))
+                    column.gated.append(key)
+                    column.order[key] = hot.order[key]
+            if column.gated:
+                sets[column.effect] = column
         return sets
 
 

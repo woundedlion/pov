@@ -76,6 +76,17 @@ inline void test_pullback_terminal_palette() {
         layered.set_underlay(0.31f, 0.75f);
         check(layered);
       }
+      LayeredFieldSample solid{0.4f, 1.0f, math::Y_AXIS, 0.37f};
+      solid.set_underlay(0.8f, 0.75f);
+      for (auto *state : {&prepared.previous, &prepared.current}) {
+        state->brightness_envelope = Color::BrightnessEnvelope::NONE;
+        state->opacity_low = state->opacity_high = 1.0f;
+      }
+      check(solid);
+      prepared.current.palette = prepared.previous.palette = &palettes.a.view();
+      check(solid);
+      solid.set_top_z_blend(0.25f);
+      check(solid);
     }
   }
 }

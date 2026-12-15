@@ -1088,6 +1088,7 @@ inline int run_shader_chain_tests() {
   HS_RUN(test_shader_chain_knotwork_arc_metrics_and_cache_reuse);
   HS_RUN(test_shader_chain_knotwork_ornament_ids);
   HS_RUN(test_shader_chain_knotwork_solid_reset);
+  HS_RUN(test_shader_chain_knotwork_face_cells);
   HS_RUN(test_shader_chain_knotwork_cell_glow_scale);
   HS_RUN(test_shader_chain_knotwork_weave_cache_clock_wrap);
   HS_RUN(test_shader_chain_knotwork_grid_matches_scan);

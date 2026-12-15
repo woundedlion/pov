@@ -1557,6 +1557,34 @@ inline void test_shader_chain_knotwork_solid_reset() {
   }
 }
 
+/** @brief The cube lookup preserves the winning selector on cell boundaries. */
+inline void test_shader_chain_knotwork_face_cells() {
+  using namespace Pattern;
+  auto cache = std::make_unique<knotwork_detail::PolygonSolidCache>();
+  for (size_t i = 0; i < Solids::BASE_MESH_COUNT; ++i) {
+    const auto &table = *cache->get(static_cast<KnotworkSolid>(i));
+    if (!table.uses_face_cells())
+      continue;
+    HS_CONTEXT("solid", static_cast<int>(i));
+    const auto check = [&](math::Vector dir) {
+      const auto expected = solid_face_detail::nearest_face(
+          dir, [&](uint8_t f) { return table.faces[f].selector; },
+          table.antipodes, table.pair_count, table.face_count);
+      const auto hit = table.select_face(dir);
+      HS_EXPECT_EQ(hit.index, expected.index);
+      HS_EXPECT_EQ(hit.projection, expected.projection);
+    };
+    constexpr int SIDE = PolygonSolidTable::FaceCell::SIDE;
+    for (int face = 0; face < 6; ++face)
+      for (int y = -SIDE; y <= SIDE; ++y)
+        for (int x = -SIDE; x <= SIDE; ++x)
+          check(math::cube_face_point(face, float(x) / SIDE, float(y) / SIDE)
+                    .normalized());
+    for (int j = 0; j < 2048; ++j)
+      check(math::fib_spiral(2048, 0.37f, j));
+  }
+}
+
 /** @brief Both sides of a mixed-face edge map strand distance to the same glow. */
 inline void test_shader_chain_knotwork_cell_glow_scale() {
   using namespace Pattern;
@@ -1914,15 +1942,29 @@ inline void test_shader_chain_knotwork_store_retains_live_tables() {
     }
   };
 
-  auto expected_b = Model::prepare({}, incoming, *fresh);
-  size_t grids = 0;
-  for (size_t i = 0; i < b.grids.size(); ++i) {
-    if (b.grids[i] == nullptr)
-      expected_b.grids[i] = nullptr;
-    else
-      ++grids;
+  // Keep the original, wider neighbor search as the reference on mixed faces.
+  for (const auto solid : {KnotworkSolid::TRUNCATED_CUBOCTAHEDRON,
+                           KnotworkSolid::SNUB_DODECAHEDRON}) {
+    Model::Params mixed;
+    mixed.solid = static_cast<uint8_t>(solid);
+    mixed.ports = static_cast<uint8_t>(KnotworkPorts::TWO);
+    mixed.curve = static_cast<uint8_t>(KnotworkCurve::LOBED);
+    mixed.motif = static_cast<uint8_t>(KnotworkMotif::COUNTER_WEAVE);
+    mixed.center = static_cast<uint8_t>(KnotworkCenter::NONE);
+    mixed.line_thickness = 0.104f;
+    mixed.line_softness = 0.25f;
+    const auto clipped = Model::prepare({}, mixed, *fresh);
+    HS_EXPECT_TRUE(clipped.join_limit < clipped.shadow_limit);
+    auto reference = clipped;
+    reference.join_limit = reference.shadow_limit;
+    expect_recipe(mixed, clipped, reference);
   }
-  HS_EXPECT_EQ(grids, size_t{1});
+
+  auto expected_b = Model::prepare({}, incoming, *fresh);
+  for (const auto *recipe : {&a, &b}) {
+    for (int w = 0; w < 3; ++w)
+      HS_EXPECT_TRUE(recipe->grids[w] && recipe->grids[w]->grid_valid);
+  }
   expect_recipe(incoming, b, expected_b);
   const auto expected_a = Model::prepare({}, outgoing, *fresh);
   expect_recipe(outgoing, a, expected_a);

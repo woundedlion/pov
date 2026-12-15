@@ -1636,7 +1636,9 @@ test('Knotwork reads curve registers under a stationary or drifting palette', as
   const order = bank.choreography.generated_order;
   const values = order.map(id => bank.presets.find(preset => preset.preset_id === id).values);
   assert.equal(order[5], 'dodeca-baroque');
-  const reads = ['identity', 'identity', 'segment', 'identity', 'identity', 'progress'];
+  const reads = ['identity', 'identity', 'segment', 'identity', 'identity', 'progress',
+    'segment', 'segment', 'segment', 'segment', 'progress'];
+  assert.equal(values.length, reads.length);
   for (const [index, value] of values.entries()) {
     assert.equal(value['sample.output'], 'ribbons');
     assert.equal(value['sample.identity'], 'strand');

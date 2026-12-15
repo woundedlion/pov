@@ -242,14 +242,20 @@ map_layer(float value, const GeneratedPaletteState &state) {
       state.mapping_gap, state.mapping_gap_mode, state.mapping_gap_profile);
 }
 
-/** @brief Maps a two- or three-layer field sample into a composited color
- *         carrier.
+/** @brief Final layered color before any downstream modulation. */
+struct LayeredColor {
+  Color4 color;     ///< Composited endpoint.
+  float coordinate; ///< Foreground palette coordinate.
+};
+
+/** @brief Maps a two- or three-layer field sample to a composited color
+ *         and its palette coordinate.
  * @param sample Layered field sample with positive underlay coverage.
  * @param state Palette controls and resources.
  * @return Straight-alpha composite of foreground over underlays. */
-HS_HOT_FLASH_MEMBER inline ColorSample
-apply_generated_palette_layered(const LayeredFieldSample &sample,
-                                const GeneratedPaletteState &state) {
+HS_SIZE_FLASH_MEMBER inline LayeredColor
+shade_layered_palette(const LayeredFieldSample &sample,
+                      const GeneratedPaletteState &state) {
   const bool equal_top = sample.top_z_blend_q16 < 65535u;
   if (identity_palette_controls(state)) {
     Color4 acc(Pixel(0, 0, 0), 0.0f);
@@ -257,7 +263,7 @@ apply_generated_palette_layered(const LayeredFieldSample &sample,
       acc = state.palette->get(sample.value);
       acc.alpha *= sample.coverage;
       if (acc.alpha >= 1.0f && !equal_top)
-        return ColorSample{acc, sample, nullptr, sample.value, 0.0f, 1.0f};
+        return {acc, sample.value};
     }
     if (sample.under_coverage_q16 != 0u) {
       Color4 under = state.palette->get(sample.under_value());
@@ -266,7 +272,7 @@ apply_generated_palette_layered(const LayeredFieldSample &sample,
                 ? composite_equal_height(acc, under, sample.top_z_blend())
                 : composite_over(acc, under);
       if (acc.alpha >= 1.0f && (!equal_top || sample.coverage > 0.0f))
-        return ColorSample{acc, sample, nullptr, sample.value, 0.0f, 1.0f};
+        return {acc, sample.value};
     }
     if (sample.has_underlay2()) {
       Color4 under2 = state.palette->get(sample.under2_value());
@@ -276,7 +282,7 @@ apply_generated_palette_layered(const LayeredFieldSample &sample,
                 ? composite_equal_height(acc, under2, sample.top_z_blend())
                 : composite_over(acc, under2);
     }
-    return ColorSample{acc, sample, nullptr, sample.value, 0.0f, 1.0f};
+    return {acc, sample.value};
   }
   const auto top_map = map_layer(sample.value, state);
   const float top_palette_alpha =
@@ -291,7 +297,7 @@ apply_generated_palette_layered(const LayeredFieldSample &sample,
     if (top_g != 1.0f)
       acc.color = acc.color * top_g;
     if (acc.alpha >= 1.0f && !equal_top)
-      return ColorSample{acc, sample, nullptr, top_map.coordinate, 0.0f, 1.0f};
+      return {acc, top_map.coordinate};
   }
 
   float under_palette_alpha = 0.0f;
@@ -317,8 +323,7 @@ apply_generated_palette_layered(const LayeredFieldSample &sample,
                   ? composite_equal_height(acc, under, sample.top_z_blend())
                   : composite_over(acc, under);
         if (acc.alpha >= 1.0f && (!equal_top || sample.coverage > 0.0f))
-          return ColorSample{acc,  sample, nullptr, top_map.coordinate,
-                             0.0f, 1.0f};
+          return {acc, top_map.coordinate};
       }
     }
   }
@@ -347,8 +352,20 @@ apply_generated_palette_layered(const LayeredFieldSample &sample,
     }
   }
 
-  return ColorSample{acc, sample, nullptr, top_map.coordinate, 0.0f, 1.0f};
+  return {acc, top_map.coordinate};
 }
+
+/** @brief Packs layered color for downstream stages.
+ * @param sample Field and its underlays.
+ * @param state Palette controls and resources.
+ * @return Deferred color carrier with gain already applied. */
+HS_HOT_INLINE inline ColorSample
+apply_generated_palette_layered(const LayeredFieldSample &sample,
+                                const GeneratedPaletteState &state) {
+  const auto result = shade_layered_palette(sample, state);
+  return {result.color, sample, nullptr, result.coordinate, 0.0f, 1.0f};
+}
+
 /** @brief Maps a sampled field into the color carrier.
  * @param sample Sampled field.
  * @param state Palette controls and resources.

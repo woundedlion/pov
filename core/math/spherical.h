@@ -400,6 +400,15 @@ HS_HOT_INLINE inline int angular_sector(float x, float y, int sectors) {
       return (y < -T72 * x) ? 3 : 4;
     return (y >= T36 * x) ? 2 : 3;
   }
+  if (sectors == 8) {
+    const float ax = fabsf(x), ay = fabsf(y);
+    // Keep atan2f's rounding on the sector boundaries.
+    if (fminf(fminf(ax, ay), fabsf(ax - ay)) > 2.0e-6f * fmaxf(ax, ay)) {
+      if (y > 0.0f)
+        return x > 0.0f ? (ax > ay ? 0 : 1) : (ax > ay ? 3 : 2);
+      return x < 0.0f ? (ax > ay ? 4 : 5) : (ax > ay ? 7 : 6);
+    }
+  }
   float ang = atan2f(y, x);
   if (ang < 0.0f)
     ang += TWO_PI_F;
