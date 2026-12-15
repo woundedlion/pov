@@ -634,11 +634,10 @@ static void rasterize(PipelineT &pipeline, Canvas &canvas,
       if (!world_identity && step_axes.usable())
         return screen_step_from_axes<W, H>(value, step_axes);
       if constexpr (std::same_as<std::decay_t<PipelineT>, PipelineRef>) {
-        return pipeline_screen_step<W, H>(pipeline, value, world_identity,
-                                          &step_axes);
+        return pipeline_screen_step<W, H>(pipeline, value, world_identity);
       } else {
         if (!world_identity)
-          return pipeline_screen_step<W, H>(pipeline, value, false, &step_axes);
+          return pipeline_screen_step<W, H>(pipeline, value, false);
         return screen_step<W, H>(value.pos, value.tan, BASE_STEP);
       }
     };

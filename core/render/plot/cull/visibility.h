@@ -214,14 +214,12 @@ HS_HOT_FLASH_MEMBER ScreenStepAxes screen_step_axes(PipelineT &pipeline) {
  * @param pipeline Pipeline whose world stages are walked.
  * @param sample Unrotated sample position and tangent.
  * @param world_identity True when the world stages leave the sample unmoved.
- * @param axes Optional table from screen_step_axes(); used when usable().
  * @return Minimum arc-length step over the copies, in radians.
  */
 template <int W, int H, typename PipelineT>
-HS_HOT_FLASH_MEMBER float
-pipeline_screen_step(PipelineT &pipeline, const SamplePT &sample,
-                     bool world_identity,
-                     const ScreenStepAxes *axes = nullptr) {
+HS_HOT_FLASH_MEMBER float pipeline_screen_step(PipelineT &pipeline,
+                                               const SamplePT &sample,
+                                               bool world_identity) {
   constexpr float BASE_STEP = math::RADIANS_PER_COLUMN<W>;
   if (world_identity) {
     return screen_step<W, H>(sample.pos, sample.tan, BASE_STEP);
@@ -229,8 +227,6 @@ pipeline_screen_step(PipelineT &pipeline, const SamplePT &sample,
   if (math::dot(sample.tan, sample.tan) < math::EPS_NORMALIZE_SQ)
     return BASE_STEP;
   float step = BASE_STEP;
-  if (axes && axes->usable())
-    return screen_step_from_axes<W, H>(sample, *axes);
   // False visits every still-sampling pose.
   const bool nonrigid = pipeline_sampling_edge(
       pipeline, sample.pos, sample.tan, nullptr,
