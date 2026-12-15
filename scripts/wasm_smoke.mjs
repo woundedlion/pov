@@ -34,8 +34,7 @@ const EXPECTED_OPERATOR_CATALOG = await loadOperatorCatalog();
 
 /**
  * The promoted shader documents, each with the parameter ids its presets
- * carry. A document with no `effect_id` backs no effect — the CLI's sample —
- * and is skipped.
+ * carry. Studies without an `effect_id` are skipped.
  *
  * @returns {Promise<{document: string, effect: string, parameterIds: string[], presets: object[], descriptor?: object}[]>}
  */

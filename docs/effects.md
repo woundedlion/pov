@@ -570,6 +570,9 @@ A head traces a fixed 12:5 spherical Lissajous figure whose long trail is contin
 
 Duty Cycle 0 hides the trail; positive values control its visible fraction.
 
+The [Fishbowl shader study](../patterns/fishbowl.shader.json) draws the full
+curve with moving palette gaps. Its controls are independent of this effect.
+
 </td></tr></table>
 
 <table border="0"><tr>
@@ -851,12 +854,20 @@ source without a lattice. Nonperiodic sources can still shift at an affine
 phase wrap.
 
 A spherical source consumes Sphere directly. Selecting Spherical Noise,
-Spherical Cells, Spherical Truchet, Spherical Knotwork or Tiling in the
+Spherical Lissajous, Spherical Cells, Spherical Truchet, Spherical Knotwork or Tiling in the
 workbench replaces projection, planar warps and the planar source. The skipped planar section is
 hidden. Sphere transforms remain before
 the source, and field transfers, cutouts, palettes and modulation remain after
 it. Undo restores the previous chain, including its planar controls. Selecting a
 planar source again inserts a projection and planar source with catalog defaults.
+
+Spherical Lissajous winds around the Y axis while sweeping between poles.
+Azimuth Turns and Polar Turns round to whole numbers. Ratios with a common
+factor trace the primitive loop once. Azimuth Phase rotates the figure.
+Line Thickness is the half-width in radians and Line Softness sets the
+fraction that fades. The default value is normalized arc length. Fragment
+Coordinate can repeat the entire loop or each pole-to-pole sweep. At crossings
+both sweeps have independent palette coordinates.
 
 Spherical Noise shares the engine's animated spherical noise kernel and octave
 bases. Spherical Cells uses nearest-seed regions on the unit sphere. Its layout
@@ -892,7 +903,7 @@ over the shadowed lower strand.
 | **Projection** | Folded Sinusoidal, Stereographic, Gnomonic, Bonne Scaled, Peirce Layout, Peirce Scaled Fast Square, Airocean Scaled, Equirectangular, Tetrahedral Atlas, Cubic Atlas, Octahedral Atlas, Dodecahedral Atlas, Icosahedral Atlas, Cubed Sphere | Sphere → Plane; coordinates, projection provenance, weight and available edge distance; instance-specific frame/layout controls |
 | **Planar warp** | Affine Warp, Wave Shear, Vortex, Vector Noise, Curl Flow, Mirror Tile, Polar Chart | Plane → Plane; independent parameters and clocks for each ordered instance |
 | **Planar source** | Bands, Twin Wave, Spiral, Grid, Projected Noise, Tessellation | Plane → Field; source parameters, signal weighting and coverage choices |
-| **Spherical source** | Spherical Noise, Spherical Cells, Spherical Truchet, Spherical Knotwork, Tiling | Sphere → Field; noise scale, speed, contrast and basis; cell layout, count, seed, output and border controls; Truchet solid, symmetry, density, weave, seed, output and line controls; knotwork solid, symmetry, weave, seed, output and ribbon controls; tiling solid, edge or face output, line thickness and softness |
+| **Spherical source** | Spherical Noise, Spherical Lissajous, Spherical Cells, Spherical Truchet, Spherical Knotwork, Tiling | Sphere → Field; noise scale, speed, contrast and basis; Lissajous windings, phase and line controls; cell layout, count, seed, output and border controls; Truchet solid, symmetry, density, weave, seed, output and line controls; knotwork solid, symmetry, weave, seed, output and ribbon controls; tiling solid, edge or face output, line thickness and softness |
 | **Value transfer** | Ridge, Iso Contour, Smooth Bands, Fragment Coordinate | Field → Field. Fragment Coordinate must immediately follow a source that supplies fragment registers. See [fragments in Pullback](subsystems.md#fragments-in-pullback). |
 | **Coverage** | Value Cutout, Probability Coverage | Field → Field; deterministic cutout or per-frame stochastic coverage; projection-based coverage belongs to planar sources |
 | **Colorize** | Cycling-generated, generated, procedural, gradient, mutating | Field → Color; palette-source selection, family-gated palette controls, mapping, brightness envelope and opacity. Phase Motion selects sine or triangle oscillation scaled by depth, or continuous motion that adds the phase clock even at zero depth. |

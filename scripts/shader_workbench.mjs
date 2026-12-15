@@ -25,6 +25,7 @@ export function suppliesFragment(supplied, required) {
 }
 
 const FRAGMENT_SUPPLY = {
+  'sample.spherical-lissajous.v1': () => 'closed-curve',
   [KNOTWORK_OPERATOR]: (value) => value('output') === 'cell-glow' ? 'region' : 'closed-curve',
   [TILING_OPERATOR]: (value) => value('output') === 'faces' ? 'region' : 'curve',
   'sample.spherical-cells.v1': (value) => value('output') === 'cells' ? 'region' : 'curve',
@@ -151,6 +152,8 @@ export function declarationFromCatalogField(label, field, operator) {
       ].includes(operator) ? 'radian-per-frame'
       : operator === 'sphere.displace.ripple.v2' && fieldId === 'period' ? 'frame'
       : operator === 'sphere.displace.ripple.v2' && fieldId === 'burst-rate' ? 'per-frame'
+      : operator === 'sample.spherical-lissajous.v1' && fieldId.endsWith('-turns') ? 'count'
+      : operator === 'sample.spherical-lissajous.v1' && fieldId === 'line-thickness' ? 'radian'
       : operator === FRAGMENT_COORDINATE_OPERATOR && fieldId === 'repeats' ? 'count'
       : operator === 'colorize.generated-palette.v4' && fieldId === 'palette-cycle-speed' ? 'ratio'
       : fieldId.endsWith('speed')

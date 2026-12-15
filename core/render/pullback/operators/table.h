@@ -10,6 +10,7 @@
 
 #include "core/render/pullback/operators.h"
 #include "core/render/pullback/operators/snapshot.h"
+#include "core/render/pullback/operators/spherical_lissajous.h"
 #include "core/render/pullback/operators/spherical_tiling.h"
 
 /**
@@ -35,9 +36,10 @@ using OperatorModels = ::Pullback::Detail::TypeList<
     Op::WarpMirrorTile, Op::WarpPolarChart, Op::WarpCurlFlow, Op::SampleGridV4,
     Op::SampleTwinWaveV3, Op::SampleBands, Op::SampleSpiralV3,
     Op::SampleTessellation, Op::SampleProjectedNoise, Op::SampleSphericalNoise,
-    Op::SampleSphericalCells, Op::SampleSphericalTruchet,
-    Op::SampleSphericalKnotwork, Op::SampleSphericalTiling, Op::SamplePlanar,
-    Op::TransferRidge, Op::TransferIsoContour, Op::TransferSmoothBands,
+    Op::SampleSphericalLissajous, Op::SampleSphericalCells,
+    Op::SampleSphericalTruchet, Op::SampleSphericalKnotwork,
+    Op::SampleSphericalTiling, Op::SamplePlanar, Op::TransferRidge,
+    Op::TransferIsoContour, Op::TransferSmoothBands,
     Op::TransferFragmentCoordinate, Op::CoverageValueCutout,
     Op::CoverageProbability, Op::ColorizeGeneratedPaletteV4,
     Op::ModulateColorV1>;

@@ -1068,6 +1068,7 @@ inline int run_shader_chain_tests() {
   HS_RUN(test_shader_chain_spherical_noise_policy);
   HS_RUN(test_shader_chain_spherical_cells_policy);
   HS_RUN(test_shader_chain_spherical_fragments);
+  HS_RUN(test_shader_chain_spherical_lissajous);
   HS_RUN(test_shader_chain_spherical_tiling);
   HS_RUN(test_shader_chain_spherical_tiling_morph);
   HS_RUN(test_shader_chain_spherical_tiling_legacy_output_restore);

@@ -190,7 +190,7 @@ Every convention writes a normalized identity to `v3`; the others refine it.
 | `CLOSED_CURVE` | Whole-loop progress, wrapping at the origin | Distance from the origin in radians | As `CURVE` |
 | `REGION` | Depth: 0 at the boundary, 1 deepest | Distance from the boundary in radians | Region index |
 
-Knotwork ribbons supply `CLOSED_CURVE`. Tiling edges, Spherical Cells borders
+Knotwork ribbons and Spherical Lissajous supply `CLOSED_CURVE`. Tiling edges, Spherical Cells borders
 and Truchet ribbons supply `CURVE`. Tiling faces, Spherical Cells cells and
 Truchet regions supply `REGION`. Knotwork cell glow supplies `REGION` with each
 polygon face as a region and the glow as its depth. Spherical Noise supplies

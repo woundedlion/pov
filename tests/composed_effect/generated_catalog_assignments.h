@@ -785,6 +785,17 @@ inline void catalog_assignments_sample_spherical_noise_v1() {
   (void)params;
 }
 
+/** @brief Compiles catalog assignments for sample.spherical-lissajous.v1. */
+inline void catalog_assignments_sample_spherical_lissajous_v1() {
+  Pullback::Interp::Op::SphericalLissajousParams params;
+  params.azimuth_turns = 12.0f;
+  params.polar_turns = 5.0f;
+  params.phase = 0.0f;
+  params.line_thickness = 0.014f;
+  params.line_softness = 0.5f;
+  (void)params;
+}
+
 /** @brief Compiles catalog assignments for sample.spherical-cells.v1. */
 inline void catalog_assignments_sample_spherical_cells_v1() {
   Pullback::Source::SphericalCellsSourceParams params;

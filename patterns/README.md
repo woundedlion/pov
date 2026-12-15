@@ -87,8 +87,8 @@ Run `node scripts/generate_composed_presets.mjs` to refresh the effect header.
 `node scripts/generate_promoted_shader_documents.mjs --check` verifies canonical
 serialization and generated-document freshness.
 
-The engine installs promoted pattern documents (every `source_documents` entry;
-`example.shader.json` stays local) and `catalog.json` into
+The engine installs the promoted documents, the Fishbowl study and
+`catalog.json` into
 `daydream/generated/shader/patterns/`. The catalog is a manifest:
 `source_documents` maps each current effect identity to its authoring document,
 and `product_group` carries its gallery grouping.
@@ -142,8 +142,16 @@ whose displacement drives hue rotation.
 pipeline used by `KaleidoscopeSmooth`. Its four presets differ only in source,
 projection, warp, and color parameters.
 
-`example.shader.json` carries no `effect_id`: it is the CLI's sample document
-and backs no effect.
+`fishbowl.shader.json` is a standalone study. Import it into the shader
+workbench to edit Fishbowl's 12:5 spherical Lissajous figure. Direct Lens
+warps the wandering curve. Fragment Coordinate repeats its arc-length
+coordinate twice. The palette's **Repeats** control sets the number of
+fire runs per half loop and **Black gap** sets the space between them.
+Continuous phase motion moves the pattern along the full loop. The separate
+Fishbowl effect retains its growing trail and age fade.
+
+`example.shader.json` stays local as the CLI sample. Both studies have a
+null `effect_id` and stay outside the promoted catalog.
 
 Each promoted document maps its `effect_id` to the effect's `EFFECT_ID`.
 The corresponding `effects/<ClassName>.h` uses the document name in PascalCase.

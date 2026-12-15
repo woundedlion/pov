@@ -606,14 +606,13 @@ test('every patterns/*.shader.json compiles and is accounted for', async () => {
   const manifest = JSON.parse(await readFile(
     new URL('catalog.json', directory), 'utf8'));
   const promoted = new Set(Object.values(manifest.source_documents));
-  // The sample a contributor copies is not in the manifest, so the
-  // promoted-document gate never reaches it.
   assert.deepEqual(documents.filter((name) => !promoted.has(name)),
-    ['example.shader.json']);
+    ['example.shader.json', 'fishbowl.shader.json']);
   for (const name of documents) {
     const compiled = compile(parseShaderDocument(
       await readFile(new URL(name, directory), 'utf8')));
     assert.equal(compiled.status, 'VALID', name);
+    if (!promoted.has(name)) assert.equal(compiled.document.effect_id, null, name);
   }
 });
 
@@ -1563,6 +1562,7 @@ test('curve example round trips and rejects missing or unsupplied fragments', as
 
 test('every spherical output supplies the convention its geometry carries', () => {
   for (const [operator, output, curve, region] of [
+    ['sample.spherical-lissajous.v1', null, true, false],
     ['sample.spherical-tiling.v1', 'edges', true, false],
     ['sample.spherical-tiling.v1', 'faces', false, true],
     ['sample.spherical-cells.v1', 'borders', true, false],
@@ -1578,7 +1578,7 @@ test('every spherical output supplies the convention its geometry carries', () =
       { label: 'colorize', operator: 'colorize.generated-palette.v4' },
     ]);
     const values = document.preset_bank.presets[0].values;
-    values['sample.output'] = output;
+    if (output !== null) values['sample.output'] = output;
     for (const [read, admitted] of [['identity', true], ['progress', curve], ['segment', curve], ['depth', region]]) {
       values['coordinate.read'] = read;
       assert.equal(validate(document).length === 0, admitted, `${operator} ${output} ${read}`);

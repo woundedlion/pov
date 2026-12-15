@@ -649,9 +649,51 @@ run_fragments(const PB::SphereSample &input, const In::FrameContext &ctx,
   return out;
 }
 
-/** @brief Every Tiling, Cells, Truchet and Knotwork cell glow output supplies
- *         registers that leave its value unchanged under a keeping material
- *         and match its value. */
+/** @brief The Lissajous stroke follows the forward path through both polar sweeps. */
+inline void test_shader_chain_spherical_lissajous() {
+  using Model = In::Op::SampleSphericalLissajous;
+  Model::Params params;
+  params.phase = 0.71f;
+  const auto prepared = Model::prepare({}, params, {});
+  for (int i = 0; i < 1024; ++i) {
+    const float t = math::TWO_PI_F * i / 1024;
+    const auto point = math::lissajous(12, 5, params.phase, t);
+    const auto actual = Model::run({point, 0.375f}, {}, params, prepared);
+    HS_EXPECT_NEAR(actual.coverage, 1.0f, 1e-5f);
+    HS_EXPECT_EQ(actual.path_length, 0.375f);
+    HS_EXPECT_EQ(actual.sphere, point);
+  }
+
+  const auto crossing = math::lissajous(12, 5, params.phase, math::PI_F / 24);
+  std::vector<Fragment> hits;
+  const auto paired =
+      run_fragments<Model>({crossing, 0}, {}, params, prepared, true, hits);
+  HS_EXPECT_TRUE(paired.has_underlay());
+  HS_EXPECT_SIZE_OR_RETURN(hits, 2);
+  HS_EXPECT_NEAR(hits[0].v0 + hits[1].v0, 1.0f, 1e-5f);
+  HS_EXPECT_LT(hits[0].v0, 0.05f);
+  HS_EXPECT_GT(hits[1].v0, 0.95f);
+  HS_EXPECT_NEAR(paired.under_value(), hits[1].v0, 2e-5f);
+
+  params.azimuth_turns = 3;
+  params.polar_turns = 3;
+  params.phase = 0;
+  const auto simple = Model::prepare({}, params, {});
+  HS_EXPECT_EQ(Model::run({{0, 0, -1}, 0}, {}, params, simple).coverage, 0);
+  hits.clear();
+  run_fragments<Model>({{0, 0, 1}, 0}, {}, params, simple, true, hits);
+  HS_EXPECT_SIZE_OR_RETURN(hits, 2);
+  HS_EXPECT_NEAR(hits[0].v0, 0.25f, 1e-5f);
+  HS_EXPECT_NEAR(hits[1].v0, 0.75f, 1e-5f);
+  HS_EXPECT_NEAR(hits[0].v1, 1.910099f, 1e-4f);
+  params.line_thickness = 0;
+  HS_EXPECT_EQ(
+      Model::run({math::UP, 0}, {}, params, Model::prepare({}, params, {}))
+          .coverage,
+      0);
+}
+
+/** @brief Spherical fragments retain the field under a keeping material. */
 inline void test_shader_chain_spherical_fragments() {
   In::FrameContext ctx;
   ctx.angular_sample_radius = 0.001f;
@@ -724,6 +766,18 @@ inline void test_shader_chain_spherical_fragments() {
     for (size_t a = 0; a < identity.size(); ++a)
       for (size_t b = a + 1; b < identity.size(); ++b)
         HS_EXPECT_NE(identity[a], identity[b]);
+  }
+  {
+    using Model = In::Op::SampleSphericalLissajous;
+    Model::Params params;
+    check.template operator()<Model>(
+        params, Model::prepare({}, params, {}),
+        PB::FragmentConvention::CLOSED_CURVE,
+        [](const auto &, const Fragment &hit) {
+          HS_EXPECT_TRUE(hit.v0 >= 0 && hit.v0 < 1);
+          HS_EXPECT_NEAR(hit.v2, 10 * hit.v0, 1e-5f);
+          HS_EXPECT_EQ(hit.v3, 0);
+        });
   }
   {
     using Model = In::Op::SampleSphericalCells;

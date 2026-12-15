@@ -45,6 +45,7 @@ const FAMILIES = {
   'sample.tessellation.v3': 'Pullback::Source::AuthoredSampleParams<Pullback::Source::TessellationSourceParams>',
   'sample.projected-noise.v2': 'Pullback::Source::AuthoredProjectedNoiseSampleParams',
   'sample.spherical-noise.v1': 'Pullback::Source::SphericalNoiseSourceParams',
+  'sample.spherical-lissajous.v1': 'Pullback::Interp::Op::SphericalLissajousParams',
   'sample.spherical-cells.v1': 'Pullback::Source::SphericalCellsSourceParams',
   'sample.spherical-truchet.v1': 'Pullback::Source::SphericalTruchetSourceParams',
   'sample.spherical-knotwork.v1': 'Pullback::Source::SphericalKnotworkSourceParams',
