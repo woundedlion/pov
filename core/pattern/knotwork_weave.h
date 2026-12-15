@@ -574,7 +574,8 @@ struct RibbonShape {
   constexpr int port_reach() const {
     if (faired_interior())
       return MAX_STRAND_SEGMENTS / 2;
-    if (motif == KnotworkMotif::MEANDER)
+    // Lobed and Meander both turn at the third vertex from each port.
+    if (curve == KnotworkCurve::LOBED || motif == KnotworkMotif::MEANDER)
       return 2;
     if (curve == KnotworkCurve::GIRIH || motif == KnotworkMotif::GUILLOCHE)
       return 3;

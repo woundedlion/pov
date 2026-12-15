@@ -1225,6 +1225,25 @@ inline void test_shader_chain_knotwork_port_coverage() {
     }
   }
 
+  // WovenDance preset 3 has a trapezoidal turn on each side of the lobe.
+  sp.ports = static_cast<uint8_t>(KnotworkPorts::TWO);
+  sp.solid = static_cast<uint8_t>(KnotworkSolid::ICOSAHEDRON);
+  sp.curve = static_cast<uint8_t>(KnotworkCurve::LOBED);
+  sp.motif = static_cast<uint8_t>(KnotworkMotif::COUNTER_WEAVE);
+  sp.weave = 0.9736842f;
+  sp.line_thickness = 0.07447369f;
+  {
+    const auto lobed = Model::prepare({}, sp, *state);
+    const auto &face = lobed.table->faces[0];
+    const auto &line = lobed.weaves[lobed.face_weave[0]]->canonical[0];
+    for (int i : {3, line.segments - 3}) {
+      HS_EXPECT_GT(turn_at(face, line, i), 55.0f);
+      HS_EXPECT_LT(turn_at(face, line, i), 85.0f);
+    }
+    for (int i : {1, line.segments - 1})
+      HS_EXPECT_LT(turn_at(face, line, i), 50.0f);
+  }
+
   sp.ports = static_cast<uint8_t>(KnotworkPorts::FOUR);
   sp.solid = static_cast<uint8_t>(KnotworkSolid::ICOSIDODECAHEDRON);
   sp.curve = static_cast<uint8_t>(KnotworkCurve::CLOVER);
