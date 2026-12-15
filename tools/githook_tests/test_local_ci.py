@@ -487,7 +487,8 @@ class CommitJobs(unittest.TestCase):
         for job in ("job_python_tests", "job_pcb_tests"):
             with self.subTest(job=job):
                 done = subprocess.run([self.bash, "tools/local_ci.sh", "--run-one", job],
-                                      cwd=self.repo, env=self.env, capture_output=True, text=True, check=True)
+                                      cwd=self.repo, env=dict(self.env, HS_LOCAL_CI_DEFAULT="0"),
+                                      capture_output=True, text=True, check=True)
                 self.assertEqual(done.stdout.strip(), "ran")
 
     def test_python_job_runs_for_external_suite_inputs(self):
