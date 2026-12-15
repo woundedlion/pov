@@ -426,6 +426,22 @@ class SyntheticBoardTests(unittest.TestCase):
                 for node in parse(POUR_BOARD)]
         self.assertEqual(sorted(connectivity.opens(root)), ["GND"])
 
+    def test_outer_layer_pour_occupies_only_front_and_back(self):
+        text = SPAN_POUR_BOARD.replace('(layers "In1.Cu" "B.Cu")', '(layers "F&B.Cu")')
+        copper, _ = connectivity.board_copper(parse(text))
+        fills = [item for item in copper["GND"] if isinstance(item, connectivity.Polygon)]
+        self.assertCountEqual([layer for fill in fills for layer in fill.layers],
+                              ["F.Cu", "B.Cu"])
+
+    def test_outer_layer_pads_connect_only_to_outer_tracks(self):
+        pads = BOARD.replace("smd rect", "thru_hole circle").replace(
+            '(layers "F.Cu")', '(layers "F&B.Cu" "*.Mask")')
+        for layer in ("F.Cu", "B.Cu", "In1.Cu"):
+            with self.subTest(layer=layer):
+                text = pads.replace('(width 0.2) (layer "F.Cu")', f'(width 0.2) (layer "{layer}")')
+                self.assertEqual(sorted(connectivity.opens(parse(text))),
+                                 ["DATA"] if layer == "In1.Cu" else [])
+
     def test_a_multi_layer_pour_carries_its_pads(self):
         # KiCad writes a zone spanning several layers as `(layers ...)`; reading
         # only the singular spelling breaks the walk instead of scoring it.

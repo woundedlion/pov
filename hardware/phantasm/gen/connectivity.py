@@ -245,6 +245,13 @@ def copper_bounds(item):
     return min(xs) - radius, min(ys) - radius, max(xs) + radius, max(ys) + radius
 
 
+def expand_layers(names, stack):
+    """Expand KiCad's *.Cu (whole stack) and F&B.Cu (outer pair) layer sets."""
+    groups = {"*.Cu": stack, "F&B.Cu": ("F.Cu", "B.Cu")}
+    for name in names:
+        yield from groups.get(name, (name,))
+
+
 def pad_copper(pad, origin, rotation, stack):
     """Copper land in board coordinates, with absolute KiCad pad orientation."""
     placement = sexp.val(pad, "at")
@@ -254,8 +261,7 @@ def pad_copper(pad, origin, rotation, stack):
     angle = float(placement[2]) if len(placement) > 2 else 0.0
     shape = str(pad[3])
     names = [str(value) for value in sexp.val(pad, "layers")]
-    layers = (set(stack) if "*.Cu" in names
-              else {name for name in names if name.endswith(".Cu")})
+    layers = {name for name in expand_layers(names, stack) if name.endswith(".Cu")}
 
     def transform(point):
         """Map pad-local geometry into board coordinates."""
@@ -325,20 +331,14 @@ def footprint_reference(footprint):
 
 
 def zone_layers(zone, stack):
-    """Copper layers a zone occupies, from either KiCad spelling.
-
-    A one-layer zone declares `(layer "In1.Cu")`; a multi-layer one declares
-    `(layers "F.Cu" "B.Cu")`, or `(layers "*.Cu")` for the whole stack.
-    """
+    """Resolve a zone's layer or layers declaration against the copper stack."""
     nodes = F(zone, "layer") + F(zone, "layers")
     if len(nodes) != 1:
         raise ValueError(
             f"zone on net {net_name(zone) or '?'} declares layer or layers "
             f"{len(nodes)} times, not once")
     names = [str(value) for value in nodes[0][1:]]
-    layers = list(dict.fromkeys(
-        entry for name in names
-        for entry in (stack if name == "*.Cu" else (name,))))
+    layers = list(dict.fromkeys(expand_layers(names, stack)))
     if not layers or any(name not in stack for name in layers):
         raise ValueError(
             f"zone on net {net_name(zone) or '?'} names a layer outside the "
