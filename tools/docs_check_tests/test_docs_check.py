@@ -435,6 +435,24 @@ def _git_repository(root, files):
 
 
 class BridgeMethodTests(unittest.TestCase):
+    def test_reports_stale_method_names_only_in_the_first_table_cell(self):
+        readme = (
+            "### 7.2 The WASM Bridge\n"
+            "Release with `delete()`.\n"
+            "| `nextPreset()` / `removed()` | Use `MeshOps.getFaces()` |\n"
+            "| `ShaderChainBindings.nextPreset()` | Wrong class |\n"
+            "### 7.3 Elsewhere\n"
+            "| `unrelated()` | Other API |\n"
+        )
+        bindings = {
+            "HolosphereEngine": 'class_<HolosphereEngine>("HolosphereEngine")'
+                                 '.function("nextPreset", &HolosphereEngine::nextPreset);',
+        }
+        issues = dc.bridge_method_issues(readme, bindings)
+        self.assertEqual([issue.line for issue in issues], [3, 4])
+        self.assertIn("removed()", issues[0].message)
+        self.assertIn("ShaderChainBindings.nextPreset()", issues[1].message)
+
     def test_reports_registered_methods_missing_from_bridge_section(self):
         readme = (
             "### 7.2 The WASM Bridge\n"

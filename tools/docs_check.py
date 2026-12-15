@@ -652,20 +652,27 @@ def _bridge_registration(source: str, cls: str) -> str | None:
 
 
 def bridge_method_issues(text: str, bindings: dict[str, str]) -> list[Issue]:
-    """Checks that the WASM bridge reference names each registered method."""
+    """Checks for missing bridge methods and stale method table entries."""
     visible, _, _ = visible_lines(_README, text)
     start = next((i for i, line in enumerate(visible)
                   if _BRIDGE_HEADING.match(line.masked)), None)
     if start is None:
         return [Issue(_README.as_posix(), 1, "WASM bridge section 7.2 is missing")]
     documented = set()
+    table_methods = []
     for line in visible[start + 1:]:
         if _SECTION_HEADING.match(line.masked):
             break
         for span in line.spans:
             if method := _METHOD_SPAN.match(span):
                 documented.add(method.groups())
+        if line.raw.startswith("|"):
+            _, spans = scan_code_spans(line.raw.split("|", 2)[1])
+            for span in spans:
+                if method := _METHOD_SPAN.match(span):
+                    table_methods.append((line.number, *method.groups()))
     issues = []
+    registered = set()
     for cls, source in bindings.items():
         binding = _bridge_registration(source, cls)
         if binding is None:
@@ -673,9 +680,15 @@ def bridge_method_issues(text: str, bindings: dict[str, str]) -> list[Issue]:
                                 f"cannot locate the {cls} registration"))
             continue
         for name in dict.fromkeys(_BOUND_METHOD.findall(binding)):
+            registered.update(((cls, name), (None, name)))
             if (cls, name) not in documented and (None, name) not in documented:
                 issues.append(Issue(_README.as_posix(), visible[start].number,
                                     f"WASM bridge section omits {cls}.{name}()"))
+    for number, cls, name in table_methods:
+        if (cls, name) not in registered:
+            label = f"{cls}.{name}" if cls else name
+            issues.append(Issue(_README.as_posix(), number,
+                                f"WASM bridge table lists unregistered method {label}()"))
     return issues
 
 
