@@ -26,6 +26,8 @@ struct RiverStonesSpec : Pullback::Spec {
   /// Samples the prewarmed endpoint hex-cell tables on device.
   static constexpr bool HEX_MORPH_TABLE = true;
 #endif
+  /// Inlines stage preparation into the column setup kernel.
+  static constexpr bool INLINE_COLUMN_PREPARATION = true;
   /// Uses the radial lookup for coincident ripple waves.
   static constexpr bool RIPPLE_RADIAL_TABLE = true;
   /// Modulation layer that controls ripple path tracking.

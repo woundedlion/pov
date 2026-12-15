@@ -2295,15 +2295,29 @@ private:
     }
   };
 
+  HS_HOT_INLINE static PreparedTuple make_prepared(const FrameState &ctx) {
+    PreparedTuple prepared{
+        DeferredPreparation<typename BindNode<Nodes, Binding>::Type>{ctx}...};
+    prepare_neighbors<Nodes...>(ctx, prepared);
+    return prepared;
+  }
+
 public:
   /** @brief Prepares every node.
    * @param ctx Per-frame state.
    * @return Per-node prepared state. */
   HS_FLASH_MEMBER static PreparedTuple prepare_stages(const FrameState &ctx) {
-    PreparedTuple prepared{
-        DeferredPreparation<typename BindNode<Nodes, Binding>::Type>{ctx}...};
-    prepare_neighbors<Nodes...>(ctx, prepared);
-    return prepared;
+    return make_prepared(ctx);
+  }
+
+  /** @brief Prepares column stages in a single flash kernel.
+   * @param ctx Sampled column state.
+   * @return Per-node prepared state. */
+  HS_FLASH_MEMBER __attribute__((flatten)) static PreparedTuple
+  prepare_stages(const FrameState &ctx)
+    requires requires { requires Binding::Spec::INLINE_COLUMN_PREPARATION; }
+  {
+    return make_prepared(ctx);
   }
 
   /** @brief Updates a deferred color through the remaining nodes.

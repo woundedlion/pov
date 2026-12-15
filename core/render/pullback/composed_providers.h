@@ -737,7 +737,20 @@ template <typename State> struct BurstRipple : ApproximationDefaults {
     explicit RadialColumn(const FrameState &frame)
         : blend(State::radial_tables(frame), State::radial_fraction(frame)) {
       if (!blend.tables)
-        exact.emplace(State::prepare(frame));
+        prepare_exact(frame);
+    }
+
+    /** @brief Constructs the fallback kernels directly in column storage.
+     * @param frame Sampled column frame. */
+    HS_FLASH_MEMBER void prepare_exact(const FrameState &frame) const {
+      struct DeferredRipples {
+        const FrameState &frame;
+
+        operator SphereAnimation::PreparedRipples() const {
+          return State::prepare(frame);
+        }
+      };
+      exact.emplace(DeferredRipples{frame});
     }
 
     /** @brief Copies the view and any materialized fallback kernels.
@@ -798,7 +811,7 @@ template <typename State> struct BurstRipple : ApproximationDefaults {
   exact_fallback(const math::Vector &input, const FrameState &frame,
                  bool track_path, const RadialColumn &column) {
     if (!column.exact)
-      column.exact.emplace(State::prepare(frame));
+      column.prepare_exact(frame);
     return SphereAnimation::grouped_ripples(input, *column.exact, track_path);
   }
   /** @brief Applies every active wave in launch order.
@@ -908,7 +921,7 @@ struct SourceProvider {
    * @return Interpolated signed scalar field.
    * @param offsets Adjustments from the live plane to the two endpoint lattices. */
   template <Pattern::TessellationKind Kind, Pattern::TessellationFill Fill>
-  static HS_HOT_FLASH_MEMBER float
+  static HS_HOT_INLINE float
   sample_source_endpoints(const PlaneSample &input, const FrameState &frame,
                           const Source::EndpointOffsets &offsets)
     requires(requires { Binding::Spec::SOURCE_MORPH; } &&
