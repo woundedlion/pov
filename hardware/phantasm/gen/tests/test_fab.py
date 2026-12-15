@@ -509,7 +509,7 @@ class AssemblyMetadataTests(unittest.TestCase):
         metadata = fab.validate_assembly_metadata(self.posrows, [self.ref], revision="1.2")
         self.assertEqual(metadata[self.ref]["lcsc"], "C2675655")
         self.assertEqual(fab.PART_BY_LCSC["C2675655"]["mpn"], "SN74LV125ATPWR")
-        self.assertEqual(fab.cpl_rotation(90, "C2675655"), 90)
+        self.assertEqual(fab.cpl_rotation(90, metadata[self.ref]["lcsc"]), 0)
 
     def test_rev12_buffer_must_match_its_land(self):
         shifter = {"value": "SN74LV125AT", "footprint": "Package_SO:TSSOP-14_4.4x5mm_P0.65mm"}

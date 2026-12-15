@@ -619,6 +619,7 @@ PART_BY_LCSC = {
         "manufacturer": "Texas Instruments",
         "mpn": REV12_BUFFER_MPN,
         "description": "4.5V to 5.5V quad 3-state buffer with Ioff, TSSOP-14",
+        "rotation_offset": 270,
     },
 }
 
