@@ -1577,7 +1577,6 @@ private:
             project_span_endpoint(pivot, fh, fork_len, ctx.loop_off);
 
         auto &qf = ctx.scratch->forks[ctx.fork_tail++];
-        qf.birth_q8 = ctx.cur_birth_q8;
         qf.fork_seed = f_seed;
         qf.energy = energy * energy_falloff;
         qf.speed_scale = speed_scale * params.speed_scale;

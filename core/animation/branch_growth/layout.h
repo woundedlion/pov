@@ -1070,7 +1070,6 @@ struct PlanBuildScratch {
 
   /// Deferred midpoint fork with its attachment and growth parameters.
   struct QueuedFork {
-    uint32_t birth_q8;     ///< Fork scheduling time in Q8 ticks.
     uint32_t fork_seed;    ///< Deterministic seed for fork geometry.
     float energy;          ///< Fork energy after parental falloff.
     float speed_scale;     ///< Fork speed multiplier.
@@ -1084,7 +1083,7 @@ struct PlanBuildScratch {
     uint8_t chirality_pos; ///< 1 for positive chirality, 0 for negative.
     uint8_t pad;           ///< Alignment padding.
   };
-  static_assert(sizeof(QueuedFork) == 28);
+  static_assert(sizeof(QueuedFork) == 24);
 
   // SOA node storage (9 bytes/node).
   uint32_t node_birth_q8[MAX_NODES]; ///< Absolute node birth times in Q8 ticks.
