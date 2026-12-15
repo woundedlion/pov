@@ -1942,6 +1942,24 @@ inline void test_shader_chain_knotwork_store_retains_live_tables() {
     }
   };
 
+  // Keep the original, wider neighbor search as the reference on mixed faces.
+  for (const auto solid : {KnotworkSolid::TRUNCATED_CUBOCTAHEDRON,
+                           KnotworkSolid::SNUB_DODECAHEDRON}) {
+    Model::Params mixed;
+    mixed.solid = static_cast<uint8_t>(solid);
+    mixed.ports = static_cast<uint8_t>(KnotworkPorts::TWO);
+    mixed.curve = static_cast<uint8_t>(KnotworkCurve::LOBED);
+    mixed.motif = static_cast<uint8_t>(KnotworkMotif::COUNTER_WEAVE);
+    mixed.center = static_cast<uint8_t>(KnotworkCenter::NONE);
+    mixed.line_thickness = 0.104f;
+    mixed.line_softness = 0.25f;
+    const auto clipped = Model::prepare({}, mixed, *fresh);
+    HS_EXPECT_TRUE(clipped.join_limit < clipped.shadow_limit);
+    auto reference = clipped;
+    reference.join_limit = reference.shadow_limit;
+    expect_recipe(mixed, clipped, reference);
+  }
+
   auto expected_b = Model::prepare({}, incoming, *fresh);
   for (const auto *recipe : {&a, &b}) {
     for (int w = 0; w < 3; ++w)
