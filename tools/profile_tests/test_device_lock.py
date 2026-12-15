@@ -481,6 +481,18 @@ class BoardSelection(unittest.TestCase):
         self.assertIn("no Teensy is enumerated", result.stderr)
         self.assertEqual(list(self.base.parent.glob("lock*.d")), [])
 
+    def test_invalid_wait_or_absence_grace_reports_configuration_error(self):
+        for setting in ("HS_DEVICE_WAIT", "HS_DEVICE_ABSENT_GRACE"):
+            with self.subTest(setting=setting):
+                result = run_lock("hs_device_acquire E profile 60", self.base,
+                                  env={setting: "5s"})
+                self.assertEqual(result.returncode, 2)
+                self.assertIn(
+                    "HS_DEVICE_WAIT and HS_DEVICE_ABSENT_GRACE must be whole seconds",
+                    result.stderr)
+                self.assertIn("5s", result.stderr)
+                self.assertEqual(list(self.base.parent.glob("lock*.d")), [])
+
     def test_short_wait_caps_empty_and_busy_polls(self):
         script = ('_hs_try_claim() { return 1; }; _hs_lock_is_stale() { return 1; }; '
                   'hs_device_status() { return 1; }; sleep() { echo "sleep=$1"; }; '

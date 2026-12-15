@@ -256,7 +256,11 @@ hs_device_acquire() {
   local waited=0 wait_for=${HS_DEVICE_WAIT:-0} forced=0 p port d
   local pin=${HS_TEENSY_PORT:-} pin_seen="" transit="" absent=0 interval
   local grace=$HS_DEVICE_ABSENT_GRACE
-  [[ $wait_for =~ ^[0-9]+$ && $grace =~ ^[0-9]+$ ]] || return 2
+  if ! [[ $wait_for =~ ^[0-9]+$ && $grace =~ ^[0-9]+$ ]]; then
+    printf 'device: HS_DEVICE_WAIT and HS_DEVICE_ABSENT_GRACE must be whole seconds (got %q, %q)\n' \
+      "$wait_for" "$grace" >&2
+    return 2
+  fi
   wait_for=$((10#$wait_for))
   grace=$((10#$grace))
   _hs_resolve_python || return 2
