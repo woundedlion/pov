@@ -19,6 +19,40 @@
 
 namespace hs_test::composed_effect_tests {
 
+/** @brief Output and fragment read remain compatible in either edit order. */
+inline void test_knotwork_fragment_edits() {
+  using FX = Knotwork<SMALL_W, SMALL_H>;
+  using Read = Pullback::Transfer::FragmentCoordinateParams;
+  constexpr float CELL = static_cast<float>(Pattern::KnotworkOutput::CELL_GLOW);
+  constexpr float RIBBONS =
+      static_cast<float>(Pattern::KnotworkOutput::RIBBONS);
+  const FreshGlobals globals;
+  auto effect = std::make_unique<FX>();
+  effect->init();
+  const char *output =
+      effect->getParameters().find("output") ? "output" : "source.output";
+  const auto write = [&](const char *key, float value, bool allowed = true) {
+    HS_EXPECT_EQ(effect->updateParameter(key, value),
+                 allowed ? ParamSetResult::APPLIED
+                         : ParamSetResult::INADMISSIBLE);
+    HS_EXPECT_TRUE(FX::valid_params(effect->serialize_parameters().params));
+  };
+  for (float mode : {CELL, RIBBONS}) {
+    for (auto read :
+         {Read::IDENTITY, Read::PROGRESS, Read::SEGMENT, Read::DEPTH}) {
+      const bool allowed =
+          read == Read::IDENTITY || ((mode == CELL) == (read == Read::DEPTH));
+      write("coordinate.read", Read::IDENTITY);
+      write(output, mode);
+      write("coordinate.read", read, allowed);
+      write("coordinate.read", Read::IDENTITY);
+      write(output, read == Read::DEPTH ? CELL : RIBBONS);
+      write("coordinate.read", read);
+      write(output, mode, allowed);
+    }
+  }
+}
+
 /** @brief Knotwork scales latitude and changes solids at zero height. */
 inline void test_knotwork_collapse() {
   using FX = Knotwork<SMALL_W, SMALL_H>;

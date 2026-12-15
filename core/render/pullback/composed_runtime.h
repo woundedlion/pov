@@ -601,6 +601,18 @@ private:
                 family.requirement()))
           return warning;
     }
+    if constexpr (FRAGMENT_SOURCE && std::is_same_v<Resource, SourceResource>) {
+      const char *refusal = nullptr;
+      controls.visit([&]<typename Other>(const auto &value) {
+        if constexpr (std::is_same_v<typename Other::Family,
+                                     Transfer::FragmentCoordinateParams>)
+          if (!refusal)
+            refusal = fragment_refusal(Source::knotwork_fragment(family),
+                                       value.requirement());
+      });
+      if (refusal)
+        return refusal;
+    }
     constexpr auto EDGE_WARNING = "edge fade requires projection edge distance";
     constexpr bool VARIABLE_CUBE =
         Metadata::PROJECTION_TOPOLOGY &&
