@@ -6,6 +6,6 @@ set -euo pipefail
 
 mkdir -p build/provenance
 generated=build/provenance/reaction_graph.generated.cpp
-python scripts/generate_reaction_graph.py -o "$generated"
+"${HS_PYTHON:-python}" scripts/generate_reaction_graph.py -o "$generated"
 require_regenerated core/spatial/reaction_graph.cpp "$generated" \
   scripts/generate_reaction_graph.py "python scripts/generate_reaction_graph.py"

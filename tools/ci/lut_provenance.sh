@@ -7,7 +7,7 @@ set -euo pipefail
 "${CLANG_FORMAT:-clang-format}" --version
 mkdir -p build/provenance
 generated=build/provenance/color_luts.generated.h
-python scripts/generate_luts.py -o "$generated"
+"${HS_PYTHON:-python}" scripts/generate_luts.py -o "$generated"
 require_regenerated core/color/color_luts.h "$generated" scripts/generate_luts.py \
   "python scripts/generate_luts.py -o core/color/color_luts.h"
-python scripts/generate_luts.py --check
+"${HS_PYTHON:-python}" scripts/generate_luts.py --check

@@ -4,6 +4,6 @@
 # usage: python_tests.sh [run_python_tests.py args...]
 set -euo pipefail
 
-python tools/run_python_tests.py "$@"
-python hardware/phantasm/gen/release.py check-candidates
-python hardware/phantasm/gen/board_metadata.py --check
+"${HS_PYTHON:-python}" tools/run_python_tests.py "$@"
+"${HS_PYTHON:-python}" hardware/phantasm/gen/release.py check-candidates
+"${HS_PYTHON:-python}" hardware/phantasm/gen/board_metadata.py --check

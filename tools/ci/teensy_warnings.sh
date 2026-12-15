@@ -5,4 +5,4 @@
 set -euo pipefail
 
 bash tools/teensy_cold_build.sh teensy_build.log
-python tools/teensy_warnings.py --build-log teensy_build.log "$@"
+"${HS_PYTHON:-python}" tools/teensy_warnings.py --build-log teensy_build.log "$@"
