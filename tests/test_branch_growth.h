@@ -113,6 +113,39 @@ inline void test_workbench_preset_capacity() {
   }
 }
 
+/** @brief A late chain end preserves growth in a recycled block slot. */
+inline void test_late_chain_end_preserves_recycled_block() {
+  OwnedSim<ForkFestFixture::Forest> owned(ForkFestFixture::FOREST_ALLOC_BYTES +
+                                          262144u);
+  auto &sim = *owned.sim;
+  auto params = ForkFestFixture::STORM_PARAMS;
+  params.growth_mode = BranchGrowthMode::CONTINUOUS;
+  params.subdivisions = 0;
+  params.span_arc = 2.4f;
+  params.growth_speed = 0.1f;
+  params.fade_seconds = 0.4f;
+  sim.regrow(params);
+
+  std::array<uint32_t, ForkFestFixture::Forest::BLOCK_CAPACITY> serials{};
+  bool reused = false;
+  for (int frame = 0; frame < 512; ++frame) {
+    sim.advance(1.0f);
+    for (const auto &tip : sim.tip_pool()) {
+      if (!tip.active() || !tip.growing() || tip.reserved_nodes == 0u)
+        continue;
+      const auto *block = sim.block_by_slot(
+          tip.block_slot, sim.handle(tip.block_slot).generation);
+      HS_EXPECT_TRUE(block && block->is_growing());
+      if (!block || !block->is_growing())
+        return;
+      auto &serial = serials[tip.block_slot];
+      reused |= serial != 0u && serial != block->serial;
+      serial = block->serial;
+    }
+  }
+  HS_EXPECT_TRUE(reused);
+}
+
 /** @brief Steered side-shoots honor the live tip limit. */
 inline void test_steered_side_shoots_honor_tip_limit() {
   OwnedSim<TestSim> owned;
@@ -1723,6 +1756,7 @@ inline int run_branch_growth_tests() {
   HS_RUN(test_failed_child_depth);
   HS_RUN(test_fractional_clock);
   HS_RUN(test_planned_spawn_requires_event_slot);
+  HS_RUN(test_late_chain_end_preserves_recycled_block);
   HS_RUN(test_steered_side_shoots_honor_tip_limit);
   HS_RUN(test_steered_side_shoots_reach_frame_end);
   HS_RUN(test_octahedral_round_trip);

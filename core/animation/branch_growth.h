@@ -2596,12 +2596,17 @@ private:
       const uint16_t tip_idx = ev.block_slot;
       if (tip_idx >= static_cast<uint16_t>(TIP_CAP) || !tips[tip_idx].active())
         break;
-      const BranchTip finished = tips[tip_idx];
+      BranchTip finished = tips[tip_idx];
       free_tip(tip_idx);
-      if (finished.block_slot < static_cast<uint16_t>(BLOCK_CAP) &&
-          handles[finished.block_slot].state != 0u) {
-        auto *fblk = block_at(finished.block_slot);
-        fblk->flags = static_cast<uint8_t>(fblk->flags & ~BRANCH_BLOCK_GROWING);
+      auto *block = finished.block_slot < static_cast<uint16_t>(BLOCK_CAP) &&
+                            handles[finished.block_slot].state != 0u
+                        ? block_at(finished.block_slot)
+                        : nullptr;
+      if (block && block->serial == ev.serial) {
+        block->flags =
+            static_cast<uint8_t>(block->flags & ~BRANCH_BLOCK_GROWING);
+      } else {
+        finished.block_slot = 0xFFFFu;
       }
 
       // End precedes start: room is checked AFTER removing finished tip.
