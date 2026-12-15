@@ -38,6 +38,13 @@ class SolderMaskTests(unittest.TestCase):
         self.check(MASK_BOARD)
         fab.validate_solder_mask(fab.PCB)
 
+    def test_requires_zero_pad_mask_expansion(self):
+        for expansion in ("0.01", "-0.01", "nan", ""):
+            with self.subTest(expansion=expansion):
+                replacement = f"(pad_to_mask_clearance {expansion})" if expansion else ""
+                with self.assertRaisesRegex(fab.SolderMaskError, "pad solder mask expansion"):
+                    self.check(MASK_BOARD.replace("(pad_to_mask_clearance 0)", replacement))
+
     def test_missing_or_small_mask_web_fails(self):
         for replacement in ("", "(solder_mask_min_width 0.09)",
                             "(solder_mask_min_width nan)"):

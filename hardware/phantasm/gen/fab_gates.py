@@ -150,7 +150,7 @@ class SolderMaskError(ValueError):
 
 
 def validate_solder_mask(pcb_path, board=None):
-    """Require the corrected board's mask web and tented via defaults."""
+    """Require zero pad mask expansion, the minimum mask web and tented vias."""
     root = board if board is not None else read_board(
         pcb_path, SolderMaskError, "PCB solder mask")
     setups = F(root, "setup")
@@ -158,6 +158,13 @@ def validate_solder_mask(pcb_path, board=None):
         raise SolderMaskError(f"{pcb_path}: expected one PCB setup")
     setup = setups[0]
     diagnostics = []
+    try:
+        clearance, = sexp.val(setup, "pad_to_mask_clearance", [])
+        expansion = finite_mm(clearance)
+    except (TypeError, ValueError):
+        expansion = None
+    if expansion != 0:
+        diagnostics.append("pad solder mask expansion must be 0 mm")
     try:
         width = float(sexp.val(setup, "solder_mask_min_width", [0])[0])
     except (ValueError, TypeError, IndexError):
