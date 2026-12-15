@@ -53,8 +53,6 @@ public:
     }
     ++next_display_frame;
     timeline.step(canvas);
-    if (north != math::DISPLAY_NORTH_PHI || south != math::DISPLAY_SOUTH_PHI)
-      prepare_contours();
     static constexpr Pixel BASE_COLOR = FourStroke::linear_rgb(0xb5b5b5);
     const auto base = [](const math::Vector &, Fragment &fragment) {
       fragment.color = Color4(BASE_COLOR, 1);
@@ -99,7 +97,6 @@ private:
       Scan::ProjectedStar<W, H>; ///< Static output-pixel star outline.
   std::array<Contour, STAR_COUNT> *contours =
       nullptr;                     ///< Prepared in arena storage.
-  float north = 0, south = 0;      ///< Cached display latitude endpoints.
   uint32_t next_display_frame = 1; ///< Next one-based physical display window.
 
   static FourStroke::Direction
@@ -120,8 +117,6 @@ private:
   }
 
   HS_FLASH_MEMBER void prepare_contours() {
-    north = math::DISPLAY_NORTH_PHI;
-    south = math::DISPLAY_SOUTH_PHI;
     for (int i = 0; i < STAR_COUNT; ++i)
       (*contours)[i].prepare(SDF::Star(Render::Star(bases[i], RADIUS, 5)));
   }
