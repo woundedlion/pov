@@ -125,7 +125,7 @@ inline void test_storage_sizes() {
   static_assert(sizeof(BranchRunHeader) == 8);
   static_assert(sizeof(BranchScanGroupRecord) == 12);
   static_assert(sizeof(BranchJoinedEntry) == 2);
-  static_assert(sizeof(BranchBlockHeader) == 32);
+  static_assert(sizeof(BranchBlockHeader) == 28);
   static_assert(sizeof(Animation::BranchHandle) == 4);
   static_assert(sizeof(BranchTip) <= 80);
   static_assert(sizeof(BranchEvent) == 12);

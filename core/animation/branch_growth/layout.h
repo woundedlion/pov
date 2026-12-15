@@ -392,7 +392,7 @@ enum BranchBlockFlags : uint8_t {
       0x10u, ///< Steered reservation still actively appending.
 };
 
-/** @brief 32-byte block header stored contiguously in the pool. */
+/** @brief 28-byte block header stored contiguously in the pool. */
 struct BranchBlockHeader {
   uint16_t slot;         ///< Handle table slot index.
   uint16_t size_words;   ///< Total block size in 4-byte words.
@@ -402,17 +402,16 @@ struct BranchBlockHeader {
       dropped_count; ///< Compaction-dropped runs (runs[i] at i - dropped_count).
   uint8_t flags;     ///< Fade curve plus steered, Scan and growing flags.
   uint32_t serial;   ///< Total-order creation serial.
-  uint32_t base_time;  ///< Block time origin in Q8 ticks.
-  uint32_t end_time;   ///< Latest death time across all runs in Q8 ticks.
-  uint16_t life0_16;   ///< Generation-0 lifetime in 1/16 frame units.
-  uint8_t fork_ttl_u8; ///< Per-generation life multiplier in [0, 255].
-  uint8_t root_hue_u8; ///< Root lineage hue in [0, 255].
+  uint32_t base_time;          ///< Block time origin in Q8 ticks.
+  uint16_t life0_16;           ///< Generation-0 lifetime in 1/16 frame units.
+  uint8_t fork_ttl_u8;         ///< Per-generation life multiplier in [0, 255].
+  uint8_t root_hue_u8;         ///< Root lineage hue in [0, 255].
   uint8_t depth_norm_scale_u8; ///< Total hierarchy divisor >= 1.
   uint8_t parent_gen;          ///< Parent handle slot generation at link time.
   uint16_t parent_slot;        ///< Parent block slot, or 0xFFFF if none.
   uint8_t parent_run;          ///< Parent run index within parent block.
   uint8_t parent_node;         ///< Parent node index within parent run.
-  uint16_t reserved;           ///< Padding to 32 bytes.
+  uint16_t reserved;           ///< Padding to 28 bytes.
 
   /** @return Whether the block has a live pool slot and unretired runs. */
   bool is_live() const { return slot != 0xFFFFu && retired_count < run_count; }
@@ -437,7 +436,7 @@ struct BranchBlockHeader {
     return static_cast<float>(root_hue_u8) * (1.0f / 255.0f);
   }
 };
-static_assert(sizeof(BranchBlockHeader) == 32);
+static_assert(sizeof(BranchBlockHeader) == 28);
 
 /** @brief Handle table entry mapping a block slot to its pool word offset. */
 struct BranchHandle {

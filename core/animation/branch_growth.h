@@ -137,23 +137,8 @@ public:
       hdr->flags = static_cast<uint8_t>(hdr->flags & ~BRANCH_BLOCK_GROWING);
       if (hdr->is_live()) {
         trim_trailing_empty_runs(*hdr);
-        const uint8_t base_drop = hdr->dropped_count;
-        auto *runs = reinterpret_cast<BranchRunHeader *>(
-            pool_buf + off + sizeof(BranchBlockHeader));
-
         if (!hdr->is_steered())
           truncate_planned_runs(off, *hdr);
-
-        uint32_t new_end = hdr->base_time;
-        for (uint8_t r = hdr->retired_count; r < hdr->run_count; ++r) {
-          BranchRunHeader &rh = runs[r - base_drop];
-          if (rh.is_dead())
-            continue;
-          const uint32_t d = compute_run_death(*hdr, r, rh);
-          if (d > new_end)
-            new_end = d;
-        }
-        hdr->end_time = new_end;
       }
       off += blk_bytes;
     }
@@ -1244,7 +1229,6 @@ private:
     while (off < pool_used) {
       auto *hdr = reinterpret_cast<BranchBlockHeader *>(pool_buf + off);
       sub(hdr->base_time);
-      sub(hdr->end_time);
       off += hdr->byte_size();
     }
   }
@@ -1781,13 +1765,10 @@ private:
     }
   }
 
-  // Computes encoded hop units and run time_unit_code for one run, returning
-  // its exact decoded death time.
-  static uint32_t encode_run_hops(const uint32_t *births_q8,
-                                  uint16_t first_node, uint8_t node_count,
-                                  uint32_t start_q8, bool owns_first,
-                                  uint32_t life_q8, uint8_t *out_hops,
-                                  uint8_t &out_time_code) {
+  static void encode_run_hops(const uint32_t *births_q8, uint16_t first_node,
+                              uint8_t node_count, uint32_t start_q8,
+                              bool owns_first, uint8_t *out_hops,
+                              uint8_t &out_time_code) {
     uint32_t max_hop = 0u;
     uint32_t prev = start_q8;
     for (uint8_t i = 0; i < node_count; ++i) {
@@ -1817,7 +1798,6 @@ private:
       out_hops[i] = static_cast<uint8_t>(delta);
       stored_units = total_units;
     }
-    return start_q8 + stored_units * unit + life_q8;
   }
 
   struct ParentLink {
@@ -1853,7 +1833,6 @@ private:
         (static_cast<uint8_t>(params.fade_curve) & BRANCH_BLOCK_CURVE_MASK));
     block.serial = serial;
     block.base_time = base_q8;
-    block.end_time = base_q8;
     const float life0_frames =
         hs::clamp(params.fade_seconds * fps_value, 0.05f, 4095.9f);
     block.life0_16 = static_cast<uint16_t>(lroundf(life0_frames * 16.0f));
@@ -2404,12 +2383,8 @@ private:
       dr.gen_and_flags = sr.gen_flags;
 
       std::memset(hops, 0, 64u);
-      const uint32_t life_q8 = run_life_q8(*blk, dr.generation());
-      const uint32_t death_q8 = encode_run_hops(
-          scratch->node_birth_q8, sr.first_node, sr.node_count, sr.start_q8,
-          dr.owns_first(), life_q8, hops, dr.time_unit_code);
-      if (death_q8 > blk->end_time)
-        blk->end_time = death_q8;
+      encode_run_hops(scratch->node_birth_q8, sr.first_node, sr.node_count,
+                      sr.start_q8, dr.owns_first(), hops, dr.time_unit_code);
 
       if (is_scan) {
         const uint8_t join_reserved =
@@ -3131,7 +3106,6 @@ private:
     init_block_header(*blk, slot, aligned_bytes, num_runs, base_q8, serial,
                       root_hue, BRANCH_BLOCK_STEERED | BRANCH_BLOCK_GROWING,
                       parent);
-    blk->end_time = base_q8 + run_life_q8(*blk, generation);
 
     const uint32_t max_hop_q8 = hop_arc_to_q8(BRANCH_MAX_ARC_STEP, speed_scale);
     const uint8_t t_code = detail::choose_time_unit_code(max_hop_q8);
@@ -3459,9 +3433,6 @@ private:
     target_units = std::clamp(target_units, prev_units, prev_units + 255u);
     const uint32_t hop_units = target_units - prev_units;
     const uint32_t decoded_birth = start_q8 + target_units * unit;
-    const uint32_t death_q8 = decoded_birth + run_life_q8(*blk, tip.generation);
-    if (death_q8 > blk->end_time)
-      blk->end_time = death_q8;
 
     const uint8_t idx = rh.node_count++;
     if (is_scan) {
