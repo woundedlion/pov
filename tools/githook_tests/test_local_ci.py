@@ -57,6 +57,25 @@ class JobTable(unittest.TestCase):
         self.assertNotIn("windows-tests", done.stderr)
 
 
+    def test_guard_base_uses_the_last_successful_push_only_for_descendants(self):
+        workflow = (REPO / ".github/workflows/ci.yml").read_text(encoding="utf-8")
+        step = workflow.split("- name: Check new always-on guards", 1)[1]
+        script = textwrap.dedent(step.split("run: |\n", 1)[1].split("\n\n", 1)[0])
+        stubs = """
+gh() { case "$*" in *branch=master*event=push*status=success*) echo green;; *) return 1;; esac; }
+git() { [ "$*" = "merge-base --is-ancestor green descendant" ]; }
+python() { echo "$4"; }
+"""
+        for event, head, expected in (("push", "descendant", "green"), ("push", "other", "base"),
+                                      ("pull_request", "descendant", "base")):
+            with self.subTest(event=event, head=head):
+                env = dict(isolated_env(), BASE="base", GITHUB_EVENT_NAME=event, GITHUB_SHA=head,
+                           GITHUB_REPOSITORY="fixture/engine")
+                done = subprocess.run([self.bash, "-ec", stubs + script], env=env,
+                                      capture_output=True, text=True, check=True)
+                self.assertEqual(done.stdout.strip(), expected)
+
+
 class PCBInputDetection(unittest.TestCase):
     def detect(self, git_body):
         bash = require_tool(self, "bash")
