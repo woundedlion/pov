@@ -948,7 +948,6 @@ struct SphereKnotwork {
     float inner = 0.06f;                ///< Inward alpha fade start.
     float outer = 0.11f;                ///< Ribbon half-width.
     float inv_outer = 9.09f;            ///< Reciprocal ribbon half-width.
-    float span = 0.0715f;               ///< Underpass shadow ramp width.
     float inv_span = 13.986f;           ///< Reciprocal shadow ramp width.
     float shadow_limit = 0.165f;        ///< Max relevant strand distance.
     float shadow_limit_sq = 0.027225f;  ///< Squared shadow limit.
@@ -1179,7 +1178,7 @@ struct SphereKnotwork {
                                profile == KnotworkProfile::BEADED)
                                   ? outer * 1.12f
                                   : outer;
-      span = fmaxf(0.01f * table->edge_arc, max_outer * 0.65f);
+      const float span = fmaxf(0.01f * table->edge_arc, max_outer * 0.65f);
       inv_span = 1.0f / span;
       shadow_limit = fminf(max_outer * 0.85f + span, 0.99f);
       shadow_limit_sq = shadow_limit * shadow_limit;

@@ -223,8 +223,6 @@ struct PolygonSolidTable {
   std::array<float, SIDE_BUCKETS> side_h_over_edge{};  ///< Height / edge ratio.
   std::array<float, SIDE_BUCKETS> side_sin_inradius{}; ///< Sin of inradius.
   std::array<float, SIDE_BUCKETS> side_cos_inradius{}; ///< Cos of inradius.
-  std::array<float, SIDE_BUCKETS> side_ring_cos{};     ///< Center-ring cos.
-  std::array<float, SIDE_BUCKETS> side_ring_sin{};     ///< Center-ring sin.
   float edge_arc = 1.0f;        ///< Solid edge geodesic arc in radians.
   uint16_t half_edge_count = 0; ///< Total directed half-edges.
   uint8_t face_count = 0;       ///< Active face count.
@@ -249,8 +247,6 @@ struct PolygonSolidTable {
     side_h_over_edge.fill(0.0f);
     side_sin_inradius.fill(0.0f);
     side_cos_inradius.fill(0.0f);
-    side_ring_cos.fill(0.0f);
-    side_ring_sin.fill(0.0f);
     edge_arc = 1.0f;
     half_edge_count = 0;
     face_count = 0;
@@ -354,11 +350,6 @@ build_polygon_solid_table(KnotworkSolid solid, PolygonSolidTable &table,
       const float inv_inr = 1.0f / sqrtf(inr * inr + h_over_edge * h_over_edge);
       table.side_sin_inradius[side_k] = inr * inv_inr;
       table.side_cos_inradius[side_k] = h_over_edge * inv_inr;
-      const float r_ring = 0.55f * inr;
-      const float inv_ring =
-          1.0f / sqrtf(r_ring * r_ring + h_over_edge * h_over_edge);
-      table.side_ring_cos[side_k] = h_over_edge * inv_ring;
-      table.side_ring_sin[side_k] = r_ring * inv_ring;
     }
 
     const math::Vector e1 = (v0 - pc).normalized();
