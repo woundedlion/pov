@@ -667,25 +667,19 @@ class Program:
             if hot.ranked:
                 sets[effect] = hot
         if "Knotwork" in sets:
-            # The depth gate includes setup and library code before some
-            # per-pixel callees. Keep it intact and also fit the column loop,
-            # ribbon lookup and layered palette together in the two ways.
+            # Group the repeated pixel path ahead of the fallback shaders.
             hot = sets["Knotwork"]
             column = EffectHotSet("Knotwork.columns")
             for depth, key in hot.ranked:
-                if key[1] in {
-                    ".text.memset", ".text.sinf", ".text.cosf", ".text.remainderf",
-                    ".text.__ieee754_remainderf", ".text.__ieee754_fmodf", ".text.fmodf",
-                } or mangled_identifiers(key[1]) & {
-                    "sample_impl", "sample_cross_edge_join", "select_face", "FrameInterval",
-                    "shade_column_time", "shade_final", "shade_layered_palette",
-                    "map_layer", "Pipeline", "TemporalRotation", "PipelineCore",
+                names = mangled_identifiers(key[1])
+                if names & {
+                    "sample_impl", "sample_cross_edge_join", "select_face", "shade_column_time",
+                    "shade_final", "shade_layered_palette", "map_layer", "Pipeline",
                 }:
+                    if "._ZZ" in key[1] and "sample_impl" in names:
+                        hot.order[key] += len(self.functions)
                     column.ranked.append((depth, key))
                     column.gated.append(key)
-                    # Group entry points before their conditional lambda bodies.
-                    if "._ZZ" in key[1]:
-                        hot.order[key] += len(self.functions)
                     column.order[key] = hot.order[key]
             if column.gated:
                 sets[column.effect] = column
