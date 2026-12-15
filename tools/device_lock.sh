@@ -105,12 +105,29 @@ hs_device_pin_transit() {
   fi
 }
 
+_hs_seconds() {
+  if ! [[ $2 =~ ^[0-9]+$ ]]; then
+    printf 'device: %s must be whole seconds (got %q)\n' "$1" "$2" >&2
+    return 2
+  fi
+  echo $((10#$2))
+}
+
+_hs_lock_graces() {
+  local stale start
+  stale=$(_hs_seconds HS_DEVICE_STALE_GRACE "$HS_DEVICE_STALE_GRACE") || return 2
+  start=$(_hs_seconds HS_DEVICE_START_GRACE "$HS_DEVICE_START_GRACE") || return 2
+  HS_DEVICE_STALE_GRACE=$stale
+  HS_DEVICE_START_GRACE=$start
+}
+
 # Seconds a held board may stay off the port list before a flash or capture
 # gives up on it: 0 without HS_DEVICE_WAIT, else at most HS_DEVICE_ABSENT_GRACE.
 hs_device_absent_budget() {
-  local wait_for=${HS_DEVICE_WAIT:-0}
-  [ "$wait_for" -gt 0 ] || { echo 0; return 0; }
-  echo $((wait_for < HS_DEVICE_ABSENT_GRACE ? wait_for : HS_DEVICE_ABSENT_GRACE))
+  local wait_for grace
+  wait_for=$(_hs_seconds HS_DEVICE_WAIT "${HS_DEVICE_WAIT:-0}") || return 2
+  grace=$(_hs_seconds HS_DEVICE_ABSENT_GRACE "$HS_DEVICE_ABSENT_GRACE") || return 2
+  echo $((wait_for < grace ? wait_for : grace))
 }
 
 # Our claim token: only the holder may release, so an evicted owner's late
@@ -253,16 +270,11 @@ _hs_try_claim() {
 # hs_device_pin_transit vouches for it; any other unattached pin fails fast.
 hs_device_acquire() {
   local effect=$1 env=$2 eta=$3
-  local waited=0 wait_for=${HS_DEVICE_WAIT:-0} forced=0 p port d
+  local waited=0 wait_for forced=0 p port d grace
   local pin=${HS_TEENSY_PORT:-} pin_seen="" transit="" absent=0 interval
-  local grace=$HS_DEVICE_ABSENT_GRACE
-  if ! [[ $wait_for =~ ^[0-9]+$ && $grace =~ ^[0-9]+$ ]]; then
-    printf 'device: HS_DEVICE_WAIT and HS_DEVICE_ABSENT_GRACE must be whole seconds (got %q, %q)\n' \
-      "$wait_for" "$grace" >&2
-    return 2
-  fi
-  wait_for=$((10#$wait_for))
-  grace=$((10#$grace))
+  wait_for=$(_hs_seconds HS_DEVICE_WAIT "${HS_DEVICE_WAIT:-0}") || return 2
+  grace=$(_hs_seconds HS_DEVICE_ABSENT_GRACE "$HS_DEVICE_ABSENT_GRACE") || return 2
+  _hs_lock_graces || return 2
   _hs_resolve_python || return 2
   local root; root=$(dirname "$(_hs_lock_base)")
   if [ ! -d "$root" ]; then
@@ -399,6 +411,7 @@ hs_device_release() {
 # Reports every attached board. rc 0 if one is claimable, 1 if none is available,
 # and 2 if enumeration fails or the configured pin is unattached.
 hs_device_status() {
+  _hs_lock_graces || return 2
   local ports p port d rc=1
   ports=$(hs_device_ports) || return 2
   if [ -z "$ports" ]; then
@@ -422,6 +435,7 @@ hs_device_status() {
 TREE_LOCK=""
 TREE_TOKEN=""
 acquire_tree_lock() {
+  _hs_lock_graces || return 2
   local now info old_token attempt result
   _hs_resolve_python || return 2
   TREE_LOCK="$TREE/.profile-lock"

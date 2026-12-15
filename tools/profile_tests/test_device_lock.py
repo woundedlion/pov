@@ -481,15 +481,14 @@ class BoardSelection(unittest.TestCase):
         self.assertIn("no Teensy is enumerated", result.stderr)
         self.assertEqual(list(self.base.parent.glob("lock*.d")), [])
 
-    def test_invalid_wait_or_absence_grace_reports_configuration_error(self):
-        for setting in ("HS_DEVICE_WAIT", "HS_DEVICE_ABSENT_GRACE"):
+    def test_invalid_wait_or_grace_reports_configuration_error(self):
+        for setting in ("HS_DEVICE_WAIT", "HS_DEVICE_ABSENT_GRACE",
+                        "HS_DEVICE_START_GRACE", "HS_DEVICE_STALE_GRACE"):
             with self.subTest(setting=setting):
                 result = run_lock("hs_device_acquire E profile 60", self.base,
                                   env={setting: "5s"})
                 self.assertEqual(result.returncode, 2)
-                self.assertIn(
-                    "HS_DEVICE_WAIT and HS_DEVICE_ABSENT_GRACE must be whole seconds",
-                    result.stderr)
+                self.assertIn(f"{setting} must be whole seconds", result.stderr)
                 self.assertIn("5s", result.stderr)
                 self.assertEqual(list(self.base.parent.glob("lock*.d")), [])
 
@@ -967,6 +966,10 @@ class PinnedPortReenumeration(unittest.TestCase):
 
     def test_absent_budget_is_zero_without_a_wait_and_capped_by_the_grace(self):
         for env, expected in (({}, "0"), ({"HS_DEVICE_WAIT": "10"}, "10"),
+                              ({"HS_DEVICE_WAIT": "010"}, "10"),
+                              ({"HS_DEVICE_WAIT": "090"}, "90"),
+                              ({"HS_DEVICE_WAIT": "0900"}, "120"),
+                              ({"HS_DEVICE_WAIT": "0900", "HS_DEVICE_ABSENT_GRACE": "080"}, "80"),
                               ({"HS_DEVICE_WAIT": "3600"}, "120"),
                               ({"HS_DEVICE_WAIT": "3600", "HS_DEVICE_ABSENT_GRACE": "45"}, "45")):
             with self.subTest(env=env):
