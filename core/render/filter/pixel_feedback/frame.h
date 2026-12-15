@@ -415,7 +415,6 @@ Feedback<W, H>::prepare_flush(Canvas &cv, float alpha, Arena &scratch,
   if (ctx.color.column_time)
     ctx.color.fades = fade_table.acquire(*feedback_style, scratch);
   ctx.color.black_skips = hue_fade;
-  ctx.poles.half_res = feedback_style->pole_half_res;
   if (grid.polar.rows() > 0 && !math::TrigLUT<W, H>::initialized)
     math::TrigLUT<W, H>::init();
   ctx.frames.previous = cv.prev_data();
@@ -423,7 +422,7 @@ Feedback<W, H>::prepare_flush(Canvas &cv, float alpha, Arena &scratch,
   select_poles(ctx.frames.previous, ctx.poles.previous);
   ctx.geometry.runs = make_column_runs(band.x_clip, ctx.color.column_time);
   RowGeometry *rows = scratch.allocate_n<RowGeometry>(H);
-  describe_rows(ctx, rows);
+  describe_rows(ctx, feedback_style->pole_half_res, rows);
   ctx.geometry.rows = rows;
   if (use_history) {
     ctx.frames.back = ctx.frames.current;
@@ -492,12 +491,13 @@ Feedback<W, H>::blend_lit_times(const CoarseGrid &grid, const RenderBand &band,
 
 template <int W, int H>
 inline HS_FLASH_MEMBER void
-Feedback<W, H>::describe_rows(const FlushContext &ctx, RowGeometry *rows) {
+Feedback<W, H>::describe_rows(const FlushContext &ctx, float pole_half_res,
+                              RowGeometry *rows) {
   const CoarseGrid &grid = ctx.geometry.grid;
   const RenderBand &band = ctx.geometry.band;
   const PolarRings &polar = grid.polar;
   const bool opaque = ctx.color.alpha >= 1.0f;
-  const float half_res_sine = half_res_limit(ctx.poles.half_res);
+  const float half_res_sine = half_res_limit(pole_half_res);
   std::memset(rows, 0, H * sizeof(RowGeometry));
   int field_y0 = band.field_y_begin;
   int field_y1 = field_y0 + (field_y0 < band.field_y_end ? 1 : 0);

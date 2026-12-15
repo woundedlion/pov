@@ -154,7 +154,7 @@ struct FeedbackWhiteBox {
     spans.fill({HALF, -1});
     std::array<uint16_t, Feedback::COVER_SLOTS> cover{};
     std::array<Pixel, W> output{};
-    feedback.describe_rows(ctx, rows.data());
+    feedback.describe_rows(ctx, 0.0f, rows.data());
     ctx.geometry.rows = rows.data();
     ctx.coverage.ahead_span = spans.data();
     ctx.coverage.cover = cover.data();

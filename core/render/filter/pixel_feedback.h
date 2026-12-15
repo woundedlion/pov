@@ -387,9 +387,6 @@ private:
     ::Pixel back[SphereField::POLE_STORAGE_COUNT]{};
     /// The frame being drawn's, set by finish().
     ::Pixel current[SphereField::POLE_STORAGE_COUNT]{};
-    /// Row pitches two columns subtend less than on the rows that composite
-    /// column pairs (Feedback::Style::pole_half_res).
-    float half_res = 0.0f;
   };
 
   /** @brief A split frame's coverage of its held pixels. */
@@ -535,10 +532,12 @@ private:
 
   /**
    * @brief Resolves each row's ring pair, weights and reconstruction.
-   * @param ctx Frame context with grid, band, color.alpha, and poles.half_res set.
+   * @param ctx Frame context with grid, band and color.alpha set.
+   * @param pole_half_res Column pairing threshold in row pitches.
    * @param rows Receives H entries; rows outside the band stay zero.
    */
   HS_FLASH_MEMBER static void describe_rows(const FlushContext &ctx,
+                                            float pole_half_res,
                                             RowGeometry *rows);
 
   /**
