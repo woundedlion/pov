@@ -127,6 +127,7 @@ HS_HOT_INLINE Fragment column_seam_registers(const Fragments &points,
   Fragment other;
   if constexpr (Cfg.interpolate_registers)
     other = Fragment::lerp_registers(points[0], points[1], sample.s);
+  other.pos = owner.pos;
   if (far != sample.t) {
     if constexpr (UNIFORM_COLOR)
       other.color = owner.color;

@@ -1261,6 +1261,7 @@ inline void test_column_uniform_color_seam_registers() {
     auto shade = [&](const math::Vector &p, Fragment &f, float time) {
       ++calls;
       HS_EXPECT_VEC(p, owner.pos, 0.0f);
+      HS_EXPECT_VEC(f.pos, owner.pos, 0.0f);
       HS_EXPECT_EQ(time, far);
       f.color = owner.color;
     };
@@ -1272,7 +1273,7 @@ inline void test_column_uniform_color_seam_registers() {
     HS_EXPECT_EQ(calls, far == SAMPLE.t ? 0u : 1u);
     for (const Fragment *result : {&normal, &uniform}) {
       const bool same_time = far == SAMPLE.t;
-      HS_EXPECT_VEC(result->pos, same_time ? owner.pos : math::Vector{}, 0.0f);
+      HS_EXPECT_VEC(result->pos, owner.pos, 0.0f);
       HS_EXPECT_EQ(result->v0, same_time ? 101.0f : 0.25f);
       HS_EXPECT_EQ(result->v1, same_time ? 102.0f : 12.5f);
       HS_EXPECT_EQ(result->v2, same_time ? 103.0f : 4.0f);
