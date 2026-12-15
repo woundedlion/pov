@@ -101,19 +101,18 @@ struct VertexFrame {
   HS_HOT_FLASH_MEMBER VertexFrame(const PolygonSolidTable &table, int vertex) {
     const auto owner = table.incident[vertex];
     const auto &face = table.faces[owner.face];
+    const int side_k = face.sides - MIN_POLYGON_SIDES;
+    depth = 1.0f / table.side_edge_len[side_k];
     if (table.catalan()) {
       axis = table.vertices[vertex];
-      depth = 1.0f / table.side_edge_len[face.sides - MIN_POLYGON_SIDES];
     } else {
-      const auto v = (*table.polygons)[face.sides - MIN_POLYGON_SIDES]
-                         .vertices[owner.edge];
+      const auto v = (*table.polygons)[side_k].vertices[owner.edge];
       axis = math::cross(face.ex, face.ey) +
              math::cross(face.ey, face.selector) * v.x +
              math::cross(face.selector, face.ex) * v.y;
       if (math::dot(axis, face.selector) < 0)
         axis = axis * -1.0f;
       axis = axis.normalized();
-      depth = face.ex.length();
     }
     const math::Vector pole =
         fabsf(axis.y) < 0.95f ? math::Vector{0, 1, 0} : math::Vector{1, 0, 0};
@@ -1030,10 +1029,7 @@ struct SphereKnotwork {
                    knotwork_detail::VertexCrossingCache &cache) const {
       using namespace knotwork_detail;
       const float depth =
-          table->catalan()
-              ? 1.0f /
-                    table->side_edge_len[table->max_sides - MIN_POLYGON_SIDES]
-              : table->faces.front().ex.length();
+          1.0f / table->side_edge_len[table->max_sides - MIN_POLYGON_SIDES];
       const auto radius = [&](float f) HS_FLASH_INLINE {
         return depth * tanf(f * table->edge_arc) * scale;
       };
@@ -1408,10 +1404,7 @@ struct SphereKnotwork {
               curve,
               motif,
               ids.center,
-              table->catalan()
-                  ? table->side_h_over_edge[sides - MIN_POLYGON_SIDES]
-                  : table->faces[f].ex.length() /
-                        table->faces[f].selector.length()};
+              table->side_h_over_edge[sides - MIN_POLYGON_SIDES]};
           const auto &polygon = (*table->polygons)[sides - MIN_POLYGON_SIDES];
           weaves[next] =
               &crossings.get(shape, polygon, relax_outer, keep_weaves);
