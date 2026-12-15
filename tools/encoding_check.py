@@ -14,9 +14,14 @@ from git_files import git_nul_list, staged_blobs, staged_paths
 
 
 TEXT_SUFFIXES = {
-    ".c", ".cc", ".cmake", ".cpp", ".css", ".csv", ".h", ".hpp", ".html",
-    ".in", ".ini", ".inl", ".ino", ".js", ".json", ".ld", ".md", ".mjs",
-    ".ps1", ".py", ".sh", ".svg", ".toml", ".ts", ".txt", ".xml", ".yaml", ".yml",
+    ".c", ".cc", ".cfg", ".cmake", ".cpp", ".css", ".csv", ".def", ".h", ".hpp", ".html",
+    ".in", ".ini", ".inl", ".ino", ".js", ".json", ".jsonl",
+    ".kicad_mod", ".kicad_pcb", ".kicad_pro", ".kicad_sch", ".kicad_sym", ".ld", ".md", ".mjs",
+    ".ps1", ".py", ".sh", ".svg", ".toml", ".ts", ".txt", ".wrl", ".xml", ".yaml", ".yml",
+}
+TEXT_NAMES = {
+    ".clang-format", ".clangd", ".gitattributes", ".gitignore", "Doxyfile", "LICENSE",
+    "fp-lib-table", "justfile", "sym-lib-table",
 }
 WIDE_BOMS = (codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE, codecs.BOM_UTF32_LE, codecs.BOM_UTF32_BE)
 
@@ -71,9 +76,12 @@ def main() -> int:
         return 2
     failed = False
     for name, data in contents.items():
-        if b"\0" in data and not (data.startswith(WIDE_BOMS)
-                                  and Path(name).suffix.lower() in TEXT_SUFFIXES):
-            continue
+        if b"\0" in data:
+            path = Path(name)
+            known_text = (path.suffix.lower() in TEXT_SUFFIXES or path.name in TEXT_NAMES
+                          or path.parent == Path(".githooks"))
+            if not known_text or not data.startswith(WIDE_BOMS):
+                continue
         try:
             text = data.decode("utf-8")
         except UnicodeDecodeError:

@@ -76,7 +76,7 @@ class EncodingCheckTests(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertEqual(result.stderr, b"")
 
-    def test_wide_json_is_rejected_in_both_modes(self):
+    def test_wide_text_is_rejected_in_both_modes(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             git_run(root, "init", "-q")
@@ -85,6 +85,10 @@ class EncodingCheckTests(unittest.TestCase):
             for encoding in ("utf-16-le", "utf-16-be", "utf-32-le", "utf-32-be"):
                 names.append(encoding + ".json")
                 (root / names[-1]).write_bytes('\ufeff{"key": 1}'.encode(encoding))
+            (root / ".githooks").mkdir()
+            for name in ("playlist.def", "justfile", ".githooks/pre-commit", "board.kicad_pcb"):
+                names.append(name)
+                (root / name).write_bytes("text".encode("utf-16"))
             git_run(root, "add", "--", *names)
             staged = subprocess.run([sys.executable, str(TOOL), "--root", str(root), "--staged"],
                                     input="\n".join(names).encode(), capture_output=True,
