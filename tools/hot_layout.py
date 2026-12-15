@@ -664,6 +664,21 @@ class Program:
             hot = self.hot_set(effect, driver)
             if hot.ranked:
                 sets[effect] = hot
+        if "Knotwork" in sets:
+            # The depth gate includes setup and library code before some
+            # per-pixel callees. Keep it intact and also fit the column loop,
+            # ribbon lookup and layered palette together in the two ways.
+            hot = sets["Knotwork"]
+            column = EffectHotSet("Knotwork.columns")
+            for depth, key in hot.ranked:
+                if key[1].startswith(".text.hot") or mangled_identifiers(key[1]) & {
+                    "sample_impl", "sample_cross_edge_join", "FrameInterval",
+                }:
+                    column.ranked.append((depth, key))
+                    column.gated.append(key)
+                    column.order[key] = hot.order[key]
+            if column.gated:
+                sets[column.effect] = column
         return sets
 
 
