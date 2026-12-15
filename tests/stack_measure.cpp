@@ -8,8 +8,11 @@
  * Method: stack painting. Paint free stack below SP with an address-keyed
  * pattern, run one effect for HS_SMOKE_FRAMES frames, then find the deepest
  * window damaged past the paint-gap noise floor, which the deepest
- * CONTROL_BYTES of the region calibrate.
+ * CONTROL_BYTES of the region calibrate. Host log formatting is replaced by
+ * a stand-in for the device's log line.
  */
+#include <algorithm>
+#include <cstdarg>
 #include <cstdint>
 #include <cstdio>
 #include <new>
@@ -91,19 +94,45 @@ __attribute__((noinline)) void paint(int chunks) {
 }
 
 template <typename EffectT>
-__attribute__((noinline)) Effect *construct_effect() {
+__attribute__((noinline)) EffectT *construct_effect() {
   EffectT *concrete = new (std::nothrow) EffectT();
   HS_CHECK(concrete != nullptr, "stack probe effect allocation failed");
   concrete->init();
   return concrete;
 }
 
-// Heap-constructs one effect, then draws it on the painted stack.
+// Stands in for the device hs::log line buffer; host libc formatting does not
+// run on the device.
+void device_log_line(const char *, va_list) {
+  volatile char line[256];
+  line[0] = 0;
+  line[sizeof(line) - 1] = 0;
+}
+
+// Starts the displayed preset's timed departure on the next frame.
+template <typename EffectT> struct DepartingEffect : EffectT {
+  void depart() {
+    if constexpr (requires(DepartingEffect &e) { e.hold_initial_preset(0); })
+      this->hold_initial_preset(0);
+  }
+};
+
+// Heap-constructs one effect, then draws it on the painted stack: the first
+// half of the frames from preset 0, the rest departing each later preset.
 template <typename EffectT> __attribute__((noinline)) void run_effect() {
   hs_test::reset_globals();
   hs_test::pin_frame_clock(0);
-  Effect *effect = construct_effect<EffectT>();
+  auto *effect = construct_effect<DepartingEffect<EffectT>>();
+  const int presets = static_cast<int>(effect->getPresetCount());
+  const int opening = presets > 1 ? FRAMES / 2 : FRAMES;
+  const int dwell =
+      presets > 1 ? std::max(1, (FRAMES - opening) / (presets - 1)) : FRAMES;
   for (int f = 0; f < FRAMES; ++f) {
+    if (f >= opening && (f - opening) % dwell == 0) {
+      effect->synchronizePreset(
+          static_cast<size_t>(1 + (f - opening) / dwell % (presets - 1)));
+      effect->depart();
+    }
     hs_test::pin_frame_clock(f);
     effect->draw_frame();
     effect->advance_display();
@@ -162,6 +191,7 @@ template <void (*Run)()> size_t measure(const char *name) {
 int main() {
   if (!hs_test::require_ci_smoke_frames())
     return 1;
+  hs::host_log_sink = device_log_line;
   std::printf("=== host stack high-water mark per effect (-Os, %dx%d, "
               "%d frames) ===\n",
               W, H, FRAMES);

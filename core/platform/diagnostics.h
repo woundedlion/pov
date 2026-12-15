@@ -68,7 +68,17 @@ inline void flush_log() { Serial.flush(); }
 
 namespace hs {
 /**
- * @brief Logs one formatted line to stdout on the host.
+ * @brief Host log sink: receives each log() and log_fragment() call.
+ * @param fmt printf-style format string.
+ * @param args Format arguments.
+ */
+using LogSink = void (*)(const char *fmt, va_list args);
+
+/** @brief Replaces stdout as the host log destination when non-null. */
+inline LogSink host_log_sink = nullptr;
+
+/**
+ * @brief Logs one formatted line to stdout, or to host_log_sink when set.
  * @param fmt printf-style format string; trailing args supply the values.
  * @details Unbounded line length and float conversions, unlike the device
  *          sink.
@@ -77,13 +87,18 @@ inline void log(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
 inline void log(const char *fmt, ...) {
   va_list args;
   va_start(args, fmt);
-  vprintf(fmt, args);
+  if (host_log_sink) {
+    host_log_sink(fmt, args);
+  } else {
+    vprintf(fmt, args);
+    printf("\n");
+  }
   va_end(args);
-  printf("\n");
 }
 
 /**
- * @brief Logs a formatted fragment to stdout without terminating the line.
+ * @brief Logs a formatted fragment without terminating the line, to stdout
+ *        or to host_log_sink when set.
  * @param fmt printf-style format string; trailing args supply the values.
  */
 inline void log_fragment(const char *fmt, ...)
@@ -91,7 +106,10 @@ inline void log_fragment(const char *fmt, ...)
 inline void log_fragment(const char *fmt, ...) {
   va_list args;
   va_start(args, fmt);
-  vprintf(fmt, args);
+  if (host_log_sink)
+    host_log_sink(fmt, args);
+  else
+    vprintf(fmt, args);
   va_end(args);
 }
 

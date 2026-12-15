@@ -432,6 +432,7 @@ check_fail(const char *site, const char *fmt, ...) {
   fprintf(stderr, "HS_CHECK failed: %s %s\n", site, msg);
   fflush(stderr);
 #else
+  hs::host_log_sink = nullptr; // a trap breadcrumb always reaches stdout
   hs::log("HS_CHECK failed: %s %s", site, msg);
 #endif
   hs::flush_log();
