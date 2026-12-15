@@ -1130,7 +1130,7 @@ struct ApplyCoverage
 
 /**
  * @brief FIELD→COLOR crossing: colorizes the field carrier.
- * @tparam ColorPolicyT Color policy producing straight-alpha Color4.
+ * @tparam ColorPolicyT Color policy producing a `Color4` or a deferred `ColorSample`.
  */
 template <typename ColorPolicyT>
 struct Colorize : Contract<Colorize<ColorPolicyT>, FieldSample, ColorSample>,
@@ -1185,7 +1185,7 @@ struct Colorize : Contract<Colorize<ColorPolicyT>, FieldSample, ColorSample>,
    * @param input Field carrier.
    * @param frame Frame state.
    * @param prepared This frame's `prepare` result.
-   * @return Straight-alpha color.
+   * @return Color carrier.
    */
   template <typename Binding, typename FieldT = FieldSample>
   __attribute__((always_inline)) static ColorSample
@@ -1368,7 +1368,7 @@ struct Modulate : Contract<Modulate<ColorPolicyT>, ColorSample, ColorSample>,
    * @param input Color carrier.
    * @param frame Frame state.
    * @param prepared This frame's `prepare` result.
-   * @return Straight-alpha color.
+   * @return Color carrier.
    */
   template <typename Binding>
   __attribute__((always_inline)) static ColorSample

@@ -86,7 +86,7 @@ public:
   bool is_complete() const { return state().complete; }
 
   /**
-   * @brief Counts a watchdog consult on the overrun-drop path.
+   * @brief Counts a stale-transfer watchdog consult.
    */
   void check_stale_transfer() { ++state().check_stale_calls; }
 

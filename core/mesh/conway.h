@@ -826,8 +826,8 @@ truncate(const PolyMesh &mesh, const HalfEdgeMesh &he_mesh, Arena &target,
   return truncate_impl(mesh, he_mesh, target, temp, t);
 }
 
-/** Default expand/cantellation factor 2-sqrt(2) ~= 0.5857: places new square
- * faces at the canonical gap. */
+/** Default cantellation factor 2-sqrt(2) ~= 0.5858. Edge faces are square
+ * on a cube seed. */
 inline constexpr float EXPAND_DEFAULT_T = 2.0f - math::SQRT_2;
 
 /**

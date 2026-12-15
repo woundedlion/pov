@@ -149,7 +149,7 @@ inline size_t replay_islamicstars_profile(size_t preset, float trans_speed,
   pin_frame_clock(0);
   hs::seed_effect_stream<IslamicStars<W, H>>();
   IslamicStars<W, H> effect;
-  // The image compiles its Trans Speed into the constructor.
+  // The image's init() applies Trans Speed before the first spawn.
   IslamicBuildProbe::set_trans_speed(effect, trans_speed);
   effect.init();
   effect.profile_select_preset(preset);

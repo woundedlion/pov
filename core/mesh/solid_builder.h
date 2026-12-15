@@ -107,8 +107,8 @@ public:
   }
   /**
    * @brief Applies the expand operator (cantellation: push faces outward).
-   * @param t Expansion amount in [0, 1); default places square faces at the canonical
-   * gap.
+   * @param t Expansion amount in [0, 1). The default gives square edge faces
+   * on a cube seed.
    * @return Reference to this builder for chaining.
    */
   SolidBuilder &expand(float t = MeshOps::EXPAND_DEFAULT_T) {

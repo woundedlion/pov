@@ -111,10 +111,8 @@ inline void test_planar_one_pass_matches_forward_difference() {
 }
 
 /**
- * @brief one_pass's tangent is tangent to the sphere and points along the
- *        rendered chart line.
- * @details Independent of pos(): the tangent must be orthogonal to the
- *          position and must advance toward the edge's far endpoint.
+ * @brief one_pass's tangent is orthogonal to the position and points along
+ * increasing edge parameter.
  */
 inline void test_planar_one_pass_tangent_is_forward_and_orthogonal() {
   hs::random().seed(0x51F2);

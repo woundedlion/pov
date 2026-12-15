@@ -36,8 +36,9 @@ struct Settings {
   float radial_start = 0.0f;  ///< Ray start distance from the center.
   float far_distance = 7.0f;  ///< Ray length beyond the start.
   float near_fade = 0.5f;     ///< Near fade-in span; must be positive.
-  float aa_strength = 1.0f;   ///< Pixel-footprint multiplier; nonnegative.
-  math::Vec4 center{};        ///< Camera position.
+  /// Nonnegative coverage ramp span in pixel half-widths.
+  float aa_strength = 1.0f;
+  math::Vec4 center{}; ///< Camera position.
   /// Rotation embedding view directions in the domain.
   math::Mat4 embedding = math::Mat4::identity();
   float pixel_half_angle = 0.0f;         ///< Angular half-width of one pixel.

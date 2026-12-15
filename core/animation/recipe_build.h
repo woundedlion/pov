@@ -67,9 +67,12 @@ protected:
   size_t build_step = 0;                      /**< Current leg index. */
   int build_leg_frames[MAX_BUILD_STEPS] = {}; /**< Per-leg frame budget. */
   PolyMesh build_seed;                        /**< Leg-k seed (persistent). */
-  PolyMesh build_next_seed; /**< Clean endpoint seed_{k+1}: built eagerly at
-                                 leg start, or from the leg's own topology at
-                                 its end on a hankin step. */
+  /** Clean endpoint seed_{k+1}; empty until built.
+   * Built at leg start, or from the final topology on a hankin step.
+   * A dual bridge builds it during the medial leg if the budget permits,
+   * otherwise at the start of the closing leg.
+   */
+  PolyMesh build_next_seed;
   Animation::OpLeg::BridgePreparation
       bridge_preparation;    /**< Next opening bridge classes and hosts. */
   int preparation_delay = 0; /**< Frames until immutable bridge preparation. */

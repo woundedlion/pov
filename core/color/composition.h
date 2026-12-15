@@ -197,8 +197,8 @@ struct DriftModifier {
   uint32_t seed;     ///< Noise stream selector.
   /**
    * @brief Per-instance memo of the frame's centered walk sample.
-   * @details Keyed on *time alone, so speed and seed must not change between
-   * frames.
+   * @details The memo is keyed by the time value. Speed and seed changes
+   * take effect when time next changes.
    */
   mutable float cached_time = 0.0f;
   mutable float cached_walk = 0.0f; /**< Memoized walk in [-1, 1]. */

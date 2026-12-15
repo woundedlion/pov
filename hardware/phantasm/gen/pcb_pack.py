@@ -85,10 +85,7 @@ def _rot_bb(bb, rot):
 
 
 def _rotatable(ref):
-    # Placement aligns the rotated bbox corner to the cell, so any origin packs
-    # correctly. Rotate chip passives (R*/C*). Keep solder jumpers (JP*, custom
-    # pads + clearance-outline trip DRC at 90), C_IN (a through-hole radial
-    # electrolytic), diodes, fuse, bead and ICs at rot 0.
+    # C_IN is a through-hole radial electrolytic.
     if ref == "C_IN":
         return False
     return ref[0] in "RC"

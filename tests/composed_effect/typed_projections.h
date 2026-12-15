@@ -297,8 +297,8 @@ inline void check_edge_admission() {
   }
 }
 
-/** @brief Every typed projection policy composes and renders as its authored
- *  kind. */
+/** @brief Typed policies resolve their kinds, representative policies match
+ * authored renders, and edge consumers refuse folded layouts. */
 inline void test_typed_projection_policies_compose() {
   using Kind = Pullback::ProjectionKind;
   check_edge_admission<Kind::FOLDED_SINUSOIDAL>();

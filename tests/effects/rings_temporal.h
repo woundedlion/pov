@@ -49,11 +49,11 @@ struct RingTemporalOracle {
     return !filter || std::atoi(filter) == scenario;
   }
 
-  /** @brief Displaces geometry by a physical pixel distance normal to its stroke.
+  /** @brief Displaces geometry along the offset's tangent direction.
    * @param point Unit direction.
    * @param stroke Tangent along the stroke.
    * @param offset Signed physical displacement.
-   * @return Direction turned along the unit normal tangent. */
+   * @return Direction turned along the selected unit tangent. */
   static math::Vector displace(const math::Vector &point,
                                const math::Vector &stroke, Offset offset) {
     if (offset.pixels == 0.0f)

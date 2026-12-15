@@ -63,8 +63,7 @@ HS_HOT_INLINE inline float fast_expf_normal_range(float x) {
  * @param x Angle in radians, in [0, π].
  * @param sign Sign of the half-period `x` was folded out of, +1 or -1.
  * @return The approximate sine, `sign * sin(x)`.
- * @details Shared by the fast sine and cosine paths so they cannot be
- * reassociated apart under -ffast-math.
+ * @details Shared by the fast sine and cosine paths.
  */
 __attribute__((always_inline)) inline float bhaskara_sinf(float x, float sign) {
   float xpi = x * (PI_F - x);
@@ -104,7 +103,8 @@ __attribute__((always_inline)) inline float fast_sinf(float x) {
  * @param x Angle in radians.
  * @return The approximate cosine of `x`.
  * @details Reduces x into [-π/2, 3π/2) and applies the quarter-turn shift
- * last, so on [0, π] it matches fast_sincosf_0_pi bit for bit.
+ * last. On [0, π] it matches fast_sincosf_0_pi bit for bit when
+ * floating-point reassociation is disabled.
  * @warning Accuracy degrades for large |x|: the `x - floor(x/2π)·2π` range
  * reduction loses precision as a float's ULP grows past the period.
  */
@@ -117,10 +117,10 @@ __attribute__((always_inline)) inline float fast_cosf(float x) {
 /**
  * @brief Fast sine and cosine for an angle in [0, π].
  * @param x Angle in radians.
- * @param s Output matching fast_sinf(x) bit for bit.
- * @param c Output matching fast_cosf(x) bit for bit.
- * @details The domain makes both range reductions exact no-ops, so this drops
- * them and calls the same kernels the general functions do.
+ * @param s Approximate sine of x.
+ * @param c Approximate cosine of x.
+ * @details For positive x or +0.0, outputs match fast_sinf(x) and
+ * fast_cosf(x) bit for bit when floating-point reassociation is disabled.
  * @warning The sine branch has no range reduction and no sign tracking; for
  * x outside [0, π] it returns the wrong value, so callers must bound x.
  */

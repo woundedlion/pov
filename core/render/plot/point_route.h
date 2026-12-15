@@ -177,7 +177,7 @@ public:
     plot_point<Sink, Start, Shade, false>(sink, canvas, end, start, shade, {});
   }
 
-  /** @brief Routes a batch of straight trajectories through one resident entry.
+  /** @brief Routes a batch of straight trajectories through one cached-flash entry.
    * @tparam Sink,Samples Destination and sample enumerator.
    * @param sink,canvas Destination.
    * @param samples Calls its visitor with each endpoint, start evaluator and shader. */

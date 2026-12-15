@@ -12,8 +12,6 @@
 namespace hs_test {
 namespace plot_scan_tests {
 
-// Geodesic trigonometric parity.
-
 /**
  * @brief The [0, π] paired trig path is bit-exact with the general functions.
  */

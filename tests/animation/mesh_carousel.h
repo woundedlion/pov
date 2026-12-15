@@ -1166,8 +1166,7 @@ inline void test_segue_policies_forward_pause_gate() {
 /**
  * @brief Verifies Breakdown fades classes sequentially: reorder() yields a
  * permutation of the class ranks, offsets follow the ranks, and each class's
- * fade window is an abutting 1/n slice of the phase range — fully faded
- * before the next class starts.
+ * fade window is an abutting 1/n slice of [BLACK_DWELL, 1].
  */
 inline void test_breakdown_fades_classes_sequentially() {
   const hs_test::ScopedRng saved_rng;

@@ -31,8 +31,8 @@ Version 2 documents encode the descriptor as an ordered chain of
 chain order are canonical and digest-bearing, structural variation is an
 operator id or a topology enum8 parameter, and every parameter id binds
 `<label>.<field>` against the catalog's operator schema. The compiler accepts
-the current document schema and operator identities. It migrates seven legacy
-declarations before validation:
+the current document schema and operator identities. It migrates these
+legacy declarations before validation:
 
 - Four-value `*.coverage-mode` domains.
 - Two-value `*.frame` domains.
@@ -44,6 +44,10 @@ declarations before validation:
   9 values of their current domains, respectively.
 - Generated-palette `*.mapping-frequency` domains declared as 1–32. The
   compiler lowers the minimum to the catalog's 0.125.
+- Knotwork and Truchet `*.material` parameters. The compiler removes them.
+- Knotwork and Truchet LOG_POSITIVE `*.line-softness` domains of 1/1024–1.
+  The compiler uses the catalog's linear domain with a minimum of 0, divides
+  each value by its matching line thickness, and caps the result at 1.
 
 The optional boolean `source_morph` is honoured on `sample.tessellation.v3`
 and `sample.spherical-tiling.v1` entries, where it contributes to the

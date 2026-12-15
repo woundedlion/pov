@@ -16,7 +16,7 @@ namespace hs_test::conway_morph_tests {
 
 /** How an edge endpoint is compared against its node's registry output. */
 enum class EndRegime {
-  EXACT,        /**< Same code path: bitwise vertices, identical topology. */
+  EXACT, /**< Vertices compare equal with IEEE == and topology is identical. */
   VERTEX_MATCH, /**< Same geometry, different vertex order (dual-family ambo,
                      ambo(tetra) bridge). */
   REGULAR,      /**< Regular form in the seed frame, not the registry's

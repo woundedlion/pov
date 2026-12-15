@@ -618,8 +618,8 @@ struct TerminatorSweep : Base {
   }
   /**
    * @brief Orders faces along the sweep axis.
-   * @return Position in [0, 1]: 1 at the axis's positive pole, which the front
-   * reaches first.
+   * @return Position in [0, 1]. The positive pole has offset 1. It starts fading
+   * out first and completes its fade in last.
    * @param center Unit face center.
    */
   float face_offset(const math::Vector &center, int, int) const {
@@ -642,8 +642,8 @@ struct TerminatorSweep : Base {
    * @param phase Global segue phase in [0, 1].
    * @param offset The face's position along the sweep axis.
    * @param fade_frac The face's fade length as a window fraction.
-   * @return The face's own phase in [0, 1]: 0 before the front arrives, 1 once
-   * its fade has completed.
+   * @return Face phase in [0, 1]. It rises from 0 at `offset * (1 - ff)`
+   * over `ff`, the fade fraction clamped to a minimum of 1e-4.
    */
   float face_phase(float phase, float offset, float fade_frac) const {
     if (phase == 0.0f || phase == 1.0f)

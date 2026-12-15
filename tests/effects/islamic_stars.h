@@ -117,7 +117,7 @@ struct IslamicBuildProbe {
   static constexpr size_t bridge_scratch_b() {
     return IS::BRIDGE_BUDGET.scratch_b;
   }
-  /** @return One default registry cycle using the runtime build planner. */
+  /** @return One default preset cycle using the runtime build planner. */
   static size_t runtime_cycle_frames() {
     IS effect;
     size_t frames = 0;
@@ -189,7 +189,7 @@ struct IslamicBuildProbe {
                                    trans_speed);
   }
   /**
-   * @brief Spawns @p entry out of band, whatever the registry cycle is on.
+   * @brief Spawns @p entry out of band, whatever the preset cycle is on.
    * @details Clears the timeline first: the pending scheduled spawn and the
    * outgoing shape's sprite would otherwise run against the injected shape.
    */
@@ -676,9 +676,9 @@ inline void test_islamicstars_pause_holds_shape() {
 }
 
 /**
- * @brief Drives IslamicStars through the first registry entry's full build at
+ * @brief Drives IslamicStars through the first preset's full build at
  *        max trans speed: no trap, stable per-face colours through its
- *        display, and lit frames once entry 2 starts.
+ *        display, and lit frames once preset 2 starts.
  */
 inline void test_islamicstars_recipe_build_smoke() {
   reset_globals();
@@ -737,9 +737,8 @@ inline void test_islamicstars_recipe_build_smoke() {
 }
 
 /**
- * @brief Drives IslamicStars through every registry entry and then through the
- *        needle recipe, pinning the persistent arena against the effect's own
- *        budget.
+ * @brief Drives every IslamicStars preset and the needle recipe within the
+ * persistent arena budget.
  * @details An arena overrun traps. The needle sets the scratch_a-heavy split,
  *          so it is measured separately.
  */
@@ -984,8 +983,6 @@ inline void test_islamicstars_endpoint_groups() {
 /**
  * @brief Drives IslamicStars until TARGET_BRIDGES dual bridges complete,
  *        pinning the scratch peaks against the effect's budget.
- * @details The bridge's leg 3 rebuilds the medial for its handoff centroids,
- *          whose scratch must not co-reside with the leg's own arrival mesh.
  */
 inline void test_islamicstars_dual_bridge_fits_budget() {
   reset_globals();

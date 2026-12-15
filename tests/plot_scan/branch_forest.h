@@ -1128,7 +1128,7 @@ inline void test_scan_branch_forest_group_invariants() {
   p.fork_depth = 2u;
   p.fade_seconds = 10.0f;
 
-  // 1a) Single isolated Scan group: no pixel is shaded twice.
+  // Single isolated Scan group: no pixel is shaded twice.
   {
     auto p1 = branch_forest_detail::make_test_params(
         Animation::BranchGrowthMode::BURST,
@@ -1260,7 +1260,7 @@ inline void test_scan_branch_forest_group_invariants() {
                             Animation::BRANCH_DEFAULT_SCAN_JOIN_LIMIT, 0u);
   }
 
-  // 1c) Stale joined relay child dies before parent without corrupting draw.
+  // Stale joined relay child dies before parent without corrupting draw.
   {
     auto pr = branch_forest_detail::make_test_params(
         Animation::BranchGrowthMode::RELAY,

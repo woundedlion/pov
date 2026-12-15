@@ -89,7 +89,9 @@ template <int H> __attribute__((always_inline)) inline int round_row(float y) {
  * must call `Pipeline::begin_frame()` before the frame's plot() calls (at
  * alpha >= 1 the terminal pass overwrites every pixel), or
  * `Pipeline::begin_split_frame()` before them and `Pipeline::finish_frame()`
- * after. History stages ahead of it flush through the frame either returns.
+ * after. The split route also requires `flush_split(Canvas&, float)` and
+ * `finish(Canvas&)` on the terminal. History stages ahead of it flush through
+ * the frame either route returns.
  * `emits_nonunit_world`: flush re-emits points off the unit sphere; the
  * pipeline renormalizes them when a `requires_unit_world_input` stage follows.
  * `emits_pixel_centers` must not precede `requires_subpixel_input`.

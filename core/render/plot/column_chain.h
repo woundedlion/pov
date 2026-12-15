@@ -71,7 +71,7 @@ public:
 
   /**
    * @brief Plots a short steady edge or appends it to the chunk.
-   * @tparam RESIDENT Selects the ITCM point-route entry.
+   * @tparam RESIDENT Routes the edge's samples through one batched point-route call.
    * @tparam Sink Point-route pipeline type.
    * @tparam Shade Callable `(s, time)` or `(s)` returning Color4.
    * @tparam Store Callable `(size_t slot, size_t source)` filling vertex data.

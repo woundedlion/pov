@@ -350,7 +350,7 @@ Filigree cycles between Jade Weave and Ember Lattice. Both use a Direct Lens and
 
 Interwoven spherical ribbons trace all 31 Platonic, Archimedean and Catalan solids. On Catalan solids the weave stretches to fit each face, so ribbon widths and spacing vary with the face geometry. The first six presets depart with a 24-frame collapse to the screen equator and a 24-frame expansion into the next preset. Four color each loop by its strand identity: an icosahedral Gothic weave, two truncated-octahedral weaves and an oscillating icosidodecahedral Gothic weave. Dodecahedron Gothic shades each segment by its arc-length progress. Dodecahedron Baroque moves the Lavender Lake palette continuously along closed meanders. The final five WovenDance presets use continuous palette motion and hold for 600 frames before fading over 480 frames.
 
-**Parameters**: rotate.Wander, rotate.Spin Speed, solid, ports, symmetry, curve, motif, profile, output, identity, small-motif, small-curve, middle-motif, middle-curve, center, vertex, material, Weave Crossings, Seed, Line Thickness, Line Softness, Ribbon Border, Fragment Coordinate controls (Read, Spacing, Repeats), Palette Chroma, Palette Cycle Speed, Palette Mapping, Mapping Frequency, Mapping Phase, Mapping Gap, Mapping Gap Mode, Mapping Gap Profile, Phase Motion, Phase Oscillation Depth, Phase Oscillation Speed, Brightness Bottom, Brightness Top, Opacity at Value 0, Opacity at Value 1, Palette Mode, Palette Type, Palette Harmony, Palette Lightness Curve, Palette Name, Palette Name B, Brightness Envelope, Palette Hue, Palette Spread, Palette Lightness, Palette Lightness Range, Palette Mutation, Gradient Start R, Gradient Start G, Gradient Start B, Gradient Middle R, Gradient Middle G, Gradient Middle B, Gradient End R, Gradient End G, Gradient End B
+**Parameters**: rotate.Wander, rotate.Spin Speed, solid, ports, symmetry, curve, motif, profile, output, identity, small-motif, small-curve, middle-motif, middle-curve, center, vertex, Weave Crossings, Seed, Line Thickness, Line Softness, Ribbon Border, Fragment Coordinate controls (Read, Spacing, Repeats), Palette Chroma, Palette Cycle Speed, Palette Mapping, Mapping Frequency, Mapping Phase, Mapping Gap, Mapping Gap Mode, Mapping Gap Profile, Phase Motion, Phase Oscillation Depth, Phase Oscillation Speed, Brightness Bottom, Brightness Top, Opacity at Value 0, Opacity at Value 1, Palette Mode, Palette Type, Palette Harmony, Palette Lightness Curve, Palette Name, Palette Name B, Brightness Envelope, Palette Hue, Palette Spread, Palette Lightness, Palette Lightness Range, Palette Mutation, Gradient Start R, Gradient Start G, Gradient Start B, Gradient Middle R, Gradient Middle G, Gradient Middle B, Gradient End R, Gradient End G, Gradient End B
 
 </td></tr></table>
 
@@ -458,7 +458,7 @@ A primitive lattice displaced by sphere-space curl noise, folded through a dodec
 
 A rotating spiral folded through a hexagonal-prism kaleidoscope, projected stereographically, and displaced by direct surface noise whose path length drives the hue rotation.
 
-**Parameters**: Pattern Freq, Spiral Arms, Singularity Fade, Projection Spin Speed, Projection Wander, Camera Wander, Surface Noise Scale, Surface Noise Strength, Surface Noise Speed, Surface Noise Direction, Planar Warp Speed, Affine Rotation Rate, Palette Chroma, Palette Cycle Speed, Palette Mapping, Mapping Frequency, Mapping Phase, Mapping Gap, Mapping Gap Mode, Mapping Gap Profile, Phase Oscillation Depth, Phase Oscillation Speed, Opacity at Value 0, Opacity at Value 1, Modulation Amount
+**Parameters**: Pattern Freq, Spiral Arms, coordinate-system (plane or equirectangular), Center Azimuth and Center Polar Angle (equirectangular only), Singularity Fade, Projection Spin Speed, Projection Wander, Camera Wander, Surface Noise Scale, Surface Noise Strength, Surface Noise Speed, Surface Noise Direction, Planar Warp Speed, Affine Rotation Rate, Palette Chroma, Palette Cycle Speed, Palette Mapping, Mapping Frequency, Mapping Phase, Mapping Gap, Mapping Gap Mode, Mapping Gap Profile, Phase Oscillation Depth, Phase Oscillation Speed, Opacity at Value 0, Opacity at Value 1, Modulation Amount
 
 </td></tr></table>
 
@@ -890,8 +890,8 @@ is in cell units. Output selects Ribbons or Regions. Regions
 softens the two-colour boundaries using Line Softness. In both spherical
 Truchet and Knotwork, Line Softness sets the fraction of the ribbon half-width
 used for the quintic fade. At 0 the edge is hard. At 1 the fade spans from
-the centerline to the edge. Ribbons
-shares Knotwork's Profile, Material and Ribbon Border controls. At crossings,
+the centerline to the edge. The Ribbons output shares Knotwork's Profile and
+Ribbon Border controls. At crossings,
 the palette colors each visible strand before compositing the upper strand
 over the shadowed lower strand.
 
@@ -1065,9 +1065,8 @@ distance. This replaces the separate Hue Shift Mode control.
 Noise, sine, interference and smooth-grid sources sample the sphere direction
 carried through the chain. Each layer chooses hue rotation, opacity or positive
 lightness lift; noise additionally selects direct or baked-cube evaluation.
-Layer clocks continue advancing when disabled or at zero amount. Importing an
-older document preserves both its displacement hue settings and its spatial
-modulation as separate layers.
+Layer clocks continue advancing when disabled or at zero amount. Imports reject
+documents that use retired modulation operators.
 
 Projection seams use provenance supplied by the projection kernel. **Edge
 Fade** gives both sides of a paired cut the authored fade; glued and periodic

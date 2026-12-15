@@ -75,7 +75,8 @@ struct Params {
   float near_fade = 0.5f;
   /// Ray length beyond which crossings are cut.
   float far_distance = 7.0f;
-  /// Pixel-footprint anti-aliasing multiplier; nonnegative.
+  /// Nonnegative coverage width in pixel half-widths.
+  /// Sets the ramp half-width for CUBIC_WIRE and the full span otherwise.
   float aa_strength = 1.0f;
   /// Camera drift per frame: lattice cells for CUBIC_WIRE, world units otherwise.
   float speed = 0.018f;

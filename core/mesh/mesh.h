@@ -105,7 +105,7 @@ struct PolyMesh {
 };
 
 /**
- * @brief The read surface PolyMesh and MeshState both present.
+ * @brief The mutable storage and accessor interface shared by PolyMesh and MeshState.
  * @details MeshState's extras (face_offsets, set_owned/set_borrowed) stay
  * outside the concept; templates probe for them with `requires`.
  */

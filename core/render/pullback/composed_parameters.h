@@ -412,7 +412,7 @@ enum class ProjectionKind : uint8_t {
   EQUIRECTANGULAR,    ///< Longitude/latitude plane.
   FOLDED_SINUSOIDAL,  ///< Sinusoidal plane with folded lobes.
   PEIRCE_SQUARE_FAST, ///< Approximate Peirce quincuncial square.
-  PEIRCE,             ///< Peirce quincuncial square.
+  PEIRCE,             ///< Peirce quincuncial plane in a selectable layout.
   BONNE,              ///< Bonne pseudoconic plane.
   AIROCEAN,           ///< Airocean (Dymaxion) icosahedral net.
   GNOMONIC,           ///< Gnomonic plane over a selectable hemisphere.

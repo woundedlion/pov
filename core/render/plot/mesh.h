@@ -556,7 +556,7 @@ struct Mesh {
   /** @brief Plots a chained edge that keeps a short lattice over the frame as
    *         its lattice points.
    * @tparam W,H Canvas dimensions.
-   * @tparam RESIDENT Selects the ITCM point-route entry.
+   * @tparam RESIDENT Routes the edge's samples through one batched point-route call.
    * @tparam Sink Screen sink the point route plots through.
    * @tparam Shade Callable `(s, time)` or `(s)` returning Color4;
    *         the two-argument form takes precedence.
@@ -839,7 +839,7 @@ struct Mesh {
 
     /** @brief Plots a short steady edge or appends its shared column-walk slots.
      * @tparam W,H Canvas dimensions.
-     * @tparam RESIDENT Selects the ITCM point-route entry.
+     * @tparam RESIDENT Routes the edge's samples through one batched point-route call.
      * @tparam Sink Point-route pipeline type.
      * @tparam Shade Callable `(s, time)` or `(s)` returning Color4;
      *         the two-argument form takes precedence.

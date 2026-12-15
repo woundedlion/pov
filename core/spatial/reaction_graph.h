@@ -53,8 +53,7 @@ static_assert(D_AVG * D_AVG * RD_N - 12.566370614f < 0.0006f &&
  */
 HS_FLASH_MEMBER inline math::Vector node(int i) {
   HS_CHECK(i >= 0 && i < RD_N, "node() index outside the lattice");
-  // Double precision reproduces neighbors[] bit-for-bit (float32 flips near-tie
-  // sort order); bit-exactness is a pinned-toolchain provenance contract.
+  // Evaluated in double and narrowed to float32 like node_positions[].
   constexpr double GOLDEN_ANGLE = 2.399963229728653;
   constexpr double LATTICE_TWO_PI = 6.283185307179586;
   double y = 1.0 - (static_cast<double>(i) / (RD_N - 1)) * 2.0;

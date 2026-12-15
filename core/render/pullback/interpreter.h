@@ -503,7 +503,8 @@ public:
    * endpoint's params for differing entries occupy the inactive program arena
    * until the next compile(). Differing fields are read on the first column
    * after advance(), prepare() or capture_history(). Both endpoints share the
-   * sampled states.
+   * sampled states. A paired source takes retained params at fraction 0
+   * and current params otherwise.
    * Overwrites the prepared blocks; prepare() restores the current endpoint.
    * Sampled states stay live until the next prepare_column() or
    * clear_history().
@@ -1112,7 +1113,8 @@ private:
   static_assert(MAX_CHAIN_OPS <= 32, "column endpoint mask is 32 bits");
 
   /** @brief Whether a discrete field changes between the retained and current
-      endpoints, outside the source morph and `temporal_hold_field`.
+      endpoints, excluding paired sources and fields covered by the source morph
+      or `temporal_hold_field`.
       @param index Entry index.
       @param field Schema field index.
       @return True when the column evaluates the entry once per endpoint. */

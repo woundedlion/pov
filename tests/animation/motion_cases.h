@@ -119,9 +119,7 @@ inline void test_motion_reanchor_after_path_swap() {
  * @brief A co-driver sharing a repeating Motion's Orientation survives the
  * repeat seam.
  * @details With a closed path Motion's per-cycle contribution telescopes to
- * identity, so only the co-driver's small step moves the orientation at a
- * seam. The probe's per-frame step stays bounded across many seams while its
- * cumulative travel is large.
+ * identity, so the rewind adds no rotation of its own.
  */
 inline void test_motion_codriven_survives_repeat_seam() {
   using Ori = math::Orientation<16>;
@@ -158,8 +156,7 @@ inline void test_motion_codriven_survives_repeat_seam() {
     }
   }
 
-  // No single frame (seams included) snaps the orientation; 0.8 clears the
-  // largest legitimate one-frame step but is far below a multi-radian snap.
+  // The bound catches a reset to the path frame.
   HS_EXPECT_LT(max_step, 0.8f);
   HS_EXPECT_GT(total_travel, 5.0f);
 }

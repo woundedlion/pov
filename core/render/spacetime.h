@@ -108,7 +108,7 @@ struct GeometryCounters {
   uint32_t column_crossings = 0;
   /** @brief Source vertices evaluated at half-frame. */
   uint32_t midpoint_evaluations = 0;
-  /** @brief Source vertices evaluated at the frame's start. */
+  /** @brief Source vertices evaluated at a frame endpoint. */
   uint32_t endpoint_evaluations = 0;
 };
 
