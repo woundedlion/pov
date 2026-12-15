@@ -21,7 +21,6 @@ The earlier [bidirectional Filigree capture](profile_filigree_bidirectional_teen
 | [RingSpin](profile_ringspin_teensy_2026-12-13.md) ● | `rs_draw_rings` | 🟢 52.066 | 3.324 | 🟢 0/948 (0.00%) | COM4 | 60 | 2026-12-13 11:49 |
 | [BZReactionDiffusion](profile_bzreactiondiffusion_teensy_2026-12-13.md) ● | `bz_render` | 🟢 51.873 | 90.616 | 🟢 0/950 (0.00%) | COM3 | 60 | 2026-12-13 12:18 |
 | [KaleidoscopeMelt](profile_kaleidoscopemelt_teensy_2026-12-13.md) ● | `fx_shader_draw` | 🟢 51.291 | 81.196 | 🟢 0/950 (0.00%) | COM4 | 60 | 2026-12-13 12:39 |
-| [Knotwork](profile_knotwork_teensy_2026-12-13.md) § ● | `fx_shader_draw`<br>worst: `dodeca-baroque` (6), 50.792 ms / 16 fps | 🟢 50.792 (6) | 79.984 | 🟢 0/3347 (0.00%) | COM3 | 210 | 2026-12-13 12:43 |
 | [DreamBalls](profile_dreamballs_teensy_2026-12-13.md) § ● | `db_timeline_step`<br>worst: 9, 50.738 ms / 16 fps | 🟢 50.738 (10) | 48.002 | 🟢 0/3188 (0.00%) | COM4 | 200 | 2026-12-13 11:40 |
 | [HopfFibration](profile_hopffibration_teensy_2026-12-13.md) ● | `hf_render_trails` | 🟢 50.508 | 0.672 | 🟢 0/944 (0.00%) | COM4 | 60 | 2026-12-13 11:42 |
 | [GridWarp](profile_gridwarp_teensy_2026-12-13.md) ● | `fx_shader_draw` | 🟢 50.190 | 77.839 | 🟢 0/949 (0.00%) | COM3 | 60 | 2026-12-13 11:52 |
@@ -32,6 +31,7 @@ The earlier [bidirectional Filigree capture](profile_filigree_bidirectional_teen
 | [MermaidSkin](profile_mermaidskin_teensy_2026-12-13.md) ● | `fx_shader_draw` | 🟢 46.506 | 69.025 | 🟢 0/948 (0.00%) | COM3 | 60 | 2026-12-13 11:41 |
 | [MindSplatter](profile_mindsplatter_teensy_2026-12-13.md) § ● | `msp_draw_particles`<br>worst: 7, 46.088 ms / 16 fps | 🟢 46.088 (8) | 0.662 | 🟢 0/1279 (0.00%) | COM4 | 80 | 2026-12-13 11:16 |
 | [ChromaticLichen](profile_chromaticlichen_teensy_2026-12-13.md) ● | `fx_shader_draw` | 🟢 46.013 | 67.935 | 🟢 0/948 (0.00%) | COM3 | 60 | 2026-12-13 11:39 |
+| [Knotwork](profile_knotwork_teensy_2026-12-15.md) § ● | `fx_shader_draw`<br>worst: `dodeca-gothic` (3), 45.401 ms / 16 fps | 🟢 45.401 (6) | 78.271 | 🟢 0/2143 (0.00%) | COM3 | 135 | 2026-12-15 07:54 |
 | [Iridescence](profile_iridescence_teensy_2026-12-13.md) ● | `fx_shader_draw` | 🟢 45.354 | 83.232 | 🟢 0/949 (0.00%) | COM3 | 60 | 2026-12-13 11:57 |
 | [ForkFest](profile_forkfest_teensy_2026-12-13.md) ● | `ff_advance` | 🟢 45.168 | 1.504 | 🟢 0/946 (0.00%) | COM4 | 60 | 2026-12-13 12:06 |
 | [Involution](profile_involution_teensy_2026-12-13.md) ● | `fx_shader_draw` | 🟢 45.107 | 81.591 | 🟢 0/949 (0.00%) | COM3 | 60 | 2026-12-13 11:46 |
@@ -55,7 +55,7 @@ The earlier [bidirectional Filigree capture](profile_filigree_bidirectional_teen
 | [PetalFlow](profile_petalflow_teensy_2026-12-13.md) ● | `pf_draw_rings` | 🟢 25.823 | 20.375 | 🟢 0/459 (0.00%) | COM4 | 30 | 2026-12-13 11:46 |
 | [SphericalHarmonics](profile_sphericalharmonics_teensy_2026-12-13.md) § ● | `sh_rasterize`<br>worst: mode 24 (l=4, m=4), 11.988 ms / 16 fps | 🟢 11.988 (24) | 19.914 | 🟢 0/1535 (0.00%) | COM4 | 96 | 2026-12-13 11:23 |
 
-● The 2026-12-13 two-board sweep (COM3 + COM4 in parallel) measured all 45 slots. Most rows are at `0728acc4d`. ShapeShifter and Knotwork were re-captured at `641194f1d` after the polar-walk I-cache fix landed mid-sweep, and IslamicStars at `64eda9cba` after its face-raster kernel changes. Some COM3 rows record `bd07d2547`, `868b1ed23` or `0cbca2134`, which differ from `0728acc4d` only in tests, the Knotwork shader document and `profile_one.sh`.
+● The 2026-12-13 two-board sweep (COM3 + COM4 in parallel) measured all 45 slots. Most rows are at `0728acc4d`. ShapeShifter was re-captured at `641194f1d` after the polar-walk I-cache fix landed mid-sweep, and IslamicStars at `64eda9cba` after its face-raster kernel changes. Some COM3 rows record `bd07d2547`, `868b1ed23` or `0cbca2134`, which differ from `0728acc4d` only in tests, the Knotwork shader document and `profile_one.sh`. The Knotwork row uses the 2026-12-15 capture at `749e44435`.
 
 Shipping results use each configured show duration from the shipping firmware. The denominator counts frames confirmed complete by that elapsed-time boundary. Each report gives the possible additional boundary frames and their measured costs.
 Setup frame 1 remains separate. Post-show capture padding is excluded from every
