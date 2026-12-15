@@ -61,6 +61,7 @@ public:
           return;
         }
         family.modulation = candidate;
+        clear_refusal();
         effect().setAnimationsPaused(true);
         effect().parameter_written();
       }
@@ -69,6 +70,12 @@ public:
   }
 
 protected:
+  /// Clears the last refused slider and its warning.
+  void clear_refusal() {
+    refused_name = nullptr;
+    refused_warning = nullptr;
+  }
+
   /**
    * @brief Warning text for a slider whose last write was refused.
    * @param name Parameter name.
@@ -117,7 +124,7 @@ protected:
       refused_name = parameter.name;
       return false;
     }
-    refused_name = nullptr;
+    clear_refusal();
     return true;
   }
 

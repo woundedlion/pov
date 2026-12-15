@@ -758,6 +758,9 @@ protected:
   /** @brief Adopts a snap target and re-derives the palette mapping weights.
    *  @param target Parameters to adopt. */
   HS_FLASH_MEMBER void adopt_params(const Params &target) {
+#if HS_ENABLE_PARAM_GUI_BRIDGE
+    this->clear_refusal();
+#endif
     params = target;
     readopt_derived_state();
   }
@@ -773,6 +776,7 @@ protected:
   HS_FLASH_MEMBER void transition_armed(const Params &target) {
     palette.arm(target.template get<"color">());
 #if HS_ENABLE_PARAM_GUI_BRIDGE
+    this->clear_refusal();
     palette.arm_source(transition.from.template get<"color">(),
                        transition.to.template get<"color">());
 #endif

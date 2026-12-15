@@ -656,6 +656,9 @@ inline void test_authored_dynamic_modulation_controls() {
                ParamSetResult::INADMISSIBLE);
   HS_EXPECT_EQ(effect.configuration().source, Pattern::SourceKind::NOISE);
   auto snapshot = effect.serialize_parameters();
+  HS_EXPECT_TRUE(effect.parameter_warning("modulation-source") != nullptr);
+  HS_EXPECT_TRUE(effect.selectPreset(1));
+  HS_EXPECT_TRUE(effect.parameter_warning("modulation-source") == nullptr);
   auto &recipe = snapshot.params.template get<"modulation">().modulation;
   recipe.source = Pattern::SourceKind::SPHERE_INTERFERENCE;
   recipe.evaluation = Pattern::Evaluation::DIRECT;
@@ -739,6 +742,7 @@ inline void test_untracked_dynamic_modulation_refuses_displacement() {
                      return ParamSetResult::APPLIED;
                    }),
                ParamSetResult::INADMISSIBLE);
+  HS_EXPECT_TRUE(effect.parameter_warning("modulation-source") != nullptr);
   HS_EXPECT_EQ(effect.edit_document_modulation(
                    "modulation",
                    [](auto &candidate) {
@@ -746,6 +750,7 @@ inline void test_untracked_dynamic_modulation_refuses_displacement() {
                      return ParamSetResult::APPLIED;
                    }),
                ParamSetResult::APPLIED);
+  HS_EXPECT_TRUE(effect.parameter_warning("modulation-source") == nullptr);
   HS_EXPECT_EQ(effect.edit_document_modulation(
                    "modulation",
                    [](auto &candidate) {
