@@ -62,6 +62,18 @@ class TestDocumentationChecker(unittest.TestCase):
         self.assertTrue(any("docs/missing.md" in issue.message for issue in issues))
         self.assertTrue(any("docs/nested-missing.svg" in issue.message for issue in issues))
 
+    def test_wrapped_links_report_the_opening_line(self):
+        text = ("See [the sync\nspec](docs/gone.md) and [the other\nspec][missing].\n"
+                "[outer\n![image](gone.svg)](https://example.org)\n"
+                "[unrelated\n\nparagraph](ignored.md)\n"
+                "[before\n```\n```\na fence](ignored.md)\n")
+        source = PurePosixPath("README.md")
+        issues = dc.check_text(source, text, {source})
+        self.assertEqual([issue.line for issue in issues], [1, 2, 5])
+        self.assertIn("docs/gone.md", issues[0].message)
+        self.assertIn("undefined reference link [missing]", issues[1].message)
+        self.assertIn("gone.svg", issues[2].message)
+
     def test_html_anchor_example_is_not_a_link_target(self):
         source = PurePosixPath("docs/readme.md")
         link = "\n[Example](#example)\n"

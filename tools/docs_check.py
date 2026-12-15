@@ -39,6 +39,7 @@ from docs_check_markdown import (
     collect_anchors,
     link_destination,
     inline_links,
+    link_paragraphs,
 )
 
 
@@ -1160,14 +1161,14 @@ def check_text(source: PurePosixPath, text: str,
         if issue:
             issues.append(issue)
 
-    for line_number, line in body_lines:
-        destinations, references = inline_links(line)
-        for target in destinations:
+    for start, paragraph in link_paragraphs(body_lines):
+        destinations, references = inline_links(paragraph, start)
+        for line_number, target in destinations:
             issue = _link_issue(source, line_number, target, entries, anchors,
                                 checkouts, skipped)
             if issue:
                 issues.append(issue)
-        for reference in references:
+        for line_number, reference in references:
             if reference not in definitions:
                 issues.append(Issue(source.as_posix(), line_number,
                                     f"undefined reference link [{reference}]"))

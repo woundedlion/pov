@@ -213,7 +213,22 @@ def link_destination(body: str) -> str | None:
     return body[:end]
 
 
-def inline_links(line: str) -> tuple[list[str], list[str]]:
+def link_paragraphs(lines: list[tuple[int, str]]):
+    paragraph = []
+    start = 0
+    for number, line in lines:
+        if paragraph and (number != start + len(paragraph) or not line.strip()):
+            yield start, "\n".join(paragraph)
+            paragraph = []
+        if line.strip():
+            if not paragraph:
+                start = number
+            paragraph.append(line)
+    if paragraph:
+        yield start, "\n".join(paragraph)
+
+
+def inline_links(line: str, first_line: int) -> tuple[list[tuple[int, str]], list[tuple[int, str]]]:
     destinations = []
     references = []
     index = 0
@@ -225,6 +240,7 @@ def inline_links(line: str) -> tuple[list[str], list[str]]:
         if close == -1:
             index += 1
             continue
+        number = first_line + line.count("\n", 0, index)
         label = line[index + 1:close]
         next_index = close + 1
         if next_index < len(line) and line[next_index] == "(":
@@ -232,8 +248,8 @@ def inline_links(line: str) -> tuple[list[str], list[str]]:
             if end != -1:
                 destination = link_destination(line[next_index + 1:end])
                 if destination is not None:
-                    destinations.append(destination)
-                nested_destinations, nested_references = inline_links(label)
+                    destinations.append((number, destination))
+                nested_destinations, nested_references = inline_links(label, number)
                 destinations.extend(nested_destinations)
                 references.extend(nested_references)
                 index = end + 1
@@ -242,8 +258,8 @@ def inline_links(line: str) -> tuple[list[str], list[str]]:
             ref_close = _find_closing_bracket(line, next_index)
             if ref_close != -1:
                 reference = line[next_index + 1:ref_close] or label
-                references.append(normalize_label(reference))
-                nested_destinations, nested_references = inline_links(label)
+                references.append((number, normalize_label(reference)))
+                nested_destinations, nested_references = inline_links(label, number)
                 destinations.extend(nested_destinations)
                 references.extend(nested_references)
                 index = ref_close + 1
