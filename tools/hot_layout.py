@@ -644,6 +644,8 @@ class Program:
             result.gated = ranked
             result.order = {key: index for index, key in enumerate(ranked)}
             sets[effect] = result
+        if "Knotwork.columns" in hot_sets and "Knotwork" in sets:
+            sets["Knotwork.columns"] = sets["Knotwork"]
         return sets
 
     def _section_depths(self, depth: dict[int, int],
@@ -677,10 +679,13 @@ class Program:
                 } or mangled_identifiers(key[1]) & {
                     "sample_impl", "sample_cross_edge_join", "select_face", "FrameInterval",
                     "shade_column_time", "shade_final", "shade_layered_palette",
-                    "map_layer", "Pipeline", "TemporalRotation", "nearest",
+                    "map_layer", "Pipeline", "TemporalRotation", "PipelineCore",
                 }:
                     column.ranked.append((depth, key))
                     column.gated.append(key)
+                    # Group entry points before their conditional lambda bodies.
+                    if "._ZZ" in key[1]:
+                        hot.order[key] += len(self.functions)
                     column.order[key] = hot.order[key]
             if column.gated:
                 sets[column.effect] = column
