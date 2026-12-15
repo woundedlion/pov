@@ -506,8 +506,8 @@ class HotSets(unittest.TestCase):
             ".text.unlikely._ZN6Shared4coldEv", ".text.sinf", ".text.hot._ZN6Shared4deepEv"])
 
     def test_knotwork_columns_also_gate_deep_shader_callees(self):
-        names = ["_ZN8Knotwork4drawEv", "_ZN7Pattern11sample_implEv",
-                 "_ZN8Pullback31apply_generated_palette_layeredEv", "_ZN6Shared4coldEv"]
+        names = ["_ZN8Knotwork17shade_column_timeEv", "_ZN7Pattern11sample_implEv",
+                 "_ZN8Pullback21shade_layered_paletteEv", "_ZN6Shared4coldEv"]
         kinds = ["hot", "unlikely", "hot", "unlikely"]
         program = _program([
             (name, 0x60010000 + i * WAY, 0x100, f".text.{kinds[i]}.{name}", PHANTASM)

@@ -1887,7 +1887,7 @@ struct SphereKnotwork {
    * @param min_strand_dist Running minimum spherical sine distance across strands.
    * @param attributes Resolved attributes indexed by the candidate slot.
    * @param metrics Bound strand metrics when shading a fragment. */
-  HS_HOT_ITCM_MEMBER static void
+  HS_HOT_FLASH_MEMBER static void
   sample_cross_edge_join(const math::Vector &dir, uint8_t face_idx, int sector,
                          const knotwork_detail::FaceWeave &weave,
                          const Prepared &prepared, NearStrand *near,
@@ -1934,10 +1934,8 @@ struct SphereKnotwork {
       const auto rot_n = neighbor.rotations[s_n];
       const math::Vector local_nu{nu.x * rot_n.x + nu.y * rot_n.y,
                                   nu.y * rot_n.x - nu.x * rot_n.y, nu.z};
-      math::SphericalArc fallback;
-      if (!fine)
-        fallback = join_arc(line, segment, n_h);
-      const auto &arc = fine ? fine->joins[adjacent_band][start] : fallback;
+      const auto arc = fine ? fine->joins[adjacent_band][start]
+                            : join_arc(line, segment, n_h);
       const float ta = math::dot(local_nu, arc.caps.start);
       const float tb = math::dot(local_nu, arc.caps.end);
       if (math::spherical_arc_chord_param(ta, tb) == (start ? 1.0f : 0.0f))
@@ -2289,7 +2287,7 @@ private:
     };
     // The single, paired and layered paths share this shader on the device.
     const auto strand_value = [&](int i, StrandProfile profile, float hole)
-                                  HS_HOT_FLASH_MEMBER -> float {
+                                  HS_HOT_ITCM_MEMBER -> float {
       // A fragment transfer can replace the field without reading its shading.
       const auto field = [&]() HS_HOT_INLINE {
         const float scale_i = profile.scale;

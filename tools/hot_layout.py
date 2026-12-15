@@ -676,7 +676,7 @@ class Program:
                     ".text.__ieee754_remainderf", ".text.__ieee754_fmodf", ".text.fmodf",
                 } or mangled_identifiers(key[1]) & {
                     "sample_impl", "sample_cross_edge_join", "select_face", "FrameInterval",
-                    "shade_column_time", "shade_final", "apply_generated_palette_layered",
+                    "shade_column_time", "shade_final", "shade_layered_palette",
                     "map_layer", "Pipeline", "TemporalRotation", "nearest",
                 }:
                     column.ranked.append((depth, key))

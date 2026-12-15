@@ -274,12 +274,11 @@ template <typename State> struct GeneratedPalette : ApproximationDefaults {
     if constexpr (std::same_as<FieldT, LayeredFieldSample>) {
       if (sample.has_underlay()) {
         if (fraction <= 0.0f)
-          return apply_generated_palette_layered(sample, a).color;
-        const auto current = apply_generated_palette_layered(sample, b).color;
+          return shade_layered_palette(sample, a).color;
+        const auto current = shade_layered_palette(sample, b).color;
         if (fraction >= 1.0f || a.palette == b.palette)
           return current;
-        return apply_generated_palette_layered(sample, a).color.lerp(current,
-                                                                     fraction);
+        return shade_layered_palette(sample, a).color.lerp(current, fraction);
       }
     }
     const auto controls = [&]() HS_HOT_INLINE -> PaletteSampleControls {
