@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <cmath>
 #include <cstdint>
 #include <cstring>
@@ -548,8 +549,11 @@ inline constexpr size_t MAX_CELL_REFS = 1600; ///< Workbench grid capacity.
 
 /** @brief A sector arc and its strand metadata. */
 struct SectorSegHot {
+  static constexpr int LEG = 32; ///< Low five bits identify the strand.
+  // mark_corners can flag vertices 3 through segments - 3, inclusive.
+  static_assert(MAX_STRANDS <= LEG && MAX_STRAND_SEGMENTS - 5 < 256 / LEG);
   math::SphericalArc arc; ///< Great-circle frame.
-  uint8_t strand;         ///< Local strand index (s * bands + b) for grouping.
+  uint8_t group;          ///< Strand and leg between successive folds.
   uint8_t s_local;        ///< Local side index in [0, sides).
   uint8_t band;           ///< Band index in [0, bands).
   uint8_t seg_idx;        ///< Segment index along the strand.
@@ -755,7 +759,11 @@ inline HS_FLASH_MEMBER void build_sector_grid(PrecomputedGrid &grid,
         su[k] = math::gnomonic_lift(p.x * rot.x - p.y * rot.y,
                                     p.x * rot.y + p.y * rot.x, h_over_edge);
       }
+      const auto folds = weave.folds(b);
+      int group = s * bands + b;
       for (int k = 0; k < nseg; ++k) {
+        if (folds & (1u << k))
+          group += SectorSegHot::LEG;
         const math::SphericalArc arc =
             math::make_spherical_arc(su[k], su[k + 1]);
         // Bound this span's bow separately. A tight turn need not expand
@@ -781,7 +789,7 @@ inline HS_FLASH_MEMBER void build_sector_grid(PrecomputedGrid &grid,
         if (seg_total >= MAX_SECTOR_SEGS)
           return;
         grid.coarse.segments[seg_total] = {
-            arc, static_cast<uint8_t>(s * bands + b), static_cast<uint8_t>(s),
+            arc, static_cast<uint8_t>(group), static_cast<uint8_t>(s),
             static_cast<uint8_t>(b), static_cast<uint8_t>(k)};
         padding[seg_total] = pad;
         seg_cell_mask[seg_total] = cmask;
@@ -1782,21 +1790,28 @@ struct SphereKnotwork {
         const auto &line = weave.canonical[b];
         if (!cell_glow && line.outside(local, cull_margin_2d))
           continue;
-        ArcHit hit;
-        const SegDist seg =
-            dist_polyline_sphere(local_u, line, h_over_edge,
-                                 metrics ? &hit : nullptr, &weave.bends[b]);
-        if (cell_glow && seg.dist < min_strand_dist)
-          min_strand_dist = seg.dist;
-        if (seg.dist >= shadow_limit)
-          continue;
-        const int slot = push_near(near, near_count,
-                                   {seg.dist, seg.t, weave.sample_z(b, seg.t),
-                                    static_cast<int8_t>(s * bands + b),
-                                    static_cast<uint8_t>(s),
-                                    static_cast<uint8_t>(b), NO_GRID});
-        if (metrics && slot >= 0)
-          attributes[slot] = metrics->ribbon(prepared, face_idx, s, b, hit);
+        unsigned stops = (1u << line.segments) | (metrics ? weave.folds(b) : 0);
+        int first = 0;
+        while (stops) {
+          const int end = std::countr_zero(stops);
+          stops &= stops - 1;
+          ArcHit hit;
+          const SegDist seg = dist_polyline_sphere(local_u, line, h_over_edge,
+                                                   metrics ? &hit : nullptr,
+                                                   &weave.bends[b], first, end);
+          first = end;
+          if (cell_glow && seg.dist < min_strand_dist)
+            min_strand_dist = seg.dist;
+          if (seg.dist >= shadow_limit)
+            continue;
+          const int slot = push_near(near, near_count,
+                                     {seg.dist, seg.t, weave.sample_z(b, seg.t),
+                                      static_cast<int8_t>(s * bands + b),
+                                      static_cast<uint8_t>(s),
+                                      static_cast<uint8_t>(b), NO_GRID});
+          if (metrics && slot >= 0)
+            attributes[slot] = metrics->ribbon(prepared, face_idx, s, b, hit);
+        }
       }
     }
   }
@@ -2046,8 +2061,10 @@ private:
       const uint16_t start = offsets[cell];
       const uint16_t end = offsets[cell + 1];
       const uint8_t *it = refs + start;
+      // At a hairpin the two legs carry different material coordinates.
+      const unsigned mask = metrics ? 0xffu : SectorSegHot::LEG - 1;
       while (it != refs + end) {
-        const uint8_t strand = segments[*it].strand;
+        const unsigned group = segments[*it].group & mask;
         uint8_t best_ref = NO_GRID;
         float best_d2 = shadow_limit_sq;
         float best_ta = 0.0f, best_tb = 0.0f;
@@ -2065,7 +2082,7 @@ private:
             best_d2 = d2;
             best_ref = ref;
           }
-        } while (it != refs + end && segments[*it].strand == strand);
+        } while (it != refs + end && (segments[*it].group & mask) == group);
         if (best_ref == NO_GRID)
           continue;
         const auto &seg = segments[best_ref];
@@ -2272,6 +2289,13 @@ private:
       float hole = 1.0f;
       out_a = ribbon::coverage(prepared.profile, inner * scale_i,
                                outer * scale_i, near[i].dist, hole);
+      if (metrics && i > 0 && near[i].strand >= 0 &&
+          near[i].strand == near[i - 1].strand) {
+        // Both legs share a cap. Fade in the second over a quarter segment.
+        const float span =
+            fabsf(near[i].t - near[i - 1].t) * MAX_STRAND_SEGMENTS;
+        out_a *= math::cubic_kernel(4.0f * span);
+      }
       if (out_a <= 0.0f)
         return false;
       out_val = strand_value(i, profile, hole);

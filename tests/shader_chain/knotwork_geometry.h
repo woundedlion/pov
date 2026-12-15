@@ -1654,6 +1654,44 @@ inline void test_shader_chain_knotwork_grid_matches_scan() {
       HS_EXPECT_TRUE(fminf(delta, 1 - delta) < 1e-4f);
     }
   }
+
+  // Across this spiral fold the closest leg swaps while both are fully lit.
+  probe.solid = static_cast<uint8_t>(KnotworkSolid::TRUNCATED_CUBOCTAHEDRON);
+  probe.ports = static_cast<uint8_t>(KnotworkPorts::TWO);
+  probe.curve = static_cast<uint8_t>(KnotworkCurve::SPIRAL);
+  probe.motif = static_cast<uint8_t>(KnotworkMotif::TRISKELE);
+  probe.weave = 0.0f;
+  probe.line_thickness = 0.10944444f;
+  probe.line_softness = 1.0f;
+  auto spiral = SphereKnotwork::prepare(probe, *weaves, *solids, grids.get());
+  HS_EXPECT_TRUE(spiral.grids.front() && spiral.grids.front()->grid_valid);
+  const auto &loops = cache->prepare(spiral);
+  auto scan = spiral;
+  scan.grids = {};
+  for (float delta : {-0.00012f, 0.00012f}) {
+    const auto ray =
+        SphereDirection::from({0.190667f + delta, 0.946f + delta, 1.0f});
+    for (const auto *view : {&spiral, &scan}) {
+      const auto hit = SphereKnotwork::sample(ray, *view, loops, phase);
+      HS_EXPECT_GT(hit.coverage, 0.98f);
+      HS_EXPECT_GT(hit.under_coverage, 0.98f);
+      HS_EXPECT_NEAR(hit.top_z_blend, 0.0f, 1e-5f);
+      HS_EXPECT_NEAR(fminf(hit.value, hit.under_value), 0.8222f, 0.001f);
+      HS_EXPECT_NEAR(fmaxf(hit.value, hit.under_value), 0.9111f, 0.001f);
+      HS_EXPECT_EQ(SphereKnotwork::sample(ray, *view).under_coverage, 0.0f);
+    }
+  }
+
+  // The legs meet in a single translucent cap. Count its coverage once.
+  const auto tip = SphereDirection::from({0.902f, 0.758f, 1.0f});
+  for (const auto *view : {&spiral, &scan}) {
+    const auto plain = SphereKnotwork::sample(tip, *view);
+    const auto shaded = SphereKnotwork::sample(tip, *view, loops, phase);
+    HS_EXPECT_NEAR(plain.coverage, 0.699f, 0.01f);
+    HS_EXPECT_NEAR(shaded.coverage +
+                       (1.0f - shaded.coverage) * shaded.under_coverage,
+                   plain.coverage, 0.01f);
+  }
 }
 
 /** @brief Strands crossing center rings take the over/under z order they report,

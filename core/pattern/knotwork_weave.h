@@ -1173,18 +1173,22 @@ struct RibbonBends {
  * @param h_over_edge Face plane height divided by edge length.
  * @param hit Optional spherical position for strand shading.
  * @param bends Optional projected cubic slopes.
+ * @param first First segment of the search interval.
+ * @param end Exclusive end segment, or zero for the rest of the strand.
  * @return Minimum sine-of-angle distance and curve parameter in [0, 1]. */
 HS_HOT_INLINE inline SegDist
 dist_polyline_sphere(const math::Vector &q, const RibbonPolyline &line,
                      float h_over_edge, ArcHit *hit = nullptr,
-                     const RibbonBends *bends = nullptr) {
+                     const RibbonBends *bends = nullptr, int first = 0,
+                     int end = 0) {
   float best_squared = 1.0e18f;
   float best_seg = 0.0f;
   int best_index = 0;
   math::SphericalArc best_arc{};
-  math::Vector prev =
-      math::gnomonic_lift(line.points[0].x, line.points[0].y, h_over_edge);
-  for (int i = 0; i < line.segments; ++i) {
+  math::Vector prev = math::gnomonic_lift(line.points[first].x,
+                                          line.points[first].y, h_over_edge);
+  const int limit = end ? end : line.segments;
+  for (int i = first; i < limit; ++i) {
     const math::Vector next = math::gnomonic_lift(
         line.points[i + 1].x, line.points[i + 1].y, h_over_edge);
     const math::SphericalArc arc = math::make_spherical_arc(prev, next);
@@ -1426,6 +1430,12 @@ struct FaceWeave {
       canonical{}; ///< Warped centerlines for edge zero.
   std::array<RibbonBends, MAX_BANDS> bends{}; ///< Projected cubic slopes.
   uint16_t bend_extent = 0; ///< Sine displacement rounded outward in Q16.
+
+  /** @param band Canonical band.
+   * @return Vertices where a flowing ribbon folds back over itself. */
+  uint16_t folds(int band) const {
+    return shape.faired_interior() ? canonical[band].corners : 0;
+  }
 
   /** @return Conservative extra reach for the strand search. */
   HS_HOT_INLINE float bend_margin() const {
