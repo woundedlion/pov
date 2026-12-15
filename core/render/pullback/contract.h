@@ -1092,6 +1092,23 @@ template <typename Descriptor, typename Binding>
 using DescriptorPrepared = typename DescriptorPreparedImpl<
     Descriptor, Binding, DescriptorPrepares<Descriptor, Binding>>::Type;
 
+/** @brief Field stages also accept layered field samples.
+ * @tparam In Actual carrier.
+ * @tparam Input Declared stage input. */
+template <typename In, typename Input>
+concept AcceptsCarrier =
+    std::is_same_v<In, Input> || (std::is_same_v<Input, FieldSample> &&
+                                  std::is_same_v<In, LayeredFieldSample>);
+
+/** @brief Field outputs preserve the input's layers.
+ * @tparam In Actual carrier.
+ * @tparam Output Declared stage output. */
+template <typename In, typename Output>
+using EmittedCarrier =
+    std::conditional_t<std::is_same_v<Output, FieldSample> &&
+                           std::is_same_v<In, LayeredFieldSample>,
+                       LayeredFieldSample, Output>;
+
 } // namespace Detail
 
 namespace Stage {
@@ -1185,21 +1202,13 @@ template <typename Derived, typename InputT, typename OutputT> struct Contract {
      * @param prepared State from `prepare`.
      * @return Output carrier. */
     template <typename In = Input>
-      requires(std::is_same_v<In, Input> ||
-               (std::is_same_v<Input, FieldSample> &&
-                std::is_same_v<In, LayeredFieldSample>))
-    HS_HOT_INLINE static std::conditional_t<
-        std::is_same_v<Output, FieldSample> &&
-            std::is_same_v<In, LayeredFieldSample>,
-        LayeredFieldSample, Output>
+      requires Detail::AcceptsCarrier<In, Input>
+    HS_HOT_INLINE static Detail::EmittedCarrier<In, Output>
     run(const In &input, const FrameState &frame, const Prepared &prepared)
       requires requires {
         {
           Derived::template run<BindingT>(input, frame, prepared)
-        } -> std::same_as<
-            std::conditional_t<std::is_same_v<Output, FieldSample> &&
-                                   std::is_same_v<In, LayeredFieldSample>,
-                               LayeredFieldSample, Output>>;
+        } -> std::same_as<Detail::EmittedCarrier<In, Output>>;
       }
     {
       return Derived::template run<BindingT>(input, frame, prepared);
@@ -1211,9 +1220,7 @@ template <typename Derived, typename InputT, typename OutputT> struct Contract {
      * @param prepared Prepared descriptor state.
      * @return Final straight-alpha color. */
     template <typename In = Input>
-      requires(std::is_same_v<In, Input> ||
-               (std::is_same_v<Input, FieldSample> &&
-                std::is_same_v<In, LayeredFieldSample>))
+      requires Detail::AcceptsCarrier<In, Input>
     HS_HOT_INLINE static Color4 run_final(const In &input,
                                           const FrameState &frame,
                                           const Prepared &prepared)
@@ -1231,13 +1238,8 @@ template <typename Derived, typename InputT, typename OutputT> struct Contract {
      * @param previous Selects retained resources.
      * @return Output carrier. */
     template <typename In = Input>
-      requires(std::is_same_v<In, Input> ||
-               (std::is_same_v<Input, FieldSample> &&
-                std::is_same_v<In, LayeredFieldSample>))
-    HS_HOT_INLINE static std::conditional_t<
-        std::is_same_v<Output, FieldSample> &&
-            std::is_same_v<In, LayeredFieldSample>,
-        LayeredFieldSample, Output>
+      requires Detail::AcceptsCarrier<In, Input>
+    HS_HOT_INLINE static Detail::EmittedCarrier<In, Output>
     run_endpoint(const In &input, const FrameState &frame,
                  const Prepared &prepared, bool previous) {
       if constexpr (requires {
@@ -1292,9 +1294,7 @@ template <typename Derived, typename InputT, typename OutputT> struct Contract {
      * @param output Receives the cached base on success.
      * @return Whether the descriptor supplied a shared base. */
     template <typename In = Input>
-      requires(std::is_same_v<In, Input> ||
-               (std::is_same_v<Input, FieldSample> &&
-                std::is_same_v<In, LayeredFieldSample>))
+      requires Detail::AcceptsCarrier<In, Input>
     HS_HOT_INLINE static bool
     run_shared_base(const In &input, const FrameState &frame,
                     const Prepared &prepared, ColorSample &output)
@@ -1313,9 +1313,7 @@ template <typename Derived, typename InputT, typename OutputT> struct Contract {
      * @param prepared Prepared descriptor state.
      * @return Retained endpoint followed by current endpoint. */
     template <typename In = Input>
-      requires(std::is_same_v<In, Input> ||
-               (std::is_same_v<Input, FieldSample> &&
-                std::is_same_v<In, LayeredFieldSample>))
+      requires Detail::AcceptsCarrier<In, Input>
     HS_HOT_INLINE static auto run_pair(const In &input, const FrameState &frame,
                                        const Prepared &prepared)
       requires requires {
@@ -1632,9 +1630,7 @@ protected:
   run_children(const In &input, const FrameState &frame,
                const Prepared &prepared, bool previous = false) {
     using Current = ChildAt<Index>;
-    static_assert(std::is_same_v<In, typename Current::Input> ||
-                      (std::is_same_v<In, LayeredFieldSample> &&
-                       std::is_same_v<typename Current::Input, FieldSample>),
+    static_assert(AcceptsCarrier<In, typename Current::Input>,
                   "pullback pipeline: stage input mismatch");
     const auto output =
         run_node_endpoint<Current, Index>(input, frame, prepared, previous);
@@ -3062,11 +3058,8 @@ public:
                                              const FrameState &ctx,
                                              const PreparedTuple &prepared) {
     using CurrentNode = NodeAt<Index>;
-    static_assert(
-        std::is_same_v<Input, typename CurrentNode::Input> ||
-            (std::is_same_v<Input, LayeredFieldSample> &&
-             std::is_same_v<typename CurrentNode::Input, FieldSample>),
-        "pullback pipeline: stage input mismatch");
+    static_assert(AcceptsCarrier<Input, typename CurrentNode::Input>,
+                  "pullback pipeline: stage input mismatch");
     if constexpr (std::is_same_v<typename CurrentNode::Output, ColorSample> &&
                   !std::is_same_v<Input, ColorSample> &&
                   requires { ctx.temporal.fraction; })
