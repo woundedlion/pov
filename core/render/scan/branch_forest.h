@@ -204,8 +204,7 @@ struct BranchForest {
       col_basis = *canvas.column_basis();
     }
     const Scan::ColumnBasis *active_cb =
-        (col_basis.azimuth || col_basis.birth > 0.0f) ? &col_basis
-                                                      : canvas.column_basis();
+        (col_basis.azimuth || col_basis.birth > 0.0f) ? &col_basis : nullptr;
 
     auto *members =
         scratch_a.get_arena().allocate_n<SDF::PolylineMember>(MAX_LINES);

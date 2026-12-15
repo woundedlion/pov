@@ -1177,6 +1177,24 @@ inline void test_scan_branch_forest_group_invariants() {
       }
     }
     HS_EXPECT_GT(northern_hits, 0);
+
+    const math::Orientation<1> stationary;
+    const auto record_stationary = [&](const Scan::ColumnBasis *basis) {
+      StubEffect effect(W, H);
+      Canvas canvas(effect);
+      std::optional<Scan::ColumnBasisScope> installed;
+      if (basis)
+        installed.emplace(canvas, *basis);
+      branch_forest_detail::HitRecorder<W, H> sink;
+      Scan::BranchForest::draw<W, H>(*forest, sink, canvas, style, color_fn,
+                                     &stationary);
+      return sink;
+    };
+    const auto held = record_stationary(nullptr);
+    const auto held_with_canvas_time = record_stationary(&time);
+    HS_EXPECT_GT(held.total_plots, 0);
+    for (size_t i = 0; i < held.counts.size(); ++i)
+      HS_EXPECT_EQ(held_with_canvas_time.counts[i], held.counts[i]);
   }
 
   // Adjacent runs share a turn bisector during growth and after settling.
