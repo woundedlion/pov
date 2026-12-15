@@ -10,9 +10,9 @@
 // an exclude row. Expanded through phantasm_playlist_rows.h.
 
 show(ForkFest, 60)
+show(Knotwork)
 show(RiverStones)
 show(Filigree)
-show(Knotwork)
 show(LiquidWindows, 60)
 show(Iridescence, 60)
 show(GridWarp, 60)
