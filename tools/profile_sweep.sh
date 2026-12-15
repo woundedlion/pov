@@ -103,7 +103,7 @@ g2_ship)
   run PetalFlow profile 30 32
   run Raymarch profile 30 32
   run RingSpin profile 60 32
-  run ForkFest profile 378 16 -D HS_PROFILE_EPOCH_REVS=3200
+  run ForkFest profile 60 16
   ;;
 g3_ship)
   run ShapeShifter profile 269 16
@@ -125,7 +125,7 @@ g5_ship)
   run GridSpace profile 60 32
   run GridWorms profile 60 32
   run Millefiori profile 60 32
-  run HyperLattice profile 340 16
+  run HyperLattice profile 300 16
   run ChromaticLichen profile 60 32
   run MermaidSkin profile 60 32
   run AshCloud profile 60 32
@@ -134,8 +134,8 @@ g5_ship)
   run GridWarp profile 60 32
   run Iridescence profile 60 32
   run RiverStones profile 105 32
-  run Filigree profile 105 16
-  run Knotwork profile 210 16
+  run Filigree profile 78 16
+  run Knotwork profile 135 16
   ;;
 g6_ship)
   run KaleidoscopeHexOil profile 105 16
