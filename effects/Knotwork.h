@@ -63,7 +63,7 @@ public:
   /// SHA-256 hex of the shader document's parameter descriptor.
   static constexpr std::string_view DESCRIPTOR_DIGEST = "3962955fc0ef63bbf9ec590453db8088c8bc12bb79e635d704d2a4d5f2a03527";
   /// SHA-256 hex of the shader document's preset bank.
-  static constexpr std::string_view PRESET_BANK_DIGEST = "781fcb1537678c2aec34e98268ff44784eaa64b4f188dc55a1c71d124ce8ba47";
+  static constexpr std::string_view PRESET_BANK_DIGEST = "0a8e4fbc45289a9140fbb4bd1afe41207b46746f74faa993b9cdedea30dc17a6";
   /// Preset identities, indexed by preset number.
   static constexpr std::array<std::string_view, 11> PRESET_IDS{
       "icosa-gothic",
@@ -240,7 +240,6 @@ public:
       value.template get<"color">().phase_oscillation_speed = 0.006900585f;
       value.template get<"coordinate">().read = 2;
       value.template get<"source">().center = 0;
-      value.template get<"source">().line_softness = 0.25f;
       value.template get<"source">().line_thickness = 0.07043859f;
       value.template get<"source">().ports = 0;
       value.template get<"source">().solid = 17;
@@ -260,7 +259,6 @@ public:
       value.template get<"coordinate">().read = 2;
       value.template get<"source">().center = 0;
       value.template get<"source">().curve = 9;
-      value.template get<"source">().line_softness = 0.25f;
       value.template get<"source">().line_thickness = 0.10406433f;
       value.template get<"source">().ports = 0;
       value.template get<"source">().solid = 10;
@@ -280,7 +278,6 @@ public:
       value.template get<"coordinate">().read = 2;
       value.template get<"source">().center = 0;
       value.template get<"source">().curve = 9;
-      value.template get<"source">().line_softness = 0.25f;
       value.template get<"source">().line_thickness = 0.07447369f;
       value.template get<"source">().ports = 0;
       value.template get<"source">().weave = 0.9736842f;
@@ -299,7 +296,6 @@ public:
       value.template get<"coordinate">().read = 2;
       value.template get<"source">().center = 0;
       value.template get<"source">().curve = 8;
-      value.template get<"source">().line_softness = 0.25f;
       value.template get<"source">().line_thickness = 0.058333334f;
       value.template get<"source">().motif = 10;
       value.template get<"source">().ports = 0;

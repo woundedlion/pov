@@ -1271,18 +1271,20 @@ export function migrateLegacyShaderDocument(document, catalog) {
     const field = operator.params.find((entry) => entry?.id === id);
     if (id === 'material' && isSphericalRibbon(operator.id) && !field)
       removed.set(parameter.id, parameter.interpolation?.group ?? parameter.id);
+    const legacySoftnessMax = parameter.domain?.maximum;
     if (id === 'line-softness' && isSphericalRibbon(operator.id) &&
-        parameter.domain?.minimum === 1 / 1024 && parameter.domain?.maximum === 1 &&
+        parameter.domain?.minimum === 1 / 1024 &&
+        (legacySoftnessMax === 0.25 || legacySoftnessMax === 1) &&
         parameter.interpolation?.kind === 'LOG_POSITIVE' && field?.min === 0 &&
         field?.max === 1 && field.curve === 'lerp') {
       const thicknessId = label + '.line-thickness';
       const thickness = declarations.find((entry) => entry?.id === thicknessId)?.default ??
         operator.params.find((entry) => entry?.id === 'line-thickness')?.default;
       const convert = (value, values) =>
-        typeof value === 'number' && value >= parameter.domain.minimum && value <= 1
+        typeof value === 'number' && value >= parameter.domain.minimum && value <= legacySoftnessMax
           ? Math.min(1, value / (values?.[thicknessId] ?? thickness)) : NaN;
       const { interpolation } = declarationFromCatalogField(label, field, operator.id);
-      updates.push({ index, domain: { ...parameter.domain, minimum: field.min },
+      updates.push({ index, domain: { minimum: field.min, maximum: field.max },
         interpolation: { ...parameter.interpolation, ...interpolation }, convert });
     }
     const oldCount = operator.id === KNOTWORK_OPERATOR ? LEGACY_KNOTWORK_COUNTS.get(id) : undefined;
