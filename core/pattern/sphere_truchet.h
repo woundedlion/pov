@@ -41,7 +41,7 @@ struct SphereTruchetParams {
   float weave = 0.5f;   ///< Fraction of tiles using over/under crossings.
   float seed = 0.0f;    ///< Rounded seed for deterministic tile orientation.
   float line_thickness = 0.10f; ///< Ribbon half-width in cell units.
-  float line_softness = 0.03f;  ///< Ribbon and region fade width in cell units.
+  float line_softness = 0.3f;   ///< Fade fraction of the half-width.
   float border = 0.0f;          ///< Trim width in ribbon radii.
   uint8_t profile =
       static_cast<uint8_t>(KnotworkProfile::SOLID); ///< Stroke profile.
@@ -93,8 +93,8 @@ struct SphereTruchet {
       outer = params.line_thickness;
       profile = static_cast<KnotworkProfile>(params.profile);
       border = params.border;
-      softness = params.line_softness;
-      inner = fmaxf(0.0f, outer - softness);
+      softness = outer * params.line_softness;
+      inner = outer - softness;
       symmetry = static_cast<SphereTruchetSymmetry>(params.symmetry);
       style = static_cast<SphereTruchetStyle>(params.style);
       output = static_cast<SphereTruchetOutput>(params.output);
@@ -281,7 +281,10 @@ struct SphereTruchet {
     const auto region = [&](bool inside, float distance) {
       const int face_offset = cell.region_parity & prepared.cells_per_face;
       const bool odd = ((cell.cell_x + cell.cell_y + face_offset) & 1u) != 0u;
-      const float fade = math::smooth_ramp(0.0f, prepared.softness, distance);
+      const float fade =
+          prepared.softness > 0.0f
+              ? fminf(1.0f, math::quintic_kernel(distance / prepared.softness))
+              : 1.0f;
       const bool upper = inside != odd;
       Sample sampled{upper ? 0.5f + 0.5f * fade : 0.5f - 0.5f * fade, 1.0f};
       if constexpr (SHADE) {

@@ -1237,7 +1237,7 @@ const OVERSIZED_TILING_SOLIDS = [
   'icosahedron-snub-relax-truncate033-hankin62', 'icosahedron-truncate25-hk60-ambo-relax100-hk60',
 ];
 
-const hasLegacyRibbonMaterial = (operator) =>
+const isSphericalRibbon = (operator) =>
   operator === KNOTWORK_OPERATOR || operator === 'sample.spherical-truchet.v1';
 
 /** Updates superseded field declarations and selections.
@@ -1258,13 +1258,27 @@ export function migrateLegacyShaderDocument(document, catalog) {
     const id = parameter.id.slice(separator + 1);
     if (id !== 'coverage-mode' && id !== 'axis-lambda' && id !== 'frame' &&
         id !== 'hemisphere' && id !== 'output' && id !== 'mapping-frequency' &&
-        id !== 'material' && !LEGACY_KNOTWORK_COUNTS.has(id)) continue;
+        id !== 'material' && id !== 'line-softness' && !LEGACY_KNOTWORK_COUNTS.has(id)) continue;
     const slot = document.descriptor.chain.find((entry) => entry?.label === label);
     const operator = catalog.operators.find((entry) => entry && entry.id === slot?.operator);
     if (!Array.isArray(operator?.params)) continue;
     const field = operator.params.find((entry) => entry?.id === id);
-    if (id === 'material' && hasLegacyRibbonMaterial(operator.id) && !field)
+    if (id === 'material' && isSphericalRibbon(operator.id) && !field)
       removed.set(parameter.id, parameter.interpolation?.group ?? parameter.id);
+    if (id === 'line-softness' && isSphericalRibbon(operator.id) &&
+        parameter.domain?.minimum === 1 / 1024 && parameter.domain?.maximum === 1 &&
+        parameter.interpolation?.kind === 'LOG_POSITIVE' && field?.min === 0 &&
+        field?.max === 1 && field.curve === 'lerp') {
+      const thicknessId = label + '.line-thickness';
+      const thickness = declarations.find((entry) => entry?.id === thicknessId)?.default ??
+        operator.params.find((entry) => entry?.id === 'line-thickness')?.default;
+      const convert = (value, values) =>
+        typeof value === 'number' && value >= parameter.domain.minimum && value <= 1
+          ? Math.min(1, value / (values?.[thicknessId] ?? thickness)) : NaN;
+      const { interpolation } = declarationFromCatalogField(label, field, operator.id);
+      updates.push({ index, domain: { ...parameter.domain, minimum: field.min },
+        interpolation: { ...parameter.interpolation, ...interpolation }, convert });
+    }
     const oldCount = operator.id === KNOTWORK_OPERATOR ? LEGACY_KNOTWORK_COUNTS.get(id) : undefined;
     if (oldCount && Array.isArray(field?.values) &&
         field.values.length > oldCount && JSON.stringify(parameter.domain?.values) ===
@@ -1304,15 +1318,17 @@ export function migrateLegacyShaderDocument(document, catalog) {
   }
   if (!updates.length && !removed.size) return document;
   const result = structuredClone(document);
-  for (const { index, selections, ...replacement } of updates) {
+  for (const { index, selections, convert, ...replacement } of updates) {
     const parameter = result.descriptor.parameters[index];
     Object.assign(parameter, replacement);
-    if (!selections) continue;
-    if (selections.has(parameter.default)) parameter.default = selections.get(parameter.default);
-    if (!Array.isArray(result.preset_bank?.presets)) continue;
+    if (convert) parameter.default = convert(parameter.default);
+    if (selections?.has(parameter.default)) parameter.default = selections.get(parameter.default);
+    if ((!selections && !convert) || !Array.isArray(result.preset_bank?.presets)) continue;
     for (const preset of result.preset_bank.presets) {
-      const value = preset?.values?.[parameter.id];
-      if (selections.has(value)) preset.values[parameter.id] = selections.get(value);
+      const values = preset?.values;
+      const value = values?.[parameter.id];
+      if (convert && value !== undefined) values[parameter.id] = convert(value, values);
+      if (selections?.has(value)) values[parameter.id] = selections.get(value);
     }
   }
   if (removed.size) {
@@ -1346,7 +1362,7 @@ export function migrateLegacyShaderSnapshot(snapshot) {
   if (!Array.isArray(snapshot?.chain) || !Array.isArray(snapshot?.parameters)) return snapshot;
   const outputs = new Set(snapshot.chain.filter((entry) => entry?.operator === TILING_OPERATOR)
     .map((entry) => `${entry.instance}.output`));
-  const materials = new Set(snapshot.chain.filter((entry) => hasLegacyRibbonMaterial(entry?.operator))
+  const materials = new Set(snapshot.chain.filter((entry) => isSphericalRibbon(entry?.operator))
     .map((entry) => `${entry.instance}.material`));
   if (!outputs.size && !materials.size) return snapshot;
   return {

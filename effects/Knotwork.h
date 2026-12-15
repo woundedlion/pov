@@ -61,9 +61,9 @@ public:
   /// Canonical machine ID; equals the shader document's effect_id.
   static constexpr std::string_view EFFECT_ID = EFFECT_IDENTITY.machine_id;
   /// SHA-256 hex of the shader document's parameter descriptor.
-  static constexpr std::string_view DESCRIPTOR_DIGEST = "b00cbd0362e4e6b29dbfb4d5188be1e969c338bc4a5b5527c26f3e8ed99b57aa";
+  static constexpr std::string_view DESCRIPTOR_DIGEST = "8396e4ffe4bf527666165288174458cdeee632adc60320c19a23ef564e0b0877";
   /// SHA-256 hex of the shader document's preset bank.
-  static constexpr std::string_view PRESET_BANK_DIGEST = "9615fd643f5de1618bb39d075bcc8273cd549efad054fdb826b7fa648f1572ca";
+  static constexpr std::string_view PRESET_BANK_DIGEST = "fc1eed3db9c1d581452dbe01ba46031c40edf923ac03872ee1d2d2c5186ef887";
   /// Preset identities, indexed by preset number.
   static constexpr std::array<std::string_view, 6> PRESET_IDS{
       "icosa-gothic",
@@ -138,7 +138,7 @@ public:
     value.template get<"source">().center = 1;
     value.template get<"source">().curve = 5;
     value.template get<"source">().identity = 0;
-    value.template get<"source">().line_softness = 0.25f;
+    value.template get<"source">().line_softness = 1.0f;
     value.template get<"source">().line_thickness = 0.090614036f;
     value.template get<"source">().middle_curve = 0;
     value.template get<"source">().middle_motif = 0;

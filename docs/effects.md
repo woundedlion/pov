@@ -874,9 +874,12 @@ Solid selects the base polyhedron. The cube uses an equiangular grid, and the
 tetrahedron and four Catalan solids use quadrilateral or kite charts. Grid
 Density snaps to 1–16 cells per chart edge. Symmetry selects mirrored face
 layouts or independent tiles. Weave Crossings sets the fraction of crossing
-tiles, and Seed changes their placement and orientation. Thickness and
-softness are in cell units. Output selects Ribbons or Regions. Regions
-softens the two-colour boundaries using Line Softness. Ribbons
+tiles, and Seed changes their placement and orientation. Line Thickness
+is in cell units. Output selects Ribbons or Regions. Regions
+softens the two-colour boundaries using Line Softness. In both spherical
+Truchet and Knotwork, Line Softness sets the fraction of the ribbon half-width
+used for the quintic fade. At 0 the edge is hard. At 1 the fade spans from
+the centerline to the edge. Ribbons
 shares Knotwork's Profile, Material and Ribbon Border controls. At crossings,
 the palette colors each visible strand before compositing the upper strand
 over the shadowed lower strand.

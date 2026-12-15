@@ -2144,7 +2144,8 @@ inline void test_shader_chain_knotwork_strand_half_width() {
       const auto prep = Model::prepare({}, params, *grid_state);
       const auto &tbl = *prep.table;
       const float expected_rad =
-          (params.line_thickness - 0.5f * params.line_softness) * tbl.edge_arc;
+          (params.line_thickness * (1.0f - 0.5f * params.line_softness)) *
+          tbl.edge_arc;
       const float iso_limit = sinf(2.2f * expected_rad);
 
       std::array<bool, MAX_POLYGON_SIDES + 1> seen_sides{};
@@ -2248,7 +2249,8 @@ inline void test_shader_chain_knotwork_ringed_star_half_width() {
     const auto prep = Model::prepare({}, params, *grid_state);
     const auto &tbl = *prep.table;
     const float expected_rad =
-        (params.line_thickness - 0.5f * params.line_softness) * tbl.edge_arc;
+        (params.line_thickness * (1.0f - 0.5f * params.line_softness)) *
+        tbl.edge_arc;
 
     std::array<bool, MAX_POLYGON_SIDES + 1> seen_sides{};
     int checked_rings = 0;
@@ -2299,7 +2301,7 @@ inline void test_shader_chain_knotwork_center_half_width() {
     const float h_e = tbl.side_h_over_edge[side_k];
     const float outer_rad = params.line_thickness * tbl.edge_arc;
     const float inner_rad =
-        (params.line_thickness - params.line_softness) * tbl.edge_arc;
+        (params.line_thickness * (1.0f - params.line_softness)) * tbl.edge_arc;
     const float prof_scale =
         fminf(0.8f, 0.14f * tbl.side_sin_inradius[side_k] / sinf(outer_rad));
     const float expected_rad =
@@ -2366,7 +2368,7 @@ inline void test_shader_chain_knotwork_vertex_loop_width_and_seam() {
   const auto &tbl = *prep.table;
   const float outer_rad = params.line_thickness * tbl.edge_arc;
   const float inner_rad =
-      (params.line_thickness - params.line_softness) * tbl.edge_arc;
+      (params.line_thickness * (1.0f - params.line_softness)) * tbl.edge_arc;
   const float vert_scale =
       fminf(0.72f, sinf(0.061f * tbl.edge_arc) / sinf(outer_rad));
   const float expected_rad =

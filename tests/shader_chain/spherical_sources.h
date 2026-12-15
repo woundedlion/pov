@@ -1295,6 +1295,27 @@ inline void test_shader_chain_spherical_truchet_policy() {
         const auto rb = Model::run({b, 0.0f}, {}, params, prepared);
         HS_EXPECT_NEAR(ra.coverage, rb.coverage, 0.06f);
       });
+  for (float radius : {0.0625f, 0.125f}) {
+    auto stroke_params = params;
+    stroke_params.line_thickness = radius;
+    stroke_params.profile =
+        static_cast<uint8_t>(Pattern::KnotworkProfile::SOLID);
+    const auto coverage = [&](float softness, float distance) {
+      stroke_params.line_softness = softness;
+      const Pattern::SphereTruchet::Prepared stroke(stroke_params);
+      float hole = 1.0f;
+      return Pattern::ribbon::coverage(stroke.profile, stroke.inner,
+                                       stroke.outer, distance * radius, hole);
+    };
+    HS_EXPECT_EQ(coverage(0.0f, 0.99f), 1.0f);
+    HS_EXPECT_EQ(coverage(0.0f, 1.0f), 0.0f);
+    HS_EXPECT_EQ(coverage(0.5f, 0.50f), 1.0f);
+    HS_EXPECT_EQ(coverage(0.5f, 0.75f), 0.5f);
+    HS_EXPECT_EQ(coverage(1.0f, 0.0f), 1.0f);
+    HS_EXPECT_EQ(coverage(1.0f, 0.75f), 0.103515625f);
+    HS_EXPECT_EQ(coverage(1.0f, 1.0f), 0.0f);
+  }
+
   // Full crossing weave reaches full coverage at cell edges and fades alpha
   // inward within line_thickness without widening past it.
   params.weave = 1.0f;
@@ -1310,8 +1331,8 @@ inline void test_shader_chain_spherical_truchet_policy() {
       Model::run({math::Vector(1.0f, 0.02f, 0.02f).normalized(), 0.0f}, {},
                  params, weave_prepared);
   HS_EXPECT_EQ(corner_gap.coverage, 0.0f);
-  // Raising softness past line_thickness never widens coverage past outer.
-  params.line_softness = 0.25f;
+  // Full softness keeps coverage within the stroke radius.
+  params.line_softness = 1.0f;
   const auto soft_prepared = Model::prepare({}, params, {});
   const auto soft_corner =
       Model::run({math::Vector(1.0f, 0.02f, 0.02f).normalized(), 0.0f}, {},

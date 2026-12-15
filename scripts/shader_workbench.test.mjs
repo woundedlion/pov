@@ -446,7 +446,8 @@ test('the catalog exposes the complete workbench warp and source vocabulary', ()
 });
 
 test('spherical source documents compile and round-trip without a planar stage', () => {
-  for (const source of ['sample.spherical-noise.v1', 'sample.spherical-cells.v1', 'sample.spherical-tiling.v1']) {
+  const ribbons = ['sample.spherical-knotwork.v1', 'sample.spherical-truchet.v1'];
+  for (const source of ['sample.spherical-noise.v1', 'sample.spherical-cells.v1', 'sample.spherical-tiling.v1', ...ribbons]) {
     const document = example();
     const chain = [
       { label: 'source', operator: source },
@@ -465,6 +466,26 @@ test('spherical source documents compile and round-trip without a planar stage',
     assert.equal(restored.status, 'VALID', JSON.stringify(restored.diagnostics));
     assert.equal(restored.descriptor_digest, compiled.descriptor_digest);
     assert.deepEqual(restored.document.descriptor.chain, chain);
+    if (ribbons.includes(source)) {
+      const legacy = structuredClone(document);
+      const softness = legacy.descriptor.parameters.find(({ id }) => id === 'source.line-softness');
+      const thickness = legacy.descriptor.parameters.find(({ id }) => id === 'source.line-thickness');
+      softness.domain.minimum = 1 / 1024;
+      softness.interpolation.kind = 'LOG_POSITIVE';
+      softness.default = 0.0625;
+      thickness.default = 0.125;
+      legacy.preset_bank.presets[0].values[softness.id] = 0.0625;
+      legacy.preset_bank.presets[0].values[thickness.id] = 0.25;
+      legacy.preset_bank.presets[1].values[softness.id] = 0.25;
+      legacy.preset_bank.presets[1].values[thickness.id] = 0.125;
+      const migrated = compile(legacy);
+      assert.equal(migrated.status, 'VALID', JSON.stringify(migrated.diagnostics));
+      const field = migrated.document.descriptor.parameters.find(({ id }) => id === softness.id);
+      assert.equal(field.domain.minimum, 0);
+      assert.equal(field.interpolation.kind, 'LINEAR');
+      assert.equal(field.default, 0.5);
+      assert.deepEqual(migrated.document.preset_bank.presets.map(({ values }) => values[softness.id]), [0.25, 1]);
+    }
     if (source === 'sample.spherical-tiling.v1') {
       const options = { catalog: CATALOG, authoredTopology: true };
       const diagnostics = promotionDiagnostics(restored.document, options);

@@ -157,15 +157,14 @@ inline constexpr SourceRange SPHERE_TRUCHET_DENSITY{1.0f, 16.0f};
 inline constexpr SourceRange SPHERE_TRUCHET_WEAVE{0.0f, 1.0f};
 /// Spherical Truchet ribbon half-width in cell units.
 inline constexpr SourceRange SPHERE_TRUCHET_LINE_THICKNESS{0.01f, 0.35f};
-/// Spherical Truchet ribbon fade width in cell units.
-inline constexpr SourceRange SPHERE_TRUCHET_LINE_SOFTNESS{1.0f / 1024.0f, 1.0f};
+/// Spherical Truchet fade width as a fraction of the ribbon half-width.
+inline constexpr SourceRange SPHERE_TRUCHET_LINE_SOFTNESS{0.0f, 1.0f};
 /// Spherical knotwork star weave order.
 inline constexpr SourceRange SPHERE_KNOTWORK_WEAVE{0.0f, 1.0f};
 /// Spherical knotwork ribbon half-width in edge-length units.
 inline constexpr SourceRange SPHERE_KNOTWORK_LINE_THICKNESS{0.02f, 0.25f};
-/// Spherical knotwork ribbon fade width in edge-length units.
-inline constexpr SourceRange SPHERE_KNOTWORK_LINE_SOFTNESS{1.0f / 1024.0f,
-                                                           1.0f};
+/// Spherical knotwork fade width as a fraction of the ribbon half-width.
+inline constexpr SourceRange SPHERE_KNOTWORK_LINE_SOFTNESS{0.0f, 1.0f};
 /** @brief Source phase in turns, wrapped after each engine update. */
 struct PhaseState {
   float phase_turns = 0.0f; ///< Wrapped loop phase in turns.

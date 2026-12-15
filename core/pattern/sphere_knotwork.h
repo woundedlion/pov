@@ -56,7 +56,7 @@ struct SphereKnotworkParams {
   float weave = 1.0f; ///< Star weave order / crossing density in [0, 1].
   float seed = 0.0f;  ///< Rounded seed for random face selection.
   float line_thickness = 0.11f; ///< Ribbon half-width in edge-length units.
-  float line_softness = 0.05f;  ///< Inward alpha fade width in edge units.
+  float line_softness = 0.05f / 0.11f; ///< Fade fraction of the half-width.
   float border =
       0.0f; ///< Contrasting edge width as a fraction of ribbon half-width.
   uint8_t solid =
@@ -1159,11 +1159,9 @@ struct SphereKnotwork {
       const float relax_outer = params.line_thickness * width_scale;
       const float outer_rad =
           fminf(relax_outer * table->edge_arc, 0.45f * math::PI_F);
-      const float inner_rad =
-          fmaxf(0.0f, (params.line_thickness - params.line_softness) *
-                          width_scale * table->edge_arc);
+      const float inner_rad = outer_rad * (1.0f - params.line_softness);
       outer = sinf(outer_rad);
-      inner = sinf(fminf(inner_rad, outer_rad));
+      inner = sinf(inner_rad);
       inv_outer = outer > 1.0e-4f ? 1.0f / outer : 0.0f;
       vertex = static_cast<KnotworkVertex>(params.vertex);
       border = params.border;

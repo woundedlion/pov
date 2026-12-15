@@ -79,9 +79,13 @@ inline StrandProfile profile(KnotworkProfile style, float t) {
  * @return Stroke opacity. */
 inline float coverage(KnotworkProfile style, float inner_i, float outer_i,
                       float distance, float &hole) {
-  const float outer_edge = 1.0f - math::smooth_ramp(inner_i, outer_i, distance);
-  if (outer_edge <= 0.0f)
+  if (distance >= outer_i)
     return 0.0f;
+  const float outer_edge =
+      distance <= inner_i
+          ? 1.0f
+          : fminf(1.0f, math::quintic_kernel((outer_i - distance) /
+                                             (outer_i - inner_i)));
   float a_i = outer_edge;
   hole = 1.0f;
   if (style == KnotworkProfile::HOLLOW) {

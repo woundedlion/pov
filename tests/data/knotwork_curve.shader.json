@@ -710,14 +710,14 @@
       },
       {
         "classification": "preset",
-        "default": 0.25,
+        "default": 1,
         "domain": {
           "maximum": 1,
-          "minimum": 0.0009765625
+          "minimum": 0
         },
         "id": "sample.line-softness",
         "interpolation": {
-          "kind": "LOG_POSITIVE"
+          "kind": "LINEAR"
         },
         "storage": "binary32",
         "unit": "ratio"
@@ -1195,7 +1195,7 @@
           "sample.center": "auto",
           "sample.curve": "gothic",
           "sample.identity": "strand",
-          "sample.line-softness": 0.25,
+          "sample.line-softness": 1,
           "sample.line-thickness": 0.09061403572559357,
           "sample.middle-curve": "inherit",
           "sample.middle-motif": "inherit",
@@ -1257,7 +1257,7 @@
           "sample.center": "auto",
           "sample.curve": "islamic",
           "sample.identity": "strand",
-          "sample.line-softness": 0.25,
+          "sample.line-softness": 1,
           "sample.line-thickness": 0.08657895028591156,
           "sample.middle-curve": "inherit",
           "sample.middle-motif": "inherit",

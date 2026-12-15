@@ -366,7 +366,7 @@ struct SphericalTruchetSourceParams : Pattern::SphereTruchetParams {
       Field<SphericalTruchetSourceParams>{
           "line-softness", &SphericalTruchetSourceParams::line_softness,
           "Line Softness", Pattern::SPHERE_TRUCHET_LINE_SOFTNESS.min,
-          Pattern::SPHERE_TRUCHET_LINE_SOFTNESS.max, FieldCurve::LOG_POSITIVE},
+          Pattern::SPHERE_TRUCHET_LINE_SOFTNESS.max, FieldCurve::LERP},
       Field<SphericalTruchetSourceParams>{
           "border", &SphericalTruchetSourceParams::border, "Ribbon Border",
           Pattern::RIBBON_BORDER.min, Pattern::RIBBON_BORDER.max,
@@ -485,7 +485,7 @@ struct SphericalKnotworkSourceParams : Pattern::SphereKnotworkParams {
       Field<SphericalKnotworkSourceParams>{
           "line-softness", &SphericalKnotworkSourceParams::line_softness,
           "Line Softness", Pattern::SPHERE_KNOTWORK_LINE_SOFTNESS.min,
-          Pattern::SPHERE_KNOTWORK_LINE_SOFTNESS.max, FieldCurve::LOG_POSITIVE},
+          Pattern::SPHERE_KNOTWORK_LINE_SOFTNESS.max, FieldCurve::LERP},
       Field<SphericalKnotworkSourceParams>{
           "border", &SphericalKnotworkSourceParams::border, "Ribbon Border",
           Pattern::RIBBON_BORDER.min, Pattern::RIBBON_BORDER.max,
