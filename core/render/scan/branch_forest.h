@@ -830,37 +830,44 @@ struct BranchForest {
               }
             }
           }
-          if (growing_begin < MAX_LINES) {
-            if (has_settled_tail_plane) {
-              for (uint8_t m = 0u; m < settled_count; ++m) {
-                detail::maybe_attach_clip_plane(members[m], -settled_tail_plane,
+          if (has_settled_tail_plane) {
+            for (uint8_t m = 0u; m < settled_count; ++m) {
+              detail::maybe_attach_clip_plane(members[m], -settled_tail_plane,
+                                              true);
+            }
+          }
+        }
+
+        // Forks can separate a run and its continuation in death order.
+        const bool growing_tail = growing_begin < MAX_LINES;
+        if ((settled_count > 0u || growing_tail) &&
+            prev_birth_q8 < frame_end_q8) {
+          for (uint8_t nr = static_cast<uint8_t>(r + 1u); nr < b->run_count;
+               ++nr) {
+            const auto &nrh = forest.run_header(*b, nr);
+            if (!nrh.is_continuation() || nrh.is_dead() ||
+                nrh.parent_run != r || nrh.node_count == 0u)
+              continue;
+            DecodedMemberEnd ndm{};
+            if (!decode_first_member(*b, nr, ndm) ||
+                ndm.birth_a >= frame_end_q8)
+              break;
+            bool valid = false;
+            const auto plane = detail::branch_turn_bisector(
+                growing_tail ? metas[growing_begin].world_a
+                             : prev_settled_start,
+                growing_tail ? metas[growing_begin].world_b : prev_settled_end,
+                xform(ndm.local_b), valid);
+            if (valid) {
+              if (growing_tail) {
+                detail::maybe_attach_clip_plane(members[growing_begin], -plane,
                                                 true);
+              } else {
+                for (uint8_t m = 0u; m < settled_count; ++m)
+                  detail::maybe_attach_clip_plane(members[m], -plane, true);
               }
             }
-          } else {
-            // Find continuation run of r (forks may appear between them in death order).
-            for (uint8_t nr = static_cast<uint8_t>(r + 1u); nr < b->run_count;
-                 ++nr) {
-              const auto &nrh = forest.run_header(*b, nr);
-              if (nrh.is_continuation() && !nrh.is_dead() &&
-                  nrh.parent_run == r && nrh.node_count > 0u) {
-                DecodedMemberEnd ndm{};
-                if (decode_first_member(*b, nr, ndm) &&
-                    ndm.birth_a < frame_end_q8) {
-                  bool valid_cont = false;
-                  const math::Vector n_to_next = detail::branch_turn_bisector(
-                      prev_settled_start, prev_settled_end, xform(ndm.local_b),
-                      valid_cont);
-                  if (valid_cont) {
-                    for (uint8_t m = 0u; m < settled_count; ++m) {
-                      detail::maybe_attach_clip_plane(members[m], -n_to_next,
-                                                      true);
-                    }
-                  }
-                }
-                break;
-              }
-            }
+            break;
           }
         }
 

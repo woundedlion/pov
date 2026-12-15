@@ -1109,7 +1109,7 @@ inline void test_scan_branch_forest_group_invariants() {
     HS_EXPECT_GT(northern_hits, 0);
   }
 
-  // 1b) Sequential 2-run chain across its turn bisector: no pixel shaded twice.
+  // Adjacent runs share a turn bisector during growth and after settling.
   {
     auto p2 = branch_forest_detail::make_test_params(
         Animation::BranchGrowthMode::BURST,
@@ -1124,31 +1124,44 @@ inline void test_scan_branch_forest_group_invariants() {
     p2.noise_type = Animation::BranchNoiseType::NONE;
     p2.jaggedness = 0.0f;
     p2.span_arc = 0.75f;
-    p2.growth_speed = 4.0f;
+    p2.seed = 6u;
+    p2.growth_speed = 5.0f;
     p2.fade_seconds = 10.0f;
     p2.spawn_rate = 0.0f;
     forest->set_scan_limits(5u, 2u, 0u);
     forest->regrow(p2);
-    for (int f = 0; f < 16; ++f)
-      forest->advance(1.0f);
-
     StubEffect effect(W, H);
     Canvas canvas(effect);
-    branch_forest_detail::HitRecorder<W, H> rec;
-    Scan::BranchScanDrawStats stats{};
     Scan::BranchScanStyle style{2.2f, 0.85f, 1.0f};
     auto color_fn = [](Animation::BranchFadeCurve, float, float, float, float,
                        uint8_t, float) {
       return Color4(Pixel(60000, 40000, 20000), 1.0f);
     };
-    Scan::BranchForest::draw<W, H, Scan::BranchForest::DEFAULT_MAX_LINES>(
-        *forest, rec, canvas, style, color_fn,
-        static_cast<const math::Orientation<1> *>(nullptr), &stats);
-    HS_EXPECT_GE(stats.groups_drawn, 2u);
-    int max_hits = 0;
-    for (int c : rec.counts)
-      max_hits = std::max(max_hits, c);
-    HS_EXPECT_LE(max_hits, 1);
+    bool crossed_joint = false;
+    for (int f = 0; f < 16; ++f) {
+      HS_CONTEXT("growth frame", f);
+      forest->advance(1.0f);
+      branch_forest_detail::HitRecorder<W, H> rec;
+      Scan::BranchScanDrawStats stats{};
+      Scan::BranchForest::draw<W, H, Scan::BranchForest::DEFAULT_MAX_LINES>(
+          *forest, rec, canvas, style, color_fn,
+          static_cast<const math::Orientation<1> *>(nullptr), &stats);
+      const auto *block = forest->first_block();
+      if (block && block->run_count > 1u) {
+        const auto &next = forest->run_header(*block, 1u);
+        const auto birth = forest->run_start_q8(*block, next);
+        if (next.is_continuation() && forest->frame_start_q8() < birth &&
+            birth < forest->frame_end_q8()) {
+          crossed_joint = true;
+          HS_EXPECT_GE(stats.growing_draws, 2u);
+          HS_EXPECT_GT(rec.total_plots, 0);
+        }
+      }
+      if (f == 15)
+        HS_EXPECT_GE(stats.groups_drawn, 2u);
+      HS_EXPECT_LE(*std::max_element(rec.counts.begin(), rec.counts.end()), 1);
+    }
+    HS_EXPECT_TRUE(crossed_joint);
     forest->set_scan_limits(Animation::BRANCH_DEFAULT_SCAN_RUN,
                             Animation::BRANCH_DEFAULT_SCAN_JOIN_LIMIT, 0u);
   }
