@@ -450,26 +450,7 @@ struct SampleTessellation : StatelessModel,
 };
 
 /** @brief Parameter family of sample.projected-noise.v2. */
-struct ProjectedNoiseSampleParams : Source::NoiseSourceParams {
-  /** Edge-fade band width; read only under edge-fade coverage. */
-  float edge_width = 0.1f;
-  /** WeightMode topology value. */
-  uint8_t weight_mode = static_cast<uint8_t>(WeightMode::PROJECTION);
-  /** ProjectionCoverageMode topology value. */
-  uint8_t coverage_mode = static_cast<uint8_t>(ProjectionCoverageMode::WEIGHT);
-  /** math::NoiseBasis topology value. */
-  uint8_t basis = static_cast<uint8_t>(math::NoiseBasis::SIMPLEX);
-
-  static constexpr auto FIELDS = concat_fields<ProjectedNoiseSampleParams>(
-      Source::NoiseSourceParams::FIELDS,
-      sample_crossing_fields<ProjectedNoiseSampleParams>());
-  static constexpr auto TOPOLOGY =
-      sample_crossing_topology<ProjectedNoiseSampleParams>(
-          TopologyField<ProjectedNoiseSampleParams>{
-              "basis", &ProjectedNoiseSampleParams::basis, NOISE_BASIS_IDS,
-              static_cast<uint8_t>(math::NoiseBasis::SIMPLEX)});
-};
-static_assert(sample_crossing_defaults_match<ProjectedNoiseSampleParams>());
+using ProjectedNoiseSampleParams = Source::AuthoredProjectedNoiseSampleParams;
 
 /** @brief The noise sources' prepared block: the owned noise field plus this
     frame's loop offset. */
