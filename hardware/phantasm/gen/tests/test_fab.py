@@ -51,6 +51,24 @@ class ProjectRulesTests(unittest.TestCase):
             self.assertEqual(fab.validate_project_rules(project),
                              checked_rule_count(project))
 
+    def test_rejects_saved_drc_exclusions(self):
+        with tempfile.TemporaryDirectory() as directory:
+            project = self.write_project(directory)
+            document = json.loads(project.read_text(encoding="utf-8"))
+            document["board"]["design_settings"]["drc_exclusions"] = ["clearance", "track_width"]
+            project.write_text(json.dumps(document), encoding="utf-8")
+            with self.assertRaisesRegex(fab.ProjectRulesError, "2 saved drc_exclusions.*KiCad"):
+                fab.validate_project_rules(project)
+
+    def test_rejects_saved_erc_exclusions(self):
+        with tempfile.TemporaryDirectory() as directory:
+            project = self.write_project(directory)
+            document = json.loads(project.read_text(encoding="utf-8"))
+            document["erc"] = {"erc_exclusions": ["pin_not_connected"]}
+            project.write_text(json.dumps(document), encoding="utf-8")
+            with self.assertRaisesRegex(fab.ProjectRulesError, "1 saved erc_exclusions.*KiCad"):
+                fab.validate_project_rules(project)
+
     def test_rejects_gui_rezeroed_clearance(self):
         with tempfile.TemporaryDirectory() as directory:
             project = self.write_project(directory, rules={"min_clearance": 0})

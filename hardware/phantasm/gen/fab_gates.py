@@ -84,6 +84,18 @@ def validate_project_rules(project_path):
     except ValueError as exc:
         raise ProjectRulesError(f"{project_path}: {exc}") from exc
 
+    settings = document.get("board", {}).get("design_settings", {})
+    erc = document.get("erc", {})
+    if not isinstance(erc, dict):
+        raise ProjectRulesError(f"{project_path}: expected an ERC settings object")
+    for section, key in ((settings, "drc_exclusions"), (erc, "erc_exclusions")):
+        exclusions = section.get(key, [])
+        if not isinstance(exclusions, list):
+            raise ProjectRulesError(f"{project_path}: expected a list for {key}")
+        if exclusions:
+            raise ProjectRulesError(
+                f"{project_path}: {len(exclusions)} saved {key}. Resolve exclusions in KiCad.")
+
     shortfalls = sorted((field, current, required)
                         for field, (current, required, met) in checks.items() if not met)
     if shortfalls:
