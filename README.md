@@ -2023,9 +2023,14 @@ selected `tests/` files, which the exhaustive check exempts.
 │   ├── screenshots/                   Effect gallery
 │   ├── specs/                         Design contracts and qualification records
 │   │   ├── README.md                                 Design specification index
+│   │   ├── branching_growth.md                       Branching simulation and polyline stroke
+│   │   ├── filigree_medial_weave.md                   Medial weave topology for Filigree
+│   │   ├── four_stroke_edge_induced_apparent_motion_specification.md  Four-stroke motion design
 │   │   ├── palette_pattern_modulation.md             Palette and pattern modulation contract
 │   │   ├── phantasm_frame_sync_spec.md               Multi-board frame synchronization
-│   │   └── phantasm_pcb_spec.md                      Phantasm carrier board contract
+│   │   ├── phantasm_pcb_spec.md                      Phantasm carrier board contract
+│   │   ├── pullback_fragment_inputs.md               Fragment inputs for Pullback shaders
+│   │   └── pullback_source_morph.md                  Workbench presets and per-preset sources
 │   └── subsystems.md                  Engine subsystem reference
 ├── Doxyfile                    Doxygen config for the published API reference
 ├── package.json                npm entry points for the scripts/*.mjs tools (ESM; Node 22.15+ in 22.x or Node ≥ 24, CI pinned via tools/build_pins.py)

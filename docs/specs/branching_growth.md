@@ -13,11 +13,11 @@
 
 ## 1. Problem and scope
 
-The daydream workbench page `tools/branching.html` simulates seeded fractal
+The daydream workbench page [tools/branching.html](https://github.com/woundedlion/daydream/blob/aea68f26d2665e744b0cf016df7e8b393291cfd2/tools/branching.html) simulates seeded fractal
 and lightning branching on the sphere. Its geometry runs in JavaScript
 (`src/workbench/branching/branching_sim.js`) and has no engine counterpart:
 the page exports a `BranchingParams{...}` record
-(`branching_sim.js:1161-1188`) that no C++ type accepts.
+([branching_sim.js](https://github.com/woundedlion/daydream/blob/aea68f26d2665e744b0cf016df7e8b393291cfd2/src/workbench/branching/branching_sim.js#L1161-L1188)) that no C++ type accepts.
 
 This spec adds branching to the render engine:
 
@@ -71,9 +71,9 @@ Why one stroke per tree:
 What each stroke suits:
 
 - **Plot.** The simulator emits great-circle segments with per-segment
-  attributes (`branching_sim.js:1351-1356`). Grouped by tip they are
+  attributes ([branching_sim.js](https://github.com/woundedlion/daydream/blob/aea68f26d2665e744b0cf016df7e8b393291cfd2/src/workbench/branching/branching_sim.js#L1351-L1356)). Grouped by tip they are
   polylines, the input shape of `Plot::ParticleSystem`
-  (`core/render/plot/particles.h:52-59`). A Plot stroke is one antialiased
+  ([core/render/plot/particles.h (lines 52-59)](https://github.com/woundedlion/pov/blob/c196ce16c18ced26e14d8cd3d3b69443f20ee09e/core/render/plot/particles.h)). A Plot stroke is one antialiased
   dot wide, and its cost and storage are the lowest. It suits dense trees
   of fine branches.
 - **Scan.** Width, taper and glow, on every generation. It stores 6 B more
@@ -85,29 +85,29 @@ What each stroke suits:
 
 | Facility | Location | Role here |
 |---|---|---|
-| `Animation::ParticleSystem` | `core/animation/sprites.h:418` | Model for an arena-bound pool and per-frame `step`. |
-| `Plot::ParticleSystem::draw_impl` | `core/render/plot/particles.h:257-370` | Source of the shared polyline stroke. |
-| `prepare_trail_visibility` | `particles.h:123-217` | Per-edge clip verdicts and shared point projections for a polyline. |
-| `Plot::rasterize` | `core/render/plot/raster.h:493` | Strokes a polyline. Plots each segment's start and can omit only ends (`:663-670`, `:866-871`). `omit_end` is compiled out under `open_geodesic` (`raster_config.h:122-126`, `raster.h:506-510`). |
+| `Animation::ParticleSystem` | [core/animation/sprites.h (lines 418)](https://github.com/woundedlion/pov/blob/c196ce16c18ced26e14d8cd3d3b69443f20ee09e/core/animation/sprites.h) | Model for an arena-bound pool and per-frame `step`. |
+| `Plot::ParticleSystem::draw_impl` | [core/render/plot/particles.h (lines 257-370)](https://github.com/woundedlion/pov/blob/c196ce16c18ced26e14d8cd3d3b69443f20ee09e/core/render/plot/particles.h) | Source of the shared polyline stroke. |
+| `prepare_trail_visibility` | [particles.h (lines 123-217)](https://github.com/woundedlion/pov/blob/c196ce16c18ced26e14d8cd3d3b69443f20ee09e/core/render/plot/particles.h) | Per-edge clip verdicts and shared point projections for a polyline. |
+| `Plot::rasterize` | [core/render/plot/raster.h (lines 493)](https://github.com/woundedlion/pov/blob/c196ce16c18ced26e14d8cd3d3b69443f20ee09e/core/render/plot/raster.h) | Strokes a polyline. Plots each segment's start and can omit only ends (`:663-670`, `:866-871`). `omit_end` is compiled out under `open_geodesic` ([raster_config.h (lines 122-126)](https://github.com/woundedlion/pov/blob/c196ce16c18ced26e14d8cd3d3b69443f20ee09e/core/render/plot/raster_config.h), [raster.h (lines 506-510)](https://github.com/woundedlion/pov/blob/c196ce16c18ced26e14d8cd3d3b69443f20ee09e/core/render/plot/raster.h)). |
 | `Plot::ColumnChainDraw` | `core/render/plot/column_chain.h` | Chained edges drawn at their columns' times. One `reach` per draw. |
-| Column chunk | `core/render/plot/mesh.h:783`, `:833-839`, `:909-927` | Per-vertex attributes; `begin_chain`; shade callbacks receiving `(s, time)` on the point route and `(head, tail, s, time)` on the chunk. `time` is the frame fraction in [0, 1] (`point_route.h:131-136`, `mesh.h:751-754`). |
-| `plot_steady_edge` | `mesh.h:575-625` | Static source edge under a rigid pose: one sample per lattice point, end vertex omitted. |
-| `Mesh::draw_columns` | `mesh.h:936`, `:987` | Falls back to `draw_forward_columns`, which evaluates geometry and shading at column times for any world stages. |
-| Splat sharing | `point_route.h:260`, `column_edge_walk.h:296` | A stationary sample is shaded once at its fractional column and splatted into the neighbouring columns. |
-| `capture_vertices` | `mesh.h:467-512` | Holds vertices still when no geometry callback is given. A callback is sampled at two or three times per frame, not per column. |
-| `HopfFibration::render_timed_trails` | `effects/HopfFibration.h:436-510` | Reference caller: static sources, `end_to_start`, timed shade. |
-| `SDF::Line` | `core/render/sdf/shapes.h:455-605` | Great-circle arc distance with end half-planes and a bounding cap. |
-| `Scan::Line::draw` with fragments | `core/render/scan/shapes.h:338-366` | Recovers a pixel's arc parameter from `edge_a`. |
-| `SDF::Union` | `core/render/sdf/csg.h:98-225` | Binary minimum-distance union; keeps the smaller distance unconditionally. |
-| `Scan::rasterize` with `TimedShaderRef` | `core/render/scan/raster.h:1951-1975` | Scans any SDF shape; under column-time state it evaluates the shape at each column's rotated basis and hands the shader that column's sweep fraction. |
-| Stroke coverage | `scan/raster.h:555-557`, `:592`; `sdf/common.h:64-69` | A stroke pixel is shaded only where the signed distance is negative, with a quintic falloff to the band edge. |
-| Scan shape limits | `sdf/common.h:248`, `:315-317`; `scan/raster.h:1362`; `scan/column_basis.h:293-298` | 32 row spans for an unspecialized shape; the swept proxy is held by value; the column basis takes 3,456 B of scratch A at W = 288. |
-| FastNoiseLite | `core/vendor/FastNoiseLite.h:317-331`, `:2310-2312`; `FastNoiseLite_config.h:40` | 2D and 3D only; every sample routes to OpenSimplex2. Ridged fractal and domain warp compile under the switch. |
-| Noise time loop | `core/math/noise_field.h:139-155` | `noise_sphere_loop_offset(phase)`: a circle of radius 32 lattice units. |
-| Field curves | `core/control/fields.h:58-59`, `:71-84`; `core/control/choreography.h:493-510` | Non-float fields support `MIDPOINT` and `SNAP` only. `SNAP` switches at the end of the lerp. Float fields are blended every transition frame. |
-| Preset hooks | `core/control/preset_host.h:131-136`, `effects/MindSplatter.h:243-244` | `apply_preset`, `preset_changed`; MindSplatter reconfigures when an enum parameter differs from the active value. |
-| Show frame rate | `targets/effects.h:118` | 16 frames per second. |
-| Device arena | `core/platform/build_features.h:32`, `core/memory.h:26-28` | 305,152 B in total; 32,768 B is scratch on the default split. Effects may set their own split (`effects/MindSplatter.h:102`). |
+| Column chunk | [core/render/plot/mesh.h (lines 783)](https://github.com/woundedlion/pov/blob/c196ce16c18ced26e14d8cd3d3b69443f20ee09e/core/render/plot/mesh.h), `:833-839`, `:909-927` | Per-vertex attributes; `begin_chain`; shade callbacks receiving `(s, time)` on the point route and `(head, tail, s, time)` on the chunk. `time` is the frame fraction in [0, 1] ([point_route.h (lines 131-136)](https://github.com/woundedlion/pov/blob/c196ce16c18ced26e14d8cd3d3b69443f20ee09e/core/render/plot/point_route.h), [mesh.h (lines 751-754)](https://github.com/woundedlion/pov/blob/c196ce16c18ced26e14d8cd3d3b69443f20ee09e/core/render/plot/mesh.h)). |
+| `plot_steady_edge` | [mesh.h (lines 575-625)](https://github.com/woundedlion/pov/blob/c196ce16c18ced26e14d8cd3d3b69443f20ee09e/core/render/plot/mesh.h) | Static source edge under a rigid pose: one sample per lattice point, end vertex omitted. |
+| `Mesh::draw_columns` | [mesh.h (lines 936)](https://github.com/woundedlion/pov/blob/c196ce16c18ced26e14d8cd3d3b69443f20ee09e/core/render/plot/mesh.h), `:987` | Falls back to `draw_forward_columns`, which evaluates geometry and shading at column times for any world stages. |
+| Splat sharing | [point_route.h (lines 260)](https://github.com/woundedlion/pov/blob/c196ce16c18ced26e14d8cd3d3b69443f20ee09e/core/render/plot/point_route.h), [column_edge_walk.h (lines 296)](https://github.com/woundedlion/pov/blob/c196ce16c18ced26e14d8cd3d3b69443f20ee09e/core/render/plot/column_edge_walk.h) | A stationary sample is shaded once at its fractional column and splatted into the neighbouring columns. |
+| `capture_vertices` | [mesh.h (lines 467-512)](https://github.com/woundedlion/pov/blob/c196ce16c18ced26e14d8cd3d3b69443f20ee09e/core/render/plot/mesh.h) | Holds vertices still when no geometry callback is given. A callback is sampled at two or three times per frame, not per column. |
+| `HopfFibration::render_timed_trails` | [effects/HopfFibration.h (lines 436-510)](https://github.com/woundedlion/pov/blob/c196ce16c18ced26e14d8cd3d3b69443f20ee09e/effects/HopfFibration.h) | Reference caller: static sources, `end_to_start`, timed shade. |
+| `SDF::Line` | [core/render/sdf/shapes.h (lines 455-605)](https://github.com/woundedlion/pov/blob/c196ce16c18ced26e14d8cd3d3b69443f20ee09e/core/render/sdf/shapes.h) | Great-circle arc distance with end half-planes and a bounding cap. |
+| `Scan::Line::draw` with fragments | [core/render/scan/shapes.h (lines 338-366)](https://github.com/woundedlion/pov/blob/c196ce16c18ced26e14d8cd3d3b69443f20ee09e/core/render/scan/shapes.h) | Recovers a pixel's arc parameter from `edge_a`. |
+| `SDF::Union` | [core/render/sdf/csg.h (lines 98-225)](https://github.com/woundedlion/pov/blob/c196ce16c18ced26e14d8cd3d3b69443f20ee09e/core/render/sdf/csg.h) | Binary minimum-distance union; keeps the smaller distance unconditionally. |
+| `Scan::rasterize` with `TimedShaderRef` | [core/render/scan/raster.h (lines 1951-1975)](https://github.com/woundedlion/pov/blob/c196ce16c18ced26e14d8cd3d3b69443f20ee09e/core/render/scan/raster.h) | Scans any SDF shape; under column-time state it evaluates the shape at each column's rotated basis and hands the shader that column's sweep fraction. |
+| Stroke coverage | [scan/raster.h (lines 555-557)](https://github.com/woundedlion/pov/blob/c196ce16c18ced26e14d8cd3d3b69443f20ee09e/core/render/scan/raster.h), `:592`; [sdf/common.h (lines 64-69)](https://github.com/woundedlion/pov/blob/c196ce16c18ced26e14d8cd3d3b69443f20ee09e/core/render/sdf/common.h) | A stroke pixel is shaded only where the signed distance is negative, with a quintic falloff to the band edge. |
+| Scan shape limits | [sdf/common.h (lines 248)](https://github.com/woundedlion/pov/blob/c196ce16c18ced26e14d8cd3d3b69443f20ee09e/core/render/sdf/common.h), `:315-317`; [scan/raster.h (lines 1362)](https://github.com/woundedlion/pov/blob/c196ce16c18ced26e14d8cd3d3b69443f20ee09e/core/render/scan/raster.h); [scan/column_basis.h (lines 293-298)](https://github.com/woundedlion/pov/blob/c196ce16c18ced26e14d8cd3d3b69443f20ee09e/core/render/scan/column_basis.h) | 32 row spans for an unspecialized shape; the swept proxy is held by value; the column basis takes 3,456 B of scratch A at W = 288. |
+| FastNoiseLite | [core/vendor/FastNoiseLite.h (lines 317-331)](https://github.com/woundedlion/pov/blob/c196ce16c18ced26e14d8cd3d3b69443f20ee09e/core/vendor/FastNoiseLite.h), `:2310-2312`; [FastNoiseLite_config.h (lines 40)](https://github.com/woundedlion/pov/blob/c196ce16c18ced26e14d8cd3d3b69443f20ee09e/core/vendor/FastNoiseLite_config.h) | 2D and 3D only; every sample routes to OpenSimplex2. Ridged fractal and domain warp compile under the switch. |
+| Noise time loop | [core/math/noise_field.h (lines 139-155)](https://github.com/woundedlion/pov/blob/c196ce16c18ced26e14d8cd3d3b69443f20ee09e/core/math/noise_field.h) | `noise_sphere_loop_offset(phase)`: a circle of radius 32 lattice units. |
+| Field curves | [core/control/fields.h (lines 58-59)](https://github.com/woundedlion/pov/blob/c196ce16c18ced26e14d8cd3d3b69443f20ee09e/core/control/fields.h), `:71-84`; [core/control/choreography.h (lines 493-510)](https://github.com/woundedlion/pov/blob/c196ce16c18ced26e14d8cd3d3b69443f20ee09e/core/control/choreography.h) | Non-float fields support `MIDPOINT` and `SNAP` only. `SNAP` switches at the end of the lerp. Float fields are blended every transition frame. |
+| Preset hooks | [core/control/preset_host.h (lines 131-136)](https://github.com/woundedlion/pov/blob/c196ce16c18ced26e14d8cd3d3b69443f20ee09e/core/control/preset_host.h), [effects/MindSplatter.h (lines 243-244)](https://github.com/woundedlion/pov/blob/c196ce16c18ced26e14d8cd3d3b69443f20ee09e/effects/MindSplatter.h) | `apply_preset`, `preset_changed`; MindSplatter reconfigures when an enum parameter differs from the active value. |
+| Show frame rate | [targets/effects.h (lines 118)](https://github.com/woundedlion/pov/blob/c196ce16c18ced26e14d8cd3d3b69443f20ee09e/targets/effects.h) | 16 frames per second. |
+| Device arena | [core/platform/build_features.h (lines 32)](https://github.com/woundedlion/pov/blob/c196ce16c18ced26e14d8cd3d3b69443f20ee09e/core/platform/build_features.h), [core/memory.h (lines 26-28)](https://github.com/woundedlion/pov/blob/c196ce16c18ced26e14d8cd3d3b69443f20ee09e/core/memory.h) | 305,152 B in total; 32,768 B is scratch on the default split. Effects may set their own split ([effects/MindSplatter.h (lines 102)](https://github.com/woundedlion/pov/blob/c196ce16c18ced26e14d8cd3d3b69443f20ee09e/effects/MindSplatter.h)). |
 
 ## 4. Part A: `Animation::BranchGrowth`
 
@@ -157,17 +157,17 @@ Preset changes:
   That overlap between two presets is the only time both strokes draw.
 
 A write that does not fit drops its spawn and counts it, as
-`ParticleSystem::spawn` does (`sprites.h:573`). Section 4.10 gives the
+`ParticleSystem::spawn` does ([sprites.h (lines 573)](https://github.com/woundedlion/pov/blob/c196ce16c18ced26e14d8cd3d3b69443f20ee09e/core/animation/sprites.h)). Section 4.10 gives the
 order.
 
 ### 4.2 Randomness
 
 The workbench simulator keeps no random stream. Every draw is a hash of a
-node seed and a salt (`mixSeed`, `seededUnit`, `branching_noise.js:74-89`).
+node seed and a salt (`mixSeed`, `seededUnit`, [branching_noise.js](https://github.com/woundedlion/daydream/blob/aea68f26d2665e744b0cf016df7e8b393291cfd2/src/workbench/branching/branching_noise.js#L74-L89)).
 The engine ports that hash with the same constants.
 
 - Two workbench seeds are not order-free. A relay graft is seeded from a
-  global spawn counter (`branching_sim.js:1912-1914`); the engine derives it
+  global spawn counter ([branching_sim.js](https://github.com/woundedlion/daydream/blob/aea68f26d2665e744b0cf016df7e8b393291cfd2/src/workbench/branching/branching_sim.js#L1912-L1914)); the engine derives it
   from the grafted leaf's seed and `relay_gen`. A root is seeded from a
   spawn serial (`:1501`, `:1641`); the engine assigns serials in event order
   (section 4.3), which does not depend on tip iteration order.
@@ -181,7 +181,7 @@ The engine ports that hash with the same constants.
   the clock passes half its range, every stored time is rebased by the same
   amount. Parameters stay in seconds and convert with the frame rate.
 - Growth advances in hops. A steered hop is at most 0.024 rad
-  (`MAX_ARC_STEP`, `branching_sim.js:26`). A planned hop is at most 0.1 rad:
+  (`MAX_ARC_STEP`, [branching_sim.js](https://github.com/woundedlion/daydream/blob/aea68f26d2665e744b0cf016df7e8b393291cfd2/src/workbench/branching/branching_sim.js#L26)). A planned hop is at most 0.1 rad:
   a longer leaf span is cut into equal arcs when written, as the workbench
   does (`:2830-2841`). A hop from `prev` to `next` has
   `birth_next = birth_prev + hop_arc / speed`.
@@ -473,7 +473,7 @@ peaks over the whole run. The engine's rules differ in places (section
 ### 4.5 Span plans
 
 A subdivided tip in the workbench carries a whole precomputed path
-(`plan: SpanWaypoint[]`, `branching_sim.js:1316-1341`), built at tip creation
+(`plan: SpanWaypoint[]`, [branching_sim.js](https://github.com/woundedlion/daydream/blob/aea68f26d2665e744b0cf016df7e8b393291cfd2/src/workbench/branching/branching_sim.js#L1316-L1341)), built at tip creation
 by the recursive `#buildMidpointSpanPlan` (`:2085-2365`). Six of the nine
 presets use subdivision.
 
@@ -550,10 +550,10 @@ Writing a plan:
   express. No first-party code calls `SetFractalType` or `DomainWarp` today,
   so this adds flash, reported in KB with Part A.
 - **Generators.** The scalar generator is set to frequency 1; the default
-  is 0.01 (`FastNoiseLite.h:111`), and coordinates arrive in lattice units.
+  is 0.01 ([FastNoiseLite.h (lines 111)](https://github.com/woundedlion/pov/blob/c196ce16c18ced26e14d8cd3d3b69443f20ee09e/core/vendor/FastNoiseLite.h)), and coordinates arrive in lattice units.
 - **Warp.** `DomainWarp` reads amplitude, frequency and seed from its own
   object, and scales the amplitude by that object's fractal bounding
-  (`FastNoiseLite.h:2346-2357`). That bounding is `1/1.75` on a new object
+  ([FastNoiseLite.h (lines 2346-2357)](https://github.com/woundedlion/pov/blob/c196ce16c18ced26e14d8cd3d3b69443f20ee09e/core/vendor/FastNoiseLite.h)). That bounding is `1/1.75` on a new object
   and is recomputed only by `SetFractalOctaves` or `SetFractalGain`
   (`:123`, `:189-192`). The warp uses a second `FastNoiseLite` object with
   octaves set to 1, which makes the bounding 1, at the workbench's 1.15
@@ -561,26 +561,26 @@ Writing a plan:
 - **Vendor switch.** `FASTNOISELITE_ONLY_OPENSIMPLEX2` is unchanged, and
   the vendor header is not patched.
 - **What steering reads.** `deflect` and `modulated` on `simplex`, `ridged`
-  and `warped` read the scalar only (`branching_sim.js:2537-2541`). A
+  and `warped` read the scalar only ([branching_sim.js](https://github.com/woundedlion/daydream/blob/aea68f26d2665e744b0cf016df7e8b393291cfd2/src/workbench/branching/branching_sim.js#L2537-L2541)). A
   gradient is computed only for `align` and for the `curl` type.
-- **Gradient.** `tetrahedral_gradient` (`noise_field.h:399-410`) over the
+- **Gradient.** `tetrahedral_gradient` ([noise_field.h (lines 399-410)](https://github.com/woundedlion/pov/blob/c196ce16c18ced26e14d8cd3d3b69443f20ee09e/core/math/noise_field.h)) over the
   configured fractal sample: four fractal samples on a fixed 1/64 arm.
   `get_noise_gradient_single` is not used; it is one octave and ignores the
-  fractal settings (`FastNoiseLite.h:403-409`). The result is per lattice
+  fractal settings ([FastNoiseLite.h (lines 403-409)](https://github.com/woundedlion/pov/blob/c196ce16c18ced26e14d8cd3d3b69443f20ee09e/core/vendor/FastNoiseLite.h)). The result is per lattice
   unit, so it is multiplied by the sample scale to give the gradient per
   unit of sphere distance that the steering constants expect, then projected
   onto the tip's (heading, lateral) basis. `curl_from_gradient` clamps
-  (`noise_field.h:419-428`) and is not used.
+  ([noise_field.h (lines 419-428)](https://github.com/woundedlion/pov/blob/c196ce16c18ced26e14d8cd3d3b69443f20ee09e/core/math/noise_field.h)) and is not used.
 - **Plan scale.** A plan's displacement samples use
-  `noise_scale · lacunarity^(0.32 · level)` (`branching_sim.js:2112`). Its
+  `noise_scale · lacunarity^(0.32 · level)` ([branching_sim.js](https://github.com/woundedlion/daydream/blob/aea68f26d2665e744b0cf016df7e8b393291cfd2/src/workbench/branching/branching_sim.js#L2112)). Its
   leaf noise values use the base scale (`:2093`).
 - **Difference from the workbench.** The workbench takes five samples on an
   arm of `clamp(0.22 / noise_scale, 0.015, 0.12)` for every steered hop
-  (`branching_noise.js:500-510`). The engine's finer arm weights fine detail
+  ([branching_noise.js](https://github.com/woundedlion/daydream/blob/aea68f26d2665e744b0cf016df7e8b393291cfd2/src/workbench/branching/branching_noise.js#L500-L510)). The engine's finer arm weights fine detail
   more and resolves the sign flip at each ridge, so presets that use `align`
   or `curl` are re-tuned on the workbench once it runs the engine code.
 - **Steering modes.** `deflect`, `align` and `modulated` port from
-  `sampleSphereTangentField` (`branching_noise.js:488`).
+  `sampleSphereTangentField` ([branching_noise.js](https://github.com/woundedlion/daydream/blob/aea68f26d2665e744b0cf016df7e8b393291cfd2/src/workbench/branching/branching_noise.js#L488)).
 - **Smoothing.** The heading filter is applied per unit of arc.
 - **Animation.** FastNoiseLite has no 4D sample. The sample point is
   `p · noise_scale + noise_sphere_loop_offset(phase)`. `phase` advances so
@@ -600,7 +600,7 @@ Writing a plan:
 
 | Mode | Behaviour | Workbench reference |
 |---|---|---|
-| `continuous` | Roots spawn at `spawn_rate`, capped by `max_active_tips`. A root spawns at once whenever no chain is live. | `branching_sim.js:1496-1506` |
+| `continuous` | Roots spawn at `spawn_rate`, capped by `max_active_tips`. A root spawns at once whenever no chain is live. | [branching_sim.js](https://github.com/woundedlion/daydream/blob/aea68f26d2665e744b0cf016df7e8b393291cfd2/src/workbench/branching/branching_sim.js#L1496-L1506) |
 | `relay` | A relay leader that finishes is grafted onto in place. When no chain is live, a fresh root wave spawns. | `:2391-2393`, `:1910-2008`, `:1507-1510` |
 | `burst` | A wave spawns once no chain has been live for `0.92 · fade_seconds`. | `:1512-1518` |
 
@@ -652,7 +652,7 @@ them. `advance` mutates them:
 | Life and fade curve | Global, read every frame. | Stored per block when written. |
 | Noise time | 4D axis plus linear drift. | The engine's noise time loop. |
 | Steering gradient | Five samples on a wide arm, for every hop. | Four samples on a 1/64 arm, only for `align` and `curl`. |
-| Stroke width | World units, a half-width of `line_width · 0.0042` rad (`branching_scene.js:338`). | A half-width in pixels (section 7.3). |
+| Stroke width | World units, a half-width of `line_width · 0.0042` rad ([branching_scene.js](https://github.com/woundedlion/daydream/blob/aea68f26d2665e744b0cf016df7e8b393291cfd2/src/workbench/branching/branching_scene.js#L338)). | A half-width in pixels (section 7.3). |
 
 ### 4.10 Death and reclamation
 
@@ -721,7 +721,7 @@ draw. `Plot::ParticleSystem` and `Plot::BranchForest` are iterators over it.
 
 - `prepare_trail_visibility` moves unchanged.
 - The deferred-shader plumbing is inline in a hot loop today
-  (`particles.h:274-282`, `:351-358`); this is an extraction.
+  ([particles.h (lines 274-282)](https://github.com/woundedlion/pov/blob/c196ce16c18ced26e14d8cd3d3b69443f20ee09e/core/render/plot/particles.h), `:351-358`); this is an extraction.
 - Qualification: MindSplatter output bit-identical, which is the check for a
   pure refactor, and a MindSplatter device A/B in ms.
 
@@ -738,7 +738,7 @@ order. Per chain:
 2. Bind the chain's constants (generation, energy, root hue, depth norm,
    life) through a per-chain mapper. It runs once, before the chain's
    fragments are emitted, under the contract of `particle_v2`
-   (`particles.h:249-255`).
+   ([particles.h (lines 249-255)](https://github.com/woundedlion/pov/blob/c196ce16c18ced26e14d8cd3d3b69443f20ee09e/core/render/plot/particles.h)).
 3. Draw the nodes from tip to root, in pieces.
 
 Registers:
@@ -761,7 +761,7 @@ Pieces and shared nodes:
 - One piece's fragments, gate data and raster cache must fit scratch. The
   piece length is a constant of the effect, checked by a `static_assert` on
   `Plot::rasterize_scratch_a_bytes`, as MindSplatter checks its trail
-  (`effects/MindSplatter.h:118-122`).
+  ([effects/MindSplatter.h (lines 118-122)](https://github.com/woundedlion/pov/blob/c196ce16c18ced26e14d8cd3d3b69443f20ee09e/effects/MindSplatter.h)).
 - `rasterize` plots each segment's start and can omit only an end. Drawing
   tip to root makes every shared node an end: the node a piece shares with
   the next, and the first node a child shares with its parent.
@@ -770,7 +770,7 @@ Pieces and shared nodes:
   resolve; and a run that owns its first node because the run before it in
   the chain has been retired.
 - `rasterize` returns for fewer than two points
-  (`core/render/plot/raster.h:555-565`). A chain with one visible node is
+  ([core/render/plot/raster.h (lines 555-565)](https://github.com/woundedlion/pov/blob/c196ce16c18ced26e14d8cd3d3b69443f20ee09e/core/render/plot/raster.h)). A chain with one visible node is
   drawn as a single point.
 - The frame-time half is used only on a flat sampling surface.
 - Omitting an end under `open_geodesic` is compiled out today. Part B adds
@@ -789,7 +789,7 @@ shade, which is this case.
   core. HopfFibration moves onto it, qualified by a device A/B in ms.
   MindSplatter and Fishbowl keep their loops.
 - To keep HopfFibration bit-identical the shared loop keeps what its loop
-  does today: a reach of `spin + 2π/W` (`effects/HopfFibration.h:448-449`),
+  does today: a reach of `spin + 2π/W` ([effects/HopfFibration.h (lines 448-449)](https://github.com/woundedlion/pov/blob/c196ce16c18ced26e14d8cd3d3b69443f20ee09e/effects/HopfFibration.h)),
   `begin_chain(points, flush)` for a chain that fits one chunk (`:491`), and
   the coordinate form of the shade callback, `(head, coordinate, time)`
   (`:460-463`), beside the endpoint form. Its fade, retired tail and staging
@@ -797,7 +797,7 @@ shade, which is this case.
   (`:498`), so the root-point rule of section 6.1 is an option the caller
   turns on.
 - It requires of the pipeline what the HopfFibration loop does
-  (`effects/HopfFibration.h:207-217`, `:504`): a timed pipeline with
+  ([effects/HopfFibration.h (lines 207-217)](https://github.com/woundedlion/pov/blob/c196ce16c18ced26e14d8cd3d3b69443f20ee09e/effects/HopfFibration.h), `:504`): a timed pipeline with
   `sweep_arc()` and `pose_table(canvas)`, a screen sink for the point route,
   and `SweptEdgeCull`.
 
@@ -820,18 +820,18 @@ the pose, so:
   1,024-node chain does not. A piece after the first continues with
   `begin_chain(0, …)`.
 - **Shared nodes.** Chains are submitted tip to root. Both routes omit an
-  edge's end vertex (`mesh.h:592`), so a node shared with the next piece or
+  edge's end vertex ([mesh.h (lines 592)](https://github.com/woundedlion/pov/blob/c196ce16c18ced26e14d8cd3d3b69443f20ee09e/core/render/plot/mesh.h)), so a node shared with the next piece or
   with a parent is plotted once.
 - **Root nodes.** A chain's last node is dropped by the end omission. Where
   nothing else draws it this frame (the cases of section 5.2), it is
   submitted as a single point through `PointRoute::plot`
-  (`point_route.h:139-145`). `ColumnChainDraw` keeps its route private
-  today (`column_chain.h:130-133`); it gains an accessor.
+  ([point_route.h (lines 139-145)](https://github.com/woundedlion/pov/blob/c196ce16c18ced26e14d8cd3d3b69443f20ee09e/core/render/plot/point_route.h)). `ColumnChainDraw` keeps its route private
+  today ([column_chain.h (lines 130-133)](https://github.com/woundedlion/pov/blob/c196ce16c18ced26e14d8cd3d3b69443f20ee09e/core/render/plot/column_chain.h)); it gains an accessor.
 - **Other world stages.** The rigid route above is the fast path.
   `ColumnChainDraw` traps on world stages that are not pose tables
-  (`column_chain.h:60-62`). For those the stroke stages its own vertex span
+  ([column_chain.h (lines 60-62)](https://github.com/woundedlion/pov/blob/c196ce16c18ced26e14d8cd3d3b69443f20ee09e/core/render/plot/column_chain.h)). For those the stroke stages its own vertex span
   and edge list and calls `draw_forward_columns`
-  (`core/render/plot/column_forward.h:327-328`, `:622-683`), which takes
+  ([core/render/plot/column_forward.h (lines 327-328)](https://github.com/woundedlion/pov/blob/c196ce16c18ced26e14d8cd3d3b69443f20ee09e/core/render/plot/column_forward.h), `:622-683`), which takes
   static vertices, a chained flag and a timed shader, and evaluates geometry
   and shading at column times.
 
@@ -844,7 +844,7 @@ growth gate when its later birth is after `t0`.
 - This covers edges born wholly inside the frame, edges that die inside it,
   and edges with one dead node.
 - Neither route skips zero-alpha samples, and the sink has no alpha-zero
-  exit (`core/render/filter/pipeline.h:643-652`). Gated edges are only those
+  exit ([core/render/filter/pipeline.h (lines 643-652)](https://github.com/woundedlion/pov/blob/c196ce16c18ced26e14d8cd3d3b69443f20ee09e/core/render/filter/pipeline.h)). Gated edges are only those
   that straddle the frame: a few hops per tip.
 
 ### 6.3 Growth gate
@@ -865,14 +865,14 @@ alpha    = 0                      where t < birth(s)
 - Births are read from the chunk's per-vertex attributes.
 - **Precision.** Both routes shade a sample once and splat that color into
   the neighbouring columns; at the arm seam they shade the taps separately
-  (`point_route.h:262-280`, `column_taps.h:141-170`). A gated sample can
+  ([point_route.h (lines 262-280)](https://github.com/woundedlion/pov/blob/c196ce16c18ced26e14d8cd3d3b69443f20ee09e/core/render/plot/point_route.h), [column_taps.h (lines 141-170)](https://github.com/woundedlion/pov/blob/c196ce16c18ced26e14d8cd3d3b69443f20ee09e/core/render/plot/column_taps.h)). A gated sample can
   therefore light a column before its birth by up to `1 / (W/2 − dx)` of a
   frame, where `dx` is the sample's projected motion in columns per frame
-  (`point_route.h:641-718`). That is 0.43 ms for a stationary sample and
+  ([point_route.h (lines 641-718)](https://github.com/woundedlion/pov/blob/c196ce16c18ced26e14d8cd3d3b69443f20ee09e/core/render/plot/point_route.h)). That is 0.43 ms for a stationary sample and
   0.48 ms at 14 columns per frame, about 0.05 px of growth at the fastest
   preset. The guarantee is stated to that bound; no per-tap path is added.
 - The point route also approximates projected motion to a geometric
-  tolerance (`point_route.h:35-50`), so a match with a per-column frozen
+  tolerance ([point_route.h (lines 35-50)](https://github.com/woundedlion/pov/blob/c196ce16c18ced26e14d8cd3d3b69443f20ee09e/core/render/plot/point_route.h)), so a match with a per-column frozen
   reference holds to that tolerance, not exactly.
 
 ### 6.4 Fade
@@ -890,7 +890,7 @@ time. What is missing is a minimum-distance union over a run of arcs;
 `SDF::Polyline` in `core/render/sdf/shapes.h` is that shape.
 
 `Scan::RingGroup` is not the model. Its row intervals come from one covering
-ring, which works for near-coplanar rings (`scan/shapes.h:936-958`), and it
+ring, which works for near-coplanar rings ([scan/shapes.h (lines 936-958)](https://github.com/woundedlion/pov/blob/c196ce16c18ced26e14d8cd3d3b69443f20ee09e/core/render/scan/shapes.h)), and it
 plots each slot separately (`:1047-1050`).
 
 ### 7.1 The shape
@@ -898,13 +898,13 @@ plots each slot separately (`:1047-1050`).
 `SDF::Polyline` holds up to `MAX_LINES` members. Each is an `SDF::Line` with
 a weight in [0, 1] and up to two clip planes, about 144 B. Scratch less the
 column basis bounds `MAX_LINES` at about 89; the row span buffers live in
-scratch B and cost `3 · MAX_LINES · 8` B (`scan/raster.h:1005-1012`).
+scratch B and cost `3 · MAX_LINES · 8` B ([scan/raster.h (lines 1005-1012)](https://github.com/woundedlion/pov/blob/c196ce16c18ced26e14d8cd3d3b69443f20ee09e/core/render/scan/raster.h)).
 
 | Contract member | `SDF::Polyline` |
 |---|---|
 | `get_vertical_bounds` | Rows spanning every member's cap band. |
 | `get_horizontal_intervals` | The merged cap intervals of the members that reach the row. |
-| `bounding_cap`, `moved` | One cap enclosing the group. These are opt-in contracts (`scan/raster.h:1299-1311`); `moved` returns the same proxy type as `swept`. |
+| `bounding_cap`, `moved` | One cap enclosing the group. These are opt-in contracts ([scan/raster.h (lines 1299-1311)](https://github.com/woundedlion/pov/blob/c196ce16c18ced26e14d8cd3d3b69443f20ee09e/core/render/scan/raster.h)); `moved` returns the same proxy type as `swept`. |
 | `swept(arc)` | A proxy that refers to the members' caps, swept by the arc. |
 | `distance` | The result of the member with the largest contribution, or a miss. |
 | `REJECT_MARGIN`, `arc_stretch`, `report_stretch` | Those of `SDF::Line` (`sdf/common.h`), so the scan can certify clear blocks near the poles. |
@@ -918,30 +918,30 @@ scratch B and cost `3 · MAX_LINES · 8` B (`scan/raster.h:1005-1012`).
   coverage, `quintic(−dist / size)`, times its weight. The winner's full
   result is kept, so the scan computes the winner's coverage as usual.
   `SDF::Union::distance_mixed` already selects by coverage
-  (`sdf/csg.h:213-225`).
+  ([sdf/csg.h (lines 213-225)](https://github.com/woundedlion/pov/blob/c196ce16c18ced26e14d8cd3d3b69443f20ee09e/core/render/sdf/csg.h)).
 - **Miss.** Where no member has a positive contribution, the result is the
   smallest member distance over the members of positive weight, clamped to
   be non-negative. It is a valid clearance for the scan's block test
-  (`scan/raster_support.h:348-391`).
+  ([scan/raster_support.h (lines 348-391)](https://github.com/woundedlion/pov/blob/c196ce16c18ced26e14d8cd3d3b69443f20ee09e/core/render/scan/raster_support.h)).
 - Minimum signed distance is not the rule for covered pixels. `SDF::Line`
-  returns the segment distance less the thickness (`sdf/shapes.h:567`), so
+  returns the segment distance less the thickness ([sdf/shapes.h (lines 567)](https://github.com/woundedlion/pov/blob/c196ce16c18ced26e14d8cd3d3b69443f20ee09e/core/render/sdf/shapes.h)), so
   with unequal thickness a wide member's dim edge would beat a narrow
   member's core.
 - With equal thickness, equal weight and no clip planes, the largest
   contribution is the smallest distance, and the shape agrees with
   `SDF::Union` wherever a member covers the probe.
 - **Fast paths.** The scan reads only `dist` and `size` for coverage
-  (`scan/raster.h:549-552`, `:591-592`). No stroke fast path assumes a true
+  ([scan/raster.h (lines 549-552)](https://github.com/woundedlion/pov/blob/c196ce16c18ced26e14d8cd3d3b69443f20ee09e/core/render/scan/raster.h), `:591-592`). No stroke fast path assumes a true
   signed distance.
 - **Bounds cost.** On the lit-cap path the scanned area is the whole group
   cap, and each pixel tests every member's cap. A group is a short run of a
   chain so that this cap is tight.
 - A member whose cap axis is near vertical yields no horizontal cull and
-  forces full-width rows (`sdf/shapes.h:603-605`). The `single` and
+  forces full-width rows ([sdf/shapes.h (lines 603-605)](https://github.com/woundedlion/pov/blob/c196ce16c18ced26e14d8cd3d3b69443f20ee09e/core/render/sdf/shapes.h)). The `single` and
   `bipolar` layouts root at the poles.
 - The result's registers carry the winner's index. The shader recovers the
   arc parameter along it as `Scan::Line::draw` does
-  (`scan/shapes.h:345-352`), one `atan2` per pixel. The register table in
+  ([scan/shapes.h (lines 345-352)](https://github.com/woundedlion/pov/blob/c196ce16c18ced26e14d8cd3d3b69443f20ee09e/core/render/scan/shapes.h)), one `atan2` per pixel. The register table in
   `core/render/sdf/common.h` gains a row for the shape.
 - `sdf_max_spans` is specialized to `MAX_LINES`; the default is 32.
 - The scan holds a shape's swept proxy by value. The polyline's proxy is a
@@ -991,14 +991,14 @@ members, evenly, where a Plot chain is cut at 64 nodes. A Scan run is one
 - **Why these values.** Building an `SDF::Line` from two points takes
   inverse-trigonometric calls for the arc length, the two endpoint
   latitudes, the arc's peak latitude and the cap axis's azimuth
-  (`sdf/shapes.h:484-546`). The stored values stand in for those results.
+  ([sdf/shapes.h (lines 484-546)](https://github.com/woundedlion/pov/blob/c196ce16c18ced26e14d8cd3d3b69443f20ee09e/core/render/sdf/shapes.h)). The stored values stand in for those results.
   The rest of the line is cross products of the two positions.
 - **One latitude per node.** A member's two endpoint latitudes are its two
   nodes' latitudes, and each node is shared by the members on either side
   of it. A fork that does not own its first node reads that node's
   latitude from its parent run, which is on Scan too.
 - **Latitude that turns inside a member.** An arc can bulge toward a pole
-  past both its endpoints (`sdf/shapes.h:511-528`). The flag marks such a
+  past both its endpoints ([sdf/shapes.h (lines 511-528)](https://github.com/woundedlion/pov/blob/c196ce16c18ced26e14d8cd3d3b69443f20ee09e/core/render/sdf/shapes.h)). The flag marks such a
   member, and its band is widened on that side by half its arc length.
   That bounds the bulge: the endpoint nearer the turning point is within
   half the arc of it, and latitude changes no faster than arc length. No
@@ -1006,7 +1006,7 @@ members, evenly, where a Plot chain is cut at 64 nodes. A Scan run is one
   poles and reaches 2.3 px for a 0.1 rad member that crosses a pole.
 - **Arc length in 1 B.** The arc length sets the member's cap radius and
   the scale of the shader's arc parameter; `distance` reads it only to
-  detect a degenerate arc (`sdf/shapes.h:570`, `:577`). It is stored as a
+  detect a degenerate arc ([sdf/shapes.h (lines 570)](https://github.com/woundedlion/pov/blob/c196ce16c18ced26e14d8cd3d3b69443f20ee09e/core/render/sdf/shapes.h), `:577`). It is stored as a
   count of the run's arc unit, chosen when the run is written so that its
   longest member fits in 8 bits, and is within 1/255 of that longest
   member of the true length.
@@ -1085,7 +1085,7 @@ member's thickness.
   presets and the slider keep their numbers: the default 2.4 is 2.4 px.
   The workbench's half-width is `line_width · 0.0042` rad today, so its
   ribbons become 5.2 times wider when the page converts at `π/144`.
-- The workbench's shrink of width with age (`branching_scene.js:131-133`)
+- The workbench's shrink of width with age ([branching_scene.js](https://github.com/woundedlion/daydream/blob/aea68f26d2665e744b0cf016df7e8b393291cfd2/src/workbench/branching/branching_scene.js#L131-L133))
   applies in the shader, above the floor.
 
 ### 7.4 Grouping
@@ -1171,14 +1171,14 @@ Part C starts after the Plot stroke has a device capture (section 11).
 - **Effect.** One file in `effects/`, holding a `BranchGrowth`, a preset
   table of `BranchingParams`, its arena split, and the stroke halves
   selected as MindSplatter selects its own
-  (`effects/MindSplatter.h:632-638`). A thin version with one preset lands
+  ([effects/MindSplatter.h (lines 632-638)](https://github.com/woundedlion/pov/blob/c196ce16c18ced26e14d8cd3d3b69443f20ee09e/effects/MindSplatter.h)). A thin version with one preset lands
   with Part B.
 - **Stroke.** `BranchingParams::stroke` is an enum, `plot` or `scan`, set
   per preset. Until Part C lands the effect draws every block on Plot. The
   workbench gains the field as a control and exports it; its ribbon
   renderer draws both the same way.
 - **Export.** The workbench export emits enum tokens in place of strings
-  (`.growth_mode = "continuous"` today, `branching_sim.js:1165`) and a
+  (`.growth_mode = "continuous"` today, [branching_sim.js](https://github.com/woundedlion/daydream/blob/aea68f26d2665e744b0cf016df7e8b393291cfd2/src/workbench/branching/branching_sim.js#L1165)) and a
   palette identifier the engine maps, so that a pasted record compiles
   unchanged. `BranchingParams` field names equal the export's, and the
   export writes fields in the type's declaration order, which follows the
@@ -1189,7 +1189,7 @@ Part C starts after the Plot stroke has a device capture (section 11).
 - **Preset owner.** The workbench's preset table is the source. The
   effect's C++ table is the export of it.
 - **Presets.** Of the 14 workbench presets (`BRANCHING_PRESETS`,
-  `branching_sim.js:315`), the five instant presets are removed: `tesla`,
+  [branching_sim.js](https://github.com/woundedlion/daydream/blob/aea68f26d2665e744b0cf016df7e8b393291cfd2/src/workbench/branching/branching_sim.js#L315)), the five instant presets are removed: `tesla`,
   `dragon`, `koch`, `levy` and `seafan`. Nine remain: `storm`, `relay`,
   `tendrils`, `cesaro`, `meander`, `vicsek`, `romanesco`, `lichtenberg` and
   `mycelium`. Two of them lose a removed option: `cesaro` and `vicsek`
@@ -1198,9 +1198,9 @@ Part C starts after the Plot stroke has a device capture (section 11).
   them. `koch` is used by `cesaro` and `vicsek`.
 - **Workbench removals.** These leave the page, the parameter tables and
   the sanitizer:
-  - The `instant` growth mode (`tools/branching.html:144`), its five
+  - The `instant` growth mode ([tools/branching.html](https://github.com/woundedlion/daydream/blob/aea68f26d2665e744b0cf016df7e8b393291cfd2/tools/branching.html#L144)), its five
     presets, and the controller's branches on it
-    (`branching_controller.js:309`, `:380-382`, `:453`, `:570`, `:648`,
+    ([branching_controller.js](https://github.com/woundedlion/daydream/blob/aea68f26d2665e744b0cf016df7e8b393291cfd2/src/workbench/branching/branching_controller.js#L309), `:380-382`, `:453`, `:570`, `:648`,
     `:689`, `:738`).
   - The `fade_enabled` switch. The nine remaining presets all have it on.
   - The `space` option.
@@ -1210,13 +1210,13 @@ Part C starts after the Plot stroke has a device capture (section 11).
   - The `max_active_tips` slider's upper limit comes down from 1,024 to
     512.
   - The tests that cover what is removed change in the same change:
-    `tests/branching_sim.test.js`, `tests/branching_noise.test.js` and
-    `tests/branching_scene_controller.test.js`.
+    [tests/branching_sim.test.js](https://github.com/woundedlion/daydream/blob/aea68f26d2665e744b0cf016df7e8b393291cfd2/tests/branching_sim.test.js), [tests/branching_noise.test.js](https://github.com/woundedlion/daydream/blob/aea68f26d2665e744b0cf016df7e8b393291cfd2/tests/branching_noise.test.js) and
+    [tests/branching_scene_controller.test.js](https://github.com/woundedlion/daydream/blob/aea68f26d2665e744b0cf016df7e8b393291cfd2/tests/branching_scene_controller.test.js).
 - **Workbench on WASM.** After Part A the page drives `BranchGrowth`
   through a dedicated bridge class with its own tooling arena, separate from
-  the engine arena, as `solids.html` does (`README.md:853`, `:1057`).
+  the engine arena, as `solids.html` does ([README.md](https://github.com/woundedlion/pov/blob/c196ce16c18ced26e14d8cd3d3b69443f20ee09e/README.md)).
   - The page keeps its three.js ribbon renderer, which draws from segment
-    arrays (`branching_scene.js:314-327`).
+    arrays ([branching_scene.js](https://github.com/woundedlion/daydream/blob/aea68f26d2665e744b0cf016df7e8b393291cfd2/src/workbench/branching/branching_scene.js#L314-L327)).
   - **Export.** The bridge exports one segment per visible edge: an edge
     whose earlier node is born and whose later node is not dead. The growing
     edge is cut at the current time, with its attributes interpolated to
@@ -1226,28 +1226,28 @@ Part C starts after the Plot stroke has a device capture (section 11).
     the head of every growing chain as a tip marker, the segment and tip
     counts, and a geometry revision.
   - **Ribbon shader.** It computes life from uniforms and uses one birth
-    per segment today (`branching_scene.js:115-119`), and shows a segment
+    per segment today ([branching_scene.js](https://github.com/woundedlion/daydream/blob/aea68f26d2665e744b0cf016df7e8b393291cfd2/src/workbench/branching/branching_scene.js#L115-L119)), and shows a segment
     of negative age at full brightness. It changes to read the exported
     births, life and fade curve.
   - **Phantasm mode.** It samples the three.js scene and takes nothing from
-    the simulator (`branching_phantasm.js:24-71`). Its capture is refreshed
+    the simulator ([branching_phantasm.js](https://github.com/woundedlion/daydream/blob/aea68f26d2665e744b0cf016df7e8b393291cfd2/src/workbench/branching/branching_phantasm.js#L24-L71)). Its capture is refreshed
     on every step in which a segment is visible; today that refresh tests
-    the global `fadeEnabled` (`branching_scene.js:429-440`).
+    the global `fadeEnabled` ([branching_scene.js](https://github.com/woundedlion/daydream/blob/aea68f26d2665e744b0cf016df7e8b393291cfd2/src/workbench/branching/branching_scene.js#L429-L440)).
   - **Backdrop.** The noise backdrop shader previews the JavaScript noise
-    (`branching_noise.js:525-641`). It is fed from the engine's field
+    ([branching_noise.js](https://github.com/woundedlion/daydream/blob/aea68f26d2665e744b0cf016df7e8b393291cfd2/src/workbench/branching/branching_noise.js#L525-L641)). It is fed from the engine's field
     through a bridge call that fills a small texture, so that it shows the
     field the branches are steered by.
   - **Controller.** The bridge provides what `branching_controller.js`
     uses: noise phase get and set, `regrow`, `set_params` and the stats. A
     structural edit calls `regrow`; other edits call `set_params`, as only
     structural edits regrow today
-    (`branching_sim.js:1396-1409`).
+    ([branching_sim.js](https://github.com/woundedlion/daydream/blob/aea68f26d2665e744b0cf016df7e8b393291cfd2/src/workbench/branching/branching_sim.js#L1396-L1409)).
   - The comparison pane needs two simulator instances in the tooling arena.
   - **What is deleted.** The simulator class and the growth half of
     `branching_noise.js`, with their tests. The parameter tables, presets,
-    sanitizing and the export (`branching_sim.js:145-240`, `:315`,
+    sanitizing and the export ([branching_sim.js](https://github.com/woundedlion/daydream/blob/aea68f26d2665e744b0cf016df7e8b393291cfd2/src/workbench/branching/branching_sim.js#L145-L240), `:315`,
     `:1056-1187`) move to a kept module that the scene and the controller
-    import. The entry for the page in `tests/unloaded-modules.json`, which
+    import. The entry for the page in [tests/unloaded-modules.json](https://github.com/woundedlion/daydream/blob/aea68f26d2665e744b0cf016df7e8b393291cfd2/tests/unloaded-modules.json), which
     names the three test files, is updated. So is the README's statement
     that `branching.html` implements its geometry in JavaScript.
 - **Tuning.** Growth and steering are tuned on the workbench ribbons once
