@@ -17,6 +17,7 @@
 #include "core/render/plot/branch_forest.h"
 #include "core/render/scan/branch_forest.h"
 #include "effects/ForkFest.h"
+#include "tests/branch_configs.h"
 #include "tests/plot_scan/fixture.h"
 
 namespace hs_test {
@@ -735,7 +736,7 @@ inline void test_scan_branch_forest_gates_second_member_birth() {
   ScratchScope persist_scope(persistent_arena);
   auto *forest = persistent_arena.make<FX::Forest>();
   forest->init(persistent_arena, 16.0f);
-  auto params = FX::ROMANESCO_PARAMS;
+  auto params = branch_configs::ROMANESCO_PARAMS;
   params.growth_speed = 8.0f;
   forest->regrow(params);
   forest->advance(1.0f);
@@ -823,7 +824,7 @@ inline void test_scan_branch_forest_batched_growth_matches_single_members() {
   ScratchScope storage(persistent_arena);
   auto *forest = persistent_arena.make<FX::Forest>();
   forest->init(persistent_arena, 16.0f);
-  const auto params = FX::ROMANESCO_PARAMS;
+  const auto params = branch_configs::ROMANESCO_PARAMS;
   forest->regrow(params);
 
   const Scan::BranchScanStyle style{params.line_width, params.width_taper,
@@ -876,7 +877,7 @@ inline void test_scan_branch_forest_owns_joined_members() {
   ScratchScope persist_scope(persistent_arena);
   auto *forest = persistent_arena.make<Forest>();
   forest->init(persistent_arena, 16.0f);
-  auto params = FX::RELAY_PARAMS;
+  auto params = branch_configs::RELAY_PARAMS;
   params.stroke = Animation::BranchStroke::SCAN;
   params.span_arc = 1.6f;
   params.growth_speed = 0.6f;
@@ -1222,7 +1223,7 @@ inline void test_scan_branch_forest_flat_surface_ages_column_invariant() {
   ScratchScope persist_scope(persistent_arena);
   auto *forest = persistent_arena.make<FX::Forest>();
   forest->init(persistent_arena, 16.0f);
-  auto params = FX::RELAY_PARAMS;
+  auto params = branch_configs::RELAY_PARAMS;
   params.stroke = Animation::BranchStroke::SCAN;
   forest->regrow(params);
   for (int frame = 0; frame < 24; ++frame)

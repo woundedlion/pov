@@ -3,6 +3,7 @@
 # still be included by some source under tests/ or tools/.
 
 set(HS_OFF_ROSTER_HEADER_NAMES
+  "branch_configs.h"
   "color_test_util.h"
   "composed_frame_fixture.h"
   "composed_chain_fixture.h"

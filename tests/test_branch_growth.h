@@ -21,6 +21,7 @@
 #include "core/animation/branch_growth.h"
 #include "effects/ForkFest.h"
 #include "targets/wasm/branch_growth_sim.h"
+#include "tests/branch_configs.h"
 #include "tests/test_fixture.h"
 #include "tests/test_harness.h"
 
@@ -225,8 +226,8 @@ inline void test_steered_births_track_tip_time() {
                                           256u);
   auto &sim = *owned.sim;
   for (auto params :
-       {ForkFestFixture::TENDRILS_PARAMS, ForkFestFixture::ROMANESCO_PARAMS,
-        ForkFestFixture::MYCELIUM_PARAMS}) {
+       {branch_configs::TENDRILS_PARAMS, branch_configs::ROMANESCO_PARAMS,
+        branch_configs::MYCELIUM_PARAMS}) {
     params.stroke = BranchStroke::SCAN;
     sim.regrow(params);
     int observed = 0;
@@ -276,7 +277,7 @@ inline void test_steered_births_track_tip_time() {
 inline void test_steered_speed_edit() {
   OwnedSim<TestSim> owned;
   auto &sim = *owned.sim;
-  auto params = ForkFestFixture::TENDRILS_PARAMS;
+  auto params = branch_configs::TENDRILS_PARAMS;
   params.stroke = BranchStroke::SCAN;
   sim.regrow(params);
   sim.advance(1.0f);
@@ -431,7 +432,7 @@ inline void test_regrow_resets_noise_phase_mapping() {
 
 /** @brief Steered chains agree closely between 16 fps and 32 fps simulation cadences. */
 inline void test_steered_frame_rate_invariance() {
-  BranchingParams p = ForkFestFixture::TENDRILS_PARAMS;
+  BranchingParams p = branch_configs::TENDRILS_PARAMS;
   p.animate_noise = false;
 
   OwnedSim<TestSim> sim16(sizeof(TestSim) + 262144u, 16.0f);
@@ -473,7 +474,7 @@ inline void test_motifs_and_root_layouts() {
        {BranchMidpointMode::LIGHTNING, BranchMidpointMode::DRAGON,
         BranchMidpointMode::LEVY, BranchMidpointMode::KOCH,
         BranchMidpointMode::FLOWSNAKE}) {
-    BranchingParams p = ForkFestFixture::CESARO_PARAMS;
+    BranchingParams p = branch_configs::CESARO_PARAMS;
     p.midpoint_mode = motif;
     p.subdivisions = 3;
     OwnedSim<TestSim> o(sizeof(TestSim) + 262144u, 16.0f);
@@ -500,7 +501,7 @@ inline void test_motifs_and_root_layouts() {
         BranchRootLayout::BIPOLAR, BranchRootLayout::EQUATOR,
         BranchRootLayout::SYMMETRIC, BranchRootLayout::LOOP,
         BranchRootLayout::CAGE}) {
-    BranchingParams p = ForkFestFixture::CESARO_PARAMS;
+    BranchingParams p = branch_configs::CESARO_PARAMS;
     p.root_layout = layout;
     p.seeds = 4;
     p.subdivisions = 1;
@@ -516,7 +517,7 @@ inline void test_motifs_and_root_layouts() {
 inline void test_lifecycle_retirement_and_rebase() {
   // Burst mode waits cleanly then respawns a second wave.
   OwnedSim<TestSim> burst(sizeof(TestSim) + 262144u, 16.0f);
-  BranchingParams bp = ForkFestFixture::CESARO_PARAMS;
+  BranchingParams bp = branch_configs::CESARO_PARAMS;
   bp.growth_mode = BranchGrowthMode::BURST;
   bp.fade_seconds = 0.6f;
   bp.growth_speed = 3.0f;
@@ -538,7 +539,7 @@ inline void test_lifecycle_retirement_and_rebase() {
 
   // Relay mode maintains continuous active tips without dropping to zero forever.
   OwnedSim<TestSim> relay(sizeof(TestSim) + 262144u, 16.0f);
-  BranchingParams rp = ForkFestFixture::RELAY_PARAMS;
+  BranchingParams rp = branch_configs::RELAY_PARAMS;
   rp.growth_mode = BranchGrowthMode::RELAY;
   rp.fade_seconds = 1.0f;
   relay.sim->regrow(rp);
@@ -662,7 +663,7 @@ inline void test_growing_tip_keeps_run_during_fade_gap() {
 inline void test_structural_commit_and_steered_reclaim() {
   OwnedSim<TestSim> fixture;
   TestSim &sim = *fixture.sim;
-  BranchingParams sp = ForkFestFixture::TENDRILS_PARAMS;
+  BranchingParams sp = branch_configs::TENDRILS_PARAMS;
   sp.seeds = 4;
   sp.span_arc = 2.4f;
   sp.stroke = BranchStroke::SCAN;
@@ -794,7 +795,7 @@ inline void test_scan_metadata_invariants() {
   o.sim->set_scan_limits(BRANCH_DEFAULT_SCAN_RUN,
                          BRANCH_DEFAULT_SCAN_JOIN_LIMIT,
                          BRANCH_DEFAULT_SCAN_SIDESHOOT_RESERVE);
-  BranchingParams p = ForkFestFixture::LICHTENBERG_PARAMS;
+  BranchingParams p = branch_configs::LICHTENBERG_PARAMS;
   p.stroke = BranchStroke::SCAN;
   p.seeds = 2;
   o.sim->regrow(p);

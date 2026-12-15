@@ -1175,7 +1175,7 @@ On Windows, the executables have an `.exe` suffix. With no module arguments, a l
 
 | Target | Tests |
 | --- | --- |
-| `test_engine` | Foundation, geometry, render core and hardware, including BranchGrowth fixtures that use ForkFest presets |
+| `test_engine` | Foundation, geometry, render core and hardware, including BranchGrowth fixtures using Storm and test configurations |
 | `test_all_effects` | Roster sweeps, effect factory and parameter marshaling, composed effects, render properties and death cases |
 | `test_shapeshifter` | ShapeShifter oracle, tiles and effect cases |
 | `test_mindsplatter` | MindSplatter cases and oracles |
@@ -1783,6 +1783,7 @@ selected `tests/` files, which the exhaustive check exempts.
 │   └── toolchain-native-clang.cmake  Native Clang toolchain behind the tests preset
 ├── platformio.ini              Teensy envs: shipping images, bench test images, and compile-check and profiling profiles
 ├── tests/                      Unit tests (CMake subdirectory)
+│   ├── branch_configs.h Shared branching test configurations
 │   ├── module_registry.h Native module registry and death-harness hook contract
 │   ├── process_setup.cpp Shared native error-dialog suppression
 │   ├── test_main.cpp Shared native module CLI, CI levers and exit policy

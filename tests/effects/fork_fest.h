@@ -14,6 +14,7 @@
 #include <vector>
 
 #include "effects/ForkFest.h"
+#include "tests/branch_configs.h"
 #include "tests/effects/fixture.h"
 
 namespace hs_test::effects_tests {
@@ -144,8 +145,8 @@ inline void test_fork_fest_capacities_zero_drops() {
   for (int pass = 0; pass < 2; ++pass) {
     const bool test_scan = (pass == 1);
     Animation::BranchingParams load = test_scan
-                                          ? DeviceForkFest::LICHTENBERG_PARAMS
-                                          : DeviceForkFest::RELAY_PARAMS;
+                                          ? branch_configs::LICHTENBERG_PARAMS
+                                          : branch_configs::RELAY_PARAMS;
     load.seeds = test_scan ? 8u : 16u;
     load.stroke = test_scan ? Animation::BranchStroke::SCAN
                             : Animation::BranchStroke::PLOT;
@@ -192,7 +193,7 @@ inline void test_fork_fest_capacities_zero_drops() {
   sim->regrow(DeviceForkFest::STORM_PARAMS);
   for (int f = 0; f < 4; ++f)
     sim->advance(1.0f);
-  sim->commit_structural(DeviceForkFest::VICSEK_PARAMS);
+  sim->commit_structural(branch_configs::VICSEK_PARAMS);
   bool late_burst_live = false;
   for (int f = 0; f < 480; ++f) {
     sim->advance(1.0f);
