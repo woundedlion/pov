@@ -125,7 +125,8 @@ g5_ship)
   run GridSpace profile 60 32
   run GridWorms profile 60 32
   run Millefiori profile 60 32
-  run HyperLattice profile 300 16
+  # The wrap marker falls in the final fade, outside the timed show.
+  run HyperLattice profile 308 16
   run ChromaticLichen profile 60 32
   run MermaidSkin profile 60 32
   run AshCloud profile 60 32
