@@ -987,10 +987,21 @@ class PartCatalogTests(unittest.TestCase):
 
     def test_validates_exported_passive_values(self):
         metadata = {"R2": {"lcsc": "C22809"}}
-        fab.validate_part_catalog(metadata, {"R2": {"value": "15000ohm"}})
+        part = {"value": "15000ohm", "footprint": "Resistor_SMD:R_0603_1608Metric"}
+        fab.validate_part_catalog(metadata, {"R2": part})
         for value in ("10k", "", "unknown", "1.5k2"):
             with self.subTest(value=value), self.assertRaisesRegex(fab.PartCatalogError, "R2.*C22809"):
-                fab.validate_part_catalog(metadata, {"R2": {"value": value}})
+                fab.validate_part_catalog(metadata, {"R2": dict(part, value=value)})
+
+    def test_requires_catalog_footprint_size(self):
+        for ref, value, expected in (("R_D1", "33R", "0805"), ("F1", "500mA", "1206"),
+                                     ("FB", "600ohm", "1206")):
+            metadata = {ref: {"lcsc": fab.LCSC_BY_REF[ref]}}
+            fab.validate_part_catalog(metadata, {ref: {"value": value, "footprint": f"Chip_{expected}"}})
+            for footprint in ("Chip_0603_1608Metric", ""):
+                with self.subTest(ref=ref, footprint=footprint):
+                    with self.assertRaisesRegex(fab.PartCatalogError, f"{ref}: footprint .* size {expected}"):
+                        fab.validate_part_catalog(metadata, {ref: {"value": value, "footprint": footprint}})
 
     def test_accepts_every_assigned_part(self):
         metadata = {

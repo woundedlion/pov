@@ -998,14 +998,23 @@ def validate_part_catalog(assembly_metadata, comps=None):
             if not str(part.get(field, "")).strip():
                 diagnostics.append(
                     f"{ref}: LCSC {lcsc} catalog {field} is blank")
-        if comps is not None and ref.startswith(("R", "C")):
+        if comps is None:
+            continue
+        description = part.get("description")
+        if ref.startswith(("R", "C")):
             value = comps[ref]["value"]
-            description = part.get("description")
             try:
                 if passive_value(value) != passive_value(description):
                     diagnostics.append(f"{ref}: {value!r} does not match LCSC {lcsc} {description!r}")
             except PartCatalogError as exc:
                 diagnostics.append(f"{ref}: LCSC {lcsc}: {exc}")
+        size = re.search(r"\b(0603|0805|1206)\b", description or "")
+        if size:
+            footprint = comps[ref].get("footprint") or ""
+            label = footprint.rsplit(":", 1)[-1]
+            if not re.search(rf"_{size[0]}(?:_|$)", label):
+                diagnostics.append(
+                    f"{ref}: footprint {footprint!r} does not match LCSC {lcsc} size {size[0]}")
     assigned_parts = set(LCSC_BY_REF.values()) | set(REV12_LCSC_BY_REF.values())
     for lcsc in sorted(set(PART_BY_LCSC) - assigned_parts):
         diagnostics.append(
