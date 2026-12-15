@@ -487,6 +487,34 @@ inline void test_galaxies_emission_rate_and_capacity() {
   HS_EXPECT_NEAR(galaxy.emission_credit, 0.5f + WB::MIN_EMISSION_RATE, 1e-6f);
 }
 
+/** @brief Raising emission on a saturated pool sustains every galaxy. */
+inline void test_galaxies_share_free_slots() {
+  using WB = GalaxiesWhiteBox;
+  reset_globals();
+  Galaxies<DEFAULT_W, DEFAULT_H> fx;
+  fx.init();
+  WB::hide(fx);
+  auto &ps = WB::system(fx);
+  const int CAPACITY = static_cast<int>(ps.pool.capacity());
+  WB::set_emission_rate(fx, 2.5f);
+  for (int frame = 0; frame <= 2 * ps.max_life; ++frame) {
+    if (frame == ps.max_life) {
+      HS_EXPECT_GE(ps.active(), CAPACITY * 9 / 10);
+      WB::set_emission_rate(fx, WB::MAX_EMISSION_RATE);
+    }
+    pin_frame_clock(frame);
+    fx.draw_frame();
+    fx.advance_display();
+  }
+  for (int g = 0; g < WB::NUM_GALAXIES; ++g) {
+    int live = 0;
+    for (int i = 0; i < ps.active(); ++i)
+      live += (ps.pool[i].color_seed & 0xff) == g;
+    HS_EXPECT_GE(live, CAPACITY / (2 * WB::NUM_GALAXIES));
+  }
+  HS_EXPECT_EQ(ps.dropped_spawns(), 0u);
+}
+
 /** @brief Packed stellar orbits stay within an eighth-column of float orbits. */
 inline void test_galaxies_packed_orbits_match_float() {
   using WB = GalaxiesWhiteBox;

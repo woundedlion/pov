@@ -111,7 +111,7 @@ private:
   static constexpr int TRAIL_LEN = 0;
   /**
    * @brief Fixed particle pool capacity.
-   * @details The emitters stop spawning while the pool is full.
+   * @details Emitters share the free slots each frame.
    */
   static constexpr int NUM_PARTICLES = 12000;
 
@@ -195,9 +195,12 @@ private:
           galaxy.phase += 2.0f * math::PI_F;
         galaxy.emission_credit += hs::clamp(
             params.emission_rate, MIN_EMISSION_RATE, MAX_EMISSION_RATE);
+        const int ACTIVE = particle_system.active();
+        const int LEFT = NUM_GALAXIES - i;
+        const int LIMIT = ACTIVE + (NUM_PARTICLES - ACTIVE + LEFT - 1) / LEFT;
         while (galaxy.emission_credit >= 1.0f) {
           galaxy.emission_credit -= 1.0f;
-          emit(galaxy, i);
+          emit(galaxy, i, LIMIT);
         }
       });
     }
@@ -207,12 +210,12 @@ private:
    * @brief Spawns one particle on the next arm of a galaxy.
    * @param g Galaxy to spawn into; its arm advances.
    * @param index Galaxy index, stored in the color seed's low byte.
+   * @param limit Live particle count at which this emitter yields.
    */
-  HS_FLASH_MEMBER void emit(Galaxy &g, int index) {
+  HS_FLASH_MEMBER void emit(Galaxy &g, int index, int limit = NUM_PARTICLES) {
     const int arms = hs::clamp(params.arms, 1, MAX_ARMS);
     g.arm = static_cast<uint8_t>((g.arm + 1) % arms);
-    // Skip the spawn rather than let spawn() log a dropped particle.
-    if (particle_system.active() >= particle_system.pool.capacity())
+    if (particle_system.active() >= limit)
       return;
 
     const uint16_t alpha_seed = static_cast<uint16_t>(hs::rand_f() * 255.0f);

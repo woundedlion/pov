@@ -20,6 +20,7 @@ void run_galaxies_cases() {
   HS_RUN(run_case, test_galaxies_core_fade);
   HS_RUN(run_case, test_galaxies_white_star_stays_white);
   HS_RUN(run_case, test_galaxies_emission_rate_and_capacity);
+  HS_RUN(run_case, test_galaxies_share_free_slots);
   HS_RUN(run_case, test_galaxies_live_particle_count);
   HS_RUN(run_case, test_galaxies_black_hole_core_toggle);
   HS_RUN(run_case, test_galaxies_packed_orbits_match_float);
