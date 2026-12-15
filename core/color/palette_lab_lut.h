@@ -98,25 +98,21 @@ struct PaletteLabLutBase {
       return {};
     const float position = hs::clamp(fraction, 0.0f, 1.0f) * (TIMES - 1);
     const int low_index = std::min(int(position), TIMES - 2);
-    const auto *const mask_low =
-        rgb_masks ? rgb_masks + (rgb_midpoint ? rgb_midpoint_row : low_index)
-                  : nullptr;
+    const int rgb_low_row = rgb_midpoint ? rgb_midpoint_row : low_index;
+    const int rgb_high_row = rgb_midpoint ? rgb_midpoint_row : low_index + 1;
+    const auto *const mask_low = rgb_masks ? rgb_masks + rgb_low_row : nullptr;
     const auto *const mask_high =
-        rgb_masks
-            ? rgb_masks + (rgb_midpoint ? rgb_midpoint_row : low_index + 1)
-            : nullptr;
+        rgb_masks ? rgb_masks + rgb_high_row : nullptr;
     return {.low = data + low_index * value_steps,
             .high = data + (low_index + 1) * value_steps,
             .weight = position - low_index,
             .value_steps = value_steps,
-            .rgb_low = rgb_nodes ? rgb_nodes + (rgb_midpoint ? rgb_midpoint_row
-                                                             : low_index) *
-                                                   HueRotationLutView::SIZE
-                                 : nullptr,
-            .rgb_high = rgb_nodes ? rgb_nodes + (rgb_midpoint ? rgb_midpoint_row
-                                                              : low_index + 1) *
-                                                    HueRotationLutView::SIZE
-                                  : nullptr,
+            .rgb_low = rgb_nodes
+                           ? rgb_nodes + rgb_low_row * HueRotationLutView::SIZE
+                           : nullptr,
+            .rgb_high =
+                rgb_nodes ? rgb_nodes + rgb_high_row * HueRotationLutView::SIZE
+                          : nullptr,
             .rgb_mask_low = mask_low,
             .rgb_mask_high = mask_high == mask_low ? nullptr : mask_high,
             .canonical_base = this,
