@@ -5,6 +5,7 @@
 #pragma once
 
 #include "core/math/cube_projection.h"
+#include "core/math/math_constants.h"
 #include "core/math/polyhedral_atlas.h"
 #include "core/mesh/solid_tables.h"
 #include "core/pattern/polyhedron_quad_grid.h"
@@ -172,11 +173,11 @@ peirce_weight(const math::Vector &input, float meridian_cos, float meridian_sin,
   const float rotated_x = input.x * meridian_cos + input.z * meridian_sin;
   const float rotated_z = input.z * meridian_cos - input.x * meridian_sin;
   const float singular_cosine =
-      (fabsf(rotated_z) + fabsf(rotated_x)) * 0.7071067811865475f;
+      (fabsf(rotated_z) + fabsf(rotated_x)) * math::INV_SQRT_2;
   float sin_distance_sq = fmaxf(0.0f, 1.0f - singular_cosine * singular_cosine);
   if (folded && input.y < 0.0f) {
     const float fold_sine =
-        fabsf(fabsf(rotated_z) - fabsf(rotated_x)) * 0.7071067811865475f;
+        fabsf(fabsf(rotated_z) - fabsf(rotated_x)) * math::INV_SQRT_2;
     sin_distance_sq = fminf(sin_distance_sq, fold_sine * fold_sine);
   }
   return singularity_attenuation(

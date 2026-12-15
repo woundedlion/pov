@@ -12,6 +12,7 @@
 #include <array>
 
 #include "core/math/geometry.h"
+#include "core/math/math_constants.h"
 #include "core/math/noise_basis.h"
 #include "core/math/3dmath.h"
 #include "core/vendor/FastNoiseLite.h"
@@ -188,7 +189,7 @@ noise_sphere_coordinate(const math::Vector &v, float scale,
  */
 HS_FLASH_INLINE inline math::Vector noise_projected_loop_offset(float phase) {
   const float angle = math::TWO_PI_F * math::wrap_t(phase);
-  const float diagonal = NOISE_LOOP_RADIUS * sinf(angle) * 0.7071067811865475f;
+  const float diagonal = NOISE_LOOP_RADIUS * sinf(angle) * math::INV_SQRT_2;
   return math::Vector(diagonal, diagonal, NOISE_LOOP_RADIUS * cosf(angle));
 }
 

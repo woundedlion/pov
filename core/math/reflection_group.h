@@ -13,6 +13,7 @@
 #include <cstdint>
 
 #include "core/math/3dmath.h"
+#include "core/math/math_constants.h"
 
 namespace lenses {
 
@@ -20,12 +21,12 @@ namespace lenses {
 inline constexpr std::array<math::Vector, 3> TETRAHEDRAL_MIRRORS = {
     math::Vector(1.0f, 0.0f, 0.0f),
     math::Vector(-0.5f, math::HALF_SQRT_3, 0.0f),
-    math::Vector(0.0f, -0.5773502692f, 0.8164965809f)};
+    math::Vector(0.0f, -math::INV_SQRT_3, 0.8164965809f)};
 /** @brief Inward mirror normals of the octahedral (*432) chamber. */
 inline constexpr std::array<math::Vector, 3> OCTAHEDRAL_MIRRORS = {
     math::Vector(1.0f, 0.0f, 0.0f),
-    math::Vector(-0.7071067812f, 0.7071067812f, 0.0f),
-    math::Vector(0.0f, -0.7071067812f, 0.7071067812f)};
+    math::Vector(-math::INV_SQRT_2, math::INV_SQRT_2, 0.0f),
+    math::Vector(0.0f, -math::INV_SQRT_2, math::INV_SQRT_2)};
 /** @brief Inward mirror normals of the dodecahedral (*532) chamber. */
 inline constexpr std::array<math::Vector, 3> DODECAHEDRAL_MIRRORS = {
     math::Vector(1.0f, 0.0f, 0.0f),
@@ -38,7 +39,7 @@ inline constexpr std::array<math::Vector, 3> TRIANGULAR_PRISM_MIRRORS = {
 /** @brief Inward mirror normals of the square-prism chamber. */
 inline constexpr std::array<math::Vector, 3> SQUARE_PRISM_MIRRORS = {
     math::Vector(0.0f, 1.0f, 0.0f), math::Vector(0.0f, 0.0f, 1.0f),
-    math::Vector(0.7071067812f, 0.0f, -0.7071067812f)};
+    math::Vector(math::INV_SQRT_2, 0.0f, -math::INV_SQRT_2)};
 /** @brief Inward mirror normals of the pentagonal-prism chamber. */
 inline constexpr std::array<math::Vector, 3> PENTAGONAL_PRISM_MIRRORS = {
     math::Vector(0.0f, 1.0f, 0.0f), math::Vector(0.0f, 0.0f, 1.0f),

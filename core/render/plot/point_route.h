@@ -12,6 +12,7 @@
 
 #include "core/color/color.h"
 #include "core/math/3dmath.h"
+#include "core/math/math_constants.h"
 #include "core/math/pixel_mapping.h"
 #include "core/platform/attributes.h"
 #include "core/render/canvas.h"
@@ -411,7 +412,7 @@ public:
     const float dot_min =
         dot0 * dot1 <= 0.0f ? 0.0f : fminf(fabsf(dot0), fabsf(dot1));
     const float peak_dot =
-        hs::clamp(fabsf(cross) * 0.7071067812f, dot_min, dot_max);
+        hs::clamp(fabsf(cross) * math::INV_SQRT_2, dot_min, dot_max);
     const float peak_rho2 =
         horizontal_v2 > 0.0f
             ? (peak_dot * peak_dot + cross * cross) / horizontal_v2

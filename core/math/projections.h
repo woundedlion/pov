@@ -44,6 +44,7 @@
 #include <type_traits>
 
 #include "core/math/periodic.h"
+#include "core/math/math_constants.h"
 #include "core/math/stereographic.h"
 
 namespace projections {
@@ -230,7 +231,7 @@ bonne_projection(const math::Vector &v, float central_meridian,
 }
 
 /// Peirce elliptic modulus and diagonal rotation factor.
-inline constexpr float PEIRCE_INV_SQRT_TWO = 0.7071067811865475f;
+inline constexpr float PEIRCE_INV_SQRT_TWO = math::INV_SQRT_2;
 /// Quarter period of the Peirce elliptic integral.
 inline constexpr float PEIRCE_K = 1.8540746773013719f;
 /// Reflected sheet offset.

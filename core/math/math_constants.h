@@ -23,6 +23,8 @@ inline constexpr float PHI = 1.6180339887498948482045868343656f;
 inline constexpr float INV_PHI = 1 / PHI;
 /// Square root of two.
 inline constexpr float SQRT_2 = 1.4142135623730951f;
+/// Reciprocal of the square root of two.
+inline constexpr float INV_SQRT_2 = 0.7071067811865475f;
 /// Square root of three.
 inline constexpr float SQRT_3 = 1.7320508075688772f;
 /// Reciprocal of the square root of three.
