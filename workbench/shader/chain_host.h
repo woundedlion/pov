@@ -957,19 +957,26 @@ private:
     }
   }
 
+  struct CandidateRefusal {
+    ParamSetResult result = ParamSetResult::APPLIED;
+    const char *warning = nullptr;
+    size_t first = 0;
+    size_t last = 0;
+  };
+
   /** @brief Refuses a write that breaks a working source and reader pairing.
    * @param ops Compiled entries.
    * @param index Written entry.
    * @param params_at Candidate parameter block of an entry.
-   * @return Warning, or null when the pairing still holds or never held. */
+   * @return Refusal spanning both entries when a valid pair breaks. */
   template <typename ParamsAt>
-  const char *
+  CandidateRefusal
   pairing_break(std::span<const Pullback::Interp::ChainProgram::ChainOp> ops,
                 size_t index, ParamsAt params_at) const {
     size_t source = index;
     if (ops[index].stride != 2) {
       if (index == 0 || ops[index - 1].stride != 2)
-        return nullptr;
+        return {};
       source = index - 1;
     }
     const auto &producer = *ops[source].op;
@@ -979,8 +986,8 @@ private:
     if (warning == nullptr || Pullback::Interp::pairing_refusal(
                                   producer, program.param_block(source), reader,
                                   program.param_block(source + 1)) != nullptr)
-      return nullptr;
-    return warning;
+      return {};
+    return {ParamSetResult::INADMISSIBLE, warning, source, source + 1};
   }
 
   template <typename ParamsAt>
@@ -1194,13 +1201,6 @@ private:
     return interrupted;
   }
 
-  struct CandidateRefusal {
-    ParamSetResult result = ParamSetResult::APPLIED;
-    const char *warning = nullptr;
-    size_t first = 0;
-    size_t last = 0;
-  };
-
   /**
    * @brief Stages and validates writes to operator blocks in [first, end).
    * @param first First staged operator.
@@ -1235,8 +1235,9 @@ private:
               admission_refusal(ops, index, params_at(index), params_at))
         return {ParamSetResult::INADMISSIBLE, warning, index, index};
       if (index < end)
-        if (const char *warning = pairing_break(ops, index, params_at))
-          return {ParamSetResult::INADMISSIBLE, warning, index, index};
+        if (const auto refusal = pairing_break(ops, index, params_at);
+            refusal.result != ParamSetResult::APPLIED)
+          return refusal;
       check_downstream |= runtime.edge_distance_available != nullptr;
     }
     const int overflow = Pullback::Interp::plane_bound_overflow(ops, params_at);

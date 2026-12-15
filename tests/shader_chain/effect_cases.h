@@ -144,6 +144,11 @@ inline void test_shader_chain_knotwork_fragment_coordinate() {
   HS_EXPECT_EQ(coordinate.read, P::IDENTITY);
   HS_EXPECT_EQ(chain.updateParameter("sample.output", CELL_GLOW),
                ParamSetResult::APPLIED);
+  const ShaderChainParameterWrite READER[] = {{"coordinate.read", P::PROGRESS}};
+  HS_EXPECT_EQ(chain.update_parameters(READER), ParamSetResult::INADMISSIBLE);
+  HS_EXPECT_TRUE(chain.parameter_warning("coordinate.read") != nullptr);
+  HS_EXPECT_TRUE(chain.parameter_warning("sample.output") == nullptr);
+  HS_EXPECT_EQ(coordinate.read, P::IDENTITY);
   HS_EXPECT_EQ(chain.updateParameter("coordinate.read", P::PROGRESS),
                ParamSetResult::INADMISSIBLE);
   HS_EXPECT_EQ(chain.updateParameter("coordinate.read", P::DEPTH),
