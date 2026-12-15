@@ -63,7 +63,6 @@ class CircuitPolicy:
     channels: tuple[str, str]
     buffer_symbol: str = "74xx:74AHCT125"
     buffer_footprint: str = "Package_SO:SOIC-14_3.9x8.7mm_P1.27mm"
-    compact_fields: bool = False
     part_properties: dict[str, dict[str, str]] = field(default_factory=dict)
     property_offsets: dict[str, dict[str, tuple[float, float]]] = field(default_factory=dict)
     unit_property_offsets: dict[tuple[str, int], dict[str, tuple[float, float]]] = field(default_factory=dict)
@@ -85,14 +84,13 @@ CIRCUIT_POLICIES = {
     "1.2": CircuitPolicy(differential=False, paper="A2", logic_budget="~0.15 A", enable_net="MASTER_EN", enable_ref="R_MEN", enable_power="+3V3", tx_idle_power="GND",
                           data_y=137.16, clock_y=167.64, channels=("DATA", "CLK"),
                           buffer_symbol=f"phantasm:{REV12_BUFFER}", buffer_footprint=REV12_BUFFER_FOOTPRINT,
-                          compact_fields=True,
                           property_offsets={**FIELD_OFFSETS, "D_BUS": {"Value": (0, 8.89)}},
                           unit_property_offsets=UNIT_FIELD_OFFSETS,
                           part_properties={"U1": {"Manufacturer": "Texas Instruments",
                                                   "MPN": REV12_BUFFER_MPN,
                                                   "Datasheet": REV12_BUFFER_DATASHEET}}),
     "1.3": CircuitPolicy(differential=True, paper="A2", logic_budget="0.25 A", enable_net="SYNC_DE", enable_ref="R_DE", enable_power="GND", tx_idle_power="+3V3",
-                          data_y=167.64, clock_y=137.16, channels=("CLK", "DATA"), compact_fields=True, part_properties=REV13_PARTS,
+                          data_y=167.64, clock_y=137.16, channels=("CLK", "DATA"), part_properties=REV13_PARTS,
                           property_offsets={
                               **FIELD_OFFSETS,
                               "U_SYNC": {"Reference": (-5.08, -15.24), "Value": (8.89, -15.24)},
