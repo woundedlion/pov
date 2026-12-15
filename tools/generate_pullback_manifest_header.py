@@ -193,154 +193,63 @@ def _validate_schema(value, schema: dict, root: dict, location: str) -> None:
                  f"{location}: object has too few fields")
 
 
-def _validate_common(document: dict, path: Path) -> None:
-    _require(type(document.get("schema_version")) is int and
-             document["schema_version"] == 1,
-             f"{path}: schema_version must be 1")
-
-
 def _validate_programs(document: dict, path: Path) -> None:
     preset_count, _ = protocol_definition()
-    _validate_common(document, path)
-    _require(document.get("kind") == "pullback-programs",
-             f"{path}: kind must be pullback-programs")
-    corpus = document.get("corpus")
-    _require(isinstance(corpus, dict), f"{path}: corpus must be an object")
-    _require(corpus.get("generator") == "shader-workbench-pullback-corpus",
-             f"{path}: unknown corpus generator")
-    _require(type(corpus.get("version")) is int and corpus["version"] == 1,
-             f"{path}: corpus.version must be 1")
-    _require(corpus.get("resolutions") == [list(size) for size in RESOLUTIONS],
+    corpus = document["corpus"]
+    _require(corpus["resolutions"] == [list(size) for size in RESOLUTIONS],
              f"{path}: both roster resolutions are required")
-    probe_operations = corpus.get("probe_operations")
-    _require(isinstance(probe_operations, dict) and probe_operations,
-             f"{path}: corpus.probe_operations must be a non-empty object")
-    programs = document.get("programs")
-    _require(isinstance(programs, list), f"{path}: programs must be an array")
-    ids = [program.get("id") for program in programs
-           if isinstance(program, dict)]
-    _require(len(ids) == len(programs) and len(ids) == len(set(ids)),
-             f"{path}: program IDs must be unique")
+    programs = document["programs"]
+    ids = [program["id"] for program in programs]
+    _require(len(ids) == len(set(ids)), f"{path}: program IDs must be unique")
     covered_presets: list[int] = []
     referenced_probes: set[str] = set()
     for program in programs:
         program_id = program["id"]
-        presets = program.get("presets")
-        _require(isinstance(presets, list) and presets,
-                 f"{path}: {program_id}.presets must be non-empty")
-        _require(all(type(index) is int and 0 <= index < preset_count
-                     for index in presets),
+        presets = program["presets"]
+        _require(all(index < preset_count for index in presets),
                  f"{path}: {program_id}.presets contains an invalid index")
         covered_presets.extend(presets)
-        cases = program.get("parameter_cases")
-        _require(isinstance(cases, list),
-                 f"{path}: {program_id}.parameter_cases must be an array")
-        _require({case.get("id") for case in cases if isinstance(case, dict)} ==
-                 CASE_IDS,
+        _require({case["id"] for case in program["parameter_cases"]} == CASE_IDS,
                  f"{path}: {program_id} must define default, endpoints, and interior cases")
-        probes = program.get("probes")
-        _require(isinstance(probes, dict),
-                 f"{path}: {program_id}.probes must be an object")
-        for category in ("seam", "singularity", "boundary", "transition"):
-            _require(isinstance(probes.get(category), list) and probes[category],
-                     f"{path}: {program_id}.probes.{category} must be non-empty")
-            referenced_probes.update(
-                f"{category}:{probe}" for probe in probes[category])
+        for category, probes in program["probes"].items():
+            referenced_probes.update(f"{category}:{probe}" for probe in probes)
     _require(sorted(covered_presets) == list(range(preset_count)),
              f"{path}: presets must be covered exactly once")
-    _require(set(probe_operations) == referenced_probes,
+    _require(set(corpus["probe_operations"]) == referenced_probes,
              f"{path}: probe operation mappings must exactly cover referenced probes")
 
 
 def _validate_oracle(document: dict, path: Path) -> None:
-    _validate_common(document, path)
-    _require(document.get("kind") == "pullback-oracle",
-             f"{path}: kind must be pullback-oracle")
-    _require(bool(document.get("oracle_id")), f"{path}: oracle_id is required")
-    _require(bool(document.get("exact_callable")),
-             f"{path}: exact_callable is required")
-    _require(document.get("non_floating_fields_exact") is True,
-             f"{path}: non-floating fields must be exact")
-    corpus = document.get("corpus")
-    _require(isinstance(corpus, dict) and
-             type(corpus.get("version")) is int and corpus["version"] == 1,
-             f"{path}: a versioned deterministic corpus is required")
-    _require(corpus.get("deterministic") is True,
-             f"{path}: oracle corpus must be deterministic")
-    framebuffer = corpus.get("framebuffer")
-    _require(isinstance(framebuffer, dict),
-             f"{path}: framebuffer corpus is required")
-    probes = framebuffer.get("probes")
-    _require(framebuffer.get("sampling") == "pixel centers" and
-             framebuffer.get("aggregation") ==
-             "maximum absolute premultiplied linear-u16 channel delta" and
-             bool(framebuffer.get("exact_callable")) and
-             bool(framebuffer.get("optimized_callable")) and
-             isinstance(probes, list) and probes,
-             f"{path}: framebuffer pixel-center probes are required")
-    corpus_presets = corpus.get("presets")
-    _require(isinstance(corpus_presets, list) and corpus_presets,
-             f"{path}: oracle presets are required")
+    corpus = document["corpus"]
+    corpus_presets = corpus["presets"]
     preset_count, _ = protocol_definition()
-    _require(all(type(preset) is int and 0 <= preset < preset_count
-                 for preset in corpus_presets),
+    _require(all(preset < preset_count for preset in corpus_presets),
              f"{path}: oracle presets contain an invalid index")
     probe_presets = []
-    for probe in probes:
-        _require(isinstance(probe, dict),
-                 f"{path}: framebuffer probe must be an object")
-        preset = probe.get("preset")
-        operations = probe.get("operations")
-        _require(type(preset) is int and preset in corpus_presets,
-                 f"{path}: framebuffer probe preset is outside the oracle corpus")
-        _require(_is_number(probe.get("hue_noise_phase")),
-                 f"{path}: framebuffer hue-noise phase must be numeric")
-        _require(isinstance(operations, list) and "FULL_FRAME" in operations,
+    for probe in corpus["framebuffer"]["probes"]:
+        _require("FULL_FRAME" in probe["operations"],
                  f"{path}: each framebuffer probe must render a full frame")
-        probe_presets.append(preset)
+        probe_presets.append(probe["preset"])
     _require(sorted(probe_presets) == sorted(corpus_presets),
              f"{path}: framebuffer probes must cover each oracle preset once")
-    metrics = document.get("metrics")
-    _require(isinstance(metrics, list) and metrics,
-             f"{path}: metrics must be non-empty")
-    domains = set()
+
     metric_keys = set()
-    for metric in metrics:
-        _require(isinstance(metric, dict), f"{path}: metric must be an object")
-        domain, aggregation = metric.get("domain"), metric.get("aggregation")
-        _require(isinstance(domain, str) and isinstance(aggregation, str),
-                 f"{path}: metric domain and aggregation must be strings")
-        key = (domain, aggregation)
+    for metric in document["metrics"]:
+        key = (metric["domain"], metric["aggregation"])
         _require(key not in metric_keys, f"{path}: duplicate metric key {key}")
         metric_keys.add(key)
-        domains.add(domain)
-        measured = metric.get("measured_baseline")
-        accepted = metric.get("accepted_limit")
-        _require(_is_number(measured) and measured >= 0,
-                 f"{path}: measured_baseline must be nonnegative")
-        _require(_is_number(accepted) and accepted >= measured,
+        measured = metric["measured_baseline"]
+        _require(metric["accepted_limit"] >= measured,
                  f"{path}: accepted_limit must cover measured_baseline")
-        _require(bool(metric.get("unit")) and
-                 bool(metric.get("limit_provenance")) and
-                 bool(metric.get("measurement_provenance")),
-                 f"{path}: metric unit and provenance are required")
         configurations = metric.get("configuration_baselines")
         resolutions = metric.get("resolution_baselines")
-        if metric.get("domain") == "FRAMEBUFFER":
-            _require(isinstance(configurations, dict) and
-                     set(configurations) == set(CONFIGURATIONS) and
-                     all(_is_number(value) and value >= 0
-                         for value in configurations.values()),
+        if metric["domain"] == "FRAMEBUFFER":
+            _require(configurations is not None and set(configurations) == set(CONFIGURATIONS),
                      f"{path}: framebuffer configuration baselines are required")
             _require(max(configurations.values()) == measured,
                      f"{path}: framebuffer baseline must aggregate configurations")
-            _require(isinstance(resolutions, dict) and
-                     set(resolutions) == set(configurations) and
-                     all(isinstance(values, dict) and
-                         set(values) == RESOLUTION_KEYS and
-                         all(_is_number(value) and value >= 0
-                             for value in values.values())
-                         for values in resolutions.values()),
+            _require(resolutions is not None and set(resolutions) == set(configurations) and
+                     all(set(values) == RESOLUTION_KEYS for values in resolutions.values()),
                      f"{path}: framebuffer resolution baselines are required")
             _require(all(max(resolutions[configuration].values()) == baseline
                          for configuration, baseline in configurations.items()),
@@ -348,10 +257,7 @@ def _validate_oracle(document: dict, path: Path) -> None:
         else:
             _require(configurations is None and resolutions is None,
                      f"{path}: only framebuffer metrics have configuration baselines")
-    _require("FRAMEBUFFER" in domains,
-             f"{path}: a final-framebuffer metric is required")
-    _require(any(metric.get("domain") == "FRAMEBUFFER" and
-                 metric.get("aggregation") == "MAXIMUM" for metric in metrics),
+    _require(("FRAMEBUFFER", "MAXIMUM") in metric_keys,
              f"{path}: a FRAMEBUFFER/MAXIMUM metric is required")
 
 
@@ -407,6 +313,7 @@ def load_and_validate(directory: Path) -> tuple[dict, list[dict], dict]:
     programs_path = directory / "programs.json"
     programs = _load(programs_path)
     _validate_schema(programs, schema, schema, str(programs_path))
+    _require("programs" in programs, f"{programs_path}: expected a program manifest")
     _validate_programs(programs, programs_path)
     oracle_paths = sorted(
         (path for path in directory.glob("*.json")
@@ -419,6 +326,7 @@ def load_and_validate(directory: Path) -> tuple[dict, list[dict], dict]:
     for path in oracle_paths:
         oracle = _load(path)
         _validate_schema(oracle, schema, schema, str(path))
+        _require("oracle_id" in oracle, f"{path}: expected an oracle manifest")
         _validate_oracle(oracle, path)
         oracle_id = oracle["oracle_id"]
         _require(oracle_id not in oracle_ids, f"{path}: duplicate oracle ID {oracle_id}")

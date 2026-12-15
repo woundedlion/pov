@@ -161,6 +161,17 @@ class ManifestValidation(unittest.TestCase):
             ):
                 generator.load_and_validate(manifest_dir)
 
+    def test_manifest_kind_must_match_its_file(self):
+        programs, oracles, _ = generator.load_and_validate(MANIFEST_DIR)
+        for name, document, expected in (
+            ("programs.json", oracles[0], "expected a program manifest"),
+            ("new_oracle.json", programs, "expected an oracle manifest"),
+        ):
+            with self.subTest(name=name), _staged_manifest() as manifest_dir:
+                (manifest_dir / name).write_text(json.dumps(document), encoding="utf-8")
+                with self.assertRaisesRegex(generator.ManifestError, expected):
+                    generator.load_and_validate(manifest_dir)
+
     def test_oracle_presets_are_checked_through_loader(self):
         preset_count, _ = generator.protocol_definition()
         with _staged_manifest() as manifest_dir:
