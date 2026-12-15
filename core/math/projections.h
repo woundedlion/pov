@@ -916,15 +916,22 @@ inline constexpr uint8_t AIROCEAN_SPLIT_FACE = 14;
 inline constexpr uint8_t AIROCEAN_SPLIT_EDGE = 0;
 /** @brief Face glued to the second half of the split edge. */
 inline constexpr uint8_t AIROCEAN_SPLIT_PARTNER = 18;
+/** @brief Glued edge within the partner face. */
+inline constexpr uint8_t AIROCEAN_SPLIT_PARTNER_EDGE = 0;
+/** @brief Partner vertex at the split midpoint. */
+inline constexpr uint8_t AIROCEAN_SPLIT_PARTNER_VERTEX = 1;
 static_assert([] {
   const auto &a =
       AIROCEAN_PLANAR_FACES[AIROCEAN_SPLIT_FACE][AIROCEAN_SPLIT_EDGE];
   const auto &b =
       AIROCEAN_PLANAR_FACES[AIROCEAN_SPLIT_FACE][(AIROCEAN_SPLIT_EDGE + 1) % 3];
-  const auto &midpoint = AIROCEAN_PLANAR_FACES[AIROCEAN_SPLIT_PARTNER][1];
+  const auto &midpoint = AIROCEAN_PLANAR_FACES[AIROCEAN_SPLIT_PARTNER]
+                                              [AIROCEAN_SPLIT_PARTNER_VERTEX];
   const float dx = midpoint.x - (a.x + b.x) * 0.5f;
   const float dy = midpoint.y - (a.y + b.y) * 0.5f;
-  return (dx < 0 ? -dx : dx) <= 1e-6f && (dy < 0 ? -dy : dy) <= 1e-6f;
+  return (AIROCEAN_CUT_MASKS[AIROCEAN_SPLIT_PARTNER] &
+          (1u << AIROCEAN_SPLIT_PARTNER_EDGE)) == 0 &&
+         (dx < 0 ? -dx : dx) <= 1e-6f && (dy < 0 ? -dy : dy) <= 1e-6f;
 }());
 
 /**
@@ -1102,7 +1109,9 @@ airocean_projection(const math::Vector &v, float c, float s, bool horizontal,
       const float cut_distance_squared =
           face == AIROCEAN_SPLIT_FACE && candidate == AIROCEAN_SPLIT_EDGE
               ? point_segment_distance_squared(
-                    output, a, AIROCEAN_PLANAR_FACES[AIROCEAN_SPLIT_PARTNER][1])
+                    output, a,
+                    AIROCEAN_PLANAR_FACES[AIROCEAN_SPLIT_PARTNER]
+                                         [AIROCEAN_SPLIT_PARTNER_VERTEX])
               : distance_squared;
       cut_edge_distance_squared =
           fminf(cut_edge_distance_squared, cut_distance_squared);
@@ -1126,8 +1135,8 @@ airocean_projection(const math::Vector &v, float c, float s, bool horizontal,
         ((output.x - a.x) * dx + (output.y - a.y) * dy) / (dx * dx + dy * dy);
     cut_edge = t <= 0.5f;
     if (!cut_edge)
-      edge_identity =
-          airocean_edge_identity(AIROCEAN_SPLIT_PARTNER, AIROCEAN_SPLIT_EDGE);
+      edge_identity = airocean_edge_identity(AIROCEAN_SPLIT_PARTNER,
+                                             AIROCEAN_SPLIT_PARTNER_EDGE);
   }
   if (horizontal)
     output = {AIROCEAN_NET_HEIGHT - output.y, output.x};
