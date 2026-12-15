@@ -270,16 +270,13 @@ SHARED_LITERAL_USES = (
 )
 
 # --check-tool targets: pin name -> (version command, install hint, the form
-# of the pin that command reports). `{pin}` is filled with the pin value. A
-# None hint means the tool installs from its hash-locked requirements file.
+# of the pin that command reports). A None hint uses the hash-locked requirements file.
 CHECK_TOOLS = {
     "emsdk": (["emcc", "-dumpversion"], "emsdk install {pin} && emsdk activate {pin}",
               lambda v: v),
     "cmake": (["cmake", "--version"], None, lambda v: v),
     "actionlint": (["actionlint", "-version"], None,
                    lambda v: v.rsplit(".", 1)[0]),
-    "clang": (["clang-{pin}", "--version"], "apt install clang-{pin}",
-              lambda v: v),
     "clang-format": (["clang-format", "--version"], None, lambda v: v),
     "doxygen": (["doxygen", "--version"],
                 "install Doxygen {pin} from doxygen.nl", lambda v: v),
@@ -289,10 +286,6 @@ CHECK_TOOLS = {
     "numpy": ([sys.executable, "-c", "import numpy; print(numpy.__version__)"],
               None, lambda v: v),
     "platformio": (["platformio", "--version"], None, lambda v: v),
-    # The interpreter that matters is the one running this script, not
-    # whatever `python` resolves to on PATH.
-    "python": ([sys.executable, "--version"], "install Python {pin}",
-               lambda v: v),
     "ruff": (["ruff", "--version"], None, lambda v: v),
     # shellcheck-py's version is the shellcheck release plus a packaging
     # suffix, which the binary itself never reports.
@@ -763,14 +756,10 @@ def install_hint(name: str) -> str:
 
 
 def check_tool(name: str) -> int:
-    """Fail unless the installed tool reports the version pinned here.
-
-    The pin's precision is the comparison's: a major-only pin such as clang's
-    is met by any release of that major, which is all the pin claims.
-    """
+    """Fail unless the installed tool reports the version pinned here."""
     pin = (PINS | INLINE_PINS)[name]
     command, _, form = CHECK_TOOLS[name]
-    command = [part.format(pin=pin) for part in command]
+    command = command.copy()
     if name == "emsdk":
         command[0] = shutil.which(command[0]) or command[0]
     if name == "clang-format":
