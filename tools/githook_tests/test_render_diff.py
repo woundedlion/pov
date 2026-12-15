@@ -22,7 +22,8 @@ class RenderDiffTests(unittest.TestCase):
         git_run(self.root, "config", "core.autocrlf", "false", env=self.env)
         (self.root / "tests").mkdir()
         (self.root / "tests" / "test_render_hashes.h").write_text("fixture\n")
-        git_run(self.root, "add", "--", "tests/test_render_hashes.h", env=self.env)
+        (self.root / ".gitignore").write_text("/build/\n")
+        git_run(self.root, "add", "--", ".gitignore", "tests/test_render_hashes.h", env=self.env)
         git_run(self.root, "commit", "--quiet", "-m", "fixture", env=self.env)
         (self.root / "stubs").mkdir()
         stub = self.root / "stubs" / "cmake"
@@ -32,17 +33,18 @@ if [ "$1" = --build ]; then
   stage=build
 else
   stage=configure
+  while [ "$1" != -B ]; do shift; done
+  mkdir -p "$2"
+  touch "$2/CMakeCache.txt"
 fi
 if [ "${FAIL_STAGE:-}" = "$stage" ]; then
   echo "fixture $stage diagnostic"
   exit 1
 fi
 if [ "$stage" = configure ]; then
-  while [ "$1" != -B ]; do shift; done
-  mkdir -p "$2"
-  touch "$2/CMakeCache.txt"
   cksum < tests/test_render_hashes.h > "$2/source-id"
 else
+  test -f "$2/source-id"
   mkdir -p "$2/tests"
   cat > "$2/tests/$4" <<'RUNNER'
 #!/usr/bin/env bash
@@ -176,6 +178,14 @@ fi
                     self.assertEqual(result.returncode, 0 if args else 3,
                                      result.stdout + result.stderr)
                     self.assertIn(f"fixture {stage} diagnostic", result.stderr)
+
+    def test_failed_configure_retries_on_the_next_run(self):
+        self.env["FAIL_STAGE"] = "configure"
+        failed = self.compare()
+        self.assertEqual(failed.returncode, 3, failed.stdout + failed.stderr)
+        del self.env["FAIL_STAGE"]
+        retry = self.compare()
+        self.assertEqual(retry.returncode, 0, retry.stdout + retry.stderr)
 
 
 if __name__ == "__main__":

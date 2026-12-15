@@ -72,15 +72,21 @@ checkout_base() {
   [ -z "$reuse" ] || git -C "$dir" clean -ffdq
 }
 
+configure_tree() {
+  [ ! -f "$2/CMakeCache.txt" ] || return 0
+  if ! (cd "$1" && cmake --preset tests -B "$2" -DHS_INSTALL_GIT_HOOKS=OFF \
+    "${configure_args[@]}"); then
+    rm -f "$2/CMakeCache.txt"
+    return 1
+  fi
+}
+
 # Configures (once) and builds the hash target of the tree at $1 in $2.
 build_tree() {
   local log
   log="$scratch/build-$(basename "$1").log"
   if {
-    { [ -f "$2/CMakeCache.txt" ] ||
-      (cd "$1" && cmake --preset tests -B "$2" -DHS_INSTALL_GIT_HOOKS=OFF \
-        "${configure_args[@]}"); } &&
-      cmake --build "$2" --target "$target"
+    configure_tree "$1" "$2" && cmake --build "$2" --target "$target"
   } >"$log" 2>&1; then
     return 0
   fi
