@@ -69,6 +69,28 @@ class ProjectRulesTests(unittest.TestCase):
             with self.assertRaisesRegex(fab.ProjectRulesError, "1 saved erc_exclusions.*KiCad"):
                 fab.validate_project_rules(project)
 
+    def test_requires_erc_pin_checks_to_remain_errors(self):
+        checks = ("pin_not_connected", "pin_not_driven", "power_pin_not_driven", "pin_to_pin")
+        with tempfile.TemporaryDirectory() as directory:
+            project = self.write_project(directory)
+            document = json.loads(project.read_text(encoding="utf-8"))
+            severities = dict.fromkeys(checks, "error")
+            document["erc"] = {"rule_severities": severities}
+            project.write_text(json.dumps(document), encoding="utf-8")
+            fab.validate_project_rules(project)
+            for name in checks:
+                for severity in ("ignore", "warning"):
+                    with self.subTest(name=name, severity=severity):
+                        severities[name] = severity
+                        project.write_text(json.dumps(document), encoding="utf-8")
+                        with self.assertRaisesRegex(fab.ProjectRulesError, f"{name}.*{severity}.*KiCad"):
+                            fab.validate_project_rules(project)
+                severities[name] = "error"
+            document["erc"]["rule_severities"] = []
+            project.write_text(json.dumps(document), encoding="utf-8")
+            with self.assertRaisesRegex(fab.ProjectRulesError, "ERC rule_severities object"):
+                fab.validate_project_rules(project)
+
     def test_rejects_gui_rezeroed_clearance(self):
         with tempfile.TemporaryDirectory() as directory:
             project = self.write_project(directory, rules={"min_clearance": 0})

@@ -34,6 +34,10 @@ MIN_BOARD_VIAS = 99
 
 MIN_COPPER_POURS = len(GROUND_PLANE_LAYERS)
 
+ERC_PIN_CHECKS = (
+    "pin_not_connected", "pin_not_driven", "power_pin_not_driven", "pin_to_pin",
+)
+
 
 class DesignRuleError(ValueError):
     pass
@@ -66,7 +70,7 @@ class ProjectRulesError(ValueError):
 
 
 def validate_project_rules(project_path):
-    """Require the project's DRC floors to meet the fabrication minimums.
+    """Require the project's fabrication floors and electrical rule checks.
 
     kicad-cli reads its constraints from the .kicad_pro, and KiCad re-zeroes
     min_clearance every time the project is opened in the GUI, so a DRC run
@@ -88,6 +92,14 @@ def validate_project_rules(project_path):
     erc = document.get("erc", {})
     if not isinstance(erc, dict):
         raise ProjectRulesError(f"{project_path}: expected an ERC settings object")
+    severities = erc.get("rule_severities", {})
+    if not isinstance(severities, dict):
+        raise ProjectRulesError(f"{project_path}: expected an ERC rule_severities object")
+    downgraded = [f"{name} is {severities[name]!r}" for name in ERC_PIN_CHECKS
+                  if name in severities and severities[name] != "error"]
+    if downgraded:
+        raise ProjectRulesError(
+            f"{project_path}: {', '.join(downgraded)}. Restore these ERC errors in KiCad.")
     for section, key in ((settings, "drc_exclusions"), (erc, "erc_exclusions")):
         exclusions = section.get(key, [])
         if not isinstance(exclusions, list):
