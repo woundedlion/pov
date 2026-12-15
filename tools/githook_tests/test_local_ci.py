@@ -27,6 +27,13 @@ class JobTable(unittest.TestCase):
                               env=dict(isolated_env(), **env),
                               capture_output=True, text=True, check=False)
 
+    def test_github_only_jobs_are_rejected_with_the_reason(self):
+        for args in (("sanitizers",), ("--commit", "HEAD", "--", "sanitizers")):
+            with self.subTest(args=args):
+                done = self.local_ci(*args)
+                self.assertEqual(done.returncode, 2, done.stdout + done.stderr)
+                self.assertIn("sanitizers: ASan and UBSan runtimes", done.stderr)
+
     def test_the_table_names_every_workflow_job(self):
         done = self.local_ci("--check")
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)

@@ -288,11 +288,20 @@ check_table() {
   [ -z "$missing$extra" ]
 }
 
+validate_jobs() {
+  local job runner
+  for job in "$@"; do
+    runner="$(runner_of "$job")"
+    case "$runner" in
+      "") echo "local_ci: unknown job $job" >&2; return 2 ;;
+      skip:*) echo "local_ci: $job: ${runner#skip: }" >&2; return 2 ;;
+    esac
+  done
+}
+
 run_jobs() {
   local logs="build/local-ci/logs" job
-  for job in "$@"; do
-    [ -n "$(runner_of "$job")" ] || { echo "local_ci: unknown job $job" >&2; return 2; }
-  done
+  validate_jobs "$@"
   if [ -n "$(git status --porcelain)" ]; then
     echo "local_ci: the checkout has uncommitted changes; run it on a clean commit." >&2
     return 1
@@ -343,7 +352,6 @@ run_lane() {
   shift
   for job in "$@"; do
     runner="$(runner_of "$job")"
-    case "$runner" in skip:*) continue ;; esac
     start=$SECONDS
     # A separate process keeps errexit live inside the job function.
     if bash "$self" --run-one "$runner" > "$logs/$job.log" 2>&1; then
@@ -359,7 +367,7 @@ run_lane() {
 # Prepares the dedicated worktree for each commit and runs the commit's own copy
 # of this script there. Only full runs use the passed-commit record.
 run_commits() {
-  local common main dir passed sha entry npm_stamp lock_blob env_dir job
+  local common main dir passed sha entry npm_stamp lock_blob env_dir
   local commits=() jobs=()
   while [ "$#" -gt 0 ] && [ "$1" != -- ]; do
     commits+=("$1")
@@ -371,9 +379,7 @@ run_commits() {
     jobs=("$@")
   fi
   [ "${#commits[@]}" -gt 0 ] || { echo "local_ci: --commit requires commits" >&2; return 2; }
-  for job in "${jobs[@]}"; do
-    [ -n "$(runner_of "$job")" ] || { echo "local_ci: unknown job $job" >&2; return 2; }
-  done
+  validate_jobs "${jobs[@]}"
   common="$(git rev-parse --path-format=absolute --git-common-dir)"
   main="$(dirname "$common")"
   dir="${HS_LOCAL_CI_DIR:-$(dirname "$main")/temp/$(basename "$main")-local-ci}"
