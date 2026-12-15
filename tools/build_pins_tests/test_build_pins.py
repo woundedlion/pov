@@ -26,6 +26,20 @@ import build_pins as bp  # noqa: E402
 
 
 class AuthorityPresence(unittest.TestCase):
+    def test_justfile_requires_exact_check_command(self):
+        path = bp.ROOT / "justfile"
+        recipe = "{{ python_command }} tools/build_pins.py --check\n"
+        read = bp.read_scanned
+
+        def changed(candidate, errors):
+            text = read(candidate, errors)
+            return text.replace(f"    {recipe}", "") if candidate == path else text
+
+        with (unittest.mock.patch.object(bp, "read_scanned", side_effect=changed),
+              contextlib.redirect_stdout(io.StringIO()) as output):
+            self.assertEqual(bp.check_consumers(), 1)
+        self.assertIn(f"justfile: missing {recipe!r}", output.getvalue().splitlines())
+
     def test_missing_spelling_in_one_authority_is_rejected(self):
         for check, relative, original, replacement in (
                 (bp.check_shared_literals, 'tools/commit_checks.sh',

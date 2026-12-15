@@ -136,7 +136,7 @@ CONSUMERS = {
         "build_pins.py --check-tool platformio",
         "build_pins.py --check-tool ruff",
         "build_pins.py --check-tool shellcheck",
-        '{{ python_command }} tools/build_pins.py --check',
+        '{{ python_command }} tools/build_pins.py --check\n',
     ),
     ROOT / "tools/commit_checks.sh": (
         '"$PYTHON_BIN" "$SNAPSHOT/tools/build_pins.py" --check',
