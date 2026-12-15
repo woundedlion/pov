@@ -946,13 +946,13 @@ template <typename Shape> struct StretchedShape {
    * @brief Distance at a pulled-back direction, in screen arcs.
    * @tparam ComputeUVs Whether to compute shader registers.
    * @param p Pulled-back unit direction.
-   * @param res Receives the shape's distance and half-width times the
-   *        stretch; a far sentinel stays as reported.
+   * @param res Receives the stretched distance and stroke half-width.
+   *        Solid reference size and the far sentinel stay as reported.
    */
   template <bool ComputeUVs>
   void distance(const math::Vector &p, SDF::DistanceResult &res) const {
     shape.template distance<ComputeUVs>(p, res);
-    scale(res);
+    scale(res, !is_solid);
   }
 
   /**
@@ -961,7 +961,8 @@ template <typename Shape> struct StretchedShape {
    * @tparam ComputeUVs Whether to compute shader registers.
    * @tparam Cover Coverage callable, as SDF::distance_solidity() takes it.
    * @param p Pulled-back unit direction.
-   * @param res Receives the scaled distance.
+   * @param res Receives the stretched distance and stroke half-width.
+   *        Solid reference size stays in shape space.
    * @param cover Coverage of a report in screen arcs.
    * @return Whether @p res takes the solid AA path.
    */
@@ -970,22 +971,24 @@ template <typename Shape> struct StretchedShape {
                       const Cover &cover) const {
     const auto scaled_cover = [&](const SDF::DistanceResult &r, bool solid) {
       SDF::DistanceResult screen = r;
-      scale(screen);
+      scale(screen, true);
       return cover(screen, solid);
     };
     const bool solid =
         shape.template distance_mixed<ComputeUVs>(p, res, scaled_cover);
-    scale(res);
+    scale(res, !solid);
     return solid;
   }
 
 private:
   /** @brief Scales a report to screen arcs.
-   * @param res Report scaled in place; a far sentinel stays as reported. */
-  void scale(SDF::DistanceResult &res) const {
+   * @param res Report scaled in place; a far sentinel stays as reported.
+   * @param scale_size Whether to scale the reference size. */
+  void scale(SDF::DistanceResult &res, bool scale_size) const {
     if (res.dist < SDF::FAR_SENTINEL)
       res.dist *= stretch;
-    res.size *= stretch;
+    if (scale_size)
+      res.size *= stretch;
   }
 };
 

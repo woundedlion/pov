@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <complex>
 #include "core/render/placement_binding.h"
+#include "core/render/shading.h"
 #include "tests/scan/column_basis.h"
 
 namespace hs_test::scan_tests {
@@ -1182,7 +1183,8 @@ template <typename Shape, typename Pull, bool SCALED = true> struct Preimage {
         static_cast<float>((4.0 * ratio(5e-3f) - ratio(1e-2f)) / 3.0);
     if (res.dist < SDF::FAR_SENTINEL)
       res.dist *= stretch;
-    res.size *= stretch;
+    if constexpr (!is_solid)
+      res.size *= stretch;
   }
 };
 
@@ -1279,10 +1281,15 @@ inline void test_scan_walkers_pull_back_through_stretching_mobius() {
   ScratchScope scope(scratch_arena_a);
   MeshState mesh;
   build_basis_octahedron(mesh, scratch_arena_a);
+  const auto shade_face_depth = [](const math::Vector &p, Fragment &f) {
+    basis_face_shader(p, f);
+    f.color.color.g = static_cast<uint16_t>(
+        60000.0f * hs::clamp(fragment_edge_dist(f), 0.0f, 1.0f));
+  };
   check(
-      "mesh",
+      "mesh face depth",
       [&](auto &pipeline, Canvas &canvas) {
-        Scan::Mesh::draw<W, H>(pipeline, canvas, mesh, basis_face_shader,
+        Scan::Mesh::draw<W, H>(pipeline, canvas, mesh, shade_face_depth,
                                scratch_arena_b);
       },
       [&](auto &pipeline, Canvas &canvas, auto pull) {
@@ -1296,9 +1303,10 @@ inline void test_scan_walkers_pull_back_through_stretching_mobius() {
                                {indices + offsets[i], counts[i]}, storage,
                                math::LatitudeGeometry(H), H, nullptr, nullptr,
                                2.0f * math::PI_F / W);
-          const auto shader = [i](const math::Vector &p, Fragment &f) {
+          const auto shader = [i, &shade_face_depth](const math::Vector &p,
+                                                     Fragment &f) {
             f.v2 = static_cast<float>(i);
-            basis_face_shader(p, f);
+            shade_face_depth(p, f);
           };
           Scan::rasterize<W, H>(pipeline, canvas, preimage(face, pull), shader);
         }
