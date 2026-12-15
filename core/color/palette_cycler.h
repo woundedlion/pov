@@ -174,12 +174,10 @@ public:
   HS_FLASH_MEMBER void init(Arena &arena, const RosterSpec &spec) {
     const Entry *entry_list = spec.entries.data();
     const int count = static_cast<int>(spec.entries.size());
-    const int dwell_frames = spec.dwell_frames;
-    const int fade_frames = spec.fade_frames;
     HS_CHECK(entry_list != nullptr && count >= 1 && count <= MAX_ENTRIES,
              "PaletteCycler entry count must be in [1, MAX_ENTRIES]");
-    HS_CHECK(dwell_frames >= 0 && fade_frames >= 1,
-             "PaletteCycler dwell must be >= 0 and fade >= 1 frames");
+    reset_timeline(spec.dwell_frames, spec.fade_frames, spec.easing,
+                   spec.paused);
     for (int i = 0; i < count; ++i)
       HS_CHECK(entry_list[i].source != nullptr ||
                    entry_list[i].baked != nullptr,
@@ -193,15 +191,6 @@ public:
     to_slot = nullptr;
     morph = nullptr;
     next_sequence = 0;
-    dwell = dwell_frames;
-    fade = fade_frames;
-    easing = spec.easing;
-    paused = spec.paused;
-    current = 0;
-    frame = 0;
-    fade_active = false;
-    display_dirty = false;
-    sub_frame = 0.0f;
 
     key_morph_mask = 0;
     bool crossfades = false;
@@ -235,15 +224,13 @@ public:
    */
   HS_FLASH_MEMBER void init_generated(Arena &arena, const GeneratedSpec &spec) {
     const NextPaletteFn next_fn = spec.next;
-    const int dwell_frames = spec.dwell_frames;
-    const int fade_frames = spec.fade_frames;
     const int display_interval_frames = spec.display_interval_frames;
     HS_CHECK(next_fn != nullptr,
              "PaletteCycler generated cycle needs a provider");
-    HS_CHECK(dwell_frames >= 0 && fade_frames >= 1,
-             "PaletteCycler dwell must be >= 0 and fade >= 1 frames");
+    reset_timeline(spec.dwell_frames, spec.fade_frames, spec.easing,
+                   spec.paused);
     HS_CHECK(display_interval_frames >= 1 &&
-                 display_interval_frames <= fade_frames &&
+                 display_interval_frames <= spec.fade_frames &&
                  display_interval_frames <= std::numeric_limits<uint8_t>::max(),
              "PaletteCycler display interval must fit its fade and uint8_t");
     display_interval = static_cast<uint8_t>(display_interval_frames);
@@ -252,15 +239,6 @@ public:
     key_morph_mask = 0;
     provider = next_fn;
     provider_context = spec.context;
-    dwell = dwell_frames;
-    fade = fade_frames;
-    easing = spec.easing;
-    paused = spec.paused;
-    current = 0;
-    frame = 0;
-    fade_active = false;
-    display_dirty = false;
-    sub_frame = 0.0f;
     next_sequence = 2;
 
     from_slot = allocate_palette(arena);
@@ -431,6 +409,22 @@ public:
   }
 
 private:
+  HS_FLASH_MEMBER void reset_timeline(int dwell_frames, int fade_frames,
+                                      float (*easing)(float),
+                                      const bool *paused) {
+    HS_CHECK(dwell_frames >= 0 && fade_frames >= 1,
+             "PaletteCycler dwell must be >= 0 and fade >= 1 frames");
+    dwell = dwell_frames;
+    fade = fade_frames;
+    this->easing = easing;
+    this->paused = paused;
+    current = 0;
+    frame = 0;
+    fade_active = false;
+    display_dirty = false;
+    sub_frame = 0.0f;
+  }
+
   __attribute__((always_inline)) inline bool advance_clock(bool update_display,
                                                            float speed) {
     HS_CHECK(std::isfinite(speed) && speed >= 0.0f,
