@@ -172,15 +172,6 @@ class OrderedModulationKernel {
   std::array<Source, SOURCE_CAPACITY> sources;
   std::array<Operation, MAX_ORDERED_MODULATION_LAYERS> ops{};
 
-  static bool identity(const GeneratedPaletteState &state) {
-    return state.mapping.exact ==
-               static_cast<uint8_t>(PaletteMapping::LINEAR) &&
-           state.mapping_frequency == 1.0f && state.mapping_offset == 0.0f &&
-           state.mapping_gap == 0.0f &&
-           state.brightness_envelope == BrightnessEnvelope::NONE &&
-           state.opacity_low == 1.0f && state.opacity_high == 1.0f;
-  }
-
   /** @brief Normalizes a sphere direction, including binary32 values close to unit length. */
   static HS_HOT_INLINE Pattern::SphereDirection
   sample_direction(const math::Vector &v) {
@@ -507,7 +498,7 @@ protected:
       : previous_palette(previous), fraction(t),
         base(t <= 0.0f ? previous : current), same_palette(same),
         blend(t > 0.0f && t < 1.0f), retained(t <= 0.0f),
-        identity_controls(identity(base)),
+        identity_controls(identity_palette_controls(base)),
         same_hue_table(Color::same_hue_table(previous, current)),
         simple_palette(identity_controls &&
                        (!blend || (same && same_hue_table))),

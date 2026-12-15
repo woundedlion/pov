@@ -219,6 +219,18 @@ crossing_transmission(float caster_cov, float caster_alpha, float raw_trans) {
       caster_alpha * caster_alpha * (1.0f - caster_cov) * (1.0f - raw_trans);
   return fmaxf(0.0f, 1.0f - shadow / remain);
 }
+/** @brief Checks for neutral palette mapping, brightness and opacity.
+ * @param state Prepared palette controls.
+ * @return Whether the palette can be sampled directly. */
+HS_HOT_INLINE inline bool
+identity_palette_controls(const GeneratedPaletteState &state) {
+  return state.mapping.exact == static_cast<uint8_t>(PaletteMapping::LINEAR) &&
+         state.mapping_frequency == 1.0f && state.mapping_offset == 0.0f &&
+         state.mapping_gap == 0.0f &&
+         state.brightness_envelope == BrightnessEnvelope::NONE &&
+         state.opacity_low == 1.0f && state.opacity_high == 1.0f;
+}
+
 /** @brief Maps a two- or three-layer field sample into a composited color
  *         carrier.
  * @param sample Layered field sample with positive underlay coverage.
@@ -228,11 +240,7 @@ HS_HOT_FLASH_MEMBER inline ColorSample
 apply_generated_palette_layered(const LayeredFieldSample &sample,
                                 const GeneratedPaletteState &state) {
   const bool equal_top = sample.top_z_blend_q16 < 65535u;
-  if (state.mapping.exact == static_cast<uint8_t>(PaletteMapping::LINEAR) &&
-      state.mapping_frequency == 1.0f && state.mapping_offset == 0.0f &&
-      state.mapping_gap == 0.0f &&
-      state.brightness_envelope == BrightnessEnvelope::NONE &&
-      state.opacity_low == 1.0f && state.opacity_high == 1.0f) {
+  if (identity_palette_controls(state)) {
     Color4 acc(Pixel(0, 0, 0), 0.0f);
     if (sample.coverage > 0.0f) {
       acc = state.palette->get(sample.value);
