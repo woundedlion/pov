@@ -7,6 +7,7 @@
 /** @file sphere_truchet.h
  * @brief Seam-free spherical Truchet arc and over/under weave patterns. */
 
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <type_traits>
@@ -156,89 +157,7 @@ struct SphereTruchet {
     constexpr bool SHADE = !std::is_same_v<Material, KeepValue>;
     const QuadGridSample cell = project_quad_solid_grid(
         coordinate.value(), prepared.table, prepared.cells_per_face);
-    bool crossing = false;
-    bool flip = false;
-    if (prepared.symmetry == SphereTruchetSymmetry::SYMMETRIC) {
-      // Fold cell orbits under quarter turns about the face center.
-      const int n = prepared.cells_per_face;
-      int qx = static_cast<int>(cell.cell_x);
-      int qy = static_cast<int>(cell.cell_y);
-      int rot = 0;
-      if (n > 1) {
-        const float cx =
-            static_cast<float>(qx) - 0.5f * static_cast<float>(n - 1);
-        const float cy =
-            static_cast<float>(qy) - 0.5f * static_cast<float>(n - 1);
-        if (cx >= 0.0f && cy < 0.0f) {
-          rot = 1;
-          const int tx = qx;
-          qx = qy;
-          qy = n - 1 - tx;
-        } else if (cx > 0.0f && cy >= 0.0f) {
-          rot = 2;
-          qx = n - 1 - qx;
-          qy = n - 1 - qy;
-        } else if (cx <= 0.0f && cy > 0.0f) {
-          rot = 3;
-          const int tx = qx;
-          qx = n - 1 - qy;
-          qy = tx;
-        }
-      }
-      const int rx = n - 1 - static_cast<int>(cell.cell_x);
-      const int ry = n - 1 - static_cast<int>(cell.cell_y);
-      const int sx = static_cast<int>(cell.cell_x) < rx
-                         ? static_cast<int>(cell.cell_x)
-                         : rx;
-      const int sy = static_cast<int>(cell.cell_y) < ry
-                         ? static_cast<int>(cell.cell_y)
-                         : ry;
-      const float max_ring = fmaxf(1.0f, 0.5f * static_cast<float>(n - 1));
-      const float border_dist = static_cast<float>(sx < sy ? sx : sy);
-      const float diag_dist = static_cast<float>(sx > sy ? sx - sy : sy - sx);
-
-      const uint32_t cell_key =
-          (static_cast<uint32_t>(qy) << 8u) | static_cast<uint32_t>(qx);
-      const float orient_hash = math::hash01(cell_key, prepared.seed);
-      flip = (orient_hash > 0.5f) != ((rot & 1) != 0);
-
-      if (prepared.weave >= 1.0f) {
-        crossing = true;
-      } else if (prepared.weave > 0.0f) {
-        const float inv_span = 1.0f / (max_ring + 1.0f);
-        const float orbit_tie =
-            (qx > qy ? 0.35f : (qx < qy ? 0.15f : 0.0f)) +
-            0.08f * math::hash01(cell_key ^ 0x27d4eb2du, prepared.seed);
-        float wall_rank = 0.0f;
-        if (prepared.style == SphereTruchetStyle::FRAMED_MEDALLIONS) {
-          const float score =
-              border_dist + 0.45f * diag_dist * inv_span + orbit_tie;
-          wall_rank = (score + 0.15f) / (max_ring + 0.85f);
-        } else if (prepared.style == SphereTruchetStyle::WOVEN_CORE) {
-          const float score = (max_ring - border_dist) +
-                              0.45f * diag_dist * inv_span + orbit_tie;
-          wall_rank = (score + 0.15f) / (max_ring + 0.85f);
-        } else if (prepared.style == SphereTruchetStyle::DIAGONAL_BRAIDS) {
-          const float score =
-              diag_dist + 0.45f * border_dist * inv_span + orbit_tie;
-          wall_rank = (score + 0.15f) / (max_ring + 0.85f);
-        } else {
-          wall_rank =
-              math::hash01(cell_key ^ 0x9e3779b9u, prepared.seed ^ 0x517cc1b7u);
-        }
-        crossing = wall_rank <= prepared.weave;
-      }
-    } else {
-      const uint32_t cell_key = (static_cast<uint32_t>(cell.face) << 16u) |
-                                (static_cast<uint32_t>(cell.cell_y) << 8u) |
-                                static_cast<uint32_t>(cell.cell_x);
-      const float orient_hash = math::hash01(cell_key, prepared.seed);
-      const float weave_hash =
-          math::hash01(cell_key ^ 0x9e3779b9u, prepared.seed ^ 0x517cc1b7u);
-      crossing = weave_hash < prepared.weave;
-      flip = orient_hash > 0.5f;
-    }
-
+    const auto [crossing, flip] = choose_tile(cell, prepared);
     const float fx = flip ? 1.0f - cell.fx : cell.fx;
     const float fy = cell.fy;
     const float inner = prepared.inner;
@@ -366,6 +285,88 @@ struct SphereTruchet {
     const int faces = prepared.table ? prepared.table->quad_count : 6;
     return sqrtf(4.0f * math::PI_F / static_cast<float>(faces)) /
            static_cast<float>(prepared.cells_per_face);
+  }
+
+private:
+  /** @brief Tile connectivity and orientation. */
+  struct Tile {
+    bool crossing; ///< Straight crossing or paired arcs.
+    bool flip;     ///< Reflect the horizontal cell coordinate.
+  };
+
+  /** @param cell Projected face cell.
+   * @param prepared Immutable Truchet controls.
+   * @return Tile connectivity and orientation. */
+  HS_HOT_INLINE static Tile choose_tile(const QuadGridSample &cell,
+                                        const Prepared &prepared) {
+    if (prepared.symmetry == SphereTruchetSymmetry::RANDOM) {
+      const uint32_t cell_key = (static_cast<uint32_t>(cell.face) << 16u) |
+                                (static_cast<uint32_t>(cell.cell_y) << 8u) |
+                                static_cast<uint32_t>(cell.cell_x);
+      const float orient_hash = math::hash01(cell_key, prepared.seed);
+      const float weave_hash =
+          math::hash01(cell_key ^ 0x9e3779b9u, prepared.seed ^ 0x517cc1b7u);
+      return {weave_hash < prepared.weave, orient_hash > 0.5f};
+    }
+
+    // Fold cell orbits under quarter turns about the face center.
+    const int n = prepared.cells_per_face;
+    const int x = cell.cell_x;
+    const int y = cell.cell_y;
+    int qx = x;
+    int qy = y;
+    int rot = 0;
+    if (n > 1) {
+      const float cx = static_cast<float>(x) - 0.5f * static_cast<float>(n - 1);
+      const float cy = static_cast<float>(y) - 0.5f * static_cast<float>(n - 1);
+      if (cx >= 0.0f && cy < 0.0f) {
+        rot = 1;
+        qx = y;
+        qy = n - 1 - x;
+      } else if (cx > 0.0f && cy >= 0.0f) {
+        rot = 2;
+        qx = n - 1 - x;
+        qy = n - 1 - y;
+      } else if (cx <= 0.0f && cy > 0.0f) {
+        rot = 3;
+        qx = n - 1 - y;
+        qy = x;
+      }
+    }
+
+    const uint32_t cell_key =
+        (static_cast<uint32_t>(qy) << 8u) | static_cast<uint32_t>(qx);
+    const float orient_hash = math::hash01(cell_key, prepared.seed);
+    const bool flip = (orient_hash > 0.5f) != ((rot & 1) != 0);
+    if (prepared.weave >= 1.0f)
+      return {true, flip};
+    if (prepared.weave <= 0.0f)
+      return {false, flip};
+    if (prepared.style == SphereTruchetStyle::SEEDED) {
+      const float rank =
+          math::hash01(cell_key ^ 0x9e3779b9u, prepared.seed ^ 0x517cc1b7u);
+      return {rank <= prepared.weave, flip};
+    }
+
+    const int sx = std::min(x, n - 1 - x);
+    const int sy = std::min(y, n - 1 - y);
+    const float max_ring = fmaxf(1.0f, 0.5f * static_cast<float>(n - 1));
+    const float border_dist = static_cast<float>(std::min(sx, sy));
+    const float diag_dist = static_cast<float>(std::abs(sx - sy));
+    const float inv_span = 1.0f / (max_ring + 1.0f);
+    const float orbit_tie =
+        (qx > qy ? 0.35f : (qx < qy ? 0.15f : 0.0f)) +
+        0.08f * math::hash01(cell_key ^ 0x27d4eb2du, prepared.seed);
+    float score;
+    if (prepared.style == SphereTruchetStyle::FRAMED_MEDALLIONS)
+      score = border_dist + 0.45f * diag_dist * inv_span + orbit_tie;
+    else if (prepared.style == SphereTruchetStyle::WOVEN_CORE)
+      score =
+          (max_ring - border_dist) + 0.45f * diag_dist * inv_span + orbit_tie;
+    else
+      score = diag_dist + 0.45f * border_dist * inv_span + orbit_tie;
+    const float rank = (score + 0.15f) / (max_ring + 0.85f);
+    return {rank <= prepared.weave, flip};
   }
 };
 
