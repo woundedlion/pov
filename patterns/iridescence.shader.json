@@ -2489,7 +2489,6 @@
     "edges": [],
     "presets": [
       {
-        "display_name": "Iridescence",
         "preset_id": "iridescence",
         "values": {
           "colorize.brightness-bottom": 0,

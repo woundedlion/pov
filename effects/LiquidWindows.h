@@ -82,7 +82,7 @@ public:
   /// SHA-256 hex of the shader document's parameter descriptor.
   static constexpr std::string_view DESCRIPTOR_DIGEST = "6a9f0b6c6ab962e4ca92626e540eabc29aa9ed2fa2fb43f5282e348076b2205b";
   /// SHA-256 hex of the shader document's preset bank.
-  static constexpr std::string_view PRESET_BANK_DIGEST = "cf4182e6e21cf871c2816a7dc5b61cc1ee37df09ee8efe3a128bc99112fcd5c0";
+  static constexpr std::string_view PRESET_BANK_DIGEST = "fc65a68d530cf9694c426688447e244e27073022cc3848f94f88ed36232a5ee9";
   /// Preset identities, indexed by preset number.
   static constexpr std::array<std::string_view, 1> PRESET_IDS{
       "liquid-windows"

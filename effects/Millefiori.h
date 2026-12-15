@@ -90,7 +90,7 @@ public:
   /// SHA-256 hex of the shader document's parameter descriptor.
   static constexpr std::string_view DESCRIPTOR_DIGEST = "bd2503d74c2f36afded72fd06526191f0ae09381a9dd3e09bad1cb27eca29159";
   /// SHA-256 hex of the shader document's preset bank.
-  static constexpr std::string_view PRESET_BANK_DIGEST = "4a857e3ed4725666c542dd95f0df64a6e56b5a7b6ac199133e90d51f8b92ed18";
+  static constexpr std::string_view PRESET_BANK_DIGEST = "bebd18377c9cd72c9552e285ebb98c0e28f80be96d39d4b80b8d38217fb02767";
   /// Preset identities, indexed by preset number.
   static constexpr std::array<std::string_view, 1> PRESET_IDS{
       "millefiori"

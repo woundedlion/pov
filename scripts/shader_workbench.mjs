@@ -804,11 +804,10 @@ const validatePresetBank = (bank, parameters, pathPolicies, report, guard) => {
   presets.forEach((preset, index) => {
     const path = `$.preset_bank.presets[${index}]`;
     guard(() => {
-      exactKeys(preset, ['preset_id', 'display_name', 'description', 'values'], ['preset_id', 'values'], path);
+      exactKeys(preset, ['preset_id', 'description', 'values'], ['preset_id', 'values'], path);
       id(preset.preset_id, `${path}.preset_id`);
-      for (const field of ['display_name', 'description'])
-        if (preset[field] !== undefined && typeof preset[field] !== 'string')
-          fail('schema', 'INVALID_PRESET_TEXT', `${path}.${field}`, `Expected a string for "${field}".`);
+      if (preset.description !== undefined && typeof preset.description !== 'string')
+        fail('schema', 'INVALID_PRESET_TEXT', `${path}.description`, 'Expected a string for "description".');
       if (presetIds.has(preset.preset_id))
         fail('semantic', 'DUPLICATE_PRESET', `${path}.preset_id`, `Duplicate preset ID "${preset.preset_id}".`);
       presetIds.add(preset.preset_id);
@@ -1141,7 +1140,8 @@ export function canonicalPresetBank(document, descriptor = canonicalDescriptor(d
   return canonicalValue({
     ...bank,
     presets: bank.presets.map((preset) => ({
-      ...preset,
+      preset_id: preset.preset_id,
+      ...(preset.description === undefined ? {} : {description: preset.description}),
       values: Object.fromEntries(Object.entries(preset.values).map(([parameterId, value]) => [
         parameterId,
         validateStoredValue(parameters.get(parameterId), value, `preset.${preset.preset_id}.${parameterId}`),
@@ -1245,6 +1245,12 @@ const isSphericalRibbon = (operator) =>
  * @param {Object} catalog Current operator catalog.
  * @returns {Object} Document with current field declarations. */
 export function migrateLegacyShaderDocument(document, catalog) {
+  const presets = document?.preset_bank?.presets;
+  if (Array.isArray(presets) && presets.some((preset) => typeof preset?.display_name === 'string')) {
+    document = structuredClone(document);
+    for (const preset of document.preset_bank.presets)
+      if (typeof preset?.display_name === 'string') delete preset.display_name;
+  }
   const declarations = document?.descriptor?.parameters;
   if (!Array.isArray(declarations) || !Array.isArray(document?.descriptor?.chain) ||
       !Array.isArray(catalog?.operators)) return document;

@@ -139,7 +139,6 @@
     ],
     "presets": [
       {
-        "display_name": "Calm",
         "preset_id": "calm",
         "values": {
           "project.central-meridian": 6,
@@ -149,7 +148,6 @@
         }
       },
       {
-        "display_name": "Fast",
         "preset_id": "fast",
         "values": {
           "project.central-meridian": 0.20000000298023224,

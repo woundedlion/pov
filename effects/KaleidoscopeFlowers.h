@@ -85,7 +85,7 @@ public:
   /// SHA-256 hex of the shader document's parameter descriptor.
   static constexpr std::string_view DESCRIPTOR_DIGEST = "228f6a28c9cb7697576979f5d1609921a7017c8c9d5e8e513a1080ca02521886";
   /// SHA-256 hex of the shader document's preset bank.
-  static constexpr std::string_view PRESET_BANK_DIGEST = "daa02852162afa1f630f04ca2c91860eda332e13ba27dbb585c047413457c763";
+  static constexpr std::string_view PRESET_BANK_DIGEST = "bb30bdaf6d618dc34ddc0622e9a6463edad68c0a12f4c605caecfffa88e3c63f";
   /// Preset identities, indexed by preset number.
   static constexpr std::array<std::string_view, 3> PRESET_IDS{
       "double-map",

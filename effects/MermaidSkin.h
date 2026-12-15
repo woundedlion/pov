@@ -75,7 +75,7 @@ public:
   /// SHA-256 hex of the shader document's parameter descriptor.
   static constexpr std::string_view DESCRIPTOR_DIGEST = "f63166751f59bb2cb3258b48c3da6c37ecb9f467b8aacd38ef90ab66006b3345";
   /// SHA-256 hex of the shader document's preset bank.
-  static constexpr std::string_view PRESET_BANK_DIGEST = "5e6ae651c1778d1db2c7fcd6ab7de861a71466df1e017c28f6df7aa759c431f3";
+  static constexpr std::string_view PRESET_BANK_DIGEST = "512e2a79b69fa920248bfb5d78b335250a7c0501bda09bf3afe02922ee272f97";
   /// Preset identities, indexed by preset number.
   static constexpr std::array<std::string_view, 1> PRESET_IDS{
       "mermaid-skin"

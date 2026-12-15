@@ -623,7 +623,6 @@
     "edges": [],
     "presets": [
       {
-        "display_name": "Chromatic Lichen",
         "preset_id": "chromatic-lichen",
         "values": {
           "camera.wander": 1,

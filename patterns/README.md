@@ -6,6 +6,10 @@ backend validates the version 2 chain document against the operator catalog
 descriptor, and computes its SHA-256 digest without including preset values or
 display metadata.
 
+A preset uses `preset_id` for identity. Its other fields are `values` and an
+optional `description`. Import drops legacy preset `display_name` strings.
+Stage labels identify parameter paths and must stay unique within a chain.
+
 Validate a document:
 
 ```text

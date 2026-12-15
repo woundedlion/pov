@@ -121,7 +121,6 @@ const effects = [
     "presets": [
       {
         "id": "alien-brain",
-        "name": "Alien Brain",
         "values": {
           "camera.wander": 0.800000011920929,
           "modulation.pattern-scale": 0.6304218769073486,
@@ -139,7 +138,6 @@ const effects = [
       },
       {
         "id": "alien-brain-2",
-        "name": "Alien Brain 2",
         "values": {
           "camera.wander": 0.800000011920929,
           "modulation.pattern-scale": 0.6304218769073486,
@@ -157,7 +155,6 @@ const effects = [
       },
       {
         "id": "alien-brain-3",
-        "name": "Alien Brain 3",
         "values": {
           "camera.wander": 0.800000011920929,
           "modulation.pattern-scale": 0.6304218769073486,
@@ -174,7 +171,6 @@ const effects = [
       },
       {
         "id": "alien-brain-4",
-        "name": "Alien Brain 4",
         "values": {
           "camera.wander": 0.800000011920929,
           "modulation.pattern-scale": 0.6304218769073486,
@@ -283,7 +279,6 @@ const effects = [
     "presets": [
       {
         "id": "folded-grid",
-        "name": "Folded Grid",
         "values": {
           "camera.wander": 1,
           "modulation.pattern-scale": 2.2033438682556152,
@@ -395,7 +390,6 @@ const effects = [
     "presets": [
       {
         "id": "folded-glitch",
-        "name": "Folded Glitch",
         "values": {
           "camera.wander": 1,
           "project.singularity-fade": 1.399999976158142,
@@ -512,7 +506,6 @@ const effects = [
     "presets": [
       {
         "id": "wave-mirror",
-        "name": "Wave Mirror",
         "values": {
           "camera.wander": 1,
           "modulation.modulation-amount": 0.7210000157356262,
@@ -533,7 +526,6 @@ const effects = [
       },
       {
         "id": "cup-hue",
-        "name": "Cup Hue",
         "values": {
           "camera.wander": 1,
           "modulation.pattern-scale": 1.9717968702316284,
@@ -640,7 +632,6 @@ const effects = [
     "presets": [
       {
         "id": "affine-contour",
-        "name": "Affine Contour",
         "values": {
           "camera.wander": 1,
           "modulation.pattern-scale": 0.8300312757492065,
@@ -762,7 +753,6 @@ const effects = [
     "presets": [
       {
         "id": "vector-mirror",
-        "name": "Vector Mirror",
         "values": {
           "camera.wander": 1,
           "modulation.modulation-amount": 0.9,
@@ -860,7 +850,6 @@ const effects = [
     "presets": [
       {
         "id": "hex-twin-wave",
-        "name": "Hex Twin Wave",
         "values": {
           "camera.wander": 1,
           "modulation.pattern-scale": 1.472156286239624,
@@ -880,7 +869,6 @@ const effects = [
       },
       {
         "id": "hex-twin-wave-alt",
-        "name": "Hex Twin Wave Alt",
         "values": {
           "camera.wander": 1,
           "modulation.pattern-scale": 1.472156286239624,
@@ -992,7 +980,6 @@ const effects = [
     "presets": [
       {
         "id": "double-map",
-        "name": "Double Map",
         "values": {
           "camera.wander": 1,
           "modulation.pattern-scale": 1.472156286239624,
@@ -1014,7 +1001,6 @@ const effects = [
       },
       {
         "id": "open-grid",
-        "name": "Open Grid",
         "values": {
           "camera.wander": 1,
           "modulation.pattern-scale": 1.472156286239624,
@@ -1035,7 +1021,6 @@ const effects = [
       },
       {
         "id": "fine-grid",
-        "name": "Fine Grid",
         "values": {
           "camera.wander": 1,
           "modulation.pattern-scale": 1.472156286239624,
@@ -1144,7 +1129,6 @@ const effects = [
     "presets": [
       {
         "id": "mirrored-grid",
-        "name": "Mirrored Grid",
         "values": {
           "camera.wander": 1,
           "displacement.modulation-amount": 2.0480000972747803,
@@ -1247,7 +1231,6 @@ const effects = [
     "presets": [
       {
         "id": "mobius-grid",
-        "name": "Mobius Grid",
         "values": {
           "camera.wander": 1,
           "displacement.modulation-amount": 0.31200000643730164,
@@ -1268,7 +1251,6 @@ const effects = [
       },
       {
         "id": "mobius-grid-2",
-        "name": "Mobius Grid 2",
         "values": {
           "camera.wander": 1,
           "displacement.modulation-amount": 0.31200000643730164,
@@ -1310,7 +1292,6 @@ const documentFor = (spec, catalog, sourceMorph) => {
   });
   const presets = spec.presets.map((preset) => ({
     preset_id: preset.id,
-    display_name: preset.name,
     values: { ...spec.values, ...preset.values },
   }));
   return {

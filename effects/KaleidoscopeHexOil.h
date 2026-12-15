@@ -94,7 +94,7 @@ public:
   /// SHA-256 hex of the shader document's parameter descriptor.
   static constexpr std::string_view DESCRIPTOR_DIGEST = "af6ad7fdc49a08561728028cbdc799a96ac83082d17f25cfdce2f6f4cbb163d6";
   /// SHA-256 hex of the shader document's preset bank.
-  static constexpr std::string_view PRESET_BANK_DIGEST = "4a622ff214af83b36e7de5563b97070829b869681eb520f12b1fbc05888072d3";
+  static constexpr std::string_view PRESET_BANK_DIGEST = "38fa4fb9513c111805b2f44d658ec4cc40d3c656e80a16a0b85f2e1977ba0c0c";
   /// Preset identities, indexed by preset number.
   static constexpr std::array<std::string_view, 2> PRESET_IDS{
       "kaleidoscope-hex-oil",

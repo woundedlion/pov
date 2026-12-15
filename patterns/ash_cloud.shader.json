@@ -1467,7 +1467,6 @@
     "edges": [],
     "presets": [
       {
-        "display_name": "Ash Cloud",
         "preset_id": "ash-cloud",
         "values": {
           "camera.spin-speed": 0.019750000908970833,

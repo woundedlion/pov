@@ -80,7 +80,7 @@ public:
   /// SHA-256 hex of the shader document's parameter descriptor.
   static constexpr std::string_view DESCRIPTOR_DIGEST = "774e7dfd36d494e9f93721fc336e74fd6dc69314f31e25bf9175680824eb4483";
   /// SHA-256 hex of the shader document's preset bank.
-  static constexpr std::string_view PRESET_BANK_DIGEST = "b6cc3e0be03fe648ce29a8ef1f157d023889f251545012e1924873742caf2210";
+  static constexpr std::string_view PRESET_BANK_DIGEST = "a4ffda838ada7384b4d7a1c10bb0d910ad6afdb379744f03963dc79c0d7f554d";
   /// Preset identities, indexed by preset number.
   static constexpr std::array<std::string_view, 1> PRESET_IDS{
       "chromatic-lichen"

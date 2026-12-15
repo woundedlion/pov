@@ -1457,7 +1457,6 @@
     "edges": [],
     "presets": [
       {
-        "display_name": "Millefiori",
         "preset_id": "millefiori",
         "values": {
           "camera.wander": 1,

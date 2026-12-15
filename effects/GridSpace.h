@@ -80,7 +80,7 @@ public:
   /// SHA-256 hex of the shader document's parameter descriptor.
   static constexpr std::string_view DESCRIPTOR_DIGEST = "5b0022ccc11b298114a007bf8e1bb23a91b37285648e41a32f8de1ac269395c7";
   /// SHA-256 hex of the shader document's preset bank.
-  static constexpr std::string_view PRESET_BANK_DIGEST = "7a7d55aed9dc70847d8226ab715a05a8a4a8e584187dac37c2f7bd6e2ef0b87e";
+  static constexpr std::string_view PRESET_BANK_DIGEST = "683e5db078a487937fb78f36aade932e08b3ce3c96c245cd0a964dbde59795b8";
   /// Preset identities, indexed by preset number.
   static constexpr std::array<std::string_view, 1> PRESET_IDS{
       "affine-contour"

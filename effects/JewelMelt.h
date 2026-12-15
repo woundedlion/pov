@@ -82,7 +82,7 @@ public:
   /// SHA-256 hex of the shader document's parameter descriptor.
   static constexpr std::string_view DESCRIPTOR_DIGEST = "7fce554cc9b3ef06ecb6ae78112fe7245b135c30cc71d4230a7e8a5942b5e246";
   /// SHA-256 hex of the shader document's preset bank.
-  static constexpr std::string_view PRESET_BANK_DIGEST = "8c4def865c0cf30c998bf17fcc08bac0c855be9cdf1600cc8d3d140cb3828436";
+  static constexpr std::string_view PRESET_BANK_DIGEST = "eecaaf00fda9511f5a01df0788c2ccb98c788fdc8f6c58fd0bbab8ac01911d87";
   /// Preset identities, indexed by preset number.
   static constexpr std::array<std::string_view, 1> PRESET_IDS{
       "jewel-melt"

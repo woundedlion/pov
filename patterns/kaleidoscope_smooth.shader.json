@@ -812,7 +812,6 @@
     ],
     "presets": [
       {
-        "display_name": "Coupled Grid",
         "preset_id": "coupled-grid",
         "values": {
           "affine.lattice-period": 1,
@@ -862,7 +861,6 @@
         }
       },
       {
-        "display_name": "Direct Grid",
         "preset_id": "direct-grid",
         "values": {
           "affine.lattice-period": 1,
@@ -912,7 +910,6 @@
         }
       },
       {
-        "display_name": "Double Map",
         "preset_id": "double-map",
         "values": {
           "affine.lattice-period": 1,
@@ -962,7 +959,6 @@
         }
       },
       {
-        "display_name": "Stretched Grid",
         "preset_id": "stretched-grid",
         "values": {
           "affine.lattice-period": 1,

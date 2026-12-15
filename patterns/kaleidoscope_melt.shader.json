@@ -680,7 +680,6 @@
     "edges": [],
     "presets": [
       {
-        "display_name": "Kaleidoscope Melt",
         "preset_id": "kaleidoscope-melt",
         "values": {
           "camera.wander": 1,

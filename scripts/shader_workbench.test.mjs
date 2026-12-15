@@ -884,19 +884,29 @@ test('chain carrier legality distinguishes order from mismatch', () => {
   assert.ok(codes.has('CARRIER_MISMATCH'));
 });
 
-test('a preset display name and description must be strings when present', () => {
-  for (const field of ['display_name', 'description']) {
-    const document = example();
-    document.preset_bank.presets[0][field] = 7;
-    const codes = validate(document).map((diagnostic) => diagnostic.code);
-    assert.ok(codes.includes('INVALID_PRESET_TEXT'),
-      `a non-string ${field} must be reported, not rendered as one`);
-    assert.equal(compile(document).status, 'INVALID');
-  }
-  const optional = example();
-  delete optional.preset_bank.presets[0].display_name;
-  delete optional.preset_bank.presets[0].description;
-  assert.equal(compile(optional).status, 'VALID', 'both fields stay optional');
+test('legacy preset names disappear on import and export without changing preset identity', () => {
+  const document = example();
+  const baseline = compile(document);
+  const preset = document.preset_bank.presets[0];
+  preset.display_name = 'Legacy';
+  assert.ok(validate(document).some(({code, path}) =>
+    code === 'UNKNOWN_FIELD' && path === '$.preset_bank.presets[0].display_name'));
+  const imported = compile(document);
+  assert.equal(imported.status, 'VALID');
+  assert.deepEqual(imported.document, example());
+  assert.equal(imported.preset_bank_digest, baseline.preset_bank_digest);
+  assert.equal(exportShaderDocumentJson(document), exportShaderDocumentJson(example()));
+  assert.equal(preset.display_name, 'Legacy');
+  preset.display_name = 7;
+  assert.equal(compile(document).status, 'INVALID');
+});
+
+test('a preset description must be a string when present', () => {
+  const document = example();
+  document.preset_bank.presets[0].description = 7;
+  assert.ok(validate(document).some(({code}) => code === 'INVALID_PRESET_TEXT'));
+  delete document.preset_bank.presets[0].description;
+  assert.equal(compile(document).status, 'VALID');
 });
 
 test('the descriptor digest survives reordering but not a label rename', () => {

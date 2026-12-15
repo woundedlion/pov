@@ -85,7 +85,7 @@ public:
   /// SHA-256 hex of the shader document's parameter descriptor.
   static constexpr std::string_view DESCRIPTOR_DIGEST = "400f0c41790c1fbeaeaf64a28926a651540f6895a3de6db6d0cc7f8f3bc8148e";
   /// SHA-256 hex of the shader document's preset bank.
-  static constexpr std::string_view PRESET_BANK_DIGEST = "4e9b5835e8c4187fd7ee8b4c4b7f6696fa6a82513ff0911490deadf3993dee0a";
+  static constexpr std::string_view PRESET_BANK_DIGEST = "8a9bd563b2ad6a5ad6659e85ad6fa6f266081a32ddee224085934a0cfe08b124";
   /// Preset identities, indexed by preset number.
   static constexpr std::array<std::string_view, 2> PRESET_IDS{
       "wave-mirror",

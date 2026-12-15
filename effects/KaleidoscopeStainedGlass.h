@@ -91,7 +91,7 @@ public:
   /// SHA-256 hex of the shader document's parameter descriptor.
   static constexpr std::string_view DESCRIPTOR_DIGEST = "cfe60778e66d97fa96adca4950b4ec919281ba13172d216f1349c94ca1221587";
   /// SHA-256 hex of the shader document's preset bank.
-  static constexpr std::string_view PRESET_BANK_DIGEST = "d1828a21ad71ce7328f4ade7669274c950bd66ca43941933cc64633053cc0458";
+  static constexpr std::string_view PRESET_BANK_DIGEST = "79cb13541a6dc210fe1f1eb84fee27d98fdbcb5e812031d2fecc3593d2218331";
   /// Preset identities, indexed by preset number.
   static constexpr std::array<std::string_view, 1> PRESET_IDS{
       "vector-mirror"

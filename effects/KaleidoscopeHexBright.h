@@ -81,7 +81,7 @@ public:
   /// SHA-256 hex of the shader document's parameter descriptor.
   static constexpr std::string_view DESCRIPTOR_DIGEST = "28bb05742fb4cbbadd0dca0ea05102d399ff7b078afa79fc43abfe4714fd8e49";
   /// SHA-256 hex of the shader document's preset bank.
-  static constexpr std::string_view PRESET_BANK_DIGEST = "fecfe5301e98b333b72ab2b9d88c664f181df3fe198b9b0f52763c5fe80784ce";
+  static constexpr std::string_view PRESET_BANK_DIGEST = "c5d0d016139260dc9c0a7a1e2fcda139936ca9d24b49bf69b43b5a067459995e";
   /// Preset identities, indexed by preset number.
   static constexpr std::array<std::string_view, 2> PRESET_IDS{
       "hex-twin-wave",

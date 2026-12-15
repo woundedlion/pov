@@ -715,7 +715,6 @@
     "edges": [],
     "presets": [
       {
-        "display_name": "Grid Worms",
         "preset_id": "grid-worms",
         "values": {
           "camera.wander": 1,

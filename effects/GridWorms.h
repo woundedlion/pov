@@ -74,7 +74,7 @@ public:
   /// SHA-256 hex of the shader document's parameter descriptor.
   static constexpr std::string_view DESCRIPTOR_DIGEST = "00f76d19ab50d21ff12a64e9e26eb681748c5533e75c594da2e76a867c34831e";
   /// SHA-256 hex of the shader document's preset bank.
-  static constexpr std::string_view PRESET_BANK_DIGEST = "8a1bb10bf172baf8d666885f61bbaa8e251cc78202976ca01c3aa8bdc3495273";
+  static constexpr std::string_view PRESET_BANK_DIGEST = "7d3c45debfee5e9206f371b3fe20c9b7b31cb46a938d0dac1c08a3780172ea1e";
   /// Preset identities, indexed by preset number.
   static constexpr std::array<std::string_view, 1> PRESET_IDS{
       "grid-worms"

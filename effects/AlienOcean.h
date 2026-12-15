@@ -83,7 +83,7 @@ public:
   /// SHA-256 hex of the shader document's parameter descriptor.
   static constexpr std::string_view DESCRIPTOR_DIGEST = "aa87dd49eb678e52fa5343d413684e28de17f22230f4d58c7e42885bbd3a2030";
   /// SHA-256 hex of the shader document's preset bank.
-  static constexpr std::string_view PRESET_BANK_DIGEST = "bbfd3be22126cabb54f27d11a05046e1d18f4b5f4809b3b23b46ee3c666d53fd";
+  static constexpr std::string_view PRESET_BANK_DIGEST = "2963e2915be148500b620efd42d6e7a1178af7a38bb7a52bba365f85ce66fb23";
   /// Preset identities, indexed by preset number.
   static constexpr std::array<std::string_view, 1> PRESET_IDS{
       "folded-grid"

@@ -63,7 +63,7 @@ public:
   /// SHA-256 hex of the shader document's parameter descriptor.
   static constexpr std::string_view DESCRIPTOR_DIGEST = "e12417afda73488ba94c326f383744a1030f1c68075ce36c5ae048558fa72466";
   /// SHA-256 hex of the shader document's preset bank.
-  static constexpr std::string_view PRESET_BANK_DIGEST = "fc1eed3db9c1d581452dbe01ba46031c40edf923ac03872ee1d2d2c5186ef887";
+  static constexpr std::string_view PRESET_BANK_DIGEST = "5c91fadc3576af67e7a2c808a966cd5685c212ae2e90b3a9e9420ac5feeb77a5";
   /// Preset identities, indexed by preset number.
   static constexpr std::array<std::string_view, 6> PRESET_IDS{
       "icosa-gothic",

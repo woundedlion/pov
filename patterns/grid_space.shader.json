@@ -742,7 +742,6 @@
     "edges": [],
     "presets": [
       {
-        "display_name": "Affine Contour",
         "preset_id": "affine-contour",
         "values": {
           "camera.wander": 1,

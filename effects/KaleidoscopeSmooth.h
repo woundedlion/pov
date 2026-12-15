@@ -107,7 +107,7 @@ public:
   /// SHA-256 hex of the shader document's parameter descriptor.
   static constexpr std::string_view DESCRIPTOR_DIGEST = "c39d305e2071949ac61e583b854336bea065993d09732dedff1a6b9467bd83f3";
   /// SHA-256 hex of the shader document's preset bank.
-  static constexpr std::string_view PRESET_BANK_DIGEST = "b93b4b4b80d46fd5e67d35e842671b223bbc76a03c8ca14fa32c1ad02f7ce5a4";
+  static constexpr std::string_view PRESET_BANK_DIGEST = "7fca138d0d1a5179e61501c3b7418ac311156ffa07c9c357923a2c373b41ba74";
   /// Preset identities, indexed by preset number.
   static constexpr std::array<std::string_view, 4> PRESET_IDS{
       "coupled-grid",

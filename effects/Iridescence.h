@@ -76,7 +76,7 @@ public:
   /// SHA-256 hex of the shader document's parameter descriptor.
   static constexpr std::string_view DESCRIPTOR_DIGEST = "f8e4fcdc4729c2d6410912827c9d1d6763516e91ecc394f8b3052ad96ef1f343";
   /// SHA-256 hex of the shader document's preset bank.
-  static constexpr std::string_view PRESET_BANK_DIGEST = "9775be782118aa161753da4555e78adf1f9c8d9a47b5b63046a7f9b62a68c99c";
+  static constexpr std::string_view PRESET_BANK_DIGEST = "65917a8e99f81882cdfcc148799fec0c163c2b33635b44270ca5a8e2d1d7bf40";
   /// Preset identities, indexed by preset number.
   static constexpr std::array<std::string_view, 1> PRESET_IDS{
       "iridescence"

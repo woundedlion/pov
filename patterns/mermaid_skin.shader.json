@@ -601,7 +601,6 @@
     "edges": [],
     "presets": [
       {
-        "display_name": "Mermaid Skin",
         "preset_id": "mermaid-skin",
         "values": {
           "camera.wander": 1,

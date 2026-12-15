@@ -775,7 +775,6 @@
     "edges": [],
     "presets": [
       {
-        "display_name": "Folded Glitch",
         "preset_id": "folded-glitch",
         "values": {
           "affine.lattice-period": 1,

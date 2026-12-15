@@ -2156,7 +2156,6 @@
     "edges": [],
     "presets": [
       {
-        "display_name": "Grid Warp",
         "preset_id": "grid-warp",
         "values": {
           "camera.spin-speed": 0,

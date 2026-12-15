@@ -638,7 +638,6 @@
     ],
     "presets": [
       {
-        "display_name": "Hex Twin Wave",
         "preset_id": "hex-twin-wave",
         "values": {
           "camera.wander": 1,
@@ -678,7 +677,6 @@
         }
       },
       {
-        "display_name": "Hex Twin Wave Alt",
         "preset_id": "hex-twin-wave-alt",
         "values": {
           "camera.wander": 1,

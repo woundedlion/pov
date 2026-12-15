@@ -726,7 +726,6 @@
     "edges": [],
     "presets": [
       {
-        "display_name": "Mirrored Grid",
         "preset_id": "mirrored-grid",
         "values": {
           "affine.lattice-period": 1,

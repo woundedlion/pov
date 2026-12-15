@@ -81,7 +81,7 @@ public:
   /// SHA-256 hex of the shader document's parameter descriptor.
   static constexpr std::string_view DESCRIPTOR_DIGEST = "fbd7c0b58d6c3e75029a087483d079adb43344fb25cac8c395bc6ca798281e6d";
   /// SHA-256 hex of the shader document's preset bank.
-  static constexpr std::string_view PRESET_BANK_DIGEST = "a9038a15b39de4abe4a0cb466fbb26593801ef7a2a59ea3c40eb5d427e820751";
+  static constexpr std::string_view PRESET_BANK_DIGEST = "a063e68353884decad8a4fb3e50b3013ed04d96fbc323f33df3278fa38370dd7";
   /// Preset identities, indexed by preset number.
   static constexpr std::array<std::string_view, 1> PRESET_IDS{
       "mirrored-grid"

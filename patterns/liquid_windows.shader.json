@@ -1531,7 +1531,6 @@
     "edges": [],
     "presets": [
       {
-        "display_name": "Liquid Windows",
         "preset_id": "liquid-windows",
         "values": {
           "colorize.brightness-envelope": "none",

@@ -897,7 +897,6 @@
     "edges": [],
     "presets": [
       {
-        "display_name": "Vector Mirror",
         "preset_id": "vector-mirror",
         "values": {
           "affine.lattice-period": 1,

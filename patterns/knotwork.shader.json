@@ -1222,7 +1222,6 @@
     ],
     "presets": [
       {
-        "display_name": "Dodecahedron Baroque",
         "preset_id": "dodeca-baroque",
         "values": {
           "colorize.brightness-bottom": 0,
@@ -1285,7 +1284,6 @@
         }
       },
       {
-        "display_name": "Dodecahedron Gothic",
         "preset_id": "dodeca-gothic",
         "values": {
           "colorize.brightness-bottom": 0,
@@ -1348,7 +1346,6 @@
         }
       },
       {
-        "display_name": "Icosahedron Gothic",
         "preset_id": "icosa-gothic",
         "values": {
           "colorize.brightness-bottom": 0,
@@ -1411,7 +1408,6 @@
         }
       },
       {
-        "display_name": "Icosidodecahedron Gothic",
         "preset_id": "icosidodec-gothic",
         "values": {
           "colorize.brightness-bottom": 0,
@@ -1474,7 +1470,6 @@
         }
       },
       {
-        "display_name": "Truncated Octahedron Girih",
         "preset_id": "truncoct-girih",
         "values": {
           "colorize.brightness-bottom": 0,
@@ -1537,7 +1532,6 @@
         }
       },
       {
-        "display_name": "Truncated Octahedron Islamic",
         "preset_id": "truncoct-islamic",
         "values": {
           "colorize.brightness-bottom": 0,

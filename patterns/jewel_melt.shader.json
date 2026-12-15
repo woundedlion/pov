@@ -697,7 +697,6 @@
     "edges": [],
     "presets": [
       {
-        "display_name": "Jewel Melt",
         "preset_id": "jewel-melt",
         "values": {
           "camera.wander": 1,

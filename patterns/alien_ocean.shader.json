@@ -799,7 +799,6 @@
     "edges": [],
     "presets": [
       {
-        "display_name": "Folded Grid",
         "preset_id": "folded-grid",
         "values": {
           "affine.lattice-period": 1,

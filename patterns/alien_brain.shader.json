@@ -776,7 +776,6 @@
     ],
     "presets": [
       {
-        "display_name": "Alien Brain",
         "preset_id": "alien-brain",
         "values": {
           "affine.lattice-period": 1,
@@ -824,7 +823,6 @@
         }
       },
       {
-        "display_name": "Alien Brain 2",
         "preset_id": "alien-brain-2",
         "values": {
           "affine.lattice-period": 1,
@@ -872,7 +870,6 @@
         }
       },
       {
-        "display_name": "Alien Brain 3",
         "preset_id": "alien-brain-3",
         "values": {
           "affine.lattice-period": 1,
@@ -920,7 +917,6 @@
         }
       },
       {
-        "display_name": "Alien Brain 4",
         "preset_id": "alien-brain-4",
         "values": {
           "affine.lattice-period": 1,

@@ -76,7 +76,7 @@ public:
   /// SHA-256 hex of the shader document's parameter descriptor.
   static constexpr std::string_view DESCRIPTOR_DIGEST = "576c08cb54233043c735a428df08f6f395d27abbb2891fe135703ccbcf2f5814";
   /// SHA-256 hex of the shader document's preset bank.
-  static constexpr std::string_view PRESET_BANK_DIGEST = "f3300511d875be224bd49886c699416faf11c696fa31d9ce8a6dc5d743c6e25e";
+  static constexpr std::string_view PRESET_BANK_DIGEST = "842c3e47d66c1b20eb9d308489d942424639ac13fb499eb0c5fc1d3313cbe88f";
   /// Preset identities, indexed by preset number.
   static constexpr std::array<std::string_view, 1> PRESET_IDS{
       "grid-warp"

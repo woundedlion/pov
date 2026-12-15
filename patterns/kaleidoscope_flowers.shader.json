@@ -837,7 +837,6 @@
     ],
     "presets": [
       {
-        "display_name": "Double Map",
         "preset_id": "double-map",
         "values": {
           "affine.lattice-period": 1,
@@ -889,7 +888,6 @@
         }
       },
       {
-        "display_name": "Fine Grid",
         "preset_id": "fine-grid",
         "values": {
           "affine.lattice-period": 1,
@@ -941,7 +939,6 @@
         }
       },
       {
-        "display_name": "Open Grid",
         "preset_id": "open-grid",
         "values": {
           "affine.lattice-period": 1,

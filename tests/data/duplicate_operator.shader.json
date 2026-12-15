@@ -105,7 +105,6 @@
     ],
     "presets": [
       {
-        "display_name": "Calm",
         "preset_id": "calm",
         "values": {
           "camera.spin-speed": 0.009999999776482582,
@@ -113,7 +112,6 @@
         }
       },
       {
-        "display_name": "Fast",
         "preset_id": "fast",
         "values": {
           "camera.spin-speed": 0.03999999910593033,

@@ -108,7 +108,7 @@ public:
   /// SHA-256 hex of the shader document's parameter descriptor.
   static constexpr std::string_view DESCRIPTOR_DIGEST = "714d35cee82a896755a960c0615905a80809cfc25dd369c82a13ffed4d2ec65f";
   /// SHA-256 hex of the shader document's preset bank.
-  static constexpr std::string_view PRESET_BANK_DIGEST = "303e5c05d81f78193cf0a66ad45fc1945b12722ca64cc0bba90e9a2588da60b2";
+  static constexpr std::string_view PRESET_BANK_DIGEST = "22c6ce84ad3556f6aab924c79bebe7e27b6ac3e19b314bab4648e69152ac0330";
   /// Preset identities, indexed by preset number.
   static constexpr std::array<std::string_view, 1> PRESET_IDS{
       "ash-cloud"

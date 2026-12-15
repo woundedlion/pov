@@ -79,7 +79,7 @@ public:
   /// SHA-256 hex of the shader document's parameter descriptor.
   static constexpr std::string_view DESCRIPTOR_DIGEST = "9b6d1f9a947da5442589df835c0e34bf042e9efdd913e577a2364b68fb447dd5";
   /// SHA-256 hex of the shader document's preset bank.
-  static constexpr std::string_view PRESET_BANK_DIGEST = "6d334df29c4942c995486e95c11a1ecea007e2fb6efc2c6c0d15602e148cde6e";
+  static constexpr std::string_view PRESET_BANK_DIGEST = "b024e865861ac012a128c205d1f5a04fb7112967a251b2c688ad25d03bde8726";
   /// Preset identities, indexed by preset number.
   static constexpr std::array<std::string_view, 2> PRESET_IDS{
       "mobius-grid",

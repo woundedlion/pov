@@ -70,7 +70,7 @@ public:
   /// SHA-256 hex of the shader document's parameter descriptor.
   static constexpr std::string_view DESCRIPTOR_DIGEST = "9273ad519a454997c9f607f972e1b5e45f75b92575053d3eb6c468a13a9d6fac";
   /// SHA-256 hex of the shader document's preset bank.
-  static constexpr std::string_view PRESET_BANK_DIGEST = "fd1d1c6e7db5117e626f2667c6d5e5723c25229e75fd46258d36b3a534140e8c";
+  static constexpr std::string_view PRESET_BANK_DIGEST = "a9c12b286651236b268e831952299451fd51a015b4e200b1da4c540388d9b7b6";
   /// Preset identities, indexed by preset number.
   static constexpr std::array<std::string_view, 2> PRESET_IDS{
       "jade-weave",

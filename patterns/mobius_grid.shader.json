@@ -722,7 +722,6 @@
     ],
     "presets": [
       {
-        "display_name": "Mobius Grid",
         "preset_id": "mobius-grid",
         "values": {
           "camera.wander": 1,
@@ -768,7 +767,6 @@
         }
       },
       {
-        "display_name": "Mobius Grid 2",
         "preset_id": "mobius-grid-2",
         "values": {
           "camera.wander": 1,

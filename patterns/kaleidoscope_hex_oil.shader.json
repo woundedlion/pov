@@ -740,7 +740,6 @@
     ],
     "presets": [
       {
-        "display_name": "Kaleidoscope Hex Oil",
         "preset_id": "kaleidoscope-hex-oil",
         "values": {
           "affine.lattice-period": 1,
@@ -786,7 +785,6 @@
         }
       },
       {
-        "display_name": "Kaleidoscope Hex Oil 2",
         "preset_id": "kaleidoscope-hex-oil-2",
         "values": {
           "affine.lattice-period": 1,

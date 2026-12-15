@@ -84,7 +84,7 @@ public:
   /// SHA-256 hex of the shader document's parameter descriptor.
   static constexpr std::string_view DESCRIPTOR_DIGEST = "bb0db680015f0f415beee9fdab5fa0a96d7bd52e33341d8bf8e270e688edc483";
   /// SHA-256 hex of the shader document's preset bank.
-  static constexpr std::string_view PRESET_BANK_DIGEST = "add6a794ad2c364eb058cbb38669b8988d1e1a4f52935ce833750a6b0e378573";
+  static constexpr std::string_view PRESET_BANK_DIGEST = "ee1e1f9bd5a6e2cd50b30edba966c46cb1b96f82ed28c0792c697ede9bdf1a01";
   /// Preset identities, indexed by preset number.
   static constexpr std::array<std::string_view, 1> PRESET_IDS{
       "involution"

@@ -2032,7 +2032,6 @@
     ],
     "presets": [
       {
-        "display_name": "Ember Lattice",
         "preset_id": "ember-lattice",
         "values": {
           "colorize.brightness-bottom": 0,
@@ -2156,7 +2155,6 @@
         }
       },
       {
-        "display_name": "Jade Weave",
         "preset_id": "jade-weave",
         "values": {
           "colorize.brightness-bottom": 0,

@@ -82,7 +82,7 @@ public:
   /// SHA-256 hex of the shader document's parameter descriptor.
   static constexpr std::string_view DESCRIPTOR_DIGEST = "c75a8aa3a0877f456dd39c04644ed50e5e64f0bb5a9441471595c43592151353";
   /// SHA-256 hex of the shader document's preset bank.
-  static constexpr std::string_view PRESET_BANK_DIGEST = "7ac5b0d5bbe831edbb2f297da87d52cae024cd8f1b83957a5ebc34d928017ae8";
+  static constexpr std::string_view PRESET_BANK_DIGEST = "25985b2022b104c5f5077065fa410e4cc735d69f703f76ac297dc1cae88e643c";
   /// Preset identities, indexed by preset number.
   static constexpr std::array<std::string_view, 4> PRESET_IDS{
       "alien-brain",

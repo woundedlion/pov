@@ -80,7 +80,7 @@ public:
   /// SHA-256 hex of the shader document's parameter descriptor.
   static constexpr std::string_view DESCRIPTOR_DIGEST = "f5b85734e6bc439376a7233f2c851738bcdbb88569dfd22d1d981c98d18c40ec";
   /// SHA-256 hex of the shader document's preset bank.
-  static constexpr std::string_view PRESET_BANK_DIGEST = "5a6ad357e4b5101f413c46824b3b8d7c078903aa6a46624f47d1c96d0b29c198";
+  static constexpr std::string_view PRESET_BANK_DIGEST = "dc85345f56fdf7ee21e71b2a6b00b5a1131bfc357beb15f44ca6fa88900b5695";
   /// Preset identities, indexed by preset number.
   static constexpr std::array<std::string_view, 1> PRESET_IDS{
       "folded-glitch"

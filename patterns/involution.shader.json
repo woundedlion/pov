@@ -1444,7 +1444,6 @@
     "edges": [],
     "presets": [
       {
-        "display_name": "Involution",
         "preset_id": "involution",
         "values": {
           "camera.wander": 1,

@@ -866,7 +866,6 @@
     ],
     "presets": [
       {
-        "display_name": "Cup Hue",
         "preset_id": "cup-hue",
         "values": {
           "affine.lattice-period": 1,
@@ -920,7 +919,6 @@
         }
       },
       {
-        "display_name": "Wave Mirror",
         "preset_id": "wave-mirror",
         "values": {
           "affine.lattice-period": 1,
