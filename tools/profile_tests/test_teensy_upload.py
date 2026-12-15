@@ -194,10 +194,14 @@ class UploadTests(unittest.TestCase):
             "location": location, "capabilities": ["unique", "upload", "reset", "rtc"],
             "interfaces": [["HalfKay", "\\\\.\\HID#VID_16C0&PID_0478"]]}])
 
-    def fail_first_upload(self, listing_after_failure):
+    def fail_first_upload(self, listing_after_failure, failed_polls=0):
         uploads = []
 
         def respond(command, **options):
+            nonlocal failed_polls
+            if uploads and command[1] == "list" and failed_polls:
+                failed_polls -= 1
+                return subprocess.CompletedProcess(command, 1, "", "listing failed")
             if command[1] == "upload":
                 uploads.append(command)
                 if len(uploads) == 1:
@@ -215,6 +219,20 @@ class UploadTests(unittest.TestCase):
         self.assertEqual(len(uploads), 2)
         self.assertEqual(uploads[0], uploads[1])
         self.assertIn("6362390-Teensy@usb-2-9", uploads[1])
+
+    def test_halfkay_recovery_retries_a_failed_listing(self):
+        uploads = self.fail_first_upload(self.halfkay_listing(), failed_polls=1)
+        with mock.patch.object(upload.time, "sleep"):
+            self.invoke()
+        self.assertEqual(len(uploads), 2)
+
+    def test_failed_recovery_listings_preserve_the_upload_error(self):
+        uploads = self.fail_first_upload(self.halfkay_listing(), failed_polls=10)
+        with mock.patch.object(upload.time, "monotonic", side_effect=itertools.count()), \
+                mock.patch.object(upload.time, "sleep"):
+            with self.assertRaisesRegex(upload.UploadError, "SetCommState"):
+                self.invoke(recover_seconds=2)
+        self.assertEqual(len(uploads), 1)
 
     def test_failed_upload_never_retries_a_different_or_running_board(self):
         for listing in (self.halfkay_listing(tag="6362410-Teensy"),

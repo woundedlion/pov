@@ -181,9 +181,13 @@ def upload(firmware: Path, port: str, directory: Path, token: str,
         deadline = time.monotonic() + recover_seconds
         while True:
             verify_lock(directory, token, port)
-            listing = run_tool([str(tool), "list", "--verbose", "--output", "json"], 10)
-            if halfkay_board(listing, tag):
-                break
+            try:
+                listing = run_tool([str(tool), "list", "--verbose", "--output", "json"], 10)
+            except UploadError:
+                pass
+            else:
+                if halfkay_board(listing, tag):
+                    break
             if time.monotonic() >= deadline:
                 raise failure
             time.sleep(min(1, max(0, deadline - time.monotonic())))
