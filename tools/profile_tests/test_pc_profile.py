@@ -234,11 +234,11 @@ class Attribution(unittest.TestCase):
 
     def test_report_labels_nonempty_latency_buckets_and_threshold(self):
         dump, rows = self.rows()
-        dump.latency = [3, 0, 6, 0, 1]
+        dump.latency = [3, 4, 6, 0, 1]
         report = pc.report(dump, rows, top=0, ranges=0, range_rows=0,
                            name_width=0)
         self.assertIn("timer latency (counts=ticks, defer above 48 counts "
-                      "(2 us)): 0=3  2-3=6  8+=1", report)
+                      "(2 us)): 0=3  1=4  2-3=6  8+=1", report)
 
 
 class CommandLine(unittest.TestCase):
