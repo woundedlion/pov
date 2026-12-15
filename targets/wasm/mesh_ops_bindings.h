@@ -829,6 +829,8 @@ static void bind_mesh_ops() {
                        ConwayGraph::T_TRUNCATE_PINCH_UPPER);
   emscripten::constant("MORPH_CHAMFER_MIN", ConwayGraph::T_EPS);
   emscripten::constant("MORPH_CHAMFER_MAX", Solids::CHAMFER_T_MAX);
+  emscripten::constant("MORPH_SNUB_MIN", ConwayGraph::T_EPS);
+  emscripten::constant("MORPH_SNUB_MAX", hs_wasm::LARGEST_FRACTION_BELOW_ONE);
   emscripten::enum_<MeshOpResult>("MeshOpResult")
       .value("OK", MeshOpResult::OK)
       .value("UNKNOWN_NAME", MeshOpResult::UNKNOWN_NAME)

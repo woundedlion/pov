@@ -32,6 +32,7 @@ const morphConstants = (scale) => Object.entries({
   MORPH_TRUNCATE_MIN: 0.002, MORPH_TRUNCATE_MAX: 0.995,
   MORPH_TRUNCATE_PINCH_LOWER: 0.495, MORPH_TRUNCATE_PINCH_UPPER: 0.5,
   MORPH_CHAMFER_MIN: 0.02, MORPH_CHAMFER_MAX: 0.63,
+  MORPH_SNUB_MIN: 0.02, MORPH_SNUB_MAX: 1 - 2 ** -24,
 }).map(([name, value]) => `${name}: ${Math.fround(value * scale)}`).join(', ');
 
 test('browser contracts preserve emitted signatures and derive names, values and cadence', async (t) => {
@@ -88,6 +89,7 @@ export default async function() {
     bands: {
       truncate: { t: { min: 0.001, max: 0.4975, excluded: { lower: 0.2475, upper: 0.25 } } },
       chamfer: { t: { min: 0.01, max: 0.315 } },
+      snub: { t: { min: 0.01, max: 0.49999997 } },
     },
     unswept: ['expand', 'zip'],
   }, 'bands are the shortest decimals of the bound floats; unswept ops are sorted');

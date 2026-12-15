@@ -52,6 +52,7 @@ const morphSweep = {
       },
     },
     chamfer: { t: { min: engineFloat('MORPH_CHAMFER_MIN'), max: engineFloat('MORPH_CHAMFER_MAX') } },
+    snub: { t: { min: engineFloat('MORPH_SNUB_MIN'), max: engineFloat('MORPH_SNUB_MAX') } },
   },
   unswept: [...unswept].sort(),
 };
