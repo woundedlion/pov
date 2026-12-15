@@ -79,7 +79,7 @@ inline void test_kaleidoscope_melt_identity_and_controls() {
   HS_EXPECT_EQ(effect.getParameters().size(), std::size(CONTROL_NAMES));
   HS_EXPECT_EQ(effect.getParameters().capacity(), WB::PARAM_CAPACITY);
   for (const char *name : CONTROL_NAMES)
-    HS_EXPECT_TRUE(effect.getParameters().find(name) != nullptr);
+    required_param(effect, name);
 }
 
 /** @brief The exported chain renders the Melt preset equivalently. */
@@ -115,6 +115,7 @@ inline void test_kaleidoscope_melt_cache_controls() {
   };
   HS_EXPECT_TRUE(draw(1));
   for (int control = 0; control < 4; ++control) {
+    HS_CONTEXT("control", control);
     auto changed = initial;
     auto &color = changed.template get<"color">();
     if (control == 0)

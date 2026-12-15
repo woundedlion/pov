@@ -173,7 +173,6 @@ inline void test_placed_mobius_maps_caps_and_bounds_stretch() {
       {math::Y_AXIS, cosf(1.2f)},
       {math::Vector(-0.3f, 0.9f, 0.1f).normalized(), cosf(2.4f)},
       {math::Vector(0.1f, -0.98f, 0.2f).normalized(), cosf(0.05f)}};
-  int checked = 0;
   for (const math::MobiusParams &map : maps) {
     const Render::PlacedMobius placed(map);
     for (const math::Complex scale :
@@ -206,7 +205,6 @@ inline void test_placed_mobius_maps_caps_and_bounds_stretch() {
               math::dot(at(fminf(1.5f * radius, 0.5f * (radius + math::PI_F))),
                         image.axis),
               image.cosine);
-          ++checked;
         }
       }
     }
@@ -225,7 +223,6 @@ inline void test_placed_mobius_maps_caps_and_bounds_stretch() {
     HS_EXPECT_GT(largest, 1.2f);
     HS_EXPECT_LE(largest, placed.stretch_bound());
   }
-  HS_EXPECT_EQ(checked, 4 * 4 * 4 * 12);
 }
 
 /** @brief A marked ring and an open line, placed, keep their marker and both

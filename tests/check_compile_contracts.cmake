@@ -55,7 +55,8 @@ if(GROUP STREQUAL "companions")
   hs_check_compile_fixture("${EDGE_FADE};${HOOKS};${RING}"
     "edge-fade, hook contract or ring_columns" PASS
     -DHS_EDGE_FADE_NO_DISTANCE -DHS_EDGE_FADE_DISABLED
-    -DHS_HOOK_ROW_FIELDS -DHS_RING_COLUMN_DIRECT)
+    -DHS_HOOK_ROW_FIELDS -DHS_HOOK_COLLAPSE -DHS_HOOK_SNAP_NULL_EASING
+    -DHS_RING_COLUMN_DIRECT)
   hs_check_compile_fixture("${EDGE_FADE};${HOOKS}"
     "edge-fade or hook contract" PASS
     -DHS_EDGE_FADE_AUTHORED -DHS_HOOK_PRESET_ROW)
@@ -88,7 +89,8 @@ elseif(GROUP STREQUAL "hooks")
   check_hooks("effect lacks the departure.s hook" -DHS_HOOK_FADE_NO_OPACITY)
   check_hooks("effect lacks the departure.s hook" -DHS_HOOK_LERP_NO_BLEND)
   check_hooks("has null easing" -DHS_HOOK_LERP_NULL_EASING)
-  check_hooks(PASS -DHS_HOOK_SNAP_NULL_EASING)
+  check_hooks("effect lacks the departure.s hook"
+    -DHS_HOOK_COLLAPSE -DHS_HOOK_COLLAPSE_NO_HEIGHT)
   check_hooks("departure is not shorter than its dwell"
     -DHS_HOOK_DEPARTURE_OUTLASTS)
   check_hooks("discrete fields require MIDPOINT or SNAP curves"

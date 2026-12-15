@@ -524,6 +524,77 @@ template <int W, int H> struct FaceOraclePipeline {
 };
 
 /**
+ * @brief Counts interior pixels of a face that preparation culled.
+ * @tparam W Canvas width in pixels.
+ * @tparam H Canvas height in pixels.
+ * @param mesh Mesh containing the face.
+ * @param indices Face vertices in ring order.
+ * @return Pixels more than the plane-distance tolerance inside the face.
+ */
+template <int W, int H>
+inline size_t count_culled_face_interior(const PolyMesh &mesh,
+                                         std::span<const uint16_t> indices) {
+  using Point = std::array<double, 3>;
+  const auto dot = [](const Point &a, const Point &b) {
+    return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  };
+  const auto cross = [](const Point &a, const Point &b) {
+    return Point{a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2],
+                 a[0] * b[1] - a[1] * b[0]};
+  };
+  const auto point = [](const math::Vector &v) { return Point{v.x, v.y, v.z}; };
+  const auto normalized = [&](Point p) {
+    const double length = std::sqrt(dot(p, p));
+    for (double &component : p)
+      component /= length;
+    return p;
+  };
+
+  Point center{};
+  for (const uint16_t index : indices) {
+    const Point v = point(mesh.vertices[index]);
+    for (size_t axis = 0; axis < center.size(); ++axis)
+      center[axis] += v[axis];
+  }
+  const double center_length_sq = dot(center, center);
+  HS_EXPECT_GT(center_length_sq, 0.0);
+  if (center_length_sq <= 0.0)
+    return 0;
+  center = normalized(center);
+  const Point reference =
+      std::abs(center[0]) < 0.5 ? Point{1.0, 0.0, 0.0} : Point{0.0, 1.0, 0.0};
+  const Point u = normalized(cross(center, reference));
+  const Point w = cross(center, u);
+  const auto project = [&](const Point &p, double cosine) {
+    return OraclePoint2D{dot(p, u) / cosine, dot(p, w) / cosine};
+  };
+
+  std::vector<OraclePoint2D> polygon;
+  polygon.reserve(indices.size());
+  double radius_sq = 0.0;
+  for (const uint16_t index : indices) {
+    const Point v = point(mesh.vertices[index]);
+    const double cosine = dot(v, center);
+    HS_EXPECT_GT(cosine, 0.0);
+    if (cosine <= 0.0)
+      return 0;
+    const auto p = project(v, cosine);
+    polygon.push_back(p);
+    radius_sq = std::max(radius_sq, p.x * p.x + p.y * p.y);
+  }
+  const double min_cosine = 1.0 / std::sqrt(1.0 + radius_sq);
+  size_t missing = 0;
+  for (int y = 0; y < H; ++y)
+    for (int x = 0; x < W; ++x) {
+      const Point p = point(math::pixel_to_vector<W, H>(x, y));
+      const double cosine = dot(p, center);
+      if (cosine >= min_cosine)
+        missing += polygon_distance_oracle(polygon, project(p, cosine)) < -1e-4;
+    }
+  return missing;
+}
+
+/**
  * @brief Checks distance, sign and palette depth for a shipping recipe mesh.
  * @tparam W Canvas width in pixels.
  * @tparam H Canvas height in pixels.
@@ -546,8 +617,10 @@ inline void check_face_shipping_recipes_match_oracle(const PolyMesh &mesh) {
     SDF::PreparedFace face(mesh.vertices, indices, scratch,
                            math::LatitudeGeometry(H), H, nullptr, nullptr,
                            SDF::BOUNDS_MARGIN);
-    if (face.vertex_count() == 0)
+    if (face.vertex_count() == 0) {
+      missing_interior += count_culled_face_interior<W, H>(mesh, indices);
       continue;
+    }
     const uint32_t flags = face.probe_flags();
     if (PreparedFaceTestAccess::sector_ok(face))
       for (int i = 0; i < face.vertex_count(); ++i)

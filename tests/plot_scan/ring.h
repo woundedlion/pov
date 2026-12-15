@@ -62,9 +62,10 @@ inline void test_ring_count_sampling_matches_phase_and_arc() {
     points.bind(plot_arena(), N + 2);
     Plot::Ring::sample(points, Render::Ring(basis, radius, PHASE), N);
     HS_EXPECT_SIZE_OR_RETURN(points, size_t{N + 1});
-    const auto expected = ring_vertices_direct(basis, radius, PHASE, N);
     for (int i = 0; i < N; ++i) {
-      HS_EXPECT_VEC(points[i].pos, expected[i], 1e-5f);
+      const auto expected =
+          ring_reference_point(basis, radius, PHASE, double(i) / N);
+      HS_EXPECT_VEC(points[i].pos, expected, 1e-5f);
       HS_EXPECT_NEAR(points[i].v1, i * STEP * ring_arc_scale(radius), 1e-5f);
     }
   }
@@ -91,13 +92,12 @@ inline void test_ring_sample_lut_matches_direct() {
 
   HS_EXPECT_SIZE_OR_RETURN(points, (size_t)(W + 1));
 
-  const std::vector<math::Vector> expected =
-      ring_vertices_direct(b, RADIUS, PHASE, W);
   const float r_val = ring_arc_scale(RADIUS);
   const float STEP = 2.0f * math::PI_F / W;
 
   for (int i = 0; i < W; ++i) {
-    HS_EXPECT_VEC(points[i].pos, expected[i], 2e-3f);
+    const auto expected = ring_reference_point(b, RADIUS, PHASE, double(i) / W);
+    HS_EXPECT_VEC(points[i].pos, expected, 2e-3f);
     HS_EXPECT_NEAR(points[i].pos.length(), 1.0f, 1e-3f);
     HS_EXPECT_NEAR(points[i].v1, i * STEP * r_val, 2e-3f);
   }

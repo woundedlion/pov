@@ -82,7 +82,7 @@ inline void test_kaleidoscope_smooth_identity_and_controls() {
   HS_EXPECT_EQ(effect.getParameters().size(), std::size(CONTROL_NAMES));
   HS_EXPECT_EQ(effect.getParameters().capacity(), WB::PARAM_CAPACITY);
   for (const char *name : CONTROL_NAMES)
-    HS_EXPECT_TRUE(effect.getParameters().find(name) != nullptr);
+    required_param(effect, name);
 }
 
 /** @brief Smooth transitions linearly interpolate source complexity. */

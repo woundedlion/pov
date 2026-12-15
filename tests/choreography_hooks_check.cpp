@@ -30,8 +30,13 @@ struct HookFixture : ChoreographedEffect<HookFixture, HookParams> {
 #else
   static constexpr Segue::Preset::Lerp LERP{2};
 #endif
+#ifdef HS_HOOK_COLLAPSE
+  static constexpr Segue::Preset::Collapse DEPARTURE{2};
+#else
+  static constexpr Segue::Preset::Fade DEPARTURE{2};
+#endif
   static constexpr std::array<PresetEntry<Params>, 2> PRESETS{
-      {{{0.0f}, LERP}, {{1.0f}, Segue::Preset::Fade{2}}}};
+      {{{0.0f}, LERP}, {{1.0f}, DEPARTURE}}};
 #ifdef HS_HOOK_IDS_SIZE_MISMATCH
   static constexpr std::array<const char *, 1> PRESET_IDS{"a"};
 #elif defined(HS_HOOK_PRESET_ROW) && !defined(HS_HOOK_PRESET_ROW_NO_IDS)
@@ -55,6 +60,7 @@ struct HookFixture : ChoreographedEffect<HookFixture, HookParams> {
   void finish_blend(const Params &) {}
 #endif
   void set_preset_opacity(float) {}
+  void set_preset_height(float) {}
   void after_profile_preset() {}
   void after_composed_init() {}
   void init() override { begin_choreography(); }
@@ -95,6 +101,10 @@ struct HookFixture : ChoreographedEffect<HookFixture, HookParams> {
 #elif !defined(HS_HOOK_FADE_NO_OPACITY)
         Control::HookBinding<Hook::PRESET_OPACITY,
                              &HookFixture::set_preset_opacity>,
+#endif
+#if defined(HS_HOOK_COLLAPSE) && !defined(HS_HOOK_COLLAPSE_NO_HEIGHT)
+        Control::HookBinding<Hook::PRESET_HEIGHT,
+                             &HookFixture::set_preset_height>,
 #endif
         Control::HookBinding<Hook::AFTER_PROFILE_PRESET,
                              &HookFixture::after_profile_preset>,

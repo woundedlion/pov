@@ -39,6 +39,26 @@ inline Plot::PlanarEdgeSampler planar_sampler(const math::Vector &a,
   return out;
 }
 
+/** @brief The planar sampler divides an off-center chart edge by spherical arc length. */
+inline void test_planar_sampler_halves_have_equal_arc() {
+  constexpr int STEPS = 128;
+  const auto basis = math::make_basis(math::Quaternion(), math::Y_AXIS);
+  const math::Vector a = disk_point(basis, 2.5f, 0.0f);
+  const math::Vector b =
+      disk_point(basis, hypotf(2.5f, 1.2f), atan2f(1.2f, 2.5f));
+  const auto sampler = planar_sampler(a, b, basis);
+  double first_half = 0.0, second_half = 0.0;
+  auto previous = sampler.pos(0.0f);
+  for (int i = 1; i <= STEPS; ++i) {
+    const auto next = sampler.pos(float(i) / STEPS);
+    (i <= STEPS / 2 ? first_half : second_half) +=
+        chord_angle_between(previous, next);
+    previous = next;
+  }
+  HS_EXPECT_LT(std::abs(first_half - second_half),
+               0.04 * (first_half + second_half));
+}
+
 /**
  * @brief one_pass's analytic tangent agrees with a forward difference of pos(),
  *        at the same position.

@@ -314,7 +314,7 @@ struct AxisDivergence {
   }
 };
 
-/** @brief Bounds one-step signed-axis physics against the generic path. */
+/** @brief Bounds softened one-step signed-axis physics against the generic path. */
 inline void test_particle_system_signed_axis_one_step_equivalence() {
   constexpr int COUNT = 256;
   static uint8_t reference_buf[128 * 1024];
@@ -328,9 +328,13 @@ inline void test_particle_system_signed_axis_one_step_equivalence() {
   add_signed_axis_attractors(reference, 2.55f);
   add_signed_axis_attractors(specialized, 2.55f);
   constexpr float STRENGTHS[] = {0.35f, 1.1f, 2.55f, 0.8f, 3.2f, 1.7f};
-  for (size_t i = 0; i < 6; ++i) {
+  constexpr float SOFTENING_SQ[] = {0.0f,    0.0001f, 0.0004f,
+                                    0.0009f, 0.0016f, 0.0036f};
+  for (size_t i = 0; i < std::size(STRENGTHS); ++i) {
     reference.attractors[i].strength = STRENGTHS[i];
     specialized.attractors[i].strength = STRENGTHS[i];
+    reference.attractors[i].softening_sq = SOFTENING_SQ[i];
+    specialized.attractors[i].softening_sq = SOFTENING_SQ[i];
   }
 
   const hs_test::ScopedRng saved;

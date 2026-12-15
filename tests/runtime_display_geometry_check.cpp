@@ -15,10 +15,11 @@
 #include "tests/test_fixture.h"
 #include "tests/test_harness.h"
 #include "tests/pole_geometry_test_util.h"
-#include <bit>
+#include <cmath>
 #include <cstdio>
 #include <limits>
 #include <string_view>
+#include <utility>
 
 namespace {
 template <int W, int H> void check_geometry(float north, float south) {

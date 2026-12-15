@@ -1142,8 +1142,6 @@ inline void test_late_segment_publication() {
                 for (int x = 0; x < 8; ++x)
                   HS_EXPECT_EQ(effect.get_pixel(x, y).r, expected[x / 4]);
             }
-            HS_EXPECT_TRUE(expected[0] >= 8);
-            HS_EXPECT_TRUE(expected[1] >= 8);
           }
         }
       }

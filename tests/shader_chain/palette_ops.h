@@ -199,9 +199,7 @@ inline void test_shader_chain_authored_palette_history() {
   effect.init();
   auto &params = WB::color_params(effect);
   params.palette_type = static_cast<uint8_t>(In::Op::PaletteType::GENERATED);
-  pin_frame_clock(0);
-  effect.draw_frame();
-  effect.advance_display();
+  draw_pinned_frame(effect, 0);
   const Pixel before =
       WB::previous_context(effect).palettes[0]->get(.37f).color;
   params.palette_hue = .5f;

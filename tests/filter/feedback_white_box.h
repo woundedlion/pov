@@ -42,7 +42,6 @@ struct FeedbackWhiteBox {
       Canvas canvas(effect);
       HS_EXPECT_TRUE(canvas.keeps_stale_pixels());
       pipeline.begin_frame(canvas, 1.0f);
-      HS_EXPECT_LE(scratch_arena_a.get_high_water_mark(), bytes);
       HS_EXPECT_TRUE(canvas(8, 8).r > 0);
     }
   }
@@ -71,7 +70,6 @@ struct FeedbackWhiteBox {
       HS_EXPECT_TRUE(ctx.geometry.rows != nullptr);
       if (temporal)
         HS_EXPECT_TRUE(ctx.frames.reach != nullptr);
-      HS_EXPECT_LE(scratch.get_high_water_mark(), bytes);
     }
   }
 

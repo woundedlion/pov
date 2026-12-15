@@ -682,6 +682,13 @@ inline void test_multi_boundary_tick_window() {
   HS_EXPECT_EQ(commit.flip_count, 3u);
   HS_EXPECT_EQ(commit.adoption_flip, 2u);
   HS_EXPECT_FALSE(commit.zero_crossing);
+
+  const TickActions join =
+      board.tick(1000u + 17u * cfg.cycles_per_half_rev + 10u, nullptr);
+  HS_EXPECT_TRUE(join.join_boundary);
+  HS_EXPECT_FALSE(join.commit);
+  HS_EXPECT_EQ(join.flip_count, 8u);
+  HS_EXPECT_EQ(join.adoption_flip, 7u);
 }
 
 /**
@@ -914,6 +921,26 @@ inline void test_beacon_shift_needs_confirmation() {
   HS_EXPECT_EQ(board.telemetry_snapshot().symbols_accepted, 0u);
   HS_EXPECT_EQ(board.telemetry_snapshot().beacon_rev_mismatches, 0u);
   HS_EXPECT_EQ(lock(board), LockState::LOCKED);
+
+  const uint32_t build = board.build_word();
+  feed_frame(5);
+  content_mut(board).commit_pending = true;
+  content_mut(board).commit_in_revs = 5;
+  feed_frame(5);
+  HS_EXPECT_EQ(board.telemetry_snapshot().beacons_ok, 8u);
+  HS_EXPECT_EQ(content(board).effect_index, 2);
+  HS_EXPECT_EQ(board.build_word(), build);
+  HS_EXPECT_EQ(board.telemetry_snapshot().beacon_index_corrections, 1u);
+
+  content_mut(board).commit_in_revs = 1;
+  open_frame();
+  open_frame();
+  HS_EXPECT_EQ(content(board).effect_index, 3);
+  feed_frame(5);
+  HS_EXPECT_EQ(board.telemetry_snapshot().beacons_ok, 9u);
+  HS_EXPECT_EQ(content(board).effect_index, 3);
+  HS_EXPECT_EQ(board.build_word(), build);
+  HS_EXPECT_EQ(board.telemetry_snapshot().beacon_index_corrections, 1u);
 }
 
 /**
@@ -1145,6 +1172,11 @@ inline void test_epoch_same_tick_burst_fold() {
     HS_EXPECT_TRUE(content(board).commit_pending);
     HS_EXPECT_EQ(content(board).commit_in_revs, k + r - j);
     HS_EXPECT_EQ(content(board).refractory_revs_left, cfg.refractory_revs);
+    const uint32_t build = board.build_word();
+    HS_EXPECT_EQ(build != 0u, j == r);
+    if (j == r)
+      HS_EXPECT_EQ(SyncBoard::build_index_of(build),
+                   content(board).next_index(cfg));
   }
 
   // Returns the absolute rev at which a tracker hearing copy j commits

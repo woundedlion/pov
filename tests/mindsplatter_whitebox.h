@@ -18,7 +18,6 @@
 #include <bit>
 #include <cstdint>
 #include <cstring>
-#include <span>
 #include <type_traits>
 #include <tuple>
 #include <utility>
@@ -167,10 +166,6 @@ struct MindSplatterWhiteBox {
     return capture_mean_channel<288, 144>(fx);
   }
 
-  static constexpr uint32_t REPLAY_MAGIC = 0x3152534du;
-  static constexpr uint16_t REPLAY_VERSION = 3;
-  static constexpr size_t REPLAY_HEADER_BYTES = 4 + 8 * 2 + 1;
-
   template <typename T>
   using ObjectBytes = std::array<unsigned char, sizeof(T)>;
 
@@ -195,96 +190,6 @@ struct MindSplatterWhiteBox {
     float gravity = 0.0f;
     uint16_t max_life = 0;
     BaseMesh active_base_mesh = BaseMesh::CUBE;
-  };
-
-  template <typename T>
-  static void append_object(std::vector<unsigned char> &bytes,
-                            const ObjectBytes<T> &object) {
-    bytes.insert(bytes.end(), object.begin(), object.end());
-  }
-
-  static void append_u16(std::vector<unsigned char> &bytes, uint16_t value) {
-    bytes.push_back(static_cast<unsigned char>(value));
-    bytes.push_back(static_cast<unsigned char>(value >> 8));
-  }
-
-  static void append_u32(std::vector<unsigned char> &bytes, uint32_t value) {
-    append_u16(bytes, static_cast<uint16_t>(value));
-    append_u16(bytes, static_cast<uint16_t>(value >> 16));
-  }
-
-  template <int W, int H>
-  static std::vector<unsigned char>
-  serialize_render(const ReplaySnapshot<W, H> &snapshot) {
-    using Snapshot = ReplaySnapshot<W, H>;
-    using Particle = typename Snapshot::Particle;
-    HS_CHECK(snapshot.particles.size() <= UINT16_MAX);
-    static_assert(sizeof(Particle) <= UINT16_MAX);
-    static_assert(sizeof(math::Orientation<>) <= UINT16_MAX);
-    static_assert(sizeof(math::MobiusParams) <= UINT16_MAX);
-
-    std::vector<unsigned char> bytes;
-    bytes.reserve(REPLAY_HEADER_BYTES + sizeof(math::Orientation<>) +
-                  sizeof(math::MobiusParams) +
-                  snapshot.particles.size() * sizeof(Particle));
-    append_u32(bytes, REPLAY_MAGIC);
-    append_u16(bytes, REPLAY_VERSION);
-    append_u16(bytes, W);
-    append_u16(bytes, H);
-    append_u16(bytes, static_cast<uint16_t>(sizeof(Particle)));
-    append_u16(bytes, static_cast<uint16_t>(sizeof(math::Orientation<>)));
-    append_u16(bytes, static_cast<uint16_t>(sizeof(math::MobiusParams)));
-    append_u16(bytes, static_cast<uint16_t>(snapshot.particles.size()));
-    append_u16(bytes, snapshot.max_life);
-    bytes.push_back(static_cast<unsigned char>(snapshot.active_base_mesh));
-    append_object<math::Orientation<>>(bytes, snapshot.orientation);
-    append_object<math::MobiusParams>(bytes, snapshot.mobius);
-    for (const ObjectBytes<Particle> &particle : snapshot.particles)
-      append_object<Particle>(bytes, particle);
-    return bytes;
-  }
-
-  class ReplayReader {
-  public:
-    explicit ReplayReader(std::span<const unsigned char> bytes)
-        : bytes(bytes) {}
-
-    uint16_t read_u16() {
-      require(2);
-      const uint16_t value = static_cast<uint16_t>(bytes[offset]) |
-                             static_cast<uint16_t>(bytes[offset + 1]) << 8;
-      offset += 2;
-      return value;
-    }
-
-    uint32_t read_u32() {
-      const uint32_t low = read_u16();
-      return low | static_cast<uint32_t>(read_u16()) << 16;
-    }
-
-    uint8_t read_u8() {
-      require(1);
-      return bytes[offset++];
-    }
-
-    template <typename T> ObjectBytes<T> read_object() {
-      require(sizeof(T));
-      ObjectBytes<T> object;
-      std::memcpy(object.data(), bytes.data() + offset, sizeof(T));
-      offset += sizeof(T);
-      return object;
-    }
-
-    bool empty() const { return offset == bytes.size(); }
-
-  private:
-    void require(size_t count) const {
-      HS_CHECK(count <= bytes.size() - offset,
-               "MindSplatter replay corpus is truncated");
-    }
-
-    std::span<const unsigned char> bytes;
-    size_t offset = 0;
   };
 
   template <typename T> static ObjectBytes<T> object_bytes(const T &source) {
@@ -359,51 +264,6 @@ struct MindSplatterWhiteBox {
       ms.particle_system.spawn(math::Vector(), math::Vector(), 0);
       restore_object(ms.particle_system.pool[i], bytes);
     }
-  }
-
-  template <int W, int H>
-  static uint16_t restore_render(MindSplatter<W, H> &ms,
-                                 std::span<const unsigned char> bytes) {
-    using Snapshot = ReplaySnapshot<W, H>;
-    using Particle = typename Snapshot::Particle;
-    ReplayReader reader(bytes);
-    HS_CHECK(reader.read_u32() == REPLAY_MAGIC,
-             "MindSplatter replay corpus magic differs");
-    HS_CHECK(reader.read_u16() == REPLAY_VERSION,
-             "MindSplatter replay corpus version differs");
-    HS_CHECK(reader.read_u16() == W && reader.read_u16() == H,
-             "MindSplatter replay corpus resolution differs");
-    HS_CHECK(reader.read_u16() == sizeof(Particle),
-             "MindSplatter replay particle layout differs");
-    HS_CHECK(reader.read_u16() == sizeof(math::Orientation<>),
-             "MindSplatter replay orientation layout differs");
-    HS_CHECK(reader.read_u16() == sizeof(math::MobiusParams),
-             "MindSplatter replay Mobius layout differs");
-    const uint16_t particle_count = reader.read_u16();
-    const uint16_t max_life = reader.read_u16();
-    const auto active_base_mesh =
-        static_cast<typename Snapshot::BaseMesh>(reader.read_u8());
-    HS_CHECK(static_cast<size_t>(active_base_mesh) <
-                 Solids::PLATONIC_BASE_MESH_COUNT,
-             "MindSplatter replay base mesh %u is out of range",
-             static_cast<unsigned>(active_base_mesh));
-    HS_CHECK(ms.particle_system.active() == 0);
-    HS_CHECK(particle_count <= ms.particle_system.pool.capacity());
-
-    ms.configure_particle_geometry(active_base_mesh);
-    restore_object(ms.orientation, reader.read_object<math::Orientation<>>());
-    restore_object(ms.mobius, reader.read_object<math::MobiusParams>());
-    ms.warp.reset();
-    ms.particle_system.max_life = max_life;
-    for (uint16_t i = 0; i < particle_count; ++i) {
-      ms.particle_system.spawn(math::Vector(), math::Vector(), 0);
-      restore_object(ms.particle_system.pool[i],
-                     reader.read_object<Particle>());
-    }
-    HS_CHECK(reader.empty(), "MindSplatter replay corpus has trailing bytes");
-
-    ms.params.active_count = static_cast<float>(particle_count);
-    return particle_count;
   }
 
   template <int W, int H> static void step_physics(MindSplatter<W, H> &ms) {

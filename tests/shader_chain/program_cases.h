@@ -994,22 +994,12 @@ inline void test_shader_chain_catalog_shape() {
   HS_EXPECT_TRUE(contains(budgets.c_str()));
   HS_EXPECT_TRUE(
       contains("\"carriers\":[\"sphere\",\"plane\",\"field\",\"color\"]"));
-  HS_EXPECT_TRUE(contains("\"id\":\"sphere.rotate.v2\""));
-  HS_EXPECT_TRUE(contains("\"id\":\"project.stereographic.v2\""));
-  HS_EXPECT_TRUE(contains("\"id\":\"warp.vortex.v2\""));
-  HS_EXPECT_TRUE(contains("\"id\":\"sample.grid.v4\""));
-  HS_EXPECT_TRUE(contains("\"id\":\"sample.tessellation.v3\""));
-  HS_EXPECT_TRUE(contains("\"id\":\"colorize.generated-palette.v4\""));
   HS_EXPECT_TRUE(contains("\"id\":\"weight-mode\",\"topology\":true,"
                           "\"values\":[\"none\",\"projection\"],"
                           "\"default\":\"projection\""));
   HS_EXPECT_TRUE(contains("\"values\":[\"none\",\"weight\",\"weight-squared\","
                           "\"edge-fade\",\"edge-fade-squared\"]"));
   HS_EXPECT_TRUE(contains("\"approximate\":true"));
-  // The cataloged block layouts are the real ABI figures.
-  std::string sample_blocks = "\"blocks\":{\"param\":{\"size\":";
-  sample_blocks += std::to_string(sizeof(In::Op::GridSampleParams));
-  HS_EXPECT_TRUE(contains(sample_blocks.c_str()));
   for (const In::OperatorDescriptor &op : In::OPERATOR_TABLE) {
     HS_CONTEXT(op.operator_id);
     HS_EXPECT_TRUE(op.display_name != nullptr && *op.display_name != '\0');

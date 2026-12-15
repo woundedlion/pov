@@ -273,11 +273,10 @@ inline void test_mindsplatter_whitebox_geometry_replay() {
   using MS = MindSplatter<SMALL_W, SMALL_H>;
   using WB = MindSplatterWhiteBox;
   constexpr size_t PRESET = 5;
-  std::vector<unsigned char> state;
   MS::BaseMesh mesh{};
   size_t emitters = 0, attractors = 0;
 
-  {
+  const auto state = [&] {
     reset_globals();
     MS effect;
     effect.init();
@@ -290,14 +289,14 @@ inline void test_mindsplatter_whitebox_geometry_replay() {
     HS_EXPECT_EQ(mesh, WB::preset_base_mesh(effect, PRESET));
     HS_EXPECT_GT(emitters, size_t{0});
     HS_EXPECT_GT(attractors, size_t{0});
-    state = WB::serialize_render(WB::capture(effect));
-  }
+    return WB::capture(effect);
+  }();
 
   reset_globals();
   MS replay;
   replay.init();
-  WB::restore_render(replay, state);
-  HS_EXPECT_TRUE(WB::serialize_render(WB::capture(replay)) == state);
+  WB::restore(replay, state);
+  HS_EXPECT_TRUE(WB::same_snapshot(state, WB::capture(replay)));
   HS_EXPECT_EQ(WB::active_base_mesh(replay), mesh);
   HS_EXPECT_EQ(WB::active_emitters(replay), emitters);
   HS_EXPECT_EQ(WB::active_attractors(replay), attractors);

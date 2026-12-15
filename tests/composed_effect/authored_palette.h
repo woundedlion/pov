@@ -86,6 +86,7 @@ inline void test_composed_authored_palette_sources() {
     }
   };
   color.palette_type = static_cast<uint8_t>(AuthoredPaletteType::GENERATED);
+  color.palette_chroma = 0.5f * PALETTE_DEFAULT_CHROMA;
   color.palette_hue = .23f;
   color.palette_spread = .11f;
   color.palette_lightness = .58f;
@@ -106,6 +107,24 @@ inline void test_composed_authored_palette_sources() {
       recipe.chroma.axis.center = color.palette_chroma;
       check(GenerativePalette(recipe));
     }
+  struct HalfChromaSource {
+    const Palette &source; ///< Direct recipe before chroma scaling.
+
+    /** @brief Samples the recipe at half chroma.
+     * @param t Palette coordinate.
+     * @return Sample with reduced chroma and the original alpha. */
+    Color4 get(float t) const {
+      Color4 sample = source.get(t);
+      sample.color = scale_oklab_chroma(sample.color, 0.5f);
+      return sample;
+    }
+  };
+  const auto check_chroma = [&](const Palette &source) {
+    color.palette_chroma = PALETTE_DEFAULT_CHROMA;
+    check(source);
+    color.palette_chroma = 0.5f * PALETTE_DEFAULT_CHROMA;
+    check(HalfChromaSource{source});
+  };
 #define HS_AUTHORED_PALETTE_REFERENCE(name, A, B, C, D) &Palettes::name,
   const Palette *const named[] = {
       HS_PROCEDURAL_PALETTE_LIST(HS_AUTHORED_PALETTE_REFERENCE)};
@@ -113,7 +132,7 @@ inline void test_composed_authored_palette_sources() {
   color.palette_type = static_cast<uint8_t>(AuthoredPaletteType::PROCEDURAL);
   for (size_t index = 0; index < std::size(named); ++index) {
     color.palette_name = static_cast<uint8_t>(index);
-    check(*named[index]);
+    check_chroma(*named[index]);
   }
   color.palette_type = static_cast<uint8_t>(AuthoredPaletteType::GRADIENT);
   color.gradient_start_r = 1.0f;
@@ -125,9 +144,9 @@ inline void test_composed_authored_palette_sources() {
   color.gradient_end_r = 0.0f;
   color.gradient_end_g = 0.0f;
   color.gradient_end_b = 1.0f;
-  check(Gradient{{0.0f, CPixel(255, 0, 0)},
-                 {.5f, CPixel(0, 255, 0)},
-                 {1.0f, CPixel(0, 0, 255)}});
+  check_chroma(Gradient{{0.0f, CPixel(255, 0, 0)},
+                        {.5f, CPixel(0, 255, 0)},
+                        {1.0f, CPixel(0, 0, 255)}});
   color.palette_type = static_cast<uint8_t>(AuthoredPaletteType::MUTATING);
   color.palette_name = 0;
   color.palette_name_b = 19;
@@ -147,7 +166,7 @@ inline void test_composed_authored_palette_sources() {
   for (float amount : {0.0f, .4f, 1.0f}) {
     color.palette_mutation = amount;
     mutation.mutate(amount);
-    check(mutation);
+    check_chroma(mutation);
   }
 }
 

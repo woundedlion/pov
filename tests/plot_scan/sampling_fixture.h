@@ -123,31 +123,5 @@ inline void random_disk_edge(const math::Basis &basis, math::Vector &a,
   b = disk_point(basis, radius, az + hs::rand_f(0.3f, 2.3f));
 }
 
-/**
- * @brief Reconstructs a ring's W control vertices with libm cos/sin, bypassing
- *        the TrigLUT angle-addition identity Plot::Ring builds them from.
- * @param b Ring basis, used as supplied at every radius.
- * @param radius Ring radius in [0,2], in hemisphere units.
- * @param phase Angular offset added to every step.
- * @param W Number of control vertices (the close vertex is not emitted).
- * @return The W expected unit positions, in sample order.
- */
-inline std::vector<math::Vector>
-ring_vertices_direct(const math::Basis &b, float radius, float phase, int W) {
-  const float theta_eq = radius * (math::PI_F / 2.0f);
-  const float r_val = sinf(theta_eq);
-  const float d_val = cosf(theta_eq);
-  const float step = 2.0f * math::PI_F / W;
-
-  std::vector<math::Vector> expected;
-  expected.reserve(static_cast<size_t>(W));
-  for (int i = 0; i < W; ++i) {
-    const float t = i * step + phase;
-    const math::Vector u_temp = (b.u * cosf(t)) + (b.w * sinf(t));
-    expected.push_back(((b.v * d_val) + (u_temp * r_val)).normalized());
-  }
-  return expected;
-}
-
 } // namespace plot_scan_tests
 } // namespace hs_test

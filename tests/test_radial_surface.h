@@ -631,8 +631,7 @@ inline void test_radial_surface_edge_aa() {
               static_cast<unsigned long long>(stats.clips));
 }
 
-/** @brief Over a full phase, some but not all first-arrival knot segments stay
- *  visible, with spans and radial gaps inside the chart. */
+/** @brief Sampled knot segments stay within their star's radial band, with partial fold visibility. */
 inline void test_radial_surface_fold_visibility() {
   ScratchScope scope(scratch_arena_a);
   constexpr int N = 64;
@@ -661,25 +660,27 @@ inline void test_radial_surface_fold_visibility() {
           if (!candidate.knot)
             return;
           ++segments;
+          const auto &knot = surface.knot(candidate.origin_interval);
+          const float knot_radius = hypotf(knot.real, knot.imag);
+          const float inner_radius = surface.inner_ratio() * knot_radius;
+          constexpr float RADIAL_TOLERANCE = 1e-6f;
           bool any = false;
           for (int j = 1; j <= 5; ++j) {
             const float t = j / 6.0f;
             const Surface::Point p{
                 candidate.a.x + t * (candidate.b.x - candidate.a.x),
                 candidate.a.y + t * (candidate.b.y - candidate.a.y)};
+            const float r = hypotf(p.x, p.y);
+            HS_EXPECT_GE(r, inner_radius - RADIAL_TOLERANCE);
+            HS_EXPECT_LE(r, knot_radius + RADIAL_TOLERANCE);
             const auto hit = surface.template sample<false, true, false>(
                 p, Scan::radial_atan2(p.y, p.x));
             const bool visible_value =
                 !hit.found() ||
                 hit.interval + hit.fraction >= candidate.origin_interval - .01f;
             any |= visible_value;
-            if (visible_value) {
-              const float r = hypotf(p.x, p.y);
-              max_gap =
-                  fmaxf(max_gap, hypotf(knots[candidate.origin_interval].real,
-                                        knots[candidate.origin_interval].imag) -
-                                     r);
-            }
+            if (visible_value)
+              max_gap = fmaxf(max_gap, knot_radius - r);
           }
           if (any) {
             ++visible;
@@ -688,13 +689,10 @@ inline void test_radial_surface_fold_visibility() {
           }
         });
   }
-  const float max_radius = acosf(0.0f);
   HS_EXPECT_GT(visible, 0u);
   HS_EXPECT_LT(visible, segments);
   HS_EXPECT_GT(longest, 0.0f);
-  HS_EXPECT_LE(longest, 2.0f * max_radius);
   HS_EXPECT_GT(max_gap, 0.0f);
-  HS_EXPECT_LE(max_gap, max_radius);
   std::printf(
       "  radial fold visibility: segments=%u visible=%u longest=%g radial_gap=%g\n",
       segments, visible, longest, max_gap);

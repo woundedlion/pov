@@ -698,8 +698,9 @@ inline void test_shader_chain_snapshot_refusals() {
     }
   };
   const auto generation = effect.getParameterSchemaGeneration();
-  const auto refused = [&](ChainSnapshot candidate,
+  const auto refused = [&](const char *label, const ChainSnapshot &candidate,
                            ChainSnapshotRestoreResult expected) {
+    HS_CONTEXT(label);
     HS_EXPECT_EQ(effect.restore_snapshot(candidate), expected);
     HS_EXPECT_EQ(effect.getParameterSchemaGeneration(), generation);
     const auto after = effect.snapshot();
@@ -721,86 +722,109 @@ inline void test_shader_chain_snapshot_refusals() {
                live.modulation[0].recipe.mechanic.amount);
   auto candidate = saved;
   candidate.modulation[0].recipe.mechanic.amount = 10.0f;
-  refused(candidate, ChainSnapshotRestoreResult::INVALID_VALUE);
+  refused("modulation amount", candidate,
+          ChainSnapshotRestoreResult::INVALID_VALUE);
   candidate = saved;
   candidate.modulation[0].recipe.noise.speed = 100.0f;
-  refused(candidate, ChainSnapshotRestoreResult::INVALID_VALUE);
+  refused("modulation noise speed", candidate,
+          ChainSnapshotRestoreResult::INVALID_VALUE);
   candidate = saved;
   candidate.modulation[0].recipe.sine.offset = 1000.0f;
-  refused(candidate, ChainSnapshotRestoreResult::INVALID_VALUE);
+  refused("modulation sine offset", candidate,
+          ChainSnapshotRestoreResult::INVALID_VALUE);
   candidate = saved;
   candidate.modulation[0].recipe.sine.axis.x = 100.0f;
-  refused(candidate, ChainSnapshotRestoreResult::INVALID_VALUE);
+  refused("modulation sine axis", candidate,
+          ChainSnapshotRestoreResult::INVALID_VALUE);
   candidate = saved;
   candidate.modulation[0].recipe.noise.variant =
       static_cast<Pattern::NoiseVariant>(7);
-  refused(candidate, ChainSnapshotRestoreResult::INVALID_VALUE);
+  refused("modulation noise variant", candidate,
+          ChainSnapshotRestoreResult::INVALID_VALUE);
   candidate = saved;
   candidate.parameters.push_back(
       {saved.modulation[0].instance + ".modulation-amount", .75f});
-  refused(candidate, ChainSnapshotRestoreResult::INVALID_VALUE);
+  refused("duplicate modulation amount", candidate,
+          ChainSnapshotRestoreResult::INVALID_VALUE);
   candidate = saved;
   candidate.modulation.push_back({"unknown", saved.modulation[0].recipe});
-  refused(candidate, ChainSnapshotRestoreResult::INVALID_VALUE);
+  refused("unknown modulation instance", candidate,
+          ChainSnapshotRestoreResult::INVALID_VALUE);
   candidate = saved;
   candidate.modulation.push_back(saved.modulation[0]);
-  refused(candidate, ChainSnapshotRestoreResult::INVALID_VALUE);
+  refused("duplicate modulation instance", candidate,
+          ChainSnapshotRestoreResult::INVALID_VALUE);
   candidate = saved;
   candidate.modulation.clear();
-  refused(candidate, ChainSnapshotRestoreResult::INVALID_VALUE);
+  refused("missing modulation", candidate,
+          ChainSnapshotRestoreResult::INVALID_VALUE);
   candidate = saved;
   candidate.schema_version = 1;
-  refused(candidate, ChainSnapshotRestoreResult::UNSUPPORTED_VERSION);
+  refused("schema version", candidate,
+          ChainSnapshotRestoreResult::UNSUPPORTED_VERSION);
   candidate = saved;
   candidate.parameters[0].value = std::numeric_limits<float>::quiet_NaN();
-  refused(candidate, ChainSnapshotRestoreResult::INVALID_VALUE);
+  refused("non-finite parameter", candidate,
+          ChainSnapshotRestoreResult::INVALID_VALUE);
   candidate = saved;
   candidate.parameters.push_back(candidate.parameters[0]);
-  refused(candidate, ChainSnapshotRestoreResult::INVALID_VALUE);
+  refused("duplicate parameter", candidate,
+          ChainSnapshotRestoreResult::INVALID_VALUE);
   candidate = saved;
   candidate.chain[0].operator_id = "invalid";
-  refused(candidate, ChainSnapshotRestoreResult::INVALID_CHAIN);
+  refused("unknown operator", candidate,
+          ChainSnapshotRestoreResult::INVALID_CHAIN);
   candidate = saved;
   candidate.runtime->pop_back();
-  refused(candidate, ChainSnapshotRestoreResult::INVALID_VALUE);
+  refused("missing runtime state", candidate,
+          ChainSnapshotRestoreResult::INVALID_VALUE);
   candidate = saved;
   std::get<In::SpatialWalkSnapshot>((*candidate.runtime)[0].state).wander =
       math::Quaternion(0, 0, 0, 0);
-  refused(candidate, ChainSnapshotRestoreResult::INVALID_VALUE);
+  refused("zero wander quaternion", candidate,
+          ChainSnapshotRestoreResult::INVALID_VALUE);
   candidate = saved;
   for (auto &cycle : candidate.palette_bank->cycles)
     cycle.frame = GeneratedPaletteBank::FADE_FRAMES;
-  refused(candidate, ChainSnapshotRestoreResult::INVALID_VALUE);
+  refused("palette frame", candidate,
+          ChainSnapshotRestoreResult::INVALID_VALUE);
   for (float bad : {-0.1f, 1.0f, std::numeric_limits<float>::quiet_NaN()}) {
     candidate = saved;
     for (auto &cycle : candidate.palette_bank->cycles)
       cycle.sub_frame = bad;
-    refused(candidate, ChainSnapshotRestoreResult::INVALID_VALUE);
+    refused("palette sub-frame", candidate,
+            ChainSnapshotRestoreResult::INVALID_VALUE);
   }
   candidate = saved;
   candidate.chain.clear();
-  refused(candidate, ChainSnapshotRestoreResult::INVALID_LENGTH);
+  refused("empty chain", candidate, ChainSnapshotRestoreResult::INVALID_LENGTH);
   candidate = saved;
   candidate.chain.resize(In::MAX_CHAIN_OPS + 1, saved.chain[0]);
-  refused(candidate, ChainSnapshotRestoreResult::INVALID_LENGTH);
+  refused("too many stages", candidate,
+          ChainSnapshotRestoreResult::INVALID_LENGTH);
   candidate = saved;
   candidate.parameters.resize(In::MAX_CHAIN_PARAMS + 1, saved.parameters[0]);
-  refused(candidate, ChainSnapshotRestoreResult::INVALID_LENGTH);
+  refused("too many parameters", candidate,
+          ChainSnapshotRestoreResult::INVALID_LENGTH);
   candidate = saved;
   candidate.runtime->resize(In::MAX_CHAIN_OPS + 1, (*saved.runtime)[0]);
-  refused(candidate, ChainSnapshotRestoreResult::INVALID_LENGTH);
+  refused("too many runtime entries", candidate,
+          ChainSnapshotRestoreResult::INVALID_LENGTH);
   candidate = saved;
   candidate.parameters.push_back({"camera.nope", 0.0f});
-  refused(candidate, ChainSnapshotRestoreResult::INVALID_VALUE);
+  refused("unknown parameter", candidate,
+          ChainSnapshotRestoreResult::INVALID_VALUE);
   candidate = saved;
   candidate.parameters.clear();
   candidate.parameters.push_back({"camera.wander", 2.0f});
-  refused(candidate, ChainSnapshotRestoreResult::INVALID_VALUE);
+  refused("wander parameter", candidate,
+          ChainSnapshotRestoreResult::INVALID_VALUE);
   for (float value : {5.0f, 0.5f}) {
     candidate = saved;
     candidate.parameters.clear();
     candidate.parameters.push_back({"sample.coverage-mode", value});
-    refused(candidate, ChainSnapshotRestoreResult::INVALID_VALUE);
+    refused("coverage enum range or fraction", candidate,
+            ChainSnapshotRestoreResult::INVALID_VALUE);
   }
   candidate = saved;
   candidate.chain.insert(candidate.chain.begin() + 1,
@@ -809,40 +833,48 @@ inline void test_shader_chain_snapshot_refusals() {
   candidate.parameters.clear();
   candidate.parameters.push_back({"lens.spin-x", 7.0f});
   candidate.parameters.push_back({"lens.push-x", 0.0f});
-  refused(candidate, ChainSnapshotRestoreResult::INVALID_VALUE);
+  refused("Mobius spin", candidate, ChainSnapshotRestoreResult::INVALID_VALUE);
   candidate = saved;
   candidate.chain[1].operator_id = In::Op::ProjectFoldedSinusoidal::ID;
   candidate.runtime.reset();
   candidate.parameters.clear();
   candidate.parameters.push_back({"sample.coverage-mode", 3.0f});
-  refused(candidate, ChainSnapshotRestoreResult::INVALID_VALUE);
+  refused("coverage mode for folded projection", candidate,
+          ChainSnapshotRestoreResult::INVALID_VALUE);
   candidate = saved;
   candidate.runtime->push_back((*candidate.runtime)[0]);
-  refused(candidate, ChainSnapshotRestoreResult::INVALID_VALUE);
+  refused("duplicate runtime entry", candidate,
+          ChainSnapshotRestoreResult::INVALID_VALUE);
   candidate = saved;
   candidate.runtime->push_back({"unknown", (*candidate.runtime)[0].state});
-  refused(candidate, ChainSnapshotRestoreResult::INVALID_VALUE);
+  refused("unknown runtime instance", candidate,
+          ChainSnapshotRestoreResult::INVALID_VALUE);
   candidate = saved;
   (*candidate.runtime)[0].state = In::SourceClockSnapshot{};
-  refused(candidate, ChainSnapshotRestoreResult::INVALID_VALUE);
+  refused("runtime state type", candidate,
+          ChainSnapshotRestoreResult::INVALID_VALUE);
   candidate = saved;
   std::get<In::SpatialWalkSnapshot>((*candidate.runtime)[0].state).direction =
       std::get<In::SpatialWalkSnapshot>((*candidate.runtime)[0].state).position;
-  refused(candidate, ChainSnapshotRestoreResult::INVALID_VALUE);
+  refused("parallel wander direction", candidate,
+          ChainSnapshotRestoreResult::INVALID_VALUE);
   candidate = saved;
   std::get<In::SpatialWalkSnapshot>((*candidate.runtime)[0].state).spin_phase =
       7.0f;
-  refused(candidate, ChainSnapshotRestoreResult::INVALID_VALUE);
+  refused("wander spin phase", candidate,
+          ChainSnapshotRestoreResult::INVALID_VALUE);
   candidate = saved;
   for (auto &runtime : *candidate.runtime)
     if (auto *clock = std::get_if<In::SourceClockSnapshot>(&runtime.state))
       clock->angle = 7.0f;
-  refused(candidate, ChainSnapshotRestoreResult::INVALID_VALUE);
+  refused("source clock angle", candidate,
+          ChainSnapshotRestoreResult::INVALID_VALUE);
   candidate = saved;
   for (auto &runtime : *candidate.runtime)
     if (auto *clock = std::get_if<In::ModulationClockSnapshot>(&runtime.state))
       clock->modulation.phase.phase_turns = 1.0f;
-  refused(candidate, ChainSnapshotRestoreResult::INVALID_VALUE);
+  refused("modulation clock phase", candidate,
+          ChainSnapshotRestoreResult::INVALID_VALUE);
   In::Op::NoisePhaseState noise_state;
   HS_EXPECT_FALSE(In::RuntimeStateCodec<In::Op::NoisePhaseState>::restore(
       noise_state, In::NoiseClockSnapshot{1.0f, 1337}));
@@ -1085,6 +1117,10 @@ inline int run_shader_chain_tests() {
   HS_RUN(test_shader_chain_spherical_truchet_policy);
   HS_RUN(test_shader_chain_spherical_knotwork_policy);
   HS_RUN(test_shader_chain_knotwork_port_coverage);
+  HS_RUN(test_shader_chain_knotwork_curve_turns);
+  HS_RUN(test_shader_chain_knotwork_cube_leaf_seam);
+  HS_RUN(test_shader_chain_knotwork_lobed_turns);
+  HS_RUN(test_shader_chain_knotwork_lotus_midpoints);
   HS_RUN(test_shader_chain_knotwork_route_endpoint_phases);
   HS_RUN(test_shader_chain_knotwork_arc_metrics_and_cache_reuse);
   HS_RUN(test_shader_chain_knotwork_ornament_ids);

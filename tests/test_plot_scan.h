@@ -273,6 +273,7 @@ inline int run_plot_scan_tests() {
   HS_RUN(test_plot_line_over_pole_reaches_row0);
   HS_RUN(test_plot_line_antipodal_replay_parameter);
 
+  HS_RUN(test_planar_sampler_halves_have_equal_arc);
   HS_RUN(test_planar_one_pass_matches_forward_difference);
   HS_RUN(test_planar_one_pass_tangent_is_forward_and_orthogonal);
   HS_RUN(test_rasterize_single_pass_planar_matches_two_pass);

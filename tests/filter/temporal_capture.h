@@ -421,9 +421,12 @@ inline void test_timed_cull_region() {
   HS_EXPECT_FALSE(still.could_intersect_rows<144>(74.0f, 75.0f));
   HS_EXPECT_TRUE(swept.could_intersect_rows<144>(74.0f, 75.0f));
   HS_EXPECT_LT(swept.column_pad<288>(0.05f), 0.0f);
-  const float expected = ref.sweep_arc() * (288.0f / (2.0f * math::PI_F)) /
-                         (1.0f - ref.sweep_arc());
-  HS_EXPECT_NEAR(swept.column_pad<288>(1.0f), expected, 1e-6f);
+  for (const float sin_colatitude : {1.0f, 0.6f}) {
+    const float longitude_excursion =
+        asinf(sinf(ref.sweep_arc()) / sin_colatitude);
+    HS_EXPECT_GE(swept.column_pad<288>(sin_colatitude),
+                 longitude_excursion / math::RADIANS_PER_COLUMN<288>);
+  }
 }
 
 /** @brief Whether a sampled history edge lights the exact clip.

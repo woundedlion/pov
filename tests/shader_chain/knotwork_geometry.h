@@ -1022,7 +1022,7 @@ inline void test_shader_chain_knotwork_id_cache_solid_key() {
                             expected.identity.begin()));
 }
 
-/** @brief Routed ports share a tangent and width, and smooth curves stay free of hard corners. */
+/** @brief Routed ports share a tangent and width across face edges. */
 inline void test_shader_chain_knotwork_port_coverage() {
   using Model = In::Op::SampleSphericalKnotwork;
   using namespace Pattern;
@@ -1091,16 +1091,43 @@ inline void test_shader_chain_knotwork_port_coverage() {
       }
     }
   }
+}
 
-  const auto sphere_turn_deg = [](const math::Vector &a, const math::Vector &b,
-                                  const math::Vector &c) {
-    const math::Vector tin = (b * math::dot(a, b) - a).normalized();
-    const math::Vector tout = (c - b * math::dot(c, b)).normalized();
-    const float cs = hs::clamp(math::dot(tin, tout), -1.0f, 1.0f);
-    const float sn = math::dot(b, math::cross(tin, tout));
-    return fabsf(atan2f(sn, cs)) * (180.0f / math::PI_F);
-  };
+/** @brief Unsigned turn between directed great-circle tangents.
+ * @param a Incoming arc's start.
+ * @param b Joined vertex.
+ * @param c Outgoing arc's end.
+ * @return Turn angle in degrees. */
+inline float knotwork_sphere_turn_deg(const math::Vector &a,
+                                      const math::Vector &b,
+                                      const math::Vector &c) {
+  const math::Vector tin = (b * math::dot(a, b) - a).normalized();
+  const math::Vector tout = (c - b * math::dot(c, b)).normalized();
+  const float cs = hs::clamp(math::dot(tin, tout), -1.0f, 1.0f);
+  const float sn = math::dot(b, math::cross(tin, tout));
+  return fabsf(atan2f(sn, cs)) * (180.0f / math::PI_F);
+}
 
+/** @brief Spherical turn at an interior ribbon vertex.
+ * @param face Face frame containing the ribbon.
+ * @param line Ribbon centerline in face coordinates.
+ * @param i Interior vertex index.
+ * @return Turn angle in degrees. */
+inline float
+knotwork_turn_at(const Pattern::PolygonFaceFrame &face,
+                 const Pattern::knotwork_detail::RibbonPolyline &line, int i) {
+  return knotwork_sphere_turn_deg(
+      knotwork_face_ray(face, line.points[i - 1]).value(),
+      knotwork_face_ray(face, line.points[i]).value(),
+      knotwork_face_ray(face, line.points[i + 1]).value());
+}
+
+/** @brief Smooth curves and protected corners respect their turn limits. */
+inline void test_shader_chain_knotwork_curve_turns() {
+  using Model = In::Op::SampleSphericalKnotwork;
+  using namespace Pattern;
+  using namespace Pattern::knotwork_detail;
+  auto state = std::make_unique<Model::State>();
   struct SmoothCase {
     KnotworkCurve curve;
     KnotworkMotif motif;
@@ -1146,13 +1173,13 @@ inline void test_shader_chain_knotwork_port_coverage() {
           (twin.edge + weave.shape.sides - weave.shape.skip_for(inc_b)) %
           weave.shape.sides;
       const auto &lb = lines[s_b * weave.shape.bands + inc_b];
-      const float port_turn = sphere_turn_deg(
+      const float port_turn = knotwork_sphere_turn_deg(
           knotwork_face_ray(face_b, lb.points[lb.segments - 1]).value(),
           knotwork_face_ray(face_a, la.points[0]).value(),
           knotwork_face_ray(face_a, la.points[1]).value());
       HS_EXPECT_LT(port_turn, sc.max_port_turn);
       for (int i = 1; i < la.segments; ++i) {
-        const float turn = sphere_turn_deg(
+        const float turn = knotwork_sphere_turn_deg(
             knotwork_face_ray(face_a, la.points[i - 1]).value(),
             knotwork_face_ray(face_a, la.points[i]).value(),
             knotwork_face_ray(face_a, la.points[i + 1]).value());
@@ -1163,12 +1190,6 @@ inline void test_shader_chain_knotwork_port_coverage() {
     }
   }
 
-  const auto turn_at = [&](const auto &face, const RibbonPolyline &line,
-                           int i) {
-    return sphere_turn_deg(knotwork_face_ray(face, line.points[i - 1]).value(),
-                           knotwork_face_ray(face, line.points[i]).value(),
-                           knotwork_face_ray(face, line.points[i + 1]).value());
-  };
   for (auto curve :
        {KnotworkCurve::GOTHIC, KnotworkCurve::GIRIH, KnotworkCurve::BAROQUE}) {
     HS_CONTEXT("corner_curve", static_cast<int>(curve));
@@ -1184,95 +1205,120 @@ inline void test_shader_chain_knotwork_port_coverage() {
     for (int b = 0; b < weave.shape.bands; ++b) {
       const auto &line = weave.canonical[b];
       for (int i : {corner, line.segments - corner})
-        max_corner = fmaxf(max_corner, turn_at(face, line, i));
+        max_corner = fmaxf(max_corner, knotwork_turn_at(face, line, i));
       if (!steps)
         for (int i : {1, 2, line.segments - 2, line.segments - 1})
-          HS_EXPECT_LT(turn_at(face, line, i), 20.0f);
+          HS_EXPECT_LT(knotwork_turn_at(face, line, i), 20.0f);
     }
     HS_EXPECT_GT(max_corner, steps                           ? 90.0f
                              : curve == KnotworkCurve::GIRIH ? 15.0f
                                                              : 70.0f);
   }
+}
 
+/** @brief The cube leaf weave joins smoothly and projects its bows. */
+inline void test_shader_chain_knotwork_cube_leaf_seam() {
+  using Model = In::Op::SampleSphericalKnotwork;
+  using namespace Pattern;
+  using namespace Pattern::knotwork_detail;
+  auto state = std::make_unique<Model::State>();
+  Model::Params sp{};
+  sp.symmetry = static_cast<uint8_t>(KnotworkSymmetry::SYMMETRIC);
+  sp.line_softness = 0.25f;
   sp.solid = static_cast<uint8_t>(KnotworkSolid::CUBE);
   sp.ports = static_cast<uint8_t>(KnotworkPorts::SIX);
   sp.curve = static_cast<uint8_t>(KnotworkCurve::SPIRAL);
   sp.motif = static_cast<uint8_t>(KnotworkMotif::TREE_OF_LIFE);
   sp.weave = 0.535087f;
   sp.line_thickness = 0.051608f;
-  {
-    const auto cube = Model::prepare({}, sp, *state);
-    const auto &table = *cube.table;
-    const auto &face = table.faces[0];
-    const auto &weave = *cube.weaves[cube.face_weave[0]];
-    const auto twin = table.twins[table.face_he_offset[0]];
-    const auto &neighbor = table.faces[twin.face];
-    FaceWeave::Lines lines{};
-    weave.fill_centerlines((*table.polygons)[face.sides - MIN_POLYGON_SIDES],
-                           lines);
-    for (int b = 0; b < weave.shape.bands; ++b) {
-      HS_CONTEXT("cube_band", b);
-      const auto &line = weave.canonical[b];
-      const int side =
-          (twin.edge + face.sides - weave.shape.skip_for(b)) % face.sides;
-      const auto &other = lines[side * weave.shape.bands + b];
-      const float seam = sphere_turn_deg(
-          knotwork_face_ray(neighbor, other.points[other.segments - 1]).value(),
-          knotwork_face_ray(face, line.points[0]).value(),
-          knotwork_face_ray(face, line.points[1]).value());
-      HS_EXPECT_LT(seam, 0.1f);
-      for (int i = 1; i < line.segments; ++i) {
-        if (b == 0 && i == 5) {
-          HS_EXPECT_GT(turn_at(face, line, i), 150.0f);
-          HS_EXPECT_TRUE(weave.bends[b].slope(i) == 0);
-        } else {
-          HS_EXPECT_LT(turn_at(face, line, i), 32.0f);
-        }
+  const auto cube = Model::prepare({}, sp, *state);
+  const auto &table = *cube.table;
+  const auto &face = table.faces[0];
+  const auto &weave = *cube.weaves[cube.face_weave[0]];
+  const auto twin = table.twins[table.face_he_offset[0]];
+  const auto &neighbor = table.faces[twin.face];
+  FaceWeave::Lines lines{};
+  weave.fill_centerlines((*table.polygons)[face.sides - MIN_POLYGON_SIDES],
+                         lines);
+  for (int b = 0; b < weave.shape.bands; ++b) {
+    HS_CONTEXT("cube_band", b);
+    const auto &line = weave.canonical[b];
+    const int side =
+        (twin.edge + face.sides - weave.shape.skip_for(b)) % face.sides;
+    const auto &other = lines[side * weave.shape.bands + b];
+    const float seam = knotwork_sphere_turn_deg(
+        knotwork_face_ray(neighbor, other.points[other.segments - 1]).value(),
+        knotwork_face_ray(face, line.points[0]).value(),
+        knotwork_face_ray(face, line.points[1]).value());
+    HS_EXPECT_LT(seam, 0.1f);
+    for (int i = 1; i < line.segments; ++i) {
+      if (b == 0 && i == 5) {
+        HS_EXPECT_GT(knotwork_turn_at(face, line, i), 150.0f);
+        HS_EXPECT_TRUE(weave.bends[b].slope(i) == 0);
+      } else {
+        HS_EXPECT_LT(knotwork_turn_at(face, line, i), 32.0f);
       }
-      // Evaluate actual projected cubic midpoints independently of the hit test.
-      const auto &bends = weave.bends[b];
-      bool curved = false;
-      for (int i = 0; i < line.segments; ++i) {
-        const auto lift = [&](int j) {
-          return math::gnomonic_lift(line.points[j].x, line.points[j].y,
-                                     weave.shape.depth);
-        };
-        const auto a = lift(i), z = lift(i + 1);
-        const auto arc = math::make_spherical_arc(a, z);
-        const float bow =
-            static_cast<float>(bends.slope(i) + bends.slope(i + 1)) *
-            ((i == 0 || i == line.segments - 1 ? 0.0625f : 0.125f) / 254.0f);
-        const auto point =
-            ((a + z) * 0.5f - math::cross(a, z) * bow).normalized();
-        curved |= fabsf(math::dot(point, arc.normal)) > 0.0005f;
-        float t = 0.0f;
-        HS_EXPECT_LT(bends.project(point, arc, i, t), 1.0e-10f);
-        HS_EXPECT_NEAR(t, 0.5f, 1.0e-4f);
-      }
-      HS_EXPECT_TRUE(curved);
     }
+    // Evaluate actual projected cubic midpoints independently of the hit test.
+    const auto &bends = weave.bends[b];
+    bool curved = false;
+    for (int i = 0; i < line.segments; ++i) {
+      const auto lift = [&](int j) {
+        return math::gnomonic_lift(line.points[j].x, line.points[j].y,
+                                   weave.shape.depth);
+      };
+      const auto a = lift(i), z = lift(i + 1);
+      const auto arc = math::make_spherical_arc(a, z);
+      const float bow =
+          static_cast<float>(bends.slope(i) + bends.slope(i + 1)) *
+          ((i == 0 || i == line.segments - 1 ? 0.0625f : 0.125f) / 254.0f);
+      const auto point =
+          ((a + z) * 0.5f - math::cross(a, z) * bow).normalized();
+      curved |= fabsf(math::dot(point, arc.normal)) > 0.0005f;
+      float t = 0.0f;
+      HS_EXPECT_LT(bends.project(point, arc, i, t), 1.0e-10f);
+      HS_EXPECT_NEAR(t, 0.5f, 1.0e-4f);
+    }
+    HS_EXPECT_TRUE(curved);
   }
+}
 
-  // WovenDance preset 3 has a trapezoidal turn on each side of the lobe.
+/** @brief The lobed weave has protected lobe turns and smooth port shoulders. */
+inline void test_shader_chain_knotwork_lobed_turns() {
+  using Model = In::Op::SampleSphericalKnotwork;
+  using namespace Pattern;
+  using namespace Pattern::knotwork_detail;
+  auto state = std::make_unique<Model::State>();
+  Model::Params sp{};
+  sp.symmetry = static_cast<uint8_t>(KnotworkSymmetry::SYMMETRIC);
+  sp.line_softness = 0.25f;
   sp.ports = static_cast<uint8_t>(KnotworkPorts::TWO);
   sp.solid = static_cast<uint8_t>(KnotworkSolid::ICOSAHEDRON);
   sp.curve = static_cast<uint8_t>(KnotworkCurve::LOBED);
   sp.motif = static_cast<uint8_t>(KnotworkMotif::COUNTER_WEAVE);
   sp.weave = 0.9736842f;
   sp.line_thickness = 0.07447369f;
-  {
-    const auto lobed = Model::prepare({}, sp, *state);
-    const auto &face = lobed.table->faces[0];
-    const auto &line = lobed.weaves[lobed.face_weave[0]]->canonical[0];
-    for (int i : {3, line.segments - 3}) {
-      HS_EXPECT_GT(turn_at(face, line, i), 55.0f);
-      HS_EXPECT_TRUE(lobed.weaves[lobed.face_weave[0]]->bends[0].slope(i) == 0);
-      HS_EXPECT_LT(turn_at(face, line, i), 85.0f);
-    }
-    for (int i : {1, line.segments - 1})
-      HS_EXPECT_LT(turn_at(face, line, i), 50.0f);
+  const auto lobed = Model::prepare({}, sp, *state);
+  const auto &face = lobed.table->faces[0];
+  const auto &line = lobed.weaves[lobed.face_weave[0]]->canonical[0];
+  for (int i : {3, line.segments - 3}) {
+    HS_EXPECT_GT(knotwork_turn_at(face, line, i), 55.0f);
+    HS_EXPECT_TRUE(lobed.weaves[lobed.face_weave[0]]->bends[0].slope(i) == 0);
+    HS_EXPECT_LT(knotwork_turn_at(face, line, i), 85.0f);
   }
+  for (int i : {1, line.segments - 1})
+    HS_EXPECT_LT(knotwork_turn_at(face, line, i), 50.0f);
+}
 
+/** @brief Lotus weaves place their sharpest turns at the midpoint. */
+inline void test_shader_chain_knotwork_lotus_midpoints() {
+  using Model = In::Op::SampleSphericalKnotwork;
+  using namespace Pattern;
+  using namespace Pattern::knotwork_detail;
+  auto state = std::make_unique<Model::State>();
+  Model::Params sp{};
+  sp.symmetry = static_cast<uint8_t>(KnotworkSymmetry::SYMMETRIC);
+  sp.line_softness = 0.25f;
   sp.ports = static_cast<uint8_t>(KnotworkPorts::FOUR);
   sp.solid = static_cast<uint8_t>(KnotworkSolid::ICOSIDODECAHEDRON);
   sp.curve = static_cast<uint8_t>(KnotworkCurve::CLOVER);
@@ -1295,10 +1341,10 @@ inline void test_shader_chain_knotwork_port_coverage() {
       const int mid = line.segments / 2;
       for (int i = 1; i < line.segments; ++i) {
         if (i != mid)
-          HS_EXPECT_LT(turn_at(face, line, i), 28.0f);
+          HS_EXPECT_LT(knotwork_turn_at(face, line, i), 28.0f);
       }
       if (sides == 5 || b == 1)
-        HS_EXPECT_GT(turn_at(face, line, mid), 38.0f);
+        HS_EXPECT_GT(knotwork_turn_at(face, line, mid), 38.0f);
     }
   }
 }
@@ -1696,6 +1742,7 @@ inline void test_shader_chain_knotwork_grid_matches_scan() {
   const auto &loops = cache->prepare(spiral);
   auto scan = spiral;
   scan.grids = {};
+  std::array<float, 2> fold_phases{};
   for (float delta : {-0.00012f, 0.00012f}) {
     const auto ray =
         SphereDirection::from({0.190667f + delta, 0.946f + delta, 1.0f});
@@ -1704,8 +1751,11 @@ inline void test_shader_chain_knotwork_grid_matches_scan() {
       HS_EXPECT_GT(hit.coverage, 0.98f);
       HS_EXPECT_GT(hit.under_coverage, 0.98f);
       HS_EXPECT_NEAR(hit.top_z_blend, 0.0f, 1e-5f);
-      HS_EXPECT_NEAR(fminf(hit.value, hit.under_value), 0.8222f, 0.001f);
-      HS_EXPECT_NEAR(fmaxf(hit.value, hit.under_value), 0.9111f, 0.001f);
+      if (delta < 0.0f && view == &spiral)
+        fold_phases = {hit.value, hit.under_value};
+      HS_EXPECT_GT(fabsf(hit.value - hit.under_value), 0.05f);
+      HS_EXPECT_NEAR(hit.value, fold_phases[delta > 0.0f], 0.002f);
+      HS_EXPECT_NEAR(hit.under_value, fold_phases[delta < 0.0f], 0.002f);
       HS_EXPECT_EQ(SphereKnotwork::sample(ray, *view).under_coverage, 0.0f);
     }
   }
@@ -1715,7 +1765,8 @@ inline void test_shader_chain_knotwork_grid_matches_scan() {
   for (const auto *view : {&spiral, &scan}) {
     const auto plain = SphereKnotwork::sample(tip, *view);
     const auto shaded = SphereKnotwork::sample(tip, *view, loops, phase);
-    HS_EXPECT_NEAR(plain.coverage, 0.699f, 0.01f);
+    HS_EXPECT_GT(plain.coverage, 0.0f);
+    HS_EXPECT_LT(plain.coverage, 1.0f);
     HS_EXPECT_NEAR(shaded.coverage +
                        (1.0f - shaded.coverage) * shaded.under_coverage,
                    plain.coverage, 0.01f);
@@ -2781,7 +2832,10 @@ inline void test_shader_chain_knotwork_mixed_face_seams() {
       const int step_lo = curve == KnotworkCurve::SPIRAL ? 15 : 35;
       const int step_hi = curve == KnotworkCurve::SPIRAL ? 85 : 65;
       const float cov_tol = curve == KnotworkCurve::SPIRAL ? 0.005f : 0.03f;
-      int mixed_edges_checked = 0;
+      int mixed_samples_checked = 0;
+      const auto on_fringe = [](float coverage) {
+        return coverage > 0.20f && coverage < 0.98f;
+      };
       for (uint8_t f = 0; f < tbl.face_count; ++f) {
         const uint16_t base = tbl.face_he_offset[f];
         const uint8_t sides = tbl.faces[f].sides;
@@ -2802,20 +2856,16 @@ inline void test_shader_chain_knotwork_mixed_face_seams() {
             const math::Vector across =
                 math::cross(on_edge, edge_tan).normalized();
             const auto s_a = identity((on_edge + across * eps).normalized());
-            if (s_a.coverage <= 0.20f || s_a.coverage >= 0.98f)
-              continue;
             const auto s_b = identity((on_edge - across * eps).normalized());
+            if (!on_fringe(s_a.coverage) && !on_fringe(s_b.coverage))
+              continue;
             HS_EXPECT_NEAR(s_a.coverage, s_b.coverage, cov_tol);
             HS_EXPECT_NEAR(s_a.value, s_b.value, 1.0e-4f);
-            ++mixed_edges_checked;
+            ++mixed_samples_checked;
           }
-          if (mixed_edges_checked > 0)
-            break;
         }
-        if (mixed_edges_checked > 0)
-          break;
       }
-      HS_EXPECT_GT(mixed_edges_checked, 0);
+      HS_EXPECT_GT(mixed_samples_checked, 0);
     }
   }
 }

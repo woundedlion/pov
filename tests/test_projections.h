@@ -869,16 +869,19 @@ inline void test_projection_trait_packing() {
 
 /** @brief Equirectangular and folded sinusoidal coordinates match longitude and latitude formulas. */
 inline void test_cylindrical_coordinates() {
-  for (float latitude : {-0.7f, 0.0f, 0.7f}) {
-    for (float longitude : {-2.0f, -0.5f, 0.5f, 2.0f}) {
-      const math::Vector v = direction(latitude, longitude);
-      const auto rectangular = equirectangular(v, 0.2f);
-      const auto folded = folded_sinusoidal(v, 0.2f);
-      HS_EXPECT_NEAR(rectangular.re, longitude - 0.2f, 0.005f);
-      HS_EXPECT_NEAR(rectangular.im, latitude, 0.005f);
-      HS_EXPECT_NEAR(folded.re, fabsf(longitude - 0.2f) * cosf(latitude),
-                     0.005f);
-      HS_EXPECT_NEAR(folded.im, latitude, 0.005f);
+  for (float meridian : {0.2f, 2.5f}) {
+    for (float latitude : {-0.7f, 0.0f, 0.7f}) {
+      for (float longitude : {-2.0f, -0.5f, 0.5f, 2.0f}) {
+        const math::Vector v = direction(latitude, longitude);
+        const auto rectangular = equirectangular(v, meridian);
+        const auto folded = folded_sinusoidal(v, meridian);
+        const float relative =
+            std::remainder(longitude - meridian, math::TWO_PI_F);
+        HS_EXPECT_NEAR(rectangular.re, relative, 0.005f);
+        HS_EXPECT_NEAR(rectangular.im, latitude, 0.005f);
+        HS_EXPECT_NEAR(folded.re, fabsf(relative) * cosf(latitude), 0.005f);
+        HS_EXPECT_NEAR(folded.im, latitude, 0.005f);
+      }
     }
   }
 }

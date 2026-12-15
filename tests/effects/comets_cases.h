@@ -153,23 +153,6 @@ struct CometsWhiteBox {
 inline constexpr int COMETS_WIPE_BOUND = 2;
 
 /**
- * @brief Whether two baked palettes hold the same entries.
- * @param a First palette.
- * @param b Second palette.
- * @return True when every entry's colour and alpha match.
- */
-inline bool same_palette_entries(const BakedPalette &a, const BakedPalette &b) {
-  for (int i = 0; i < BakedPalette::LUT_SIZE; ++i) {
-    const float t = static_cast<float>(i) / (BakedPalette::LUT_SIZE - 1);
-    const Color4 x = a.get(t);
-    const Color4 y = b.get(t);
-    if (!(x.color == y.color) || x.alpha != y.alpha)
-      return false;
-  }
-  return true;
-}
-
-/**
  * @brief Each column of a trail drawn during a palette wipe shades its discs
  *        from the LUT crossfaded to its sweep time, on both arms.
  */
@@ -182,8 +165,8 @@ inline void test_comets_wipe_shades_at_column_time() {
   WB::roll_palette_over(effect);
   hs_test::run_frames(effect, WB::wipe_frames() / 4);
   WB::hold_camera(effect);
-  HS_EXPECT_FALSE(same_palette_entries(WB::drawn_palette(effect),
-                                       WB::baked_palette(effect)));
+  HS_EXPECT_FALSE(
+      WB::drawn_palette(effect).same_entries(WB::baked_palette(effect)));
 
   ScratchScope scope(scratch_arena_b);
   BakedPaletteStorage saved;
@@ -217,12 +200,12 @@ inline void test_comets_wipe_history() {
   BakedPaletteStorage before;
   before.clone_from(WB::baked_palette(effect), scratch_arena_b);
   hs_test::run_frames(effect, 1);
-  HS_EXPECT_TRUE(same_palette_entries(WB::baked_palette(effect), before));
+  HS_EXPECT_TRUE(WB::baked_palette(effect).same_entries(before.view()));
   for (int f = 0; f < 3; ++f) {
     before.rebake_copy(WB::baked_palette(effect));
     hs_test::run_frames(effect, 1);
-    HS_EXPECT_TRUE(same_palette_entries(WB::drawn_palette(effect), before));
-    HS_EXPECT_FALSE(same_palette_entries(WB::baked_palette(effect), before));
+    HS_EXPECT_TRUE(WB::drawn_palette(effect).same_entries(before.view()));
+    HS_EXPECT_FALSE(WB::baked_palette(effect).same_entries(before.view()));
   }
 }
 
@@ -327,7 +310,7 @@ inline void test_comets_palette_rolls_while_presets_paused() {
       effect, std::max<int>(WB::dwell_frames(), WB::palette_period_frames()) +
                   WB::wipe_frames() + 2);
   HS_EXPECT_EQ(effect.getPresetIndex(), PRESET);
-  HS_EXPECT_FALSE(same_palette_entries(WB::baked_palette(effect), initial));
+  HS_EXPECT_FALSE(WB::baked_palette(effect).same_entries(initial.view()));
 }
 
 } // namespace hs_test::effects_tests

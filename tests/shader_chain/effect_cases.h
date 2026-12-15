@@ -368,9 +368,7 @@ void check_composed_frame_parity(typename FX::Params params) {
   size_t visible = 0;
   for (int frame = 1; frame <= 5; ++frame) {
     HS_CONTEXT("frame", frame);
-    pin_frame_clock(frame);
-    chain.draw_frame();
-    chain.advance_display();
+    draw_pinned_frame(chain, frame);
     const In::FrameContext ctx = ShaderChainWhiteBox::frame_context(chain);
     auto reference = references[static_cast<size_t>(frame - 1)];
     reference.palette = ctx.palettes[color.palette_mode];
@@ -1053,9 +1051,7 @@ inline void test_shader_chain_columns_follow_sweep_time() {
   int worst = 0;
   int held = 0;
   for (int draw = 0; draw < 130; ++draw) {
-    pin_frame_clock(draw);
-    chain.draw_frame();
-    chain.advance_display();
+    draw_pinned_frame(chain, draw);
     if (draw > 2 && draw < 123)
       continue;
     HS_CONTEXT("draw", draw);
@@ -1112,11 +1108,7 @@ inline void test_shader_chain_discrete_changes_reset_history() {
     return worst;
   };
   int frame = 0;
-  const auto draw = [&] {
-    pin_frame_clock(frame++);
-    chain.draw_frame();
-    chain.advance_display();
-  };
+  const auto draw = [&] { draw_pinned_frame(chain, frame++); };
   draw();
   HS_EXPECT_EQ(current_gap(), 0);
   draw();
@@ -1144,9 +1136,7 @@ inline void test_shader_chain_fidelity_toggle_keeps_history() {
   for (const bool enabled : {true, true, false, false, true}) {
     HS_CONTEXT("draw", draw);
     const ScopedTemporalSampling sampling(enabled);
-    pin_frame_clock(draw);
-    chain.draw_frame();
-    chain.advance_display();
+    draw_pinned_frame(chain, draw);
     for (int x = 0; x < 96; ++x) {
       const float time = draw == 0 || !enabled
                              ? draw + 1.0f
@@ -1208,9 +1198,7 @@ inline void test_shader_chain_palettes_blend_across_the_frame() {
   WB::FX chain;
   chain.init();
   for (int draw = 0; draw < 2; ++draw) {
-    pin_frame_clock(draw);
-    chain.draw_frame();
-    chain.advance_display();
+    draw_pinned_frame(chain, draw);
   }
   const In::FrameContext before = WB::frame_context(chain);
   const auto previous = capture_endpoint(chain, before);
@@ -1221,9 +1209,7 @@ inline void test_shader_chain_palettes_blend_across_the_frame() {
                  before.palettes[index]->get(0.37f).color);
   }
   WB::color_params(chain).palette_chroma = 0.05f;
-  pin_frame_clock(2);
-  chain.draw_frame();
-  chain.advance_display();
+  draw_pinned_frame(chain, 2);
   const auto [worst, changed] = frame_blend_gap(chain, previous);
   hs::clear_mock_time();
   std::printf("  ShaderChain palette blend: worst gap %d, changed %d\n", worst,
@@ -1241,17 +1227,13 @@ inline void test_shader_chain_topology_change_blends_across_the_frame() {
   chain.init();
   chain.setAnimationsPaused(true);
   for (int draw = 0; draw < 2; ++draw) {
-    pin_frame_clock(draw);
-    chain.draw_frame();
-    chain.advance_display();
+    draw_pinned_frame(chain, draw);
   }
   const In::FrameContext before = WB::frame_context(chain);
   const auto previous = capture_endpoint(chain, before);
   WB::color_params(chain).envelope_mode =
       static_cast<uint8_t>(PB::Color::BrightnessEnvelope::BELL);
-  pin_frame_clock(2);
-  chain.draw_frame();
-  chain.advance_display();
+  draw_pinned_frame(chain, 2);
   const auto [worst, changed] = frame_blend_gap(chain, previous);
   hs::clear_mock_time();
   std::printf("  ShaderChain topology blend: worst gap %d, changed %d\n", worst,
@@ -1267,13 +1249,9 @@ inline void test_shader_chain_column_params_interpolate() {
   reset_globals();
   WB::FX chain;
   chain.init();
-  pin_frame_clock(0);
-  chain.draw_frame();
-  chain.advance_display();
+  draw_pinned_frame(chain, 0);
   WB::color_params(chain).mapping_phase = 0.4f;
-  pin_frame_clock(1);
-  chain.draw_frame();
-  chain.advance_display();
+  draw_pinned_frame(chain, 1);
   In::ChainProgram &program = WB::program(chain);
   const In::FrameContext ctx = WB::frame_context(chain);
   HS_EXPECT_TRUE(program.history_continuous());

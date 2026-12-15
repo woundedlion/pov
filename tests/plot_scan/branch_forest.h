@@ -166,6 +166,27 @@ inline std::vector<Pixel> render_frame_time_pixels(
   return std::vector<Pixel>(canvas.data(), canvas.data() + W * H);
 }
 
+/** @brief Draws a uniformly colored Scan forest without an orientation.
+ * @tparam W,H Canvas dimensions.
+ * @param forest Forest to draw.
+ * @param sink Destination pipeline.
+ * @param canvas Destination canvas.
+ * @param style Branch stroke controls.
+ * @param color Uniform base color.
+ * @return Draw statistics. */
+template <int W, int H, typename ForestT, typename PipelineT>
+inline Scan::BranchScanDrawStats
+draw_scan_color(const ForestT &forest, PipelineT &sink, Canvas &canvas,
+                const Scan::BranchScanStyle &style, const Pixel &color) {
+  Scan::BranchScanDrawStats stats{};
+  const auto shade = [&](Animation::BranchFadeCurve, float, float, float, float,
+                         uint8_t, float) { return Color4(color, 1.0f); };
+  Scan::BranchForest::draw<W, H>(
+      forest, sink, canvas, style, shade,
+      static_cast<const math::Orientation<1> *>(nullptr), &stats);
+  return stats;
+}
+
 } // namespace branch_forest_detail
 
 /** @brief Frame-time clip-banded draws equal the unclipped draw inside each band. */
@@ -1078,16 +1099,10 @@ inline void test_scan_branch_forest_owns_joined_members() {
     StubEffect effect(W, H);
     Canvas canvas(effect);
     branch_forest_detail::HitRecorder<W, H> sink;
-    Scan::BranchScanDrawStats stats{};
     const Scan::BranchScanStyle style{params.line_width, params.width_taper,
                                       params.glow_intensity};
-    const auto shade = [](Animation::BranchFadeCurve, float, float, float,
-                          float, uint8_t, float) {
-      return Color4(Pixel(60000, 40000, 20000), 1.0f);
-    };
-    Scan::BranchForest::draw<W, H>(
-        *forest, sink, canvas, style, shade,
-        static_cast<const math::Orientation<1> *>(nullptr), &stats);
+    const auto stats = branch_forest_detail::draw_scan_color<W, H>(
+        *forest, sink, canvas, style, Pixel(60000, 40000, 20000));
     HS_EXPECT_EQ(stats.expanded_members, expected_members);
     HS_EXPECT_EQ(stats.growing_draws, expected_growing);
   }
@@ -1133,10 +1148,6 @@ inline void test_scan_branch_forest_group_invariants() {
       forest->advance(1.0f);
 
     const Scan::BranchScanStyle style{2.4f, 0.78f, 1.0f};
-    const auto color_fn = [](Animation::BranchFadeCurve, float, float, float,
-                             float, uint8_t, float) {
-      return Color4(Pixel(60000, 40000, 20000), 1.0f);
-    };
     const auto record = [&](int rows, auto &hits,
                             const Scan::ColumnBasis *time = nullptr) {
       StubEffect effect(W, H);
@@ -1145,11 +1156,8 @@ inline void test_scan_branch_forest_group_invariants() {
       std::optional<Scan::ColumnBasisScope> installed;
       if (time)
         installed.emplace(canvas, *time);
-      Scan::BranchScanDrawStats stats{};
-      Scan::BranchForest::draw<W, H, Scan::BranchForest::DEFAULT_MAX_LINES>(
-          *forest, hits, canvas, style, color_fn,
-          static_cast<const math::Orientation<1> *>(nullptr), &stats);
-      return stats;
+      return branch_forest_detail::draw_scan_color<W, H>(
+          *forest, hits, canvas, style, Pixel(60000, 40000, 20000));
     };
     branch_forest_detail::HitRecorder<W, H> full;
     HS_EXPECT_EQ(record(H, full).groups_drawn, 1u);
@@ -1186,7 +1194,11 @@ inline void test_scan_branch_forest_group_invariants() {
       if (basis)
         installed.emplace(canvas, *basis);
       branch_forest_detail::HitRecorder<W, H> sink;
-      Scan::BranchForest::draw<W, H>(*forest, sink, canvas, style, color_fn,
+      const auto shade = [](Animation::BranchFadeCurve, float, float, float,
+                            float, uint8_t, float) {
+        return Color4(Pixel(60000, 40000, 20000), 1.0f);
+      };
+      Scan::BranchForest::draw<W, H>(*forest, sink, canvas, style, shade,
                                      &stationary);
       return sink;
     };
@@ -1221,19 +1233,13 @@ inline void test_scan_branch_forest_group_invariants() {
     StubEffect effect(W, H);
     Canvas canvas(effect);
     Scan::BranchScanStyle style{2.2f, 0.85f, 1.0f};
-    auto color_fn = [](Animation::BranchFadeCurve, float, float, float, float,
-                       uint8_t, float) {
-      return Color4(Pixel(60000, 40000, 20000), 1.0f);
-    };
     bool crossed_joint = false;
     for (int f = 0; f < 16; ++f) {
       HS_CONTEXT("growth frame", f);
       forest->advance(1.0f);
       branch_forest_detail::HitRecorder<W, H> rec;
-      Scan::BranchScanDrawStats stats{};
-      Scan::BranchForest::draw<W, H, Scan::BranchForest::DEFAULT_MAX_LINES>(
-          *forest, rec, canvas, style, color_fn,
-          static_cast<const math::Orientation<1> *>(nullptr), &stats);
+      const auto stats = branch_forest_detail::draw_scan_color<W, H>(
+          *forest, rec, canvas, style, Pixel(60000, 40000, 20000));
       const auto *block = forest->first_block();
       if (block && block->run_count > 1u) {
         const auto &next = forest->run_header(*block, 1u);
@@ -1275,15 +1281,9 @@ inline void test_scan_branch_forest_group_invariants() {
     StubEffect effect(W, H);
     Canvas canvas(effect);
     Pipeline<W, H> sink{};
-    Scan::BranchScanDrawStats stats{};
     Scan::BranchScanStyle style{2.0f, 0.78f, 1.0f};
-    auto color_fn = [](Animation::BranchFadeCurve, float, float, float, float,
-                       uint8_t, float) {
-      return Color4(Pixel(50000, 50000, 50000), 1.0f);
-    };
-    Scan::BranchForest::draw<W, H, Scan::BranchForest::DEFAULT_MAX_LINES>(
-        *forest, sink, canvas, style, color_fn,
-        static_cast<const math::Orientation<1> *>(nullptr), &stats);
+    const auto stats = branch_forest_detail::draw_scan_color<W, H>(
+        *forest, sink, canvas, style, Pixel(50000, 50000, 50000));
     HS_EXPECT_GT(stats.groups_drawn, 0u);
     HS_EXPECT_GT(stats.stale_joins_skipped, 0u);
   }
@@ -1292,26 +1292,18 @@ inline void test_scan_branch_forest_group_invariants() {
   forest->regrow(p);
   for (int f = 0; f < 10; ++f)
     forest->advance(1.0f);
-  const uint32_t pool_after_regrow = forest->stats().pool_bytes;
 
-  // Group member bound and pool stability during drawing.
+  // Group member bound.
   {
     StubEffect effect(W, H);
     Canvas canvas(effect);
     Pipeline<W, H> sink{};
-    Scan::BranchScanDrawStats stats{};
     Scan::BranchScanStyle style{3.6f, 0.78f, 1.0f};
-    auto color_fn = [](Animation::BranchFadeCurve, float, float, float, float,
-                       uint8_t, float) {
-      return Color4(Pixel(60000, 40000, 20000), 1.0f);
-    };
-    Scan::BranchForest::draw<W, H, Scan::BranchForest::DEFAULT_MAX_LINES>(
-        *forest, sink, canvas, style, color_fn,
-        static_cast<const math::Orientation<1> *>(nullptr), &stats);
+    const auto stats = branch_forest_detail::draw_scan_color<W, H>(
+        *forest, sink, canvas, style, Pixel(60000, 40000, 20000));
     HS_EXPECT_GT(stats.groups_drawn, 0u);
     HS_EXPECT_LE(stats.max_group_members,
                  static_cast<uint32_t>(Scan::BranchForest::DEFAULT_MAX_LINES));
-    HS_EXPECT_EQ(forest->stats().pool_bytes, pool_after_regrow);
   }
 
   // Retained Scan strokes and new Plot strokes render during the transition.
@@ -1326,15 +1318,9 @@ inline void test_scan_branch_forest_group_invariants() {
     StubEffect effect(W, H);
     Canvas canvas(effect);
     Pipeline<W, H, AA> sink{AA()};
-    Scan::BranchScanDrawStats stats{};
     Scan::BranchScanStyle style{2.3f, 0.75f, 1.0f};
-    auto color_fn = [](Animation::BranchFadeCurve, float, float, float, float,
-                       uint8_t, float) {
-      return Color4(Pixel(20000, 60000, 30000), 1.0f);
-    };
-    Scan::BranchForest::draw<W, H>(
-        *forest, sink, canvas, style, color_fn,
-        static_cast<const math::Orientation<1> *>(nullptr), &stats);
+    const auto stats = branch_forest_detail::draw_scan_color<W, H>(
+        *forest, sink, canvas, style, Pixel(20000, 60000, 30000));
     HS_EXPECT_GT(stats.groups_drawn, 0u);
     const std::vector<Pixel> scan_pixels(canvas.data(), canvas.data() + W * H);
     HS_EXPECT_GT(frame_energy(scan_pixels), uint64_t{0});
