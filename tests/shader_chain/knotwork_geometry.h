@@ -1058,7 +1058,11 @@ inline void test_shader_chain_knotwork_port_coverage() {
     const auto end =
         chord(line, line.segments, -1, weave.shape.skip_for(incoming));
     HS_EXPECT_NEAR(start.x, end.x, 1.0e-6f);
-    HS_EXPECT_NEAR(start.y, end.y, 1.0e-6f);
+    const float r = polygon.inradius;
+    const float offset = 0.5f - 1.0f / (2 * weave.shape.bands + 1);
+    const float shear =
+        r * offset / (r * r + weave.shape.depth * weave.shape.depth);
+    HS_EXPECT_NEAR(start.y - shear * start.x, end.y + shear * end.x, 1.0e-6f);
     HS_EXPECT_GT(fabsf(start.y), 0.05f);
 
     const auto *grid = view.grids[view.face_weave[0]];
@@ -1189,6 +1193,39 @@ inline void test_shader_chain_knotwork_port_coverage() {
                                                              : 70.0f);
   }
 
+  sp.solid = static_cast<uint8_t>(KnotworkSolid::CUBE);
+  sp.ports = static_cast<uint8_t>(KnotworkPorts::SIX);
+  sp.curve = static_cast<uint8_t>(KnotworkCurve::SPIRAL);
+  sp.motif = static_cast<uint8_t>(KnotworkMotif::TREE_OF_LIFE);
+  sp.weave = 0.535087f;
+  sp.line_thickness = 0.051608f;
+  {
+    const auto cube = Model::prepare({}, sp, *state);
+    const auto &table = *cube.table;
+    const auto &face = table.faces[0];
+    const auto &weave = *cube.weaves[cube.face_weave[0]];
+    const auto twin = table.twins[table.face_he_offset[0]];
+    const auto &neighbor = table.faces[twin.face];
+    FaceWeave::Lines lines{};
+    weave.fill_centerlines((*table.polygons)[face.sides - MIN_POLYGON_SIDES],
+                           lines);
+    for (int b = 0; b < weave.shape.bands; ++b) {
+      HS_CONTEXT("cube_band", b);
+      const auto &line = weave.canonical[b];
+      const int side =
+          (twin.edge + face.sides - weave.shape.skip_for(b)) % face.sides;
+      const auto &other = lines[side * weave.shape.bands + b];
+      const float seam = sphere_turn_deg(
+          knotwork_face_ray(neighbor, other.points[other.segments - 1]).value(),
+          knotwork_face_ray(face, line.points[0]).value(),
+          knotwork_face_ray(face, line.points[1]).value());
+      HS_EXPECT_LT(seam, 0.1f);
+      for (int i = 1; i < line.segments; ++i)
+        HS_EXPECT_LT(turn_at(face, line, i), 32.0f);
+    }
+  }
+
+  sp.ports = static_cast<uint8_t>(KnotworkPorts::FOUR);
   sp.solid = static_cast<uint8_t>(KnotworkSolid::ICOSIDODECAHEDRON);
   sp.curve = static_cast<uint8_t>(KnotworkCurve::CLOVER);
   sp.motif = static_cast<uint8_t>(KnotworkMotif::LOTUS);

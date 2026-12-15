@@ -562,6 +562,14 @@ struct RibbonShape {
            curve == KnotworkCurve::SPIRAL || curve == KnotworkCurve::SERPENTINE;
   }
 
+  /** @return Whether a flowing strand rotates about the face center. */
+  constexpr bool faired_rotation() const {
+    return faired_interior() && (curve == KnotworkCurve::SPIRAL ||
+                                 motif == KnotworkMotif::TRISKELE ||
+                                 motif == KnotworkMotif::TREE_OF_LIFE ||
+                                 motif == KnotworkMotif::OUROBOROS);
+  }
+
   /** @return Movable vertices per end before the first protected corner. */
   constexpr int port_reach() const {
     if (faired_interior())
@@ -646,6 +654,7 @@ struct RibbonShape {
     const float hand = (b & 1) ? -1.0f : 1.0f;
     const bool returns = skip_for(b) == 0;
     const float depth = returns ? 0.34f : 0.18f;
+    const bool rotating = faired_rotation();
     float previous = 0.0f;
     for (int i = 1; i < line.segments; ++i) {
       const float t = static_cast<float>(i) / static_cast<float>(line.segments);
@@ -745,8 +754,10 @@ struct RibbonShape {
       const float progress =
           ((p.x - a.x) * dx + (p.y - a.y) * dy) / (chord * chord);
       const float along =
-          hs::clamp(progress, previous + 0.01f,
-                    fminf(t + 0.18f, 1.0f - 0.01f * (line.segments - i)));
+          rotating
+              ? t
+              : hs::clamp(progress, previous + 0.01f,
+                          fminf(t + 0.18f, 1.0f - 0.01f * (line.segments - i)));
       previous = along;
       const FacePoint2D base{a.x + along * dx, a.y + along * dy};
       float ox = p.x - a.x - progress * dx;
@@ -758,7 +769,10 @@ struct RibbonShape {
         ox += lift * n.x;
         oy += lift * n.y;
       }
-      float scale = 1.0f;
+      // Face-centered rotation can displace a short chord by several chord lengths.
+      float scale =
+          rotating ? chord / sqrtf(chord * chord + 4.0f * (ox * ox + oy * oy))
+                   : 1.0f;
       for (int edge = 0; edge < sides; ++edge) {
         const auto &n = polygon.normals[edge];
         const float outward = -n.x * ox - n.y * oy;
@@ -1795,8 +1809,15 @@ struct FaceWeave {
             ((gu1.y + gv1.y) + c2 * (u2.y + v2.y) - lam2 * (u3.y + v3.y)) /
                 denom};
         loc = clamp_port(b, incoming, loc);
-        canonical[b].points[1] = to_world(a[0], loc, n);
-        canonical[incoming].points[nseg - 1] = to_world(z[0], loc, m);
+        // Radial projection shears the two port chords in opposite directions.
+        const float r = polygon.inradius;
+        const float offset = 0.5f - static_cast<float>(b + 1) /
+                                        static_cast<float>(2 * shape.bands + 1);
+        const float shift =
+            loc.x * r * offset / (r * r + shape.depth * shape.depth);
+        canonical[b].points[1] = to_world(a[0], {loc.x, loc.y + shift}, n);
+        canonical[incoming].points[nseg - 1] =
+            to_world(z[0], {loc.x, loc.y - shift}, m);
       }
       for (int b = 0; b < shape.bands; ++b) {
         fair_interior_spline(canonical[b], guide[b], lam_port, lam_int, reach);
@@ -2009,7 +2030,9 @@ struct FaceWeave {
         bake_z_from_lines(*lines);
       }
     }
-    if (shape.faired_interior())
+    if (shape.faired_rotation())
+      smooth_ports(polygon, clearance, 6.0f, 4.0f, true);
+    else if (shape.faired_interior())
       smooth_ports(polygon, clearance, 2.5f, 0.9f, false);
     else
       smooth_ports(polygon, clearance, 12.0f, 3.0f, false);
