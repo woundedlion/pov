@@ -1747,11 +1747,66 @@ inline void test_compacted_steered_origin() {
   HS_EXPECT_EQ(actual.cap_az_i16, expected.cap_az_i16);
 }
 
+/** @brief Compaction retains the preceding Plot run through the first continuation edge. */
+inline void test_compacted_steered_plot_origin() {
+  OwnedSim<TestSim> owned;
+  auto &sim = *owned.sim;
+  BranchingParams params{};
+  params.growth_mode = BranchGrowthMode::BURST;
+  params.root_layout = BranchRootLayout::SINGLE;
+  params.seeds = 1;
+  params.stroke = BranchStroke::PLOT;
+  params.subdivisions = 0;
+  params.fork_depth = 0;
+  params.growth_speed = 0.1f;
+  params.fade_seconds = 0.05f;
+  params.span_arc = 2.0f;
+  params.interval_jitter = 0.0f;
+  params.noise_type = BranchNoiseType::NONE;
+  sim.regrow(params);
+
+  const auto *root = sim.first_block();
+  HS_EXPECT_TRUE(root && root->run_count > 1u);
+  if (!root || root->run_count <= 1u)
+    return;
+  const uint16_t slot = root->slot;
+  const uint8_t generation = sim.handle(slot).generation;
+  bool retained = false;
+  for (int frame = 0; frame < 256; ++frame) {
+    sim.advance(1.0f);
+    root = sim.block_by_slot(slot, generation);
+    if (!root || !root->is_live())
+      break;
+    if (root->retired_count != 1u)
+      continue;
+    const auto &next = sim.run_header(*root, 1u);
+    std::array<uint32_t, Animation::BRANCH_PLOT_RUN_NODES> births{};
+    sim.decode_run_births(*root, 1u, births.data());
+    const bool expired =
+        next.node_count > 0u &&
+        births.front() + sim.run_life_q8(*root, next.generation()) <
+            sim.frame_start_q8();
+    sim.compact_now();
+    root = sim.block_by_slot(slot, generation);
+    HS_EXPECT_TRUE(root);
+    if (!root)
+      return;
+    HS_EXPECT_EQ(root->dropped_count, expired ? 1u : 0u);
+    if (expired) {
+      HS_EXPECT_TRUE(retained);
+      return;
+    }
+    retained = true;
+  }
+  HS_EXPECT_TRUE(false);
+}
+
 inline int run_branch_growth_tests() {
   hs_test::ModuleFixture fixture("branch_growth");
   HS_RUN(test_workbench_preset_capacity);
   HS_RUN(test_storage_sizes);
   HS_RUN(test_compacted_steered_origin);
+  HS_RUN(test_compacted_steered_plot_origin);
   HS_RUN(test_frozen_phase_commit);
   HS_RUN(test_failed_child_depth);
   HS_RUN(test_fractional_clock);

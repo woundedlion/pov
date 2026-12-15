@@ -1137,8 +1137,8 @@ private:
       }
 
       uint8_t drop = src->retired_count;
-      if (drop > src->dropped_count && src->is_steered() && src->is_scan()) {
-        // The first Scan member borrows its origin from the preceding run.
+      if (drop > src->dropped_count && src->is_steered()) {
+        // The first edge of a continuation borrows its origin from the preceding run.
         const auto &rh = run_header(*src, drop);
         const auto nodes = run_nodes(*src, run_payload_offset(*src, drop));
         uint32_t end =
