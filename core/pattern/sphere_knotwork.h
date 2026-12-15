@@ -569,9 +569,11 @@ struct PrecomputedGrid {
   };
   /** @brief Shorter candidate lists for sparse weaves. */
   struct Fine {
-    static constexpr int SIDE = 32;         ///< Subdivided grid resolution.
-    SectorSegHot segments[64];              ///< Candidate arcs.
-    uint16_t offsets[SIDE * SIDE + 1];      ///< CSR offsets.
+    static constexpr int SIDE = 32;        ///< Subdivided grid resolution.
+    static constexpr uint8_t END_LEG = 64; ///< Last span of one hairpin leg.
+    static constexpr uint8_t END_STRAND = 128; ///< Last span of the strand.
+    SectorSegHot segments[END_LEG];            ///< Candidate arcs.
+    uint16_t offsets[SIDE * SIDE + 1];         ///< CSR offsets.
     math::SphericalArc joins[MAX_BANDS][2]; ///< Canonical first and last arcs.
     uint8_t skip[MAX_BANDS];                ///< Entry-to-exit edge strides.
     float join_limit;   ///< Edge distance beyond which both end caps clip.
@@ -630,6 +632,8 @@ inline HS_FLASH_MEMBER void refine_sector_grid(PrecomputedGrid &grid,
       const auto center =
           math::gnomonic_lift(grid.grid_min_x + (x + 0.5f) * dx,
                               grid.grid_min_y + (y + 0.5f) * dy, h);
+      const auto first = count;
+      uint8_t previous = 0;
       for (int i = start; i < end; ++i) {
         const auto ref = grid.coarse.refs[i];
         const float dn =
@@ -641,8 +645,17 @@ inline HS_FLASH_MEMBER void refine_sector_grid(PrecomputedGrid &grid,
           continue;
         if (count == std::size(fine.refs))
           return;
+        const auto group = grid.coarse.segments[ref].group;
+        if (count != first && group != previous) {
+          fine.refs[count - 1] |= Fine::END_LEG;
+          if ((group ^ previous) & (SectorSegHot::LEG - 1))
+            fine.refs[count - 1] |= Fine::END_STRAND;
+        }
         fine.refs[count++] = ref;
+        previous = group;
       }
+      if (count != first)
+        fine.refs[count - 1] |= Fine::END_LEG | Fine::END_STRAND;
     }
   }
   fine.offsets[SIDE * SIDE] = count;
@@ -1808,6 +1821,83 @@ struct SphereKnotwork {
     return slot;
   }
 
+  /** @brief Finds the nearest arc per strand or material leg in one grid cell.
+   * @param grid Sector grid with references grouped by strand.
+   * @param cell Selected cell.
+   * @param u_eval Sector-local query.
+   * @param weave Prepared ribbon shapes.
+   * @param sector Rotation back to the source sector.
+   * @param near Output candidates.
+   * @param shadow_limit_sq Maximum squared distance.
+   * @param metrics Whether a fold separates material coordinates.
+   * @param need_height Whether a lone hit needs a profile or elevation.
+   * @return Number of nearby strands. */
+  HS_HOT_ITCM_MEMBER static int
+  sample_grid(const knotwork_detail::PrecomputedGrid &grid, int cell,
+              const math::Vector &u_eval,
+              const knotwork_detail::FaceWeave &weave, int sector,
+              NearStrand *near, float shadow_limit_sq, bool metrics,
+              bool need_height) {
+    using namespace knotwork_detail;
+    using Fine = PrecomputedGrid::Fine;
+    const bool fine = grid.side == Fine::SIDE;
+    const auto *offsets = fine ? grid.fine.offsets : grid.coarse.offsets;
+    const auto *refs = fine ? grid.fine.refs : grid.coarse.refs;
+    const auto *segments = fine ? grid.fine.segments : grid.coarse.segments;
+    const auto *it = refs + offsets[cell];
+    const auto *end = refs + offsets[cell + 1];
+    const int sides = weave.shape.sides;
+    const int bands = weave.shape.bands;
+    int near_count = 0;
+    // Fine grids have at most 64 arcs, leaving two bits for group ends.
+    const uint8_t stop = metrics ? Fine::END_LEG : Fine::END_STRAND;
+    const unsigned mask = metrics ? 0xffu : SectorSegHot::LEG - 1;
+    while (it != end) {
+      const unsigned group = fine ? 0 : segments[*it].group & mask;
+      uint8_t best_ref = NO_GRID;
+      float best_d2 = shadow_limit_sq;
+      float best_ta = 0.0f, best_tb = 0.0f;
+      do {
+        const uint8_t packed = *it++;
+        const uint8_t ref = fine ? packed & (Fine::END_LEG - 1) : packed;
+        const auto &seg = segments[ref];
+        const float dn = math::dot(u_eval, seg.arc.normal);
+        const float ta = math::dot(u_eval, seg.arc.caps.start);
+        const float tb = math::dot(u_eval, seg.arc.caps.end);
+        const float d2 =
+            weave.bends[seg.band].distance_sq(seg.seg_idx, dn, ta, tb);
+        if (d2 < best_d2) {
+          best_ta = ta;
+          best_tb = tb;
+          best_d2 = d2;
+          best_ref = ref;
+        }
+        if (fine ? (packed & stop) != 0
+                 : it == end || (segments[*it].group & mask) != group)
+          break;
+      } while (true);
+      if (best_ref == NO_GRID)
+        continue;
+      const auto &seg = segments[best_ref];
+      // A lone solid strand needs neither profile position nor weave height.
+      // Material coordinates come from the winning arc, independently of t.
+      float t = 0.0f, z = 0.0f;
+      if (near_count || it != end || need_height) {
+        const float h = math::spherical_arc_chord_param(best_ta, best_tb);
+        t = (static_cast<float>(seg.seg_idx) + h) * grid.t_step;
+        z = weave.sample_z(seg.band, t);
+      }
+      int s_orig = static_cast<int>(seg.s_local) + sector;
+      if (s_orig >= sides)
+        s_orig -= sides;
+      push_near(near, near_count,
+                {sqrtf(best_d2), t, z,
+                 static_cast<int8_t>(s_orig * bands + seg.band),
+                 static_cast<uint8_t>(s_orig), seg.band, best_ref});
+    }
+    return near_count;
+  }
+
   /** @brief Full-scan fallback evaluating all face polylines on the unit sphere.
    * @param q 2D gnomonic face coordinates.
    * @param u_x Face-local unit ray x-component.
@@ -2054,7 +2144,6 @@ private:
     const FaceWeave &weave = *prepared.weaves[weave_idx];
     const RibbonShape &shape = weave.shape;
     const int sides = shape.sides;
-    const int bands = shape.bands;
     const uint8_t side_k = static_cast<uint8_t>(sides - MIN_POLYGON_SIDES);
     const PolygonGeometry &polygon = (*table.polygons)[side_k];
     const float h_over_edge = table.side_h_over_edge[side_k];
@@ -2099,54 +2188,11 @@ private:
           0, grid->side - 1);
       const int cell = cy * grid->side + cx;
       const bool fine = grid->side == PrecomputedGrid::Fine::SIDE;
-      const auto *offsets = fine ? grid->fine.offsets : grid->coarse.offsets;
-      const auto *refs = fine ? grid->fine.refs : grid->coarse.refs;
       segments = fine ? grid->fine.segments : grid->coarse.segments;
-      const uint16_t start = offsets[cell];
-      const uint16_t end = offsets[cell + 1];
-      const uint8_t *it = refs + start;
-      // At a hairpin the two legs carry different material coordinates.
-      const unsigned mask = metrics ? 0xffu : SectorSegHot::LEG - 1;
-      while (it != refs + end) {
-        const unsigned group = segments[*it].group & mask;
-        uint8_t best_ref = NO_GRID;
-        float best_d2 = shadow_limit_sq;
-        float best_ta = 0.0f, best_tb = 0.0f;
-        do {
-          const uint8_t ref = *it++;
-          const auto &seg = segments[ref];
-          const float dn = math::dot(u_eval, seg.arc.normal);
-          const float ta = math::dot(u_eval, seg.arc.caps.start);
-          const float tb = math::dot(u_eval, seg.arc.caps.end);
-          const float d2 =
-              weave.bends[seg.band].distance_sq(seg.seg_idx, dn, ta, tb);
-          if (d2 < best_d2) {
-            best_ta = ta;
-            best_tb = tb;
-            best_d2 = d2;
-            best_ref = ref;
-          }
-        } while (it != refs + end && (segments[*it].group & mask) == group);
-        if (best_ref == NO_GRID)
-          continue;
-        const auto &seg = segments[best_ref];
-        // A lone solid strand needs neither profile position nor weave height.
-        // Material coordinates come from the winning arc, independently of t.
-        float t = 0.0f, z = 0.0f;
-        if (near_count || it != refs + end || check_neighbor || ornaments ||
-            prepared.profile != KnotworkProfile::SOLID) {
-          const float h = math::spherical_arc_chord_param(best_ta, best_tb);
-          t = (static_cast<float>(seg.seg_idx) + h) * grid->t_step;
-          z = weave.sample_z(seg.band, t);
-        }
-        int s_orig = static_cast<int>(seg.s_local) + sector;
-        if (s_orig >= sides)
-          s_orig -= sides;
-        push_near(near, near_count,
-                  {sqrtf(best_d2), t, z,
-                   static_cast<int8_t>(s_orig * bands + seg.band),
-                   static_cast<uint8_t>(s_orig), seg.band, best_ref});
-      }
+      near_count = sample_grid(*grid, cell, u_eval, weave, sector, near,
+                               shadow_limit_sq, metrics != nullptr,
+                               check_neighbor || ornaments ||
+                                   prepared.profile != KnotworkProfile::SOLID);
     } else {
       sample_full_scan(q, u_x, u_y, u_z, h_over_edge, polygon, weave, prepared,
                        cell_glow, near, near_count, min_strand_dist, face_idx,
@@ -2191,7 +2237,7 @@ private:
               if (c == 0) {
                 const auto &crossings = prepared.vertex_weave->crossings[v];
                 z = crossings.sample(result.t, vertex_ribbon);
-                vertex_ribbon -= table.face_he_offset[face_idx] * bands;
+                vertex_ribbon -= table.face_he_offset[face_idx] * shape.bands;
                 float room = shadow_limit;
                 int partner = -1;
                 for (int i = 0; i < near_count; ++i) {
@@ -2287,7 +2333,7 @@ private:
     };
     // The single, paired and layered paths share this shader on the device.
     const auto strand_value = [&](int i, StrandProfile profile, float hole)
-                                  HS_HOT_ITCM_MEMBER -> float {
+                                  HS_HOT_FLASH_MEMBER -> float {
       // A fragment transfer can replace the field without reading its shading.
       const auto field = [&]() HS_HOT_INLINE {
         const float scale_i = profile.scale;
