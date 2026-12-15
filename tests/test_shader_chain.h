@@ -1149,6 +1149,7 @@ inline int run_shader_chain_tests() {
   HS_RUN(test_shader_chain_knotwork_vertex_loop_width_and_seam);
   HS_RUN(test_shader_chain_knotwork_grid_parity);
   HS_RUN(test_shader_chain_knotwork_mixed_face_seams);
+  HS_RUN(test_shader_chain_knotwork_preset_seams);
   HS_RUN(test_spherical_truchet_region_seams);
   HS_RUN(test_shader_chain_truchet_weave_across_cube_edges);
   HS_RUN(test_shader_chain_cubed_sphere_projection);

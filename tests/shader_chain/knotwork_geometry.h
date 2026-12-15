@@ -9,6 +9,7 @@
  * @brief Spherical knotwork and Truchet geometry tests.
  */
 
+#include "effects/Knotwork.h"
 #include "tests/shader_chain_fixture.h"
 #include <algorithm>
 #include <array>
@@ -2963,6 +2964,65 @@ inline void test_shader_chain_knotwork_mixed_face_seams() {
         }
       }
       HS_EXPECT_GT(mixed_samples_checked, 0);
+    }
+  }
+}
+
+/** @brief Authored ribbons retain coverage when moved to mixed-face solids. */
+inline void test_shader_chain_knotwork_preset_seams() {
+  using namespace Pattern;
+  using namespace Pattern::knotwork_detail;
+  using Effect = ::Knotwork<96, 20>;
+  using Model = In::Op::SampleSphericalKnotwork;
+  auto state = std::make_unique<Model::State>();
+  auto metrics = std::make_unique<SphereKnotwork::MetricSlots<1>>();
+  constexpr float EPS = 1.0e-5f;
+  for (size_t preset = 0; preset < Effect::PRESET_IDS.size(); ++preset) {
+    HS_CONTEXT("preset", preset);
+    const auto params = Effect::preset(preset).params.template get<"source">();
+    for (uint8_t solid :
+         {params.solid,
+          static_cast<uint8_t>(KnotworkSolid::TRUNCATED_TETRAHEDRON),
+          static_cast<uint8_t>(KnotworkSolid::TRUNCATED_ICOSIDODECAHEDRON)}) {
+      HS_CONTEXT("solid", solid);
+      auto controls = params;
+      controls.solid = solid;
+      const auto prep = Model::prepare({}, controls, *state);
+      const auto &data = metrics->prepare(prep);
+      const auto opacity = [&](const math::Vector &dir) {
+        const auto ray = SphereDirection::admit(dir);
+        const auto layer = SphereKnotwork::sample(
+            ray, prep, data, [](float, float, float, float, float identity) {
+              return identity;
+            });
+        return 1.0f - (1.0f - layer.coverage) * (1.0f - layer.under_coverage) *
+                          (1.0f - layer.under2_coverage);
+      };
+      const auto &table = *prep.table;
+      float greatest_step = 0.0f;
+      for (uint8_t f = 0; f < table.face_count; ++f) {
+        const auto &face = table.faces[f];
+        const auto &polygon = (*table.polygons)[face.sides - MIN_POLYGON_SIDES];
+        for (uint8_t edge = 0; edge < face.sides; ++edge) {
+          const auto twin = table.twins[table.face_he_offset[f] + edge];
+          if (twin.face <= f)
+            continue;
+          const auto a =
+              knotwork_face_ray(face, polygon.vertices[edge]).value();
+          const auto b =
+              knotwork_face_ray(face, polygon.vertices[edge + 1]).value();
+          const auto across = math::cross(a, b).normalized();
+          for (int step = 10; step <= 90; ++step) {
+            const float t = step * 0.01f;
+            const auto edge_ray = (a * (1.0f - t) + b * t).normalized();
+            const float lhs = opacity((edge_ray + across * EPS).normalized());
+            const float rhs = opacity((edge_ray - across * EPS).normalized());
+            greatest_step = fmaxf(greatest_step, fabsf(lhs - rhs));
+          }
+        }
+      }
+      const float tolerance = solid == params.solid ? 0.025f : 0.015f;
+      HS_EXPECT_LT(greatest_step, tolerance);
     }
   }
 }

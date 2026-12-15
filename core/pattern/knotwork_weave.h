@@ -233,7 +233,9 @@ struct PolygonSolidTable {
   uint8_t pair_count = 0; ///< Active antipodal pairs (0 if non-symmetric).
   uint8_t min_sides = 3;  ///< Smallest face side count on this solid.
   uint8_t max_sides = 3;  ///< Largest face side count on this solid.
-  bool ready = false;     ///< Whether this table has been built.
+  bool misaligned_mixed_edges =
+      false;          ///< Unlike faces disagree at their shared corners.
+  bool ready = false; ///< Whether this table has been built.
 
   /** @return Whether to index the selectors by cube cell. */
   bool uses_face_cells() const { return face_count > 24; }
@@ -305,6 +307,7 @@ struct PolygonSolidTable {
     min_sides = 3;
     max_sides = 3;
     ready = false;
+    misaligned_mixed_edges = false;
   }
 };
 
@@ -574,6 +577,29 @@ build_polygon_solid_table(KnotworkSolid solid, PolygonSolidTable &table,
     table.twins[a] = he_owner[b];
     table.twins[b] = he_owner[a];
   });
+
+  if (!table.catalan() && table.min_sides != table.max_sides) {
+    const auto corner_ray = [&](const PolygonFaceFrame &face, int corner) {
+      const int k = face.sides - MIN_POLYGON_SIDES;
+      const auto pt = polygons[k].vertices[corner];
+      const auto u = math::gnomonic_lift(pt.x, pt.y, table.side_h_over_edge[k]);
+      return (face.ex * u.x + face.ey * u.y) * table.side_edge_len[k] +
+             face.selector * (u.z * table.side_height[k]);
+    };
+    for (size_t f = 0; f < num_faces && !table.misaligned_mixed_edges; ++f) {
+      const auto &face = table.faces[f];
+      for (int edge = 0; edge < face.sides; ++edge) {
+        const auto twin = table.twins[table.face_he_offset[f] + edge];
+        const auto &other = table.faces[twin.face];
+        if (face.sides != other.sides &&
+            (corner_ray(face, edge) - corner_ray(other, twin.edge + 1))
+                    .length() > 1.0e-6f) {
+          table.misaligned_mixed_edges = true;
+          break;
+        }
+      }
+    }
+  }
 
   table.pair_count = solid_face_detail::pair_antipodal_selectors(
       [&](size_t face) -> const math::Vector & {

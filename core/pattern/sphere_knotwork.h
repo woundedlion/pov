@@ -683,7 +683,7 @@ inline HS_FLASH_MEMBER void refine_sector_grid(PrecomputedGrid &grid,
   grid.side = SIDE;
 }
 
-/** @brief Lifts an end segment into the neighboring face's spherical frame.
+/** @brief Lifts a segment into the neighboring face's spherical frame.
  * @param line Canonical strand polyline.
  * @param segment Index of the start point.
  * @param h Face height in edge units.
@@ -1013,6 +1013,102 @@ struct SphereKnotwork {
     /// Index of each face's weave.
     std::array<uint8_t, PolygonSolidTable::MAX_FACES> face_weave{};
 
+    float return_join_limit = 0.0f; ///< Edge reach of same-edge return spans.
+    /// First (high nibble) and last (low nibble) reachable interior spans.
+    uint8_t join_span_ranges[knotwork_detail::MAX_WEAVES]
+                            [knotwork_detail::MAX_BANDS]{};
+
+    /** @brief Bounds same-edge return spans that reach their port edge.
+     * @param weave_count Number of prepared face weaves. */
+    HS_SIZE_FLASH_MEMBER void prepare_join_spans(uint8_t weave_count) {
+      using namespace knotwork_detail;
+      static_assert(MAX_STRAND_SEGMENTS <= 16);
+      for (uint8_t w = 0; w < weave_count; ++w) {
+        const auto &weave = *weaves[w];
+        const int k = weave.shape.sides - MIN_POLYGON_SIDES;
+        const auto normal = (*table->polygons)[k].normals[0];
+        const float cosine = table->side_cos_inradius[k];
+        const math::Vector inward{normal.x * cosine, normal.y * cosine,
+                                  table->side_sin_inradius[k]};
+        const float depth = table->side_h_over_edge[k];
+        for (int b = 0; b < weave.shape.bands; ++b) {
+          if (weave.shape.skip_for(b) != 0)
+            continue;
+          const auto &line = weave.canonical[b];
+          const auto lift = [&](int i) {
+            return math::gnomonic_lift(line.points[i].x, line.points[i].y,
+                                       depth);
+          };
+          const auto first_port = lift(0);
+          const auto last_port = lift(line.segments);
+          const auto edge_mid = (first_port + last_port).normalized();
+          const auto &poly = (*table->polygons)[k];
+          const auto first_corner = math::gnomonic_lift(
+              poly.vertices[0].x, poly.vertices[0].y, depth);
+          const auto last_corner = math::gnomonic_lift(
+              poly.vertices[1].x, poly.vertices[1].y, depth);
+          const bool forward = math::dot(first_corner, first_port) >
+                               math::dot(first_corner, last_port);
+          // Port dominance at the ends of each edge interval holds throughout it.
+          const math::Vector probes[] = {first_corner, edge_mid, last_corner};
+          const float cap_dots[] = {
+              math::dot(first_corner, forward ? first_port : last_port),
+              fmaxf(math::dot(edge_mid, first_port),
+                    math::dot(edge_mid, last_port)),
+              math::dot(last_corner, forward ? last_port : first_port)};
+          auto before = lift(1);
+          int first_span = 0;
+          int last_span = 0;
+          for (int i = 1; i + 1 < line.segments; ++i) {
+            const auto after = lift(i + 1);
+            const auto &bends = weave.bends[b];
+            const float slope = static_cast<float>(std::max(
+                std::abs(bends.slope(i)), std::abs(bends.slope(i + 1))));
+            const float pad =
+                (after - before).length() * slope * (0.25f / 254.0f);
+            const float edge_bound =
+                fminf(math::dot(inward, before), math::dot(inward, after)) -
+                pad;
+            if (edge_bound <= shadow_limit + 1.0e-5f) {
+              const float max_sine = fminf(0.9999f, shadow_limit + pad);
+              const float angle_pad = pad / sqrtf(1.0f - max_sine * max_sine);
+              const auto arc = math::make_spherical_arc(before, after);
+              bool competes = false;
+              for (int j = 0; j < 3; ++j) {
+                const auto ray = probes[j];
+                float best_dot =
+                    fmaxf(math::dot(ray, before), math::dot(ray, after));
+                if (math::dot(ray, arc.caps.start) > 0.0f &&
+                    math::dot(ray, arc.caps.end) > 0.0f) {
+                  const float dn = math::dot(ray, arc.normal);
+                  best_dot = sqrtf(fmaxf(0.0f, 1.0f - dn * dn));
+                }
+                const float sine =
+                    sqrtf(fmaxf(0.0f, 1.0f - best_dot * best_dot));
+                competes |=
+                    sine <= angle_pad ||
+                    best_dot + (sine + angle_pad) * angle_pad + 1.0e-6f >=
+                        cap_dots[j];
+              }
+              if (competes || edge_bound < angle_pad ||
+                  table->misaligned_mixed_edges || weave.folds(b)) {
+                const float sine = hs::clamp(edge_bound, 0.0f, 1.0f);
+                const float reach = shadow_limit * sqrtf(1.0f - sine * sine) -
+                                    sine * sqrtf(1.0f - shadow_limit_sq);
+                return_join_limit = fmaxf(return_join_limit, reach + 1.0e-5f);
+                if (first_span == 0)
+                  first_span = i;
+                last_span = i;
+              }
+            }
+            before = after;
+          }
+          join_span_ranges[w][b] =
+              static_cast<uint8_t>((first_span << 4) | last_span);
+        }
+      }
+    }
+
     /** @return Curves per vertex. */
     HS_HOT_INLINE int vertex_count() const {
       return vertex == KnotworkVertex::MEDALLION
@@ -1166,6 +1262,25 @@ struct SphereKnotwork {
      * @return Largest edge distance at which a mixed-face join can contribute. */
     HS_SIZE_FLASH_MEMBER float mixed_join_limit() const {
       using namespace knotwork_detail;
+      const auto port_frame = [&](int f, int edge, int band,
+                                  int end) HS_SIZE_FLASH_MEMBER {
+        const auto &face = table->faces[f];
+        const int k = face.sides - MIN_POLYGON_SIDES;
+        const auto &fine = grids[face_weave[f]]->fine;
+        const int side =
+            (edge + face.sides - (end ? fine.skip[band] : 0)) % face.sides;
+        const auto rot = (*table->polygons)[k].rotations[side];
+        const auto world = [&](math::Vector v) HS_FLASH_INLINE {
+          return (face.ex * (rot.x * v.x - rot.y * v.y) +
+                  face.ey * (rot.y * v.x + rot.x * v.y)) *
+                     table->side_edge_len[k] +
+                 face.selector * (v.z * table->side_height[k]);
+        };
+        const auto &arc = fine.joins[band][end];
+        return math::SphericalArc{world(arc.normal),
+                                  {world(end ? arc.caps.end : arc.caps.start),
+                                   world(end ? arc.caps.start : arc.caps.end)}};
+      };
       float limit_sq = 0.0f;
       for (int f = 0; f < table->face_count; ++f) {
         const auto &face = table->faces[f];
@@ -1173,32 +1288,19 @@ struct SphereKnotwork {
         for (int edge = 0; edge < face.sides; ++edge) {
           const auto twin = table->twins[table->face_he_offset[f] + edge];
           const auto w = face_weave[twin.face];
-          const auto &fine = grids[w]->fine;
-          const auto &other = table->faces[twin.face];
-          const auto j = other.sides - MIN_POLYGON_SIDES;
+          const auto &other = *weaves[w];
           const auto n = (*table->polygons)[k].normals[edge];
           const auto inward =
               (face.ex * n.x + face.ey * n.y) *
                   (table->side_cos_inradius[k] * table->side_edge_len[k]) +
               face.selector *
                   (table->side_height[k] * table->side_sin_inradius[k]);
-          for (int band = 0; band < weaves[w]->shape.bands; ++band) {
+          for (int band = 0; band < other.shape.bands; ++band) {
             for (int end = 0; end < 2; ++end) {
-              int side = twin.edge - (end ? fine.skip[band] : 0);
-              if (side < 0)
-                side += other.sides;
-              const auto rot = (*table->polygons)[j].rotations[side];
-              // Pull each clipping plane back through the exact transform
-              // used by sample_cross_edge_join. For a selected face the ray
-              // has positive projection onto its selector, so a negative
-              // component along that selector can only decrease the bound.
+              const auto remote = port_frame(twin.face, twin.edge, band, end);
+              // Both projections must be negative to clip at the shared port.
               const auto bound = [&](math::Vector v) HS_FLASH_INLINE {
-                const auto world =
-                    (other.ex * (rot.x * v.x - rot.y * v.y) +
-                     other.ey * (rot.y * v.x + rot.x * v.y)) *
-                        table->side_edge_len[j] +
-                    other.selector * (v.z * table->side_height[j]);
-                auto residual = inward + world;
+                auto residual = inward + v;
                 residual = residual -
                            face.selector *
                                fminf(0.0f, math::dot(residual, face.selector) /
@@ -1206,10 +1308,56 @@ struct SphereKnotwork {
                                                          face.selector));
                 limit_sq = fmaxf(limit_sq, math::dot(residual, residual));
               };
-              // Both projections must be negative to clip to this endpoint.
-              const auto &caps = fine.joins[band][end].caps;
-              bound(end ? caps.end : caps.start);
-              bound((caps.start - caps.end) * (end ? -0.5f : 0.5f));
+              const auto tangent = remote.caps.start;
+              bound(tangent);
+              bound((tangent - remote.caps.end) * 0.5f);
+              if (!table->misaligned_mixed_edges ||
+                  face.sides == other.shape.sides)
+                continue;
+
+              // A lit clipped cap lies within this chord radius of its port.
+              // The two world projection axes need not be orthonormal.
+              const auto normal = remote.normal;
+              const float scale_sq = fminf(math::dot(tangent, tangent),
+                                           math::dot(normal, normal)) -
+                                     fabsf(math::dot(tangent, normal));
+              if (scale_sq <= shadow_limit_sq)
+                return shadow_limit;
+              const float sine_sq = shadow_limit_sq / scale_sq;
+              const float radius =
+                  sqrtf(2.0f * sine_sq / (1.0f + sqrtf(1.0f - sine_sq)));
+              auto port = math::cross(tangent, normal).normalized();
+              if (math::dot(port, face.selector) < 0.0f)
+                port = -port;
+              if (math::dot(port, face.selector) <=
+                  radius * face.selector.length())
+                return shadow_limit;
+              const auto upper = [&](math::Vector v) {
+                return math::dot(port, v) + radius * v.length();
+              };
+
+              const auto &local = *weaves[face_weave[f]];
+              const bool twist = (end ? other : local).shape.is_twisted();
+              const int b = twist ? local.shape.bands - 1 - band : band;
+              const auto here = port_frame(f, edge, b, !end);
+              const auto delta = math::dot(here.normal, normal) < 0.0f
+                                     ? here.normal + normal
+                                     : here.normal - normal;
+              // Port bend displacement is bounded by max(t^3 (1-t)) = 27/256.
+              const float slope = std::abs(
+                  local.bends[b].slope(end ? 1 : MAX_STRAND_SEGMENTS - 1));
+              const float pad = (here.caps.start + here.caps.end).length() *
+                                slope * (27.0f / (256.0f * 254.0f));
+              const float error =
+                  fabsf(math::dot(port, delta)) + radius * delta.length() + pad;
+              const float far = fmaxf(0.0f, upper(-here.caps.end));
+              // Beyond this edge distance the local span starts in front of
+              // the ray and beats the clipped cap even at the far endpoint.
+              const float reach = fmaxf(
+                  upper(inward - here.caps.start),
+                  upper(inward + tangent) +
+                      sqrtf(error * (2.0f * shadow_limit + error) + far * far));
+              limit_sq = fmaxf(limit_sq, reach * reach);
             }
           }
         }
@@ -1414,6 +1562,11 @@ struct SphereKnotwork {
         ids.face_base_skip[f] = weaves[face_weave[f]]->shape.base_skip;
       }
 
+      std::memset(join_span_ranges, 0, sizeof(join_span_ranges));
+      return_join_limit = 0.0f;
+      if (!table->catalan() && table->min_sides != table->max_sides)
+        prepare_join_spans(next);
+
       vertex_weave = nullptr;
       if (vertex_count() > 0) {
         auto &dst =
@@ -1444,8 +1597,12 @@ struct SphereKnotwork {
         }
         if (table->min_sides == table->max_sides)
           join_limit = fminf(shadow_limit, reach_limit);
-        else if (!table->catalan() && reach_limit < shadow_limit)
-          join_limit = fminf(shadow_limit, mixed_join_limit());
+        else if (!table->catalan() &&
+                 (!table->misaligned_mixed_edges ||
+                  return_join_limit == 0.0f) &&
+                 reach_limit < shadow_limit)
+          join_limit =
+              fminf(shadow_limit, fmaxf(return_join_limit, mixed_join_limit()));
       }
     }
   };
@@ -1977,7 +2134,58 @@ struct SphereKnotwork {
     }
   }
 
-  /** @brief Evaluates slanted neighbor end segments across a shared polygon edge.
+  /** @brief Projects onto the reachable spans of a same-edge return.
+   * @param prepared Prepared ribbon controls.
+   * @param other Neighboring weave.
+   * @param b Neighboring band.
+   * @param range Packed interior span interval.
+   * @param shaded Whether folds separate material coordinates.
+   * @param q Neighbor-local unit direction.
+   * @param segment Port span on entry, closest span on return.
+   * @param arc Frame of the selected span.
+   * @return Squared distance, capped at the shadow limit for rejected hits. */
+  HS_SIZE_FLASH_MEMBER static float
+  project_return(const Prepared &prepared,
+                 const knotwork_detail::FaceWeave &other, int b, unsigned range,
+                 bool shaded, const math::Vector &q, int &segment,
+                 math::SphericalArc &arc) {
+    using namespace knotwork_detail;
+    const bool start = segment != 0;
+    const auto &line = other.canonical[b];
+    const auto &bends = other.bends[b];
+    unsigned spans = (1u << ((range & 15u) + 1u)) - (1u << (range >> 4));
+    const unsigned folds = shaded ? other.folds(b) : 0u;
+    if (folds) {
+      const unsigned after = start ? std::bit_floor(folds) : folds & -folds;
+      spans &= start ? ~(after - 1u) : after - 1u;
+    } else {
+      spans |= 1u << (start ? 0 : line.segments - 1);
+    }
+    float closest_t;
+    float best = bends.project(q, arc, segment, closest_t);
+    if (folds && !prepared.table->misaligned_mixed_edges &&
+        closest_t == (start ? 1.0f : 0.0f))
+      best = prepared.shadow_limit_sq;
+    while (spans) {
+      const int i = std::countr_zero(spans);
+      spans &= spans - 1;
+      const auto candidate = join_arc(line, i, other.shape.depth);
+      float t;
+      const float d2 = bends.project(q, candidate, i, t);
+      if (d2 < best || (!folds && d2 == best && i < segment)) {
+        best = d2;
+        segment = i;
+        closest_t = t;
+        arc = candidate;
+      }
+    }
+    // An unfolded same-edge return contributes through its closest port half.
+    if (!folds && (segment + closest_t >= line.segments * 0.5f) != start)
+      return prepared.shadow_limit_sq;
+    return best;
+  }
+
+  /** @brief Evaluates adjoining ribbon spans across a shared polygon edge.
    * @param dir Admitted unit sphere direction.
    * @param face_idx Index of the containing solid face.
    * @param sector Containing C_K sector index.
@@ -2021,10 +2229,13 @@ struct SphereKnotwork {
     const auto *fine = grid && grid->side == PrecomputedGrid::Fine::SIDE
                            ? &grid->fine
                            : nullptr;
+    const bool mixed = n_sides != sides;
+    const bool keep_cap = mixed && table.misaligned_mixed_edges;
+    const auto *ranges = mixed ? prepared.join_span_ranges[other_idx] : nullptr;
     const auto join = [&](int band, int adjacent_band,
                           bool start) HS_SIZE_FLASH_MEMBER {
       const auto &line = other.canonical[adjacent_band];
-      const int segment = start ? line.segments - 1 : 0;
+      int segment = start ? line.segments - 1 : 0;
       int s_n = twin.edge;
       if (start) {
         s_n -= fine ? fine->skip[adjacent_band]
@@ -2035,14 +2246,22 @@ struct SphereKnotwork {
       const auto rot_n = neighbor.rotations[s_n];
       const math::Vector local_nu{nu.x * rot_n.x + nu.y * rot_n.y,
                                   nu.y * rot_n.x - nu.x * rot_n.y, nu.z};
-      const auto arc = fine ? fine->joins[adjacent_band][start]
-                            : join_arc(line, segment, n_h);
-      const float ta = math::dot(local_nu, arc.caps.start);
-      const float tb = math::dot(local_nu, arc.caps.end);
-      if (math::spherical_arc_chord_param(ta, tb) == (start ? 1.0f : 0.0f))
-        return;
-      const float d2 = other.bends[adjacent_band].distance_sq(
-          segment, math::dot(local_nu, arc.normal), ta, tb);
+      auto arc = fine ? fine->joins[adjacent_band][start]
+                      : join_arc(line, segment, n_h);
+      float d2;
+      if (__builtin_expect(ranges && ranges[adjacent_band], 0)) {
+        d2 = project_return(prepared, other, adjacent_band,
+                            ranges[adjacent_band], metrics != nullptr, local_nu,
+                            segment, arc);
+      } else {
+        const float ta = math::dot(local_nu, arc.caps.start);
+        const float tb = math::dot(local_nu, arc.caps.end);
+        if (!keep_cap &&
+            math::spherical_arc_chord_param(ta, tb) == (start ? 1.0f : 0.0f))
+          return;
+        d2 = other.bends[adjacent_band].distance_sq(
+            segment, math::dot(local_nu, arc.normal), ta, tb);
+      }
       if (d2 >= shadow_limit_sq)
         return;
       const int side =
