@@ -272,7 +272,18 @@ template <typename State> struct GeneratedPalette : ApproximationDefaults {
     const auto &a = prepared.previous;
     const auto &b = prepared.current;
     if constexpr (std::same_as<FieldT, LayeredFieldSample>) {
-      if (sample.has_underlay()) {
+      // With full foreground opacity, both endpoint composites reduce
+      // to the single-strand path below. Keep equal-height crossings and
+      // per-layer brightness rounding on the full compositing path.
+      const auto hides_underlay = [&]() HS_HOT_INLINE {
+        return sample.coverage == 1.0f && sample.top_z_blend_q16 == 65535u &&
+               b.brightness_envelope == BrightnessEnvelope::NONE &&
+               b.mapping_gap == 0.0f && b.opacity_low == 1.0f &&
+               b.opacity_high == 1.0f &&
+               (fraction >= 1.0f || a.palette->constant_alpha() == 1.0f) &&
+               (fraction <= 0.0f || b.palette->constant_alpha() == 1.0f);
+      };
+      if (sample.has_underlay() && !hides_underlay()) {
         if (fraction <= 0.0f)
           return shade_layered_palette(sample, a).color;
         const auto current = shade_layered_palette(sample, b).color;

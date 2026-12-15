@@ -251,6 +251,11 @@ struct PolygonSolidTable {
                          FaceCell::SIDE - 1);
       };
       const auto &cell = cells[p.face][index(p.v)][index(p.u)];
+      if (cell.count == 1) {
+        const auto pair = cell.candidates[0];
+        const float d = math::dot(dir, faces[pair[0]].selector);
+        return {pair[d < 0.0f], pair_count ? fabsf(d) : d};
+      }
       if (cell.count && pair_count)
         return solid_face_detail::nearest_face(
             dir,
@@ -419,11 +424,15 @@ inline HS_FLASH_MEMBER void build_face_cells(PolygonSolidTable &table) {
         }
         // Projection is linear on the cube. Bound the gain at any corner,
         // including roundoff in the cell index and both dot products.
-        const auto possible = [&](math::Vector v) {
+        const auto possible = [&](math::Vector v) HS_FLASH_INLINE {
           const auto delta = v - best;
-          const float reach =
-              (fabsf(delta.x) + fabsf(delta.y) + fabsf(delta.z)) *
-              (1.0f / SIDE);
+          // The major axis is fixed on the entire cube face.
+          const float dx = fabsf(delta.x), dy = fabsf(delta.y),
+                      dz = fabsf(delta.z);
+          const float reach = (face < 2   ? dy + dz
+                               : face < 4 ? dx + dz
+                                          : dx + dy) *
+                              (1.0f / SIDE);
           return math::dot(delta, center) + reach >= -1.0e-5f;
         };
         for (uint8_t f = 0; f < count; ++f) {

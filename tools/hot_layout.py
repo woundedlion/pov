@@ -667,7 +667,9 @@ class Program:
             if hot.ranked:
                 sets[effect] = hot
         if "Knotwork" in sets:
-            # Group the repeated pixel path ahead of the fallback shaders.
+            # Keep the usual depth gate intact. Some deeper pixel callees
+            # compete with the column setup and fall outside its byte budget.
+            # Give the repeated path a second, simultaneous occupancy check.
             hot = sets["Knotwork"]
             column = EffectHotSet("Knotwork.columns")
             for depth, key in hot.ranked:
@@ -675,6 +677,7 @@ class Program:
                 if names & {
                     "sample_impl", "sample_cross_edge_join", "select_face", "shade_column_time",
                     "shade_final", "shade_layered_palette", "map_layer", "Pipeline",
+                    "FrameInterval", "TemporalRotation",
                 }:
                     if "._ZZ" in key[1] and "sample_impl" in names:
                         hot.order[key] += len(self.functions)
