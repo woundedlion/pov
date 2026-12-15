@@ -166,25 +166,27 @@ inline bool valid_palette_mapping(Color::PaletteMapping mapping) {
          static_cast<uint8_t>(Pullback::Color::PaletteMapping::REVERSE);
 }
 
-/**
- * @brief Whether a colour family's fields and palette mapping are in range.
- * @param p Colour family to check.
- * @return True when every field and the mapping enumerator are valid.
- */
-inline bool valid(const ColorParams &p) {
-  return Pullback::Fields::valid(p) &&
-         valid_palette_mapping(p.palette_mapping) &&
+/** @brief Checks the palette mapping and gap selectors.
+ * @param p Color controls.
+ * @return Whether all mapping selectors are in range. */
+inline bool valid_mapping_selectors(const ColorParams &p) {
+  return valid_palette_mapping(p.palette_mapping) &&
          p.mapping_gap_mode < std::size(Color::GAP_MODE_IDS) &&
          p.mapping_gap_profile < std::size(Color::GAP_PROFILE_IDS);
+}
+
+/** @brief Validates color controls and selectors.
+ * @param p Color family.
+ * @return Whether all controls and selector ordinals are valid. */
+inline bool valid(const ColorParams &p) {
+  return Pullback::Fields::valid(p) && valid_mapping_selectors(p);
 }
 
 /** @brief Validates authored source controls and selectors.
  * @param p Authored color family.
  * @return Whether all controls and selector ordinals are valid. */
 inline bool valid(const Color::AuthoredColorParams &p) {
-  return Fields::valid(p) && valid_palette_mapping(p.palette_mapping) &&
-         p.mapping_gap_mode < std::size(Color::GAP_MODE_IDS) &&
-         p.mapping_gap_profile < std::size(Color::GAP_PROFILE_IDS) &&
+  return Fields::valid(p) && valid_mapping_selectors(p) &&
          p.palette_type <=
              static_cast<uint8_t>(AuthoredPaletteType::MUTATING) &&
          p.phase_motion < std::size(Color::PHASE_MOTION_IDS) &&
