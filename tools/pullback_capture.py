@@ -248,8 +248,9 @@ def validate_backend_oracles(
     metrics: dict,
     oracles: list[dict],
     configuration: str,
-    resolution: tuple[int, int] | None = None,
+    resolution: tuple[int, int],
 ) -> None:
+    dimensions = f"{resolution[0]}x{resolution[1]}"
     for oracle in oracles:
         oracle_id = oracle["oracle_id"]
         manifest_metric = framebuffer_metric(oracle)
@@ -260,7 +261,6 @@ def validate_backend_oracles(
                 f"{oracle_id} framebuffer error exceeds its accepted limit: "
                 f"{observed} > {limit}"
             )
-        dimensions = "aggregate" if resolution is None else f"{resolution[0]}x{resolution[1]}"
         print(
             f"pullback metric: {configuration} {dimensions} {oracle_id} "
             f"observed={observed} limit={limit}"
@@ -286,10 +286,6 @@ def main() -> int:
         if args.configuration is None:
             parser.error("backend audit requires --configuration")
         programs, oracles, _ = load_and_validate(args.manifest_dir.resolve())
-        metrics = {
-            oracle["oracle_id"]: {"value": 0}
-            for oracle in oracles
-        }
         resolutions = set()
         for path in args.backend_audit:
             resolution, observed = load_backend(
@@ -299,13 +295,8 @@ def main() -> int:
             validate_backend_oracles(
                 observed, oracles, args.configuration, resolution
             )
-            for oracle, metric in observed.items():
-                metrics[oracle]["value"] = max(
-                    metrics[oracle]["value"], metric["value"]
-                )
         if resolutions != _capture_resolutions(programs):
             raise CaptureError("backend audit does not cover the resolution roster")
-        validate_backend_oracles(metrics, oracles, args.configuration)
         return 0
     except (
         CaptureError,
