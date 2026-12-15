@@ -552,11 +552,6 @@ struct RibbonShape {
     return motif >= KnotworkMotif::GUILLOCHE || curve >= KnotworkCurve::S_CURVE;
   }
 
-  /** @return Whether port joins and cross-edge seams are smoothed. */
-  constexpr bool smoothed_ports() const {
-    return deformed() || curve == KnotworkCurve::OGEE;
-  }
-
   /** @return Whether the strand uses full-curve cubic-spline fairing. */
   constexpr bool faired_interior() const {
     if (motif == KnotworkMotif::MEANDER || motif == KnotworkMotif::GUILLOCHE ||
@@ -565,6 +560,18 @@ struct RibbonShape {
       return false;
     return curve == KnotworkCurve::OGEE || curve == KnotworkCurve::S_CURVE ||
            curve == KnotworkCurve::SPIRAL || curve == KnotworkCurve::SERPENTINE;
+  }
+
+  /** @return Movable vertices per end before the first protected corner. */
+  constexpr int port_reach() const {
+    if (faired_interior())
+      return MAX_STRAND_SEGMENTS / 2;
+    if (motif == KnotworkMotif::MEANDER)
+      return 2;
+    if (curve == KnotworkCurve::GIRIH || motif == KnotworkMotif::GUILLOCHE)
+      return 3;
+    // Keep the midpoint and both chords defining its cusp.
+    return MAX_STRAND_SEGMENTS / 2 - 2;
   }
 
   /** @return Whether multi-band strands twist across edges. */
@@ -1620,11 +1627,12 @@ struct FaceWeave {
    * @param line Polyline whose endpoints and adjacent port chords are fixed.
    * @param guide Target vertex positions preserving the macro curve shape.
    * @param lam_port Curvature weight at the port-adjacent vertices.
-   * @param lam_int Curvature weight across interior vertices. */
+   * @param lam_int Curvature weight across interior vertices.
+   * @param reach Number of movable vertices at each end. */
   static HS_FLASH_MEMBER void fair_interior_spline(RibbonPolyline &line,
                                                    const RibbonPolyline &guide,
                                                    float lam_port,
-                                                   float lam_int) {
+                                                   float lam_int, int reach) {
     const int nseg = line.segments;
     const int count = nseg - 3;
     std::array<float, MAX_STRAND_SEGMENTS> d0{};
@@ -1637,20 +1645,27 @@ struct FaceWeave {
       rx[k] = guide.points[k + 2].x;
       ry[k] = guide.points[k + 2].y;
     }
+    const auto fixed = [=](int k) HS_FLASH_INLINE {
+      return k < 0 || k >= count || (k >= reach - 1 && k <= count - reach);
+    };
     constexpr float STENCIL[3] = {1.0f, -2.0f, 1.0f};
     for (int j = 1; j < nseg; ++j) {
       const int dist_end = std::min(j, nseg - j);
-      const float lam = dist_end == 1   ? lam_port
-                        : dist_end == 2 ? 0.5f * (lam_port + lam_int)
-                                        : lam_int;
+      // Include the approach to a cusp, stopping short of the cusp itself.
+      if (dist_end > reach && reach != nseg / 2 - 2)
+        continue;
+      const float lam = dist_end > reach ? 1.0f
+                        : dist_end == 1  ? lam_port
+                        : dist_end == 2  ? 0.5f * (lam_port + lam_int)
+                                         : lam_int;
       for (int a = 0; a < 3; ++a) {
         const int ka = (j - 1 + a) - 2;
-        if (ka < 0 || ka >= count)
+        if (fixed(ka))
           continue;
         for (int b = 0; b < 3; ++b) {
           const int kb = (j - 1 + b) - 2;
           const float coeff = lam * STENCIL[a] * STENCIL[b];
-          if (kb < 0 || kb >= count) {
+          if (fixed(kb)) {
             rx[ka] -= coeff * line.points[j - 1 + b].x;
             ry[ka] -= coeff * line.points[j - 1 + b].y;
           } else if (kb == ka) {
@@ -1718,42 +1733,6 @@ struct FaceWeave {
              polygon.inradius;
     };
 
-    if (!shape.faired_interior()) {
-      const auto round_end = [](FacePoint2D *p, int step,
-                                FacePoint2D tangent) HS_FLASH_INLINE {
-        const auto a = p[0], c = p[2 * step], d = p[3 * step];
-        const FacePoint2D b{a.x + tangent.x, a.y + tangent.y};
-        p[step] = {a.x + (2.0f / 3.0f) * tangent.x,
-                   a.y + (2.0f / 3.0f) * tangent.y};
-        p[2 * step] = {(a.x + 6.0f * b.x + 12.0f * c.x + 8.0f * d.x) / 27.0f,
-                       (a.y + 6.0f * b.y + 12.0f * c.y + 8.0f * d.y) / 27.0f};
-      };
-      for (int b = 0; b < shape.bands; ++b) {
-        const int incoming = shape.is_twisted() ? shape.bands - 1 - b : b;
-        auto *a = canonical[b].points.data();
-        auto *z = canonical[incoming].points.data() + nseg;
-        const auto n = polygon.normals[0];
-        const auto m = polygon.normals[shape.skip_for(incoming)];
-        const auto u = local(a[0], a[1], n);
-        const auto v = local(z[0], z[-1], m);
-        float depth = 0.5f * (u.x + v.x);
-        float along = 0.5f * (u.y + v.y);
-        if (shape.skip_for(incoming) != 0) {
-          const float room = static_cast<float>(b + 1) /
-                             static_cast<float>(2 * shape.bands + 1);
-          const float limit = fmaxf(0.0f, room - clearance);
-          depth = fmaxf(1.5f * clearance, depth);
-          along = hs::clamp(along, -limit, limit);
-        }
-        round_end(a, 1, {depth * n.x + along * n.y, depth * n.y - along * n.x});
-        round_end(z, -1,
-                  {depth * m.x + along * m.y, depth * m.y - along * m.x});
-      }
-      for (int b = 0; b < shape.bands; ++b)
-        canonical[b].compute_bounds();
-      return;
-    }
-
     auto *guide = scratch_arena_a.allocate_n<RibbonPolyline>(MAX_BANDS);
     if (resample) {
       for (int b = 0; b < shape.bands; ++b) {
@@ -1791,6 +1770,7 @@ struct FaceWeave {
         guide[b] = canonical[b];
     }
 
+    const int reach = shape.port_reach();
     const float lam2 = 0.5f * (lam_port + lam_int);
     const float denom = 2.0f + 8.0f * lam_port + 2.0f * lam2;
     const float c2 = 2.0f * (lam_port + lam2);
@@ -1819,11 +1799,12 @@ struct FaceWeave {
         canonical[incoming].points[nseg - 1] = to_world(z[0], loc, m);
       }
       for (int b = 0; b < shape.bands; ++b) {
-        fair_interior_spline(canonical[b], guide[b], lam_port, lam_int);
+        fair_interior_spline(canonical[b], guide[b], lam_port, lam_int, reach);
         const float edge_limit = edge_limit_for(b);
         for (int i = 2; i < nseg - 1; ++i)
-          canonical[b].points[i] =
-              clamp_inside(canonical[b].points[i], edge_limit);
+          if (std::min(i, nseg - i) <= reach)
+            canonical[b].points[i] =
+                clamp_inside(canonical[b].points[i], edge_limit);
       }
     }
     for (int b = 0; b < shape.bands; ++b)
@@ -1839,9 +1820,10 @@ struct FaceWeave {
     center_scale =
         shape.ornament() == KnotworkCenter::RING ? polygon.inradius : 0.0f;
     const float eff_r = outer * 0.85f;
-    const float clearance = shape.smoothed_ports()
-                                ? fminf(1.22f * outer, 0.35f * polygon.inradius)
-                                : eff_r * 0.6f;
+    const float clearance =
+        (shape.deformed() || shape.curve == KnotworkCurve::OGEE)
+            ? fminf(1.22f * outer, 0.35f * polygon.inradius)
+            : eff_r * 0.6f;
     auto *orig = scratch_arena_a.allocate_n<RibbonPolyline>(MAX_BANDS);
     for (int b = 0; b < shape.bands; ++b)
       canonical[b] = shape.polyline(polygon, b);
@@ -2022,14 +2004,17 @@ struct FaceWeave {
       }
       for (int b = 0; b < shape.bands; ++b)
         canonical[b] = next_canon[b];
-      if (iter + 1 == iterations && shape.smoothed_ports())
-        smooth_ports(polygon, clearance, 2.5f, 0.9f, false);
-      fill_centerlines(polygon, *lines);
-      if (iter + 1 == iterations)
-        finish_centers();
-      else
+      if (iter + 1 < iterations) {
+        fill_centerlines(polygon, *lines);
         bake_z_from_lines(*lines);
+      }
     }
+    if (shape.faired_interior())
+      smooth_ports(polygon, clearance, 2.5f, 0.9f, false);
+    else
+      smooth_ports(polygon, clearance, 12.0f, 3.0f, false);
+    fill_centerlines(polygon, *lines);
+    finish_centers();
   }
 };
 

@@ -955,7 +955,6 @@ struct SphereKnotwork {
     KnotworkProfile profile = KnotworkProfile::SOLID; ///< Ribbon profile style.
     KnotworkOutput output = KnotworkOutput::RIBBONS;  ///< Scalar output.
     KnotworkVertex vertex = KnotworkVertex::NONE;     ///< Vertex ornament.
-    bool has_deformed = false; ///< Whether any weave has deformed chords.
     const knotwork_detail::VertexWeave *vertex_weave =
         nullptr;         ///< Shared vertex curves.
     float border = 0.0f; ///< Fraction of the ribbon width reserved for edging.
@@ -1188,7 +1187,6 @@ struct SphereKnotwork {
           sinf(fminf(0.061f * table->edge_arc, 0.45f * math::PI_F));
       vertex_cull_cos =
           cosf(fminf(0.32f * table->edge_arc + shadow_angle, math::PI_F));
-      has_deformed = false;
 
       const auto symmetry = static_cast<KnotworkSymmetry>(params.symmetry);
       std::array<std::array<uint8_t, MAX_POLYGON_SIDES>,
@@ -1308,7 +1306,6 @@ struct SphereKnotwork {
           const auto &polygon = (*table->polygons)[sides - MIN_POLYGON_SIDES];
           weaves[next] =
               &crossings.get(shape, polygon, relax_outer, keep_weaves);
-          has_deformed |= weaves[next]->shape.smoothed_ports();
           id = ++next;
         }
         face_weave[f] = id - 1;
@@ -1813,8 +1810,6 @@ struct SphereKnotwork {
     const auto other_idx = prepared.face_weave[twin.face];
     const auto &other = *prepared.weaves[other_idx];
     const auto *grid = prepared.grids[other_idx];
-    if (!weave.shape.smoothed_ports() && !other.shape.smoothed_ports())
-      return;
     const int sides = weave.shape.sides;
     const int bands = weave.shape.bands;
     const int n_sides = other.shape.sides;
@@ -2055,12 +2050,10 @@ private:
                        SHADE ? attributes : nullptr, metrics);
     }
 
-    if (__builtin_expect(prepared.has_deformed, 0)) {
-      sample_cross_edge_join(dir, face_idx, sector, u_x, u_y, u_z, side_k,
-                             table, polygon, weave, prepared, near, near_count,
-                             min_strand_dist, SHADE ? attributes : nullptr,
-                             metrics);
-    }
+    sample_cross_edge_join(dir, face_idx, sector, u_x, u_y, u_z, side_k, table,
+                           polygon, weave, prepared, near, near_count,
+                           min_strand_dist, SHADE ? attributes : nullptr,
+                           metrics);
 
     if (__builtin_expect(prepared.vertex_weave ||
                              shape.ornament() != KnotworkCenter::NONE,

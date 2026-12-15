@@ -1158,24 +1158,63 @@ inline void test_shader_chain_knotwork_port_coverage() {
     }
   }
 
-  sp.curve = static_cast<uint8_t>(KnotworkCurve::GOTHIC);
-  sp.motif = static_cast<uint8_t>(KnotworkMotif::COUNTER_WEAVE);
-  {
+  const auto turn_at = [&](const auto &face, const RibbonPolyline &line,
+                           int i) {
+    return sphere_turn_deg(knotwork_face_ray(face, line.points[i - 1]).value(),
+                           knotwork_face_ray(face, line.points[i]).value(),
+                           knotwork_face_ray(face, line.points[i + 1]).value());
+  };
+  for (auto curve :
+       {KnotworkCurve::GOTHIC, KnotworkCurve::GIRIH, KnotworkCurve::BAROQUE}) {
+    HS_CONTEXT("corner_curve", static_cast<int>(curve));
+    const bool steps = curve == KnotworkCurve::BAROQUE;
+    sp.curve = static_cast<uint8_t>(curve);
+    sp.motif = static_cast<uint8_t>(steps ? KnotworkMotif::MEANDER
+                                          : KnotworkMotif::COUNTER_WEAVE);
     const auto view = Model::prepare({}, sp, *state);
-    const auto &face_a = view.table->faces[0];
+    const auto &face = view.table->faces[0];
     const auto &weave = *view.weaves[view.face_weave[0]];
-    float max_cusp = 0.0f;
+    const int corner = steps ? 3 : curve == KnotworkCurve::GIRIH ? 4 : 6;
+    float max_corner = 0.0f;
+    for (int b = 0; b < weave.shape.bands; ++b) {
+      const auto &line = weave.canonical[b];
+      for (int i : {corner, line.segments - corner})
+        max_corner = fmaxf(max_corner, turn_at(face, line, i));
+      if (!steps)
+        for (int i : {1, 2, line.segments - 2, line.segments - 1})
+          HS_EXPECT_LT(turn_at(face, line, i), 20.0f);
+    }
+    HS_EXPECT_GT(max_corner, steps                           ? 90.0f
+                             : curve == KnotworkCurve::GIRIH ? 15.0f
+                                                             : 70.0f);
+  }
+
+  sp.solid = static_cast<uint8_t>(KnotworkSolid::ICOSIDODECAHEDRON);
+  sp.curve = static_cast<uint8_t>(KnotworkCurve::CLOVER);
+  sp.motif = static_cast<uint8_t>(KnotworkMotif::LOTUS);
+  sp.weave = 0.535087f;
+  sp.line_thickness = 0.070438f;
+  const auto lotus = Model::prepare({}, sp, *state);
+  for (int sides : {3, 5}) {
+    HS_CONTEXT("lotus_sides", sides);
+    int f = 0;
+    while (f < lotus.table->face_count && lotus.table->faces[f].sides != sides)
+      ++f;
+    HS_EXPECT_LT(f, lotus.table->face_count);
+    if (f == lotus.table->face_count)
+      continue;
+    const auto &face = lotus.table->faces[f];
+    const auto &weave = *lotus.weaves[lotus.face_weave[f]];
     for (int b = 0; b < weave.shape.bands; ++b) {
       const auto &line = weave.canonical[b];
       const int mid = line.segments / 2;
-      max_cusp =
-          fmaxf(max_cusp,
-                sphere_turn_deg(
-                    knotwork_face_ray(face_a, line.points[mid - 1]).value(),
-                    knotwork_face_ray(face_a, line.points[mid]).value(),
-                    knotwork_face_ray(face_a, line.points[mid + 1]).value()));
+      for (int i = 1; i < line.segments; ++i) {
+        if (i != mid)
+          HS_EXPECT_LT(turn_at(face, line, i), 28.0f);
+      }
+      if (sides == 5 || b == 1)
+        HS_EXPECT_GT(turn_at(face, line, mid), 38.0f);
     }
-    HS_EXPECT_GT(max_cusp, 70.0f);
   }
 }
 
