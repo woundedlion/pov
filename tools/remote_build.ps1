@@ -11,6 +11,7 @@ param(
     [string] $RunId,
     [ValidatePattern('^[a-f0-9]{32}$')]
     [string] $WorkerRunId,
+    [switch] $Abandon,
     [ValidateRange(1, 1440)]
     [int] $WaitMinutes = 90
 )
@@ -413,6 +414,7 @@ if ($DaydreamRoot -and $Action -ne 'pair') { throw 'Use the pair action to regis
 if ($NativeOnly -and $Action -ne 'test') { throw '-NativeOnly applies only to test.' }
 if ($RunId -and $Action -notin @('status', 'install')) { throw '-RunId applies only to status and install.' }
 if ($WorkerRunId -and !$RunId) { throw '-WorkerRunId requires the local -RunId.' }
+if ($Abandon -and ($Action -ne 'status' -or !$RunId)) { throw '-Abandon requires status -RunId <id>.' }
 
 try {
     New-Directory $state
@@ -474,13 +476,21 @@ try {
             Get-Content -LiteralPath (Join-Path $runDirectory 'request.json') -Raw | Write-Host
             throw "Request $($record.id) stopped before worker submission."
         }
-        if (!$record.workerRunId) {
+        $result = if ($record.workerRunId) { Read-Result $record }
+        $remoteCode = Read-RemoteExit $result
+        if ($null -eq $remoteCode) {
             $code = Invoke-Logged $ssh @($aliasName, "$worker status $slot") (Join-Path $slotDirectory 'status.log')
+            if ($Abandon -and $record.state -eq 'remote-unknown' -and !$code -and !$result) {
+                if ($WorkerRunId) { $record.workerRunId = $null }
+                $record.state = 'abandoned'
+                $record.finishedAt = [DateTime]::UtcNow.ToString('o')
+                Save-Run $record
+                Write-Host "Abandoned local request $($record.id)."
+                exit 0
+            }
+            if ($record.workerRunId) { throw "Worker run $($record.workerRunId) is pending or unknown. Check the same ID again." }
             throw "Native request $($record.id) has no confirmed worker ID. Check worker status (exit $code) and supply -WorkerRunId with -RunId to reconcile it."
         }
-        $result = Read-Result $record
-        $remoteCode = Read-RemoteExit $result
-        if ($null -eq $remoteCode) { throw "Worker run $($record.workerRunId) is pending or unknown. Check the same ID again." }
         if ($remoteCode) { $record.state = 'remote-failed' }
         elseif ($record.job -in @('test', 'build')) { $record.state = 'passed' }
         elseif ($record.state -in @('remote-unknown', 'transferring')) { $record.state = 'remote-completed' }

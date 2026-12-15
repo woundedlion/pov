@@ -65,3 +65,10 @@ reached the laptop, the worker's slot status can supply the ID for
 `status -RunId <id> -WorkerRunId <worker-id>`. The controller checks that result
 against the original job and full engine SHA. A failed, unknown, or incomplete
 required stage prevents a passing distributed run.
+
+If submission never reached BABUINO, run `status -RunId <id>` and confirm
+that the worker shows no active run for the slot. Only then use
+`status -RunId <id> -Abandon`. The controller checks for a result again.
+When the worker is reachable and there is still no result or confirmed native
+ID, it marks the interrupted request abandoned and allows another submission.
+This releases the local slot without cancelling a job or recording a pass.
