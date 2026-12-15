@@ -461,6 +461,9 @@ try {
 
     if ($Action -eq 'status' -or $RunId) {
         if (!$previous) { throw "No request $RunId in slot $slot." }
+        if ($Action -eq 'install' -and $previous.job -notin @('install', 'check')) {
+            throw 'Select an install or check request.'
+        }
         $record = $previous
         if ($record.job -eq 'test' -and $record.dd -is [pscustomobject] -and @($record.dd.PSObject.Properties).Count -eq 0) {
             $record.daydream = $null
@@ -504,7 +507,6 @@ try {
             exit 0
         }
         if ($record.state -eq 'passed') { Write-Host 'This request already passed.'; exit 0 }
-        if ($record.job -notin @('install', 'check')) { throw 'Select an install or check request.' }
         if ($latest -cne $record.id) { throw 'A newer request exists. The ZIP stays staged.' }
         Confirm-Inputs $record
         if ($record.job -eq 'check') {
