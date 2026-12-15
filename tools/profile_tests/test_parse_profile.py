@@ -46,6 +46,15 @@ def _window(renders=(), wall_sum=None, frames=None):
 
 
 class PresetAttribution(unittest.TestCase):
+    def test_islamic_stars_labels_seed_mesh_counts(self):
+        log = _synth_log([("solid", 6, [1000] * 4), ("recipe", 8, [2000] * 4)])
+        windows, _ = parse_log(log.replace("F=8, I=1)", "F=8, I=1) seed"))
+        rows = pp.clean_hold_rows(windows, "frame", None)
+        self.assertEqual({row[0][1]: row[-1] for row in rows}, {
+            "solid": "V=1 E=1 F=6 I=1",
+            "recipe": "V=1 E=1 F=8 I=1 seed",
+        })
+
     def test_short_frame_telemetry_reports_derived_spills(self):
         window = _window([60_000], wall_sum=187_500, frames=2)
         window.render = (60_000, 60_000)

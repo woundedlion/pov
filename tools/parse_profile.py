@@ -21,7 +21,7 @@ Preset markers are 1-based except the zero-based Profile marker:
   Preset: <i>/<N>            ChoreographedEffect + DreamBalls + DisplacementField
   Shape: <i>/<N>             Archived shape markers
   Mode: <i>/<N>              SphericalHarmonics
-  Spawning Shape: <name> ... IslamicStars (carries V/E/F/I)
+  Spawning Shape: <name> ... IslamicStars (V/E/F/I count the seed for recipe shapes)
   Loading shape: '<name>'    HankinSolids
 """
 
@@ -109,7 +109,7 @@ MARKER_RES = [
     ("shape", re.compile(r"^Shape: (\d+)/(\d+)")),
     ("mode", re.compile(r"^Mode: (\d+)/(\d+)")),
     ("islamic", re.compile(
-        r"^Spawning Shape: (\S+) \(V=(\d+), E=(\d+), F=(\d+), I=(\d+)\)")),
+        r"^Spawning Shape: (\S+) \(V=(\d+), E=(\d+), F=(\d+), I=(\d+)\)( seed)?")),
     ("hankin", re.compile(r"^Loading shape: '([^']*)'")),
 ]
 
@@ -366,7 +366,8 @@ def _marker(key, mm):
                     name=str(int(mm.group(1))))
     if key == "islamic":
         return dict(key=key, name=mm.group(1), V=int(mm.group(2)),
-                    E=int(mm.group(3)), F=int(mm.group(4)), I=int(mm.group(5)))
+                    E=int(mm.group(3)), F=int(mm.group(4)), I=int(mm.group(5)),
+                    seed=bool(mm.group(6)))
     return dict(key=key, name=mm.group(1))  # hankin
 
 
@@ -520,6 +521,8 @@ def clean_hold_rows(windows, scope, gate):
         mk = best_w.marker
         if mk and mk["key"] == "islamic":
             meta = f"V={mk['V']} E={mk['E']} F={mk['F']} I={mk['I']}"
+            if mk["seed"]:
+                meta += " seed"
         rows.append((key, len(ws), len(selected) if clean else 0,
                      best_ms, cf, meta))
     return rows
