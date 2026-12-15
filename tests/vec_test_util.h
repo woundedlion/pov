@@ -13,10 +13,22 @@
 
 #include "core/math/3dmath.h"
 #include "core/math/lenses.h"
+#include "core/math/reflection_group.h"
 #include "core/math/spherical.h"
 #include "tests/test_harness.h"
 
 namespace hs_test {
+
+/** @brief Applies a reflection-group matrix.
+ * @param matrix Matrix in row-major order.
+ * @param p Source vector.
+ * @return Transformed vector. */
+inline math::Vector apply_matrix(const lenses::ReflectionGroup::Matrix &matrix,
+                                 const math::Vector &p) {
+  return {matrix[0][0] * p.x + matrix[0][1] * p.y + matrix[0][2] * p.z,
+          matrix[1][0] * p.x + matrix[1][1] * p.y + matrix[1][2] * p.z,
+          matrix[2][0] * p.x + matrix[2][1] * p.y + matrix[2][2] * p.z};
+}
 
 /** @brief Closed-form twist angle at a signed height.
  * @param total Total twist angle.

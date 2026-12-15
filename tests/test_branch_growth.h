@@ -13,7 +13,6 @@
 #include <array>
 #include <cmath>
 #include <cstdint>
-#include <cstdio>
 #include <limits>
 #include <memory>
 #include <vector>
@@ -24,6 +23,7 @@
 #include "tests/branch_configs.h"
 #include "tests/test_fixture.h"
 #include "tests/test_harness.h"
+#include "tests/vec_test_util.h"
 
 namespace hs_test {
 namespace branch_growth_tests {
@@ -90,6 +90,7 @@ inline void test_workbench_preset_capacity() {
       {"Relay", branch_configs::RELAY_PARAMS},
       {"Tendrils", branch_configs::TENDRILS_PARAMS},
       {"Cesaro", branch_configs::CESARO_PARAMS},
+      {"Meander", branch_configs::MEANDER_PARAMS},
       {"Vicsek", branch_configs::VICSEK_PARAMS},
       {"Romanesco", branch_configs::ROMANESCO_PARAMS},
       {"Lichtenberg", branch_configs::LICHTENBERG_PARAMS},
@@ -508,48 +509,107 @@ inline void test_steered_frame_rate_invariance() {
   HS_EXPECT_NEAR(tip16->arc_since_split, tip32->arc_since_split, 0.03f);
 }
 
-/** @brief All planned midpoint motifs and 7 root layouts produce valid sphere trees. */
-inline void test_motifs_and_root_layouts() {
+/** @brief Planned root paths before any growth or retirement.
+ * @param layout Root placement.
+ * @param motif Midpoint construction.
+ * @return Node positions in chain order. */
+inline std::vector<std::vector<math::Vector>>
+planned_paths(BranchRootLayout layout, BranchMidpointMode motif) {
+  BranchingParams p = branch_configs::CESARO_PARAMS;
+  p.root_layout = layout;
+  p.midpoint_mode = motif;
+  p.seeds = 4;
+  p.subdivisions = 3;
+  p.fork_depth = 0;
+  OwnedSim<TestSim> owned;
+  auto &sim = *owned.sim;
+  sim.regrow(p);
+  const uint32_t expected = layout == BranchRootLayout::CAGE ? 12u : p.seeds;
+  HS_EXPECT_EQ(sim.stats().live_blocks, expected);
+  std::vector<std::vector<math::Vector>> paths;
+  for (const auto *b = sim.first_block(); b; b = sim.next_block(b)) {
+    auto &path = paths.emplace_back();
+    for (uint8_t r = 0; r < b->run_count; ++r) {
+      const auto &run = sim.run_header(*b, r);
+      for (uint8_t k = 0; k < run.node_count; ++k)
+        path.push_back(sim.read_plot_node(*b, r, k).pos());
+    }
+    HS_EXPECT_GT(path.size(), 2u);
+    if (path.size() <= 2u)
+      return {};
+  }
+  HS_EXPECT_EQ(paths.size(), expected);
+  return paths;
+}
+
+/** @brief Midpoint motifs produce distinct paths around a closed loop. */
+inline void test_motifs_close_loop() {
+  std::vector<std::vector<math::Vector>> samples;
   for (BranchMidpointMode motif :
        {BranchMidpointMode::LIGHTNING, BranchMidpointMode::DRAGON,
         BranchMidpointMode::LEVY, BranchMidpointMode::KOCH,
         BranchMidpointMode::FLOWSNAKE}) {
-    BranchingParams p = branch_configs::CESARO_PARAMS;
-    p.midpoint_mode = motif;
-    p.subdivisions = 3;
-    OwnedSim<TestSim> o(sizeof(TestSim) + 262144u, 16.0f);
-    o.sim->regrow(p);
-    for (int f = 0; f < 8; ++f)
-      o.sim->advance(1.0f);
-    HS_EXPECT_GT(o.sim->stats().live_blocks, 0u);
-    HS_EXPECT_GT(o.sim->stats().live_nodes, 4u);
-    const BranchBlockHeader *b = o.sim->first_block();
-    HS_EXPECT_TRUE(b != nullptr);
-    if (!b)
+    HS_CONTEXT("motif", static_cast<int>(motif));
+    const auto paths = planned_paths(BranchRootLayout::LOOP, motif);
+    if (paths.empty())
       continue;
-    for (uint8_t r = b->retired_count; r < b->run_count; ++r) {
-      const BranchRunHeader &rh = o.sim->run_header(*b, r);
-      for (uint8_t k = 0u; k < rh.node_count; ++k) {
-        const math::Vector pos = o.sim->read_plot_node(*b, r, k).pos();
-        HS_EXPECT_NEAR(pos.length(), 1.0f, 1e-3f);
-      }
+    for (size_t i = 0; i < paths.size(); ++i) {
+      const auto &next = paths[(i + 1) % paths.size()];
+      HS_EXPECT_VEC(paths[i].back(), next.front(), 1e-4f);
+      HS_EXPECT_GT((paths[i].front() - next.front()).length(), 1.0f);
     }
+    const auto &path = paths.front();
+    for (const auto &other : samples) {
+      HS_EXPECT_FALSE(
+          std::equal(path.begin(), path.end(), other.begin(), other.end(),
+                     [](const math::Vector &a, const math::Vector &b) {
+                       return approx_vec(a, b, 1e-4f);
+                     }));
+    }
+    samples.push_back(path);
   }
+}
 
+/** @brief Root placements match their spherical layouts. */
+inline void test_root_layouts() {
+  constexpr float TOL = 2e-4f;
   for (BranchRootLayout layout :
        {BranchRootLayout::SCATTER, BranchRootLayout::SINGLE,
         BranchRootLayout::BIPOLAR, BranchRootLayout::EQUATOR,
-        BranchRootLayout::SYMMETRIC, BranchRootLayout::LOOP,
-        BranchRootLayout::CAGE}) {
-    BranchingParams p = branch_configs::CESARO_PARAMS;
-    p.root_layout = layout;
-    p.seeds = 4;
-    p.subdivisions = 1;
-    p.fork_depth = 0;
-    OwnedSim<TestSim> o(sizeof(TestSim) + 262144u, 16.0f);
-    o.sim->regrow(p);
-    const uint32_t expected = layout == BranchRootLayout::CAGE ? 12u : 4u;
-    HS_EXPECT_EQ(o.sim->stats().live_blocks, expected);
+        BranchRootLayout::SYMMETRIC, BranchRootLayout::CAGE}) {
+    HS_CONTEXT("layout", static_cast<int>(layout));
+    const auto paths = planned_paths(layout, BranchMidpointMode::KOCH);
+    for (size_t i = 0; i < paths.size(); ++i) {
+      const auto &start = paths[i].front();
+      if (layout == BranchRootLayout::SINGLE ||
+          layout == BranchRootLayout::BIPOLAR) {
+        const float pole =
+            layout == BranchRootLayout::BIPOLAR && i % 2 ? -1.0f : 1.0f;
+        HS_EXPECT_VEC(start, math::Y_AXIS * pole, TOL);
+      } else if (layout == BranchRootLayout::CAGE) {
+        const auto &end = paths[i].back();
+        for (const auto &v : {start, end})
+          HS_EXPECT_NEAR(std::abs(v.x) + std::abs(v.y) + std::abs(v.z), 1.0f,
+                         TOL);
+        HS_EXPECT_NEAR(math::dot(start, end), 0.0f, TOL);
+        for (size_t j = 0; j < i; ++j) {
+          const auto &a = paths[j].front();
+          const auto &b = paths[j].back();
+          HS_EXPECT_FALSE(approx_vec(start, a, TOL) && approx_vec(end, b, TOL));
+          HS_EXPECT_FALSE(approx_vec(start, b, TOL) && approx_vec(end, a, TOL));
+        }
+      } else {
+        if (layout == BranchRootLayout::EQUATOR)
+          HS_EXPECT_NEAR(start.y, 0.0f, TOL);
+        if (layout == BranchRootLayout::SYMMETRIC) {
+          const float fraction =
+              (static_cast<float>(i) + 0.5f) / static_cast<float>(paths.size());
+          HS_EXPECT_NEAR(start.y, 1.0f - 2.0f * fraction, TOL);
+        }
+        for (size_t j = 0; j < i; ++j)
+          HS_EXPECT_FALSE(approx_vec(start, paths[j].front(), TOL));
+      }
+    }
   }
 }
 
@@ -643,8 +703,6 @@ inline void test_lifecycle_retirement_and_rebase() {
                  int64_t{1024} * BRANCH_TIME_SCALE);
   }
   HS_EXPECT_GT(growing_tips, 0);
-  std::printf("before=%u after=%u snapshots=%zu survivors=%d tips=%d\n", before,
-              after, clocks.size(), survivors, growing_tips);
 }
 
 /** @brief Growing steered tips retain their run while every node is past its fade. */
@@ -1676,7 +1734,8 @@ inline int run_branch_growth_tests() {
   HS_RUN(test_noise_field_contracts);
   HS_RUN(test_regrow_resets_noise_phase_mapping);
   HS_RUN(test_steered_frame_rate_invariance);
-  HS_RUN(test_motifs_and_root_layouts);
+  HS_RUN(test_motifs_close_loop);
+  HS_RUN(test_root_layouts);
   HS_RUN(test_lifecycle_retirement_and_rebase);
   HS_RUN(test_growing_tip_keeps_run_during_fade_gap);
   HS_RUN(test_structural_commit_preserves_planned_births);

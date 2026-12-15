@@ -9,6 +9,7 @@
 
 #include "effects/HankinSolids.h"
 #include "tests/conway_morph/fixture.h"
+#include "tests/conway_morph/seeds.h"
 #include "tests/conway_morph/topology.h"
 
 namespace hs_test::conway_morph_tests {
@@ -43,8 +44,7 @@ inline void test_edge_op_compile_fits_scratch_budget() {
     {
       Arena ga(morph_aux_buf, HALF);
       Arena gb(morph_aux_buf + HALF, HALF);
-      seed = Solids::finalize_solid(
-          Solids::simple_registry[e.seed_solid].generate(ga, gb), persist);
+      seed = build_morph_seed(e.seed_solid, persist, ga, gb);
     }
 
     float t_lo, t_hi;

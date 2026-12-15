@@ -430,7 +430,7 @@ inline void test_shader_chain_cutout_underlay() {
   }
 }
 
-/** @brief Probability coverage gates both layers with a single draw. */
+/** @brief Probability coverage gates all layers with a single draw. */
 inline void test_shader_chain_probability_underlay() {
   using Op = In::Op::CoverageProbability;
   auto fixture = std::make_unique<ProgramFixture>();
@@ -445,10 +445,30 @@ inline void test_shader_chain_probability_underlay() {
   const auto lit = run_entry<PB::LayeredFieldSample>(program, ctx, 3, sample);
   HS_EXPECT_TRUE(layered_field_identical(lit, sample));
 
+  sample.value = 0.5f;
+  sample.set_underlay2(0.7f, 0.4f, 0.2f, 0.5f);
+  constexpr int PROBES = 512;
+  int passed = 0;
+  for (int i = 0; i < PROBES; ++i) {
+    sample.sphere = math::fib_spiral(PROBES, 0.5f, i);
+    const auto result =
+        run_entry<PB::LayeredFieldSample>(program, ctx, 3, sample);
+    if (layered_field_identical(result, sample)) {
+      ++passed;
+    } else {
+      auto masked = sample;
+      masked.coverage = 0.0f;
+      masked.under_coverage_q16 = masked.under2_coverage_q16 = 0;
+      HS_EXPECT_TRUE(layered_field_identical(result, masked));
+    }
+  }
+  HS_EXPECT_GT(passed, 0);
+  HS_EXPECT_LT(passed, PROBES);
+
   sample.value = 0.0f;
   const auto dark = run_entry<PB::LayeredFieldSample>(program, ctx, 3, sample);
   sample.coverage = 0.0f;
-  sample.under_coverage_q16 = 0;
+  sample.under_coverage_q16 = sample.under2_coverage_q16 = 0;
   HS_EXPECT_TRUE(layered_field_identical(dark, sample));
 }
 

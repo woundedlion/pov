@@ -214,8 +214,10 @@ inline void test_polyline_clip_planes_and_miss_lower_bound() {
                                 static_cast<float>(math::FAST_ACOS_MAX_ERROR));
 }
 
-/** @brief Multi-member Polyline miss clearance bounds true distance across cap-cull, plane, endpoint and clip paths. */
-inline void test_polyline_multi_member_miss_clearance_lower_bound() {
+/** @brief Clipped polylines preserve weighted hits, group bounds and safe miss clearance. */
+inline void test_polyline_multi_member_distance_and_bounds() {
+  int weighted_overrides = 0;
+  int bounded_groups = 0;
   int total_misses = 0;
   int cap_cull_misses = 0;
   int plane_bound_misses = 0;
@@ -227,17 +229,35 @@ inline void test_polyline_multi_member_miss_clearance_lower_bound() {
     SDF::Polyline<8> poly;
     poly.finalize(mems, count);
 
+    math::Vector axis{};
+    float radius = 0.0f;
+    const bool bounded = poly.bounding_cap(axis, radius);
+    if (bounded) {
+      constexpr int W = 96, H = 48;
+      using LUT = math::TrigLUT<W, H>;
+      if (!LUT::initialized)
+        LUT::init();
+      std::vector<uint8_t> visited;
+      cull_visited<W, H>(poly.moved(axis, 0.0f), visited);
+      int hits = 0;
+      for (int y = 0; y < H; ++y)
+        for (int x = 0; x < W; ++x) {
+          SDF::DistanceResult result{};
+          poly.distance<false>(math::pixel_to_vector<W, H>(x, y), result);
+          if (result.aux >= 0.0f) {
+            ++hits;
+            HS_EXPECT_TRUE(visited[y * W + x]);
+          }
+        }
+      HS_EXPECT_GT(hits, 0);
+      bounded_groups += std::count_if(mems, mems + count, [](const auto &m) {
+                          return m.weight > 0.0f;
+                        }) >= 2;
+    }
+
     const auto check_probe = [&](const math::Vector &p) {
-      SDF::DistanceResult res{};
-      float cov = -1.0f;
-      poly.template distance_and_coverage<false, true>(p, res, cov);
-      if (res.aux >= 0.0f)
-        return;
-
-      ++total_misses;
-      HS_EXPECT_GE(res.dist, 0.0f);
-      HS_EXPECT_EQ(cov, 0.0f);
-
+      float coverage[decltype(poly)::CAPACITY]{};
+      float best_weighted = 0.0f, best_unweighted = 0.0f;
       float min_dist = SDF::FAR_SENTINEL;
       bool all_cap_culled = true;
       bool hit_plane_bound = false;
@@ -265,11 +285,19 @@ inline void test_polyline_multi_member_miss_clearance_lower_bound() {
         SDF::DistanceResult lr{};
         m.line.template distance<false>(p, lr);
         float member_dist = fmaxf(0.0f, lr.dist);
+        bool clipped = false;
         float clip_dist = 0.0f;
         for (uint8_t c = 0u; c < m.clip_count; ++c) {
           const float dp = math::dot(p, m.clip_n[c]);
+          const bool inclusive = (m.clip_inclusive & (1u << c)) != 0;
+          clipped |= inclusive ? dp < 0.0f : dp <= 0.0f;
           if (dp < 0.0f)
             clip_dist = fmaxf(clip_dist, asinf(fminf(-dp, 1.0f)));
+        }
+        if (!clipped) {
+          coverage[i] = SDF::stroke_coverage(lr.dist, lr.size);
+          best_weighted = fmaxf(best_weighted, coverage[i] * m.weight);
+          best_unweighted = fmaxf(best_unweighted, coverage[i]);
         }
         if (lr.dist < 0.0f && clip_dist > 0.0f)
           hit_clip_only = true;
@@ -278,6 +306,38 @@ inline void test_polyline_multi_member_miss_clearance_lower_bound() {
           min_dist = member_dist;
       }
 
+      const auto check_result = [&](const SDF::DistanceResult &result,
+                                    float alpha) {
+        if (result.aux < 0.0f) {
+          HS_EXPECT_EQ(alpha, 0.0f);
+          HS_EXPECT_LE(best_weighted, 1e-5f);
+          return;
+        }
+        HS_EXPECT_LT(result.aux, static_cast<float>(count));
+        if (!(result.aux < static_cast<float>(count)))
+          return;
+        const auto winner = static_cast<size_t>(result.aux);
+        HS_EXPECT_GT(coverage[winner] * mems[winner].weight, 0.0f);
+        HS_EXPECT_NEAR(coverage[winner] * mems[winner].weight, best_weighted,
+                       1e-5f);
+        HS_EXPECT_NEAR(alpha, coverage[winner], 1e-5f);
+        if (bounded)
+          HS_EXPECT_GE(math::dot(p, axis), cosf(radius) - 1e-6f);
+        if (coverage[winner] + 1e-5f < best_unweighted)
+          ++weighted_overrides;
+      };
+      SDF::DistanceResult res{}, fast{};
+      float cov = -1.0f, fast_cov = -1.0f;
+      poly.distance_and_coverage<false, true>(p, res, cov);
+      poly.distance_and_coverage<false, false>(p, fast, fast_cov);
+      check_result(res, cov);
+      check_result(fast, fast_cov);
+      HS_EXPECT_EQ(res.aux, fast.aux);
+      if (res.aux >= 0.0f)
+        return;
+
+      ++total_misses;
+      HS_EXPECT_GE(res.dist, 0.0f);
       HS_EXPECT_LE(res.dist,
                    min_dist + static_cast<float>(math::FAST_ACOS_MAX_ERROR));
       if (all_cap_culled)
@@ -290,6 +350,8 @@ inline void test_polyline_multi_member_miss_clearance_lower_bound() {
         ++clip_misses;
     };
 
+    for (int i = -40; i <= 40; ++i)
+      check_probe(math::Vector(1.0f, 0.002f * i, 0.0f).normalized());
     check_probe(math::Vector(0.0f, 1.0f, 0.0f));
     check_probe(math::Vector(0.0f, -1.0f, 0.0f));
     for (float phi : {0.01f, 0.04f, 0.10f, math::PI_F - 0.10f,
@@ -382,6 +444,20 @@ inline void test_polyline_multi_member_miss_clearance_lower_bound() {
     check_polyline(mems, 3u);
   }
 
+  {
+    SDF::PolylineMember mems[2]{};
+    for (int i = 0; i < 2; ++i) {
+      const float y = 0.04f * i;
+      mems[i].line = SDF::Line(math::Vector(1, y, -0.3f).normalized(),
+                               math::Vector(1, y, 0.3f).normalized(), 0.08f);
+    }
+    mems[0].weight = 0.25f;
+    mems[1].weight = 1.0f;
+    check_polyline(mems, 2u);
+  }
+
+  HS_EXPECT_GT(weighted_overrides, 0);
+  HS_EXPECT_GT(bounded_groups, 0);
   HS_EXPECT_GT(total_misses, 0);
   HS_EXPECT_GT(cap_cull_misses, 0);
   HS_EXPECT_GT(plane_bound_misses, 0);
@@ -389,36 +465,44 @@ inline void test_polyline_multi_member_miss_clearance_lower_bound() {
   HS_EXPECT_GT(clip_misses, 0);
 }
 
+/** @brief Prepared scan bounds retain the fresh arc's interior and distances.
+ * @param fresh Reference arc.
+ * @param prepared Stored or rotated scan arc. */
+inline void check_scan_interior(const SDF::Line &fresh,
+                                const SDF::Line &prepared) {
+  constexpr int W = 144, H = 72;
+  using LUT = math::TrigLUT<W, H>;
+  if (!LUT::initialized)
+    LUT::init();
+  std::vector<uint8_t> visited;
+  cull_visited<W, H>(prepared, visited);
+  int interior = 0;
+  for (int y = 0; y < H; ++y)
+    for (int x = 0; x < W; ++x) {
+      const float sp = LUT::sin_phi[y];
+      const math::Vector p(sp * LUT::cos_theta_data()[x], LUT::cos_phi[y],
+                           sp * LUT::sin_theta[x]);
+      const float dist = SDF::distance_of(fresh, p).dist;
+      if (dist < 0) {
+        ++interior;
+        HS_EXPECT_TRUE(visited[y * W + x]);
+        HS_EXPECT_NEAR(SDF::distance_of(prepared, p).dist, dist, 1e-6f);
+      }
+    }
+  HS_EXPECT_GT(interior, 0);
+}
+
 /** @brief Rotated scan bounds retain every interior pixel of a fresh arc. */
 inline void test_from_scan_rotated_retains_interior() {
-  constexpr int W = 144, H = 72;
   constexpr float TH = 0.05f;
   constexpr float PAD = TH + 3.0f * SDF::ANNULAR_ANGLE_PAD +
                         SDF::SCAN_AZIMUTH_QUANTUM +
                         static_cast<float>(math::FAST_ATAN2_MAX_ERROR);
-  using LUT = math::TrigLUT<W, H>;
-  if (!LUT::initialized)
-    LUT::init();
   const auto check = [&](const math::Vector &a, const math::Vector &b) {
     const SDF::Line fresh(a, b, TH);
     const auto rotated = SDF::Line::from_scan_rotated(
         a, b, TH, cosf(PAD), sinf(PAD), math::angle_between(a, b));
-    std::vector<uint8_t> visited;
-    cull_visited<W, H>(rotated, visited);
-    int interior = 0;
-    for (int y = 0; y < H; ++y)
-      for (int x = 0; x < W; ++x) {
-        const float sp = LUT::sin_phi[y];
-        const math::Vector p(sp * LUT::cos_theta_data()[x], LUT::cos_phi[y],
-                             sp * LUT::sin_theta[x]);
-        const float dist = SDF::distance_of(fresh, p).dist;
-        if (dist < 0) {
-          ++interior;
-          HS_EXPECT_TRUE(visited[y * W + x]);
-          HS_EXPECT_NEAR(SDF::distance_of(rotated, p).dist, dist, 1e-6f);
-        }
-      }
-    HS_EXPECT_GT(interior, 0);
+    check_scan_interior(fresh, rotated);
   };
   for (int i = 0; i < 24; ++i) {
     const auto mid = math::fib_spiral(24, 0.5f, i);
@@ -443,8 +527,10 @@ inline void test_from_scan_stored_matches_fresh_line_bounds() {
   const float th = 0.05f;
   const uint8_t arc_code = Animation::detail::choose_arc_unit_code(0.40f);
   const float arc_unit = Animation::detail::decode_arc_unit(arc_code);
-  const float cos_pad = cosf(th + 3.0f * SDF::ANNULAR_ANGLE_PAD + AZ_QUANTUM);
-  const float sin_pad = sinf(th + 3.0f * SDF::ANNULAR_ANGLE_PAD + AZ_QUANTUM);
+  const float pad = th + 3.0f * SDF::ANNULAR_ANGLE_PAD + AZ_QUANTUM +
+                    static_cast<float>(math::FAST_ATAN2_MAX_ERROR);
+  const float cos_pad = cosf(pad);
+  const float sin_pad = sinf(pad);
 
   auto check_arc = [&](const math::Vector &a, const math::Vector &b, int pole) {
     const float arc = math::angle_between(a, b);
@@ -467,6 +553,7 @@ inline void test_from_scan_stored_matches_fresh_line_bounds() {
         SDF::Line::from_scan_stored(a, b, th, cos_pad, sin_pad, lat_a, lat_b,
                                     LAT_QUANTUM, cap_az, stored_arc, turned);
 
+    check_scan_interior(fresh, restored);
     if (pole != 0) {
       HS_EXPECT_TRUE(turned);
       const float phi = pole > 0 ? 0.0f : math::PI_F;

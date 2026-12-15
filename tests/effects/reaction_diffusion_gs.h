@@ -632,9 +632,7 @@ inline void test_gs_nearest_pigment_shader_fidelity() {
         frame != 500 && frame != 600)
       continue;
     const auto error = GSWhiteBox::shared_shader_error<DEFAULT_W, DEFAULT_H>(
-        gs, {.fixed_stencil = true,
-             .direct_color = true,
-             .aggregate_color = false});
+        gs, {.aggregate_color = false});
     HS_EXPECT_GT(error.lit, DEFAULT_W * DEFAULT_H / 100);
     HS_EXPECT_LE(error.coverage, MAX_COVERAGE_DIFFERENCES);
     HS_EXPECT_LE(error.max_channel, 22000);
@@ -674,9 +672,7 @@ inline void test_gs_nearest_pigment_shader_fidelity() {
         GSWhiteBox::refresh_color_palettes(gs);
         const auto extreme =
             GSWhiteBox::shared_shader_error<DEFAULT_W, DEFAULT_H>(
-                gs, {.fixed_stencil = true,
-                     .direct_color = true,
-                     .aggregate_color = false});
+                gs, {.aggregate_color = false});
         if (extreme.max_channel > 30000)
           std::printf(
               "GS nearest pigment extreme frame=%d hue=%.2f shimmer=%.2f max=%d\n",

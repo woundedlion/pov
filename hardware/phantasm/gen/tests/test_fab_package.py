@@ -292,13 +292,23 @@ class ZoneRefillTests(unittest.TestCase):
 
 
 class FabricationWiringTests(unittest.TestCase):
-    def fabricate(self, schematic_revision="1.1", board=TITLED_BOARD, comps=None):
+    def fabricate(self, schematic_revision="1.1", board=TITLED_BOARD, comps=None, revision="1.1"):
         with tempfile.TemporaryDirectory() as directory, contextlib.ExitStack() as stack:
             def export(stage, args):
                 fixture_export(stage, args, revision=schematic_revision)
             patch_fab_run(stack, Path(directory), export, read_board=board,
                           parse_components=comps or {})
-            fab.fabricate(validate_only=True)
+            fab.fabricate(revision, validate_only=True)
+            return fab.validate_assembly_metadata.call_args
+
+    def test_rev12_validates_buffer_and_selects_revision_metadata(self):
+        board = sexp.parse_one('(kicad_pcb (title_block (rev "1.2")))')
+        comps = {"U1": {"value": "74AHCT125", "footprint": fab.REV12_BUFFER_FOOTPRINT, "dnp": False}}
+        with self.assertRaisesRegex(SystemExit, "rev 1.2 U1 requires"):
+            self.fabricate(schematic_revision="1.2", board=board, comps=comps, revision="1.2")
+        comps["U1"]["value"] = fab.REV12_BUFFER
+        call = self.fabricate(schematic_revision="1.2", board=board, comps=comps, revision="1.2")
+        self.assertEqual(call.kwargs["revision"], "1.2")
 
     def test_fabricate_rejects_foreign_schematic_revision(self):
         self.fabricate()

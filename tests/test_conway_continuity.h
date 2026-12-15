@@ -862,8 +862,6 @@ inline void test_collapsing_faces_land_on_host_palette() {
             .settle_frames = e.settle ? ConwayGraph::SETTLE_FRAMES : 0},
         leg, cb, handoff, bookend);
     const Animation::OpLeg::Landing &landing = anim.landing();
-    if (landing.faces == survivors)
-      continue;
     HS_EXPECT_EQ(landing.faces, arrival_faces);
     if (landing.faces != arrival_faces)
       continue;

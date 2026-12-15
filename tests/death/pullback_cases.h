@@ -25,31 +25,41 @@ inline void case_uncompiled_planar_source() {
   (void)selector.weights();
 }
 
+/** @brief Invalid chain storage layouts. */
+enum class LayoutDefect {
+  ZERO_ALIGN,
+  NON_POWER_ALIGN,
+  OVERALIGNED,
+  ZERO_SIZE,
+  MISALIGNED_SIZE,
+  CAPACITY
+};
+
 /** @brief Binds chain storage with an invalid block layout or capacity.
  * @param variant Layout defect to introduce. */
-inline void chain_invalid_layout(unsigned variant) {
+inline void chain_invalid_layout(LayoutDefect variant) {
   using namespace Pullback::Interp;
   ChainProgram program;
   OperatorDescriptor descriptor = OPERATOR_TABLE[0];
   alignas(std::max_align_t) uint8_t block_a[512], block_b[512];
   size_t capacity = sizeof(block_a);
   switch (variant) {
-  case 0:
+  case LayoutDefect::ZERO_ALIGN:
     descriptor.runtime.param.align = 0;
     break;
-  case 1:
+  case LayoutDefect::NON_POWER_ALIGN:
     descriptor.runtime.prepared.align = 3;
     break;
-  case 2:
+  case LayoutDefect::OVERALIGNED:
     descriptor.runtime.state.align = 2 * alignof(std::max_align_t);
     break;
-  case 3:
+  case LayoutDefect::ZERO_SIZE:
     descriptor.runtime.param.size = 0;
     break;
-  case 4:
+  case LayoutDefect::MISALIGNED_SIZE:
     descriptor.runtime.state.size = 3;
     break;
-  case 5:
+  case LayoutDefect::CAPACITY:
     capacity = std::numeric_limits<uint32_t>::max();
     break;
   }
@@ -193,22 +203,34 @@ inline void case_chain_identical_storage() {
 }
 
 /** @brief Chain binding rejects a parameter block with zero alignment. */
-inline void case_chain_zero_alignment() { chain_invalid_layout(0); }
+inline void case_chain_zero_alignment() {
+  chain_invalid_layout(LayoutDefect::ZERO_ALIGN);
+}
 
 /** @brief Chain binding requires a power-of-two alignment. */
-inline void case_chain_non_power_alignment() { chain_invalid_layout(1); }
+inline void case_chain_non_power_alignment() {
+  chain_invalid_layout(LayoutDefect::NON_POWER_ALIGN);
+}
 
 /** @brief Chain binding rejects alignment above the parameter storage guarantee. */
-inline void case_chain_overaligned_block() { chain_invalid_layout(2); }
+inline void case_chain_overaligned_block() {
+  chain_invalid_layout(LayoutDefect::OVERALIGNED);
+}
 
 /** @brief Chain binding rejects a zero-size parameter block. */
-inline void case_chain_zero_size() { chain_invalid_layout(3); }
+inline void case_chain_zero_size() {
+  chain_invalid_layout(LayoutDefect::ZERO_SIZE);
+}
 
 /** @brief Chain binding requires each block size to be a multiple of its alignment. */
-inline void case_chain_misaligned_size() { chain_invalid_layout(4); }
+inline void case_chain_misaligned_size() {
+  chain_invalid_layout(LayoutDefect::MISALIGNED_SIZE);
+}
 
 /** @brief Chain binding rejects storage capacity outside the 32-bit offset range. */
-inline void case_chain_capacity_overflow() { chain_invalid_layout(5); }
+inline void case_chain_capacity_overflow() {
+  chain_invalid_layout(LayoutDefect::CAPACITY);
+}
 
 /** @brief A pullback projection requires a unit direction. */
 inline void case_pullback_project_nonunit_direction() {

@@ -54,9 +54,7 @@ inline int run_canvas_tests() {
   HS_RUN(test_parameter_group_registered_companion);
   HS_RUN(test_register_float_and_bool_params);
   HS_RUN(test_update_parameter_by_name);
-#if HS_ENABLE_PARAM_GUI_BRIDGE
   HS_RUN(test_parameter_display_mirror);
-#endif
   HS_RUN(test_update_parameter_rejects_readonly);
   HS_RUN(test_register_and_update_enum_param);
   HS_RUN(test_typed_enum_and_global_param_metadata);
@@ -67,9 +65,7 @@ inline int run_canvas_tests() {
   HS_RUN(test_sparse_parameter_factory_and_float_fields);
   HS_RUN(test_sparse_parameter_updates);
   HS_RUN(test_sparse_integer_registration_metadata);
-#if HS_ENABLE_PARAM_GUI_BRIDGE
   HS_RUN(test_parameter_spec_preserves_requested_float);
-#endif
   HS_RUN(test_paramlist_fills_to_capacity);
   HS_RUN(test_paramlist_schema_generation);
   HS_RUN(test_clip_setters);

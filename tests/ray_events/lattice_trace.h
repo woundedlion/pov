@@ -535,12 +535,8 @@ inline void test_octet_4d_canonical_boundary_directions() {
   HS_EXPECT_EQ(Trace::shade<true>(math::X_AXIS, tiny).status, reference.status);
 }
 
-/**
- * @brief OctetTrace sorted reference reproduces trace_events over random 3D and
- *        4D flights, under default, candidate-starved and layer-starved
- *        budgets.
- */
-inline void test_octet_trace_sorted_matches_events() {
+/** @brief Octet shading matches event traversal under candidate and layer limits. */
+inline void test_octet_trace_budgets_match_events() {
   using Domain = Raycast::SamplingDomain;
   reset_globals();
   namespace Trace = SDF::LatticeTrace;
@@ -548,29 +544,12 @@ inline void test_octet_trace_sorted_matches_events() {
   Trace::Settings &settings = fixture.settings;
   settings.pixel_half_angle = .5f * math::coarse_pixel_pitch<288, 144>();
   hs::Pcg32 rng(0x50f7ed5u);
-  SDF::OctetTrace::CrossingStorage storage;
-  size_t compared = 0, lit = 0, candidate_exhausted = 0, layer_exhausted = 0;
-  const auto compare = [&](const auto &events, Raycast::Interval interval,
-                           const Raycast::TraceLimits &limits,
-                           const Raycast::Appearance &appearance, int budget) {
-    const auto expected =
-        SDF::OctetTrace::trace_events(events, interval, limits, appearance);
-    const auto actual = SDF::OctetTrace::detail::reference::trace_sorted(
-        events, interval, limits, appearance, storage);
-    HS_EXPECT_EQ(actual.status, expected.status);
-    HS_EXPECT_EQ(actual.color, expected.color);
-    ++compared;
-    lit += expected.color != Pixel{};
-    if (expected.status == Raycast::TraceStatus::BUDGET_EXHAUSTED) {
-      if (budget == 1)
-        ++candidate_exhausted;
-      else if (budget == 2)
-        ++layer_exhausted;
-    }
-  };
   for (Domain domain : {Domain::SPATIAL_3D, Domain::SLICE_4D}) {
-    HS_CONTEXT(domain == Domain::SLICE_4D ? "4d" : "3d");
+    const bool slice = domain == Domain::SLICE_4D;
+    HS_CONTEXT(slice ? "4d" : "3d");
     settings.domain = domain;
+    size_t compared = 0, lit = 0, differing = 0;
+    size_t candidate_exhausted = 0, layer_exhausted = 0;
     for (int frame = 0; frame < 12; ++frame) {
       settings.cell_size = rand_uniform(rng, .6f, 3.0f);
       settings.wire_radius =
@@ -587,40 +566,56 @@ inline void test_octet_trace_sorted_matches_events() {
           if (domain == Domain::SLICE_4D || b < 3)
             math::rotate_plane(settings.embedding, a, b,
                                rand_uniform(rng, 0.0f, 6.3f));
-      const auto prepared = Trace::prepare(settings);
+      auto prepared = Trace::prepare(settings);
       HS_EXPECT_TRUE(prepared.valid);
       const auto &camera = prepared.camera;
-      Raycast::TraceLimits starved_candidates = prepared.limits;
-      starved_candidates.max_candidates = 6;
-      Raycast::TraceLimits starved_layers = prepared.limits;
-      starved_layers.max_layers = 2;
+      Raycast::TraceLimits budgets[] = {prepared.limits, prepared.limits,
+                                        prepared.limits};
+      budgets[1].max_candidates = 6;
+      budgets[2].max_layers = 2;
       for (int ray = 0; ray < 100; ++ray) {
         const math::Vector view = math::Vector{rand_uniform(rng, -1.0f, 1.0f),
                                                rand_uniform(rng, -1.0f, 1.0f),
                                                rand_uniform(rng, -1.0f, 1.0f)}
                                       .normalized();
-        const Raycast::TraceLimits budgets[] = {
-            prepared.limits, starved_candidates, starved_layers};
-        for (int budget = 0; budget < 3; ++budget) {
-          const auto &limits = budgets[budget];
-          if (domain == Domain::SLICE_4D)
-            compare(SDF::OctetEvents4(prepared.octet4,
-                                      prepared.octet4_projection, view,
-                                      camera.radial_start, camera.interval.near,
-                                      prepared.footprint),
-                    camera.interval, limits, prepared.appearance, budget);
-          else
-            compare(SDF::OctetEvents(prepared.octet_projection, view,
-                                     camera.radial_start, camera.interval.near,
-                                     prepared.footprint),
-                    camera.interval, limits, prepared.appearance, budget);
-        }
+        const auto compare = [&](const auto &events) {
+          for (int budget = 0; budget < 3; ++budget) {
+            prepared.limits = budgets[budget];
+            const auto expected = SDF::OctetTrace::trace_events(
+                events, camera.interval, prepared.limits, prepared.appearance);
+            const auto actual = slice ? Trace::shade<true>(view, prepared)
+                                      : Trace::shade<false>(view, prepared);
+            HS_EXPECT_EQ(actual.status, expected.status);
+            if (slice) {
+              const int delta = max_channel_gap(actual.color, expected.color);
+              differing += delta > 1;
+              HS_EXPECT_LE(delta, 16);
+            } else {
+              HS_EXPECT_EQ(actual.color, expected.color);
+            }
+            ++compared;
+            lit += expected.color != Pixel{};
+            if (expected.status == Raycast::TraceStatus::BUDGET_EXHAUSTED) {
+              candidate_exhausted += budget == 1;
+              layer_exhausted += budget == 2;
+            }
+          }
+        };
+        if (slice)
+          compare(SDF::OctetEvents4(prepared.octet4, prepared.octet4_projection,
+                                    view, camera.radial_start,
+                                    camera.interval.near, prepared.footprint));
+        else
+          compare(SDF::OctetEvents(prepared.octet_projection, view,
+                                   camera.radial_start, camera.interval.near,
+                                   prepared.footprint));
       }
     }
+    HS_EXPECT_GT(lit, compared / 10);
+    HS_EXPECT_LE(differing, compared / 4000);
+    HS_EXPECT_GT(candidate_exhausted, size_t{0});
+    HS_EXPECT_GT(layer_exhausted, size_t{0});
   }
-  HS_EXPECT_GT(lit, compared / 10);
-  HS_EXPECT_GT(candidate_exhausted, size_t{0});
-  HS_EXPECT_GT(layer_exhausted, size_t{0});
 }
 
 } // namespace hs_test::ray_event_tests

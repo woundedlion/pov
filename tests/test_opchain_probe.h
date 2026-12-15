@@ -20,6 +20,7 @@
 #include "core/mesh/recipe.h"
 #include "core/mesh/solids.h"
 #include "core/render/sdf.h"
+#include "tests/conway_morph/topology.h"
 #include "tests/conway_test_util.h"
 #include "tests/mesh_test_util.h"
 #include "tests/test_fixture.h"
@@ -426,8 +427,7 @@ inline void test_truncate50d_far_side_sweep_holds_topology() {
     const PolyMesh seed = finalize_site_seed(site, persist, a, b);
 
     SweepFingerprint first;
-    std::vector<uint8_t> opening_counts;
-    std::vector<uint16_t> opening_indices;
+    conway_morph_tests::SweepOpening opening;
     std::vector<size_t> off;
     float min_area_near = 1e9f;
     for (int s = 0; s < SAMPLES; ++s) {
@@ -446,18 +446,11 @@ inline void test_truncate50d_far_side_sweep_holds_topology() {
       const auto fingerprint = check_sweep_sample(swept, a, b, true);
       if (s == 0) {
         first = fingerprint;
-        opening_counts.assign(swept.face_counts.begin(),
-                              swept.face_counts.end());
-        opening_indices.assign(swept.faces.begin(), swept.faces.end());
+        opening.record(swept);
       } else {
         if (!expect_same_fingerprint(fingerprint, first))
           break;
-        HS_EXPECT_TRUE(std::equal(opening_counts.begin(), opening_counts.end(),
-                                  swept.face_counts.begin(),
-                                  swept.face_counts.end()));
-        HS_EXPECT_TRUE(std::equal(opening_indices.begin(),
-                                  opening_indices.end(), swept.faces.begin(),
-                                  swept.faces.end()));
+        opening.expect_same(swept);
       }
       int nonfinite = 0;
       for (size_t i = 0; i < swept.vertices.size(); ++i)

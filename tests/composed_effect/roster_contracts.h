@@ -114,7 +114,11 @@ inline void test_mobius_captured_parameter_restore() {
   for (const auto &def : effect.getParameters())
     if (!def.readonly)
       captured.emplace_back(def.name, def.get_requested());
-  HS_EXPECT_TRUE(effect.synchronizePreset(0));
+  effect.params = preset_params<MobiusFrameProbe>(0);
+  HS_EXPECT_NE(effect.params.template get<"lens">().spin_x,
+               expected.template get<"lens">().spin_x);
+  HS_EXPECT_NE(effect.params.template get<"lens">().push_z,
+               expected.template get<"lens">().push_z);
   effect.replay_parameter_writes(captured);
   verify_params_equal(effect.params, expected);
 #endif

@@ -19,6 +19,7 @@ void run_effect_case_mesh_seam_dark_sample_guards() {
 }
 
 void run_roster_cases() {
+  HS_RUN(run_case, FourStrokeStarsWhiteBox::test_screen_direction);
   HS_RUN(run_case, test_four_stroke_stars_fixed_geometry);
   HS_RUN(run_case, test_four_stroke_stars_skipped_window);
   run_effect_case_mesh_seam_dark_sample_guards();

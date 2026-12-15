@@ -55,14 +55,16 @@ def guard_texts(text):
         yield guard
 
 
+AUDIT_GUARDS = ("HS_AUDIT_CHECK", "HS_ASSERT_BLOCK_ALIVE")
+
+
 def guard_sites(text):
     """Yield (offset into text, condition/message pair) for each guard."""
     text = blank_comments(text)
-    for match in re.finditer(r"HS_(?:AUDIT_)?CHECK\s*\(", text):
+    for match in re.finditer(r"(HS_(?:CHECK|AUDIT_CHECK|ASSERT_BLOCK_ALIVE))\s*\(", text):
         depth = 1
-        condition = []
-        message = []
-        field = condition
+        block_check = match[1] == "HS_ASSERT_BLOCK_ALIVE"
+        fields = [[]]
         for token in TOKEN.finditer(text, match.end()):
             value = token[0]
             if value == "(":
@@ -72,12 +74,20 @@ def guard_sites(text):
                 if depth == 0:
                     break
             elif value == "," and depth == 1:
-                if field is message:
+                if len(fields) == (4 if block_check else 2):
                     break
-                field = message
+                fields.append([])
                 continue
-            field.append(value)
-        yield match.start(), "(" + "".join(condition).strip() + ") " + literals("".join(message))
+            fields[-1].append(value)
+        args = ["".join(field).strip() for field in fields]
+        if block_check:
+            if len(args) != 4 or not args[3].startswith('"'):
+                continue
+            stamp, ptr, size, owner = args
+            yield match.start(), f"(({stamp}).block_alive({ptr}, {size})) {literals(owner)} use-after-free!"
+        else:
+            message = literals(args[1]) if len(args) > 1 else ""
+            yield match.start(), f"({args[0]}) {message}"
     direct = r"(?:hs::)?check_fail\s*\(\s*HS_CHECK_SITE\s*\(\s*(" + STRING + r")\s*\)\s*,\s*((?:" + STRING + r"\s*)+)"
     for match in re.finditer(direct, text):
         yield match.start(), "(" + literals(match[1]) + ") " + literals(match[2])
@@ -259,19 +269,19 @@ def new_guards(repo, base, tip):
     if not changed:
         return []
     bearing = [hit.split(":", 1)[1] for hit in git(
-        repo, "grep", "-l", "-E", r"HS_(AUDIT_)?CHECK|check_fail", base, "--",
+        repo, "grep", "-l", "-E", r"HS_(CHECK|AUDIT_CHECK|ASSERT_BLOCK_ALIVE)|check_fail", base, "--",
         *directories).splitlines()]
     base_sources = blobs(repo, base, [p for p in bearing if p.endswith(SOURCE_SUFFIXES)])
     existing = {compact(guard)
                 for text in base_sources.values()
                 for offset, guard in guard_sites(text)
-                if not text.startswith("HS_AUDIT_CHECK", offset)}
+                if not text.startswith(AUDIT_GUARDS, offset)}
     case_pins = pins(death_registration_text(lambda path: blobs(repo, tip, [path])[path]))
     missing = []
     for path, text in blobs(repo, tip, changed).items():
         renames = renamed_guards(base_sources.get(path, ""), text, path)
         for offset, guard in guard_sites(text):
-            if text.startswith("HS_AUDIT_CHECK", offset) or compact(guard) in existing or compact(guard) in renames or waived(text, offset):
+            if text.startswith(AUDIT_GUARDS, offset) or compact(guard) in existing or compact(guard) in renames or waived(text, offset):
                 continue
             if any(file == path and guard_matches(guard, pin) for _, file, pin in case_pins):
                 continue

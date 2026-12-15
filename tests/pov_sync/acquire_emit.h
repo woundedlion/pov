@@ -8,6 +8,8 @@
  * @brief POV sync acceptance, acquisition, and master emission.
  */
 
+#include <initializer_list>
+
 #include "tests/pov_sync/context.h"
 
 namespace hs_test::pov_sync_tests {
@@ -448,6 +450,33 @@ inline void test_emitter_beacon_loopback() {
     HS_EXPECT_EQ(f.effect_index, 13);
     HS_EXPECT_EQ(f.rev_count, 22u);
   }
+}
+
+/** @brief Each emission fault increments only its own master counter. */
+inline void test_master_emission_loss_counters() {
+  const Config cfg = test_config();
+  constexpr uint32_t T = 1000000u;
+  const uint32_t P = cfg.cycles_per_half_rev;
+  const uint32_t PITCH = cfg.pulse_pitch_cycles();
+  const uint32_t LATE = cfg.late_censor_cycles() + 1u;
+  const auto check = [&](std::initializer_list<uint32_t> ticks,
+                         uint32_t censored, uint32_t aborted, uint32_t boundary,
+                         uint32_t beacon) {
+    SyncBoard board(cfg);
+    board.seed(T, true);
+    for (uint32_t tick : ticks)
+      board.tick(T + tick, nullptr);
+    const auto counts = board.telemetry_snapshot();
+    HS_EXPECT_EQ(counts.emit_censored, censored);
+    HS_EXPECT_EQ(counts.emit_aborted, aborted);
+    HS_EXPECT_EQ(counts.boundary_bursts_dropped, boundary);
+    HS_EXPECT_EQ(counts.beacons_overrun_dropped, beacon);
+  };
+  check({P + LATE}, 1, 0, 0, 0);
+  check({P, 2 * P, 2 * P + PITCH + LATE}, 0, 1, 0, 0);
+  check({P, 2 * P, 3 * P}, 0, 0, 1, 0);
+  check({P, 2 * P, 2 * P + PITCH, 2 * P + 2 * PITCH, 2 * P + P / 2, 3 * P}, 0,
+        0, 0, 1);
 }
 
 /** @brief A busy beacon is counted once and retried after the pending boundary clears. */

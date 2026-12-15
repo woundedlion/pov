@@ -234,6 +234,8 @@ struct DocumentSlot {
   SlotRole role = SlotRole::UNKNOWN;
   WarpFamily warp_family =
       WarpFamily::OUTER; /**< Native warp resource family. */
+  /** @brief Compiled kaleidoscope symmetry, if any. */
+  std::string_view expected_symmetry{};
 };
 
 /** @brief Native resource addressed by a document chain entry.
@@ -776,30 +778,24 @@ inline bool check_project_text(std::string_view field_id,
   return false;
 }
 
-/**
- * @brief Checks a lens symmetry entry against the compiled lens stages.
- * @return False when the key addresses nothing this effect owns.
+/** @brief Collects the compiled kaleidoscope symmetries in pipeline order.
  * @tparam FX Composed-effect specialization.
- * @param field_id Document field identifier.
- * @param text Authored string value.
- */
+ * @return Symmetry IDs for the document's kaleidoscope slots. */
 template <typename FX>
-inline bool check_lens_text(std::string_view field_id, std::string_view text) {
-  if (field_id == "symmetry") {
-    using Leaves = DiscoveryLeaves<FX>;
-    const bool found = [&]<size_t... I>(std::index_sequence<I...>) {
-      return (
-          ([]<typename Stage>(std::string_view symmetry) {
-            if constexpr (Pullback::ComposedDetail::IsLensStage<Stage>::value)
-              return symmetry == lens_symmetry_id<typename Stage::LensPolicy>();
-            return false;
-          }.template operator()<typename Leaves::template StageAt<I>>(text)) ||
-          ...);
-    }(std::make_index_sequence<Leaves::STAGE_COUNT>{});
-    HS_EXPECT_TRUE(found);
-    return true;
-  }
-  return false;
+inline std::vector<std::string_view> compiled_lens_symmetries() {
+  using Leaves = DiscoveryLeaves<FX>;
+  std::vector<std::string_view> ids;
+  const auto collect = [&]<typename Stage>() {
+    if constexpr (Pullback::ComposedDetail::IsLensStage<Stage>::value) {
+      constexpr auto ID = lens_symmetry_id<typename Stage::LensPolicy>();
+      if constexpr (!ID.empty())
+        ids.push_back(ID);
+    }
+  };
+  [&]<size_t... I>(std::index_sequence<I...>) {
+    (collect.template operator()<typename Leaves::template StageAt<I>>(), ...);
+  }(std::make_index_sequence<Leaves::STAGE_COUNT>{});
+  return ids;
 }
 
 /**
@@ -883,7 +879,8 @@ apply_document_value(typename FX::Params &built, const DocumentSlot &slot,
   case SlotRole::PROJECT:
     return check_project_text<FX>(field_id, text);
   case SlotRole::LENS:
-    return check_lens_text<FX>(field_id, text);
+    return field_id == "symmetry" && !slot.expected_symmetry.empty() &&
+           text == slot.expected_symmetry;
   case SlotRole::SURFACE:
     [[fallthrough]];
   case SlotRole::WARP:
@@ -932,6 +929,8 @@ inline void test_document_numeric_resource_selection() {
 template <class FX>
 inline std::vector<DocumentSlot> document_slots(const JsonValue &chain) {
   std::vector<DocumentSlot> slots;
+  const auto symmetries = compiled_lens_symmetries<FX>();
+  size_t kaleidoscopes = 0;
   int warps_seen = 0;
   int surface_at = -1, lens_at = -1;
   for (const JsonValue &entry : chain.items) {
@@ -979,11 +978,17 @@ inline std::vector<DocumentSlot> document_slots(const JsonValue &chain) {
     }
     if (slot.role == SlotRole::SURFACE)
       surface_at = static_cast<int>(slots.size());
+    if (slot.operator_id.starts_with("sphere.lens.kaleidoscope.")) {
+      if (kaleidoscopes < symmetries.size())
+        slot.expected_symmetry = symmetries[kaleidoscopes];
+      ++kaleidoscopes;
+    }
     if (slot.role == SlotRole::LENS && lens_at < 0)
       lens_at = static_cast<int>(slots.size());
     slots.push_back(std::move(slot));
   }
 
+  HS_EXPECT_EQ(kaleidoscopes, symmetries.size());
   if (surface_at >= 0 && lens_at >= 0) {
     HS_EXPECT_EQ(surface_at > lens_at,
                  TraitsOf<FX>::SURFACE_PLACEMENT ==

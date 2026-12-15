@@ -369,7 +369,7 @@ inline void test_authored_warp_catalog_parity() {
   check_tessellation_affine_parity();
 }
 
-/** @brief Compares every authored source selector against its catalog model.
+/** @brief Compares a planar source with its catalog model.
  * @tparam Family Source family.
  * @tparam Model Catalog operator model. */
 template <typename Family, typename Model> void check_source() {
@@ -417,11 +417,8 @@ template <typename Family, typename Model> void check_source() {
          {math::Complex{0.17f, 0.23f}, math::Complex{-0.8f, 0.4f},
           math::Complex{0.31f, -0.52f}, math::Complex{0x1p21f, 0.2f}}) {
       typename Model::Input input{};
-      if constexpr (requires { input.coords; }) {
-        input.coords = point;
-        input.sphere = math::Vector(point.re, 0.6f, point.im).normalized();
-      } else
-        input.dir = math::Vector(point.re, 0.6f, point.im).normalized();
+      input.coords = point;
+      input.sphere = math::Vector(point.re, 0.6f, point.im).normalized();
       const float actual = [&] {
         if constexpr (requires { Policy::prepare(frame); })
           return Policy::sample(input, frame, Policy::prepare(frame));
@@ -435,7 +432,7 @@ template <typename Family, typename Model> void check_source() {
   }
 }
 
-/** @brief Every authored source selector matches the catalog's sampled value. */
+/** @brief Authored planar sources match the catalog's sampled values. */
 inline void test_authored_source_catalog_parity() {
   check_source<Pullback::GridSourceParams, Op::SampleGridV4>();
   check_source<Pullback::TwinWaveSourceParams, Op::SampleTwinWaveV3>();

@@ -14,6 +14,10 @@
 #include "core/platform/effect_identity.h"
 #include "core/render/scan/four_stroke.h"
 
+namespace hs_test::effects_tests {
+struct FourStrokeStarsWhiteBox;
+} // namespace hs_test::effects_tests
+
 /** @brief Scans five-point stars with a common wandering world-space light/dark edge cue.
  * @tparam W Canvas width in pixels.
  * @tparam H Canvas height in pixels. */
@@ -90,6 +94,8 @@ public:
   }
 
 private:
+  friend struct ::hs_test::effects_tests::FourStrokeStarsWhiteBox;
+
   static constexpr int STAR_COUNT = 18; ///< Number of Fibonacci sites.
   static constexpr float RADIUS =
       0.20f; ///< Star radius in hemisphere fractions.

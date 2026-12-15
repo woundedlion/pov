@@ -259,17 +259,6 @@ inline math::Vector exponential(math::Vector p, math::Vector tangent) {
                         : p;
 }
 
-/** @brief Applies a reflection-group matrix.
- * @param matrix Matrix in row-major order.
- * @param p Source vector.
- * @return Transformed vector. */
-inline math::Vector apply(const lenses::DodecahedralTable::Matrix &matrix,
-                          math::Vector p) {
-  return {matrix[0][0] * p.x + matrix[0][1] * p.y + matrix[0][2] * p.z,
-          matrix[1][0] * p.x + matrix[1][1] * p.y + matrix[1][2] * p.z,
-          matrix[2][0] * p.x + matrix[2][1] * p.y + matrix[2][2] * p.z};
-}
-
 /** @brief Potentials and their flows follow the fold groups. */
 inline void test_invariants_and_vector_fields_follow_fold_groups() {
   const std::array<std::array<math::Vector, 3>, 8> MIRRORS = {
@@ -305,14 +294,16 @@ inline void test_invariants_and_vector_fields_follow_fold_groups() {
                      2e-5f);
       for (size_t element = 0; element < group.count; ++element) {
         const auto &g = group.values[element];
-        const auto gp = apply(g, p);
-        const float determinant = math::dot(
-            apply(g, math::X_AXIS),
-            math::cross(apply(g, math::Y_AXIS), apply(g, math::Z_AXIS)));
-        HS_EXPECT_VEC(poloidal.velocity(gp), apply(g, poloidal.velocity(p)),
-                      4e-5f);
+        const auto gp = apply_matrix(g, p);
+        const float determinant =
+            math::dot(apply_matrix(g, math::X_AXIS),
+                      math::cross(apply_matrix(g, math::Y_AXIS),
+                                  apply_matrix(g, math::Z_AXIS)));
+        HS_EXPECT_VEC(poloidal.velocity(gp),
+                      apply_matrix(g, poloidal.velocity(p)), 4e-5f);
         HS_EXPECT_VEC(toroidal.velocity(gp),
-                      apply(g, toroidal.velocity(p)) * determinant, 4e-5f);
+                      apply_matrix(g, toroidal.velocity(p)) * determinant,
+                      4e-5f);
         HS_EXPECT_VEC(image_sample(poloidal, gp, 0.05f),
                       image_sample(poloidal, p, 0.05f), 5e-5f);
         HS_EXPECT_VEC(

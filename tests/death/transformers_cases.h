@@ -105,6 +105,21 @@ inline void case_transformer_pool_arena_reclaimed() {
   (void)p;
 }
 
+/** @brief A transformer pool rejects slots reissued after a rewind. */
+inline void case_transformer_pool_arena_reissued() {
+  configure_arenas_default();
+  Timeline timeline;
+  RippleTransformer<2> pool(timeline);
+  const size_t mark = persistent_arena.get_offset();
+  pool.init_storage(persistent_arena);
+  const size_t bytes = persistent_arena.get_offset() - mark;
+  (void)pool.active_count();
+  death_admitted();
+  persistent_arena.set_offset(mark);
+  persistent_arena.allocate(bytes, 1);
+  (void)pool.active_count();
+}
+
 /** @brief A timeline rejects destruction of a pinned owner while a later
  *         pinned owner is still live. */
 inline void case_transformer_pinned_owner_order() {

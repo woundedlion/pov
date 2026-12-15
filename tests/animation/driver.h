@@ -72,25 +72,22 @@ inline void test_driver_set_speed_ignores_non_finite() {
   HS_EXPECT_NEAR(v, 0.75f, 1e-5f);
 }
 
-/**
- * @brief Verifies a live-bound Driver ignores a non-finite slider frame instead
- * of permanently poisoning the wrapped mutant via wrap_t(NaN).
- */
+/** @brief A live Driver resumes scaled slider updates after a NaN frame. */
 inline void test_driver_nan_source_does_not_poison() {
   float v = 0.0f;
-  float slider = 0.25f;
-  Animation::Driver d(v, &slider, 1.0f);
+  float slider = 0.5f;
+  Animation::Driver d(v, &slider, 0.5f);
   d.step(fake_canvas());
   HS_EXPECT_NEAR(v, 0.25f, 1e-5f);
 
   slider = std::numeric_limits<float>::quiet_NaN();
   d.step(fake_canvas());
-  HS_EXPECT_TRUE(std::isfinite(v)); // NaN frame kept the last good speed
+  HS_EXPECT_TRUE(std::isfinite(v));
   HS_EXPECT_NEAR(v, 0.5f, 1e-5f);
 
   slider = 0.25f;
   d.step(fake_canvas());
-  HS_EXPECT_NEAR(v, 0.75f, 1e-5f);
+  HS_EXPECT_NEAR(v, 0.625f, 1e-5f);
 }
 
 } // namespace hs_test::animation_tests

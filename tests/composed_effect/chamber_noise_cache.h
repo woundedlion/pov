@@ -7,6 +7,7 @@
 /** @file chamber_noise_cache.h
  * @brief Temporal chamber-noise ownership and sampling tests. */
 
+#include "core/math/spherical.h"
 #include "tests/composed_effect/context.h"
 
 namespace hs_test::composed_effect_tests {
@@ -598,11 +599,7 @@ float chamber_noise_error(Fold fold,
   float worst = 0.0f;
   constexpr int COUNT = 4096;
   for (int i = 0; i < COUNT; ++i) {
-    const float y = 1.0f - 2.0f * (i + .5f) / COUNT;
-    const float r = sqrtf(1.0f - y * y);
-    const float azimuth = 2.399963f * i;
-    const math::Vector folded =
-        fold(math::Vector(r * cosf(azimuth), y, r * sinf(azimuth)));
+    const math::Vector folded = fold(math::fib_spiral(COUNT, 0.5f, i));
     for (float fraction : {.25f, .5f, .75f}) {
       const auto projection = math::slerp(from, to, fraction);
       const auto sphere = math::rotate(folded, projection);

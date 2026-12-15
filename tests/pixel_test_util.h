@@ -418,7 +418,7 @@ template <int W, int H> struct ClipSchedule {
   }
 };
 
-#if defined(__EMSCRIPTEN__) || HS_ENABLE_TEST_HOOKS
+#if HS_FLAT_SURFACE_MUTABLE
 /** @brief Selects column-time sampling for a scope, then restores it. */
 struct ScopedTemporalSampling {
   /** @brief Applies the mode.

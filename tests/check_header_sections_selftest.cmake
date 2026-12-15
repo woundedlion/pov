@@ -27,6 +27,18 @@ endfunction()
 
 check_gate("${INCLUDE_GATE}" TRUE "includes match the roster")
 check_gate("${CALL_GATE}" TRUE "all 1 case definitions")
+file(APPEND "${WORK}/tests/alpha/guards.h" [=[struct Probe {
+  static void test_member() {
+    HS_EXPECT_TRUE(true);
+  }
+  static void check_helper() {}
+};
+]=])
+check_gate("${CALL_GATE}" FALSE "test case defined but never reached")
+file(WRITE "${WORK}/tests/driver.cpp" "HS_RUN(Probe::test_member);\n")
+check_gate("${CALL_GATE}" TRUE "all 2 case definitions")
+file(REMOVE "${WORK}/tests/driver.cpp")
+file(WRITE "${WORK}/tests/alpha/guards.h" "${_part}")
 file(APPEND "${WORK}/tests/alpha/guards.h" "inline int run_sub_tests() { return 0; }\n")
 check_gate("${INCLUDE_GATE}" FALSE "module entry point is absent from roster")
 file(WRITE "${WORK}/tests/alpha/guards.h" "${_part}")

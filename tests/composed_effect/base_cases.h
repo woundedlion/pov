@@ -7,6 +7,7 @@
 /** @file
  * @brief Composed effect module cases. */
 
+#include "core/math/spherical.h"
 #include "tests/composed_effect/context.h"
 
 namespace hs_test::composed_effect_tests {
@@ -109,12 +110,8 @@ inline void test_baked_analytic_modulation_error_bound() {
                      cube.cube.active);
       HS_EXPECT_EQ(baked.bake_generation, 1u);
       for (int index = 0; index < SAMPLE_COUNT; ++index) {
-        const float z = 1.0f - 2.0f * (index + 0.5f) / SAMPLE_COUNT;
-        const float r = sqrtf(1.0f - z * z);
-        const float angle =
-            math::TWO_PI_F * math::wrap_t(index * 0.61803398875f);
         const auto d = Pattern::SphereDirection::from(
-            {r * cosf(angle), r * sinf(angle), z});
+            math::fib_spiral(SAMPLE_COUNT, 0.5f, index));
         max_error = std::max(max_error, fabsf(Modulation::sample(cube, d) -
                                               Modulation::sample(exact, d)));
       }

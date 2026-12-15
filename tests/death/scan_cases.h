@@ -446,61 +446,73 @@ inline void case_scan_deformation_without_azimuth() {
                           scratch_arena_a, vertex, [] {});
 }
 
+/** @brief Triangle and scratch storage for moving mesh plans. */
+struct MovingTriangle {
+  static constexpr int W = 32;         ///< Canvas width.
+  static constexpr int H = 16;         ///< Canvas height.
+  static constexpr float ANGLE = 0.2f; ///< Motion in radians.
+
+  uint8_t geometry_storage[1024]; ///< Mesh storage.
+  uint8_t frame_storage[32768];   ///< Frame scratch.
+  uint8_t start_storage[4096];    ///< Start-pose scratch.
+  Arena geometry{geometry_storage, sizeof(geometry_storage)}; ///< Mesh arena.
+  Arena frame{frame_storage, sizeof(frame_storage)};          ///< Frame arena.
+  Arena start{start_storage, sizeof(start_storage)}; ///< Start-pose arena.
+  MeshState mesh;                                    ///< Current triangle.
+  math::Vector previous[3];                          ///< Previous triangle.
+  DeathEffect fx{W, H};                              ///< Canvas owner.
+  Canvas canvas{fx};                                 ///< Motion target.
+
+  /** @brief Builds the two endpoint triangles. */
+  MovingTriangle() {
+    build_death_triangle(mesh, geometry);
+    const auto rotation = math::make_rotation(math::Z_AXIS, ANGLE);
+    for (size_t index = 0; index < 3; ++index)
+      previous[index] = math::rotate(mesh.vertices[index], rotation);
+  }
+  MovingTriangle(const MovingTriangle &) = delete;
+  MovingTriangle &operator=(const MovingTriangle &) = delete;
+
+  /** @brief Borrows the endpoint vertices.
+   * @return Model path for the triangle. */
+  Scan::ModelPath path() const { return {mesh.vertices.data(), previous}; }
+};
+
 /** @brief Moving mesh planning rejects an absent column azimuth table. */
 inline void case_scan_motion_without_azimuth() {
-  constexpr int W = 32, H = 16;
-  uint8_t geometry_storage[1024], frame_storage[32768], start_storage[4096];
-  Arena geometry(geometry_storage, sizeof(geometry_storage));
-  Arena frame(frame_storage, sizeof(frame_storage));
-  Arena start(start_storage, sizeof(start_storage));
-  MeshState mesh;
-  build_death_triangle(mesh, geometry);
-  const auto rotation = math::make_rotation(math::Z_AXIS, 0.2f);
-  math::Vector previous[3];
-  for (size_t index = 0; index < 3; ++index)
-    previous[index] = math::rotate(mesh.vertices[index], rotation);
-  const Scan::ModelPath path{mesh.vertices.data(), previous};
-  DeathEffect fx(W, H);
-  Canvas canvas(fx);
+  MovingTriangle triangle;
   math::Orientation<> orientation;
-  auto basis = Scan::prepare_column_basis<W, H>(frame, orientation, true);
-  Scan::ColumnBasisScope scope(canvas, basis);
+  auto basis = Scan::prepare_column_basis<MovingTriangle::W, MovingTriangle::H>(
+      triangle.frame, orientation, true);
+  Scan::ColumnBasisScope scope(triangle.canvas, basis);
   const Scan::NoRipples ripples;
   const auto camera = Scan::EndpointCamera::none();
   {
-    ScratchScope frame_scope(frame), start_scope(start);
-    const auto plan = Scan::plan_motion<W>(canvas, mesh, path, 0.2f, ripples,
-                                           camera, frame, start);
+    ScratchScope frame_scope(triangle.frame), start_scope(triangle.start);
+    const auto plan = Scan::plan_motion<MovingTriangle::W>(
+        triangle.canvas, triangle.mesh, triangle.path(), MovingTriangle::ANGLE,
+        ripples, camera, triangle.frame, triangle.start);
     if (plan.active)
       death_admitted();
   }
   basis.azimuth = nullptr;
-  Scan::plan_motion<W>(canvas, mesh, path, 0.2f, ripples, camera, frame, start);
+  Scan::plan_motion<MovingTriangle::W>(
+      triangle.canvas, triangle.mesh, triangle.path(), MovingTriangle::ANGLE,
+      ripples, camera, triangle.frame, triangle.start);
 }
 
 /** @brief Motion planning rejects a recorded start for a moving model. */
 inline void case_scan_motion_known_start_moving_path() {
-  constexpr int W = 32, H = 16;
-  uint8_t geometry_storage[1024], frame_storage[32768], start_storage[4096];
-  Arena geometry(geometry_storage, sizeof(geometry_storage));
-  Arena frame(frame_storage, sizeof(frame_storage));
-  Arena start(start_storage, sizeof(start_storage));
-  MeshState mesh;
-  build_death_triangle(mesh, geometry);
-  const auto rotation = math::make_rotation(math::Z_AXIS, 0.2f);
-  math::Vector previous[3];
-  for (size_t index = 0; index < 3; ++index)
-    previous[index] = math::rotate(mesh.vertices[index], rotation);
-  const Scan::ModelPath path{mesh.vertices.data(), previous};
-  DeathEffect fx(W, H);
-  Canvas canvas(fx);
+  MovingTriangle triangle;
   const math::Snorm3 vertices[3] = {};
   const uint8_t placed = 0x7;
   const uint16_t rank = 0;
   const Scan::EndpointStart known{vertices, &placed, &rank, 3,
                                   math::Quaternion()};
-  Scan::plan_motion<W>(canvas, mesh, path, 0.2f, Scan::NoRipples{},
-                       Scan::EndpointCamera::none(), frame, start, &known);
+  Scan::plan_motion<MovingTriangle::W>(
+      triangle.canvas, triangle.mesh, triangle.path(), MovingTriangle::ANGLE,
+      Scan::NoRipples{}, Scan::EndpointCamera::none(), triangle.frame,
+      triangle.start, &known);
 }
 
 /** @brief Traps on a radial surface with more sides than its capacity. */
@@ -615,9 +627,13 @@ inline void case_scan_ring_pool_full() {
   commit_stack_ring(pool);
   static_cast<void>(pool.next());
 }
+
+/** @brief Invalid ring pool commits. */
+enum class CommitFailure { NEGATIVE, PAST_END, FULL };
+
 /** @brief Ring commits reject invalid indices and full pools.
  * @tparam Failure Negative index, one-past-end index, or full pool. */
-template <int Failure> inline void ring_pool_commit_bounds() {
+template <CommitFailure Failure> inline void ring_pool_commit_bounds() {
   using Pool = Scan::RingStackPool<1, 33>;
   alignas(std::max_align_t) uint8_t buf[Pool::BYTES];
   Arena arena(buf, sizeof(buf));
@@ -626,28 +642,32 @@ template <int Failure> inline void ring_pool_commit_bounds() {
   pool.begin_frame();
   commit_stack_ring(pool);
   death_admitted();
-  if constexpr (Failure != 2) {
+  if constexpr (Failure != CommitFailure::FULL) {
     pool.release();
     pool.begin_frame();
   }
   const auto basis = math::make_basis(math::Quaternion(), math::Y_AXIS);
-  pool.commit(opaque(Failure == 0   ? -1
-                     : Failure == 1 ? 1
-                                    : 0),
-              1.0f, 16, Render::Ring(basis, 0.5f), 0.03f, pool.shift_row(0), 16,
-              nullptr);
+  constexpr int INDEX = Failure == CommitFailure::NEGATIVE   ? -1
+                        : Failure == CommitFailure::PAST_END ? 1
+                                                             : 0;
+  pool.commit(opaque(INDEX), 1.0f, 16, Render::Ring(basis, 0.5f), 0.03f,
+              pool.shift_row(0), 16, nullptr);
 }
 
 /** @brief Rejects a negative ring index. */
 inline void case_scan_ring_pool_commit_negative() {
-  ring_pool_commit_bounds<0>();
+  ring_pool_commit_bounds<CommitFailure::NEGATIVE>();
 }
 
 /** @brief Rejects a ring index past the pool map. */
-inline void case_scan_ring_pool_commit_index() { ring_pool_commit_bounds<1>(); }
+inline void case_scan_ring_pool_commit_index() {
+  ring_pool_commit_bounds<CommitFailure::PAST_END>();
+}
 
 /** @brief Rejects a commit into a full ring pool. */
-inline void case_scan_ring_pool_commit_full() { ring_pool_commit_bounds<2>(); }
+inline void case_scan_ring_pool_commit_full() {
+  ring_pool_commit_bounds<CommitFailure::FULL>();
+}
 
 /** @brief Swept ring counts cannot exceed the pool's map capacity. */
 inline void case_scan_swept_ring_pool_capacity() {

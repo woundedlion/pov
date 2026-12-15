@@ -407,6 +407,17 @@ inline void case_arena_vector_rewound() {
   (void)vector.data();
 }
 
+/** @brief Rebinding a live vector to another arena traps. */
+inline void case_arena_vector_foreign_bind() {
+  alignas(int) uint8_t first[64]{}, second[64]{};
+  Arena a(first, sizeof(first));
+  Arena b(second, sizeof(second));
+  ArenaVector<int> vector(a, 4);
+  vector.bind(a, 2);
+  death_admitted();
+  vector.bind(b, 2);
+}
+
 /** @brief Traps when an arena vector is reissued. */
 inline void case_arena_vector_reissued() {
   alignas(int) uint8_t storage[64]{};

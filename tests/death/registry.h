@@ -1215,6 +1215,12 @@ inline const Case *all_cases(int &n) {
                "core/memory/vector.h",
                "(!stamp.block_uncovered(elements, bytes)) ArenaVector use-after-free (arena rewound below block)!",
                true},
+              {"arena_vector_foreign_bind", case_arena_vector_foreign_bind,
+               "core/memory/vector.h",
+               "((!bound || element_capacity == 0 || (stamp.source_arena == &arena && "
+               "!stamp.reset_past(elements, element_capacity * sizeof(T))))) "
+               "ArenaVector::bind() on a stale binding",
+               true, ADMITTED_MARKER},
               {"arena_vector_reissued", case_arena_vector_reissued,
                "core/memory/vector.h",
                "(!stamp.block_reissued(elements, bytes)) ArenaVector use-after-free (block reclaimed by a rewind and reissued)!",
@@ -3117,6 +3123,12 @@ inline const Case *all_cases(int &n) {
                "core/animation/transformer.h",
                "(e == entities && s == active_slots) TransformerPool: reclaimed "
                "storage moved"},
+              {"transformer_pool_arena_reissued",
+               case_transformer_pool_arena_reissued,
+               "core/animation/transformer.h",
+               "((stamp).block_alive(entities, CAPACITY * sizeof(Entity))) "
+               "TransformerPool entities use-after-free!",
+               true, ADMITTED_MARKER},
               {"transformer_pool_arena_reclaimed",
                case_transformer_pool_arena_reclaimed,
                "core/animation/transformer.h",

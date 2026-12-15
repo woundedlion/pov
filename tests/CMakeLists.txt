@@ -402,8 +402,7 @@ add_test(NAME unit_header_sections COMMAND ${CMAKE_COMMAND}
 # cases in tests/*.h and tests/*.hpp, including run_*_cases drivers. Death
 # case_* definitions expanded into test_death.h need reachability but not
 # assertion reach; check_death_pins.py checks registration.
-# Shared helpers resolve across tests/ and tools/; member definitions are
-# excluded.
+# Shared helpers and static void test_* members resolve across tests/ and tools/.
 add_test(NAME unit_case_calls COMMAND ${CMAKE_COMMAND}
     -DCACHE_FILE=${CMAKE_CURRENT_BINARY_DIR}/case_calls.sha256
     -DTESTS_DIR=${CMAKE_CURRENT_SOURCE_DIR}

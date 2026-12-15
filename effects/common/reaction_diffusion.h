@@ -289,46 +289,6 @@ protected:
     return best;
   }
 
-#if HS_ENABLE_TEST_ORACLES
-  /**
-   * @brief Selects the nearest node in a cubemap-LUT seed's one-ring and runs
-   *        the compact biweight kernel walk in one stencil pass.
-   * @tparam OnWeight Callable accepting (node_index, weight).
-   * @param rv Query direction (unit vector on the sphere).
-   * @param nodes Node positions in the same frame as `rv`, indexed by node id.
-   * @param seed Seed node id from the cubemap LUT.
-   * @param on_weight Callable invoked as `on_weight(node_index, weight)` for
-   * every node inside the support radius.
-   * @details Per-sample reference for the shared-stencil shaders. Reuses the
-   * seed stencil's distances when the seed is already nearest.
-   */
-  template <typename OnWeight>
-  HS_O3_FN static void refine_and_accumulate(const math::Vector &rv,
-                                             const math::Vector *nodes,
-                                             int seed, OnWeight &&on_weight) {
-    float d2s[RD_K + 1];
-    int ids[RD_K + 1];
-    d2s[0] = dist2(rv, nodes[seed]);
-    ids[0] = seed;
-    int n = 1;
-    int best = 0;
-    for_each_neighbor(seed, [&](int ni) {
-      float d = dist2(rv, nodes[ni]);
-      ids[n] = ni;
-      d2s[n] = d;
-      if (d < d2s[best])
-        best = n;
-      ++n;
-    });
-    if (best == 0) {
-      for (int i = 0; i < n; ++i)
-        with_biweight_weight(d2s[i], [&](float w) { on_weight(ids[i], w); });
-      return;
-    }
-    kernel_accumulate(rv, nodes, ids[best], on_weight);
-  }
-#endif
-
   /**
    * @brief Gathers a render stencil: the center node and its one-ring.
    * @tparam OnSlot Callable accepting (slot, node_index).

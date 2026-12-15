@@ -298,10 +298,17 @@ inline void test_shader_chain_palette_cycle_speed() {
   const ChainSnapshot saved = effect.snapshot();
   const auto expected_color =
       WB::frame_context(effect).palettes[0]->get(0.37f).color;
+  for (int i = 0; i < 3; ++i)
+    WB::advance_without_render(effect);
+  const auto advanced = WB::palette_bank(effect).cycles[0];
+  HS_EXPECT_NE(advanced.frame, bank.cycles[0].frame);
+  HS_EXPECT_NE(advanced.sub_frame, bank.cycles[0].sub_frame);
   HS_EXPECT_EQ(effect.restore_snapshot(saved),
                ChainSnapshotRestoreResult::APPLIED);
   const auto restored_bank = WB::palette_bank(effect);
-  HS_EXPECT_NEAR(restored_bank.cycles[0].sub_frame, 0.25f, 1e-6f);
+  HS_EXPECT_EQ(restored_bank.cycles[0].frame, bank.cycles[0].frame);
+  HS_EXPECT_NEAR(restored_bank.cycles[0].sub_frame, bank.cycles[0].sub_frame,
+                 1e-6f);
   HS_EXPECT_EQ(WB::frame_context(effect).palettes[0]->get(0.37f).color,
                expected_color);
 
@@ -325,14 +332,11 @@ inline void test_shader_chain_palette_cycle_speed() {
   HS_EXPECT_EQ(WB::palette_bank(effect).cycles[0].frame, before_frame + 4u);
 }
 
-/** @brief mapping-gap wraps seamlessly per repeat and exposes underlays. */
-inline void test_shader_chain_palette_mapping_gap() {
-  using WB = ShaderChainWhiteBox;
+/** @brief Initializes a gradient with a full-width gap.
+ * @param effect Chain to initialize. */
+inline void prepare_palette_gap(ShaderChainWhiteBox::FX &effect) {
   using Type = In::Op::PaletteType;
-  reset_globals();
-  WB::FX effect;
   effect.init();
-
   const ShaderChainParameterWrite setup[] = {
       {"colorize.palette-type", static_cast<float>(Type::GRADIENT)},
       {"colorize.gradient-start-r", 1.0f},
@@ -345,9 +349,22 @@ inline void test_shader_chain_palette_mapping_gap() {
       {"colorize.gradient-end-g", 0.0f},
       {"colorize.gradient-end-b", 1.0f},
       {"colorize.mapping-frequency", 1.0f},
+      {"colorize.mapping-gap-mode",
+       static_cast<float>(PB::Color::PaletteGapMode::FIT)},
+      {"colorize.mapping-gap-profile",
+       static_cast<float>(PB::Color::PaletteGapProfile::SYMMETRIC)},
+      {"colorize.mapping-phase", 0.0f},
       {"colorize.mapping-gap", 1.0f},
   };
   HS_EXPECT_EQ(effect.update_parameters(setup), ParamSetResult::APPLIED);
+}
+
+/** @brief FIT rescales gradient coordinates while MASK preserves them under COMET. */
+inline void test_shader_chain_palette_gap_modes() {
+  using WB = ShaderChainWhiteBox;
+  reset_globals();
+  WB::FX effect;
+  prepare_palette_gap(effect);
   const auto index = WB::colorize_index(effect);
   const auto ctx = WB::frame_context(effect);
   WB::program(effect).prepare(ctx);
@@ -387,14 +404,16 @@ inline void test_shader_chain_palette_mapping_gap() {
       WB::program(effect), ctx, index,
       PB::LayeredFieldSample(0.3625f, 1.0f, math::X_AXIS, 0.0f));
   HS_EXPECT_NEAR(comet_tail.alpha, math::quintic_kernel(0.5f), 1e-5f);
-  const ShaderChainParameterWrite reset_gap_style[] = {
-      {"colorize.mapping-gap-mode",
-       static_cast<float>(PB::Color::PaletteGapMode::FIT)},
-      {"colorize.mapping-gap-profile",
-       static_cast<float>(PB::Color::PaletteGapProfile::SYMMETRIC)},
-  };
-  HS_EXPECT_EQ(effect.update_parameters(reset_gap_style),
-               ParamSetResult::APPLIED);
+}
+
+/** @brief Gap profiles expose lower layers and attenuate crossing shadows. */
+inline void test_shader_chain_palette_gap_layers() {
+  using WB = ShaderChainWhiteBox;
+  reset_globals();
+  WB::FX effect;
+  prepare_palette_gap(effect);
+  const auto index = WB::colorize_index(effect);
+  const auto ctx = WB::frame_context(effect);
   WB::program(effect).prepare(ctx);
 
   PB::LayeredFieldSample layered(0.75f, 1.0f, math::X_AXIS, 0.0f);
@@ -482,13 +501,18 @@ inline void test_shader_chain_palette_mapping_gap() {
   HS_EXPECT_NEAR(equal_lit_under.alpha, 1.0f, 1e-4f);
   HS_EXPECT_EQ(equal_lit_under.color,
                ctx.palettes[0]->get(equal_gap_top.under_value() * 2.0f).color);
+}
 
-  HS_EXPECT_EQ(effect.update_parameters(reset_gap_style),
-               ParamSetResult::APPLIED);
+/** @brief Knotwork gaps reveal unshadowed strands at crossings. */
+inline void test_shader_chain_palette_gap_knotwork() {
+  using WB = ShaderChainWhiteBox;
+  reset_globals();
+  WB::FX effect;
+  prepare_palette_gap(effect);
+  const auto index = WB::colorize_index(effect);
+  const auto ctx = WB::frame_context(effect);
   WB::program(effect).prepare(ctx);
 
-  // Real Knotwork crossings preserve the unshadowed lower strand at both core
-  // and fringe pixels when the upper strand falls into a transparent gap.
   Pattern::SphereKnotwork::Params knot{};
   knot.solid = static_cast<uint8_t>(Pattern::KnotworkSolid::DODECAHEDRON);
   knot.weave = 1.0f;
@@ -557,10 +581,14 @@ inline void test_shader_chain_palette_mapping_gap() {
         run_entry<Color4>(WB::program(effect), ctx, index, triple_hit);
     HS_EXPECT_NEAR(rendered.alpha, triple_hit.under2_coverage(), 1e-4f);
   }
-  const ShaderChainParameterWrite reset_phase[] = {
-      {"colorize.mapping-phase", 0.0f}};
-  HS_EXPECT_EQ(effect.update_parameters(reset_phase), ParamSetResult::APPLIED);
-  WB::program(effect).prepare(ctx);
+}
+
+/** @brief Gap snapshots default legacy widths to zero and modulation preserves transparency. */
+inline void test_shader_chain_palette_gap_restore() {
+  using WB = ShaderChainWhiteBox;
+  reset_globals();
+  WB::FX effect;
+  prepare_palette_gap(effect);
 
   auto saved = effect.snapshot();
   auto legacy = saved;

@@ -615,7 +615,7 @@ inline void test_timed_preset_five_preserves_polar_anchor() {
   const auto after = render_timed_contours(state, options);
   size_t lit = 0;
   for (size_t pixel = 0; pixel < before.size(); ++pixel) {
-    if (before[pixel] <= LIT)
+    if (std::max(before[pixel], after[pixel]) <= LIT)
       continue;
     ++lit;
     HS_CONTEXT("pixel", pixel);

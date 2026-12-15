@@ -995,6 +995,8 @@ inline void test_small_circle_sin_dist() {
  */
 inline void test_angular_sector() {
   for (int sectors : {3, 4, 5, 6, 7, 8, 10}) {
+    for (float y : {-1e-9f, -1e-20f, -1e-30f})
+      HS_EXPECT_EQ(math::angular_sector(1.0f, y, sectors), sectors - 1);
     const float step = math::TWO_PI_F / static_cast<float>(sectors);
     for (int s = 0; s < sectors; ++s) {
       for (float frac : {0.02f, 0.25f, 0.5f, 0.75f, 0.98f}) {

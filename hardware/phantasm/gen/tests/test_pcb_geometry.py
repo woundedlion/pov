@@ -165,7 +165,7 @@ class IdStrapSilkscreenTests(unittest.TestCase):
             self.assertEqual(
                 [node[0] for node in expected].count("fp_arc"), 4)
             for ref in ("JP_ID1", "JP_ID2", "JP_SHLD"):
-                with self.subTest(board=path.name, ref=ref):
+                with self.subTest(board=path.parent.name, ref=ref):
                     actual = [_without_uuids(node) for node in
                               _silk_outline(footprints_by_ref(board)[ref])]
                     self.assertEqual(actual, expected)
@@ -185,7 +185,7 @@ class IdStrapSilkscreenTests(unittest.TestCase):
         for path, board in self.boards.items():
             texts = [str(node[1]) for node in F(board, "gr_text")
                      if sexp.val(node, "layer")[0] == "B.SilkS"]
-            with self.subTest(board=path.name):
+            with self.subTest(board=path.parent.name):
                 self.assertIn(expected, texts)
                 self.assertIn("ID  ID0   ID1   ROLE(N4)", texts)
 

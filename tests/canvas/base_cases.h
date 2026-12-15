@@ -639,7 +639,6 @@ inline void test_update_parameter_by_name() {
   HS_EXPECT_NEAR(fx.speed, 7.25f, 1e-6f);
 }
 
-#if HS_ENABLE_PARAM_GUI_BRIDGE
 /** @brief Live display mirrors do not redirect parameter writes. */
 inline void test_parameter_display_mirror() {
   struct State {
@@ -672,8 +671,6 @@ inline void test_parameter_display_mirror() {
   HS_EXPECT_EQ(fx.getParameters().find("Speed")->get(), 4.0f);
   HS_EXPECT_EQ(fx.getParameters().find("Speed")->get_requested(), 7.0f);
 }
-
-#endif
 
 /**
  * @brief Verifies the untrusted JS boundary cannot write readonly
@@ -865,7 +862,6 @@ inline void test_typed_parameter_specs() {
   HS_EXPECT_STREQ(parameters.begin()[6].name, "LargeCount");
 }
 
-#if HS_ENABLE_PARAM_GUI_BRIDGE
 /** @brief The GUI initial-value policy retains a request until its next edit. */
 inline void test_parameter_spec_preserves_requested_float() {
   TestEffect fx(4, 4);
@@ -886,7 +882,6 @@ inline void test_parameter_spec_preserves_requested_float() {
   HS_EXPECT_EQ(requested, 1.0f);
   HS_EXPECT_TRUE(fx.animations_paused());
 }
-#endif
 
 /**
  * @brief Verifies ParamList holds its full capacity of registered params.

@@ -129,50 +129,6 @@ trace_events(const Events &events, Raycast::Interval interval,
 using CoveredCrossings =
     Raycast::CoveredCrossings<CrossingStorage::CAPACITY, float *>;
 
-namespace detail::reference {
-
-/**
- * @brief trace_events() by per-stream walks over CoveredCrossings.
- * @details Each stream walks its own crossings with the same accumulated
- * distances trace_events() pops. A ray with more crossings than the candidate
- * budget defers to trace_events(), which truncates them in distance order.
- * @tparam Events Octet event adapter (OctetEvents or OctetEvents4).
- * @param events Initialized event streams for the ray.
- * @param interval Ray-parameter range to trace.
- * @param limits Candidate and layer budgets.
- * @param appearance Depth appearance applied to each layer.
- * @param storage Per-ray crossing scratch.
- * @return Premultiplied color and trace status.
- */
-template <typename Events>
-__attribute__((always_inline)) inline Sample
-trace_sorted(const Events &events, Raycast::Interval interval,
-             const Raycast::TraceLimits &limits,
-             const Raycast::Appearance &appearance, CrossingStorage &storage) {
-  CoveredCrossings covered(storage.distances, storage.coverages);
-  int crossings = 0;
-  const int budget =
-      std::min(limits.max_candidates, CoveredCrossings::CAPACITY);
-  for (uint8_t stream = 0; stream < Events::STREAM_COUNT; ++stream) {
-    if (!events.active(stream))
-      continue;
-    const float step = events.step[stream];
-    for (float t = events.next[stream]; t <= interval.far; t += step) {
-      if (++crossings > budget)
-        return trace_events(events, interval, limits, appearance);
-      if (t < interval.near)
-        continue;
-      uint32_t feature;
-      const float coverage = events.coverage(stream, t, feature);
-      if (coverage > 0.0f)
-        covered.insert(t, coverage);
-    }
-  }
-  return covered.composite<true, Sample>(appearance, limits);
-}
-
-} // namespace detail::reference
-
 /**
  * @brief The 3D octet trace with every owner's strut pairs in registers.
  * @details Ownership follows SDF::OctetEvents (a plane-family pair goes to the

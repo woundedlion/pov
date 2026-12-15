@@ -21,6 +21,7 @@
 
 #include "targets/effects.h"
 #include "core/memory.h"
+#include "hardware/pov_segment_map.h"
 #include "tests/test_fixture.h"
 
 static_assert(hs_test::PRODUCTION_RENDER_CAPABILITIES,
@@ -45,6 +46,16 @@ template <typename Effect> constexpr int WARM_FRAMES = WARM;
 /** @brief Galaxies fills its particle pool over its particle lifetime. */
 template <> constexpr int WARM_FRAMES<Galaxies<W, H>> = 900;
 
+/** @brief Applies the first board's segment clip.
+ * @tparam Effect Benchmark effect type.
+ * @param effect Effect to clip. */
+template <typename Effect> void apply_segment_clip(Effect &effect) {
+  constexpr int BOARDS = 4;
+  const auto clip = pov::segment_clip(pov::segment_map(0, H * 2, BOARDS), true,
+                                      H * 2, BOARDS, W);
+  effect.set_clip(clip.y0, clip.y1, clip.x0, clip.x1);
+}
+
 /** @brief Measures one effect after a fixed warmup.
  * @param name Effect name, or null to suppress the individual measurement.
  * @param temporal Selects column-time sampling.
@@ -60,7 +71,7 @@ double bench(const char *name, bool temporal = true, bool clipped = false) {
   Effect effect;
   effect.init();
   if (clipped)
-    effect.set_clip(0, H, 36, 72);
+    apply_segment_clip(effect);
   for (int i = 0; i < WARM_FRAMES<Effect>; ++i) {
     hs_test::pin_frame_clock(i);
     effect.draw_frame();
@@ -123,7 +134,7 @@ struct GalaxiesWhiteBox {
     Galaxies<W, H> effect;
     effect.init();
     if (clipped)
-      effect.set_clip(0, H, 36, 72);
+      apply_segment_clip(effect);
     const int warm = WARM_FRAMES<Galaxies<W, H>>;
     for (int i = 0; i < warm; ++i) {
       hs_test::pin_frame_clock(i);

@@ -44,6 +44,11 @@ class DeathPinUniqueness(unittest.TestCase):
         with self.assertRaisesRegex(SystemExit, "ordinary_case: pin identifies 2 guard sites"):
             self.check_fixture(duplicate, pin)
 
+    def test_block_alive_uses_the_expanded_breadcrumb(self):
+        source = 'HS_ASSERT_BLOCK_ALIVE(stamp, at(x, y), N * sizeof(Item), "probe");'
+        pin = "((stamp).block_alive(at(x, y), N * sizeof(Item))) probe use-after-free!"
+        self.assertIn("1 literal cases", self.check_fixture(source, pin))
+
     def test_registration_header_is_followed(self):
         source = 'HS_CHECK(value > 0, "probe: positive");'
         pin = "(value > 0) probe: positive"
@@ -206,6 +211,14 @@ class NewGuardsNeedACase(unittest.TestCase):
 
     def test_audit_check_needs_no_case(self):
         self.assertEqual(self.missing({"core/guard.h": self.GUARD.replace("HS_CHECK", "HS_AUDIT_CHECK")}), [])
+
+    def test_block_alive_needs_no_case_until_promoted(self):
+        audit = 'HS_ASSERT_BLOCK_ALIVE(stamp, ptr, size, "probe");'
+        self.assertEqual(self.missing({"core/guard.h": audit}), [])
+        self.base = self.git("rev-parse", "HEAD")
+        guard = 'HS_CHECK((stamp).block_alive(ptr, size), "probe use-after-free!");'
+        self.assertEqual(self.missing({"core/guard.h": guard}),
+                         ["core/guard.h:1: ((stamp).block_alive(ptr, size)) probe use-after-free!"])
 
     def test_promoting_an_audit_guard_needs_a_case(self):
         self.base = self.commit({"core/guard.h": self.GUARD.replace("HS_CHECK", "HS_AUDIT_CHECK")})

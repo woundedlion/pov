@@ -14,6 +14,32 @@
 
 namespace hs_test::effects_tests {
 
+/** @brief Test access to the projected motion cue. */
+struct FourStrokeStarsWhiteBox {
+  /** @brief The strip shift follows projected motion at the tangential speed. */
+  static void test_screen_direction() {
+    constexpr int W = 96, H = 20;
+    reset_globals();
+    for (float y : {-2.0f, 0.0f, 1.5f}) {
+      const auto axis = math::Vector{1, y, 0.125f}.normalized();
+      for (const auto arrow :
+           {math::Y_AXIS, math::Z_AXIS, math::Vector{0, -1, 1}.normalized()}) {
+        const auto tangent = arrow - axis * math::dot(axis, arrow);
+        const auto step = tangent * 0.005f;
+        const auto a = math::vector_to_pixel<W, H>((axis - step).normalized());
+        const auto b = math::vector_to_pixel<W, H>((axis + step).normalized());
+        const float dx = b.x - a.x, dy = b.y - a.y;
+        const float scale = tangent.length() / std::hypot(dx, dy);
+        const auto shift = FourStrokeStars<W, H>::screen_direction(
+            axis, arrow, math::DisplayGeometry<H>::RADIANS_PER_ROW);
+        HS_EXPECT_NEAR(shift.x, dx * scale, 0.02f);
+        HS_EXPECT_NEAR(shift.y, dy * scale, 0.02f);
+        HS_EXPECT_NEAR(std::hypot(shift.x, shift.y), tangent.length(), 1e-5f);
+      }
+    }
+  }
+};
+
 /** @brief Direction and presentation time change shading on a fixed footprint. */
 inline void test_four_stroke_stars_fixed_geometry() {
   constexpr int W = 96, H = 20;

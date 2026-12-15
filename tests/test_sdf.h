@@ -241,7 +241,7 @@ inline int run_sdf_tests() {
   HS_RUN(test_polyline_two_members_agree_with_union);
   HS_RUN(test_polyline_bounds_and_zero_weight);
   HS_RUN(test_polyline_clip_planes_and_miss_lower_bound);
-  HS_RUN(test_polyline_multi_member_miss_clearance_lower_bound);
+  HS_RUN(test_polyline_multi_member_distance_and_bounds);
   HS_RUN(test_from_scan_stored_matches_fresh_line_bounds);
   HS_RUN(test_from_scan_rotated_retains_interior);
   HS_RUN(test_flat_one_pixel_row_sum_invariance);

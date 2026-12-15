@@ -218,7 +218,7 @@ class TeensyLibraryTests(unittest.TestCase):
     def test_committed_boards_embed_the_library_land(self):
         expected = self.library_lands()
         for board in (ROUTED, UNPLACED, PROTOTYPE):
-            with self.subTest(board=board.name):
+            with self.subTest(board=board.parent.name):
                 self.assertEqual(board_lands(board, "U_MCU"), expected)
 
 

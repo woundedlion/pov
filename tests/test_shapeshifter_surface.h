@@ -71,20 +71,17 @@ inline OracleState surface_state() {
   return state;
 }
 
-/** @brief Replays the natural or reset trajectory to a frozen pose.
- * @param reset Uses the preset-reset sequence.
- * @param frame_number Last replay frame.
+/** @brief Replays the preset-reset trajectory to a frozen pose.
  * @return Captured frame endpoints and waveform phase. */
-inline SurfaceMotionCase surface_replay_pose(bool reset, int frame_number) {
+inline SurfaceMotionCase surface_reset_pose() {
   replay_seed();
   SurfaceMotionCase pose;
   {
     OracleEffect effect;
     effect.init();
-    if (reset)
-      effect.profile_select_preset(0);
+    effect.profile_select_preset(0);
     effect.set_clip(0, ORACLE_H / 2, 0, ORACLE_W / 2);
-    for (int frame = 1; frame <= frame_number; ++frame) {
+    for (int frame = 1; frame <= RESET_POSE_FRAME; ++frame) {
       replay_frame(effect, frame);
     }
     pose.start = ShapeShifterWhiteBox::orientation(effect).sample(0.0f);
@@ -173,7 +170,7 @@ inline std::vector<float> surface_kernel_motion(const SurfaceMotionCase &pose,
 
 /** @brief Stitched clip tiles equal the full frame in both sampling modes. */
 inline void test_surface_clips() {
-  const auto pose = surface_replay_pose(true, RESET_POSE_FRAME);
+  const auto pose = surface_reset_pose();
   for (bool timed : {false, true}) {
     const auto full = surface_kernel_motion(pose, timed, 1, 0);
     std::vector<float> stitched(full.size());
@@ -199,7 +196,7 @@ inline void test_surface_seams() {
   zero.step = 0;
   zero.amplitude = 0;
   zero.name = "surface zero twist";
-  auto reset = surface_replay_pose(true, RESET_POSE_FRAME);
+  auto reset = surface_reset_pose();
   reset.name = "surface reset";
   auto reversed = fixture;
   reversed.start = fixture.end;
@@ -297,7 +294,7 @@ inline void test_surface_mask_parity() {
  * at preset indices 0 and 1. */
 inline void test_surface_preset_dispatch() {
   auto state = surface_state();
-  const auto pose = surface_replay_pose(true, RESET_POSE_FRAME);
+  const auto pose = surface_reset_pose();
   const auto moving = [pose](OracleEffect &effect) {
     apply_surface_motion(effect, pose);
   };

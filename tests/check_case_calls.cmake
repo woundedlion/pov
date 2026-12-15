@@ -9,9 +9,9 @@
 # A case is a void/bool/int/size_t definition named test_*/check_*/case_*/
 # verify_*/expect_*, run_*_cases or a named sweep driver, with its head at
 # column 0 (optionally `inline`/`static`, behind an optional single-line
-# `template <...>`); the name may wrap onto the next line. Indented member
-# definitions are not cases. Headers in off_roster_headers.cmake and the
-# HS_CROSS_FILE_CASES drivers resolve against the whole tests/ + tools/ corpus.
+# `template <...>`); the name may wrap onto the next line.
+# Indented static void test_* members, headers in off_roster_headers.cmake
+# and HS_CROSS_FILE_CASES drivers resolve across tests/ and tools/.
 #
 # Each header is split at its definition heads; a body runs to the first
 # column-0 `}`, and file-scope text after it (dispatch tables, macros) seeds the
@@ -42,7 +42,7 @@ set(_def_head "${_def_head}((void|bool|int|size_t)[ \t\r\n]+(${_case_names})")
 set(_def_head "${_def_head}|int[ \t\r\n]+(${_entry_name}))\\(")
 set(_function_head "\n(template[ \t]*<[^\n]*>[ \t]*)?((inline|static|constexpr)[ \t]+)*")
 set(_function_head "${_function_head}(const[ \t]+)?[A-Za-z_][A-Za-z0-9_:<>, ]*[ \t*&]*[ \t\r\n]+[*&]*[A-Za-z0-9_]+\\(")
-# Assertion helpers include static methods; cases remain column-0 only.
+# Assertion helpers include static methods.
 string(SUBSTRING "${_function_head}" 1 -1 _assertion_function_head)
 set(_assertion_function_head "${_function_head}|\n[ \t]+static[ \t]+${_assertion_function_head}")
 # Closes the loop over a header's definition heads on the file's own tail.
@@ -146,6 +146,9 @@ foreach(_hdr IN LISTS _headers)
     if(_body STREQUAL "")
       continue()
     endif()
+    if(_head MATCHES "^\n[ \t]+static[ \t]+void[ \t\r\n]+test_")
+      list(APPEND _members_${_header_key} "${_fn}")
+    endif()
     string(REGEX MATCHALL "[A-Za-z0-9_]+" _tokens "${_body}")
     set(_node "${_header_key}_${_fn}")
     set(_assertion_header_${_node} "${_header_key}")
@@ -205,7 +208,9 @@ foreach(_hdr IN LISTS _headers)
 
   string(REGEX MATCHALL "${_def_head}" _defs "${_text}")
 
-  set(_seen "")
+  set(_seen ${_members_${_header_key}})
+  list(LENGTH _seen _member_count)
+  math(EXPR _sites "${_sites} + ${_member_count}")
   set(_nodes "")
   set(_entries "")
   set(_case_rest "${_text}")
@@ -323,7 +328,7 @@ foreach(_hdr IN LISTS _headers)
       continue()
     endif()
     # Declarations are dropped first so a forward declaration is not a call.
-    if(_cross_file OR _case IN_LIST HS_CROSS_FILE_CASES)
+    if(_cross_file OR _case IN_LIST HS_CROSS_FILE_CASES OR _case IN_LIST _members_${_header_key})
       string(REGEX REPLACE "(void|bool|int|size_t)[ \t\r\n]+${_case}[ \t\r\n]*\\(" "" _scan
         "${_corpus}")
       string(REGEX MATCHALL "[^A-Za-z0-9_]${_case}[^A-Za-z0-9_]" _refs "${_scan}")

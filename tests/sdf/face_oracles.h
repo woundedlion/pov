@@ -208,16 +208,12 @@ inline void probe_against_oracle(const SDF::PreparedFace &face, float squared,
 
 /**
  * @brief Distance error of one shipping-recipe probe against the oracle.
- * @param convex Whether the face is convex.
  * @param actual Distance under test.
  * @param expected Oracle distance.
- * @return Absolute error, or only the overestimate outside a convex face;
- * NaN when @p actual is NaN.
+ * @return Absolute error, or NaN for a NaN input.
  */
-inline double recipe_distance_error(bool convex, float actual,
-                                    double expected) {
-  return !convex || expected < 0.0 ? std::abs(actual - expected)
-                                   : double(actual) - expected;
+inline double recipe_distance_error(float actual, double expected) {
+  return std::abs(actual - expected);
 }
 
 /** @brief Invalid exterior distances poison the oracle reductions. */
@@ -247,9 +243,8 @@ inline void test_face_oracle_rejects_invalid_distances() {
   }
   const double expected = double_polygon_distance(face, 0.9f, 0.9f);
   HS_EXPECT_GT(expected, 0.0);
-  for (bool convex : {false, true})
-    HS_EXPECT_TRUE(std::isnan(recipe_distance_error(
-        convex, std::numeric_limits<float>::quiet_NaN(), expected)));
+  HS_EXPECT_TRUE(std::isnan(recipe_distance_error(
+      std::numeric_limits<float>::quiet_NaN(), expected)));
 }
 
 /** @brief Asymmetric monotonic stars certify omitted-edge distance and sign. */
@@ -581,7 +576,7 @@ inline void check_face_shipping_recipes_match_oracle(const PolyMesh &mesh) {
         face.distance_with_flags(p, actual, FLT_MAX, flags, min_cos);
         max_distance_error = hs_test::fold_worst(
             max_distance_error,
-            recipe_distance_error(face.is_convex(), actual.raw_dist, expected));
+            recipe_distance_error(actual.raw_dist, expected));
         if (std::abs(expected) > 1e-6)
           sign_errors += (actual.raw_dist < 0.0f) != (expected < 0.0);
         const double expected_depth =

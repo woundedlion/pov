@@ -130,6 +130,26 @@ inline void test_placement_folds_rotations_into_mobius() {
   static_assert(Folded::FOLDS_TO_MOBIUS &&
                 std::is_same_v<Folded::AtTime, Render::PlacedMobius>);
   static_assert(!Render::Placement<Render::OrientPlacement>::FOLDS_TO_MOBIUS);
+
+  ScopedTemporalSampling temporal(true);
+  const auto turn_x = math::make_rotation(math::X_AXIS, 0.7f);
+  const auto turn_y = math::make_rotation(math::Y_AXIS, -0.4f);
+  math::Orientation<> x, y;
+  x.push(turn_x);
+  y.push(turn_y);
+  Render::OrientPlacement first(x), second(y);
+  const Render::Placement rigid(first, second);
+  static_assert(!decltype(rigid)::FOLDS_TO_MOBIUS);
+  const auto at = rigid.at(1.0f);
+  for (const math::Vector &p : probes) {
+    const auto expected = math::rotate(math::rotate(p, turn_x), turn_y);
+    HS_EXPECT_VEC(at.to_display(p), expected, 2e-6f);
+    HS_EXPECT_VEC(at.to_local(expected), p, 2e-6f);
+    HS_EXPECT_VEC(math::rotate(p, at.pose()), expected, 2e-6f);
+    HS_EXPECT_EQ(at.stretch_at_local(p), 1.0f);
+  }
+  HS_EXPECT_NEAR(rigid.sweep_arc(), first.sweep_arc() + second.sweep_arc(),
+                 1e-6f);
 }
 
 /** @brief A prepared Mobius map sends a cap's boundary onto its image cap's

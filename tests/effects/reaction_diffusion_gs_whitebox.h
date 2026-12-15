@@ -133,22 +133,6 @@ struct GSWhiteBox {
     });
   }
 
-  /**
-   * @brief Kernel-weighted B at one point; 0 when no node is within the
-   * support radius.
-   */
-  static float interpolate_b(const GS &gs, const math::Vector &p, int seed,
-                             const math::Vector *nodes) {
-    float tw = 0, wb = 0;
-    GS::refine_and_accumulate(p, nodes, seed, [&](int i, float w) {
-      wb += GS::from_q16(gs.state.B[i]) * w;
-      tw += w;
-    });
-    if (tw <= GS::KERNEL_MIN_TOTAL_WEIGHT)
-      return 0.0f;
-    return wb / tw;
-  }
-
   static uint16_t to_q16(float v) { return GS::to_q16(v); }
   static float from_q16(uint16_t v) { return GS::from_q16(v); }
   /** @brief shade_field() against the lattice rotated by the current
@@ -727,7 +711,6 @@ struct GSWhiteBox {
   /** @brief Selects the reference shader `shared_shader_error` compares. */
   struct SharedShaderOptions {
     bool fixed_stencil = false;
-    bool direct_color = false;
     bool aggregate_color = true;
     bool center_pigment = false;
     bool full_kernel = false;
@@ -736,47 +719,38 @@ struct GSWhiteBox {
   template <typename Grid>
   static Pixel
   per_sample_reference(GS &gs, Grid &grid, int x, int seed, int shared_center,
-                       const math::Vector *world_nodes, float noise,
-                       float shift, float lightness, ShaderError &error,
-                       SharedShaderOptions options) {
+                       const math::Vector *world_nodes, float shift,
+                       float lightness, ShaderError &error) {
     Pixel expected(0, 0, 0);
     for (int i = 0; i < Grid::SAMPLES; ++i) {
       math::Vector sample_v = grid.at(x, i);
       ++error.stencil_samples;
       if (gs.refine_center(sample_v, world_nodes, seed) != shared_center)
         ++error.stencil_changes;
-      float b;
-      if (options.fixed_stencil) {
-        float tw = 0.0f, wb = 0.0f;
-        gs.kernel_accumulate(sample_v, world_nodes, shared_center,
-                             [&](int ni, float w) {
-                               wb += gs.state.B[ni] * w;
-                               tw += w;
-                             });
-        b = tw <= GS::KERNEL_MIN_TOTAL_WEIGHT ? 0.0f : wb * (GS::Q16_INV / tw);
-      } else {
-        b = interpolate_b(gs, sample_v, seed, world_nodes);
-      }
+      float tw = 0.0f, wb = 0.0f;
+      gs.kernel_accumulate(sample_v, world_nodes, shared_center,
+                           [&](int ni, float w) {
+                             wb += gs.state.B[ni] * w;
+                             tw += w;
+                           });
+      const float b =
+          tw <= GS::KERNEL_MIN_TOTAL_WEIGHT ? 0.0f : wb * (GS::Q16_INV / tw);
       if (b < GS::B_CULL_THRESHOLD)
         continue;
       float t =
           hs::clamp((b - GS::B_COLOR_FLOOR) * GS::B_COLOR_SCALE, 0.0f, 1.0f);
       float mass = 0.0f, rgb[3] = {};
-      int center = options.fixed_stencil
-                       ? shared_center
-                       : gs.refine_center(sample_v, world_nodes, seed);
-      gs.kernel_accumulate(sample_v, world_nodes, center, [&](int ni, float w) {
-        float weight = gs.state.B[ni] * w;
-        Pixel color = mix_pigment(gs.state.pigment[ni], [&](int id) {
-          return options.direct_color
-                     ? gs.modified_palette_color(id, t, shift, lightness)
-                     : cached_palette_color(gs, id, t, noise);
-        });
-        mass += weight;
-        rgb[0] += color.r * weight;
-        rgb[1] += color.g * weight;
-        rgb[2] += color.b * weight;
-      });
+      gs.kernel_accumulate(
+          sample_v, world_nodes, shared_center, [&](int ni, float w) {
+            float weight = gs.state.B[ni] * w;
+            Pixel color = mix_pigment(gs.state.pigment[ni], [&](int id) {
+              return gs.modified_palette_color(id, t, shift, lightness);
+            });
+            mass += weight;
+            rgb[0] += color.r * weight;
+            rgb[1] += color.g * weight;
+            rgb[2] += color.b * weight;
+          });
       if (mass > 0.0f)
         expected +=
             Pixel(round_linear_channel(rgb[0] / (mass * Grid::SAMPLES)),
@@ -789,9 +763,8 @@ struct GSWhiteBox {
   template <typename Grid>
   static Pixel
   aggregate_reference(GS &gs, Grid &grid, int x, int seed, int shared_center,
-                      const math::Vector *world_nodes, float noise, float shift,
-                      float lightness, ShaderError &error,
-                      SharedShaderOptions options) {
+                      const math::Vector *world_nodes, float noise,
+                      ShaderError &error, SharedShaderOptions options) {
     Pixel expected(0, 0, 0);
     double palette_mass[1 << Pigment::ID_BITS] = {};
     double total_mass = 0.0, concentration = 0.0;
@@ -834,10 +807,7 @@ struct GSWhiteBox {
       float t = static_cast<float>(concentration / covered);
       double rgb[3] = {};
       for (int palette = 0; palette < GS::NUM_SEED_CLUSTERS; ++palette) {
-        Pixel color =
-            options.direct_color
-                ? gs.modified_palette_color(palette, t, shift, lightness)
-                : cached_palette_color(gs, palette, t, noise);
+        Pixel color = cached_palette_color(gs, palette, t, noise);
         const double weight =
             palette_mass[palette] * covered / (Grid::SAMPLES * total_mass);
         rgb[0] += color.r * weight;
@@ -874,11 +844,9 @@ struct GSWhiteBox {
       const Pixel expected =
           options.aggregate_color
               ? aggregate_reference(gs, grid, x, seed, shared_center,
-                                    world_nodes, noise, shift, lightness, error,
-                                    options)
+                                    world_nodes, noise, error, options)
               : per_sample_reference(gs, grid, x, seed, shared_center,
-                                     world_nodes, noise, shift, lightness,
-                                     error, options);
+                                     world_nodes, shift, lightness, error);
       error.add(got, expected);
     });
     return error;

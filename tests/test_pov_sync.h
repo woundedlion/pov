@@ -51,6 +51,7 @@ inline int run_pov_sync_tests() {
   HS_RUN(test_emitter_mid_burst_abort);
   HS_RUN(test_emitter_drop_reporting);
   HS_RUN(test_emitter_beacon_loopback);
+  HS_RUN(test_master_emission_loss_counters);
   HS_RUN(test_master_beacon_busy_retry);
   HS_RUN(test_beacon_late_coast);
   HS_RUN(test_master_fold_stall_recovers);
