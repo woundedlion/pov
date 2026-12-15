@@ -128,21 +128,20 @@ def oracle_operation_specs(oracles: list[dict]) -> list[dict]:
 def write_operations(programs: dict, oracles: list[dict], path: Path) -> None:
     specs = operation_specs(programs)
     oracle_specs = oracle_operation_specs(oracles)
+    _, operation_codes = protocol_definition()
     data = bytearray(b"HSPO")
     data.extend(struct.pack("<HHH", 2, len(specs), len(oracle_specs)))
     for spec in specs:
         name = spec["name"].encode("utf-8")
         mapping = spec["mapping"]
-        if mapping not in protocol_definition()[1]:
+        if mapping not in operation_codes:
             raise CaptureError(f"unknown capture operation mapping {mapping}")
-        data.extend(
-            struct.pack("<HHH", spec["preset"], protocol_definition()[1][mapping], len(name))
-        )
+        data.extend(struct.pack("<HHH", spec["preset"], operation_codes[mapping], len(name)))
         data.extend(name)
     for spec in oracle_specs:
         name = spec["oracle"].encode("utf-8")
         mapping = spec["mapping"]
-        if mapping not in protocol_definition()[1]:
+        if mapping not in operation_codes:
             raise CaptureError(f"unknown oracle operation mapping {mapping}")
         data.extend(struct.pack("<H", len(name)))
         data.extend(name)
@@ -150,7 +149,7 @@ def write_operations(programs: dict, oracles: list[dict], path: Path) -> None:
             struct.pack(
                 "<HHf",
                 spec["preset"],
-                protocol_definition()[1][mapping],
+                operation_codes[mapping],
                 spec["hue_noise_phase"],
             )
         )
@@ -178,6 +177,7 @@ def load_backend(
     specs = {(spec["preset"], spec["name"]): spec for spec in operation_specs(programs)}
     if version != 3 or record_count != len(specs):
         raise CaptureError("capture backend header mismatch")
+    _, operation_codes = protocol_definition()
     records = set()
     expected_counts: dict[str, int] = {}
 
@@ -208,10 +208,9 @@ def load_backend(
         key = (preset, name)
         if key in records or key not in specs:
             raise CaptureError(f"invalid capture backend record {key}")
-        expected_code = protocol_definition()[1][specs[key]["mapping"]]
-        if operation_code != expected_code:
-            raise CaptureError(f"capture backend operation mismatch for {key}")
         mapping = specs[key]["mapping"]
+        if operation_code != operation_codes[mapping]:
+            raise CaptureError(f"capture backend operation mismatch for {key}")
         if selected_pixels != pixel_count(mapping):
             raise CaptureError(f"capture backend selected-pixel mismatch for {key}")
         end = offset + width * height * 6
