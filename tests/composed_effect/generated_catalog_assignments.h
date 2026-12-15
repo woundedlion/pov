@@ -813,7 +813,7 @@ inline void catalog_assignments_sample_spherical_truchet_v1() {
   params.weave = 0.5f;
   params.seed = 0.0f;
   params.line_thickness = 0.1f;
-  params.line_softness = 0.03f;
+  params.line_softness = 0.3f;
   params.border = 0.0f;
   params.solid = 0;
   params.symmetry = 0;
@@ -848,7 +848,7 @@ inline void catalog_assignments_sample_spherical_knotwork_v1() {
   params.weave = 1.0f;
   params.seed = 0.0f;
   params.line_thickness = 0.11f;
-  params.line_softness = 0.05f;
+  params.line_softness = 0.45454547f;
   params.border = 0.0f;
   params.solid = 3;
   params.ports = 0;
