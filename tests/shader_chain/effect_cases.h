@@ -13,6 +13,44 @@ namespace hs_test::shader_chain_tests {
 
 // ShaderChain effect parity, parameter admission and column-time sampling.
 
+/** @brief Late-bound temporal storage retains two fragment geometry recipes. */
+inline void test_shader_chain_late_fragment_cache_binding() {
+  namespace Op = In::Op;
+  const auto temporal = std::make_unique<TemporalBlocks>();
+  const auto fixture = std::make_unique<ProgramFixture>();
+  auto &program = fixture->program;
+  const In::ChainEntryRequest CHAIN[] = {
+      {"sample", Op::SampleSphericalKnotwork::ID},
+      {"coordinate", Op::TransferFragmentCoordinate::ID},
+      {"colorize", Op::ColorizeGeneratedPaletteV4::ID},
+  };
+  if (!expect_compiled(program.compile(CHAIN)))
+    return;
+
+  const auto ctx = shared_resources().context();
+  auto &source = param_as<Op::SampleSphericalKnotwork::Params>(program, 0);
+  source.solid = static_cast<uint8_t>(Pattern::KnotworkSolid::TETRAHEDRON);
+  program.prepare(ctx);
+  program.bind_temporal_storage(temporal->history, temporal->column);
+  program.check_ready();
+  program.capture_history();
+  source.solid = static_cast<uint8_t>(Pattern::KnotworkSolid::DODECAHEDRON);
+  program.prepare(ctx);
+  HS_EXPECT_TRUE(program.history_continuous());
+
+  const auto metrics = [&] {
+    const auto *block = program.prepared_block(0) - sizeof(In::FragmentBinding);
+    return std::launder(reinterpret_cast<const In::FragmentBinding *>(block))
+        ->metrics;
+  };
+  program.prepare_column(ctx, ctx, 0.0f);
+  const void *previous = metrics();
+  program.prepare_column(ctx, ctx, 1.0f);
+  HS_EXPECT_NE(previous, metrics());
+  program.prepare_column(ctx, ctx, 0.0f);
+  HS_EXPECT_EQ(previous, metrics());
+}
+
 /** @brief Preview height and opacity commit with the endpoint parameters. */
 inline void test_shader_chain_segue_preview() {
   reset_globals();

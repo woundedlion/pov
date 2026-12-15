@@ -381,7 +381,7 @@ public:
    *        same offsets.
    * @details Both blocks are max_align-aligned, disjoint from one another and
    * the program blocks, and at least one arena's capacity. Bind once after
-   * bind_storage().
+   * bind_storage(), before or after compile().
    */
   void bind_temporal_storage(std::span<uint8_t> history_block,
                              std::span<uint8_t> column_block) {
@@ -421,6 +421,17 @@ public:
     }
     history = history_block.data();
     column = column_block.data();
+    if (!has_program)
+      return;
+    Side &side = sides[active];
+    for (size_t index = 0; index < side.count; ++index) {
+      const ChainOp &op = side.ops[index];
+      if (op.stride == 2) {
+        side.fragment_cache = column + op.state_offset;
+        side.column_cache = true;
+        op.op->runtime.fragments->init(side.fragment_cache, true);
+      }
+    }
   }
 
   /**
