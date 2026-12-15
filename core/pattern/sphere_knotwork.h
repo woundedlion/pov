@@ -1910,7 +1910,7 @@ struct SphereKnotwork {
    * @param prepared Immutable knotwork controls.
    * @param metrics Prepared distances.
    * @param material Callable accepting the original field and curve or region
- *        registers.
+   *        registers.
    * @return Layered material value and coverage. */
   template <typename Material>
   static Sample sample(const Coordinate &coordinate, const Prepared &prepared,

@@ -54,13 +54,13 @@ struct Sample {
 };
 
 /** @brief Applies edge trim and palette-relative material shading.
-   * @param material Palette finish.
+ * @param material Palette finish.
  * @param border Trim width.
-   * @param d Transverse distance in ribbon radii.
-   * @param t Position on the local curve.
-   * @param z Weave elevation.
-   * @param alpha Stroke coverage.
-   * @param value Palette coordinate. */
+ * @param d Transverse distance in ribbon radii.
+ * @param t Position on the local curve.
+ * @param z Weave elevation.
+ * @param alpha Stroke coverage.
+ * @param value Palette coordinate. */
 HS_FLASH_MEMBER inline void finish(KnotworkMaterial material, float border,
                                    float d, float t, float z, float &alpha,
                                    float &value) {

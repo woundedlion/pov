@@ -1028,9 +1028,9 @@ struct SegmentLengths {
   float inv_length = 0; ///< Reciprocal of the canonical ribbon length.
 
   /** @param a Face-plane start.
-     * @param b Face-plane end.
-     * @param depth Face height in edge units.
-     * @return Angle subtended at the sphere center. */
+   * @param b Face-plane end.
+   * @param depth Face height in edge units.
+   * @return Angle subtended at the sphere center. */
   static HS_HOT_INLINE float arc(knotwork_detail::FacePoint2D a,
                                  knotwork_detail::FacePoint2D b, float depth) {
     const float dx = b.x - a.x, dy = b.y - a.y;

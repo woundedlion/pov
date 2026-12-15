@@ -288,18 +288,18 @@ template <class Source> struct BakedSphereField {
   using Coordinate = typename Source::Coordinate; ///< Typed source coordinate.
   using Prepared = SphereLutView;                 ///< Borrowed immutable table.
   /** @brief Bakes a source and returns its field view.
-  * @param output Owned destination table.
-  * @param source Prepared source inputs.
-  * @return Borrowed prepared field. */
+   * @param output Owned destination table.
+   * @param source Prepared source inputs.
+   * @return Borrowed prepared field. */
   static Prepared prepare(std::span<int8_t, SphereLutView::SIZE> output,
                           const typename Source::Prepared &source) {
     prepare_sphere_lut<Source>(output, source);
     return {output.data(), true};
   }
   /** @brief Samples a prepared cube field.
-  * @param coordinate Admitted direction.
-  * @param prepared Borrowed table.
-  * @return Signed scalar sample. */
+   * @param coordinate Admitted direction.
+   * @param prepared Borrowed table.
+   * @return Signed scalar sample. */
   static float sample(const Coordinate &coordinate, const Prepared &prepared) {
     return sample_sphere_lut(prepared, coordinate);
   }
@@ -312,18 +312,18 @@ template <class Identity> struct SphereBakeCache {
   /** @brief Invalidates retained derived storage. */
   void reset() { destination = nullptr; }
   /** @brief Whether the table matches a complete source identity.
-  * @param output Destination address.
-  * @param key Complete prepared-input identity.
-  * @return True if no rebake is needed. */
+   * @param output Destination address.
+   * @param key Complete prepared-input identity.
+   * @return True if no rebake is needed. */
   bool holds(const int8_t *output, const Identity &key) const {
     return destination && destination == output && identity == key;
   }
   /** @brief Rebakes after any identity or ownership change.
-  * @tparam Source Typed sphere source policy.
-  * @param output Destination table.
-  * @param key Complete source identity.
-  * @param source Prepared source inputs.
-  * @return Whether the table was rebuilt. */
+   * @tparam Source Typed sphere source policy.
+   * @param output Destination table.
+   * @param key Complete source identity.
+   * @param source Prepared source inputs.
+   * @return Whether the table was rebuilt. */
   template <class Source>
   bool refresh(std::span<int8_t, SphereLutView::SIZE> output,
                const Identity &key, const typename Source::Prepared &source) {
