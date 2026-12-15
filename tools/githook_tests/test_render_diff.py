@@ -33,8 +33,12 @@ if [ "$1" = --build ]; then
   stage=build
 else
   stage=configure
+  fresh=0
+  if [ "$1" = --fresh ]; then fresh=1; fi
   while [ "$1" != -B ]; do shift; done
   mkdir -p "$2"
+  if [ -f "$2/CMakeCache.txt" ]; then test "$fresh" = 1; fi
+  printf '%s\\n' "${@:3}" > "$2/configure-arguments"
   touch "$2/CMakeCache.txt"
 fi
 if [ "${FAIL_STAGE:-}" = "$stage" ]; then
@@ -68,11 +72,12 @@ fi
         stub.chmod(0o755)
         self.env["HS_RENDER_DIFF_DIR"] = str(self.root / "base")
 
-    def compare(self, *args, base="HEAD"):
+    def compare(self, *args, base="HEAD", configure_args=()):
         base_args = [] if base is None else [base]
         return subprocess.run(
             ["bash", "-c", 'export PATH="$PWD/stubs:$PATH"; exec bash "$@"',
-             "fixture", str(REPO / "tools" / "render_diff.sh"), *args, *base_args],
+             "fixture", str(REPO / "tools" / "render_diff.sh"), *args, *base_args,
+             *configure_args],
             cwd=self.root, env=self.env, capture_output=True, text=True, timeout=120)
 
     def test_missing_and_unknown_bases_are_setup_failures(self):
@@ -89,6 +94,31 @@ fi
                 result = self.compare(*args)
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
                 self.assertIn("unchanged" if not args else "no pixel changes", result.stdout)
+
+    def test_changed_configure_arguments_require_a_new_tip_cache(self):
+        initial = self.compare()
+        self.assertEqual(initial.returncode, 0, initial.stdout + initial.stderr)
+        flag = "-DHS_NATIVE_DISPLAY_PROFILE=1"
+        tip_args = self.root / "build/tests/configure-arguments"
+        base_args = self.root / "base/build/tests/configure-arguments"
+        for mode in ((), ("--report",)):
+            with self.subTest(mode=mode):
+                refused = self.compare(*mode, configure_args=(flag,))
+                self.assertEqual(refused.returncode, 3, refused.stdout + refused.stderr)
+                self.assertIn("use a separate [build-dir]", refused.stderr)
+                self.assertNotIn("unchanged", refused.stdout)
+                for path in (tip_args, base_args):
+                    self.assertNotIn(flag, path.read_text())
+
+        result = self.compare(configure_args=("build/profile-1", flag))
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn(flag, base_args.read_text())
+        self.assertIn(flag, (self.root / "build/profile-1/configure-arguments").read_text())
+        self.assertNotIn(flag, tip_args.read_text())
+
+        result = self.compare()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertNotIn(flag, base_args.read_text())
 
     def test_base_checkout_recovers_after_lock_holder_termination(self):
         lock = self.env["HS_RENDER_DIFF_DIR"] + ".lock"

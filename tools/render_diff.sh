@@ -13,8 +13,8 @@
 #   <base>       commit to compare against, built in a dedicated worktree
 #                (../temp/<repo>-render-diff, or HS_RENDER_DIFF_DIR)
 #   [build-dir]  the working tree's test build (default build/tests),
-#                configured with the tests preset when it has no cache yet
-#   [cmake configure args...]  extra arguments for those configures
+#                use a separate build directory for different configure args
+#   [cmake configure args...]  extra arguments for both test configurations
 # Without --report: exits 0 when every hash matches, 1 when any differs,
 # 2 when the base prints no render hashes, and 3 on a usage error,
 # unresolvable base, tool setup, checkout, build, module listing, or hash-run
@@ -72,16 +72,47 @@ checkout_base() {
   [ -z "$reuse" ] || git -C "$dir" clean -ffdq
 }
 
-configure_tree() {
-  [ ! -f "$2/CMakeCache.txt" ] || return 0
-  if ! (cd "$1" && cmake --preset tests -B "$2" -DHS_INSTALL_GIT_HOOKS=OFF \
-    "${configure_args[@]}"); then
-    rm -f "$2/CMakeCache.txt"
+configure_args_match() {
+  local stamp="$1/.hs-render-diff-configure-args"
+  if [ -f "$stamp" ]; then
+    cmp -s "$stamp" "$scratch/configure-args"
+  else
+    [ ! -s "$scratch/configure-args" ]
+  fi
+}
+
+check_tip_cache() {
+  if [ -f "$tip_build/CMakeCache.txt" ] && ! configure_args_match "$tip_build"; then
+    echo "render_diff: configure arguments differ for $tip_build; use a separate [build-dir]." >&2
     return 1
   fi
 }
 
-# Configures (once) and builds the hash target of the tree at $1 in $2.
+configure_tree() {
+  local src=$1 build=$2 stamp pending fresh=()
+  if [ -f "$build/CMakeCache.txt" ]; then
+    configure_args_match "$build" && return 0
+    if [ "$src" != "$dir" ]; then
+      check_tip_cache
+      return
+    fi
+    fresh=(--fresh)
+  fi
+  stamp="$build/.hs-render-diff-configure-args"
+  mkdir -p "$build" && printf 'configuration pending\n' > "$stamp" || return 1
+  if ! (cd "$src" && cmake "${fresh[@]}" --preset tests -B "$build" -DHS_INSTALL_GIT_HOOKS=OFF \
+    "${configure_args[@]}"); then
+    rm -f "$build/CMakeCache.txt"
+    return 1
+  fi
+  pending=$(mktemp "$stamp.XXXXXX") || return 1
+  if ! cp "$scratch/configure-args" "$pending" || ! mv -f "$pending" "$stamp"; then
+    rm -f "$pending" "$build/CMakeCache.txt"
+    return 1
+  fi
+}
+
+# Configures and builds the hash target of the tree at $1 in $2.
 build_tree() {
   local log
   log="$scratch/build-$(basename "$1").log"
@@ -130,6 +161,12 @@ cleanup() {
 trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
+
+: > "$scratch/configure-args"
+if [ "${#configure_args[@]}" -gt 0 ]; then
+  printf '%s\0' "${configure_args[@]}" > "$scratch/configure-args"
+fi
+check_tip_cache || exit 3
 
 claim_base() {
   local ready
