@@ -471,6 +471,11 @@ try {
             if ($record.workerRunId -is [pscustomobject]) { $record.workerRunId = $null }
         }
         $runDirectory = Join-Path $slotDirectory $record.id
+        if ($Action -eq 'status' -and $record.state -in @('passed', 'remote-failed', 'abandoned')) {
+            Get-Content -LiteralPath (Join-Path $runDirectory 'request.json') -Raw | Write-Host
+            if ($record.state -eq 'passed') { exit 0 }
+            exit 1
+        }
         if ($WorkerRunId) {
             if ($record.workerRunId -or $record.dd) { throw 'An exact remote ID already exists for this request.' }
             $record.workerRunId = $WorkerRunId
