@@ -241,7 +241,7 @@ struct PolygonSolidTable {
   /** @brief Finds the face reached by a ray, preserving selector order on ties.
    * @param dir Unit query direction.
    * @return Winning face and its projection. */
-  HS_HOT_ITCM_MEMBER solid_face_detail::NearestFace
+  HS_HOT_FLASH_MEMBER solid_face_detail::NearestFace
   select_face(const math::Vector &dir) const {
     if (uses_face_cells()) {
       const auto p = math::project_cube_face(dir);

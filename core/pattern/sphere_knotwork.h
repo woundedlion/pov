@@ -1970,7 +1970,7 @@ struct SphereKnotwork {
 
 private:
   template <typename Material>
-  HS_HOT_ITCM_MEMBER static Sample
+  HS_HOT_FLASH_MEMBER static Sample
   sample_impl(const Coordinate &coordinate, const Prepared &prepared,
               const Metrics *fragments, const Material &material) {
     using namespace knotwork_detail;
@@ -2234,7 +2234,7 @@ private:
     };
     // The single, paired and layered paths share this shader on the device.
     const auto strand_value = [&](int i, StrandProfile profile, float hole)
-                                  HS_HOT_ITCM_MEMBER -> float {
+                                  HS_HOT_FLASH_MEMBER -> float {
       // A fragment transfer can replace the field without reading its shading.
       const auto field = [&]() HS_HOT_INLINE {
         const float scale_i = profile.scale;
@@ -2359,7 +2359,7 @@ private:
       return ribbon::compose(top_val, top_a, bot_val, bot_a, dz, trans);
     }
 
-    const auto layered = [&]() HS_HOT_ITCM_MEMBER -> Sample {
+    const auto layered = [&]() HS_HOT_FLASH_MEMBER -> Sample {
       StrandProfile profiles[MAX_NEAR];
       float raw_alpha[MAX_NEAR];
       float raw_val[MAX_NEAR];
@@ -2401,7 +2401,7 @@ private:
       }
 
       const auto pair_transmission = [&](int i, int j)
-                                         HS_HOT_ITCM_MEMBER -> float {
+                                         HS_HOT_FLASH_MEMBER -> float {
         if (!pairs_cross(i, j))
           return 1.0f;
         const float strength =
