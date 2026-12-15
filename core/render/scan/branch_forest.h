@@ -476,20 +476,8 @@ struct BranchForest {
     const auto prepare_polyline = [](SDF::Polyline<MAX_LINES> &poly,
                                      const SDF::PolylineMember *slice,
                                      uint8_t count) HS_HOT_INLINE {
-      const auto &line = slice->line;
-      if (count != 1u || slice->weight <= 0.0f || line.len > math::PI_F ||
-          line.cap.radius >= 0.5f * math::PI_F) {
+      if (count != 1u || !poly.bind_single(slice))
         poly.finalize(slice, count);
-        return;
-      }
-
-      poly.members = slice;
-      poly.count = 1u;
-      poly.group_axis = line.mid;
-      poly.group_cap = line.cap;
-      poly.phi_min = line.cap.phi_min;
-      poly.phi_max = line.cap.phi_max;
-      poly.has_bounding_cap = true;
     };
 
     auto run_raster = [&](const SDF::Polyline<MAX_LINES> &shape,

@@ -905,6 +905,25 @@ template <size_t MAX_LINES> struct Polyline {
   float phi_max = 0.0f;                      ///< Group maximum colatitude.
   bool has_bounding_cap = false; ///< True when <pi/2 cap bounds group.
 
+  /** @brief Binds a single positive-weight short arc with a hemisphere-strict cap.
+   * @param member Member in scratch or persistent storage.
+   * @return True if the member was bound. */
+  HS_HOT_INLINE bool bind_single(const PolylineMember *member) {
+    const Line &line = member->line;
+    if (member->weight <= 0.0f || line.len > math::PI_F ||
+        line.cap.radius >= 0.5f * math::PI_F)
+      return false;
+
+    members = member;
+    count = 1u;
+    group_axis = line.mid;
+    group_cap = line.cap;
+    phi_min = line.cap.phi_min;
+    phi_max = line.cap.phi_max;
+    has_bounding_cap = true;
+    return true;
+  }
+
   /** @brief Binds a member array and computes enclosing vertical/cap bounds.
    * @param mems Pointer to @p n members in scratch or persistent storage.
    * @param n Number of members in [0, MAX_LINES].
