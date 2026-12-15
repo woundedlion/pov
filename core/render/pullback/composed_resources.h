@@ -352,9 +352,9 @@ template <typename Family> struct ClockState<Family, ResourceKind::MODULATION> {
 };
 /** @brief Spatial source storage of an authored layer.
  * @tparam Resource Keyed resource.
- * @tparam Spatial Whether the layer samples a spatial source. */
+ * @tparam Enabled Whether this resource modulates color. */
 template <typename Resource,
-          bool Spatial = Resource::KIND == ResourceKind::MODULATION>
+          bool Enabled = Resource::KIND == ResourceKind::MODULATION>
 struct ResourceModulation {};
 /** @brief Modulation resource storage.
  * @tparam Resource Authored modulation resource. */

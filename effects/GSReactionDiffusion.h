@@ -1603,10 +1603,10 @@ private:
       render_slabs(canvas);
       return;
     }
-    float mean_db = 0.0f;
     if (transition.reseed_pending()) {
       finish_reseed();
     } else {
+      float mean_db;
       {
         // Q16 quantization occurs once per frame.
         HS_PROFILE(grd_simulate);
@@ -1625,8 +1625,7 @@ private:
         for (int step = 0; step < STEPS_PER_FRAME; ++step) {
           step_physics_inplace(cur_a, cur_b, pending_a, pending_b);
         }
-        const float mean_db_value = store_fields(cur_a, cur_b, state.B);
-        mean_db = mean_db_value;
+        mean_db = store_fields(cur_a, cur_b, state.B);
       }
       advance_transition(mean_db);
       if (transition.reseed_pending())

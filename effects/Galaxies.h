@@ -195,12 +195,12 @@ private:
           galaxy.phase += 2.0f * math::PI_F;
         galaxy.emission_credit += hs::clamp(
             params.emission_rate, MIN_EMISSION_RATE, MAX_EMISSION_RATE);
-        const int ACTIVE = particle_system.active();
-        const int LEFT = NUM_GALAXIES - i;
-        const int LIMIT = ACTIVE + (NUM_PARTICLES - ACTIVE + LEFT - 1) / LEFT;
+        const int active = particle_system.active();
+        const int left = NUM_GALAXIES - i;
+        const int limit = active + (NUM_PARTICLES - active + left - 1) / left;
         while (galaxy.emission_credit >= 1.0f) {
           galaxy.emission_credit -= 1.0f;
-          emit(galaxy, i, LIMIT);
+          emit(galaxy, i, limit);
         }
       });
     }

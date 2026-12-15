@@ -591,30 +591,29 @@ inline void test_gate_trail_column_cull_honors_unbounded_edge() {
   constexpr int TW = 288, TH = 144;
   Pipeline<TW, TH, Filter::Screen::AntiAlias<TW, TH>> pipeline{
       Filter::Screen::AntiAlias<TW, TH>()};
-  const math::Vector A_VALUE(-0.616987944f, -0.142148912f, 0.774028182f);
-  const math::Vector B_VALUE(-0.623163402f, 0.021294117f, 0.78180176f);
+  const math::Vector START(-0.616987944f, -0.142148912f, 0.774028182f);
+  const math::Vector END(-0.623163402f, 0.021294117f, 0.78180176f);
 
-  HS_EXPECT_FALSE(
-      Plot::make_geodesic_edge_span(A_VALUE, B_VALUE).azimuth_bounded);
+  HS_EXPECT_FALSE(Plot::make_geodesic_edge_span(START, END).azimuth_bounded);
   size_t excluding_bands = 0;
   ScratchScope sc(plot_arena());
   Fragments trail;
-  const math::Vector ENDS[] = {A_VALUE, B_VALUE};
+  const math::Vector ENDS[] = {START, END};
   bind_trail(trail, ENDS);
 
   for (int x0 = 0; x0 < TW; x0 += 24) {
     const ClipRegion cr{0, TH, x0, std::min(x0 + 96, TW), 1, TW, TH};
     const auto xc = cr.x_clip();
 
-    const auto a_value = math::vector_to_pixel<TW, TH>(A_VALUE);
-    const auto b_value = math::vector_to_pixel<TW, TH>(B_VALUE);
-    excluding_bands += !cr.contains_x(static_cast<int>(a_value.x)) &&
-                       !cr.contains_x(static_cast<int>(b_value.x));
+    const auto start_px = math::vector_to_pixel<TW, TH>(START);
+    const auto end_px = math::vector_to_pixel<TW, TH>(END);
+    excluding_bands += !cr.contains_x(static_cast<int>(start_px.x)) &&
+                       !cr.contains_x(static_cast<int>(end_px.x));
     uint8_t bits[2];
     const bool any =
         Plot::gate_trail_edges<TW, TH>(pipeline, cr, xc, trail, bits);
-    const bool want = Plot::edge_visible_in_clip<TW, TH>(
-        pipeline, cr, xc, A_VALUE, B_VALUE, nullptr);
+    const bool want = Plot::edge_visible_in_clip<TW, TH>(pipeline, cr, xc,
+                                                         START, END, nullptr);
     HS_EXPECT_EQ(any, want);
     HS_EXPECT_EQ(bits[0] != 0, want);
   }
