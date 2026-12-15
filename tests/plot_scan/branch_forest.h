@@ -230,7 +230,7 @@ inline void test_branch_forest_frame_time_piece_split_parity() {
   HS_EXPECT_EQ(whole, split);
 }
 
-/** @brief Piece splits preserve the forest plot count, and an isolated single-node chain plots once. */
+/** @brief Piece splits preserve plot counts and shared pivots and isolated roots plot once. */
 inline void test_branch_forest_every_visible_node_plotted_once() {
   constexpr int W = 144, H = 72;
   const ScopedTemporalSampling sampling(false);
@@ -283,6 +283,47 @@ inline void test_branch_forest_every_visible_node_plotted_once() {
   record_tree(true, split_rec);
   HS_EXPECT_GT(whole_rec.total_plots, 4);
   HS_EXPECT_EQ(whole_rec.total_plots, split_rec.total_plots);
+
+  p.subdivisions = 1u;
+  p.span_arc = 0.09f;
+  p.jaggedness = 0.0f;
+  p.interval_jitter = 0.0f;
+  p.fork_ttl = 1.0f;
+  p.fork_scale = 1.05f;
+  p.speed_scale = 0.82f;
+  forest->regrow(p);
+  const auto *block = forest->first_block();
+  HS_EXPECT_TRUE(block != nullptr);
+  bool owned_fork = false;
+  if (block) {
+    for (uint8_t r = 1u; r < block->run_count; ++r) {
+      const auto &fork = forest->run_header(*block, r);
+      if (fork.is_continuation() || !fork.owns_first() || fork.is_dead() ||
+          fork.parent_run < block->retired_count ||
+          fork.parent_run >= block->run_count)
+        continue;
+      const auto &parent = forest->run_header(*block, fork.parent_run);
+      if (parent.is_dead() || fork.parent_node >= parent.node_count)
+        continue;
+      owned_fork = true;
+      uint32_t birth = 0u;
+      const auto pivot = forest->read_plot_node(*block, r, 0u, birth).pos();
+      StubEffect effect(W, H);
+      Canvas canvas(effect);
+      HitRec rec;
+      int hits = 0;
+      auto shade = [&](const math::Vector &pos, Fragment &f) {
+        if (math::dot(pos - pivot, pos - pivot) < 1e-10f)
+          ++hits;
+        f.color = Color4(Pixel(65535, 65535, 65535), 0.5f);
+      };
+      Plot::BranchForest::draw_frame_time<W, H, 64, false>(
+          *forest, rec, canvas, [](const Plot::BranchChainMeta &) {}, shade,
+          birth);
+      HS_EXPECT_EQ(hits, 1);
+    }
+  }
+  HS_EXPECT_TRUE(owned_fork);
 
   // Isolated 1-node chain: single root at its exact birth tick plots once.
   auto single_p = branch_forest_detail::make_test_params(

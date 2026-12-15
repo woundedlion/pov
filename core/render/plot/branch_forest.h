@@ -682,7 +682,9 @@ private:
     out.life_q8 = std::max<uint32_t>(1u, forest.run_life_q8(b, out.generation));
 
     bool parent_drawn = false;
-    if (!head_rh.owns_first()) {
+    const bool shared = !head_rh.owns_first();
+    if (shared || (head_r > 0u && !head_rh.is_continuation() &&
+                   head_rh.parent_run >= b.retired_count)) {
       if (head_rh.parent_run >= b.dropped_count &&
           head_rh.parent_run < b.run_count) {
         const Animation::BranchRunHeader &prh =
@@ -691,8 +693,10 @@ private:
           uint32_t p_birth = 0u;
           const Animation::BranchPlotNode ppn = forest.read_plot_node(
               b, head_rh.parent_run, head_rh.parent_node, p_birth);
-          out.prepended_parent = {ppn.pos(), p_birth, ppn.noise_unit()};
-          out.has_prepended_parent = true;
+          if (shared) {
+            out.prepended_parent = {ppn.pos(), p_birth, ppn.noise_unit()};
+            out.has_prepended_parent = true;
+          }
           const uint32_t p_life = forest.run_life_q8(b, prh.generation());
           parent_drawn =
               (head_rh.parent_run >= b.retired_count) &&
