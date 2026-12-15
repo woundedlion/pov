@@ -1620,16 +1620,6 @@ private:
       const float level_scale =
           params.noise_scale *
           powf(params.lacunarity, static_cast<float>(level) * 0.32f);
-      const float jit = (branch_seeded_unit(span_seed, 1u) * 2.0f - 1.0f) *
-                        params.interval_jitter * 0.22f;
-      const float u_mid =
-          hs::clamp(0.5f +
-                        (params.midpoint_mode == BranchMidpointMode::KOCH
-                             ? 0.0f
-                             : params.midpoint_bias) +
-                        jit,
-                    0.2f, 0.8f);
-
       auto displaced_point_at = [&](float frac, int8_t sign_rule, uint32_t salt,
                                     float &out_delta,
                                     float &out_local_mag) HS_FLASH_MEMBER {
@@ -1740,6 +1730,10 @@ private:
         continue;
       }
 
+      const float jit = (branch_seeded_unit(span_seed, 1u) * 2.0f - 1.0f) *
+                        params.interval_jitter * 0.22f;
+      const float u_mid =
+          hs::clamp(0.5f + params.midpoint_bias + jit, 0.2f, 0.8f);
       float delta = 0.0f, mag = 0.0f;
       const math::Vector mid =
           displaced_point_at(u_mid, chirality, 2u, delta, mag);
