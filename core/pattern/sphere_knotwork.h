@@ -666,7 +666,7 @@ inline HS_FLASH_MEMBER void build_sector_grid(PrecomputedGrid &grid,
                                               float shadow_angle,
                                               float h_over_edge) {
   // Include cells reached only by the bow of a projected cubic.
-  shadow_angle = asinf(fminf(1.0f, sinf(shadow_angle) + weave.bend_margin));
+  shadow_angle = asinf(fminf(1.0f, sinf(shadow_angle) + weave.bend_margin()));
   grid.grid_valid = false;
   ::new (&grid.coarse) PrecomputedGrid::Coarse;
   grid.side = 8;
@@ -1745,7 +1745,7 @@ struct SphereKnotwork {
     const float r_poly = polygon.vertices[0].x;
     const float theta_max = atan2f(r_poly, h_over_edge);
     const float total_angle =
-        theta_max + asinf(fminf(1.0f, shadow_limit + weave.bend_margin));
+        theta_max + asinf(fminf(1.0f, shadow_limit + weave.bend_margin()));
     const float cull_margin_2d =
         total_angle < 1.50f ? h_over_edge * tanf(total_angle) - r_poly : 1.0e6f;
     for (int s = 0; s < sides; ++s) {

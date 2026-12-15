@@ -495,10 +495,11 @@ struct RibbonPolyline {
       points{};         ///< Polyline vertices.
   uint8_t segments = 0; ///< Active segment count; zero marks an unused line.
   uint16_t corners = 0; ///< Protected interior turns, by vertex index.
-  float min_x = 0.0f;   ///< Minimum vertex x.
-  float max_x = 0.0f;   ///< Maximum vertex x.
-  float min_y = 0.0f;   ///< Minimum vertex y.
-  float max_y = 0.0f;   ///< Maximum vertex y.
+  // Store exact extrema by index to leave the cache space for cubic slopes.
+  uint8_t min_x = 0; ///< Leftmost point.
+  uint8_t max_x = 0; ///< Rightmost point.
+  uint8_t min_y = 0; ///< Lowest point.
+  uint8_t max_y = 0; ///< Highest point.
 
   /** @param i Interior vertex index.
    * @param step Chords on each side of the vertex.
@@ -528,17 +529,16 @@ struct RibbonPolyline {
 
   /** @brief Recomputes axis-aligned bounds from active vertices. */
   HS_HOT_INLINE void compute_bounds() {
-    min_x = max_x = points[0].x;
-    min_y = max_y = points[0].y;
-    for (int i = 1; i <= segments; ++i) {
-      if (points[i].x < min_x)
-        min_x = points[i].x;
-      if (points[i].x > max_x)
-        max_x = points[i].x;
-      if (points[i].y < min_y)
-        min_y = points[i].y;
-      if (points[i].y > max_y)
-        max_y = points[i].y;
+    min_x = max_x = min_y = max_y = 0;
+    for (uint8_t i = 1; i <= segments; ++i) {
+      if (points[i].x < points[min_x].x)
+        min_x = i;
+      if (points[i].x > points[max_x].x)
+        max_x = i;
+      if (points[i].y < points[min_y].y)
+        min_y = i;
+      if (points[i].y > points[max_y].y)
+        max_y = i;
     }
   }
 
@@ -546,8 +546,8 @@ struct RibbonPolyline {
    * @param margin Maximum relevant distance.
    * @return Whether the query misses the expanded polyline bounds. */
   HS_HOT_INLINE bool outside(FacePoint2D q, float margin) const {
-    return q.x < min_x - margin || q.x > max_x + margin ||
-           q.y < min_y - margin || q.y > max_y + margin;
+    return q.x < points[min_x].x - margin || q.x > points[max_x].x + margin ||
+           q.y < points[min_y].y - margin || q.y > points[max_y].y + margin;
   }
 };
 
@@ -1014,7 +1014,13 @@ struct ArcHit {
 /** @brief Signed half-turn tangents in units of 1/254. Both ports and
  * protected corners use the one-sided chord directions. */
 struct RibbonBends {
-  std::array<int8_t, MAX_STRAND_SEGMENTS + 1> slopes{}; ///< Vertex slopes.
+  std::array<int8_t, MAX_STRAND_SEGMENTS - 1> slopes{}; ///< Interior slopes.
+
+  /** @param i Vertex index.
+   * @return Quantized slope, with implicit zeros at both ports. */
+  HS_HOT_INLINE int8_t slope(int i) const {
+    return i == 0 || i == MAX_STRAND_SEGMENTS ? 0 : slopes[i - 1];
+  }
 
   /** @param line Final relaxed strand.
    * @param depth Face height in edge units.
@@ -1035,11 +1041,12 @@ struct RibbonBends {
       if (!(line.corners & (1u << i)) && cosine >= 0.6f) {
         const float sine = math::dot(math::cross(incoming, outgoing), b);
         const float slope = sine / (1.0f + cosine);
-        slopes[i] = static_cast<int8_t>(lroundf(254.0f * slope));
+        slopes[i - 1] = static_cast<int8_t>(lroundf(254.0f * slope));
         // ta*tb/(ta+tb) <= (ta+tb)/4 <= chord length / 4.
         const float chord = fmaxf((b - a).length(), (c - b).length());
-        margin = fmaxf(margin, chord * fabsf(static_cast<float>(slopes[i])) *
-                                   (0.25f / 254.0f));
+        margin =
+            fmaxf(margin, chord * fabsf(static_cast<float>(slopes[i - 1])) *
+                              (0.25f / 254.0f));
       }
       incoming = outgoing;
       a = b;
@@ -1064,15 +1071,14 @@ struct RibbonBends {
       return dn * dn + cap * cap;
     }
     const float t = ta / (ta + tb);
-    const float m0 = static_cast<float>(slopes[i]) * (1.0f / 254.0f);
-    const float m1 = static_cast<float>(slopes[i + 1]) * (1.0f / 254.0f);
-    // Ease in from a port with zero curvature so neighboring faces
+    // The port spans ease in with zero curvature so neighboring faces
     // with different motifs meet along their shared tangent.
-    const float m = i == 0 ? t * t * m1
+    const float u = 1.0f - t;
+    const float m = i == 0 ? t * t * slopes.front()
                     : i == MAX_STRAND_SEGMENTS - 1
-                        ? (1.0f - t) * (1.0f - t) * m0
-                        : m0 + t * (m1 - m0);
-    const float d = dn + t * tb * m;
+                        ? u * u * slopes.back()
+                        : u * slopes[i - 1] + t * slopes[i];
+    const float d = dn + t * tb * (m * (1.0f / 254.0f));
     return d * d;
   }
 
@@ -1349,7 +1355,12 @@ struct FaceWeave {
   std::array<RibbonPolyline, MAX_BANDS>
       canonical{}; ///< Warped centerlines for edge zero.
   std::array<RibbonBends, MAX_BANDS> bends{}; ///< Projected cubic slopes.
-  float bend_margin = 0.0f; ///< Maximum sine displacement from a reference arc.
+  uint16_t bend_extent = 0; ///< Sine displacement rounded outward in Q16.
+
+  /** @return Conservative extra reach for the strand search. */
+  HS_HOT_INLINE float bend_margin() const {
+    return static_cast<float>(bend_extent) * (1.0f / 65536.0f);
+  }
   std::array<std::array<int8_t, Z_LUT_SAMPLES>, MAX_BANDS>
       z_lut{}; ///< Quantized ribbon height in [-127, 127].
   std::array<std::array<int8_t, RING_Z_SAMPLES>, 2>
@@ -1386,10 +1397,11 @@ struct FaceWeave {
   HS_FLASH_MEMBER void reset() {
     shape = {};
     relax_radius = 0.0f;
+    bend_extent = 0;
     for (auto &line : canonical) {
       line.segments = 0;
       line.corners = 0;
-      line.min_x = line.max_x = line.min_y = line.max_y = 0.0f;
+      line.min_x = line.max_x = line.min_y = line.max_y = 0;
     }
     for (auto &row : z_lut)
       row.fill(0);
@@ -1446,7 +1458,7 @@ struct FaceWeave {
     for (auto &line : lines) {
       line.segments = 0;
       line.corners = 0;
-      line.min_x = line.max_x = line.min_y = line.max_y = 0.0f;
+      line.min_x = line.max_x = line.min_y = line.max_y = 0;
     }
     for (int b = 0; b < shape.bands; ++b) {
       const auto &src = canonical[b];
@@ -1996,10 +2008,11 @@ struct FaceWeave {
     auto *lines = scratch_arena_a.allocate_n<Lines>(1);
     fill_centerlines(polygon, *lines);
     const auto finish_centers = [&] {
-      bend_margin = 0.0f;
+      float bend_margin = 0.0f;
       for (int b = 0; b < shape.bands; ++b)
         bend_margin =
             fmaxf(bend_margin, bends[b].prepare(canonical[b], shape.depth));
+      bend_extent = static_cast<uint16_t>(ceilf(bend_margin * 65536.0f));
       center_scale = polygon.inradius;
       while (!bake_z_from_lines(*lines)) {
         center_scale *= 0.961f;

@@ -1223,7 +1223,7 @@ inline void test_shader_chain_knotwork_port_coverage() {
       for (int i = 1; i < line.segments; ++i) {
         if (b == 0 && i == 5) {
           HS_EXPECT_GT(turn_at(face, line, i), 150.0f);
-          HS_EXPECT_TRUE(weave.bends[b].slopes[i] == 0);
+          HS_EXPECT_TRUE(weave.bends[b].slope(i) == 0);
         } else {
           HS_EXPECT_LT(turn_at(face, line, i), 32.0f);
         }
@@ -1239,7 +1239,7 @@ inline void test_shader_chain_knotwork_port_coverage() {
         const auto a = lift(i), z = lift(i + 1);
         const auto arc = math::make_spherical_arc(a, z);
         const float bow =
-            static_cast<float>(bends.slopes[i] + bends.slopes[i + 1]) *
+            static_cast<float>(bends.slope(i) + bends.slope(i + 1)) *
             ((i == 0 || i == line.segments - 1 ? 0.0625f : 0.125f) / 254.0f);
         const auto point =
             ((a + z) * 0.5f - math::cross(a, z) * bow).normalized();
@@ -1265,8 +1265,7 @@ inline void test_shader_chain_knotwork_port_coverage() {
     const auto &line = lobed.weaves[lobed.face_weave[0]]->canonical[0];
     for (int i : {3, line.segments - 3}) {
       HS_EXPECT_GT(turn_at(face, line, i), 55.0f);
-      HS_EXPECT_TRUE(lobed.weaves[lobed.face_weave[0]]->bends[0].slopes[i] ==
-                     0);
+      HS_EXPECT_TRUE(lobed.weaves[lobed.face_weave[0]]->bends[0].slope(i) == 0);
       HS_EXPECT_LT(turn_at(face, line, i), 85.0f);
     }
     for (int i : {1, line.segments - 1})
@@ -2265,7 +2264,7 @@ inline void test_shader_chain_knotwork_strand_half_width() {
             const auto boundary =
                 mid * cosf(offset) + normal * sinf(sign * offset);
             float nearest_sq = 4.0f;
-            const auto &slopes = fw.bends[0].slopes;
+            const auto &bends = fw.bends[0];
             for (int i = 0; i < line.segments; ++i) {
               const auto start =
                   knotwork_face_ray(face, line.points[i]).value();
@@ -2274,11 +2273,12 @@ inline void test_shader_chain_knotwork_strand_half_width() {
               for (int j = 0; j <= 64; ++j) {
                 const float t = static_cast<float>(j) / 64.0f;
                 const float u = 1.0f - t;
-                const float bow = u * t * (u * slopes[i] + t * slopes[i + 1]) /
-                                  254.0f *
-                                  (i == 0                   ? t
-                                   : i == line.segments - 1 ? u
-                                                            : 1.0f);
+                const float bow =
+                    u * t * (u * bends.slope(i) + t * bends.slope(i + 1)) /
+                    254.0f *
+                    (i == 0                   ? t
+                     : i == line.segments - 1 ? u
+                                              : 1.0f);
                 const auto point =
                     (start * u + end * t - math::cross(start, end) * bow)
                         .normalized();
