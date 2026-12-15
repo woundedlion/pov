@@ -373,7 +373,8 @@ inline void test_branch_forest_growing_length_increases_with_time() {
   HS_EXPECT_GT(c2, c0);
 }
 
-/** @brief Zero-spin column-time matches frame-time within one AA step. */
+/** @brief Zero-spin column-time matches frame-time within a quarter of full
+ * scale per channel except at up to four pixels. */
 inline void test_branch_forest_column_time_zero_spin_matches_frame_time() {
   constexpr int W = 96, H = 48;
   ScratchScope persist_scope(persistent_arena);
@@ -422,7 +423,7 @@ inline void test_branch_forest_column_time_zero_spin_matches_frame_time() {
     ct.assign(canvas.data(), canvas.data() + W * H);
   }
 
-  // Fixed pre-run bound: at most 1 AA step / pixel for steady edges.
+  // Quarter of full scale per channel.
   constexpr int MAX_CHANNEL_DIFF = 16384;
   int exceeded = 0;
   for (size_t i = 0; i < ft.size(); ++i) {

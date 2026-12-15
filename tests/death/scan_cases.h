@@ -915,7 +915,7 @@ struct DeathTraceSphere {
 
 /** @brief Submits a sphere to scan-volume argument validation.
  * @param center World-space bounds center.
- * @param aa Positive antialias width.
+ * @param aa Antialias width.
  * @param sphere Shape and local ray mapping. */
 inline void draw_death_volume(const math::Vector &center, float aa,
                               const DeathTraceSphere &sphere = {}) {

@@ -654,13 +654,13 @@ private:
                2.0f * (to0.y + to1.y - 2.0f * to_mid.y)}};
     }
 
-    /** @brief Smallest endpoint column over the frame captures.
+    /** @brief Smallest endpoint column at frame start and end.
      *  @return Unwrapped column. */
     HS_HOT_INLINE float low() const {
       return fminf(fminf(from0.x, to0.x), fminf(from1.x, to1.x));
     }
 
-    /** @brief Largest endpoint column over the frame captures.
+    /** @brief Largest endpoint column at frame start and end.
      *  @return Unwrapped column. */
     HS_HOT_INLINE float high() const {
       return fmaxf(fmaxf(from0.x, to0.x), fmaxf(from1.x, to1.x));

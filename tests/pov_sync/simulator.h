@@ -383,14 +383,14 @@ private:
             .tick = [&] { return a = b.board.tick(now, sp); },
             .wire_gen =
                 [&] {
-                  // Foreground model (build pickup at a flip, commit/join swaps).
+                  // Foreground picks up a build at a flip and publishes it.
                   const uint32_t bw = b.board.build_word();
                   const uint32_t gen = SyncBoard::build_gen_of(bw);
                   const bool pickup = gen == b.pending_pickup && a.flip;
                   b.pending_pickup = gen;
                   if (gen != b.seen_gen && pickup) {
                     b.seen_gen = gen;
-                    // Release + delete the outgoing instance.
+                    // Request release of the outgoing instance.
                     b.handoff.request_release();
                     b.handoff.clear_pending();
                     b.pending_index = SyncBoard::build_index_of(bw);

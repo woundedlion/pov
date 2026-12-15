@@ -24,8 +24,8 @@
 
 /**
  * @file face.h
- * @brief SDF::Face, the mesh-face leaf, and the congruence-class distance LUT
- * its probes are served from.
+ * @brief Prepared mesh-face geometry, scratch storage and the generation-checked
+ * SDF::Face handle.
  */
 
 namespace hs_test {

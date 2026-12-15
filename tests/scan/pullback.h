@@ -1489,7 +1489,7 @@ inline void test_volume_mobius_reaches_widened_halo() {
   HS_EXPECT_GT(halo_pixels, 0);
 }
 
-/** @brief Eight moving rings fit alongside a column-time Mobius chain. */
+/** @brief A full moving ring group fits alongside a column-time Mobius chain. */
 inline void test_moving_ring_group_fits_through_orient_and_mobius() {
   constexpr int W = 288, H = 144, N = Scan::RingGroup::MAX_RINGS;
   const ScopedTemporalSampling column_time(true);

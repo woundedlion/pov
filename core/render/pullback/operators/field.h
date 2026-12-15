@@ -126,7 +126,7 @@ struct TransferFragmentCoordinate : StatelessModel {
   /** @brief Evaluates one visible hit.
    * @param fragment Producer registers.
    * @param prepared Register controls.
-   * @return Wrapped palette coordinate. */
+   * @return Palette coordinate in [0, 1]. Band reads wrap to [0, 1). */
   static float apply(float, const Fragment &fragment,
                      const Prepared &prepared) {
     return Transfer::fragment_coordinate(fragment, prepared);

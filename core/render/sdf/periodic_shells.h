@@ -90,7 +90,7 @@ struct PreparedPeriodicShells {
  * @param cell_size World edge length of one lattice cell.
  * @param shell_radius Sphere radius in cells.
  * @param footprint Ray filter footprint.
- * @return Prepared constants; derived fields are set only when `valid`.
+ * @return Prepared constants; derived fields are meaningful only when `valid`.
  */
 inline PreparedPeriodicShells
 prepare_periodic_shells(const Raycast::PreparedCamera &camera, float cell_size,

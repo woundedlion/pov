@@ -95,7 +95,7 @@ public:
   static constexpr Segue::Preset::Snap DEPARTURE{};
   /// Snapshot schema version; changes with the `Params` layout.
   static constexpr uint32_t PARAMETER_SCHEMA_VERSION = 1;
-  /** Bookkeeping only; mirrors the sprite hand-off period. */
+  /** Sprite hand-off period summed by `cycle_frames()` for the show length. */
   static constexpr uint16_t PRESET_DWELL_FRAMES = 320;
 
   /** @brief Shared registration, validation and interpolation descriptions.

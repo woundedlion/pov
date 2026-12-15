@@ -191,8 +191,8 @@ public:
     /// Crossfade weight last drawn, or `weight` on the first draw.
     float previous_weight = 0.0f;
     /** The drawn mesh's vertices at the leg frame drawn last, index for
-     * index, or null when the leg drew no other frame before this one or
-     * moves through `leg`; the draw may overwrite them. */
+     * index. Null on the first draw, a redraw of the same frame, insufficient
+     * scratch or per-vertex motion through `leg`. The draw may overwrite them. */
     math::Vector *previous_vertices = nullptr;
     /** Leg whose drawn mesh moves vertex by vertex from the frame drawn last,
      * as vertex_at() evaluates it; null otherwise. */

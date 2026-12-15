@@ -287,7 +287,7 @@ struct Worldline {
   Interpolant kind = Interpolant::CHORD; ///< Interpolant evaluated by at().
   math::Vector start;                    ///< Position at t = 0.
   math::Vector end;                      ///< Position at t = 1.
-  math::Vector middle;  ///< Position at t = 1/2, for QUADRATIC.
+  math::Vector middle;  ///< Position at t = 1/2 for all path kinds.
   math::Vector axis;    ///< Unit circle axis, for ARC.
   math::Vector radial;  ///< Unit direction from the axis to the start, for ARC.
   math::Vector across;  ///< `axis x radial`, for ARC.

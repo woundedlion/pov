@@ -34,7 +34,8 @@ struct HueRotationLutView {
       nullptr; ///< Cells needing direct hue.
 };
 
-/** @brief Cells crossing gamut classes or the qualified RGB corner span. */
+/** @brief Cells crossing gamut classes or out-of-gamut cells exceeding the
+ * qualified RGB corner span. */
 struct HueRotationGamutMask {
   static constexpr int MAX_CHANNEL_SPAN =
       14000; ///< Qualified RGB16 corner span.

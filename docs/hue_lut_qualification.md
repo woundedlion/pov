@@ -2,9 +2,10 @@
 
 Hue modulation retains the 64-value by 16-hue grid and RGB16 channel-error
 budgets of 7000 maximum and 256 mean. Each table owns a cell mask. Cells whose
-gamut classification changes across nodes, or whose corner RGB16 span exceeds
-14000 codes, use procedural hue conversion. Temporal resources, retained
-frames and chain samples carry the matching mask with its table.
+gamut classification changes across nodes use procedural hue conversion, as do
+uniformly out-of-gamut cells whose corner RGB16 span exceeds 14000 codes.
+Temporal resources, retained frames and chain samples carry the matching mask
+with its table.
 
 Cached hue rows store RGB16 nodes and use the existing Q16 pixel interpolation
 along value, hue and time. Marked cached cells resolve the interpolated Lab

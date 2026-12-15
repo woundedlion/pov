@@ -738,8 +738,7 @@ inline void test_mindsplatter_fused_vertex_framebuffer_parity() {
 }
 
 /**
- * @brief The multiply-only hole kernel matches the generic kernel.
- * @details The IEEE host framebuffer is identical.
+ * @brief The signed-axis hole kernel matches the all-attractor loop.
  */
 inline void test_mindsplatter_hole_kernel_framebuffer_parity() {
   constexpr int W = SMALL_W;

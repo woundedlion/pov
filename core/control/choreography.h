@@ -54,10 +54,11 @@
  * - `BLEND_PARAMS`: `void(float)` applies interpolated parameters.
  * - `PRESET_HEIGHT`: `void(float)` applies the latitude scale of a Collapse.
  * - `PRESET_OPACITY`: `void(float)` applies the opacity of a Fade.
- * - `ADOPT_PARAMS`: `void(const Params &)` installs parameters.
+ * - `ADOPT_PARAMS`: `void(const Params &)` installs snap and restore targets
+ *   and handles timed transitions when `FINISH_BLEND` is unbound.
  * - `TRANSITION_ARMED`: `void(const Params &)` observes a Lerp's target.
  * - `FINISH_BLEND`: `void(const Params &)` commits the end of a Lerp or the
- *   midpoint of a Fade.
+ *   midpoint of a Fade or Collapse.
  * - `PRESET_PARAMS`: `Params(size_t)` computes a preset's parameters.
  * - `INITIAL_PARAMS`: `Params()` supplies startup parameters.
  * - `AFTER_PROFILE_PRESET`: `void()` runs after selecting a profiling preset.

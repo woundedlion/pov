@@ -202,7 +202,7 @@ Thickness 0 hides the comet.
 
 Glitch-folded stereographic grids pulled through an animated wave shear. Four presets morph the grid frequency, complexity, shear strength, and speed inside one composed pipeline.
 
-**Parameters**: Pattern Freq, Speed, Complexity, Pattern Mix, Singularity Fade, Projection Spin Speed, Projection Wander, Camera Wander, Planar Warp 1 Speed, Warp Strength, Warp Frequency, Warp Field Angle, Planar Warp Speed, Repeat Windings A, Repeat Windings B, Repeat Cells, Palette Chroma, Palette Mapping, Mapping Frequency, Mapping Phase, Phase Oscillation Depth, Phase Oscillation Speed, Opacity at Value 0, Opacity at Value 1, Modulation Amount, Pattern Scale, Pattern Speed
+**Parameters**: Pattern Freq, Speed, Complexity, Pattern Mix, Singularity Fade, Projection Spin Speed, Projection Wander, Camera Wander, Planar Warp 1 Speed, Warp Strength, Warp Frequency, Warp Field Angle, Planar Warp Speed, Repeat Windings A, Repeat Windings B, Repeat Cells, Palette Chroma, Palette Cycle Speed, Palette Mapping, Mapping Frequency, Mapping Phase, Mapping Gap, Mapping Gap Mode, Mapping Gap Profile, Phase Oscillation Depth, Phase Oscillation Speed, Opacity at Value 0, Opacity at Value 1, Modulation Amount, Pattern Scale, Pattern Speed
 
 </td></tr></table>
 
@@ -214,7 +214,7 @@ Glitch-folded stereographic grids pulled through an animated wave shear. Four pr
 
 A broad folded gnomonic grid drifting inside a fixed mirror frame and a spherical kaleidoscope. Edge-fade coverage and a generated triadic palette give the field its soft, liquid boundary.
 
-**Parameters**: Pattern Freq, Speed, Complexity, Pattern Mix, Singularity Fade, Camera Wander, Planar Warp 1 Speed, Mirror Rotation, Mirror Cell X, Mirror Cell Y, Mirror Offset X, Mirror Offset Y, Planar Warp Speed, Repeat Windings A, Repeat Windings B, Repeat Cells, Edge Width, Palette Chroma, Palette Mapping, Mapping Frequency, Mapping Phase, Phase Oscillation Depth, Phase Oscillation Speed, Opacity at Value 0, Opacity at Value 1, Modulation Amount, Pattern Scale, Pattern Speed
+**Parameters**: Pattern Freq, Speed, Complexity, Pattern Mix, Singularity Fade, Camera Wander, Planar Warp 1 Speed, Mirror Rotation, Mirror Cell X, Mirror Cell Y, Mirror Offset X, Mirror Offset Y, Planar Warp Speed, Repeat Windings A, Repeat Windings B, Repeat Cells, Edge Width, Palette Chroma, Palette Cycle Speed, Palette Mapping, Mapping Frequency, Mapping Phase, Mapping Gap, Mapping Gap Mode, Mapping Gap Profile, Phase Oscillation Depth, Phase Oscillation Speed, Opacity at Value 0, Opacity at Value 1, Modulation Amount, Pattern Scale, Pattern Speed
 
 </td></tr></table>
 
@@ -226,7 +226,7 @@ A broad folded gnomonic grid drifting inside a fixed mirror frame and a spherica
 
 A mirrored grid folded by the glitch lens and a folded gnomonic projection. Its high-contrast edge-fade material keeps the discontinuous facets legible while the grid drifts inside a fixed mirror frame.
 
-**Parameters**: Pattern Freq, Speed, Complexity, Pattern Mix, Singularity Fade, Camera Wander, Planar Warp 1 Speed, Mirror Rotation, Mirror Cell X, Mirror Cell Y, Mirror Offset X, Mirror Offset Y, Planar Warp Speed, Repeat Windings A, Repeat Windings B, Repeat Cells, Edge Width, Palette Chroma, Palette Mapping, Mapping Frequency, Mapping Phase, Phase Oscillation Depth, Phase Oscillation Speed, Opacity at Value 0, Opacity at Value 1, Modulation Amount, Pattern Scale, Pattern Speed
+**Parameters**: Pattern Freq, Speed, Complexity, Pattern Mix, Singularity Fade, Camera Wander, Planar Warp 1 Speed, Mirror Rotation, Mirror Cell X, Mirror Cell Y, Mirror Offset X, Mirror Offset Y, Planar Warp Speed, Repeat Windings A, Repeat Windings B, Repeat Cells, Edge Width, Palette Chroma, Palette Cycle Speed, Palette Mapping, Mapping Frequency, Mapping Phase, Mapping Gap, Mapping Gap Mode, Mapping Gap Profile, Phase Oscillation Depth, Phase Oscillation Speed, Opacity at Value 0, Opacity at Value 1, Modulation Amount, Pattern Scale, Pattern Speed
 
 </td></tr></table>
 
@@ -238,7 +238,7 @@ A mirrored grid folded by the glitch lens and a folded gnomonic projection. Its 
 
 A wave-sheared grid moving across a folded gnomonic dodecahedral kaleidoscope, then repeated through an inner mirror tile.
 
-**Parameters**: Pattern Freq, Speed, Complexity, Pattern Mix, Singularity Fade, Camera Wander, Planar Warp 1 Speed, Warp Strength, Warp Frequency, Warp Field Angle, Planar Warp 2 Speed, Mirror Rotation, Mirror Cell X, Mirror Cell Y, Mirror Offset X, Mirror Offset Y, Planar Warp Speed, Affine Rotation Rate, Repeat Windings A, Repeat Windings B, Repeat Cells, Palette Chroma, Palette Mapping, Mapping Frequency, Mapping Phase, Phase Oscillation Depth, Phase Oscillation Speed, Opacity at Value 0, Opacity at Value 1, Modulation Amount, Pattern Scale, Pattern Speed
+**Parameters**: Pattern Freq, Speed, Complexity, Pattern Mix, Singularity Fade, Camera Wander, Planar Warp 1 Speed, Warp Strength, Warp Frequency, Warp Field Angle, Planar Warp 2 Speed, Mirror Rotation, Mirror Cell X, Mirror Cell Y, Mirror Offset X, Mirror Offset Y, Planar Warp Speed, Affine Rotation Rate, Repeat Windings A, Repeat Windings B, Repeat Cells, Palette Chroma, Palette Cycle Speed, Palette Mapping, Mapping Frequency, Mapping Phase, Mapping Gap, Mapping Gap Mode, Mapping Gap Profile, Phase Oscillation Depth, Phase Oscillation Speed, Opacity at Value 0, Opacity at Value 1, Modulation Amount, Pattern Scale, Pattern Speed
 
 </td></tr></table>
 
@@ -250,7 +250,7 @@ A wave-sheared grid moving across a folded gnomonic dodecahedral kaleidoscope, t
 
 An affine primitive lattice rendered as soft iso contours through a folded gnomonic projection. The affine frame scrolls the lattice by whole cell windings, so its drift repeats without a visible seam.
 
-**Parameters**: Cell Scale, Cell Shape, Cell Softness, Cell Radius, Singularity Fade, Projection Spin Speed, Projection Wander, Camera Wander, Planar Warp 1 Speed, Repeat Windings A, Repeat Windings B, Repeat Cells, Iso Level, Iso Width, Palette Chroma, Palette Mapping, Mapping Frequency, Mapping Phase, Phase Oscillation Depth, Phase Oscillation Speed, Opacity at Value 0, Opacity at Value 1, Modulation Amount, Pattern Scale, Pattern Speed
+**Parameters**: Cell Scale, Cell Shape, Cell Softness, Cell Radius, Singularity Fade, Projection Spin Speed, Projection Wander, Camera Wander, Planar Warp 1 Speed, Repeat Windings A, Repeat Windings B, Repeat Cells, Iso Level, Iso Width, Palette Chroma, Palette Cycle Speed, Palette Mapping, Mapping Frequency, Mapping Phase, Mapping Gap, Mapping Gap Mode, Mapping Gap Profile, Phase Oscillation Depth, Phase Oscillation Speed, Opacity at Value 0, Opacity at Value 1, Modulation Amount, Pattern Scale, Pattern Speed
 
 </td></tr></table>
 
@@ -266,7 +266,7 @@ spread, lightness and Cup lightness curve. Displacement hue modulation precedes
 a direct-noise lightness layer; their independent controls remain in the
 authored preset.
 
-**Parameters**: camera.Wander, camera.Spin Speed, Cell Scale, Cell Shape, Cell Softness, Cell Radius, Edge Width, weight-mode, coverage-mode, Projection Spin Speed, Projection Wander, Central Meridian, Coordinate Scale, Area Correction, frame, Planar Warp 1 Speed, Affine Rotation Rate, Repeat Windings A, Repeat Windings B, Repeat Cells, Palette Chroma, Palette Mapping, Mapping Frequency, Mapping Phase, Phase Motion, Phase Oscillation Depth, Phase Oscillation Speed, Brightness Bottom, Brightness Top, Opacity at Value 0, Opacity at Value 1, Palette Mode, Palette Type, Palette Harmony, Palette Lightness Curve, Palette Name, Palette Name B, Brightness Envelope, Palette Hue, Palette Spread, Palette Lightness, Palette Lightness Range, Palette Mutation, Gradient Start R, Gradient Start G, Gradient Start B, Gradient Middle R, Gradient Middle G, Gradient Middle B, Gradient End R, Gradient End G, Gradient End B. The `modulation.*` and `modulate.*` stages each expose amount, pattern, sine, interference, grid and source controls.
+**Parameters**: camera.Wander, camera.Spin Speed, Cell Scale, Cell Shape, Cell Softness, Cell Radius, Edge Width, weight-mode, coverage-mode, Projection Spin Speed, Projection Wander, Central Meridian, Coordinate Scale, Area Correction, frame, Planar Warp 1 Speed, Affine Rotation Rate, Repeat Windings A, Repeat Windings B, Repeat Cells, Palette Chroma, Palette Cycle Speed, Palette Mapping, Mapping Frequency, Mapping Phase, Mapping Gap, Mapping Gap Mode, Mapping Gap Profile, Phase Motion, Phase Oscillation Depth, Phase Oscillation Speed, Brightness Bottom, Brightness Top, Opacity at Value 0, Opacity at Value 1, Palette Mode, Palette Type, Palette Harmony, Palette Lightness Curve, Palette Name, Palette Name B, Brightness Envelope, Palette Hue, Palette Spread, Palette Lightness, Palette Lightness Range, Palette Mutation, Gradient Start R, Gradient Start G, Gradient Start B, Gradient Middle R, Gradient Middle G, Gradient Middle B, Gradient End R, Gradient End G, Gradient End B. The `modulation.*` and `modulate.*` stages each expose amount, pattern, sine, interference, grid and source controls.
 
 </td></tr></table>
 
@@ -278,7 +278,7 @@ authored preset.
 
 An animated axial twist pulls a primitive lattice into flowing worms before the camera rotates it. A folded gnomonic projection wraps the lattice around the sphere; a maximum-chroma analogous palette uses cup mapping, and a direct directional-sine field shifts hue in the projection frame. Its single `grid-worms` preset preserves the saved shader's lens-before-camera order. GridWorms is available in the Phantasm playlist, the simulator and the effect library.
 
-**Parameters**: Cell Scale, Cell Shape, Cell Softness, Cell Radius, Singularity Fade, Projection Spin Speed, Projection Wander, Camera Wander, lens1.Twist Angle (rad), lens1.Twist Distribution, lens1.Axis Phi (rad), lens1.Axis Lambda (rad), lens1.Speed, lens1.Drift, Palette Chroma, Palette Mapping, Mapping Frequency, Mapping Phase, Phase Oscillation Depth, Phase Oscillation Speed, Opacity at Value 0, Opacity at Value 1, Modulation Amount, Pattern Frequency, Pattern Speed
+**Parameters**: Cell Scale, Cell Shape, Cell Softness, Cell Radius, Singularity Fade, Projection Spin Speed, Projection Wander, Camera Wander, lens1.Twist Angle (rad), lens1.Twist Distribution, lens1.Axis Phi (rad), lens1.Axis Lambda (rad), lens1.Speed, lens1.Drift, Palette Chroma, Palette Cycle Speed, Palette Mapping, Mapping Frequency, Mapping Phase, Mapping Gap, Mapping Gap Mode, Mapping Gap Profile, Phase Oscillation Depth, Phase Oscillation Speed, Opacity at Value 0, Opacity at Value 1, Modulation Amount, Pattern Frequency, Pattern Speed
 
 </td></tr></table>
 
@@ -290,7 +290,7 @@ An animated axial twist pulls a primitive lattice into flowing worms before the 
 
 A wandering camera turns the sphere beneath a toroidal degree-8, order-4 harmonic potential flow that warps an equirectangular grid. A cycling analogous palette uses cup mapping; displacement-driven hue precedes a baked-cube noise hue layer. Its single `grid-warp` preset plays in the Phantasm playlist.
 
-**Parameters**: Pattern Freq, Speed, Complexity, Pattern Mix, Singularity Fade, Camera Wander, Central Meridian, displace.Strength, displace.Orientation Azimuth, displace.Orientation Polar, displace.Drift, displace.integrator, `displace.term-1..4-{type,kind,l,m,amplitude,phase}`, Palette Chroma, Palette Mapping, Mapping Frequency, Mapping Phase, Phase Oscillation Depth, Phase Oscillation Speed, Opacity at Value 0, Opacity at Value 1, modulate.Modulation Amount, modulate1.Modulation Amount, modulate1.Pattern Scale, modulate1.Pattern Speed
+**Parameters**: Pattern Freq, Speed, Complexity, Pattern Mix, Singularity Fade, Camera Wander, Central Meridian, displace.Strength, displace.Orientation Azimuth, displace.Orientation Polar, displace.Drift, displace.integrator, `displace.term-1..4-{type,kind,l,m,amplitude,phase}`, Palette Chroma, Palette Cycle Speed, Palette Mapping, Mapping Frequency, Mapping Phase, Mapping Gap, Mapping Gap Mode, Mapping Gap Profile, Phase Oscillation Depth, Phase Oscillation Speed, Opacity at Value 0, Opacity at Value 1, modulate.Modulation Amount, modulate1.Modulation Amount, modulate1.Pattern Scale, modulate1.Pattern Speed
 
 </td></tr></table>
 
@@ -302,7 +302,7 @@ A wandering camera turns the sphere beneath a toroidal degree-8, order-4 harmoni
 
 A dodecahedral poloidal potential flow folds an equirectangular grid into rounded liquid windows. A cycling analogous palette uses cup mapping, and displacement-driven hue tracks the flow's path length. Its single `liquid-windows` preset plays in the Phantasm playlist.
 
-**Parameters**: Pattern Freq, Speed, Complexity, Pattern Mix, Singularity Fade, Central Meridian, displace.Strength, displace.Orientation Azimuth, displace.Orientation Polar, displace.Drift, displace.integrator, `displace.term-1..4-{type,kind,l,m,amplitude,phase}`, Palette Chroma, Palette Mapping, Mapping Frequency, Mapping Phase, Phase Oscillation Depth, Phase Oscillation Speed, Opacity at Value 0, Opacity at Value 1, modulate.Modulation Amount
+**Parameters**: Pattern Freq, Speed, Complexity, Pattern Mix, Singularity Fade, Central Meridian, displace.Strength, displace.Orientation Azimuth, displace.Orientation Polar, displace.Drift, displace.integrator, `displace.term-1..4-{type,kind,l,m,amplitude,phase}`, Palette Chroma, Palette Cycle Speed, Palette Mapping, Mapping Frequency, Mapping Phase, Mapping Gap, Mapping Gap Mode, Mapping Gap Profile, Phase Oscillation Depth, Phase Oscillation Speed, Opacity at Value 0, Opacity at Value 1, modulate.Modulation Amount
 
 </td></tr></table>
 
@@ -314,7 +314,7 @@ A dodecahedral poloidal potential flow folds an equirectangular grid into rounde
 
 A dodecahedral poloidal potential flow folds an equirectangular grid beneath the procedural embers palette. A baked-cube noise lightness lift precedes a baked-cube noise hue layer. Its single `iridescence` preset plays in the Phantasm playlist.
 
-**Parameters**: Pattern Freq, Speed, Complexity, Pattern Mix, Singularity Fade, Central Meridian, displace.Strength, displace.Orientation Azimuth, displace.Orientation Polar, displace.Drift, displace.integrator, `displace.term-1..4-{type,kind,l,m,amplitude,phase}`, Palette Chroma, Palette Mapping, Mapping Frequency, Mapping Phase, Phase Motion, Phase Oscillation Depth, Phase Oscillation Speed, Brightness Bottom, Brightness Top, Opacity at Value 0, Opacity at Value 1, Palette Mode, Palette Type, Palette Harmony, Palette Lightness Curve, Palette Name, Palette Name B, Brightness Envelope, Palette Hue, Palette Spread, Palette Lightness, Palette Lightness Range, Palette Mutation, Gradient Start R, Gradient Start G, Gradient Start B, Gradient Middle R, Gradient Middle G, Gradient Middle B, Gradient End R, Gradient End G, Gradient End B, modulate.Modulation Amount, modulate.Pattern Scale, modulate.Pattern Speed, modulate2.Modulation Amount, modulate2.Pattern Scale, modulate2.Pattern Speed
+**Parameters**: Pattern Freq, Speed, Complexity, Pattern Mix, Singularity Fade, Central Meridian, displace.Strength, displace.Orientation Azimuth, displace.Orientation Polar, displace.Drift, displace.integrator, `displace.term-1..4-{type,kind,l,m,amplitude,phase}`, Palette Chroma, Palette Cycle Speed, Palette Mapping, Mapping Frequency, Mapping Phase, Mapping Gap, Mapping Gap Mode, Mapping Gap Profile, Phase Motion, Phase Oscillation Depth, Phase Oscillation Speed, Brightness Bottom, Brightness Top, Opacity at Value 0, Opacity at Value 1, Palette Mode, Palette Type, Palette Harmony, Palette Lightness Curve, Palette Name, Palette Name B, Brightness Envelope, Palette Hue, Palette Spread, Palette Lightness, Palette Lightness Range, Palette Mutation, Gradient Start R, Gradient Start G, Gradient Start B, Gradient Middle R, Gradient Middle G, Gradient Middle B, Gradient End R, Gradient End G, Gradient End B, modulate.Modulation Amount, modulate.Pattern Scale, modulate.Pattern Speed, modulate2.Modulation Amount, modulate2.Pattern Scale, modulate2.Pattern Speed
 
 </td></tr></table>
 
@@ -326,7 +326,7 @@ A dodecahedral poloidal potential flow folds an equirectangular grid beneath the
 
 Spherical ripple bursts distort a scrolling hexagonal lattice. The first preset holds 600 frames before a 480-frame segue, fits 16 hex cells around the longitude wrap, and uses noise to drive its hue. River Stones 2 fits 30 hex cells around the longitude wrap, softens their edges, and rotates hue with the ripple displacement. Noise drives lightness and opacity in both presets.
 
-**Parameters**: Cell Scale, Cell Shape, Cell Softness, Cell Radius, Singularity Fade, Projection Spin Speed, Projection Wander, Camera Wander, Central Meridian, displace1.Ripple Duration, displace1.Ripple Strength, displace1.Ripple Decay, displace1.Ripple Thickness, displace1.Ripple Center Azimuth, displace1.Ripple Center Polar, displace1.Burst Rate, Planar Warp 1 Speed, Repeat Windings A, Repeat Windings B, Repeat Cells, path-length, Palette Chroma, Palette Mapping, Mapping Frequency, Mapping Phase, Phase Motion, Phase Oscillation Depth, Phase Oscillation Speed, Brightness Bottom, Brightness Top, Opacity at Value 0, Opacity at Value 1, Palette Mode, Palette Type, Palette Harmony, Palette Lightness Curve, Palette Name, Palette Name B, Brightness Envelope, Palette Hue, Palette Spread, Palette Lightness, Palette Lightness Range, Palette Mutation, Gradient Start R, Gradient Start G, Gradient Start B, Gradient Middle R, Gradient Middle G, Gradient Middle B, Gradient End R, Gradient End G, Gradient End B, modulate.Modulation Amount, modulate.Pattern Scale, modulate.Pattern Speed, modulate1.Modulation Amount, modulate1.Pattern Scale, modulate1.Pattern Speed, modulate2.Modulation Amount, modulate2.Pattern Scale, modulate2.Pattern Speed
+**Parameters**: Cell Scale, Cell Shape, Cell Softness, Cell Radius, Singularity Fade, Projection Spin Speed, Projection Wander, Camera Wander, Central Meridian, displace1.Ripple Duration, displace1.Ripple Strength, displace1.Ripple Decay, displace1.Ripple Thickness, displace1.Ripple Center Azimuth, displace1.Ripple Center Polar, displace1.Burst Rate, Planar Warp 1 Speed, Repeat Windings A, Repeat Windings B, Repeat Cells, path-length, Palette Chroma, Palette Cycle Speed, Palette Mapping, Mapping Frequency, Mapping Phase, Mapping Gap, Mapping Gap Mode, Mapping Gap Profile, Phase Motion, Phase Oscillation Depth, Phase Oscillation Speed, Brightness Bottom, Brightness Top, Opacity at Value 0, Opacity at Value 1, Palette Mode, Palette Type, Palette Harmony, Palette Lightness Curve, Palette Name, Palette Name B, Brightness Envelope, Palette Hue, Palette Spread, Palette Lightness, Palette Lightness Range, Palette Mutation, Gradient Start R, Gradient Start G, Gradient Start B, Gradient Middle R, Gradient Middle G, Gradient Middle B, Gradient End R, Gradient End G, Gradient End B, modulate.Modulation Amount, modulate.Pattern Scale, modulate.Pattern Speed, modulate1.Modulation Amount, modulate1.Pattern Scale, modulate1.Pattern Speed, modulate2.Modulation Amount, modulate2.Pattern Scale, modulate2.Pattern Speed
 
 </td></tr></table>
 
@@ -338,7 +338,7 @@ Spherical ripple bursts distort a scrolling hexagonal lattice. The first preset 
 
 Filigree cycles between Jade Weave and Ember Lattice. Both use a Direct Lens and Tiling Edges. Ember Lattice adds camera wander, directional lightness and hue driven by lens displacement. The presets hold for 600 frames and fade through black over 48 frames, swapping the tiled solid at zero opacity.
 
-**Parameters**: rotate.Wander, rotate.Spin Speed, Edge Thickness (deg), Softness, solid, output, displace.Surface Noise Scale, displace.Surface Noise Strength, displace.Surface Noise Speed, displace.Surface Noise Direction, displace.basis, Palette Chroma, Palette Mapping, Mapping Frequency, Mapping Phase, Phase Motion, Phase Oscillation Depth, Phase Oscillation Speed, Brightness Bottom, Brightness Top, Opacity at Value 0, Opacity at Value 1, Palette Mode, Palette Type, Palette Harmony, Palette Lightness Curve, Palette Name, Palette Name B, Brightness Envelope, Palette Hue, Palette Spread, Palette Lightness, Palette Lightness Range, Palette Mutation, Gradient Start R, Gradient Start G, Gradient Start B, Gradient Middle R, Gradient Middle G, Gradient Middle B, Gradient End R, Gradient End G, Gradient End B, and for each of modulate and modulate1: modulation-amount, modulation-enabled, modulation-source, modulation-evaluation, modulation-mechanic, and the pattern-, sine-, interference- and grid- source fields. A modulator's source fields are read-only unless its selected source and evaluation use them.
+**Parameters**: rotate.Wander, rotate.Spin Speed, Edge Thickness (deg), Softness, solid, output, displace.Surface Noise Scale, displace.Surface Noise Strength, displace.Surface Noise Speed, displace.Surface Noise Direction, displace.basis, Palette Chroma, Palette Cycle Speed, Palette Mapping, Mapping Frequency, Mapping Phase, Mapping Gap, Mapping Gap Mode, Mapping Gap Profile, Phase Motion, Phase Oscillation Depth, Phase Oscillation Speed, Brightness Bottom, Brightness Top, Opacity at Value 0, Opacity at Value 1, Palette Mode, Palette Type, Palette Harmony, Palette Lightness Curve, Palette Name, Palette Name B, Brightness Envelope, Palette Hue, Palette Spread, Palette Lightness, Palette Lightness Range, Palette Mutation, Gradient Start R, Gradient Start G, Gradient Start B, Gradient Middle R, Gradient Middle G, Gradient Middle B, Gradient End R, Gradient End G, Gradient End B, and for each of modulate and modulate1: modulation-amount, modulation-enabled, modulation-source, modulation-evaluation, modulation-mechanic, and the pattern-, sine-, interference- and grid- source fields. A modulator's source fields are read-only unless its selected source and evaluation use them.
 
 </td></tr></table>
 
@@ -350,7 +350,7 @@ Filigree cycles between Jade Weave and Ember Lattice. Both use a Direct Lens and
 
 Interwoven spherical ribbons trace Platonic and Archimedean solids. Each of the six presets collapses to the screen equator over 24 frames. The next preset expands back to the poles over the following 24 frames. Four color each loop by its strand identity: an icosahedral Gothic weave, two truncated-octahedral weaves and an oscillating icosidodecahedral Gothic weave. Dodecahedron Gothic shades each segment by its arc-length progress. Dodecahedron Baroque moves the Lavender Lake palette continuously along closed meanders.
 
-**Parameters**: rotate.Wander, rotate.Spin Speed, solid, ports, symmetry, curve, motif, profile, output, identity, Weave Crossings, Seed, Line Thickness, Line Softness, Fragment Coordinate controls (Read, Spacing, Repeats), Palette Chroma, Palette Mapping, Mapping Frequency, Mapping Phase, Phase Motion, Phase Oscillation Depth, Phase Oscillation Speed, Brightness Bottom, Brightness Top, Opacity at Value 0, Opacity at Value 1, Palette Mode, Palette Type, Palette Harmony, Palette Lightness Curve, Palette Name, Palette Name B, Brightness Envelope, Palette Hue, Palette Spread, Palette Lightness, Palette Lightness Range, Palette Mutation, Gradient Start R, Gradient Start G, Gradient Start B, Gradient Middle R, Gradient Middle G, Gradient Middle B, Gradient End R, Gradient End G, Gradient End B
+**Parameters**: rotate.Wander, rotate.Spin Speed, solid, ports, symmetry, curve, motif, profile, output, identity, small-motif, small-curve, middle-motif, middle-curve, center, vertex, material, Weave Crossings, Seed, Line Thickness, Line Softness, Ribbon Border, Fragment Coordinate controls (Read, Spacing, Repeats), Palette Chroma, Palette Cycle Speed, Palette Mapping, Mapping Frequency, Mapping Phase, Mapping Gap, Mapping Gap Mode, Mapping Gap Profile, Phase Motion, Phase Oscillation Depth, Phase Oscillation Speed, Brightness Bottom, Brightness Top, Opacity at Value 0, Opacity at Value 1, Palette Mode, Palette Type, Palette Harmony, Palette Lightness Curve, Palette Name, Palette Name B, Brightness Envelope, Palette Hue, Palette Spread, Palette Lightness, Palette Lightness Range, Palette Mutation, Gradient Start R, Gradient Start G, Gradient Start B, Gradient Middle R, Gradient Middle G, Gradient Middle B, Gradient End R, Gradient End G, Gradient End B
 
 </td></tr></table>
 
@@ -362,7 +362,7 @@ Interwoven spherical ribbons trace Platonic and Archimedean solids. Each of the 
 
 Spherical ripple bursts feed dodecahedral and tetrahedral kaleidoscopes, a folded gnomonic projection and a planar vortex over a soft primitive lattice. An analogous palette uses a bell brightness envelope, smooth-grid lightness modulation and displacement-based hue rotation. Its single `millefiori` preset carries the effect's authored configuration. Millefiori opens by default in the simulator.
 
-**Parameters**: Cell Scale, Cell Shape, Cell Softness, Cell Radius, Singularity Fade, Projection Spin Speed, Projection Wander, Camera Wander, displace.Ripple Duration, displace.Ripple Strength, displace.Ripple Decay, displace.Ripple Thickness, displace.Ripple Center Azimuth, displace.Ripple Center Polar, displace.Burst Rate, Planar Warp 1 Speed, Vortex Center X, Vortex Center Y, Vortex Radius, Vortex Turns, Vortex Center Orbit, Palette Chroma, Palette Mapping, Mapping Frequency, Mapping Phase, Phase Oscillation Depth, Phase Oscillation Speed, Brightness Bottom, Brightness Top, Opacity at Value 0, Opacity at Value 1, field.Modulation Amount, field.Pattern Frequency, field.Pattern Speed, modulate.Modulation Amount
+**Parameters**: Cell Scale, Cell Shape, Cell Softness, Cell Radius, Singularity Fade, Projection Spin Speed, Projection Wander, Camera Wander, displace.Ripple Duration, displace.Ripple Strength, displace.Ripple Decay, displace.Ripple Thickness, displace.Ripple Center Azimuth, displace.Ripple Center Polar, displace.Burst Rate, Planar Warp 1 Speed, Vortex Center X, Vortex Center Y, Vortex Radius, Vortex Turns, Vortex Center Orbit, Palette Chroma, Palette Cycle Speed, Palette Mapping, Mapping Frequency, Mapping Phase, Mapping Gap, Mapping Gap Mode, Mapping Gap Profile, Phase Oscillation Depth, Phase Oscillation Speed, Brightness Bottom, Brightness Top, Opacity at Value 0, Opacity at Value 1, field.Modulation Amount, field.Pattern Frequency, field.Pattern Speed, modulate.Modulation Amount
 
 </td></tr></table>
 
@@ -398,7 +398,7 @@ A flight through periodic wire lattices and curved shells in 3D perspective or a
 
 A dodecahedral kaleidoscope lens folds a primitive lattice around the sphere. Curl noise displaces the folded surface before an equirectangular projection, and a generated analogous palette supplies slowly drifting colors. Its single preset comes from the saved shader-workbench document.
 
-**Parameters**: Cell Scale, Cell Shape, Cell Softness, Cell Radius, Singularity Fade, Projection Spin Speed, Projection Wander, Camera Wander, Central Meridian, Surface Noise Scale, Surface Noise Strength, Surface Noise Speed, Palette Chroma, Palette Mapping, Mapping Frequency, Mapping Phase, Phase Oscillation Depth, Phase Oscillation Speed, Opacity at Value 0, Opacity at Value 1, Modulation Amount, Pattern Scale, Pattern Speed
+**Parameters**: Cell Scale, Cell Shape, Cell Softness, Cell Radius, Singularity Fade, Projection Spin Speed, Projection Wander, Camera Wander, Central Meridian, Surface Noise Scale, Surface Noise Strength, Surface Noise Speed, Palette Chroma, Palette Cycle Speed, Palette Mapping, Mapping Frequency, Mapping Phase, Mapping Gap, Mapping Gap Mode, Mapping Gap Profile, Phase Oscillation Depth, Phase Oscillation Speed, Opacity at Value 0, Opacity at Value 1, Modulation Amount, Pattern Scale, Pattern Speed
 
 </td></tr></table>
 
@@ -410,7 +410,7 @@ A dodecahedral kaleidoscope lens folds a primitive lattice around the sphere. Cu
 
 A max-chroma analogous grid folded around the sphere and rippled by curl noise. Its cup palette mapping and slowly drifting noisy hue shift preserve the iridescent skin captured in the saved workbench preset.
 
-**Parameters**: Pattern Freq, Speed, Complexity, Pattern Mix, Projection Spin Speed, Projection Wander, Camera Wander, Central Meridian, Surface Noise Scale, Surface Noise Strength, Surface Noise Speed, Palette Chroma, Palette Mapping, Mapping Frequency, Mapping Phase, Phase Oscillation Depth, Phase Oscillation Speed, Opacity at Value 0, Opacity at Value 1, Modulation Amount, Pattern Scale, Pattern Speed
+**Parameters**: Pattern Freq, Speed, Complexity, Pattern Mix, Projection Spin Speed, Projection Wander, Camera Wander, Central Meridian, Surface Noise Scale, Surface Noise Strength, Surface Noise Speed, Palette Chroma, Palette Cycle Speed, Palette Mapping, Mapping Frequency, Mapping Phase, Mapping Gap, Mapping Gap Mode, Mapping Gap Profile, Phase Oscillation Depth, Phase Oscillation Speed, Opacity at Value 0, Opacity at Value 1, Modulation Amount, Pattern Scale, Pattern Speed
 
 </td></tr></table>
 
@@ -422,7 +422,7 @@ A max-chroma analogous grid folded around the sphere and rippled by curl noise. 
 
 An octahedral kaleidoscope lens folds a lattice into jewel-like facets. Curl noise displaces the folded sphere before an equirectangular projection, and a generated analogous palette supplies the drifting colors. Its single preset comes from a saved shader-workbench document.
 
-**Parameters**: Cell Scale, Cell Shape, Cell Softness, Cell Radius, Singularity Fade, Projection Spin Speed, Projection Wander, Camera Wander, Central Meridian, Surface Noise Scale, Surface Noise Strength, Surface Noise Speed, Palette Chroma, Palette Mapping, Mapping Frequency, Mapping Phase, Phase Oscillation Depth, Phase Oscillation Speed, Opacity at Value 0, Opacity at Value 1, Modulation Amount, Pattern Scale, Pattern Speed
+**Parameters**: Cell Scale, Cell Shape, Cell Softness, Cell Radius, Singularity Fade, Projection Spin Speed, Projection Wander, Camera Wander, Central Meridian, Surface Noise Scale, Surface Noise Strength, Surface Noise Speed, Palette Chroma, Palette Cycle Speed, Palette Mapping, Mapping Frequency, Mapping Phase, Mapping Gap, Mapping Gap Mode, Mapping Gap Profile, Phase Oscillation Depth, Phase Oscillation Speed, Opacity at Value 0, Opacity at Value 1, Modulation Amount, Pattern Scale, Pattern Speed
 
 </td></tr></table>
 
@@ -434,7 +434,7 @@ An octahedral kaleidoscope lens folds a lattice into jewel-like facets. Curl noi
 
 A glitch-folded gnomonic grid displaced by sphere-space curl noise. An analogous generated palette paints the slow lichen-like branching with shifting chromatic bands.
 
-**Parameters**: Pattern Freq, Speed, Complexity, Pattern Mix, Singularity Fade, Projection Spin Speed, Projection Wander, Camera Wander, Surface Noise Scale, Surface Noise Strength, Surface Noise Speed, Palette Chroma, Palette Mapping, Mapping Frequency, Mapping Phase, Phase Oscillation Depth, Phase Oscillation Speed, Opacity at Value 0, Opacity at Value 1, Modulation Amount, Pattern Scale, Pattern Speed
+**Parameters**: Pattern Freq, Speed, Complexity, Pattern Mix, Singularity Fade, Projection Spin Speed, Projection Wander, Camera Wander, Surface Noise Scale, Surface Noise Strength, Surface Noise Speed, Palette Chroma, Palette Cycle Speed, Palette Mapping, Mapping Frequency, Mapping Phase, Mapping Gap, Mapping Gap Mode, Mapping Gap Profile, Phase Oscillation Depth, Phase Oscillation Speed, Opacity at Value 0, Opacity at Value 1, Modulation Amount, Pattern Scale, Pattern Speed
 
 </td></tr></table>
 
@@ -446,7 +446,7 @@ A glitch-folded gnomonic grid displaced by sphere-space curl noise. An analogous
 
 A primitive lattice displaced by sphere-space curl noise, folded through a dodecahedral kaleidoscope and projected stereographically. A value cutout carves the lattice, so coverage follows the field rather than the projection alone.
 
-**Parameters**: Cell Scale, Cell Shape, Cell Softness, Cell Radius, Singularity Fade, Projection Spin Speed, Projection Wander, Camera Wander, Surface Noise Scale, Surface Noise Strength, Surface Noise Speed, displace.Ripple Duration, displace.Ripple Strength, displace.Ripple Decay, displace.Ripple Thickness, displace.Ripple Center Azimuth, displace.Ripple Center Polar, displace.Burst Rate, Cutout Threshold, Cutout Softness, Palette Chroma, Palette Mapping, Mapping Frequency, Mapping Phase, Phase Oscillation Depth, Phase Oscillation Speed, Opacity at Value 0, Opacity at Value 1, modulation.Modulation Amount, modulation.Pattern Scale, modulation.Pattern Speed, modulate.Modulation Amount
+**Parameters**: Cell Scale, Cell Shape, Cell Softness, Cell Radius, Singularity Fade, Projection Spin Speed, Projection Wander, Camera Wander, Surface Noise Scale, Surface Noise Strength, Surface Noise Speed, displace.Ripple Duration, displace.Ripple Strength, displace.Ripple Decay, displace.Ripple Thickness, displace.Ripple Center Azimuth, displace.Ripple Center Polar, displace.Burst Rate, Cutout Threshold, Cutout Softness, Palette Chroma, Palette Cycle Speed, Palette Mapping, Mapping Frequency, Mapping Phase, Mapping Gap, Mapping Gap Mode, Mapping Gap Profile, Phase Oscillation Depth, Phase Oscillation Speed, Opacity at Value 0, Opacity at Value 1, modulation.Modulation Amount, modulation.Pattern Scale, modulation.Pattern Speed, modulate.Modulation Amount
 
 </td></tr></table>
 
@@ -458,7 +458,7 @@ A primitive lattice displaced by sphere-space curl noise, folded through a dodec
 
 A rotating spiral folded through a hexagonal-prism kaleidoscope, projected stereographically, and displaced by direct surface noise whose path length drives the hue rotation.
 
-**Parameters**: Pattern Freq, Spiral Arms, Singularity Fade, Projection Spin Speed, Projection Wander, Camera Wander, Surface Noise Scale, Surface Noise Strength, Surface Noise Speed, Surface Noise Direction, Planar Warp Speed, Affine Rotation Rate, Palette Chroma, Palette Mapping, Mapping Frequency, Mapping Phase, Phase Oscillation Depth, Phase Oscillation Speed, Opacity at Value 0, Opacity at Value 1, Modulation Amount
+**Parameters**: Pattern Freq, Spiral Arms, Singularity Fade, Projection Spin Speed, Projection Wander, Camera Wander, Surface Noise Scale, Surface Noise Strength, Surface Noise Speed, Surface Noise Direction, Planar Warp Speed, Affine Rotation Rate, Palette Chroma, Palette Cycle Speed, Palette Mapping, Mapping Frequency, Mapping Phase, Mapping Gap, Mapping Gap Mode, Mapping Gap Profile, Phase Oscillation Depth, Phase Oscillation Speed, Opacity at Value 0, Opacity at Value 1, Modulation Amount
 
 </td></tr></table>
 
@@ -470,7 +470,7 @@ A rotating spiral folded through a hexagonal-prism kaleidoscope, projected stere
 
 A vector-noise grid refracted across folded gnomonic dodecahedral facets and repeated through an inner mirror tile. A cup-shaped palette envelope emphasizes the warped cell interiors.
 
-**Parameters**: Pattern Freq, Speed, Complexity, Pattern Mix, Singularity Fade, Camera Wander, Planar Warp 1 Speed, Warp Strength, Warp Scale, Warp Vector Angle, Planar Warp 2 Speed, Mirror Rotation, Mirror Cell X, Mirror Cell Y, Mirror Offset X, Mirror Offset Y, Planar Warp Speed, Affine Rotation Rate, Repeat Windings A, Repeat Windings B, Repeat Cells, Palette Chroma, Palette Mapping, Mapping Frequency, Mapping Phase, Phase Oscillation Depth, Phase Oscillation Speed, Brightness Bottom, Brightness Top, Opacity at Value 0, Opacity at Value 1, Modulation Amount, Pattern Scale, Pattern Speed
+**Parameters**: Pattern Freq, Speed, Complexity, Pattern Mix, Singularity Fade, Camera Wander, Planar Warp 1 Speed, Warp Strength, Warp Scale, Warp Vector Angle, Planar Warp 2 Speed, Mirror Rotation, Mirror Cell X, Mirror Cell Y, Mirror Offset X, Mirror Offset Y, Planar Warp Speed, Affine Rotation Rate, Repeat Windings A, Repeat Windings B, Repeat Cells, Palette Chroma, Palette Cycle Speed, Palette Mapping, Mapping Frequency, Mapping Phase, Mapping Gap, Mapping Gap Mode, Mapping Gap Profile, Phase Oscillation Depth, Phase Oscillation Speed, Brightness Bottom, Brightness Top, Opacity at Value 0, Opacity at Value 1, Modulation Amount, Pattern Scale, Pattern Speed
 
 </td></tr></table>
 
@@ -482,7 +482,7 @@ A vector-noise grid refracted across folded gnomonic dodecahedral facets and rep
 
 A generated analogous-palette grid folded through a dodecahedral kaleidoscope, then projected stereographically and repeated by an inner mirror tile. Its four presets share one composed pipeline and vary only continuous parameters.
 
-**Parameters**: Pattern Freq, Speed, Complexity, Pattern Mix, Singularity Fade, Projection Spin Speed, Projection Wander, Camera Wander, Planar Warp 2 Speed, Mirror Rotation, Mirror Cell X, Mirror Cell Y, Mirror Offset X, Mirror Offset Y, Planar Warp Speed, Affine Rotation Rate, Palette Chroma, Palette Mapping, Mapping Frequency, Mapping Phase, Phase Oscillation Depth, Phase Oscillation Speed, Opacity at Value 0, Opacity at Value 1, Modulation Amount, Pattern Scale, Pattern Speed
+**Parameters**: Pattern Freq, Speed, Complexity, Pattern Mix, Singularity Fade, Projection Spin Speed, Projection Wander, Camera Wander, Planar Warp 2 Speed, Mirror Rotation, Mirror Cell X, Mirror Cell Y, Mirror Offset X, Mirror Offset Y, Planar Warp Speed, Affine Rotation Rate, Palette Chroma, Palette Cycle Speed, Palette Mapping, Mapping Frequency, Mapping Phase, Mapping Gap, Mapping Gap Mode, Mapping Gap Profile, Phase Oscillation Depth, Phase Oscillation Speed, Opacity at Value 0, Opacity at Value 1, Modulation Amount, Pattern Scale, Pattern Speed
 
 </td></tr></table>
 
@@ -494,7 +494,7 @@ A generated analogous-palette grid folded through a dodecahedral kaleidoscope, t
 
 A mirrored twin-wave field folded through a hexagonal-prism kaleidoscope and projected stereographically, with an analogous generated palette.
 
-**Parameters**: Pattern Freq, Speed, Drift, Source Angle Speed, Singularity Fade, Projection Spin Speed, Projection Wander, Camera Wander, Planar Warp 2 Speed, Mirror Rotation, Mirror Cell X, Mirror Cell Y, Mirror Offset X, Mirror Offset Y, Palette Chroma, Palette Mapping, Mapping Frequency, Mapping Phase, Phase Oscillation Depth, Phase Oscillation Speed, Opacity at Value 0, Opacity at Value 1, Modulation Amount, Pattern Scale, Pattern Speed
+**Parameters**: Pattern Freq, Speed, Drift, Source Angle Speed, Singularity Fade, Projection Spin Speed, Projection Wander, Camera Wander, Planar Warp 2 Speed, Mirror Rotation, Mirror Cell X, Mirror Cell Y, Mirror Offset X, Mirror Offset Y, Palette Chroma, Palette Cycle Speed, Palette Mapping, Mapping Frequency, Mapping Phase, Mapping Gap, Mapping Gap Mode, Mapping Gap Profile, Phase Oscillation Depth, Phase Oscillation Speed, Opacity at Value 0, Opacity at Value 1, Modulation Amount, Pattern Scale, Pattern Speed
 
 </td></tr></table>
 
@@ -506,7 +506,7 @@ A mirrored twin-wave field folded through a hexagonal-prism kaleidoscope and pro
 
 Dodecahedrally folded grids mapped continuously around an equirectangular equator and repeated through an inner mirror tile. Three presets morph density and color mapping without changing structure. Pattern Mix stays at 1, so Complexity does not affect these presets.
 
-**Parameters**: Pattern Freq, Speed, Complexity, Pattern Mix, Singularity Fade, Projection Spin Speed, Projection Wander, Camera Wander, Central Meridian, Planar Warp 2 Speed, Mirror Rotation, Mirror Cell X, Mirror Cell Y, Mirror Offset X, Mirror Offset Y, Planar Warp Speed, Affine Rotation Rate, Palette Chroma, Palette Mapping, Mapping Frequency, Mapping Phase, Phase Oscillation Depth, Phase Oscillation Speed, Opacity at Value 0, Opacity at Value 1, Modulation Amount, Pattern Scale, Pattern Speed
+**Parameters**: Pattern Freq, Speed, Complexity, Pattern Mix, Singularity Fade, Projection Spin Speed, Projection Wander, Camera Wander, Central Meridian, Planar Warp 2 Speed, Mirror Rotation, Mirror Cell X, Mirror Cell Y, Mirror Offset X, Mirror Offset Y, Planar Warp Speed, Affine Rotation Rate, Palette Chroma, Palette Cycle Speed, Palette Mapping, Mapping Frequency, Mapping Phase, Mapping Gap, Mapping Gap Mode, Mapping Gap Profile, Phase Oscillation Depth, Phase Oscillation Speed, Opacity at Value 0, Opacity at Value 1, Modulation Amount, Pattern Scale, Pattern Speed
 
 </td></tr></table>
 
@@ -518,7 +518,7 @@ Dodecahedrally folded grids mapped continuously around an equirectangular equato
 
 A high-contrast mirrored stereographic grid folded by the glitch lens. Hue follows total mirror displacement, producing the concentric color structure around the moving field.
 
-**Parameters**: Pattern Freq, Speed, Complexity, Pattern Mix, Singularity Fade, Camera Wander, Planar Warp 1 Speed, Mirror Rotation, Mirror Cell X, Mirror Cell Y, Mirror Offset X, Mirror Offset Y, Planar Warp Speed, Repeat Windings A, Repeat Windings B, Repeat Cells, Edge Width, Palette Chroma, Palette Mapping, Mapping Frequency, Mapping Phase, Phase Oscillation Depth, Phase Oscillation Speed, Opacity at Value 0, Opacity at Value 1, Modulation Amount
+**Parameters**: Pattern Freq, Speed, Complexity, Pattern Mix, Singularity Fade, Camera Wander, Planar Warp 1 Speed, Mirror Rotation, Mirror Cell X, Mirror Cell Y, Mirror Offset X, Mirror Offset Y, Planar Warp Speed, Repeat Windings A, Repeat Windings B, Repeat Cells, Edge Width, Palette Chroma, Palette Cycle Speed, Palette Mapping, Mapping Frequency, Mapping Phase, Mapping Gap, Mapping Gap Mode, Mapping Gap Profile, Phase Oscillation Depth, Phase Oscillation Speed, Opacity at Value 0, Opacity at Value 1, Modulation Amount
 
 </td></tr></table>
 
@@ -530,7 +530,7 @@ A high-contrast mirrored stereographic grid folded by the glitch lens. Hue follo
 
 A stereographic twin-wave field folded through an inner mirror tile and a live Möbius lens. The lens follows a continuous 160-frame circular warp cycle while a complementary palette tracks displacement through the fold. Its two presets share the same fixed graph.
 
-**Parameters**: Pattern Freq, Speed, Drift, Source Angle Speed, Singularity Fade, Projection Spin Speed, Projection Wander, Camera Wander, Planar Warp 2 Speed, Mirror Rotation, Mirror Cell X, Mirror Cell Y, Mirror Offset X, Mirror Offset Y, Spin X, Spin Y, Spin Z, Push X, Push Y, Push Z, Palette Chroma, Palette Mapping, Mapping Frequency, Mapping Phase, Phase Oscillation Depth, Phase Oscillation Speed, Brightness Bottom, Brightness Top, Opacity at Value 0, Opacity at Value 1, Modulation Amount
+**Parameters**: Pattern Freq, Speed, Drift, Source Angle Speed, Singularity Fade, Projection Spin Speed, Projection Wander, Camera Wander, Planar Warp 2 Speed, Mirror Rotation, Mirror Cell X, Mirror Cell Y, Mirror Offset X, Mirror Offset Y, Spin X, Spin Y, Spin Z, Push X, Push Y, Push Z, Palette Chroma, Palette Cycle Speed, Palette Mapping, Mapping Frequency, Mapping Phase, Mapping Gap, Mapping Gap Mode, Mapping Gap Profile, Phase Oscillation Depth, Phase Oscillation Speed, Brightness Bottom, Brightness Top, Opacity at Value 0, Opacity at Value 1, Modulation Amount
 
 </td></tr></table>
 
@@ -652,7 +652,7 @@ Eighteen five-pointed stars stay fixed on a Fibonacci spiral against neutral gra
 
 A forward-plotted weave follows the edge midpoints of a selectable Platonic, Archimedean, or Catalan solid. The cube is the default. Underpassing strands fade out and back in at each crossing. Weave Fade sets the angular fade length on either side of the crossing, up to the length of the shorter incoming arc. Rotation and a stretching Möbius placement move the weave through stationary Fire Glow hex cells. The equirectangular pattern rounds Cell Scale to a whole number of horizontal lattice repeats so it wraps at the longitude seam.
 
-**Parameters**: Base Mesh, Weave Fade (deg), Cell Scale, Cell Shape, Cell Softness, Cell Radius, Central Meridian, Singularity Fade, Palette Type, Palette Name, Palette Mapping, Mapping Frequency, Mapping Phase, Phase Motion, Phase Oscillation Depth, Phase Oscillation Speed, Brightness Envelope, Brightness Bottom, Brightness Top, Opacity at Value 0, Opacity at Value 1
+**Parameters**: Base Mesh, Weave Fade (deg), Cell Scale, Cell Shape, Cell Softness, Cell Radius, Central Meridian, Singularity Fade, Palette Chroma, Palette Cycle Speed, Palette Mapping, Mapping Frequency, Mapping Phase, Mapping Gap, Mapping Gap Mode, Mapping Gap Profile, Phase Motion, Phase Oscillation Depth, Phase Oscillation Speed, Brightness Bottom, Brightness Top, Opacity at Value 0, Opacity at Value 1, Palette Mode, Palette Type, Palette Harmony, Palette Lightness Curve, Palette Name, Palette Name B, Brightness Envelope, Palette Hue, Palette Spread, Palette Lightness, Palette Lightness Range, Palette Mutation, Gradient Start R, Gradient Start G, Gradient Start B, Gradient Middle R, Gradient Middle G, Gradient Middle B, Gradient End R, Gradient End G, Gradient End B
 
 </td></tr></table>
 
@@ -875,9 +875,9 @@ tetrahedron and four Catalan solids use quadrilateral or kite charts. Grid
 Density snaps to 1–16 cells per chart edge. Symmetry selects mirrored face
 layouts or independent tiles. Weave Crossings sets the fraction of crossing
 tiles, and Seed changes their placement and orientation. Thickness and
-softness are in cell units. Output selects Ribbons, Regions or Phase. Regions
-softens the two-colour boundaries using Line Softness. Ribbons and Phase
-share Knotwork's Profile, Material and Ribbon Border controls. At crossings,
+softness are in cell units. Output selects Ribbons or Regions. Regions
+softens the two-colour boundaries using Line Softness. Ribbons
+shares Knotwork's Profile, Material and Ribbon Border controls. At crossings,
 the palette colors each visible strand before compositing the upper strand
 over the shadowed lower strand.
 

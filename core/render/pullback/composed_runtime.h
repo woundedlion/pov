@@ -275,7 +275,8 @@ public:
   /**
    * @brief Advances the frame clocks, resolves the frame state and shades.
    * @details Clocks, camera walks, palette and the preset lerp all step before
-   * prepare_frame() snapshots them before shading or column-time interpolation.
+   * prepare_frame() takes the snapshot used for shading and column-time
+   * interpolation.
    */
   HS_FLASH_MEMBER void draw_frame() override {
     Canvas canvas(*this);
@@ -755,7 +756,7 @@ protected:
   using Choreography::transition;
   using Choreography::use_parameter_storage;
 
-  /** @brief Adopts a snap target and re-derives the palette mapping weights.
+  /** @brief Adopts a target and rebuilds dependent state.
    *  @param target Parameters to adopt. */
   HS_FLASH_MEMBER void adopt_params(const Params &target) {
 #if HS_ENABLE_PARAM_GUI_BRIDGE
@@ -765,13 +766,13 @@ protected:
     readopt_derived_state();
   }
 
-  /** @brief Re-derives the palette mapping weights after a slider write. */
+  /** @brief Ends any transition and rebuilds dependent state after a write. */
   HS_FLASH_MEMBER void parameter_written() override {
     Choreography::parameter_written();
     readopt_derived_state();
   }
 
-  /** @brief Captures the palette-mapping endpoints of an arming crossfade.
+  /** @brief Arms the palette and source-morph endpoints of a crossfade.
    *  @param target Crossfade's destination parameters. */
   HS_FLASH_MEMBER void transition_armed(const Params &target) {
     palette.arm(target.template get<"color">());

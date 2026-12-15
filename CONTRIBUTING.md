@@ -298,7 +298,8 @@ protected branch's `CI green` status is the authoritative correctness gate.
   assignment operators, container aliases, per-model
   `Pullback::Interp::Op` contract members, effect-spec overrides of
   `Pullback::Spec` fields, trait-specialization `Type` results, test-module
-  `run_*_tests` entry points, and macros the same file `#undef`s. Both
+  `run_*_tests` entry points, and macros undefined by the same file or by a
+  quoted header it includes. Both
   run it over `tests/` and `tools/` with `--allowlist
   tools/ci/doc_coverage_tests_allowlist.txt`: a listed file's findings pass, a
   listed file with none fails, and paths only leave the list.

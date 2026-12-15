@@ -48,7 +48,7 @@ struct CongruenceClass {
   float canon_sq = 0.0f; /**< Sum of squared canonical vertex magnitudes. */
   int n_verts = 0;       /**< Vertex count. */
   uint16_t members = 0;  /**< Faces assigned to this class. */
-  bool concave = false;  /**< Canonical shape is concave (LUT-eligible). */
+  bool concave = false;  /**< Concave shape, LUT-eligible if shared. */
 };
 
 /**
@@ -67,7 +67,7 @@ struct MeshClassBake {
   float lut_face_share =
       0.0f; /**< Faces bound to a LUT / all faces (coverage). */
   uint16_t shared_faces = 0;  /**< Faces in classes with >= 2 members. */
-  uint16_t concave_faces = 0; /**< Faces in concave (LUT-eligible) classes. */
+  uint16_t concave_faces = 0; /**< Faces in shared concave classes. */
   uint16_t lut_faces = 0;     /**< Faces whose class received a LUT. */
   uint16_t luts_built = 0;    /**< Classes that received a LUT. */
   uint16_t degraded_classes =

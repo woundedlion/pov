@@ -57,14 +57,15 @@ struct VolumeReference {
     return static_cast<float>(x * x * x * (10.0 + x * (-15.0 + 6.0 * x)));
   }
 
-  /** @brief Finds the first near-surface distance minimum.
+  /** @brief Finds the first surface hit or near-surface distance minimum.
    * @tparam Shape Signed-distance shape.
    * @param shape Shape to sample.
    * @param origin Ray origin.
    * @param direction Unit ray direction.
    * @param radius Ray extent from the sphere center.
    * @param aa Near-surface distance scale.
-   * @return Closest sample before the first near-surface rise. */
+   * @return First sample within 2% of @p aa, otherwise the closest sample
+   * before the first near-surface plateau or rise. */
   template <typename Shape>
   static Sample trace(const Shape &shape, const math::Vector &origin,
                       const math::Vector &direction, float radius, float aa) {

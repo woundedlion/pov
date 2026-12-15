@@ -833,6 +833,9 @@ inline constexpr Bounds BOUNDS_CULLED{1, 0};
  * child's and blends only dist; Subtract keeps the winner's, negating dist
  * and holding size to the minuend's when B wins; AngularRepeat reports the
  * child at the folded point (t is sector-local).
+ * For mixed solidity, distance_mixed() selects by coverage. Union and
+ * SmoothUnion keep the more covered child, Intersection the less covered.
+ * Distance breaks ties in favor of the nearer or farther child respectively.
  *
  * aux is a pass-through register for shader-visible per-shape data.
  */
@@ -1048,8 +1051,8 @@ inline constexpr float MOVED_AXIS_SLACK =
  * @param from Starting axis.
  * @param to Turned axis.
  * @return Signed change of atan2(z, x) from @p from to @p to, in [-pi, pi].
- * @details A small turn takes atan's odd series through t^7, within 1e-9
- * rad, so a re-centred cap keeps its azimuth without a libm call.
+ * @details A small turn takes atan's odd series through t^7, with truncation
+ * error below 1e-9 rad.
  */
 inline float turned_azimuth(const math::Vector &from, const math::Vector &to) {
   const float s = from.x * to.z - from.z * to.x;

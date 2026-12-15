@@ -174,7 +174,7 @@ inline RipplePhaseInterval temporal_interval(const RipplePhaseState &from,
 /** @brief Samples wave ages at column time.
  * @tparam Params Operator parameter block.
  * @param out Copy of the current state.
- * @param interval Retained endpoints.
+ * @param interval Elapsed frames between endpoints.
  * @param fraction Frame fraction in [0, 1]. */
 template <typename Params>
 inline void temporal_sample(RipplePhaseState &out,

@@ -21,10 +21,10 @@ enum class ChoreographyHook {
   PRESET_ROW,           ///< Static authored preset row.
   INITIAL_PARAMS,       ///< Static startup parameters.
   PRESET_PARAMS,        ///< Runtime preset target parameters.
-  ADOPT_PARAMS,         ///< Snap target adoption.
+  ADOPT_PARAMS,         ///< Snaps, restores and fallback for FINISH_BLEND.
   BLEND_PARAMS,         ///< In-flight interpolation.
   TRANSITION_ARMED,     ///< Lerp endpoint-state capture.
-  FINISH_BLEND,         ///< Automatic target adoption.
+  FINISH_BLEND,         ///< Adopts at Lerp end or Fade or Collapse midpoint.
   PRESET_HEIGHT,        ///< Screen latitude scale update.
   PRESET_OPACITY,       ///< Fade opacity update.
   AFTER_PROFILE_PRESET, ///< Profiling preset adjustment.

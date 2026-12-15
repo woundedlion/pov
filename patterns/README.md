@@ -54,11 +54,17 @@ runtime clocks, prepared frames and approximation oracles live only in the C++
 effect.
 
 Scalar parameters use binary32 storage. Discrete choices — color mappings and
-topology fields — use enum8 storage with
-`MIXED_ENUM` interpolation, which carries both endpoints and a blend weight
-through a transition. Preset records provide one
-value for every parameter. Transition edges name a descriptor-owned path policy
-and a bank-owned easing and positive duration.
+topology fields — use enum8 storage with `MIXED_ENUM` interpolation. During a
+Lerp, `palette-mapping` and the planar `source` selector carry both endpoints
+and a blend weight. Other selectors hold the departing value until the edge
+ends. Palette, modulation and source morphs can blend their layers separately.
+
+Preset records provide one value for every parameter. Transition edges name a
+descriptor-owned path policy and a bank-owned easing and positive duration.
+An edge may set `segue` to `SNAP`, `LERP`, `FADE` or `COLLAPSE`. The default is
+`FADE` for chains with Tiling or Knotwork sources and `LERP` otherwise. Only
+`LERP` uses the easing and path policy. `SNAP` switches immediately regardless
+of duration.
 
 ## Generated and hand-authored sources
 
@@ -120,8 +126,8 @@ effect. It combines a folded grid, maximum palette chroma, and sphere-space
 curl displacement.
 
 `grid_worms.shader.json` is the hand-authored source for `GridWorms`. It
-preserves the saved study's animated twist before camera rotation, folded
-gnomonic lattice, analogous cup palette and direct directional-sine hue shift.
+combines an animated twist before camera rotation, a folded gnomonic lattice,
+an analogous cup palette and a direct directional-sine hue shift.
 
 `ash_cloud.shader.json` is the editable source for the `AshCloud` effect. Its
 value cutout follows square cells displaced by sphere-space curl noise

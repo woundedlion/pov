@@ -40,7 +40,7 @@ constexpr uint32_t instance_hash(std::string_view instance,
 inline constexpr int32_t EFFECT_NOISE_SEED = 1337;
 /// Seed for the camera orientation random walk.
 inline constexpr int32_t CAMERA_WALK_SEED = 1337;
-/// Seed for the projection-parameter random walk.
+/// Seed for the projection orientation random walk.
 inline constexpr int32_t PROJECTION_WALK_SEED = 7331;
 /// Seed for hue-modulation noise.
 inline constexpr int32_t HUE_NOISE_SEED = 6047;

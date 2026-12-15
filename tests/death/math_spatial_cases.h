@@ -300,8 +300,8 @@ inline void case_spherical_field_negative_equator_samples() {
 
 /**
  * @brief Death case: a NaN endpoint fed to slerp must trap.
- * @details Math-core surface — the NaN poisons interpolation through both
- *          branches into the final strict normalized(), which traps.
+ * @details The dot-product clamp maps NaN to 1. The near-parallel lerp
+ * carries the NaN into normalized(), which traps.
  */
 inline void case_slerp_nan() {
   const float nan = opaque(std::numeric_limits<float>::quiet_NaN());

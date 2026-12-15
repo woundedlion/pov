@@ -21,7 +21,9 @@ struct MeshSeamSteps {
   /** @brief Frame pairs with both arm boundaries measurable or an unbounded
    * step at either boundary. */
   int arm_samples = 0;
-  int interior_samples = 0; ///< Frame pairs with measurable mid-arm neighbors.
+  /** Frame pairs with measurable mid-arm neighbors or an unbounded
+   * mid-arm step. */
+  int interior_samples = 0;
 
   /**
    * @brief Accumulates one pair of consecutive frames.

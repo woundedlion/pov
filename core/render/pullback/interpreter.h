@@ -377,8 +377,9 @@ public:
    * @param history_block Previous endpoint's param and state blocks, at the
    *        committed program's offsets; clock intervals occupy
    *        history + prepared_offset.
-   * @param column_block One column's param, state and colour blocks, at the
-   *        same offsets.
+   * @param column_block One column's param and state blocks, the retained
+   *        endpoint's prepared blocks and any paired source's fragment
+   *        cache, at the same offsets.
    * @details Both blocks are max_align-aligned, disjoint from one another and
    * the program blocks, and at least one arena's capacity. Bind once after
    * bind_storage(), before or after compile().

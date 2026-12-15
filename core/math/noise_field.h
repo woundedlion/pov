@@ -130,7 +130,7 @@ constexpr NoiseFieldKey noise_field_key(const NoiseFieldSpec &spec) {
 inline constexpr std::array<math::Vector, 3> NOISE_CHANNEL_OFFSETS = {
     math::Vector(0.0f, 0.0f, 0.0f), math::Vector(17.0f, -29.0f, 43.0f),
     math::Vector(-47.0f, 11.0f, -23.0f)};
-/** Second set of channel offsets, subtracted to recentre a ridged basis. */
+/** Offsets for the second ridged stack, whose sample is subtracted. */
 inline constexpr std::array<math::Vector, 3> NOISE_RIDGED_OFFSETS = {
     math::Vector(-73.271f, 19.119f, 5.0f),
     math::Vector(61.731f, 89.417f, -7.0f),

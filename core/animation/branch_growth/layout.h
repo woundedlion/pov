@@ -1112,7 +1112,7 @@ struct MidpointTask {
   float delta = 0.0f;            ///< Displacement amplitude.
   float local_mag = 0.0f;        ///< Local displacement magnitude.
   uint8_t kind = KIND_SUBDIVIDE; ///< Pending span operation.
-  uint8_t level = 0u;            ///< Remaining subdivision depth.
+  uint8_t level = 0u;            ///< Subdivision depth, zero at the root.
   int8_t chirality = 1;          ///< Signed turn direction.
 };
 

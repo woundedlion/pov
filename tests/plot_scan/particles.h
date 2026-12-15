@@ -165,7 +165,10 @@ inline StubParticle make_particle_trail(int samples) {
   return particle;
 }
 
-/** @brief Renders a particle through the current or callback materializer. */
+/** @brief Renders a particle through direct or callback trail materialization.
+ * @param particle Particle with trail history.
+ * @param callback_reference Use the tween callback as the reference path.
+ * @return Displayed pixels. */
 inline std::vector<Pixel>
 render_particle_materialization(const StubParticle &particle,
                                 bool callback_reference) {

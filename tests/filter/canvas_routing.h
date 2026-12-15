@@ -260,7 +260,8 @@ render_aa_sink_case(int y0, int y1, int x0, int x1, int margin,
 }
 
 /** @brief
- * The direct antialias sink honors the current clip after a clip change.
+ * prepared_for() rejects a swapped framebuffer or a changed clip until the
+ * sink is prepared again.
  */
 inline void test_direct_antialias_sink_stale_clip() {
   constexpr int W = 17, H = 9;

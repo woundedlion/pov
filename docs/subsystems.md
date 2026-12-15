@@ -447,7 +447,8 @@ instantaneous drawing selection.
 #### Retained fields and pullbacks
 
 Composed effects opt into column-time sampling through `Pullback::Spec::TEMPORAL` when their state
-supports continuous interpolation; the whole roster enables it. Each column
+supports continuous interpolation. PlacedRingField alone leaves it off, shading
+its moving geometry with a material fixed in display space. With sampling enabled, each column
 samples between the previous and current animation
 states at `(x % (W / 2)) / float(W / 2)`. Both opposing arms use the same
 half-turn phase, independent of the rendering clip. This introduces up to one
@@ -717,7 +718,7 @@ Convenience structs that construct an SDF shape and rasterize in a single `draw(
 | `Scan::PlanarPolygon` | Regular N-gon in the tangent plane |
 | `Scan::SphericalPolygon` | Regular N-gon with geodesic (great-circle) edges |
 | `Scan::Mesh` | Rasterizes all faces of a `MeshState` |
-| `Scan::Shader` | Full-screen per-pixel shaders with configurable SSAA (super-sample anti-aliasing), across typed entry points. `draw(canvas, shader)` takes a single fragment shader; `draw_cached(canvas, shader)` provides the same typed draw with its traversal placed in cached flash and is the path composed effects use. `draw(canvas, fragment_shader, vertex_shader)` separates a per-pixel vertex shader (called once at pixel center) from a per-subsample fragment shader (called SAMPLES×), so expensive per-pixel work is computed once — both callables are required, and a null one traps. BZReactionDiffusion uses `draw_grid`; GSReactionDiffusion uses `walk_grid(canvas, pixel_shader)`, which hands the centre vector and the row's `SsaaGrid` to the pixel shader. Under temporal sampling both use `walk_object_grid(canvas, basis, pixel_shader)`, which hands over the object-space centre and column frame instead. `draw_columns(canvas, prepare)` prepares one shader per column and accepts Color4 or premultiplied Pixel results; `draw_column_times(canvas, prepare_time, prepare)` prepares state once per sweep time and a shader from it for each of the two columns lit at that time. `draw_grid(canvas, vertex_shader, pixel_shader)` hands the seeded fragment and the row's sub-pixel grid to a templated pixel shader that owns the sampling and returns the finished pixel. `draw_cached(canvas, shader, begin_row)` also takes a per-row setup callback while preserving wrapped clip margins. |
+| `Scan::Shader` | Full-screen per-pixel shaders with configurable SSAA (super-sample anti-aliasing), across typed entry points. `draw(canvas, shader)` takes a single fragment shader; `draw_cached(canvas, shader)` provides the same typed draw with its traversal placed in cached flash. Composed effects use `draw_column_times` for temporal sampling. Static draws use `draw_columns` or, when no per-column preparation is needed, `draw_cached`. `draw(canvas, fragment_shader, vertex_shader)` separates a per-pixel vertex shader (called once at pixel center) from a per-subsample fragment shader (called SAMPLES×), so expensive per-pixel work is computed once — both callables are required, and a null one traps. BZReactionDiffusion uses `draw_grid`; GSReactionDiffusion uses `walk_grid(canvas, pixel_shader)`, which hands the centre vector and the row's `SsaaGrid` to the pixel shader. Under temporal sampling both use `walk_object_grid(canvas, basis, pixel_shader)`, which hands over the object-space centre and column frame instead. `draw_columns(canvas, prepare)` prepares one shader per column and accepts Color4 or premultiplied Pixel results; `draw_column_times(canvas, prepare_time, prepare)` prepares state once per sweep time and a shader from it for each of the two columns lit at that time. `draw_grid(canvas, vertex_shader, pixel_shader)` hands the seeded fragment and the row's sub-pixel grid to a templated pixel shader that owns the sampling and returns the finished pixel. `draw_cached(canvas, shader, begin_row)` also takes a per-row setup callback while preserving wrapped clip margins. |
 | `Scan::TransformedVolume` | Wraps an SDF shape with a world-space position and orientation quaternion for volumetric rendering |
 | `Scan::Volume` | Volumetric ray-marcher that steps along the view direction through a `TransformedVolume`, applying a fragment shader at the hit point with configurable step count and AA width |
 
@@ -926,7 +927,7 @@ Plot::Multiline::draw<W, H>(pipeline, canvas, vertices, fragment_shader);
 
 ### Sampling Policy
 
-`rasterize` takes its compile-time behavior as one `RasterConfig` NTTP (`rasterize<W, H, RasterConfig{.single_pass = true}>`), whose `sampling_policy` field sets the adaptive sample density. `DEFAULT` targets `SCREEN_STEP_PX` (0.9 px) and compiles the alternative away; `BALANCED` always trades samples for speed; `SELECTABLE` defers the choice to `RasterOptions::balanced_sampling`, so one instantiation serves both and the policy is picked per draw call. Only the single-pass rasterizer reads it — the cached-replay path always samples at the default density.
+`rasterize` takes its compile-time behavior as one `RasterConfig` NTTP (`rasterize<W, H, RasterConfig{.single_pass = true}>`), whose `sampling_policy` field sets the adaptive sample density. `DEFAULT` targets `SCREEN_STEP_PX` (0.9 px) and compiles the alternative away; `BALANCED` always trades samples for speed; `SELECTABLE` defers the choice to `RasterOptions::balanced_sampling`, so one instantiation serves both and the policy is picked per draw call. Both walks honour the policy. With a non-default policy, cached replay stores the default steps in a second cache to compute alpha gain. Only the single-pass walk can reuse step evaluations.
 
 `RasterOptions` remains a by-value aggregate. `RasterLoop::closed(seam)` attaches optional seam registers to a closed path. `RasterProjection::planar(basis)` selects a planar chart; `RasterProjection::geodesic(flags)` accepts a bounded visibility span. `PointProjections` pairs equal-sized row and column arrays, with `paired(rows, cols)` for dynamic spans. The rasterizer checks span lengths against the actual polyline.
 
@@ -1262,7 +1263,7 @@ Input (sRGB 8-bit) → sRGB→linear LUT → Pixel (linear 16-bit) → blend ops
                                                                       ↓
 FastLED output ← CRGB(linear PWM) ← linear16_to_linear8 ← Pixel
 DMA HD107S output <- adaptive 5-bit brightness + 8-bit BGR pack
-                  <- brightness, temperature and color gains <- Pixel
+                  <- brightness and linear color gains <- Pixel
 ```
 
 `Color4` wraps `Pixel` with a float alpha channel. The canvas sink composites with a single straight-alpha "over" operation — `blend_alpha(α)`, i.e. `dst = src * α + dst * (1-α)`, applied in 16-bit linear light (see `core/color/pixel.h`). There is no selectable blend-mode tag.
@@ -1654,10 +1655,13 @@ static constexpr uint32_t PARAMETER_SCHEMA_VERSION = 1;
 static constexpr uint16_t PRESET_DWELL_FRAMES = 224;
 static constexpr std::array<PresetEntry<Params>, 12> PRESETS = {{{..., DEPARTURE}, ...}};
 static bool valid_params(const Params &p);
+void set_preset_opacity(float value);
 static consteval auto choreography_hooks() {
   return Control::HookSet<Derived,
       Control::HookBinding<Control::ChoreographyHook::VALID_PARAMS,
-                           &Derived::valid_params>>{};
+                           &Derived::valid_params>,
+      Control::HookBinding<Control::ChoreographyHook::PRESET_OPACITY,
+                           &Derived::set_preset_opacity>>{};
 }
 ```
 

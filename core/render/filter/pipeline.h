@@ -249,10 +249,11 @@ template <int W, int H, typename... Filters> struct Pipeline;
 /**
  * @brief Plot-capable state returned after a replacing terminal is flushed.
  * @tparam PipelineT Owning pipeline type.
- * @details A private pipeline base exposed by reference through begin_frame().
+ * @details A private pipeline base returned by reference from begin_frame()
+ * or begin_split_frame().
  * It has no terminal flush. History stages ahead of the terminal flush through
  * it, so their re-emissions land on the terminal's frame. Callers must not
- * invoke begin_frame() again after plotting.
+ * invoke either entry point again after plotting.
  */
 template <typename PipelineT> class PreparedTerminalFrame {
   PipelineT &pipeline() { return static_cast<PipelineT &>(*this); }

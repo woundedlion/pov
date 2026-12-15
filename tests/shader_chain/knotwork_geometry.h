@@ -357,8 +357,8 @@ inline void test_shader_chain_spherical_knotwork_strand_and_topology_ids() {
     }
   }
 
-  // Cube 2-port parallel has 6 great-circle loops; dodecahedron has 12 5-loops;
-  // both collapse to 1 class under topology numbering.
+  // The cube has six four-face belts, two per axis. Both solids collapse
+  // to one class under topology numbering.
   params.ports = static_cast<uint8_t>(KnotworkPorts::TWO);
   params.symmetry = static_cast<uint8_t>(KnotworkSymmetry::SYMMETRIC);
   params.motif = static_cast<uint8_t>(KnotworkMotif::PARALLEL);
@@ -759,8 +759,7 @@ inline void test_shader_chain_knotwork_crossing_core_order() {
   }
   HS_EXPECT_GT(checked_parallel, 0);
 
-  // Vertex crossings (ports == FOUR over 5-segment curves) must alternate
-  // reciprocally without drops or duplicate FIRST_SPLITs.
+  // Crossings at polyline vertices alternate without drops or duplicates.
   const Case vertex_cases[] = {
       {KnotworkSolid::CUBE, KnotworkPorts::FOUR, KnotworkCurve::ISLAMIC,
        KnotworkMotif::PARALLEL, 1.0f, 0.08657895f, 0.25f},

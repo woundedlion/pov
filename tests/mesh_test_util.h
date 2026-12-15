@@ -40,7 +40,7 @@ struct HalvedArena {
 inline constexpr float RECONCILE_TRUNCATE_T = 1.0f / 3.0f;
 
 /**
- * @brief Interior angle at corner `k` of a face, in degrees.
+ * @brief Unsigned angle at corner `k` of a face, in degrees.
  * @param m Mesh owning the vertices.
  * @param idx Start of the face's index run.
  * @param count Sides in the face.

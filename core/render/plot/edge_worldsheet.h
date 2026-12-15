@@ -160,8 +160,8 @@ struct EdgeWorldsheet {
    * @param most Largest count of interest.
    * @param end_to_start Rigid rotation from frame end to start, when known.
    * @param frame_constant Allows differing endpoint counts, using their maximum.
-   * @param arcs Receive the edge's arcs at the frame's end and, for a count
-   * of at most @p most, its start.
+   * @param arcs Index 1 receives the frame-end arc. Index 0 receives the
+   *        frame-start arc only if the end count is at most @p most.
    * @return The admitted count at most @p most, or zero. */
   template <int W, int H>
   HS_HOT_FLASH_MEMBER static int
@@ -177,7 +177,8 @@ struct EdgeWorldsheet {
    * @tparam W,H Display dimensions.
    * @param starts,ends Unit endpoints at the frame's start and end.
    * @param most Largest count of interest.
-   * @param arcs Receive the edge's arcs at the frame's end and start.
+   * @param arcs Index 1 receives the frame-end arc. Index 0 receives the
+   *        frame-start arc only if the end count is at most @p most.
    * @param end_to_start Rigid rotation from frame end to start, when known.
    * @param frame_constant Allows differing endpoint counts, using their maximum.
    * @return The admitted count at most @p most, or zero. */
@@ -197,7 +198,8 @@ private:
    * @tparam W,H Display dimensions.
    * @param starts,ends Unit endpoints at the frame's start and end.
    * @param most Largest count of interest.
-   * @param arcs Receive the edge's arcs at the frame's end and start.
+   * @param arcs Index 1 receives the frame-end arc. Index 0 receives the
+   *        frame-start arc only if the end count is at most @p most.
    * @param end_to_start Rigid rotation from frame end to start, when known.
    * @param frame_constant Allows differing endpoint counts, using their maximum.
    * @return The admitted count at most @p most, or zero. */

@@ -14,14 +14,13 @@ namespace math {
 
 /**
  * @brief Fast exp for non-positive arguments.
+ * @tparam CheckExponent Saturate out-of-range exponents if true. Otherwise
+ *         x must be finite and in [-87, 0].
  * @param x Argument; the domain is x <= 0.
  * @return An approximation of e^x.
  * @details exp(x) = 2^(x*log2e): an integer power from the exponent bits times
  * a quartic for the fraction, continuous across exponent boundaries. Peak
- * relative error ~5.1e-6 over [-30, 0]; large-magnitude x saturates to 0.
- * @warning The domain is guarded only by an audit check, but every argument
- * still yields a defined result: a positive x stays accurate to x ~ 88.0 and
- * saturates to +Inf above it, and a NaN returns 0.
+ * relative error ~5.1e-6 over [-30, 0].
  */
 template <bool CheckExponent>
 HS_HOT_INLINE inline float fast_expf_impl(float x) {
@@ -45,8 +44,10 @@ HS_HOT_INLINE inline float fast_expf_impl(float x) {
 }
 
 /** @brief Approximates exp for non-positive arguments.
- * @param x Exponential argument.
- * @return Approximation of exp(x). */
+ * @param x Non-positive exponential argument.
+ * @return Approximation of exp(x), or zero on exponent underflow.
+ * @warning With audit checks off, NaN returns zero and positive arguments
+ *          above the supported exponent range return +Inf. */
 inline float fast_expf(float x) { return fast_expf_impl<true>(x); }
 
 /** @brief Evaluates the same polynomial for finite inputs in [-87, 0].

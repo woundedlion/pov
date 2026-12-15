@@ -304,7 +304,7 @@ private:
   /** @brief Amplitude-normalized phase step with a Nyquist cap.
    * @param speed Contour sweep speed.
    * @param amplitude Contour phase amplitude.
-   * @return Signed phase step in turns. */
+   * @return Phase step in turns, in [0, NYQUIST_PHASE_STEP]. */
   static float phase_step(float speed, float amplitude) {
     return fminf(speed / amplitude, NYQUIST_PHASE_STEP);
   }

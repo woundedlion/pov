@@ -1075,7 +1075,8 @@ concept DescriptorPrepares =
  * @tparam Has Whether `DescriptorPrepares` holds. */
 template <typename Descriptor, typename Binding, bool Has>
 struct DescriptorPreparedImpl {
-  using Type = NoPrepared; ///< Resolved prepared type.
+  /// Resolved prepared type.
+  using Type = NoPrepared;
 };
 
 /** @brief The prepared type is `prepare`'s return type.
@@ -1125,19 +1126,25 @@ template <typename Policy> struct Project;
  * @tparam OutputT The stage's output carrier.
  */
 template <typename Derived, typename InputT, typename OutputT> struct Contract {
-  using Input = InputT;   ///< Input carrier.
-  using Output = OutputT; ///< Output carrier.
+  /// Input carrier.
+  using Input = InputT;
+  /// Output carrier.
+  using Output = OutputT;
 
   /** @brief The descriptor bound to one pipeline binding.
    * @tparam BindingT Pipeline binding. */
   template <typename BindingT>
   struct Bind : Detail::TupleApproximation<typename Derived::Policies> {
-    using Descriptor = Derived; ///< The bound descriptor.
-    using Binding = BindingT;   ///< The pipeline binding.
+    /// The bound descriptor.
+    using Descriptor = Derived;
+    /// The pipeline binding.
+    using Binding = BindingT;
     /// Binding's per-frame state.
     using FrameState = typename BindingT::FrameState;
-    using Input = InputT;   ///< Input carrier.
-    using Output = OutputT; ///< Output carrier.
+    /// Input carrier.
+    using Input = InputT;
+    /// Output carrier.
+    using Output = OutputT;
     /// Descriptor's prepared type, or `NoPrepared`.
     using Prepared = Detail::DescriptorPrepared<Derived, BindingT>;
     static constexpr bool PHASE_BLEND_BASE = [] {

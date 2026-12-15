@@ -333,8 +333,7 @@ inline void test_sampler_wraps_south_pole_with_virtual_rows() {
   HS_EXPECT_EQ(sample, 3200 + 7 + W / 2);
 }
 
-// Drives the generic sampler with the RGB sampler's own load and blend.
-/** @brief Samples RGB channels independently with the generic sampler. */
+/** @brief Samples all RGB channels through one generic `sample_bilinear` call. */
 template <int W, int H, int HOffset>
 inline void generic_sample_rgb(
     const hs::SphericalFieldLayout<W, H, HOffset> &layout, const Rgb *source,
@@ -358,7 +357,7 @@ inline void generic_sample_rgb(
       });
 }
 
-/** @brief Compares packed RGB sampling with independent channel sampling. */
+/** @brief Compares the packed RGB sampler with the generic sampler. */
 template <int HOffset, int PoleCount>
 inline void expect_rgb_sampler_matches_generic() {
   constexpr int W = 64;

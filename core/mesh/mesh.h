@@ -825,7 +825,7 @@ static inline void hash_combine(uint32_t &seed, uint32_t v) {
 /**
  * @brief Derives the classifier's base hash from a canonical face key.
  * @param count Face vertex count.
- * @param sorted_angles Interior corner angle class ids in ascending order;
+ * @param sorted_angles Corner angle class ids in ascending order;
  * read only when @p count >= 3.
  * @return Base face hash.
  */
@@ -884,11 +884,12 @@ static inline uint32_t fold_face_topology_hash(uint32_t face_hash,
 }
 
 /**
- * @brief Returns a face corner's interior angle in degrees.
+ * @brief Measures the unsigned angle between the two edges at a corner.
  * @param prev Previous vertex.
  * @param curr Corner vertex.
  * @param next Next vertex.
- * @return Interior angle, or zero for a degenerate edge.
+ * @return Corner angle in [0, 180] degrees, or zero for a degenerate edge.
+ * Reflex corners report 360 degrees minus the interior angle.
  */
 __attribute__((always_inline)) inline float
 face_corner_angle_deg(const math::Vector &prev, const math::Vector &curr,
@@ -1068,7 +1069,7 @@ fold_neighbor_hashes(const uint8_t *face_counts, size_t face_count,
 }
 
 /**
- * @brief Colors faces by vertex count, interior angles and neighbor topology.
+ * @brief Colors faces by vertex count, corner angles and neighbor topology.
  * @param face_counts Flat per-face vertex counts.
  * @param face_count Number of faces.
  * @param faces Flat vertex-index stream.
@@ -1076,8 +1077,9 @@ fold_neighbor_hashes(const uint8_t *face_counts, size_t face_count,
  * @param vertices Source vertex positions.
  * @param topology Destination face classes.
  * @param key Destination connectivity key.
- * @param scratch_a Scratch arena for hashes, face data and sorting.
- * @param scratch_b Scratch arena for half-edge pairing records.
+ * @param scratch_a Hashes, corner classes, half-edge maps and final hash sort.
+ * @param scratch_b Corner angles and their sort order, then half-edge
+ *        pairing records.
  * @param persistent Arena backing the topology array.
  * @details All three arenas may alias. Topology is bound before scratch scopes.
  */
@@ -1158,8 +1160,9 @@ classify_faces_impl(const uint8_t *face_counts, size_t face_count,
 /** @brief Classifies mesh faces by topology (see classify_faces_impl).
  * @tparam M MeshLike source type.
  * @param mesh Mesh whose topology array and key receive the classification.
- * @param scratch_a Scratch for hashes, face data and sorting.
- * @param scratch_b Scratch for half-edge pairing records.
+ * @param scratch_a Hashes, corner classes, half-edge maps and final hash sort.
+ * @param scratch_b Corner angles and their sort order, then half-edge
+ *        pairing records.
  * @param persistent Storage for the topology array when it must grow. */
 template <MeshLike M>
 [[maybe_unused]] HS_FLASH_MEMBER static void

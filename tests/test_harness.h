@@ -314,11 +314,11 @@ private:
 
 /**
  * @brief Prints a single comparison operand in a type-appropriate format.
- * @tparam T Operand type; bool, floating-point, enum, integral, pointer, and the
- * strings and the engine's r/g/b and x/y/z value types are formatted specially.
+ * @tparam T Operand type.
  * @param v The operand value to print.
- * @details Value types are detected structurally and their fields recurse
- * through this printer; any other non-arithmetic operand prints "?".
+ * @details Formats strings, arithmetic values, enums, pointers and nullptr.
+ * Recursively prints r/g/b, x/y/z, r/v, re/im or color/alpha fields for
+ * matching value types. Other operands print "?".
  */
 template <class T> inline void print_operand(const T &v) {
   if constexpr (std::is_null_pointer_v<T>) {

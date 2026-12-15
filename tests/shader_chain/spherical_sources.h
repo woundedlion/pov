@@ -211,7 +211,7 @@ derived_tiling_candidates(const PB::Source::SphereTilingDerivedEdgeView &view) {
   return {offsets, ids};
 }
 
-/** @brief Thin and wide show bands, with parameters drawing each. */
+/** @brief Edge width and fringe of one tiling show band. */
 struct TilingShowBand {
   float thickness; ///< Full edge width in degrees.
   float softness;  ///< Fringe width in degrees.
@@ -605,8 +605,9 @@ inline void test_shader_chain_tiling_tables_match_exhaustive_scan() {
   }
 }
 
-/** @brief Runs a source's fragment path with a material that records each
- *         hit's registers and returns @p keep ? the value : `v3`.
+/** @brief Records each hit's registers on the source's fragment path.
+ * The material returns the incoming value when @p keep is set and `v3`
+ * otherwise.
  * @tparam Model Fragment-producing operator model.
  * @param input Sphere sample.
  * @param ctx Frame context.

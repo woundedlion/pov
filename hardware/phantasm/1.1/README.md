@@ -150,8 +150,8 @@ it is skipped when no PCB input changed.
   rule areas are counted separately because they pour no copper.
 - **Assembly-metadata gate:** `../gen/fab.py` rejects the assembly outputs
   unless the assembled references exactly match its LCSC assignment table,
-  every rotation correction names an assembled part, and every centroid row
-  is present, numeric, and on the top (assembly) side.
+  every catalog entry has an assignment in a supported revision, and every
+  centroid row is present, numeric, and on the top (assembly) side.
 - **Board-generation gate:** `../gen/tests/test_pcb_generation.py` runs
   `../gen/pcb.py` into a temporary directory and reads the result back through the
   KiCad-free readers: the net table, both inner reference planes, the four

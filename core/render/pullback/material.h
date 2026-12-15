@@ -212,7 +212,7 @@ static_assert(field_defaults_in_range<FragmentCoordinateParams>());
 /** @brief Reads one fragment register as a unit field value.
  * @param fragment Registers of a convention that supplies the read.
  * @param params Register and band controls.
- * @return Wrapped palette coordinate. */
+ * @return Palette coordinate in [0, 1]. Band reads wrap to [0, 1). */
 inline float fragment_coordinate(const Fragment &fragment,
                                  const FragmentCoordinateParams &params) {
   if (params.read == FragmentCoordinateParams::IDENTITY)
@@ -256,7 +256,7 @@ struct FragmentCoordinate : ApproximationDefaults, TransferRole {
   /** @brief Shades one visible hit.
    * @param fragment Producer registers.
    * @param prepared Sample-time controls.
-   * @return Wrapped palette coordinate. */
+   * @return Palette coordinate in [0, 1]. Band reads wrap to [0, 1). */
   static float apply(float, const Fragment &fragment, const FrameState &,
                      const Prepared &prepared) {
     return fragment_coordinate(fragment, prepared);

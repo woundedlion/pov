@@ -293,8 +293,9 @@ struct BranchForest {
    * @param point_sink Screen sink for steady-lattice points.
    * @param canvas Destination canvas.
    * @param shade_sample Shading callback for a vertex at a column time.
-   * @param prepared_poses Pose table selecting the rigid column-chain path.
-   *        Required when the pipeline composes multiple pose tables.
+   * @param prepared_poses Optional pose table selecting the rigid column-chain
+   *        path. Without it, pipelines composing several pose tables
+   *        use forward column evaluation.
    * @param prepared_sweep Bound on the prepared rotation in radians.
    */
   template <int W, int H, size_t CHUNK_CAP = 256, size_t PIECE_MAX_NODES = 64,

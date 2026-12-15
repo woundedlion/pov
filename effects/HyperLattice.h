@@ -80,7 +80,8 @@ struct Params {
   float speed = 0.018f;
   /// 3D view rotation rate, radians per frame before per-plane scaling.
   float spin_3d = 0.0024f;
-  /// 4D view rotation rate, radians per frame; SLICE_4D only.
+  /// 4D view rotation rate in radians per frame before per-plane scaling
+  /// (SLICE_4D only).
   float spin_4d = 0.0f;
   /// Crossing planes traced per axis; CUBIC_WIRE only.
   ShellCount shells = ShellCount::TWO;
@@ -776,7 +777,7 @@ public:
    * @brief Whether a parameter set matches a specialized slice pipeline.
    * @param value Parameters to test.
    * @return true when the parameters match the specialized trace assumptions.
-   * @details The shape is the hypercube preset's.
+   * @details Cubic 4D slices tracing two or three shells.
    */
   static constexpr bool uses_specialized_slice(const Params &value) {
     return value.pattern == Pattern::CUBIC_WIRE &&

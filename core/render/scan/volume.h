@@ -212,8 +212,8 @@ struct Volume {
    * @param local_vd Unit ray direction in local space.
    * @param bounds_radius Bounding sphere radius (past-the-back early-out).
    * @param max_steps Maximum sphere-tracing steps.
-   * @param aa_width Anti-aliasing band half-width; scales the hit threshold
-   *        and bounds the silhouette-graze stop.
+   * @param aa_width Clearance at which coverage reaches zero. Scales the
+   *        hit threshold and bounds the silhouette-graze stop.
    * @param closest_local Output: local-space point of closest approach.
    * @return Signed distance at the closest approach (FLT_MAX if never sampled).
    * @details Inside the AA band, stops at the first rising local minimum (the
@@ -256,7 +256,8 @@ struct Volume {
    * @param local_vd Unit ray direction in local space.
    * @param bounds_radius Bounding sphere radius (probe reach + step floor).
    * @param hit_threshold Solid-hit distance threshold.
-   * @param aa_width Anti-aliasing band half-width (soft-occlusion falloff scale).
+   * @param aa_width Clearance at which coverage reaches zero
+   *        (soft-occlusion falloff scale).
    * @param seed_distance Distance at closest_local, or FLT_MAX to evaluate it.
    * @return An Occluder: a solid hit point to antialias the edge over, or a
    *         grazed edge's closest approach and coverage for the corner where
@@ -364,7 +365,7 @@ struct Volume {
    * @param shape Volume shape providing ray_to_local() and distance().
    * @param frag_fn Fragment shader invoked once per hit.
    * @param max_steps Maximum sphere-tracing steps per ray.
-   * @param aa_width Anti-aliasing band half-width in world units.
+   * @param aa_width Clearance in world units at which coverage reaches zero.
    * @details Fragment age is not forwarded; plots carry age 0.
    *
    * Shape concept:
@@ -395,7 +396,7 @@ struct Volume {
    * @param shape Volume shape at the current endpoint.
    * @param frag_fn Fragment shader invoked once per hit.
    * @param max_steps Maximum sphere-tracing steps per ray.
-   * @param aa_width Anti-aliasing band half-width.
+   * @param aa_width Clearance at which coverage reaches zero.
    * @param columns Per-column placement. */
   template <int W, int H, typename Shape>
   static void draw(ScanRef pipeline, Canvas &canvas,
@@ -418,7 +419,7 @@ struct Volume {
    * @param shape Volume shape.
    * @param frag_fn Fragment shader invoked once per hit.
    * @param max_steps Maximum sphere-tracing steps per ray.
-   * @param aa_width Anti-aliasing band half-width.
+   * @param aa_width Clearance at which coverage reaches zero.
    */
   template <int W, int H, typename Shape>
   HS_HOT_FLASH_MEMBER static void
@@ -444,7 +445,7 @@ struct Volume {
    * @param frag_fn Fragment shader invoked once per hit with the hit's local
    *        position and its column's sweep fraction.
    * @param max_steps Maximum sphere-tracing steps per ray.
-   * @param aa_width Anti-aliasing band half-width.
+   * @param aa_width Clearance at which coverage reaches zero.
    * @param columns Per-column placement.
    */
   template <int W, int H, typename Shape>
@@ -630,7 +631,7 @@ struct Volume {
    * @param shape Volume shape at the current endpoint.
    * @param frag_fn Fragment shader invoked once per hit.
    * @param max_steps Maximum sphere-tracing steps per ray.
-   * @param aa_width Anti-aliasing band half-width.
+   * @param aa_width Clearance at which coverage reaches zero.
    * @param columns Per-column placement.
    */
   template <int W, int H, typename Shape, typename ShaderFn>
@@ -760,7 +761,7 @@ struct Volume {
    * @param frag_fn Fragment shader.
    * @param shape Volume shape.
    * @param bounds_center Bounding sphere center.
-   * @param aa_width Positive antialiasing band half-width. */
+   * @param aa_width Positive clearance at which coverage reaches zero. */
   template <int W, int H, typename Shape, typename ShaderFn>
   HS_HOT_INLINE static void
   check_draw_arguments(const Canvas &canvas, const ShaderFn &frag_fn,
@@ -793,7 +794,7 @@ struct Volume {
    * @param shape Volume shape.
    * @param frag_fn Fragment shader invoked once per hit.
    * @param max_steps Maximum sphere-tracing steps per ray.
-   * @param aa_width Anti-aliasing band half-width.
+   * @param aa_width Clearance at which coverage reaches zero.
    * @param columns Installed placements when COLUMNS and no pull is needed.
    * @param pull_column Transforms one placement for a pulled-back copy.
    */

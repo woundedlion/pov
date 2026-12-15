@@ -511,7 +511,8 @@ private:
    * @param alpha Global blend alpha in [0, 1].
    * @param scratch Arena for the frame's uncached warp field and filter row.
    * @param split Whether the frame's held pixels composite after its plots.
-   * @return The composite context; mode SKIP when the previous frame is black.
+   * @return The composite context; mode SKIP for a black previous frame with
+   *         the stock hue fade and no stale-frame reads.
    */
   HS_HOT_FLASH_MEMBER FlushContext prepare_flush(Canvas &cv, float alpha,
                                                  Arena &scratch,
