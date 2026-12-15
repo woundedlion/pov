@@ -411,6 +411,11 @@ private:
     float alpha = 0.0f;        ///< Overall opacity.
     float rings = 0.0f;        ///< Latitude count.
     float lines = 0.0f;        ///< Longitude count.
+
+    /** @brief Selects the grid density.
+     * @param axis Zero for rings, one for meridians.
+     * @return Fractional curve count. */
+    float curve_count(int axis) const { return axis == 0 ? rings : lines; }
   };
   Spacetime::Retained<Endpoint> history; ///< Previous animation endpoint.
 
@@ -431,28 +436,33 @@ private:
     }
   }
 
+  /** @brief Frame motion shared by the grid curves. */
+  struct GridMotion {
+    Spacetime::PathBound bound; ///< Warp and rotation derivative bounds.
+    float shift;                ///< Warp translation distance.
+    float reach;                ///< Maximum endpoint translation magnitude.
+    float turn;                 ///< Frame orientation angle, radians.
+    float motion;               ///< Warp and rotation displacement bound.
+    float phase_delta;          ///< Wrapped palette phase advance.
+  };
+
   /** @brief Draws one grid curve, splitting a wrapped phase at its seam.
    * @tparam Maps Warp and counter-rotation cache by frame fraction.
    * @param canvas Render target.
    * @param start,end Retained animation endpoints.
    * @param maps Placed maps by frame fraction.
-   * @param bound Warp and rotation derivative bounds.
-   * @param shift Warp translation distance.
-   * @param reach Maximum endpoint translation magnitude.
-   * @param turn Frame orientation angle, radians.
-   * @param motion Warp and rotation displacement bound.
-   * @param phase_delta Wrapped palette phase advance.
+   * @param grid Frame motion.
    * @param north,south Per-column pole-hole filters.
    * @param axis Ring or meridian grid axis.
    * @param i Curve index.
-   * @param first_num,num Endpoint curve counts.
    */
   template <typename Maps>
-  HS_O3_FN HS_HOT_INLINE void draw_timed_grid_curve(
-      Canvas &canvas, const Endpoint &start, const Endpoint &end, Maps &maps,
-      const Spacetime::PathBound &bound, float shift, float reach, float turn,
-      float motion, float phase_delta, NorthHole *north, SouthHole *south,
-      int axis, int i, float first_num, float num) {
+  HS_O3_FN HS_HOT_INLINE void
+  draw_timed_grid_curve(Canvas &canvas, const Endpoint &start,
+                        const Endpoint &end, Maps &maps, const GridMotion &grid,
+                        NorthHole *north, SouthHole *south, int axis, int i) {
+    const float first_num = start.curve_count(axis);
+    const float num = end.curve_count(axis);
     auto &sink = filters.template after<SouthHole>();
     const bool had_curve = i < ceilf(first_num);
     const bool has_curve = i < ceilf(num);
@@ -482,15 +492,16 @@ private:
       const float last = wrap_last + offset;
       const float source_rate =
           (last - first) * (axis == 0 ? CONFORMAL_LOG_RANGE : math::PI_F);
-      const auto source_path =
-          Spacetime::PathBound::warped_great_circle(source_rate, shift, reach);
-      const float rate =
-          turn + fabsf(source_rate) * (2.0f + reach * reach) + 2.0f * shift;
+      const auto source_path = Spacetime::PathBound::warped_great_circle(
+          source_rate, grid.shift, grid.reach);
+      const float rate = grid.turn +
+                         fabsf(source_rate) * (2.0f + grid.reach * grid.reach) +
+                         2.0f * grid.shift;
       const Spacetime::PathBound curve_bound{
-          bound.second + 2.0f * source_path.second,
-          bound.third + 4.0f * source_path.third + rate * rate * rate};
+          grid.bound.second + 2.0f * source_path.second,
+          grid.bound.third + 4.0f * source_path.third + rate * rate * rate};
       const float curve_displacement =
-          motion + fabsf(source_rate) * (2.0f + reach * reach);
+          grid.motion + fabsf(source_rate) * (2.0f + grid.reach * grid.reach);
       auto ring_basis = math::make_basis(math::Quaternion(), math::Y_AXIS);
       if (axis == 0 && CONFORMAL_LOG_MIN + last * CONFORMAL_LOG_RANGE < 0.0f)
         ring_basis.u = -ring_basis.u;
@@ -531,7 +542,7 @@ private:
           f.color.alpha = 0.0f;
           return;
         }
-        const float phase = start.phase + phase_delta * t;
+        const float phase = start.phase + grid.phase_delta * t;
         const float coordinate =
             axis == 0
                 ? hs::lerp(first_index, last_index, t)
@@ -589,15 +600,19 @@ private:
         warp_path.second + turn * turn + 4.0f * turn * shift,
         warp_path.third + motion * motion * motion +
             3.0f * turn * warp_path.second};
-    const float phase_delta = std::remainder(end.phase - start.phase, 1.0f);
+    const GridMotion grid{.bound = bound,
+                          .shift = shift,
+                          .reach = reach,
+                          .turn = turn,
+                          .motion = motion,
+                          .phase_delta =
+                              std::remainder(end.phase - start.phase, 1.0f)};
     for (int axis = 0; axis < 2; ++axis) {
-      const float first_num = axis == 0 ? start.rings : start.lines;
-      const float num = axis == 0 ? end.rings : end.lines;
-      const int count = static_cast<int>(ceilf(fmaxf(first_num, num)));
+      const int count = static_cast<int>(
+          ceilf(fmaxf(start.curve_count(axis), end.curve_count(axis))));
       for (int i = 0; i < count; ++i) {
-        draw_timed_grid_curve(canvas, start, end, maps, bound, shift, reach,
-                              turn, motion, phase_delta, north, south, axis, i,
-                              first_num, num);
+        draw_timed_grid_curve(canvas, start, end, maps, grid, north, south,
+                              axis, i);
       }
     }
   }
