@@ -143,7 +143,6 @@ fi
       echo "[$LABEL] $CF not found; install the pinned formatter."
       exit 1
     fi
-    # Install clang-format 22 through the pinned requirements.
     "$PYTHON_BIN" "$TOOLS/build_pins.py" --check-tool clang-format
   }
 

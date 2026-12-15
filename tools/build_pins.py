@@ -346,7 +346,6 @@ INLINE_AUTHORITIES = {
         'README.md',
     ),
     'clang-format': (
-        'tools/commit_checks.sh',
         'CONTRIBUTING.md',
         'README.md',
         'requirements/clang-format.in',
