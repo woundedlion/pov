@@ -301,6 +301,7 @@ validate_jobs() {
 
 run_jobs() {
   local logs="build/local-ci/logs" job
+  [ "$#" -gt 0 ] || { echo "local_ci: no jobs selected" >&2; return 2; }
   validate_jobs "$@"
   if [ -n "$(git status --porcelain)" ]; then
     echo "local_ci: the checkout has uncommitted changes; run it on a clean commit." >&2

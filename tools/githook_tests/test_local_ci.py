@@ -401,6 +401,19 @@ class CommitJobs(unittest.TestCase):
                 self.assertEqual(tracked.read_text(), "local edit")
                 self.assertEqual(untracked.read_text(), "local file")
 
+    def test_empty_default_plan_cannot_record_a_pass(self):
+        script = self.repo / "tools/local_ci.sh"
+        script.write_text(LOCAL_CI.read_text(encoding="utf-8").replace(
+            "default_jobs() {", "default_jobs() {\n  return 1"), encoding="utf-8", newline="\n")
+        git_run(self.repo, "add", "tools/local_ci.sh", env=self.env)
+        git_run(self.repo, "commit", "--quiet", "-m", "fail planning", env=self.env)
+
+        done = self.run_ci("HEAD")
+
+        self.assertEqual(done.returncode, 2, done.stdout + done.stderr)
+        self.assertIn("no jobs selected", done.stderr)
+        self.assertFalse(self.passed.exists())
+
     def test_catalog_failure_stops_default_ci_before_lint(self):
         cmake = self.root / "bin" / "cmake"
         cmake.write_text("#!/bin/sh\nexit 1\n", encoding="utf-8", newline="\n")
