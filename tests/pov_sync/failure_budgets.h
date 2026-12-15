@@ -8,6 +8,7 @@
  * @brief POV sync failure-mode artifact bounds and recovery times.
  */
 
+#include "core/math/periodic.h"
 #include "tests/pov_sync/context.h"
 #include "tests/pov_sync/simulator.h"
 

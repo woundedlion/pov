@@ -12,25 +12,10 @@
 #include <cstddef>
 #include <cstdint>
 
-#include "core/math/periodic.h"
 #include "core/platform/platform.h"
 
 namespace pov {
 namespace sync {
-
-// ── Ring helpers ────────────────────────────────────────────────────────────
-
-/**
- * @brief Circular distance between two columns on a ring.
- * @param a First column index.
- * @param b Second column index.
- * @param w Ring width (columns per revolution).
- * @return Shortest distance around the ring, in columns, in [0, w/2].
- */
-constexpr int32_t circ_dist(int32_t a, int32_t b, int32_t w) {
-  const int32_t d = math::wrap_positive(a - b, w);
-  return d > w / 2 ? w - d : d;
-}
 
 // ── Configuration ───────────────────────────────────────────────────────────
 

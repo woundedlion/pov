@@ -14,6 +14,7 @@
 
 #include <cstdint>
 
+#include "core/math/periodic.h"
 #include "core/platform/platform.h"
 
 namespace pov {
