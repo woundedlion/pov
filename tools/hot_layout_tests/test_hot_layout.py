@@ -690,6 +690,34 @@ class PlannerFallbacks(unittest.TestCase):
         self.assertEqual(planner.placed[keys[0]], (start, start + 16))
         self.assertEqual(planner.lines["0"][index], hl.MAX_LINES_PER_SET)
 
+    def test_shift_counts_only_the_lines_gated_by_each_effect(self):
+        start = 0x60008000
+        line_size = hl.CACHE_LINE_BYTES
+        program, keys, hot_sets, alignments = synthetic_program([line_size] * 2, [[0, 1]] * 2)
+        hot_sets["1"] = replace(hot_sets["1"], gated=keys[:1], overflow=keys[1:])
+        planner = hl._Planner(program, hot_sets, alignments, start, {})
+        self.assertEqual(len(planner.units), 1)
+        planner.lines["1"] = [hl.MAX_LINES_PER_SET] * hl.CACHE_SETS
+        planner.lines["1"][5] = hl.MAX_LINES_PER_SET - 1
+
+        first_fit = next(shift for shift in range(hl.CACHE_SETS)
+                         if planner._fits(keys, start + shift * line_size))
+        self.assertEqual(first_fit, 5)
+        self.assertEqual(planner._shift(keys), first_fit)
+
+    def test_shift_uses_actual_addresses_for_overaligned_sections(self):
+        start = 0x60008000
+        line_size = hl.CACHE_LINE_BYTES
+        program, keys, hot_sets, alignments = synthetic_program([line_size])
+        alignments[keys[0]] = 2 * line_size
+        planner = hl._Planner(program, hot_sets, alignments, start, {})
+        planner.lines["0"] = [hl.MAX_LINES_PER_SET] * hl.CACHE_SETS
+        planner.lines["0"][2] = hl.MAX_LINES_PER_SET - 1
+
+        self.assertFalse(planner._fits(keys, start))
+        self.assertTrue(planner._fits(keys, start + line_size))
+        self.assertEqual(planner._shift(keys), 1)
+
     def test_constrained_unit_splits_into_single_section_placements(self):
         program, keys, hot_sets, alignments = synthetic_program([32, 32])
         planner = hl._Planner(program, hot_sets, alignments, 0x60008000, {})

@@ -49,6 +49,7 @@ import shutil
 import struct
 import subprocess
 import sys
+from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import NamedTuple
@@ -881,30 +882,41 @@ class _Planner:
                     return False
         return True
 
+    def _shift_phases(self, keys) -> int:
+        """Bit mask of positive shifts that can fit line-aligned translations."""
+        phases = (1 << CACHE_SETS) - 2
+        if any(CACHE_LINE_BYTES % self.alignments[key] for key in keys):
+            return phases
+        lines, _ = self._gated_lines(keys, self.address)
+        gated: dict[str, set[int]] = {}
+        for line, effects in lines:
+            for effect in effects:
+                gated.setdefault(effect, set()).add(line)
+        for effect, effect_lines in gated.items():
+            need = Counter(line % CACHE_SETS for line in effect_lines)
+            blocked = {
+                count: sum(1 << index for index, used in enumerate(self.lines[effect])
+                           if used + count > MAX_LINES_PER_SET)
+                for count in set(need.values())
+            }
+            for index, count in need.items():
+                mask = blocked[count]
+                phases &= ~((mask >> index) | (mask << (CACHE_SETS - index)))
+                if not phases:
+                    return 0
+        return phases
+
     def _shift(self, keys) -> int | None:
         """Fewest whole lines to advance before the gated code of `keys` fits."""
-        lines, _ = self._gated_lines(keys, self.address)
-        if not lines:
-            return 0
         if self._fits(keys, self.address):
             return 0
-        room = [MAX_LINES_PER_SET] * CACHE_SETS
-        for effect in {e for _, effects in lines for e in effects}:
-            counts = self.lines[effect]
-            for index in range(CACHE_SETS):
-                room[index] = min(room[index], MAX_LINES_PER_SET - counts[index])
-        first = lines[0][0]
-        need: dict[int, int] = {}
-        for line in sorted({line for line, _ in lines}):
-            offset = (line - first) % CACHE_SETS
-            need[offset] = need.get(offset, 0) + 1
-        start = first % CACHE_SETS
-        for shift in range(1, CACHE_SETS):
-            base = start + shift
-            if all(count <= room[(base + offset) % CACHE_SETS]
-                   for offset, count in need.items()):
-                if self._fits(keys, self.address + shift * CACHE_LINE_BYTES):
-                    return shift
+        phases = self._shift_phases(keys)
+        while phases:
+            bit = phases & -phases
+            shift = bit.bit_length() - 1
+            if self._fits(keys, self.address + shift * CACHE_LINE_BYTES):
+                return shift
+            phases ^= bit
         return None
 
     def _place(self, keys) -> None:
