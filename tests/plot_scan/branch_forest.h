@@ -854,6 +854,76 @@ inline void test_scan_branch_forest_gates_second_member_birth() {
   }
 }
 
+/** @brief A thin branch keeps its authored opacity through Mobius stretch. */
+inline void test_scan_branch_forest_thin_profile_through_mobius() {
+  constexpr int W = 96, H = 48;
+  const ScopedTemporalSampling sampling(false);
+  ScratchScope scope(persistent_arena);
+  auto *forest = persistent_arena.make<branch_forest_detail::TestForest<W>>();
+  forest->init(persistent_arena, 16.0f);
+
+  auto params = branch_forest_detail::make_test_params(
+      Animation::BranchGrowthMode::BURST, Animation::BranchRootLayout::EQUATOR);
+  params.stroke = Animation::BranchStroke::SCAN;
+  params.max_depth = 1u;
+  params.branches = 1u;
+  params.max_active_tips = 1u;
+  params.subdivisions = 2u;
+  params.fork_depth = 0u;
+  params.span_arc = 0.28f;
+  params.spawn_rate = 0.0f;
+  forest->regrow(params);
+  for (int frame = 0; frame < 16; ++frame)
+    forest->advance(1.0f);
+
+  const auto *block = forest->first_block();
+  HS_EXPECT_TRUE(block && block->is_scan());
+  if (!block || !block->is_scan())
+    return;
+  const math::Vector root = forest->read_scan_node(*block, 0u, 0u).base.pos();
+  const math::Vector placed_root(0.6f, -0.8f, 0.0f);
+  const math::Orientation<1> orientation(
+      math::make_rotation(root, placed_root));
+  constexpr float THIN_WIDTH = 0.3f;
+  for (float dilation : {0.5f, 2.0f}) {
+    const math::MobiusParams map(dilation, 0, 0, 0, 0, 0, 1, 0);
+    Render::MobiusPlacement placement(map);
+    placement.reset();
+    const auto draw = [&](float width) {
+      StubEffect effect(W, H);
+      Canvas canvas(effect);
+      Pipeline<W, H, Filter::World::Mobius> pipeline(placement);
+      Scan::BranchForest::draw<W, H>(
+          *forest, pipeline, canvas, Scan::BranchScanStyle{width, 0.0f, 0.0f},
+          [](Animation::BranchFadeCurve, float, float, float, float, uint8_t,
+             float) { return Color4(Pixel(60000, 0, 0), 1.0f); },
+          &orientation);
+      return std::vector<Pixel>(canvas.data(), canvas.data() + W * H);
+    };
+
+    const auto full = draw(1.0f);
+    const auto thin = draw(THIN_WIDTH);
+    const auto transform = placement.at(1.0f);
+    HS_CONTEXT(dilation > 1.0f ? "magnification" : "minification");
+    int found = 0;
+    for (int y = 0; y < H; ++y) {
+      for (int x = 0; x < W; ++x) {
+        const int i = y * W + x;
+        if (full[i].r < 1000)
+          continue;
+        const auto p = transform.to_local(math::pixel_to_vector<W, H>(x, y));
+        const float stretch = transform.stretch_at_local(p);
+        if ((dilation > 1.0f ? stretch <= 1.01f : stretch >= 0.99f))
+          continue;
+        ++found;
+        HS_EXPECT_NEAR(static_cast<float>(thin[i].r), THIN_WIDTH * full[i].r,
+                       2.0f);
+      }
+    }
+    HS_EXPECT_GT(found, 0);
+  }
+}
+
 /// Checks batched Scan pixels against the single-member draw order.
 inline void test_scan_branch_forest_batched_growth_matches_single_members() {
   constexpr int W = 96, H = 48;

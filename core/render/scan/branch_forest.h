@@ -528,7 +528,7 @@ struct BranchForest {
         Color4 c = shade_color(mm.fade_curve, age_norm, nval, mm.depth_norm,
                                mm.root_hue, mm.generation, mm.energy);
         float profile_scale = 1.0f;
-        if (f.size <= PIXEL_RAD * 1.001f) {
+        if (glow_radius[mm.generation] <= PIXEL_RAD * 1.001f) {
           profile_scale = fminf(1.0f, mm.authored_half / PIXEL_RAD);
         } else {
           const float shrink = 1.0f - 0.55f * (age_norm * age_norm);
