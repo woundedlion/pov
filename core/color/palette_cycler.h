@@ -466,7 +466,6 @@ private:
     const int effective_dwell = std::max(1, dwell);
     const bool was_fading = fade_active;
     const int prev_bucket = was_fading ? frame / display_interval : 0;
-    bool crossed_landing = false;
     float remaining = speed;
     while (remaining > 0.0f) {
       const int limit = fade_active ? fade : effective_dwell;
@@ -496,34 +495,18 @@ private:
         sub_frame = 0.0f;
       } else {
         finish_fade(false);
-        crossed_landing = true;
       }
     }
-    if (!fade_active) {
-      if (crossed_landing) {
-        if (update_display) {
-          rebake_current_endpoint();
-          display_dirty = false;
-        } else {
-          display_dirty = true;
-        }
-      }
-      return false;
-    }
-    if (frame == 0 && sub_frame == 0.0f) {
-      if (crossed_landing || display_dirty) {
-        if (update_display) {
-          rebake_current_endpoint();
-          display_dirty = false;
-        } else {
-          display_dirty = true;
-        }
+    if (!fade_active || (frame == 0 && sub_frame == 0.0f)) {
+      if (update_display && display_dirty) {
+        rebake_current_endpoint();
+        display_dirty = false;
       }
       return false;
     }
     if (!update_display)
       return true;
-    if (crossed_landing || display_dirty || display_interval == 1)
+    if (display_dirty || display_interval == 1)
       return true;
     const int new_bucket = frame / display_interval;
     if (new_bucket != prev_bucket) {
