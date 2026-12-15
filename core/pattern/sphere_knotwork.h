@@ -565,7 +565,9 @@ struct PrecomputedGrid {
     SectorSegHot segments[64];              ///< Candidate arcs.
     uint16_t offsets[SIDE * SIDE + 1];      ///< CSR offsets.
     math::SphericalArc joins[MAX_BANDS][2]; ///< Canonical first and last arcs.
-    uint8_t refs[3584];                     ///< Arc indices in strand order.
+    uint8_t skip[MAX_BANDS];                ///< Entry-to-exit edge strides.
+    float join_limit;   ///< Edge distance beyond which both end caps clip.
+    uint8_t refs[3584]; ///< Arc indices in strand order.
   };
   static_assert(sizeof(Fine) <= sizeof(Coarse));
   union {
@@ -812,11 +814,39 @@ inline HS_FLASH_MEMBER void build_sector_grid(PrecomputedGrid &grid,
   }
   refine_sector_grid(grid, seg_total, h_over_edge, shadow_angle, padding);
   if (grid.side == PrecomputedGrid::Fine::SIDE) {
+    const float inv = 1.0f / sqrtf(h_over_edge * h_over_edge +
+                                   polygon.inradius * polygon.inradius);
+    const float c = h_over_edge * inv;
+    const float s = polygon.inradius * inv;
+    float limit_sq = 0.0f;
+    const auto bound = [&](int edge, math::Vector cap, math::Vector other) {
+      const auto n = polygon.normals[edge];
+      const math::Vector inward{n.x * c, n.y * c, s};
+      const math::Vector mid{-n.x * s, -n.y * s, c};
+      // The opposite sector sees the shared midpoint in front of it.
+      // Both cap and (cap - other)/2 must project negative to clip at
+      // this port. Their deviations from inward bound those projections
+      // on a unit ray. A negative midpoint component only helps.
+      const auto bound_plane = [&](math::Vector plane) {
+        const auto delta =
+            plane - inward - mid * fminf(math::dot(plane, mid), 0.0f);
+        limit_sq = fmaxf(limit_sq, math::dot(delta, delta));
+      };
+      bound_plane(cap);
+      bound_plane((cap - other) * 0.5f);
+    };
     for (int b = 0; b < bands; ++b) {
       const auto &line = canonical[b];
+      grid.fine.skip[b] = static_cast<uint8_t>(shape.skip_for(b));
       grid.fine.joins[b][0] = join_arc(line, 0, h_over_edge);
       grid.fine.joins[b][1] = join_arc(line, line.segments - 1, h_over_edge);
+      const auto &first = grid.fine.joins[b][0].caps;
+      const auto &last = grid.fine.joins[b][1].caps;
+      bound(0, first.start, first.end);
+      bound(shape.skip_for(b), last.end, last.start);
     }
+    // Allow for roundoff between the two local frames.
+    grid.fine.join_limit = sqrtf(limit_sq) + 1.0e-4f;
   }
   grid.grid_valid = true;
 }
@@ -961,7 +991,7 @@ struct SphereKnotwork {
     float inv_span = 13.986f;           ///< Reciprocal shadow ramp width.
     float shadow_limit = 0.165f;        ///< Max relevant strand distance.
     float shadow_limit_sq = 0.027225f;  ///< Squared shadow limit.
-    float shadow_angle = 0.166f;        ///< Max spherical distance in radians.
+    float join_limit = 0.165f;          ///< Reach of adjoining face end spans.
     float vertex_max_outer = 0.061f;    ///< Vertex ornament half-width cap.
     float vertex_cull_cos = 0.0f;       ///< Cosine threshold for vertex cull.
     KnotworkProfile profile = KnotworkProfile::SOLID; ///< Ribbon profile style.
@@ -1192,7 +1222,8 @@ struct SphereKnotwork {
               : span;
       shadow_limit = fminf(max_outer * 0.85f + reach, 0.99f);
       shadow_limit_sq = shadow_limit * shadow_limit;
-      shadow_angle = asinf(shadow_limit);
+      const float shadow_angle = asinf(shadow_limit);
+      join_limit = shadow_limit;
       vertex_max_outer =
           sinf(fminf(0.061f * table->edge_arc, 0.45f * math::PI_F));
       vertex_cull_cos =
@@ -1334,6 +1365,7 @@ struct SphereKnotwork {
         const auto keep_grids =
             keep ? GridPointers{keep->grids}.first(SectorGridCache::SLOTS)
                  : GridPointers{};
+        float reach_limit = 0.0f;
         for (uint8_t w = 0; w < next; ++w) {
           const int side_k = weaves[w]->shape.sides - MIN_POLYGON_SIDES;
           const auto &polygon = (*table->polygons)[side_k];
@@ -1341,7 +1373,16 @@ struct SphereKnotwork {
               grid_cache->get(*weaves[w], polygon, shadow_limit, shadow_angle,
                               table->side_h_over_edge[side_k], keep_grids,
                               GridPointers{grids}.first(w));
+          const auto *g = grids[w];
+          reach_limit =
+              fmaxf(reach_limit, g && g->side == PrecomputedGrid::Fine::SIDE
+                                     ? g->fine.join_limit
+                                     : shadow_limit);
         }
+        // Mixed-face meshes can have different local approximations of a
+        // shared edge. Only regular solids share the cap bound across faces.
+        if (table->min_sides == table->max_sides)
+          join_limit = fminf(shadow_limit, reach_limit);
       }
     }
   };
@@ -1707,17 +1748,24 @@ struct SphereKnotwork {
    * @return Assigned slot, or -1 when discarded. */
   HS_HOT_INLINE static int push_near(NearStrand *near, int &near_count,
                                      const NearStrand &entry) {
-    int slot = near_count;
-    if (near_count < MAX_NEAR)
-      ++near_count;
-    else {
-      slot = 0;
-      for (int k = 1; k < MAX_NEAR; ++k)
-        if (near[k].dist > near[slot].dist)
-          slot = k;
-      if (entry.dist >= near[slot].dist)
-        return -1;
+    if (__builtin_expect(near_count < MAX_NEAR, 1)) {
+      near[near_count] = entry;
+      return near_count++;
     }
+    return replace_farthest(near, entry);
+  }
+
+  /** @param near Full candidate list.
+   * @param entry Candidate strand.
+   * @return Replaced slot, or -1 if the new strand is too far away. */
+  HS_SIZE_FLASH_MEMBER static int replace_farthest(NearStrand *near,
+                                                   const NearStrand &entry) {
+    int slot = 0;
+    for (int k = 1; k < MAX_NEAR; ++k)
+      if (near[k].dist > near[slot].dist)
+        slot = k;
+    if (entry.dist >= near[slot].dist)
+      return -1;
     near[slot] = entry;
     return slot;
   }
@@ -1787,12 +1835,6 @@ struct SphereKnotwork {
    * @param dir Admitted unit sphere direction.
    * @param face_idx Index of the containing solid face.
    * @param sector Containing C_K sector index.
-   * @param u_x Face-local unit ray x-component.
-   * @param u_y Face-local unit ray y-component.
-   * @param u_z Face-local unit ray outward normal component.
-   * @param side_k Polygon side-count bucket index.
-   * @param table Solid topology and face geometry table.
-   * @param polygon Regular polygon geometry for the current face.
    * @param weave Prepared face weave for the current face.
    * @param prepared Immutable knotwork controls.
    * @param near Fixed-capacity closest-strand buffer.
@@ -1800,20 +1842,14 @@ struct SphereKnotwork {
    * @param min_strand_dist Running minimum spherical sine distance across strands.
    * @param attributes Resolved attributes indexed by the candidate slot.
    * @param metrics Bound strand metrics when shading a fragment. */
-  HS_FLASH_MEMBER static void sample_cross_edge_join(
-      const math::Vector &dir, uint8_t face_idx, int sector, float u_x,
-      float u_y, float u_z, uint8_t side_k, const PolygonSolidTable &table,
-      const knotwork_detail::PolygonGeometry &polygon,
-      const knotwork_detail::FaceWeave &weave, const Prepared &prepared,
-      NearStrand *near, int &near_count, float &min_strand_dist,
-      Strand *attributes, const Metrics *metrics) {
+  HS_FLASH_MEMBER static void
+  sample_cross_edge_join(const math::Vector &dir, uint8_t face_idx, int sector,
+                         const knotwork_detail::FaceWeave &weave,
+                         const Prepared &prepared, NearStrand *near,
+                         int &near_count, float &min_strand_dist,
+                         Strand *attributes, const Metrics *metrics) {
     using namespace knotwork_detail;
-    const auto &edge_normal = polygon.normals[sector];
-    const float edge_sin = (u_x * edge_normal.x + u_y * edge_normal.y) *
-                               table.side_cos_inradius[side_k] +
-                           u_z * table.side_sin_inradius[side_k];
-    if (edge_sin >= prepared.shadow_limit)
-      return;
+    const auto &table = *prepared.table;
     const auto twin = table.twins[table.face_he_offset[face_idx] + sector];
     const auto other_idx = prepared.face_weave[twin.face];
     const auto &other = *prepared.weaves[other_idx];
@@ -1830,25 +1866,38 @@ struct SphereKnotwork {
     const float nu_z =
         math::dot(dir, nface.selector) * table.side_height[n_side_k];
     const float shadow_limit_sq = prepared.shadow_limit_sq;
-    const auto join = [&](int side, int band, int adjacent_band,
-                          bool start) HS_FLASH_INLINE {
+    const auto *fine = grid && grid->side == PrecomputedGrid::Fine::SIDE
+                           ? &grid->fine
+                           : nullptr;
+    const auto join = [&](int band, int adjacent_band,
+                          bool start) HS_SIZE_FLASH_MEMBER {
       const auto &line = other.canonical[adjacent_band];
       const int segment = start ? line.segments - 1 : 0;
-      const int s_n =
-          start ? (twin.edge + n_sides - other.shape.skip_for(adjacent_band)) %
-                      n_sides
-                : twin.edge;
+      int s_n = twin.edge;
+      if (start) {
+        s_n -= fine ? fine->skip[adjacent_band]
+                    : other.shape.skip_for(adjacent_band);
+        if (s_n < 0)
+          s_n += n_sides;
+      }
       const auto rot_n = neighbor.rotations[s_n];
       const math::Vector local_nu{nu_x * rot_n.x + nu_y * rot_n.y,
                                   nu_y * rot_n.x - nu_x * rot_n.y, nu_z};
-      const auto &arc = grid && grid->side == PrecomputedGrid::Fine::SIDE
-                            ? grid->fine.joins[adjacent_band][start]
-                            : join_arc(line, segment, n_h);
-      float t = 0.0f;
-      const float d2 =
-          other.bends[adjacent_band].project(local_nu, arc, segment, t);
-      if (t == (start ? 1.0f : 0.0f) || d2 >= shadow_limit_sq)
+      math::SphericalArc fallback;
+      if (!fine)
+        fallback = join_arc(line, segment, n_h);
+      const auto &arc = fine ? fine->joins[adjacent_band][start] : fallback;
+      const float ta = math::dot(local_nu, arc.caps.start);
+      const float tb = math::dot(local_nu, arc.caps.end);
+      if (math::spherical_arc_chord_param(ta, tb) == (start ? 1.0f : 0.0f))
         return;
+      const float d2 = other.bends[adjacent_band].distance_sq(
+          segment, math::dot(local_nu, arc.normal), ta, tb);
+      if (d2 >= shadow_limit_sq)
+        return;
+      const int side =
+          start ? sector
+                : (sector + sides - weave.shape.skip_for(band)) % sides;
       const float dist = sqrtf(d2);
       min_strand_dist = fminf(min_strand_dist, dist);
       const int8_t strand = static_cast<int8_t>(side * bands + band);
@@ -1880,11 +1929,9 @@ struct SphereKnotwork {
       }
     };
     for (int b = 0; b < bands; ++b) {
-      join(sector, b, other.shape.is_twisted() ? bands - 1 - b : b, true);
+      join(b, other.shape.is_twisted() ? bands - 1 - b : b, true);
       const int exit_band = weave.shape.is_twisted() ? bands - 1 - b : b;
-      const int side =
-          (sector + sides - weave.shape.skip_for(exit_band)) % sides;
-      join(side, exit_band, b, false);
+      join(exit_band, b, false);
     }
   }
 
@@ -1927,7 +1974,7 @@ struct SphereKnotwork {
 
 private:
   template <typename Material>
-  HS_HOT_FLASH_MEMBER static Sample
+  HS_HOT_ITCM_MEMBER static Sample
   sample_impl(const Coordinate &coordinate, const Prepared &prepared,
               const Metrics *fragments, const Material &material) {
     using namespace knotwork_detail;
@@ -1997,39 +2044,15 @@ private:
       segments = fine ? grid->fine.segments : grid->coarse.segments;
       const uint16_t start = offsets[cell];
       const uint16_t end = offsets[cell + 1];
-      if (start < end) {
-        const float t_step = grid->t_step;
-        uint8_t best_ref = refs[start];
-        uint8_t cur_strand = segments[best_ref].strand;
+      const uint8_t *it = refs + start;
+      while (it != refs + end) {
+        const uint8_t strand = segments[*it].strand;
+        uint8_t best_ref = NO_GRID;
         float best_d2 = shadow_limit_sq;
         float best_ta = 0.0f, best_tb = 0.0f;
-
-        const auto flush_strand = [&]() HS_HOT_INLINE {
-          if (best_d2 < shadow_limit_sq) {
-            const auto &seg = segments[best_ref];
-            const float best_h =
-                math::spherical_arc_chord_param(best_ta, best_tb);
-            const float dist = sqrtf(best_d2);
-            const float t = (static_cast<float>(seg.seg_idx) + best_h) * t_step;
-            int s_orig = static_cast<int>(seg.s_local) + sector;
-            if (s_orig >= sides)
-              s_orig -= sides;
-            push_near(near, near_count,
-                      {dist, t, weave.sample_z(seg.band, t),
-                       static_cast<int8_t>(s_orig * bands +
-                                           static_cast<int>(seg.band)),
-                       static_cast<uint8_t>(s_orig), seg.band, best_ref});
-          }
-        };
-
-        for (uint16_t r = start; r < end; ++r) {
-          const uint8_t ref = refs[r];
+        do {
+          const uint8_t ref = *it++;
           const auto &seg = segments[ref];
-          if (seg.strand != cur_strand) {
-            flush_strand();
-            cur_strand = seg.strand;
-            best_d2 = shadow_limit_sq;
-          }
           const float dn = math::dot(u_eval, seg.arc.normal);
           const float ta = math::dot(u_eval, seg.arc.caps.start);
           const float tb = math::dot(u_eval, seg.arc.caps.end);
@@ -2041,8 +2064,19 @@ private:
             best_d2 = d2;
             best_ref = ref;
           }
-        }
-        flush_strand();
+        } while (it != refs + end && segments[*it].strand == strand);
+        if (best_ref == NO_GRID)
+          continue;
+        const auto &seg = segments[best_ref];
+        const float h = math::spherical_arc_chord_param(best_ta, best_tb);
+        const float t = (static_cast<float>(seg.seg_idx) + h) * grid->t_step;
+        int s_orig = static_cast<int>(seg.s_local) + sector;
+        if (s_orig >= sides)
+          s_orig -= sides;
+        push_near(near, near_count,
+                  {sqrtf(best_d2), t, weave.sample_z(seg.band, t),
+                   static_cast<int8_t>(s_orig * bands + seg.band),
+                   static_cast<uint8_t>(s_orig), seg.band, best_ref});
       }
     } else {
       sample_full_scan(q, u_x, u_y, u_z, h_over_edge, polygon, weave, prepared,
@@ -2050,10 +2084,14 @@ private:
                        SHADE ? attributes : nullptr, metrics);
     }
 
-    sample_cross_edge_join(dir, face_idx, sector, u_x, u_y, u_z, side_k, table,
-                           polygon, weave, prepared, near, near_count,
-                           min_strand_dist, SHADE ? attributes : nullptr,
-                           metrics);
+    const auto &edge_normal = polygon.normals[sector];
+    const float edge_sin = (u_x * edge_normal.x + u_y * edge_normal.y) *
+                               table.side_cos_inradius[side_k] +
+                           u_z * table.side_sin_inradius[side_k];
+    if (edge_sin < prepared.join_limit)
+      sample_cross_edge_join(dir, face_idx, sector, weave, prepared, near,
+                             near_count, min_strand_dist,
+                             SHADE ? attributes : nullptr, metrics);
 
     if (__builtin_expect(prepared.vertex_weave ||
                              shape.ornament() != KnotworkCenter::NONE,
@@ -2147,7 +2185,7 @@ private:
       visit_ornaments();
     }
 
-    const auto glow = [&](float coverage) HS_HOT_INLINE -> Sample {
+    const auto glow = [&](float coverage) HS_SIZE_FLASH_MEMBER -> Sample {
       float cell = hs::clamp((min_strand_dist - outer) / prepared.cell_denom,
                              0.0f, 1.0f);
       if constexpr (SHADE)
@@ -2166,7 +2204,8 @@ private:
       return cell_glow ? glow(1.0f) : Sample{0.0f, 0.0f};
 
     using ribbon::StrandProfile;
-    const auto strand_profile = [&](int i) HS_HOT_INLINE -> StrandProfile {
+    const auto ornamental_or_variable_profile =
+        [&](int i) HS_SIZE_FLASH_MEMBER -> StrandProfile {
       if (near[i].strand == VERTEX_STRAND)
         return {fminf(0.72f, prepared.vertex_max_outer * prepared.inv_outer),
                 0.0f};
@@ -2178,9 +2217,14 @@ private:
       return ribbon::profile(prepared.profile, near[i].t);
     };
 
+    const auto strand_profile = [&](int i) HS_HOT_INLINE -> StrandProfile {
+      if (near[i].strand >= 0 && prepared.profile == KnotworkProfile::SOLID)
+        return {1.0f, 0.0f};
+      return ornamental_or_variable_profile(i);
+    };
     // The single, paired and layered paths share this shader on the device.
     const auto strand_value = [&](int i, StrandProfile profile, float hole)
-                                  HS_HOT_FLASH_MEMBER -> float {
+                                  HS_HOT_ITCM_MEMBER -> float {
       const float scale_i = profile.scale;
       const float outer_i = outer * scale_i;
       float out_val = 0.0f;
@@ -2293,220 +2337,224 @@ private:
       return ribbon::compose(top_val, top_a, bot_val, bot_a, dz, trans);
     }
 
-    StrandProfile profiles[MAX_NEAR];
-    float raw_alpha[MAX_NEAR];
-    float raw_val[MAX_NEAR];
-    int order_idx[MAX_NEAR];
-    uint16_t lit_mask = 0u;
-    int order_len = 0;
-    for (int i = 0; i < near_count; ++i) {
-      profiles[i] = strand_profile(i);
-      float a_i = 0.0f;
-      float val_i = 0.0f;
-      if (!strand_alpha_val(i, profiles[i], a_i, val_i)) {
-        raw_alpha[i] = 0.0f;
-        raw_val[i] = 0.0f;
-      } else {
-        raw_alpha[i] = a_i;
-        raw_val[i] = val_i;
-        lit_mask = static_cast<uint16_t>(lit_mask | (1u << i));
-        order_idx[order_len++] = i;
-      }
-    }
-
-    // Sort by descending elevation, closer strand first for near-ties.
-    for (int pos = 1; pos < order_len; ++pos) {
-      const int key = order_idx[pos];
-      const float kz = near[key].z;
-      const float kd = near[key].dist;
-      int p = pos;
-      while (p > 0) {
-        const int prev = order_idx[p - 1];
-        if (kz > near[prev].z + 1.0e-4f ||
-            (fabsf(kz - near[prev].z) <= 1.0e-4f && kd < near[prev].dist)) {
-          order_idx[p] = prev;
-          --p;
+    const auto layered = [&]() HS_SIZE_FLASH_MEMBER -> Sample {
+      StrandProfile profiles[MAX_NEAR];
+      float raw_alpha[MAX_NEAR];
+      float raw_val[MAX_NEAR];
+      int order_idx[MAX_NEAR];
+      uint16_t lit_mask = 0u;
+      int order_len = 0;
+      for (int i = 0; i < near_count; ++i) {
+        profiles[i] = strand_profile(i);
+        float a_i = 0.0f;
+        float val_i = 0.0f;
+        if (!strand_alpha_val(i, profiles[i], a_i, val_i)) {
+          raw_alpha[i] = 0.0f;
+          raw_val[i] = 0.0f;
         } else {
-          break;
+          raw_alpha[i] = a_i;
+          raw_val[i] = val_i;
+          lit_mask = static_cast<uint16_t>(lit_mask | (1u << i));
+          order_idx[order_len++] = i;
         }
       }
-      order_idx[p] = key;
-    }
 
-    const auto pair_transmission = [&](int i, int j) HS_HOT_INLINE -> float {
-      if (!pairs_cross(i, j))
-        return 1.0f;
-      const float strength =
-          ribbon::transmission_strength(near[j].z - near[i].z);
-      if (strength <= 0.0f)
-        return 1.0f;
-      const float outer_j = outer * profiles[j].scale;
-      const float inner_j = inner * profiles[j].scale;
-      return ribbon::transmission_at_strength(strength, near[j].dist, inner_j,
-                                              outer_j, inv_span);
-    };
-
-    if (!cell_glow) {
-      if (order_len == 0)
-        return {0.0f, 0.0f};
-
-      if (order_len == 1) {
-        const int i = order_idx[0];
-        int c0 = -1, c1 = -1;
-        float t0 = 1.0f, t1 = 1.0f;
-        for (int j = 0; j < near_count; ++j) {
-          if (j == i || near[j].z <= near[i].z)
-            continue;
-          const float t = pair_transmission(i, j);
-          if (t >= 1.0f)
-            continue;
-          if (t < t0) {
-            if (c0 >= 0) {
-              t1 *= t0;
-              if (c1 < 0)
-                c1 = c0;
-            }
-            c0 = j;
-            t0 = t;
+      // Sort by descending elevation, closer strand first for near-ties.
+      for (int pos = 1; pos < order_len; ++pos) {
+        const int key = order_idx[pos];
+        const float kz = near[key].z;
+        const float kd = near[key].dist;
+        int p = pos;
+        while (p > 0) {
+          const int prev = order_idx[p - 1];
+          if (kz > near[prev].z + 1.0e-4f ||
+              (fabsf(kz - near[prev].z) <= 1.0e-4f && kd < near[prev].dist)) {
+            order_idx[p] = prev;
+            --p;
           } else {
-            t1 *= t;
-            if (c1 < 0)
-              c1 = j;
-          }
-        }
-        if (c0 < 0)
-          return {raw_val[i], raw_alpha[i]};
-        const float v0 = strand_value(c0, profiles[c0], 1.0f);
-        if (c1 < 0)
-          return {v0, 0.0f, raw_val[i], raw_alpha[i], t0};
-        const float v1 = strand_value(c1, profiles[c1], 1.0f);
-        return {v0, 0.0f, v1, 0.0f, 1.0f, raw_val[i], raw_alpha[i], t0, t1};
-      }
-
-      if (order_len == 2) {
-        const int top_i = order_idx[0];
-        const int bot_i = order_idx[1];
-        const float dz = near[top_i].z - near[bot_i].z;
-        const float t_tb = pair_transmission(bot_i, top_i);
-        int caster = -1;
-        float best_prod = 1.0f;
-        float caster_t_top = 1.0f;
-        float caster_t_bot = 1.0f;
-        for (int j = 0; j < near_count; ++j) {
-          if ((lit_mask & (1u << j)) != 0u)
-            continue;
-          const float tt =
-              near[j].z > near[top_i].z ? pair_transmission(top_i, j) : 1.0f;
-          const float tb =
-              near[j].z > near[bot_i].z ? pair_transmission(bot_i, j) : 1.0f;
-          const float prod = tt * tb;
-          if (prod < best_prod) {
-            best_prod = prod;
-            caster = j;
-            caster_t_top = tt;
-            caster_t_bot = tb;
-          }
-        }
-        if (caster < 0)
-          return ribbon::compose(raw_val[top_i], raw_alpha[top_i],
-                                 raw_val[bot_i], raw_alpha[bot_i], dz, t_tb);
-        const float caster_val = strand_value(caster, profiles[caster], 1.0f);
-        const float z_blend = math::smooth_ramp(0.0f, 0.25f, fabsf(dz));
-        return {caster_val,       0.0f,         raw_val[top_i],
-                raw_alpha[top_i], caster_t_top, raw_val[bot_i],
-                raw_alpha[bot_i], caster_t_bot, t_tb,
-                z_blend};
-      }
-
-      // Three or more overlapping lit strands: pack up to 3 distinct layers
-      // front-to-back with deferred pairwise crossing transmission.
-      int rep[3]{};
-      float val[3]{};
-      float cov[3]{};
-      uint16_t mask[3]{};
-      int n = 0;
-      for (int pos = 0; pos < order_len; ++pos) {
-        const int i = order_idx[pos];
-        const float a = raw_alpha[i];
-        if (a <= 0.0f)
-          continue;
-        const float v = raw_val[i];
-        int match = -1;
-        for (int k = 0; k < n; ++k) {
-          if (fabsf(v - val[k]) <= 1.0e-4f) {
-            match = k;
             break;
           }
         }
-        if (match >= 0) {
-          cov[match] = cov[match] + a * (1.0f - cov[match]);
-          mask[match] = static_cast<uint16_t>(mask[match] | (1u << i));
-        } else if (n < 3) {
-          rep[n] = i;
-          val[n] = v;
-          cov[n] = a;
-          mask[n] = static_cast<uint16_t>(1u << i);
-          ++n;
-        }
+        order_idx[p] = key;
       }
-      if (n == 0)
-        return {0.0f, 0.0f};
-      if (n == 1)
-        return {val[0], cov[0]};
-      const auto layer_trans = [&](int target, int caster_layer) HS_HOT_INLINE {
-        float t = 1.0f;
-        uint16_t m = mask[caster_layer];
-        const int ti = rep[target];
-        while (m != 0u) {
-          const int ci = __builtin_ctz(m);
-          m = static_cast<uint16_t>(m & (m - 1u));
-          if (near[ci].z > near[ti].z)
-            t *= pair_transmission(ti, ci);
-        }
-        return t;
-      };
-      if (n == 2) {
-        const float dz = fabsf(near[rep[0]].z - near[rep[1]].z);
-        return ribbon::compose(val[0], cov[0], val[1], cov[1], dz,
-                               layer_trans(1, 0));
-      }
-      const float z_blend = math::smooth_ramp(
-          0.0f, 0.25f, fmaxf(0.0f, near[rep[0]].z - near[rep[1]].z));
-      return {val[0],
-              cov[0],
-              val[1],
-              cov[1],
-              layer_trans(1, 0),
-              val[2],
-              cov[2],
-              layer_trans(2, 0),
-              layer_trans(2, 1),
-              z_blend};
-    }
 
-    // Cell-glow path: front-to-back max coverage across shadowed lit strands.
-    float coverage = 0.0f;
-    float transmittance = 1.0f;
-    for (int pos = 0; pos < order_len && transmittance > 1.0e-4f; ++pos) {
-      const int i = order_idx[pos];
-      if (raw_alpha[i] <= 0.0f)
-        continue;
-      float shadow = 1.0f;
-      for (int prev = 0; prev < pos; ++prev)
-        shadow *= pair_transmission(i, order_idx[prev]);
-      for (int j = 0; j < near_count; ++j) {
-        if ((lit_mask & (1u << j)) == 0u && near[j].z > near[i].z)
-          shadow *= pair_transmission(i, j);
+      const auto pair_transmission = [&](int i, int j) HS_HOT_INLINE -> float {
+        if (!pairs_cross(i, j))
+          return 1.0f;
+        const float strength =
+            ribbon::transmission_strength(near[j].z - near[i].z);
+        if (strength <= 0.0f)
+          return 1.0f;
+        const float outer_j = outer * profiles[j].scale;
+        const float inner_j = inner * profiles[j].scale;
+        return ribbon::transmission_at_strength(strength, near[j].dist, inner_j,
+                                                outer_j, inv_span);
+      };
+
+      if (!cell_glow) {
+        if (order_len == 0)
+          return {0.0f, 0.0f};
+
+        if (order_len == 1) {
+          const int i = order_idx[0];
+          int c0 = -1, c1 = -1;
+          float t0 = 1.0f, t1 = 1.0f;
+          for (int j = 0; j < near_count; ++j) {
+            if (j == i || near[j].z <= near[i].z)
+              continue;
+            const float t = pair_transmission(i, j);
+            if (t >= 1.0f)
+              continue;
+            if (t < t0) {
+              if (c0 >= 0) {
+                t1 *= t0;
+                if (c1 < 0)
+                  c1 = c0;
+              }
+              c0 = j;
+              t0 = t;
+            } else {
+              t1 *= t;
+              if (c1 < 0)
+                c1 = j;
+            }
+          }
+          if (c0 < 0)
+            return {raw_val[i], raw_alpha[i]};
+          const float v0 = strand_value(c0, profiles[c0], 1.0f);
+          if (c1 < 0)
+            return {v0, 0.0f, raw_val[i], raw_alpha[i], t0};
+          const float v1 = strand_value(c1, profiles[c1], 1.0f);
+          return {v0, 0.0f, v1, 0.0f, 1.0f, raw_val[i], raw_alpha[i], t0, t1};
+        }
+
+        if (order_len == 2) {
+          const int top_i = order_idx[0];
+          const int bot_i = order_idx[1];
+          const float dz = near[top_i].z - near[bot_i].z;
+          const float t_tb = pair_transmission(bot_i, top_i);
+          int caster = -1;
+          float best_prod = 1.0f;
+          float caster_t_top = 1.0f;
+          float caster_t_bot = 1.0f;
+          for (int j = 0; j < near_count; ++j) {
+            if ((lit_mask & (1u << j)) != 0u)
+              continue;
+            const float tt =
+                near[j].z > near[top_i].z ? pair_transmission(top_i, j) : 1.0f;
+            const float tb =
+                near[j].z > near[bot_i].z ? pair_transmission(bot_i, j) : 1.0f;
+            const float prod = tt * tb;
+            if (prod < best_prod) {
+              best_prod = prod;
+              caster = j;
+              caster_t_top = tt;
+              caster_t_bot = tb;
+            }
+          }
+          if (caster < 0)
+            return ribbon::compose(raw_val[top_i], raw_alpha[top_i],
+                                   raw_val[bot_i], raw_alpha[bot_i], dz, t_tb);
+          const float caster_val = strand_value(caster, profiles[caster], 1.0f);
+          const float z_blend = math::smooth_ramp(0.0f, 0.25f, fabsf(dz));
+          return {caster_val,       0.0f,         raw_val[top_i],
+                  raw_alpha[top_i], caster_t_top, raw_val[bot_i],
+                  raw_alpha[bot_i], caster_t_bot, t_tb,
+                  z_blend};
+        }
+
+        // Three or more overlapping lit strands: pack up to 3 distinct layers
+        // front-to-back with deferred pairwise crossing transmission.
+        int rep[3]{};
+        float val[3]{};
+        float cov[3]{};
+        uint16_t mask[3]{};
+        int n = 0;
+        for (int pos = 0; pos < order_len; ++pos) {
+          const int i = order_idx[pos];
+          const float a = raw_alpha[i];
+          if (a <= 0.0f)
+            continue;
+          const float v = raw_val[i];
+          int match = -1;
+          for (int k = 0; k < n; ++k) {
+            if (fabsf(v - val[k]) <= 1.0e-4f) {
+              match = k;
+              break;
+            }
+          }
+          if (match >= 0) {
+            cov[match] = cov[match] + a * (1.0f - cov[match]);
+            mask[match] = static_cast<uint16_t>(mask[match] | (1u << i));
+          } else if (n < 3) {
+            rep[n] = i;
+            val[n] = v;
+            cov[n] = a;
+            mask[n] = static_cast<uint16_t>(1u << i);
+            ++n;
+          }
+        }
+        if (n == 0)
+          return {0.0f, 0.0f};
+        if (n == 1)
+          return {val[0], cov[0]};
+        const auto layer_trans = [&](int target,
+                                     int caster_layer) HS_HOT_INLINE {
+          float t = 1.0f;
+          uint16_t m = mask[caster_layer];
+          const int ti = rep[target];
+          while (m != 0u) {
+            const int ci = __builtin_ctz(m);
+            m = static_cast<uint16_t>(m & (m - 1u));
+            if (near[ci].z > near[ti].z)
+              t *= pair_transmission(ti, ci);
+          }
+          return t;
+        };
+        if (n == 2) {
+          const float dz = fabsf(near[rep[0]].z - near[rep[1]].z);
+          return ribbon::compose(val[0], cov[0], val[1], cov[1], dz,
+                                 layer_trans(1, 0));
+        }
+        const float z_blend = math::smooth_ramp(
+            0.0f, 0.25f, fmaxf(0.0f, near[rep[0]].z - near[rep[1]].z));
+        return {val[0],
+                cov[0],
+                val[1],
+                cov[1],
+                layer_trans(1, 0),
+                val[2],
+                cov[2],
+                layer_trans(2, 0),
+                layer_trans(2, 1),
+                z_blend};
       }
-      const float a_i = raw_alpha[i] * shadow;
-      if (a_i <= 0.0f)
-        continue;
-      const float vis = a_i * transmittance;
-      transmittance *= (1.0f - a_i);
-      if (vis > coverage)
-        coverage = vis;
-    }
-    return glow(1.0f - coverage);
+
+      // Cell-glow path: front-to-back max coverage across shadowed lit strands.
+      float coverage = 0.0f;
+      float transmittance = 1.0f;
+      for (int pos = 0; pos < order_len && transmittance > 1.0e-4f; ++pos) {
+        const int i = order_idx[pos];
+        if (raw_alpha[i] <= 0.0f)
+          continue;
+        float shadow = 1.0f;
+        for (int prev = 0; prev < pos; ++prev)
+          shadow *= pair_transmission(i, order_idx[prev]);
+        for (int j = 0; j < near_count; ++j) {
+          if ((lit_mask & (1u << j)) == 0u && near[j].z > near[i].z)
+            shadow *= pair_transmission(i, j);
+        }
+        const float a_i = raw_alpha[i] * shadow;
+        if (a_i <= 0.0f)
+          continue;
+        const float vis = a_i * transmittance;
+        transmittance *= (1.0f - a_i);
+        if (vis > coverage)
+          coverage = vis;
+      }
+      return glow(1.0f - coverage);
+    };
+    return layered();
   }
 };
 

@@ -2536,7 +2536,8 @@ inline void test_shader_chain_knotwork_grid_parity() {
   auto grid_state = std::make_unique<Model::State>();
   for (KnotworkSolid solid :
        {KnotworkSolid::TETRAHEDRON, KnotworkSolid::TRUNCATED_TETRAHEDRON,
-        KnotworkSolid::TRUNCATED_OCTAHEDRON, KnotworkSolid::ICOSAHEDRON}) {
+        KnotworkSolid::TRUNCATED_OCTAHEDRON, KnotworkSolid::ICOSAHEDRON,
+        KnotworkSolid::DODECAHEDRON}) {
     HS_CONTEXT("parity_solid", static_cast<int>(solid));
     for (KnotworkMotif motif :
          {KnotworkMotif::COUNTER_WEAVE, KnotworkMotif::RINGED_STAR,
@@ -2568,6 +2569,33 @@ inline void test_shader_chain_knotwork_grid_parity() {
       }
     }
   }
+
+  // The decagon and its neighbor use slightly different edge frames. The
+  // neighbor still covers this ray beyond the regular-solid cap bound.
+  Model::Params params{};
+  params.solid =
+      static_cast<uint8_t>(KnotworkSolid::TRUNCATED_ICOSIDODECAHEDRON);
+  params.ports = static_cast<uint8_t>(KnotworkPorts::SIX);
+  params.curve = static_cast<uint8_t>(KnotworkCurve::ISLAMIC);
+  params.motif = static_cast<uint8_t>(KnotworkMotif::COUNTER_WEAVE);
+  params.center = static_cast<uint8_t>(KnotworkCenter::STAR);
+  params.weave = 0.1f;
+  params.line_thickness = 0.07f;
+  params.line_softness = 0.125f;
+  const auto grid = Model::prepare({}, params, *grid_state);
+  const auto &face = grid.table->faces[0];
+  const auto &poly = (*grid.table->polygons)[face.sides - MIN_POLYGON_SIDES];
+  const auto a = knotwork_face_ray(face, poly.vertices[0]).value();
+  const auto b = knotwork_face_ray(face, poly.vertices[1]).value();
+  auto across = math::cross(a, b).normalized();
+  if (math::dot(across, face.selector) < 0.0f)
+    across = -across;
+  const auto edge = (a * 11.0f + b * 5.0f).normalized();
+  const auto ray =
+      SphereDirection::admit((edge + across * 0.0004f).normalized());
+  const auto scan = SphereKnotwork::prepare(params);
+  HS_EXPECT_NEAR(SphereKnotwork::sample(ray, grid).coverage,
+                 SphereKnotwork::sample(ray, scan).coverage, 1.0e-4f);
 }
 
 /** @brief Coverage is continuous across mixed-face edges. */
