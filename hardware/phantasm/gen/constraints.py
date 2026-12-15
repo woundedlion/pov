@@ -68,6 +68,11 @@ ERROR_IF_PRESENT = (
     "npth_inside_courtyard", "invalid_outline", "through_hole_pad_without_hole",
 )
 
+PARITY_IF_PRESENT = (
+    "net_conflict", "missing_footprint", "duplicate_footprints",
+    "footprint_symbol_mismatch", "footprint_symbol_field_mismatch",
+)
+
 MIN_SOLDER_MASK_WEB_MM = 0.1
 MIN_THERMAL_GAP_MM = 0.3
 MIN_THERMAL_SPOKE_MM = 0.4
@@ -167,6 +172,12 @@ def rule_checks(d, rule_minimums, class_minimums):
         if name in severities:
             severity = severities[name]
             checks[f"rule_severities.{name}"] = (severity, "error", severity == "error")
+
+    for name in PARITY_IF_PRESENT:
+        if name in severities:
+            severity = severities[name]
+            checks[f"rule_severities.{name}"] = (
+                severity, "warning", severity in ("warning", "error"))
 
     net_settings = _project_object(document.get("net_settings", {}), "net_settings")
     classes = net_settings.get("classes", [])
