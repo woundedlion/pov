@@ -218,6 +218,8 @@ class CommitJobs(unittest.TestCase):
             ("scripts/engine_catalog.json", set()),
             ("tests/test_plot_scan.h", {"windows-smoke", "thread-sanitizer"}),
             ("targets/wasm/engine_types.d.ts", set()),
+            ("targets/wasm/branch_growth_sim.h", {"windows-smoke", "teensy-phantasm"}),
+            ("tools/profile_clock.h", {"windows-smoke", "teensy-phantasm"}),
             ("platformio.ini", {"teensy-phantasm"}),
             ("cmake/engine_sources.ini", platform_jobs),
             ("targets/Phantasm/phantasm_playlist.def", {"teensy-phantasm"}),

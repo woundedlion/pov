@@ -69,7 +69,7 @@ PYTHON_INPUTS='[.]py$|^tools/|^hardware/|^[.]githooks/|^[.]github/|^requirements
 
 BUILD_INPUTS='^(CMakeLists[.]txt|CMakePresets[.]json)$|^cmake/'
 ENGINE_INPUTS='^(core|effects|workbench)/|^targets/[^/]+[.]h$'
-NATIVE_INPUTS="$BUILD_INPUTS|$ENGINE_INPUTS|"'^(hardware|tests)/|^tools/(ci/(native_suite|common)[.]sh|gen_chain_capture_fixtures[.]py|generate_pullback_manifest_header[.]py)$'
+NATIVE_INPUTS="$BUILD_INPUTS|$ENGINE_INPUTS|"'^(hardware|tests)/|^targets/wasm/[^/]+[.]h$|^tools/(pc_sampler|profile_clock|profile_isr_window)[.]h$|^tools/(ci/(native_suite|common)[.]sh|gen_chain_capture_fixtures[.]py|generate_pullback_manifest_header[.]py)$'
 FIRMWARE_INPUTS="$ENGINE_INPUTS|"'^platformio[.]ini$|^cmake/engine_sources[.]ini$|^targets/Phantasm/phantasm_playlist[.]def$|^tools/(pio_ccache|hot_layout|cpp_roster|elf32)[.]py$|^hardware/.*[.](h|cpp)$|^targets/.*[.](h|cpp|ino)$|^tools/(teensy_.*|phantasm[.]ld|profile_.*|ci/teensy_size[.]sh)$'
 PHYSICAL_DISPLAY_INPUTS="$BUILD_INPUTS|"'^core/(render|math|mesh|spatial|platform|engine)/|^effects/|^hardware/.*[.]h$|^targets/[^/]+[.]h$|^tests/(plot_scan/|scan/|sdf/|test_(plot_scan|scan|sdf)[.]h$)|^tools/ci/p1_plot_scan[.]sh$'
 
