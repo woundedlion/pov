@@ -11,6 +11,7 @@
  */
 
 #include <cmath>
+#include <concepts>
 #include <cstdint>
 #include <variant>
 
@@ -430,9 +431,16 @@ protected:
       if (change.origin == PresetChangeOrigin::AUTOMATIC && frames > 0) {
         if (transition.active)
           return false;
-        if constexpr (requires {
-                        Derived::transition_admitted(params, target);
-                      })
+        constexpr bool HAS_ADMISSION =
+            requires(const Params &from, const Params &to) {
+              {
+                Derived::transition_admitted(from, to)
+              } -> std::convertible_to<bool>;
+            };
+        static_assert(
+            !requires { &Derived::transition_admitted; } || HAS_ADMISSION,
+            "transition_admitted must be callable as bool(const Params &, const Params &)");
+        if constexpr (HAS_ADMISSION)
           if (!Derived::transition_admitted(params, target))
             return false;
         const auto *lerp = std::get_if<Segue::Preset::Lerp>(&departure);
