@@ -97,10 +97,6 @@ else()
     "*(.text.*PlacedMobius*)"
     "*(.text._ZNK3SDF12PreparedFace8distanceILb1EEEvRKN4math6VectorERNS_14DistanceResultEf)"
     "*(.text.late*)")
-  set(_startup_raster_routes
-    "*(.text._ZN4PlotL9rasterizeILi288ELi144E*ZN12MindSplatterILi288ELi144EE19draw_particles_with*)"
-    "*(.text._ZN4Plot14ParticleSystem9draw_implILi288ELi144E*ZN12MindSplatterILi288ELi144EE19draw_particles_with*)"
-    "*(.text._ZZN4Plot14ParticleSystem12sample_trailILi3ELb1E*ZN12MindSplatterILi288ELi144EE19draw_particles_with*)")
   set(_startup_ctors_routes
     "*(.text._ZN8Pullback10FrameStateI*C[12]Ev)"
     "*(.text._ZN8Pullback10Modulation8PreparedC[12]Ev)"
@@ -123,14 +119,14 @@ else()
     "*(.text._ZN6Filter6Screen19DirectAntiAliasSinkILi288ELi144EEC[12]Ev)"
     "*(.text._ZN4math11OrientationILi4EEC[12]Ev)"
     "*(.text._ZN4math11OrientationILi16EEC[12]Ev)")
-  foreach(_spec IN LISTS _flash_text _column_routes _startup_raster_routes _startup_ctors_routes)
+  foreach(_spec IN LISTS _flash_text _column_routes _startup_ctors_routes)
     string(FIND "${_script}" "${_spec}" _spec_at)
     if(_spec_at LESS _code_at OR NOT _spec_at LESS _progmem_at)
       list(APPEND _missing "${_spec} is no longer routed by .text.code")
     endif()
   endforeach()
 
-  foreach(_range IN ITEMS startup_ctors startup_raster column)
+  foreach(_range IN ITEMS startup_ctors column)
     string(REPLACE "_" " " _label "${_range}")
     string(FIND "${_script}" "hs_hot_layout_${_range}_start = .;" _start)
     string(FIND "${_script}" "hs_hot_layout_${_range}_end = .;" _end)

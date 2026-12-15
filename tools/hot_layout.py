@@ -84,7 +84,6 @@ START_SYMBOL = "hs_hot_layout_start"
 #: Linker ranges whose startup code retains its graph role after leaving ITCM.
 STARTUP_RANGE_SYMBOLS = (
     ("hs_hot_layout_startup_ctors_start", "hs_hot_layout_startup_ctors_end"),
-    ("hs_hot_layout_startup_raster_start", "hs_hot_layout_startup_raster_end"),
 )
 #: Linker range of the column-rate routes whose probe sections go to the warm fragment.
 COLUMN_RANGE_SYMBOLS = ("hs_hot_layout_column_start", "hs_hot_layout_column_end")
