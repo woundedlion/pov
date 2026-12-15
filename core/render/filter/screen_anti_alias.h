@@ -5,6 +5,7 @@
 #pragma once
 
 #include "core/render/filter/splat.h"
+#include "core/render/spacetime/surface.h"
 #include "core/color/color.h"
 
 /**

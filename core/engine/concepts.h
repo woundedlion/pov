@@ -18,7 +18,6 @@
 #include "core/math/3dmath.h"
 #include "core/color/pixel.h"       // Pixel
 #include "core/platform/platform.h" // Fn
-#include "core/render/spacetime.h"
 
 namespace math {
 struct Basis;

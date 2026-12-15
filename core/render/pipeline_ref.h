@@ -10,6 +10,7 @@
  */
 
 #include "core/engine/concepts.h"
+#include "core/render/spacetime.h"
 
 /**
  * @brief Whether P writes the framebuffer through a cached base.
