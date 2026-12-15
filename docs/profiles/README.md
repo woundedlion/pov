@@ -63,6 +63,7 @@ single-effect optimization ceiling, not a shippable full-roster image.
 
 Rows rank by in-show shipping spill fraction, then in-show live peak render. Shipping peak and spilled exclude setup frame 1, listed separately; subsequent transitions remain included. Both peaks are render, never wall time; spilled counts frames exceeding 62.5 ms.
 Shipping colours are binary: 🟢 zero spill; 🔴 any spill. IslamicStars O3 is a historical capture of the same 306-second show budget on its recorded source revision.
+RiverStones uses the same 105-second show scope and source revision in both configurations.
 Other O3 columns retain their original historical acquisition scopes, values
 and colours; they have not been reanalyzed to the current show scope. O3 code-size
 deltas and timestamps belong to each O3 capture's original source pair, including
@@ -72,9 +73,9 @@ The earlier [bidirectional Filigree capture](shipping/profile_filigree_bidirecti
 
 | Effect | Dominant scope | Ship peak steady ms | Ship setup frame 1 ms | O3 peak ms | Ship spilled | O3 spilled | FLASH code Δ | ITCM Δ | Ship board | Ship show s | Captured |
 |---|---|--:|--:|--:|--:|--:|--:|--:|---|--:|---|
-| [RiverStones](shipping/profile_riverstones_teensy_2026-12-13.md) § ● | `fx_shader_draw`<br>worst: river-stones → river-stones-2, 62.305 ms / 16 fps | 🟢 62.305 (2) | 74.455 | — | 🟢 0/1669 (0.00%) | — | — | — | COM3 | 105 | ship 2026-12-13 12:02 |
 | [ShapeShifter](shipping/profile_shapeshifter_teensy_2026-12-13.md) / [O3](O3/profile_shapeshifter_teensy_2026-09-25.md) § ● | `ss_draw_all`<br>worst: 8, 58.226 ms / 16 fps | 🟢 58.226 (9) | 78.899 | 🟢 60.05 (9) | 🟢 0/4292 (0.00%) | 🟢 0/2457 (0.00%) | +29,288 B | +24,496 B | COM3 | 269 | ship 2026-12-13 12:33<br>O3 2026-09-25 07:29 |
 | [IslamicStars](shipping/profile_islamicstars_teensy_2026-12-13.md) / [O3](O3/profile_islamicstars_teensy_2026-11-17.md) § ● | `is_timeline_step`<br>worst: dodecahedron_hk35_ambo_hk62_ambo_relax_hk42, 57.854 ms / 16 fps | 🟢 57.854 (16) | 17.269 | 🟢 57.095 (16) | 🟢 0/4884 (0.00%) | 🟢 0/4895 (0.00%) | +28,528 B | +9,456 B | COM4 | 306 | ship 2026-12-13 21:43<br>O3 2026-11-17 10:34 |
+| [RiverStones](shipping/profile_riverstones_teensy_2026-12-14.md) / [O3](O3/profile_riverstones_teensy_2026-12-15.md) § ● | `fx_shader_draw`<br>river-stones → river-stones-2, 56.479 ms / 16 fps | 🟢 56.479 (2) | 68.503 | 🟢 53.942 (2) | 🟢 0/1670 (0.00%) | 🟢 0/1669 (0.00%) | +36,936 B | +13,392 B | COM3 | 105 | ship 2026-12-14 23:34<br>O3 2026-12-15 08:01 |
 | [HyperLattice](shipping/profile_hyperlattice_teensy_2026-12-13.md) / [O3](O3/profile_hyperlattice_architecture_teensy_2026-10-01.md) § ● | `hl_shader_draw`<br>worst: octet-4d-flight, 56.299 ms / 16 fps | 🟢 56.299 (9) | 46.475 | 🟢 36.975 (3) | 🟢 0/5423 (0.00%) | 🟢 0/2696 (0.00%) | +9,616 B | +4,912 B | COM3 | 340 | ship 2026-12-13 11:37<br>O3 2026-10-01 09:26 |
 | [MeshFeedback](shipping/profile_meshfeedback_teensy_2026-12-13.md) / [O3](O3/profile_meshfeedback_teensy_2026-08-26.md) § ● | `mf_feedback_flush`<br>worst: WigglingWormhole, 56.122 ms / 16 fps | 🟢 56.122 (12) | 31.967 | 🟢 58.32 (13) | 🟢 0/2887 (0.00%) | 🟢 0/6688 (0%) | +34,144 B | +21,776 B | COM4 | 181 | ship 2026-12-13 11:30<br>O3 2026-08-26 02:10 |
 | [AshCloud](shipping/profile_ashcloud_teensy_2026-12-13.md) / [O3](O3/profile_ashcloud_teensy_2026-08-26.md) ● | `fx_shader_draw` | 🟢 55.015 | 84.513 | 🔴 79.81 | 🟢 0/950 (0.00%) | 🔴 544/544 (100%) | +16,608 B | +12,112 B | COM3 | 60 | ship 2026-12-13 11:43<br>O3 2026-08-26 02:45 |
@@ -117,6 +118,8 @@ The earlier [bidirectional Filigree capture](shipping/profile_filigree_bidirecti
 | [AlienCore](shipping/profile_aliencore_teensy_2026-12-13.md) / [O3](O3/profile_aliencore_teensy_2026-08-26.md) ● | `fx_shader_draw` | 🟢 26.500 | 40.701 | 🟢 20.10 | 🟢 0/940 (0.00%) | 🟢 0/1088 (0%) | +13,648 B | +11,440 B | COM3 | 60 | ship 2026-12-13 11:20<br>O3 2026-08-26 02:30 |
 | [PetalFlow](shipping/profile_petalflow_teensy_2026-12-13.md) / [O3](O3/profile_petalflow_teensy_2026-08-26.md) ● | `pf_draw_rings` | 🟢 25.823 | 20.375 | 🟢 10.77 | 🟢 0/459 (0.00%) | 🟢 0/1088 (0%) | +22,272 B | +21,008 B | COM4 | 30 | ship 2026-12-13 11:46<br>O3 2026-08-26 01:32 |
 | [SphericalHarmonics](shipping/profile_sphericalharmonics_teensy_2026-12-13.md) / [O3](O3/profile_sphericalharmonics_teensy_2026-08-26.md) § ● | `sh_rasterize`<br>worst: mode 24 (l=4, m=4), 11.988 ms / 16 fps | 🟢 11.988 (24) | 19.914 | 🟢 11.70 (24) | 🟢 0/1535 (0.00%) | 🟢 0/3488 (0%) | +8,016 B | +6,400 B | COM4 | 96 | ship 2026-12-13 11:23<br>O3 2026-08-26 01:57 |
+
+● RiverStones was refreshed on 2026-12-14 (shipping) and 2026-12-15 (global O3).
 
 ● The 2026-12-13 two-board sweep (COM3 + COM4 in parallel) measured all 45 slots. Most rows are at `0728acc4d`. ShapeShifter was re-captured at `641194f1d` after the polar-walk I-cache fix landed mid-sweep, and IslamicStars at `64eda9cba` after its face-raster kernel changes. Some COM3 rows record `bd07d2547`, `868b1ed23` or `0cbca2134`, which differ from `0728acc4d` only in tests, the Knotwork shader document and `profile_one.sh`. The Knotwork row uses the 2026-12-15 capture at `749e44435`.
 

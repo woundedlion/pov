@@ -9,9 +9,9 @@ The earlier [bidirectional Filigree capture](profile_filigree_bidirectional_teen
 
 | Effect | Dominant scope | Peak steady ms | Setup frame 1 ms | Spilled | Board | Show s | Captured |
 |---|---|--:|--:|--:|---|--:|---|
-| [RiverStones](profile_riverstones_teensy_2026-12-13.md) § ● | `fx_shader_draw`<br>worst: river-stones → river-stones-2, 62.305 ms / 16 fps | 🟢 62.305 (2) | 74.455 | 🟢 0/1669 (0.00%) | COM3 | 105 | 2026-12-13 12:02 |
 | [ShapeShifter](profile_shapeshifter_teensy_2026-12-13.md) § ● | `ss_draw_all`<br>worst: 8, 58.226 ms / 16 fps | 🟢 58.226 (9) | 78.899 | 🟢 0/4292 (0.00%) | COM3 | 269 | 2026-12-13 12:33 |
 | [IslamicStars](profile_islamicstars_teensy_2026-12-13.md) § ● | `is_timeline_step`<br>worst: dodecahedron_hk35_ambo_hk62_ambo_relax_hk42, 57.854 ms / 16 fps | 🟢 57.854 (16) | 17.269 | 🟢 0/4884 (0.00%) | COM4 | 306 | 2026-12-13 21:43 |
+| [RiverStones](profile_riverstones_teensy_2026-12-14.md) § ● | `fx_shader_draw`<br>river-stones → river-stones-2, 56.479 ms / 16 fps | 🟢 56.479 (2) | 68.503 | 🟢 0/1670 (0.00%) | COM3 | 105 | 2026-12-14 23:34 |
 | [HyperLattice](profile_hyperlattice_teensy_2026-12-13.md) § ● | `hl_shader_draw`<br>worst: octet-4d-flight, 56.299 ms / 16 fps | 🟢 56.299 (9) | 46.475 | 🟢 0/5423 (0.00%) | COM3 | 340 | 2026-12-13 11:37 |
 | [MeshFeedback](profile_meshfeedback_teensy_2026-12-13.md) § ● | `mf_feedback_flush`<br>worst: WigglingWormhole, 56.122 ms / 16 fps | 🟢 56.122 (12) | 31.967 | 🟢 0/2887 (0.00%) | COM4 | 181 | 2026-12-13 11:30 |
 | [AshCloud](profile_ashcloud_teensy_2026-12-13.md) ● | `fx_shader_draw` | 🟢 55.015 | 84.513 | 🟢 0/950 (0.00%) | COM3 | 60 | 2026-12-13 11:43 |
@@ -54,6 +54,8 @@ The earlier [bidirectional Filigree capture](profile_filigree_bidirectional_teen
 | [AlienCore](profile_aliencore_teensy_2026-12-13.md) ● | `fx_shader_draw` | 🟢 26.500 | 40.701 | 🟢 0/940 (0.00%) | COM3 | 60 | 2026-12-13 11:20 |
 | [PetalFlow](profile_petalflow_teensy_2026-12-13.md) ● | `pf_draw_rings` | 🟢 25.823 | 20.375 | 🟢 0/459 (0.00%) | COM4 | 30 | 2026-12-13 11:46 |
 | [SphericalHarmonics](profile_sphericalharmonics_teensy_2026-12-13.md) § ● | `sh_rasterize`<br>worst: mode 24 (l=4, m=4), 11.988 ms / 16 fps | 🟢 11.988 (24) | 19.914 | 🟢 0/1535 (0.00%) | COM4 | 96 | 2026-12-13 11:23 |
+
+● RiverStones was refreshed on 2026-12-14.
 
 ● The 2026-12-13 two-board sweep (COM3 + COM4 in parallel) measured all 45 slots. Most rows are at `0728acc4d`. ShapeShifter was re-captured at `641194f1d` after the polar-walk I-cache fix landed mid-sweep, and IslamicStars at `64eda9cba` after its face-raster kernel changes. Some COM3 rows record `bd07d2547`, `868b1ed23` or `0cbca2134`, which differ from `0728acc4d` only in tests, the Knotwork shader document and `profile_one.sh`. The Knotwork row uses the 2026-12-15 capture at `749e44435`.
 

@@ -1,6 +1,6 @@
 # Global-O3 reference profiles
 
-Ranked captures covering **32 effects** from the Phantasm image.
+Ranked captures covering **33 effects** from the Phantasm image.
 These are single-effect `profile_o3` compiler-reference images. `profile_o3`
 replaces `-Os` with global `-O3`; both images share the base
 `-ffast-math -fno-finite-math-only` flags. They are not a shippable full-roster image.
@@ -19,6 +19,7 @@ whose render exceeded one 62.5 ms display interval. Rows rank by spill fraction,
 | [Raymarch](profile_raymarch_teensy_2026-09-20.md) | `rm_shader_draw` | 🟢 56.04 | 🟢 0/1736 (0.00%) | 2026-09-20 23:07 |
 | [MermaidSkin](profile_mermaidskin_teensy_2026-08-26.md) | `fx_shader_draw` | 🟢 54.55 | 🟢 0/1088 (0%) | 2026-08-26 02:43 |
 | [MindSplatter](profile_mindsplatter_architecture_teensy_2026-10-01.md) § ● | `msp_draw_particles` | 🟢 54.539 (8) | 🟢 0/1736 (0.00%) | 2026-10-01 09:22 |
+| [RiverStones](profile_riverstones_teensy_2026-12-15.md) § ● | `fx_shader_draw`<br>river-stones → river-stones-2, 53.942 ms / 16 fps | 🟢 53.942 (2) | 🟢 0/1669 (0.00%) | 2026-12-15 08:01 |
 | [RingSpin](profile_ringspin_teensy_2026-09-24.md) | `rs_draw_rings` | 🟢 50.750 | 🟢 0/1087 (0.0%) | 2026-09-24 20:18 |
 | [BZReactionDiffusion](profile_bzreactiondiffusion_teensy_2026-08-26.md) | `bz_render` | 🟢 48.65 | 🟢 0/2048 (0%) | 2026-08-26 01:16 |
 | [HopfFibration](profile_hopffibration_teensy_2026-08-26.md) | `hf_render_trails` | 🟢 46.52 | 🟢 0/1088 (0%) | 2026-08-26 01:27 |
@@ -42,6 +43,8 @@ whose render exceeded one 62.5 ms display interval. Rows rank by spill fraction,
 | [AlienCore](profile_aliencore_teensy_2026-08-26.md) | `fx_shader_draw` | 🟢 20.10 | 🟢 0/1088 (0%) | 2026-08-26 02:30 |
 | [SphericalHarmonics](profile_sphericalharmonics_teensy_2026-08-26.md)§ | `sh_rasterize` | 🟢 11.70 (24) | 🟢 0/3488 (0%) | 2026-08-26 01:57 |
 | [PetalFlow](profile_petalflow_teensy_2026-08-26.md) | `pf_draw_rings` | 🟢 10.77 | 🟢 0/1088 (0%) | 2026-08-26 01:32 |
+
+● RiverStones was captured on 2026-12-15 over its 105-second show slot, excluding setup frame 1.
 
 ● Architecture captures refreshed 2026-10-01: MindSplatter, HyperLattice, ChromaticLichen and KaleidoscopeSmooth. Setup frame 1 is excluded. Cycler buckets include every live owner-attributed transition frame; each report lists per-preset peaks, fractions and the worst preset. Captured times are local raw-log mtimes.
 
