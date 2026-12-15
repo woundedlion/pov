@@ -222,6 +222,27 @@ class ExactLandTests(unittest.TestCase):
         self.assertFalse(land.touches(probe((1.12, 2))))
         self.assertFalse(land.touches(probe((2, 2))))
 
+    def test_custom_polygon_follows_curved_edges(self):
+        arc = "(arc (start 2 0) (mid 3 1) (end 2 2))"
+        for vertices in (f"(xy 0 0) {arc} (xy 0 2)",
+                         f"{arc} (arc (start 2 2) (mid 1 1) (end 2 0))"):
+            with self.subTest(vertices=vertices):
+                pad = sexp.parse_one(
+                    '(pad "1" smd custom (at 0 0) (size 0.1 0.1) (layers "F.Cu") '
+                    f'(primitives (gr_poly (pts {vertices}) (fill yes))))')
+                land = connectivity.pad_copper(pad, (0, 0), 0, ["F.Cu"])
+                self.assertTrue(land.touches(probe((2.7, 0.3))))
+                self.assertFalse(land.touches(probe((2.8, 0.2))))
+
+    def test_custom_polygon_rejects_missing_or_unknown_vertices(self):
+        for vertices in ("", "(pts)", "(pts (arc (start 0 0) (end 1 1)))",
+                         "(pts (xy 0 0) (curve) (xy 1 0) (xy 0 1))"):
+            pad = sexp.parse_one(
+                '(pad "1" smd custom (at 0 0) (size 0.1 0.1) (layers "F.Cu") '
+                f'(primitives (gr_poly {vertices} (fill yes))))')
+            with self.subTest(vertices=vertices), self.assertRaises(ValueError):
+                connectivity.pad_copper(pad, (0, 0), 0, ["F.Cu"])
+
     def test_custom_anchor_shape_controls_corner_copper(self):
         for anchor, expected in (("circle", False), ("rect", True)):
             pad = sexp.parse_one(

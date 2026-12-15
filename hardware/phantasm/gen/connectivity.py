@@ -192,6 +192,14 @@ def arc_polyline(start, mid, end):
     return points
 
 
+def _arc_path(node):
+    """Sample a KiCad arc through its declared control points."""
+    points = [sexp.val(node, key, []) for key in ("start", "mid", "end")]
+    if any(len(point) != 2 for point in points):
+        raise ValueError("arc requires start, mid and end coordinates")
+    return arc_polyline(*map(_xy, points))
+
+
 def primitive_copper(primitive, layers, transform):
     """Copper occupied by a custom graphic, preserving fill and stroke geometry."""
     kind = str(primitive[0])
@@ -203,14 +211,24 @@ def primitive_copper(primitive, layers, transform):
         return ([Capsule(centre, centre, radius + half_stroke, layers)] if filled
                 else [Ring(centre, radius, half_stroke, layers)])
     if kind == "gr_arc":
-        points = arc_polyline(*(_xy(sexp.val(primitive, key)) for key in ("start", "mid", "end")))
+        points = _arc_path(primitive)
     elif kind == "gr_line":
         points = [_xy(sexp.val(primitive, key)) for key in ("start", "end")]
     elif kind == "gr_rect":
         (x0, y0), (x1, y1) = (_xy(sexp.val(primitive, key)) for key in ("start", "end"))
         points = [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
     elif kind == "gr_poly":
-        points = [_xy(vertex[1:]) for vertex in F(F(primitive, "pts")[0], "xy")]
+        points = []
+        for vertex in sexp.val(primitive, "pts", []):
+            tag = vertex[0] if isinstance(vertex, list) and vertex else None
+            if tag == "xy" and len(vertex) == 3:
+                points.append(_xy(vertex[1:]))
+            elif tag == "arc":
+                points.extend(_arc_path(vertex))
+            else:
+                raise ValueError(f"unsupported custom pad polygon vertex: {vertex}")
+        if not points:
+            raise ValueError("empty custom pad polygon")
     else:
         raise ValueError(f"unsupported custom pad primitive: {kind}")
     points = [transform(p) for p in points]
@@ -322,7 +340,7 @@ def arc_capsules(arc):
     """Subdivide a track arc with centreline sagitta at most TOUCH_TOLERANCE."""
     radius = float(sexp.val(arc, "width")[0]) / 2
     layers = {str(sexp.val(arc, "layer")[0])}
-    points = arc_polyline(*(_xy(sexp.val(arc, key)) for key in ("start", "mid", "end")))
+    points = _arc_path(arc)
     return [Capsule(a, b, radius, layers) for a, b in zip(points, points[1:])]
 
 
