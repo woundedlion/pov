@@ -447,6 +447,17 @@ class CommitJobs(unittest.TestCase):
                 self.assertEqual(
                     (self.tree / "build/teensy-size-args").read_text().strip(), variant_args)
 
+    def test_named_suites_run_with_no_changed_inputs(self):
+        (self.repo / "tools/ci/python_tests.sh").write_text("echo ran\n", encoding="utf-8")
+        (self.repo / "tools/ci/kicad_config.py").write_text("pass\n", encoding="utf-8")
+        (self.repo / "tools/run_python_tests.py").write_text('print("ran")\n', encoding="utf-8")
+        git_run(self.repo, "update-ref", "refs/remotes/origin/master", "HEAD", env=self.env)
+        for job in ("job_python_tests", "job_pcb_tests"):
+            with self.subTest(job=job):
+                done = subprocess.run([self.bash, "tools/local_ci.sh", "--run-one", job],
+                                      cwd=self.repo, env=self.env, capture_output=True, text=True, check=True)
+                self.assertEqual(done.stdout.strip(), "ran")
+
     def test_python_job_runs_for_external_suite_inputs(self):
         script = self.repo / "tools/ci/python_tests.sh"
         script.write_text('echo ran > build/python-ran\n', encoding="utf-8", newline="\n")
@@ -475,7 +486,8 @@ class CommitJobs(unittest.TestCase):
                 marker.unlink(missing_ok=True)
                 done = subprocess.run(
                     [self.bash, "tools/local_ci.sh", "--run-one", "job_python_tests"],
-                    cwd=self.repo, env=self.env, capture_output=True, text=True, check=False)
+                    cwd=self.repo, env=dict(self.env, HS_LOCAL_CI_DEFAULT="1"),
+                    capture_output=True, text=True, check=False)
                 self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
                 self.assertTrue(marker.is_file(), done.stdout + done.stderr)
 

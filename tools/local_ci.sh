@@ -118,7 +118,8 @@ PY
 job_patterns_provenance() { bash tools/ci/patterns_provenance.sh; }
 job_screenshot_gallery() { bash tools/ci/screenshot_gallery.sh; }
 job_python_tests() {
-  if unchanged_since_origin "$PYTHON_INPUTS"; then
+  if [ "${HS_LOCAL_CI_DEFAULT:-0}" = 1 ] &&
+    unchanged_since_origin "$PYTHON_INPUTS"; then
     echo "No Python suite inputs changed since origin/master; skipping."
     return 0
   fi
@@ -200,7 +201,8 @@ job_pcb_tests() {
   if [ "${HS_LOCAL_CI_DEFAULT:-0}" = 1 ]; then
     paths=(':(exclude).github/workflows/ci.yml')
   fi
-  if unchanged_since_origin "$PCB_INPUTS" "${paths[@]}"; then
+  if [ "${HS_LOCAL_CI_DEFAULT:-0}" = 1 ] &&
+    unchanged_since_origin "$PCB_INPUTS" "${paths[@]}"; then
     echo "No PCB inputs changed since origin/master; skipping the PCB suite."
     return 0
   fi

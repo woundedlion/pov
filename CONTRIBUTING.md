@@ -167,7 +167,7 @@ protected branch's `CI green` status is the authoritative correctness gate.
   (`wasm-smoke`), or another available job with
   `bash tools/local_ci.sh --commit <sha> -- <job>...`. The focused Clang 22
   fast-math suite is also available as `fastmath-smoke` on Linux.
-  The PCB and Python suites run only when the commit changes one of their inputs.
+  By default, the PCB and Python suites run only when the commit changes one of their inputs.
   The PCB job runs before the concurrent lanes to isolate KiCad from native
   compilation. The native and Python jobs run alongside the remaining checks.
   `CMAKE_BUILD_PARALLEL_LEVEL` and `HS_PYTHON_TEST_WORKERS` cap their fan-out.
