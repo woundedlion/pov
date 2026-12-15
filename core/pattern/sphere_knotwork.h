@@ -5,8 +5,7 @@
 #pragma once
 
 /** @file sphere_knotwork.h
- * @brief Seam-free polygon knotwork with 2, 4 or 6 ports per edge over Platonic
- *        and Archimedean solids. */
+ * @brief Seam-free polygon knotwork with 2, 4 or 6 ports per edge over base meshes. */
 
 #include <algorithm>
 #include <array>
@@ -101,19 +100,24 @@ struct VertexFrame {
   HS_HOT_FLASH_MEMBER VertexFrame(const PolygonSolidTable &table, int vertex) {
     const auto owner = table.incident[vertex];
     const auto &face = table.faces[owner.face];
-    const auto v =
-        (*table.polygons)[face.sides - MIN_POLYGON_SIDES].vertices[owner.edge];
-    axis = math::cross(face.ex, face.ey) +
-           math::cross(face.ey, face.selector) * v.x +
-           math::cross(face.selector, face.ex) * v.y;
-    if (math::dot(axis, face.selector) < 0)
-      axis = axis * -1.0f;
-    axis = axis.normalized();
+    if (table.catalan()) {
+      axis = table.vertices[vertex];
+      depth = 1.0f / table.side_edge_len[face.sides - MIN_POLYGON_SIDES];
+    } else {
+      const auto v = (*table.polygons)[face.sides - MIN_POLYGON_SIDES]
+                         .vertices[owner.edge];
+      axis = math::cross(face.ex, face.ey) +
+             math::cross(face.ey, face.selector) * v.x +
+             math::cross(face.selector, face.ex) * v.y;
+      if (math::dot(axis, face.selector) < 0)
+        axis = axis * -1.0f;
+      axis = axis.normalized();
+      depth = face.ex.length();
+    }
     const math::Vector pole =
         fabsf(axis.y) < 0.95f ? math::Vector{0, 1, 0} : math::Vector{1, 0, 0};
     x = math::cross(axis, pole).normalized();
     y = math::cross(axis, x);
-    depth = face.ex.length();
   }
 
   /** @param dir Direction to project.
@@ -915,66 +919,21 @@ struct SectorGridCache {
 
 } // namespace knotwork_detail
 
-/** @brief Resolves the cached PolygonSolidTable for a Platonic/Archimedean solid.
- * @param solid Selected knotwork solid.
- * @return Pointer to the immutable cached table. */
+/** @param solid Selected base mesh.
+ * @return Immutable cached polygon table for standalone queries. */
 inline const PolygonSolidTable *polygon_solid_table(KnotworkSolid solid) {
-  switch (solid) {
-  case KnotworkSolid::TETRAHEDRON:
-    return &knotwork_detail::cached_polygon_table<KnotworkSolid::TETRAHEDRON>();
-  case KnotworkSolid::CUBE:
-    return &knotwork_detail::cached_polygon_table<KnotworkSolid::CUBE>();
-  case KnotworkSolid::OCTAHEDRON:
-    return &knotwork_detail::cached_polygon_table<KnotworkSolid::OCTAHEDRON>();
-  case KnotworkSolid::DODECAHEDRON:
-    return &knotwork_detail::cached_polygon_table<
-        KnotworkSolid::DODECAHEDRON>();
-  case KnotworkSolid::ICOSAHEDRON:
-    return &knotwork_detail::cached_polygon_table<KnotworkSolid::ICOSAHEDRON>();
-  case KnotworkSolid::TRUNCATED_TETRAHEDRON:
-    return &knotwork_detail::cached_polygon_table<
-        KnotworkSolid::TRUNCATED_TETRAHEDRON>();
-  case KnotworkSolid::CUBOCTAHEDRON:
-    return &knotwork_detail::cached_polygon_table<
-        KnotworkSolid::CUBOCTAHEDRON>();
-  case KnotworkSolid::TRUNCATED_CUBE:
-    return &knotwork_detail::cached_polygon_table<
-        KnotworkSolid::TRUNCATED_CUBE>();
-  case KnotworkSolid::TRUNCATED_OCTAHEDRON:
-    return &knotwork_detail::cached_polygon_table<
-        KnotworkSolid::TRUNCATED_OCTAHEDRON>();
-  case KnotworkSolid::RHOMBICUBOCTAHEDRON:
-    return &knotwork_detail::cached_polygon_table<
-        KnotworkSolid::RHOMBICUBOCTAHEDRON>();
-  case KnotworkSolid::TRUNCATED_CUBOCTAHEDRON:
-    return &knotwork_detail::cached_polygon_table<
-        KnotworkSolid::TRUNCATED_CUBOCTAHEDRON>();
-  case KnotworkSolid::SNUB_CUBE:
-    return &knotwork_detail::cached_polygon_table<KnotworkSolid::SNUB_CUBE>();
-  case KnotworkSolid::ICOSIDODECAHEDRON:
-    return &knotwork_detail::cached_polygon_table<
-        KnotworkSolid::ICOSIDODECAHEDRON>();
-  case KnotworkSolid::TRUNCATED_DODECAHEDRON:
-    return &knotwork_detail::cached_polygon_table<
-        KnotworkSolid::TRUNCATED_DODECAHEDRON>();
-  case KnotworkSolid::TRUNCATED_ICOSAHEDRON:
-    return &knotwork_detail::cached_polygon_table<
-        KnotworkSolid::TRUNCATED_ICOSAHEDRON>();
-  case KnotworkSolid::RHOMBICOSIDODECAHEDRON:
-    return &knotwork_detail::cached_polygon_table<
-        KnotworkSolid::RHOMBICOSIDODECAHEDRON>();
-  case KnotworkSolid::TRUNCATED_ICOSIDODECAHEDRON:
-    return &knotwork_detail::cached_polygon_table<
-        KnotworkSolid::TRUNCATED_ICOSIDODECAHEDRON>();
-  case KnotworkSolid::SNUB_DODECAHEDRON:
-    return &knotwork_detail::cached_polygon_table<
-        KnotworkSolid::SNUB_DODECAHEDRON>();
-  }
-  return &knotwork_detail::cached_polygon_table<KnotworkSolid::DODECAHEDRON>();
+  static std::array<PolygonSolidTable, Solids::BASE_MESH_COUNT> tables{};
+  if (static_cast<size_t>(solid) >= tables.size())
+    solid = KnotworkSolid::DODECAHEDRON;
+  auto &table = tables[static_cast<size_t>(solid)];
+  if (!table.ready)
+    knotwork_detail::build_polygon_solid_table(
+        solid, table, knotwork_detail::polygon_geometries());
+  return &table;
 }
 
 /** @brief Analytic polygon knotwork with 2, 4 or 6 ports per edge on
- *        Platonic and Archimedean solids. */
+ *        Platonic, Archimedean and Catalan solids. */
 struct SphereKnotwork {
   using Coordinate = SphereDirection;  ///< Admitted unit direction.
   using Params = SphereKnotworkParams; ///< Solid, motif and stroke controls.
@@ -1026,7 +985,11 @@ struct SphereKnotwork {
     build_vertices(knotwork_detail::VertexWeave &dst, float scale,
                    knotwork_detail::VertexCrossingCache &cache) const {
       using namespace knotwork_detail;
-      const float depth = table->faces.front().ex.length();
+      const float depth =
+          table->catalan()
+              ? 1.0f /
+                    table->side_edge_len[table->max_sides - MIN_POLYGON_SIDES]
+              : table->faces.front().ex.length();
       const auto radius = [&](float f) HS_FLASH_INLINE {
         return depth * tanf(f * table->edge_arc) * scale;
       };
@@ -1056,6 +1019,10 @@ struct SphereKnotwork {
           const auto c = math::cross(face.selector, face.ex);
           const float sign = math::dot(a, face.selector) > 0 ? 1.0f : -1.0f;
           const auto ray = [&](FacePoint2D p) HS_FLASH_INLINE {
+            if (table->catalan())
+              return FaceSector(*table, corner.face,
+                                math::angular_sector(p.x, p.y, face.sides))
+                  .lift(p);
             return (a + b * p.x + c * p.y) * sign;
           };
           for (int side = 0; side < face.sides; ++side) {
@@ -1065,7 +1032,7 @@ struct SphereKnotwork {
                 vertex_point.y * rot.x - vertex_point.x * rot.y};
             for (int band = 0; band < weave.shape.bands; ++band) {
               const auto &line = weave.canonical[band];
-              if (line.outside(local, 2 * bound))
+              if (!table->catalan() && line.outside(local, 2 * bound))
                 continue;
               const int index = (table->face_he_offset[corner.face] + side) *
                                     weave.shape.bands +
@@ -1342,7 +1309,10 @@ struct SphereKnotwork {
               curve,
               motif,
               ids.center,
-              table->faces[f].ex.length() / table->faces[f].selector.length()};
+              table->catalan()
+                  ? table->side_h_over_edge[sides - MIN_POLYGON_SIDES]
+                  : table->faces[f].ex.length() /
+                        table->faces[f].selector.length()};
           const auto &polygon = (*table->polygons)[sides - MIN_POLYGON_SIDES];
           weaves[next] =
               &crossings.get(shape, polygon, relax_outer, keep_weaves);
@@ -1677,8 +1647,7 @@ struct SphereKnotwork {
                               SPHERE_KNOTWORK_LINE_THICKNESS) &&
            parameter_in_range(params.line_softness,
                               SPHERE_KNOTWORK_LINE_SOFTNESS) &&
-           params.solid <=
-               static_cast<uint8_t>(KnotworkSolid::SNUB_DODECAHEDRON) &&
+           params.solid < Solids::BASE_MESH_COUNT &&
            params.ports <= static_cast<uint8_t>(KnotworkPorts::SIX) &&
            params.symmetry <= static_cast<uint8_t>(KnotworkSymmetry::ZONAL) &&
            params.curve <= static_cast<uint8_t>(KnotworkCurve::SERPENTINE) &&
@@ -1862,10 +1831,16 @@ struct SphereKnotwork {
     const auto &neighbor = (*table.polygons)[n_side_k];
     const PolygonFaceFrame &nface = table.faces[twin.face];
     const float n_h = table.side_h_over_edge[n_side_k];
-    const float nu_x = math::dot(dir, nface.ex) * table.side_edge_len[n_side_k];
-    const float nu_y = math::dot(dir, nface.ey) * table.side_edge_len[n_side_k];
-    const float nu_z =
-        math::dot(dir, nface.selector) * table.side_height[n_side_k];
+    math::Vector nu;
+    if (table.catalan()) {
+      FacePoint2D point{};
+      FaceSector(table, twin.face, twin.edge).project(dir, point);
+      nu = math::gnomonic_lift(point.x, point.y, n_h);
+    } else {
+      nu = {math::dot(dir, nface.ex) * table.side_edge_len[n_side_k],
+            math::dot(dir, nface.ey) * table.side_edge_len[n_side_k],
+            math::dot(dir, nface.selector) * table.side_height[n_side_k]};
+    }
     const float shadow_limit_sq = prepared.shadow_limit_sq;
     const auto *fine = grid && grid->side == PrecomputedGrid::Fine::SIDE
                            ? &grid->fine
@@ -1882,8 +1857,8 @@ struct SphereKnotwork {
           s_n += n_sides;
       }
       const auto rot_n = neighbor.rotations[s_n];
-      const math::Vector local_nu{nu_x * rot_n.x + nu_y * rot_n.y,
-                                  nu_y * rot_n.x - nu_x * rot_n.y, nu_z};
+      const math::Vector local_nu{nu.x * rot_n.x + nu.y * rot_n.y,
+                                  nu.y * rot_n.x - nu.x * rot_n.y, nu.z};
       math::SphericalArc fallback;
       if (!fine)
         fallback = join_arc(line, segment, n_h);
@@ -1997,12 +1972,24 @@ private:
     const PolygonSolidTable &table = *prepared.table;
     const math::Vector &dir = coordinate.value();
 
-    const auto [face_idx, nearest] = select_face(dir, table);
-    const PolygonFaceFrame &face = table.faces[face_idx];
-    const float dx_dot = math::dot(dir, face.ex);
-    const float dy_dot = math::dot(dir, face.ey);
-    const float inv_dot = 1.0f / fmaxf(1.0e-5f, nearest);
-    const FacePoint2D q{dx_dot * inv_dot, dy_dot * inv_dot};
+    auto [face_idx, nearest] = select_face(dir, table);
+    FacePoint2D q;
+    math::Vector unit;
+    if (table.catalan()) {
+      q = project_catalan(table, dir, face_idx);
+      unit = math::gnomonic_lift(
+          q.x, q.y,
+          table.side_h_over_edge[table.max_sides - MIN_POLYGON_SIDES]);
+    } else {
+      const auto &face = table.faces[face_idx];
+      const int k = face.sides - MIN_POLYGON_SIDES;
+      const float dx_dot = math::dot(dir, face.ex);
+      const float dy_dot = math::dot(dir, face.ey);
+      const float inv_dot = 1.0f / fmaxf(1.0e-5f, nearest);
+      q = {dx_dot * inv_dot, dy_dot * inv_dot};
+      unit = {dx_dot * table.side_edge_len[k], dy_dot * table.side_edge_len[k],
+              nearest * table.side_height[k]};
+    }
 
     const uint8_t weave_idx = prepared.face_weave[face_idx];
     const FaceWeave &weave = *prepared.weaves[weave_idx];
@@ -2012,9 +1999,7 @@ private:
     const uint8_t side_k = static_cast<uint8_t>(sides - MIN_POLYGON_SIDES);
     const PolygonGeometry &polygon = (*table.polygons)[side_k];
     const float h_over_edge = table.side_h_over_edge[side_k];
-    const float u_x = dx_dot * table.side_edge_len[side_k];
-    const float u_y = dy_dot * table.side_edge_len[side_k];
-    const float u_z = nearest * table.side_height[side_k];
+    const float u_x = unit.x, u_y = unit.y, u_z = unit.z;
 
     const float inner = prepared.inner;
     const float outer = prepared.outer;
@@ -2124,7 +2109,7 @@ private:
           const auto u =
               math::gnomonic_lift(polygon.vertices[corner].x,
                                   polygon.vertices[corner].y, h_over_edge);
-          if (cell_glow ||
+          if (table.catalan() || cell_glow ||
               u.x * u_x + u.y * u_y + u.z * u_z > prepared.vertex_cull_cos) {
             const auto v =
                 table.corner[table.face_he_offset[face_idx] + corner];

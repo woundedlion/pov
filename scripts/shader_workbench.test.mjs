@@ -1660,7 +1660,10 @@ test('legacy Knotwork choices expand without relabeling saved styles or acceptin
   for (const preset of document.preset_bank.presets)
     for (const id of added) delete preset.values[id];
   const expected = compile(document);
-  const old = { 'sample.curve': 7, 'sample.motif': 9 };
+  const solids = descriptor.parameters.find(p => p.id === 'sample.solid').domain.values;
+  const tiling = CATALOG.operators.find(op => op.id === 'sample.spherical-tiling.v1');
+  assert.deepEqual(solids, tiling.params.find(p => p.id === 'solid').values.slice(0, 31));
+  const old = { 'sample.solid': 18, 'sample.curve': 7, 'sample.motif': 9 };
   for (const parameter of document.descriptor.parameters) {
     if (old[parameter.id]) parameter.domain.values.length = old[parameter.id];
   }

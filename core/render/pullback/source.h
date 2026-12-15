@@ -402,7 +402,7 @@ struct SphericalKnotworkSourceParams : Pattern::SphereKnotworkParams {
 
   static constexpr const char *OPERATOR_ID =
       "sample.spherical-knotwork.v1"; ///< Catalog identity.
-  /// Eligible Platonic and Archimedean solids.
+  /// Base meshes in registry order.
   static constexpr auto &SOLID_IDS = Pattern::KNOTWORK_SOLID_IDS;
   /// Ports per polygon edge choices.
   static constexpr const char *PORTS_IDS[] = {"two", "four", "six"};

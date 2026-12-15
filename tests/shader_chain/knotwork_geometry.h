@@ -2125,6 +2125,74 @@ expect_ring_half_width(const In::Op::SampleSphericalKnotwork::Prepared &prep,
   return false;
 }
 
+/** @brief Every Catalan edge joins the same ribbon from both faces. */
+inline void test_shader_chain_knotwork_catalan_ports() {
+  using namespace Pattern;
+  using namespace Pattern::knotwork_detail;
+  using Model = In::Op::SampleSphericalKnotwork;
+  auto state = std::make_unique<Model::State>();
+  auto metrics = std::make_unique<SphereKnotwork::Metrics>();
+  Model::Params params;
+  params.solid = Solids::BASE_MESH_COUNT;
+  HS_EXPECT_TRUE(!SphereKnotwork::valid(params));
+  params.line_thickness = 0.04f;
+  params.symmetry = static_cast<uint8_t>(KnotworkSymmetry::RANDOM);
+  for (uint8_t solid = std::size(Solids::simple_registry);
+       solid < Solids::BASE_MESH_COUNT; ++solid) {
+    HS_CONTEXT("catalan", static_cast<int>(solid));
+    params.solid = solid;
+    for (uint8_t ports = 0; ports < std::size(KnotworkCatalog::PORTS_IDS);
+         ++ports) {
+      params.ports = ports;
+      const auto view = Model::prepare({}, params, *state);
+      const auto &table = *view.table;
+      HS_EXPECT_TRUE(table.catalan());
+      HS_EXPECT_EQ(table.face_count + table.vertex_count,
+                   table.half_edge_count / 2 + 2);
+      metrics->build(view);
+      const int count = 2 * (ports + 1);
+      for (uint8_t f = 0; f < table.face_count; ++f) {
+        const auto &face = table.faces[f];
+        const auto &polygon = (*table.polygons)[face.sides - MIN_POLYGON_SIDES];
+        for (int e = 0; e < face.sides; ++e) {
+          const int base = table.face_he_offset[f];
+          const auto twin = table.twins[base + e];
+          if (twin.face < f)
+            continue;
+          const auto a = table.vertices[table.corner[base + e]];
+          const auto b =
+              table.vertices[table.corner[base + (e + 1) % face.sides]];
+          for (int slot = 0; slot < count; ++slot) {
+            const float t = static_cast<float>(slot + 1) / (count + 1);
+            const auto port = a + (b - a) * t;
+            const auto point = polygon_port(polygon, e, slot, count);
+            HS_EXPECT_LT((FaceSector(table, f, e).lift(point) - port).length(),
+                         1e-5f);
+            const auto probe = [&](uint8_t side) {
+              const auto dir = SphereDirection::admit(
+                  (port + table.faces[side].selector * 0.0001f).normalized());
+              const auto hit = knotwork_identity(dir, view, *metrics);
+              HS_EXPECT_GT(hit.coverage, 0.99f);
+              return hit.value;
+            };
+            HS_EXPECT_NEAR(probe(f), probe(twin.face), 1e-5f);
+          }
+        }
+      }
+    }
+  }
+  params.solid = static_cast<uint8_t>(KnotworkSolid::DISDYAKIS_TRIACONTAHEDRON);
+  params.center = static_cast<uint8_t>(KnotworkCenter::CONCENTRIC);
+  params.vertex = static_cast<uint8_t>(KnotworkVertex::MEDALLION);
+  const auto largest = Model::prepare({}, params, *state);
+  metrics->build(largest);
+  HS_EXPECT_EQ(static_cast<size_t>(largest.table->face_count),
+               PolygonSolidTable::MAX_FACES);
+  HS_EXPECT_EQ(static_cast<size_t>(metrics->ribbons + metrics->count -
+                                   metrics->ribbon_loops),
+               SphereKnotwork::Metrics::MAX_ENTRIES);
+}
+
 /** @brief Face scales preserve unit rays. */
 inline void test_shader_chain_knotwork_solid_scale() {
   using namespace Pattern;

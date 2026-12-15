@@ -1102,6 +1102,7 @@ inline int run_shader_chain_tests() {
   HS_RUN(test_shader_chain_knotwork_overlapping_strands_blend_rgb);
   HS_RUN(test_shader_chain_knotwork_crossing_core_order);
   HS_RUN(test_shader_chain_knotwork_nested_returns_and_multistrand_overlap);
+  HS_RUN(test_shader_chain_knotwork_catalan_ports);
   HS_RUN(test_shader_chain_knotwork_solid_scale);
   HS_RUN(test_shader_chain_knotwork_strand_half_width);
   HS_RUN(test_shader_chain_knotwork_ringed_star_half_width);

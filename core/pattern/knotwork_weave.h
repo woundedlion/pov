@@ -20,28 +20,8 @@
 
 namespace Pattern {
 
-/** @brief Platonic and Archimedean solids equipped with equal-edge regular
- *        faces for polygon knotwork. */
-enum class KnotworkSolid : uint8_t {
-  TETRAHEDRON,
-  CUBE,
-  OCTAHEDRON,
-  DODECAHEDRON,
-  ICOSAHEDRON,
-  TRUNCATED_TETRAHEDRON,
-  CUBOCTAHEDRON,
-  TRUNCATED_CUBE,
-  TRUNCATED_OCTAHEDRON,
-  RHOMBICUBOCTAHEDRON,
-  TRUNCATED_CUBOCTAHEDRON,
-  SNUB_CUBE,
-  ICOSIDODECAHEDRON,
-  TRUNCATED_DODECAHEDRON,
-  TRUNCATED_ICOSAHEDRON,
-  RHOMBICOSIDODECAHEDRON,
-  TRUNCATED_ICOSIDODECAHEDRON,
-  SNUB_DODECAHEDRON
-};
+/// Base meshes in serialized knotwork order.
+using KnotworkSolid = Solids::BaseMesh;
 
 /** @brief Catalog ids in KnotworkSolid order. */
 inline constexpr const char *KNOTWORK_SOLID_IDS[] = {
@@ -62,9 +42,21 @@ inline constexpr const char *KNOTWORK_SOLID_IDS[] = {
     "truncated-icosahedron",
     "rhombicosidodecahedron",
     "truncated-icosidodecahedron",
-    "snub-dodecahedron"};
-static_assert(std::size(KNOTWORK_SOLID_IDS) ==
-              static_cast<size_t>(KnotworkSolid::SNUB_DODECAHEDRON) + 1);
+    "snub-dodecahedron",
+    "triakis-tetrahedron",
+    "rhombic-dodecahedron",
+    "triakis-octahedron",
+    "tetrakis-hexahedron",
+    "deltoidal-icositetrahedron",
+    "disdyakis-dodecahedron",
+    "pentagonal-icositetrahedron",
+    "rhombic-triacontahedron",
+    "triakis-icosahedron",
+    "pentakis-dodecahedron",
+    "deltoidal-hexecontahedron",
+    "disdyakis-triacontahedron",
+    "pentagonal-hexecontahedron"};
+static_assert(std::size(KNOTWORK_SOLID_IDS) == Solids::BASE_MESH_COUNT);
 
 /** @brief Ribbon curvature style of spherical polygon knotwork. */
 enum class KnotworkCurve : uint8_t {
@@ -118,7 +110,7 @@ enum class KnotworkCenter : uint8_t {
 
 /** @brief Face plane selector and unit-edge tangent basis for one K-gon. */
 struct PolygonFaceFrame {
-  math::Vector selector{}; ///< Outward normal divided by plane height.
+  math::Vector selector{}; ///< Plane selector or Catalan centroid ray.
   math::Vector ex{};       ///< Tangent x-axis scaled by 1 / edge_length.
   math::Vector ey{};       ///< Tangent y-axis scaled by 1 / edge_length.
   uint8_t sides = 3;       ///< Polygon side count K in [3, 10].
@@ -193,20 +185,23 @@ inline HS_FLASH_MEMBER const PolygonGeometries &polygon_geometries() {
 
 } // namespace knotwork_detail
 
-/** @brief Cached regular-face table for one Platonic or Archimedean solid. */
+/** @brief Cached face frames and connectivity for one base mesh. */
 struct PolygonSolidTable {
   static constexpr size_t MAX_VERTICES =
-      120; ///< Truncated icosidodecahedron vertices.
-  static constexpr size_t MAX_FACES = 92; ///< Snub dodecahedron faces.
-  static constexpr size_t MAX_PAIRS = 46; ///< Max antipodal face pairs.
+      Solids::MAX_SOLID_VERTICES; ///< Vertex capacity.
+  static constexpr size_t MAX_FACES =
+      Solids::MAX_SOLID_FACES; ///< Face capacity.
+  static constexpr size_t MAX_PAIRS =
+      MAX_FACES / 2; ///< Antipodal pair capacity.
   static constexpr size_t MAX_HALF_EDGES =
-      360; ///< Truncated icosidodecahedron.
+      Solids::MAX_SOLID_FACE_SLOTS; ///< Directed edge capacity.
 
   static constexpr size_t SIDE_BUCKETS = knotwork_detail::MAX_POLYGON_SIDES -
                                          knotwork_detail::MIN_POLYGON_SIDES +
                                          1; ///< Polygon side-count buckets.
 
-  std::array<PolygonFaceFrame, MAX_FACES> faces{};           ///< Face frames.
+  std::array<math::Vector, MAX_VERTICES> vertices{}; ///< Catalan corner rays.
+  std::array<PolygonFaceFrame, MAX_FACES> faces{};   ///< Face frames.
   std::array<std::array<uint8_t, 2>, MAX_PAIRS> antipodes{}; ///< Pairs.
   std::array<uint16_t, MAX_FACES + 1> face_he_offset{}; ///< Half-edge offsets.
   std::array<PolygonEdgeTwin, MAX_HALF_EDGES> twins{};  ///< Paired half-edges.
@@ -230,6 +225,9 @@ struct PolygonSolidTable {
   uint8_t min_sides = 3;  ///< Smallest face side count on this solid.
   uint8_t max_sides = 3;  ///< Largest face side count on this solid.
   bool ready = false;     ///< Whether this table has been built.
+
+  /** @return Whether the faces use a triangular fan around the centroid. */
+  bool catalan() const { return solid >= KnotworkSolid::TRIAKIS_TETRAHEDRON; }
 
   /** @brief Resets all cached face tables and metadata to empty defaults. */
   HS_FLASH_MEMBER void reset() {
@@ -259,30 +257,93 @@ struct PolygonSolidTable {
 
 namespace knotwork_detail {
 
-/// Registry identities in serialized KnotworkSolid order.
-inline constexpr Solids::BaseMesh BASE_MESHES[] = {
-    Solids::BaseMesh::TETRAHEDRON,
-    Solids::BaseMesh::CUBE,
-    Solids::BaseMesh::OCTAHEDRON,
-    Solids::BaseMesh::DODECAHEDRON,
-    Solids::BaseMesh::ICOSAHEDRON,
-    Solids::BaseMesh::TRUNCATED_TETRAHEDRON,
-    Solids::BaseMesh::CUBOCTAHEDRON,
-    Solids::BaseMesh::TRUNCATED_CUBE,
-    Solids::BaseMesh::TRUNCATED_OCTAHEDRON,
-    Solids::BaseMesh::RHOMBICUBOCTAHEDRON,
-    Solids::BaseMesh::TRUNCATED_CUBOCTAHEDRON,
-    Solids::BaseMesh::SNUB_CUBE,
-    Solids::BaseMesh::ICOSIDODECAHEDRON,
-    Solids::BaseMesh::TRUNCATED_DODECAHEDRON,
-    Solids::BaseMesh::TRUNCATED_ICOSAHEDRON,
-    Solids::BaseMesh::RHOMBICOSIDODECAHEDRON,
-    Solids::BaseMesh::TRUNCATED_ICOSIDODECAHEDRON,
-    Solids::BaseMesh::SNUB_DODECAHEDRON};
-static_assert(std::size(BASE_MESHES) == std::size(KNOTWORK_SOLID_IDS));
+/** @brief One triangle of a Catalan face and its regular polygon counterpart. */
+struct FaceSector {
+  math::Vector center; ///< Unit centroid ray.
+  math::Vector a;      ///< First mesh corner.
+  math::Vector b;      ///< Second mesh corner.
+  FacePoint2D p;       ///< Regular polygon corner corresponding to a.
+  FacePoint2D q;       ///< Regular polygon corner corresponding to b.
+
+  /** @param table Catalan solid.
+   * @param f Face index.
+   * @param edge Local edge index. */
+  FaceSector(const PolygonSolidTable &table, int f, int edge) {
+    const auto &face = table.faces[f];
+    const int base = table.face_he_offset[f];
+    center = face.selector;
+    a = table.vertices[table.corner[base + edge]];
+    b = table.vertices[table.corner[base + (edge + 1) % face.sides]];
+    const auto &corners =
+        (*table.polygons)[face.sides - MIN_POLYGON_SIDES].vertices;
+    p = corners[edge];
+    q = corners[edge + 1];
+  }
+
+  /** @param point Regular face coordinate.
+   * @return Ray through the corresponding point in the mesh triangle. */
+  math::Vector lift(FacePoint2D point) const {
+    const float inv = 1.0f / (p.x * q.y - p.y * q.x);
+    const float u = (point.x * q.y - point.y * q.x) * inv;
+    const float v = (point.y * p.x - point.x * p.y) * inv;
+    return center + (a - center) * u + (b - center) * v;
+  }
+
+  /** @param dir Unit query direction.
+   * @param point Projected regular polygon coordinate.
+   * @return Minimum barycentric weight, negative outside the triangle. */
+  float project(const math::Vector &dir, FacePoint2D &point) const {
+    const auto x = a - center;
+    const auto y = b - center;
+    const auto normal = math::cross(x, y);
+    const float det = math::dot(normal, dir);
+    if (det * math::dot(normal, center) <= 0.0f)
+      return -1.0f;
+    const auto tangent = math::cross(center, dir);
+    const float u = math::dot(tangent, y) / det;
+    const float v = -math::dot(tangent, x) / det;
+    point = {u * p.x + v * q.x, u * p.y + v * q.y};
+    return fminf(fminf(u, v), 1.0f - u - v);
+  }
+};
+
+/** @brief Locates a ray in the mesh fan, starting at the nearest centroid.
+ * @param table Catalan solid.
+ * @param dir Unit query direction.
+ * @param face Initial face, updated to the containing face.
+ * @return Regular polygon coordinate. */
+inline HS_HOT_FLASH_MEMBER FacePoint2D project_catalan(
+    const PolygonSolidTable &table, const math::Vector &dir, uint8_t &face) {
+  FacePoint2D point{};
+  // Normalized dual vertices need not be coplanar. Test the mesh edges
+  // before accepting the nearest centroid.
+  for (int pass = -2; pass < table.face_count; ++pass) {
+    if (pass >= 0)
+      face = static_cast<uint8_t>(pass);
+    const auto &frame = table.faces[face];
+    if (math::dot(frame.selector, dir) <= 0.0f)
+      continue;
+    int closest = 0;
+    float best = -1.0f;
+    for (int edge = 0; edge < frame.sides; ++edge) {
+      const float weight = FaceSector(table, face, edge).project(dir, point);
+      if (weight >= -2e-6f)
+        return point;
+      if (weight > best) {
+        best = weight;
+        closest = edge;
+      }
+    }
+    if (pass < 0)
+      face = table.twins[table.face_he_offset[face] + closest].face;
+  }
+  // no death case: the closed mesh covers the sphere.
+  HS_CHECK(false, "sphere knotwork: ray outside Catalan mesh");
+  return {};
+}
 
 /** @brief Populates a PolygonSolidTable from the Solids registry.
- * @param solid Selected Platonic or Archimedean solid.
+ * @param solid Selected base mesh.
  * @param table Destination table populated in place.
  * @param polygons Shared regular-polygon geometry table. */
 inline HS_FLASH_MEMBER void
@@ -290,15 +351,14 @@ build_polygon_solid_table(KnotworkSolid solid, PolygonSolidTable &table,
                           const PolygonGeometries &polygons) {
   ScratchScope keep_a(scratch_arena_a);
   ScratchScope keep_b(scratch_arena_b);
-  const auto mesh_id = BASE_MESHES[static_cast<size_t>(solid)];
-  const PolyMesh mesh = Solids::get_entry(static_cast<size_t>(mesh_id))
+  const PolyMesh mesh = Solids::get_entry(static_cast<size_t>(solid))
                             .generate(scratch_arena_a, scratch_arena_b);
   const size_t num_faces = mesh.num_faces();
   const size_t num_half_edges = mesh.get_faces_size();
-  // no death case: the Platonic and Archimedean roster fits the face table.
+  // no death case: the base mesh roster fits the face table.
   HS_CHECK(num_faces <= PolygonSolidTable::MAX_FACES,
            "sphere knotwork: solid exceeds face budget");
-  // no death case: the Platonic and Archimedean roster fits the edge table.
+  // no death case: the base mesh roster fits the edge table.
   HS_CHECK(num_half_edges <= PolygonSolidTable::MAX_HALF_EDGES,
            "sphere knotwork: solid exceeds half-edge budget");
 
@@ -314,32 +374,8 @@ build_polygon_solid_table(KnotworkSolid solid, PolygonSolidTable &table,
       scratch_arena_b.allocate_n<HalfEdgePairRecord>(num_half_edges);
   auto *he_owner = scratch_arena_a.allocate_n<PolygonEdgeTwin>(num_half_edges);
 
-  size_t face_start = 0;
-  for (size_t f = 0; f < num_faces; ++f) {
-    const uint8_t sides = mesh.face_counts[f];
-    table.face_he_offset[f] = static_cast<uint16_t>(face_start);
-    if (sides < table.min_sides)
-      table.min_sides = sides;
-    if (sides > table.max_sides)
-      table.max_sides = sides;
-
-    const auto [center, normal, height, selector] =
-        solid_face_detail::face_plane(mesh, face_start, sides);
-    const auto on_plane = [&](const math::Vector &v) {
-      return v + normal * (height - math::dot(normal, v));
-    };
-    const math::Vector pc = on_plane(center);
-    const math::Vector v0 = on_plane(mesh.vertices[mesh.faces[face_start]]);
-    const math::Vector v1 = on_plane(mesh.vertices[mesh.faces[face_start + 1]]);
-    const float edge_len = (v1 - v0).length();
-    const float inv_edge = edge_len > 1.0e-6f ? 1.0f / edge_len : 1.0f;
-    if (f == 0) {
-      const math::Vector u0 =
-          mesh.vertices[mesh.faces[face_start]].normalized();
-      const math::Vector u1 =
-          mesh.vertices[mesh.faces[face_start + 1]].normalized();
-      table.edge_arc = math::geodesic_angle(u0, u1);
-    }
+  const auto set_scale = [&](int sides, float height, float edge_len,
+                             float inv_edge) {
     const size_t side_k = static_cast<size_t>(sides - MIN_POLYGON_SIDES);
     if (table.side_h_over_edge[side_k] == 0.0f) {
       const float h_over_edge = height * inv_edge;
@@ -351,17 +387,50 @@ build_polygon_solid_table(KnotworkSolid solid, PolygonSolidTable &table,
       table.side_sin_inradius[side_k] = inr * inv_inr;
       table.side_cos_inradius[side_k] = h_over_edge * inv_inr;
     }
+  };
+  float arc_sum = 0;
+  size_t face_start = 0;
+  for (size_t f = 0; f < num_faces; ++f) {
+    const uint8_t sides = mesh.face_counts[f];
+    table.face_he_offset[f] = static_cast<uint16_t>(face_start);
+    if (sides < table.min_sides)
+      table.min_sides = sides;
+    if (sides > table.max_sides)
+      table.max_sides = sides;
 
-    const math::Vector e1 = (v0 - pc).normalized();
-    math::Vector e2 = math::cross(normal, e1).normalized();
-    if (math::dot(v1 - pc, e2) < 0.0f)
-      e2 = e2 * -1.0f;
-
-    const math::Vector ex = (e1 - selector * math::dot(pc, e1)) * inv_edge;
-    const math::Vector ey = (e2 - selector * math::dot(pc, e2)) * inv_edge;
+    const auto [center, normal, height, selector] =
+        solid_face_detail::face_plane(mesh, face_start, sides);
     const uint8_t polar_q = static_cast<uint8_t>(
         hs::clamp(static_cast<int>(lroundf(fabsf(normal.y) * 255.0f)), 0, 255));
-    table.faces[f] = {selector, ex, ey, sides, polar_q};
+    if (table.catalan()) {
+      table.faces[f] = {center.normalized(), {}, {}, sides, polar_q};
+    } else {
+      const auto on_plane = [&](const math::Vector &v) {
+        return v + normal * (height - math::dot(normal, v));
+      };
+      const math::Vector pc = on_plane(center);
+      const math::Vector v0 = on_plane(mesh.vertices[mesh.faces[face_start]]);
+      const math::Vector v1 =
+          on_plane(mesh.vertices[mesh.faces[face_start + 1]]);
+      const float edge_len = (v1 - v0).length();
+      const float inv_edge = edge_len > 1.0e-6f ? 1.0f / edge_len : 1.0f;
+      if (f == 0) {
+        const math::Vector u0 =
+            mesh.vertices[mesh.faces[face_start]].normalized();
+        const math::Vector u1 =
+            mesh.vertices[mesh.faces[face_start + 1]].normalized();
+        table.edge_arc = math::geodesic_angle(u0, u1);
+      }
+      set_scale(sides, height, edge_len, inv_edge);
+      const math::Vector e1 = (v0 - pc).normalized();
+      math::Vector e2 = math::cross(normal, e1).normalized();
+      if (math::dot(v1 - pc, e2) < 0.0f)
+        e2 = e2 * -1.0f;
+
+      const math::Vector ex = (e1 - selector * math::dot(pc, e1)) * inv_edge;
+      const math::Vector ey = (e2 - selector * math::dot(pc, e2)) * inv_edge;
+      table.faces[f] = {selector, ex, ey, sides, polar_q};
+    }
 
     for (uint8_t k = 0; k < sides; ++k) {
       const size_t he = face_start + k;
@@ -370,12 +439,24 @@ build_polygon_solid_table(KnotworkSolid solid, PolygonSolidTable &table,
           mesh.faces[face_start + ((k + 1 == sides) ? 0 : k + 1)];
       fill_edge_record(records[he], u, v, static_cast<uint16_t>(he));
       he_owner[he] = {static_cast<uint8_t>(f), k};
+      if (table.catalan()) {
+        table.vertices[u] = mesh.vertices[u];
+        arc_sum += math::geodesic_angle(mesh.vertices[u], mesh.vertices[v]);
+      }
       table.corner[he] = static_cast<uint8_t>(u);
       table.incident[u] = he_owner[he];
       table.vertex_count =
           std::max(table.vertex_count, static_cast<uint8_t>(u + 1));
     }
     face_start += sides;
+  }
+  if (table.catalan()) {
+    table.edge_arc = arc_sum / static_cast<float>(num_half_edges);
+    const float edge = 2.0f * sinf(0.5f * table.edge_arc);
+    const float radius =
+        polygons[table.max_sides - MIN_POLYGON_SIDES].vertices[0].x * edge;
+    set_scale(table.max_sides, sqrtf(1.0f - radius * radius), edge,
+              1.0f / edge);
   }
   table.face_he_offset[num_faces] = static_cast<uint16_t>(face_start);
 
@@ -403,7 +484,7 @@ struct PolygonSolidCache {
   uint32_t clock = 0;                            ///< Monotonic access clock.
   bool polygons_ready = false;                   ///< Polygon table built flag.
 
-  /** @param solid Selected Platonic or Archimedean solid.
+  /** @param solid Selected base mesh.
    * @param keep Face table reserved by another prepared recipe.
    * @return Immutable cached face table for @p solid. */
   HS_FLASH_MEMBER const PolygonSolidTable *
@@ -428,17 +509,6 @@ struct PolygonSolidCache {
     return &tables[victim];
   }
 };
-
-/** @brief Lazily builds and returns the cached table for a solid.
- * @tparam Solid Selected Platonic or Archimedean solid.
- * @return Immutable cached polygon table. */
-template <KnotworkSolid Solid>
-inline const PolygonSolidTable &cached_polygon_table() {
-  static PolygonSolidTable table{};
-  if (!table.ready)
-    build_polygon_solid_table(Solid, table, polygon_geometries());
-  return table;
-}
 
 /** @brief Distance and segment parameter from point q to segment ab. */
 struct SegDist {

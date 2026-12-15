@@ -995,7 +995,20 @@
             "truncated-icosahedron",
             "rhombicosidodecahedron",
             "truncated-icosidodecahedron",
-            "snub-dodecahedron"
+            "snub-dodecahedron",
+            "triakis-tetrahedron",
+            "rhombic-dodecahedron",
+            "triakis-octahedron",
+            "tetrakis-hexahedron",
+            "deltoidal-icositetrahedron",
+            "disdyakis-dodecahedron",
+            "pentagonal-icositetrahedron",
+            "rhombic-triacontahedron",
+            "triakis-icosahedron",
+            "pentakis-dodecahedron",
+            "deltoidal-hexecontahedron",
+            "disdyakis-triacontahedron",
+            "pentagonal-hexecontahedron"
           ]
         },
         "id": "sample.solid",
@@ -1128,7 +1141,7 @@
   "document_id": "knotwork",
   "effect_id": "knotwork",
   "effect_metadata": {
-    "description": "Interwoven spherical knotwork ribbons across Platonic and Archimedean solids.",
+    "description": "Interwoven spherical knotwork ribbons across Platonic, Archimedean and Catalan solids.",
     "display_name": "Knotwork"
   },
   "preset_bank": {

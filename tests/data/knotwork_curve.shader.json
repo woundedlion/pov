@@ -981,7 +981,20 @@
             "truncated-icosahedron",
             "rhombicosidodecahedron",
             "truncated-icosidodecahedron",
-            "snub-dodecahedron"
+            "snub-dodecahedron",
+            "triakis-tetrahedron",
+            "rhombic-dodecahedron",
+            "triakis-octahedron",
+            "tetrakis-hexahedron",
+            "deltoidal-icositetrahedron",
+            "disdyakis-dodecahedron",
+            "pentagonal-icositetrahedron",
+            "rhombic-triacontahedron",
+            "triakis-icosahedron",
+            "pentakis-dodecahedron",
+            "deltoidal-hexecontahedron",
+            "disdyakis-triacontahedron",
+            "pentagonal-hexecontahedron"
           ]
         },
         "id": "sample.solid",

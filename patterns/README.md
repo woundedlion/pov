@@ -36,8 +36,8 @@ declarations before validation:
 - LINEAR twist-lens `axis-lambda` interpolation.
 - Three-value Tiling `*.output` domains. The compiler remaps `borders` to `edges`
   and both `face-type` and `tile-value` to `faces` in defaults and preset selections.
-- Knotwork `*.curve` and `*.motif` domains matching the first 7 and 9 values of
-  their current domains, respectively.
+- Knotwork `*.solid`, `*.curve` and `*.motif` domains matching the first 18, 7 and
+  9 values of their current domains, respectively.
 - Generated-palette `*.mapping-frequency` domains declared as 1–32. The
   compiler lowers the minimum to the catalog's 0.125.
 

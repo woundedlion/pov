@@ -6,7 +6,7 @@
 #pragma once
 
 /** @file Knotwork.h
- * @brief Interwoven spherical knotwork ribbons across Platonic and Archimedean solids.
+ * @brief Interwoven spherical knotwork ribbons across Platonic, Archimedean and Catalan solids.
  */
 
 #include "core/platform/effect_identity.h"
@@ -43,7 +43,7 @@ struct KnotworkSpec : Pullback::Spec {
 /// Authored controls for the Knotwork pipeline.
 using KnotworkParams = Pullback::ParamsFor<KnotworkSpec>;
 
-/** @brief Interwoven spherical knotwork ribbons across Platonic and Archimedean solids.
+/** @brief Interwoven spherical knotwork ribbons across Platonic, Archimedean and Catalan solids.
  * @tparam W Canvas width.
  * @tparam H Canvas height.
  */
@@ -61,7 +61,7 @@ public:
   /// Canonical machine ID; equals the shader document's effect_id.
   static constexpr std::string_view EFFECT_ID = EFFECT_IDENTITY.machine_id;
   /// SHA-256 hex of the shader document's parameter descriptor.
-  static constexpr std::string_view DESCRIPTOR_DIGEST = "8396e4ffe4bf527666165288174458cdeee632adc60320c19a23ef564e0b0877";
+  static constexpr std::string_view DESCRIPTOR_DIGEST = "e12417afda73488ba94c326f383744a1030f1c68075ce36c5ae048558fa72466";
   /// SHA-256 hex of the shader document's preset bank.
   static constexpr std::string_view PRESET_BANK_DIGEST = "fc1eed3db9c1d581452dbe01ba46031c40edf923ac03872ee1d2d2c5186ef887";
   /// Preset identities, indexed by preset number.
