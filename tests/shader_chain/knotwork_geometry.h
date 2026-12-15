@@ -722,6 +722,7 @@ inline void test_shader_chain_knotwork_crossing_core_order() {
 
   const float parallel_h =
       prepared.table->side_h_over_edge[face.sides - MIN_POLYGON_SIDES];
+  const float parallel_radius = 1.5f * prepared.outer;
   int checked_parallel = 0;
   for (int i = 1; i < strand_count; ++i) {
     if ((face_weave.crosses[0] & (uint32_t{1} << i)) != 0u)
@@ -736,14 +737,14 @@ inline void test_shader_chain_knotwork_crossing_core_order() {
                            p0.y + (p1.y - p0.y) * seg_u};
       const math::Vector pt_u = math::gnomonic_lift(pt.x, pt.y, parallel_h);
       if (dist_polyline_sphere(pt_u, strands[i], parallel_h).dist >=
-          prepared.shadow_limit)
+          parallel_radius)
         continue;
       bool extra_near = false;
       for (int k = 0; k < strand_count; ++k) {
         if (k == 0 || k == i)
           continue;
         if (dist_polyline_sphere(pt_u, strands[k], parallel_h).dist <=
-            prepared.shadow_limit) {
+            parallel_radius) {
           extra_near = true;
           break;
         }

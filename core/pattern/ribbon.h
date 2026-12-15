@@ -191,6 +191,9 @@ HS_HOT_INLINE inline float transmission_strength(float dz) {
   return hs::clamp(dz * 1.25f, 0.0f, 1.0f);
 }
 
+/// Fraction of the shadow span occupied by the underpass fade.
+inline constexpr float SHADOW_GAP = 0.35f;
+
 /** @brief Lower strand transmission at a known shadow strength.
  * @param strength Shadow strength in [0, 1].
  * @param distance Distance to upper centerline.
@@ -205,7 +208,7 @@ HS_HOT_INLINE inline float transmission_at_strength(float strength,
   const float core = inner * 0.20f + outer * 0.65f;
   const float progress =
       1.0f - hs::clamp((distance - core) * inv_span, 0.0f, 1.0f);
-  return 1.0f - strength * (1.0f - math::underpass_alpha(progress, 0.35f));
+  return 1.0f - strength * (1.0f - math::underpass_alpha(progress, SHADOW_GAP));
 }
 
 /** @brief Lower strand transmission at a crossing with elevation difference dz.

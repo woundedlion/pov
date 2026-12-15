@@ -659,7 +659,7 @@ inline HS_FLASH_INLINE math::SphericalArc join_arc(const RibbonPolyline &line,
  * @param grid Output sector grid to populate.
  * @param weave Prepared 3D face weave holding relaxed canonical centerlines.
  * @param polygon Canonical face polygon geometry.
- * @param shadow_angle Maximum spherical distance in radians with nonzero weight.
+ * @param shadow_angle Angular search radius in radians.
  * @param h_over_edge Face plane height divided by edge length.
  */
 inline HS_FLASH_MEMBER void build_sector_grid(PrecomputedGrid &grid,
@@ -1180,7 +1180,12 @@ struct SphereKnotwork {
                                   : outer;
       const float span = fmaxf(0.01f * table->edge_arc, max_outer * 0.65f);
       inv_span = 1.0f / span;
-      shadow_limit = fminf(max_outer * 0.85f + span, 0.99f);
+      // Cell joins and vertex elevation blending use the full search span.
+      const float reach =
+          output == KnotworkOutput::RIBBONS && vertex == KnotworkVertex::NONE
+              ? ribbon::SHADOW_GAP * span
+              : span;
+      shadow_limit = fminf(max_outer * 0.85f + reach, 0.99f);
       shadow_limit_sq = shadow_limit * shadow_limit;
       shadow_angle = asinf(shadow_limit);
       vertex_max_outer =
