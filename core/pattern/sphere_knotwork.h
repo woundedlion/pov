@@ -1415,15 +1415,14 @@ struct SphereKnotwork {
     uint16_t vertices = 0;     ///< First vertex loop index.
     uint16_t count = 0;        ///< Total loops.
     uint16_t ribbons = 0;      ///< Total ribbon entries.
-    KnotworkSolid solid{};     ///< Polyhedron.
     KnotworkVertex vertex{};   ///< Vertex geometry.
     float outer = 0;           ///< Sine of the ribbon's angular half-width.
 
     /** @param p Prepared geometry.
      * @return Whether this table describes the final centerlines. */
     HS_FLASH_INLINE bool matches(const Prepared &p) const {
-      if (!count || solid != p.table->solid || vertex != p.vertex ||
-          outer != p.outer || face_weave != p.face_weave || ids != p.ids)
+      if (!count || vertex != p.vertex || outer != p.outer ||
+          face_weave != p.face_weave || ids != p.ids)
         return false;
       for (size_t i = 0; i < p.weaves.size() && p.weaves[i]; ++i)
         if (shapes[i] != p.weaves[i]->shape)
@@ -1435,7 +1434,6 @@ struct SphereKnotwork {
     HS_FLASH_MEMBER void build(const Prepared &p) {
       using namespace knotwork_detail;
       const auto &table = *p.table;
-      solid = table.solid;
       vertex = p.vertex;
       outer = p.outer;
       face_weave = p.face_weave;
