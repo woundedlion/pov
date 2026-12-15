@@ -7,11 +7,6 @@ Every spec carries its own status banner; the lines below repeat it.
 | Document | Status and scope |
 |---|---|
 | [palette_pattern_modulation.md](palette_pattern_modulation.md) | IMPLEMENTED. Shared pattern sources feed independently owned, ordered color-modulation stages. |
-| [Fragment inputs for Pullback materials](pullback_fragment_inputs.md) | PROPOSED. Knotwork supplies strand attributes to a Pullback material. A forward edge fixture based on PlacedRingField tests reuse. |
-| [Medial weave for spherical solids](filigree_medial_weave.md) | PROPOSED. Reusable strand topology, crossing coverage, and shader composition for Filigree. |
-| [Four-stroke apparent motion shader](four_stroke_edge_induced_apparent_motion_specification.md) | PROPOSED. Continuous motion headings, a shared four-beat color sequence, and geometry adapters for pullback and forward rendering. |
-| [Branching growth](branching_growth.md) | PROPOSED. Fixed-capacity growth simulation, frame-time and column-time Plot strokes, a Scan polyline shape, and workbench parameter parity. |
-| [pullback_source_morph.md](pullback_source_morph.md) | IMPLEMENTED. Shader-workbench preset authoring (rail, edges, transition preview, live sliders) and a per-preset `MIXED_ENUM` planar source kind that morphs across preset transitions; expected ITCM cost 0 B. |
 
 ## Phantasm hardware
 
