@@ -11,8 +11,8 @@
 #                                     The build directory (`.pio/build`, or
 #                                     `.pio/flags/<hash>` with flag variables
 #                                     set) keeps its outputs.
-#        fw_cache.sh key <env>        print the key; 3 = uncommitted changes
-#        fw_cache.sh get <env>        print the entry; 1 = miss, 3 = uncommitted
+#        fw_cache.sh key <env>        print the key; 3 = uncacheable checkout or inputs
+#        fw_cache.sh get <env>        print the entry; 1 = miss, 3 = uncacheable
 #        fw_cache.sh tree             print the clean checkout's tree hash
 #        fw_cache.sh put <env> <tree> <build-log>
 #                                     store <env> from a build of
@@ -27,7 +27,9 @@
 #   HS_FW_BUILD_DIRS_KEEP  flag-set build directories kept (default 8)
 
 # Environment variables PlatformIO folds into a build.
-HS_FW_CACHE_VARS="PLATFORMIO_BUILD_FLAGS PLATFORMIO_BUILD_UNFLAGS PLATFORMIO_BUILD_SRC_FLAGS PLATFORMIO_SRC_BUILD_FLAGS PLATFORMIO_BUILD_SRC_FILTER PLATFORMIO_EXTRA_SCRIPTS"
+HS_FW_CACHE_VARS="PLATFORMIO_BUILD_FLAGS PLATFORMIO_BUILD_UNFLAGS PLATFORMIO_BUILD_SRC_FLAGS PLATFORMIO_SRC_BUILD_FLAGS PLATFORMIO_BUILD_SRC_FILTER PLATFORMIO_SRC_FILTER PLATFORMIO_EXTRA_SCRIPTS"
+# Directory overrides can include inputs outside the keyed checkout.
+HS_FW_CACHE_EXTERNAL_DIRS="PLATFORMIO_LIB_EXTRA_DIRS PLATFORMIO_SRC_DIR PLATFORMIO_INCLUDE_DIR PLATFORMIO_LIB_DIR PLATFORMIO_BOARDS_DIR"
 HS_FW_PIO_VERSION=""
 HS_FW_KEY=""
 HS_FW_MATERIAL=""
@@ -103,7 +105,7 @@ hs_fw_cache_flags() {
     printf '%s=' "$var"
     if [ -n "$value" ]; then
       case "$var" in
-        PLATFORMIO_BUILD_SRC_FILTER|PLATFORMIO_EXTRA_SCRIPTS)
+        PLATFORMIO_BUILD_SRC_FILTER|PLATFORMIO_SRC_FILTER|PLATFORMIO_EXTRA_SCRIPTS)
           printf '%q' "$value" ;;
         *)
           case "$value" in
@@ -118,7 +120,15 @@ hs_fw_cache_flags() {
 
 # Sets HS_FW_KEY and HS_FW_MATERIAL for <env> under the current environment.
 hs_fw_cache_key() {
-  local env=$1 tree toolchain
+  local env=$1 tree toolchain var
+  HS_FW_KEY=""
+  HS_FW_MATERIAL=""
+  for var in $HS_FW_CACHE_EXTERNAL_DIRS; do
+    if [ -n "${!var:-}" ]; then
+      echo "fw_cache: $var overrides build inputs; image not cached" >&2
+      return 3
+    fi
+  done
   tree=$(hs_fw_cache_tree) || return
   if [ -z "$HS_FW_PIO_VERSION" ]; then
     HS_FW_PIO_VERSION=$(pio --version) ||
@@ -215,7 +225,7 @@ hs_fw_stage_cleanup() {
   [ -z "$HS_FW_STAGE" ] || rm -rf -- "$HS_FW_STAGE"
 }
 
-# Sets HS_FW_KEY; on a hit sets HS_FW_ENTRY. rc 0 hit, 1 miss, 3 uncommitted,
+# Sets HS_FW_KEY; on a hit sets HS_FW_ENTRY. rc 0 hit, 1 miss, 3 uncacheable,
 # 2 error.
 hs_fw_cache_lookup() {
   local env=$1 entry

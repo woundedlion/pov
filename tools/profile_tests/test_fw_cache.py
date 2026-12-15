@@ -178,6 +178,7 @@ class CacheKey(FirmwareCacheFixture):
         for variable, first, second in (
             ("PLATFORMIO_EXTRA_SCRIPTS", "pre:tools/script one.py", "pre:tools/script  one.py"),
             ("PLATFORMIO_BUILD_SRC_FILTER", "+<dir one/*.cpp>", "+<dir  one/*.cpp>"),
+            ("PLATFORMIO_SRC_FILTER", "+<dir one/*.cpp>", "+<dir  one/*.cpp>"),
             ("PLATFORMIO_BUILD_FLAGS", "-I\ninclude", "-I include"),
         ):
             with self.subTest(variable=variable):
@@ -185,6 +186,16 @@ class CacheKey(FirmwareCacheFixture):
                 self.assertNotEqual(self.key(**a), self.key(**b))
                 self.assertNotEqual(self.fw("hs_fw_build_dir", **a).stdout,
                                     self.fw("hs_fw_build_dir", **b).stdout)
+
+    def test_external_directory_overrides_refuse_cache_lookup(self):
+        for variable in ("PLATFORMIO_LIB_EXTRA_DIRS", "PLATFORMIO_SRC_DIR",
+                         "PLATFORMIO_INCLUDE_DIR", "PLATFORMIO_LIB_DIR",
+                         "PLATFORMIO_BOARDS_DIR"):
+            with self.subTest(variable=variable):
+                result = self.fw("hs_fw_cache_lookup profile",
+                                 **{variable: "../other"})
+                self.assertEqual(result.returncode, 3, result.stderr)
+                self.assertIn(variable, result.stderr)
 
     def test_a_new_tree_changes_the_key_and_an_empty_commit_does_not(self):
         base = self.key()
