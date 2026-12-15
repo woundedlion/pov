@@ -876,16 +876,19 @@ PreparedFace::distance_projected(float cos_angle, float u, float w,
   float inv_cos = 1.0f / cos_angle;
   float px = u * inv_cos;
   float py = w * inv_cos;
-  HS_PROBE_SPAN(project, hs_t);
 
   if (probe_flags & PROBE_PLANE_BOX) {
     const float outside = fmaxf(fmaxf(plane_min_x - px, px - plane_max_x),
                                 fmaxf(plane_min_y - py, py - plane_max_y));
     if (outside >= reject_plane) {
+      HS_SCAN_METRIC(hs::g_scan_metrics.pixels_culled++);
+      HS_PROBE_SPAN(project, hs_t);
       res = DistanceResult(FAR_SENTINEL, 0.0f, FAR_SENTINEL, 0.0f, size);
       return;
     }
   }
+
+  HS_PROBE_SPAN(project, hs_t);
 
   float plane_dist;
   bool lut_served = false;

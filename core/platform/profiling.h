@@ -19,7 +19,8 @@ namespace hs {
 /** @brief Scanline profiling counters (platform-agnostic). */
 struct ScanMetrics {
   uint32_t pixels_tested = 0; /**< Count of pixels tested. */
-  uint32_t pixels_culled = 0; /**< Count of pixels culled before shading. */
+  uint32_t pixels_culled =
+      0; /**< Probes lost to radial cull or plane-box reject. */
   uint32_t exact_hits =
       0; /**< Count of full distance evaluations (umbrella: convex, sector, and exact-walk paths). */
   uint32_t convex_hits =
@@ -48,7 +49,7 @@ inline ScanMetrics g_scan_metrics;
  */
 struct ProbeBreakdown {
   uint32_t point = 0;       /**< Cycles: probe entry through the radial cull. */
-  uint32_t project = 0;     /**< Cycles: gnomonic projection. */
+  uint32_t project = 0;     /**< Cycles: projection and plane-box test. */
   uint32_t edge_lut = 0;    /**< Cycles: class-LUT bilinear serve. */
   uint32_t edge_convex = 0; /**< Cycles: convex half-plane max. */
   uint32_t edge_sector = 0; /**< Cycles: concave sector walk. */

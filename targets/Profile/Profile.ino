@@ -430,8 +430,7 @@ private:
   /** @brief 64-bit window accumulators for the per-pixel scan counters. */
   struct ScanTotals {
     uint64_t tested = 0; /**< Face::distance probes. */
-    uint64_t culled =
-        0; /**< Probes rejected by the back-face / radius guards. */
+    uint64_t culled = 0; /**< Probes lost to radial cull or plane-box reject. */
     uint64_t exact =
         0; /**< Probes taking a full evaluation (convex + sector + walk). */
     uint64_t convex = 0; /**< Full evaluations on the convex half-plane path. */

@@ -657,8 +657,8 @@ def cmd_buckets(windows, scope, gate):
 def cmd_metrics(windows):
     """Per-window scan-probe counts and the Face::distance path split.
 
-    Probes are Face::distance calls; culled are rejected by the back-face /
-    radius guards; lut/convex/sector/walk partition the survivors. `cand`
+    Probes are Face::distance calls. A radial cull or plane-box reject counts
+    as culled. lut/convex/sector/walk partition the survivors. `cand`
     counts pixels passing d < pixel_width, `shade` those surviving the alpha
     test (raster_shade calls; needs HS_PROFILE_DEEP=1, else n/a).
     """
