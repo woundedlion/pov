@@ -28,6 +28,12 @@ struct KaleidoscopeHexOilSpec : Pullback::Spec {
   static constexpr PaletteHarmony HARMONY = PaletteHarmony::TRIADIC;
   static constexpr auto PROJECTION_MOTION =
       Pullback::ProjectionMotion::ANIMATED_TILTED;
+  /** @brief Folder title for a pipeline group.
+   * @param group Stable group name.
+   * @return Displayed title, or nullptr for the default title. */
+  static constexpr const char *parameter_group_title(std::string_view group) {
+    return group == "Planar Warp 2" ? "Affine" : nullptr;
+  }
   /**
    * @brief Stage chain: camera rotation, hexagonal-prism kaleidoscope lens, direct surface displacement, stereographic projection, affine warp, spiral source, generated palette,
    *  displacement hue modulation.
