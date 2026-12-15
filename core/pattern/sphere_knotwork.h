@@ -618,8 +618,8 @@ inline HS_FLASH_MEMBER void refine_sector_grid(PrecomputedGrid &grid,
   const float dy = 1.0f / (SCALE * grid.grid_inv_dy);
   // Gnomonic lift stretches distances by at most 1/h. The cap and
   // normal projections are orthogonal, so their norm is nonexpansive.
-  const float reach =
-      sinf(shadow_angle) + 0.5f * sqrtf(dx * dx + dy * dy) / h + 1e-5f;
+  const float radius = 0.5f * sqrtf(dx * dx + dy * dy) / h + 1e-5f;
+  const float limit = sinf(shadow_angle);
   uint16_t count = 0;
   for (int y = 0; y < SIDE; ++y) {
     for (int x = 0; x < SIDE; ++x) {
@@ -632,27 +632,45 @@ inline HS_FLASH_MEMBER void refine_sector_grid(PrecomputedGrid &grid,
       const auto center =
           math::gnomonic_lift(grid.grid_min_x + (x + 0.5f) * dx,
                               grid.grid_min_y + (y + 0.5f) * dy, h);
+      // Bound the unbent arc distance over this cell, then allow for the
+      // maximum bow of each span. Only compare spans on the same leg so
+      // both material registers survive at a hairpin.
       const auto first = count;
-      uint8_t previous = 0;
-      for (int i = start; i < end; ++i) {
-        const auto ref = grid.coarse.refs[i];
-        const float dn =
-            math::dot(center, grid.coarse.segments[ref].arc.normal);
-        const float cap = math::spherical_arc_cap_sin_sq(
-            center, grid.coarse.segments[ref].arc.caps);
-        const float limit = reach + padding[ref];
-        if (dn * dn + cap > limit * limit)
-          continue;
-        if (count == std::size(fine.refs))
-          return;
-        const auto group = grid.coarse.segments[ref].group;
-        if (count != first && group != previous) {
-          fine.refs[count - 1] |= Fine::END_LEG;
-          if ((group ^ previous) & (SectorSegHot::LEG - 1))
-            fine.refs[count - 1] |= Fine::END_STRAND;
+      // A leg is a contiguous subset of one strand.
+      float lower[MAX_STRAND_SEGMENTS];
+      for (int i = start; i < end;) {
+        const int begin = i;
+        const auto group = grid.coarse.segments[grid.coarse.refs[i]].group;
+        float upper = limit;
+        do {
+          const auto ref = grid.coarse.refs[i];
+          const auto &arc = grid.coarse.segments[ref].arc;
+          const float dn = math::dot(center, arc.normal);
+          const float cap = math::spherical_arc_cap_sin_sq(center, arc.caps);
+          const float distance = sqrtf(dn * dn + cap);
+          const float margin = radius + padding[ref];
+          lower[i - begin] = distance - margin;
+          upper = fminf(upper, distance + margin);
+          ++i;
+        } while (i < end &&
+                 grid.coarse.segments[grid.coarse.refs[i]].group == group);
+        const auto leg = count;
+        for (int j = begin; j < i; ++j) {
+          if (lower[j - begin] > upper)
+            continue;
+          if (count == std::size(fine.refs))
+            return;
+          fine.refs[count++] = grid.coarse.refs[j];
         }
-        fine.refs[count++] = ref;
-        previous = group;
+        if (count != leg) {
+          if (leg != first) {
+            const auto prev = fine.refs[leg - 1] & (Fine::END_LEG - 1);
+            if ((group ^ grid.coarse.segments[prev].group) &
+                (SectorSegHot::LEG - 1))
+              fine.refs[leg - 1] |= Fine::END_STRAND;
+          }
+          fine.refs[count - 1] |= Fine::END_LEG;
+        }
       }
       if (count != first)
         fine.refs[count - 1] |= Fine::END_LEG | Fine::END_STRAND;
@@ -1178,7 +1196,7 @@ struct SphereKnotwork {
               // used by sample_cross_edge_join. For a selected face the ray
               // has positive projection onto its selector, so a negative
               // component along that selector can only decrease the bound.
-              const auto bound = [&](math::Vector v) {
+              const auto bound = [&](math::Vector v) HS_FLASH_INLINE {
                 const auto world =
                     (other.ex * (rot.x * v.x - rot.y * v.y) +
                      other.ey * (rot.y * v.x + rot.x * v.y)) *
