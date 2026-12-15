@@ -629,7 +629,7 @@ private:
         return false;
     };
     if constexpr (VARIABLE_CUBE && Resource::KIND == ResourceKind::PROJECTION) {
-      if (family.layout == 1) {
+      if (Projection::is_folded_cube(family.layout)) {
         bool required =
             Metadata::COVERAGE == ProjectionCoverageMode::EDGE_FADE ||
             Metadata::COVERAGE == ProjectionCoverageMode::EDGE_FADE_SQUARED;
@@ -648,7 +648,8 @@ private:
           return EDGE_WARNING;
       } else if constexpr (VARIABLE_CUBE) {
         if (uses_edges(family) &&
-            controls.template get<"projection">().layout == 1)
+            Projection::is_folded_cube(
+                controls.template get<"projection">().layout))
           return EDGE_WARNING;
       }
     }

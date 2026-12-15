@@ -8,7 +8,6 @@
 #include <array>
 #include <bit>
 #include <cstring>
-#include <limits>
 #include <span>
 
 /** @file modulation_stack.h

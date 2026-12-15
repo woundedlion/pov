@@ -713,7 +713,6 @@ struct BranchForest {
 
         math::Vector first_settled_next_end{};
         bool have_first_settled = false;
-        bool first_settled_clip_prev = false;
         math::Vector prev_settled_start{};
         math::Vector prev_settled_end{};
 
@@ -797,7 +796,6 @@ struct BranchForest {
             } else {
               if (!have_first_settled) {
                 have_first_settled = true;
-                first_settled_clip_prev = has_prev_draw_plane;
                 first_settled_next_end = wb;
               }
               prev_settled_start = wa;
@@ -821,7 +819,7 @@ struct BranchForest {
               detail::maybe_attach_clip_plane(members[m], parent_split_plane,
                                               false);
             }
-          } else if (first_settled_clip_prev) {
+          } else if (has_prev_draw_plane) {
             bool valid_prev = false;
             const math::Vector n_from_prev = detail::branch_turn_bisector(
                 prev_draw_before_p, prev_draw_anchor_p, first_settled_next_end,

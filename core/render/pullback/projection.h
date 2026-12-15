@@ -58,6 +58,13 @@ inline constexpr const char *AIROCEAN_LAYOUT_IDS[] = {"vertical", "horizontal"};
 /** @brief Equiangular cubed-sphere face layout mode. */
 enum class CubedSphereLayout : uint8_t { UNFOLDED, FOLDED };
 
+/** @brief Checks for the folded cubed-sphere layout.
+ * @param layout Cubed-sphere layout ordinal.
+ * @return True for folded faces. */
+constexpr bool is_folded_cube(uint8_t layout) {
+  return layout == static_cast<uint8_t>(CubedSphereLayout::FOLDED);
+}
+
 /** @brief Cubed-sphere layout catalog values in CubedSphereLayout order. */
 inline constexpr const char *CUBED_SPHERE_LAYOUT_IDS[] = {"unfolded", "folded"};
 static_assert(std::size(CUBED_SPHERE_LAYOUT_IDS) ==

@@ -409,38 +409,38 @@ inline constexpr int GAMUT_FALLBACK_BRACKET_STEPS = 5;
  */
 HS_O3_FN __attribute__((noinline)) inline float
 gamut_bracket_refine(float L, float a, float b, float lo, float hi) {
-  const float ka = OKLAB_TO_LMS_CBRT[0][1] * a + OKLAB_TO_LMS_CBRT[0][2] * b;
-  const float km = +OKLAB_TO_LMS_CBRT[1][1] * a + OKLAB_TO_LMS_CBRT[1][2] * b;
-  const float ks = +OKLAB_TO_LMS_CBRT[2][1] * a + OKLAB_TO_LMS_CBRT[2][2] * b;
+  const float kl = OKLAB_TO_LMS_CBRT[0][1] * a + OKLAB_TO_LMS_CBRT[0][2] * b;
+  const float km = OKLAB_TO_LMS_CBRT[1][1] * a + OKLAB_TO_LMS_CBRT[1][2] * b;
+  const float ks = OKLAB_TO_LMS_CBRT[2][1] * a + OKLAB_TO_LMS_CBRT[2][2] * b;
 
-  const float ka2 = ka * ka, ka3 = ka2 * ka;
+  const float kl2 = kl * kl, kl3 = kl2 * kl;
   const float km2 = km * km, km3 = km2 * km;
   const float ks2 = ks * ks, ks3 = ks2 * ks;
   const float l3 = L * L * L, q = 3.0f * L * L, c = 3.0f * L;
 
-  const float r3 = LMS_CBRT_TO_RGB[0][0] * ka3 + LMS_CBRT_TO_RGB[0][1] * km3 +
+  const float r3 = LMS_CBRT_TO_RGB[0][0] * kl3 + LMS_CBRT_TO_RGB[0][1] * km3 +
                    LMS_CBRT_TO_RGB[0][2] * ks3;
   const float r2 =
-      c * (LMS_CBRT_TO_RGB[0][0] * ka2 + LMS_CBRT_TO_RGB[0][1] * km2 +
+      c * (LMS_CBRT_TO_RGB[0][0] * kl2 + LMS_CBRT_TO_RGB[0][1] * km2 +
            LMS_CBRT_TO_RGB[0][2] * ks2);
   const float r1 =
-      q * (LMS_CBRT_TO_RGB[0][0] * ka + LMS_CBRT_TO_RGB[0][1] * km +
+      q * (LMS_CBRT_TO_RGB[0][0] * kl + LMS_CBRT_TO_RGB[0][1] * km +
            LMS_CBRT_TO_RGB[0][2] * ks);
-  const float g3 = +LMS_CBRT_TO_RGB[1][0] * ka3 + LMS_CBRT_TO_RGB[1][1] * km3 +
+  const float g3 = LMS_CBRT_TO_RGB[1][0] * kl3 + LMS_CBRT_TO_RGB[1][1] * km3 +
                    LMS_CBRT_TO_RGB[1][2] * ks3;
   const float g2 =
-      c * (+LMS_CBRT_TO_RGB[1][0] * ka2 + LMS_CBRT_TO_RGB[1][1] * km2 +
+      c * (LMS_CBRT_TO_RGB[1][0] * kl2 + LMS_CBRT_TO_RGB[1][1] * km2 +
            LMS_CBRT_TO_RGB[1][2] * ks2);
   const float g1 =
-      q * (+LMS_CBRT_TO_RGB[1][0] * ka + LMS_CBRT_TO_RGB[1][1] * km +
+      q * (LMS_CBRT_TO_RGB[1][0] * kl + LMS_CBRT_TO_RGB[1][1] * km +
            LMS_CBRT_TO_RGB[1][2] * ks);
-  const float b3 = +LMS_CBRT_TO_RGB[2][0] * ka3 + LMS_CBRT_TO_RGB[2][1] * km3 +
+  const float b3 = LMS_CBRT_TO_RGB[2][0] * kl3 + LMS_CBRT_TO_RGB[2][1] * km3 +
                    LMS_CBRT_TO_RGB[2][2] * ks3;
   const float b2 =
-      c * (+LMS_CBRT_TO_RGB[2][0] * ka2 + LMS_CBRT_TO_RGB[2][1] * km2 +
+      c * (LMS_CBRT_TO_RGB[2][0] * kl2 + LMS_CBRT_TO_RGB[2][1] * km2 +
            LMS_CBRT_TO_RGB[2][2] * ks2);
   const float b1 =
-      q * (+LMS_CBRT_TO_RGB[2][0] * ka + LMS_CBRT_TO_RGB[2][1] * km +
+      q * (LMS_CBRT_TO_RGB[2][0] * kl + LMS_CBRT_TO_RGB[2][1] * km +
            LMS_CBRT_TO_RGB[2][2] * ks);
 
   const auto inside = [&](float u) {

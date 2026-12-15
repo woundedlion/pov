@@ -554,14 +554,15 @@ struct ProjectCubedSphere
    * @param params Projection controls.
    * @return True for the unfolded layout. */
   static bool edge_distance_available(const Params &params) {
-    return params.layout != 1;
+    return !Projection::is_folded_cube(params.layout);
   }
 
   /** @brief Bounds the scaled polyhedral-grid coordinates.
    * @param params Projection controls.
    * @return Maximum plane radius. */
   static float plane_bound(const Params &params, float) {
-    const float corner = params.layout == 1 ? 0.708f : 1.415f;
+    const float corner =
+        Projection::is_folded_cube(params.layout) ? 0.708f : 1.415f;
     return corner * fabsf(params.coordinate_scale);
   }
 
@@ -580,8 +581,8 @@ struct ProjectCubedSphere
                                   const Params &params,
                                   const Prepared &prepared) {
     return Projection::cubed_sphere(
-        local, prepared.meridian_cos, prepared.meridian_sin, params.layout == 1,
-        params.coordinate_scale,
+        local, prepared.meridian_cos, prepared.meridian_sin,
+        Projection::is_folded_cube(params.layout), params.coordinate_scale,
         Pattern::quad_solid_table(
             static_cast<Pattern::QuadGridSolid>(params.solid)));
   }

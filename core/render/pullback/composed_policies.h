@@ -864,7 +864,7 @@ struct AuthoredProjection
                                   prepared.sine);
     else if constexpr (Kind == ProjectionKind::CUBED_SPHERE)
       return Projection::cubed_sphere(input, prepared.cosine, prepared.sine,
-                                      params.layout == 1,
+                                      Projection::is_folded_cube(params.layout),
                                       params.coordinate_scale);
     else if constexpr (is_polyhedral_atlas(Kind))
       return Projection::polyhedral_atlas<typename AtlasSolidFor<Kind>::Type>(

@@ -1295,8 +1295,6 @@ struct SphereKnotwork {
             base_pull = 0.56f;
           else if (curve == KnotworkCurve::GIRIH)
             base_pull = 0.24f;
-          else if (curve == KnotworkCurve::OGEE)
-            base_pull = 0.36f;
           else if (curve == KnotworkCurve::GOTHIC)
             base_pull = 0.34f;
           else if (curve == KnotworkCurve::CLOVER)
