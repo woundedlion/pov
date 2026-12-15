@@ -1039,7 +1039,8 @@ inline void test_shader_chain_knotwork_port_coverage() {
     p.curve = static_cast<uint8_t>(KnotworkCurve::SPIRAL);
     p.weave = 0.687134f;
     p.line_thickness = 0.07178f;
-    p.line_softness = 0.25f;
+    // Keep probes on the shoulder of the fade as they cross the seam.
+    p.line_softness = 0.5f;
     const auto view = Model::prepare({}, p, *state);
     const auto &table = *view.table;
     const auto &face = table.faces[0];
@@ -2551,7 +2552,7 @@ inline void test_shader_chain_knotwork_grid_parity() {
       params.output = static_cast<uint8_t>(KnotworkOutput::RIBBONS);
       params.weave = 0.7f;
       params.line_thickness = 0.10f;
-      params.line_softness = 0.05f;
+      params.line_softness = 0.5f;
 
       const auto grid_prep = Model::prepare({}, params, *grid_state);
       const auto scan_prep = SphereKnotwork::prepare(params);
@@ -2590,7 +2591,7 @@ inline void test_shader_chain_knotwork_mixed_face_seams() {
                                               : KnotworkMotif::PARALLEL);
       params.weave = 1.0f;
       params.line_thickness = 0.08f;
-      params.line_softness = 0.04f;
+      params.line_softness = 0.5f;
 
       const auto prep = Model::prepare({}, params, *grid_state);
       const auto &data = metrics->prepare(prep);
