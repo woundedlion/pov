@@ -589,10 +589,12 @@ struct PrecomputedGrid {
  * @param segments Number of arcs in the coarse grid.
  * @param h Face height in edge units.
  * @param shadow_angle Angular reach of the widest shadow.
+ * @param padding Extra sine distance per projected span.
  */
 inline HS_FLASH_MEMBER void refine_sector_grid(PrecomputedGrid &grid,
                                                size_t segments, float h,
-                                               float shadow_angle) {
+                                               float shadow_angle,
+                                               const float *padding) {
   using Fine = PrecomputedGrid::Fine;
   if (segments > std::extent_v<decltype(Fine::segments)>)
     return;
@@ -624,7 +626,8 @@ inline HS_FLASH_MEMBER void refine_sector_grid(PrecomputedGrid &grid,
             math::dot(center, grid.coarse.segments[ref].arc.normal);
         const float cap = math::spherical_arc_cap_sin_sq(
             center, grid.coarse.segments[ref].arc.caps);
-        if (dn * dn + cap > reach * reach)
+        const float limit = reach + padding[ref];
+        if (dn * dn + cap > limit * limit)
           continue;
         if (count == std::size(fine.refs))
           return;
@@ -665,8 +668,6 @@ inline HS_FLASH_MEMBER void build_sector_grid(PrecomputedGrid &grid,
                                               const PolygonGeometry &polygon,
                                               float shadow_angle,
                                               float h_over_edge) {
-  // Include cells reached only by the bow of a projected cubic.
-  shadow_angle = asinf(fminf(1.0f, sinf(shadow_angle) + weave.bend_margin()));
   grid.grid_valid = false;
   ::new (&grid.coarse) PrecomputedGrid::Coarse;
   grid.side = 8;
@@ -693,7 +694,7 @@ inline HS_FLASH_MEMBER void build_sector_grid(PrecomputedGrid &grid,
   // Sampling folds every query into the triangle (origin, v0, v1).
   uint64_t sector_cells = 0;
   math::Vector cell_u[64]{};
-  float cell_reach_sq[64]{};
+  float cell_reach[64]{};
   const auto normal = polygon.normals[0];
   for (int cy = 0; cy < 8; ++cy) {
     const float y = min_y + static_cast<float>(cy) * cell_dy;
@@ -723,10 +724,9 @@ inline HS_FLASH_MEMBER void build_sector_grid(PrecomputedGrid &grid,
         const float cell_angle = acosf(hs::clamp(cos_min, -1.0f, 1.0f));
         const float total = cell_angle + shadow_angle;
         if (total >= 0.5f * math::PI_F) {
-          cell_reach_sq[cell] = 1.01f;
+          cell_reach[cell] = 1.01f;
         } else {
-          const float s = sinf(total);
-          cell_reach_sq[cell] = s * s;
+          cell_reach[cell] = sinf(total);
         }
       }
     }
@@ -735,6 +735,7 @@ inline HS_FLASH_MEMBER void build_sector_grid(PrecomputedGrid &grid,
   size_t seg_total = 0;
   uint8_t cell_counts[64]{};
   ScratchScope keep_a(scratch_arena_a);
+  auto *padding = scratch_arena_a.allocate_n<float>(MAX_SECTOR_SEGS);
   uint64_t *seg_cell_mask =
       scratch_arena_a.allocate_n<uint64_t>(MAX_SECTOR_SEGS);
   std::fill_n(seg_cell_mask, MAX_SECTOR_SEGS, uint64_t{0});
@@ -751,14 +752,22 @@ inline HS_FLASH_MEMBER void build_sector_grid(PrecomputedGrid &grid,
       for (int k = 0; k < nseg; ++k) {
         const math::SphericalArc arc =
             math::make_spherical_arc(su[k], su[k + 1]);
+        // Bound this span's bow separately. A tight turn need not expand
+        // the search radius of every other span in the sector.
+        const auto &bends = weave.bends[b];
+        const float slope = static_cast<float>(
+            std::max(std::abs(bends.slope(k)), std::abs(bends.slope(k + 1))));
+        const float pad =
+            (su[k + 1] - su[k]).length() * slope * (0.25f / 254.0f);
         uint64_t cmask = 0ull;
         uint64_t tmp = sector_cells;
         while (tmp != 0ull) {
           const int cell = __builtin_ctzll(tmp);
           tmp &= tmp - 1ull;
           float h_tmp = 0.0f;
+          const float limit = cell_reach[cell] + pad;
           if (math::spherical_arc_sin_dist_sq(cell_u[cell], arc, h_tmp) <=
-              cell_reach_sq[cell])
+              limit * limit)
             cmask |= (1ull << cell);
         }
         if (cmask == 0ull)
@@ -768,6 +777,7 @@ inline HS_FLASH_MEMBER void build_sector_grid(PrecomputedGrid &grid,
         grid.coarse.segments[seg_total] = {
             arc, static_cast<uint8_t>(s * bands + b), static_cast<uint8_t>(s),
             static_cast<uint8_t>(b), static_cast<uint8_t>(k)};
+        padding[seg_total] = pad;
         seg_cell_mask[seg_total] = cmask;
         tmp = cmask;
         while (tmp != 0ull) {
@@ -800,7 +810,7 @@ inline HS_FLASH_MEMBER void build_sector_grid(PrecomputedGrid &grid,
       grid.coarse.refs[write_pos[cell]++] = static_cast<uint8_t>(i);
     }
   }
-  refine_sector_grid(grid, seg_total, h_over_edge, shadow_angle);
+  refine_sector_grid(grid, seg_total, h_over_edge, shadow_angle, padding);
   if (grid.side == PrecomputedGrid::Fine::SIDE) {
     for (int b = 0; b < bands; ++b) {
       const auto &line = canonical[b];
