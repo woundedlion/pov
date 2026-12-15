@@ -129,7 +129,7 @@ public:
     active_tip_count = 0u;
     growing_chain_count = 0u;
 
-    // Stop unstarted runs/suffixes at frame_start and reclaim unused slack on compaction.
+    // Compaction reclaims storage past the current hop.
     size_t off = 0;
     while (off < pool_used) {
       auto *hdr = reinterpret_cast<BranchBlockHeader *>(pool_buf + off);
@@ -149,8 +149,8 @@ public:
     burst_pending = false;
 
     set_params(new_params);
-    spawn_wave_event(frame_start_ticks, next_serial++);
-    run_until(frame_start_ticks);
+    spawn_wave_event(now_q8, next_serial++);
+    run_until(now_q8);
     refresh_counts();
   }
 
@@ -812,7 +812,7 @@ private:
       if (r < hdr.retired_count || rh.is_dead())
         continue;
       const uint32_t r_start = hdr.base_time + rh.start_offset;
-      if (r_start > frame_start_ticks) {
+      if (r_start > now_q8) {
         rh.gen_and_flags |= BRANCH_RUN_DEAD;
         continue;
       }
@@ -822,7 +822,7 @@ private:
         const RunNodes nodes = run_nodes(hdr, run_starts[r - base_drop]);
         for (uint8_t k = 0u; k < rh.node_count; ++k) {
           cur_birth += static_cast<uint32_t>(nodes.hop(k)) * unit;
-          if (cur_birth > frame_start_ticks) {
+          if (cur_birth > now_q8) {
             // Keep in-progress hop k; cancel subsequent nodes.
             const uint8_t keep_n = static_cast<uint8_t>(k + 1u);
             if (keep_n < rh.node_count) {

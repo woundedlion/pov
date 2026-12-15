@@ -673,6 +673,54 @@ inline void test_growing_tip_keeps_run_during_fade_gap() {
   HS_EXPECT_TRUE(observed_gap);
 }
 
+/** @brief Structural edits preserve planned births through the last frame. */
+inline void test_structural_commit_preserves_planned_births() {
+  OwnedSim<TestSim> owned;
+  auto &sim = *owned.sim;
+  for (auto stroke : {BranchStroke::PLOT, BranchStroke::SCAN}) {
+    auto params = ForkFestFixture::STORM_PARAMS;
+    params.seeds = 1;
+    params.stroke = stroke;
+    sim.regrow(params);
+    sim.advance(3.0f);
+    const auto *first = sim.first_block();
+    HS_EXPECT_TRUE(first && !first->is_steered());
+    if (!first)
+      return;
+    const auto slot = first->slot;
+    const auto generation = sim.handle(slot).generation;
+    const auto cutoff = sim.frame_end_q8();
+    const auto visible_births = [&](const BranchBlockHeader &block) {
+      std::vector<std::vector<uint32_t>> visible(block.run_count);
+      size_t count = 0;
+      for (uint8_t r = block.retired_count; r < block.run_count; ++r) {
+        const auto &run = sim.run_header(block, r);
+        if (run.is_dead())
+          continue;
+        auto &births = visible[r];
+        births.resize(run.node_count);
+        sim.decode_run_births(block, r, births.data());
+        births.erase(std::upper_bound(births.begin(), births.end(), cutoff),
+                     births.end());
+        count += births.size();
+      }
+      HS_EXPECT_GT(count, 2u);
+      return visible;
+    };
+    const auto before = visible_births(*first);
+
+    params.subdivisions = 0;
+    sim.commit_structural(params);
+    const auto *old = sim.block_by_slot(slot, generation);
+    HS_EXPECT_TRUE(old);
+    if (!old)
+      return;
+    HS_EXPECT_TRUE(visible_births(*old) == before);
+    const auto *root = sim.next_block(old);
+    HS_EXPECT_TRUE(root && root->is_steered() && root->base_time == cutoff);
+  }
+}
+
 /** @brief Structural commit truncates active chains, preserves fading prefix, and reclaims slack. */
 inline void test_structural_commit_and_steered_reclaim() {
   OwnedSim<TestSim> fixture;
@@ -1604,6 +1652,7 @@ inline int run_branch_growth_tests() {
   HS_RUN(test_motifs_and_root_layouts);
   HS_RUN(test_lifecycle_retirement_and_rebase);
   HS_RUN(test_growing_tip_keeps_run_during_fade_gap);
+  HS_RUN(test_structural_commit_preserves_planned_births);
   HS_RUN(test_structural_commit_and_steered_reclaim);
   HS_RUN(test_overflow_drop_and_recovery);
   HS_RUN(test_scan_metadata_invariants);
