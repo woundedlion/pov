@@ -41,6 +41,14 @@ class ReleaseTests(unittest.TestCase):
             "source_sha256": release.sources(self.project),
         })
 
+    def test_sources_exclude_nested_routing_projects(self):
+        original = release.sources(self.project)
+        for location in ("routed", "candidates/imported"):
+            candidate = self.project / location
+            candidate.mkdir(parents=True)
+            (candidate / "phantasm.kicad_pcb").write_text("nested", encoding="utf-8")
+        self.assertEqual(release.sources(self.project), original)
+
     def test_candidate_requires_unchanged_sources_and_unordered_status(self):
         self.status()
         self.assertFalse(release.check_candidate(self.project)["ordered"])

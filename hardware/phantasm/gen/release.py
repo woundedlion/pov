@@ -23,7 +23,7 @@ import sexp
 from kicad_common import F, rotate_point
 
 PROJECT = "phantasm"
-TRANSIENT_DIRS = {".history", "out", ".git", "releases"}
+EXCLUDED_DIRS = {".history", "out", ".git", "releases", "routed", "candidates"}
 SOURCE_SUFFIXES = {".kicad_pcb", ".kicad_pro", ".kicad_sch", ".kicad_sym",
                    ".kicad_mod", ".kicad_dru", ".kicad_wks", ".wrl", ".step", ".stp"}
 TABLES = {"fp-lib-table", "sym-lib-table"}
@@ -39,7 +39,7 @@ def sources(project):
     required = {f"{PROJECT}{suffix}" for suffix in
                 (".kicad_pcb", ".kicad_pro", ".kicad_sch")}
     entries = (path for path in project.rglob("*")
-               if not TRANSIENT_DIRS.intersection(path.relative_to(project).parts))
+               if not EXCLUDED_DIRS.intersection(path.relative_to(project).parts))
     paths = []
     for path in entries:
         if path.name.startswith("_autosave-") and not path.is_dir():
