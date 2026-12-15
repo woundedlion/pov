@@ -1220,8 +1220,35 @@ inline void test_shader_chain_knotwork_port_coverage() {
           knotwork_face_ray(face, line.points[0]).value(),
           knotwork_face_ray(face, line.points[1]).value());
       HS_EXPECT_LT(seam, 0.1f);
-      for (int i = 1; i < line.segments; ++i)
-        HS_EXPECT_LT(turn_at(face, line, i), 32.0f);
+      for (int i = 1; i < line.segments; ++i) {
+        if (b == 0 && i == 5) {
+          HS_EXPECT_GT(turn_at(face, line, i), 150.0f);
+          HS_EXPECT_TRUE(weave.bends[b].slopes[i] == 0);
+        } else {
+          HS_EXPECT_LT(turn_at(face, line, i), 32.0f);
+        }
+      }
+      // Evaluate actual projected cubic midpoints independently of the hit test.
+      const auto &bends = weave.bends[b];
+      bool curved = false;
+      for (int i = 0; i < line.segments; ++i) {
+        const auto lift = [&](int j) {
+          return math::gnomonic_lift(line.points[j].x, line.points[j].y,
+                                     weave.shape.depth);
+        };
+        const auto a = lift(i), z = lift(i + 1);
+        const auto arc = math::make_spherical_arc(a, z);
+        const float bow =
+            static_cast<float>(bends.slopes[i] + bends.slopes[i + 1]) *
+            ((i == 0 || i == line.segments - 1 ? 0.0625f : 0.125f) / 254.0f);
+        const auto point =
+            ((a + z) * 0.5f - math::cross(a, z) * bow).normalized();
+        curved |= fabsf(math::dot(point, arc.normal)) > 0.0005f;
+        float t = 0.0f;
+        HS_EXPECT_LT(bends.project(point, arc, i, t), 1.0e-10f);
+        HS_EXPECT_NEAR(t, 0.5f, 1.0e-4f);
+      }
+      HS_EXPECT_TRUE(curved);
     }
   }
 
@@ -1238,6 +1265,8 @@ inline void test_shader_chain_knotwork_port_coverage() {
     const auto &line = lobed.weaves[lobed.face_weave[0]]->canonical[0];
     for (int i : {3, line.segments - 3}) {
       HS_EXPECT_GT(turn_at(face, line, i), 55.0f);
+      HS_EXPECT_TRUE(lobed.weaves[lobed.face_weave[0]]->bends[0].slopes[i] ==
+                     0);
       HS_EXPECT_LT(turn_at(face, line, i), 85.0f);
     }
     for (int i : {1, line.segments - 1})
@@ -2227,9 +2256,37 @@ inline void test_shader_chain_knotwork_strand_half_width() {
               continue;
             if (sample_at(sign * probe_out) > 0.01f)
               continue;
-            const float measured = half_coverage_crossing(
+            const float offset = half_coverage_crossing(
                 [&](float distance) { return sample_at(sign * distance); },
                 0.0f, probe_out);
+            // A normal from the chord can run into the next bend of the same
+            // strand. Measure from the boundary to the nearest point on the
+            // rendered cubic, using an independent dense reference.
+            const auto boundary =
+                mid * cosf(offset) + normal * sinf(sign * offset);
+            float nearest_sq = 4.0f;
+            const auto &slopes = fw.bends[0].slopes;
+            for (int i = 0; i < line.segments; ++i) {
+              const auto start =
+                  knotwork_face_ray(face, line.points[i]).value();
+              const auto end =
+                  knotwork_face_ray(face, line.points[i + 1]).value();
+              for (int j = 0; j <= 64; ++j) {
+                const float t = static_cast<float>(j) / 64.0f;
+                const float u = 1.0f - t;
+                const float bow = u * t * (u * slopes[i] + t * slopes[i + 1]) /
+                                  254.0f *
+                                  (i == 0                   ? t
+                                   : i == line.segments - 1 ? u
+                                                            : 1.0f);
+                const auto point =
+                    (start * u + end * t - math::cross(start, end) * bow)
+                        .normalized();
+                const auto delta = boundary - point;
+                nearest_sq = fminf(nearest_sq, math::dot(delta, delta));
+              }
+            }
+            const float measured = 2.0f * asinf(0.5f * sqrtf(nearest_sq));
             HS_EXPECT_NEAR(measured, expected_rad,
                            fmaxf(0.002f, expected_rad * 0.03f));
             min_w = fminf(min_w, measured);

@@ -665,6 +665,8 @@ inline HS_FLASH_MEMBER void build_sector_grid(PrecomputedGrid &grid,
                                               const PolygonGeometry &polygon,
                                               float shadow_angle,
                                               float h_over_edge) {
+  // Include cells reached only by the bow of a projected cubic.
+  shadow_angle = asinf(fminf(1.0f, sinf(shadow_angle) + weave.bend_margin));
   grid.grid_valid = false;
   ::new (&grid.coarse) PrecomputedGrid::Coarse;
   grid.side = 8;
@@ -1742,7 +1744,8 @@ struct SphereKnotwork {
     const float shadow_limit = prepared.shadow_limit;
     const float r_poly = polygon.vertices[0].x;
     const float theta_max = atan2f(r_poly, h_over_edge);
-    const float total_angle = theta_max + prepared.shadow_angle;
+    const float total_angle =
+        theta_max + asinf(fminf(1.0f, shadow_limit + weave.bend_margin));
     const float cull_margin_2d =
         total_angle < 1.50f ? h_over_edge * tanf(total_angle) - r_poly : 1.0e6f;
     for (int s = 0; s < sides; ++s) {
@@ -1756,8 +1759,9 @@ struct SphereKnotwork {
         if (!cell_glow && line.outside(local, cull_margin_2d))
           continue;
         ArcHit hit;
-        const SegDist seg = dist_polyline_sphere(local_u, line, h_over_edge,
-                                                 metrics ? &hit : nullptr);
+        const SegDist seg =
+            dist_polyline_sphere(local_u, line, h_over_edge,
+                                 metrics ? &hit : nullptr, &weave.bends[b]);
         if (cell_glow && seg.dist < min_strand_dist)
           min_strand_dist = seg.dist;
         if (seg.dist >= shadow_limit)
@@ -1835,7 +1839,8 @@ struct SphereKnotwork {
                             ? grid->fine.joins[adjacent_band][start]
                             : join_arc(line, segment, n_h);
       float t = 0.0f;
-      const float d2 = math::spherical_arc_sin_dist_sq(local_nu, arc, t);
+      const float d2 =
+          other.bends[adjacent_band].project(local_nu, arc, segment, t);
       if (t == (start ? 1.0f : 0.0f) || d2 >= shadow_limit_sq)
         return;
       const float dist = sqrtf(d2);
@@ -2020,24 +2025,15 @@ private:
             best_d2 = shadow_limit_sq;
           }
           const float dn = math::dot(u_eval, seg.arc.normal);
-          float d2 = dn * dn;
+          const float ta = math::dot(u_eval, seg.arc.caps.start);
+          const float tb = math::dot(u_eval, seg.arc.caps.end);
+          const float d2 =
+              weave.bends[seg.band].distance_sq(seg.seg_idx, dn, ta, tb);
           if (d2 < best_d2) {
-            const auto &cap = seg.arc.caps;
-            const float ta = math::dot(u_eval, cap.start);
-            // The other cap can only increase a start-cap penalty.
-            const float start_penalty = fminf(0.0f, ta);
-            d2 += start_penalty * start_penalty;
-            if (d2 >= best_d2)
-              continue;
-            const float tb = math::dot(u_eval, cap.end);
-            if (tb < start_penalty)
-              d2 = dn * dn + tb * tb;
-            if (d2 < best_d2) {
-              best_ta = ta;
-              best_tb = tb;
-              best_d2 = d2;
-              best_ref = ref;
-            }
+            best_ta = ta;
+            best_tb = tb;
+            best_d2 = d2;
+            best_ref = ref;
           }
         }
         flush_strand();

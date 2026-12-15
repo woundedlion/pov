@@ -494,10 +494,37 @@ struct RibbonPolyline {
   std::array<FacePoint2D, MAX_STRAND_SEGMENTS + 1>
       points{};         ///< Polyline vertices.
   uint8_t segments = 0; ///< Active segment count; zero marks an unused line.
+  uint16_t corners = 0; ///< Protected interior turns, by vertex index.
   float min_x = 0.0f;   ///< Minimum vertex x.
   float max_x = 0.0f;   ///< Maximum vertex x.
   float min_y = 0.0f;   ///< Minimum vertex y.
   float max_y = 0.0f;   ///< Maximum vertex y.
+
+  /** @param i Interior vertex index.
+   * @param step Chords on each side of the vertex.
+   * @return Cosine of the directional change, treating collapsed legs as straight. */
+  HS_FLASH_MEMBER float turn_cosine(int i, int step) const {
+    const auto a = points[i - step], p = points[i], b = points[i + step];
+    const float x = p.x - a.x, y = p.y - a.y;
+    const float u = b.x - p.x, v = b.y - p.y;
+    const float square = (x * x + y * y) * (u * u + v * v);
+    return square > 1.0e-16f ? (x * u + y * v) / sqrtf(square) : 1.0f;
+  }
+
+  /** @brief Mark reversals before redistributing the samples along a strand.
+   * @param flowing Only preserve turns that double back on themselves. */
+  HS_FLASH_MEMBER void mark_corners(bool flowing) {
+    static_assert(MAX_STRAND_SEGMENTS < 16);
+    for (int i = 3; i <= segments - 3; ++i) {
+      const float turn = turn_cosine(i, 1);
+      // A hairpin reverses at both scales. An isolated angle on a
+      // faceted strand stands out against its two neighboring tangents.
+      if ((turn < 0.0f && turn_cosine(i, 2) < -0.8f) ||
+          (!flowing && turn < 0.8f && turn < turn_cosine(i - 1, 1) &&
+           turn < turn_cosine(i + 1, 1)))
+        corners |= 1u << i;
+    }
+  }
 
   /** @brief Recomputes axis-aligned bounds from active vertices. */
   HS_HOT_INLINE void compute_bounds() {
@@ -574,8 +601,7 @@ struct RibbonShape {
   constexpr int port_reach() const {
     if (faired_interior())
       return MAX_STRAND_SEGMENTS / 2;
-    // Lobed and Meander both turn at the third vertex from each port.
-    if (curve == KnotworkCurve::LOBED || motif == KnotworkMotif::MEANDER)
+    if (motif == KnotworkMotif::MEANDER)
       return 2;
     if (curve == KnotworkCurve::GIRIH || motif == KnotworkMotif::GUILLOCHE)
       return 3;
@@ -642,9 +668,11 @@ struct RibbonShape {
   /** @brief Deforms the ribbon in chord coordinates, preserving both ports.
    * @param line Tessellated strand on edge zero.
    * @param polygon Regular face containing the strand.
-   * @param b Band index. */
+   * @param b Band index.
+   * @param rotating Limit rotation on flowing strands without hairpins. */
   HS_FLASH_MEMBER void deform(RibbonPolyline &line,
-                              const PolygonGeometry &polygon, int b) const {
+                              const PolygonGeometry &polygon, int b,
+                              bool rotating) const {
     const auto a = line.points[0];
     const auto z = line.points[line.segments];
     const float dx = z.x - a.x;
@@ -655,7 +683,6 @@ struct RibbonShape {
     const float hand = (b & 1) ? -1.0f : 1.0f;
     const bool returns = skip_for(b) == 0;
     const float depth = returns ? 0.34f : 0.18f;
-    const bool rotating = faired_rotation();
     float previous = 0.0f;
     for (int i = 1; i < line.segments; ++i) {
       const float t = static_cast<float>(i) / static_cast<float>(line.segments);
@@ -925,8 +952,20 @@ struct RibbonShape {
       }
       line.points[MAX_STRAND_SEGMENTS] = z;
     }
-    if (deformed())
-      deform(line, polygon, b);
+    if (faired_rotation()) {
+      // Detect folds on the original path, before limiting its displacement.
+      auto original = line;
+      deform(original, polygon, b, false);
+      original.mark_corners(true);
+      if (original.corners)
+        line = original;
+      else
+        deform(line, polygon, b, true);
+    } else {
+      if (deformed())
+        deform(line, polygon, b, false);
+      line.mark_corners(faired_interior());
+    }
     line.compute_bounds();
     return line;
   }
@@ -972,16 +1011,97 @@ struct ArcHit {
   }
 };
 
+/** @brief Signed half-turn tangents in units of 1/254. Both ports and
+ * protected corners use the one-sided chord directions. */
+struct RibbonBends {
+  std::array<int8_t, MAX_STRAND_SEGMENTS + 1> slopes{}; ///< Vertex slopes.
+
+  /** @param line Final relaxed strand.
+   * @param depth Face height in edge units.
+   * @return Conservative maximum displacement in spherical sine distance. */
+  HS_FLASH_MEMBER float prepare(const RibbonPolyline &line, float depth) {
+    slopes.fill(0);
+    const auto lift = [&](int i) HS_FLASH_INLINE {
+      const auto p = line.points[i];
+      return math::gnomonic_lift(p.x, p.y, depth);
+    };
+    auto a = lift(0), b = lift(1);
+    auto incoming = math::make_spherical_arc(a, b).normal;
+    float margin = 0.0f;
+    for (int i = 1; i < line.segments; ++i) {
+      const auto c = lift(i + 1);
+      const auto outgoing = math::make_spherical_arc(b, c).normal;
+      const float cosine = math::dot(incoming, outgoing);
+      if (!(line.corners & (1u << i)) && cosine >= 0.6f) {
+        const float sine = math::dot(math::cross(incoming, outgoing), b);
+        const float slope = sine / (1.0f + cosine);
+        slopes[i] = static_cast<int8_t>(lroundf(254.0f * slope));
+        // ta*tb/(ta+tb) <= (ta+tb)/4 <= chord length / 4.
+        const float chord = fmaxf((b - a).length(), (c - b).length());
+        margin = fmaxf(margin, chord * fabsf(static_cast<float>(slopes[i])) *
+                                   (0.25f / 254.0f));
+      }
+      incoming = outgoing;
+      a = b;
+      b = c;
+    }
+    return margin;
+  }
+
+  /** @brief Evaluate a projected cubic in the great-circle frame.
+   * Its center is normalize(lerp(a,b,t) - cross(a,b)*t*(1-t)*lerp(m0,m1,t)).
+   * The cap projections recover t directly. The normal residual estimates
+   * sine distance without a closest-point search. Beyond either cap the
+   * adjacent span owns the bend.
+   * @param i Span index.
+   * @param dn Signed distance to the reference plane.
+   * @param ta Start cap projection.
+   * @param tb End cap projection.
+   * @return Squared distance estimate. */
+  HS_HOT_INLINE float distance_sq(int i, float dn, float ta, float tb) const {
+    if (ta <= 0.0f || tb <= 0.0f) {
+      const float cap = fminf(ta, tb);
+      return dn * dn + cap * cap;
+    }
+    const float t = ta / (ta + tb);
+    const float m0 = static_cast<float>(slopes[i]) * (1.0f / 254.0f);
+    const float m1 = static_cast<float>(slopes[i + 1]) * (1.0f / 254.0f);
+    // Ease in from a port with zero curvature so neighboring faces
+    // with different motifs meet along their shared tangent.
+    const float m = i == 0 ? t * t * m1
+                    : i == MAX_STRAND_SEGMENTS - 1
+                        ? (1.0f - t) * (1.0f - t) * m0
+                        : m0 + t * (m1 - m0);
+    const float d = dn + t * tb * m;
+    return d * d;
+  }
+
+  /** @param q Unit query in face-local coordinates.
+   * @param arc Span frame.
+   * @param i Span index.
+   * @param t Clamped chord coordinate.
+   * @return Squared distance to this span. */
+  HS_HOT_INLINE float project(const math::Vector &q,
+                              const math::SphericalArc &arc, int i,
+                              float &t) const {
+    const float ta = math::dot(q, arc.caps.start);
+    const float tb = math::dot(q, arc.caps.end);
+    t = math::spherical_arc_chord_param(ta, tb);
+    return distance_sq(i, math::dot(q, arc.normal), ta, tb);
+  }
+};
+
 /** @brief Spherical sine distance and curve parameter to a tessellated polyline.
  * @param q Unit query direction in face-local coordinates.
  * @param line Tessellated strand centerline in 2D face coordinates.
  * @param h_over_edge Face plane height divided by edge length.
  * @param hit Optional spherical position for strand shading.
+ * @param bends Optional projected cubic slopes.
  * @return Minimum sine-of-angle distance and curve parameter in [0, 1]. */
-HS_HOT_INLINE inline SegDist dist_polyline_sphere(const math::Vector &q,
-                                                  const RibbonPolyline &line,
-                                                  float h_over_edge,
-                                                  ArcHit *hit = nullptr) {
+HS_HOT_INLINE inline SegDist
+dist_polyline_sphere(const math::Vector &q, const RibbonPolyline &line,
+                     float h_over_edge, ArcHit *hit = nullptr,
+                     const RibbonBends *bends = nullptr) {
   float best_squared = 1.0e18f;
   float best_seg = 0.0f;
   int best_index = 0;
@@ -993,7 +1113,8 @@ HS_HOT_INLINE inline SegDist dist_polyline_sphere(const math::Vector &q,
         line.points[i + 1].x, line.points[i + 1].y, h_over_edge);
     const math::SphericalArc arc = math::make_spherical_arc(prev, next);
     float h = 0.0f;
-    const float squared = math::spherical_arc_sin_dist_sq(q, arc, h);
+    const float squared = bends ? bends->project(q, arc, i, h)
+                                : math::spherical_arc_sin_dist_sq(q, arc, h);
     if (squared < best_squared) {
       best_squared = squared;
       best_seg = static_cast<float>(i) + h;
@@ -1227,6 +1348,8 @@ struct FaceWeave {
   float center_scale = 1.0f; ///< Center scale in edge units.
   std::array<RibbonPolyline, MAX_BANDS>
       canonical{}; ///< Warped centerlines for edge zero.
+  std::array<RibbonBends, MAX_BANDS> bends{}; ///< Projected cubic slopes.
+  float bend_margin = 0.0f; ///< Maximum sine displacement from a reference arc.
   std::array<std::array<int8_t, Z_LUT_SAMPLES>, MAX_BANDS>
       z_lut{}; ///< Quantized ribbon height in [-127, 127].
   std::array<std::array<int8_t, RING_Z_SAMPLES>, 2>
@@ -1265,6 +1388,7 @@ struct FaceWeave {
     relax_radius = 0.0f;
     for (auto &line : canonical) {
       line.segments = 0;
+      line.corners = 0;
       line.min_x = line.max_x = line.min_y = line.max_y = 0.0f;
     }
     for (auto &row : z_lut)
@@ -1321,6 +1445,7 @@ struct FaceWeave {
                                         Lines &lines) const {
     for (auto &line : lines) {
       line.segments = 0;
+      line.corners = 0;
       line.min_x = line.max_x = line.min_y = line.max_y = 0.0f;
     }
     for (int b = 0; b < shape.bands; ++b) {
@@ -1329,6 +1454,7 @@ struct FaceWeave {
         const auto rot = polygon.rotations[s];
         auto &line = lines[s * shape.bands + b];
         line.segments = src.segments;
+        line.corners = src.corners;
         for (int i = 0; i <= src.segments; ++i) {
           const auto p = src.points[i];
           line.points[i] = {p.x * rot.x - p.y * rot.y,
@@ -1660,12 +1786,17 @@ struct FaceWeave {
       rx[k] = guide.points[k + 2].x;
       ry[k] = guide.points[k + 2].y;
     }
+    const auto corners = line.corners;
     const auto fixed = [=](int k) HS_FLASH_INLINE {
-      return k < 0 || k >= count || (k >= reach - 1 && k <= count - reach);
+      return k < 0 || k >= count || (corners & (1u << (k + 2))) ||
+             (k >= reach - 1 && k <= count - reach);
     };
     constexpr float STENCIL[3] = {1.0f, -2.0f, 1.0f};
     for (int j = 1; j < nseg; ++j) {
       const int dist_end = std::min(j, nseg - j);
+      // Pin the tip and omit the only stencil coupling its two tangents.
+      if (corners & (1u << j))
+        continue;
       // Include the approach to a cusp, stopping short of the cusp itself.
       if (dist_end > reach && reach != nseg / 2 - 2)
         continue;
@@ -1753,6 +1884,8 @@ struct FaceWeave {
       for (int b = 0; b < shape.bands; ++b) {
         const auto &src = canonical[b];
         guide[b] = src;
+        if (src.corners)
+          continue;
         std::array<float, MAX_STRAND_SEGMENTS + 1> cum{};
         for (int i = 0; i < nseg; ++i) {
           const float dx = src.points[i + 1].x - src.points[i].x;
@@ -1785,7 +1918,6 @@ struct FaceWeave {
         guide[b] = canonical[b];
     }
 
-    const int reach = shape.port_reach();
     const float lam2 = 0.5f * (lam_port + lam_int);
     const float denom = 2.0f + 8.0f * lam_port + 2.0f * lam2;
     const float c2 = 2.0f * (lam_port + lam2);
@@ -1821,10 +1953,17 @@ struct FaceWeave {
             to_world(z[0], {loc.x, loc.y - shift}, m);
       }
       for (int b = 0; b < shape.bands; ++b) {
+        int reach = shape.port_reach();
+        if (!shape.faired_interior()) {
+          for (int i = 3; i <= reach; ++i)
+            if (canonical[b].corners & ((1u << i) | (1u << (nseg - i))))
+              reach = i - 1;
+        }
         fair_interior_spline(canonical[b], guide[b], lam_port, lam_int, reach);
         const float edge_limit = edge_limit_for(b);
         for (int i = 2; i < nseg - 1; ++i)
-          if (std::min(i, nseg - i) <= reach)
+          if (std::min(i, nseg - i) <= reach &&
+              !(canonical[b].corners & (1u << i)))
             canonical[b].points[i] =
                 clamp_inside(canonical[b].points[i], edge_limit);
       }
@@ -1857,6 +1996,10 @@ struct FaceWeave {
     auto *lines = scratch_arena_a.allocate_n<Lines>(1);
     fill_centerlines(polygon, *lines);
     const auto finish_centers = [&] {
+      bend_margin = 0.0f;
+      for (int b = 0; b < shape.bands; ++b)
+        bend_margin =
+            fmaxf(bend_margin, bends[b].prepare(canonical[b], shape.depth));
       center_scale = polygon.inradius;
       while (!bake_z_from_lines(*lines)) {
         center_scale *= 0.961f;
