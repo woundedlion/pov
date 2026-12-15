@@ -143,6 +143,8 @@ CONSUMERS = {
     ),
 }
 
+CI_SCRIPTS = (ROOT / "tools/local_ci.sh", *sorted((ROOT / "tools/ci").glob("*.sh")))
+
 # Files scanned for INLINE_PINS and SHARED_LITERALS occurrences.
 INLINE_SCAN = (
     *workflow_files(),
@@ -155,8 +157,7 @@ INLINE_SCAN = (
     ROOT / "CMakeLists.txt",
     ROOT / "scripts/generate_luts.py",
     ROOT / "tools/commit_checks.sh",
-    ROOT / "tools/local_ci.sh",
-    *sorted((ROOT / "tools/ci").glob("*.sh")),
+    *CI_SCRIPTS,
     ROOT / "hardware/phantasm/gen/sexp.py",
     ROOT / "hardware/phantasm/gen/kicad_common.py",
     ROOT / "hardware/phantasm/1.1/README.md",
@@ -730,7 +731,7 @@ def check_consumers() -> int:
         for reference in references:
             if reference not in text:
                 errors.append(f"{repo_path(path)}: missing {reference!r}")
-    duplicate_paths = set(workflow_files()) | set(CONSUMERS)
+    duplicate_paths = {*workflow_files(), *CONSUMERS, *CI_SCRIPTS}
     for path in sorted(duplicate_paths):
         text = read_scanned(path, errors)
         if text is None:
