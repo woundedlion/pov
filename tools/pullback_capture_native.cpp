@@ -325,7 +325,7 @@ float exact_pattern(const Pullback::Modulation::Prepared &prepared,
 }
 
 Pullback::ColorSample
-exact_colorize(const Pullback::FieldSample &sample,
+exact_colorize(const Pullback::LayeredFieldSample &sample,
                const Pullback::Color::GeneratedPaletteState &state) {
   using namespace Pullback;
   auto exact_state = state;
@@ -389,7 +389,7 @@ exact_shade(const ShaderChain<W, H> &effect, const math::Vector &view,
                    Op::ColorizeGeneratedPaletteV4::ID) {
       ++substitutions;
       ::new (output) ColorSample{exact_colorize(
-          *static_cast<const FieldSample *>(input),
+          *static_cast<const LayeredFieldSample *>(input),
           *reinterpret_cast<const Color::GeneratedPaletteState *>(prepared))};
     } else if (oracle == HUE_LUT_ORACLE &&
                std::string_view(op.operator_id) == Op::ModulateColorV1::ID) {
