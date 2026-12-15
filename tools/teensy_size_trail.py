@@ -67,6 +67,21 @@ def default_environments() -> tuple[str, ...]:
     """Firmware environments declared by the current project configuration."""
     return declared_environments(_PLATFORMIO_INI)
 
+PLATFORMIO_BUILD_OVERRIDES = (
+    "PLATFORMIO_BUILD_FLAGS",
+    "PLATFORMIO_BUILD_UNFLAGS",
+    "PLATFORMIO_BUILD_SRC_FLAGS",
+    "PLATFORMIO_SRC_BUILD_FLAGS",
+    "PLATFORMIO_BUILD_SRC_FILTER",
+    "PLATFORMIO_SRC_FILTER",
+    "PLATFORMIO_EXTRA_SCRIPTS",
+    "PLATFORMIO_LIB_EXTRA_DIRS",
+    "PLATFORMIO_SRC_DIR",
+    "PLATFORMIO_INCLUDE_DIR",
+    "PLATFORMIO_LIB_DIR",
+    "PLATFORMIO_BOARDS_DIR",
+)
+
 ELF_NAME = "firmware.elf"
 BUILD_INPUTS = (
     "core", "effects", "targets", ":(exclude)targets/wasm",
@@ -567,6 +582,8 @@ def cmd_backfill(args) -> int:
     envs = tuple(args.env) if args.env else default_environments()
     build_dir = (Path(args.build_dir) if args.build_dir else worktree / ".pio" / "build").resolve()
     build_env = dict(os.environ, PLATFORMIO_BUILD_DIR=str(build_dir))
+    for variable in PLATFORMIO_BUILD_OVERRIDES:
+        build_env.pop(variable, None)
 
     try:
         if tracked_changes(worktree):

@@ -10,6 +10,7 @@ Run:  python tools/teensy_size_table.py [--record-trail] [<env> ...]
 
 from __future__ import annotations
 
+import os
 import shutil
 import subprocess
 import sys
@@ -99,11 +100,17 @@ def main(argv: list[str] | None = None) -> int:
         cmd += ["-e", env]
     build_tree = None
     if record_trail:
-        try:
-            build_tree = teensy_size_trail.working_tree()
-        except teensy_size_trail.GitError as exc:
-            print(f"[size-trail] cannot capture build inputs ({exc}); recording skipped.",
+        override = next((key for key in teensy_size_trail.PLATFORMIO_BUILD_OVERRIDES
+                         if os.environ.get(key)), None)
+        if override:
+            print(f"[size-trail] {override} overrides build inputs; recording skipped.",
                   file=sys.stderr)
+        else:
+            try:
+                build_tree = teensy_size_trail.working_tree()
+            except teensy_size_trail.GitError as exc:
+                print(f"[size-trail] cannot capture build inputs ({exc}); recording skipped.",
+                      file=sys.stderr)
     # teensy_size prints to stderr; one ordered stream lets split_by_env
     # attribute its lines.
     proc = subprocess.Popen(cmd, stdout=subprocess.PIPE,

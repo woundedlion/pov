@@ -146,6 +146,22 @@ class Main(unittest.TestCase):
                                      "record", "--built", "--tree", "pre-build"])
                 self.assertEqual(events, expected)
 
+    def test_build_overrides_build_without_recording(self):
+        for variable in tst.teensy_size_trail.PLATFORMIO_BUILD_OVERRIDES:
+            with self.subTest(variable=variable):
+                errors = io.StringIO()
+                with mock.patch.dict(tst.os.environ, {variable: "override"}, clear=True), \
+                        mock.patch.object(tst.shutil, "which", return_value="pio"), \
+                        mock.patch.object(tst.teensy_size_trail, "working_tree") as snapshot, \
+                        mock.patch.object(tst.subprocess, "Popen", return_value=self._FakePio([], 0)) as build, \
+                        mock.patch.object(tst.subprocess, "call") as record, \
+                        contextlib.redirect_stderr(errors):
+                    self.assertEqual(tst.main(["--record-trail"]), 0)
+                build.assert_called_once()
+                snapshot.assert_not_called()
+                record.assert_not_called()
+                self.assertIn(f"{variable} overrides build inputs", errors.getvalue())
+
     def test_failed_snapshot_builds_without_recording(self):
         errors = io.StringIO()
         with mock.patch.object(tst.shutil, "which", return_value="pio"), \

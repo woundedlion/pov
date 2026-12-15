@@ -420,7 +420,8 @@ class BackfillSafety(unittest.TestCase):
 class Backfill(unittest.TestCase):
     """Successful builds may reuse ELFs; failed builds require a fresh ELF."""
 
-    def _backfill(self, *, relink, status=0, rerun=False, use_default_dir=False):
+    def _backfill(self, *, relink, status=0, rerun=False, use_default_dir=False,
+                  check_env=None):
         with tempfile.TemporaryDirectory() as d:
             root = Path(d)
             worktree = root / "wt"
@@ -435,6 +436,8 @@ class Backfill(unittest.TestCase):
             trail = root / "trail.tsv"
 
             def fake_pio(cmd, **kwargs):
+                if check_env:
+                    check_env(kwargs["env"])
                 if relink:
                     # A link rewrites the ELF byte-identically when every object
                     # came from the cache; only its mtime moves.
@@ -486,6 +489,18 @@ class Backfill(unittest.TestCase):
     def test_default_dir_overrides_the_inherited_platformio_build_dir(self):
         with mock.patch.dict(os.environ, PLATFORMIO_BUILD_DIR="foreign-build"):
             rc, rows = self._backfill(relink=True, use_default_dir=True)
+        self.assertEqual(rc, 0)
+        self.assertEqual([row.sha for row in rows], [SHA])
+
+    def test_backfill_clears_inherited_build_overrides(self):
+        overrides = {key: "override" for key in tst.PLATFORMIO_BUILD_OVERRIDES}
+
+        def check_env(env):
+            self.assertTrue(overrides.keys().isdisjoint(env))
+            self.assertEqual(env["HS_RETAINED_FIXTURE_VAR"], "preserved")
+
+        with mock.patch.dict(os.environ, overrides, HS_RETAINED_FIXTURE_VAR="preserved"):
+            rc, rows = self._backfill(relink=True, check_env=check_env)
         self.assertEqual(rc, 0)
         self.assertEqual([row.sha for row in rows], [SHA])
 
