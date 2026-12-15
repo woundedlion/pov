@@ -61,20 +61,29 @@ public:
   /// Canonical machine ID; equals the shader document's effect_id.
   static constexpr std::string_view EFFECT_ID = EFFECT_IDENTITY.machine_id;
   /// SHA-256 hex of the shader document's parameter descriptor.
-  static constexpr std::string_view DESCRIPTOR_DIGEST = "e12417afda73488ba94c326f383744a1030f1c68075ce36c5ae048558fa72466";
+  static constexpr std::string_view DESCRIPTOR_DIGEST = "3962955fc0ef63bbf9ec590453db8088c8bc12bb79e635d704d2a4d5f2a03527";
   /// SHA-256 hex of the shader document's preset bank.
-  static constexpr std::string_view PRESET_BANK_DIGEST = "fc1eed3db9c1d581452dbe01ba46031c40edf923ac03872ee1d2d2c5186ef887";
+  static constexpr std::string_view PRESET_BANK_DIGEST = "44a62b3fc35bd9451474a62c9a308d2b57f02be99c7b7e433b48555c3a502bc8";
   /// Preset identities, indexed by preset number.
-  static constexpr std::array<std::string_view, 6> PRESET_IDS{
+  static constexpr std::array<std::string_view, 11> PRESET_IDS{
       "icosa-gothic",
       "truncoct-islamic",
       "dodeca-gothic",
       "truncoct-girih",
       "icosidodec-gothic",
-      "dodeca-baroque"
+      "dodeca-baroque",
+      "woven-snub-gothic",
+      "woven-trunccubo-lobed",
+      "woven-icosa-lobed",
+      "woven-icosa-triskele",
+      "woven-trunccubo-triskele"
   };
-  /// Frames each preset holds before advancing.
-  static constexpr uint16_t PRESET_DWELL_FRAMES = 320;
+  /// Hold durations in generated preset order.
+  static constexpr std::array<uint16_t, 11> PRESET_DWELLS{
+      320, 320, 320, 320, 320, 320, 600, 600, 600, 600, 600
+  };
+  /// Initial preset hold duration.
+  static constexpr uint16_t PRESET_DWELL_FRAMES = PRESET_DWELLS[0];
   /** @brief Authored instance label of a native resource.
    * @param resource Native resource key.
    * @return Descriptor instance label. */
@@ -109,6 +118,7 @@ public:
     value.template get<"color">().gradient_start_g = 0.15f;
     value.template get<"color">().gradient_start_r = 1.0f;
     value.template get<"color">().mapping_frequency = 1.0f;
+    value.template get<"color">().mapping_gap = 0.0f;
     value.template get<"color">().mapping_phase = 0.0f;
     value.template get<"color">().palette_chroma = 0.62f;
     value.template get<"color">().palette_cycle_speed = 1.0f;
@@ -163,6 +173,7 @@ public:
    */
   HS_FLASH_MEMBER static constexpr PresetEntry<Params> preset(size_t index) {
     Params value = initial_params();
+    Segue::Preset::Departure segue = Segue::Preset::Collapse{48};
     if (index == 1) {
       value.template get<"source">().curve = 1;
       value.template get<"source">().line_thickness = 0.08657895f;
@@ -216,7 +227,107 @@ public:
       value.template get<"source">().solid = 3;
       value.template get<"source">().weave = 0.76900584f;
     }
-    return {value, Segue::Preset::Collapse{48}};
+    if (index == 6) {
+      value.template get<"color">().mapping_gap = 0.116959065f;
+      value.template get<"color">().mapping_phase = 0.29239765f;
+      value.template get<"color">().palette_chroma = 0.82163745f;
+      value.template get<"color">().palette_cycle_speed = 16.0f;
+      value.template get<"color">().palette_mapping = Pullback::Color::PaletteMapping::REVERSE;
+      value.template get<"color">().palette_mode = 1;
+      value.template get<"color">().palette_name = 0;
+      value.template get<"color">().palette_type = 0;
+      value.template get<"color">().phase_motion = 2;
+      value.template get<"color">().phase_oscillation_speed = 0.006900585f;
+      value.template get<"coordinate">().read = 2;
+      value.template get<"source">().center = 0;
+      value.template get<"source">().line_softness = 0.25f;
+      value.template get<"source">().line_thickness = 0.07043859f;
+      value.template get<"source">().ports = 0;
+      value.template get<"source">().solid = 17;
+      value.template get<"source">().weave = 0.9736842f;
+      segue = Segue::Preset::Fade{480};
+    }
+    if (index == 7) {
+      value.template get<"color">().mapping_phase = 0.29239765f;
+      value.template get<"color">().palette_chroma = 0.622807f;
+      value.template get<"color">().palette_cycle_speed = 16.0f;
+      value.template get<"color">().palette_mapping = Pullback::Color::PaletteMapping::BELL;
+      value.template get<"color">().palette_mode = 1;
+      value.template get<"color">().palette_name = 0;
+      value.template get<"color">().palette_type = 0;
+      value.template get<"color">().phase_motion = 2;
+      value.template get<"color">().phase_oscillation_speed = 0.006900585f;
+      value.template get<"coordinate">().read = 2;
+      value.template get<"source">().center = 0;
+      value.template get<"source">().curve = 9;
+      value.template get<"source">().line_softness = 0.25f;
+      value.template get<"source">().line_thickness = 0.10406433f;
+      value.template get<"source">().ports = 0;
+      value.template get<"source">().solid = 10;
+      value.template get<"source">().weave = 0.9736842f;
+      segue = Segue::Preset::Fade{480};
+    }
+    if (index == 8) {
+      value.template get<"color">().mapping_phase = 0.29239765f;
+      value.template get<"color">().palette_chroma = 0.622807f;
+      value.template get<"color">().palette_cycle_speed = 16.0f;
+      value.template get<"color">().palette_mapping = Pullback::Color::PaletteMapping::BELL;
+      value.template get<"color">().palette_mode = 1;
+      value.template get<"color">().palette_name = 0;
+      value.template get<"color">().palette_type = 0;
+      value.template get<"color">().phase_motion = 2;
+      value.template get<"color">().phase_oscillation_speed = 0.006900585f;
+      value.template get<"coordinate">().read = 2;
+      value.template get<"source">().center = 0;
+      value.template get<"source">().curve = 9;
+      value.template get<"source">().line_softness = 0.25f;
+      value.template get<"source">().line_thickness = 0.07447369f;
+      value.template get<"source">().ports = 0;
+      value.template get<"source">().weave = 0.9736842f;
+      segue = Segue::Preset::Fade{480};
+    }
+    if (index == 9) {
+      value.template get<"color">().mapping_phase = 0.29239765f;
+      value.template get<"color">().palette_chroma = 0.622807f;
+      value.template get<"color">().palette_cycle_speed = 16.0f;
+      value.template get<"color">().palette_mapping = Pullback::Color::PaletteMapping::BELL;
+      value.template get<"color">().palette_mode = 1;
+      value.template get<"color">().palette_name = 0;
+      value.template get<"color">().palette_type = 0;
+      value.template get<"color">().phase_motion = 2;
+      value.template get<"color">().phase_oscillation_speed = 0.006900585f;
+      value.template get<"coordinate">().read = 2;
+      value.template get<"source">().center = 0;
+      value.template get<"source">().curve = 8;
+      value.template get<"source">().line_softness = 0.25f;
+      value.template get<"source">().line_thickness = 0.058333334f;
+      value.template get<"source">().motif = 10;
+      value.template get<"source">().ports = 0;
+      value.template get<"source">().weave = 1.0f;
+      segue = Segue::Preset::Fade{480};
+    }
+    if (index == 10) {
+      value.template get<"color">().mapping_frequency = 3.0f;
+      value.template get<"color">().mapping_gap = 0.116959065f;
+      value.template get<"color">().mapping_phase = 0.29239765f;
+      value.template get<"color">().palette_chroma = 0.622807f;
+      value.template get<"color">().palette_cycle_speed = 16.0f;
+      value.template get<"color">().palette_mapping = Pullback::Color::PaletteMapping::REVERSE;
+      value.template get<"color">().palette_mode = 1;
+      value.template get<"color">().palette_name = 0;
+      value.template get<"color">().palette_type = 0;
+      value.template get<"color">().phase_motion = 2;
+      value.template get<"color">().phase_oscillation_speed = 0.006900585f;
+      value.template get<"coordinate">().read = 1;
+      value.template get<"source">().curve = 8;
+      value.template get<"source">().line_thickness = 0.10944445f;
+      value.template get<"source">().motif = 10;
+      value.template get<"source">().ports = 0;
+      value.template get<"source">().solid = 10;
+      value.template get<"source">().weave = 0.0f;
+      segue = Segue::Preset::Fade{480};
+    }
+    return {value, segue};
   }
   // clang-format on
   // End generated params.
