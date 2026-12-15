@@ -22,14 +22,14 @@ Shader documents already describe presets fully:
   exists.
 - `scripts/shader_workbench.mjs` `evaluateTransition` is the reference
   evaluation. It returns `{from, to, mix}` for every enum8 parameter in
-  mid-transition: every enum8 is `MIXED_ENUM` (`shader_workbench.mjs:549-551`,
+  mid-transition: every enum8 is `MIXED_ENUM` ([shader_workbench.mjs (lines 549-551)](https://github.com/woundedlion/pov/blob/93f7702d1a695b683d0fc35ce3eef46dd7faf282/scripts/shader_workbench.mjs),
   `1253-1254`).
 
 Two gaps remain:
 
 1. **The workbench cannot author presets.** It applies a preset's values from
    a dropdown. The store has no preset-bank edits at all
-   (`chain_document_store.js:385-388`); `setPresetValues(presetId, …)` writes
+   ([chain_document_store.js](https://github.com/woundedlion/daydream/blob/6d8599768cdff04f208e67180c54e4d697ffbd9e/src/workbench/shader/chain_document_store.js#L385-L388)); `setPresetValues(presetId, …)` writes
    values into one preset.
 2. **The source is fixed for the whole document.** It is a chain operator
    (`sample.grid.v4`, `sample.spiral.v3`, …), and the chain is shared by every
@@ -51,35 +51,35 @@ Out of scope:
   chain operators.
 - Varying the chain's structure per preset.
 - Authored-topology composed effects (`AuthoredSampleParams`,
-  `composed_policies.h:186-190`).
+  [composed_policies.h (lines 186-190)](https://github.com/woundedlion/pov/blob/93f7702d1a695b683d0fc35ce3eef46dd7faf282/core/render/pullback/composed_policies.h)).
 - Interrupting a transition by another transition. An automatic change is
   refused while a transition runs; manual and synchronized changes, and
-  slider writes, end it (`core/control/choreography.h:372-430`).
+  slider writes, end it ([core/control/choreography.h (lines 372-430)](https://github.com/woundedlion/pov/blob/93f7702d1a695b683d0fc35ce3eef46dd7faf282/core/control/choreography.h)).
 
 ## Engine contracts this spec relies on
 
 - **Enums hold.** Mid-transition, an enum keeps its outgoing value until
   progress reaches 1. `Fields::interpolate` initializes its output with
-  `t < 1 ? a : b` (`core/render/pullback/fields.h:280`). The interpreter's
+  `t < 1 ? a : b` ([core/render/pullback/fields.h (lines 280)](https://github.com/woundedlion/pov/blob/93f7702d1a695b683d0fc35ce3eef46dd7faf282/core/render/pullback/fields.h)). The interpreter's
   `sample_params` uses the same code.
 - **One blended enum today.** `palette-mapping` is the only enum that blends.
   It does so through `PaletteMappingWeights`: a weight per curve with an
-  `exact` fast path (`color_controls.h:265-303`). `ComposedPalette`'s
+  `exact` fast path ([color_controls.h (lines 265-303)](https://github.com/woundedlion/pov/blob/93f7702d1a695b683d0fc35ce3eef46dd7faf282/core/render/pullback/color_controls.h)). `ComposedPalette`'s
   `adopt`, `arm`, `blend` and `parameter_written` maintain it, and
-  `FrameInterval::at_into` lerps it per column (`composed_interval.h:245`).
+  `FrameInterval::at_into` lerps it per column ([composed_interval.h (lines 245)](https://github.com/woundedlion/pov/blob/93f7702d1a695b683d0fc35ce3eef46dd7faf282/core/render/pullback/composed_interval.h)).
 - **Column time.** `FrameInterval::at_into` interpolates every family that is
   not constant at each column's time. The interpreter's `prepare_column` does
   the same, but only when `history_continuous()` holds. That requires every
   enum byte and every `SNAP` float to match between the two frames, except
-  fields admitted by `temporal_hold_field` (`interpreter.h:362-384`).
+  fields admitted by `temporal_hold_field` ([interpreter.h (lines 362-384)](https://github.com/woundedlion/pov/blob/93f7702d1a695b683d0fc35ce3eef46dd7faf282/core/render/pullback/interpreter.h)).
   Otherwise ShaderChain shades every column at the frame's end
-  (`chain_host.h:248-255`).
+  ([chain_host.h (lines 248-255)](https://github.com/woundedlion/pov/blob/93f7702d1a695b683d0fc35ce3eef46dd7faf282/workbench/shader/chain_host.h)).
 - **Translation.** Affine translation is recomputed every frame as
-  `wrap_t(phase) · turn(basis)` (`warp.h:484-498`, `569-574`). The basis is
+  `wrap_t(phase) · turn(basis)` ([warp.h (lines 484-498)](https://github.com/woundedlion/pov/blob/93f7702d1a695b683d0fc35ce3eef46dd7faf282/core/render/pullback/warp.h), `569-574`). The basis is
   the downstream source's lattice, or `square_lattice(lattice_period)` when
-  it reports none (`warp.h:482-484`). The same lattice reduces the path
+  it reports none ([warp.h (lines 482-484)](https://github.com/woundedlion/pov/blob/93f7702d1a695b683d0fc35ce3eef46dd7faf282/core/render/pullback/warp.h)). The same lattice reduces the path
   length fed to `SourceKind::DISPLACEMENT` modulation when the affine tracks
-  path length (`composed_descriptors.h:705`; `warp.h:576`, `793`, `817`).
+  path length ([composed_descriptors.h (lines 705)](https://github.com/woundedlion/pov/blob/93f7702d1a695b683d0fc35ce3eef46dd7faf282/core/render/pullback/composed_descriptors.h); [warp.h (lines 576)](https://github.com/woundedlion/pov/blob/93f7702d1a695b683d0fc35ce3eef46dd7faf282/core/render/pullback/warp.h), `793`, `817`).
 - **Promotion** (`scripts/generate_composed_presets.mjs`):
   - Dwell must be uniform.
   - Camera spin must be uniform, unless the effect has authored topology
@@ -93,7 +93,7 @@ Out of scope:
     documents have `automatic: REJECT`, every adjacent edge, and uniform
     dwell 600.
   - The C++ choreography `static_assert`s that each departure is shorter than
-    the dwell (`choreography.h:381`, `601-611`).
+    the dwell ([choreography.h (lines 381)](https://github.com/woundedlion/pov/blob/93f7702d1a695b683d0fc35ce3eef46dd7faf282/core/control/choreography.h), `601-611`).
   - Manual and synchronized changes always snap.
 
 ## Part A — Presets in the workbench
@@ -130,7 +130,7 @@ wrap from the last tile to the first.
   gets a default edge (480 frames, `EASE_IN_OUT_SIN`, `parallel`).
 - **Store change.** `dropDegenerateEdges` must stop removing neighbour edges
   whose endpoint presets have become identical
-  (`chain_document_edits.js:110-121`, `chain_document_store.js:346`). A
+  ([chain_document_edits.js](https://github.com/woundedlion/daydream/blob/6d8599768cdff04f208e67180c54e4d697ffbd9e/src/workbench/shader/chain_document_edits.js#L110-L121), [chain_document_store.js](https://github.com/woundedlion/daydream/blob/6d8599768cdff04f208e67180c54e4d697ffbd9e/src/workbench/shader/chain_document_store.js#L346)). A
   transition between identical presets is harmless, and promotion needs the
   edge.
 - **Pill fields:** duration, and easing limited to the two promotable
@@ -200,9 +200,9 @@ frame. The catalog argument is new; Part B needs it.
 
 **Writes.** Values reach the ShaderChain effect through a new **non-pausing**
 write path. Every chain parameter is registered animated
-(`chain_host.h:714-718`), and an animated write pauses animations
-(`chain_host.h:300-301`). `applyPreset` currently works around this with
-`restoreAnimationsPaused` (`shader_documents.js:237-269`). ShaderChain keeps
+([chain_host.h (lines 714-718)](https://github.com/woundedlion/pov/blob/93f7702d1a695b683d0fc35ce3eef46dd7faf282/workbench/shader/chain_host.h)), and an animated write pauses animations
+([chain_host.h (lines 300-301)](https://github.com/woundedlion/pov/blob/93f7702d1a695b683d0fc35ce3eef46dd7faf282/workbench/shader/chain_host.h)). `applyPreset` currently works around this with
+`restoreAnimationsPaused` ([shader_documents.js](https://github.com/woundedlion/daydream/blob/6d8599768cdff04f208e67180c54e4d697ffbd9e/src/workbench/shader/shader_documents.js#L237-L269)). ShaderChain keeps
 the previous frame's values across writes, so values written once per frame
 are interpolated at each column's time, subject to `history_continuous()`.
 
@@ -214,7 +214,7 @@ What reaches the engine:
 - **Blended enums** (`palette-mapping`, `sample.source`) carry
   `{from, to, mix}`. Which enums blend is a catalog field attribute exported
   from C++ (`blend: true`), not a descriptor key: `exactKeys` would reject a
-  new key (`shader_workbench.mjs:544`), and it would change digests.
+  new key ([shader_workbench.mjs (lines 544)](https://github.com/woundedlion/pov/blob/93f7702d1a695b683d0fc35ce3eef46dd7faf282/scripts/shader_workbench.mjs)), and it would change digests.
 - **Source endpoint payload.** The transition write carries the source instance,
   each preset's source controls, the evaluation frame, edge duration and
   easing. A scrub marks the batch as a seek.
@@ -229,15 +229,15 @@ What reaches the engine:
 - **Enum rows** show `from → to`. A blended enum shows a progress fill; a held
   enum shows it switching at the end.
 - **Effect panel.** Its numeric sliders already re-read live values every
-  frame (`ui/effect_param_values.js:86-97`), so they animate with no change.
+  frame ([ui/effect_param_values.js](https://github.com/woundedlion/daydream/blob/6d8599768cdff04f208e67180c54e4d697ffbd9e/src/ui/effect_param_values.js#L86-L97)), so they animate with no change.
 
 **Parity.** Frame-by-frame parity between the compiled effect and the
 interpreter is checked only when both the descriptor digest and the preset
 bank digest match the compiled effect. Today parity is armed on the
-descriptor digest alone (`shader_documents.js:162-172`).
+descriptor digest alone ([shader_documents.js](https://github.com/woundedlion/daydream/blob/6d8599768cdff04f208e67180c54e4d697ffbd9e/src/workbench/shader/shader_documents.js#L162-L172)).
 
 - **Bank digest export.** `PRESET_BANK_DIGEST` must be exported to wasm and
-  added to the official-document record (`shader_document_state.js:12`).
+  added to the official-document record ([shader_document_state.js](https://github.com/woundedlion/daydream/blob/6d8599768cdff04f208e67180c54e4d697ffbd9e/src/workbench/shader/shader_document_state.js#L12)).
 - **Stepping.** A wasm binding starts edge *i* → *j* on the compiled effect
   and steps it one frame at a time, without the slider writes that cancel
   transitions.
@@ -262,7 +262,7 @@ value names one compiled kind:
 | `tessellation-hexagonal-cells`, `-edges` | tessellation |
 | `projected-noise-simplex`, `-fbm3`, `-ridged3` | projected-noise |
 
-There are 13 values, which fit the 16-bit gate mask (`fields.h:113`).
+There are 13 values, which fit the 16-bit gate mask ([fields.h (lines 113)](https://github.com/woundedlion/pov/blob/93f7702d1a695b683d0fc35ce3eef46dd7faf282/core/render/pullback/fields.h)).
 Tessellation's shape and fill, and the noise basis, fold into the kind,
 because composed effects compile them as template parameters
 (`Tessellation<Kind, Fill>`, `ProjectedNoise<Basis>`).
@@ -283,13 +283,13 @@ because composed effects compile them as template parameters
 
 **Hard-coded field names** that must learn the namespaced ids:
 
-- unit derivation (`shader_workbench.mjs:67`);
-- `engineControlNames` (`shader_workbench.mjs:1415`);
-- `scalarMember` renames (`generate_composed_presets.mjs:77-79`);
+- unit derivation ([shader_workbench.mjs (lines 67)](https://github.com/woundedlion/pov/blob/93f7702d1a695b683d0fc35ce3eef46dd7faf282/scripts/shader_workbench.mjs));
+- `engineControlNames` ([shader_workbench.mjs (lines 1415)](https://github.com/woundedlion/pov/blob/93f7702d1a695b683d0fc35ce3eef46dd7faf282/scripts/shader_workbench.mjs));
+- `scalarMember` renames ([generate_composed_presets.mjs (lines 77-79)](https://github.com/woundedlion/pov/blob/93f7702d1a695b683d0fc35ce3eef46dd7faf282/scripts/generate_composed_presets.mjs));
 - `liveTopology`, which names `sample.spiral.v3` and `coordinate-system`
   (line 34);
 - `authoredLiveTopology` (line 42);
-- Spiral's `CENTER_GATE` field name (`source.h:132-134`).
+- Spiral's `CENTER_GATE` field name ([source.h (lines 132-134)](https://github.com/woundedlion/pov/blob/93f7702d1a695b683d0fc35ce3eef46dd7faf282/core/render/pullback/source.h)).
 
 **Field liveness.** A field is *live* in a preset when:
 
@@ -298,13 +298,13 @@ because composed effects compile them as template parameters
 
 Tessellation's fill gate becomes a gate on `sample.source`, with a mask of
 the `*-cells` or `*-edges` values: the `line-*` fields are dead in a cells
-kind, and the `cell-*` fields in an edges kind (`source.h:270-274`,
+kind, and the `cell-*` fields in an edges kind ([source.h (lines 270-274)](https://github.com/woundedlion/pov/blob/93f7702d1a695b683d0fc35ce3eef46dd7faf282/core/render/pullback/source.h),
 `318-321`). Spiral's coordinate-system gate and `edge-width`'s gate on
 `coverage-mode` stay as they are.
 
 **Row visibility.** The workbench shows live rows only. `TopologyGate` is
 same-family, and composed only evaluates colour gates
-(`composed_registration.h:429`). Composed effects therefore register every
+([composed_registration.h (lines 429)](https://github.com/woundedlion/pov/blob/93f7702d1a695b683d0fc35ce3eef46dd7faf282/core/render/pullback/composed_registration.h)). Composed effects therefore register every
 compiled family's sliders, including all tessellation fill fields.
 
 ### Store upgrade and downgrade
@@ -315,13 +315,13 @@ unaffected.
 - **Upgrade.** Choosing a planar kind other than the chain's current kind, in
   any preset, replaces `sample.<kind>.vN` with `sample.planar.v1` under one
   undo entry. This needs a new store edit, because `replaceSpan` drops values
-  when a label changes operator (`chain_document_edits.js:186-190`). The edit:
+  when a label changes operator ([chain_document_edits.js](https://github.com/woundedlion/daydream/blob/6d8599768cdff04f208e67180c54e4d697ffbd9e/src/workbench/shader/chain_document_edits.js#L186-L190)). The edit:
   - carries every value into the namespaced ids;
   - rewrites `serialization.fields`, interpolation groups and
     `path_policies[].groups`, as `relabel` does (`:246-249`);
   - migrates the operator's clock state;
   - rebuilds `declarationTemplates`, which is built once per store by
-    operator (`chain_document_store.js:190-200`).
+    operator ([chain_document_store.js](https://github.com/woundedlion/daydream/blob/6d8599768cdff04f208e67180c54e4d697ffbd9e/src/workbench/shader/chain_document_store.js#L190-L200)).
 - **Downgrade.** It happens only on an explicit "Simplify source" action or
   at export, when every preset uses one kind and each authored transition
   has the same live source settings at both endpoints. Export keeps the
@@ -333,8 +333,8 @@ unaffected.
 - **Noise identity.** Planar projected noise seeds with the legacy operator
   id and resource key. Otherwise `instance_hash(instance, operator_id)` and
   the composed qualified-key hash would draw a different field after the
-  upgrade (`operators/common.h:151-153`, `operators/model.h:96-102`,
-  `composed_clocks.h:107-110`).
+  upgrade ([operators/common.h (lines 151-153)](https://github.com/woundedlion/pov/blob/93f7702d1a695b683d0fc35ce3eef46dd7faf282/core/render/pullback/operators/common.h), [operators/model.h (lines 96-102)](https://github.com/woundedlion/pov/blob/93f7702d1a695b683d0fc35ce3eef46dd7faf282/core/render/pullback/operators/model.h),
+  [composed_clocks.h (lines 107-110)](https://github.com/woundedlion/pov/blob/93f7702d1a695b683d0fc35ce3eef46dd7faf282/core/render/pullback/composed_clocks.h)).
 - **Version bumps:** the chain snapshot schema
   (`CHAIN_SNAPSHOT_SCHEMA_VERSION`, now 5) and deeplinks for the new
   operator, and the composed `PARAMETER_SCHEMA_VERSION` of any effect
@@ -398,7 +398,7 @@ or that **tracks path length** over the lattice.
   `square_lattice(lattice_period)` when the kind reports none.
 - **Equality** is float32 `==` on the four components, so `-0.0 == +0.0`.
   For example, Bands at angle 0 produces `b.re = -0.0f`
-  (`source.h:113-117`).
+  ([source.h (lines 113-117)](https://github.com/woundedlion/pov/blob/93f7702d1a695b683d0fc35ce3eef46dd7faf282/core/render/pullback/source.h)).
 - **One implementation.** The rule is evaluated only by the C++
   `translation_lattice` functions:
   - the workbench gets it through a wasm workbench binding;
@@ -409,7 +409,7 @@ or that **tracks path length** over the lattice.
 
 **In practice**, an effect whose affine translates or tracks path length can
 only morph between kinds with equal bases. That means Grid ↔ Bands at angle 0
-and equal period (Grid's period is `2π / pattern_freq`, `source.h:70`), or
+and equal period (Grid's period is `2π / pattern_freq`, [source.h (lines 70)](https://github.com/woundedlion/pov/blob/93f7702d1a695b683d0fc35ce3eef46dd7faf282/core/render/pullback/source.h)), or
 tessellation pairs of one shape at equal `cell_scale`. A commensurability
 test on the turn vector would admit more pairs, and is a possible later
 extension.
@@ -438,7 +438,7 @@ equal or unused.
   affine parts.
 - **Families.** One family at key `"source"` holds the selector. Each family
   in use gets its own dot-free key, such as `"source_grid"`. The generator
-  splits members on the first dot (`generate_composed_presets.mjs:264`), so a
+  splits members on the first dot ([generate_composed_presets.mjs (lines 264)](https://github.com/woundedlion/pov/blob/93f7702d1a695b683d0fc35ce3eef46dd7faf282/scripts/generate_composed_presets.mjs)), so a
   key like `"source.grid"` would break it.
 - **Generator changes:**
   - Exempt `sample.source` from the uniform-enum rule.
@@ -450,12 +450,12 @@ equal or unused.
 - **Controls.** No control is registered for `sample.source`; only presets
   select the kind. The promoted-document check enforces that it is never the
   live topology field. Every compiled family's numeric fields register under
-  key-qualified names (`composed_registration.h:116-131`).
+  key-qualified names ([composed_registration.h (lines 116-131)](https://github.com/woundedlion/pov/blob/93f7702d1a695b683d0fc35ce3eef46dd7faf282/core/render/pullback/composed_registration.h)).
 - **`prepare`**, once per column: prepare the active source endpoints.
 - **`sample`**: evaluate the prepared endpoint kernels, which can have the
   same kind, then blend their scalar values.
 - **Approximation metadata** is `CombinedApproximation<Kinds...>`, which
-  enforces at most one approximate kind (`contract.h:551-570`).
+  enforces at most one approximate kind ([contract.h (lines 551-570)](https://github.com/woundedlion/pov/blob/93f7702d1a695b683d0fc35ce3eef46dd7faf282/core/render/pullback/contract.h)).
 
 ### Interpreter
 
@@ -464,7 +464,7 @@ block, plus the selector. It runs the same fold.
 
 **Budget:** 28 schema fields (24 family + 4 operator-level) replace
 `sample.grid.v4`'s 7. That takes GridWarp's document from 128 parameters to
-about 149, under `MAX_CHAIN_PARAMS` (224, `interpreter.h:34`).
+about 149, under `MAX_CHAIN_PARAMS` (224, [interpreter.h (lines 34)](https://github.com/woundedlion/pov/blob/93f7702d1a695b683d0fc35ce3eef46dd7faf282/core/render/pullback/interpreter.h)).
 
 The interpreter is compiled out of device builds
 (`HS_ENABLE_CHAIN_INTERPRETER` is 0 under `ARDUINO`).
@@ -490,7 +490,7 @@ The interpreter is compiled out of device builds
 
 **Per-kind cost varies widely**, so the second sample is not a fixed price.
 For example, Spiral in equirectangular mode calls `cos` ×2, `sin` ×2, `acos`
-and `fast_atan2` per sample (`sources.h:717-730`).
+and `fast_atan2` per sample ([sources.h (lines 717-730)](https://github.com/woundedlion/pov/blob/93f7702d1a695b683d0fc35ce3eef46dd7faf282/core/pattern/sources.h)).
 
 - **Headroom.** The ledger has GridWarp at about 44 ms of a 62.5 ms frame
   (16 fps). That leaves roughly 18 ms for the second source.
@@ -526,7 +526,7 @@ Placement today, from `arm-none-eabi-nm` on `.pio/build/phantasm/firmware.elf`
 Composed shade pipelines are `.text.hot`, which `tools/phantasm.ld` routes to
 flash. ITCM holds the shared `HS_HOT_ITCM_MEMBER` kernels plus out-of-line
 code without a placement attribute, which falls into the `*(.text*)`
-catch-all (`phantasm.ld:246-250`). Estimate:
+catch-all ([phantasm.ld (lines 246-250)](https://github.com/woundedlion/pov/blob/93f7702d1a695b683d0fc35ce3eef46dd7faf282/tools/phantasm.ld)). Estimate:
 
 | Item | ITCM |
 |---|---|
@@ -546,15 +546,15 @@ owner decision under the standing ITCM rule.
 Ways it could go wrong, with the rule that prevents each:
 
 - **Spiral outlined.** In a larger fold, GCC may stop inlining
-  `PlaneSpiral::sample`/`prepare` (`sources.h:701`, `716`). Without an
+  `PlaneSpiral::sample`/`prepare` ([sources.h (lines 701)](https://github.com/woundedlion/pov/blob/93f7702d1a695b683d0fc35ce3eef46dd7faf282/core/pattern/sources.h), `716`). Without an
   attribute they would land in ITCM. *Rule:* give them `HS_HOT_FLASH_MEMBER`,
   as `Pattern::spiral` already has.
 - **New `grid` instantiation.** `Pattern::grid` is templated on both
-  `Params` and `Prepared` (`sources.h:231-232`). A new family type or
+  `Params` and `Prepared` ([sources.h (lines 231-232)](https://github.com/woundedlion/pov/blob/93f7702d1a695b683d0fc35ce3eef46dd7faf282/core/pattern/sources.h)). A new family type or
   prepared wrapper adds 800 B; `square_cells` likewise adds 460 B. *Rule:*
   hand the kernels the existing types. `source_kernel_params<Base>` slices to
   the base, and `TessellationSourceParams` derives from
-  `TessellationCellParams` (`core/pattern/types.h:251`).
+  `TessellationCellParams` ([core/pattern/types.h (lines 251)](https://github.com/woundedlion/pov/blob/93f7702d1a695b683d0fc35ce3eef46dd7faf282/core/pattern/types.h)).
 - **Source weights lerp left unattributed.** It is a separate template
   instantiation and would land in ITCM at about 150 B. *Rule:* the placement
   attribute is on the source's instantiation.
@@ -603,7 +603,7 @@ These are property tests, not goldens.
 6. Where both digests match, interpreter and compiled playback agree frame by
    frame within `DOCUMENT_CHANNEL_TOLERANCE`. This also settles whether
    engine step *k* equals `evaluateTransition` at evaluation *k*;
-   `run_transition` forces 1.0 on the last step (`choreography.h:480`).
+   `run_transition` forces 1.0 on the last step ([choreography.h (lines 480)](https://github.com/woundedlion/pov/blob/93f7702d1a695b683d0fc35ce3eef46dd7faf282/core/control/choreography.h)).
 
 **Part B, engine:**
 
@@ -677,10 +677,10 @@ Wire the new test modules into CI.
 ## Not yet verified
 
 - When `plane_bound_overflow` reads the next op's lattice relative to a kind
-  switch (`interpreter.h:913-922`).
+  switch ([interpreter.h (lines 913-922)](https://github.com/woundedlion/pov/blob/93f7702d1a695b683d0fc35ce3eef46dd7faf282/core/render/pullback/interpreter.h)).
 - Whether composed affines, which read the `"source"` key regardless of
-  adjacency (`composed_policies.h:249`), and the interpreter, which reads only
-  the next op (`interpreter.h:217-225`), resolve the same lattice for the
+  adjacency ([composed_policies.h (lines 249)](https://github.com/woundedlion/pov/blob/93f7702d1a695b683d0fc35ce3eef46dd7faf282/core/render/pullback/composed_policies.h)), and the interpreter, which reads only
+  the next op ([interpreter.h (lines 217-225)](https://github.com/woundedlion/pov/blob/93f7702d1a695b683d0fc35ce3eef46dd7faf282/core/render/pullback/interpreter.h)), resolve the same lattice for the
   planar source.
 - `Animation::Progress`'s value on the first step of an edge.
 - GridWarp's 44 ms and the 960-frame slot come from the project ledger; they
