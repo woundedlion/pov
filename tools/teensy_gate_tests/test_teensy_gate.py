@@ -1378,6 +1378,19 @@ class TestToolingFailureExits(unittest.TestCase):
         self.assertEqual(code, 2)
         self.assertIn("FLASH missing components: data", text)
 
+    def test_calibrated_ram_requires_a_complete_breakdown(self):
+        code, text = self._run(**{"--teensy-size": str(FIX / "broken_component_missing_teensy_size.txt")})
+        self.assertEqual(code, 2)
+        self.assertIn("RAM1 missing components: code", text)
+
+        capture = _read("good_teensy_size.txt").replace("RAM2: variables:", "RAM2: data:")
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "sizes.txt"
+            path.write_text(capture, encoding="utf-8")
+            code, text = self._run(**{"--teensy-size": str(path)})
+        self.assertEqual(code, 2)
+        self.assertIn("RAM2 missing components: variables", text)
+
     def test_null_optional_components_are_a_schema_error(self):
         budgets = copy.deepcopy(BUDGETS)
         budgets["holosphere"]["regions"]["flash"]["components"] = None

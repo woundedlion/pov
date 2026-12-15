@@ -83,6 +83,11 @@ _TS_REGION_RE = re.compile(
     re.IGNORECASE,
 )
 _TS_PAIR_RE = re.compile(r"(\w+)\s*:\s*(\d+)")
+_TS_REQUIRED = {
+    "flash": {"code", "data", "headers"},
+    "ram1": {"variables", "code", "padding"},
+    "ram2": {"variables"},
+}
 
 
 class TeensySizeFormatError(ValueError):
@@ -561,11 +566,12 @@ def run(env: str, budgets_path: str, size_text: str, *,
     try:
         sizes = (parse_teensy_size(size_text) if from_teensy_size
                  else fallback_sizes_from_size_a(size_text))
-        if from_teensy_size and "flash" in sizes:
-            missing = {"code", "data", "headers"} - sizes["flash"]["components"].keys()
-            if missing:
-                raise TeensySizeFormatError(
-                    f"FLASH missing components: {', '.join(sorted(missing))}")
+        if from_teensy_size:
+            for region, size in sizes.items():
+                missing = _TS_REQUIRED[region] - size["components"].keys()
+                if missing:
+                    raise TeensySizeFormatError(
+                        f"{region.upper()} missing components: {', '.join(sorted(missing))}")
     except (TeensySizeFormatError, SizeAFormatError) as exc:
         return [size_format_annotation(exc, github)], 2
     if not any(region in sizes for region in ("flash", "ram1", "ram2")):
