@@ -1842,6 +1842,24 @@ struct FaceWeave {
       line.points[k + 2] = {rx[k], ry[k]};
   }
 
+private:
+  /** @brief Ribbon margins in edge units. */
+  struct EdgeClearance {
+    float returning; ///< Clearance for strands returning to the same edge.
+    float through;   ///< Clearance for strands joining distinct edges.
+  };
+
+  /** @param band Canonical band.
+   * @param polygon Face geometry.
+   * @param clearance Ribbon margins.
+   * @return Minimum projection onto an inward edge normal. */
+  HS_FLASH_INLINE float edge_limit_for(int band, const PolygonGeometry &polygon,
+                                       EdgeClearance clearance) const {
+    return (shape.skip_for(band) == 0 ? clearance.returning
+                                      : clearance.through) -
+           polygon.inradius;
+  }
+
   /** @brief Joins routed ports with a common tangent and smooths curvature.
    * @param polygon Regular face containing the centerlines.
    * @param clearance Room for a ribbon along unrelated edges.
@@ -1849,7 +1867,7 @@ struct FaceWeave {
    * @param lam_int Curvature weight across the face interior.
    * @param resample Whether to equalize segment arc lengths first. */
   HS_FLASH_MEMBER void smooth_ports(const PolygonGeometry &polygon,
-                                    float clearance, float lam_port,
+                                    EdgeClearance clearance, float lam_port,
                                     float lam_int, bool resample) {
     ScratchScope keep_a(scratch_arena_a);
     const int nseg = canonical[0].segments;
@@ -1880,15 +1898,11 @@ struct FaceWeave {
       if (shape.skip_for(incoming) != 0) {
         const float room =
             static_cast<float>(b + 1) / static_cast<float>(2 * shape.bands + 1);
-        const float limit = fmaxf(0.0f, room - clearance);
-        loc.x = fmaxf(clearance, loc.x);
+        const float limit = fmaxf(0.0f, room - clearance.through);
+        loc.x = fmaxf(clearance.through, loc.x);
         loc.y = hs::clamp(loc.y, -limit, limit);
       }
       return loc;
-    };
-    const auto edge_limit_for = [&](int b) HS_FLASH_INLINE {
-      return (shape.skip_for(b) == 0 ? relax_radius * 0.51f : clearance) -
-             polygon.inradius;
     };
 
     auto *guide = scratch_arena_a.allocate_n<RibbonPolyline>(MAX_BANDS);
@@ -1972,7 +1986,7 @@ struct FaceWeave {
               reach = i - 1;
         }
         fair_interior_spline(canonical[b], guide[b], lam_port, lam_int, reach);
-        const float edge_limit = edge_limit_for(b);
+        const float edge_limit = edge_limit_for(b, polygon, clearance);
         for (int i = 2; i < nseg - 1; ++i)
           if (std::min(i, nseg - i) <= reach &&
               !(canonical[b].corners & (1u << i)))
@@ -1984,6 +1998,7 @@ struct FaceWeave {
       canonical[b].compute_bounds();
   }
 
+public:
   /** @param polygon Polygon geometry.
    * @param outer Line half-width driving lateral 3D rope clearance. */
   HS_FLASH_MEMBER void prepare(const PolygonGeometry &polygon,
@@ -1993,10 +2008,11 @@ struct FaceWeave {
     center_scale =
         shape.ornament() == KnotworkCenter::RING ? polygon.inradius : 0.0f;
     const float eff_r = outer * 0.85f;
-    const float clearance =
-        (shape.deformed() || shape.curve == KnotworkCurve::OGEE)
-            ? fminf(1.22f * outer, 0.35f * polygon.inradius)
-            : eff_r * 0.6f;
+    const float margin = eff_r * 0.6f;
+    const EdgeClearance clearance{
+        margin, (shape.deformed() || shape.curve == KnotworkCurve::OGEE)
+                    ? fminf(1.22f * outer, 0.35f * polygon.inradius)
+                    : margin};
     auto *orig = scratch_arena_a.allocate_n<RibbonPolyline>(MAX_BANDS);
     for (int b = 0; b < shape.bands; ++b)
       canonical[b] = shape.polyline(polygon, b);
@@ -2038,8 +2054,8 @@ struct FaceWeave {
     const int nseg = canonical[0].segments;
     const int total_strands = shape.sides * shape.bands;
     const float inv_nseg = 1.0f / static_cast<float>(nseg);
-    const float ring_r = 0.55f * polygon.inradius;
     const bool has_ring = shape.ornament() == KnotworkCenter::RING;
+    const float ring_r = has_ring ? center_curve(0).radius : 0.0f;
     std::array<bool, MAX_BANDS> ring_push_out{};
     if (has_ring) {
       const float graze_depth = fminf(min_sep * 0.65f, ring_r * 0.45f);
@@ -2061,9 +2077,7 @@ struct FaceWeave {
       for (int b = 0; b < shape.bands; ++b)
         next_canon[b] = canonical[b];
       for (int b = 0; b < shape.bands; ++b) {
-        const float edge_limit =
-            (shape.skip_for(b) == 0 ? eff_r * 0.6f : clearance) -
-            polygon.inradius;
+        const float edge_limit = edge_limit_for(b, polygon, clearance);
         for (int i = 1; i < nseg; ++i) {
           const FacePoint2D p = canonical[b].points[i];
           const float zi = sample_z(b, static_cast<float>(i) * inv_nseg);
