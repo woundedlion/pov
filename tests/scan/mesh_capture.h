@@ -115,8 +115,7 @@ inline void test_capture_window_faces() {
     for (int i = 0; i < 3; ++i) {
       const float theta = arm + 2.2f + 0.1f * i;
       const float phi = i == 1 ? 1.3f : 1.0f;
-      vertices[i] = {sinf(phi) * cosf(theta), cosf(phi),
-                     sinf(phi) * sinf(theta)};
+      vertices[i] = math::Vector::from_spherical(theta, phi);
     }
     const SDF::Face face(vertices, INDICES, *storage, math::LatitudeGeometry(H),
                          H, &CLIP, nullptr, math::TWO_PI_F / W);
@@ -334,18 +333,24 @@ inline SingleRipplePool make_ripple_pool(float amplitude, float thickness) {
   return pool;
 }
 
+/** @brief Builds a triangle straddling the ripple's polar angle.
+ * @param spread Polar offset of the last two vertices.
+ * @return The triangle's vertices. */
+inline std::array<math::Vector, 3> ripple_face_source(float spread) {
+  return {math::Vector::from_spherical(0.6f, 1.0f),
+          math::Vector::from_spherical(0.65f, 1.0f + spread),
+          math::Vector::from_spherical(0.7f, 1.0f - spread)};
+}
+
 /** @brief A ripple crossing between disjoint endpoint bands stays moving. */
 inline void test_ripple_interior_motion_plan() {
   constexpr int W = 288, H = 144;
   const auto pool = make_ripple_pool(0.014f, 0.1f);
-  const math::Vector source[] = {
-      {sinf(1.0f) * cosf(0.6f), cosf(1.0f), sinf(1.0f) * sinf(0.6f)},
-      {sinf(1.02f) * cosf(0.65f), cosf(1.02f), sinf(1.02f) * sinf(0.65f)},
-      {sinf(0.98f) * cosf(0.7f), cosf(0.98f), sinf(0.98f) * sinf(0.7f)}};
+  const auto source = ripple_face_source(0.02f);
   ScratchScope scope_a(scratch_arena_a), scope_b(scratch_arena_b);
   MeshState mesh;
   build_single_face(mesh, 3, [&](size_t i) { return source[i]; });
-  const Scan::ModelPath path{source};
+  const Scan::ModelPath path{source.data()};
   const float bound = Scan::motion_bound(path, 3, pool);
   HS_EXPECT_TRUE(Scan::mesh_motion_active<W>(bound));
   const auto expected_middle =
@@ -379,16 +384,13 @@ inline void test_ripple_displaced_motion_plan() {
   pool.wave.previous_amplitude = 0.0f;
   pool.wave.previous_phase = pool.wave.phase = 1.0f;
   pool.wave.sync();
-  const math::Vector source[] = {
-      {sinf(1.0f) * cosf(0.6f), cosf(1.0f), sinf(1.0f) * sinf(0.6f)},
-      {sinf(1.05f) * cosf(0.65f), cosf(1.05f), sinf(1.05f) * sinf(0.65f)},
-      {sinf(0.95f) * cosf(0.7f), cosf(0.95f), sinf(0.95f) * sinf(0.7f)}};
+  const auto source = ripple_face_source(0.05f);
   ScratchScope scope_a(scratch_arena_a), scope_b(scratch_arena_b);
   MeshState mesh;
   build_single_face(mesh, 3, [&](size_t i) {
     return ripple_params_transform(source[i], pool.wave);
   });
-  const Scan::ModelPath path{source};
+  const Scan::ModelPath path{source.data()};
   const float bound = Scan::motion_bound(path, 3, pool);
   const auto arc = hs_test::chord_angle_between(mesh.vertices[0], source[0]);
   HS_EXPECT_GT(arc, pool.wave.thickness);
@@ -406,16 +408,13 @@ inline void test_ripple_displaced_motion_plan() {
 inline void test_ripple_overlapping_motion_plan() {
   constexpr int W = 288, H = 144;
   const auto pool = make_ripple_pool(0.024f, 0.35f);
-  const math::Vector source[] = {
-      {sinf(1.0f) * cosf(0.6f), cosf(1.0f), sinf(1.0f) * sinf(0.6f)},
-      {sinf(1.001f) * cosf(0.65f), cosf(1.001f), sinf(1.001f) * sinf(0.65f)},
-      {sinf(0.999f) * cosf(0.7f), cosf(0.999f), sinf(0.999f) * sinf(0.7f)}};
+  const auto source = ripple_face_source(0.001f);
   ScratchScope scope_a(scratch_arena_a), scope_b(scratch_arena_b);
   MeshState mesh;
   build_single_face(mesh, 3, [&](size_t i) {
     return ripple_params_transform(source[i], pool.wave);
   });
-  const Scan::ModelPath path{source};
+  const Scan::ModelPath path{source.data()};
   const float bound = Scan::motion_bound(path, 3, pool);
   const auto before = pool.wave.during_step(0.0f);
   for (size_t i = 0; i < 3; ++i)
@@ -444,10 +443,7 @@ inline void test_ripple_overlapping_motion_plan() {
 inline void test_endpoint_history_start() {
   constexpr int W = 288, H = 144;
   auto pool = make_ripple_pool(0.024f, 0.35f);
-  const math::Vector source[] = {
-      {sinf(1.0f) * cosf(0.6f), cosf(1.0f), sinf(1.0f) * sinf(0.6f)},
-      {sinf(1.001f) * cosf(0.65f), cosf(1.001f), sinf(1.001f) * sinf(0.65f)},
-      {sinf(0.999f) * cosf(0.7f), cosf(0.999f), sinf(0.999f) * sinf(0.7f)}};
+  const auto source = ripple_face_source(0.001f);
   ScratchScope scope_a(scratch_arena_a), scope_b(scratch_arena_b);
   Scan::EndpointHistory history;
   const size_t limit = scratch_arena_a.get_capacity();
@@ -568,7 +564,7 @@ inline void test_endpoint_history_start() {
   const uint16_t rank = 0;
   const Scan::EndpointStart known{known_vertices, &all, &rank, 3,
                                   math::Quaternion()};
-  const Scan::ModelPath path{source};
+  const Scan::ModelPath path{source.data()};
   const float bound = Scan::motion_bound(path, 3, still);
   render_window_frame<W, H>(0, W, [&](Pipeline<W, H> &, Canvas &canvas) {
     const auto none = Scan::EndpointCamera::none();
@@ -1256,15 +1252,12 @@ inline void test_swept_face_rows_cover_near_pole_fringe() {
   math::init_geometry_luts<W, H>();
   Scan::ColumnBasisTable<W, H> table;
   const auto time = table.prepare(math::Quaternion(), math::Quaternion(), true);
-  const auto point = [](float phi, float theta) {
-    return math::Vector(sinf(phi) * cosf(theta), cosf(phi),
-                        sinf(phi) * sinf(theta));
-  };
   for (bool north : {true, false})
     for (float turn : {0.0f, 0.11f, 0.57f}) {
       std::array<math::Vector, 3> vertices{
-          point(math::PI_F / 180.0f, 0.01f + turn), point(0.5f, 0.2f + turn),
-          point(0.4f, -0.2f + turn)};
+          math::Vector::from_spherical(0.01f + turn, math::PI_F / 180.0f),
+          math::Vector::from_spherical(0.2f + turn, 0.5f),
+          math::Vector::from_spherical(-0.2f + turn, 0.4f)};
       if (!north)
         for (auto &vertex : vertices)
           vertex.y = -vertex.y;

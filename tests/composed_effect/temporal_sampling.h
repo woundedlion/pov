@@ -26,42 +26,54 @@ inline void test_knotwork_collapse() {
   pin_frame_clock(0);
   auto effect = std::make_unique<FX>();
   effect->init();
-  const auto collapse =
-      std::get<Segue::Preset::Collapse>(FX::preset_departure(0));
-  HS_EXPECT_EQ(collapse.frames, 48);
+  const int frames =
+      std::get<Segue::Preset::Collapse>(FX::preset_departure(0)).frames;
+  HS_EXPECT_GT(frames, 0);
+  const int quarter = (frames + 2) / 4;
   draw_pinned_frame(*effect, 0);
   HS_EXPECT_TRUE(effect->start_document_transition(0, 1));
-  for (int tick = 1; tick <= collapse.frames; ++tick) {
+  for (int tick = 1; tick <= frames; ++tick) {
     draw_pinned_frame(*effect, tick);
     const auto source =
         effect->frame_for_test().params.template get<"source">();
-    HS_EXPECT_EQ(
-        source.solid,
-        FX::preset(tick < 24 ? 0 : 1).params.template get<"source">().solid);
-    if (tick % 12 != 0)
+    HS_EXPECT_EQ(source.solid, FX::preset(2 * tick < frames ? 0 : 1)
+                                   .params.template get<"source">()
+                                   .solid);
+    const int distance = std::abs(frames - 2 * tick);
+    const bool closed = distance == 0;
+    const bool full = tick == frames;
+    if (tick != quarter && tick != frames - quarter && !closed && !full)
       continue;
+    const float height = float(distance) / frames;
     const auto rows = effect->screen_rows();
     bool lit = false;
     bool outer_lit = false;
+    constexpr float EQUATOR = 0.5f * math::PI_F;
     for (int y = 0; y < SMALL_H; ++y) {
       const float phi = math::y_to_phi<SMALL_H>(y);
-      const bool outer = fabsf(phi - 0.5f * math::PI_F) > 0.25f * math::PI_F;
-      if (tick == 12 || tick == 36) {
-        HS_EXPECT_EQ(rows.contains(y), !outer);
-        if (!outer)
-          HS_EXPECT_NEAR(rows.cos_phi[y], cosf(2.0f * phi - 0.5f * math::PI_F),
-                         0.00001f);
+      const float offset = phi - EQUATOR;
+      const bool outer = fabsf(offset) > 0.5f * EQUATOR;
+      if (closed || full) {
+        HS_EXPECT_EQ(rows.contains(y), full);
+      } else {
+        const float source_offset = offset / height;
+        if (fabsf(fabsf(source_offset) - EQUATOR) > 1e-5f)
+          HS_EXPECT_EQ(rows.contains(y), fabsf(source_offset) < EQUATOR);
+        if (rows.contains(y))
+          HS_EXPECT_NEAR(rows.cos_phi[y], cosf(EQUATOR + source_offset), 1e-5f);
       }
       for (int x = 0; x < SMALL_W; ++x) {
         const Pixel pixel = effect->display_buffer()[y * SMALL_W + x];
         if (pixel.r || pixel.g || pixel.b) {
+          HS_EXPECT_TRUE(rows.contains(y));
           lit = true;
           outer_lit |= outer;
         }
       }
     }
-    HS_EXPECT_EQ(lit, tick != 24);
-    HS_EXPECT_EQ(outer_lit, tick == 48);
+    HS_EXPECT_EQ(lit, !closed);
+    if (full)
+      HS_EXPECT_TRUE(outer_lit);
   }
 }
 

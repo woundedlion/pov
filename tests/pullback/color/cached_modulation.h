@@ -104,20 +104,26 @@ inline void check_layered_modulation() {
   const auto one = Single::prepare_stages(frame);
   const auto two = Double::prepare(frame);
   const auto column = Double::bind_modulation_stack(two);
+  const auto modulate = [&](auto pair) {
+    Color::apply_modulation_in_place(pair.first, std::get<2>(one), true);
+    Color::apply_modulation_in_place(pair.second, std::get<2>(one), false);
+    return pair;
+  };
+  const auto check = [&](const Color4 &actual, const auto &pair) {
+    const auto expected = finish_color_sample(
+        blend_color_samples(pair.first, pair.second, frame.temporal.fraction));
+    HS_EXPECT_EQ(actual.color, expected.color);
+    HS_EXPECT_NEAR(actual.alpha, expected.alpha, 1e-6f);
+  };
   for (float coverage : {0.0f, 0.45f}) {
     LayeredFieldSample field{0.23f, coverage, math::Y_AXIS, 0.37f};
     field.set_underlay(0.81f, 0.75f);
-    auto pair = Policy::apply_pair(field, frame, std::get<1>(one));
-    const auto check = [&](const Color4 &actual) {
-      Color::apply_modulation_in_place(pair.first, std::get<2>(one), true);
-      Color::apply_modulation_in_place(pair.second, std::get<2>(one), false);
-      const auto expected = finish_color_sample(blend_color_samples(
-          pair.first, pair.second, frame.temporal.fraction));
-      HS_EXPECT_EQ(actual.color, expected.color);
-      HS_EXPECT_NEAR(actual.alpha, expected.alpha, 1e-6f);
-    };
-    check(One::shade_stage<1>(field, frame, one));
-    check(Two::shade_stack<1, true>(field, two.ctx, two.prepared, column));
+    const auto one_layer =
+        modulate(Policy::apply_pair(field, frame, std::get<1>(one)));
+    const auto two_layers = modulate(one_layer);
+    check(One::shade_stage<1>(field, frame, one), one_layer);
+    check(Two::shade_stack<1, true>(field, two.ctx, two.prepared, column),
+          two_layers);
   }
 }
 

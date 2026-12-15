@@ -672,8 +672,8 @@ inline bool apply_colorize_text(typename FX::Params &built,
                                 std::string_view field_id,
                                 std::string_view text) {
   using Traits = TraitsOf<FX>;
-  auto &color_common = built.template get<"color">();
-  const auto assign_common = [&](uint8_t &member, const auto &ids) {
+  auto &color = built.template get<"color">();
+  const auto assign = [&](uint8_t &member, const auto &ids) {
     for (uint8_t index = 0; index < std::size(ids); ++index)
       if (text == ids[index]) {
         member = index;
@@ -682,21 +682,10 @@ inline bool apply_colorize_text(typename FX::Params &built,
     return false;
   };
   if (field_id == "mapping-gap-mode")
-    return assign_common(color_common.mapping_gap_mode,
-                         Pullback::Color::GAP_MODE_IDS);
+    return assign(color.mapping_gap_mode, Pullback::Color::GAP_MODE_IDS);
   if (field_id == "mapping-gap-profile")
-    return assign_common(color_common.mapping_gap_profile,
-                         Pullback::Color::GAP_PROFILE_IDS);
+    return assign(color.mapping_gap_profile, Pullback::Color::GAP_PROFILE_IDS);
   if constexpr (FX::AUTHORED_PALETTE) {
-    auto &color = built.template get<"color">();
-    const auto assign = [&](uint8_t &member, const auto &ids) {
-      for (uint8_t index = 0; index < std::size(ids); ++index)
-        if (text == ids[index]) {
-          member = index;
-          return true;
-        }
-      return false;
-    };
     if (field_id == "phase-motion")
       return assign(color.phase_motion, Pullback::Color::PHASE_MOTION_IDS);
     if (field_id == "palette-mode")
@@ -729,7 +718,7 @@ inline bool apply_colorize_text(typename FX::Params &built,
     for (uint8_t index = 0; index < std::size(ChainOp::PALETTE_MAPPING_IDS);
          ++index)
       if (text == ChainOp::PALETTE_MAPPING_IDS[index]) {
-        built.template get<"color">().palette_mapping =
+        color.palette_mapping =
             static_cast<Pullback::Color::PaletteMapping>(index);
         return true;
       }

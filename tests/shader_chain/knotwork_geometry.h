@@ -1240,6 +1240,7 @@ inline void test_shader_chain_knotwork_arc_metrics_and_cache_reuse() {
     const auto &solid = *prepared.table;
     std::vector<double> lengths(data.ribbon_loops);
     std::vector<bool> seen(data.ribbons);
+    double longest_arc = 0.0;
     int loop = 0;
     for (int f = 0; f < solid.face_count; ++f) {
       const auto &shape = prepared.weaves[prepared.face_weave[f]]->shape;
@@ -1303,7 +1304,9 @@ inline void test_shader_chain_knotwork_arc_metrics_and_cache_reuse() {
                 HS_EXPECT_NEAR(partial.distance, lengths[loop] + arc,
                                1e-4 * data.loops[loop].length);
               }
-              lengths[loop] += arc_between(a, b);
+              const double segment_arc = arc_between(a, b);
+              lengths[loop] += segment_arc;
+              longest_arc = std::max(longest_arc, segment_arc);
             }
             const int edge =
                 (side + weave.shape.skip_for(band)) % weave.shape.sides;
@@ -1320,6 +1323,7 @@ inline void test_shader_chain_knotwork_arc_metrics_and_cache_reuse() {
       }
     }
     HS_EXPECT_EQ(loop, data.ribbon_loops);
+    return longest_arc;
   };
   const auto view = SphereKnotwork::prepare(knotwork_mixed_route_params());
   verify_arcs(view);
@@ -1348,7 +1352,7 @@ inline void test_shader_chain_knotwork_arc_metrics_and_cache_reuse() {
       static_cast<size_t>(counts.ribbons + counts.count - counts.ribbon_loops),
       SphereKnotwork::Metrics::MAX_ENTRIES);
 
-  // This weave has a 1.4 radian segment where chord and angular progress diverge.
+  // Chord and angular progress diverge on the long arc.
   SphereKnotwork::Params long_arc;
   long_arc.solid = static_cast<uint8_t>(KnotworkSolid::TETRAHEDRON);
   long_arc.curve = static_cast<uint8_t>(KnotworkCurve::OGEE);
@@ -1356,7 +1360,7 @@ inline void test_shader_chain_knotwork_arc_metrics_and_cache_reuse() {
   long_arc.center = static_cast<uint8_t>(KnotworkCenter::NONE);
   long_arc.weave = 0.0f;
   long_arc.line_thickness = 0.25f;
-  verify_arcs(SphereKnotwork::prepare(long_arc));
+  HS_EXPECT_GT(verify_arcs(SphereKnotwork::prepare(long_arc)), 0.6);
 }
 
 /** @brief Center and vertex ornament hits report their strand identities. */

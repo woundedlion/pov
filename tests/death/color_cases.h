@@ -174,16 +174,24 @@ inline void case_palette_cycler_restore_without_generated_init() {
   cycler.restore_generated({}, palette, palette);
 }
 
-/** @brief Restoring generated endpoints rejects incompatible policies. */
-inline void case_palette_cycler_restore_incompatible() {
-  static uint8_t storage[PaletteCycler::generated_arena_bytes()];
-  Arena arena(storage, sizeof(storage));
-  PaletteCycler cycler;
+/** @brief Initializes a generated palette cycler with a four-frame fade.
+ * @param cycler Cycler under test. */
+inline void init_admitted_generated_cycler(PaletteCycler &cycler) {
+  alignas(std::max_align_t) static uint8_t
+      storage[PaletteCycler::generated_arena_bytes()];
+  static Arena arena(storage, sizeof(storage));
+  arena.reset();
   cycler.init_generated(
       arena, {.next = [](void *, uint32_t,
                          GenerativePalette &out) { out = GenerativePalette(); },
               .dwell_frames = 0,
               .fade_frames = 4});
+}
+
+/** @brief Restoring generated endpoints rejects incompatible policies. */
+inline void case_palette_cycler_restore_incompatible() {
+  PaletteCycler cycler;
+  init_admitted_generated_cycler(cycler);
   const GenerativePalette from;
   cycler.restore_generated({.next_sequence = 2, .fade_active = true}, from,
                            from);
@@ -196,14 +204,8 @@ inline void case_palette_cycler_restore_incompatible() {
 
 /** @brief PaletteCycler::step rejects negative speed multipliers. */
 inline void case_palette_cycler_negative_speed() {
-  static uint8_t storage[PaletteCycler::generated_arena_bytes()];
-  Arena arena(storage, sizeof(storage));
   PaletteCycler cycler;
-  cycler.init_generated(
-      arena, {.next = [](void *, uint32_t,
-                         GenerativePalette &out) { out = GenerativePalette(); },
-              .dwell_frames = 0,
-              .fade_frames = 4});
+  init_admitted_generated_cycler(cycler);
   cycler.step(opaque(0.5f));
   death_admitted();
   cycler.step(opaque(-0.1f));
@@ -211,14 +213,8 @@ inline void case_palette_cycler_negative_speed() {
 
 /** @brief PaletteCycler::step rejects non-finite speed multipliers. */
 inline void case_palette_cycler_nan_speed() {
-  static uint8_t storage[PaletteCycler::generated_arena_bytes()];
-  Arena arena(storage, sizeof(storage));
   PaletteCycler cycler;
-  cycler.init_generated(
-      arena, {.next = [](void *, uint32_t,
-                         GenerativePalette &out) { out = GenerativePalette(); },
-              .dwell_frames = 0,
-              .fade_frames = 4});
+  init_admitted_generated_cycler(cycler);
   cycler.step(opaque(1.0f));
   death_admitted();
   cycler.step(opaque(std::numeric_limits<float>::quiet_NaN()));
@@ -226,14 +222,8 @@ inline void case_palette_cycler_nan_speed() {
 
 /** @brief Restoring generated state rejects out-of-range sub_frame values. */
 inline void case_palette_cycler_restore_invalid_sub_frame() {
-  static uint8_t storage[PaletteCycler::generated_arena_bytes()];
-  Arena arena(storage, sizeof(storage));
   PaletteCycler cycler;
-  cycler.init_generated(
-      arena, {.next = [](void *, uint32_t,
-                         GenerativePalette &out) { out = GenerativePalette(); },
-              .dwell_frames = 0,
-              .fade_frames = 4});
+  init_admitted_generated_cycler(cycler);
   const GenerativePalette from;
   cycler.restore_generated(
       {.next_sequence = 2, .fade_active = true, .sub_frame = 0.5f}, from, from);

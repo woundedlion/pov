@@ -103,7 +103,7 @@ inline void test_composed_authored_palette_sources() {
       recipe.lightness.curve = static_cast<AxisCurve>(curve);
       recipe.lightness.center = .58f;
       recipe.lightness.range = .34f;
-      recipe.chroma.axis.center = .62f;
+      recipe.chroma.axis.center = color.palette_chroma;
       check(GenerativePalette(recipe));
     }
 #define HS_AUTHORED_PALETTE_REFERENCE(name, A, B, C, D) &Palettes::name,
@@ -157,7 +157,8 @@ inline void test_composed_authored_palette_harmony_clock() {
   AuthoredPaletteProbe effect;
   effect.init();
   GeneratedPaletteBank reference;
-  reference.init(persistent_arena, .62f, math::ease_in_out_sin);
+  reference.init(persistent_arena, PALETTE_DEFAULT_CHROMA,
+                 math::ease_in_out_sin);
   using Mode = Pullback::Interp::Op::PaletteMode;
   for (int step = 0; step < 237; ++step)
     reference.step(Mode::TRIADIC);
@@ -353,7 +354,9 @@ inline void test_composed_palette_cycle_speed() {
       draw_pinned_frame(effect, ++clock_frame);
     const auto &initial_frame = ComposedFrameWhiteBox::current_frame(effect);
     GeneratedPaletteBank reference;
-    reference.init(persistent_arena, .62f, math::ease_in_out_sin);
+    reference.init(persistent_arena,
+                   params.template get<"color">().palette_chroma,
+                   math::ease_in_out_sin);
     for (float t : {.07f, .31f, .83f}) {
       const auto actual = initial_frame.palette->get(t).color;
       const auto expected = reference.palette(Mode::TRIADIC).get(t).color;
