@@ -71,6 +71,14 @@ class PrototypeContractTests(unittest.TestCase):
         self.assertEqual([sexp.val(line, "layer")[0] for line in F(node, "fp_line")],
                          ["F.Fab", "F.Fab", "F.Fab", "F.SilkS", "F.Fab", "F.SilkS"])
 
+    def test_clipped_silkscreen_follows_shared_far_endpoints(self):
+        node = sexp.parse_one('''(footprint "fixture" (at 2.5 10 0)
+          (fp_line (start -2.5 0.3) (end 0.1 0.3) (stroke (width 0.12)) (layer "F.SilkS"))
+          (fp_line (start 0.1 -2.5) (end 0.1 0.3) (stroke (width 0.12)) (layer "F.SilkS")))''')
+        pcb_footprints.move_clipped_silkscreen_to_fab(node, 50)
+        self.assertEqual([sexp.val(line, "layer")[0] for line in F(node, "fp_line")],
+                         ["F.Fab", "F.Fab"])
+
     def test_clipped_silkscreen_uses_legacy_line_width(self):
         node = sexp.parse_one('''(footprint "fixture" (at 0 10 0)
           (fp_line (start 0.20 0) (end 0.20 0.2) (width 0.12) (layer "F.SilkS"))
