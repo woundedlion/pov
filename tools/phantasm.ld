@@ -99,12 +99,6 @@ SECTIONS
 		*(.text._ZN9Animation*D0Ev*)
 		*(.text._ZN9Animation*D1Ev*)
 		*(.text._ZN9Animation*D2Ev*)
-		*(.text._ZN8PolyMeshD0Ev*)
-		*(.text._ZN8PolyMeshD1Ev*)
-		*(.text._ZN8PolyMeshD2Ev*)
-		*(.text._ZN7PersistI*D0Ev*)
-		*(.text._ZN7PersistI*D1Ev*)
-		*(.text._ZN7PersistI*D2Ev*)
 		*(.text._ZN*ILi288ELi144E*ED[012]Ev*)
 		/* Preset/geometry builders: sort instantiations from
 		 * classify_faces_impl and compile_hankin inner lambdas (stored draw
@@ -132,9 +126,6 @@ SECTIONS
 		*(.text._ZN9Animation6Ripple4stepER6Canvas)
 		*(.text._ZN9Animation9NoiseLoopI*4stepER6Canvas)
 		*(.text._ZN9Animation8BallDropI*4stepER6Canvas)
-		/* Per-face projection, edge setup and conservative vertical bounds. */
-		*(.text._ZN3SDF4FaceC1E*)
-		*(.text._ZN3SDF4FaceC2E*)
 		/* Composed-effect arena state and temporal history initialization. */
 		*(.text._ZN5Arena4makeIN8Pullback14ComposedEffectI*11StateLayoutI*)
 		*(.text._ZN8Pullback14ComposedEffectI*11StateLayoutI*C1Ev)
@@ -154,7 +145,6 @@ SECTIONS
 		*(.text._ZN8Pullback14ComposedDetail25ResourceModulationHistoryI*C[12]Ev)
 		*(.text._ZN8Pullback14ComposedDetail13ResourceFrameI*C[12]Ev)
 		*(.text._ZN8Pullback5Color24TemporalPaletteResourcesC[12]Ev)
-		*(.text._ZN8Pullback5Color21PaletteMappingWeightsC[12]Ev)
 		*(.text._ZN8Pullback16OuterCameraNoiseILb1EEC[12]Ev)
 		*(.text._ZN8Pullback19ProjectionWalkNoiseILb1EEC[12]Ev)
 		*(.text._ZN7Pattern15SphereBakeCacheI*C[12]Ev)
