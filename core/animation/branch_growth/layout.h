@@ -1085,7 +1085,6 @@ struct PlanBuildScratch {
   int16_t node_oct[MAX_NODES * 2];   ///< Interleaved octahedral x and y.
   uint8_t
       node_noise_and_end[MAX_NODES]; ///< Seven-bit noise and member-end flag.
-  uint8_t pad_nodes[3];              ///< Padding before run storage.
 
   RunDesc runs[MAX_RUNS];       ///< Run records in build order.
   QueuedFork forks[MAX_FORKS];  ///< Pending forks in queue order.
