@@ -133,6 +133,32 @@ inline void test_steered_side_shoots_honor_tip_limit() {
   HS_EXPECT_GT(sim.stats().dropped_forks, 0u);
 }
 
+/** @brief Nested steered shoots reach frame end even in recycled tip slots. */
+inline void test_steered_side_shoots_reach_frame_end() {
+  OwnedSim<TestSim> owned;
+  auto &sim = *owned.sim;
+  BranchingParams params{};
+  params.seed = 16;
+  params.subdivisions = 0;
+  params.fork_depth = 2;
+  params.midpoint_fork = 1.0f;
+  params.interval_jitter = 0.0f;
+  params.growth_speed = 4.0f;
+  params.noise_type = BranchNoiseType::NONE;
+  sim.regrow(params);
+  bool nested = false;
+  for (int frame = 0; frame < 64; ++frame) {
+    sim.advance(1.0f);
+    for (const auto &tip : sim.tip_pool()) {
+      if (!tip.active() || !tip.growing() || tip.reserved_nodes == 0u)
+        continue;
+      nested |= tip.fork_order == 2u;
+      HS_EXPECT_GT(tip.path_time_q8, sim.frame_end_q8());
+    }
+  }
+  HS_EXPECT_TRUE(nested);
+}
+
 /** @brief Storage struct sizes satisfy fixed-budget binary layout constraints. */
 inline void test_storage_sizes() {
   static_assert(sizeof(BranchPlotNode) == 6);
@@ -1640,6 +1666,7 @@ inline int run_branch_growth_tests() {
   HS_RUN(test_fractional_clock);
   HS_RUN(test_planned_spawn_requires_event_slot);
   HS_RUN(test_steered_side_shoots_honor_tip_limit);
+  HS_RUN(test_steered_side_shoots_reach_frame_end);
   HS_RUN(test_octahedral_round_trip);
   HS_RUN(test_event_total_order);
   HS_RUN(test_fast_hops_accumulate_at_unit_precision);

@@ -214,9 +214,6 @@ public:
     // Process structural events in total (time, kind, serial, ordinal) order.
     run_until(target_q8);
 
-    // After events, make sure any remaining steered tips reach past target_q8.
-    advance_steered_tips(target_q8);
-
     now_q8 = target_q8;
     frame_end_ticks = target_q8;
     sim_elapsed_frames += static_cast<double>(frames);
@@ -2499,7 +2496,8 @@ private:
     while (event_count > 0u && events[0].time_q8 <= target_q8) {
       const BranchEvent ev = pop_event();
       process_event(ev);
-      advance_steered_tips(target_q8);
+      if (params.subdivisions == 0u)
+        advance_steered_tips(target_q8);
     }
   }
 
@@ -2886,13 +2884,13 @@ private:
          .initial_ang_vel = leaf.ang_vel * 0.35f});
   }
 
-  HS_FLASH_MEMBER void launch_chain(const math::Vector &p,
-                                    const math::Vector &h,
-                                    const ChainLaunch &launch) {
+  HS_FLASH_MEMBER uint16_t launch_chain(const math::Vector &p,
+                                        const math::Vector &h,
+                                        const ChainLaunch &launch) {
     const uint16_t tip_idx = alloc_tip();
     if (tip_idx == 0xFFFFu) {
       ++stats_data.dropped_spawns;
-      return;
+      return 0xFFFFu;
     }
 
     const uint32_t serial = next_serial++;
@@ -2903,7 +2901,7 @@ private:
         ++stats_data.dropped_events;
         ++stats_data.dropped_spawns;
         free_tip(tip_idx);
-        return;
+        return 0xFFFFu;
       }
       const math::Vector end_p =
           launch.fixed_end
@@ -2922,7 +2920,7 @@ private:
           end_pos, end_heading, end_q8, main_last_run);
       if (slot == 0xFFFFu) {
         free_tip(tip_idx);
-        return;
+        return 0xFFFFu;
       }
       stats_data.max_generation =
           std::max<uint32_t>(stats_data.max_generation, launch.generation);
@@ -2956,7 +2954,7 @@ private:
       auto *blk = block_at(slot);
       if (blk->run_count > 1u)
         post_next_block_event(*blk, launch.start_q8, 0u, 0u, true);
-      return;
+      return tip_idx;
     }
 
     // Steered chain: reserve full multi-run block capacity at admission.
@@ -2975,7 +2973,7 @@ private:
     if (slot == 0xFFFFu) {
       free_tip(tip_idx);
       ++stats_data.dropped_spawns;
-      return;
+      return 0xFFFFu;
     }
     stats_data.max_generation =
         std::max<uint32_t>(stats_data.max_generation, launch.generation);
@@ -3007,6 +3005,7 @@ private:
         (launch.can_apical_split ? BranchTip::FLAG_CAN_APICAL_SPLIT : 0u) |
         (launch.is_relay_leader ? BranchTip::FLAG_IS_RELAY_LEADER : 0u));
     ++growing_chain_count;
+    return tip_idx;
   }
 
   // Joined children an apical split or relay graft adds at the chain end.
@@ -3184,7 +3183,15 @@ private:
   }
 
   HS_FLASH_MEMBER void advance_steered_tips(uint32_t target_q8) {
-    for (int i = 0; i < TIP_CAP; ++i) {
+    int first = 0;
+    while (first < TIP_CAP)
+      first = sweep_steered_tips(first, target_q8);
+  }
+
+  // Recycled slots behind the sweep can hold new shoots due this frame.
+  HS_FLASH_MEMBER int sweep_steered_tips(int first, uint32_t target_q8) {
+    int retry = TIP_CAP;
+    for (int i = first; i < TIP_CAP; ++i) {
       BranchTip &tip = tips[i];
       if (!tip.active() || !tip.growing() || tip.reserved_nodes == 0u)
         continue;
@@ -3285,7 +3292,7 @@ private:
                       ? apical_join_need(tip.can_apical_split(),
                                          tip.is_relay_leader())
                       : 0u;
-              launch_chain(
+              const uint16_t child = launch_chain(
                   tip.pos, sh,
                   {.target_arc = shoot_arc,
                    .base_arc = shoot_arc,
@@ -3302,6 +3309,8 @@ private:
                               .node = p_node},
                    .parent_join_keep = join_keep,
                    .initial_ang_vel = tip.ang_vel * 0.5f});
+              if (child < i && child < retry && next_q8 <= target_q8)
+                retry = child;
             }
           }
         }
@@ -3326,6 +3335,7 @@ private:
         }
       }
     }
+    return retry;
   }
 
   HS_FLASH_MEMBER void seal_steered_tip_last_node(const BranchTip &tip) {
