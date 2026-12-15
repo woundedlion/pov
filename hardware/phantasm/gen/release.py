@@ -81,9 +81,7 @@ def fabrication_context(project, output, revision):
                    sch=str(project / f"{PROJECT}.kicad_sch"),
                    pro=str(project / f"{PROJECT}.kicad_pro"),
                    known_parity_warning_counts=(pcb_model.GENERATED_LAND_DEVIATIONS.copy()
-                       if revision == "1.2" else context.known_parity_warning_counts),
-                   optional_parity_warning_max=(pcb_model.GENERATED_OPTIONAL_DEVIATIONS.copy()
-                       if revision == "1.2" else context.optional_parity_warning_max))
+                       if revision == "1.2" else context.known_parity_warning_counts))
 
 
 def fabrication_options(project, revision):

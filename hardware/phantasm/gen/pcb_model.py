@@ -34,9 +34,6 @@ UNPLACED_FILE = PCB_FILE
 GENERATED_LAND_DEVIATIONS = {("lib_footprint_mismatch", "D_BUS"): 1}
 
 
-GENERATED_OPTIONAL_DEVIATIONS = {("lib_footprint_mismatch", "J1"): 1}
-
-
 def silk_revision(revision):
     """Bottom-silkscreen stamp for the selected board revision."""
     return f"Phantasm Rev {revision}"

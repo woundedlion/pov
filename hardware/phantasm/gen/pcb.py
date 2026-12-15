@@ -29,7 +29,6 @@ from pcb_model import COURTYARD_LAYERS as COURTYARD_LAYERS
 from pcb_model import DRAFT_FILE as DRAFT_FILE
 from pcb_model import FAR_CONNS as FAR_CONNS
 from pcb_model import GENERATED_LAND_DEVIATIONS as GENERATED_LAND_DEVIATIONS
-from pcb_model import GENERATED_OPTIONAL_DEVIATIONS as GENERATED_OPTIONAL_DEVIATIONS
 from pcb_model import GROUND_NET as GROUND_NET
 from pcb_model import HUB_CONNS as HUB_CONNS
 from pcb_footprints import LOCAL_FOOTPRINT_DIR as LOCAL_FOOTPRINT_DIR

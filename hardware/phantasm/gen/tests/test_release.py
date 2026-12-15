@@ -194,8 +194,7 @@ class ReleaseTests(unittest.TestCase):
         self.assertEqual(context.pro, str(self.project / "phantasm.kicad_pro"))
         self.assertEqual(context.known_parity_warning_counts,
                          {("lib_footprint_mismatch", "D_BUS"): 1})
-        self.assertEqual(context.optional_parity_warning_max,
-                         {("lib_footprint_mismatch", "J1"): 1})
+        self.assertEqual(context.optional_parity_warning_max, {})
         self.assertIs(fab.KNOWN_PARITY_WARNING_COUNTS, original)
         self.assertIs(fab.OPTIONAL_PARITY_WARNING_MAX, original_optional)
 

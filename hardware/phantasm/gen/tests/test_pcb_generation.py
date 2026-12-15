@@ -235,7 +235,7 @@ class GeneratedBoardTests(TerminalBodyChecks, unittest.TestCase):
             any(item["uuid"] == resistor_uuid for item in violation["items"])
             for violation in report["violations"]), report["violations"])
 
-    def test_generated_pair_passes_schematic_parity(self):
+    def test_generated_pair_passes_parity_until_terminal_pad_is_resized(self):
         with tempfile.TemporaryDirectory() as directory:
             board_path = generate(directory, unplaced=True)
             subprocess.run(
@@ -247,10 +247,17 @@ class GeneratedBoardTests(TerminalBodyChecks, unittest.TestCase):
                 pcb=board_path,
                 sch=str(Path(directory) / "phantasm.kicad_sch"),
                 known_parity_warning_counts=pcb.GENERATED_LAND_DEVIATIONS,
-                optional_parity_warning_max=pcb.GENERATED_OPTIONAL_DEVIATIONS,
             )
-            self.assertEqual(fab.run_parity(str(Path(directory) / "parity.json"), context=context),
-                             len(fab.KNOWN_PARITY_ITEMS))
+            report = str(Path(directory) / "parity.json")
+            self.assertEqual(fab.run_parity(report, context=context), len(fab.KNOWN_PARITY_ITEMS))
+
+            root = read(board_path)
+            terminal = footprints_by_ref(root)["J1"]
+            pad = next(pad for pad in F(terminal, "pad") if str(pad[1]) == "1")
+            F(pad, "size")[0][1:] = [1.0, 1.0]
+            Path(board_path).write_text(sexp.dumps(root), encoding="utf-8")
+            with self.assertRaisesRegex(fab.SchematicParityError, "lib_footprint_mismatch: J1"):
+                fab.run_parity(report, context=context)
 
     def test_refused_library_overwrite_preserves_existing_board(self):
         with tempfile.TemporaryDirectory() as directory:
