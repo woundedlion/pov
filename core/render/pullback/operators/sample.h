@@ -664,9 +664,9 @@ struct SampleSphericalTruchet : StatelessModel {
 struct SphericalKnotworkState {
   mutable Pattern::knotwork_detail::FaceWeaveSlots<1>
       crossings{}; ///< Each interpreted endpoint owns a separate state.
-  mutable Pattern::knotwork_detail::SectorGridCache
+  mutable Pattern::knotwork_detail::SectorGridSlots<1>
       grids{}; ///< Sector-0 grids.
-  mutable Pattern::knotwork_detail::PolygonSolidCache
+  mutable Pattern::knotwork_detail::PolygonSolidSlots<1>
       solids{}; ///< Solid tables.
 };
 

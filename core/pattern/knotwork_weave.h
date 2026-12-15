@@ -576,9 +576,11 @@ build_polygon_solid_table(KnotworkSolid solid, PolygonSolidTable &table,
   table.ready = true;
 }
 
-/** @brief Instance-local LRU cache of active polyhedron face tables. */
-struct PolygonSolidCache {
-  static constexpr size_t SLOTS = 2; ///< Both endpoints across a transition.
+/** @brief Instance-local LRU cache of active polyhedron face tables.
+ * @tparam Endpoints Number of concurrently prepared recipes. */
+template <size_t Endpoints> struct PolygonSolidSlots {
+  static_assert(Endpoints == 1 || Endpoints == 2);
+  static constexpr size_t SLOTS = Endpoints; ///< One solid per recipe.
 
   PolygonGeometries polygons{};                  ///< Regular polygon table.
   std::array<KnotworkSolid, SLOTS> solids{};     ///< Cached solid ids.
@@ -596,7 +598,7 @@ struct PolygonSolidCache {
       build_polygon_geometries(polygons);
       polygons_ready = true;
     }
-    size_t victim = keep == &tables.front() ? 1 : 0;
+    size_t victim = SLOTS > 1 && keep == &tables.front() ? 1 : 0;
     for (size_t i = 0; i < SLOTS; ++i) {
       if (tables[i].ready && solids[i] == solid) {
         ticks[i] = ++clock;
@@ -612,6 +614,9 @@ struct PolygonSolidCache {
     return &tables[victim];
   }
 };
+
+using PolygonSolidCache =
+    PolygonSolidSlots<2>; ///< Retained and incoming solids.
 
 /** @brief Distance and segment parameter from point q to segment ab. */
 struct SegDist {

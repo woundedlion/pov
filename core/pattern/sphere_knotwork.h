@@ -864,9 +864,12 @@ inline HS_FLASH_MEMBER void build_sector_grid(PrecomputedGrid &grid,
   grid.grid_valid = true;
 }
 
-/** @brief Instance-local LRU cache of Sector-0 segment grids. */
-struct SectorGridCache {
-  static constexpr size_t SLOTS = 6; ///< Three face sizes per endpoint.
+/** @brief Instance-local LRU cache of Sector-0 segment grids.
+ * @tparam Endpoints Number of concurrently prepared recipes. */
+template <size_t Endpoints> struct SectorGridSlots {
+  static_assert(Endpoints == 1 || Endpoints == 2);
+  /// A mixed solid can need three grids. A single recipe can cache another weave.
+  static constexpr size_t SLOTS = Endpoints == 1 ? 4 : 6;
 
   /** @brief Key identifying one Sector-0 grid build. */
   struct Key {
@@ -924,6 +927,8 @@ struct SectorGridCache {
     return &dst.grid;
   }
 };
+
+using SectorGridCache = SectorGridSlots<2>; ///< Retained and incoming grids.
 
 } // namespace knotwork_detail
 
@@ -1138,11 +1143,11 @@ struct SphereKnotwork {
      * @param solids Instance-owned polyhedron table cache.
      * @param grid_cache Optional instance-owned Sector-0 segment grid cache. */
     template <size_t Endpoints>
-    HS_FLASH_MEMBER
-    Prepared(const Params &params,
-             knotwork_detail::FaceWeaveSlots<Endpoints> &crossings,
-             knotwork_detail::PolygonSolidCache &solids,
-             knotwork_detail::SectorGridCache *grid_cache = nullptr) {
+    HS_FLASH_MEMBER Prepared(
+        const Params &params,
+        knotwork_detail::FaceWeaveSlots<Endpoints> &crossings,
+        knotwork_detail::PolygonSolidSlots<Endpoints> &solids,
+        knotwork_detail::SectorGridSlots<Endpoints> *grid_cache = nullptr) {
       reset(params, crossings, solids, grid_cache);
     }
 
@@ -1156,8 +1161,8 @@ struct SphereKnotwork {
     HS_FLASH_MEMBER void
     reset(const Params &params,
           knotwork_detail::FaceWeaveSlots<Endpoints> &crossings,
-          knotwork_detail::PolygonSolidCache &solids,
-          knotwork_detail::SectorGridCache *grid_cache = nullptr,
+          knotwork_detail::PolygonSolidSlots<Endpoints> &solids,
+          knotwork_detail::SectorGridSlots<Endpoints> *grid_cache = nullptr,
           const Prepared *keep = nullptr) {
       using namespace knotwork_detail;
       HS_CHECK(valid(params), "sphere knotwork: invalid parameters");
@@ -1339,11 +1344,11 @@ struct SphereKnotwork {
         resolve_vertices(dst);
         vertex_weave = &dst;
       }
-      if (grid_cache != nullptr && next <= SectorGridCache::SLOTS) {
+      if (grid_cache != nullptr && next <= SectorGridSlots<Endpoints>::SLOTS) {
         using GridPointers = std::span<const PrecomputedGrid *const>;
-        const auto keep_grids =
-            keep ? GridPointers{keep->grids}.first(SectorGridCache::SLOTS)
-                 : GridPointers{};
+        const auto keep_grids = keep ? GridPointers{keep->grids}.first(
+                                           SectorGridSlots<Endpoints>::SLOTS)
+                                     : GridPointers{};
         float reach_limit = 0.0f;
         for (uint8_t w = 0; w < next; ++w) {
           const int side_k = weaves[w]->shape.sides - MIN_POLYGON_SIDES;
