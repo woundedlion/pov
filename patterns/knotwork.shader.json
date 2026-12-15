@@ -247,7 +247,7 @@
           "kind": "LINEAR"
         },
         "storage": "binary32",
-        "unit": "turn-per-frame"
+        "unit": "ratio"
       },
       {
         "classification": "preset",
