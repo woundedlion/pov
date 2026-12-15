@@ -671,8 +671,13 @@ class Program:
             hot = sets["Knotwork"]
             column = EffectHotSet("Knotwork.columns")
             for depth, key in hot.ranked:
-                if key[1].startswith(".text.hot") or mangled_identifiers(key[1]) & {
-                    "sample_impl", "sample_cross_edge_join", "FrameInterval",
+                if key[1] in {
+                    ".text.memset", ".text.sinf", ".text.cosf", ".text.remainderf",
+                    ".text.__ieee754_remainderf", ".text.__ieee754_fmodf", ".text.fmodf",
+                } or mangled_identifiers(key[1]) & {
+                    "sample_impl", "sample_cross_edge_join", "select_face", "FrameInterval",
+                    "shade_column_time", "shade_final", "apply_generated_palette_layered",
+                    "map_layer", "Pipeline", "TemporalRotation", "nearest",
                 }:
                     column.ranked.append((depth, key))
                     column.gated.append(key)
