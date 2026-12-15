@@ -2860,12 +2860,16 @@ public:
     if constexpr (paired_source<Index>()) {
       using Producer = typename NodeAt<Index>::Descriptor::SourcePolicy;
       using Material = typename NodeAt<Index + 1>::Descriptor;
+      using Instrumentation = typename Binding::Instrumentation;
       const auto &state = std::get<Index + 1>(prepared);
-      return Producer::sample_fragments(
+      const auto start = Instrumentation::mark();
+      auto result = Producer::sample_fragments(
           input, std::get<Index>(prepared), state.metrics,
           [&](float value, const Fragment &fragment) HS_HOT_INLINE {
             return Material::apply_hit(value, fragment, ctx, state);
           });
+      Instrumentation::template span<ProfileEvent::SOURCE>(start);
+      return result;
     } else
       return Detail::run_node_endpoint<NodeAt<Index>, Index>(
           input, ctx, prepared, Retained);

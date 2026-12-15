@@ -1028,6 +1028,104 @@ inline void test_pullback_counting_instrumentation() {
                Pullback::ProfileEvent::SOURCE);
 }
 
+struct CountingFragmentSource : Pullback::ApproximationDefaults {
+  using Prepared = float;
+  static constexpr auto FRAGMENT_OUTPUT =
+      Pullback::FragmentConvention::IDENTITY;
+
+  static Prepared prepare(const TestFrame &) { return 0.25f; }
+  static const float &prepare_metrics(const TestFrame &, const Prepared &) {
+    static constexpr float METRICS = 0.5f;
+    return METRICS;
+  }
+  static Pullback::FieldSample sample(const Pullback::SphereSample &input,
+                                      const TestFrame &, const Prepared &p) {
+    return {p, 1.0f, input.dir, input.path_length};
+  }
+  template <typename Material>
+  static Pullback::FieldSample
+  sample_fragments(const Pullback::SphereSample &input, const Prepared &p,
+                   const void *, Material material) {
+    return {material(p, Fragment{}), 1.0f, input.dir, input.path_length};
+  }
+};
+
+struct CountingFragmentMaterial : Pullback::ApproximationDefaults,
+                                  Pullback::TransferRole {
+  static constexpr auto FRAGMENT_INPUT = Pullback::FragmentConvention::IDENTITY;
+  static float apply(float value, const Fragment &, const TestFrame &) {
+    return value;
+  }
+};
+
+struct CountingEndpointColor : CountingColorPolicy {
+  static Pullback::ColorSample
+  apply_endpoint(const Pullback::FieldSample &input, const TestFrame &frame,
+                 const Pullback::NoPrepared &, bool) {
+    return {apply(input, frame), input};
+  }
+};
+
+struct CountingEndpointModulation {
+  using PairedOwner = CountingEndpointModulation;
+
+  static Pullback::ColorSample
+  apply_endpoint(const Pullback::ColorSample &input, const TestFrame &,
+                 const Pullback::NoPrepared &, bool) {
+    return input;
+  }
+  static void apply_endpoint_in_place(Pullback::ColorSample &,
+                                      const TestFrame &,
+                                      const Pullback::NoPrepared &, bool) {}
+  static void apply_endpoints_in_place(Pullback::ColorSample &,
+                                       Pullback::ColorSample &,
+                                       const TestFrame &,
+                                       const Pullback::NoPrepared &) {}
+};
+
+/** @brief Paired source and direct color endpoints record profile spans. */
+inline void test_pullback_endpoint_instrumentation() {
+  using namespace Pullback;
+  using EndpointPipeline =
+      Pullback::Pipeline<CountingBinding,
+                         Stage::SampleSphere<CountingFragmentSource>,
+                         Stage::Transfer<CountingFragmentMaterial>,
+                         Stage::Colorize<CountingColorPolicy>>;
+  using Color = Stage::Colorize<CountingEndpointColor>;
+  using Modulation = Stage::Modulate<CountingEndpointModulation>;
+  const TestFrame frame;
+
+  CountingInstrumentation::count = 0;
+  static_cast<void>(
+      EndpointPipeline::shade(math::X_AXIS, EndpointPipeline::prepare(frame)));
+  HS_EXPECT_EQ(CountingInstrumentation::count, size_t{2});
+  HS_EXPECT_EQ(CountingInstrumentation::events[0], ProfileEvent::SOURCE);
+  HS_EXPECT_EQ(CountingInstrumentation::events[1], ProfileEvent::COLOR);
+
+  const auto expect_color_span = [](auto call) {
+    CountingInstrumentation::count = 0;
+    call();
+    HS_EXPECT_EQ(CountingInstrumentation::count, size_t{1});
+    HS_EXPECT_EQ(CountingInstrumentation::events[0], ProfileEvent::COLOR);
+  };
+  ColorSample previous{}, current{};
+  expect_color_span([&] {
+    previous =
+        Color::run_endpoint<CountingBinding>(FieldSample{}, frame, {}, true);
+  });
+  expect_color_span([&] {
+    current =
+        Modulation::run_endpoint<CountingBinding>(previous, frame, {}, false);
+  });
+  expect_color_span([&] {
+    Modulation::run_in_place<CountingBinding>(previous, frame, {}, true);
+  });
+  expect_color_span([&] {
+    Modulation::run_endpoints_in_place<CountingBinding>(previous, current,
+                                                        frame, {});
+  });
+}
+
 /** @brief Prepared policies retain their frame-specific values. */
 inline void test_pullback_prepared_stage_policies() {
   CountingInstrumentation::count = 0;
@@ -2000,6 +2098,7 @@ inline int run_pullback_tests() {
   HS_RUN(test_pullback_public_surface);
   HS_RUN(test_pullback_no_instrumentation);
   HS_RUN(test_pullback_counting_instrumentation);
+  HS_RUN(test_pullback_endpoint_instrumentation);
   HS_RUN(test_pullback_prepared_stage_policies);
   HS_RUN(test_pullback_combined_approximation);
   HS_RUN(test_pullback_affine_forms_match_general);

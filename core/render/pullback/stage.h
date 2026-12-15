@@ -1263,9 +1263,14 @@ struct Colorize : Contract<Colorize<ColorPolicyT>, FieldSample, ColorSample>,
     if constexpr (requires {
                     ColorPolicyT::apply_endpoint(input, frame, prepared,
                                                  previous);
-                  })
-      return ColorPolicyT::apply_endpoint(input, frame, prepared, previous);
-    else {
+                  }) {
+      using Instrumentation = typename Binding::Instrumentation;
+      const auto start = Instrumentation::mark();
+      auto result =
+          ColorPolicyT::apply_endpoint(input, frame, prepared, previous);
+      Instrumentation::template span<ProfileEvent::COLOR>(start);
+      return result;
+    } else {
       (void)previous;
       return run<Binding>(input, frame, prepared);
     }
@@ -1397,9 +1402,14 @@ struct Modulate : Contract<Modulate<ColorPolicyT>, ColorSample, ColorSample>,
     if constexpr (requires {
                     ColorPolicyT::apply_endpoint(input, frame, prepared,
                                                  previous);
-                  })
-      return ColorPolicyT::apply_endpoint(input, frame, prepared, previous);
-    else {
+                  }) {
+      using Instrumentation = typename Binding::Instrumentation;
+      const auto start = Instrumentation::mark();
+      auto result =
+          ColorPolicyT::apply_endpoint(input, frame, prepared, previous);
+      Instrumentation::template span<ProfileEvent::COLOR>(start);
+      return result;
+    } else {
       (void)previous;
       return run<Binding>(input, frame, prepared);
     }
@@ -1420,7 +1430,10 @@ struct Modulate : Contract<Modulate<ColorPolicyT>, ColorSample, ColorSample>,
       ColorPolicyT::apply_endpoint_in_place(sample, frame, prepared, previous);
     }
   {
+    using Instrumentation = typename Binding::Instrumentation;
+    const auto start = Instrumentation::mark();
     ColorPolicyT::apply_endpoint_in_place(sample, frame, prepared, previous);
+    Instrumentation::template span<ProfileEvent::COLOR>(start);
   }
 
   /** @brief Updates paired endpoints through an explicitly paired policy.
@@ -1442,7 +1455,10 @@ struct Modulate : Contract<Modulate<ColorPolicyT>, ColorSample, ColorSample>,
                                              prepared);
     }
   {
+    using Instrumentation = typename Binding::Instrumentation;
+    const auto start = Instrumentation::mark();
     ColorPolicyT::apply_endpoints_in_place(previous, current, frame, prepared);
+    Instrumentation::template span<ProfileEvent::COLOR>(start);
   }
 };
 
