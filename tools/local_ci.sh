@@ -427,7 +427,7 @@ run_commits() {
     lock_blob="$(git rev-parse "$sha:package-lock.json")"
     if [ "$(cat "$npm_stamp" 2>/dev/null)" != "$lock_blob" ]; then
       rm -f "$npm_stamp"
-      (cd "$dir" && npm ci --no-audit --no-fund)
+      (cd "$dir" && npm ci --ignore-scripts --no-audit --no-fund)
       mkdir -p "$(dirname "$npm_stamp")"
       echo "$lock_blob" > "$npm_stamp"
     fi
