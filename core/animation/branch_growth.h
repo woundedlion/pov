@@ -1370,7 +1370,7 @@ private:
     math::Vector cur_pos{};
     uint16_t cur_run_idx = 0u;
     uint8_t cur_run_nodes = 0u;
-    uint8_t max_run_nodes = 64u;
+    uint8_t max_run_nodes = BRANCH_PLOT_RUN_NODES;
     uint8_t effective_max = 0u;
 
     uint32_t dropped_forks = 0u;
@@ -1899,7 +1899,7 @@ private:
     write_off += detail::scan_group_bytes(join_reserved);
 
     // Identify mandatory member-end nodes and simplify collinear/linear spans.
-    std::memset(pack.mandatory, 0, 64u);
+    std::memset(pack.mandatory, 0, BRANCH_PLOT_RUN_NODES);
     pack.mandatory[0] = 1u;
     if (sr.node_count > 0u)
       pack.mandatory[sr.node_count - 1u] = 1u;
@@ -1912,7 +1912,7 @@ private:
       }
     }
 
-    std::memset(pack.member_end_arr, 0, 64u);
+    std::memset(pack.member_end_arr, 0, BRANCH_PLOT_RUN_NODES);
     uint32_t run_cum_units = 0u;
     const uint32_t r_unit = dr.time_unit_q8();
     float lat_min = 1e9f, lat_max = -1e9f;
@@ -1930,10 +1930,10 @@ private:
       lat_max = plat;
     }
 
-    std::memset(pack.seg_arcs, 0, 64u * sizeof(float));
-    std::memset(pack.seg_az, 0, 64u * sizeof(int16_t));
-    std::memset(pack.seg_turn, 0, 64u);
-    std::memset(pack.node_lat, 0, 64u * sizeof(int16_t));
+    std::memset(pack.seg_arcs, 0, BRANCH_PLOT_RUN_NODES * sizeof(float));
+    std::memset(pack.seg_az, 0, BRANCH_PLOT_RUN_NODES * sizeof(int16_t));
+    std::memset(pack.seg_turn, 0, BRANCH_PLOT_RUN_NODES);
+    std::memset(pack.node_lat, 0, BRANCH_PLOT_RUN_NODES * sizeof(int16_t));
 
     for (uint8_t k = 0u; k < sr.node_count; ++k) {
       const uint16_t ni = sr.first_node + k;
@@ -2344,19 +2344,27 @@ private:
         static_cast<size_t>(final_runs) * sizeof(BranchRunHeader);
 
     ScratchScope pack_guard(scratch_arena_b);
-    uint8_t *hops = scratch_arena_b.allocate_n<uint8_t>(64u);
+    uint8_t *hops = scratch_arena_b.allocate_n<uint8_t>(BRANCH_PLOT_RUN_NODES);
     ScanPackScratch scan_pack{};
     if (is_scan) {
       scan_pack.join_indices = scratch_arena_b.allocate_n<uint8_t>(
           std::max<size_t>(scan_join_limit, 1u));
-      scan_pack.seg_arcs = scratch_arena_b.allocate_n<float>(64u);
-      scan_pack.seg_az = scratch_arena_b.allocate_n<int16_t>(64u);
-      scan_pack.seg_turn = scratch_arena_b.allocate_n<uint8_t>(64u);
-      scan_pack.node_lat = scratch_arena_b.allocate_n<int16_t>(64u);
-      scan_pack.mandatory = scratch_arena_b.allocate_n<uint8_t>(64u);
-      scan_pack.p_arr = scratch_arena_b.allocate_n<math::Vector>(64u);
-      scan_pack.birth_arr = scratch_arena_b.allocate_n<uint32_t>(64u);
-      scan_pack.member_end_arr = scratch_arena_b.allocate_n<uint8_t>(64u);
+      scan_pack.seg_arcs =
+          scratch_arena_b.allocate_n<float>(BRANCH_PLOT_RUN_NODES);
+      scan_pack.seg_az =
+          scratch_arena_b.allocate_n<int16_t>(BRANCH_PLOT_RUN_NODES);
+      scan_pack.seg_turn =
+          scratch_arena_b.allocate_n<uint8_t>(BRANCH_PLOT_RUN_NODES);
+      scan_pack.node_lat =
+          scratch_arena_b.allocate_n<int16_t>(BRANCH_PLOT_RUN_NODES);
+      scan_pack.mandatory =
+          scratch_arena_b.allocate_n<uint8_t>(BRANCH_PLOT_RUN_NODES);
+      scan_pack.p_arr =
+          scratch_arena_b.allocate_n<math::Vector>(BRANCH_PLOT_RUN_NODES);
+      scan_pack.birth_arr =
+          scratch_arena_b.allocate_n<uint32_t>(BRANCH_PLOT_RUN_NODES);
+      scan_pack.member_end_arr =
+          scratch_arena_b.allocate_n<uint8_t>(BRANCH_PLOT_RUN_NODES);
     }
 
     for (uint16_t i = 0u; i < final_runs; ++i) {
@@ -2372,7 +2380,7 @@ private:
       dr.energy_u8 = sr.energy_u8;
       dr.gen_and_flags = sr.gen_flags;
 
-      std::memset(hops, 0, 64u);
+      std::memset(hops, 0, BRANCH_PLOT_RUN_NODES);
       encode_run_hops(scratch->node_birth_q8, sr.first_node, sr.node_count,
                       sr.start_q8, dr.owns_first(), hops, dr.time_unit_code);
 
