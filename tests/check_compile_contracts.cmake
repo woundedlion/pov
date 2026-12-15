@@ -89,7 +89,7 @@ elseif(GROUP STREQUAL "hooks")
   check_hooks("effect lacks the departure.s hook" -DHS_HOOK_LERP_NO_BLEND)
   check_hooks("has null easing" -DHS_HOOK_LERP_NULL_EASING)
   check_hooks(PASS -DHS_HOOK_SNAP_NULL_EASING)
-  check_hooks("departure outlasts PRESET_DWELL_FRAMES"
+  check_hooks("departure is not shorter than its dwell"
     -DHS_HOOK_DEPARTURE_OUTLASTS)
   check_hooks("discrete fields require MIDPOINT or SNAP curves"
     -DHS_HOOK_DISCRETE_LERP)

@@ -163,7 +163,8 @@ public:
    * @return Hold duration in frames. */
   static constexpr uint16_t preset_dwell(size_t index) {
     if constexpr (requires { Derived::PRESET_DWELLS; }) {
-      static_assert(Derived::PRESET_DWELLS.size() == preset_count_of());
+      static_assert(Derived::PRESET_DWELLS.size() == preset_count_of(),
+                    "PRESET_DWELLS must hold one dwell per preset");
       return Derived::PRESET_DWELLS[index];
     } else
       return Derived::PRESET_DWELL_FRAMES;
@@ -416,7 +417,7 @@ protected:
                     "preset row is outside its parameter fields");
     static_assert(
         departures_are_supported(),
-        "a preset's departure outlasts PRESET_DWELL_FRAMES, a timed Lerp "
+        "a preset's departure is not shorter than its dwell, a timed Lerp "
         "has null easing, or its "
         "effect lacks the departure's hook (a BLEND_PARAMS binding "
         "or parameter fields for Lerp, a PRESET_OPACITY binding for "
