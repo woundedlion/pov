@@ -471,10 +471,11 @@ template <bool SLICE_4D = false, uint8_t FIXED_SHELL_COUNT = 0> struct Events {
 };
 /**
  * @brief Composites one ray's plane crossings front to back.
- * @details Matches Raycast::shade_events over Events. Only
- * covered crossings enter the distance-ordered layer list; each run within the
- * relative tolerance of its first distance composites as one layer at that
- * distance with the run's largest coverage.
+ * @details Follows Raycast::shade_events merge semantics. Covered crossings
+ * enter the layer list in distance order. Each run within the relative
+ * tolerance of its first distance composites as one layer at that distance
+ * with the run's largest coverage. Plane-step arithmetic differs by float
+ * rounding.
  * @tparam SLICE_4D Uses the 4D-slice metric.
  * @tparam SHELLS Fixed shell count, at most MAX_SHELLS, or zero for the runtime count.
  * @param normal Unit world ray direction.

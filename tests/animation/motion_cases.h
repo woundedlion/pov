@@ -192,7 +192,7 @@ inline void test_motion_set_duration_below_position_rescales() {
   motion.set_duration(20);
   HS_EXPECT_FALSE(motion.done());
 
-  // Reanchoring keeps the first relative step incremental.
+  // The rescaled position keeps the first relative step incremental.
   motion.step(fake_canvas());
   HS_EXPECT_LT(math::angle_between(before, o.orient(PROBE)), 0.5f);
   for (int i = 1; i < 6; ++i)

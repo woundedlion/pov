@@ -217,7 +217,7 @@ struct TilingShowBand {
   float softness;  ///< Fringe width in degrees.
 };
 
-/// Filigree's thin band and a band wider than the narrow index serves.
+/// A thin band and a band wider than the narrow index supports.
 inline constexpr TilingShowBand TILING_SHOW_BANDS[] = {{1.2350903f, 1.2350903f},
                                                        {6.0f, 4.0f}};
 

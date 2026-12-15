@@ -565,7 +565,8 @@ inline void test_chamber_noise_cache_runtime_history() {
  * @param fold Lens fold into the chart's chamber.
  * @param config Noise recipe.
  * @return Worst error over folded sphere directions at interior column times,
- *         or a negative value when a folded direction lies outside the chart. */
+ *         or a negative value when a patch fails to bake or a folded direction
+ *         lies outside the chart. */
 template <typename Chart, typename Fold>
 float chamber_noise_error(Fold fold,
                           const Pullback::Modulation::Config &config) {

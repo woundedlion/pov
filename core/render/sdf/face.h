@@ -180,7 +180,7 @@ struct PreparedFace {
   using HalfPlane =
       FaceScratchBuffer::HalfPlane; /**< Convex edge half-plane record type. */
   static constexpr int SECTOR_MIN_COUNT =
-      10; /**< Minimum vertex count for the sector path. */
+      10; /**< Minimum vertex count for the sector walk and y-walk. */
 
 private:
   math::Vector center;      /**< Normalized face centroid (projection axis). */
@@ -531,7 +531,7 @@ public:
                                    float reject_distance = FLT_MAX) const;
 
   /**
-   * @brief Squared planar distance via the exact per-edge walk.
+   * @brief Squared planar distance via the cached y-walk or per-edge walk.
    * @param px Gnomonic x of the query point.
    * @param py Gnomonic y of the query point.
    * @param inside_out Set true when the query lies inside the polygon; carries

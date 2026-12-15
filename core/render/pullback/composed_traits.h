@@ -256,9 +256,10 @@ template <int W, typename SpecT> struct ComposedTraits {
    * @brief Persistent-arena bytes one effect instance claims.
    * @details init() takes the palette cycler's generated arena, the external
    * ParamDef array, one State, qualified parameter names and, on device, the
-   * full gamut LUT. An authored-palette effect's first draw bakes one palette;
-   * a temporal effect clones one palette bake. The GUI bridge also budgets
-   * all palette fade allocations.
+   * full gamut LUT. An authored-palette effect bakes one palette when it
+   * first selects a non-cycling source. A temporal effect clones one palette
+   * bake on its first draw. The GUI bridge also budgets all palette fade
+   * allocations.
    * @tparam State The runtime's persistent aggregate.
    * @tparam Device Whether to budget device allocations.
    * @return Upper bound on the instance's persistent allocations.

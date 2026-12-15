@@ -1092,7 +1092,7 @@ def fabrication_revision(value):
 def parse_args(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--revision", choices=(ROUTED_REVISION,), type=fabrication_revision, default=ROUTED_REVISION,
-                        help="rev 1.1 only; other revisions have no validated fabrication package")
+                        help="rev 1.1 only; use release.py to validate and package rev 1.2")
     parser.add_argument(
         "--verify", action="store_true",
         help="re-hash the generated fab package against its digest manifest "

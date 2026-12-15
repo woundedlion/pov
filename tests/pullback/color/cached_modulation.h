@@ -621,7 +621,7 @@ inline const char *composition_label(char (&buffer)[N], const char *path,
 
 /** @brief Expects a cached phase tail of hue and optional lift layers to
  * match canonical shading within the modulation bounds, finishing through the
- * RGB hue tables exactly when no lift applies.
+ * RGB hue tables when the tier bakes them and no lift applies.
  * @tparam Provider Palette provider.
  * @tparam LIFT Whether a lightness-lift layer follows the hue layer.
  * @param provider Provider name.
@@ -719,8 +719,8 @@ inline void expect_cached_phase_composition(const char *provider,
 }
 
 /** @brief Expects fused cached endpoints of one layer to match canonical
- * shading within the modulation bounds, keeping RGB hue tables exactly for
- * unlifted carriers.
+ * shading within the modulation bounds, using RGB hue tables when the tier
+ * bakes them and no lift applies.
  * @tparam Provider Palette provider.
  * @param provider Provider name.
  * @param tier Cache tier.

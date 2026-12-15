@@ -324,7 +324,7 @@ A dodecahedral poloidal potential flow folds an equirectangular grid beneath the
 
 ### River Stones
 
-Spherical ripple bursts distort a scrolling hexagonal lattice. The first preset opens the Phantasm show, holding 600 frames before a 480-frame segue, fits 16 hex cells around the longitude wrap, and uses noise to drive its hue. River Stones 2 fits 30 hex cells around the longitude wrap, softens their edges, and rotates hue with the ripple displacement. Noise drives lightness and opacity in both presets.
+Spherical ripple bursts distort a scrolling hexagonal lattice. The first preset holds 600 frames before a 480-frame segue, fits 16 hex cells around the longitude wrap, and uses noise to drive its hue. River Stones 2 fits 30 hex cells around the longitude wrap, softens their edges, and rotates hue with the ripple displacement. Noise drives lightness and opacity in both presets.
 
 **Parameters**: Cell Scale, Cell Shape, Cell Softness, Cell Radius, Singularity Fade, Projection Spin Speed, Projection Wander, Camera Wander, Central Meridian, displace1.Ripple Duration, displace1.Ripple Strength, displace1.Ripple Decay, displace1.Ripple Thickness, displace1.Ripple Center Azimuth, displace1.Ripple Center Polar, displace1.Burst Rate, Planar Warp 1 Speed, Repeat Windings A, Repeat Windings B, Repeat Cells, path-length, Palette Chroma, Palette Mapping, Mapping Frequency, Mapping Phase, Phase Motion, Phase Oscillation Depth, Phase Oscillation Speed, Brightness Bottom, Brightness Top, Opacity at Value 0, Opacity at Value 1, Palette Mode, Palette Type, Palette Harmony, Palette Lightness Curve, Palette Name, Palette Name B, Brightness Envelope, Palette Hue, Palette Spread, Palette Lightness, Palette Lightness Range, Palette Mutation, Gradient Start R, Gradient Start G, Gradient Start B, Gradient Middle R, Gradient Middle G, Gradient Middle B, Gradient End R, Gradient End G, Gradient End B, modulate.Modulation Amount, modulate.Pattern Scale, modulate.Pattern Speed, modulate1.Modulation Amount, modulate1.Pattern Scale, modulate1.Pattern Speed, modulate2.Modulation Amount, modulate2.Pattern Scale, modulate2.Pattern Speed
 
@@ -666,7 +666,7 @@ A spherical forest grows from seeded roots. Branches fork into new generations, 
 
 See the [branching parameter guide](branching.md) for examples of endpoint splits, side forks, fractal detail and stroke width.
 
-**Presets**: Storm, Relay, Tendrils, Cesaro, Meander, Vicsek, Romanesco, Lichtenberg, Mycelium
+**Presets**: Storm
 
 **Parameters**: Growth Mode, Root Layout, Seeds, Depth, Branches, Angle, Skew, Spiral, Span Arc, Fork Scale, Vel Scale, Ang Jitter, Span Jitter, Prune, Mid Mode, Mid Lvls, Fork Depth, Mid Disp, Roughness, Mid Fork, Mid Bias, Leader, Tropism, Speed, Spawn Rate, Max Tips, Fade Curve, Fade Dur, Fork TTL, Noise Type, Steer Mode, Anim Noise, Flow Wind, Noise Freq, Warp, Evolution, Octaves, Lacunar, Gain, Inertia, Color Mode, Palette, Stroke, Width, Taper, Glow
 

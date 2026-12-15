@@ -202,7 +202,7 @@ public:
       .glow_intensity = 1.15f,
   };
 
-  /// Controls for the Relay preset.
+  /// Controls for the Relay test configuration.
   static constexpr Params RELAY_PARAMS{
       .growth_mode = Animation::BranchGrowthMode::RELAY,
       .root_layout = Animation::BranchRootLayout::SINGLE,
@@ -253,7 +253,7 @@ public:
       .glow_intensity = 1.1f,
   };
 
-  /// Controls for the Tendrils preset.
+  /// Controls for the Tendrils test configuration.
   static constexpr Params TENDRILS_PARAMS{
       .growth_mode = Animation::BranchGrowthMode::RELAY,
       .root_layout = Animation::BranchRootLayout::EQUATOR,
@@ -304,7 +304,7 @@ public:
       .glow_intensity = 0.85f,
   };
 
-  /// Controls for the Cesaro preset.
+  /// Controls for the Cesaro test configuration.
   static constexpr Params CESARO_PARAMS{
       .growth_mode = Animation::BranchGrowthMode::BURST,
       .root_layout = Animation::BranchRootLayout::LOOP,
@@ -406,7 +406,7 @@ public:
       .glow_intensity = 0.8f,
   };
 
-  /// Controls for the Vicsek preset.
+  /// Controls for the Vicsek test configuration.
   static constexpr Params VICSEK_PARAMS{
       .growth_mode = Animation::BranchGrowthMode::BURST,
       .root_layout = Animation::BranchRootLayout::SINGLE,
@@ -457,7 +457,7 @@ public:
       .glow_intensity = 0.9f,
   };
 
-  /// Controls for the Romanesco preset.
+  /// Controls for the Romanesco test configuration.
   static constexpr Params ROMANESCO_PARAMS{
       .growth_mode = Animation::BranchGrowthMode::CONTINUOUS,
       .root_layout = Animation::BranchRootLayout::SYMMETRIC,
@@ -508,7 +508,7 @@ public:
       .glow_intensity = 0.75f,
   };
 
-  /// Controls for the Lichtenberg preset.
+  /// Controls for the Lichtenberg test configuration.
   static constexpr Params LICHTENBERG_PARAMS{
       .growth_mode = Animation::BranchGrowthMode::CONTINUOUS,
       .root_layout = Animation::BranchRootLayout::SCATTER,
@@ -559,7 +559,7 @@ public:
       .glow_intensity = 1.05f,
   };
 
-  /// Controls for the Mycelium preset.
+  /// Controls for the Mycelium test configuration.
   static constexpr Params MYCELIUM_PARAMS{
       .growth_mode = Animation::BranchGrowthMode::CONTINUOUS,
       .root_layout = Animation::BranchRootLayout::SCATTER,

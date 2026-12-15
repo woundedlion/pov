@@ -426,7 +426,8 @@ using ::UNIT_OPEN_MAX;
 using ::prepare_hue_rotation_lut;
 using ::sample_hue_rotation_lut;
 
-/// Maximum smooth alpha fade fraction at each end of a gapped palette run.
+/// Symmetric fade fraction at each end of a gapped palette run. All profiles
+/// ramp their fades linearly for gaps below this fraction.
 inline constexpr float MAPPING_GAP_EDGE_FADE = 0.15f;
 
 /** @brief Mapped palette coordinate and gap alpha multiplier for one sample. */

@@ -28,7 +28,7 @@ inline constexpr float T_SNUB_DODECAHEDRON = 0.5f;
 inline constexpr float SNUB_CUBE_TWIST = 0.28f;
 /** Truncated-dodecahedron / truncated-icosidodecahedron (bevel) truncation parameter. */
 inline constexpr float T_TRUNC_ICOS = 1.0f / (2.0f + math::PHI);
-/** Truncated-cube/cuboctahedron truncation parameter. */
+/** Truncated-cube / truncated-cuboctahedron (bevel) truncation parameter. */
 inline constexpr float T_TRUNC_CUBE = 1.0f / (2.0f + math::SQRT_2);
 /** Truncated tetra/octa/icosahedron truncation parameter. */
 inline constexpr float T_TRUNC_THIRD = 1.0f / 3.0f;

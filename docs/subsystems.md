@@ -8,6 +8,7 @@ The engine subsystem reference for the [Holosphere README](https://github.com/wo
   - [The Fragment](#the-fragment)
   - [Shader Signatures](#shader-signatures)
   - [Register Conventions by Rasterizer](#register-conventions-by-rasterizer)
+  - [Fragments in Pullback](#fragments-in-pullback)
   - [Composed pullback metadata](#composed-pullback-metadata)
   - [Polyhedral atlas projection](#polyhedral-atlas-projection)
   - [Space-time rendering](#space-time-rendering)
