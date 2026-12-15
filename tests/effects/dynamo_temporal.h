@@ -33,6 +33,44 @@ struct DynamoTemporalOracle {
     Color4 get(float) const { return Color4(Pixel(65535, 65535, 65535), 1.0f); }
   };
 
+  /** @brief A moving palette wipe crosses the arm cut at the adjacent-column rate. */
+  static void check_wipe_seam() {
+    constexpr int W = 288, H = 144, ROW = H / 2;
+    reset_globals();
+    Dynamo<W, H> effect;
+    effect.init();
+    effect.params.speed = 0;
+    effect.params.trail_length = 1;
+    for (size_t i = 0; i < effect.NUM_NODES; ++i) {
+      effect.nodes[i].x = math::wrap(std::min(int(i), 16) - 8, W);
+      effect.nodes[i].y = ROW;
+    }
+    effect.color_wipe();
+    struct Solid {
+      Pixel pixel;
+      Color4 get(float) const { return Color4(pixel, 0.5f); }
+    };
+    effect.baked_palettes[0].rebake(Solid{Pixel(65535, 0, 0)});
+    effect.baked_palettes[1].rebake(Solid{Pixel(0, 0, 65535)});
+    const auto red_share = [&](int column) {
+      const Pixel p = effect.get_pixel(column, ROW);
+      HS_EXPECT_GT(p.r + p.b, 0);
+      return float(p.r) / float(p.r + p.b);
+    };
+    for (int frame = 0; frame < 10; ++frame) {
+      effect.draw_frame();
+      effect.advance_display();
+    }
+    const float last = red_share(W - 1);
+    const float before = fabsf(last - red_share(W - 2));
+    effect.draw_frame();
+    effect.advance_display();
+    const float first = red_share(0);
+    const float after = fabsf(first - red_share(1));
+    HS_EXPECT_GT(before + after, 0.01f);
+    HS_EXPECT_LT(fabsf(first - last), before + after);
+  }
+
   /** @brief Repeated maximum-speed frames stay inside scratch B and release it.
    * @tparam W,H Display dimensions. */
   template <int W, int H> static void check_frame_pose_scratch() {

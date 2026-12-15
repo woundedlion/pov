@@ -13,6 +13,7 @@
 namespace hs_test::effects_tests {
 
 void run_dynamo_cases() {
+  HS_RUN(DynamoTemporalOracle::check_wipe_seam);
   HS_RUN(run_case, test_dynamo_column_time_oracle);
   HS_RUN(run_case, test_dynamo_column_time_first_frame_and_reset);
   HS_RUN(DynamoWhiteBox::check_gap_reduction_uses_shortest_path);

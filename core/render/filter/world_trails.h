@@ -158,18 +158,25 @@ public:
   template <typename PassFnT>
   void flush_per_copy(const WorldTrailRef &trailFn, float alpha, int copies,
                       PassFnT &&pass) {
+    flush_samples([&](const math::Vector &v, float t, float age) {
+      const Color4 c = trailFn(v, t);
+      if (c.alpha > MIN_TRAIL_ALPHA)
+        for (int copy = 0; copy < copies; ++copy)
+          pass(v, c.color, age, c.alpha * alpha, copy);
+    });
+  }
+
+  /** @brief Visits each unshaded source sample, then ages the trail once.
+   * @tparam PassFnT Sample callback type.
+   * @param pass Receives source direction, fade progress and age in frames. */
+  template <typename PassFnT> void flush_samples(PassFnT &&pass) {
     HS_CHECK(items, "World::Trails::flush: storage missing");
     items.check_storage_alive("World::Trails");
     for (const Item &item : items.live()) {
       const math::Vector v = decode(item);
       const float t = Detail::trail_progress(item.ttl, lifetime);
-      Color4 c = trailFn(v, t);
-
-      if (c.alpha > MIN_TRAIL_ALPHA) {
-        const int age = Detail::trail_age(static_cast<int>(item.ttl), lifetime);
-        for (int copy = 0; copy < copies; ++copy)
-          pass(v, c.color, static_cast<float>(age), c.alpha * alpha, copy);
-      }
+      const int age = Detail::trail_age(static_cast<int>(item.ttl), lifetime);
+      pass(v, t, static_cast<float>(age));
     }
 
     items.age_and_compact();

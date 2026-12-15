@@ -98,13 +98,12 @@ public:
     filters.template get<Filter::World::Trails<TRAIL_CAPACITY>>().set_lifetime(
         hs::clamp(params.trail_length, 1, ceiling));
 
+    wipe_starts = effective_boundaries;
     {
       HS_PROFILE(dy_timeline_step);
       timeline.step(canvas);
     }
 
-    // Collapse finished wipes (FIFO).
-    reap_completed_wipes();
     prepare_wipe_boundaries();
 
     HS_CHECK(palettes.size() == palette_boundaries.size() + 1,
@@ -149,6 +148,8 @@ public:
       else
         flush_timed(canvas);
     }
+    // A completed wipe can still be visible in early columns.
+    reap_completed_wipes();
   }
 
 private:
@@ -248,6 +249,9 @@ private:
     BakedPaletteStorage recycled = std::move(baked_palettes[MAX_PALETTES - 1]);
     for (size_t i = MAX_PALETTES - 1; i > 0; --i)
       baked_palettes[i] = std::move(baked_palettes[i - 1]);
+    for (size_t i = palette_boundaries.size() - 1; i > 0; --i)
+      wipe_starts[i] = wipe_starts[i - 1];
+    wipe_starts[0] = -WIPE_BLEND_WIDTH;
     baked_palettes[0] = std::move(recycled);
     baked_palettes[0].rebake(palettes[0]);
   }
@@ -257,7 +261,7 @@ private:
     float boundary = -WIPE_BLEND_WIDTH;
     for (size_t i = 0; i < palette_boundaries.size(); ++i) {
       boundary = fmaxf(boundary, palette_boundaries[i]);
-      effective_boundaries[i] = boundary;
+      effective_boundaries[i] = fminf(boundary, math::PI_F + WIPE_BLEND_WIDTH);
     }
   }
 
@@ -266,26 +270,29 @@ private:
    * @param v Unit sample direction; the angle between it and PALETTE_NORMAL
    *          selects a palette band.
    * @param t Palette parameter in [0, 1] indexing into the baked LUT.
+   * @param time Column's frame fraction.
    * @return The blended Color4 for the sampled band, with a WIPE_BLEND_WIDTH-wide
    *         crossfade across each boundary.
    */
-  Color4 color(const math::Vector &v, float t) {
+  Color4 color(const math::Vector &v, float t, float time = 1.0f) {
     if (palette_boundaries.size() == 0)
       return baked_palettes[0].get(t);
     const float a =
         math::fast_acos(hs::clamp(math::dot(v, PALETTE_NORMAL), -1.0f, 1.0f));
+    const auto boundary = [&](size_t i) {
+      return hs::lerp(wipe_starts[i], effective_boundaries[i], time);
+    };
     size_t first = 0;
     for (size_t i = palette_boundaries.size(); i > 0; --i)
-      if (a >= effective_boundaries[i - 1] + WIPE_BLEND_WIDTH) {
+      if (a >= boundary(i - 1) + WIPE_BLEND_WIDTH) {
         first = i;
         break;
       }
     Color4 result = baked_palettes[first].get(t);
     for (size_t i = first; i < palette_boundaries.size(); ++i) {
-      const float blend =
-          hs::clamp((a - (effective_boundaries[i] - WIPE_BLEND_WIDTH)) /
-                        (2 * WIPE_BLEND_WIDTH),
-                    0.0f, 1.0f);
+      const float blend = hs::clamp((a - (boundary(i) - WIPE_BLEND_WIDTH)) /
+                                        (2 * WIPE_BLEND_WIDTH),
+                                    0.0f, 1.0f);
       if (blend == 0.0f)
         continue;
       const Color4 next = baked_palettes[i + 1].get(t);
@@ -302,9 +309,10 @@ private:
 
   /** @brief Samples the strand palette and opacity.
    * @param v Strand direction.
+   * @param time Column's frame fraction.
    * @return Strand color. */
-  HS_HOT_INLINE Color4 strand_color(const math::Vector &v) {
-    Color4 result = color(v, 0.0f);
+  HS_HOT_INLINE Color4 strand_color(const math::Vector &v, float time = 1.0f) {
+    Color4 result = color(v, 0.0f, time);
     result.alpha *= STRAND_ALPHA;
     return result;
   }
@@ -388,8 +396,8 @@ private:
     const float sweep = filters.sweep_arc();
     Plot::PointRoute<W, H> point;
     point.prepare(canvas, sweep);
-    auto shader = [this](const math::Vector &v, Fragment &f, float)
-                      HS_HOT_INLINE { f.color = strand_color(v); };
+    auto shader = [this](const math::Vector &v, Fragment &f, float time)
+                      HS_HOT_INLINE { f.color = strand_color(v, time); };
     Plot::GeometryCallback geometry;
     geometry.rigid_lattice = true;
     for (int copy = 0; copy < STRAND_COPIES; ++copy) {
@@ -405,7 +413,7 @@ private:
       point.plot(
           filters.template after<Filter::World::Orient>(), canvas, end,
           [&]() HS_HOT_INLINE { return start; },
-          [&]() HS_HOT_INLINE { return strand_color(v); },
+          [&](float time) HS_HOT_INLINE { return strand_color(v, time); },
           middle - (start + end) * 0.5f);
       trails.record_world_sample(v, age);
     }
@@ -417,24 +425,35 @@ private:
   HS_HOT_FLASH_MEMBER void flush_timed(Canvas &canvas) {
     Plot::PointRoute<W, H> route;
     route.prepare(canvas, filters.sweep_arc());
-    auto trail = [this](const math::Vector &v, float t)
-                     HS_HOT_INLINE { return color(v, t); };
-    filters.template get<Filter::World::Trails<TRAIL_CAPACITY>>()
-        .flush_per_copy(
-            WorldTrailRef(trail), 1.0f, STRAND_COPIES,
-            [&](const math::Vector &source, const Pixel &pixel, float,
-                float alpha, int copy) HS_HOT_INLINE {
-              filters.select_copy(copy);
-              const auto v = math::normalized_or(source, math::Y_AXIS);
-              const auto start = filters.next.world_at(canvas, v, 0.0f);
-              const auto end = filters.next.world_at(canvas, v, 1.0f);
-              const auto middle = filters.next.world_at(canvas, v, 0.5f);
-              route.plot(
-                  filters.template after<Filter::World::Orient>(), canvas, end,
-                  [&]() HS_HOT_INLINE { return start; },
-                  [&]() HS_HOT_INLINE { return Color4(pixel, alpha); },
-                  middle - (start + end) * 0.5f);
-            });
+    const bool wiping = !palette_boundaries.is_empty();
+    filters.template get<Filter::World::Trails<TRAIL_CAPACITY>>().flush_samples(
+        [&](const math::Vector &source, float t, float) HS_HOT_INLINE {
+          Color4 fixed;
+          if (!wiping) {
+            fixed = baked_palettes[0].get(t);
+            if (fixed.alpha <= Filter::TRAIL_EMIT_ALPHA_FLOOR)
+              return;
+          }
+          const auto v = math::normalized_or(source, math::Y_AXIS);
+          for (int copy = 0; copy < STRAND_COPIES; ++copy) {
+            filters.select_copy(copy);
+            const auto start = filters.next.world_at(canvas, v, 0.0f);
+            const auto end = filters.next.world_at(canvas, v, 1.0f);
+            const auto middle = filters.next.world_at(canvas, v, 0.5f);
+            route.plot(
+                filters.template after<Filter::World::Orient>(), canvas, end,
+                [&]() HS_HOT_INLINE { return start; },
+                [&](float time) HS_HOT_INLINE {
+                  if (!wiping)
+                    return fixed;
+                  Color4 sample = color(source, t, time);
+                  if (sample.alpha <= Filter::TRAIL_EMIT_ALPHA_FLOOR)
+                    sample.alpha = 0.0f;
+                  return sample;
+                },
+                middle - (start + end) * 0.5f);
+          }
+        });
   }
 
   /**
@@ -556,7 +575,9 @@ private:
   StaticCircularBuffer<float, MAX_PALETTES - 1>
       palette_boundaries; /**< Wipe boundary angles. */
   std::array<float, MAX_PALETTES - 1>
-      effective_boundaries{}; /**< Monotone wipe boundary positions. */
+      wipe_starts{}; /**< Monotone wipe boundaries at frame start. */
+  std::array<float, MAX_PALETTES - 1>
+      effective_boundaries{}; /**< Monotone wipe boundaries at frame end. */
   /**
    * @brief Baked 256-entry LUTs mirroring palettes[] in logical order.
    * @details A wipe push rotates them to match (rotate_and_rebake_front); a
