@@ -30,6 +30,8 @@ The pairing registry and run logs are under
 across branch changes. Each Daydream destination belongs to one pair. The
 primary Daydream checkout is excluded. Native tests can run from an unpaired
 Holosphere worktree, or with the controller's `test -NativeOnly` option.
+After removing either worktree, run `pair` again with the replacement.
+Pairing releases missing worktrees and preserves the slot logs.
 
 ## Commands
 

@@ -114,7 +114,20 @@ function Confirm-Inputs($Record) {
 function Get-Pair($Hs, $Dd) {
     $lock = Open-Lock (Join-Path $state 'registry.lock')
     try {
-        $pairs = @(foreach ($entry in (Read-Json $registry)) { $entry })
+        $changed = $false
+        $pairs = @(foreach ($entry in (Read-Json $registry)) {
+            if ($Dd) {
+                if (!(Test-Path -LiteralPath $entry.holosphere.root)) {
+                    $changed = $true
+                    continue
+                }
+                if ($entry.daydream -and !(Test-Path -LiteralPath $entry.daydream.root)) {
+                    $entry.daydream = $null
+                    $changed = $true
+                }
+            }
+            $entry
+        })
         $pair = $pairs | Where-Object { Same-Tree $_.holosphere $Hs } | Select-Object -First 1
         if ($Dd) {
             if ($Dd.gitDir -ieq $Dd.common) { throw 'Pair a dedicated linked Daydream worktree, not its primary checkout.' }
@@ -132,11 +145,12 @@ function Get-Pair($Hs, $Dd) {
             } while ($slot -in $pairs.slot)
             $pair = [pscustomobject]@{ slot = $slot; holosphere = $Hs; daydream = $Dd }
             $pairs += $pair
-            Write-Json $registry @($pairs)
+            $changed = $true
         } elseif ($Dd -and !$pair.daydream) {
             $pair.daydream = $Dd
-            Write-Json $registry @($pairs)
+            $changed = $true
         }
+        if ($changed) { Write-Json $registry $pairs }
         $pair
     } finally { $lock.Dispose() }
 }
