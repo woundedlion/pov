@@ -1344,7 +1344,7 @@ inline void test_shader_chain_spherical_truchet_policy() {
     params.density = 1.0f;
     params.symmetry =
         static_cast<uint8_t>(Pattern::SphereTruchetSymmetry::RANDOM);
-    params.line_softness = 0.04f;
+    params.line_softness = 0.04f / params.line_thickness;
     const float edge = tanf(0.125f * math::PI_F * 0.5f);
     const PB::SphereSample taps[] = {
         {math::Vector(1.0f, edge, 0.0f).normalized(), 0.0f},

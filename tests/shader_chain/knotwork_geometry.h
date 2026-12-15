@@ -103,7 +103,7 @@ inline void test_spherical_truchet_region_seams() {
   using Pattern::SphereTruchet;
   SphereTruchet::Params params;
   params.output = static_cast<uint8_t>(Pattern::SphereTruchetOutput::REGIONS);
-  params.line_softness = 0.09f;
+  params.line_softness = 0.9f;
 
   for (uint8_t solid = 0; solid < std::size(Pattern::QUAD_GRID_SOLID_IDS);
        ++solid) {
@@ -160,7 +160,7 @@ inline void test_spherical_truchet_region_seams() {
   params.solid = 0;
   params.weave = 1.0f;
   params.density = 4.0f;
-  params.line_softness = 0.20f;
+  params.line_softness = 0.5f;
   const auto point = Pattern::SphereDirection::from(
       math::cube_face_point(0, tanf((0.15f - 0.5f) * math::PI_F * 0.5f),
                             tanf((0.18f - 0.5f) * math::PI_F * 0.5f))
@@ -171,9 +171,9 @@ inline void test_spherical_truchet_region_seams() {
   params.line_thickness = 0.35f;
   const float thick =
       SphereTruchet::sample(point, SphereTruchet::prepare(params)).value;
-  HS_EXPECT_EQ(thin, thick);
-  HS_EXPECT_GT(thin, 0.0f);
-  HS_EXPECT_LT(thin, 1.0f);
+  HS_EXPECT_TRUE(thin == 0.0f || thin == 1.0f);
+  HS_EXPECT_GT(thick, 0.0f);
+  HS_EXPECT_LT(thick, 1.0f);
 }
 
 /** @brief Consecutive isolated knotwork crossings alternate their top strand. */
