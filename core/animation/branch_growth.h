@@ -2891,6 +2891,31 @@ private:
          .initial_ang_vel = leaf.ang_vel * 0.35f});
   }
 
+  HS_HOT_INLINE void init_tip(BranchTip &tip, const ChainLaunch &launch,
+                              uint16_t slot, const math::Vector &pos,
+                              const math::Vector &heading,
+                              uint32_t path_time_q8) {
+    tip.pos = pos;
+    tip.heading = heading;
+    tip.ang_vel = launch.initial_ang_vel;
+    tip.energy = launch.energy;
+    tip.target_split_arc = launch.target_arc;
+    tip.base_split_arc = launch.base_arc;
+    tip.speed_scale = launch.speed_scale;
+    tip.root_hue = launch.root_hue;
+    tip.node_seed = launch.node_seed;
+    tip.path_time_q8 = path_time_q8;
+    tip.block_slot = slot;
+    tip.relay_gen = launch.relay_gen;
+    tip.generation = launch.generation;
+    tip.fork_order = launch.fork_order;
+    tip.flags = static_cast<uint8_t>(
+        BranchTip::FLAG_ACTIVE | BranchTip::FLAG_GROWING |
+        (launch.can_apical_split ? BranchTip::FLAG_CAN_APICAL_SPLIT : 0u) |
+        (launch.is_relay_leader ? BranchTip::FLAG_IS_RELAY_LEADER : 0u));
+    ++growing_chain_count;
+  }
+
   HS_FLASH_MEMBER uint16_t launch_chain(const math::Vector &p,
                                         const math::Vector &h,
                                         const ChainLaunch &launch) {
@@ -2934,27 +2959,8 @@ private:
       attach_scan_joined_block(launch.parent, slot, launch.parent_join_keep);
 
       BranchTip &tip = tips[tip_idx];
-      tip.pos = end_pos;
-      tip.heading = end_heading;
-      tip.ang_vel = launch.initial_ang_vel;
-      tip.energy = launch.energy;
-      tip.target_split_arc = launch.target_arc;
-      tip.base_split_arc = launch.base_arc;
-      tip.speed_scale = launch.speed_scale;
-      tip.root_hue = launch.root_hue;
-      tip.node_seed = launch.node_seed;
-      tip.path_time_q8 = end_q8;
-      tip.block_slot = slot;
-      tip.reserved_nodes = 0u;
-      tip.relay_gen = launch.relay_gen;
+      init_tip(tip, launch, slot, end_pos, end_heading, end_q8);
       tip.run_index = main_last_run;
-      tip.generation = launch.generation;
-      tip.fork_order = launch.fork_order;
-      tip.flags = static_cast<uint8_t>(
-          BranchTip::FLAG_ACTIVE | BranchTip::FLAG_GROWING |
-          (launch.can_apical_split ? BranchTip::FLAG_CAN_APICAL_SPLIT : 0u) |
-          (launch.is_relay_leader ? BranchTip::FLAG_IS_RELAY_LEADER : 0u));
-      ++growing_chain_count;
 
       push_event({end_q8, serial, tip_idx,
                   static_cast<uint8_t>(BranchEventKind::CHAIN_END), 0u});
@@ -2987,31 +2993,10 @@ private:
     attach_scan_joined_block(launch.parent, slot, launch.parent_join_keep);
 
     BranchTip &tip = tips[tip_idx];
-    tip.pos = p;
-    tip.heading = h;
-    tip.ang_vel = launch.initial_ang_vel;
-    tip.energy = launch.energy;
-    tip.arc_since_split = 0.0f;
-    tip.target_split_arc = launch.target_arc;
-    tip.base_split_arc = launch.base_arc;
-    tip.speed_scale = launch.speed_scale;
-    tip.root_hue = launch.root_hue;
-    tip.node_seed = launch.node_seed;
-    tip.path_time_q8 = launch.start_q8;
-    tip.block_slot = slot;
+    init_tip(tip, launch, slot, p, h, launch.start_q8);
     tip.reserved_nodes = static_cast<uint16_t>(total_nodes - 1u);
-    tip.hop_count = 0u;
-    tip.relay_gen = launch.relay_gen;
-    tip.run_index = 0u;
-    tip.generation = launch.generation;
-    tip.fork_order = launch.fork_order;
     tip.scan_member_start = 0u;
     tip.run_cap = run_cap;
-    tip.flags = static_cast<uint8_t>(
-        BranchTip::FLAG_ACTIVE | BranchTip::FLAG_GROWING |
-        (launch.can_apical_split ? BranchTip::FLAG_CAN_APICAL_SPLIT : 0u) |
-        (launch.is_relay_leader ? BranchTip::FLAG_IS_RELAY_LEADER : 0u));
-    ++growing_chain_count;
     return tip_idx;
   }
 
