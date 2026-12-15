@@ -389,6 +389,47 @@ inline bool arm_field_op_chain(In::ChainProgram &program, const char *op_id,
                    In::Op::GeneratedPaletteParams>(program, chain, frames, set);
 }
 
+/** @brief A cut layer contributes neither color nor crossing shadow. */
+inline void test_shader_chain_cutout_underlay() {
+  using Op = In::Op::CoverageValueCutout;
+  Op::Params params;
+  params.cutout_threshold = 0.5f;
+  params.cutout_softness = 0.0f;
+  PB::Color::GeneratedPaletteState palette{};
+  palette.mapping = PB::Color::PaletteMappingWeights::single(
+      PB::Color::PaletteMapping::LINEAR);
+  palette.palette = shared_resources().context().palettes[0];
+  palette.mapping_frequency = 1;
+  for (int cut = 0; cut < 3; ++cut) {
+    PB::LayeredFieldSample sample{cut == 0 ? .2f : .65f, .6f, math::X_AXIS,
+                                  .25f};
+    sample.set_underlay(cut == 1 ? .1f : .8f, .8f, .4f);
+    sample.set_underlay2(cut == 2 ? .3f : .95f, .9f, .3f, .7f);
+    sample.set_top_z_blend(.2f);
+    auto expected = sample;
+    if (cut == 0) {
+      expected.coverage = 0;
+      expected.under_transmission_q16 = expected.under2_trans0_q16 = 65535u;
+      expected.top_z_blend_q16 = 65535u;
+    } else if (cut == 1) {
+      expected.under_coverage_q16 = 0;
+      expected.under2_trans1_q16 = 65535u;
+    } else {
+      expected.under2_coverage_q16 = 0;
+    }
+    for (float opacity : {1.0f, .55f}) {
+      palette.opacity_low = palette.opacity_high = opacity;
+      const auto actual = Op::run(sample, {}, params, {});
+      const auto got =
+          PB::Color::apply_generated_palette(actual, palette).color;
+      const auto want =
+          PB::Color::apply_generated_palette(expected, palette).color;
+      HS_EXPECT_EQ(got.color, want.color);
+      HS_EXPECT_NEAR(got.alpha, want.alpha, 1e-6f);
+    }
+  }
+}
+
 /** @brief Probability coverage gates both layers with a single draw. */
 inline void test_shader_chain_probability_underlay() {
   using Op = In::Op::CoverageProbability;

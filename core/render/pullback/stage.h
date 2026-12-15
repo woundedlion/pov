@@ -179,6 +179,46 @@ __attribute__((always_inline)) inline FieldT coverage(const FieldT &input,
   return output;
 }
 
+/** @brief Scales each layer's coverage and cast shadow by its own value.
+ * @tparam FieldT Field carrier.
+ * @tparam Factor Value-dependent coverage policy.
+ * @param input Field sample.
+ * @param factor Maps a layer value to a factor in [0, 1].
+ * @return Sample with attenuated layers. */
+template <typename FieldT, typename Factor>
+HS_HOT_INLINE inline FieldT value_coverage(const FieldT &input,
+                                           Factor &&factor) {
+  const auto checked = [&](float value) HS_HOT_INLINE {
+    const float scale = factor(value);
+    HS_AUDIT_CHECK(scale >= 0.0f && scale <= 1.0f,
+                   "field coverage factor must remain in [0, 1]");
+    return scale;
+  };
+  const float top = checked(input.value);
+  FieldT output = input;
+  output.coverage *= top;
+  if constexpr (std::is_same_v<FieldT, LayeredFieldSample>) {
+    if (__builtin_expect(input.has_underlay(), 0)) {
+      const auto transmission = [](float raw, float scale) {
+        return frac_to_q16(1.0f - (1.0f - raw) * scale);
+      };
+      if (input.coverage > 0.0f && output.coverage == 0.0f)
+        output.top_z_blend_q16 = 65535u;
+      const float middle = checked(input.under_value());
+      output.under_coverage_q16 = frac_to_q16(input.under_coverage() * middle);
+      output.under_transmission_q16 =
+          transmission(input.under_transmission(), top);
+      if (input.has_underlay2()) {
+        output.under2_coverage_q16 = frac_to_q16(input.under2_coverage() *
+                                                 checked(input.under2_value()));
+        output.under2_trans0_q16 = transmission(input.under2_trans0(), top);
+        output.under2_trans1_q16 = transmission(input.under2_trans1(), middle);
+      }
+    }
+  }
+  return output;
+}
+
 } // namespace Kernel
 
 namespace Detail {
@@ -1076,13 +1116,13 @@ struct ApplyCoverage
                                    typename Binding::FrameState> &prepared) {
     using Instrumentation = typename Binding::Instrumentation;
     const auto start = Instrumentation::mark();
-    float factor;
-    if constexpr (Detail::PolicyPrepares<CoveragePolicyT,
-                                         typename Binding::FrameState>)
-      factor = CoveragePolicyT::apply(input.value, frame, prepared);
-    else
-      factor = CoveragePolicyT::apply(input.value, frame);
-    const FieldT output = Kernel::coverage(input, factor);
+    const FieldT output = Kernel::value_coverage(input, [&](float value) {
+      if constexpr (Detail::PolicyPrepares<CoveragePolicyT,
+                                           typename Binding::FrameState>)
+        return CoveragePolicyT::apply(value, frame, prepared);
+      else
+        return CoveragePolicyT::apply(value, frame);
+    });
     Instrumentation::template span<ProfileEvent::MATERIAL>(start);
     return output;
   }

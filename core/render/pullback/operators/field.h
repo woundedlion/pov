@@ -144,9 +144,10 @@ struct CoverageValueCutout : FieldEndoModel<ValueCutoutChainParams> {
   static LayeredFieldSample run(const LayeredFieldSample &input,
                                 const FrameContext &, const Params &params,
                                 const Prepared &) {
-    return Kernel::coverage(
-        input, ValueCoverage::value_cutout(input.value, params.cutout_threshold,
-                                           params.cutout_softness));
+    return Kernel::value_coverage(input, [&](float value) {
+      return ValueCoverage::value_cutout(value, params.cutout_threshold,
+                                         params.cutout_softness);
+    });
   }
 };
 
