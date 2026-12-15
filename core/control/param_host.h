@@ -299,8 +299,9 @@ protected:
   bool anims_paused = false;
 
   /**
-   * @brief Flag a registered param as engine-written telemetry (read-only).
-   * @details The GUI shows its value but disables editing.
+   * @brief Sets the read-only flag for a registered parameter.
+   * @details Engine-written telemetry and controls inactive in the current
+   * configuration are read-only.
    * @param name Registered parameter name.
    * @param readonly New read-only flag.
    */

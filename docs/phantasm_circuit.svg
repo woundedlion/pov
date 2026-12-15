@@ -27,8 +27,8 @@
 <text x="202.0" y="624" font-size="10" text-anchor="start" fill="#667" font-weight="normal" font-family="Segoe UI, Arial, sans-serif" font-style="normal">Data/sync stay ON-rotor.</text>
 <line x1="154.0" y1="320" x2="154.0" y2="470" stroke="#d11" stroke-width="3"/>
 <line x1="154.0" y1="470" x2="150.0" y2="510" stroke="#d11" stroke-width="3"/>
-<line x1="226.0" y1="320" x2="226.0" y2="486" stroke="#111" stroke-width="3"/>
-<line x1="226.0" y1="486" x2="166.0" y2="510" stroke="#111" stroke-width="3"/>
+<path d="M226 440 V474 L207 493" stroke="#fbfcff" stroke-width="7" fill="none"/>
+<path d="M226 320 V474 L207 493" stroke="#111" stroke-width="3" fill="none"/>
 <circle cx="190.0" cy="710" r="40" fill="#fff" stroke="#2b3a55" stroke-width="2"/>
 <text x="190.0" y="716" font-size="24" text-anchor="middle" fill="#2b3a55" font-weight="bold" font-family="Segoe UI, Arial, sans-serif" font-style="normal">M</text>
 <text x="190.0" y="656" font-size="13" text-anchor="middle" fill="#111" font-weight="bold" font-family="Segoe UI, Arial, sans-serif" font-style="normal">SPINDLE MOTOR</text>
@@ -37,11 +37,11 @@
 <text x="190.0" y="798" font-size="10" text-anchor="middle" fill="#667" font-weight="normal" font-family="Segoe UI, Arial, sans-serif" font-style="normal">to logic (§2 of phantasm_frame_sync_spec.md)</text>
 <line x1="190.0" y1="670" x2="190.0" y2="534" stroke="#aab" stroke-width="2" stroke-dasharray="4 4"/>
 <text x="198.0" y="553" font-size="9" text-anchor="start" fill="#99a" font-weight="normal" font-family="Segoe UI, Arial, sans-serif" font-style="normal">shaft</text>
-<rect x="380" y="150" width="1410" height="760" fill="none" stroke="#bcd" stroke-width="1.5" rx="10"/>
+<rect x="380" y="150" width="1410" height="822" fill="none" stroke="#bcd" stroke-width="1.5" rx="10"/>
 <text x="396" y="172" font-size="13" text-anchor="start" fill="#456" font-weight="bold" font-family="Segoe UI, Arial, sans-serif" font-style="normal">ROTATING ASSEMBLY (all 4 boards + strips co-rotate on the arm)</text>
-<line x1="400" y1="230" x2="1770" y2="230" stroke="#d11" stroke-width="4"/>
+<line x1="390" y1="230" x2="1770" y2="230" stroke="#d11" stroke-width="4"/>
 <line x1="400" y1="252" x2="1770" y2="252" stroke="#111" stroke-width="4"/>
-<line x1="400" y1="274" x2="1770" y2="274" stroke="#0a8a3a" stroke-width="3"/>
+<line x1="412" y1="274" x2="1770" y2="274" stroke="#0a8a3a" stroke-width="3"/>
 <text x="1770" y="222" font-size="12" text-anchor="end" fill="#d11" font-weight="bold" font-family="Segoe UI, Arial, sans-serif" font-style="normal">+5 V rail (heavy → strips)</text>
 <text x="1770" y="244" font-size="12" text-anchor="end" fill="#111" font-weight="bold" font-family="Segoe UI, Arial, sans-serif" font-style="normal">GND rail (LED return + logic)</text>
 <text x="1770" y="266" font-size="12" text-anchor="end" fill="#0a8a3a" font-weight="bold" font-family="Segoe UI, Arial, sans-serif" font-style="normal">SYNC 1-wire bus  ·  buffered 5 V push-pull</text>
@@ -54,11 +54,9 @@
 <line x1="406.5" y1="322" x2="417.5" y2="322" stroke="#111" stroke-width="2"/>
 <line x1="409.5" y1="326" x2="414.5" y2="326" stroke="#111" stroke-width="2"/>
 <text x="428" y="311" font-size="8.5" text-anchor="start" fill="#667" font-weight="normal" font-family="Segoe UI, Arial, sans-serif" font-style="normal">bus idle pull-down</text>
-<line x1="230.0" y1="510" x2="400" y2="510" stroke="#d11" stroke-width="3"/>
-<line x1="400" y1="510" x2="400" y2="230" stroke="#d11" stroke-width="3"/>
-<line x1="214.0" y1="510.1" x2="214.0" y2="590" stroke="#fff" stroke-width="0"/>
-<line x1="214.0" y1="510" x2="418" y2="510" stroke="#111" stroke-width="3"/>
-<line x1="418" y1="510" x2="418" y2="252" stroke="#111" stroke-width="3"/>
+<path d="M230 510 H390 V230" stroke="#d11" stroke-width="3" fill="none"/>
+<path d="M215 527 H250" stroke="#fbfcff" stroke-width="7" fill="none"/>
+<path d="M207 527 H400 V252" stroke="#111" stroke-width="3" fill="none"/>
 <rect x="471.25" y="330" width="200" height="200" fill="#fff" stroke="#7a1320" stroke-width="3" rx="6"/>
 <rect x="471.25" y="330" width="200" height="30" fill="#7a1320" stroke="#7a1320" stroke-width="3" rx="6"/>
 <rect x="471.25" y="330" width="200" height="30" fill="#7a1320" rx="6"/>
@@ -613,7 +611,7 @@
 <line x1="1658.75" y1="832" x2="1700.75" y2="832" stroke="#111" stroke-width="2"/>
 <text x="1598.75" y="952" font-size="8.5" text-anchor="middle" fill="#667" font-weight="normal" font-family="Segoe UI, Arial, sans-serif" font-style="normal">y_base=143, y_step=−1  (S-pole→junction, reversed)</text>
 <text x="1598.75" y="966" font-size="8" text-anchor="middle" fill="#9aa" font-weight="normal" font-family="Segoe UI, Arial, sans-serif" font-style="normal">+ 0.1µF decoupling at each Teensy VIN</text>
-<rect x="40" y="980" width="1740" height="250" fill="#f7f9fc" stroke="#ccd" stroke-width="1.5" rx="10"/>
+<rect x="40" y="980" width="1740" height="266" fill="#f7f9fc" stroke="#ccd" stroke-width="1.5" rx="10"/>
 <text x="60" y="1008" font-size="14" text-anchor="start" fill="#2b3a55" font-weight="bold" font-family="Segoe UI, Arial, sans-serif" font-style="normal">NETS</text>
 <line x1="60" y1="1028" x2="100" y2="1028" stroke="#d11" stroke-width="4"/>
 <text x="110" y="1032" font-size="11.5" text-anchor="start" fill="#223" font-weight="normal" font-family="Segoe UI, Arial, sans-serif" font-style="normal">+5 V — HEAVY run: PSU → slip ring → busbar → each strip 5V (injection);  LIGHT tap → each card VIN</text>

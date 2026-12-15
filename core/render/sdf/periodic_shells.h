@@ -844,7 +844,7 @@ __attribute__((always_inline)) inline ShellSample trace_periodic_shells_march(
     for_each_shell_neighbor<WIDE>(position, offset, spread, farthest,
                                   candidate);
     sort_shell_layers(storage, count);
-    // Later layers contribute no nearer than HORIZON.
+    // Later layers contribute no nearer than `horizon`.
     const float horizon = WIDE && (truncated || step + 1 < layer_limit)
                               ? (tau + (1 - widest) * step_value) * cell
                               : INFINITY;

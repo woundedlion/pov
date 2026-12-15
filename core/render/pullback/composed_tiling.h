@@ -22,7 +22,7 @@ namespace Source {
 /** @brief Block bytes of each registry solid's larger edge-only geometry.
  * @details Host results of SphereTilingGeometry::build with Content::EDGES,
  * the larger of the Indices::NARROW and Indices::COARSE builds, in flattened
- * registry order; a test rebuilds every entry. */
+ * registry order. */
 inline constexpr std::array<uint32_t, Solids::NUM_ENTRIES>
     SPHERE_TILING_EDGE_BYTES = {
         11260,  11956,  11404,  15436,  13516,  14884,  13444,  17668,

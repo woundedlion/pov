@@ -611,7 +611,8 @@ struct BranchForest {
           if (gb.y_max < clip_y_lo || gb.y_min > clip_y_hi) {
             bool joined_reaches = false;
             if (grp.joined_cap > 0u) {
-              // Joined children can extend by up to ~0.4 rad + child thickness.
+              // A joined child can reach one simplified member plus its glow
+              // past the group.
               const float reach_pad =
                   Animation::BRANCH_SCAN_SIMPLIFY_MAX_ARC + gen_glow;
               const SDF::Bounds jgb = SDF::phi_bounds_to_rows<H>(

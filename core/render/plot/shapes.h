@@ -224,7 +224,7 @@ struct Line {
 };
 
 /**
- * @brief Multiline primitive (Polyline).
+ * @brief Open or closed geodesic path through a container of vertices.
  * Registers:
  *  v0: Path Progress (0.0 -> 1.0)
  *  v1: Cumulative Arc Length (radians) — geodesic chord-polygon length

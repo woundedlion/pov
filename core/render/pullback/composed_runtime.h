@@ -73,9 +73,10 @@ add_composed_walk(Timeline &timeline, math::Orientation<> &orientation,
  * @details Parameter and runtime storage derive from the Spec's pipeline
  * providers. Required `Derived` members: `EFFECT_ID`, `PRESET_IDS` (preset
  * identities by preset number), `PARAMETER_SCHEMA_VERSION` (changes with the
- * Params layout) and `PRESET_DWELL_FRAMES`. Presets resolve through
- * the `PRESET_ROW` hook with `PRESET_IDS`, then `PRESETS`; only single-preset
- * effects may fall back to startup params. Optional hook bindings:
+ * Params layout) and either `PRESET_DWELL_FRAMES` or `PRESET_DWELLS`.
+ * Presets resolve through the `PRESET_ROW` hook with `PRESET_IDS`, then
+ * `PRESETS`. Only single-preset effects may fall back to startup params.
+ * Optional hook bindings:
  * `INITIAL_PARAMS` and `AFTER_COMPOSED_INIT`. Optional members:
  * `CAMERA_SPIN_RATE`, and `WARP_NOISE_SEED` /
  * `SOURCE_NOISE_SEED` / `SURFACE_NOISE_SEED` shadows. A shade() shadow supplies

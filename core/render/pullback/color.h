@@ -102,6 +102,7 @@ template <typename State> struct GeneratedPalette : ApproximationDefaults {
                                     FUSED_TEMPORAL_COLOR>; ///< Sampling core.
   using Prepared = typename Core::Prepared;                ///< Endpoint state.
   /** @brief Binds ordered modulation endpoints against this column's palette.
+   * @tparam Layout Per-stage source and color layout.
    * @tparam FrameState Column frame type.
    * @tparam Layers Prepared canonical modulation layer types.
    * @param frame Column frame referencing current and optional retained resources.
@@ -162,13 +163,13 @@ template <typename State> struct GeneratedPalette : ApproximationDefaults {
             ...);
   }
   /** @brief Binds phase layers, sampling unready layers at the column phase.
+   * @tparam Column Bound column variant whose index 1 holds the evaluator.
    * @tparam Policies Canonical layer policies in authored order.
    * @param base Prepared palette endpoints.
    * @param fraction Current column weight.
    * @param cached Whether the palette cache supplies the column base.
    * @param layers Prepared phase states.
-   * @return Column holding an evaluator borrowing the supplied layer states.
-   * @tparam Column Bound column variant whose index 1 holds the evaluator. */
+   * @return Column holding an evaluator borrowing the supplied layer states. */
   template <typename Column, typename... Policies>
   HS_LATE_FLASH_MEMBER static Column
   bind_column_phase_stack(const Prepared &base, float fraction, bool cached,

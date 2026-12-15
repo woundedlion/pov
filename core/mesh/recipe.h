@@ -58,7 +58,8 @@ inline constexpr bool op_morphs(Op op) {
  *   recipe to the caller's whole-generate fallback.
  * @details A sub-T_EPS TRUNCATE arrival births at min(T_EPS, arrival *
  * TRUNCATE_BIRTH_FRAC); an arrival above 0.5 is a far-side leg that sweeps
- * through the ambo pinch on the constant-topology truncate branch. SNUB admits [T_EPS, 1);
+ * through the ambo pinch on the constant-topology truncate branch.
+ * SNUB admits [T_EPS, 1) and CHAMFER admits [T_EPS, CHAMFER_T_MAX].
  * HANKIN requires a positive parameter. RELAX requires zero for a bake or a
  * live count in [1, 2^31). Other ops follow op_morphs(). apply_step validates the
  * replay parameters separately.

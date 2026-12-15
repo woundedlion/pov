@@ -862,7 +862,7 @@ private:
       --cur;
     }
 
-    // Walk backward across only the 1-2 runs overlapping [lo .. cur].
+    // Walk backward across the runs overlapping [lo .. cur].
     int j = static_cast<int>(slice.run_count) - 1;
     while (j >= 0 && slice.run_prefix[j] > cur)
       --j;

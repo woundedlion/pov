@@ -894,9 +894,10 @@ concept SDFShape = requires {
  * @brief Whether a shape's winning leaf may be solid at one sample and a stroke
  *        at another.
  * @tparam T Shape type.
- * @details True for a combinator over children of differing solidity, or over
- * such a child. Its is_solid is false and the rasterizer resolves the AA path
- * per sample through distance_solidity.
+ * @details True for a `Union`, `SmoothUnion` or `Intersection` whose children
+ * differ in solidity or include a mixed child. `Subtract` follows its minuend
+ * and `AngularRepeat` its child. A mixed shape has `is_solid` false and the
+ * rasterizer resolves the AA path per sample through `distance_solidity`.
  */
 template <typename T>
 inline constexpr bool mixed_solidity = [] {

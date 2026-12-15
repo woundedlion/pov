@@ -5,7 +5,7 @@
 #pragma once
 
 /** @file
- * @brief Pixel::Feedback style binding and plot passthrough.
+ * @brief Pixel::Feedback binding, plotting, warp-cache lifecycle and storage.
  */
 
 #include "tests/filter/context.h"
@@ -68,6 +68,10 @@ inline void test_feedback_plot_is_passthrough() {
   HS_EXPECT_NEAR(kage, 1.5f, 1e-6f);
   HS_EXPECT_NEAR(ka, 0.75f, 1e-6f);
 }
+
+// ============================================================================
+// Warp-cache lifecycle and persistent storage
+// ============================================================================
 
 /**
  * @brief Verifies FeedbackWarpCache stores the key and marks itself valid

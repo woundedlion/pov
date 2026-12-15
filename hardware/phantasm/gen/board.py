@@ -387,7 +387,6 @@ def power_block(ctx):
     to_power(QREV, "1", GND)
 
     # --- +5V_LOGIC rail (post-bead) and its drops: C_IN, R_LF/C_LF damper ---
-    # The GND rail is drawn below, after the drops that fix its span.
     LOG_L, LOG_R = 76.2, 119.38
     GND_L, GND_R = 88.9, 119.38
     LOG_SPAN, GND_SPAN = (LOG_L, LOG_R), (GND_L, GND_R)

@@ -39,8 +39,10 @@ struct SphereTruchetParams {
   constexpr bool operator==(const SphereTruchetParams &) const = default;
 
   float density = 4.0f; ///< Rounded cell count along each quad face edge.
-  float weave = 0.5f;   ///< Fraction of tiles using over/under crossings.
-  float seed = 0.0f;    ///< Rounded seed for deterministic tile orientation.
+  /// Crossing threshold from none (0) to all (1).
+  /// Expected tile fraction in RANDOM, maximum orbit rank in SYMMETRIC.
+  float weave = 0.5f;
+  float seed = 0.0f; ///< Rounded seed for deterministic tile orientation.
   float line_thickness = 0.10f; ///< Ribbon half-width in cell units.
   float line_softness = 0.3f;   ///< Fade fraction of the half-width.
   float border = 0.0f;          ///< Trim width in ribbon radii.
@@ -67,7 +69,9 @@ struct SphereTruchet {
   struct Prepared {
     const QuadSolidTable *table = nullptr; ///< Cached solid table, null = cube.
     int cells_per_face = 4; ///< Integer subdivisions per quad face edge.
-    float weave = 0.5f;     ///< Crossing-tile probability in [0, 1].
+    /// Crossing threshold from none (0) to all (1).
+    /// Expected tile fraction in RANDOM, maximum orbit rank in SYMMETRIC.
+    float weave = 0.5f;
     uint32_t seed = 0;      ///< Orientation hash stream.
     float inner = 0.07f;    ///< Distance where inward fade starts.
     float outer = 0.10f;    ///< Ribbon half-width where coverage hits zero.

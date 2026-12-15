@@ -428,8 +428,7 @@ HS_HOT_FLASH_MEMBER void scan_copy(const SweptMesh &d,
 }
 
 /**
- * @brief Scans a face reaching past the half-arm reach of a seam face, once
- *        per arm it reaches, each copy at that arm's times.
+ * @brief Scans one arm's copy of a cross face at that arm's vertex times.
  * @param d Deformation scan.
  * @param tables Scan tables.
  * @param face Face index.

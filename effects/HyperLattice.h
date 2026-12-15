@@ -70,7 +70,8 @@ struct Params {
   float wire_radius = 0.055f;
   /// Cubic wire edge softness in lattice cells; positive.
   float softness = 0.012f;
-  /// Near fade-in span; positive.
+  /// Positive fade-in span in multiples of cell_size * (1 + sphere_radius)
+  /// for `CUBIC_WIRE`, in world units otherwise.
   float near_fade = 0.5f;
   /// Ray length beyond which crossings are cut.
   float far_distance = 7.0f;

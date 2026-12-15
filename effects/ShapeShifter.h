@@ -57,10 +57,11 @@ struct ShapeShifterParams {
  * @brief Draws phase-modulated concentric shapes across the sphere.
  * @tparam W Canvas width in pixels.
  * @tparam H Canvas height in pixels.
- * @details The default P1 renders a continuous radial surface. Other presets
- * draw concentric Plot primitives using the selected Spacing law and sample a
- * selectable waveform at successive radii, producing an animated radial twist. Presets
- * cycle through a Segue::Preset::Fade choreography: the whole effect fades
+ * @details A planar star with seven drawn tips, a sine sweep, screen-balanced
+ * spacing and the maximum contour count (preset 0) renders as a continuous
+ * radial surface. Other settings draw concentric Plot primitives and sample
+ * the waveform at successive radii to animate the twist. Presets cycle through
+ * a Segue::Preset::Fade choreography: the whole effect fades
  * through zero opacity and the parameters snap inside the dark frame.
  */
 template <int W, int H>
@@ -415,7 +416,8 @@ private:
   }
 
   /**
-   * @brief Draws the default P1 surface or the selected midpoint-sampled contours.
+   * @brief Draws the continuous star surface when `surface_params()` accepts
+   *        the parameters, otherwise the midpoint-sampled contours.
    * @param canvas Target canvas.
    */
   void draw_all(Canvas &canvas) {

@@ -84,19 +84,18 @@ inline Vector random_vector() { return random_vector(hs::random()); }
  * @brief Parameters defining a Lissajous curve.
  */
 struct LissajousParams {
-  float m1; /**< Frequency coefficient for the axial components (X and Z). */
-  float m2; /**< Frequency coefficient for the orbital component (Y). */
-  float a; /**< Phase shift in radians (matches the daydream lissajous tool). */
+  float m1;     /**< Azimuthal rate about Y in radians per unit t. */
+  float m2;     /**< Polar-angle rate in radians per unit t. */
+  float a;      /**< Azimuthal phase shift in radians. */
   float domain; /**< The total duration (t) over which the curve is drawn. */
 };
 
 /**
  * @brief Calculates a 3D point on the unit sphere corresponding to a spherical
  * Lissajous curve.
- * @param m1 Frequency coefficient for XZ plane.
- * @param m2 Frequency coefficient for Y axis.
- * @param a Phase shift in radians, used as-is (matches the daydream lissajous
- *          designer tools/lissajous.html).
+ * @param m1 Azimuthal rate about Y in radians per unit t.
+ * @param m2 Polar-angle rate in radians per unit t.
+ * @param a Azimuthal phase shift in radians.
  * @param t Time variable (or position along the domain).
  * @return The calculated 3D point (unit vector).
  */

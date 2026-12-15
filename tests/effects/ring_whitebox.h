@@ -64,9 +64,8 @@ struct ThrustersWhiteBox {
 
   /**
    * @brief Verifies a collapsed ring still fires.
-   * @details theta_eq is radius * pi/2, so a sub-microradian ring puts both
-   *          thrust points on ring_vec and drops the spin-axis cross product
-   *          below EPS_NORMALIZE_SQ. Reaching the assertions is the check.
+   * @details At a sub-microradian polar angle, both thrust points nearly
+   *          coincide with ring_vec, triggering the spin-axis fallback.
    */
   static void check_collapsed_ring_falls_back_to_a_spin_axis() {
     reset_globals();

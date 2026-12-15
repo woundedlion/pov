@@ -1343,7 +1343,7 @@ private:
      * @param slut Receives the shift of every knot in a visible chunk.
      * @details The two octaves use OCTAVE1_STRIDE and OCTAVE2_STRIDE knot spacing
      * and fill between samples with a Catmull-Rom spline over four grid knots, so a
-     * grid knot is evaluated when any visible knot lies within two strides of it.
+     * grid knot is evaluated when a visible knot lies less than two strides away.
      * Knot positions come from the same azimuth recurrence as the exact bake.
      * A swept bake samples each knot where the stack held it at the knot's
      * time, at the noise time and amplitude of that time.

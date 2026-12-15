@@ -454,7 +454,7 @@ inline HS_FLASH_MEMBER StrandLoopIds number_strand_loops(
     }
   }
 
-  // 1-hop neighbor fold over shared faces (analogue of fold_neighbor_hashes).
+  // One-hop neighbor fold over shared faces.
   std::fill_n(neighbor_acc, num_loops, 0u);
   for (uint8_t f = 0; f < table.face_count; ++f) {
     const uint16_t base = table.face_he_offset[f];
@@ -2314,7 +2314,7 @@ private:
       }
     }
 
-    // Sort lit strands descending by 3D rope elevation z (total order).
+    // Sort by descending elevation, closer strand first for near-ties.
     for (int pos = 1; pos < order_len; ++pos) {
       const int key = order_idx[pos];
       const float kz = near[key].z;

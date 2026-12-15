@@ -37,7 +37,7 @@ struct AuthoredSurfaceNoiseParams : SurfaceNoiseParams {
       static_cast<uint8_t>(math::NoiseBasis::SIMPLEX); ///< Noise basis.
   uint8_t integrator = 0;                              ///< Integration scheme.
   uint8_t limit = 0; ///< Tangent-length limit.
-  /// Noise basis and integration selectors.
+  /// Noise basis, integration and limit selectors.
   static constexpr auto TOPOLOGY = std::array{
       TopologyField<AuthoredSurfaceNoiseParams>{
           "basis", &AuthoredSurfaceNoiseParams::basis, AUTHORED_NOISE_BASIS_IDS,
@@ -365,7 +365,7 @@ struct RossbyHaurwitzParams {
                  Pullback::Field<RossbyHaurwitzParams>{
                      "drift", &RossbyHaurwitzParams::drift, "Drift", -0.1f,
                      0.1f, FieldCurve::LERP}};
-  /// Integration selector.
+  /// Integration and wave-order selectors.
   static constexpr auto TOPOLOGY = std::array{
       TopologyField<RossbyHaurwitzParams>{"integrator",
                                           &RossbyHaurwitzParams::integrator,
@@ -391,7 +391,7 @@ struct SymmetricParams {
                                        4.0f * math::PI_F, FieldCurve::SNAP},
       Pullback::Field<SymmetricParams>{"speed", &SymmetricParams::speed,
                                        "Speed", -0.1f, 0.1f, FieldCurve::LERP}};
-  /// Integration selector.
+  /// Integration, symmetry and component selectors.
   static constexpr auto TOPOLOGY = std::array{
       TopologyField<SymmetricParams>{"integrator", &SymmetricParams::integrator,
                                      AUTHORED_INTEGRATOR_IDS, 0},

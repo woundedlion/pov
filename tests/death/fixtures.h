@@ -92,6 +92,7 @@ struct DeathEffect : public hs_test::StubEffect {
   }
   /**
    * @brief Registers an integer parameter, exposing register_int_param.
+   * @tparam Integer Integer storage type.
    * @param n Parameter name.
    * @param p Pointer to the backing integer storage.
    * @param min Minimum value, inclusive.

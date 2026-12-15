@@ -33,7 +33,7 @@ enum class PaletteHarmony : uint8_t {
   SQUARE,
 };
 
-/** @brief Direction hue travels between successive keys. */
+/** @brief Direction of hue travel around the color wheel. */
 enum class HueDirection : uint8_t { SHORTEST, CLOCKWISE, COUNTERCLOCKWISE };
 
 /**
@@ -83,7 +83,8 @@ struct HueControls {
   HueMode mode = HueMode::HARMONY; ///< Hue generation mode.
   /// Relationship used in HARMONY mode.
   PaletteHarmony harmony = PaletteHarmony::ANALOGOUS;
-  /// Travel direction between keys.
+  /// HARMONY sets travel between keys. SWEEP sets the sign of sweep_turns
+  /// (SHORTEST preserves its sign). CUSTOM sets only the loop-closing direction.
   HueDirection direction = HueDirection::SHORTEST;
   /// Harmony/sweep anchor hue, turns; wrapped into [0, 1). The second key for
   /// (accented) analogous harmonies, the first key otherwise; unused in CUSTOM.

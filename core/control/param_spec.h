@@ -53,7 +53,7 @@ template <typename T> struct ParamSpec {
   Bound min = 0;         ///< Lower bound, inclusive.
   Bound max = 1;         ///< Upper bound, inclusive.
   bool animated = false; ///< True if an animation drives the target.
-  bool readonly = false; ///< True for engine-written telemetry.
+  bool readonly = false; ///< Telemetry or an initially inactive control.
   bool preset = true;    ///< Whether preset exports include the parameter.
   /// Option labels (GUI dropdown), or null for a plain parameter.
   const char *const *options = nullptr;

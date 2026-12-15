@@ -883,10 +883,10 @@ for the static hot-code graph after relocation from ITCM to flash. Their code
 stays outside the planned hot set; the planner retains reachable hot and library
 code and directly called cold code.
 
-**ShapeShifter P1.** ShapeShifter routes its authored dense planar-star preset
-through this kernel and keeps every other preset on its contour paths. The
-route applies only at P1's exact parameters: 288 contours of a 7-tip sine
-sweep with screen-balanced spacing. Each hemisphere family has 24 intervals
+**ShapeShifter.** A planar star uses this surface at the full contour count
+(288 on Phantasm) with seven drawn tips, a sine sweep and screen-balanced
+spacing. Amplitude, speed, direction and alpha falloff remain adjustable.
+Other settings draw concentric contours. Each hemisphere family has 24 intervals
 per radian of amplitude, capped at 240. Its radii follow the screen-balanced
 spacing out to the equator and its rotation is the travelling sine twist. Its
 colour runs from the palette's end at the pole to the palette's midpoint at

@@ -1066,8 +1066,8 @@ inline void test_scan_walkers_pull_back_through_unitary_mobius() {
 }
 
 /**
- * @brief Every ScanRef shape helper draws through a unitary World::Mobius as
- *        it draws through World::Orient by the rotation the map equals.
+ * @brief Unitary World::Mobius matches World::Orient for distorted rings,
+ *        planar and spherical polygons, flowers, lines, circles and points.
  */
 inline void test_scan_shape_helpers_pull_back_through_unitary_mobius() {
   constexpr int W = 96, H = 48;

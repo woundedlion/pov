@@ -28,7 +28,7 @@ enum class ParamSetResult {
   APPLIED, /**< Value written after numeric clamping and integer/enum rounding. */
   NO_EFFECT,     /**< No effect is installed to receive the write. */
   UNKNOWN_PARAM, /**< No registered parameter has this name. */
-  READONLY,      /**< Parameter is engine-written telemetry. */
+  READONLY,      /**< Engine-written telemetry or an inactive control. */
   NON_FINITE,    /**< Value is NaN or infinite. */
   /**
    * Value outside an admitted domain, unsupported write, or cross-parameter
@@ -87,7 +87,8 @@ struct ParamDef {
   int option_count = 0; /**< Number of labels; > 0 marks an enum target. */
   TargetType target_type = TargetType::FLOAT; /**< Target storage format. */
   bool animated = false; /**< True if an animation drives this member. */
-  bool readonly = false; /**< True if this is engine-written telemetry. */
+  bool readonly = false; /**< True for engine-written telemetry and controls
+                             inactive in the current configuration. */
   bool preset = true;    /**< Whether preset exports include this parameter. */
 
   /**

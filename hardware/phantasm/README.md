@@ -103,8 +103,11 @@ python hardware/phantasm/gen/release.py check-candidates
 Validation snapshots the selected KiCad project, rules, library tables and
 local library/model inputs. It checks the R-MECH-6 board width, manufacturing rules, zone/via geometry, mask/origin,
 ENIG and copper stackup, copper connectivity, ERC, DRC, schematic parity,
-netlist membership, and assembly assignments/metadata. Rev 1.2 does not inherit
-rev 1.1's historical footprint-warning allowances. The generator's D_BUS
+netlist membership, and assembly assignments/metadata. For rev 1.2, validation
+also checks that locked parts, edge terminals and mounting holes keep their
+generated positions. It checks the orientation of locked parts and terminals
+and the terminal footprints. Rev 1.2 does not inherit rev 1.1's historical
+footprint-warning allowances. The generator's D_BUS
 land is an expected library deviation. The first static pass lists
 independent failures together; later gates stop on failure. Neither validation
 nor release repairs source files. Rev 1.3 release is not supported.

@@ -554,8 +554,8 @@ inline void measure_dual(const char *name, double measured_frac,
 }
 
 /**
- * @brief Measures the gradient's contribution on top of the coverage seam, at
- *        the measured opening and closing gains.
+ * @brief Measures the gradient's contribution to the coverage seam over a
+ *        fixed sweep of shader gains.
  * @details Reporting only, no assertions; run under HS_SEAM_DUMP.
  * @tparam Solid Seed solid descriptor.
  */

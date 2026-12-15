@@ -76,11 +76,9 @@ struct TickActions {
    */
   bool dark = false;
   /**
-   * @brief Call advance_display() on the live effect.
-   * @details One bool for the whole tick: a wake folding N boundaries runs the
-   * flip gate N times — counters and the epoch/join schedule stay exact — but
-   * advances the display once, so N windows consume one queued frame and an
-   * even N leaves the frame clipped for the opposite arm half (spec §5.1).
+   * @brief At least one display boundary was accepted this tick.
+   * @details The caller runs its advance hook once for the live effect.
+   * The flip gate, counters and epoch/join schedule run per crossing.
    */
   bool flip = false;
   /**

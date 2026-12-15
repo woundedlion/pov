@@ -230,9 +230,9 @@ public:
 
   /** @brief The frame's poses by column time.
    * @param cv Canvas identifying the frame.
-   * @return The pose table, built once per frame from the orientation's
-   *         sub-frame history; a single-pose history rebuilds it on each
-   *         call, as its pose can change within the frame. */
+   * @return The pose table, built once per frame from sub-frame history.
+   *         A flat surface or single-pose history rebuilds the table
+   *         from the current pose on each call. */
   HS_HOT_FLASH_MEMBER const Spacetime::PoseTable *pose_table(const Canvas &cv) {
     const bool flat = Spacetime::flat_surface();
     if (flat || !poses_ready || pose_frame != cv.frame_number() ||

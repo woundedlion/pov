@@ -24,10 +24,11 @@ ranges retain roots and traversal without placing the startup code. Members
 rank by call depth from the roots, then by depth-first call order; the gated
 set takes them in rank order, skipping any that would exceed `GATED_BYTES`.
 
-Warm code is the cold and hot flash code outside every hot set that functions
-defined in or instantiated over a `draw_frame` body, or the `Scan::Shader`
-column walkers, reach through the traversed kinds, plus the sections the
-linker's column range routes. It is planned after the hot code into the cache
+Warm traversal starts at code defined in or instantiated over a `draw_frame`
+body and at functions named `draw_columns`, `draw_column_times` or
+`shade_column_time`. Warm code includes the cold and hot flash code reached
+outside every hot set, plus the sections the linker's column range routes.
+It is planned after the hot code into the cache
 sets each effect's gated hot code leaves free. Hot and warm addresses depend on
 the hot and warm section sizes and on the code linked before the hot fragment.
 That prefix includes startup, .flashmem (including HS_COLD), static initializers,
@@ -90,8 +91,8 @@ COLUMN_RANGE_SYMBOLS = ("hs_hot_layout_column_start", "hs_hot_layout_column_end"
 #: Per-frame entry points: rooted, never warm, never filler, and never a warm
 #: traversal step.
 FRAME_ENTRY = re.compile(r"10draw_frameEv$")
-#: Names of functions that seed the warm closure: code defined in or
-#: instantiated over a `draw_frame` body, and the `Scan::Shader` column walkers.
+#: Warm seeds include code defined in or instantiated over a `draw_frame` body
+#: and functions named `draw_columns`, `draw_column_times` or `shade_column_time`.
 WARM_SEED = re.compile(r"10draw_frameEvE|(?<!\d)(?:12draw_columns|17draw_column_times"
                        r"|17shade_column_time)")
 #: Toolchain archives whose code the layout may place: arithmetic, libm, and

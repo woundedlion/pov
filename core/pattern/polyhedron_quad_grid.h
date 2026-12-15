@@ -44,11 +44,13 @@ static_assert(std::size(QUAD_GRID_SOLID_IDS) ==
 
 /** @brief Face-local unit-square coordinates and weave parity. */
 struct QuadFaceSample {
-  uint8_t face;          ///< Quad or kite face index.
-  float u;               ///< Horizontal unit-square coordinate in [0, 1].
-  float v;               ///< Vertical unit-square coordinate in [0, 1].
-  float major;           ///< Dominant projection magnitude.
-  uint8_t parity;        ///< Face parity bit for global over/under alternation.
+  uint8_t face; ///< Quad or kite face index.
+  float u;      ///< Horizontal unit-square coordinate in [0, 1].
+  float v;      ///< Vertical unit-square coordinate in [0, 1].
+  float major;  ///< Dominant projection magnitude.
+  /// Weave parity, bit 0 for even cell counts and bit 1 for odd.
+  /// The cube uses bit 0 for both.
+  uint8_t parity;
   uint8_t region_parity; ///< Face checkerboard offset for odd densities.
 };
 
@@ -65,10 +67,11 @@ struct QuadGridSample {
 
 /** @brief Projective map from a unit sphere direction to one quad's [0, 1]^2. */
 struct QuadFaceHomography {
-  math::Vector hu{};         ///< Numerator row for u.
-  math::Vector hv{};         ///< Numerator row for v.
-  math::Vector hw{};         ///< Shared projective denominator row.
-  uint8_t parity = 0;        ///< Global weave parity bit.
+  math::Vector hu{}; ///< Numerator row for u.
+  math::Vector hv{}; ///< Numerator row for v.
+  math::Vector hw{}; ///< Shared projective denominator row.
+  /// Weave parity, bit 0 for even cell counts and bit 1 for odd.
+  uint8_t parity = 0;
   uint8_t region_parity = 0; ///< Face checkerboard offset for odd densities.
 };
 

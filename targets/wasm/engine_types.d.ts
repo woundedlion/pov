@@ -44,7 +44,11 @@ export interface ParameterDefinitionBase {
    * to an animated param engages the engine's animation pause.
    */
   animated: boolean;
-  /** True for engine-written telemetry; setParameter() answers it READONLY. */
+  /**
+   * True for engine-written telemetry and controls inactive in the current
+   * configuration. setParameter() returns READONLY for either. A change to
+   * this flag increments the parameter generation.
+   */
   readonly: boolean;
   /** True when a preset export carries this parameter. */
   preset: boolean;

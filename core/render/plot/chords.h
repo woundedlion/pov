@@ -80,7 +80,7 @@ public:
     return sinf(hs::clamp(math::PI_F * 0.5f, radius_lo, radius_hi));
   }
 
-  /** @brief Most chart-straight anchor intervals one edge takes. */
+  /** @brief Most chart-straight anchor intervals a still edge takes. */
   static constexpr int MAX_ANCHOR_INTERVALS = 6;
   /** @brief Most intervals in a moving radial edge profile. */
   static constexpr int MAX_RADIAL_INTERVALS = 48;

@@ -162,8 +162,6 @@ inline void case_scan_clip_out_of_bounds() {
 
 /**
  * @brief Death case: the shader rejects a render band past the canvas rows.
- * @details The rows the guard admits subscript the canvas, so a band reaching
- *          past H must be rejected even though the phi LUT holds those rows.
  */
 inline void case_scan_clip_rows_out_of_bounds() {
   constexpr int W = 32, H = 16;

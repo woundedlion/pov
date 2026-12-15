@@ -77,7 +77,7 @@ constexpr uint64_t splitmix64_finalize(uint64_t z) {
 
 /**
  * @brief Derives the shared-RNG seed for effect epoch @p epoch.
- * @param epoch Roster index of the effect being built (beacon-synchronized on the device).
+ * @param epoch Epoch number. Zero selects the identity seed.
  * @return 1337 when epoch == 0 — the identity seed the determinism contract
  *         pins; otherwise a splitmix64-mixed value of (1337, epoch).
  * @details Integer-only, so device and host agree bit-for-bit.
@@ -116,7 +116,7 @@ inline Pcg32 &random() {
 
 /**
  * @brief Resets the effect RNG stream before construction.
- * @param seed Stable effect seed or synchronized epoch fallback.
+ * @param seed Seed for the process-wide RNG.
  */
 inline void seed_effect_stream(uint64_t seed) { random().seed(seed); }
 

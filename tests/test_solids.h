@@ -177,13 +177,13 @@ inline void test_islamic_solids_have_no_sliver_edges() {
 }
 
 /**
- * @brief classifier_angle_deg evaluated in double from the same float vertices.
+ * @brief Computes the corner angle by arccosine in double precision from the
+ *        mesh's float vertices.
  * @param m Mesh owning the vertices.
  * @param idx Start of the face's index run.
  * @param count Sides in the face.
  * @param k Corner to measure.
- * @return The same expression in double.
- * @details Reference angle for the float classifier.
+ * @return Unsigned corner angle in degrees, or zero for a degenerate edge.
  */
 inline double classifier_angle_deg_ref(const PolyMesh &m, const uint16_t *idx,
                                        int count, int k) {

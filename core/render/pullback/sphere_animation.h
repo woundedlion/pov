@@ -34,7 +34,7 @@ constexpr size_t wave_slot(uint32_t burst, size_t wave) {
   return (burst % RIPPLE_BURST_GROUPS) * RIPPLE_WAVES_PER_BURST + wave;
 }
 
-/** @brief Four-wave ripple burst controls. */
+/** @brief Ripple burst rate, wave count and center mode. */
 struct BurstRippleParams : Surface::PeriodicRippleParams {
   constexpr bool operator==(const BurstRippleParams &) const = default;
 

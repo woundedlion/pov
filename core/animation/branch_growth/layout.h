@@ -510,9 +510,12 @@ enum class BranchEventKind : uint8_t {
 struct BranchEvent {
   uint32_t time_q8 = 0u; ///< Scheduled event time in Q8 ticks.
   uint32_t serial = 0u;  ///< Creating chain/block serial for total order.
-  uint16_t block_slot = 0xFFFFu; ///< Target block or tip handle slot.
-  uint8_t kind = 0u;             ///< BranchEventKind.
-  uint8_t ordinal = 0u;          ///< Disambiguating child/run ordinal.
+  /// Block or tip slot, or root count for a staggered BURST_RESPAWN.
+  uint16_t block_slot = 0xFFFFu;
+  uint8_t kind = 0u; ///< BranchEventKind.
+  /// Child/run ordinal, one-based BURST_RESPAWN root index
+  /// or nonzero for a one-shot SIM_SPAWN.
+  uint8_t ordinal = 0u;
 
   /**
    * @param other Event to compare against.

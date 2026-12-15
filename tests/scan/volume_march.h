@@ -161,14 +161,14 @@ inline void test_volume_dense_reference() {
 }
 
 /**
- * @brief Capturing volume sink: records plotted pixel coordinates and alpha.
+ * @brief Records plotted pixel coordinates, red channel and alpha.
  * @details Only the integer-coordinate plot() records.
  */
 struct VolumeSink {
   /** Pixel coordinates handed to the integer plot(). */
   std::vector<std::pair<int, int>> plotted;
-  std::vector<float> alpha; /**< Composited alpha per plotted pixel. */
-  std::vector<uint16_t> red;
+  std::vector<float> alpha;  /**< Composited alpha per plotted pixel. */
+  std::vector<uint16_t> red; /**< Red channel per plotted pixel. */
   void plot(Canvas &, int x, int y, const Pixel &color, float, float a) {
     red.push_back(color.r);
     plotted.push_back({x, y});

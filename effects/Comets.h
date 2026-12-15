@@ -401,12 +401,10 @@ private:
       baked_palette; /**< LUT-baked copy of `palette` sampled by the shader. */
   BakedPaletteStorage drawn_palette; /**< The LUT the previous frame drew,
                                         while a wipe rebakes `baked_palette`. */
-  /** @brief Authored Lissajous preset table; preset_params() patches each
-   *  entry into the live parameter set.
-   *  @details Each row is a LissajousParams {m1, m2, a, domain}: m1 axial (X/Z)
-   *           frequency, m2 orbital (Y) frequency, a phase shift in radians,
-   *           domain the traversal length t (closing_domain() snaps it so the
-   *           curve closes). */
+  /** @brief Authored Lissajous presets.
+   *  @details m1 and m2 are the azimuthal rate about Y and the polar-angle
+   *           rate in radians per unit t. The azimuthal phase shift a is in
+   *           radians and domain is the traversal length in t. */
   static constexpr std::array<PresetEntry<math::LissajousParams>, 12> PRESETS =
       {{// {m1, m2, a, domain}
         {{1.06f, 1.06f, 0, 5.909f}, DEPARTURE},

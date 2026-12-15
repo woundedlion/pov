@@ -926,7 +926,7 @@ private:
 
     assign_spawn_palettes(back, palette_slots);
 
-    // Flip front eagerly for the overlapping sprite.
+    // `schedule_segue()` requires the incoming slot in front.
     carousel.set_front(back);
     phase_history[back].reset();
 

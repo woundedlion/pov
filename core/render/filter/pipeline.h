@@ -1137,7 +1137,7 @@ struct Pipeline<W, H, Head, Tail...>
   }
 
   /**
-   * @brief Plots at pixel coordinates through the prepared pipeline.
+   * @brief Plots at pixel coordinates through a non-replacing pipeline.
    * @param cv Target canvas.
    * @param x Column coordinate in pixels.
    * @param y Row coordinate in pixels.
@@ -1153,7 +1153,7 @@ struct Pipeline<W, H, Head, Tail...>
   }
 
   /**
-   * @brief Plots at pixel coordinates through the prepared pipeline.
+   * @brief Plots at pixel coordinates through a non-replacing pipeline.
    * @param cv Target canvas.
    * @param x Column coordinate in pixels.
    * @param y Row coordinate in pixels.
@@ -1168,7 +1168,7 @@ struct Pipeline<W, H, Head, Tail...>
   }
 
   /**
-   * @brief Plots at world position through the prepared pipeline.
+   * @brief Plots at world position through a non-replacing pipeline.
    * @param cv Target canvas.
    * @param v Unit world position.
    * @param c Source color.

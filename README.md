@@ -699,7 +699,7 @@ Control::Field<Params, float>{.id = "alpha", .member = &Params::alpha,
     .name = "Alpha", .spec = {.min = 0.0f, .max = 1.0f, .preset = false}},
 ```
 
-Option labels must outlive the effect (string literals). `.animated` marks the param as written by the animation system, so the GUI renders it as an auto-pausing slider that engages "Pause Presets" when touched; `.readonly` marks it engine-written, so the GUI shows the live value but disables editing; `.preset = false` makes it a global control rather than part of the effect's presets, so preset exports skip it. `mark_readonly(name)` toggles the readonly flag of an already-registered param, and `mark_global(name)` clears its `preset` flag.
+Option labels must outlive the effect (string literals). `.animated` marks the param as written by the animation system, so the GUI renders it as an auto-pausing slider that engages "Pause Presets" when touched. The GUI shows the live value of a `.readonly` parameter but disables editing for engine-written telemetry and controls inactive in the current configuration. `mark_readonly(name, readonly)` sets or clears that flag on a registered parameter. Changing the flag increments the parameter generation. Preset exports skip global controls marked with `.preset = false`. `mark_global(name)` clears the `preset` flag.
 
 The parameter list (`ParamList`) is accessible via `getParameters()`, and `updateParameter(name, float)` sets values at runtime. Its default storage is a fixed array of `HS_INLINE_PARAM_CAPACITY` entries; an effect that needs more calls `use_parameter_storage()` to swap in an arena-allocated array, as `ShaderChain` (`MAX_CHAIN_PARAMS`) and every `Pullback::ComposedEffect` (sized from its spec) do. Either way the capacity is fixed, which preserves the no-realloc memory-view invariant the WASM bridge depends on. Each `ParamDef` holds a plain `void *` target tagged by a `TargetType`: `FLOAT`, `BOOL`, or one of the signed and unsigned 8-, 16- and 32-bit integer widths. Every write arrives as a float and is converted on store, with bools thresholded at 0.5. The animation system can also write these parameters, so effects can animate their own exposed controls.
 
@@ -783,9 +783,11 @@ A normal page load creates one WASM instance on the main thread. The dot mesh ha
 
 `wasm.cpp` compiles to `holosphere_wasm.js` + `.wasm` and exposes the `HolosphereEngine` render class alongside `ShaderChainBindings`, `MeshOps`, `PaletteOps` and `BranchGrowthSession`. At most one engine instance may be live per module — its effect and arenas are shared module-global storage — so `delete()` the current engine before constructing another; the constructor traps otherwise. Decoder re-entry and deletion during payload decoding also trap. The payloads
 for `setShaderChain`, `setShaderChainParameters`, the five ShaderChain preview
-setters listed below, `restoreSnapshot`, and PaletteOps recipe compilation and
-inspection are cloned before decoding. Cloning can invoke getters; `structuredClone` rejects
-proxies. Pass plain data to these methods. `HolosphereEngine.isLive()` reports only the singleton, so a bootstrap that can run twice tests it first rather than constructing into the trap.
+setters listed below, `restoreSnapshot`, `setBranchingParams`,
+`BranchGrowthSession.regrow`, `BranchGrowthSession.setParams`, and PaletteOps
+recipe compilation and inspection are cloned before decoding. Cloning can invoke
+getters. `structuredClone` rejects proxies. Pass plain data to these methods.
+`HolosphereEngine.isLive()` reports only the singleton, so a bootstrap that can run twice tests it first rather than constructing into the trap.
 
 A trap is terminal for the whole module, not just for the call that tripped it. `HS_CHECK` ends in `__builtin_trap()`, which compiles to wasm `unreachable`; that unwinds nothing, so the shadow stack pointer keeps whatever the aborted frame left it at. Later calls can exhaust the remaining stack without reporting it in the assertions-disabled release build, or observe partially modified state. A successful later call does not establish that the module is safe. Before trapping, the check sets `Module.HS_MODULE_DEAD`. A caller that wraps module calls in `try`/`catch` must read it and discard the instance — no call is a recovery path, `MeshOps.clearToolingMemory()` included.
 
@@ -831,13 +833,13 @@ writes atomically. A refusal returns a `ParamSetResult` and commits no writes.
 | `setAnimationsPaused(paused)` | Pause/resume preset advancement (the GUI "Pause Presets" toggle); DisplacementField exposes Noise and Balls as presets and holds their advancement and noise departure fades; entry fades continue to reveal the effect. `ShaderChain` has no authored preset animation, so its operator clocks and generated palette continue advancing while this state is set |
 | `getAnimationsPaused()` → `bool` | Whether preset advancement is currently paused. The engine is the owner of this state — an `APPLIED` `setParameter` on an animated param engages the pause by itself — so read it back rather than mirroring the rule in JS |
 | `getPresetCount()` → `uint32` | Number of presets the current effect exposes for manual navigation; `0` when no effect is set or the effect authored none, which is how a GUI decides whether to offer preset controls at all |
-| `getPresetIndex()` → `int32` | Index of the selected preset; `-1` when no effect is set. An effect whose choreography advances its own presets moves this with no JS call, so poll it rather than tracking the index last written |
+| `getPresetIndex()` → `int32` | Index of the displayed preset, or `-1` when no effect is set. During a transition that swaps presets at its midpoint, the outgoing preset remains displayed until the swap. An effect whose choreography advances its own presets moves this with no JS call, so poll it rather than tracking the index last written |
 | `getPresetIds()` → `string[]` | Stable preset IDs in numeric navigation order. Composed-effect identities come from the WASM-only factory metadata, so this API adds no virtual method or firmware vtable cost |
 | `getPresetBankDigest()` / `getPresetBankDigestForEffect(id)` → `string` | Read the compiled preset-bank digest for the loaded effect or a registered canonical effect ID, respectively. Returns an empty string when the digest is unavailable. |
 | `startPresetTransition(from, to)` → `bool` | Arm an authored timed edge between two preset indices for frame-by-frame preview. Returns whether the edge started. |
 | `selectPresetById(id)` → `bool` | Select a preset through its persisted identity and engage the preset pause like `selectPreset(index)`; `false` for an empty or unknown ID or an effect without stable preset metadata |
 | `selectPreset(index)` → `bool` | Select a preset for manual navigation: applies it **and engages the preset pause**, exactly as `setAnimationsPaused(true)` would, so the preset's values are not overwritten by the animation on the next frame. `false` when no effect is set, the index is malformed (non-integral, NaN, negative) or out of range, or the effect refused the preset. The pause survives `setEffect`, so read it back via `getAnimationsPaused()`; parameter values move with the preset, so re-read `getParamValues()` |
-| `synchronizePreset(index)` → `bool` | Select a preset **without touching the pause state** — the call for following engine-driven advancement, which `selectPreset` would freeze. A request for the already-active index is a success no-op; `false` when no effect is set, the index is malformed (non-integral, NaN, negative) or out of range, or the effect refused the preset |
+| `synchronizePreset(index)` → `bool` | Select a preset **without touching the pause state** — the call for following engine-driven advancement, which `selectPreset` would freeze. The call succeeds without changing anything only when the requested index is both committed and displayed. Otherwise, a successful call snaps to the preset and cancels the transition. Returns `false` when no effect is set, the index is malformed (non-integral, NaN, negative) or out of range, or the effect refused the preset |
 | `nextPreset()` / `previousPreset()` → `bool` | Step one preset forward/back with wraparound, pausing animations like `selectPreset`; `false` when no effect is set, the effect has no presets, or it refused the preset |
 | `setPoleLod(aggressiveness)` | Set near-pole azimuthal shading decimation (the GUI "Pole LOD" slider, `[0, 2]`); NaN and negative inputs clamp to 0; positive infinity clamps to 8, and the value saturates at 8. The setting is a module-global of the WASM instance it is called on, and each worker loads its own instance — a segmented pool needs it re-sent to every worker (§7.7) |
 | `getPoleLod()` → `float` | Current decimation aggressiveness |
@@ -927,19 +929,25 @@ The `Daydream` class owns the entire render side. Features:
 
 ### 7.4 Application State (`state.js`)
 
-Daydream uses a tiny pub/sub state container plus a URL-syncing wrapper. An exact canonical shader-document ID without `view=simulator` redirects to the [shader workbench](https://woundedlion.github.io/daydream/tools/shader.html); PascalCase aliases and `view=simulator` stay in the simulator. ShaderChain, in any spelling and regardless of `view`, always opens the workbench.
+Daydream uses a tiny pub/sub state container plus a URL-syncing wrapper. An exact canonical shader-document ID without `view=simulator` redirects to the [shader workbench](https://woundedlion.github.io/daydream/tools/shader.html); PascalCase aliases and `view=simulator` stay in the simulator. ShaderChain, in any spelling and regardless of `view`, always opens the workbench. The simulator sets `view=simulator` for shader-document effects so shared links reopen in the simulator, and clears it for other effects.
 
 ```js
+const routeView = (effect) =>
+  SHADER_DOCUMENT_EFFECTS.includes(canonicalEffectId(effect)) ? 'simulator' : null;
+const effect = canonicalEffectId(DEFAULT_EFFECT);
 const appState = new AppState({
-  effect: canonicalEffectId(DEFAULT_EFFECT),
-  view: null,
+  effect,
+  view: routeView(effect),
   resolution: 'Phantasm (288x144)',
 });
+const syncRoute = () => appState.set('view', routeView(appState.get('effect')));
+appState.subscribe((key) => { if (key === 'effect') syncRoute(); });
 const urlSync = new URLSync(appState, ['effect', 'resolution', 'view'], {
   effect: (v) => knownEffects.has(canonicalEffectId(v)),
   resolution: (v) => Object.hasOwn(resolutionPresets, v),
   view: (v) => v === 'simulator',
 });
+syncRoute();
 
 appState.subscribe((key, value, old) => {
   if (key === 'effect') applyEffect();
@@ -1262,7 +1270,7 @@ effect's hot code leaves free. Both addresses depend on the hot and warm code
 sizes and on the linker prefix, which includes startup, `.flashmem` (including
 `HS_COLD`), static initializers, and selected solid, mesh-clone and timeline
 functions. Changes confined to code linked after the warm fragment, including
-`draw_frame` overrides, `init()` and `HS_FLASH_MEMBER` sections, leave both addresses intact. The
+`init()` and `HS_FLASH_MEMBER` sections, leave both addresses intact. The
 final link uses the fragments, and the hot-layout gate fails the build when an
 effect exceeds two lines in a set, naming the effect and functions. The
 fragments live in the build directory and are never committed; a new effect
@@ -1686,7 +1694,7 @@ selected `tests/` files, which the exhaustive check exempts.
 │   ├── dma_led_core.h          Pure double-buffer / transfer-length / stale-transfer math (host-testable)
 │   ├── hd107s_frame.h          HD107S protocol buffer + inline color correction (host-testable)
 │   ├── pov_segment_map.h       Pure segment index math (host-testable)
-│   ├── pov_segment_frame.h     Segment-frame lifecycle: initial full-width prime, opposite-half retention, half-matched display publication
+│   ├── pov_segment_frame.h     Segment-frame lifecycle: initial full-width prime, next-frame scheduling and clipping, opposite-half retention, publication when due or late
 │   ├── pov_segment_map.json    Segment→canvas golden emitted from that header; read by daydream's cross-check
 │   ├── device_effect.h         Foreground device effect construction
 │   ├── pov_single.h            Single-Teensy POV driver (Holosphere)
@@ -2261,7 +2269,7 @@ for module ownership and local validation commands.
 │           ├── solid_saved_cards.js Saved-card DOM, safe text/thumbnail metadata, and injected restore/delete/copy/warning actions
 │           ├── solid_saved_store.js Saved-solid storage, rejected backups, import merging, and thumbnail capacity
 │           ├── solid_validation.js Op validation and dispatch, sacrificial-module chain validation, add-op gate, and commit queue
-│           ├── solids_base_picker.js Base solid selection and parameter controls
+│           ├── solids_base_picker.js Base solid and star pattern selection and thumbnails
 │           ├── solids_engine.js Solids WASM initialization and mesh build orchestration
 │           ├── solids_op_gate_view.js Operation admission controls and validation feedback
 │           ├── solids_ops_controller.js Operation controls, validation, and chain edits

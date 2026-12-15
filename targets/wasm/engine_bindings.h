@@ -494,13 +494,13 @@ public:
    * @param value New parameter value, in the parameter's native units.
    * @return APPLIED if the write was accepted, otherwise the rejection reason:
    *         NO_EFFECT (no effect is set), UNKNOWN_PARAM (the name is unknown to
-   *         the effect), READONLY (engine-written telemetry the GUI must not
-   *         poke), NON_FINITE (rejected before it can poison render math), or
-   *         INADMISSIBLE (an unlisted option ID or a cross-parameter constraint
-   *         refuses the value). Exposed to JS as the Module.ParamSetResult
-   *         embind enum. An APPLIED float is silently clamped to the
-   *         parameter's registered [min,max]; read the effective value back via
-   *         getParamValues().
+   *         the effect), READONLY (engine-written telemetry or a control
+   *         inactive in the current configuration), NON_FINITE (NaN or
+   *         infinity), or INADMISSIBLE (an unlisted option ID or a
+   *         cross-parameter constraint refuses the value). Exposed to JS as
+   *         the Module.ParamSetResult embind enum. An APPLIED float is
+   *         clamped to the registered [min,max]. Read the effective value
+   *         back via getParamValues().
    * @details An APPLIED write to an *animated* param engages the animation
    *          pause, as setAnimationsPaused(true) would; read it back through
    *          getAnimationsPaused().

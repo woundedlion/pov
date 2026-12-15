@@ -28,11 +28,12 @@ struct SpatialWalkSnapshot {
   float angular_velocity = 0; ///< Heading pivot rate, radians per frame.
   float spin_phase = 0;       ///< Spin angle in radians, |value| < 2 pi.
 };
-/** @brief Captured source clocks, each an angle in radians, |value| < 2 pi. */
+/** @brief Up to three angular clocks in radians, |value| < 2 pi.
+ * Unused slots are zero. */
 struct SourceClockSnapshot {
-  float primary = 0;   ///< Primary phase clock.
-  float secondary = 0; ///< Secondary phase clock.
-  float angle = 0;     ///< Pattern rotation angle.
+  float primary = 0;   ///< First angle.
+  float secondary = 0; ///< Second angle.
+  float angle = 0;     ///< Third angle.
 };
 /** @brief Captured clock and seed of a noise-driven operator. */
 struct NoiseClockSnapshot {

@@ -966,9 +966,10 @@ inside its cell for every kind. The pattern does not move; rotation and
 translation come from an Affine Warp before it.
 
 **Affine Warp** (`warp.affine.v4`) translates along the translation lattice of
-the planar source it feeds, through any warps between them; Tessellation
-reports the square or hexagonal lattice of its kind, and Grid a square lattice
-of period `2π / Pattern Freq`.
+the planar source it feeds, through any warps between them. Tessellation
+reports the square or hexagonal lattice of its kind. Grid and Bands report
+a square lattice of period `2π / Pattern Freq`. Bands rotates its lattice by
+Angle.
 Each phase turn moves Repeat Windings A and B
 whole basis vectors, times a whole number of Repeat Cells, so the phase wrap is
 seamless over that source. Its displacement contribution is the shortest offset
@@ -1027,9 +1028,9 @@ manual. Wave Shear advances its wave, Vortex orbits its center, and the projecte
 noise warps advance their noise field.
 
 Polar Chart may precede other compatible Plane operators, including Vortex,
-and can feed planar sources other than Grid or Tessellation. An authored
-pattern's periodicity determines whether its angular seam is continuous; the
-validator does not enforce a whole-period product or a special two-slot order.
+and can feed any planar source. The pattern's periodicity determines whether
+its angular seam is continuous. The validator does not enforce a whole-period
+product or a special two-slot order.
 Projected Noise may follow compatible projections, including Bonne, Peirce and
 Airocean. Admission checks carrier agreement, field domains, budgets and
 declared dependencies; there is no blanket cut-topology exclusion for noise.

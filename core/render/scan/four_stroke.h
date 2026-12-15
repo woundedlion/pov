@@ -128,8 +128,9 @@ struct FourStrokeMaterial {
       arrow{}; ///< Physical direction in the view frame.
   std::optional<FourStroke::Direction>
       strip_direction{}; ///< Silhouette displacement per band pixel.
-  std::optional<Pixel>
-      constant_base{}; ///< Opaque producer-independent material.
+  /// Must match the opaque color `base` writes everywhere. Replaces `base`
+  /// for nonzero strength when no boundary shader is set.
+  std::optional<Pixel> constant_base{};
 };
 
 /** @brief Projects a prepared spherical SDF into its sampled output contour.

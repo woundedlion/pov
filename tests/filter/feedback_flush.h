@@ -99,8 +99,7 @@ inline void test_feedback_flush_blends_prev_frame() {
  * @param w Canvas width.
  * @param y Pole row index.
  * @param pole Color seeded into the pole row before the flush.
- * @details The callers use unity-fade PLAIN composition, whose quantize16
- * preserves the seeded u16 channels.
+ * @details Exact equality requires unity fade and no hue rotation.
  */
 inline void expect_pole_row_collapsed(hs_test::StubEffect &fx, int w, int y,
                                       const Pixel &pole) {

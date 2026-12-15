@@ -239,12 +239,9 @@ inline float persistence_tolerance(const ParamDef &def) {
 }
 
 /**
- * @brief Runtime "registered-but-unread" lint for the live-art param system.
+ * @brief Checks that editable parameters keep written values across frames.
  * @param effect Effect instance whose editable params are probed.
  * @param name Effect name used in DEAD SLIDER diagnostic output.
- * @details A registered param that is neither animated nor mark_readonly()
- * must keep a value written through updateParameter() across frames. Detects
- * per-frame overwrites, not visual influence.
  */
 inline void lint_dead_sliders(Effect &effect, const char *name) {
   for (const auto &def : effect.getParameters()) {

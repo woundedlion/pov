@@ -1004,7 +1004,7 @@ inline void test_hankin_dual_seeds_share_census_not_key() {
   HS_EXPECT_EQ(cube_mesh.topology.size(), cube_pattern.face_counts.size());
 }
 
-/// The cube's congruent base faces share a class across the half-degree boundary.
+/// The cube's congruent base faces share one topology class.
 inline void test_hankin_cube_symmetric_corner_classes() {
   Arena target(hankin_target_buf, sizeof(hankin_target_buf));
   Arena temp(hankin_temp_buf, sizeof(hankin_temp_buf));

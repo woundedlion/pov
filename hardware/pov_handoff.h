@@ -80,7 +80,7 @@ public:
     bool commit_ok = true; /**< False when a commit deadline found nothing
                                 committable: the caller must trap. */
     bool adopted = false;  /**< An effect was taken live this wake. */
-    bool advance = false;  /**< Call advance_display() on `live`. */
+    bool advance = false;  /**< Run the advance hook on `live`. */
     bool dark = false; /**< Output blocked until the wire generation is live. */
   };
 
@@ -213,11 +213,11 @@ public:
    * @return The post-adopt live pointer plus the caller's remaining duties.
    * @details The step order is the contract: the teardown handshake runs before
    * the adopt, so a same-wake adopt cannot have its pointer dropped from under
-   * it and the join arm's emptiness test sees the released state; the window
-   * half publishes before the caller's advance_display() unblocks a foreground
-   * waiting in buffer_free(); and `live` is read after the adopt, so an effect
-   * taken live this wake also flips this wake. Commit reports commit_ok=false
-   * for the caller to trap on; a failed join gate waits for the next grid step.
+   * it and the join arm's emptiness test sees the released state. The window
+   * half publishes before the caller's advance hook can unblock a foreground
+   * waiting in `buffer_free()`. Reading `live` after adoption lets the hook
+   * run on the new effect in the same wake. Commit reports commit_ok=false
+   * for the caller to trap on. A failed join gate waits for the next grid step.
    */
   __attribute__((always_inline)) Wake apply_wake(const WakeInputs &in) {
     service_release();

@@ -24,7 +24,7 @@ namespace Source {
 /** @brief Block bytes of each registry solid's coarse edge geometry with
  *         derived arc records.
  * @details Host results of SphereTilingDerivedBuilder::build, unpacked, in
- * flattened registry order; a test rebuilds every entry. */
+ * flattened registry order. */
 inline constexpr std::array<uint32_t, Solids::NUM_ENTRIES>
     SPHERE_TILING_DERIVED_EDGE_BYTES = {
         11020, 11476,  10924,  14236, 12316,  14164,  12484,  16228,
@@ -38,7 +38,7 @@ inline constexpr std::array<uint32_t, Solids::NUM_ENTRIES>
 /** @brief Block bytes of each registry solid's coarse edge geometry with
  *         derived arc records and byte-packed candidate IDs.
  * @details Host results of SphereTilingDerivedBuilder::build, packed, in
- * flattened registry order; a test rebuilds every entry. */
+ * flattened registry order. */
 inline constexpr std::array<uint32_t, Solids::NUM_ENTRIES>
     SPHERE_TILING_PACKED_EDGE_BYTES = {
         10156, 10420,  10132, 11908, 10900, 11800, 10972,  12940, 12772,  12028,
