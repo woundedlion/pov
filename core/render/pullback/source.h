@@ -269,6 +269,9 @@ struct SphericalCellsSourceParams : Pattern::SphereCellsParams {
   static constexpr TopologyGate COUNT_GATE{
       "layout", live_values(Pattern::SphereCellLayout::FIBONACCI,
                             Pattern::SphereCellLayout::SCATTERED)};
+  /// Activation of scattered seed placement.
+  static constexpr TopologyGate SEED_GATE{
+      "layout", live_values(Pattern::SphereCellLayout::SCATTERED)};
   /// Activation of border-width controls.
   static constexpr TopologyGate BORDER_GATE{
       "output", live_values(Pattern::SphereCellOutput::BORDERS)};
@@ -282,7 +285,7 @@ struct SphericalCellsSourceParams : Pattern::SphereCellsParams {
       Field<SphericalCellsSourceParams>{
           "seed", &SphericalCellsSourceParams::seed, "Seed",
           Pattern::PATTERN_SEED.min, Pattern::PATTERN_SEED.max,
-          FieldCurve::SNAP},
+          FieldCurve::SNAP, FieldGate::ALWAYS, SEED_GATE},
       Field<SphericalCellsSourceParams>{
           "line-thickness", &SphericalCellsSourceParams::line_thickness,
           "Line Thickness", Pattern::SPHERE_CELL_LINE_THICKNESS.min,
