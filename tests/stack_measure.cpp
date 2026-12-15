@@ -112,7 +112,7 @@ void device_log_line(const char *, va_list) {
 // Starts the displayed preset's timed departure on the next frame.
 template <typename EffectT> struct DepartingEffect : EffectT {
   void depart() {
-    if constexpr (requires(DepartingEffect &e) { e.hold_initial_preset(0); })
+    if constexpr (requires { EffectT::preset_departure(size_t{0}); })
       this->hold_initial_preset(0);
   }
 };

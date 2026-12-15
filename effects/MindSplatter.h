@@ -128,7 +128,7 @@ public:
     timeline.add(0, Animation::RandomWalk<W>(orientation, math::Y_AXIS, noise));
 
     // First dwell spans a full cadence period (dwell + blend).
-    hold_initial_preset(INITIAL_DWELL_FRAMES);
+    this->hold_initial_preset(INITIAL_DWELL_FRAMES);
 
     build_particle_system();
     schedule_warp();
@@ -254,7 +254,6 @@ private:
   }
 
   using Choreography::begin_choreography;
-  using Choreography::hold_initial_preset;
   using Choreography::step_choreography;
   using Choreography::params;
   using Choreography::timeline;
