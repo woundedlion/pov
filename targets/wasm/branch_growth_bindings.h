@@ -662,65 +662,6 @@ public:
         static_cast<size_t>(packed_tips) * 3u, tip_pos_buf.data())));
   }
 
-  /**
-   * @brief Fills a grayscale RGBA equirectangular noise texture.
-   * @details The view is empty when either dimension is fractional or outside [1, 4096].
-   * @param raw_width Texture width in pixels.
-   * @param raw_height Texture height in pixels.
-   * @param phase Noise loop phase in turns.
-   */
-  void fillBackdropField(double raw_width, double raw_height, float phase) {
-    uint32_t width, height;
-    if (!hs_wasm::exact_integer(raw_width, width) ||
-        !hs_wasm::exact_integer(raw_height, height) || width == 0u ||
-        height == 0u || width > MAX_BACKDROP_DIMENSION ||
-        height > MAX_BACKDROP_DIMENSION) {
-      backdrop_bytes = 0u;
-      return;
-    }
-    const size_t total =
-        static_cast<size_t>(width) * static_cast<size_t>(height) * 4u;
-    if (backdrop_buf.size() < total)
-      backdrop_buf.resize(total);
-    backdrop_bytes = total;
-    const math::Vector loop =
-        math::noise_sphere_loop_offset(std::isfinite(phase) ? phase : 0.0f);
-    const float scale = sim->active_params().noise_scale;
-    const auto &field = sim->noise_field();
-    const float inv_w = 1.0f / static_cast<float>(width);
-    const float inv_h = 1.0f / static_cast<float>(height);
-    for (uint32_t y = 0u; y < height; ++y) {
-      const float lat =
-          math::PI_F * (0.5f - (static_cast<float>(y) + 0.5f) * inv_h);
-      const float cos_lat = cosf(lat);
-      const float sin_lat = sinf(lat);
-      for (uint32_t x = 0u; x < width; ++x) {
-        const float lon =
-            (2.0f * math::PI_F) * ((static_cast<float>(x) + 0.5f) * inv_w) -
-            math::PI_F;
-        const math::Vector dir(cos_lat * cosf(lon), sin_lat,
-                               cos_lat * sinf(lon));
-        const float unit = hs::clamp(
-            0.5f + 0.5f * field.sample_scalar(dir, scale, loop), 0.0f, 1.0f);
-        const uint8_t v = static_cast<uint8_t>(lroundf(unit * 255.0f));
-        const size_t idx =
-            (static_cast<size_t>(y) * static_cast<size_t>(width) +
-             static_cast<size_t>(x)) *
-            4u;
-        backdrop_buf[idx] = v;
-        backdrop_buf[idx + 1u] = v;
-        backdrop_buf[idx + 2u] = v;
-        backdrop_buf[idx + 3u] = 255u;
-      }
-    }
-  }
-
-  /** @return Temporary Uint8Array view of the packed RGBA backdrop texture. */
-  Uint8ViewValue backdropView() const {
-    return Uint8ViewValue(emscripten::val(
-        emscripten::typed_memory_view(backdrop_bytes, backdrop_buf.data())));
-  }
-
 private:
   template <typename Apply>
   ParamSetResult with_decoded_params(const ObjectValue &params, Apply &&apply) {
@@ -735,7 +676,6 @@ private:
   static constexpr uint32_t MAX_PACKED_SEGMENTS =
       wasm_branch::WorkbenchBranchSim::POOL_CAPACITY /
       sizeof(Animation::BranchPlotNode);
-  static constexpr uint32_t MAX_BACKDROP_DIMENSION = 4096u;
   // Rounds below the BranchGrowth::advance clock limit, which exceeds
   // BRANCH_REBASE_STEP while the clock stays below BRANCH_REBASE_THRESHOLD.
   static constexpr float MAX_ADVANCE_FRAMES = static_cast<float>(
@@ -750,10 +690,8 @@ private:
   std::vector<float> seg_timing_buf;
   std::vector<float> seg_extra_buf;
   std::vector<float> tip_pos_buf;
-  std::vector<uint8_t> backdrop_buf;
   uint32_t packed_segments = 0u;
   uint32_t packed_tips = 0u;
-  size_t backdrop_bytes = 0u;
   bool decoding = false;
 };
 
@@ -774,7 +712,5 @@ inline void bind_branch_growth() {
       .function("segMetaView", &BranchGrowthSession::segMetaView)
       .function("segTimingView", &BranchGrowthSession::segTimingView)
       .function("segExtraView", &BranchGrowthSession::segExtraView)
-      .function("tipPosView", &BranchGrowthSession::tipPosView)
-      .function("fillBackdropField", &BranchGrowthSession::fillBackdropField)
-      .function("backdropView", &BranchGrowthSession::backdropView);
+      .function("tipPosView", &BranchGrowthSession::tipPosView);
 }
