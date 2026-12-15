@@ -1773,6 +1773,103 @@ inline void test_shader_chain_knotwork_grid_matches_scan() {
   }
 }
 
+/** @brief A neighboring arc updates only its continuation leg at an exit. */
+inline void test_shader_chain_knotwork_folded_exit_join() {
+  using namespace Pattern;
+  using namespace Pattern::knotwork_detail;
+  using Model = SphereKnotwork;
+  Model::Params p;
+  p.solid = static_cast<uint8_t>(KnotworkSolid::TRUNCATED_DODECAHEDRON);
+  p.ports = static_cast<uint8_t>(KnotworkPorts::TWO);
+  p.curve = static_cast<uint8_t>(KnotworkCurve::SPIRAL);
+  p.motif = static_cast<uint8_t>(KnotworkMotif::TRISKELE);
+  p.weave = 1.0f / 9.0f;
+  p.line_thickness = 0.25f;
+  p.line_softness = 1.0f;
+  const auto prepared = Model::prepare(p);
+  const auto &table = *prepared.table;
+  auto cache = std::make_unique<Model::MetricCache>();
+  const auto &metrics = cache->prepare(prepared);
+
+  int checked = 0;
+  for (uint8_t f = 0; f < table.face_count; ++f) {
+    const auto &face = table.faces[f];
+    if (face.sides != 10)
+      continue;
+    const auto &weave = *prepared.weaves[prepared.face_weave[f]];
+    const auto &line = weave.canonical[0];
+    const unsigned folds = weave.folds(0);
+    HS_EXPECT_TRUE(std::has_single_bit(folds));
+    HS_EXPECT_EQ(weave.shape.skip_for(0), 0);
+    if (!std::has_single_bit(folds))
+      continue;
+    const int fold = std::countr_zero(folds);
+    const auto twin = table.twins[table.face_he_offset[f]];
+    const auto &other_face = table.faces[twin.face];
+    const auto &other = *prepared.weaves[prepared.face_weave[twin.face]];
+    const auto &poly = (*table.polygons)[face.sides - MIN_POLYGON_SIDES];
+    const auto &poly_other =
+        (*table.polygons)[other_face.sides - MIN_POLYGON_SIDES];
+    FaceWeave::Lines other_lines{};
+    other.fill_centerlines(poly_other, other_lines);
+    const auto &neighbor_start = other_lines[twin.edge];
+    const int neighbor_side =
+        (twin.edge + other_face.sides - other.shape.skip_for(0)) %
+        other_face.sides;
+    const auto &neighbor_end = other_lines[neighbor_side];
+
+    for (int step = 30; step <= 70; ++step) {
+      const float t = step * 0.01f;
+      const auto a = poly.vertices[0];
+      const auto b = poly.vertices[1];
+      const auto ray =
+          knotwork_face_ray(face, {(a.x + (b.x - a.x) * t) * 0.9999f,
+                                   (a.y + (b.y - a.y) * t) * 0.9999f});
+      const auto project = [&](const PolygonFaceFrame &frame) {
+        const int k = frame.sides - MIN_POLYGON_SIDES;
+        return math::Vector{
+            math::dot(ray.value(), frame.ex) * table.side_edge_len[k],
+            math::dot(ray.value(), frame.ey) * table.side_edge_len[k],
+            math::dot(ray.value(), frame.selector) * table.side_height[k]};
+      };
+      const auto local = project(face);
+      const auto other_local = project(other_face);
+      const auto first = dist_polyline_sphere(
+          local, line, weave.shape.depth, nullptr, &weave.bends[0], 0, fold);
+      const auto last = dist_polyline_sphere(local, line, weave.shape.depth,
+                                             nullptr, &weave.bends[0], fold);
+      const auto joined_first = dist_polyline_sphere(
+          other_local, neighbor_end, other.shape.depth, nullptr,
+          &other.bends[0], neighbor_end.segments - 1);
+      const auto joined_last =
+          dist_polyline_sphere(other_local, neighbor_start, other.shape.depth,
+                               nullptr, &other.bends[0], 0, 1);
+      if (first.dist >= prepared.shadow_limit ||
+          joined_last.dist + 1.0e-4f >= last.dist ||
+          joined_last.dist >= prepared.shadow_limit || joined_last.t <= 0.0f)
+        continue;
+      const float expected_first = joined_first.t < 1.0f
+                                       ? fminf(first.dist, joined_first.dist)
+                                       : first.dist;
+      Model::NearStrand near[Model::MAX_NEAR] = {
+          {first.dist, first.t, weave.sample_z(0, first.t), 0, 0, 0,
+           Model::NO_GRID},
+          {last.dist, last.t, weave.sample_z(0, last.t), 0, 0, 0,
+           Model::NO_GRID}};
+      Model::Strand attributes[Model::MAX_NEAR]{};
+      float min_dist = fminf(first.dist, last.dist);
+      int count = 2;
+      Model::sample_cross_edge_join(ray.value(), f, 0, weave, prepared, near,
+                                    count, min_dist, attributes, &metrics);
+      HS_EXPECT_EQ(count, 2);
+      HS_EXPECT_NEAR(near[0].dist, expected_first, 2.0e-5f);
+      HS_EXPECT_NEAR(near[1].dist, joined_last.dist, 2.0e-5f);
+      ++checked;
+    }
+  }
+  HS_EXPECT_GT(checked, 0);
+}
+
 /** @brief Strands crossing center rings take the over/under z order they report,
  *         for every center kind and motif. */
 inline void test_shader_chain_knotwork_ring_crossings() {

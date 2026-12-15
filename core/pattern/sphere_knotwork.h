@@ -2062,13 +2062,19 @@ struct SphereKnotwork {
       // Both pieces belong to the same ribbon. Avoid a false crossing.
       int slot = -1;
       for (int i = 0; i < near_count; ++i) {
-        if (near[i].strand == strand) {
-          if (dist >= near[i].dist)
-            return;
-          near[i] = candidate;
-          slot = i;
-          break;
+        if (near[i].strand != strand)
+          continue;
+        if (const unsigned folds = metrics ? weave.folds(band) : 0u) {
+          const float vertex = near[i].t * weave.canonical[band].segments;
+          if (start ? vertex > std::countr_zero(folds) + 1.0e-5f
+                    : vertex < std::bit_width(folds) - 1 - 1.0e-5f)
+            continue;
         }
+        if (dist >= near[i].dist)
+          return;
+        near[i] = candidate;
+        slot = i;
+        break;
       }
       if (slot < 0)
         slot = push_near(near, near_count, candidate);

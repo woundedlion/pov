@@ -1129,6 +1129,7 @@ inline int run_shader_chain_tests() {
   HS_RUN(test_shader_chain_knotwork_cell_glow_scale);
   HS_RUN(test_shader_chain_knotwork_weave_cache_clock_wrap);
   HS_RUN(test_shader_chain_knotwork_grid_matches_scan);
+  HS_RUN(test_shader_chain_knotwork_folded_exit_join);
   HS_RUN(test_shader_chain_knotwork_ring_crossings);
   HS_RUN(test_shader_chain_knotwork_vertex_crossings);
   HS_RUN(test_shader_chain_knotwork_catalog_motif_sweep);
